@@ -10,9 +10,13 @@
   \item[pool de assets] A coleção de amostras/materiais incorporada em um projeto, endereçada por hash de conteúdo. 资产池.
   \item[hash de conteúdo] A identidade SHA-256 de um ativo no pool. 内容哈希.
   \item[faixa] Uma linha/caminho na área de arranjo, contendo clips e uma cadeia de dispositivos. 轨道.
+  \item[cor da faixa (track color)] Cor de identidade de uma faixa, mostrada como a faixa na borda esquerda do cabeçalho; as cores de clips, seções e cenas derivam dela. Valores ausentes ou inválidos exibem o fallback \texttt{\#2C3A63}. Escrita via MCP \texttt{setTrackColor} (\texttt{null} apaga, uma cor inválida rejeita toda a escrita); a GUI não tem seletor de cor.
+  \item[modelo de nomeação (naming template)] Não existe: os nomes de arquivo de exportação não são configuráveis nem admitem variáveis de modelo como \texttt{\{title\}} ou \texttt{\{date\}}; os stems usam uma regra fixa (índice mais nome da faixa saneado) e o nome padrão da mixagem completa deriva do título do projeto e pode ser editado à mão. Renomeie após exportar se uma entrega em lote precisar de outro esquema.
+  \item[altura da faixa (track height)] A altura de linha de cada faixa no arranjo: uma base por faixa (56 pixels por padrão, ajustável por faixa na faixa de arrastar de 6px na borda inferior do cabeçalho) vezes uma porcentagem global (100\% por padrão), limitada a 44--320 pixels. Apenas estado de sessão, nunca salvo no projeto; reiniciar volta aos padrões, e ``Igualar a altura de todas as faixas'' apaga todas as substituições e redefine a porcentagem.
   \item[congelar] Renderizar uma faixa offline em um áudio pré-renderizado (bake) e reproduzir a partir desse bake; enquanto congelada, as alterações de conteúdo ficam bloqueadas, mas volume, panorâmica, ganho de envio, mudo e solo continuam ajustáveis. 冻结.
   \item[bounce] Colocar clips de áudio já renderizados em uma faixa de áudio de destino, silenciando automaticamente a faixa de origem no mesmo lote desfazível. 原地并轨.
   \item[master bus] A faixa especial para a qual todas as faixas convergem; não gera arquivo na exportação de stems, mas é nomeada na lista de ignorados. 主总线.
+  \item[fader master] O fader da interface para o ganho do master bus, faixa −60…+6 dB; o domínio de modelo/automação é −60…+12 dB (domínio duplo). A exportação mantém esse ganho e ignora o mute do master bus. 主控推子.
   \item[clip] Um segmento de notas MIDI ou áudio na linha do tempo. 片段.
   \item[seção] Um trecho da estrutura de arranjo, também chamado marcador de seção / cartão de seção no texto (段落); o modelo é \texttt{SectionV3}. 节。
   \item[piano roll] Um editor de notas MIDI com tempo no eixo horizontal e altura no eixo vertical. 钢琴卷帘.
@@ -27,6 +31,7 @@
   \item[snap] O recurso que atrai notas e clips arrastados para a grade. 吸附.
   \item[edição por passos] Inserir notas um passo fixo por vez. 步进编辑.
   \item[playhead] O cursor de tempo que marca a posição atual de reprodução/edição. 播放头.
+  \item[acompanhamento do playhead (playhead follow)] A rolagem da vista de arranjo com o playhead durante a reprodução: Catch clássico (padrão, virada de página na borda direita) e Scroll in Play (playhead centralizado), alternável pelo menu de transporte ou pela paleta de comandos, sem atalho; só o arranjo, o piano roll não acompanha. Não é o comando de dividir no playhead (Cmd/Ctrl+T). 播放头跟随.
   \item[marcador de reprodução] Um ponto de posição na linha do tempo, adicionado, alcançado, renomeado e apagado à direita da barra de transporte e salvo com o projeto; distinto de marcadores de seção e pontos de punch. 播放标记。
   \item[barra de transporte] A barra superior com reproduzir/pausar, parar, voltar ao início, ciclo, metrônomo e tempo. 走带栏.
   \item[timecode] A exibição de posição editável por clique no formato compasso.batida.tick, mostrada no LCD da barra de transporte. 时间码.
@@ -37,8 +42,9 @@
   \item[mapa de andamento] Uma tabela de mudanças de andamento por tick: o tick 0 usa o BPM base do projeto e um ponto em tick $>0$ passa ao seu BPM a partir desse tick (\texttt{tempo\_map}). 速度图.
   \item[esticamento elástico] Uma transformação de áudio por clip que muda a duração de reprodução e o comprimento dos fades sem mudar o pitch nem os dados de áudio; a razão fica em \texttt{stretch\_ratio} e não segue o mapa de andamento. 弹性拉伸.
   \item[taxa de amostragem] O número de amostras de áudio por segundo (Hz); uma configuração de áudio do projeto. 采样率.
+  \item[reamostragem (resampling)] Converter áudio de uma taxa de amostragem para outra. Dois níveis que não devem ser misturados: o nível de importação/offline usa sinc polifásico rubato (256 coeficientes, taxa de origem arbitrária até 768 kHz); o nível em tempo real, quando a taxa do dispositivo difere da do projeto, usa o sinc com janela em fluxo próprio (32 coeficientes, 256 fases, atraso constante de 16 quadros de entrada). A exportação nunca converte; uma taxa diferente é rejeitada em voz alta. 重采样。
   \item[profundidade de bits] Os três ajustes de exportação \texttt{16} / \texttt{24} / \texttt{32f}, comparados literalmente; qualquer outra grafia (como \texttt{32} puro ou \texttt{32F}) é rejeitada. FLAC aceita apenas \texttt{16} / \texttt{24}. 位深。
-  \item[dithering / TPDF] O PCM inteiro de 16/24 bits em WAV/BW64 recebe automaticamente dither TPDF, sem interruptor para desligar; FLAC quantiza sem dither; \texttt{32f} passa como está, sem dither. 抖动。
+  \item[dithering / TPDF] O PCM inteiro de 16/24 bits em WAV/BW64 recebe automaticamente dither TPDF simples, sem interruptor para desligar; FLAC também recebe dither TPDF (conformação de ruído de primeira ordem a 16 bits, TPDF simples a 24 bits); \texttt{32f} passa como está, sem dither. 抖动。
   \item[fórmula de compasso] Batidas por compasso e o valor da batida. 拍号.
   \item[mapa de compasso] Mudanças de compasso em ticks maiores que 0 (\texttt{time\_signature\_map}); o tick 0 usa a fórmula superior. 拍号映射。
   \item[compasso] Uma unidade de tempo definida pela fórmula de compasso. 小节.
@@ -154,6 +160,7 @@
   \item[arquivo MIDI padrão (SMF)] Formato comum de intercâmbio MIDI; arquivo $\to$ exportar arquivo MIDI grava o projeto como SMF. 标准 MIDI 文件.
   \item[importação de MusicXML] Caminho de importação que lê notas de uma partitura MusicXML para o projeto (arquivo $\to$ importar MusicXML). MusicXML 导入.
   \item[atalhos de teclado] Tabela de teclas do capítulo 9; no macOS F1--F10 são teclas de sistema por padrão e exigem Fn para disparar os atalhos listados. 快捷键.
+  \item[dividir no playhead (split at playhead)] Comando que divide o clip selecionado no playhead, atalho Cmd/Ctrl+T; não é o acompanhamento do playhead (rolagem). 在播放头处切分.
   \item[paleta de comandos] Lista pesquisável de comandos pela qual se troca de workspace e se executa ações sem passar pelos menus. 命令面板.
   \item[modo Catch (acompanhamento)] Modo em que a visualização acompanha o cursor de reprodução durante a execução. 跟随模式.
   \item[pacote de diagnóstico] Conjunto empacotado de registros e configuração para suporte; não é o mesmo que o diagnóstico de exportação. 诊断包.
@@ -164,4 +171,5 @@
   \item[metadados (metadata)] Campos descritivos do projeto (autor, descrição, etiquetas, licença, atribuição, carimbos de criação/modificação); autor/descrição/etiquetas são editados no diálogo de informações do projeto e as exportações não os incorporam ao áudio por padrão --- veja as tabelas de metadados do capítulo de exportação.
   \item[BEXT (bext)] O bloco Broadcast Extension do WAV de difusão; só a exportação master MCP Pcm24 o grava --- WAV/BW64 da GUI e MCP Float32 não, e seus campos de sonoridade levam a sentinela UNKNOWN.
   \item[ID3] O formato de etiquetas de metadados do MP3; a exportação MP3 do Yeban não grava ID3 (o quadro Info gapless são só parâmetros de codificação, não ID3).
+  \item[EQ paramétrico] O EQ de modelagem de seis bandas: shelf de graves, quatro picos de médios e shelf de agudos, cada banda ±18 dB, picos com frequência central e \(Q\) ajustáveis, e roteamento de campo por banda (0 Stereo / 1 Mid / 2 Side). 参数均衡.
 \end{description}

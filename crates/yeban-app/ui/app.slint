@@ -11,7 +11,6 @@ import { SessionView } from "workspace/session_view.slint";
 import { SongOverviewPanel } from "workspace/song_overview_panel.slint";
 import { ControlRoomMeters } from "control_room.slint";
 import { UnifiedLowerDock } from "lower_dock.slint";
-import { ConsoleTabs } from "console/console_tabs.slint";
 import { StatusBar } from "status_bar.slint";
 import { InputMonitorBar } from "input_monitor_bar.slint";
 import { MusicalPrDrawer } from "dialogs/musical_pr_drawer.slint";
@@ -1833,7 +1832,7 @@ export component MainWindow inherits Window {
             MenuSeparator {}
             MenuItem { title: @tr("循环播放开关 (C)"); activated => { root.command-execute("transport-loop"); } }
             MenuItem { title: @tr("跳转到循环起点"); activated => { root.command-execute("transport-jump-to-loop-start"); } }
-            MenuItem { title: @tr("节拍器开关 ({0}+Alt+N)", ShortcutText.modifier); activated => { root.command-execute("transport-metronome"); } }
+            MenuItem { title: root.metronome-on ? @tr("节拍器开关：开 ({0}+Alt+N)", ShortcutText.modifier) : @tr("节拍器开关：关 ({0}+Alt+N)", ShortcutText.modifier); activated => { root.command-execute("transport-metronome"); } }
             MenuItem { title: root.count-in-bars <= 0 ? @tr("预备拍：关 ({0}+Alt+D)", ShortcutText.modifier) : root.count-in-bars == 1 ? @tr("预备拍：1 小节 ({0}+Alt+D)", ShortcutText.modifier) : @tr("预备拍：2 小节 ({0}+Alt+D)", ShortcutText.modifier); activated => { root.command-execute("transport-count-in"); } }
             MenuItem { title: root.input-monitor-enabled ? @tr("输入监听开关：开") : @tr("输入监听开关：关"); activated => { root.command-execute("transport-input-monitor"); } }
             MenuItem { title: root.scroll-in-play ? @tr("滚动跟随：Scroll in Play（播放头居中）") : @tr("滚动跟随：经典 Catch（播放头贴左缘）"); activated => { root.command-execute("toggle-scroll-in-play"); } }
@@ -4442,7 +4441,7 @@ export component MainWindow inherits Window {
                         background: Tokens.bg-void;
                         border-radius: Tokens.radius-sm;
                         accessible-role: button;
-                        accessible-label: @tr("放弃草稿并隔离");
+                        accessible-label: @tr("放弃草稿");
                         accessible-action-default => { root.recovery-discard(-1); }
                         FocusScope {
                             width: parent.width;
@@ -4463,7 +4462,7 @@ export component MainWindow inherits Window {
                             clicked => { root.recovery-discard(-1); }
                         }
                         Text {
-                            text: @tr("放弃草稿并隔离");
+                            text: @tr("放弃草稿");
                             color: Tokens.ink-1;
                             font-size: Tokens.font-size-sm;
                             horizontal-alignment: center;
@@ -4961,66 +4960,6 @@ export component MainWindow inherits Window {
             }
         }
 
-        if false : console_tabs := ConsoleTabs {
-            track-names: root.track-names;
-            track-volumes: root.track-volumes;
-            track-trim-db: root.track-trim-db;
-            track-volume-fractions: root.track-volume-fractions;
-            track-pans: root.track-pans;
-            track-pan-values: root.track-pan-values;
-            track-automation-badges: root.track-automation-badges;
-            track-mutes: root.track-mutes;
-            track-solos: root.track-solos;
-            track-sampler-paths: root.track-sampler-paths;
-            track-sampler-octave-auto: root.track-sampler-octave-auto;
-            track-sampler-octave-values: root.track-sampler-octave-values;
-            track-sampler-key-ranges: root.track-sampler-key-ranges;
-            track-sampler-shift-kinds: root.track-sampler-shift-kinds;
-            track-sampler-shift-amounts: root.track-sampler-shift-amounts;
-            track-colors: root.track-colors;
-            track-color-labels: root.track-color-labels;
-            track-ids: root.track-ids;
-            track-meter-peaks: root.track-meter-peaks;
-            track-meter-rmss: root.track-meter-rmss;
-            track-meter-levels: root.track-meter-levels;
-            meter-stale: root.meter-stale;
-            master-name: root.master-name;
-            master-volume-display: root.master-volume-display;
-            master-volume-fraction: root.master-volume-fraction;
-            master-pan: root.master-pan;
-            master-pan-value: root.master-pan-value;
-            master-mute: root.master-mute;
-            master-solo: root.master-solo;
-            master-color: root.master-color;
-            master-color-label: root.master-color-label;
-            master-meter-peak: root.master-meter-peak;
-            master-meter-rms: root.master-meter-rms;
-            master-meter-lufs: root.master-meter-lufs;
-            master-meter-level: root.master-meter-level;
-            console-maximized: root.console-maximized;
-            console-maximize-toggle => { root.console-maximize-toggle(); }
-            open-project-loading: root.open-project-loading;
-            open-project-status: root.open-project-status;
-            cancel-open-project => { root.cancel-open-project(); }
-            sample-library-download-visible: root.sample-library-download-visible;
-            sample-library-installed: root.sample-library-installed;
-            sample-library-notice: root.sample-library-notice;
-            sample-library-root: root.sample-library-root;
-            sample-library-status: root.sample-library-status;
-            sample-library-downloading: root.sample-library-downloading;
-            sample-library-download => { root.sample-library-download(); }
-            sample-library-cancel => { root.sample-library-cancel(); }
-            sample-library-download-drain-requested => {
-                root.sample-library-download-drain-requested();
-            }
-                    selected-track-id: root.selected-track-id;
-            track-select(track_index) => {
-                root.track-select(track_index);
-            }
-            tool-selected(tool) => { root.tool-selected(tool); }
-            roll-grid-note-picked(index) => { root.roll-grid-note-picked(index); }
-            roll-grid-mode-picked(index) => { root.roll-grid-mode-picked(index); }
-}
 
         if root.mcp-panel-open : McpStatusPanel {
             x: root.width - 376px;

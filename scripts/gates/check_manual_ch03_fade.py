@@ -24,6 +24,16 @@ NOTICE = {
     "es": "avisa del corte seco", "fr": "avis de coupure nette", "ja": "ハードカットの通知",
     "ko": "하드 컷 알림", "pt-BR": "avisa sobre o corte seco", "ru": "уведомление о жёстком срезе",
 }
+# T-FIX-2019924 (audit R1805-2 F2/F3/F4): TUI clipedit fade registration,
+# drag-handle registration, split-vs-trim fade shortening distinction.
+TUI_FADE = "clipedit fade in|out"
+DRAG = {
+    "zh": "淡值拖柄", "en": "fade handles", "de": "Fade-Griffe",
+    "es": "tiradores de fundido", "fr": "poignées de fondu",
+    "ja": "フェードハンドル", "ko": "페이드 핸들",
+    "pt-BR": "alças de fade", "ru": "Ручки фейда",
+}
+SPLIT_EXAMPLE = "800"
 FAIL=[]
 def main():
     ap=argparse.ArgumentParser(); ap.add_argument("--root", default="docs/manual-latex"); a=ap.parse_args()
@@ -36,10 +46,16 @@ def main():
             if needle not in t: FAIL.append(f"{lang}: missing {label} ({needle})")
         if "120" not in t or "tick" not in t.lower():
             FAIL.append(f"{lang}: missing ±120 tick step")
+        if TUI_FADE not in t:
+            FAIL.append(f"{lang}: missing TUI clipedit fade registration")
+        if DRAG[lang] not in t:
+            FAIL.append(f"{lang}: missing fade drag handle ({DRAG[lang]})")
+        if SPLIT_EXAMPLE not in t:
+            FAIL.append(f"{lang}: missing split fade example (800 tick)")
     if FAIL:
         print("FAIL")
         for f in FAIL: print(" -",f)
         return 1
-    print("PASS: nine ch03 guides register equal-power, explicit gate, ±120 tick and hard-cut notice")
+    print("PASS: nine ch03 guides register equal-power, explicit gate, ±120 tick, hard-cut notice, TUI clipedit fade, drag handle and split example")
     return 0
 if __name__=="__main__": raise SystemExit(main())

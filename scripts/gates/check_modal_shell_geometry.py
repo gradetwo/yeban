@@ -66,7 +66,10 @@ DESIGN = [
     # T-FIX-2016096：f51e7421b 把结果行下移并加高（y 412 -> 438、h 32 -> 48，
     # 底边 444 -> 486），旧 cap 496 会让底部操作栏（顶边 H-56 = 440）盖住结果行
     # 46px；小视口仍由 root.height - inset*2 收缩保护，故上调契约上限。
-    ("dialogs/export_wav_dialog.slint", 560, 560),
+    # T-FIX-2019951：高级展开时采样率行以下整组跟随展开差 44px 下移（声道标签
+    # 原固定 y192 压进采样率输入 180..204），结果行底边 486 -> 530，旧 cap 560
+    # 会让底部操作栏（顶边 504）盖住结果行 26px；小视口仍由收缩保护，上调上限。
+    ("dialogs/export_wav_dialog.slint", 560, 604),
     ("dialogs/phase_align_dialog.slint", 560, 330),
     # T-FIX-2005451：此前未登记，裸居中 + 固定 960px 宽在窄工作区被裁；
     # 纳入契约后按同一套收缩 / 夹取公式验收。
@@ -110,7 +113,15 @@ def main() -> int:
         if f"width: Math.max(Tokens.modal-inset, {kw});" not in text:
             problems.append(f"{rel}: 宽度未按 `Math.max(inset, Math.min({w}px, root.width - inset*2))` 收缩")
         if f"height: Math.max(Tokens.modal-inset, {kh});" not in text:
-            problems.append(f"{rel}: 高度未按 `Math.max(inset, Math.min({h}px, root.height - inset*2))` 收缩")
+            # T-FIX-2019951：折叠分组对话框展开/收起两档 cap（展开档 = 登记设计值，
+            # 收起档更小）同样满足收缩公式，逐字形态：
+            # Math.min(root.advanced-open ? <h>px : <smaller>px, root.height - inset*2)
+            cond = re.search(
+                r"height: Math\.max\(Tokens\.modal-inset, Math\.min\(root\.advanced-open \? (\d+)px : (\d+)px, root\.height - Tokens\.modal-inset \* 2\)\);",
+                text,
+            )
+            if not cond or int(cond.group(1)) != h or int(cond.group(2)) >= h:
+                problems.append(f"{rel}: 高度未按 `Math.max(inset, Math.min({h}px, root.height - inset*2))` 收缩")
         if (rel, w, h) in [(r, a, b) for r, a, b in DESIGN]:
             if "x: Math.max(Tokens.modal-inset, (root.width - self.width) / 2);" not in text:
                 problems.append(f"{rel}: x 未夹取到 Tokens.modal-inset")

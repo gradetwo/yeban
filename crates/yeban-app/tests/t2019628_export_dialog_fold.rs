@@ -1,6 +1,7 @@
 //! T-FIX-2019628 F6：导出对话框「高级」分组折叠 —— 判据与视觉证据。
 //!
-//! 前提（`T-FIX-2019584` 残留）：`export_wav_dialog.slint` 是 560px 上限的密集面板，
+//! 前提（`T-FIX-2019584` 残留）：`export_wav_dialog.slint` 是 604px 上限的密集面板
+//! （T-FIX-2019951：展开态下方整组下移 44px 后 cap 560 -> 604），
 //! ADM 数据目录 / 测量行常驻可见，普通导出用不到却占着两条带文字的行。
 //!
 //! 本单口径：能力不删减、入口常驻 —— 新增 `export-wav-advanced-toggle` 切换条，
@@ -64,6 +65,32 @@ fn zoom3x(image: &Rgb8Image) -> Rgb8Image {
     out
 }
 
+/// T-FIX-2019951：两态几何不重叠 —— 声道按钮行必须在采样率输入下方留出
+/// 声道标签带（标签 16px + 上下间隙），结果行不得压进底部操作栏。
+/// 修前展开态：采样率输入底边与声道按钮顶边仅差 8px（标签压进输入框）⇒ 红。
+fn assert_export_rows_do_not_overlap(tree: &yeban_ui_test_port::ControlTree, state: &str) {
+    let bounds = |id: &str| {
+        tree.find_by_id(id)
+            .and_then(|node| node.bounds)
+            .unwrap_or_else(|| panic!("{state}：{id} 必须有几何"))
+    };
+    let sample = bounds("export-wav-sample-rate-input");
+    let mono = bounds("export-wav-channels-mono");
+    let gap = mono.y - (sample.y + sample.height as i32);
+    assert!(
+        gap >= 40,
+        "{state}：声道行与采样率输入之间须留声道标签带（>=40px），实际 {gap}px"
+    );
+    let result = bounds("export-wav-result");
+    let run = bounds("export-wav-run-button");
+    assert!(
+        result.y + result.height as i32 <= run.y,
+        "{state}：结果行底边 {} 不得压进底部操作栏顶边 {}",
+        result.y + result.height as i32,
+        run.y
+    );
+}
+
 /// 判据：切换条常驻可见且默认收起；点一下展开，ADM 目录输入与测量行出现。
 #[test]
 fn advanced_group_is_collapsed_by_default_and_toggles_open() {
@@ -81,6 +108,8 @@ fn advanced_group_is_collapsed_by_default_and_toggles_open() {
         "默认必须是收起态（advanced-open: false），实际 {:?}",
         toggle.checked
     );
+
+    assert_export_rows_do_not_overlap(tree, "收起态");
 
     let adm_collapsed = tree
         .find_by_id("export-wav-adm-dir-input")
@@ -117,6 +146,7 @@ fn advanced_group_is_collapsed_by_default_and_toggles_open() {
         adm_rect.y,
         toggle_rect.y
     );
+    assert_export_rows_do_not_overlap(tree, "展开态");
 }
 
 /// 视觉证据：收起 / 展开各一帧全屏 + 面板 1:1 + 切换条 3×。

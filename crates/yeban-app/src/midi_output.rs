@@ -217,6 +217,7 @@ pub mod enabled {
         }
 
         fn update(&self, playing: bool, bpm: f64) {
+            // 二级兜底：上游 BPM 已校验，此处仅防非有限/过低值传入时钟线程。
             let safe_bpm = if bpm.is_finite() && bpm >= 20.0 {
                 bpm
             } else {

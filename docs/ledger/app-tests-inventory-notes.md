@@ -137,14 +137,14 @@
 | 101 | `console_tab_keys.rs` | 1 | 0 | 是 | — | 否 |
 | 102 | `control_room_monitor.rs` | 7 | 0 | 是 | — | 否 |
 | 103 | `control_room_monitor_bus.rs` | 5 | 0 | 是 | — | 否 |
-| 104 | `count_in_toggle_cycle.rs` | 4 | 0 | 否 | — | 是 |
+| 104 | `count_in_toggle_cycle.rs`（已裁剪，活尖端不存在） | 4 | 0 | 否 | — | 是 |
 | 105 | `curve_cycle_guard.rs` | 3 | 0 | 否 | — | 是 |
 | 106 | `cycle_band_no_fake_range.rs` | 1 | 0 | 是 | — | 否 |
 | 107 | `d_ui_11_serve_header_gestures.rs` | 5 | 0 | 是 | — | 否 |
 | 108 | `d_ui_13_roll_hit_scope.rs` | 5 | 0 | 是 | — | 否 |
 | 109 | `d_ui_1_serve_write_surface.rs` | 3 | 0 | 是 | — | 否 |
 | 110 | `d_ui_21_modal_mask_swallows_clicks.rs` | 2 | 0 | 是 | — | 否 |
-| 111 | `d_ui_23_count_in_writes_the_document.rs` | 4 | 0 | 是 | — | 否 |
+| 111 | `d_ui_23_count_in_writes_the_document.rs`（已裁剪，活尖端不存在） | 4 | 0 | 是 | — | 否 |
 | 112 | `d_ui_24_bpm_draft_survives_reprojection.rs` | 7 | 0 | 是 | — | 否 |
 | 113 | `d_ui_26_five_label_defects.rs` | 5 | 0 | 否 | — | 是 |
 | 114 | `d_ui_26_labelled_chords_are_bound.rs` | 12 | 0 | 否 | — | 是 |
@@ -427,8 +427,8 @@
 | 391 | `real_ui_tier1.rs` | 42 | 0 | 是 | — | 否 |
 | 392 | `recent_projects_prune.rs` | 1 | 0 | 否 | — | 是 |
 | 393 | `record_after_track_sampler.rs` | 1 | 0 | 否 | — | 是 |
-| 394 | `record_count_in_borrows_project.rs` | 4 | 0 | 否 | — | 是 |
-| 395 | `record_count_in_sounds.rs` | 7 | 0 | 是 | — | 否 |
+| 394 | `record_count_in_borrows_project.rs`（已裁剪，活尖端不存在） | 4 | 0 | 否 | — | 是 |
+| 395 | `record_count_in_sounds.rs`（已裁剪，活尖端不存在） | 7 | 0 | 是 | — | 否 |
 | 396 | `record_device_wiring.rs` | 15 | 1 | 是 | — | 否 |
 | 397 | `record_key_ui.rs` | 1 | 0 | 是 | — | 否 |
 | 398 | `record_landing_asset_index.rs` | 4 | 0 | 否 | — | 是 |
@@ -637,7 +637,7 @@
 | 601 | `transport_bar_stop_tooltip_honesty.rs` | 4 | 0 | 是 | — | 否 |
 | 602 | `transport_bpm_integer_readout.rs` | 1 | 0 | 是 | — | 否 |
 | 603 | `transport_branch_header.rs` | 1 | 0 | 是 | — | 否 |
-| 604 | `transport_count_in_button.rs` | 2 | 0 | 是 | — | 否 |
+| 604 | `transport_count_in_button.rs`（已裁剪，活尖端不存在） | 2 | 0 | 是 | — | 否 |
 | 605 | `transport_drop_receipt_visible.rs` | 1 | 0 | 是 | — | 否 |
 | 606 | `transport_header_save_button.rs` | 1 | 0 | 是 | — | 否 |
 | 607 | `transport_jump_to_loop_start.rs` | 4 | 0 | 是 | — | 否 |

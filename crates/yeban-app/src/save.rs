@@ -357,6 +357,28 @@ fn missing_audio_assets_borrowed<B: AssetBytes>(
     missing
 }
 
+/// 保存落盘专用的工程 JSON（T-FIX-2019933 F1）：克隆后经唯一写入口
+/// `record_modification_time` 把 `modified_at_unix_ms` 刷新为保存时刻再
+/// 序列化 —— 内存工程与脏判定指纹不动，盘上时间戳恒为本次保存时刻。
+/// 本文件两条保存漏斗（`save_project_file` 与归档形态）共用，GUI / CLI /
+/// TUI / autosave / 模板 / 导入迁移全部经此；只读打开、导出、渲染不经此，
+/// 不会刷新。时钟读不到（0）时响亮告警并保留原值，绝不写 0 冒充。
+fn stamped_project_json(project: &YebanProjectV1) -> Result<Vec<u8>, SaveError> {
+    let mut stamped = project.clone();
+    if !stamped.record_modification_time(yeban_model::project::now_unix_ms()) {
+        eprintln!(
+            "warning: system clock unavailable; modified_at_unix_ms kept at {} instead of stamping save time",
+            stamped.metadata.modified_at_unix_ms
+        );
+    }
+    Ok(
+        yeban_model::container::serialize_project_with_writer_version(
+            &stamped,
+            DEFAULT_WRITER_VERSION,
+        )?,
+    )
+}
+
 /// 把工程写成一个 `.yeban` 容器并**原子替换**到 `path`。
 pub fn save_project_file(
     project: &YebanProjectV1,
@@ -367,10 +389,7 @@ pub fn save_project_file(
     if audio_clips > 0 {
         return Err(SaveError::RequiresArchive { audio_clips });
     }
-    let project_json = yeban_model::container::serialize_project_with_writer_version(
-        project,
-        DEFAULT_WRITER_VERSION,
-    )?;
+    let project_json = stamped_project_json(project)?;
     let empty_verified = BTreeSet::new();
     let prepared = yeban_model::container::PreparedContainer::prepare_preencoded_verified(
         &project_json,
@@ -607,10 +626,7 @@ fn save_archive_parts_file_with<B: AssetBytes>(
         .map(|(name, data)| (name.as_str(), data.as_slice()))
         .collect();
     report_save_progress(progress, SAVE_PACK_START_PERCENT);
-    let project_json = yeban_model::container::serialize_project_with_writer_version(
-        project,
-        DEFAULT_WRITER_VERSION,
-    )?;
+    let project_json = stamped_project_json(project)?;
     let empty_verified = BTreeSet::new();
     let prepared = yeban_model::container::PreparedContainer::prepare_preencoded_verified(
         &project_json,

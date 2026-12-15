@@ -2584,7 +2584,7 @@ pub enum MeterPump {
 pub(super) const FOLLOW_SCROLL_EPSILON: f32 = 0.5;
 
 /// **播放跟进的决策**（纯函数，无副作用、无窗口）——`Some(新偏移)` = 这一跳要翻页。
-pub(super) fn follow_scroll(
+pub fn follow_scroll(
     playhead_px: f32,
     scroll_x: f32,
     viewport_px: f32,
@@ -2608,7 +2608,8 @@ pub(super) fn follow_scroll(
     None
 }
 
-pub(super) fn follow_scroll_centered(
+/// Centered playhead-follow scroll target, when following is engaged.
+pub fn follow_scroll_centered(
     playhead_px: f32,
     scroll_x: f32,
     viewport_px: f32,
@@ -2636,17 +2637,26 @@ pub(super) fn follow_scroll_centered(
 
 /// 播放跟进的**状态机**（`ProductionLoop` 的字段）——把"这一跳该不该跟"从 `tick` 里
 #[derive(Debug, Clone, Copy)]
-pub(super) struct ArrangementFollow {
-    pub(super) engaged: bool,
-    pub(super) written: Option<f32>,
-    pub(super) was_playing: bool,
+pub struct ArrangementFollow {
+    /// Whether playhead following is currently engaged.
+    pub engaged: bool,
+    /// Last scroll offset written by the follower itself.
+    pub written: Option<f32>,
+    /// Playback state observed on the previous tick.
+    pub was_playing: bool,
     /// T-FIX-157：`false` = 经典 Catch（[`follow_scroll`]，播放头贴左缘）；
-    pub(super) centered: bool,
+    pub centered: bool,
+}
+
+impl Default for ArrangementFollow {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl ArrangementFollow {
     /// 装配态：还没播过 ⇒ 未挂、没写过偏移；默认经典 Catch（左缘）。
-    pub(super) const fn new() -> Self {
+    pub const fn new() -> Self {
         Self {
             engaged: false,
             written: None,
@@ -2656,12 +2666,12 @@ impl ArrangementFollow {
     }
 
     /// 切换跟随模式（设置变化经宿主调用）。切换时**不**立刻改变偏移，
-    pub(super) fn set_centered(&mut self, centered: bool) {
+    pub fn set_centered(&mut self, centered: bool) {
         self.centered = centered;
     }
 
     /// 一跳的**决策**：返回"这一跳允许跟进吗"。
-    pub(super) fn observe(&mut self, is_playing: bool, current_scroll: f32) -> bool {
+    pub fn observe(&mut self, is_playing: bool, current_scroll: f32) -> bool {
         if is_playing && !self.was_playing {
             self.engaged = true;
             self.written = None;
@@ -2680,7 +2690,7 @@ impl ArrangementFollow {
     }
 
     /// 记下这一跳**自己**写下的偏移（`observe` 返回 `true` 且真的翻了页时调）。
-    pub(super) fn commit(&mut self, next: f32) {
+    pub fn commit(&mut self, next: f32) {
         self.written = Some(next);
     }
 }
@@ -2748,6 +2758,9 @@ pub(super) struct DeviceWatch {
     pub(super) last_quanta: Option<u64>,
     /// 上一次在看护心跳里看到的后端错误计数（T-FIX-2003133）。
     pub(super) backend_errors_seen: u64,
+    /// 端点恢复（state=ok）时确认掉的累计后端错误数（T-FIX-2019920 O1）：
+    /// 状态行只报超出它的增量，历史计数不再永久高亮。
+    pub(super) backend_errors_acknowledged: u64,
     /// 连续多少次读到"量子数一动不动"。
     pub(super) stalled: u32,
     /// 上一次报过的回调实时优先级状态行（T-FIX-2014087）：只在状态变化时打，
@@ -3077,7 +3090,12 @@ impl ProductionLoop {
                     .map(|info| (info.kind_name(), info.message()));
                 if let Some(notice) = backend_errors_growth_notice(seen, current, first_detail) {
                     self.device_watch.backend_errors_seen = current;
-                    apply_device_watch_notice(ui, &self.engine, Some(&notice));
+                    apply_device_watch_notice(
+                        ui,
+                        &self.engine,
+                        Some(&notice),
+                        self.device_watch.backend_errors_acknowledged,
+                    );
                 }
             }
         }
@@ -3112,7 +3130,33 @@ impl ProductionLoop {
             .engine_stats()
             .map(|stats| stats.quanta);
         let (rebuild, line) = endpoint_watch_step(&mut self.device_watch, &health, quanta);
+        if matches!(health, yeban_engine::device::EndpointHealth::Ok)
+            && !self
+                .device_watch
+                .last_reported
+                .as_deref()
+                .is_some_and(|line| line.contains("state=ok"))
+        {
+            // T-FIX-2019920 O1：恢复跃迁那一拍确认历史错误计数，状态行不再
+            // 高亮旧账；持续 ok 期间的新错误仍按增量报（不逐拍吞掉）。
+            if let Some(counts) = self.engine.borrow().device_backend_error_counts() {
+                self.device_watch.backend_errors_acknowledged = counts.total();
+            }
+        }
 
+        // T-FIX-2019931：健康从非 ok 跃迁回 ok（后端流线程原地自愈成功、
+        // 未走应用层重开）也要把新派生投到界面撤回静音徽标，并给恢复回执；
+        // 此前 state=ok 只清去重记录、从不 apply，徽标会 stale 在静音态。
+        // 重开成功路径已把 last_reported 清空，故不会与 reopen 回执重复投递。
+        // 只在确有提示投出过（`last_notice_line` 未清）时才给恢复回执：
+        // 确认期内自行 revert 的 default-changed 从未提示过，不得凭空弹恢复。
+        let recovered = line.contains("state=ok")
+            && self.device_watch.last_notice_line.is_some()
+            && self
+                .device_watch
+                .last_reported
+                .as_deref()
+                .is_some_and(|previous| !previous.contains("state=ok"));
         if self.device_watch.last_reported.as_deref() != Some(line.as_str()) {
             eprintln!("{line}");
             self.device_watch.last_reported = Some(line.clone());
@@ -3120,7 +3164,20 @@ impl ProductionLoop {
         // T-FIX-2019479：用户提示与机器行解耦——确认拍门控在
         // `device_watch_notice_due` 一处，首拍只写机器行。
         if let Some(notice) = device_watch_notice_due(&mut self.device_watch, rebuild, &line) {
-            apply_device_watch_notice(ui, &self.engine, Some(&notice));
+            apply_device_watch_notice(
+                ui,
+                &self.engine,
+                Some(&notice),
+                self.device_watch.backend_errors_acknowledged,
+            );
+        } else if recovered {
+            let notice = device_watch_user_notice("DEVICE-ENDPOINT action=reopen ok=1");
+            apply_device_watch_notice(
+                ui,
+                &self.engine,
+                notice.as_ref(),
+                self.device_watch.backend_errors_acknowledged,
+            );
         }
         if !rebuild {
             return;
@@ -3152,7 +3209,12 @@ impl ProductionLoop {
                 self.device_watch.stalled = 0;
                 self.device_watch.last_quanta = None;
                 let notice = device_watch_user_notice("DEVICE-ENDPOINT action=reopen ok=1");
-                apply_device_watch_notice(ui, &self.engine, notice.as_ref());
+                apply_device_watch_notice(
+                    ui,
+                    &self.engine,
+                    notice.as_ref(),
+                    self.device_watch.backend_errors_acknowledged,
+                );
                 self.device_watch.last_reported = None;
                 self.device_watch.last_notice_line = None;
             }
@@ -3175,7 +3237,12 @@ impl ProductionLoop {
             device_log_token(&error.to_string()),
         );
         let notice = device_watch_user_notice("DEVICE-ENDPOINT action=reopen ok=0");
-        apply_device_watch_notice(ui, &self.engine, notice.as_ref());
+        apply_device_watch_notice(
+            ui,
+            &self.engine,
+            notice.as_ref(),
+            self.device_watch.backend_errors_acknowledged,
+        );
         self.device_watch.next_attempt = Some(now + backoff);
     }
 
@@ -4123,6 +4190,42 @@ pub(super) const RECORD_REENTRY_STDERR: &str =
 pub(super) const RECORD_STOP_REENTRY_STDERR: &str =
     "[yeban-app] 忽略 stop：录音器正被同一线程借用（重入）⇒ 走带继续停止，但本次 take 未结束";
 
+/// ⭐ **T-FIX-2019869**：录音键被残留态拦下时给用户看的**响亮**文案（⛔ 不静默）。
+///
+/// `still_starting`：上一次起录的「正在启动录音…」还没落地（16 ms 单帧延迟内二次按键）；
+/// 否则是录音器正被同一线程借用。两句话都点明「本次按键无效」与「再按一次的时机」，
+/// 避免 Windows nightly 上「第二次按录音毫无反应」的静默体验。
+#[must_use]
+pub(super) fn record_key_blocked_text(still_starting: bool) -> String {
+    let lang = crate::host::current_language();
+    let text = if still_starting {
+        crate::l9!(lang;
+            "录音正在启动中，本次按键无效；请等起录落地后再按一次";
+            "Recording is still starting, so this key press did nothing; press again once it settles";
+            "L'enregistrement démarre encore : cette pression n'a rien fait ; appuyez de nouveau une fois le démarrage terminé";
+            "La grabación aún se está iniciando: esta pulsación no hizo nada; pulse otra vez cuando termine el arranque";
+            "A gravação ainda está iniciando: esta tecla não fez nada; pressione de novo quando o início terminar";
+            "録音の開始処理中です。今回のキー操作は無効でした。開始が終わってからもう一度押してください";
+            "녹음 시작 중입니다. 이번 키 입력은 무효였습니다. 시작이 끝난 뒤 다시 눌러 주세요";
+            "Запись ещё запускается: это нажатие ничего не сделало. Нажмите ещё раз после завершения запуска";
+            "Die Aufnahme startet noch; dieser Tastendruck blieb wirkungslos — bitte erneut drücken, sobald der Start abgeschlossen ist"
+        )
+    } else {
+        crate::l9!(lang;
+            "录音器正被占用，本次录音键无效；请等当前操作结束后再按一次";
+            "The recorder is busy, so this recording key press did nothing; press again once the current operation finishes";
+            "L'enregistreur est occupé : cette touche d'enregistrement n'a rien fait ; appuyez de nouveau une fois l'opération en cours terminée";
+            "El grabador está ocupado: esta tecla de grabación no hizo nada; pulse otra vez al terminar la operación actual";
+            "O gravador está ocupado: esta tecla de gravação não fez nada; pressione de novo quando a operação atual terminar";
+            "レコーダーが使用中です。今回の録音キーは無効でした。現在の操作が終わってからもう一度押してください";
+            "레코더가 사용 중입니다. 이번 녹음 키는 무효였습니다. 현재 작업이 끝난 뒤 다시 눌러 주세요";
+            "Рекордер занят: это нажатие клавиши записи ничего не сделало. Нажмите ещё раз после завершения текущей операции";
+            "Der Rekorder ist belegt; dieser Aufnahmetastendruck blieb wirkungslos — bitte nach der laufenden Operation erneut drücken"
+        )
+    };
+    text.to_owned()
+}
+
 /// ⭐ **预备拍长度（帧）的唯一取数口径**（`D-UI-23`）。
 #[must_use]
 pub fn record_count_in(
@@ -4621,7 +4724,19 @@ pub(super) type PendingLanding = (
     Option<TakeCompensation>,
 );
 
-/// ⭐ T-FIX-348：**结束一条 take 的唯一入口**。
+/// ⚠ T-FIX-2019796：**四态备用文案 —— 生产 GUI 不走这里**。
+///
+/// 常驻监听条有两套状态文案，用户看到的是六态那套：
+/// - 六态（生产）：`tracks_mixer::input_monitor_view_text_in`，由
+///   `refresh_input_monitor_view` 每拍驱动。六种读数 = 「监听关」/「输入设备不可用 · 原因」/
+///   「输入设备丢失」/「监听开 · 引擎总线未接」/「监听开 · 等待音频轨 Arm」/
+///   「监听开 · 引擎总线已接」，另带原因行、重试入口与总线徽标。
+/// - 四态（本函数）：只把引擎的 `InputMonitorStatus`（Disabled/Idle/Active/DeviceLost）
+///   直译成一句话，没有「设备不可用 · 原因」这类带原因的读数，也没有原因行与徽标。
+///
+/// 本函数**只在 `input_monitor_runtime_wired()` 为假**（常驻条运行态未接线）时被
+/// `sync_input_monitor_view` 用到；生产 GUI 由 `wire_input_monitor` 接线，因此这条退化路径
+/// 不产生用户可见文案。改用户可见措辞一律以六态那套为准，本函数跟着对齐即可，⛔ 不要反过来。
 pub fn input_monitor_status_text(
     status: yeban_engine::input_monitor::InputMonitorStatus,
 ) -> String {
@@ -4640,6 +4755,9 @@ pub(super) fn sync_input_monitor_view(ui: &MainWindow, engine: &Rc<RefCell<Engin
         refresh_input_monitor_view(ui, Some(engine));
         return;
     }
+    // T-FIX-2019796：未接线的退化路径，只写四态文案（`input_monitor_status_text`）。
+    // 生产 GUI 走上面 `refresh_input_monitor_view` 的六态文案；两套的关系与取舍见
+    // `input_monitor_status_text` 的文档注释。
     let host = engine.borrow();
     let enabled = host.input_monitor_controls().enabled();
     let status = input_monitor_status_text(host.input_monitor_status());
@@ -5004,17 +5122,27 @@ impl RecordControl {
         }
     }
 
+    /// T-FIX-2019869：把「录音键被拦下」的理由同步到状态行与浮层提示（⛔ 不静默）。
+    fn report_record_key_blocked(&self, still_starting: bool) {
+        let Some(ui) = self.ui.upgrade() else {
+            return;
+        };
+        crate::host::report_notice(&ui, &record_key_blocked_text(still_starting), true);
+    }
+
     /// 录音键：在录 ⇒ 停录落地；没在录 ⇒ 先同步亮“正在启动录音…”并禁用
     /// 按钮，延一帧再真正起录（T-FIX-2016001：设备打开约 256 ms 阻塞
     /// UI 线程，若同帧起录，中间态根本画不出来）。
     pub(super) fn toggle(&self) {
         if self.record_starting.get() {
+            self.report_record_key_blocked(true);
             return;
         }
         let recording = match self.recorder.try_borrow() {
             Ok(recorder) => recorder.is_recording(),
             Err(_) => {
                 eprintln!("{RECORD_REENTRY_STDERR}");
+                self.report_record_key_blocked(false);
                 return;
             }
         };
@@ -5049,6 +5177,7 @@ impl RecordControl {
                 Err(_) => {
                     eprintln!("{RECORD_REENTRY_STDERR}");
                     self.clear_record_starting();
+                    self.report_record_key_blocked(false);
                     return;
                 }
             };
@@ -8788,5 +8917,37 @@ mod endpoint_watch_tests {
             .map(|failures| device_watch_backoff(failures).as_secs())
             .collect();
         assert_eq!(steps, vec![1, 2, 4, 8, 16, 30, 30]);
+    }
+}
+
+#[cfg(test)]
+mod record_key_blocked_tests {
+    use super::record_key_blocked_text;
+
+    /// T-FIX-2019869 红对照：文案被清空或两态合并时必红。
+    ///
+    /// 守三件事：两种拦截理由各自给出非空文案；两态文案可区分（用户能看出是
+    /// 「还在启动」还是「录音器被占用」）；文案点明「本次按键无效」，不是普通提示。
+    #[test]
+    fn blocked_record_key_reports_two_distinct_loud_texts() {
+        let starting = record_key_blocked_text(true);
+        let busy = record_key_blocked_text(false);
+        assert!(!starting.trim().is_empty(), "起录中途拦截必须有文案");
+        assert!(!busy.trim().is_empty(), "录音器占用拦截必须有文案");
+        assert_ne!(starting, busy, "两种拦截理由不能共用一句话");
+        for text in [&starting, &busy] {
+            assert!(
+                text.contains("无效")
+                    || text.contains("did nothing")
+                    || text.contains("無効")
+                    || text.contains("무효")
+                    || text.contains("ничего не сделало")
+                    || text.contains("wirkungslos")
+                    || text.contains("n'a rien fait")
+                    || text.contains("no hizo nada")
+                    || text.contains("não fez nada"),
+                "文案必须说明本次按键无效：{text}"
+            );
+        }
     }
 }

@@ -6730,6 +6730,8 @@ fn compile_inner(
                     note_id: *note_id,
                     delta_tick: *delta_tick,
                     delta_pitch: *delta_pitch,
+                    from_start_tick: Some(current.start_tick),
+                    from_pitch: Some(current.pitch),
                 }
             }
             NoteOp::TransposeClip { .. }

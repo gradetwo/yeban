@@ -11,7 +11,7 @@ chapter	section	anchor
 02	よくある誤り	gain-common-mistakes
 03	周波数マップとマスキング	eq-frequency-map
 03	まず引き、後で足す	eq-subtract-first
-03	Yeban の4バンド・シェイピング EQ	eq-three-band
+03	Yeban の6バンド・シェイピング EQ	eq-six-band
 03	カーブ上でのドラッグ	eq-curve-drag
 03	帯域ごとのよくある修正	eq-common-bands
 03	境界とよくある誤り	eq-boundaries

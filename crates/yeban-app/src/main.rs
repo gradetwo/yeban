@@ -1157,114 +1157,11 @@ fn run_gui(
         );
         // T-FIX-2019100：三平台统一 —— Slint 拖入的 .yeban 走与 macOS 原生拖放相同的打开入口。
         host::install_drop_open_runtime(Rc::clone(&open_runtime));
-        #[cfg(target_os = "macos")]
+        #[cfg(any(target_os = "macos", target_os = "windows"))]
         {
-            use std::cell::RefCell;
-            thread_local! {
-                static DROP_PORT: RefCell<Option<Rc<yeban_app::undo::UndoPort>>> = const { RefCell::new(None) };
-            }
-            DROP_PORT.with(|cell| *cell.borrow_mut() = Some(Rc::clone(&undo_port)));
-            let weak = slint::ComponentHandle::as_weak(&ui);
-            let scheduled = slint::invoke_from_event_loop(move || {
-                let Some(ui) = weak.upgrade() else { return };
-                let port = DROP_PORT.with(|cell| cell.borrow().clone());
-                let Some(port) = port else { return };
-                let weak = slint::ComponentHandle::as_weak(&ui);
-                let accept: yeban_app::macos_drop::DropHandler = Rc::new(move |paths| {
-                    let ui = some_or_return!(weak.upgrade(), false);
-                    if paths.is_empty() {
-                        return false;
-                    }
-                    let mut all_ok = true;
-                    for path in paths {
-                        // T-FIX-2016693：与菜单导入/空态拖入共用同一份扩展名表
-                        // （`drop_route`，音频集合来自 `import_audio` 常量）⇒ 同一文件
-                        // 在 macOS 拖入与菜单导入下结果一致。
-                        let route = yeban_app::drop_route::drop_route(path);
-                        if !route.is_accepted() {
-                            host::report_notice(
-                                &ui,
-                                &format!(
-                                    "拖放被拒绝：不支持的文件类型 · {}（后缀 {}）；可接受：{}",
-                                    path.display(),
-                                    yeban_app::drop_route::drop_extension_label(path),
-                                    yeban_app::drop_route::accepted_drop_extensions_label()
-                                ),
-                                true,
-                            );
-                        }
-                        all_ok &= route.is_accepted();
-                    }
-                    if all_ok {
-                        host::report_notice(
-                            &ui,
-                            "拖入的工程 / 音频 / MIDI 已识别，松开即可打开或导入",
-                            false,
-                        );
-                    }
-                    all_ok
-                });
-                let weak = slint::ComponentHandle::as_weak(&ui);
-                let drop: yeban_app::macos_drop::DropHandler = Rc::new(move |paths| {
-                    let ui = some_or_return!(weak.upgrade(), false);
-                    let mut accepted = true;
-                    for path in paths {
-                        // T-FIX-2019422：Windows 超长 / UNC 路径先补前缀，否则 exists() 假阴性。
-                        if !yeban_app::path_normalize::probe(path).exists() {
-                            host::report_notice(
-                                &ui,
-                                &format!("拖放失败：路径不存在 · {}", path.display()),
-                                true,
-                            );
-                            accepted = false;
-                            continue;
-                        }
-                        // T-FIX-2016693：与 accept 同一判定表；音频走与菜单导入相同的
-                        // `host::import_audio_path`，MIDI 走既有的空态拖入 MIDI 路径。
-                        match yeban_app::drop_route::drop_route(path) {
-                            yeban_app::drop_route::DropRoute::Project => {
-                                // 与 Slint 落点同一入口：回执、九语提示只在 host 定义一次。
-                                accepted &= host::open_dropped_project(&ui, path);
-                            }
-                            yeban_app::drop_route::DropRoute::Audio => {
-                                host::import_audio_path(&ui, Rc::clone(&port), path);
-                                host::report_notice(
-                                    &ui,
-                                    &format!("已开始后台导入拖入的音频 · {}", path.display()),
-                                    false,
-                                );
-                            }
-                            yeban_app::drop_route::DropRoute::Midi => {
-                                host::drop_import_path(&ui, &port, path);
-                            }
-                            yeban_app::drop_route::DropRoute::Unsupported => {
-                                host::report_notice(
-                                    &ui,
-                                    &format!(
-                                        "拖放被拒绝：不支持的文件类型 · {}（后缀 {}）；可接受：{}",
-                                        path.display(),
-                                        yeban_app::drop_route::drop_extension_label(path),
-                                        yeban_app::drop_route::accepted_drop_extensions_label()
-                                    ),
-                                    true,
-                                );
-                                accepted = false;
-                            }
-                        }
-                    }
-                    accepted
-                });
-                if let Err(error) = yeban_app::macos_drop::install(
-                    slint::ComponentHandle::window(&ui),
-                    accept,
-                    drop,
-                ) {
-                    eprintln!("[macos-drop] 安装失败：{error}");
-                    host::report_notice(&ui, &format!("macOS 文件拖放桥接安装失败：{error}"), true);
-                }
-            });
-            if scheduled.is_err() {
-                eprintln!("[macos-drop] 无法在事件循环首帧安装拖放桥接");
+            if let Err(error) = yeban_app::native_drop::schedule_install(&ui, Rc::clone(&undo_port))
+            {
+                yeban_app::etr!("[native-drop] 无法在事件循环首帧安装拖放桥接：{}", error);
             }
         }
         host::wire_new_project(

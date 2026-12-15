@@ -61,10 +61,10 @@ macOS 上的 \texttt{Cmd+S}，是同一条规范键位。\texttt{input.rs} 的 \
 \subsection{编排与编辑片段}
 
 \begin{description}
-  \item[Space] 播放 / 暂停；Shift+Space 与 Space 同效（从光标处续播未独立实现）。
+  \item[Space] 播放 / 暂停；Shift+Space 与 Space 同效（从光标处续播未独立实现）。 播放头在内容末端时从 0 重播；500ms 内双按回 0 且仍停住；其余情形保位。
   \item[Enter] 回到起点；C 循环播放开关。
   \item[Cmd/Ctrl+Alt+N] 节拍器开关。
-  \item[Cmd/Ctrl+T] 在播放头\index{播放头跟随 (playhead follow)}处切分选中的剪辑。
+  \item[Cmd/Ctrl+T] 在播放头\index{在播放头处切分 (split at playhead)}处切分选中的剪辑。
 
   \item[Cmd/Ctrl+C / V / X] 复制 / 粘贴 / 剪切音符、片段或自动化。剪贴板是 \texttt{AUTOMATION}/\texttt{NOTE}/\texttt{CLIP} 三个互斥单槽：复制其一清空另外两个；编辑菜单「粘贴」标题随内容改写为粘贴音符 / 粘贴自动化 / 粘贴片段，三者皆空时禁用。自动化泳道的复制粘贴规则见第~\ref{ch:automation-modulation}~章。
   \item[Cmd/Ctrl+A] 全选当前卷帘作用域里的音符。
@@ -116,7 +116,7 @@ macOS 上的 \texttt{Cmd+S}，是同一条规范键位。\texttt{input.rs} 的 \
 点击时间码可输入定位：小节号、小节:拍、小节:拍:tick、时:分:秒四种语法；时:分:秒按当前 BPM 恒速换算，第三段大于或等于 60 时改判为小节:拍:tick。没有帧率选项、drop-frame 或工程起始时间码偏移，也没有视频轨；SMPTE 分度 MIDI 导入被拒绝，FF 54 偏移只计数丢弃。敲入编辑时按 Esc 作废草稿、回退到权威读数，不移动走带；非法输入同样不移动走带，并弹出提示「时间码无效：请用 小节:拍 或 时:分:秒（或 001.01.000）」；提示文案未提的纯小节号也是合法语法。
 
   \item[Cmd/Ctrl+Shift+H] 时光机。
-  \item[Esc] 关闭命令面板 / 热区透视。
+  \item[Esc] 关闭命令面板 / 热区透视 / MCP 状态面板 / 音频设置 / 导出 WAV / 插件与 ARA 覆盖层面板。热区透视菜单项受调试工具门控（普通构建菜单不可见），H 键与走带溢出层行仍可开关。
   \item[F1/Ctrl+Q] 无绑定：不打开帮助，也不退出程序。
   \item[\texttt{[}] 试听并定死主线（重复按不变）。
   \item[\texttt{]}] 试听并定死 AI 提案分支（重复按不变）。
@@ -229,7 +229,7 @@ macOS 上的 \texttt{Cmd+S}，是同一条规范键位。\texttt{input.rs} 的 \
 \texttt{redo-step} & 重做 (Cmd/Ctrl+Shift+Z) & Edit & Cmd/Ctrl+Shift+Z \\
 \texttt{open-quantize} & 音符量化 (Quantize)... & Edit & --- \\
 \texttt{open-humanize} & 音符人性化 (Humanize)... & Edit & --- \\
-\texttt{transport-play} & 播放 / 暂停 (Space) & Transport & Space \\
+\texttt{transport-play} & 播放 / 暂停 (Space)（末端重播；500ms 双按回零） & Transport & Space \\
 \texttt{transport-stop} & 停止播放 & Transport & --- \\
 \texttt{transport-loop} & 循环播放开关 (C) & Transport & C \\
 \texttt{transport-metronome} & 节拍器开关 (Cmd/Ctrl+Alt+N) & Transport & Cmd/Ctrl+Alt+N \\
@@ -322,7 +322,7 @@ IME 组字中，所有键整体拦截（\texttt{ConsumedByIme}），连另存为
 
 \subsection{对话框内的焦点遍历}
 对话框的键盘行为不统一，不要假设每个对话框都有 Tab/Shift+Tab/Esc：
-分组口径见下文汇总段（Tab 陷阱且 Esc 关闭组、仅 Esc 关闭组、皆无组）。 Humanize 对话框的 Tab 被其 FocusScope 截获，Shift+Tab 按
+分组口径见下文汇总段（Tab 循环陷阱且 Esc 关闭组、FocusScope 陷阱仅处理 Esc 组、无自带陷阱但全局 Esc 可关组）。 Humanize 对话框的 Tab 被其 FocusScope 截获，Shift+Tab 按
 反序遍历控件。主窗口的 Tab 链只含轨道头与文本框：轨道头是唯一可用 Tab 到达的非文本控件，其余控件不可用 Tab 到达。
 
 \screenshot{ch09-shortcuts-panel}{「帮助 $\to$ 快捷键速查」面板，显示键位（含规范写法）、说明与落地状态三列（本版状态列为空）}
@@ -348,7 +348,7 @@ Tab 的三态模型明示如下（焦点分类见 \texttt{input.rs} 的 \texttt{
 
 旋钮与推子的键盘步进（先点击控件取得焦点）：旋钮一步为量程的 1\%（量程/100），↑/→ 方向键加一步、↓/← 方向键减一步，PageUp/PageDown 加减十步（量程的 10\%），Home 到最小值、End 到最大值，Enter 或 Space 提交当前值。推子只有 ↑/↓ 方向键（每步 0.1 dB）与 PageUp/PageDown（每步 1.0 dB），没有 ←/→ 方向键步进，也没有 Home/End 到底/到顶；推子步进与钳位口径见第~\ref{ch:mixer-overview}~章。
 
-对话框的键盘行为不统一，不要假设每个对话框都一样：一部分模态对话框自带 Tab 焦点陷阱（Tab/Shift+Tab 在框内循环）且 Esc 关闭，如人性化、音频设置、导出、声音库等；另一部分自带只提供 Esc 出口的焦点范围（Tab 不在框内循环），如相位对齐、OTCP、drum-pattern 对话框；上述六个对话框同时接在全局 Esc（取消）链上；帮助、预设库、插件面板等则没有自带的 Tab 陷阱或 Esc 处理，键盘关闭路径以各面板的按钮与全局快捷键为准。焦点可见指示：许多可聚焦控件在 \texttt{has-focus} 时以金色或强调色边框标示当前焦点，具体样式随控件而异，并非全界面统一的焦点环。 三个全窗覆盖层面板——音频设置、导出 WAV、插件与 ARA——都可由 Esc 关闭（插件面板走全局 Esc 链）；三者互斥，已有一个打开时打开另一个会切换过去并关掉旧的，点击不会被静默吞掉。
+对话框的键盘行为不统一，不要假设每个对话框都一样：一部分模态对话框的 FocusScope 陷阱显式截获 Tab/Shift+Tab 在框内循环且 Esc 关闭，如人性化、音频设置、导出、声音库；另一部分同样带 FocusScope 陷阱，但陷阱只处理 Esc 关闭、不截获 Tab 做框内循环，如相位对齐、OTCP、drum-pattern 对话框；上述七个对话框同时接在全局 Esc（取消）链上；帮助、预设库、插件面板没有自带的 FocusScope 陷阱或 Esc 处理，但 Esc 经全局 Esc 链同样可关闭它们。焦点可见指示：许多可聚焦控件在 \texttt{has-focus} 时以金色或强调色边框标示当前焦点，具体样式随控件而异，并非全界面统一的焦点环。 三个全窗覆盖层面板——音频设置、导出 WAV、插件与 ARA——都可由 Esc 关闭（插件面板走全局 Esc 链）；三者互斥，已有一个打开时打开另一个会切换过去并关掉旧的，点击不会被静默吞掉。
 
 缺席明示：当前版本没有高对比主题、没有减动效（reduced motion）开关、没有色盲模式、没有触摸屏/触控笔专用支持，也没有快捷键自定义/重绑定入口——键盘绑定是编译期常量（与 MIDI learn、宏重绑定是三回事，见上文），鼠标手势同样固定不可改。
 
@@ -361,7 +361,7 @@ Tab 的三态模型明示如下（焦点分类见 \texttt{input.rs} 的 \texttt{
 预备拍（Count-In）不是开关，而是 \textbf{0 → 1 → 2 → 0} 的三档循环（\texttt{host/exports\_library.rs} 的 \texttt{next\_count\_in\_bars}：2 之后回到 0，而不是退回 1）。它\textbf{只在起录时生效}：录音键读 \texttt{transport.count\_in\_bars} 算预备长度，普通播放不读这个字段，也不会因为档位而多等或改变播放起点。 命令面板里这一项的条目名写作「预备拍开关 (Cmd/Ctrl+Alt+D)」——名字里的「开关」只是条目标题，实际动作仍是上面这三档循环，不是开/关两态。
 
 缺省档位：节拍器缺省关、预备拍缺省 0 小节（演示工程预置 2 小节）。
-栏宽不足 2200 px 时，步进器与节拍器键收进「\ldots」弹层。 咔哒声为 1 kHz、时长 12 ms，强拍增益 0.5、弱拍增益 0.25（约 6 dB 差），峰值归一后截断于 1024 帧。 节拍器开关缺省为关（\texttt{metronome\_enabled=false}），随工程保存。
+栏宽不足 2200 px 时，步进器与节拍器键收进「\ldots」弹层。 弱拍咔哒声为 1 kHz、强拍为 1.5 kHz、时长 12 ms，强拍增益 0.5、弱拍增益 0.25（约 6 dB 差），峰值归一后截断于 1024 帧。 节拍器开关缺省为关（\texttt{metronome\_enabled=false}），随工程保存。
 强调拍不可关、不可改：小节第一拍恒为强拍，其余各拍为弱拍。 界面没有开关，MCP 没有字段，也没有任何选项能关掉它或改强弱关系。 本手册的布局断点（1440 / 1880 / 2200 等）均为逻辑 px；物理宽 = 逻辑宽 $\times$ 系统缩放比，例如 150\% 缩放下 1920 物理宽只对应 1280 逻辑宽，断点按逻辑宽判定。
 
 \subsection{鼠标修饰键汇总}

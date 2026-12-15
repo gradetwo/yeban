@@ -1694,9 +1694,9 @@ pub(super) fn dispatch_aether_command(ui: &MainWindow, cmd: &str, port: Option<&
             update_toast(
                 ui,
                 if next {
-                    "[走带] 滚动跟随：Scroll in Play（播放头居中）"
+                    crate::tr!("[走带] 滚动跟随：Scroll in Play（播放头居中）")
                 } else {
-                    "[走带] 滚动跟随：经典 Catch（播放头贴左缘）"
+                    crate::tr!("[走带] 滚动跟随：经典 Catch（播放头贴左缘）")
                 },
             );
             report_pending_settings_warnings(ui);

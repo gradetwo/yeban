@@ -558,16 +558,13 @@ pub fn quarantine_corrupt_record(dir: &Path) -> Option<PathBuf> {
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_nanos())
         .unwrap_or(0);
-    let mut backup = dir.join(format!("{DOCTOR_RECORD_FILE}.corrupt-{nanos}"));
-    for suffix in 1..100 {
-        if !backup.exists() {
-            break;
+    let backup = crate::autosave::first_unused_backup_path(|attempt| {
+        if attempt == 0 {
+            dir.join(format!("{DOCTOR_RECORD_FILE}.corrupt-{nanos}"))
+        } else {
+            dir.join(format!("{DOCTOR_RECORD_FILE}.corrupt-{nanos}-{attempt}"))
         }
-        backup = dir.join(format!("{DOCTOR_RECORD_FILE}.corrupt-{nanos}-{suffix}"));
-    }
-    if backup.exists() {
-        return None;
-    }
+    })?;
     fs::rename(dir.join(DOCTOR_RECORD_FILE), &backup)
         .ok()
         .map(|()| backup)

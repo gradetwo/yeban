@@ -31,7 +31,7 @@ SFZ 是一个文本定义文件。它不内含 PCM，也不把整份音库塞进
 \label{tab:sfz-entry}
 \end{table}
 
-想把音色明确绑到某条轨上，用音源管理里已安装/可下载行的“用到当前轨”，或混音台通道条的 SFZ 路径框 SET；工程会提交一次 \texttt{SetTrackSampler}。设备机架空态的“+ 加载 SFZ”与顶部“装载 SFZ”是同一条旁路：它把乐器放进内存槽供下一次试听/导出使用，不会替当前轨换音源。左栏条目点击也不是“选中即载入”：它先把条目名写进搜索框，再靠名字关键字猜测要装什么，未命中就静默无动作。若缺省路径没有文件，旁路动作会直接打开音源管理，而不是报一个术语错误。
+想把音色明确绑到某条轨上，用音源管理里已安装/可下载行的“用到当前轨”。活界面没有 SFZ 路径框（通道条、设备机架与检查器里都没有路径输入加 SET/CLR），任意文件走音源管理或左栏以 .sfz 结尾的条目；工程会提交一次 \texttt{SetTrackSampler}。设备机架空态的“+ 加载 SFZ”与顶部“装载 SFZ”是同一条旁路：它把乐器放进内存槽供下一次试听/导出使用，不会替当前轨换音源。左栏条目点击也不是“选中即载入”：它先把条目名写进搜索框，再靠名字关键字猜测要装什么，未命中就静默无动作。若缺省路径没有文件，旁路动作会直接打开音源管理，而不是报一个术语错误。
 
 \section{音区、根音与力度层}
 
@@ -63,19 +63,19 @@ SFZ 的每个区域至少回答四件事：覆盖哪些键（\texttt{lokey}/\tex
 
 图中每个格子代表一组“键区 × 力度层\index{力度层 (velocity layer)}”的区域。真实 SFZ 不必铺满整张表：只写 C3 的中力度，C4 就没有声音；只写高力度，轻按就不触发。遇到“某些键有声音、某些没有”，先查区域覆盖，而不是先怀疑引擎。
 
-根音决定移调。样本若在 C3 录的，却把 \texttt{pitch_keycenter} 写成 60（C4），播放 C3 时会整体低一个八度。夜半的装载报告会做记法适配：文件用音名写键位、样本又没有嵌入根音时，证据不足就不自动移位，并在回执里提示疑似八度记法偏移、证据不足未自动移位；工程字段支持 \texttt{note\_octave\_override}，混音台通道条上另有「八度覆盖」六档控件（自动 $\to$ $-2$ $\to$ $-1$ $\to$ $0$ $\to$ $+1$ $\to$ $+2$，用 $-/+$ 逐档切换）：它把该轨采样器整体上下移一两个八度，随工程保存、可撤销，但不回写音库的 \texttt{pitch\_keycenter}。回执提示疑似八度记法偏移时，先用它对齐听感，再决定要不要改音库。
+根音决定移调。样本若在 C3 录的，却把 \texttt{pitch_keycenter} 写成 60（C4），播放 C3 时会整体低一个八度。夜半的装载报告会做记法适配：文件用音名写键位、样本又没有嵌入根音时，证据不足就不自动移位，并在回执里提示疑似八度记法偏移、证据不足未自动移位；工程字段支持 \texttt{note\_octave\_override}，八度覆盖六档（自动 $\to$ $-2$ $\to$ $-1$ $\to$ $0$ $\to$ $+1$ $\to$ $+2$）把该轨采样器整体上下移一两个八度，随工程保存、可撤销，但不回写音库的 \texttt{pitch\_keycenter}；活界面没有八度覆盖控件，经 MCP \texttt{setTrackSampler} 的 \texttt{noteOctaveOverride} 写入。回执提示疑似八度记法偏移时，先写入覆盖对齐听感，再决定要不要改音库。
 
 力度响应由 \texttt{amp\_veltrack}（默认 100\%，范围 $-100$–$100$）和可选的 \texttt{amp\_velcurve\_N} 点表决定；键位响度由 \texttt{amp\_keytrack}（默认 0 dB/键，范围 $-96$–$12$）决定。多数音库不需要改这两项；若同一力度层整体过响或过轻，先查库本身的设置，再考虑在夜半侧改。
 
-\paragraph{\texttt{amp\_veltrack} / \texttt{amp\_velcurve\_N} 律} 没有显式曲线时，增益 $=(v/127)^{2\times\texttt{amp\_veltrack}/100}$：缺省 100 给出平方响应，0 使响度与力度无关（增益 1，但力度 0 仍静音），负值反转响应；超出 $-100$--$100$ 是加载错误。\texttt{amp\_velcurve\_N} 点（$N$ = 0--127，值 0--1；越界点是加载错误）之间线性插值，缺失端点补为 $(0,0)$ 和 $(127,1)$，点可在 global、master、group 或 region 作用域设置，同一标号内层作用域胜出。只要存在任一曲线点，曲线就完全取代 \texttt{amp\_veltrack}——两者不相乘。
+\paragraph{\texttt{amp\_veltrack} / \texttt{amp\_velcurve\_N} 律} 没有显式曲线时，增益 $=(v/127)^{2\times\texttt{amp\_veltrack}/100}$：缺省 100 给出平方响应，0 使响度与力度无关（增益 1，但力度 0 仍静音），负值反转响应；超出 $-100$--$100$ 是加载错误。\texttt{amp\_velcurve\_N} 点（$N$ = 0--127，值 0--1；越界点是加载错误）之间线性插值，缺失端点补为 $(0,0)$ 和 $(127,1)$，点可在 global、master、group 或 region 作用域设置，同一标号内层作用域胜出。只要存在任一曲线点，曲线就完全取代 \texttt{amp\_veltrack}——两者不相乘。 同一作用域内同一标号重复写时后写胜出；标号可带前导零（\texttt{amp\_velcurve\_007} 归一为 7）；显式写 \texttt{amp\_velcurve\_0} 为正值时，力度 0 的增益就是该正值、不静音（与 \texttt{amp\_veltrack} 力度 0 静音不同）。
 
 \subsection{映射缺省、轮替、交叉淡化与奏法切换}
 
 \begin{itemize}
   \item \textbf{映射缺省与 \texttt{key=} 简写}：\texttt{lokey}/\texttt{hikey} 缺省 0/127，\texttt{lovel}/\texttt{hivel} 缺省 0/127，\texttt{pitch\_keycenter} 缺省 60，\texttt{lochan}/\texttt{hichan} 缺省 1/16；只写 \texttt{sample} 的区域全键、全力度触发。\texttt{key=} 一写三派生：\texttt{lokey}、\texttt{hikey}、\texttt{pitch\_keycenter} 同取该值（显式写出的同名 opcode 优先）；\texttt{key=-1} 的区域不由音符触发。
   \item \textbf{移调跟踪}：\texttt{pitch\_keytrack} 缺省 100 音分/键（离根音每键升一个半音），写 0 则全键同音高；\texttt{transpose} 为 $-127$--$127$ 半音，\texttt{tune} 为 $-100$--$100$ 音分；\texttt{amp\_keytrack} 以 \texttt{amp\_keycenter}（缺省 60）为锚点按键盘位置增减响度。
-  \item \textbf{轮替与随机门}：\texttt{seq\_position}/\texttt{seq\_length} 缺省均为 1，\texttt{seq\_length=1} 不参与轮替；每个音高有独立的触发计数（occurrence），本次位置为计数对 \texttt{seq\_length} 取模加一，只有 \texttt{seq\_position} 等于该位置的区域发声；若没有任何区域对上该位置，第一个轮替区域兜底发声，不会静默。\texttt{lorand}/\texttt{hirand} 是随机门：仅当 \texttt{rand} 落入 $[\texttt{lorand},\texttt{hirand})$ 才发声；\texttt{rand} 由 occurrence、音高与通道确定性哈希派生，不是真随机，离线重渲染结果可复现；\texttt{amp\_random} 与 \texttt{offset\_random} 共用同一次触发的同一 \texttt{rand}。
-  \item \textbf{交叉淡化}：\texttt{xfin\_*}/\texttt{xfout\_*} 在键位、力度、CC 三轴两方向缩放区域音量（\texttt{xfin\_lokey}/\texttt{xfin\_hikey}、\texttt{xfin\_lovel}/\texttt{xfin\_hivel}、\texttt{xfin\_loccN}/\texttt{xfin\_hiccN} 及对应的 \texttt{xfout\_} 形式）；曲线 \texttt{xf\_keycurve}/\texttt{xf\_velcurve}/\texttt{xf\_cccurve} 取 \texttt{gain} 或 \texttt{power}，缺省 \texttt{power}；端点缺省淡入 0/0、淡出 127/127，不写宽区间就不生效。用途是层间平滑过渡，与 \texttt{lovel}/\texttt{hivel} 的硬边界对照：硬边界外完全不触发，交叉淡化区内两层按比例叠加。
+  \item \textbf{轮替与随机门}：\texttt{seq\_position}/\texttt{seq\_length} 缺省均为 1，\texttt{seq\_length=1} 不参与轮替；周期以第一个匹配区域的 \texttt{seq\_length} 为准，本次位置为触发计数（occurrence）对该长度取模加一；第一个匹配区域对上位置（或长度为 1）即发声，否则取其后第一个 \texttt{seq\_position} 等于该位置的匹配区域；若没有任何区域对上，兜底发声的是第一个匹配区域，不会静默。\texttt{lorand}/\texttt{hirand} 是随机门：仅当 \texttt{rand} 落入 $[\texttt{lorand},\texttt{hirand})$ 才发声；\texttt{rand} 由 occurrence、音高与通道确定性哈希派生，不是真随机，离线重渲染结果可复现；\texttt{amp\_random} 与 \texttt{offset\_random} 共用同一次触发的同一 \texttt{rand}。
+  \item \textbf{交叉淡化}：\texttt{xfin\_*}/\texttt{xfout\_*} 在键位、力度、CC 三轴两方向缩放区域音量（\texttt{xfin\_lokey}/\texttt{xfin\_hikey}、\texttt{xfin\_lovel}/\texttt{xfin\_hivel}、\texttt{xfin\_loccN}/\texttt{xfin\_hiccN} 及对应的 \texttt{xfout\_} 形式）；曲线 \texttt{xf\_keycurve}/\texttt{xf\_velcurve}/\texttt{xf\_cccurve} 取 \texttt{gain} 或 \texttt{power}，缺省 \texttt{power}（形状：位置在区间内线性归一为 $t$，\texttt{gain} 淡入 $t$、淡出 $1-t$ 为线性，\texttt{power} 淡入 $\sqrt{t}$、淡出 $\sqrt{1-t}$ 为等功率；区间中点两层增益 \texttt{gain} 各 0.5、\texttt{power} 各约 0.707）；端点缺省淡入 0/0、淡出 127/127，不写宽区间就不生效。用途是层间平滑过渡，与 \texttt{lovel}/\texttt{hivel} 的硬边界对照：硬边界外完全不触发，交叉淡化区内两层按比例叠加。
   \item \textbf{触发方式与奏法切换（keyswitch）}：\texttt{trigger} 五值——\texttt{attack}（缺省，按下触发）、\texttt{release}（松键触发，延音踏板踩下时推迟到松踏板）、\texttt{release\_key}（松键触发，不理延音踏板）、\texttt{first}（按下且无其它音按住时触发）、\texttt{legato}（按下且有其它音按住时触发）。keyswitch 已接线：\texttt{sw\_lokey}（缺省 0）--\texttt{sw\_hikey}（缺省 127）域内按下切换键即更新当前奏法并立即生效；尚无按键记录时当前奏法落 \texttt{sw\_default}（开机缺省），区域写了 \texttt{sw\_last} 时只有当前奏法等于它才发声（没写 \texttt{sw\_default} 又没按过切换键则不发声）；\texttt{sw\_down} 要求该键按住期间才发声，\texttt{sw\_up} 要求该键未按住才发声。\texttt{sw\_previous} 是前一演奏音符门：只有上一个演奏音符（切换键不算）等于它时区域才发声，没有前一音符时不发声，用于真连奏滑音/音程采样。
   \item \textbf{独占组与复音上限}：\texttt{group} 给区域编组，\texttt{off\_by} 写明本区域触发时关掉哪个组的声部（\texttt{off\_by=0} 不关任何组），常用于踩镲开闭互斥；\texttt{note\_polyphony} 限同一音高同一组的同时发声数，\texttt{polyphony} 限整个组的总发声数，两者写 0 或不写都不限制。这是区域级限制，与每轨 16 声部池满时窃取旧声部是两回事。
 \end{itemize}
@@ -83,7 +83,7 @@ SFZ 的每个区域至少回答四件事：覆盖哪些键（\texttt{lokey}/\tex
 \label{sec:sfz-trigger-loop}
 \texttt{loop\_mode} 决定采样如何持续：\texttt{no\_loop}（缺省）播到结尾或 note-off，\texttt{one\_shot} 播到结尾并忽略 note-off，\texttt{loop\_continuous} 连 release 阶段一起循环，\texttt{loop\_sustain} 只在音符或踏板按住时循环。
 
-循环点语义：\texttt{loop\_start}／\texttt{loop\_end} 是源采样内的采样点（帧），缺省均为 0，窗口为半开区间 $[\texttt{loop\_start}, \texttt{loop\_end})$——含起点、不含终点。只有 \texttt{loop\_continuous}／\texttt{loop\_sustain} 才循环。\texttt{loop\_end} 为 0 时，若采样文件内嵌了循环点就用内嵌点，否则窗口从 \texttt{loop\_start} 延伸到实际播放区间的末尾，所以只写 \texttt{loop\_mode}=\texttt{loop\_continuous} 是整段循环，并非不循环。显式写出的 \texttt{loop\_end} 若不大于 \texttt{loop\_start}，则不成窗口、不循环；\texttt{loop\_end} 超出播放区间时夹到区间末尾。\texttt{loop\_count}（缺省 0）限制回绕次数：0 为无限回绕，正数最多回绕该次数、之后越过窗口终点继续播。\texttt{loop\_crossfade}（缺省 0，单位秒）在该时长内对循环接缝做交叉淡化，长度夹到窗口长度以内；0 为硬切。这两个 opcode 不只是被解析，播放时确实生效。覆盖规则：\texttt{trigger=release} 或 \texttt{trigger=release\_key} 的区域、以及 \texttt{count} 大于 0 的区域，无论 \texttt{loop\_mode} 写什么，生效模式都强制为 \texttt{one\_shot}，因此不循环。
+循环点语义：\texttt{loop\_start}／\texttt{loop\_end} 是源采样内的采样点（帧），缺省均为 0，窗口为半开区间 $[\texttt{loop\_start}, \texttt{loop\_end})$——含起点、不含终点。只有 \texttt{loop\_continuous}／\texttt{loop\_sustain} 才循环。\texttt{loop\_end} 为 0 时，若采样文件内嵌了循环点就用内嵌点，否则窗口从 \texttt{loop\_start} 延伸到实际播放区间的末尾，所以只写 \texttt{loop\_mode}=\texttt{loop\_continuous} 是整段循环，并非不循环。显式写出的 \texttt{loop\_end} 若不大于 \texttt{loop\_start}，则不成窗口、不循环；\texttt{loop\_end} 超出播放区间时夹到区间末尾。\texttt{loop\_count}（缺省 0）限制回绕次数：0 为无限回绕，正数最多回绕该次数、之后越过窗口终点继续播。\texttt{loop\_crossfade}（缺省 0，单位秒）在该时长内对循环接缝做交叉淡化，长度夹到窗口长度以内；0 为硬切。接缝混合为等功率 sqrt 型（尾段 $\sqrt{1-t}$ 与头段 $\sqrt{t}$）；反向播放同样在接缝做等功率淡化（头尾角色互换），不是硬切。这两个 opcode 不只是被解析，播放时确实生效。覆盖规则：\texttt{trigger=release} 或 \texttt{trigger=release\_key} 的区域、以及 \texttt{count} 大于 0 的区域，无论 \texttt{loop\_mode} 写什么，生效模式都强制为 \texttt{one\_shot}，因此不循环。
 
 \subsection{MPC：采样不是音色包}
 
@@ -213,7 +213,7 @@ baseKey=... droppedLeadingFrames=...}。
 \begin{enumerate}
   \item \textbf{完全没有声音}：先看轨道是否真的绑了 SFZ（不是只点了顶部“装载 SFZ”），再看区域是否覆盖当前音区，最后看样本是否 missing。
   \item \textbf{只有部分键有声}：查 \texttt{lokey}/\texttt{hikey} 是否漏了音区；分层库通常不会为每个半音都写区域。
-  \item \textbf{整体低/高一个八度}：查 \texttt{pitch\_keycenter} 与音库记法；同时用该轨通道条的「八度覆盖」六档（自动／$-2$／$-1$／$0$／$+1$／$+2$）先对齐听感，它可撤销、不回写音库，回执提示可作参考。
+  \item \textbf{整体低/高一个八度}：查 \texttt{pitch\_keycenter} 与音库记法；同时经 MCP \texttt{setTrackSampler} 的 \texttt{noteOctaveOverride} 写入该轨八度覆盖六档（自动／$-2$／$-1$／$0$／$+1$／$+2$，活界面无此控件）先对齐听感，它可撤销、不回写音库，回执提示可作参考。
   \item \textbf{力度变化很怪}：查 \texttt{amp\_veltrack} 与 \texttt{amp\_velcurve\_N}；不是所有库都按 0–127 线性。
   \item \textbf{换电脑后无声}：查库根是否移动、工程里存的是相对路径还是库外绝对路径。
   \item \textbf{装了采样库但列表空}：不要指望点“校验采样库”——列表非空时设备机架该按钮已隐藏，列表为空且有安装戳时它才以“校验采样库”出现。去音源管理看已安装区扫描结果与可下载区，确认库根可写、包完整，必要时在那里补装；不要把空列表当成“没有音源”。
@@ -254,19 +254,21 @@ SFZ 是什么，不是什么 & \texttt{sfz-what-it-is} \\
 
 下表只列夜半实现实际读取的 region opcode（括号内为别名拼法）；规范中有、实现未读取的 opcode 不在表内，写了也不会生效。完整规范语义见 sfzformat.com，夜半是否实现以本表为准。其中 \texttt{loop\_count}／\texttt{loop\_crossfade} 不只是被解析，播放时确实生效，语义见触发与循环模式一节。
 
+界面没有 region 映射编辑器：映射只由 SFZ 文本定义，改映射即改文本后重新装载。
+
 \begin{table}[htbp]
 \centering
 \small
 \begin{tabular}{@{}p{0.24\linewidth}p{0.70\linewidth}@{}}
 \hline
-键区/力度/触发 & \texttt{sample, key, lokey, hikey, pitch\_keycenter, lovel, hivel, lochan, hichan, seq\_length, seq\_position, lorand, hirand, trigger, sw\_last, sw\_down, sw\_up, sw\_default, sw\_lokey, sw\_hikey, sw\_previous} \\
+键区/力度/触发 & \texttt{sample, key, lokey, hikey, pitch\_keycenter, lovel, hivel, lochan, hichan, seq\_length, seq\_position, lorand, hirand, trigger, sw\_last, sw\_down, sw\_up, sw\_default, sw\_lokey, sw\_hikey, sw\_previous, loccN, hiccN, on\_loccN, on\_hiccN} \\
 循环/播放 & \texttt{offset, offset\_random, end, direction, count, loop\_mode (loopmode), loop\_start (loopstart), loop\_end (loopend), loop\_count (loopcount), loop\_crossfade (loopcrossfade), delay, rt\_decay} \\
-调音/弯音 & \texttt{transpose, tune, pitch\_keytrack, bend\_up, bend\_down} \\
+调音/弯音 & \texttt{transpose, tune (pitch), pitch\_keytrack, bend\_up, bend\_down} \\
 包络/调制 & \texttt{ampeg\_start, ampeg\_delay, ampeg\_attack, ampeg\_hold, ampeg\_decay, ampeg\_sustain, ampeg\_release, ampeg\_dynamic, amplfo, fileg, pitcheg, pitchlfo, fillfo} \\
 滤波 & \texttt{fil\_type, cutoff, resonance, fil\_gain, fil\_keycenter, fil\_keytrack, fil\_veltrack, fil2\_type, cutoff2, resonance2, fil2\_gain, fil2\_keycenter, fil2\_keytrack, fil2\_veltrack} \\
-音量/声像 & \texttt{volume (gain), amplitude, pan, position, width, amp\_veltrack, amp\_keytrack, amp\_keycenter, amp\_random, note\_selfmask} \\
+音量/声像 & \texttt{volume (gain), amplitude, pan, position, width, amp\_veltrack, amp\_velcurve\_N, amp\_keytrack, amp\_keycenter, amp\_random, note\_selfmask} \\
 复音/组 & \texttt{group, off\_by (offby), off\_mode, off\_time, off\_curve, off\_shape, note\_polyphony, polyphony, polyphony\_group} \\
-交叉淡化 & \texttt{xfin\_lokey, xfin\_hikey, xfout\_lokey, xfout\_hikey, xfin\_lovel, xfin\_hivel, xfout\_lovel, xfout\_hivel, xf\_keycurve, xf\_velcurve, xf\_cccurve} \\
+交叉淡化 & \texttt{xfin\_lokey, xfin\_hikey, xfout\_lokey, xfout\_hikey, xfin\_lovel, xfin\_hivel, xfout\_lovel, xfout\_hivel, xfin\_loccN, xfin\_hiccN, xfout\_loccN, xfout\_hiccN, xf\_keycurve, xf\_velcurve, xf\_cccurve} \\
 \hline
 \end{tabular}
 \end{table}
@@ -281,7 +283,7 @@ SFZ 是什么，不是什么 & \texttt{sfz-what-it-is} \\
 
 采样区间：\texttt{offset}（缺省 0）是起始采样点，\texttt{end} 是含终点的最后采样点，未写则播到文件末尾，\texttt{end=-1} 的区域静音不发声，\texttt{end} 不大于 \texttt{offset} 也不成区间。\texttt{direction} 缺省 \texttt{forward}，写 \texttt{reverse} 则从区间末尾倒播回起点。\texttt{count} 是整段重复次数：未写或写 0 都不重复，正数整段播该次数。循环四值 \texttt{no\_loop}、\texttt{one\_shot}、\texttt{loop\_continuous}、\texttt{loop\_sustain} 与 \texttt{loop\_start}、\texttt{loop\_end}、\texttt{loop\_count}、\texttt{loop\_crossfade} 的语义见触发与循环模式一节；其中 \texttt{loop\_end} 为 0 时回退到采样文件内嵌的 \texttt{smpl} 循环点（无内嵌点则延伸到播放区间末尾），\texttt{trigger=release}、\texttt{trigger=release\_key} 或 \texttt{count} 为正数的区域生效模式强制 \texttt{one\_shot}、不循环。
 
-CC 门分两种：\texttt{loccN}/\texttt{hiccN} 是状态门，CC $N$ 的当前值须落在闭区间内（缺省下界 0、上界 127）区域才可触发；\texttt{on\_loccN}/\texttt{on\_hiccN}（别名 \texttt{start\_loccN}/\texttt{start\_hiccN}）是触发门，CC 值从区间外跨入区间内时触发区域。关音方式由 \texttt{off\_mode} 决定：\texttt{fast}（缺省）立即切断，\texttt{normal} 进入 release 阶段按包络结束，\texttt{time} 在 \texttt{off\_time} 秒（缺省 0.006）内淡出；淡出曲线 \texttt{off\_curve} 只认 $-2$、$-1$、$0$、$1$、$2$、$10$（缺省 10），\texttt{off\_shape} 是曲线系数（缺省 $-10.3616$）。\texttt{note\_selfmask} 缺省 \texttt{on}：同音高声部超限时只有力度不高于新音的旧声部可被结束，写 \texttt{off} 则任何旧声部都可被结束。滤波力度跟踪 \texttt{fil\_veltrack} 与第二级 \texttt{fil2\_veltrack} 缺省均为 0 音分，合法域 $-9600$--$9600$ 音分；弯音范围 \texttt{bend\_up}、\texttt{bend\_down} 缺省 $+200$、$-200$ 音分，合法域 $\pm 9600$ 音分。\texttt{delay} 是起播延迟（秒，缺省 0，合法域 0--100）；\texttt{rt\_decay} 是释放采样的按住时长衰减（dB/秒，缺省 0，合法域 0--200），按住越久释放声越轻。\texttt{sample} 还可写内建波形伪样本 \texttt{*sine}、\texttt{*saw}、\texttt{*square}、\texttt{*triangle}（别名 \texttt{*tri}）、\texttt{*noise}，不读文件直接合成。文件级宏 \texttt{\#define \$NAME value} 定义后可在后续文本以 \texttt{\$NAME} 引用，未定义的变量原样保留并告警。通道限制 \texttt{lochan}/\texttt{hichan}（缺省 1/16）目前只有通道 1 生效：引擎查询恒为通道 1，不含通道 1 的区域静默不发声，也不会报错。
+CC 门分两种：\texttt{loccN}/\texttt{hiccN} 是状态门，CC $N$ 的当前值须落在闭区间内（缺省下界 0、上界 127）区域才可触发；\texttt{on\_loccN}/\texttt{on\_hiccN}（别名 \texttt{start\_loccN}/\texttt{start\_hiccN}）是触发门，CC 值从区间外跨入区间内时触发区域。关音方式由 \texttt{off\_mode} 决定：\texttt{fast}（缺省）立即切断，\texttt{normal} 进入 release 阶段按包络结束，\texttt{time} 在 \texttt{off\_time} 秒（缺省 0.006）内淡出；淡出曲线 \texttt{off\_curve} 只认 $-2$、$-1$、$0$、$1$、$2$、$10$（缺省 10），\texttt{off\_shape} 是曲线系数（缺省 $-10.3616$）。\texttt{note\_selfmask} 缺省 \texttt{on}：同音高声部超限时只有力度不高于新音的旧声部可被结束，写 \texttt{off} 则任何旧声部都可被结束。滤波力度跟踪 \texttt{fil\_veltrack} 与第二级 \texttt{fil2\_veltrack} 缺省均为 0 音分，合法域 $-9600$--$9600$ 音分；力度项按线性律取登记值乘以 $v/127$（与键跟踪项相加后以 $2^{\text{音分}/1200}$ 缩放截止频率，第二级同律），只有满力度才吃满登记值。弯音范围 \texttt{bend\_up}、\texttt{bend\_down} 缺省 $+200$、$-200$ 音分，合法域 $\pm 9600$ 音分。\texttt{delay} 是起播延迟（秒，缺省 0，合法域 0--100）；\texttt{rt\_decay} 是释放采样的按住时长衰减（dB/秒，缺省 0，合法域 0--200），按住越久释放声越轻。\texttt{sample} 还可写内建波形伪样本 \texttt{*sine}、\texttt{*saw}、\texttt{*square}、\texttt{*triangle}（别名 \texttt{*tri}）、\texttt{*noise}，不读文件直接合成。文件级宏 \texttt{\#define \$NAME value} 定义后可在后续文本以 \texttt{\$NAME} 引用，未定义的变量原样保留并告警。通道限制 \texttt{lochan}/\texttt{hichan}（缺省 1/16）目前只有通道 1 生效：引擎查询恒为通道 1，不含通道 1 的区域静默不发声，也不会报错。
 
 \section*{延伸阅读}
 \begin{itemize}[leftmargin=1.5em]

@@ -103,7 +103,7 @@ Essa ordem não é uma sugestão; é a ordem real de projeção dos dispositivos
 
 \section{Parâmetros do Freeverb}
 
-Veja a tabela~\ref{tab:reverb-params} (Contrato de parâmetros do Freeverb).
+Veja a tabela~\ref{tab:reverb-params} (Contrato de parâmetros do Freeverb/FDN).
 
 \begin{table}[htbp]
 \centering
@@ -113,14 +113,17 @@ Veja a tabela~\ref{tab:reverb-params} (Contrato de parâmetros do Freeverb).
 Parâmetro & Significado & Faixa & Padrão \\
 \hline
 \texttt{reverb\_size} & Comprimento do decaimento (controle normalizado legado) & 0–1 & 0.45 \\
-\texttt{reverb\_kind} & 0 Room / 1 Plate / 2 Hall / 3 Spring & 0–3 & 0 \\
+\texttt{reverb\_kind} & 0 Room / 1 Plate / 2 Hall / 3 Spring / 4 Fdn / 5 Shimmer & 0–5 & 0 \\
 \texttt{reverb\_decay\_s} & Tempo de reverb T60 (s); 0 = não definido, usar size & 0–10 & 0 \\
 \texttt{reverb\_damp} & Amortecimento de altas frequências na cauda & 0–1 & 0.35 \\
 \texttt{reverb\_wet} & Nível do caminho molhado; seco = 1 − molhado & 0–1 & 0.25 \\
 \texttt{reverb\_predelay} & Pré-delay do caminho molhado (s) & 0–0.1 & 0.012 \\
+\texttt{reverb\_duck} & Auto-ducking de transientes (molhado) & 0–1 & 0 \\
+\texttt{reverb\_gate\_s} & Tempo de retenção do reverb com gate (0 = desligado, alias reverb\_gate) & 0–2 & 0 \\
+\texttt{reverb\_shimmer} & Deslocamento de oitava Shimmer (apenas Fdn/Shimmer) & 0–1 & 0 \\
 \hline
 \end{tabular}
-\caption{Contrato de parâmetros do Freeverb (insert)}
+\caption{Contrato de parâmetros do Freeverb/FDN (insert)}
 \label{tab:reverb-params}
 \end{table}
 
@@ -131,11 +134,8 @@ legada de \texttt{size} se aplica. Para definir o tempo de reverb em
 segundos, escreva um \texttt{decay\_s} positivo; não use \texttt{size}
 para ``completar''.
 
-\texttt{reverb\_kind} muda o arranjo das linhas de delay e o feedback dos
-allpasses: Room, Plate, Hall e Spring compartilham a mesma topologia
-Freeverb; Spring é uma aproximação por conjunto de parâmetros, não um
-modelo físico de mola. Mudar o tipo rearranja as linhas de delay, então a
-densidade e a cor mudam, mas ele não se torna outro algoritmo. Os quatro tipos também carregam deslocamentos de amortecimento (Room/Plate/Hall/Spring: 0/$-0.12$/$+0.08$/$+0.04$, somados ao amortecimento mapeado; negativo = mais brilhante); trocar de tipo reorganiza as linhas de atraso e limpa o histórico de pentes e passa-tudo, então uma cauda soando é cortada e reconstruída. Os comprimentos das linhas escalam com a taxa de amostragem, mas a escala tem teto na proporção de 96 kHz: acima de 96 kHz as linhas param de crescer, então a 192 kHz o espaço tem a mesma escala que a 96 kHz, não o dobro. Um valor escrito é primeiro arredondado e depois limitado a 0--3 (valores fora da faixa são limitados ao tipo extremo); um valor não finito (NaN/Inf) volta a 0 (Room, o padrão).
+\texttt{reverb\_kind} aceita 0 = Room (padrão), 1 = Plate, 2 = Hall, 3 = Spring, 4 = Fdn, 5 = Shimmer. Os quatro primeiros ajustes (Room/Plate/Hall/Spring) são quatro afinações da mesma topologia Freeverb (escalas de comprimento 1.00/0.82/1.30/0.64, deslocamentos de amortecimento 0/$-0.12$/$+0.08$/$+0.04$, realimentação passa-tudo 0.50/0.58/0.44/0.72); Spring é apenas uma aproximação por conjunto de parâmetros, não um modelo físico de mola. Fdn/Shimmer usam uma topologia FDN 8×8 Hadamard separada, não os grupos de afinação Freeverb (valores registrados de tipo: escalas de comprimento 1.18/1.28, deslocamentos de amortecimento $+0.015$/$+0.025$, realimentação passa-tudo 0.56/0.60). Trocar de tipo reorganiza as linhas de atraso e limpa o histórico de pentes/passa-tudo, então uma cauda soando é cortada e reconstruída. Os comprimentos das linhas escalam com a taxa de amostragem (proporção limitada de 0,5× a 192 kHz/44,1 kHz), atingindo a proporção máxima a 192 kHz. Um valor escrito é primeiro arredondado e depois limitado a 0--5 (valores fora da faixa são limitados ao tipo extremo); um valor não finito (NaN/Inf) volta a 0 (Room, o padrão).
+
 
 \texttt{reverb\_damp} afeta apenas as altas frequências da cauda: valores
 maiores deixam a cauda mais escura e mais curta; não toca o som direto.
@@ -144,7 +144,7 @@ onde está. 0,012 s é o padrão de 12 ms; 0,1 s é 100 ms. \texttt{reverb\_wet}
 é o nível do molhado; o DSP toma o seco como 1 − molhado. Não é um
 controle independente de seco/molhado. Note também que o caminho molhado é multiplicado por um ganho molhado fixo de 0.4 (\texttt{WET\_GAIN}) antes do crossfade: \texttt{reverb\_wet} é um coeficiente de crossfade, não a proporção molhada, então \texttt{wet} = 0.25 não significa um quarto molhado; o nível molhado real ainda é escalado por 0.4.
 
-As reflexões iniciais não têm controle independente: o contrato Freeverb expõe apenas size, damp, wet, predelay, kind e decay, de modo que a forma das reflexões iniciais segue indiretamente o arranjo comb/allpass e \texttt{reverb\_kind}; não há nível, tempo nem chave separados. Quando uma mudança em \texttt{reverb\_predelay} altera o número de quadros, o motor limpa a linha de pré-delay e reinicia seu índice de leitura, de modo que a nova entrada só chega ao caminho molhado após o novo pré-delay; a cauda já presente nas linhas comb não é apagada e continua decaindo, ou seja, a entrada molhada é brevemente interrompida em vez de toda a cauda ser cortada. A reverb de barramento SFZ usa o mesmo caminho: \texttt{param4} tem prioridade, senão lê-se \texttt{set\_cc} em offset+3; ambos são normalizados 0--1 e multiplicados por 0,1 s, o padrão é 0,012 s, e mudanças de CC em tempo de execução escrevem pela mesma via. Grafias alias são igualmente válidas e não distinguem maiúsculas: \texttt{reverb\_predelay\_s} equivale a \texttt{reverb\_predelay}, e no lado da convolução \texttt{conv\_pre\_delay\_s} e \texttt{conv\_predelay} equivalem a \texttt{conv\_predelay\_s}; um valor não finito (NaN/Inf) volta a 0,0 s nos dois lados. A implementação atual também tem um teto por taxa de amostragem: a linha de pré-delay é fixa em 9600 quadros, de modo que a 192 kHz mesmo 0,1 s escrito rende na prática só cerca de 50 ms (9599 quadros no Freeverb, 9600 na convolução). Por fim, escrever 0 no Freeverb ainda deixa 1 quadro de pré-delay, enquanto a convolução em 0 é atraso zero verdadeiro.
+As reflexões iniciais não têm controle independente: o contrato de reverb expõe os nove parâmetros (size, damp, wet, predelay, kind, decay, duck, gate_s, shimmer), de modo que a forma das reflexões iniciais segue indiretamente o arranjo comb/allpass (Fdn/Shimmer usam FDN 8×8 Hadamard) e \texttt{reverb\_kind}; não há nível, tempo nem chave separados. Quando uma mudança em \texttt{reverb\_predelay} altera o número de quadros, o motor limpa a linha de pré-delay e reinicia seu índice de leitura, de modo que a nova entrada só chega ao caminho molhado após o novo pré-delay; a cauda já presente nas linhas comb não é apagada e continua decaindo, ou seja, a entrada molhada é brevemente interrompida em vez de toda a cauda ser cortada. A reverb de barramento SFZ usa o mesmo caminho: \texttt{param4} tem prioridade, senão lê-se \texttt{set\_cc} em offset+3; ambos são normalizados 0--1 e multiplicados por 0,1 s, o padrão é 0,012 s, e mudanças de CC em tempo de execução escrevem pela mesma via. Grafias alias são igualmente válidas e não distinguem maiúsculas: \texttt{reverb\_predelay\_s} equivale a \texttt{reverb\_predelay}, e no lado da convolução \texttt{conv\_pre\_delay\_s} e \texttt{conv\_predelay} equivalem a \texttt{conv\_predelay\_s}; um valor não finito (NaN/Inf) volta a 0,0 s nos dois lados. A capacidade do buffer de pré-delay é \texttt{ceil(0.1 s × sample\_rate)} quadros (no mínimo 1 quadro): a 192 kHz a capacidade é de 19201 quadros e 0,1 s ocupam realmente 19200 quadros, portanto os 0,1 s completos são realizados; escrever 0 ainda deixa 1 quadro de pré-delay no Freeverb, enquanto a convolução em 0 é atraso zero verdadeiro. O reverb também oferece \texttt{reverb\_duck} ($0\ldots{}1$, padrão 0, abaixa o caminho molhado conforme o envelope de entrada até cerca de 88\% sem tocar no seco), \texttt{reverb\_gate\_s} (segundos, $0\ldots{}2$, padrão 0, alias \texttt{reverb\_gate}, abre o gate molhado quando o pico seco excede 0.055 e corta abruptamente após o tempo de retenção) e \texttt{reverb\_shimmer} ($0\ldots{}1$, padrão 0, feedback transposto em +12 semitons, ativo apenas nos modos Fdn/Shimmer, pelo menos $\max(\texttt{shimmer},0.35)$ no modo Shimmer). Valores fora da faixa são grampeados nos extremos e não finitos voltam a 0.
 
 Nos arquivos de preset as duas chaves são obrigatórias: uma seção de reverb de preset sem \texttt{reverb\_predelay\_s}, ou uma seção de convolução sem \texttt{conv\_predelay\_s}, é rejeitada com erro e nenhum padrão é preenchido (na seção de convolução só \texttt{conv\_ir\_decay\_s} é opcional); salvar um preset a partir dos dispositivos de uma faixa relata o mesmo erro de chave ausente.
 

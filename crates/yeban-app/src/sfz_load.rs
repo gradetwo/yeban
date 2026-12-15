@@ -3443,8 +3443,14 @@ mod sfz_load_cancel_progress_tests {
 
     /// 写一份 3 region 的小 SFZ + 每 region 一个有效 WAV（48kHz 单声道
     /// 16-bit、0.05s 正弦），返回 SFZ 路径。
+    ///
+    /// ⭐ T-FIX-2019869：目录名带**每次调用的序号**。同模块三个判据并行跑在同一进程里，
+    /// 只按 pid 命名时会互相 `remove_dir_all` ⇒ 后写者 `NotFound` 偶发红（与产品码无关）。
     fn write_sfz_fixture(regions: usize) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("yeban-t2016177-sfz-{}", std::process::id()));
+        static FIXTURE_SEQ: AtomicU64 = AtomicU64::new(0);
+        let seq = FIXTURE_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let dir =
+            std::env::temp_dir().join(format!("yeban-t2016177-sfz-{}-{seq}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).expect("建夹具目录");
         let sample_rate: u32 = 48_000;

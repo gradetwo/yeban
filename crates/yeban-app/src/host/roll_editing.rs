@@ -1309,12 +1309,14 @@ pub fn nudge_ops_for(
     }
     hits.into_iter()
         .map(
-            |(clip_id, track_id, note_id, _, _)| yeban_model::ops::Op::MoveNote {
+            |(clip_id, track_id, note_id, start_tick, pitch)| yeban_model::ops::Op::MoveNote {
                 track_id,
                 clip_id,
                 note_id,
                 delta_tick: feasible_tick,
                 delta_pitch: feasible_pitch,
+                from_start_tick: Some(start_tick),
+                from_pitch: Some(pitch),
             },
         )
         .collect()
@@ -2254,12 +2256,15 @@ pub fn move_note_op_for(
 ) -> Option<yeban_model::ops::Op> {
     let note_id = note_ulid.parse::<yeban_model::EntityId>().ok()?;
     let (clip_id, track_id, _velocity) = note_identity_for(project, note_id)?;
+    let current = project.note(&clip_id, &note_id).ok()?;
     Some(yeban_model::ops::Op::MoveNote {
         track_id,
         clip_id,
         note_id,
         delta_tick,
         delta_pitch,
+        from_start_tick: Some(current.start_tick),
+        from_pitch: Some(current.pitch),
     })
 }
 
@@ -3534,17 +3539,50 @@ pub(super) fn region_fade_view(
         return empty;
     }
     let track = some_or_return!(project.tracks.get(&track_id), empty);
-    let track_has_explicit_fade = track
-        .clips
-        .values()
-        .any(|candidate| candidate.fade_in_ticks.is_some() || candidate.fade_out_ticks.is_some());
+    // T-FIX-2019924（审计 R1805-2 F1）：显式门与重叠候选必须与淡窗规划器
+    // 同口径——三条渲染路径都先排除静音摆放、只规划音频摆放；唯一显式淡
+    // 落在静音或 MIDI 摆放时不得称「自动交叉淡化已启用」，与 MIDI 片段
+    // 重叠也不报交叉淡化。
+    let audible_audio = |candidate: &yeban_model::project::ClipPlacement| {
+        !candidate.muted
+            && project
+                .clip_pool
+                .get(&candidate.clip_id)
+                .is_some_and(|other| {
+                    matches!(
+                        other.content,
+                        yeban_model::project::ClipContent::Audio { .. }
+                    )
+                })
+    };
+    // 包含式重叠（内层整段落在外层内且先结束）被规划器跳过、内层结束处
+    // 硬切：复用 clip_fade_containment_notices 单定义判定，检查器提示改
+    // 硬切口径并给出 duck 建议，不称已启用。
+    if let Some(notice) = clip_fade_containment_notices(project, Some(track_id))
+        .into_iter()
+        .find(|notice| {
+            notice.inner_placement_id == placement.id || notice.outer_placement_id == placement.id
+        })
+    {
+        return RegionFadeView {
+            available: true,
+            fade_in_ticks: placement.fade_in_ticks,
+            fade_out_ticks: placement.fade_out_ticks,
+            hard_overlap: true,
+            hint: notice.display(),
+        };
+    }
+    let track_has_explicit_fade = track.clips.values().any(|candidate| {
+        audible_audio(candidate)
+            && (candidate.fade_in_ticks.is_some() || candidate.fade_out_ticks.is_some())
+    });
     let selected_end = placement
         .start_tick
         .saturating_add(placement.duration_ticks);
     let overlap = track
         .clips
         .values()
-        .filter(|candidate| candidate.id != placement.id && !candidate.muted)
+        .filter(|candidate| candidate.id != placement.id && audible_audio(candidate))
         .find_map(|candidate| {
             let candidate_end = candidate
                 .start_tick
@@ -3563,13 +3601,21 @@ pub(super) fn region_fade_view(
             if track_has_explicit_fade {
                 (
                     false,
-                    format!("与「{name}」重叠 {start}–{end} tick：自动交叉淡化已启用"),
+                    crate::trf!(
+                        "与「{}」重叠 {}–{} tick：自动交叉淡化已启用",
+                        name,
+                        start,
+                        end
+                    ),
                 )
             } else {
                 (
                     true,
-                    format!(
-                        "与「{name}」重叠 {start}–{end} tick：当前为硬叠加（轨道上还没有显式 fade）"
+                    crate::trf!(
+                        "与「{}」重叠 {}–{} tick：当前为硬叠加（轨道上还没有显式 fade）",
+                        name,
+                        start,
+                        end
                     ),
                 )
             }
@@ -6096,16 +6142,17 @@ pub struct ClipFadeContainmentNotice {
 
 impl ClipFadeContainmentNotice {
     /// 唯一一份用户文案：点名轨/片段/硬切位置，并给出 duck 这个下一步。
+    /// T-FIX-2019924：文案走 i18n 词表单定义（八份词表同步），GUI 检查器
+    /// 提示、GUI toast 与 TUI 共用同一份，不再硬编码中文。
     #[must_use]
     pub fn display(&self) -> String {
-        format!(
-            "无 XF：轨「{}」的「{}」{}..{} tick 整段落在「{}」内且先结束，\
-             不做自动交叉淡化（内层结束处硬切）；需要压外层请用 duck 包络/音量自动化",
+        crate::trf!(
+            "无 XF：轨「{}」的「{}」{}..{} tick 整段落在「{}」内且先结束，不做自动交叉淡化（内层结束处硬切）；需要压外层请用 duck 包络/音量自动化",
             self.track_name,
             self.inner_clip_name,
             self.start_tick,
             self.end_tick,
-            self.outer_clip_name,
+            self.outer_clip_name
         )
     }
 }
@@ -6218,6 +6265,39 @@ pub fn clip_fade_containment_notices(
         }
     }
     notices
+}
+
+/// T-FIX-2019924（审计 R1805-2 F1）：GUI 淡值编辑后把选中片段所在轨的
+/// 包含式硬切读数响亮呈现为 toast——复用 `clip_fade_containment_notices`
+/// 单定义判定（与 TUI/MCP 同口径），多处时点名总数，不静默丢弃其余。
+/// 无包含式重叠时不打扰（成功回执由调用方照常呈现）。
+pub(super) fn report_clip_fade_containment_notices(
+    ui: &MainWindow,
+    port: &Rc<UndoPort>,
+    placement_ulid: &str,
+) {
+    let Some(notices) = port.with_project(|project| {
+        let (track_id, _placement_id, _placement) = clip_placement_for(project, placement_ulid)?;
+        Some(clip_fade_containment_notices(project, Some(track_id)))
+    }) else {
+        return;
+    };
+    let Some(notices) = notices else {
+        return;
+    };
+    let Some(first) = notices.first() else {
+        return;
+    };
+    let text = if notices.len() > 1 {
+        crate::trf!(
+            "{}（本轨共 {} 处包含式重叠）",
+            first.display(),
+            notices.len()
+        )
+    } else {
+        first.display()
+    };
+    report_notice(ui, &text, false);
 }
 
 /// 片段淡入/淡出的一侧。
@@ -6360,7 +6440,7 @@ pub fn wire_clip_fade(ui: &MainWindow, port: &Rc<UndoPort>) {
             let Some(ops_res) = port.with_project(|project| {
                 let ticks =
                     clip_fade_step_ticks(project, selected.as_str(), side, i64::from(delta_ticks))?;
-                clip_fade_ops_for_many(project, &[selected], side, ticks)
+                clip_fade_ops_for_many(project, std::slice::from_ref(&selected), side, ticks)
             }) else {
                 eprintln!("[yeban-app] fade 步进：权威会话此刻没有活跃工程");
                 return;
@@ -6374,10 +6454,14 @@ pub fn wire_clip_fade(ui: &MainWindow, port: &Rc<UndoPort>) {
                     return;
                 }
             };
-            if !ops.is_empty() && port.commit_ops(now_ms(), "fade clip", ops).is_err() {
+            let committed = !ops.is_empty();
+            if committed && port.commit_ops(now_ms(), "fade clip", ops).is_err() {
                 report_rejected(&ui, "淡化片段");
             }
             refresh_undo_window(&ui, &port, true);
+            if committed {
+                report_clip_fade_containment_notices(&ui, &port, &selected);
+            }
         }
     );
     on_ui!(
@@ -6396,9 +6480,9 @@ pub fn wire_clip_fade(ui: &MainWindow, port: &Rc<UndoPort>) {
                 }
             };
             let selected = ui.get_selected_clip_ulid().to_string();
-            let Some(ops_res) = port
-                .with_project(|project| clip_fade_ops_for_many(project, &[selected], side, None))
-            else {
+            let Some(ops_res) = port.with_project(|project| {
+                clip_fade_ops_for_many(project, std::slice::from_ref(&selected), side, None)
+            }) else {
                 eprintln!("[yeban-app] fade 清除：权威会话此刻没有活跃工程");
                 return;
             };
@@ -6411,10 +6495,14 @@ pub fn wire_clip_fade(ui: &MainWindow, port: &Rc<UndoPort>) {
                     return;
                 }
             };
-            if !ops.is_empty() && port.commit_ops(now_ms(), "clear clip fade", ops).is_err() {
+            let committed = !ops.is_empty();
+            if committed && port.commit_ops(now_ms(), "clear clip fade", ops).is_err() {
                 report_rejected(&ui, "清除淡化");
             }
             refresh_undo_window(&ui, &port, true);
+            if committed {
+                report_clip_fade_containment_notices(&ui, &port, &selected);
+            }
         }
     );
 }
@@ -7387,6 +7475,8 @@ pub(super) fn clip_menu_fade(ui: &MainWindow, port: &Rc<UndoPort>, menu: ClipFad
                     ClipFadeMenu::Clear => "[编曲] 已移除片段淡化",
                 },
             );
+            // T-FIX-2019924：包含式硬切提示在成功回执之后呈现，不被覆盖。
+            report_clip_fade_containment_notices(ui, port, &selected[0]);
         }
     }
 }
@@ -7998,10 +8088,14 @@ pub(super) fn commit_clip_fade_drag(
             return;
         }
     };
-    if !ops.is_empty() && port.commit_ops(now_ms(), "drag clip fade", ops).is_err() {
+    let committed = !ops.is_empty();
+    if committed && port.commit_ops(now_ms(), "drag clip fade", ops).is_err() {
         report_rejected(ui, "片段淡入淡出");
     }
     defer_clip_drag_reproject(ui, port);
+    if committed {
+        report_clip_fade_containment_notices(ui, port, clip_ulid);
+    }
 }
 
 /// `Escape` / 指针取消：丢弃 fade 草稿（⛔ 不提交）。
@@ -8802,6 +8896,40 @@ pub fn apply_github_proxy(ui: &MainWindow, enabled: bool) {
     ui.set_github_proxy_enabled(enabled);
 }
 
+/// 启动期（窗口未显示）/显示后校核共用的窗口缩放解析（T-FIX-2019567）。
+///
+/// Windows：窗口未显示时 `scale_factor()` 是 1.0 占位、不可信，走
+/// [`crate::work_area::startup_scale`]（窗口 DPI 优先，取不到响亮回退系统
+/// DPI）；显示后同一解析器以窗口 DPI 为准校核。其余平台沿用既有
+/// `effective_scale_factor`（macOS backing、Linux 窗口缩放比）。
+fn resolve_window_scale(ui: &MainWindow) -> f64 {
+    let handle = ui.window();
+    #[cfg(windows)]
+    {
+        let resolved = crate::work_area::startup_scale(
+            handle.scale_factor(),
+            crate::work_area::window_dpi(handle),
+            crate::work_area::system_dpi_value(),
+        );
+        if resolved.source == crate::work_area::StartupScaleSource::SystemDpiFallback
+            && (resolved.scale - 1.0).abs() > f64::EPSILON
+        {
+            // 默认不能静默：窗口 DPI 取不到、只能按系统 DPI 估启动几何，
+            // 混合 DPI 副屏上可能估错，显示后校核会按真实缩放重应用一次。
+            eprintln!(
+                "[yeban-app] window DPI unavailable at startup; estimating window geometry \
+                 at the system scale {:.3} --- will verify against the real scale once shown",
+                resolved.scale
+            );
+        }
+        resolved.scale
+    }
+    #[cfg(not(windows))]
+    {
+        crate::work_area::effective_scale_factor(handle.scale_factor())
+    }
+}
+
 /// 窗口布局（line/ui-window-state）的**唯一**写入口，与 [`apply_language`]
 pub fn apply_window_layout(ui: &MainWindow, layout: &crate::settings::WindowLayout) {
     ui.set_left_panel_width(layout.left_panel_width);
@@ -8817,88 +8945,251 @@ pub fn apply_window_layout(ui: &MainWindow, layout: &crate::settings::WindowLayo
     ui.set_console_tab(layout.console_tab);
     ui.set_console_maximized(layout.console_maximized);
     if let Some(window) = layout.window {
-        let handle = ui.window();
-        let ui_scale = handle.scale_factor();
-        let current_scale = crate::work_area::effective_scale_factor(ui_scale);
-        if window.scale_milli.is_none() {
-            // 旧设置文件没记缩放比 ⇒ 只能按当前缩放比折，逻辑尺寸会随 DPI
-            // 走样；响亮记一行，下一次写回就补上（T-FIX-2019200）。
-            eprintln!(
-                "[yeban-app] window layout has no scale_milli (legacy settings); restoring at the \
-                 current scale {current_scale:.3} --- logical size may shift, the next save records it"
-            );
-        }
-        // 最大化与非最大化走**同一份**夹取判定（T-FIX-2019272 F3）：最大化时
-        // 尺寸/位置仍交给窗口管理器，但落点必须落在一台真实显示器上 —— 否则
-        // 副屏拔除后 WM 会把窗口最大化到不存在的屏幕上，肉眼无窗口、无提示。
-        let restore = crate::work_area::resolve_restore_area(
-            crate::work_area::client_area_for(
-                (window.x, window.y),
-                (window.width, window.height),
-                ui_scale,
-            ),
-            crate::work_area::client_area_physical(ui_scale),
-            window.maximized,
+        // 启动期 scale_factor 是 1.0 占位（T-FIX-2019567）：按窗口/系统 DPI
+        // 解析出的缩放应用几何，显示后再校核一次（见下）。
+        let current_scale = resolve_window_scale(ui);
+        apply_window_geometry(ui, layout, window, current_scale);
+        schedule_startup_geometry_verify(ui, layout.clone(), current_scale);
+    }
+}
+
+/// 把保存的窗口几何按**给定当前缩放**应用到窗口（启动应用与显示后校核共用
+/// 一份，T-FIX-2019567）。最大化不在这里同步发：事件循环前
+/// `set_maximized(true)` 实测无效（审计 R1564-1），由显示后校核那一拍恢复；
+/// 非最大化则立即取消最大化态。
+fn apply_window_geometry(
+    ui: &MainWindow,
+    layout: &crate::settings::WindowLayout,
+    window: crate::settings::WindowGeometry,
+    current_scale: f64,
+) {
+    let handle = ui.window();
+    let ui_scale = current_scale as f32;
+    if window.scale_milli.is_none() {
+        // 旧设置文件没记缩放比 ⇒ 只能按当前缩放比折，逻辑尺寸会随 DPI
+        // 走样；响亮记一行，下一次写回就补上（T-FIX-2019200）。当前缩放
+        // 已是启动解析的真实值（T-FIX-2019567），不再是 1.0 占位。
+        eprintln!(
+            "[yeban-app] window layout has no scale_milli (legacy settings); restoring at the \
+             current scale {current_scale:.3} --- logical size may shift, the next save records it"
         );
-        if restore.off_screen {
-            if window.maximized {
-                // 默认不能静默：响亮记一行，并按主屏可用区回落，不把最大化
-                // 几何留在已拔除的屏幕上。
-                eprintln!(
-                    "[yeban-app] maximized window rect (x={} y={} {}x{}) is on no display work \
-                     area; falling back to the primary work area before maximizing",
-                    window.x, window.y, window.width, window.height
-                );
-            } else {
-                // 拿不到保存位置所在显示器的可用区：**不夹**（否则副屏的负坐标
-                // 会被推回主屏），位置原样保留并响亮记日志（T-FIX-2019200）。
-                eprintln!(
-                    "[yeban-app] no work area found around the saved window rect (x={} y={} {}x{}); \
-                     keeping the saved position as-is",
-                    window.x, window.y, window.width, window.height
-                );
-            }
-        }
-        let saved_scale = window
-            .scale_milli
-            .map(|milli| f32::from(u16::try_from(milli).unwrap_or(u16::MAX)) / 1000.0);
-        let placement = crate::work_area::plan_restored_placement(
-            (window.width, window.height),
+    }
+    // 最大化与非最大化走**同一份**夹取判定（T-FIX-2019272 F3）：最大化时
+    // 尺寸/位置仍交给窗口管理器，但落点必须落在一台真实显示器上 —— 否则
+    // 副屏拔除后 WM 会把窗口最大化到不存在的屏幕上，肉眼无窗口、无提示。
+    let restore = crate::work_area::resolve_restore_area(
+        crate::work_area::client_area_for(
             (window.x, window.y),
-            saved_scale,
-            current_scale,
-            restore.area,
-        );
-        align_min_size(ui, placement.size.0, placement.size.1);
-        handle.set_size(slint::LogicalSize::new(
-            placement.size.0 as f32,
-            placement.size.1 as f32,
-        ));
-        handle.set_position(slint::LogicalPosition::new(
-            placement.pos.0 as f32,
-            placement.pos.1 as f32,
-        ));
-        handle.set_maximized(window.maximized);
-        // 最大化态的实际几何由 WM 定，写回的应是 WM 事后快照的值，不在这里
-        // 覆盖（否则会把最大化态存成夹取后的普通几何）。
-        if placement.clamped && !window.maximized {
-            let mut fitted_layout = layout.clone();
-            let ((width, height), (x, y)) = crate::work_area::physical_rect_from_logical(
-                placement.size,
-                placement.pos,
-                current_scale,
+            (window.width, window.height),
+            ui_scale,
+        ),
+        crate::work_area::client_area_physical(ui_scale),
+        window.maximized,
+    );
+    if restore.off_screen {
+        if window.maximized {
+            // 默认不能静默：响亮记一行，并按主屏可用区回落，不把最大化
+            // 几何留在已拔除的屏幕上。
+            eprintln!(
+                "[yeban-app] maximized window rect (x={} y={} {}x{}) is on no display work \
+                 area; falling back to the primary work area before maximizing",
+                window.x, window.y, window.width, window.height
             );
-            fitted_layout.window = Some(crate::settings::WindowGeometry {
-                x,
-                y,
-                width,
-                height,
-                maximized: false,
-                scale_milli: Some(window_scale_milli(current_scale)),
-            });
-            crate::settings::store_layout(Some(fitted_layout));
+        } else {
+            // 拿不到保存位置所在显示器的可用区：**不夹**（否则副屏的负坐标
+            // 会被推回主屏），位置原样保留并响亮记日志（T-FIX-2019200）。
+            eprintln!(
+                "[yeban-app] no work area found around the saved window rect (x={} y={} {}x{}); \
+                 keeping the saved position as-is",
+                window.x, window.y, window.width, window.height
+            );
         }
     }
+    let saved_scale = window
+        .scale_milli
+        .map(|milli| f32::from(u16::try_from(milli).unwrap_or(u16::MAX)) / 1000.0);
+    let placement = crate::work_area::plan_restored_placement(
+        (window.width, window.height),
+        (window.x, window.y),
+        saved_scale,
+        current_scale,
+        restore.area,
+    );
+    align_min_size(ui, placement.size.0, placement.size.1);
+    handle.set_size(slint::LogicalSize::new(
+        placement.size.0 as f32,
+        placement.size.1 as f32,
+    ));
+    handle.set_position(slint::LogicalPosition::new(
+        placement.pos.0 as f32,
+        placement.pos.1 as f32,
+    ));
+    if !window.maximized {
+        handle.set_maximized(false);
+    }
+    // 最大化态的实际几何由 WM 定，写回的应是 WM 事后快照的值，不在这里
+    // 覆盖（否则会把最大化态存成夹取后的普通几何）。
+    if placement.clamped && !window.maximized {
+        let mut fitted_layout = layout.clone();
+        let ((width, height), (x, y)) = crate::work_area::physical_rect_from_logical(
+            placement.size,
+            placement.pos,
+            current_scale,
+        );
+        fitted_layout.window = Some(crate::settings::WindowGeometry {
+            x,
+            y,
+            width,
+            height,
+            maximized: false,
+            scale_milli: Some(window_scale_milli(current_scale)),
+        });
+        crate::settings::store_layout(Some(fitted_layout));
+    }
+}
+
+/// 显示后一次校核（T-FIX-2019567）：零延时定时器在事件循环首拍（窗口已
+/// 显示）重解析真实缩放——与启动所用不同（启动期窗口 DPI 取不到、按系统
+/// DPI 估错的混合 DPI 情形）就按真实缩放重应用几何一次；保存态为最大化
+/// 时在这一拍恢复最大化并再校核（事件循环前 `set_maximized` 实测无效，
+/// 审计 R1564-1，恢复成普通窗口且关闭后被写回 false）。
+fn schedule_startup_geometry_verify(
+    ui: &MainWindow,
+    layout: crate::settings::WindowLayout,
+    startup_scale: f64,
+) {
+    let weak = ui.as_weak();
+    slint::Timer::single_shot(std::time::Duration::ZERO, move || {
+        let Some(ui) = weak.upgrade() else {
+            return;
+        };
+        let Some(window) = layout.window else {
+            return;
+        };
+        let real_scale = resolve_window_scale(&ui);
+        if (real_scale - startup_scale).abs() > 0.001 {
+            eprintln!(
+                "[yeban-app] startup window scale estimate {startup_scale:.3} differs from \
+                 the real scale {real_scale:.3} once shown; re-applying the saved geometry"
+            );
+            apply_window_geometry(&ui, &layout, window, real_scale);
+        }
+        if window.maximized {
+            ui.window().set_maximized(true);
+            schedule_maximized_verify(&ui);
+        }
+    });
+}
+
+/// 最大化恢复校核（T-FIX-2019567）：给 WM 一拍处理后仍未最大化 ⇒ 响亮
+/// 记日志并补一次（Windows `ShowWindow(SW_MAXIMIZE)`，其余平台重发
+/// `set_maximized`）；补后仍未最大化再记一行，不静默假装已恢复。
+/// Windows 实机复核登记待 dou-win-133/134（本机无 Windows）。
+fn schedule_maximized_verify(ui: &MainWindow) {
+    let weak = ui.as_weak();
+    slint::Timer::single_shot(std::time::Duration::from_millis(100), move || {
+        let Some(ui) = weak.upgrade() else {
+            return;
+        };
+        if ui.window().is_maximized() {
+            return;
+        }
+        eprintln!(
+            "[yeban-app] maximized restore did not take effect after the window was shown; \
+             retrying once"
+        );
+        if !crate::work_area::show_window_maximized(ui.window()) {
+            ui.window().set_maximized(true);
+        }
+        let weak = ui.as_weak();
+        slint::Timer::single_shot(std::time::Duration::from_millis(100), move || {
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            if !ui.window().is_maximized() {
+                eprintln!(
+                    "[yeban-app] window is still not maximized after the retry; \
+                     leaving it windowed (the next save records the actual state)"
+                );
+            }
+        });
+    });
+}
+
+/// 纯函数：快照几何决策（T-FIX-2019567）。最小化（或位置是 Windows
+/// 最小化哨兵 -32000）时绝不写当前几何——`-32000` 会让下次启动整块几何
+/// 解析丢弃；有普通几何（`GetWindowPlacement.rcNormalPosition`）就写它，
+/// 没有就返回 `None`（调用方保留旧几何并响亮记日志）。
+fn snapshot_geometry(
+    minimized: bool,
+    current: crate::settings::WindowGeometry,
+    normal: Option<crate::settings::WindowGeometry>,
+) -> Option<crate::settings::WindowGeometry> {
+    let sentinel = current.x == -32000 || current.y == -32000;
+    if !minimized && !sentinel {
+        return Some(current);
+    }
+    normal.filter(|geometry| geometry.x != -32000 && geometry.y != -32000)
+}
+
+/// 最小化时读普通（未最小化）几何：Windows `GetWindowPlacement` 的
+/// `rcNormalPosition` 是**外框**矩形，减非客户区折回保存口径
+/// （x/y 外框左上角、width/height 客户区尺寸）；最大化标记取
+/// `SW_SHOWMAXIMIZED` / `WPF_RESTORETOMAXIMIZED`（最小化前是最大化态）。
+#[cfg(windows)]
+fn normal_window_geometry(
+    ui: &MainWindow,
+    scale: f64,
+    scale_milli: u32,
+) -> Option<crate::settings::WindowGeometry> {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        GetWindowPlacement, SW_SHOWMAXIMIZED, WINDOWPLACEMENT, WPF_RESTORETOMAXIMIZED,
+    };
+
+    let hwnd = crate::work_area::window_hwnd(ui.window())?;
+    let mut placement = WINDOWPLACEMENT {
+        length: u32::try_from(core::mem::size_of::<WINDOWPLACEMENT>()).ok()?,
+        flags: 0,
+        showCmd: 0,
+        ptMinPosition: Default::default(),
+        ptMaxPosition: Default::default(),
+        rcNormalPosition: Default::default(),
+    };
+    // SAFETY: `hwnd` 来自当前窗口原生句柄、调用内窗口存活；`placement`
+    // 是栈上独占结构体，`length` 按真实大小填好，函数只往里写。
+    if unsafe { GetWindowPlacement(hwnd, &mut placement) } == 0 {
+        return None;
+    }
+    let rect = placement.rcNormalPosition;
+    let outer_width = u32::try_from(rect.right - rect.left).ok()?;
+    let outer_height = u32::try_from(rect.bottom - rect.top).ok()?;
+    let (frame_w, frame_h) = crate::work_area::frame_physical_at_scale(scale);
+    let width = outer_width.saturating_sub(frame_w);
+    let height = outer_height.saturating_sub(frame_h);
+    if width < 320 || height < 240 {
+        // 折回客户区后低于解析下限 ⇒ 写进去下次启动也会被丢弃，
+        // 不如返回 None 让调用方保留旧几何并响亮记日志。
+        return None;
+    }
+    Some(crate::settings::WindowGeometry {
+        x: rect.left,
+        y: rect.top,
+        width,
+        height,
+        maximized: placement.showCmd == SW_SHOWMAXIMIZED as u32
+            || placement.flags & WPF_RESTORETOMAXIMIZED != 0,
+        scale_milli: Some(scale_milli),
+    })
+}
+
+/// 非 Windows 无普通几何读取：最小化快照走「保留旧几何」路径。
+#[cfg(not(windows))]
+fn normal_window_geometry(
+    _ui: &MainWindow,
+    _scale: f64,
+    _scale_milli: u32,
+) -> Option<crate::settings::WindowGeometry> {
+    None
 }
 
 /// 读回当前窗口布局（[`apply_window_layout`] 的逆操作）：面板属性逐个
@@ -8907,20 +9198,38 @@ pub fn snapshot_window_layout(ui: &MainWindow) -> crate::settings::WindowLayout 
     let handle = ui.window();
     let size = handle.size();
     let position = handle.position();
-    let maximized = handle.is_maximized();
-    let geometry = crate::settings::WindowGeometry {
+    // 快照在显示过的会话末尾读，`scale_factor` 已是真实值，不走启动解析
+    // （窗口真在 100% 副屏时系统 DPI 回退反而会记错 scale_milli）。
+    let scale = crate::work_area::effective_scale_factor(handle.scale_factor());
+    let scale_milli = window_scale_milli(scale);
+    let current = crate::settings::WindowGeometry {
         x: position.x,
         y: position.y,
         width: size.width,
         height: size.height,
-        maximized,
+        maximized: handle.is_maximized(),
         // 保存**实际**几何与当时的缩放比：这里不夹取（夹取只在恢复时做），
         // 否则在副屏上退出时就已经把位置改写回主屏了（T-FIX-2019200）。
-        scale_milli: Some(window_scale_milli(handle.scale_factor().into())),
+        scale_milli: Some(scale_milli),
     };
+    // 最小化时位置是 -32000 哨兵（T-FIX-2019567）：回退普通几何，
+    // 取不到则几何留空由保存路径保留旧几何，绝不写哨兵。
+    let minimized = handle.is_minimized();
+    let normal = if minimized || current.x == -32000 || current.y == -32000 {
+        normal_window_geometry(ui, scale, scale_milli)
+    } else {
+        None
+    };
+    let geometry = snapshot_geometry(minimized, current, normal);
+    if geometry.is_none() {
+        eprintln!(
+            "[yeban-app] window is minimized and its normal geometry is unavailable; \
+             keeping the previously saved window geometry instead of the minimized position"
+        );
+    }
 
     crate::settings::WindowLayout {
-        window: Some(geometry),
+        window: geometry,
         left_panel_width: ui.get_left_panel_width(),
         clip_matrix_width: ui.get_clip_matrix_width(),
         control_room_width: ui.get_control_room_width(),
@@ -8951,7 +9260,19 @@ fn window_scale_milli(scale: f64) -> u32 {
 
 /// 退出时写回布局：`main.rs` 在事件循环返回后调用（此刻窗口已隐藏，
 pub fn save_window_layout(ui: &MainWindow) {
-    crate::settings::store_layout(Some(snapshot_window_layout(ui)));
+    let mut snapshot = snapshot_window_layout(ui);
+    if snapshot.window.is_none() {
+        // 最小化且普通几何取不到（T-FIX-2019567）：跳过几何写入、
+        // 保留旧几何，其余面板布局照常保存。
+        snapshot.window = crate::settings::load()
+            .layout
+            .and_then(|layout| layout.window);
+        eprintln!(
+            "[yeban-app] keeping the previously saved window geometry on exit \
+             (minimized snapshot had no usable geometry)"
+        );
+    }
+    crate::settings::store_layout(Some(snapshot));
 }
 
 /// 「设置 → 恢复默认布局」的落点（菜单回调 `reset-window-layout` 的
@@ -8991,9 +9312,33 @@ pub(super) fn align_min_size(ui: &MainWindow, width: f64, height: f64) {
 }
 
 /// 启动时把窗口收进主屏工作区（T-FIX-224，`ISS-MWTUUI0U-3599DC`）。
+/// 缩放走启动解析（T-FIX-2019567）：未显示时 `scale_factor` 是 1.0 占位，
+/// 按它折算会误判默认尺寸装得下、显示后放大超屏；显示后再校核一次。
 pub fn fit_window_to_work_area(ui: &MainWindow) {
+    let scale = resolve_window_scale(ui);
+    fit_window_to_work_area_at_scale(ui, scale);
+    let weak = ui.as_weak();
+    slint::Timer::single_shot(std::time::Duration::ZERO, move || {
+        let Some(ui) = weak.upgrade() else {
+            return;
+        };
+        let real_scale = resolve_window_scale(&ui);
+        if (real_scale - scale).abs() > 0.001 {
+            eprintln!(
+                "[yeban-app] startup window scale estimate {scale:.3} differs from \
+                 the real scale {real_scale:.3} once shown; re-fitting the window \
+                 into the work area"
+            );
+            fit_window_to_work_area_at_scale(&ui, real_scale);
+        }
+    });
+}
+
+/// 按**给定缩放**把默认尺寸收进主屏工作区（启动应用与显示后校核共用）。
+fn fit_window_to_work_area_at_scale(ui: &MainWindow, scale: f64) {
     let handle = ui.window();
-    let Some((width, height)) = crate::work_area::fit_preferred(handle.scale_factor()) else {
+    let ui_scale = scale as f32;
+    let Some((width, height)) = crate::work_area::fit_preferred(ui_scale) else {
         return;
     };
     align_min_size(ui, width, height);
@@ -9001,7 +9346,7 @@ pub fn fit_window_to_work_area(ui: &MainWindow) {
         return;
     }
     handle.set_size(slint::LogicalSize::new(width as f32, height as f32));
-    if let Some(area) = crate::work_area::primary_logical(handle.scale_factor()) {
+    if let Some(area) = crate::work_area::primary_logical(ui_scale) {
         let (x, y) = area.center_for((width, height));
         handle.set_position(slint::LogicalPosition::new(x as f32, y as f32));
     }
@@ -9030,6 +9375,56 @@ pub fn current_language() -> crate::cli::Language {
 /// 仅写全局语言记录，不构造窗口、不重标 Slint 属性。
 pub fn set_current_language(lang: crate::cli::Language) {
     CURRENT_LANGUAGE.store(lang.index() as u8, std::sync::atomic::Ordering::Relaxed);
+}
+
+#[cfg(test)]
+mod window_snapshot_geometry_tests {
+    use super::snapshot_geometry;
+    use crate::settings::WindowGeometry;
+
+    fn geometry(x: i32, y: i32, maximized: bool) -> WindowGeometry {
+        WindowGeometry {
+            x,
+            y,
+            width: 1600,
+            height: 900,
+            maximized,
+            scale_milli: Some(1500),
+        }
+    }
+
+    /// T-FIX-2019567：正常状态原样写当前几何（副屏负坐标不被误判哨兵）。
+    #[test]
+    fn normal_snapshot_keeps_current_geometry() {
+        let current = geometry(-1900, 40, false);
+        assert_eq!(snapshot_geometry(false, current, None), Some(current));
+    }
+
+    /// 最小化关闭：位置是 -32000 哨兵，必须回退普通几何，绝不写哨兵
+    /// （写进去下次启动整块几何被解析丢弃）。
+    #[test]
+    fn minimized_snapshot_falls_back_to_normal_geometry() {
+        let minimized = geometry(-32000, -32000, false);
+        let normal = geometry(120, 80, true);
+        assert_eq!(
+            snapshot_geometry(true, minimized, Some(normal)),
+            Some(normal)
+        );
+        // is_minimized 读不到但位置已是哨兵（隐藏后快照）同样回退。
+        assert_eq!(
+            snapshot_geometry(false, minimized, Some(normal)),
+            Some(normal)
+        );
+    }
+
+    /// 最小化且普通几何取不到 ⇒ None（调用方保留旧几何），不写哨兵；
+    /// 普通几何本身也是哨兵时同样拒绝。
+    #[test]
+    fn minimized_without_normal_geometry_keeps_previous() {
+        let minimized = geometry(-32000, -32000, false);
+        assert_eq!(snapshot_geometry(true, minimized, None), None);
+        assert_eq!(snapshot_geometry(true, minimized, Some(minimized)), None);
+    }
 }
 
 #[cfg(test)]
@@ -9844,6 +10239,253 @@ mod t2019831_tests {
         assert!(
             host.contains("track_has_automation_points(project, track_id)"),
             "同步判据必须复用模型单一定义"
+        );
+    }
+}
+
+#[cfg(test)]
+mod t2019924_clip_fade_containment_tests {
+    //! T-FIX-2019924（审计 R1805-2 F1）：包含式硬切 GUI 提示与检查器口径。
+    use super::{clip_fade_containment_notices, region_fade_view};
+    use std::collections::BTreeMap;
+    use yeban_model::project::{ClipContent, ClipPlacement, ClipPoolEntry, TrackV3};
+    use yeban_model::{EntityId, YebanProjectV1};
+
+    fn audio_entry(name: &str) -> ClipPoolEntry {
+        ClipPoolEntry {
+            id: EntityId::new(),
+            name: name.to_owned(),
+            content: ClipContent::Audio {
+                asset: yeban_model::AssetHash::of_bytes(name.as_bytes()),
+                gain_db: 0.0,
+                stretch_ratio: 1.0,
+                pitch_shift_cents: 0.0,
+                reverse: false,
+                pan: 0.0,
+                send_db: -60.0,
+            },
+        }
+    }
+
+    fn midi_entry(name: &str) -> ClipPoolEntry {
+        ClipPoolEntry {
+            id: EntityId::new(),
+            name: name.to_owned(),
+            content: ClipContent::Midi {
+                notes: BTreeMap::new(),
+            },
+        }
+    }
+
+    fn placement(
+        clip_id: EntityId,
+        start_tick: u64,
+        duration_ticks: u64,
+        muted: bool,
+        fade_in_ticks: Option<u64>,
+    ) -> ClipPlacement {
+        ClipPlacement {
+            id: EntityId::new(),
+            clip_id,
+            start_tick,
+            duration_ticks,
+            muted,
+            fade_in_ticks,
+            ..ClipPlacement::default()
+        }
+    }
+
+    /// 一轨工程：摆放逐个入池入轨，返回工程与摆放身份（入参顺序）。
+    fn project_with(items: Vec<(ClipPoolEntry, ClipPlacement)>) -> (YebanProjectV1, Vec<EntityId>) {
+        let mut project = YebanProjectV1::default();
+        let track_id = EntityId::new();
+        let mut track = TrackV3 {
+            id: track_id,
+            name: "轨A".to_owned(),
+            ..TrackV3::default()
+        };
+        let mut ids = Vec::new();
+        for (entry, placement) in items {
+            ids.push(placement.id);
+            project.clip_pool.insert(entry.id, entry);
+            track.clips.insert(placement.id, placement);
+        }
+        project.tracks.insert(track_id, track);
+        (project, ids)
+    }
+
+    #[test]
+    fn containment_overlap_hint_is_hard_cut_not_crossfade_enabled() {
+        let outer = audio_entry("外层");
+        let inner = audio_entry("内层");
+        let outer_p = placement(outer.id, 0, 3840, false, Some(120));
+        let inner_p = placement(inner.id, 960, 960, false, None);
+        let (project, ids) = project_with(vec![(outer, outer_p), (inner, inner_p)]);
+        // 单定义判定在场（GUI 与 TUI/MCP 同一份）。
+        let notices = clip_fade_containment_notices(&project, None);
+        assert_eq!(notices.len(), 1);
+        assert_eq!(notices[0].inner_placement_id, ids[1]);
+        assert_eq!(notices[0].end_tick, 1920);
+        // 选中内层或外层，检查器都报硬切并给出 duck 建议，不称已启用。
+        for selected in &ids {
+            let view = region_fade_view(&project, &selected.to_string());
+            assert!(view.available);
+            assert!(view.hard_overlap, "包含式重叠必须是硬切口径");
+            assert!(view.hint.contains("硬切"), "提示须点名硬切：{}", view.hint);
+            assert!(
+                view.hint.contains("duck"),
+                "提示须给 duck 建议：{}",
+                view.hint
+            );
+            assert!(
+                !view.hint.contains("自动交叉淡化已启用"),
+                "包含式不得称已启用：{}",
+                view.hint
+            );
+        }
+    }
+
+    #[test]
+    fn explicit_gate_ignores_muted_and_midi_placements() {
+        // 唯一显式淡落在静音摆放：部分重叠仍是硬叠加，不得称已启用。
+        let a = audio_entry("甲");
+        let b = audio_entry("乙");
+        let muted_faded = audio_entry("静音带淡");
+        let a_p = placement(a.id, 0, 1920, false, None);
+        let b_p = placement(b.id, 960, 1920, false, None);
+        let muted_p = placement(muted_faded.id, 7680, 960, true, Some(120));
+        let (project, ids) = project_with(vec![(a, a_p), (b, b_p), (muted_faded, muted_p)]);
+        let view = region_fade_view(&project, &ids[0].to_string());
+        assert!(view.hard_overlap);
+        assert!(
+            view.hint.contains("硬叠加"),
+            "静音摆放的显式淡不打开显式门：{}",
+            view.hint
+        );
+
+        // 唯一显式淡落在 MIDI 摆放（模型本会拒绝，此处只钉检查器口径）。
+        let a = audio_entry("甲");
+        let b = audio_entry("乙");
+        let midi = midi_entry("MIDI带淡");
+        let a_p = placement(a.id, 0, 1920, false, None);
+        let b_p = placement(b.id, 960, 1920, false, None);
+        let midi_p = placement(midi.id, 7680, 960, false, Some(120));
+        let (project, ids) = project_with(vec![(a, a_p), (b, b_p), (midi, midi_p)]);
+        let view = region_fade_view(&project, &ids[0].to_string());
+        assert!(view.hard_overlap);
+        assert!(
+            view.hint.contains("硬叠加"),
+            "MIDI 摆放的显式淡不打开显式门：{}",
+            view.hint
+        );
+    }
+
+    #[test]
+    fn overlap_candidate_ignores_midi_placement() {
+        // 选中音频只与 MIDI 片段重叠：不报交叉淡化/硬叠加提示。
+        let a = audio_entry("甲");
+        let midi = midi_entry("MIDI");
+        let a_p = placement(a.id, 0, 1920, false, Some(120));
+        let midi_p = placement(midi.id, 960, 1920, false, None);
+        let (project, ids) = project_with(vec![(a, a_p), (midi, midi_p)]);
+        let view = region_fade_view(&project, &ids[0].to_string());
+        assert!(view.available);
+        assert!(!view.hard_overlap);
+        assert!(view.hint.is_empty(), "与 MIDI 重叠不报提示：{}", view.hint);
+    }
+
+    #[test]
+    fn partial_overlap_with_explicit_fade_still_reports_crossfade() {
+        let a = audio_entry("甲");
+        let b = audio_entry("乙");
+        let a_p = placement(a.id, 0, 1920, false, Some(120));
+        let b_p = placement(b.id, 960, 1920, false, None);
+        let (project, ids) = project_with(vec![(a, a_p), (b, b_p)]);
+        let view = region_fade_view(&project, &ids[0].to_string());
+        assert!(!view.hard_overlap);
+        assert!(
+            view.hint.contains("自动交叉淡化已启用"),
+            "部分重叠且显式门开：{}",
+            view.hint
+        );
+    }
+
+    #[test]
+    fn gui_fade_edit_sites_report_containment_notices() {
+        // GUI 调用点存在：步进/清除/菜单/拖柄四入口都接同一呈现函数，
+        // 判定只定义一处（不得复制第二份包含式判定逻辑）。
+        let host = include_str!("roll_editing.rs");
+        assert_eq!(
+            host.matches(concat!("pub fn clip_fade_containment", "_notices("))
+                .count(),
+            1,
+            "包含式判定只定义一处"
+        );
+        assert_eq!(
+            host.matches(concat!(
+                "report_clip_fade_containment",
+                "_notices(&ui, &port, &selected)"
+            ))
+            .count(),
+            2,
+            "检查器步进与清除入口须呈现硬切提示"
+        );
+        assert!(
+            host.contains(concat!(
+                "report_clip_fade_containment",
+                "_notices(ui, port, &selected[0])"
+            )),
+            "菜单淡值入口须呈现硬切提示"
+        );
+        assert!(
+            host.contains(concat!(
+                "report_clip_fade_containment",
+                "_notices(ui, port, clip_ulid)"
+            )),
+            "拖柄松手入口须呈现硬切提示"
+        );
+    }
+
+    #[test]
+    fn containment_msgids_exist_once_in_each_catalog() {
+        const LANGS: [&str; 8] = [
+            "de-DE", "en-US", "es-ES", "fr-FR", "ja-JP", "ko-KR", "pt-BR", "ru-RU",
+        ];
+        const MSGIDS: [&str; 4] = [
+            "与「{}」重叠 {}–{} tick：自动交叉淡化已启用",
+            "与「{}」重叠 {}–{} tick：当前为硬叠加（轨道上还没有显式 fade）",
+            "无 XF：轨「{}」的「{}」{}..{} tick 整段落在「{}」内且先结束，不做自动交叉淡化（内层结束处硬切）；需要压外层请用 duck 包络/音量自动化",
+            "{}（本轨共 {} 处包含式重叠）",
+        ];
+        for lang in LANGS {
+            let path = format!(
+                "{}/translations/{lang}/LC_MESSAGES/yeban-app.po",
+                env!("CARGO_MANIFEST_DIR")
+            );
+            let catalog = std::fs::read_to_string(&path).expect("read catalog");
+            for msgid in MSGIDS {
+                let needle = format!("msgid \"{msgid}\"");
+                assert_eq!(
+                    catalog.matches(&needle).count(),
+                    1,
+                    "{lang} 词表里 `{msgid}` 必须恰好 1 条"
+                );
+            }
+        }
+        // 占位参数真按目标语言渲染（轨名在前、内层其次）。
+        assert_eq!(
+            crate::i18n::trf_in(
+                crate::cli::Language::EnUs,
+                MSGIDS[2],
+                &[
+                    "TrackA".to_owned(),
+                    "Inner".to_owned(),
+                    "960".to_owned(),
+                    "1920".to_owned(),
+                    "Outer".to_owned(),
+                ],
+            ),
+            "No crossfade: on track “TrackA”, “Inner” (960..1920 ticks) lies entirely inside “Outer” and ends first, so no automatic crossfade is applied (hard cut where the inner clip ends); use a duck envelope or volume automation to pull the outer clip down"
         );
     }
 }

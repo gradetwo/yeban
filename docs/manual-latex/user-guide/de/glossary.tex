@@ -10,9 +10,13 @@
   \item[Asset-Pool] Die im Projekt eingebettete Sammlung von Samples und Materialien, per Inhalts-Hash adressiert; beim Speichern und Exportieren begleitet sie das Projekt.
   \item[Inhalts-Hash] Die SHA-256-Identität eines Assets im Pool. 内容哈希。
   \item[Spur] Eine Zeile / ein Weg im Arrangement, die Clips und eine Gerätekette trägt. 轨道。
+  \item[Spurfarbe (track color)] Identitätsfarbe einer Spur, als Streifen an der linken Kante des Spur-Headers; Anzeigefarben von Clips, Abschnitten und Szenen leiten sich daraus ab. Fehlende oder ungültige Werte zeigen den Fallback \texttt{\#2C3A63}. Geschrieben per MCP \texttt{setTrackColor} (\texttt{null} löscht, eine ungültige Farbe lehnt den ganzen Schreibvorgang ab); die GUI hat keinen Farbwähler.
+  \item[Benennungsvorlage (naming template)] Es gibt keine: Export-Dateinamen sind nicht konfigurierbar und kennen keine Vorlagenvariablen wie \texttt{\{title\}} oder \texttt{\{date\}}; Stems folgen einer festen Regel (Nummer plus bereinigter Spurname), der Standardname des Gesamtmixes leitet sich vom Projekttitel ab und kann von Hand geändert werden. Bei anderem Namensschema nach dem Export umbenennen.
+  \item[Spurhöhe (track height)] Die Zeilenhöhe jeder Spur im Arrangement: eine Basis pro Spur (standardmäßig 56 Pixel, am 6px-Ziehstreifen an der Unterkante des Spurkopfes einzeln einstellbar) mal globaler Prozentsatz (standardmäßig 100\%), begrenzt auf 44--320 Pixel. Nur Sitzungszustand, nie im Projekt gespeichert; Neustart kehrt zu den Standardwerten zurück, und „Alle Spurhöhen angleichen“ löscht alle Überschreibungen und setzt den Prozentsatz zurück.
   \item[Einfrieren] Eine Spur offline in ein gebackenes Audiosignal (Bake) rendern und den Bake wiedergeben; im eingefrorenen Zustand sind Inhaltsänderungen gesperrt, während Lautstärke, Panorama, Send-Gain, Mute und Solo einstellbar bleiben. 冻结。
   \item[Bounce] Bereits gerenderte Audioclips auf eine Ziel-Audiospur legen und dabei die Quellspur im selben rückgängig machbaren Schritt stummschalten. 原地并轨。
   \item[Master-Bus] Die besondere Spur, auf die alle Spuren summiert werden; beim Stem-Export entsteht keine Datei, sie wird aber in der Übersprungen-Liste genannt. 主总线。
+  \item[Master-Fader] Der GUI-Fader für den Master-Bus-Gain, Bereich −60…+6 dB; der Modell-/Automationsbereich ist −60…+12 dB (dualer Bereich). Der Export behält diesen Gain und umgeht das Master-Bus-Mute. 主控推子。
   \item[Clip] Ein Abschnitt von MIDI-Noten oder Audio auf der Zeitleiste. 片段。
   \item[Abschnitt (Section)] Ein Abschnitt der Arrangierstruktur, im Fließtext auch Abschnittsmarke / Abschnittkarte genannt (段落); das Modell ist \texttt{SectionV3}. 节。
   \item[Piano-Rolle] Ein MIDI-Noten-Editor mit Zeit auf der horizontalen Achse und Tonhöhe auf der vertikalen Achse. 钢琴卷帘。
@@ -24,6 +28,7 @@
   \item[Einrasten] Das Einrasten von Noten und Clips auf das Raster beim Ziehen; der Einrastschalter im Piano-Roll schaltet es ein und aus. 吸附。
   \item[Schritt-Editing] Das Eingeben von Noten Schritt für Schritt in festen Schritten. 步进编辑。
   \item[Playhead] Der Zeitcursor, der die aktuelle Abspiel- oder Bearbeitungsposition markiert. 播放头。
+  \item[Playhead-Folgen (playhead follow)] Das Mitscrollen der Arrangement-Ansicht mit dem Playhead während der Wiedergabe: klassisches Catch (Vorgabe, Seitenwechsel am rechten Rand) und Scroll in Play (Playhead zentriert), umschaltbar im Menü Transport oder in der Befehlspalette, ohne Tastenkombination; nur Arrangement, der Piano-Roll folgt nicht. Nicht der Befehl zum Teilen am Playhead (Cmd/Ctrl+T). 播放头跟随。
   \item[Wiedergabemarke] Ein Positionspunkt auf der Zeitleiste, rechts in der Transportleiste gesetzt, angesprungen, umbenannt und gelöscht und mit dem Projekt gespeichert; verschieden von Abschnittsmarken und Punch-Punkten. 播放标记。
   \item[Transportleiste] Die obere Leiste mit Abspielen/Pause, Stopp, Rückkehr zum Anfang, Loop, Metronom und Tempo-Steuerung. 走带栏。
   \item[Loop] Wiederholtes Abspielen eines gewählten Bereichs; Taste C. 循环。
@@ -34,7 +39,7 @@
   \item[elastische Dehnung] Eine audioclipbezogene Transformation, die Abspieldauer und Fadelänge ändert, ohne Tonhöhe oder Audiodaten zu verändern; das Verhältnis steht in \texttt{stretch\_ratio} und folgt nicht der Tempo-map. 弹性拉伸。
   \item[Sample-Rate] Die Abtastrate des Audiosignals in Hertz; sie gehört zu den Projekteinstellungen. 采样率。
   \item[Bittiefe] Die drei Exportstufen \texttt{16} / \texttt{24} / \texttt{32f}, wörtlich verglichen; jede andere Schreibweise (etwa bloßes \texttt{32} oder \texttt{32F}) wird abgelehnt. FLAC akzeptiert nur \texttt{16} / \texttt{24}. 位深。
-  \item[Dithering / TPDF] 16/24-Bit-Integer-PCM in WAV/BW64 erhält automatisch TPDF-Dither, ohne Ausschalter; FLAC quantisiert ohne Dither; \texttt{32f} wird unverändert durchgereicht, ohne Dither. 抖动。
+  \item[Dithering / TPDF] 16/24-Bit-Integer-PCM in WAV/BW64 erhält automatisch einfaches TPDF-Dither, ohne Ausschalter; FLAC erhält ebenfalls TPDF-Dither (bei 16 Bit zusätzlich Noise-Shaping erster Ordnung, bei 24 Bit einfaches TPDF); \texttt{32f} wird unverändert durchgereicht, ohne Dither. 抖动。
   \item[Taktart] Die Anzahl der Schläge pro Takt und der Schlagwert. 拍号。
   \item[Taktartkarte] Taktartwechsel bei Ticks größer als 0 (\texttt{time\_signature\_map}); Tick 0 nutzt die oberste Taktart. 拍号映射。
   \item[Takt] Eine Zeiteinheit, die durch die Taktart definiert ist. 小节。
@@ -89,6 +94,7 @@
   \item[Einblenden / Ausblenden] Eine allmähliche Gain-Änderung am Anfang / Ende eines Clips. 淡入 / 淡出。
   \item[Überblendung (Crossfade)] Ein Gain-Übergang über die Überlappung zweier benachbarter Clips. 交叉淡化。
   \item[Stems] Audiodateien, eine pro Spur exportiert. 分轨。
+  \item[Resampling] Audio von einer Abtastrate in eine andere umrechnen. Zwei Stufen, nicht vermischen: die Import-/Offline-Stufe nutzt rubato-Polyphasen-Sinc (256 Taps, beliebige Quellrate bis 768 kHz); die Echtzeit-Stufe bei abweichender Geräterate nutzt den eigenen strömenden gefensterten Sinc (32 Taps, 256 Phasen, konstante Verzögerung von 16 Eingangsframes). Der Export rechnet nie um; eine abweichende Rate wird laut abgelehnt. 重采样。
   \item[WAV-Export] Das Exportieren des Gesamtmixes eines Projekts als WAV-Datei. WAV 导出。
   \item[Import] Das Einlesen von MIDI- oder Audiodateien in ein Projekt; das Gegenstück zum Export. 导入。
   \item[Projektverpackung] Das Verpacken eines Projekts mit den Materialien, die es braucht. 工程打包。
@@ -152,6 +158,7 @@
   \item[Standard-MIDI-Datei (SMF)] Gängiges MIDI-Austauschformat; Datei $\to$ MIDI-Datei exportieren schreibt das Projekt als SMF. 标准 MIDI 文件.
   \item[MusicXML-Import] Importweg, der Noten aus einer MusicXML-Partitur ins Projekt liest (Datei $\to$ MusicXML importieren). MusicXML 导入.
   \item[Tastaturkürzel] Tastentabelle in Kapitel 9; unter macOS sind F1--F10 standardmäßig Systemtasten und brauchen Fn, um die dortigen Belegungen auszulösen. 快捷键.
+  \item[Am Playhead teilen (split at playhead)] Befehl, der den ausgewählten Clip am Playhead teilt, Tastenkombination Cmd/Ctrl+T; nicht das Playhead-Folgen (Scroll-Folgen). 在播放头处切分。
   \item[MCP-Werkzeugfläche] MCP-Zugang für KI-Agenten; er bedient dasselbe Projekt wie GUI, TUI und CLI. MCP 工具面.
   \item[Diagnosepaket] Gepackte Sammlung von Protokollen und Konfiguration für den Support; nicht zu verwechseln mit der Exportdiagnose. 诊断包.
   \item[Fehlerbehebung] Kapitel, das Probleme über Signalkette, Protokolle und Exportbelege eingrenzt. 故障排查.
@@ -160,4 +167,5 @@
   \item[Metadaten (metadata)] Beschreibende Projektfelder (Autor, Beschreibung, Tags, Lizenz, Attribution, Erzeugungs-/Änderungszeitstempel); Autor/Beschreibung/Tags werden im Projektinfo-Dialog bearbeitet, Exporte betten sie standardmäßig nicht in Audiodateien ein --- siehe Metadaten-Tabellen im Exportkapitel.
   \item[BEXT (bext)] Der Broadcast-Extension-Chunk von Broadcast-WAV; nur der MCP-Pcm24-Masterexport schreibt ihn --- GUI-WAV/BW64 und MCP Float32 nicht, seine Lautheitsfelder halten den UNKNOWN-Sentinel.
   \item[ID3] Das Metadaten-Tag-Format für MP3; der Yeban-MP3-Export schreibt kein ID3 (der Gapless-Info-Header-Frame sind nur Encoding-Parameter, kein ID3).
+  \item[parametrischer EQ] Der sechsteilige Formungs-EQ: Low-Shelf, vier Mittenpeaks und High-Shelf, jedes Band ±18 dB, Peakbänder mit einstellbarer Mittenfrequenz und \(Q\), dazu Feld-Routing je Band (0 Stereo / 1 Mid / 2 Side). 参数均衡.
 \end{description}

@@ -289,6 +289,10 @@ export component ZoneBrowserAndInspector inherits Rectangle {
     in property <int> browser-count-instrument: 0;
     in property <int> browser-count-effect: 0;
     in property <int> browser-count-sample: 0;
+    // preset 计数/空态保留理由 (T-FIX-2019974 O4): 可见 chip 只有四枚
+    // (all/instrument/effect/sample), preset 标签界面不可达; 但投影层
+    // counts 四元与五种空态理由已登记于手册 ch01, 删除须连同 bridge
+    // 投影与九语登记一并改, 故此处保留接口、只登记不可达。
     in property <int> browser-count-preset: 0;
     in property <string> browser-empty-all: "";
     in property <string> browser-empty-instrument: "";

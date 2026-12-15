@@ -30,8 +30,8 @@ fn save_prep_stays_off_the_ui_thread() {
         "fingerprint must be computed in the save worker"
     );
     assert!(
-        src.contains(".then(|| port.project.borrow().clone())"),
-        "fallback clone must be conditional on the local save path"
+        src.contains(".then(|| port.project.snapshot())"),
+        "fallback snapshot must be conditional on the local save path"
     );
 }
 

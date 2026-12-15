@@ -504,7 +504,7 @@ fn decode_disk_envelope(bytes: &[u8]) -> Result<Envelope, String> {
         return Err(format!("长度 {} 小于最小头部", bytes.len()));
     }
     if &bytes[0..8] != DISK_MAGIC {
-        return Err("魔数不符".to_owned());
+        return Err("bad magic".to_owned());
     }
     let version = u16::from_le_bytes([bytes[8], bytes[9]]);
     if version != DISK_VERSION {
@@ -518,16 +518,17 @@ fn decode_disk_envelope(bytes: &[u8]) -> Result<Envelope, String> {
         bytes[12], bytes[13], bytes[14], bytes[15], bytes[16], bytes[17], bytes[18], bytes[19],
     ]);
     if frames == 0 {
-        return Err("帧数为 0".to_owned());
+        return Err("frame count is zero".to_owned());
     }
     let payload_len = u64::from_le_bytes([
         bytes[20], bytes[21], bytes[22], bytes[23], bytes[24], bytes[25], bytes[26], bytes[27],
     ]);
-    let payload_len = usize::try_from(payload_len).map_err(|_| "payload 长度溢出".to_owned())?;
+    let payload_len =
+        usize::try_from(payload_len).map_err(|_| "payload length overflow".to_owned())?;
     let expected = DISK_HEADER_BYTES
         .checked_add(payload_len)
         .and_then(|value| value.checked_add(DISK_CHECKSUM_BYTES))
-        .ok_or_else(|| "文件长度溢出".to_owned())?;
+        .ok_or_else(|| "file length overflow".to_owned())?;
     if expected != bytes.len() {
         return Err(format!("长度 {} 与头部声明 {expected} 不符", bytes.len()));
     }
@@ -542,7 +543,7 @@ fn decode_disk_envelope(bytes: &[u8]) -> Result<Envelope, String> {
         bytes[bytes.len() - 1],
     ]);
     if fnv1a64(&bytes[..bytes.len() - 8]) != stored {
-        return Err("校验和不符".to_owned());
+        return Err("checksum mismatch".to_owned());
     }
     let payload = &bytes[DISK_HEADER_BYTES..bytes.len() - DISK_CHECKSUM_BYTES];
     let mut offset = 0usize;

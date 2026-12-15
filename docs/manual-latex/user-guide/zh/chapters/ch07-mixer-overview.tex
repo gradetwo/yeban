@@ -19,7 +19,7 @@
 
 \subsection{打开混音控制台}
 
-按 X，或从底部控制台切到调音台 Tab（F8 也是直达键）。每条轨一个通道条，纵向从上到下依次是：轨名与轨道色标及同排的「EQ」小按钮（选中时通道条取 accent 边框）、输入增益（trim）行及其右端的 Ø 极性反转按钮（仅控制台最大化时出现）、插入槽（insert1 仅非紧凑条时出现；insert2、insert3 与一行「4: —」仅控制台最大化时出现）、EQ 示意预览（仅最大化时出现）、辅助发送（仅最大化、选中轨且有发送时出现，最多 8 条）、静音 M / 独奏 S / 录音 R 与声像读数（\texttt{PAN C} / \texttt{PAN L50}，左右拖或双击归中）、推子与电平表同排（88 像素高，上下拖、双击归 0 dB）、居中 dB 读数牌，以及输出总线行（仅最大化时出现，显示「→ 总线名」或「→ Master Bus」）。完整的设备链在底部设备机架（D）里编辑。所有轨道最终汇入主总线（Master）。推子与电平表同排，不在它之下。混音台不是采样器：SFZ 采样器路径（文本输入加 SET / CLR）与八度覆盖六档循环不在通道条内，它们在设备机架与检查器里。控制台 Tab 2（下坞的混音 Tab）与堆叠 Tab 显示这组通道条，读的是同一份工程状态。
+按 X，或从底部控制台切到调音台 Tab（F8 也是直达键）。每条轨一个通道条，纵向从上到下依次是：轨名与轨道色标及同排的「EQ」小按钮（选中时通道条取 accent 边框）、输入增益（trim）行及其右端的 Ø 极性反转按钮（仅控制台最大化时出现）、插入槽（insert1 仅非紧凑条时出现；insert2、insert3 与一行「4: —」仅控制台最大化时出现）、EQ 示意预览（仅最大化时出现）、辅助发送（仅最大化、选中轨且有发送时出现，最多 8 条）、静音 M / 独奏 S / 录音 R 与声像读数（\texttt{PAN C} / \texttt{PAN L50}，左右拖或双击归中）、推子与电平表同排（88 像素高，上下拖、双击归 0 dB）、居中 dB 读数牌，以及输出总线行（仅最大化时出现，显示「→ 总线名」或「→ Master Bus」）。完整的设备链在底部设备机架（D）里编辑。所有轨道最终汇入主总线（Master）。推子与电平表同排，不在它之下。混音台不是采样器：活界面没有 SFZ 路径框（文本输入加 SET / CLR），也没有八度覆盖六档控件——通道条、设备机架与检查器里都没有；绑轨走音源管理，八度覆盖经 MCP \texttt{setTrackSampler} 的 \texttt{noteOctaveOverride} 写入工程。控制台 Tab 2（下坞的混音 Tab）与堆叠 Tab 显示这组通道条，读的是同一份工程状态。
 
 通道条上还有一个 16$\times$12 的「EQ」小按钮（无障碍 id \texttt{track-N-mixer-eq-open}）：点它打开「通道 EQ」浮层，标题是「通道条 · 轨名」，里面是六段——低架、中峰、第二中峰、第三中峰、第四中峰、高架，每段一行「GAIN dB」与「FREQ Hz」输入框；Q 列只有四个中峰可编辑，低架（固定 $1/\sqrt{2}$）与高架显示 \texttt{-}。每段的「应用」提交该段并关闭浮层。轨上没有通道 EQ 设备时，状态行按警示色写「未接入」，并给一个「装入通道 EQ」按钮，按契约缺省值装一台（含 \texttt{eq\_mid2\_*}）。这个入口与 insert1 的音色/效果菜单不是一回事。
 
@@ -78,7 +78,7 @@ Latch 两个值，本版本没有对应的录制行为：旧工程里带着这�
 降 $-$3\,dB；区域 \texttt{pan} 在中心处是恒等的，两者口径不同。
 
 \textbf{两处缺席。}轨道层只有单个声相，没有双声相（dual pan）或平衡（balance）模式；
-导出固定立体声，没有单声道下混导出选项。
+导出可选单声道/立体声（默认立体声），没有 5.1/多声道布局。
 
 声相律默认是等功率 $-3$ dB；\texttt{pan\_law} 是工程字段（另有线性、中心衰减 $-4.5$ dB、中心衰减 $-6$ dB 三档；只有 $-3$ dB 档是真等功率），界面暂不暴露选择器。
 
@@ -147,7 +147,7 @@ Latch 两个值，本版本没有对应的录制行为：旧工程里带着这�
 标题写「主总线 Master · 设备链」（这句是投影给的逐字文本，不随界面语言变）。这是与轨道设备链相互独立的第二条链，增删只
 作用于主总线，不会波及任何音轨。
 
-面板只给主总线提供两个快捷按钮：「装 EQ」与「装混响」（四段塑形 EQ 与插入式 Freeverb）；但工程层与 MCP 不限于这两个——\texttt{BuiltinEffect} 共有十六种（EQ、混响、压缩器、延迟、卷积混响、采样延迟、削波器、磁带、限制器、噪声门、箱头箱体、多段压缩、齿音消除、微移调加厚、人声骑乘、人声移调），其它内置效果也能装到主总线上。新设备一律追加到链尾。每台可以单独旁通、上下移动、删除；这些按钮按
+面板只给主总线提供两个快捷按钮：「装 EQ」与「装混响」（六段塑形 EQ 与插入式 Freeverb）；但工程层与 MCP 不限于这两个——\texttt{BuiltinEffect} 共有十六种（EQ、混响、压缩器、延迟、卷积混响、采样延迟、削波器、磁带、限制器、噪声门、箱头箱体、多段压缩、齿音消除、微移调加厚、人声骑乘、人声移调），其它内置效果也能装到主总线上。新设备一律追加到链尾。每台可以单独旁通、上下移动、删除；这些按钮按
 设备身份定位，不按行号——链内增删不会让手势打到隔壁那一台。EQ 那一格是可直接拖的
 \texttt{eq\_low\_gain} 滑块，值域来自效果器契约，本程序不另造一套。
 
@@ -211,7 +211,7 @@ Cmd/Ctrl+Z 整条链一起复原，而不是回来一台。链为空、或已经
 逐件（lane）对齐另有自己的池：同一轨内各 lane 组与余量源（未归入任何组的
 信号）逐组补齐到本轨最慢一组的延迟，池 64 个槽位（\texttt{LANE\_PDC\_SLOTS}）、
 单组最多补 2048 帧（\texttt{LANE\_PDC\_MAX\_FRAMES}）；离线渲染的
-\texttt{LaneSplitSource} 与实时同源（ADR-0078 D5）。超限同口径只累计计数：
+\texttt{LaneSplitSource} 与实时同源（ADR-0078 2026-12-10）。超限同口径只累计计数：
 槽位不够的组（含余量源）未能武装、超过 2048 帧的补齐被钳掉；节点、逐边、
 逐件三池的未武装与钳制六个计数经 MCP 引擎状态读数核对
 （\texttt{pdcUnarmedNodes}、\texttt{lanePdcUnarmedGroups} 等），正常恒为 0。
@@ -250,11 +250,11 @@ lane 链上器件声明的 \texttt{latency\_samples} 被模型硬拒
 
 \subsection{侧链键源：用另一条轨驱动压缩器}
 
-设备机架（D）里展示轨的卡片上有一行「侧链键源」，显示当前键源。该行分四种状态：已接键源时显示「轨〈名〉（点击切换）」，键源轨在工程里找不到时名字显示为「未知轨」；未接时显示「无（点击切换）」；选中轨是主总线时显示「主总线不可侧链」，不可点；未选中轨时显示「无可显示的音轨」，不可点。点击该行循环切换键源：无 → 其他轨 → …… → 无，循环按 \texttt{EntityId} 序（\texttt{BTreeMap}），不是界面轨序；每点一次是一步可撤销的操作。主总线与辅助返回轨不能当键源，这是模型约束（\texttt{SidechainSourceIsBus}）。主总线也不能当目的轨：界面上该行不可点，模型同样响亮拒绝（\texttt{SidechainDestinationIsMaster}），经 MCP \texttt{connectRouting} 也建不出来；辅助返回轨可以当目的。同一目的组已有侧链边时，再建一条会被模型响亮拒绝（\texttt{SidechainDestinationAlreadyKeyed}）；界面循环只换掉找到的第一条边，工程里若还留有其他既存边（旧工程或手写数据），它们不会被循环一并清掉。
+设备机架（D）里展示轨的卡片上有一行「侧链键源」，显示当前键源。该行分四种状态：已接键源时显示「轨〈名〉（点击切换）」，键源轨在工程里找不到时名字显示为「未知轨」；未接时显示「无（点击切换）」；选中轨是主总线时显示「主总线不可侧链」，不可点；未选中轨时显示「无可显示的音轨」，不可点。点击该行循环切换键源：无 → 其他轨 → …… → 无，循环按 \texttt{EntityId} 序（\texttt{BTreeMap}），不是界面轨序；每点一次是一步可撤销的操作。主总线与辅助返回轨不能当键源，这是模型约束（\texttt{SidechainSourceIsBus}）。主总线也不能当目的轨：界面上该行不可点，模型同样响亮拒绝（\texttt{SidechainDestinationIsMaster}），经 MCP \texttt{connectRouting} 也建不出来；辅助返回轨可以当目的。同一目的组已有侧链边时，再建一条会被模型响亮拒绝（\texttt{SidechainDestinationAlreadyKeyed}）；界面循环只换掉找到的第一条边，工程里若还留有其他既存边（旧工程或手写数据），它们不会被循环一并清掉。 图加载校验不查同目的多条节点级侧链边：旧工程或手写数据里同目的多键不会因加载被拒开（新边经 Op/MCP 建仍拒 \texttt{SidechainDestinationAlreadyKeyed}；运行时先到者胜，离线渲染多余边以 \texttt{destAlreadyRouted} 跳过并点名，见下）。
 
 侧链是一路键输入，不是音频连接：键源的信号不进目的轨的混音，只驱动目的轨的检波器，键信号本身在目的轨里听不到。键接通后同时喂给链中的噪声门与通道条（压缩器与动态 EQ 带通检波）。但离线渲染的挂接以压缩器为门槛：目的轨须有启用的压缩器（或一条非恒等的 \texttt{compressor\_enabled} 自动化泳道），键才挂上；只有启用的门或动态 EQ、没有压缩器时，离线渲染不挂键、该边报 \texttt{destNotArmed} 跳过。实时播放的节点级编译不查压缩器，门单独也能吃到键。键的抽头点在键源轨的插入链之后、相位延迟与相位反转之前，也在声相之前；有音源的轨推子已在源侧乘进样本，抽头读到的是推子后信号——键源轨的推子会影响检波器，声相不会。侧链闪避器（Ducker）的手册建议值（产品不预置这套参数、界面也没有预设入口，须逐项手工设置）：阈值 −24 dB、范围 −12 dB、比率 10.0、启动 5 ms、保持 50 ms、释放 200 ms、回差 2 dB、高通 80 Hz、低通 20000 Hz，模式为闪避，检波器为峰值。
 
-键增益与能力边界：侧链边的增益 \texttt{RoutingEdge.gain\_db} 可经 MCP 的 \texttt{connectRouting}（字段 \texttt{gainDb}）或 \texttt{setRoutingGain} 写入；离线渲染在节点级与 lane 级都施加它（缺省为单位增益 1.0），实时播放只有 lane 级施加、节点级键恒单位增益。界面循环建的边恒为 0 dB（单位增益），界面没有编辑入口。本版本侧链没有滤波：通道条低切在键模式下仍只滤节目信号，键信号原样进检波器；也没有并行压缩的原生路径（压缩器没有 wet/dry/mix 参数），要并行压缩只能复制轨、压缩后经发送送到辅助返回轨混回。带 \texttt{source\_lane}/\texttt{dest\_lane} 端点的边走 lane 级键路由：同轨组对组键控，目的组须静态武装、每目的组至多一条，计数看 \texttt{lane\_edges\_declared}/\texttt{lane\_edges\_evaluated}；跨轨 lane 边被跳过。鼓预置会自动建 lane 边，自环 \texttt{Sidechain} 边正常。\texttt{connectRouting} 无 lane 字段，lane 边只能鼓预置生成或工程文件手写。补偿增益 \texttt{makeup\_db} 在压缩增益之后相乘，负值合法（可用作衰减），没有自动补偿。
+键增益与能力边界：侧链边的增益 \texttt{RoutingEdge.gain\_db} 可经 MCP 的 \texttt{connectRouting}（字段 \texttt{gainDb}）或 \texttt{setRoutingGain} 写入；离线渲染在节点级与 lane 级都施加它（缺省为单位增益 1.0），实时播放只有 lane 级施加、节点级键恒单位增益。界面循环建的边恒为 0 dB（单位增益），界面没有编辑入口。键信号在进检波器之前可以被两处滤波：噪声门的 \texttt{gate\_hpf\_hz}/\texttt{gate\_lpf\_hz}（缺省 $0$/$20000$ 即旁通）与压缩器的 \texttt{sidechain\_hpf\_hz}（$0$ 关闭，$>0$ 钳到 $20$--$300$ Hz 的一阶高通），两者都只滤检波路径、不碰节目信号；通道条低切在键模式下仍只滤节目信号。并行压缩有原生路径：压缩器的 \texttt{comp\_mix}（$0$--$1$，缺省 $1.0$ 全湿）就是干湿比，不必复制轨；复制轨经发送回辅助返回的接法仍然可用。带 \texttt{source\_lane}/\texttt{dest\_lane} 端点的边走 lane 级键路由：同轨组对组键控，目的组须静态武装、每目的组至多一条，计数看 \texttt{lane\_edges\_declared}/\texttt{lane\_edges\_evaluated}；跨轨 lane 边被跳过。鼓预置会自动建 lane 边，自环 \texttt{Sidechain} 边正常。\texttt{connectRouting} 无 lane 字段，lane 边只能鼓预置生成或工程文件手写。补偿增益 \texttt{makeup\_db} 在压缩增益之后相乘，负值合法（可用作衰减），没有自动补偿。
 
 实时播放的节点级编译有七道过滤（命中即不求值，实时路径不逐条提示）：带 lane 端点不走节点级；源为主总线；目的非主总线且不在轨表；源不在可渲染槽位；源有入边音频且带器件；目的非主总线且源 \texttt{EntityId} 不小于目的；同一目的已有键时后边按边 id 序丢弃。
 
@@ -376,18 +376,23 @@ EQ & 高架增益 & \texttt{eq\_high\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
 \multicolumn{6}{l}{\textbf{混响}} \\
 混响 & 湿声 & \texttt{reverb\_wet} & --- & $0\ldots{}1$ & $0.25$ \\
 混响 & 尺寸 & \texttt{reverb\_size} & --- & $0\ldots{}1$ & $0.45$ \\
-混响 & 类型 & \texttt{reverb\_kind} & --- & $0\ldots{}3$ & $0$（0 Room/1 Plate/2 Hall/3 Spring） \\
+混响 & 类型 & \texttt{reverb\_kind} & --- & $0\ldots{}5$ & $0$（0 Room/1 Plate/2 Hall/3 Spring/4 Fdn/5 Shimmer） \\
 混响 & 衰减时间 T60 & \texttt{reverb\_decay\_s} & s & $0\ldots{}10$ & $0$（0 = 按尺寸） \\
 混响 & 高频阻尼 & \texttt{reverb\_damp} & --- & $0\ldots{}1$ & $0.35$ \\
 混响 & 预延迟 & \texttt{reverb\_predelay} & s & $0\ldots{}0.1$ & $0.012$ \\
+混响 & 瞬态自闪避 & \texttt{reverb\_duck} & --- & $0\ldots{}1$ & $0$ \\
+混响 & 门限混响保持 & \texttt{reverb\_gate\_s} & s & $0\ldots{}2$ & $0$ \\
+混响 & Shimmer & \texttt{reverb\_shimmer} & --- & $0\ldots{}1$ & $0$ \\
 \bottomrule
 \end{longtable}
 
-EQ 是固定四段的塑形结构：低架、峰、峰、高架，段落类型不可切换；架子斜率固定 S=1（约 12 dB/oct），低切 Q 固定 $1/\sqrt{2}$，没有线性相位模式。低架转折频率 20…1000 Hz（缺省 200）、中频中心频率 200…8000 Hz（缺省 1000）、第二中频中心频率 200…8000 Hz（缺省 3000）、高架转折频率 1000…16000 Hz（缺省 4000）；两段中频的 Q 均为 0.3…6.0（缺省 0.9）。界面上只有低架增益（\texttt{eq\_low\_gain}）可以拖动，其余参数经 MCP 或自动化写入。混响湿声的规范名是 \texttt{reverb\_wet}，不是 \texttt{reverb\_mix}；压缩阈值的规范名是 \texttt{threshold\_db}，不是 \texttt{compressor\_threshold}。自动化或 MCP 里请用规范名。
+EQ 是固定六段的塑形结构：低架、四个中频峰、高架，段落类型不可切换；架子斜率固定 S=1（约 12 dB/oct），低切 Q 固定 $1/\sqrt{2}$，没有线性相位模式。低架转折频率 20…1000 Hz（缺省 200）、中频中心频率 200…8000 Hz（缺省 1000）、第二中频中心频率 200…8000 Hz（缺省 3000）、第三中频中心频率 60…16000 Hz（缺省 500）、第四中频中心频率 60…16000 Hz（缺省 5000）、高架转折频率 1000…16000 Hz（缺省 4000）；中频与第二中频的 Q 为 0.3…6.0（缺省 0.9），第三、第四中频的 Q 为 0.3…12（缺省 1.2）；每段另有声场路由 \texttt{eq\_*\_ms}（0 Stereo/1 Mid/2 Side，缺省 0）。界面上只有低架增益（\texttt{eq\_low\_gain}）可以拖动，其余参数经 MCP 或自动化写入。混响湿声的规范名是 \texttt{reverb\_wet}，不是 \texttt{reverb\_mix}；压缩阈值的规范名是 \texttt{threshold\_db}，不是 \texttt{compressor\_threshold}。自动化或 MCP 里请用规范名。
 
 混响预延迟登记：早期反射没有独立控制，其形态随梳状/全通布局与 \texttt{reverb\_kind} 间接变化。改动 \texttt{reverb\_predelay} 并改变帧数时会清空预延迟线，湿路入口短暂中断，已在梳状线中的尾巴继续衰减。SFZ 总线混响的预延迟来自 \texttt{param4}（优先）或 \texttt{set\_cc} 的 offset+3，归一后乘 0.1 s，缺省 0.012 s。
 
-混响补充口径（类型 \texttt{reverb\_kind} 的 0 Room/1 Plate/2 Hall/3 Spring 映射见第~\ref{ch:tracks-clips}~章注册表）：\texttt{reverb\_wet} 是线性干湿交叉淡化，干声增益为 $1-\texttt{wet}$，\texttt{wet} = 1 时干声完全消失，只剩湿声；它不是只往上叠湿声的电平。湿路立体声宽度固定为 0.8，\texttt{reverb\_width} 与 \texttt{reverb\_mix} 都不被引擎认，写了只会得到未知参数警告（进 \texttt{unrecognisedParams}），不会生效。\texttt{reverb\_decay\_s} 是实测标定的 T60（误差约 $\pm8\%$），上界 10 s；写 0 表示不设 T60，衰减改按 \texttt{reverb\_size} 映射梳状反馈 0.70--0.94。混响没有早期反射参数、没有 freeze/无限尾、也没有单独的尾音时长，空间差异只靠 \texttt{reverb\_kind}/\texttt{reverb\_size}/\texttt{reverb\_decay\_s} 三者。
+混响补充口径（类型 \texttt{reverb\_kind} 的 0 Room/1 Plate/2 Hall/3 Spring/4 Fdn/5 Shimmer 映射见第~\ref{ch:tracks-clips}~章注册表）：\texttt{reverb\_wet} 是线性干湿交叉淡化，干声增益为 $1-\texttt{wet}$，\texttt{wet} = 1 时干声完全消失，只剩湿声；它不是只往上叠湿声的电平。湿路立体声宽度固定为 0.8，\texttt{reverb\_width} 与 \texttt{reverb\_mix} 都不被引擎认，写了只会得到未知参数警告（进 \texttt{unrecognisedParams}），不会生效。\texttt{reverb\_decay\_s} 是实测标定的 T60（误差约 $\pm8\%$），上界 10 s；写 0 表示不设 T60，衰减改按 \texttt{reverb\_size} 映射梳状反馈 0.70--0.94。混响没有早期反射参数、没有 freeze/无限尾、也没有单独的尾音时长，空间差异只靠 \texttt{reverb\_kind}/\texttt{reverb\_size}/\texttt{reverb\_decay\_s} 三者。
+
+混响扩展参数：\texttt{reverb\_duck}（$0\ldots{}1$，缺省 0）是湿声瞬态自闪避量，主输入包络越大湿声被压得越深（最多约 88\%），干声不受影响，0 关闭；\texttt{reverb\_gate\_s}（秒，$0\ldots{}2$，缺省 0，别名 \texttt{reverb\_gate}）是门限混响保持时间，干声峰值超过 0.055 时打开湿声门并保持设定时长，随后陡断，0 关闭；\texttt{reverb\_shimmer}（$0\ldots{}1$，缺省 0）把 +12 半音八度移调尾音注入 8×8 FDN 反馈回路，仅 Fdn/Shimmer 档生效（Shimmer 档至少取 $\max(\texttt{shimmer},0.35)$；Room/Plate/Hall/Spring 档无效）。三项越界值由引擎钳到端点，非有限值回落 0。
 
 
 EQ 的频率范围：低 20…1000 Hz（缺省 200）、中 200…8000 Hz（缺省 1000）、高 1000…16000 Hz（缺省 4000）；中频 Q 为 0.3…6.0（缺省 0.9）。混响湿声的规范名是 \texttt{reverb\_wet}，不是 \texttt{reverb\_mix}；压缩阈值的规范名是 \texttt{threshold\_db}，不是 \texttt{compressor\_threshold}。自动化或 MCP 里请用规范名。
@@ -421,9 +426,9 @@ EQ 的频率范围：低 20…1000 Hz（缺省 200）、中 200…8000 Hz（缺�
   \item \textbf{多路输出会累加}：给同一轨再加一条输出边不会移除旧边，引擎对所有边求和；输出边增益可经 Op/MCP 改，界面只能改发送增益。
   \item \textbf{通道条只显示一个目的}：\texttt{bus\_name} 取边表序里第一个非 Master 目的地的轨名（\texttt{build\_track\_bus\_name\_index}），其余目的地不在通道条上显示。
   \item \textbf{侧链可以逐件接}：侧链边带 \texttt{source\_lane} 与 \texttt{dest\_lane}，可以把鼓组里的一件当键源，不必整轨。
-  \item \textbf{界面的连线限制只是界面}：固定一级辅助、总线不能再接总线、重复边被拒，都是界面规划器的规则；模型 Op、MCP 与工程导入可以建 Aux$\to$Aux、轨$\to$轨与重复边，引擎照样搬运并求和——但按边类型限定：Aux$\to$Aux 只能用非发送类边（如 \texttt{TrackToBus}）建，发送边有模型级源限制，见下条。
+  \item \textbf{界面的连线限制与模型同一套}：固定一级辅助、总线不能再接总线、重复边被拒，不只是界面规划器的规则——模型端点种类矩阵（\texttt{validate\_endpoint\_kinds}）对 Op、MCP 与工程导入一律生效，没有旁路：\texttt{TrackToBus} 只许音频/MIDI 轨到辅助返回或主总线，\texttt{SendToAux} 只许音频/MIDI 轨到辅助返回，\texttt{BusToMaster} 只许辅助返回到主总线，\texttt{Sidechain} 源不能是总线、目的不能是主总线。Aux$\to$Aux 用 \texttt{TrackToBus} 也响亮拒绝（\texttt{RoutingEdgeKindMismatch}），没有非侧链边能建轨$\to$轨；重复边（\texttt{RoutingEdgeDuplicate}）与成环（\texttt{RoutingCycle}）在 Op 与工程导入的图校验里同样一律拒绝。
   \item \textbf{主总线不能当侧链目的}：界面不可点，模型也响亮拒绝（\texttt{SidechainDestinationIsMaster}），MCP 同样建不出来。
-  \item \textbf{发送的源不能是总线}：\texttt{SendToAux} 的源不能是辅助返回（\texttt{AuxReturn}）或主总线（\texttt{Master}），模型响亮拒绝（\texttt{SendSourceIsBus}），MCP 同样建不出来；Aux$\to$Aux 只能用非发送类边（如 \texttt{TrackToBus}）建，引擎照样求和。
+  \item \textbf{发送的源不能是总线}：\texttt{SendToAux} 的源不能是辅助返回（\texttt{AuxReturn}）或主总线（\texttt{Master}），模型响亮拒绝（\texttt{SendSourceIsBus}），MCP 同样建不出来； 这正是上条矩阵里 \texttt{SendToAux} 的源限制；Aux$\to$Aux 换任何边类型都建不出来。
   \item \textbf{实时与导出对「没有输出」的处理不同}：断开唯一输出后，实时仍隐式直连主总线出声；离线导出会把该轨剔除并在结果里报 \texttt{unrouted\_tracks}。只有发送边的轨不触发隐式路由。实现位置：\texttt{crates/yeban-engine/src/routing.rs} 的 \texttt{RoutingPlan::compile}——没有音频出边的节点在编译期补一条直连主总线的默认路由，发送边算音频出边，故不触发。
   \item \textbf{默认发送目的地按身份序}：新发送接到身份序（\texttt{BTreeMap}）第一条 \texttt{AuxReturn}，不是创建序，也不是显示序。
 \end{itemize}

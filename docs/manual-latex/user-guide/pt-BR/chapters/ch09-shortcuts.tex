@@ -65,7 +65,7 @@ As teclas abaixo vêm da tabela de política SHORTCUTS e das teclas diretas da c
 \subsection{Arranjar e editar clips}
 
 \begin{description}
-  \item[Space] Reproduzir/pausar; Shift+Espaço igual a Espaço (a retomada a partir do cursor não está implementada separadamente).
+  \item[Space] Reproduzir/pausar; Shift+Espaço igual a Espaço (a retomada a partir do cursor não está implementada separadamente). No fim do conteúdo reproduz desde 0; toque duplo dentro de 500ms volta a 0 e continua parado; nos demais casos a posição é mantida.
   \item[Enter] Voltar ao início; C alternância de reprodução em ciclo.
   \item[Cmd/Ctrl+Alt+N] Ativar/desativar o metrônomo.
   \item[Cmd/Ctrl+T] Dividir o clip selecionado no playhead.
@@ -115,7 +115,7 @@ As categorias do navegador unificado são na verdade só quatro chips: Tudo, Son
 \begin{description}
   \item[R] Gravação ligada/desligada.
   \item[Cmd/Ctrl+Shift+H] Máquina do tempo do arranjo.
-  \item[Esc] Fechar a paleta de comandos / a sobreposição de hotspot.
+  \item[Esc] Fechar a paleta de comandos / a sobreposição de hotspot / o painel de status MCP / as configurações de áudio / Exportar WAV / os painéis de plug-ins e ARA. O item de menu do hotspot fica atrás das ferramentas de depuração (oculto em builds normais); a tecla H e a linha de overflow do transporte ainda o alternam.
   \item[F1/Ctrl+Q] Sem vínculo: não abre a Ajuda nem encerra o aplicativo.
   \item[\texttt{[}] Auditar e fixar na versão principal (pressionar de novo não muda nada)
   \item[\texttt{]}] Auditar e fixar no ramo de proposta de IA (pressionar de novo não muda nada)
@@ -232,7 +232,7 @@ Id do comando & Nome & Categoria & Atalho \\
 \texttt{redo-step} & Refazer (Cmd/Ctrl+Shift+Z) & Edit & Cmd/Ctrl+Shift+Z \\
 \texttt{open-quantize} & Quantizar notas (Quantize)... & Edit & --- \\
 \texttt{open-humanize} & Humanizar notas... & Edit & --- \\
-\texttt{transport-play} & Reproduzir / Pausar (Space) & Transport & Space \\
+\texttt{transport-play} & Reproduzir / Pausar (Space) (reproduzir no fim; toque duplo de 500ms para zero) & Transport & Space \\
 \texttt{transport-stop} & Parar & Transport & --- \\
 \texttt{transport-loop} & Ativar/desativar loop (C) & Transport & C \\
 \texttt{transport-metronome} & Ativar/desativar metrônomo (Cmd/Ctrl+Alt+N) & Transport & Cmd/Ctrl+Alt+N \\
@@ -345,7 +345,7 @@ Sobre a terceira coluna da saída («entrada de texto + composição IME»): é 
 \subsection{Percurso do foco dentro dos diálogos}
 O comportamento de teclado dos diálogos não é uniforme; não suponha que
 todos tenham Tab/Shift+Tab/Esc: veja o agrupamento do resumo abaixo (grupo
-armadilha Tab e Esc, grupo só Esc e grupo nenhum). No diálogo Humanize, Tab é
+armadilha Tab circulante e Esc, grupo armadilha FocusScope só Esc e grupo sem armadilha própria mas Esc global fecha). No diálogo Humanize, Tab é
 interceptado pelo seu FocusScope e Shift+Tab percorre os controles em ordem
 inversa. A cadeia Tab da janela principal contém apenas cabeçalhos de faixa e caixas de texto: o cabeçalho de faixa é o único controle não textual alcançável com Tab, nenhum outro controle é alcançável com Tab.
 
@@ -372,7 +372,7 @@ O modelo Tab de três estados, dito explicitamente (classes de foco em \texttt{F
 
 Passos de teclado para botões giratórios e faders (clique primeiro no controle para focá-lo): um passo do botão giratório é 1\% da sua faixa (faixa/100); ↑/→ soma um passo, ↓/← subtrai um, PageUp/PageDown somam ou subtraem dez passos (10\% da faixa), Home vai ao mínimo, End ao máximo, e Enter ou Space confirma o valor atual. Um fader aceita apenas ↑/↓ (0.1 dB por passo) e PageUp/PageDown (1.0 dB por passo); não tem passos ←/→ nem salto Home/End às extremidades. Os termos de passo e limite do fader estão no capítulo~\ref{ch:mixer-overview}.
 
-O comportamento de teclado dos diálogos não é uniforme; não suponha que todos se comportem igual. Alguns diálogos modais têm sua própria armadilha de foco Tab (Tab/Shift+Tab circulam dentro do diálogo) e fecham com Esc, como Humanize, ajustes de áudio, exportação e a biblioteca de sons; outros têm um âmbito de foco que só oferece a saída Esc (Tab não circula dentro), como alinhamento de fase, OTCP e o diálogo drum-pattern (padrão de bateria); os seis diálogos citados também estão na cadeia global de Esc (cancelar); ajuda, biblioteca de presets e painel de plugins não têm armadilha Tab nem tratamento de Esc próprios, de modo que o fechamento por teclado é o que seus botões e os atalhos globais oferecem. Indicação visível do foco: muitos controles focalizáveis marcam o foco atual com uma borda dourada ou de destaque enquanto \texttt{has-focus}, com o estilo exato conforme o controle; não há um único anel de foco para toda a interface. Os três painéis sobrepostos de janela inteira --- configurações de áudio, exportar WAV e plug-ins e ARA --- fecham com Esc (o painel de plug-ins pela cadeia global de Esc); eles são mutuamente exclusivos: abrir um enquanto outro está aberto troca para o novo painel e fecha o antigo, e o clique nunca é engolido em silêncio.
+O comportamento de teclado dos diálogos não é uniforme; não suponha que todos se comportem igual. Alguns diálogos modais têm uma armadilha FocusScope que intercepta explicitamente Tab/Shift+Tab para circular dentro do diálogo e fecha com Esc, como Humanize, ajustes de áudio, exportação e a biblioteca de sons; outros também têm uma armadilha FocusScope, mas a armadilha só trata Esc para fechar e não intercepta Tab para circular dentro, como alinhamento de fase, OTCP e o diálogo drum-pattern (padrão de bateria); os sete diálogos citados também estão na cadeia global de Esc (cancelar); ajuda, biblioteca de presets e painel de plugins não têm armadilha FocusScope nem tratamento de Esc próprios, mas Esc os fecha igualmente pela cadeia global de Esc. Indicação visível do foco: muitos controles focalizáveis marcam o foco atual com uma borda dourada ou de destaque enquanto \texttt{has-focus}, com o estilo exato conforme o controle; não há um único anel de foco para toda a interface. Os três painéis sobrepostos de janela inteira --- configurações de áudio, exportar WAV e plug-ins e ARA --- fecham com Esc (o painel de plug-ins pela cadeia global de Esc); eles são mutuamente exclusivos: abrir um enquanto outro está aberto troca para o novo painel e fecha o antigo, e o clique nunca é engolido em silêncio.
 
 Ausências, ditas explicitamente: esta versão não tem tema de alto contraste, nem interruptor de movimento reduzido (reduced motion), nem modo para daltonismo, nem suporte a tela sensível ao toque ou caneta, nem entrada para personalizar ou reatribuir atalhos --- as atribuições de teclado são constantes de compilação (outra coisa que MIDI learn e reatribuição de macros, veja acima), e os gestos de mouse também são fixos.
 
@@ -383,7 +383,7 @@ Ao lado do botão do metrônomo na barra de transporte há um controle escalonad
 Este parágrafo descreve a interface e a camada de modelo; a via MCP não pode mudar o volume. A carga útil MCP de \texttt{setTransportConfig} não tem campo \texttt{metronomeVolume}: o esquema declara apenas \texttt{kind}, \texttt{metronomeEnabled}, \texttt{countInBars} e \texttt{launchQuantization}, os três últimos são obrigatórios, e qualquer chave extra rejeita a carga inteira com \texttt{unknownTransportConfigField}. Ao decodificar, o volume é preenchido com o padrão 100 apenas provisoriamente; ao aplicar ao projeto, o valor atual do projeto é preservado --- então o MCP não pode definir o volume nem redefini-lo para 100. O \texttt{Op::SetTransportConfig} citado no parágrafo anterior é a unidade de desfazer da camada de modelo, não a operação MCP de mesmo nome; não confunda as duas. O valor é uma porcentagem linear, não uma escala em dB; 0 significa silêncio enquanto o interruptor do metrônomo mantém seu estado; no padrão 100 o arquivo do projeto omite a chave \texttt{metronome\_volume}, e um projeto antigo sem essa chave lê 100. Em volume máximo o pico do tempo forte é 0.5.
 
 A contagem regressiva não é um interruptor, mas um ciclo de três posições \textbf{0 → 1 → 2 → 0} (\texttt{next\_count\_in\_bars}, \texttt{host/exports\_library.rs}: depois de 2 volta a 0, não a 1). Ela só vale \textbf{ao iniciar uma gravação}: a tecla de gravação lê \texttt{transport.count\_in\_bars} para dimensionar a contagem prévia, enquanto a reprodução normal nunca lê esse campo nem espera ou desloca seu início por causa dele. Na paleta de comandos, esta entrada se chama «Alternar contagem de entrada (Cmd/Ctrl+Alt+D)»; apesar da palavra «alternar/interruptor» no título, a ação é o ciclo de três passos acima, não um interruptor de dois estados.
-Quando a barra tem menos de 2200 px de largura, o controle escalonado e o botão do metrônomo vão para o menu «\ldots». O clique tem 1 kHz e 12 ms, com ganho 0.5 no tempo forte e 0.25 no tempo fraco (cerca de 6 dB de diferença), normalizado em pico e truncado em 1024 quadros. O interruptor do metrônomo vem desligado por padrão (\texttt{metronome\_enabled=false}) e é salvo com o projeto. Os pontos de quebra de layout deste manual (1440 / 1880 / 2200, entre outros) são todos px lógicos; largura física = largura lógica $\times$ fator de escala do sistema, portanto com escala de 150\,\% uma tela de 1920 px físicos tem apenas 1280 px lógicos de largura, e os pontos de quebra são julgados pela largura lógica.
+Quando a barra tem menos de 2200 px de largura, o controle escalonado e o botão do metrônomo vão para o menu «\ldots». O clique tem 1 kHz nos tempos fracos e 1,5 kHz nos fortes e 12 ms, com ganho 0.5 no tempo forte e 0.25 no tempo fraco (cerca de 6 dB de diferença), normalizado em pico e truncado em 1024 quadros. O interruptor do metrônomo vem desligado por padrão (\texttt{metronome\_enabled=false}) e é salvo com o projeto. Os pontos de quebra de layout deste manual (1440 / 1880 / 2200, entre outros) são todos px lógicos; largura física = largura lógica $\times$ fator de escala do sistema, portanto com escala de 150\,\% uma tela de 1920 px físicos tem apenas 1280 px lógicos de largura, e os pontos de quebra são julgados pela largura lógica.
 
 Padrões: o metrônomo começa desligado e a contagem de entrada em 0 compassos (o projeto de demonstração pré-define 2 compassos).
 

@@ -384,6 +384,7 @@ pub fn filled_project() -> YebanProjectV1 {
             created_at_unix_ms: 1_760_000_000_000,
             modified_at_unix_ms: 1_760_000_000_000,
             tags: vec!["sample".to_owned(), "schema".to_owned()],
+            unknown_fields: std::collections::BTreeMap::new(),
         },
         transport: TransportConfig {
             metronome_enabled: false,

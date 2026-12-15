@@ -11,7 +11,7 @@ chapter	section	anchor
 02	Частые ошибки	gain-common-mistakes
 03	Частотная карта и маскировка	eq-frequency-map
 03	Сначала вычесть, потом добавить	eq-subtract-first
-03	Четырёхполосный формирующий EQ Yeban	eq-three-band
+03	Шестиполосный формирующий EQ Yeban	eq-six-band
 03	Перетаскивание на кривой	eq-curve-drag
 03	Частые исправления полос	eq-common-bands
 03	Границы и частые ошибки	eq-boundaries

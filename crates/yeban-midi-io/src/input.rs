@@ -695,7 +695,7 @@ impl MidiClockTracker {
             MidiClockMessage::TimingClock => {
                 if let Some(prev) = self.last_clock_us {
                     let dt = event.timestamp_us.saturating_sub(prev);
-                    // 合理区间：20 BPM (~125_000 us/pulse) 到 300 BPM (~8_333 us/pulse)
+                    // 合理区间：5 BPM (~500_000 us/pulse) 到 625 BPM (~4_000 us/pulse)
                     if (4_000..=500_000).contains(&dt) {
                         let inst_bpm = 60_000_000.0 / (24.0 * dt as f64);
                         self.smoothed_bpm = Some(match self.smoothed_bpm {

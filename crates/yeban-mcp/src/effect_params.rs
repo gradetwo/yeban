@@ -604,11 +604,11 @@ const DYN_EQ: EffectGroup = EffectGroup {
     ],
 };
 
-/// 混响：Freeverb（插入式）。
+/// 混响：前四档 Freeverb 调音，Fdn/Shimmer 走 8×8 Hadamard FDN（插入式）。
 const REVERB: EffectGroup = EffectGroup {
     id: "reverb",
-    title: "混响（Freeverb）",
-    summary: "插入式 Freeverb；湿路参数叫 `reverb_wet`（引擎刻意不认 `reverb_mix` / `reverb_width`）",
+    title: "混响",
+    summary: "插入式混响（Room/Plate/Hall/Spring 走 Freeverb 调音，Fdn/Shimmer 走 8×8 Hadamard FDN）；湿路参数叫 `reverb_wet`（引擎刻意不认 `reverb_mix` / `reverb_width`）",
     params: &[
         EffectParam {
             name: "reverb_size",
@@ -617,7 +617,7 @@ const REVERB: EffectGroup = EffectGroup {
             min: 0.0,
             max: 1.0,
             default: 0.45,
-            doc: "衰减长度（映射到梳状反馈 0.72…0.985）",
+            doc: "衰减长度（映射到梳状反馈 0.70…0.94；reverb_decay_s > 0 时由 T60 覆盖）",
         },
         EffectParam {
             name: "reverb_kind",
@@ -672,6 +672,24 @@ const REVERB: EffectGroup = EffectGroup {
             max: 0.1,
             default: 0.012,
             doc: "湿路预延迟",
+        },
+        EffectParam {
+            name: "reverb_duck",
+            aliases: &[],
+            unit: "",
+            min: 0.0,
+            max: 1.0,
+            default: 0.0,
+            doc: "湿声瞬态自闪避量（0 = 关闭；主输入峰值越大湿声压得越深，干声不受影响）",
+        },
+        EffectParam {
+            name: "reverb_gate_s",
+            aliases: &["reverb_gate"],
+            unit: "s",
+            min: 0.0,
+            max: 2.0,
+            default: 0.0,
+            doc: "门限混响保持时间（秒，0 = 关闭；干声峰值触发湿声门打开，保持后陡断）",
         },
     ],
 };
@@ -2215,5 +2233,65 @@ mod gate_group_tests {
     fn multiband_sidechain_low_only_param_is_recognised() {
         assert!(recognise("mb_sc_low_only").is_some());
         assert!(recognise("mb_sidechain_low_only").is_some());
+    }
+
+    // T-FIX-2019969（审计 R1821-1 F3/F4）：REVERB 契约必须补齐引擎九字段，
+    // duck/gate_s 缺省 0，size doc 的旧反馈区间 0.72…0.985 必须订正。
+    #[test]
+    fn reverb_group_exposes_all_nine_engine_fields() {
+        let group = EFFECT_GROUPS
+            .iter()
+            .find(|group| group.id == "reverb")
+            .expect("reverb 组必须存在");
+        let names: Vec<&str> = group.params.iter().map(|param| param.name).collect();
+        assert_eq!(
+            names,
+            [
+                "reverb_size",
+                "reverb_kind",
+                "reverb_shimmer",
+                "reverb_decay_s",
+                "reverb_damp",
+                "reverb_wet",
+                "reverb_predelay",
+                "reverb_duck",
+                "reverb_gate_s",
+            ]
+        );
+        let duck = group
+            .params
+            .iter()
+            .find(|param| param.name == "reverb_duck")
+            .unwrap();
+        assert_eq!((duck.min, duck.max, duck.default), (0.0, 1.0, 0.0));
+        let gate = group
+            .params
+            .iter()
+            .find(|param| param.name == "reverb_gate_s")
+            .unwrap();
+        assert_eq!((gate.min, gate.max, gate.default), (0.0, 2.0, 0.0));
+        let (hit_group, hit) = recognise("reverb_gate").expect("reverb_gate 别名必须可识别");
+        assert_eq!(hit_group.id, "reverb");
+        assert_eq!(hit.name, "reverb_gate_s");
+        let size = group
+            .params
+            .iter()
+            .find(|param| param.name == "reverb_size")
+            .unwrap();
+        assert!(
+            size.doc.contains("0.70…0.94"),
+            "size doc 必须写 0.70…0.94: {}",
+            size.doc
+        );
+        assert!(
+            size.doc.contains("T60"),
+            "size doc 必须说明 decay_s>0 由 T60 覆盖: {}",
+            size.doc
+        );
+        assert!(
+            !size.doc.contains("0.72…0.985"),
+            "size doc 仍含过期区间: {}",
+            size.doc
+        );
     }
 }

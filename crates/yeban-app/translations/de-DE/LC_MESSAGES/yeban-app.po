@@ -2809,8 +2809,8 @@ msgstr "Ungespeicherten Autosave-Entwurf erkannt"
 msgid "恢复草稿"
 msgstr "Entwurf wiederherstellen"
 
-msgid "放弃草稿并隔离"
-msgstr "Entwurf verwerfen und isolieren"
+msgid "放弃草稿"
+msgstr "Entwurf verwerfen"
 
 msgid "单击：修改/新增自动化点 · Shift+单击：新增点 · Ctrl+单击：切换曲线 · Alt+单击：删除点"
 msgstr "Klicken: Automationspunkt bearbeiten/hinzufügen · Umschalt+Klicken: Punkt hinzufügen · Strg+Klicken: Kurve wechseln · Alt+Klicken: Punkt löschen"
@@ -3442,14 +3442,14 @@ msgstr "Panorama wird gelernt…"
 msgid "停用 MIDI 输入"
 msgstr "MIDI-Eingang aus"
 
-msgid "下载完成后重新打开本面板，六个工厂预设会恢复为可试听/可应用。"
-msgstr "Öffne dieses Panel nach dem Download erneut; die sechs Werks-Presets lassen sich dann wieder anhören/anwenden."
+msgid "下载完成后重新打开本面板，工厂乐器预制会恢复为可应用。"
+msgstr "Öffne dieses Panel nach dem Download erneut; die Werks-Instrumenten-Presets lassen sich dann wieder anwenden."
 
 msgid "下载中"
 msgstr "Wird heruntergeladen"
 
-msgid "采样库未安装；下载后六个工厂预设会出现在这里。"
-msgstr "Sample-Bibliothek nicht installiert; nach dem Download erscheinen die sechs Werks-Presets hier."
+msgid "采样库未安装；下载后工厂乐器预制会出现在这里。"
+msgstr "Sample-Bibliothek nicht installiert; nach dem Download erscheinen die Werks-Instrumenten-Presets hier."
 
 msgid "预备拍：关"
 msgstr "Einzähler: Aus"
@@ -6671,3 +6671,48 @@ msgstr "通道条参数编辑面（六段 EQ + 压缩 / 动态 EQ / 宽度）"
 
 msgid "通道条设备在权威链里重解析失败"
 msgstr "通道条设备在权威链里重解析失败"
+
+msgid "Slint 窗口不是 Win32 原生窗口，无法安装文件拖放"
+msgstr "Das Slint-Fenster ist kein natives Win32-Fenster; Datei-Drag-and-Drop kann nicht installiert werden"
+
+msgid "Slint 窗口的 HWND 为空"
+msgstr "Das HWND des Slint-Fensters ist leer"
+
+msgid "Windows 拖放桥接已安装，拒绝重复安装"
+msgstr "Die Windows-Drag-and-Drop-Brücke ist bereits installiert; erneute Installation abgelehnt"
+
+msgid "[windows-drop] RevokeDragDrop 返回 0x{}（继续尝试 DragAcceptFiles）"
+msgstr "[windows-drop] RevokeDragDrop gab 0x{} zurück (weiter mit DragAcceptFiles)"
+
+msgid "[windows-drop] DragAcceptFiles 已注册，HWND=0x{}，RevokeDragDrop=0x{}"
+msgstr "[windows-drop] DragAcceptFiles registriert, HWND=0x{}, RevokeDragDrop=0x{}"
+
+msgid "当前平台没有原生文件拖放桥接（仅 macOS / Windows）"
+msgstr "Diese Plattform hat keine native Datei-Drag-and-Drop-Brücke (nur macOS / Windows)"
+
+msgid "[native-drop] 安装失败：{}"
+msgstr "[native-drop] Installation fehlgeschlagen: {}"
+
+msgid "文件拖放桥接安装失败：{}"
+msgstr "Installation der Datei-Drag-and-Drop-Brücke fehlgeschlagen: {}"
+
+msgid "[native-drop] 无法在事件循环首帧安装拖放桥接：{}"
+msgstr "[native-drop] Drag-and-Drop-Brücke konnte im ersten Event-Loop-Frame nicht installiert werden: {}"
+
+msgid "[走带] 滚动跟随：Scroll in Play（播放头居中）"
+msgstr "[Transport] Folgen: Scroll in Play (Playhead mittig)"
+
+msgid "[走带] 滚动跟随：经典 Catch（播放头贴左缘）"
+msgstr "[Transport] Folgen: klassisches Catch (Playhead an linker Kante)"
+
+msgid "与「{}」重叠 {}–{} tick：自动交叉淡化已启用"
+msgstr "Überlappt „{}“ bei {}–{} Ticks: automatische Überblendung ist aktiv"
+
+msgid "与「{}」重叠 {}–{} tick：当前为硬叠加（轨道上还没有显式 fade）"
+msgstr "Überlappt „{}“ bei {}–{} Ticks: derzeit harte Überlagerung (noch kein explizites Fade auf dieser Spur)"
+
+msgid "无 XF：轨「{}」的「{}」{}..{} tick 整段落在「{}」内且先结束，不做自动交叉淡化（内层结束处硬切）；需要压外层请用 duck 包络/音量自动化"
+msgstr "Kein Crossfade: auf Spur „{}“ liegt „{}“ ({}..{} Ticks) vollständig in „{}“ und endet zuerst, daher keine automatische Überblendung (harter Schnitt am Ende des inneren Clips); zum Absenken des äußeren Clips Duck-Hüllkurve oder Lautstärkeautomation verwenden"
+
+msgid "{}（本轨共 {} 处包含式重叠）"
+msgstr "{} ({} enthaltene Überlappungen auf dieser Spur)"

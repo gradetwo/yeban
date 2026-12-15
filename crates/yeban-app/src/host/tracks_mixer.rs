@@ -2763,6 +2763,10 @@ pub fn poll_autosave_events(
             crate::autosave_worker::DraftEvent::Deferred { path, .. } => {
                 announce_deferred_recovery(ui, &path);
             }
+            crate::autosave_worker::DraftEvent::DroppedStaleTarget { .. } => {
+                // T-FIX-2019873：落点切换后丢弃的旧会话在途写是例行
+                // 家务（worker 已 eprintln 留痕），不写模块回执、不抬基线。
+            }
             crate::autosave_worker::DraftEvent::Failed {
                 path,
                 revision,
@@ -2930,6 +2934,7 @@ pub fn autosave_draft_tick(
         },
         pending_recovery,
         generation: crate::autosave::save_generation(),
+        target_epoch: crate::autosave::target_epoch(),
     };
     let outcome = crate::autosave_worker::submit(job);
     // T-FIX-2016176：草稿入队不写模块回执（同上；outcome=queued 会被
@@ -3121,7 +3126,9 @@ pub fn wire_autosave_and_recovery(
             let mut results = Vec::with_capacity(paths.len());
             let mut unresolved = Vec::new();
             for path in paths {
-                match crate::autosave::quarantine(&path) {
+                // T-FIX-2019873：用户放弃完整草稿落 `.discarded`，
+                // 与残缺隔离 `.corrupt` 分开；回执 to= 写明最终落点。
+                match crate::autosave::rename_discarded_draft(&path) {
                     Ok(target) => results.push(Ok(target)),
                     Err(error) => {
                         unresolved.push(path.clone());
@@ -5231,6 +5238,26 @@ pub(super) struct AudioPanelState {
     pub(super) test_tone_generation: u64,
     /// 进行中的后台测试音打开通道（避免点击测试音在蓝牙/外置声卡上卡顿）。
     pub(super) pending_test_tone: Option<(u64, PendingTestToneRx)>,
+    /// 上一次输入测试打开失败（T-FIX-2019920 F2：「系统默认」选择时自动重试，
+    /// 默认端点切到可用设备/音频服务恢复后无需手动重选；具名设备不跟随）。
+    pub(super) input_test_failed: bool,
+    /// 距下一次自动重试还剩的面板 tick 数（50 ms/tick）。
+    pub(super) input_retry_ticks: u32,
+}
+
+/// 输入测试失败后自动重试的间隔（tick 数；面板 tick 50 ms ⇒ 5 s）。
+pub(super) const INPUT_TEST_RETRY_TICKS: u32 = 100;
+
+/// ⭐ T-FIX-2019920 F2 纯判决：是否该自动重开输入测试流。只对「系统默认」
+/// 选择成立——具名设备失败保持响亮错误等用户重选，⛔ 不静默换设备。
+#[must_use]
+pub fn input_test_auto_retry_due(
+    follows_default: bool,
+    failed: bool,
+    pending: bool,
+    ticks_left: u32,
+) -> bool {
+    follows_default && failed && !pending && ticks_left == 0
 }
 
 /// 把枚举结果里的降级设备收成 `(显示名, 原因)` 对；纯函数，便于判据注入。
@@ -5347,7 +5374,7 @@ pub fn apply_stored_buffer_size(
     config
 }
 
-/// ⭐ T-FIX-2005424：按已存采样率覆盖修正 `EngineConfig`（四处开设备腿共用：
+/// ⭐ T-FIX-2005424：按已存采样率覆盖修正 `EngineConfig`（五处开设备腿共用：
 #[must_use]
 pub fn apply_stored_sample_rate(
     mut config: yeban_engine::device::EngineConfig,
@@ -5357,7 +5384,8 @@ pub fn apply_stored_sample_rate(
             .iter()
             .any(|known| known.hz() == rate)
     {
-        config.sample_rate = rate;
+        // 覆盖只决定设备请求率；引擎侧工程率不动，转换源率恒为工程率。
+        config.device_sample_rate = Some(rate);
     }
     config
 }
@@ -5702,6 +5730,9 @@ pub fn backend_errors_status_segment_in(
     first: Option<(&str, &str)>,
 ) -> Option<String> {
     let count = backend_errors?;
+    if count == 0 {
+        return None;
+    }
     match first {
         Some((kind, _)) => Some(crate::i18n::trf_in(
             lang,
@@ -5714,6 +5745,14 @@ pub fn backend_errors_status_segment_in(
             &[count.to_string()],
         )),
     }
+}
+
+/// ⭐ T-FIX-2019920 O1：状态行只报**恢复后尚未确认**的后端错误数。
+/// 端点恢复（state=ok）时看护把累计数记为已确认，历史计数降级为
+/// 调试输出里的机器行，不再在状态行永久高亮「后端口错误 N（首错 …）」。
+#[must_use]
+pub fn backend_errors_unacknowledged(total: u64, acknowledged: u64) -> u64 {
+    total.saturating_sub(acknowledged)
 }
 
 /// T-FIX-2003133：后端错误计数**增长**时给用户看的提示。
@@ -5764,15 +5803,93 @@ pub fn backend_errors_growth_notice_in(
     Some((text, true))
 }
 
+/// 「播放静音」派生的**单一定义**（T-FIX-2019931 / ISS-MXOYUKZV-A8CBEA）：
+/// 没设备、没协商结果，或端点健康已确认流失效（`Invalidated`）/ 设备消失
+/// （`DeviceGone`）时为真。此前两处派生只看前两项，流失效后
+/// `device_name`/`negotiated` 仍为 `Some`，静音徽标与状态栏设备格恒不翻转，
+/// 用户读不出「当前没有声音」。
+///
+/// 口径与 `device_watch_notice_due` 协调：`Invalidated` 的用户提示本就首拍
+/// 即时投递（后端流线程已在原地自愈、「正在自动恢复…」从首拍起为真），
+/// 徽标同拍翻转不是误报——那段时间确实没声；自愈成功健康回 `Ok` 即撤回。
+/// `DefaultChanged` 不翻：流还挂在旧端点上出声，徽标文案会说谎，其切换
+/// 由确认拍提示 + 重建处理。`Unknown` 不翻：读不出来不等于没声，
+/// 3 拍确认后走重建。恢复（重建成功或健康回 `Ok`）后本判决自然回假，
+/// 调用方负责在跃迁拍把新值投到界面。
+#[must_use]
+pub(super) fn audio_output_silent(
+    has_device: bool,
+    has_negotiated: bool,
+    health: Option<&yeban_engine::device::EndpointHealth>,
+) -> bool {
+    use yeban_engine::device::EndpointHealth;
+    !has_device
+        || !has_negotiated
+        || matches!(
+            health,
+            Some(EndpointHealth::Invalidated { .. } | EndpointHealth::DeviceGone { .. })
+        )
+}
+
+/// T-FIX-2019931 红→绿：流失效确认翻静音、恢复撤回，两向都钉在纯判决上。
+#[cfg(test)]
+mod audio_output_silent_tests {
+    use super::audio_output_silent;
+    use yeban_engine::device::EndpointHealth;
+
+    #[test]
+    fn an_invalidated_or_gone_stream_reads_silent_despite_a_named_device() {
+        // 真机形态：设备名与协商结果都在，流已失效——此前恒不翻转。
+        let invalidated = EndpointHealth::Invalidated {
+            kind: "stream-invalidated",
+        };
+        assert!(audio_output_silent(true, true, Some(&invalidated)));
+        let gone = EndpointHealth::DeviceGone {
+            id: "wasapi:x".to_owned(),
+        };
+        assert!(audio_output_silent(true, true, Some(&gone)));
+    }
+
+    #[test]
+    fn recovery_and_still_sounding_states_read_not_silent() {
+        assert!(!audio_output_silent(true, true, Some(&EndpointHealth::Ok)));
+        // 默认端点变了但流还挂在旧端点出声：徽标不得说谎。
+        let changed = EndpointHealth::DefaultChanged {
+            from: "a".to_owned(),
+            to: "b".to_owned(),
+        };
+        assert!(!audio_output_silent(true, true, Some(&changed)));
+        // 读不出来不等于没声。
+        assert!(!audio_output_silent(
+            true,
+            true,
+            Some(&EndpointHealth::Unknown)
+        ));
+        assert!(!audio_output_silent(true, true, None));
+    }
+
+    #[test]
+    fn a_missing_device_or_negotiation_still_reads_silent() {
+        assert!(audio_output_silent(false, true, Some(&EndpointHealth::Ok)));
+        assert!(audio_output_silent(true, false, Some(&EndpointHealth::Ok)));
+        assert!(audio_output_silent(false, false, None));
+    }
+}
+
 /// T-FIX-2002207：端点看护把状态变化写到界面（状态行 + floating toast）。
 pub(super) fn apply_device_watch_notice(
     ui: &MainWindow,
     engine: &Rc<RefCell<EngineHost>>,
     notice: Option<&(String, bool)>,
+    backend_errors_acknowledged: u64,
 ) {
     let engine_ref = engine.borrow();
     let negotiated = engine_ref.device_negotiated();
-    let silent = engine_ref.device_name().is_none() || negotiated.is_none();
+    let silent = audio_output_silent(
+        engine_ref.device_name().is_some(),
+        negotiated.is_some(),
+        engine_ref.device_health().as_ref(),
+    );
     let mut line = audio_device_status_line(engine_ref.device_name(), negotiated);
     if let (Some(stats), Some(negotiated)) = (engine_ref.engine_stats(), negotiated) {
         line.push_str(" · ");
@@ -5786,7 +5903,13 @@ pub(super) fn apply_device_watch_notice(
         let first_detail = first
             .as_ref()
             .map(|info| (info.kind_name(), info.message()));
-        if let Some(segment) = backend_errors_status_segment(Some(counts.total()), first_detail) {
+        if let Some(segment) = backend_errors_status_segment(
+            Some(backend_errors_unacknowledged(
+                counts.total(),
+                backend_errors_acknowledged,
+            )),
+            first_detail,
+        ) {
             line.push_str(" · ");
             line.push_str(&segment);
         }
@@ -5887,7 +6010,11 @@ pub(super) fn refresh_audio_status_line(
         let first_detail = first
             .as_ref()
             .map(|info| (info.kind_name(), info.message()));
-        if let Some(segment) = backend_errors_status_segment(Some(counts.total()), first_detail) {
+        let acknowledged = production.borrow().device_watch.backend_errors_acknowledged;
+        if let Some(segment) = backend_errors_status_segment(
+            Some(backend_errors_unacknowledged(counts.total(), acknowledged)),
+            first_detail,
+        ) {
             line.push_str(" · ");
             line.push_str(&segment);
         }
@@ -5900,7 +6027,11 @@ pub(super) fn refresh_audio_status_line(
         line.push_str(" · ");
         line.push_str(panel_notice);
     }
-    ui.set_audio_output_silent(engine.device_name().is_none() || negotiated.is_none());
+    ui.set_audio_output_silent(audio_output_silent(
+        engine.device_name().is_some(),
+        negotiated.is_some(),
+        engine.device_health().as_ref(),
+    ));
     ui.set_audio_device_status(line.into());
 }
 
@@ -6334,6 +6465,8 @@ pub(super) fn restart_audio_input_test(ui: &MainWindow, state: &Rc<RefCell<Audio
         let mut state_mut = state.borrow_mut();
         state_mut.input_test_generation = state_mut.input_test_generation.wrapping_add(1);
         let generation = state_mut.input_test_generation;
+        state_mut.input_test_failed = false;
+        state_mut.input_retry_ticks = INPUT_TEST_RETRY_TICKS;
         let old_input = state_mut.input_test.take();
         (state_mut.input_key.clone(), generation, old_input)
     };
@@ -6416,6 +6549,8 @@ pub fn wire_audio_settings(
         pending_input_test: None,
         test_tone_generation: 0,
         pending_test_tone: None,
+        input_test_failed: false,
+        input_retry_ticks: INPUT_TEST_RETRY_TICKS,
     }));
 
     {
@@ -6506,7 +6641,10 @@ pub fn wire_audio_settings(
                     if let Some(result) = input_test_ready {
                         match result {
                             Ok(source) => {
-                                let old = state.borrow_mut().input_test.replace(source);
+                                let mut state_mut = state.borrow_mut();
+                                state_mut.input_test_failed = false;
+                                let old = state_mut.input_test.replace(source);
+                                drop(state_mut);
                                 if let Some(old) = old {
                                     let _ = std::thread::Builder::new()
                                         .name("yeban-input-close".to_owned())
@@ -6518,7 +6656,11 @@ pub fn wire_audio_settings(
                                 );
                             }
                             Err(error_text) => {
-                                state.borrow_mut().input_test = None;
+                                let mut state_mut = state.borrow_mut();
+                                state_mut.input_test = None;
+                                state_mut.input_test_failed = true;
+                                state_mut.input_retry_ticks = INPUT_TEST_RETRY_TICKS;
+                                drop(state_mut);
                                 ui.set_audio_input_level(0.0);
                                 ui.set_audio_input_level_text(
                                     audio_input_error_text_in(&error_text, current_language())
@@ -6626,6 +6768,26 @@ pub fn wire_audio_settings(
                             }
                             .into(),
                         );
+                    }
+                    // T-FIX-2019920 F2：「系统默认」输入测试失败后每 5 s 自动重试，
+                    // 默认端点切换/服务恢复后自行接通，不必手动重选。
+                    let retry_due = {
+                        let mut state_mut = state.borrow_mut();
+                        let follows_default = state_mut.input_key.is_none();
+                        let pending = state_mut.pending_input_test.is_some();
+                        if follows_default && state_mut.input_test_failed && !pending {
+                            state_mut.input_retry_ticks =
+                                state_mut.input_retry_ticks.saturating_sub(1);
+                        }
+                        input_test_auto_retry_due(
+                            follows_default,
+                            state_mut.input_test_failed,
+                            pending,
+                            state_mut.input_retry_ticks,
+                        )
+                    };
+                    if retry_due {
+                        restart_audio_input_test(&ui, &state);
                     }
                     status_tick_counter = status_tick_counter.wrapping_add(1);
                     if tone_finished || status_tick_counter.is_multiple_of(10) {

@@ -64,7 +64,7 @@
 - **批量操作与分轨**：`--apply-ops` 把一文件编曲操作一次提交；`--export-stems` 分轨导出，与 MCP 工具同一后端。
 - **采样库编辑器**：`--edit-samples` 把每个采样的音准校到 ±0.5 音分以内（FFT 基频），合成 mf/f 力度层并做 RMS 归一化。
 - **音频切片器**：`--slice-audio` 检测起音、按音节切分、变调 / 变速 / 磁带变速，写出 SFZ 采样区。
-- **歌词轨**：`--export-lyrics` 把歌词时间轴存进工程，导出 LRC。
+- **歌词轨**：`--export-lyrics` 只读工程里的歌词时间轴并导出 LRC（歌词进工程只有 MCP `setLyrics` 与 MIDI 音节两条入口）。
 - **工程自带一切**：用到的采样与 SFZ 定义内嵌进 `.yeban` 容器；渲染先查容器内嵌、再查磁盘；旧工程渲染不变。
 - **原生预制**：4 个 MCP 工具（`yeban_list_presets`、`yeban_apply_preset`、`yeban_save_preset`、`yeban_preset_bypass`）与 **205 个工厂预制**（覆盖原声、管弦、国风/民族、电子、合成器与混音链），载入即带调好的处理，不是干声。
   - 采样型工厂预制绑定采样库：安装包**不带**登记集 9.168 GiB 采样库（`assets/samples/`，20,593 个文件；口径见 `docs/SFZ_SAMPLE_ACQUISITION.md`）。采样库缺失时，预制面板不逐条报 `FileNotFound`，而是一条「采样库未安装」说明 + 「下载采样库」按钮（`yeban_list_presets` 顶层同口径给出 `sampleLibraryMissing`/`downloadSize`）；下载完成后面板就地刷新。

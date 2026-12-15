@@ -10,9 +10,13 @@
   \item[asset pool] The collection of samples/materials embedded in a project, addressed by content hash. 资产池.
   \item[content hash] The SHA-256 identity of an asset in the pool. 内容哈希.
   \item[track] One row/path in the arrangement area, carrying clips and a device chain. 轨道.
+  \item[track color] A track identity color, shown as the stripe on the left edge of the track header; clip, section and scene display colors derive from it. Missing or invalid values display as the fallback \texttt{\#2C3A63}. Written via MCP \texttt{setTrackColor} (\texttt{null} clears it, an invalid color rejects the whole write); the GUI has no color picker.
+  \item[naming template] There is none: export file names are not configurable and have no template variables such as \texttt{\{title\}} or \texttt{\{date\}}; stems use a fixed rule (index plus sanitized track name) and the full-mix default name derives from the project title and can be edited by hand. Rename after export if a batch delivery needs another scheme. 命名模板.
+  \item[track height] The row height of each track in the arrangement: a per-track base (56 pixels by default, adjustable per track on the 6px drag strip at the track header's bottom edge) times a global percent (100\% by default), clamped to 44--320 pixels. Session state only, never stored in the project; restarting returns to the defaults, and ``Equalize all track heights'' clears every override and resets the percent. 轨道高度.
   \item[freeze] Rendering a track offline into a baked audio signal (bake) and playing back from the bake; while frozen, content changes are locked, but volume, pan, send gain, mute and solo stay adjustable. 冻结.
   \item[bounce] Placing already-rendered audio clips onto a target audio track, automatically muting the source track in the same undoable batch. 原地并轨.
   \item[master bus] The special track to which all tracks sum; it produces no file in stem export but is named in the skipped list. 主总线.
+  \item[master fader] The GUI fader for master-bus gain, range −60…+6 dB; the model/automation domain is −60…+12 dB (dual domain). Export keeps this gain and bypasses master-bus mute. 主控推子.
   \item[clip] A segment of MIDI notes or audio on the timeline. 片段.
   \item[section] A structural segment of the arrangement, also called a section marker / section card in the body text (段落); modeled by \texttt{SectionV3}. 节.
   \item[scene] A set of clips launched together; modeled by \texttt{SceneV3}. 场景.
@@ -30,6 +34,7 @@
   \item[snap] Snapping a move or drop point to the nearest grid line; off means free movement. 吸附.
   \item[step editing] Entering notes one fixed step at a time. 步进编辑.
   \item[playhead] The time cursor marking the current playback/edit position. 播放头.
+  \item[playhead follow] The arrangement view scrolling with the playhead during playback: Classic Catch (default, page flip at the right edge) and Scroll in Play (centred playhead), toggled from the Transport menu or the command palette, with no shortcut; arrangement only, the piano roll does not follow. Not the split-at-playhead command (Cmd/Ctrl+T). 播放头跟随.
   \item[playback marker] A location point on the timeline, added, jumped to, renamed and deleted from the right of the transport bar and saved with the project; distinct from section markers and punch points. 播放标记.
   \item[transport bar] The top bar with play/pause, stop, return to start, cycle, metronome and tempo controls. 走带栏.
   \item[punch-in / punch-out] The punch range on the transport bar: recording starts at the punch-in point and stops at the punch-out point; The model field is \texttt{punch\_in\_tick} (an \texttt{Option}; the key is omitted when unset); the GUI side uses -1 for unset. 打点入 / 打点出.
@@ -85,8 +90,9 @@
   \item[crossfade] A gain transition across the overlap of two adjacent clips. 交叉淡化.
   \item[stems] Audio files exported one per track. 分轨.
   \item[sample rate] Samples per second, e.g. 44.1 kHz; the audio-clock reference in project settings. 采样率.
+  \item[resampling] Converting audio from one sample rate to another. Two tiers, do not mix them: the import/offline tier uses rubato polyphase sinc (256 taps, arbitrary source rate up to 768 kHz); the realtime tier, when the device rate differs from the project rate, uses the in-house streaming windowed sinc (32 taps, 256 phases, constant 16-input-frame delay). Export never converts rate; a different rate is loudly rejected. 重采样.
   \item[bit depth] The three export settings \texttt{16} / \texttt{24} / \texttt{32f}, compared verbatim; any other spelling (such as a bare \texttt{32} or \texttt{32F}) is rejected. FLAC accepts only \texttt{16} / \texttt{24}. 位深.
-  \item[dithering / TPDF] 16/24-bit integer PCM in WAV/BW64 automatically gets TPDF dither, with no off switch; FLAC quantises without dither; \texttt{32f} passes through unchanged, without dither. 抖动.
+  \item[dithering / TPDF] 16/24-bit integer PCM in WAV/BW64 automatically gets plain TPDF dither, with no off switch; FLAC also gets TPDF dither (first-order noise shaping added at 16-bit, plain TPDF at 24-bit); \texttt{32f} passes through unchanged, without dither. 抖动.
   \item[WAV export] Exporting the whole-project mix as a WAV file. WAV 导出.
   \item[loudness / LUFS / dBTP] Loudness in LUFS with a true-peak ceiling in dBTP; normalised only when the CLI or MCP explicitly supplies a target, otherwise nothing is normalised. Exception: MCP \texttt{normalize:true} is peak normalisation (scaled to full scale, true-peak ceiling $0.0$ dBTP) and normalises even without a loudness target. Related readings: LRA (\texttt{loudnessRangeLu}), \texttt{suggestedTrimDb}, \texttt{loudness.verdict}, \texttt{loudness.gainBound}; see Chapter 8. 响度.
   \item[latency compensation / PDC] Compensation for the delay introduced by plugins and device chains, keeping paths time-aligned. 延迟补偿.
@@ -147,6 +153,7 @@
   \item[Standard MIDI File (SMF)] The common MIDI interchange format; file $\to$ export MIDI file writes the current project as an SMF. 标准 MIDI 文件.
   \item[MusicXML import] The import path that reads notes from a MusicXML score into the project (file $\to$ import MusicXML). MusicXML 导入.
   \item[keyboard shortcuts] The key table in chapter 9; on macOS F1--F10 are system keys by default and need Fn to trigger the bindings listed here. 快捷键.
+  \item[split at playhead] The command that splits the selected clip at the playhead, shortcut Cmd/Ctrl+T; not the scroll-following entry. 在播放头处切分.
   \item[MCP tool surface] The MCP entry point for AI agents; it operates the same project as the desktop GUI, the terminal TUI and the CLI. MCP 工具面.
   \item[troubleshooting] The chapter that locates problems through the signal chain, the logs and the export receipts. 故障排查.
   \item[diagnostic bundle] A packaged set of logs and configuration for support; not the same thing as export diagnostics. 诊断包.
@@ -155,4 +162,5 @@
   \item[metadata] Descriptive project fields (author, description, tags, license, attribution, creation/modification timestamps); author/description/tags are edited in the Project Info dialog, and exports do not embed them into audio files by default --- see the metadata tables in the export chapter.
   \item[BEXT (bext)] The Broadcast Extension chunk of broadcast WAV; only MCP Pcm24 master export writes it --- GUI WAV/BW64 and MCP Float32 do not, and its loudness fields hold the UNKNOWN sentinel.
   \item[ID3] The metadata tag format for MP3; Yeban MP3 export writes no ID3 (the gapless Info header frame is encoding parameters only, not ID3).
+  \item[parametric EQ] The six-band shaping EQ: low shelf, four mid peaks and high shelf, each band ±18 dB, peak bands with adjustable center frequency and \(Q\), and per-band field routing (0 Stereo / 1 Mid / 2 Side). 参数均衡.
 \end{description}

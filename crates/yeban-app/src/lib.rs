@@ -144,6 +144,7 @@ pub mod midi_output;
 pub mod midi_settings;
 pub mod migrate_groove;
 pub mod missing_sounds;
+pub mod native_drop;
 pub mod open;
 #[cfg(feature = "in-process-mcp")]
 pub mod otcp_gui;
@@ -187,6 +188,8 @@ pub mod vst3_live;
 pub mod waveform_cache;
 #[cfg(windows)]
 mod win_save_dialog;
+#[cfg(target_os = "windows")]
+pub mod windows_drop;
 pub mod work_area;
 
 #[cfg(feature = "in-process-mcp")]

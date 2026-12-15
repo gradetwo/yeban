@@ -10,9 +10,13 @@
   \item[资产池（asset pool）] 工程内嵌的样本/素材集合，按内容哈希寻址，保存与导出时与工程同行。
   \item[内容哈希（content hash）] 资产在池中的 SHA-256 身份。
   \item[轨道（track）] 编曲区里的一行/一路，承载片段与设备链。
+  \item[轨道色（track color）] 轨道的身份色，画在轨道头左缘的色条上，片段、段落与场景的显示色由它派生；缺省或非法时显示回退 \texttt{\#2C3A63}。经 MCP \texttt{setTrackColor} 写入（\texttt{null} 清除，非法色标整笔拒绝），界面没有拾色器。
+  \item[命名模板（naming template）] 本产品没有命名模板：导出文件名不可配置、没有 \texttt{\{title\}}、\texttt{\{date\}} 这类模板变量；分轨用固定规则（序号加清洗后的轨名），整轨默认名由工程标题派生、可手改。批量交付需别的口径时导出后自行改名。
+  \item[轨道高度（track height）] 编曲区每条轨道的行高：每轨基准（默认 56 像素，可在轨道头底边 6px 拖拽区单独调）乘全局百分比（默认 100\%），夹紧到 44--320 像素。会话态，不进工程文件，重启回到默认；「均分所有轨道高度」清全部覆盖并复位百分比。
   \item[轨道冻结（freeze）] 冻结将轨道离线渲染成一份烘焙音频（bake），播放读取烘焙；冻结期间内容改动锁定，音量、声像、发送增益、静音与独奏仍可调。
   \item[原地并轨（bounce）] 将已渲染好的音频片段放置到目标音频轨，并在同一批可撤销操作里自动静音源轨道。
   \item[主总线（master bus）] 所有轨道汇总输出的特殊轨；分轨导出时不出文件，但会在跳过清单里点名。
+  \item[主控推子（master fader）] 主总线增益的界面推子，量程 −60…+6 dB；模型/自动化域 −60…+12 dB（双域）。导出保留该增益、旁通主总线静音。
   \item[片段（clip）] 时间轴上的一段 MIDI 音符或音频。
   \item[节（section）] 编曲结构的一段，正文也称「段落」（段落标记/段落卡）；模型为 \texttt{SectionV3}。
   \item[场景（scene）] 一组可一键激发的片段组合；模型为 \texttt{SceneV3}。
@@ -30,6 +34,7 @@
   \item[吸附（snap）] 把移动或落点自动对齐到最近网格线的开关；关掉则自由移动。
   \item[步进编辑（step editing）] 按固定步长逐格录入音符。
   \item[播放头（playhead）] 指示当前播放/编辑位置的时间游标。
+  \item[播放头跟随（playhead follow）] 播放时编曲区视图跟随播放头滚动的策略：经典 Catch（缺省，越过右缘整页翻）与 Scroll in Play（播放头居中）两种模式，「走带」菜单与命令面板可切换，无快捷键；只作用于编曲区，钢琴卷帘不跟随滚动。与在播放头处切分片段（Cmd/Ctrl+T）不是一回事。
   \item[播放标记（playback marker）] 时间轴上的定位点，在走带栏右侧添加/跳转/改名/删除，随工程保存；不同于段落标记与 punch 打点。
   \item[走带栏（transport bar）] 顶部的播放/暂停、停止、归零、循环、节拍器与速度控制条。
   \item[循环（cycle / loop）] 在指定区间反复播放；快捷键 C。
@@ -85,8 +90,9 @@
   \item[交叉淡化（crossfade）] 相邻片段重叠区间的增益过渡。
   \item[分轨（stems）] 把工程按轨分别导出的音频文件。
   \item[采样率（sample rate）] 每秒采样的次数，如 44.1 kHz；工程设置里的音频时钟基准。
+  \item[重采样（resampling）] 把音频从一个采样率换算到另一个采样率。两档别混：导入/离线档用 rubato 多相 sinc（256 抽头，源率任意、上限 768 kHz）；设备率与工程率不一致时的实时档用自研流式窗化 sinc（32 抽头、256 相位、恒定延迟 16 输入帧）。导出不换率，异率响亮拒绝。
   \item[位深（bit depth）] 导出位深三档 \texttt{16} / \texttt{24} / \texttt{32f}，按原文逐字比较，其余写法（如裸 \texttt{32}、\texttt{32F}）被拒绝；FLAC 只接受 \texttt{16} / \texttt{24}。
-  \item[抖动（dithering / TPDF）] WAV/BW64 的 16/24 位整数 PCM 自动加 TPDF 抖动，没有关闭开关；FLAC 为无抖动量化；\texttt{32f} 原样透传，不加抖动。
+  \item[抖动（dithering / TPDF）] WAV/BW64 的 16/24 位整数 PCM 自动加平直 TPDF 抖动，没有关闭开关；FLAC 同样加 TPDF 抖动（16 位另加一阶噪声整形，24 位平直 TPDF）；\texttt{32f} 原样透传，不加抖动。
   \item[WAV 导出（WAV export）] 把整轨工程混音导出为 WAV 文件。
   \item[响度（loudness / LUFS / dBTP）] 以 LUFS 计的响度与以 dBTP 计的真峰值；仅当 CLI 或 MCP 显式给出目标响度时才按目标响度与真峰值上限归一化；不给目标就不归一化。 例外：MCP \texttt{normalize:true} 是峰值归一化（缩放至满量程、真峰值天花板 $0.0$ dBTP），不给响度目标也会归一化。相关读数：LRA（\texttt{loudnessRangeLu}）、\texttt{suggestedTrimDb}、\texttt{loudness.verdict}、\texttt{loudness.gainBound}，见第 8 章。
   \item[延迟补偿（latency compensation / PDC）] 对插件与设备链引入的延迟做补偿，使各路信号时间对齐。
@@ -146,7 +152,7 @@
   \item[标准 MIDI 文件（SMF）] 通用 MIDI 交换格式；「文件 $\to$ 导出 MIDI 文件」把当前工程写成 SMF。
   \item[MusicXML 导入] 从 MusicXML 谱面把音符读进工程的导入路径（「文件 $\to$ 导入 MusicXML」）。
   \item[快捷键（keyboard shortcuts）] 第 9 章的键位表；macOS 上 F1--F10 默认是系统功能键，要加 Fn 才触发本章的绑定。
-  \item[播放头跟随（playhead follow）] 在播放头处切分选中片段的命令，快捷键 Cmd/Ctrl+T。
+  \item[在播放头处切分（split at playhead）] 在播放头处切分选中片段的命令，快捷键 Cmd/Ctrl+T；与播放头跟随（滚动跟随）不是一回事。
   \item[MCP 工具面] 给 AI agent 用的 MCP 入口，与桌面 GUI、终端 TUI、命令行 CLI 操作同一份工程。
   \item[故障排查（troubleshooting）] 按信号链、日志与回执定位问题的排查章。
   \item[诊断包（diagnostic bundle）] 把日志与配置打包导出的排障材料；不要与「导出诊断包」混淆。
@@ -155,4 +161,5 @@
   \item[元数据（metadata）] 工程的描述性字段（作者、描述、标签、许可证、署名与创建/修改时间戳）；在「工程信息」对话框编辑作者/描述/标签，导出时默认不嵌入音频文件，见导出章元数据表。
   \item[BEXT（bext）] 广播 WAV 的 Broadcast Extension 块；只有 MCP Pcm24 母带导出写，图形界面 WAV/BW64 与 MCP Float32 不写，响度字段为 UNKNOWN 哨兵。
   \item[ID3] MP3 的元数据标签格式；夜半导出 MP3 不写 ID3（文件头的 gapless Info 头帧只是编码参数，不是 ID3）。
+  \item[参量均衡器（parametric EQ）] 六段塑形 EQ：低架、四个中频峰、高架，每段增益 ±18 dB，峰段可调中心频率与 \(Q\)，每段另有声场路由（0 Stereo/1 Mid/2 Side）。
 \end{description}

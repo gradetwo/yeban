@@ -117,7 +117,9 @@ pub struct PresetMix {
     pub solo: Option<bool>,
 }
 
-/// 预制混响段：**键名就是引擎参数名**（`crates/yeban-engine/src/insert.rs` §8.1），
+/// 预制混响段：**键名就是引擎参数名**（`crates/yeban-engine/src/insert.rs` §8.1）。
+/// `reverb_kind` 六档：0=Room / 1=Plate / 2=Hall / 3=Spring / 4=Fdn / 5=Shimmer；
+/// 前四档是 Freeverb 调音组，Fdn/Shimmer 走 8×8 Hadamard FDN。
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PresetReverb {
@@ -129,7 +131,7 @@ pub struct PresetReverb {
     pub reverb_wet: f32,
     /// 预延迟（秒）。
     pub reverb_predelay_s: f32,
-    /// 空间类型（0=Room / 1=Plate / 2=Hall / 3=Spring）；缺省不写 = Room。
+    /// 空间类型（0=Room / 1=Plate / 2=Hall / 3=Spring / 4=Fdn / 5=Shimmer）；缺省不写 = Room。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reverb_kind: Option<f32>,
     /// 混响时间 T60（秒）；缺省不写 = 由 reverb_size 决定。
@@ -138,6 +140,9 @@ pub struct PresetReverb {
     /// 瞬态自闪避量（0..1）；缺省不写 = 0。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reverb_duck: Option<f32>,
+    /// 门限混响保持时间（秒，0..2）；缺省不写 = 0（关闭）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reverb_gate_s: Option<f32>,
     /// Shimmer/FDN 八度移调反馈量（0..1）；缺省不写 = 0。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reverb_shimmer: Option<f32>,
@@ -145,7 +150,7 @@ pub struct PresetReverb {
 
 impl PresetReverb {
     /// 本段的参数名全集（与 JSON 键、引擎参数名同一组字符串）。
-    pub const ENGINE_PARAMS: [&'static str; 8] = [
+    pub const ENGINE_PARAMS: [&'static str; 9] = [
         "reverb_size",
         "reverb_damp",
         "reverb_wet",
@@ -153,6 +158,7 @@ impl PresetReverb {
         "reverb_kind",
         "reverb_decay_s",
         "reverb_duck",
+        "reverb_gate_s",
         "reverb_shimmer",
     ];
 
@@ -174,6 +180,9 @@ impl PresetReverb {
         if let Some(duck) = self.reverb_duck {
             pairs.push(("reverb_duck".to_owned(), duck));
         }
+        if let Some(gate_s) = self.reverb_gate_s {
+            pairs.push(("reverb_gate_s".to_owned(), gate_s));
+        }
         if let Some(shimmer) = self.reverb_shimmer {
             pairs.push(("reverb_shimmer".to_owned(), shimmer));
         }
@@ -189,6 +198,7 @@ impl PresetReverb {
         let mut reverb_kind: Option<f32> = None;
         let mut reverb_decay_s: Option<f32> = None;
         let mut reverb_duck: Option<f32> = None;
+        let mut reverb_gate_s: Option<f32> = None;
         let mut reverb_shimmer: Option<f32> = None;
         for (name, value) in params {
             let slot = match name.as_str() {
@@ -199,6 +209,7 @@ impl PresetReverb {
                 "reverb_kind" => &mut reverb_kind,
                 "reverb_decay_s" | "reverb_decay" => &mut reverb_decay_s,
                 "reverb_duck" => &mut reverb_duck,
+                "reverb_gate_s" | "reverb_gate" => &mut reverb_gate_s,
                 "reverb_shimmer" | "shimmer" => &mut reverb_shimmer,
                 other => {
                     return Err(format!(
@@ -225,6 +236,7 @@ impl PresetReverb {
             reverb_kind,
             reverb_decay_s,
             reverb_duck,
+            reverb_gate_s,
             reverb_shimmer,
         })
     }
@@ -1813,5 +1825,58 @@ mod tests {
             "delay": { "regen": 0.4 }
         }"#;
         assert!(Preset::parse(bad_delay.as_bytes()).is_err());
+    }
+
+    #[test]
+    fn preset_reverb_captures_gate_and_keeps_legacy_eight_keys_valid() {
+        let mut engine = serde_json::Map::new();
+        for (name, value) in [
+            ("reverb_size", 0.45),
+            ("reverb_damp", 0.35),
+            ("reverb_wet", 0.25),
+            ("reverb_predelay_s", 0.012),
+            ("reverb_kind", 5.0),
+            ("reverb_decay_s", 2.0),
+            ("reverb_duck", 0.3),
+            ("reverb_gate_s", 0.25),
+            ("reverb_shimmer", 0.6),
+        ] {
+            engine.insert(name.to_owned(), serde_json::json!(value));
+        }
+        let captured = PresetReverb::from_engine_params(&engine).expect("九键引擎参数必须可收段");
+        assert_eq!(captured.reverb_gate_s, Some(0.25));
+        let pairs = captured.param_pairs();
+        assert_eq!(pairs.len(), 9);
+        assert!(
+            pairs.iter().any(
+                |(name, value)| name == "reverb_gate_s" && (*value - 0.25).abs() < f32::EPSILON
+            ),
+            "param_pairs 必须保留 reverb_gate_s: {pairs:?}"
+        );
+
+        let mut alias = engine.clone();
+        alias.remove("reverb_gate_s");
+        alias.insert("reverb_gate".to_owned(), serde_json::json!(0.4));
+        assert_eq!(
+            PresetReverb::from_engine_params(&alias)
+                .expect("reverb_gate 别名必须可收段")
+                .reverb_gate_s,
+            Some(0.4)
+        );
+
+        let legacy: PresetReverb = serde_json::from_str(
+            r#"{"reverb_size":0.45,"reverb_damp":0.35,"reverb_wet":0.25,"reverb_predelay_s":0.012,"reverb_kind":1,"reverb_decay_s":2.0,"reverb_duck":0.0,"reverb_shimmer":0.0}"#,
+        )
+        .expect("旧八键预制必须可读");
+        assert_eq!(legacy.reverb_gate_s, None);
+        let legacy_pairs = legacy.param_pairs();
+        assert_eq!(legacy_pairs.len(), 8);
+        assert_eq!(
+            legacy_pairs
+                .iter()
+                .filter(|(name, _)| *name == "reverb_gate_s")
+                .count(),
+            0
+        );
     }
 }

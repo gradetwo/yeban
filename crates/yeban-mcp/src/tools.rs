@@ -830,7 +830,7 @@ const RENDER_MASTER_PARAMS: &[ParamSpec] = &[
         "sampleRate",
         "integer",
         false,
-        "输出采样率 (Hz); 缺省 = 工程采样率 (`audio_config.sample_rate`), 原样导出不必给、也不重采样; 显式给出且与工程不一致时由 rubato sinc 重采样 (ARCH-DSP-002); 非法值 (非正/非有限/超范围) 仍显式拒绝",
+        "输出采样率 (Hz); 缺省 = 工程采样率 (`audio_config.sample_rate`), 原样导出不必给、也不重采样; 显式给出且与工程不一致时引擎以该率直接渲染、素材在解码时按目标率重采样 (导入档 rubato sinc, ARCH-DSP-002), 不是对已渲染结果再重采样; 非法值 (非正/非有限/超范围) 仍显式拒绝",
     ),
     param(
         "normalize",

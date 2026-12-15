@@ -481,7 +481,12 @@ impl AlsBuilder {
                 "{LOSS_UNMAPPED_PREFIX} 工程元数据（description / created_at_unix_ms={} / \
                  modified_at_unix_ms={} / {} 个标签）与 author 不写入本子集",
                 project.metadata.created_at_unix_ms,
-                project.metadata.modified_at_unix_ms,
+                // T-FIX-2019933：0 是「未记录」而非有效时间戳，不冒充导出。
+                if project.metadata.modified_at_unix_ms == 0 {
+                    "未记录".to_owned()
+                } else {
+                    project.metadata.modified_at_unix_ms.to_string()
+                },
                 project.metadata.tags.len()
             ),
             false,

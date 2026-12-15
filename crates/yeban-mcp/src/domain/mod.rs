@@ -2971,7 +2971,16 @@ fn plan_sample(
     let assets: BTreeMap<AssetHash, Vec<u8>> = sample.assets().into_iter().collect();
     let history = serde_json::to_vec(&CommitGraph::new())
         .map_err(|error| Fault::io_msg(format!("空图谱序列化失败: {error}")))?;
-    let bytes = yeban_model::container::write_project_container(&project, &history, &assets)
+    // T-FIX-2019933 F1：样本副本落盘即一次保存，盘上 modified_at 盖保存
+    // 时刻；会话工程与摘要保持样本原值（同 save_material 口径）。
+    let mut stamped = project.clone();
+    if !stamped.record_modification_time(yeban_model::project::now_unix_ms()) {
+        eprintln!(
+            "warning: system clock unavailable; modified_at_unix_ms kept at {} instead of stamping save time",
+            stamped.metadata.modified_at_unix_ms
+        );
+    }
+    let bytes = yeban_model::container::write_project_container(&stamped, &history, &assets)
         .map_err(|error| Fault::io_msg(format!("内置样本的容器写出被拒: {error}")))?;
     let json = store::serialize_project(&project)?;
     let digest = store::digest_of(json.as_bytes());
@@ -3360,7 +3369,17 @@ fn save_material(
         });
     }
 
-    let compact_json = serde_json::to_vec(project_ref)
+    // T-FIX-2019933 F1：盘上 `modified_at_unix_ms` 刷新为保存时刻（唯一写
+    // 入口）；内存工程与内容摘要不动，未变更跳过口径不变。时钟读不到（0）
+    // 时响亮告警并保留原值，绝不写 0 冒充。只读打开 / 导出 / 渲染不经此。
+    let mut stamped = project_ref.clone();
+    if !stamped.record_modification_time(yeban_model::project::now_unix_ms()) {
+        eprintln!(
+            "warning: system clock unavailable; modified_at_unix_ms kept at {} instead of stamping save time",
+            stamped.metadata.modified_at_unix_ms
+        );
+    }
+    let compact_json = serde_json::to_vec(&stamped)
         .map_err(|error| Fault::io_msg(format!("序列化工程失败: {error}")))?;
     let history_dag = serde_json::to_vec(domain.graph()).map_err(|error| {
         fault_json!(io_error, format!("序列化提交图谱失败: {error}"), "specId": "ARCH-OPS-002")

@@ -6,14 +6,16 @@ fn read(rel: &str) -> String {
         .parent()
         .and_then(|p| p.parent())
         .expect("workspace root");
-    std::fs::read_to_string(root.join(rel)).expect("read source")
+    std::fs::read_to_string(root.join(rel))
+        .expect("read source")
+        .replace("\r\n", "\n")
 }
 
 #[test]
 fn a_brief_manual_matches_five_format_dialog() {
     let manual = read("docs/manual/06-export.md");
-    assert!(manual.contains("五个显式格式按钮（WAV / BW64 / FLAC / MP3 / OGG）"));
-    assert!(manual.contains("输出路径后缀必须与所选格式一致"));
+    assert!(manual.contains("五个显式格式按钮\n  （WAV / BW64 / FLAC / MP3 / OGG）"));
+    assert!(manual.contains("输出路径后缀必须与所选按钮一致"));
     assert!(manual.contains("`wav` / `rf64` / `bw64` / `mp3` / `ogg` / `flac` 六种"));
     assert!(!manual.contains("容器与有损编码由**输出路径的后缀**选择"));
     assert!(!manual.contains("格式选择器（WAV / BW64）"));

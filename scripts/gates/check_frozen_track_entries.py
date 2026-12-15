@@ -20,6 +20,12 @@ Ruling 5083 (R1743-5 F1/F2, T-FIX-2019742). Two drifts had accumulated:
 
 This gate pins the agreed set so the three places cannot drift apart again.
 
+Ruling 5263 (R1823-2 O6, T-FIX-2019972): ARCH §10.3 claimed "GUI ALS export
+goes through the bake", attributing ALS export to the track-freeze bake
+cache. In code the GUI ALS export bakes its own SFZ sidecars
+(`cli::als_bake_sidecars`) and never reads `yeban-frozen-bake-<track>.wav`.
+The gate now also rejects that phrasing in ARCH.
+
 Exit 0 = consistent; 1 = any drift (each finding is named).
 """
 from __future__ import annotations
@@ -39,6 +45,9 @@ STALE_NEGATIVES = ["尚无冻结入口", "界面上找不到按钮"]
 GUI_IDS = ["workspace-freeze-track-button", "transport-overflow-freeze-row"]
 OPS_IN_DETAIL = ["MoveTrack", "SetTrackDelay", "SetTrackPolarity"]
 OPS_IN_PROSE = ["MoveTrack", "SetTrackDelay", "SetTrackPolarity"]
+ARCH = "docs/YEBAN_ARCHITECTURE_AND_SYSTEM_DESIGN.md"
+# Phrasings that wrongly attribute GUI ALS export to the track-freeze bake.
+ARCH_ALS_STALE = ["GUI ALS 导出走烘焙", "ALS 导出走冻结烘焙", "ALS 导出读冻结烘焙"]
 
 
 def main() -> int:
@@ -101,9 +110,21 @@ def main() -> int:
             if op not in text:
                 problems.append(f"{TEX.format(lang=lang)}: 冻结放行句漏 {op}")
 
+    arch_path = root / ARCH
+    if not arch_path.is_file():
+        problems.append(f"{ARCH}: 缺失")
+    else:
+        arch_text = arch_path.read_text(encoding="utf-8")
+        for stale in ARCH_ALS_STALE:
+            if stale in arch_text:
+                problems.append(
+                    f"{ARCH}: 仍含「{stale}」——GUI ALS 导出自带 SFZ sidecar 烘焙，"
+                    "不读轨道冻结烘焙，不得把 ALS 导出归于冻结烘焙"
+                )
+
     if problems:
         return _fail(problems)
-    print(f"冻结入口与放行清单：OK（md 入口 + 2 个 GUI id + 主菜单命令 + 九语放行句 + detail 文案）")
+    print(f"冻结入口与放行清单：OK（md 入口 + 2 个 GUI id + 主菜单命令 + 九语放行句 + detail 文案 + ARCH ALS 口径）")
     return 0
 
 

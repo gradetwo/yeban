@@ -70,7 +70,7 @@ pub fn detect(target: &Path) -> RecoveryState {
     }
     if let Ok(main) = std::fs::metadata(target)
         && let (Ok(main_time), Ok(sidecar_time)) = (main.modified(), metadata.modified())
-        && main_time >= sidecar_time
+        && crate::autosave::main_shadows_rescue(main_time, sidecar_time)
     {
         return match std::fs::remove_file(&sidecar) {
             Ok(()) => RecoveryState::None,

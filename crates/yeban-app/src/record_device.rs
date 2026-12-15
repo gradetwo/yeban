@@ -280,6 +280,7 @@ impl DeviceInputFactory {
     fn engine_config_for(options: &RecordOptions, channels: u16) -> EngineConfig {
         EngineConfig {
             sample_rate: options.sample_rate,
+            device_sample_rate: None,
             block_frames: crate::settings::resolve_audio_buffer_frames(
                 crate::settings::load().audio_buffer_size,
                 DEFAULT_BLOCK_FRAMES as u32,

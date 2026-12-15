@@ -23,9 +23,10 @@
 这些标注**不计入** accessible-id 覆盖：全量对账判据
 `elements::tests::slint_accessible_ids_and_registry_cover_each_other`
 显式排除这两个死文件（具名名单 `DEAD_SLINT_FILES`）。同理，
-`app.slint` 的 `if false` ConsoleTabs 死实例化子树
-（console_tabs / mixer_console / device_rack）与 lower_dock 活实例的
-同名 id 走该判据的具名重名豁免名单，不构成活树重名。
+mixer_console / device_rack 已无 import（console_tabs.slint 与
+`app.slint` 的 `if false` ConsoleTabs 死实例化已随 T-FIX-2019881
+删除），其与 lower_dock 活实例的同名 id 走该判据的具名重名
+豁免名单，不构成活树重名。
 
 ## 二、替换表（只用于文档与注释；⛔ 不要在死文件本体上改代码）
 
@@ -53,9 +54,8 @@ ui/module_actions.slint             → （无对应活文件）改动无效
 
 ## 五、主窗口内的 `if false` 死挂载块（审计 B3 补登）
 
-除上述独立死文件外，`crates/yeban-app/ui/app.slint` 中还有两处永不渲染的 `if false` 块，保留仅为满足既有无障碍/测试端口静态断言（`elements.rs` / `test_port_adapter.rs` / `.po`），**⛔ 不要把它们当成活 UI 路径去修改**：
+除上述独立死文件外，`crates/yeban-app/ui/app.slint` 中还有一处永不渲染的 `if false` 块（原 ConsoleTabs 死挂载已随 T-FIX-2019881 删除），保留仅为满足既有无障碍/测试端口静态断言（`elements.rs` / `test_port_adapter.rs` / `.po`），**⛔ 不要把它们当成活 UI 路径去修改**：
 
 | 位置 | 块说明 | 活树对应位置 |
 |---|---|---|
-| `ui/app.slint` `if false : console_tabs := ConsoleTabs { ... }` | `ConsoleTabs` 死副本（其钢琴卷帘 11 个回调未绑定） | `ui/lower_dock.slint` 内的活实例 |
 | `ui/app.slint` `if false : Rectangle { accessible-id: "ai-rail"; ... }` | AI 协作栏永不渲染（保留供 `ai-rail*` 无障碍 ID 静态核查） | 暂无活树 GUI 入口（见诊断菜单禁用项） |

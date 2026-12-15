@@ -626,7 +626,7 @@ impl ReverbField {
         Self::Shimmer,
     ];
 
-    /// **全部拼写** → 字段（`9` 条 = `6` 个字段）。
+    /// **全部拼写** → 字段（`14` 条 = `9` 个字段）。
     pub const SPELLINGS: &'static [(&'static str, Self)] = &[
         ("reverb_size", Self::Size),
         ("reverb_damp", Self::Damp),

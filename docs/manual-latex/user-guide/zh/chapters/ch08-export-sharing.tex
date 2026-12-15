@@ -35,7 +35,7 @@
   \item \textbf{ADM 数据目录}：选 BW64 时填写一个目录，里面至少放 \texttt{axml} / \texttt{bxml} / \texttt{sxml} / \texttt{chna} 之一（文件名即块名；缺的块不写，一个都没有或目录不存在会被响亮拒绝）；选 WAV 时留空。格式由五个显式格式按钮（WAV / BW64 / FLAC / MP3 / OGG）决定，不由该目录是否为空推断。
 \end{itemize}
 
-输出文件的后缀还可选择无损压缩与有损编码：除 WAV 外支持 \texttt{.flac}（16 位与 24 位无损 PCM）、\texttt{.mp3}（MPEG-1/2 Layer III，CBR 192 kbps）和 \texttt{.ogg}（Ogg Vorbis，quality 4.0）。对话框另有五个显式格式按钮（WAV / BW64 / FLAC / MP3 / OGG）；窄窗口下也可从走带栏溢出菜单直接呼出导出音频与导出分轨\index{分轨导出 (stems export)}。导出对话框里格式必须与 ADM 数据目录一致：WAV 要求目录留空，BW64 要求填写，不一致会在写入任何字节前响亮拒绝。命令行没有 ADM 入口，\texttt{.bw64} 写出不带 ADM 块的 BS.2088；MCP 的 \texttt{adm} 可省略，省略时 \texttt{bw64} 同样不带 ADM 块写出，回执的 \texttt{admNote} 明说未写。只改后缀不会切换到 BW64；浏览仍默认生成 \texttt{.wav}，\texttt{.flac} / \texttt{.mp3} / \texttt{.ogg} 可在路径栏手工改后缀，但必须同时点对应格式按钮：后缀须与格式按钮一致，不一致在写入任何字节前响亮拒绝，程序不替你改名，也不把一种容器字节写进另一种后缀。TPDF 抖动\index{TPDF 抖动 (dithering)}适用于 16/24 位整型 PCM（仅 WAV/BW64；FLAC 为 16/24 位无抖动量化）；88.2/96/192 kHz 能成功导出到 WAV、BW64、FLAC 与 OGG；44.1/48 kHz 全部格式可；采样率选择器不按格式过滤，不支持组合导出时以 \texttt{SampleRateMismatch} 拒绝、不写文件；MP3 只接受 MPEG 的九种采样率，且不做重采样。MCP 的 \texttt{yeban\_render\_master} 接受 \texttt{wav}、\texttt{rf64}、\texttt{bw64}、\texttt{mp3}、\texttt{ogg}、\texttt{flac} 六种格式。 界面里的声道选择（\texttt{1} 单声道 / \texttt{2} 立体声）适用于全部导出容器（WAV / BW64 / FLAC / MP3 / OGG），不是 OGG 专属。
+输出文件的后缀还可选择无损压缩与有损编码：除 WAV 外支持 \texttt{.flac}（16 位与 24 位无损 PCM）、\texttt{.mp3}（MPEG-1/2 Layer III，CBR 192 kbps）和 \texttt{.ogg}（Ogg Vorbis，quality 4.0）。对话框另有五个显式格式按钮（WAV / BW64 / FLAC / MP3 / OGG）；窄窗口下也可从走带栏溢出菜单直接呼出导出音频与导出分轨\index{分轨导出 (stems export)}。导出对话框里格式必须与 ADM 数据目录一致：WAV 要求目录留空，BW64 要求填写，不一致会在写入任何字节前响亮拒绝。命令行没有 ADM 入口，\texttt{.bw64} 写出不带 ADM 块的 BS.2088；MCP 的 \texttt{adm} 可省略，省略时 \texttt{bw64} 同样不带 ADM 块写出，回执的 \texttt{admNote} 明说未写。只改后缀不会切换到 BW64；浏览仍默认生成 \texttt{.wav}，\texttt{.flac} / \texttt{.mp3} / \texttt{.ogg} 可在路径栏手工改后缀，但必须同时点对应格式按钮：后缀须与格式按钮一致，不一致在写入任何字节前响亮拒绝，程序不替你改名，也不把一种容器字节写进另一种后缀。TPDF 抖动\index{TPDF 抖动 (dithering)}适用于 WAV/BW64/FLAC 的 16/24 位整型 PCM（FLAC 16 位另加一阶噪声整形，24 位为平直 TPDF）；88.2/96/192 kHz 能成功导出到 WAV、BW64、FLAC 与 OGG；44.1/48 kHz 全部格式可；采样率选择器不按格式过滤，不支持组合导出时以 \texttt{SampleRateMismatch} 拒绝、不写文件；MP3 只接受 MPEG 的九种采样率，且不做重采样。MCP 的 \texttt{yeban\_render\_master} 接受 \texttt{wav}、\texttt{rf64}、\texttt{bw64}、\texttt{mp3}、\texttt{ogg}、\texttt{flac} 六种格式。 界面里的声道选择（\texttt{1} 单声道 / \texttt{2} 立体声）适用于全部导出容器（WAV / BW64 / FLAC / MP3 / OGG），不是 OGG 专属。
 
 这两个有损参数固定不可调：MP3 码率 192 kbps 与 OGG quality 4.0 是产品缺省，GUI、CLI 与 MCP 都没有对应开关。
 
@@ -60,8 +60,8 @@
   \item \textbf{位深}：可选 \texttt{16} / \texttt{24} / \texttt{32f}，默认
         跟随当前工程位深（无工程打开时为 24 位）。裸写 \texttt{32} 会被拒绝：32 位在本产品只有浮点一种
         容器，\texttt{32f} 才是无歧义写法。FLAC 只接受 \texttt{16} / \texttt{24}；\texttt{32f} 请选 WAV 或 BW64，不要把 \texttt{32f} 与 FLAC 组合。
-  \item \textbf{抖动}：WAV/BW64 的 16 / 24 位整数自动加 TPDF 抖动，没有关闭开关；
-        FLAC 使用确定性舍入，不加 TPDF；\texttt{32f} 在 WAV/BW64 原样透传，不加抖动。
+  \item \textbf{抖动}：WAV/BW64 的 16 / 24 位整数自动加平直 TPDF 抖动，没有关闭开关；
+        FLAC 同样加 TPDF 抖动，16 位另加一阶感知噪声整形，24 位为平直 TPDF；\texttt{32f} 在 WAV/BW64 原样透传，不加抖动。
   \item \textbf{ADM}：只能写进 BW64；目标后缀是 \texttt{.flac} / \texttt{.mp3} / \texttt{.ogg}
         时同样响亮拒绝（ADM 非空而容器不是 BW64），一个字节都不落。
 \end{itemize}
@@ -70,9 +70,9 @@
 
 三处口径再钉死：\texttt{normalize} 路径的真峰值天花板是 $0.0$ dBTP，追加 trim 时多留 $0.01$ dB 余量吸收浮点舍入；只有给 \texttt{targetLufs} 或 \texttt{masteringClipper} 时才固定 $-1.0$ dBTP，两条路径不要混读。\texttt{.bw64} 后缀与 BW64 按钮等价，都写 BS.2088 容器；\texttt{.rf64} 后缀仍被响亮拒绝——界面与 CLI 没有 RF64 容器，强制 RF64 只经 MCP 的 \texttt{rf64} 格式写出，普通 WAV 超限自动升级。有损采样的拒绝分两处：MCP 在渲染前就拒，界面在编码时才拒，报错都指名采样率。回执里的位深字段是实际写出的精度（有损时只是编码器输入精度）；界面位深是闭合下拉，逐字比较只约束命令行与 MCP 的字面值，用户填不出被拒的值。
 
-格式边界汇总（以实际落盘为准）：\texttt{.wave} 后缀同样受支持，\texttt{.rf64} 后缀则被响亮拒绝；普通 WAV 负载（界面、CLI 与 MCP）超过 4 GiB 时自动切 RF64 容器。选 \texttt{32f} 且后缀为 \texttt{.flac} 时导出被响亮拒绝、不写文件（FLAC 只写 16/24 位），不会静默降为 16 位。导出采样率只能等于工程采样率，要换导出采样率只能先改工程采样率；工程采样率只有 44100/48000/88200/96000/192000 Hz 五档，没有 176.4 kHz 与 384 kHz。MP3 固定 CBR 192 kbps、OGG 固定 quality 4.0，均不可调，也没有 VBR 选项。streaming $-14$ LUFS 与 EBU R128 $-23$ LUFS 这类命名预设没有 GUI/CLI/MCP 入口，需要时自己填 \texttt{--loudness-target} 数值。导出声道只有单声道与立体声，没有 5.1 多声道导出，BW64/ADM 也不改变这一点。
+格式边界汇总（以实际落盘为准）：\texttt{.wave} 后缀同样受支持，\texttt{.rf64} 后缀则被响亮拒绝；普通 WAV 负载（界面、CLI 与 MCP）超过 4 GiB 时自动切 RF64 容器。选 \texttt{32f} 且后缀为 \texttt{.flac} 时导出被响亮拒绝、不写文件（FLAC 只写 16/24 位），不会静默降为 16 位。界面与 CLI 的导出采样率须等于工程采样率，不一致以 \texttt{SampleRateMismatch} 拒绝且不写文件；工程采样率只能在新建时选定、已有工程没有切换入口，要换率须新建工程，或走 MCP \texttt{yeban\_render\_master} 显式 \texttt{sampleRate} 异率渲染（引擎以该率直接渲染、素材在解码时按目标率重采样）。工程采样率只有 44100/48000/88200/96000/192000 Hz 五档，没有 176.4 kHz 与 384 kHz。MP3 固定 CBR 192 kbps、OGG 固定 quality 4.0，均不可调，也没有 VBR 选项。streaming $-14$ LUFS 与 EBU R128 $-23$ LUFS 这类命名预设没有 GUI/CLI/MCP 入口，需要时自己填 \texttt{--loudness-target} 数值。导出声道只有单声道与立体声，没有 5.1 多声道导出，BW64/ADM 也不改变这一点。
 
-抖动是确定性的，种子按入口分三档：GUI 与 CLI 导出的种子缺省恒为 \textbf{1}，所以同一工程重复导出逐字节相同；MCP 的 \texttt{yeban\_render\_master} 由「工程的 \texttt{rng\_seed} + 母线节点」派生种子，因此同一工程用 GUI 与用 MCP 导出的抖动序列不同（音频内容一致，只有抖动底不同）；录音恒用种子 1。另有三条不属于「导出抖动」的路径：录音恒写 24 位整数并加 TPDF；样本编辑写回按原文件位深四舍五入，\textbf{不加}抖动；分轨导出恒 32-bit Float，不加抖动。
+抖动是确定性的，种子按入口分三档：GUI 与 CLI 导出的种子缺省恒为 \textbf{1}，所以同一工程重复导出逐字节相同；MCP 的 \texttt{yeban\_render\_master} 由「工程的 \texttt{rng\_seed} + 母线节点」派生种子，因此同一工程用 GUI 与用 MCP 导出的抖动序列不同（音频内容一致，只有抖动底不同）；录音恒用种子 1；FLAC 不随入口变，恒用固定种子（\texttt{FLAC\_DITHER\_SEED}），纯数字静音直通不加抖动。噪声整形只在 16 位生效：FLAC 16 位与母带量化路径有整形，GUI/CLI 的 WAV/BW64 导出两档都是平直 TPDF，24 位在所有路径都是平直 TPDF。另有三条不属于「导出抖动」的路径：录音恒写 24 位整数并加 TPDF；样本编辑写回按原文件位深四舍五入，\textbf{不加}抖动；分轨导出恒 32-bit Float，不加抖动。
 
 \texttt{.mp3} / \texttt{.ogg} 是有损编码：MP3 只接受 8 / 11.025 / 12 / 16 /
 22.05 / 24 / 32 / 44.1 / 48 kHz 九种采样率，工程的 88.2 / 96 / 192 kHz
@@ -184,7 +184,7 @@ FLAC 导出的采样率上限为 655350 Hz（合法范围 1--655350 Hz）；高�
 
 只有 MCP 的 Pcm24 母带写 BEXT；MCP Float32 不写，图形界面 BW64 的 bext 参数显式为空，图形界面普通 WAV 全文件没有 Bext 块。
 
-BEXT 固定字段宽度：\texttt{Description} 256 字节、\texttt{Originator} 32 字节、\texttt{OriginatorReference} 32 字节、\texttt{OriginationDate} 10 字节、\texttt{OriginationTime} 8 字节；超宽文本按字符边界截断到字段宽度（不拒写，长标题只保留前 256 字节），含 NUL 的字段则响亮拒绝。响度未知哨兵是 \texttt{i16::MIN}，五个响度字段均为 $-32768$。MCP FLAC 母带默认名为 \texttt{<stem>.master.flac}，24 位无损、确定性舍入、无抖动，不写 BEXT 与响度块。
+BEXT 固定字段宽度：\texttt{Description} 256 字节、\texttt{Originator} 32 字节、\texttt{OriginatorReference} 32 字节、\texttt{OriginationDate} 10 字节、\texttt{OriginationTime} 8 字节；超宽文本按字符边界截断到字段宽度（不拒写，长标题只保留前 256 字节），含 NUL 的字段则响亮拒绝。响度未知哨兵是 \texttt{i16::MIN}，五个响度字段均为 $-32768$。MCP FLAC 母带默认名为 \texttt{<stem>.master.flac}，24 位无损、平直 TPDF 抖动（固定种子），不写 BEXT 与响度块。
 
 \textbf{入口与默认文件名}
 
@@ -202,7 +202,7 @@ MIDI 建议名（见 MIDI 小节） & \texttt{.mid} \\
 
 \subsection{素材声道映射与声道掩码}
 
-音频素材进母线只有三条声道映射规则：同声道直通（\texttt{identity}，素材声道数与母线相同，逐声道原样）；单声道复制到所有母线声道（\texttt{mono-to-all}）；双声道进单声道母线求均值（\texttt{stereo-to-mono}）。其余组合（如 6 声道素材进立体声母线）不猜、不下混：该片段跳过，报告里点名「素材 N 声道无法映射到 M 声道母线（已跳过，不悄悄丢声道）」，其余片段照常渲染。WAV/RF64 的声道掩码按声道数取常用值，导出只用到两档：单声道为中央声道（FC），立体声为左前/右前（FL/FR）。
+音频素材进母线只有三条声道映射规则：同声道直通（\texttt{identity}，素材声道数与母线相同，逐声道原样）；单声道复制到所有母线声道（\texttt{mono-to-all}）；双声道进单声道母线求均值（\texttt{stereo-to-mono}）。其余组合（如 6 声道素材进立体声母线）不猜、不下混：该片段跳过，报告里点名「片段 …（…）：素材 N 声道无法映射到 M 声道母线（已跳过，不悄悄丢声道）」；take 组内片段同因跳过时报告为「take 组 … 的片段 …：素材 N 声道无法映射到 M 声道母线（已跳过该段）」，其余片段照常渲染。WAV/RF64 的声道掩码按声道数取常用值，导出只用到两档：单声道为中央声道（FC），立体声为左前/右前（FL/FR）。
 
 \section{导出开关与批量导出}
 
@@ -285,7 +285,7 @@ MIDI 建议名（见 MIDI 小节） & \texttt{.mid} \\
 \textbf{命名残留口径}：整轨建议名只在默认目标文件名仍为 \texttt{ui-export.wav} 时才按工程标题派生，默认目标已改名则不派生；清洗后先 trim 首尾空白，再剥尾部 \texttt{.} 与空格。分轨 manifest 与 MCP 另有 \texttt{stemIndexRule}（值 \texttt{globalTrackOrder}）与 \texttt{stemIndexRuleNote} 两键，后者的规则说明与回执里的规则句是同一句。255 字节预算先扣序号宽度、两个点与 \texttt{wav}，余量全给轨名，序号加宽就压缩轨名；截断后再剥一次尾部 \texttt{.} 与 \texttt{\_}，可能再变短，甚至回落为 \texttt{track}。MIDI 建议名首尾只剥空格与 \texttt{-}，保留首尾 \texttt{\_}；且先截前 64 个字符再清洗，最终可能短于 64。序号宽度为 max(4, 工程总轨数串长)，总轨数含 master 与 AuxReturn；总轨数 10000 时宽度 5 位，但最大序号只有 9999，宽度可能比最大序号多一位。占号口径：空轨、非源节点轨、被 \texttt{trackIds} 过滤的轨先占号再判跳过，制造缺口；默认不导的 AuxReturn 不占号；序号是按轨序递增的计数器，不是 \texttt{globalTrackOrder} 的原始位置，\texttt{stemIndexRule} 键名指排序依据而非位置本身。manifest 每条分轨的 \texttt{fileName} 是实际落盘文件名、\texttt{bytes} 是字节数、\texttt{sha256} 是内容哈希、\texttt{trackId} 是稳定锚点，脚本按轨匹配用 \texttt{trackId}。文本回执的 \texttt{stem-index-gaps:} 前缀是字面量，不随界面语言本地化。
 
 
-没有命名模板：上面的分轨命名规则固定、不可配置，整轨混音的文件名全靠手填，也没有 \texttt{\{title\}}、\texttt{\{date\}} 这类模板变量。批量交付需要别的命名口径时，请在导出后自行改名。
+没有命名模板：上面的分轨命名规则固定、不可配置，整轨混音的默认名由工程标题派生、可手改，也没有 \texttt{\{title\}}、\texttt{\{date\}} 这类模板变量。批量交付需要别的命名口径时，请在导出后自行改名。
 
 \textbf{逐轨与条件元数据}：manifest 与 MCP 的每条分轨行除 \texttt{trackId}/\texttt{fileName}/\texttt{bytes}/\texttt{sha256} 外，还带 \texttt{headerBytes}、\texttt{payloadBytes}、\texttt{frames}、\texttt{channels}、\texttt{container} 与导出当时的 \texttt{sourceMute}/\texttt{sourceSolo}；manifest 行另带 \texttt{trackKind}（\texttt{Midi}/\texttt{Audio}/\texttt{AuxReturn}/\texttt{Master}），字节与已出分轨逐字节相同者另带条件键 \texttt{duplicateOf}，指向首轨的 \texttt{trackId}。峰值超过 0 dBFS 的分轨另带条件键 \texttt{peakWarning}：它是非阻塞警告，32-bit float 文件原样容纳超满量程样本、不削波，但转成整数 PCM 时会硬削平，转整数前请先压到 0 dBFS 以下。跳过轨的 \texttt{hint} 只在 \texttt{auxReturnBus} 与 \texttt{notASourceNode} 两类出现；有通道条忽略警告时批次另带 \texttt{stripWarningCount} 与 \texttt{ignoredStripCount} 计数，无警告时两键缺席。部分完成时 manifest 带 \texttt{missingStems}（及 \texttt{missingTracks}/\texttt{resumeFrom}）；落盘失败的回执带 \texttt{errorKind=stemWriteFailed}、\texttt{completedStems} 与 \texttt{orphanedFiles}。分轨 WAV 不写 \texttt{bext} 与 \texttt{LIST} 块，ADM 元数据为空。回执面差异：GUI 结构化回执带 \texttt{ignored\_strips} 计数；CLI 汇总行带 \texttt{sampleRate}/\texttt{renders}/\texttt{stemIndexRule}，有警告时另带 \texttt{stripWarnings=} 与 \texttt{ignoredStrips=} 计数；MCP 预览带 \texttt{willWrite=true}/\texttt{written=false} 与 \texttt{maxFileNameBytes}、只有 \texttt{manifestFileName}，真响应才另带 \texttt{manifestPath}。编号再申明：缺省排除的 AuxReturn 不占序号，其后的分轨上移编号；切换 \texttt{includeBuses} 会使整批重编号，同一轨在两种设置下文件名可不同。
 
@@ -525,7 +525,7 @@ Logic 导出另有三项写死的时间码字段，夜半侧没有设置可以�
 
 ALS 导出时段落转成 Locator 只带名字与时间，段落色不导出，只进映射损失表逐条登记；指望在 Live 里保留段落色会落空，颜色须在 Live 里重设。
 
-\paragraph{ALS 里段落只有起点} 每个段落落成一个 Locator：\texttt{<Time>} 只写 \texttt{start\_tick}，\texttt{end\_tick} 不导出——下一段落的起点即上一段的终点，导出逐段记一条映射损失「未映射: 段落区间终点 —— Locator 只有起点, N 个段落的 \texttt{end\_tick} 未导出」（\texttt{crates/yeban-render/src/als.rs:506}）。段落色标同样不写：Live 的颜色整数编码在仓库内没有对应物，带色段落逐条计损，所以 Live 里重开要靠下一段起点倒推区间并重设配色。 播放标记不进 ALS：Locator 只承载段落起点，每个播放标记逐条记一条映射损失（「未映射: 播放标记 tick=N 未导出」），在 Live 里不会出现。
+\paragraph{ALS 里段落只有起点} 每个段落落成一个 Locator：\texttt{<Time>} 只写 \texttt{start\_tick}，\texttt{end\_tick} 不导出——下一段落的起点即上一段的终点，导出逐段记一条映射损失「未映射: 段落区间终点 —— Locator 只有起点, N 个段落的 \texttt{end\_tick} 未导出」（\texttt{crates/yeban-render/src/als.rs:512}）。段落色标同样不写：Live 的颜色整数编码在仓库内没有对应物，带色段落逐条计损，所以 Live 里重开要靠下一段起点倒推区间并重设配色。 播放标记不进 ALS：Locator 只承载段落起点，每个播放标记逐条记一条映射损失（「未映射: 播放标记 tick=N 未导出」），在 Live 里不会出现。
 
 需要这些实验特性时，按仓库构建说明重新编译。三个非默认特性名分别是：
 \begin{itemize}

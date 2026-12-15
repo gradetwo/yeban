@@ -298,7 +298,9 @@ pub fn usage_text() -> String {
   --dump-elements          把语义元素注册表打印到 stdout (每行一个元素, 稳定顺序) [UI-TEST-001]
   --export-elements <path> 把同一份元素注册表**原子**写到文件, 便于脚本 / AI 消费;
                            与 --dump-elements 同时给 = 既打印又落盘
-  --record-wav <path>      录一段**测试音**成 24-bit WAV (音源 = 内存正弦 440Hz, ⛔ 不是声卡);
+  --record-wav <path>      把一段声音录成 24-bit WAV (音源由 --record-source 决定,
+                           缺省 project = 工程离线渲染, 与 --export-wav 同核心逐位一致;
+                           tone = 内存正弦 440Hz; ⛔ 不是声卡采集);
                            三段走 ARCH-REC-001: 构造期建环 -> 逐帧推 -> 抽干落盘;
                            输出行 recorded-wav: path=… frames=… dropped=… bytes=… source=…
   --record-seconds <n>     --record-wav 的秒数 (不给时取工程可闻末端, 空工程 2.0)
@@ -398,8 +400,8 @@ pub fn usage_text() -> String {
                            与 --export-midi 同族: 不给 --open 时导出演示工程;
                            位深 / 采样率 / 时长 / 帧数由下面四条选
   --wav-bit-depth <d>      --export-wav 的 WAV/FLAC 位深：16 | 24 | 32f (默认 24)；32f 配 FLAC 响亮拒绝
-                           (不写文件、不降位深; WAV/BW64 的 16/24 走 TPDF 抖动,
-                            FLAC 16/24 确定性舍入不抖动; 32f 是浮点**透传**, 不抖动;
+                           (不写文件、不降位深; WAV/BW64 的 16/24 走平直 TPDF 抖动,
+                            FLAC 16 走 TPDF+一阶噪声整形、24 走平直 TPDF (固定种子); 32f 是浮点**透传**, 不抖动;
                             ⛔ 写 `32` 是用法错误 —— 本仓 32 位只有浮点一种容器)
   --wav-sample-rate <hz>   --export-wav 的输出采样率, 只接受工程采样率, 其余值会被拒收 (MP3 只接受九种 MPEG 采样率):
                            (工程率须是规范枚举之一: 44100 | 48000 | 88200 | 96000 | 192000;
@@ -1315,7 +1317,9 @@ pub struct Options {
     pub import_musicxml: Option<PathBuf>,
     /// `--import-audio <path>`：把一份音频文件**导入**当前工程的 `clip_pool`（音频片段），
     pub import_audio: Option<PathBuf>,
-    /// `--record-wav <path>`：录一段**测试音**并落成 24-bit WAV（`[ARCH-REC-001]` 三段：
+    /// `--record-wav <path>`：把一段声音录成 24-bit WAV（音源由 `--record-source`
+    /// 决定，缺省 `project` = 工程离线渲染、与 `--export-wav` 同核心逐位一致；
+    /// `tone` = 内存正弦 440 Hz；不是声卡采集。`[ARCH-REC-001]` 三段：
     pub record_wav: Option<PathBuf>,
     /// `--record-seconds <n>`：`--record-wav` 的录制秒数。不给时与 `--export-wav`
     pub record_seconds: Option<f32>,
@@ -4916,7 +4920,9 @@ pub fn modifier_combinations() -> [Modifiers; 8] {
     out
 }
 
-/// **解析表的键位普查**：把每一种「键 × 修饰位 × 焦点 × 合成态」都真的过一遍
+/// **解析表的键位普查**：把每一种「键 × 修饰位 × 焦点 × 合成态」都真的过一遍。
+/// 判据 `t2019500_tests::every_shortcut_row_declared_action_matches_parser_census`
+/// 以它为普查来源，锁住策略表每行声明动作与解析结果一致（T-FIX-2019938）。
 #[must_use]
 pub fn parser_census() -> Vec<(PhysicalKey, Modifiers, Resolution)> {
     let mut out: Vec<(PhysicalKey, Modifiers, Resolution)> = Vec::new();
@@ -6797,20 +6803,23 @@ mod t2016584_tests {
         );
     }
 
-    /// T-FIX-2018305（裁决 4776）：`--wav-bit-depth` 帮助串须与实现同口径 ——
-    /// 32f 配 FLAC 响亮拒绝（不降位深），TPDF 只在 WAV/BW64，FLAC 确定性舍入。
+    /// T-FIX-2018305（裁决 4776）+ T-FIX-2019771（裁决 5150）：`--wav-bit-depth`
+    /// 帮助串须与实现同口径 —— 32f 配 FLAC 响亮拒绝（不降位深），WAV/BW64 平直
+    /// TPDF，FLAC 16 位 TPDF+一阶噪声整形、24 位平直 TPDF（固定种子）。
     #[test]
     fn wav_bit_depth_help_states_flac_rejection_and_tpdf_scope() {
         let usage = usage_text();
         assert!(
             usage.contains("32f 配 FLAC 响亮拒绝")
-                && usage.contains("WAV/BW64 的 16/24 走 TPDF 抖动")
-                && usage.contains("FLAC 16/24 确定性舍入不抖动"),
+                && usage.contains("WAV/BW64 的 16/24 走平直 TPDF 抖动")
+                && usage.contains("FLAC 16 走 TPDF+一阶噪声整形、24 走平直 TPDF (固定种子)"),
             "帮助串须写清 32f/FLAC 拒绝与 TPDF 适用范围"
         );
         assert!(
-            !usage.contains("32f 对 FLAC 降为 16 位") && !usage.contains("(16/24 走 TPDF 抖动"),
-            "旧的降位深/全容器 TPDF 口径不得残留"
+            !usage.contains("32f 对 FLAC 降为 16 位")
+                && !usage.contains("(16/24 走 TPDF 抖动")
+                && !usage.contains("FLAC 16/24 确定性舍入不抖动"),
+            "旧的降位深/全容器 TPDF/FLAC 无抖动口径不得残留"
         );
     }
 
@@ -7190,7 +7199,7 @@ mod t2019500_tests {
     //! 审计 252 / 裁决 5078：策略表的**冲突判据**（此前 `shortcut_aliases()` 与
     //! `canonical_modifiers()` 全仓零调用点，表改了无人发现）。
     use super::*;
-    use crate::input::InputContext;
+    use crate::input::{InputContext, LogicalKey};
 
     /// 已知同格的显式豁免：`(键, 归一修饰, 理由)`。⛔ 只放**已登记**的同格，
     /// 新增一行必须写清为什么同格合法，不得静默放宽。
@@ -7198,24 +7207,84 @@ mod t2019500_tests {
 
     #[test]
     fn every_shortcut_cell_is_unique_under_canonical_modifiers() {
-        let mut seen: Vec<(PhysicalKey, (bool, bool, bool), &'static str)> = Vec::new();
-        for row in shortcut_rows() {
-            let cell = (row.key, canonical_modifiers(row.modifiers));
-            if let Some((_, _, other)) = seen
-                .iter()
-                .find(|(key, canon, _)| *key == cell.0 && *canon == cell.1)
-            {
-                let exempt = KNOWN_SAME_CELL
-                    .iter()
-                    .any(|(key, canon, _)| *key == cell.0 && *canon == cell.1);
+        // 同格在**逻辑键**空间普查（T-FIX-2019938）：策略表行经
+        // `PhysicalKey::logical`，界面层直达键经 `LogicalKey::from_text`
+        // （`F4` 无逻辑变体 ⇒ `None` 格：解析表里没有这一格、与策略表不可能
+        // 同格；第二个 `None` 界面键会在这里撞格响亮失败，逼人先给它
+        // 逻辑变体再登记）。修饰位归一共用 `canonical_modifiers` 单定义。
+        type Cell = (Option<LogicalKey>, (bool, bool, bool));
+        fn claim_cell(
+            seen: &mut Vec<(Cell, &'static str)>,
+            cell: Cell,
+            label: &'static str,
+            exempt: bool,
+        ) {
+            if let Some((_, other)) = seen.iter().find(|(seen_cell, _)| *seen_cell == cell) {
                 assert!(
                     exempt,
-                    "同一格两种动作未登记：{:?} {:?} → 「{}」与「{}」",
-                    row.key, row.modifiers, other, row.label
+                    "同一格两种动作未登记：{cell:?} → 「{other}」与「{label}」"
                 );
             } else {
-                seen.push((cell.0, cell.1, row.label));
+                seen.push((cell, label));
             }
+        }
+        let mut seen: Vec<(Cell, &'static str)> = Vec::new();
+        // 界面层直达键先占格（裸键 + Shift 同按格），策略表行不得撞上。
+        for row in ui_shortcut_rows() {
+            let key = LogicalKey::from_text(row.text);
+            claim_cell(
+                &mut seen,
+                (key, canonical_modifiers(row.modifiers)),
+                row.label,
+                false,
+            );
+            if row.shift_also_fires {
+                let shifted = Modifiers {
+                    shift: true,
+                    ..row.modifiers
+                };
+                claim_cell(
+                    &mut seen,
+                    (key, canonical_modifiers(shifted)),
+                    row.label,
+                    false,
+                );
+            }
+        }
+        for row in shortcut_rows() {
+            let exempt = KNOWN_SAME_CELL.iter().any(|(key, canon, _)| {
+                *key == row.key && *canon == canonical_modifiers(row.modifiers)
+            });
+            claim_cell(
+                &mut seen,
+                (Some(row.key.logical()), canonical_modifiers(row.modifiers)),
+                row.label,
+                exempt,
+            );
+        }
+    }
+
+    #[test]
+    fn every_shortcut_row_declared_action_matches_parser_census() {
+        // 声明⇄解析锁（T-FIX-2019938）：策略表每行声明的动作必须真的被
+        // 解析器在该格给出。普查来源是 `parser_census` 单定义（全键 ×
+        // 修饰 × 焦点 × 合成态真过一遍），不复制解析逻辑；行 `action`
+        // 写错（哪怕宿主认那个动作）在这里红。
+        let census = parser_census();
+        assert!(!census.is_empty(), "解析普查不得为空");
+        for row in shortcut_rows() {
+            assert!(
+                census.iter().any(|(key, modifiers, resolution)| {
+                    *key == row.key
+                        && *modifiers == row.modifiers
+                        && *resolution == crate::input::Resolution::Action(row.action)
+                }),
+                "「{}」声明动作 {:?} 在解析普查里没有对应格（键 {:?} 修饰 {:?}）",
+                row.label,
+                row.action,
+                row.key,
+                row.modifiers
+            );
         }
     }
 

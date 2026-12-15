@@ -2809,8 +2809,8 @@ msgstr "Brouillon d'enregistrement automatique non enregistré détecté"
 msgid "恢复草稿"
 msgstr "Restaurer le brouillon"
 
-msgid "放弃草稿并隔离"
-msgstr "Abandonner et isoler le brouillon"
+msgid "放弃草稿"
+msgstr "Abandonner le brouillon"
 
 msgid "单击：修改/新增自动化点 · Shift+单击：新增点 · Ctrl+单击：切换曲线 · Alt+单击：删除点"
 msgstr "Clic : modifier/ajouter un point d'automation · Maj+clic : ajouter un point · Ctrl+clic : changer de courbe · Alt+clic : supprimer le point"
@@ -3442,14 +3442,14 @@ msgstr "Apprentissage du panoramique…"
 msgid "停用 MIDI 输入"
 msgstr "Désactiver l’entrée MIDI"
 
-msgid "下载完成后重新打开本面板，六个工厂预设会恢复为可试听/可应用。"
-msgstr "Rouvrez ce panneau après le téléchargement ; les six préréglages d’usine redeviendront écoutables/applicables."
+msgid "下载完成后重新打开本面板，工厂乐器预制会恢复为可应用。"
+msgstr "Rouvrez ce panneau après le téléchargement ; les préréglages d’instruments d’usine redeviendront applicables."
 
 msgid "下载中"
 msgstr "Téléchargement"
 
-msgid "采样库未安装；下载后六个工厂预设会出现在这里。"
-msgstr "Bibliothèque de samples non installée ; les six préréglages d’usine apparaîtront ici après le téléchargement."
+msgid "采样库未安装；下载后工厂乐器预制会出现在这里。"
+msgstr "Bibliothèque de samples non installée ; les préréglages d’instruments d’usine apparaîtront ici après le téléchargement."
 
 msgid "预备拍：关"
 msgstr "Compte à rebours : désactivé"
@@ -6671,3 +6671,48 @@ msgstr "通道条参数编辑面（六段 EQ + 压缩 / 动态 EQ / 宽度）"
 
 msgid "通道条设备在权威链里重解析失败"
 msgstr "通道条设备在权威链里重解析失败"
+
+msgid "Slint 窗口不是 Win32 原生窗口，无法安装文件拖放"
+msgstr "La fenêtre Slint n'est pas une fenêtre Win32 native ; le glisser-déposer de fichiers ne peut pas être installé"
+
+msgid "Slint 窗口的 HWND 为空"
+msgstr "Le HWND de la fenêtre Slint est vide"
+
+msgid "Windows 拖放桥接已安装，拒绝重复安装"
+msgstr "Le pont de glisser-déposer Windows est déjà installé ; réinstallation refusée"
+
+msgid "[windows-drop] RevokeDragDrop 返回 0x{}（继续尝试 DragAcceptFiles）"
+msgstr "[windows-drop] RevokeDragDrop a renvoyé 0x{} (poursuite avec DragAcceptFiles)"
+
+msgid "[windows-drop] DragAcceptFiles 已注册，HWND=0x{}，RevokeDragDrop=0x{}"
+msgstr "[windows-drop] DragAcceptFiles enregistré, HWND=0x{}, RevokeDragDrop=0x{}"
+
+msgid "当前平台没有原生文件拖放桥接（仅 macOS / Windows）"
+msgstr "Cette plateforme n'a pas de pont natif de glisser-déposer de fichiers (macOS / Windows uniquement)"
+
+msgid "[native-drop] 安装失败：{}"
+msgstr "[native-drop] Échec de l'installation : {}"
+
+msgid "文件拖放桥接安装失败：{}"
+msgstr "Échec de l'installation du pont de glisser-déposer de fichiers : {}"
+
+msgid "[native-drop] 无法在事件循环首帧安装拖放桥接：{}"
+msgstr "[native-drop] Impossible d'installer le pont de glisser-déposer à la première image de la boucle d'événements : {}"
+
+msgid "[走带] 滚动跟随：Scroll in Play（播放头居中）"
+msgstr "[Transport] Suivi : Scroll in Play (tête de lecture centrée)"
+
+msgid "[走带] 滚动跟随：经典 Catch（播放头贴左缘）"
+msgstr "[Transport] Suivi : Catch classique (tête de lecture au bord gauche)"
+
+msgid "与「{}」重叠 {}–{} tick：自动交叉淡化已启用"
+msgstr "Chevauche « {} » à {}–{} ticks : fondu enchaîné automatique activé"
+
+msgid "与「{}」重叠 {}–{} tick：当前为硬叠加（轨道上还没有显式 fade）"
+msgstr "Chevauche « {} » à {}–{} ticks : superposition dure pour l'instant (aucun fondu explicite sur cette piste)"
+
+msgid "无 XF：轨「{}」的「{}」{}..{} tick 整段落在「{}」内且先结束，不做自动交叉淡化（内层结束处硬切）；需要压外层请用 duck 包络/音量自动化"
+msgstr "Pas de fondu enchaîné : sur la piste « {} », « {} » ({}..{} ticks) est entièrement dans « {} » et se termine en premier, donc aucun fondu enchaîné automatique (coupe franche à la fin du clip intérieur) ; utilisez une enveloppe duck ou l'automation de volume pour baisser le clip extérieur"
+
+msgid "{}（本轨共 {} 处包含式重叠）"
+msgstr "{} ({} chevauchements contenus sur cette piste)"

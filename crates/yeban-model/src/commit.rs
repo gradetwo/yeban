@@ -594,15 +594,32 @@ impl CommitGraph {
     }
 
     /// 从 `from` 派生**匿名分支**并追加一次提交 [ARCH-OPS-002]。
+    /// `extra_parents` 非空时写成多父合并提交（第一父恒为 `from`）：
+    /// 撤销后合并提案走这条路，合并父不得静默丢弃（T-FIX-2019976）。
     pub fn fork_anonymous(
         &mut self,
         from: &EntityId,
         draft: CommitDraft,
+        extra_parents: &[EntityId],
     ) -> Result<(String, EntityId), ModelError> {
         if self.commits.contains_key(&draft.id) {
             return Err(ModelError::DuplicateEntityId { id: draft.id });
         }
-        let depth = self.depth_of(from)? + 1;
+        let mut parents = Vec::with_capacity(extra_parents.len() + 1);
+        parents.push(*from);
+        parents.extend_from_slice(extra_parents);
+        let mut depth = 0_u64;
+        for (index, parent) in parents.iter().enumerate() {
+            if parents[..index].contains(parent) {
+                return Err(ModelError::OpStateMismatch {
+                    op: "fork_anonymous",
+                });
+            }
+            depth = depth.max(self.depth_of(parent)?);
+        }
+        let depth = depth.checked_add(1).ok_or(ModelError::OpStateMismatch {
+            op: "fork_anonymous",
+        })?;
         let branch_name = format!(
             "{ANONYMOUS_BRANCH_PREFIX}{}",
             draft.id.to_canonical_string()
@@ -612,7 +629,7 @@ impl CommitGraph {
         }
         let mut draft = draft;
         draft.branch_id.clone_from(&branch_name);
-        let id = self.insert_commit(draft, vec![*from], depth);
+        let id = self.insert_commit(draft, parents, depth);
         self.branches.insert(
             branch_name.clone(),
             BranchHead {

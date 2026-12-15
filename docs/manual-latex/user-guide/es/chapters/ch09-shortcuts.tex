@@ -65,10 +65,10 @@ Las teclas siguientes proceden de la tabla de política SHORTCUTS y de las tecla
 \subsection{Arreglar y editar clips}
 
 \begin{description}
-  \item[Space] Reproducir/pausar; Shift+Space igual que Space (la reanudación desde el cursor no está implementada por separado).
+  \item[Space] Reproducir/pausar; Shift+Space igual que Space (la reanudación desde el cursor no está implementada por separado). Al final del contenido reproduce desde 0; doble pulsación dentro de 500ms vuelve a 0 y sigue detenido; en los demás casos se conserva la posición.
   \item[Enter] Volver al inicio; C conmutador de reproducción en ciclo.
   \item[Cmd/Ctrl+Alt+N] Activar/desactivar el metrónomo.
-  \item[Cmd/Ctrl+T] Dividir el clip seleccionado en el cabezal de reproducción\index{seguimiento del cabezal (playhead follow)}.
+  \item[Cmd/Ctrl+T] Dividir el clip seleccionado en el cabezal de reproducción\index{dividir en el cabezal (split at playhead)}.
 
   \item[Cmd/Ctrl+C / V / X] Copiar / pegar / cortar notas, clips o automatización. El portapapeles tiene tres ranuras únicas excluyentes, \texttt{AUTOMATION}/\texttt{NOTE}/\texttt{CLIP}: copiar una vacía las otras dos; el título Pegar del menú Editar se reescribe según el contenido como Pegar notas / Pegar automatización / Pegar clips, y se desactiva cuando las tres están vacías. Las reglas de copiar/pegar carriles de automatización están en el capítulo~\ref{ch:automation-modulation}.
   \item[Cmd/Ctrl+A] Seleccionar todas las notas del ámbito actual del piano roll.
@@ -115,7 +115,7 @@ Las categorías del navegador unificado son en realidad solo cuatro chips: Todo,
 \begin{description}
   \item[R] Grabación activada/desactivada.
   \item[Cmd/Ctrl+Shift+H] Máquina del tiempo de versiones.
-  \item[Esc] Cerrar la paleta de comandos / superposición de zonas activas.
+  \item[Esc] Cerrar la paleta de comandos / superposición de zonas activas / panel de estado MCP / ajustes de audio / Exportar WAV / paneles de complementos y ARA. La entrada de menú de zonas activas está tras las herramientas de depuración (oculta en compilaciones normales); la tecla H y la fila de desbordamiento del transporte siguen alternándola.
   \item[F1/Ctrl+Q] Sin enlace: no abre la Ayuda ni cierra la aplicación.
   \item[\texttt{[}] Audición y fijación de la línea principal (pulsar de nuevo no cambia nada)
   \item[\texttt{]}] Audición y fijación de la rama de propuesta de IA (pulsar de nuevo no cambia nada)
@@ -233,7 +233,7 @@ Id de comando & Nombre & Categoría & Atajo \\
 \texttt{redo-step} & Rehacer (Cmd/Ctrl+Shift+Z) & Edit & Cmd/Ctrl+Shift+Z \\
 \texttt{open-quantize} & Cuantizar notas (Quantize)... & Edit & --- \\
 \texttt{open-humanize} & Humanizar notas... & Edit & --- \\
-\texttt{transport-play} & Reproducir / Pausa (Space) & Transport & Space \\
+\texttt{transport-play} & Reproducir / Pausa (Space) (reproducir al final; doble pulsación de 500ms a cero) & Transport & Space \\
 \texttt{transport-stop} & Detener & Transport & --- \\
 \texttt{transport-loop} & Activar bucle (C) & Transport & C \\
 \texttt{transport-metronome} & Activar/desactivar metrónomo (Cmd/Ctrl+Alt+N) & Transport & Cmd/Ctrl+Alt+N \\
@@ -348,7 +348,7 @@ Sobre la tercera columna de la salida («entrada de texto + composición IME»):
 \subsection{Recorrido del foco dentro de los diálogos}
 El comportamiento de teclado de los diálogos no es uniforme; no suponga que
 todos tienen Tab/Shift+Tab/Esc: véase la agrupación del resumen siguiente
-(grupo trampa Tab y Esc, grupo solo Esc y grupo ninguno). En el diálogo
+(grupo trampa Tab circulante y Esc, grupo trampa FocusScope solo Esc y grupo sin trampa propia pero Esc global cierra). En el diálogo
 Humanize, Tab es interceptado por su FocusScope y Shift+Tab recorre los
 controles en orden inverso. La cadena Tab de la ventana principal solo contiene cabeceras de pista y cuadros de texto: la cabecera de pista es el único control no textual alcanzable con Tab, ningún otro control es alcanzable con Tab.
 
@@ -375,7 +375,7 @@ El modelo Tab de tres estados, dicho explícitamente (clases de foco en \texttt{
 
 Pasos de teclado para perillas y faders (primero haga clic en el control para enfocarlo): un paso de perilla es el 1\% de su rango (rango/100); ↑/→ suma un paso, ↓/← resta uno, PageUp/PageDown suman o restan diez pasos (10\% del rango), Home va al mínimo, End al máximo, y Enter o Space confirma el valor actual. Un fader solo acepta ↑/↓ (0.1 dB por paso) y PageUp/PageDown (1.0 dB por paso); no tiene pasos ←/→ ni salto Home/End a los extremos. Los términos de paso y límite del fader están en el capítulo~\ref{ch:mixer-overview}.
 
-El comportamiento de teclado de los diálogos no es uniforme; no suponga que todos se comportan igual. Algunos diálogos modales llevan su propia trampa de foco Tab (Tab/Shift+Tab circulan dentro del diálogo) y se cierran con Esc, como Humanize, ajustes de audio, exportación y la biblioteca de sonidos; otros llevan un ámbito de foco que solo ofrece la salida Esc (Tab no circula dentro), como alineación de fase, OTCP y el diálogo drum-pattern (patrón de batería); los seis diálogos citados también están en la cadena global de Esc (cancelar); la ayuda, la biblioteca de presets y el panel de plugins no tienen trampa Tab ni manejo de Esc propios, así que su vía de cierre por teclado es la que ofrezcan sus botones y los atajos globales. Indicación visible del foco: muchos controles enfocables marcan el foco actual con un borde dorado o de acento mientras \texttt{has-focus}, con el estilo exacto según el control; no hay un único anillo de foco para toda la interfaz. Los tres paneles superpuestos de ventana completa --- ajustes de audio, exportar WAV y complementos y ARA --- se cierran con Esc (el panel de complementos mediante la cadena global de Esc); son mutuamente excluyentes: abrir uno mientras otro está abierto cambia al nuevo panel y cierra el anterior, y el clic nunca se traga en silencio.
+El comportamiento de teclado de los diálogos no es uniforme; no suponga que todos se comportan igual. Algunos diálogos modales tienen una trampa FocusScope que intercepta explícitamente Tab/Shift+Tab para circular dentro del diálogo y se cierra con Esc, como Humanize, ajustes de audio, exportación y la biblioteca de sonidos; otros también llevan una trampa FocusScope, pero la trampa solo trata Esc para cerrar y no intercepta Tab para circular dentro, como alineación de fase, OTCP y el diálogo drum-pattern (patrón de batería); los siete diálogos citados también están en la cadena global de Esc (cancelar); la ayuda, la biblioteca de presets y el panel de plugins no tienen trampa FocusScope ni manejo de Esc propios, pero Esc los cierra igualmente mediante la cadena global de Esc. Indicación visible del foco: muchos controles enfocables marcan el foco actual con un borde dorado o de acento mientras \texttt{has-focus}, con el estilo exacto según el control; no hay un único anillo de foco para toda la interfaz. Los tres paneles superpuestos de ventana completa --- ajustes de audio, exportar WAV y complementos y ARA --- se cierran con Esc (el panel de complementos mediante la cadena global de Esc); son mutuamente excluyentes: abrir uno mientras otro está abierto cambia al nuevo panel y cierra el anterior, y el clic nunca se traga en silencio.
 
 Ausencias, dichas explícitamente: esta versión no tiene tema de alto contraste, ni interruptor de movimiento reducido (reduced motion), ni modo para daltonismo, ni soporte de pantalla táctil o lápiz, ni entrada para personalizar o reasignar atajos: las asignaciones de teclado son constantes de compilación (algo distinto del MIDI learn y la reasignación de macros, véase arriba), y los gestos de ratón también son fijos.
 
@@ -386,7 +386,7 @@ Junto al botón del metrónomo en la barra de transporte hay un control escalona
 Este párrafo describe la interfaz y la capa de modelo; la vía MCP no puede cambiar el volumen. La carga útil MCP de \texttt{setTransportConfig} no tiene campo \texttt{metronomeVolume}: el esquema solo declara \texttt{kind}, \texttt{metronomeEnabled}, \texttt{countInBars} y \texttt{launchQuantization}, los tres últimos son obligatorios, y cualquier clave extra rechaza la carga completa con \texttt{unknownTransportConfigField}. Al decodificar, el volumen solo se rellena con el valor por defecto 100 de forma provisional; al aplicarlo al proyecto se conserva el valor actual del proyecto --- así que MCP no puede fijar el volumen ni restablecerlo a 100. El \texttt{Op::SetTransportConfig} citado en el párrafo anterior es la unidad de deshacer de la capa de modelo, no la operación MCP del mismo nombre; no las confunda. El valor es un porcentaje lineal, no una escala en dB; 0 significa silencio mientras el interruptor del metrónomo conserva su estado; con el valor por defecto 100 el archivo del proyecto omite la clave \texttt{metronome\_volume}, y un proyecto antiguo sin esa clave lee 100. A volumen pleno el pico del tiempo fuerte es 0.5.
 
 La cuenta previa no es un interruptor sino un ciclo de tres posiciones \textbf{0 → 1 → 2 → 0} (\texttt{next\_count\_in\_bars}, \texttt{host/exports\_library.rs}: tras 2 vuelve a 0, no a 1). Solo actúa \textbf{al iniciar una grabación}: la tecla de grabación lee \texttt{transport.count\_in\_bars} para dimensionar la cuenta previa, mientras que la reproducción normal nunca lee ese campo ni espera ni desplaza su inicio por él. En la paleta de comandos esta entrada se titula «Alternar cuenta de entrada (Cmd/Ctrl+Alt+D)»; pese a la palabra «alternar/interruptor» del título, la acción es el ciclo de tres pasos anterior, no un interruptor de dos estados.
-Cuando la barra es más estrecha que 2200 px, el control escalonado y el botón del metrónomo pasan al menú emergente «\ldots». El clic es de 1 kHz y 12 ms, con ganancia 0.5 en el pulso fuerte y 0.25 en el débil (unos 6 dB de diferencia), normalizado en pico y truncado a 1024 fotogramas. El interruptor del metrónomo está apagado por defecto (\texttt{metronome\_enabled=false}) y se guarda con el proyecto. Los puntos de ruptura de diseño de este manual (1440 / 1880 / 2200, entre otros) son todos px lógicos; el ancho físico = ancho lógico $\times$ factor de escala del sistema, así que con una escala del 150\,\% una pantalla de 1920 px físicos solo tiene 1280 px lógicos de ancho, y los puntos de ruptura se juzgan por el ancho lógico.
+Cuando la barra es más estrecha que 2200 px, el control escalonado y el botón del metrónomo pasan al menú emergente «\ldots». El clic es de 1 kHz en pulsos débiles y 1,5 kHz en fuertes y 12 ms, con ganancia 0.5 en el pulso fuerte y 0.25 en el débil (unos 6 dB de diferencia), normalizado en pico y truncado a 1024 fotogramas. El interruptor del metrónomo está apagado por defecto (\texttt{metronome\_enabled=false}) y se guarda con el proyecto. Los puntos de ruptura de diseño de este manual (1440 / 1880 / 2200, entre otros) son todos px lógicos; el ancho físico = ancho lógico $\times$ factor de escala del sistema, así que con una escala del 150\,\% una pantalla de 1920 px físicos solo tiene 1280 px lógicos de ancho, y los puntos de ruptura se juzgan por el ancho lógico.
 
 Valores por defecto: el metrónomo empieza apagado y la cuenta previa en 0 compases (el proyecto de demostración preajusta 2 compases).
 
