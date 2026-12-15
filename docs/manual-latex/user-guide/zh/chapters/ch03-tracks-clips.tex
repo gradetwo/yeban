@@ -84,7 +84,7 @@
 
 改色只能经 MCP：颜色由 \texttt{yeban\_edit\_notes} 的 \texttt{ops[]} 里 \texttt{kind} 为 \texttt{setTrackColor} 的形态写入（\texttt{crates/yeban-mcp/src/domain/notes.rs}），\texttt{color} 必填，\texttt{null} 表示清除、回退固定 \texttt{\#2C3A63}（与字段缺失/非法同一回退链）；界面侧没有任何拾色器或“改色”按钮。
 
-轨道头左缘的竖条是轨道身份色、不按类型着色；类型信息来自一颗文本徽标：有第一插入槽时显示其音色或效果名（\texttt{insert1}），该槽为空时显示轨道类型文本（\texttt{midi} / \texttt{audio} / \texttt{aux-return}），末尾带「[v]」，点击徽标打开音色/效果选择菜单（\texttt{crates/yeban-app/ui/arrangement.slint:1832}）。没有另配图标字形。
+轨道头左缘的竖条是轨道身份色、不按类型着色；类型信息来自一颗文本徽标：有第一插入槽时显示其音色或效果名（\texttt{insert1}），该槽为空时显示轨道类型文本（\texttt{midi} / \texttt{audio} / \texttt{aux-return}），末尾带「[v]」，点击徽标打开音色/效果选择菜单（\texttt{crates/yeban-app/ui/arrangement.slint} \texttt{trk.insert1}）。没有另配图标字形。
 
 场景、段落与主控的色标同源同纪律（只读显示、同一种颜色字符串写法）：段落色标画在编曲区的段落条上（\texttt{section-\{i\}-color-swatch}，\texttt{arrangement.slint:826}），场景色标在 Session 视图的场景行（\texttt{scene-\{i\}-color-swatch}，\texttt{crates/yeban-app/ui/workspace/session\_view.slint:187}），主控色标在混音台主控条（\texttt{mixer-master-color-swatch}，\texttt{crates/yeban-app/ui/console/mixer\_console.slint:854}）；写入同样只经 MCP：段落、场景走 \texttt{setSection} / \texttt{setScene} 载荷的 \texttt{color} 字段（\texttt{notes.rs}），主控改色走 \texttt{setTrackColor}（主控轨的 \texttt{color} 字段）；界面不可改。
 

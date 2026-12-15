@@ -85,7 +85,7 @@
 
 색 변경은 MCP로만 가능합니다. 색은 \texttt{yeban\_edit\_notes}의 \texttt{ops[]} 안에 있는 \texttt{kind}가 \texttt{setTrackColor}인 형태로 기록됩니다(\texttt{crates/yeban-mcp/src/domain/notes.rs}). \texttt{color}는 필수이며 \texttt{null}은 지우고 고정 \texttt{\#2C3A63}으로 돌립니다(필드 누락·잘못된 값과 같은 대체 체인). 화면에는 색상 선택기나 '색 변경' 버튼이 없습니다.
 
-트랙 헤더 왼쪽 가장자리의 띠는 트랙 식별색이며 유형별 색이 아닙니다. 유형 정보는 텍스트 배지가 담당합니다. 첫 인서트 슬롯에 음색이나 이펙트 이름이 있으면 그것을(\texttt{insert1}), 비어 있으면 트랙 유형 텍스트(\texttt{midi} / \texttt{audio} / \texttt{aux-return})를 보여 주고 끝에 「[v]」가 붙습니다. 배지를 클릭하면 음색/이펙트 선택 메뉴가 열립니다(\texttt{crates/yeban-app/ui/arrangement.slint:1832}). 별도 아이콘 글리프는 없습니다.
+트랙 헤더 왼쪽 가장자리의 띠는 트랙 식별색이며 유형별 색이 아닙니다. 유형 정보는 텍스트 배지가 담당합니다. 첫 인서트 슬롯에 음색이나 이펙트 이름이 있으면 그것을(\texttt{insert1}), 비어 있으면 트랙 유형 텍스트(\texttt{midi} / \texttt{audio} / \texttt{aux-return})를 보여 주고 끝에 「[v]」가 붙습니다. 배지를 클릭하면 음색/이펙트 선택 메뉴가 열립니다(\texttt{crates/yeban-app/ui/arrangement.slint} \texttt{trk.insert1}). 별도 아이콘 글리프는 없습니다.
 
 미리 정해진 색상 팔레트도 없습니다. 새 트랙의 색상 필드는 비어 있고(\texttt{None}) 설정 전까지 \texttt{\#2C3A63}으로 대체됩니다. 쓸 수 있는 값은 위의 자유로운 16진수 표기뿐입니다. 트랙 아이콘 옵션도 없습니다. 트랙에는 아이콘 필드도 아이콘 선택기도 없어 이름과 색상으로만 구분합니다.
 

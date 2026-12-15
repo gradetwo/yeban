@@ -28,7 +28,7 @@ MIDI 片段（里面是音符）与音频片段（里面是录音或导入的音
 
 色标写法：可选 `#` 加 3 位或 6 位十六进制（大小写不敏感）；3 位按 CSS 规则展开，例如 `#abc` 等于 `#aabbcc`。桌面界面的非法或缺省值一律回退到品牌分支的深蓝灰 **`#2C3A63`**（`Tokens.line-strong` 的 brand 分支）；默认 yeban 主题的 line-strong 是 `#3B3E42`/`#525963`，与此不同。TUI 复用同一解析器，但缺失或非法时按 6 色槽位调色板回退，不回落 `#2C3A63`。
 
-界面目前**没有**颜色选择器或右键改色入口。改色用 MCP 工具 `yeban_edit_notes` 的 `ops[].kind = "setTrackColor"` 操作分支（`color` 为 `null` 清除，清除后回退 `#2C3A63`），或直接编辑 `project.json` 中对应轨道的 `TrackV3.color`。
+界面目前**没有**颜色选择器或右键改色入口。改色用 MCP 工具 `yeban_edit_notes` 的 `ops[].kind = "setTrackColor"` 操作分支（`color` 为 `null` 清除，清除后回退 `#2C3A63`），或直接编辑 `project.json` 中对应轨道的 `TrackV3.color`。注意写入侧与显示侧口径不同：经 MCP 写入非法色标时整笔操作被响亮拒绝、不写入（`read_hex_color`，`crates/yeban-mcp/src/domain/notes.rs`），不会静默回退；只有显示侧遇到缺省或非法值时才回退 `#2C3A63`。
 
 ## 轨道分组与折叠
 
