@@ -612,7 +612,7 @@ pub struct MidiNote {
 - **[ARCH-FMT-004] 导出预设只存在于 CLI / MCP 口径**：
   - 导出预设由 `--export-wav` 的三个修饰开关组成：`--loudness-target <lufs>`（$-70$ 到 $0$，偏离超过 $0.5$ LU 响亮失败、不写盘）、`--true-peak-ceiling <dbtp>`（必须 $\le 0$，上限赢时减小增益、不抬响度）、`--mastering-clipper <spec>`（`driveDb` 0--24 / `ceilingDb` $-6$--0 / `kneeDb` 0--6 / `mix` 0--1 / `oversample` 1|2|4|8；必须与 `--loudness-target` 同给，`mix<1` 时可声称的响度受 `reachableIntegratedLufs` 约束）。
   - MCP 口径由 `yeban_render_master`（MCP-TOOL-008，`crates/yeban-mcp/src/tools.rs:1687`）承载：同一渲染路径接受 `targetLufs` / `masteringClipper` 参数（缺省均为 `null`，唯一会改增益的是显式 `targetLufs`），响应带 `data.truePeakDbtp` 等实测读数。
-  - **GUI 无导出预设管理器**：界面里的「文件 $\to$ 预制库...」（`crates/yeban-app/ui/dialogs/preset_library.slint`）只管音色与效果预制，不含导出预设；导出预设不进界面状态、不落盘复用。这是有意的单出口设计，不是待补的 UI 缺口。
+  - **GUI 无导出预设管理器**：界面里的「文件 $\to$ 原生预设库...」（`crates/yeban-app/ui/dialogs/preset_library.slint`）只管音色与效果预制，不含导出预设；导出预设不进界面状态、不落盘复用。这是有意的单出口设计，不是待补的 UI 缺口。
 - **[ARCH-FMT-005] 批量导出是一次性批处理，不是排队任务**：
   - 一次调用可给多个动作开关（`--export-wav` / `--export-midi` / `--export-stems` 等），由 `cli::run_batch` 顺序执行、逐份打印报告行、跑完退出，不起 GUI、不建 Slint 对象（`crates/yeban-app/src/cli.rs` 的 `run_batch`）。
   - 输出落点冲突在**参数校验阶段**拒绝：`--export-wav` 与其它输出共用同一落点、`--export-midi` 与 `--save-as` 同路径，均按用法错误处理（`ExportWavOutputSamePath`、`ExportMidiSaveAsSamePath`），因为批处理顺序是「先 MIDI、后保存工程」，同路径会让后者覆盖前者。

@@ -3442,14 +3442,14 @@ msgstr "Panorama wird gelernt…"
 msgid "停用 MIDI 输入"
 msgstr "MIDI-Eingang aus"
 
-msgid "下载完成后重新打开本面板，六个工厂预设会恢复为可试听/可应用。"
-msgstr "Öffne dieses Panel nach dem Download erneut; die sechs Werks-Presets lassen sich dann wieder anhören/anwenden."
+msgid "下载完成后重新打开本面板，工厂乐器预制会恢复为可应用。"
+msgstr "Öffne dieses Panel nach dem Download erneut; die Werks-Instrumenten-Presets lassen sich dann wieder anwenden."
 
 msgid "下载中"
 msgstr "Wird heruntergeladen"
 
-msgid "采样库未安装；下载后六个工厂预设会出现在这里。"
-msgstr "Sample-Bibliothek nicht installiert; nach dem Download erscheinen die sechs Werks-Presets hier."
+msgid "采样库未安装；下载后工厂乐器预制会出现在这里。"
+msgstr "Sample-Bibliothek nicht installiert; nach dem Download erscheinen die Werks-Instrumenten-Presets hier."
 
 msgid "预备拍：关"
 msgstr "Einzähler: Aus"

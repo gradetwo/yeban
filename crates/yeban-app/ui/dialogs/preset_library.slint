@@ -131,7 +131,7 @@ export component PresetLibraryDialog inherits Rectangle {
                 height: 24px;
                 text: root.sample-library-status != ""
                     ? root.sample-library-status
-                    : @tr("下载完成后重新打开本面板，六个工厂预设会恢复为可试听/可应用。");
+                    : @tr("下载完成后重新打开本面板，工厂乐器预制会恢复为可应用。");
                 color: root.sample-library-status != "" ? Tokens.gold : Tokens.ink-2;
                 font-size: Tokens.font-size-xs;
                 overflow: elide;
@@ -446,7 +446,7 @@ export component PresetLibraryDialog inherits Rectangle {
                 width: parent.width - 48px;
                 height: 24px;
                 text: root.sample-library-missing
-                    ? @tr("采样库未安装；下载后六个工厂预设会出现在这里。")
+                    ? @tr("采样库未安装；下载后工厂乐器预制会出现在这里。")
                     : @tr("用户库里还没有预设；先在当前轨上点「另存当前轨为预设」。");
                 color: Tokens.ink-2;
                 font-size: Tokens.font-size-xs;

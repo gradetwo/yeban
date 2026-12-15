@@ -42,8 +42,8 @@ Master），再往下是声像、静音 / 独奏、音量推子，以及这条�
   动态压缩 Compressor（压动态、让声音更靠前）。
 - 预设加载不在设备机架内：用「文件 → 原生预设库...」打开独立面板，
   可列出 / 应用 / 另存当前轨的预设，并对当前轨做旁通。
-  出厂自带六个工厂预设：Piano Warm Room、Cello Warm Hall、Guitar Warm Room、Flute Airy Hall、
-  Sax Warm Room、Drums Punchy Room；采样库缺失时面板提示下载，下载后重开面板恢复可试听、可应用。
+  出厂自带工厂乐器预制，其中包括：Piano Warm Room、Cello Warm Hall、Guitar Warm Room、Flute Airy Hall、
+  Sax Warm Room、Drums Punchy Room；采样库缺失时面板提示下载，下载后重开面板恢复可应用。
   另存的预设写进用户预设库，不进工程容器；本版本没有收藏夹。
 - 内置设备的参数可以录自动化，但 GUI 里没有新建泳道的入口：展开自动化泳道
   （Cmd/Ctrl+Shift+A）只能编辑已有的泳道，展开本身不会产生可录的设备参数
