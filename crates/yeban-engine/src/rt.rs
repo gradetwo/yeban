@@ -59,7 +59,7 @@ pub const PDC_SLOTS: usize = 64;
 pub const INSERT_SLOTS: usize = PDC_SLOTS + 1;
 
 /// 单条轨或泳道的已武装插入阶段顺序槽位：前 `len` 项有效。
-type StageOrderSlot = ([InsertStage; 19], u8);
+type StageOrderSlot = ([InsertStage; 20], u8);
 
 /// ⭐ **lane 组链槽位**（逐件处理，期 5）：带非空组链的组按 (轨序, 组序)
 pub const LANE_INSERT_SLOTS: usize = 64;
@@ -1797,6 +1797,7 @@ fn process_insert_chain(
                     }
                 }
             }
+            InsertStage::Exciter => {}
             InsertStage::VocalShifter => {
                 for index in track_slot_range(
                     &share.armed_vocal_shifters[..*share.armed_vocal_shifter_slots],
@@ -2309,6 +2310,7 @@ fn process_lane_insert_chain(
                     }
                 }
             }
+            InsertStage::Exciter => {}
             InsertStage::VocalShifter => {
                 if share
                     .armed_lane_vocal_shifters
@@ -7836,6 +7838,7 @@ impl EngineRuntime {
                                 [track_slot_range(&armed_deessers[..*armed_deesser_slots], track)]
                             .iter()
                             .any(|(_, a)| *a),
+                            InsertStage::Exciter => false,
                             InsertStage::VocalShifter => armed_vocal_shifters[track_slot_range(
                                 &armed_vocal_shifters[..*armed_vocal_shifter_slots],
                                 track,
@@ -8315,6 +8318,7 @@ impl EngineRuntime {
                                     InsertStage::DeEsser => armed_lane_deessers[slot],
                                     InsertStage::VocalRider => armed_lane_vocal_riders[slot],
                                     InsertStage::VocalShifter => armed_lane_vocal_shifters[slot],
+                                    InsertStage::Exciter => false,
                                 };
                                 if armed {
                                     active_stages[usize::from(active_len)] = stage;

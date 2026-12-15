@@ -17,6 +17,7 @@ pub mod delay;
 pub mod device_param;
 pub mod drums;
 pub mod envelope;
+pub mod exciter;
 pub mod filter;
 pub mod gate;
 pub mod limiter;

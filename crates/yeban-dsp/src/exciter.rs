@@ -1,0 +1,489 @@
+//! **独立带通谐波激励器（Bandpass Harmonic Exciter）** [ARCH-DSP-001, ARCH-RT-001, ARCH-DET-001]。
+//!
+//! 信号流：
+//! `input -> HPF(lo_hz) -> LPF(hi_hz) -> [1x/2x/4x 过采样非对称 tanh 谐波发生器 + DC 阻断]`
+//! `-> HPF(out_lo_hz) -> LPF(out_hi_hz) -> trim_db -> 右声道微延迟(r_delay_ms) -> dry + wet * mix`
+//!
+//! - 纯 `libm` 数学、零堆分配、实时安全。
+//! - 默认 `mix = 0.0` 为完全透明直通。
+
+use crate::math::flush_denormal;
+
+/// 右声道微延迟环形缓冲最大采样数（4096 覆盖 192 kHz 下 20 ms = 3840 采样）。
+const MAX_DELAY_SAMPLES: usize = 4096;
+
+/// 独立带通谐波激励器参数（`Copy`，离线与实时共享）。
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ExciterParams {
+    /// 输入带通低切频率（Hz，20..=18000，默认 1000）。
+    pub lo_hz: f32,
+    /// 输入带通高切频率（Hz，100..=20000，默认 10000）。
+    pub hi_hz: f32,
+    /// 谐波驱动量（dB，0..=36，默认 0）。
+    pub drive_db: f32,
+    /// 非对称偏置（-1..=1，默认 0；非零引入偶次谐波）。
+    pub asym: f32,
+    /// 过采样倍率：`0` = 1x，`1` = 2x（默认），`2` = 4x。
+    pub oversample: u8,
+    /// 谐波输出带通低切频率（Hz，20..=18000，默认 1200）。
+    pub out_lo_hz: f32,
+    /// 谐波输出带通高切频率（Hz，100..=20000，默认 16000）。
+    pub out_hi_hz: f32,
+    /// 湿声混合比（0..=1，默认 0 = 旁通）。
+    pub mix: f32,
+    /// 湿声输出微调增益（dB，-24..=24，默认 0）。
+    pub trim_db: f32,
+    /// 右声道湿声微延迟（ms，0..=20，默认 0；用于哈斯效应立体声扩展）。
+    pub r_delay_ms: f32,
+}
+
+impl ExciterParams {
+    /// 默认参数（`mix = 0.0`，透明旁通）。
+    pub const DEFAULT: Self = Self {
+        lo_hz: 1000.0,
+        hi_hz: 10_000.0,
+        drive_db: 0.0,
+        asym: 0.0,
+        oversample: 1,
+        out_lo_hz: 1200.0,
+        out_hi_hz: 16_000.0,
+        mix: 0.0,
+        trim_db: 0.0,
+        r_delay_ms: 0.0,
+    };
+
+    /// 钳制到合法范围并保证带通上界高于下界。
+    #[must_use]
+    pub fn sanitised(self) -> Self {
+        let lo = clamp_finite(self.lo_hz, 20.0, 18_000.0, 1000.0);
+        let hi = clamp_finite(self.hi_hz, (lo * 1.1).max(100.0), 20_000.0, 10_000.0);
+        let out_lo = clamp_finite(self.out_lo_hz, 20.0, 18_000.0, 1200.0);
+        let out_hi = clamp_finite(
+            self.out_hi_hz,
+            (out_lo * 1.1).max(100.0),
+            20_000.0,
+            16_000.0,
+        );
+        Self {
+            lo_hz: lo,
+            hi_hz: hi,
+            drive_db: clamp_finite(self.drive_db, 0.0, 36.0, 0.0),
+            asym: clamp_finite(self.asym, -1.0, 1.0, 0.0),
+            oversample: self.oversample.min(2),
+            out_lo_hz: out_lo,
+            out_hi_hz: out_hi,
+            mix: clamp_finite(self.mix, 0.0, 1.0, 0.0),
+            trim_db: clamp_finite(self.trim_db, -24.0, 24.0, 0.0),
+            r_delay_ms: clamp_finite(self.r_delay_ms, 0.0, 20.0, 0.0),
+        }
+    }
+
+    /// 是否会产生可听变化。
+    #[must_use]
+    pub fn is_active(self) -> bool {
+        let s = self.sanitised();
+        s.mix > 0.0
+    }
+}
+
+impl Default for ExciterParams {
+    fn default() -> Self {
+        Self::DEFAULT
+    }
+}
+
+/// 2 阶立体声 Butterworth 滤波器（用于输入/输出带通）。
+#[derive(Clone, Copy, Debug)]
+struct Bq2 {
+    b0: f32,
+    b1: f32,
+    b2: f32,
+    a1: f32,
+    a2: f32,
+    z1_l: f32,
+    z2_l: f32,
+    z1_r: f32,
+    z2_r: f32,
+}
+
+impl Bq2 {
+    const fn identity() -> Self {
+        Self {
+            b0: 1.0,
+            b1: 0.0,
+            b2: 0.0,
+            a1: 0.0,
+            a2: 0.0,
+            z1_l: 0.0,
+            z2_l: 0.0,
+            z1_r: 0.0,
+            z2_r: 0.0,
+        }
+    }
+
+    fn reset(&mut self) {
+        self.z1_l = 0.0;
+        self.z2_l = 0.0;
+        self.z1_r = 0.0;
+        self.z2_r = 0.0;
+    }
+
+    fn lowpass(&mut self, sr: f32, freq: f32) {
+        let w0 = core::f32::consts::TAU * (freq / sr).clamp(0.0005, 0.45);
+        let cos_w0 = libm::cosf(w0);
+        let alpha = libm::sinf(w0) * core::f32::consts::FRAC_1_SQRT_2;
+        let a0 = 1.0 + alpha;
+        self.b0 = (0.5 * (1.0 - cos_w0)) / a0;
+        self.b1 = (1.0 - cos_w0) / a0;
+        self.b2 = self.b0;
+        self.a1 = (-2.0 * cos_w0) / a0;
+        self.a2 = (1.0 - alpha) / a0;
+    }
+
+    fn highpass(&mut self, sr: f32, freq: f32) {
+        let w0 = core::f32::consts::TAU * (freq / sr).clamp(0.0005, 0.45);
+        let cos_w0 = libm::cosf(w0);
+        let alpha = libm::sinf(w0) * core::f32::consts::FRAC_1_SQRT_2;
+        let a0 = 1.0 + alpha;
+        self.b0 = (0.5 * (1.0 + cos_w0)) / a0;
+        self.b1 = -(1.0 + cos_w0) / a0;
+        self.b2 = self.b0;
+        self.a1 = (-2.0 * cos_w0) / a0;
+        self.a2 = (1.0 - alpha) / a0;
+    }
+
+    #[inline(always)]
+    fn tick(&mut self, l: f32, r: f32) -> (f32, f32) {
+        let yl = self.b0 * l + self.z1_l;
+        self.z1_l = flush_denormal(self.b1 * l - self.a1 * yl + self.z2_l);
+        self.z2_l = flush_denormal(self.b2 * l - self.a2 * yl);
+
+        let yr = self.b0 * r + self.z1_r;
+        self.z1_r = flush_denormal(self.b1 * r - self.a1 * yr + self.z2_r);
+        self.z2_r = flush_denormal(self.b2 * r - self.a2 * yr);
+        (yl, yr)
+    }
+}
+
+/// 独立带通谐波激励器运行态（零堆分配）。
+#[derive(Clone, Debug)]
+pub struct Exciter {
+    sample_rate: f32,
+    params: ExciterParams,
+    in_hp: Bq2,
+    in_lp: Bq2,
+    out_hp: Bq2,
+    out_lp: Bq2,
+    last_lo_bits: u32,
+    last_hi_bits: u32,
+    last_out_lo_bits: u32,
+    last_out_hi_bits: u32,
+    prev_in_l: f32,
+    prev_in_r: f32,
+    dc_x_l: f32,
+    dc_y_l: f32,
+    dc_x_r: f32,
+    dc_y_r: f32,
+    r_delay_buf: [f32; MAX_DELAY_SAMPLES],
+    r_delay_pos: usize,
+}
+
+impl Exciter {
+    /// 构造默认透明的带通谐波激励器。
+    #[must_use]
+    pub fn new(sample_rate: f32) -> Self {
+        let sr = sanitise_sr(sample_rate);
+        let mut s = Self {
+            sample_rate: sr,
+            params: ExciterParams::DEFAULT,
+            in_hp: Bq2::identity(),
+            in_lp: Bq2::identity(),
+            out_hp: Bq2::identity(),
+            out_lp: Bq2::identity(),
+            last_lo_bits: 0,
+            last_hi_bits: 0,
+            last_out_lo_bits: 0,
+            last_out_hi_bits: 0,
+            prev_in_l: 0.0,
+            prev_in_r: 0.0,
+            dc_x_l: 0.0,
+            dc_y_l: 0.0,
+            dc_x_r: 0.0,
+            dc_y_r: 0.0,
+            r_delay_buf: [0.0; MAX_DELAY_SAMPLES],
+            r_delay_pos: 0,
+        };
+        s.update_filters();
+        s
+    }
+
+    /// 更改采样率（零分配）。
+    pub fn set_sample_rate(&mut self, sample_rate: f32) {
+        let sr = sanitise_sr(sample_rate);
+        if sr.to_bits() != self.sample_rate.to_bits() {
+            self.sample_rate = sr;
+            self.last_lo_bits = 0;
+            self.last_hi_bits = 0;
+            self.last_out_lo_bits = 0;
+            self.last_out_hi_bits = 0;
+            self.update_filters();
+        }
+    }
+
+    /// 更新参数（零分配）。
+    pub fn set_params(&mut self, params: ExciterParams) {
+        self.params = params.sanitised();
+        self.update_filters();
+    }
+
+    /// 读取当前参数。
+    #[must_use]
+    pub const fn params(&self) -> ExciterParams {
+        self.params
+    }
+
+    /// 无前瞻延迟（恒返回 0 帧）。
+    #[must_use]
+    pub const fn latency_frames(&self) -> usize {
+        0
+    }
+
+    /// 清空全部内部状态。
+    pub fn reset(&mut self) {
+        self.in_hp.reset();
+        self.in_lp.reset();
+        self.out_hp.reset();
+        self.out_lp.reset();
+        self.prev_in_l = 0.0;
+        self.prev_in_r = 0.0;
+        self.dc_x_l = 0.0;
+        self.dc_y_l = 0.0;
+        self.dc_x_r = 0.0;
+        self.dc_y_r = 0.0;
+        self.r_delay_buf.fill(0.0);
+        self.r_delay_pos = 0;
+    }
+
+    fn update_filters(&mut self) {
+        let lo_bits = self.params.lo_hz.to_bits();
+        if lo_bits != self.last_lo_bits {
+            self.in_hp.highpass(self.sample_rate, self.params.lo_hz);
+            self.last_lo_bits = lo_bits;
+        }
+        let hi_bits = self.params.hi_hz.to_bits();
+        if hi_bits != self.last_hi_bits {
+            self.in_lp.lowpass(self.sample_rate, self.params.hi_hz);
+            self.last_hi_bits = hi_bits;
+        }
+        let olo_bits = self.params.out_lo_hz.to_bits();
+        if olo_bits != self.last_out_lo_bits {
+            self.out_hp
+                .highpass(self.sample_rate, self.params.out_lo_hz);
+            self.last_out_lo_bits = olo_bits;
+        }
+        let ohi_bits = self.params.out_hi_hz.to_bits();
+        if ohi_bits != self.last_out_hi_bits {
+            self.out_lp.lowpass(self.sample_rate, self.params.out_hi_hz);
+            self.last_out_hi_bits = ohi_bits;
+        }
+    }
+
+    /// 原地处理立体声块（零堆分配）。
+    pub fn process_stereo(&mut self, left: &mut [f32], right: &mut [f32]) {
+        if !self.params.is_active() {
+            return;
+        }
+        let frames = left.len().min(right.len());
+        if frames == 0 {
+            return;
+        }
+        let drive = libm::powf(10.0, self.params.drive_db * 0.05);
+        let bias = self.params.asym * 0.5;
+        let bias_offset = libm::tanhf(bias);
+        let os_factor: usize = match self.params.oversample {
+            0 => 1,
+            1 => 2,
+            _ => 4,
+        };
+        let inv_os = 1.0 / (os_factor as f32);
+        let trim = libm::powf(10.0, self.params.trim_db * 0.05);
+        let mix = self.params.mix;
+        let dc_r = libm::expf(-core::f32::consts::TAU * 15.0 / self.sample_rate);
+        let delay_samples = (self.params.r_delay_ms * 0.001 * self.sample_rate)
+            .clamp(0.0, (MAX_DELAY_SAMPLES - 2) as f32);
+        let delay_int = delay_samples as usize;
+        let delay_frac = delay_samples - (delay_int as f32);
+
+        for idx in 0..frames {
+            let dry_l = if left[idx].is_finite() {
+                left[idx]
+            } else {
+                0.0
+            };
+            let dry_r = if right[idx].is_finite() {
+                right[idx]
+            } else {
+                0.0
+            };
+
+            // 1. 输入带通
+            let (hp_l, hp_r) = self.in_hp.tick(dry_l, dry_r);
+            let (bp_l, bp_r) = self.in_lp.tick(hp_l, hp_r);
+
+            // 2. 1x/2x/4x 过采样非对称 tanh 谐波发生器
+            let mut acc_l = 0.0_f32;
+            let mut acc_r = 0.0_f32;
+            for step in 1..=os_factor {
+                let t = (step as f32) * inv_os;
+                let il = self.prev_in_l + (bp_l - self.prev_in_l) * t;
+                let ir = self.prev_in_r + (bp_r - self.prev_in_r) * t;
+                acc_l += libm::tanhf(il * drive + bias) - bias_offset;
+                acc_r += libm::tanhf(ir * drive + bias) - bias_offset;
+            }
+            self.prev_in_l = bp_l;
+            self.prev_in_r = bp_r;
+            let sh_l = acc_l * inv_os;
+            let sh_r = acc_r * inv_os;
+
+            // 3. 一阶 DC 阻断
+            let dc_l = flush_denormal(sh_l - self.dc_x_l + dc_r * self.dc_y_l);
+            self.dc_x_l = sh_l;
+            self.dc_y_l = dc_l;
+            let dc_r_out = flush_denormal(sh_r - self.dc_x_r + dc_r * self.dc_y_r);
+            self.dc_x_r = sh_r;
+            self.dc_y_r = dc_r_out;
+
+            // 4. 输出带通 + trim
+            let (oh_l, oh_r) = self.out_hp.tick(dc_l, dc_r_out);
+            let (wet_l_raw, wet_r_raw) = self.out_lp.tick(oh_l, oh_r);
+            let wet_l = wet_l_raw * trim;
+            let mut wet_r = wet_r_raw * trim;
+
+            // 5. 右声道微延迟（哈斯立体声扩展）
+            self.r_delay_buf[self.r_delay_pos] = wet_r;
+            if delay_samples > 0.0 {
+                let idx0 = (self.r_delay_pos + MAX_DELAY_SAMPLES - delay_int) % MAX_DELAY_SAMPLES;
+                let idx1 = (idx0 + MAX_DELAY_SAMPLES - 1) % MAX_DELAY_SAMPLES;
+                wet_r = self.r_delay_buf[idx0] * (1.0 - delay_frac)
+                    + self.r_delay_buf[idx1] * delay_frac;
+            }
+            self.r_delay_pos = (self.r_delay_pos + 1) % MAX_DELAY_SAMPLES;
+
+            // 6. 并行叠加（dry + mix * wet）
+            left[idx] = dry_l + wet_l * mix;
+            right[idx] = dry_r + wet_r * mix;
+        }
+    }
+}
+
+#[inline]
+fn sanitise_sr(sample_rate: f32) -> f32 {
+    if sample_rate.is_finite() && sample_rate >= 8000.0 {
+        sample_rate
+    } else {
+        48_000.0
+    }
+}
+
+#[inline]
+fn clamp_finite(value: f32, lo: f32, hi: f32, fallback: f32) -> f32 {
+    if value.is_finite() {
+        value.clamp(lo, hi)
+    } else {
+        fallback
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn default_mix_zero_is_exact_bypass() {
+        let mut exc = Exciter::new(48_000.0);
+        let orig_l = [0.25_f32, -0.5, 0.75, -0.1];
+        let orig_r = [-0.2_f32, 0.4, -0.6, 0.8];
+        let mut l = orig_l;
+        let mut r = orig_r;
+        exc.process_stereo(&mut l, &mut r);
+        assert_eq!(l, orig_l);
+        assert_eq!(r, orig_r);
+    }
+
+    #[test]
+    fn asymmetric_drive_generates_even_and_odd_harmonics() {
+        let sr = 48_000.0_f32;
+        let n = 4096usize;
+        let f0 = 2000.0_f32;
+        let mut l: Vec<f32> = (0..n)
+            .map(|i| 0.4 * libm::sinf(core::f32::consts::TAU * f0 * (i as f32) / sr))
+            .collect();
+        let mut r = l.clone();
+        let orig = l.clone();
+
+        let mut exc = Exciter::new(sr);
+        exc.set_params(ExciterParams {
+            lo_hz: 800.0,
+            hi_hz: 6000.0,
+            drive_db: 18.0,
+            asym: 0.4,
+            oversample: 2,
+            out_lo_hz: 1500.0,
+            out_hi_hz: 16_000.0,
+            mix: 1.0,
+            trim_db: 0.0,
+            r_delay_ms: 0.0,
+        });
+        exc.process_stereo(&mut l, &mut r);
+
+        // 提取纯湿声（output - dry），在稳态后半段用单频 DFT 检验 2 次 (4kHz) 与 3 次 (6kHz) 谐波
+        let wet: Vec<f32> = l.iter().zip(orig.iter()).map(|(a, b)| a - b).collect();
+        let dft_mag = |freq: f32| -> f32 {
+            let mut re = 0.0_f32;
+            let mut im = 0.0_f32;
+            let start = n / 2;
+            for (k, &s) in wet[start..].iter().enumerate() {
+                let ph = core::f32::consts::TAU * freq * (k as f32) / sr;
+                re += s * libm::cosf(ph);
+                im -= s * libm::sinf(ph);
+            }
+            libm::hypotf(re, im) / ((n - start) as f32)
+        };
+        let h2 = dft_mag(4000.0);
+        let h3 = dft_mag(6000.0);
+        assert!(h2 > 0.01, "expected 2nd harmonic > 0.01, got {h2}");
+        assert!(h3 > 0.01, "expected 3rd harmonic > 0.01, got {h3}");
+    }
+
+    #[test]
+    fn right_channel_delay_shifts_wet_signal() {
+        let sr = 48_000.0_f32;
+        let mut l = vec![0.0_f32; 512];
+        let mut r = vec![0.0_f32; 512];
+        l[10] = 0.9;
+        r[10] = 0.9;
+
+        let mut exc = Exciter::new(sr);
+        exc.set_params(ExciterParams {
+            lo_hz: 500.0,
+            hi_hz: 12_000.0,
+            drive_db: 12.0,
+            asym: 0.2,
+            oversample: 1,
+            out_lo_hz: 500.0,
+            out_hi_hz: 16_000.0,
+            mix: 1.0,
+            trim_db: 0.0,
+            r_delay_ms: 4.0, // 192 samples @ 48k
+        });
+        exc.process_stereo(&mut l, &mut r);
+
+        // 在第 200..230 采样处，右声道应有明显延迟到达的湿声能量，而左声道脉冲已衰减
+        let r_late: f32 = r[195..230].iter().map(|s| s.abs()).sum();
+        let l_late: f32 = l[195..230].iter().map(|s| s.abs()).sum();
+        assert!(
+            r_late > l_late * 5.0 && r_late > 0.1,
+            "expected right delay energy > left late energy: r_late={r_late}, l_late={l_late}"
+        );
+    }
+}

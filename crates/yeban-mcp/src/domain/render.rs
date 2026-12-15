@@ -315,6 +315,12 @@ pub struct RenderRequest {
     pub end_tick: Option<u64>,
     /// ⭐ BW64 ADM 元数据块（`axml` / `bxml` / `sxml` / `chna`）。
     pub adm: AdmMetadata,
+    /// REQ-08：目标真峰值上限（dBTP，f32 位型；与 `targetLufs` 同给时启用多轮前级对齐）。
+    pub target_true_peak_db_bits: Option<u32>,
+    /// REQ-08：目标响度容差（LU，f32 位型；多轮模式缺省 0.05）。
+    pub tolerance_lu_bits: Option<u32>,
+    /// REQ-08：多轮前级对齐最大轮数（1..=8，多轮模式缺省 3）。
+    pub max_passes: Option<u32>,
 }
 
 impl RenderRequest {
@@ -328,6 +334,26 @@ impl RenderRequest {
     #[must_use]
     pub fn target_lufs(&self) -> Option<f32> {
         self.target_lufs_bits.map(f32::from_bits)
+    }
+
+    /// REQ-08：目标真峰值上限（dBTP）。
+    #[must_use]
+    pub fn target_true_peak_db(&self) -> Option<f32> {
+        self.target_true_peak_db_bits.map(f32::from_bits)
+    }
+
+    /// REQ-08：目标响度容差（LU）。
+    #[must_use]
+    pub fn tolerance_lu(&self) -> Option<f32> {
+        self.tolerance_lu_bits.map(f32::from_bits)
+    }
+
+    /// REQ-08：是否显式启用了多轮母带前级自动对齐。
+    #[must_use]
+    pub const fn has_master_alignment_options(&self) -> bool {
+        self.target_true_peak_db_bits.is_some()
+            || self.tolerance_lu_bits.is_some()
+            || self.max_passes.is_some()
     }
 
     /// `masteringClipper` 实参还原（位型 → 参数）；`None` = 没给（施加级不挂削波段）。
@@ -1647,6 +1673,76 @@ pub fn validate_with_sample_rate(
             )));
         }
     };
+    let target_true_peak_db_bits = match arguments.get("targetTruePeakDb") {
+        None | Some(Value::Null) => None,
+        Some(Value::Number(number)) => {
+            if target_lufs_bits.is_none() {
+                return Err(Fault::invalid_param_msg(
+                    "`targetTruePeakDb` 必须与 `targetLufs` 同给",
+                ));
+            }
+            let value = number.as_f64().map_or(f32::NAN, |raw| raw as f32);
+            if !value.is_finite() || !(-12.0..=0.0).contains(&value) {
+                return Err(Fault::invalid_param_msg(format!(
+                    "`targetTruePeakDb` 必须在 -12.0..=0.0 dBTP 之间且有限, 实际收到 {value}"
+                )));
+            }
+            Some(value.to_bits())
+        }
+        Some(other) => {
+            return Err(Fault::invalid_param_msg(format!(
+                "`targetTruePeakDb` 必须是数字, 实际收到 {other}"
+            )));
+        }
+    };
+    let tolerance_lu_bits = match arguments.get("toleranceLu") {
+        None | Some(Value::Null) => None,
+        Some(Value::Number(number)) => {
+            if target_lufs_bits.is_none() {
+                return Err(Fault::invalid_param_msg(
+                    "`toleranceLu` 必须与 `targetLufs` 同给",
+                ));
+            }
+            let value = number.as_f64().map_or(f32::NAN, |raw| raw as f32);
+            if !value.is_finite() || !(0.01..=2.0).contains(&value) {
+                return Err(Fault::invalid_param_msg(format!(
+                    "`toleranceLu` 必须在 0.01..=2.0 LU 之间且有限, 实际收到 {value}"
+                )));
+            }
+            Some(value.to_bits())
+        }
+        Some(other) => {
+            return Err(Fault::invalid_param_msg(format!(
+                "`toleranceLu` 必须是数字, 实际收到 {other}"
+            )));
+        }
+    };
+    let max_passes = match arguments.get("maxPasses") {
+        None | Some(Value::Null) => None,
+        Some(Value::Number(number)) => {
+            if target_lufs_bits.is_none() {
+                return Err(Fault::invalid_param_msg(
+                    "`maxPasses` 必须与 `targetLufs` 同给",
+                ));
+            }
+            let Some(raw) = number.as_u64() else {
+                return Err(Fault::invalid_param_msg(format!(
+                    "`maxPasses` 必须是 1..=8 的正整数, 实际收到 {number}"
+                )));
+            };
+            if !(1..=8).contains(&raw) {
+                return Err(Fault::invalid_param_msg(format!(
+                    "`maxPasses` 必须在 1..=8 之间, 实际收到 {raw}"
+                )));
+            }
+            Some(raw as u32)
+        }
+        Some(other) => {
+            return Err(Fault::invalid_param_msg(format!(
+                "`maxPasses` 必须是整数, 实际收到 {other}"
+            )));
+        }
+    };
     let sample_limits = sfz::parse_sample_limits(arguments)?;
     let adm = parse_adm_metadata(arguments.get("adm"), format)?;
     Ok(RenderRequest {
@@ -1665,6 +1761,9 @@ pub fn validate_with_sample_rate(
         start_tick,
         end_tick,
         adm,
+        target_true_peak_db_bits,
+        tolerance_lu_bits,
+        max_passes,
     })
 }
 
@@ -2408,6 +2507,8 @@ pub struct RenderArtifact {
     pub sfz_default_veltrack_applied_regions: usize,
     /// REQ-02 / REQ-12: 卷积混响 IR 来源与退化记录。
     pub ir_sources: Vec<Value>,
+    /// REQ-08：多轮母带响度/真峰值自动对齐回执（仅显式请求多轮对齐时出现）。
+    pub master_alignment: Option<Value>,
 }
 
 impl core::fmt::Debug for RenderArtifact {
@@ -2689,6 +2790,9 @@ impl RenderArtifact {
                 Value::Array(self.ir_sources.clone()),
             );
         }
+        if let Some(alignment) = &self.master_alignment {
+            map.insert("masterAlignment".to_owned(), alignment.clone());
+        }
         map.insert("warnings".to_owned(), Value::Array(self.warnings.clone()));
         map.insert(
             "summary".to_owned(),
@@ -2900,6 +3004,209 @@ pub fn build_cancellable_with_progress(
     assets: &dyn AssetStore,
     cancel: Option<&AtomicBool>,
     progress: Option<&(dyn Fn(u64, u64) + Send + Sync)>,
+) -> Result<RenderArtifact, Fault> {
+    if let Some(target_lufs) = request.target_lufs()
+        && request.has_master_alignment_options()
+    {
+        return build_master_aligned_multi_pass(
+            project,
+            project_path,
+            request,
+            target_lufs,
+            now_ms,
+            assets,
+            cancel,
+            progress,
+        );
+    }
+    build_single_pass(
+        project,
+        project_path,
+        request,
+        now_ms,
+        assets,
+        cancel,
+        progress,
+        0.0,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn build_master_aligned_multi_pass(
+    project: &YebanProjectV1,
+    project_path: &Path,
+    request: &RenderRequest,
+    target_lufs: f32,
+    now_ms: u64,
+    assets: &dyn AssetStore,
+    cancel: Option<&AtomicBool>,
+    progress: Option<&(dyn Fn(u64, u64) + Send + Sync)>,
+) -> Result<RenderArtifact, Fault> {
+    let target_tp = request
+        .target_true_peak_db()
+        .unwrap_or(mastering::DEFAULT_TRUE_PEAK_CEILING_DBTP);
+    let tol_lu = request.tolerance_lu().unwrap_or(0.05);
+    let max_passes = request.max_passes.unwrap_or(3).clamp(1, 8);
+    let mut pass_request = request.clone();
+    pass_request.target_lufs_bits = None;
+    pass_request.mastering_clipper_bits = None;
+    pass_request.target_true_peak_db_bits = None;
+    pass_request.tolerance_lu_bits = None;
+    pass_request.max_passes = None;
+
+    let master_has_dynamics = project
+        .tracks
+        .get(&project.master_bus_track_id)
+        .is_some_and(|master| {
+            master.devices.iter().any(|dev| {
+                !dev.bypassed
+                    && dev.params.iter().any(|p| {
+                        let n = p.name.to_ascii_lowercase();
+                        n.starts_with("limiter_")
+                            || n.starts_with("clipper_")
+                            || n.starts_with("mb_")
+                    })
+            })
+        });
+
+    let mut pre_gain_db = 0.0_f64;
+    let mut passes_json: Vec<Value> = Vec::new();
+    let mut converged = false;
+    let mut reason: Option<&'static str> = None;
+    let mut advice: Option<String> = None;
+    let mut prev_lufs: Option<f32> = None;
+    let mut last_artifact: Option<RenderArtifact> = None;
+
+    for pass_idx in 1..=max_passes {
+        let artifact = build_single_pass(
+            project,
+            project_path,
+            &pass_request,
+            now_ms,
+            assets,
+            cancel,
+            progress,
+            pre_gain_db,
+        )?;
+        let lufs = artifact.loudness.measured_lufs;
+        let tp = artifact.true_peak_dbtp;
+        let peak_db = if artifact.peak_after > 0.0 && artifact.peak_after.is_finite() {
+            Some(20.0 * libm::log10f(artifact.peak_after))
+        } else {
+            None
+        };
+        let delta_db = lufs.map(|v| v - target_lufs);
+        passes_json.push(serde_json::json!({
+            "pass": pass_idx,
+            "lufs": json_f32(lufs),
+            "peak": json_f32(peak_db),
+            "truePeakDbtp": json_f32(tp),
+            "deltaDb": json_f32(delta_db),
+            "preGainDb": (pre_gain_db * 1000.0).round() / 1000.0,
+        }));
+        last_artifact = Some(artifact);
+
+        let Some(got_lufs) = lufs else {
+            reason = Some("silentOrUnmeasurable");
+            advice = Some("渲染输出为静音或短于 BS.1770 门控窗口，无法测量综合响度".to_owned());
+            break;
+        };
+        let delta = got_lufs - target_lufs;
+        let lufs_ok = delta.abs() <= tol_lu;
+        let tp_ok = tp.is_none_or(|v| v <= target_tp + 0.05);
+        if lufs_ok && tp_ok {
+            converged = true;
+            break;
+        }
+        if pass_idx == max_passes {
+            reason = Some(if !tp_ok {
+                "truePeakCeilingExceeded"
+            } else {
+                "maxPassesReached"
+            });
+            advice = Some(format!(
+                "已达最大迭代轮数 ({max_passes})，当前响度 {got_lufs:.2} LUFS (目标 {target_lufs:.2} LUFS, 误差 {delta:+.2} dB)；建议增大 maxPasses、降低 targetLufs 或调整母带 clipper/limiter 工作点"
+            ));
+            break;
+        }
+        if let Some(prev) = prev_lufs
+            && (got_lufs - prev).abs() < 0.02
+            && delta < -tol_lu
+        {
+            reason = Some("limiterOrClipperSaturated");
+            advice = Some(format!(
+                "母带限幅/削波器已饱和（连续两轮响度停滞在 {got_lufs:.2} LUFS，低于目标 {target_lufs:.2} LUFS）；建议降低 targetLufs、提高限幅上限或更换 clipper_curve"
+            ));
+            break;
+        }
+        prev_lufs = Some(got_lufs);
+
+        let mut step_db = f64::from((target_lufs - got_lufs).clamp(-18.0, 18.0));
+        if !tp_ok && delta < -tol_lu {
+            reason = Some("truePeakCeilingConflict");
+            advice = Some(format!(
+                "真峰值已超过上限 {target_tp:.2} dBTP 且响度仍低于目标 {target_lufs:.2} LUFS；建议启用母带限幅器/削波器（如 legacy-master-tanh-2x）或降低 targetLufs"
+            ));
+            break;
+        }
+        if !tp_ok {
+            let over = f64::from(tp.unwrap_or(target_tp) - target_tp);
+            step_db = (-over - 0.1).min(step_db);
+        } else if step_db > 0.0
+            && !master_has_dynamics
+            && let Some(tp_val) = tp
+            && f64::from(tp_val) + step_db > f64::from(target_tp) + 0.05
+        {
+            let headroom = (f64::from(target_tp) - f64::from(tp_val)).max(0.0);
+            if headroom < 0.02 {
+                reason = Some("truePeakCeilingBound");
+                advice = Some(format!(
+                    "无母带限幅/削波器件时受限于真峰值上限 {target_tp:.2} dBTP（当前响度 {got_lufs:.2} LUFS，目标 {target_lufs:.2} LUFS）；建议加载 legacy-master-tanh-2x 或降低 targetLufs"
+                ));
+                break;
+            }
+            step_db = headroom;
+        }
+        pre_gain_db = (pre_gain_db + step_db).clamp(-36.0, 36.0);
+    }
+
+    let mut final_artifact = last_artifact.expect("max_passes >= 1 guarantees at least one pass");
+    final_artifact.loudness.target_lufs = Some(target_lufs);
+    final_artifact.loudness.tolerance_lu = tol_lu;
+    final_artifact.loudness.true_peak_ceiling_dbtp = Some(target_tp);
+    final_artifact.loudness.applied_gain_db = Some(pre_gain_db as f32);
+    if let Some(got) = final_artifact.loudness.measured_lufs {
+        final_artifact.loudness.delta_lu = Some(got - target_lufs);
+        final_artifact.loudness.verdict = if converged {
+            VERDICT_PASS
+        } else {
+            VERDICT_FAIL
+        };
+    }
+    final_artifact.master_alignment = Some(serde_json::json!({
+        "targetLufs": target_lufs,
+        "targetTruePeakDb": target_tp,
+        "toleranceLu": tol_lu,
+        "maxPasses": max_passes,
+        "converged": converged,
+        "reason": reason,
+        "advice": advice,
+        "appliedPreGainDb": (pre_gain_db * 1000.0).round() / 1000.0,
+        "passes": passes_json,
+    }));
+    Ok(final_artifact)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn build_single_pass(
+    project: &YebanProjectV1,
+    project_path: &Path,
+    request: &RenderRequest,
+    now_ms: u64,
+    assets: &dyn AssetStore,
+    cancel: Option<&AtomicBool>,
+    progress: Option<&(dyn Fn(u64, u64) + Send + Sync)>,
+    extra_master_gain_db: f64,
 ) -> Result<RenderArtifact, Fault> {
     let sample_rate = request.sample_rate.hz();
     let path = request.output_path(project_path)?;
@@ -3443,7 +3750,7 @@ pub fn build_cancellable_with_progress(
         let master_gain = if master.mute {
             0.0
         } else {
-            db_to_linear(master.volume_db)
+            db_to_linear(master.volume_db + extra_master_gain_db as f32)
         };
         let automation = TrackGainAutomation::new(project, master.id, sample_rate);
         plan.attach_input_stage(
@@ -3794,6 +4101,7 @@ pub fn build_cancellable_with_progress(
             .map(|summary| summary.veltrack_default_applied_regions)
             .sum(),
         ir_sources,
+        master_alignment: None,
     })
 }
 
@@ -3843,6 +4151,9 @@ pub fn track_contributions_with_progress(
         start_tick: None,
         end_tick: None,
         adm: AdmMetadata::empty(),
+        target_true_peak_db_bits: None,
+        tolerance_lu_bits: None,
+        max_passes: None,
     };
     let baseline = build(project, project_path, &basis, now_ms, assets)?;
     let reference = decode_master_payload(&baseline)?;

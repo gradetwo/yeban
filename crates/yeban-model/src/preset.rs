@@ -796,7 +796,7 @@ pub fn is_internal_instrument_slug(slug: &str) -> bool {
 }
 
 /// 工厂预制的标识（内置零下载音源 + 已登记 SFZ 乐器多风格预制；与 `assets/presets/` 目录的对账判据在 yeban-mcp）。
-pub const FACTORY_PRESET_IDS: [&str; 214] = [
+pub const FACTORY_PRESET_IDS: [&str; 215] = [
     // 内置合成器（yeban-synth，零下载开箱即用）
     "sys:yeban-synth:warm-analog-pad",
     "sys:yeban-synth:hollow-lead",
@@ -978,6 +978,7 @@ pub const FACTORY_PRESET_IDS: [&str; 214] = [
     "sys:internal:master-polish-warm",
     "sys:internal:mix-bus-multiband-glue",
     "sys:internal:mix-master-ms-truepeak",
+    "sys:internal:legacy-master-tanh-2x",
     "sys:internal:mix-rock-guitar-amp-cab",
     "sys:internal:mix-shimmer-fdn-space",
     "sys:internal:mix-vocal-microshift-deesser",

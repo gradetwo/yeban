@@ -45,6 +45,12 @@ pub struct MultibandCompParams {
     pub sidechain_low_only: bool,
     /// 外部侧链分频段位掩码（`0` = 跟随 `sidechain_low_only`；bit0=低频 `1`，bit1=中频 `2`，bit2=高频 `4`，`7`=全三段）。
     pub sidechain_band_mask: u8,
+    /// REQ-06: 外部侧链检波带通低切频率（Hz，20..=20000，默认 20 = 不高通）。
+    pub sidechain_band_lo_hz: f32,
+    /// REQ-06: 外部侧链检波带通高切频率（Hz，20..=20000，默认 20000 = 不低通）。
+    pub sidechain_band_hi_hz: f32,
+    /// REQ-06: 外部侧链固定深度闪避量（dB，0..=36，默认 0 = 走标准压缩比；>0 时按侧链包络平滑压低至最多 `-sidechain_duck_db`）。
+    pub sidechain_duck_db: f32,
 }
 
 impl MultibandCompParams {
@@ -67,6 +73,9 @@ impl MultibandCompParams {
         solo_band: 0,
         sidechain_low_only: true,
         sidechain_band_mask: 0,
+        sidechain_band_lo_hz: 20.0,
+        sidechain_band_hi_hz: 20_000.0,
+        sidechain_duck_db: 0.0,
     };
 
     /// 返回最终生效的外部侧链频段位掩码（bit0=低，bit1=中，bit2=高）。
@@ -110,6 +119,14 @@ impl MultibandCompParams {
             solo_band: self.solo_band.min(3),
             sidechain_low_only: self.sidechain_low_only,
             sidechain_band_mask: self.sidechain_band_mask & 0b111,
+            sidechain_band_lo_hz: clamp_finite(self.sidechain_band_lo_hz, 20.0, 20_000.0, 20.0),
+            sidechain_band_hi_hz: clamp_finite(
+                self.sidechain_band_hi_hz,
+                clamp_finite(self.sidechain_band_lo_hz, 20.0, 20_000.0, 20.0),
+                20_000.0,
+                20_000.0,
+            ),
+            sidechain_duck_db: clamp_finite(self.sidechain_duck_db, 0.0, 36.0, 0.0),
         }
     }
 
@@ -124,7 +141,8 @@ impl MultibandCompParams {
                 || s.high_ratio > 1.0
                 || s.low_gain_db != 0.0
                 || s.mid_gain_db != 0.0
-                || s.high_gain_db != 0.0)
+                || s.high_gain_db != 0.0
+                || s.sidechain_duck_db > 0.0)
     }
 }
 
@@ -275,6 +293,10 @@ pub struct MultibandComp {
     last_hi_bits: u32,
     env: [f32; 3],
     band_gr_db: [f32; 3],
+    sc_hp: Bq2,
+    sc_lp: Bq2,
+    last_sc_lo_bits: u32,
+    last_sc_hi_bits: u32,
 }
 
 impl MultibandComp {
@@ -292,6 +314,10 @@ impl MultibandComp {
             last_hi_bits: 0,
             env: [0.0; 3],
             band_gr_db: [0.0; 3],
+            sc_hp: Bq2::identity(),
+            sc_lp: Bq2::identity(),
+            last_sc_lo_bits: 0,
+            last_sc_hi_bits: 0,
         };
         s.update_crossovers();
         s
@@ -304,6 +330,8 @@ impl MultibandComp {
             self.sample_rate = sr;
             self.last_lo_bits = 0;
             self.last_hi_bits = 0;
+            self.last_sc_lo_bits = 0;
+            self.last_sc_hi_bits = 0;
             self.update_crossovers();
         }
     }
@@ -339,6 +367,8 @@ impl MultibandComp {
         self.lo_allpass.reset();
         self.env = [0.0; 3];
         self.band_gr_db = [0.0; 3];
+        self.sc_hp.reset();
+        self.sc_lp.reset();
     }
 
     fn update_crossovers(&mut self) {
@@ -355,6 +385,18 @@ impl MultibandComp {
             self.lo_allpass
                 .allpass_lr4(self.sample_rate, self.params.high_crossover_hz);
             self.last_hi_bits = hi_bits;
+        }
+        let sc_lo_bits = self.params.sidechain_band_lo_hz.to_bits();
+        if sc_lo_bits != self.last_sc_lo_bits {
+            self.sc_hp
+                .highpass_bw(self.sample_rate, self.params.sidechain_band_lo_hz);
+            self.last_sc_lo_bits = sc_lo_bits;
+        }
+        let sc_hi_bits = self.params.sidechain_band_hi_hz.to_bits();
+        if sc_hi_bits != self.last_sc_hi_bits {
+            self.sc_lp
+                .lowpass_bw(self.sample_rate, self.params.sidechain_band_hi_hz);
+            self.last_sc_hi_bits = sc_hi_bits;
         }
     }
 
@@ -444,20 +486,26 @@ impl MultibandComp {
             } else {
                 0.0
             };
+            let use_sc_hp = self.params.sidechain_band_lo_hz > 20.5;
+            let use_sc_lp = self.params.sidechain_band_hi_hz < 19_999.5;
             let key_peak = key.map(|(kl, kr)| {
-                let a = kl
+                let mut a = kl
                     .get(idx)
                     .copied()
                     .filter(|v| v.is_finite())
-                    .unwrap_or(0.0)
-                    .abs();
-                let b = kr
+                    .unwrap_or(0.0);
+                let mut b = kr
                     .get(idx)
                     .copied()
                     .filter(|v| v.is_finite())
-                    .unwrap_or(0.0)
-                    .abs();
-                a.max(b)
+                    .unwrap_or(0.0);
+                if use_sc_hp {
+                    (a, b) = self.sc_hp.tick(a, b);
+                }
+                if use_sc_lp {
+                    (a, b) = self.sc_lp.tick(a, b);
+                }
+                a.abs().max(b.abs())
             });
 
             let ((lo_l_raw, lo_r_raw), (mh_l, mh_r)) = self.xover_lo.split(in_l, in_r);
@@ -476,11 +524,27 @@ impl MultibandComp {
                 let c = if det > self.env[b] { atk } else { rel };
                 let e = flush_denormal(c * self.env[b] + (1.0 - c) * det);
                 self.env[b] = e;
-                let (gr_db, g) = if slope[b] > 0.0 && e > 1.0e-7 {
+                let is_sc_band = key_peak.is_some() && (band_mask & (1 << b)) != 0;
+                let sc_duck = if is_sc_band {
+                    self.params.sidechain_duck_db
+                } else {
+                    0.0
+                };
+                let (gr_db, g) = if (slope[b] > 0.0 || sc_duck > 0.0) && e > 1.0e-7 {
                     let db = 20.0 * libm::log10f(e);
                     let over = (db - thresh[b]).max(0.0);
                     if over > 0.0 {
-                        let reduction = -over * slope[b];
+                        let ratio_red = if slope[b] > 0.0 {
+                            -over * slope[b]
+                        } else {
+                            0.0
+                        };
+                        let duck_red = if sc_duck > 0.0 {
+                            -sc_duck * (over / 12.0).min(1.0)
+                        } else {
+                            0.0
+                        };
+                        let reduction = ratio_red.min(duck_red);
                         (reduction, db_to_lin(reduction) * makeup[b])
                     } else {
                         (0.0, makeup[b])
@@ -706,6 +770,56 @@ mod tests {
         assert!(
             (out_mid - in_mid).abs() < in_mid * 0.15,
             "仅低频侧链时中频泛音应保持原样: in={in_mid}, out={out_mid}"
+        );
+    }
+
+    #[test]
+    fn req06_bandpass_sidechain_rejects_out_of_band_and_ducks_in_band() {
+        let sr = 48_000.0_f32;
+        let n = 4096usize;
+        let make_sine = |freq: f32, amp: f32| -> Vec<f32> {
+            (0..n)
+                .map(|i| amp * libm::sinf(core::f32::consts::TAU * freq * (i as f32) / sr))
+                .collect()
+        };
+        let target_base = make_sine(200.0, 0.5);
+        let key_in_band = make_sine(3000.0, 0.8);
+        let key_out_band = make_sine(80.0, 0.8);
+
+        let params = MultibandCompParams {
+            low_threshold_db: -24.0,
+            mid_threshold_db: -24.0,
+            high_threshold_db: -24.0,
+            sidechain_band_mask: 0b111,
+            sidechain_band_lo_hz: 1500.0,
+            sidechain_band_hi_hz: 6000.0,
+            sidechain_duck_db: 12.0,
+            attack_ms: 2.0,
+            release_ms: 50.0,
+            ..MultibandCompParams::DEFAULT
+        };
+
+        let mut mb_in = MultibandComp::new(sr);
+        mb_in.set_params(params);
+        let mut l_in = target_base.clone();
+        let mut r_in = target_base.clone();
+        mb_in.process_stereo_with_key(&mut l_in, &mut r_in, &key_in_band, &key_in_band, false);
+
+        let mut mb_out = MultibandComp::new(sr);
+        mb_out.set_params(params);
+        let mut l_out = target_base.clone();
+        let mut r_out = target_base;
+        mb_out.process_stereo_with_key(&mut l_out, &mut r_out, &key_out_band, &key_out_band, false);
+
+        let rms = |buf: &[f32]| -> f32 {
+            let s: f32 = buf[n / 2..].iter().map(|x| x * x).sum();
+            libm::sqrtf(s / ((n / 2) as f32))
+        };
+        assert!(
+            rms(&l_in) < rms(&l_out) * 0.5,
+            "in-band sidechain (3kHz) should duck target much deeper than out-of-band (80Hz): rms_in={}, rms_out={}",
+            rms(&l_in),
+            rms(&l_out)
         );
     }
 }

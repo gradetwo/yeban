@@ -2263,6 +2263,9 @@ fn stem_render_request(
         start_tick: None,
         end_tick: None,
         adm: render::AdmMetadata::empty(),
+        target_true_peak_db_bits: None,
+        tolerance_lu_bits: None,
+        max_passes: None,
     }
 }
 
