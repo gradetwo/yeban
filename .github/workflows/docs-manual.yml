@@ -35,13 +35,25 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # apt .deb 缓存（2026-12-15 免费优化）：XeLaTeX 每轮重装约 1.5 分钟，
+      # 缓存下载的 .deb 包，命中时 apt 只做本地安装。key 随本文件变（包清单在此）。
+      - name: Cache apt packages (XeLaTeX)
+        uses: actions/cache@v4
+        with:
+          path: ~/apt-debs
+          key: apt-texlive-${{ hashFiles('.github/workflows/docs-manual.yml') }}
+
       - name: Install XeLaTeX and CJK fonts
         run: |
           set -euo pipefail
+          mkdir -p "$HOME/apt-debs/partial"
           sudo apt-get update -qq
           sudo apt-get install -y -qq --no-install-recommends \
+            -o Dir::Cache::archives="$HOME/apt-debs" \
             texlive-xetex texlive-lang-chinese texlive-latex-extra texlive-pictures texlive-fonts-recommended \
             fonts-noto-cjk poppler-utils
+          # apt 以 root 写缓存目录，归还属主让 cache 保存步能打包
+          sudo chown -R "$(id -u):$(id -g)" "$HOME/apt-debs"
 
       - name: Validate build scripts syntax
         run: |

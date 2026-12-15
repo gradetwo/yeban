@@ -298,7 +298,11 @@ fn device_ring(options: &RecordOptions, channels: u16) -> (RecordSender, RecordR
 /// 开流失败文案里点名的目标设备（T-FIX-2019364：响亮报错须点名设备）。
 fn input_device_label(device_name: Option<&str>) -> String {
     match device_name {
-        Some(name) => format!("具名输入设备「{name}」"),
+        // T-FIX-2019865：入参是选择键，报错只点名显示名部分，不带稳定标识。
+        Some(name) => format!(
+            "具名输入设备「{}」",
+            yeban_engine::device::device_key_name(name)
+        ),
         None => "系统默认输入设备".to_owned(),
     }
 }

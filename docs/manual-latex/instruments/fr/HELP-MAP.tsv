@@ -43,6 +43,7 @@ chapter	section	anchor
 07	Utiliser l'interface	plugin-workflow
 07	ARA n'est pas un instrument plugin	plugin-ara-boundary
 07	Limites et risques	plugin-limits
+07	Traitement des pannes de sonde	plugin-probe-failure
 08	Avant de commencer : neuf paramètres et une enveloppe fixe	exercise-common-base
 08	Exercice 1 : La chambre à 4 h du matin (nappe)	exercise-pad
 08	Exercice 2 : Monologue dans un appel sous la pluie (lead)	exercise-lead

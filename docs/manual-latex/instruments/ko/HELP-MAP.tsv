@@ -43,6 +43,7 @@ chapter	section	anchor
 07	패널 사용	plugin-workflow
 07	ARA는 플러그인 악기가 아니다	plugin-ara-boundary
 07	경계와 위험	plugin-limits
+07	프로브 장애 대응	plugin-probe-failure
 08	연습 전 아홉 개의 파라미터	exercise-common-base
 08	패드 연습	exercise-pad
 08	리드 연습	exercise-lead

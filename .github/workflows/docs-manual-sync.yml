@@ -1,5 +1,5 @@
-# 手册 → 网站 help 自动同步：main 上的 docs/manual-latex/** 变更后，
-# 重编 40+ 份 PDF 与 576 个 help HTML，并推送到 `website` 分支；
+# 手册 → 网站 help 自动同步：docs-manual.yml 门禁线在 main 上成功后，
+# 复用其 45 份 PDF artifact、生成 help HTML，并推送到 `website` 分支；
 # 推上去之后本工作流显式 dispatch `site-deploy.yml`（住在 website 分支）校验并部署
 #（GITHUB_TOKEN 推送不会触发下游 workflow）。
 #
@@ -14,11 +14,13 @@
 name: Docs Manual → Website Sync
 
 on:
-  push:
+  # PDF 只编一遍（2026-12-15 免费优化）：不再与 docs-manual.yml 同触发各编一遍，
+  # 改为等门禁线在 main 上成功完成后，复用它上传的 yeban-manuals-pdf artifact。
+  # 门禁红则本线不跑，网站不推 —— 正是想要的顺序。
+  workflow_run:
+    workflows: ["Docs Manual Build & Gates"]
+    types: [completed]
     branches: [main]
-    paths:
-      - 'docs/manual-latex/**'
-      - '.github/workflows/docs-manual-sync.yml'
   workflow_dispatch:
     inputs:
       dry_run:
@@ -43,14 +45,28 @@ env:
 jobs:
   sync:
     name: Build manuals → push website
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
       - name: Checkout main (manuals source)
         uses: actions/checkout@v4
         with:
+          # workflow_run 时钉门禁线实际编的那棵树，不用可能已漂移的 main 尖端
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
           path: main
           fetch-depth: 1
+
+      - name: Download PDFs built by the gates workflow
+        if: github.event_name == 'workflow_run'
+        uses: actions/download-artifact@v4
+        with:
+          name: yeban-manuals-pdf
+          # artifact 内为 <册>/<语>/main.pdf（上传时公共祖先 docs/manual-latex 已剥），
+          # 落回原位后与本地构建产物同布局，后续复制步不变。
+          path: main/docs/manual-latex
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Checkout website (generator + site skeleton)
         uses: actions/checkout@v4
@@ -69,6 +85,8 @@ jobs:
           }
 
       - name: Install XeLaTeX + CJK fonts + poppler
+        # 手动 dispatch 无门禁 artifact 可复用，本地构建兜底
+        if: github.event_name == 'workflow_dispatch'
         run: |
           set -euo pipefail
           sudo apt-get update -qq
@@ -77,6 +95,8 @@ jobs:
             texlive-fonts-recommended fonts-noto-cjk poppler-utils
 
       - name: Build all manual PDFs (xelatex)
+        # 手动 dispatch 无门禁 artifact 可复用，本地构建兜底
+        if: github.event_name == 'workflow_dispatch'
         run: |
           set -euo pipefail
           ./main/docs/manual-latex/common/build-all.sh 2>&1 | tee /tmp/build-all.log
@@ -98,6 +118,8 @@ jobs:
           fi
 
       - name: Fail on missing glyphs
+        # 手动 dispatch 无门禁 artifact 可复用，本地构建兜底
+        if: github.event_name == 'workflow_dispatch'
         run: |
           set -euo pipefail
           # xelatex 的缺字告警形如 “Missing character: There is no 𠮷 in font …”，
@@ -139,7 +161,7 @@ jobs:
 
       - name: Commit & push to website (retry on race)
         id: push
-        if: ${{ github.event_name == 'push' || !inputs.dry_run }}
+        if: ${{ github.event_name == 'workflow_run' || !inputs.dry_run }}
         working-directory: site
         env:
           GH_TOKEN: ${{ github.token }}
@@ -174,7 +196,7 @@ jobs:
       - name: Trigger site deploy
         # 用 GITHUB_TOKEN 推送不会触发 downstream workflow（GitHub 的安全设计），
         # 所以这里显式 dispatch site-deploy，保证「推完即部署」。dry_run 不推也不触发。
-        if: ${{ (github.event_name == 'push' || !inputs.dry_run) && steps.push.outcome == 'success' }}
+        if: ${{ (github.event_name == 'workflow_run' || !inputs.dry_run) && steps.push.outcome == 'success' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

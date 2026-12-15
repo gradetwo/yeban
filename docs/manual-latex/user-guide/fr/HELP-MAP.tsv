@@ -31,6 +31,8 @@ chapter	section	anchor
 03	Paramètres du clip / matrice de lancement de clips	clips-launch-matrix
 03	Glisser-déposer inter-pistes et changement de piste	clips-cross-track
 03	Plugins et ARA : analyse, chargement et liaison	plugins-ara-panel
+03	Liste des plug-ins désactivés : deux niveaux et plafond	plugins-disable-table
+03	Registre des échecs de plug-ins	plugins-failure-ledger
 03	SFZ et gestion de la bibliothèque d'échantillons	sfz-sample-library
 04	Ouvrir le rouleau / deux dimensions	roll-open-view
 04	Zoom et défilement	roll-zoom-framing

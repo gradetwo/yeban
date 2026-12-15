@@ -6218,9 +6218,12 @@ pub fn wire_module_actions_with_shared(
             });
             let default_target = {
                 let base = paths.borrow().export_wav.clone();
-                export_wav_default_target(
+                export_wav_default_target_for_current(
                     &base,
                     project_meta.as_ref().map(|(title, _)| title.as_str()),
+                    crate::autosave::current_target().as_deref(),
+                    std::env::var_os("YEBAN_UI_EXPORT_WAV_PATH")
+                        .is_some_and(|value| !value.is_empty()),
                 )
             };
             seed_export_wav_path(&ui, &default_target);
@@ -6455,11 +6458,14 @@ pub fn wire_module_actions_with_shared(
             let started = std::time::Instant::now();
             let default_target = {
                 let base = paths.borrow().export_wav.clone();
-                export_wav_default_target(
+                export_wav_default_target_for_current(
                     &base,
                     port.as_ref()
                         .and_then(|port| port.with_project(|project| project.title.clone()))
                         .as_deref(),
+                    crate::autosave::current_target().as_deref(),
+                    std::env::var_os("YEBAN_UI_EXPORT_WAV_PATH")
+                        .is_some_and(|value| !value.is_empty()),
                 )
             };
             let Some(port) = port.as_ref() else {
@@ -6519,7 +6525,11 @@ pub fn wire_module_actions_with_shared(
             let path_text = ui.get_export_wav_path();
             let target = {
                 let trimmed = path_text.trim();
-                if trimmed.is_empty() || is_legacy_export_wav_default(std::path::Path::new(trimmed))
+                // T-FIX-2019868：播种默认（auto）导出时也按当前工程重算，
+                // 与打开对话框播种同一口径；手改路径原样使用。
+                if ui.get_export_wav_path_auto()
+                    || trimmed.is_empty()
+                    || is_legacy_export_wav_default(std::path::Path::new(trimmed))
                 {
                     default_target.clone()
                 } else {

@@ -59,7 +59,7 @@ fn save_as_and_open_titles_survive_reprojection() {
     assert_eq!(ui.get_window_title().as_str(), h.view.title.as_str());
 
     // 首次保存 save-01（旧行为本就正确，保持不变）。
-    host::apply_save_outcome(ui, &saved("/tmp/yeban-t2016749/save-01.yeban"), true);
+    host::apply_save_outcome(ui, &saved("/tmp/yeban-t2016749/save-01.yeban"));
     yeban_app::autosave::set_current_target(Some(PathBuf::from(
         "/tmp/yeban-t2016749/save-01.yeban",
     )));
@@ -74,7 +74,7 @@ fn save_as_and_open_titles_survive_reprojection() {
     // 再另存为 save-02 / save-03：标题立即跟随新文件名。
     for name in ["save-02", "save-03"] {
         let path = format!("/tmp/yeban-t2016749/{name}.yeban");
-        host::apply_save_outcome(ui, &saved(&path), true);
+        host::apply_save_outcome(ui, &saved(&path));
         yeban_app::autosave::set_current_target(Some(PathBuf::from(&path)));
         assert_eq!(ui.get_window_title().as_str(), name);
         host::apply_view(ui, &h.view, 1600.0, 0.0);

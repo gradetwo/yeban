@@ -97,7 +97,7 @@ GUI とコマンドラインの書き出しではメタデータタグを書か�
 \subsection{既定のファイル名・対応する拡張子の全体・書き出しメタデータ}
 
 \begin{itemize}
-  \item \textbf{画面でのミックス全体の既定名}：別のパスを指定しない場合、名前はプロジェクト名から作られます——\texttt{/}、\texttt{\textbackslash}、\texttt{:}、\texttt{*}、\texttt{?}、\texttt{"}、\texttt{<}、\texttt{>}、\texttt{|} と制御文字はそれぞれ \texttt{-} になり、前後の空白と末尾の \texttt{.} を除きます。空になった場合は \texttt{ui-export.wav}、そうでなければ先頭 100 文字を取り、切り捨て後に末尾の \texttt{.} と空白を再び剥がして（空になれば \texttt{ui-export.wav} にフォールバック）\texttt{.wav} を付けます。
+  \item \textbf{画面でのミックス全体の既定名}：別のパスを指定しない場合、名前はプロジェクト名から作られます——\texttt{/}、\texttt{\textbackslash}、\texttt{:}、\texttt{*}、\texttt{?}、\texttt{"}、\texttt{<}、\texttt{>}、\texttt{|} と制御文字はそれぞれ \texttt{-} になり、前後の空白と末尾の \texttt{.} を除きます。空になった場合は \texttt{ui-export.wav}、そうでなければ先頭 100 文字を取り、切り捨て後に末尾の \texttt{.} と空白を再び剥がして（空になれば \texttt{ui-export.wav} にフォールバック）\texttt{.wav} を付けます。既定のディレクトリは現在のプロジェクトファイルのあるディレクトリです（新しいディレクトリへの「名前を付けて保存」に追随します。環境変数 \texttt{YEBAN\_UI\_EXPORT\_WAV\_PATH} の上書きが優先します）。 同じセッションで「名前を付けて保存」や名前変更の後にダイアログを開き直すと、播種された既定パスは現在のプロジェクトのフォルダーとタイトルから再計算されます。手で編集したパスや参照で選んだパスが上書きされることはなく、パス欄を空にすると既定に戻ります。
   \item \textbf{MCP のマスター既定名}：\texttt{yeban\_render\_master} で出力パスを省略すると \texttt{<プロジェクトファイルの stem>.master.<format>} となり、プロジェクトファイルと同じフォルダに置かれます。
   \item \textbf{対応する拡張子の全体}：書き出せる拡張子は 6 つです——\texttt{wav}、\texttt{wave}、\texttt{bw64}、\texttt{flac}、\texttt{mp3}、\texttt{ogg}（大文字小文字は区別しません）。\texttt{rf64} は書き出せません。GUI と CLI には書き出せる RF64 コンテナがなく（RF64 ヘッダーは 4 GiB 超の自動切り替えか MCP の \texttt{rf64} 形式でしか作られません）、\texttt{.rf64} の名前は書き出し前に明確に拒否され、1 バイトも書きません。それ以外の拡張子も同様です。手動指定のパスに拡張子がなければ \texttt{.wav} を補います。
 

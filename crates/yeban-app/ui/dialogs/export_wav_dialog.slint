@@ -45,6 +45,7 @@ export component ExportWavDialog inherits Rectangle {
     in-out property <string> result: "";
     in-out property <bool> has-output: false;
     in-out property <bool> seconds-auto: true;
+    in-out property <bool> path-auto: true;
     in-out property <bool> bit-depth-auto: true;
 
     callback select-range(string);
@@ -236,6 +237,12 @@ export component ExportWavDialog inherits Rectangle {
                 accessible-label: @tr("音频输出路径");
                 accessible-value: root.path;
                 accessible-read-only: false;
+                changed text => {
+                    if (self.has-focus) {
+                        root.path-auto = false;
+                    }
+                }
+                edited => { root.path-auto = false; }
                 accepted => { root.run(); }
             }
 

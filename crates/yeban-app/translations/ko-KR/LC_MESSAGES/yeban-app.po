@@ -3819,8 +3819,8 @@ msgstr "라우팅 그래프: 노드와 연결의 시각 편집기"
 msgid "轨道 {} 自动化角标 {}"
 msgstr "트랙 {} 자동화 배지 {}"
 
-msgid "轨道 {} 通道 EQ 四段编辑"
-msgstr "트랙 {} 채널 EQ 4밴드 편집"
+msgid "轨道 {} 通道 EQ 六段编辑"
+msgstr "트랙 {} 채널 EQ 6밴드 편집"
 
 msgid "输入延迟（毫秒）"
 msgstr "입력 지연(ms)"
@@ -3849,8 +3849,8 @@ msgstr "채널 EQ 로우 셸프 게인(dB)"
 msgid "通道 EQ 低架 频率（Hz）"
 msgstr "채널 EQ 로우 셸프 주파수(Hz)"
 
-msgid "通道 EQ 四段编辑面"
-msgstr "채널 EQ 4밴드 편집기"
+msgid "通道 EQ 六段编辑面"
+msgstr "채널 EQ 6밴드 편집기"
 
 msgid "通道 EQ 第二中峰 Q"
 msgstr "채널 EQ 미드 피크 2 Q"
@@ -3867,8 +3867,8 @@ msgstr "채널 EQ 하이 셸프 게인(dB)"
 msgid "通道 EQ 高架 频率（Hz）"
 msgstr "채널 EQ 하이 셸프 주파수(Hz)"
 
-msgid "通道 EQ：四段增益 / 频率 / Q"
-msgstr "채널 EQ: 4밴드 게인 / 주파수 / Q"
+msgid "通道 EQ：六段增益 / 频率 / Q"
+msgstr "채널 EQ: 6밴드 게인 / 주파수 / Q"
 
 msgid "重做 ({0}+Shift+Z / Ctrl+Y)"
 msgstr "다시 실행 ({0}+Shift+Z / Ctrl+Y)"

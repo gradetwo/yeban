@@ -150,4 +150,6 @@
   \item[MCP 工具面] 给 AI agent 用的 MCP 入口，与桌面 GUI、终端 TUI、命令行 CLI 操作同一份工程。
   \item[故障排查（troubleshooting）] 按信号链、日志与回执定位问题的排查章。
   \item[诊断包（diagnostic bundle）] 把日志与配置打包导出的排障材料；不要与「导出诊断包」混淆。
+  \item[插件禁用表（plugin disable list）] 设置 \texttt{plugin\_status} 里手工禁用的插件名单，分模块级与类级两级，上限 512 条；只过滤扫描列表，不影响工程内已绑定的插件。
+  \item[插件失败台账（plugin failure ledger）] 每次扫描更新的 \texttt{plugin-failures.json}，按类记录失败结果与崩溃次数；失败只记台账，不会自动禁用或拉黑插件。
 \end{description}

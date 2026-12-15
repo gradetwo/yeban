@@ -32,12 +32,13 @@ pub fn wire_save_with_engine(
     crate::autosave::set_current_target(port.target.clone());
     // T-FIX-2016749：装配时已有磁盘落点（`--open` 打开 / 换工程后重接线）⇒
     // 窗口标题立刻指向该文件，不等下一次投影；用户显式重命名过的标题不覆盖。
-    if let Some(target) = port.target.as_deref()
-        && !ui.get_project_title_explicit()
-        && !crate::autosave::is_draft(target)
-        && !crate::autosave::is_stale_temp(target)
-    {
-        ui.set_window_title(window_title_for_path(target).into());
+    if let Some(target) = port.target.as_deref() {
+        let title = window_title_for(
+            ui.get_project_title_explicit(),
+            Some(target),
+            &ui.get_window_title(),
+        );
+        ui.set_window_title(title.into());
     }
     let chosen: std::rc::Rc<std::cell::RefCell<Option<std::path::PathBuf>>> =
         std::rc::Rc::new(std::cell::RefCell::new(None));
@@ -91,7 +92,6 @@ pub fn wire_save_with_engine(
                                       请在带对话框的窗口操作，或先用 `--save-as <path>` 指定落点"
                                 .to_owned(),
                         },
-                        false,
                     );
                     finish_save_entry(&ui, SaveEntrySignal::Failed);
                     return;
@@ -194,7 +194,25 @@ pub fn wire_save_with_engine(
         let head = live_port.as_ref().and_then(|live| live.display().head);
         // T-FIX-2019608：指纹（序列化 + SHA-256）改到 worker 里对保存快照
         // 计算，UI 线程点击后只做廉价搬运，忙碌提示能先画出来。
-        let rename_title = (was_unnamed || target_changed) && !ui.get_project_title_explicit();
+        // T-FIX-2019863：未显式重命名过的工程首次落盘 / 另存为到新落点时，
+        // 内部 title 同步为新文件 stem（与窗口标题同一口径、同一判定）；
+        // 显式标题不覆盖。活工程的同步等保存成功后在 UI 线程提交（见
+        // PENDING_SAVE_TITLE_SYNC），失败/取消不动活工程。
+        let adopt_title = save_adopted_title(
+            ui.get_project_title_explicit(),
+            was_unnamed,
+            target_changed,
+            &target,
+        );
+        if let Some(title) = &adopt_title {
+            PENDING_SAVE_TITLE_SYNC.with(|slot| {
+                *slot.borrow_mut() = Some(PendingSaveTitleSync {
+                    live: live_port.clone(),
+                    shared: std::rc::Rc::clone(&port.project),
+                    title: title.clone(),
+                });
+            });
+        }
         let saved_at = yeban_model::project::now_unix_ms();
         let worker_authority = authority.clone();
         let authority_for_worker = authority;
@@ -254,7 +272,10 @@ pub fn wire_save_with_engine(
                         let early_cancel = std::sync::Arc::clone(&worker_cancel);
                         let _ = save_weak.upgrade_in_event_loop(move |ui| {
                             clear_save_cancel_slot(&early_cancel);
-                            apply_save_outcome(&ui, &outcome, rename_title);
+                            PENDING_SAVE_TITLE_SYNC.with(|slot| {
+                                let _ = slot.borrow_mut().take();
+                            });
+                            apply_save_outcome(&ui, &outcome);
                             finish_save_entry(&ui, SaveEntrySignal::Failed);
                         });
                         return;
@@ -270,6 +291,12 @@ pub fn wire_save_with_engine(
                 fallback_project.expect("本地保存路径必有 fallback 快照"),
                 worker_graph,
             );
+            // T-FIX-2019863：采纳新 stem 的保存把 title 写进落盘快照，
+            // 文件内元数据标题即新 stem；指纹按新 title 算，与保存成功后
+            // 同步过的活工程同值，刚保存的工程不立刻变脏。
+            if let Some(title) = &adopt_title {
+                worker_project.title.clone_from(title);
+            }
             // T-FIX-2019608：保存点指纹在 worker 里算（改 playhead 之前，
             // 与旧 UI 线程口径同值），完成回执在 UI 线程登记。
             let fingerprint = crate::undo::project_fingerprint(&worker_project).ok();
@@ -389,7 +416,7 @@ pub fn wire_save_with_engine(
             let completion_cancel = std::sync::Arc::clone(&worker_cancel);
             let _ = save_weak.upgrade_in_event_loop(move |ui| {
                 clear_save_cancel_slot(&completion_cancel);
-                apply_save_outcome(&ui, &outcome, rename_title);
+                apply_save_outcome(&ui, &outcome);
                 let signal = match &outcome {
                     crate::save_action::SaveOutcome::Saved { .. } => SaveEntrySignal::Saved,
                     crate::save_action::SaveOutcome::Cancelled { .. } => {
@@ -407,13 +434,23 @@ pub fn wire_save_with_engine(
                     if let Some(snapshot) = &saved_snapshot {
                         remember_saved_project(snapshot);
                     }
-                    crate::dirty_guard::mark_saved(head);
+                    // T-FIX-2019863：保存成功才把活工程 title 同步为新
+                    // stem，并以同步提交后的新 head 记保存点。
+                    let saved_head = PENDING_SAVE_TITLE_SYNC
+                        .with(|slot| slot.borrow_mut().take())
+                        .and_then(|pending| apply_pending_save_title_sync(&ui, pending))
+                        .or(head);
+                    crate::dirty_guard::mark_saved(saved_head);
                     crate::dirty_guard::mark_saved_fingerprint(fingerprint);
                     for warning in warnings {
                         report_notice(&ui, &warning, true);
                     }
                 } else {
                     PENDING_SAVE_ENGINE.with(|slot| {
+                        let _ = slot.borrow_mut().take();
+                    });
+                    // T-FIX-2019863：保存失败/取消，活工程 title 不动。
+                    PENDING_SAVE_TITLE_SYNC.with(|slot| {
                         let _ = slot.borrow_mut().take();
                     });
                 }
@@ -723,21 +760,99 @@ pub(super) fn window_title_for_path(path: &std::path::Path) -> String {
     )
 }
 
-/// T-FIX-2016749：投影期窗口标题的唯一口径。用户显式重命名过 ⇒ 工程标题；
-/// 否则已有磁盘落点 ⇒ 该文件 stem（另存为 / 打开后不被下一次投影刷回工程
-/// 标题）；无落点（未保存 / 草稿恢复）⇒ 工程标题。
+/// T-FIX-2019868：窗口标题的唯一规则，打开 / 重命名 / 另存为 / 投影四条
+/// 路径共用。用户显式重命名过 ⇒ 工程标题（另存为不作废显式标记，与
+/// T-FIX-2019863 落地口径一致）；否则已有正式磁盘落点 ⇒ 该文件 stem；
+/// 无落点（未保存 / 草稿 / 残留临时文件）⇒ 工程标题。
 #[must_use]
-pub fn window_title_for_projection(ui: &MainWindow, project_title: &str) -> String {
-    if ui.get_project_title_explicit() {
+pub(super) fn window_title_for(
+    title_explicit: bool,
+    target: Option<&std::path::Path>,
+    project_title: &str,
+) -> String {
+    if title_explicit {
         return project_title.to_owned();
     }
-    match crate::autosave::current_target() {
-        Some(path)
-            if !crate::autosave::is_draft(&path) && !crate::autosave::is_stale_temp(&path) =>
-        {
-            window_title_for_path(&path)
+    match target {
+        Some(path) if !crate::autosave::is_draft(path) && !crate::autosave::is_stale_temp(path) => {
+            window_title_for_path(path)
         }
         _ => project_title.to_owned(),
+    }
+}
+
+/// 投影期窗口标题：当前显式标记与落点代入 [`window_title_for`]。
+#[must_use]
+pub fn window_title_for_projection(ui: &MainWindow, project_title: &str) -> String {
+    window_title_for(
+        ui.get_project_title_explicit(),
+        crate::autosave::current_target().as_deref(),
+        project_title,
+    )
+}
+
+/// T-FIX-2019863：本次保存是否把内部 title 采纳为落点文件 stem——与窗口
+/// 标题采纳同一判定（首次落盘 / 落点变化、且未显式重命名过）。显式标题
+/// 返回 `None`，另存为不覆盖用户改过的标题。
+#[must_use]
+pub(super) fn save_adopted_title(
+    title_explicit: bool,
+    was_unnamed: bool,
+    target_changed: bool,
+    target: &std::path::Path,
+) -> Option<String> {
+    ((was_unnamed || target_changed) && !title_explicit).then(|| window_title_for_path(target))
+}
+
+/// T-FIX-2019863：一次在飞保存待同步的活工程 title。`Rc` 不能进 worker
+/// 线程，仿 `PENDING_SAVE_ENGINE` 在 UI 线程登记、完成回执在 UI 线程取走。
+pub(super) struct PendingSaveTitleSync {
+    live: Option<Rc<UndoPort>>,
+    shared: Rc<RefCell<YebanProjectV1>>,
+    title: String,
+}
+
+thread_local! {
+    pub(super) static PENDING_SAVE_TITLE_SYNC: std::cell::RefCell<Option<PendingSaveTitleSync>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// T-FIX-2019863：保存成功后把活工程 title 同步为新 stem，返回同步后的
+/// 提交头（供保存点记账）。有活会话时经 `Op::SetTitle` 提交——与重命名
+/// 对话框同一条权威路径、可撤销；无活会话时写共享 fallback 工程。
+/// 提交被拒响亮上报（文件内已是新 stem，活工程仍旧标题），绝不静默。
+pub(super) fn apply_pending_save_title_sync(
+    ui: &MainWindow,
+    pending: PendingSaveTitleSync,
+) -> Option<yeban_model::EntityId> {
+    let Some(live) = pending.live.as_ref() else {
+        pending.shared.borrow_mut().title.clone_from(&pending.title);
+        return None;
+    };
+    let old_title = live.with_project(|project| project.title.clone())?;
+    if old_title == pending.title {
+        return live.display().head;
+    }
+    let op = yeban_model::Op::SetTitle {
+        old_title,
+        new_title: pending.title.clone(),
+    };
+    match live.commit_ops(now_ms(), "另存为同步工程标题", vec![op]) {
+        Ok(head) => {
+            refresh_undo_window(ui, live, true);
+            Some(head)
+        }
+        Err(error) => {
+            report_notice(
+                ui,
+                &format!(
+                    "工程已保存，但内部标题同步为「{}」被拒：{error}；导出默认名仍取旧标题",
+                    pending.title
+                ),
+                true,
+            );
+            None
+        }
     }
 }
 
@@ -849,11 +964,7 @@ mod save_failure_status_tests {
 }
 
 /// 保存结束的**唯一**收尾点（状态栏保存格 + 进度条 + 模块回执行三处）。
-pub fn apply_save_outcome(
-    ui: &MainWindow,
-    outcome: &crate::save_action::SaveOutcome,
-    adopt_file_stem_title: bool,
-) {
+pub fn apply_save_outcome(ui: &MainWindow, outcome: &crate::save_action::SaveOutcome) {
     let (status, ok) = match outcome {
         crate::save_action::SaveOutcome::Saved {
             path,
@@ -891,11 +1002,15 @@ pub fn apply_save_outcome(
         ui.set_module_status_text(result_line.into());
         ui.set_module_status_succeeded(ok);
     }
-    if adopt_file_stem_title
-        && ok
-        && let crate::save_action::SaveOutcome::Saved { path, .. } = outcome
-    {
-        ui.set_window_title(window_title_for_path(path).into());
+    // T-FIX-2019868：保存成功后标题走唯一规则——未显式重命名 ⇒ 新落点
+    // stem；显式重命名 ⇒ 保留工程标题（当前窗口标题即是，投影随后同值）。
+    if ok && let crate::save_action::SaveOutcome::Saved { path, .. } = outcome {
+        let title = window_title_for(
+            ui.get_project_title_explicit(),
+            Some(path),
+            &ui.get_window_title(),
+        );
+        ui.set_window_title(title.into());
     }
 }
 
@@ -915,8 +1030,11 @@ pub fn apply_opened_project_save_status(ui: &MainWindow, path: Option<&std::path
                 crate::autosave::set_current_target(None);
             } else {
                 crate::autosave::set_current_target(Some(path.to_path_buf()));
-                ui.set_window_title(window_title_for_path(path).into());
             }
+            // T-FIX-2019868：打开路径同样走唯一规则（显式标记刚作废 ⇒
+            // 正式落点取 stem；草稿回落当前标题、等投影写工程标题）。
+            let title = window_title_for(false, Some(path), &ui.get_window_title());
+            ui.set_window_title(title.into());
         }
         None => {
             crate::autosave::set_current_target(None);
@@ -2539,10 +2657,7 @@ impl StartupOpenVia {
     /// 即原文件；模板 / 演示是未命名副本，落点为空——标题不指向源
     /// 文件、首次保存走另存选择器、绝不覆写模板 / 演示文件本身。
     /// 相对资产解析仍由调用方的 `project_dir` 承担，不受此影响。
-    pub(super) fn save_source_path<'a>(
-        self,
-        path: &'a std::path::Path,
-    ) -> Option<&'a std::path::Path> {
+    pub(super) fn save_source_path(self, path: &std::path::Path) -> Option<&std::path::Path> {
         self.is_titled().then_some(path)
     }
 }
@@ -7749,15 +7864,27 @@ pub fn user_visible_path(path: &std::path::Path) -> std::path::PathBuf {
     }
 }
 
+/// T-FIX-2019868：导出路径栏当前填值是否应按当前工程重算默认——上次
+/// 播种的默认（`auto`，仿时长格 `export-wav-seconds-auto`）、空填、旧版
+/// 裸名都重算；用户手改/浏览选定的路径（`auto=false` 且非空）原样保留，
+/// 绝不覆盖。清空路径栏等于交回默认。
+#[must_use]
+pub(super) fn export_wav_seed_refresh(current: &str, auto: bool) -> bool {
+    let trimmed = current.trim();
+    auto || trimmed.is_empty() || is_legacy_export_wav_default(std::path::Path::new(trimmed))
+}
+
 /// ⭐ T-FIX-919：导出 WAV 弹窗打开时播默认路径/归一化已填路径。
+/// T-FIX-2019868：播种默认同会话内跟随当前工程——另存为/重命名后重开
+/// 对话框按当前目录+title 重算，不再停在上一个工程的播种值。
 pub fn seed_export_wav_path(ui: &MainWindow, default: &std::path::Path) {
     let current_path = ui.get_export_wav_path().to_string();
-    let trimmed = current_path.trim();
-    let legacy_cwd_default = is_legacy_export_wav_default(std::path::Path::new(trimmed));
-    if trimmed.is_empty() || legacy_cwd_default {
+    if export_wav_seed_refresh(&current_path, ui.get_export_wav_path_auto()) {
         let visible = user_visible_path(default);
         ui.set_export_wav_path(visible.to_string_lossy().to_string().into());
+        ui.set_export_wav_path_auto(true);
     } else {
+        let trimmed = current_path.trim();
         let visible = user_visible_path(std::path::Path::new(trimmed));
         if visible.to_string_lossy() != trimmed {
             ui.set_export_wav_path(visible.to_string_lossy().to_string().into());
@@ -8041,6 +8168,33 @@ pub fn export_wav_default_target(
         return default.to_path_buf();
     }
     default.with_file_name(file_name)
+}
+
+/// T-FIX-2019863：导出缺省目标跟随**当前**工程——默认目录取当前工程
+/// 落点所在目录，默认名取当前 title（另存为后 title 已同步为新 stem）。
+/// `paths.export_wav` 在装配/换工程时钉住、另存为不更新，旧口径会把
+/// 默认目标留在上一个工程目录；env 覆盖（`YEBAN_UI_EXPORT_WAV_PATH`）
+/// 与非缺省名（用户/装配指定）一律原样保留，不抢用户指定。
+#[must_use]
+pub fn export_wav_default_target_for_current(
+    base: &std::path::Path,
+    title: Option<&str>,
+    current_target: Option<&std::path::Path>,
+    env_override: bool,
+) -> std::path::PathBuf {
+    let rebased;
+    let base = if !env_override
+        && base.file_name().is_some_and(|name| name == "ui-export.wav")
+        && let Some(dir) = current_target
+            .and_then(|target| target.parent())
+            .filter(|dir| !dir.as_os_str().is_empty())
+    {
+        rebased = dir.join("ui-export.wav");
+        &rebased
+    } else {
+        base
+    };
+    export_wav_default_target(base, title)
 }
 
 /// 导出范围三选一（与 `export_wav_range_mode` 的字符串一一对应）。
@@ -10602,5 +10756,127 @@ mod export_range_label_i18n_tests {
             format!("{}.wav", "c".repeat(100))
         );
         assert_eq!(default_export_wav_file_name("  . . "), "ui-export.wav");
+    }
+
+    /// T-FIX-2019863：未显式改标题的工程另存为到新落点，内部 title
+    /// 采纳新 stem；显式标题不覆盖；原地保存不采纳。
+    #[test]
+    fn save_as_adopts_stem_title_unless_explicit() {
+        use super::save_adopted_title;
+        use std::path::Path;
+        let target = Path::new("/work/new/尖端 另存 01.yeban");
+        assert_eq!(
+            save_adopted_title(false, false, true, target).as_deref(),
+            Some("尖端 另存 01"),
+            "另存为到新落点必须采纳新 stem"
+        );
+        assert_eq!(
+            save_adopted_title(false, true, false, target).as_deref(),
+            Some("尖端 另存 01"),
+            "首次落盘必须采纳 stem"
+        );
+        assert_eq!(
+            save_adopted_title(true, false, true, target),
+            None,
+            "显式重命名过的标题另存为不得覆盖"
+        );
+        assert_eq!(
+            save_adopted_title(false, false, false, target),
+            None,
+            "原地保存落点不变不采纳"
+        );
+    }
+
+    /// T-FIX-2019863：导出默认目标跟随当前工程目录与（已同步的）title，
+    /// 不再落在上一个工程目录配 Untitled 名；env 覆盖与显式标题名保留。
+    #[test]
+    fn export_default_target_follows_current_project() {
+        use super::export_wav_default_target_for_current;
+        use std::path::{Path, PathBuf};
+        let old_base = Path::new("/work/old/ui-export.wav");
+        let current = Path::new("/work/new/尖端 另存 01.yeban");
+        assert_eq!(
+            export_wav_default_target_for_current(
+                old_base,
+                Some("尖端 另存 01"),
+                Some(current),
+                false,
+            ),
+            PathBuf::from("/work/new/尖端 另存 01.wav"),
+            "默认目录与默认名都必须跟随当前工程"
+        );
+        assert_eq!(
+            export_wav_default_target_for_current(
+                old_base,
+                Some("我的显式标题"),
+                Some(current),
+                false,
+            ),
+            PathBuf::from("/work/new/我的显式标题.wav"),
+            "显式标题名不被 stem 覆盖，目录仍跟随当前工程"
+        );
+        assert_eq!(
+            export_wav_default_target_for_current(
+                old_base,
+                Some("尖端 另存 01"),
+                Some(current),
+                true,
+            ),
+            PathBuf::from("/work/old/尖端 另存 01.wav"),
+            "env 覆盖目录原样保留"
+        );
+        assert_eq!(
+            export_wav_default_target_for_current(old_base, Some("Untitled"), None, false),
+            PathBuf::from("/work/old/Untitled.wav"),
+            "无当前落点时保持装配缺省"
+        );
+    }
+
+    /// T-FIX-2019868：播种默认同会话刷新——另存为/重命名后重开对话框，
+    /// 上次播种值（auto）必须重算；用户手改/浏览选定值不得覆盖。
+    #[test]
+    fn export_seed_refreshes_seeded_default_not_user_path() {
+        use super::export_wav_seed_refresh;
+        assert!(
+            export_wav_seed_refresh("/work/old/Untitled.wav", true),
+            "上次播种的默认必须按当前工程重算"
+        );
+        assert!(
+            !export_wav_seed_refresh("/work/mine/custom.wav", false),
+            "用户手改路径不得被默认覆盖"
+        );
+        assert!(export_wav_seed_refresh("", false), "空填交回默认");
+        assert!(
+            export_wav_seed_refresh("ui-export.wav", false),
+            "旧版裸名交回默认"
+        );
+    }
+
+    /// T-FIX-2019868：标题栏三路径同一规则——打开取 stem、显式重命名取
+    /// 工程标题、另存为未显式取新 stem / 显式保留工程标题、无落点取
+    /// 工程标题。
+    #[test]
+    fn window_title_three_paths_one_rule() {
+        use super::window_title_for;
+        use std::path::Path;
+        let opened = Path::new("/work/save-02.yeban");
+        assert_eq!(window_title_for(false, Some(opened), "Untitled"), "save-02");
+        assert_eq!(
+            window_title_for(true, Some(opened), "我的标题"),
+            "我的标题",
+            "显式重命名后标题栏显示工程标题"
+        );
+        let saved_as = Path::new("/work/new/尖端 另存 01.yeban");
+        assert_eq!(
+            window_title_for(false, Some(saved_as), "Untitled"),
+            "尖端 另存 01",
+            "另存为未显式重命名取新 stem"
+        );
+        assert_eq!(
+            window_title_for(true, Some(saved_as), "我的标题"),
+            "我的标题",
+            "另存为不作废显式标题"
+        );
+        assert_eq!(window_title_for(false, None, "Untitled"), "Untitled");
     }
 }

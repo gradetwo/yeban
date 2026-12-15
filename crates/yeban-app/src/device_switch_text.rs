@@ -153,8 +153,9 @@ pub fn truncate_display_name(name: &str, max_chars: usize) -> String {
 /// 被选设备与回退设备共用（同一逻辑只定义一次）。
 #[must_use]
 pub fn display_name_or_system_default(name: Option<&str>) -> String {
+    // T-FIX-2019865：入参是设备选择键（可能带稳定标识），只显示名称部分。
     match name {
-        Some(name) if !name.is_empty() => name.to_owned(),
+        Some(name) if !name.is_empty() => yeban_engine::device::device_key_name(name).to_owned(),
         _ => tr("系统默认"),
     }
 }

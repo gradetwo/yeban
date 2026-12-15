@@ -3819,8 +3819,8 @@ msgstr "ルーティンググラフ：ノードと接続の視覚エディタ"
 msgid "轨道 {} 自动化角标 {}"
 msgstr "トラック {} オートメーション {}"
 
-msgid "轨道 {} 通道 EQ 四段编辑"
-msgstr "トラック {} チャンネル EQ 4バンド編集"
+msgid "轨道 {} 通道 EQ 六段编辑"
+msgstr "トラック {} チャンネル EQ 6バンド編集"
 
 msgid "输入延迟（毫秒）"
 msgstr "入力レイテンシ（ms）"
@@ -3849,8 +3849,8 @@ msgstr "チャンネル EQ ローシェルフ ゲイン（dB）"
 msgid "通道 EQ 低架 频率（Hz）"
 msgstr "チャンネル EQ ローシェルフ 周波数（Hz）"
 
-msgid "通道 EQ 四段编辑面"
-msgstr "チャンネル EQ 4バンドエディタ"
+msgid "通道 EQ 六段编辑面"
+msgstr "チャンネル EQ 6バンドエディタ"
 
 msgid "通道 EQ 第二中峰 Q"
 msgstr "チャンネル EQ ミッドピーク2 Q"
@@ -3867,8 +3867,8 @@ msgstr "チャンネル EQ ハイシェルフ ゲイン（dB）"
 msgid "通道 EQ 高架 频率（Hz）"
 msgstr "チャンネル EQ ハイシェルフ 周波数（Hz）"
 
-msgid "通道 EQ：四段增益 / 频率 / Q"
-msgstr "チャンネル EQ：4バンド ゲイン / 周波数 / Q"
+msgid "通道 EQ：六段增益 / 频率 / Q"
+msgstr "チャンネル EQ：6バンド ゲイン / 周波数 / Q"
 
 msgid "重做 ({0}+Shift+Z / Ctrl+Y)"
 msgstr "やり直し ({0}+Shift+Z / Ctrl+Y)"

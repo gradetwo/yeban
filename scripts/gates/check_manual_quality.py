@@ -555,7 +555,10 @@ def check_user_guide_help_map_crossrefs(root: Path) -> list[str]:
 EXPECTED_HELP_TOPICS = {
     "01": 13,
     "02": 11,
-    "03": 9,
+    # ch03 9->11 in T-FIX-2019855: plugin disable-table and failure-ledger
+    # topics (plugins-disable-table, plugins-failure-ledger) added to every
+    # chapter table, every localized HELP-MAP, the root table and manual.rs.
+    "03": 11,
     "04": 9,
     "05": 7,
     "06": 6,

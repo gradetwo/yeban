@@ -1,4 +1,4 @@
-# 夜半 (Yeban) 每夜构建 —— main 一推就编 nightly 二进制，别人直接下 nightly 就是 main 最新。
+# 夜半 (Yeban) 每夜构建 —— 每 2 小时编一次最新 main 的 nightly 二进制（产物最多落后 2 小时）。
 #
 # 对标偃师 (Yanshi) 的 nightly.yml（2026-10-30 设计），按夜半仓库的既有约定改写。
 # 与偃师版的**三处有意不同**（不是照搬漏了，是夜半现状决定的取舍）：
@@ -26,9 +26,8 @@
 #   ③ 权限比偃师版更严：顶层 contents: read，只给 publish job 开 contents: write
 #     （照抄 release.yml 的 release job，不照抄偃师版顶层 write）。
 #
-# **触发**：push 到 main ＋ 手工 dispatch。
-#   文档-only 推送不编（**/*.md 不改二进制；与偃师 nightly 同口径）。
-#   分支 push 不触发：分支验证走 workflow_dispatch（见发布门）。
+# **触发**：每 2 小时 schedule ＋ 手工 dispatch（2026-12-15 由 push 触发改，
+#   理由见 on: 处注释）。分支验证走 workflow_dispatch（见发布门）。
 # **排队不取消**：concurrency 组 nightly-<ref>、cancel-in-progress false ⇒
 #   同组一个 running 加一个 pending，pending 被更新的 push 替换，在途 run
 #   跑完发布。高频合入时产物落后一个周期，但持续更新。
@@ -40,11 +39,11 @@
 #   （实测：Release 创建于 2026-11-02，11-03 的资产已是最新，边栏仍显示“2 days ago”）。
 #   故 publish 改为先 delete（--cleanup-tag 连 tag 一并删）再 create：边栏日期＝本次
 #   创建日，tag 也随 create 落在本次 SHA。代价：publish 中途失败会留空缺（无 Release
-#   或资产不全），下次 main 推送的 publish 重建完整一套；publish 只在 5 归档全验后、
+#   或资产不全），下一轮定时 publish 重建完整一套；publish 只在 5 归档全验后、
 #   构建全绿时才跑。
 # **分支 dispatch 只编不发**：publish 作业 gate 在 `github.ref == 'refs/heads/main'` ⇒
 #   分支上 dispatch 只能验证构建路，绝不会把分支二进制发成 nightly。
-#   合入后的第一次证明，是合入后 main 上第一次 push 触发的 run 真正发了 nightly。
+#   合入后的第一次证明，是合入后第一轮定时 run 真正发了 nightly。
 # **构建路复用 release.yml**：同一批 apt 前置、同一条 `cargo build --release --locked
 #   -p yeban-app -p yeban-mcp`（默认 feature，绝不加 --features），nightly 另加
 #   `-p yeban-tui`（T-FIX-2005122，release 暂不编）、同一个 tar 复现约定
@@ -81,19 +80,13 @@
 name: Nightly
 
 on:
-  push:
-    branches:
-      - main
-    paths-ignore:
-      - "**/*.md"
-      # 纯手册面：`.tex` 正文、`.sty` 样式、手册截图 `.png` 改了都不重打包 ——
-      # 手册有自己的 docs-manual.yml，nightly 只负责"把 main 的树真编译一次"。
-      # ⚠ 只按**文件类型**忽略，不整棵 `docs/**`：`docs/manual-latex/user-guide/HELP-MAP.tsv`
-      # 被 `include_str!` 编进 yeban-app（crates/yeban-app/src/manual.rs:709），是**构建输入**；
-      # 同理 `.tsv` / `.py` / `.sh` 下的文档构建脚本一律不忽略，改它们照常触发 nightly。
-      - "docs/**/*.tex"
-      - "docs/**/*.sty"
-      - "docs/**/*.png"
+  # 定时触发（2026-12-15 Wang 令免费优化）：原 push 触发在分钟级合入节奏下
+  # 879 轮取消 851 轮、只产出 14 份产物，中间轮次五腿 release 纯属浪费。
+  # 改每 2 小时编一次最新 main，产物最多落后 2 小时；急需新包走手动 dispatch。
+  # 原 paths-ignore 语义随之等价：纯文档改动不再单独触发任何构建，
+  # 定时轮编的是当时 main 全树。cron 用 UTC，23 分避开整点排队。
+  schedule:
+    - cron: "23 */2 * * *"
   workflow_dispatch:
 
 concurrency:

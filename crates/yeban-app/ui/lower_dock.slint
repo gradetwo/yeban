@@ -255,6 +255,7 @@ export component UnifiedLowerDock inherits Rectangle {
     in-out property <bool> dock-instrument-menu-open: false;
     in-out property <int> dock-instrument-target-id: -1;
     in property <[string]> track-volumes: [];
+    in property <[float]> track-volume-fractions: [];
     in property <[string]> track-trim-db: [];
 
     in property <[EqTrackData]> track-eq-rows: [];
@@ -2239,7 +2240,7 @@ export component UnifiedLowerDock inherits Rectangle {
                                             mouse-cursor: MouseCursor.pointer;
                                             accessible-role: button;
                                             accessible-id: "track-" + (trk.id - 1) + "-mixer-eq-open";
-                                            accessible-label: @tr("轨道 {} 通道 EQ 四段编辑", trk.name);
+                                            accessible-label: @tr("轨道 {} 通道 EQ 六段编辑", trk.name);
                                             accessible-action-default => {
                                                 root.select-track(trk.id);
                                                 root.eq-open-track = trk.id - 1;
@@ -2249,7 +2250,7 @@ export component UnifiedLowerDock inherits Rectangle {
                                                 root.eq-open-track = trk.id - 1;
                                             }
                                         }
-                                        TooltipBubble { text: @tr("通道 EQ：四段增益 / 频率 / Q"); is-visible: eq_touch.has-hover; tip-offset-y: -22px; }
+                                        TooltipBubble { text: @tr("通道 EQ：六段增益 / 频率 / Q"); is-visible: eq_touch.has-hover; tip-offset-y: -22px; }
                                     }
                                 }
                             }
@@ -2762,7 +2763,7 @@ export component UnifiedLowerDock inherits Rectangle {
 
                                     Rectangle {
                                         x: 1px;
-                                        y: Math.max(2px, Math.min(parent.height - 18px, 4px + (parent.height - 24px) * (1.0 - Math.max(0.0, Math.min(1.0, (trk.volume_db + 60.0) / 66.0)))));
+                                        y: Math.max(2px, Math.min(parent.height - 18px, 4px + (parent.height - 24px) * (1.0 - Math.max(0.0, Math.min(1.0, root.track-volume-fractions.length > tidx ? root.track-volume-fractions[tidx] : (trk.volume_db + 60.0) / 66.0)))));
                                         width: 22px;
                                         height: 15px;
                                         background: Tokens.texture-physical ? Tokens.raised-brush : Tokens.ink-1;

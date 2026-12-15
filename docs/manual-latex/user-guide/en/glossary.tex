@@ -150,4 +150,6 @@
   \item[MCP tool surface] The MCP entry point for AI agents; it operates the same project as the desktop GUI, the terminal TUI and the CLI. MCP 工具面.
   \item[troubleshooting] The chapter that locates problems through the signal chain, the logs and the export receipts. 故障排查.
   \item[diagnostic bundle] A packaged set of logs and configuration for support; not the same thing as export diagnostics. 诊断包.
+  \item[plugin disable list] The hand-disabled plug-ins in the \texttt{plugin\_status} setting, at module level and class level, capped at 512 entries; it filters the scan list only and never affects plug-ins already bound in a project. 插件禁用表.
+  \item[plugin failure ledger] The \texttt{plugin-failures.json} file updated by every scan, recording failure results and crash counts per class; failures are only ledgered and never disable or blacklist a plug-in automatically. 插件失败台账.
 \end{description}

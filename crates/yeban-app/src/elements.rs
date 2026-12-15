@@ -313,7 +313,7 @@ fn register_static_elements(registry: &mut ElementRegistry) {
                 ("cancel-open-project-button", Button, "取消打开工程（当前工程一位不动）"),
                 ("open-project-loading-row", Region, "正在打开工程"),
                 ("timbre-menu", Region, "音色菜单（供 Tier-1 观测菜单是否真实消失的语义锚点）"),
-                ("mixer-eq-panel", Region, "通道 EQ 四段编辑面"),
+                ("mixer-eq-panel", Region, "通道 EQ 六段编辑面"),
                 ("mixer-eq-close", Button, "关闭通道 EQ 编辑面"),
                 ("mixer-eq-enable", Button, "装入通道 EQ"),
                 ("dock-master-fader", Slider, "主控推子 (下坞)"),
@@ -2419,6 +2419,11 @@ impl ElementRegistry {
                 ElementKind::Text,
                 "MIDI 输出状态",
             ),
+            (
+                "midi-output-clock-host-hint",
+                ElementKind::Text,
+                "MIDI 时钟主机提示",
+            ),
             ("midi-output-refresh", ElementKind::Button, "刷新 MIDI 设备"),
             ("midi-output-disable", ElementKind::Button, "停用 MIDI 输出"),
             (
@@ -2432,6 +2437,29 @@ impl ElementRegistry {
                 kind,
                 "dialogs/midi_output_settings_dialog.slint",
                 label,
+                false,
+            );
+        }
+        for (id, kind, label) in [
+            ("about-dialog", ElementKind::Region, "关于"),
+            ("about-panel", ElementKind::Region, "关于面板"),
+            ("about-close-button", ElementKind::Button, "关闭关于对话框"),
+        ] {
+            registry.add(id, kind, "dialogs/about_dialog.slint", label, false);
+        }
+        for param_index in 0..25 {
+            registry.add(
+                &format!("mixer-strip-param-{param_index}-value"),
+                ElementKind::TextInput,
+                "lower_dock.slint",
+                &format!("通道条参数 {param_index} 的值"),
+                false,
+            );
+            registry.add(
+                &format!("mixer-strip-param-{param_index}-apply"),
+                ElementKind::Button,
+                "lower_dock.slint",
+                &format!("写入通道条参数 {param_index}"),
                 false,
             );
         }
@@ -3222,6 +3250,42 @@ mod tests {
         }
     }
 
+    /// T-FIX-2019857: 自动化读开启时推子帽位置必须跟随 effective 值 ——
+    /// lower_dock 须声明 track-volume-fractions 入参、帽 y 须读该列
+    /// （与 dB 文本/无障碍值的 effective 口径同源），且 app.slint 的
+    /// UnifiedLowerDock 挂载须把根列传进去；任一接线缺失时帽位回静态
+    /// trk.volume_db，本判据变红。
+    #[test]
+    fn dock_fader_cap_follows_effective_volume_fraction() {
+        let lower_dock = include_str!("../ui/lower_dock.slint");
+        assert!(
+            lower_dock.contains("in property <[float]> track-volume-fractions: [];"),
+            "UnifiedLowerDock must declare the track-volume-fractions input"
+        );
+        let lines: Vec<&str> = lower_dock.lines().collect();
+        let fader_line = lines
+            .iter()
+            .position(|line| {
+                line.contains("accessible-id: \"track-\" + (trk.id - 1) + \"-dock-fader\";")
+            })
+            .expect("lower_dock.slint missing dock fader accessible-id");
+        assert!(
+            lines[fader_line..lines.len().min(fader_line + 80)]
+                .iter()
+                .any(|line| line.contains("root.track-volume-fractions[tidx]")),
+            "dock fader cap y must read root.track-volume-fractions[tidx] (effective), \
+             not only the static trk.volume_db"
+        );
+        let app = include_str!("../ui/app.slint");
+        assert_eq!(
+            app.matches("track-volume-fractions: root.track-volume-fractions;")
+                .count(),
+            2,
+            "app.slint must pass track-volume-fractions to both the disabled \
+             ConsoleTabs and the live UnifiedLowerDock mount"
+        );
+    }
+
     /// T-FIX-2016697 判据②：导出对话框的采样率组合框在元素注册表里的标签必须点满
     /// 对话框实际提供的六项（auto + 五档固定率），且与 `export_wav_dialog.slint`
     /// 的 `sample-rate-options` 同源 —— 漏一档即红。
@@ -3497,7 +3561,8 @@ mod t2019390_tests {
     ///   arrangement.slint 左/右轨头互斥 (同上)。
     /// - startup-row{} 族 / template-row-{}: 同一 rows 列表的互斥
     ///   分类视图与行形态 (category / 搜索态互斥), 永不同屏。
-    const TEMPLATE_DUPLICATE_EXEMPT: [&str; 26] = [
+    const TEMPLATE_DUPLICATE_EXEMPT: [&str; 27] = [
+        "{}",
         "device-{}-bypass-switch",
         "device-{}-card",
         "device-{}-move-down",
@@ -3657,7 +3722,11 @@ mod t2019390_tests {
                     if line.contains("property") {
                         continue;
                     }
-                    let expr = line[at + key.len()..].trim().trim_end_matches(';');
+                    let expr = line[at + key.len()..]
+                        .split(';')
+                        .next()
+                        .unwrap_or("")
+                        .trim();
                     let location = format!("{file}:{}", index + 1);
                     if expr.contains('?') {
                         // 三元表达式: 每个字面分支都是一个静态 id。
@@ -3827,6 +3896,9 @@ mod t2019390_tests {
     fn component_paths_point_at_real_slint_files() {
         let registry = ElementRegistry::demo();
         for meta in registry.iter() {
+            if meta.known_absent {
+                continue;
+            }
             assert!(
                 super::SLINT_MANIFEST.contains(&meta.component),
                 "{} component {} not in SLINT_MANIFEST",

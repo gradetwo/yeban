@@ -48,7 +48,7 @@ LV2 & 未提供 & 未提供 & パネルは VST3＋CLAP を表示。LV2 は未提
 \label{tab:plugin-panel-controls}
 \end{table}
 
-VST3 のデフォルト検索パスはプラットフォームごとに異なる。Linux は \texttt{\textasciitilde/.vst3} と \texttt{/usr/lib/vst3}、macOS は \texttt{\textasciitilde/Library/\allowbreak Audio/\allowbreak Plug-Ins/\allowbreak VST3} と \texttt{/Library/Audio/Plug-Ins/VST3}、Windows は \texttt{\%COMMON\allowbreak PROGRAMFILES\%/\allowbreak VST3} である。\texttt{COMMONPROGRAMFILES} が無い場合、yeban は \texttt{\%ProgramFiles\%\textbackslash Common Files}、次いで \texttt{\%ProgramFiles(x86)\%\textbackslash Common Files} にフォールバックする。三つとも無いときは変数名を挙げて一度だけ警告し、そのスキャンではシステムルートを飛ばす —— \texttt{YEBAN\_VST3\_PATHS} か \texttt{YEBAN\_CLAP\_PATHS} で明示的に指定できる。CLAP は独自のルートを使う。Linux は \texttt{\textasciitilde/.clap} と \texttt{/usr/lib/clap}、macOS は \texttt{\textasciitilde/Library/\allowbreak Audio/\allowbreak Plug-Ins/\allowbreak CLAP} と \texttt{/Library/Audio/Plug-Ins/CLAP}、Windows は \texttt{\%COMMON\allowbreak PROGRAMFILES\%/\allowbreak CLAP}。\texttt{YEBAN\_CLAP\_PATHS} は GUI スキャンルートには入らず、ロードのパスゲートのルート集合にだけ入る。CLAP の読み込み自体はルートを検査しない。追加ディレクトリはユーザーが明示的に指定し、存在しないディレクトリが黙ってスキップされることはない。ステータス行が1件ずつ名前を挙げる（下記参照）。
+VST3 のデフォルト検索パスはプラットフォームごとに異なる。Linux は \texttt{\textasciitilde/.vst3} と \texttt{/usr/lib/vst3}、macOS は \texttt{\textasciitilde/Library/\allowbreak Audio/\allowbreak Plug-Ins/\allowbreak VST3} と \texttt{/Library/Audio/Plug-Ins/VST3}、Windows は \texttt{\%COMMON\allowbreak PROGRAMFILES\%/\allowbreak VST3} である。\texttt{COMMONPROGRAMFILES} が無い場合、yeban は \texttt{\%ProgramFiles\%\textbackslash Common Files}、次いで \texttt{\%ProgramFiles(x86)\%\textbackslash Common Files} にフォールバックする。三つとも無いときは変数名を挙げて一度だけ警告し、そのスキャンではシステムルートを飛ばす —— \texttt{YEBAN\_VST3\_PATHS} か \texttt{YEBAN\_CLAP\_PATHS} で明示的に指定できる。CLAP は独自のルートを使う。Linux は \texttt{\textasciitilde/.clap} と \texttt{/usr/lib/clap}、macOS は \texttt{\textasciitilde/Library/\allowbreak Audio/\allowbreak Plug-Ins/\allowbreak CLAP} と \texttt{/Library/Audio/Plug-Ins/CLAP}、Windows は \texttt{\%COMMON\allowbreak PROGRAMFILES\%/\allowbreak CLAP}。\texttt{YEBAN\_CLAP\_PATHS} は GUI スキャンルートには入らず、どのロードゲートにも関与しない。入るのはスキャンディレクトリ検査と ARA セッションのルート表だけである。CLAP の読み込み自体はルートを検査しない。追加ディレクトリはユーザーが明示的に指定し、存在しないディレクトリが黙ってスキップされることはない。ステータス行が1件ずつ名前を挙げる（下記参照）。
 
 スキャンが完了すると、パネルのステータス行に使用可能・失敗・スキップ・無効化の件数が表示されます。追加スキャンディレクトリに存在しないパスが含まれている場合も、そのまま1件ずつ明示されます。
 
@@ -166,7 +166,7 @@ VST3 のロードとは単に「ファイルパスをプロジェクトに書き
 
 候補はスキャン対象ディレクトリから取る。\texttt{.vst3} バンドルは現在のプラットフォーム／アーキテクチャのサブディレクトリから解決したダイナミックライブラリ、散在するプラットフォームのダイナミックライブラリはそのまま（バンドル化は不要）、さらに \texttt{.clap} ファイルまたはバンドルも候補になる。ロードゲートが認める拡張子は \texttt{.vst3}、\texttt{.clap}、現在のプラットフォームのダイナミックライブラリ拡張子——Linux は \texttt{.so}、macOS は \texttt{.dylib}、Windows は \texttt{.dll}——だけで、拡張子の大文字小文字は区別しない（\texttt{.CLAP}、\texttt{.VST3} も同様に通る）。それ以外は拒否する。現在のプラットフォーム／アーキテクチャ用ライブラリを持たない \texttt{.vst3} は候補に数えず「このプラットフォーム／アーキテクチャ用ライブラリなし」としてのみ記録する。この件数と「再帰が深さ上限 16 に達し、より深いディレクトリは未スキャン」は、そのスキャンで候補が 0 件のときの案内にだけ現れ、候補があるときの状態行はどちらも報告しない。ディレクトリは二か所に書いて初めて完結する。スキャンだけならパネルの「追加スキャンディレクトリ」、VST3 をロードするなら同じディレクトリを起動前に \texttt{YEBAN\_VST3\_PATHS} へも入れる。CLAP は例外で、ロードゲートは拡張子・存在・正規化だけを調べ、ルートは見ないためパネルへの一度の記入で足りる。
 
-スキャンのたびに失敗台帳 \texttt{plugin-failures.json}（\texttt{settings.json} と同じディレクトリ）が更新されます。\texttt{classId} をキーに \texttt{last\_result} と \texttt{crash\_count} を記録し、保存失敗は stderr のみでスキャンは中断しません。無効化は2段階です。モジュール級（クラス名が空）はスキャン前にバンドル全体をスキップし、決してロードしません。クラス級はモジュール列挙とプローブロードを行い、そのクラスの行だけが無効化としてフィルタされます。\texttt{plugin\_status} の各エントリはパス、クラス名、\texttt{disabled} を持ちます。手編集の許容：\texttt{disabled} 欠落は \texttt{true} 扱い、\texttt{false} のエントリは保持されず、空テーブルではキー自体が削除され、上限は 512 件で最も長く変更されていないものから捨てられます。 フィールド全集合は最大 6 個です：\texttt{path}, \texttt{class\_id}, \texttt{class\_name}, \texttt{vendor}, \texttt{kind}, \texttt{disabled}。うち \texttt{path} と \texttt{disabled} は常に書き、残りは空でないときだけ書きます。
+スキャンのたびに失敗台帳 \texttt{plugin-failures.json}（\texttt{settings.json} と同じディレクトリ）が更新されます。\texttt{classId} をキーに \texttt{last\_result} と \texttt{crash\_count} を記録し、保存失敗は stderr のみでスキャンは中断しません。無効化は2段階です。モジュール級（クラス名が空）はスキャン前にバンドル全体をスキップし、決してロードしません。クラス級はモジュール列挙とプローブロードを行い、そのクラスの行だけが無効化としてフィルタされます。\texttt{plugin\_status} の各エントリはパス、クラス名、\texttt{disabled} を持ちます。手編集の許容：\texttt{disabled} 欠落は \texttt{true} 扱い、\texttt{false} のエントリは保持されず、空テーブルではキー自体が削除され、上限は 512 件で最も長く変更されていないものから捨てられます。手編集で上限を超えた場合、読み込みでは先頭の 512 件だけが保持され、超過分は切り捨てられ、切り捨てた件数を名指しする大きな警告が出ます。黙って捨てられることはありません。 フィールド全集合は最大 6 個です：\texttt{path}, \texttt{class\_id}, \texttt{class\_name}, \texttt{vendor}, \texttt{kind}, \texttt{disabled}。うち \texttt{path} と \texttt{disabled} は常に書き、残りは空でないときだけ書きます。
 
 \section{境界とリスク}
 
@@ -193,7 +193,7 @@ VST3 のロードとは単に「ファイルパスをプロジェクトに書き
 
 \begin{itemize}
   \item \textbf{読めないスキャンディレクトリ。} ACL が列挙を拒否する、Windows の「コントロールされたフォルダー アクセス」がフォルダーを遮断する、ネットワーク共有が切断されている、管理者だけが読める、といった場合でも、スキャンはそのディレクトリを空として扱いません。状態行と失敗行がディレクトリを名指しし、「存在しない」と「読み取り権限なし」を区別し、stderr に \texttt{PLUGIN-SCAN state=unreadable kind=...} を出します（項目単位の読み取り失敗は \texttt{state=entry-error} として数え、捨てません）。対処：パスが残っていることを確認し（ネットワーク共有は先に再マウント）、現在のユーザーに読み取り権限を与え（POSIX \texttt{chmod}/ACL、Windows のフォルダープロパティの「セキュリティ」、コントロールされたフォルダー アクセスの許可リスト）、再スキャンします。権限拒否は再スキャンだけでは解消しません。
-  \item \textbf{ウイルス対策に隔離されたプローブ。} Defender や第三者 AV が \texttt{yeban-plugin-probe}（Windows では \texttt{yeban-plugin-probe.exe}）を隔離すると、スキャンはプロセス外分離を失います。状態行はプローブが使えないこと、今回のスキャンがアプリ本体のプロセス内で実行されたこと、プラグインが落ちるとアプリも落ちることを示し、stderr に \texttt{PLUGIN-PROBE state=unavailable reason=configured-missing}（変数は設定済みだがファイルがない）または \texttt{reason=sibling-missing}（アプリの隣にプローブがない）を出します。対処：隔離領域からファイルを復元し、アプリのディレクトリを除外に追加してアプリを再起動します。状態行がプローブに触れなくなれば分離は回復しており、それまではスキャンとオフライン書き出しはプロセス内で実行されます。
+  \item \textbf{ウイルス対策に隔離されたプローブ。} Defender や第三者 AV が \texttt{yeban-plugin-probe}（Windows では \texttt{yeban-plugin-probe.exe}）を隔離すると、スキャンはプロセス外分離を失います。状態行はプローブが使えないこと、今回のスキャンがアプリ本体のプロセス内で実行されたこと、プラグインが落ちるとアプリも落ちることを示し、stderr に \texttt{PLUGIN-PROBE state=unavailable reason=configured-missing}（変数は設定済みだがファイルがない）または \texttt{reason=sibling-missing}（アプリの隣にプローブがない）を出します。対処：隔離領域からファイルを復元し、アプリのディレクトリを除外に追加してアプリを再起動します。状態行がプローブに触れなくなれば分離は回復しており、それまではスキャンはプロセス内実行にフォールバックし、オフライン書き出しはプロセス内へフォールバックせず大きなエラーで失敗します。
 \end{itemize}
 
 \section{ハンズオン演習}
@@ -221,6 +221,7 @@ VST3 のロードとは単に「ファイルパスをプロジェクトに書き
 パネルの使い方 & \texttt{plugin-workflow} \\
 ARA はプラグイン楽器ではない & \texttt{plugin-ara-boundary} \\
 境界とリスク & \texttt{plugin-limits} \\
+プローブ故障への対処 & \texttt{plugin-probe-failure} \\
 \hline
 \end{tabular}
 \caption{第7章のヘルプトピック対応表}

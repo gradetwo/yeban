@@ -48,7 +48,7 @@ LV2 & 未提供 & 未提供 & 面板列 VST3＋CLAP；LV2 未提供 \\
 \label{tab:plugin-panel-controls}
 \end{table}
 
-VST3 默认搜索路径按平台：Linux 是 \texttt{\textasciitilde/.vst3} 与 \texttt{/usr/lib/vst3}；macOS 是 \texttt{\textasciitilde/Library/\allowbreak Audio/\allowbreak Plug-Ins/\allowbreak VST3} 与 \texttt{/Library/Audio/Plug-Ins/VST3}；Windows 是 \texttt{\%COMMON\allowbreak PROGRAMFILES\%/\allowbreak VST3}。若 \texttt{COMMONPROGRAMFILES} 缺失，程序先回退到 \texttt{\%ProgramFiles\%\textbackslash Common Files}，再回退到 \texttt{\%ProgramFiles(x86)\%\textbackslash Common Files}；三者都取不到时，状态区点名这三个变量告警一次，本次扫描跳过系统根，可用 \texttt{YEBAN\_VST3\_PATHS} 或 \texttt{YEBAN\_CLAP\_PATHS} 显式补上。CLAP 用独立根：Linux 为 \texttt{\textasciitilde/.clap} 与 \texttt{/usr/lib/clap}；macOS 为 \texttt{\textasciitilde/Library/\allowbreak Audio/\allowbreak Plug-Ins/\allowbreak CLAP} 与 \texttt{/Library/Audio/Plug-Ins/CLAP}；Windows 为 \texttt{\%COMMON\allowbreak PROGRAMFILES\%/\allowbreak CLAP}；\texttt{YEBAN\_CLAP\_PATHS} 不进 GUI 扫描根，只进装载路径门的根集合；CLAP 装载本身不查根。额外目录由操作者显式填；不存在的目录不会被静默跳过，状态行会逐条点名（见下）。
+VST3 默认搜索路径按平台：Linux 是 \texttt{\textasciitilde/.vst3} 与 \texttt{/usr/lib/vst3}；macOS 是 \texttt{\textasciitilde/Library/\allowbreak Audio/\allowbreak Plug-Ins/\allowbreak VST3} 与 \texttt{/Library/Audio/Plug-Ins/VST3}；Windows 是 \texttt{\%COMMON\allowbreak PROGRAMFILES\%/\allowbreak VST3}。若 \texttt{COMMONPROGRAMFILES} 缺失，程序先回退到 \texttt{\%ProgramFiles\%\textbackslash Common Files}，再回退到 \texttt{\%ProgramFiles(x86)\%\textbackslash Common Files}；三者都取不到时，状态区点名这三个变量告警一次，本次扫描跳过系统根，可用 \texttt{YEBAN\_VST3\_PATHS} 或 \texttt{YEBAN\_CLAP\_PATHS} 显式补上。CLAP 用独立根：Linux 为 \texttt{\textasciitilde/.clap} 与 \texttt{/usr/lib/clap}；macOS 为 \texttt{\textasciitilde/Library/\allowbreak Audio/\allowbreak Plug-Ins/\allowbreak CLAP} 与 \texttt{/Library/Audio/Plug-Ins/CLAP}；Windows 为 \texttt{\%COMMON\allowbreak PROGRAMFILES\%/\allowbreak CLAP}；\texttt{YEBAN\_CLAP\_PATHS} 不进 GUI 扫描根，也不参与任何装载门，只进扫描目录校验与 ARA 会话的根表；CLAP 装载本身不查根。额外目录由操作者显式填；不存在的目录不会被静默跳过，状态行会逐条点名（见下）。
 
 扫描完成后，面板状态行会报告可用、失败、跳过与已禁用的数量；如果额外扫描目录里有不存在的路径，也会逐条点名提示。
 
@@ -166,7 +166,7 @@ VST3 装载不是“把文件路径塞进工程”这么简单，它过三层门
 
 扫描候选取自扫描目录：\texttt{.vst3} 包按包内当前平台/架构子目录解析出的动态库、散落的平台动态库本身（不必包成 \texttt{.vst3}），以及 \texttt{.clap} 文件或包。装载门认的扩展名就是 \texttt{.vst3}、\texttt{.clap} 与当前平台的动态库后缀——Linux \texttt{.so}、macOS \texttt{.dylib}、Windows \texttt{.dll}，扩展名大小写不敏感（\texttt{.CLAP}、\texttt{.VST3} 同样放行），其它扩展名一律拒绝。包内没有当前平台/架构库的 \texttt{.vst3} 不计候选，只记为“无当前平台/架构库”；它与“递归已到深度上限 16、更深目录未扫描”两项只在本次扫描 0 个候选时随 0 结果提示点名，有候选时状态行不报。目录要两处都填才算全：只想被扫到，填面板「额外扫描目录」；还要能装载 VST3，必须把同一目录写进 \texttt{YEBAN\_VST3\_PATHS} 并在启动前设好。CLAP 例外：装载只查扩展名、存在性与规范化，不查根，所以 CLAP 目录填一次面板就够。
 
-每次扫描更新失败台账 \texttt{plugin-failures.json}（与 \texttt{settings.json} 同目录）：以 \texttt{classId} 为键记 \texttt{last\_result} 与 \texttt{crash\_count}，保存失败仅写 stderr、不打断扫描。禁用表 \texttt{plugin\_status} 每条含路径、类名与 \texttt{disabled} 字段；手改容错口径：\texttt{disabled} 缺省按 \texttt{true}，写 \texttt{false} 的条目不保留，表为空时整键删除（上限 512 条见上文禁用小节的同一口径）。 字段全集至多六个：\texttt{path}, \texttt{class\_id}, \texttt{class\_name}, \texttt{vendor}, \texttt{kind}, \texttt{disabled}，其中 \texttt{path} 与 \texttt{disabled} 恒写，其余非空才写。
+每次扫描更新失败台账 \texttt{plugin-failures.json}（与 \texttt{settings.json} 同目录）：以 \texttt{classId} 为键记 \texttt{last\_result} 与 \texttt{crash\_count}，保存失败仅写 stderr、不打断扫描。禁用表 \texttt{plugin\_status} 每条含路径、类名与 \texttt{disabled} 字段；手改容错口径：\texttt{disabled} 缺省按 \texttt{true}，写 \texttt{false} 的条目不保留，表为空时整键删除（上限 512 条见上文禁用小节的同一口径；手改超限时装载只保留前 512 条，超出部分截断丢弃并响亮告警点名截断条数，不静默丢弃）。 字段全集至多六个：\texttt{path}, \texttt{class\_id}, \texttt{class\_name}, \texttt{vendor}, \texttt{kind}, \texttt{disabled}，其中 \texttt{path} 与 \texttt{disabled} 恒写，其余非空才写。
 
 \section{边界与风险}
 
@@ -193,7 +193,7 @@ VST3 装载不是“把文件路径塞进工程”这么简单，它过三层门
 
 \begin{itemize}
   \item \textbf{扫描目录读不进去。} ACL 拒绝枚举、Windows「受控文件夹访问」拦下目录、网络盘断连、目录仅管理员可读时，扫描不再把这类目录当成空的：状态行与失败行会点名该目录，并区分「不存在」与「无权限读取」，stderr 另打 \texttt{PLUGIN-SCAN state=unreadable kind=...}（逐项目录读取失败计为 \texttt{state=entry-error}，不静默丢弃）。处置：先确认路径仍在（网络盘先恢复挂载），再给当前用户目录读取权限（POSIX \texttt{chmod}/ACL、Windows 文件夹属性的「安全」页、把插件目录加进受控文件夹访问的允许列表），然后重扫；权限不足的根不会因重扫而自动出现。
-  \item \textbf{探针被防病毒隔离。} Defender 或第三方 AV 把 \texttt{yeban-plugin-probe}（Windows 为 \texttt{yeban-plugin-probe.exe}）隔离后，扫描失去进程外隔离：状态行明说探针不可用、本次扫描在应用进程内执行、插件崩溃会带崩应用，stderr 打 \texttt{PLUGIN-PROBE state=unavailable reason=configured-missing}（变量已设但文件没了）或 \texttt{reason=sibling-missing}（应用目录下没有探针）。处置：从隔离区恢复该文件，把应用目录加入排除项，重启应用；状态行不再提探针即表示隔离已恢复，未恢复前扫描与离线渲染都在进程内执行。
+  \item \textbf{探针被防病毒隔离。} Defender 或第三方 AV 把 \texttt{yeban-plugin-probe}（Windows 为 \texttt{yeban-plugin-probe.exe}）隔离后，扫描失去进程外隔离：状态行明说探针不可用、本次扫描在应用进程内执行、插件崩溃会带崩应用，stderr 打 \texttt{PLUGIN-PROBE state=unavailable reason=configured-missing}（变量已设但文件没了）或 \texttt{reason=sibling-missing}（应用目录下没有探针）。处置：从隔离区恢复该文件，把应用目录加入排除项，重启应用；状态行不再提探针即表示隔离已恢复，未恢复前扫描回落到进程内执行，离线渲染则响亮失败、不回退进程内。
 \end{itemize}
 
 \section{动手练习}
@@ -221,6 +221,7 @@ VST3 装载不是“把文件路径塞进工程”这么简单，它过三层门
 界面怎么用 & \texttt{plugin-workflow} \\
 ARA 与插件乐器不是一回事 & \texttt{plugin-ara-boundary} \\
 边界与风险 & \texttt{plugin-limits} \\
+探针故障处置 & \texttt{plugin-probe-failure} \\
 \hline
 \end{tabular}
 \caption{第 7 章帮助主题映射}

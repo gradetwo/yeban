@@ -3819,8 +3819,8 @@ msgstr "Routing graph: visual editor for nodes and connections"
 msgid "轨道 {} 自动化角标 {}"
 msgstr "Track {} automation badge {}"
 
-msgid "轨道 {} 通道 EQ 四段编辑"
-msgstr "Track {} channel EQ 4-band editor"
+msgid "轨道 {} 通道 EQ 六段编辑"
+msgstr "Track {} channel EQ 6-band editor"
 
 msgid "输入延迟（毫秒）"
 msgstr "Input latency (ms)"
@@ -3849,8 +3849,8 @@ msgstr "Channel EQ low shelf gain (dB)"
 msgid "通道 EQ 低架 频率（Hz）"
 msgstr "Channel EQ low shelf frequency (Hz)"
 
-msgid "通道 EQ 四段编辑面"
-msgstr "Channel EQ 4-band editor"
+msgid "通道 EQ 六段编辑面"
+msgstr "Channel EQ 6-band editor"
 
 msgid "通道 EQ 第二中峰 Q"
 msgstr "Channel EQ mid peak 2 Q"
@@ -3867,8 +3867,8 @@ msgstr "Channel EQ high shelf gain (dB)"
 msgid "通道 EQ 高架 频率（Hz）"
 msgstr "Channel EQ high shelf frequency (Hz)"
 
-msgid "通道 EQ：四段增益 / 频率 / Q"
-msgstr "Channel EQ: 4-band gain / frequency / Q"
+msgid "通道 EQ：六段增益 / 频率 / Q"
+msgstr "Channel EQ: 6-band gain / frequency / Q"
 
 msgid "重做 ({0}+Shift+Z / Ctrl+Y)"
 msgstr "Redo ({0}+Shift+Z / Ctrl+Y)"

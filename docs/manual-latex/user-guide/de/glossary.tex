@@ -155,4 +155,6 @@
   \item[MCP-Werkzeugfläche] MCP-Zugang für KI-Agenten; er bedient dasselbe Projekt wie GUI, TUI und CLI. MCP 工具面.
   \item[Diagnosepaket] Gepackte Sammlung von Protokollen und Konfiguration für den Support; nicht zu verwechseln mit der Exportdiagnose. 诊断包.
   \item[Fehlerbehebung] Kapitel, das Probleme über Signalkette, Protokolle und Exportbelege eingrenzt. 故障排查.
+  \item[Plugin-Deaktivierungsliste (plugin disable list)] Die von Hand deaktivierten Plug-ins in der Einstellung \texttt{plugin\_status}, auf Modul- und Klassenebene, Obergrenze 512 Einträge; sie filtert nur die Scan-Liste und berührt nie Plug-ins, die bereits in einem Projekt gebunden sind.
+  \item[Plugin-Fehlerbuch (plugin failure ledger)] Die bei jedem Scan aktualisierte Datei \texttt{plugin-failures.json}, die Fehlerergebnisse und Absturzzähler je Klasse festhält; Fehler werden nur gebucht und deaktivieren oder sperren ein Plug-in nie automatisch.
 \end{description}

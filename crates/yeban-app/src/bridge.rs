@@ -1408,7 +1408,7 @@ pub struct TrackView {
     /// `ExternalInstrument`；效果器不算）。SFZ 报告据此区分“内置乐器发声”
     /// 与“无发声设备”。
     pub has_instrument_device: bool,
-    /// ⭐ T-FIX-2005121：该轨第一台**通道 EQ 设备**的四段真实参数投影。
+    /// ⭐ T-FIX-2005121：该轨第一台**通道 EQ 设备**的六段真实参数投影。
     pub channel_eq: Option<ChannelEqView>,
     /// 通道条上除 EQ 六段之外的参数行（压缩 / 动态 EQ / 滤波 / 宽度；无设备 ⇒ 空行文本）。
     pub channel_strip_params: Vec<ChannelStripParamRow>,
