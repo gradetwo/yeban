@@ -86,8 +86,11 @@ band_y          = row.y + 2 + band_height × band_index    # row.y 为前缀和�
 
 - `42` / `56` 现为默认布局常量（`TRACK_LANE_TOP_PX` / `TRACK_LANE_HEIGHT_PX`）；行几何由投影一次性算出
   （`bridge.rs:1356` 注释「`y` 是**前缀和**（不是乘法）」），`.slint` 侧**零行算术**。
-  判据 ⑨ 把 `"42px + 56px *"` 列入**禁止**字面量（`automation.rs:2462`）——旧 `.slint` 乘法形态已不存在，
-  与 `app-completion` 的音高车道 `14px * lane_index` 不再同源。
+  判据 ⑨ 现为 `elements::tests::lane_element_ids_match_the_slint_template`
+  （`crates/yeban-app/src/elements.rs`），只钉三段字面量模板与 `element_id` 逐字相等；
+  原「`"42px + 56px *"` 列入**禁止**字面量」的断言已随判据迁移**删除**（2026-12-15 复核：
+  全仓无此断言，`arrangement.slint` 亦无该乘法形态）——旧 `.slint` 乘法形态已不存在，
+  与 `app-completion` 的音高车道 `14px * lane_index` 不再同源，但现**无判据**钉住这一点。
 - **只钳像素，不钳值**：模型文档明确"`domain` 不是合法值钳位"（它只是显示域），
   因此值域外的采样点 `value` **原样保留**，只有 `y` 被钉进车道带内（判据 ③ 两侧都断言）。
 - 值域外的值必须被钳进带内的**第二个理由**：0 面积 / 亚像素的元素会被上游裁剪语义过滤掉，
@@ -155,7 +158,11 @@ crates/yeban-app/src/automation.rs:452：  `lane.label_at_cursor_in(project, cur
 2. **`width` / `height` 必须非零**：软件后端的 `draw_path` 先做 `should_draw(几何)`
    （`i-slint-renderer-software-1.18.1/lib.rs` 的 `draw_path`），0 面积元素**不画**。
 3. **`clip: true` 挂在包裹的 `Rectangle` 上**：`clip` 只允许挂在 `Rectangle` / `Path` 上
-   （上游 `passes/clip.rs:41`）；带内的裁剪由包裹元素负责，曲线不会溢到相邻轨道。
+   （上游 `i-slint-compiler` 1.18.1 的 clip pass 对其它元素报
+   "The 'clip' property can only be applied to a Rectangle or a Path for now"；
+   该文件不在本仓，2026-12-15 复核）；现行带内裁剪即泳道 `Rectangle` 的 `clip: true`
+   包裹曲线 `Path`（`crates/yeban-app/ui/arrangement.slint` 的泳道 `for` 块），
+   曲线不会溢到相邻轨道。
 
 元素 ID 由**三段字面量**拼出（`[UI-TEST-001]` §12.2 的模板必须可被文本层对账）：
 
@@ -166,7 +173,7 @@ accessible-id: "track-" + root.automation-lane-track-indexes[lane_index]
 
 它与 `automation::lane_element_id(track_index, target_key)` 拼出的串逐字相同；
 两侧一致性由 `elements::slint_accessible_ids_and_registry_cover_each_other`（双向覆盖）
-与本机文本层判据 `automation::tests::lane_element_ids_match_the_slint_template` 共同钉住。
+与本机文本层判据 `elements::tests::lane_element_ids_match_the_slint_template` 共同钉住（2026-12-15 复核：判据已迁 `elements.rs`）。
 
 **没有碰**：`ui/console/**`、`ui/dialogs/**`、`ui/sidebar.slint`、`ui/status_bar.slint`、
 `ui/transport.slint`、`ui/tokens.slint`（一个令牌都没加）。
@@ -292,7 +299,7 @@ CARGO_MANIFEST_DIR="$WT/crates/yeban-app" rustc --edition 2024 --test -D warning
 | ⑦ | `automation::tests::registry_carries_one_element_per_lane` | ⑦ 注册表与控件树双向一致（未登记 0） | 注册表里 `-automation-…-lane` 条目数 == 泳道数；每条的角色 `image`、`component` 正确、标签与投影**逐字相等**、**不是**动态遮罩区；全部属于 `MODEL_DRIVEN_FAMILIES`（负向断言因此覆盖它们） |
 | ⑦b | `elements::tests::slint_accessible_ids_and_registry_cover_each_other`（既有，本线保持绿） | ⑦ 的**文本层**一半 | `.slint` 的 `["track-", "-automation-", "-lane"]` 模板与注册表条目**互相覆盖** |
 | ⑧ | `automation::tests::drawn_values_come_from_the_model_evaluation_entry` | ⑧ 一个已知 tick 的曲线值 == `automation_value_at` 的返回值 | 每个 `points` tick 的胜者 == `lane.value_at`；每个 `samples` 顶点 == `automation_value_at`（逐位）；`tick = 1920` ⇒ `-24.0`（== 入口）；**`SCurve` 的四分之一点** `250 ⇒ 0.15625` 且与线性插值 `0.25` 相差 `> 0.05`；自适应量程下 `y == (1 − 0.15625) × 带高`；`path_commands` 的顶点数与坐标可逐位复原（`{:.2}` 容差 0.0051） |
-| ⑨ | `automation::tests::lane_element_ids_match_the_slint_template` | （判据的载体） | `.slint` 非注释代码里必须含三段字面量组合、`commands: root.automation-path-commands[lane_index]`、`viewbox-width: parent.width / 1px`、`fit: ImageFit.fill`；`"42px + 56px *"` 列入**禁止**字面量（不得出现） |
+| ⑨ | `elements::tests::lane_element_ids_match_the_slint_template`（原 `automation::tests::`，已迁 `elements.rs`） | （判据的载体） | 现行断言只剩：`.slint` 含三段字面量组合、投影 `element_id` 与模板逐字相等。原 `commands:` / `viewbox-width:` / `fit: ImageFit.fill` 必须含与 `"42px + 56px *"` **禁止**字面量断言已删（2026-12-15 复核） |
 
 ### 5.2 注入 ▸ 变红 ▸ 还原（4 次，全部本机真跑）
 
@@ -537,10 +544,12 @@ docs/ledger/app-automation-ui-notes.md              | 本文件
 | 阶段 | 事实 | 锚点（`ui/arrangement.slint` @ `b14d4435`，2026-12-06 复核重锚；原 @ `b7afe0e`） |
 | --- | --- | --- |
 | T-FIX-714 落地 | 泳道自身拥有覆盖**整条带**的 `TouchArea`，带内单击上报 `automation-lane-click`；空白车道手势里的重复上报被删 | `lane-touch := TouchArea`（`:2586`）、调用点（`:2723`）、714 自己的注释（`:2499`） |
-| T-FIX-968 反转命中层级 | 泳道命中面**只对未被片段覆盖的热区生效**；片段拖动面后声明 ⇒ 命中顺序更高，片段本体点击优先选中 | `:2523` / `:2569` 的 968 注释；判据 `tests/lane_click_layer_guard.rs:148` / `:168` |
+| T-FIX-968 反转命中层级 | 泳道命中面**只对未被片段覆盖的热区生效**；片段拖动面后声明 ⇒ 命中顺序更高，片段本体点击优先选中 | `:2523` / `:2569` 的 968 注释（@ `b14d4435` 快照锚点）；原判据 `lane_click_layer_guard` 已于 `1453fc952` 测试精简中**删除**，现无同名载体（2026-12-15 复核） |
 | T-FIX-975 转交 | 落在片段上的按下不再被泳道吞掉，改为转交给片段拖动；未命中才走泳道手势 | `clip-ulid-at` 回调注释（`:662`） |
 | 修饰键语义 | Ctrl 切曲线（715）、Alt 删既有点（1436）、既有点拖动（1437）、Shift 明确新建（1438） | 回调注释 `:250`–`:257`、手势实现 `:2597` 起 |
 
 因此：若再提"片段覆盖区也产生自动化点"，那是与现行验收（片段本体单击必须选中且不加点）对撞的**新产品裁决**，
-必须先改 `lane_click_layer_guard` 的活窗口判据再动 `arrangement.slint`；把 714 的补丁重贴上去只会让那条验收变红。
+必须先恢复等价的命中层级判据再动 `arrangement.slint`（原 `lane_click_layer_guard` 活窗口判据已于
+`1453fc952` 删除，现行命中层级靠 `lane-touch` 的 `clip-ulid-at` 转交实现、无判据钉住，2026-12-15 复核）；
+把 714 的补丁重贴上去只会让那条验收变红。
 714 回执里留给"另单"的手势冲突（拖拽/框选起点落在可见泳道带内）已由 888 / 975 / 968 / 1436 / 1437 / 1438 做完。

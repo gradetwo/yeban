@@ -1,6 +1,6 @@
 # 音频引擎采样率／缓冲区／设备选择：配置参数与 docs 一致性审计（T-FIX-1571）
 
-> **复核状态（2026-12-15，基线 `a4f0af8a8`）**：D01–D12 中九条已修，余项以审计 T-AUDIT-20261215-R1744-2 为准；已修条目勿重报。
+> **复核状态（2026-12-15，基线 `a4f0af8a8`）**：D01–D12 中九条已修，余项以审计 T-AUDIT-20261215-R1744-2 为准；已修条目勿重报。2026-12-15 另闭合 D03 并更新 §1 参数事实表行号至尖端 `4560a4a37`（T-FIX-2019768）。
 
 - **审计基线**：`495f9102a9b147e8a13491ba856740e61cd60730`（`main`）
 - **审计方式**：`git show <base>:<path>` ＋ `grep -n` 逐参数定位；只读代码、只读文档，**不编译、不改代码**
@@ -17,7 +17,7 @@
 | --- | --- | --- |
 | D01 | **P1** | 传输栏 `BUFFER` 格与无障碍标签声称"点击热切换（64/128/512/2048 smp）／0ms 即时生效"，实现只改显示值并弹吐司，**不触碰引擎**；且 2048 不在模型枚举内，256/1024 缺失 |
 | D02 | **P1** | 架构 §3.5 以 "64 Samples Buffer" 为默认基线，并称"用户可在设置中切换"到 128；产品实际默认 256（模型）／128（处理量子），设置里**没有**缓冲区项 |
-| D03 | **P2** | 架构 `YebanProjectV1` 结构体仍列顶层 `pub pan_law`；代码已删除该顶层字段（唯一来源 `audio_config.pan_law`），并有判据钉死"顶层不得有第二份" |
+| D03 | **P2（已闭合）** | 架构 `YebanProjectV1` 结构体曾列顶层 `pub pan_law`；现架构 `:334` 已声明顶层无此字段（唯一来源 `audio_config.pan_law`），判据引用保留见下 |
 | D04 | **P2** | 架构 §10.2 称实时输入／输出端用 `rubato` 做重采样；实时腿无 `rubato` 依赖，用的是自研多相窗化 sinc；`rubato` 只在离线解码／渲染 |
 | D05 | **P2** | 用户指南 ch11 让用户"先查设备缓冲设置"；产品里没有这个设置项（音频面板只读状态行） |
 | D06 | **P2** | 用户指南只写"工程采样率（Hz）"，未写允许的 5 档；也未写导出／MCP 省略时的回落规则 |
@@ -34,16 +34,16 @@
 
 | 参数 | 唯一来源／定义 | 取值 | 默认 | 消费点 | 文档现状 |
 | --- | --- | --- | --- | --- | --- |
-| `audio_config.sample_rate` | `yeban-model/src/project.rs:203`（枚举）、`:231`（Hz 臂） | `{44100,48000,88200,96000,192000}`，JSON **整数** | `48000`（`project.rs:253-257`） | 设备投影 `yeban-engine/src/device.rs:582-586`；快照 `snapshot.rs:1034`；MCP 渲染回落 `yeban-mcp/src/domain/mod.rs:6193` | 用户指南 ch02 只写"Hz"；架构无枚举；ADR-0049 记为只读 |
-| `audio_config.block_size` | `project.rs:275` | `{64,128,256,512,1024}`，JSON 整数 | `256`（`project.rs:325-329`） | 设备 `BufferSize::Fixed` 请求 `device.rs:585`；快照块长 `snapshot.rs:1034` | 架构只有 HD-28 一行"例如 256"；无枚举、无默认值 |
-| 处理量子（不是设备缓冲） | `yeban-engine/src/block.rs:25` | 固定 `128` | 编译期常量 | 所有弹道／平滑／PDC 的量化分母 | **唯一写对的地方**是架构 `:805` HD-28 行 |
-| `audio_config.bit_depth` | `project.rs:172-181` | `Int16 / Int24 / Float32` | `Float32` | **仅状态栏显示** `yeban-app/src/bridge.rs:4597-4629` | docs 顶层零描述；用户指南只写导出默认 24 |
-| `audio_config.pan_law` | `project.rs:186-201` | `Linear / -3 / -4.5 / -6 dB` | `ConstantPowerMinus3dB` | 快照 `snapshot.rs:1059` | 架构结构体仍把它写成顶层字段（`:306`） |
-| 声道数 | `device.rs:568-576` | 请求 2；协商可分两步接受设备通道数 | 2 | `EngineConfig::from_project` | 无文档 |
-| 采样格式 | `device.rs:1082-1092`、`NegotiatedConfig.sample_format` | 仅 `F32` | — | 协商 | `docs/ledger/audio-latency-notes.md:81` 有，但非规范文档 |
-| 共享模式 | `device.rs:542-556` | `Shared / PreferExclusive / RequireExclusive` | `Shared` | 协商结果恒 `Shared`；`RequireExclusive` 恒报错 | 用户手册 ch11 已覆盖（九语后端边界／无独占开关／协商恒共享）；架构／ADR 级 `ShareMode` 语义规范仍缺 |
-| 输出／输入设备选择 | `yeban-app/src/settings.rs:571,574`（`audio_output_device`／`audio_input_device`） | 设备显示名；`None` = 系统默认 | `None` | `host.rs:7921` `open_device_on`；录音 `record_device.rs:450` | 无规范文档；面板 `ui/dialogs/audio_settings_dialog.slint` 只读状态 |
-| 导出采样率／位深 | 对话框 `host.rs:15047-15082`；CLI `cli.rs:554-566` | 采样率限 5 档或 `auto`；位深 `16/24/32f` | `auto`／`24` | `export_wav.rs:210,224,262` | 用户指南 ch08 写了 auto 与 24；CLI 修饰符未入 docs |
+| `audio_config.sample_rate` | `yeban-model/src/project.rs:141`（枚举）、`:166-175`（Hz 臂） | `{44100,48000,88200,96000,192000}`，JSON **整数** | `48000`（`project.rs:185-190`） | 设备投影 `yeban-engine/src/device.rs:555-562`；快照 `snapshot.rs:611`、投影 `:841` | 用户指南 ch02 只写"Hz"；架构无枚举；ADR-0049 记为只读 |
+| `audio_config.block_size` | `project.rs:207` | `{64,128,256,512,1024}`，JSON 整数 | `256`（`project.rs:252-257`） | 设备 `BufferSize::Fixed` 请求经 `device.rs:558` 投影；快照块长 `snapshot.rs:616` | 架构只有 HD-28 一行"例如 256"；无枚举、无默认值 |
+| 处理量子（不是设备缓冲） | `yeban-engine/src/block.rs:4` | 固定 `128` | 编译期常量 | 所有弹道／平滑／PDC 的量化分母 | **唯一写对的地方**是架构 `:1025` HD-28 行 |
+| `audio_config.bit_depth` | `project.rs:111-119` | `Int16 / Int24 / Float32` | `Float32` | **仅状态栏显示** `yeban-app/src/bridge.rs:6586-6619` | docs 顶层零描述；用户指南只写导出默认 24 |
+| `audio_config.pan_law` | `project.rs:123-136`（枚举）、`:281`（字段） | `Linear / -3 / -4.5 / -6 dB` | `ConstantPowerMinus3dB` | 快照 `snapshot.rs:641`、投影 `:945` | 架构已声明顶层无此字段（`:334`，D03 已闭合） |
+| 声道数 | `device.rs:536`、投影 `:559` | 请求 2；协商可分两步接受设备通道数 | 2 | `EngineConfig::from_project` | 无文档 |
+| 采样格式 | `device.rs:577`、`NegotiatedConfig.sample_format` | 仅 `F32` | — | 协商 | `docs/ledger/audio-latency-notes.md:81` 有，但非规范文档 |
+| 共享模式 | `device.rs:518-531` | `Shared / PreferExclusive / RequireExclusive` | `Shared` | 协商结果恒 `Shared`；`RequireExclusive` 恒报错 | 用户手册 ch11 已覆盖（九语后端边界／无独占开关／协商恒共享）；架构／ADR 级 `ShareMode` 语义规范仍缺 |
+| 输出／输入设备选择 | `yeban-app/src/settings.rs:438,440`（`audio_output_device`／`audio_input_device`） | 设备显示名；`None` = 系统默认 | `None` | `engine_host.rs:2731` `open_device_on`；录音 `record_device.rs:233-238` | 无规范文档；面板 `ui/dialogs/audio_settings_dialog.slint` 只读状态 |
+| 导出采样率／位深 | 对话框 `host/project_io.rs:7889-7892`；CLI `cli.rs:402-406` | 采样率限工程率或 `auto`；位深 `16/24/32f` | `auto`／`24` | `export_wav.rs:283`、`:297` 起 `resolve` | 用户指南 ch08 写了 auto 与 24；CLI 修饰符已登记（D09 已修） |
 
 ## 2. 逐条证据与影响
 
@@ -79,13 +79,13 @@
 
 **影响**：架构读者会以为出厂 64 帧、可升 128；实际默认 256、量子 128、不可调。延迟预算表的数字因此不可用于产品验收。
 
-### D03（P2）架构结构体残留顶层 `pan_law`
+### D03（P2，已闭合）架构结构体残留顶层 `pan_law`
 
-**文档**：`YEBAN_ARCHITECTURE_AND_SYSTEM_DESIGN.md:306` 在 `YebanProjectV1` 里写 `pub pan_law: PanLaw, // 声相衰减律`。
+**原文档问题**：`YEBAN_ARCHITECTURE_AND_SYSTEM_DESIGN.md` 曾在 `YebanProjectV1` 里写顶层 `pub pan_law: PanLaw`。
 
-**代码**：`project.rs:347-356` 的 `ProjectAudioConfig` 才有 `pan_law`；`YebanProjectV1` 只在 `audio_config` 内持有。判据 `project.rs:3279-3281` 断言"顶层不得有第二份 pan_law"。
+**闭合证据（2026-12-15 复核，基线 `4560a4a37`）**：架构 `:334` 现明写"pan_law 位于 audio_config 内，顶层无此字段"；代码侧枚举 `project.rs:123-136`、字段 `project.rs:281`（`ProjectAudioConfig` 内），`YebanProjectV1` 只在 `audio_config` 内持有。原判据引用保留：审计时 `project.rs:3279-3281` 断言"顶层不得有第二份 pan_law"（该行号为审计基线口径）。
 
-**影响**：按架构写解析器／迁移工具的人会去读顶层 `pan_law`，拿到 `null` 后误判"旧工程缺字段"；也违反 `[MODEL-AST-002]` 的唯一来源约定。
+**影响（历史）**：按旧架构写解析器／迁移工具的人会去读顶层 `pan_law`，拿到 `null` 后误判"旧工程缺字段"；也违反 `[MODEL-AST-002]` 的唯一来源约定。
 
 ### D04（P2）实时重采样不是 `rubato`，且采样率范围写窄了
 

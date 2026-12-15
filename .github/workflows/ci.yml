@@ -223,7 +223,7 @@ jobs:
           python3 scripts/docs/mcp_tool_docs.py --check
           python3 scripts/gates/check_effect_param_coverage.py
           python3 scripts/gates/check_frozen_track_entries.py
-          python3 scripts/gates/check_manual_code_refs.py
+          python3 scripts/gates/check_manual_code_refs.py --include-ledger
           python3 scripts/gates/check_manual_plugin_roots.py
           python3 scripts/gates/check_manual_ui_quotes.py
           # 九语 ch03 淡入淡出登记 / ch06 写模式表去重（T-FIX-2019670 接线；两者本机 rc=0）。

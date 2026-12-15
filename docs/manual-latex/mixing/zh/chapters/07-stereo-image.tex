@@ -53,7 +53,7 @@ lane 组 & \texttt{LaneChainDef.pan} & 逐组覆盖；固定 $-3$ dB 律 \\\\
 \end{tikzpicture}
 \end{center}
 
-三层表之外还有两个子层。其一是片段池级声相：同一音频片段的多个摆放共享一份片段 \texttt{pan}，入口是 MCP 的 \texttt{setClipAudioExtras}；实时引擎在监听时施加它（固定 $-3$ dB 律），但离线导出不施加片段声相、只用轨道声相，因此监听与导出的声像可能不一致——这是当前现状，不要靠片段声相做导出定位。其二是 lane 组声相 \texttt{LaneChainDef.pan}：逐件（逐组）覆盖，\texttt{None} 时跟随命中声部的 SFZ 声像求值。片段、lane 与 SFZ 三个子层恒用 $-3$ dB 律，不随工程 \texttt{pan\_law}；工程声相律只影响轨道层。把工程改成 \texttt{Linear} 或 $-6$ dB 后，子层台阶仍是 $3.01$ dB。鼓机逐音色 pan 亦是固定律子层（等功率 $\cos/\sin$ 乘 $\sqrt2$ 归一，见下节），同样不随工程 \texttt{pan\_law}；改 \texttt{pan\_law} 只影响轨道、总线与主总线三层。
+三层表之外还有两个子层。其一是片段池级声相：同一音频片段的多个摆放共享一份片段 \texttt{pan}，入口是 MCP 的 \texttt{setClipAudioExtras}；实时引擎在监听时施加它，离线导出同样施加片段声相（固定 $-3$ dB 律，中心恒等 $(1,1)$），与工程 \texttt{pan\_law} 无关，监听与导出口径一致。其二是 lane 组声相 \texttt{LaneChainDef.pan}：逐件（逐组）覆盖，\texttt{None} 时跟随命中声部的 SFZ 声像求值。片段、lane 与 SFZ 三个子层恒用 $-3$ dB 律，不随工程 \texttt{pan\_law}；工程声相律只影响轨道层。把工程改成 \texttt{Linear} 或 $-6$ dB 后，子层台阶仍是 $3.01$ dB。鼓机逐音色 pan 亦是固定律子层（等功率 $\cos/\sin$ 乘 $\sqrt2$ 归一，见下节），同样不随工程 \texttt{pan\_law}；改 \texttt{pan\_law} 只影响轨道、总线与主总线三层。
 
 \screenshot{mixer-pan-strip}{混音台选中一条轨，声相格显示 C 或 L50/R50；推子与声相值可见。}
 

@@ -101,7 +101,9 @@ gate_docs() {
   # md 回潮「GUI 尚无冻结入口」、GUI id 丢失、detail 文案或九语放行句漏项即红点名。
   run "frozen-track-entries" python3 scripts/gates/check_frozen_track_entries.py
   run "help-entries-reachable" python3 scripts/gates/check_help_entries_reachable.py
-  run "manual-code-refs" python3 scripts/gates/check_manual_code_refs.py
+  # 手册 + 台账代码引用存在性（T-FIX-2019772 扩到 docs/ledger：存量失效引用
+  # 在 ledger_code_ref_exemptions.txt 响亮登记，清单外新红点与失效清单条目都红）。
+  run "manual-code-refs" python3 scripts/gates/check_manual_code_refs.py --include-ledger
   # 九语 ch07 装载根与 host.rs 装载门同一口径（T-FIX-2019725 / 审计 R1738-8 F1）：
   # `.vst3` 门只认 VST3 根，CLAP 根只参与扫描；锚行写回 CLAP 根或门改走扫描全集即红。
   run "manual-plugin-roots" python3 scripts/gates/check_manual_plugin_roots.py

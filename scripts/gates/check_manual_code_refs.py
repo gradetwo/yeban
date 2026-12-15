@@ -2,15 +2,25 @@
 """Check code line-references in the LaTeX manuals for existence.
 
 Usage:
-    python3 scripts/gates/check_manual_code_refs.py [--root .] [--volume user-guide] [--include-md]
+    python3 scripts/gates/check_manual_code_refs.py [--root .] [--volume user-guide] [--include-md] [--include-ledger]
 
 Scans docs/manual-latex for code references of the form
     <path>.rs:<line> / <path>.rs:<a>-<b>
     <path>.slint:<line> / <path>.slint:<a>-<b>
     (also .py / .sh / .toml / .json)
 and verifies each one resolves to a real file and the line range exists.
-Pass --include-md to also scan docs/manual/ (the Markdown manual); by
+Pass --include-md to also scan docs/manual/ (the Markdown manual) and
+--include-ledger to also scan docs/ledger/*.md (the engineering ledgers,
+T-FIX-2019772: three stale references there sat outside every gate); by
 default only the LaTeX manuals are covered.
+
+Ledger exemptions: docs/ledger/*.md are dated engineering snapshots, so
+--include-ledger also reads scripts/gates/ledger_code_ref_exemptions.txt,
+the loud registry of known-stale ledger references (one
+"<ledger-file> <cited-ref>" per line). A broken ledger reference that is
+not registered fails; a registered entry that no longer matches a broken
+reference also fails, so the registry can only shrink. New ledger
+references must resolve; do not add entries to silence fresh drift.
 
 Path resolution (in order):
   1. Repo-root-relative paths (starting with crates/, docs/, scripts/, ui/,
@@ -67,6 +77,23 @@ def anchor_needles(ref_path: str, start: int, end: int) -> tuple[str, ...]:
     return ()
 
 
+_FILE_INDEX: dict[Path, list[Path]] = {}
+_LINE_COUNTS: dict[Path, int] = {}
+
+
+def _search_files(repo: Path) -> list[Path]:
+    """All files under SEARCH_ROOTS, indexed once (ledger scans cite
+    thousands of references; a fresh rglob per reference took minutes)."""
+    if repo not in _FILE_INDEX:
+        files: list[Path] = []
+        for root in SEARCH_ROOTS:
+            base = repo / root
+            if base.is_dir():
+                files.extend(p for p in base.rglob("*") if p.is_file())
+        _FILE_INDEX[repo] = files
+    return _FILE_INDEX[repo]
+
+
 def resolve(repo: Path, ref_path: str) -> tuple[Path | None, str]:
     """Resolve a reference path to a real file. Returns (path, how)."""
     # 1. Repo-root-relative.
@@ -79,12 +106,11 @@ def resolve(repo: Path, ref_path: str) -> tuple[Path | None, str]:
         return cand, "yeban-app/src-relative"
     # 3. Bare filename or suffix match anywhere under SEARCH_ROOTS.
     matches = []
-    for root in SEARCH_ROOTS:
-        for p in (repo / root).rglob("*"):
-            if p.is_file() and p.as_posix().endswith("/" + ref_path):
-                matches.append(p)
-            elif p.is_file() and p.name == ref_path and "/" not in ref_path:
-                matches.append(p)
+    for p in _search_files(repo):
+        if p.as_posix().endswith("/" + ref_path):
+            matches.append(p)
+        elif p.name == ref_path and "/" not in ref_path:
+            matches.append(p)
     matches = sorted(set(matches))
     if len(matches) == 1:
         return matches[0], "basename/suffix"
@@ -95,8 +121,10 @@ def resolve(repo: Path, ref_path: str) -> tuple[Path | None, str]:
 
 
 def line_count(path: Path) -> int:
-    with open(path, encoding="utf-8", errors="replace") as f:
-        return sum(1 for _ in f)
+    if path not in _LINE_COUNTS:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            _LINE_COUNTS[path] = sum(1 for _ in f)
+    return _LINE_COUNTS[path]
 
 
 def main() -> int:
@@ -105,6 +133,11 @@ def main() -> int:
     ap.add_argument("--volume", default=None, help="only scan one manual-latex volume")
     ap.add_argument("--include-md", action="store_true",
                     help="also scan docs/manual/ (Markdown manual)")
+    ap.add_argument("--include-ledger", action="store_true",
+                    help="also scan docs/ledger/ (engineering ledgers)")
+    ap.add_argument("--ledger-exemptions",
+                    default="scripts/gates/ledger_code_ref_exemptions.txt",
+                    help="registry of known-stale ledger references")
     ap.add_argument("--self-test", action="store_true",
                     help="red-control: corrupt one anchor and assert this gate fails")
     args = ap.parse_args()
@@ -114,6 +147,8 @@ def main() -> int:
     roots = [manual / args.volume] if args.volume else [manual]
     if args.include_md:
         roots.append(repo / "docs" / "manual")
+    if args.include_ledger:
+        roots.append(repo / "docs" / "ledger")
 
     if args.self_test:
         ANCHOR_NEEDLES[("host/exports_library.rs", 6217, 6243)] = (
@@ -121,6 +156,25 @@ def main() -> int:
         )
         print("self-test: poisoned one anchor needle, expecting FAIL")
     failures: list[str] = []
+    exemptions: dict[tuple[str, str], int] = {}
+    if args.include_ledger:
+        manifest = repo / args.ledger_exemptions
+        if not manifest.is_file():
+            failures.append(f"ledger exemptions registry missing: {manifest}")
+        else:
+            for raw in manifest.read_text(encoding="utf-8").splitlines():
+                line = raw.strip()
+                if not line or line.startswith("#"):
+                    continue
+                parts = line.split()
+                if len(parts) != 2:
+                    failures.append(f"malformed exemption line: {raw!r}")
+                    continue
+                key = (parts[0], parts[1])
+                if key in exemptions:
+                    failures.append(f"duplicate exemption: {line}")
+                exemptions[key] = 0
+    exempted = 0
     total = 0
     checked_files = 0
     for scan_root in roots:
@@ -144,7 +198,13 @@ def main() -> int:
                     ref_path, start, end = m.group(1), int(m.group(2)), m.group(3)
                     end = int(end) if end else start
                     target, how = resolve(repo, ref_path)
+                    cited = f"{ref_path}:{start}" + (f"-{end}" if end != start else "")
+                    is_ledger = rel.startswith("docs/ledger/")
                     if target is None:
+                        if is_ledger and (rel, cited) in exemptions:
+                            exemptions[(rel, cited)] += 1
+                            exempted += 1
+                            continue
                         failures.append(
                             f"{rel}:{lineno}: {ref_path}:{start}"
                             + (f"-{end}" if end != start else "")
@@ -153,6 +213,10 @@ def main() -> int:
                         continue
                     n = line_count(target)
                     if start < 1 or end > n or start > end:
+                        if is_ledger and (rel, cited) in exemptions:
+                            exemptions[(rel, cited)] += 1
+                            exempted += 1
+                            continue
                         failures.append(
                             f"{rel}:{lineno}: {ref_path}:{start}"
                             + (f"-{end}" if end != start else "")
@@ -172,11 +236,20 @@ def main() -> int:
                                 + (f"-{end}" if end != start else "")
                                 + f" -> cited lines contain none of {needles}"
                             )
+    for (rel, cited), used in sorted(exemptions.items()):
+        if used == 0:
+            failures.append(
+                f"stale exemption (no longer a broken reference, remove it): "
+                f"{rel} {cited}"
+            )
+    if exempted:
+        print(f"ledger exemptions applied: {exempted} known-stale reference(s) "
+              f"registered in {args.ledger_exemptions}")
     if checked_files == 0 or total == 0:
         failures.append(
-            f"zero scan: checked {checked_files} manual files, {total} code references"
+            f"zero scan: checked {checked_files} files, {total} code references"
         )
-    print(f"checked {checked_files} manual files, {total} code references")
+    print(f"checked {checked_files} files, {total} code references")
     if failures:
         print(f"FAIL: {len(failures)} broken code reference(s):")
         for f in failures:
