@@ -974,17 +974,31 @@ pub struct InputContext {
     composing: bool,
 }
 
-/// 文本焦点下仍需交给宿主的组合键（T-FIX-2015964）。
-fn text_input_global_shortcut(key: LogicalKey, modifiers: Modifiers) -> bool {
+/// 文本焦点下**仍归文本控件或应用收尾**的键（T-FIX-2015964 / T-FIX-2019625 F6）。
+///
+/// 返回 `true` ⇒ `PassThrough`（文本框自己消费，或应用层的面板/对话框收尾）；
+/// 返回 `false` ⇒ 带命令修饰的全局组合，一律 [`Resolution::ConsumedByIme`] 吞掉，
+/// 绝不冒泡成 DAW 快捷键 —— 这就是 `cli.rs` 策略表「文本输入 + IME 合成态所有键
+/// ConsumedByIme」的实现。此前本函数反过来只放行 c/v/x/a/z/y，其余命令键仍走全局表，
+/// 于是搜索框聚焦时 `Ctrl+S` 会保存工程、`Ctrl+N` 会弹新建工程框（2019556 F6 真机实测）。
+fn text_input_passes_through(key: LogicalKey, modifiers: Modifiers) -> bool {
     use LogicalKey as Key;
+    // `Escape` 由调用方跳过本函数（要落到全局表解析成 `Action::Cancel`）。
     if key == Key::Escape {
-        return true;
+        return false;
     }
     if matches!(
         key,
-        Key::UpArrow | Key::DownArrow | Key::LeftArrow | Key::RightArrow
+        Key::UpArrow
+            | Key::DownArrow
+            | Key::LeftArrow
+            | Key::RightArrow
+            | Key::Backspace
+            | Key::Delete
+            | Key::Enter
+            | Key::Tab
     ) {
-        return false;
+        return true;
     }
     // AltGr 在 Windows 与多数欧洲布局上被合成为 `Ctrl+Alt`（T-FIX-2019299 F2）：
     // 文本焦点下整组必须放行给文本输入。此前它先被本门放行、再落进全局键判定 ——
@@ -993,16 +1007,17 @@ fn text_input_global_shortcut(key: LogicalKey, modifiers: Modifiers) -> bool {
     // 宿主侧无法把 AltGr 与本应用显式登记的 `Ctrl+Alt` 组合区分开，收紧只落在确实
     // 会丢掉字符的文本焦点上。
     if modifiers.ctrl && modifiers.alt {
-        return false;
+        return true;
     }
     if modifiers.command()
         && !modifiers.alt
         && let Key::Character(ch) = key
         && matches!(ch, 'c' | 'v' | 'x' | 'a' | 'z' | 'y')
     {
-        return false;
+        return true;
     }
-    modifiers.command() || modifiers.alt
+    // 无命令修饰（含纯 Shift 组合）⇒ 普通打字，归文本框。
+    !(modifiers.command() || modifiers.alt)
 }
 
 impl InputContext {
@@ -1076,12 +1091,16 @@ impl InputContext {
             if self.composing {
                 return Resolution::ConsumedByIme;
             }
-            // 文本焦点不能吞掉应用级组合键：浏览器搜索框聚焦后，此前所有
-            // Cmd/Ctrl 快捷键都被这里直接 PassThrough，同键无法关闭、Esc 无法退出。
-            // 只放行“不会用来编辑文本”的组合键；C/V/X/A/Z/Y 与方向键仍归文本框，
-            // 保证输入、撤销、全选、光标移动不被宿主抢走。
-            if !text_input_global_shortcut(key, modifiers) {
-                return Resolution::PassThrough;
+            // T-FIX-2019625 F6：文本焦点下**全局命令一律吞掉**（策略表口径），
+            // 只把打字键、方向键、C/V/X/A/Z/Y、AltGr 与 `Escape` 留给文本框/应用收尾。
+            // 否则搜索框聚焦时 `Ctrl+S` 会保存工程、`Ctrl+N` 会弹新建工程框。
+            // `Escape` 不拦：它要继续落到全局表解析成 `Action::Cancel`，
+            // 把命令面板/对话框收掉（`escape_from_search_reaches_cancel`）。
+            if key != Key::Escape {
+                if text_input_passes_through(key, modifiers) {
+                    return Resolution::PassThrough;
+                }
+                return Resolution::ConsumedByIme;
             }
         }
 
@@ -1388,21 +1407,19 @@ mod ctrl_s_resolution_tests {
     }
 
     #[test]
-    fn text_input_focus_plain_ctrl_s_reaches_save() {
-        // T-FIX-2015964 后，文本焦点下全局组合键交宿主：普通 Ctrl+S
-        // 不再透传给文本控件，与 Ctrl+Shift+S 一样命中保存。
+    fn text_input_focus_ctrl_s_is_consumed_not_saved() {
+        // T-FIX-2019625 F6：文本焦点下全局命令一律吞掉（策略表口径）。
+        // 旧行为（T-FIX-2015964）把 Ctrl+S / Ctrl+Shift+S 交宿主，导致
+        // 搜索框聚焦时按 Ctrl+S 直接保存工程 —— 已按真机实测纠正。
         let mut ctx = InputContext::new();
         ctx.set_focus(Focus::TextInput);
         let key = LogicalKey::from_text("s").expect("s 必须是可打印字符");
         assert_eq!(
             ctx.resolve_logical(key, Modifiers::command_key()),
-            Resolution::Action(Action::SaveProject)
+            Resolution::ConsumedByIme
         );
         let mods = Modifiers::command_shift();
-        assert_eq!(
-            ctx.resolve_logical(key, mods),
-            Resolution::Action(Action::SaveProjectAs)
-        );
+        assert_eq!(ctx.resolve_logical(key, mods), Resolution::ConsumedByIme);
     }
 }
 
@@ -1513,11 +1530,21 @@ mod text_focus_shortcut_tests {
     }
 
     #[test]
-    fn browser_toggle_survives_search_focus() {
-        assert_eq!(
-            text_focus().resolve_logical(LogicalKey::Character('b'), Modifiers::command_shift()),
-            Resolution::Action(Action::ToggleBrowser)
-        );
+    fn global_commands_are_consumed_in_search_focus() {
+        // T-FIX-2019625 F6（2019556 真机实测）：搜索框聚焦时 `Ctrl+S` 不许保存、
+        // `Ctrl+N` 不许弹新建工程框、`Ctrl+Shift+B` 不许切浏览器栏 —— 与策略表
+        // 「文本输入 + IME 合成态所有键 ConsumedByIme」一致。
+        for (key, modifiers) in [
+            (LogicalKey::Character('s'), mods(true, false, false, false)),
+            (LogicalKey::Character('n'), mods(true, false, false, false)),
+            (LogicalKey::Character('b'), mods(true, true, false, false)),
+        ] {
+            assert_eq!(
+                text_focus().resolve_logical(key, modifiers),
+                Resolution::ConsumedByIme,
+                "key={key:?} {modifiers:?}"
+            );
+        }
     }
 
     #[test]
@@ -1785,9 +1812,11 @@ mod command_platform_exclusive_tests {
                 "text focus other-platform key + {ch} 必须透传"
             );
         }
+        // T-FIX-2019625 F6：本平台命令键的**非编辑类**组合（保存）也不再交宿主，
+        // 文本焦点下一律 ConsumedByIme。
         assert_eq!(
             ctx.resolve_logical(LogicalKey::Character('s'), Modifiers::command_key()),
-            Resolution::Action(Action::SaveProject)
+            Resolution::ConsumedByIme
         );
         assert_eq!(
             ctx.resolve_logical(LogicalKey::Character('v'), Modifiers::command_key()),

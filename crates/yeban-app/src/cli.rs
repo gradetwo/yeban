@@ -4976,7 +4976,8 @@ fn shortcut_label_for_platform(label: &str) -> String {
 pub fn shortcut_lines() -> Vec<String> {
     let mut lines = vec![
         "# 快捷键策略表 (yeban-app scaffold)".to_owned(),
-        "# 第三列是 [UI-A11Y-002] 的核心: 合成态下所有键（含 F5/F6）都必须被输入法吞掉".to_owned(),
+        "# 第三列是 [UI-A11Y-002] 的核心: 文本输入态（含 IME 合成）下的全局命令一律 ConsumedByIme".to_owned(),
+        "#   例外只有打字键、方向键/退格/删除/回车/Tab、C/V/X/A/Z/Y 与 AltGr(文本编辑)，以及 Escape(落 Action::Cancel 关面板)".to_owned(),
         format!(
             "# {UNIMPLEMENTED_MARKER} = 键已绑定、解析得出动作, 但宿主尚无落地实现 (按下被 reject, 不是键坏了)"
         ),
@@ -5047,8 +5048,8 @@ pub fn shortcut_lines() -> Vec<String> {
         Resolution::PassThrough
     ));
     lines.push(
-        "#   两列印的是**解析表**的判定；界面层在合成态会先 return accept（ImeState.composing）\
-         ⇒ 实际效果与第三列的 ConsumedByIme 一致：按下没反应。"
+        "#   两列印的是**解析表**的判定；界面层在合成态会先 return accept（ImeState.composing），\
+         文本焦点下非编辑类命令键也解析成 ConsumedByIme ⇒ 按下没反应（T-FIX-2019625 F6）。"
             .to_owned(),
     );
     lines.push(
@@ -6996,8 +6997,8 @@ mod t2019226_tests {
                 );
             }
         }
-        // 文本焦点：裸 F5 透传给文本控件，命令键+F5 穿过文本门仍切视图
-        // （T-FIX-2019468 平台二选一后以规范命令键构造）。
+        // 文本焦点：裸 F5 透传给文本控件；命令键+F5 属全局命令，
+        // T-FIX-2019625 F6 后一律 ConsumedByIme（不再穿门切视图）。
         let mut text = InputContext::new();
         text.set_focus(Focus::TextInput);
         assert_eq!(
@@ -7006,7 +7007,7 @@ mod t2019226_tests {
         );
         assert_eq!(
             text.resolve(PhysicalKey::F5, Modifiers::command_key()),
-            Resolution::Action(Action::ShowView(View::Session))
+            Resolution::ConsumedByIme
         );
     }
 
