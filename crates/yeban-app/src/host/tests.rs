@@ -1431,3 +1431,40 @@ mod overlay_panel_exclusion_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod cancel_dialog_close_tests {
+    //! T-FIX-2019886：Esc（`Action::Cancel`）链覆盖六个模态对话框
+    //! （人性化 / drum-pattern / 声音库 / 音频设置 / OTCP / 相位对齐）
+    //! 的关闭入口，单定义 helper 在手势收尾之前调用；去掉任一入口
+    //! 本判据须红。静态源断言（本机内存门禁不编译 yeban-app 测试
+    //! 目标，CI 跑）：`cargo test -p yeban-app --lib cancel_dialog_close`。
+
+    #[test]
+    fn cancel_chain_closes_six_dialogs_before_gesture_tail() {
+        let helper = include_str!("mod.rs");
+        assert_eq!(
+            helper.matches("fn close_dialog_on_cancel").count(),
+            1,
+            "dialog Esc close must have a single definition"
+        );
+        for entry in [
+            "if ui.get_humanize_open() {\n        ui.invoke_close_humanize();",
+            "if ui.get_drum_pattern_open() {\n        ui.invoke_close_drum_pattern();",
+            "if ui.get_sound_library_open() {\n        ui.invoke_close_sound_library();",
+            "if ui.get_audio_settings_open() {\n        ui.invoke_close_audio_settings();",
+            "if ui.get_otcp_open() {\n        ui.invoke_close_otcp();",
+            "if ui.get_phase_align_open() {\n        ui.invoke_close_phase_align();",
+        ] {
+            assert!(helper.contains(entry), "helper must cover {entry}");
+        }
+        let chain = include_str!("exports_library.rs");
+        let call = chain
+            .find("if close_dialog_on_cancel(ui)")
+            .expect("Cancel chain must call the dialog close helper");
+        let gesture = chain
+            .find("let height = cancel_track_height_drag(ui, undo);")
+            .expect("gesture tail must exist");
+        assert!(call < gesture, "dialog close must precede the gesture tail");
+    }
+}

@@ -946,6 +946,39 @@ pub(super) fn close_other_overlay_panels(ui: &MainWindow, keep: OverlayPanel) {
     }
 }
 
+/// Esc（`Action::Cancel`）关闭六个模态对话框的**唯一**入口
+/// （T-FIX-2019886）：人性化 / drum-pattern / 声音库 / 音频设置 /
+/// OTCP / 相位对齐，顺序与 app.slint 根 Esc 链一致，关闭走各对话框
+/// 自己的 close 回调（宿主清理不绕过）。命中任一即关并返回 true，
+/// 调用方在手势收尾之前调用，模态对话框优先于画布手势。
+pub(super) fn close_dialog_on_cancel(ui: &MainWindow) -> bool {
+    if ui.get_humanize_open() {
+        ui.invoke_close_humanize();
+        return true;
+    }
+    if ui.get_drum_pattern_open() {
+        ui.invoke_close_drum_pattern();
+        return true;
+    }
+    if ui.get_sound_library_open() {
+        ui.invoke_close_sound_library();
+        return true;
+    }
+    if ui.get_audio_settings_open() {
+        ui.invoke_close_audio_settings();
+        return true;
+    }
+    if ui.get_otcp_open() {
+        ui.invoke_close_otcp();
+        return true;
+    }
+    if ui.get_phase_align_open() {
+        ui.invoke_close_phase_align();
+        return true;
+    }
+    false
+}
+
 /// 卷帘当前纵向音高窗口（**唯一**口径）。
 fn roll_visible_pitch_window(ui: &MainWindow) -> (u8, u8) {
     crate::bridge::visible_pitch_range_for(roll_base_pitch(ui), ROLL_LANE_COUNT)

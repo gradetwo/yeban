@@ -9222,6 +9222,9 @@ pub(super) fn apply_action(
                 ui.invoke_close_export_wav();
                 return true;
             }
+            if close_dialog_on_cancel(ui) {
+                return true;
+            }
             if ui.get_song_overview_fullscreen() {
                 ui.invoke_song_overview_toggle_fullscreen();
                 return true;
