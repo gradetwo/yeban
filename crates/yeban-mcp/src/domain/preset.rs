@@ -42,7 +42,7 @@ fn embedded_declared_samples(instrument_sfz: &str) -> Option<&'static [String]> 
 }
 
 /// 工厂预制登记：标识 → 仓库 `assets/presets/` 里的 JSON（编译期内嵌，全量 40 件）。
-const FACTORY_PRESETS: [(&str, &str); 121] = [
+const FACTORY_PRESETS: [(&str, &str); 139] = [
     // 18 件内置零下载音源（PolySynth x9 + Modal x5 + DrumMachine x4）
     (
         "sys:yeban-synth:warm-analog-pad",
@@ -530,6 +530,78 @@ const FACTORY_PRESETS: [(&str, &str); 121] = [
     (
         "sys:yeban-synth:warm-string-machine",
         include_str!("../../../../assets/presets/synth-warm-string-machine.json"),
+    ),
+    (
+        "sys:yeban-synth:minimoog-mono-lead",
+        include_str!("../../../../assets/presets/synth-minimoog-mono-lead.json"),
+    ),
+    (
+        "sys:yeban-synth:cs80-blade-brass",
+        include_str!("../../../../assets/presets/synth-cs80-blade-brass.json"),
+    ),
+    (
+        "sys:yeban-synth:juno-sub-bass",
+        include_str!("../../../../assets/presets/synth-juno-sub-bass.json"),
+    ),
+    (
+        "sys:yeban-synth:house-m1-organ-bass",
+        include_str!("../../../../assets/presets/synth-house-m1-organ-bass.json"),
+    ),
+    (
+        "sys:yeban-synth:rave-hoover-lead",
+        include_str!("../../../../assets/presets/synth-rave-hoover-lead.json"),
+    ),
+    (
+        "sys:yeban-synth:cyberpunk-arp-bass",
+        include_str!("../../../../assets/presets/synth-cyberpunk-arp-bass.json"),
+    ),
+    (
+        "sys:yeban-synth:lo-fi-tape-keys",
+        include_str!("../../../../assets/presets/synth-lo-fi-tape-keys.json"),
+    ),
+    (
+        "sys:yeban-synth:future-bass-supersaw",
+        include_str!("../../../../assets/presets/synth-future-bass-supersaw.json"),
+    ),
+    (
+        "sys:yeban-drums:drums-linndrum-80s",
+        include_str!("../../../../assets/presets/drums-linndrum-80s.json"),
+    ),
+    (
+        "sys:yeban-drums:drums-707-house",
+        include_str!("../../../../assets/presets/drums-707-house.json"),
+    ),
+    (
+        "sys:yeban-drums:drums-cr78-vintage",
+        include_str!("../../../../assets/presets/drums-cr78-vintage.json"),
+    ),
+    (
+        "sys:yeban-drums:drums-dnb-break",
+        include_str!("../../../../assets/presets/drums-dnb-break.json"),
+    ),
+    (
+        "sys:yeban-drums:drums-afrobeats-warm",
+        include_str!("../../../../assets/presets/drums-afrobeats-warm.json"),
+    ),
+    (
+        "sys:yeban-modal:guzheng-silk-pluck",
+        include_str!("../../../../assets/presets/modal-guzheng-silk-pluck.json"),
+    ),
+    (
+        "sys:yeban-modal:pipa-crisp-pluck",
+        include_str!("../../../../assets/presets/modal-pipa-crisp-pluck.json"),
+    ),
+    (
+        "sys:yeban-modal:vibraphone-jazz-warm",
+        include_str!("../../../../assets/presets/modal-vibraphone-jazz-warm.json"),
+    ),
+    (
+        "sys:yeban-modal:celesta-music-box",
+        include_str!("../../../../assets/presets/modal-celesta-music-box.json"),
+    ),
+    (
+        "sys:yeban-modal:steel-pan-island",
+        include_str!("../../../../assets/presets/modal-steel-pan-island.json"),
     ),
 ];
 
@@ -2723,7 +2795,7 @@ mod tests {
     #[test]
     fn all_40_factory_presets_parse_and_match_registry() {
         use std::collections::BTreeSet;
-        assert_eq!(FACTORY_PRESETS.len(), 121, "expected 121 factory presets");
+        assert_eq!(FACTORY_PRESETS.len(), 139, "expected 139 factory presets");
         let expected: BTreeSet<&str> = yeban_model::preset::FACTORY_PRESET_IDS
             .iter()
             .copied()
@@ -2783,8 +2855,8 @@ mod tests {
             }
         }
         assert_eq!(
-            internal_count, 64,
-            "expected 64 zero-download internal presets"
+            internal_count, 82,
+            "expected 82 zero-download internal presets"
         );
         assert_eq!(sfz_count, 57, "expected 57 SFZ presets");
         let actual: BTreeSet<&str> = seen.iter().map(|s| s.as_str()).collect();

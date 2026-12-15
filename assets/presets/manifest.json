@@ -1255,8 +1255,8 @@
   "files": [
     {
       "path": "README.md",
-      "sha256": "e2d29c3fb42a1b2481ef1309715610c111c847d7d5d367f65cf7141c710671d9",
-      "size_bytes": 4659
+      "sha256": "3e7a576140af9ff2eceb88ece434184a075e173e47f6edc7012b22931c77fbed",
+      "size_bytes": 5143
     },
     {
       "path": "accordion-warm-room.json",
@@ -1344,6 +1344,11 @@
       "size_bytes": 1954
     },
     {
+      "path": "drums-707-house.json",
+      "sha256": "b36b7c60b8e4fef711b299022131660b35be5f0b86d16afa1b1dd73ed685b383",
+      "size_bytes": 5890
+    },
+    {
       "path": "drums-808-boombap.json",
       "sha256": "57be49b195e4cce0ad3c437fc84d9aa39b23968f61ce541511bb094b601572ca",
       "size_bytes": 5892
@@ -1402,6 +1407,26 @@
       "path": "drums-909-ukg.json",
       "sha256": "7961ab8c48e27790d2abc30dd71a76cf0f7c9c5a6b510467ece5eccbe3588aa6",
       "size_bytes": 5727
+    },
+    {
+      "path": "drums-afrobeats-warm.json",
+      "sha256": "242e538b5d944fd11398926f2ad0ec7b996832c8336eae299a4162bea302a5cd",
+      "size_bytes": 6218
+    },
+    {
+      "path": "drums-cr78-vintage.json",
+      "sha256": "07e8a5ad9917bc6970c4970e70f3e43a80321ce60a247eaa8a42738dee0aa668",
+      "size_bytes": 5968
+    },
+    {
+      "path": "drums-dnb-break.json",
+      "sha256": "a1cb852e8ee108ddc39a13e6c9e4ff1d1a8e9fa25521697b3fd36c9ab594bb5c",
+      "size_bytes": 5642
+    },
+    {
+      "path": "drums-linndrum-80s.json",
+      "sha256": "e5498e6766aa2580e9da5ab07ac6b4dbba388eec4fc5d6f62d33a7d256be8f0a",
+      "size_bytes": 5962
     },
     {
       "path": "drums-lofi-dusty.json",
@@ -1519,6 +1544,11 @@
       "size_bytes": 3042
     },
     {
+      "path": "modal-celesta-music-box.json",
+      "sha256": "5eebf3c16a3c652ecbef60155028e68e7046bef24fed5da885afe3d57f0dbf9d",
+      "size_bytes": 3019
+    },
+    {
       "path": "modal-concert-timpani.json",
       "sha256": "2d0c9b2a7a3afd25532015730dc61a4f7e99f107d1597727455c497ce439408b",
       "size_bytes": 2988
@@ -1549,6 +1579,11 @@
       "size_bytes": 3096
     },
     {
+      "path": "modal-guzheng-silk-pluck.json",
+      "sha256": "01b0f58099629a28401c9d538e833e49ce3a3a560134fd4e591f66469017862a",
+      "size_bytes": 3104
+    },
+    {
       "path": "modal-kalimba-warm-tine.json",
       "sha256": "d26e52b61bed20c7c3eb3766647d1cc811f446e9b6383356266636a7bc8fcbe6",
       "size_bytes": 3028
@@ -1564,6 +1599,11 @@
       "size_bytes": 2930
     },
     {
+      "path": "modal-pipa-crisp-pluck.json",
+      "sha256": "65c6a07cc37b687a92dbb50bd7d1bd6f474e8a348a60d8d060adf615cab5184d",
+      "size_bytes": 3016
+    },
+    {
       "path": "modal-pluck-harp.json",
       "sha256": "6a27a2d8d5bba4d7061a6d417948b765caa59b4b4cf5ecbac21c69bb6d150e53",
       "size_bytes": 2971
@@ -1574,9 +1614,19 @@
       "size_bytes": 2983
     },
     {
+      "path": "modal-steel-pan-island.json",
+      "sha256": "1763befb90d5a0a6cfb03650360672e5c1d20f191dc31ef9ee8bccdb33ee868f",
+      "size_bytes": 3143
+    },
+    {
       "path": "modal-upright-plucked-bass.json",
       "sha256": "cf012311b0fa999f9424e7df8630acb8c32b199ff3418d9136edd3ef8d302cb1",
       "size_bytes": 2917
+    },
+    {
+      "path": "modal-vibraphone-jazz-warm.json",
+      "sha256": "8c354a1dd5768ec9ccb2a03aaaa50e043b1bc0b58b79f6b5a9dd79bd3893bb0b",
+      "size_bytes": 3018
     },
     {
       "path": "pastabass-disco-bright.json",
@@ -1679,6 +1729,16 @@
       "size_bytes": 3674
     },
     {
+      "path": "synth-cs80-blade-brass.json",
+      "sha256": "dd67f0c8151fc3998d82c2c3b1aaebdcd734829541f1d9363a06b25ea4ddc1bc",
+      "size_bytes": 3761
+    },
+    {
+      "path": "synth-cyberpunk-arp-bass.json",
+      "sha256": "853b45035565799745456404b106936710527aa7b995f31c06360330feda691f",
+      "size_bytes": 3687
+    },
+    {
       "path": "synth-dream-shoegaze-pad.json",
       "sha256": "37c14f0b668ccfe406c992f7ba2c8906800dac9132275dfddd6caa81316c2069",
       "size_bytes": 3796
@@ -1734,6 +1794,11 @@
       "size_bytes": 3663
     },
     {
+      "path": "synth-future-bass-supersaw.json",
+      "sha256": "0fc7e402abc026a577c3ac0da2d333ebd4611173f147878405d01e279f7d5402",
+      "size_bytes": 3695
+    },
+    {
       "path": "synth-glass-pluck.json",
       "sha256": "c8654532e01b1ec298214000f4566605cbede15e66ab3da7b9317e5e39efb9d3",
       "size_bytes": 3739
@@ -1749,6 +1814,11 @@
       "size_bytes": 3857
     },
     {
+      "path": "synth-house-m1-organ-bass.json",
+      "sha256": "c3308c336e9d704bf9d73d30e320f8fe80f8bd8bb330413212fc977eadec67ca",
+      "size_bytes": 3681
+    },
+    {
       "path": "synth-juno-106-pad.json",
       "sha256": "4286c1fdc5444562404455886194cea9ac9e60a8f70625132b965b859fcd7bdc",
       "size_bytes": 3755
@@ -1759,9 +1829,24 @@
       "size_bytes": 3674
     },
     {
+      "path": "synth-juno-sub-bass.json",
+      "sha256": "616098a207567fa9a55bb3fc20eb0d45dffd7dad0684a34be8a19982a877e4c1",
+      "size_bytes": 3677
+    },
+    {
+      "path": "synth-lo-fi-tape-keys.json",
+      "sha256": "e3bc5e3140fe924d5c3477ecbc5f6b9560042d247bfd7c29aa1a250b9355863d",
+      "size_bytes": 3799
+    },
+    {
       "path": "synth-lofi-rhodes.json",
       "sha256": "daba65f568993a8f832c6eb7eaecb719dc9706c0019a7c8d76b544cc0928744e",
       "size_bytes": 3665
+    },
+    {
+      "path": "synth-minimoog-mono-lead.json",
+      "sha256": "81d81d644e2148919e9af7d7bc9186f6ea5e667371446c755a5813b197e99edf",
+      "size_bytes": 3798
     },
     {
       "path": "synth-moog-funk-bass.json",
@@ -1777,6 +1862,11 @@
       "path": "synth-prophet-poly-keys.json",
       "sha256": "f1a1991d3c7867b68f85fcb3653b4497e47463fa3f39e8732d7987659e9bb16e",
       "size_bytes": 3683
+    },
+    {
+      "path": "synth-rave-hoover-lead.json",
+      "sha256": "ca1250cc8048911692c7c0e6f487c8bb1de9bd2d27baa85a00ad19f018391568",
+      "size_bytes": 3677
     },
     {
       "path": "synth-reese-bass.json",

@@ -1,0 +1,311 @@
+{
+  "format": 1,
+  "id": "sys:yeban-drums:drums-afrobeats-warm",
+  "name": "Afrobeats Warm Groove",
+  "instrument": "yeban-drums",
+  "instrument_sfz": "",
+  "scope": "instrument",
+  "author": "Yeban factory",
+  "version": "1.1.0",
+  "strip": {
+    "input_gain_db": 0.0,
+    "hpf": {
+      "freq_hz": 32.0
+    },
+    "eq_enabled": true,
+    "eq": {
+      "low_gain": 2.2,
+      "low_freq": 68.0,
+      "mid_gain": 1.2,
+      "mid_freq": 1400.0,
+      "mid_q": 0.95,
+      "high_gain": 1.0,
+      "high_freq": 8500.0
+    },
+    "filter_enabled": false,
+    "filter": {
+      "cutoff_hz": 20000.0,
+      "resonance": 0.0,
+      "drive": 0.0
+    },
+    "compressor_enabled": true,
+    "compressor": {
+      "threshold_db": -16.0,
+      "ratio": 2.8,
+      "knee_db": 6.0,
+      "detector_s": 0.005,
+      "attack_s": 0.01,
+      "release_s": 0.11,
+      "makeup_db": 0.7
+    },
+    "dyn_eq": {
+      "freq_hz": 280.0,
+      "threshold_db": -24.0,
+      "max_cut_db": 0.0,
+      "q": 1.2,
+      "ratio": 3.0
+    },
+    "width": 1.18,
+    "ms_mid_gain_db": 0.0,
+    "ms_mid_freq_hz": 2000.0,
+    "mono_below_hz": 130.0,
+    "output_gain_db": 0.6
+  },
+  "mix": {
+    "fader_db": 0.0,
+    "pan": 0.0
+  },
+  "sends": [],
+  "macros": [
+    {
+      "name": "木质边击",
+      "value": 0.5,
+      "mappings": []
+    },
+    {
+      "name": "温暖律动",
+      "value": 0.5,
+      "mappings": []
+    }
+  ],
+  "saturation": {
+    "drive": 0.18,
+    "mix": 0.35,
+    "trim_db": -0.5,
+    "hf_hz": 9500.0,
+    "asym": 0.08
+  },
+  "reverb": {
+    "reverb_size": 0.48,
+    "reverb_damp": 0.44,
+    "reverb_wet": 0.14,
+    "reverb_predelay_s": 0.014,
+    "reverb_kind": 0.0,
+    "reverb_decay_s": 1.1,
+    "reverb_duck": 0.24
+  },
+  "devices": [
+    {
+      "id": "01JFC2DRM00000000000000013",
+      "name": "Afrobeats Warm Groove",
+      "kind": "InternalInstrument",
+      "bypassed": false,
+      "params": [
+        {
+          "name": "kick_note",
+          "value": 36.0
+        },
+        {
+          "name": "snare_note",
+          "value": 38.0
+        },
+        {
+          "name": "closed_hat_note",
+          "value": 42.0
+        },
+        {
+          "name": "open_hat_note",
+          "value": 46.0
+        },
+        {
+          "name": "clap_note",
+          "value": 39.0
+        },
+        {
+          "name": "rim_note",
+          "value": 37.0
+        },
+        {
+          "name": "tom_low_note",
+          "value": 43.0
+        },
+        {
+          "name": "tom_mid_note",
+          "value": 45.0
+        },
+        {
+          "name": "tom_high_note",
+          "value": 48.0
+        },
+        {
+          "name": "crash_note",
+          "value": 49.0
+        },
+        {
+          "name": "ride_note",
+          "value": 51.0
+        },
+        {
+          "name": "cowbell_note",
+          "value": 56.0
+        },
+        {
+          "name": "shaker_note",
+          "value": 82.0
+        },
+        {
+          "name": "bass808_note",
+          "value": 35.0
+        },
+        {
+          "name": "kick_style",
+          "value": 1.0
+        },
+        {
+          "name": "anatomy_volume",
+          "value": 0.96
+        },
+        {
+          "name": "master_level",
+          "value": 0.74
+        },
+        {
+          "name": "anatomy_base_pitch_hz",
+          "value": 44.0
+        },
+        {
+          "name": "anatomy_boom_to_where",
+          "value": 0.58
+        },
+        {
+          "name": "anatomy_click_amount",
+          "value": 0.42
+        },
+        {
+          "name": "anatomy_grit",
+          "value": 0.14
+        },
+        {
+          "name": "anatomy_hit_skin",
+          "value": 0.66
+        },
+        {
+          "name": "anatomy_rumble",
+          "value": 0.32
+        },
+        {
+          "name": "anatomy_softness",
+          "value": 0.44
+        },
+        {
+          "name": "anatomy_tame_highs",
+          "value": 0.36
+        },
+        {
+          "name": "bass808_tune_hz",
+          "value": 43.65
+        },
+        {
+          "name": "bass808_decay_s",
+          "value": 0.68
+        },
+        {
+          "name": "bass808_drive",
+          "value": 0.18
+        },
+        {
+          "name": "bass808_level",
+          "value": 0.84
+        },
+        {
+          "name": "snare_tone_hz",
+          "value": 176.0
+        },
+        {
+          "name": "snare_tone_decay_s",
+          "value": 0.09
+        },
+        {
+          "name": "snare_noise_highpass_hz",
+          "value": 1450.0
+        },
+        {
+          "name": "snare_noise_lowpass_hz",
+          "value": 7800.0
+        },
+        {
+          "name": "snare_noise_decay_s",
+          "value": 0.13
+        },
+        {
+          "name": "snare_level",
+          "value": 0.84
+        },
+        {
+          "name": "rim_level",
+          "value": 0.92
+        },
+        {
+          "name": "rim_pan",
+          "value": -0.14
+        },
+        {
+          "name": "rim_squeak",
+          "value": 0.3
+        },
+        {
+          "name": "shaker_level",
+          "value": 0.84
+        },
+        {
+          "name": "shaker_decay_s",
+          "value": 0.045
+        },
+        {
+          "name": "shaker_pan",
+          "value": 0.26
+        },
+        {
+          "name": "hihat_closed_decay_s",
+          "value": 0.034
+        },
+        {
+          "name": "hihat_open_decay_s",
+          "value": 0.2
+        },
+        {
+          "name": "hihat_lowpass_hz",
+          "value": 9800.0
+        },
+        {
+          "name": "hihat_level",
+          "value": 0.74
+        },
+        {
+          "name": "hihat_pan",
+          "value": 0.18
+        },
+        {
+          "name": "clap_level",
+          "value": 0.82
+        },
+        {
+          "name": "clap_bursts",
+          "value": 4.0
+        },
+        {
+          "name": "clap_decay_s",
+          "value": 0.14
+        },
+        {
+          "name": "clap_pan",
+          "value": -0.12
+        },
+        {
+          "name": "tom_pan",
+          "value": -0.18
+        },
+        {
+          "name": "crash_level",
+          "value": 0.52
+        },
+        {
+          "name": "crash_pan",
+          "value": -0.24
+        }
+      ],
+      "latency_samples": 0
+    }
+  ],
+  "draft": false
+}

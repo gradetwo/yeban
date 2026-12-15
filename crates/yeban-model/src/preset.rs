@@ -552,7 +552,7 @@ pub fn is_internal_instrument_slug(slug: &str) -> bool {
 }
 
 /// 全量 103 件工厂预制的标识（46 件内置零下载音源 + 57 件已登记 SFZ 乐器多风格预制）。
-pub const FACTORY_PRESET_IDS: [&str; 121] = [
+pub const FACTORY_PRESET_IDS: [&str; 139] = [
     // 内置合成器（yeban-synth，6 件，零下载开箱即用）
     "sys:yeban-synth:warm-analog-pad",
     "sys:yeban-synth:hollow-lead",
@@ -679,6 +679,24 @@ pub const FACTORY_PRESET_IDS: [&str; 121] = [
     "sys:yeban-synth:80s-synthwave-lead",
     "sys:yeban-synth:dreamy-bell-keys",
     "sys:yeban-synth:warm-string-machine",
+    "sys:yeban-synth:minimoog-mono-lead",
+    "sys:yeban-synth:cs80-blade-brass",
+    "sys:yeban-synth:juno-sub-bass",
+    "sys:yeban-synth:house-m1-organ-bass",
+    "sys:yeban-synth:rave-hoover-lead",
+    "sys:yeban-synth:cyberpunk-arp-bass",
+    "sys:yeban-synth:lo-fi-tape-keys",
+    "sys:yeban-synth:future-bass-supersaw",
+    "sys:yeban-drums:drums-linndrum-80s",
+    "sys:yeban-drums:drums-707-house",
+    "sys:yeban-drums:drums-cr78-vintage",
+    "sys:yeban-drums:drums-dnb-break",
+    "sys:yeban-drums:drums-afrobeats-warm",
+    "sys:yeban-modal:guzheng-silk-pluck",
+    "sys:yeban-modal:pipa-crisp-pluck",
+    "sys:yeban-modal:vibraphone-jazz-warm",
+    "sys:yeban-modal:celesta-music-box",
+    "sys:yeban-modal:steel-pan-island",
 ];
 
 /// 某标识是不是工厂预制之一。

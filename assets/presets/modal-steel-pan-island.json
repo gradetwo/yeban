@@ -1,0 +1,158 @@
+{
+  "format": 1,
+  "id": "sys:yeban-modal:steel-pan-island",
+  "name": "Caribbean Steel Pan",
+  "instrument": "yeban-modal",
+  "instrument_sfz": "",
+  "scope": "instrument",
+  "author": "Yeban factory",
+  "version": "1.1.0",
+  "strip": {
+    "input_gain_db": 1.2,
+    "hpf": {
+      "freq_hz": 120.0
+    },
+    "eq_enabled": true,
+    "eq": {
+      "low_gain": 0.8,
+      "low_freq": 280.0,
+      "mid_gain": 1.8,
+      "mid_freq": 1900.0,
+      "mid_q": 0.95,
+      "high_gain": 2.2,
+      "high_freq": 6800.0
+    },
+    "filter_enabled": false,
+    "filter": {
+      "cutoff_hz": 20000.0,
+      "resonance": 0.0,
+      "drive": 0.0
+    },
+    "compressor_enabled": true,
+    "compressor": {
+      "threshold_db": -18.0,
+      "ratio": 3.4,
+      "knee_db": 6.0,
+      "detector_s": 0.005,
+      "attack_s": 0.003,
+      "release_s": 0.12,
+      "makeup_db": 1.6
+    },
+    "dyn_eq": {
+      "freq_hz": 280.0,
+      "threshold_db": -24.0,
+      "max_cut_db": 0.0,
+      "q": 1.2,
+      "ratio": 3.0
+    },
+    "width": 1.22,
+    "ms_mid_gain_db": 0.0,
+    "ms_mid_freq_hz": 2000.0,
+    "mono_below_hz": 130.0,
+    "output_gain_db": -5.6
+  },
+  "mix": {
+    "fader_db": 0.0,
+    "pan": 0.0
+  },
+  "sends": [],
+  "macros": [
+    {
+      "name": "钢鼓泛音",
+      "value": 0.5,
+      "mappings": []
+    },
+    {
+      "name": "海岛阳光",
+      "value": 0.5,
+      "mappings": []
+    }
+  ],
+  "saturation": {
+    "drive": 0.14,
+    "mix": 0.28,
+    "trim_db": -0.5,
+    "hf_hz": 11000.0,
+    "asym": 0.08
+  },
+  "reverb": {
+    "reverb_size": 0.52,
+    "reverb_damp": 0.38,
+    "reverb_wet": 0.2,
+    "reverb_predelay_s": 0.016,
+    "reverb_kind": 0.0,
+    "reverb_decay_s": 1.35,
+    "reverb_duck": 0.18
+  },
+  "delay": {
+    "time_s": 0.22,
+    "feedback": 0.2,
+    "mix": 0.12,
+    "damp": 0.44,
+    "ping_pong": 1.0
+  },
+  "devices": [
+    {
+      "id": "01JFC2MDA00000000000000018",
+      "name": "Caribbean Steel Pan",
+      "kind": "InternalInstrument",
+      "bypassed": false,
+      "params": [
+        {
+          "name": "modal_model",
+          "value": 3.0
+        },
+        {
+          "name": "modal_excitation",
+          "value": 0.0
+        },
+        {
+          "name": "modal_damping",
+          "value": 0.00085
+        },
+        {
+          "name": "modal_damping_slope",
+          "value": 0.0032
+        },
+        {
+          "name": "modal_stiffness",
+          "value": 0.00048
+        },
+        {
+          "name": "modal_mix",
+          "value": 0.12
+        },
+        {
+          "name": "modal_aspect",
+          "value": 1.08
+        },
+        {
+          "name": "modal_excitation_x",
+          "value": 0.34
+        },
+        {
+          "name": "modal_excitation_y",
+          "value": 0.42
+        },
+        {
+          "name": "modal_pickup_x",
+          "value": 0.64
+        },
+        {
+          "name": "modal_pickup_y",
+          "value": 0.58
+        },
+        {
+          "name": "modal_coupling",
+          "value": 0.11
+        },
+        {
+          "name": "modal_coupling_ratio",
+          "value": 1.0
+        }
+      ],
+      "latency_samples": 0
+    }
+  ],
+  "draft": false
+}

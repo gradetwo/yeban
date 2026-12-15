@@ -1,0 +1,193 @@
+{
+  "format": 1,
+  "id": "sys:yeban-synth:cs80-blade-brass",
+  "name": "CS-80 Blade Brass",
+  "instrument": "yeban-synth",
+  "instrument_sfz": "",
+  "scope": "instrument",
+  "author": "Yeban factory",
+  "version": "1.1.0",
+  "strip": {
+    "input_gain_db": 0.0,
+    "hpf": {
+      "freq_hz": 75.0
+    },
+    "eq_enabled": true,
+    "eq": {
+      "low_gain": 1.4,
+      "low_freq": 190.0,
+      "mid_gain": -0.6,
+      "mid_freq": 500.0,
+      "mid_q": 1.0,
+      "high_gain": 1.8,
+      "high_freq": 6500.0
+    },
+    "filter_enabled": false,
+    "filter": {
+      "cutoff_hz": 20000.0,
+      "resonance": 0.0,
+      "drive": 0.0
+    },
+    "compressor_enabled": true,
+    "compressor": {
+      "threshold_db": -18.0,
+      "ratio": 2.4,
+      "knee_db": 6.0,
+      "detector_s": 0.005,
+      "attack_s": 0.018,
+      "release_s": 0.22,
+      "makeup_db": 0.3
+    },
+    "dyn_eq": {
+      "freq_hz": 280.0,
+      "threshold_db": -24.0,
+      "max_cut_db": 0.0,
+      "q": 1.2,
+      "ratio": 3.0
+    },
+    "width": 1.42,
+    "ms_mid_gain_db": 0.0,
+    "ms_mid_freq_hz": 2000.0,
+    "mono_below_hz": 150.0,
+    "output_gain_db": -0.3
+  },
+  "mix": {
+    "fader_db": 0.0,
+    "pan": 0.0
+  },
+  "sends": [
+    {
+      "aux": "Hall",
+      "gain_db": -11.0,
+      "effect": "freeverb"
+    }
+  ],
+  "macros": [
+    {
+      "name": "银翼铜管",
+      "value": 0.5,
+      "mappings": []
+    },
+    {
+      "name": "巨厅混响",
+      "value": 0.5,
+      "mappings": []
+    }
+  ],
+  "saturation": {
+    "drive": 0.2,
+    "mix": 0.38,
+    "trim_db": -0.8,
+    "hf_hz": 8500.0,
+    "asym": 0.1
+  },
+  "reverb": {
+    "reverb_size": 0.86,
+    "reverb_damp": 0.34,
+    "reverb_wet": 0.38,
+    "reverb_predelay_s": 0.032,
+    "reverb_kind": 2.0,
+    "reverb_decay_s": 3.4,
+    "reverb_duck": 0.12
+  },
+  "devices": [
+    {
+      "id": "01JFC2SYNTH000000000000002",
+      "name": "CS-80 Blade Brass",
+      "kind": "InternalInstrument",
+      "bypassed": false,
+      "params": [
+        {
+          "name": "cutoff_hz",
+          "value": 920.0
+        },
+        {
+          "name": "resonance",
+          "value": 0.28
+        },
+        {
+          "name": "drive",
+          "value": 0.24
+        },
+        {
+          "name": "osc1_wave",
+          "value": 0.0
+        },
+        {
+          "name": "osc2_wave",
+          "value": 0.0
+        },
+        {
+          "name": "osc1_level",
+          "value": 0.82
+        },
+        {
+          "name": "osc1_detune_cents",
+          "value": -12.0
+        },
+        {
+          "name": "osc2_level",
+          "value": 0.78
+        },
+        {
+          "name": "osc2_detune_cents",
+          "value": 13.0
+        },
+        {
+          "name": "attack_s",
+          "value": 0.16
+        },
+        {
+          "name": "decay_s",
+          "value": 0.85
+        },
+        {
+          "name": "sustain",
+          "value": 0.76
+        },
+        {
+          "name": "release_s",
+          "value": 0.95
+        },
+        {
+          "name": "lfo_wave",
+          "value": 0.0
+        },
+        {
+          "name": "lfo_rate_hz",
+          "value": 4.8
+        },
+        {
+          "name": "lfo_depth",
+          "value": 5.5
+        },
+        {
+          "name": "lfo_target",
+          "value": 0.0
+        },
+        {
+          "name": "filter_env_attack_s",
+          "value": 0.26
+        },
+        {
+          "name": "filter_env_decay_s",
+          "value": 1.1
+        },
+        {
+          "name": "filter_env_sustain",
+          "value": 0.42
+        },
+        {
+          "name": "filter_env_release_s",
+          "value": 0.85
+        },
+        {
+          "name": "filter_env_depth",
+          "value": 2.35
+        }
+      ],
+      "latency_samples": 0
+    }
+  ],
+  "draft": false
+}
