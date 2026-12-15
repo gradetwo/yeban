@@ -69,11 +69,7 @@ pub fn plugin_path_key(path: &str, fold_case: bool) -> String {
     while key.len() > 1 && key.ends_with('/') && !key.ends_with(":/") {
         key.pop();
     }
-    if fold_case {
-        key.to_lowercase()
-    } else {
-        key
-    }
+    if fold_case { key.to_lowercase() } else { key }
 }
 
 /// 扫描递归的深度上限（只用于防病态目录树／符号链接环；标准根与额外目录下的
