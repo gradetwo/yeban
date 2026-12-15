@@ -145,7 +145,6 @@ docs/ledger/audio-config-consistency-audit.md block.rs:25
 docs/ledger/audio-config-consistency-audit.md block.rs:32
 docs/ledger/audio-config-consistency-audit.md crates/yeban-mcp/verify/render_pure.rs:412
 docs/ledger/audio-config-consistency-audit.md host.rs:14042
-docs/ledger/audio-config-consistency-audit.md host.rs:15047-15082
 docs/ledger/audio-config-consistency-audit.md host.rs:15052-15062
 docs/ledger/audio-config-consistency-audit.md host.rs:22355
 docs/ledger/audio-config-consistency-audit.md host.rs:7921
