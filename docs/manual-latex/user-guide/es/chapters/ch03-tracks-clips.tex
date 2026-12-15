@@ -486,7 +486,7 @@ Los fallos solo se registran en el historial; no desactivan ni bloquean un plugi
 La desactivación
 tiene dos niveles (a nivel de clase y a nivel de módulo), con un máximo de 512
 entradas; tanto al desactivar como al reactivar se vuelve a escanear, y las filas
-con fallos de escaneo se muestran en rojo como «Error» y no se ponen arriba de todo por el registro. El orden exacto de comprobación y los campos del registro de fallos (\texttt{plugin-failures.json}) se describen en el capítulo ch07 del manual de instrumentos.
+con fallos de escaneo se muestran en rojo como «Error» con el motivo y quedan fijas arriba de la lista: el orden viene del propio resultado del escaneo; el registro solo guarda el recuento de fallos y el último resultado y no ordena la lista. El orden exacto de comprobación y los campos del registro de fallos (\texttt{plugin-failures.json}) se describen en el capítulo ch07 del manual de instrumentos.
 
 \textbf{Raíces cargables}: el alcance de carga de VST3 son las raíces
 predeterminadas de la plataforma más las raíces de la variable de entorno
@@ -501,7 +501,7 @@ un escaneo en curso, el segundo clic se rechaza con «El escaneo aún no ha term
 
 \textbf{Cómo se ve un plugin inservible}: cargar una fila fallida o
 «Desactivado» se rechaza; la línea de error muestra «Plug-in no disponible, carga rechazada: …» y no se sustituye por otro plugin. Al abrir un proyecto no hay
-aviso de plugins ausentes: solo se descubre al cargar de verdad en esa pista. Los fallos se registran en el libro de fallos de plugins (\texttt{plugin-failures.json}, en el mismo directorio que \texttt{settings.json}); un escaneo lee el libro solo para actualizar el recuento de fallos y el último resultado; el libro no ordena la lista, así que las filas fallidas no se colocan arriba por él.
+aviso de plugins ausentes: solo se descubre al cargar de verdad en esa pista. Los fallos se registran en el libro de fallos de plugins (\texttt{plugin-failures.json}, en el mismo directorio que \texttt{settings.json}); un escaneo lee el libro solo para actualizar el recuento de fallos y el último resultado; el libro no ordena la lista: las filas fallidas se colocan arriba por el resultado del escaneo, no por el libro.
 
 Tres reglas más gobiernan el alojamiento de plugins en los renders sin conexión. Los efectos
 no son «solo el primero»: todos los efectos externos no puenteados y con enlace de plugin se

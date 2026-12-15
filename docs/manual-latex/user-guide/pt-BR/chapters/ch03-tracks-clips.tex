@@ -477,7 +477,7 @@ ausência da chave é tratada como lista vazia. Para reativar tudo, clique em
 «Ativar» em cada linha desativada ou apague a chave e verifique novamente.
 Falhas são apenas registradas no histórico; elas não desativam nem bloqueiam um plugin automaticamente — a desativação é apenas manual.
 
-A desativação tem dois níveis (classe/módulo), com limite de 512 entradas; tanto a desativação quanto a ativação disparam uma nova verificação, e as linhas com falha de escaneamento são mostradas em vermelho, sem ficarem no topo da lista por causa do registro. A ordem exata de verificação e os campos do registro de falhas (\texttt{plugin-failures.json}) estão no capítulo ch07 do manual de instrumentos.
+A desativação tem dois níveis (classe/módulo), com limite de 512 entradas; tanto a desativação quanto a ativação disparam uma nova verificação, e as linhas com falha de escaneamento são mostradas em vermelho, com o motivo, e ficam fixas no topo da lista: a ordenação vem do próprio resultado do escaneamento; o registro só guarda a contagem de falhas e o último resultado e não ordena a lista. A ordem exata de verificação e os campos do registro de falhas (\texttt{plugin-failures.json}) estão no capítulo ch07 do manual de instrumentos.
 
 \textbf{Raízes carregáveis}: o alcance carregável do VST3 são as raízes padrão da plataforma mais as raízes da variável de ambiente \texttt{YEBAN\_VST3\_PATHS}; os «Diretórios de verificação adicionais» do painel só afetam o escaneamento, não o carregamento — um diretório ali pode ser escaneado, mas talvez não possa ser carregado. CLAP não verifica as raízes VST3. Veja o capítulo ch07 do manual de instrumentos.
 
@@ -487,7 +487,7 @@ ainda estiver em curso, o segundo clique é recusado com «A verificação ainda
 
 \textbf{Como é um plugin inutilizável}: carregar uma linha «com falha» ou
 «desativada» é recusado; a linha vermelha diz «Plug-in indisponível, carregamento recusado: …» e nenhum outro plugin é posto no lugar. Ao abrir um projeto não há aviso de
-plugin ausente: isso só aparece quando você realmente carrega naquela pista. As falhas são registradas no livro de falhas de plugins (\texttt{plugin-failures.json}, no mesmo diretório que \texttt{settings.json}); uma verificação lê o livro apenas para atualizar a contagem de falhas e o último resultado; o livro não ordena a lista, então linhas com falha não sobem para o topo por causa dele.
+plugin ausente: isso só aparece quando você realmente carrega naquela pista. As falhas são registradas no livro de falhas de plugins (\texttt{plugin-failures.json}, no mesmo diretório que \texttt{settings.json}); uma verificação lê o livro apenas para atualizar a contagem de falhas e o último resultado; o livro não ordena a lista: linhas com falha sobem para o topo por causa do resultado do escaneamento, não dele.
 
 Mais três regras regem a hospedagem de plugins nos renders offline. Os efeitos não são
 «somente o primeiro»: todo efeito externo não contornado e com vínculo de plugin roda na

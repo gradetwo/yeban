@@ -278,6 +278,9 @@ Die Generierung wird als rückgängig machende Änderung übernommen. Hat die Zi
 
 \paragraph{Fehlerbehebung Drum Machine} Ein Wert außerhalb des Bereichs schließt den Dialog nicht; die Fehlerzeile nennt das betroffene Feld. Ohne Rückgängig-Session meldet der Dialog „没有撤销会话，无法生成\" (diese Fehlerzeile des Dialogs ist noch nicht lokalisiert: Sie erscheint auch in der deutschen Oberfläche auf Chinesisch). Wenn nach der Generierung kein Ton kommt, folgen Sie der Checkliste für stumme Ausgabe in Kapitel~\ref{ch:troubleshooting}: Ist die Spur stummgeschaltet, ist die Klangquelle wirklich geladen, ist die Sample-Bibliothek vollständig, ist der Master-Bus ganz nach unten gezogen? Für einen anderen Groove ändern Sie Seed oder Parameter und generieren erneut — ein manuelles Löschen des Clips ist nicht nötig.
 
+\paragraph{Drum-Schritt-Raster} Ein vorhandener Drum-Clip lässt sich auch direkt über Bearbeiten $\to$ Drum-Schritt-Raster (Pattern)... bearbeiten: eine Zeile ist eine Drum-Spur (eine GM-Taste), eine Seite ist ein Takt $\times$ 16 Sechzehntel-Schritte, und „Pattern-Länge (Takte, 1--16)“ ändert nur das Platzierungs-/Wiedergabefenster. Sie löscht keine Noten aus dem Clip-Pool, und Verkürzen mit anschließendem Verlängern stellt sie wieder her. Das ist nicht dasselbe Feld wie „Takte“ im Dialog „Drum Machine (Drums)“, das entscheidet, wie lang der generierte Clip ist. Siehe das Drum-Kapitel des Instrumentenhandbuchs.
+Die Fehlerzeilen des Schritt-Rasters werden derzeit unabhängig von der Oberflächensprache auf Chinesisch angezeigt.
+
 Am Ende dieses Kapitels fasst der Abschnitt „Drum-Machine-Schnellstart“ das Wesentliche noch einmal kurz zusammen.
 
 \section{Überblick: häufige Aktionen}
@@ -310,9 +313,6 @@ Akkordfolgen-Generierung liegt außerhalb des Umfangs dieses Kapitels und wird n
 verfügbar beschrieben. Die harmonische Analyse steht über MCP bereit: \texttt{yeban\_propose\_section} (mit \texttt{includeMelody}) erzeugt mit \texttt{melody\_over\_chords} eine Melodie über dem \texttt{ChordSpan} des aktuellen Abschnitts; die GUI hat keinen Eintrag für die harmonische Analyse.
 
 \section{Drum-Machine-Schnellstart}
-
-Das generierte Drum-Pattern lässt sich über \texttt{Bearbeiten $\to$ Drum-Schritt-Raster (Pattern)...} im 16-Step-Raster bearbeiten. Eine Zeile = eine Drum-Spur (GM-Taste), eine Seite = ein Takt $\times$ 16 Schritte; die Pattern-Länge (1..=16) ändert nur das Wiedergabefenster und löscht keine Noten (Verkürzen und Verlängern stellt sie wieder her). Details siehe Abschnitt Step-Sequencing im Instrumentenhandbuch.
-
 
 
 Bearbeiten $\to$ Drum Machine (Drums)... öffnet den Dialog: Stil wählen, Komplexität/Intensität/Swing/Takte/Seed einstellen und ein bearbeitbares MIDI-Drum-Pattern erzeugen. GUI/TUI erzeugen immer eine neue Drum-Spur (Projekt-BPM bleibt erhalten), nicht die aktuelle MIDI-Spur; nur MCP mit expliziter \texttt{trackId} nutzt eine bestehende Spur. Der Dialog listet links 26 Factory-Stile, darunter eine Reihe von Loop-Rollen-Schaltern. Die Generierung ist eine rückgängig machbare Änderung und überschreibt keine vorhandenen Instrumente oder Effekte. Einzelheiten im Instrumentenbuch, Kapitel 6.
