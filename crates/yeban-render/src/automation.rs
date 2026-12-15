@@ -766,19 +766,7 @@ pub fn centered_pan_gains<F>(pan: f32, curve: F) -> (f32, f32)
 where
     F: Fn(f32) -> (f32, f32),
 {
-    if !pan.is_finite() || pan == 0.0 {
-        return (1.0, 1.0);
-    }
-    let clamped = pan.clamp(-1.0, 1.0);
-    let (l, r) = curve(clamped);
-    let (cl, cr) = curve(0.0);
-    if clamped > 0.0 {
-        let norm_l = if cl > 0.0 { (l / cl).min(1.0) } else { l };
-        (norm_l, 1.0)
-    } else {
-        let norm_r = if cr > 0.0 { (r / cr).min(1.0) } else { r };
-        (1.0, norm_r)
-    }
+    yeban_dsp::math::centered_pan_gains_with(pan, curve)
 }
 
 /// 一条音轨的**声相**自动化（`AutomationTarget::TrackPan`）。

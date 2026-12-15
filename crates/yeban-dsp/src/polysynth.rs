@@ -779,15 +779,7 @@ fn interpolate(samples: &[f32], phase: u32) -> f32 {
     let i2 = if i1 + 1 == len { 0 } else { i1 + 1 };
     let i3 = if i2 + 1 == len { 0 } else { i2 + 1 };
     let t = (scaled & 0xFFFF_FFFF) as f32 * INV_PHASE_ONE_F32;
-    let y0 = samples[i0];
-    let y1 = samples[i1];
-    let y2 = samples[i2];
-    let y3 = samples[i3];
-    let c0 = y1;
-    let c1 = 0.5 * (y2 - y0);
-    let c2 = y0 - 2.5 * y1 + 2.0 * y2 - 0.5 * y3;
-    let c3 = 0.5 * (y3 - y0) + 1.5 * (y1 - y2);
-    ((c3 * t + c2) * t + c1) * t + c0
+    crate::math::hermite4(samples[i0], samples[i1], samples[i2], samples[i3], t)
 }
 
 /// 本帧的振荡器和：`osc2` 关时**只算 `osc1`**（零开销；数值上的强度见模块文档 §2）。

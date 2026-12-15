@@ -414,16 +414,7 @@ fn catmull_rom(samples: &[f32], pos: f32) -> f32 {
         let clamped = offset.clamp(0, (len - 1) as isize) as usize;
         sanitise(samples[clamped])
     };
-    let p0 = at(base - 1);
-    let p1 = at(base);
-    let p2 = at(base + 1);
-    let p3 = at(base + 2);
-    let t2 = t * t;
-    let t3 = t2 * t;
-    0.5 * ((2.0 * p1)
-        + (-p0 + p2) * t
-        + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t2
-        + (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * t3)
+    crate::math::hermite4(at(base - 1), at(base), at(base + 1), at(base + 2), t)
 }
 
 /// 淡入淡出（就地）：线性淡入 [`FADE_IN_MS`]、线性淡出 [`FADE_OUT_MS`]。

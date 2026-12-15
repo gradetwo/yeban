@@ -1,6 +1,6 @@
 //! 前馈式压缩器：软膝静态曲线 + 电平域起振/释放弹道。[ARCH-RT-001] [ARCH-DET-001]
 
-use crate::math::{db_to_gain, sanitise_sample_rate};
+use crate::math::{db_to_gain, finite_or_zero, sanitise_sample_rate};
 
 /// 电平下限（dBFS）。低于此值的输入按静音处理。
 pub const MIN_LEVEL_DB: f32 = -120.0;
@@ -197,12 +197,6 @@ fn step_sc_hpf(x: f32, coeff: f32, x1: &mut f32, y1: &mut f32) -> f32 {
 }
 
 /// 把手里的样本归到有限值：`NaN` 与 `±∞` ⇒ `0.0`。
-#[inline]
-#[must_use]
-fn finite_or_zero(sample: f32) -> f32 {
-    if sample.is_finite() { sample } else { 0.0 }
-}
-
 /// 计算**写回调用方缓冲**的那一个样本：`input · gain`，乘积非有限时归零。
 #[inline]
 #[must_use]

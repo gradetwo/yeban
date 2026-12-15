@@ -1,6 +1,6 @@
 //! 噪声门 (Noise Gate) 与 扩展器 (Expander) 及 专用闪避 (Ducker)。[ARCH-RT-001] [ARCH-DET-001] [ARCH-DSP-001]
 
-use crate::math::{db_to_gain, gain_to_db};
+use crate::math::{db_to_gain, finite_or_zero, gain_to_db};
 use crate::shaping::Biquad;
 
 /// 噪声门工作模式。
@@ -219,11 +219,6 @@ pub struct NoiseGate {
     range_floor_pow: f32,
     range_gain_lin: f32,
     hold_samples: u32,
-}
-
-#[inline]
-fn finite_or_zero(x: f32) -> f32 {
-    if x.is_finite() { x } else { 0.0 }
 }
 
 #[inline]

@@ -79,19 +79,7 @@ pub fn pan_gains(pan: f32, law: PanLaw) -> (f32, f32) {
 /// 消除 `0.0 → 0.001` 的 3–6 dB 电平跳变，同时保持 `±1.0` 处 `(1,0)/(0,1)` 不削波。
 #[must_use]
 pub fn centered_pan_gains(pan: f32, law: PanLaw) -> (f32, f32) {
-    if !pan.is_finite() || pan == 0.0 {
-        return (1.0, 1.0);
-    }
-    let clamped = pan.clamp(-1.0, 1.0);
-    let (l, r) = pan_gains(clamped, law);
-    let (cl, cr) = pan_gains(0.0, law);
-    if clamped > 0.0 {
-        let norm_l = if cl > 0.0 { (l / cl).min(1.0) } else { l };
-        (norm_l, 1.0)
-    } else {
-        let norm_r = if cr > 0.0 { (r / cr).min(1.0) } else { r };
-        (1.0, norm_r)
-    }
+    yeban_dsp::math::centered_pan_gains_with(pan, |p| pan_gains(p, law))
 }
 
 /// ⭐⭐ **SFZ 立体声级**（声像族建模补全片）：对一对立体声缓冲**原地**施加

@@ -57,6 +57,43 @@ pub fn lerp(a: f32, b: f32, t: f32) -> f32 {
     a + (b - a) * t
 }
 
+/// 4 点 Catmull-Rom / Hermite 三次插值：`t = 0` 精确返回 `y0`，`t = 1` 精确返回 `y1`。
+///
+/// 全仓波表、延迟线、调制、磁带、切片、人声移调与 SFZ 采样器共用此唯一实现，
+/// 各调用点仅负责各自环形/夹紧/定点寻址。
+#[inline(always)]
+#[must_use]
+pub fn hermite4(ym1: f32, y0: f32, y1: f32, y2: f32, t: f32) -> f32 {
+    let c0 = y0;
+    let c1 = 0.5 * (y1 - ym1);
+    let c2 = ym1 - 2.5 * y0 + 2.0 * y1 - 0.5 * y2;
+    let c3 = 0.5 * (y2 - ym1) + 1.5 * (y0 - y1);
+    ((c3 * t + c2) * t + c1) * t + c0
+}
+
+/// **连续中心恒等声相归一化**：`pan == 0` ⇒ `(1.0, 1.0)`，离开中心时按给定声相律连续衰减对侧声道，
+/// 消除中心附近 3–6 dB 电平跳变，同时保持 `±1.0` 处 `(1, 0)/(0, 1)` 不削波。
+#[inline]
+#[must_use]
+pub fn centered_pan_gains_with<F>(pan: f32, curve: F) -> (f32, f32)
+where
+    F: Fn(f32) -> (f32, f32),
+{
+    if !pan.is_finite() || pan == 0.0 {
+        return (1.0, 1.0);
+    }
+    let clamped = pan.clamp(-1.0, 1.0);
+    let (l, r) = curve(clamped);
+    let (cl, cr) = curve(0.0);
+    if clamped > 0.0 {
+        let norm_l = if cl > 0.0 { (l / cl).min(1.0) } else { l };
+        (norm_l, 1.0)
+    } else {
+        let norm_r = if cr > 0.0 { (r / cr).min(1.0) } else { r };
+        (1.0, norm_r)
+    }
+}
+
 /// 带线性区的软限幅：`|x| <= KNEE` 时**逐位透明**，之上平滑压缩，绝不越过 ±1。
 #[inline]
 #[must_use]
@@ -134,6 +171,17 @@ pub(crate) fn sanitise_sample_rate(sample_rate: f32) -> f32 {
 #[must_use]
 pub(crate) fn finite_or_zero(sample: f32) -> f32 {
     if sample.is_finite() { sample } else { 0.0 }
+}
+
+/// 有限值钳制到 `[low, high]`，非有限值回退到 `fallback`。
+#[inline]
+#[must_use]
+pub(crate) fn clamp_or(value: f32, low: f32, high: f32, fallback: f32) -> f32 {
+    if value.is_finite() {
+        value.clamp(low, high)
+    } else {
+        fallback
+    }
 }
 
 /// 原地迭代基 2 复数变换（正向或逆向）。

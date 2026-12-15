@@ -299,11 +299,7 @@ impl Wavetable {
             let i2 = if i1 + 1 == len { 0 } else { i1 + 1 };
             (table[im1], table[i0], table[i1], table[i2])
         };
-        let c0 = y0;
-        let c1 = 0.5 * (y1 - ym1);
-        let c2 = ym1 - 2.5 * y0 + 2.0 * y1 - 0.5 * y2;
-        let c3 = 0.5 * (y2 - ym1) + 1.5 * (y0 - y1);
-        ((c3 * fraction + c2) * fraction + c1) * fraction + c0
+        crate::math::hermite4(ym1, y0, y1, y2, fraction)
     }
 }
 

@@ -337,15 +337,7 @@ fn read_with_sin(
     let idx_m1 = (idx0 + 1) & mask;
     let idx1 = idx0.wrapping_sub(1) & mask;
     let idx2 = idx0.wrapping_sub(2) & mask;
-    let ym1 = line[idx_m1];
-    let y0 = line[idx0];
-    let y1 = line[idx1];
-    let y2 = line[idx2];
-    let c0 = y0;
-    let c1 = 0.5 * (y1 - ym1);
-    let c2 = ym1 - 2.5 * y0 + 2.0 * y1 - 0.5 * y2;
-    let c3 = 0.5 * (y2 - ym1) + 1.5 * (y0 - y1);
-    ((c3 * frac + c2) * frac + c1) * frac + c0
+    crate::math::hermite4(line[idx_m1], line[idx0], line[idx1], line[idx2], frac)
 }
 
 fn advance(phase: f32, inc: f32) -> f32 {

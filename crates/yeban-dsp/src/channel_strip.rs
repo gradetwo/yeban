@@ -2,7 +2,7 @@
 
 use crate::compressor::{Compressor, CompressorParams};
 use crate::filter::LadderFilter;
-use crate::math::{db_to_gain, sanitise_sample_rate};
+use crate::math::{clamp_or, db_to_gain, finite_or_zero, sanitise_sample_rate};
 use crate::meter::{dbfs, sanitize_sample};
 use crate::shaping::{Biquad, EqParams, ShapingEq};
 
@@ -1292,16 +1292,6 @@ impl Default for ChannelStrip {
 }
 
 /// 钳到 `[low, high]`，且**非有限输入一律取 `fallback`**。
-#[inline]
-#[must_use]
-fn clamp_or(value: f32, low: f32, high: f32, fallback: f32) -> f32 {
-    if value.is_finite() {
-        value.clamp(low, high)
-    } else {
-        fallback
-    }
-}
-
 /// 增益（dB）的钳制：非有限值归 **`0 dB`**（恒等，`db_to_gain(0) = 1.0`）。
 #[inline]
 #[must_use]
@@ -1325,13 +1315,6 @@ fn sanitise_eq(params: EqParams) -> EqParams {
         high_gain: clamp_or(params.high_gain, -18.0, 18.0, 0.0),
         high_freq: clamp_or(params.high_freq, 1000.0, 16000.0, 4000.0),
     }
-}
-
-/// `NaN` 与 `±∞` 归零，其它值原样返回（出口兜底，见模块注释 §6）。
-#[inline]
-#[must_use]
-fn finite_or_zero(value: f32) -> f32 {
-    if value.is_finite() { value } else { 0.0 }
 }
 
 #[cfg(test)]

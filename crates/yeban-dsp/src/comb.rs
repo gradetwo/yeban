@@ -354,15 +354,7 @@ fn read_comb_hermite4(buf: &[f32], capacity: usize, read: usize, frac: f32) -> f
     } else {
         idx_m1 - 1
     };
-    let ym1 = buf[idx_p1];
-    let y0 = buf[read];
-    let y1 = buf[idx_m1];
-    let y2 = buf[idx_m2];
-    let c0 = y0;
-    let c1 = 0.5 * (y1 - ym1);
-    let c2 = ym1 - 2.5 * y0 + 2.0 * y1 - 0.5 * y2;
-    let c3 = 0.5 * (y2 - ym1) + 1.5 * (y0 - y1);
-    ((c3 * frac + c2) * frac + c1) * frac + c0
+    crate::math::hermite4(buf[idx_p1], buf[read], buf[idx_m1], buf[idx_m2], frac)
 }
 
 #[cfg(test)]

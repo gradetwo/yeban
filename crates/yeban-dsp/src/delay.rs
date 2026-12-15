@@ -157,26 +157,6 @@ impl Delay {
         (idx_m1, idx0, idx1, idx2, fraction)
     }
 
-    #[inline]
-    fn hermite4(
-        line: &[f32],
-        idx_m1: usize,
-        idx0: usize,
-        idx1: usize,
-        idx2: usize,
-        frac: f32,
-    ) -> f32 {
-        let ym1 = line[idx_m1];
-        let y0 = line[idx0];
-        let y1 = line[idx1];
-        let y2 = line[idx2];
-        let c0 = y0;
-        let c1 = 0.5 * (y1 - ym1);
-        let c2 = ym1 - 2.5 * y0 + 2.0 * y1 - 0.5 * y2;
-        let c3 = 0.5 * (y2 - ym1) + 1.5 * (y0 - y1);
-        ((c3 * frac + c2) * frac + c1) * frac + c0
-    }
-
     /// 原地处理一个块：湿信号以 `mix` **叠加**到干信号上。
     pub fn process(&mut self, params: DelayParams, left: &mut [f32], right: &mut [f32]) {
         if !self.ready || self.lines[0].is_empty() {
@@ -327,8 +307,20 @@ impl Delay {
             let input_l = finite_or_zero(*dry_l);
             let input_r = finite_or_zero(*dry_r);
             let (idx_m1, idx0, idx1, idx2, fraction) = Self::read_tap_hermite4(len, index, samples);
-            let delayed_l = Self::hermite4(line_l, idx_m1, idx0, idx1, idx2, fraction);
-            let delayed_r = Self::hermite4(line_r, idx_m1, idx0, idx1, idx2, fraction);
+            let delayed_l = crate::math::hermite4(
+                line_l[idx_m1],
+                line_l[idx0],
+                line_l[idx1],
+                line_l[idx2],
+                fraction,
+            );
+            let delayed_r = crate::math::hermite4(
+                line_r[idx_m1],
+                line_r[idx0],
+                line_r[idx1],
+                line_r[idx2],
+                fraction,
+            );
 
             let dl = damp_l + (delayed_l - damp_l) * damp_coeff;
             let dr = damp_r + (delayed_r - damp_r) * damp_coeff;

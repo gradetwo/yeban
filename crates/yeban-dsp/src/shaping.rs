@@ -2,7 +2,7 @@
 
 use core::f32::consts::TAU;
 
-use crate::math::{db_to_gain, exp2, finite_or_zero, sanitise_sample_rate};
+use crate::math::{clamp_or, db_to_gain, exp2, finite_or_zero, sanitise_sample_rate};
 
 /// RBJ cookbook 要的幅度 `A = 10^(db/40)`。
 #[inline]
@@ -740,15 +740,6 @@ impl Default for ShapingEq {
 }
 
 /// 非有限值回落到 `fallback`，否则钳制到 `[min, max]`。
-#[inline]
-fn clamp_or(value: f32, min: f32, max: f32, fallback: f32) -> f32 {
-    if value.is_finite() {
-        value.clamp(min, max)
-    } else {
-        fallback
-    }
-}
-
 /// transient shaper 的控制量（一个块的有效值）。
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TransientParams {

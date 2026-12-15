@@ -843,16 +843,13 @@ impl PitchShifter {
         if t <= 0.0 {
             return input[i];
         }
-        let p0 = input[i.saturating_sub(1)];
-        let p1 = input[i];
-        let p2 = input[i + 1];
-        let p3 = input[(i + 2).min(last)];
-        let t2 = t * t;
-        let t3 = t2 * t;
-        0.5 * ((2.0 * p1)
-            + (-p0 + p2) * t
-            + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t2
-            + (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * t3)
+        crate::math::hermite4(
+            input[i.saturating_sub(1)],
+            input[i],
+            input[i + 1],
+            input[(i + 2).min(last)],
+            t,
+        )
     }
 
     /// 按当前模式产生一个移调采样：读指针前进 `ratio`，越过周期边界

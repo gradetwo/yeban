@@ -358,8 +358,8 @@ impl TapeSaturation {
             let im1 = (i0 + 1) & MASK;
             let i1 = (i0 + MASK) & MASK;
             let i2 = (i1 + MASK) & MASK;
-            *l_slot = hermite4(line_l[im1], line_l[i0], line_l[i1], line_l[i2], frac);
-            *r_slot = hermite4(line_r[im1], line_r[i0], line_r[i1], line_r[i2], frac);
+            *l_slot = crate::math::hermite4(line_l[im1], line_l[i0], line_l[i1], line_l[i2], frac);
+            *r_slot = crate::math::hermite4(line_r[im1], line_r[i0], line_r[i1], line_r[i2], frac);
             pos = (pos + 1) & MASK;
             frame += 1;
         }
@@ -517,16 +517,6 @@ impl Default for TapeSaturation {
     fn default() -> Self {
         Self::new()
     }
-}
-
-/// 4 点 Catmull-Rom / Hermite 三次插值（消除 wow/flutter 扫频时的周期性高频滚降）。
-#[inline(always)]
-fn hermite4(ym1: f32, y0: f32, y1: f32, y2: f32, t: f32) -> f32 {
-    let c0 = y0;
-    let c1 = 0.5 * (y1 - ym1);
-    let c2 = ym1 - 2.5 * y0 + 2.0 * y1 - 0.5 * y2;
-    let c3 = 0.5 * (y2 - ym1) + 1.5 * (y0 - y1);
-    ((c3 * t + c2) * t + c1) * t + c0
 }
 
 #[cfg(test)]

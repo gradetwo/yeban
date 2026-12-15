@@ -1321,16 +1321,6 @@ const fn env_stage_of(byte: u8) -> Option<AmpegStage> {
     }
 }
 
-/// 4 点 Catmull-Rom / Hermite 三次插值：在整数采样点严格还原原值，显著降低跨八度变调的高频滚降与混叠。
-#[inline]
-fn hermite4(y0: f32, y1: f32, y2: f32, y3: f32, t: f32) -> f32 {
-    let c0 = y1;
-    let c1 = 0.5 * (y2 - y0);
-    let c2 = y0 - 2.5 * y1 + 2.0 * y2 - 0.5 * y3;
-    let c3 = 0.5 * (y3 - y0) + 1.5 * (y1 - y2);
-    ((c3 * t + c2) * t + c1) * t + c0
-}
-
 /// ⭐ **引擎帧口径**的分段线性幅度包络（`ampeg_*`；任务单 `#92`）。
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct AmpegRun {
@@ -5699,7 +5689,7 @@ pub(crate) fn mix_span_into<'a, 'b>(
                 let frac = pos - index as f32;
                 let prev = index.saturating_sub(1);
                 let next2 = next.saturating_add(1).min(last_frame);
-                let sample = hermite4(
+                let sample = yeban_dsp::math::hermite4(
                     pcm[prev * stride + src_channel],
                     pcm[index * stride + src_channel],
                     pcm[next * stride + src_channel],
@@ -5721,7 +5711,8 @@ pub(crate) fn mix_span_into<'a, 'b>(
                 let frac = pos - index as f32;
                 let prev = index.saturating_sub(1);
                 let next2 = next.saturating_add(1).min(last_frame);
-                let sample = hermite4(pcm[prev], pcm[index], pcm[next], pcm[next2], frac);
+                let sample =
+                    yeban_dsp::math::hermite4(pcm[prev], pcm[index], pcm[next], pcm[next2], frac);
                 *slot += sample * gain;
                 pos += rate_now;
                 rate_now += rate_step;
@@ -5737,7 +5728,7 @@ pub(crate) fn mix_span_into<'a, 'b>(
                 let frac = pos - index as f32;
                 let prev = index.saturating_sub(1);
                 let next2 = next.saturating_add(1).min(last_frame);
-                let sample = hermite4(
+                let sample = yeban_dsp::math::hermite4(
                     pcm[prev * stride + src_channel],
                     pcm[index * stride + src_channel],
                     pcm[next * stride + src_channel],
@@ -5903,7 +5894,7 @@ pub(crate) fn mix_span_into<'a, 'b>(
         }
         let frac = *position - index as f32;
         let last_f = frames.saturating_sub(1);
-        let sample = hermite4(
+        let sample = yeban_dsp::math::hermite4(
             read_sample(index.saturating_sub(1)),
             read_sample(index),
             read_sample(next),
@@ -5923,7 +5914,7 @@ pub(crate) fn mix_span_into<'a, 'b>(
             let head_index = head_pos as usize;
             let head_frac = head_pos - head_index as f32;
             let head_next = head_index.saturating_add(1).min(frames.saturating_sub(1));
-            let head = hermite4(
+            let head = yeban_dsp::math::hermite4(
                 read_sample(head_index.saturating_sub(1)),
                 read_sample(head_index),
                 read_sample(head_next),
@@ -5947,7 +5938,7 @@ pub(crate) fn mix_span_into<'a, 'b>(
             let tail_index = tail_pos as usize;
             let tail_frac = tail_pos - tail_index as f32;
             let tail_next = tail_index.saturating_add(1).min(frames.saturating_sub(1));
-            let tail = hermite4(
+            let tail = yeban_dsp::math::hermite4(
                 read_sample(tail_index.saturating_sub(1)),
                 read_sample(tail_index),
                 read_sample(tail_next),
