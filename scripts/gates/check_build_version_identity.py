@@ -5,7 +5,7 @@ Audit T-AUDIT-20261213-224 r2 (adjudication 4927) found that nightly binaries an
 release binaries both reported `yeban-app 0.0.1`, so a user report could not be
 tied to a build, and that the manuals carried no version anchor at all.
 
-This gate pins the three halves of the fix, and nothing else:
+This gate pins the six checks below, and nothing else:
 
 1. .github/workflows/nightly.yml derives `<workspace version>+<7-hex short sha>`
    once, writes it to $GITHUB_ENV as YEBAN_BUILD_VERSION (so every matrix leg and
@@ -15,7 +15,12 @@ This gate pins the three halves of the fix, and nothing else:
    binary whose version has a "+" suffix (the tag = manifest = binary gate stays).
 3. docs-manual.yml passes MANUAL_VERSION, build.sh consumes it (defaulting to the
    same version+sha locally), and common/yeban-manual.sty renders it on the cover
-   only when it is supplied -- so no main.tex hardcodes a version.
+   only when it is supplied.
+4. No main.tex may hardcode a version: the anchor is a build input.
+5. Every language's user-guide ch10 names both version shapes (pure release
+   version and nightly version+short-sha).
+6. README.md / README.zh-CN.md 的十条下载 URL 版本逐字等于根 Cargo.toml
+   [workspace.package] version（十处手抄数字，升版时最易漏一处）。
 
 Run: python3 scripts/gates/check_build_version_identity.py [--selftest]
 --selftest removes the nightly injection in memory and requires the check to go red.
@@ -35,6 +40,9 @@ DOCS = ROOT / ".github/workflows/docs-manual.yml"
 BUILD_SH = ROOT / "docs/manual-latex/common/build.sh"
 BUILD_ALL = ROOT / "docs/manual-latex/common/build-all.sh"
 STY = ROOT / "docs/manual-latex/common/yeban-manual.sty"
+CARGO = ROOT / "Cargo.toml"
+README_EN = ROOT / "README.md"
+README_ZH = ROOT / "README.zh-CN.md"
 
 SHORT_SHA = r"[0-9a-f]{7}"
 
@@ -43,7 +51,40 @@ def read(path):
     return path.read_text(encoding="utf-8")
 
 
-def check(nightly, release, docs, build_sh, build_all, sty):
+DOWNLOAD_URL = re.compile(r"yeban-([0-9]+\.[0-9]+\.[0-9]+[^-/]*?)-(?:x86_64|aarch64)[^)\s]*")
+URLS_PER_README = 5
+
+
+def workspace_version(cargo_toml):
+    """`[workspace.package] version` 的现值；README 那十个下载 URL 必须与它逐字相同。"""
+    section = re.search(r"(?ms)^\[workspace\.package\]$(.*?)(?=^\[)", cargo_toml)
+    if section is None:
+        raise SystemExit("[fail] 根 Cargo.toml 找不到 [workspace.package] 段")
+    version = re.search(r'(?m)^version\s*=\s*"([^"]+)"', section.group(1))
+    if version is None:
+        raise SystemExit("[fail] 根 Cargo.toml 的 [workspace.package] 没有 version")
+    return version.group(1)
+
+
+def check_download_versions(readme_en, readme_zh, version, problems):
+    """README 双语十处下载 URL 的版本必须等于 workspace 版本（T-FIX-2019715，审计 R1732-3 F2）。"""
+    for label, text in (("README.md", readme_en), ("README.zh-CN.md", readme_zh)):
+        found = DOWNLOAD_URL.findall(text)
+        if len(found) != URLS_PER_README:
+            problems.append(
+                f"[fail] {label} 的下载 URL 有 {len(found)} 条，应恰好 {URLS_PER_README} 条"
+                "（双语共十处，注释「升版同步」写的就是它们）"
+            )
+            continue
+        stale = sorted({v for v in found if v != version})
+        if stale:
+            problems.append(
+                f"[fail] {label} 的下载 URL 版本 {stale} 与根 Cargo.toml [workspace.package] version "
+                f"{version!r} 不一致（升版时十处一并改）"
+            )
+
+
+def check(nightly, release, docs, build_sh, build_all, sty, readme_en="", readme_zh="", version=None):
     problems = []
 
     # 1. nightly derives and exports the build version.
@@ -92,6 +133,10 @@ def check(nightly, release, docs, build_sh, build_all, sty):
         if not re.search(r"0\.0\.1\+" + SHORT_SHA, text):
             problems.append(f"[fail] user-guide/{lang} ch10 没有给出「版本+短 sha」的形状")
 
+    # 6. README 双语十处下载 URL 的版本 = workspace 版本。
+    if version is not None:
+        check_download_versions(readme_en, readme_zh, version, problems)
+
     return problems
 
 
@@ -100,16 +145,19 @@ def main():
     ap.add_argument("--selftest", action="store_true", help="red control: drop the nightly injection and expect failure")
     args = ap.parse_args()
 
-    sources = {p: read(p) for p in (NIGHTLY, RELEASE, DOCS, BUILD_SH, BUILD_ALL, STY)}
+    sources = {p: read(p) for p in (NIGHTLY, RELEASE, DOCS, BUILD_SH, BUILD_ALL, STY, CARGO, README_EN, README_ZH)}
+    version = workspace_version(sources[CARGO])
 
     problems = check(
         sources[NIGHTLY], sources[RELEASE], sources[DOCS],
         sources[BUILD_SH], sources[BUILD_ALL], sources[STY],
+        sources[README_EN], sources[README_ZH], version,
     )
 
     if args.selftest:
         broken = sources[NIGHTLY].replace("YEBAN_BUILD_VERSION=$BUILD_VERSION", "YEBAN_BUILD_VERSION_DROPPED")
-        red = check(broken, sources[RELEASE], sources[DOCS], sources[BUILD_SH], sources[BUILD_ALL], sources[STY])
+        red = check(broken, sources[RELEASE], sources[DOCS], sources[BUILD_SH], sources[BUILD_ALL], sources[STY],
+                    sources[README_EN], sources[README_ZH], version)
         if red:
             print(f"[ok] selftest: 删掉 nightly 的注入行后判据变红（{len(red)} 条），例如：")
             print("     " + red[0])

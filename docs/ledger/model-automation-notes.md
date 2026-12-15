@@ -27,7 +27,8 @@
 > - `line/engine-sound`：引擎现已在走带/渲染路径调 `automation_value_at`
 >   （`crates/yeban-app/src/engine_host.rs:3190/3244/3290/3340`），并在
 >   `crates/yeban-engine/src/snapshot.rs:2165` 调 `points_in_tick_order()`、在
->   `crates/yeban-engine/src/synth.rs:1440` 调 `CurveType::ease`（经 `SlideSpan::cents_at`），见 §5。
+>   `crates/yeban-engine/src/synth.rs` 的 `SlideSpan::cents_at` 内调
+>   `self.curve.ease(t)`（`CurveType::ease`，符号名引用，行号易漂移故不记），见 §5。
 
 `yeban-model` 里**已经有**（本线不重造，只补齐）：`AutomationTarget`（**6 变体**；`MidiCc` 是本线之后新增，见 §1.1）、`AutomationPoint`
 （`id/tick/value/curve`）、`AutomationLane`（`target` + `points: BTreeMap<EntityId, AutomationPoint>`）、
@@ -275,7 +276,7 @@ contract ∩ PENDING_CONTRACT_OPS == ∅        // 契约补齐后必须清空�
 | 下游 | 该调什么 | 不该做什么 |
 | :--- | :--- | :--- |
 | **渲染**（`yeban-mcp/domain/render.rs`、`yeban-render`、离线母带） | 每轨每个被自动化的目标：`project.automation_value_at(&target, tick)?`，`None` 时退回 `target.static_value(&project)?`；随后该把 `automationLanes` 从 `unsupported` 矩阵里移出（**这就是那条线的接入动作**）（⚠ **已落地**，审计 439 E-03：`yeban-render` 现已调 `automation_value_at`，见 `crates/yeban-render/src/automation.rs:433/895/1849`；`render.rs` 的 `automationLanes` 已收窄为**残差桶**——仅登记仍有可求值点、但这次渲染没有落点的泳道，同文件 `:54`；`KNOWN_UNSUPPORTED_KEYS` 仍列该键，同文件 `:942`） | 不要自己按 `points` 手写插值；不要跳过 `read_enabled`；不要用 `points.values().next()` 当"当前值" |
-| **引擎**（`yeban-engine` 的音符调度/参数平滑） | 先把 `lane.points_in_tick_order()` 排一次序并缓存成 tick 索引（`RSK-31`：>10 万点），每个处理量子只按当前 tick 调一次求值口径并沿用 `CurveType::ease` 的语义；对结果做 `ARCH-DSP-001` 的 5 ms 单极点平滑（⚠ **调用面已落地**，审计 439 E-04：引擎现已在 `crates/yeban-engine/src/snapshot.rs:2165` 调 `points_in_tick_order()`，在 `crates/yeban-engine/src/synth.rs:1440` 经 `SlideSpan::cents_at` 调 `CurveType::ease`；走带侧调 `automation_value_at` 见 `crates/yeban-app/src/engine_host.rs:3190/3244/3290/3340`） | 不要在 RT 回调里调用 `AutomationLane::value_at`（它是 O(n log n) 的模型层实现，为"唯一口径"而不是性能）；不要在回调里分配（红线 7） |
+| **引擎**（`yeban-engine` 的音符调度/参数平滑） | 先把 `lane.points_in_tick_order()` 排一次序并缓存成 tick 索引（`RSK-31`：>10 万点），每个处理量子只按当前 tick 调一次求值口径并沿用 `CurveType::ease` 的语义；对结果做 `ARCH-DSP-001` 的 5 ms 单极点平滑（⚠ **调用面已落地**，审计 439 E-04：引擎现已在 `crates/yeban-engine/src/snapshot.rs:2165` 调 `points_in_tick_order()`，在 `crates/yeban-engine/src/synth.rs` 的 `SlideSpan::cents_at` 内调 `self.curve.ease(t)`（`CurveType::ease`，符号名引用，行号易漂移故不记）；走带侧调 `automation_value_at` 见 `crates/yeban-app/src/engine_host.rs:3190/3244/3290/3340`） | 不要在 RT 回调里调用 `AutomationLane::value_at`（它是 O(n log n) 的模型层实现，为"唯一口径"而不是性能）；不要在回调里分配（红线 7） |
 | **界面** | `lane.unit()` 画轴标签、`lane.effective_domain()` 定纵轴量程（`None` ⇒ 用曲线最值自适应）、`lane.points_in_tick_order()` 画折线（相邻两点之间按左端点的 `lane.points[i].curve` 采样 `ease`）、`lane.read_enabled`/`lane.write_mode` 画开关与录制臂 | 不要把 `domain` 当成"合法值钳位"（它只是取值域/显示域）；不要另写一份曲线公式（D28：两份必然漂移） |
 
 **接口清单**（`yeban_model` 公开面，本线新增/明确）：

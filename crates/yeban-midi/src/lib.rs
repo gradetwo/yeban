@@ -1,4 +1,7 @@
 //! # yeban-midi
+//!
+//! 夜半 (Yeban) 的 SMF（标准 MIDI 文件）编解码：`midly` 之上的导出与回读，
+//! 含独立 VLQ/chunk 字节级核验。
 #![forbid(unsafe_code)]
 
 #[allow(unused_macros)]

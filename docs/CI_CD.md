@@ -170,6 +170,32 @@ python3 scripts/gates/validate_schemas.py --repo-assets --samples-dir target/sch
   不能用来判定 `BASELINE-001` 的"≥100× 实时"是否达标；DoD 4 的"衰退 ≤3%"需要**可比固定硬件**，
   在本 CI 上**不可判定**（记为 pending）。不要把读数读成"通过"。
 
+## 3.5 发布说明人工补声明清单（正式版必读）
+
+正式版说明**不是**由 CI 写全的：`.github/workflows/release.yml` 只在 Release **不存在**时用
+`gh release create --generate-notes` 生成一次；Release 已存在时走「只更新资产（不覆盖 notes）」
+分支，所以任何一次改稿都必须在网页/GUI 侧人工补写。发布说明的**声明内容**来源固定为下表四处，
+逐条核过后再转正式版。
+
+| # | 声明落点（指针） | 必须写进发布说明的一句话 |
+| --- | --- | --- |
+| 1 | `docs/adr/ADR-0062-tape-saturation.md` §「实时监听与离线导出的差异」 | 实时执行磁带饱和但**不补 31 帧延迟**、离线执行且补偿；⛔ 不宣称「全链路延迟已对齐」。 |
+| 2 | `docs/adr/ADR-0063-sidechain-key-input.md` 「行为变更声明」节 | 侧链键输入接通后，**有边且压缩器已武装的旧工程以前没压、现在真的压**，导出字节会变（有意行为变更，不是回归）。 |
+| 3 | `docs/adr/ADR-0063-sidechain-key-input.md` §「后果」 | 该票在批准前是「已实施、待批的提议」；发布说明里的行为变更声明是**批准的附带条件**，措辞不得去掉。 |
+| 4 | `docs/ledger/open-questions.md` 的 `BASELINE-003` 条目（对应 `docs/ledger/gate-status.md` 基线行） | 该门禁 **PENDING**、**不放松门限、不从表里移除**：正式口径是绘制回调耗时（不含呈现）p99 ≤ 2 ms，参考机实测 2.440–3.049 ms，**已量到读数且未达标**；⛔ 不得写成「等硬件」或「有意挂起」。 |
+| 5 | `scripts/dev/package-windows-msi.sh` 头注释 | 工作区版本带预发布后缀时，**MSI 的 ProductVersion 与清单版本会分叉**，发布说明须注明（当前 `0.0.1` 无后缀，无需写）。 |
+
+流程（正式版，`release.yml` 的 draft 档）：
+
+1. 用 `draft=true` 发版 → Release 为 draft，notes 由 `--generate-notes` 生成（PR 标题汇总）。
+2. 按上表逐条核：每条与源码/账本现状**核对后**再落笔；表中措辞是**下限**，可以更具体，不能更轻。
+3. 转正式（去掉 draft）之前把 notes 定稿 —— 转正后 CI **不会**再改 notes。
+4. 若某一项在本版确实不适用（例如该功能未进本版），在 notes 里写「不适用 + 理由」，**不允许静默省略**。
+
+维护口径：本清单是**发布说明的声明来源清单**，不是 CHANGELOG；不新建 `CHANGELOG.md`、不搞逐版本维护。
+新增「必须写进发布说明」的声明时，**在加声明的同一次提交里**往本表补一行（指针 + 一句话），
+这样后来者能照着执行；本表暂不设自动守卫。
+
 ## 4. 已接线 vs PENDING
 
 完整的 `MUST-GATE-001..015` 与 `BASELINE-001..006` 状态表的**唯一权威**是

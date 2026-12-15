@@ -1529,7 +1529,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "point",
                 "object",
                 false,
-                "要写入的一个点 {tick, value, curve?}; 缺省 = 只读调用 (一位都不改)",
+                "要写入的一个点 {tick, value, curve?}; curve 只认 Linear | Exponential | Logarithmic | SCurve (与模型 CurveType 同一份词汇表, 不接受别名), 省略时按 Linear; 不给 point = 只读调用 (一位都不改)",
                 ToolSpec::automation_point_schema,
             ),
             param(
