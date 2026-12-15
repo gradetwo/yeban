@@ -445,12 +445,7 @@ puis relancez une analyse.
 Les échecs sont seulement consignés dans le registre ; ils ne désactivent ni ne bloquent automatiquement un plugin — la désactivation est uniquement manuelle.
 
 La désactivation a deux niveaux (classe et module), avec un maximum de 512 entrées ;
-un nouveau scan est lancé tant à la désactivation qu'à la réactivation, et les
-lignes en échec de scan ne sont pas remontées en tête de liste, même en rouge « Échec ». Le
-critère de référence des deux niveaux, de la limite de 512 et du registre des
-échecs (\texttt{plugin-failures.json}) figure au chapitre ch07 du manuel des
-instruments ; il n'est pas répété ici.
-
+un nouveau scan est lancé tant à la désactivation qu'à la réactivation. Les
 lignes en échec de scan sont affichées en rouge « Échec », avec le motif d'échec, et restent épinglées en tête de liste : l'ordre vient du résultat d'analyse lui-même ; le registre ne consigne que le nombre d'échecs et le dernier résultat, il n'ordonne pas la liste. L'ordre exact des contrôles et les champs du registre des échecs (\texttt{plugin-failures.json}) sont décrits au chapitre ch07 du manuel des instruments.
 
 \textbf{Racines chargeables} : la portée de chargement VST3 correspond aux

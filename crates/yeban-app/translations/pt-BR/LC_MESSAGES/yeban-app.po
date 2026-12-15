@@ -112,8 +112,11 @@ msgstr "Resposta plana (0 dB · 20 Hz – 20 kHz)"
 msgid "未装乐器"
 msgstr "Nenhum instrumento carregado"
 
-msgid "限制器： 阈值 -0.1 dBTP · 状态 正常"
-msgstr "Limitador: limiar -0.1 dBTP · estado normal"
+msgid "限制器： 阈值 -0.1 dBTP · 状态 正常（无越峰）"
+msgstr "Limitador: limiar -0.1 dBTP · estado normal (sem sobrepico)"
+
+msgid "限制器： 无可显示的音轨"
+msgstr "Limitador: nenhuma faixa para exibir"
 
 msgid "瞬态塑形： 启动 +0.0 · 维持 +0.0 (未激活)"
 msgstr "Modelador de transientes: ataque +0.0 · sustain +0.0 (inativo)"

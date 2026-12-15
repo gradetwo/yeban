@@ -112,8 +112,11 @@ msgstr "Flacher Frequenzgang (0 dB · 20 Hz – 20 kHz)"
 msgid "未装乐器"
 msgstr "Kein Instrument geladen"
 
-msgid "限制器： 阈值 -0.1 dBTP · 状态 正常"
-msgstr "Limiter: Schwelle -0.1 dBTP · Status OK"
+msgid "限制器： 阈值 -0.1 dBTP · 状态 正常（无越峰）"
+msgstr "Limiter: Schwelle -0.1 dBTP · Status OK (kein Überschießen)"
+
+msgid "限制器： 无可显示的音轨"
+msgstr "Limiter: keine Spur zum Anzeigen"
 
 msgid "瞬态塑形： 启动 +0.0 · 维持 +0.0 (未激活)"
 msgstr "Transient-Shaper: Attack +0.0 · Sustain +0.0 (inaktiv)"

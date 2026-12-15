@@ -6773,7 +6773,7 @@ pub struct ViewState {
     pub compressor_curve_svg: String,
     /// ⭐ G-D6：压缩器是否可用。
     pub compressor_available: bool,
-    /// ⭐ G-D5：限制器门限与 True-Peak 状态（如 `"限制器: 阈值 -0.1 dBTP · 状态 正常"`）。
+    /// ⭐ G-D5：限制器门限与 True-Peak 状态（如 `"限制器： 阈值 -0.1 dBTP · 状态 正常（无越峰）"`，经 i18n 词表）。
     pub limiter_info: String,
     /// ⭐ G-D5：限制器是否可用。
     pub limiter_available: bool,
@@ -10923,10 +10923,10 @@ pub fn compressor_cycle_ratio_ops(project: &YebanProjectV1, track_id: EntityId) 
 #[must_use]
 pub fn project_limiter_info(_project: &YebanProjectV1, track: Option<&TrackV3>) -> (String, bool) {
     if track.is_none() {
-        return ("限制器: 无可显示的音轨".to_owned(), false);
+        return (crate::tr!("限制器： 无可显示的音轨"), false);
     }
     (
-        "限制器: 阈值 -0.1 dBTP · 状态 正常 (无越峰)".to_owned(),
+        crate::tr!("限制器： 阈值 -0.1 dBTP · 状态 正常（无越峰）"),
         true,
     )
 }
@@ -12401,5 +12401,60 @@ mod device_latency_label_tests {
             ..Default::default()
         };
         assert!(device_latency_label(&device, Language::EnUs).is_empty());
+    }
+}
+
+#[cfg(test)]
+mod limiter_status_line_i18n_tests {
+    use crate::cli::Language;
+    use crate::i18n::tr_in;
+
+    /// T-FIX-2019803（审计 R1754-2 F1）：限制器状态行三处字面统一 ——
+    /// bridge 运行时、两处 Slint 缺省值、九语 ch07 引文必须逐字一致，
+    /// 且运行时走 i18n（八语不得回落中文源串）。
+    #[test]
+    fn limiter_status_line_literal_matches_manual_quotes_in_every_language() {
+        const OK: &str = "限制器： 阈值 -0.1 dBTP · 状态 正常（无越峰）";
+        const NONE: &str = "限制器： 无可显示的音轨";
+        for slint in [
+            include_str!("../ui/console/device_rack.slint"),
+            include_str!("../ui/app.slint"),
+        ] {
+            assert!(
+                slint.contains(&format!("@tr(\"{OK}\")")),
+                "Slint 缺省值必须与运行时字面逐字一致: {OK}"
+            );
+        }
+        let manual = |lang: &str| {
+            let path = format!(
+                "{}/../../docs/manual-latex/user-guide/{lang}/chapters/ch07-mixer-overview.tex",
+                env!("CARGO_MANIFEST_DIR")
+            );
+            std::fs::read_to_string(&path).expect("read ch07")
+        };
+        let zh = manual("zh");
+        for msgid in [OK, NONE] {
+            assert!(zh.contains(msgid), "zh ch07 引文必须逐字含 {msgid}");
+        }
+        for (lang, dir) in [
+            (Language::EnUs, "en"),
+            (Language::DeDe, "de"),
+            (Language::EsEs, "es"),
+            (Language::FrFr, "fr"),
+            (Language::JaJp, "ja"),
+            (Language::KoKr, "ko"),
+            (Language::PtBr, "pt-BR"),
+            (Language::RuRu, "ru"),
+        ] {
+            let text = manual(dir);
+            for msgid in [OK, NONE] {
+                let translated = tr_in(lang, msgid);
+                assert_ne!(translated, msgid, "{lang:?} 不得回落中文源串: {msgid}");
+                assert!(
+                    text.contains(&translated),
+                    "{dir} ch07 引文必须与运行时译文逐字一致: {translated}"
+                );
+            }
+        }
     }
 }
