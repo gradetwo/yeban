@@ -16,7 +16,7 @@ use yeban_app::i18n::tr_in;
 use yeban_app::scene::DemoScene;
 use yeban_app::ui::MainWindow;
 use yeban_ui_test_port::render::LivePort;
-use yeban_ui_test_port::{Permission, Size};
+use yeban_ui_test_port::{Permission, Size, UiTestPort as _};
 
 const WINDOW: Size = Size::new(1600, 1000);
 const SCAN_WARNING: &str = "模板扫描完成：3 条，1 处警告（原因见「工程模板 / 我的模板」列表上方）";
