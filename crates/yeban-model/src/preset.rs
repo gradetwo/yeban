@@ -1335,8 +1335,23 @@ pub fn strip_param_pairs(strip: &Value) -> Vec<(String, f32)> {
             ("mid_gain", "eq_mid_gain"),
             ("mid_freq", "eq_mid_freq"),
             ("mid_q", "eq_mid_q"),
+            ("mid2_gain", "eq_mid2_gain"),
+            ("mid2_freq", "eq_mid2_freq"),
+            ("mid2_q", "eq_mid2_q"),
+            ("mid3_gain", "eq_mid3_gain"),
+            ("mid3_freq", "eq_mid3_freq"),
+            ("mid3_q", "eq_mid3_q"),
+            ("mid4_gain", "eq_mid4_gain"),
+            ("mid4_freq", "eq_mid4_freq"),
+            ("mid4_q", "eq_mid4_q"),
             ("high_gain", "eq_high_gain"),
             ("high_freq", "eq_high_freq"),
+            ("low_ms", "eq_low_ms"),
+            ("mid_ms", "eq_mid_ms"),
+            ("mid2_ms", "eq_mid2_ms"),
+            ("mid3_ms", "eq_mid3_ms"),
+            ("mid4_ms", "eq_mid4_ms"),
+            ("high_ms", "eq_high_ms"),
         ],
     );
     flatten_group(
@@ -1361,6 +1376,8 @@ pub fn strip_param_pairs(strip: &Value) -> Vec<(String, f32)> {
             ("attack_s", "attack_s"),
             ("release_s", "release_s"),
             ("makeup_db", "makeup_db"),
+            ("mix", "comp_mix"),
+            ("sidechain_hpf_hz", "sidechain_hpf_hz"),
         ],
     );
     flatten_group(
@@ -1375,6 +1392,15 @@ pub fn strip_param_pairs(strip: &Value) -> Vec<(String, f32)> {
             ("ratio", "deq_ratio"),
         ],
     );
+    // `upward` is a bool, so it cannot ride `flatten_group` (which reads f64).
+    if let Some(upward) = object
+        .get("dyn_eq")
+        .and_then(Value::as_object)
+        .and_then(|sub| sub.get("upward"))
+        .and_then(Value::as_bool)
+    {
+        pairs.push(("deq_upward".to_owned(), if upward { 1.0 } else { 0.0 }));
+    }
     pairs
 }
 
@@ -1385,6 +1411,18 @@ fn flatten_group(
     fields: &[(&str, &str)],
 ) {
     let sub = some_or_return!(object.get(group).and_then(Value::as_object));
+    // Loud in debug: a numeric field nobody mapped would fall back to the DSP
+    // default on preset recall (the silent-zero class T-FIX-2019751 fixes).
+    #[cfg(debug_assertions)]
+    for (key, value) in sub {
+        if value.is_number() && !fields.iter().any(|(field, _)| field == key) {
+            debug_assert!(
+                false,
+                "strip_param_pairs: `{group}.{key}` is numeric but has no mapping; \
+                 add it to the group table instead of letting recall reset it"
+            );
+        }
+    }
     for (field, out_key) in fields {
         if let Some(value) = sub.get(*field).and_then(Value::as_f64) {
             #[allow(clippy::cast_possible_truncation)]
@@ -1442,5 +1480,68 @@ mod tests {
         assert!(Preset::parse(&preset_json(r#"{"routing_gain":-3.0}"#)).is_err());
         assert!(Preset::parse(&preset_json(r#"{"pan":2.0}"#)).is_err());
         assert!(Preset::parse(&preset_json(r#"{"fader_db":99.0}"#)).is_err());
+    }
+
+    /// T-FIX-2019751：通道条 50 个可写标量必须全部扁平化，一个都不能静默落回默认。
+    #[test]
+    fn strip_param_pairs_covers_all_fifty_scalars() {
+        let strip = serde_json::json!({
+            "input_gain_db": 1.5,
+            "output_gain_db": -2.5,
+            "width": 1.25,
+            "mono_below_hz": 80.0,
+            "ms_mid_gain_db": 3.0,
+            "ms_mid_freq_hz": 2400.0,
+            "eq_enabled": true,
+            "filter_enabled": false,
+            "compressor_enabled": true,
+            "hpf": { "freq_hz": 30.0 },
+            "eq": {
+                "low_gain": -1.0, "low_freq": 120.0,
+                "mid_gain": 2.0, "mid_freq": 900.0, "mid_q": 1.1,
+                "mid2_gain": 1.0, "mid2_freq": 3100.0, "mid2_q": 0.8,
+                "mid3_gain": -3.0, "mid3_freq": 640.0, "mid3_q": 3.5,
+                "mid4_gain": 4.0, "mid4_freq": 6100.0, "mid4_q": 2.2,
+                "high_gain": 0.5, "high_freq": 7200.0,
+                "low_ms": 1, "mid_ms": 2, "mid2_ms": 0,
+                "mid3_ms": 1, "mid4_ms": 2, "high_ms": 1
+            },
+            "filter": { "cutoff_hz": 9000.0, "resonance": 0.7, "drive": 1.4 },
+            "compressor": {
+                "threshold_db": -18.0, "ratio": 3.0, "knee_db": 4.0,
+                "detector_s": 0.004, "attack_s": 0.02, "release_s": 0.15,
+                "makeup_db": 1.0, "mix": 0.4, "sidechain_hpf_hz": 120.0
+            },
+            "dyn_eq": {
+                "freq_hz": 3000.0, "threshold_db": -20.0, "max_cut_db": -4.0,
+                "q": 1.6, "ratio": 2.5, "upward": true
+            }
+        });
+        let pairs = strip_param_pairs(&strip);
+        let names: Vec<&str> = pairs.iter().map(|(name, _)| name.as_str()).collect();
+        assert_eq!(
+            pairs.len(),
+            50,
+            "expected 50 flattened scalars, got {}: {names:?}",
+            pairs.len()
+        );
+        let mut unique = names.clone();
+        unique.sort_unstable();
+        unique.dedup();
+        assert_eq!(unique.len(), 50, "duplicate names in {names:?}");
+        let value_of = |wanted: &str| {
+            pairs
+                .iter()
+                .find(|(name, _)| name == wanted)
+                .map(|(_, value)| *value)
+                .unwrap_or_else(|| panic!("missing {wanted} in {names:?}"))
+        };
+        // 值不丢：抽查新补的三类各一项。
+        assert!((value_of("comp_mix") - 0.4).abs() < f32::EPSILON);
+        assert!((value_of("sidechain_hpf_hz") - 120.0).abs() < f32::EPSILON);
+        assert!((value_of("deq_upward") - 1.0).abs() < f32::EPSILON);
+        assert!((value_of("eq_mid3_q") - 3.5).abs() < f32::EPSILON);
+        assert!((value_of("eq_high_ms") - 1.0).abs() < f32::EPSILON);
+        assert!((value_of("eq_mid2_freq") - 3100.0).abs() < f32::EPSILON);
     }
 }
