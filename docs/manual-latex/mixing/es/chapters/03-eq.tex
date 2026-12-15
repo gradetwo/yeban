@@ -3,7 +3,7 @@
 
 \classquote{八音克谐，无相夺伦，神人以和。}{《尚书·舜典》 / The Book of Documents, "Canon of Shun" (Shun Dian)}{Traducción: Los ocho tonos pueden armonizar sin robarse el lugar unos a otros, y los dioses y las personas quedan en acuerdo. Nota: la EQ moldea las relaciones relativas de frecuencia; no hace que todas las pistas suenen brillantes.}
 
-La EQ\index{ecualización (EQ)} no es un mando mágico de «haz que suene mejor»; cambia el nivel relativo de los rangos de frecuencia. Cortar una acumulación de 300 Hz y levantar la presencia a 3 kHz puede transformar la misma toma, pero ninguna de las dos cosas sustituye un nivel, un panorama o una interpretación correctos. Este capítulo construye primero un mapa de frecuencias y luego explica lo que la EQ de modelado de cuatro bandas de Yeban puede y no puede hacer.
+La EQ\index{ecualización (EQ)} no es un mando mágico de «haz que suene mejor»; cambia el nivel relativo de los rangos de frecuencia. Cortar una acumulación de 300 Hz y levantar la presencia a 3 kHz puede transformar la misma toma, pero ninguna de las dos cosas sustituye un nivel, un panorama o una interpretación correctos. Este capítulo construye primero un mapa de frecuencias y luego explica lo que la EQ de modelado de seis bandas de Yeban puede y no puede hacer.
 
 \section{Un mapa de frecuencias y el enmascaramiento}
 
@@ -33,9 +33,9 @@ Los graves aportan peso y base; los medios-graves aportan cuerpo; los medios apo
 
 Un barrido común: sube la ganancia de medios a +9–12 dB, mueve el centro despacio, detente en el punto más incómodo, devuelve la ganancia a 0 y corta 2–4 dB ahí. La Q sí se puede editar en el editor de EQ de canal: el pico de medios y el segundo pico de medios tienen cada uno un campo de Q (0,3–6, 0,9 por defecto al insertar), así que sube la Q para una sonda más estrecha y bájala para una más ancha. Arrastrar la curva, en cambio, sigue cambiando solo la ganancia y la frecuencia central y nunca toca la Q; una sonda hecha solo arrastrando es por tanto más ancha que en una EQ dedicada. Para un barrido realmente estrecho, sube primero la Q de esa banda en el editor y luego barre. Juzga por toda la mezcla y no por un solo número de frecuencia.
 
-\section{La EQ de modelado de cuatro bandas de Yeban}
+\section{La EQ de modelado de seis bandas de Yeban}
 
-Haz clic en «Cargar EQ» en el rack de dispositivos para añadir una EQ de modelado de cuatro bandas a la cadena de dispositivos de la pista actual. Son cuatro bicuadrados RBJ en serie: estante de graves, pico de medios, segundo pico de medios (high-mid, parámetros \texttt{eq\_mid2\_*}) y estante de agudos. Cuando la ganancia de una banda es 0 dB, esa banda es matemáticamente identidad; cuando las cuatro están a 0 dB, toda la EQ es un bypass verdadero, no aproximado.
+Haz clic en «Cargar EQ» en el rack de dispositivos para añadir una EQ de modelado de seis bandas a la cadena de dispositivos de la pista actual. Son cuatro bicuadrados RBJ en serie: estante de graves, pico de medios, segundo pico de medios (high-mid, parámetros \texttt{eq\_mid2\_*}) y estante de agudos. Cuando la ganancia de una banda es 0 dB, esa banda es matemáticamente identidad; cuando las cuatro están a 0 dB, toda la EQ es un bypass verdadero, no aproximado.
 
 \begin{table}[htbp]
 \centering
@@ -52,21 +52,30 @@ Parámetro & Función & Rango & Valor predeterminado \\
 \texttt{eq\_mid2\_gain} & Ganancia del segundo pico de medios & $-18$–$+18$ dB & 0 dB \\
 \texttt{eq\_mid2\_freq} & Centro del segundo pico de medios & 200–8000 Hz & 3000 Hz \\
 \texttt{eq\_mid2\_q} & Factor de calidad del segundo pico de medios & 0,3–6 & 0,9 \\
+	exttt{eq\_mid3\_gain} & Ganancia del tercer pico medio & $-18$–$+18$ dB & 0 dB \\
+	exttt{eq\_mid3\_freq} & Centro del tercer pico medio & 60–16000 Hz & 500 Hz \\
+	exttt{eq\_mid3\_q} & Factor de calidad del tercer pico medio & 0.3–12 & 1.2 \\
+	exttt{eq\_mid4\_gain} & Ganancia del cuarto pico medio & $-18$–$+18$ dB & 0 dB \\
+	exttt{eq\_mid4\_freq} & Centro del cuarto pico medio & 60–16000 Hz & 5000 Hz \\
+	exttt{eq\_mid4\_q} & Factor de calidad del cuarto pico medio & 0.3–12 & 1.2 \\
 \texttt{eq\_high\_gain} & Ganancia del estante de agudos & $-18$–$+18$ dB & 0 dB \\
 \texttt{eq\_high\_freq} & Esquina del estante de agudos & 1000–16000 Hz & 4000 Hz \\
+Ruta de campo por banda (	exttt{eq\_low\_ms}…	exttt{eq\_high\_ms}) & 0 Stereo/1 Mid/2 Side & 0/1/2 & 0 \\
 \hline
 \end{tabular}
-\caption{Contrato de parámetros de la EQ de modelado de cuatro bandas de Yeban}
+\caption{Contrato de parámetros de la EQ de modelado de seis bandas de Yeban}
 \label{tab:eq-params}
 \end{table}
 
-El gráfico de respuesta del rack de dispositivos se calcula a partir de parámetros reales, no es decoración. El eje horizontal es de 20 Hz a 20 kHz en escala logarítmica, el eje vertical es de $\pm18$ dB y la línea central es 0 dB. La etiqueta de accesibilidad del gráfico dice «Curva de respuesta de EQ de 4 bandas», y eso ahora coincide con la implementación: estante de graves, pico de medios, segundo pico de medios y estante de agudos. Las cuatro bandas están en la cadena de procesamiento, pero solo tres zonas se arrastran directamente en el gráfico (estante de graves, pico de medios, estante de agudos); el segundo pico de medios no tiene punto arrastrable y solo se cambia por valores numéricos en el editor de EQ de canal. La línea de lectura bajo la curva lista estante de graves, medios y estante de agudos, con el valor de \(Q\) colgado de la entrada de medios.
+Las seis bandas son un shelf de graves, cuatro picos medios (\texttt{eq\_mid\_*}, \texttt{eq\_mid2\_*}, \texttt{eq\_mid3\_*}, \texttt{eq\_mid4\_*}) y un shelf de agudos; el tercer y cuarto pico medio abarcan 60–16000 Hz (por defecto 500/5000 Hz) con \(Q\) 0,3–12 (por defecto 1,2). Cada banda tiene además ruta de campo \texttt{eq\_*\_ms}: 0 Stereo (por defecto) / 1 Mid / 2 Side, solo para esa banda. El tercer y cuarto pico medio y la ruta por banda quedan fuera del arrastre de la curva; se escriben con los campos numéricos del editor de EQ del canal o MCP \texttt{effect\_params}.
+
+El gráfico de respuesta del rack de dispositivos se calcula a partir de parámetros reales, no es decoración. El eje horizontal es de 20 Hz a 20 kHz en escala logarítmica, el eje vertical es de $\pm18$ dB y la línea central es 0 dB. La etiqueta de accesibilidad del gráfico dice «Curva de respuesta de EQ de 4 bandas», y eso ahora coincide con la implementación: estante de graves, pico de medios, segundo pico de medios y estante de agudos. Las seis bandas están en la cadena de procesamiento, pero solo tres zonas se arrastran directamente en el gráfico (estante de graves, pico de medios, estante de agudos); el segundo pico de medios no tiene punto arrastrable y solo se cambia por valores numéricos en el editor de EQ de canal. La línea de lectura bajo la curva lista estante de graves, medios y estante de agudos, con el valor de \(Q\) colgado de la entrada de medios.
 
 Reordena la cadena con los botones ↑/↓ de la tarjeta del dispositivo: un clic mueve un solo dispositivo y cuenta como un paso deshacible, así que un solo deshacer restaura el orden anterior. El movimiento apunta al dispositivo por su identidad, no por la fila que ocupa. Si el dispositivo ya está al principio o al final, el botón correspondiente se atenúa y el clic devuelve un rechazo (el dispositivo ya está en este extremo y no puede moverse más) sin cambiar la cadena. La cadena del bus principal usa los mismos botones y se reordena igual.
 
 \screenshot{device-rack-eq-curve}{La pista actual tiene una EQ insertada; el rack de dispositivos muestra la curva de respuesta, el deslizador de ganancia de graves está visible y la curva no es plana.}
 
-Límites de pendiente y tipo de banda: el corte de graves es un paso alto RBJ de segundo orden con una sola pendiente, 12 dB/oct, y \(Q\) fijo Butterworth \(1/\sqrt{2}\); el paso bajo es una escalera TPT de cuatro polos de unos 24 dB/oct. No hay elección de pendiente 6/12/18/24/48 dB/oct ni opción de orden; \texttt{hpf\_hz}, \texttt{cutoff\_hz}, \texttt{resonance} y \texttt{drive} (alias \texttt{filter\_drive}) no tienen controles GUI y solo se escriben vía MCP \texttt{DeviceParam}. Las cuatro bandas son tipos fijos: no hay banda notch, así que tras barrer para hallar una resonancia el sustituto es un recorte peaking con \(Q=6\); no se pueden añadir ni quitar bandas; ambos picos medios llegan a 8000 Hz, y por encima de 8 kHz solo está el estante de agudos. Coexisten tres escalas de \(Q\): el \(Q\) medio 0.3--6 es \(Q\) peaking RBJ (\(Q=6\) equivale a unos 0.24 octavas de ancho de banda, \(Q=0.9\) a unos 1.4 octavas), \texttt{deq\_q} de la EQ dinámica va de 0.3 a 8, y los instrumentos sampler SFZ llevan su propia EQ ARIA de tres bandas (\texttt{eq1\_*}/\texttt{eq2\_*}/\texttt{eq3\_*}, tipos \texttt{peak}/\texttt{lshelf}/\texttt{hshelf}) con ancho de banda en octavas \texttt{bw\_octaves} (por defecto 1.0) y modulación CC: es EQ de timbre interna del instrumento, separada de la EQ de canal de cuatro bandas; véase el capítulo del sampler del libro de instrumentos.
+Límites de pendiente y tipo de banda: el corte de graves es un paso alto RBJ de segundo orden con una sola pendiente, 12 dB/oct, y \(Q\) fijo Butterworth \(1/\sqrt{2}\); el paso bajo es una escalera TPT de cuatro polos de unos 24 dB/oct. No hay elección de pendiente 6/12/18/24/48 dB/oct ni opción de orden; \texttt{hpf\_hz}, \texttt{cutoff\_hz}, \texttt{resonance} y \texttt{drive} (alias \texttt{filter\_drive}) no tienen controles GUI y solo se escriben vía MCP \texttt{DeviceParam}. Las seis bandas son tipos fijos: no hay banda notch, así que tras barrer para hallar una resonancia el sustituto es un recorte peaking con \(Q=6\); no se pueden añadir ni quitar bandas; ambos picos medios llegan a 8000 Hz, y por encima de 8 kHz solo está el estante de agudos. Coexisten tres escalas de \(Q\): el \(Q\) medio 0.3--6 es \(Q\) peaking RBJ (\(Q=6\) equivale a unos 0.24 octavas de ancho de banda, \(Q=0.9\) a unos 1.4 octavas), \texttt{deq\_q} de la EQ dinámica va de 0.3 a 8, y los instrumentos sampler SFZ llevan su propia EQ ARIA de tres bandas (\texttt{eq1\_*}/\texttt{eq2\_*}/\texttt{eq3\_*}, tipos \texttt{peak}/\texttt{lshelf}/\texttt{hshelf}) con ancho de banda en octavas \texttt{bw\_octaves} (por defecto 1.0) y modulación CC: es EQ de timbre interna del instrumento, separada de la EQ de canal de seis bandas; véase el capítulo del sampler del libro de instrumentos.
 
 \section{Arrastrar sobre la curva}
 
@@ -131,7 +140,7 @@ Banda & Problema común & Dirección \\
 \label{tab:eq-bands}
 \end{table}
 
-En la tabla, «paso alto» se refiere al corte de graves de la tira de canal \texttt{hpf\_hz} (0 = bypass, 20--1000 Hz); la EQ de modelado de cuatro bandas no tiene banda de paso alto propia.
+En la tabla, «paso alto» se refiere al corte de graves de la tira de canal \texttt{hpf\_hz} (0 = bypass, 20--1000 Hz); la EQ de modelado de seis bandas no tiene banda de paso alto propia.
 
 Estos números son puntos de partida, no recetas. Lo que importa es si una fuente sigue necesitando tanto espacio en el conjunto. Si dos pistas se enmascaran entre sí, resuélvelo primero con panorama, nivel o arreglo; la EQ es solo una herramienta.
 
@@ -180,7 +189,7 @@ En la misma voz, EQ primero y compresión primero suenan y se comportan de forma
 \begin{tipbox}
 \textbf{Enfoque de Dave Pensado} (fuente: serie «Into The Lair» de \emph{Pensado's Place}): Antes de realzar los agudos para dar brillo, pasa por alto la energía innecesaria de subgraves en las pistas que no son de bajo; muy a menudo una mezcla suena apagada porque la acumulación de graves enmascara el rango de medios-altos.\\
 \textbf{En Yeban}: Corta primero los graves innecesarios en voces, guitarras y teclados con la EQ de modelado de 4 bandas, y luego reevalúa la claridad general antes de realzar los agudos.
-Ten en cuenta que el corte de graves de Yeban tiene una sola pendiente, 12 dB/oct; limpia los subgraves contando con esa pendiente, no con una más pronunciada.La entrada del corte de graves es \texttt{hpf\_hz} en la tira de canal (0 = bypass, 20--1000 Hz), no una banda de la EQ de modelado de cuatro bandas.
+Ten en cuenta que el corte de graves de Yeban tiene una sola pendiente, 12 dB/oct; limpia los subgraves contando con esa pendiente, no con una más pronunciada.La entrada del corte de graves es \texttt{hpf\_hz} en la tira de canal (0 = bypass, 20--1000 Hz), no una banda de la EQ de modelado de seis bandas.
 \end{tipbox}
 
 \section{Ejercicio}
@@ -205,7 +214,7 @@ Sección & Ancla de ayuda en la aplicación \\
 \hline
 Un mapa de frecuencias y el enmascaramiento & \texttt{eq-frequency-map} \\
 Primero restar, después sumar & \texttt{eq-subtract-first} \\
-La EQ de modelado de cuatro bandas de Yeban & \texttt{eq-three-band} \\
+La EQ de modelado de seis bandas de Yeban & \texttt{eq-six-band} \\
 Arrastrar sobre la curva & \texttt{eq-curve-drag} \\
 Correcciones comunes por banda & \texttt{eq-common-bands} \\
 Límites y errores comunes & \texttt{eq-boundaries} \\
@@ -214,7 +223,7 @@ Límites y errores comunes & \texttt{eq-boundaries} \\
 \caption{Mapa de temas de ayuda del capítulo 3}
 \end{table}
 
-Nota: \texttt{eq-three-band} en la tabla es un id de ancla heredado con el que el registro de ayuda de la app sigue indexando; designa la EQ de modelado de cuatro bandas de este capítulo. Renombrarlo exige hacerlo junto con el lado de la app y se sigue por separado.
+Nota: \texttt{eq-six-band} en la tabla es el id de ancla de ayuda de esta sección, indexado por el registro de ayuda de la app.
 
 \section*{Lecturas recomendadas}
 \begin{itemize}[leftmargin=1.5em]

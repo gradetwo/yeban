@@ -161,7 +161,7 @@ eq-common-bands
 eq-curve-drag
 eq-frequency-map
 eq-subtract-first
-eq-three-band
+eq-six-band
 export-checklist
 export-options-loudness
 gain-channel-strip

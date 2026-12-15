@@ -11,7 +11,7 @@ chapter	section	anchor
 02	흔한 실수	gain-common-mistakes
 03	주파수 지도와 마스킹	eq-frequency-map
 03	먼저 덜고, 나중에 더한다	eq-subtract-first
-03	예반의 4밴드 조형 EQ	eq-three-band
+03	예반의 6밴드 조형 EQ	eq-six-band
 03	곡선 위에서 드래그하기	eq-curve-drag
 03	흔한 대역별 수정	eq-common-bands
 03	경계와 흔한 실수	eq-boundaries

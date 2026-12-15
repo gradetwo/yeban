@@ -3,7 +3,7 @@
 
 \classquote{八音克谐，无相夺伦，神人以和。}{《尚书·舜典》 / The Book of Documents, „Canon of Shun“ (Shun Dian)}{Übersetzung: Die acht Töne können harmonieren, ohne einander den Platz zu stehlen, und Götter und Menschen kommen in Einklang. Hinweis: EQ formt relative Frequenzverhältnisse; er macht nicht jede Spur hell.}
 
-EQ ist kein magischer „klingt besser“-Regler; er verändert den relativen Pegel von Frequenzbereichen. Eine Anhebung bei 300 Hz auszudünnen und Präsenz bei 3 kHz anzuheben kann dieselbe Aufnahme verwandeln, aber keines von beiden ersetzt korrekten Pegel, Panorama oder die Darbietung. Dieses Kapitel baut zuerst eine Frequenzkarte auf und erklärt dann, was der vierteilige Formungs-EQ von Yeban kann und was nicht.
+EQ ist kein magischer „klingt besser“-Regler; er verändert den relativen Pegel von Frequenzbereichen. Eine Anhebung bei 300 Hz auszudünnen und Präsenz bei 3 kHz anzuheben kann dieselbe Aufnahme verwandeln, aber keines von beiden ersetzt korrekten Pegel, Panorama oder die Darbietung. Dieses Kapitel baut zuerst eine Frequenzkarte auf und erklärt dann, was der sechsteilige Formungs-EQ von Yeban kann und was nicht.
 
 \section{Eine Frequenzkarte und Maskierung}
 
@@ -33,9 +33,9 @@ Tiefen tragen Gewicht und Fundament; Tiefmitten tragen Körper; Mitten tragen Me
 
 Ein üblicher Sweep: die Mittenverstärkung auf +9–12 dB schieben, die Mittenfrequenz langsam bewegen, an der unangenehmsten Stelle anhalten, die Verstärkung auf 0 zurücknehmen und dort 2–4 dB absenken. Die Q lässt sich im Kanal-EQ-Editor direkt ändern: Mid-Peak und zweiter Mid-Peak haben je ein Q-Feld (0,3–6, bei neuem Gerät 0,9), also Q erhöhen für eine schmalere Sonde und senken für eine breitere. Das Kurvenziehen selbst ändert weiterhin nur Verstärkung und Mittenfrequenz und rührt die Q nie an; eine nur gezogene Sonde ist daher breiter als bei einem dedizierten EQ. Für einen wirklich schmalen Sweep zuerst die Q des Bands im Editor erhöhen und dann sweepen. Urteilen Sie nach dem ganzen Mix statt nach einer einzelnen Frequenzzahl.
 
-\section{Der vierteilige Formungs-EQ von Yeban}
+\section{Der sechsteilige Formungs-EQ von Yeban}
 
-Klicken Sie im Geräterack auf „EQ laden“, um einen vierteiligen Formungs-EQ\index{Equalizer (EQ)} in die Gerätekette der aktuellen Spur zu legen. Es sind vier RBJ-Biquads in Reihe: Low-Shelf, Mid-Peak, zweiter Mid-Peak (High-Mid, Parameter \texttt{eq\_mid2\_*}) und High-Shelf. Bei 0 dB Verstärkung ist ein Band mathematisch die Identität; stehen alle vier auf 0 dB, ist der ganze EQ ein echter Bypass, kein ungefährer.
+Klicken Sie im Geräterack auf „EQ laden“, um einen sechsteiligen Formungs-EQ\index{Equalizer (EQ)} in die Gerätekette der aktuellen Spur zu legen. Es sind vier RBJ-Biquads in Reihe: Low-Shelf, Mid-Peak, zweiter Mid-Peak (High-Mid, Parameter \texttt{eq\_mid2\_*}) und High-Shelf. Bei 0 dB Verstärkung ist ein Band mathematisch die Identität; stehen alle vier auf 0 dB, ist der ganze EQ ein echter Bypass, kein ungefährer.
 
 \begin{table}[htbp]
 \centering
@@ -52,13 +52,22 @@ Parameter & Rolle & Bereich & Standard \\
 \texttt{eq\_mid2\_gain} & Verstärkung des zweiten Mid-Peak & $-18$–$+18$ dB & 0 dB \\
 \texttt{eq\_mid2\_freq} & Mittenfrequenz des zweiten Mid-Peak & 200–8000 Hz & 3000 Hz \\
 \texttt{eq\_mid2\_q} & Güte des zweiten Mid-Peak & 0,3–6 & 0,9 \\
+	exttt{eq\_mid3\_gain} & Verstärkung dritter Mittenpeak & $-18$–$+18$ dB & 0 dB \\
+	exttt{eq\_mid3\_freq} & Mitte dritter Mittenpeak & 60–16000 Hz & 500 Hz \\
+	exttt{eq\_mid3\_q} & Güte dritter Mittenpeak & 0.3–12 & 1.2 \\
+	exttt{eq\_mid4\_gain} & Verstärkung vierter Mittenpeak & $-18$–$+18$ dB & 0 dB \\
+	exttt{eq\_mid4\_freq} & Mitte vierter Mittenpeak & 60–16000 Hz & 5000 Hz \\
+	exttt{eq\_mid4\_q} & Güte vierter Mittenpeak & 0.3–12 & 1.2 \\
 \texttt{eq\_high\_gain} & Verstärkung des High-Shelf & $-18$–$+18$ dB & 0 dB \\
 \texttt{eq\_high\_freq} & Eckfrequenz des High-Shelf & 1000–16000 Hz & 4000 Hz \\
+Feld-Routing je Band (	exttt{eq\_low\_ms}…	exttt{eq\_high\_ms}) & 0 Stereo/1 Mid/2 Side & 0/1/2 & 0 \\
 \hline
 \end{tabular}
-\caption{Parametervertrag des vierteiligen Formungs-EQ von Yeban}
+\caption{Parametervertrag des sechsteiligen Formungs-EQ von Yeban}
 \label{tab:eq-params}
 \end{table}
+
+Die sechs Bänder sind ein Low-Shelf, vier Mittenpeaks (\texttt{eq\_mid\_*}, \texttt{eq\_mid2\_*}, \texttt{eq\_mid3\_*}, \texttt{eq\_mid4\_*}) und ein High-Shelf; dritter und vierter Mittenpeak reichen von 60–16000 Hz (Standard 500/5000 Hz) mit \(Q\) 0,3–12 (Standard 1,2). Jedes Band hat zudem Feld-Routing \texttt{eq\_*\_ms}: 0 Stereo (Standard) / 1 Mid / 2 Side, nur für dieses Band. Dritter und vierter Mittenpeak sowie das Routing liegen außerhalb des Kurvenziehens; schreiben Sie sie über die Zahlenfelder im Kanal-EQ-Editor oder MCP \texttt{effect\_params}.
 
 Das Frequenzgang-Diagramm im Geräterack wird aus echten Parametern berechnet, es ist keine Dekoration. Die waagerechte Achse ist 20 Hz–20 kHz logarithmisch, die senkrechte $\pm18$ dB, die Mittellinie 0 dB. Das Barrierefreiheits-Label des Diagramms sagt „4-Band-EQ-Frequenzgangkurve“, und das passt jetzt zur Implementierung: Low-Shelf, Mid-Peak, zweiter Mid-Peak und High-Shelf. Alle vier Bänder liegen in der Verarbeitungskette, aber nur drei Zonen lassen sich direkt im Diagramm ziehen (Low-Shelf, Mid-Peak, High-Shelf); der zweite Mid-Peak hat keinen ziehbaren Punkt und lässt sich nur numerisch im Kanal-EQ-Editor ändern. Die Ablesezeile unter der Kurve listet Low-Shelf, Mitten und High-Shelf, wobei der \(Q\)-Wert am Mitten-Eintrag hängt.
 
@@ -66,7 +75,7 @@ Ordne die Kette mit den ↑/↓-Tasten auf der Gerätekarte um: ein Klick versch
 
 \screenshot{device-rack-eq-curve}{Auf der aktuellen Spur ist ein EQ eingefügt; das Geräterack zeigt die Frequenzgangkurve, der Low-Gain-Schieber ist sichtbar und die Kurve ist nicht flach.}
 
-Grenzen von Flankensteilheit und Bandtyp: Der Low-Cut ist ein RBJ-Hochpass zweiter Ordnung mit nur einer Flanke, 12 dB/oct, und festem Butterworth-\(Q\) von \(1/\sqrt{2}\); der Tiefpass ist eine vierpolige TPT-Leiter mit etwa 24 dB/oct. Es gibt keine Wahl zwischen 6/12/18/24/48 dB/oct und keine Ordnungs-Option; \texttt{hpf\_hz}, \texttt{cutoff\_hz}, \texttt{resonance} und \texttt{drive} (Alias \texttt{filter\_drive}) haben keine GUI-Regler und lassen sich nur per MCP-\texttt{DeviceParam} schreiben. Die vier Bänder sind feste Typen: Es gibt kein Notch-Band; nach dem Sweep zum Finden einer Resonanz ersetzt eine Peaking-Absenkung mit \(Q=6\) den Notch; Bänder lassen sich nicht hinzufügen oder entfernen; beide Mitten-Peaks enden bei 8000 Hz, und über 8 kHz gibt es nur das High-Shelf. Drei \(Q\)-Skalen bestehen nebeneinander: Mitten-\(Q\) 0.3--6 ist RBJ-Peaking-\(Q\) (\(Q=6\) entspricht etwa 0.24 Oktaven Bandbreite, \(Q=0.9\) etwa 1.4 Oktaven), \texttt{deq\_q} des dynamischen EQ läuft 0.3--8, und SFZ-Sampler-Instrumente tragen ihre eigene ARIA-Dreiband-EQ (\texttt{eq1\_*}/\texttt{eq2\_*}/\texttt{eq3\_*}, Typen \texttt{peak}/\texttt{lshelf}/\texttt{hshelf}) mit \texttt{bw\_octaves}-Oktavbandbreite (Standard 1.0) und CC-Modulation---das ist instrumenteninterne Klang-EQ, getrennt vom vierteiligen Kanal-EQ; siehe Sampler-Kapitel des Instrumentenbuchs.
+Grenzen von Flankensteilheit und Bandtyp: Der Low-Cut ist ein RBJ-Hochpass zweiter Ordnung mit nur einer Flanke, 12 dB/oct, und festem Butterworth-\(Q\) von \(1/\sqrt{2}\); der Tiefpass ist eine vierpolige TPT-Leiter mit etwa 24 dB/oct. Es gibt keine Wahl zwischen 6/12/18/24/48 dB/oct und keine Ordnungs-Option; \texttt{hpf\_hz}, \texttt{cutoff\_hz}, \texttt{resonance} und \texttt{drive} (Alias \texttt{filter\_drive}) haben keine GUI-Regler und lassen sich nur per MCP-\texttt{DeviceParam} schreiben. Die vier Bänder sind feste Typen: Es gibt kein Notch-Band; nach dem Sweep zum Finden einer Resonanz ersetzt eine Peaking-Absenkung mit \(Q=6\) den Notch; Bänder lassen sich nicht hinzufügen oder entfernen; beide Mitten-Peaks enden bei 8000 Hz, und über 8 kHz gibt es nur das High-Shelf. Drei \(Q\)-Skalen bestehen nebeneinander: Mitten-\(Q\) 0.3--6 ist RBJ-Peaking-\(Q\) (\(Q=6\) entspricht etwa 0.24 Oktaven Bandbreite, \(Q=0.9\) etwa 1.4 Oktaven), \texttt{deq\_q} des dynamischen EQ läuft 0.3--8, und SFZ-Sampler-Instrumente tragen ihre eigene ARIA-Dreiband-EQ (\texttt{eq1\_*}/\texttt{eq2\_*}/\texttt{eq3\_*}, Typen \texttt{peak}/\texttt{lshelf}/\texttt{hshelf}) mit \texttt{bw\_octaves}-Oktavbandbreite (Standard 1.0) und CC-Modulation---das ist instrumenteninterne Klang-EQ, getrennt vom sechsteiligen Kanal-EQ; siehe Sampler-Kapitel des Instrumentenbuchs.
 
 \section{Ziehen auf der Kurve}
 
@@ -131,7 +140,7 @@ Band & Häufiges Problem & Richtung \\
 \label{tab:eq-bands}
 \end{table}
 
-„Hochpass“ in der Tabelle meint den Low-Cut des Kanalzugs \texttt{hpf\_hz} (0 = Bypass, 20--1000 Hz); der vierteilige Formungs-EQ hat selbst kein Hochpass-Band.
+„Hochpass“ in der Tabelle meint den Low-Cut des Kanalzugs \texttt{hpf\_hz} (0 = Bypass, 20--1000 Hz); der sechsteilige Formungs-EQ hat selbst kein Hochpass-Band.
 
 Diese Zahlen sind Ausgangspunkte, keine Vorschriften. Entscheidend ist, ob eine Quelle im Ganzen noch so viel Platz braucht. Maskieren sich zwei Spuren gegenseitig, löst man das zuerst mit Panorama, Pegel oder Arrangement; der EQ ist nur ein Werkzeug.
 
@@ -179,8 +188,8 @@ Bei derselben Stimme klingen EQ zuerst und Kompression zuerst unterschiedlich un
 
 \begin{tipbox}
 \textbf{Ansatz von Dave Pensado} (Quelle: \emph{Pensado's Place}, Reihe „Into The Lair“): Bevor man Höhen für Helligkeit anhebt, auf Nicht-Bass-Spuren unnötige Sub-Energie hochpassen; sehr oft klingt ein Mix dumpf, weil Tiefmittenauftrieb die oberen Mitten maskiert.\\
-\textbf{In Yeban}: Zuerst mit dem vierteiligen Formungs-EQ unnötige Tiefen bei Stimme, Gitarren und Keys absenken und dann die Gesamtklarheit neu beurteilen, bevor Höhen angehoben werden.
-Beachten Sie: Der Low-Cut von Yeban hat nur eine Flanke, 12 dB/oct; räumen Sie Sub-Tiefen mit dieser Erwartung auf, nicht mit einer steileren.Der Low-Cut sitzt als \texttt{hpf\_hz} im Kanalzug (0 = Bypass, 20--1000 Hz), nicht in einem Band des vierteiligen Formungs-EQ.
+\textbf{In Yeban}: Zuerst mit dem sechsteiligen Formungs-EQ unnötige Tiefen bei Stimme, Gitarren und Keys absenken und dann die Gesamtklarheit neu beurteilen, bevor Höhen angehoben werden.
+Beachten Sie: Der Low-Cut von Yeban hat nur eine Flanke, 12 dB/oct; räumen Sie Sub-Tiefen mit dieser Erwartung auf, nicht mit einer steileren.Der Low-Cut sitzt als \texttt{hpf\_hz} im Kanalzug (0 = Bypass, 20--1000 Hz), nicht in einem Band des sechsteiligen Formungs-EQ.
 \end{tipbox}
 
 \section{Übung}
@@ -205,7 +214,7 @@ Abschnitt & Hilfe-Anker in der App \\
 \hline
 Eine Frequenzkarte und Maskierung & \texttt{eq-frequency-map} \\
 Erst wegnehmen, später anheben & \texttt{eq-subtract-first} \\
-Der vierteilige Formungs-EQ von Yeban & \texttt{eq-three-band} \\
+Der sechsteilige Formungs-EQ von Yeban & \texttt{eq-six-band} \\
 Ziehen auf der Kurve & \texttt{eq-curve-drag} \\
 Häufige Bandkorrekturen & \texttt{eq-common-bands} \\
 Grenzen und häufige Fehler & \texttt{eq-boundaries} \\
@@ -214,7 +223,7 @@ Grenzen und häufige Fehler & \texttt{eq-boundaries} \\
 \caption{Zuordnung der Hilfe-Themen für Kapitel 3}
 \end{table}
 
-Hinweis: \texttt{eq-three-band} in der Tabelle ist eine historische Anker-ID, auf die die Hilfe-Registry der App weiterhin schlüsselt; gemeint ist der vierteilige Formungs-EQ dieses Kapitels. Eine Umbenennung muss zusammen mit der App-Seite erfolgen und wird getrennt verfolgt.
+Hinweis: \texttt{eq-six-band} in der Tabelle ist die Hilfe-Anker-ID dieses Abschnitts, auf die die Hilfe-Registry der App schlüsselt.
 
 \section*{Weiterführende Literatur}
 \begin{itemize}[leftmargin=1.5em]

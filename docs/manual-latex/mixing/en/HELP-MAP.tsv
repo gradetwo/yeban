@@ -11,7 +11,7 @@ chapter	section	anchor
 02	Common mistakes	gain-common-mistakes
 03	A frequency map and masking	eq-frequency-map
 03	Subtract first, add later	eq-subtract-first
-03	Yeban's four-band shaping EQ	eq-three-band
+03	Yeban's six-band shaping EQ	eq-six-band
 03	Dragging on the curve	eq-curve-drag
 03	Common band fixes	eq-common-bands
 03	Boundaries and common mistakes	eq-boundaries

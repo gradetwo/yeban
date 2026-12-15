@@ -162,4 +162,5 @@
   \item[metadata] Descriptive project fields (author, description, tags, license, attribution, creation/modification timestamps); author/description/tags are edited in the Project Info dialog, and exports do not embed them into audio files by default --- see the metadata tables in the export chapter.
   \item[BEXT (bext)] The Broadcast Extension chunk of broadcast WAV; only MCP Pcm24 master export writes it --- GUI WAV/BW64 and MCP Float32 do not, and its loudness fields hold the UNKNOWN sentinel.
   \item[ID3] The metadata tag format for MP3; Yeban MP3 export writes no ID3 (the gapless Info header frame is encoding parameters only, not ID3).
+  \item[parametric EQ] The six-band shaping EQ: low shelf, four mid peaks and high shelf, each band ±18 dB, peak bands with adjustable center frequency and \(Q\), and per-band field routing (0 Stereo / 1 Mid / 2 Side). 参数均衡.
 \end{description}

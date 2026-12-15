@@ -151,7 +151,7 @@
   \item[courbe d'automatisation] Suite de sommets reliant un paramètre au temps dans une voie d'automatisation ; elle se dessine ou s'écrit pendant la lecture. 自动化曲线.
   \item[modulation de paramètre] Modulation LFO globale du synthétiseur (\texttt{lfo\_wave} / \texttt{lfo\_rate\_hz} / \texttt{lfo\_depth} / \texttt{lfo\_target}, ciblant Pitch, Amplitude ou Cutoff) ; aucun bouton dédié, elle se règle par le JSON du projet ou un préréglage. 调制.
   \item[envois et retours (sends/returns)] Envois qui alimentent un bus auxiliaire depuis un canal, et bus de retour qui renvoie le traitement vers le mixage ; typiquement pour partager une réverbération. 发送与返回.
-  \item[égaliseur paramétrique (EQ)] Égaliseur dont chaque bande règle fréquence, gain et largeur. 参数均衡.
+  \item[égaliseur paramétrique (EQ)] Égaliseur de modelage à six bandes : shelf grave, quatre pics médiums et shelf aigu, chaque bande ±18 dB, pics à fréquence centrale et \(Q\) réglables, routage de champ par bande (0 Stereo / 1 Mid / 2 Side). 参数均衡.
   \item[compresseur] Dispositif qui réduit la dynamique au-delà d'un seuil selon un ratio, avec attaque et relâchement. 压缩器.
   \item[plafond de crête vraie (true peak)] Option d'export \texttt{--true-peak-ceiling} en dBTP, qui doit être $\le 0$ ; quand elle gagne, elle baisse le gain et ne relève jamais la sonie. 真峰值上限.
   \item[export de stems] Export d'un fichier par piste (le bus master n'en produit pas et n'est cité que dans la liste ignorée) ; il efface mute/solo et saute les dispositifs du bus master. 分轨导出.

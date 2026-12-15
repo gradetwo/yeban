@@ -307,7 +307,7 @@ pub const HELP_ANCHORS: &[HelpAnchor] = &[
     HelpAnchor::external("eq-curve-drag"),
     HelpAnchor::external("eq-frequency-map"),
     HelpAnchor::external("eq-subtract-first"),
-    HelpAnchor::external("eq-three-band"),
+    HelpAnchor::external("eq-six-band"),
     HelpAnchor::external("export-checklist"),
     HelpAnchor::external("export-options-loudness"),
     HelpAnchor::external("gain-channel-strip"),
