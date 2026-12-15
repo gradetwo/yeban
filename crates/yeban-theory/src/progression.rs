@@ -7,7 +7,8 @@ use crate::scale::{Scale, ScaleKind};
 /// 展开结果的最小时间分辨率：一个 16 分音符 = 240 tick。
 pub const MIN_DURATION_TICKS: u64 = PPQ / 4;
 
-/// 每四分音符的 tick 数。
+/// 每四分音符的 tick 数。与源头 `yeban_model::PPQ`（ids.rs，u64）同值；
+/// 本 crate 是无 yeban 依赖的叶子 crate，不为一个常量引入依赖，故保留字面量并在此交叉引用。
 pub const PPQ: u64 = 960;
 
 /// 节拍（拍号）。

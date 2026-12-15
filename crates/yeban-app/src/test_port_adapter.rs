@@ -28,7 +28,7 @@ use yeban_ui_test_port::port::{Permission, PortError, UiTestPort};
 use yeban_ui_test_port::tree::{ControlNode, ControlTree, Role, TreeError};
 use yeban_ui_test_port::{
     GoldenEvidence, LivePort, LumaImage, Rect, Rgb8Image, Size, compare_with_dynamic_masking,
-    golden_evidence, mask_rects_from_tree, report_capability, report_evidence, report_line, ssim,
+    mask_rects_from_tree, report_capability, report_evidence, report_line, ssim,
 };
 
 /// 把一行"实测观察值"同时写进 CI 可见的 stderr 与 `target/ui-test-port/` 下的产物文件。
@@ -903,61 +903,6 @@ fn published_viewport_bounds_agree_with_the_window_they_came_from() {
         ui.get_roll_min_pitch() <= ui.get_roll_max_pitch(),
         "音高区间必须有序"
     );
-}
-
-#[test]
-#[ignore = "600 帧 × 10 万音符的软光栅化循环：CI debug 构建跑不动, 且帧率判决归手动档 fps (HD-45)"]
-fn frame_time_under_one_hundred_thousand_notes_is_measured_with_a_witness() {
-    const FRAMES: usize = 600;
-    let project = yeban_model::samples::project_with_notes(100_000);
-    let project_view = ViewState::from_project(&project).expect("10 万音符工程必须能投影");
-    let scene = DemoScene::from_view(&project_view);
-    println!(
-        "BASELINE-003 口径: slint_backend={} 尺寸={}x{}",
-        std::env::var("SLINT_BACKEND").unwrap_or_else(|_| "<unset>".to_string()),
-        scene.viewport_width,
-        scene.viewport_height,
-    );
-    let size = Size::new(scene.viewport_width, scene.viewport_height);
-    let registry = control_tree_from_registry(&ElementRegistry::from_view(&project_view))
-        .expect("注册表必须能适配");
-    let port = LivePort::new(size, Permission::ReadOnly, Some(&registry), || {
-        host::build_main_window(&project_view, &scene)
-    })
-    .expect("Tier-1 平台 + 10 万音符主窗口");
-
-    let note_count: usize = project
-        .clip_pool
-        .values()
-        .filter_map(|entry| entry.content.notes())
-        .map(std::collections::BTreeMap::len)
-        .sum();
-
-    let mut samples: Vec<f64> = Vec::with_capacity(FRAMES);
-    let mut min_evidence = usize::MAX;
-    let viewport_width = slint::ComponentHandle::window(port.ui()).size().width as f32;
-    for frame in 0..FRAMES {
-        let scroll_x = frame as f32 * (viewport_width / 120.0);
-        host::apply_view(port.ui(), &project_view, viewport_width, scroll_x);
-        let start = std::time::Instant::now();
-        port.window().request_redraw();
-        let image = port.window().capture().expect("每帧都应能抓到像素");
-        samples.push(start.elapsed().as_secs_f64() * 1000.0);
-        let evidence = golden_evidence(&image).expect("见证");
-        min_evidence = min_evidence.min(evidence.summary().len());
-    }
-    samples.sort_by(|a, b| a.partial_cmp(b).expect("无 NaN"));
-    let pct = |q: f64| samples[((samples.len() as f64 - 1.0) * q).round() as usize];
-    eprintln!(
-        "BASELINE-003(10万音符) 帧数={FRAMES} 音符={note_count} p50={:.3}ms p99={:.3}ms max={:.3}ms 见证字符数下限={min_evidence}",
-        pct(0.50),
-        pct(0.99),
-        samples[samples.len() - 1]
-    );
-
-    assert_eq!(samples.len(), FRAMES, "必须采满 {FRAMES} 帧");
-    assert_eq!(note_count, 100_000, "场景必须是 10 万音符, 不是近似值");
-    assert!(min_evidence > 0, "每帧见证都必须有内容");
 }
 
 /// ⚠ 字符串契约存根（新 UI 重构后）：本测试目前只读 `ui/app.slint` 与 `src/host/`

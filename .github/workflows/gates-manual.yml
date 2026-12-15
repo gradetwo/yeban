@@ -557,10 +557,9 @@ jobs:
           # (spikes/README.md 第 36 行)，且这一档真的要开窗口、跑满 600 帧。
           #
           # 2026-10-07 换轨（仪器变更，**门限未动**，仍是规格的 p99 ≤ 2 ms）：
-          # 旧档 (`--test test_port_adapter ... frame_time_under_one_hundred_thousand_notes...`)
-          # 走的是 `LivePort` -> `Tier1Window` -> `MinimalSoftwareWindow` + `SoftwareRenderer`
-          # ⇒ 它在**任何**机器上量的都是**软件光栅化**，而规格的预算假设 GPU 路径
-          # (docs/YEBAN_DESKTOP_UI_UX_AND_INTERACTION_REDESIGN.md:172-174)。
+          # 软件光栅化路径在**任何**机器上量的都不是规格预算假设的 GPU 路径
+          # (docs/YEBAN_DESKTOP_UI_UX_AND_INTERACTION_REDESIGN.md:172-174)，
+          # 故旧的软光栅化 600 帧用例已删除（T-FIX-2019700），本档是唯一入口。
           # 现在量的是产品 GUI 用的那条路径 (`examples/fps_gpu.rs` 显式选择
           # winit + femtovg + require_opengl；选不到就**非零退出**，绝不回退成软件读数)。
           #

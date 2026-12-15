@@ -14,7 +14,7 @@ use yeban_model::project::{ClipContent, DEFAULT_WRITER_VERSION, YebanProjectV1};
 use crate::project_lock;
 
 /// 临时文件名里的固定中缀（`[ARCH-SEC-004]` 的 `<目标文件名>.tmp-{ulid}` 形态）。
-pub const TEMP_INFIX: &str = ".tmp-";
+pub const TEMP_INFIX: &str = yeban_model::container::TEMP_INFIX;
 
 /// 残留临时文件**变陈旧**的年龄门槛（T-FIX-495）。
 const STALE_TEMP_MAX_AGE: Duration = Duration::from_secs(3600);

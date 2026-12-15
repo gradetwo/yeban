@@ -14,7 +14,7 @@ use super::render_math as math;
 use super::store;
 
 /// 默认录制秒数（与 app 侧 `RecordOptions::default().seconds` 同值）。
-pub const DEFAULT_SECONDS: f64 = 2.0;
+pub const RECORD_WAV_DEFAULT_SECONDS: f64 = 2.0;
 
 /// 默认采样率（Hz）。
 pub const DEFAULT_SAMPLE_RATE: u32 = 48_000;
@@ -50,7 +50,7 @@ pub const MAX_TOTAL_FRAMES: u64 = MAX_SAMPLE_RATE_HZ as u64 * 60;
 pub const MAX_DRAIN_BATCH: usize = MAX_CAPACITY_FRAMES;
 
 /// 样本来源的**如实**文案（⛔ 不是声卡）。
-pub const SOURCE_LABEL: &str = "in-memory-sine(440Hz)";
+pub const SOURCE_LABEL: &str = yeban_sfz::IN_MEMORY_SINE_SOURCE;
 
 /// 抖动种子：录音侧用固定 `1`（录音没有"工程种子"；与
 pub const DITHER_SEED: u32 = 1;
@@ -84,7 +84,7 @@ pub fn validate(
         return Err(Fault::invalid_param_msg("`path` 不得为空串"));
     }
     let seconds = match arguments.get("seconds") {
-        None => DEFAULT_SECONDS,
+        None => RECORD_WAV_DEFAULT_SECONDS,
         Some(value) => value.as_f64().ok_or_else(|| {
             Fault::invalid_param_msg(format!("`seconds` 必须是数字, 实际收到 {value}"))
         })?,

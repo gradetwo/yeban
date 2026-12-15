@@ -77,10 +77,16 @@ fn altgr_arrows_do_not_move_the_selection() {
     }
 }
 
-/// 对照组：**裸 `Alt`** 仍是全局快捷键（收紧只针对 `Ctrl+Alt` 组合）。
+/// 对照组：**裸 `Alt`** 在画布仍是全局快捷键（收紧只针对 `Ctrl+Alt` 组合）；
+/// 文本焦点下全局命令一律被输入法吞掉（T-FIX-2019625）。
 #[test]
 fn plain_alt_shortcuts_still_fire() {
-    let ctx = text_focus();
+    let text = text_focus();
+    assert_eq!(
+        text.resolve_logical(LogicalKey::Character('s'), alt()),
+        Resolution::ConsumedByIme
+    );
+    let ctx = InputContext::new();
     assert_eq!(
         ctx.resolve_logical(LogicalKey::Character('s'), alt()),
         Resolution::Action(Action::SelectConsoleTab { index: 3 })

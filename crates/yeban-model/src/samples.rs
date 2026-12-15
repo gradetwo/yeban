@@ -13,8 +13,8 @@ use crate::project::{
     AssetMetadata, AutomationLane, AutomationPoint, AutomationTarget, AutomationValueDomain,
     AutomationWriteMode, BitDepth, BlockSize, ClipContent, ClipPlacement, ClipPoolEntry,
     DEFAULT_RNG_SEED, DeviceDefinition, DeviceKind, LaneChainDef, LaunchQuantization, LoopConfig,
-    MIN_READER_VERSION, MacroMapping, MacroParameter, MediaKind, PanLaw, ParameterValue,
-    ProjectAudioConfig, ProjectMetadata, RoutingEdge, RoutingGraph, RoutingKind, SCHEMA_VERSION,
+    MIN_READER_VERSION, MacroMapping, MacroParameter, MediaKind, PROJECT_SCHEMA_VERSION, PanLaw,
+    ParameterValue, ProjectAudioConfig, ProjectMetadata, RoutingEdge, RoutingGraph, RoutingKind,
     SampleRate, SceneV3, SectionV3, TimeSignature, TrackKind, TrackV3, TransportConfig,
     YebanProjectV1,
 };
@@ -350,7 +350,7 @@ pub fn filled_project() -> YebanProjectV1 {
     );
 
     YebanProjectV1 {
-        schema_version: SCHEMA_VERSION,
+        schema_version: PROJECT_SCHEMA_VERSION,
         min_reader_version: MIN_READER_VERSION,
         writer_version: SAMPLE_WRITER_VERSION.to_owned(),
         id: fixture_id(999),

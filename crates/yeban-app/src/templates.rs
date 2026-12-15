@@ -495,10 +495,13 @@ fn list_templates_in(
     let styles = match std::fs::read_dir(root) {
         Ok(styles) => styles,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            diagnostics.push(format!(
-                "模板根不存在 `{}`（与“没有模板”不是同一件事）",
+            // T-FIX-2019582 F4：界面上说人话；"根目录不存在"与"没有模板"对用户是同一件事，
+            // 全路径只留给诊断/调试日志，免得首启列表里出现一行看不懂的绝对路径。
+            diagnostics.push("还没有自定义模板".to_owned());
+            crate::debug_out::emit(&[format!(
+                "[debug] 模板扫描: 模板根不存在 `{}`",
                 root.display()
-            ));
+            )]);
             return;
         }
         Err(error) => {

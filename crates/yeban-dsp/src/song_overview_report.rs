@@ -1,6 +1,8 @@
 //! 整曲总览图的单文件自包含 HTML 报告（渲染器，**唯一** HTML 实现）。
 
-use crate::song_overview::{BAND_DB_FLOOR, NO_ENVELOPE, NO_LOUDNESS_READING_LUFS, SongOverview};
+use crate::song_overview::{
+    BAND_DB_NO_READING, NO_ENVELOPE, NO_LOUDNESS_READING_LUFS, SongOverview,
+};
 
 /// HTML 转义（与联系表 `contactEscape` 同款）：`& < > " '` → 实体。
 #[must_use]
@@ -671,7 +673,7 @@ pub fn render_html_report_with_title(overview: &SongOverview, title: &str) -> St
             area: false,
         })
         .collect();
-    html.push_str(&svg_chart(&band_lines, BAND_DB_FLOOR, 0.0, "dB", ""));
+    html.push_str(&svg_chart(&band_lines, BAND_DB_NO_READING, 0.0, "dB", ""));
     if bars > 0 {
         html.push_str("<h3>频段均值能量</h3>");
         for band in 0..8 {

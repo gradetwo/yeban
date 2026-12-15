@@ -94,8 +94,8 @@ pub use commit::{
     decode_history_dag, encode_history_dag, snapshot_due_at_depth,
 };
 pub use container::{
-    ContainerArchive, ContainerEntry, ContainerError, ContainerLimits, ProjectArchive,
-    VersionTooNewKind,
+    ContainerArchive, ContainerEntry, ContainerError, ContainerLimits, DOCUMENT_FORMAT,
+    ProjectArchive, TEMP_INFIX, VersionTooNewKind,
 };
 pub use error::ModelError;
 pub use history_label::{HistoryLabel, history_label_for_message, history_label_keys};
@@ -118,14 +118,15 @@ pub use preset::{
 };
 pub use project::{
     AssetMetadata, AudioClipTransform, AutomationLane, AutomationPoint, AutomationTarget,
-    AutomationUnit, AutomationValueDomain, AutomationWriteMode, BitDepth, BlockSize, ClipContent,
-    ClipPlacement, ClipPoolEntry, CompRegion, DeviceDefinition, DeviceKind, KeySignature,
-    LANE_CHAIN_GAIN_DB_MAX, LANE_CHAIN_GAIN_DB_MIN, LaneChainDef, LaunchQuantization, LoopConfig,
-    MAX_LANE_CHAINS_PER_TRACK, MIN_READER_VERSION, MacroMapping, MacroParameter, MediaKind, PanLaw,
-    ParameterValue, PlaybackMarker, PluginBinding, ProjectAudioConfig, ProjectMetadata,
-    READER_SCHEMA_VERSION, RoutingEdge, RoutingGraph, RoutingKind, SCHEMA_VERSION, SampleRate,
-    SamplerBinding, SceneV3, SectionV3, TakeGroup, TakeSegment, TimeSignature, TrackKind, TrackV3,
-    TransportConfig, YebanProjectV1, now_unix_ms, validate_lane_chains,
+    AutomationUnit, AutomationValueDomain, AutomationWriteMode, BitDepth, BlockSize,
+    CD_SAMPLE_RATE_HZ, ClipContent, ClipPlacement, ClipPoolEntry, CompRegion, DeviceDefinition,
+    DeviceKind, KeySignature, LANE_CHAIN_GAIN_DB_MAX, LANE_CHAIN_GAIN_DB_MIN, LaneChainDef,
+    LaunchQuantization, LoopConfig, MAX_LANE_CHAINS_PER_TRACK, MIN_READER_VERSION, MacroMapping,
+    MacroParameter, MediaKind, PROJECT_SCHEMA_VERSION, PanLaw, ParameterValue, PlaybackMarker,
+    PluginBinding, ProjectAudioConfig, ProjectMetadata, READER_SCHEMA_VERSION, RoutingEdge,
+    RoutingGraph, RoutingKind, SampleRate, SamplerBinding, SceneV3, SectionV3, TakeGroup,
+    TakeSegment, TimeSignature, TrackKind, TrackV3, TransportConfig, YebanProjectV1, now_unix_ms,
+    validate_lane_chains,
 };
 pub use samples::{SampleExportError, export_all, export_to_default_dir};
 pub use session::{

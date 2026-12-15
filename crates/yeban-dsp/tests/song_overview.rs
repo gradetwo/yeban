@@ -3,7 +3,7 @@
 //! ## 三条 timing probe：怎么跑、最近一次实测（T-FIX-2002008 补记）
 
 use yeban_dsp::song_overview::{
-    AnalysisOptions, AnomalyType, AudioInput, BAND_DB_FLOOR, ClashSeverity, NO_ENVELOPE,
+    AnalysisOptions, AnomalyType, AudioInput, BAND_DB_NO_READING, ClashSeverity, NO_ENVELOPE,
     NO_LOUDNESS_READING_LUFS, NoteEvent, ScoreInput, SectionMarker, StemBandCache, StemInput,
     TempoChange, TensionProfile, adaptive_weights, analyze_repetition, analyze_song_overview,
     analyze_song_overview_with_options, analyze_song_overview_with_stems,
@@ -111,7 +111,7 @@ fn silence_gives_zero_tension_and_floor_values() {
     assert!(
         overview.bar_series.bands_tilted_db[0]
             .iter()
-            .all(|&v| v == BAND_DB_FLOOR),
+            .all(|&v| v == BAND_DB_NO_READING),
         "静音时 8 频段全为 −120 dB 底"
     );
     assert_eq!(

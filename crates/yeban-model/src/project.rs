@@ -10,7 +10,7 @@ use crate::ids::{AssetHash, EntityId};
 use crate::music::{CurveType, MidiNote};
 
 /// 本写入器产出的文档 schema 版本 [ADR-0001 D3]。
-pub const SCHEMA_VERSION: u32 = 1;
+pub const PROJECT_SCHEMA_VERSION: u32 = 1;
 
 /// 本文档格式要求的最低读取器版本。
 pub const MIN_READER_VERSION: u32 = 1;
@@ -132,6 +132,10 @@ pub enum PanLaw {
     ConstantPowerMinus6dB,
 }
 
+/// CD 采样率（Hz）：规范枚举的最低档，单点登记在此（采样率规范属主），
+/// 同 crate 内引用它，不散写字面量。
+pub const CD_SAMPLE_RATE_HZ: u32 = 44_100;
+
 /// 采样率 [MODEL-AST-002]（规范枚举 `{44100,48000,88200,96000,192000}`）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum SampleRate {
@@ -161,7 +165,7 @@ impl SampleRate {
     #[must_use]
     pub const fn hz(self) -> u32 {
         match self {
-            Self::Hz44100 => 44_100,
+            Self::Hz44100 => CD_SAMPLE_RATE_HZ,
             Self::Hz48000 => 48_000,
             Self::Hz88200 => 88_200,
             Self::Hz96000 => 96_000,
@@ -2283,7 +2287,7 @@ pub struct AssetMetadata {
 /// 顶层工程文档：唯一权威持久化结构 [MODEL-AST-002]。
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct YebanProjectV1 {
-    /// 文档 schema 版本（本写入器产出 [`SCHEMA_VERSION`] = 1）。
+    /// 文档 schema 版本（本写入器产出 [`PROJECT_SCHEMA_VERSION`] = 1）。
     pub schema_version: u32,
     /// 读取本文档所需的**最低**读取器版本。
     pub min_reader_version: u32,
@@ -2398,7 +2402,7 @@ impl Default for YebanProjectV1 {
     /// 一个**合法且可读**的空工程（无音轨、无片段、4/4、120 BPM、48 kHz）。
     fn default() -> Self {
         Self {
-            schema_version: SCHEMA_VERSION,
+            schema_version: PROJECT_SCHEMA_VERSION,
             min_reader_version: MIN_READER_VERSION,
             writer_version: DEFAULT_WRITER_VERSION.to_owned(),
             id: EntityId::default(),

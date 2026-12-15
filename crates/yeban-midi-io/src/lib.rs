@@ -22,7 +22,9 @@ pub use output::{
 #[cfg(feature = "midi-output")]
 pub use output::{MidiOutputSession, enumerate_output_ports, open_output, open_output_by_name};
 
-/// 内部时间基准：**每四分音符 960 Tick**（[`MODEL-AST-001`]）。
+/// 内部时间基准：**每四分音符 960 Tick**（[`MODEL-AST-001`]）。与源头
+/// `yeban_model::PPQ`（ids.rs，u64）同值；本 crate 是无 yeban 依赖的叶子 crate，
+/// 不为一个常量引入依赖，故保留字面量（u32 是本 crate 时间戳换算的口径）并在此交叉引用。
 pub const PPQ: u32 = 960;
 
 /// 微秒 → Tick 的换算分母（1 秒 ＝ 1,000,000 µs）。

@@ -54,6 +54,28 @@
 | [ledger/container-notes.md](./ledger/container-notes.md) | `.yeban` 归档容器工作线台账：最小 ZIP 子集、手写读写器、两条 MUST 防御（Zip-Slip / 解压炸弹）与判据清单 |
 | [ledger/](./ledger) | 各工作线的实测台账（`*-notes.md`）：上游 API 核验、口径表、注入→变红记录、本机 vs CI 的分界、pending/needs |
 
+## 5. 其余目录与一次性报告 —— 登记口径
+
+下面这些目录与根级文档不属于上面四类效力等级，登记在这里只为可发现性：
+**不搬家、不改名**（避免断外部引用），新增同类文件必须同步登记到本节，
+由 `scripts/gates/check_docs_index.py` 机械守卫（未登记即红）。
+
+| 目录 | 内容 |
+| :--- | :--- |
+| [mcp/README.md](./mcp/README.md) | MCP 协议/工具文档树：由 `scripts/docs/mcp_tool_docs.py` 从 `tools.rs` 注册表生成的逐工具说明（生成物，不要手改） |
+| [audits/](./audits) | 一次性审计报告归档（按任务号命名，dated record） |
+| [design/](./design) | 单点设计稿与子单建议（非 Normative，裁决后以 `adr/` 为准） |
+| [mcp-creation-lab/](./mcp-creation-lab) | MCP 创作实测的原始记录（calls.jsonl、问题单与实测报告） |
+| [qa/](./qa) | 真人视角 QA 走查记录 |
+| [research/](./research) | 外部格式/竞品研究材料（第三方归档原文只读，见 §3 归属说明） |
+| [walkthroughs/](./walkthroughs) | 真人走查报告、问题清单与截图证据 |
+
+根级一次性报告与专题（dated record / 单点专题，结论以活表与 `adr/` 为准）：
+
+- 审计报告：[audit-audio-device-prompts-20261130.md](./audit-audio-device-prompts-20261130.md)、[audit-automation-envelope-20261130.md](./audit-automation-envelope-20261130.md)、[audit-docs-guides-inventory-20261130.md](./audit-docs-guides-inventory-20261130.md)、[audit-gitattributes-vs-file-types-20261130.md](./audit-gitattributes-vs-file-types-20261130.md)、[audit-help-map-instruments-20261130.md](./audit-help-map-instruments-20261130.md)、[audit-mixing-toc-consistency-20261203.md](./audit-mixing-toc-consistency-20261203.md)、[audit-module-doc-headers-20261130.md](./audit-module-doc-headers-20261130.md)、[audit-module1-gap-recheck-20261201.md](./audit-module1-gap-recheck-20261201.md)、[audit-settings-defaults-docs-20261130.md](./audit-settings-defaults-docs-20261130.md)
+- 任务报告：[T-FIX-2005006-demo-sound-autodownload-report.md](./T-FIX-2005006-demo-sound-autodownload-report.md)、[T-FIX-911-pane-overlap-runtime-report.md](./T-FIX-911-pane-overlap-runtime-report.md)、[T-FIX-937-mcp-folk-guitar-report.md](./T-FIX-937-mcp-folk-guitar-report.md)、[T-FIX-938-mcp-edm-mix-report.md](./T-FIX-938-mcp-edm-mix-report.md)
+- 专题：[CONTRACT-SURFACE-DEGRADATION.md](./CONTRACT-SURFACE-DEGRADATION.md)（契约面降级清单）、[export-failure-codes.md](./export-failure-codes.md)（导出失败码对照）、[sfz-support-matrix.md](./sfz-support-matrix.md)（SFZ 支持范围矩阵）、[transport-state.md](./transport-state.md)（走带状态档位）、[ui_shell_criteria_inventory.md](./ui_shell_criteria_inventory.md)（UI 空心判据清单）
+
 ## 效力顺序
 
 规范之间冲突时，按此顺序裁决，并把裁决写进 `adr/`：

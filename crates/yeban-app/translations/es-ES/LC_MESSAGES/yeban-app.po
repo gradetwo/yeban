@@ -6497,3 +6497,20 @@ msgstr "Sin salida de audio · Sin sonido"
 
 msgid "没有可用的音频输出设备 · 播放将静音；请插上音频设备或到「设置 → 音频」检查输出设备；编辑、渲染与导出不受影响"
 msgstr "Sin dispositivo de salida de audio utilizable · La reproducción será silenciosa; conecte un dispositivo de audio o compruebe el dispositivo de salida en Ajustes → Audio; la edición, la renderización y la exportación no se ven afectadas"
+
+# --- export_wav_dialog.slint 高级分组（T-FIX-2019628）---
+
+msgid "高级：ADM 数据目录与测量"
+msgstr "Avanzado: directorio de datos ADM y medición"
+
+msgid "高级 ▸ 展开"
+msgstr "Avanzado ▸ expandir"
+
+msgid "高级 ▾ 收起"
+msgstr "Avanzado ▾ contraer"
+
+msgid "ADM 数据目录（BW64 必填，其他留空）"
+msgstr "Directorio de datos ADM (obligatorio para BW64, si no vacío)"
+
+msgid "ADM 数据目录（BW64 必填）"
+msgstr "Directorio de datos ADM (obligatorio para BW64)"

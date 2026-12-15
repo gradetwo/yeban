@@ -28,7 +28,7 @@ fn template_diagnostics_reach_log_file() {
         "日志缺诊断汇总行：\n{written}"
     );
     assert!(
-        written.contains("模板根不存在"),
+        written.contains("还没有自定义模板"),
         "日志缺诊断正文：\n{written}"
     );
     assert!(

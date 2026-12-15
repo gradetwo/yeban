@@ -16,7 +16,7 @@ pub const LOCAL_CONFIG_DIR_NAME: &str = ".yeban";
 /// 本机配置文件名。
 pub const LOCAL_CONFIG_FILE_NAME: &str = "config.json";
 
-/// 本机配置的 schema 版本（独立于工程的 `SCHEMA_VERSION`）。
+/// 本机配置的 schema 版本（独立于工程的 `PROJECT_SCHEMA_VERSION`）。
 pub const LOCAL_CONFIG_VERSION: u32 = 1;
 
 /// 本机配置文件权限（`0600`：仅属主可读写）—— **Unix 语义**。

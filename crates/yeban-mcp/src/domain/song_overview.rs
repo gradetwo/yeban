@@ -12,7 +12,7 @@ use yeban_render::song_overview::{
     FrequencyClashEntry as DspFrequencyClashEntry,
     FrequencyClashSummary as DspFrequencyClashSummary, NO_ENVELOPE, RenderSettings,
     RepeatedPassage as DspRepeatedPassage, RepetitionSummary as DspRepetitionSummary,
-    SCHEMA_VERSION, SongMeta as DspSongMeta, SongOverview as DspSongOverview,
+    SONG_OVERVIEW_SCHEMA_VERSION, SongMeta as DspSongMeta, SongOverview as DspSongOverview,
     StructuralSummary as DspStructuralSummary, TensionProfile as DspTensionProfile,
     render_html_report_with_title, song_overview_hash,
 };
@@ -352,7 +352,7 @@ pub fn overview_html_report_with_title(overview: &SongOverview, title: &str) -> 
         }
     }
     let dsp = DspSongOverview {
-        schema_version: SCHEMA_VERSION,
+        schema_version: SONG_OVERVIEW_SCHEMA_VERSION,
         song_meta: DspSongMeta {
             total_bars: to_u32(overview.song_meta.total_bars),
             duration_sec: overview.song_meta.duration_sec as f32,

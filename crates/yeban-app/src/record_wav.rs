@@ -16,7 +16,7 @@ pub const TEST_TONE_HZ: f32 = 440.0;
 pub const TEST_TONE_AMPLITUDE: f32 = 0.5;
 
 /// 样本来源的**如实**文案（⛔ 不是声卡）。
-pub const SOURCE_LABEL: &str = "in-memory-sine(440Hz)";
+pub const SOURCE_LABEL: &str = yeban_sfz::IN_MEMORY_SINE_SOURCE;
 
 /// ⭐ **零帧告警阈值**（毫秒；T-FIX-538）。
 pub const CAPTURE_STALL_WARN_MS: u64 = 1_500;

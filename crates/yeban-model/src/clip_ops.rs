@@ -132,7 +132,7 @@ pub const DEFAULT_GHOST_MIN: u8 = 35;
 /// 幽灵音上限（缺省 50）。
 pub const DEFAULT_GHOST_MAX: u8 = 50;
 /// 拍点网格：960 PPQ 下四分音符 = 960 tick（重音判定：旋律音落在拍点上即重音）。
-pub const BEAT_TICKS: u64 = 960;
+pub const BEAT_TICKS: u64 = crate::ids::PPQ;
 /// 力度塑形抖动的缺省幅度（±3：带内微差，不是重塑）。
 pub const DEFAULT_SHAPE_JITTER: u8 = 3;
 /// 力度塑形抖动的上限（±20：再大就不是微调、而是重塑，带映射失去意义）。

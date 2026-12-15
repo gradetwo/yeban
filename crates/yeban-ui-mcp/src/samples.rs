@@ -10,10 +10,10 @@ use crate::service::SERVICE_NAME;
 use crate::tree::{TreeSource, UiTree};
 
 /// 默认样本目录名（相对工作区 `target/`）。
-pub const SAMPLES_DIR_NAME: &str = "schema-samples";
+pub const SAMPLES_DIR_NAME: &str = yeban_mcp::samples::SAMPLES_DIR_NAME;
 
 /// 文件名前缀。**刻意复用既有的 `mcp-tools`**（见模块文档）。
-pub const FILE_PREFIX: &str = "mcp-tools";
+pub const FILE_PREFIX: &str = yeban_mcp::samples::FILE_PREFIX;
 
 /// 方法注册表文档样本。
 pub const METHODS_FILE: &str = "mcp-tools.ui-methods.meta.json";

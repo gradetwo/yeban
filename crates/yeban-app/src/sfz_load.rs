@@ -80,7 +80,7 @@ pub mod read_probe {
 }
 
 /// 探测用的样本源（440 Hz 内存正弦）的文案——报告行里逐字使用。
-pub const SAMPLE_SOURCE: &str = "in-memory-sine(440Hz)";
+pub const SAMPLE_SOURCE: &str = yeban_sfz::IN_MEMORY_SINE_SOURCE;
 
 /// ⭐ 任务单 `#217`：`source=` 里**内建静音伪样本**的文案。
 pub const BUILTIN_SILENCE_SOURCE: &str = "builtin-silence(*silence)";

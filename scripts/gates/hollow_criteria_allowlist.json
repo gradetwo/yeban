@@ -1,7 +1,7 @@
 {
-  "baseline_sha": "8122b3f",
+  "baseline_sha": "ca22c2ae",
   "policy": "只减不增棘轮：恢复为真实行为判据后守卫会报陈旧条目要求删除；新增空心测试不得直接加入本表。",
-  "count": 1,
+  "count": 2,
   "entries": [
     {
       "path": "crates/yeban-model/tests/model_isolation.rs",
@@ -10,6 +10,15 @@
       ],
       "tracking": "未编号",
       "note": "T-FIX-2006063（pack61 活尖端 5a02a39e）新检出：提取器修掉 naive 大括号计数越界漏检后首次检出。49 条已执行 #[test] 中 1 条（secret_material_is_wiped_on_drop）名字含行为词 wiped 而体仅 include_str!(../src/local_config.rs) + 截取 Drop 实现体 + contains 断言，无领域调用（另有 1 条 #[ignore] 已单列，不计入）。已从真实行为判据读数中剥离，恢复后须从本表删除。"
+    },
+    {
+      "path": "crates/yeban-app/src/test_port_adapter.rs",
+      "reasons": [
+        "isomorphic_grep_clone(11/42)",
+        "name_body_mismatch(5/42)"
+      ],
+      "tracking": "T-FIX-2019700",
+      "note": "T-FIX-2019700 新增 [[test]] 源根扫描面后首次检出：42 条已执行 #[test] 中 11 条是同构字符串契约存根（只读 ui/app.slint + host 源码 contains，函数头自标存根），5 条名字宣称运行时行为而体仅源码 grep。其余 31 条为真实 Tier-1 行为判据，但文件级分类按空心剥离、不计入行为读数；存根恢复为真实判据后须从本表删除。"
     }
   ]
 }

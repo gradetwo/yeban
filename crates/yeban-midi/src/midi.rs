@@ -6,8 +6,9 @@ use std::str::FromStr;
 use midly::{Format, MetaMessage, MidiMessage, Timing, TrackEventKind};
 use yeban_model::{EntityId, MidiNote};
 
-/// 默认 PPQ（夜半的整数时钟基准 [MODEL-AST-001]）。
-pub const DEFAULT_PPQ: u16 = 960;
+/// 默认 PPQ（夜半的整数时钟基准 [MODEL-AST-001]）：源头是 `yeban_model::PPQ`
+/// （u64），SMF division 是 u16，在此显式转换，不另写字面量。
+pub const DEFAULT_PPQ: u16 = yeban_model::PPQ as u16;
 
 /// ⭐ ADR-0015 D3：导出侧的一条控制器事件 —— **已经**是 7 位线的 `(controller, value)`。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

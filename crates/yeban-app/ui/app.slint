@@ -1,4 +1,5 @@
 import { Tokens, TextureMode, ThemeState, YebanTheme, Theme, PersonaMode, ImeState, DeviceParamView, TrackData, EqTrackData, TimelineBlockData, RulerTick, BrowserItemData, ChordBlockData, CommandPaletteItem, TemplateChooserRow, DrumStyleRow, DrumStepRow, PluginRowData, AraRowData, StartupChooserRow, PianoStepRow, ManualLine, HelpShortcutRow, SfzLoadDetailRow, SilenceCheckRow, LessonRow, PresetRowData, ShortcutText } from "tokens.slint";
+import { Palette } from "std-widgets.slint";
 export { ShortcutText, Tokens, TextureMode, ThemeState, YebanTheme, Theme, PersonaMode, ImeState, DeviceParamView, TrackData, EqTrackData, TimelineBlockData, RulerTick, BrowserItemData, ChordBlockData, CommandPaletteItem, TemplateChooserRow, DrumStyleRow, DrumStepRow, PluginRowData, AraRowData, StartupChooserRow, PianoStepRow, ManualLine, HelpShortcutRow, SfzLoadDetailRow, SilenceCheckRow, LessonRow, PresetRowData } from "tokens.slint";
 
 import { TransportHeaderBar, MarkerListItem } from "transport_bar.slint";
@@ -46,12 +47,24 @@ import { ScrollView } from "std-widgets.slint";
 import { CommandPaletteModal, HotspotOverlay } from "modals.slint";
 
 export component MainWindow inherits Window {
+    // T-FIX-2019628 F7：原生菜单栏（MenuBar）跟随应用深色主题。
+    // Slint 1.18 的 MenuBar 与菜单弹层取当前 widget style 的 `Palette` 角色
+    // （i-slint-compiler builtin_elements.rs: `in-out property <ColorScheme> color-scheme`）；
+    // 本应用五种主题（brand/yeban/inkmoor/plume + 四套内建风格）都是深色，
+    // 因此把 color-scheme 钉成 dark，菜单底与面板底同源，不再出现浅色菜单条。
     title: root.window-title != "" ? root.window-title : @tr("夜半");
     // 品牌图标：任务栏/标题栏读官方夜半 Logo（与 exe 资源节同一份视觉源，
     // T-FIX-2019576）。
     icon: @image-url("../../../assets/brand/png/yeban-dark-256.png");
     background: Tokens.texture-physical ? Tokens.bg-shell : Theme.bg-canvas;
     forward-focus: key-handler;
+    init => {
+        // T-FIX-2019628 F7：原生菜单栏与菜单弹层跟随应用深色主题。
+        // Slint 1.18 的 Palette 是风格全局（fluent/style-base.slint:34
+        // `in-out property <ColorScheme> color-scheme <=> FluentPalette.color-scheme`），
+        // 本应用五种主题全是深色，故取 dark，菜单底不再出现浅色条。
+        Palette.color-scheme = ColorScheme.dark;
+    }
     preferred-width: 1600px;
     preferred-height: 920px;
     min-width: root.window-min-width;
