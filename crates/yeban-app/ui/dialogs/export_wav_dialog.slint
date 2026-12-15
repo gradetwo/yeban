@@ -1807,6 +1807,9 @@ export component ExportWavDialog inherits Rectangle {
         if (root.format == "flac" && root.bit-depth == "32f") {
             root.bit-depth = "24";
         }
+        if (root.format == "bw64") {
+            root.advanced-open = true;
+        }
     }
 
     public function cycle-channels(_step: int) {
@@ -1879,12 +1882,16 @@ export component ExportWavDialog inherits Rectangle {
     }
 
     public function focus-next-control() {
+        // 高级行折叠时 ADM 目录输入不可见，焦点链跳过 3，不得落入隐藏子树逃逸。
         root.focus-control(root.focused-control >= 11 || root.focused-control < 0
-            ? 0 : root.focused-control + 1);
+            ? 0 : root.focused-control == 2 && !root.advanced-open
+            ? 4 : root.focused-control + 1);
     }
 
     public function focus-previous-control() {
-        root.focus-control(root.focused-control <= 0 ? 11 : root.focused-control - 1);
+        root.focus-control(root.focused-control <= 0 ? 11
+            : root.focused-control == 4 && !root.advanced-open
+            ? 2 : root.focused-control - 1);
     }
 
 }
