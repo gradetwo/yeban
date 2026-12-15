@@ -98,14 +98,14 @@
 
 非法父级会被响亮拒绝，不会静默落盘：父级不存在时报 \texttt{TrackNotFound}；父级就是自身时报 \texttt{FolderCycle}；沿父链上行回到自身（间接成环）时同样报 \texttt{FolderCycle}（\texttt{ops.rs} 的 \texttt{SetTrackFolder} 前置条件；\texttt{project.rs} 的悬空 \texttt{folder\_id} 检查，以及 \texttt{folder\_cycle\_path} 的判环检查）。
 
-设置父级的入口在轨道右键菜单里，共三项：\textbf{+ 新建文件夹轨（收纳当前轨）}（\texttt{folder-create}）在当前轨位置插入一条文件夹轨并把当前轨收进去——当前轨原有父级时，新文件夹继承该父级，并在原父级折叠时展开它；\textbf{移入上方文件夹轨}（\texttt{folder-move-in}）找当前轨上方最近的文件夹轨并移入；\textbf{移出当前文件夹}（\texttt{folder-move-out}）把父级清回根。三项最终都写 \texttt{folder\_id}，但只有新建文件夹轨会增加一条轨；移入与移出只改父级，不增删轨道，也不改行序。轨道头只在\textbf{该轨有子轨时}才显示折叠切换按钮（\texttt{track-<idx>-folder-toggle}），普通轨没有这个按钮。折叠状态记在 \texttt{folder\_collapsed}（\texttt{project.rs}）并随工程一起保存；缺键按展开读取。本节同时写已经落地的模型行为与界面入口。
+设置父级的入口在轨道右键菜单里，共三项：\textbf{+ 新建文件夹轨（收纳当前轨）}（\texttt{folder-create}）在当前轨位置插入一条文件夹轨并把当前轨收进去——当前轨原有父级时，新文件夹继承该父级，并在原父级折叠时展开它；\textbf{移入上方文件夹轨}（\texttt{folder-move-in}）只把当前轨挂到它上方最近一条\emph{已有子轨}的轨道之下（空文件夹轨不是目标）并移入；\textbf{移出当前文件夹}（\texttt{folder-move-out}）把父级清回根。三项最终都写 \texttt{folder\_id}，但只有新建文件夹轨会增加一条轨；移入与移出只改父级，不增删轨道，也不改行序。轨道头只在\textbf{该轨有子轨时}才显示折叠切换按钮（\texttt{track-<idx>-folder-toggle}），普通轨没有这个按钮。折叠状态记在 \texttt{folder\_collapsed}（\texttt{project.rs}）并随工程一起保存；缺键按展开读取。本节同时写已经落地的模型行为与界面入口。
 删除仍有子轨的文件夹父轨时，子轨改挂被删父轨的父级（祖父级）；父轨本身在根时，子轨升为根轨。不会留下悬空父级；撤销删除会在同一步还原父轨与子轨的原父级。
 
 文件夹轨本身是一条 MIDI 轨，不是纯容器：新建文件夹轨的轨道类型是 \texttt{TrackKind::Midi}、路由是 \texttt{TrackToBus}、默认名 \texttt{Folder N}（\texttt{crates/yeban-app/src/bridge.rs}），与普通 MIDI 轨一样能装片段与设备、能发声；删掉它删掉的是一条真实轨道，不只是解除分组。三个菜单项的实际口径是：\texttt{folder-move-in} 只把选中轨挂到它上方最近一条\emph{已有子轨}的轨道之下，空文件夹轨不是目标，上方找不到这样的轨道时响亮拒绝、不做任何改动；新父级若处于折叠态会自动展开。\texttt{folder-move-out} 直接把父级清为空、回到根轨，不回退到祖父级。\texttt{folder-create} 在选中轨位置新建文件夹轨，新文件夹继承选中轨原来的父级，选中轨变为它的子轨；原父级若折叠会自动展开（\texttt{crates/yeban-app/src/host/tracks\_mixer.rs}）。
 
 分组与折叠没有 MCP 写面：MCP 侧没有任何设置父级或折叠状态的操作（颜色可经 \texttt{setTrackColor} 写、\texttt{null} 清除，见轨道颜色小节），分组只能在界面里做。折叠的隐藏范围只作用于编曲区：任一祖先折叠会隐藏其全部后代轨的行（\texttt{crates/yeban-app/src/bridge.rs} 的 \texttt{track\_hidden\_by\_folder}），但混音台与会话（Session）视图不同步隐藏，被隐藏的轨在那里照常列出。隐藏只是编曲区不画该行，片段、自动化与发声都不受影响，经混音台、会话视图或其它入口仍可编辑。
 
-默认名 \texttt{Folder N} 中的 N 是已有默认名文件夹轨（\texttt{Folder} 或 \texttt{Folder <数字>}）数加一（\texttt{new\_track\_name}），普通 MIDI 轨不参与文件夹编号：已有 3 条普通 MIDI 轨时首个文件夹轨是 \texttt{Folder 1} 不是 \texttt{Folder 4}；默认名文件夹轨也不占普通 MIDI 编号。新建文件夹轨默认没有乐器（普通新建 MIDI 轨才自动插入内置乐器），需手动插入乐器后才能发声；它仍可装片段与设备。拒绝态：没有选中轨时点新建文件夹轨会被响亮拒绝、什么都不建；根轨点移出当前文件夹则静默无操作（父级本就是根，什么都不变，也不报错）。
+默认名 \texttt{Folder N} 中的 N 是已有默认名文件夹轨（\texttt{Folder} 或 \texttt{Folder <数字>}）数加一（\texttt{new\_track\_name}），普通 MIDI 轨不参与文件夹编号：已有 3 条普通 MIDI 轨时首个文件夹轨是 \texttt{Folder 1} 不是 \texttt{Folder 4}；默认名文件夹轨也不占普通 MIDI 编号。新建文件夹轨默认没有乐器（普通新建 MIDI 轨才自动插入内置乐器），需手动插入乐器后才能发声；它仍可装片段与设备。拒绝态：没有选中轨时点新建文件夹轨会被响亮拒绝、什么都不建；根轨点「移出当前文件夹」则被可见拒绝（父级本就是根，轨道不变，界面给出拒绝提示）；相反，「移入上方文件夹轨」在目标已是当前父级时静默无操作（父级不变，不报错也不提示），两者口径不同。
 
 \section{片段的创建、移动、复制与分割}
 
@@ -185,7 +185,7 @@
 
 \subsection{轨道头右键菜单}
 
-在轨道头点鼠标右键，弹出轨道头右键菜单，共 13 项，从上到下依次是：\textbf{录音准备（Arm）}（已准备时为\textbf{取消录音准备}）、\textbf{重命名当前选中轨道}、\textbf{+ 新建文件夹轨（收纳当前轨）}、\textbf{移入上方文件夹轨}、\textbf{移出当前文件夹}、\textbf{删除当前选中轨道}、\textbf{+ 新建 MIDI 乐器轨}、\textbf{+ 新建音频轨}、\textbf{+ 新建辅助发送轨}、\textbf{效果槽 • 插入 参量均衡 EQ}、\textbf{效果槽 • 插入 空间混响 Reverb}、\textbf{效果槽 • 插入 动态压缩 Compressor}、\textbf{效果槽 • 插入 乒乓延迟 Delay}。新建轨的种类说明见第~\ref{ch:quickstart}~章括注；文件夹的移入/移出与折叠见「轨道头」与文件夹操作相关段落。
+在轨道头点鼠标右键，弹出轨道头右键菜单，共 14 项，从上到下依次是：\textbf{录音准备（Arm）}（已准备时为\textbf{取消录音准备}）、\textbf{重命名当前选中轨道}、\textbf{+ 新建文件夹轨（收纳当前轨）}、\textbf{移入上方文件夹轨}、\textbf{移出当前文件夹}、\textbf{复制当前选中轨道}、\textbf{删除当前选中轨道}、\textbf{+ 新建 MIDI 乐器轨}、\textbf{+ 新建音频轨}、\textbf{+ 新建辅助发送轨}、\textbf{效果槽 • 插入 参量均衡 EQ}、\textbf{效果槽 • 插入 空间混响 Reverb}、\textbf{效果槽 • 插入 动态压缩 Compressor}、\textbf{效果槽 • 插入 乒乓延迟 Delay}。新建轨的种类说明见第~\ref{ch:quickstart}~章括注；文件夹的移入/移出与折叠见「轨道头」与文件夹操作相关段落。
 
 \subsection{编曲网格的密度档位}
 
