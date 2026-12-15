@@ -267,8 +267,10 @@ impl TemplateEntry {
 
 /// 读工厂模板清单的 `name_i18n`：键是相对工厂模板根的 `.yeban` 路径。
 ///
-/// 清单缺失、解析失败、缺语言键都在 [`TemplateListing::diagnostics`] 里响亮记账，
-/// 显示侧据此回退中文原文名（默认不能静默）。
+/// 清单缺失、解析失败、缺语言键、条目形态不合或指向不存在文件（悬空）都在
+/// [`TemplateListing::diagnostics`] 里响亮记账并点名条目 id / 路径，显示侧据此
+/// 回退中文原文名（默认不能静默，T-FIX-2019842 F4）。前缀内非 `.yeban` 且文件
+/// 存在的条目是正常资产条目（如 `README.md`），跳过不报。
 fn load_factory_name_i18n(
     root: &Path,
     diagnostics: &mut Vec<String>,
@@ -302,13 +304,37 @@ fn load_factory_name_i18n(
         .into_iter()
         .flatten()
     {
-        let relative = item
-            .get("relative_path")
-            .and_then(|path| path.as_str())
-            .and_then(|path| path.strip_prefix(PREFIX));
-        let Some(relative) = relative.filter(|path| path.ends_with(TEMPLATE_FILE_EXTENSION)) else {
+        let entry_id = item
+            .get("id")
+            .and_then(|id| id.as_str())
+            .unwrap_or("<无 id>");
+        let Some(relative_path) = item.get("relative_path").and_then(|path| path.as_str()) else {
+            diagnostics.push(format!(
+                "工厂模板清单条目 `{entry_id}` 缺 relative_path 字符串，已跳过"
+            ));
             continue;
         };
+        let Some(relative) = relative_path.strip_prefix(PREFIX) else {
+            diagnostics.push(format!(
+                "工厂模板清单条目 `{entry_id}` 的 relative_path `{relative_path}` 不在工厂模板根下，已跳过"
+            ));
+            continue;
+        };
+        if !relative.ends_with(&format!(".{TEMPLATE_FILE_EXTENSION}")) {
+            // 非模板资产条目（如 README.md）：文件在即正常跳过，不存在即悬空。
+            if !root.join(relative).is_file() {
+                diagnostics.push(format!(
+                    "工厂模板清单条目 `{entry_id}` 指向不存在的文件 `{relative_path}`，已跳过"
+                ));
+            }
+            continue;
+        }
+        if !root.join(relative).is_file() {
+            diagnostics.push(format!(
+                "工厂模板清单条目 `{entry_id}` 指向不存在的模板文件 `{relative_path}`，已跳过"
+            ));
+            continue;
+        }
         let source_name = item
             .get("name")
             .and_then(|name| name.as_str())
@@ -495,13 +521,19 @@ fn list_templates_in(
     let styles = match std::fs::read_dir(root) {
         Ok(styles) => styles,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            // T-FIX-2019582 F4：界面上说人话；"根目录不存在"与"没有模板"对用户是同一件事，
-            // 全路径只留给诊断/调试日志，免得首启列表里出现一行看不懂的绝对路径。
-            diagnostics.push("还没有自定义模板".to_owned());
-            crate::debug_out::emit(&[format!(
-                "[debug] 模板扫描: 模板根不存在 `{}`",
-                root.display()
-            )]);
+            // T-FIX-2019842 F3：诊断按来源区分并点名根路径——工厂根缺失是安装
+            // 问题，不能误报成「还没有自定义模板」；用户根缺失是首启常态，
+            // 保留人话文案（T-FIX-2019582 F4）并附根路径。诊断经
+            // `emit_template_diagnostics` 同步进调试日志，不再另发一行。
+            diagnostics.push(match source {
+                TemplateSource::Factory => format!(
+                    "工厂模板根 `{}` 不存在，工厂模板不可用（安装不完整）",
+                    root.display()
+                ),
+                TemplateSource::User => {
+                    format!("还没有自定义模板（用户模板根 `{}` 不存在）", root.display())
+                }
+            });
             return;
         }
         Err(error) => {
@@ -1464,6 +1496,90 @@ mod tests {
             listing.diagnostics
         );
         let _ = std::fs::remove_dir_all(&factory);
+    }
+
+    /// T-FIX-2019842 F3：两根同缺时诊断按来源区分、各自点名根路径，
+    /// 工厂根缺失不得误报成「还没有自定义模板」。
+    #[test]
+    fn missing_roots_diagnostics_distinguish_factory_and_user() {
+        let base =
+            std::env::temp_dir().join(format!("yeban-tpl-missing-roots-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let factory = base.join("factory-missing");
+        let user = base.join("user-missing");
+        let listing = list_templates(&TemplateRoots {
+            factory: factory.clone(),
+            user: user.clone(),
+        });
+        assert_eq!(listing.diagnostics.len(), 2, "{:?}", listing.diagnostics);
+        assert!(
+            listing.diagnostics[0].contains("工厂模板根")
+                && listing.diagnostics[0].contains("安装不完整")
+                && listing.diagnostics[0].contains(&factory.display().to_string()),
+            "工厂根诊断须点名根路径并指出安装问题：{:?}",
+            listing.diagnostics
+        );
+        assert!(
+            listing.diagnostics[1].contains("还没有自定义模板")
+                && listing.diagnostics[1].contains(&user.display().to_string()),
+            "用户根诊断须保留人话文案并点名根路径：{:?}",
+            listing.diagnostics
+        );
+        assert_ne!(listing.diagnostics[0], listing.diagnostics[1]);
+    }
+
+    /// T-FIX-2019842 F4：清单悬空/形态不合条目逐条进诊断并点名 id/路径；
+    /// 正常模板与存在的非模板资产条目（README）不误报。
+    #[test]
+    fn dangling_and_malformed_manifest_entries_are_diagnosed() {
+        let root = std::env::temp_dir().join(format!("yeban-tpl-dangling-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let dir = root.join("入门").join("键盘");
+        std::fs::create_dir_all(&dir).expect("mkdir");
+        std::fs::write(
+            dir.join(format!("单轨键盘入门.{TEMPLATE_FILE_EXTENSION}")),
+            b"stub",
+        )
+        .expect("write template");
+        std::fs::write(root.join("README.md"), b"readme").expect("write readme");
+        let translations = r#"{"zh":"单轨键盘入门","en":"Starter","de":"Einstieg","fr":"Initiation","es":"Iniciación","pt-BR":"Introdução","ja":"入門","ko":"입문","ru":"Введение"}"#;
+        let manifest = format!(
+            r#"{{"category":"templates","version":"1.0.0","items":[
+  {{"id":"template-directory-readme","name":"模板目录说明","relative_path":"assets/templates/README.md"}},
+  {{"id":"factory-keyboard-single-track","name":"单轨键盘入门","relative_path":"assets/templates/入门/键盘/单轨键盘入门.yeban","name_i18n":{translations}}},
+  {{"id":"factory-gone","name":"已删除模板","relative_path":"assets/templates/入门/键盘/已删除模板.yeban"}},
+  {{"id":"factory-outside","name":"根外条目","relative_path":"assets/presets/根外.yeban"}},
+  {{"id":"factory-no-path","name":"无路径条目"}},
+  {{"id":"factory-gone-asset","name":"悬空资产","relative_path":"assets/templates/缺失说明.md"}}
+]}}"#
+        );
+        std::fs::write(root.join("manifest.json"), manifest).expect("write manifest");
+        let listing = list_templates(&TemplateRoots {
+            factory: root.clone(),
+            user: root.join("_user_missing"),
+        });
+        assert_eq!(listing.entries.len(), 1, "{:?}", listing.diagnostics);
+        let joined = listing.diagnostics.join("\n");
+        for needle in [
+            "factory-gone",
+            "已删除模板.yeban",
+            "factory-outside",
+            "assets/presets/根外.yeban",
+            "factory-no-path",
+            "factory-gone-asset",
+            "缺失说明.md",
+        ] {
+            assert!(joined.contains(needle), "诊断须点名 `{needle}`：{joined}");
+        }
+        assert!(
+            !joined.contains("template-directory-readme"),
+            "存在的非模板资产条目不得误报：{joined}"
+        );
+        assert!(
+            !joined.contains("factory-keyboard-single-track"),
+            "正常模板条目不得误报：{joined}"
+        );
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     fn empty_archive() -> yeban_model::container::ProjectArchive {

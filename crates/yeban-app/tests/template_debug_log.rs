@@ -29,7 +29,17 @@ fn template_diagnostics_reach_log_file() {
     );
     assert!(
         written.contains("还没有自定义模板"),
-        "日志缺诊断正文：\n{written}"
+        "日志缺用户根诊断正文：\n{written}"
+    );
+    // T-FIX-2019842 F3：工厂根缺失是安装问题，文案须与用户根区分，
+    // 不得两条同文「还没有自定义模板」。
+    assert!(
+        written.contains("工厂模板根") && written.contains("安装不完整"),
+        "日志缺工厂根诊断正文：\n{written}"
+    );
+    assert_ne!(
+        listing.diagnostics[0], listing.diagnostics[1],
+        "两根诊断文案必须区分"
     );
     assert!(
         written.contains("factory-missing") && written.contains("user-missing"),
