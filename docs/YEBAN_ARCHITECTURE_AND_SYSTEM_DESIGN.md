@@ -898,10 +898,10 @@ yeban/
   - 目标是把第三方专有插件的段错误（SIGSEGV）、空指针异常或内存泄漏限制在独立 worker，避免拖垮 DAW 宿主主进程；
   - **明确声明**：该模块**非操作系统级安全沙箱 (Not an OS Security Sandbox)**，不防范恶意插件对宿主环境发起提权反弹 Shell 攻击，仅提供进程边界防护与稳定性看门狗；
 - **插件格式支持策略（规划）**：
-  - CLAP：**已落入手写 ABI 实现**（`crates/yeban-plugin-host/src/clap.rs`，1008 行；`crates/yeban-plugin-host/src/lib.rs:52` `pub mod clap` 导出；应用层 `crates/yeban-app/src/engine_host.rs:1445` 的 `clap_live` 已引用）。仍坚持“零新增第三方依赖：只用 std＋手写 FFI”，**未引入 `clack`**；崩溃隔离 worker 与热重启仍未实现（见本节开头）；
-  - VST3：规划用 std + 手写 FFI 直接绑定（`dlopen` / `LoadLibrary` + COM 虚表），**不引入 `vst3-sys`**。VST3 SDK 3.8.0+ 的 MIT 许可仍是分发前提；格式差异只在插件加载与参数适配层处理；
-- **POSIX `shm_open` / Windows MMF 共享内存通信（规划目标）**：宿主与插件 worker 进程间通过共享内存交换 32-bit Float 音频块与 MIDI 事件，往返时延目标 **< 0.3ms**。当前实时探针通道（`realtime::RealtimeHost`）已有固定槽共享内存环、超时/崩溃 kill 与计数，但**未接入实时播放引擎/GUI**，上述时延不是已验收读数；
-- **崩溃防护与热重启（规划）**：目标是第三方插件崩溃只让独立 worker 退出、主工程保持运行，界面提供原地一键热重启并恢复崩溃前参数。**当前 `crates/` 内“热重启”0 命中，也没有重启 UI**；`crates/yeban-plugin-host/src/lib.rs:9-28` 的现状声明是：离线渲染仍在调用线程直接调插件虚表，`Host::load`/`load_effect` 的验证激活仍在进程内；已落地的只有扫描/验证的独立探针子进程隔离，以及尚未接入实际播放的实时探针通道。
+  - CLAP：**已落入手写 ABI 实现**（`crates/yeban-plugin-host/src/clap.rs`，1231 行；`crates/yeban-plugin-host/src/lib.rs:4` `pub mod clap` 导出；应用层 `crates/yeban-app/src/engine_host.rs:1501-1502` 的 `clap_live`／`clap_live_instruments` 已引用）。仍坚持“零新增第三方依赖：只用 std＋手写 FFI”，**未引入 `clack`**；崩溃隔离 worker 与热重启仍未实现（见本节开头）；
+  - VST3：**一期已落地**（`crates/yeban-plugin-host/src/vst3.rs`，2725 行加载器与参数/状态适配；`src/host.rs` 1204 行扫描/装载/渲染编排）：std + 手写 FFI 直接绑定（`dlopen` / `LoadLibrary` + COM 虚表），**不引入 `vst3-sys`**。VST3 SDK 3.8.0+ 的 MIT 许可仍是分发前提；格式差异只在插件加载与参数适配层处理；
+- **POSIX `shm_open` / Windows MMF 共享内存通信（规划目标）**：宿主与插件 worker 进程间通过共享内存交换 32-bit Float 音频块与 MIDI 事件，往返时延目标 **< 0.3ms**。实时探针通道（`realtime::RealtimeHost`）已有固定槽共享内存环、超时/崩溃 kill 与计数，并已接入 GUI 实时执行（`crates/yeban-app/src/vst3_live.rs:290` 的 `RealtimeHost::spawn_with_state`，引擎侧在 `engine_host.rs:1503-1504` 持有 `vst3_live` 实例），但上述时延仍不是已验收读数；
+- **崩溃防护与热重启（规划）**：目标是第三方插件崩溃只让独立 worker 退出、主工程保持运行，界面提供原地一键热重启并恢复崩溃前参数。**当前 `crates/` 内“热重启”0 命中，也没有重启 UI**；`crates/yeban-plugin-host/src/lib.rs` 现为 36 行模块清单＋re-export，无独立“现状声明”段落（现状见其 `//!` 文档头与 `src/host.rs`）：离线渲染仍在调用线程直接调插件虚表，`Host::load`/`load_effect` 的验证激活仍在进程内（`src/isolated.rs:588` 的 `isolation_preflight` 只检查探针二进制是否就位）；已落地的隔离只有扫描/验证的独立探针子进程，以及 `vst3_live` 在用的实时探针通道。
 
 > **实现状态（2026-11-29）**：§9.2/§9.3 只是 v1.1.0 规划，不是已支持能力声明。
 > `crates/yeban-services` 已实现热重载提示（`FileWatcher` / `ReloadPrompt`，`crates/yeban-services/src/lib.rs`，共 286 行），但尚无 crate 外调用者、未接入 app 与引擎；按 Wang 2026-11-29 裁决，v1.1.0

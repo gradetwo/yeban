@@ -95,6 +95,9 @@ gate_docs() {
   # 逐文件点名；生成器 --check 与写盘共用同一渲染，无第二套逻辑。
   run "mcp-tool-docs-check" python3 scripts/docs/mcp_tool_docs.py --check
   run "manual-code-refs" python3 scripts/gates/check_manual_code_refs.py
+  # 九语 ch07 装载根与 host.rs 装载门同一口径（T-FIX-2019725 / 审计 R1738-8 F1）：
+  # `.vst3` 门只认 VST3 根，CLAP 根只参与扫描；锚行写回 CLAP 根或门改走扫描全集即红。
+  run "manual-plugin-roots" python3 scripts/gates/check_manual_plugin_roots.py
   run "build-version-identity" python3 scripts/gates/check_build_version_identity.py
   run "font-weights" python3 scripts/gates/check_font_weights.py
   run "import-format-copy" python3 scripts/gates/check_import_format_copy.py

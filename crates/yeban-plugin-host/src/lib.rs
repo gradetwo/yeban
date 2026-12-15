@@ -1,4 +1,4 @@
-//! 插件宿主（`yeban-plugin-host`）：VST3 乐器的一期进程内宿主＋效果器宿主。
+//! 插件宿主（`yeban-plugin-host`）：VST3 与 CLAP 乐器的一期进程内宿主＋效果器宿主。
 
 pub mod ara;
 pub mod clap;

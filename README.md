@@ -72,7 +72,7 @@ The arrangement view after opening a project:
 - **Native presets**: four MCP tools (`yeban_list_presets`, `yeban_apply_preset`, `yeban_save_preset`, `yeban_preset_bypass`) and **210 factory presets** (acoustic, orchestral, world/Chinese, electronic, synth, and mixing chains) that load with tuned processing instead of a dry sound.
   - Sample-backed factory presets are bound to the sample library: the installer does **not** ship the registered 9.168 GiB sample library (`assets/samples/`, 20,593 files; see `docs/SFZ_SAMPLE_ACQUISITION.md`). When the library is missing, the preset panel shows one "sample library not installed" notice plus a **Download sample library** button instead of per-preset `FileNotFound` rows (`yeban_list_presets` reports the same structured `sampleLibraryMissing` / `downloadSize` at the top level), and refreshes in place once the download finishes.
 - **Singing synthesis, via the external SVS service**: `synthesize_singing` submits a score and `svs_job` polls it back — Yeban is the MCP client; synthesis itself runs in the Lingren SVS service.
-- **57 MCP tools** (Intent API v2) and a **VST3 plug-in host** (in-process; cross-process isolation is phase 2).
+- **57 MCP tools** (Intent API v2) and a **VST3/CLAP plug-in host** (in-process; cross-process isolation is phase 2).
 
 ## Status and platform support
 
