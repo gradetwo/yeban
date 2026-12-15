@@ -1241,7 +1241,7 @@ fn shortcut_table_status_matches_the_resolution_and_host_pipeline() {
     let rows = shortcut_rows();
     let stdout_lines: Vec<&str> = run.stdout.lines().collect();
     assert!(
-        stdout_lines.len() >= 4 + rows.len(),
+        stdout_lines.len() >= 5 + rows.len(),
         "stdout 必须完整印出 {} 行快捷键表（实际 {} 行）",
         rows.len(),
         stdout_lines.len()
@@ -1258,7 +1258,7 @@ fn shortcut_table_status_matches_the_resolution_and_host_pipeline() {
     composing.begin_composition();
     let mut unimplemented = 0usize;
     for (index, row) in rows.iter().enumerate() {
-        let rendered = stdout_lines[4 + index];
+        let rendered = stdout_lines[5 + index];
         let label = row.label.replace(
             "Cmd/Ctrl+",
             if cfg!(target_os = "macos") {
