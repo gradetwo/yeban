@@ -15,9 +15,21 @@ on:
     branches:
       - main
       - "line/**"
+    # 纯手册面不触发 CI（2026-12-15 免费优化）：tex/sty/手册截图 png 由
+    # docs-manual.yml 门禁 + docs-manual-sync.yml 同步线覆盖，CI 编译对它们无判据。
+    # ⚠ 刻意不忽略 **/*.md：checks job 有文档契约判据（链接/规范 ID/阶段状态表），
+    # 纯 md 改动能打破它，忽略 md 会让该判据在最相关改动上不跑。
+    paths-ignore:
+      - "docs/**/*.tex"
+      - "docs/**/*.sty"
+      - "docs/**/*.png"
   pull_request:
     branches:
       - main
+    paths-ignore:
+      - "docs/**/*.tex"
+      - "docs/**/*.sty"
+      - "docs/**/*.png"
   workflow_dispatch:
     inputs:
       force_full:
