@@ -448,24 +448,37 @@ export component StartupChooserDialog inherits Rectangle {
             y: 68px + 88px;
             width: 168px;
             height: 40px;
-            background: root.category == 2 ? Tokens.accent.mix(Tokens.bg-shell, 0.16) : transparent;
+            // F3（2019582 残留）：演示是新用户主入口，常驻 accent 底/边与副题，
+            // 不与其它分类等权；选中时底色再加深一档。
+            background: Tokens.accent.mix(Tokens.bg-shell, root.category == 2 ? 0.28 : 0.16);
             border-radius: Tokens.radius-md;
-            border-width: root.category == 2 ? 1px : 0px;
-            border-color: Tokens.line;
+            border-width: 1px;
+            border-color: Tokens.accent;
             accessible-role: button;
             accessible-id: "startup-nav-demos";
-            accessible-label: @tr("演示工程");
+            accessible-label: @tr("演示工程") + " · " + @tr("先听演示");
             accessible-action-default => { root.category-selected(2); root.focus-control(3); }
 
             UiText {
                 x: Tokens.space-5;
-                y: 0;
+                y: 2px;
                 width: parent.width - 24px;
-                height: parent.height;
+                height: 22px;
                 text: @tr("演示工程");
-                color: root.category == 2 ? Tokens.ink-0 : Tokens.ink-1;
+                color: Tokens.ink-0;
                 font-size: Tokens.font-size-md;
                 vertical-alignment: center;
+                overflow: elide;
+            }
+
+            UiText {
+                x: Tokens.space-5;
+                y: 24px;
+                width: parent.width - 24px;
+                height: 14px;
+                text: @tr("先听演示");
+                color: Tokens.ink-1;
+                font-size: Tokens.font-size-xs;
                 overflow: elide;
             }
 
@@ -2634,7 +2647,9 @@ export component StartupChooserDialog inherits Rectangle {
             accessible-label: root.open-notice;
         }
 
-        if root.scan-status != "" && root.open-notice == "" : UiText {
+        // F3（2019582 残留）：模板扫描状态/警告只在模板分类内显示，不在首屏吓新用户；
+        // 警告本体仍在模板列表上方横幅（startup-chooser-warnings）可见，不静默丢弃。
+        if root.category >= 3 && root.scan-status != "" && root.open-notice == "" : UiText {
             x: 204px;
             y: parent.height - 52px;
             width: parent.width - 204px - 264px - 12px;

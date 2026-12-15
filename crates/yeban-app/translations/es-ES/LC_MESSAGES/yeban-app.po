@@ -6514,3 +6514,6 @@ msgstr "Directorio de datos ADM (obligatorio para BW64, si no vacío)"
 
 msgid "ADM 数据目录（BW64 必填）"
 msgstr "Directorio de datos ADM (obligatorio para BW64)"
+
+msgid "先听演示"
+msgstr "Escucha primero una demo"

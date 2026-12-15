@@ -82,6 +82,9 @@ gate_docs() {
   # 索引覆盖（T-FIX-2019701 / 审计 R1722-2）：链接不断裂不等于登记齐全 ——
   # docs/ 子目录与根级 md 未被 docs/README.md 链接登记即红。
   run "docs-index" python3 scripts/gates/check_docs_index.py
+  # 活文档 crate::Name 引用（T-FIX-2019709 / 审计 R1727-4）：根 re-export
+  # 改名/删除时文档引用静默漂移即红；ledger dated 层豁免。
+  run "docs-crate-refs" python3 scripts/gates/check_docs_crate_refs.py
   run "manual-code-refs" python3 scripts/gates/check_manual_code_refs.py
   run "build-version-identity" python3 scripts/gates/check_build_version_identity.py
   run "font-weights" python3 scripts/gates/check_font_weights.py

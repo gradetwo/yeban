@@ -6515,3 +6515,6 @@ msgstr "ADM data folder (required for BW64, otherwise empty)"
 
 msgid "ADM 数据目录（BW64 必填）"
 msgstr "ADM data folder (required for BW64)"
+
+msgid "先听演示"
+msgstr "Listen to a demo first"
