@@ -31,7 +31,7 @@ UI 上には「SFZ」や「サンプルライブラリ」と書かれた箇所�
 \label{tab:sfz-entry}
 \end{table}
 
-音色をトラックへ明示的に紐づけるには、音源管理のインストール済み／ダウンロード可能行の「現在のトラックに使う」か、ミキサーのチャンネルストリップの SFZ パス欄の SET を使います。プロジェクトに \texttt{SetTrackSampler} がコミットされます。デバイスラック空状態の「+ SFZを読み込み」と上部の「SFZを読み込み」は同じバイパスで、次回の試聴／書き出し用に楽器をメモリスロットへ保持するだけで現在のトラック音源は置き換えません。左ブラウザのクリックも「選択して読み込み」ではありません。まず項目名を検索欄に書き込み、次に名前のキーワードで何を入れるか推測し、外れれば静かに何もしません。既定パスにファイルが存在しない場合、バイパスは専門用語だらけのエラーを出す代わりに音源管理を開きます。
+音色をトラックへ明示的に紐づけるには、音源管理のインストール済み／ダウンロード可能行の「現在のトラックに使う」を使います。プロジェクトに \texttt{SetTrackSampler} がコミットされます。現在の画面に SFZ パス欄はありません（チャンネルストリップにもデバイスラックにもインスペクターにも、パス入力と SET/CLR はありません）。任意のファイルは音源管理か、左ブラウザの .sfz で終わる項目から使います。デバイスラック空状態の「+ SFZを読み込み」と上部の「SFZを読み込み」は同じバイパスで、次回の試聴／書き出し用に楽器をメモリスロットへ保持するだけで現在のトラック音源は置き換えません。左ブラウザのクリックも「選択して読み込み」ではありません。まず項目名を検索欄に書き込み、次に名前のキーワードで何を入れるか推測し、外れれば静かに何もしません。既定パスにファイルが存在しない場合、バイパスは専門用語だらけのエラーを出す代わりに音源管理を開きます。
 
 \section{鍵盤範囲、ルートキー、ベロシティレイヤー}
 
@@ -63,7 +63,7 @@ UI 上には「SFZ」や「サンプルライブラリ」と書かれた箇所�
 
 各マスが 1 つの「鍵盤範囲 × ベロシティレイヤー\index{ベロシティレイヤー (velocity layer)}」群を表す。実際の SFZ が表全体を埋め尽くしているとは限らない。C3 の中ベロシティしか記述されていなければ C4 は鳴らず、強ベロシティしか記述されていなければ弱打は発音しない。「一部の鍵盤だけ鳴る／鳴らない」ときは、エンジンを疑う前にまずリージョンの被覆範囲を確認すること。
 
-ルートキーは移調量を決める。サンプルが C3 で録音されているのに \texttt{pitch\_keycenter} が 60（C4）と書かれていれば、C3 を弾いたときに丸々 1 オクターブ低く鳴る。Yeban の読み込みレポートは記譜法適合を行うが、ファイル側が音名表記でサンプルに埋め込みルート情報がない場合は根拠不十分として自動シフトを行わず、レシート上でオクターブ表記のずれの疑い（根拠不十分のため自動シフトなし）を警告する。プロジェクトモデルは \texttt{note\_octave\_override} をサポートしているものの、ミキサーのチャンネルストリップには 6 段の「オクターブオーバーライド」（自動 $\to$ $-2$ $\to$ $-1$ $\to$ $0$ $\to$ $+1$ $\to$ $+2$、$-/+$ で 1 段ずつ切り替え）がある。そのトラックのサンプラーを 1〜2 オクターブ上下に動かし、プロジェクトと一緒に保存され、取り消しもできるが、ライブラリの \texttt{pitch\_keycenter} へは書き戻さない。レシートがオクターブ表記のずれの疑いを警告したら、まずこれで耳を合わせ、ライブラリを編集するかどうかを決める。
+ルートキーは移調量を決める。サンプルが C3 で録音されているのに \texttt{pitch\_keycenter} が 60（C4）と書かれていれば、C3 を弾いたときに丸々 1 オクターブ低く鳴る。Yeban の読み込みレポートは記譜法適合を行うが、ファイル側が音名表記でサンプルに埋め込みルート情報がない場合は根拠不十分として自動シフトを行わず、レシート上でオクターブ表記のずれの疑い（根拠不十分のため自動シフトなし）を警告する。プロジェクトモデルは \texttt{note\_octave\_override} をサポートし、6 段のオクターブオーバーライド（自動 $\to$ $-2$ $\to$ $-1$ $\to$ $0$ $\to$ $+1$ $\to$ $+2$）がそのトラックのサンプラーを 1〜2 オクターブ上下に動かします。プロジェクトと一緒に保存され、取り消しもできますが、ライブラリの \texttt{pitch\_keycenter} へは書き戻しません。現在の画面にオクターブオーバーライドの操作子はなく、MCP の \texttt{setTrackSampler} の \texttt{noteOctaveOverride} で書きます。レシートがオクターブ表記のずれの疑いを警告したら、まずこれで耳を合わせ、ライブラリを編集するかどうかを決めます。
 
 ベロシティ応答は \texttt{amp\_veltrack}（既定 100\%、範囲 $-100$–$100$）と任意の \texttt{amp\_velcurve\_N} ポイント表によって決まり、鍵盤位置に応じた音量変化は \texttt{amp\_keytrack}（既定 0 dB/key、範囲 $-96$–$12$）で決まる。多くのライブラリではどちらも変更不要である。特定のベロシティレイヤー全体が大きすぎる・小さすぎるときは、まずライブラリ側を確認したうえで Yeban 側の調整を検討すること。
 
@@ -74,7 +74,7 @@ UI 上には「SFZ」や「サンプルライブラリ」と書かれた箇所�
 \begin{itemize}
   \item \textbf{既定値と \texttt{key=} の略記}：\texttt{lokey}/\texttt{hikey} の既定値は 0/127、\texttt{lovel}/\texttt{hivel} は 0/127、\texttt{pitch\_keycenter} は 60、\texttt{lochan}/\texttt{hichan} は 1/16。\texttt{sample} だけを書いたリージョンは全鍵・全ベロシティで発音する。\texttt{key=} は一度に三つを派生させる：\texttt{lokey}、\texttt{hikey}、\texttt{pitch\_keycenter} がすべてその値になる（明示的に書いたオペコードが優先）。\texttt{key=-1} のリージョンはノートでは発音しない。
   \item \textbf{ピッチ追従}：\texttt{pitch\_keytrack} の既定値は 1 鍵あたり 100 セント（ルートから 1 鍵ごとに半音）。0 にすると全鍵が同じ音高になる。\texttt{transpose} は $-127$--$127$ 半音、\texttt{tune} は $-100$--$100$ セント。\texttt{amp\_keytrack} は \texttt{amp\_keycenter}（既定値 60）を錨として鍵盤位置で音量を増減させる。
-  \item \textbf{ラウンドロビンとランダムゲート}：\texttt{seq\_position}/\texttt{seq\_length} の既定値はどちらも 1 で、\texttt{seq\_length=1} はラウンドロビン\index{ラウンドロビン (Round-robin)}に参加しない。音高ごとに独立したカウンタ（occurrence）があり、現在の位置はカウンタを \texttt{seq\_length} で割った余りに 1 を足したもの。\texttt{seq\_position} がその位置に等しいリージョンだけが鳴る。どのリージョンも位置に合わなければ、無音ではなく最初のラウンドロビン・リージョンが代替として鳴る。\texttt{lorand}/\texttt{hirand} はランダムゲートで、\texttt{rand} が $[\texttt{lorand},\texttt{hirand})$ に入ったときだけ鳴る。その \texttt{rand} は occurrence・ノート・チャンネルの決定的ハッシュであり真の乱数ではないため、オフラインレンダリングは再現可能。\texttt{amp\_random} と \texttt{offset\_random} は同じ発音で同じ \texttt{rand} を共有する。
+  \item \textbf{ラウンドロビンとランダムゲート}：\texttt{seq\_position}/\texttt{seq\_length} の既定値はどちらも 1 で、\texttt{seq\_length=1} はラウンドロビン\index{ラウンドロビン (Round-robin)}に参加しない。周期は最初に一致したリージョンの \texttt{seq\_length} で決まり、現在の位置は occurrence カウンタをその長さで割った余りに 1 を足したものです。最初に一致したリージョンがその位置にある（または長さが 1）場合はそれが鳴り、そうでなければ \texttt{seq\_position} が位置に等しい次の一致リージョンが鳴ります。どれも合わなければ、無音ではなく最初に一致したリージョンが代替として鳴ります。\texttt{lorand}/\texttt{hirand} はランダムゲートで、\texttt{rand} が $[\texttt{lorand},\texttt{hirand})$ に入ったときだけ鳴る。その \texttt{rand} は occurrence・ノート・チャンネルの決定的ハッシュであり真の乱数ではないため、オフラインレンダリングは再現可能。\texttt{amp\_random} と \texttt{offset\_random} は同じ発音で同じ \texttt{rand} を共有する。
   \item \textbf{クロスフェード}：\texttt{xfin\_*}/\texttt{xfout\_*} は鍵盤位置・ベロシティ・CC の三軸・両方向でリージョンの音量をスケールする（\texttt{xfin\_lokey}/\texttt{xfin\_hikey}、\texttt{xfin\_lovel}/\texttt{xfin\_hivel}、\texttt{xfin\_loccN}/\texttt{xfin\_hiccN} と対応する \texttt{xfout\_} 形式）。カーブ \texttt{xf\_keycurve}/\texttt{xf\_velcurve}/\texttt{xf\_cccurve} は \texttt{gain} か \texttt{power} を取り、既定値は \texttt{power}。端点の既定値はフェードイン 0/0、フェードアウト 127/127 で、範囲を広げなければ何も起きない。クロスフェードはレイヤーを滑らかに混ぜる。\texttt{lovel}/\texttt{hivel} の硬い境界とは対照的で、硬い境界の外ではリージョンは決して発音せず、クロスフェード区間では両レイヤーが比例して鳴る。
   \item \textbf{トリガーモードとキースイッチ}：\texttt{trigger} は五値——\texttt{attack}（既定値、押鍵時）、\texttt{release}（離鍵時、サステインペダル中はペダルを離すまで遅延）、\texttt{release\_key}（離鍵時、ペダル無視）、\texttt{first}（他の音を押さえていない押鍵時）、\texttt{legato}（他の音を押さえている押鍵時）。キースイッチは配線済みである：\texttt{sw\_lokey}（既定値 0）から \texttt{sw\_hikey}（既定値 127）の域内で切替キーを押すと現在の奏法が更新され即座に効く；切替キーをまだ押していない間、現在の奏法は \texttt{sw\_default}（電源投入時の既定値）に落ち、\texttt{sw\_last} を書いたリージョンは現在の奏法がそれに等しい間だけ鳴る（\texttt{sw\_default} 未記載で切替キー未押下なら無音）；\texttt{sw\_down} はそのキーを押さえている間だけ、\texttt{sw\_up} は押さえていない間だけ鳴る。\texttt{sw\_previous} は前回の演奏音符へのゲートである：前回の演奏音符（切替キーは数えない）がそれに等しいときだけリージョンが鳴り、前回の音符がなければ無音である；真のレガートのグリッサンド／音程サンプル用である。
   \item \textbf{排他グループとポリフォニー上限}：\texttt{group} はリージョンをグループに割り当て、\texttt{off\_by} はこのリージョンが発音時に止めるグループを名指しする（\texttt{off\_by=0} は何も止めない）。開閉ハイハットの定番ペアである。\texttt{note\_polyphony} はグループ内の同一音高の同時発音数を、\texttt{polyphony} はグループ全体を制限し、どちらも 0 または未記載で無制限。これはリージョンレベルの制限であり、満杯時に古いボイスを奪うトラックあたり 16 ボイスのプールとは別物である。
@@ -263,19 +263,21 @@ SFZ とは何か、そして何ではないか & \texttt{sfz-what-it-is} \\
 
 この表には、Yeban の実装が実際に読み取る region opcode だけを挙げます（括弧内は別名表記）。仕様にあっても読み取られない opcode は効きません。仕様の完全な意味は sfzformat.com を参照してください。Yeban が実装しているかどうかはこの表で判断します。 特に \texttt{loop\_count} と \texttt{loop\_crossfade} は解析されるだけではなく再生時に効く。意味はトリガーとループモードの節を参照。
 
+GUI のリージョン・マッピングエディタはありません。マッピングは SFZ テキストだけで定義され、変更はテキストを編集して再読み込みすることです。
+
 \begin{table}[htbp]
 \centering
 \small
 \begin{tabular}{@{}p{0.24\linewidth}p{0.70\linewidth}@{}}
 \hline
-鍵盤/ベロシティ/トリガー & \texttt{sample, key, lokey, hikey, pitch\_keycenter, lovel, hivel, lochan, hichan, seq\_length, seq\_position, lorand, hirand, trigger, sw\_last, sw\_down, sw\_up, sw\_default, sw\_lokey, sw\_hikey, sw\_previous} \\
+鍵盤/ベロシティ/トリガー & \texttt{sample, key, lokey, hikey, pitch\_keycenter, lovel, hivel, lochan, hichan, seq\_length, seq\_position, lorand, hirand, trigger, sw\_last, sw\_down, sw\_up, sw\_default, sw\_lokey, sw\_hikey, sw\_previous, loccN, hiccN, on\_loccN, on\_hiccN} \\
 ループ/再生 & \texttt{offset, offset\_random, end, direction, count, loop\_mode (loopmode), loop\_start (loopstart), loop\_end (loopend), loop\_count (loopcount), loop\_crossfade (loopcrossfade), delay, rt\_decay} \\
-チューニング/ベンド & \texttt{transpose, tune, pitch\_keytrack, bend\_up, bend\_down} \\
+チューニング/ベンド & \texttt{transpose, tune (pitch), pitch\_keytrack, bend\_up, bend\_down} \\
 エンベロープ/モジュレーション & \texttt{ampeg\_start, ampeg\_delay, ampeg\_attack, ampeg\_hold, ampeg\_decay, ampeg\_sustain, ampeg\_release, ampeg\_dynamic, amplfo, fileg, pitcheg, pitchlfo, fillfo} \\
 フィルター & \texttt{fil\_type, cutoff, resonance, fil\_gain, fil\_keycenter, fil\_keytrack, fil\_veltrack, fil2\_type, cutoff2, resonance2, fil2\_gain, fil2\_keycenter, fil2\_keytrack, fil2\_veltrack} \\
-音量/パン & \texttt{volume (gain), amplitude, pan, position, width, amp\_veltrack, amp\_keytrack, amp\_keycenter, amp\_random, note\_selfmask} \\
+音量/パン & \texttt{volume (gain), amplitude, pan, position, width, amp\_veltrack, amp\_velcurve\_N, amp\_keytrack, amp\_keycenter, amp\_random, note\_selfmask} \\
 ポリフォニー/グループ & \texttt{group, off\_by (offby), off\_mode, off\_time, off\_curve, off\_shape, note\_polyphony, polyphony, polyphony\_group} \\
-クロスフェード & \texttt{xfin\_lokey, xfin\_hikey, xfout\_lokey, xfout\_hikey, xfin\_lovel, xfin\_hivel, xfout\_lovel, xfout\_hivel, xf\_keycurve, xf\_velcurve, xf\_cccurve} \\
+クロスフェード & \texttt{xfin\_lokey, xfin\_hikey, xfout\_lokey, xfout\_hikey, xfin\_lovel, xfin\_hivel, xfout\_lovel, xfout\_hivel, xfin\_loccN, xfin\_hiccN, xfout\_loccN, xfout\_hiccN, xf\_keycurve, xf\_velcurve, xf\_cccurve} \\
 \hline
 \end{tabular}
 \end{table}

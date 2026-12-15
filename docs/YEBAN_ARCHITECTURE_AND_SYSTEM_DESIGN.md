@@ -618,6 +618,22 @@ pub struct MidiNote {
   - 输出落点冲突在**参数校验阶段**拒绝：`--export-wav` 与其它输出共用同一落点、`--export-midi` 与 `--save-as` 同路径，均按用法错误处理（`ExportWavOutputSamePath`、`ExportMidiSaveAsSamePath`），因为批处理顺序是「先 MIDI、后保存工程」，同路径会让后者覆盖前者。
   - 每个输出只写自己的路径，未写的输出必须显式报告，不得静默跳过。
 
+### 5.8 MusicXML 谱面交换面（导入/导出共享映射）
+
+- 谱面交换面在 `crates/yeban-midi`：导入 `musicxml.rs`（`parse_musicxml` /
+  `parse_musicxml_with_report` 手写 pull parser，`score_to_parsed_midi`
+  共享映射到内部音符模型）、导出 `musicxml_export.rs`
+  （`project_to_export_score` / `export_musicxml`）。本应用没有内建五线谱
+  视图，谱面只经 MusicXML 与外部制谱软件交换，工程不保存版式信息。
+- 入口面不对称是有意设计：导入有文件菜单「导入 MusicXML 文件...」
+  （`crates/yeban-app/ui/app.slint` 菜单项 →
+  `command-execute("import-musicxml")`，宿主分发
+  `crates/yeban-app/src/host/aether_help.rs::dispatch_aether_command`）、
+  CLI `--import-musicxml` 与 MCP `yeban_import_musicxml` 三面；导出无 GUI
+  入口（D47 离线语义），只有 CLI `--export-musicxml` 与 MCP
+  `yeban_export_musicxml`。`.mxl` 只进不出：导入按扩展名选 zip 容器解析，
+  导出恒写 `.musicxml` 文本。
+
 ---
 
 ## 6. 编曲时光机、领域操作日志与版本图谱架构 (Ops Log, Commit DAG & Musical PR)

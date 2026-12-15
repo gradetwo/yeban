@@ -732,11 +732,9 @@ GUI 没有闪避器（也没有噪声门）编辑器：设备机架里没有它�
 \textbf{数值边界}：单包下载字节与解包总量上限各 20 GiB，超限中止；下载读超时（两次读之间最长空闲）45 s、连接超时 30 s，下载本身无整次墙钟上限；目录拉取的连接与整次超时各 30 s，目录体积上限 4 MiB，目录格式只认版本 1；下载进度在百分比变化时或至少间隔 200 ms 时节流刷新。远端目录默认地址为 \url{https://raw.githubusercontent.com/gradetwo/yeban-extras/main/sounds/catalog.json}；\texttt{YEBAN\_SOUND\_CATALOG\_URL} 可覆盖地址，\texttt{YEBAN\_SOUND\_CATALOG\_FILE} 改读本地目录文件（文件优先于地址），\texttt{YEBAN\_SOUND\_CATALOG\_SHA256} 非空时在解析前强制比对目录清单的 SHA-256。注意图形界面可下载区的实际数据源是内置清单，上述远端目录拉取供终端音源面板使用。下载暂存区是库根下的 \texttt{.incoming}（扫描跳过、界面不可见），装好的包目录里有标记文件 \texttt{.yeban-pack.json}（含 id/name/version/sha256）；已安装条目 id 带前缀，内置为 \texttt{builtin:<目录名>}（不可删），用户库为 \texttt{user:<目录名>}。
 
 单个 SFZ\index{SFZ 采样器} 还有两条入口：「文件 $\to$ 装载 SFZ 音色库...」会装载一份 SFZ，
-报告区域数并探测一个音符；混音台通道条的 SFZ 路径框可填路径后 SET 绑定，
-或用 CLR 解绑。前一条菜单入口读模块路径（默认工程目录下的
+报告区域数并探测一个音符；活界面没有 SFZ 路径框（通道条、设备机架与检查器里都没有路径输入加 SET/CLR），绑轨走音源管理的“用到当前轨”或左栏以 .sfz 结尾的条目。前一条菜单入口读模块路径（默认工程目录下的
 \texttt{ui-instrument.sfz}，可用 \texttt{YEBAN\_UI\_LOAD\_SFZ\_PATH} 覆盖；没有
-工程落点时退回文档目录 \texttt{Yeban/ui-instrument.sfz}）。要挑任意文件，走
-混音台的路径框与浏览按钮更直接。
+工程落点时退回文档目录 \texttt{Yeban/ui-instrument.sfz}）。要挑任意文件，走音源管理或左栏条目。
 
 SFZ 引用的样本缺失时，装载入口会\textbf{拒绝装载}：回执写“装不了：<名> 缺样本（N 个文件：<前 8 个文件名>……）—— 点右侧“下载采样库”补齐后重试”；只列前 8 个文件名，多于 8 个以“…… ”收尾。半残音色不会挂到轨上，也不会让整个工程打不开。装载前的探测试音用的是 440 Hz 内存正弦，只回答“这个音符会不会发声”，不代表真实音色。
 
