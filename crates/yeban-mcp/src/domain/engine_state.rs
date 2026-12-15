@@ -38,9 +38,21 @@ pub struct EngineReadings {
     pub pdc_compensated_nodes: Option<usize>,
     /// ⭐ **stage 29**：**逐边**补偿里最大的一个补偿量（帧）。
     pub pdc_edge_compensation_max: Option<u32>,
+    /// 节点补偿池槽位用尽而未能武装的节点数（累计；正常恒为 0）。
+    pub pdc_unarmed_nodes: Option<u64>,
+    /// 节点补偿被延迟线容量钳掉的帧数（累计；正常恒为 0）。
+    pub pdc_clamped_frames: Option<u64>,
+    /// 逐边补偿池槽位用尽而未能武装的边数（累计；正常恒为 0）。
+    pub pdc_edge_unarmed_edges: Option<u64>,
+    /// 逐边补偿被延迟线容量钳掉的帧数（累计；正常恒为 0）。
+    pub pdc_edge_clamped_frames: Option<u64>,
+    /// 逐件（lane）PDC 池槽位用尽而未能武装的组数（含余量源；累计；正常恒为 0）。
+    pub lane_pdc_unarmed_groups: Option<u64>,
+    /// 逐件（lane）PDC 被单槽容量钳掉的补齐帧数（累计；正常恒为 0）。
+    pub lane_pdc_clamped_frames: Option<u64>,
 }
 
-/// ⭐ **stage 29**：宿主读到的 **PDC 三读数**（`PerformanceLedger` 里与补偿有关的三格）。
+/// ⭐ **stage 29**：宿主读到的 **PDC 读数**（`PerformanceLedger` 里与补偿有关的格）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PdcReadings {
     /// `PerformanceLedger::pdc_chain_compensation_max`（节点式峰值，帧）。
@@ -49,15 +61,33 @@ pub struct PdcReadings {
     pub compensated_nodes: Option<usize>,
     /// `PerformanceLedger::pdc_edge_compensation_max`（逐边峰值，帧）。
     pub edge_compensation_max: Option<u32>,
+    /// `PerformanceLedger::pdc_unarmed_nodes`（节点池未武装数，累计）。
+    pub unarmed_nodes: Option<u64>,
+    /// `PerformanceLedger::pdc_clamped_frames`（节点池钳制帧数，累计）。
+    pub clamped_frames: Option<u64>,
+    /// `PerformanceLedger::pdc_edge_unarmed_edges`（逐边池未武装边数，累计）。
+    pub edge_unarmed_edges: Option<u64>,
+    /// `PerformanceLedger::pdc_edge_clamped_frames`（逐边池钳制帧数，累计）。
+    pub edge_clamped_frames: Option<u64>,
+    /// `PerformanceLedger::lane_pdc_unarmed_groups`（逐件池未武装组数，累计）。
+    pub lane_unarmed_groups: Option<u64>,
+    /// `PerformanceLedger::lane_pdc_clamped_frames`（逐件池钳制帧数，累计）。
+    pub lane_clamped_frames: Option<u64>,
 }
 
 impl Default for PdcReadings {
-    /// 三格全部**缺席**（⛔ 不是三格 `0`）。
+    /// 全部**缺席**（⛔ 不是 `0`）。
     fn default() -> Self {
         Self {
             chain_compensation_max: None,
             compensated_nodes: None,
             edge_compensation_max: None,
+            unarmed_nodes: None,
+            clamped_frames: None,
+            edge_unarmed_edges: None,
+            edge_clamped_frames: None,
+            lane_unarmed_groups: None,
+            lane_clamped_frames: None,
         }
     }
 }
@@ -77,6 +107,12 @@ impl Default for EngineReadings {
             pdc_chain_compensation_max: None,
             pdc_compensated_nodes: None,
             pdc_edge_compensation_max: None,
+            pdc_unarmed_nodes: None,
+            pdc_clamped_frames: None,
+            pdc_edge_unarmed_edges: None,
+            pdc_edge_clamped_frames: None,
+            lane_pdc_unarmed_groups: None,
+            lane_pdc_clamped_frames: None,
         }
     }
 }
@@ -148,6 +184,24 @@ pub fn engine_value(
     let pdc_edge_compensation_max = pdc
         .and_then(|readings| readings.edge_compensation_max)
         .or_else(|| mirror.and_then(|readings| readings.pdc_edge_compensation_max));
+    let pdc_unarmed_nodes = pdc
+        .and_then(|readings| readings.unarmed_nodes)
+        .or_else(|| mirror.and_then(|readings| readings.pdc_unarmed_nodes));
+    let pdc_clamped_frames = pdc
+        .and_then(|readings| readings.clamped_frames)
+        .or_else(|| mirror.and_then(|readings| readings.pdc_clamped_frames));
+    let pdc_edge_unarmed_edges = pdc
+        .and_then(|readings| readings.edge_unarmed_edges)
+        .or_else(|| mirror.and_then(|readings| readings.pdc_edge_unarmed_edges));
+    let pdc_edge_clamped_frames = pdc
+        .and_then(|readings| readings.edge_clamped_frames)
+        .or_else(|| mirror.and_then(|readings| readings.pdc_edge_clamped_frames));
+    let lane_pdc_unarmed_groups = pdc
+        .and_then(|readings| readings.lane_unarmed_groups)
+        .or_else(|| mirror.and_then(|readings| readings.lane_pdc_unarmed_groups));
+    let lane_pdc_clamped_frames = pdc
+        .and_then(|readings| readings.lane_clamped_frames)
+        .or_else(|| mirror.and_then(|readings| readings.lane_pdc_clamped_frames));
     serde_json::json!({
         "sampleRate": project_rate,
         "sampleRateSource": "project.audio_config.sample_rate",
@@ -164,6 +218,12 @@ pub fn engine_value(
         "pdcChainCompensationMax": pdc_chain_compensation_max,
         "pdcCompensatedNodes": pdc_compensated_nodes,
         "pdcEdgeCompensationMax": pdc_edge_compensation_max,
+        "pdcUnarmedNodes": pdc_unarmed_nodes,
+        "pdcClampedFrames": pdc_clamped_frames,
+        "pdcEdgeUnarmedEdges": pdc_edge_unarmed_edges,
+        "pdcEdgeClampedFrames": pdc_edge_clamped_frames,
+        "lanePdcUnarmedGroups": lane_pdc_unarmed_groups,
+        "lanePdcClampedFrames": lane_pdc_clamped_frames,
         "pdcSource": if pdc.is_some() { "hostPerformanceLedger" } else { "unavailable" },
         "mirrorSampleRate": mirror_rate,
         "sampleRateMatchesMirror": matches,
@@ -186,6 +246,12 @@ pub fn readings_record(revision: u64, readings: EngineReadings) -> Value {
         "pdcChainCompensationMax": readings.pdc_chain_compensation_max,
         "pdcCompensatedNodes": readings.pdc_compensated_nodes,
         "pdcEdgeCompensationMax": readings.pdc_edge_compensation_max,
+        "pdcUnarmedNodes": readings.pdc_unarmed_nodes,
+        "pdcClampedFrames": readings.pdc_clamped_frames,
+        "pdcEdgeUnarmedEdges": readings.pdc_edge_unarmed_edges,
+        "pdcEdgeClampedFrames": readings.pdc_edge_clamped_frames,
+        "lanePdcUnarmedGroups": readings.lane_pdc_unarmed_groups,
+        "lanePdcClampedFrames": readings.lane_pdc_clamped_frames,
     })
 }
 

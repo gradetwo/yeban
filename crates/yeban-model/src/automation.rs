@@ -53,24 +53,30 @@ impl AutomationTarget {
         Some(domain)
     }
 
+    /// 目标**自身**的取值上界（不依赖文档）：MidiCc 的控制器号 `0..=127`、
+    /// 通道 `0..=15`（`None` = 旧文档缺省）。泳道校验与文档对账共用这一份，
+    /// 越界泳道在落盘面（文档校验 / `SetAutomationLane`）即被拒绝。
+    pub fn validate_intrinsic(&self) -> Result<(), ModelError> {
+        match self {
+            Self::MidiCc {
+                controller,
+                channel,
+                ..
+            } if *controller > 127 || !channel.is_none_or(|channel| channel <= 15) => {
+                Err(ModelError::AutomationTargetNotApplicable {
+                    detail: "MIDI CC controller must be within 0..=127 and channel 0..=15",
+                })
+            }
+            _ => Ok(()),
+        }
+    }
+
     /// 与文档**对账**：目标指向的音轨/设备插槽/参数下标/宏下标/路由边是否真的存在。
     pub fn validate_against(&self, doc: &YebanProjectV1) -> Result<(), ModelError> {
         let track = doc.track(&self.track_id())?;
         match self {
             Self::TrackVolume { .. } | Self::TrackPan { .. } => Ok(()),
-            Self::MidiCc {
-                controller,
-                channel,
-                ..
-            } => {
-                if *controller <= 127 && channel.is_none_or(|channel| channel <= 15) {
-                    Ok(())
-                } else {
-                    Err(ModelError::AutomationTargetNotApplicable {
-                        detail: "MIDI CC controller must be within 0..=127 and channel 0..=15",
-                    })
-                }
-            }
+            Self::MidiCc { .. } => self.validate_intrinsic(),
             Self::SendGain { edge_id, .. } => {
                 if doc.routing_graph.edges.contains_key(edge_id) {
                     Ok(())
@@ -459,5 +465,37 @@ impl YebanProjectV1 {
             return Ok(vec![None; ticks.len()]);
         }
         Ok(lane.values_at(ticks))
+    }
+}
+
+#[cfg(test)]
+mod midi_cc_channel_tests {
+    use super::*;
+    use crate::project::AutomationWriteMode;
+    use std::collections::BTreeMap;
+
+    fn midi_cc_lane(controller: u8, channel: Option<u8>) -> AutomationLane {
+        AutomationLane {
+            target: AutomationTarget::MidiCc {
+                track_id: EntityId::new(),
+                controller,
+                channel,
+            },
+            points: BTreeMap::new(),
+            read_enabled: true,
+            write_mode: AutomationWriteMode::Off,
+            domain: None,
+        }
+    }
+
+    /// MidiCc 泳道 channel 越界（>15）必须在泳道校验层响亮拒绝，
+    /// 使文档校验与 `SetAutomationLane` 入口都落不下盘；
+    /// channel 15 与 None（旧文档缺省）仍接受。
+    #[test]
+    fn midi_cc_lane_channel_above_15_is_rejected_by_lane_validate() {
+        assert!(midi_cc_lane(64, Some(16)).validate().is_err());
+        assert!(midi_cc_lane(64, Some(200)).validate().is_err());
+        assert!(midi_cc_lane(64, Some(15)).validate().is_ok());
+        assert!(midi_cc_lane(64, None).validate().is_ok());
     }
 }

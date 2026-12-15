@@ -77,7 +77,7 @@
 
 映射与驱动口径：音量是绝对值映射，CC 0 对应 $-60$ dB，1--127 按 $40\cdot\log_{10}(v/127)$ 换算，上限只有 0 dB，够不到轨道推子的 $+12$ dB 段；声相为分段线性，0 对应 $-1$、64 对应 0、127 对应 $+1$。映射是绝对值、无 pickup，推子位置与参数不一致时会跳变；驱动提交按控制器以 100~ms 节流、尾值在 tick 末补发，每次提交是一条 SetParam 操作（origin 为 MidiInput），可撤销；换算值与上次提交值或参数现值相同时直接跳过，不提交、也不进撤销历史。
 
-作用域与武装：CC 的作用域是会话级全局表，不是选中轨——实时 CC 写进全局 CC bank（\texttt{cc\_state} 的 \texttt{apply\_global}），SFZ 的 \texttt{on\_cc} 与 CC64 踏板对全部轨生效，实时 CC 不转发给外部插件（插件只收轨道事件）。学习武装没有超时，关对话框、切端口都不解除；只有再按一次同一学习按钮、绑定成功或该 CC 已绑同一目标才结束，冲突与表满（64 条）保持武装。可绑定的是任意 \texttt{0xB0} 控制器的 0--127 全部取值，含 0、32、64、74、98--101 与 120--127，没有黑名单、也不提示。CC64 只有 0--63 抬起 / 64--127 踩下两档判定，没有半踏板深度缩放，CC64 泳道写中间值同样按 64 折档。绑定不锁轨，也没有相对编码器、Mackie/HUI 控制面与轨道银行/翻页；8 推子控制面逐个学习也只能把不同 CC 学到同一选中轨的音量与声相，不能一推子一轨。
+作用域与武装：CC 的作用域是会话级全局表，不是选中轨——实时 CC 写进全局 CC bank（\texttt{cc\_state} 的 \texttt{apply\_global}），CC64 踏板走全局表、对全部轨生效；SFZ 的 \texttt{on\_cc} 先读逐轨表——被音色预置 \texttt{set\_ccN} 种子填充的控制器钉在种子值上，实时 CC 不进入逐轨表、转控制器也推不动它，未播种的控制器才回退全局表、随实时 CC 对全部轨同样变化（没有逐轨隔离），实时 CC 不转发给外部插件（插件只收轨道事件）。学习武装没有超时，关对话框、切端口都不解除；只有再按一次同一学习按钮、绑定成功或该 CC 已绑同一目标才结束，冲突与表满（64 条）保持武装。可绑定的是任意 \texttt{0xB0} 控制器的 0--127 全部取值，含 0、32、64、74、98--101 与 120--127，没有黑名单、也不提示。CC64 只有 0--63 抬起 / 64--127 踩下两档判定，没有半踏板深度缩放，CC64 泳道写中间值同样按 64 折档。绑定不锁轨，也没有相对编码器、Mackie/HUI 控制面与轨道银行/翻页；8 推子控制面逐个学习也只能把不同 CC 学到同一选中轨的音量与声相，不能一推子一轨。
 
 手改 \texttt{settings.json}：\texttt{midi\_learn\_bindings} 的元素形如 \texttt{\{"controller": 0--127, "target": "selected-track-volume"|"selected-track-pan"\}}；同一 CC 只留第一条、超过 64 条截断；无法装载的条目（控制器号越界、目标名不认识、重复、超上限）逐条具名告警到 stderr 与警告台账，合法条目照常装载，不静默丢弃。
 
@@ -162,7 +162,7 @@ $2$ 用法错、$3$ 无设备（未测，\textbf{不算通过}）、$4$ 无回�
 状态行里的缓冲毫秒取自 \texttt{nominal\_latency\_ms}：只有缓冲为固定帧且采样率大于 0 才有这个读数，
 否则状态行只有设备/采样率/声道，没有缓冲毫秒。缓冲档位恰好六档：64、128、256、512、1024、2048 帧。
 
-内部延迟补偿经 MCP stage 29 暴露三个 camelCase 读数：\texttt{pdcChainCompensationMax}（下游求和式补偿的最大值）、\texttt{pdcCompensatedNodes}（补偿量大于 0 的节点数）、\texttt{pdcEdgeCompensationMax}（单边补偿的最大值），另有来源标记 \texttt{pdcSource}；引擎内部的对齐帧数 \texttt{pdc\_alignment\_frames} 不进 MCP JSON。
+内部延迟补偿经 MCP stage 29 暴露九个 camelCase 读数：\texttt{pdcChainCompensationMax}（下游求和式补偿的最大值）、\texttt{pdcCompensatedNodes}（补偿量大于 0 的节点数）、\texttt{pdcEdgeCompensationMax}（单边补偿的最大值），以及节点、逐边、逐件三池的未武装与钳制六个累计计数 \texttt{pdcUnarmedNodes}、\texttt{pdcClampedFrames}、\texttt{pdcEdgeUnarmedEdges}、\texttt{pdcEdgeClampedFrames}、\texttt{lanePdcUnarmedGroups}、\texttt{lanePdcClampedFrames}（正常恒为 0），另有来源标记 \texttt{pdcSource}；引擎内部的对齐帧数 \texttt{pdc\_alignment\_frames} 不进 MCP JSON。
 
 \begin{table}[htbp]
 \centering
@@ -325,7 +325,7 @@ Windows 上若错误文本里带可识别的 HRESULT，原因按下表细化到�
   \item \textbf{提示「被别处锁住 / 被占用」}：说明恰有另一次写入正在进行（锁只在单次写入期间持有，不代表另一个会话正开着这份工程）。稍候重试即可，或先另存为一份；没有强制破锁入口，删掉 \texttt{.yeban.lock} 也解不了锁（占用由操作系统建议锁仲裁，与文件在不在无关）。注意两个运行实例可先后保存同一工程，后保存者覆盖先保存者且无冲突提示，不要在两个窗口同时编辑同一工程。口径见第~\ref{ch:projects}~章。
 
   \item \textbf{缺音源救援面板与系统剪贴板}：打开工程发现缺失音源时，救援面板逐条列出缺失原因，其复制原因按钮把轨道、音源路径与每条缺样本的路径和理由写入系统剪贴板，可粘贴到别处求助；应用写系统剪贴板有两处入口：这里的「复制原因」，以及右上角提示横幅的「复制详情」；片段/音符/自动化剪贴板都在进程内（见第~\ref{ch:tracks-clips}~章）。复制失败会显示平台错误原文，可重试。 Windows 上这两处写入都置位了剪贴板排除：写出的文本不会进入 Win+V 的剪贴板历史、不上传云剪贴板，也不被剪贴板监控处理（审计 181 D1）；其它平台没有这三类机制，行为与既有实现一致。
-\end{enumerate} 关闭窗口、新建或打开另一个工程前若有未保存改动，会先出现「有未保存的改动」确认层（见第~\ref{ch:projects}~章「保存是原子的」）；选放弃项即丢弃这次改动，恢复面板不只处理崩溃与断电留下的草稿：工程重定向后、以及自动保存草稿损坏或过期需要处理时，也会打开；它也不是只在启动时扫描。面板标题是“Unsaved autosave draft detected”（检测到未保存的自动保存草稿），不是关闭/新建/打开拦截所用的“有未保存的改动”。
+\end{enumerate} 关闭窗口、新建或打开另一个工程前若有未保存改动，会先出现「有未保存的改动」确认层（见第~\ref{ch:projects}~章「保存是原子的」）；选放弃项即丢弃这次改动，恢复面板不只处理崩溃与断电留下的草稿：工程重定向后、以及自动保存草稿损坏或过期需要处理时，也会打开；它也不是只在启动时扫描。面板标题随界面语言本地化（中文界面是「检测到未保存的自动保存草稿」，这句就是源代码文案，八份词表各有译文），不是关闭/新建/打开拦截所用的「有未保存的改动」。
 
 \textbf{警告码（WarningCode）}：警告不是失败，不阻断导出或渲染；它只提示结果可能不如预期，请按码名核对后决定是否调整。19 个警告码为：\texttt{containmentOverlapNoCrossfade}, \texttt{deviceOnSilentTrack}, \texttt{exportClipping}, \texttt{exportTruePeak}, \texttt{incompleteDrumNoteMap}, \texttt{masterFaderAboveUnity}, \texttt{missingAudioAssets}, \texttt{normalizeTruePeakUnverified}, \texttt{peakAboveFullScale}, \texttt{sameNameClipExists}, \texttt{sfzCcGatedSilence}, \texttt{sfzParserWarning}, \texttt{sfzSampleBudgetTruncated}, \texttt{sfzSamplesUnreadable}, \texttt{sidechainEdgeSkipped}, \texttt{silentSources}, \texttt{unrecognisedEffectParam}, \texttt{unroutedTracks}, \texttt{unrecognisedInstrumentParam}。权威来源是 \texttt{schemas/mcp-tools.schema.json} 的 \texttt{definitions.WarningCode}。
 

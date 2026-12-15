@@ -661,11 +661,9 @@ impl MidiClockMessage {
     }
 }
 
-/// 零分配 24-PPQN 外部 MIDI 时钟同步跟踪器（平滑 BPM 与外部走带状态）。
+/// 零分配 24-PPQN 外部 MIDI 时钟同步跟踪器（平滑 BPM）。
 #[derive(Debug, Clone)]
 pub struct MidiClockTracker {
-    running: bool,
-    pulses: u64,
     last_clock_us: Option<u64>,
     smoothed_bpm: Option<f64>,
 }
@@ -681,8 +679,6 @@ impl MidiClockTracker {
     #[must_use]
     pub const fn new() -> Self {
         Self {
-            running: false,
-            pulses: 0,
             last_clock_us: None,
             smoothed_bpm: None,
         }
@@ -692,20 +688,11 @@ impl MidiClockTracker {
     pub fn observe(&mut self, event: MidiEvent) -> Option<MidiClockMessage> {
         let msg = MidiClockMessage::from_status(event.status)?;
         match msg {
-            MidiClockMessage::Start => {
-                self.running = true;
-                self.pulses = 0;
+            MidiClockMessage::Start | MidiClockMessage::Stop => {
                 self.last_clock_us = None;
             }
-            MidiClockMessage::Continue => {
-                self.running = true;
-            }
-            MidiClockMessage::Stop => {
-                self.running = false;
-                self.last_clock_us = None;
-            }
+            MidiClockMessage::Continue => {}
             MidiClockMessage::TimingClock => {
-                self.pulses = self.pulses.saturating_add(1);
                 if let Some(prev) = self.last_clock_us {
                     let dt = event.timestamp_us.saturating_sub(prev);
                     // 合理区间：20 BPM (~125_000 us/pulse) 到 300 BPM (~8_333 us/pulse)
@@ -723,24 +710,6 @@ impl MidiClockTracker {
         Some(msg)
     }
 
-    /// 外部时钟是否处于播放态。
-    #[must_use]
-    pub const fn is_running(&self) -> bool {
-        self.running
-    }
-
-    /// 自上次 `Start` 以来累计收到的 24-PPQN 脉冲数。
-    #[must_use]
-    pub const fn pulses(&self) -> u64 {
-        self.pulses
-    }
-
-    /// 当前换算成的 960-PPQ 内部 Tick（每 24-PPQN 脉冲 = 40 Tick）。
-    #[must_use]
-    pub const fn ticks_960(&self) -> u64 {
-        self.pulses.saturating_mul(40)
-    }
-
     /// 平滑后的外部时钟 BPM（收到至少两个脉冲后有效）。
     #[must_use]
     pub const fn bpm(&self) -> Option<f64> {
@@ -755,7 +724,6 @@ mod midi_clock_tests {
     #[test]
     fn tracks_120_bpm_clock_and_transport() {
         let mut tracker = MidiClockTracker::new();
-        assert!(!tracker.is_running());
         let start = MidiEvent {
             timestamp_us: 0,
             status: 0xFA,
@@ -763,7 +731,6 @@ mod midi_clock_tests {
             data2: 0,
         };
         assert_eq!(tracker.observe(start), Some(MidiClockMessage::Start));
-        assert!(tracker.is_running());
 
         // 120 BPM => 0.5 s/beat => 20_833.33 us per 24-PPQN pulse
         for i in 0..24_u64 {
@@ -775,8 +742,6 @@ mod midi_clock_tests {
             };
             assert_eq!(tracker.observe(ev), Some(MidiClockMessage::TimingClock));
         }
-        assert_eq!(tracker.pulses(), 24);
-        assert_eq!(tracker.ticks_960(), 960);
         let bpm = tracker.bpm().expect("bpm should be estimated");
         assert!((bpm - 120.0).abs() < 0.2, "expected ~120 BPM, got {bpm}");
 
@@ -787,6 +752,5 @@ mod midi_clock_tests {
             data2: 0,
         };
         assert_eq!(tracker.observe(stop), Some(MidiClockMessage::Stop));
-        assert!(!tracker.is_running());
     }
 }

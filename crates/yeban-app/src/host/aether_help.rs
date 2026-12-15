@@ -1605,6 +1605,7 @@ pub(super) fn dispatch_aether_command(ui: &MainWindow, cmd: &str, port: Option<&
         "export-als" => ui.invoke_export_als(),
         "export-logic" => ui.invoke_export_logic(),
         "import-midi" => ui.invoke_import_midi(),
+        "import-beats" => ui.invoke_import_beats(),
         "import-musicxml" => ui.invoke_import_musicxml(),
         "import-audio" => ui.invoke_import_audio(),
         "load-sfz" => ui.invoke_load_sfz(),
@@ -2669,6 +2670,48 @@ pub fn wire_aether_actions(
                         &ui,
                         &port,
                         crate::bridge::BuiltinEffect::VocalShifter,
+                        DeviceTarget::DisplayTrack,
+                    );
+                    return;
+                }
+                // T-FIX-2019759：comb/transient/crusher/noise 四组补一键插入
+                // 入口（与既有十二种同为 fx: 动作面；轨道菜单仍只列四种常用）。
+                "fx:comb" | "fx:comb-filter" => {
+                    select_aether_track_for_action(&ui, id);
+                    insert_builtin_device(
+                        &ui,
+                        &port,
+                        crate::bridge::BuiltinEffect::Comb,
+                        DeviceTarget::DisplayTrack,
+                    );
+                    return;
+                }
+                "fx:transient" | "fx:transient-shaper" => {
+                    select_aether_track_for_action(&ui, id);
+                    insert_builtin_device(
+                        &ui,
+                        &port,
+                        crate::bridge::BuiltinEffect::Transient,
+                        DeviceTarget::DisplayTrack,
+                    );
+                    return;
+                }
+                "fx:crusher" | "fx:bit-crusher" | "fx:bitcrusher" => {
+                    select_aether_track_for_action(&ui, id);
+                    insert_builtin_device(
+                        &ui,
+                        &port,
+                        crate::bridge::BuiltinEffect::Crusher,
+                        DeviceTarget::DisplayTrack,
+                    );
+                    return;
+                }
+                "fx:noise" | "fx:noise-source" => {
+                    select_aether_track_for_action(&ui, id);
+                    insert_builtin_device(
+                        &ui,
+                        &port,
+                        crate::bridge::BuiltinEffect::Noise,
                         DeviceTarget::DisplayTrack,
                     );
                     return;
@@ -3897,6 +3940,7 @@ pub fn wire_aether_actions(
                         }
                     }
                     "help-manual" => crate::help::open_manual(&ui),
+                    "help-about" => crate::help::open_about(&ui),
                     "help-shortcuts" => crate::help::open_shortcuts(&ui),
                     "help-silence" => {
                         let line = live_audio_device_status_line(&silence_engine);
@@ -4810,6 +4854,33 @@ pub(super) fn resolve_transport_key_signature(
 }
 
 /// T-FIX-2005121：把 `ViewState` 的通道 EQ 投影打包成下坞的聚合数组。
+/// 通道条非 EQ 参数的行投影（压缩 / 动态 EQ / 滤波 / 宽度 + M-S），逐轨一份。
+pub(super) fn view_to_strip_params(view: &ViewState) -> Vec<StripParamsData> {
+    view.tracks
+        .iter()
+        .map(|trk| {
+            let rows = &trk.channel_strip_params;
+            StripParamsData {
+                names: ModelRc::new(VecModel::from(
+                    rows.iter()
+                        .map(|row| SharedString::from(row.name.as_str()))
+                        .collect::<Vec<_>>(),
+                )),
+                values: ModelRc::new(VecModel::from(
+                    rows.iter()
+                        .map(|row| SharedString::from(row.value.as_str()))
+                        .collect::<Vec<_>>(),
+                )),
+                ranges: ModelRc::new(VecModel::from(
+                    rows.iter()
+                        .map(|row| SharedString::from(row.range.as_str()))
+                        .collect::<Vec<_>>(),
+                )),
+            }
+        })
+        .collect()
+}
+
 pub(super) fn view_to_eq_rows(view: &ViewState) -> Vec<EqTrackData> {
     view.tracks
         .iter()
@@ -4820,10 +4891,10 @@ pub(super) fn view_to_eq_rows(view: &ViewState) -> Vec<EqTrackData> {
                     (
                         String::new(),
                         false,
-                        vec![false; 4],
-                        vec![String::new(); 4],
-                        vec![String::new(); 4],
-                        vec![String::new(); 4],
+                        vec![false; crate::bridge::CHANNEL_EQ_BAND_COUNT],
+                        vec![String::new(); crate::bridge::CHANNEL_EQ_BAND_COUNT],
+                        vec![String::new(); crate::bridge::CHANNEL_EQ_BAND_COUNT],
+                        vec![String::new(); crate::bridge::CHANNEL_EQ_BAND_COUNT],
                     )
                 },
                 |eq| {
@@ -5050,16 +5121,9 @@ pub(super) fn timeline_block_ids_match(ui: &MainWindow, view: &ViewState) -> boo
         })
 }
 
-pub(super) fn clip_in_horizontal_window(
-    clip_x: f32,
-    clip_width: f32,
-    left: f32,
-    right: f32,
-) -> bool {
-    let clip_left = clip_x.max(0.0);
-    let clip_right = clip_left + clip_width.max(0.0);
-    clip_right >= left && clip_left <= right
-}
+/// 窗口相交判据的唯一定义在 bridge（索引查询与判据共用）；此处仅转出给 host 判据。
+#[cfg(test)]
+pub(super) use crate::bridge::clip_in_horizontal_window;
 
 /// 按轨道下标分组同一批片段块：UI 每条轨只遍历自己的片段，避免 42×4802 的空判。
 #[cfg(test)]
@@ -5123,11 +5187,11 @@ pub(super) fn timeline_blocks_by_track_window(
         vec![true; track_count]
     };
     let mut rows: Vec<Vec<TimelineBlockData>> = (0..track_count).map(|_| Vec::new()).collect();
-    for (index, clip) in view.clips.iter().enumerate() {
+    // T-FIX-2019718：横向候选走片段 x 序块索引（O(log N + K)），不再每跳
+    // 全表扫描全部片段；下标升序与旧扫描发布序逐字一致。
+    for index in view.clips_visible_in(left, right) {
+        let clip = &view.clips[index];
         if !row_visible.get(clip.track_index).copied().unwrap_or(false) {
-            continue;
-        }
-        if !clip_in_horizontal_window(clip.x, clip.width, left, right) {
             continue;
         }
         let block = timeline_block_data(view, clip, index);

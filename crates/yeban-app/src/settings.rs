@@ -509,10 +509,16 @@ pub struct PluginStatusEntry {
 pub const PLUGIN_STATUS_MAX: usize = 512;
 
 impl PluginStatusEntry {
-    /// 两个条目的身份是否相同：路径逐字相等，类标识大小写不敏感
+    /// 两个条目的身份是否相同：路径按插件路径身份键比较（分隔符与
+    /// Windows 大小写多写法同键，T-FIX-2019760），类标识大小写不敏感。
+    /// 空路径是无效条目，永不与任何条目同键。
     #[must_use]
     pub fn same_key(&self, other: &Self) -> bool {
-        self.path == other.path && self.class_id.eq_ignore_ascii_case(&other.class_id)
+        !self.path.is_empty()
+            && !other.path.is_empty()
+            && yeban_plugin_host::plugin_path_key(&self.path, cfg!(windows))
+                == yeban_plugin_host::plugin_path_key(&other.path, cfg!(windows))
+            && self.class_id.eq_ignore_ascii_case(&other.class_id)
     }
 }
 
@@ -2486,6 +2492,31 @@ pub fn persist_autodetected_language(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// T-FIX-2019760：禁用表身份按路径身份键——分隔符多写法同键，
+    /// 不同路径不误命中，空路径永不同键。
+    #[test]
+    fn plugin_status_same_key_unifies_path_spellings() {
+        let entry = PluginStatusEntry {
+            path: r"C:\VST3\Synth.vst3".to_owned(),
+            class_id: "ABCD".to_owned(),
+            disabled: true,
+            ..PluginStatusEntry::default()
+        };
+        let respelled = PluginStatusEntry {
+            path: "C:/VST3//Synth.vst3/".to_owned(),
+            class_id: "abcd".to_owned(),
+            ..entry.clone()
+        };
+        assert!(entry.same_key(&respelled));
+        let other = PluginStatusEntry {
+            path: "C:/VST3/Other.vst3".to_owned(),
+            ..respelled.clone()
+        };
+        assert!(!entry.same_key(&other));
+        let empty = PluginStatusEntry::default();
+        assert!(!empty.same_key(&PluginStatusEntry::default()));
+    }
 
     fn temp_settings_path(tag: &str) -> PathBuf {
         let stamp = std::time::SystemTime::now()

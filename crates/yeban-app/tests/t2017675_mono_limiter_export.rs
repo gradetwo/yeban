@@ -107,7 +107,7 @@ fn mono_export_with_auto_limiter_succeeds() {
     assert!(
         execution.auto_limiter_engaged,
         "热信号预检必须触发自动限制器（preflight={:?}）",
-        execution.preflight_true_peak_dbfs
+        execution.preflight_true_peak_dbtp
     );
     assert!(execution.effective_limiter);
     assert!(

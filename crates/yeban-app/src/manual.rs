@@ -142,7 +142,7 @@ pub const HELP_ANCHORS: &[HelpAnchor] = &[
     HelpAnchor::chapter("06-export"),
     HelpAnchor::entry("help-manual", "help-manual"),
     HelpAnchor::entry("help-shortcuts", "help-shortcuts"),
-    HelpAnchor::entry("getting-started-onboarding", "help-onboarding"),
+    HelpAnchor::entry("help-onboarding", "help-onboarding"),
     HelpAnchor::entry("help-lessons", "help-lessons"),
     HelpAnchor::external("arrangement-arpeggio"),
     HelpAnchor::external("arrangement-bass"),
@@ -638,10 +638,22 @@ pub const HELP_ANCHORS: &[HelpAnchor] = &[
     HelpAnchor::external("sfz-sample-path-comparison"),
 ];
 
-/// 精确匹配查注册表；表外锚点返回 `None`（未覆盖，不做任何猜测）。
+/// 旧锚点名 → 现锚点名。
+///
+/// 九语 `HELP-MAP.tsv` 第 06 行仍写 `getting-started-onboarding`（T-FIX-2019761 前
+/// 的唯一拼写），改名后靠这张别名表继续解析，断链会在
+/// `every_root_help_map_anchor_resolves` 里响亮报错而不是悄悄失效。
+const HELP_ANCHOR_ALIASES: &[(&str, &str)] = &[("getting-started-onboarding", "help-onboarding")];
+
+/// 按锚点名解析到登记行；旧拼写先经 [`HELP_ANCHOR_ALIASES`] 归一。
+/// 表外锚点返回 `None`（未覆盖，不做任何猜测）。
 #[must_use]
 pub fn resolve_help_anchor(anchor: &str) -> Option<&'static HelpAnchor> {
-    HELP_ANCHORS.iter().find(|row| row.anchor == anchor)
+    let canonical = HELP_ANCHOR_ALIASES
+        .iter()
+        .find_map(|(alias, target)| (*alias == anchor).then_some(*target))
+        .unwrap_or(anchor);
+    HELP_ANCHORS.iter().find(|row| row.anchor == canonical)
 }
 
 /// 已覆盖的锚点：仅 `Present` 行；`Missing` / `External` 行不在其中。

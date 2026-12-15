@@ -16,6 +16,7 @@
 | `yeban-ye-light.svg` / `yeban-ban-light.svg` | 单字「夜」/「半」（浅色） |
 | `yeban-{dark,light}-{512,256,128,64,32}.svg` | 图标变体的尺寸拆分件（由 icon 变体改宽高生成） |
 | `png/yeban-{dark,light}-{512,256,128,64,32}.png` | 光栅化产物，供 favicon / 触屏图标 / 文档插图 |
+| `png/yeban-lockup-{dark,light}.png` | 组合标识（`yeban-lockup-{dark,light}.svg`）的光栅化产物，供需要 PNG 的场合（商店页 / 文档 / 第三方展示） |
 
 `dark` = 深色背景用（纸色字 `#FBFBF9`），`light` = 浅色背景用（墨色字 `#0a0a0a`）。
 图标变体自带圆角底（深色 `#0a0a0a` / 浅色 `#FBFBF9`）。

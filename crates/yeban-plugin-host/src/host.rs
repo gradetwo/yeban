@@ -30,6 +30,48 @@ const PATH_LIST_SEP: char = ';';
 #[cfg(not(windows))]
 const PATH_LIST_SEP: char = ':';
 
+/// 插件模块路径的**身份键**（T-FIX-2019760）：禁用表、模块级跳过与类级
+/// 禁用判定共用同一份规范化口径，不再逐字相等。Windows 多写法——
+/// `\` 与 `/` 混写、重复分隔符、尾部分隔符、`\\?\` 前缀、大小写——
+/// 规范化后必须同键；`fold_case` 由调用方按平台给（生产传
+/// `cfg!(windows)`，大小写敏感平台传 `false` 不误命中异名文件）。
+/// 纯字符串变换不读盘、不失败；空串原样返回，调用方须把空路径当
+/// 无效条目处理，不得让空键互相命中。
+#[must_use]
+pub fn plugin_path_key(path: &str, fold_case: bool) -> String {
+    let mut rest = path;
+    let unc = loop {
+        if let Some(stripped) = rest.strip_prefix(r"\\?\UNC\") {
+            break Some(stripped);
+        }
+        match rest.strip_prefix(r"\\?\") {
+            Some(stripped) => rest = stripped,
+            None => break None,
+        }
+    };
+    let body = unc.unwrap_or(rest).replace('\\', "/");
+    let mut key = String::with_capacity(body.len() + 2);
+    if unc.is_some() || body.starts_with("//") {
+        key.push_str("//");
+    }
+    let mut previous_slash = key.ends_with('/');
+    for ch in body.chars() {
+        if ch == '/' {
+            if previous_slash {
+                continue;
+            }
+            previous_slash = true;
+        } else {
+            previous_slash = false;
+        }
+        key.push(ch);
+    }
+    while key.len() > 1 && key.ends_with('/') && !key.ends_with(":/") {
+        key.pop();
+    }
+    if fold_case { key.to_lowercase() } else { key }
+}
+
 /// 扫描递归的深度上限（只用于防病态目录树／符号链接环；标准根与额外目录下的
 /// 厂商子目录照常递归，`MAX_SCAN_DEPTH` 只封顶病态深度，`.vst3` 包内部不进入）。
 const MAX_SCAN_DEPTH: usize = 16;
@@ -401,9 +443,9 @@ impl Host {
         roots: &[PathBuf],
     ) -> Result<PathBuf, HostError> {
         let candidate = Path::new(path);
-        let extension_ok = candidate
-            .extension()
-            .is_some_and(|ext| ext == "vst3" || ext == "clap" || ext == DYLIB_EXTENSION);
+        let extension_ok = has_vst3_extension(candidate)
+            || is_clap_path(candidate)
+            || has_extension_ignore_case(candidate, DYLIB_EXTENSION);
         if !extension_ok {
             return Err(HostError::InvalidPluginPath(format!(
                 "`{path}` 不是 `.vst3`／`.clap` 包或平台动态库（扩展名须为 .vst3／.clap／.{DYLIB_EXTENSION}）"
@@ -484,7 +526,10 @@ impl Host {
             depth_limit: MAX_SCAN_DEPTH,
             ..ScanScope::default()
         };
-        let skip: HashSet<&str> = skip_paths.iter().map(String::as_str).collect();
+        let skip: HashSet<String> = skip_paths
+            .iter()
+            .map(|path| plugin_path_key(path, cfg!(windows)))
+            .collect();
         let mut candidates: Vec<PathBuf> = Vec::new();
         for dir in dirs {
             match std::fs::metadata(dir) {
@@ -509,7 +554,7 @@ impl Host {
         let isolated = probe.is_ok();
         for candidate in candidates {
             let path_string = candidate.to_string_lossy().into_owned();
-            if skip.contains(path_string.as_str()) {
+            if skip.contains(&plugin_path_key(&path_string, cfg!(windows))) {
                 continue;
             }
             if isolated {
@@ -737,10 +782,14 @@ impl Host {
             collect_clap_candidates(dir, 0, &mut seen, &mut candidates, &mut scope);
         }
         candidates.sort();
+        let skip: HashSet<String> = skipped
+            .iter()
+            .map(|path| plugin_path_key(path, cfg!(windows)))
+            .collect();
         let mut out = Vec::new();
         for candidate in candidates {
             let path = candidate.to_string_lossy().into_owned();
-            if skipped.contains(&path) {
+            if skip.contains(&plugin_path_key(&path, cfg!(windows))) {
                 continue;
             }
             match crate::clap::inspect(&path) {
@@ -829,12 +878,18 @@ fn collect_scan_candidates(
     }
 }
 
-/// CLAP 后缀判定。
-#[must_use]
-fn is_clap_path(path: &Path) -> bool {
+/// 插件扩展名大小写不敏感判定（装载门与各选择门同源，唯一定义处；
+/// Windows 文件系统本身不区分大小写，`Foo.CLAP` 与 `foo.clap` 同门）。
+fn has_extension_ignore_case(path: &Path, extension: &str) -> bool {
     path.extension()
         .and_then(|ext| ext.to_str())
-        .is_some_and(|ext| ext.eq_ignore_ascii_case("clap"))
+        .is_some_and(|ext| ext.eq_ignore_ascii_case(extension))
+}
+
+/// CLAP 后缀判定（大小写不敏感；选择门与装载门共用此一处）。
+#[must_use]
+pub fn is_clap_path(path: &Path) -> bool {
+    has_extension_ignore_case(path, "clap")
 }
 
 /// CLAP 包内平台动态库解析：macOS `Contents/MacOS/*`；单文件直接用。
@@ -911,11 +966,9 @@ fn collect_clap_candidates(
     }
 }
 
-/// `.vst3` 扩展名判定（大小写不敏感；Windows 文件系统本身不区分大小写）。
+/// `.vst3` 扩展名判定（大小写不敏感，与 [`is_clap_path`] 同源）。
 fn has_vst3_extension(path: &Path) -> bool {
-    path.extension()
-        .and_then(|ext| ext.to_str())
-        .is_some_and(|ext| ext.eq_ignore_ascii_case("vst3"))
+    has_extension_ignore_case(path, "vst3")
 }
 
 /// 带 containment 的模块解析（ARA 会话等直接 `dlopen` 的入口用）：
@@ -940,7 +993,7 @@ fn resolve_candidate(path: &Path) -> Option<PathBuf> {
     if has_vst3_extension(path) {
         return resolve_bundle_binary(path);
     }
-    if path.is_file() && path.extension().is_some_and(|ext| ext == DYLIB_EXTENSION) {
+    if path.is_file() && has_extension_ignore_case(path, DYLIB_EXTENSION) {
         return Some(path.to_path_buf());
     }
     None
@@ -1026,6 +1079,44 @@ mod tests {
     use super::*;
 
     #[test]
+    fn plugin_path_key_unifies_windows_spellings() {
+        // Windows 口径：分隔符、重复分隔符、尾部分隔符、\\?\ 前缀、大小写多写法同键。
+        let key = plugin_path_key(r"C:\Program Files\VST3\Synth.vst3", true);
+        for spelling in [
+            "c:/program files/vst3/synth.vst3",
+            r"C:\\Program Files\\VST3\\Synth.vst3\\",
+            r"\\?\C:\Program Files\VST3\Synth.vst3",
+            "C:/Program Files//VST3/Synth.vst3/",
+        ] {
+            assert_eq!(plugin_path_key(spelling, true), key, "{spelling}");
+        }
+        // UNC 与 verbatim UNC 同键，且不与本地同名路径误命中。
+        assert_eq!(
+            plugin_path_key(r"\\server\share\Synth.vst3", true),
+            plugin_path_key(r"\\?\UNC\server\share\synth.vst3", true)
+        );
+        assert_ne!(
+            plugin_path_key(r"\\server\share\Synth.vst3", true),
+            plugin_path_key(r"C:\server\share\Synth.vst3", true)
+        );
+        // 不同路径不误命中。
+        assert_ne!(
+            plugin_path_key(r"C:\VST3\Other.vst3", true),
+            plugin_path_key(r"C:\VST3\Synth.vst3", true)
+        );
+        // 大小写敏感平台不折大小写（异名文件不误命中），分隔符仍统一。
+        assert_ne!(
+            plugin_path_key("/opt/VST3/Synth.vst3", false),
+            plugin_path_key("/opt/vst3/synth.vst3", false)
+        );
+        assert_eq!(
+            plugin_path_key(r"\opt\VST3\Synth.vst3", false),
+            plugin_path_key("/opt/VST3/Synth.vst3", false)
+        );
+        assert_eq!(plugin_path_key("", true), "");
+    }
+
+    #[test]
     fn path_list_trims_each_item_and_skips_empty_ones() {
         let raw = format!("alpha{PATH_LIST_SEP} beta {PATH_LIST_SEP}{PATH_LIST_SEP}gamma");
         assert_eq!(
@@ -1064,6 +1155,34 @@ mod tests {
         assert!(
             Host::validate_plugin_path_in_roots(&in_clap.to_string_lossy(), &roots).is_err(),
             "vst3 under CLAP-only root must be rejected"
+        );
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn uppercase_plugin_extensions_pass_the_load_gate() {
+        let base = std::env::temp_dir().join(format!("yeban-ext-case-{}", std::process::id()));
+        std::fs::create_dir_all(&base).expect("create base");
+        let roots = vec![base.clone()];
+        for name in ["Foo.CLAP", "Bar.VST3", "Baz.Clap", "Qux.Vst3"] {
+            let fixture = base.join(name);
+            std::fs::write(&fixture, b"x").expect("write fixture");
+            assert!(
+                Host::validate_plugin_path_in_roots(&fixture.to_string_lossy(), &roots).is_ok(),
+                "{name} must pass the extension gate case-insensitively"
+            );
+        }
+        let dylib = base.join(format!("Loose.{}", DYLIB_EXTENSION.to_ascii_uppercase()));
+        std::fs::write(&dylib, b"x").expect("write dylib fixture");
+        assert!(
+            Host::validate_plugin_path_in_roots(&dylib.to_string_lossy(), &roots).is_ok(),
+            "uppercase platform dylib suffix must pass the extension gate"
+        );
+        let wrong = base.join("Nope.txt");
+        std::fs::write(&wrong, b"x").expect("write wrong fixture");
+        assert!(
+            Host::validate_plugin_path_in_roots(&wrong.to_string_lossy(), &roots).is_err(),
+            "unrelated extension must still be rejected"
         );
         let _ = std::fs::remove_dir_all(&base);
     }

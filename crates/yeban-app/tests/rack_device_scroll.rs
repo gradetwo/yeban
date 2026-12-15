@@ -49,13 +49,14 @@ fn effect_device(id: &str, name: &str, param_name: &str, value: f32) -> DeviceDe
 }
 
 fn node_bounds(port: &LivePort<MainWindow>, id: &str) -> (i32, i32, u32, u32) {
-    let node = port
-        .tree()
-        .iter()
-        .find(|node| node.id == id)
-        .unwrap_or_else(|| panic!("控件树里必须有 {id}"));
-    let bounds = node.bounds.unwrap_or_else(|| panic!("{id} 必须有几何"));
-    (bounds.x, bounds.y, bounds.width, bounds.height)
+    node_bounds_opt(port, id).unwrap_or_else(|| panic!("控件树里必须有 {id} 且有几何"))
+}
+
+/// 完全落在窗口外的节点会被控件树裁剪（macOS 实测），滚动落稳前可能暂时不在树里。
+fn node_bounds_opt(port: &LivePort<MainWindow>, id: &str) -> Option<(i32, i32, u32, u32)> {
+    let node = port.tree().iter().find(|node| node.id == id)?;
+    let bounds = node.bounds?;
+    Some((bounds.x, bounds.y, bounds.width, bounds.height))
 }
 
 fn param_view(device_id: &str, name: &str, value: f32) -> DeviceParamView {
@@ -197,9 +198,11 @@ fn fourth_device_card_reachable_by_horizontal_drag() {
         let _ = port.refresh_tree(None).expect("拖动后重抓机架控件树");
         card3_after = node_bounds(&port, "device-3-card");
         knob_after = node_bounds(&port, "device-3-param-knob");
-        bypass_after = node_bounds(&port, "device-bypass-all-button");
+        if let Some(bounds) = node_bounds_opt(&port, "device-bypass-all-button") {
+            bypass_after = bounds;
+        }
         let right = card3_after.0 + card3_after.2 as i32;
-        if card3_after.0 >= 0 && right <= WINDOW_W {
+        if card3_after.0 >= 0 && right <= WINDOW_W && bypass_after.2 > 0 {
             break;
         }
     }

@@ -53,7 +53,7 @@ helper 调用 `ops.rs:3043` `doc.insert_track(...)`／局部绑定后赋值 `Set
 - **消费者**（`audio_config` 在 `crates/*/src` 命中行数）：`yeban-app` **26**／`yeban-engine` **24**／
   `yeban-model` **17**／`yeban-mcp` **6**／`yeban-render` **3** ⇒ 这是一份**被到处投影**的配置，
   ⛔ "改了没人看见"那一类。
-- 关键落点：`crates/yeban-engine/src/device.rs:341-346` 把 `audio_config` **投影成设备参数**
+- 关键落点：`crates/yeban-engine/src/device.rs` 的 `EngineConfig::from_project`（约 :553-563）把 `audio_config` **投影成设备参数**
   （`sample_rate` / `block_frames`），`snapshot.rs:835` 亦按 `block_size.frames()` 取块长。
   ⇒ 改 `block_size`/`sample_rate` **不是改一个数**，是**流重配置**（设备重启）。
 - 规范侧前提：`docs/YEBAN_ARCHITECTURE_AND_SYSTEM_DESIGN.md` `ARCH-DSP-002`（`:759-760`）写的是
@@ -117,7 +117,7 @@ helper 调用 `ops.rs:3043` `doc.insert_track(...)`／局部绑定后赋值 `Set
 ## 为什么⛔ 集成者自行发明答案（四条各自的硬约束）
 
 1. `audio_config`：撞**设备层**。批"可改"必须先回答"改的时候引擎在跑怎么办" ——
-   `device.rs:341-346` 的投影意味着它不是脏标记问题，是流重配置问题；
+   `device.rs` `EngineConfig::from_project` 的投影意味着它不是脏标记问题，是流重配置问题；
    还要回答 `block_size` 变更对 `ARCH-RT-*` 零分配回调与 `ARCH-PDC-*` 延迟预算的连带影响。
    ⛔ 这些都在实时契约面上，一次产品裁决⛔ 兜不完。
 2. `rng_seed`：撞**确定性保证**。`MODEL-AST-005`／`TEST-SPEC-*` 那一族的立身之本是

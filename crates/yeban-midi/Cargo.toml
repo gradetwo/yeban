@@ -22,3 +22,7 @@ libm.workspace = true
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+# 夹具 SHA-256 登记核对（tests/musicxml_fixtures.rs）；已在 workspace 依赖图内。
+sha2 = { workspace = true }

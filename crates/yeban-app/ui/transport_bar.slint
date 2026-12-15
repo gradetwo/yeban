@@ -1117,6 +1117,7 @@ export component TransportHeaderBar inherits Rectangle {
                         accessible-role: button;
                         accessible-id: "transport-record-button";
                         accessible-label: @tr("录音");
+                        accessible-enabled: !root.record-starting;
                         accessible-value: root.record-starting
                             ? @tr("正在启动录音…")
                             : (root.is-recording
@@ -1962,6 +1963,7 @@ export component TransportHeaderBar inherits Rectangle {
                 accessible-role: button;
                 accessible-id: "transport-undo-button";
                 accessible-label: @tr("撤销上一步 ({0}+Z)", ShortcutText.modifier);
+                accessible-enabled: root.undo-can-undo;
                 accessible-action-default => { root.undo-step(); }
                 Text {
                     text: "↶";
@@ -1988,6 +1990,7 @@ export component TransportHeaderBar inherits Rectangle {
                 accessible-role: button;
                 accessible-id: "transport-redo-button";
                 accessible-label: @tr("重做 ({0}+Shift+Z / Ctrl+Y)", ShortcutText.modifier);
+                accessible-enabled: root.undo-can-redo;
                 accessible-action-default => { root.redo-step(); }
                 Text {
                     text: "↷";
@@ -2080,7 +2083,7 @@ export component TransportHeaderBar inherits Rectangle {
                             OverflowActionRow { row-id: "transport-overflow-export-stems-row"; label: root.export-stems-exporting ? @tr("取消分轨导出") : @tr("导出分轨 (Stems)..."); activated => { overflow-popup.close(); if (root.export-stems-exporting) { if (!root.export-stems-cancelling) { root.cancel-stems-export(); } } else { root.export-stems(); } } }
                             OverflowActionRow { row-id: "transport-overflow-freeze-row"; label: @tr("冻结/解冻当前轨"); activated => { overflow-popup.close(); root.freeze-track(); } }
                             OverflowActionRow { row-id: "transport-overflow-quantization-row"; label: @tr("启动量化") + "：" + root.launch-quantization-label; activated => { root.set-launch-quantization(root.launch-quantization + 1 >= root.quantization-options.length ? 0 : root.launch-quantization + 1); } }
-                            OverflowActionRow { row-id: "transport-overflow-count-in-row"; label: root.count-in-bars == 0 ? @tr("预备 关") : @tr("预备 {} 小节", root.count-in-bars); activated => { root.cycle-count-in(); } }
+                            OverflowActionRow { row-id: "transport-overflow-count-in-row"; label: root.count-in-bars == 0 ? @tr("预备拍：关") : @tr("预备拍：{} 小节", root.count-in-bars); activated => { root.cycle-count-in(); } }
                             OverflowActionRow { row-id: "transport-overflow-input-monitor-row"; label: @tr("监听"); activated => { root.toggle-input-monitor(); } }
                             OverflowActionRow { row-id: "transport-overflow-punch-in-row"; label: "IN"; activated => { root.set-punch-in(); } }
                             OverflowActionRow { row-id: "transport-overflow-punch-out-row"; label: "OUT"; activated => { root.set-punch-out(); } }

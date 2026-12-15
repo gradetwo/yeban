@@ -325,7 +325,7 @@ fn device_object() -> Value {
                 "type": "integer",
                 "minimum": 0,
                 "maximum": 4_294_967_295_u64,
-                "description": "设备延迟（样本，PDC 的唯一来源）；省略按 0 处理并回显 0，显式给出按 u32 域校验",
+                "description": "外部/用户器件延迟（样本，是这类器件 PDC 的唯一事实源）；内置器件的固定延迟由引擎离线推导（见 ADR-0078），在此声明会重复计入。省略按 0 处理并回显 0，显式给出按 u32 域校验",
             },
             "params": {
                 "type": "array",
@@ -356,6 +356,12 @@ fn lane_object() -> Value {
             "paramIndex": uint("DeviceParam 的参数下标"),
             "macroIndex": uint("Macro 的宏下标"),
             "controller": uint("MidiCc 的控制器号（该目标必填，0..=127）"),
+            "channel": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 15,
+                "description": "MidiCc 的 MIDI 通道（可选，0..=15；缺省沿用本轨通道；越界 invalidMidiChannel 拒绝）",
+            },
             "readEnabled": {
                 "type": "boolean",
                 "description": "读开关（可选；缺省 = 保留现值）",
@@ -402,6 +408,12 @@ fn point_object() -> Value {
             "paramIndex": uint("DeviceParam 的参数下标"),
             "macroIndex": uint("Macro 的宏下标"),
             "controller": uint("MidiCc 的控制器号（该目标必填，0..=127）"),
+            "channel": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 15,
+                "description": "MidiCc 的 MIDI 通道（可选，0..=15；缺省沿用本轨通道；越界 invalidMidiChannel 拒绝）",
+            },
             "tick": uint("点的时间位置（与 `pointId` 恰好给一个）"),
             "pointId": id("点的显式身份（与 `tick` 恰好给一个）"),
         },
@@ -648,7 +660,7 @@ pub fn ops_items() -> Value {
             ),
             op(
                 "quantizeClip",
-                "整片段量化：把顶层 `clipId` 那条 MIDI 片段里**每个**音符的 `start` 吸到 `gridTicks` 的最近整数倍（`strengthPermille` < 1000 时只走比例距离；可选 `swingPermille` 0..=1000 把奇数格线后移 gridTicks*swingPermille/2000，与 GUI 量化摇摆同口径、缺省 0 = 直拍，⛔ 鼓机摇摆的 500 = 直拍；已在格上的音符不动，一步撤销）",
+                "整片段量化：把顶层 `clipId` 那条 MIDI 片段里**每个**音符的 `start` 吸到 `gridTicks` 的最近整数倍（`strengthPermille` < 1000 时只走比例距离；可选 `swingPermille` 0..=1000 把奇数格线后移 gridTicks*swingPermille/2000，与 GUI 量化摇摆同口径、缺省 0 = 直拍，⛔ 鼓机摇摆的 500 = 直拍；已在格上的音符不动；微时值按强度同比拉回（`strengthPermille` 1000 清空微时值），一步撤销）",
                 &["kind", "gridTicks"],
                 json!({
                     "kind": kind("quantizeClip"),

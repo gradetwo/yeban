@@ -343,6 +343,17 @@ pub struct YebanProjectV1 {
 全曲总览面板中的段落点击是「期望等级」循环（会话态，None → 1 → … → 5 → None），不定位、
 不设循环、不写工程。走带菜单的「跳转到循环起点」把播放头移到循环区间起点。
 
+多遍 take 组（`take_groups`）以摆放 id 为键、每摆放至多一组，随工程持久化
+（空表不写出）：`TakeGroup` 是候选集合，`takes` 列片段池（`clip_pool`）中的
+音频片段条目，`active_take` 为当前激活下标，`comp_regions`（`CompRegion`）是
+摆放内改播另一条候选 take 的相对 tick 区间；渲染投影分段为 `TakeSegment`。
+载入校验（`TakeGroup::validate_shape`）要求候选非空、不重复且均为音频片段，
+`active_take` 不越界，摆放 `clip_id` 等于激活 take，挂组摆放不许循环，
+comp 区间有序、不重叠且落在摆放时长内，违反即响亮拒绝载入。GUI/MCP/CLI/TUI
+均无 take 组编辑入口，录音落地恒 `active_take` 为首遍；删除挂组摆放或含挂组
+摆放的轨道被 `TakeGroupBlocksRemoval` 阻挡，`Op::SetClipTakes` 写组时同样校验
+形状与激活一致性。用户面口径以 user-guide ch03/ch05 为准。
+
 ```rust
 // ... (ProjectMetadata, ProjectAudioConfig, BitDepth, PanLaw, TransportConfig,
 //      CurveType, TrackV3, TrackKind, SectionV3, SceneV3,
@@ -898,10 +909,10 @@ yeban/
   - 目标是把第三方专有插件的段错误（SIGSEGV）、空指针异常或内存泄漏限制在独立 worker，避免拖垮 DAW 宿主主进程；
   - **明确声明**：该模块**非操作系统级安全沙箱 (Not an OS Security Sandbox)**，不防范恶意插件对宿主环境发起提权反弹 Shell 攻击，仅提供进程边界防护与稳定性看门狗；
 - **插件格式支持策略（规划）**：
-  - CLAP：**已落入手写 ABI 实现**（`crates/yeban-plugin-host/src/clap.rs`，1008 行；`crates/yeban-plugin-host/src/lib.rs:52` `pub mod clap` 导出；应用层 `crates/yeban-app/src/engine_host.rs:1445` 的 `clap_live` 已引用）。仍坚持“零新增第三方依赖：只用 std＋手写 FFI”，**未引入 `clack`**；崩溃隔离 worker 与热重启仍未实现（见本节开头）；
-  - VST3：规划用 std + 手写 FFI 直接绑定（`dlopen` / `LoadLibrary` + COM 虚表），**不引入 `vst3-sys`**。VST3 SDK 3.8.0+ 的 MIT 许可仍是分发前提；格式差异只在插件加载与参数适配层处理；
-- **POSIX `shm_open` / Windows MMF 共享内存通信（规划目标）**：宿主与插件 worker 进程间通过共享内存交换 32-bit Float 音频块与 MIDI 事件，往返时延目标 **< 0.3ms**。当前实时探针通道（`realtime::RealtimeHost`）已有固定槽共享内存环、超时/崩溃 kill 与计数，但**未接入实时播放引擎/GUI**，上述时延不是已验收读数；
-- **崩溃防护与热重启（规划）**：目标是第三方插件崩溃只让独立 worker 退出、主工程保持运行，界面提供原地一键热重启并恢复崩溃前参数。**当前 `crates/` 内“热重启”0 命中，也没有重启 UI**；`crates/yeban-plugin-host/src/lib.rs:9-28` 的现状声明是：离线渲染仍在调用线程直接调插件虚表，`Host::load`/`load_effect` 的验证激活仍在进程内；已落地的只有扫描/验证的独立探针子进程隔离，以及尚未接入实际播放的实时探针通道。
+  - CLAP：**已落入手写 ABI 实现**（`crates/yeban-plugin-host/src/clap.rs`，1231 行；`crates/yeban-plugin-host/src/lib.rs:4` `pub mod clap` 导出；应用层 `crates/yeban-app/src/engine_host.rs:1501-1502` 的 `clap_live`／`clap_live_instruments` 已引用）。仍坚持“零新增第三方依赖：只用 std＋手写 FFI”，**未引入 `clack`**；崩溃隔离 worker 与热重启仍未实现（见本节开头）；
+  - VST3：**一期已落地**（`crates/yeban-plugin-host/src/vst3.rs`，2725 行加载器与参数/状态适配；`src/host.rs` 1204 行扫描/装载/渲染编排）：std + 手写 FFI 直接绑定（`dlopen` / `LoadLibrary` + COM 虚表），**不引入 `vst3-sys`**。VST3 SDK 3.8.0+ 的 MIT 许可仍是分发前提；格式差异只在插件加载与参数适配层处理；
+- **POSIX `shm_open` / Windows MMF 共享内存通信（规划目标）**：宿主与插件 worker 进程间通过共享内存交换 32-bit Float 音频块与 MIDI 事件，往返时延目标 **< 0.3ms**。实时探针通道（`realtime::RealtimeHost`）已有固定槽共享内存环、超时/崩溃 kill 与计数，并已接入 GUI 实时执行（`crates/yeban-app/src/vst3_live.rs:290` 的 `RealtimeHost::spawn_with_state`，引擎侧在 `engine_host.rs:1503-1504` 持有 `vst3_live` 实例），但上述时延仍不是已验收读数；
+- **崩溃防护与热重启（规划）**：目标是第三方插件崩溃只让独立 worker 退出、主工程保持运行，界面提供原地一键热重启并恢复崩溃前参数。**当前 `crates/` 内“热重启”0 命中，也没有重启 UI**；`crates/yeban-plugin-host/src/lib.rs` 现为 36 行模块清单＋re-export，无独立“现状声明”段落（现状见其 `//!` 文档头与 `src/host.rs`）：离线渲染仍在调用线程直接调插件虚表，`Host::load`/`load_effect` 的验证激活仍在进程内（`src/isolated.rs:588` 的 `isolation_preflight` 只检查探针二进制是否就位）；已落地的隔离只有扫描/验证的独立探针子进程，以及 `vst3_live` 在用的实时探针通道。
 
 > **实现状态（2026-11-29）**：§9.2/§9.3 只是 v1.1.0 规划，不是已支持能力声明。
 > `crates/yeban-services` 已实现热重载提示（`FileWatcher` / `ReloadPrompt`，`crates/yeban-services/src/lib.rs`，共 286 行），但尚无 crate 外调用者、未接入 app 与引擎；按 Wang 2026-11-29 裁决，v1.1.0
@@ -925,6 +936,7 @@ yeban/
 ### 10.1 音频与 MIDI 硬件录音系统
 1. **[ARCH-REC-001] 音频录制与前置延迟补偿（口径更正 T-FIX-2005544）**：点击录音 Arm 按钮**只标记待录目标**——提交 `Op::SetTrackArmed`、发布轨 Arm 态并出回执，不打开输入工厂、不建录音环、不启动 PCM 捕获（`host::toggle_track_arm`）。真正打开输入流并建无锁环捕获的是**走带录音键**（`Recorder::start_with_factory(plan.path, plan.options, factory, 预备拍)`）：它建环、后台线程从源拉块、`push_block` → `RecordDrain` → 落盘。Arm 与录音键是两条分开的回调路径；把开流职责放到 Arm 路径是错误理解。录音停止后的物理延迟补偿由录音键那条路径依据实测输入延迟与缓冲大小处理；
 2. **物理 MIDI 输入直连**：基于 `midir` 库直连 USB MIDI 键盘与鼓垫，击键即时推入 SPSC 队列触发软音源发声，记录时间戳直接映射至 960 PPQ 整数 Tick。
+3. **MIDI learn 登记源**：外部控制器 CC 绑选中轨音量/声相的绑定表持久化在本机 `settings.json` 的 `midi_learn_bindings`（跨会话、跨工程，不锁轨，上限 64 条；无法装载的条目逐条具名告警，`settings.rs` 的 `DroppedMidiLearnBindings`）；行为登记源为九语手册 ch05/ch09，本文件不重复登记。
 
 ### 10.1.1 输入监听（input-monitor）引擎模块与两处「默认禁用」的区分
 
@@ -950,9 +962,9 @@ yeban/
 - **[ARCH-DSP-004] 弹性算法集成**：采用宽松商业友好的 **`signalsmith-stretch`**（MIT 协议）纯 Rust/C++ 绑定，实现高质量瞬态保留、共振峰平移与速度弹性拉伸。
 
 ### 10.5 自动保存、草稿与崩溃恢复
-- **[ARCH-SYS-001] 自动保存与原子恢复**：UI 线程定时器每 60 秒把完整工程快照原子写入工程同目录的 `<name>.yeban.autosave` 草稿；重新打开该工程时，装配期扫描其目录并弹窗恢复未提交草稿。
-- **[ARCH-SYS-002] 自动保存间隔可配置**：默认每 60 秒；环境变量 `YEBAN_AUTOSAVE_INTERVAL_SECS`（主名）或 `YEBAN_AUTOSAVE_INTERVAL`（别名）可改间隔，合法域 `[5, 3600]` 秒；越界钳到端点，不可解析回落 60 秒，两名同时设置且不一致时主名胜出，三种情形都把告警写进提示条与模块回执（`autosave::interval_setting`）。
-- **[ARCH-SYS-003] 自动保存定时器的五道跳过门**：每跳写盘前依次过五道门，任一成立即跳过本跳——①指纹门（`autosave::draft_needs_write`：工程指纹未变或算不出时不写）；②录音保护（录音中不写草稿，跳过原因写进回执）；③无落点跳过（没有当前工程落点——未命名工程或从草稿恢复出的会话——时不写，绝不回落到装配期旧路径）；④保存后代际门（`autosave::note_saved` 在每次成功保存后抬代际并删草稿，定时器见代际变化只重取基线，不把刚存过的内容再写一份草稿）；⑤恢复候选让路门（`autosave::save_draft_unless_recovery_pending`：恢复面板有未决候选时整跳让路，候选字节原样保留，跳过原因写进回执与状态栏）。恢复出来的内容以当前 head 为保存点（`dirty_guard::mark_saved`），不把恢复误判成未保存改动。
+- **[ARCH-SYS-001] 自动保存与原子恢复**：UI 线程定时器每 60 秒只组装完整工程快照并入队（`autosave_draft_tick` → `autosave_worker::submit`），UI 线程不写盘；写盘在单通道后台线程 `yeban-draft-writer` 里执行（`autosave_worker` 的 `pending`/`busy` 槽位：未开工的旧快照被新快照覆盖，上一份在写时本跳跳过、不排队，线程起不来时按 `worker_unavailable` 记账并退回本线程内联写），由它原子写入工程同目录的 `<name>.yeban.autosave` 草稿；重新打开该工程时，装配期扫描其目录并弹窗恢复未提交草稿。
+- **[ARCH-SYS-002] 自动保存间隔可配置**：默认每 60 秒；环境变量 `YEBAN_AUTOSAVE_INTERVAL_SECS`（主名）或 `YEBAN_AUTOSAVE_INTERVAL`（别名）可改间隔，合法域 `[5, 3600]` 秒；越界钳到端点，不可解析回落 60 秒，两名同时设置且不一致时主名胜出，三种情形都把告警写进提示条（`report_notice`）并在 stderr 打一行 `[autosave]`，不写模块回执（`autosave::interval_setting` / `host/tracks_mixer.rs` 的 `interval.notice` 分支）。
+- **[ARCH-SYS-003] 自动保存定时器的七道跳过门**：每跳写盘前依次过七道门（`host/tracks_mixer.rs` 的 `autosave_draft_tick`），任一成立即跳过本跳——①录音保护（`autosave_draft_should_skip_for_recording`：录音中不写草稿）；②无落点跳过（`autosave::current_draft_path` 为空：未命名工程或从草稿恢复出的会话，绝不回落到装配期旧路径）；③无工程门（`port.has_project()` 为假时早退）；④保存后代际门（`autosave::note_saved` 在每次成功保存后抬代际并删草稿，定时器见代际变化只重取基线，不把刚存过的内容再写一份草稿）；⑤指纹门（`autosave::draft_needs_write`：工程指纹未变或算不出时不写）；⑥恢复候选让路门（仅当未决候选里恰有当前草稿路径时整跳让路，`autosave::save_draft_unless_recovery_pending` 保留候选字节原样）；⑦在飞门（`autosave_worker::is_in_flight`：上一份草稿还在后台写盘时本跳跳过、不排队）。跳过一律不写模块回执——例行跳过不占回执行，录音/在飞门直接静默返回，②③只经常驻状态提示（`announce_autosave_paused`）、⑥经 `announce_deferred_recovery` 在状态栏留一行注记。恢复出来的内容以当前 head 为保存点（`dirty_guard::mark_saved`），不把恢复误判成未保存改动。
 
 
 ### 10.6 走带循环区间 (Transport Loop Range / `LoopPlan`)

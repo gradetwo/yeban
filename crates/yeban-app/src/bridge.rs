@@ -1327,12 +1327,12 @@ pub struct ChannelEqBandView {
 /// 一条轨的**通道 EQ 投影**（设备参数是唯一事实源）。
 #[derive(Debug, Clone, PartialEq)]
 pub struct ChannelEqView {
-    /// 提供这四段的设备身份（26 字符文本）—— 写入面按身份在权威链里重解析槽位。
+    /// 提供这六段的设备身份（26 字符文本）—— 写入面按身份在权威链里重解析槽位。
     pub device_id: String,
     /// EQ 级开关（`eq_enabled`；缺参数 ⇒ `true`，与 DSP 的“缺省开启”一致）。
     pub enabled: bool,
-    /// 四段，顺序固定：低 / 中 / 第二中 / 高。
-    pub bands: [ChannelEqBandView; 4],
+    /// 六段，顺序固定：低 / 中 / 第二中 / 第三中 / 第四中 / 高。
+    pub bands: [ChannelEqBandView; CHANNEL_EQ_BAND_COUNT],
 }
 
 /// 视图里的一个轨道（**不是**模型实体 —— 它是投影结果，可以带界面派生字段）。
@@ -1410,6 +1410,8 @@ pub struct TrackView {
     pub has_instrument_device: bool,
     /// ⭐ T-FIX-2005121：该轨第一台**通道 EQ 设备**的四段真实参数投影。
     pub channel_eq: Option<ChannelEqView>,
+    /// 通道条上除 EQ 六段之外的参数行（压缩 / 动态 EQ / 滤波 / 宽度；无设备 ⇒ 空行文本）。
+    pub channel_strip_params: Vec<ChannelStripParamRow>,
     /// 通道条链首 trim（`input_gain_db`，dB）的投影。
     pub channel_trim_db: Option<f32>,
     /// 该轨道在路由图中的主输出目标名（如 `"Master"` / `"Strings Bus"` / `"Unrouted"`）。
@@ -3479,21 +3481,74 @@ pub enum BuiltinEffect {
     Limiter,
     /// 噪声门 / 侧链闪避器（契约分组 `gate`）。
     NoiseGate,
-    /// 吉他/贝斯箱头 + 箱体 IR 模拟（契约分组 `amp_cab`）。
+    /// 吉他/贝斯箱头 + 箱体 IR 模拟（契约分组 `ampCab`）。
     AmpCab,
-    /// 3 段多段压缩与动态塑形（契约分组 `multiband_comp`）。
+    /// 3 段多段压缩与动态塑形（契约分组 `multibandComp`）。
     MultibandComp,
     /// 专属齿音消除器（契约分组 `deesser`）。
     DeEsser,
-    /// 立体声微移调人声加厚器（契约分组 `micro_pitch`）。
+    /// 立体声微移调人声加厚器（契约分组 `microPitch`）。
     MicroPitch,
     /// 前瞻式自动人声电平骑乘（契约分组 `vocal_rider`）。
     VocalRider,
     /// 实时共振峰移调/人声质地塑形器（契约分组 `vocal_shifter`）。
     VocalShifter,
+    /// 梳状滤波共振（契约分组 `comb`，T-FIX-2019759）。
+    Comb,
+    /// 瞬态塑形（契约分组 `transient`，T-FIX-2019759）。
+    Transient,
+    /// 位深/采样率碾碎（契约分组 `crusher`，T-FIX-2019759）。
+    Crusher,
+    /// 噪声源（契约分组 `noise`，T-FIX-2019759）。
+    Noise,
 }
 
+/// 契约分组里**没有**一键插入变体、且属设计如此的组（T-FIX-2019759 定性）：
+/// 三组都是每轨恒有的通道条内部级（`yeban_mix::strip_of` 投影），不是可再
+/// 插入一台的独立器件——单独装一台只会造出第二个通道条来源。参数经通道条
+/// 面板、MCP 参数名或预制写入既有通道条。新增契约组必须二选一登记：
+/// 给 [`BuiltinEffect`] 加变体，或在此表写明豁免原因，判据
+/// `every_effect_group_has_rack_insert_or_exemption` 守之。
+pub const RACK_INSERT_EXEMPT_GROUPS: [(&str, &str); 3] = [
+    (
+        "channelStrip",
+        "通道条本体：每轨恒有，参数写既有通道条，不另装一台",
+    ),
+    (
+        "filter",
+        "通道条低通级：随通道条恒有，经通道条面板或 MCP 参数名调节",
+    ),
+    (
+        "dynEq",
+        "通道条动态 EQ 级：随通道条恒有，经通道条面板或 MCP 参数名调节",
+    ),
+];
+
 impl BuiltinEffect {
+    /// 全部一键插入变体（判据与入口面对账的唯一清单，T-FIX-2019759）。
+    pub const ALL: [Self; 20] = [
+        Self::Eq,
+        Self::Reverb,
+        Self::Compressor,
+        Self::Delay,
+        Self::ConvolutionReverb,
+        Self::SampleDelay,
+        Self::Clipper,
+        Self::Tape,
+        Self::Limiter,
+        Self::NoiseGate,
+        Self::AmpCab,
+        Self::MultibandComp,
+        Self::DeEsser,
+        Self::MicroPitch,
+        Self::VocalRider,
+        Self::VocalShifter,
+        Self::Comb,
+        Self::Transient,
+        Self::Crusher,
+        Self::Noise,
+    ];
+
     /// 契约里的分组 id（[`crate::effect_params::EFFECT_GROUPS`] 的 `id` 字段）。
     #[must_use]
     pub const fn group_id(self) -> &'static str {
@@ -3514,6 +3569,10 @@ impl BuiltinEffect {
             Self::MicroPitch => "microPitch",
             Self::VocalRider => "vocal_rider",
             Self::VocalShifter => "vocal_shifter",
+            Self::Comb => "comb",
+            Self::Transient => "transient",
+            Self::Crusher => "crusher",
+            Self::Noise => "noise",
         }
     }
 
@@ -3537,6 +3596,10 @@ impl BuiltinEffect {
             Self::MicroPitch => "Micro-Pitch Doubler",
             Self::VocalRider => "Vocal Rider",
             Self::VocalShifter => "Vocal Shifter",
+            Self::Comb => "Comb Filter",
+            Self::Transient => "Transient Shaper",
+            Self::Crusher => "Bit Crusher",
+            Self::Noise => "Noise Source",
         }
     }
 }
@@ -3996,6 +4059,22 @@ pub fn builtin_effect_device(effect: BuiltinEffect) -> Option<DeviceDefinition> 
                 // 契约里将来给门加新参数时：不认识的按契约缺省留着，别静默改成 0。
                 _ => continue,
             };
+        }
+    }
+    // ⭐ T-FIX-2019759：瞬态/碾碎/噪声三组契约缺省是逐位旁通
+    // （attack 0、bits 16、level 0），一键装上听不见，与 Delay 同例只在
+    // 插入构造点播可听种子，契约缺省不动。梳状滤波缺省 mix 0.5 本就可听。
+    let insert_seed: Option<(&str, f32)> = match effect {
+        BuiltinEffect::Transient => Some(("transient_attack", 0.5)),
+        BuiltinEffect::Crusher => Some(("crush_bits", 8.0)),
+        BuiltinEffect::Noise => Some(("noise_level", 0.1)),
+        _ => None,
+    };
+    if let Some((name, value)) = insert_seed {
+        for param in &mut params {
+            if param.name == name {
+                param.value = value;
+            }
         }
     }
     Some(DeviceDefinition {
@@ -6613,8 +6692,66 @@ fn bit_depth_display(bit_depth: yeban_model::project::BitDepth) -> String {
     }
 }
 
-/// 音符 `x` 排序下标的块跳扫块大小（64 颗/块，兼顾缓存行密度与跳扫粒度）。
-const NOTE_BLOCK_SIZE: usize = 64;
+/// `x` 排序下标的块跳扫块大小（64 个/块，兼顾缓存行密度与跳扫粒度）；
+/// 音符与片段两个视口索引共用同一块大小。
+const VIEW_X_BLOCK_SIZE: usize = 64;
+
+/// 片段的横向跨度（左沿、右沿）：负 x 夹到 0、负宽夹到 0。
+/// 窗口相交判据只有这一份定义（[`clip_in_horizontal_window`]），
+/// 索引查询与暴力扫描共用它，结果必须逐字一致。
+fn clip_span(clip: &ClipView) -> (f32, f32) {
+    let left = clip.x.max(0.0);
+    (left, left + clip.width.max(0.0))
+}
+
+/// 片段是否与横向窗口 `[left, right]` 相交（编曲窗口发布的唯一判据）。
+#[must_use]
+pub fn clip_in_horizontal_window(clip_x: f32, clip_width: f32, left: f32, right: f32) -> bool {
+    let clip_left = clip_x.max(0.0);
+    let clip_right = clip_left + clip_width.max(0.0);
+    clip_right >= left && clip_left <= right
+}
+
+/// 建片段 `x` 序块索引：下标按左沿升序（同左沿按下标记序，保证确定性），
+/// 每块右沿最大值 + 其单调前缀最大值，供视口查询二分定位首个可能相交的块。
+fn build_clip_x_index(clips: &[ClipView]) -> (Vec<u32>, Vec<f32>, Vec<f32>) {
+    // u64 键排序：高 32 位为左沿的有序 f32 位模式，低 32 位为下标
+    // （同左沿按下标记序）；比逐比较重算跨度便宜数倍，投影期每份都付。
+    let mut keys: Vec<u64> = clips
+        .iter()
+        .enumerate()
+        .map(|(index, clip)| {
+            let bits = clip_span(clip).0.to_bits();
+            let ordered = if bits & 0x8000_0000 != 0 {
+                !bits
+            } else {
+                bits | 0x8000_0000
+            };
+            ((u64::from(ordered)) << 32) | index as u64
+        })
+        .collect();
+    keys.sort_unstable();
+    let order: Vec<u32> = keys.iter().map(|key| *key as u32).collect();
+    let block_count = order.len().div_ceil(VIEW_X_BLOCK_SIZE);
+    let mut block_max_right = Vec::with_capacity(block_count);
+    let mut block_prefix_max = Vec::with_capacity(block_count);
+    let mut running_max = f32::NEG_INFINITY;
+    for chunk in order.chunks(VIEW_X_BLOCK_SIZE) {
+        let mut block_max = f32::NEG_INFINITY;
+        for &idx in chunk {
+            let right = clip_span(&clips[idx as usize]).1;
+            if right > block_max {
+                block_max = right;
+            }
+        }
+        if block_max > running_max {
+            running_max = block_max;
+        }
+        block_max_right.push(block_max);
+        block_prefix_max.push(running_max);
+    }
+    (order, block_max_right, block_prefix_max)
+}
 
 /// 一次投影的完整结果：界面侧**唯一**的数据来源。
 #[derive(Debug, Clone, PartialEq)]
@@ -6713,7 +6850,7 @@ pub struct ViewState {
     pub compressor_curve_svg: String,
     /// ⭐ G-D6：压缩器是否可用。
     pub compressor_available: bool,
-    /// ⭐ G-D5：限制器门限与 True-Peak 状态（如 `"限制器: 阈值 -0.1 dBTP · 状态 正常"`）。
+    /// ⭐ G-D5：限制器门限与 True-Peak 状态（如 `"限制器： 阈值 -0.1 dBTP · 状态 正常（无越峰）"`，经 i18n 词表）。
     pub limiter_info: String,
     /// ⭐ G-D5：限制器是否可用。
     pub limiter_available: bool,
@@ -6789,6 +6926,14 @@ pub struct ViewState {
     note_block_max_right: Vec<f32>,
     /// `note_block_max_right` 的单调非减前缀最大值，供二分直接定位首个可能相交的块。
     note_block_prefix_max: Vec<f32>,
+    /// T-FIX-2019718：按左沿升序排列的 `clips` 下标 —— 编曲窗口发布走二分
+    /// 而不是每跳全表扫描（与音符索引同形）。与 `clips` 同长才有效；
+    /// 长度不一致（外部改写 `clips` 后未重建）时查询回退全表扫描，不静默错窗。
+    pub clip_x_order: Vec<u32>,
+    /// 每块片段右沿最大值（`max(clip_span().1)`），用于跳过视口左侧块。
+    clip_block_max_right: Vec<f32>,
+    /// `clip_block_max_right` 的单调非减前缀最大值，供二分定位首个可能相交的块。
+    clip_block_prefix_max: Vec<f32>,
     /// ⭐ T-FIX-1442：逐小节边界 tick 序列（含 0），模型层
     pub bar_ticks: Vec<u64>,
     /// 标尺的小节线 x 位置（逻辑像素），至少 [`MIN_BAR_COUNT`] 条。
@@ -7201,11 +7346,11 @@ impl ViewState {
             } else {
                 radix_sort_note_x_order(&notes, x_keys, all_x_nonneg_finite)
             };
-        let block_count = note_x_order.len().div_ceil(NOTE_BLOCK_SIZE);
+        let block_count = note_x_order.len().div_ceil(VIEW_X_BLOCK_SIZE);
         let mut note_block_max_right = Vec::with_capacity(block_count);
         let mut note_block_prefix_max = Vec::with_capacity(block_count);
         let mut running_max = f32::NEG_INFINITY;
-        for chunk in note_x_order.chunks(NOTE_BLOCK_SIZE) {
+        for chunk in note_x_order.chunks(VIEW_X_BLOCK_SIZE) {
             let mut block_max = f32::NEG_INFINITY;
             for &idx in chunk {
                 let r = right_edges[idx as usize];
@@ -7219,6 +7364,8 @@ impl ViewState {
             note_block_max_right.push(block_max);
             note_block_prefix_max.push(running_max);
         }
+        let (clip_x_order, clip_block_max_right, clip_block_prefix_max) =
+            build_clip_x_index(&clips);
 
         Ok(Self {
             project_id: project.id.to_canonical_string(),
@@ -7311,6 +7458,9 @@ impl ViewState {
             note_x_order,
             note_block_max_right,
             note_block_prefix_max,
+            clip_x_order,
+            clip_block_max_right,
+            clip_block_prefix_max,
             notes,
             bar_ticks: bar_tick_boundaries,
             bar_positions,
@@ -7559,7 +7709,7 @@ impl ViewState {
 
     view_col!("每条轨 EQ 级是否开启（无 EQ ⇒ `false`）。"; track_eq_enabled => bool; tracks | track | track.channel_eq.as_ref().is_some_and(|eq| eq.enabled));
 
-    /// 四段是否都接在设备参数上（**轨优先、段次之**：`track * 4 + band`）。
+    /// 六段是否都接在设备参数上（**轨优先、段次之**：`track * 6 + band`）。
     #[must_use]
     pub fn track_eq_connected(&self) -> Vec<bool> {
         self.tracks
@@ -7568,19 +7718,21 @@ impl ViewState {
                 track
                     .channel_eq
                     .as_ref()
-                    .map_or([false; 4], |eq| eq.bands.map(|band| band.connected))
+                    .map_or([false; CHANNEL_EQ_BAND_COUNT], |eq| {
+                        eq.bands.map(|band| band.connected)
+                    })
             })
             .collect()
     }
 
-    /// 四段增益文本（`track * 4 + band`；未接入 ⇒ `""`）。
+    /// 六段增益文本（`track * 6 + band`；未接入 ⇒ `""`）。
     #[must_use]
     pub fn track_eq_gains(&self) -> Vec<String> {
         self.tracks
             .iter()
             .flat_map(|track| {
                 track.channel_eq.as_ref().map_or_else(
-                    || vec![String::new(); 4],
+                    || vec![String::new(); CHANNEL_EQ_BAND_COUNT],
                     |eq| {
                         eq.bands
                             .iter()
@@ -7598,14 +7750,14 @@ impl ViewState {
             .collect()
     }
 
-    /// 四段频率文本（Hz；未接入 ⇒ `""`）。
+    /// 六段频率文本（Hz；未接入 ⇒ `""`）。
     #[must_use]
     pub fn track_eq_freqs(&self) -> Vec<String> {
         self.tracks
             .iter()
             .flat_map(|track| {
                 track.channel_eq.as_ref().map_or_else(
-                    || vec![String::new(); 4],
+                    || vec![String::new(); CHANNEL_EQ_BAND_COUNT],
                     |eq| {
                         eq.bands
                             .iter()
@@ -7623,14 +7775,14 @@ impl ViewState {
             .collect()
     }
 
-    /// 四段 Q 文本（低 / 高架没有 Q ⇒ `""`；未接入的段同样 `""`）。
+    /// 六段 Q 文本（低 / 高架没有 Q ⇒ `""`；未接入的段同样 `""`）。
     #[must_use]
     pub fn track_eq_qs(&self) -> Vec<String> {
         self.tracks
             .iter()
             .flat_map(|track| {
                 track.channel_eq.as_ref().map_or_else(
-                    || vec![String::new(); 4],
+                    || vec![String::new(); CHANNEL_EQ_BAND_COUNT],
                     |eq| {
                         eq.bands
                             .iter()
@@ -8028,19 +8180,19 @@ impl ViewState {
         if end == 0 {
             return Vec::new();
         }
-        let end_blocks = end.div_ceil(NOTE_BLOCK_SIZE);
+        let end_blocks = end.div_ceil(VIEW_X_BLOCK_SIZE);
         let start_block = self.note_block_prefix_max[..end_blocks].partition_point(|&m| m < left);
         if start_block == end_blocks {
             return Vec::new();
         }
         let mut hits: Vec<usize> =
-            Vec::with_capacity((end - start_block * NOTE_BLOCK_SIZE).min(1024));
+            Vec::with_capacity((end - start_block * VIEW_X_BLOCK_SIZE).min(1024));
         for block in start_block..end_blocks {
             if self.note_block_max_right[block] < left {
                 continue;
             }
-            let lo = block * NOTE_BLOCK_SIZE;
-            let hi = (lo + NOTE_BLOCK_SIZE).min(end);
+            let lo = block * VIEW_X_BLOCK_SIZE;
+            let hi = (lo + VIEW_X_BLOCK_SIZE).min(end);
             for &index in &self.note_x_order[lo..hi] {
                 let note = &self.notes[index as usize];
                 if note.x + note.width >= left {
@@ -8050,6 +8202,70 @@ impl ViewState {
         }
         hits.sort_unstable();
         hits
+    }
+
+    /// 全表扫描版窗口查询（索引陈旧/候选密集时的回退；结果与索引路逐字一致）。
+    fn scan_clips_visible_in(&self, left: f32, right: f32) -> Vec<usize> {
+        self.clips
+            .iter()
+            .enumerate()
+            .filter(|(_, clip)| clip_in_horizontal_window(clip.x, clip.width, left, right))
+            .map(|(index, _)| index)
+            .collect()
+    }
+
+    /// T-FIX-2019718：只返回横向窗口 `[left, right]` 内相交的片段下标
+    /// （O(log N + K) 块跳扫，下标升序 = 全表扫描的发布序）。
+    ///
+    /// 相交口径与 [`clip_in_horizontal_window`] 逐字一致。
+    /// 索引与 `clips` 长度不一致（外部改写后未 [`Self::rebuild_clip_x_index`]）
+    /// 时回退全表扫描：结果仍正确，不静默错窗。
+    #[must_use]
+    pub fn clips_visible_in(&self, left: f32, right: f32) -> Vec<usize> {
+        if self.clip_x_order.len() != self.clips.len() {
+            return self.scan_clips_visible_in(left, right);
+        }
+        let end = self
+            .clip_x_order
+            .partition_point(|index| clip_span(&self.clips[*index as usize]).0 <= right);
+        if end == 0 {
+            return Vec::new();
+        }
+        let end_blocks = end.div_ceil(VIEW_X_BLOCK_SIZE);
+        let start_block = self.clip_block_prefix_max[..end_blocks].partition_point(|&m| m < left);
+        if start_block == end_blocks {
+            return Vec::new();
+        }
+        // 混合策略（T-FIX-2019718 实测）：候选密集时（各轨同 x 段）索引的
+        // 命中排序比全表扫描还慢；候选超过总数 1/8 时回退扫描，稀疏长
+        // 时间轴才走索引。两条路结果逐字一致。
+        if end.saturating_sub(start_block * VIEW_X_BLOCK_SIZE) * 8 > self.clips.len() {
+            return self.scan_clips_visible_in(left, right);
+        }
+        let mut hits: Vec<usize> =
+            Vec::with_capacity((end - start_block * VIEW_X_BLOCK_SIZE).min(1024));
+        for block in start_block..end_blocks {
+            if self.clip_block_max_right[block] < left {
+                continue;
+            }
+            let lo = block * VIEW_X_BLOCK_SIZE;
+            let hi = (lo + VIEW_X_BLOCK_SIZE).min(end);
+            for &index in &self.clip_x_order[lo..hi] {
+                if clip_span(&self.clips[index as usize]).1 >= left {
+                    hits.push(index as usize);
+                }
+            }
+        }
+        hits.sort_unstable();
+        hits
+    }
+
+    /// 外部改写 `clips`（合成判据夹具）后重建片段 `x` 序索引。
+    pub fn rebuild_clip_x_index(&mut self) {
+        let (order, block_max_right, block_prefix_max) = build_clip_x_index(&self.clips);
+        self.clip_x_order = order;
+        self.clip_block_max_right = block_max_right;
+        self.clip_block_prefix_max = block_prefix_max;
     }
 
     /// `[UI-NOTE-001]` 步骤 ①（纵向）：**当前基音下**的可见音高窗口。
@@ -8993,6 +9209,7 @@ fn track_view(
             )
         }),
         channel_eq: channel_eq_view(track),
+        channel_strip_params: channel_strip_extra_rows(Some(track)),
         channel_trim_db: channel_trim_db(track),
         bus_name,
         is_master,
@@ -9839,13 +10056,18 @@ pub fn device_eq_low_gain_address_on_device(
     None
 }
 
-/// 通道 EQ 的四段规范参数名（T-FIX-2005121）。
-pub const CHANNEL_EQ_BAND_PARAMS: [(&str, &str, Option<&str>); 4] = [
+/// 通道 EQ 的六段规范参数名（T-FIX-2005121 四段 → T-FIX-2019752 六段，与 DSP 六段对齐）。
+pub const CHANNEL_EQ_BAND_PARAMS: [(&str, &str, Option<&str>); 6] = [
     ("eq_low_gain", "eq_low_freq", None),
     ("eq_mid_gain", "eq_mid_freq", Some("eq_mid_q")),
     ("eq_mid2_gain", "eq_mid2_freq", Some("eq_mid2_q")),
+    ("eq_mid3_gain", "eq_mid3_freq", Some("eq_mid3_q")),
+    ("eq_mid4_gain", "eq_mid4_freq", Some("eq_mid4_q")),
     ("eq_high_gain", "eq_high_freq", None),
 ];
+
+/// 通道 EQ 段数（DSP `channel_strip` 六段同构；界面、视图、曲线缓存共用这一个数）。
+pub const CHANNEL_EQ_BAND_COUNT: usize = CHANNEL_EQ_BAND_PARAMS.len();
 
 /// 一条轨上**第一台**通道 EQ 设备（判据与 `eq_curve_projection` 同一条：
 #[must_use]
@@ -9926,7 +10148,7 @@ pub fn channel_eq_band_ops(
     q: Option<f32>,
 ) -> Result<Vec<Op>, String> {
     let Some((gain_name, freq_name, q_name)) = CHANNEL_EQ_BAND_PARAMS.get(band).copied() else {
-        return Err(crate::trf!("通道 EQ 段下标 {} 越界（只有 4 段）", band));
+        return Err(crate::trf!("通道 EQ 段下标 {} 越界（只有 6 段）", band));
     };
     let track = project
         .tracks
@@ -9985,6 +10207,147 @@ pub fn channel_eq_band_ops(
     Ok(ops)
 }
 
+/// 通道条上**除 EQ 六段之外**、DSP 可写但界面此前无控件的参数（规范名，与
+/// `effect_params` 登记同源）。顺序即界面顺序：滤波 → 压缩 → 动态 EQ → 宽度 / M-S。
+pub const CHANNEL_STRIP_EXTRA_PARAMS: &[&str] = &[
+    "filter_enabled",
+    "hpf_hz",
+    "compressor_enabled",
+    "threshold_db",
+    "ratio",
+    "knee_db",
+    "detector_s",
+    "attack_s",
+    "release_s",
+    "makeup_db",
+    "comp_mix",
+    "sidechain_hpf_hz",
+    "deq_freq",
+    "deq_threshold_db",
+    "deq_cut_db",
+    "deq_q",
+    "deq_ratio",
+    "deq_upward",
+    "strip_width",
+    "mono_below_hz",
+    "ms_mid_gain_db",
+    "ms_mid_freq_hz",
+];
+
+/// 通道条上一个**非 EQ** 参数的界面行（值为空 ⇒ 设备上没这个参数）。
+#[derive(Debug, Clone, PartialEq)]
+pub struct ChannelStripParamRow {
+    /// 规范参数名（`effect_params` 的词表拼写，写入面按它定位）。
+    pub name: String,
+    /// 当前值文本（按单位定小数位；无该参数 ⇒ 空串）。
+    pub value: String,
+    /// 范围文本（`min–max unit`，取自登记表的 `min`/`max`/`unit`）。
+    pub range: String,
+}
+
+/// 通道条设备（链首带 `input_gain_db` 的那台，与 [`channel_trim_db`] 同一判据）。
+#[must_use]
+pub fn channel_strip_device(track: &TrackV3) -> Option<&DeviceDefinition> {
+    channel_trim_device(track)
+}
+
+/// 把一台通道条设备投影成 [`ChannelStripParamRow`] 列表（问题 1 的答案：UI 侧此前
+/// 没有任何按名字写参数的通用入口，这里补的是唯一一个）。
+#[must_use]
+pub fn channel_strip_extra_rows(track: Option<&TrackV3>) -> Vec<ChannelStripParamRow> {
+    let device = track.and_then(channel_strip_device);
+    CHANNEL_STRIP_EXTRA_PARAMS
+        .iter()
+        .map(|name| {
+            let spec = crate::effect_params::recognise(name).map(|(_, spec)| spec);
+            let value = device.and_then(|device| {
+                device.params.iter().find_map(|param| {
+                    crate::effect_params::recognise(&param.name)
+                        .filter(|(_, spec)| spec.name == *name)
+                        .map(|_| format_strip_value(param.value, spec.map(|s| s.unit)))
+                })
+            });
+            let range = spec.map_or_else(String::new, |spec| {
+                format!("{}-{} {}", spec.min, spec.max, spec.unit)
+            });
+            ChannelStripParamRow {
+                name: (*name).to_string(),
+                value: value.unwrap_or_default(),
+                range,
+            }
+        })
+        .collect()
+}
+
+/// 参数值 → 界面文本（Hz 不带小数，其余两位；整数型开关按原值）。
+fn format_strip_value(value: f32, unit: Option<&str>) -> String {
+    match unit {
+        Some("Hz") => format!("{value:.0}"),
+        Some("dB" | "Q" | "ratio") => format!("{value:.2}"),
+        _ => {
+            if value.fract() == 0.0 {
+                format!("{value:.0}")
+            } else {
+                format!("{value:.2}")
+            }
+        }
+    }
+}
+
+/// 把一次界面输入变成通道条参数的 `Op::SetParam` 集合（按规范名定位，越界即夹紧，
+/// 非有限数响亮报错，**不静默写 0**）。
+#[allow(clippy::cast_possible_truncation)]
+pub fn channel_strip_param_ops(
+    project: &YebanProjectV1,
+    track_id: EntityId,
+    canonical: &str,
+    text: &str,
+) -> Result<Vec<Op>, String> {
+    let value: f32 = text
+        .trim()
+        .parse()
+        .map_err(|_| crate::trf!("通道条参数 {} 的输入不是数字：{}", canonical, text))?;
+    if !value.is_finite() {
+        return Err(crate::trf!("通道条参数 {} 不是有限数", canonical));
+    }
+    let spec = crate::effect_params::recognise(canonical)
+        .map(|(_, spec)| spec)
+        .ok_or_else(|| crate::trf!("通道条参数 {} 不在 effect_params 登记里", canonical))?;
+    let value = value.clamp(spec.min as f32, spec.max as f32);
+    let track = project
+        .tracks
+        .get(&track_id)
+        .ok_or_else(|| crate::trf!("通道条写入找不到轨道 {}", track_id))?;
+    let device = channel_strip_device(track)
+        .ok_or_else(|| crate::tr!("这条轨没有通道条设备（DSP 不会处理）"))?;
+    let slot_index = track
+        .devices
+        .iter()
+        .position(|candidate| candidate.id == device.id)
+        .ok_or_else(|| crate::tr!("通道条设备在权威链里重解析失败"))?;
+    let param_index = device
+        .params
+        .iter()
+        .position(|param| {
+            crate::effect_params::recognise(&param.name)
+                .is_some_and(|(_, candidate)| candidate.name == canonical)
+        })
+        .ok_or_else(|| crate::trf!("这台通道条设备没有参数 {}", canonical))?;
+    let old_val = device.params[param_index].value;
+    if old_val.to_bits() == value.to_bits() {
+        return Ok(Vec::new());
+    }
+    Ok(vec![Op::SetParam {
+        target: AutomationTarget::DeviceParam {
+            track_id,
+            slot_index,
+            param_index,
+        },
+        old_val,
+        new_val: value,
+    }])
+}
+
 /// 计算展示轨上的 EQ 频响曲线投影（SVG Path 描边指令、填充指令、各频段读数文本）。
 #[must_use]
 pub fn eq_curve_projection(track: Option<&TrackV3>) -> (String, String, String) {
@@ -10008,7 +10371,7 @@ fn eq_curve_projection_from_params(
     (curve_svg, fill_svg, info)
 }
 
-/// 从设备定义中提取四段 EQ 参数与低通截止频率。
+/// 从设备定义中提取六段 EQ 参数与低通截止频率。
 #[must_use]
 pub fn extract_eq_params_from_device(
     device: Option<&DeviceDefinition>,
@@ -10026,6 +10389,12 @@ pub fn extract_eq_params_from_device(
             "eq_mid2_gain" | "mid2_gain" => params.mid2_gain = param.value,
             "eq_mid2_freq" | "mid2_freq" => params.mid2_freq = param.value,
             "eq_mid2_q" | "mid2_q" => params.mid2_q = param.value,
+            "eq_mid3_gain" | "mid3_gain" => params.mid3_gain = param.value,
+            "eq_mid3_freq" | "mid3_freq" => params.mid3_freq = param.value,
+            "eq_mid3_q" | "mid3_q" => params.mid3_q = param.value,
+            "eq_mid4_gain" | "mid4_gain" => params.mid4_gain = param.value,
+            "eq_mid4_freq" | "mid4_freq" => params.mid4_freq = param.value,
+            "eq_mid4_q" | "mid4_q" => params.mid4_q = param.value,
             "eq_high_gain" | "high_gain" => params.high_gain = param.value,
             "eq_high_freq" | "high_freq" => params.high_freq = param.value,
             "cutoff_hz" => cutoff = Some(param.value),
@@ -10045,14 +10414,14 @@ fn svg_log_freqs() -> &'static [f32; 43] {
     })
 }
 
-/// 将四段 EQ 与滤波参数计算为 420x100 视口上的 SVG Path 指令（采样 43 个点，对数频率轴 20Hz~20kHz）。
+/// 将六段 EQ 与滤波参数计算为 420x100 视口上的 SVG Path 指令（采样 43 个点，对数频率轴 20Hz~20kHz）。
 #[must_use]
 pub fn calculate_eq_curve_svg(
     params: &yeban_dsp::shaping::EqParams,
     cutoff: Option<f32>,
 ) -> String {
     use std::fmt::Write as _;
-    type EqCacheKey = ([u32; 10], Option<u32>);
+    type EqCacheKey = ([u32; 16], Option<u32>);
     static CACHE: std::sync::OnceLock<std::sync::Mutex<BTreeMap<EqCacheKey, String>>> =
         std::sync::OnceLock::new();
     let key: EqCacheKey = (
@@ -10065,6 +10434,12 @@ pub fn calculate_eq_curve_svg(
             params.mid2_freq.to_bits(),
             params.mid2_gain.to_bits(),
             params.mid2_q.to_bits(),
+            params.mid3_freq.to_bits(),
+            params.mid3_gain.to_bits(),
+            params.mid3_q.to_bits(),
+            params.mid4_freq.to_bits(),
+            params.mid4_gain.to_bits(),
+            params.mid4_q.to_bits(),
             params.high_freq.to_bits(),
             params.high_gain.to_bits(),
         ],
@@ -10625,10 +11000,10 @@ pub fn compressor_cycle_ratio_ops(project: &YebanProjectV1, track_id: EntityId) 
 #[must_use]
 pub fn project_limiter_info(_project: &YebanProjectV1, track: Option<&TrackV3>) -> (String, bool) {
     if track.is_none() {
-        return ("限制器: 无可显示的音轨".to_owned(), false);
+        return (crate::tr!("限制器： 无可显示的音轨"), false);
     }
     (
-        "限制器: 阈值 -0.1 dBTP · 状态 正常 (无越峰)".to_owned(),
+        crate::tr!("限制器： 阈值 -0.1 dBTP · 状态 正常（无越峰）"),
         true,
     )
 }
@@ -11207,6 +11582,58 @@ pub fn selection_combine<T: Ord + Clone>(
 mod tests {
     use super::*;
 
+    /// 六段 EQ 的规范名必须都能被 DSP 的拼写表认出来（界面写下去才有落点），
+    /// 段数也必须等于 DSP 的六段，不允许界面比 DSP 少或多。
+    #[test]
+    fn channel_eq_bands_match_dsp_six_band_vocabulary() {
+        assert_eq!(CHANNEL_EQ_BAND_COUNT, 6);
+        for (gain, freq, q) in CHANNEL_EQ_BAND_PARAMS {
+            for name in [Some(gain), Some(freq), q].into_iter().flatten() {
+                assert!(
+                    yeban_dsp::device_param::StripField::from_name(name).is_some(),
+                    "DSP 拼写表没有 {name}"
+                );
+                assert!(
+                    crate::effect_params::recognise(name).is_some(),
+                    "effect_params 登记表没有 {name}"
+                );
+            }
+        }
+    }
+
+    /// 通道条非 EQ 的每个参数都必须同时出现在 DSP 拼写表与 `effect_params` 登记里，
+    /// 且登记表给出的范围是可写入的有限区间。
+    #[test]
+    fn channel_strip_extra_params_are_registered_everywhere() {
+        assert!(!CHANNEL_STRIP_EXTRA_PARAMS.is_empty());
+        for name in CHANNEL_STRIP_EXTRA_PARAMS {
+            assert!(
+                yeban_dsp::device_param::StripField::from_name(name).is_some(),
+                "DSP 拼写表没有 {name}"
+            );
+            let (_, spec) = crate::effect_params::recognise(name)
+                .unwrap_or_else(|| panic!("effect_params 登记表没有 {name}"));
+            assert!(spec.min < spec.max, "{name} 的范围退化");
+            assert!(
+                spec.min.is_finite() && spec.max.is_finite(),
+                "{name} 范围非有限"
+            );
+        }
+    }
+
+    /// 未装入通道条时，行投影仍给出全部参数行（值空、范围来自登记表），
+    /// 界面因此不会出现“少一行”的假空态。
+    #[test]
+    fn channel_strip_rows_keep_registry_order_without_device() {
+        let rows = channel_strip_extra_rows(None);
+        assert_eq!(rows.len(), CHANNEL_STRIP_EXTRA_PARAMS.len());
+        for (row, name) in rows.iter().zip(CHANNEL_STRIP_EXTRA_PARAMS) {
+            assert_eq!(row.name, *name);
+            assert!(row.value.is_empty());
+            assert!(!row.range.is_empty());
+        }
+    }
+
     /// T-FIX-2016616：筛选按下标命中（重名各归其位、多词 AND、空串全量），
     /// 与 `filter_sidebar_content` 的名字面同序同集。
     #[test]
@@ -11311,6 +11738,39 @@ mod tests {
         }
     }
 
+    /// T-FIX-2019759：契约每组要么有一键插入变体、要么在豁免表登记原因；
+    /// 新增组未登记即红，豁免表也不得留过期或与变体重叠的条目。
+    #[test]
+    fn every_effect_group_has_rack_insert_or_exemption() {
+        for group in crate::effect_params::EFFECT_GROUPS {
+            let insertable = BuiltinEffect::ALL
+                .iter()
+                .any(|effect| effect.group_id() == group.id);
+            let exempt = RACK_INSERT_EXEMPT_GROUPS
+                .iter()
+                .any(|(id, reason)| *id == group.id && !reason.is_empty());
+            assert!(
+                insertable ^ exempt,
+                "契约分组 {} 必须恰有一键插入变体或豁免登记（insertable={insertable} exempt={exempt}）",
+                group.id
+            );
+        }
+        for (id, _) in RACK_INSERT_EXEMPT_GROUPS {
+            assert!(
+                crate::effect_params::EFFECT_GROUPS
+                    .iter()
+                    .any(|group| group.id == id),
+                "豁免表条目 {id} 不是现存契约分组"
+            );
+        }
+        for effect in BuiltinEffect::ALL {
+            let device = builtin_effect_device(effect)
+                .unwrap_or_else(|| panic!("{effect:?} 必须从 EFFECT_GROUPS 契约构造成功"));
+            assert_eq!(device.name, effect.display_name());
+            assert!(!device.params.is_empty(), "{effect:?} 参数表不能为空");
+        }
+    }
+
     #[test]
     fn notes_visible_in_window_past_last_note_is_empty_and_does_not_panic() {
         let view = ViewState::demo();
@@ -11322,6 +11782,61 @@ mod tests {
     fn notes_visible_in_whole_timeline_returns_all_notes() {
         let view = ViewState::demo();
         assert_eq!(view.notes_visible_in(0.0, f32::MAX).len(), view.notes.len());
+    }
+
+    /// T-FIX-2019718：片段窗口索引查询与全表扫描逐字等价（含跨窗长片段、
+    /// 同左沿、窗外两侧、空窗），且陈旧索引（改写 clips 未重建）回退扫描仍正确。
+    #[test]
+    fn clips_visible_in_matches_brute_force_scan() {
+        let mut view = ViewState::demo();
+        let template = view.clips[0].clone();
+        // 200 个片段跨多个索引块：常规片段 + 一条跨全程的长片段 + 同左沿一组。
+        view.clips = (0..200)
+            .map(|i| {
+                let mut clip = template.clone();
+                clip.index = i;
+                clip.x = (i % 50) as f32 * 128.0;
+                clip.width = 128.0;
+                clip
+            })
+            .collect();
+        view.clips[7].x = 0.0;
+        view.clips[7].width = 100_000.0;
+        view.rebuild_clip_x_index();
+        let brute = |view: &ViewState, left: f32, right: f32| -> Vec<usize> {
+            view.clips
+                .iter()
+                .enumerate()
+                .filter(|(_, clip)| clip_in_horizontal_window(clip.x, clip.width, left, right))
+                .map(|(index, _)| index)
+                .collect()
+        };
+        for (left, right) in [
+            (0.0, 1400.0),
+            (3200.0, 4600.0),
+            (6399.0, 6400.0),
+            (6400.0, 6400.0),
+            (1.0e9, 1.0e9 + 1400.0),
+            (-500.0, -1.0),
+            (0.0, f32::MAX),
+        ] {
+            assert_eq!(
+                view.clips_visible_in(left, right),
+                brute(&view, left, right),
+                "window [{left}, {right}]"
+            );
+        }
+        // 长片段在任何窗内都必须命中（块右沿最大值跳扫不得漏）。
+        assert!(view.clips_visible_in(5000.0, 5100.0).contains(&7));
+        // 陈旧索引：改写 clips 长度后未重建 ⇒ 回退扫描，结果仍与暴力一致。
+        view.clips.truncate(37);
+        assert_eq!(
+            view.clips_visible_in(3200.0, 4600.0),
+            brute(&view, 3200.0, 4600.0)
+        );
+        view.clips.clear();
+        view.rebuild_clip_x_index();
+        assert!(view.clips_visible_in(0.0, 1400.0).is_empty());
     }
 
     /// T-FIX-2016007：标准八分音符（16px 宽 × 10px 高）的命中矩形为 24×16。
@@ -11996,5 +12511,60 @@ mod device_latency_label_tests {
             ..Default::default()
         };
         assert!(device_latency_label(&device, Language::EnUs).is_empty());
+    }
+}
+
+#[cfg(test)]
+mod limiter_status_line_i18n_tests {
+    use crate::cli::Language;
+    use crate::i18n::tr_in;
+
+    /// T-FIX-2019803（审计 R1754-2 F1）：限制器状态行三处字面统一 ——
+    /// bridge 运行时、两处 Slint 缺省值、九语 ch07 引文必须逐字一致，
+    /// 且运行时走 i18n（八语不得回落中文源串）。
+    #[test]
+    fn limiter_status_line_literal_matches_manual_quotes_in_every_language() {
+        const OK: &str = "限制器： 阈值 -0.1 dBTP · 状态 正常（无越峰）";
+        const NONE: &str = "限制器： 无可显示的音轨";
+        for slint in [
+            include_str!("../ui/console/device_rack.slint"),
+            include_str!("../ui/app.slint"),
+        ] {
+            assert!(
+                slint.contains(&format!("@tr(\"{OK}\")")),
+                "Slint 缺省值必须与运行时字面逐字一致: {OK}"
+            );
+        }
+        let manual = |lang: &str| {
+            let path = format!(
+                "{}/../../docs/manual-latex/user-guide/{lang}/chapters/ch07-mixer-overview.tex",
+                env!("CARGO_MANIFEST_DIR")
+            );
+            std::fs::read_to_string(&path).expect("read ch07")
+        };
+        let zh = manual("zh");
+        for msgid in [OK, NONE] {
+            assert!(zh.contains(msgid), "zh ch07 引文必须逐字含 {msgid}");
+        }
+        for (lang, dir) in [
+            (Language::EnUs, "en"),
+            (Language::DeDe, "de"),
+            (Language::EsEs, "es"),
+            (Language::FrFr, "fr"),
+            (Language::JaJp, "ja"),
+            (Language::KoKr, "ko"),
+            (Language::PtBr, "pt-BR"),
+            (Language::RuRu, "ru"),
+        ] {
+            let text = manual(dir);
+            for msgid in [OK, NONE] {
+                let translated = tr_in(lang, msgid);
+                assert_ne!(translated, msgid, "{lang:?} 不得回落中文源串: {msgid}");
+                assert!(
+                    text.contains(&translated),
+                    "{dir} ch07 引文必须与运行时译文逐字一致: {translated}"
+                );
+            }
+        }
     }
 }

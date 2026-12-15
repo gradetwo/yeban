@@ -304,7 +304,13 @@ where
                 };
                 mapped = mapped.saturating_add(1);
             }
-            NoteAction::NotANote => report.ignored = report.ignored.saturating_add(1),
+            NoteAction::NotANote => {
+                // 时钟/走带字节与无轨分支同口径豁免（classify_live_event 唯一判定）：
+                // 从时钟每拍 24 个 0xF8，计入 ignored 会把「不支持 N」警告刷虚高。
+                if classify_live_event(event) != LiveEventDisposition::Clock {
+                    report.ignored = report.ignored.saturating_add(1);
+                }
+            }
         }
     }
 
@@ -353,8 +359,6 @@ pub fn pump_available(
 pub struct LiveMidiSyncReport {
     /// 外部时钟检测到的最新 BPM（若本次收到时钟脉冲）。
     pub clock_bpm: Option<f64>,
-    /// 外部时钟走带状态变化（`Some(true)` 启动/继续，`Some(false)` 停止）。
-    pub clock_running: Option<bool>,
 }
 
 /// 在实时 MIDI 泵中同步驱动外部 24-PPQN 时钟跟踪器。
@@ -364,19 +368,8 @@ pub fn process_live_sync(
 ) -> LiveMidiSyncReport {
     let mut report = LiveMidiSyncReport::default();
     for &event in events {
-        if let Some(msg) = clock.observe(event) {
-            match msg {
-                yeban_midi_io::MidiClockMessage::Start
-                | yeban_midi_io::MidiClockMessage::Continue => {
-                    report.clock_running = Some(true);
-                }
-                yeban_midi_io::MidiClockMessage::Stop => {
-                    report.clock_running = Some(false);
-                }
-                yeban_midi_io::MidiClockMessage::TimingClock => {
-                    report.clock_bpm = clock.bpm();
-                }
-            }
+        if let Some(yeban_midi_io::MidiClockMessage::TimingClock) = clock.observe(event) {
+            report.clock_bpm = clock.bpm();
         }
     }
     report
@@ -411,7 +404,7 @@ pub fn classify_live_event(event: &MidiEvent) -> LiveEventDisposition {
 
 #[cfg(test)]
 mod live_event_disposition_tests {
-    use super::{LiveEventDisposition, classify_live_event};
+    use super::{LiveEventDisposition, LiveEventSource, classify_live_event, pump_once_with};
     use yeban_midi_io::MidiEvent;
 
     fn event(status: u8) -> MidiEvent {
@@ -444,6 +437,35 @@ mod live_event_disposition_tests {
             LiveEventDisposition::Ignored,
             "无目标轨时的音符事件才是真的被忽略"
         );
+    }
+
+    struct VecSource(std::collections::VecDeque<MidiEvent>);
+
+    impl LiveEventSource for VecSource {
+        fn pop(&mut self) -> Option<MidiEvent> {
+            self.0.pop_front()
+        }
+        fn dropped_events(&self) -> u64 {
+            0
+        }
+        fn unsupported_messages(&self) -> u64 {
+            0
+        }
+    }
+
+    #[test]
+    fn tracked_pump_exempts_clock_bytes_but_counts_unsupported() {
+        // 有轨路径与无轨分支同口径：时钟/走带字节不进 ignored，
+        // 真不支持的消息（程序改变 0xC0）仍计数。
+        let mut source = VecSource(
+            [0xFA_u8, 0xF8, 0xF8, 0xFB, 0xFC, 0xC0]
+                .into_iter()
+                .map(event)
+                .collect(),
+        );
+        let report = pump_once_with(&mut source, yeban_model::EntityId::new(), |_| 0);
+        assert_eq!(report.drained, 6);
+        assert_eq!(report.ignored, 1, "只有程序改变算被忽略");
     }
 }
 

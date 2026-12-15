@@ -156,6 +156,41 @@ impl ProposalSource {
         Err(NO_WRITE_SOURCE_REASON.to_owned())
     }
 
+    /// **beat 文件导入**（T-FIX-2019680）：走工具面 `yeban_import_beats` 的规划与提案，
+    /// 成功返回一行摘要（提案标题）；坏文件返回 `Err(一句话 + hint)`，工程一位不动。
+    ///
+    /// ⛔ 这里**不**建提案、也**不**写速度图：提案由工具面建成，用户再用「采纳/放弃」处置。
+    #[cfg(feature = "in-process-mcp")]
+    pub fn import_beats(&self, path: &std::path::Path) -> Result<String, String> {
+        let authority = some_or_return!(
+            self.authority.as_ref(),
+            Err(NO_WRITE_SOURCE_REASON.to_owned())
+        );
+        let result = authority.import_beats(path)?;
+        // 提案身份来自工具面（`data.proposal.proposalId`）：这里只回一句给人看的话。
+        let named = result
+            .get("data")
+            .and_then(|data| data.get("proposal"))
+            .and_then(|proposal| proposal.get("proposalId"))
+            .and_then(serde_json::Value::as_str)
+            .is_some();
+        let file = path
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_else(|| path.display().to_string());
+        Ok(if named {
+            crate::trf!("已按 {} 建成待审提案：到提案抽屉「采纳」后才写速度图", file)
+        } else {
+            crate::trf!("已按 {} 规划 beat 速度图，但工具面没有返回提案身份", file)
+        })
+    }
+
+    /// 没有权威的装配：beat 导入同样拒绝（与 [`Self::resolve`] 同一句理由）。
+    #[cfg(not(feature = "in-process-mcp"))]
+    pub fn import_beats(&self, _path: &std::path::Path) -> Result<String, String> {
+        Err(NO_WRITE_SOURCE_REASON.to_owned())
+    }
+
     /// **盲听分支的读面**（T-FIX-259）：把 `selected_id` 那条提案的
     pub fn audition_branch(&self, selected_id: &str) -> AuditionBranchSource {
         #[cfg(feature = "in-process-mcp")]

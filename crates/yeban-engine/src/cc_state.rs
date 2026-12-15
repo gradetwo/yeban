@@ -123,6 +123,9 @@ fn hash_track_id(track: yeban_model::ids::EntityId) -> usize {
 /// - `global` 保留会话级全局 CC（兼容旧 [`crate::ring::EngineEvent::ControlChange`] 与外部 MIDI 输入）；
 /// - `slots` 按 `EntityId` 为每条轨道保存独立 `ControlChangeState`（SFZ `<control> set_ccN=` 仅播种到本轨，
 ///   [`crate::ring::EngineEvent::TrackControlChange`] 仅推进目标轨，彻底消除跨轨 CC 串扰）；
+/// - ⚠ 当前逐轨槽位只由 SFZ `<control> set_ccN=` 种子（`cc_seeds`）播种，实时输入走全局表
+///   （`TrackControlChange` 生产代码零发布者）：被播种的控制器钉在种子值、实时 CC 推不动，
+///   未播种的控制器经 [`TrackControlChangeBank::value_for`] 回退全局表、无逐轨隔离；
 /// - `index` 为预分配 128 桶开放定址索引，消除每块每声部 O(64) 线性扫描。
 #[derive(Clone, Debug)]
 pub struct TrackControlChangeBank {

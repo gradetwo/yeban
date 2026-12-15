@@ -2,7 +2,7 @@
 
 use std::path::{Component, Path, PathBuf};
 
-/// Golden 图库的根目录（相对仓库根）。
+/// Golden 图库的根目录（相对 `yeban-app` crate 根）。
 pub const GOLDEN_ROOT: &str = "tests/golden";
 
 /// Golden 图所属平台。取值即目录名。
@@ -83,6 +83,13 @@ pub enum GoldenError {
         /// 当前平台。
         current: PlatformTag,
     },
+    /// 基准图文件缺失 —— 恢复比对时不得静默跳过（假绿）。
+    MissingReference {
+        /// 当前平台。
+        platform: PlatformTag,
+        /// 缺失的基准图路径。
+        path: String,
+    },
     /// 当前平台没有规范基准图集（例如 `Other`）。
     NoReferenceLibraryForPlatform {
         /// 当前平台。
@@ -109,6 +116,11 @@ impl core::fmt::Display for GoldenError {
                 golden.as_str(),
                 current.as_str()
             ),
+            Self::MissingReference { platform, path } => write!(
+                f,
+                "平台 `{}` 缺基准图 `{path}`: 视觉回归未被判定, 不得静默通过 [UI-MCP-003]",
+                platform.as_str()
+            ),
             Self::NoReferenceLibraryForPlatform { current } => write!(
                 f,
                 "平台 `{}` 没有规范基准图集, 视觉回归不得静默跳过 [UI-MCP-003]",
@@ -120,12 +132,32 @@ impl core::fmt::Display for GoldenError {
 
 impl core::error::Error for GoldenError {}
 
-/// 组装某个 Golden 图的**仓库相对路径**：`tests/golden/<platform>/<name>.png`。
+/// 组装某个 Golden 图的路径：`<yeban-app>/tests/golden/<platform>/<name>.png`。
+///
+/// 以本 crate 的 `CARGO_MANIFEST_DIR` 为锚（同级 `yeban-app`），不依赖进程 CWD。
 pub fn golden_path(platform: PlatformTag, name: &str) -> Result<PathBuf, GoldenError> {
     validate_name(name)?;
-    Ok(Path::new(GOLDEN_ROOT)
+    Ok(Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../yeban-app")
+        .join(GOLDEN_ROOT)
         .join(platform.as_str())
         .join(format!("{name}.png")))
+}
+
+/// 取基准图并响亮校验存在性：平台无基准图集或文件缺失都返回错误，
+/// 调用方不得 observe 后静默返回（那会把「未判定」伪装成通过）。
+pub fn require_reference(platform: PlatformTag, name: &str) -> Result<PathBuf, GoldenError> {
+    if !platform.has_reference_library() {
+        return Err(GoldenError::NoReferenceLibraryForPlatform { current: platform });
+    }
+    let path = golden_path(platform, name)?;
+    if !path.is_file() {
+        return Err(GoldenError::MissingReference {
+            platform,
+            path: display(&path),
+        });
+    }
+    Ok(path)
 }
 
 /// 从既有路径里读出它所属的平台标签。
@@ -199,4 +231,62 @@ fn validate_name(name: &str) -> Result<(), GoldenError> {
 
 fn display(path: &Path) -> String {
     path.to_string_lossy().into_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn golden_path_is_anchored_not_cwd_relative() {
+        let path = golden_path(PlatformTag::Linux, "probe").expect("valid name");
+        assert!(
+            path.is_absolute(),
+            "path must be anchored: {}",
+            path.display()
+        );
+        let tail: Vec<&str> = path
+            .components()
+            .filter_map(|c| match c {
+                Component::Normal(part) => part.to_str(),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            &tail[tail.len() - 5..],
+            ["yeban-app", "tests", "golden", "linux", "probe.png"]
+        );
+    }
+
+    #[test]
+    fn missing_reference_fails_loudly() {
+        let err = require_reference(PlatformTag::Linux, "definitely-absent-2019717")
+            .expect_err("missing baseline must not pass silently");
+        assert!(
+            matches!(
+                err,
+                GoldenError::MissingReference {
+                    platform: PlatformTag::Linux,
+                    ..
+                }
+            ),
+            "unexpected error: {err}"
+        );
+        assert!(err.to_string().contains("不得静默通过"), "{err}");
+    }
+
+    #[test]
+    fn platform_without_reference_library_fails_loudly() {
+        let err = require_reference(PlatformTag::Other, "probe")
+            .expect_err("platform without a reference library must fail");
+        assert!(
+            matches!(
+                err,
+                GoldenError::NoReferenceLibraryForPlatform {
+                    current: PlatformTag::Other
+                }
+            ),
+            "unexpected error: {err}"
+        );
+    }
 }

@@ -2534,6 +2534,54 @@ impl StartupOpenVia {
     pub(super) fn is_titled(self) -> bool {
         matches!(self, Self::Recent | Self::File)
     }
+
+    /// T-FIX-2019840：打开后登记的保存落点（唯一口径）。命名工程落点
+    /// 即原文件；模板 / 演示是未命名副本，落点为空——标题不指向源
+    /// 文件、首次保存走另存选择器、绝不覆写模板 / 演示文件本身。
+    /// 相对资产解析仍由调用方的 `project_dir` 承担，不受此影响。
+    pub(super) fn save_source_path<'a>(
+        self,
+        path: &'a std::path::Path,
+    ) -> Option<&'a std::path::Path> {
+        self.is_titled().then_some(path)
+    }
+}
+
+#[cfg(test)]
+mod startup_open_save_target_tests {
+    use super::StartupOpenVia;
+    use std::path::Path;
+
+    /// T-FIX-2019840（审计 R1762-2 F1）：从模板新建 / 打开演示后保存
+    /// 落点必须为空。落点为空 ⇒ `apply_opened_project_save_status`
+    /// 置空 autosave 目标、标题回落工程标题、Ctrl+S 走另存选择器，
+    /// 保存不覆写模板 / 演示文件。命名工程落点仍是原文件，不回归。
+    #[test]
+    fn template_and_demo_open_with_no_save_target() {
+        let template = Path::new("/factory/templates/band.yeban");
+        assert_eq!(
+            StartupOpenVia::Template.save_source_path(template),
+            None,
+            "模板打开不得把模板文件登记为保存落点"
+        );
+        let demo = Path::new("/factory/demos/song.yeban");
+        assert_eq!(
+            StartupOpenVia::Demo.save_source_path(demo),
+            None,
+            "演示打开不得把演示文件登记为保存落点"
+        );
+        let project = Path::new("/home/user/song.yeban");
+        assert_eq!(
+            StartupOpenVia::Recent.save_source_path(project),
+            Some(project),
+            "最近工程落点仍是原文件"
+        );
+        assert_eq!(
+            StartupOpenVia::File.save_source_path(project),
+            Some(project),
+            "文件打开落点仍是原文件"
+        );
+    }
 }
 
 /// 一次启动器后台打开的身份：去向 + 原路径（原字节，⛔ 不 lossy） + 开始时刻。
@@ -2790,7 +2838,13 @@ pub(super) fn apply_startup_open_result(
                         untitled.install_prewarmed_assets(prewarmed);
                     }
                     untitled
-                        .open_archive_runtime(ui, &label, archive, path.parent(), Some(&path))
+                        .open_archive_runtime(
+                            ui,
+                            &label,
+                            archive,
+                            path.parent(),
+                            StartupOpenVia::Template.save_source_path(&path),
+                        )
                         .map(|_| DemoOpenOutcome::Opened)
                 }
                 StartupOpenVia::Recent | StartupOpenVia::File => {
@@ -2813,7 +2867,9 @@ pub(super) fn apply_startup_open_result(
                         format!("file:{}", path.display()),
                         archive,
                         path.parent().map(std::path::Path::to_path_buf),
-                        Some(path.clone()),
+                        StartupOpenVia::Demo
+                            .save_source_path(&path)
+                            .map(std::path::Path::to_path_buf),
                         prewarmed,
                     )
                 }
@@ -2876,6 +2932,9 @@ pub(super) fn apply_startup_open_result(
     true
 }
 
+/// 第二个进程转交的打开处理器（UI 线程执行；返回是否受理）。
+type ForwardedOpenHandler = Rc<dyn Fn(&MainWindow, std::path::PathBuf) -> bool>;
+
 /// ⭐ **运行期「打开工程」的唯一接线**：`.slint` 的 `open-project` 回调 ⇒ 对话框 ⇒
 pub fn wire_open_project(
     ui: &MainWindow,
@@ -2920,6 +2979,7 @@ pub fn wire_open_project(
         let weak = weak.clone();
         let open_state = open_state.clone();
         let open_picker = Rc::clone(&open_picker);
+        let pending = Rc::clone(&pending);
         move || {
             let ui = upgrade_ui!(weak);
             let started = std::time::Instant::now();
@@ -2948,12 +3008,106 @@ pub fn wire_open_project(
         }
     });
 
+    // 第二个进程转来的路径：和菜单打开共用同一个 `OpenProjectLoadState`（不并发、不排队），
+    // 但不经过文件选择器；当前工程有未保存改动时由下面的确认框分支接住。
+    let start_forwarded: ForwardedOpenHandler = Rc::new({
+        let weak = weak.clone();
+        let open_state = open_state.clone();
+        let pending = Rc::clone(&pending);
+        move |_source_ui, path| {
+            let Some(ui) = weak.upgrade() else {
+                return false;
+            };
+            let started = std::time::Instant::now();
+            if pending.get() || open_state.is_in_flight() || startup_open_in_flight() {
+                let receipt = module_receipt(
+                    "open-project",
+                    &module_error_fields(
+                        "busy",
+                        crate::l9!(crate::host::current_language();
+                            "已有工程正在打开，另一个窗口转来的工程本次没有打开；请等当前打开完成后再试";
+                            "A project is already opening; the project forwarded by the other window was not opened this time. Wait for the current open to finish and retry";
+                            "Un projet est déjà en cours d'ouverture ; le projet transmis par l'autre fenêtre n'a pas été ouvert. Attendez la fin de l'ouverture en cours puis réessayez";
+                            "Ya se está abriendo un proyecto; el proyecto enviado por la otra ventana no se abrió esta vez. Espera a que termine la apertura actual y vuelve a intentarlo";
+                            "Já há um projeto sendo aberto; o projeto encaminhado pela outra janela não foi aberto desta vez. Aguarde a abertura atual terminar e tente novamente";
+                            "すでにプロジェクトを開いています。別のウィンドウから転送されたプロジェクトは今回は開きませんでした。現在の読み込みが終わってから再試行してください";
+                            "이미 프로젝트를 여는 중입니다. 다른 창에서 전달한 프로젝트는 이번에 열지 않았습니다. 현재 열기가 끝난 뒤 다시 시도하세요";
+                            "Проект уже открывается; проект, переданный другим окном, на этот раз не открыт. Дождитесь завершения текущего открытия и повторите";
+                            "Ein Projekt wird bereits geöffnet; das von einem anderen Fenster übergebene Projekt wurde diesmal nicht geöffnet. Warten Sie, bis der aktuelle Vorgang abgeschlossen ist, und versuchen Sie es erneut"
+                        ),
+                    ),
+                );
+                finish_module_receipt(&ui, &receipt, false, "open-project", started);
+                return false;
+            }
+            pending.set(true);
+            let guard = Rc::clone(&pending);
+            let state = open_state.clone();
+            let weak = weak.clone();
+            slint::Timer::single_shot(std::time::Duration::ZERO, move || {
+                if let Some(ui) = weak.upgrade() {
+                    begin_open_project_path(&ui, &state, save_first_for_load, path);
+                }
+                guard.set(false);
+            });
+            true
+        }
+    });
+
+    {
+        let start_forwarded = Rc::clone(&start_forwarded);
+        let port = port.map(Rc::clone);
+        install_forwarded_open_handler(Rc::new(move |ui, path| {
+            if let Some(port) = &port {
+                crate::dirty_guard::set_current_fingerprint(port.fingerprint());
+                if crate::dirty_guard::current_is_dirty(port.display().head) {
+                    FORWARDED_OPEN_PATH.with(|slot| *slot.borrow_mut() = Some(path.clone()));
+                    ui.set_open_project_confirm_detail(
+                        crate::l9!(crate::host::current_language();
+                            format!("另一个窗口请求打开：{}", path.display());
+                            format!("Another window requested to open: {}", path.display());
+                            format!("Une autre fenêtre demande d'ouvrir : {}", path.display());
+                            format!("Otra ventana solicita abrir: {}", path.display());
+                            format!("Outra janela solicitou abrir: {}", path.display());
+                            format!("別のウィンドウから開く要求：{}", path.display());
+                            format!("다른 창에서 열기 요청: {}", path.display());
+                            format!("Другое окно запросило открыть: {}", path.display());
+                            format!("Ein anderes Fenster möchte öffnen: {}", path.display())
+                        )
+                        .into(),
+                    );
+                    ui.set_open_project_confirm_open(true);
+                    report_notice(
+                        ui,
+                        crate::l9!(crate::host::current_language();
+                            format!("另一个窗口转来工程：{}；当前工程有未保存改动，请先选择保存并打开/放弃并打开/取消", path.display());
+                            format!("Another window forwarded a project: {}; the current project has unsaved changes. Choose Save and Open, Discard and Open, or Cancel", path.display());
+                            format!("Une autre fenêtre a transmis un projet : {} ; le projet actuel a des modifications non enregistrées. Choisissez Enregistrer et ouvrir, Ignorer et ouvrir, ou Annuler", path.display());
+                            format!("Otra ventana envió un proyecto: {}; el proyecto actual tiene cambios sin guardar. Elige Guardar y abrir, Descartar y abrir, o Cancelar", path.display());
+                            format!("Outra janela encaminhou um projeto: {}; o projeto atual tem alterações não salvas. Escolha Salvar e abrir, Descartar e abrir ou Cancelar", path.display());
+                            format!("別のウィンドウからプロジェクトが転送されました：{}；現在のプロジェクトには未保存の変更があります。「保存して開く」「破棄して開く」「キャンセル」を選んでください", path.display());
+                            format!("다른 창에서 프로젝트를 전달했습니다: {}; 현재 프로젝트에 저장하지 않은 변경이 있습니다. ‘저장하고 열기’, ‘버리고 열기’, ‘취소’ 중에서 선택하세요", path.display());
+                            format!("Другое окно передало проект: {}; в текущем проекте есть несохранённые изменения. Выберите «Сохранить и открыть», «Отменить изменения и открыть» или «Отмена»", path.display());
+                            format!("Ein anderes Fenster hat ein Projekt übergeben: {}; das aktuelle Projekt hat ungespeicherte Änderungen. Wählen Sie „Speichern und öffnen“, „Verwerfen und öffnen“ oder „Abbrechen“", path.display())
+                        )
+                        .as_str(),
+                        false,
+                    );
+                    return true;
+                }
+            }
+            start_forwarded(ui, path)
+        }));
+    }
+
     {
         let start_open = Rc::clone(&start_open);
         let port = port.map(Rc::clone);
         let weak = weak.clone();
         ui.on_open_project(move || {
             let ui = upgrade_ui!(weak);
+            clear_forwarded_open_path();
+            ui.set_open_project_confirm_detail(slint::SharedString::new());
             if let Some(port) = &port {
                 crate::dirty_guard::set_current_fingerprint(port.fingerprint());
                 if crate::dirty_guard::current_is_dirty(port.display().head) {
@@ -2967,6 +3121,7 @@ pub fn wire_open_project(
 
     {
         let start_open = Rc::clone(&start_open);
+        let start_forwarded = Rc::clone(&start_forwarded);
         let w = ui.as_weak();
         ui.on_open_project_save_and_continue(move || {
             let ui = try_upgrade_ui!(w);
@@ -2974,10 +3129,19 @@ pub fn wire_open_project(
             ui.set_save_status(slint::SharedString::new());
             reset_save_entry();
             let start_open = Rc::clone(&start_open);
+            let start_forwarded = Rc::clone(&start_forwarded);
+            let forwarded = peek_forwarded_open_path();
             register_post_save(move |ui, signal| match signal {
                 SaveEntrySignal::Saved if ui.get_save_succeeded() => {
                     ui.set_open_project_confirm_open(false);
-                    start_open();
+                    ui.set_open_project_confirm_detail(slint::SharedString::new());
+                    let _ = take_forwarded_open_path();
+                    match forwarded {
+                        Some(path) => {
+                            let _ = start_forwarded(ui, path);
+                        }
+                        None => start_open(),
+                    }
                 }
                 SaveEntrySignal::Cancelled => {
                     ui.set_save_status(
@@ -3000,20 +3164,29 @@ pub fn wire_open_project(
 
     {
         let start_open = Rc::clone(&start_open);
+        let start_forwarded = Rc::clone(&start_forwarded);
         let weak = weak.clone();
         ui.on_open_project_discard_and_continue(move || {
             if let Some(ui) = weak.upgrade() {
                 ui.set_open_project_confirm_open(false);
+                ui.set_open_project_confirm_detail(slint::SharedString::new());
+                match take_forwarded_open_path() {
+                    Some(path) => {
+                        let _ = start_forwarded(&ui, path);
+                    }
+                    None => start_open(),
+                }
             }
-            start_open();
         });
     }
 
     {
         let weak = weak.clone();
         ui.on_open_project_cancel(move || {
+            clear_forwarded_open_path();
             if let Some(ui) = weak.upgrade() {
                 ui.set_open_project_confirm_open(false);
+                ui.set_open_project_confirm_detail(slint::SharedString::new());
             }
         });
     }
@@ -3048,6 +3221,26 @@ pub(super) fn begin_open_project(
             return;
         }
     };
+    begin_open_project_path_at(ui, open_state, save_first, path, started);
+}
+
+/// 已经拿到路径的打开入口：菜单文件对话框与第二个实例转交共用。
+pub(super) fn begin_open_project_path(
+    ui: &MainWindow,
+    open_state: &OpenProjectLoadState,
+    save_first: bool,
+    path: std::path::PathBuf,
+) {
+    begin_open_project_path_at(ui, open_state, save_first, path, std::time::Instant::now());
+}
+
+fn begin_open_project_path_at(
+    ui: &MainWindow,
+    open_state: &OpenProjectLoadState,
+    save_first: bool,
+    path: std::path::PathBuf,
+    started: std::time::Instant,
+) {
     if open_state.is_in_flight() {
         let receipt = module_receipt(
             "open-project",
@@ -3813,7 +4006,9 @@ pub fn wire_project_templates(
                                 &label,
                                 document.archive,
                                 path.parent(),
-                                Some(&path),
+                                // T-FIX-2019840：文件菜单模板与启动选择器同口径，
+                                // 未命名副本落点为空，不覆写模板文件。
+                                StartupOpenVia::Template.save_source_path(&path),
                             )
                         }
                         Err(message) => Err(message),
@@ -4192,6 +4387,13 @@ pub fn poll_startup_demo_scan_for_test(ui: &MainWindow) -> bool {
     apply_pending_demo_scan(ui)
 }
 
+/// 模板扫描警告的 `--log-file` 行（纯函数，判据钉死）：含状态条同文
+/// message 与首条诊断，单行落盘便于回传日志里 grep 点名。
+#[must_use]
+pub(super) fn template_scan_warning_log_line(message: &str, first_warning: &str) -> String {
+    format!("[yeban-app] 模板扫描警告：{message}；首条 {first_warning}")
+}
+
 /// 把后台模板扫描结果搬进界面（生产由 100 ms 心跳调用，判据手动排空）。
 pub(super) fn apply_pending_template_scan(ui: &MainWindow) -> bool {
     let scanned = TEMPLATE_SCAN_CTX.with(|slot| {
@@ -4227,6 +4429,10 @@ pub(super) fn apply_pending_template_scan(ui: &MainWindow) -> bool {
             &module_error_fields("template-scan", &format!("{message}；首条 {first}")),
         );
         module_trace("startup-chooser", std::time::Instant::now(), &receipt);
+        // T-FIX-2019798 F-07：警告此前只在 UI/AX 可见，--log-file 里
+        // 0 条 warning，回传日志查不到模板根缺失。经既有 debug_out
+        // 通道同行落盘（不打控制台、不另造日志系统）；无警告不写。
+        crate::debug_out::append_to_log(&[template_scan_warning_log_line(&message, &first)]);
         ui.set_startup_scan_status(message.into());
         ui.set_startup_scan_warning(true);
     } else {
@@ -4251,6 +4457,28 @@ pub(super) fn apply_pending_template_scan(ui: &MainWindow) -> bool {
 #[must_use]
 pub fn poll_startup_template_scan_for_test(ui: &MainWindow) -> bool {
     apply_pending_template_scan(ui)
+}
+
+#[cfg(test)]
+mod template_scan_warning_log_tests {
+    use super::template_scan_warning_log_line;
+
+    /// T-FIX-2019798 F-07：--log-file 警告行必须单行且同时点名
+    /// 状态条 message 与首条诊断（模板根缺失场景回传日志可 grep）。
+    #[test]
+    fn warning_log_line_names_message_and_first_diagnostic() {
+        let line = template_scan_warning_log_line(
+            "模板扫描完成：0 条，1 处警告（原因见「工程模板 / 我的模板」列表上方）",
+            "模板根不存在 C:\\Program Files\\Yeban\\assets\\templates",
+        );
+        assert!(!line.contains('\n'), "警告行必须单行: {line}");
+        assert!(line.contains("模板扫描警告"), "须可 grep 点名: {line}");
+        assert!(
+            line.contains("0 条，1 处警告"),
+            "须含状态条 message: {line}"
+        );
+        assert!(line.contains("模板根不存在"), "须含首条诊断: {line}");
+    }
 }
 
 #[cfg(test)]
@@ -6457,8 +6685,6 @@ pub(super) struct ActiveAudioImport {
     pub(super) started: std::time::Instant,
     /// 开工时的工程指纹；完成时不一致 ⇒ 丢弃结果，⛔ 不往新工程里塞旧片段。
     pub(super) started_fingerprint: Option<String>,
-    /// 拖入空态时成功后要顺手落一条片段；对话框导入为 `false`。
-    pub(super) place_after: bool,
     pub(super) timer: crate::ui_scheduler::UiTimer,
 }
 
@@ -6503,7 +6729,6 @@ pub(super) fn audio_import_outcome_receipt(
     outcome: crate::audio_import_async::AudioImportOutcome,
     started_fingerprint: Option<&str>,
     started: std::time::Instant,
-    place_after: bool,
 ) {
     match outcome {
         crate::audio_import_async::AudioImportOutcome::Cancelled => {
@@ -6550,6 +6775,18 @@ pub(super) fn audio_import_outcome_receipt(
             };
             let asset_bytes = report.bytes.len();
             let asset_registered = port.insert_asset(report.asset.clone(), report.bytes);
+            // T-FIX-2019783 F4：导入成功即把片段摆到轨道上（含 2 s 全零这类
+            // 静默 WAV）——静默源留给「峰值归一化」响亮拒收，导入阶段不许
+            // 只登记素材、不建片段地静默收场。摆放失败由 place_pool_audio_clip
+            // 自己响亮报原因，这里把口径写进回执。
+            ui.set_module_audio_placement_clip(report.clip_id.to_canonical_string().into());
+            ui.set_module_audio_placement_available(true);
+            place_imported_audio_clip(ui, port, AudioPlacementMode::Auto);
+            let import_message = format!(
+                "已导入并摆放到轨道：{}（{}）",
+                report.name,
+                report.path.display()
+            );
             let fields = vec![
                 "outcome=ok".to_owned(),
                 format!("path={}", report.path.display()),
@@ -6570,25 +6807,13 @@ pub(super) fn audio_import_outcome_receipt(
                         .map_or_else(|| "<none>".to_owned(), |id| id.to_canonical_string())
                 ),
                 format!("asset_registered={asset_registered}"),
-                format!(
-                    "message=\"已加入素材池，尚未摆放到轨道 · 双击素材池条目，或点下方「放当前轨」/「新轨+播放头」 · {}（{}）\"",
-                    report.name,
-                    report.path.display()
-                ),
+                format!("message=\"{import_message}\""),
             ];
             refresh_undo_window(ui, port, true);
             let receipt = module_receipt("import-audio", &fields);
             apply_module_receipt(ui, &receipt, true);
             ui.set_module_audio_placement_clip(report.clip_id.to_canonical_string().into());
             ui.set_module_audio_placement_available(true);
-            if place_after {
-                place_imported_audio_clip(ui, port, AudioPlacementMode::NewTrack);
-                report_notice(
-                    ui,
-                    &format!("已从拖入音频创建片段：{}", path.display()),
-                    false,
-                );
-            }
             module_trace("import-audio", started, &receipt);
         }
     }
@@ -6600,7 +6825,7 @@ pub(super) fn poll_audio_import(
     port: &Rc<UndoPort>,
     state: &Rc<std::cell::RefCell<ActiveAudioImport>>,
 ) {
-    let (label, done, path, started, fingerprint, place_after) = {
+    let (label, done, path, started, fingerprint) = {
         let live = state.borrow();
         let label = crate::audio_import_async::progress_label(&live.name, &live.dispatch.progress);
         let done = live.outcome.lock().ok().and_then(|mut guard| guard.take());
@@ -6610,7 +6835,6 @@ pub(super) fn poll_audio_import(
             live.path.clone(),
             live.started,
             live.started_fingerprint.clone(),
-            live.place_after,
         )
     };
     let Some(outcome) = done else {
@@ -6627,29 +6851,11 @@ pub(super) fn poll_audio_import(
             *slot.borrow_mut() = None;
         }
     });
-    audio_import_outcome_receipt(
-        ui,
-        port,
-        &path,
-        outcome,
-        fingerprint.as_deref(),
-        started,
-        place_after,
-    );
+    audio_import_outcome_receipt(ui, port, &path, outcome, fingerprint.as_deref(), started);
 }
 
 /// ⭐ **运行期「导入音频」的唯一接线**：`.slint` 的 `import-audio` 回调（素材池面板
 pub fn import_audio_path(ui: &MainWindow, port: Rc<UndoPort>, path: &std::path::Path) {
-    import_audio_path_with_placement(ui, port, path, false);
-}
-
-/// [`import_audio_path`] 的内部形态；`place_after` 只由空态拖入使用。
-pub(super) fn import_audio_path_with_placement(
-    ui: &MainWindow,
-    port: Rc<UndoPort>,
-    path: &std::path::Path,
-    place_after: bool,
-) {
     let started = std::time::Instant::now();
     if let Some(previous) = ACTIVE_AUDIO_IMPORT.with(|slot| slot.borrow_mut().take()) {
         previous.borrow().dispatch.request_cancel();
@@ -6704,7 +6910,6 @@ pub(super) fn import_audio_path_with_placement(
         name,
         started,
         started_fingerprint,
-        place_after,
         timer: crate::ui_scheduler::UiTimer::default(),
     }));
     let tick_weak = ui.as_weak();
@@ -6755,6 +6960,97 @@ thread_local! {
     /// Slint 拖入落点与 macOS 原生桥接走同一个 [`OpenProjectRuntime`]，语义一致。
     static DROP_OPEN_RUNTIME: std::cell::RefCell<Option<std::rc::Rc<dyn OpenProjectRuntime>>> =
         const { std::cell::RefCell::new(None) };
+
+    /// 第二个进程转来的工程路径。只在“当前工程有未保存改动”时暂存：
+    /// 用户选“保存并打开/放弃并打开”后由同一个打开入口消费，选“取消”则清掉。
+    static FORWARDED_OPEN_PATH: std::cell::RefCell<Option<std::path::PathBuf>> =
+        const { std::cell::RefCell::new(None) };
+
+    /// `wire_open_project` 装配的转交处理器；单实例模块只认这个入口。
+    static FORWARDED_OPEN_HANDLER: std::cell::RefCell<Option<ForwardedOpenHandler>> =
+        const { std::cell::RefCell::new(None) };
+
+    /// `--open` 启动装载的状态；第二个实例在启动装载途中转来工程时必须被挡下。
+    static STARTUP_OPEN_STATE: std::cell::RefCell<Option<OpenProjectLoadState>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// 记下 `--open` 启动装载状态，供单实例转交的“是否已在打开”判定使用。
+pub fn remember_startup_open_state(state: OpenProjectLoadState) {
+    STARTUP_OPEN_STATE.with(|slot| *slot.borrow_mut() = Some(state));
+}
+
+fn startup_open_in_flight() -> bool {
+    STARTUP_OPEN_STATE.with(|slot| {
+        slot.borrow()
+            .as_ref()
+            .is_some_and(OpenProjectLoadState::is_in_flight)
+    })
+}
+
+fn take_forwarded_open_path() -> Option<std::path::PathBuf> {
+    FORWARDED_OPEN_PATH.with(|slot| slot.borrow_mut().take())
+}
+
+fn peek_forwarded_open_path() -> Option<std::path::PathBuf> {
+    FORWARDED_OPEN_PATH.with(|slot| slot.borrow().clone())
+}
+
+fn clear_forwarded_open_path() {
+    FORWARDED_OPEN_PATH.with(|slot| {
+        slot.borrow_mut().take();
+    });
+}
+
+/// 第二个进程转来工程时的唯一入口（单实例模块调用；九语回执在这里定义一次）。
+///
+/// 当前工程有未保存改动时**不直接打开**，而是复用已有的“打开工程”确认框：
+/// 用户选择保存并打开/放弃并打开后才继续，取消则当前工程一位不动。
+/// 返回是否已受理（不代表工程已经打开完成）。
+pub fn open_forwarded_project(ui: &MainWindow, path: &std::path::Path) -> bool {
+    let Some(handler) = FORWARDED_OPEN_HANDLER.with(|slot| slot.borrow().clone()) else {
+        report_notice(
+            ui,
+            crate::l9!(current_language();
+                format!("无法接收另一个窗口转来的工程：{}；本次运行没有安装打开工程的入口", path.display());
+                format!("Cannot receive the project forwarded by another window: {}; this run has no project-open entry installed", path.display());
+                format!("Impossible de recevoir le projet transmis par une autre fenêtre : {} ; cette exécution n'a pas d'entrée d'ouverture de projet", path.display());
+                format!("No se puede recibir el proyecto enviado por otra ventana: {}; esta ejecución no tiene una entrada de apertura de proyectos", path.display());
+                format!("Não é possível receber o projeto encaminhado por outra janela: {}; esta execução não tem uma entrada de abertura de projetos", path.display());
+                format!("別のウィンドウから転送されたプロジェクトを受け取れません：{}；この実行にはプロジェクトを開く入口がありません", path.display());
+                format!("다른 창에서 전달한 프로젝트를 받을 수 없습니다: {}; 이 실행에는 프로젝트 열기 진입점이 없습니다", path.display());
+                format!("Не удалось принять проект, переданный другим окном: {}; в этом запуске нет точки открытия проектов", path.display());
+                format!("Das von einem anderen Fenster übergebene Projekt kann nicht angenommen werden: {}; in diesem Lauf ist kein Einstieg zum Öffnen von Projekten installiert", path.display())
+            )
+            .as_str(),
+            true,
+        );
+        return false;
+    };
+    if peek_forwarded_open_path().is_some() {
+        report_notice(
+            ui,
+            crate::l9!(current_language();
+                format!("另一个窗口转来的工程仍在等待确认：{}；本次请求没有受理，请先处理当前确认框或稍后重试", path.display());
+                format!("A project forwarded by another window is still waiting for confirmation: {}; this request was not accepted. Handle the current confirmation or retry shortly", path.display());
+                format!("Un projet transmis par une autre fenêtre attend encore une confirmation : {} ; cette demande n'a pas été acceptée. Traitez la confirmation en cours ou réessayez peu après", path.display());
+                format!("Un proyecto enviado por otra ventana aún espera confirmación: {}; esta solicitud no se aceptó. Atiende la confirmación actual o vuelve a intentarlo poco después", path.display());
+                format!("Um projeto encaminhado por outra janela ainda aguarda confirmação: {}; esta solicitação não foi aceita. Resolva a confirmação atual ou tente novamente pouco depois", path.display());
+                format!("別のウィンドウから転送されたプロジェクトがまだ確認待ちです：{}；今回の要求は受理していません。現在の確認を処理するか、少し待って再試行してください", path.display());
+                format!("다른 창에서 전달한 프로젝트가 아직 확인을 기다리고 있습니다: {}; 이번 요청은 접수하지 않았습니다. 현재 확인을 처리하거나 잠시 후 다시 시도하세요", path.display());
+                format!("Проект, переданный другим окном, всё ещё ждёт подтверждения: {}; этот запрос не принят. Завершите текущее подтверждение или повторите чуть позже", path.display());
+                format!("Ein von einem anderen Fenster übergebenes Projekt wartet noch auf Bestätigung: {}; diese Anfrage wurde nicht angenommen. Beenden Sie die aktuelle Bestätigung oder versuchen Sie es kurz darauf erneut", path.display())
+            )
+            .as_str(),
+            true,
+        );
+        return false;
+    }
+    handler(ui, path.to_path_buf())
+}
+
+fn install_forwarded_open_handler(handler: ForwardedOpenHandler) {
+    FORWARDED_OPEN_HANDLER.with(|slot| *slot.borrow_mut() = Some(handler));
 }
 
 /// 装入拖入工程用的运行时；重复装入以最后一次为准（换工程后仍指向同一打开入口）。
@@ -6989,7 +7285,7 @@ pub fn drop_import_path(ui: &MainWindow, port: &Rc<UndoPort>, path: &std::path::
             open_dropped_project(ui, path);
         }
         DropImportKind::Audio => {
-            import_audio_path_with_placement(ui, Rc::clone(port), path, true);
+            import_audio_path(ui, Rc::clone(port), path);
             report_notice(
                 ui,
                 &format!("已开始后台导入拖入音频：{}", path.display()),
@@ -8309,6 +8605,15 @@ pub fn report_rejected(ui: &MainWindow, action: &str) {
     );
 }
 
+/// T-FIX-2019783 F2/F3：GUI 侧**本地拒绝**的统一出口——一句可见提示 ＋ 一条带
+/// `outcome=error`/`message` 的失败回执，让底部回执也点名原因（⛔ 不静默）。
+/// 归一化、片段增益、导入三条拒绝路共用这一个函数，文案由调用方给。
+pub(super) fn refuse_module_action(ui: &MainWindow, action: &str, code: &str, message: &str) {
+    report_notice(ui, message, true);
+    let receipt = module_receipt(action, &module_error_fields(code, message));
+    apply_module_receipt(ui, &receipt, false);
+}
+
 /// 与 [`report_rejected`] **同一个出口**，但把模型给的原样原因带进可见文案。
 pub fn report_rejected_with_reason(ui: &MainWindow, action: &str, reason: &str) {
     eprintln!("[yeban-app] {action} 被拒绝：{reason}");
@@ -8805,26 +9110,46 @@ pub fn stems_success_message(
     stems: usize,
     skipped: usize,
     dir: &std::path::Path,
+    manifest: &std::path::Path,
     strip_warnings: &[yeban_mcp::domain::stems::StripWarning],
 ) -> String {
     use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
     let d = dir.display();
+    // T-FIX-2019828 F-02：成功回执附 manifest 路径（逐条/跳过原因的明细入口，
+    // 九语闭集同步；路径来自报告 manifest_path 单一定义）。
+    let m = manifest.display();
     let base = match lang {
-        ZhCn => format!("分轨导出完成 · {stems} 条（跳过 {skipped} 条） → {d}"),
-        EnUs => format!("Stem export complete · {stems} stems ({skipped} skipped) → {d}"),
+        ZhCn => format!("分轨导出完成 · {stems} 条（跳过 {skipped} 条） → {d} · 清单 {m}"),
+        EnUs => {
+            format!("Stem export complete · {stems} stems ({skipped} skipped) → {d} · manifest {m}")
+        }
         FrFr => {
-            format!("Export des stems terminé · {stems} stems ({skipped} ignorés) → {d}")
+            format!(
+                "Export des stems terminé · {stems} stems ({skipped} ignorés) → {d} · manifeste {m}"
+            )
         }
         EsEs => {
-            format!("Exportación de stems completada · {stems} stems ({skipped} omitidos) → {d}")
+            format!(
+                "Exportación de stems completada · {stems} stems ({skipped} omitidos) → {d} · manifiesto {m}"
+            )
         }
         PtBr => {
-            format!("Exportação de stems concluída · {stems} stems ({skipped} ignorados) → {d}")
+            format!(
+                "Exportação de stems concluída · {stems} stems ({skipped} ignorados) → {d} · manifesto {m}"
+            )
         }
-        JaJp => format!("ステム書き出し完了 · {stems} 件（スキップ {skipped} 件） → {d}"),
-        KoKr => format!("스템 내보내기 완료 · {stems}개 (건너뜀 {skipped}개) → {d}"),
-        RuRu => format!("Экспорт стемов завершён · {stems} шт. (пропущено {skipped}) → {d}"),
-        DeDe => format!("Stem-Export abgeschlossen · {stems} Stems ({skipped} übersprungen) → {d}"),
+        JaJp => format!(
+            "ステム書き出し完了 · {stems} 件（スキップ {skipped} 件） → {d} · マニフェスト {m}"
+        ),
+        KoKr => {
+            format!("스템 내보내기 완료 · {stems}개 (건너뜀 {skipped}개) → {d} · 매니페스트 {m}")
+        }
+        RuRu => format!(
+            "Экспорт стемов завершён · {stems} шт. (пропущено {skipped}) → {d} · манифест {m}"
+        ),
+        DeDe => format!(
+            "Stem-Export abgeschlossen · {stems} Stems ({skipped} übersprungen) → {d} · Manifest {m}"
+        ),
     };
     format!(
         "{base}{}",
@@ -8847,6 +9172,7 @@ pub fn report_stems_export_success(
             report.stems.len(),
             report.skipped.len(),
             dir,
+            &report.manifest_path,
             &report.strip_warnings,
         )
         .into(),
@@ -9389,7 +9715,10 @@ pub(super) fn humanize_module_receipt(receipt: &str) -> String {
     } else {
         String::new()
     };
-    let reason_clause = if !ok && (action == "undo" || action == "redo") && message.is_empty() {
+    // T-FIX-2019783 F2：失败回执必须带原因——只要没有 message，就把回执里的
+    // `reason` 接到句尾（原先只在 undo/redo 上生效，归一化/增益/导入这类
+    // 带动作名的失败会渲染成光秃秃的「没做成」）。
+    let reason_clause = if !ok && message.is_empty() {
         field("reason")
             .map(|reason| format!(" · {reason}"))
             .unwrap_or_default()

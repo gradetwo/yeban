@@ -42,6 +42,8 @@ pub struct EffectGroup {
 }
 
 /// 通道条：增益级、三个级开关、低切（`#341`）、立体声宽度（`#343`）、
+/// 无一键插入变体（T-FIX-2019759 豁免登记）：每轨恒有通道条，参数写既有
+/// 通道条，不另装一台；豁免表见 app bridge 的 `RACK_INSERT_EXEMPT_GROUPS`。
 const CHANNEL_STRIP: EffectGroup = EffectGroup {
     id: "channelStrip",
     title: "通道条",
@@ -136,6 +138,141 @@ const CHANNEL_STRIP: EffectGroup = EffectGroup {
             max: 12000.0,
             default: 2000.0,
             doc: "M/S 中频峰值的中心频率（`#346`）",
+        },
+        EffectParam {
+            name: "eq_mid3_gain",
+            aliases: &["mid3_gain"],
+            unit: "dB",
+            min: -18.0,
+            max: 18.0,
+            default: 0.0,
+            doc: "第三中频增益（六段 EQ 第 5 段 `#346`；与 `eq_mid3_freq` / `eq_mid3_q` 同段）",
+        },
+        EffectParam {
+            name: "eq_mid3_freq",
+            aliases: &["mid3_freq"],
+            unit: "Hz",
+            min: 60.0,
+            max: 16_000.0,
+            default: 500.0,
+            doc: "第三中频中心频率（可到 60 Hz，比前两段更宽的下界）",
+        },
+        EffectParam {
+            name: "eq_mid3_q",
+            aliases: &["mid3_q"],
+            unit: "Q",
+            min: 0.3,
+            max: 12.0,
+            default: 1.2,
+            doc: "第三中频品质因数（上界 12，比前两段更窄可调）",
+        },
+        EffectParam {
+            name: "eq_mid4_gain",
+            aliases: &["mid4_gain"],
+            unit: "dB",
+            min: -18.0,
+            max: 18.0,
+            default: 0.0,
+            doc: "第四中频增益（六段 EQ 第 6 段 `#346`）",
+        },
+        EffectParam {
+            name: "eq_mid4_freq",
+            aliases: &["mid4_freq"],
+            unit: "Hz",
+            min: 60.0,
+            max: 16_000.0,
+            default: 5_000.0,
+            doc: "第四中频中心频率",
+        },
+        EffectParam {
+            name: "eq_mid4_q",
+            aliases: &["mid4_q"],
+            unit: "Q",
+            min: 0.3,
+            max: 12.0,
+            default: 1.2,
+            doc: "第四中频品质因数",
+        },
+        EffectParam {
+            name: "eq_low_ms",
+            aliases: &[],
+            unit: "",
+            min: 0.0,
+            max: 2.0,
+            default: 0.0,
+            doc: "低架声场路由：0 = Stereo（默认）、1 = Mid、2 = Side",
+        },
+        EffectParam {
+            name: "eq_mid_ms",
+            aliases: &[],
+            unit: "",
+            min: 0.0,
+            max: 2.0,
+            default: 0.0,
+            doc: "第一中频声场路由：0 = Stereo、1 = Mid、2 = Side",
+        },
+        EffectParam {
+            name: "eq_mid2_ms",
+            aliases: &[],
+            unit: "",
+            min: 0.0,
+            max: 2.0,
+            default: 0.0,
+            doc: "第二中频声场路由：0 = Stereo、1 = Mid、2 = Side",
+        },
+        EffectParam {
+            name: "eq_mid3_ms",
+            aliases: &[],
+            unit: "",
+            min: 0.0,
+            max: 2.0,
+            default: 0.0,
+            doc: "第三中频声场路由：0 = Stereo、1 = Mid、2 = Side",
+        },
+        EffectParam {
+            name: "eq_mid4_ms",
+            aliases: &[],
+            unit: "",
+            min: 0.0,
+            max: 2.0,
+            default: 0.0,
+            doc: "第四中频声场路由：0 = Stereo、1 = Mid、2 = Side",
+        },
+        EffectParam {
+            name: "eq_high_ms",
+            aliases: &[],
+            unit: "",
+            min: 0.0,
+            max: 2.0,
+            default: 0.0,
+            doc: "高架声场路由：0 = Stereo、1 = Mid、2 = Side",
+        },
+        EffectParam {
+            name: "comp_mix",
+            aliases: &["compressor_mix"],
+            unit: "",
+            min: 0.0,
+            max: 1.0,
+            default: 1.0,
+            doc: "并行压缩干湿混合比（0..=1，1.0 = 全湿；复用 `CompressorParams::mix`）",
+        },
+        EffectParam {
+            name: "sidechain_hpf_hz",
+            aliases: &[],
+            unit: "Hz",
+            min: 0.0,
+            max: 300.0,
+            default: 0.0,
+            doc: "侧链检波路径一阶高通截止（0.0 = 关闭；> 0 时钳到 20..=300 Hz，只作用于检波路径）",
+        },
+        EffectParam {
+            name: "deq_upward",
+            aliases: &[],
+            unit: "",
+            min: 0.0,
+            max: 1.0,
+            default: 0.0,
+            doc: "动态 EQ 向上动态：0.0 = 传统超阈衰减，1.0 = 超阈向上提升",
         },
     ],
 };
@@ -239,7 +376,8 @@ const EQ: EffectGroup = EffectGroup {
     ],
 };
 
-/// 滤波：一级低通。
+/// 滤波：一级低通。通道条内部级，无一键插入变体（T-FIX-2019759 豁免登记，
+/// 豁免表见 app bridge 的 `RACK_INSERT_EXEMPT_GROUPS`）。
 const FILTER: EffectGroup = EffectGroup {
     id: "filter",
     title: "低通滤波",
@@ -393,6 +531,8 @@ const COMB: EffectGroup = EffectGroup {
     ],
 };
 
+/// 动态 EQ：通道条内部级，无一键插入变体（T-FIX-2019759 豁免登记，
+/// 豁免表见 app bridge 的 `RACK_INSERT_EXEMPT_GROUPS`）。
 const DYN_EQ: EffectGroup = EffectGroup {
     id: "dynEq",
     title: "动态 EQ",
@@ -1974,6 +2114,38 @@ mod gate_group_tests {
                 "{name}.default 与 DSP 缺省不一致"
             );
         }
+    }
+
+    /// T-FIX-2019751：六段 EQ 后两段、六条声场路由、并行压缩与动态 EQ 上行，
+    /// 此前 `recognise()` 一律返回 None，MCP 根本写不进去。
+    #[test]
+    fn channel_strip_six_band_and_routing_names_are_recognised() {
+        for name in [
+            "eq_mid3_gain",
+            "eq_mid3_freq",
+            "eq_mid3_q",
+            "eq_mid4_gain",
+            "eq_mid4_freq",
+            "eq_mid4_q",
+            "eq_low_ms",
+            "eq_mid_ms",
+            "eq_mid2_ms",
+            "eq_mid3_ms",
+            "eq_mid4_ms",
+            "eq_high_ms",
+            "comp_mix",
+            "sidechain_hpf_hz",
+            "deq_upward",
+        ] {
+            let hit = recognise(name);
+            assert!(hit.is_some(), "{name} 必须被 recognise() 认出");
+            let (_, param) = hit.expect("刚断言过");
+            assert_eq!(param.name, name, "{name} 的规范名必须原样回指");
+        }
+        // 短名别名同样要能写（与同组既有 mid/mid2 风格一致）。
+        assert!(recognise("mid3_gain").is_some());
+        assert!(recognise("mid4_q").is_some());
+        assert!(recognise("compressor_mix").is_some());
     }
 
     #[test]

@@ -28,9 +28,9 @@ copiados à mão aqui, onde poderiam ficar desatualizados.
 
 Inicie com \texttt{yeban-tui [projeto.yeban]} (sem argumento abre o projeto de demonstração); \texttt{yeban-tui --write-demo <caminho>} grava o projeto de demonstração embutido como arquivo \texttt{.yeban} e sai; \texttt{yeban-tui --help} mostra o uso e um resumo de teclas, e a tabela completa de teclas está no README do crate. A TUI compartilha o host do motor, a leitura/escrita de projetos e a tabela de política de atalhos com a GUI; só a camada de apresentação difere.
 
-A área de transferência do TUI é separada da interface gráfica: clipes e notas têm cada um a sua (Ctrl+C copiar, Ctrl+V colar, Ctrl+X recortar, agindo na grade de clipes ou na vista de notas conforme o foco), a colagem de clipe cai no cursor de compasso da faixa selecionada e a de notas no tick do cursor dentro da vista de notas; o TUI não tem área de transferência de automação e não troca nada com a da interface gráfica.
+A área de transferência do TUI é separada da interface gráfica: clipes e notas têm cada um a sua (Ctrl+C copiar, Ctrl+V colar, Ctrl+X recortar, agindo na grade de clipes ou na vista de notas conforme o foco), a colagem de clipe cai no cursor de compasso da faixa selecionada e a de notas no tick do cursor dentro da vista de notas; o TUI não tem área de transferência de automação e não troca nada com a da interface gráfica. Os espaços de clipes e de notas não se excluem mutuamente: copiar clipes não apaga o espaço de notas e copiar notas não apaga o de clipes, e colar é dirigido pela vista atualmente focada (diferente dos três espaços mutuamente exclusivos da interface gráfica).
 
-A TUI tem três entradas ligadas a desfazer: \texttt{:history} imprime o resumo do histórico (ramo atual, número de commits e de ramos, commit de cabeça, passos desfazíveis e refazíveis); \texttt{:undo [N]} / \texttt{:redo [N]} desfazem e refazem por passos (N padrão 1); e no modo normal do vi \texttt{u} desfaz com prefixo de contagem (\texttt{3u} desfaz três passos). Em \texttt{:undo} / \texttt{:redo}, N vai de 1..=10000, o mesmo teto do \texttt{MAX\_STEPS} do MCP; 0, negativos, não inteiros e valores acima do teto apenas imprimem a linha de uso e são recusados, nunca cortados em silêncio, e verbos desconhecidos continuam respondendo «comando desconhecido» (\texttt{crates/yeban-tui/src/app.rs:8223}, \texttt{:2882}, \texttt{:2861}, \texttt{:2871}).
+A TUI tem quatro entradas ligadas a desfazer: \texttt{:history} imprime o resumo do histórico (ramo atual, número de commits e de ramos, commit de cabeça, passos desfazíveis e refazíveis); \texttt{:undo [N]} / \texttt{:redo [N]} desfazem e refazem por passos (N padrão 1); e no modo normal do vi \texttt{u} desfaz com prefixo de contagem (\texttt{3u} desfaz três passos, contagem máxima 999); e \texttt{Ctrl+R} refaz um passo. Em \texttt{:undo} / \texttt{:redo}, N vai de 1..=10000, o mesmo teto do \texttt{MAX\_STEPS} do MCP; 0, negativos, não inteiros e valores acima do teto apenas imprimem a linha de uso e são recusados, nunca cortados em silêncio, e verbos desconhecidos continuam respondendo «comando desconhecido» (\texttt{crates/yeban-tui/src/app.rs} \texttt{report\_history\_summary} / \texttt{undo} / \texttt{redo}).
 
 O modo de comando da TUI tem \texttt{:quantize [ticks da grade] [intensidade] [swing]}: a grade é qualquer número inteiro positivo de ticks (padrão 240, ou seja, 1/16 a 960 PPQ), a intensidade é 0--100 com padrão 100 e o swing é 0--100 com padrão 0; valores fora do intervalo ou argumentos a mais apenas imprimem a linha de uso e não alteram o projeto. Diferente da caixa de diálogo da GUI, em que a grade é escolhida como valor de nota, aqui você informa diretamente o número de ticks. O escopo também é protegido: sem nenhum clipe sob o cursor, o comando é recusado com o aviso de mover primeiro o cursor para um clipe --- ele nunca se aplica ao projeto inteiro. Na vista de notas com notas selecionadas, só essas notas são quantizadas; caso contrário, todas as notas do clipe sob o cursor. Clipes que não são MIDI e clipes sem notas também são recusados.
 
@@ -66,7 +66,7 @@ capítulo é um guia, não um substituto. Entradas comuns:
   \item[\texttt{<caminho>.yeban}] Um caminho puro equivale a \texttt{--open}: deve apontar para um arquivo existente, e dar os dois é recusado.
   \item[\texttt{--export-wav}] Exportar a mixagem completa (WAV/FLAC/MP3/OGG/BW64 pelo sufixo); combine com \texttt{--wav-frames} para definir o comprimento da renderização em quadros, \texttt{--render-threads} para controlar a concorrência da renderização offline em paralelo, e \texttt{--loudness-target}, \texttt{--true-peak-ceiling} e \texttt{--mastering-clipper} para masterização. Um alvo errado por mais de 0,5 LU falha ruidosamente e não grava arquivo; quando o teto de pico verdadeiro limita o ganho, não atingir o alvo é esperado e a exportação termina com um recibo informando \texttt{bound=TruePeakCeiling} — nunca uma degradação silenciosa.
   \item[\texttt{--export-stems <dir>}] Exportar stems em paralelo com o mesmo backend da ferramenta MCP; \texttt{--stems-track-ids} (lista de ULID) limita a exportação às faixas listadas e \texttt{--render-threads} controla a concorrência.
-  \item[\texttt{--export-lyrics <path.lrc>}] Exportar a Lyrics timeline como LRC (ver capítulo~\ref{ch:export-sharing}); uma linha de recibo \texttt{exported-lyrics:}.
+  \item[\texttt{--export-lyrics <path.lrc>}] Exportar a Lyrics timeline mesclada com as sílabas das notas colocadas como LRC (ver capítulo~\ref{ch:export-sharing}); uma linha de recibo \texttt{exported-lyrics:}.
   \item[\texttt{--apply-ops}] Confirmar um arquivo de operações de edição como um lote.
   \item[\texttt{--import-musicxml <arquivo>}] Importar as notas de uma partitura MusicXML ou \texttt{.mxl} para o projeto (regras de destino: “Importação de MusicXML” no capítulo de exportação); como o \texttt{--import-midi}, só é aceito no caminho sem janela (no caminho com janela o interruptor é recusado como erro de uso); a importação roda e imprime o recibo \texttt{imported-musicxml:}, mas o resultado só é gravado junto com \texttt{--save-as} ou algum interruptor \texttt{--export-*}; caso contrário o processo termina e as mudanças são descartadas.
   \item[\texttt{--export-musicxml <arquivo>}] Exportar o projeto atual como texto MusicXML (ver «Exportação MusicXML» no capítulo de exportação); uma parte por faixa MIDI com notas, loops exportam só a primeira passagem, e um destino existente é recusado sem gravar um único byte.
@@ -100,15 +100,15 @@ ignorância silenciosa. Exportações experimentais como \texttt{--export-als} e
 faz parte da interface do produto; existe apenas como programa de exemplo —
 \texttt{cargo run -p yeban-engine --example measure\_latency -- --loopback} (sete opções, seis códigos
 de saída, uma linha \texttt{BENCH} legível por máquina); suas ressalvas e linhas vermelhas estão no
-capítulo~\ref{ch:troubleshooting}. A compensação de latência de plugins expõe três leituras camelCase via MCP stage 29: \texttt{pdcChainCompensationMax}, \texttt{pdcCompensatedNodes}, \texttt{pdcEdgeCompensationMax}, mais um marcador de origem \texttt{pdcSource}; a contagem interna de alinhamento do motor \texttt{pdc\_alignment\_frames} não entra no JSON do MCP.
+capítulo~\ref{ch:troubleshooting}. A compensação de latência de plugins expõe nove leituras camelCase via MCP stage 29: \texttt{pdcChainCompensationMax}, \texttt{pdcCompensatedNodes}, \texttt{pdcEdgeCompensationMax}, mais os seis contadores acumulados de sem armar/cortado dos pools de nó, por aresta e por lane \texttt{pdcUnarmedNodes}, \texttt{pdcClampedFrames}, \texttt{pdcEdgeUnarmedEdges}, \texttt{pdcEdgeClampedFrames}, \texttt{lanePdcUnarmedGroups}, \texttt{lanePdcClampedFrames} (normalmente sempre 0), mais um marcador de origem \texttt{pdcSource}; a contagem interna de alinhamento do motor \texttt{pdc\_alignment\_frames} não entra no JSON do MCP.
 
 \subsection{Versão, licença e ``Sobre''}
 
 A linha de comando é o único lugar para ler a versão: \texttt{yeban-app --version} (ou
 \texttt{-V}) imprime uma linha com \texttt{yeban-app} e a string de versão. É um comando
 de curto-circuito: imprime e sai na hora, sem a linha de handshake. A string tem duas formas, e o sinal de mais não é erro de
-digitação: uma compilação nightly imprime \texttt{yeban-app 0.0.1+7c3a9f1} (exemplo) --- a
-versão mais o hash curto de sete dígitos hexadecimais do commit, que o
+digitação: uma compilação nightly imprime \texttt{yeban-app 0.0.1+g7c3a9f1b2c3d} (exemplo) --- a
+versão mais g e o hash curto de doze dígitos hexadecimais do commit, que o
 \texttt{BUILD-INFO.txt} no pacote também registra ---, enquanto uma versão de
 release imprime o \texttt{yeban-app 0.0.1} puro, idêntico à etiqueta de release. Ao
 relatar um problema, cole a string inteira. A interface
@@ -225,6 +225,8 @@ Código & Significado e o que fazer \\
 \texttt{TRACK\_NOT\_FOUND} & A faixa não existe; confira o id da faixa. \\
 \bottomrule
 \end{longtable}
+\paragraph{Paginação de \texttt{tools/list}} Chamar \texttt{tools/list} sem parâmetros retorna todas as ferramentas de uma vez, e a resposta traz \texttt{total} (o número de ferramentas). Passar \texttt{cursor} ou \texttt{pageSize} ativa a paginação: 5 ferramentas por página, e \texttt{pageSize} pode alterar o tamanho da página (um inteiro de 1 a \texttt{total}); enquanto houver outra página, a resposta traz \texttt{nextCursor} (na forma \texttt{tools-list:<offset>}, a ser devolvido tal como está como \texttt{cursor} da página seguinte, nunca fabricado). Siga \texttt{nextCursor} até a resposta não trazê-lo mais; ler só a primeira página faz parecer que há apenas uma página de ferramentas, e o total válido é \texttt{total}.
+
 \subsection{Índice dos 57 nomes de ferramentas}
 A tabela abaixo é gerada por script a partir do registro \texttt{TOOLS} em \path{crates/yeban-mcp/src/tools.rs} (\texttt{tool\_names()}), na ordem do registro, com os nomes reproduzidos literalmente; as quatro ferramentas marcadas com $^\dagger$ não têm o prefixo \texttt{yeban\_} (\texttt{compare\_song\_snapshots}, \texttt{get\_song\_overview}, \texttt{svs\_job}, \texttt{synthesize\_singing}) e devem ser chamadas sem acrescentá-lo. O comando de geração está no comentário de código acima da tabela; para a lista exata e acréscimos futuros, continua valendo a frase de delegação da subseção anterior.
 
@@ -270,6 +272,10 @@ A tabela abaixo é gerada por script a partir do registro \texttt{TOOLS} em \pat
 \texttt{yeban\_unfreeze\_track} & \texttt{yeban\_cleanup\_unused\_assets} \\
 \texttt{yeban\_import\_beats} & \\
 \end{longtable}
+\subsection{As duas entradas da importação de arquivos beat}
+
+\texttt{yeban\_import\_beats} não é o único caminho: Arquivo > Importar mapa de tempo de beats... na GUI segue a mesma rota de planejamento (\texttt{BeatImportProposal::plan\_file} em \texttt{crates/yeban-model/src/beat\_import.rs}). Escolher um arquivo apenas cria uma proposta \texttt{beat\_import} pendente; o mapa de tempo é gravado ao aceitá-la no painel de propostas e pode ser desfeito. Um arquivo inválido (inexistente, linha malformada, marca de tempo fora do intervalo) é rejeitado em voz alta com uma dica de correção e deixa o projeto e o BPM intactos. Nenhuma das duas entradas deduz downbeats nem fórmula de compasso.
+
 
 \subsection{A entrada MCP da correção de altura (OTCP)}
 
@@ -292,7 +298,7 @@ externo informa \texttt{otcpDoubleCorrection}.
 440 por padrão), \texttt{autoMerge} (false por padrão, só proposta; true mescla na hora),
 \texttt{predictOnly} (roda o processo mas devolve apenas as notas previstas, sem entregar --- diferente de
 \texttt{dryRun}, que só valida parâmetros) e \texttt{noteOps} (lista de operações de notas repassada ao
-OpenTune como está). Uma falha informa \texttt{RENDER\_FAILED} e deixa o clipe de origem intacto.
+OpenTune como está). Uma falha informa \texttt{RENDER\_FAILED} e deixa o clipe de origem intacto. A variável de ambiente opcional \texttt{YEBAN\_OPENTUNE\_BIN\_SHA256} fixa a impressão digital SHA-256 do binário do OpenTune (64 dígitos hexadecimais, sem distinguir maiúsculas): quando definida, o binário é verificado antes de cada partida do servidor OpenTune; uma divergência informa \texttt{otcpBinaryHashMismatch} e recusa a partida, e um valor que não seja hexadecimal válido de 64 dígitos informa \texttt{otcpBinaryHashInvalid}; sem ela, nenhuma verificação é feita.
 
 \section{Mapeamento de tópicos de ajuda}
 

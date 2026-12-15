@@ -1675,6 +1675,12 @@
               "type": "integer",
               "description": "MidiCc 必需: MIDI 控制器号 0..=127 (点值的值域同样是 0..=127)"
             },
+            "channel": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 15,
+              "description": "MidiCc 可选: MIDI 通道 0..=15 (缺省沿用本轨通道; 越界 invalidMidiChannel 拒绝)"
+            },
             "ticks": {
               "type": "array",
               "description": "要读取自动化值的 tick 列表 (保持给定顺序; 最多 256 个)",
@@ -1687,7 +1693,7 @@
             },
             "point": {
               "type": "object",
-              "description": "要写入的一个点 {tick, value, curve?}; 缺省 = 只读调用 (一位都不改)",
+              "description": "要写入的一个点 {tick, value, curve?}; curve 只认 Linear | Exponential | Logarithmic | SCurve (与模型 CurveType 同一份词汇表, 不接受别名), 省略时按 Linear; 不给 point = 只读调用 (一位都不改)",
               "properties": {
                 "tick": {
                   "type": "integer",
@@ -2299,7 +2305,7 @@
               "items": {
                 "type": "string"
               },
-              "description": "额外扫描目录（数组，逐项为路径字符串）；不给则只扫环境变量与平台标准路径；不存在的目录静默跳过，不报错"
+              "description": "额外扫描目录（数组，逐项为路径字符串），VST3 与 CLAP 两边都算；不给则只扫环境变量（`YEBAN_VST3_PATHS` 与 `YEBAN_CLAP_PATHS`）与平台标准根；不存在的目录逐条点名记 missing_roots、读不了的记 unreadable_roots，不静默跳过"
             },
             "dryRun": {
               "type": "boolean",

@@ -9,12 +9,16 @@
   4. Linux `.deb` 脚本在临时假 stage 目录（app / mcp / 插件探针 / LICENSE）上真实跑完
      `dpkg-deb --build`、`DEBIAN/control` 对账、结构解包自验（含探针）与 `.sha256` 侧车生成，
      核对 SHA-256 哈希与格式；
-  5. Windows `admin-install.ps1` 由脚本 `--dump-admin-install-ps1` 真实生成，并对含空格的 MSI 路径与 `TARGETDIR` 验证生成的 `ArgumentList` 显式带双引号包裹。
+  5. Windows `admin-install.ps1` 由脚本 `--dump-admin-install-ps1` 真实生成，并对含空格的 MSI 路径与 `TARGETDIR` 验证生成的 `ArgumentList` 显式带双引号包裹；
+  6. 两份 .wxs（v4/v3）的 Icon 定义与引用配对：ProgId/Shortcut 的 `Icon=` 只能引用
+     `<Icon>` 元素 Id，引用 File Id 会在 light 阶段报 LGHT0094（2026-12-15 nightly
+     run 49492438646 实证）；且打包脚本必须把 IconFile 传给两条工具链、图标文件在仓。
 """
 from __future__ import annotations
 
 import hashlib
 import os
+import re
 import shutil
 import stat
 import subprocess
@@ -182,12 +186,37 @@ def main() -> int:
                 "空格 TARGETDIR 引号包裹异常",
             )
 
+    # 6. .wxs Icon 定义/引用配对 + 脚本传 IconFile + 图标文件在仓
+    for wxs_name in ("yeban.wxs", "yeban-v3.wxs"):
+        wxs = REPO / "resources" / "windows" / wxs_name
+        text = wxs.read_text(encoding="utf-8")
+        defined = set(re.findall(r'<Icon\s+Id="([^"]+)"', text))
+        referenced = set(re.findall(r'\bIcon="([^"]+)"', text))
+        check(
+            bool(referenced) and referenced <= defined,
+            f"{wxs_name} Icon 引用 {sorted(referenced)} 无对应 <Icon> 定义 {sorted(defined)}"
+            "（引用 File Id 会在 light 报 LGHT0094）",
+        )
+        check(
+            "$(var.IconFile)" in text,
+            f"{wxs_name} 的 <Icon> 未用 $(var.IconFile) 取图标路径",
+        )
+    msi_text = MSI_SH.read_text(encoding="utf-8")
+    check(
+        msi_text.count("IconFile=$icon_win") == 3,
+        "package-windows-msi.sh 必须在 v4 两次 build 与 v3 candle 三处都传 -d IconFile",
+    )
+    check(
+        (REPO / "resources" / "windows" / "yeban.ico").is_file(),
+        "resources/windows/yeban.ico 缺失，MSI 图标无源文件",
+    )
+
     if failures:
         for f in failures:
             print(f"[FAIL] {f}", file=sys.stderr)
         return 1
 
-    print("[ok] check_package_scripts_hardening: 语法 3 项 + 合法命名 6 项 + 非法版本拦截 27 项 + 非法 target 拦截 15 项 + deb 端到端构建/control/sha256 + MSI 空格路径引号 全部通过")
+    print("[ok] check_package_scripts_hardening: 语法 3 项 + 合法命名 6 项 + 非法版本拦截 27 项 + 非法 target 拦截 15 项 + deb 端到端构建/control/sha256 + MSI 空格路径引号 + .wxs Icon 配对 全部通过")
     return 0
 
 

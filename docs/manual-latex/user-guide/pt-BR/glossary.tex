@@ -14,12 +14,12 @@
   \item[bounce] Colocar clips de áudio já renderizados em uma faixa de áudio de destino, silenciando automaticamente a faixa de origem no mesmo lote desfazível. 原地并轨.
   \item[master bus] A faixa especial para a qual todas as faixas convergem; não gera arquivo na exportação de stems, mas é nomeada na lista de ignorados. 主总线.
   \item[clip] Um segmento de notas MIDI ou áudio na linha do tempo. 片段.
-  \item[seção] Um trecho da estrutura de arranjo; o modelo é \texttt{SectionV3}. 节。
+  \item[seção] Um trecho da estrutura de arranjo, também chamado marcador de seção / cartão de seção no texto (段落); o modelo é \texttt{SectionV3}. 节。
   \item[piano roll] Um editor de notas MIDI com tempo no eixo horizontal e altura no eixo vertical. 钢琴卷帘.
   \item[nota] Um evento MIDI com altura, velocidade e tempo de início/fim. 音符.
   \item[MIDI] O padrão para representar e trocar eventos de notas e controladores entre instrumentos e software. MIDI.
   \item[CC (Control Change)] Mensagem MIDI de mudança de controle (byte de status \texttt{0xB0}) com número de controlador 0--127 e valor de 7 bits; as lanes CC, o \texttt{on\_cc} do SFZ e o MIDI Learn endereçam o controlador pelo número.
-  \item[MIDI Learn] Vincular um CC recebido ao volume ou ao panorama da faixa selecionada; a vinculação age pelo banco global de CC da sessão, não fica presa a uma faixa, vive no \texttt{settings.json} local e tem limite de 64 entradas.
+  \item[MIDI Learn] Vincular um CC recebido ao volume ou ao panorama da faixa selecionada; a vinculação age entre sessões e projetos, controla a faixa selecionada no momento sem ficar presa a uma faixa, vive no \texttt{settings.json} local e tem limite de 64 entradas.
   \item[velocidade] O valor de intensidade de uma nota. 力度.
   \item[quantização] Ajustar o tempo das notas à grade. 量化.
   \item[swing] Duas escalas diferentes: swing de quantização 0--100\%, 0\% reto, 100\% meia célula atrasado; swing da caixa de ritmos 500--1000‰, 500‰ reto (máximo de interface 700‰). Sem modelos de groove. 摇摆。
@@ -80,7 +80,7 @@
   \item[lane] Uma linha de automação ou do piano roll; distinta de faixa, a linha da área de arranjo. 泳道.
   \item[matriz de disparo de clips] Uma visão Session que dispara clips a partir de uma grade; Tab / F5 alterna. Clip 激发矩阵.
   \item[cena] Uma linha da matriz de disparo de clips; um conjunto de clips disparados juntos; o modelo é \texttt{SceneV3}. 场景.
-  \item[take] Uma versão de clip produzida por uma passada de gravação; o modelo é \texttt{TakeGroup} / \texttt{TakeSegment}. 录制片段。
+  \item[take] Uma versão de clip produzida por uma passada de gravação; o take em si é uma entrada de áudio do pool de clips (\texttt{clip\_pool}), o conjunto de candidatos é \texttt{TakeGroup} e o segmento de renderização é \texttt{TakeSegment}. 录制片段。
   \item[região comp (CompRegion)] Um intervalo de ticks dentro de uma colocação que toca outro take candidato (\texttt{comp\_regions}); o modelo e a renderização existem, mas GUI/MCP/CLI/TUI não oferecem entrada de edição e o pouso da gravação só as preserva sem alterações. 录制片段。
   \item[slot] Uma célula da matriz de disparo de clips, no cruzamento de uma cena com uma faixa. 槽位.
   \item[Máquina do Tempo] Um painel que desenha a cadeia de commits de desfazer como grafo e retorna a qualquer versão. 时光机.

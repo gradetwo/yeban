@@ -154,6 +154,10 @@ pub struct EngineStatsMirror {
     /// ⭐ stage 26：逐边补偿被容量钳掉的帧数。
     pdc_edge_clamped_frames: AtomicU64,
     pdc_clamped_frames: AtomicU64,
+    /// 逐件（lane）PDC 池未武装的组数（含余量源）。
+    lane_pdc_unarmed_groups: AtomicU64,
+    /// 逐件（lane）PDC 被单槽容量钳掉的补齐帧数。
+    lane_pdc_clamped_frames: AtomicU64,
     pdc_processed_blocks: AtomicU64,
     phase_unarmed_nodes: AtomicU64,
     phase_clamped_frames: AtomicU64,
@@ -279,6 +283,8 @@ impl EngineStatsMirror {
             pdc_edge_unarmed_edges: AtomicU64::new(0),
             pdc_edge_clamped_frames: AtomicU64::new(0),
             pdc_clamped_frames: AtomicU64::new(0),
+            lane_pdc_unarmed_groups: AtomicU64::new(0),
+            lane_pdc_clamped_frames: AtomicU64::new(0),
             pdc_processed_blocks: AtomicU64::new(0),
             phase_unarmed_nodes: AtomicU64::new(0),
             phase_clamped_frames: AtomicU64::new(0),
@@ -459,6 +465,10 @@ impl EngineStatsMirror {
             .store(stats.pdc_edge_clamped_frames, Ordering::Relaxed);
         self.pdc_clamped_frames
             .store(stats.pdc_clamped_frames, Ordering::Relaxed);
+        self.lane_pdc_unarmed_groups
+            .store(stats.lane_pdc_unarmed_groups, Ordering::Relaxed);
+        self.lane_pdc_clamped_frames
+            .store(stats.lane_pdc_clamped_frames, Ordering::Relaxed);
         self.pdc_processed_blocks
             .store(stats.pdc_processed_blocks, Ordering::Relaxed);
         self.phase_unarmed_nodes
@@ -638,6 +648,8 @@ impl EngineStatsMirror {
             pdc_edge_unarmed_edges: self.pdc_edge_unarmed_edges.load(Ordering::Relaxed),
             pdc_edge_clamped_frames: self.pdc_edge_clamped_frames.load(Ordering::Relaxed),
             pdc_clamped_frames: self.pdc_clamped_frames.load(Ordering::Relaxed),
+            lane_pdc_unarmed_groups: self.lane_pdc_unarmed_groups.load(Ordering::Relaxed),
+            lane_pdc_clamped_frames: self.lane_pdc_clamped_frames.load(Ordering::Relaxed),
             pdc_processed_blocks: self.pdc_processed_blocks.load(Ordering::Relaxed),
             phase_unarmed_nodes: self.phase_unarmed_nodes.load(Ordering::Relaxed),
             phase_clamped_frames: self.phase_clamped_frames.load(Ordering::Relaxed),

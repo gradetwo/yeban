@@ -14,7 +14,7 @@
 | [`yeban-mcp/`](yeban-mcp/) | Yeban Intent API v2 领域 MCP 服务（库 + stdio 二进制） | `cargo test -p yeban-mcp` |
 | [`yeban-midi/`](yeban-midi/) | SMF 标准 MIDI 文件编解码与 VLQ/chunk 字节级核验 | `cargo test -p yeban-midi` |
 | [`yeban-midi-io/`](yeban-midi-io/) | 物理 MIDI 输入接入（midir 宿主 + 无锁事件环 + 960 PPQ 换算） | `cargo test -p yeban-midi-io` |
-| [`yeban-mix/`](yeban-mix/) | 插入链投影的唯一实现，engine 与 render 共用 | `cargo test -p yeban-mix` |
+| [`yeban-mix/`](yeban-mix/) | 插入链投影的唯一实现（model 级）：设备链 → 各器件参数，engine 与 render 共用 | `cargo test -p yeban-mix` |
 | [`yeban-model/`](yeban-model/) | 权威工程数据模型：960 PPQ、EntityId、BTreeMap AST、Ops Log 与 Commit DAG | `cargo test -p yeban-model` |
 | [`yeban-otcp/`](yeban-otcp/) | [v1] OpenTune Standalone 子进程驱动：离线整 clip 音高校正（OTCP 协议）；只驱动用户自备的 API 分支构建，仓库里不含任何 OpenTune 代码 | `cargo test -p yeban-otcp` |
 | [`yeban-plugin-host/`](yeban-plugin-host/) | 进程内 VST3 乐器宿主一期（扫描／加载／MIDI／渲染／参数／状态；跨进程隔离为 phase 2） | `cargo test -p yeban-plugin-host` |

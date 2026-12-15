@@ -572,10 +572,10 @@ pub fn usage_text() -> String {
                            单独给 = 用法错误
   --slice-threshold-db <db> `--slice-audio` 的 onset 检测**绝对底线** (dBFS, 缺省 -50);
                            单独给 = 用法错误
-  --export-lyrics <path.lrc> 把当前工程的歌词时间轴导出成 LRC (词 + 时间戳):
+  --export-lyrics <path.lrc> 把当前工程的歌词时间轴与已摆放音符音节汇聚导出成 LRC (词 + 时间戳):
                            每行词一个 `[mm:ss.cc]行` 时间戳 (与 Wang 的参照 LRC
                            `winter.lrc` 同一口径: 厘秒四舍五入, `[ti:标题]` /
-                           `[ar:作者]` / `[by:Yeban]` /
+                           `[ar:作者]` (作者非空时) / `[by:Yeban]` /
                            `[offset:0]` 头标签, 无词的工程只出头标签);
                            ⭐ 不开窗口、不建 MCP 会话、不占端口、不碰会话令牌 ⇒ **没有显示器
                            的机器上也能批量导出**; 落盘走**原子**实现 (同目录临时文件 -> rename,
@@ -1120,6 +1120,8 @@ impl Language {
     }
 
     /// 传给 `slint::select_bundled_translation` 的参数：八个目标语言各是
+    /// 其词表目录名，源语言 zh-CN 是 `""`（回到源语言）；首启从未选过
+    /// 词表时不调 select（见 `bundled_source_language_is_noop`）。
     #[must_use]
     pub const fn bundled_selector(self) -> &'static str {
         crate::l9!(self => ""; "en-US"; "fr-FR"; "es-ES"; "pt-BR"; "ja-JP"; "ko-KR"; "ru-RU"; "de-DE")
@@ -4644,8 +4646,8 @@ const SHORTCUTS: [ShortcutRow; 86] = [
     sc!("Shift+Enter → 采纳 AI 建议", Action::AcceptAiSuggestion, PhysicalKey::Enter, Modifiers::shift(), true),
     sc!("[ → 试听主线（定死该侧，重复按不变）", Action::AuditionMain, PhysicalKey::BracketLeft, Modifiers::none(), true),
     sc!("] → 试听 AI 提案分支（定死该侧，重复按不变）", Action::AuditionProposal, PhysicalKey::BracketRight, Modifiers::none(), true),
-    sc!("Cmd/Ctrl+C → 复制音符或片段", Action::CopyClipboard, PhysicalKey::KeyC, Modifiers::command_key(), true),
-    sc!("Cmd/Ctrl+V → 粘贴音符或片段", Action::PasteClipboard, PhysicalKey::KeyV, Modifiers::command_key(), true),
+    sc!("Cmd/Ctrl+C → 复制音符、片段或自动化", Action::CopyClipboard, PhysicalKey::KeyC, Modifiers::command_key(), true),
+    sc!("Cmd/Ctrl+V → 粘贴音符、片段或自动化", Action::PasteClipboard, PhysicalKey::KeyV, Modifiers::command_key(), true),
     sc!("Cmd/Ctrl+X → 剪切音符、片段或自动化", Action::CutClipboard, PhysicalKey::KeyX, Modifiers::command_key(), true),
 ];
 
@@ -6445,9 +6447,21 @@ fn exported_wav_line(
         .project_end_seconds
         .map_or_else(|| "0".to_owned(), |seconds| format!("{seconds:.3}"));
     let durability = exported_wav_durability_suffix(report.durability_warning.as_deref());
+    // T-FIX-2019828 F-01：响度三项进主行（读数复用报告结构体单一定义；
+    // 测不出写明确的 none，⛔ 不造零、不静默省略）。
+    let true_peak = report
+        .true_peak_dbtp
+        .map_or_else(|| "none".to_owned(), |value| format!("{value:.6}"));
+    let integrated = report
+        .integrated_lufs
+        .map_or_else(|| "none".to_owned(), |value| format!("{value:.3}"));
+    let lra = report
+        .loudness_range_lu
+        .map_or_else(|| "none".to_owned(), |value| format!("{value:.2}"));
     format!(
         "exported-wav: path={} bytes={} frames={} sample_rate={} channels={} bits={} digest={} \
-         source={}{sfz}{fallback}{silent} secondsSource={} projectEndSeconds={} overwritten={} from={}{durability}",
+         source={}{sfz}{fallback}{silent} secondsSource={} projectEndSeconds={} overwritten={} from={} \
+         true_peak_dbtp={true_peak} integrated_lufs={integrated} lra_lu={lra}{durability}",
         report.path.display(),
         report.bytes,
         report.frames,

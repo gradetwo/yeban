@@ -18,6 +18,52 @@ pub const UTF8_ENCODING: &str = "utf-8";
 pub const MAPPING_SOURCE: &str =
     "yeban_midi::musicxml_export::project_to_export_score + export_musicxml";
 
+/// `data.unsupported` / `data.unsupportedCounts` 的**完整**键集（22 键）。
+///
+/// 两段来源合并而成（顺序即文档里的分组顺序）：
+///
+/// 1. **映射层跳过 15 键** —— [`project_to_export_score`] 返回的计数字典
+///    （`crates/yeban-midi/src/musicxml_export.rs` 的 `count(&mut counts, "…")`）：
+///    工程级事件落点与轨/片段被跳过的原因。
+/// 2. **写出层降级 7 键** —— `export_musicxml` 的 `report.count_unsupported("…")`：
+///    音符被剔除、拍号记录非法、声部/谱表被归一、同键音符重叠等。
+///
+/// 登记侧（`tools.rs` 的 `yeban_export_musicxml` 摘要）与本常量必须同集；
+/// 判据 `tests/musicxml_export_registry.rs` 直接扫 `yeban-midi` 源码的两个计数
+/// 调用形状做红对照：**新增计数键而未登记 ⇒ 该判据红**。
+pub const UNSUPPORTED_KEYS: [&str; 22] = [
+    // —— 映射层跳过（15）——
+    "tempo-map-at-zero-ignored",
+    "time-signature-map-at-zero-ignored",
+    "track-missing",
+    "master-track-clips-not-exported",
+    "audio-track-not-exported",
+    "muted-placement-skipped",
+    "missing-clip-pool-entry",
+    "loop-not-unrolled",
+    "audio-clip-not-exported",
+    "note-probability-not-exported",
+    "note-ratchet-not-exported",
+    "note-micro-timing-not-exported",
+    "note-slide-not-exported",
+    "note-pitch-bend-not-exported",
+    "note-lyrics-not-exported",
+    // —— 写出层降级（7）——
+    "zero-duration-note",
+    "pitch-out-of-range",
+    "voice-or-staff-normalized",
+    "overlapping-note",
+    "duplicate-part-id",
+    "time-signature-at-zero-ignored",
+    "time-signature-record-invalid",
+];
+
+/// [`UNSUPPORTED_KEYS`] 的只读视图（判据与文档共用，避免两处各写一份）。
+#[must_use]
+pub const fn unsupported_keys() -> &'static [&'static str] {
+    &UNSUPPORTED_KEYS
+}
+
 /// 一次 `yeban_export_musicxml` 的规划产物（`plan` 编文本；`apply` 依 `land_path` 内联回传或落盘）。
 #[derive(Debug)]
 pub struct MusicXmlExportArtifact {

@@ -14,14 +14,14 @@
   \item[原地并轨（bounce）] 将已渲染好的音频片段放置到目标音频轨，并在同一批可撤销操作里自动静音源轨道。
   \item[主总线（master bus）] 所有轨道汇总输出的特殊轨；分轨导出时不出文件，但会在跳过清单里点名。
   \item[片段（clip）] 时间轴上的一段 MIDI 音符或音频。
-  \item[节（section）] 编曲结构的一段；模型为 \texttt{SectionV3}。
+  \item[节（section）] 编曲结构的一段，正文也称「段落」（段落标记/段落卡）；模型为 \texttt{SectionV3}。
   \item[场景（scene）] 一组可一键激发的片段组合；模型为 \texttt{SceneV3}。
-  \item[录制片段（take）] 一次录制产出的片段版本；模型为 \texttt{TakeGroup} / \texttt{TakeSegment}。
+  \item[录制片段（take）] 一次录制产出的片段版本，本体是片段池（\texttt{clip\_pool}）音频条目；候选集合为 \texttt{TakeGroup}、渲染分段为 \texttt{TakeSegment}。
   \item[comp 激活区间（CompRegion）] 摆放内一段改播另一条候选 take 的 tick 区间（\texttt{comp\_regions}）；模型与渲染存在，但 GUI/MCP/CLI/TUI 均无编辑入口，录音落地只原样保留。comp 激活区间 CompRegion。
   \item[钢琴卷帘（piano roll）] 以时间为横轴、音高为纵轴的 MIDI 音符编辑器。
   \item[MIDI] 一种数字乐器接口标准，传输音符、力度与控制器数据；片段里的音符就是 MIDI 事件。
   \item[CC（Control Change）] MIDI 控制变化消息（状态字节 \texttt{0xB0}），带控制器号 0--127 与 7 位值；本产品的 CC 泳道、SFZ 的 \texttt{on\_cc} 与 MIDI 学习都按控制器号寻址。
-  \item[MIDI 学习（MIDI Learn）] 把收到的 CC 绑到选中轨音量或声相的功能；绑定按会话级全局 CC bank 生效，不锁定轨道，存本机 \texttt{settings.json}，上限 64 条。
+  \item[MIDI 学习（MIDI Learn）] 把收到的 CC 绑到选中轨音量或声相的功能；绑定跨会话、跨工程生效，驱动当前选中轨、不锁定轨道，存本机 \texttt{settings.json}，上限 64 条。
   \item[音符（note）] 卷帘里的一条 MIDI 事件，含音高、力度、起止时间。
   \item[力度（velocity）] 音符的强弱值。
   \item[网格（grid）] 时间轴上的等距刻度线（1/1 至 1/64 七档，缺省 1/16）；量化与吸附都以网格为基准。
@@ -33,7 +33,7 @@
   \item[播放标记（playback marker）] 时间轴上的定位点，在走带栏右侧添加/跳转/改名/删除，随工程保存；不同于段落标记与 punch 打点。
   \item[走带栏（transport bar）] 顶部的播放/暂停、停止、归零、循环、节拍器与速度控制条。
   \item[循环（cycle / loop）] 在指定区间反复播放；快捷键 C。
-  \item[打点入 / 打点出（punch-in / punch-out）] 走带栏的打点区间：到 punch-in 点开始录音，到 punch-out 点停止；模型字段为 \texttt{punch\_in\_tick}（\texttt{Option}，未设打点时该键缺省）；GUI 侧另以 -1 表示未设。
+  \item[打点录音（punch-in / punch-out）] 只录走带栏打点区间的录音：到打点入（punch-in）点开始录音，到打点出（punch-out）点停止；模型字段为 \texttt{punch\_in\_tick}（\texttt{Option}，未设打点时该键缺省）；GUI 侧另以 -1 表示未设。
   \item[节拍器与预备拍（metronome / count-in）] 节拍器是播放中持续的节拍（Cmd/Ctrl+Alt+N 开关），预备拍是录音前的计数，不是开关，而是 0/1/2 小节三档循环（Cmd/Ctrl+Alt+D；动作名沿用 \texttt{ToggleCountIn}，实际行为是循环而非开关）；两者分开控制。
   \item[速度（tempo）] 以 BPM 表示的播放速度。
   \item[速度图（tempo map）] 按 tick 记录速度切换的表：tick 0 用工程基准 BPM，tick $>0$ 的切换点从该 tick 起换速度（\texttt{tempo\_map}）。速度图 Tempo map。
@@ -104,8 +104,8 @@
   \item[触发（trigger）] 启动一个 region 或鼓声部的 MIDI 事件；SFZ 的 \texttt{trigger} 可取 \texttt{attack}、\texttt{release}、\texttt{release\_key}、\texttt{first}、\texttt{legato}。
   \item[截断（choke）] 一个声部让另一个声部停止的规则，例如闭镲截断开镲；夜半鼓机只有这一组截断。
   \item[一次性采样（one-shot）] 从开头播放到结尾并忽略 note-off 的采样；对应 SFZ 的 \texttt{loop\_mode=one\_shot}。
-  \item[TUI] 终端用户界面入口。
-  \item[CLI] 命令行入口，如 \texttt{yeban-app --open X.yeban --export-stems stems/}。
+  \item[终端界面（TUI）] 终端用户界面入口。
+  \item[命令行接口（CLI）] 命令行入口，如 \texttt{yeban-app --open X.yeban --export-stems stems/}。
   \item[MCP] 模型上下文协议入口，夜半对外提供 \texttt{yeban_*} 工具集。
   \item[ULID] 实体的可排序唯一身份表示。
   \item[帮助主题（help topic）] 帮助主题锚点，用英文小写连字符命名；多数主题目前仅在应用外提供，应用内暂未提供。
@@ -134,7 +134,6 @@
   \item[SFZ 采样器] 按 SFZ 描述文件加载采样库的乐器；用户音源包 id 带 \texttt{user:} 前缀，内置包不可删。
   \item[鼓机生成（drum generator）] 把选中的音符按鼓机模式重排的编辑命令（「编辑 $\to$ 鼓机」）；本版不提供音阶/和弦批量生成。
   \item[录音准备（record arm）] 轨道头上带 R 的武装按钮，红色表示该音频轨会接收录音；一次点按是一条可撤销编辑。
-  \item[打点录音（punch in/out）] 只录打点区间的录音：到 punch-in 起录、到 punch-out 停录；punch-in-ticks 为 -1 表示未设打点。
   \item[调制（modulation）] 合成器的全局 LFO 调制（\texttt{lfo\_wave} / \texttt{lfo\_rate\_hz} / \texttt{lfo\_depth} / \texttt{lfo\_target}，目标 Pitch、Amplitude、Cutoff）；界面上没有专门旋钮，只能经工程 JSON 或预设设置。
   \item[辅助发送（aux send）] 通道条上把信号按增益送到辅助/返回总线的发送量，常用于共享混响等效果。
   \item[响度表（LUFS loudness meter）] 主控区按 LUFS 显示整体响度的表；导出回执里的响度读数与之同量纲。

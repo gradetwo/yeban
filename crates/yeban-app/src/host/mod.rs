@@ -1,6 +1,6 @@
 //! 投影结果 + 电平读数 → Slint `MainWindow` 的**单向注入**（本文件是唯一的注入实现）。
 
-use crate::ui::{EqTrackData, RulerTick, TimelineBlockData, TrackData};
+use crate::ui::{EqTrackData, RulerTick, StripParamsData, TimelineBlockData, TrackData};
 use slint::ComponentHandle as _;
 use slint::Model as _;
 use std::cell::{Cell, RefCell};
@@ -1100,6 +1100,15 @@ pub fn apply_view_domains(
     scroll_x: f32,
     domains: ProjectionDirtyDomains,
 ) {
+    // T-FIX-2019795 F1/F2：滑块值域随内容跨度/窗宽刷新（适配档为 0%），
+    // 工程载入、内容增删、窗宽变化后拇指与百分比仍与实际缩放一致。
+    refresh_zoom_h_domain(
+        ui,
+        crate::bridge::fit_ticks_per_pixel_for_span(
+            view.content_end_tick(),
+            slint::ComponentHandle::window(ui).size().width,
+        ),
+    );
     if domains.contains(ProjectionDirtyDomains::TRANSPORT) {
         // T-FIX-2016749：标题口径见 `window_title_for_projection`——已有落点
         // 时取文件 stem，否则另存为/打开后下一次投影就把标题刷回工程标题。
@@ -1228,6 +1237,15 @@ pub fn apply_view_domains(
             |track| track.solo,
             |model| ui.set_track_solos(model),
         );
+        let next_strip_params = view_to_strip_params(view);
+        if !update_model_in_place(
+            &ui.get_track_strip_params(),
+            &next_strip_params,
+            |c, v| c == v,
+            Clone::clone,
+        ) {
+            ui.set_track_strip_params(ModelRc::new(VecModel::from(next_strip_params)));
+        }
         let next_eq_rows = view_to_eq_rows(view);
         if !update_model_in_place(
             &ui.get_track_eq_rows(),
@@ -2310,6 +2328,7 @@ pub use project_io::new_project_archive;
 pub use project_io::new_project_archive_with_clock;
 pub use project_io::new_project_target;
 pub use project_io::open_dropped_project;
+pub use project_io::open_forwarded_project;
 pub use project_io::open_startup_chooser;
 pub use project_io::overwrite_new_project_file;
 #[cfg(any(test, feature = "test-support"))]
@@ -2318,6 +2337,7 @@ pub use project_io::poll_startup_demo_scan_for_test;
 pub use project_io::poll_startup_template_scan_for_test;
 pub use project_io::recovery_history_status;
 pub use project_io::refresh_save_status_after_edit;
+pub use project_io::remember_startup_open_state;
 pub use project_io::report_export_success;
 pub use project_io::report_midi_export_progress;
 pub use project_io::report_module_failure;
@@ -2420,6 +2440,7 @@ pub use exports_library::wait_for_pending_export;
 pub use exports_library::wait_for_pending_load_sfz;
 pub use exports_library::wait_for_pending_midi_in;
 pub use exports_library::wav_export_in_flight;
+pub use exports_library::wire_beat_import;
 pub use exports_library::wire_drum_gen_dialog;
 pub use exports_library::wire_humanize_dialog;
 pub use exports_library::wire_module_actions;
@@ -2441,6 +2462,7 @@ pub use exports_library::wire_vst3_catalog;
 pub use exports_library::zoom_fit_track_height_percent;
 pub use exports_library::zoom_h_fraction;
 pub use exports_library::zoom_h_ticks_per_pixel;
+pub use exports_library::zoom_scroll_anchored_at_playhead;
 pub use exports_library::zoom_v_fraction;
 pub use exports_library::zoom_v_percent;
 #[allow(unused_imports)]
@@ -2487,6 +2509,7 @@ pub use roll_editing::arr_snap_ticks_from_ui;
 pub use roll_editing::automation_clipboard_has_content;
 pub use roll_editing::build_main_window;
 pub use roll_editing::build_main_window_with_console_tab;
+pub use roll_editing::bundled_source_language_is_noop;
 pub use roll_editing::cancel_clip_drag;
 pub use roll_editing::cancel_clip_fade_drag;
 pub use roll_editing::cancel_clip_trim;
@@ -2599,6 +2622,7 @@ pub use roll_editing::snapshot_window_layout;
 pub use roll_editing::split_ops_for;
 pub use roll_editing::stems_output_dir;
 pub use roll_editing::stems_project_path;
+pub use roll_editing::sync_selected_track_has_automation;
 pub use roll_editing::toggle_track_polarity_ops_for;
 pub use roll_editing::toggle_track_switch_ops_for;
 pub use roll_editing::velocity_drag_ops_for;

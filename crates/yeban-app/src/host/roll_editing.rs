@@ -5336,6 +5336,21 @@ pub fn automation_clipboard_has_content() -> bool {
     })
 }
 
+/// 同步「选中轨是否有可复制的自动化点」进界面（T-FIX-2019831）：编辑菜单
+/// 复制/剪切的自动化回落可用态与标题档位只读该位；判据与复制载荷共用
+/// [`yeban_model::automation_clipboard::track_has_automation_points`]，不另写
+/// 一份条件。心跳每跳调用，值变才写（不破坏空闲不重绘）。
+pub fn sync_selected_track_has_automation(ui: &MainWindow, project: &yeban_model::YebanProjectV1) {
+    let has = selected_track_id(ui)
+        .and_then(|s| s.parse::<yeban_model::EntityId>().ok())
+        .is_some_and(|track_id| {
+            yeban_model::automation_clipboard::track_has_automation_points(project, track_id)
+        });
+    if ui.get_selected_track_has_automation() != has {
+        ui.set_selected_track_has_automation(has);
+    }
+}
+
 /// 复制选中轨的全部自动化泳道点集到自动化剪贴板；返回复制点数（`0` = 选中轨
 /// 不存在 / 是主总线轨 / 没有任何带点的泳道）。复制即清空音符/片段剪贴板
 /// （三类剪贴板互斥，见 `paste_route`）。
@@ -7431,7 +7446,12 @@ pub(super) fn commit_clip_gain(
     action: &str,
 ) -> bool {
     if !new.is_finite() {
-        update_toast(ui, format!("[编曲] {action}失败：目标增益不是有限数值"));
+        super::project_io::refuse_module_action(
+            ui,
+            "clip-gain",
+            "clip-gain-not-finite",
+            &format!("[编曲] {action}失败：目标增益不是有限数值"),
+        );
         return false;
     }
     let op = yeban_model::ops::Op::SetClipGain {
@@ -7439,11 +7459,15 @@ pub(super) fn commit_clip_gain(
         old_gain_db: old,
         new_gain_db: new,
     };
-    if port
-        .commit_ops(now_ms(), "set clip gain", vec![op])
-        .is_err()
-    {
-        report_rejected(ui, action);
+    // T-FIX-2019783 F3：提交失败（片段身份在菜单打开后被重绘/替换、模型拒收）
+    // 必须把模型原样原因写进提示与底部回执，⛔ 不再退化成「没做成」。
+    if let Err(error) = port.commit_ops(now_ms(), "set clip gain", vec![op]) {
+        super::project_io::refuse_module_action(
+            ui,
+            "clip-gain",
+            "clip-gain-apply",
+            &format!("[编曲] {action}失败：{error}"),
+        );
         return false;
     }
     refresh_undo_window(ui, port, true);
@@ -7453,13 +7477,23 @@ pub(super) fn commit_clip_gain(
 /// 「峰值归一化（-1 dB）」：按片段峰值把增益调到 -1.0 dBFS，不改音频本体。
 pub(super) fn clip_menu_normalize_peak(ui: &MainWindow, port: &Rc<UndoPort>) {
     let Some(selected_res) = port.with_project(|project| selected_audio_clip(project, ui)) else {
-        update_toast(ui, "[编曲] 峰值归一化失败：没有打开的工程");
+        super::project_io::refuse_module_action(
+            ui,
+            "normalize-peak",
+            "no-active-project",
+            "[编曲] 峰值归一化失败：没有打开的工程",
+        );
         return;
     };
     let (clip_id, old_gain_db, asset, source_start_samples, source_frames) = match selected_res {
         Ok(values) => values,
         Err(message) => {
-            update_toast(ui, &message);
+            super::project_io::refuse_module_action(
+                ui,
+                "normalize-peak",
+                "clip-target-unusable",
+                &message,
+            );
             return;
         }
     };
@@ -7467,18 +7501,31 @@ pub(super) fn clip_menu_normalize_peak(ui: &MainWindow, port: &Rc<UndoPort>) {
     // 峰值——裁切片段窗口外更响的瞬态不参与，窗口峰值才能落到 -1.0 dBFS。
     let Some(peak) = crate::waveform_cache::span_peak(&asset, source_start_samples, source_frames)
     else {
-        update_toast(
+        super::project_io::refuse_module_action(
             ui,
+            "normalize-peak",
+            "peak-unmeasured",
             "[编曲] 峰值归一化失败：该片段的波形尚未测出（资产缺失或未分析）",
         );
         return;
     };
     if !peak.is_finite() || peak <= 0.0 {
-        update_toast(ui, "[编曲] 峰值归一化失败：该片段是静默源（峰值 0）");
+        // 静默源（峰值 0）是**响亮拒收**：GUI 必须能走到这里（导入后即有片段）。
+        super::project_io::refuse_module_action(
+            ui,
+            "normalize-peak",
+            "silent-source",
+            "[编曲] 峰值归一化失败：该片段是静默源（峰值 0）",
+        );
         return;
     }
-    let Some(new_gain_db) = normalized_gain_db_for_peak(peak, old_gain_db) else {
-        update_toast(ui, "[编曲] 峰值归一化失败：峰值不是有限正数");
+    let Some(new_gain_db) = normalized_gain_db_for_peak(peak) else {
+        super::project_io::refuse_module_action(
+            ui,
+            "normalize-peak",
+            "peak-not-finite",
+            "[编曲] 峰值归一化失败：峰值不是有限正数",
+        );
         return;
     };
     if commit_clip_gain(ui, port, clip_id, old_gain_db, new_gain_db, "峰值归一化") {
@@ -7512,18 +7559,28 @@ pub(super) fn clip_menu_set_gain(
         };
         Ok((placement.clip_id, *gain_db))
     }) else {
-        update_toast(ui, "[编曲] 设置增益失败：没有打开的工程");
+        super::project_io::refuse_module_action(
+            ui,
+            "clip-gain",
+            "no-active-project",
+            "[编曲] 设置增益失败：没有打开的工程",
+        );
         return;
     };
     let (clip_id, old_gain_db) = match resolved {
         Ok(v) => v,
         Err(msg) => {
-            update_toast(ui, msg);
+            super::project_io::refuse_module_action(ui, "clip-gain", "clip-target-unusable", msg);
             return;
         }
     };
     let Some(new_gain_db) = parse_clip_gain_db(gain_text) else {
-        update_toast(ui, "[编曲] 设置增益失败：请输入有限数值（dB）");
+        super::project_io::refuse_module_action(
+            ui,
+            "clip-gain",
+            "gain-not-finite",
+            "[编曲] 设置增益失败：请输入有限数值（dB）",
+        );
         return;
     };
     if commit_clip_gain(ui, port, clip_id, old_gain_db, new_gain_db, "设置增益") {
@@ -8614,9 +8671,27 @@ pub fn language_reselect_needed(
     current != target || bundled_selected != Some(target)
 }
 
+/// 目标是源语言（zh-CN）且从未选过词表时，界面本就处于源语言，
+/// 无需也不得调 `slint::select_bundled_translation("")`（纯函数，判据钉死）：
+/// 未编入 bundled translations 的构建形态下这次无意义调用恒失败，
+/// 首启默认中文会误报「界面语言切换失败（zh-CN）：There are no bundled
+/// translations…」假警告（T-FIX-2019798 F-08）。已选过目标语言再切回
+/// 中文不走此路，仍真调 `select("")` 回到源语言，真失败仍响亮。
+#[must_use]
+pub fn bundled_source_language_is_noop(
+    target: crate::cli::Language,
+    bundled_selected: Option<crate::cli::Language>,
+) -> bool {
+    target == crate::cli::Language::ZhCn && bundled_selected.is_none()
+}
+
 /// 选词表并记账；失败响亮打 stderr 并返回 `false`（默认不能静默：
 /// 此前失败整段跳过，勾选/界面/已存选择三方不一致且无任何提示）。
 pub(super) fn select_bundled_language(lang: crate::cli::Language) -> bool {
+    if bundled_source_language_is_noop(lang, bundled_selected_language()) {
+        BUNDLED_SELECTED.store(lang.index() as u8, std::sync::atomic::Ordering::Relaxed);
+        return true;
+    }
     match slint::select_bundled_translation(lang.bundled_selector()) {
         Ok(()) => {
             BUNDLED_SELECTED.store(lang.index() as u8, std::sync::atomic::Ordering::Relaxed);
@@ -9726,6 +9801,49 @@ mod t2019394_tests {
             body.find("clip_delete_ops_for_many").unwrap()
                 < body.find("clipboard_cut_automation").unwrap(),
             "Action 版也先剪片段再回落自动化"
+        );
+    }
+}
+
+#[cfg(test)]
+mod t2019831_tests {
+    /// T-FIX-2019831：编辑菜单复制/剪切必须够得着自动化回落——无音符/片段
+    /// 选区且选中轨有自动化点时可用、标题为自动化档；标题档序与复制派发
+    /// 同序（音符 > 片段 > 自动化），不许标题承诺自动化却实际复制片段。
+    #[test]
+    fn edit_menu_copy_cut_reach_automation_fallback() {
+        let app = include_str!("../../ui/app.slint");
+        assert!(
+            app.contains("in-out property <bool> selected-track-has-automation: false;"),
+            "菜单自动化回落状态位应在场"
+        );
+        for (command, automation_title, clip_title) in [
+            ("edit-copy", "复制自动化 ({0}+C)", "复制片段 ({0}+C)"),
+            ("edit-cut", "剪切自动化 ({0}+X)", "剪切片段 ({0}+X)"),
+        ] {
+            let at = app
+                .find(&format!("root.command-execute(\"{command}\")"))
+                .expect("编辑菜单项应在场");
+            let block = &app[app[..at].rfind("MenuItem {").unwrap()..at];
+            assert!(
+                block.contains("|| root.selected-track-has-automation;"),
+                "{command} enabled 必须追加选中轨自动化条件"
+            );
+            let clip = block.find(clip_title).expect("片段档标题");
+            let automation = block.find(automation_title).expect("自动化档标题");
+            assert!(
+                clip < automation,
+                "{command} 标题档序必须与派发同序：片段档在自动化档之前"
+            );
+        }
+        let host = include_str!("roll_editing.rs");
+        assert!(
+            host.contains("pub fn sync_selected_track_has_automation("),
+            "状态位同步只定义一处"
+        );
+        assert!(
+            host.contains("track_has_automation_points(project, track_id)"),
+            "同步判据必须复用模型单一定义"
         );
     }
 }

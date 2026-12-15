@@ -8,7 +8,7 @@
 
 以下四条是汇聚落地前的问题陈述，现已全部修复（`e4833cc7f`），仅留作历史记录：
 
-1. `--export-lyrics` 曾只读工程歌词时间轴 `YebanProjectV1::lyrics`——现改走 `lyrics_to_lrc_converged`（`lyrics_export.rs:104`）。
+1. `--export-lyrics` 曾只读工程歌词时间轴 `YebanProjectV1::lyrics`——现改走 `lyrics_to_lrc_converged`（`lyrics_export.rs` 的 `export_lyrics`）。
 2. `MidiNote::syllable` 曾不汇聚——现由 `converged_lyric_lines` 收集已摆放音符的音节。
 3. 只用音节写词的工程曾导出 `lines=0`——现能导完整歌词（模块文档原话：“只用音节写词的工程也能导完整歌词，不再是 `lines=0`”）。
 4. 完整歌词曾导不出来——见第 3 条。
@@ -54,7 +54,7 @@
    片段缺失时跳过该摆放。
    合法工程不会出现片段缺失。
 6. 片段内每个音符按 `ClipPlacement::note_copies_limited` 展开。
-   物化上限 `MAX_MATERIALIZED_NOTE_COPIES = 65_536`（`loop_plan.rs:35`）；超限响亮报 `LoopExpansionTooLarge`。无界版 `note_copies`（`loop_plan.rs:111`）存在，但汇聚不调它。
+   物化上限 `MAX_MATERIALIZED_NOTE_COPIES = 65_536`（`loop_plan.rs`）；超限响亮报 `LoopExpansionTooLarge`。无界版 `note_copies`（`loop_plan.rs`）存在，但汇聚不调它。
    循环摆放的重复遍次各自产生一次出现。
    每次出现的绝对 tick 是 `placement.start_tick + copy_start_tick`。
    计算用饱和加法。
@@ -107,7 +107,7 @@
 ### 2.6 输出格式不变的承诺
 
 1. LRC 格式不变。
-   头标签仍是 `[ti:]`、`[ar:]`、`[by:Yeban]`、`[offset:0]`。
+   头标签仍是 `[ti:]`、作者非空时的 `[ar:]`（作者为空时省略）、`[by:Yeban]`、`[offset:0]`。
    给出总时长时才写 `[length:]`。
    行格式仍是 `[mm:ss.cc]文本`。
 2. `--export-lyrics` 开关不变。
@@ -127,8 +127,8 @@
 | :--- | :--- |
 | `crates/yeban-model/src/lyrics.rs` | 新增 `LYRIC_LINE_GAP_TICKS`、`converged_lyric_lines`、`lyrics_to_lrc_converged`；`lyrics_to_lrc` 与汇聚导出共用同一份 LRC 渲染 |
 | `crates/yeban-app/src/lyrics_export.rs` | `export_lyrics` 改走汇聚导出；回执 `lines` 取汇聚行数 |
-| `crates/yeban-model/tests/lyrics.rs` | 模型层判据：仅音节、两者并存且同 tick 时间轴优先、空音节不产生行、间隔断行 |
-| `crates/yeban-app/tests/lyrics_export.rs` | 端到端判据：仅音节工程导出完整歌词、两者并存、空音节不产生空行 |
+| `crates/yeban-app/tests/cli_contract.rs` | 判据 `export_lyrics_help_and_header_never_claim_a_length_tag`：帮助串与产物头标签口径（不宣称 `[length:]`） |
+| （无专用判据） | 汇聚行为本身（仅音节、两者并存且同 tick 时间轴优先、空音节不产生行、间隔断行）目前无专用判据，待另行派单补齐 |
 
 ## 4. 不做事项
 

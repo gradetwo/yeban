@@ -1,3 +1,4 @@
+// @ui-declaration-guard: CLI 契约判据，断言真二进制的退出码与输出文本，非 UI 控件判据。
 //! `yeban-app` 命令行面的**真二进制**端到端判据。
 
 #![allow(unused)]
@@ -1658,6 +1659,14 @@ fn export_wav_runs_on_the_windowless_path_from_the_real_binary() {
         Some("384000"),
         "帧数必须与请求的 8 秒一致: {line}"
     );
+    // T-FIX-2019828 F-01：exported-wav 主行必须带响度三项（数值或明确 none）。
+    for key in ["true_peak_dbtp", "integrated_lufs", "lra_lu"] {
+        let value = field(line, key).unwrap_or_else(|| panic!("主行必须含 {key}=: {line}"));
+        assert!(
+            value == "none" || value.parse::<f64>().is_ok(),
+            "{key} 必须是数值或 none: {line}"
+        );
+    }
 
     let (frames, sample_rate, channels, bits, is_float) = read_wav_shape(&target);
     assert_eq!(sample_rate, 48_000, "采样率");
@@ -2936,4 +2945,59 @@ fn export_lyrics_help_and_header_never_claim_a_length_tag() {
         !lrc.contains(claim),
         "产物里不得出现 {claim}…] 头标签（导出不传总时长）:\n{lrc}"
     );
+}
+
+/// 判据（T-FIX-2019743，T-FIX-2019785 改行为判据）：复制/剪切/粘贴三条
+/// 登记文案与命令面板标题都必须含「自动化」——三类剪贴板互斥、
+/// Cmd+C/V/X 都作用于自动化，文案只写音符/片段会让命令面板搜
+/// 「自动化」漏掉这三条。面板标题经活 UI 的 accessible-label 断言
+/// （`command-palette-<id>`），不读 .slint 源码字串。
+#[test]
+fn copy_cut_paste_labels_name_automation() {
+    use yeban_app::bridge::ViewState;
+    use yeban_app::cli::{Language, shortcut_rows};
+    use yeban_app::host;
+    use yeban_app::input::Action;
+    use yeban_app::scene::DemoScene;
+    use yeban_ui_test_port::render::LivePort;
+    use yeban_ui_test_port::{Permission, Size, find_by_accessible_id, node_from_handle};
+    for action in [
+        Action::CopyClipboard,
+        Action::CutClipboard,
+        Action::PasteClipboard,
+    ] {
+        let row = shortcut_rows()
+            .iter()
+            .find(|row| row.action == action)
+            .expect("快捷键表必须有复制/剪切/粘贴行");
+        assert!(
+            row.label.contains("自动化"),
+            "登记文案必须含「自动化」: {}",
+            row.label
+        );
+    }
+    let project = yeban_model::samples::filled_project();
+    let view = ViewState::from_project(&project).expect("filled_project 必须能投影");
+    let scene = DemoScene::from_view(&view);
+    let size = Size::new(scene.viewport_width, scene.viewport_height);
+    let port = LivePort::new(size, Permission::Interactive, None, || {
+        host::build_main_window(&view, &scene)
+    })
+    .expect("Tier-1 平台 + 主窗口");
+    let ui = port.ui();
+    host::apply_language(ui, Language::ZhCn);
+    ui.set_show_cmd_palette(true);
+    port.window().capture().expect("渲染命令面板一帧");
+    for id in ["edit-copy", "edit-cut", "edit-paste"] {
+        let handle = find_by_accessible_id(ui, &format!("command-palette-{id}"))
+            .expect("命令面板必须有 edit-copy/edit-cut/edit-paste 条目");
+        let node = node_from_handle(&handle)
+            .expect("命令面板条目节点")
+            .expect("命令面板条目语义 ID");
+        assert!(
+            node.label.contains("自动化"),
+            "命令面板 {id} 标题必须含「自动化」: {}",
+            node.label
+        );
+    }
 }

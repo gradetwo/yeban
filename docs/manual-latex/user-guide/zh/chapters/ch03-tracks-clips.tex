@@ -36,7 +36,7 @@
 
 「删除当前选中轨道」从菜单移除选中的轨。
 
-歌词不是第四种轨道：工程级「歌词时间线（Lyrics timeline）」见第~\ref{ch:export-sharing}~章同名小节，它不参与混音与路由。
+歌词不是第四种轨道：工程级「歌词时间轴（lyrics timeline）」见第~\ref{ch:export-sharing}~章同名小节，它不参与混音与路由。
 
 \subsection{轨道头}
 
@@ -45,7 +45,7 @@
 
 录音准备（Arm）只对音频轨有效：轨道头里，静音/独奏右侧、音量读数左侧是一小块 Arm 按钮，按钮上恒有 \texttt{R}，武装态以红色背景表示，表示这条音频轨会接收录音；再点一下取消。一次点按是一条可撤销的编辑，随工程落盘；MIDI 轨与辅助轨的同一位置不改变任何状态。Arm 没有自己的快捷键：单独按 \texttt{R} 是走带栏的录音键（起录/停录），不是这个按钮。
 
-声像\index{声像 (pan)}在编曲轨道头里：轨道头「P」加声像读数，左右拖拽调节，双击归中（arrangement.slint:2025-2068）。读数是 \texttt{PAN C}、\texttt{PAN L50}、\texttt{PAN R50} 一类，\texttt{C} 是居中，\texttt{L}/\texttt{R} 是左/右，数字是偏离中心的百分比（0--100，由工程的千分位声像值换算，pan_display bridge.rs）。约 36 像素走完整量程，到端点会夹住（MIXER_PAN_TRAVEL_PX=36.0 host/tracks_mixer.rs）；松手才作为一次可撤销的编辑提交。混音台通道条（第~\ref{ch:mixer-overview}~章）同样显示 PAN 读数（mixer_console.slint:357），读数同时是无障碍滑块，可直接设 -100 到 100；通道条声像区的可点击/拖动区域（hit area）按下会选中该轨，也可左右拖动声像、双击归中（mixer_console.slint:773-792）。
+声像\index{声像 (pan)}在编曲轨道头里：轨道头「P」加声像读数，左右拖拽调节，双击归中（arrangement.slint:2085-2135）。读数是 \texttt{PAN C}、\texttt{PAN L50}、\texttt{PAN R50} 一类，\texttt{C} 是居中，\texttt{L}/\texttt{R} 是左/右，数字是偏离中心的百分比（0--100，由工程的千分位声像值换算，pan_display bridge.rs）。约 36 像素走完整量程，到端点会夹住（MIXER_PAN_TRAVEL_PX=36.0 host/tracks_mixer.rs）；松手才作为一次可撤销的编辑提交。混音台通道条（第~\ref{ch:mixer-overview}~章）同样显示 PAN 读数（mixer_console.slint:357），读数同时是无障碍滑块，可直接设 -100 到 100；通道条声像区的可点击/拖动区域（hit area）按下会选中该轨，也可左右拖动声像、双击归中（mixer_console.slint:773-792）。
 
 轨道头的最左缘还有一条 3.5px 宽的色条（选中时 5px），用这条轨道的工程色；它就是下面要讲的「轨道色标」。
 
@@ -86,7 +86,7 @@
 
 轨道头左缘的竖条是轨道身份色、不按类型着色；类型信息来自一颗文本徽标：有第一插入槽时显示其音色或效果名（\texttt{insert1}），该槽为空时显示轨道类型文本（\texttt{midi} / \texttt{audio} / \texttt{aux-return}），末尾带「[v]」，点击徽标打开音色/效果选择菜单（\texttt{crates/yeban-app/ui/arrangement.slint:1832}）。没有另配图标字形。
 
-场景、段落与主控的色标同源同纪律（只读显示、同一种颜色字符串写法）：段落色标画在编曲区的段落条上（\texttt{section-\{i\}-color-swatch}，\texttt{arrangement.slint:817}），场景色标在 Session 视图的场景行（\texttt{scene-\{i\}-color-swatch}，\texttt{crates/yeban-app/ui/workspace/session\_view.slint:187}），主控色标在混音台主控条（\texttt{mixer-master-color-swatch}，\texttt{crates/yeban-app/ui/console/mixer\_console.slint:854}）；写入同样只经 MCP：段落、场景走 \texttt{setSection} / \texttt{setScene} 载荷的 \texttt{color} 字段（\texttt{notes.rs}），主控改色走 \texttt{setTrackColor}（主控轨的 \texttt{color} 字段）；界面不可改。
+场景、段落与主控的色标同源同纪律（只读显示、同一种颜色字符串写法）：段落色标画在编曲区的段落条上（\texttt{section-\{i\}-color-swatch}，\texttt{arrangement.slint:826}），场景色标在 Session 视图的场景行（\texttt{scene-\{i\}-color-swatch}，\texttt{crates/yeban-app/ui/workspace/session\_view.slint:187}），主控色标在混音台主控条（\texttt{mixer-master-color-swatch}，\texttt{crates/yeban-app/ui/console/mixer\_console.slint:854}）；写入同样只经 MCP：段落、场景走 \texttt{setSection} / \texttt{setScene} 载荷的 \texttt{color} 字段（\texttt{notes.rs}），主控改色走 \texttt{setTrackColor}（主控轨的 \texttt{color} 字段）；界面不可改。
 
 经 MCP 写段落色（\texttt{setSection} 的 \texttt{color}）时，合法写法是可选的 \texttt{\#} 加 3 位或 6 位十六进制数字；空串与非法写法会被响亮拒绝、整笔不写入，不会静默存下再在显示时回退 \texttt{\#2C3A63}。清除颜色传 \texttt{null}。
 
@@ -117,7 +117,7 @@
 
 \subsection{音频片段的波形显示与缩放}
 
-音频片段在编曲区里画的是真实峰值柱：每根柱子的高度是该时间段内采样绝对值的最大值（$|sample|$），中间那条横线是 0 dB 基线。资产尚未分析、资产不在会话池或解码失败时，片段里不画假波形，只留 0 dB 基线并标「波形待分析 · 示意」——它不是静音的意思；片段太窄（不到 88 px）时连这句标注也不显示，以免半截文字误导。
+音频片段在编曲区里画的是真实峰值柱：每根柱子的高度是该时间段内采样绝对值的最大值（$|sample|$），中间那条横线是 0 dB 基线。资产尚未分析、资产不在会话池或解码失败时，片段里不画假波形，只留 0 dB 基线并标「波形待分析 · 示意」——它不是静音的意思；片段太窄（不到 88 px）时连这句标注也不显示，以免半截文字误导。注意这里的波形柱高是线性幅度，与第~\ref{ch:mixer-overview}~章电平柱高不同：那里是 $-120$--$0$ dBFS 的 dB 域线性映射。
 
 波形柱数按片段的像素宽度取：约每 3 px 一根，夹在 8 到 200 根之间；横向缩放改变的是柱数与取样区间，不改变资产内容。每份资产保留多分辨率 min/max 峰值金字塔；显示时按当前可见帧窗选择一层并投影为最多 200 个节点；柱数封顶 200，放大后柱子变宽、不会继续细分，也没有 1:1 的细节级。
 
@@ -126,11 +126,11 @@
 \begin{itemize}
   \item \textbf{移动}：拖动片段改位置；拖左右边缘改长度。
   \item \textbf{复制 / 粘贴 / 剪切}：Cmd/Ctrl+C、Cmd/Ctrl+V、Cmd/Ctrl+X，与菜单「编辑」组一致。粘贴落到当前选中轨的播放头处：最早那份落在播放头上，其余按来源起点之差顺延、相对偏移原样保留；粘贴前先选中目标轨并把播放头挪到落点；主总线不接收粘贴。 剪贴板\index{剪贴板（进程内三类）}属于应用进程，不随工程切换清空；把音频片段粘贴到另一个工程前，先在该工程导入同一音频资产：每次粘贴前都会逐条核对目标工程的资产池，缺资产就整组立即拒绝并提示先导入，不建片段、也不留悬空引用（保存阶段的 MissingAsset 只是最后防线）；MIDI 片段不涉及资产迁移。
-  \item \textbf{剪贴板模型}：应用有三个互斥剪贴板（片段、音符、自动化），复制/剪切任一类会清空另外两类；粘贴按「音符 $>$ 自动化 $>$ 片段」的优先级选择；没有音符选区和片段选区时，Cmd/Ctrl+C 复制当前选中轨的全部自动化点。
+  \item \textbf{剪贴板模型}：应用有三个互斥剪贴板（片段、音符、自动化），复制/剪切任一类会清空另外两类；粘贴按「音符 $>$ 自动化 $>$ 片段」的优先级选择；没有音符选区和片段选区时，Cmd/Ctrl+C 复制当前选中轨的全部自动化点。「编辑」菜单的复制/剪切同样可达这一回落：选中轨有自动化点时菜单项可用，标题改写为「复制自动化」/「剪切自动化」。
   \item \textbf{分割}：选中片段后按 Cmd/Ctrl+T，在播放头处切开。
 \end{itemize}
 
-剪贴板是进程内的：片段、音符、自动化三类剪贴板互斥（复制一类会清掉另外两类），只在本次运行内有效，不与系统剪贴板互通，不能跨应用粘贴，退出应用即丢失。应用写系统剪贴板有两个入口：缺音源救援面板里的「复制原因」，以及右上角 toast 横幅的「复制详情」（见第~\ref{ch:troubleshooting}~章）。 系统剪贴板只写纯文本：救援原因与 toast 详情这两处都不提供文件列表、图片或 HTML 格式；片段、音符、自动化这些进程内剪贴板不写入系统剪贴板。 编码口径：Windows 下系统剪贴板以 CF_UNICODETEXT/UTF-16 写入纯文本，拖放路径按 Windows UTF-16 原生路径处理、不对文件名做 UTF-8 重编码，Unicode 文件名与文本可无损往返。
+剪贴板是进程内的：片段、音符、自动化三类剪贴板互斥（复制一类会清掉另外两类），只在本次运行内有效，不与系统剪贴板互通，不能跨应用粘贴，退出应用即丢失。应用写系统剪贴板有两个入口：缺音源救援面板里的「复制原因」，以及右上角 toast 横幅的「复制详情」（见第~\ref{ch:troubleshooting}~章）。 系统剪贴板只写纯文本：救援原因与 toast 详情这两处都不提供文件列表、图片或 HTML 格式；片段、音符、自动化这些进程内剪贴板不写入系统剪贴板。 编码口径：Windows 下系统剪贴板以 CF_UNICODETEXT/UTF-16 写入纯文本，拖放路径按平台原生长路径规则处理。
 
 拖动过程有预览：应用会显示片段将要落到的位置，松手才真正写入工程；拖动中可以
 取消，不会留下半途状态。
@@ -232,7 +232,7 @@
 \subsection{弹性与移调：三类会被拒绝的情形}
 
 \begin{itemize}
-  \item \textbf{带循环的摆放不能改弹性与移调}：把片段改成非恒等的拉伸比或移调音分时，只要该片段在任意轨上有一处摆放带循环（\texttt{loop\_repeat}），操作就被拒绝并报 \texttt{AudioClipTransformOnLoopingPlacement}，界面提示「弹性参数没有生效：…」。先退出循环，或改用不带循环的摆放再改；恒等值（1.0 倍、0 音分）不受此限。反序同样拒绝：片段已带非恒等拉伸、移调或反转时再开启会重复的循环，或在摆放带循环时打开反转，都会报同一错误，而不是静默无声。 新增摆放同样受此约束：给已带非恒等变换的片段插一条会重复的循环摆放，或把既有摆放加长到循环窗口开始重复，都按同一错误响亮拒绝，不会静默无声。
+  \item \textbf{带循环的摆放不能改弹性、移调与反转}：把片段改成非恒等的拉伸比、移调音分或打开反转时，只要该片段在任意轨上有一处摆放带循环（\texttt{loop\_repeat}），操作就被拒绝并报 \texttt{AudioClipTransformOnLoopingPlacement}，界面提示「弹性参数没有生效：…」。先退出循环，或改用不带循环的摆放再改；恒等值（1.0 倍、0 音分、反转关）不受此限；只关反转、只改声像或送量也不受此限。反序同样拒绝：片段已带非恒等拉伸、移调或反转时再开启会重复的循环，或在摆放带循环时打开反转，都会报同一错误，而不是静默无声。 新增摆放同样受此约束：给已带非恒等变换的片段插一条会重复的循环摆放，或把既有摆放加长到循环窗口开始重复，都按同一错误响亮拒绝，不会静默无声。
   \item \textbf{多声道素材渲染不了弹性}：弹性渲染只接受 1 或 2 声道，其它声道数报 \texttt{UnsupportedChannels}，上层包成「弹性渲染失败」提示；现场录音或环绕素材会撞这道门。
   \item \textbf{轨道级调律与片段级移调不是一回事}：轨道的 \texttt{tune\_offset\_cents} 合法域是 $\pm 100$ 音分，片段级 \texttt{pitch\_shift\_cents} 是 $\pm 1200$ 音分——两级不同量级。界面没有轨道调律控件，只能经 MCP（\texttt{setTrackTune}）或直接改工程文件设置。
 \end{itemize}
@@ -270,9 +270,9 @@ F6 回到 Arrangement（线性编曲）视图。
 
 三个入口一次只编辑一个片段：选中多个片段时循环卡整块隐藏（入口不出现），因此不会弹任何提示；回到单选后循环卡重新出现。非法区间同样响亮报错：起点必须小于终点，终点不得超出摆放时值；用非法区间开循环也会被拒绝。拒绝时界面会把原因报出来，不会静默失败。
 
-片段循环与走带循环是两套概念。片段循环是模型字段，随工程文件与撤销栈走；走带循环（cycle）的起终 tick（\texttt{cycle\_start\_tick} / \texttt{cycle\_end\_tick}）随工程的走带配置一起序列化保存，开关本身是界面状态，打开工程时会重置、不在界面恢复；它让播放头在走带区间里反复播放，不写进片段。导出时范围三选一里的「当前循环区间」用的就是走带循环；走带循环不可用时，「当前循环区间」选项不可选（灰化），导出按钮本身永不因此禁用（crates/yeban-app/ui/dialogs/export_wav_dialog.slint:1068 的运行按钮无 enabled 绑定；被灰化的是区间选择器里的「当前循环区间」选项，:690-732），若此前选的是「当前循环区间」而循环失效，对话框保留原选择并以读数与提示说明原因，导出会被拒绝，不会静默改回「全曲」；先在走带栏重设循环起止再导出。
+片段循环与走带循环是两套概念。片段循环是模型字段，随工程文件与撤销栈走；走带循环（cycle）的起终 tick（\texttt{cycle\_start\_tick} / \texttt{cycle\_end\_tick}）随工程的走带配置一起序列化保存，开关本身是界面状态，打开工程时会重置、不在界面恢复；它让播放头在走带区间里反复播放，不写进片段。导出时范围三选一里的「当前循环区间」用的就是走带循环；走带循环不可用时，「当前循环区间」选项不可选（灰化），导出按钮本身永不因此禁用（crates/yeban-app/ui/dialogs/export_wav_dialog.slint:1281 的运行按钮无 enabled 绑定；被灰化的是区间选择器里的「当前循环区间」选项，:842-844），若此前选的是「当前循环区间」而循环失效，对话框保留原选择并以读数与提示说明原因，导出会被拒绝，不会静默改回「全曲」；先在走带栏重设循环起止再导出。
 
-走带循环区间可以直接拖循环带的任一端点来改：起点夹在 $[0, end-1]$ 内，终点夹在 $[start+1, \text{标尺跨度}]$ 内，夹紧时只告警一次「循环区间至少保留 1 tick」；拖动中只改界面显示，松手才提交并落盘一次，Esc 或取消恢复原值。拖动按 tick 精度，不吸附小节；拍号图无效时拒绝拖动并提示先修复拍号设置。「按选区设循环」有两条拒绝条件：无选中片段时拒绝并提示「未选中任何片段：请先在编曲区选中一个片段，再点『按选区设循环』」；选区区间非法（结束 tick 不大于开始 tick）时拒绝并提示「结束 tick 必须大于开始 tick」。走带循环（transport cycle）的终点必须严格晚于起点（\texttt{end > start}）；默认 0 - 0 不是合法区间，按 C 不循环。新标记的默认名为 \texttt{Marker N}，N 取未用编号，删除后不重名、也不复用已删编号。 播放标记不在时间轴或标尺上绘制，界面上唯一可见处是「标记列表」弹窗，不要指望在编曲区看到标记旗。「改名」输入框恒以空草稿打开（不预填现名），Enter 提交（空名不提交），Esc 取消。段落没有上一个/下一个段落的导航命令，只能点段落卡跳转；命令行与 TUI 都没有标记面。
+走带循环区间可以直接拖循环带的任一端点来改：起点夹在 $[0, end-1]$ 内，终点夹在 $[start+1, \text{标尺跨度}]$ 内，夹紧时只告警一次「循环区间至少保留 1 tick」；拖动端点本身会顺带把 \texttt{cycle\_enabled} 置真（\texttt{apply\_cycle\_ticks}，\texttt{crates/yeban-app/src/host/devices\_transport.rs:7153}），所以此前用 C 关掉循环、而 \texttt{is\_looping} 仍为真（循环带还画得出来）时，拖一下端点就静默重新打开循环，\texttt{is\_looping} 不随之改变；拖动中只改界面显示，松手才提交并落盘一次，Esc 或取消恢复原值。拖动按 tick 精度，不吸附小节；拍号图无效时拒绝拖动并提示先修复拍号设置。「按选区设循环」有两条拒绝条件：无选中片段时拒绝并提示「未选中任何片段：请先在编曲区选中一个片段，再点『按选区设循环』」；选区区间非法（结束 tick 不大于开始 tick）时拒绝并提示「结束 tick 必须大于开始 tick」。走带循环（transport cycle）的终点必须严格晚于起点（\texttt{end > start}）；默认 0 - 0 不是合法区间，按 C 不循环。新标记的默认名为 \texttt{Marker N}，N 取未用编号，删除后不重名、也不复用已删编号。 播放标记不在时间轴或标尺上绘制，界面上唯一可见处是「标记列表」弹窗，不要指望在编曲区看到标记旗。「改名」输入框恒以空草稿打开（不预填现名），Enter 提交（空名不提交），Esc 取消。段落没有上一个/下一个段落的导航命令，只能点段落卡跳转；命令行与 TUI 都没有标记面；写面同样只有图形界面，MCP 只有读面（\texttt{yeban\_query\_project} 整份视图带 \texttt{markers}，\texttt{fields} 选择器里没有 \texttt{markers}，不能单取）。
 
 走带循环的开关由两个界面标志共同决定，\texttt{cycle-enabled} 与 \texttt{is-looping} 同时为真时循环计划才生效，任一为假都不回卷；两标志由界面同步镜像，不是两个独立开关——走带栏循环按钮（C）与「按选区设循环」会把两者一起翻转或置位，所以日常操作只看到一个开关。编曲区的循环色带只在 \texttt{is-looping} 为真且区间有效（终点在起点之后）时显示。区间读数显示的是原始 tick，格式为 \texttt{start - end}（例如 \texttt{0 - 7680}），不是小节.拍，需要换算时按 960 tick 一拍自行除算；未设区间时读数显示「—」。两种循环区间（走带循环与片段循环）都没有名称、不可命名，身份即起终 tick。
 
@@ -350,7 +350,7 @@ Session 视图的矩阵以轨道为列、场景为行；「场景」列在矩阵
 长度、静音与 take 组仍只有摆放这一份事实。循环录制多遍 take 挂在首遍同一片段成 take 组（见第~\ref{ch:recording-audio}~章），界面目前不能切 take。工程校验要求轨道存在、摆放属于该轨道、
 片段池条目存在。当前界面没有拖拽装载槽位的入口。
 
-take 组与 comp 激活区间\index{comp 激活区间（CompRegion）}的现状，明说如下。模型里每条摆放至多挂一个 \texttt{TakeGroup}：候选 take 列表、当前激活下标 \texttt{active\_take}，以及 comp 激活区间 \texttt{comp\_regions}（每条 \texttt{CompRegion} 是相对摆放起点的 tick 区间，\texttt{start\_tick} 含、\texttt{end\_tick} 不含，并指定该段改播哪一条候选 take；区间为空时整段播激活 take，渲染按区间切段）。但 comp 区间没有编辑入口：GUI、MCP、CLI、TUI 都没有写 \texttt{comp\_regions} 的面，唯一生产者是录音落地，它把旧组的 \texttt{comp\_regions} 原样保留；工程文件里若已有 comp 区间，播放与校验认它，应用内却改不了。删除被 take 组阻挡：挂了 take 组的摆放不能删、含这种摆放的轨道也不能删（\texttt{TakeGroupBlocksRemoval}），且没有拆组入口，所以一旦成组，该摆放与所在轨道在应用内就删不掉。新录一遍不自动激活：落地恒把 \texttt{active\_take} 写为 0（首遍），新遍只是追加候选；若文件里的 \texttt{active\_take} 非 0，下一次落地会因激活 take 与摆放片段不一致被校验拒绝（\texttt{TakeGroupActiveMismatch}）。复制摆放不带 take 组：副本是新片段加新摆放，只播当前片段；场景逐格激发也不带 take 组，激发投影会清空 take 组，只播摆放片段本身、不播 comp 区间。校验口径：候选非空、不重复、只收音频片段，\texttt{active\_take} 不越界，循环摆放不许挂 take 组，comp 区间须起点小于终点且终点不超摆放时长、按序不重叠、所指 take 不越界。注意同名异义：编曲卷的 comping 指伴奏织体（和弦陪衬），与这里的 take comp（多遍拼选）不是一回事。
+take 组与 comp 激活区间\index{comp 激活区间（CompRegion）}的现状，明说如下。模型里每条摆放至多挂一个 \texttt{TakeGroup}：候选 take 列表、当前激活下标 \texttt{active\_take}，以及 comp 激活区间 \texttt{comp\_regions}（每条 \texttt{CompRegion} 是相对摆放起点的 tick 区间，\texttt{start\_tick} 含、\texttt{end\_tick} 不含，并指定该段改播哪一条候选 take；区间为空时整段播激活 take，渲染按区间切段）。但 comp 区间没有编辑入口：GUI、MCP、CLI、TUI 都没有写 \texttt{comp\_regions} 的面，唯一生产者是录音落地，它把旧组的 \texttt{comp\_regions} 原样保留；工程文件里若已有 comp 区间，播放与校验认它，应用内却改不了。删除被 take 组阻挡：挂了 take 组的摆放不能删、含这种摆放的轨道也不能删（\texttt{TakeGroupBlocksRemoval}），且没有拆组入口，所以一旦成组，该摆放与所在轨道在应用内就删不掉。新录一遍不自动激活：落地恒把 \texttt{active\_take} 写为 0（首遍），新遍只是追加候选；若文件里的 \texttt{active\_take} 非 0，下一次落地会因激活 take 与摆放片段不一致被校验拒绝（\texttt{TakeGroupActiveMismatch}）。复制摆放不带 take 组：副本是新片段加新摆放，只播当前片段；复制整条轨道则整组深拷贝，候选逐条复制、active 与 comp 原样保留，副本组完整可播。场景逐格激发也不带 take 组，激发投影会清空 take 组，只播摆放片段本身、不播 comp 区间。校验口径：候选非空、不重复、只收音频片段，\texttt{active\_take} 不越界，循环摆放不许挂 take 组，comp 区间须起点小于终点且终点不超摆放时长、按序不重叠、所指 take 不越界。注意同名异义：编曲卷的 comping 指伴奏织体（和弦陪衬），与这里的 take comp（多遍拼选）不是一回事。
 
 点占用格会发出逐格片段激发请求；空格只把原因写进矩阵下方状态行，不送引擎。请求要
 真正送到引擎，还需要引擎已接上、第二分支已挂、当前没有盲听或另一格正在激发、片段
@@ -392,8 +392,6 @@ MCP \texttt{yeban\_launch\_scene} 只收必填 \texttt{sceneId}（当前工程�
         CLAP 乐器与效果器在同一次扫描、同一批目录里一并列出，与 VST3 落在同一列表。这个输入框是会话态：关掉面板再重开，填过的目录原样还在；只有重启应用才清空——它不写进 \texttt{settings.json}，也不随工程保存。
   \item \textbf{装载}：选中一条「可用」行，点「装载到当前轨」。装载会做验证
         加载，失败原文显示在红色错误行，不会拿别的默认插件顶替。也可填入 \texttt{.jsfx} 路径注入 ysfx（可选，仅 GUI），细节见 instruments 手册 ch07。
-  \item \textbf{实时播放}：面板会明示「已装载的 VST3 与 CLAP 乐器/效果器均在实时播放中执行（每轨全部已绑定设备）；离线导出与整曲预览按顺序执行已装载的插件链（每轨首台乐器 + 全部非旁通效果器）」（\texttt{plugin\_panel.rs} 的 \texttt{PLUGIN\_REGISTRATION\_NOTE}）。实时执行的崩溃面分两类：\textbf{VST3 效果器}走独立实时宿主子进程（\texttt{RealtimeHost}），插件崩溃、超时或协议出错时旁通该轨并在面板报错，不会静默拿别的音色顶替；\textbf{VST3 乐器}与 CLAP 乐器/效果器都在应用进程内装载并激活，没有子进程隔离，插件崩溃会带走应用，面板不做旁通承诺；离线导出与整曲预览同样走进程外隔离。扫描、隔离、失败台账与可装载根的完整口径见 instruments 手册 ch07。
-
   \item \textbf{实时播放}：面板会明示「已装载的 VST3 与 CLAP 乐器/效果器均在实时播放中执行（每轨全部已绑定设备）；离线导出与整曲预览按顺序执行已装载的插件链（每轨首台乐器 + 全部非旁通效果器）」（\texttt{plugin\_panel.rs} 的 \texttt{PLUGIN\_REGISTRATION\_NOTE}）。实时只有 VST3 效果器走独立子进程：崩溃、超时或协议出错时旁通该轨并在面板报错，不会静默拿别的音色顶替；VST3 乐器与 CLAP 乐器/效果器在应用进程内执行。Windows 构建没有实时隔离子进程，实时 VST3 效果器装载会响亮报错、不回退进程内。离线导出与整曲预览的 VST3 走进程外隔离。装载成功即进入实时链，不再像旧版那样「只登记不执行」。扫描、隔离、失败台账与可装载根的完整口径见 instruments 手册 ch07。
 
   \item \textbf{ARA}：在右栏填插件路径与输入 WAV 路径、速度（BPM）、循环次数，
@@ -430,11 +428,7 @@ Linux & {\ttfamily\footnotesize \textasciitilde/.vst3\newline /usr/lib/vst3} & {
 
 扫描目录读不进去时不会静默消失：ACL 拒绝枚举、Windows「受控文件夹访问」拦下目录、网络盘断连、目录仅管理员可读时，状态行与失败行会点名该目录并区分「不存在」与「无权限读取」，stderr 另打 \texttt{PLUGIN-SCAN state=unreadable}；探针被防病毒隔离时状态行明说隔离不可用、扫描退回应用进程内（\texttt{PLUGIN-PROBE state=unavailable}）。处置步骤见〈插件乐器〉手册的「扫描目录权限与探针隔离的故障处置」一节。
 
-\textbf{禁用与启用}：面板不按可用性过滤，可用、失败、跳过、已禁用四种行都渲染「禁用／启用」开关；
-失败行与跳过行同样可以切换，失败行按模块级禁用（该路径整条在扫描前被跳过），
-带类标识的行按类级禁用（只隐藏这一类）。禁用后该插件转为
-
-\textbf{禁用与启用}：列表里每一行都能切「禁用」——可用行、失败行、已禁用的行都一样；在失败行上禁用同样写进名单，下次扫描按两级规则跳过。禁用后该插件转为
+\textbf{禁用与启用}：列表里每一行都能切「禁用」——可用行、失败行、跳过行、已禁用的行都一样；在失败行上禁用同样写进名单，下次扫描按两级规则跳过：模块级（类名为空）整包在扫描前跳过、根本不加载，并先清掉同路径的类级条目；类级只过滤该类的行，模块仍枚举、探针仍加载。禁用后该插件转为
 「已禁用」，不再算可用、也不能装载；在已禁用的行上点「启用」，会立刻重扫一次，
 让它重新参与可用统计。禁用记录保存在本机设置文件 \texttt{settings.json} 的
 \texttt{plugin\_status} 键中，这份禁用名单（黑名单）是本机配置，不随工程文件保存。文件位置随平台：Linux \texttt{\$XDG\_CONFIG\_HOME/yeban/settings.json}（未设时 \texttt{\textasciitilde/.config/yeban/settings.json}）、macOS \texttt{\textasciitilde/Library/Application Support/yeban/settings.json}、Windows \texttt{\%APPDATA\%\textbackslash yeban\textbackslash settings.json}；\texttt{YEBAN\_SETTINGS\_PATH} 可整体改指到别的文件，失败台账 \texttt{plugin-failures.json} 始终与它同目录。这张名单只过滤扫描列表，不碰工程：已经绑定进工程的插件不受影响，打开工程照旧装载、照旧发声。
@@ -444,10 +438,7 @@ Linux & {\ttfamily\footnotesize \textasciitilde/.vst3\newline /usr/lib/vst3} & {
 失败只记入台账，不会自动禁用或拉黑插件——禁用只能手工操作。
 
 禁用分两级（类级／模块级），上限 512 条，禁用与启用两侧都会重扫；
-扫描失败的插件会在列表顶部\textbf{稳定置顶}并标红「失败」，排在可用、跳过与已禁用行之前；置顶来自本次扫描结果本身（\texttt{prioritize\_failed\_rows}），失败台账（\texttt{plugin-failures.json}）不参与排序，只记录失败计数与最近结果。两级禁用、512 上限与台账字段的权威口径见 instruments 手册 ch07，此处不重复。
-的权威口径见 instruments 手册 ch07，此处不重复。
-
-扫描失败的插件以红色「失败」行显示并附失败原因，且在列表顶部稳定置顶——置顶与台账无关，来自扫描结果。更细的判定顺序与失败台账（\texttt{plugin-failures.json}）的字段见 instruments 手册 ch07。
+扫描失败的插件以红色「失败」行显示并附失败原因，且在列表顶部稳定置顶，排在可用、跳过与已禁用行之前——置顶与台账无关，来自本次扫描结果本身（\texttt{prioritize\_failed\_rows}）。更细的判定顺序与失败台账（\texttt{plugin-failures.json}）的字段见 instruments 手册 ch07。
 
 \textbf{可装载根}：VST3 的可装载范围是平台默认根加 \texttt{YEBAN\_VST3\_PATHS} 环境变量里的根；
 面板「额外扫描目录」只影响扫描，不影响装载——填进去的目录能被扫出，但未必能装载。
@@ -624,6 +615,15 @@ VST3 全链）。插件状态也有去向：装载那一刻抓的状态快照随
 \texttt{gate\_hpf\_hz} & Hz & $20.0$--$2000.0$ & $0.0$ \\
 \texttt{gate\_lpf\_hz} & Hz & $200.0$--$20000.0$ & $20000.0$ \\
 \texttt{gate\_hysteresis\_db} & dB & $0.0$--$12.0$ & $2.0$ \\
+\multicolumn{4}{l}{\textbf{自动人声电平骑乘器（\texttt{vocal\_rider}）}} \\
+\texttt{vocal\_rider\_target\_db} & dBFS & $-36.0$--$-6.0$ & $-18.0$ \\
+\texttt{vocal\_rider\_max\_boost\_db} & dB & $0.0$--$18.0$ & $9.0$ \\
+\texttt{vocal\_rider\_max\_cut\_db} & dB & $0.0$--$18.0$ & $9.0$ \\
+\texttt{vocal\_rider\_gate\_db} & dBFS & $-60.0$--$-18.0$ & $-42.0$ \\
+\texttt{vocal\_rider\_speed\_ms} & ms & $15.0$--$400.0$ & $80.0$ \\
+\texttt{vocal\_rider\_lookahead\_ms} & ms & $0.0$--$20.0$ & $10.0$ \\
+\texttt{vocal\_rider\_output\_db} & dB & $-12.0$--$12.0$ & $0.0$ \\
+\texttt{vocal\_rider\_mix} & --- & $0.0$--$1.0$ & $1.0$ \\
 \bottomrule
 \end{longtable}
 
@@ -694,7 +694,7 @@ $0.001$，\texttt{delay\_feedback}/\texttt{delay\_mix}/\texttt{delay\_damp}
 
 \subsection{闪避器（Ducker）：\texttt{gate\_mode} $=2$}
 
-上表最后一组是噪声门组（gate）：\texttt{gate\_mode} 取 $0$ 为噪声门、$1$ 为扩展器、$2$ 为闪避\index{闪避（ducking）}器（Ducker），缺省 $0$。闪避模式下检波器看的是侧链\index{侧链（sidechain）}键信号（键源的接法见第~\ref{ch:mixer-overview}~章侧链键源一节）：键信号超过 \texttt{gate\_threshold\_db} 时，本轨节目信号被压低，键信号本身不进混音。\texttt{gate\_range\_db} 就是闪避深度上限——最深压到该值（负数，$0$ 表示不压，$-12$ 表示最多压 $12$ dB）；\texttt{gate\_ratio} 是压低的斜率，\texttt{gate\_attack\_s}/\texttt{gate\_hold\_s}/\texttt{gate\_release\_s} 是压下、保持与恢复的时间，\texttt{gate\_hysteresis\_db} 防临界抖动\index{抖动（dithering / TPDF）}，\texttt{gate\_hpf\_hz}/\texttt{gate\_lpf\_hz} 只滤检波信号（缺省 $0$/$20000$ 即旁通）。只改 \texttt{gate\_mode} 不会套用任何预设；推荐的闪避起点要逐项写：threshold $-24$ dB、range $-12$ dB、ratio $10$、attack $0.005$ s、hold $0.05$ s、release $0.2$ s、hysteresis $2$ dB、hpf $80$ Hz。 一键插入 \texttt{NoiseGate} 时按插入种子摆旋钮（range $-60$ dB、ratio $10$、attack $0.002$ s、hold $0.05$ s、release $0.12$ s），那是初始旋钮位置，不是上表的契约缺省。
+上表噪声门组（gate）：\texttt{gate\_mode} 取 $0$ 为噪声门、$1$ 为扩展器、$2$ 为闪避\index{闪避（ducking）}器（Ducker），缺省 $0$。闪避模式下检波器看的是侧链\index{侧链（sidechain）}键信号（键源的接法见第~\ref{ch:mixer-overview}~章侧链键源一节）：键信号超过 \texttt{gate\_threshold\_db} 时，本轨节目信号被压低，键信号本身不进混音。\texttt{gate\_range\_db} 就是闪避深度上限——最深压到该值（负数，$0$ 表示不压，$-12$ 表示最多压 $12$ dB）；\texttt{gate\_ratio} 是压低的斜率，\texttt{gate\_attack\_s}/\texttt{gate\_hold\_s}/\texttt{gate\_release\_s} 是压下、保持与恢复的时间，\texttt{gate\_hysteresis\_db} 防临界抖动\index{抖动（dithering / TPDF）}，\texttt{gate\_hpf\_hz}/\texttt{gate\_lpf\_hz} 只滤检波信号（缺省 $0$/$20000$ 即旁通）。只改 \texttt{gate\_mode} 不会套用任何预设；推荐的闪避起点要逐项写：threshold $-24$ dB、range $-12$ dB、ratio $10$、attack $0.005$ s、hold $0.05$ s、release $0.2$ s、hysteresis $2$ dB、hpf $80$ Hz。 一键插入 \texttt{NoiseGate} 时按插入种子摆旋钮（range $-60$ dB、ratio $10$、attack $0.002$ s、hold $0.05$ s、release $0.12$ s），那是初始旋钮位置，不是上表的契约缺省。
 
 GUI 没有闪避器（也没有噪声门）编辑器：设备机架里没有它的按钮或参数面板，不要在界面里找旋钮。装载走 \texttt{fx:gate} 命令或 MCP 的 \texttt{insertDevice}（器件 \texttt{NoiseGate}），参数经工程数据、MCP 或自动化泳道写入——十个参数都可自动化，点号别名 \texttt{gate.*} 与下划线名等价。检波类型不在参数契约内，恒为峰值检波。
 
@@ -792,17 +792,17 @@ GUI 没有倒放与片段送量控件，声相也不在检查器里：这三项�
 
 开关位置：「走带」菜单中的「滚动跟随」项即开关（标题显示当前模式：Scroll in Play 播放头居中，或经典 Catch 播放头贴左缘），命令面板亦有「滚动跟随开关」；没有快捷键。模式写入设置项 \texttt{scroll\_in\_play}（\texttt{false} = 经典 Catch，缺省；\texttt{true} = Scroll in Play），启动时按设置项恢复。切换模式本身不立刻改变当前视图偏移，下一次跟进时才按新模式对齐。
 \subsection{播放标记（playback marker）}
-播放标记是打在时间轴上的定位点，和段落标记（划分歌曲结构）、punch 打点（划定录音进出区间）是三回事：播放标记只管跳转定位，不划分结构、也不触发录音。 入口在走带栏右侧的 \texttt{+} / \texttt{<} / \texttt{>} / \texttt{-} /「改名」/「标记列表」；走带栏太窄时这些入口收进 \ldots{} 溢出菜单。 点 \texttt{+} 在当前播放头处添加标记，默认标签是英文 \texttt{Marker N}（代码未本地化）；标记随工程保存。 \texttt{>} 跳到严格大于当前 tick 的下一个标记、\texttt{<} 跳到严格小于当前 tick 的上一个标记，两端都不环绕。 \texttt{-} 只删除与播放头精确相等的标记；「改名」改的是播放头处或之前最近的一个标记。 「标记列表」按 tick 升序排列，点一行即跳到该标记。 播放标记没有菜单项，也没有默认快捷键。
+播放标记是打在时间轴上的定位点，和段落标记（划分歌曲结构）、punch 打点（划定录音进出区间）是三回事：播放标记只管跳转定位，不划分结构、也不触发录音。 入口在走带栏右侧的 \texttt{+} / \texttt{<} / \texttt{>} / \texttt{-} /「改名」/「标记列表」；这六个入口只在走带栏宽度 $\geq$2200 px 时内联显示；不足 2200 px 时收进 \ldots{} 溢出菜单。溢出菜单里的「改名」是常驻输入框，可直接输入；宽屏内联时须先点「改名」按钮展开输入框。 点 \texttt{+} 在当前播放头处添加标记，默认标签是英文 \texttt{Marker N}（代码未本地化）；标记随工程保存。 \texttt{>} 跳到严格大于当前 tick 的下一个标记、\texttt{<} 跳到严格小于当前 tick 的上一个标记，两端都不环绕。 \texttt{-} 只删除与播放头精确相等的标记；「改名」改的是播放头处或之前最近的一个标记。 「标记列表」按 tick 升序排列，点一行即跳到该标记。 播放标记没有菜单项，也没有默认快捷键。 同一 tick 可以有多个播放标记（只拒绝重复 id、不拒绝重复 tick，存储按 (tick, id) 排序）；删除与改名只作用于该 tick 组中 (tick, id) 序的第一个，严格上一个/下一个跳转会整组跳过播放头正压的同 tick 标记。
 \section{轨道冻结：哪些编辑被锁住，哪些仍然可用}
 轨道的 \texttt{frozen} 字段是\textbf{可选布尔，共三种写法}：\texttt{true}、\texttt{false} 与缺键；读数只有两种——\texttt{true} 表示已冻结，\texttt{false} 与缺键都读作未冻结（\texttt{TrackV3::is\_frozen()} 把 \texttt{None} 与 \texttt{Some(false)} 都当未冻结，\texttt{crates/yeban-model/src/project.rs}）。写盘时未冻结不写这个键（\texttt{skip\_serializing\_if = "Option::is\_none"}），所以工程文件里通常只出现 \texttt{true} 或没有这个键。旧工程没有这个键时，载入后按\emph{未冻结}读取。
 
 冻结会让 Yeban 把轨道离线渲染成一份烘焙音频（bake），播放随后读这份烘焙：轨道仍然发声，内容按已冻结处理。
 
-\textbf{锁住什么：}冻结期间模型拒绝\textbf{内容改动}——音符的增删、移动、力度、时值、表情、音高形状与弯音点；片段的新建、移动、裁切、分割、合并、删除、时长、静音位、偏移、循环、淡变与换 take；删除轨道本身；跨轨移动片段时两端都查，任一端冻结即整次拒绝。\textbf{放行什么：}混音台的静音与独奏、音量/声像/发送增益这三类参数目标、轨道改名与颜色、文件夹父级、arm 状态，以及冻结与解冻本身（守卫在 \texttt{crates/yeban-model/src/ops.rs} 的 \texttt{check\_frozen\_target}）。模型层错误会点名锁定原因并提示先解冻，但界面有些入口只显示通用拒绝文案，不带具体原因。
+\textbf{锁住什么：}冻结期间模型拒绝\textbf{内容改动}——音符的增删、移动、力度、时值、表情、音高形状与弯音点；片段的新建、移动、裁切、分割、合并、删除、时长、静音位、偏移、素材内起点、循环、淡变与换 take；删除轨道本身；跨轨移动片段时两端都查，任一端冻结即整次拒绝。\textbf{放行什么：}混音台的静音与独奏、音量/声像/发送增益这三类参数目标、轨道改名与颜色、文件夹父级、arm 状态、移轨（\texttt{MoveTrack}）、轨道延迟（\texttt{SetTrackDelay}）、极性（\texttt{SetTrackPolarity}），以及冻结与解冻本身（守卫在 \texttt{crates/yeban-model/src/ops.rs} 的 \texttt{check\_frozen\_target}）。模型层错误会点名锁定原因并提示先解冻，但界面有些入口只显示通用拒绝文案，不带具体原因。
 
 \textbf{设备结构编辑锁：}设备侧的插入、删除、移动、旁通、改名、换插件绑定、换 IR、换采样器、换 lane 链、换预制与调音同样被拒，对应操作名是 \texttt{InsertDevice}、\texttt{RemoveDevice}、\texttt{MoveDevice}、\texttt{SetDeviceBypassed}、\texttt{SetDeviceName}、\texttt{SetPluginBinding}、\texttt{SetDeviceIrAsset}、\texttt{SetTrackSampler}、\texttt{SetTrackLaneChains}、\texttt{SetTrackPreset} 与 \texttt{SetTrackTune}；宏\index{宏（macro）}与宏映射（\texttt{SetMacro}、\texttt{SetMacroMappings}）也在拒绝之列。lane 链内设备的旁通位没有逐台切换面：\texttt{SetDeviceBypassed} 只寻址轨道设备链，lane 链设备只能随整条链替换（\texttt{SetTrackLaneChains}）改写。解冻只清掉冻结标记与烘焙缓存，设备链、插入链\index{插入链（insert chain）}、lane 链、采样器绑定与预制原样保留，不需要重建。
 
-\textbf{片段池与路由：}只要有摆放落在冻结轨上，共享片段池条目的删除、改名、改增益与换资产就全部被拒，连带影响未冻结轨上的摆放。路由边任一端点冻结时，连接、断开、改边增益、添加与删除路由节点都被拒；\texttt{MoveClipPlacementToTrack} 跨轨移动两端都查。发送边增益有两条路径：经 \texttt{SetParam} 的 \texttt{SendGain} 目标改放行，经 \texttt{SetRoutingGain} 改边增益则拒绝；发送边增益的\emph{自动化}可以改（那是控制量），直接改那条边的增益不行（那是结构改动）。
+\textbf{片段池与路由：}只要有摆放落在冻结轨上，共享片段池条目的删除、改名、改增益、改弹性参数（拉伸比与音高移动）、改混音附加参数（反转、声像与混响送量）与换资产就全部被拒，连带影响未冻结轨上的摆放。路由边任一端点冻结时，连接、断开、改边增益、添加与删除路由节点都被拒；\texttt{MoveClipPlacementToTrack} 跨轨移动两端都查。发送边增益有两条路径：经 \texttt{SetParam} 的 \texttt{SendGain} 目标改放行，经 \texttt{SetRoutingGain} 改边增益则拒绝；发送边增益的\emph{自动化}可以改（那是控制量），直接改那条边的增益不行（那是结构改动）。
 
 \textbf{烘焙范围：}发送、母带与下游器件、本轨推子、声像、相位与延时，以及音量与声像自动化泳道，都不进烘焙，播放时实时叠加——冻结印死的只是该轨自身内容。烘焙克隆里，冻结轨与其下游的发送边被删除，指向这些边的 \texttt{SendGain} 自动化泳道一并清掉；同一批节点的直达路由边（非发送、非侧链）在克隆里把增益清空（\texttt{gain\_db = None}，\texttt{normalize\_outgoing\_edges}），所以烘焙按零增益的直达路径渲染，边增益留到播放时实时施加。产物是 Float32 立体声 WAV、按工程采样率、\texttt{normalize=false}，落在系统临时目录 \texttt{yeban-frozen-bake-<track>.wav}，不进工程容器，不能当工程素材备份或迁移。烘焙在「全部可闻」状态下渲染：当前静音、独奏与独奏安全不影响烘焙内容，母带链上的插入也不参与烘焙；总线轨的烘焙含喂入它的祖先内容直至该总线。
 
@@ -852,4 +852,4 @@ SFZ 与采样库管理 & \texttt{sfz-sample-library} \\
 \subsection{重叠、片段增益与淡值的其余口径}
 包含式重叠（内层整段落在外层内且先结束）不生成自动交叉淡化，内层结束时硬切；MCP 回执以 \texttt{containmentOverlapNoCrossfade} 记这条，GUI 会弹出「硬切」提示，指出轨/片段与硬切位置，并建议用 duck。片段增益 \texttt{gain\_db} 挂在片段池条目上，同一内容的所有摆放一起变；淡值逐摆放独立，没有逐片段增益包络\index{包络（envelope）}点——时变增益请用轨道音量自动化。切分与修剪时，左切保留淡入、清掉淡出，右切保留淡出、无淡入；淡值按裁掉量缩短，超过新时长就钳到新时长。三重及以上同时重叠共享同一份 $1/\sqrt{\sum g^2}$ 归一化；静音摆放不进淡窗规划，若唯一显式淡值落在静音摆放上，其余重叠按硬叠加。淡窗覆盖摆放的绝对帧，循环不逐遍重淡；弹性拉伸时淡入/淡出时长随拉伸比缩放。
 
-自动交叉淡化有显式门控：参与重叠的音频摆放中至少要有一侧显式设置过淡入或淡出；都没有时按硬叠加，不规划交叉淡化。淡化曲线固定为等功率（淡入 $\sqrt{t}$、淡出 $\sqrt{1-t}$），界面没有线性、对数或 S 曲线选项。检查器的淡值步进为 $\pm120$ tick（960 PPQ 下 1/8 拍），步到 0 只清该侧、另一侧保留。
+自动交叉淡化有显式门控，且门是轨级而不是逐对判断：整轨任一非静音摆放显式设置过淡入或淡出，该轨的重叠对就进入自动交叉淡化规划，并不要求每一对自身都带淡值；全轨都没有时按硬叠加，不规划交叉淡化。淡化曲线固定为等功率（淡入 $\sqrt{t}$、淡出 $\sqrt{1-t}$），界面没有线性、对数或 S 曲线选项。检查器的淡值步进为 $\pm120$ tick（960 PPQ 下 1/8 拍），步到 0 只清该侧、另一侧保留。

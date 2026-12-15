@@ -41,8 +41,8 @@ fn embedded_declared_samples(instrument_sfz: &str) -> Option<&'static [String]> 
         .map(|samples| samples.as_slice())
 }
 
-/// 工厂预制登记：标识 → 仓库 `assets/presets/` 里的 JSON（编译期内嵌，全量 40 件）。
-const FACTORY_PRESETS: [(&str, &str); 209] = [
+/// 工厂预制登记：标识 → 仓库 `assets/presets/` 里的 JSON（编译期内嵌；目录与登记的对账见判据 `factory_preset_registry_matches_assets_dir`）。
+const FACTORY_PRESETS: [(&str, &str); 214] = [
     // 18 件内置零下载音源（PolySynth x9 + Modal x5 + DrumMachine x4）
     (
         "sys:yeban-synth:warm-analog-pad",
@@ -739,6 +739,26 @@ const FACTORY_PRESETS: [(&str, &str); 209] = [
     (
         "sys:internal:master-polish-warm",
         include_str!("../../../../assets/presets/mix-master-polish-warm.json"),
+    ),
+    (
+        "sys:internal:mix-bus-multiband-glue",
+        include_str!("../../../../assets/presets/mix-bus-multiband-glue.json"),
+    ),
+    (
+        "sys:internal:mix-master-ms-truepeak",
+        include_str!("../../../../assets/presets/mix-master-ms-truepeak.json"),
+    ),
+    (
+        "sys:internal:mix-rock-guitar-amp-cab",
+        include_str!("../../../../assets/presets/mix-rock-guitar-amp-cab.json"),
+    ),
+    (
+        "sys:internal:mix-shimmer-fdn-space",
+        include_str!("../../../../assets/presets/mix-shimmer-fdn-space.json"),
+    ),
+    (
+        "sys:internal:mix-vocal-microshift-deesser",
+        include_str!("../../../../assets/presets/mix-vocal-microshift-deesser.json"),
     ),
     (
         "sys:internal:vocal-podcast-clean",
@@ -3143,9 +3163,9 @@ mod tests {
     }
 
     #[test]
-    fn all_40_factory_presets_parse_and_match_registry() {
+    fn all_factory_presets_parse_and_match_registry() {
         use std::collections::BTreeSet;
-        assert_eq!(FACTORY_PRESETS.len(), 209, "expected 209 factory presets");
+        assert_eq!(FACTORY_PRESETS.len(), 214, "expected 214 factory presets");
         let expected: BTreeSet<&str> = yeban_model::preset::FACTORY_PRESET_IDS
             .iter()
             .copied()
@@ -3206,14 +3226,60 @@ mod tests {
             }
         }
         assert_eq!(
-            internal_count, 132,
-            "expected 132 zero-download internal presets"
+            internal_count, 137,
+            "expected 137 zero-download internal presets"
         );
         assert_eq!(sfz_count, 77, "expected 77 SFZ presets");
         let actual: BTreeSet<&str> = seen.iter().map(|s| s.as_str()).collect();
         assert_eq!(
             actual, expected,
             "FACTORY_PRESETS must match FACTORY_PRESET_IDS 1-to-1"
+        );
+    }
+
+    #[test]
+    fn factory_preset_registry_matches_assets_dir() {
+        // 目录↔登记对账：assets/presets/*.json（manifest.json 除外）的标识集合
+        // 必须与内嵌登记集合逐一相等；新增未登记文件在此响亮失败并点名，
+        // 不再靠审计事后发现（R1739-1 的 5 件 internal 预制即由此漏登）。
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/presets");
+        let mut on_disk: BTreeSet<String> = BTreeSet::new();
+        for entry in
+            std::fs::read_dir(&dir).unwrap_or_else(|e| panic!("read {} failed: {e}", dir.display()))
+        {
+            let path = entry.expect("dir entry").path();
+            if path.extension().and_then(|e| e.to_str()) != Some("json")
+                || path.file_name().and_then(|n| n.to_str()) == Some("manifest.json")
+            {
+                continue;
+            }
+            let raw = std::fs::read(&path)
+                .unwrap_or_else(|e| panic!("read {} failed: {e}", path.display()));
+            let parsed = Preset::parse(&raw)
+                .unwrap_or_else(|e| panic!("{} failed to parse: {e}", path.display()));
+            assert!(
+                on_disk.insert(parsed.id.clone()),
+                "duplicate preset id on disk: {} ({})",
+                parsed.id,
+                path.display()
+            );
+        }
+        let registered: BTreeSet<&str> = FACTORY_PRESETS.iter().map(|(id, _)| *id).collect();
+        let unregistered: Vec<&String> = on_disk
+            .iter()
+            .filter(|id| !registered.contains(id.as_str()))
+            .collect();
+        assert!(
+            unregistered.is_empty(),
+            "preset files on disk but not registered in FACTORY_PRESETS: {unregistered:?}"
+        );
+        let missing: Vec<&&str> = registered
+            .iter()
+            .filter(|id| !on_disk.contains(**id))
+            .collect();
+        assert!(
+            missing.is_empty(),
+            "registered factory presets with no file in assets/presets: {missing:?}"
         );
     }
 

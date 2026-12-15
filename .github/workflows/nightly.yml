@@ -29,11 +29,13 @@
 # **触发**：push 到 main ＋ 手工 dispatch。
 #   文档-only 推送不编（**/*.md 不改二进制；与偃师 nightly 同口径）。
 #   分支 push 不触发：分支验证走 workflow_dispatch（见发布门）。
-# **只编最新**：concurrency 组 nightly-<ref>、cancel-in-progress true ⇒
-#   正在编时又推上来，取消前面的、只编最新的。
-#   ⚠ 这与 release.yml 的 cancel-in-progress: false **不冲突**：release 绝不能半途被掐
-#   （会留半份产物）；nightly 的 publish job 在全部构建完成之后才跑，被取消的 run
-#   永远到不了 publish ⇒ 同样留不下半更新的 Release。
+# **排队不取消**：concurrency 组 nightly-<ref>、cancel-in-progress false ⇒
+#   同组一个 running 加一个 pending，pending 被更新的 push 替换，在途 run
+#   跑完发布。高频合入时产物落后一个周期，但持续更新。
+#   ⚠ 原 cancel-in-progress: true 在分钟级合入节奏下让每轮 run 都被下一推
+#   取消，nightly 两天跑不完一轮、不发布（2026-12-15 实测），故改排队。
+#   与 release.yml 同为 false，理由不同：release 是绝不能半途被掐（会留半份
+#   产物）；nightly 是要保证总有一轮能跑完 publish。
 # **删后重建**：`gh release edit` 不动 published_at，页面边栏日期永远停在首次创建日
 #   （实测：Release 创建于 2026-11-02，11-03 的资产已是最新，边栏仍显示“2 days ago”）。
 #   故 publish 改为先 delete（--cleanup-tag 连 tag 一并删）再 create：边栏日期＝本次
@@ -66,9 +68,13 @@
 #  （release.yml 的版本对账同款判据；yeban-mcp 没有 --version 开关，不拿它冒烟，
 #   只验它在包里存在且可执行；yeban-tui 也没有 --version 开关，冒烟跑
 #   `yeban-tui --help`，断言退出 0，见 T-FIX-2005122）。
-# **供应链**：建 Release 用 runner 自带的 `gh`，不引入第三方 action
-#   （与 release.yml 同规则）；产物搬运用 actions/download-artifact 与
-#   actions/upload-artifact（release.yml 亦如此）。
+# **供应链**：建 Release 用 runner 自带的 `gh`；产物搬运用
+#   actions/download-artifact 与 actions/upload-artifact（release.yml 亦如此）。
+#   第三方 action 只有一个例外：mozilla-actions/sccache-action（Mozilla 官方），
+#   按 commit SHA 钉死，理由是编译缓存——五腿冷编是 nightly 耗时的大头，
+#   sccache 以 GitHub Actions cache 为后端逐 crate 内容寻址，被排队替换或
+#   失败的 run 已编部分也进缓存。release.yml 不动、保持冷编（正式版要
+#   干净证明），本例外只限 nightly。
 # **只改 CI/CD 配置的提交**：run 只要能启动即可（见 release.yml 头部规则）——
 #   但 nightly 的 dispatch 验证例外：它就是为了验证构建路，必须真跑完构建作业。
 
@@ -92,7 +98,7 @@ on:
 
 concurrency:
   group: nightly-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -100,6 +106,11 @@ permissions:
 env:
   CARGO_TERM_COLOR: always
   RUST_BACKTRACE: 1
+  # sccache 编译缓存（见头部「供应链」段）：GHA cache 后端 + rustc wrapper；
+  # incremental 与 sccache 互斥且损优化质量，release 构建本就关，这里钉死 0。
+  SCCACHE_GHA_ENABLED: "true"
+  RUSTC_WRAPPER: sccache
+  CARGO_INCREMENTAL: "0"
   # 仓库既有的复现变量（release.yml 与 gates-manual.yml 用同一个值）。这里同时用作 tar 的 --mtime。
   SOURCE_DATE_EPOCH: 1759638400
 
@@ -107,7 +118,7 @@ jobs:
   build:
     name: build (${{ matrix.target }})
     runs-on: ${{ matrix.runner }}
-    # 与 release.yml 的 build 腿同为 150：冷编 yeban-app（含 Slint 等重依赖、无缓存）
+    # 与 release.yml 的 build 腿同为 150：冷编 yeban-app（含 Slint 等重依赖；sccache 命中时快，冷轮仍按冷编留量）
     # 不是 60 分钟能稳过的量，超时只会让 nightly 无故断供。
     timeout-minutes: 150
     strategy:
@@ -245,7 +256,9 @@ jobs:
           # T-FIX-2019472：nightly 的二进制必须有构建身份，否则用户报障时
           # `yeban-app --version` 与正式版同为 0.0.1，无法定位到具体构建。
           # 版本唯一事实源仍是根 Cargo.toml 的 [workspace.package] version；
-          # 后缀是 +<7 位短 sha>（与 BUILD-INFO.txt 的 source commit 同源）。
+          # 后缀是 +g<12 位短 sha>：与 crates/yeban-model/build.rs 注入二进制的
+          # 自报格式逐字相同（build.rs 不读本变量、恒按 git HEAD 生成 +g<12 位>，
+          # 本步只是把同一串算出来供冒烟对账与 BUILD-INFO.txt 登记）。
           # 写进 $GITHUB_ENV ⇒ 后续所有腿（Linux/macOS/Windows）与安装包脚本
           # 构建出的二进制都带同一串；release.yml 明确不设这个变量，
           # 正式版保持纯 vX.Y.Z（标签=清单=二进制 的硬门不受影响）。
@@ -268,15 +281,18 @@ jobs:
                           break
           PY
           )"
-          SHORT_SHA="$(printf '%s' "$GITHUB_SHA" | cut -c1-7)"
+          SHORT_SHA="$(printf '%s' "$GITHUB_SHA" | cut -c1-12)"
           case "$SHORT_SHA" in
-            [0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]) ;;
-            *) echo "::error::短 sha '$SHORT_SHA' 不是 7 位十六进制 ⇒ 构建标识不可用"; exit 1 ;;
+            [0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]) ;;
+            *) echo "::error::短 sha '$SHORT_SHA' 不是 12 位十六进制 ⇒ 构建标识不可用"; exit 1 ;;
           esac
-          BUILD_VERSION="${WS_VERSION}+${SHORT_SHA}"
+          BUILD_VERSION="${WS_VERSION}+g${SHORT_SHA}"
           echo "YEBAN_BUILD_VERSION=$BUILD_VERSION" >> "$GITHUB_ENV"
           echo "build_version=$BUILD_VERSION" >> "$GITHUB_OUTPUT"
           echo "nightly 构建标识: $BUILD_VERSION"
+
+      # sccache v0.0.11，按 commit SHA 钉死（见头部「供应链」段的唯一例外）。
+      - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
 
       - name: 发行构建（默认 feature 专用：绝不加 --all-features / 绝不加任何 --features）
         shell: bash
@@ -523,9 +539,9 @@ jobs:
           # 不能让后缀丢了（丢了就又回到"与正式版无法区分"的原问题）。
           : "${YEBAN_BUILD_VERSION:?构建标识步骤没有导出 YEBAN_BUILD_VERSION}"
           case "$YEBAN_BUILD_VERSION" in
-            *+[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]) ;;
+            *+g[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]) ;;
             *)
-              echo "::error::YEBAN_BUILD_VERSION '$YEBAN_BUILD_VERSION' 不是 <版本>+<7 位短 sha> 形式"
+              echo "::error::YEBAN_BUILD_VERSION '$YEBAN_BUILD_VERSION' 不是 <版本>+g<12 位短 sha> 形式"
               exit 1
               ;;
           esac

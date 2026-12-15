@@ -27,9 +27,9 @@ could go stale.
 
 Start it with \texttt{yeban-tui [project.yeban]} (no argument opens the demo project); \texttt{yeban-tui --write-demo <path>} writes the demo project (with assets) as a \texttt{.yeban} file and exits; \texttt{yeban-tui --help} prints usage and a key summary, and the full keymap table lives in the crate's README. The TUI shares the engine host, project read/write and shortcut policy table with the GUI; only the presentation layer differs.
 
-The TUI clipboard is separate from the GUI: clips and notes each have their own clipboard (Ctrl+C copy, Ctrl+V paste, Ctrl+X cut, acting on the clip grid or the note view depending on focus), clip paste lands at the bar cursor on the selected track and note paste lands at the cursor tick inside the note view; the TUI has no automation clipboard and does not interchange with the GUI clipboard.
+The TUI clipboard is separate from the GUI: clips and notes each have their own clipboard (Ctrl+C copy, Ctrl+V paste, Ctrl+X cut, acting on the clip grid or the note view depending on focus), clip paste lands at the bar cursor on the selected track and note paste lands at the cursor tick inside the note view; the TUI has no automation clipboard and does not interchange with the GUI clipboard. The clip and note slots are not mutually exclusive: copying clips does not clear the note slot and copying notes does not clear the clip slot, and paste is routed by the currently focused view (unlike the GUI's three mutually exclusive slots).
 
-The TUI has three undo-related entry points: \texttt{:history} prints the history summary (current branch, commit and branch counts, head commit, undoable and redoable steps); \texttt{:undo [N]} / \texttt{:redo [N]} undo and redo by steps (N defaults to 1); and in vi normal mode \texttt{u} undoes with a count prefix (\texttt{3u} undoes three steps). For \texttt{:undo} / \texttt{:redo}, N is 1..=10000, the same ceiling as MCP's \texttt{MAX\_STEPS}; 0, negative numbers, non-integers and values above the ceiling only print the usage line and are refused, never silently clamped, and unknown verbs still report ``unknown command'' (\texttt{crates/yeban-tui/src/app.rs:8223}, \texttt{:2882}, \texttt{:2861}, \texttt{:2871}).
+The TUI has four undo-related entry points: \texttt{:history} prints the history summary (current branch, commit and branch counts, head commit, undoable and redoable steps); \texttt{:undo [N]} / \texttt{:redo [N]} undo and redo by steps (N defaults to 1); and in vi normal mode \texttt{u} undoes with a count prefix (\texttt{3u} undoes three steps, count capped at 999); and \texttt{Ctrl+R} redoes one step. For \texttt{:undo} / \texttt{:redo}, N is 1..=10000, the same ceiling as MCP's \texttt{MAX\_STEPS}; 0, negative numbers, non-integers and values above the ceiling only print the usage line and are refused, never silently clamped, and unknown verbs still report ``unknown command'' (\texttt{crates/yeban-tui/src/app.rs} \texttt{report\_history\_summary} / \texttt{undo} / \texttt{redo}).
 
 TUI command mode has \texttt{:quantize [grid ticks] [strength] [swing]}: the grid is any positive integer tick count (default 240, i.e.\ 1/16 at 960 PPQ), strength is 0--100 with default 100, and swing is 0--100 with default 0; out-of-range values or extra arguments only print the usage line and leave the project unchanged. Unlike the GUI dialog, where the grid is picked as a note value, here you give the tick count directly. The scope is guarded too: with no clip under the cursor the command is refused with a prompt to move the cursor onto a clip first --- it never applies to the whole project. In the notes view with notes selected, only those notes are quantized; otherwise all notes of the clip under the cursor are. Non-MIDI clips and clips without notes are likewise refused.
 
@@ -65,7 +65,7 @@ chapter is a guide, not a replacement. Common entries:
   \item[\texttt{<path>.yeban}] A bare path is equivalent to \texttt{--open}: it must point to an existing file, and giving both together is rejected.
   \item[\texttt{--export-wav}] Export the full mix (WAV/FLAC/MP3/OGG/BW64 by suffix); pair with \texttt{--wav-frames} to set render length in frames, \texttt{--render-threads} to control parallel offline render concurrency, and \texttt{--loudness-target}, \texttt{--true-peak-ceiling} and \texttt{--mastering-clipper} for mastering. A target missed by more than 0.5 LU fails loudly and writes no file; when the true-peak ceiling caps the gain, not reaching the target is expected and the export succeeds with a receipt reporting \texttt{bound=TruePeakCeiling} — never a silent degradation.
   \item[\texttt{--export-stems <dir>}] Export stems in parallel with the same backend as the MCP tool; \texttt{--stems-track-ids} (a ULID list) limits it to the listed tracks, and \texttt{--render-threads} controls concurrency.
-  \item[\texttt{--export-lyrics <path.lrc>}] Export the Lyrics timeline as LRC (see Chapter~\ref{ch:export-sharing}); one \texttt{exported-lyrics:} receipt line.
+  \item[\texttt{--export-lyrics <path.lrc>}] Export the Lyrics timeline converged with placed-note syllables as LRC (see Chapter~\ref{ch:export-sharing}); one \texttt{exported-lyrics:} receipt line.
   \item[\texttt{--apply-ops}] Commit a file of edit operations as one batch.
   \item[\texttt{--import-musicxml <file>}] Import the notes of a MusicXML or \texttt{.mxl} score into the project (destination rules: “MusicXML import” in the export chapter); like \texttt{--import-midi} it is accepted only on the windowless path (the window path rejects the switch as a usage error); the import itself runs and prints the \texttt{imported-musicxml:} receipt, but the result is written only when combined with \texttt{--save-as} or an \texttt{--export-*} switch — otherwise the process exits and the changes are dropped.
   \item[\texttt{--export-musicxml <file>}] Write the current project as MusicXML text (see “MusicXML export” in the export chapter); one part per MIDI track with notes, loops export only the first pass, and an existing target is refused with not a single byte written.
@@ -99,7 +99,7 @@ by default and only compile when requested. There is a separate third gate: the 
 the product UI; it exists only as an example binary —
 \texttt{cargo run -p yeban-engine --example measure\_latency -- --loopback} (seven switches, six exit
 codes, one machine-readable \texttt{BENCH} line); its caveats and red lines are in
-chapter~\ref{ch:troubleshooting}. Plugin delay compensation exposes three camelCase readings through MCP stage 29: \texttt{pdcChainCompensationMax}, \texttt{pdcCompensatedNodes}, \texttt{pdcEdgeCompensationMax}, plus a source marker \texttt{pdcSource}; the engine-internal alignment count \texttt{pdc\_alignment\_frames} does not enter the MCP JSON.
+chapter~\ref{ch:troubleshooting}. Plugin delay compensation exposes nine camelCase readings through MCP stage 29: \texttt{pdcChainCompensationMax}, \texttt{pdcCompensatedNodes}, \texttt{pdcEdgeCompensationMax}, plus the six cumulative unarmed/clamped counts of the node, per-edge and per-lane pools \texttt{pdcUnarmedNodes}, \texttt{pdcClampedFrames}, \texttt{pdcEdgeUnarmedEdges}, \texttt{pdcEdgeClampedFrames}, \texttt{lanePdcUnarmedGroups}, \texttt{lanePdcClampedFrames} (normally always 0), plus a source marker \texttt{pdcSource}; the engine-internal alignment count \texttt{pdc\_alignment\_frames} does not enter the MCP JSON.
 
 \subsection{Version, licence and ``About''}
 
@@ -107,7 +107,7 @@ The command line is the only place to read the version: \texttt{yeban-app --vers
 (or \texttt{-V}) prints one line with \texttt{yeban-app} and the version string. It is a
 short-circuit command: it prints and exits at once, without the handshake line. The
 string comes in two shapes, and the plus sign is not a typo: a nightly build prints
-\texttt{yeban-app 0.0.1+7c3a9f1} (example) --- the version plus the seven-hex commit short
+\texttt{yeban-app 0.0.1+g7c3a9f1b2c3d} (example) --- the version plus g and the twelve-hex commit short
 hash that \texttt{BUILD-INFO.txt} in the package also records --- while a release
 prints the bare \texttt{yeban-app 0.0.1} that matches the release tag exactly.
 Paste the whole string in a bug report. The GUI
@@ -223,6 +223,8 @@ Code & Meaning and what to do \\
 \texttt{TRACK\_NOT\_FOUND} & The track does not exist; check the track id. \\
 \bottomrule
 \end{longtable}
+\paragraph{\texttt{tools/list} pagination} Calling \texttt{tools/list} with no parameters returns every tool at once, and the response carries \texttt{total} (the tool count). Passing \texttt{cursor} or \texttt{pageSize} switches to paging: 5 tools per page, and \texttt{pageSize} may change the page size (an integer from 1 to \texttt{total}); while another page remains, the response carries \texttt{nextCursor} (of the form \texttt{tools-list:<offset>}, to be passed back verbatim as the next page's \texttt{cursor}, never fabricated). Keep following \texttt{nextCursor} until the response no longer carries one; reading only the first page makes it look as if there were only one page of tools, so trust \texttt{total} for the count.
+
 \subsection{Index of the 57 tool names}
 The table below is generated by script from the \texttt{TOOLS} registry in \path{crates/yeban-mcp/src/tools.rs} (\texttt{tool\_names()}), in registry order, with tool names reproduced verbatim; the four tools marked $^\dagger$ have no \texttt{yeban\_} prefix (\texttt{compare\_song\_snapshots}, \texttt{get\_song\_overview}, \texttt{svs\_job}, \texttt{synthesize\_singing}) and must be called without adding one. The generation command is in the source comment above the table; for the exact list and future additions, the delegation sentence in the previous subsection still governs.
 
@@ -268,6 +270,10 @@ The table below is generated by script from the \texttt{TOOLS} registry in \path
 \texttt{yeban\_unfreeze\_track} & \texttt{yeban\_cleanup\_unused\_assets} \\
 \texttt{yeban\_import\_beats} & \\
 \end{longtable}
+\subsection{The two entry points for beat-file import}
+
+\texttt{yeban\_import\_beats} is not the only way in: File > Import beat tempo map... in the GUI follows the same planning path (\texttt{BeatImportProposal::plan\_file} in \texttt{crates/yeban-model/src/beat\_import.rs}). Picking a file only creates a pending \texttt{beat\_import} proposal; the tempo map is written when you accept it in the proposal drawer, and it can be undone. A bad file (missing, malformed row, out-of-range timestamp) is rejected loudly with a repair hint and leaves both the project and the BPM untouched. Neither entry point infers downbeats or a time signature.
+
 
 \subsection{The MCP Entry Point for Pitch Correction (OTCP)}
 
@@ -290,7 +296,7 @@ accepts only the eight canonical names, each carrying a pitch-class set (semiton
 default 440), \texttt{autoMerge} (default false, proposal only; true merges on the spot), \texttt{predictOnly}
 (runs the pipeline but returns predicted notes without delivering --- unlike \texttt{dryRun}, which only
 validates parameters) and \texttt{noteOps} (note-op list passed through to OpenTune verbatim). Failure
-reports \texttt{RENDER\_FAILED} and leaves the source clip untouched.
+reports \texttt{RENDER\_FAILED} and leaves the source clip untouched. The optional environment variable \texttt{YEBAN\_OPENTUNE\_BIN\_SHA256} pins the SHA-256 fingerprint of the OpenTune binary (64 hex digits, case-insensitive): when set, the binary is verified before each OpenTune server start, a mismatch reports \texttt{otcpBinaryHashMismatch} and refuses to start, and a value that is not valid 64-digit hex reports \texttt{otcpBinaryHashInvalid}; when unset, no check runs.
 
 \section{Help Topic Mapping}
 

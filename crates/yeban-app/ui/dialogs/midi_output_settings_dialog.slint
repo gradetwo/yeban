@@ -106,6 +106,16 @@ export component MidiOutputSettingsDialog inherits Rectangle {
                     accessible-label: root.status;
                 }
 
+                UiText {
+                    text: @tr("选定端口后，播放即发送 Start/Clock/Stop 时钟主机消息，没有单独开关；停用 MIDI 输出即停止发送。");
+                    color: Tokens.ink-1;
+                    font-size: Tokens.font-size-sm;
+                    wrap: word-wrap;
+                    accessible-role: text;
+                    accessible-id: "midi-output-clock-host-hint";
+                    accessible-label: @tr("选定端口后，播放即发送 Start/Clock/Stop 时钟主机消息，没有单独开关；停用 MIDI 输出即停止发送。");
+                }
+
                 port-list := Flickable {
                     visible: root.available;
                     vertical-stretch: 1;

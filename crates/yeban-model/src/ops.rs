@@ -2021,45 +2021,36 @@ impl Op {
                     }
                 }
                 if edge.kind == crate::project::RoutingKind::Sidechain
-                    && doc.tracks.get(&edge.source_node).is_some_and(|track| {
-                        matches!(
-                            track.kind,
-                            crate::project::TrackKind::AuxReturn
-                                | crate::project::TrackKind::Master
-                        )
-                    })
+                    && !doc.master_bus_track_id.is_nil()
+                    && edge.destination_node == doc.master_bus_track_id
                 {
-                    return Err(ModelError::SidechainSourceIsBus {
-                        bus: edge.source_node,
-                    });
-                }
-                if edge.kind == crate::project::RoutingKind::Sidechain
-                    && ((!doc.master_bus_track_id.is_nil()
-                        && edge.destination_node == doc.master_bus_track_id)
-                        || doc
-                            .tracks
-                            .get(&edge.destination_node)
-                            .is_some_and(|track| track.kind == crate::project::TrackKind::Master))
-                {
+                    // 按身份拒（目的轨缺失/种类漂移时种类矩阵判不了）。
                     return Err(ModelError::SidechainDestinationIsMaster {
                         master: edge.destination_node,
                     });
                 }
-                if edge.kind == crate::project::RoutingKind::SendToAux
-                    && doc.tracks.get(&edge.source_node).is_some_and(|track| {
-                        matches!(
-                            track.kind,
-                            crate::project::TrackKind::AuxReturn
-                                | crate::project::TrackKind::Master
-                        )
-                    })
-                {
-                    return Err(ModelError::SendSourceIsBus {
-                        bus: edge.source_node,
-                    });
+                // 端点种类矩阵（T-FIX-2019767）：与文档校验共用一处
+                // 定义；含既有 Sidechain/Send 源守卫的具名错误。
+                if let (Some(source), Some(destination)) = (
+                    doc.tracks.get(&edge.source_node),
+                    doc.tracks.get(&edge.destination_node),
+                ) {
+                    edge.validate_endpoint_kinds(source.kind, destination.kind)?;
                 }
                 if doc.routing_graph.edges.contains_key(&edge.id) {
                     return Err(ModelError::duplicate_entity_id(edge.id));
+                }
+                if let Some(existing) = doc.routing_graph.find_edge(
+                    edge.source_node,
+                    edge.destination_node,
+                    edge.kind,
+                    edge.source_lane,
+                    edge.dest_lane,
+                ) {
+                    return Err(ModelError::RoutingEdgeDuplicate {
+                        edge: edge.id,
+                        existing_edge: existing.id,
+                    });
                 }
                 if edge.kind == crate::project::RoutingKind::Sidechain {
                     // 目的组口径（裁决 4581 B3）：节点级边以目的节点为组；
@@ -2738,7 +2729,7 @@ impl Op {
                 return Err(ModelError::FrozenTrack {
                     track_id,
                     op,
-                    detail: "frozen tracks only accept mix changes (mute/solo, volume/pan/send-gain parameters), rename/colour/folder/arm changes and SetTrackFrozen; unfreeze first to edit content",
+                    detail: "frozen tracks only accept mix changes (mute/solo, volume/pan/send-gain parameters), rename/colour/folder/arm changes, MoveTrack/SetTrackDelay/SetTrackPolarity and SetTrackFrozen; unfreeze first to edit content",
                 });
             }
             Ok(())
@@ -2792,6 +2783,7 @@ impl Op {
             | Self::SetClipPlacementDuration { track_id, .. }
             | Self::SetClipPlacementMuted { track_id, .. }
             | Self::SetClipPlacementOffset { track_id, .. }
+            | Self::SetClipPlacementSourceStart { track_id, .. }
             | Self::SetClipPlacementLoop { track_id, .. }
             | Self::SetClipPlacementFade { track_id, .. }
             | Self::SetClipTakes { track_id, .. }
@@ -2821,6 +2813,8 @@ impl Op {
             Self::RemoveClip { clip_id, .. }
             | Self::SetClipName { clip_id, .. }
             | Self::SetClipGain { clip_id, .. }
+            | Self::SetClipAudioTransform { clip_id, .. }
+            | Self::SetClipAudioExtras { clip_id, .. }
             | Self::SetClipAsset { clip_id, .. } => {
                 reject_if_clip_on_frozen_track(doc, *clip_id, self.name())
             }
@@ -4941,5 +4935,107 @@ mod pitch_bend_point_tests {
             doc.note(&clip_id, &note_id).expect("note").pitch_bend_curve,
             vec![(960, 200)]
         );
+    }
+}
+
+#[cfg(test)]
+mod frozen_guard_content_op_tests {
+    use std::collections::BTreeMap;
+    use std::str::FromStr;
+
+    use super::*;
+
+    /// 一条轨 + 一个音频片段池条目 + 一个摆放；`frozen` 控制冻结位。
+    fn fixture(frozen: bool) -> (YebanProjectV1, EntityId, EntityId, EntityId) {
+        let track_id = EntityId::from_str("01J8Z5Q0R7K3M9X2V4B6N8P1F9").expect("track ulid");
+        let clip_id = EntityId::from_str("01J8Z5Q0R7K3M9X2V4B6N8P1G6").expect("clip ulid");
+        let placement_id =
+            EntityId::from_str("01J8Z5Q0R7K3M9X2V4B6N8P1H3").expect("placement ulid");
+        let mut clips = BTreeMap::new();
+        clips.insert(
+            placement_id,
+            ClipPlacement {
+                id: placement_id,
+                clip_id,
+                ..ClipPlacement::default()
+            },
+        );
+        let mut doc = YebanProjectV1::default();
+        doc.tracks.insert(
+            track_id,
+            TrackV3 {
+                id: track_id,
+                name: "Lead".to_owned(),
+                clips,
+                frozen: frozen.then_some(true),
+                ..TrackV3::default()
+            },
+        );
+        doc.clip_pool.insert(
+            clip_id,
+            ClipPoolEntry {
+                id: clip_id,
+                name: "clip".to_owned(),
+                content: ClipContent::Audio {
+                    asset: AssetHash::of_bytes(b"t2019837"),
+                    gain_db: 0.0,
+                    stretch_ratio: 1.0,
+                    pitch_shift_cents: 0.0,
+                    reverse: false,
+                    pan: 0.0,
+                    send_db: -60.0,
+                },
+            },
+        );
+        (doc, track_id, clip_id, placement_id)
+    }
+
+    fn content_ops(track_id: EntityId, clip_id: EntityId, placement_id: EntityId) -> Vec<Op> {
+        vec![
+            Op::SetClipPlacementSourceStart {
+                track_id,
+                placement_id,
+                old_source_start_samples: None,
+                new_source_start_samples: Some(480),
+            },
+            Op::SetClipAudioTransform {
+                clip_id,
+                old_stretch_ratio: 1.0,
+                old_pitch_shift_cents: 0.0,
+                new_stretch_ratio: 1.5,
+                new_pitch_shift_cents: 100.0,
+            },
+            Op::SetClipAudioExtras {
+                clip_id,
+                old_reverse: false,
+                old_pan: 0.0,
+                old_send_db: -60.0,
+                new_reverse: true,
+                new_pan: 0.5,
+                new_send_db: -12.0,
+            },
+        ]
+    }
+
+    #[test]
+    fn frozen_track_rejects_source_start_transform_and_extras() {
+        let (mut doc, track_id, clip_id, placement_id) = fixture(true);
+        for op in content_ops(track_id, clip_id, placement_id) {
+            let name = op.name();
+            match op.apply(&mut doc) {
+                Err(ModelError::FrozenTrack { op: got, .. }) => assert_eq!(got, name),
+                other => panic!("{name} on frozen track must be FrozenTrack, got {other:?}"),
+            }
+        }
+    }
+
+    #[test]
+    fn unfrozen_track_accepts_source_start_transform_and_extras() {
+        let (mut doc, track_id, clip_id, placement_id) = fixture(false);
+        for op in content_ops(track_id, clip_id, placement_id) {
+            let name = op.name();
+            op.apply(&mut doc)
+                .unwrap_or_else(|e| panic!("{name} on unfrozen track must pass, got {e:?}"));
+        }
     }
 }

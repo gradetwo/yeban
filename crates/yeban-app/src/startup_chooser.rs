@@ -1697,13 +1697,10 @@ pub fn duration_label(lang: Language, secs: f64) -> String {
     crate::l9!(lang; format!("时长 {clock}"); format!("Length {clock}"); format!("Durée {clock}"); format!("Duración {clock}"); format!("Duração {clock}"); format!("長さ {clock}"); format!("길이 {clock}"); format!("длительность {clock}"); format!("Dauer {clock}"))
 }
 
-/// 模板分类（工厂 / 我的）的行模型：只取该来源的条目，按
-#[must_use]
-pub fn template_rows(entries: &[TemplateEntry], source: TemplateSource) -> Vec<ChooserRow> {
-    template_rows_matching(entries, source, Language::ZhCn, "")
-}
-
-/// [`template_rows`] 的带搜索过滤版（T-FIX-293）：只放来源 / 曲风 / 子曲风 / 模板名
+/// 模板分类（工厂 / 我的）的行模型（T-FIX-293 带搜索过滤）：只放该来源的条目，
+/// 按来源 / 曲风 / 子曲风 / 模板名过滤；条目行标签取界面语言下的显示名
+/// （`localized_name`，与文件菜单选择器同口径，T-FIX-2019842 F2），
+/// 曲风 / 子曲风标题行是目录名原文，两面均不本地化。
 #[must_use]
 pub fn template_rows_matching(
     entries: &[TemplateEntry],
@@ -1735,7 +1732,7 @@ pub fn template_rows_matching(
         }
         rows.push(ChooserRow {
             kind: ChooserRowKind::Entry,
-            label: entry.name.clone(),
+            label: entry.localized_name(lang).to_owned(),
             detail: entry.invalid_reason.clone().unwrap_or_default(),
             genre: String::new(),
             bpm_label: String::new(),
@@ -2051,6 +2048,44 @@ mod tests {
         );
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].bpm_label, "", "未下载 demo 不得显示伪造的 0 BPM");
+    }
+
+    /// T-FIX-2019842 F2：启动选择器模板行标签随界面语言（与文件菜单同口径），
+    /// 曲风标题行仍是目录名原文。
+    #[test]
+    fn template_entry_row_label_follows_interface_language() {
+        let entry = TemplateEntry {
+            source: TemplateSource::Factory,
+            style: "入门".to_owned(),
+            substyle: "键盘".to_owned(),
+            name: "单轨键盘入门".to_owned(),
+            name_i18n: std::collections::BTreeMap::from([(
+                "en".to_owned(),
+                "Single-Track Keyboard Starter".to_owned(),
+            )]),
+            path: PathBuf::from("/tmp/单轨键盘入门.yeban"),
+            valid: true,
+            invalid_reason: None,
+        };
+        let rows = template_rows_matching(
+            std::slice::from_ref(&entry),
+            TemplateSource::Factory,
+            Language::EnUs,
+            "",
+        );
+        let labels: Vec<&str> = rows.iter().map(|row| row.label.as_str()).collect();
+        assert_eq!(
+            labels,
+            vec!["入门", "键盘", "Single-Track Keyboard Starter"],
+            "条目行须本地化、分类标题行保留原文"
+        );
+        let rows = template_rows_matching(
+            std::slice::from_ref(&entry),
+            TemplateSource::Factory,
+            Language::ZhCn,
+            "",
+        );
+        assert_eq!(rows[2].label, "单轨键盘入门", "缺当前语言译文回退原文名");
     }
 
     #[test]

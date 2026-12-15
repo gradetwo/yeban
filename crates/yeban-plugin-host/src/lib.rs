@@ -1,4 +1,4 @@
-//! 插件宿主（`yeban-plugin-host`）：VST3 乐器的一期进程内宿主＋效果器宿主。
+//! 插件宿主（`yeban-plugin-host`）：VST3 与 CLAP 乐器的一期进程内宿主＋效果器宿主。
 
 pub mod ara;
 pub mod clap;
@@ -20,7 +20,7 @@ pub use ara::{
 #[cfg(target_os = "macos")]
 pub use editor::{PluginEditor, ViewRect, open_editor};
 pub use error::HostError;
-pub use host::{Host, ReadErrorKind, ScanScope, UnreadableDir};
+pub use host::{Host, ReadErrorKind, ScanScope, UnreadableDir, is_clap_path, plugin_path_key};
 pub use probe::{ProbeGap, probe_binary_lookup};
 pub use realtime::{
     DEFAULT_SLOTS, RT_TIMEOUT_ENV, RealtimeBlock, RealtimeCounters, RealtimeFault,

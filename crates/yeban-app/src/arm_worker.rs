@@ -319,31 +319,41 @@ fn failure_outcome(job: &ArmJob) -> ArmOutcome {
         } => ArmOutcome::FreezeBake {
             track: *track,
             cache_key: cache_key.clone(),
-            result: Err("后台冻结烘焙线程内部失败（panic 已被拦下并转为本错误）".to_owned()),
+            result: Err(crate::tr!(
+                "后台冻结烘焙线程内部失败（panic 已被拦下并转为本错误）"
+            )),
         },
         ArmJob::ClapEffect { spec, sample_rate } => ArmOutcome::ClapEffect {
             track: spec.track,
             key: spec.key.clone(),
             sample_rate: *sample_rate,
-            result: Err("后台 CLAP 装载线程内部失败（panic 已被拦下并转为本错误）".to_owned()),
+            result: Err(crate::tr!(
+                "后台 CLAP 装载线程内部失败（panic 已被拦下并转为本错误）"
+            )),
         },
         ArmJob::Vst3Effect { spec, sample_rate } => ArmOutcome::Vst3Effect {
             track: spec.track,
             key: spec.key.clone(),
             sample_rate: *sample_rate,
-            result: Err("后台 VST3 装载线程内部失败（panic 已被拦下并转为本错误）".to_owned()),
+            result: Err(crate::tr!(
+                "后台 VST3 装载线程内部失败（panic 已被拦下并转为本错误）"
+            )),
         },
         ArmJob::ClapInstrument { spec, sample_rate } => ArmOutcome::ClapInstrument {
             track: spec.track,
             key: spec.key.clone(),
             sample_rate: *sample_rate,
-            result: Err("后台 CLAP 乐器装载线程内部失败（panic 已被拦下并转为本错误）".to_owned()),
+            result: Err(crate::tr!(
+                "后台 CLAP 乐器装载线程内部失败（panic 已被拦下并转为本错误）"
+            )),
         },
         ArmJob::Vst3Instrument { spec, sample_rate } => ArmOutcome::Vst3Instrument {
             track: spec.track,
             key: spec.key.clone(),
             sample_rate: *sample_rate,
-            result: Err("后台 VST3 乐器装载线程内部失败（panic 已被拦下并转为本错误）".to_owned()),
+            result: Err(crate::tr!(
+                "后台 VST3 乐器装载线程内部失败（panic 已被拦下并转为本错误）"
+            )),
         },
     }
 }

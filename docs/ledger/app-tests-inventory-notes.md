@@ -287,7 +287,7 @@
 | 251 | `instrument_install.rs` | 7 | 0 | 是 | — | 否 |
 | 252 | `instrument_probe_async.rs` | 5 | 0 | 是 | — | 否 |
 | 253 | `knob_keyboard_a11y.rs` | 3 | 0 | 是 | — | 否 |
-| 254 | `lane_click_layer_guard.rs` | 1 | 0 | 是 | — | 否 |
+| 254 | `lane_click_layer_guard.rs`（2026-12-15 复核：已于 `1453fc952` 删除，本表为基线快照，行保留作沿革） | 1 | 0 | 是 | — | 否 |
 | 255 | `launch_quantization_selector_ui.rs` | 2 | 0 | 是 | — | 否 |
 | 256 | `left_panel_long_translation.rs` | 2 | 0 | 是 | — | 否 |
 | 257 | `left_panel_tag_wiring.rs` | 1 | 0 | 否 | — | 是 |

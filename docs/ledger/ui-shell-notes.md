@@ -215,7 +215,7 @@
 **双向契约判据**（`slint_accessible_ids_and_registry_cover_each_other`）：把 `.slint` 里
 `accessible-id:` 的右值拆成**字面段序列**（`"track-" + i + "-fader"` → `["track-", "-fader"]`），
 要求注册表与 `.slint` **互相覆盖** —— 注册表不能凭空发明元素，UI 加了 ID 也不能忘记登记。
-这条判据做过变异测试（把 `status-bar` 写成 `statusbar` 就变红）。
+这条判据 2026-12-15 按名重建（T-FIX-2019737）：活 `.slint` 的 accessible-id（含 a11y-id / row-id 转发字面量）与注册表双向对账，死文件与 if-false 死实例化走具名豁免名单；临时加未登记 id 或重名 id 即变红（红对照见该单回执）。
 
 ---
 
@@ -272,14 +272,16 @@ UI/UX 规范定义了**网格几何**（§1.1/§1.2）与**视觉 Diff 语义色
 
 | 判据 | 变异操作 | 结果 |
 | :--- | :--- | :--- |
-| `input::tests::space_while_composing_never_plays`（判据 1） | 删掉 `Focus::TextInput` 的 `composing` 分支 | **红**：`space_while_composing_never_plays` / `composing_swallows_every_bare_shortcut` / `digits_are_swallowed_in_a_text_field` 三条 FAILED |
-| `input::tests::tab_in_text_input_does_not_switch_view`（判据 2） | 把 `Key::Tab` 改成无视焦点直接切视图 | **红**：`tab_switches_view_only_on_the_main_canvas` FAILED |
 | `elements::tests::console_tab_buttons_cover_every_declared_tab`（判据 3） | 注册表少登记一个控制台标签 | **红**：该测试 FAILED |
 | `elements::tests::iteration_order_is_sorted_and_stable`（红线 4 的精神） | `BTreeMap` → `HashMap` | **红**：迭代顺序断言 FAILED |
-| `elements::tests::slint_accessible_ids_and_registry_cover_each_other` | `status_bar.slint` 里 `"status-bar"` → `"statusbar"` | **红**：双向覆盖断言 FAILED |
-| `scene::tests::compact_breakpoint_matches_the_spec_table` | （`UI-GRID-002`）1920/1919/1366/1365 四个边界逐个钉死 | 未做变异（边界值本身即判据） |
+| `elements::tests::slint_accessible_ids_and_registry_cover_each_other` | 临时加一个未登记 accessible-id / 临时复制一个已登记 id 成重名 | **红**：双向覆盖 / 重名断言 FAILED（T-FIX-2019737 重建时实测，见该单回执） |
 
-全部 40 条测试在本机实跑通过，且上面的变异全部变红后恢复绿。
+> **2026-12-15 更正（T-FIX-2019737，审计 R1741-3）**：本表原先还列有
+> input 组合键、Tab 切视图与 scene 断点三组判据名及其变异记录；
+> 对账确认这些判据名在活代码中不存在、记录不可复现，已删除该三行，
+> 不再作为证据引用。上表三条 elements 判据同批按名重建于
+> `crates/yeban-app/src/elements.rs`，引用恢复为真；23 个
+> a11y/注册表判据名的存在性由 `scripts/gates/check_a11y_criterion_refs.py` 守卫。
 
 ---
 

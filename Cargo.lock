@@ -7573,6 +7573,7 @@ version = "0.0.1"
 dependencies = [
  "libm",
  "midly",
+ "sha2",
  "yeban-model",
 ]
 
@@ -7649,7 +7650,6 @@ dependencies = [
  "lewton",
  "libm",
  "midly",
- "proptest",
  "rayon",
  "rusty_mp3",
  "rusty_vorbis",
@@ -7699,7 +7699,6 @@ dependencies = [
  "yeban-mcp",
  "yeban-model",
  "yeban-theory",
- "zip",
 ]
 
 [[package]]

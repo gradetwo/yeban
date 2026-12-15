@@ -85,10 +85,28 @@ gate_docs() {
   # 活文档 crate::Name 引用（T-FIX-2019709 / 审计 R1727-4）：根 re-export
   # 改名/删除时文档引用静默漂移即红；ledger dated 层豁免。
   run "docs-crate-refs" python3 scripts/gates/check_docs_crate_refs.py
+  # zh 术语译法统一（T-FIX-2019722 / 审计 R1711-2 G1/G2）：歌词时间轴 /
+  # 打点录音 / 拍号映射 / 资产池 asset pool 规范名钉死，变体回潮即红点名。
+  run "zh-glossary-terms" python3 scripts/gates/check_zh_glossary_terms.py
+  # demo 登记三面对账（T-FIX-2019730 / 返工 T-FIX-2019711）：dependencies.json /
+  # demo_download.rs DEMOS / repack REBINDS 任一漂移即红点名；examples 免登记。
+  run "demo-registry" python3 scripts/gates/check_demo_registry.py
   # docs/mcp 生成漂移（T-FIX-2019710 / 审计 R1729-1）：注册表改了、生成页没重跑即红，
   # 逐文件点名；生成器 --check 与写盘共用同一渲染，无第二套逻辑。
   run "mcp-tool-docs-check" python3 scripts/docs/mcp_tool_docs.py --check
-  run "manual-code-refs" python3 scripts/gates/check_manual_code_refs.py
+  # 26 效果器参数契约的组数/参数数与 schema 覆盖口径（T-FIX-2019735 / 审计 5255 F3/F4）：
+  # 契约增删参数、或 schema 从「只描述 effectParams[]」滑成部分枚举即红点名。
+  run "effect-param-coverage" python3 scripts/gates/check_effect_param_coverage.py
+  # 冻结轨入口与放行清单三方一致（T-FIX-2019742 / 审计 R1743-5 F1+F2）：
+  # md 回潮「GUI 尚无冻结入口」、GUI id 丢失、detail 文案或九语放行句漏项即红点名。
+  run "frozen-track-entries" python3 scripts/gates/check_frozen_track_entries.py
+  run "help-entries-reachable" python3 scripts/gates/check_help_entries_reachable.py
+  # 手册 + 台账代码引用存在性（T-FIX-2019772 扩到 docs/ledger：存量失效引用
+  # 在 ledger_code_ref_exemptions.txt 响亮登记，清单外新红点与失效清单条目都红）。
+  run "manual-code-refs" python3 scripts/gates/check_manual_code_refs.py --include-ledger
+  # 九语 ch07 装载根与 host.rs 装载门同一口径（T-FIX-2019725 / 审计 R1738-8 F1）：
+  # `.vst3` 门只认 VST3 根，CLAP 根只参与扫描；锚行写回 CLAP 根或门改走扫描全集即红。
+  run "manual-plugin-roots" python3 scripts/gates/check_manual_plugin_roots.py
   run "build-version-identity" python3 scripts/gates/check_build_version_identity.py
   run "font-weights" python3 scripts/gates/check_font_weights.py
   run "import-format-copy" python3 scripts/gates/check_import_format_copy.py
@@ -123,6 +141,13 @@ gate_docs() {
   # 本判据零编译：只读 `.slint` 文本，断言菜单列在 Flickable 内、容器上限公式未变，
   # 并对 Dock 高 200–480px 穷举证明末行在最大滚动后仍在 Dock 内。
   run "dock-menu-scroll" python3 scripts/gates/check_dock_menu_scroll.py
+  # 导出路径输入框尾段可见（T-FIX-2019773 / 审计 R1662-3 F2）: 面板 560px、输入框
+  # `560-48-84=428px`、JetBrains Mono 10px（6px/字符）⇒ 70 字符以上的路径在左对齐 +
+  # 尾部硬裁剪下只剩开头的目录前缀，文件名与扩展名恰好被切掉 —— 而 `.slint` 里
+  # "只有一个 TextInput、text 绑 root.path"看起来毫无问题，无头判据也不看对齐方式。
+  # 本判据零编译：只读 `.slint` 文本，断言该输入框右对齐（溢出落在左端）、text 仍是
+  # `<=> root.path` 直绑（值不得被 substr/elide 加工）、编辑语义三件仍在。
+  run "export-path-tail-visible" python3 scripts/gates/check_export_path_tail_visible.py
   # Linux Tier-1 golden 清单（`crates/yeban-app/tests/golden/linux/MANIFEST.txt`）: 表里那 5 行
   # `filename / sha256 / bytes` 是**手工抄写**的, 仓库里没有任何生成器写它 ⇒ 抄错不会让任何
   # Rust 测试变红（`assert_matches_golden` 只读 PNG, 从不读 MANIFEST）。这条判据拿表逐行核对
@@ -137,6 +162,10 @@ gate_docs() {
   # + 3 个 #[path] 判据包装）逐条登记，且每条都做机检（包装链里必须有 #[test] / [[test]]
   # 段仍写 harness=false）；新增未登记文件或例外变了性质 ⇒ 红。
   run "test-criteria-presence" python3 scripts/gates/check_test_criteria_presence.py
+  # a11y/注册表判据名引用存在性（T-FIX-2019737）：23 个曾被台账引用而
+  # 活代码不存在的判据名，12 个已按名重建（删判据即红），11 个已删除
+  # 台账引用（复活引用即红）。范围只限这 23 个名字。
+  run "a11y-criterion-refs" python3 scripts/gates/check_a11y_criterion_refs.py
   # UI 空心判据门禁（T-FIX-2006116）：行为判据名义下的源码 contains 空壳
   # （只读仓库源码再 `.contains`、无运行时信号）—— 新增/加厚即红；债务台账
   # `scripts/guards/ui_shell_criteria_baseline.json` 逐文件登记数量，只许降不许升。

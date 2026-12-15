@@ -29,7 +29,7 @@
 | **`rubato`** | `5.0.1` | `MIT` OR `Apache-2.0` | 高精度多相采样率重采样 | 已登记 | 极低 | 宽松双协议（MIT / Apache-2.0），保留声明。 |
 | **`hound`** | `3.5.1` | `Apache-2.0` | 标准 PCM WAV 读写 | 已登记 | 极低 | 宽松许可，保留声明。 |
 | **`midly`** | `0.5.3` | `Unlicense` | 零堆分配 SMF 0/1 解析/序列化 | 已登记 | 极低 | 作者 negamartin；公有领域奉献（Unlicense），保留声明；`deny.toml` 白名单已登记该许可。 |
-| **`midir`** | `0.11.0` | `MIT` | 物理 MIDI 输入（[v1.1.0] 起） | 已登记 | 极低 | 宽松 MIT，保留声明。 |
+| **`midir`** | `0.11.1` | `MIT` | 物理 MIDI 输入（[v1.1.0] 起） | 已登记 | 极低 | 宽松 MIT，保留声明。 |
 | **`raz`**/**`rayon`** | `1.12.0` | `MIT` OR `Apache-2.0` | `yeban-render` 离线母带多核并行 | 已登记 | 极低 | 宽松双协议，保留声明。 |
 | **`signalsmith-stretch`** | `0.1.3` | `MIT` | 瞬态保持时间弹性拉伸 | 已登记 | 极低 | 唯一合法的拉伸算法，**显式替代**存在商业/GPL 双轨限制的 Rubber Band（`deny.toml` 中已 `deny` Rubber Band）。 |
 | **`rstar`** | `0.13.0` | `MIT` OR `Apache-2.0` | 钢琴卷帘 10 万音符 R\*-Tree 视口裁剪 | 已登记 | 极低 | 宽松双协议，保留声明。 |

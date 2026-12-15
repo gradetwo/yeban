@@ -1,6 +1,6 @@
-import { Tokens, TextureMode, ThemeState, YebanTheme, Theme, PersonaMode, ImeState, DeviceParamView, TrackData, EqTrackData, TimelineBlockData, RulerTick, BrowserItemData, ChordBlockData, CommandPaletteItem, TemplateChooserRow, DrumStyleRow, DrumStepRow, PluginRowData, AraRowData, StartupChooserRow, PianoStepRow, ManualLine, HelpShortcutRow, SfzLoadDetailRow, SilenceCheckRow, LessonRow, PresetRowData, ShortcutText } from "tokens.slint";
+import { Tokens, TextureMode, ThemeState, YebanTheme, Theme, PersonaMode, ImeState, DeviceParamView, TrackData, EqTrackData, StripParamsData, TimelineBlockData, RulerTick, BrowserItemData, ChordBlockData, CommandPaletteItem, TemplateChooserRow, DrumStyleRow, DrumStepRow, PluginRowData, AraRowData, StartupChooserRow, PianoStepRow, ManualLine, HelpShortcutRow, SfzLoadDetailRow, SilenceCheckRow, LessonRow, PresetRowData, ShortcutText } from "tokens.slint";
 import { Palette } from "std-widgets.slint";
-export { ShortcutText, Tokens, TextureMode, ThemeState, YebanTheme, Theme, PersonaMode, ImeState, DeviceParamView, TrackData, EqTrackData, TimelineBlockData, RulerTick, BrowserItemData, ChordBlockData, CommandPaletteItem, TemplateChooserRow, DrumStyleRow, DrumStepRow, PluginRowData, AraRowData, StartupChooserRow, PianoStepRow, ManualLine, HelpShortcutRow, SfzLoadDetailRow, SilenceCheckRow, LessonRow, PresetRowData } from "tokens.slint";
+export { ShortcutText, Tokens, TextureMode, ThemeState, YebanTheme, Theme, PersonaMode, ImeState, DeviceParamView, TrackData, EqTrackData, StripParamsData, TimelineBlockData, RulerTick, BrowserItemData, ChordBlockData, CommandPaletteItem, TemplateChooserRow, DrumStyleRow, DrumStepRow, PluginRowData, AraRowData, StartupChooserRow, PianoStepRow, ManualLine, HelpShortcutRow, SfzLoadDetailRow, SilenceCheckRow, LessonRow, PresetRowData } from "tokens.slint";
 
 import { TransportHeaderBar, MarkerListItem } from "transport_bar.slint";
 export { MarkerListItem } from "transport_bar.slint";
@@ -26,6 +26,7 @@ import { PhaseAlignDialog } from "dialogs/phase_align_dialog.slint";
 import { UndoTreeModal } from "dialogs/undo_tree_modal.slint";
 import { ManualDialog } from "dialogs/help_manual.slint";
 import { ShortcutsDialog } from "dialogs/help_shortcuts.slint";
+import { AboutDialog } from "dialogs/about_dialog.slint";
 import { SilenceChecklistDialog } from "dialogs/silence_checklist.slint";
 import { OnboardingOverlay } from "dialogs/onboarding_overlay.slint";
 import { LessonsDrawer } from "dialogs/lessons_drawer.slint";
@@ -519,6 +520,7 @@ export component MainWindow inherits Window {
     in-out property <[bool]> track-mutes: [];
     in-out property <[bool]> track-solos: [];
     in-out property <[EqTrackData]> track-eq-rows: [];
+    in-out property <[StripParamsData]> track-strip-params: [];
     in-out property <[string]> track-meter-peaks: [];
     in-out property <[string]> track-meter-rmss: [];
     in-out property <[float]> track-meter-levels: [];
@@ -906,7 +908,7 @@ export component MainWindow inherits Window {
     in-out property <string> instrument-label: @tr("未装乐器");
     in-out property <[string]> instrument-names: [];
     in-out property <bool> limiter-available: false;
-    in-out property <string> limiter-info: @tr("限制器： 阈值 -0.1 dBTP · 状态 正常");
+    in-out property <string> limiter-info: @tr("限制器： 阈值 -0.1 dBTP · 状态 正常（无越峰）");
     in-out property <[string]> macro-names: [];
     in-out property <bool> macro-panel-open: false;
     in-out property <[string]> macro-value-labels: [];
@@ -1016,6 +1018,7 @@ export component MainWindow inherits Window {
     in-out property <bool> quit-confirm-open: false;
     in-out property <bool> new-project-confirm-open: false;
     in-out property <bool> open-project-confirm-open: false;
+    in-out property <string> open-project-confirm-detail: "";
     in-out property <bool> new-from-template-confirm-open: false;
     in-out property <bool> recovery-prompt-open: false;
     in-out property <string> recovery-message: "";
@@ -1046,6 +1049,9 @@ export component MainWindow inherits Window {
     in-out property <bool> clipboard-has-clip: false;
     in-out property <bool> clipboard-has-notes: false;
     in-out property <bool> clipboard-has-automation: false;
+    // 选中轨是否有可复制的自动化点（宿主心跳同步，T-FIX-2019831）：
+    // 编辑菜单复制/剪切的自动化回落可用态与标题档位只读本位。
+    in-out property <bool> selected-track-has-automation: false;
     in-out property <string> selected-track-id: "";
     in-out property <[string]> selected-ulids: [];
     in-out property <bool> send-create-available: false;
@@ -1235,7 +1241,9 @@ export component MainWindow inherits Window {
     in-out property <bool> velocity-drag-active: false;
     in-out property <int> velocity-drag-origin: 0;
     in-out property <string> window-title: @tr("夜半 Yeban");
-    in-out property <float> zoom-h-fraction: 0.495;
+    // T-FIX-2019795：0 = 全曲适配档，1 = 最大放大（100%）；上限由宿主按内容刷新。
+    in-out property <float> zoom-h-fraction: 0.505;
+    in-out property <int> zoom-h-max-ticks-per-pixel: 960;
     in-out property <float> zoom-v-fraction: 0.231;
 
     in-out property <bool> help-manual-open: false;
@@ -1243,6 +1251,10 @@ export component MainWindow inherits Window {
     in-out property <int> manual-chapter-index: 0;
     in-out property <[ManualLine]> manual-lines: [];
     in-out property <bool> help-shortcuts-open: false;
+    in-out property <bool> about-open: false;
+    in-out property <string> about-app-name: "yeban";
+    in-out property <string> about-version: "";
+    in-out property <string> about-license: "GPL-3.0-only";
     in-out property <[HelpShortcutRow]> help-shortcut-rows: [];
     in-out property <bool> silence-checklist-open: false;
     in-out property <[SilenceCheckRow]> silence-check-rows: [];
@@ -1392,6 +1404,7 @@ export component MainWindow inherits Window {
     callback module-audio-place-new-track();
     callback asset-pool-place(int);
     callback import-midi();
+    callback import-beats();
     callback import-musicxml();
     callback instrument-install(int);
     callback instrument-probe-drain-requested();
@@ -1434,6 +1447,7 @@ export component MainWindow inherits Window {
     callback mixer-fader-a11y-set-value(int, float);
     callback mixer-eq-enable(int) -> bool;
     callback mixer-eq-band-apply(int, int, string, string, string) -> bool;
+    callback strip-param-apply(int, int, string) -> bool;
     callback mixer-master-fader-drag(length);
     callback mixer-master-fader-grab(length);
     callback mixer-master-fader-release();
@@ -1719,6 +1733,7 @@ export component MainWindow inherits Window {
             }
             MenuSeparator {}
             MenuItem { title: @tr("导入 MIDI 文件..."); activated => { root.command-execute("import-midi"); } }
+            MenuItem { title: @tr("导入 beat 速度图..."); activated => { root.command-execute("import-beats"); } }
             MenuItem { title: @tr("导入 MusicXML 文件..."); activated => { root.command-execute("import-musicxml"); } }
             MenuItem { title: @tr("导入音频文件..."); activated => { root.command-execute("import-audio"); } }
             MenuItem { title: @tr("装载 SFZ 音色库..."); activated => { root.command-execute("load-sfz"); } }
@@ -1737,10 +1752,15 @@ export component MainWindow inherits Window {
             MenuItem {
                 title: root.selected-note-count > 0
                     ? @tr("复制音符 ({0}+C)", ShortcutText.modifier)
-                    : @tr("复制片段 ({0}+C)", ShortcutText.modifier);
+                    : root.selected-clip-ulid != "" || root.selected-clip-ulids.length > 0
+                        ? @tr("复制片段 ({0}+C)", ShortcutText.modifier)
+                        : root.selected-track-has-automation
+                            ? @tr("复制自动化 ({0}+C)", ShortcutText.modifier)
+                            : @tr("复制片段 ({0}+C)", ShortcutText.modifier);
                 enabled: root.selected-note-count > 0
                     || root.selected-clip-ulid != ""
-                    || root.selected-clip-ulids.length > 0;
+                    || root.selected-clip-ulids.length > 0
+                    || root.selected-track-has-automation;
                 activated => { root.command-execute("edit-copy"); }
             }
             MenuItem {
@@ -1755,10 +1775,15 @@ export component MainWindow inherits Window {
             MenuItem {
                 title: root.selected-note-count > 0
                     ? @tr("剪切音符 ({0}+X)", ShortcutText.modifier)
-                    : @tr("剪切片段 ({0}+X)", ShortcutText.modifier);
+                    : root.selected-clip-ulid != "" || root.selected-clip-ulids.length > 0
+                        ? @tr("剪切片段 ({0}+X)", ShortcutText.modifier)
+                        : root.selected-track-has-automation
+                            ? @tr("剪切自动化 ({0}+X)", ShortcutText.modifier)
+                            : @tr("剪切片段 ({0}+X)", ShortcutText.modifier);
                 enabled: root.selected-note-count > 0
                     || root.selected-clip-ulid != ""
-                    || root.selected-clip-ulids.length > 0;
+                    || root.selected-clip-ulids.length > 0
+                    || root.selected-track-has-automation;
                 activated => { root.command-execute("edit-cut"); }
             }
             MenuItem {
@@ -1904,6 +1929,7 @@ export component MainWindow inherits Window {
             MenuItem { title: @tr("静音排查清单"); activated => { root.command-execute("help-silence"); } }
             MenuItem { title: @tr("新手引导"); activated => { root.command-execute("help-onboarding"); } }
             MenuItem { title: @tr("教学课程"); activated => { root.command-execute("help-lessons"); } }
+            MenuItem { title: @tr("关于 yeban"); activated => { root.command-execute("help-about"); } }
         }
     }
 
@@ -2103,6 +2129,7 @@ export component MainWindow inherits Window {
                     if (root.undo-tree-open) { root.undo-tree-open = false; return accept; }
                     if (root.help-manual-open) { root.help-manual-open = false; return accept; }
                     if (root.help-shortcuts-open) { root.help-shortcuts-open = false; return accept; }
+                    if (root.about-open) { root.about-open = false; return accept; }
                     if (root.silence-checklist-open) { root.silence-checklist-close(); return accept; }
                     if (root.onboarding-open) { root.onboarding-open = false; return accept; }
                     if (root.lessons-open) { root.lessons-open = false; return accept; }
@@ -2859,9 +2886,13 @@ export component MainWindow inherits Window {
                 track-volumes: root.track-volumes;
                 track-trim-db: root.track-trim-db;
                 track-eq-rows: root.track-eq-rows;
+                track-strip-params: root.track-strip-params;
                 mixer-eq-enable(index) => { root.mixer-eq-enable(index) }
                 mixer-eq-band-apply(index, band, gain, freq, q) => {
                     root.mixer-eq-band-apply(index, band, gain, freq, q)
+                }
+                strip-param-apply(index, row, text) => {
+                    return root.strip-param-apply(index, row, text);
                 }
                 master-volume-db: Math.round((-60.0 + root.master-volume-fraction * 66.0) * 10.0) / 10.0;
                 master-volume-display: root.master-volume-display;
@@ -3925,7 +3956,6 @@ export component MainWindow inherits Window {
             undo-depth: root.undo-depth;
             undone-depth: root.undo-undone;
             commit-count: root.undo-commit-count;
-            branch-name: root.branch-name;
             close => { root.close-undo-tree(); }
             undo-step => { root.undo-step(); }
             redo-step => { root.redo-step(); }
@@ -4224,9 +4254,9 @@ export component MainWindow inherits Window {
             background: rgba(0, 0, 0, 78%);
             Rectangle {
                 x: (parent.width - 520px) / 2;
-                y: (parent.height - 148px) / 2;
+                y: (parent.height - 196px) / 2;
                 width: 520px;
-                height: 148px;
+                height: 196px;
                 background: Tokens.bg-panel;
                 border-radius: Tokens.radius-md;
                 border-width: 1px;
@@ -4244,6 +4274,13 @@ export component MainWindow inherits Window {
                         text: @tr("打开工程前要先保存吗？直接打开会丢掉这次未保存的改动。");
                         color: Tokens.ink-1;
                         font-size: Tokens.font-size-sm;
+                        wrap: word-wrap;
+                    }
+                    Text {
+                        text: root.open-project-confirm-detail;
+                        visible: root.open-project-confirm-detail != "";
+                        color: Tokens.ink-2;
+                        font-size: Tokens.font-size-xs;
                         wrap: word-wrap;
                     }
                     HorizontalLayout {
@@ -4801,6 +4838,18 @@ export component MainWindow inherits Window {
             lines: root.manual-lines;
             select-chapter(i) => { root.help-manual-select(i); }
             close => { root.help-manual-close(); }
+        }
+
+        if root.about-open : AboutDialog {
+            z: 9600;
+            x: 0px;
+            y: 0px;
+            width: root.width;
+            height: Math.max(240px, root.height - key-handler.absolute-position.y);
+            app-name: root.about-app-name;
+            version: root.about-version;
+            license: root.about-license;
+            close => { root.about-open = false; }
         }
 
         if root.help-shortcuts-open : ShortcutsDialog {

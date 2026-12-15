@@ -191,7 +191,7 @@ Touche & Action \\
 
 \subsection{Les 49 commandes de la palette de commandes}
 
-La palette de commandes (ouverte avec Cmd/Ctrl+K) contient 49 commandes fixes intégrées (File 10, View 11, Edit 7, Transport 8, Track 5, Layout 4, Help 4 ; codées en dur dans \texttt{modals.slint}) ; le tableau ci-dessous énumère les 49 avec l'id, le nom, la catégorie et le raccourci dans la palette (--- quand il n'y en a pas). L'ensemble est fixe : on ne peut ni ajouter ni retirer de commande.
+La palette de commandes (ouverte avec Cmd/Ctrl+K) contient 49 commandes fixes intégrées (File 10, View 11, Edit 7, Transport 8, Track 5, Layout 4, Help 4 ; codées en dur dans \texttt{modals.slint}) ; le tableau ci-dessous énumère les 49 avec l'id, le nom, la catégorie et le raccourci dans la palette (--- quand il n'y en a pas). L'ensemble est fixe : on ne peut ni ajouter ni retirer de commande. Les titres Copier/Couper/Coller de la palette sont des noms génériques fixes (Copier les notes, clips ou automation, etc.) ; contrairement au menu Édition, ils ne sont pas réécrits en niveaux notes/clips/automation selon la sélection et le contenu du presse-papiers.
 
 La palette de commandes (ouverte avec Cmd/Ctrl+K) contient 49 commandes intégrées ; le tableau énumère l'id, le nom, la catégorie et le raccourci dans la palette (--- quand il n'y en a pas).
 Limites : le texte d'aide en haut de la palette n'est qu'un texte statique --- il n'y a ni champ de saisie, ni filtrage par recherche, ni navigation au clavier ; les commandes ne s'exécutent qu'en cliquant une ligne à la souris (Échap ferme). Outre Cmd/Ctrl+K, la couche de débordement de la barre de transport comporte aussi une entrée ``Palette de commandes`` (\texttt{transport-overflow-command-palette-row}) ouvrant la même palette. Le badge de catégorie à droite de chaque ligne (File/View/Edit/Transport/Track/Layout/Help) reste en anglais et n'est pas localisé avec la langue de l'interface.
@@ -227,9 +227,9 @@ Id de commande & Nom & Catégorie & Raccourci \\
 \texttt{export-midi} & Exporter un fichier MIDI... & File & --- \\
 \texttt{import-audio} & Importer un fichier audio... & File & --- \\
 \texttt{import-midi} & Importer un fichier MIDI... & File & --- \\
-\texttt{edit-copy} & Copier le clip (Cmd/Ctrl+C) & Edit & Cmd/Ctrl+C \\
-\texttt{edit-cut} & Couper le clip (Cmd/Ctrl+X) & Edit & Cmd/Ctrl+X \\
-\texttt{edit-paste} & Coller le clip (Cmd/Ctrl+V) & Edit & Cmd/Ctrl+V \\
+\texttt{edit-copy} & Copier notes, clips ou automatisation (Cmd/Ctrl+C) & Edit & Cmd/Ctrl+C \\
+\texttt{edit-cut} & Couper notes, clips ou automatisation (Cmd/Ctrl+X) & Edit & Cmd/Ctrl+X \\
+\texttt{edit-paste} & Coller notes, clips ou automatisation (Cmd/Ctrl+V) & Edit & Cmd/Ctrl+V \\
 \texttt{undo-step} & Annuler (Cmd/Ctrl+Z) & Edit & Cmd/Ctrl+Z \\
 \texttt{redo-step} & Rétablir (Cmd/Ctrl+Shift+Z) & Edit & Cmd/Ctrl+Shift+Z \\
 \texttt{open-quantize} & Quantifier les notes (Quantize)... & Edit & --- \\
@@ -267,8 +267,6 @@ Limites de capacité : les touches ne sont pas personnalisables --- le tableau d
 
 Il n'existe aujourd'hui aucune détection ni alerte de conflit de raccourcis à l'exécution : aucune ligne de liaison du panneau ni de \texttt{--print-shortcuts} ne porte de champ de conflit, et appuyer sur une combinaison déjà prise n'affiche ni alerte ni proposition de réaffectation ; la note d'évitement de Shift+Tab ci-dessus est une indication statique du manuel, pas une alerte d'exécution.
 
-Ambiguïté dans la même case et touches directes de l'interface : il y a 3 alias --- \texttt{=}, \texttt{-} et \texttt{Backspace} nus sont couverts par des lignes fusionnées (\texttt{= / Cmd/Ctrl+=} zoome en avant, \texttt{- / Cmd/Ctrl+-} zoome en arrière, \texttt{Delete/Backspace} supprime), ce ne sont pas des lignes manquantes ; et 5 fuites de modificateur --- \texttt{Alt+Shift+S}, \texttt{Alt+Shift+1}, \texttt{Alt+Shift+2}, \texttt{Alt+Shift+←} et \texttt{Alt+Shift+→} déclenchent aussi les actions de \texttt{Alt+S}, \texttt{Alt+1}, \texttt{Alt+2}, \texttt{Alt+←} et \texttt{Alt+→}, le Shift supplémentaire n'invalide donc pas l'accord. Les deux sortes ne sont divulguées que dans les lignes de commentaire de \texttt{--print-shortcuts}. Il y a aussi 6 touches directes de l'interface (\texttt{I}, \texttt{H}, \texttt{Q}, \texttt{T}, \texttt{D} et \texttt{F4} nus) : le tableau d'analyse les laisse passer et la branche \texttt{key-pressed} de la couche interface les exécute, sans déclenchement avec Ctrl/Alt/Cmd, mais avec Shift ils se déclenchent (le seuil d'\texttt{app.slint} n'exclut que Ctrl/Meta/Alt ; Shift n'est pas exclu et les deux casses sont listées) ; \texttt{H} dépend du contexte (affiche/masque l'aperçu des zones d'architecture en général, ouvre Humanize dans l'onglet piano-roll) et \texttt{Q} n'ouvre Quantize que dans l'onglet piano-roll. Priorité : le tableau d'analyse passe d'abord, les touches directes ne s'exécutent qu'en repli si l'analyseur n'a pas traité la touche.
-
 Ambiguïté dans la même case et touches directes de l'interface : il y a 5 alias --- \texttt{=}, \texttt{-} et \texttt{Backspace} nus sont couverts par des lignes fusionnées (\texttt{= / + / Cmd/Ctrl+= / Cmd/Ctrl++} zoome en avant, \texttt{- / Cmd/Ctrl+-} zoome en arrière, \texttt{Delete/Backspace} supprime), ce ne sont pas des lignes manquantes ; et 5 fuites de modificateur --- \texttt{Alt+Shift+S}, \texttt{Alt+Shift+1}, \texttt{Alt+Shift+2}, \texttt{Alt+Shift+←} et \texttt{Alt+Shift+→} déclenchent aussi les actions de \texttt{Alt+S}, \texttt{Alt+1}, \texttt{Alt+2}, \texttt{Alt+←} et \texttt{Alt+→}, le Shift supplémentaire n'invalide donc pas l'accord. Les deux sortes ne sont divulguées que dans les lignes de commentaire de \texttt{--print-shortcuts}. Il y a aussi 6 touches directes de l'interface (\texttt{I}, \texttt{H}, \texttt{Q}, \texttt{T}, \texttt{D} et \texttt{F4} nus) : le tableau d'analyse les laisse passer et la branche \texttt{key-pressed} de la couche interface les exécute, sans déclenchement avec Ctrl/Alt/Cmd, mais avec Shift ils se déclenchent (le seuil d'\texttt{app.slint} n'exclut que Ctrl/Meta/Alt ; Shift n'est pas exclu et les deux casses sont listées) ; \texttt{H} dépend du contexte (affiche/masque l'aperçu des zones d'architecture en général, ouvre Humanize dans l'onglet piano-roll) et \texttt{Q} n'ouvre Quantize que dans l'onglet piano-roll. Priorité : le tableau d'analyse passe d'abord, les touches directes ne s'exécutent qu'en repli si l'analyseur n'a pas traité la touche. Deux autres comportements de l'analyseur sont enregistrés ici : F5 et F6 changent de vue sous toute combinaison de modificateurs (Cmd/Alt/Shift en tout mélange ; en focus texte, un accord Cmd/Alt franchit encore la porte texte et change de vue, tandis que F5/F6 nus vont au champ de texte), et \texttt{+} nu ainsi que \texttt{Cmd/Ctrl++} zooment aussi en avant. Les touches directes de l'interface se déclenchent aussi avec Shift maintenu (Shift+I/H/Q/T/D et Shift+F4). Enfin, toute liaison \texttt{Cmd/Ctrl+} est exclusive à la plateforme : macOS n'accepte que \texttt{Cmd} (\texttt{Ctrl+S} ne se déclenche donc pas) et Windows/Linux n'acceptent que \texttt{Ctrl} (\texttt{Super+S}, c'est-à-dire \texttt{Win+S}, ne se déclenche donc pas) ; le pliage par plateforme ne change que la forme affichée.
 
 Restaurer les valeurs par défaut : il n'y a pas d'option de restauration ou de réinitialisation des touches. Les affectations ne sont ni stockées dans ni chargées depuis \texttt{settings.json} ; supprimer le fichier de réglages n'affecte pas les touches et ne les réinitialise pas vers un autre jeu --- c'est toujours le tableau de stratégies de compilation. Au niveau des schémas, il n'y a pas davantage d'entrée : il n'y a ni import ni export de schémas de touches, ni bascule entre schémas prédéfinis, ni option de restauration d'un schéma par défaut. \texttt{--print-shortcuts} imprime seulement le tableau de stratégies en texte sur la sortie standard ; c'est une sortie à sens unique, l'impression ne peut pas être réimportée et l'application n'a aucun chemin d'import qui la lise.
@@ -298,9 +296,9 @@ l'indication de touche et n'enregistrent aucun accélérateur : \texttt{MenuItem
 ne porte pas de \texttt{shortcut:}, chaque touche passe par l'unique
 gestionnaire global et une liaison ne se déclenche jamais deux fois ; pour
 vérifier l'écriture canonique, utilisez ce chapitre ou le code source du
-tableau des stratégies. Les surfaces d'aide ci-dessous sont les exceptions :
-la chaîne d'aide de la barre d'état conserve la forme canonique, tandis que
-les badges de raccourci de la palette de commandes sont déjà pliés.
+tableau des stratégies. Les badges de raccourci de la palette de commandes sont déjà pliés ; la
+chaîne d'aide de la barre d'état ne contient aucun élément \texttt{Cmd/Ctrl+},
+aucune forme canonique à plier donc.
 
 Les affectations clavier, MIDI learn et la réaffectation de macro sont trois
 choses différentes. Les affectations clavier sont des constantes de
@@ -308,9 +306,7 @@ compilation, sans point d'entrée pour réassigner (voir les limites de capacit�
 ci-dessus). MIDI learn affecte le numéro CC d'un contrôleur externe (0--127,
 indépendant du canal, au plus une cible par contrôleur, jusqu'à 64
 affectations ; un contrôleur déjà affecté à une autre cible est refusé plutôt
-que réaffecté en silence) : dans les réglages MIDI, on arme « apprendre le
-volume de la piste sélectionnée » ou « apprendre le panoramique de la piste
-sélectionnée », et le prochain CC reçu est capturé et affecté à cette cible ;
+que réaffecté en silence) : dans les réglages MIDI, on arme « Apprendre le volume » ou « Apprendre le panoramique », et le prochain CC reçu est capturé et affecté à cette cible ;
 tourner ce contrôleur pilote alors le volume ou le panoramique de la piste
 actuellement sélectionnée. Les affectations sont stockées dans les réglages
 locaux de la machine (elles ne voyagent pas avec le projet) et peuvent être
@@ -323,12 +319,10 @@ paramètres, ni une affectation de touche ni un enregistrement de commandes
 macro.
 
 Surfaces d'aide, enregistrées : la barre d'état porte une chaîne d'aide fixe
-(id d'accessibilité \texttt{status-bar-shortcut-tip}) énumérant, dans l'ordre,
-Space lecture/pause, Tab déplacement du focus (vue Arrangement), F5/F6
-changement de vue, 1--5 outils, [ ] écoute aveugle A/B, zoom
-\texttt{= / + / Cmd/Ctrl+= / Cmd/Ctrl++} et \texttt{- / Cmd/Ctrl+-}, et Shift+Z, dont le libellé d'interface reste en anglais : \textit{Fit Arrangement (Shift+Z)}
-l'arrangement ; l'élément de zoom conserve la forme canonique
-\texttt{Cmd/Ctrl+} et n'est pas plié par plateforme. Après l'enregistrement
+(id d'accessibilité \texttt{status-bar-shortcut-tip}) indiquant Space
+lecture/pause, 1--5 outils et l'aide-mémoire des raccourcis dans le menu
+Aide, comme le libellé d'interface ; la chaîne ne contient aucun élément
+\texttt{Cmd/Ctrl+}. Après l'enregistrement
 d'un projet, cet emplacement affiche temporairement le résultat de
 l'enregistrement et la chaîne d'aide est masquée. En vue Arrangement, la barre
 d'état ajoute une aide de sélection par cadre
@@ -355,9 +349,9 @@ En saisie de texte ordinaire (sans composition IME), les touches reviennent à l
 
 \subsection{Parcours du focus dans les boîtes de dialogue}
 
-Quand une boîte de dialogue est ouverte, Tab déplace le focus entre ses
-contrôles, Shift+Tab le déplace en sens inverse et Échap ferme la boîte sans
-enregistrer. Dans la boîte Humanize, Tab est intercepté par son FocusScope et
+Le comportement clavier des dialogues n'est pas uniforme ; ne supposez pas
+que tous ont Tab/Shift+Tab/Échap : voir le regroupement du résumé ci-dessous
+(groupe piège Tab et Échap, groupe Échap seul, groupe ni l'un ni l'autre). Dans la boîte Humanize, Tab est intercepté par son FocusScope et
 Maj+Tab parcourt les contrôles en ordre inverse. La chaîne Tab de la fenêtre principale ne contient que les en-têtes de piste et les champs de texte : l’en-tête de piste est le seul contrôle non textuel atteignable au Tab, aucun autre contrôle n’est atteignable au Tab.
 
 \screenshot{ch09-shortcuts-panel}{Panneau « Aide $\to$ Raccourcis clavier » affichant trois colonnes : touches (avec notation canonique), actions et état de mise en œuvre (vide dans cette version)}
@@ -377,13 +371,13 @@ Maj+Tab parcourt les contrôles en ordre inverse. La chaîne Tab de la fenêtre 
 
 \subsection{Accessibilité et navigation au clavier}
 
-Couverture lecteur d'écran, enregistrée : la plupart des contrôles interactifs portent un rôle d'accessibilité (\texttt{accessible-role}, par exemple button, slider, text-input, switch, tab, list-item) et une étiquette (\texttt{accessible-label}) ; la plupart des contrôles de type bouton exposent en outre une action par défaut (\texttt{accessible-action-default}) équivalente au clic, et les contrôles de type curseur exposent aussi la valeur actuelle, le minimum, le maximum et le pas. Le réglage direct de la valeur (set-value) n'existe que sur certains curseurs : boutons rotatifs, faders de tranche/master/piste sélectionnée, lectures de panoramique, règle et tête de lecture du piano roll (saut par mesure) et barres de vélocité du piano roll ; les autres contrôles n'ont pas de set-value et ne se commandent que par leur action par défaut ou de pas. Les descriptions longues (\texttt{accessible-description}) sont presque totalement absentes : il y en a exactement une dans toute l'interface (sélection primaire/secondaire sur les blocs d'arrangement), le lecteur d'écran reçoit donc rôle, étiquette et valeur, sans longue explication par contrôle.
+Couverture lecteur d'écran, enregistrée : la plupart des contrôles interactifs portent un rôle d'accessibilité (\texttt{accessible-role}, par exemple button, slider, text-input, switch, tab, list-item) et une étiquette (\texttt{accessible-label}) ; la plupart des contrôles de type bouton exposent en outre une action par défaut (\texttt{accessible-action-default}) équivalente au clic, et les contrôles de type curseur exposent aussi la valeur actuelle, le minimum, le maximum et le pas. Le réglage direct de la valeur (set-value) n'existe que sur certains curseurs : boutons rotatifs, faders de tranche/master/piste sélectionnée, lectures de panoramique, règle et tête de lecture du piano roll (saut par mesure) barres de vélocité du piano roll et zoom horizontal de l'arrangement ; les autres contrôles n'ont pas de set-value et ne se commandent que par leur action par défaut ou de pas. Les descriptions longues (\texttt{accessible-description}) sont presque totalement absentes : il y en a exactement une dans toute l'interface (sélection primaire/secondaire sur les blocs d'arrangement), le lecteur d'écran reçoit donc rôle, étiquette et valeur, sans longue explication par contrôle.
 
 Le modèle Tab à trois états, dit explicitement (classes de focus dans \texttt{Focus} de \texttt{input.rs}) : (1) canevas principal focalisé, Tab bascule entre les vues Session et Arrangement et Shift+Tab ouvre le rack de périphériques (comme F9) ; (2) champ de texte focalisé sans composition IME en cours, Tab et Shift+Tab déplacent le focus en avant et en arrière entre les champs, tandis que pendant une composition IME la touche est avalée entière (voir « L'exception IME ») ; (3) tout autre contrôle focalisé (fader, bouton rotatif, étiquette et similaires), un Tab seul est remis au système de focus et ne bascule pas de vue, mais Shift+Tab ouvre toujours le rack de périphériques et n'est pas un parcours inverse. La fenêtre principale n'a pas d'ordre Tab parcourant chaque contrôle un à un.
 
 Pas au clavier pour boutons rotatifs et faders (cliquer d'abord le contrôle pour le focaliser) : un pas de bouton rotatif vaut 1\% de sa plage (plage/100) ; ↑/→ ajoute un pas, ↓/← en retire un, PageUp/PageDown ajoutent ou retirent dix pas (10\% de la plage), Home va au minimum, End au maximum, et Enter ou Space valide la valeur actuelle. Un fader n'accepte que ↑/↓ (0.1 dB par pas) et PageUp/PageDown (1.0 dB par pas) ; il n'a ni pas ←/→ ni saut Home/End aux extrémités. Les conditions de pas et de limitation du fader sont au chapitre~\ref{ch:mixer-overview}.
 
-Le comportement clavier des dialogues n'est pas uniforme ; ne supposez pas que tous se comportent de même. Certains dialogues modaux portent leur propre piège de focus Tab (Tab/Shift+Tab tournent dans le dialogue) et se ferment par Esc, comme Humanize, les réglages audio, l'export et la bibliothèque de sons ; d'autres se ferment seulement par Esc sans piège Tab, comme l'alignement de phase, OTCP et le dialogue drum-pattern (motif de batterie) ; l'aide, la bibliothèque de presets et le panneau de plugins n'ont ni piège Tab ni gestion Esc propres, leur fermeture au clavier est donc celle qu'offrent leurs boutons et les raccourcis globaux.
+Le comportement clavier des dialogues n'est pas uniforme ; ne supposez pas que tous se comportent de même. Certains dialogues modaux portent leur propre piège de focus Tab (Tab/Shift+Tab tournent dans le dialogue) et se ferment par Esc, comme Humanize, les réglages audio, l'export et la bibliothèque de sons ; d'autres se ferment seulement par Esc sans piège Tab, comme l'alignement de phase, OTCP et le dialogue drum-pattern (motif de batterie) ; l'aide, la bibliothèque de presets et le panneau de plugins n'ont ni piège Tab ni gestion Esc propres, leur fermeture au clavier est donc celle qu'offrent leurs boutons et les raccourcis globaux. Indication visible du focus : beaucoup de contrôles focalisables marquent le focus actuel par une bordure dorée ou d'accent pendant \texttt{has-focus}, le style exact variant selon le contrôle ; il n'y a pas d'anneau de focus unique pour toute l'interface.
 
 Absences, dites explicitement : cette version n'a ni thème à contraste élevé, ni interrupteur de mouvement réduit (reduced motion), ni mode daltonien, ni support d'écran tactile ou de stylet, ni point d'entrée pour personnaliser ou réassigner les raccourcis --- les liaisons clavier sont des constantes de compilation (autre chose que le MIDI learn et la réassignation de macros, voir ci-dessus), et les gestes de souris sont également fixes.
 

@@ -683,13 +683,14 @@ pub const LANE_DOMAIN_FIELD: &str = "domain";
 pub const LANE_REMOVE_FIELD: &str = "remove";
 
 /// `ops[].lane` 对象**允许**出现的全部键。
-pub const SET_AUTOMATION_LANE_FIELDS: [&str; 10] = [
+pub const SET_AUTOMATION_LANE_FIELDS: [&str; 11] = [
     SET_AUTOMATION_LANE_FIELD,
     "edgeId",
     "slotIndex",
     "paramIndex",
     "macroIndex",
     "controller",
+    "channel",
     LANE_READ_ENABLED_FIELD,
     LANE_WRITE_MODE_FIELD,
     LANE_DOMAIN_FIELD,
@@ -748,25 +749,27 @@ pub const REMOVE_POINT_TICK_FIELD: &str = "tick";
 pub const REMOVE_POINT_ID_FIELD: &str = "pointId";
 
 /// `ops[].point` 对象**允许**出现的全部键。
-pub const REMOVE_POINT_FIELDS: [&str; 8] = [
+pub const REMOVE_POINT_FIELDS: [&str; 9] = [
     SET_AUTOMATION_LANE_FIELD,
     "edgeId",
     "slotIndex",
     "paramIndex",
     "macroIndex",
     "controller",
+    "channel",
     REMOVE_POINT_TICK_FIELD,
     REMOVE_POINT_ID_FIELD,
 ];
 
-/// 泳道**寻址**字段（[`SET_AUTOMATION_LANE_FIELDS`] 的前六个）。
-pub const LANE_TARGET_FIELDS: [&str; 6] = [
+/// 泳道**寻址**字段（[`SET_AUTOMATION_LANE_FIELDS`] 的前七个）。
+pub const LANE_TARGET_FIELDS: [&str; 7] = [
     SET_AUTOMATION_LANE_FIELD,
     "edgeId",
     "slotIndex",
     "paramIndex",
     "macroIndex",
     "controller",
+    "channel",
 ];
 
 /// `removeAutomationPoint` 的**操作对象**允许出现的全部键（判别键 + 载荷对象）。
@@ -1605,6 +1608,8 @@ pub struct LaneTargetSpec {
     pub macro_index: usize,
     /// `MidiCc` 的控制器号（其余变体不用，恒 0）。
     pub controller: u8,
+    /// `MidiCc` 的 MIDI 通道（可选，`0..=15`；`None` = 沿用本轨通道）。
+    pub channel: Option<u8>,
 }
 
 impl LaneTargetSpec {
@@ -1667,6 +1672,19 @@ impl LaneTargetSpec {
         } else {
             0
         };
+        // `channel` 可选：给了就必须在 0..=15，越界点名拒绝，不静默忽略。
+        let channel = if lane.contains_key("channel") {
+            let raw = read_usize(lane, "channel")?;
+            if raw > 15 {
+                return Err(fault_json!(invalid_param,
+                    format!("`channel` 超出 MIDI 通道范围 0..=15: {raw}"),
+                    "field": "channel", "reason": "invalidMidiChannel", "value": raw,
+                    "hint": "MIDI 通道只取 0..=15；缺省（不给 channel）沿用本轨通道"));
+            }
+            Some(u8::try_from(raw).unwrap_or(u8::MAX))
+        } else {
+            None
+        };
         Ok(Self {
             kind,
             edge_id,
@@ -1674,6 +1692,7 @@ impl LaneTargetSpec {
             param_index,
             macro_index,
             controller,
+            channel,
         })
     }
 
@@ -1701,7 +1720,7 @@ impl LaneTargetSpec {
             LaneKind::MidiCc => AutomationTarget::MidiCc {
                 track_id,
                 controller: self.controller,
-                channel: None,
+                channel: self.channel,
             },
         }
     }

@@ -1272,3 +1272,46 @@ mod musicxml_export_extensions_tests {
         let _ = fs::remove_dir_all(&dir);
     }
 }
+
+/// 原子写的持久化读数判据（前置 (a) 的落地证明）。
+#[cfg(all(test, unix))]
+mod durability_tests {
+    use super::*;
+
+    /// T-FIX-2019681 判据：`write_project_atomic` 在 rename 之后必须刷父目录，
+    /// 刷不动时**明确降级**为 `Durability::Warning`（而不是照样报 Durable）。
+    #[test]
+    fn atomic_write_reports_directory_sync_failure_as_a_warning() {
+        let dir = std::env::temp_dir().join(format!(
+            "yeban-mcp-store-durability-test-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).expect("mkdir");
+        let target = dir.join("p.yeban");
+
+        let fresh = write_project_atomic_with_details(&target, b"v1").expect("首写");
+        assert_eq!(
+            fresh.durability,
+            Durability::Durable,
+            "目录刷得动时必须报 Durable"
+        );
+        assert_eq!(fs::read(&target).expect("读回"), b"v1");
+
+        DIR_SYNC_INJECTION.with(|cell| cell.set(true));
+        let degraded = write_project_atomic_with_details(&target, b"v2").expect("注入后仍要落盘");
+        DIR_SYNC_INJECTION.with(|cell| cell.set(false));
+        match degraded.durability {
+            Durability::Warning { message } => {
+                assert!(message.contains("目录项未确认持久化"), "{message}");
+            }
+            Durability::Durable => panic!("注入目录刷盘失败后不得报 Durable"),
+        }
+        assert_eq!(
+            fs::read(&target).expect("读回"),
+            b"v2",
+            "降级只改读数，文件仍必须换掉"
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
+}

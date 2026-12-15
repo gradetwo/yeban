@@ -43,10 +43,6 @@ pub enum ExportContainer {
     Mp3,
     /// Ogg Vorbis（quality 4.0）。
     Ogg,
-    /// 无损 FLAC（16/24-bit PCM，RFC 9639；32f 响亮拒绝，确定性舍入不抖动）。
-
-    /// 无损 FLAC（仅 16/24-bit PCM，RFC 9639；32f 在入口响亮拒绝，绝不降位深）。
-
     /// 无损 FLAC（16/24-bit PCM，RFC 9639；32f 组合被响亮拒绝，见 [`ensure_bit_depth_supported`]）。
     Flac,
 }
@@ -1586,7 +1582,7 @@ pub fn export_wav_with_sfz_file_and_assets_to_target(
 }
 
 /// GUI 导出前预检的削波阈值（真峰值，dBTP）。
-pub const GUI_LOOP_CLIP_GUARD_DBFS: f32 = -0.1;
+pub const GUI_LOOP_CLIP_GUARD_DBTP: f32 = -0.1;
 
 /// 一次 WAV 导出的完整执行读数。
 #[derive(Clone, Debug, PartialEq)]
@@ -1595,10 +1591,10 @@ pub struct WavExportExecution {
     pub report: WavExportReport,
     /// 本次真正生效的母线限制器状态（可能因预检自动从关变开）。
     pub effective_limiter: bool,
-    /// `true` = 预检发现真峰值超过 [`GUI_LOOP_CLIP_GUARD_DBFS`]，本次自动打开了限制器。
+    /// `true` = 预检发现真峰值超过 [`GUI_LOOP_CLIP_GUARD_DBTP`]，本次自动打开了限制器。
     pub auto_limiter_engaged: bool,
     /// 预检（限制器改动前）测到的真峰值；`None` = 静音/测不出。
-    pub preflight_true_peak_dbfs: Option<f32>,
+    pub preflight_true_peak_dbtp: Option<f32>,
 }
 
 /// 一次渲染尝试（样本 + 响度读数），供预检与最终落盘共用。
@@ -1606,7 +1602,7 @@ struct WavRenderAttempt {
     rendered: crate::render_core::RenderProjectOutput,
     loudness_report: Option<WavLoudnessReport>,
     clipped_samples: u64,
-    true_peak_dbfs: Option<f32>,
+    true_peak_dbtp: Option<f32>,
     integrated_lufs: Option<f32>,
     loudness_range_lu: Option<f32>,
 }
@@ -1668,7 +1664,7 @@ fn render_wav_attempt<B: AsRef<[u8]>>(
         return Err(WavExportError::Cancelled);
     }
     let clipped_samples = clipped_sample_count(&rendered.samples);
-    let (true_peak_dbfs, integrated_lufs, loudness_range_lu) =
+    let (true_peak_dbtp, integrated_lufs, loudness_range_lu) =
         precomputed_metrics.unwrap_or_else(|| {
             measure_master_metrics(&rendered.samples, options.channels, options.sample_rate)
         });
@@ -1679,7 +1675,7 @@ fn render_wav_attempt<B: AsRef<[u8]>>(
         rendered,
         loudness_report,
         clipped_samples,
-        true_peak_dbfs,
+        true_peak_dbtp,
         integrated_lufs,
         loudness_range_lu,
     })
@@ -1831,12 +1827,12 @@ pub fn export_wav_with_sfz_file_and_assets_to_target_range_cancellable_with_adm<
         cancel.clone(),
         progress,
     )?;
-    let preflight_true_peak_dbfs = attempt.true_peak_dbfs;
+    let preflight_true_peak_dbtp = attempt.true_peak_dbtp;
     let mut auto_limiter_engaged = false;
     if auto_limiter_if_hot
         && !options.limiter
-        && let Some(peak) = preflight_true_peak_dbfs
-        && peak > GUI_LOOP_CLIP_GUARD_DBFS
+        && let Some(peak) = preflight_true_peak_dbtp
+        && peak > GUI_LOOP_CLIP_GUARD_DBTP
     {
         options.limiter = true;
         attempt = render_wav_attempt(
@@ -1856,7 +1852,7 @@ pub fn export_wav_with_sfz_file_and_assets_to_target_range_cancellable_with_adm<
         rendered,
         loudness_report,
         clipped_samples,
-        true_peak_dbfs,
+        true_peak_dbtp,
         integrated_lufs,
         loudness_range_lu,
     } = attempt;
@@ -1878,13 +1874,13 @@ pub fn export_wav_with_sfz_file_and_assets_to_target_range_cancellable_with_adm<
         render_empty,
         unrouted_tracks: _,
     } = rendered;
-    let headroom_db = true_peak_dbfs.map(|peak| -peak);
-    let trim_basis = if true_peak_dbfs.is_some() {
+    let headroom_db = true_peak_dbtp.map(|peak| -peak);
+    let trim_basis = if true_peak_dbtp.is_some() {
         "truePeakDbtp"
     } else {
         "samplePeakDbfs"
     };
-    let trim_basis_dbfs = true_peak_dbfs.unwrap_or_else(|| dbfs(sample_peak(&samples)));
+    let trim_basis_dbfs = true_peak_dbtp.unwrap_or_else(|| dbfs(sample_peak(&samples)));
     let suggested_trim = suggested_trim_db(trim_basis_dbfs);
     let loudest_source = source_peaks
         .iter()
@@ -1954,7 +1950,7 @@ pub fn export_wav_with_sfz_file_and_assets_to_target_range_cancellable_with_adm<
         sfz_decoded,
         sfz_fallback_sine,
         clipped_samples,
-        true_peak_dbtp: true_peak_dbfs,
+        true_peak_dbtp,
         integrated_lufs,
         loudness_range_lu,
         headroom_db,
@@ -1974,7 +1970,7 @@ pub fn export_wav_with_sfz_file_and_assets_to_target_range_cancellable_with_adm<
         report,
         effective_limiter,
         auto_limiter_engaged,
-        preflight_true_peak_dbfs,
+        preflight_true_peak_dbtp,
     })
 }
 

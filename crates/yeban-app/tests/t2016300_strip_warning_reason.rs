@@ -171,7 +171,14 @@ fn strip_warnings_carry_reason_dual_counts_and_visible_summary() {
         report.stems.len(),
         report.skipped.len(),
         &out,
+        &report.manifest_path,
         &report.strip_warnings,
+    );
+    // T-FIX-2019828 F-02：成功回执必须附 manifest 路径（明细入口）。
+    assert!(
+        status.contains(&report.manifest_path.display().to_string())
+            && status.contains("stems-manifest.json"),
+        "常驻状态行必须含 manifest 路径: {status}"
     );
     assert!(
         status.contains("通道条忽略 1 轨 / 2 台设备"),

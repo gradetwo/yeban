@@ -116,6 +116,69 @@ validate_build_info() {
   done
 }
 
+# T-FIX-2019783 F1：BUILD-INFO 必须是**这次**构建的元数据，不许是陈年模板。
+# 陈旧包（实测出现过 source 96b5032 / built 2025-10-05，却装着 2026-12-05 的菜单）
+# 会让「这个包从哪来」彻底不可追溯 ⇒ 这里硬核对，不一致直接让打包红。
+assert_build_info_fresh() {
+  local stage="$1"
+  python3 - "$stage/BUILD-INFO.txt" "$repo_root" <<'PY'
+import datetime, pathlib, re, subprocess, sys
+
+info_path, repo = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
+lines = info_path.read_text(encoding="utf-8").splitlines()
+
+
+def one(prefix):
+    hits = [line.split(":", 1)[1].strip() for line in lines if line.startswith(prefix)]
+    if len(hits) != 1:
+        raise SystemExit(
+            f"BUILD-INFO.txt 必须恰有一行 {prefix!r}（实际 {len(hits)} 行）: {info_path}"
+        )
+    return hits[0]
+
+
+declared_short = one("source commit (short):")
+declared_commit = one("source commit:")
+declared_built = one("built at (")
+print(f"[pkg-msi] BUILD-INFO: source={declared_commit} built={declared_built}")
+
+# 1) 声明的提交必须就是当前源码树的 HEAD（在 git 检出里打包时）。
+try:
+    head = subprocess.run(
+        ["git", "-C", str(repo), "rev-parse", "HEAD"],
+        capture_output=True, text=True, check=True,
+    ).stdout.strip()
+    commit_time = int(subprocess.run(
+        ["git", "-C", str(repo), "show", "-s", "--format=%ct", head],
+        capture_output=True, text=True, check=True,
+    ).stdout.strip())
+except (OSError, subprocess.CalledProcessError) as exc:
+    raise SystemExit(f"无法读取源码树提交，拒绝打包不可追溯的包: {exc}")
+if declared_commit != head or not head.startswith(declared_short):
+    raise SystemExit(
+        "BUILD-INFO.txt 的 source commit 与当前源码树 HEAD 不一致 ⇒ 包内身份陈旧\n"
+        f"  BUILD-INFO: {declared_commit} (short {declared_short})\n"
+        f"  源码树 HEAD: {head}\n"
+        "  处理：用当前源码重跑 nightly 的 stage 步骤（BUILD-INFO 由 CI 生成），"
+        "不要再手工拼 stage 目录。"
+    )
+
+# 2) built at 必须落在该提交附近（SOURCE_DATE_EPOCH 取提交时间，留 2 天容差）。
+match = re.search(r"(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})Z", declared_built)
+if match is None:
+    raise SystemExit(f"BUILD-INFO.txt 的 built at 不是 ISO-8601 UTC 时刻: {declared_built!r}")
+built = datetime.datetime(*map(int, match.groups()), tzinfo=datetime.timezone.utc).timestamp()
+if built < commit_time - 2 * 86400:
+    raise SystemExit(
+        "BUILD-INFO.txt 的 built at 早于源码提交时间 ⇒ 元数据陈旧（旧模板未更新）\n"
+        f"  built at: {declared_built}\n"
+        f"  commit:   {declared_commit}\n"
+        "  处理：重新生成 stage 的 BUILD-INFO.txt（见 .github/workflows/nightly.yml 打包步）。"
+    )
+print(f"[pkg-msi] BUILD-INFO 新鲜度核对通过：commit={head[:7]} built={declared_built}")
+PY
+}
+
 assert_probe_sha256() {
   local stage="$1" installed_dir="$2"
   python3 - "$stage/BUILD-INFO.txt" "$installed_dir/yeban-plugin-probe.exe" <<'PY'
@@ -160,6 +223,25 @@ if left.read_bytes() != right.read_bytes():
 PY
 }
 
+# Icon 定义与引用配对自检 (2026-12-15 nightly run 49492438646: ProgId/Shortcut
+# 的 Icon 属性误引用 File Id fil.YebanApp, candle 过、light 报 LGHT0094
+# Unresolved reference to symbol 'Icon:fil.YebanApp')。WiX 的 Icon 属性只能
+# 引用 <Icon> 元素 Id; 编译前先机械核对, 悬空引用在此响亮失败, 不等 light。
+assert_wxs_icon_pairing() {
+  python3 - "$1" <<'PYEOF'
+import pathlib, re, sys
+text = pathlib.Path(sys.argv[1]).read_text(encoding="utf-8")
+defined = set(re.findall(r'<Icon\s+Id="([^"]+)"', text))
+referenced = set(re.findall(r'\bIcon="([^"]+)"', text))
+missing = referenced - defined
+if missing:
+    print(f"[pkg-msi][fail] .wxs Icon 引用无对应 <Icon> 定义: {sorted(missing)}"
+          f" (已定义: {sorted(defined)})", file=sys.stderr)
+    raise SystemExit(1)
+print(f"[pkg-msi] Icon 定义/引用配对 OK: 定义 {sorted(defined)} 引用 {sorted(referenced)}")
+PYEOF
+}
+
 if [[ "${1:-}" == "--dump-admin-install-ps1" ]]; then
   out_ps1="${2:?用法: package-windows-msi.sh --dump-admin-install-ps1 <path>}"
   write_admin_install_ps1 "$out_ps1"
@@ -184,6 +266,8 @@ for f in yeban-app.exe yeban-mcp.exe yeban-plugin-probe.exe LICENSE BUILD-INFO.t
   [[ -f "$stage_dir/$f" ]] || die "stage 目录缺 $f: $stage_dir"
 done
 validate_build_info "$stage_dir/BUILD-INFO.txt"
+# T-FIX-2019783 F1：断言不是陈年模板（源码树 HEAD ＋ 提交时间双向核对）。
+assert_build_info_fresh "$stage_dir"
 # T-FIX-2005122：yeban-tui 条件纳入 —— stage 里有才装进 MSI（nightly 的 stage
 # 一定有；release 的 staging 没有，缺了不许让本脚本红）。开关以 WiX 预处理变量
 # YEBAN_INCLUDE_TUI 传给 .wxs（v4 与 v3 皆用 -d 定义，见下）。
@@ -242,6 +326,9 @@ fi
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
+icon_file="$repo_root/resources/windows/yeban.ico"
+[[ -f "$icon_file" ]] || die "MSI 图标文件缺失: $icon_file"
+icon_win="$(cygpath -w "$icon_file")"
 src_win="$(cygpath -w "$stage_abs")"
 out_win="$(cygpath -w "$out_abs/$name.msi")"
 
@@ -251,10 +338,11 @@ if [[ -n "$WIX4" ]]; then
   sed "s/__YEBAN_VERSION__/$msi_version/g" \
     "$repo_root/resources/windows/yeban.wxs" > "$work/yeban.wxs"
   grep -q -- "$msi_version" "$work/yeban.wxs" || die ".wxs 版本占位符替换失败"
+  assert_wxs_icon_pairing "$work/yeban.wxs" || die ".wxs Icon 定义/引用不配对"
   step "wix build → $out_dir/$name.msi"
-  if ! "$WIX4" build -arch x64 -d "SourceDir=$src_win" -d "YEBAN_INCLUDE_TUI=$include_tui" -o "$out_win" "$(cygpath -w "$work/yeban.wxs")"; then
+  if ! "$WIX4" build -arch x64 -d "SourceDir=$src_win" -d "YEBAN_INCLUDE_TUI=$include_tui" -d "IconFile=$icon_win" -o "$out_win" "$(cygpath -w "$work/yeban.wxs")"; then
     echo "[pkg-msi] 首次 build 失败, 带 -acceptEula wix0001 重试一次 (WiX v5+ 的 EULA 门)"
-    "$WIX4" build -acceptEula wix0001 -arch x64 -d "SourceDir=$src_win" -d "YEBAN_INCLUDE_TUI=$include_tui" -o "$out_win" "$(cygpath -w "$work/yeban.wxs")" \
+    "$WIX4" build -acceptEula wix0001 -arch x64 -d "SourceDir=$src_win" -d "YEBAN_INCLUDE_TUI=$include_tui" -d "IconFile=$icon_win" -o "$out_win" "$(cygpath -w "$work/yeban.wxs")" \
       || die "wix build 两次都失败 (原因见上面输出)"
   fi
 else
@@ -265,8 +353,9 @@ else
   sed "s/__YEBAN_VERSION__/$msi_version/g" \
     "$repo_root/resources/windows/yeban-v3.wxs" > "$work/yeban.wxs"
   grep -q -- "$msi_version" "$work/yeban.wxs" || die ".wxs 版本占位符替换失败"
+  assert_wxs_icon_pairing "$work/yeban.wxs" || die ".wxs Icon 定义/引用不配对"
   step "candle + light → $out_dir/$name.msi"
-  ( cd "$work" && "$CANDLE" -arch x64 -d"SourceDir=$src_win" -d"YEBAN_INCLUDE_TUI=$include_tui" yeban.wxs \
+  ( cd "$work" && "$CANDLE" -arch x64 -d"SourceDir=$src_win" -d"YEBAN_INCLUDE_TUI=$include_tui" -d"IconFile=$icon_win" yeban.wxs \
       && "$LIGHT" -o "$out_win" yeban.wixobj ) \
     || die "candle/light 失败 (原因见上面输出)"
 fi

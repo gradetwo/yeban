@@ -11,7 +11,6 @@ export component UndoTreeModal inherits Rectangle {
     in property <int> undo-depth: 0;
     in property <int> undone-depth: 0;
     in property <int> commit-count: 0;
-    in property <string> branch-name: "main";
 
     callback close();
     callback undo-step();

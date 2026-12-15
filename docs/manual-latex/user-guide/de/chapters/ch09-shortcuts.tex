@@ -188,7 +188,7 @@ Taste & Aktion \\
 
 \subsection{Die 49 Befehle der Befehlspalette}
 
-Die Befehlspalette (mit Cmd/Ctrl+K geöffnet) enthält 49 eingebaute feste Befehle (File 10, View 11, Edit 7, Transport 8, Track 5, Layout 4, Help 4; fest in \texttt{modals.slint} verdrahtet); die Tabelle führt alle 49 mit ID, Name, Kategorie und Paletten-Kurzbefehl auf (---, wo es keinen gibt). Die Menge ist fest: Befehle lassen sich weder hinzufügen noch entfernen.
+Die Befehlspalette (mit Cmd/Ctrl+K geöffnet) enthält 49 eingebaute feste Befehle (File 10, View 11, Edit 7, Transport 8, Track 5, Layout 4, Help 4; fest in \texttt{modals.slint} verdrahtet); die Tabelle führt alle 49 mit ID, Name, Kategorie und Paletten-Kurzbefehl auf (---, wo es keinen gibt). Die Menge ist fest: Befehle lassen sich weder hinzufügen noch entfernen. Die Titel von Kopieren/Ausschneiden/Einfügen in der Palette sind feste allgemeine Namen (Noten, Clips oder Automation kopieren usw.); anders als im Menü Bearbeiten werden sie nicht je nach Auswahl und Zwischenablagen-Inhalt in Noten-/Clip-/Automations-Stufen umgeschrieben.
 
 Die Befehlspalette (mit Cmd/Ctrl+K geöffnet) enthält 49 eingebaute Befehle; die Tabelle führt ID, Name, Kategorie und Paletten-Kurzbefehl auf (---, wo es keinen gibt).
 Grenzen: Der Hinweistext oben in der Palette ist nur statischer Text --- es gibt kein Eingabefeld, keine Suchfilterung und keine Tastaturnavigation; Befehle lassen sich nur per Mausklick auf eine Zeile ausführen (Esc schließt). Neben Cmd/Ctrl+K gibt es auch in der Überlaufebene der Transportleiste einen Eintrag ``Befehlspalette`` (\texttt{transport-overflow-command-palette-row}), der dieselbe Palette öffnet. Das Kategorieabzeichen rechts in jeder Zeile (File/View/Edit/Transport/Track/Layout/Help) bleibt englisch und wird nicht mit der Oberflächensprache lokalisiert.
@@ -224,9 +224,9 @@ Befehls-ID & Name & Kategorie & Kurzbefehl \\
 \texttt{export-midi} & MIDI-Datei exportieren... & File & --- \\
 \texttt{import-audio} & Audiodatei importieren... & File & --- \\
 \texttt{import-midi} & MIDI-Datei importieren... & File & --- \\
-\texttt{edit-copy} & Clip kopieren (Cmd/Ctrl+C) & Edit & Cmd/Ctrl+C \\
-\texttt{edit-cut} & Clip ausschneiden (Cmd/Ctrl+X) & Edit & Cmd/Ctrl+X \\
-\texttt{edit-paste} & Clip einfügen (Cmd/Ctrl+V) & Edit & Cmd/Ctrl+V \\
+\texttt{edit-copy} & Noten, Clips oder Automation kopieren (Cmd/Ctrl+C) & Edit & Cmd/Ctrl+C \\
+\texttt{edit-cut} & Noten, Clips oder Automation ausschneiden (Cmd/Ctrl+X) & Edit & Cmd/Ctrl+X \\
+\texttt{edit-paste} & Noten, Clips oder Automation einfügen (Cmd/Ctrl+V) & Edit & Cmd/Ctrl+V \\
 \texttt{undo-step} & Rückgängig (Cmd/Ctrl+Z) & Edit & Cmd/Ctrl+Z \\
 \texttt{redo-step} & Wiederholen (Cmd/Ctrl+Shift+Z) & Edit & Cmd/Ctrl+Shift+Z \\
 \texttt{open-quantize} & Noten quantisieren (Quantize)... & Edit & --- \\
@@ -264,8 +264,6 @@ Fähigkeitsgrenzen: Tasten sind nicht anpassbar --- die Richtlinientabelle ist e
 
 Eine Laufzeit-Erkennung für Tastenkürzel-Konflikte gibt es derzeit nicht: Keine Bindungszeile im In-App-Panel oder in \texttt{--print-shortcuts} trägt ein Konfliktfeld, und eine bereits belegte Kombination löst weder einen Hinweis aus noch bietet sie ein Umbelegen an; der obige Shift+Tab-Vermeidungshinweis ist statische Dokumentation, keine Laufzeitmeldung.
 
-Mehrdeutigkeit in derselben Zelle und UI-Direkttasten: Es gibt 3 Aliase --- bloßes \texttt{=}, \texttt{-} und \texttt{Backspace} werden von zusammengeführten Zeilen abgedeckt (\texttt{= / Cmd/Ctrl+=} vergrößert, \texttt{- / Cmd/Ctrl+-} verkleinert, \texttt{Delete/Backspace} löscht), es fehlen keine Zeilen; und 5 Modifikator-Lecks --- \texttt{Alt+Shift+S}, \texttt{Alt+Shift+1}, \texttt{Alt+Shift+2}, \texttt{Alt+Shift+←} und \texttt{Alt+Shift+→} lösen auch die Aktionen von \texttt{Alt+S}, \texttt{Alt+1}, \texttt{Alt+2}, \texttt{Alt+←} und \texttt{Alt+→} aus, das zusätzliche Shift macht den Akkord also nicht ungültig. Beide Arten werden derzeit nur in den Kommentarzeilen von \texttt{--print-shortcuts} offengelegt. Dazu kommen 6 UI-Direkttasten (bloß \texttt{I}, \texttt{H}, \texttt{Q}, \texttt{T}, \texttt{D} und \texttt{F4}): Die Parser-Tabelle lässt sie durch, der \texttt{key-pressed}-Zweig der UI-Schicht führt sie aus, und mit Ctrl/Alt/Cmd lösen sie nicht aus, mit Shift aber schon (die Schwelle in \texttt{app.slint} schließt nur Ctrl/Meta/Alt aus; Shift ist nicht ausgeschlossen, beide Schreibweisen sind gelistet); \texttt{H} ist kontextabhängig (allgemein Architektur-Hotspot-Overlay ein/aus, im Piano-Roll-Tab Humanize öffnen) und \texttt{Q} öffnet Quantize nur im Piano-Roll-Tab. Priorität: Die Parser-Tabelle läuft zuerst, UI-Direkttasten greifen nur als Rückfall, wenn der Parser die Taste nicht behandelt hat.
-
 Mehrdeutigkeit in derselben Zelle und UI-Direkttasten: Es gibt 5 Aliase --- bloßes \texttt{=}, \texttt{-} und \texttt{Backspace} werden von zusammengeführten Zeilen abgedeckt (\texttt{= / + / Cmd/Ctrl+= / Cmd/Ctrl++} vergrößert, \texttt{- / Cmd/Ctrl+-} verkleinert, \texttt{Delete/Backspace} löscht), es fehlen keine Zeilen; und 5 Modifikator-Lecks --- \texttt{Alt+Shift+S}, \texttt{Alt+Shift+1}, \texttt{Alt+Shift+2}, \texttt{Alt+Shift+←} und \texttt{Alt+Shift+→} lösen auch die Aktionen von \texttt{Alt+S}, \texttt{Alt+1}, \texttt{Alt+2}, \texttt{Alt+←} und \texttt{Alt+→} aus, das zusätzliche Shift macht den Akkord also nicht ungültig. Beide Arten werden derzeit nur in den Kommentarzeilen von \texttt{--print-shortcuts} offengelegt. Dazu kommen 6 UI-Direkttasten (bloß \texttt{I}, \texttt{H}, \texttt{Q}, \texttt{T}, \texttt{D} und \texttt{F4}): Die Parser-Tabelle lässt sie durch, der \texttt{key-pressed}-Zweig der UI-Schicht führt sie aus, und mit Ctrl/Alt/Cmd lösen sie nicht aus, mit Shift aber schon (die Schwelle in \texttt{app.slint} schließt nur Ctrl/Meta/Alt aus; Shift ist nicht ausgeschlossen, beide Schreibweisen sind gelistet); \texttt{H} ist kontextabhängig (allgemein Architektur-Hotspot-Overlay ein/aus, im Piano-Roll-Tab Humanize öffnen) und \texttt{Q} öffnet Quantize nur im Piano-Roll-Tab. Priorität: Die Parser-Tabelle läuft zuerst, UI-Direkttasten greifen nur als Rückfall, wenn der Parser die Taste nicht behandelt hat. Zwei weitere Parser-Verhaltensweisen sind hier registriert: F5 und F6 wechseln die Ansicht unter jeder Modifikatorkombination (Cmd/Alt/Shift in beliebiger Mischung; bei Textfokus passiert ein Cmd/Alt-Akkord weiterhin das Texttor und wechselt, während bloßes F5/F6 an das Textfeld geht), und bloßes \texttt{+} sowie \texttt{Cmd/Ctrl++} zoomen ebenfalls hinein. Die UI-Direkttasten feuern auch mit gehaltener Shift-Taste (Shift+I/H/Q/T/D sowie Shift+F4). Schließlich ist jede \texttt{Cmd/Ctrl+}-Bindung plattformexklusiv: macOS akzeptiert nur \texttt{Cmd} (\texttt{Ctrl+S} löst also nicht aus), Windows/Linux akzeptieren nur \texttt{Ctrl} (\texttt{Super+S}, also \texttt{Win+S}, löst also nicht aus); die Plattformfaltung ändert nur die Anzeigeform.
 
 Standard wiederherstellen: Es gibt keine Option zum Wiederherstellen der Standards oder Zurücksetzen der Tastenbelegung. Die Belegung wird nicht in \texttt{settings.json} gespeichert oder daraus geladen; das Löschen der Einstellungsdatei ändert die Belegung nicht und setzt sie auch nicht auf einen anderen Satz zurück --- es gilt immer die Richtlinientabelle zur Übersetzungszeit. Auch auf Schemaebene gibt es keinen Einstieg: Es gibt keinen Import oder Export von Tastenbelegungsschemata, kein Umschalten zwischen Voreinstellungsschemata und keine Option zum Wiederherstellen eines Standardschemas. \texttt{--print-shortcuts} gibt die Richtlinientabelle nur als Text auf die Standardausgabe aus; das ist eine Einwegausgabe, der Ausdruck kann nicht zurückimportiert werden, und die Anwendung hat keinen Importweg, der ihn liest.
@@ -294,10 +292,9 @@ behalten die kanonische Form; Menüeinträge zeigen den Kurzbefehl nur an und
 registrieren keinen Beschleuniger: \texttt{MenuItem} trägt kein
 \texttt{shortcut:}, jeder Tastendruck läuft über den einen globalen Handler,
 und eine Bindung feuert nie doppelt; zum Prüfen der kanonischen Schreibweise dienen dieses
-Kapitel oder die Richtlinientabelle im Quelltext. Die unten genannten
-Hinweisfelder sind die Ausnahmen: Die Hinweiszeile der Statusleiste behält die
-kanonische Form, während die Kurzbefehl-Chips der Befehlspalette bereits
-gefaltet sind.
+Kapitel oder die Richtlinientabelle im Quelltext. Die Kurzbefehl-Chips der Befehlspalette sind bereits gefaltet; die
+Hinweiszeile der Statusleiste enthält keinen \texttt{Cmd/Ctrl+}-Eintrag und
+hat daher keine kanonische Form zu falten.
 
 Tastaturbelegungen, MIDI Learn und Makro-Neubelegung sind drei verschiedene
 Dinge. Tastaturbelegungen sind Konstanten zur Übersetzungszeit ohne Eintrag
@@ -305,8 +302,8 @@ zum Neubelegen (siehe Fähigkeitsgrenzen oben). MIDI Learn bindet die
 CC-Nummer eines externen Controllers (0--127, kanalunabhängig, höchstens ein
 Ziel pro Controller, bis zu 64 Bindungen; ein bereits an ein anderes Ziel
 gebundener Controller wird abgelehnt statt still neu gebunden): In den
-MIDI-Einstellungen wird ``Lautstärke der ausgewählten Spur lernen'' oder
-``Panorama der ausgewählten Spur lernen'' scharf geschaltet, und der nächste
+MIDI-Einstellungen wird ``Lautstärke lernen'' oder
+``Panorama lernen'' scharf geschaltet, und der nächste
 eintreffende CC wird erfasst und an dieses Ziel gebunden; das Drehen dieses
 Controllers steuert dann Lautstärke oder Panorama der aktuell ausgewählten
 Spur. Bindungen liegen in den maschinenlokalen Einstellungen (sie reisen nicht
@@ -319,11 +316,9 @@ keine Tastenbelegung und keine Makro-Befehlsaufzeichnung.
 
 Hinweisfelder, registriert: Die Statusleiste trägt eine feste
 Kurzbefehl-Hinweiszeile (Barrierefreiheits-ID
-\texttt{status-bar-shortcut-tip}) mit der Reihe nach Space Wiedergabe/Pause,
-Tab Fokuswechsel (Arrange-Ansicht), F5/F6 Ansicht wechseln, 1--5 Werkzeuge,
-[ ] A/B-Blindvergleich, Zoom \texttt{= / + / Cmd/Ctrl+= / Cmd/Ctrl++} und
-\texttt{- / Cmd/Ctrl+-} sowie Shift+Z, dessen UI-Literal englisch bleibt: \textit{Fit Arrangement (Shift+Z)}; der Zoom-Eintrag behält
-die kanonische Form \texttt{Cmd/Ctrl+} und wird nicht plattformgefaltet. Nach
+\texttt{status-bar-shortcut-tip}) mit Space Wiedergabe/Pause, 1--5 Werkzeuge
+und dem Hinweis auf die Kurzbefehl-Übersicht im Hilfe-Menü, wie im
+UI-Literal; die Zeile enthält keinen \texttt{Cmd/Ctrl+}-Eintrag. Nach
 dem Speichern eines Projekts zeigt dieselbe Stelle vorübergehend das
 Speicherergebnis, und die Hinweiszeile ist verborgen. In der Arrange-Ansicht
 kommt ein Auswahl-Hinweis hinzu (\texttt{status-bar-marquee-hint}): Shift fügt
@@ -348,8 +343,10 @@ Bei reiner Texteingabe ohne IME-Komposition gehören die Tasten dem Textfeld (\t
 Zur dritten Spalte der Druckausgabe („Texteingabe + IME-Komposition“): Sie ist eine Simulation, die den TextInput-Fokus mit einem erzwungenen IME-Kompositionszustand überlagert, sodass jede Zeile der Richtlinientabelle dort konstruktionsbedingt \texttt{ConsumedByIme} lautet. Sie ist keine Messung des reinen Textfokus ohne Komposition; für diesen Fall gilt die Whitelist im Absatz oben.
 
 \subsection{Fokuswechsel in Dialogen}
-Bei geöffnetem Dialog wechselt Tab den Fokus zwischen seinen Steuerelementen,
-Shift+Tab wechselt rückwärts und Esc schließt den Dialog ohne zu speichern.
+Das Tastaturverhalten von Dialogen ist nicht einheitlich; nehmen Sie nicht
+an, jeder Dialog habe Tab/Shift+Tab/Esc: siehe die Gruppierung in der
+Zusammenfassung unten (Gruppe Tab-Falle-und-Esc, Gruppe nur Esc, Gruppe
+weder noch).
 Humanize-Dialog wird Tab von dessen FocusScope abgefangen, und Shift+Tab
 durchläuft die Steuerelemente in umgekehrter Reihenfolge. Die Tab-Kette des Hauptfensters enthält nur Spurköpfe und Textfelder: Der Spurkopf ist das einzige per Tab erreichbare Nicht-Text-Bedienelement, kein anderes Element ist per Tab erreichbar.
 
@@ -370,13 +367,13 @@ durchläuft die Steuerelemente in umgekehrter Reihenfolge. Die Tab-Kette des Hau
 
 \subsection{Barrierefreiheit und Tastaturnavigation}
 
-Abdeckung für Screenreader, eingetragen: Die meisten interaktiven Steuerelemente tragen eine Barrierefreiheits-Rolle (\texttt{accessible-role}, etwa button, slider, text-input, switch, tab, list-item) und eine Beschriftung (\texttt{accessible-label}); die meisten schaltflächenartigen Elemente bieten zusätzlich eine Standardaktion (\texttt{accessible-action-default}) wie ein Klick, und reglerartige Elemente legen außerdem aktuellen Wert, Minimum, Maximum und Schritt offen. Ein direktes Setzen des Werts (set-value) gibt es nur bei einigen Reglern: Drehknöpfe, Fader der Kanalzüge/des Masters/der gewählten Spur, Panoramaanzeigen, Lineal und Abspielkopf der Pianorolle (Sprung taktweise) sowie Velocity-Balken der Pianorolle; andere Elemente haben kein set-value und lassen sich nur über Standard- oder Schrittaktionen steuern. Lange Beschreibungen (\texttt{accessible-description}) fehlen fast vollständig: Es gibt genau eine in der ganzen Oberfläche (Primär-/Sekundärauswahl an Arrangement-Blöcken), der Screenreader erhält also Rolle, Beschriftung und Wert, ohne lange Erklärung je Element.
+Abdeckung für Screenreader, eingetragen: Die meisten interaktiven Steuerelemente tragen eine Barrierefreiheits-Rolle (\texttt{accessible-role}, etwa button, slider, text-input, switch, tab, list-item) und eine Beschriftung (\texttt{accessible-label}); die meisten schaltflächenartigen Elemente bieten zusätzlich eine Standardaktion (\texttt{accessible-action-default}) wie ein Klick, und reglerartige Elemente legen außerdem aktuellen Wert, Minimum, Maximum und Schritt offen. Ein direktes Setzen des Werts (set-value) gibt es nur bei einigen Reglern: Drehknöpfe, Fader der Kanalzüge/des Masters/der gewählten Spur, Panoramaanzeigen, Lineal und Abspielkopf der Pianorolle (Sprung taktweise) Velocity-Balken der Pianorolle sowie der horizontale Zoom des Arrangements; andere Elemente haben kein set-value und lassen sich nur über Standard- oder Schrittaktionen steuern. Lange Beschreibungen (\texttt{accessible-description}) fehlen fast vollständig: Es gibt genau eine in der ganzen Oberfläche (Primär-/Sekundärauswahl an Arrangement-Blöcken), der Screenreader erhält also Rolle, Beschriftung und Wert, ohne lange Erklärung je Element.
 
 Das Drei-Zustände-Modell von Tab, ausdrücklich (Fokusklassen in \texttt{Focus} in \texttt{input.rs}): (1) Bei fokussiertem Haupt-Canvas wechselt Tab zwischen Session- und Arrangement-Ansicht, Shift+Tab öffnet das Geräte-Rack (wie F9); (2) bei fokussiertem Textfeld ohne laufende IME-Komposition bewegen Tab und Shift+Tab den Fokus vorwärts und rückwärts zwischen Feldern, während einer IME-Komposition wird die Taste ganz geschluckt (siehe ``Die IME-Ausnahme''); (3) bei jedem anderen fokussierten Element (Fader, Drehknopf, Beschriftung und dergleichen) geht ein bloßes Tab an das Fokussystem und wechselt keine Ansicht, Shift+Tab öffnet aber weiterhin das Geräte-Rack und ist kein Rückwärtsdurchlauf. Das Hauptfenster hat keine Tab-Reihenfolge, die jedes Element einzeln durchläuft.
 
 Tastaturschritte für Drehknöpfe und Fader (Element zuerst anklicken, um es zu fokussieren): Ein Drehknopf-Schritt ist 1\% seines Bereichs (Bereich/100); ↑/→ addiert einen Schritt, ↓/← zieht einen ab, PageUp/PageDown addieren oder subtrahieren zehn Schritte (10\% des Bereichs), Home geht zum Minimum, End zum Maximum, Enter oder Space übernimmt den aktuellen Wert. Ein Fader nimmt nur ↑/↓ (0.1 dB je Schritt) und PageUp/PageDown (1.0 dB je Schritt); er hat keine ←/→-Schritte und keinen Home/End-Sprung an die Enden. Schritt- und Begrenzungsregeln des Faders stehen in Kapitel~\ref{ch:mixer-overview}.
 
-Das Tastaturverhalten von Dialogen ist nicht einheitlich; nehmen Sie nicht an, jeder Dialog verhalte sich gleich. Manche modalen Dialoge haben eine eigene Tab-Fokusfalle (Tab/Shift+Tab kreisen im Dialog) und schließen mit Esc, etwa Humanize, Audioeinstellungen, Export und Soundbibliothek; andere schließen nur mit Esc und haben keine Tab-Falle, etwa Phasenabgleich, OTCP und der drum-pattern-Dialog (Drum-Pattern); Hilfe, Preset-Bibliothek und Plugin-Panel haben keine eigene Tab-Falle und keine eigene Esc-Behandlung, ihr Tastatur-Schließweg ist das, was ihre Schaltflächen und die globalen Kürzel bieten.
+Das Tastaturverhalten von Dialogen ist nicht einheitlich; nehmen Sie nicht an, jeder Dialog verhalte sich gleich. Manche modalen Dialoge haben eine eigene Tab-Fokusfalle (Tab/Shift+Tab kreisen im Dialog) und schließen mit Esc, etwa Humanize, Audioeinstellungen, Export und Soundbibliothek; andere schließen nur mit Esc und haben keine Tab-Falle, etwa Phasenabgleich, OTCP und der drum-pattern-Dialog (Drum-Pattern); Hilfe, Preset-Bibliothek und Plugin-Panel haben keine eigene Tab-Falle und keine eigene Esc-Behandlung, ihr Tastatur-Schließweg ist das, was ihre Schaltflächen und die globalen Kürzel bieten. Sichtbare Fokusmarkierung: Viele fokussierbare Elemente markieren den aktuellen Fokus bei \texttt{has-focus} mit einem goldenen oder Akzent-Rand, der genaue Stil hängt vom Element ab; einen einheitlichen Fokusring für die ganze Oberfläche gibt es nicht.
 
 Fehlendes, ausdrücklich: Diese Version hat kein Hochkontrast-Thema, keinen Schalter für reduzierte Bewegung (reduced motion), keinen Farbblind-Modus, keine Touchscreen- oder Stift-Unterstützung und keinen Einstieg zum Anpassen oder Neubelegen von Tastenkürzeln --- Tastaturbelegungen sind Konstanten zur Übersetzungszeit (etwas anderes als MIDI Learn und Makro-Neubelegung, siehe oben), und Mausgesten sind ebenso fest.
 

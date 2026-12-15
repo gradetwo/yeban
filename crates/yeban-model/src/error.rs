@@ -4,6 +4,7 @@ use thiserror::Error;
 
 use crate::automation::{NOMINAL_GAIN_MAX_DB, NOMINAL_GAIN_MIN_DB};
 use crate::ids::{AssetHash, EntityId};
+use crate::project::{RoutingKind, TrackKind};
 
 /// 把闭合环路径渲染成可读的规范 ULID 文本链（`a -> b -> a`）。
 pub(crate) fn format_cycle_path(path: &[EntityId]) -> String {
@@ -441,6 +442,42 @@ pub enum ModelError {
     SendSourceIsBus {
         /// 被当作发送源的总线身份。
         bus: EntityId,
+    },
+
+    /// 路由边端点种类违反端点种类矩阵（T-FIX-2019767，审计 R1747-2）：
+    /// SendToAux 只能 Midi|Audio → AuxReturn，BusToMaster 只能
+    /// AuxReturn → Master，TrackToBus 只能 Midi|Audio → AuxReturn|Master。
+    /// 模型/加载/MCP 均响亮拒绝，不静默丢边或近似。
+    #[error(
+        "routing edge `{edge}` ({kind:?}) from `{source_node}` ({source_kind:?}) to `{destination_node}` ({destination_kind:?}) violates the routing endpoint-kind matrix"
+    )]
+    RoutingEdgeKindMismatch {
+        /// 出问题那条边的身份。
+        edge: EntityId,
+        /// 边的路由类型。
+        kind: RoutingKind,
+        /// 源节点身份。
+        source_node: EntityId,
+        /// 源轨类型。
+        source_kind: TrackKind,
+        /// 目的节点身份。
+        destination_node: EntityId,
+        /// 目的轨类型。
+        destination_kind: TrackKind,
+    },
+
+    /// 同一 `(source, destination, kind, source_lane, dest_lane)` 已有
+    /// 一条路由边（T-FIX-2019767，审计 R1747-2 G2）：重复边会让增益
+    /// 静默叠加，模型/加载响亮拒绝（Sidechain 不同 lane 是合法边，
+    /// 键含 lane 不误拒）。
+    #[error(
+        "routing edge `{edge}` duplicates existing edge `{existing_edge}` (same source, destination, kind and lanes); duplicate routing edges would silently stack gain"
+    )]
+    RoutingEdgeDuplicate {
+        /// 重复的那条边身份。
+        edge: EntityId,
+        /// 已存在的同键边身份。
+        existing_edge: EntityId,
     },
 
     /// 同一集合中出现了重复身份。

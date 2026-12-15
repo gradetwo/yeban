@@ -801,7 +801,7 @@ pub fn bake_cab_ir_bytes(
     };
     let peak = mono.iter().fold(0.0_f32, |acc, &v| acc.max(v.abs()));
     if peak <= 1e-9 {
-        return Err(IrImportError::Malformed("箱体 IR 为纯静音".to_owned()));
+        return Err(IrImportError::Malformed("cabinet IR is silent".to_owned()));
     }
     let thresh = peak * 1e-3;
     let start = mono
@@ -820,7 +820,9 @@ pub fn bake_cab_ir_bytes(
     }
     let energy: f32 = taps.iter().map(|&v| v * v).sum();
     if energy <= 1e-12 {
-        return Err(IrImportError::Malformed("箱体 IR 能量过低".to_owned()));
+        return Err(IrImportError::Malformed(
+            "cabinet IR energy is too low".to_owned(),
+        ));
     }
     let norm = 1.0 / energy.sqrt();
     for s in &mut taps {

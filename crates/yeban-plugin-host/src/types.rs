@@ -233,9 +233,12 @@ pub struct PluginClass {
 }
 
 /// 一个插件模块的扫描描述（`yeban_scan_plugins` 的一行）。
+///
+/// 格式（VST3／CLAP）由 `path` 的扩展名决定，不另设字段：本描述只回答“哪个模块、
+/// 有哪些类”，装载门按扩展名分流（见 [`crate::host::Host::validate_plugin_path`]）。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PluginDescriptor {
-    /// 模块路径（`.vst3` 包路径或动态库路径；`stub:` 桩不在扫描里出现）。
+    /// 模块路径（`.vst3` 包路径、`.clap` 文件或动态库路径；`stub:` 桩不在扫描里出现）。
     pub path: String,
     /// 厂商名（`PFactoryInfo.vendor`，UTF-16 解码；读不到为空串）。
     pub vendor: String,

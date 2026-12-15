@@ -27,9 +27,9 @@ veralten könnten.
 
 Start mit \texttt{yeban-tui [Projekt.yeban]} (ohne Argument öffnet sich das Demo-Projekt); \texttt{yeban-tui --write-demo <Pfad>} schreibt das eingebaute Demo-Projekt als \texttt{.yeban}-Datei und beendet sich; \texttt{yeban-tui --help} zeigt Verwendung und eine Tastenübersicht, die vollständige Tastentabelle steht in der README des Crates. Die TUI teilt sich Engine-Host, Projekt-Lesen/Schreiben und Tastaturkürzel-Richtlinientabelle mit der GUI; nur die Darstellungsschicht unterscheidet sich.
 
-Die TUI-Zwischenablage ist von der GUI getrennt: Clips und Noten haben je eine eigene Zwischenablage (Ctrl+C kopieren, Ctrl+V einfügen, Ctrl+X ausschneiden, je nach Fokus im Clip-Raster oder in der Notenansicht), Clip-Einfügen landet am Takt-Cursor auf der ausgewählten Spur und Noten-Einfügen am Cursor-Tick in der Notenansicht; die TUI hat keine Automations-Zwischenablage und tauscht nichts mit der GUI-Zwischenablage aus.
+Die TUI-Zwischenablage ist von der GUI getrennt: Clips und Noten haben je eine eigene Zwischenablage (Ctrl+C kopieren, Ctrl+V einfügen, Ctrl+X ausschneiden, je nach Fokus im Clip-Raster oder in der Notenansicht), Clip-Einfügen landet am Takt-Cursor auf der ausgewählten Spur und Noten-Einfügen am Cursor-Tick in der Notenansicht; die TUI hat keine Automations-Zwischenablage und tauscht nichts mit der GUI-Zwischenablage aus. Clip- und Noten-Ablage schließen sich nicht gegenseitig aus: Clips kopieren leert die Noten-Ablage nicht und Noten kopieren leert die Clip-Ablage nicht, und Einfügen richtet sich nach der gerade fokussierten Ansicht (anders als die drei sich gegenseitig ausschließenden Ablagen der GUI).
 
-Die TUI hat drei Rückgängig-Einstiege: \texttt{:history} druckt die Historienzusammenfassung (aktueller Zweig, Commit- und Zweigzahl, Kopf-Commit, rückgängig machbare und wiederholbare Schritte); \texttt{:undo [N]} / \texttt{:redo [N]} machen schrittweise rückgängig bzw. wiederholen (N fehlt = 1); im vi-Normalmodus macht \texttt{u} mit Zählpräfix rückgängig (\texttt{3u} nimmt drei Schritte zurück). Für \texttt{:undo} / \texttt{:redo} gilt N = 1..=10000, dieselbe Obergrenze wie MCPs \texttt{MAX\_STEPS}; 0, negative Zahlen, Nicht-Ganzzahlen und Werte über der Grenze drucken nur die Verwendungszeile und werden abgelehnt, nie still geklemmt, und unbekannte Verben melden weiterhin „unbekannter Befehl“ (\texttt{crates/yeban-tui/src/app.rs:8223}, \texttt{:2882}, \texttt{:2861}, \texttt{:2871}).
+Die TUI hat vier Rückgängig-Einstiege: \texttt{:history} druckt die Historienzusammenfassung (aktueller Zweig, Commit- und Zweigzahl, Kopf-Commit, rückgängig machbare und wiederholbare Schritte); \texttt{:undo [N]} / \texttt{:redo [N]} machen schrittweise rückgängig bzw. wiederholen (N fehlt = 1); im vi-Normalmodus macht \texttt{u} mit Zählpräfix rückgängig (\texttt{3u} nimmt drei Schritte zurück, Zählpräfix höchstens 999); und \texttt{Ctrl+R} wiederholt einen Schritt. Für \texttt{:undo} / \texttt{:redo} gilt N = 1..=10000, dieselbe Obergrenze wie MCPs \texttt{MAX\_STEPS}; 0, negative Zahlen, Nicht-Ganzzahlen und Werte über der Grenze drucken nur die Verwendungszeile und werden abgelehnt, nie still geklemmt, und unbekannte Verben melden weiterhin „unbekannter Befehl“ (\texttt{crates/yeban-tui/src/app.rs} \texttt{report\_history\_summary} / \texttt{undo} / \texttt{redo}).
 
 Der TUI-Befehlsmodus kennt \texttt{:quantize [Raster-Ticks] [Stärke] [Swing]}: Das Raster ist eine beliebige positive Tick-Zahl (Standard 240, also 1/16 bei 960 PPQ), die Stärke 0--100 mit Standard 100, der Swing 0--100 mit Standard 0; Werte außerhalb des Bereichs oder überzählige Argumente drucken nur die Nutzungszeile und ändern das Projekt nicht. Anders als im GUI-Dialog, wo das Raster als Notenwert gewählt wird, steht hier direkt die Tick-Zahl. Auch der Geltungsbereich ist abgesichert: Liegt unter dem Cursor kein Clip, wird der Befehl mit dem Hinweis abgelehnt, den Cursor zuerst auf einen Clip zu setzen --- er wirkt nie auf das ganze Projekt. In der Notenansicht mit ausgewählten Noten werden nur diese quantisiert, sonst alle Noten des Clips unter dem Cursor; Nicht-MIDI-Clips und Clips ohne Noten werden ebenfalls abgelehnt.
 
@@ -65,7 +65,7 @@ Kapitel ist ein Leitfaden, kein Ersatz. Häufige Einträge:
   \item[\texttt{<Pfad>.yeban}] Ein bloßer Pfad entspricht \texttt{--open}: Er muss auf eine existierende Datei zeigen, und beides zusammen wird abgelehnt.
   \item[\texttt{--export-wav}] Den vollen Mix exportieren (WAV/FLAC/MP3/OGG/BW64 je nach Dateiendung); mit \texttt{--wav-frames} die Renderlänge in Frames festlegen, mit \texttt{--render-threads} die Parallelität des Offline-Renderns steuern und für Mastering mit \texttt{--loudness-target}, \texttt{--true-peak-ceiling} und \texttt{--mastering-clipper} kombinieren. Ein Ziel, das um mehr als 0,5 LU verfehlt wird, scheitert laut und schreibt keine Datei; wenn die True-Peak-Obergrenze den Gain begrenzt, ist das Verfehlen erwartet und der Export gelingt mit einem Beleg, der \texttt{bound=TruePeakCeiling} meldet — nie eine stille Herabstufung.
   \item[\texttt{--export-stems <dir>}] Stems parallel mit demselben Backend wie das MCP-Werkzeug exportieren; \texttt{--stems-track-ids} (ULID-Liste) begrenzt auf die gelisteten Spuren, und \texttt{--render-threads} steuert die Parallelität.
-  \item[\texttt{--export-lyrics <path.lrc>}] Die Lyrics timeline als LRC exportieren (siehe Kapitel~\ref{ch:export-sharing}); eine Quittungszeile \texttt{exported-lyrics:}.
+  \item[\texttt{--export-lyrics <path.lrc>}] Die Lyrics timeline, zusammengeführt mit den Silben platzierter Noten, als LRC exportieren (siehe Kapitel~\ref{ch:export-sharing}); eine Quittungszeile \texttt{exported-lyrics:}.
   \item[\texttt{--apply-ops}] Eine Datei mit Bearbeitungsoperationen als einen Batch festschreiben.
   \item[\texttt{--import-musicxml <Datei>}] Die Noten einer MusicXML- oder \texttt{.mxl}-Partitur ins Projekt importieren (Zielregeln: „MusicXML-Import“ im Exportkapitel); wie \texttt{--import-midi} nur im fensterlosen Pfad akzeptiert (im Fensterpfad wird der Schalter als Nutzungsfehler abgelehnt); der Import selbst läuft und druckt die \texttt{imported-musicxml:}-Quittung, geschrieben wird das Ergebnis aber nur zusammen mit \texttt{--save-as} oder einem \texttt{--export-*}-Schalter — sonst endet der Prozess und die Änderungen gehen verloren.
   \item[\texttt{--export-musicxml <Datei>}] Das aktuelle Projekt als MusicXML-Text schreiben (siehe „MusicXML-Export“ im Export-Kapitel); ein Part pro MIDI-Spur mit Noten, Loops nur als erster Durchlauf, ein vorhandenes Ziel wird ohne ein einziges Byte abgelehnt.
@@ -99,7 +99,7 @@ und kompilieren nur auf Anfrage. Es gibt ein drittes, separates Tor: Die UI-Steu
 Produktoberfläche; sie existiert nur als Beispielprogramm —
 \texttt{cargo run -p yeban-engine --example measure\_latency -- --loopback} (sieben Schalter, sechs
 Exit-Codes, eine maschinenlesbare \texttt{BENCH}-Zeile); Einschränkungen und rote Linien stehen in
-Kapitel~\ref{ch:troubleshooting}. Die Plugin-Latenzkompensation liefert drei camelCase-Werte über MCP stage 29: \texttt{pdcChainCompensationMax}, \texttt{pdcCompensatedNodes}, \texttt{pdcEdgeCompensationMax}, dazu eine Quellenmarkierung \texttt{pdcSource}; die engine-interne Ausrichtungszahl \texttt{pdc\_alignment\_frames} gelangt nicht ins MCP-JSON.
+Kapitel~\ref{ch:troubleshooting}. Die Plugin-Latenzkompensation liefert neun camelCase-Werte über MCP stage 29: \texttt{pdcChainCompensationMax}, \texttt{pdcCompensatedNodes}, \texttt{pdcEdgeCompensationMax}, dazu die sechs kumulativen Zähler für unbewaffnet/geklemmt der Knoten-, Kanten- und Lane-Pools \texttt{pdcUnarmedNodes}, \texttt{pdcClampedFrames}, \texttt{pdcEdgeUnarmedEdges}, \texttt{pdcEdgeClampedFrames}, \texttt{lanePdcUnarmedGroups}, \texttt{lanePdcClampedFrames} (normal immer 0) und eine Quellenmarkierung \texttt{pdcSource}; die engine-interne Ausrichtungszahl \texttt{pdc\_alignment\_frames} gelangt nicht ins MCP-JSON.
 
 \subsection{Version, Lizenz und ``Über''}
 
@@ -108,7 +108,7 @@ Die Kommandozeile ist der einzige Ort, an dem die Version ablesbar ist:
 und der Versionszeichenkette aus. Das ist ein Kurzschlussbefehl: er gibt aus und beendet
 sich sofort, ohne die Handshake-Zeile. Die Zeichenkette hat zwei Formen, und das
 Pluszeichen ist kein Tippfehler: ein nightly-Build gibt
-\texttt{yeban-app 0.0.1+7c3a9f1} (Beispiel) aus --- Version plus siebenstelligem
+\texttt{yeban-app 0.0.1+g7c3a9f1b2c3d} (Beispiel) aus --- Version plus g und zwölfstelligem
 Commit-Kurzhash, den auch \texttt{BUILD-INFO.txt} im Paket nennt ---, ein Release
 dagegen das reine \texttt{yeban-app 0.0.1}, das exakt dem Release-Tag entspricht.
 Bei Fehlermeldungen bitte die ganze Zeichenkette mitschicken. Die Oberfläche hat \textbf{keinen}
@@ -224,6 +224,8 @@ Code & Bedeutung und Vorgehen \\
 \texttt{TRACK\_NOT\_FOUND} & Die Spur existiert nicht; prüfen Sie die Spur-ID. \\
 \bottomrule
 \end{longtable}
+\paragraph{Seitennavigation bei \texttt{tools/list}} Ein Aufruf von \texttt{tools/list} ohne Parameter liefert alle Werkzeuge auf einmal, und die Antwort enthält \texttt{total} (die Werkzeuganzahl). Mit \texttt{cursor} oder \texttt{pageSize} wird seitenweise geliefert: 5 Werkzeuge pro Seite, wobei \texttt{pageSize} die Seitengröße ändern kann (eine ganze Zahl von 1 bis \texttt{total}); solange eine weitere Seite folgt, enthält die Antwort \texttt{nextCursor} (in der Form \texttt{tools-list:<offset>}, unverändert als \texttt{cursor} der nächsten Seite zurückzugeben, niemals selbst zu bauen). Folgen Sie \texttt{nextCursor}, bis die Antwort keinen mehr enthält; nur die erste Seite zu lesen erweckt den Eindruck, es gebe nur eine Seite Werkzeuge, maßgeblich ist \texttt{total}.
+
 \subsection{Index der 57 Werkzeugnamen}
 Die folgende Tabelle wird per Skript aus der \texttt{TOOLS}-Registry in \path{crates/yeban-mcp/src/tools.rs} (\texttt{tool\_names()}) erzeugt, in Registry-Reihenfolge und mit den Namen im Originalwortlaut; die vier mit $^\dagger$ markierten Werkzeuge haben kein \texttt{yeban\_}-Präfix (\texttt{compare\_song\_snapshots}, \texttt{get\_song\_overview}, \texttt{svs\_job}, \texttt{synthesize\_singing}) und dürfen beim Aufruf kein Präfix erhalten. Der Erzeugungsbefehl steht im Quellkommentar über der Tabelle; für die exakte Liste und künftige Änderungen gilt weiterhin der Verweis im vorigen Abschnitt.
 
@@ -269,6 +271,10 @@ Die folgende Tabelle wird per Skript aus der \texttt{TOOLS}-Registry in \path{cr
 \texttt{yeban\_unfreeze\_track} & \texttt{yeban\_cleanup\_unused\_assets} \\
 \texttt{yeban\_import\_beats} & \\
 \end{longtable}
+\subsection{Die zwei Einstiege für den Beat-Datei-Import}
+
+\texttt{yeban\_import\_beats} ist nicht der einzige Weg: Datei > Beat-Tempokarte importieren... in der GUI folgt demselben Planungspfad (\texttt{BeatImportProposal::plan\_file} in \texttt{crates/yeban-model/src/beat\_import.rs}). Eine gewählte Datei erzeugt nur einen offenen \texttt{beat\_import}-Vorschlag; die Tempokarte wird erst beim Annehmen im Vorschlagsfach geschrieben und lässt sich rückgängig machen. Eine fehlerhafte Datei (fehlt, defekte Zeile, Zeitstempel außerhalb des Bereichs) wird laut mit Reparaturhinweis abgelehnt und lässt Projekt wie BPM unangetastet. Keiner der beiden Einstiege leitet Downbeats oder eine Taktart ab.
+
 
 \subsection{Der MCP-Einstieg für die Tonhöhenkorrektur (OTCP)}
 
@@ -291,7 +297,7 @@ akzeptiert nur die acht kanonischen Namen, jeder mit einer Tonklassenmenge (Halb
 Standard 440), \texttt{autoMerge} (Standard false, nur Vorschlag; true führt sofort zusammen),
 \texttt{predictOnly} (führt die Verarbeitung aus, liefert aber nur die vorhergesagten Noten --- anders als
 \texttt{dryRun}, das lediglich Parameter prüft) und \texttt{noteOps} (Notenoperationsliste, unverändert an
-OpenTune durchgereicht). Ein Fehler meldet \texttt{RENDER\_FAILED} und lässt den Quell-Clip unverändert.
+OpenTune durchgereicht). Ein Fehler meldet \texttt{RENDER\_FAILED} und lässt den Quell-Clip unverändert. Die optionale Umgebungsvariable \texttt{YEBAN\_OPENTUNE\_BIN\_SHA256} fixiert den SHA-256-Fingerabdruck der OpenTune-Binärdatei (64 Hex-Ziffern, Groß-/Kleinschreibung egal): Ist sie gesetzt, wird die Binärdatei vor jedem Start des OpenTune-Servers geprüft; eine Abweichung meldet \texttt{otcpBinaryHashMismatch} und verweigert den Start, ein Wert ohne gültige 64-stellige Hex-Form meldet \texttt{otcpBinaryHashInvalid}; ohne sie läuft keine Prüfung.
 
 \section{Zuordnung zu Hilfethemen}
 

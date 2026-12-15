@@ -14,14 +14,14 @@
   \item[bounce] Placer des clips audio déjà rendus sur une piste audio cible, en coupant automatiquement la piste source dans le même lot annulable. 原地并轨。
   \item[bus principal] La piste spéciale vers laquelle toutes les pistes sont sommées ; elle ne produit aucun fichier lors de l'exportation par stems, mais elle est nommée dans la liste des éléments ignorés. 主总线。
   \item[clip] Un segment de notes MIDI ou d'audio sur la timeline. 片段。
-  \item[section] Un segment structurel de l'arrangement ; modélisé par \texttt{SectionV3}. 节。
+  \item[section] Un segment structurel de l'arrangement, aussi appelé marqueur de section / carte de section dans le texte (段落) ; modélisé par \texttt{SectionV3}. 节。
   \item[scène] Un ensemble de clips déclenchables ensemble ; modélisé par \texttt{SceneV3}. 场景。
-  \item[prise] Une version enregistrée d'un passage ; modélisée par \texttt{TakeGroup} / \texttt{TakeSegment}. 录制片段。
+  \item[prise] Une version enregistrée d'un passage ; la prise elle-même est une entrée audio du pool de clips (\texttt{clip\_pool}), l'ensemble des candidates est \texttt{TakeGroup} et le segment de rendu est \texttt{TakeSegment}. 录制片段。
   \item[région comp (CompRegion)] Un intervalle de ticks dans une pose qui joue une autre prise candidate (\texttt{comp\_regions}) ; le modèle et le rendu existent, mais GUI/MCP/CLI/TUI n'offrent aucune entrée d'édition et le dépôt d'enregistrement ne fait que les conserver telles quelles. 录制片段。
   \item[piano roll] Un éditeur de notes MIDI avec le temps en abscisse et la hauteur en ordonnée. 钢琴卷帘。
   \item[MIDI] L'interface numérique pour instruments de musique : le format des données de notes, de vélocité et de contrôleurs ; les notes d'un clip sont des événements MIDI. MIDI。
   \item[CC (Control Change)] Message MIDI de changement de contrôle (octet d'état \texttt{0xB0}) portant un numéro de contrôleur 0--127 et une valeur 7 bits ; les couloirs CC, le \texttt{on\_cc} SFZ et MIDI Learn adressent le contrôleur par son numéro.
-  \item[MIDI Learn] Lier un CC entrant au volume ou au panoramique de la piste sélectionnée ; la liaison agit via la banque globale de CC de la session, n'est pas fixée à une piste, vit dans le \texttt{settings.json} local et se limite à 64 entrées.
+  \item[MIDI Learn] Lier un CC entrant au volume ou au panoramique de la piste sélectionnée ; la liaison agit d'une session et d'un projet à l'autre, pilote la piste actuellement sélectionnée sans y être fixée, vit dans le \texttt{settings.json} local et se limite à 64 entrées.
   \item[note] Un événement MIDI dans le rouleau, avec hauteur, vélocité et temps de début et de fin. 音符。
   \item[vélocité] La valeur d'intensité d'une note. 力度。
   \item[grille] Les divisions temporelles régulières de la timeline (de 1/1 à 1/64, sept crans, défaut 1/16) ; la quantification et l'accrochage s'alignent sur la grille.

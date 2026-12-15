@@ -1,8 +1,8 @@
 # 工厂预制（系统预制，只读）
 
-覆盖夜半支持的全部 205 套乐器、音源与混音链预制（含 128 套零下载内置预制与 77 套 SFZ 采样乐器多风格预制），全部经过参数校验、宏旋钮映射（438 条真实参数绑定）与真实音频离线渲染听感调优（`draft: false`），开箱即用。格式见 `crates/yeban-model/src/preset.rs`（格式 v1，单份上限 64 KiB）。
+覆盖夜半支持的全部 210 套乐器、音源与混音链预制（含 133 套零下载内置预制与 77 套 SFZ 采样乐器多风格预制），全部经过参数校验与真实音频离线渲染听感调优，开箱即用。宏旋钮映射共 438 条真实参数绑定；5 套 internal 混音链（Bus Multiband Glue、Commercial Master、Rock Guitar Wall、Ethereal Shimmer FDN Space、Vocal MicroShift + De-Esser）不带宏，其余每套均含宏控制。`draft` 字段缺省即 `false`（序列化时省略），55 套文件未显式写该字段，与显式 `draft: false` 等义。格式见 `crates/yeban-model/src/preset.rs`（格式 v1，单份上限 64 KiB）。
 
-## 覆盖范围（共 205 套）
+## 覆盖范围（共 210 套）
 
 - **零下载内置合成器预制（62 套，`yeban-synth`）**：
   - **影视配乐 / 氛围 / 管弦合成（8 套）**：Cinematic Dark Drone、Epic Braam Brass、Ethereal Vocal Choir、Bamboo Flute Lead、Dark Bowed Cello、Sci-Fi Tension Arp、Cinematic Sub Drop、Tension Riser Sweep。
@@ -15,7 +15,7 @@
   - **色彩打击与管弦基础（8 套）**：Plucked String、Marimba Bar、Concert Timpani、Glass Plate、Concert Harp、Jazz Vibraphone、Celesta Music Box、Caribbean Steel Pan。
   - **零下载物理建模吉他与贝斯（7 套）**：Steel Acoustic Guitar、Nylon Classical Guitar、Clean/Crunch/Ambient Electric Guitar、Upright Plucked Bass、Fretless Woody Bass。
 - **零下载内置合成鼓机预制（26 套，`yeban-drums`）**：基于 14 声部合成鼓机与 Anatomy 三层底鼓，系统覆盖多风格 808（Trap、Boom Bap Dusty、Drill Sliding Sub、R&B Smooth Pocket、Phonk Cowbell Grit、Electro 80s Crisp）、909（Techno、Classic House、Acid Rave Punch、Industrial Hard、UK Garage 2-Step、Trance Punch）、经典复古鼓机（LinnDrum 80s Pop、TR-707 Chicago House、CR-78 Vintage Groove、TR-606 Minimal、Oberheim DMX Hip-Hop）、现代流派鼓组（DnB Jungle Break、Afrobeats Warm Groove、Amapiano Log Drum、Reggaeton Dembow、Bossa Latin、Synthwave Gated、Rock/Metal Tight）及 Lo-Fi Dusty、Pop Punchy。
-- **零下载纯 Track/Bus 混音与母带链（6 套，`internal`）**：Vocal Pop Bright、Vocal Rap Punchy、Vocal Podcast Clean、Drum Bus Glue、Lo-Fi Tape Bus、Master Polish Warm（`scope: "track"`，不覆盖轨道已有乐器，只加载通道条、效果链、发送、宏与混音参数）。
+- **零下载纯 Track/Bus 混音与母带链（11 套，`internal`）**：Vocal Pop Bright、Vocal Rap Punchy、Vocal Podcast Clean、Drum Bus Glue、Lo-Fi Tape Bus、Master Polish Warm、Bus Multiband Glue (3-Band LR4)、Commercial Master (M/S + MB + 4x True-Peak)、Rock Guitar Wall (4x12 V30 Amp+Cab)、Ethereal Shimmer 8x8 FDN Space、Vocal MicroShift + De-Esser + EMT Plate（`scope: "track"`，不覆盖轨道已有乐器，只加载通道条、效果链、发送、宏与混音参数；后五套不带宏）。
 - **外部 SFZ 采样乐器预制（77 套）**：覆盖 `assets/samples/manifest.json` 登记的全部 30 款 SFZ 乐器默认预制，并针对 15 款高频常用乐器深度扩展多风格音色：
   - **电吉他（`karoryfer-emilyguitar`、`freepats-fsbs-dist2`，共 12 套）**：Clean Room、Jazz Hollow、Funk Strat、Indie Chorus、Blues Edge、Ambient Shimmer、Crunch Room、Blues Overdrive、Classic Rock Rhythm、Modern Metal Tight、Punk Raw、Singing Solo Lead。
   - **木吉他/古典吉他（`freepats-spanish-classical-guitar`，共 4 套）**：Warm Room、Intimate Fingerpick、Pop Strum Bright、Lo-Fi Vintage。
@@ -28,12 +28,12 @@
 ## 设计约定
 
 - 标识：`sys:<乐器 slug>:<预制名>`；每款乐器均绑定默认预制，加载乐器时 `track.preset.autoLoad` 缺省 `true` 即自动应用完整通道条、混响/延迟发送与声相（`mix.pan`）。
-- 通道条、空间效果与宏控制：每套预制均包含针对音色特征调校的 HPF、四段参数 EQ、动态 EQ（按需）、压缩、声场宽度与低频单声道收束（`mono_below_hz`）、饱和、混响（Room/Plate/Hall/Spring）与延迟/Aux 发送，以及绑定真实参数映射的宏观旋钮（`macros`）。
-- 全部 128 套内置预制与 5 套本地真鼓预制均经 `preset-audit` 真实离线渲染与听感复核，零削波（0 clip）、零静音、响度与立体声相位健康。
+- 通道条、空间效果与宏控制：每套预制均包含针对音色特征调校的 HPF、四段参数 EQ、动态 EQ（按需）、压缩、声场宽度与低频单声道收束（`mono_below_hz`）、饱和、混响（Room/Plate/Hall/Spring）与延迟/Aux 发送；除上述 5 套无宏的 internal 混音链外，每套还包含绑定真实参数映射的宏观旋钮（`macros`）。
+- 内置预制中 128 套与 5 套本地真鼓预制均经 `preset-audit` 真实离线渲染与听感复核，零削波（0 clip）、零静音、响度与立体声相位健康；新增登记的 5 套 internal 混音链的 `preset-audit` 复核状态未在此登记。
 
 ## 采样库依赖（77 套 SFZ 预制）
 
-内置的 128 套 `yeban-synth` / `yeban-modal` / `yeban-drums` / `internal` 预制不依赖外部采样库，始终可用；其余 77 套 SFZ 预制的 `instrument_sfz` 指向 `assets/samples/…`（约 9.4 GiB，不随安装包分发）。采样库缺失时：
+内置的 133 套 `yeban-synth` / `yeban-modal` / `yeban-drums` / `internal` 预制不依赖外部采样库，始终可用；其余 77 套 SFZ 预制的 `instrument_sfz` 指向 `assets/samples/…`（约 9.4 GiB，不随安装包分发）。采样库缺失时：
 
-- `yeban_list_presets` 仍正常返回全部 128 套内置预制，并在顶层返回 `sampleLibraryMissing` 提示与下载动作；
-- 桌面 App 的「文件 → 原生预设库...」面板支持一键下载采样库，下载完成后就地刷新出全部 205 套预制。
+- `yeban_list_presets` 仍正常返回全部 133 套内置预制，并在顶层返回 `sampleLibraryMissing` 提示与下载动作；
+- 桌面 App 的「文件 → 原生预设库...」面板支持一键下载采样库，下载完成后就地刷新出全部 210 套预制。

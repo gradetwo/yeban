@@ -34,84 +34,84 @@ KICK = "assets/samples/vsco2ce/GM-StylePerc.sfz"
 REBINDS: dict[tuple[str, str, str], str] = {
     # 下一个路口
     (
-        "下一个路口/下一个路口_女声.yeban",
+        "下一个路口/下一个路口.yeban",
         "2AWX9SBPG11Y1K35HTNRR22X34",
         "assets/samples/_suite/emily_basic.sfz",
     ): EMILY,
     (
-        "下一个路口/下一个路口_女声.yeban",
+        "下一个路口/下一个路口.yeban",
         "2BBCMCKC409XAKZM6NWMEWB850",
         "assets/samples/_suite/emily_basic.sfz",
     ): EMILY,
     (
-        "下一个路口/下一个路口_女声.yeban",
+        "下一个路口/下一个路口.yeban",
         "3BBGAFQWS3XB916PYA5W720B67",
         "samples/discord-gm-sitar/Discord GM/Melodic/001-Acoustic Grand Piano.sfz",
     ): PIANO,
     (
-        "下一个路口/下一个路口_女声.yeban",
+        "下一个路口/下一个路口.yeban",
         "3QWS4PSCRQX581NRXEV268ZQY3",
         "samples/discord-gm-sitar/Discord GM/Melodic/034-Electric Bass (finger).sfz",
     ): BASS,
     (
-        "下一个路口/下一个路口_女声.yeban",
+        "下一个路口/下一个路口.yeban",
         "7MZQ5KNX7XV51N6NJFH72XBHH3",
         "samples/_suite/erhu_nv.sfz",
     ): ERHU,
     # 回头路
     (
-        "回头路/回头路_男声.yeban",
+        "回头路/回头路.yeban",
         "1E3TDNFYG6XPBXQ744ZREQMGX0",
         "samples/discord-gm-sitar/Discord GM/Drums/001-Standard Kit.sfz",
     ): SNARE,
     (
-        "回头路/回头路_男声.yeban",
+        "回头路/回头路.yeban",
         "3VDC1RXJVQYP55T61MMA46V570",
         "samples/discord-gm-sitar/Discord GM/Drums/001-Standard Kit.sfz",
     ): KICK,
     (
-        "回头路/回头路_男声.yeban",
+        "回头路/回头路.yeban",
         "2JES362Q19H7BMHMX5F902S8BD",
         "samples/discord-gm-sitar/Discord GM/Melodic/034-Electric Bass (finger).sfz",
     ): BASS,
     (
-        "回头路/回头路_男声.yeban",
+        "回头路/回头路.yeban",
         "39V6KRX96PVHDH233MV9007WRD",
         "assets/samples/_suite/emily_basic.sfz",
     ): EMILY,
     (
-        "回头路/回头路_男声.yeban",
+        "回头路/回头路.yeban",
         "3EWQAHQGDK9PCQMK5YMWS31Y1E",
         "assets/samples/_suite/emily_basic.sfz",
     ): EMILY,
     (
-        "回头路/回头路_男声.yeban",
+        "回头路/回头路.yeban",
         "7TG55DRGRH7N1BQ8HYQ2F61W7A",
         "samples/discord-gm-sitar/Discord GM/Melodic/001-Acoustic Grand Piano.sfz",
     ): PIANO,
     # 那个午后
     (
-        "那个午后/那个午后_男声.yeban",
+        "那个午后/那个午后.yeban",
         "0KDCR0MX26KQ77Y67BQ88Q5YY3",
         "samples/discord-gm-sitar/Discord GM/Melodic/001-Acoustic Grand Piano.sfz",
     ): PIANO,
     (
-        "那个午后/那个午后_男声.yeban",
+        "那个午后/那个午后.yeban",
         "255374E0NZ5FEV4QNZQK23MHE5",
         "assets/samples/_suite/emily_basic.sfz",
     ): EMILY,
     (
-        "那个午后/那个午后_男声.yeban",
+        "那个午后/那个午后.yeban",
         "2E1MC63ZC1JG36VSJQ6FCSQ2N1",
         "assets/samples/_suite/emily_basic.sfz",
     ): EMILY,
     (
-        "那个午后/那个午后_男声.yeban",
+        "那个午后/那个午后.yeban",
         "4CDP308CA472C3PTY5RE29ARD6",
         "samples/_suite/erhu_nv.sfz",
     ): ERHU,
     (
-        "那个午后/那个午后_男声.yeban",
+        "那个午后/那个午后.yeban",
         "5PB1JRT9YEMW1R8NMBF731AKQ9",
         "samples/discord-gm-sitar/Discord GM/Melodic/034-Electric Bass (finger).sfz",
     ): BASS,

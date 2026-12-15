@@ -14,7 +14,7 @@
   \item[Bounce] Bereits gerenderte Audioclips auf eine Ziel-Audiospur legen und dabei die Quellspur im selben rückgängig machbaren Schritt stummschalten. 原地并轨。
   \item[Master-Bus] Die besondere Spur, auf die alle Spuren summiert werden; beim Stem-Export entsteht keine Datei, sie wird aber in der Übersprungen-Liste genannt. 主总线。
   \item[Clip] Ein Abschnitt von MIDI-Noten oder Audio auf der Zeitleiste. 片段。
-  \item[Abschnitt (Section)] Ein Abschnitt der Arrangierstruktur; das Modell ist \texttt{SectionV3}. 节。
+  \item[Abschnitt (Section)] Ein Abschnitt der Arrangierstruktur, im Fließtext auch Abschnittsmarke / Abschnittkarte genannt (段落); das Modell ist \texttt{SectionV3}. 节。
   \item[Piano-Rolle] Ein MIDI-Noten-Editor mit Zeit auf der horizontalen Achse und Tonhöhe auf der vertikalen Achse. 钢琴卷帘。
   \item[Note] Ein MIDI-Ereignis in der Rolle, mit Tonhöhe, Velocity und Start- und Endzeit. 音符。
   \item[Velocity (Anschlagstärke)] Der Stärkewert einer Note. 力度。
@@ -60,7 +60,7 @@
   \item[SFZ] Ein Beschreibungsformat für Sample-Instrumente; Yeban kann SFZ-Dateien laden. SFZ。
   \item[MIDI] Das Protokoll für Noten- und Steuerdaten; Clips und Spuren tragen MIDI-Noten. MIDI。
   \item[CC (Controller Change)] MIDI-Control-Change-Nachricht (Statusbyte \texttt{0xB0}) mit Controllernummer 0--127 und 7-Bit-Wert; CC-Spuren, SFZ-\texttt{on\_cc} und MIDI Learn adressieren Controller über ihre Nummer.
-  \item[MIDI Learn] Ein eingehendes CC auf Lautstärke oder Panorama der ausgewählten Spur legen; die Bindung wirkt über die sitzungsweite globale CC-Bank, ist nicht an eine Spur gebunden, liegt in der lokalen \texttt{settings.json} und ist auf 64 Einträge begrenzt.
+  \item[MIDI Learn] Ein eingehendes CC auf Lautstärke oder Panorama der ausgewählten Spur legen; die Bindung wirkt sitzungs- und projektübergreifend, steuert die aktuell ausgewählte Spur, ohne an eine Spur gebunden zu sein, liegt in der lokalen \texttt{settings.json} und ist auf 64 Einträge begrenzt.
   \item[Plugin] Ein externes Instrumenten- oder Effektmodul. 插件。
   \item[ARA] Eine Plugin-Schnittstelle, über die ein Plugin auf Audiodaten und deren Analyse zugreift; VST3 und ARA werden im Plugin-Dialog verwaltet. ARA。
   \item[Mischpult] Ein unterer Tab mit einem Kanalzug pro Spur; geöffnet mit X / F8. 混音控制台。
@@ -79,7 +79,7 @@
   \item[Automation] Eine aufgezeichnete und wiedergegebene Parameterkurve über die Zeit; Cmd/Ctrl+Shift+A zeigt ihre Spur. 自动化。
   \item[Lane] Eine Zeile für Automationskurven oder Tonhöhen im Editor; eine Spur hat eine Lautstärke- oder Panorama-Lane. 泳道。
   \item[Szene] Eine Zeile in der Session-Ansicht, die mehrere Clips gemeinsam startet; das Modell ist \texttt{SceneV3}. 场景。
-  \item[Take] Eine Clip-Version aus einem Aufnahmedurchlauf; das Modell ist \texttt{TakeGroup} / \texttt{TakeSegment}. 录制片段。
+  \item[Take] Eine Clip-Version aus einem Aufnahmedurchlauf; der Take selbst ist ein Audio-Eintrag im Clip-Pool (\texttt{clip\_pool}), die Kandidatenmenge ist \texttt{TakeGroup}, das Render-Segment \texttt{TakeSegment}. 录制片段。
   \item[Comp-Bereich (CompRegion)] Ein Tick-Intervall innerhalb einer Platzierung, das einen anderen Kandidaten-Take spielt (\texttt{comp\_regions}); Modell und Rendering existieren, aber GUI/MCP/CLI/TUI bieten keinen Editier-Einstieg, die Aufnahme-Landung übernimmt sie nur unverändert. 录制片段。
   \item[Slot] Eine Zelle der Clip-Launch-Matrix, die einen Clip aufnehmen kann. 槽位。
   \item[Clip-Launch-Matrix] Eine Session-Ansicht, die Clips aus einem Raster auslöst; Tab / F5 schaltet um. Clip 激发矩阵。

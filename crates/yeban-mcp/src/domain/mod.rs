@@ -413,7 +413,7 @@ impl Domain {
         self.scene_launches_applied
     }
 
-    /// ⭐ **stage 29**：注入宿主读到的**PDC 三读数**（`None` = 不知道）。
+    /// ⭐ **stage 29**：注入宿主读到的 **PDC 读数**（`None` = 不知道）。
     pub fn set_pdc_readings(&mut self, pdc: Option<engine_state::PdcReadings>) {
         self.pdc = pdc;
         if let Some(engine) = self.engine.as_mut() {
@@ -423,10 +423,16 @@ impl Domain {
             engine.pdc_chain_compensation_max = chain;
             engine.pdc_compensated_nodes = nodes;
             engine.pdc_edge_compensation_max = edge;
+            engine.pdc_unarmed_nodes = pdc.and_then(|readings| readings.unarmed_nodes);
+            engine.pdc_clamped_frames = pdc.and_then(|readings| readings.clamped_frames);
+            engine.pdc_edge_unarmed_edges = pdc.and_then(|readings| readings.edge_unarmed_edges);
+            engine.pdc_edge_clamped_frames = pdc.and_then(|readings| readings.edge_clamped_frames);
+            engine.lane_pdc_unarmed_groups = pdc.and_then(|readings| readings.lane_unarmed_groups);
+            engine.lane_pdc_clamped_frames = pdc.and_then(|readings| readings.lane_clamped_frames);
         }
     }
 
-    /// 宿主注入的 PDC 三读数（`None` = 不知道）。
+    /// 宿主注入的 PDC 读数（`None` = 不知道）。
     #[must_use]
     pub const fn pdc_readings(&self) -> Option<engine_state::PdcReadings> {
         self.pdc
@@ -818,6 +824,12 @@ impl Domain {
             engine.pdc_chain_compensation_max = None;
             engine.pdc_compensated_nodes = None;
             engine.pdc_edge_compensation_max = None;
+            engine.pdc_unarmed_nodes = None;
+            engine.pdc_clamped_frames = None;
+            engine.pdc_edge_unarmed_edges = None;
+            engine.pdc_edge_clamped_frames = None;
+            engine.lane_pdc_unarmed_groups = None;
+            engine.lane_pdc_clamped_frames = None;
         }
         self.undo = undo_session::UndoState::new(AGENT_NAME);
         if let Some(history) = seed.history {
@@ -870,6 +882,12 @@ impl Domain {
             engine.pdc_chain_compensation_max = None;
             engine.pdc_compensated_nodes = None;
             engine.pdc_edge_compensation_max = None;
+            engine.pdc_unarmed_nodes = None;
+            engine.pdc_clamped_frames = None;
+            engine.pdc_edge_unarmed_edges = None;
+            engine.pdc_edge_clamped_frames = None;
+            engine.lane_pdc_unarmed_groups = None;
+            engine.lane_pdc_clamped_frames = None;
         }
         let saved = !active.read_only;
         Some((active.path, saved))

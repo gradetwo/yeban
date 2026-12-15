@@ -24,7 +24,8 @@
     {
       "category": "models",
       "manifest": "assets/models/MANIFEST.json",
-      "policy": "No proprietary neural weights; permissive open weights only"
+      "policy": "No proprietary neural weights; permissive open weights only",
+      "bundled": false
     },
     {
       "category": "fonts",
@@ -34,10 +35,8 @@
         "OFL-1.1",
         "Apache-2.0"
       ],
-      "files_count": 2,
-      "files_total_bytes": 9162864,
       "bundled": true,
-      "note": "**登记 + 打包**(与 samples 的登记式相反): 2026-10-08 负责人命令「打包字体」, 两支点名的缺失族 (JetBrains Mono / Noto Serif SC) 随仓库分发, 并按族名注册给 Slint —— `crates/yeban-app/ui/tokens.slint` §5c 用编译期 `import \"*.ttf|otf\"` 注册, slint-build 的默认 `EmbedResourcesKind::EmbedFiles` ⇒ `EmbedAllResources` ⇒ 字节进二进制, 运行时不再依赖磁盘路径。逐条 sha256 / 字节 / 来源 / 许可见 assets/fonts/manifest.json; 许可全文见 assets/fonts/OFL-1.1.md。两份都 ≤ 10 MiB ⇒ **没有**动 `LARGE_FILE_ALLOWLIST` (scripts/guards/policy_check.py:73)。原先这里**没有** `manifest` 指针 —— 而 validate_schemas.py 的未登记资产扫描要求分类目录里每个非 .md/.json 文件都必须被一份存在的清单登记; 本次一并补上。`allowed_licenses` 里的 `Apache-2.0` 目前没有任何条目用到, 保留是为了不改既有声明。"
+      "note": "**登记 + 打包**(与 samples 的登记式相反): 随仓库分发的只有等宽族 JetBrains Mono 两支 (Regular 400 与 Bold 700, 合计 551728 字节), 按族名注册给 Slint —— `crates/yeban-app/ui/tokens.slint` 末尾用编译期 `import` 两支 `.ttf` 注册, slint-build 的默认 `EmbedResourcesKind::EmbedFiles` ⇒ `EmbedAllResources` ⇒ 字节进二进制, 运行时不再依赖磁盘路径。衬线族 (Noto Serif SC 子集 OTF) 已于 2026-12-14 整族删除 (T-FIX-2019373 F2): 树里无 OTF, 界面无 `font-serif` token 与 OTF import, 理由与复现口径留档在 assets/fonts/LICENSES.md §3。逐条 sha256 / 字节 / 来源 / 许可见 assets/fonts/manifest.json; 许可全文见 assets/fonts/OFL-1.1.md。两支都 ≤ 10 MiB ⇒ **没有**动 `LARGE_FILE_ALLOWLIST` (scripts/guards/policy_check.py)。`allowed_licenses` 里的 `Apache-2.0` 目前没有任何条目用到, 保留是为了不改既有声明。新增或替换字体时同步更新子清单（本清单不写汇总数，子清单 items 为真源）。"
     },
     {
       "category": "screenshots",
@@ -48,7 +47,7 @@
       "files_count": 5,
       "files_total_bytes": 827844,
       "bundled": true,
-      "note": "README 与官网用的界面截图（登记 + 打包）：本仓库 yeban-app 无头渲染产物，逐条 sha256 / 字节见 assets/screenshots/manifest.json。新增或替换截图时同步更新该清单与本条的 files_count / files_total_bytes。"
+      "note": "README 与官网用的界面截图（登记 + 打包）：本仓库 yeban-app 无头渲染产物，逐条 sha256 / 字节见 assets/screenshots/manifest.json。新增或替换截图时同步更新该清单（汇总数以清单 items 为准）。"
     },
     {
       "category": "brand",
@@ -57,10 +56,8 @@
       "allowed_licenses": [
         "GPL-3.0-only AND LicenseRef-Yeban-Trademark"
       ],
-      "files_count": 22,
-      "files_total_bytes": 204770,
       "bundled": true,
-      "note": "品牌资产（登记 + 打包）：母版 SVG 与光栅化 PNG, 逐条 sha256 / 字节见 assets/brand/manifest.json。本条指针由 T-FIX-327 补上 —— 此前 brand 不在根清单 sub_manifests 里, assets/brand/ 整个目录游离于 validate_schemas.py 的未登记资产扫描与许可白名单之外; 补指针时一并登记了漏登的 png/yeban-moon-keyed-64.png(实测 sha256 / 字节入清单)。许可为 SPDX 表达式 GPL-3.0-only AND LicenseRef-Yeban-Trademark(商标部分另见 TRADEMARK.md)。新增或替换品牌资产时同步更新该清单与本条的 files_count / files_total_bytes。"
+      "note": "品牌资产（登记 + 打包）：母版 SVG 与光栅化 PNG，逐条 sha256 / 字节见 assets/brand/manifest.json —— **该子清单是唯一真源，本清单不写 files_count / files_total_bytes**（旧值 22 文件 / 204770 字节早已过期：实测资产文件 37 个 / 478350 字节（另有 README.md 与清单本体，目录共 39 文件 / 497486 字节））。本条指针由 T-FIX-327 补上，此前 assets/brand/ 游离于未登记资产扫描与许可白名单之外；T-FIX-2019719 复核：旧注记提到的 png/yeban-moon-keyed-64.png 实物已不存在，子清单 `items` 里也**没有**该条目（不必补历史行），旧月牙标识已被 2026-12-03 的书法标识取代。许可为 SPDX 表达式 GPL-3.0-only AND LicenseRef-Yeban-Trademark（商标部分另见 TRADEMARK.md）。"
     },
     {
       "category": "templates",
@@ -68,10 +65,8 @@
       "allowed_licenses": [
         "GPL-3.0-only"
       ],
-      "files_count": 3,
-      "files_total_bytes": 7786,
       "bundled": true,
-      "note": "工厂工程模板（登记 + 打包）：本目录现含 README.md 与两个工厂模板（单轨键盘入门、鼓机入门），逐条 sha256 / 字节见 assets/templates/manifest.json；每个 .yeban 必须登记许可证与 SHA-256。发布包路径：macOS Contents/Resources/assets/templates、Linux /usr/share/yeban/assets/templates。"
+      "note": "工厂工程模板（登记 + 打包）：逐条 sha256 / 字节见 assets/templates/manifest.json —— **该子清单是唯一真源，本清单不写 files_count / files_total_bytes**（旧值 3 文件 / 7786 字节已过期：实测资产文件 7 个 / 77555 字节（另有 README.md 与清单本体，目录共 9 文件 / 87873 字节））。发布包路径：macOS Contents/Resources/assets/templates、Linux /usr/share/yeban/assets/templates。"
     },
     {
       "category": "presets",
@@ -81,6 +76,16 @@
       ],
       "bundled": true,
       "note": "Factory presets (bundled): license/source registry in assets/presets/manifest.json (single table, no SHA-256/size ledger; preset files are tracked by Git). The gate checks preset JSON parseability, required fields and license allowance."
+    },
+    {
+      "category": "demo-covers",
+      "manifest": null,
+      "attribution_doc": "assets/demo-covers/README.md",
+      "bundled": true,
+      "allowed_licenses": [
+        "GPL-3.0-only"
+      ],
+      "note": "官方 demo 预置封面（登记豁免，T-FIX-2019719）：来源 gradetwo/yeban-extras 的 demos/<歌名>/<歌名>.png|jpg（LFS），本仓只做等比缩放与再压缩，许可随夜半 GPLv3 包再分发，逐图出处与处理口径写在 assets/demo-covers/README.md 与本条 attribution_doc。本分类**不维护逐图 items 清单**（每张都是上游美术的派生物、无独立许可决策），豁免已机械落在 scripts/gates/validate_schemas.py 的 EXEMPT_CATEGORIES；SHA256SUMS 由 assets/demo-covers/SHA256SUMS 提供，文件名口径与 DEMOS 的 cover 字段一致。"
     },
     {
       "category": "ir",

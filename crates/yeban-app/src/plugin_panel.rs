@@ -7,7 +7,7 @@ use yeban_decode::limits::{ara_decode_budget, ara_preflight};
 use yeban_decode::{DecodeOptions, decode_path};
 use yeban_model::{AssetHash, DeviceDefinition, DeviceKind, EntityId, PluginBinding};
 use yeban_plugin_host::ara::{AraClip, AraClipKind, AraPlacement, AraSession};
-use yeban_plugin_host::{Host, PluginInstance, PluginKind, PluginState, ScanScope};
+use yeban_plugin_host::{Host, PluginInstance, PluginKind, PluginState, ScanScope, is_clap_path};
 
 use crate::cli::Language;
 use crate::save::write_file_atomically;
@@ -699,10 +699,17 @@ pub fn scan(extra_paths: &str) -> ScanReport {
 }
 
 /// 某条类级记录是否命中一个具体类（T-FIX-2002209；纯函数）。
+/// 路径按插件路径身份键比较（T-FIX-2019760）：Windows 多写法同键，
+/// 类标识大小写不敏感口径不变；空路径永不命中。
 fn class_is_disabled(blacklist: &[PluginStatusEntry], path: &str, class_id: &str) -> bool {
+    if path.is_empty() {
+        return false;
+    }
+    let key = yeban_plugin_host::plugin_path_key(path, cfg!(windows));
     blacklist.iter().any(|entry| {
         entry.disabled
-            && entry.path == path
+            && !entry.path.is_empty()
+            && yeban_plugin_host::plugin_path_key(&entry.path, cfg!(windows)) == key
             && !entry.class_id.is_empty()
             && entry.class_id.eq_ignore_ascii_case(class_id)
     })
@@ -710,9 +717,16 @@ fn class_is_disabled(blacklist: &[PluginStatusEntry], path: &str, class_id: &str
 
 /// 同路径是否有类级禁用（模块级失败行要让位给合成禁用行）。
 fn any_class_disabled_on_path(blacklist: &[PluginStatusEntry], path: &str) -> bool {
-    blacklist
-        .iter()
-        .any(|entry| entry.disabled && !entry.class_id.is_empty() && entry.path == path)
+    if path.is_empty() {
+        return false;
+    }
+    let key = yeban_plugin_host::plugin_path_key(path, cfg!(windows));
+    blacklist.iter().any(|entry| {
+        entry.disabled
+            && !entry.class_id.is_empty()
+            && !entry.path.is_empty()
+            && yeban_plugin_host::plugin_path_key(&entry.path, cfg!(windows)) == key
+    })
 }
 
 /// 扫描给定路径并应用插件禁用表（T-FIX-2002209）。
@@ -804,9 +818,7 @@ fn guard_clap_path(path: &str) -> Result<(), String> {
         return Err(crate::tr!("CLAP 插件路径为空：请选择一个 .clap 文件"));
     }
     let candidate = Path::new(path);
-    let is_clap = candidate
-        .extension()
-        .is_some_and(|ext| ext.eq_ignore_ascii_case("clap"));
+    let is_clap = is_clap_path(candidate);
     if !is_clap {
         return Err(crate::trf!("不是 .clap 文件: {}", path));
     }
@@ -903,9 +915,7 @@ pub fn load_device_with_jsfx(
     kind: &str,
     jsfx_path: &str,
 ) -> Result<DeviceDefinition, String> {
-    let is_clap = std::path::Path::new(path)
-        .extension()
-        .is_some_and(|ext| ext.eq_ignore_ascii_case("clap"));
+    let is_clap = is_clap_path(std::path::Path::new(path));
     if is_clap {
         guard_clap_path(path)?;
     } else {
@@ -972,9 +982,7 @@ pub fn load_device(
     class: Option<&str>,
     kind: &str,
 ) -> Result<DeviceDefinition, String> {
-    let is_clap = std::path::Path::new(path)
-        .extension()
-        .is_some_and(|ext| ext.eq_ignore_ascii_case("clap"));
+    let is_clap = is_clap_path(std::path::Path::new(path));
     if is_clap {
         guard_clap_path(path)?;
     } else {
@@ -1752,10 +1760,31 @@ mod scan_status_text_tests {
 #[cfg(test)]
 mod tests {
     use super::{
-        PLUGIN_CRASH_RISK_NOTE, plugin_crash_risk_note_in, plugin_registration_note_in,
-        plugin_registration_only_note_in,
+        PLUGIN_CRASH_RISK_NOTE, any_class_disabled_on_path, class_is_disabled,
+        plugin_crash_risk_note_in, plugin_registration_note_in, plugin_registration_only_note_in,
     };
     use crate::cli::Language;
+    use crate::settings::PluginStatusEntry;
+
+    /// T-FIX-2019760：类级禁用按路径身份键命中——分隔符多写法同键，
+    /// 不同路径不误命中，空路径永不命中，class_id 大小写不敏感不变。
+    #[test]
+    fn class_disabled_matches_path_spellings() {
+        let blacklist = vec![PluginStatusEntry {
+            path: r"C:\VST3\Synth.vst3".to_owned(),
+            class_id: "ABCD".to_owned(),
+            disabled: true,
+            ..PluginStatusEntry::default()
+        }];
+        assert!(class_is_disabled(&blacklist, "C:/VST3/Synth.vst3", "abcd"));
+        assert!(any_class_disabled_on_path(
+            &blacklist,
+            "C:/VST3//Synth.vst3/"
+        ));
+        assert!(!class_is_disabled(&blacklist, "C:/VST3/Other.vst3", "abcd"));
+        assert!(!class_is_disabled(&blacklist, "", "abcd"));
+        assert!(!any_class_disabled_on_path(&blacklist, ""));
+    }
 
     /// T-FIX-2016612：面板常驻说明路径必须带上崩溃风险声明——九语各取
     /// 对应非空译文、逐字附在登记说明之后，非中文语无中文原文残留。

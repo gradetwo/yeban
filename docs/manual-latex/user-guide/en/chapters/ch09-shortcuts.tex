@@ -197,7 +197,7 @@ Key & Action \\
 
 \subsection{The 49 command-palette commands}
 
-The command palette (opened with Cmd/Ctrl+K) has 49 built-in fixed commands (File 10, View 11, Edit 7, Transport 8, Track 5, Layout 4, Help 4; hardcoded in \texttt{modals.slint}); the table below lists all 49 with id, name, category, and in-palette shortcut (--- where there is none). The set is fixed: commands cannot be added or removed.
+The command palette (opened with Cmd/Ctrl+K) has 49 built-in fixed commands (File 10, View 11, Edit 7, Transport 8, Track 5, Layout 4, Help 4; hardcoded in \texttt{modals.slint}); the table below lists all 49 with id, name, category, and in-palette shortcut (--- where there is none). The set is fixed: commands cannot be added or removed. The palette's Copy/Cut/Paste titles are fixed generic names (Copy Notes, Clips or Automation, and so on); unlike the Edit menu, they are not rewritten into note/clip/automation tiers according to the selection and clipboard contents.
 
 The command palette (opened with Cmd/Ctrl+K) has 49 built-in commands; the table lists each id, name, category, and in-palette shortcut (--- where there is none).
 Boundary notes: the hint text at the top of the palette is static text only --- there is no input box, no search filtering and no keyboard navigation; commands can only be run by clicking a row with the mouse (Esc closes). Besides Cmd/Ctrl+K, the transport-bar overflow layer also has a ``Command Palette`` entry (\texttt{transport-overflow-command-palette-row}) opening the same palette. The category badge at the right of each row (File/View/Edit/Transport/Track/Layout/Help) stays in English and is not localized with the interface language.
@@ -233,9 +233,9 @@ Command id & Name & Category & Shortcut \\
 \texttt{export-midi} & Export MIDI File... & File & --- \\
 \texttt{import-audio} & Import Audio File... & File & --- \\
 \texttt{import-midi} & Import MIDI File... & File & --- \\
-\texttt{edit-copy} & Copy Clip (Cmd/Ctrl+C) & Edit & Cmd/Ctrl+C \\
-\texttt{edit-cut} & Cut Clip (Cmd/Ctrl+X) & Edit & Cmd/Ctrl+X \\
-\texttt{edit-paste} & Paste Clip (Cmd/Ctrl+V) & Edit & Cmd/Ctrl+V \\
+\texttt{edit-copy} & Copy Notes, Clips or Automation (Cmd/Ctrl+C) & Edit & Cmd/Ctrl+C \\
+\texttt{edit-cut} & Cut Notes, Clips or Automation (Cmd/Ctrl+X) & Edit & Cmd/Ctrl+X \\
+\texttt{edit-paste} & Paste Notes, Clips or Automation (Cmd/Ctrl+V) & Edit & Cmd/Ctrl+V \\
 \texttt{undo-step} & Undo (Cmd/Ctrl+Z) & Edit & Cmd/Ctrl+Z \\
 \texttt{redo-step} & Redo (Cmd/Ctrl+Shift+Z) & Edit & Cmd/Ctrl+Shift+Z \\
 \texttt{open-quantize} & Quantize Notes (Quantize)... & Edit & --- \\
@@ -273,8 +273,6 @@ Capability boundaries: keys are not customizable --- the policy table is a compi
 
 There is no runtime shortcut-conflict detection or prompt today: no binding row in the in-app panel or in \texttt{--print-shortcuts} carries a conflict field, and pressing an already-taken combination neither pops a prompt nor offers to rebind; the Shift+Tab avoidance note above is static documentation, not a runtime warning.
 
-Same-cell ambiguity and UI-direct keys: there are 3 aliases --- bare \texttt{=}, \texttt{-} and \texttt{Backspace} are covered by merged rows (\texttt{= / Cmd/Ctrl+=} zooms in, \texttt{- / Cmd/Ctrl+-} zooms out, \texttt{Delete/Backspace} deletes), not missing rows; and 5 modifier leaks --- \texttt{Alt+Shift+S}, \texttt{Alt+Shift+1}, \texttt{Alt+Shift+2}, \texttt{Alt+Shift+←} and \texttt{Alt+Shift+→} also resolve to the \texttt{Alt+S}, \texttt{Alt+1}, \texttt{Alt+2}, \texttt{Alt+←} and \texttt{Alt+→} actions, so the extra Shift does not invalidate the chord. Both kinds are currently disclosed only in the comment lines of \texttt{--print-shortcuts}. There are also 6 UI-direct keys (bare \texttt{I}, \texttt{H}, \texttt{Q}, \texttt{T}, \texttt{D} and \texttt{F4}): the parser table lets them through and the UI layer's \texttt{key-pressed} branch executes them, and they do not fire with Ctrl/Alt/Cmd held, but they do fire with Shift held (the \texttt{app.slint} gate excludes only Ctrl/Meta/Alt; Shift is not excluded, and both letter cases are listed); \texttt{H} is context-dependent (toggles the architecture hotspot overlay generally, opens Humanize inside the piano-roll tab) and \texttt{Q} opens Quantize only inside the piano-roll tab. Priority: the parser table runs first, and UI-direct keys execute only as a fallback when the parser did not handle the key.
-
 Same-cell ambiguity and UI-direct keys: there are 5 aliases --- bare \texttt{=}, \texttt{-} and \texttt{Backspace} are covered by merged rows (\texttt{= / + / Cmd/Ctrl+= / Cmd/Ctrl++} zooms in, \texttt{- / Cmd/Ctrl+-} zooms out, \texttt{Delete/Backspace} deletes), not missing rows; and 5 modifier leaks --- \texttt{Alt+Shift+S}, \texttt{Alt+Shift+1}, \texttt{Alt+Shift+2}, \texttt{Alt+Shift+←} and \texttt{Alt+Shift+→} also resolve to the \texttt{Alt+S}, \texttt{Alt+1}, \texttt{Alt+2}, \texttt{Alt+←} and \texttt{Alt+→} actions, so the extra Shift does not invalidate the chord. Both kinds are currently disclosed only in the comment lines of \texttt{--print-shortcuts}. There are also 6 UI-direct keys (bare \texttt{I}, \texttt{H}, \texttt{Q}, \texttt{T}, \texttt{D} and \texttt{F4}): the parser table lets them through and the UI layer's \texttt{key-pressed} branch executes them, and they do not fire with Ctrl/Alt/Cmd held, but they do fire with Shift held (the \texttt{app.slint} gate excludes only Ctrl/Meta/Alt; Shift is not excluded, and both letter cases are listed); \texttt{H} is context-dependent (toggles the architecture hotspot overlay generally, opens Humanize inside the piano-roll tab) and \texttt{Q} opens Quantize only inside the piano-roll tab. Priority: the parser table runs first, and UI-direct keys execute only as a fallback when the parser did not handle the key. Two further parser behaviours are registered here: F5 and F6 switch views under every modifier combination (Cmd/Alt/Shift in any mix; in text focus a Cmd/Alt chord still passes the text gate and switches, while bare F5/F6 go to the text box), and bare \texttt{+} and \texttt{Cmd/Ctrl++} also zoom in. The UI-direct keys also fire with Shift held (Shift+I/H/Q/T/D, and Shift+F4). Finally, every \texttt{Cmd/Ctrl+} binding is platform-exclusive: macOS accepts only \texttt{Cmd} (so \texttt{Ctrl+S} does not fire) and Windows/Linux accept only \texttt{Ctrl} (so \texttt{Super+S}, that is \texttt{Win+S}, does not fire); platform folding changes only the displayed form.
 
 Restoring defaults: there is no restore-defaults or reset-keybindings option. Keybindings are not stored in or loaded from \texttt{settings.json}; deleting the settings file does not affect keybindings and does not reset them to another set --- they are always the compile-time policy table. At scheme level there is likewise no entry point: there is no import or export of keybinding schemes, no preset-scheme switching, and no restore-default-scheme option. \texttt{--print-shortcuts} only prints the policy table as text to standard output; it is one-way output, the printout cannot be imported back, and the app has no import path that reads it.
@@ -302,9 +300,8 @@ canonical form; to check the canonical spelling, use this chapter or the policy
 table source. Menu items display the key hint only and register no accelerator:
 \texttt{MenuItem} carries no \texttt{shortcut:}, so every key runs through the
 one global handler and a binding never fires twice, once from the menu and once
-from the window. The hint
-surfaces below are the exceptions: the status-bar hint string keeps the
-canonical form, while command-palette shortcut chips are already folded.
+from the window. Command-palette shortcut chips are already folded; the status-bar hint
+string contains no \texttt{Cmd/Ctrl+} item, so it has no canonical form to fold.
 
 Keyboard bindings, MIDI learn, and macro rebinding are three different things.
 Keyboard bindings are compile-time constants with no rebinding entry point
@@ -312,7 +309,7 @@ Keyboard bindings are compile-time constants with no rebinding entry point
 controller's CC number (0--127, channel-agnostic, at most one target per
 controller, up to 64 bindings; a controller already bound to a different
 target is refused rather than silently rebound): in the MIDI settings, arm
-``learn selected track volume'' or ``learn selected track pan'', and the next
+``Learn volume'' or ``Learn pan'', and the next
 CC to arrive is captured and bound to that target; turning that controller
 then drives the currently selected track's volume or pan. Bindings are stored
 in the machine-local settings (they do not travel with the project) and can be
@@ -323,11 +320,9 @@ same and reset to the new target's default depth when it differs); a macro is
 a parameter macro, not a key binding and not macro command recording.
 
 Hint surfaces, registered: the status bar carries a fixed shortcut hint
-string (accessibility id \texttt{status-bar-shortcut-tip}) listing, in order,
-Space play/pause, Tab move focus (Arrangement view), F5/F6 switch view, 1--5
-tools, [ ] A/B blind audition, zoom \texttt{= / + / Cmd/Ctrl+= / Cmd/Ctrl++} and
-\texttt{- / Cmd/Ctrl+-}, and Shift+Z, whose UI literal stays English: \textit{Fit Arrangement (Shift+Z)}; the zoom item keeps the
-canonical \texttt{Cmd/Ctrl+} form and is not platform-folded. After saving a
+string (accessibility id \texttt{status-bar-shortcut-tip}) reading Space
+play/pause, 1--5 tools, and shortcut cheat-sheet in the Help menu, matching
+the UI literal; the string contains no \texttt{Cmd/Ctrl+} item. After saving a
 project, that spot temporarily shows the save result instead and the hint
 string is hidden. In the Arrangement view the status bar adds a marquee hint
 (\texttt{status-bar-marquee-hint}): Shift adds to the selection, Cmd/Ctrl subtracts. Each command-palette row carries a category chip on its right; commands
@@ -352,8 +347,9 @@ A note on the printout's third column (``text input + IME composition''): it is 
 \screenshot{ch09-shortcuts-panel}{The Help $\to$ Keyboard Shortcuts panel showing three columns: keys (with canonical form), actions, and implementation status (empty in this release)}
 
 \subsection{Focus traversal inside dialogs}
-While a dialog is open, Tab moves focus between its controls, Shift+Tab moves
-in reverse, and Esc closes the dialog without saving. In the Humanize dialog,
+Dialog keyboard behaviour is not uniform; do not assume every dialog has
+Tab/Shift+Tab/Esc: see the grouping in the summary below (Tab-trap-and-Esc
+group, Esc-only group, and neither group). In the Humanize dialog,
 Tab is intercepted by its FocusScope, and Shift+Tab traverses the controls in
 reverse order.
 
@@ -372,13 +368,13 @@ reverse order.
 
 \subsection{Accessibility and keyboard navigation}
 
-Screen-reader coverage, registered: most interactive controls carry an accessibility role (\texttt{accessible-role}, such as button, slider, text-input, switch, tab, list-item) and an accessibility label (\texttt{accessible-label}), and most button-like controls also expose a default action (\texttt{accessible-action-default}) equivalent to clicking; slider-like controls additionally expose the current value, minimum, maximum and step. A direct set-value entry exists only on some sliders: knobs, channel-strip/master/selected-track faders, pan readouts, the ruler and piano-roll playhead (seek by bar), and piano-roll velocity bars; other controls have no set-value and can only be driven by their default or step actions. Long descriptions (\texttt{accessible-description}) are almost entirely absent: there is exactly one in the whole interface (primary/secondary selection on arrangement blocks), so a screen reader receives role, label and value, with no per-control long explanation to rely on.
+Screen-reader coverage, registered: most interactive controls carry an accessibility role (\texttt{accessible-role}, such as button, slider, text-input, switch, tab, list-item) and an accessibility label (\texttt{accessible-label}), and most button-like controls also expose a default action (\texttt{accessible-action-default}) equivalent to clicking; slider-like controls additionally expose the current value, minimum, maximum and step. A direct set-value entry exists only on some sliders: knobs, channel-strip/master/selected-track faders, pan readouts, the ruler and piano-roll playhead (seek by bar), piano-roll velocity bars, and the arrangement horizontal zoom; other controls have no set-value and can only be driven by their default or step actions. Long descriptions (\texttt{accessible-description}) are almost entirely absent: there is exactly one in the whole interface (primary/secondary selection on arrangement blocks), so a screen reader receives role, label and value, with no per-control long explanation to rely on.
 
 The three-state Tab model, stated plainly (focus classes in \texttt{Focus} in \texttt{input.rs}): (1) with the main canvas focused, Tab switches between the Session and Arrangement views and Shift+Tab opens the Device Rack (same as F9); (2) with a text input focused and no IME composition in progress, Tab and Shift+Tab move focus forward and backward between fields, while during IME composition the key is swallowed whole (see ``The IME exception''); (3) with any other control focused (fader, knob, label and the like), a bare Tab is handed to the focus system and does not switch view, but Shift+Tab still opens the Device Rack and is not reverse traversal. The main window has no Tab order that walks every control one by one.
 
 Keyboard stepping for knobs and faders (click the control first to focus it): one knob step is 1\% of its range (range/100); ↑/→ adds a step, ↓/← subtracts one, PageUp/PageDown add or subtract ten steps (10\% of the range), Home goes to the minimum, End to the maximum, and Enter or Space commits the current value. A fader accepts only ↑/↓ (0.1 dB per step) and PageUp/PageDown (1.0 dB per step); it has no ←/→ stepping and no Home/End jump to the ends. Fader stepping and clamping terms are in Chapter~\ref{ch:mixer-overview}.
 
-Dialog keyboard behaviour is not uniform; do not assume every dialog behaves alike. Some modal dialogs carry their own Tab focus trap (Tab/Shift+Tab cycle inside the dialog) and close with Esc, such as Humanize, audio settings, export and the sound library; others only close with Esc and have no Tab trap, such as phase alignment, OTCP and the drum-pattern dialog; help, the preset library and the plugin panel have no dialog-local Tab trap or Esc handling of their own, so their keyboard close path is whatever their buttons and the global shortcuts provide.
+Dialog keyboard behaviour is not uniform; do not assume every dialog behaves alike. Some modal dialogs carry their own Tab focus trap (Tab/Shift+Tab cycle inside the dialog) and close with Esc, such as Humanize, audio settings, export and the sound library; others only close with Esc and have no Tab trap, such as phase alignment, OTCP and the drum-pattern dialog; help, the preset library and the plugin panel have no dialog-local Tab trap or Esc handling of their own, so their keyboard close path is whatever their buttons and the global shortcuts provide. Focus-visible indication: many focusable controls mark the current focus with a gold or accent border while \texttt{has-focus}, with the exact style varying by control; there is no single interface-wide focus ring.
 
 Absences, stated plainly: this version has no high-contrast theme, no reduced-motion switch, no colour-blind mode, no touchscreen or stylus support, and no shortcut customisation or rebinding entry point --- keyboard bindings are compile-time constants (a different thing from MIDI learn and macro rebinding, see above), and mouse gestures are likewise fixed.
 

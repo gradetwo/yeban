@@ -112,8 +112,11 @@ msgstr "Respuesta plana (0 dB · 20 Hz – 20 kHz)"
 msgid "未装乐器"
 msgstr "Sin instrumento cargado"
 
-msgid "限制器： 阈值 -0.1 dBTP · 状态 正常"
-msgstr "Limitador: umbral -0.1 dBTP · estado correcto"
+msgid "限制器： 阈值 -0.1 dBTP · 状态 正常（无越峰）"
+msgstr "Limitador: umbral -0.1 dBTP · estado correcto (sin sobrepico)"
+
+msgid "限制器： 无可显示的音轨"
+msgstr "Limitador: sin pista que mostrar"
 
 msgid "瞬态塑形： 启动 +0.0 · 维持 +0.0 (未激活)"
 msgstr "Modelador de transitorios: ataque +0.0 · sostenido +0.0 (inactivo)"
@@ -205,17 +208,29 @@ msgstr "Máquina del tiempo de versiones (árbol de deshacer)... ({0}+Shift+H)"
 msgid "复制片段 ({0}+C)"
 msgstr "Copiar clip ({0}+C)"
 
+msgid "复制音符、片段或自动化 ({0}+C)"
+msgstr "Copiar notas, clips o automatización ({0}+C)"
+
 msgid "复制原因"
 msgstr "Copiar motivos"
 
 msgid "粘贴片段 ({0}+V)"
 msgstr "Pegar clip ({0}+V)"
 
+msgid "粘贴音符、片段或自动化 ({0}+V)"
+msgstr "Pegar notas, clips o automatización ({0}+V)"
+
 msgid "剪切片段 ({0}+X)"
 msgstr "Cortar clip ({0}+X)"
 
+msgid "剪切音符、片段或自动化 ({0}+X)"
+msgstr "Cortar notas, clips o automatización ({0}+X)"
+
 msgid "复制音符 ({0}+C)"
 msgstr "Copiar notas ({0}+C)"
+
+msgid "复制自动化 ({0}+C)"
+msgstr "Copiar automatización ({0}+C)"
 
 msgid "粘贴音符 ({0}+V)"
 msgstr "Pegar notas ({0}+V)"
@@ -225,6 +240,9 @@ msgstr "Pegar automatización ({0}+V)"
 
 msgid "剪切音符 ({0}+X)"
 msgstr "Cortar notas ({0}+X)"
+
+msgid "剪切自动化 ({0}+X)"
+msgstr "Cortar automatización ({0}+X)"
 
 msgid "音符量化 (Quantize)..."
 msgstr "Cuantizar notas (Quantize)..."
@@ -3430,10 +3448,10 @@ msgstr "Descargando"
 msgid "采样库未安装；下载后六个工厂预设会出现在这里。"
 msgstr "Biblioteca de samples no instalada; tras la descarga aparecerán aquí los seis preajustes de fábrica."
 
-msgid "预备 关"
+msgid "预备拍：关"
 msgstr "Compás de entrada: desactivado"
 
-msgid "预备 {} 小节"
+msgid "预备拍：{} 小节"
 msgstr "Compás de entrada: {} compases"
 
 msgid "导出工程诊断报告包"
@@ -6517,3 +6535,136 @@ msgstr "Directorio de datos ADM (obligatorio para BW64)"
 
 msgid "先听演示"
 msgstr "Escucha primero una demo"
+msgid "导入 beat 速度图文件"
+msgstr "Importar mapa de tempo de beats"
+
+msgid "导入 beat 速度图..."
+msgstr "Importar mapa de tempo de beats..."
+
+msgid "已按 {} 建成待审提案：到提案抽屉「采纳」后才写速度图"
+msgstr "Se creó una propuesta pendiente a partir de {}: el mapa de tempo solo se escribe tras aceptarla en el cajón de propuestas"
+
+msgid "已按 {} 规划 beat 速度图，但工具面没有返回提案身份"
+msgstr "Se planificó el mapa de tempo desde {}, pero la superficie de herramientas no devolvió un id de propuesta"
+
+msgid "后台冻结烘焙线程内部失败（panic 已被拦下并转为本错误）"
+msgstr "后台冻结烘焙线程内部失败（panic 已被拦下并转为本错误）"
+
+msgid "后台 CLAP 装载线程内部失败（panic 已被拦下并转为本错误）"
+msgstr "后台 CLAP 装载线程内部失败（panic 已被拦下并转为本错误）"
+
+msgid "后台 VST3 装载线程内部失败（panic 已被拦下并转为本错误）"
+msgstr "后台 VST3 装载线程内部失败（panic 已被拦下并转为本错误）"
+
+msgid "后台 CLAP 乐器装载线程内部失败（panic 已被拦下并转为本错误）"
+msgstr "后台 CLAP 乐器装载线程内部失败（panic 已被拦下并转为本错误）"
+
+# --- dialogs/about_dialog.slint ---
+
+msgid "关于 yeban"
+msgstr "Acerca de yeban"
+
+msgid "关于"
+msgstr "Acerca de"
+
+msgid "关于面板"
+msgstr "Panel Acerca de"
+
+msgid "版本"
+msgstr "Versión"
+
+msgid "许可证"
+msgstr "Licencia"
+
+msgid "关闭关于对话框"
+msgstr "Cerrar el diálogo Acerca de"
+
+msgid "选定端口后，播放即发送 Start/Clock/Stop 时钟主机消息，没有单独开关；停用 MIDI 输出即停止发送。"
+msgstr "Al seleccionar un puerto, la reproducción envía mensajes Start/Clock/Stop como anfitrión de reloj; no hay interruptor separado. Desactivar la salida MIDI detiene el envío."
+
+msgid "后台 VST3 乐器装载线程内部失败（panic 已被拦下并转为本错误）"
+msgstr "后台 VST3 乐器装载线程内部失败（panic 已被拦下并转为本错误）"
+
+msgid "横向已放到最大档位，再放大无效"
+msgstr "Ya está en el zoom horizontal máximo; ampliar más no tiene efecto"
+
+msgid "横向已缩到全曲总览档位，再缩小无效"
+msgstr "Ya está en la vista general de toda la canción en horizontal; alejar más no tiene efecto"
+
+msgid "为这条轨装入通道 EQ（六段）"
+msgstr "为这条轨装入通道 EQ（六段）"
+
+msgid "关闭通道条编辑面"
+msgstr "关闭通道条编辑面"
+
+msgid "写入"
+msgstr "写入"
+
+msgid "写入通道条参数 {}"
+msgstr "写入通道条参数 {}"
+
+msgid "压缩 / 动态 EQ / 滤波 / 宽度（按规范参数名写入）"
+msgstr "压缩 / 动态 EQ / 滤波 / 宽度（按规范参数名写入）"
+
+msgid "应用通道 EQ 第 {} 段"
+msgstr "应用通道 EQ 第 {} 段"
+
+msgid "未接入"
+msgstr "未接入"
+
+msgid "第三中峰"
+msgstr "第三中峰"
+
+msgid "第四中峰"
+msgstr "第四中峰"
+
+msgid "设备 {} · EQ 级已旁通（eq_enabled = 0）"
+msgstr "设备 {} · EQ 级已旁通（eq_enabled = 0）"
+
+msgid "设备 {} · 六段读数来自工程设备参数"
+msgstr "设备 {} · 六段读数来自工程设备参数"
+
+msgid "这台通道条设备没有参数 {}"
+msgstr "这台通道条设备没有参数 {}"
+
+msgid "这条轨没有通道条设备（DSP 不会处理）"
+msgstr "这条轨没有通道条设备（DSP 不会处理）"
+
+msgid "这条轨还没有通道 EQ 设备"
+msgstr "这条轨还没有通道 EQ 设备"
+
+msgid "通道 EQ 段下标 {} 越界（只有 6 段）"
+msgstr "通道 EQ 段下标 {} 越界（只有 6 段）"
+
+msgid "通道 EQ 第 {} 段 Q"
+msgstr "通道 EQ 第 {} 段 Q"
+
+msgid "通道 EQ 第 {} 段增益（dB）"
+msgstr "通道 EQ 第 {} 段增益（dB）"
+
+msgid "通道 EQ 第 {} 段频率（Hz）"
+msgstr "通道 EQ 第 {} 段频率（Hz）"
+
+msgid "通道条 · {}"
+msgstr "通道条 · {}"
+
+msgid "通道条写入找不到轨道 {}"
+msgstr "通道条写入找不到轨道 {}"
+
+msgid "通道条参数 {} 不在 effect_params 登记里"
+msgstr "通道条参数 {} 不在 effect_params 登记里"
+
+msgid "通道条参数 {} 不是有限数"
+msgstr "通道条参数 {} 不是有限数"
+
+msgid "通道条参数 {} 的值"
+msgstr "通道条参数 {} 的值"
+
+msgid "通道条参数 {} 的输入不是数字：{}"
+msgstr "通道条参数 {} 的输入不是数字：{}"
+
+msgid "通道条参数编辑面（六段 EQ + 压缩 / 动态 EQ / 宽度）"
+msgstr "通道条参数编辑面（六段 EQ + 压缩 / 动态 EQ / 宽度）"
+
+msgid "通道条设备在权威链里重解析失败"
+msgstr "通道条设备在权威链里重解析失败"

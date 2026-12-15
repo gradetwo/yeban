@@ -316,6 +316,28 @@ pub fn roll_ticks_per_pixel(ui: &MainWindow) -> u64 {
     }
 }
 
+/// 滑块值域的动态上限（适配档 `ticks_per_pixel`）——窗口属性的读点；
+/// 未刷新过（非正）时回退到绝对上界，与旧值域一致。
+#[must_use]
+pub(super) fn zoom_h_max_ticks_per_pixel(ui: &MainWindow) -> u64 {
+    match u64::try_from(ui.get_zoom_h_max_ticks_per_pixel()) {
+        Ok(value) if value > 0 => crate::bridge::clamp_ticks_per_pixel(value),
+        _ => crate::bridge::MAX_TICKS_PER_PIXEL,
+    }
+}
+
+/// 刷新滑块值域：记下当前适配档上限，并按新值域重算拇指位置（单定义；
+/// 投影、步进、滑块三路共用，内容/窗宽变化后拇指不撒谎）。
+pub(super) fn refresh_zoom_h_domain(ui: &MainWindow, max_ticks_per_pixel: u64) {
+    let max = crate::bridge::clamp_ticks_per_pixel(max_ticks_per_pixel);
+    if let Ok(value) = i32::try_from(max)
+        && ui.get_zoom_h_max_ticks_per_pixel() != value
+    {
+        ui.set_zoom_h_max_ticks_per_pixel(value);
+    }
+    ui.set_zoom_h_fraction(zoom_h_fraction(roll_ticks_per_pixel(ui), max));
+}
+
 /// 写时间轴横向缩放（整数 tick / 逻辑像素）—— 唯一的写点。
 pub fn set_roll_ticks_per_pixel(ui: &MainWindow, ticks_per_pixel: u64) -> bool {
     let clamped = crate::bridge::clamp_ticks_per_pixel(ticks_per_pixel);
@@ -324,7 +346,7 @@ pub fn set_roll_ticks_per_pixel(ui: &MainWindow, ticks_per_pixel: u64) -> bool {
         return false;
     }
     ui.set_roll_ticks_per_pixel(value);
-    ui.set_zoom_h_fraction(zoom_h_fraction(clamped));
+    ui.set_zoom_h_fraction(zoom_h_fraction(clamped, zoom_h_max_ticks_per_pixel(ui)));
     true
 }
 
@@ -796,14 +818,30 @@ pub fn wire_zoom_controls(ui: &MainWindow, port: &Rc<UndoPort>) {
     });
     let weak = ui.as_weak();
     let zoom_h_pending: Rc<Cell<bool>> = Rc::new(Cell::new(false));
+    let zoom_h_pending_scroll: Rc<Cell<f32>> = Rc::new(Cell::new(0.0));
     let zoom_h_timer: Rc<RefCell<Option<slint::Timer>>> = Rc::new(RefCell::new(None));
     on_ui!(ui, on_zoom_h_slider, weak, port, move |fraction| {
         let ui = upgrade_ui!(weak);
         let max_tpp = zoom_horizontal_max_ticks_per_pixel(&ui, Some(port.as_ref()));
-        let target = zoom_h_ticks_per_pixel(fraction).min(max_tpp);
-        if !set_roll_ticks_per_pixel(&ui, target) {
+        let old_tpp = roll_ticks_per_pixel(&ui);
+        let target = zoom_h_ticks_per_pixel(fraction, max_tpp);
+        let changed = set_roll_ticks_per_pixel(&ui, target);
+        // 值域/拇指按实际落点刷新：拖到端点或舍入未变时拇指也不停在假位置。
+        refresh_zoom_h_domain(&ui, max_tpp);
+        if !changed {
             return;
         }
+        // T-FIX-2019795 F4：滑块与步进同走播放头锚定（单定义复用），
+        // 不再只保持像素偏移让播放头漂出屏幕。
+        let anchored_scroll = zoom_scroll_anchored_at_playhead(
+            playhead_tick(&ui),
+            ui.get_roll_scroll_x(),
+            old_tpp,
+            target,
+            zoom_anchor_viewport_px(&ui),
+        );
+        ui.set_roll_scroll_x(anchored_scroll);
+        zoom_h_pending_scroll.set(anchored_scroll);
         zoom_h_pending.set(true);
         if zoom_h_timer.borrow().is_some() {
             return;
@@ -812,6 +850,7 @@ pub fn wire_zoom_controls(ui: &MainWindow, port: &Rc<UndoPort>) {
         let w = weak.clone();
         let p = Rc::clone(&port);
         let pending = Rc::clone(&zoom_h_pending);
+        let pending_scroll = Rc::clone(&zoom_h_pending_scroll);
         let slot = Rc::clone(&zoom_h_timer);
         timer.start(
             slint::TimerMode::SingleShot,
@@ -821,7 +860,7 @@ pub fn wire_zoom_controls(ui: &MainWindow, port: &Rc<UndoPort>) {
                 if pending.replace(false)
                     && let Some(ui) = w.upgrade()
                 {
-                    reproject_with_scroll(&ui, &p, ui.get_roll_scroll_x());
+                    reproject_with_scroll(&ui, &p, pending_scroll.get());
                 }
             },
         );
@@ -1631,12 +1670,16 @@ pub fn wire_track_rename(ui: &MainWindow, port: &Rc<UndoPort>) {
     });
 }
 
-/// 峰值 → 归一化后的片段增益（dB）：`old + (-1.0 - 20·log10(peak))`。
-pub(super) fn normalized_gain_db_for_peak(peak: f32, old_gain_db: f32) -> Option<f32> {
-    if !peak.is_finite() || peak <= 0.0 || !old_gain_db.is_finite() {
+/// 峰值 → 归一化后的片段增益（dB）：`-1.0 - 20·log10(peak)`（绝对值）。
+///
+/// `peak` 是未含片段增益的原始峰值（摆放窗 `span_peak`），故结果与旧增益
+/// 无关：无论旧增益为何，归一化后峰值恰落 -1.0 dBFS，重复执行幂等。
+/// T-FIX-2017114：旧公式叠加旧增益，旧增益非零时落点偏离且重复发散。
+pub(super) fn normalized_gain_db_for_peak(peak: f32) -> Option<f32> {
+    if !peak.is_finite() || peak <= 0.0 {
         return None;
     }
-    let candidate = old_gain_db + (-1.0 - 20.0 * peak.log10());
+    let candidate = -1.0 - 20.0 * peak.log10();
     candidate.is_finite().then_some(candidate)
 }
 
@@ -2454,15 +2497,15 @@ pub(super) fn publish_recovery_paths(ui: &MainWindow, paths: &[std::path::PathBu
 
 /// 扫描 `project_path` 所在目录并按结果更新恢复面板（草稿清单 / 告警 / 提示语）。
 pub(super) const RECOVERY_NOTICE_AVAILABLE_IN: [&str; 9] = [
-    "发现旧版恢复副本（20 s 旁挂，当前版本不再写出）: {1}，可从本面板恢复",
-    "Legacy recovery copy found (20 s sidecar, no longer written by this version): {1}; it can be recovered from this panel.",
-    "Copie de récupération héritée détectée (sidecar 20 s, plus écrite par cette version) : {1} ; récupérable depuis ce panneau.",
-    "Copia de recuperación heredada detectada (sidecar de 20 s, esta versión ya no la escribe): {1}; se puede recuperar desde este panel.",
-    "Cópia de recuperação herdada detectada (sidecar de 20 s, esta versão não a escreve mais): {1}; pode ser recuperada neste painel.",
-    "旧版の復元コピーを検出（20 秒サイドカー、現行版は書き出しません）：{1} · このパネルから復元できます。",
-    "이전 버전 복구 사본을 찾았습니다(20초 사이드카, 현재 버전은 쓰지 않음): {1} · 이 패널에서 복구할 수 있습니다.",
-    "Найдена копия восстановления прежней версии (сайдкар 20 с, текущая версия его не пишет): {1}; восстановление доступно из этой панели.",
-    "Altbestand-Wiederherstellungskopie gefunden (20-s-Sidecar, von dieser Version nicht mehr geschrieben): {1}; über dieses Panel wiederherstellbar.",
+    "发现旧版恢复副本（旧版旁挂文件，当前版本不再写出）: {1}，可从本面板恢复",
+    "Legacy recovery copy found (legacy sidecar, no longer written by this version): {1}; it can be recovered from this panel.",
+    "Copie de récupération héritée détectée (sidecar hérité, plus écrite par cette version) : {1} ; récupérable depuis ce panneau.",
+    "Copia de recuperación heredada detectada (sidecar heredado, esta versión ya no lo escribe): {1}; se puede recuperar desde este panel.",
+    "Cópia de recuperação herdada detectada (sidecar herdado, esta versão não o escreve mais): {1}; pode ser recuperada neste painel.",
+    "旧版の復元コピーを検出（旧版サイドカー、現行版は書き出しません）：{1} · このパネルから復元できます。",
+    "이전 버전 복구 사본을 찾았습니다(이전 버전 사이드카, 현재 버전은 쓰지 않음): {1} · 이 패널에서 복구할 수 있습니다.",
+    "Найдена копия восстановления прежней версии (сайдкар прежней версии, текущая версия его не пишет): {1}; восстановление доступно из этой панели.",
+    "Altbestand-Wiederherstellungskopie gefunden (Altbestand-Sidecar, von dieser Version nicht mehr geschrieben): {1}; über dieses Panel wiederherstellbar.",
 ];
 /// 见 [`RECOVERY_NOTICE_AVAILABLE_IN`]。
 pub(super) const RECOVERY_NOTICE_INVALID_IN: [&str; 9] = [
@@ -4620,6 +4663,7 @@ pub fn wire_mixer_edit(ui: &MainWindow, port: &Rc<UndoPort>) {
     wire_mixer_master_switch(ui, port, &weak, MixerSwitch::Solo);
 
     wire_mixer_eq(ui, port);
+    wire_mixer_strip_params(ui, port);
 
     wire_mixer_sampler(ui, port);
 }
@@ -4688,7 +4732,7 @@ pub(super) fn wire_mixer_eq(ui: &MainWindow, port: &Rc<UndoPort>) {
         let band = match usize::try_from(band) {
             Ok(band) if band < crate::bridge::CHANNEL_EQ_BAND_PARAMS.len() => band,
             _ => {
-                report_rejected_with_reason(&ui, "通道 EQ 写入", "段下标越界（只有 4 段）");
+                report_rejected_with_reason(&ui, "通道 EQ 写入", "段下标越界（只有 6 段）");
                 return false;
             }
         };
@@ -4745,6 +4789,66 @@ pub(super) fn wire_mixer_eq(ui: &MainWindow, port: &Rc<UndoPort>) {
             .is_err()
         {
             report_rejected(&ui, "通道 EQ 写入");
+            return false;
+        }
+        refresh_undo_window(&ui, &port, true);
+        reproject_now(&ui, &port);
+        true
+    });
+}
+
+/// ⭐ T-FIX-2019752：通道条**非 EQ 参数**的写入面（压缩 / 动态 EQ / 滤波 / 宽度 + M-S）。
+/// 质检口径：按 `CHANNEL_STRIP_EXTRA_PARAMS` 的规范名定位，越界夹紧、非法输入响亮报错。
+pub(super) fn wire_mixer_strip_params(ui: &MainWindow, port: &Rc<UndoPort>) {
+    let weak = ui.as_weak();
+    on_ui!(ui, on_strip_param_apply, weak, port, move |index,
+                                                       row,
+                                                       text|
+          -> bool {
+        let ui = upgrade_ui!(weak, false);
+        let Some(track_id_text) = track_id_at(&ui, index) else {
+            report_rejected_with_reason(&ui, "通道条参数写入", "轨道下标在投影里不存在");
+            return false;
+        };
+        let Ok(track_id) = track_id_text.parse::<yeban_model::EntityId>() else {
+            report_rejected_with_reason(&ui, "通道条参数写入", "轨道身份不是合法 ULID");
+            return false;
+        };
+        let Ok(row) = usize::try_from(row) else {
+            report_rejected_with_reason(&ui, "通道条参数写入", "参数行下标非法");
+            return false;
+        };
+        let Some(canonical) = crate::bridge::CHANNEL_STRIP_EXTRA_PARAMS.get(row).copied() else {
+            report_rejected_with_reason(&ui, "通道条参数写入", "参数行下标越界");
+            return false;
+        };
+        let result = port.with_project(|project| {
+            crate::bridge::channel_strip_param_ops(project, track_id, canonical, text.as_str())
+        });
+        let ops = match result {
+            Some(Ok(ops)) => ops,
+            Some(Err(reason)) => {
+                report_rejected_with_reason(&ui, "通道条参数写入", &reason);
+                return false;
+            }
+            None => {
+                report_rejected_with_reason(&ui, "通道条参数写入", "没有活跃工程");
+                return false;
+            }
+        };
+        if ops.is_empty() {
+            eprintln!("[yeban-app] 通道条参数 {canonical} 读数未变 ⇒ 没有提交");
+            return true;
+        }
+        if port
+            .commit_ops(
+                now_ms(),
+                &format!("set channel strip param {canonical}"),
+                ops,
+            )
+            .is_err()
+        {
+            report_rejected(&ui, "通道条参数写入");
             return false;
         }
         refresh_undo_window(&ui, &port, true);
@@ -7678,5 +7782,50 @@ mod folder_move_out_tests {
     #[test]
     fn missing_track_yields_none() {
         assert_eq!(folder_move_out_parent(None), None);
+    }
+}
+
+#[cfg(test)]
+mod normalize_peak_tests {
+    use super::normalized_gain_db_for_peak;
+
+    /// 归一化后峰值电平（dBFS）= 原始峰值 dB + 新增益。
+    fn landed_peak_dbfs(peak: f32, gain_db: f32) -> f32 {
+        20.0 * peak.log10() + gain_db
+    }
+
+    /// T-FIX-2017114：旧增益非零（+6 / -12 dB）时落点仍恰 -1.0 dBFS。
+    /// 旧公式 `old + (-1 - 20·log10(peak))` 在 old=+6 时落到 +5.0 dBFS。
+    #[test]
+    fn lands_at_minus_one_dbfs_regardless_of_old_gain() {
+        for peak in [1.0_f32, 0.5, 0.25, 2.0] {
+            let gain = normalized_gain_db_for_peak(peak).expect("有限正峰值应有增益");
+            assert!(
+                (landed_peak_dbfs(peak, gain) + 1.0).abs() < 1e-4,
+                "peak={peak} gain={gain} 应落 -1.0 dBFS，实落 {}",
+                landed_peak_dbfs(peak, gain)
+            );
+        }
+    }
+
+    /// T-FIX-2017114：重复归一化幂等——原始峰值不变，结果不变，不发散。
+    /// 旧公式每重复一次再叠加一遍差值（old=+6 时 +5 → +11 → …）。
+    #[test]
+    fn repeat_normalization_is_idempotent() {
+        let peak = 0.5_f32;
+        let first = normalized_gain_db_for_peak(peak).expect("首次归一化");
+        // 第二次执行时旧增益已是 first，但公式不读旧增益，结果必须相同。
+        let second = normalized_gain_db_for_peak(peak).expect("重复归一化");
+        assert_eq!(first, second, "重复归一化必须幂等");
+        assert!((landed_peak_dbfs(peak, second) + 1.0).abs() < 1e-4);
+    }
+
+    /// 静默 / 非有限峰值响亮拒绝（`None`），不产出增益。
+    #[test]
+    fn invalid_peak_yields_none() {
+        assert_eq!(normalized_gain_db_for_peak(0.0), None);
+        assert_eq!(normalized_gain_db_for_peak(-0.5), None);
+        assert_eq!(normalized_gain_db_for_peak(f32::NAN), None);
+        assert_eq!(normalized_gain_db_for_peak(f32::INFINITY), None);
     }
 }

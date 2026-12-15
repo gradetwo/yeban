@@ -64,7 +64,7 @@
 - 目标文件已存在时整批在渲染前拒绝，不覆盖、不跳过、不改名。
 - 导出在后台线程进行，完成后常驻回执写一条结构化行
   `module:action=export-stems:outcome=ok:dir=…:stems=…:skipped=…:bytes=…:renders=…:manifest=…:audio_clips_rendered=…:audio_clips_skipped=…:stem_index_rule=…`，
-  并配一句人话提示「分轨导出完成 · N 条（跳过 M 条） → 目录」；CLI 那一行 `exported-stems:`
+  并配一句人话提示「分轨导出完成 · N 条（跳过 M 条） → 目录 · 清单 stems-manifest.json 路径」；CLI 那一行 `exported-stems:`
   汇总只在 `--export-stems` 里出。
 
 ## 导出 MIDI 文件

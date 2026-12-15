@@ -147,7 +147,7 @@ Latch 两个值，本版本没有对应的录制行为：旧工程里带着这�
 标题写「主总线 Master · 设备链」（这句是投影给的逐字文本，不随界面语言变）。这是与轨道设备链相互独立的第二条链，增删只
 作用于主总线，不会波及任何音轨。
 
-面板只给主总线提供两个快捷按钮：「装 EQ」与「装混响」（四段塑形 EQ 与插入式 Freeverb）；但工程层与 MCP 不限于这两个——\texttt{BuiltinEffect} 共有十种（EQ、混响、压缩器、延迟、卷积混响、采样延迟、削波器、磁带、限制器、噪声门），其它内置效果也能装到主总线上。新设备一律追加到链尾。每台可以单独旁通、上下移动、删除；这些按钮按
+面板只给主总线提供两个快捷按钮：「装 EQ」与「装混响」（四段塑形 EQ 与插入式 Freeverb）；但工程层与 MCP 不限于这两个——\texttt{BuiltinEffect} 共有十六种（EQ、混响、压缩器、延迟、卷积混响、采样延迟、削波器、磁带、限制器、噪声门、箱头箱体、多段压缩、齿音消除、微移调加厚、人声骑乘、人声移调），其它内置效果也能装到主总线上。新设备一律追加到链尾。每台可以单独旁通、上下移动、删除；这些按钮按
 设备身份定位，不按行号——链内增删不会让手势打到隔壁那一台。EQ 那一格是可直接拖的
 \texttt{eq\_low\_gain} 滑块，值域来自效果器契约，本程序不另造一套。
 
@@ -168,9 +168,9 @@ Latch 两个值，本版本没有对应的录制行为：旧工程里带着这�
 
 \subsection{母线限器：常驻固定，状态行只读}
 
-设备机架上段（跟随选中轨）有一行限制器状态文本，逐字是「限制器：阈值 -0.1 dBTP · 状态 正常（无越峰）」；没有可显示的音轨时，这一行改写「限制器：无可显示的音轨」。只有这两种状态。这行是只读读数：没有点击或拖动手势，阈值拖不动、改不了；它也是静态文本，不随实际电平变化——「状态 正常」不是实时越峰测量的结果，不要拿它当峰值表用。
+设备机架上段（跟随选中轨）有一行限制器状态文本，逐字是「限制器： 阈值 -0.1 dBTP · 状态 正常（无越峰）」；没有可显示的音轨时，这一行改写「限制器： 无可显示的音轨」。只有这两种状态。这行是只读读数：没有点击或拖动手势，阈值拖不动、改不了；它也是静态文本，不随实际电平变化——「状态 正常」不是实时越峰测量的结果，不要拿它当峰值表用。
 
-这行指的是母线常驻限器：它始终在母线输出上（实时播放与离线渲染各一份），不是装进设备链的器件，参数在源码里写死、构造时无参数入口：阈值 $0.9$（线性，约 $-0.92$ dBFS）、输出天花板 $0.95$、前瞻延迟 $16$ 帧、释放每样本至多回升 $5\times10^{-5}$。界面与 MCP 都没有它的可调项。
+这行指的是母线常驻限器：它始终在母线输出上（实时播放与离线渲染各一份），不是装进设备链的器件，参数在源码里写死、经界面的构造无参数入口（\texttt{Limiter::new()} 取常量）：阈值 $0.9$（线性，约 $-0.92$ dBFS）、输出天花板 $0.95$、前瞻延迟 $33$ 帧、释放每样本至多回升 $5\times10^{-5}$。界面与 MCP 都没有它的可调项。
 
 不要与插入式限器混淆：第~\ref{ch:tracks-clips}~章效果器参数表里的 \texttt{limiter\_threshold\_db} 等五项（阈值、天花板、释放、前瞻、真峰值）属于装进轨链或主总线链的插入器件，那台可调；母线常驻这台同名不同物，按第~\ref{ch:tracks-clips}~章的表调不到它。需要可调的限幅时，往设备链里装一台插入式限器。
 
@@ -188,9 +188,9 @@ Cmd/Ctrl+Z 整条链一起复原，而不是回来一台。链为空、或已经
 
 范围要说清：主总线链不在这个按钮里，主总线的设备仍逐台切换旁通。
 
-处理级顺序按器件类型固定，不按设备列表顺序：采样延迟 $\to$ 噪声源 $\to$ 噪声门（gate） $\to$ 通道条 $\to$ 调制（modulation） $\to$ 瞬态 $\to$ 磁带饱和 $\to$ 碾碎 $\to$ 梳状滤波（comb） $\to$ 削波 $\to$ Freeverb $\to$ 卷积混响 $\to$ 乒乓延迟 $\to$ 限制器。「↑」「↓」重排只改同类型器件之间的先后，把混响移到 EQ 上面也不会让混响先算。旁通与延迟补偿：被旁通的器件不计入 PDC 延迟表，声明的 \texttt{latency\_samples} 与推导延迟（限制器前瞻、磁带过采样/调制中心延迟、削波过采样）一并排除，切换旁通因此会改变补偿量。乐器旁通是跳过该乐器的发声生成，效果旁通是让信号绕过该效果；两种情况下被旁通器件的延迟都不计入。\texttt{latency\_samples} 是器件声明的、按工程采样率计的采样数。
+处理级顺序按器件类型固定，不按设备列表顺序：采样延迟 $\to$ 噪声源 $\to$ 噪声门（gate） $\to$ 箱头箱体（ampCab） $\to$ 人声骑乘（vocal\_rider） $\to$ 齿音消除（deesser） $\to$ 人声移调（vocal\_shifter） $\to$ 通道条 $\to$ 多段压缩（multibandComp） $\to$ 调制（modulation） $\to$ 瞬态 $\to$ 磁带饱和 $\to$ 碾碎 $\to$ 梳状滤波（comb） $\to$ 削波 $\to$ Freeverb $\to$ 卷积混响 $\to$ 乒乓延迟 $\to$ 限制器。「↑」「↓」重排只改同类型器件之间的先后，把混响移到 EQ 上面也不会让混响先算。旁通与延迟补偿：被旁通的器件不计入 PDC 延迟表，声明的 \texttt{latency\_samples} 与推导延迟（限制器前瞻、磁带过采样/调制中心延迟、削波过采样、人声骑乘前瞻）一并排除，切换旁通因此会改变补偿量。乐器旁通是跳过该乐器的发声生成，效果旁通是让信号绕过该效果；两种情况下被旁通器件的延迟都不计入。\texttt{latency\_samples} 是器件声明的、按工程采样率计的采样数。
 
-器件入口面汇总：效果器参数契约共 17 组，其中 10 种可在界面一键装上（\texttt{BuiltinEffect}：EQ、Reverb、Compressor、Delay、Convolution Reverb、Sample Delay、Clipper、Tape Saturation、Limiter、Noise Gate）；其余七组 \texttt{channelStrip}、\texttt{filter}、\texttt{comb}、\texttt{dynEq}、\texttt{transient}、\texttt{crusher}、\texttt{noise} 不在 \texttt{BuiltinEffect} 内，界面没有一键插入入口，只能经 \texttt{InternalEffect} 参数名、MCP \texttt{insertDevice} 或预制武装进入设备链。找不到这七组的插入按钮不是漏装，是入口面本就如此分工。
+器件入口面汇总：效果器参数契约共 23 组，其中 20 种有一键插入变体（\texttt{BuiltinEffect}，EQ, Reverb, Compressor, Delay, Convolution Reverb, Sample Delay, Clipper, Tape Saturation, Limiter, Noise Gate, Amp \& Cab, Multiband Compressor, De-Esser, Micro-Pitch Doubler, Vocal Rider, Vocal Shifter, Comb Filter、Transient Shaper、Bit Crusher、Noise Source，经 \texttt{fx:comb}、\texttt{fx:transient}、\texttt{fx:crusher}、\texttt{fx:noise} 动作装入；轨道菜单仍只列 EQ、Reverb、Compressor、Delay 四种常用）；其余三组 \texttt{channelStrip}、\texttt{filter}、\texttt{dynEq} 是每轨恒有的通道条及其内部级，没有一键插入入口，参数经通道条面板、\texttt{InternalEffect} 参数名、MCP \texttt{insertDevice} 或预制写入既有通道条。找不到这三组的插入按钮不是漏装，是入口面本就如此分工。
 
 冻结轨的设备旁通切换被锁定（\texttt{SetDeviceBypassed} 在冻结拒绝之列），须先解冻再改旁通；冻结与插件装载的关系见第~\ref{ch:tracks-clips}~章冻结节。
 
@@ -207,6 +207,16 @@ Cmd/Ctrl+Z 整条链一起复原，而不是回来一台。链为空、或已经
 武装，这些都只累计计数（正常恒为 0），不报错、不停播，对齐就差那一部分。
 路由成环、主总线缺失或边端点缺失则整体失败：快照建不起来，不会按半套补偿
 出声。外部效果器上报延迟后，该延迟写入设备，运行时随即重算补偿。
+
+逐件（lane）对齐另有自己的池：同一轨内各 lane 组与余量源（未归入任何组的
+信号）逐组补齐到本轨最慢一组的延迟，池 64 个槽位（\texttt{LANE\_PDC\_SLOTS}）、
+单组最多补 2048 帧（\texttt{LANE\_PDC\_MAX\_FRAMES}）；离线渲染的
+\texttt{LaneSplitSource} 与实时同源（ADR-0078 D5）。超限同口径只累计计数：
+槽位不够的组（含余量源）未能武装、超过 2048 帧的补齐被钳掉；节点、逐边、
+逐件三池的未武装与钳制六个计数经 MCP 引擎状态读数核对
+（\texttt{pdcUnarmedNodes}、\texttt{lanePdcUnarmedGroups} 等），正常恒为 0。
+lane 链上器件声明的 \texttt{latency\_samples} 被模型硬拒
+（\texttt{LaneChainDeviceLatency}），lane 链能计入的只有推导延迟。
 
 \section{发送、总线与监听控制室}
 
@@ -242,7 +252,7 @@ Cmd/Ctrl+Z 整条链一起复原，而不是回来一台。链为空、或已经
 
 设备机架（D）里展示轨的卡片上有一行「侧链键源」，显示当前键源。该行分四种状态：已接键源时显示「轨〈名〉（点击切换）」，键源轨在工程里找不到时名字显示为「未知轨」；未接时显示「无（点击切换）」；选中轨是主总线时显示「主总线不可侧链」，不可点；未选中轨时显示「无可显示的音轨」，不可点。点击该行循环切换键源：无 → 其他轨 → …… → 无，循环按 \texttt{EntityId} 序（\texttt{BTreeMap}），不是界面轨序；每点一次是一步可撤销的操作。主总线与辅助返回轨不能当键源，这是模型约束（\texttt{SidechainSourceIsBus}）。主总线也不能当目的轨：界面上该行不可点，模型同样响亮拒绝（\texttt{SidechainDestinationIsMaster}），经 MCP \texttt{connectRouting} 也建不出来；辅助返回轨可以当目的。同一目的组已有侧链边时，再建一条会被模型响亮拒绝（\texttt{SidechainDestinationAlreadyKeyed}）；界面循环只换掉找到的第一条边，工程里若还留有其他既存边（旧工程或手写数据），它们不会被循环一并清掉。
 
-侧链是一路键输入，不是音频连接：键源的信号不进目的轨的混音，只驱动目的轨的检波器，键信号本身在目的轨里听不到。键接通后同时喂给链中的噪声门与通道条（压缩器与动态 EQ 带通检波）。但离线渲染的挂接以压缩器为门槛：目的轨须有启用的压缩器（或一条非恒等的 \texttt{compressor\_enabled} 自动化泳道），键才挂上；只有启用的门或动态 EQ、没有压缩器时，离线渲染不挂键、该边报 \texttt{destNotArmed} 跳过。实时播放的节点级编译不查压缩器，门单独也能吃到键。键的抽头点在键源轨的插入链之后、相位延迟与相位反转之前，也在声相之前；有音源的轨推子已在源侧乘进样本，抽头读到的是推子后信号——键源轨的推子会影响检波器，声相不会。侧链闪避器（Ducker）推荐默认参数：阈值 −24 dB、范围 −12 dB、比率 10.0、启动 5 ms、保持 50 ms、释放 200 ms、回差 2 dB、高通 80 Hz、低通 20000 Hz，模式为闪避，检波器为峰值。
+侧链是一路键输入，不是音频连接：键源的信号不进目的轨的混音，只驱动目的轨的检波器，键信号本身在目的轨里听不到。键接通后同时喂给链中的噪声门与通道条（压缩器与动态 EQ 带通检波）。但离线渲染的挂接以压缩器为门槛：目的轨须有启用的压缩器（或一条非恒等的 \texttt{compressor\_enabled} 自动化泳道），键才挂上；只有启用的门或动态 EQ、没有压缩器时，离线渲染不挂键、该边报 \texttt{destNotArmed} 跳过。实时播放的节点级编译不查压缩器，门单独也能吃到键。键的抽头点在键源轨的插入链之后、相位延迟与相位反转之前，也在声相之前；有音源的轨推子已在源侧乘进样本，抽头读到的是推子后信号——键源轨的推子会影响检波器，声相不会。侧链闪避器（Ducker）的手册建议值（产品不预置这套参数、界面也没有预设入口，须逐项手工设置）：阈值 −24 dB、范围 −12 dB、比率 10.0、启动 5 ms、保持 50 ms、释放 200 ms、回差 2 dB、高通 80 Hz、低通 20000 Hz，模式为闪避，检波器为峰值。
 
 键增益与能力边界：侧链边的增益 \texttt{RoutingEdge.gain\_db} 可经 MCP 的 \texttt{connectRouting}（字段 \texttt{gainDb}）或 \texttt{setRoutingGain} 写入；离线渲染在节点级与 lane 级都施加它（缺省为单位增益 1.0），实时播放只有 lane 级施加、节点级键恒单位增益。界面循环建的边恒为 0 dB（单位增益），界面没有编辑入口。本版本侧链没有滤波：通道条低切在键模式下仍只滤节目信号，键信号原样进检波器；也没有并行压缩的原生路径（压缩器没有 wet/dry/mix 参数），要并行压缩只能复制轨、压缩后经发送送到辅助返回轨混回。带 \texttt{source\_lane}/\texttt{dest\_lane} 端点的边走 lane 级键路由：同轨组对组键控，目的组须静态武装、每目的组至多一条，计数看 \texttt{lane\_edges\_declared}/\texttt{lane\_edges\_evaluated}；跨轨 lane 边被跳过。鼓预置会自动建 lane 边，自环 \texttt{Sidechain} 边正常。\texttt{connectRouting} 无 lane 字段，lane 边只能鼓预置生成或工程文件手写。补偿增益 \texttt{makeup\_db} 在压缩增益之后相乘，负值合法（可用作衰减），没有自动补偿。
 
@@ -282,7 +292,7 @@ Cmd/Ctrl+Z 整条链一起复原，而不是回来一台。链为空、或已经
 
 面板里有监听总线 A/B 切换：A 是主监听（main，近场立体声），B 是备用监听（alt，单声道参考），缺省选 A。旁边三个开关缺省全关：DIM 把监听固定衰减到 $\times 0.1$（约 $-20$ dB，无档位）；MONO 把左右求和为 $(L+R)/2$ 送两声道，查相位抵消；SIDE 只留差信号 $L-R$ 送两声道。三者可叠加，处理顺序固定为 SIDE $\to$ MONO $\to$ DIM。整条链只作用于实时监听，离线渲染与导出走 \texttt{monitor\_bypass} 整段跳过，不受影响。
 
-补充口径：SIDE 与 MONO 同时打开时先 SIDE 后 MONO，差信号 $L-R$ 写进两声道后再平均仍是差信号，听到的不是静音。A/B 两路 trim/mute 状态仍生效，但界面没有调节入口；A/B 选择与 DIM/MONO/SIDE 不持久化，重启回到 A 与全关。没有 talkback（对讲）功能。
+补充口径：SIDE 与 MONO 同时打开时先 SIDE 后 MONO，差信号 $L-R$ 写进两声道后再平均仍是差信号，听到的不是静音。A/B 两路 trim/mute 状态仍生效，但界面没有调节入口；A/B 选择与 DIM/MONO/SIDE 不持久化，重启回到 A 与全关。没有 talkback（对讲）功能。面板右上角的归零按钮把主控推子归 0 dB，并同步关闭 DIM/MONO/SIDE，界面开关与引擎监听状态一致。
 
 \screenshot{ch07-control-room}{监听控制室面板，显示主总线电平与响度读数}
 
@@ -296,7 +306,7 @@ Cmd/Ctrl+Z 整条链一起复原，而不是回来一台。链为空、或已经
 \item 监听控制室主控柱：过载 $\to$ 告警红；否则柱高 $> 0.85$ $\to$ 告警红、$> 0.70$ $\to$ 警示金、其余 $\to$ 正常（\texttt{control\_room.slint} \texttt{master-meter-l} / \texttt{master-meter-r}）—— 主控比通道条更早变色，这是刻意的不对称。（架构锚点 ARCH-METER-001，见 \texttt{docs/YEBAN\_ARCHITECTURE\_AND\_SYSTEM\_DESIGN.md} 第 10.7 节。）
 \end{itemize}
 
-柱高把 $-120$ dBFS--$0$ dBFS 线性映射到 $0$--$1$（dB 域，不是幅度域）：通道条与混音主条柱高 $>0.8$ 相当于 $-24.0$ dBFS，监听控制室主控柱 $>0.85$ 相当于 $-18.0$ dBFS、$>0.70$ 相当于 $-36.0$ dBFS。这与第~\ref{ch:recording-audio}~章输入表不同：那里条形吃线性幅度，这里柱高是 dB 线性。引擎帧里虽有峰值保持（\texttt{peak\_hold}，$20$ dB/s 指数衰减，不是先保持 $N$ 秒再掉），但它不上屏：柱子上没有保持标记，柱高与数字读数都是每个量子的采样峰值（样本峰值，不是样本间真峰值；真峰值另有读数）；RMS 时间常数 $\tau=300$ ms；默认 $375$ 帧/s，“帧”即一个量子，按 \texttt{sample\_rate} / \texttt{block\_frames} 重设。过载时数字读数带 $+$ 前缀（如 $+3.0$）；$+\infty$ 的显示上限为 $+12.0$ dBFS；柱高顶格 $1.0$ 与读数上限 $+12$ 是两件事。
+柱高把 $-120$ dBFS--$0$ dBFS 线性映射到 $0$--$1$（dB 域，不是幅度域）：通道条与混音主条柱高 $>0.8$ 相当于 $-24.0$ dBFS，监听控制室主控柱 $>0.85$ 相当于 $-18.0$ dBFS、$>0.70$ 相当于 $-36.0$ dBFS。这与第~\ref{ch:recording-audio}~章输入表不同：那里条形吃线性幅度，这里柱高是 dB 线性。引擎帧里虽有峰值保持（\texttt{peak\_hold}，$20$ dB/s 指数衰减，不是先保持 $N$ 秒再掉），但它不上屏：柱子上没有保持标记，柱高与数字读数都是每个量子的采样峰值（样本峰值，不是样本间真峰值；真峰值另有读数）；RMS 时间常数 $\tau=300$ ms；默认 $375$ 帧/s，“帧”即一个量子，按 \texttt{sample\_rate} / \texttt{block\_frames} 重设。过载时数字读数带 $+$ 前缀（如 $+3.0$）；$+\infty$ 的显示上限为 $+12.0$ dBFS；柱高顶格 $1.0$ 与读数上限 $+12$ 是两件事。另注意与第~\ref{ch:tracks-clips}~章波形柱高区分：那里是线性幅度，这里是 dB 域线性。
 
 主控柱有两套阈值：下坞混音主条与通道条同用 $0.8$，监听控制室主控柱则更早变色（$0.85$ 告警红、$0.70$ 警示金），这是刻意的不对称。
 
@@ -387,19 +397,19 @@ EQ 的频率范围：低 20…1000 Hz（缺省 200）、中 200…8000 Hz（缺�
 「文件 $\to$ 原生预设库\index{原生预设库 (native preset library)}...」打开独立的预设面板。面板做六件事：列出预制（工厂预制与用户库同列）、应用到当前轨、把当前轨另存为预制、重命名预制、删除预制、旁通当前轨的预制。应用前记下该轨的旧预制状态（可撤销）：旧状态存在轨的预制状态里供旁通恢复，它不是混音台快照，没有独立的快照对象，也没有旁通与撤销之外的恢复入口；旁通只作用于
 当前轨，关掉预设带来的设备，可以恢复，不会删掉它们。
 
-出厂自带 48 份工厂乐器预制，其中包括：Piano Warm Room、Cello Warm Hall、Guitar Warm Room、Flute Airy Hall、Sax Warm Room、Drums Punchy Room。如果安装包不带采样库，面板会提示下载；下载完成后重新打开
-本面板，48 份工厂乐器预制会恢复为可应用。界面上音色预置行的「试听」按钮只显示预览提示、不发声；想听声音须先应用预置，再播放，或用钢琴卷帘的琴键试听（琴键试听真发声）。
+出厂自带工厂乐器预制，其中包括：Piano Warm Room、Cello Warm Hall、Guitar Warm Room、Flute Airy Hall、Sax Warm Room、Drums Punchy Room。如果安装包不带采样库，面板会提示下载；下载完成后重新打开
+本面板，工厂乐器预制会恢复为可应用。音色预置行当前没有试听按钮；想听声音须先应用预置，再播放，或用钢琴卷帘的琴键试听（琴键试听真发声）。
 
-另存的预制写进用户预制库；工程引用该用户预制时，保存缺省把自包含副本一并写入工程容器（\texttt{presets/user/}），换机打开仍可用，同一份用户库在别的工程里也照样可用。经 MCP 保存时可用 \texttt{includeUserPresets=false} 不内嵌，此时接收方缺该用户预制会响亮报错。本版本没有收藏夹。
+另存的预制写进用户预制库；工程引用该用户预制时，保存缺省把自包含副本一并写入工程容器（\texttt{presets/user/}），换机打开仍可用，同一份用户库在别的工程里也照样可用。经 MCP 保存时可用 \texttt{includeUserPresets=false} 不内嵌，此时接收方缺该用户预制会响亮报错。本版本没有收藏夹（代码里的 \texttt{isFavorite} 只是外部格式迁移的键名，不是产品收藏功能）。
 
-预制文件落点：工厂预制在安装资源根下的 \texttt{assets/presets}（只读，48 份 \texttt{.json}，随发行）；用户预制目录在 macOS 为 \texttt{\textasciitilde{}/Music/Audio Music Apps/Patches}，Linux 为 \texttt{\$XDG\_DATA\_HOME/yeban/presets}（缺省 \texttt{\textasciitilde{}/.local/share/yeban/presets}），Windows 为 \texttt{\%APPDATA\%\textbackslash yeban\textbackslash presets}。用户预制文件名为 \texttt{<ULID>.json}，预制名存在 JSON 里，改文件名不改变预制名；扫描只收 \texttt{.json}。所有平台仍读旧版目录 \texttt{\textasciitilde{}/Music/Audio Music Apps/Patches}（扫描并入，查找先新库后旧库）。单份预制上限 64 KiB，超限响亮拒绝。预制标识为 \texttt{sys:<SLUG>:<NAME>} 或 \texttt{user:<ULID>}，不合规响亮拒绝；用户预制文件名只取 \texttt{user:} 后的 ULID。工程内嵌副本的条目名为 \texttt{presets/user/<ULID>.json}，恒以 stored 方式写入、不压缩。
+预制文件落点：工厂预制在安装资源根下的 \texttt{assets/presets}（只读 \texttt{.json} 文件，随发行）；用户预制目录在 macOS 为 \texttt{\textasciitilde{}/Music/Audio Music Apps/Patches}，Linux 为 \texttt{\$XDG\_DATA\_HOME/yeban/presets}（缺省 \texttt{\textasciitilde{}/.local/share/yeban/presets}），Windows 为 \texttt{\%APPDATA\%\textbackslash yeban\textbackslash presets}。用户预制文件名为 \texttt{<ULID>.json}，预制名存在 JSON 里，改文件名不改变预制名；扫描只收 \texttt{.json}。所有平台仍读旧版目录 \texttt{\textasciitilde{}/Music/Audio Music Apps/Patches}（扫描并入，查找先新库后旧库）。单份预制上限 64 KiB，超限响亮拒绝。预制标识为 \texttt{sys:<SLUG>:<NAME>} 或 \texttt{user:<ULID>}，不合规响亮拒绝；用户预制文件名只取 \texttt{user:} 后的 ULID。工程内嵌副本的条目名为 \texttt{presets/user/<ULID>.json}，恒以 stored 方式写入、不压缩。
 
 列表由宿主从 \texttt{list\_presets\_json("all", None)} 投影成行，界面只画、不扫盘也不解析文件名。行尾「应用」按 \texttt{id} 上抛，走与 MCP 的 \texttt{yeban\_apply\_preset} 同一份 \texttt{build\_apply\_ops}，再经 \texttt{commit\_ops} 提交，因此\textbf{可撤销}。成功行是「已应用「X」到 track-…」；若有被跳过的东西，会追加「；跳过发送：a, b」与「；跳过宏：N 个」（\texttt{host/exports\_library.rs} \texttt{wire\_preset\_library}）。\textbf{跳过不是失败} —— 那条轨没有对应发送/宏可套，其余部分已经落了。样本库缺失时，工厂行整体移除，列表上方换成一条结构化的「样本库缺失」说明并给一键下载入口，用户行仍在；面板仍能打开，不会假装有工厂内容。面板的无障碍 id 是 \texttt{preset-library-dialog}。 注意区分：\texttt{yeban\_preset\_bypass} 恢复记下的旧预制状态并移除预制设备槽，与逐台设备的旁通位无关；逐台旁通在 MCP 里的字段名是 \texttt{bypassed}，且旁通位不可录自动化。 应用预制时可从六类中选择——\texttt{instrument}、\texttt{strip}、\texttt{effects}、\texttt{sends}、\texttt{macros}、\texttt{mix}：MCP \texttt{yeban\_apply\_preset} 以 \texttt{categories} 参数接收（省略即六类全开，未知类名直接拒绝），面板的「应用」则恒六类全开、没有类别选择器。 预制作用域 \texttt{scope} 两值：\texttt{track} 是整轨快照（六类全动），\texttt{instrument} 是乐器调优（只动 \texttt{instrument}/\texttt{strip}/\texttt{sends} 三类，不动混音与路由结构）。MCP \texttt{yeban\_save\_preset} 省略 \texttt{scope} 时缺省 \texttt{instrument}，未知值拒绝；面板另存不选作用域，按轨内容定：轨上有设备或没有采样器时存 \texttt{track}，否则存 \texttt{instrument}。旁通开关也是 MCP 工具 \texttt{yeban\_preset\_bypass}（\texttt{bypassed:true} 恢复应用前快照，\texttt{bypassed:false} 按当前预制重新应用；走提案路径，\texttt{autoMerge:true} 一次落 main）。
 
-删除与重命名只对用户预制开放，工厂行没有这两个入口：行尾的移除直接删除用户库文件，没有二次确认，不进撤销历史、不可撤销；当前工程有轨正引用它时拒绝删除并点名该轨，工程里的内嵌副本也一并移除（只有内嵌副本、用户库无文件时删内嵌副本）。重命名在行内改名，只改用户库文件，空名与撞上已有同名都拒绝，工程内嵌副本的名字随之同步。面板另存遇到用户库已有同名预制时直接拒绝，不静默覆盖，也没有确认弹窗可改选覆盖；只有 MCP 的 \texttt{yeban\_save\_preset} 显式给 \texttt{overwrite:true} 才覆盖同名并在回执标 \texttt{overwritten}，面板回执末尾的（覆盖同名）标注在面板路径走不到。列表没有筛选、搜索、排序与收藏，工厂与用户混排；过滤只在 MCP 一侧：\texttt{yeban\_list\_presets} 有 \texttt{kind=system/user/all}（缺省 \texttt{all}，其它值报错）与按乐器 slug 过滤的 \texttt{instrument} 两个参数，面板固定列全部。样本库缺失时，48 个工厂行整体从列表移除，只在列表上方留一条结构化说明与下载入口；用户行与工程内嵌行仍在，若一条用户行也没有，列表区就只剩那条说明。
+删除与重命名只对用户预制开放，工厂行没有这两个入口：行尾的移除直接删除用户库文件，没有二次确认，不进撤销历史、不可撤销；当前工程有轨正引用它时拒绝删除并点名该轨，工程里的内嵌副本也一并移除（只有内嵌副本、用户库无文件时删内嵌副本）。重命名在行内改名，只改用户库文件，空名与撞上已有同名都拒绝，工程内嵌副本的名字随之同步。面板另存遇到用户库已有同名预制时直接拒绝，不静默覆盖，也没有确认弹窗可改选覆盖；只有 MCP 的 \texttt{yeban\_save\_preset} 显式给 \texttt{overwrite:true} 才覆盖同名并在回执标 \texttt{overwritten}，面板回执末尾的（覆盖同名）标注在面板路径走不到。列表没有筛选、搜索、排序与收藏，工厂与用户混排；过滤只在 MCP 一侧：\texttt{yeban\_list\_presets} 有 \texttt{kind=system/user/all}（缺省 \texttt{all}，其它值报错）与按乐器 slug 过滤的 \texttt{instrument} 两个参数，面板固定列全部。样本库缺失时，工厂行整体从列表移除，只在列表上方留一条结构化说明与下载入口；用户行与工程内嵌行仍在，若一条用户行也没有，列表区就只剩那条说明。
 
 
-吉他预制与拾音缺席：48 份工厂预制当前都标 \texttt{draft:false}，界面行不带「· 草稿」后缀；其中 Guitar Warm Room 的两个宏旋钮（混响量、明亮度）尚未映射，转动无效。吉他 SFZ 音源为 emilyguitar 与 Spanish Classical Guitar，缺失分类 Guitar；电吉他拾音器档位（琴颈/琴桥、单双线圈）无选项，只能靠 SFZ 区域与键切换自带。
+吉他预制与拾音缺席：工厂预制当前无一份标为草稿（\texttt{draft:false} 或无 draft 字段），界面行不带「· 草稿」后缀；其中 Guitar Warm Room 的两个宏旋钮（混响量、明亮度）尚未映射，转动无效。吉他 SFZ 音源为 emilyguitar 与 Spanish Classical Guitar，缺失分类 Guitar；电吉他拾音器档位（琴颈/琴桥、单双线圈）无选项，只能靠 SFZ 区域与键切换自带。
 
 \subsection{路由与总线的模型边界}
 
@@ -411,9 +421,10 @@ EQ 的频率范围：低 20…1000 Hz（缺省 200）、中 200…8000 Hz（缺�
   \item \textbf{多路输出会累加}：给同一轨再加一条输出边不会移除旧边，引擎对所有边求和；输出边增益可经 Op/MCP 改，界面只能改发送增益。
   \item \textbf{通道条只显示一个目的}：\texttt{bus\_name} 取边表序里第一个非 Master 目的地的轨名（\texttt{build\_track\_bus\_name\_index}），其余目的地不在通道条上显示。
   \item \textbf{侧链可以逐件接}：侧链边带 \texttt{source\_lane} 与 \texttt{dest\_lane}，可以把鼓组里的一件当键源，不必整轨。
-  \item \textbf{界面的连线限制只是界面}：固定一级辅助、总线不能再接总线、重复边被拒，都是界面规划器的规则；模型 Op、MCP 与工程导入可以建 Aux$\to$Aux、轨$\to$轨与重复边，引擎照样搬运并求和。
+  \item \textbf{界面的连线限制只是界面}：固定一级辅助、总线不能再接总线、重复边被拒，都是界面规划器的规则；模型 Op、MCP 与工程导入可以建 Aux$\to$Aux、轨$\to$轨与重复边，引擎照样搬运并求和——但按边类型限定：Aux$\to$Aux 只能用非发送类边（如 \texttt{TrackToBus}）建，发送边有模型级源限制，见下条。
   \item \textbf{主总线不能当侧链目的}：界面不可点，模型也响亮拒绝（\texttt{SidechainDestinationIsMaster}），MCP 同样建不出来。
-  \item \textbf{实时与导出对「没有输出」的处理不同}：断开唯一输出后，实时仍隐式直连主总线出声；离线导出会把该轨剔除并在结果里报 \texttt{unrouted\_tracks}。只有发送边的轨不触发隐式路由。
+  \item \textbf{发送的源不能是总线}：\texttt{SendToAux} 的源不能是辅助返回（\texttt{AuxReturn}）或主总线（\texttt{Master}），模型响亮拒绝（\texttt{SendSourceIsBus}），MCP 同样建不出来；Aux$\to$Aux 只能用非发送类边（如 \texttt{TrackToBus}）建，引擎照样求和。
+  \item \textbf{实时与导出对「没有输出」的处理不同}：断开唯一输出后，实时仍隐式直连主总线出声；离线导出会把该轨剔除并在结果里报 \texttt{unrouted\_tracks}。只有发送边的轨不触发隐式路由。实现位置：\texttt{crates/yeban-engine/src/routing.rs} 的 \texttt{RoutingPlan::compile}——没有音频出边的节点在编译期补一条直连主总线的默认路由，发送边算音频出边，故不触发。
   \item \textbf{默认发送目的地按身份序}：新发送接到身份序（\texttt{BTreeMap}）第一条 \texttt{AuxReturn}，不是创建序，也不是显示序。
 \end{itemize}
 

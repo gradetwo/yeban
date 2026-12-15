@@ -40,13 +40,17 @@ Windows 上文件对话框的起始目录：打开工程与新建空白工程的
 
 文件关联\index{文件关联}与双击打开：Linux 的 DEB 注册了 MIME 类型 \texttt{application/x-yeban}，桌面入口为 \texttt{Exec=yeban --open \%f}，双击 \texttt{.yeban} 用夜半打开；macOS 声明 UTI \texttt{dev.yeban.project} 且 \texttt{LSHandlerRank} 为 \texttt{Owner}，双击同样用夜半打开。便携版（\texttt{.tar.gz}）同样不注册 \texttt{.yeban} 关联，双击不会用夜半打开：解包后从应用内打开，或用裸路径启动。Windows MSI 已注册 ProgId \texttt{Yeban.Project} 与 \texttt{.yeban} 扩展名关联（per-machine，随卸载清理），双击 \texttt{.yeban} 用夜半打开。 Windows 不注册专属的资源管理器右键菜单项，也不注册「发送\index{发送（send）}到」项，不带 Shell 扩展：右键 \texttt{.yeban} 看到的「打开」「打开方式」都是扩展名关联按系统规则给出的，不是应用自建的菜单命令；右键其它文件类型不会出现夜半。裸 \texttt{.yeban} 路径参数须指向已存在的文件，且与 \texttt{--open} 互斥，两者同给会被拒绝。 便携版或关联损坏时的修复路径：打开「设置→应用→默认应用」，按文件类型把 \texttt{.yeban} 关联到 \texttt{yeban-app.exe}（填完整路径）；或用 \texttt{reg add} 写 ProgId：先 \texttt{reg add "HKCU\textbackslash Software\textbackslash Classes\textbackslash .yeban" /ve /d Yeban.Project /f}，再 \texttt{reg add "HKCU\textbackslash Software\textbackslash Classes\textbackslash Yeban.Project\textbackslash shell\textbackslash open\textbackslash command" /ve /d "\textbackslash"\%ProgramFiles\%\textbackslash Yeban\textbackslash yeban-app.exe\textbackslash" \textbackslash"\%1\textbackslash"" /f}。安装路径含空格时引号不能省，\texttt{"\%1"} 必须带引号。 注意：新旧安装包版本号同为 0.0.1，不能凭版本号区分；\texttt{.yeban} 关联注册于 2026 年 12 月 14 日落地，2026 年 12 月 15 日起构建的 MSI 含关联注册，此前构建的旧包没有 \texttt{.yeban} 关联、双击不能打开工程。判断自己这包新旧看下载/构建日期，或包内 \texttt{BUILD-INFO.txt} 的 \texttt{source commit}（其 \texttt{built at} 是可复现构建的固定纪元，不是实际构建日期）；旧包请升级到 2026 年 12 月 15 日起构建的 MSI，或按上面的修复段手动关联。
 
+\subsection{Windows 上的单实例}
+
+在 \texttt{.yeban} 文件关联已注册的环境里（手动关联，或文件关联修复合入后的安装包），Windows 上夜半只保留一个进程：已经有一个夜半窗口时，再次双击 \texttt{.yeban} 工程（包括路径含空格或中文的工程），或从命令行再给一次 \texttt{--open}，不会新开窗口；已有窗口会前置并打开第二个工程。若当前工程有未保存改动，夜半先弹出「有未保存的改动」确认框，可选「保存并打开」「放弃并打开」「取消」；选「取消」时当前工程一位不动，不会静默丢弃改动。第二个进程在工程转交后立即退出。已有工程正在打开时，第二个工程会得到「已有工程正在打开」的响亮提示，稍后重试即可。
+
 拖放打开：macOS 的窗口接了原生拖放桥，把 \texttt{.yeban} 拖进窗口就直接打开工程，拖入音频走后台导入，拖入 MIDI 走空态导入，其它后缀会响亮拒绝并列出可接受的扩展名；工程与音频、MIDI 是三条互不替代的路由。Windows 与 Linux 则是整块编排区都是拖放热区（与工程里有没有轨道无关，拖入时整片高亮，声明在其后的菜单与弹层照常盖在上面）：拖入 \texttt{.yeban} 会打开工程（有未保存改动时先过打开工程确认层），拖入音频 / MIDI 照旧导入，其它类型被响亮拒绝并列出可接受扩展名，这份清单里含 \texttt{.yeban}。
 
 \subsection{重命名工程}
 
 「文件」菜单中的「重命名工程...」打开重命名对话框，输入框里已填好当前工程标题。 改好后按 Enter 确认、Esc 取消；标题留空时对话框会报错并不关闭，旧标题保留。 确认后只改工程标题这项元数据，不改磁盘文件名；改动可撤销（Cmd/Ctrl+Z），随下一次保存写进工程文件。
 
-窗口标题不镜像工程标题：有磁盘落点时标题栏显示工程文件名的 stem（\texttt{save-02.yeban} 显示为 \texttt{save-02}，无 stem 的怪路径原样显示整条路径）；只有在本会话里显式重命名过，标题栏才显示工程标题，打开另一个工程、另存为到新落点、新建工程落盘、关掉重开都会把标题栏交回文件 stem，显式标记同时作废。新建空白工程的元数据标题是字面量 \texttt{Untitled}（保存对话框的默认文件名会换成「未命名工程」这类本地化名）：首次落盘前标题栏显示的是工程标题，落盘后标题栏改用文件 stem，工程文件里的元数据标题仍是 \texttt{Untitled}——元数据标题与窗口标题是两套口径，不是故障。
+窗口标题不镜像工程标题：有磁盘落点时标题栏显示工程文件名的 stem（\texttt{save-02.yeban} 显示为 \texttt{save-02}，无 stem 的怪路径原样显示整条路径）；只有在本会话里显式重命名过，标题栏才显示工程标题，打开另一个工程、另存为到新落点、新建工程落盘、关掉重开都会把标题栏交回文件 stem，显式标记同时作废。新建空白工程的元数据标题是字面量 \texttt{Untitled}（保存对话框的默认文件名会换成「未命名工程」这类本地化名）：首次落盘前标题栏显示的是工程标题，落盘后标题栏改用文件 stem，工程文件里的元数据标题仍是 \texttt{Untitled}——元数据标题与窗口标题是两套口径，不是故障。 任务切换（Alt-Tab）缩略图上的标题与窗口标题同一口径，打开另一个工程或另存为到新落点时随之一同变化；任务栏按钮的标签是应用名，不是窗口标题，工程名要从缩略图或任务切换列表里看。
 
 \subsection{工程信息}
 
@@ -97,7 +101,7 @@ Windows 上文件对话框的起始目录：打开工程与新建空白工程的
 
 录音进行中，保存与另存为会被直接拒绝（\texttt{refuse\_save\_while\_recording}），不会排队等录音结束；先停录再保存。另存为的对话框默认文件名取当前落点文件名，没有落点时取工程标题（未命名工程预填本地化名）；所选名字缺扩展名时自动补 \texttt{.yeban}。覆盖确认只有一层：Windows 原生另存为对话框不带 \texttt{OFN\_OVERWRITEPROMPT}，系统不先问；对话框返回后，仅当所选目标已存在且不是当前工程落点时，应用才弹一次「工程已存在」确认（正文为「目标 已存在。要覆盖它吗？」，指当前工程）。选回当前落点不确认。取消对话框或这次确认都不落盘，不会静默覆盖。取消对话框或当前环境没有可用对话框时，界面都会给出可见反馈（「另存为已取消」或「另存为失败：没有可用的文件对话框」），工程仍未保存到磁盘，不会静默无事。本机设置本体是配置目录下的 \texttt{settings.json}：macOS 在 \texttt{\textasciitilde/Library/Application Support/yeban/}，Windows 在 \texttt{\%APPDATA\%\textbackslash yeban\textbackslash}，Linux 在 \texttt{\$XDG\_CONFIG\_HOME}（未设时 \texttt{\textasciitilde/.config}）下的 \texttt{yeban/}；可用 \texttt{YEBAN\_SETTINGS\_PATH} 覆盖。写入经同目录跨进程锁 \texttt{settings.json.lock} 串行化，先写唯一临时名 \texttt{settings.json.tmp.<pid>.<毫秒>.<序号>} 再原子改名，残留的 \texttt{.tmp} 文件不是设置本体。 迁移本机设置（包括 MIDI learn 绑定等）到另一台机器，唯一通道是拷贝这份 \texttt{settings.json} 本体；诊断包里的 \texttt{config.json} 是写前脱敏的副本，不能回导入当设置用，快捷键也不在这个文件里。
 
-\paragraph{配置文件键集} \texttt{settings.json} 顶层共 21 键，除已登记的六个音频键、\texttt{midi\_learn\_bindings}、\texttt{scroll\_in\_play} 与 \texttt{plugin\_status} 外，其余 12 键为 \texttt{version}, \texttt{language}, \texttt{theme}, \texttt{layout}, \texttt{recent\_projects}, \texttt{help}, \texttt{debug\_output}, \texttt{midi\_input\_device}, \texttt{midi\_output\_device}, \texttt{smart\_download}, \texttt{github\_proxy}, \texttt{ignored\_missing\_sounds\_projects}。落键口径：\texttt{version} 恒写 1；\texttt{language} 与 \texttt{theme} 仅显式选定后写语言名与主题名；\texttt{layout} 与 \texttt{help} 仅非默认时写（嵌套键见下）；\texttt{recent\_projects} 仅非空时写，每条含 \texttt{path}（UTF-8 路径时）、\texttt{path\_bytes}（Unix 逐字节路径）与 \texttt{opened\_at\_unix\_ms}（打开时刻的 Unix 毫秒，缺失按 0）；\texttt{debug\_output} 仅为 \texttt{true} 时写（调试输出开关，缺省关）；\texttt{midi\_input\_device} 与 \texttt{midi\_output\_device} 仅选定设备时写设备名；\texttt{smart\_download} 仅为 \texttt{false} 时写（智能下载缺失音源，缺省开）；\texttt{github\_proxy} 仅为 \texttt{true} 时写（GitHub 代理加速，缺省关）；\texttt{ignored\_missing\_sounds\_projects} 仅非空时写（已忽略缺失音源提示的工程标识表）。不在 21 键闭集内的未知顶层键会被具名告警、忽略，并在下次保存时删除。嵌套层为应用自写自读、不供手改：\texttt{layout} 含 \texttt{window}, \texttt{x}, \texttt{y}, \texttt{width}, \texttt{height}, \texttt{maximized}, \texttt{scale\_milli}, \texttt{left\_panel\_width}, \texttt{clip\_matrix\_width}, \texttt{control\_room\_width}, \texttt{lower\_dock\_height}, \texttt{track\_headers\_width}, \texttt{show\_left\_inspector}, \texttt{show\_clip\_matrix}, \texttt{show\_lower\_dock}, \texttt{show\_control\_room}, \texttt{left\_panel\_tab}, \texttt{console\_tab}, \texttt{console\_maximized}（前七个中 \texttt{window} 为窗口几何对象、其余为其字段，含缩放比 \texttt{scale\_milli}）；\texttt{help} 含 \texttt{version}, \texttt{onboarding\_dismissed}, \texttt{onboarding\_finished}, \texttt{lessons}, \texttt{steps\_done}, \texttt{finished}, \texttt{active\_lesson}, \texttt{lesson\_id}, \texttt{baseline\_track\_ids}, \texttt{current\_step}（\texttt{lessons} 按课程标识记 \texttt{steps\_done} 与 \texttt{finished}，\texttt{active\_lesson} 仅有进行中课程时写）。另注意同名两义：\texttt{\textasciitilde/.yeban/config.json} 是另一文件，本机配置层顶层键为 \texttt{version}, \texttt{audio\_binding}, \texttt{external\_editors}, \texttt{cloud\_tokens}，其中 \texttt{audio\_binding} 嵌套 \texttt{input\_device}, \texttt{output\_device}, \texttt{input\_ports}, \texttt{output\_ports}，\texttt{external\_editors} 按角色 \texttt{waveform}、\texttt{score}、\texttt{sample} 各记 \texttt{absolute\_path} 与 \texttt{arguments}，\texttt{cloud\_tokens} 为服务名到密钥引用名（非密钥本体）；各层未知字段一律拒绝。当前它只有模型层定义与测试、无生产调用方，应用不读不写，不要手建指望生效；它与诊断包里的 \texttt{config.json}（\texttt{settings.json} 脱敏副本）同名不同物。旧 \texttt{\textasciitilde/.yeban/onboarding.json}（可用 \texttt{YEBAN\_ONBOARDING\_FILE} 覆盖路径）仅当 \texttt{settings.json} 的 \texttt{help} 为默认时折入，折入后写回 \texttt{help}；旧文件不会被应用删除，确认折入后可自行删除，保留也不会覆盖已有的非默认 \texttt{help}；旧文件损坏或版本更高时按默认忽略。
+\paragraph{配置文件键集} \texttt{settings.json} 顶层共 21 键，除已登记的六个音频键、\texttt{midi\_learn\_bindings}、\texttt{scroll\_in\_play} 与 \texttt{plugin\_status} 外，其余 12 键为 \texttt{version}, \texttt{language}, \texttt{theme}, \texttt{layout}, \texttt{recent\_projects}, \texttt{help}, \texttt{debug\_output}, \texttt{midi\_input\_device}, \texttt{midi\_output\_device}, \texttt{smart\_download}, \texttt{github\_proxy}, \texttt{ignored\_missing\_sounds\_projects}。落键口径：\texttt{version} 恒写 1；\texttt{language} 与 \texttt{theme} 仅显式选定后写语言名与主题名；\texttt{layout} 与 \texttt{help} 仅非默认时写（嵌套键见下）；\texttt{recent\_projects} 仅非空时写，每条含 \texttt{path}（UTF-8 路径时）、\texttt{path\_bytes}（Unix 逐字节路径）与 \texttt{opened\_at\_unix\_ms}（打开时刻的 Unix 毫秒，缺失按 0）；\texttt{debug\_output} 仅为 \texttt{true} 时写（调试输出开关，缺省关）；\texttt{midi\_input\_device} 与 \texttt{midi\_output\_device} 仅选定设备时写设备名；\texttt{smart\_download} 仅为 \texttt{false} 时写（智能下载缺失音源，缺省开）；\texttt{github\_proxy} 仅为 \texttt{true} 时写（GitHub 代理加速，缺省关）；\texttt{ignored\_missing\_sounds\_projects} 仅非空时写（已忽略缺失音源提示的工程标识表）。不在 21 键闭集内的未知顶层键会被具名告警、忽略，并在下次保存时删除。\texttt{midi\_learn\_bindings} 中无法装载的条目（controller 越界、target 未知、重复或超过 64 条）同样逐条具名告警，不会静默丢弃。嵌套层为应用自写自读、不供手改：\texttt{layout} 含 \texttt{window}, \texttt{x}, \texttt{y}, \texttt{width}, \texttt{height}, \texttt{maximized}, \texttt{scale\_milli}, \texttt{left\_panel\_width}, \texttt{clip\_matrix\_width}, \texttt{control\_room\_width}, \texttt{lower\_dock\_height}, \texttt{track\_headers\_width}, \texttt{show\_left\_inspector}, \texttt{show\_clip\_matrix}, \texttt{show\_lower\_dock}, \texttt{show\_control\_room}, \texttt{left\_panel\_tab}, \texttt{console\_tab}, \texttt{console\_maximized}（前七个中 \texttt{window} 为窗口几何对象、其余为其字段，含缩放比 \texttt{scale\_milli}）；\texttt{help} 含 \texttt{version}, \texttt{onboarding\_dismissed}, \texttt{onboarding\_finished}, \texttt{lessons}, \texttt{steps\_done}, \texttt{finished}, \texttt{active\_lesson}, \texttt{lesson\_id}, \texttt{baseline\_track\_ids}, \texttt{current\_step}（\texttt{lessons} 按课程标识记 \texttt{steps\_done} 与 \texttt{finished}，\texttt{active\_lesson} 仅有进行中课程时写）。另注意同名两义：\texttt{\textasciitilde/.yeban/config.json} 是另一文件，本机配置层顶层键为 \texttt{version}, \texttt{audio\_binding}, \texttt{external\_editors}, \texttt{cloud\_tokens}，其中 \texttt{audio\_binding} 嵌套 \texttt{input\_device}, \texttt{output\_device}, \texttt{input\_ports}, \texttt{output\_ports}，\texttt{external\_editors} 按角色 \texttt{waveform}、\texttt{score}、\texttt{sample} 各记 \texttt{absolute\_path} 与 \texttt{arguments}，\texttt{cloud\_tokens} 为服务名到密钥引用名（非密钥本体）；各层未知字段一律拒绝。当前它只有模型层定义与测试、无生产调用方，应用不读不写，不要手建指望生效；它与诊断包里的 \texttt{config.json}（\texttt{settings.json} 脱敏副本）同名不同物。旧 \texttt{\textasciitilde/.yeban/onboarding.json}（可用 \texttt{YEBAN\_ONBOARDING\_FILE} 覆盖路径）仅当 \texttt{settings.json} 的 \texttt{help} 为默认时折入，折入后写回 \texttt{help}；旧文件不会被应用删除，确认折入后可自行删除，保留也不会覆盖已有的非默认 \texttt{help}；旧文件损坏或版本更高时按默认忽略。
 
 \subsection{保存失败的错误面}
 
@@ -166,8 +170,8 @@ Windows MSI 把程序装进 \texttt{Program Files\textbackslash Yeban}（\texttt
 （写入它的构建）。由更新的格式版本写入、或要求更高读取器的工程不会被打开，界面会
 提示升级 Yeban；本程序不会用旧版本强行改写这类文件。格式版本为 0 或伪造的旧版本
 同样被拒绝。格式为当前版本、但由其他构建写入的工程照常打开，不做字段迁移，界面会
-显示旧版工程兼容提示。若打开时发生了自动补登或迁移，提示会写明条数与文件是否已被
-改写；文件本体在下次保存前保持不变。升级请到官方发布页下载：\url{https://github.com/gradetwo/yeban/releases}，升级提示里带的也是这个地址。打开分两层：容器层先验 ZIP 结构与条目，版本头探针（只读版本头、不解资产）是模板清单等预检的入口，先行拒绝过新/过旧；完整读入并反序列化后，文档层 \texttt{check\_readable} 再按同一三条规则复核版本，随后 \texttt{validate} 复核模型不变量。两层共用同一组版本常量；容器层拒绝报容器裁决，文档层拒绝报版本错误，过新时都给出升级提示与下载地址。
+显示工程装载提示。若打开时发生了自动补登、排序或保留等装载处理，提示会逐项写明条数与文件是否已被
+改写；资产缺口也会在同一提示中报告，与版本无关。文件本体在下次保存前保持不变。「迁移」只指旧 \texttt{.groove} 包的显式命令行迁移（见下段），打开工程时不做字段迁移。升级请到官方发布页下载：\url{https://github.com/gradetwo/yeban/releases}，升级提示里带的也是这个地址。打开分两层：容器层先验 ZIP 结构与条目，版本头探针（只读版本头、不解资产）是模板清单等预检的入口，先行拒绝过新/过旧；完整读入并反序列化后，文档层 \texttt{check\_readable} 再按同一三条规则复核版本，随后 \texttt{validate} 复核模型不变量。两层共用同一组版本常量；容器层拒绝报容器裁决，文档层拒绝报版本错误，过新时都给出升级提示与下载地址。
 
 旧 \texttt{.groove} 工程包（Groove Web 的 JSON，\texttt{format=groove-project} v1/v2）不能直接打开，须用命令行迁移：\texttt{\textquotedblleft\%ProgramFiles\%\textbackslash Yeban\textbackslash yeban-app.exe\textquotedblright\ --migrate-groove <old.groove> --save-as <new.yeban>}。\texttt{--migrate-groove} 必须与 \texttt{--save-as <new.yeban>} 成对给出落点；不给落点是用法错误，不会默认生成文件。旧文件只读、绝不原地改写，输入与输出也不能是同一路径；该开关是独立命令，不与其它动作组合。
 
@@ -259,7 +263,7 @@ last\_heartbeat、project\_path（lock.rs:161-176）。心跳只在取锁时写�
 
 \subsection{从模板新建}
 
-「文件 $\to$ 从模板新建...」打开模板选择器，列出两类模板：\textbf{工厂模板}（随应用提供）与\textbf{我的模板}（你自己保存的）。选中一项即以其为骨架建出新工程。选择器按来源、曲风、子曲风分组，并提供检索框，边输边筛。所有条目都会列出——不折叠，列表长了可以滚动，不会悄悄丢掉条目。（指扫描到的条目；放错层级的文件不会出现，见下）随应用提供的工厂模板共 7 个：两个单轨入门模板「单轨键盘入门」（单条 MIDI 键盘轨）与「鼓机\index{鼓机（drum machine）}入门」（单条 MIDI 鼓机轨），以及五个多轨曲风骨架「国风弹拨骨架」「流行抒情骨架」「Lo-Fi 节奏骨架」「合成器浪潮骨架」与「Techno 律动骨架」。
+「文件 $\to$ 从模板新建...」打开模板选择器，列出两类模板：\textbf{工厂模板}（随应用提供）与\textbf{我的模板}（你自己保存的）。选中一项即以其为骨架建出新工程。选择器按来源、曲风、子曲风分组，并提供检索框，边输边筛。所有条目都会列出——不折叠，列表长了可以滚动，不会悄悄丢掉条目。（指扫描到的条目；放错层级的文件不会出现，见下）随应用提供的工厂模板共 7 个：两个单轨入门模板「单轨键盘入门」（单条 MIDI 键盘轨）与「鼓机\index{鼓机（drum machine）}入门」（单条 MIDI 鼓机轨），以及五个多轨曲风骨架「国风弹拨骨架」「流行抒情骨架」「Lo-Fi 节奏骨架」「合成器浪潮骨架」与「Techno 律动骨架」。工厂模板名随界面语言显示，但曲风与子曲风分类名是目录名原文，文件菜单选择器与启动选择器两处均不本地化。
 
 \subsection{另存为模板}
 
@@ -347,7 +351,7 @@ TUI 另有一套自己的自动保存，命令是 \texttt{:autosave [on|off|stat
 
 工程采样率只在新建时定；设备采样率是另一回事，在设置 $\to$ 音频...里改，缺省跟随工程（见「故障排查」里设备率与实时转换那一段）。
 
-\subsection{拍号变化（time signature map）与总览边界}
+\subsection{拍号映射（time signature map）与总览边界}
 
 工程在 tick 0 用顶层拍号，tick $>0$ 的 \texttt{time\_signature\_map} 点从该 tick 起
 改拍号。小节线与时间码逐段读 \texttt{BarGrid}，所以 4/4 转 3/4 后，变化点之后的小节
@@ -355,7 +359,7 @@ TUI 另有一套自己的自动保存，命令是 \texttt{:autosave [on|off|stat
 
 MCP 的 \texttt{setTimeSignaturePoint} 可以落在任意 tick $\ge$ 1：变化点不在小节线上时会截短前一小节；截短的小节里不存在的位置，时间码拒绝读数。
 变拍不改音频时值与片段长度，也不移动已有音符或片段。全曲总览的音符拍轴仍按顶层
-拍号，遇到非空映射会显示一条关于拍号变化的提示；这是已登记的限制，不是故障。
+拍号，遇到非空映射会显示一条关于拍号映射的提示；这是已登记的限制，不是故障。
 
 映射点删除与取值域：MCP 的 \texttt{setTempoPoint} 与 \texttt{setTimeSignaturePoint} 传 \texttt{null} 删除该 tick 的映射点；MIDI 导入会清掉文件里不存在的 tick $>0$ 旧映射点，导入是覆盖不是叠加。映射点 tick 必须 $\ge 1$，tick 0 由顶层值决定；速度点 BPM 限 20--999，越界报 \texttt{bpmOutOfRange} 且不改工程。
 
@@ -385,7 +389,7 @@ tick 0 用基准 BPM，tick $>0$ 的点从该 tick 起改用该点的 BPM。当�
 离线导出、MCP 母带渲染与实时走带都按速度图换算帧：走带时钟消费 tempo\_map，
 在变速点处换速度，听到的时间与走带显示的时间一致。
 
-缺席明示：Yeban 没有音频节拍检测，也没有可供用户使用的 beat 文件导入。beat 时间戳文件（CSV / beats.json）目前只有未接线的模型层代码，没有 GUI、CLI 或 MCP 入口，用户无法导入；不要把这两项当作已有功能。速度图不带拍号推导：downbeat（小节首拍）与拍号不能由音频或 beat 文件推导。音频切片\index{切片（slice）}用的 onset 切点也只是切片边界，不是节拍网格，也不做 BPM 检测。
+缺席明示：Yeban 没有音频节拍检测，。beat 时间戳文件（CSV / beats.json）有两条入口：文件菜单的「导入 beat 速度图...」（选文件后只建成待审提案，到提案抽屉「采纳」才写速度图）与 MCP 工具 \texttt{yeban\_import\_beats}；两条都只写速度图、不推导拍号，坏文件响亮报错且工程不动。不要把这两项当作已有功能。速度图不带拍号推导：downbeat（小节首拍）与拍号不能由音频或 beat 文件推导。音频切片\index{切片（slice）}用的 onset 切点也只是切片边界，不是节拍网格，也不做 BPM 检测。
 
 点按测速（tap tempo）只在启动选择器里回填新建工程的速度，不改既有工程：相邻两次点按间隔超过 2 秒即重置、旧样本作废；结果按本轮首末点按之间的平均间隔换算，并钳位在 20--999 BPM。\texttt{setTempoPoint} 的写入语义是：\texttt{tick} 必须 $\ge 1$，tick 0 报错、须用 \texttt{setTempo} 写基准速度；\texttt{bpm} 为 \texttt{null} 删除该 tick 的速度点，删除不存在的点报错；数字 \texttt{bpm} 的值域为 20--999。
 
@@ -442,9 +446,9 @@ Windows 讲述人（Narrator）与放大镜（Magnifier）的边界单独登记�
 
 另有三个入口面登记在此：\texttt{--print-theme} 启动参数把请求的主题、生效的调色板来源与本二进制实际编译进来的 Slint 风格如实打印出来，是区分运行期调色板与 \texttt{SLINT\_STYLE} 编译期风格的唯一验证入口；界面缩放由 Slint 与操作系统的显示 DPI 处理，应用不做全局缩放校验；应用自己的兜底只出现在窗口与工作区几何计算里：窗口高计算时 \texttt{scale>0.01} 否则按 1.0，工作区可用区的 \texttt{effective\_scale\_factor} 在非有限或 $\le 0.05$ 时取 1.0；字太小就调大系统显示缩放，界面随之等比放大。Windows 文本缩放（Text size）不生效，只有显示缩放 \texttt{scale\_factor} 生效；字太小请调大系统显示缩放。不提供单独的缩放 / 字号设置：CLI 没有 \texttt{--font} / \texttt{--scale} 开关，也没有设置项或应用自己的环境变量（上游 Slint 后端的 \texttt{SLINT\_SCALE\_FACTOR} 属另一层，见下段），MCP 没有对应工具，TUI 的字号归终端管；\textbf{设置 $\to$ 语言}子菜单列九项（中文、English、Français、Español、Português、日本語、한국어、Russian、Deutsch），当前语言带勾，点选即刻切换并写入 \texttt{settings.language} 持久化，下次启动沿用。
 
-\paragraph{界面缩放的来源：Windows DPI 感知与上游缩放变量} 界面缩放不是 Yeban 做的，是下面三层给的，层认错了就会找错地方。第一层是进程 DPI 感知：仓库里既没有 \texttt{SetProcessDpiAwareness} 调用，也没有声明 \texttt{dpiAware} 的清单，感知由 Slint 默认后端 winit（0.30.13）替进程声明——事件循环的 \texttt{dpi\_aware} 默认为真，启动时先试 Per-Monitor V2（PerMonitorV2，\texttt{DPI\_AWARENESS\_CONTEXT\_PER\_MONITOR\_AWARE\_V2}），失败退 Per-Monitor V1，再退 \texttt{SetProcessDpiAwareness(PROCESS\_PER\_MONITOR\_DPI\_AWARE)}（Windows 8.1 起），最后退 \texttt{SetProcessDPIAware()}（Vista 起）。所以 Windows 上缩放取系统 DPI/96，每台显示器按自己的 DPI 各算一套，窗口跨屏拖动会收到缩放变化；这是 winit 的声明，不是本应用的设置项，也没有开关能改，想换缩放只能改系统显示缩放。第二层是上游 Slint 后端的调试入口 \texttt{SLINT\_SCALE\_FACTOR}：winit 后端在建窗时读这个环境变量，能解析成正数就按它覆盖逻辑尺寸，此后系统的缩放变化事件被忽略；本应用不读、不写、不清除、也不告警，所以设了它界面就固定停在那一个倍率、不再跟随系统显示缩放。它登记为上游调试入口与已知边界，不受支持，也不代替系统显示缩放；要恢复跟随，清掉该环境变量再启动。 本手册的布局断点（1440 / 1880 / 2200 等）均为逻辑 px；物理宽 = 逻辑宽 $\times$ 系统缩放比，例如 150\% 缩放下 1920 物理宽只对应 1280 逻辑宽，断点按逻辑宽判定。
+\paragraph{界面缩放的来源：Windows DPI 感知与上游缩放变量} 界面缩放不是 Yeban 做的，是下面三层给的，层认错了就会找错地方。第一层是进程 DPI 感知：仓库里既没有 \texttt{SetProcessDpiAwareness} 调用，也没有声明 \texttt{dpiAware} 的清单，感知由 Slint 默认后端 winit（0.30.13）替进程声明——事件循环的 \texttt{dpi\_aware} 默认为真，启动时先试 Per-Monitor V2（PerMonitorV2，\texttt{DPI\_AWARENESS\_CONTEXT\_PER\_MONITOR\_AWARE\_V2}），失败退 Per-Monitor V1，再退 \texttt{SetProcessDpiAwareness(PROCESS\_PER\_MONITOR\_DPI\_AWARE)}（Windows 8.1 起），最后退 \texttt{SetProcessDPIAware()}（Vista 起）。所以 Windows 上界面缩放由 winit 的 Per-Monitor 声明给出，每台显示器按自己的 DPI 各算一套（该屏 DPI/96，窗口的 \texttt{scale\_factor} 跟着窗口所在屏走），窗口跨屏拖动会收到缩放变化；应用自己的窗口与工作区几何夹取也优先用窗口所在屏的 \texttt{scale\_factor}，只有它不可用时才退回 \texttt{GetDpiForSystem}/96 兜底；这是 winit 的声明，不是本应用的设置项，也没有开关能改，想换缩放只能改系统显示缩放。第二层是上游 Slint 后端的调试入口 \texttt{SLINT\_SCALE\_FACTOR}：winit 后端在建窗时读这个环境变量，能解析成正数就按它覆盖逻辑尺寸，此后系统的缩放变化事件被忽略；本应用不读、不写、不清除、也不告警，所以设了它界面就固定停在那一个倍率、不再跟随系统显示缩放。它登记为上游调试入口与已知边界，不受支持，也不代替系统显示缩放；要恢复跟随，清掉该环境变量再启动。 本手册的布局断点（1440 / 1880 / 2200 等）均为逻辑 px；物理宽 = 逻辑宽 $\times$ 系统缩放比，例如 150\% 缩放下 1920 物理宽只对应 1280 逻辑宽，断点按逻辑宽判定。
 
-窗口位置与多显示器：窗口几何存在设置的 \texttt{WindowLayout.window} 里，单位是物理像素，\texttt{x} 可以为负（副屏在主屏左侧时就是负坐标），并与当时的面板尺寸、缩放比（\texttt{scale\_milli}，×1000）一起存；退出时写回，下次启动按存的几何恢复。恢复时先按保存的位置找它所在显示器的工作区：找得到就把矩形收进该显示器可用区，副屏上的负坐标照旧保留、不会被拉回主屏，收动过就立刻把修正后的几何写回设置；保存矩形不落在任何显示器上时，Windows 与 macOS 按最近的那块屏夹取并在标准错误打一行日志；只有读不到任何显示器信息时（Linux 上保存矩形与桌面工作区完全不相交时亦然）才不做夹取、原坐标原样恢复，同样打一行日志。缩放比与当前不同时按保存值折算逻辑尺寸；旧设置文件没记 \texttt{scale\_milli} 时按当前缩放比恢复并记一行日志，下一次写回补上。最大化时最终尺寸与位置仍由窗口管理器定，但恢复路径跑的是同一份夹取逻辑：保存矩形落在某台显示器上，就按其工作区先夹落点再最大化，副屏上的最大化几何照旧留在那台屏、不会被拉回主屏；保存矩形不落在任何显示器工作区（例如副屏已拔除）时，回落到主屏可用区再最大化，并在标准错误打一行日志，绝不把最大化几何静默留在不存在的屏幕上。Windows 的缩放取系统 DPI/96。 保存的字段是 \texttt{x}、\texttt{y}、\texttt{width}、\texttt{height} 与 \texttt{maximized}；没有 \texttt{minimized} 字段，最小化状态不保存——最小化时退出，下次启动按保存的几何与最大化标记恢复，不会以最小化状态打开。保存的 \texttt{width} 小于 320 或 \texttt{height} 小于 240（或任一超过 16384）时，整条几何在解析时被丢弃，按没有已保存几何处理。没有已保存几何时窗口用默认尺寸 $1600\times920$（逻辑像素），装不进主屏工作区时收小；窗口最小尺寸 $1200\times700$；恢复出的尺寸不低于该最小尺寸，工作区更小时以工作区为准、不超界。「恢复默认布局」把面板与几何清回默认：取消最大化，尺寸回到 $1600\times920$（装不下时按工作区收小），窗口居中到主屏工作区，并清除已保存的布局；读不到主屏工作区时面板与尺寸照样重置，但位置不移动并弹错误提示说明。没有窗口置顶（always-on-top）开关，窗口无法固定在其它窗口之前；最小化走系统窗口按钮，恢复从任务栏（macOS 从 Dock）点图标。
+窗口位置与多显示器：窗口几何存在设置的 \texttt{WindowLayout.window} 里，单位是物理像素，\texttt{x} 可以为负（副屏在主屏左侧时就是负坐标），并与当时的面板尺寸、缩放比（\texttt{scale\_milli}，×1000）一起存；退出时写回，下次启动按存的几何恢复。恢复时先按保存的位置找它所在显示器的工作区：找得到就把矩形收进该显示器可用区，副屏上的负坐标照旧保留、不会被拉回主屏，收动过就立刻把修正后的几何写回设置；保存矩形不落在任何显示器上时，Windows 与 macOS 按最近的那块屏夹取并在标准错误打一行日志；只有读不到任何显示器信息时（Linux 上保存矩形与桌面工作区完全不相交时亦然）才不做夹取、原坐标原样恢复，同样打一行日志。缩放比与当前不同时按保存值折算逻辑尺寸；旧设置文件没记 \texttt{scale\_milli} 时按当前缩放比恢复并记一行日志，下一次写回补上。最大化时最终尺寸与位置仍由窗口管理器定，但恢复路径跑的是同一份夹取逻辑：保存矩形落在某台显示器上，就按其工作区先夹落点再最大化，副屏上的最大化几何照旧留在那台屏、不会被拉回主屏；保存矩形不落在任何显示器工作区（例如副屏已拔除）时，回落到主屏可用区再最大化，并在标准错误打一行日志，绝不把最大化几何静默留在不存在的屏幕上。Windows 上窗口几何夹取优先用窗口所在屏的 \texttt{scale\_factor}，不可用时才退回 \texttt{GetDpiForSystem}/96。 保存的字段是 \texttt{x}、\texttt{y}、\texttt{width}、\texttt{height} 与 \texttt{maximized}；没有 \texttt{minimized} 字段，最小化状态不保存——最小化时退出，下次启动按保存的几何与最大化标记恢复，不会以最小化状态打开。保存的 \texttt{width} 小于 320 或 \texttt{height} 小于 240（或任一超过 16384）时，整条几何在解析时被丢弃，按没有已保存几何处理。没有已保存几何时窗口用默认尺寸 $1600\times920$（逻辑像素），装不进主屏工作区时收小；窗口最小尺寸 $1200\times700$；恢复出的尺寸不低于该最小尺寸，工作区更小时以工作区为准、不超界。「恢复默认布局」把面板与几何清回默认：取消最大化，尺寸回到 $1600\times920$（装不下时按工作区收小），窗口居中到主屏工作区，并清除已保存的布局；读不到主屏工作区时面板与尺寸照样重置，但位置不移动并弹错误提示说明。没有窗口置顶（always-on-top）开关，窗口无法固定在其它窗口之前；最小化走系统窗口按钮，恢复从任务栏（macOS 从 Dock）点图标。
 
 \subsection{配色可达性现状（登记项）}
 
@@ -462,7 +466,7 @@ Windows 讲述人（Narrator）与放大镜（Magnifier）的边界单独登记�
 \section{撤销即版本：时光机}
 
 夜半没有单独的「历史版本」功能：每一次编辑都是一次提交，撤销与重做只是在
-这条提交链上移动。
+这条提交链上移动。拖动类手势全程只预览，松手时才产生一次提交；按 Escape 取消会写回起点值，不产生提交。
 
 \begin{itemize}
   \item \textbf{撤销}：Cmd/Ctrl+Z；\textbf{重做}：Cmd/Ctrl+Shift+Z（Cmd+Y 与 Ctrl+Y 在所有平台亦为重做，macOS 亦然）。
@@ -476,7 +480,7 @@ Windows 讲述人（Narrator）与放大镜（Magnifier）的边界单独登记�
 画了。多分支视图尚未开放，不要以为能在这里切换分支或提交。提交图谱随工程一起保存；图谱默认最多保留 \textbf{1024 个提交}（\texttt{DEFAULT\_MAX\_COMMITS}），每次写入后按上限裁剪，所以旧版本并非永久保全。裁剪候选只包括只被一个分支头引用的提交（各分支的共同祖先与分支头本身永不裁剪），按深度由浅到深取：派生匿名分支后，旧分支上被撤销的提交正是这类候选，即使比共同历史更新也可能先被裁掉，并非全局最老优先。候选不足时裁得更少——1024 是目标上限，不是硬上界，图谱可以长期高于它。上限值随工程持久化：它写在工程容器 \texttt{history.dag} 的 \texttt{max\_commits} 键里，缺这个键的旧文件按 1024 读；设成 \texttt{0} 表示不设上限、永不裁剪；界面、MCP 与命令行都没有改它的入口，只有手工改工程文件里的 \texttt{history.dag} 才能设成 \texttt{0}。
 
 \begin{itemize}
-  \item \textbf{历史上限随工程存盘}：\texttt{CommitGraph.max\_commits} 随工程写出；旧 \texttt{history.dag} 没有这个键时读作 \texttt{DEFAULT\_MAX\_COMMITS} = 1024，写成 \texttt{0} 表示不设上限——但界面、设置、命令行与 MCP 都没有修改入口。载入 \texttt{history.dag} 只有两类硬错误：字节不是合法 JSON 报 \texttt{InvalidJson}，JSON 合法而图谱不自洽（父链或分支头指向不存在的提交）报 \texttt{InconsistentGraph}；空文件或零提交的图谱按「无历史」处理（\texttt{crates/yeban-model/src/commit.rs:992}）。MCP 的 \texttt{historyMaxCommits} 读的就是这条上限，而 \texttt{set\_max\_commits} 在仓库里没有调用方——「没有修改入口」正是指它（\texttt{commit.rs:878}）。
+  \item \textbf{历史上限随工程存盘}：\texttt{CommitGraph.max\_commits} 随工程写出；旧 \texttt{history.dag} 没有这个键时读作 \texttt{DEFAULT\_MAX\_COMMITS} = 1024，写成 \texttt{0} 表示不设上限——但界面、设置、命令行与 MCP 都没有修改入口。载入 \texttt{history.dag} 只有两类硬错误：字节不是合法 JSON 报 \texttt{InvalidJson}，JSON 合法而图谱不自洽（父链或分支头指向不存在的提交）报 \texttt{InconsistentGraph}；空文件或零提交的图谱按「无历史」处理（\texttt{crates/yeban-model/src/commit.rs} \texttt{decode\_history\_dag}）。MCP 的 \texttt{historyMaxCommits} 读的就是这条上限，而 \texttt{set\_max\_commits} 在仓库里没有调用方——「没有修改入口」正是指它（\texttt{commit.rs:878}）。
   \item \textbf{分支头钉住可超上限}：裁剪只挑没有分支头可达的提交，所以实际保留数可以多于 1024。
   \item \textbf{模板同名覆盖不可逆}：另存为模板遇同名会先要确认，确认后直接替换文件，没有版本副本、没有回收站，也没有模板数量配额提示。
   \item \textbf{演示工程缓存常驻}：下载过的演示工程留在本地缓存（\texttt{YEBAN\_DEMOS\_CACHE} 或默认根目录），界面没有清理入口。
@@ -488,8 +492,6 @@ Windows 讲述人（Narrator）与放大镜（Magnifier）的边界单独登记�
 撤销之后再继续编辑，会从你回到的那一版派生一条\textbf{匿名分支}（名字形如
 \texttt{anon-<提交 ULID>}）：原来的分支头原地不动，成为只读孤岛，被撤销的那些操作
 同样受 1024 个提交的裁剪约束，裁剪后即被丢掉。因此「撤销」只是把游标往回挪，不是删除历史。
-
-\texttt{anon-<提交 ULID>}）：原来的分支头原地不动，成为只读孤岛，被撤销的那些操作仍留在旧分支头上。移动游标本身不删除任何提交；但如上所述，历史裁剪最终可能把这些只被旧分支头引用的提交裁掉，所以它们并非永久保全。「撤销」只是把游标往回挪，删除只发生在超限裁剪时。
 
 同一条操作不能被撤销两次：撤销从当前分支头的第一父链往回走，一条操作只出现一次；
 撤到头再按撤销，只会如实报告没有可撤销的历史。
@@ -506,7 +508,7 @@ Windows 讲述人（Narrator）与放大镜（Magnifier）的边界单独登记�
 
 版本只有提交图谱这一套：没有命名版本、命名检查点或里程碑标记，想留一个有名有姓的里程碑，就「另存为」一份工程文件。要对比两版编曲的差异，MCP 的 \texttt{compare\_song\_snapshots} 把两份 Songmap 快照（\texttt{get\_song\_overview} 的结果原样）做 A/B diff，按小节列出差值与增删；它只读，不改工程。
 
-提交与撤销的上限和拒绝面一并登记如下。一次提交最多携带 250000 条子操作（\texttt{MAX\_COMMIT\_OPS}）；超过上限会被响亮拒绝（\texttt{BatchTooLarge}），不会静默截断，出口是分批提交（每批仍是一步撤销）或缩小选区。经 MCP 的 \texttt{yeban\_undo}/\texttt{yeban\_redo} 一次最多撤销或重做 10000 步（\texttt{MAX\_STEPS}），\texttt{steps} 缺省为 1；\texttt{steps} 必须是至少为 1 的整数，0、负数或非整数按 \texttt{InvalidParameterRange} 拒绝，给出大于 10000 的值则按 10000 步夹取执行。撤销或重做被拒时，原因属于 \texttt{UndoRefusal} 拒绝面：\texttt{NoHistory}（没有可撤销的历史）、\texttt{NoRedo}（没有可重做的步骤，游标已在头上）、\texttt{NoBranch}（活跃分支不在提交图谱里，图谱未初始化或被外部改坏）、\texttt{NotAtCommitBoundary}（撤销位置不落在提交边界上）、\texttt{Model}（模型层拒绝，工程保持原样）、\texttt{StateMismatch}（重做栈与当前工程不一致，典型情形是保存已撤销的工程后重开，此时重做被拒）、\texttt{RolledBack}（多步撤销或重做中途失败，整批回滚，工程与游标回到批前）、\texttt{Serialization}（工程容器写出失败）与 \texttt{BatchTooLarge}（一次提交的子操作超过上限）。历史面板与顶栏的分支标签 \texttt{main} 与「无分支」是固定标识：主分支恒显示 \texttt{main}，没有活跃分支时恒显示「无分支」，两处都保留原文、不做本地化，九种界面语言下看到的都是这两个字面量。
+提交与撤销的上限和拒绝面一并登记如下。一次提交最多携带 250000 条子操作（\texttt{MAX\_COMMIT\_OPS}）；超过上限会被响亮拒绝（\texttt{BatchTooLarge}），不会静默截断，出口是分批提交（每批仍是一步撤销）或缩小选区。经 MCP 的 \texttt{yeban\_undo}/\texttt{yeban\_redo} 一次最多撤销或重做 10000 步（\texttt{MAX\_STEPS}），\texttt{steps} 缺省为 1；\texttt{steps} 必须是至少为 1 的整数，0、负数或非整数按 \texttt{InvalidParameterRange} 拒绝，给出大于 10000 的值则按 10000 步夹取执行。撤销或重做被拒时，原因属于 \texttt{UndoRefusal} 拒绝面：\texttt{NoHistory}（没有可撤销的历史）、\texttt{NoRedo}（没有可重做的步骤，游标已在头上）、\texttt{NoBranch}（活跃分支不在提交图谱里，图谱未初始化或被外部改坏）、\texttt{NotAtCommitBoundary}（撤销位置不落在提交边界上）、\texttt{Model}（模型层拒绝，工程保持原样）、\texttt{StateMismatch}（重做栈与当前工程不一致，典型情形是保存已撤销的工程后重开，此时重做被拒）、\texttt{RolledBack}（多步撤销或重做中途失败，整批回滚，工程与游标回到批前）、\texttt{Serialization}（工程容器写出失败）与 \texttt{BatchTooLarge}（一次提交的子操作超过上限）。历史面板与顶栏的分支标签：主分支恒显示 \texttt{main}，是固定标识、不做本地化；没有活跃分支时，顶栏按当前界面语言显示「无分支」的译文；时光机面板不显示分支名。历史节点标签同样随界面语言渲染（\texttt{label\_key}/\texttt{label\_params}）。
 
 走提案路径的 AI/MCP 编辑，在合并之前不会落到主线上。审查这一步的 MCP 表面是三个工具：\texttt{yeban\_list\_proposals}（只读，列出尚未合并的提案，可用 \texttt{kind} 过滤）、\texttt{yeban\_merge\_proposal}（必须给 \texttt{proposalId}，\texttt{commitMessage} 可选；合并只改活跃工程的内存状态，要看回执的 \texttt{persisted}，为 false 时还要保存工程）、\texttt{yeban\_reject\_proposal}（必须给 \texttt{proposalId} 和非空的 \texttt{reason}；提案被拒绝并归档）。接受 \texttt{autoMerge} 的建提案工具默认取 false，即只建提案、工程保持不变、等待合并；\texttt{autoMerge} 取 true 时在同一次调用里直接合并，不再等单独的合并步骤。
 

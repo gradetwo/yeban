@@ -38,6 +38,11 @@ Checks:
    template in assets/templates/manifest.json (name_i18n) must be named in
    each language's user-guide ch02, so the manual cannot under-report the
    bundled templates again; a missing chapter or manifest fails loudly.
+9. MCP tools/list pagination registration (T-FIX-2019733, audit R1741-2 F1):
+   each language's user-guide ch10 must carry one paragraph naming
+   nextCursor, pageSize, total and the tools-list: cursor form, with the
+   standalone page-size number equal to TOOLS_LIST_PAGE_SIZE in tools.rs,
+   so a script reading only the first page cannot silently under-count.
 """
 
 from __future__ import annotations
@@ -566,6 +571,36 @@ SUBSECTION_RE = re.compile(r"(?<!\\)\\subsection\{")
 HELP_ANCHOR_CTOR_RE = re.compile(r'HelpAnchor::(?:chapter|entry|external|present|missing)\(\s*"([a-z0-9-]+)"(?:\s*,\s*"[^"]*")?\s*\)')
 # 显式豁免：登记在 HELP-MAP 但**不**在 manual.rs 注册的锚点，必须写明理由。
 HELP_ANCHOR_ALLOWLIST: dict[str, str] = {}
+# `manual.rs` 的旧拼写别名表：`HELP_ANCHOR_ALIASES = &[("old", "new"), ...]`。
+# 运行时 `resolve_help_anchor` 先经它归一，gate 必须看同一张表，否则旧拼写
+# 在 HELP-MAP.tsv / ch01 tex 里会被误判成断链（ISS-MXOFT4R8-1721C6）。
+HELP_ANCHOR_ALIASES_DECL_RE = re.compile(r"HELP_ANCHOR_ALIASES[^=]*=\s*&\[(?P<body>.*?)\];", re.S)
+HELP_ANCHOR_ALIAS_PAIR_RE = re.compile(r'\(\s*"([a-z0-9-]+)"\s*,\s*"([a-z0-9-]+)"\s*\)')
+
+
+def help_anchor_aliases(manual_text: str, known: set[str]) -> tuple[dict[str, str], list[str]]:
+    """Parse `HELP_ANCHOR_ALIASES` into (可用别名, 悬空别名说明)。
+
+    别名只在**目标本身已登记**时才让旧拼写通过；目标是空锚点的话，运行时
+    `resolve_help_anchor` 一样返回 `None`，这里必须响亮 FAIL，不许静默放行
+    悬空别名（`claimed alias without target` 是文档断链的最隐蔽形态）。
+    """
+    decl = HELP_ANCHOR_ALIASES_DECL_RE.search(manual_text)
+    if decl is None:
+        return {}, []
+    aliases: dict[str, str] = {}
+    dangling: list[str] = []
+    for alias, target in HELP_ANCHOR_ALIAS_PAIR_RE.findall(decl.group("body")):
+        if alias in known:
+            continue  # 同时有真锚点：不需要别名
+        if target in known:
+            aliases[alias] = target
+            continue
+        dangling.append(
+            f"manual.rs: HELP_ANCHOR_ALIASES 别名 {alias!r} -> {target!r} 悬空："
+            f"目标没有 HelpAnchor，旧拼写会解析成空帮助面板"
+        )
+    return aliases, dangling
 
 
 def check_help_anchors_resolvable(root: Path) -> list[str]:
@@ -579,8 +614,11 @@ def check_help_anchors_resolvable(root: Path) -> list[str]:
     manual = repo / "crates/yeban-app/src/manual.rs"
     if not manual.is_file():
         return [f"manual.rs not found at {manual}; cannot verify help anchors"]
-    known = set(HELP_ANCHOR_CTOR_RE.findall(manual.read_text(encoding="utf-8")))
-    failures: list[str] = []
+    manual_text = manual.read_text(encoding="utf-8")
+    known = set(HELP_ANCHOR_CTOR_RE.findall(manual_text))
+    # 运行时别名要并入 known（gate 与 `resolve_help_anchor` 同一张表）。
+    aliases, failures = help_anchor_aliases(manual_text, known)
+    known |= set(aliases)
     guide = root / "user-guide"
     tables = [guide / "HELP-MAP.tsv"]
     tables += [guide / lang / "HELP-MAP.tsv" for lang in LANGUAGES]
@@ -819,6 +857,66 @@ def check_user_guide_tool_index(root: Path, registry: list[str] | None = None) -
     return failures
 
 
+def _tools_list_page_size(repo: Path = REPO) -> int:
+    """`crates/yeban-mcp/src/tools.rs` 的 `TOOLS_LIST_PAGE_SIZE` 常量值。
+
+    抽不到就 `SystemExit`——解析口径过期必须响亮失败，不能拿缺省值假绿。
+    """
+    tools_rs = repo / "crates/yeban-mcp/src/tools.rs"
+    match = re.search(
+        r"pub const TOOLS_LIST_PAGE_SIZE: usize = (\d+);",
+        tools_rs.read_text(encoding="utf-8"),
+    )
+    if not match:
+        raise SystemExit(
+            f"{tools_rs}: 找不到 `TOOLS_LIST_PAGE_SIZE` 常量 —— 分页校验的解析口径已过期"
+        )
+    return int(match.group(1))
+
+
+def check_user_guide_tools_list_pagination(
+    root: Path, page_size: int | None = None
+) -> list[str]:
+    """九语 ch10 必须登记 `tools/list` 分页契约，页大小与代码常量一致。
+
+    Audit R1741-2 F1（裁决 5078，T-FIX-2019733）：分页契约未进手册，脚本
+    只取一次 `tools/list` 只看到一页工具，误以为工具只有那么多。判据：
+    每语 ch10 有且仅有一段同时点名 `nextCursor`、`pageSize`、`total` 与
+    `tools-list:` 游标形态，且该段里独立出现的页大小数字等于
+    `TOOLS_LIST_PAGE_SIZE`；改任一语的数字、删段、缺章都必须变红，
+    见 `_self_test`。
+    """
+    failures: list[str] = []
+    expected = page_size if page_size is not None else _tools_list_page_size()
+    size_re = re.compile(rf"(?<!\d){expected}(?!\d)")
+    for lang in LANGUAGES:
+        chapter = root / "user-guide" / lang / "chapters/ch10-entry-points.tex"
+        if not chapter.is_file():
+            failures.append(f"user-guide/{lang}/chapters/ch10-entry-points.tex: chapter file missing")
+            continue
+        paragraphs = chapter.read_text(encoding="utf-8").split("\n\n")
+        hits = [para for para in paragraphs if "nextCursor" in para]
+        if len(hits) != 1:
+            failures.append(
+                f"user-guide/{lang}/chapters/ch10-entry-points.tex: "
+                f"nextCursor 段落 {len(hits)} 处，应恰有 1 处分页登记"
+            )
+            continue
+        para = hits[0]
+        missing = [name for name in ("pageSize", "total", "tools-list:") if name not in para]
+        if missing:
+            failures.append(
+                f"user-guide/{lang}/chapters/ch10-entry-points.tex: "
+                f"分页登记缺 {', '.join(missing)}"
+            )
+        if not size_re.search(para):
+            failures.append(
+                f"user-guide/{lang}/chapters/ch10-entry-points.tex: "
+                f"分页登记的每页条数与 TOOLS_LIST_PAGE_SIZE={expected} 不符"
+            )
+    return failures
+
+
 def _factory_template_names(repo: Path = REPO) -> dict[str, list[str]]:
     """`assets/templates/manifest.json` 里带 `name_i18n` 的工厂模板，按语言列名。
 
@@ -998,6 +1096,58 @@ def _self_test() -> int:
         "factory-template cases passed"
     )
     failed += template_failed
+
+    # tools/list 分页登记（T-FIX-2019733）：九语齐绿、改一语数字红、删段红。
+    def _pagination_body(size: int) -> str:
+        return (
+            "intro\n\n"
+            f"tools/list pageSize total nextCursor tools-list:<offset> {size} per page\n"
+        )
+
+    pagination_cases: list[tuple[str, dict[str, str | None], bool]] = [
+        (
+            "pagination registered in nine languages passes",
+            {lang: _pagination_body(5) for lang in LANGUAGES},
+            True,
+        ),
+        (
+            "one language page size drifted from the constant fails",
+            {
+                lang: _pagination_body(6 if lang == "de" else 5)
+                for lang in LANGUAGES
+            },
+            False,
+        ),
+        (
+            "one language missing the pagination paragraph fails",
+            {
+                lang: ("intro\n" if lang == "ja" else _pagination_body(5))
+                for lang in LANGUAGES
+            },
+            False,
+        ),
+    ]
+    pagination_failed = 0
+    for label, bodies, expect_pass in pagination_cases:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for lang, body in bodies.items():
+                if body is None:
+                    continue
+                chapter = root / "user-guide" / lang / "chapters/ch10-entry-points.tex"
+                chapter.parent.mkdir(parents=True, exist_ok=True)
+                chapter.write_text(body, encoding="utf-8")
+            failures = check_user_guide_tools_list_pagination(root, page_size=5)
+        ok = (not failures) == expect_pass
+        print(f"[self-test] {'PASS' if ok else 'FAIL'}: {label} (failures={len(failures)})")
+        for failure in failures:
+            print(f"[self-test]   {failure}")
+        pagination_failed += 0 if ok else 1
+    print(
+        f"[self-test] {len(pagination_cases) - pagination_failed}/{len(pagination_cases)} "
+        "tools-list-pagination cases passed"
+    )
+    failed += pagination_failed
     return 1 if failed else 0
 
 
@@ -1231,6 +1381,11 @@ def main() -> int:
     tool_index_failures = check_user_guide_tool_index(root)
     print(f"[tool-index] failures={len(tool_index_failures)}")
     failures.extend(tool_index_failures)
+
+    # 7e. 九语 ch10 tools/list 分页登记 == TOOLS_LIST_PAGE_SIZE（T-FIX-2019733）
+    pagination_failures = check_user_guide_tools_list_pagination(root)
+    print(f"[tools-list-pagination] failures={len(pagination_failures)}")
+    failures.extend(pagination_failures)
 
     # 7d. 九语 ch02 工厂模板登记 == assets/templates/manifest.json（T-FIX-2019716）
     template_failures = check_user_guide_factory_templates(root)

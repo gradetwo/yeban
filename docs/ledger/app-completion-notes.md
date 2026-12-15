@@ -114,7 +114,7 @@
 （大小写不敏感，3 位按 CSS 规则展开）；其余一律**拒绝并回退**，绝不猜颜色。
 回退色 = `ui/tokens.slint` 的 `Tokens.line-strong`（`#2c3a63`）—— 一个中性石板色，
 "缺色"与"品牌色"在视觉上可区分。两处各写一份十六进制值，由
-`bridge::tests::slint_text_contracts_for_colors_and_pitch_lanes` **直接读 `tokens.slint`** 对账。
+`bridge::tests::（原引判据名已删除：活代码无此判据，T-FIX-2019737 对账）` **直接读 `tokens.slint`** 对账。
 
 **色标在控件树里可读**的落点：`track-{i}-color-swatch`（`accessible-role: image`），
 其 `accessible-label` = `"轨道色标 " + track-color-labels[i]`。于是同一条断言在**两侧**都成立：
@@ -162,7 +162,7 @@ bash "$H/run_integration.sh" && "$H/run_integration"          # 2 passed
 | **13** | `absurd_note_ticks_error_and_out_of_range_pitches_do_not_panic` | **① 边界** | `start=u64::MAX-1, dur=u64::MAX` → `Err(TickOverflow)`；音高 `0`/`255`、时值 `0` 不 panic（车道钳制 + 宽度 1px 地板） |
 | **14** | `note_parallel_arrays_agree_with_the_rich_projection` | **① 一致性** | 身份 / 力度 / x / y / 宽 / 车道 6 个平行数组与 `notes` 逐项相等 |
 | **15** | `track_colors_parse_and_missing_or_illegal_colors_fall_back` | **② 解析/回退** | 合法 6/3 位与大小写、裸 `22aa88` 通过；13 种非法形态（含空白、`#RRGGBBAA`、`rgb(...)`、中文）全部回退；`DEFAULT_TRACK_COLOR.to_hex() == DEFAULT_TRACK_COLOR_HEX` |
-| **16** | `slint_text_contracts_for_colors_and_pitch_lanes` | **②/① 文本层耦合** | 回退色 == `tokens.slint` 的 `line-strong`；`piano_roll.slint` 含 16 条车道 / `14px * lane_index` / 音符直接取注入数组；**非注释代码里不得再有 `76px * note_index`** |
+| **16** | `（原引判据名已删除：活代码无此判据，T-FIX-2019737 对账）` | **②/① 文本层耦合** | 回退色 == `tokens.slint` 的 `line-strong`；`piano_roll.slint` 含 16 条车道 / `14px * lane_index` / 音符直接取注入数组；**非注释代码里不得再有 `76px * note_index`** |
 | 17 | `elements::registry_follows_the_projected_project` | 模型→注册表 | 既有，保持绿（追加的族不破坏"两个工程 ID 集合必须不同"） |
 | **18** | `elements::track_color_swatches_carry_the_projected_hex` | **② 控件树侧** | 色标元素数 == 轨道数；`track-0-color-swatch` 标签含 `#FF8800`（filled）；演示 3 条缺色轨道标签都是 `#2C3A63` |
 | 19 | `elements::slint_accessible_ids_and_registry_cover_each_other` | 双向契约 | 13 个 `.slint` 的 `accessible-id` 模板 ↔ 注册表互相覆盖（新增 swatch 族后仍绿） |
@@ -341,7 +341,7 @@ running 4 tests   →  test result: ok. 4 passed; 0 failed      # tests/live_ui_
    它在**不跑 `cargo test`**（不做完整 codegen）的前提下，让 `build.rs` 真跑一遍
    Slint 编译器并做全目标类型检查 —— 是"`.slint` 能不能编译 / 属性名对不对"的
    最便宜机械证据（本线 18.7s）。
-3. **hoist → 判据写作**：`slint_text_contracts_for_colors_and_pitch_lanes` 的形态
+3. **hoist → 判据写作**：`（原引判据名已删除：活代码无此判据，T-FIX-2019737 对账）` 的形态
    （读 `.slint` 原文做**非注释行**的正 / 负向断言）值得作为"投影 ↔ `.slint` 文本耦合"
    的标准手法写进方法论文档（本仓库已有 `SLINT_MANIFEST`、`component_paths_point_at_real_slint_files`
    两个先例，本线补上"负向断言必须排除注释"这一条，因为负向断言第一版就被自己的注释绊红了）。

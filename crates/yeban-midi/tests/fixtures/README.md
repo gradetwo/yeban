@@ -2,6 +2,11 @@
 
 本目录存放 `yeban-midi` 的**真文件**夹具。这些夹具补的是"只测拒绝、不测接受"的洞。
 
+> 当前状态（T-FIX-2019717）：下文声称的读者 `real_world_smf.rs` / `musicxml_contract.rs`
+> 已随测试剪枝删除；现行消费者为 `smf_contract.rs`（3 件 `.mid`）与
+> `musicxml_fixtures.rs`（12 件 MusicXML/MXL：逐文件解析 + 本表 SHA-256/字节数核对）。
+> 下文各节的来源、许可与配方登记继续有效，读者表述为历史口径。
+
 ## 1. 为什么夹具放在这里（而不是 `assets/`）
 
 1. 夹具的**唯一**读者是 `crates/yeban-midi/tests/real_world_smf.rs`。产品代码不读它们。

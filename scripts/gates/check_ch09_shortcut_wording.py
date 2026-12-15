@@ -24,7 +24,11 @@ What it checks:
   3. Toggle labels: the Rust strategy table, the two Slint menu titles and the nine
      chapters all name both directions; the one-way forms are banned.
   4. Invariants: the strategy table still has 86 rows.
-  5. Command palette: the `commands: [...]` array in `ui/modals.slint` is the source;
+  5. Alias registration: the "same cell, several meanings / UI-direct keys" paragraph
+     exists exactly once per language --- it was registered twice (a 3-alias version
+     ahead of the 5-alias one that matches `SHORTCUT_ROW_ALIASES`), so a second copy
+     fails here.
+  6. Command palette: the `commands: [...]` array in `ui/modals.slint` is the source;
      every chapter's `tab:ch09-palette` longtable must carry the same ids, in the same
      order, with the same per-id category, and the chapter's stated total and
      per-category counts must match the array. The total is read from the code, never
@@ -42,6 +46,19 @@ import sys
 from pathlib import Path
 
 MANUAL_REL = Path('docs/manual-latex/user-guide')
+# The opening phrase of the alias-registration paragraph, one per language: the chapter
+# registered it twice (3-alias version, then the 5-alias one that matches the table).
+ALIAS_HEADS = {
+    'zh': '同格多义与界面直达键',
+    'en': 'Same-cell ambiguity',
+    'de': 'Mehrdeutigkeit in derselben Zelle',
+    'es': 'Ambigüedad en la misma casilla',
+    'fr': 'Ambiguïté dans la même case',
+    'ja': '同一セルの多義と UI 直達キー',
+    'ko': '같은 셀의 다의성과 UI 직행 키',
+    'pt-BR': 'Ambiguidade na mesma célula',
+    'ru': 'Неоднозначность в одной ячейке',
+}
 CLI_REL = Path('crates/yeban-app/src/cli.rs')
 SLINT_RELS = (Path('crates/yeban-app/ui/modals.slint'), Path('crates/yeban-app/ui/app.slint'))
 SLINT_REL = Path('crates/yeban-app/ui/modals.slint')
@@ -303,6 +320,10 @@ def check_language(lang: str, spec: dict, chapter: Path, findings: list[str]) ->
         return
     text = chapter.read_text(encoding='utf-8')
     parts = blocks(text)
+
+    aliases = [b for b in parts if b.startswith(ALIAS_HEADS[lang])]
+    if len(aliases) != 1:
+        findings.append(f'{lang}: expected exactly 1 alias-registration paragraph, found {len(aliases)}')
 
     for bad in spec['banned']:
         if bad in text:

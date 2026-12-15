@@ -26,7 +26,7 @@ WAV ファイルにミックスダウンする。ダイアログでは以下の�
 \begin{itemize}
   \item \textbf{出力パス}：パス欄に直接入力するか、隣の参照ボタンでネイティブの保存ダイアログを開く（欄に書き込むだけで、書き出しは始めない）。ここにショートカットはない。
   \item \textbf{サンプルレート}：\texttt{auto}（プロジェクトの設定に従う）または固定値 \texttt{44100} / \texttt{48000} / \texttt{88200} / \texttt{96000} / \texttt{192000} Hz。固定値はプロジェクトのサンプルレートと一致しなければならず、異なる値を選ぶと \texttt{SampleRateMismatch} で明確に拒否され、ファイルは書き込まれず、無言でリサンプリングされることはない。
-  \item \textbf{ビット深度}：\texttt{16} / \texttt{24} / \texttt{32f}。既定ではプロジェクトのビット深度に従い、アクティブなプロジェクトがない場合のみ \texttt{24} を維持する。この追従はダイアログを開くときの初期値にすぎず、画面に自動スイッチはありません。手でビット深度を選ぶと追従は止まり、別のプロジェクトやプロジェクトのビット深度を変えた後に開き直しても、最後に手で選んだ値のままです（\texttt{crates/yeban-app/src/host/exports\_library.rs:6160}, \texttt{export\_wav\_dialog.slint:1243}）。
+  \item \textbf{ビット深度}：\texttt{16} / \texttt{24} / \texttt{32f}。既定ではプロジェクトのビット深度に従い、アクティブなプロジェクトがない場合のみ \texttt{24} を維持する。この追従はダイアログを開くときの初期値にすぎず、画面に自動スイッチはありません。手でビット深度を選ぶと追従は止まり、別のプロジェクトやプロジェクトのビット深度を変えた後に開き直しても、最後に手で選んだ値のままです（\texttt{crates/yeban-app/src/host/exports\_library.rs:6217-6243}, \texttt{export\_wav\_dialog.slint:30}）。
   \item \textbf{長さ（書き出し長さ）}：秒単位で指定。既定の長さはプロジェクトの可聴末尾に従う。その末尾が 1 時間（3600 秒）を超える場合はエラーも警告もなく静かに 60:00 に切り詰められるため、1 時間を超える作品では長さを明示するか分割して書き出す必要がある。
   \item \textbf{長さ（フレーム単位）}：コマンドラインの \texttt{--wav-frames <n>} でフレーム単位の書き出し長を指定する（正確なフレーム数、そのまま使用し、秒$\times$サンプルレート換算はしない）。\texttt{--wav-seconds} とは排他（どちらか一方のみ指定）。
   \item \textbf{フォールバック長と長さの出所}：プロジェクトに可聴末尾がない場合（空のプロジェクトや完全な無音）、コマンドラインは 8 秒にフォールバックします。レシートは \texttt{secondsSource=}（\texttt{projectEnd} / \texttt{explicit} / \texttt{fallback}）と \texttt{projectEndSeconds=} を出力し、画面のレシートも同じフィールドを使います。
@@ -34,10 +34,10 @@ WAV ファイルにミックスダウンする。ダイアログでは以下の�
   \item \textbf{書き出し範囲}：全曲・ループ区間・選択クリップから選択（既定は全曲）。
   \item \textbf{形式}：五つの明示的な形式ボタン（WAV / BW64 / FLAC / MP3 / OGG）から選択する。
   \item \textbf{ADM データディレクトリ}：BW64 書き出し時に \texttt{axml}/\texttt{bxml}/\texttt{sxml}/\texttt{chna} のうち少なくとも一つを含むディレクトリを指定する（ファイル名がブロック名。無いブロックは書かれず、一つも無い場合やディレクトリが無い場合は明確に拒否される。WAV 選択時は空にする）。
-  \item \textbf{マスターリミッター}：既定ではオフ。オンにすると、レンダリング時にバス上でピークリミッティングを適用しクリッピングを防ぐ。ただし明示的にオフにしておらず事前チェックの真ピークが $-0.1$ dBFS を超えると、リミッターが自動で有効になり再レンダリングされる（レポート項目 \texttt{auto\_limiter\_on}）。本当に無効化するのは explicit-off のみである。
+  \item \textbf{マスターリミッター}：既定ではオフ。オンにすると、レンダリング時にバス上でピークリミッティングを適用しクリッピングを防ぐ。ただし明示的にオフにしておらず事前チェックの真ピークが $-0.1$ dBTP を超えると、リミッターが自動で有効になり再レンダリングされる（レポート項目 \texttt{auto\_limiter\_on}）。本当に無効化するのは explicit-off のみである。
 \end{itemize}
 
-出力ファイルの拡張子によって可逆圧縮や非可逆コーデックも選択できます。WAV に加えて \texttt{.flac}（16/24 ビット可逆 PCM）、\texttt{.mp3}（MPEG-1/2 Layer III、CBR 192 kbps）、\texttt{.ogg}（Ogg Vorbis、quality 4.0）をサポートします。ダイアログには五つの明示的な形式ボタン（WAV / BW64 / FLAC / MP3 / OGG）があり、ウィンドウ幅が狭い場合のトランスポートのオーバーフローポップアップからもオーディオ書き出しおよびステム書き出し\index{ステム書き出し (stems export)}を実行できます。形式と ADM データディレクトリの整合性が必須であり、WAV は ADM ディレクトリを空に、BW64 は指定する必要があり、不整合は 1 バイトも書かずに明確に拒否されます。拡張子だけを変えても BW64 にはなりません。参照ボタンの既定は \texttt{.wav} なので、\texttt{.flac} / \texttt{.mp3} / \texttt{.ogg} はパス欄に手入力し、対応する形式ボタンも押してください。拡張子は形式ボタンと一致しなければならず、不一致は 1 バイトも書く前に明確に拒否されます。プログラムが勝手に名前を変えたり、別の拡張子に別コンテナのバイトを書いたりはしません。TPDF\index{ディザリング / TPDF} ディザ\index{TPDF ディザ (dithering)}は 16/24 ビット整数 PCM（WAV/BW64 のみ。FLAC はディザなし 16/24 ビット量子化）に適用されます。88.2/96/192 kHz は WAV、BW64、FLAC、OGG へ正常に書き出せ、44.1/48 kHz は全形式で使えます。サンプリングレートの選択肢は形式で絞り込まず、非対応の組み合わせは書き出し時に \texttt{SampleRateMismatch} で拒否され、ファイルは書かれません。MP3 は MPEG の 9 種類のサンプリングレートのみ受け付け、リサンプリングは行いません。MCP の \texttt{yeban\_render\_master} は \texttt{wav}、\texttt{rf64}、\texttt{bw64}、\texttt{mp3}、\texttt{ogg}、\texttt{flac} の 6 形式に対応します。 ダイアログのチャンネル選択（\texttt{1} モノラル / \texttt{2} ステレオ）はすべての書き出しコンテナ（WAV / BW64 / FLAC / MP3 / OGG）に適用され、OGG 専用ではありません。
+出力ファイルの拡張子によって可逆圧縮や非可逆コーデックも選択できます。WAV に加えて \texttt{.flac}（16/24 ビット可逆 PCM）、\texttt{.mp3}（MPEG-1/2 Layer III、CBR 192 kbps）、\texttt{.ogg}（Ogg Vorbis、quality 4.0）をサポートします。ダイアログには五つの明示的な形式ボタン（WAV / BW64 / FLAC / MP3 / OGG）があり、ウィンドウ幅が狭い場合のトランスポートのオーバーフローポップアップからもオーディオ書き出しおよびステム書き出し\index{ステム書き出し (stems export)}を実行できます。書き出しダイアログでは形式と ADM データディレクトリの整合性が必須であり、WAV は ADM ディレクトリを空に、BW64 は指定する必要があり、不整合は 1 バイトも書かずに明確に拒否されます。CLI には ADM 入口がなく、\texttt{.bw64} は ADM ブロックなしの BS.2088 を書きます。MCP の \texttt{adm} は省略でき、省略時は \texttt{bw64} も ADM ブロックなしで書かれ、回執の \texttt{admNote} がその旨を明示します。拡張子だけを変えても BW64 にはなりません。参照ボタンの既定は \texttt{.wav} なので、\texttt{.flac} / \texttt{.mp3} / \texttt{.ogg} はパス欄に手入力し、対応する形式ボタンも押してください。拡張子は形式ボタンと一致しなければならず、不一致は 1 バイトも書く前に明確に拒否されます。プログラムが勝手に名前を変えたり、別の拡張子に別コンテナのバイトを書いたりはしません。TPDF\index{ディザリング / TPDF} ディザ\index{TPDF ディザ (dithering)}は 16/24 ビット整数 PCM（WAV/BW64 のみ。FLAC はディザなし 16/24 ビット量子化）に適用されます。88.2/96/192 kHz は WAV、BW64、FLAC、OGG へ正常に書き出せ、44.1/48 kHz は全形式で使えます。サンプリングレートの選択肢は形式で絞り込まず、非対応の組み合わせは書き出し時に \texttt{SampleRateMismatch} で拒否され、ファイルは書かれません。MP3 は MPEG の 9 種類のサンプリングレートのみ受け付け、リサンプリングは行いません。MCP の \texttt{yeban\_render\_master} は \texttt{wav}、\texttt{rf64}、\texttt{bw64}、\texttt{mp3}、\texttt{ogg}、\texttt{flac} の 6 形式に対応します。 ダイアログのチャンネル選択（\texttt{1} モノラル / \texttt{2} ステレオ）はすべての書き出しコンテナ（WAV / BW64 / FLAC / MP3 / OGG）に適用され、OGG 専用ではありません。
 
 三点を確定します。\texttt{normalize} 経路のトゥルーピーク上限は $0.0$ dBTP で、trim 時に浮動小数の丸めを吸収するため $0.01$ dB の余裕を残します。$-1.0$ dBTP に固定されるのは \texttt{targetLufs} か \texttt{masteringClipper} を与えた場合だけで、二つの経路を混同しないでください。\texttt{.bw64} 接尾辞は BW64 ボタンと等価で BS.2088 コンテナを書きます。\texttt{.rf64} は引き続き明確に拒否され、GUI と CLI に RF64 コンテナはなく、強制 RF64 は MCP の形式 \texttt{rf64} でのみ書かれ、通常 WAV は上限超過時に自動で切り替わります。非可逆のサンプルレート拒否は二か所です。MCP はレンダリング前に拒否し、画面はエンコード時に拒否し、どちらもサンプルレートを名指しします。回執のビット深度欄は実際に書いた精度（非可逆ではエンコーダ入力精度のみ）です。画面のビット深度は閉じたドロップダウンで、逐字比較は CLI と MCP の値にだけ働きます。
 
@@ -62,16 +62,7 @@ CLI と MCP のビット深度/チャンネルについてさらに四点。CLI 
 \subsection{形式・ビット深度・ディザ}
 
 \begin{itemize}
-  \item \textbf{形式／コンテナ}: ダイアログには五つの明示的な形式ボタン（WAV / BW64 / FLAC / MP3 / OGG）
-        があります。サフィックスは押した形式ボタンと厳密に一致しなければならず（WAV は
-        \texttt{.wav} / \texttt{.wave}、他の形式はそれぞれ固有のサフィックス）、不一致は
-        1 バイトも書く前に明確に拒否されます。サフィックスがコンテナを代わりに
-        切り替えることはありません。ADM データディレクトリとの整合性が必須です：
-        \textbf{BW64} を選んだ場合は ADM データディレクトリ（\texttt{axml}/\texttt{bxml}/\texttt{sxml}/\texttt{chna} のうち少なくとも一つ）
-        の指定が必須であり、\textbf{WAV} を選んだ場合は ADM データディレクトリを空にする必要があります。
-        不整合な組み合わせは 1 バイトも書かずに明確に拒否されます。
-
-  \item \textbf{形式}：五つの明示的な形式ボタン（WAV / BW64 / FLAC / MP3 / OGG）から選びます。WAV は ADM データディレクトリが空であること、BW64 は入力済みであることが必要で、食い違えば 1 バイトも書く前に明確に拒否されます。コンテナを決めるのは形式ボタンだけです。出力パスの拡張子はボタンと一致しなければならず、一致しない場合はレンダリング前に \texttt{container-suffix-mismatch} として明確に拒否され、1 バイトも書きません。プログラムがファイル名を変えたりボタンを切り替えたりすることはありません。拡張子のないパスにだけ、選んだ形式の標準拡張子を補います。パス欄で拡張子を \texttt{.flac} / \texttt{.mp3} / \texttt{.ogg} に手で変えた場合は、対応する形式ボタンも押す必要があり、押さなければ拒否されます。\texttt{.rf64} には対応するボタンがなく、常に拒否されます。
+  \item \textbf{形式／コンテナ}：ダイアログには五つの明示的な形式ボタン（WAV / BW64 / FLAC / MP3 / OGG）があります。ダイアログでは WAV は ADM データディレクトリが空であること、BW64 は入力済みであることが必要で、食い違えば 1 バイトも書く前に明確に拒否されます。コンテナを決めるのは形式ボタンだけです。出力パスの拡張子はボタンと一致しなければならず（WAV は \texttt{.wav} / \texttt{.wave}）、一致しない場合はレンダリング前に \texttt{container-suffix-mismatch} として明確に拒否され、1 バイトも書きません。プログラムがファイル名を変えたりボタンを切り替えたりすることはありません。拡張子のないパスにだけ、選んだ形式の標準拡張子を補います。パス欄で拡張子を \texttt{.flac} / \texttt{.mp3} / \texttt{.ogg} に手で変えた場合は、対応する形式ボタンも押す必要があり、押さなければ拒否されます。\texttt{.rf64} には対応するボタンがなく、常に拒否されます。
   \item \textbf{ビット深度}: \texttt{16} / \texttt{24} / \texttt{32f}。自動ビット深度では
         プロジェクトのビット深度に従い、
         プロジェクト未読込時のみ \texttt{24} になります。裸の \texttt{32} は拒否されます。
@@ -102,7 +93,7 @@ CLI と MCP のビット深度/チャンネルについてさらに四点。CLI 
 
 GUI とコマンドラインの書き出しではメタデータタグを書かず、カバーアートも埋め込みません（例外は MCP Pcm24 のマスター書き出しで、BEXT チャンクを書きます。本章の BEXT フィールドの節を参照）。書き出しダイアログにタイトル・アーティスト・カバーの入力欄はありません：MP3 に ID3 タグはなく、OGG のコメントは空で、FLAC に Vorbis comment も PICTURE ブロックもなく、WAV に LIST/INFO チャンクもありません。書き出した MP3/FLAC がプレーヤーでタイトルなし・カバーなしに表示されるのは想定どおりの動作で、ファイル破損や隠れた設定ではありません。タグやカバーが必要な場合は、書き出し後に専用のタグ編集ツールで追加してください。
 
-実装の細部が二つあります：OGG comment header の vendor 文字列はエンコーダライブラリ名——ステレオは \texttt{remade\_ffmpeg\_rs}、モノラルは \texttt{remade\_ffmpeg\_rs (rff-codec-vorbis)}——で、ユーザーコメント一覧は空です。FLAC の metadata block は STREAMINFO 一つだけ（最後のブロックとしてマーク）で、他の metadata block はありません。
+実装の細部が二つあります：OGG comment header の vendor 文字列はエンコーダライブラリ名——ステレオは \texttt{remade\_ffmpeg\_rs}、モノラルは \texttt{remade\_ffmpeg\_rs (rff-codec-vorbis)}——で、ユーザーコメント一覧は空です。FLAC の metadata block は STREAMINFO 一つだけ（最後のブロックとしてマーク）で、他の metadata block はありません。 ステレオ経路の vendor は \texttt{rusty\_vorbis} ライブラリが書き込み、モノラル経路は本リポジトリが明示的に書き込みます（\texttt{crates/yeban-render/src/lossy.rs:288}）。
 \subsection{既定のファイル名・対応する拡張子の全体・書き出しメタデータ}
 
 \begin{itemize}
@@ -231,7 +222,7 @@ MIDI 推奨名（MIDI 小節参照） & \texttt{.mid} \\
 
 \subsection{ラウドネス目標・トゥルーピーク上限・マスタリングクリッパー}
 
-\texttt{--export-wav} にこの三つのスイッチを付けることは書き出しスイッチ一式です（名前付きプリセットではありません）（MCP の \texttt{yeban\_render\_master} と同じ定義）。
+\texttt{--export-wav} にこの三つのスイッチを付けることは書き出しスイッチ一式で、名前付きプリセットではありません。名前付きプリセットの選択入口はなく、内部では一つのラウドネスプリセット（\texttt{ExportPreset}）に組み立てて適用します（MCP の \texttt{yeban\_render\_master} と同じ定義）。
 
 \begin{itemize}
   \item \texttt{--limiter}：\texttt{--export-wav} と必須ペア。メインフェーダー後にバスリミッター（既定オフ、33フレーム補償）。重複拒否。
@@ -243,7 +234,7 @@ MIDI 推奨名（MIDI 小節参照） & \texttt{.mid} \\
 注意：ラウドネスプリセット選択入口はなく数値目標のみである。MCP \texttt{yeban\_render\_master} にはピーク正規化 \texttt{normalize}（真偽値、既定 \texttt{false}）もある。\texttt{true} ではまずサンプルピークをフルスケールに拡大し、次にトゥルーピークを測り、$0.0$ dBTP を超えた分を追加 trim でその上限まで戻す（応答 \texttt{data.normalize} が \texttt{truePeakCeilingDbtp} と \texttt{truePeakTrimDb} を示す）。全ゼロ信号は変更しない。\texttt{targetLufs} と同時指定では正規化がラウドネスゲインより先に走る。トゥルーピーク上限は経路で異なる。\texttt{normalize} は $0.0$ dBTP、\texttt{targetLufs}/\texttt{masteringClipper} は $-1.0$ dBTP 固定で MCP に個別パラメータはなく、単独設定は CLI \texttt{--true-peak-ceiling} のみである。
 \end{itemize}
 
-書き出し実測は LRA（ラウドネスレンジ、単位 LU。MCP エンジン読数フィールド \texttt{loudnessRangeLu}）も報告します。1 秒ステップの短期ラウドネス値のうち絶対ゲートと相対ゲート $-20$ LU を通ったものの第 95 百分位と第 10 百分位の差で、音声が 3 秒未満、またはゲートを通る短期値がない場合は \texttt{null} です。クリッピング警告には \texttt{suggestedTrimDb} が付きます。推奨削減量 $=-(\lceil\text{トゥルーピーク dBTP}\times2\rceil/2)$ dB（0.5 dB ステップに切り上げ、トゥルーピークが 0 を超えない場合は 0）で、助言のみでゲインを自動変更しません。\texttt{targetLufs} を与えるとレシートの \texttt{loudness.verdict} は \texttt{pass}/\texttt{fail}/\texttt{unmeasurable}/\texttt{noTarget} のいずれか（許容差 $0.5$ LU。目標なしでは \texttt{noTarget} で読数のみ報告）となり、\texttt{loudness.gainBound} はゲインを決めた制約を示します。\texttt{loudnessTarget}（目標が決定）、\texttt{truePeakCeiling}（トゥルーピーク上限が勝ち目標未達）、\texttt{nothingToDo}（ゲイン 0 dB、変更不要）のいずれかです。
+書き出し実測は LRA（ラウドネスレンジ、単位 LU。MCP エンジン読数フィールド \texttt{loudnessRangeLu}）も報告します。1 秒ステップの短期ラウドネス値のうち絶対ゲートと相対ゲート $-20$ LU を通ったものの第 95 百分位と第 10 百分位の差で、音声が 3 秒未満、またはゲートを通る短期値がない場合は \texttt{null} です。末尾の 1 秒未満の残りはメーターに渡されるだけで短期値を生まないため、最後の 1 秒未満は LRA に寄与しません（積分ラウドネスには寄与します）。クリッピング警告には \texttt{suggestedTrimDb} が付きます。推奨削減量 $=-(\lceil\text{トゥルーピーク dBTP}\times2\rceil/2)$ dB（0.5 dB ステップに切り上げ、トゥルーピークが 0 を超えない場合は 0）で、助言のみでゲインを自動変更しません。\texttt{targetLufs} を与えるとレシートの \texttt{loudness.verdict} は \texttt{pass}/\texttt{fail}/\texttt{unmeasurable}/\texttt{noTarget} のいずれか（許容差 $0.5$ LU。目標なしでは \texttt{noTarget} で読数のみ報告）となり、\texttt{loudness.gainBound} はゲインを決めた制約を示します。\texttt{loudnessTarget}（目標が決定）、\texttt{truePeakCeiling}（トゥルーピーク上限が勝ち目標未達）、\texttt{nothingToDo}（ゲイン 0 dB、変更不要）のいずれかです。
 
 曲全体の概観にある LUFS カーブは小節ごとのモーメンタリー（400 ms）最大値であり、積分カーブでもショートタームカーブでもない。曲の積分ラウドネスとして読んではならない。
 
@@ -257,7 +248,7 @@ MIDI 推奨名（MIDI 小節参照） & \texttt{.mid} \\
 
 バッチの各出力はそれぞれ自分の出力先に書き、どれも「ついで」に書かれるものではありません。レポート行は実際に書いたものを出力ごとに示し、書かなかったものは明示的に報告され、黙って飛ばされることはありません。
 
-窓も MCP セッションも要らない書き出し口が三つあります：\texttt{--export-musicxml <パス>} はプロジェクトを MusicXML（\texttt{.musicxml} テキスト）として、\texttt{--export-lyrics <パス>} は歌詞のタイムラインを LRC（語 + タイムスタンプ）として書き出し、\texttt{--export-song-overview <パス.json>} と \texttt{--export-song-overview-html <パス.html>} は曲全体の概要を JSON と単一ファイル HTML にそれぞれ書き出します。
+窓も MCP セッションも要らない書き出し口が三つあります：\texttt{--export-musicxml <パス>} はプロジェクトを MusicXML（\texttt{.musicxml} テキスト）として、\texttt{--export-lyrics <パス>} は歌詞のタイムラインと配置済み音符の音節を統合して LRC（語 + タイムスタンプ）として書き出し、\texttt{--export-song-overview <パス.json>} と \texttt{--export-song-overview-html <パス.html>} は曲全体の概要を JSON と単一ファイル HTML にそれぞれ書き出します。
 
 \subsection{書き出し中：経過秒数とキャンセル}
 
@@ -390,7 +381,7 @@ GUI でステム書き出しを開始すると、まずフォルダ選択でデ�
 
 \subsection{「完了」だけでなくレシートを確認する}
 
-ステムのレシートは構造化フィールドの集合（outcome/dir/stems/skipped/bytes/manifest とオーディオクリップ数……）であり、人間向けの行は「ステム書き出し完了 · N 件（スキップ M 件） → 出力ディレクトリ」と読める。\texttt{exported-stems:} という接頭辞はコマンドラインのレシートにのみ現れ、GUI のレシートには使われない。トラック単位の「スキップ」数だけでなく、\textbf{オーディオクリップ}単位のレンダリング数／スキップ数にも
+ステムのレシートは構造化フィールドの集合（outcome/dir/stems/skipped/bytes/manifest とオーディオクリップ数……）であり、人間向けの行は「ステム書き出し完了 · N 件（スキップ M 件） → 出力ディレクトリ · マニフェスト stems-manifest.json のパス」と読める。\texttt{exported-stems:} という接頭辞はコマンドラインのレシートにのみ現れ、GUI のレシートには使われない。トラック単位の「スキップ」数だけでなく、\textbf{オーディオクリップ}単位のレンダリング数／スキップ数にも
 注目してほしい。あるステム内のオーディオクリップがすべてスキップされた場合、メッセージは単なる「ステム完了」ではなく
 警告へと格下げされるべきである。「完了」と表示されたときも、レシート内のクリップ数を照合する習慣をつけるとよい。レシートの各 \texttt{stem:} 行には \texttt{path=}・\texttt{fileName=}・\texttt{bytes=} も含まれており、manifest を開かなくても書き出されたファイルを直接照合できる。manifest にはさらに各ステムの \texttt{sha256} と合計 \texttt{bytesTotal} が含まれ、両方の証拠が互いに補完し合う。
 
@@ -523,7 +514,7 @@ MusicXML エクスポートには GUI 入口がありません。コマンドラ
 
 書き出しはここまでです。夜半は組版も印刷もしません。紙の譜面が必要なら、この MusicXML を外部の記譜ソフトに渡してください。
 
-\paragraph{歌詞は MusicXML に書かれない} 音符の \texttt{syllable} も \texttt{phonemes} もファイルに届きません。書き出した \texttt{<note>} に \texttt{<lyric>} 子要素は付かず、歌詞や音素を持つ音符ごとに損失トークン \texttt{note-lyrics-not-exported} を 1 件記録し（\texttt{crates/yeban-midi/src/musicxml\_export.rs:316}）、受領書に件数をまとめます。取り込み側も不完全です。MusicXML の解析は \texttt{<lyric>} を読まず、\texttt{plan.lyrics} は常にゼロ、ノートに \texttt{syllable} も付かないため、譜面の往復では歌詞が黙って失われます（取り込み件数は 0 で、破棄としても報告されません）。
+\paragraph{歌詞は MusicXML に書かれない} 音符の \texttt{syllable} も \texttt{phonemes} もファイルに届きません。書き出した \texttt{<note>} に \texttt{<lyric>} 子要素は付かず、歌詞や音素を持つ音符ごとに損失トークン \texttt{note-lyrics-not-exported} を 1 件記録し（\texttt{crates/yeban-midi/src/musicxml\_export.rs:344}）、受領書に件数をまとめます。取り込み側も不完全です。MusicXML の解析は \texttt{<lyric>} を読まず、\texttt{plan.lyrics} は常にゼロ、ノートに \texttt{syllable} も付かないため、譜面の往復では歌詞が黙って失われます（取り込み件数は 0 で、破棄としても報告されません）。
 
 ギターの運指と弦の指示は読み込まれません。MusicXML の \texttt{technical} 配下の \texttt{fingering}（運指）、\texttt{string}（弦番号）、\texttt{fret}（フレット）と \texttt{staff-tuning}（チューニング）は読み込み時に破棄され、音符の属性にはなりません。破棄された要素はスキップレシートに計上され、MCP の \texttt{ignoredElements}、コマンドラインの \texttt{skippedDetail}、画面の読み込み警告のいずれでも確認できます。MusicXML 書き出しも運指・弦・チューニングを書かないため、読み込みから書き出しへの往復ではこれらの記号は保持されません。音符自体にも運指や弦を注記できず、プロジェクトはそのような情報を保存しません。TAB 専用形式（Guitar Pro など）は読み込めず、楽譜の読み込みは MusicXML と \texttt{.mxl} のみです。
 
@@ -541,7 +532,7 @@ Logic 書き出しでは、夜半側のどの設定でも変えられない時�
 
 ALS 書き出しではセクションは名前と時間だけを持つ Locator になります。セクション色は書き出されず、対応損失表の項目としてだけ現れます。セクション色が Live に残ることは期待せず、Live 側で付け直してください。
 
-\paragraph{ALS のセクションは開始だけを持つ} 各セクションは Locator 1 つになり、\texttt{<Time>} には \texttt{start\_tick} だけが書かれ、\texttt{end\_tick} は書かれません——次のセクションの開始が前のセクションの終わりであり、書き出しはセクションごとに対応損失を 1 件記録します（「未対応: セクション区間の終点 —— Locator は開始のみ、N セクションの \texttt{end\_tick} は未書き出し」、\texttt{crates/yeban-render/src/als.rs:453}）。セクションの色も書かれません。Live の色整数エンコードに対応物がこのリポジトリにないため、色付きセクションごとに損失 1 件となり、Live で開き直すときは次の開始から区間を逆算し、配色を付け直す必要があります。
+\paragraph{ALS のセクションは開始だけを持つ} 各セクションは Locator 1 つになり、\texttt{<Time>} には \texttt{start\_tick} だけが書かれ、\texttt{end\_tick} は書かれません——次のセクションの開始が前のセクションの終わりであり、書き出しはセクションごとに対応損失を 1 件記録します（「未対応: セクション区間の終点 —— Locator は開始のみ、N セクションの \texttt{end\_tick} は未書き出し」、\texttt{crates/yeban-render/src/als.rs:506}）。セクションの色も書かれません。Live の色整数エンコードに対応物がこのリポジトリにないため、色付きセクションごとに損失 1 件となり、Live で開き直すときは次の開始から区間を逆算し、配色を付け直す必要があります。 再生マーカーも ALS には入りません。Locator はセクション開始だけを持ち、再生マーカーごとに 対応損失が 1 件記録されます（「未対応: 再生マーカー tick=N は未書き出し」）。Live にはどれも現れません。
 
 これらの実験的機能を使うには、リポジトリのビルド説明に従って再ビルドしてください。3 つの非既定機能名は次のとおりです。
 \begin{itemize}

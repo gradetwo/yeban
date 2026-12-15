@@ -26,9 +26,9 @@ Yeban はターミナルユーザーインターフェース（TUI）の入口�
 
 \texttt{yeban-tui [プロジェクト.yeban]} で起動する（引数なしではデモプロジェクトが開く）。\texttt{yeban-tui --write-demo <パス>} は内蔵デモプロジェクトを \texttt{.yeban} ファイルに書き出して終了する。\texttt{yeban-tui --help} で使い方とキーの概要が表示され、完全なキーマップ表はその crate の README にある。TUI は GUI とエンジンホスト、プロジェクトの読み書き、ショートカットポリシー表を共有し、表示層だけが異なる。
 
-TUI のクリップボードは GUI と分かれています。クリップと音符にそれぞれ独立したクリップボードがあり（Ctrl+C コピー、Ctrl+V 貼り付け、Ctrl+X カット。フォーカスに応じてクリップグリッドか音符ビューに作用）、クリップの貼り付けは選択トラックの小節カーソル位置に、音符の貼り付けは音符ビュー内のカーソル tick に落ちます。TUI にはオートメーションのクリップボードがなく、GUI のクリップボードとも互通しません。
+TUI のクリップボードは GUI と分かれています。クリップと音符にそれぞれ独立したクリップボードがあり（Ctrl+C コピー、Ctrl+V 貼り付け、Ctrl+X カット。フォーカスに応じてクリップグリッドか音符ビューに作用）、クリップの貼り付けは選択トラックの小節カーソル位置に、音符の貼り付けは音符ビュー内のカーソル tick に落ちます。TUI にはオートメーションのクリップボードがなく、GUI のクリップボードとも互通しません。クリップと音符の2つのスロットは互いに排他ではありません。クリップをコピーしても音符スロットは消えず、音符をコピーしてもクリップスロットは消えず、貼り付けは現在のフォーカスビューで振り分けられます（GUI の3スロット互斥とは異なります）。
 
-TUI の取り消し関連の入口は三つです。\texttt{:history} が履歴の要約（現在のブランチ、コミット数とブランチ数、先頭コミット、取り消せる歩数とやり直せる歩数）を表示し、\texttt{:undo [N]} / \texttt{:redo [N]} が歩数指定で取り消し・やり直しを行い（N 省略時は 1）、vi のノーマルモードでは \texttt{u} が前置カウント付きで取り消します（\texttt{3u} で 3 歩）。\texttt{:undo} / \texttt{:redo} の N は 1..=10000 で、MCP の \texttt{MAX\_STEPS} と同じ上限です。0、負数、非整数、上限超えは用法行を出すだけで拒否し、黙って切り詰めることはしません。未知の動詞は従来どおり「未知のコマンド」を返します（\texttt{crates/yeban-tui/src/app.rs:8223}、\texttt{:2882}、\texttt{:2861}、\texttt{:2871}）。
+TUI の取り消し関連の入口は四つです。\texttt{:history} が履歴の要約（現在のブランチ、コミット数とブランチ数、先頭コミット、取り消せる歩数とやり直せる歩数）を表示し、\texttt{:undo [N]} / \texttt{:redo [N]} が歩数指定で取り消し・やり直しを行い（N 省略時は 1）、vi のノーマルモードでは \texttt{u} が前置カウント付きで取り消します（\texttt{3u} で 3 歩、前置カウント上限 999）、\texttt{Ctrl+R} が 1 歩やり直します。\texttt{:undo} / \texttt{:redo} の N は 1..=10000 で、MCP の \texttt{MAX\_STEPS} と同じ上限です。0、負数、非整数、上限超えは用法行を出すだけで拒否し、黙って切り詰めることはしません。未知の動詞は従来どおり「未知のコマンド」を返します(\texttt{crates/yeban-tui/src/app.rs} \texttt{report\_history\_summary} / \texttt{undo} / \texttt{redo})。
 
 TUI のコマンドモードには \texttt{:quantize [グリッド tick] [強さ] [スウィング]} があります。グリッドは任意の正の整数 tick（既定 240、960 PPQ では 1/16）、強さは 0--100 で既定 100、スウィングは 0--100 で既定 0 です。範囲外の値や余分な引数は用法行を表示するだけで、プロジェクトは変更されません。音符値でグリッドを選ぶ GUI ダイアログと違い、ここでは tick 数を直接指定します。対象範囲にもガードがあります。カーソル位置にクリップがなければ、先にカーソルをクリップへ移すよう促して拒否され、プロジェクト全体に作用することはありません。音符ビューで音符が選択されていればその音符だけ、そうでなければカーソル下のクリップの全音符がクオンタイズされます。MIDI でないクリップや音符のないクリップも拒否されます。
 
@@ -64,7 +64,7 @@ MIDI 学習の入口はデスクトップ GUI の 1 か所だけです。「設�
   \item[\texttt{<パス>.yeban}] 裸のパスは \texttt{--open} と等価です。存在するファイルを指す必要があり、\texttt{--open} と両方を与えると拒否されます。
   \item[\texttt{--export-wav}] フルミックスを書き出す（拡張子により WAV / FLAC / MP3 / OGG / BW64 を選択）。フレーム単位の書き出し長を指定する \texttt{--wav-frames}、並列オフラインレンダリングの同時実行数を制御する \texttt{--render-threads}、およびマスタリング用の \texttt{--loudness-target}、\texttt{--true-peak-ceiling}、\texttt{--mastering-clipper} と組み合わせて使用できる。0.5 LU を超えて外れたターゲットは明示的に失敗しファイルを書かない。ただし True Peak 上限がゲインを制限する場合、ターゲットに達しないのは想定内で、\texttt{bound=TruePeakCeiling} を報告する回執付きで書き出しは成功する。黙って劣化させることはない。
   \item[\texttt{--export-stems <dir>}] MCP ツールと同じバックエンドでステムを並列に書き出す。\texttt{--stems-track-ids}（ULID のリスト）で列挙したトラックだけに絞り、\texttt{--render-threads} で並列数を制御できる。
-  \item[\texttt{--export-lyrics <path.lrc>}] Lyrics timeline を LRC として書き出す（第~\ref{ch:export-sharing}~章参照）。レシートは \texttt{exported-lyrics:} の1行。
+  \item[\texttt{--export-lyrics <path.lrc>}] Lyrics timeline と配置済み音符の音節を統合して LRC として書き出す（第~\ref{ch:export-sharing}~章参照）。レシートは \texttt{exported-lyrics:} の1行。
   \item[\texttt{--apply-ops}] 編集操作ファイルを1つのバッチとしてコミットする。
   \item[\texttt{--import-musicxml <ファイル>}] MusicXML または \texttt{.mxl} 譜面の音符をプロジェクトに読み込みます（落点の規則は書き出し章の「MusicXML 読み込み」を参照）。\texttt{--import-midi} と同様にウィンドウなし経路でのみ受け付けます（ウィンドウ経路でこのスイッチを与えると用法エラーになります）。読み込み自体は実行され \texttt{imported-musicxml:} 回執を出しますが、結果が書き出されるのは \texttt{--save-as} か \texttt{--export-*} と組み合わせたときだけで、そうでなければプロセス終了とともに破棄されます。
   \item[\texttt{--export-musicxml <ファイル>}] 現在のプロジェクトを MusicXML テキストとして書き出す（書き出し章の「MusicXML 書き出し」を参照）。音符のある MIDI トラックごとに1パート、ループは1回目だけ、出力先が既にあれば1バイトも書かずに拒否する。
@@ -98,15 +98,15 @@ MIDI 学習の入口はデスクトップ GUI の 1 か所だけです。「設�
 サンプルプログラムとしてのみ存在します —
 \texttt{cargo run -p yeban-engine --example measure\_latency -- --loopback}（スイッチ七つ、終了コード
 六種、機械可読な \texttt{BENCH} 一行）。但し書きとレッドラインは第~\ref{ch:troubleshooting}~章に
-あります。プラグイン遅延補償は MCP stage 29 経由で camelCase の読みを三つ出します：\texttt{pdcChainCompensationMax}、\texttt{pdcCompensatedNodes}、\texttt{pdcEdgeCompensationMax}、加えて出典マーカー \texttt{pdcSource}。エンジン内部の整列フレーム数 \texttt{pdc\_alignment\_frames} は MCP JSON には入りません。
+あります。プラグイン遅延補償は MCP stage 29 経由で camelCase の読みを九つ出します：\texttt{pdcChainCompensationMax}、\texttt{pdcCompensatedNodes}、\texttt{pdcEdgeCompensationMax}、加えてノード、辺ごと、lane ごとの 3 プールの未武装・切り捨て累計 6 カウンタ \texttt{pdcUnarmedNodes}、\texttt{pdcClampedFrames}、\texttt{pdcEdgeUnarmedEdges}、\texttt{pdcEdgeClampedFrames}、\texttt{lanePdcUnarmedGroups}、\texttt{lanePdcClampedFrames}（通常は常に 0）と出典マーカー \texttt{pdcSource}。エンジン内部の整列フレーム数 \texttt{pdc\_alignment\_frames} は MCP JSON には入りません。
 
 \subsection{バージョン・ライセンス・「バージョン情報」}
 
 バージョンを読めるのはコマンドラインだけです。\texttt{yeban-app --version}（または
 \texttt{-V}）は \texttt{yeban-app} とバージョン文字列を 1 行で出力します。これは短絡
 コマンドで、出力後すぐ終了し、ハンドシェイク行は出しません。文字列には二つの形があり、プラス記号は誤植では
-ありません：nightly ビルドは \texttt{yeban-app 0.0.1+7c3a9f1}（例）のように「バージョン＋
-7 桁のコミット短縮ハッシュ」を出し（パッケージ内の \texttt{BUILD-INFO.txt} にも
+ありません：nightly ビルドは \texttt{yeban-app 0.0.1+g7c3a9f1b2c3d}（例）のように「バージョン＋g＋
+12 桁のコミット短縮ハッシュ」を出し（パッケージ内の \texttt{BUILD-INFO.txt} にも
 同じ短縮ハッシュが記録されます）、正式版はリリースタグと一字一句一致する純粋な
 \texttt{yeban-app 0.0.1} を出します。不具合報告には文字列をそのまま貼ってください。GUI には
 \textbf{「バージョン情報」ダイアログがなく}、メニュー項目もありません。バージョンは
@@ -220,6 +220,8 @@ MCP 呼び出しが失敗すると、\texttt{result.error.code} は下表 21 コ
 \texttt{TRACK\_NOT\_FOUND} & トラックが存在しない。トラック id を確認する。 \\
 \bottomrule
 \end{longtable}
+\paragraph{\texttt{tools/list} のページング} パラメータなしで \texttt{tools/list} を呼ぶと全ツールが一度に返り、応答には \texttt{total}（ツール総数）が含まれます。\texttt{cursor} か \texttt{pageSize} を渡すとページングになります：1 ページ 5 件で、\texttt{pageSize} でページサイズを変更できます（1 から \texttt{total} までの整数）。次のページがある間、応答には \texttt{nextCursor}（\texttt{tools-list:<offset>} の形。そのまま次のページの \texttt{cursor} として返し、自分で組み立てないこと）が含まれます。応答に \texttt{nextCursor} が含まれなくなるまで辿ってください。最初のページだけ読むとツールが 1 ページ分しかないように見えます。総数は \texttt{total} が正です。
+
 \subsection{57 ツール名インデックス}
 $^\dagger$ の付いた 4 ツールには \texttt{yeban\_} 接頭辞がなく（\texttt{compare\_song\_snapshots}、\texttt{get\_song\_overview}、\texttt{svs\_job}、\texttt{synthesize\_singing}）、呼び出し時に接頭辞を付けてはならない。 生成コマンドは表の上のソースコメントにあり、正確な一覧と今後の追加については前小節の委任文が引き続き基準である。
 
@@ -265,6 +267,10 @@ $^\dagger$ の付いた 4 ツールには \texttt{yeban\_} 接頭辞がなく（
 \texttt{yeban\_unfreeze\_track} & \texttt{yeban\_cleanup\_unused\_assets} \\
 \texttt{yeban\_import\_beats} & \\
 \end{longtable}
+\subsection{beat ファイル読み込みの二つの入口}
+
+\texttt{yeban\_import\_beats} だけが入口ではありません：GUI のファイルメニュー「beat テンポマップを読み込む...」も同じ計画経路（\texttt{crates/yeban-model/src/beat\_import.rs} の \texttt{BeatImportProposal::plan\_file}）を通ります。ファイルを選ぶと未承認の \texttt{beat\_import} 提案ができるだけで、テンポマップは提案ドロワーで承認したときに書かれ、取り消せます。壊れたファイル（存在しない、行の形式が不正、タイムスタンプが範囲外）は修復のヒント付きで大声で拒否され、プロジェクトも BPM も一切変わりません。どちらの入口もダウンビートや拍子を導出しません。
+
 
 \subsection{音高校正（OTCP）の MCP 入口}
 
@@ -272,7 +278,7 @@ $^\dagger$ の付いた 4 ツールには \texttt{yeban\_} 接頭辞がなく（
 
 必須パラメータは \texttt{trackId}、\texttt{clipId}（クリッププールのキー）、\texttt{keyRoot}（0--11、C=0。範囲外は \texttt{INVALID\_PARAMETER\_RANGE}、\texttt{crates/yeban-otcp/src/pipeline.rs:43}）、\texttt{scale} です。\texttt{scale} は 8 つの正規名だけを受け付け、各名が音級集合（半音オフセット）を持ちます：major [0,2,4,5,7,9,11]; minor [0,2,3,5,7,8,10]; chromatic all 12; harmonicMinor [0,2,3,5,7,8,11]; dorian [0,2,3,5,7,9,10]; mixolydian [0,2,4,5,7,9,10]; pentatonicMajor [0,2,4,7,9]; pentatonicMinor [0,3,5,7,10]（名前一覧は \texttt{crates/yeban-otcp/src/pipeline.rs:29}、集合は \texttt{crates/yeban-otcp/src/pipeline.rs:60}）。受け付けるのはモノラルのみで、ステレオのクリップは \texttt{otcpStereoUnsupported}、外部 OpenTune に既に結び付いたクリップは \texttt{otcpDoubleCorrection} を返します。
 
-\texttt{mode} には \texttt{snapNotes} / \texttt{regenerate} / \texttt{notesOnly} の 3 つの正規値がありますが（\texttt{crates/yeban-mcp/src/domain/otcp.rs}: \texttt{CORRECT\_PITCH\_MODES}）、v1 が実行するのは \texttt{snapNotes} だけです。後の 2 つは黙って格下げされず、\texttt{INVALID\_PARAMETER\_RANGE} を返します。任意パラメータは \texttt{tuningHz}（A4 基準、既定 440）、\texttt{autoMerge}（既定 false で提案のみ、true ならその場で結合）、\texttt{predictOnly}（処理は回すが予測音符だけを返し納品しない。パラメータ検証だけの \texttt{dryRun} とは別物）、\texttt{noteOps}（OpenTune にそのまま渡す音符操作の一覧）です。失敗は \texttt{RENDER\_FAILED} を返し、元のクリップは変わりません。
+\texttt{mode} には \texttt{snapNotes} / \texttt{regenerate} / \texttt{notesOnly} の 3 つの正規値がありますが（\texttt{crates/yeban-mcp/src/domain/otcp.rs}: \texttt{CORRECT\_PITCH\_MODES}）、v1 が実行するのは \texttt{snapNotes} だけです。後の 2 つは黙って格下げされず、\texttt{INVALID\_PARAMETER\_RANGE} を返します。任意パラメータは \texttt{tuningHz}（A4 基準、既定 440）、\texttt{autoMerge}（既定 false で提案のみ、true ならその場で結合）、\texttt{predictOnly}（処理は回すが予測音符だけを返し納品しない。パラメータ検証だけの \texttt{dryRun} とは別物）、\texttt{noteOps}（OpenTune にそのまま渡す音符操作の一覧）です。失敗は \texttt{RENDER\_FAILED} を返し、元のクリップは変わりません。 任意の環境変数 \texttt{YEBAN\_OPENTUNE\_BIN\_SHA256} で OpenTune バイナリの SHA-256 フィンガープリントを固定できます（64 桁の 16 進数、大文字小文字は不問）。設定すると OpenTune サーバーの起動前に毎回バイナリを検証し、不一致なら \texttt{otcpBinaryHashMismatch} を返して起動を拒否し、値自体が正しい 64 桁 16 進数でなければ \texttt{otcpBinaryHashInvalid} を返します。未設定なら検証しません。
 
 \section{ヘルプトピック対応表}
 

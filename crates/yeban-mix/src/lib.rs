@@ -2331,18 +2331,22 @@ mod gate_projection_tests {
 
     #[test]
     fn builtin_wav_ir_assets_resolve_for_amp_cab_and_convolution() {
-        let mut amp_dev = DeviceDefinition::default();
-        amp_dev.kind = DeviceKind::InternalEffect;
-        amp_dev.ir_asset = Some("ir:cab-4x12-v30".to_owned());
+        let mut amp_dev = DeviceDefinition {
+            kind: DeviceKind::InternalEffect,
+            ir_asset: Some("ir:cab-4x12-v30".to_owned()),
+            ..Default::default()
+        };
         amp_dev.params.push(yeban_model::ParameterValue {
             name: "amp_drive".to_owned(),
             value: 0.65,
             unit: None,
         });
 
-        let mut conv_dev = DeviceDefinition::default();
-        conv_dev.kind = DeviceKind::InternalEffect;
-        conv_dev.ir_asset = Some("ir:plate-vintage".to_owned());
+        let mut conv_dev = DeviceDefinition {
+            kind: DeviceKind::InternalEffect,
+            ir_asset: Some("ir:plate-vintage".to_owned()),
+            ..Default::default()
+        };
         conv_dev.params.push(yeban_model::ParameterValue {
             name: "conv_wet".to_owned(),
             value: 0.35,

@@ -277,6 +277,7 @@ pub fn code_for_model(error: &ModelError) -> ErrorCode {
         | ModelError::SidechainSourceIsBus { .. }
         | ModelError::SidechainDestinationIsMaster { .. }
         | ModelError::SendSourceIsBus { .. }
+        | ModelError::RoutingEdgeKindMismatch { .. }
         | ModelError::TakeGroupEmpty { .. }
         | ModelError::TakeGroupDuplicateTake { .. }
         | ModelError::TakeGroupTakeNotAudio { .. }
@@ -303,6 +304,7 @@ pub fn code_for_model(error: &ModelError) -> ErrorCode {
         | ModelError::TakeGroupBlocksRemoval { .. }
         | ModelError::TakeGroupOnLoopingPlacement { .. }
         | ModelError::RoutingNodeInUse { .. }
+        | ModelError::RoutingEdgeDuplicate { .. }
         | ModelError::SidechainDestinationAlreadyKeyed { .. }
         | ModelError::SceneSlotTrackMismatch { .. }
         | ModelError::AudioClipTransformOnLoopingPlacement { .. } => ErrorCode::Conflict,

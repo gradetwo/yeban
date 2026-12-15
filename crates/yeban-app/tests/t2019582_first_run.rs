@@ -30,8 +30,18 @@ fn fresh_state_file(tag: &str) -> std::path::PathBuf {
     let path =
         std::env::temp_dir().join(format!("yeban-t2019582-{tag}-{}.json", std::process::id()));
     let _ = std::fs::remove_file(&path);
+    // settings 才是帮助状态的事实源：每例给独立 settings 文件，
+    // 否则「已完成」用例先跑会把 finished 写进共享 settings 污染本例（用例顺序不定）。
+    let settings_path = std::env::temp_dir().join(format!(
+        "yeban-t2019582-{tag}-settings-{}.json",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_file(&settings_path);
     // SAFETY: 测试进程内串行使用；环境变量在创建窗口之前设置。
-    unsafe { std::env::set_var("YEBAN_ONBOARDING_FILE", &path) };
+    unsafe {
+        std::env::set_var("YEBAN_ONBOARDING_FILE", &path);
+        std::env::set_var("YEBAN_SETTINGS_PATH", &settings_path);
+    }
     path
 }
 

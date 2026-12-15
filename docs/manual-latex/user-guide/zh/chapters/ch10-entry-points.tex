@@ -24,9 +24,9 @@ AI agent 用的 MCP\index{MCP 工具面} 工具面。它们共用同一套工程
 
 启动时敲 \texttt{yeban-tui [工程文件.yeban]}（无参数打开演示工程）；\texttt{yeban-tui --write-demo <路径>} 把内置演示工程写成 \texttt{.yeban} 文件后退出；\texttt{yeban-tui --help} 显示用法与键位摘要，完整键位表见该 crate 的 README。TUI 与 GUI 共用同一套引擎宿主、工程读写与快捷键策略表，只换呈现层。
 
-TUI 的剪贴板与 GUI 分开：片段与音符各有独立剪贴板（Ctrl+C 复制、Ctrl+V 粘贴、Ctrl+X 剪切，按焦点作用于片段网格或音符视图），片段粘贴落到选中轨的小节光标处，音符粘贴在音符视图内落到光标 tick；TUI 没有自动化剪贴板，且与 GUI 剪贴板不互通。
+TUI 的剪贴板与 GUI 分开：片段与音符各有独立剪贴板（Ctrl+C 复制、Ctrl+V 粘贴、Ctrl+X 剪切，按焦点作用于片段网格或音符视图），片段粘贴落到选中轨的小节光标处，音符粘贴在音符视图内落到光标 tick；TUI 没有自动化剪贴板，且与 GUI 剪贴板不互通。片段与音符两个槽不互斥：复制片段不清音符槽、复制音符不清片段槽，粘贴按当前焦点视图分流（与 GUI 三槽互斥不同）。
 
-TUI 的撤销相关入口有三处：\texttt{:history} 打印历史摘要（当前分支、提交数与分支数、头提交、可撤销步数与可重做步数）；\texttt{:undo [N]} / \texttt{:redo [N]} 按步数撤销与重做（N 省略为 1）；vi 普通模式下 \texttt{u} 带前置计数撤销（\texttt{3u} 撤三步）。\texttt{:undo} / \texttt{:redo} 的 N 取 1..=10000，上限与 MCP 的 \texttt{MAX\_STEPS} 同一口径；0、负数、非整数或超过上限只打印用法行并拒绝，不静默夹取；不认识的动词仍报「未知命令」（\texttt{crates/yeban-tui/src/app.rs:8223}、\texttt{:2882}、\texttt{:2861}、\texttt{:2871}）。
+TUI 的撤销相关入口有四处：\texttt{:history} 打印历史摘要（当前分支、提交数与分支数、头提交、可撤销步数与可重做步数）；\texttt{:undo [N]} / \texttt{:redo [N]} 按步数撤销与重做（N 省略为 1）；vi 普通模式下 \texttt{u} 带前置计数撤销（\texttt{3u} 撤三步，前置计数上限 999）；\texttt{Ctrl+R} 一步重做。\texttt{:undo} / \texttt{:redo} 的 N 取 1..=10000，上限与 MCP 的 \texttt{MAX\_STEPS} 同一口径；0、负数、非整数或超过上限只打印用法行并拒绝，不静默夹取；不认识的动词仍报「未知命令」(\texttt{crates/yeban-tui/src/app.rs} \texttt{report\_history\_summary} / \texttt{undo} / \texttt{redo})。
 
 TUI 命令模式有 \texttt{:quantize [网格 tick] [强度] [摇摆]}：网格是任意正整数 tick（缺省 240，即 960 PPQ 下的 1/16），强度 0--100 缺省 100，摇摆 0--100 缺省 0；参数越界或多给参数只打印用法行、不改工程。与 GUI 对话框按音符值档位选网格不同，这里直接给 tick 数。作用域也有守卫：光标处没有片段时拒绝并提示先把光标移到片段上，不会作用于全工程；在音符视图且有选中音符时只量化选中音符，否则量化光标片段的全部音符；非 MIDI 片段或片段里没有音符同样拒绝。
 
@@ -62,7 +62,7 @@ MIDI 学习的入口只有桌面 GUI 一处：「设置 $\to$ MIDI 输入...」�
   \item[\texttt{<路径>.yeban}] 裸路径等价 \texttt{--open}：须指向已存在文件，与 \texttt{--open} 同给会被拒绝。
   \item[\texttt{--export-wav}] 导出整轨音频（按后缀支持 WAV/FLAC/MP3/OGG/BW64），可配 \texttt{--wav-frames} 指定渲染帧数、\texttt{--render-threads} 控制离线并行渲染线程数，以及 \texttt{--loudness-target}、\texttt{--true-peak-ceiling}、\texttt{--mastering-clipper} 做母带化；目标偏离超过 0.5 LU 时响亮失败且不写文件；若因真实峰值上限压低增益，目标未达属预期结果，导出仍成功并在回执里如实写 \texttt{bound=TruePeakCeiling}——绝不静默降级。
   \item[\texttt{--export-stems <目录>}] 用与 MCP 同一份后端并行导出分轨；可配 \texttt{--stems-track-ids} 只导按 ULID 列出的轨，并可配 \texttt{--render-threads} 控制并发度。
-  \item[\texttt{--export-lyrics <path.lrc>}] 把歌词时间线导出成 LRC（见第~\ref{ch:export-sharing}~章）；回执 \texttt{exported-lyrics:} 一行。
+  \item[\texttt{--export-lyrics <path.lrc>}] 把歌词时间轴与已摆放音符音节汇聚导出成 LRC（见第~\ref{ch:export-sharing}~章）；回执 \texttt{exported-lyrics:} 一行。
   \item[\texttt{--apply-ops}] 把一份编辑操作文件当作一个批次提交。
   \item[\texttt{--import-musicxml <文件>}] 把 MusicXML 或 \texttt{.mxl} 谱面里的音符导入工程（落点规则见导出章「MusicXML 导入」）；与 \texttt{--import-midi} 一样只在无窗口路径可用（窗口路径给出该开关即按用法错误拒绝）；导入照常执行并打印 \texttt{imported-musicxml:} 回执，但结果只有与 \texttt{--save-as} 或某个 \texttt{--export-*} 同用时才写出，否则进程结束即丢弃。
   \item[\texttt{--export-musicxml <文件>}] 把当前工程导出成 MusicXML 文本（详见导出章的「MusicXML 导出」）；每条有音符的 MIDI 轨一个部件，循环只导第一遍，目标已存在即拒绝覆盖、一个字节都不写。
@@ -93,13 +93,13 @@ MIDI 学习的入口只有桌面 GUI 一处：「设置 $\to$ MIDI 输入...」�
 
 \textbf{开发者测量腿与 PDC 读数}：往返延迟的测量腿不进产品界面，只以示例程序存在——
 \texttt{cargo run -p yeban-engine --example measure_latency -- --loopback}（七个开关、六种退出码、
-一行 \texttt{BENCH} 机读输出）；其口径与红线见第~\ref{ch:troubleshooting}~章。内部延迟补偿经 MCP stage 29 暴露三个 camelCase 读数：\texttt{pdcChainCompensationMax}（下游求和式补偿的最大值）、\texttt{pdcCompensatedNodes}（补偿量大于 0 的节点数）、\texttt{pdcEdgeCompensationMax}（单边补偿的最大值），另有来源标记 \texttt{pdcSource}；引擎内部的对齐帧数 \texttt{pdc\_alignment\_frames} 不进 MCP JSON。
+一行 \texttt{BENCH} 机读输出）；其口径与红线见第~\ref{ch:troubleshooting}~章。内部延迟补偿经 MCP stage 29 暴露九个 camelCase 读数：\texttt{pdcChainCompensationMax}（下游求和式补偿的最大值）、\texttt{pdcCompensatedNodes}（补偿量大于 0 的节点数）、\texttt{pdcEdgeCompensationMax}（单边补偿的最大值），以及节点、逐边、逐件三池的未武装与钳制六个累计计数 \texttt{pdcUnarmedNodes}、\texttt{pdcClampedFrames}、\texttt{pdcEdgeUnarmedEdges}、\texttt{pdcEdgeClampedFrames}、\texttt{lanePdcUnarmedGroups}、\texttt{lanePdcClampedFrames}（正常恒为 0），另有来源标记 \texttt{pdcSource}；引擎内部的对齐帧数 \texttt{pdc\_alignment\_frames} 不进 MCP JSON。
 
 \subsection{版本、许可证与「关于」}
 
 命令行是看版本的唯一入口：\texttt{yeban-app --version}（或 \texttt{-V}）打印一行
 \texttt{yeban-app} 加版本串；它是短路命令，出现即打印并退出，不打印握手行。
-版本串两种形状，别把加号后缀当错字：nightly 构建是 \texttt{yeban-app 0.0.1+7c3a9f1}（示例） 这种「版本 + 七位提交短哈希」（后缀与前缀来自同一次构建，包内 \texttt{BUILD-INFO.txt} 也登记同一短哈希），正式版是纯 \texttt{yeban-app 0.0.1}、与 release 标签逐字一致；报障时请把整串贴出。图形界面
+版本串两种形状，别把加号后缀当错字：nightly 构建是 \texttt{yeban-app 0.0.1+g7c3a9f1b2c3d}（示例） 这种「版本 + g + 十二位提交短哈希」（后缀与前缀来自同一次构建，包内 \texttt{BUILD-INFO.txt} 也登记同一短哈希），正式版是纯 \texttt{yeban-app 0.0.1}、与 release 标签逐字一致；报障时请把整串贴出。图形界面
 \textbf{没有}「关于」对话框，菜单里也没有这一项——核对版本请回到命令行。
 
 许可与归属是仓库根目录的三件套，缺一不可：\texttt{LICENSE} 是 GNU GPL 第 3 版正文
@@ -204,6 +204,8 @@ MCP 调用失败时，\texttt{result.error.code} 取下表 21 个码之一（权
 \texttt{TRACK\_NOT\_FOUND} & 音轨不存在；核对音轨 id。 \\
 \bottomrule
 \end{longtable}
+\paragraph{\texttt{tools/list} 分页} 不带参数调用 \texttt{tools/list} 一次返回全部工具，响应带 \texttt{total}（工具总数）。传 \texttt{cursor} 或 \texttt{pageSize} 即进入分页：每页 5 条，\texttt{pageSize} 可改页大小（须为 1 到 \texttt{total} 之间的整数）；还有下一页时响应带 \texttt{nextCursor}（形如 \texttt{tools-list:<offset>}，只应原样回传为下一页的 \texttt{cursor}，不要自行拼造）。按 \texttt{nextCursor} 循环取完，直到响应不再带 \texttt{nextCursor}；只取第一页会误以为工具只有一页那么多，总数以 \texttt{total} 为准。
+
 \subsection{57 个工具名索引}
 下表由脚本自 \path{crates/yeban-mcp/src/tools.rs} 的 \texttt{TOOLS} 注册表（\texttt{tool\_names()}）生成，顺序与注册表一致，工具名原文照录；带 $^\dagger$ 的 4 个工具无 \texttt{yeban\_} 前缀（\texttt{compare\_song\_snapshots}、\texttt{get\_song\_overview}、\texttt{svs\_job}、\texttt{synthesize\_singing}），调用时不得自行加前缀。 生成命令见本表上方源码注释；精确清单与后续增减仍以上一小节的委托句为准。
 
@@ -249,6 +251,10 @@ MCP 调用失败时，\texttt{result.error.code} 取下表 21 个码之一（权
 \texttt{yeban\_unfreeze\_track} & \texttt{yeban\_cleanup\_unused\_assets} \\
 \texttt{yeban\_import\_beats} & \\
 \end{longtable}
+\subsection{beat 文件导入的两条入口}
+
+\texttt{yeban\_import\_beats} 不是唯一入口：GUI 文件菜单的「导入 beat 速度图...」与它走同一条规划路径（\texttt{crates/yeban-model/src/beat\_import.rs} 的 \texttt{BeatImportProposal::plan\_file}），选完文件只建成一条 \texttt{beat\_import} 待审提案，到提案抽屉「采纳」才写速度图、可撤销；坏文件（不存在、行格式坏、时间戳越界）响亮报错并带修复提示，工程与 BPM 一点不动。两条入口都只写速度图，不推导小节首拍与拍号。
+
 
 \subsection{音高校正（OTCP）的 MCP 入口}
 
@@ -256,7 +262,7 @@ MCP 调用失败时，\texttt{result.error.code} 取下表 21 个码之一（权
 
 必填参数 \texttt{trackId}、\texttt{clipId}（片段池键）、\texttt{keyRoot}（0--11，C=0；越界报 \texttt{INVALID\_PARAMETER\_RANGE}，\texttt{crates/yeban-otcp/src/pipeline.rs:43}）、\texttt{scale}。\texttt{scale} 只认八个规范名，每个名对应一套音级集合（半音偏移）：major [0,2,4,5,7,9,11]; minor [0,2,3,5,7,8,10]; chromatic all 12; harmonicMinor [0,2,3,5,7,8,11]; dorian [0,2,3,5,7,9,10]; mixolydian [0,2,4,5,7,9,10]; pentatonicMajor [0,2,4,7,9]; pentatonicMinor [0,3,5,7,10]（名单在 \texttt{crates/yeban-otcp/src/pipeline.rs:29}，集合在 \texttt{crates/yeban-otcp/src/pipeline.rs:60}）。单声道才受理：立体声片段报 \texttt{otcpStereoUnsupported}；片段已挂外部 OpenTune 绑定报 \texttt{otcpDoubleCorrection}。
 
-\texttt{mode} 有三个合法值 \texttt{snapNotes} / \texttt{regenerate} / \texttt{notesOnly}（\texttt{crates/yeban-mcp/src/domain/otcp.rs}: \texttt{CORRECT\_PITCH\_MODES}），但 v1 只执行 \texttt{snapNotes}：给后两个不会降级执行，直接报 \texttt{INVALID\_PARAMETER\_RANGE}。可选参数：\texttt{tuningHz}（A4 参考频率，缺省 440）、\texttt{autoMerge}（缺省 false，只出提案；true 当场合并）、\texttt{predictOnly}（真跑一遍但只返预测音符、不交付，与只校验参数的 \texttt{dryRun} 不同）、\texttt{noteOps}（原样透传给 OpenTune 的音符操作列表）。失败报 \texttt{RENDER\_FAILED} 且不改源片段。
+\texttt{mode} 有三个合法值 \texttt{snapNotes} / \texttt{regenerate} / \texttt{notesOnly}（\texttt{crates/yeban-mcp/src/domain/otcp.rs}: \texttt{CORRECT\_PITCH\_MODES}），但 v1 只执行 \texttt{snapNotes}：给后两个不会降级执行，直接报 \texttt{INVALID\_PARAMETER\_RANGE}。可选参数：\texttt{tuningHz}（A4 参考频率，缺省 440）、\texttt{autoMerge}（缺省 false，只出提案；true 当场合并）、\texttt{predictOnly}（真跑一遍但只返预测音符、不交付，与只校验参数的 \texttt{dryRun} 不同）、\texttt{noteOps}（原样透传给 OpenTune 的音符操作列表）。失败报 \texttt{RENDER\_FAILED} 且不改源片段。 可选环境变量 \texttt{YEBAN\_OPENTUNE\_BIN\_SHA256} 可固定 OpenTune 二进制的 SHA-256 指纹（64 位十六进制，大小写不敏感）：设定后每次启动 OpenTune 服务端前先校验二进制，指纹不符报 \texttt{otcpBinaryHashMismatch} 并拒绝启动，值本身不是合法 64 位十六进制报 \texttt{otcpBinaryHashInvalid}；不设定则不校验。
 
 \section{帮助主题映射}
 
