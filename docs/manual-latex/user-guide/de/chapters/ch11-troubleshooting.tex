@@ -477,10 +477,12 @@ Reproduzieren Sie „kein Ton“: Schalten Sie eine Spur stumm und wieder hörba
 
 \section{Index der Umgebungsvariablen}
 
-Die Tabelle listet die 46 \texttt{YEBAN\_*}-Variablen für Nutzer und Betrieb, eine pro Zeile: Name, Kurzzweck und das Kapitel der Registrierung. Die 18 internen Test- und Build-Variablen (Build-Kennung, Test-Injektionsschalter, Mess- und Nachweis-Hooks) bleiben draußen, damit Entwicklungsregler nicht für Nutzereinstellungen gehalten werden; darunter ist \texttt{YEBAN\_ALLOW\_UI\_INJECT=1} das zweite Schloss von \texttt{--ui-test-mode} (ohne es bricht der Testmodus mit Fehler ab und öffnet die \texttt{ui/dispatch\_*}-Familie nie), und \texttt{YEBAN\_DEBUG\_TOOLS} muss \texttt{1} oder \texttt{true} sein, damit die Debug-Werkzeuge erscheinen --- beide sind als Test-/Debug-Fläche registriert, nicht als gewöhnliche Nutzereinstellung. Die Tabelle wird per Skript gegen den Fließtext geprüft: Es extrahiert jeden \texttt{YEBAN\_*}-Namen aus den Kapiteln und vergleicht Zeile für Zeile; jede fehlende oder überzählige Zeile lässt es scheitern, damit nie zwei Listen von Hand gepflegt werden.
+Die Tabelle listet die 48 \texttt{YEBAN\_*}-Variablen für Nutzer und Betrieb, eine pro Zeile: Name, Kurzzweck und das Kapitel der Registrierung. Die 18 internen Test- und Build-Variablen (Build-Kennung, Test-Injektionsschalter, Mess- und Nachweis-Hooks) bleiben draußen, damit Entwicklungsregler nicht für Nutzereinstellungen gehalten werden; darunter ist \texttt{YEBAN\_ALLOW\_UI\_INJECT=1} das zweite Schloss von \texttt{--ui-test-mode} (ohne es bricht der Testmodus mit Fehler ab und öffnet die \texttt{ui/dispatch\_*}-Familie nie), und \texttt{YEBAN\_DEBUG\_TOOLS} muss \texttt{1} oder \texttt{true} sein, damit die Debug-Werkzeuge erscheinen --- beide sind als Test-/Debug-Fläche registriert, nicht als gewöhnliche Nutzereinstellung. Die Tabelle wird per Skript gegen den Fließtext geprüft: Es extrahiert jeden \texttt{YEBAN\_*}-Namen aus den Kapiteln und vergleicht Zeile für Zeile; jede fehlende oder überzählige Zeile lässt es scheitern, damit nie zwei Listen von Hand gepflegt werden.
+
+Zwei Variablen steuern das UI-Timing-Protokoll; vor dem Start exportieren, Änderungen wirken erst nach Neustart: \texttt{YEBAN\_UI\_TIMING} ist der Abtastschalter, standardmäßig an, aus bei \texttt{0}, \texttt{off}, \texttt{false} oder \texttt{no}, an bei jedem anderen Wert; ein nicht leeres \texttt{YEBAN\_UI\_LATENCY\_LOG} legt den Pfad der Protokolldatei fest, nicht gesetzt oder leer schreibt nach \texttt{yeban/ui-latency.log} im Datenverzeichnis. Das Protokoll rotiert begrenzt: Die aktive Datei rotiert bei 8 MiB, vier Archive bleiben, insgesamt etwa 40 MiB, es wächst also nie unbegrenzt.
 
 \begin{longtable}{@{}p{6.6cm}p{6.0cm}p{2.2cm}@{}}
-\caption{Umgebungsvariablen für Nutzer und Betrieb (46)}\label{tab:ch11-env-index}\\
+\caption{Umgebungsvariablen für Nutzer und Betrieb (48)}\label{tab:ch11-env-index}\\
 \toprule
 Variable & Kurzzweck & Registriert in \\
 \midrule
@@ -527,8 +529,10 @@ Variable & Kurzzweck & Registriert in \\
 \texttt{YEBAN\_MCP\_EXPORT\_ROOT} & MCP-Export-Sandbox-Wurzel & \ref{ch:entry-points} \\
 \texttt{YEBAN\_UI\_EXPORT\_WAV\_PATH} & WAV-Exportpfad der Oberfläche & \ref{ch:export-sharing} \\
 \texttt{YEBAN\_UI\_IMPORT\_MUSICXML\_PATH} & MusicXML-Importpfad der Oberfläche & \ref{ch:export-sharing} \\
+\texttt{YEBAN\_UI\_LATENCY\_LOG} & Pfad des UI-Timing-Protokolls & \ref{ch:troubleshooting} \\
 \texttt{YEBAN\_UI\_RECORD\_WAV\_PATH} & WAV-Aufnahmepfad der Oberfläche & \ref{ch:recording-audio} \\
 \texttt{YEBAN\_UI\_RECORD\_SECONDS} & Aufnahmedauer (Sekunden, Standard 8) & \ref{ch:recording-audio} \\
+\texttt{YEBAN\_UI\_TIMING} & Abtastschalter für UI-Timing & \ref{ch:troubleshooting} \\
 \texttt{YEBAN\_OPENTUNE\_BIN\_SHA256} & OpenTune-Binary-Fingerabdruck & \ref{ch:tracks-clips} \\
 \texttt{YEBAN\_TRACK\_SLOTS} & Stimmen-Slots (Standard 1024) & \ref{ch:tracks-clips} \\
 \texttt{YEBAN\_WAVEFORM\_CACHE\_DIR} & Waveform-Cache-Verzeichnis & \ref{ch:tracks-clips} \\

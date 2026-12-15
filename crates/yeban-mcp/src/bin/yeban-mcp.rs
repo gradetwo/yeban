@@ -193,7 +193,14 @@ fn execute(config: &Config) -> Result<(), Failure> {
                 .map_err(|error| Failure::runtime(error.to_string()))?
                 .0
         }
-        HttpStartup::Disabled => BearerToken::generate().token,
+        // 熵源失败走 Failure 回报，不 panic（T-FIX-2019682 F5）。
+        HttpStartup::Disabled => {
+            BearerToken::try_generate()
+                .map_err(|error| {
+                    Failure::runtime(format!("session token generation failed: {error}"))
+                })?
+                .token
+        }
     };
 
     let mut dispatcher = Dispatcher::new(token, granted, mode);

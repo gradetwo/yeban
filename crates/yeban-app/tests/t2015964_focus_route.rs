@@ -87,20 +87,21 @@ fn browser_search_does_not_trap_toggle_escape_or_canvas_focus() {
         "搜索框仍必须能正常输入"
     );
 
-    // 搜索框聚焦时按同键：关闭浏览器，而不是把 b 写进搜索词。
+    // 搜索框聚焦时按同键：全局命令被吞掉（T-FIX-2019625 F6 策略表口径），
+    // 浏览器保持打开、既不执行也不把 b 写进搜索词。关闭走 Esc。
     chord(&port, 'b');
     assert!(
-        !port.ui().get_show_left_inspector(),
-        "搜索框聚焦时 Ctrl+Shift+B 必须关闭浏览器"
+        port.ui().get_show_left_inspector(),
+        "搜索框聚焦时 Ctrl+Shift+B 必须被 ConsumedByIme 吞掉，不得关闭浏览器"
     );
     assert_eq!(
         port.ui().get_sidebar_search().as_str(),
         "909",
-        "关闭快捷键不得污染搜索词"
+        "被吞掉的全局命令不得污染搜索词"
     );
 
-    // 再开、再点搜索、按 Esc：关闭并还焦点。
-    chord(&port, 'b');
+    // 再点搜索、按 Esc：关闭并还焦点。
+    click(&port, "browser-search-input");
     assert!(port.ui().get_show_left_inspector());
     let _ = port.refresh_tree(None).expect("二次打开的控件树");
     click(&port, "browser-search-input");

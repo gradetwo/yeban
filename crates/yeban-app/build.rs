@@ -47,6 +47,15 @@ fn main() {
         .expect("slint_build::compile_with_config(ui/app.slint) 失败");
 
     println!("cargo:rustc-env=SLINT_EMIT_DEBUG_INFO=1");
+
+    // T-FIX-2019575：Windows 主线程默认栈预留 1 MiB，构造 Slint 控件树会溢出
+    // （headless-idle 已用 64 MiB 工作线程绕开，GUI 主线程没有）。GUI 子系统
+    // 下这个溢出会直接让进程启动即崩，故给 MSVC 链接器 16 MiB 栈预留。
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows")
+        && std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc")
+    {
+        println!("cargo:rustc-link-arg=/STACK:16777216");
+    }
 }
 
 /// Windows：把 `resources/windows/yeban.ico`（官方夜半 Logo 本体导出的多尺寸

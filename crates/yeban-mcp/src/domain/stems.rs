@@ -1263,6 +1263,19 @@ type WaveStemResult = (
     Result<render::RenderArtifact, Fault>,
 );
 
+/// 并行分轨 worker panic 的 render fault 形态（T-FIX-2019682 F4）：
+/// join 失败映射为与普通渲染失败同形的 `Fault`，不二次 panic。
+fn stem_worker_panicked_fault(track_id: EntityId, name: &str) -> Fault {
+    Fault::render_failed(
+        format!("分轨渲染 worker 异常退出（轨 {name}），该轨未渲染"),
+        json!({
+            "reason": "stemWorkerPanicked",
+            "trackId": track_id.to_canonical_string(),
+            "trackName": name,
+        }),
+    )
+}
+
 /// 分轨导出主流程。9 个参数均为调用点直传的独立输入（工程、请求、写盘、取消、进度）；
 /// 拆包会多一层无收益的转发，故此处保留原签名。
 #[allow(clippy::too_many_arguments)]
@@ -1668,23 +1681,34 @@ fn export_with_sink(
         } else {
             let render_ref = &render_single_stem;
             std::thread::scope(|scope| {
+                // 元数据在 spawn 前留一份：worker panic 时 join 拿不到返回值，
+                // 靠这份元数据把失败映射回对应轨的 render fault（T-FIX-2019682 F4）。
                 let handles: Vec<_> = wave
                     .into_iter()
                     .map(|(position, track_id, name, file_name, path, kind)| {
-                        scope.spawn(move || {
+                        let meta = (position, track_id, name.clone(), file_name.clone());
+                        let handle = scope.spawn(move || {
                             let rendered =
                                 render_ref(position, track_id, name.clone(), path, &kind);
                             (position, track_id, name, file_name, rendered)
-                        })
+                        });
+                        (meta, handle)
                     })
                     .collect();
                 handles
                     .into_iter()
-                    .map(|handle| {
-                        handle
-                            .join()
-                            .unwrap_or_else(|_| panic!("stems parallel render worker panicked"))
-                    })
+                    .map(
+                        |((position, track_id, name, file_name), handle)| match handle.join() {
+                            Ok(result) => result,
+                            Err(_) => (
+                                position,
+                                track_id,
+                                name.clone(),
+                                file_name,
+                                Err(stem_worker_panicked_fault(track_id, &name)),
+                            ),
+                        },
+                    )
                     .collect()
             })
         };
@@ -2409,5 +2433,27 @@ mod regression_tests {
             .expect("conflictingPaths is an array");
         assert_eq!(paths.len(), 3, "all conflicting targets must be reported");
         assert_eq!(paths[2], third.display().to_string());
+    }
+
+    /// T-FIX-2019682 F4：worker panic 映射为 render fault，不二次 panic。
+    #[test]
+    fn worker_panic_maps_to_render_fault() {
+        let track_id = EntityId::new();
+        let fault = stem_worker_panicked_fault(track_id, "Kick");
+        assert!(!fault.is_render_cancelled());
+        let Fault::Domain {
+            code,
+            message,
+            data,
+        } = fault
+        else {
+            panic!("expected a domain render fault");
+        };
+        assert_eq!(code, ErrorCode::RenderFailed);
+        assert!(message.contains("Kick"), "{message}");
+        let data = data.expect("worker panic fault carries structured data");
+        assert_eq!(data["reason"], "stemWorkerPanicked");
+        assert_eq!(data["trackId"], track_id.to_canonical_string());
+        assert_eq!(data["trackName"], "Kick");
     }
 }

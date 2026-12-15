@@ -432,3 +432,20 @@ yeban/
 
 "推之前先看队列"那一侧的纪律见 §5「推 main 的纪律」；本节只讲并发组怎么算。
 
+
+## 错误类型约定（T-FIX-2019691 登记，审计 R1711-1）
+
+1. **库层用类型化错误**：已登记 thiserror 的 crate（decode/engine/mcp/model/sfz/theory/ui-mcp）
+   新错误类型默认 `#[derive(thiserror::Error)]`；手写 `Display`/`Error` 只在 derive
+   表达不了时用（例：公开字段名为 `source` 与 thiserror 的错误源推断冲突、私有
+   Display-only 类型），且必须在类型处注释理由。
+2. **维持无 anyhow**：全仓不引入 anyhow 或第二条依赖轨；thiserror 只走根
+   `Cargo.toml` 的 workspace 登记，crate 内写点号式 `thiserror.workspace = true`。
+3. **二进制边缘**可用 `Box<dyn Error>` 或自有枚举（现状 tui 边缘 3 处）；库层公开
+   签名不许用它冒充类型化错误。
+4. **手写轨 crate**（app/render/midi/ui-test-port/dsp 的手写 `Display`+`Error`）
+   是存量约定，不批量迁移；新代码在这些 crate 内沿用手写轨并保持文案/`source()` 等价。
+5. **新代码跨 crate 公开签名禁新增** `Result<_, String>` / `Result<_, &'static str>`
+   裸错误；存量 String 错误按小批收敛（同域、调用方少优先），不一单全改。
+6. `message()` 出口与裸枚举（无 `Error` impl）是 UI/协议/RT 例外：新用时须注释
+   为何不进类型化错误面。

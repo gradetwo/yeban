@@ -476,10 +476,12 @@ Reproduza o ``sem som'': silencie uma faixa e depois remova o mudo, alterne o by
 
 \section{Índice de variáveis de ambiente}
 
-A tabela lista as 46 variáveis \texttt{YEBAN\_*} de usuário e operação, uma por linha: nome, propósito em uma linha e capítulo onde está registrada. As 18 variáveis internas/de teste/compilação (identidade de compilação, chaves de injeção de teste, ganchos de medição e evidência) ficam fora, para não confundir botões de desenvolvimento com ajustes do usuário; entre elas \texttt{YEBAN\_ALLOW\_UI\_INJECT=1} é a segunda trava de \texttt{--ui-test-mode} (sem ela o modo de teste sai com erro e nunca abre a família \texttt{ui/dispatch\_*}) e \texttt{YEBAN\_DEBUG\_TOOLS} precisa valer \texttt{1} ou \texttt{true} para mostrar as ferramentas de depuração --- ambas são registradas como face de teste/depuração, não como ajuste comum. A tabela é conferida contra o corpo por um script que extrai cada nome \texttt{YEBAN\_*} dos capítulos e compara linha a linha, falhando em qualquer entrada faltante ou sobrando, de modo que as duas listas nunca são mantidas à mão.
+A tabela lista as 48 variáveis \texttt{YEBAN\_*} de usuário e operação, uma por linha: nome, propósito em uma linha e capítulo onde está registrada. As 18 variáveis internas/de teste/compilação (identidade de compilação, chaves de injeção de teste, ganchos de medição e evidência) ficam fora, para não confundir botões de desenvolvimento com ajustes do usuário; entre elas \texttt{YEBAN\_ALLOW\_UI\_INJECT=1} é a segunda trava de \texttt{--ui-test-mode} (sem ela o modo de teste sai com erro e nunca abre a família \texttt{ui/dispatch\_*}) e \texttt{YEBAN\_DEBUG\_TOOLS} precisa valer \texttt{1} ou \texttt{true} para mostrar as ferramentas de depuração --- ambas são registradas como face de teste/depuração, não como ajuste comum. A tabela é conferida contra o corpo por um script que extrai cada nome \texttt{YEBAN\_*} dos capítulos e compara linha a linha, falhando em qualquer entrada faltante ou sobrando, de modo que as duas listas nunca são mantidas à mão.
+
+Duas variáveis controlam o registro de tempos da interface; exporte-as antes de iniciar e reinicie para as mudanças valerem: \texttt{YEBAN\_UI\_TIMING} é a chave de amostragem, ligada por padrão, desligada com \texttt{0}, \texttt{off}, \texttt{false} ou \texttt{no} e ligada com qualquer outro valor; um \texttt{YEBAN\_UI\_LATENCY\_LOG} não vazio define o caminho do arquivo de registro, e sem definir ou vazio escreve em \texttt{yeban/ui-latency.log} sob o diretório de dados. O registro gira com limite: o arquivo ativo gira aos 8 MiB e quatro arquivos são mantidos, cerca de 40 MiB no total, então nunca cresce sem limite.
 
 \begin{longtable}{@{}p{6.6cm}p{6.0cm}p{2.2cm}@{}}
-\caption{Variáveis de ambiente de usuário e operação (46)}\label{tab:ch11-env-index}\\
+\caption{Variáveis de ambiente de usuário e operação (48)}\label{tab:ch11-env-index}\\
 \toprule
 Variável & Propósito em uma linha & Capítulo \\
 \midrule
@@ -526,8 +528,10 @@ Variável & Propósito em uma linha & Capítulo \\
 \texttt{YEBAN\_MCP\_EXPORT\_ROOT} & raiz da caixa de areia de exportação MCP & \ref{ch:entry-points} \\
 \texttt{YEBAN\_UI\_EXPORT\_WAV\_PATH} & caminho de exportação WAV da interface & \ref{ch:export-sharing} \\
 \texttt{YEBAN\_UI\_IMPORT\_MUSICXML\_PATH} & caminho de importação MusicXML da interface & \ref{ch:export-sharing} \\
+\texttt{YEBAN\_UI\_LATENCY\_LOG} & caminho do registro de tempos da interface & \ref{ch:troubleshooting} \\
 \texttt{YEBAN\_UI\_RECORD\_WAV\_PATH} & caminho WAV de gravação da interface & \ref{ch:recording-audio} \\
 \texttt{YEBAN\_UI\_RECORD\_SECONDS} & duração da gravação (segundos, 8 por padrão) & \ref{ch:recording-audio} \\
+\texttt{YEBAN\_UI\_TIMING} & chave de amostragem de tempos da interface & \ref{ch:troubleshooting} \\
 \texttt{YEBAN\_OPENTUNE\_BIN\_SHA256} & impressão do binário OpenTune & \ref{ch:tracks-clips} \\
 \texttt{YEBAN\_TRACK\_SLOTS} & slots de vozes (1024 por padrão) & \ref{ch:tracks-clips} \\
 \texttt{YEBAN\_WAVEFORM\_CACHE\_DIR} & diretório de cache de formas de onda & \ref{ch:tracks-clips} \\

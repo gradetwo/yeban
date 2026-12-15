@@ -113,14 +113,6 @@ pub fn missing_track_ref() -> Fault {
     )
 }
 
-/// 至少给一个片段引用时用的缺参错误。
-#[must_use]
-pub fn missing_clip_ref() -> Fault {
-    Fault::invalid_param_msg(
-        "缺少片段寻址：`clipId` / `clipName` 至少给一个（按 ULID、按名二选一）",
-    )
-}
-
 /// 合并同一实体的多路引用：全缺 ⇒ `None`；一路 ⇒ 它；多路一致 ⇒ 它（回显取走了
 fn combine(
     kind: &str,

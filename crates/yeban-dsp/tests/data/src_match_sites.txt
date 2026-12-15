@@ -37,7 +37,6 @@ src/drums/mod.rs|2184|variable|&kit.snare.tone_ratio|variable_needle|needle 非�
 src/drums/mod.rs|2197|variable|&kit.clap.burst_spacing_s|variable_needle|needle 非字面量：本表只分类，⛔ 不判孪生点
 src/drums/mod.rs|2209|variable|&kit.tom.tune_hz|variable_needle|needle 非字面量：本表只分类，⛔ 不判孪生点
 src/drums/mod.rs|2212|variable|&kit.crash.decay_s|variable_needle|needle 非字面量：本表只分类，⛔ 不判孪生点
-src/drums/mod.rs|2534|variable||index| machine.debug_slot(*index|variable_needle|needle 非字面量：本表只分类，⛔ 不判孪生点
 src/drums/mod.rs|2806|variable||index| whole[*index].to_bits(|variable_needle|needle 非字面量：本表只分类，⛔ 不判孪生点
 src/gate.rs|236|variable|&sr|variable_needle|needle 非字面量：本表只分类，⛔ 不判孪生点
 src/meter.rs|1612|variable|&worst_gain|variable_needle|needle 非字面量：本表只分类，⛔ 不判孪生点

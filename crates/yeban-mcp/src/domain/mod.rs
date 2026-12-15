@@ -23,7 +23,7 @@ pub mod import_musicxml;
 pub mod lock;
 pub mod macros;
 pub mod midi_input;
-pub mod name_refs;
+mod name_refs;
 pub mod notes;
 pub mod otcp;
 pub mod phase_align_auto;
@@ -256,15 +256,9 @@ impl Domain {
     }
 
     /// 装入打开时从容器读到的内嵌用户预制（逐条解析并校验；坏条目 ⇒ 响亮拒绝打开）。
-    pub fn set_embedded_presets(&mut self, entries: &[(String, Vec<u8>)]) -> Result<(), Fault> {
+    fn set_embedded_presets(&mut self, entries: &[(String, Vec<u8>)]) -> Result<(), Fault> {
         self.embedded_presets = preset::parse_embedded_presets(entries)?;
         Ok(())
-    }
-
-    /// 会话内已装载的 SFZ 乐器数。
-    #[must_use]
-    pub fn sfz_instrument_count(&self) -> usize {
-        self.sfz_instruments.len()
     }
 
     /// 按 `instrumentId` 取一份已装载的 SFZ（只读；`yeban_render_sfz_wav` 的唯一来源）。
@@ -275,13 +269,13 @@ impl Domain {
 
     /// 已装载的 `instrumentId`（升序）。
     #[must_use]
-    pub fn sfz_instrument_ids(&self) -> Vec<u64> {
+    fn sfz_instrument_ids(&self) -> Vec<u64> {
         self.sfz_instruments.keys().copied().collect()
     }
 
     /// 按**内容摘要**找一份已装载的 SFZ（内容寻址：同一份文本只登记一次）。
     #[must_use]
-    pub fn sfz_instrument_by_digest(&self, digest: &str) -> Option<&sfz::SfzLoad> {
+    fn sfz_instrument_by_digest(&self, digest: &str) -> Option<&sfz::SfzLoad> {
         self.sfz_instruments
             .values()
             .find(|instrument| instrument.digest == digest)
@@ -295,13 +289,13 @@ impl Domain {
 
     /// 按 sessionId 取一份已绑定的 ARA 会话（只读；`yeban_ara_query` /
     #[must_use]
-    pub fn ara_session(&self, id: &str) -> Option<&AraSession> {
+    fn ara_session(&self, id: &str) -> Option<&AraSession> {
         self.ara_sessions.get(id)
     }
 
     /// 已绑定的 ARA sessionId（升序）。
     #[must_use]
-    pub fn ara_session_ids(&self) -> Vec<String> {
+    fn ara_session_ids(&self) -> Vec<String> {
         self.ara_sessions.keys().cloned().collect()
     }
 
@@ -401,7 +395,7 @@ impl Domain {
 
     /// 尚未被宿主取走的请求条数（`dryRun` 预览与判据读它）。
     #[must_use]
-    pub fn pending_scene_launch_count(&self) -> usize {
+    fn pending_scene_launch_count(&self) -> usize {
         self.pending_scene_launches.len()
     }
 
@@ -456,16 +450,6 @@ impl Domain {
     /// 线 H 共享总览缓存的句柄（只供 `plan_song_overview` 在只读规划里用：
     pub(crate) fn song_overview_cache(&self) -> &Mutex<song_overview::SharedOverviewCache> {
         &self.song_overview_cache
-    }
-
-    /// 共享总览缓存的（命中，未命中）计数（判据与诊断用：重复调用不重算
-    #[must_use]
-    pub fn song_overview_cache_stats(&self) -> (u64, u64) {
-        let cache = self
-            .song_overview_cache
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        (cache.hits(), cache.misses())
     }
 
     /// 宿主注入的两轨相位测量 provider（`None` = 未注入）。
@@ -547,7 +531,7 @@ impl Domain {
 
     /// 当前活跃工程是否是 MCP 自动物化的临时样本副本（`sample`-only 打开）。
     #[must_use]
-    pub fn is_ephemeral_sample_copy(&self) -> bool {
+    fn is_ephemeral_sample_copy(&self) -> bool {
         self.active
             .as_ref()
             .is_some_and(|active| active.ephemeral_sample_copy)
@@ -608,15 +592,6 @@ impl Domain {
     #[must_use]
     pub fn graph_arc(&self) -> Arc<CommitGraph> {
         self.graph.snapshot()
-    }
-
-    /// 主分支头。
-    #[must_use]
-    pub fn main_head(&self) -> Option<EntityId> {
-        self.graph
-            .branches
-            .get(MAIN_BRANCH)
-            .map(|branch| branch.head)
     }
 
     /// **活跃**分支头（撤销之后继续编辑会派生匿名分支，因此活跃头可能不在 `main` 上）。
@@ -685,7 +660,7 @@ impl Domain {
 
     /// 当前未合并提案集的**段摘要**：有段时是段字节的 SHA-256，无段
     #[must_use]
-    pub fn proposals_segment_digest(&self) -> String {
+    fn proposals_segment_digest(&self) -> String {
         match self.proposals_segment() {
             Ok(Some(bytes)) => store::digest_of(&bytes),
             Ok(None) => store::digest_of(&[]),
@@ -728,7 +703,7 @@ impl Domain {
 
     /// 会话 CAS 池的**所有权快照**（异步渲染线程用；线程不能借 `Domain`）。
     #[must_use]
-    pub fn asset_snapshot(&self) -> BTreeMap<AssetHash, Vec<u8>> {
+    fn asset_snapshot(&self) -> BTreeMap<AssetHash, Vec<u8>> {
         self.active
             .as_ref()
             .map(|active| active.assets.clone())

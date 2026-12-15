@@ -30,7 +30,7 @@
 | `crates/yeban-ui-mcp/src/lib.rs` | 同上 | 模块地图补一行 + `pub use live::{…}`（9 个公开项） |
 | `crates/yeban-ui-mcp/src/surface.rs` | `MUST-GATE-015` | 只改文档：把"`UiSurface` 的实现者"指向 `crate::live::ControlPlane`（原先那处 intra-doc 链接指向一个不存在的 `crate::live`，现在它存在了） |
 | `crates/yeban-app/src/live_surface.rs`（**新建**，290 行；feat 提交时 271 行） | `ARCH-UI-003` `ARCH-UI-004` `MODEL-AST-002` `UI-TEST-001` `UI-MCP-001` `UI-MCP-002` `MUST-GATE-015` ADR-0001 D28 | **app 侧唯一的接线点**：`build_live_ui(project, permission)` 把 `YebanProjectV1` → 投影 → 注册表 → `LivePort::new`（= 装 Tier-1 平台 + `host::build_main_window` + `show()` + 抓运行时树）→ 直接抓一帧留作对照 → `PortAdapter` 升格为 `UiSurface`；`LiveUi::into_control_plane` 把权限**同时**映射到端口三级与六级 scope |
-| `crates/yeban-app/src/registry_tree.rs`（**新建**，45 行） | `UI-TEST-001` `UI-MCP-002` | `ElementRegistry` → `ControlTree` 的**唯一**转换实现（纯函数、零 Slint）；被 `live_surface.rs` 与本机探针**同一个文件**复用；但 `test_port_adapter.rs` 内另有一份私有同体函数（重复 9 行，见 §9.2），故「不存在第二份实现」不成立 |
+| `crates/yeban-app/src/registry_tree.rs`（**新建**，45 行） | `UI-TEST-001` `UI-MCP-002` | `ElementRegistry` → `ControlTree` 的**唯一**转换实现（纯函数、零 Slint）；被 `live_surface.rs`、本机探针与 `test_port_adapter.rs` **同一个文件**复用（2026-12-15 核销 T-FIX-2019687：原记 `test_port_adapter.rs` 内另有一份私有同体函数重复 9 行，现活尖端该文件 :11-14 已 `#[path = "registry_tree.rs"]` + `use registry_tree::control_tree_from_registry`，私有拷贝已删，「不存在第二份实现」现成立，见 §9.2 核销注） |
 | `crates/yeban-app/tests/live_ui_mcp.rs`（**新建**，369 行） | `ARCH-SEC-002` `UI-TEST-001` `UI-TEST-002` `UI-MCP-001` `UI-MCP-002` `MUST-GATE-015` | **CI 上真的执行**的 4 条端到端判据（见 §4.1） |
 | `crates/yeban-app/Cargo.toml` | `AGENTS.md` §2 红线 6 / `MUST-GATE-009` | 新增 `[dev-dependencies] yeban-ui-mcp`（**不**进 release 图，§3.3 有核验命令） |
 | `Cargo.lock` + `docs/ledger/dependency-licenses.md` | 门禁 `license_inventory.py --check` | 各改 1 行：lock 里多一条 dev 边（`yeban-app → yeban-ui-mcp`），清单里 `Cargo.lock` 的 SHA-256 前 16 位 `f4bebbf3dd1a02a6 → 43b1899b59117994`。外部包数仍是 **618**，没有新增任何外部依赖 |
@@ -517,7 +517,8 @@ test result: ok. 1 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; fini
    在真实执行面上仍然返回 `-32005 NOT_IMPLEMENTED`（`LivePort` 的三个 `*_impl` 如实拒绝）
    —— 本线**没有**把它们变成假的成功。判据 4 只证明事件注入这条路的接线。
 6. **不碰 `tests/` 与 `src/test_port_adapter.rs` 的既有判据**：那条线的 9 条判据原样保留
-   （本线只是新增了 `registry_tree.rs`，与它内部的私有转换函数**重复 9 行** —— 见 §9 TODO）。
+   （本线只是新增了 `registry_tree.rs`；当时与它内部的私有转换函数**重复 9 行**，
+   该重复后已消除 —— 见 §9.2 核销注，2026-12-15 T-FIX-2019687）。
 
 ---
 
@@ -566,11 +567,13 @@ test result: ok. 1 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; fini
 ## 9. pending（未证实的、已知的债）
 
 1. **本线 CI 是否真的绿** —— 见 §6；未读到判决前一律记 `pending`。
-2. **`registry_tree.rs` 与 `src/test_port_adapter.rs` 的私有 `registry_to_tree` 重复 9 行**
-   （唯一实现 vs 判据自持的拷贝）。本线**没有**去改那条线的文件以降低风险；
-   建议集成者在合并时把 `test_port_adapter.rs` 改成
-   `use crate::registry_tree::control_tree_from_registry;`（需要给那个测试目标加一句
-   `#[path = "registry_tree.rs"] mod registry_tree;`）。
+2. ~~**`registry_tree.rs` 与 `src/test_port_adapter.rs` 的私有 `registry_to_tree` 重复 9 行**~~
+   **已核销（2026-12-15，T-FIX-2019687）**：建议的改法已落地 ——
+   `test_port_adapter.rs:11-14` 现为 `#[path = "registry_tree.rs"] mod registry_tree;`
+   + `use registry_tree::control_tree_from_registry;`，多处复用（:339/:576/:589/:590/
+   :780/:852/:877/:922）；唯一实现 `registry_tree.rs:7`，全仓 `registry_to_tree`
+   零命中，私有拷贝不存在。原记（历史）：唯一实现 vs 判据自持的拷贝，本线当时
+   **没有**去改那条线的文件以降低风险，建议集成者在合并时改成共用同一实现。
 3. **`live_surface.rs` 的 `#[path = "registry_tree.rs"]` 嵌套包含**：靠 rustc 的
    "`#[path]` 相对**当前文件所在目录**"语义（本机用一个 3 文件最小探针**实测**过这个语义，
    见 §5.1 的第 (5) 步装置）。它不是不稳定特性，但对读者是**不常见**的写法 —— 已在文件头写明。

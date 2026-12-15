@@ -3,7 +3,7 @@
 > 由 `python3 scripts/gates/license_inventory.py` 从 `cargo metadata --locked` 生成。
 > CI 用 `--check` 对账：加依赖/升版本后忘记重新生成，这一项会变红。
 
-- `Cargo.lock` SHA-256（前 16 位）: `b0b81093888c3a67`
+- `Cargo.lock` SHA-256（前 16 位）: `314f2344b0ffc22a`
 - 外部依赖包数: **746**（不含 30 个 workspace 成员；vendored 路径依赖按外部包计入）
 - 许可来源: 各包 `Cargo.toml` 的 `license` 字段（SPDX 表达式，未经人工改写）
 
@@ -613,8 +613,8 @@
 | `tar` | `0.4.46` | `MIT OR Apache-2.0` | 传递 | — |
 | `tempfile` | `3.27.0` | `MIT OR Apache-2.0` | 直接 | `yeban-app`, `yeban-otcp`, `yeban-render` |
 | `text-size` | `1.1.1` | `MIT OR Apache-2.0` | 传递 | — |
-| `thiserror` | `1.0.69` | `MIT OR Apache-2.0` | 直接 | `yeban-decode`, `yeban-engine`, `yeban-mcp`, `yeban-model`, `yeban-sfz`, `yeban-theory`, `yeban-ui-mcp` |
-| `thiserror` | `2.0.21` | `MIT OR Apache-2.0` | 直接 | `yeban-decode`, `yeban-engine`, `yeban-mcp`, `yeban-model`, `yeban-sfz`, `yeban-theory`, `yeban-ui-mcp` |
+| `thiserror` | `1.0.69` | `MIT OR Apache-2.0` | 直接 | `yeban-app`, `yeban-decode`, `yeban-engine`, `yeban-mcp`, `yeban-model`, `yeban-sfz`, `yeban-theory`, `yeban-ui-mcp` |
+| `thiserror` | `2.0.21` | `MIT OR Apache-2.0` | 直接 | `yeban-app`, `yeban-decode`, `yeban-engine`, `yeban-mcp`, `yeban-model`, `yeban-sfz`, `yeban-theory`, `yeban-ui-mcp` |
 | `thiserror-impl` | `1.0.69` | `MIT OR Apache-2.0` | 传递 | — |
 | `thiserror-impl` | `2.0.21` | `MIT OR Apache-2.0` | 传递 | — |
 | `time` | `0.3.55` | `MIT OR Apache-2.0` | 传递 | — |

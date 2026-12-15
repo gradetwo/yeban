@@ -12,7 +12,6 @@ chapter	section	anchor
 01	빈 프로젝트로 시작하거나 데모를 먼저 둘러보기	project-new-demo
 01	트랙 만들기, 클립 놓기, 재생하기	project-first-arrange
 01	저장과 내보내기	project-save-export
-
 02	File 메뉴의 일곱 항목	project-file-menu
 02	파일 연결과 두 번 클릭으로 열기	file-association
 02	시작 프로젝트 선택기	project-startup-chooser
@@ -27,7 +26,6 @@ chapter	section	anchor
 03	트랙 유형 / 트랙 헤더	tracks-types-header
 03	클립 만들기	clips-create
 03	이동, 크기 조절, 잘라내기/복사/붙여넣기	clips-move-resize
-
 03	클립보드(프로세스 내 세 종류)	clipboard-in-process
 03	병합 및 다중 선택 편집	clips-merge-multiselect
 03	클립 파라미터 / 실행 매트릭스	clips-launch-matrix

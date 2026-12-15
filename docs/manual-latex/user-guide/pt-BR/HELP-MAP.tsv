@@ -12,7 +12,6 @@ chapter	section	anchor
 01	Comece vazio, ou conheça a demonstração primeiro	project-new-demo
 01	Crie uma faixa, coloque um clip, reproduza	project-first-arrange
 01	Salvar e exportar	project-save-export
-
 02	Sete entradas no menu Arquivo	project-file-menu
 02	Associação de arquivos e abertura com clique duplo	file-association
 02	Seletor de projeto inicial	project-startup-chooser
@@ -27,7 +26,6 @@ chapter	section	anchor
 03	Tipos de faixa / cabeçalho da faixa	tracks-types-header
 03	Criar clips	clips-create
 03	Mover, redimensionar, recortar/copiar/colar	clips-move-resize
-
 03	Área de transferência (três tipos no processo)	clipboard-in-process
 03	Mesclar e edição com multisseleção	clips-merge-multiselect
 03	Parâmetros de clip / matriz de disparo	clips-launch-matrix

@@ -1,5 +1,13 @@
 //! `yeban-app` 可执行入口 —— **分发**（命令行面住在 [`yeban_app::cli`]）。
 
+// GUI 子系统：从资源管理器双击时不再分配同 pid 控制台窗口，任务栏只留一个
+// 应用预览。命令行子命令由 `win_console::attach_parent_console` 接回父终端。
+// 测试二进制仍用 console 子系统，否则 libtest 的输出捕获会失去控制台。
+#![cfg_attr(all(windows, not(test)), windows_subsystem = "windows")]
+
+#[cfg(windows)]
+mod win_console;
+
 use std::cell::RefCell;
 use std::process::ExitCode;
 use std::rc::Rc;
@@ -36,6 +44,11 @@ fn main() -> ExitCode {
     // `args_os`：非 Unicode 参数（Windows 未配对代理项、Unix 非法字节）不得 panic；
     // 路径参数按原字节保留，其余非 Unicode 交给解析器响亮报错（T-FIX-2019358 O3）。
     let raw_args: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
+    // 有参数才可能是 CLI 子命令；GUI 双击（无参数）不碰控制台。
+    #[cfg(windows)]
+    if !raw_args.is_empty() {
+        win_console::attach_parent_console();
+    }
     let (args, raw_paths) = cli::normalize_os_args(&raw_args);
 
     if let Some(request) = cli::parse_inspect_logic(&args) {
@@ -1587,5 +1600,42 @@ mod clock_bpm_tests {
         assert_eq!(clock_bpm(Some(&bad), 7_680, 124.0), 124.0);
         bad.tempo_map.insert(7_680, 10.0);
         assert_eq!(clock_bpm(Some(&bad), 7_680, 124.0), 124.0);
+    }
+}
+
+/// T-FIX-2019575：GUI 子系统与控制台桥的源码判据。
+///
+/// 该判据不依赖 Windows 实机也能在 CI 上咬住两件事：
+/// 1. crate 级 `windows_subsystem = "windows"` 没被删（否则任务栏会重新出现
+///    同 pid 控制台预览）；
+/// 2. CLI 参数入口调用了 `attach_parent_console`，且桥实现同时使用
+///    `AttachConsole` 与 `SetStdHandle`（只藏窗口、不接回输出会破坏 CLI）。
+#[cfg(test)]
+mod windows_gui_subsystem_tests {
+    #[test]
+    fn gui_subsystem_and_cli_console_bridge_are_wired() {
+        let main = include_str!("main.rs");
+        assert!(
+            main.contains("windows_subsystem = \"windows\""),
+            "main.rs 缺少 windows_subsystem = \"windows\"，GUI 启动会重新分配控制台窗口"
+        );
+        assert!(
+            main.contains("win_console::attach_parent_console()"),
+            "main.rs 未在参数入口调用 attach_parent_console，CLI 输出会丢失"
+        );
+        let bridge = include_str!("win_console.rs");
+        assert!(
+            bridge.contains("AttachConsole"),
+            "win_console.rs 缺少 AttachConsole，CLI 无法接回父终端"
+        );
+        assert!(
+            bridge.contains("SetStdHandle"),
+            "win_console.rs 缺少 SetStdHandle，stdout/stderr 句柄不会重定向"
+        );
+        let build = include_str!("../build.rs");
+        assert!(
+            build.contains("/STACK:16777216"),
+            "build.rs 未给 Windows GUI 主线程 16 MiB 栈预留，Slint 控件树会启动即溢出"
+        );
     }
 }

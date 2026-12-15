@@ -77,9 +77,10 @@ impl CallResult {
 }
 
 /// 控制面装配 / 端到端读数失败。
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum ProbeError {
     /// 请求失败（JSON-RPC 错误）：状态码 + 错误码 + 消息。
+    #[error("`{method}` 失败: HTTP {status} / 码 {code} / {message}")]
     RpcFailed {
         /// 方法名。
         method: String,
@@ -91,6 +92,7 @@ pub enum ProbeError {
         message: String,
     },
     /// 响应形状不对（缺字段 / 类型不对 / `id` 没回显）。
+    #[error("`{method}` 响应形状不对: {detail}")]
     Malformed {
         /// 方法名。
         method: String,
@@ -98,6 +100,9 @@ pub enum ProbeError {
         detail: String,
     },
     /// 语义 ID 不在**运行时**控件树里。
+    #[error(
+        "语义 ID `{id}` 不在运行时控件树里（树 {tree_count} 个节点）—— [UI-TEST-001] §12.2 只允许按语义 ID 寻址, 找不到就是找不到"
+    )]
     ElementNotInTree {
         /// 请求的语义 ID。
         id: String,
@@ -105,6 +110,7 @@ pub enum ProbeError {
         tree_count: usize,
     },
     /// 元素在树里，但标签里**没有**工程数据。
+    #[error("`{id}` 的标签是 {actual:?}, 不含工程数据 {expected:?} —— 界面读的可能不是工程")]
     LabelMismatch {
         /// 语义 ID。
         id: String,
@@ -113,17 +119,20 @@ pub enum ProbeError {
         /// 实际的 `accessible-label`。
         actual: String,
     },
-    /// `ui/node` 与 `ui/tree` 报的同一个节点不一致（两份事实源漂移）。
+    /// `ui/node` 与 `ui/tree` 报的同一节点不一致（两份事实源漂移）。
+    #[error("`{id}`: `ui/tree` 与 `ui/node` 报的节点不一致（同一棵树的两条查询路径漂移了）")]
     NodeDisagreesWithTree {
         /// 语义 ID。
         id: String,
     },
     /// 截图证据链断裂（base64 不是真 PNG / 字节数或指纹或 IHDR 尺寸不符）。
+    #[error("截图证据链断裂: {detail}")]
     EvidenceBroken {
         /// 具体是哪一条对不上。
         detail: String,
     },
     /// 截图尺寸与期望不符。
+    #[error("[MUST-GATE-015] 截图尺寸不符: 期望 {expected_0}x{expected_1}, 实际 {actual_0}x{actual_1}", expected_0 = expected.0, expected_1 = expected.1, actual_0 = actual.0, actual_1 = actual.1)]
     SizeMismatch {
         /// 期望的 `(宽, 高)`。
         expected: (u32, u32),
@@ -131,45 +140,6 @@ pub enum ProbeError {
         actual: (u32, u32),
     },
 }
-
-impl core::fmt::Display for ProbeError {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        match self {
-            Self::RpcFailed {
-                method,
-                status,
-                code,
-                message,
-            } => write!(f, "`{method}` 失败: HTTP {status} / 码 {code} / {message}"),
-            Self::Malformed { method, detail } => write!(f, "`{method}` 响应形状不对: {detail}"),
-            Self::ElementNotInTree { id, tree_count } => write!(
-                f,
-                "语义 ID `{id}` 不在运行时控件树里（树 {tree_count} 个节点）\
-                 —— [UI-TEST-001] §12.2 只允许按语义 ID 寻址, 找不到就是找不到"
-            ),
-            Self::LabelMismatch {
-                id,
-                expected,
-                actual,
-            } => write!(
-                f,
-                "`{id}` 的标签是 {actual:?}, 不含工程数据 {expected:?} —— 界面读的可能不是工程"
-            ),
-            Self::NodeDisagreesWithTree { id } => write!(
-                f,
-                "`{id}`: `ui/tree` 与 `ui/node` 报的节点不一致（同一棵树的两条查询路径漂移了）"
-            ),
-            Self::EvidenceBroken { detail } => write!(f, "截图证据链断裂: {detail}"),
-            Self::SizeMismatch { expected, actual } => write!(
-                f,
-                "[MUST-GATE-015] 截图尺寸不符: 期望 {}x{}, 实际 {}x{}",
-                expected.0, expected.1, actual.0, actual.1
-            ),
-        }
-    }
-}
-
-impl core::error::Error for ProbeError {}
 
 /// 一次 `ui/screenshot` 的读数。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -780,4 +750,71 @@ fn usize_field(result: &Value, field: &str, method: &str) -> Result<usize, Probe
         method: method.to_owned(),
         detail: format!("`{field}`={raw} 超出 usize"),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use std::error::Error as _;
+
+    use super::ProbeError;
+
+    #[test]
+    fn probe_error_text_is_pinned() {
+        let cases = [
+            (
+                ProbeError::RpcFailed {
+                    method: "ui/tree".to_owned(),
+                    status: 403,
+                    code: -32001,
+                    message: "no".to_owned(),
+                },
+                "`ui/tree` 失败: HTTP 403 / 码 -32001 / no",
+            ),
+            (
+                ProbeError::Malformed {
+                    method: "ui/tree".to_owned(),
+                    detail: "缺 result".to_owned(),
+                },
+                "`ui/tree` 响应形状不对: 缺 result",
+            ),
+            (
+                ProbeError::ElementNotInTree {
+                    id: "play".to_owned(),
+                    tree_count: 3,
+                },
+                "语义 ID `play` 不在运行时控件树里（树 3 个节点）—— [UI-TEST-001] §12.2 只允许按语义 ID 寻址, 找不到就是找不到",
+            ),
+            (
+                ProbeError::LabelMismatch {
+                    id: "title".to_owned(),
+                    expected: "Song".to_owned(),
+                    actual: "Other".to_owned(),
+                },
+                "`title` 的标签是 \"Other\", 不含工程数据 \"Song\" —— 界面读的可能不是工程",
+            ),
+            (
+                ProbeError::NodeDisagreesWithTree {
+                    id: "play".to_owned(),
+                },
+                "`play`: `ui/tree` 与 `ui/node` 报的节点不一致（同一棵树的两条查询路径漂移了）",
+            ),
+            (
+                ProbeError::EvidenceBroken {
+                    detail: "IHDR 不符".to_owned(),
+                },
+                "截图证据链断裂: IHDR 不符",
+            ),
+            (
+                ProbeError::SizeMismatch {
+                    expected: (800, 600),
+                    actual: (640, 480),
+                },
+                "[MUST-GATE-015] 截图尺寸不符: 期望 800x600, 实际 640x480",
+            ),
+        ];
+        for (error, expected) in cases {
+            assert_eq!(error.to_string(), expected);
+            assert!(error.source().is_none());
+        }
+    }
 }

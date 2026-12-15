@@ -275,6 +275,21 @@ def live_doc_files() -> list[Path]:
     return sorted(out)
 
 
+def inline_path_refs(line: str) -> list[tuple[str, int, str]]:
+    """一行文本里的内联仓库全路径引用：[(引用, 引用在行内的结束偏移, 紧跟字符)]。
+
+    这是内联路径提取口径的**单一定义**：活文档门禁（check_inline_paths）与
+    活表证据列门禁（check_live_table_evidence，T-FIX-2019692）共用，
+    ⛔ 不另写第二份扫描器。markdown 链接目标先挖空（由 check_links 按相对路径查）。
+    调用方负责 LaTeX `\\_` 还原与 glob/占位符/非路径 token 的处置计数。
+    """
+    line = LINK_TARGET_RE.sub(lambda m: " " * len(m.group(0)), line)
+    return [
+        (match.group(1).rstrip("."), match.end(), line[match.end():match.end() + 1])
+        for match in INLINE_PATH_RE.finditer(line)
+    ]
+
+
 def check_inline_paths() -> tuple[list[str], int, int, int, list[Path]]:
     """活文档正文内联仓库全路径引用必须指向存在的路径。
 
@@ -294,11 +309,7 @@ def check_inline_paths() -> tuple[list[str], int, int, int, list[Path]]:
         rel = path.relative_to(REPO).as_posix()
         text = path.read_text(encoding="utf-8", errors="replace").replace("\\_", "_")
         for line_no, line in enumerate(text.splitlines(), 1):
-            # markdown 链接目标由 check_links 按相对路径查，这里挖空避免重复误报
-            line = LINK_TARGET_RE.sub(lambda m: " " * len(m.group(0)), line)
-            for match in INLINE_PATH_RE.finditer(line):
-                ref = match.group(1).rstrip(".")
-                following = line[match.end():match.end() + 1]
+            for ref, _end, following in inline_path_refs(line):
                 if following in ("*", "<"):
                     pattern_skipped += 1  # glob / 占位符模式，不是路径
                     continue
@@ -330,6 +341,148 @@ def check_inline_paths() -> tuple[list[str], int, int, int, list[Path]]:
                 f"NON_PATH_TOKENS 条目已无对应引用（豁免腐烂）: {token}，请删除该条目"
             )
     return errors, checked, allowlisted, pattern_skipped, files
+
+
+# --- 活表状态行证据列路径存在性（T-FIX-2019692，审计 R1712-1 F2） ----------------
+# 四张活表在 docs/ledger/ 里，被上面的 historical 豁免整表放过；但它们的
+# 状态行证据列声称「可复跑判据」，被引判据文件随测试剪枝删除后证据即失效，
+# 此前没有任何守卫复核。这里只查**状态行证据列**：叙事/历史附录段与
+# *-notes.md（dated record）不在射程，⛔ 不追改。提取口径复用
+# inline_path_refs（单一定义），四张表各自的守卫 import 本函数并报计数。
+#
+# 失效引用的合法处置只有三类：
+# 1. 改指现存文件（证据列直接改路径）；
+# 2. 判据已删：就地紧邻标注「（判据已删、不可复跑：<删除依据>）」
+#    （仿 MUST-GATE-010 订正先例；标注指向已存在路径时报错防腐烂）；
+# 3. 历史/占位/外部样本进 LIVE_TABLE_ALLOWLIST 逐条写理由
+#    （条目无对应引用时报错，仿 INLINE_PATH_ALLOWLIST）。
+# ⛔ 不许为过门禁把状态词改弱或删证据。
+
+#: 判据已删标注形态：紧跟在失效引用之后（容忍 `:行号` / `::判据名` / 反引号，
+#: 其后必须**立即**是标注 —— 窗口式搜索会把邻近引用的标注误绑到本引用上）。
+DELETED_ANNOTATION_RE = re.compile(
+    r"(?:::[\w]+|:\d+(?:-\d+)?)?`?（(?:判据)?已删、不可复跑"
+)
+
+_CELL_SPLIT_RE = re.compile(r"(?<!\\)\|")
+
+
+def _table_cells(line: str) -> list[str]:
+    """markdown 表格行拆单元格（处理 `\\|` 转义，与活表守卫同一口径）。"""
+    body = line.strip()
+    if body.startswith("|"):
+        body = body[1:]
+    if body.endswith("|") and not body.endswith("\\|"):
+        body = body[:-1]
+    return [cell.strip().replace("\\|", "|") for cell in _CELL_SPLIT_RE.split(body)]
+
+
+#: 活表登记：表相对路径 -> (状态行首列 ID 正则或 None, 证据列选择器)。
+#: feature-alignment 行首是功能名无编号，状态行靠系统列的全角分隔符识别，
+#: 证据面是系统/GUI/MCP/TUI/状态五列（载体即证据）。
+LIVE_TABLES = {
+    "docs/ledger/gate-status.md": (
+        re.compile(r"^\| `((?:MUST-GATE|BASELINE)-\d+)`"),
+        lambda cells: " | ".join(cells[3:]),
+    ),
+    "docs/ledger/phase-status.md": (
+        re.compile(r"^\| `(ROAD-[\w-]+)`"),
+        lambda cells: cells[3] if len(cells) > 3 else "",
+    ),
+    "docs/ledger/feature-alignment.md": (
+        None,
+        lambda cells: " | ".join(cells[1:]),
+    ),
+    "docs/ledger/human-decisions.md": (
+        re.compile(r"^\| `(HD-\d+)`"),
+        lambda cells: cells[4] if len(cells) > 4 else "",
+    ),
+}
+
+# 历史/占位/外部样本 allowlist：(活表相对路径, 引用) -> 理由，逐条登记。
+LIVE_TABLE_ALLOWLIST = {
+    ("docs/ledger/phase-status.md", "crates/yeban-model/src/migration/"):
+        "预留路径，正文明确写「不存在、仅预留、不建模块」（ROAD-M1-005 有意不做）",
+    ("docs/ledger/human-decisions.md", "crates/yeban-model/src/migration/"):
+        "预留路径，HD-64 选项 A 保留路径预留、⛔ 不建模块",
+    ("docs/ledger/phase-status.md", "assets/logic-donor/"):
+        "外部 Logic 供体素材目录，不在仓内（负责人产出、免上游许可）",
+    (
+        "docs/ledger/gate-status.md",
+        "assets/samples/karoryfer-big-rusty-drums/Programs/mappings/hihat_14/hmuteg_oh.bak.sfz",
+    ):
+        "证据列记录删除该 stray 样本的动作本身，文件已删是预期结果",
+    ("docs/ledger/feature-alignment.md", "crates/yeban-engine/src/diagnostics.rs"):
+        "历史提及：该行已就地更正采集器移入 yeban-diagnostics（e78b8f40c），旧路径作更正对照保留",
+}
+
+
+def check_live_table_evidence(table_rel: str) -> tuple[list[str], dict[str, int]]:
+    """一张活表状态行证据列的路径存在性校验。
+
+    返回 (errors, counts)；counts 含 rows/refs/dead_annotated/allowlisted/
+    pattern_skipped。扫描行数或引用数为 0 是抽取口径失效，响亮报错（防空转）。
+    """
+    row_re, evidence_of = LIVE_TABLES[table_rel]
+    path = REPO / table_rel
+    errors: list[str] = []
+    counts = {"rows": 0, "refs": 0, "dead_annotated": 0,
+              "allowlisted": 0, "pattern_skipped": 0}
+    if not path.is_file():
+        return [f"缺少活表 {table_rel}（证据列路径守卫无法对账）"], counts
+    seen_allowlist: set[tuple[str, str]] = set()
+    text = path.read_text(encoding="utf-8", errors="replace").replace("\\_", "_")
+    for line_no, line in enumerate(text.splitlines(), 1):
+        if not line.startswith("|"):
+            continue
+        cells = _table_cells(line)
+        if row_re is not None:
+            if not row_re.match(line):
+                continue
+        elif len(cells) < 6 or "｜" not in cells[1]:
+            continue
+        counts["rows"] += 1
+        evidence = evidence_of(cells)
+        for ref, end, following in inline_path_refs(evidence):
+            if following in ("*", "<"):
+                counts["pattern_skipped"] += 1  # glob / 占位符模式，不是路径
+                continue
+            if ref in NON_PATH_TOKENS:
+                counts["allowlisted"] += 1
+                continue
+            counts["refs"] += 1
+            annotated = bool(DELETED_ANNOTATION_RE.match(evidence[end:end + 200]))
+            if (REPO / ref.rstrip("/")).exists():
+                if annotated:
+                    errors.append(
+                        f"{table_rel}:{line_no} 已删标注指向现存路径: {ref}"
+                        "（标注已腐烂，请删标注或改指）"
+                    )
+                continue
+            if annotated:
+                counts["dead_annotated"] += 1
+                continue
+            if (table_rel, ref) in LIVE_TABLE_ALLOWLIST:
+                seen_allowlist.add((table_rel, ref))
+                counts["allowlisted"] += 1
+                continue
+            errors.append(
+                f"{table_rel}:{line_no} 证据列引用指向不存在的路径: {ref}"
+                "（改指现存文件、就地标注「（判据已删、不可复跑：<依据>）」，"
+                "或带理由登记 LIVE_TABLE_ALLOWLIST）"
+            )
+    for key in sorted(k for k in LIVE_TABLE_ALLOWLIST if k[0] == table_rel):
+        if key not in seen_allowlist:
+            errors.append(
+                f"LIVE_TABLE_ALLOWLIST 条目已无对应引用（豁免腐烂）: {key[0]} -> {key[1]}"
+                "，请删除该条目"
+            )
+    if counts["rows"] == 0 or counts["refs"] == 0:
+        errors.append(
+            f"抽取规则失效（⛔ 不是文档的问题）: {table_rel} 状态行 {counts['rows']} 行、"
+            f"证据列引用 {counts['refs']} 处 ⇒ 行/列口径已过期 ⇒ 本门会以空集通过。"
+        )
+    return errors, counts
 
 
 def _readme_logo_exists(text: str, filename: str) -> bool:

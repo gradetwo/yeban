@@ -686,7 +686,7 @@ fn bar_ruler_readout(bar_positions: &[f32], viewport_width: f32, scroll_x: f32) 
 
 /// 编曲网格的**密度读数**（五版自适应，Wang 2026-11-17 14:37 按 Logic Pro
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct GridDensity {
+pub(crate) struct GridDensity {
     /// 小节编号步长（小节数，2 的幂）：绝对小节索引 `% label_stride_bars == 0`
     pub label_stride_bars: i32,
     /// 线条单位（小节数，2 的幂）：绝对小节索引 `% line_unit_bars == 0`
@@ -700,7 +700,7 @@ pub struct GridDensity {
 }
 
 /// 见 [`GridDensity`] 的规则说明。`bar_width_px <= 0` 或非有限（投影尚无
-pub fn grid_density(bar_width_px: f32, beats_per_bar: i32) -> GridDensity {
+pub(crate) fn grid_density(bar_width_px: f32, beats_per_bar: i32) -> GridDensity {
     if !bar_width_px.is_finite() || bar_width_px <= 0.0 {
         return GridDensity {
             label_stride_bars: 1,
@@ -1056,7 +1056,7 @@ pub struct ProjectionDirtyDomains(u8);
 
 impl ProjectionDirtyDomains {
     /// 走带、BPM、调号、拍号与时间码网格域。
-    pub const TRANSPORT: Self = Self(1 << 0);
+    pub(crate) const TRANSPORT: Self = Self(1 << 0);
     /// 轨道列表、行几何、混音台推子/声相/静音/独奏/EQ/采样器报告域。
     pub const TRACKS_MIXER: Self = Self(1 << 1);
     /// Session 场景格、段落、片段列表与资产池域。
@@ -2028,7 +2028,7 @@ fn apply_send_destination<'a>(ui: &MainWindow, view: &'a ViewState) -> (bool, &'
 }
 
 /// ⭐ G-E1 / G-E2：EQ 频响曲线及读数文本的注入 helper（不计入 `apply_view` 内部的 `ui.set_*` 预算行数）。
-pub fn apply_eq_curve(ui: &MainWindow, view: &ViewState) {
+pub(crate) fn apply_eq_curve(ui: &MainWindow, view: &ViewState) {
     set_str_if_changed(ui.get_eq_curve_svg(), view.eq_curve_svg(), |v| {
         ui.set_eq_curve_svg(v)
     });
@@ -2040,7 +2040,7 @@ pub fn apply_eq_curve(ui: &MainWindow, view: &ViewState) {
 }
 
 /// ⭐ G-S1 / G-D4 / G-D5 / G-D6：动态与侧链控制扩展的注入 helper（不计入 `apply_view` 内部的 `ui.set_*` 预算行数）。
-pub fn apply_dynamics_and_sidechain(ui: &MainWindow, view: &ViewState) {
+pub(crate) fn apply_dynamics_and_sidechain(ui: &MainWindow, view: &ViewState) {
     let sidechain_label = view.sidechain_key_label_in(current_language());
     set_str_if_changed(ui.get_sidechain_key_label(), &sidechain_label, |v| {
         ui.set_sidechain_key_label(v)

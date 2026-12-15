@@ -20,21 +20,19 @@ pub const PROJECT_JSON_NAME: &str = "project.json";
 pub const HISTORY_DAG_NAME: &str = "history.dag";
 /// 未合并提案段在容器内的固定条目名（T-FIX-43 扩展 §5.3 布局）。
 pub const PROPOSALS_JSON_NAME: &str = "proposals.json";
-/// CAS 资产池在容器内的固定目录前缀（规范 §5.3 的 `assets/{sha256}`）。
-pub const ASSETS_DIR: &str = "assets";
 /// `assets/` 前缀（含分隔符），拼接与剥离都用它，避免两处字面量漂移。
 const ASSETS_PREFIX: &str = "assets/";
 
 /// 内嵌用户预制条目的前缀（设计稿 §5：`presets/user/<id>.json`）。
-pub const EMBEDDED_PRESET_PREFIX: &str = "presets/user/";
+const EMBEDDED_PRESET_PREFIX: &str = "presets/user/";
 /// 内嵌用户预制条目的后缀。
-pub const EMBEDDED_PRESET_SUFFIX: &str = ".json";
+const EMBEDDED_PRESET_SUFFIX: &str = ".json";
 
 /// 单条目解压后体积上限的默认值：2 GB。
-pub const DEFAULT_MAX_ENTRY_BYTES: u64 = 2_000_000_000;
+const DEFAULT_MAX_ENTRY_BYTES: u64 = 2_000_000_000;
 
 /// 全归档解压后总体积上限的默认值：8 GB。
-pub const DEFAULT_MAX_TOTAL_BYTES: u64 = 8_000_000_000;
+const DEFAULT_MAX_TOTAL_BYTES: u64 = 8_000_000_000;
 
 /// 整体压缩膨胀比率的默认上限：`100:1`（规范 §5.3 原文）。
 pub const DEFAULT_MAX_RATIO: u64 = 100;
@@ -45,9 +43,9 @@ pub const DEFAULT_MAX_ENTRIES: usize = 4096;
 /// `MUST-GATE-007` 的四道可注入上限（外加条目数）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ContainerLimits {
-    /// 单条目解压后体积上限（字节）。规范要求 ≤ 2 GB，默认 [`DEFAULT_MAX_ENTRY_BYTES`]。
+    /// 单条目解压后体积上限（字节）。规范要求 ≤ 2 GB，默认 `DEFAULT_MAX_ENTRY_BYTES`。
     pub max_entry_bytes: u64,
-    /// 全归档解压后总体积上限（字节），默认 [`DEFAULT_MAX_TOTAL_BYTES`]。
+    /// 全归档解压后总体积上限（字节），默认 `DEFAULT_MAX_TOTAL_BYTES`。
     pub max_total_bytes: u64,
     /// 整体压缩膨胀比率上限（`解压后 / 压缩后`），默认 [`DEFAULT_MAX_RATIO`]，即 `100:1`。
     pub max_ratio: u64,
@@ -157,12 +155,6 @@ impl ContainerArchive {
     /// 全部条目名。
     pub fn names(&self) -> impl Iterator<Item = &str> {
         self.entries.iter().map(|entry| entry.name.as_str())
-    }
-
-    /// 取出全部条目。
-    #[must_use]
-    pub fn into_entries(self) -> Vec<ContainerEntry> {
-        self.entries
     }
 }
 
@@ -552,7 +544,7 @@ pub enum ContainerError {
 
 /// `assets/{sha256}` 的条目名（规范 §5.3 的 CAS 布局）。
 #[must_use]
-pub fn asset_entry_name(hash: &AssetHash) -> String {
+fn asset_entry_name(hash: &AssetHash) -> String {
     format!("{ASSETS_PREFIX}{hash}")
 }
 
@@ -593,7 +585,7 @@ pub fn write_project_container_borrowed(
 }
 
 /// 按 §5.3 布局写出工程容器，另加内嵌用户预制（设计稿 §5）。
-pub fn write_project_container_with_presets_borrowed(
+fn write_project_container_with_presets_borrowed(
     project: &YebanProjectV1,
     history_dag: &[u8],
     assets: &[(&AssetHash, &[u8])],
@@ -745,7 +737,7 @@ pub fn serialize_project_with_writer_version(
     Ok(json)
 }
 
-/// 同 [`write_project_container_with_presets_borrowed`]，另加可选的未合并
+/// 同 `write_project_container_with_presets_borrowed`，另加可选的未合并
 pub fn write_project_container_with_proposals_borrowed(
     project: &YebanProjectV1,
     history_dag: &[u8],

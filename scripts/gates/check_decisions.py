@@ -49,6 +49,9 @@ import re
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from check_docs_links import check_live_table_evidence  # noqa: E402
+
 REPO = Path(__file__).resolve().parents[2]
 ADR = next(REPO.glob("docs/adr/ADR-0001-*.md"), None)
 DECISIONS = REPO / "docs/ledger/human-decisions.md"
@@ -281,6 +284,12 @@ def main() -> int:
                     f"(清单有 {rows} 项, 上界是 `HD-01..HD-{max_hd:02d}`)"
                 )
 
+    # 证据列被引路径必须存在（T-FIX-2019692）：口径见 check_docs_links.py。
+    evidence_problems, evidence_counts = check_live_table_evidence(
+        "docs/ledger/human-decisions.md"
+    )
+    problems.extend(evidence_problems)
+
     if problems:
         print("待裁决清单校验未通过:", file=sys.stderr)
         for item in problems:
@@ -291,7 +300,10 @@ def main() -> int:
         f"(其中 {decided} 项已裁决 ⇒ 未决 {len(computed_open)} 项 = "
         f"{'、'.join(f'`{ident}`' for ident in sorted(computed_open, key=lambda s: int(s[3:])))}"
         f", 与表头点名一致); "
-        f"ADR 里 {len(awaiting)} 条人类标记的裁决全部在册"
+        f"ADR 里 {len(awaiting)} 条人类标记的裁决全部在册; "
+        f"证据列路径 {evidence_counts['refs']} 处"
+        f"(判据已删标注 {evidence_counts['dead_annotated']} 处、"
+        f"allowlist {evidence_counts['allowlisted']} 处)"
     )
     print(summary)
     return 0

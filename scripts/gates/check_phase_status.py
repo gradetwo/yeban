@@ -57,6 +57,9 @@ import re
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from check_docs_links import check_live_table_evidence  # noqa: E402
+
 REPO = Path(__file__).resolve().parents[2]
 TABLE = REPO / "docs/ledger/phase-status.md"
 ROADMAP = REPO / "docs/YEBAN_ENGINEERING_IMPLEMENTATION_ROADMAP.md"
@@ -409,6 +412,13 @@ def main() -> int:
     citation_problems, citations_checked = cross_reference_problems(text, TABLE)
     problems.extend(citation_problems)
 
+    # 方向 7（T-FIX-2019692）：证据列被引路径必须存在（或就地标注判据已删 /
+    # 带理由 allowlist）。提取口径与处置规则见 check_docs_links.py。
+    evidence_problems, evidence_counts = check_live_table_evidence(
+        "docs/ledger/phase-status.md"
+    )
+    problems.extend(evidence_problems)
+
     if problems:
         print("阶段状态表校验未通过:", file=sys.stderr)
         for item in problems:
@@ -419,7 +429,10 @@ def main() -> int:
     print(
         f"[ok] phase-status.md: {len(expected)} 项阶段要求, "
         f"已完成 {done} / 部分 {partial} / PENDING {pending}；"
-        f"{citations_checked} 处行号交叉引用全部落在目标行"
+        f"{citations_checked} 处行号交叉引用全部落在目标行；"
+        f"证据列路径 {evidence_counts['refs']} 处"
+        f"（判据已删标注 {evidence_counts['dead_annotated']} 处、"
+        f"allowlist {evidence_counts['allowlisted']} 处）"
     )
     return 0
 

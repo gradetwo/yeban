@@ -471,10 +471,12 @@ Reproduce "no sound": mute a track then unmute it, bypass then restore an effect
 
 \section{Environment variable index}
 
-The table lists the 46 user and operations \texttt{YEBAN\_*} variables, one per row: name, one-line purpose and the chapter where it is registered. The 18 internal/test/build variables (build identity, test injection switches, timing and evidence hooks) stay out, so development knobs are not mistaken for user settings; among them \texttt{YEBAN\_ALLOW\_UI\_INJECT=1} is the second lock of \texttt{--ui-test-mode} (without it test mode exits with an error and never opens the \texttt{ui/dispatch\_*} family), and \texttt{YEBAN\_DEBUG\_TOOLS} must be \texttt{1} or \texttt{true} to show the debug tools --- both are registered as test/debug face, not as ordinary user settings. The table is checked against the body by a script that extracts every \texttt{YEBAN\_*} name from the chapters and compares it row by row, failing on any missing or extra entry, so the two lists are never maintained by hand.
+The table lists the 48 user and operations \texttt{YEBAN\_*} variables, one per row: name, one-line purpose and the chapter where it is registered. The 18 internal/test/build variables (build identity, test injection switches, timing and evidence hooks) stay out, so development knobs are not mistaken for user settings; among them \texttt{YEBAN\_ALLOW\_UI\_INJECT=1} is the second lock of \texttt{--ui-test-mode} (without it test mode exits with an error and never opens the \texttt{ui/dispatch\_*} family), and \texttt{YEBAN\_DEBUG\_TOOLS} must be \texttt{1} or \texttt{true} to show the debug tools --- both are registered as test/debug face, not as ordinary user settings. The table is checked against the body by a script that extracts every \texttt{YEBAN\_*} name from the chapters and compares it row by row, failing on any missing or extra entry, so the two lists are never maintained by hand.
+
+Two variables control the UI timing log; export them before startup and restart for changes to take effect: \texttt{YEBAN\_UI\_TIMING} is the sampling switch, on by default, turned off by \texttt{0}, \texttt{off}, \texttt{false} or \texttt{no} and on for any other value; a non-empty \texttt{YEBAN\_UI\_LATENCY\_LOG} sets the log file path, while unset or empty writes to \texttt{yeban/ui-latency.log} under the data directory. The log rotates with a bound: the active file rotates at 8 MiB and four archives are kept, about 40 MiB in total, so it never grows without limit.
 
 \begin{longtable}{@{}p{6.6cm}p{6.0cm}p{2.2cm}@{}}
-\caption{User and operations environment variables (46)}\label{tab:ch11-env-index}\\
+\caption{User and operations environment variables (48)}\label{tab:ch11-env-index}\\
 \toprule
 Variable & One-line purpose & Registered in \\
 \midrule
@@ -521,8 +523,10 @@ Variable & One-line purpose & Registered in \\
 \texttt{YEBAN\_MCP\_EXPORT\_ROOT} & MCP export sandbox root & \ref{ch:entry-points} \\
 \texttt{YEBAN\_UI\_EXPORT\_WAV\_PATH} & interface WAV export path & \ref{ch:export-sharing} \\
 \texttt{YEBAN\_UI\_IMPORT\_MUSICXML\_PATH} & interface MusicXML import path & \ref{ch:export-sharing} \\
+\texttt{YEBAN\_UI\_LATENCY\_LOG} & UI timing log path & \ref{ch:troubleshooting} \\
 \texttt{YEBAN\_UI\_RECORD\_WAV\_PATH} & interface record WAV path & \ref{ch:recording-audio} \\
 \texttt{YEBAN\_UI\_RECORD\_SECONDS} & record duration (seconds, default 8) & \ref{ch:recording-audio} \\
+\texttt{YEBAN\_UI\_TIMING} & UI timing sampling switch & \ref{ch:troubleshooting} \\
 \texttt{YEBAN\_OPENTUNE\_BIN\_SHA256} & OpenTune binary fingerprint & \ref{ch:tracks-clips} \\
 \texttt{YEBAN\_TRACK\_SLOTS} & voice slots (default 1024) & \ref{ch:tracks-clips} \\
 \texttt{YEBAN\_WAVEFORM\_CACHE\_DIR} & waveform cache directory & \ref{ch:tracks-clips} \\

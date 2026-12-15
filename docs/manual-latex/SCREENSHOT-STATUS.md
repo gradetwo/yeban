@@ -1,8 +1,8 @@
 # 截图入库状态（T-FIX-1040）
 
-基线：活尖端 `d4b4f0eb2f07387ebaccc7245d245baec58215e1`（2026-12-14 复核，T-FIX-2019473）。
+基线：活尖端 `b3cc4119c52b0bd3b9c6e0eef9542c920a1da98c`（2026-12-15 复核，T-FIX-2019685；尺寸/哈希列沿用 T-FIX-2019473 在 `d4b4f0eb` 的逐张重读，本单只订正汇总口径）。
 
-复核：`T-FIX-2004071` 在 `905f79a` 上按仓库内 PNG 逐行重读，修正全部入库尺寸与 SHA-256；`T-FIX-2019473` 在上列基线按 PNG IHDR + pHYs chunk 逐张重读，补齐逻辑窗口宽×高、系统缩放比、原始物理帧、pHYs/DPI 四列（见下「高 DPI 口径」）。
+复核：`T-FIX-2004071` 在 `905f79a` 上按仓库内 PNG 逐行重读，修正全部入库尺寸与 SHA-256；`T-FIX-2019473` 在 `d4b4f0eb` 按 PNG IHDR + pHYs chunk 逐张重读，补齐逻辑窗口宽×高、系统缩放比、原始物理帧、pHYs/DPI 四列（见下「高 DPI 口径」）。
 
 零图章节：22 个文件已补 22 个 `tikzpicture`（任务点名的传奇乐器 2 个文件 + 8 个曲风 ×2 + 曲风总览 2 + 混音进阶 2；后两者为相邻零图章节）。
 
@@ -10,13 +10,13 @@
 
 | 册 | 图名需求 | 实图入库 | 阻塞/不可达 |
 |---|---:|---|---:|---:|---:|---:|
-| user-guide | 26 | 25 | 1 |
+| user-guide | 25 | 25 | 0 |
 | instruments | 15 | 15 | 0 |
 | music-theory | 9 | 9 | 0 |
 | arrangement | 11 | 11 | 0 |
 | mixing | 23 | 23 | 0 |
 
-总计：84 个图名；83 张实图入库；1 项不可达并逐项登记。所有入库图按 SHA-256 去重，83 个哈希两两不同。
+总计：83 个图名；83 张实图入库；0 项不可达。所有入库图按 SHA-256 去重，83 个哈希两两不同。
 
 ## 纯 TikZ 章（无截图需求，不计入上表）
 
@@ -163,7 +163,7 @@
 
 ## 不可达项
 
-- `user-guide/main-window-overview` — blocked（待拍）：主窗口全景图由 T-FIX-2006452 拍摄单跟踪；原六语 `ch01-sample` 引用已随活尖端移除
+- 无。历史注记：`user-guide/main-window-overview` 曾登记为 blocked（待拍，T-FIX-2006452 跟踪）；原六语 `ch01-sample` 引用已随活尖端移除、正文无引用且文件不存在，T-FIX-2019685 起不再计入需求/阻塞（与 `user-guide/screenshot-list.md` 历史注记口径一致）。
 
 > 2026-12-08 T-FIX-2014323：`instruments/sfz-load-report` 已由 blocked 改为 done——在活尖端 `3a06e8b2b` 的 Windows 真机（GNU host 工具链）重建 `yeban-app` 后重拍：装载 `probe.sfz`（1 个 region，`sample=tone.wav`）＋本地探测夹具 `tone.wav`，回执「装载音源 完成」，点「详情」展开「SFZ 装载详情」面板，面板读数逐项为 regions 数量 `1 个`、样本来源 `in-memory-sine(440Hz)`、缺失样本 `0 个`、`#include` `0 个`、probe `音 60 · 力度 100 · 帧数 23999 · 能量 1153.1987`（与原交付读数一致）。从真实窗口原帧（2266×1085，DPI 144）裁 960×540 面板区域并缩为 560×315 入库，SHA-256 `5cd81b59de280794…`（29 827 字节），与 `docs/manual-latex` 下既有 PNG 哈希逐一不同。instruments 阻塞 1→0、总计阻塞 2→1（82→83 张实图）。
 >

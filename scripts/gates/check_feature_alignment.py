@@ -179,6 +179,9 @@ import re
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from check_docs_links import check_live_table_evidence  # noqa: E402
+
 REPO = Path(__file__).resolve().parents[2]
 TABLE = REPO / "docs/ledger/feature-alignment.md"
 SCHEMA = REPO / "schemas/mcp-tools.schema.json"
@@ -1364,6 +1367,12 @@ def main() -> int:
     negative_problems, negative_checked, negative_historical = negative_claim_problems(table_lines, rows)
     problems.extend(negative_problems)
 
+    # 证据列被引路径必须存在（T-FIX-2019692）：口径见 check_docs_links.py。
+    evidence_problems, evidence_counts = check_live_table_evidence(
+        "docs/ledger/feature-alignment.md"
+    )
+    problems.extend(evidence_problems)
+
     if problems:
         print("四方对齐矩阵校验未通过:", file=sys.stderr)
         for item in problems:
@@ -1399,6 +1408,9 @@ def main() -> int:
         + f"；README 与九语 ch10 工具数/索引集合 {surface_checked} 处对上注册表"
         + f"；负存在断言命中 {negative_checked + negative_historical} 处"
         + f"（{negative_checked} 处现算，{negative_historical} 处历史/已更正不判）"
+        + f"；证据列路径 {evidence_counts['refs']} 处"
+        + f"（判据已删标注 {evidence_counts['dead_annotated']} 处、"
+        + f"allowlist {evidence_counts['allowlisted']} 处）"
     )
     return 0
 

@@ -12,7 +12,6 @@ chapter	section	anchor
 01	Nouveau projet vide, ou visite de la démo d'abord	project-new-demo
 01	Créer une piste, placer un clip, jouer	project-first-arrange
 01	Enregistrer et exporter	project-save-export
-
 02	Sept entrées dans le menu Fichier	project-file-menu
 02	Association de fichiers et ouverture par double-clic	file-association
 02	Le choix du projet de démarrage	project-startup-chooser
@@ -27,7 +26,6 @@ chapter	section	anchor
 03	Trois types de pistes / en-tête de piste	tracks-types-header
 03	Créer des clips	clips-create
 03	Déplacer, étirer et couper/copier/coller	clips-move-resize
-
 03	Presse-papiers (trois types internes au processus)	clipboard-in-process
 03	Étirement, fusion et multi-sélection	clips-merge-multiselect
 03	Paramètres du clip / matrice de lancement de clips	clips-launch-matrix

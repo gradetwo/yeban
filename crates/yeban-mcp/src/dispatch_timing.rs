@@ -1,7 +1,6 @@
 //! MCP 分发计时（T-FIX-2006632，延迟治理第一期）：统一计时、逐工具分位统计、
 
 use std::collections::{BTreeMap, VecDeque};
-use std::fmt;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -413,49 +412,20 @@ impl DispatchTiming {
 }
 
 /// 落盘失败的错误（I/O、JSON、格式、聚合不一致四类，全部响亮）。
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 pub enum TimingPersistError {
     /// 读/写盘失败。
-    Io(std::io::Error),
+    #[error("台账落盘 I/O 失败: {0}")]
+    Io(#[from] std::io::Error),
     /// JSON 序列化/解析失败。
-    Json(serde_json::Error),
+    #[error("台账 JSON 失败: {0}")]
+    Json(#[from] serde_json::Error),
     /// 台账格式版本、工具类别未知，或落盘路径无法解析。
+    #[error("台账格式错误: {0}")]
     Format(String),
     /// 落盘聚合值与样本重算不一致（台账被篡改或写坏）。
+    #[error("台账聚合值不一致: {0}")]
     Mismatch(String),
-}
-
-impl fmt::Display for TimingPersistError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Io(error) => write!(f, "台账落盘 I/O 失败: {error}"),
-            Self::Json(error) => write!(f, "台账 JSON 失败: {error}"),
-            Self::Format(detail) => write!(f, "台账格式错误: {detail}"),
-            Self::Mismatch(detail) => write!(f, "台账聚合值不一致: {detail}"),
-        }
-    }
-}
-
-impl std::error::Error for TimingPersistError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
-        match self {
-            Self::Io(error) => Some(error),
-            Self::Json(error) => Some(error),
-            Self::Format(_) | Self::Mismatch(_) => None,
-        }
-    }
-}
-
-impl From<std::io::Error> for TimingPersistError {
-    fn from(error: std::io::Error) -> Self {
-        Self::Io(error)
-    }
-}
-
-impl From<serde_json::Error> for TimingPersistError {
-    fn from(error: serde_json::Error) -> Self {
-        Self::Json(error)
-    }
 }
 
 /// 落盘文件的一行（台账行 + 原始样本；聚合值读回时重算校验）。
@@ -533,5 +503,32 @@ fn estimate_value_bytes(value: &Value) -> u64 {
             .map(|(key, item)| key.len() as u64 + estimate_value_bytes(item))
             .sum::<u64>()
             .saturating_add(2),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::error::Error as _;
+
+    use super::TimingPersistError;
+
+    #[test]
+    fn timing_persist_error_text_and_source_are_pinned() {
+        let io = TimingPersistError::from(std::io::Error::new(
+            std::io::ErrorKind::PermissionDenied,
+            "denied",
+        ));
+        assert_eq!(io.to_string(), "台账落盘 I/O 失败: denied");
+        assert!(io.source().is_some());
+        let json =
+            TimingPersistError::from(serde_json::from_str::<serde_json::Value>("{").unwrap_err());
+        assert!(json.to_string().starts_with("台账 JSON 失败: "));
+        assert!(json.source().is_some());
+        let format = TimingPersistError::Format("bad".to_owned());
+        assert_eq!(format.to_string(), "台账格式错误: bad");
+        assert!(format.source().is_none());
+        let mismatch = TimingPersistError::Mismatch("sum".to_owned());
+        assert_eq!(mismatch.to_string(), "台账聚合值不一致: sum");
+        assert!(mismatch.source().is_none());
     }
 }

@@ -49,6 +49,9 @@ import re
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from check_docs_links import check_live_table_evidence  # noqa: E402
+
 REPO = Path(__file__).resolve().parents[2]
 TABLE = REPO / "docs/ledger/gate-status.md"
 
@@ -338,6 +341,12 @@ def main() -> int:
     inline_problems, inline_checked, inline_records = check_inline_status_copies(rows)
     problems.extend(inline_problems)
 
+    # 证据列被引路径必须存在（T-FIX-2019692）：口径见 check_docs_links.py。
+    evidence_problems, evidence_counts = check_live_table_evidence(
+        "docs/ledger/gate-status.md"
+    )
+    problems.extend(evidence_problems)
+
     if problems:
         print("门禁状态表校验未通过:", file=sys.stderr)
         for item in problems:
@@ -348,7 +357,10 @@ def main() -> int:
         f"[ok] gate-status.md: {len(MUST_GATES)} 条 MUST-GATE + {len(BASELINES)} 条 BASELINE "
         f"均已登记且带证据/原因; 共 {total} 条 = 已接线 {wired} / 部分 {partial} / PENDING {pending}; "
         f"其它活文档的**表格行**里, 行内门禁状态副本 {inline_checked} 处与状态列一致"
-        f"（另有 {inline_records} 处为当场更正过的历史引用, 按「行 = 活声明 / 正文 = 记录」的结构区分豁免）"
+        f"（另有 {inline_records} 处为当场更正过的历史引用, 按「行 = 活声明 / 正文 = 记录」的结构区分豁免）; "
+        f"证据列路径 {evidence_counts['refs']} 处"
+        f"（判据已删标注 {evidence_counts['dead_annotated']} 处、"
+        f"allowlist {evidence_counts['allowlisted']} 处）"
     )
     return 0
 

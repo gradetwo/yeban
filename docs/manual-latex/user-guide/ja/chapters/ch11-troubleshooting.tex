@@ -432,10 +432,12 @@ MCP エラーコードには 3 層の口径があり、混読しないでくだ�
 
 \section{環境変数索引}
 
-下表はユーザー／運用面の \texttt{YEBAN\_*} 変数 46 件を 1 行 1 件で並べます。変数名、一行の用途、登録章です。内部／テスト／ビルド面の 18 件（ビルド識別子、テスト注入スイッチ、計測と証跡のフックなど）は表に入れず、開発用のつまみをユーザー設定と取り違えないようにします。そのうち \texttt{YEBAN\_ALLOW\_UI\_INJECT=1} は \texttt{--ui-test-mode} の第二の錠で（無ければテストモードはエラーで終了し \texttt{ui/dispatch\_*} 族を開きません）、\texttt{YEBAN\_DEBUG\_TOOLS} は \texttt{1} または \texttt{true} のときだけデバッグツールを表示します。どちらもテスト／デバッグ面として登録し、通常のユーザー設定を装いません。表は本文との同源をスクリプトで照合します。章から \texttt{YEBAN\_*} 名を抽出して本表と 1 行ずつ突き合わせ、欠けても余っても失敗するため、二つの一覧を手で維持しません。
+下表はユーザー／運用面の \texttt{YEBAN\_*} 変数 48 件を 1 行 1 件で並べます。変数名、一行の用途、登録章です。内部／テスト／ビルド面の 18 件（ビルド識別子、テスト注入スイッチ、計測と証跡のフックなど）は表に入れず、開発用のつまみをユーザー設定と取り違えないようにします。そのうち \texttt{YEBAN\_ALLOW\_UI\_INJECT=1} は \texttt{--ui-test-mode} の第二の錠で（無ければテストモードはエラーで終了し \texttt{ui/dispatch\_*} 族を開きません）、\texttt{YEBAN\_DEBUG\_TOOLS} は \texttt{1} または \texttt{true} のときだけデバッグツールを表示します。どちらもテスト／デバッグ面として登録し、通常のユーザー設定を装いません。表は本文との同源をスクリプトで照合します。章から \texttt{YEBAN\_*} 名を抽出して本表と 1 行ずつ突き合わせ、欠けても余っても失敗するため、二つの一覧を手で維持しません。
+
+UI タイミングログは二つの変数で制御します。起動前にエクスポートし、変更は再起動で効きます。\texttt{YEBAN\_UI\_TIMING} はサンプリングのスイッチで既定はオン、\texttt{0}、\texttt{off}、\texttt{false}、\texttt{no} でオフ、それ以外の値ではオンです。\texttt{YEBAN\_UI\_LATENCY\_LOG} が空でなければログファイルのパスを指定し、未設定または空文字列ではデータディレクトリ下の \texttt{yeban/ui-latency.log} に書きます。ログは上限付きでローテーションします。アクティブファイルは 8 MiB で回り、アーカイブを 4 件保持し、合計約 40 MiB で、無限には増えません。
 
 \begin{longtable}{@{}p{6.6cm}p{6.0cm}p{2.2cm}@{}}
-\caption{ユーザー／運用面の環境変数索引（46 件）}\label{tab:ch11-env-index}\\
+\caption{ユーザー／運用面の環境変数索引（48 件）}\label{tab:ch11-env-index}\\
 \toprule
 変数 & 一行の用途 & 登録章 \\
 \midrule
@@ -482,8 +484,10 @@ MCP エラーコードには 3 層の口径があり、混読しないでくだ�
 \texttt{YEBAN\_MCP\_EXPORT\_ROOT} & MCP 書き出しサンドボックスの根 & \ref{ch:entry-points} \\
 \texttt{YEBAN\_UI\_EXPORT\_WAV\_PATH} & 画面の WAV 書き出しパス & \ref{ch:export-sharing} \\
 \texttt{YEBAN\_UI\_IMPORT\_MUSICXML\_PATH} & 画面の MusicXML 取り込みパス & \ref{ch:export-sharing} \\
+\texttt{YEBAN\_UI\_LATENCY\_LOG} & UI タイミングログのパス & \ref{ch:troubleshooting} \\
 \texttt{YEBAN\_UI\_RECORD\_WAV\_PATH} & 画面の録音 WAV パス & \ref{ch:recording-audio} \\
 \texttt{YEBAN\_UI\_RECORD\_SECONDS} & 録音の長さ（秒、既定 8） & \ref{ch:recording-audio} \\
+\texttt{YEBAN\_UI\_TIMING} & UI タイミングのサンプリングスイッチ & \ref{ch:troubleshooting} \\
 \texttt{YEBAN\_OPENTUNE\_BIN\_SHA256} & OpenTune バイナリの指紋 & \ref{ch:tracks-clips} \\
 \texttt{YEBAN\_TRACK\_SLOTS} & 声部スロット数（既定 1024） & \ref{ch:tracks-clips} \\
 \texttt{YEBAN\_WAVEFORM\_CACHE\_DIR} & 波形キャッシュのディレクトリ & \ref{ch:tracks-clips} \\

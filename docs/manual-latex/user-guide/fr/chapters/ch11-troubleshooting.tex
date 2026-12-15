@@ -488,10 +488,12 @@ de vérifications dans un environnement à faible mémoire et consignez honnête
 
 \section{Index des variables d'environnement}
 
-Le tableau liste les 46 variables \texttt{YEBAN\_*} destinées aux utilisateurs et à l'exploitation, une par ligne : nom, usage en une ligne et chapitre d'enregistrement. Les 18 variables internes/test/compilation (identité de compilation, commutateurs d'injection de test, crochets de mesure et de preuve) restent hors tableau, pour ne pas prendre des réglages de développement pour des réglages utilisateur ; parmi elles \texttt{YEBAN\_ALLOW\_UI\_INJECT=1} est le second verrou de \texttt{--ui-test-mode} (sans lui, le mode test sort en erreur et n'ouvre jamais la famille \texttt{ui/dispatch\_*}) et \texttt{YEBAN\_DEBUG\_TOOLS} doit valoir \texttt{1} ou \texttt{true} pour afficher les outils de débogage --- les deux sont enregistrées comme face test/débogage, pas comme réglages utilisateur ordinaires. Le tableau est vérifié contre le corps par un script qui extrait chaque nom \texttt{YEBAN\_*} des chapitres et le compare ligne à ligne, en échouant sur toute entrée manquante ou superflue : les deux listes ne sont jamais tenues à la main.
+Le tableau liste les 48 variables \texttt{YEBAN\_*} destinées aux utilisateurs et à l'exploitation, une par ligne : nom, usage en une ligne et chapitre d'enregistrement. Les 18 variables internes/test/compilation (identité de compilation, commutateurs d'injection de test, crochets de mesure et de preuve) restent hors tableau, pour ne pas prendre des réglages de développement pour des réglages utilisateur ; parmi elles \texttt{YEBAN\_ALLOW\_UI\_INJECT=1} est le second verrou de \texttt{--ui-test-mode} (sans lui, le mode test sort en erreur et n'ouvre jamais la famille \texttt{ui/dispatch\_*}) et \texttt{YEBAN\_DEBUG\_TOOLS} doit valoir \texttt{1} ou \texttt{true} pour afficher les outils de débogage --- les deux sont enregistrées comme face test/débogage, pas comme réglages utilisateur ordinaires. Le tableau est vérifié contre le corps par un script qui extrait chaque nom \texttt{YEBAN\_*} des chapitres et le compare ligne à ligne, en échouant sur toute entrée manquante ou superflue : les deux listes ne sont jamais tenues à la main.
+
+Deux variables commandent le journal de chronométrage de l'interface ; exportez-les avant le démarrage et redémarrez pour appliquer les changements : \texttt{YEBAN\_UI\_TIMING} est l'interrupteur d'échantillonnage, actif par défaut, coupé par \texttt{0}, \texttt{off}, \texttt{false} ou \texttt{no} et actif pour toute autre valeur ; un \texttt{YEBAN\_UI\_LATENCY\_LOG} non vide fixe le chemin du fichier journal, tandis que non défini ou vide écrit dans \texttt{yeban/ui-latency.log} sous le répertoire de données. Le journal tourne avec une borne : le fichier actif tourne à 8 MiB et quatre archives sont conservées, environ 40 MiB au total, il ne grossit donc jamais sans limite.
 
 \begin{longtable}{@{}p{6.6cm}p{6.0cm}p{2.2cm}@{}}
-\caption{Variables d'environnement utilisateur et exploitation (46)}\label{tab:ch11-env-index}\\
+\caption{Variables d'environnement utilisateur et exploitation (48)}\label{tab:ch11-env-index}\\
 \toprule
 Variable & Usage en une ligne & Chapitre \\
 \midrule
@@ -538,8 +540,10 @@ Variable & Usage en une ligne & Chapitre \\
 \texttt{YEBAN\_MCP\_EXPORT\_ROOT} & racine du bac à sable d'export MCP & \ref{ch:entry-points} \\
 \texttt{YEBAN\_UI\_EXPORT\_WAV\_PATH} & chemin d'export WAV de l'interface & \ref{ch:export-sharing} \\
 \texttt{YEBAN\_UI\_IMPORT\_MUSICXML\_PATH} & chemin d'import MusicXML de l'interface & \ref{ch:export-sharing} \\
+\texttt{YEBAN\_UI\_LATENCY\_LOG} & chemin du journal de chronométrage de l'interface & \ref{ch:troubleshooting} \\
 \texttt{YEBAN\_UI\_RECORD\_WAV\_PATH} & chemin WAV d'enregistrement de l'interface & \ref{ch:recording-audio} \\
 \texttt{YEBAN\_UI\_RECORD\_SECONDS} & durée d'enregistrement (secondes, 8 par défaut) & \ref{ch:recording-audio} \\
+\texttt{YEBAN\_UI\_TIMING} & interrupteur d'échantillonnage du chronométrage & \ref{ch:troubleshooting} \\
 \texttt{YEBAN\_OPENTUNE\_BIN\_SHA256} & empreinte du binaire OpenTune & \ref{ch:tracks-clips} \\
 \texttt{YEBAN\_TRACK\_SLOTS} & slots de voix (1024 par défaut) & \ref{ch:tracks-clips} \\
 \texttt{YEBAN\_WAVEFORM\_CACHE\_DIR} & répertoire du cache de formes d'onde & \ref{ch:tracks-clips} \\

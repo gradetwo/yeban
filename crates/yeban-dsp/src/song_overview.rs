@@ -1080,13 +1080,13 @@ fn build_frame_beat(frames_total: usize, sample_rate: f32, tempo: &TempoMap) -> 
 fn compute_stft_rows(
     audio: &AudioInput<'_>,
     num_rows: usize,
-    todo: &[(usize, usize)],
+    pending_batches: &[(usize, usize)],
     half_window: &[f32],
     window_power: f64,
     bin_ranges: &[(usize, usize); 8],
 ) -> Vec<[f32; 8]> {
     let mut rows = vec![[BAND_DB_FLOOR; 8]; num_rows];
-    if num_rows == 0 || todo.is_empty() {
+    if num_rows == 0 || pending_batches.is_empty() {
         return rows;
     }
     let samples = audio.samples;
@@ -1117,7 +1117,7 @@ fn compute_stft_rows(
     }
 
     let (hw_lo, hw_hi) = half_window.split_at(STFT_HOP);
-    let chunks: Vec<Vec<(usize, [f64; 8], u32)>> = todo
+    let chunks: Vec<Vec<(usize, [f64; 8], u32)>> = pending_batches
         .par_chunks(64)
         .map_init(
             || {
@@ -1252,7 +1252,7 @@ fn band_energies_all_beats_prepared(
     if total_beats == 0 || audio.frames() < STFT_WINDOW {
         return vec![[BAND_DB_FLOOR; 8]; total_beats];
     }
-    let todo: Vec<(usize, usize)> = frame_beat
+    let pending_batches: Vec<(usize, usize)> = frame_beat
         .iter()
         .enumerate()
         .filter_map(|(frame, &b)| (b < total_beats).then_some((frame, b)))
@@ -1260,7 +1260,7 @@ fn band_energies_all_beats_prepared(
     compute_stft_rows(
         audio,
         total_beats,
-        &todo,
+        &pending_batches,
         half_window,
         window_power,
         bin_ranges,
@@ -1283,7 +1283,7 @@ fn band_energies_for_beats_prepared(
     for (i, &b) in beats.iter().enumerate() {
         beat_to_row[b] = i;
     }
-    let todo: Vec<(usize, usize)> = frame_beat
+    let pending_batches: Vec<(usize, usize)> = frame_beat
         .iter()
         .enumerate()
         .filter_map(|(frame, &b)| {
@@ -1294,7 +1294,7 @@ fn band_energies_for_beats_prepared(
     compute_stft_rows(
         audio,
         beats.len(),
-        &todo,
+        &pending_batches,
         half_window,
         window_power,
         bin_ranges,
