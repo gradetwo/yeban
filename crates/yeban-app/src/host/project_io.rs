@@ -2876,6 +2876,9 @@ pub(super) fn apply_startup_open_result(
     true
 }
 
+/// 第二个进程转交的打开处理器（UI 线程执行；返回是否受理）。
+type ForwardedOpenHandler = Rc<dyn Fn(&MainWindow, std::path::PathBuf) -> bool>;
+
 /// ⭐ **运行期「打开工程」的唯一接线**：`.slint` 的 `open-project` 回调 ⇒ 对话框 ⇒
 pub fn wire_open_project(
     ui: &MainWindow,
@@ -2920,6 +2923,7 @@ pub fn wire_open_project(
         let weak = weak.clone();
         let open_state = open_state.clone();
         let open_picker = Rc::clone(&open_picker);
+        let pending = Rc::clone(&pending);
         move || {
             let ui = upgrade_ui!(weak);
             let started = std::time::Instant::now();
@@ -2948,12 +2952,106 @@ pub fn wire_open_project(
         }
     });
 
+    // 第二个进程转来的路径：和菜单打开共用同一个 `OpenProjectLoadState`（不并发、不排队），
+    // 但不经过文件选择器；当前工程有未保存改动时由下面的确认框分支接住。
+    let start_forwarded: ForwardedOpenHandler = Rc::new({
+        let weak = weak.clone();
+        let open_state = open_state.clone();
+        let pending = Rc::clone(&pending);
+        move |_source_ui, path| {
+            let Some(ui) = weak.upgrade() else {
+                return false;
+            };
+            let started = std::time::Instant::now();
+            if pending.get() || open_state.is_in_flight() || startup_open_in_flight() {
+                let receipt = module_receipt(
+                    "open-project",
+                    &module_error_fields(
+                        "busy",
+                        crate::l9!(crate::host::current_language();
+                            "已有工程正在打开，另一个窗口转来的工程本次没有打开；请等当前打开完成后再试";
+                            "A project is already opening; the project forwarded by the other window was not opened this time. Wait for the current open to finish and retry";
+                            "Un projet est déjà en cours d'ouverture ; le projet transmis par l'autre fenêtre n'a pas été ouvert. Attendez la fin de l'ouverture en cours puis réessayez";
+                            "Ya se está abriendo un proyecto; el proyecto enviado por la otra ventana no se abrió esta vez. Espera a que termine la apertura actual y vuelve a intentarlo";
+                            "Já há um projeto sendo aberto; o projeto encaminhado pela outra janela não foi aberto desta vez. Aguarde a abertura atual terminar e tente novamente";
+                            "すでにプロジェクトを開いています。別のウィンドウから転送されたプロジェクトは今回は開きませんでした。現在の読み込みが終わってから再試行してください";
+                            "이미 프로젝트를 여는 중입니다. 다른 창에서 전달한 프로젝트는 이번에 열지 않았습니다. 현재 열기가 끝난 뒤 다시 시도하세요";
+                            "Проект уже открывается; проект, переданный другим окном, на этот раз не открыт. Дождитесь завершения текущего открытия и повторите";
+                            "Ein Projekt wird bereits geöffnet; das von einem anderen Fenster übergebene Projekt wurde diesmal nicht geöffnet. Warten Sie, bis der aktuelle Vorgang abgeschlossen ist, und versuchen Sie es erneut"
+                        ),
+                    ),
+                );
+                finish_module_receipt(&ui, &receipt, false, "open-project", started);
+                return false;
+            }
+            pending.set(true);
+            let guard = Rc::clone(&pending);
+            let state = open_state.clone();
+            let weak = weak.clone();
+            slint::Timer::single_shot(std::time::Duration::ZERO, move || {
+                if let Some(ui) = weak.upgrade() {
+                    begin_open_project_path(&ui, &state, save_first_for_load, path);
+                }
+                guard.set(false);
+            });
+            true
+        }
+    });
+
+    {
+        let start_forwarded = Rc::clone(&start_forwarded);
+        let port = port.map(Rc::clone);
+        install_forwarded_open_handler(Rc::new(move |ui, path| {
+            if let Some(port) = &port {
+                crate::dirty_guard::set_current_fingerprint(port.fingerprint());
+                if crate::dirty_guard::current_is_dirty(port.display().head) {
+                    FORWARDED_OPEN_PATH.with(|slot| *slot.borrow_mut() = Some(path.clone()));
+                    ui.set_open_project_confirm_detail(
+                        crate::l9!(crate::host::current_language();
+                            format!("另一个窗口请求打开：{}", path.display());
+                            format!("Another window requested to open: {}", path.display());
+                            format!("Une autre fenêtre demande d'ouvrir : {}", path.display());
+                            format!("Otra ventana solicita abrir: {}", path.display());
+                            format!("Outra janela solicitou abrir: {}", path.display());
+                            format!("別のウィンドウから開く要求：{}", path.display());
+                            format!("다른 창에서 열기 요청: {}", path.display());
+                            format!("Другое окно запросило открыть: {}", path.display());
+                            format!("Ein anderes Fenster möchte öffnen: {}", path.display())
+                        )
+                        .into(),
+                    );
+                    ui.set_open_project_confirm_open(true);
+                    report_notice(
+                        ui,
+                        crate::l9!(crate::host::current_language();
+                            format!("另一个窗口转来工程：{}；当前工程有未保存改动，请先选择保存并打开/放弃并打开/取消", path.display());
+                            format!("Another window forwarded a project: {}; the current project has unsaved changes. Choose Save and Open, Discard and Open, or Cancel", path.display());
+                            format!("Une autre fenêtre a transmis un projet : {} ; le projet actuel a des modifications non enregistrées. Choisissez Enregistrer et ouvrir, Ignorer et ouvrir, ou Annuler", path.display());
+                            format!("Otra ventana envió un proyecto: {}; el proyecto actual tiene cambios sin guardar. Elige Guardar y abrir, Descartar y abrir, o Cancelar", path.display());
+                            format!("Outra janela encaminhou um projeto: {}; o projeto atual tem alterações não salvas. Escolha Salvar e abrir, Descartar e abrir ou Cancelar", path.display());
+                            format!("別のウィンドウからプロジェクトが転送されました：{}；現在のプロジェクトには未保存の変更があります。「保存して開く」「破棄して開く」「キャンセル」を選んでください", path.display());
+                            format!("다른 창에서 프로젝트를 전달했습니다: {}; 현재 프로젝트에 저장하지 않은 변경이 있습니다. ‘저장하고 열기’, ‘버리고 열기’, ‘취소’ 중에서 선택하세요", path.display());
+                            format!("Другое окно передало проект: {}; в текущем проекте есть несохранённые изменения. Выберите «Сохранить и открыть», «Отменить изменения и открыть» или «Отмена»", path.display());
+                            format!("Ein anderes Fenster hat ein Projekt übergeben: {}; das aktuelle Projekt hat ungespeicherte Änderungen. Wählen Sie „Speichern und öffnen“, „Verwerfen und öffnen“ oder „Abbrechen“", path.display())
+                        )
+                        .as_str(),
+                        false,
+                    );
+                    return true;
+                }
+            }
+            start_forwarded(ui, path)
+        }));
+    }
+
     {
         let start_open = Rc::clone(&start_open);
         let port = port.map(Rc::clone);
         let weak = weak.clone();
         ui.on_open_project(move || {
             let ui = upgrade_ui!(weak);
+            clear_forwarded_open_path();
+            ui.set_open_project_confirm_detail(slint::SharedString::new());
             if let Some(port) = &port {
                 crate::dirty_guard::set_current_fingerprint(port.fingerprint());
                 if crate::dirty_guard::current_is_dirty(port.display().head) {
@@ -2967,6 +3065,7 @@ pub fn wire_open_project(
 
     {
         let start_open = Rc::clone(&start_open);
+        let start_forwarded = Rc::clone(&start_forwarded);
         let w = ui.as_weak();
         ui.on_open_project_save_and_continue(move || {
             let ui = try_upgrade_ui!(w);
@@ -2974,10 +3073,19 @@ pub fn wire_open_project(
             ui.set_save_status(slint::SharedString::new());
             reset_save_entry();
             let start_open = Rc::clone(&start_open);
+            let start_forwarded = Rc::clone(&start_forwarded);
+            let forwarded = peek_forwarded_open_path();
             register_post_save(move |ui, signal| match signal {
                 SaveEntrySignal::Saved if ui.get_save_succeeded() => {
                     ui.set_open_project_confirm_open(false);
-                    start_open();
+                    ui.set_open_project_confirm_detail(slint::SharedString::new());
+                    let _ = take_forwarded_open_path();
+                    match forwarded {
+                        Some(path) => {
+                            let _ = start_forwarded(ui, path);
+                        }
+                        None => start_open(),
+                    }
                 }
                 SaveEntrySignal::Cancelled => {
                     ui.set_save_status(
@@ -3000,20 +3108,29 @@ pub fn wire_open_project(
 
     {
         let start_open = Rc::clone(&start_open);
+        let start_forwarded = Rc::clone(&start_forwarded);
         let weak = weak.clone();
         ui.on_open_project_discard_and_continue(move || {
             if let Some(ui) = weak.upgrade() {
                 ui.set_open_project_confirm_open(false);
+                ui.set_open_project_confirm_detail(slint::SharedString::new());
+                match take_forwarded_open_path() {
+                    Some(path) => {
+                        let _ = start_forwarded(&ui, path);
+                    }
+                    None => start_open(),
+                }
             }
-            start_open();
         });
     }
 
     {
         let weak = weak.clone();
         ui.on_open_project_cancel(move || {
+            clear_forwarded_open_path();
             if let Some(ui) = weak.upgrade() {
                 ui.set_open_project_confirm_open(false);
+                ui.set_open_project_confirm_detail(slint::SharedString::new());
             }
         });
     }
@@ -3048,6 +3165,26 @@ pub(super) fn begin_open_project(
             return;
         }
     };
+    begin_open_project_path_at(ui, open_state, save_first, path, started);
+}
+
+/// 已经拿到路径的打开入口：菜单文件对话框与第二个实例转交共用。
+pub(super) fn begin_open_project_path(
+    ui: &MainWindow,
+    open_state: &OpenProjectLoadState,
+    save_first: bool,
+    path: std::path::PathBuf,
+) {
+    begin_open_project_path_at(ui, open_state, save_first, path, std::time::Instant::now());
+}
+
+fn begin_open_project_path_at(
+    ui: &MainWindow,
+    open_state: &OpenProjectLoadState,
+    save_first: bool,
+    path: std::path::PathBuf,
+    started: std::time::Instant,
+) {
     if open_state.is_in_flight() {
         let receipt = module_receipt(
             "open-project",
@@ -6755,6 +6892,97 @@ thread_local! {
     /// Slint 拖入落点与 macOS 原生桥接走同一个 [`OpenProjectRuntime`]，语义一致。
     static DROP_OPEN_RUNTIME: std::cell::RefCell<Option<std::rc::Rc<dyn OpenProjectRuntime>>> =
         const { std::cell::RefCell::new(None) };
+
+    /// 第二个进程转来的工程路径。只在“当前工程有未保存改动”时暂存：
+    /// 用户选“保存并打开/放弃并打开”后由同一个打开入口消费，选“取消”则清掉。
+    static FORWARDED_OPEN_PATH: std::cell::RefCell<Option<std::path::PathBuf>> =
+        const { std::cell::RefCell::new(None) };
+
+    /// `wire_open_project` 装配的转交处理器；单实例模块只认这个入口。
+    static FORWARDED_OPEN_HANDLER: std::cell::RefCell<Option<ForwardedOpenHandler>> =
+        const { std::cell::RefCell::new(None) };
+
+    /// `--open` 启动装载的状态；第二个实例在启动装载途中转来工程时必须被挡下。
+    static STARTUP_OPEN_STATE: std::cell::RefCell<Option<OpenProjectLoadState>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// 记下 `--open` 启动装载状态，供单实例转交的“是否已在打开”判定使用。
+pub fn remember_startup_open_state(state: OpenProjectLoadState) {
+    STARTUP_OPEN_STATE.with(|slot| *slot.borrow_mut() = Some(state));
+}
+
+fn startup_open_in_flight() -> bool {
+    STARTUP_OPEN_STATE.with(|slot| {
+        slot.borrow()
+            .as_ref()
+            .is_some_and(OpenProjectLoadState::is_in_flight)
+    })
+}
+
+fn take_forwarded_open_path() -> Option<std::path::PathBuf> {
+    FORWARDED_OPEN_PATH.with(|slot| slot.borrow_mut().take())
+}
+
+fn peek_forwarded_open_path() -> Option<std::path::PathBuf> {
+    FORWARDED_OPEN_PATH.with(|slot| slot.borrow().clone())
+}
+
+fn clear_forwarded_open_path() {
+    FORWARDED_OPEN_PATH.with(|slot| {
+        slot.borrow_mut().take();
+    });
+}
+
+/// 第二个进程转来工程时的唯一入口（单实例模块调用；九语回执在这里定义一次）。
+///
+/// 当前工程有未保存改动时**不直接打开**，而是复用已有的“打开工程”确认框：
+/// 用户选择保存并打开/放弃并打开后才继续，取消则当前工程一位不动。
+/// 返回是否已受理（不代表工程已经打开完成）。
+pub fn open_forwarded_project(ui: &MainWindow, path: &std::path::Path) -> bool {
+    let Some(handler) = FORWARDED_OPEN_HANDLER.with(|slot| slot.borrow().clone()) else {
+        report_notice(
+            ui,
+            crate::l9!(current_language();
+                format!("无法接收另一个窗口转来的工程：{}；本次运行没有安装打开工程的入口", path.display());
+                format!("Cannot receive the project forwarded by another window: {}; this run has no project-open entry installed", path.display());
+                format!("Impossible de recevoir le projet transmis par une autre fenêtre : {} ; cette exécution n'a pas d'entrée d'ouverture de projet", path.display());
+                format!("No se puede recibir el proyecto enviado por otra ventana: {}; esta ejecución no tiene una entrada de apertura de proyectos", path.display());
+                format!("Não é possível receber o projeto encaminhado por outra janela: {}; esta execução não tem uma entrada de abertura de projetos", path.display());
+                format!("別のウィンドウから転送されたプロジェクトを受け取れません：{}；この実行にはプロジェクトを開く入口がありません", path.display());
+                format!("다른 창에서 전달한 프로젝트를 받을 수 없습니다: {}; 이 실행에는 프로젝트 열기 진입점이 없습니다", path.display());
+                format!("Не удалось принять проект, переданный другим окном: {}; в этом запуске нет точки открытия проектов", path.display());
+                format!("Das von einem anderen Fenster übergebene Projekt kann nicht angenommen werden: {}; in diesem Lauf ist kein Einstieg zum Öffnen von Projekten installiert", path.display())
+            )
+            .as_str(),
+            true,
+        );
+        return false;
+    };
+    if peek_forwarded_open_path().is_some() {
+        report_notice(
+            ui,
+            crate::l9!(current_language();
+                format!("另一个窗口转来的工程仍在等待确认：{}；本次请求没有受理，请先处理当前确认框或稍后重试", path.display());
+                format!("A project forwarded by another window is still waiting for confirmation: {}; this request was not accepted. Handle the current confirmation or retry shortly", path.display());
+                format!("Un projet transmis par une autre fenêtre attend encore une confirmation : {} ; cette demande n'a pas été acceptée. Traitez la confirmation en cours ou réessayez peu après", path.display());
+                format!("Un proyecto enviado por otra ventana aún espera confirmación: {}; esta solicitud no se aceptó. Atiende la confirmación actual o vuelve a intentarlo poco después", path.display());
+                format!("Um projeto encaminhado por outra janela ainda aguarda confirmação: {}; esta solicitação não foi aceita. Resolva a confirmação atual ou tente novamente pouco depois", path.display());
+                format!("別のウィンドウから転送されたプロジェクトがまだ確認待ちです：{}；今回の要求は受理していません。現在の確認を処理するか、少し待って再試行してください", path.display());
+                format!("다른 창에서 전달한 프로젝트가 아직 확인을 기다리고 있습니다: {}; 이번 요청은 접수하지 않았습니다. 현재 확인을 처리하거나 잠시 후 다시 시도하세요", path.display());
+                format!("Проект, переданный другим окном, всё ещё ждёт подтверждения: {}; этот запрос не принят. Завершите текущее подтверждение или повторите чуть позже", path.display());
+                format!("Ein von einem anderen Fenster übergebenes Projekt wartet noch auf Bestätigung: {}; diese Anfrage wurde nicht angenommen. Beenden Sie die aktuelle Bestätigung oder versuchen Sie es kurz darauf erneut", path.display())
+            )
+            .as_str(),
+            true,
+        );
+        return false;
+    }
+    handler(ui, path.to_path_buf())
+}
+
+fn install_forwarded_open_handler(handler: ForwardedOpenHandler) {
+    FORWARDED_OPEN_HANDLER.with(|slot| *slot.borrow_mut() = Some(handler));
 }
 
 /// 装入拖入工程用的运行时；重复装入以最后一次为准（换工程后仍指向同一打开入口）。

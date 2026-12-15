@@ -40,6 +40,10 @@ Windows 上文件对话框的起始目录：打开工程与新建空白工程的
 
 文件关联\index{文件关联}与双击打开：Linux 的 DEB 注册了 MIME 类型 \texttt{application/x-yeban}，桌面入口为 \texttt{Exec=yeban --open \%f}，双击 \texttt{.yeban} 用夜半打开；macOS 声明 UTI \texttt{dev.yeban.project} 且 \texttt{LSHandlerRank} 为 \texttt{Owner}，双击同样用夜半打开。便携版（\texttt{.tar.gz}）同样不注册 \texttt{.yeban} 关联，双击不会用夜半打开：解包后从应用内打开，或用裸路径启动。Windows MSI 已注册 ProgId \texttt{Yeban.Project} 与 \texttt{.yeban} 扩展名关联（per-machine，随卸载清理），双击 \texttt{.yeban} 用夜半打开。 Windows 不注册专属的资源管理器右键菜单项，也不注册「发送\index{发送（send）}到」项，不带 Shell 扩展：右键 \texttt{.yeban} 看到的「打开」「打开方式」都是扩展名关联按系统规则给出的，不是应用自建的菜单命令；右键其它文件类型不会出现夜半。裸 \texttt{.yeban} 路径参数须指向已存在的文件，且与 \texttt{--open} 互斥，两者同给会被拒绝。 便携版或关联损坏时的修复路径：打开「设置→应用→默认应用」，按文件类型把 \texttt{.yeban} 关联到 \texttt{yeban-app.exe}（填完整路径）；或用 \texttt{reg add} 写 ProgId：先 \texttt{reg add "HKCU\textbackslash Software\textbackslash Classes\textbackslash .yeban" /ve /d Yeban.Project /f}，再 \texttt{reg add "HKCU\textbackslash Software\textbackslash Classes\textbackslash Yeban.Project\textbackslash shell\textbackslash open\textbackslash command" /ve /d "\textbackslash"\%ProgramFiles\%\textbackslash Yeban\textbackslash yeban-app.exe\textbackslash" \textbackslash"\%1\textbackslash"" /f}。安装路径含空格时引号不能省，\texttt{"\%1"} 必须带引号。 注意：新旧安装包版本号同为 0.0.1，不能凭版本号区分；\texttt{.yeban} 关联注册于 2026 年 12 月 14 日落地，2026 年 12 月 15 日起构建的 MSI 含关联注册，此前构建的旧包没有 \texttt{.yeban} 关联、双击不能打开工程。判断自己这包新旧看下载/构建日期，或包内 \texttt{BUILD-INFO.txt} 的 \texttt{source commit}（其 \texttt{built at} 是可复现构建的固定纪元，不是实际构建日期）；旧包请升级到 2026 年 12 月 15 日起构建的 MSI，或按上面的修复段手动关联。
 
+\subsection{Windows 上的单实例}
+
+在 \texttt{.yeban} 文件关联已注册的环境里（手动关联，或文件关联修复合入后的安装包），Windows 上夜半只保留一个进程：已经有一个夜半窗口时，再次双击 \texttt{.yeban} 工程（包括路径含空格或中文的工程），或从命令行再给一次 \texttt{--open}，不会新开窗口；已有窗口会前置并打开第二个工程。若当前工程有未保存改动，夜半先弹出「有未保存的改动」确认框，可选「保存并打开」「放弃并打开」「取消」；选「取消」时当前工程一位不动，不会静默丢弃改动。第二个进程在工程转交后立即退出。已有工程正在打开时，第二个工程会得到「已有工程正在打开」的响亮提示，稍后重试即可。
+
 拖放打开：macOS 的窗口接了原生拖放桥，把 \texttt{.yeban} 拖进窗口就直接打开工程，拖入音频走后台导入，拖入 MIDI 走空态导入，其它后缀会响亮拒绝并列出可接受的扩展名；工程与音频、MIDI 是三条互不替代的路由。Windows 与 Linux 则是整块编排区都是拖放热区（与工程里有没有轨道无关，拖入时整片高亮，声明在其后的菜单与弹层照常盖在上面）：拖入 \texttt{.yeban} 会打开工程（有未保存改动时先过打开工程确认层），拖入音频 / MIDI 照旧导入，其它类型被响亮拒绝并列出可接受扩展名，这份清单里含 \texttt{.yeban}。
 
 \subsection{重命名工程}

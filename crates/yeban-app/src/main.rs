@@ -222,7 +222,16 @@ fn main() -> ExitCode {
         };
         cli::finish(result)
     } else if options.wants_gui() {
-        cli::finish(run_gui(&options, process_started))
+        match yeban_app::single_instance::acquire(options.open.as_deref()) {
+            yeban_app::single_instance::Startup::Primary(primary) => {
+                cli::finish(run_gui(&options, process_started, Some(primary)))
+            }
+            yeban_app::single_instance::Startup::Forwarded => ExitCode::SUCCESS,
+            yeban_app::single_instance::Startup::Failed(error) => {
+                yeban_app::single_instance::report_failure(&error);
+                ExitCode::from(1)
+            }
+        }
     } else {
         let cli_language = if options.lang_given {
             options.lang
@@ -335,6 +344,7 @@ impl StartupTiming {
 fn run_gui(
     options: &Options,
     process_started: std::time::Instant,
+    single_instance: Option<yeban_app::single_instance::Primary>,
 ) -> Result<Vec<String>, cli::CliError> {
     let scenario = options
         .open
@@ -1291,6 +1301,7 @@ fn run_gui(
                 Rc::clone(&open_runtime),
                 Rc::clone(&untitled_port),
             );
+            host::remember_startup_open_state(load.cancel_state());
             load.begin_file(&ui, path.clone());
             // 主遮罩的取消按钮走 `cancel-open-project`：让它同时取消这次
             // startup 装载与运行期打开（谁在飞取消谁，都不在飞则无操作）。
@@ -1371,6 +1382,13 @@ fn run_gui(
         Rc::new(yeban_app::file_picker::NativeFilePicker),
     );
     host::wire_quit_guard(&ui, &undo_port);
+    // T-FIX-2019571：单实例接收器在全部接线完成后才装；此前收到的请求先排在
+    // mpsc 里，不会丢。guard 必须活到事件循环结束（提前释放会让第二实例误判）。
+    let _single_instance_guard = single_instance.map(|primary| {
+        let yeban_app::single_instance::Primary { server, guard } = primary;
+        yeban_app::single_instance::install_forwarded_open_handler(&ui, server);
+        guard
+    });
     timing.borrow_mut().mark("wired");
 
     let opened_explicit_project = project_path.is_some() || options.open.is_some();

@@ -72,29 +72,30 @@ crate 自写宿主）会重复造引擎接线且被迫手抄键位表，未采�
 
 取样口径（基线 `c2f84465`）：TUI 不抄单值色表，而是按**令牌名**读取
 `crates/yeban-app/ui/tokens.slint` 的表达式。取值随 `YebanTheme`
-（`brand` / `yeban` / `inkmoor` / `plume`，`tokens.slint:78`）与
+（`brand` / `yeban` / `inkmoor` / `plume`，枚举 `YebanTheme`）与
 `texture-physical`（拟物 / 扁平）两档变化；同一令牌在不同主题×质感档位可以
-是不同色值或渐变 brush。例如 `Tokens.bg-void`（`tokens.slint:313`）在
+是不同色值或渐变 brush。例如 `Tokens.bg-void` 在
 yeban 档拟物为 `#121314`、扁平为 `#22262a`，其它主题另有分支，故旧版
 「16 行单值表」（基线 `6b9240c91`）已失效，本文件不再复制色值常量。
 
-需要具体色值时按下列行号查 `tokens.slint` 的当前表达式，不要在本文件缓存常量。
+需要具体色值时按下列**符号名**查 `crates/yeban-app/ui/tokens.slint` 的当前表达式；
+本文件不写行号（行号会随改动漂移，符号名不会），也不缓存常量。
 
-| GUI 令牌（tokens.slint 行号） | TUI 用途 |
+| GUI 令牌（符号名；行号会漂移，故只写名） | TUI 用途 |
 | --- | --- |
-| `Tokens.bg-void`（:313） | 模式徽章底 |
-| `Tokens.bg-lane` / `Tokens.bg-lane2`（:398 / :399） | 轨道/车道偶数行底、奇数行底 |
-| `Tokens.bg-panel`（:315） | 面板底 |
-| `Tokens.bg-head`（:400） | 顶栏深底（预留） |
-| `Tokens.bg-raised`（:317） | 选中行底 |
-| `Tokens.line` / `Tokens.line-strong`（:491 / :492） | 面板边框、进度轨道线 |
-| `Tokens.ink-0` / `Tokens.ink-1` / `Tokens.ink-2`（:486 / :487 / :488） | 主 / 次 / 弱文字 |
-| `Tokens.gold-bright`（:420） | 播放头/时间码/改名输入 |
-| `Tokens.gold` / `Tokens.accent`（:421） | 聚焦边框/音量条 |
-| `Tokens.gold-deep`（:422） | 声相条/Normal 徽章 |
-| `Tokens.record-red`（:827） | 静音/未保存/Insert 徽章 |
-| `Tokens.playing`（:574） | 播放字形/电平 |
-| `Tokens.selection`（:575） | 选区（预留） |
+| `Tokens.bg-void` | 模式徽章底 |
+| `Tokens.bg-lane` / `Tokens.bg-lane2` | 轨道/车道偶数行底、奇数行底 |
+| `Tokens.bg-panel` | 面板底 |
+| `Tokens.bg-head` | 顶栏深底（预留） |
+| `Tokens.bg-raised` | 选中行底 |
+| `Tokens.line` / `Tokens.line-strong` | 面板边框、进度轨道线 |
+| `Tokens.ink-0` / `Tokens.ink-1` / `Tokens.ink-2` | 主 / 次 / 弱文字 |
+| `Tokens.gold-bright` | 播放头/时间码/改名输入 |
+| `Tokens.gold` / `Tokens.accent` | 聚焦边框/音量条 |
+| `Tokens.gold-deep` | 声相条/Normal 徽章 |
+| `Tokens.record-red` | 静音/未保存/Insert 徽章 |
+| `Tokens.playing` | 播放字形/电平 |
+| `Tokens.selection` | 选区（预留） |
 
 TUI 以 ratatui 真彩色（24-bit）逐令牌取值；解析渐变 brush 时取端点色，
 取不到令牌时响亮报错，不静默回退到写死的旧色值。
@@ -304,7 +305,7 @@ Command 命令集：`q`、`q!`、`w [path]`、`wq [path]`、`play`、`stop`、`s
 | 缺口 | 修复 |
 | :--- | :--- |
 | `[yeban-app]` 诊断直写 stdout/stderr，撕碎整屏 | `EngineHost::set_quiet_diagnostics`；TUI 装配置位，音频注入读数改走日志行 |
-| 音频片段永不进引擎（`set_audio_asset_source` 未接） | 装配时把归档 `assets` 的字节接成来源；判据 `tui_fixes::demo_audio_assets_reach_the_engine` |
+| 音频片段永不进引擎（`set_audio_asset_source` 未接） | 装配时把归档 `assets` 的字节接成来源；落点 `src/app.rs` (`set_audio_asset_source`)；无测试落点 |
 | `:export wav`（无路径）把 `wav` 当文件名写盘 | 按词法解析，无路径 ⇒ 报用法 |
 | `:seek` 越界不钳位 | 钳到最后一小节并提示「工程只有 N 小节」 |
 | `:tempo` 0 只回「用法」 | 给合法范围 `MIN_BPM..=MAX_BPM`（模型域 20–999），越界说明原因 |
@@ -320,7 +321,7 @@ Command 命令集：`q`、`q!`、`w [path]`、`wq [path]`、`play`、`stop`、`s
 
 | 能力 | 当前状态 | 证据 |
 | --- | --- | --- |
-| 录音开/关（`R` / `:record`） | 已接：无输入设备时起录失败响亮回执，停录落盘并尝试进工程 | `src/app.rs` (`Action::ToggleRecord`)；`tests/tui_fixes.rs` |
+| 录音开/关（`R` / `:record`） | 已接：无输入设备时起录失败响亮回执，停录落盘并尝试进工程 | `src/app.rs` (`Action::ToggleRecord`)；无测试落点（起录依赖真实输入设备，`tests/` 目前无覆盖） |
 | 新建轨道（`:track`） | 已接：MIDI/音频/辅助轨，建完选中；TUI 用 `Ctrl+Shift+N`（MIDI）或 `:track`，与 GUI `Cmd/Ctrl+Shift+N` 同源 | `src/app.rs` (`command_track`) |
 | 实时输出：默认 | 已接：默认控制面模式，墙钟泵送、**无声**；播放头按真实时间推进 | `src/app.rs` (`EngineHost::pump_wall_clock`) |
 | 实时输出：`:device on` 成功后 | 已接：音频线程由真实设备时钟驱动；打开失败**响亮报错**并留在墙钟泵送；TUI 不自动开设备腿，需显式 `:device on` | `src/app.rs` (`command_device`) |

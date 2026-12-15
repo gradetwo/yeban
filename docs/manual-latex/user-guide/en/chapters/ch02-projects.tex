@@ -40,6 +40,10 @@ File association\index{file association} and double-click open: the Linux DEB re
 
 Drag-and-drop open: the macOS window carries the native drag bridge, so dropping a \texttt{.yeban} file opens the project, dropping audio starts a background import, dropping MIDI goes through the empty-state MIDI import, and any other extension is refused loudly with the accepted extensions listed; project, audio and MIDI are three separate routes and do not substitute for one another. On Windows and Linux the whole arrangement area is the drop zone (whether or not the project has tracks; the whole area highlights while dragging over it, and menus and popovers declared after it still sit on top): dropping a \texttt{.yeban} file there opens the project (unsaved changes go through the open-project confirmation layer first), dropping audio or MIDI imports as usual, and any other type is refused loudly with the accepted extensions listed, which include \texttt{.yeban}.
 
+\subsection{Single instance on Windows}
+
+Where the \texttt{.yeban} file association is registered (manual association, or an installer that includes the file-association fix), Windows keeps a single Yeban process: when a Yeban window is already open, double-clicking a second \texttt{.yeban} project (including paths with spaces or non-ASCII characters) or running \texttt{--open} again does not create another window; the existing window is brought to the front and opens the second project. If the current project has unsaved changes, Yeban first shows the usual ``Unsaved Changes'' confirmation with ``Save and Open'', ``Discard and Open'' and ``Cancel''; Cancel leaves the current project untouched, so changes are never discarded silently. The second process exits as soon as the path has been handed over. If a project is already opening, the second project gets a loud ``a project is already opening'' notice; retry shortly afterwards.
+
 \screenshot{ch02-file-menu}{The File menu expanded, labelling New Blank Project, New From Template, Open/Restore, Save, Save As, Save As Template and Rename Project, Project info and Native presets}
 
 \subsection{Rename the Project}

@@ -2310,6 +2310,7 @@ pub use project_io::new_project_archive;
 pub use project_io::new_project_archive_with_clock;
 pub use project_io::new_project_target;
 pub use project_io::open_dropped_project;
+pub use project_io::open_forwarded_project;
 pub use project_io::open_startup_chooser;
 pub use project_io::overwrite_new_project_file;
 #[cfg(any(test, feature = "test-support"))]
@@ -2318,6 +2319,7 @@ pub use project_io::poll_startup_demo_scan_for_test;
 pub use project_io::poll_startup_template_scan_for_test;
 pub use project_io::recovery_history_status;
 pub use project_io::refresh_save_status_after_edit;
+pub use project_io::remember_startup_open_state;
 pub use project_io::report_export_success;
 pub use project_io::report_midi_export_progress;
 pub use project_io::report_module_failure;

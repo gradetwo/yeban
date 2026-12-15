@@ -172,6 +172,7 @@ pub mod sfz_doctor;
 pub mod sfz_load;
 pub mod sfz_load_details;
 pub mod silence_check;
+pub mod single_instance;
 pub mod smart_download;
 #[cfg(feature = "in-process-mcp")]
 pub mod song_overview;

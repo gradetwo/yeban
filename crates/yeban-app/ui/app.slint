@@ -1016,6 +1016,7 @@ export component MainWindow inherits Window {
     in-out property <bool> quit-confirm-open: false;
     in-out property <bool> new-project-confirm-open: false;
     in-out property <bool> open-project-confirm-open: false;
+    in-out property <string> open-project-confirm-detail: "";
     in-out property <bool> new-from-template-confirm-open: false;
     in-out property <bool> recovery-prompt-open: false;
     in-out property <string> recovery-message: "";
@@ -4224,9 +4225,9 @@ export component MainWindow inherits Window {
             background: rgba(0, 0, 0, 78%);
             Rectangle {
                 x: (parent.width - 520px) / 2;
-                y: (parent.height - 148px) / 2;
+                y: (parent.height - 196px) / 2;
                 width: 520px;
-                height: 148px;
+                height: 196px;
                 background: Tokens.bg-panel;
                 border-radius: Tokens.radius-md;
                 border-width: 1px;
@@ -4244,6 +4245,13 @@ export component MainWindow inherits Window {
                         text: @tr("打开工程前要先保存吗？直接打开会丢掉这次未保存的改动。");
                         color: Tokens.ink-1;
                         font-size: Tokens.font-size-sm;
+                        wrap: word-wrap;
+                    }
+                    Text {
+                        text: root.open-project-confirm-detail;
+                        visible: root.open-project-confirm-detail != "";
+                        color: Tokens.ink-2;
+                        font-size: Tokens.font-size-xs;
                         wrap: word-wrap;
                     }
                     HorizontalLayout {
