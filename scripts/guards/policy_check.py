@@ -107,6 +107,19 @@ FORBIDDEN_DEFAULT_FEATURES = (
     # 运行时第二道开关不变），故移除本条；记录见 ADR-0072。其余各项不变。
 )
 
+#: G05 传递闭包的显式具名例外: (crate, feature, feature 条目, 依据)。
+#: 精确到单条转发边 —— 不是整类豁免某个禁止名: 同一禁止名经任何其它边
+#: 进入默认闭包仍然变红。条目在清单里找不到对应边时 G05 亦变红 (防腐烂)。
+FORBIDDEN_DEFAULT_FEATURE_EXCEPTIONS = (
+    (
+        "yeban-app",
+        "in-process-mcp",
+        "yeban-mcp/mcp-http",
+        "ADR-0072 (2026-11-12 负责人裁决): in-process-mcp 默认开含转发监听代码, "
+        "运行时第二道开关仍关",
+    ),
+)
+
 #: 单文件大小上限 (字节); 超过必须登记 [AGENTS.md 红线 9]
 MAX_FILE_BYTES = 10 * 1024 * 1024
 
@@ -364,31 +377,255 @@ def g04_no_zero_zero_zero_zero_bind() -> list[Violation]:
     return bad
 
 
-def g05_check_manifest(manifest: dict, location: str) -> list[Violation]:
-    """检查单个 Cargo.toml 解析结果是否把禁止特性放进了 default。"""
+def _g05_dep_specs(manifest: dict, workspace_deps: dict) -> dict[str, dict]:
+    """normal + target 依赖表: dep key -> 解析后的 spec (workspace 继承已展开)。
+
+    dev/build 依赖不进默认 release 产物, 不在 G05 射程。同一 dep key 出现在
+    多张 target 表时合并 features, 任一表非 optional 即非 optional。
+    """
+    specs: dict[str, dict] = {}
+    tables = [manifest.get("dependencies", {})]
+    tables += [t.get("dependencies", {}) for t in manifest.get("target", {}).values()]
+    for table in tables:
+        for key, spec in table.items():
+            if isinstance(spec, str):
+                spec = {"version": spec}
+            if spec.get("workspace"):
+                base = workspace_deps.get(key, {})
+                if isinstance(base, str):
+                    base = {"version": base}
+                spec = {
+                    **base,
+                    **{k: v for k, v in spec.items() if k != "workspace"},
+                    "features": list(base.get("features", []))
+                    + list(spec.get("features", [])),
+                }
+            if key in specs:
+                merged = dict(specs[key])
+                merged["features"] = list(
+                    dict.fromkeys(
+                        list(merged.get("features", []))
+                        + list(spec.get("features", []))
+                    )
+                )
+                if not spec.get("optional"):
+                    merged.pop("optional", None)
+                specs[key] = merged
+            else:
+                specs[key] = spec
+    return specs
+
+
+def g05_default_closure_violations(
+    manifests: dict[str, dict],
+    locations: dict[str, str],
+    workspace_deps: dict | None = None,
+    exceptions: tuple = FORBIDDEN_DEFAULT_FEATURE_EXCEPTIONS,
+) -> list[Violation]:
+    """每个 crate 以 default 构建时, 传递闭包不得开启禁止 feature。
+
+    展开 feature 条目 (同 crate feature / `dep:` / `dep/feature` / 弱 `dep?/feature`)、
+    依赖声明的 `features = [...]` 与依赖自身的 `default` (除非 default-features=false)。
+    禁止名按边判定: 具名例外只放行登记的那一条边, 同名经其它边进入仍违规;
+    例外边在清单里不存在 (登记腐烂) 亦违规。
+    """
+    workspace_deps = workspace_deps or {}
+    exempt = {(crate, feature, entry) for crate, feature, entry, _ in exceptions}
+    specs_by_crate = {
+        name: _g05_dep_specs(manifest, workspace_deps)
+        for name, manifest in manifests.items()
+    }
     bad: list[Violation] = []
-    default = manifest.get("features", {}).get("default", []) or []
-    for feature in default:
-        if feature in FORBIDDEN_DEFAULT_FEATURES:
+    for crate, feature, entry, _reason in exceptions:
+        entries = manifests.get(crate, {}).get("features", {}).get(feature, []) or []
+        if entry not in entries:
             bad.append(
                 (
                     "G05",
-                    location,
-                    f"default feature 中禁止出现 `{feature}` (仅限显式启用)",
+                    locations.get(crate, crate),
+                    f"具名例外边不存在: `{crate}` 的 `{feature}` 无条目 `{entry}`"
+                    " (例外登记已腐烂, 须同步更新)",
                 )
             )
+    for root in manifests:
+        bad.extend(
+            _g05_root_closure(
+                root, manifests, locations, specs_by_crate, exempt
+            )
+        )
     return bad
 
 
-def g05_forbidden_default_features() -> list[Violation]:
-    """[AGENTS.md 红线 6] 危险 feature 不得默认开启。"""
+def _g05_root_closure(
+    root: str,
+    manifests: dict[str, dict],
+    locations: dict[str, str],
+    specs_by_crate: dict[str, dict[str, dict]],
+    exempt: set[tuple[str, str, str]],
+) -> list[Violation]:
     bad: list[Violation] = []
+    reported: set[tuple] = set()
+    expanded_features: set[tuple[str, str]] = set()
+    enabled_deps: set[tuple[str, str]] = set()
+    seeded_crates: set[str] = set()
+    # 动作: ("feature", crate, feature, via) / ("dep", crate, dep_key)
+    # via = (源 crate, 源 feature, 条目原文) 或 None (直接 default / 依赖声明)
+    queue: list[tuple] = [("feature", root, "default", None)]
+    deferred_weak: list[tuple[str, str, str, str]] = []
+
+    def report(key: tuple, location: str, message: str) -> None:
+        if key not in reported:
+            reported.add(key)
+            bad.append(("G05", location, message))
+
+    def seed_crate(crate: str) -> None:
+        """crate 进入依赖图后, 其非 optional 依赖无条件启用。"""
+        if crate in seeded_crates or crate not in manifests:
+            return
+        seeded_crates.add(crate)
+        for dep_key, spec in specs_by_crate[crate].items():
+            if not spec.get("optional"):
+                queue.append(("dep", crate, dep_key))
+
+    seed_crate(root)
+    while queue or deferred_weak:
+        while queue:
+            action = queue.pop()
+            if action[0] == "dep":
+                _, crate, dep_key = action
+                if (crate, dep_key) in enabled_deps:
+                    continue
+                spec = specs_by_crate.get(crate, {}).get(dep_key)
+                if spec is None:
+                    report(
+                        ("unknown-dep", crate, dep_key),
+                        locations.get(crate, crate),
+                        f"feature 条目引用未声明的依赖 `{dep_key}`",
+                    )
+                    continue
+                enabled_deps.add((crate, dep_key))
+                target = spec.get("package", dep_key)
+                seed_crate(target)
+                for feat in spec.get("features", []) or []:
+                    queue.append(("feature", target, feat, None))
+                if spec.get("default-features") is not False and target in manifests:
+                    queue.append(("feature", target, "default", None))
+                continue
+            _, crate, feature, via = action
+            if feature in FORBIDDEN_DEFAULT_FEATURES and via not in exempt:
+                origin = (
+                    f"经 `{via[0]}` 的 `{via[1]}` 条目 `{via[2]}` 传递开启"
+                    if via
+                    else "直接开启"
+                )
+                report(
+                    ("forbidden", root, crate, feature, via),
+                    locations.get(crate, crate),
+                    f"`{root}` 默认构建的传递闭包{origin}禁止 feature"
+                    f" `{crate}/{feature}` (仅限显式启用; 例外须具名登记)",
+                )
+            if (crate, feature) in expanded_features:
+                continue
+            expanded_features.add((crate, feature))
+            if crate not in manifests:
+                continue  # 外部 crate: 只按名判定, 无清单可展开
+            features = manifests[crate].get("features", {})
+            if feature not in features:
+                # optional 依赖的隐式 feature / 未定义的 default 都是合法形态
+                spec = specs_by_crate[crate].get(feature)
+                if spec is not None and spec.get("optional"):
+                    queue.append(("dep", crate, feature))
+                elif feature != "default":
+                    report(
+                        ("unknown-feature", crate, feature),
+                        locations.get(crate, crate),
+                        f"默认闭包引用未定义的 feature `{crate}/{feature}`",
+                    )
+                continue
+            for entry in features.get(feature, []) or []:
+                if entry.startswith("dep:"):
+                    queue.append(("dep", crate, entry[4:]))
+                elif "/" in entry:
+                    dep_key, _, dep_feature = entry.partition("/")
+                    weak = dep_key.endswith("?")
+                    dep_key = dep_key.rstrip("?")
+                    if weak and (crate, dep_key) not in enabled_deps:
+                        deferred_weak.append((crate, feature, dep_key, dep_feature))
+                        continue
+                    spec = specs_by_crate[crate].get(dep_key, {})
+                    queue.append(("dep", crate, dep_key))
+                    queue.append(
+                        (
+                            "feature",
+                            spec.get("package", dep_key),
+                            dep_feature,
+                            (crate, feature, entry),
+                        )
+                    )
+                elif entry in features or entry in specs_by_crate[crate]:
+                    if entry in features:
+                        queue.append(("feature", crate, entry, (crate, feature, entry)))
+                    if entry in specs_by_crate[crate] and specs_by_crate[crate][
+                        entry
+                    ].get("optional"):
+                        queue.append(("dep", crate, entry))
+                else:
+                    report(
+                        ("unknown-entry", crate, feature, entry),
+                        locations.get(crate, crate),
+                        f"`{crate}` 的 `{feature}` 条目 `{entry}`"
+                        " 既非已定义 feature 亦非已声明依赖",
+                    )
+        # 弱 feature: 依赖已被其它边启用才生效, 否则按 Cargo 语义不开启
+        ready = [
+            item for item in deferred_weak if (item[0], item[2]) in enabled_deps
+        ]
+        deferred_weak = [
+            item for item in deferred_weak if (item[0], item[2]) not in enabled_deps
+        ]
+        for crate, feature, dep_key, dep_feature in ready:
+            spec = specs_by_crate[crate].get(dep_key, {})
+            queue.append(
+                (
+                    "feature",
+                    spec.get("package", dep_key),
+                    dep_feature,
+                    (crate, feature, f"{dep_key}?/{dep_feature}"),
+                )
+            )
+        if not ready:
+            break
+    return bad
+
+
+def g05_check_manifest(manifest: dict, location: str) -> list[Violation]:
+    """检查单个 Cargo.toml 解析结果的 default 闭包是否开启禁止特性。"""
+    name = manifest.get("package", {}).get("name", "probe")
+    return g05_default_closure_violations(
+        {name: manifest}, {name: location}, exceptions=()
+    )
+
+
+def g05_forbidden_default_features() -> list[Violation]:
+    """[AGENTS.md 红线 6] 危险 feature 不得默认开启 (含传递闭包)。"""
+    manifests: dict[str, dict] = {}
+    locations: dict[str, str] = {}
     for crate in crates():
         manifest_path = crate / "Cargo.toml"
         if not manifest_path.is_file():
             continue
-        bad.extend(g05_check_manifest(read_manifest(crate), rel(manifest_path)))
-    return bad
+        manifest = read_manifest(crate)
+        name = manifest.get("package", {}).get("name", crate.name)
+        manifests[name] = manifest
+        locations[name] = rel(manifest_path)
+    workspace_deps: dict = {}
+    root_manifest = REPO / "Cargo.toml"
+    if root_manifest.is_file():
+        with root_manifest.open("rb") as fh:
+            workspace_deps = (
+                tomllib.load(fh).get("workspace", {}).get("dependencies", {})
+            )
+    return g05_default_closure_violations(manifests, locations, workspace_deps)
 
 
 def g06_large_files_registered() -> list[Violation]:
@@ -1170,11 +1407,58 @@ def self_test() -> int:
     if "ui-mcp-http" not in FORBIDDEN_DEFAULT_FEATURES:
         fails.append("G05 FORBIDDEN_DEFAULT_FEATURES 必须包含真实特性名 `ui-mcp-http`")
     probe_bad = g05_check_manifest(
-        {"features": {"default": ["ui-mcp-http"]}},
+        {"features": {"default": ["ui-mcp-http"], "ui-mcp-http": []}},
         "probe/Cargo.toml",
     )
     if not probe_bad:
         fails.append("G05 红对照失败：default 含 `ui-mcp-http` 时未报违规")
+    # T-FIX-2019704: G05 传递闭包红/绿对照。禁止名经转发边进入 default 闭包
+    # 必须变红; ADR-0072 具名例外边放行, 移除例外登记必须变红 (证明真在查闭包)。
+    probe_locations = {
+        "yeban-app": "probe/yeban-app/Cargo.toml",
+        "yeban-mcp": "probe/yeban-mcp/Cargo.toml",
+        "probe-lib": "probe/probe-lib/Cargo.toml",
+    }
+    adr_manifests = {
+        "yeban-app": {
+            "package": {"name": "yeban-app"},
+            "dependencies": {"yeban-mcp": {"optional": True, "path": "../yeban-mcp"}},
+            "features": {
+                "default": ["in-process-mcp"],
+                "in-process-mcp": ["dep:yeban-mcp", "yeban-mcp/mcp-http"],
+            },
+        },
+        "yeban-mcp": {
+            "package": {"name": "yeban-mcp"},
+            "features": {"default": [], "mcp-http": []},
+        },
+    }
+    if g05_default_closure_violations(adr_manifests, probe_locations):
+        fails.append("G05 绿对照失败：ADR-0072 具名例外边被误报违规")
+    if not g05_default_closure_violations(
+        adr_manifests, probe_locations, exceptions=()
+    ):
+        fails.append(
+            "G05 红对照失败：移除 ADR-0072 具名例外后传递命中 `mcp-http` 未报违规"
+        )
+    transitive_manifests = {
+        "yeban-app": {
+            "package": {"name": "yeban-app"},
+            "dependencies": {"probe-lib": {"optional": True, "path": "../probe-lib"}},
+            "features": {
+                "default": ["wrap"],
+                "wrap": ["dep:probe-lib", "probe-lib/ui-mcp-http"],
+            },
+        },
+        "probe-lib": {
+            "package": {"name": "probe-lib"},
+            "features": {"default": [], "ui-mcp-http": []},
+        },
+    }
+    if not g05_default_closure_violations(
+        transitive_manifests, probe_locations, exceptions=()
+    ):
+        fails.append("G05 红对照失败：禁止 feature 经传递边进入 default 未报违规")
     real_g05 = g05_forbidden_default_features()
     if real_g05:
         fails.append(f"G05 绿对照失败：当前仓库默认特性触发 {len(real_g05)} 处违规")

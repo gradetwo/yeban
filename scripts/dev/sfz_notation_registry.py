@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Generate and validate the SFZ notation registry.
 
+口径文档（手工维护，本脚本不写它）：``docs/ledger/sfz-notation-registry.md``；
+本脚本只写 CSV 与 report（见下方 REGISTRY_PATH / REPORT_PATH）。
+
 The registry is a generated artifact. It records every *written* key spelling
 found in a physical ``.sfz`` file together with the sample reference as it can
 be resolved through ``assets/samples/manifest.json``.

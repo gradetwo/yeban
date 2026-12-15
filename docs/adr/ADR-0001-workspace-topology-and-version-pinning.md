@@ -420,7 +420,7 @@
 | zip / flate2 / hound / midly / midir / signalsmith-stretch | 9.0.3 / 1.1.10 / 3.5.1 / 0.5.3 / `=0.11.1` / 0.1.3 | 原登记的 `criterion`（0.8.2）/ `iai-callgrind`（0.16.1）/ `notify`（8.2.0）/ `rstar`（0.13.0）已由 `T-FIX-2006627` 作为无引用 workspace 依赖声明从根 `Cargo.toml` 删除，不再为现行 workspace 声明 |
 
 **未采纳的替代**：`synth` 里手工重写的 `dsp/ladder.rs` 取代了 vendored DaisySP，方向正确但那是 C/C++ 混合；
-夜半坚持纯 Rust，因此不引入 DaisySP / Soundpipe（见 `ledger/legacy-reuse-audit.md`）。
+夜半坚持纯 Rust，因此不引入 DaisySP / Soundpipe（见 `docs/ledger/legacy-reuse-audit.md`）。
 
 ---
 
