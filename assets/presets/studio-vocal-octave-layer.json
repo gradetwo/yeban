@@ -1,0 +1,159 @@
+{
+  "format": 1,
+  "id": "sys:internal:studio-vocal-octave-layer",
+  "name": "Studio Vocal Dark Octave Layer (Vocal Shifter + Hall IR)",
+  "instrument": "internal",
+  "instrument_sfz": "",
+  "scope": "track",
+  "author": "Yeban factory",
+  "version": "1.0.0",
+  "strip": {
+    "input_gain_db": 0.0,
+    "hpf": {
+      "freq_hz": 110.0
+    },
+    "eq_enabled": true,
+    "eq": {
+      "low_gain": -1.5,
+      "low_freq": 140.0,
+      "mid_gain": 0.5,
+      "mid_freq": 1800.0,
+      "mid_q": 1.1,
+      "high_gain": -0.5,
+      "high_freq": 8000.0
+    },
+    "filter_enabled": false,
+    "filter": {
+      "cutoff_hz": 20000.0,
+      "resonance": 0.0,
+      "drive": 0.0
+    },
+    "compressor_enabled": true,
+    "compressor": {
+      "threshold_db": -18.0,
+      "ratio": 3.5,
+      "knee_db": 6.0,
+      "detector_s": 0.005,
+      "attack_s": 0.012,
+      "release_s": 0.12,
+      "makeup_db": 0.5
+    },
+    "dyn_eq": {
+      "freq_hz": 320.0,
+      "threshold_db": -24.0,
+      "max_cut_db": 0.0,
+      "q": 1.2,
+      "ratio": 2.5
+    },
+    "width": 1.15,
+    "ms_mid_gain_db": 0.0,
+    "ms_mid_freq_hz": 2000.0,
+    "mono_below_hz": 120.0,
+    "output_gain_db": 0.0
+  },
+  "mix": {
+    "fader_db": -2.0,
+    "pan": 0.0
+  },
+  "sends": [],
+  "macros": [],
+  "devices": [
+    {
+      "id": "01JSTDFX000000000000000005",
+      "name": "Vocal Shifter",
+      "kind": "InternalEffect",
+      "bypassed": false,
+      "params": [
+        {
+          "name": "vocal_shifter_pitch_st",
+          "value": -12.0
+        },
+        {
+          "name": "vocal_shifter_detune_cents",
+          "value": 4.0
+        },
+        {
+          "name": "vocal_shifter_formant_st",
+          "value": -3.5
+        },
+        {
+          "name": "vocal_shifter_formant_link",
+          "value": 0.0
+        },
+        {
+          "name": "vocal_shifter_drive",
+          "value": 0.22
+        },
+        {
+          "name": "vocal_shifter_output_db",
+          "value": 0.0
+        },
+        {
+          "name": "vocal_shifter_mix",
+          "value": 0.42
+        }
+      ],
+      "latency_samples": 0
+    },
+    {
+      "id": "01JSTDFX000000000000000006",
+      "name": "De-Esser",
+      "kind": "InternalEffect",
+      "bypassed": false,
+      "params": [
+        {
+          "name": "deesser_freq_hz",
+          "value": 6200.0
+        },
+        {
+          "name": "deesser_threshold_db",
+          "value": -22.0
+        },
+        {
+          "name": "deesser_range_db",
+          "value": 6.0
+        },
+        {
+          "name": "deesser_ratio",
+          "value": 3.5
+        },
+        {
+          "name": "deesser_split_band",
+          "value": 1.0
+        },
+        {
+          "name": "deesser_listen",
+          "value": 0.0
+        }
+      ],
+      "latency_samples": 0
+    },
+    {
+      "id": "01JSTDFX000000000000000007",
+      "name": "Convolution Reverb",
+      "kind": "InternalEffect",
+      "bypassed": false,
+      "params": [
+        {
+          "name": "conv_predelay_s",
+          "value": 0.032
+        },
+        {
+          "name": "conv_dry",
+          "value": 1.0
+        },
+        {
+          "name": "conv_wet",
+          "value": 0.28
+        },
+        {
+          "name": "conv_ir_gain_db",
+          "value": -1.0
+        }
+      ],
+      "latency_samples": 0,
+      "ir_asset": "ir:hall-concert"
+    }
+  ],
+  "draft": false
+}

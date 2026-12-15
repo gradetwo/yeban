@@ -743,3 +743,88 @@ fn be_u32(bytes: &[u8], offset: usize) -> Result<u32, IrImportError> {
         .ok_or_else(|| IrImportError::Malformed("AIFF 字段越界".to_owned()))?;
     Ok(u32::from_be_bytes([quad[0], quad[1], quad[2], quad[3]]))
 }
+
+/// 解析内置 `assets/ir/<slug>.wav` 真实脉冲响应字节（`ir_asset = "ir:<slug>"`）。
+///
+/// 仅接受以 `"ir:"` 开头且 slug 只含 `[a-z0-9-]` 的安全标识，防止路径穿越；
+/// 依次探测当前工作目录、可执行文件祖先目录与 `CARGO_MANIFEST_DIR` 祖先目录。
+#[must_use]
+pub fn resolve_builtin_ir_bytes(ir_id: &str) -> Option<Vec<u8>> {
+    let slug = ir_id.strip_prefix("ir:")?;
+    if slug.is_empty()
+        || !slug
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+    {
+        return None;
+    }
+    let rel = format!("assets/ir/{slug}.wav");
+    if let Ok(bytes) = std::fs::read(&rel) {
+        return Some(bytes);
+    }
+    if let Ok(exe) = std::env::current_exe() {
+        for ancestor in exe.ancestors() {
+            let candidate = ancestor.join(&rel);
+            if let Ok(bytes) = std::fs::read(&candidate) {
+                return Some(bytes);
+            }
+        }
+    }
+    let manifest_root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    for ancestor in manifest_root.ancestors() {
+        let candidate = ancestor.join(&rel);
+        if let Ok(bytes) = std::fs::read(&candidate) {
+            return Some(bytes);
+        }
+    }
+    None
+}
+
+/// 从 WAV/AIFF 字节烘焙 128 抽头吉他/贝斯箱体 FIR IR（自动重采样到 `sample_rate`）。
+///
+/// 立体声输入取左右平均单声道；自动裁去首部低于峰值的 `-60 dB` 静音，末尾 16 样本施以
+/// 余弦平滑窗，并按 L2 能量归一化到 `1.0` 以保持与内置箱体一致的响度。
+pub fn bake_cab_ir_bytes(
+    bytes: &[u8],
+    sample_rate: u32,
+) -> Result<[f32; yeban_dsp::amp_cab::CAB_IR_TAPS], IrImportError> {
+    let baked = bake_impulse_response_bytes(bytes, sample_rate)?;
+    let frames = baked.frames();
+    let mono: Vec<f32> = match baked.right() {
+        Some(right) => baked
+            .left()
+            .iter()
+            .zip(right.iter())
+            .map(|(&l, &r)| 0.5 * (l + r))
+            .collect(),
+        None => baked.left().to_vec(),
+    };
+    let peak = mono.iter().fold(0.0_f32, |acc, &v| acc.max(v.abs()));
+    if peak <= 1e-9 {
+        return Err(IrImportError::Malformed("箱体 IR 为纯静音".to_owned()));
+    }
+    let thresh = peak * 1e-3;
+    let start = mono
+        .iter()
+        .position(|&v| v.abs() >= thresh)
+        .unwrap_or(0)
+        .min(frames.saturating_sub(1));
+    let mut taps = [0.0_f32; yeban_dsp::amp_cab::CAB_IR_TAPS];
+    let copy_len = (frames - start).min(taps.len());
+    taps[..copy_len].copy_from_slice(&mono[start..start + copy_len]);
+    let fade = 16.min(copy_len);
+    for i in 0..fade {
+        let idx = copy_len - fade + i;
+        let phase = core::f32::consts::PI * ((i + 1) as f32) / (fade as f32);
+        taps[idx] *= 0.5 * (1.0 + phase.cos());
+    }
+    let energy: f32 = taps.iter().map(|&v| v * v).sum();
+    if energy <= 1e-12 {
+        return Err(IrImportError::Malformed("箱体 IR 能量过低".to_owned()));
+    }
+    let norm = 1.0 / energy.sqrt();
+    for s in &mut taps {
+        *s *= norm;
+    }
+    Ok(taps)
+}

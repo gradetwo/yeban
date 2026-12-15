@@ -1700,6 +1700,16 @@ pub enum DeviceParamField {
     SampleDelay(SampleDelayField),
     /// 调制效果字段（`T-FIX-2012500`；族 + 字段）。
     Modulation(ModulationKind, ModulationField),
+    /// 吉他/贝斯箱头 + 箱体 IR 字段。
+    AmpCab(AmpCabField),
+    /// 三段多段压缩器字段。
+    MultibandComp(MultibandCompField),
+    /// 专属人声齿音消除器字段。
+    DeEsser(DeEsserField),
+    /// 前瞻式自动人声电平骑乘器字段。
+    VocalRider(VocalRiderField),
+    /// 实时共振峰移调/人声质地塑形器字段。
+    VocalShifter(VocalShifterField),
 }
 
 /// 强制实例化按**器件族**分开。
@@ -1727,8 +1737,18 @@ pub enum DeviceParamFamily {
     Noise,
     /// 采样延迟（手动相位对齐第一层）。
     SampleDelay,
-    /// 调制效果（合唱 / 镶边 / 颤音）。
+    /// 调制效果（合唱 / 镶边 / 颤音 / 微移调）。
     Modulation,
+    /// 吉他/贝斯箱头 + 箱体 IR。
+    AmpCab,
+    /// 三段多段压缩器。
+    MultibandComp,
+    /// 专属人声齿音消除器。
+    DeEsser,
+    /// 前瞻式自动人声电平骑乘器。
+    VocalRider,
+    /// 实时共振峰移调/人声质地塑形器。
+    VocalShifter,
 }
 
 impl DeviceParamField {
@@ -1795,9 +1815,16 @@ impl DeviceParamField {
             );
             SpellingIndex::build_from_slices(&[&entries])
         });
-        index.lookup(name).or_else(|| {
-            ModulationField::from_name(name).map(|(kind, field)| Self::Modulation(kind, field))
-        })
+        index
+            .lookup(name)
+            .or_else(|| {
+                ModulationField::from_name(name).map(|(kind, field)| Self::Modulation(kind, field))
+            })
+            .or_else(|| AmpCabField::from_name(name).map(Self::AmpCab))
+            .or_else(|| MultibandCompField::from_name(name).map(Self::MultibandComp))
+            .or_else(|| DeEsserField::from_name(name).map(Self::DeEsser))
+            .or_else(|| VocalRiderField::from_name(name).map(Self::VocalRider))
+            .or_else(|| VocalShifterField::from_name(name).map(Self::VocalShifter))
     }
 
     /// 规范名。
@@ -1816,6 +1843,11 @@ impl DeviceParamField {
             Self::Noise(field) => field.canonical_name(),
             Self::SampleDelay(field) => field.canonical_name(),
             Self::Modulation(kind, field) => field.canonical_name(kind),
+            Self::AmpCab(field) => field.canonical_name(),
+            Self::MultibandComp(field) => field.canonical_name(),
+            Self::DeEsser(field) => field.canonical_name(),
+            Self::VocalRider(field) => field.canonical_name(),
+            Self::VocalShifter(field) => field.canonical_name(),
         }
     }
 
@@ -1835,6 +1867,11 @@ impl DeviceParamField {
             Self::Noise(_) => DeviceParamFamily::Noise,
             Self::SampleDelay(_) => DeviceParamFamily::SampleDelay,
             Self::Modulation(..) => DeviceParamFamily::Modulation,
+            Self::AmpCab(_) => DeviceParamFamily::AmpCab,
+            Self::MultibandComp(_) => DeviceParamFamily::MultibandComp,
+            Self::DeEsser(_) => DeviceParamFamily::DeEsser,
+            Self::VocalRider(_) => DeviceParamFamily::VocalRider,
+            Self::VocalShifter(_) => DeviceParamFamily::VocalShifter,
         }
     }
 
@@ -1844,6 +1881,7 @@ impl DeviceParamField {
     pub const fn is_automatable(self) -> bool {
         match self {
             Self::Delay(field) => field.is_automatable(),
+            Self::VocalRider(VocalRiderField::LookaheadMs) => false,
             _ => true,
         }
     }
@@ -1864,6 +1902,11 @@ impl DeviceParamField {
             Self::Noise(field) => field.sanitise(value),
             Self::SampleDelay(field) => field.sanitise(value),
             Self::Modulation(kind, field) => field.sanitise(kind, value),
+            Self::AmpCab(field) => field.sanitise(value),
+            Self::MultibandComp(field) => field.sanitise(value),
+            Self::DeEsser(field) => field.sanitise(value),
+            Self::VocalRider(field) => field.sanitise(value),
+            Self::VocalShifter(field) => field.sanitise(value),
         }
     }
 }
@@ -1901,13 +1944,22 @@ impl ModulationField {
             b'v' if bytes.len() > 8 && bytes[..8].eq_ignore_ascii_case(b"vibrato_") => {
                 (ModulationKind::Vibrato, 8)
             }
+            b'm' if bytes.len() > 11 && bytes[..11].eq_ignore_ascii_case(b"micropitch_") => {
+                (ModulationKind::MicroPitch, 11)
+            }
+            b'm' if bytes.len() > 12 && bytes[..12].eq_ignore_ascii_case(b"micro_pitch_") => {
+                (ModulationKind::MicroPitch, 12)
+            }
             _ => return None,
         };
         let suffix = &name[prefix_len..];
         let field = if suffix.eq_ignore_ascii_case("rate_hz") || suffix.eq_ignore_ascii_case("rate")
         {
             Self::RateHz
-        } else if suffix.eq_ignore_ascii_case("depth_ms") || suffix.eq_ignore_ascii_case("depth") {
+        } else if suffix.eq_ignore_ascii_case("depth_ms")
+            || suffix.eq_ignore_ascii_case("depth")
+            || suffix.eq_ignore_ascii_case("cents")
+        {
             Self::DepthMs
         } else if suffix.eq_ignore_ascii_case("delay_ms") || suffix.eq_ignore_ascii_case("delay") {
             Self::DelayMs
@@ -1917,6 +1969,7 @@ impl ModulationField {
             Self::Mix
         } else if suffix.eq_ignore_ascii_case("stereo_phase")
             || suffix.eq_ignore_ascii_case("phase")
+            || suffix.eq_ignore_ascii_case("width")
         {
             Self::StereoPhase
         } else {
@@ -2148,7 +2201,7 @@ impl GateField {
 }
 
 /// 吉他/贝斯箱头 + 箱体 IR（`amp_cab`）参数字段映射。
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum AmpCabField {
     /// 前级过载驱动量（0..=1）。`amp_drive` / `amp_gain`。
     Drive,
@@ -2206,10 +2259,50 @@ impl AmpCabField {
             Self::Mix => params.mix = value,
         }
     }
+
+    /// 规范参数名。
+    #[must_use]
+    pub const fn canonical_name(self) -> &'static str {
+        match self {
+            Self::Drive => "amp_drive",
+            Self::BassDb => "amp_bass",
+            Self::MidDb => "amp_mid",
+            Self::TrebleDb => "amp_treble",
+            Self::PresenceDb => "amp_presence",
+            Self::Sag => "amp_sag",
+            Self::CabModel => "amp_cab_model",
+            Self::OutputDb => "amp_output_db",
+            Self::Mix => "amp_mix",
+        }
+    }
+
+    /// 从 `AmpCabParams` 读出当前标量值。
+    #[must_use]
+    pub const fn read(self, params: &crate::amp_cab::AmpCabParams) -> f32 {
+        match self {
+            Self::Drive => params.drive,
+            Self::BassDb => params.bass_db,
+            Self::MidDb => params.mid_db,
+            Self::TrebleDb => params.treble_db,
+            Self::PresenceDb => params.presence_db,
+            Self::Sag => params.sag,
+            Self::CabModel => (params.cab_model as u8) as f32,
+            Self::OutputDb => params.output_db,
+            Self::Mix => params.mix,
+        }
+    }
+
+    /// 与器件同口径钳制单个标量值。
+    #[must_use]
+    pub fn sanitise(self, value: f32) -> f32 {
+        let mut params = crate::amp_cab::AmpCabParams::DEFAULT;
+        self.store(&mut params, value);
+        self.read(&params.sanitised())
+    }
 }
 
 /// 三段多段压缩器（`multiband_comp`）参数字段映射。
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum MultibandCompField {
     /// 低/中分频点（Hz）。`mb_low_hz` / `mb_low_crossover_hz`。
     LowCrossoverHz,
@@ -2241,6 +2334,8 @@ pub enum MultibandCompField {
     Mix,
     /// 独奏频段（0=全部, 1=低, 2=中, 3=高）。`mb_solo_band`。
     SoloBand,
+    /// 外部侧链仅触发低频段（0=全频段, 1=仅低频段）。`mb_sc_low_only`。
+    SidechainLowOnly,
 }
 
 impl MultibandCompField {
@@ -2249,21 +2344,24 @@ impl MultibandCompField {
     pub fn from_name(name: &str) -> Option<Self> {
         let lower = name.to_ascii_lowercase();
         match lower.as_str() {
-            "mb_low_hz" | "mb_low_crossover_hz" => Some(Self::LowCrossoverHz),
-            "mb_high_hz" | "mb_high_crossover_hz" => Some(Self::HighCrossoverHz),
+            "mb_low_hz" | "mb_low_xover_hz" | "mb_low_crossover_hz" => Some(Self::LowCrossoverHz),
+            "mb_high_hz" | "mb_high_xover_hz" | "mb_high_crossover_hz" => {
+                Some(Self::HighCrossoverHz)
+            }
             "mb_low_thresh_db" | "mb_low_threshold_db" => Some(Self::LowThresholdDb),
             "mb_low_ratio" => Some(Self::LowRatio),
-            "mb_low_gain_db" => Some(Self::LowGainDb),
+            "mb_low_gain_db" | "mb_low_makeup_db" => Some(Self::LowGainDb),
             "mb_mid_thresh_db" | "mb_mid_threshold_db" => Some(Self::MidThresholdDb),
             "mb_mid_ratio" => Some(Self::MidRatio),
-            "mb_mid_gain_db" => Some(Self::MidGainDb),
+            "mb_mid_gain_db" | "mb_mid_makeup_db" => Some(Self::MidGainDb),
             "mb_high_thresh_db" | "mb_high_threshold_db" => Some(Self::HighThresholdDb),
             "mb_high_ratio" => Some(Self::HighRatio),
-            "mb_high_gain_db" => Some(Self::HighGainDb),
+            "mb_high_gain_db" | "mb_high_makeup_db" => Some(Self::HighGainDb),
             "mb_attack_ms" => Some(Self::AttackMs),
             "mb_release_ms" => Some(Self::ReleaseMs),
             "mb_mix" => Some(Self::Mix),
             "mb_solo_band" => Some(Self::SoloBand),
+            "mb_sc_low_only" | "mb_sidechain_low_only" => Some(Self::SidechainLowOnly),
             _ => None,
         }
     }
@@ -2289,12 +2387,73 @@ impl MultibandCompField {
             Self::ReleaseMs => params.release_ms = value,
             Self::Mix => params.mix = value,
             Self::SoloBand => params.solo_band = value.round().clamp(0.0, 3.0) as u8,
+            Self::SidechainLowOnly => params.sidechain_low_only = value >= 0.5,
         }
+    }
+
+    /// 规范参数名。
+    #[must_use]
+    pub const fn canonical_name(self) -> &'static str {
+        match self {
+            Self::LowCrossoverHz => "mb_low_xover_hz",
+            Self::HighCrossoverHz => "mb_high_xover_hz",
+            Self::LowThresholdDb => "mb_low_thresh_db",
+            Self::LowRatio => "mb_low_ratio",
+            Self::LowGainDb => "mb_low_makeup_db",
+            Self::MidThresholdDb => "mb_mid_thresh_db",
+            Self::MidRatio => "mb_mid_ratio",
+            Self::MidGainDb => "mb_mid_makeup_db",
+            Self::HighThresholdDb => "mb_high_thresh_db",
+            Self::HighRatio => "mb_high_ratio",
+            Self::HighGainDb => "mb_high_makeup_db",
+            Self::AttackMs => "mb_attack_ms",
+            Self::ReleaseMs => "mb_release_ms",
+            Self::Mix => "mb_mix",
+            Self::SoloBand => "mb_solo_band",
+            Self::SidechainLowOnly => "mb_sc_low_only",
+        }
+    }
+
+    /// 从 `MultibandCompParams` 读出当前标量值。
+    #[must_use]
+    pub const fn read(self, params: &crate::multiband_comp::MultibandCompParams) -> f32 {
+        match self {
+            Self::LowCrossoverHz => params.low_crossover_hz,
+            Self::HighCrossoverHz => params.high_crossover_hz,
+            Self::LowThresholdDb => params.low_threshold_db,
+            Self::LowRatio => params.low_ratio,
+            Self::LowGainDb => params.low_gain_db,
+            Self::MidThresholdDb => params.mid_threshold_db,
+            Self::MidRatio => params.mid_ratio,
+            Self::MidGainDb => params.mid_gain_db,
+            Self::HighThresholdDb => params.high_threshold_db,
+            Self::HighRatio => params.high_ratio,
+            Self::HighGainDb => params.high_gain_db,
+            Self::AttackMs => params.attack_ms,
+            Self::ReleaseMs => params.release_ms,
+            Self::Mix => params.mix,
+            Self::SoloBand => params.solo_band as f32,
+            Self::SidechainLowOnly => {
+                if params.sidechain_low_only {
+                    1.0
+                } else {
+                    0.0
+                }
+            }
+        }
+    }
+
+    /// 与器件同口径钳制单个标量值。
+    #[must_use]
+    pub fn sanitise(self, value: f32) -> f32 {
+        let mut params = crate::multiband_comp::MultibandCompParams::DEFAULT;
+        self.store(&mut params, value);
+        self.read(&params.sanitised())
     }
 }
 
 /// 专属齿音消除器（`deesser`）参数字段映射。
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum DeEsserField {
     /// 齿音中心频率（Hz）。`deesser_freq_hz` / `deesser_freq`。
     FreqHz,
@@ -2308,6 +2467,8 @@ pub enum DeEsserField {
     SplitBand,
     /// 侧链监听（0=关, 1=开）。`deesser_listen`。
     Listen,
+    /// 齿音带通 Q 值（0.5..=8.0）。`deesser_q`。
+    Q,
 }
 
 impl DeEsserField {
@@ -2322,6 +2483,7 @@ impl DeEsserField {
             "deesser_ratio" => Some(Self::Ratio),
             "deesser_split_band" | "deesser_split" => Some(Self::SplitBand),
             "deesser_listen" => Some(Self::Listen),
+            "deesser_q" => Some(Self::Q),
             _ => None,
         }
     }
@@ -2338,12 +2500,61 @@ impl DeEsserField {
             Self::Ratio => params.ratio = value,
             Self::SplitBand => params.split_band = value >= 0.5,
             Self::Listen => params.listen = value >= 0.5,
+            Self::Q => params.q = value,
         }
+    }
+
+    /// 规范参数名。
+    #[must_use]
+    pub const fn canonical_name(self) -> &'static str {
+        match self {
+            Self::FreqHz => "deesser_freq_hz",
+            Self::ThresholdDb => "deesser_threshold_db",
+            Self::RangeDb => "deesser_range_db",
+            Self::Ratio => "deesser_ratio",
+            Self::SplitBand => "deesser_split_band",
+            Self::Listen => "deesser_listen",
+            Self::Q => "deesser_q",
+        }
+    }
+
+    /// 从 `DeEsserParams` 读出当前标量值。
+    #[must_use]
+    pub const fn read(self, params: &crate::deesser::DeEsserParams) -> f32 {
+        match self {
+            Self::FreqHz => params.freq_hz,
+            Self::ThresholdDb => params.threshold_db,
+            Self::RangeDb => params.range_db,
+            Self::Ratio => params.ratio,
+            Self::SplitBand => {
+                if params.split_band {
+                    1.0
+                } else {
+                    0.0
+                }
+            }
+            Self::Listen => {
+                if params.listen {
+                    1.0
+                } else {
+                    0.0
+                }
+            }
+            Self::Q => params.q,
+        }
+    }
+
+    /// 与器件同口径钳制单个标量值。
+    #[must_use]
+    pub fn sanitise(self, value: f32) -> f32 {
+        let mut params = crate::deesser::DeEsserParams::DEFAULT;
+        self.store(&mut params, value);
+        self.read(&params.sanitised())
     }
 }
 
 /// 前瞻式自动人声电平骑乘器（`vocal_rider`）参数字段映射。
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum VocalRiderField {
     /// 目标电平（dBFS）。`vocal_rider_target_db` / `rider_target_db`。
     TargetDb,
@@ -2397,10 +2608,48 @@ impl VocalRiderField {
             Self::Mix => params.mix = value,
         }
     }
+
+    /// 规范参数名。
+    #[must_use]
+    pub const fn canonical_name(self) -> &'static str {
+        match self {
+            Self::TargetDb => "vocal_rider_target_db",
+            Self::MaxBoostDb => "vocal_rider_max_boost_db",
+            Self::MaxCutDb => "vocal_rider_max_cut_db",
+            Self::GateDb => "vocal_rider_gate_db",
+            Self::SpeedMs => "vocal_rider_speed_ms",
+            Self::LookaheadMs => "vocal_rider_lookahead_ms",
+            Self::OutputDb => "vocal_rider_output_db",
+            Self::Mix => "vocal_rider_mix",
+        }
+    }
+
+    /// 从 `VocalRiderParams` 读出当前标量值。
+    #[must_use]
+    pub const fn read(self, params: &crate::vocal_rider::VocalRiderParams) -> f32 {
+        match self {
+            Self::TargetDb => params.target_db,
+            Self::MaxBoostDb => params.max_boost_db,
+            Self::MaxCutDb => params.max_cut_db,
+            Self::GateDb => params.gate_db,
+            Self::SpeedMs => params.speed_ms,
+            Self::LookaheadMs => params.lookahead_ms,
+            Self::OutputDb => params.output_db,
+            Self::Mix => params.mix,
+        }
+    }
+
+    /// 与器件同口径钳制单个标量值。
+    #[must_use]
+    pub fn sanitise(self, value: f32) -> f32 {
+        let mut params = crate::vocal_rider::VocalRiderParams::DEFAULT;
+        self.store(&mut params, value);
+        self.read(&params.sanitised())
+    }
 }
 
 /// 实时共振峰移调 / 人声质地塑形器（`vocal_shifter`）参数字段映射。
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum VocalShifterField {
     /// 音高偏移（半音，-12..=+12）。`vocal_shifter_pitch_st` / `shifter_pitch_st`。
     PitchSt,
@@ -2449,5 +2698,41 @@ impl VocalShifterField {
             Self::OutputDb => params.output_db = value,
             Self::Mix => params.mix = value,
         }
+    }
+
+    /// 规范参数名。
+    #[must_use]
+    pub const fn canonical_name(self) -> &'static str {
+        match self {
+            Self::PitchSt => "vocal_shifter_pitch_st",
+            Self::DetuneCents => "vocal_shifter_detune_cents",
+            Self::FormantSt => "vocal_shifter_formant_st",
+            Self::FormantLink => "vocal_shifter_formant_link",
+            Self::Drive => "vocal_shifter_drive",
+            Self::OutputDb => "vocal_shifter_output_db",
+            Self::Mix => "vocal_shifter_mix",
+        }
+    }
+
+    /// 从 `VocalShifterParams` 读出当前标量值。
+    #[must_use]
+    pub const fn read(self, params: &crate::vocal_shifter::VocalShifterParams) -> f32 {
+        match self {
+            Self::PitchSt => params.pitch_st,
+            Self::DetuneCents => params.detune_cents,
+            Self::FormantSt => params.formant_st,
+            Self::FormantLink => params.formant_link,
+            Self::Drive => params.drive,
+            Self::OutputDb => params.output_db,
+            Self::Mix => params.mix,
+        }
+    }
+
+    /// 与器件同口径钳制单个标量值。
+    #[must_use]
+    pub fn sanitise(self, value: f32) -> f32 {
+        let mut params = crate::vocal_shifter::VocalShifterParams::DEFAULT;
+        self.store(&mut params, value);
+        self.read(&params.sanitised())
     }
 }

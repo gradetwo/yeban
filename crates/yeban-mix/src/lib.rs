@@ -37,7 +37,8 @@ use yeban_dsp::noise::Rng;
 
 mod ir_file;
 pub use ir_file::{
-    BakedImpulseResponse, IrImportError, bake_impulse_response, bake_impulse_response_bytes,
+    BakedImpulseResponse, IrImportError, bake_cab_ir_bytes, bake_impulse_response,
+    bake_impulse_response_bytes, resolve_builtin_ir_bytes,
 };
 
 const CONV_IR_SAMPLE_RATE_DIVISOR: usize = 10;
@@ -472,6 +473,8 @@ pub struct InsertProjection {
     pub modulation: Vec<ModulationParams>,
     /// 电子管箱头 + 箱体 IR 参数列。
     pub amp_cab: Vec<AmpCabParams>,
+    /// 与 `amp_cab` 一一对应的自定义真实箱体 FIR IR（`None` = 使用内置 `cab_model`）。
+    pub amp_cab_ir: Vec<Option<[f32; yeban_dsp::amp_cab::CAB_IR_TAPS]>>,
     /// 三段多段压缩器参数列。
     pub multiband_comp: Vec<MultibandCompParams>,
     /// 专属齿音消除器参数列。
@@ -502,6 +505,7 @@ impl Default for InsertProjection {
             noise: Vec::new(),
             modulation: Vec::new(),
             amp_cab: Vec::new(),
+            amp_cab_ir: Vec::new(),
             multiband_comp: Vec::new(),
             deesser: Vec::new(),
             vocal_rider: Vec::new(),
@@ -696,6 +700,7 @@ impl InsertProjection {
             noise: Vec::new(),
             modulation: Vec::new(),
             amp_cab: Vec::new(),
+            amp_cab_ir: Vec::new(),
             multiband_comp: Vec::new(),
             deesser: Vec::new(),
             vocal_rider: Vec::new(),
@@ -747,6 +752,7 @@ impl InsertProjection {
         let mut noise = Vec::new();
         let mut modulation = Vec::new();
         let mut amp_cab = Vec::new();
+        let mut amp_cab_ir = Vec::new();
         let mut multiband_comp = Vec::new();
         let mut deesser = Vec::new();
         let mut vocal_rider = Vec::new();
@@ -779,9 +785,9 @@ impl InsertProjection {
                 reverb.push(params);
                 push_stage_unique(&mut stage_order, &mut stage_len, InsertStage::Reverb);
             }
-            if (mask & FAM_CONVOLUTION) != 0 {
+            if (mask & FAM_CONVOLUTION) != 0 && convolution_projection(device).is_some() {
                 let baked = device.ir_asset.as_deref().and_then(|hash| {
-                    let bytes = ir_resolver(hash)?;
+                    let bytes = ir_resolver(hash).or_else(|| resolve_builtin_ir_bytes(hash))?;
                     bake_impulse_response_bytes(&bytes, sample_rate).ok()
                 });
                 let conv_plan = baked
@@ -856,7 +862,12 @@ impl InsertProjection {
             if (mask & FAM_AMP_CAB) != 0
                 && let Some(params) = amp_cab_of(device)
             {
+                let custom_ir = device.ir_asset.as_deref().and_then(|hash| {
+                    let bytes = ir_resolver(hash).or_else(|| resolve_builtin_ir_bytes(hash))?;
+                    bake_cab_ir_bytes(&bytes, sample_rate).ok()
+                });
                 amp_cab.push(params.sanitised());
+                amp_cab_ir.push(custom_ir);
                 push_stage_unique(&mut stage_order, &mut stage_len, InsertStage::AmpCab);
             }
             if (mask & FAM_MULTIBAND_COMP) != 0
@@ -900,6 +911,7 @@ impl InsertProjection {
             noise,
             modulation,
             amp_cab,
+            amp_cab_ir,
             multiband_comp,
             deesser,
             vocal_rider,
@@ -1808,6 +1820,58 @@ pub fn vocal_rider_of(device: &DeviceDefinition) -> Option<VocalRiderParams> {
     if seen { Some(params.sanitised()) } else { None }
 }
 
+/// 将 [`VocalRiderParams`] 离线分析得到的推子骑乘轨迹烘焙为工程模型 [`yeban_model::AutomationPoint`] 列表。
+///
+/// - 自动补偿前瞻延迟、按 `bpm` / `ppq` / `sample_rate` 折算为音乐 tick、钳制到推子合法 dB 域；
+/// - 同一 tick 上去重（保留最新值），便于直接写入音量自动化泳道并继续手工微调。
+#[must_use]
+#[allow(clippy::too_many_arguments)]
+pub fn bake_vocal_rider_automation_points(
+    params: VocalRiderParams,
+    left: &[f32],
+    right: &[f32],
+    sample_rate: u32,
+    bpm: f64,
+    ppq: u32,
+    step_frames: usize,
+    min_delta_db: f32,
+) -> Vec<yeban_model::project::AutomationPoint> {
+    let sr = sample_rate.max(8_000) as f64;
+    let tempo = if bpm.is_finite() && bpm > 0.0 {
+        bpm
+    } else {
+        120.0
+    };
+    let ticks_per_quarter = ppq.max(1) as f64;
+    let mut rider = yeban_dsp::vocal_rider::VocalRider::new(sr as f32);
+    rider.set_params(params);
+    let raw = rider.bake_volume_automation(left, right, step_frames.max(1), min_delta_db);
+    let ticks_per_frame = (tempo * ticks_per_quarter) / (60.0 * sr);
+
+    let mut out: Vec<yeban_model::project::AutomationPoint> = Vec::with_capacity(raw.len());
+    for (frame, gain_db) in raw {
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let tick = ((frame as f64) * ticks_per_frame).round().max(0.0) as u64;
+        let value = gain_db.clamp(
+            yeban_model::automation::NOMINAL_GAIN_MIN_DB,
+            yeban_model::automation::NOMINAL_GAIN_MAX_DB,
+        );
+        if let Some(last) = out.last_mut()
+            && last.tick == tick
+        {
+            last.value = value;
+            continue;
+        }
+        out.push(yeban_model::project::AutomationPoint {
+            id: yeban_model::EntityId::new(),
+            tick,
+            value,
+            curve: yeban_model::music::CurveType::Linear,
+        });
+    }
+    out
+}
+
 /// 单台设备 → 实时共振峰移调器参数。
 #[must_use]
 pub fn vocal_shifter_of(device: &DeviceDefinition) -> Option<VocalShifterParams> {
@@ -2204,6 +2268,31 @@ mod gate_projection_tests {
                 );
             }
         }
+
+        // 6. devices：InternalEffect 的每个参数名必须被引擎效果族识别，且内置 ir:* 必须真实存在
+        for device in &preset.devices {
+            if let Some(ir) = device.ir_asset.as_deref()
+                && ir.starts_with("ir:")
+            {
+                assert!(
+                    resolve_builtin_ir_bytes(ir).is_some(),
+                    "preset `{preset_id}` device `{}` references missing builtin IR `{ir}`",
+                    device.name
+                );
+            }
+            if device.kind != DeviceKind::InternalEffect {
+                continue;
+            }
+            for param in &device.params {
+                let single = gate_device(&[(param.name.as_str(), param.value)]);
+                assert!(
+                    device_family_mask(&single) != 0,
+                    "preset `{preset_id}` device `{}` has unknown/unmapped param `{}`",
+                    device.name,
+                    param.name
+                );
+            }
+        }
     }
 
     #[test]
@@ -2237,5 +2326,85 @@ mod gate_projection_tests {
                 dir.display()
             );
         }
+    }
+
+    #[test]
+    fn builtin_wav_ir_assets_resolve_for_amp_cab_and_convolution() {
+        let mut amp_dev = DeviceDefinition::default();
+        amp_dev.kind = DeviceKind::InternalEffect;
+        amp_dev.ir_asset = Some("ir:cab-4x12-v30".to_owned());
+        amp_dev.params.push(yeban_model::ParameterValue {
+            name: "amp_drive".to_owned(),
+            value: 0.65,
+            unit: None,
+        });
+
+        let mut conv_dev = DeviceDefinition::default();
+        conv_dev.kind = DeviceKind::InternalEffect;
+        conv_dev.ir_asset = Some("ir:plate-vintage".to_owned());
+        conv_dev.params.push(yeban_model::ParameterValue {
+            name: "conv_wet".to_owned(),
+            value: 0.35,
+            unit: None,
+        });
+
+        let proj = InsertProjection::from_devices(&[amp_dev, conv_dev], 48_000, 120.0);
+        assert_eq!(proj.amp_cab.len(), 1);
+        assert_eq!(proj.amp_cab_ir.len(), 1);
+        let taps = proj.amp_cab_ir[0].expect("内置 cab-4x12-v30 WAV IR 必须成功烘焙");
+        let energy: f32 = taps.iter().map(|v| v * v).sum();
+        assert!(
+            (energy - 1.0).abs() < 1e-3,
+            "箱体 IR 能量应归一化到 1.0: {energy}"
+        );
+
+        assert_eq!(proj.convolution.len(), 1);
+        assert!(
+            proj.convolution[0].ir_frames() > 48_000,
+            "内置 plate-vintage IR 应为 >1s 真实尾音"
+        );
+        assert!(
+            proj.convolution[0].ir_r().is_some(),
+            "内置 plate-vintage IR 应为立体声"
+        );
+    }
+    #[test]
+    fn bake_vocal_rider_automation_points_aligns_ticks_and_clamps_gain() {
+        let sr = 48_000u32;
+        let half = 12_000usize;
+        let mut sig = vec![0.0_f32; half * 2];
+        for (i, s) in sig.iter_mut().enumerate() {
+            let amp = if i < half { 0.056 } else { 0.56 };
+            *s = amp * (core::f32::consts::TAU * 440.0 * i as f32 / sr as f32).sin();
+        }
+        let pts = bake_vocal_rider_automation_points(
+            VocalRiderParams {
+                target_db: -18.0,
+                max_boost_db: 9.0,
+                max_cut_db: 9.0,
+                gate_db: -42.0,
+                speed_ms: 40.0,
+                lookahead_ms: 10.0,
+                ..VocalRiderParams::DEFAULT
+            },
+            &sig,
+            &sig,
+            sr,
+            120.0,
+            480,
+            16,
+            0.25,
+        );
+        assert!(pts.len() >= 4);
+        assert!(
+            pts.windows(2).all(|w| w[0].tick < w[1].tick),
+            "tick 必须严格递增"
+        );
+        // 0.5 秒 @ 120 BPM / 480 PPQ = 480 ticks（扣除 10ms 前瞻后约 470 ticks）
+        let last_tick = pts.last().map(|p| p.tick).unwrap_or(0);
+        assert!(
+            (460..=485).contains(&last_tick),
+            "末尾 tick 应与 0.5s 音乐时长对齐: {last_tick}"
+        );
     }
 }

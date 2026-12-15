@@ -42,7 +42,7 @@ fn embedded_declared_samples(instrument_sfz: &str) -> Option<&'static [String]> 
 }
 
 /// 工厂预制登记：标识 → 仓库 `assets/presets/` 里的 JSON（编译期内嵌；目录与登记的对账见判据 `factory_preset_registry_matches_assets_dir`）。
-const FACTORY_PRESETS: [(&str, &str); 210] = [
+const FACTORY_PRESETS: [(&str, &str); 214] = [
     // 18 件内置零下载音源（PolySynth x9 + Modal x5 + DrumMachine x4）
     (
         "sys:yeban-synth:warm-analog-pad",
@@ -887,6 +887,22 @@ const FACTORY_PRESETS: [(&str, &str); 210] = [
     (
         "sys:vsco2ce:strings-lofi-cinema",
         include_str!("../../../../assets/presets/vsco2ce-strings-lofi-cinema.json"),
+    ),
+    (
+        "sys:internal:studio-vocal-lead-chain",
+        include_str!("../../../../assets/presets/studio-vocal-lead-chain.json"),
+    ),
+    (
+        "sys:internal:studio-vocal-octave-layer",
+        include_str!("../../../../assets/presets/studio-vocal-octave-layer.json"),
+    ),
+    (
+        "sys:internal:studio-guitar-crunch-v30",
+        include_str!("../../../../assets/presets/studio-guitar-crunch-v30.json"),
+    ),
+    (
+        "sys:internal:studio-bass-svt-multiband",
+        include_str!("../../../../assets/presets/studio-bass-svt-multiband.json"),
     ),
 ];
 
@@ -3149,7 +3165,8 @@ mod tests {
     #[test]
     fn all_factory_presets_parse_and_match_registry() {
         use std::collections::BTreeSet;
-        assert_eq!(FACTORY_PRESETS.len(), 210, "expected 210 factory presets");
+        assert_eq!(FACTORY_PRESETS.len(), 214, "expected 214 factory presets");
+        assert_eq!(FACTORY_PRESETS.len(), 209, "expected 209 factory presets");
         let expected: BTreeSet<&str> = yeban_model::preset::FACTORY_PRESET_IDS
             .iter()
             .copied()
@@ -3210,8 +3227,10 @@ mod tests {
             }
         }
         assert_eq!(
-            internal_count, 133,
-            "expected 133 zero-download internal presets"
+            internal_count, 137,
+            "expected 137 zero-download internal presets"
+            internal_count, 132,
+            "expected 132 zero-download internal presets"
         );
         assert_eq!(sfz_count, 77, "expected 77 SFZ presets");
         let actual: BTreeSet<&str> = seen.iter().map(|s| s.as_str()).collect();
@@ -3504,5 +3523,31 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn studio_preset_apply_preserves_builtin_ir_asset() {
+        let track_id = EntityId::new();
+        let mut project = project_with(track_id, Vec::new());
+
+        let guitar_preset =
+            factory_preset("sys:internal:studio-guitar-crunch-v30").expect("studio guitar preset");
+        let plan = build_apply_ops(
+            &project,
+            &track_id,
+            &guitar_preset,
+            &["strip", "effects", "sends", "macros", "mix"],
+        )
+        .expect("apply studio preset should succeed");
+        apply_all(&mut project, &plan.ops);
+
+        let track = project.track(&track_id).unwrap();
+        assert!(
+            track
+                .devices
+                .iter()
+                .any(|d| d.ir_asset.as_deref() == Some("ir:cab-4x12-v30")),
+            "applying studio-guitar-crunch-v30 must preserve ir_asset=ir:cab-4x12-v30"
+        );
     }
 }

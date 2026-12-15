@@ -32,9 +32,11 @@ use crate::metronome::{MetronomeVoice, render_quantum as render_metronome_quantu
 use crate::mixer::{BusLimiter, MonitorControls, MonitorSmoothers, PanLaw};
 use crate::param::{
     MASTER_PAN_LEFT_SLOT, MASTER_PAN_RIGHT_SLOT, ParamTable, SEND_GAIN_SLOT, SEND_SLOTS,
-    STRIP_OUTPUT_GAIN_SLOT, TRACK_PAN_LEFT_SLOT, TRACK_PAN_RIGHT_SLOT, decode_clipper_field,
-    decode_conv_field, decode_delay_field, decode_gate_field, decode_midi_cc, decode_mod_field,
+    STRIP_OUTPUT_GAIN_SLOT, TRACK_PAN_LEFT_SLOT, TRACK_PAN_RIGHT_SLOT, decode_amp_cab_field,
+    decode_clipper_field, decode_conv_field, decode_deesser_field, decode_delay_field,
+    decode_gate_field, decode_midi_cc, decode_mod_field, decode_multiband_comp_field,
     decode_reverb_field, decode_sample_delay_field, decode_strip_field, decode_tape_field,
+    decode_vocal_rider_field, decode_vocal_shifter_field,
 };
 use crate::record::RecordReceiver;
 use crate::ring::{EngineEvent, EventReceiver, SCRATCH_EVENTS, TransportCommand};
@@ -788,6 +790,19 @@ fn master_last(
 /// 在 `master_last` 顺序的槽表里以 O(log N) 零分配定位 `track` 的连续槽区间。
 /// 表尾可能有一段 `master` 槽（其 ID 未必大于前面），其余前缀按 `EntityId` 升序排列。
 #[inline]
+fn track_multiband_gr_db(
+    armed: &[(EntityId, bool)],
+    pool: &[MultibandComp],
+    track: EntityId,
+) -> [f32; 3] {
+    for (idx, &(id, is_armed)) in armed.iter().enumerate() {
+        if is_armed && id == track {
+            return pool[idx].band_gain_reduction_db();
+        }
+    }
+    [0.0; 3]
+}
+
 fn track_slot_range<T>(slice: &[(EntityId, T)], track: EntityId) -> core::ops::Range<usize> {
     let len = slice.len();
     if len == 0 {
@@ -1735,13 +1750,31 @@ fn process_insert_chain(
             continue;
         }
         let mb = &mut share.multiband_pool[index];
-        if mb.params().is_active() && stereo {
+        if !mb.params().is_active() {
+            continue;
+        }
+        let key_pair = key_slot
+            .filter(|&slot| share.key_tap_filled[slot])
+            .map(|slot| {
+                (
+                    &share.key_taps[slot][..frames],
+                    &share.key_taps_r[slot][..frames],
+                )
+            });
+        let low_only = mb.params().sidechain_low_only;
+        if stereo {
             let (left, right) = (
                 &mut share.track_scratch[..frames],
                 &mut share.track_scratch_r[..frames],
             );
-            mb.process_stereo(left, right);
-        } else if mb.params().is_active() {
+            if let Some((key_l, key_r)) = key_pair {
+                mb.process_stereo_with_key(left, right, key_l, key_r, low_only);
+            } else {
+                mb.process_stereo(left, right);
+            }
+        } else if let Some((key_l, _)) = key_pair {
+            mb.process_mono_with_key(&mut share.track_scratch[..frames], key_l, low_only);
+        } else {
             mb.process_mono(&mut share.track_scratch[..frames]);
         }
     }
@@ -2169,11 +2202,37 @@ fn process_lane_insert_chain(
                 {
                     let mb = &mut share.lane_multiband_pool[slot];
                     if mb.params().is_active() {
-                        let (left, right) = (
-                            &mut share.lane_scratch[..frames],
-                            &mut share.lane_scratch_r[..frames],
-                        );
-                        mb.process_stereo(left, right);
+                        let key_filled = key.is_some_and(|(tap, _)| {
+                            tap < share.lane_key_tap_filled.len() && share.lane_key_tap_filled[tap]
+                        });
+                        if key_filled {
+                            let (tap, gain) = key.unwrap_or((0, 1.0));
+                            for frame in 0..frames {
+                                share.reverb_scratch[0][frame] =
+                                    share.lane_key_taps_l[tap][frame] * gain;
+                                share.reverb_scratch[1][frame] =
+                                    share.lane_key_taps_r[tap][frame] * gain;
+                            }
+                            let (key_l, key_r) = share.reverb_scratch.split_at_mut(1);
+                            let (left, right) = (
+                                &mut share.lane_scratch[..frames],
+                                &mut share.lane_scratch_r[..frames],
+                            );
+                            let low_only = mb.params().sidechain_low_only;
+                            mb.process_stereo_with_key(
+                                left,
+                                right,
+                                &key_l[0][..frames],
+                                &key_r[0][..frames],
+                                low_only,
+                            );
+                        } else {
+                            let (left, right) = (
+                                &mut share.lane_scratch[..frames],
+                                &mut share.lane_scratch_r[..frames],
+                            );
+                            mb.process_stereo(left, right);
+                        }
                     }
                 }
             }
@@ -2870,7 +2929,12 @@ fn render_branch(
                 &share.track_scratch[..frames]
             };
             if let Some(frame) = share.bank.measure(track, quantum, meter_source) {
-                share.scratch_meters[produced] = frame;
+                let mb_gr = track_multiband_gr_db(
+                    &share.armed_multibands[..*share.armed_multiband_slots],
+                    share.multiband_pool,
+                    track,
+                );
+                share.scratch_meters[produced] = frame.with_multiband_gr_db(mb_gr);
                 produced += 1;
             } else {
                 *share.meter_capacity_drops = share.meter_capacity_drops.wrapping_add(1);
@@ -3476,7 +3540,12 @@ fn render_branch(
                                 .bank
                                 .measure(*node, quantum, &share.reverb_scratch[0][..frames])
                         {
-                            share.scratch_meters[produced] = frame;
+                            let mb_gr = track_multiband_gr_db(
+                                &share.armed_multibands[..*share.armed_multiband_slots],
+                                share.multiband_pool,
+                                *node,
+                            );
+                            share.scratch_meters[produced] = frame.with_multiband_gr_db(mb_gr);
                             produced += 1;
                         } else {
                             *share.meter_capacity_drops =
@@ -3538,7 +3607,12 @@ fn render_branch(
                         &first[0][..frames],
                         &second[0][..frames],
                     );
-                    share.scratch_meters[produced] = frame;
+                    let mb_gr = track_multiband_gr_db(
+                        &share.armed_multibands[..*share.armed_multiband_slots],
+                        share.multiband_pool,
+                        *node,
+                    );
+                    share.scratch_meters[produced] = frame.with_multiband_gr_db(mb_gr);
                     produced += 1;
                 }
                 let uniform_edges = edges_share_one_shift(share.edge_pdc, node, routes);
@@ -6070,6 +6144,24 @@ impl EngineRuntime {
             .map(|index| self.conv_pool[index].ir_frames())
     }
 
+    /// 某条轨武装的 `AmpCab` 是否装载了自定义 WAV 箱体 IR（诊断/判据用）。
+    #[must_use]
+    pub fn armed_amp_cab_has_custom_ir(&self, track: &EntityId) -> Option<bool> {
+        self.armed_amp_cabs[..self.armed_amp_cab_slots]
+            .iter()
+            .position(|(id, armed)| *armed && id == track)
+            .map(|index| self.amp_cab_pool[index].has_custom_cab_ir())
+    }
+
+    /// 某条轨武装的 `MultibandComp` 当前三段 `[低, 中, 高]` 增益衰减（dB，负值表示压缩；诊断/表头用）。
+    #[must_use]
+    pub fn armed_multiband_band_gr_db(&self, track: &EntityId) -> Option<[f32; 3]> {
+        self.armed_multibands[..self.armed_multiband_slots]
+            .iter()
+            .position(|(id, armed)| *armed && id == track)
+            .map(|index| self.multiband_pool[index].band_gain_reduction_db())
+    }
+
     /// 本快照武装的**每轨鼓机音源**（[`crate::drums`]；诊断/判据用）。
     #[must_use]
     pub fn armed_drums(&self, track: &EntityId) -> Option<crate::drums::DrumsParams> {
@@ -6652,6 +6744,69 @@ impl EngineRuntime {
                             }
                         }
                     }
+                } else if let Some(field) = decode_amp_cab_field(target.slot) {
+                    if value.is_finite() {
+                        for idx in
+                            track_slot_range(&armed_amp_cabs[..*armed_amp_cab_slots], target.entity)
+                        {
+                            if armed_amp_cabs[idx].1 {
+                                let mut p = amp_cab_pool[idx].params();
+                                field.store(&mut p, value);
+                                amp_cab_pool[idx].set_params(p);
+                            }
+                        }
+                    }
+                } else if let Some(field) = decode_multiband_comp_field(target.slot) {
+                    if value.is_finite() {
+                        for idx in track_slot_range(
+                            &armed_multibands[..*armed_multiband_slots],
+                            target.entity,
+                        ) {
+                            if armed_multibands[idx].1 {
+                                let mut p = multiband_pool[idx].params();
+                                field.store(&mut p, value);
+                                multiband_pool[idx].set_params(p);
+                            }
+                        }
+                    }
+                } else if let Some(field) = decode_deesser_field(target.slot) {
+                    if value.is_finite() {
+                        for idx in
+                            track_slot_range(&armed_deessers[..*armed_deesser_slots], target.entity)
+                        {
+                            if armed_deessers[idx].1 {
+                                let mut p = deesser_pool[idx].params();
+                                field.store(&mut p, value);
+                                deesser_pool[idx].set_params(p);
+                            }
+                        }
+                    }
+                } else if let Some(field) = decode_vocal_rider_field(target.slot) {
+                    if value.is_finite() {
+                        for idx in track_slot_range(
+                            &armed_vocal_riders[..*armed_vocal_rider_slots],
+                            target.entity,
+                        ) {
+                            if armed_vocal_riders[idx].1 {
+                                let mut p = vocal_rider_pool[idx].params();
+                                field.store(&mut p, value);
+                                vocal_rider_pool[idx].set_params(p);
+                            }
+                        }
+                    }
+                } else if let Some(field) = decode_vocal_shifter_field(target.slot) {
+                    if value.is_finite() {
+                        for idx in track_slot_range(
+                            &armed_vocal_shifters[..*armed_vocal_shifter_slots],
+                            target.entity,
+                        ) {
+                            if armed_vocal_shifters[idx].1 {
+                                let mut p = vocal_shifter_pool[idx].params();
+                                field.store(&mut p, value);
+                                vocal_shifter_pool[idx].set_params(p);
+                            }
+                        }
+                    }
                 } else if let Some(cc) = decode_midi_cc(target.slot) {
                     let sfz = current_snapshot.and_then(|snap| {
                         snap.sfz().get(&target.entity).map(|plan| plan.prepared())
@@ -7183,7 +7338,7 @@ impl EngineRuntime {
                 }
                 *armed_amp_cab_slots = 0;
                 for (id, insert) in master_last(current) {
-                    for params in insert.amp_cab().iter().copied() {
+                    for (idx, params) in insert.amp_cab().iter().copied().enumerate() {
                         if *armed_amp_cab_slots >= PDC_SLOTS && *id != master {
                             continue;
                         }
@@ -7191,6 +7346,14 @@ impl EngineRuntime {
                         if tape_rate_changed {
                             amp_cab_pool[slot].set_sample_rate(current.sample_rate() as f32);
                             amp_cab_pool[slot].reset();
+                        }
+                        match insert.amp_cab_ir().get(idx).and_then(|ir| ir.as_ref()) {
+                            Some(taps) => {
+                                amp_cab_pool[slot].set_custom_cab_ir(taps);
+                            }
+                            None => {
+                                amp_cab_pool[slot].clear_custom_cab_ir();
+                            }
                         }
                         amp_cab_pool[slot].set_params(params);
                         armed_amp_cabs[slot] = (*id, true);
@@ -7633,6 +7796,14 @@ impl EngineRuntime {
                                     {
                                         lane_amp_cab_pool[slot].set_sample_rate(sample_rate);
                                         lane_amp_cab_pool[slot].reset();
+                                    }
+                                    match insert.amp_cab_ir().first().and_then(|ir| ir.as_ref()) {
+                                        Some(taps) => {
+                                            lane_amp_cab_pool[slot].set_custom_cab_ir(taps);
+                                        }
+                                        None => {
+                                            lane_amp_cab_pool[slot].clear_custom_cab_ir();
+                                        }
                                     }
                                     lane_amp_cab_pool[slot].set_params(params);
                                     armed_lane_amp_cabs[slot] = true;
@@ -8315,8 +8486,14 @@ impl EngineRuntime {
             *limiter_current_reduction = reduction;
 
             if produced < scratch_meters.len() {
-                scratch_meters[produced] =
-                    bank.measure_master_bus_stereo(master, quantum, block.left(), block.right());
+                let mb_gr = track_multiband_gr_db(
+                    &armed_multibands[..*armed_multiband_slots],
+                    multiband_pool,
+                    master,
+                );
+                scratch_meters[produced] = bank
+                    .measure_master_bus_stereo(master, quantum, block.left(), block.right())
+                    .with_multiband_gr_db(mb_gr);
                 produced += 1;
             } else {
                 *meter_capacity_drops = meter_capacity_drops.wrapping_add(1);

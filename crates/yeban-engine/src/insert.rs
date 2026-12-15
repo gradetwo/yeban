@@ -71,6 +71,8 @@ pub struct InsertParams {
     noise: Vec<NoiseParams>,
     /// 本轨的**吉他箱头 + 箱体 IR 参数**（按设备链顺序）。
     amp_cab: Vec<AmpCabParams>,
+    /// 与 `amp_cab` 一一对应的自定义真实箱体 FIR IR。
+    amp_cab_ir: Vec<Option<[f32; yeban_dsp::amp_cab::CAB_IR_TAPS]>>,
     /// 本轨的**三段多段压缩参数**（按设备链顺序）。
     multiband_comp: Vec<MultibandCompParams>,
     /// 本轨的**专属齿音消除器参数**（按设备链顺序）。
@@ -109,6 +111,7 @@ impl InsertParams {
             comb: Vec::new(),
             noise: Vec::new(),
             amp_cab: Vec::new(),
+            amp_cab_ir: Vec::new(),
             multiband_comp: Vec::new(),
             deesser: Vec::new(),
             vocal_rider: Vec::new(),
@@ -160,6 +163,7 @@ impl InsertParams {
             comb: p.comb,
             noise: p.noise,
             amp_cab: p.amp_cab,
+            amp_cab_ir: p.amp_cab_ir,
             multiband_comp: p.multiband_comp,
             deesser: p.deesser,
             vocal_rider: p.vocal_rider,
@@ -256,6 +260,12 @@ impl InsertParams {
     #[must_use]
     pub fn amp_cab(&self) -> &[AmpCabParams] {
         &self.amp_cab
+    }
+
+    /// 与 `amp_cab()` 一一对应的自定义箱体 FIR IR。
+    #[must_use]
+    pub fn amp_cab_ir(&self) -> &[Option<[f32; yeban_dsp::amp_cab::CAB_IR_TAPS]>] {
+        &self.amp_cab_ir
     }
 
     /// 本轨的**三段多段压缩参数**（按设备链顺序；空 = 整段跳过）。

@@ -1,0 +1,188 @@
+{
+  "format": 1,
+  "id": "sys:internal:studio-vocal-lead-chain",
+  "name": "Studio Vocal Lead Chain (Rider + DeEsser + Plate IR)",
+  "instrument": "internal",
+  "instrument_sfz": "",
+  "scope": "track",
+  "author": "Yeban factory",
+  "version": "1.0.0",
+  "strip": {
+    "input_gain_db": 0.0,
+    "hpf": {
+      "freq_hz": 95.0
+    },
+    "eq_enabled": true,
+    "eq": {
+      "low_gain": -1.0,
+      "low_freq": 140.0,
+      "mid_gain": 1.2,
+      "mid_freq": 3200.0,
+      "mid_q": 1.1,
+      "high_gain": 1.5,
+      "high_freq": 8000.0
+    },
+    "filter_enabled": false,
+    "filter": {
+      "cutoff_hz": 20000.0,
+      "resonance": 0.0,
+      "drive": 0.0
+    },
+    "compressor_enabled": true,
+    "compressor": {
+      "threshold_db": -16.0,
+      "ratio": 3.0,
+      "knee_db": 6.0,
+      "detector_s": 0.005,
+      "attack_s": 0.012,
+      "release_s": 0.12,
+      "makeup_db": 0.5
+    },
+    "dyn_eq": {
+      "freq_hz": 320.0,
+      "threshold_db": -24.0,
+      "max_cut_db": 0.0,
+      "q": 1.2,
+      "ratio": 2.5
+    },
+    "width": 1.0,
+    "ms_mid_gain_db": 0.0,
+    "ms_mid_freq_hz": 2000.0,
+    "mono_below_hz": 120.0,
+    "output_gain_db": 0.0
+  },
+  "mix": {
+    "fader_db": 0.0,
+    "pan": 0.0
+  },
+  "sends": [],
+  "macros": [],
+  "devices": [
+    {
+      "id": "01JSTDFX000000000000000001",
+      "name": "Vocal Rider",
+      "kind": "InternalEffect",
+      "bypassed": false,
+      "params": [
+        {
+          "name": "vocal_rider_target_db",
+          "value": -18.0
+        },
+        {
+          "name": "vocal_rider_max_boost_db",
+          "value": 8.0
+        },
+        {
+          "name": "vocal_rider_max_cut_db",
+          "value": 8.0
+        },
+        {
+          "name": "vocal_rider_gate_db",
+          "value": -42.0
+        },
+        {
+          "name": "vocal_rider_speed_ms",
+          "value": 75.0
+        },
+        {
+          "name": "vocal_rider_lookahead_ms",
+          "value": 10.0
+        },
+        {
+          "name": "vocal_rider_output_db",
+          "value": 0.0
+        },
+        {
+          "name": "vocal_rider_mix",
+          "value": 1.0
+        }
+      ],
+      "latency_samples": 0
+    },
+    {
+      "id": "01JSTDFX000000000000000002",
+      "name": "De-Esser",
+      "kind": "InternalEffect",
+      "bypassed": false,
+      "params": [
+        {
+          "name": "deesser_freq_hz",
+          "value": 6800.0
+        },
+        {
+          "name": "deesser_threshold_db",
+          "value": -20.0
+        },
+        {
+          "name": "deesser_range_db",
+          "value": 8.0
+        },
+        {
+          "name": "deesser_ratio",
+          "value": 4.0
+        },
+        {
+          "name": "deesser_split_band",
+          "value": 1.0
+        },
+        {
+          "name": "deesser_listen",
+          "value": 0.0
+        }
+      ],
+      "latency_samples": 0
+    },
+    {
+      "id": "01JSTDFX000000000000000003",
+      "name": "Micro-Pitch Doubler",
+      "kind": "InternalEffect",
+      "bypassed": false,
+      "params": [
+        {
+          "name": "micropitch_cents",
+          "value": 8.0
+        },
+        {
+          "name": "micropitch_delay_ms",
+          "value": 12.0
+        },
+        {
+          "name": "micropitch_width",
+          "value": 0.75
+        },
+        {
+          "name": "micropitch_mix",
+          "value": 0.18
+        }
+      ],
+      "latency_samples": 0
+    },
+    {
+      "id": "01JSTDFX000000000000000004",
+      "name": "Convolution Reverb",
+      "kind": "InternalEffect",
+      "bypassed": false,
+      "params": [
+        {
+          "name": "conv_predelay_s",
+          "value": 0.022
+        },
+        {
+          "name": "conv_dry",
+          "value": 1.0
+        },
+        {
+          "name": "conv_wet",
+          "value": 0.22
+        },
+        {
+          "name": "conv_ir_gain_db",
+          "value": 0.0
+        }
+      ],
+      "latency_samples": 0,
+      "ir_asset": "ir:plate-vintage"
+    }
+  ],
+  "draft": false
+}

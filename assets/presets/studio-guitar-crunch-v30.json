@@ -1,0 +1,135 @@
+{
+  "format": 1,
+  "id": "sys:internal:studio-guitar-crunch-v30",
+  "name": "Studio Guitar Crunch 4x12 V30 (AmpCab WAV IR + Wood Room)",
+  "instrument": "internal",
+  "instrument_sfz": "",
+  "scope": "track",
+  "author": "Yeban factory",
+  "version": "1.0.0",
+  "strip": {
+    "input_gain_db": 0.0,
+    "hpf": {
+      "freq_hz": 90.0
+    },
+    "eq_enabled": true,
+    "eq": {
+      "low_gain": 0.5,
+      "low_freq": 140.0,
+      "mid_gain": 1.5,
+      "mid_freq": 2200.0,
+      "mid_q": 1.1,
+      "high_gain": -0.8,
+      "high_freq": 8000.0
+    },
+    "filter_enabled": false,
+    "filter": {
+      "cutoff_hz": 20000.0,
+      "resonance": 0.0,
+      "drive": 0.0
+    },
+    "compressor_enabled": true,
+    "compressor": {
+      "threshold_db": -16.0,
+      "ratio": 2.5,
+      "knee_db": 6.0,
+      "detector_s": 0.005,
+      "attack_s": 0.012,
+      "release_s": 0.12,
+      "makeup_db": 0.5
+    },
+    "dyn_eq": {
+      "freq_hz": 320.0,
+      "threshold_db": -24.0,
+      "max_cut_db": 0.0,
+      "q": 1.2,
+      "ratio": 2.5
+    },
+    "width": 1.05,
+    "ms_mid_gain_db": 0.0,
+    "ms_mid_freq_hz": 2000.0,
+    "mono_below_hz": 120.0,
+    "output_gain_db": 0.0
+  },
+  "mix": {
+    "fader_db": 0.0,
+    "pan": 0.0
+  },
+  "sends": [],
+  "macros": [],
+  "devices": [
+    {
+      "id": "01JSTDFX000000000000000008",
+      "name": "Amp & Cab",
+      "kind": "InternalEffect",
+      "bypassed": false,
+      "params": [
+        {
+          "name": "amp_drive",
+          "value": 0.62
+        },
+        {
+          "name": "amp_bass_db",
+          "value": 1.5
+        },
+        {
+          "name": "amp_mid_db",
+          "value": 2.0
+        },
+        {
+          "name": "amp_treble_db",
+          "value": 1.0
+        },
+        {
+          "name": "amp_presence_db",
+          "value": 2.5
+        },
+        {
+          "name": "amp_sag",
+          "value": 0.35
+        },
+        {
+          "name": "amp_cab_model",
+          "value": 1.0
+        },
+        {
+          "name": "amp_output_db",
+          "value": -2.0
+        },
+        {
+          "name": "amp_mix",
+          "value": 1.0
+        }
+      ],
+      "latency_samples": 0,
+      "ir_asset": "ir:cab-4x12-v30"
+    },
+    {
+      "id": "01JSTDFX000000000000000009",
+      "name": "Convolution Reverb",
+      "kind": "InternalEffect",
+      "bypassed": false,
+      "params": [
+        {
+          "name": "conv_predelay_s",
+          "value": 0.012
+        },
+        {
+          "name": "conv_dry",
+          "value": 1.0
+        },
+        {
+          "name": "conv_wet",
+          "value": 0.14
+        },
+        {
+          "name": "conv_ir_gain_db",
+          "value": 0.0
+        }
+      ],
+      "latency_samples": 0,
+      "ir_asset": "ir:room-wood-studio"
+    }
+  ],
+  "draft": false
+}

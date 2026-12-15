@@ -24,9 +24,10 @@ use yeban_engine::mixer::{MonitorBus, MonitorControls, PanLaw, centered_pan_gain
 use yeban_engine::param::{
     GateField, MASTER_GAIN_SLOT, MASTER_PAN_LEFT_SLOT, MASTER_PAN_RIGHT_SLOT, PARAM_SLOTS,
     SEND_GAIN_SLOT, SEND_SLOTS, STRIP_OUTPUT_GAIN_SLOT, TRACK_GAIN_SLOT, TRACK_PAN_LEFT_SLOT,
-    TRACK_PAN_RIGHT_SLOT, encode_clipper_field, encode_conv_field, encode_delay_field,
-    encode_gate_field, encode_midi_cc, encode_mod_field, encode_reverb_field,
-    encode_sample_delay_field, encode_strip_field, encode_tape_field,
+    TRACK_PAN_RIGHT_SLOT, encode_amp_cab_field, encode_clipper_field, encode_conv_field,
+    encode_deesser_field, encode_delay_field, encode_gate_field, encode_midi_cc, encode_mod_field,
+    encode_multiband_comp_field, encode_reverb_field, encode_sample_delay_field,
+    encode_strip_field, encode_tape_field, encode_vocal_rider_field, encode_vocal_shifter_field,
 };
 use yeban_engine::ring::{EngineEvent, EventSender, ParamAddress, TransportCommand, event_channel};
 use yeban_engine::routing::edge_carries_audio;
@@ -568,6 +569,21 @@ fn realtime_device_param_slot(
     }
     if let Some(field) = GateField::from_name(name) {
         return Some(encode_gate_field(field));
+    }
+    if let Some(field) = yeban_dsp::device_param::AmpCabField::from_name(name) {
+        return Some(encode_amp_cab_field(field));
+    }
+    if let Some(field) = yeban_dsp::device_param::MultibandCompField::from_name(name) {
+        return Some(encode_multiband_comp_field(field));
+    }
+    if let Some(field) = yeban_dsp::device_param::DeEsserField::from_name(name) {
+        return Some(encode_deesser_field(field));
+    }
+    if let Some(field) = yeban_dsp::device_param::VocalRiderField::from_name(name) {
+        return encode_vocal_rider_field(field);
+    }
+    if let Some(field) = yeban_dsp::device_param::VocalShifterField::from_name(name) {
+        return Some(encode_vocal_shifter_field(field));
     }
     None
 }

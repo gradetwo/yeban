@@ -40,6 +40,8 @@ pub struct MultibandCompParams {
     pub mix: f32,
     /// 独奏频段：`0` = 全部，`1` = 仅低频，`2` = 仅中频，`3` = 仅高频。
     pub solo_band: u8,
+    /// 外部侧链仅触发低频段开关：`true` = 仅低频段受外部侧链键控（经典底鼓→贝斯），`false` = 三段均由外部侧链触发。
+    pub sidechain_low_only: bool,
 }
 
 impl MultibandCompParams {
@@ -60,6 +62,7 @@ impl MultibandCompParams {
         release_ms: 120.0,
         mix: 1.0,
         solo_band: 0,
+        sidechain_low_only: true,
     };
 
     /// 钳制到合法范围并保证 `high_crossover_hz >= low_crossover_hz * 1.5`。
@@ -88,6 +91,7 @@ impl MultibandCompParams {
             release_ms: clamp_finite(self.release_ms, 10.0, 1000.0, 120.0),
             mix: clamp_finite(self.mix, 0.0, 1.0, 1.0),
             solo_band: self.solo_band.min(3),
+            sidechain_low_only: self.sidechain_low_only,
         }
     }
 
@@ -252,6 +256,7 @@ pub struct MultibandComp {
     last_lo_bits: u32,
     last_hi_bits: u32,
     env: [f32; 3],
+    band_gr_db: [f32; 3],
 }
 
 impl MultibandComp {
@@ -268,6 +273,7 @@ impl MultibandComp {
             last_lo_bits: 0,
             last_hi_bits: 0,
             env: [0.0; 3],
+            band_gr_db: [0.0; 3],
         };
         s.update_crossovers();
         s
@@ -296,12 +302,25 @@ impl MultibandComp {
         self.params
     }
 
+    /// 三段当前增益衰减量（dB，`<= 0.0`，索引 `0=低 / 1=中 / 2=高`），供仪表与测试观测。
+    #[must_use]
+    pub const fn band_gain_reduction_db(&self) -> [f32; 3] {
+        self.band_gr_db
+    }
+
+    /// 最小相位 LR4 分频无前瞻缓冲，恒返回 `0` 帧延迟。
+    #[must_use]
+    pub const fn latency_frames(&self) -> usize {
+        0
+    }
+
     /// 清空全部滤波器与包络状态。
     pub fn reset(&mut self) {
         self.xover_lo.reset();
         self.xover_hi.reset();
         self.lo_allpass.reset();
         self.env = [0.0; 3];
+        self.band_gr_db = [0.0; 3];
     }
 
     fn update_crossovers(&mut self) {
@@ -321,9 +340,34 @@ impl MultibandComp {
         }
     }
 
-    /// 原地处理立体声块。
+    /// 原地处理立体声块（自检测模式）。
     pub fn process_stereo(&mut self, left: &mut [f32], right: &mut [f32]) {
+        self.process_stereo_inner(left, right, None, false);
+    }
+
+    /// 原地处理立体声块，并使用外部侧链键控信号驱动包络检测（零堆分配）。
+    /// - `sidechain_low_only = true`：仅低频段由外部侧链触发（经典底鼓→贝斯低频闪避），中/高频段仍自检测；
+    /// - `sidechain_low_only = false`：三段均由外部侧链触发。
+    pub fn process_stereo_with_key(
+        &mut self,
+        left: &mut [f32],
+        right: &mut [f32],
+        key_l: &[f32],
+        key_r: &[f32],
+        sidechain_low_only: bool,
+    ) {
+        self.process_stereo_inner(left, right, Some((key_l, key_r)), sidechain_low_only);
+    }
+
+    fn process_stereo_inner(
+        &mut self,
+        left: &mut [f32],
+        right: &mut [f32],
+        key: Option<(&[f32], &[f32])>,
+        sidechain_low_only: bool,
+    ) {
         if !self.params.is_active() {
+            self.band_gr_db = [0.0; 3];
             return;
         }
         let frames = left.len().min(right.len());
@@ -352,9 +396,32 @@ impl MultibandComp {
         let dry = 1.0 - mix;
         let solo = self.params.solo_band;
 
-        for (l_slot, r_slot) in left[..frames].iter_mut().zip(&mut right[..frames]) {
-            let in_l = if l_slot.is_finite() { *l_slot } else { 0.0 };
-            let in_r = if r_slot.is_finite() { *r_slot } else { 0.0 };
+        for idx in 0..frames {
+            let in_l = if left[idx].is_finite() {
+                left[idx]
+            } else {
+                0.0
+            };
+            let in_r = if right[idx].is_finite() {
+                right[idx]
+            } else {
+                0.0
+            };
+            let key_peak = key.map(|(kl, kr)| {
+                let a = kl
+                    .get(idx)
+                    .copied()
+                    .filter(|v| v.is_finite())
+                    .unwrap_or(0.0)
+                    .abs();
+                let b = kr
+                    .get(idx)
+                    .copied()
+                    .filter(|v| v.is_finite())
+                    .unwrap_or(0.0)
+                    .abs();
+                a.max(b)
+            });
 
             let ((lo_l_raw, lo_r_raw), (mh_l, mh_r)) = self.xover_lo.split(in_l, in_r);
             let (lo_l, lo_r) = self.lo_allpass.tick(lo_l_raw, lo_r_raw);
@@ -365,28 +432,33 @@ impl MultibandComp {
             let mut sum_r = 0.0_f32;
             for b in 0..3 {
                 let (bl, br) = bands[b];
-                let det = bl.abs().max(br.abs());
+                let det = match key_peak {
+                    Some(kp) if !sidechain_low_only || b == 0 => kp,
+                    _ => bl.abs().max(br.abs()),
+                };
                 let c = if det > self.env[b] { atk } else { rel };
                 let e = flush_denormal(c * self.env[b] + (1.0 - c) * det);
                 self.env[b] = e;
-                let g = if slope[b] > 0.0 && e > 1.0e-7 {
+                let (gr_db, g) = if slope[b] > 0.0 && e > 1.0e-7 {
                     let db = 20.0 * libm::log10f(e);
                     let over = (db - thresh[b]).max(0.0);
                     if over > 0.0 {
-                        db_to_lin(-over * slope[b]) * makeup[b]
+                        let reduction = -over * slope[b];
+                        (reduction, db_to_lin(reduction) * makeup[b])
                     } else {
-                        makeup[b]
+                        (0.0, makeup[b])
                     }
                 } else {
-                    makeup[b]
+                    (0.0, makeup[b])
                 };
+                self.band_gr_db[b] = gr_db;
                 if solo == 0 || usize::from(solo - 1) == b {
                     sum_l += bl * g;
                     sum_r += br * g;
                 }
             }
-            *l_slot = in_l * dry + sum_l * mix;
-            *r_slot = in_r * dry + sum_r * mix;
+            left[idx] = in_l * dry + sum_l * mix;
+            right[idx] = in_r * dry + sum_r * mix;
         }
     }
 
@@ -401,6 +473,34 @@ impl MultibandComp {
             let n = scratch.len().min(mono.len() - off);
             scratch[..n].copy_from_slice(&mono[off..off + n]);
             self.process_stereo(&mut mono[off..off + n], &mut scratch[..n]);
+            off += n;
+        }
+    }
+
+    /// 原地处理单声道块并使用外部侧链键控（零堆分配）。
+    pub fn process_mono_with_key(
+        &mut self,
+        mono: &mut [f32],
+        key: &[f32],
+        sidechain_low_only: bool,
+    ) {
+        if !self.params.is_active() {
+            self.band_gr_db = [0.0; 3];
+            return;
+        }
+        let mut scratch = [0.0f32; 256];
+        let mut off = 0;
+        while off < mono.len() {
+            let n = scratch.len().min(mono.len() - off);
+            scratch[..n].copy_from_slice(&mono[off..off + n]);
+            let key_slice = key.get(off..off + n).unwrap_or(&[]);
+            self.process_stereo_with_key(
+                &mut mono[off..off + n],
+                &mut scratch[..n],
+                key_slice,
+                key_slice,
+                sidechain_low_only,
+            );
             off += n;
         }
     }
@@ -478,6 +578,97 @@ mod tests {
         assert!(
             (out_hi - in_hi).abs() < 0.05,
             "未压缩的高频段必须几乎原样通过: in={in_hi}, out={out_hi}"
+        );
+    }
+    #[test]
+    fn multiband_solo_band_isolates_single_band_and_reports_band_gr() {
+        let sr = 48_000.0_f32;
+        let mut mb = MultibandComp::new(sr);
+        mb.set_params(MultibandCompParams {
+            low_crossover_hz: 200.0,
+            high_crossover_hz: 2400.0,
+            low_threshold_db: -24.0,
+            low_ratio: 8.0,
+            solo_band: 1, // 仅独奏低频段
+            attack_ms: 2.0,
+            release_ms: 40.0,
+            ..MultibandCompParams::DEFAULT
+        });
+
+        let n = 4096;
+        // 输入 6 kHz 高频：低频独奏时应被强烈衰减
+        let mut hi_l: Vec<f32> = (0..n)
+            .map(|i| 0.5 * libm::sinf(core::f32::consts::TAU * 6000.0 * i as f32 / sr))
+            .collect();
+        let mut hi_r = hi_l.clone();
+        mb.process_stereo(&mut hi_l, &mut hi_r);
+        let rms_hi = (hi_l[1024..].iter().map(|x| x * x).sum::<f32>() / (n - 1024) as f32).sqrt();
+        assert!(rms_hi < 0.02, "低频独奏时 6 kHz 信号应被隔离: rms={rms_hi}");
+
+        // 输入 80 Hz 低频：通过独奏且汇报负的 low band GR
+        mb.reset();
+        let mut lo_l: Vec<f32> = (0..n)
+            .map(|i| 0.5 * libm::sinf(core::f32::consts::TAU * 80.0 * i as f32 / sr))
+            .collect();
+        let mut lo_r = lo_l.clone();
+        mb.process_stereo(&mut lo_l, &mut lo_r);
+        let gr = mb.band_gain_reduction_db();
+        assert!(gr[0] < -3.0, "低频段应汇报显著增益衰减: gr={gr:?}");
+        assert!(
+            gr[1].abs() < 1e-3 && gr[2].abs() < 1e-3,
+            "中/高频未压缩应为 0 dB: gr={gr:?}"
+        );
+    }
+
+    #[test]
+    fn multiband_external_sidechain_ducks_low_band_only() {
+        let sr = 48_000.0_f32;
+        let mut mb = MultibandComp::new(sr);
+        mb.set_params(MultibandCompParams {
+            low_crossover_hz: 220.0,
+            high_crossover_hz: 2600.0,
+            low_threshold_db: -24.0,
+            low_ratio: 10.0,
+            mid_threshold_db: -24.0,
+            mid_ratio: 10.0,
+            attack_ms: 2.0,
+            release_ms: 60.0,
+            ..MultibandCompParams::DEFAULT
+        });
+
+        let n = 4096;
+        // 很轻的 80 Hz 贝斯 + 很轻的 1 kHz 泛音（自身均低于 -24 dBFS 阈值）
+        let bass_lo: Vec<f32> = (0..n)
+            .map(|i| 0.03 * libm::sinf(core::f32::consts::TAU * 80.0 * i as f32 / sr))
+            .collect();
+        let bass_mid: Vec<f32> = (0..n)
+            .map(|i| 0.03 * libm::sinf(core::f32::consts::TAU * 1000.0 * i as f32 / sr))
+            .collect();
+        // 强劲的外部底鼓侧链键控信号（0.8 峰值 ≈ -1.9 dBFS）
+        let kick_key: Vec<f32> = (0..n)
+            .map(|i| 0.8 * libm::sinf(core::f32::consts::TAU * 60.0 * i as f32 / sr))
+            .collect();
+
+        let mut lo_l = bass_lo.clone();
+        let mut lo_r = bass_lo.clone();
+        mb.process_stereo_with_key(&mut lo_l, &mut lo_r, &kick_key, &kick_key, true);
+        let in_lo = (bass_lo[1024..].iter().map(|x| x * x).sum::<f32>() / (n - 1024) as f32).sqrt();
+        let out_lo = (lo_l[1024..].iter().map(|x| x * x).sum::<f32>() / (n - 1024) as f32).sqrt();
+        assert!(
+            out_lo < in_lo * 0.4,
+            "外部底鼓侧链应将低频段压低: in={in_lo}, out={out_lo}"
+        );
+
+        mb.reset();
+        let mut mid_l = bass_mid.clone();
+        let mut mid_r = bass_mid.clone();
+        mb.process_stereo_with_key(&mut mid_l, &mut mid_r, &kick_key, &kick_key, true);
+        let in_mid =
+            (bass_mid[1024..].iter().map(|x| x * x).sum::<f32>() / (n - 1024) as f32).sqrt();
+        let out_mid = (mid_l[1024..].iter().map(|x| x * x).sum::<f32>() / (n - 1024) as f32).sqrt();
+        assert!(
+            (out_mid - in_mid).abs() < in_mid * 0.15,
+            "仅低频侧链时中频泛音应保持原样: in={in_mid}, out={out_mid}"
         );
     }
 }

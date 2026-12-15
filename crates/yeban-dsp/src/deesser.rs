@@ -22,6 +22,8 @@ pub struct DeEsserParams {
     pub split_band: bool,
     /// 侧链监听（`true` = 输出高频检波信号用于扫频定位）。默认 `false`。
     pub listen: bool,
+    /// 齿音带通 Q 值（0.5..=8.0，默认 1.4）。
+    pub q: f32,
 }
 
 impl DeEsserParams {
@@ -33,6 +35,7 @@ impl DeEsserParams {
         ratio: 6.0,
         split_band: true,
         listen: false,
+        q: 1.4,
     };
 
     /// 钳制到合法范围并清洗非有限值。
@@ -45,6 +48,7 @@ impl DeEsserParams {
             ratio: clamp_finite(self.ratio, 1.0, 20.0, 6.0),
             split_band: self.split_band,
             listen: self.listen,
+            q: clamp_finite(self.q, 0.5, 8.0, 1.4),
         }
     }
 
@@ -130,6 +134,7 @@ pub struct DeEsser {
     det_bp: Bq,
     split_bp: Bq,
     last_freq_bits: u32,
+    last_q_bits: u32,
     env: f32,
     gain_smooth: f32,
 }
@@ -145,6 +150,7 @@ impl DeEsser {
             det_bp: Bq::identity(),
             split_bp: Bq::identity(),
             last_freq_bits: 0,
+            last_q_bits: 0,
             env: 0.0,
             gain_smooth: 1.0,
         };
@@ -158,6 +164,7 @@ impl DeEsser {
         if sr.to_bits() != self.sample_rate.to_bits() {
             self.sample_rate = sr;
             self.last_freq_bits = 0;
+            self.last_q_bits = 0;
             self.update_filters();
         }
     }
@@ -184,12 +191,15 @@ impl DeEsser {
 
     fn update_filters(&mut self) {
         let freq_bits = self.params.freq_hz.to_bits();
-        if freq_bits != self.last_freq_bits {
+        let q_bits = self.params.q.to_bits();
+        if freq_bits != self.last_freq_bits || q_bits != self.last_q_bits {
+            let det_q = (self.params.q * 1.55).clamp(0.7, 10.0);
             self.det_bp
-                .bandpass(self.sample_rate, self.params.freq_hz, 2.2);
+                .bandpass(self.sample_rate, self.params.freq_hz, det_q);
             self.split_bp
-                .bandpass(self.sample_rate, self.params.freq_hz, 1.4);
+                .bandpass(self.sample_rate, self.params.freq_hz, self.params.q);
             self.last_freq_bits = freq_bits;
+            self.last_q_bits = q_bits;
         }
     }
 
@@ -305,6 +315,7 @@ mod tests {
             ratio: 8.0,
             split_band: true,
             listen: false,
+            ..DeEsserParams::DEFAULT
         });
 
         let n = 4096;

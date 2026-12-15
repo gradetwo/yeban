@@ -86,6 +86,17 @@
         "GPL-3.0-only"
       ],
       "note": "官方 demo 预置封面（登记豁免，T-FIX-2019719）：来源 gradetwo/yeban-extras 的 demos/<歌名>/<歌名>.png|jpg（LFS），本仓只做等比缩放与再压缩，许可随夜半 GPLv3 包再分发，逐图出处与处理口径写在 assets/demo-covers/README.md 与本条 attribution_doc。本分类**不维护逐图 items 清单**（每张都是上游美术的派生物、无独立许可决策），豁免已机械落在 scripts/gates/validate_schemas.py 的 EXEMPT_CATEGORIES；SHA256SUMS 由 assets/demo-covers/SHA256SUMS 提供，文件名口径与 DEMOS 的 cover 字段一致。"
+    },
+    {
+      "category": "ir",
+      "manifest": "assets/ir/manifest.json",
+      "allowed_licenses": [
+        "CC0-1.0"
+      ],
+      "files_count": 7,
+      "files_total_bytes": 1029044,
+      "bundled": true,
+      "note": "内置经典箱体与空间脉冲响应（IR）WAV 库（登记 + 打包，CC0-1.0，7 份共 1029044 字节），供 AmpCab 与 ConvolutionReverb 按 ir:<slug> 加载。"
     }
   ]
 }

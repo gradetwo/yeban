@@ -324,6 +324,7 @@ pub struct AmpCab {
     presence_bq: ToneBq,
     last_tone_key: [u32; 4],
     cab_ir: [f32; CAB_IR_TAPS],
+    custom_ir: bool,
     last_cab: CabModel,
     hist_l: [f32; CAB_IR_TAPS],
     hist_r: [f32; CAB_IR_TAPS],
@@ -349,6 +350,7 @@ impl AmpCab {
             presence_bq: ToneBq::identity(),
             last_tone_key: [0; 4],
             cab_ir: bake_cab_ir(CabModel::Bypass, sr),
+            custom_ir: false,
             last_cab: CabModel::Bypass,
             hist_l: [0.0; CAB_IR_TAPS],
             hist_r: [0.0; CAB_IR_TAPS],
@@ -367,8 +369,10 @@ impl AmpCab {
         if sr.to_bits() != self.sample_rate.to_bits() {
             self.sample_rate = sr;
             self.last_tone_key = [u32::MAX; 4];
-            self.cab_ir = bake_cab_ir(self.params.cab_model, sr);
-            self.last_cab = self.params.cab_model;
+            if !self.custom_ir {
+                self.cab_ir = bake_cab_ir(self.params.cab_model, sr);
+                self.last_cab = self.params.cab_model;
+            }
             self.update_tone();
         }
     }
@@ -376,11 +380,56 @@ impl AmpCab {
     /// 更新参数（零分配）。
     pub fn set_params(&mut self, params: AmpCabParams) {
         self.params = params.sanitised();
-        if self.params.cab_model != self.last_cab {
+        if !self.custom_ir && self.params.cab_model != self.last_cab {
             self.cab_ir = bake_cab_ir(self.params.cab_model, self.sample_rate);
             self.last_cab = self.params.cab_model;
         }
         self.update_tone();
+    }
+
+    /// 装载外部真实箱体 IR 抽头（最多 `CAB_IR_TAPS` 个样本，零堆分配）。
+    ///
+    /// 传入空切片或全非有限/全零样本时返回 `0` 且不覆盖当前 IR；成功时返回装载抽头数并
+    /// 覆盖内置 `cab_model` 响应（即便 `cab_model == Bypass` 仍会卷积该自定义箱体 IR）。
+    pub fn set_custom_cab_ir(&mut self, ir: &[f32]) -> usize {
+        let n = ir.len().min(CAB_IR_TAPS);
+        if n == 0 {
+            return 0;
+        }
+        let mut buf = [0.0_f32; CAB_IR_TAPS];
+        let mut energy = 0.0_f32;
+        for (dst, &s) in buf[..n].iter_mut().zip(&ir[..n]) {
+            let v = if s.is_finite() { s } else { 0.0 };
+            *dst = v;
+            energy += v * v;
+        }
+        if energy <= 1e-12 {
+            return 0;
+        }
+        self.cab_ir = buf;
+        self.custom_ir = true;
+        n
+    }
+
+    /// 清除自定义箱体 IR，恢复当前 `cab_model` 内置箱体响应。
+    pub fn clear_custom_cab_ir(&mut self) {
+        if self.custom_ir {
+            self.custom_ir = false;
+            self.cab_ir = bake_cab_ir(self.params.cab_model, self.sample_rate);
+            self.last_cab = self.params.cab_model;
+        }
+    }
+
+    /// 当前是否装载了自定义箱体 IR。
+    #[must_use]
+    pub const fn has_custom_cab_ir(&self) -> bool {
+        self.custom_ir
+    }
+
+    /// 最小相位箱体 FIR 零额外延迟（恒为 0 帧，供统一 PDC 口径查询）。
+    #[must_use]
+    pub const fn latency_frames(&self) -> usize {
+        0
     }
 
     /// 读取当前参数。
@@ -426,7 +475,7 @@ impl AmpCab {
 
     /// 原地处理立体声块。
     pub fn process_stereo(&mut self, left: &mut [f32], right: &mut [f32]) {
-        if !self.params.is_active() {
+        if !self.params.is_active() && !(self.custom_ir && self.params.mix > 0.0) {
             return;
         }
         let frames = left.len().min(right.len());
@@ -442,7 +491,7 @@ impl AmpCab {
         let sag_amt = self.params.sag;
         let sag_rel = libm::expf(-1.0 / (0.065 * self.sample_rate).max(1.0));
         let dc_a = libm::expf(-core::f32::consts::TAU * 35.0 / self.sample_rate);
-        let run_cab = self.params.cab_model != CabModel::Bypass;
+        let run_cab = self.custom_ir || self.params.cab_model != CabModel::Bypass;
 
         for (l_slot, r_slot) in left[..frames].iter_mut().zip(&mut right[..frames]) {
             let in_l = if l_slot.is_finite() { *l_slot } else { 0.0 };
@@ -525,7 +574,7 @@ impl AmpCab {
 
     /// 原地处理单声道块。
     pub fn process_mono(&mut self, mono: &mut [f32]) {
-        if !self.params.is_active() {
+        if !self.params.is_active() && !(self.custom_ir && self.params.mix > 0.0) {
             return;
         }
         let mut scratch = [0.0f32; 256];
@@ -597,5 +646,38 @@ mod tests {
             "4x12 箱体 IR 必须有效滚降 12 kHz 刺耳毛刺: raw={rms_raw}, cab={rms_cab}"
         );
         assert!(l_cab.iter().all(|v| v.is_finite()));
+    }
+
+    #[test]
+    fn custom_cab_ir_overrides_builtin_and_convolves_accurately() {
+        let mut amp = AmpCab::new(48_000.0);
+        // 3-tap known impulse response: [0.5, 0.25, -0.125]
+        let ir = [0.5_f32, 0.25, -0.125];
+        assert_eq!(amp.set_custom_cab_ir(&ir), 3);
+        assert!(amp.has_custom_cab_ir());
+        assert_eq!(amp.latency_frames(), 0);
+
+        let mut l = [0.0_f32; 8];
+        let mut r = [0.0_f32; 8];
+        l[0] = 1.0;
+        r[0] = 1.0;
+        amp.process_stereo(&mut l, &mut r);
+
+        assert!((l[0] - 0.5).abs() < 1e-6);
+        assert!((l[1] - 0.25).abs() < 1e-6);
+        assert!((l[2] - (-0.125)).abs() < 1e-6);
+        assert!(l[3].abs() < 1e-6);
+
+        // Clearing restores Bypass (identity)
+        amp.clear_custom_cab_ir();
+        assert!(!amp.has_custom_cab_ir());
+        amp.reset();
+        let mut l2 = [0.0_f32; 4];
+        let mut r2 = [0.0_f32; 4];
+        l2[0] = 1.0;
+        r2[0] = 1.0;
+        amp.process_stereo(&mut l2, &mut r2);
+        assert!((l2[0] - 1.0).abs() < 1e-6);
+        assert!(l2[1].abs() < 1e-6);
     }
 }

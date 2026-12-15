@@ -64,6 +64,7 @@ pub struct InsertChain {
     noise: Vec<NoiseParams>,
     /// 吉他箱头 + 经典箱体 IR 参数。
     amp_cab: Vec<AmpCabParams>,
+    amp_cab_ir: Vec<Option<[f32; yeban_dsp::amp_cab::CAB_IR_TAPS]>>,
     /// 三段 Linkwitz-Riley 多段压缩参数。
     multiband_comp: Vec<MultibandCompParams>,
     /// 专属人声齿音消除器参数。
@@ -94,6 +95,16 @@ pub struct InsertChain {
     force_noise: bool,
     /// **编译期强制实例化采样延迟**（与 `#293` 同理）：静态参数恒等
     force_sample_delay: bool,
+    /// **编译期强制实例化箱头箱体**（静态 `amp_mix = 0` 可由自动化拉起）。
+    force_amp_cab: bool,
+    /// **编译期强制实例化三段多段压缩**（静态 `mb_mix = 0` 可由自动化拉起）。
+    force_multiband_comp: bool,
+    /// **编译期强制实例化齿音消除器**（静态参数可由自动化拉起）。
+    force_deesser: bool,
+    /// **编译期强制实例化自动人声骑乘**（静态 `vocal_rider_mix = 0` 可由自动化拉起）。
+    force_vocal_rider: bool,
+    /// **编译期强制实例化实时共振峰移调**（静态 `vocal_shifter_mix = 0` 可由自动化拉起）。
+    force_vocal_shifter: bool,
     /// 按设备链声明顺序投影出的执行顺序。
     stage_order: [InsertStage; 19],
 }
@@ -118,6 +129,7 @@ impl InsertChain {
             comb: Vec::new(),
             noise: Vec::new(),
             amp_cab: Vec::new(),
+            amp_cab_ir: Vec::new(),
             multiband_comp: Vec::new(),
             deesser: Vec::new(),
             vocal_rider: Vec::new(),
@@ -133,6 +145,11 @@ impl InsertChain {
             force_crusher: false,
             force_noise: false,
             force_sample_delay: false,
+            force_amp_cab: false,
+            force_multiband_comp: false,
+            force_deesser: false,
+            force_vocal_rider: false,
+            force_vocal_shifter: false,
             stage_order: CANONICAL_INSERT_STAGES,
         }
     }
@@ -173,6 +190,7 @@ impl InsertChain {
             comb: p.comb,
             noise: p.noise,
             amp_cab: p.amp_cab,
+            amp_cab_ir: p.amp_cab_ir,
             multiband_comp: p.multiband_comp,
             deesser: p.deesser,
             vocal_rider: p.vocal_rider,
@@ -188,6 +206,11 @@ impl InsertChain {
             force_crusher: false,
             force_noise: false,
             force_sample_delay: false,
+            force_amp_cab: false,
+            force_multiband_comp: false,
+            force_deesser: false,
+            force_vocal_rider: false,
+            force_vocal_shifter: false,
             stage_order: p.stage_order,
         }
     }
@@ -395,6 +418,41 @@ impl InsertChain {
         self.force_sample_delay
     }
 
+    /// 置"强制实例化箱头箱体"位。
+    #[must_use]
+    pub const fn with_forced_amp_cab(mut self, force: bool) -> Self {
+        self.force_amp_cab = force;
+        self
+    }
+
+    /// 置"强制实例化三段多段压缩"位。
+    #[must_use]
+    pub const fn with_forced_multiband_comp(mut self, force: bool) -> Self {
+        self.force_multiband_comp = force;
+        self
+    }
+
+    /// 置"强制实例化齿音消除器"位。
+    #[must_use]
+    pub const fn with_forced_deesser(mut self, force: bool) -> Self {
+        self.force_deesser = force;
+        self
+    }
+
+    /// 置"强制实例化自动人声骑乘"位。
+    #[must_use]
+    pub const fn with_forced_vocal_rider(mut self, force: bool) -> Self {
+        self.force_vocal_rider = force;
+        self
+    }
+
+    /// 置"强制实例化实时共振峰移调"位。
+    #[must_use]
+    pub const fn with_forced_vocal_shifter(mut self, force: bool) -> Self {
+        self.force_vocal_shifter = force;
+        self
+    }
+
     /// 本链是否为空（没有任何**离线会执行**的器件）。
     #[must_use]
     pub fn is_empty(&self) -> bool {
@@ -555,6 +613,16 @@ pub struct ForcedInsertInstances {
     pub sample_delay: BTreeSet<EntityId>,
     /// 需要为调制效果保有实例的轨（`T-FIX-2012500`；静态 `mix = 0` 也可由泳道拉起）。
     pub modulation: BTreeSet<EntityId>,
+    /// 需要强制实例化箱头箱体的轨。
+    pub amp_cab: BTreeSet<EntityId>,
+    /// 需要强制实例化三段多段压缩的轨。
+    pub multiband_comp: BTreeSet<EntityId>,
+    /// 需要强制实例化齿音消除器的轨。
+    pub deesser: BTreeSet<EntityId>,
+    /// 需要强制实例化自动人声骑乘的轨。
+    pub vocal_rider: BTreeSet<EntityId>,
+    /// 需要强制实例化实时共振峰移调的轨。
+    pub vocal_shifter: BTreeSet<EntityId>,
 }
 
 impl ForcedInsertInstances {
@@ -573,6 +641,11 @@ impl ForcedInsertInstances {
             && self.noise.is_empty()
             && self.sample_delay.is_empty()
             && self.modulation.is_empty()
+            && self.amp_cab.is_empty()
+            && self.multiband_comp.is_empty()
+            && self.deesser.is_empty()
+            && self.vocal_rider.is_empty()
+            && self.vocal_shifter.is_empty()
     }
 }
 
@@ -611,7 +684,12 @@ pub fn project_inserts_with_forced_instances_and_ir(
                     .with_forced_transient(forced.transient.contains(&id))
                     .with_forced_crusher(forced.crusher.contains(&id))
                     .with_forced_noise(forced.noise.contains(&id))
-                    .with_forced_sample_delay(forced.sample_delay.contains(&id));
+                    .with_forced_sample_delay(forced.sample_delay.contains(&id))
+                    .with_forced_amp_cab(forced.amp_cab.contains(&id))
+                    .with_forced_multiband_comp(forced.multiband_comp.contains(&id))
+                    .with_forced_deesser(forced.deesser.contains(&id))
+                    .with_forced_vocal_rider(forced.vocal_rider.contains(&id))
+                    .with_forced_vocal_shifter(forced.vocal_shifter.contains(&id));
             if chain.is_empty() {
                 None
             } else {
@@ -926,6 +1004,18 @@ pub fn vocal_rider_latency_frames(track: &TrackV3, sample_rate: u32) -> u32 {
         .fold(0u32, u32::saturating_add)
 }
 
+/// 本轨实时共振峰移调器引入的**离线推导颗粒窗延迟**（帧）。
+#[must_use]
+pub fn vocal_shifter_latency_frames(track: &TrackV3, sample_rate: u32) -> u32 {
+    track
+        .devices
+        .iter()
+        .filter(|device| !device.bypassed && device.kind == DeviceKind::InternalEffect)
+        .filter_map(yeban_mix::vocal_shifter_of)
+        .map(|params| params.latency_frames(sample_rate))
+        .fold(0u32, u32::saturating_add)
+}
+
 /// 任意设备列表（轨级 `track.devices` 或逐件 `lane_chain.devices`）的**声明 + 离线推导延迟**之和（帧）[ADR-0078 D5]。
 #[must_use]
 pub fn devices_derived_latency_frames(devices: &[DeviceDefinition], sample_rate: u32) -> u32 {
@@ -951,6 +1041,9 @@ pub fn devices_derived_latency_frames(devices: &[DeviceDefinition], sample_rate:
             total = total.saturating_add(clipper_latency_frames_for(params));
         }
         if let Some(params) = yeban_mix::vocal_rider_of(device) {
+            total = total.saturating_add(params.latency_frames(sample_rate));
+        }
+        if let Some(params) = yeban_mix::vocal_shifter_of(device) {
             total = total.saturating_add(params.latency_frames(sample_rate));
         }
     }
@@ -1214,6 +1307,106 @@ pub fn modulation_source_slot(track: &TrackV3) -> Option<usize> {
         !device.bypassed
             && device.kind == DeviceKind::InternalEffect
             && yeban_mix::modulation_of(device).is_some()
+    })
+}
+
+/// 本轨箱头箱体来源参数（供自动化恒等判定使用）。
+#[must_use]
+pub fn amp_cab_source_params(track: &TrackV3) -> Option<AmpCabParams> {
+    track
+        .devices
+        .iter()
+        .filter(|device| !device.bypassed && device.kind == DeviceKind::InternalEffect)
+        .find_map(yeban_mix::amp_cab_of)
+}
+
+/// 本轨箱头箱体来源设备槽位下标。
+#[must_use]
+pub fn amp_cab_source_slot(track: &TrackV3) -> Option<usize> {
+    track.devices.iter().position(|device| {
+        !device.bypassed
+            && device.kind == DeviceKind::InternalEffect
+            && yeban_mix::amp_cab_of(device).is_some()
+    })
+}
+
+/// 本轨三段多段压缩来源参数（供自动化恒等判定使用）。
+#[must_use]
+pub fn multiband_comp_source_params(track: &TrackV3) -> Option<MultibandCompParams> {
+    track
+        .devices
+        .iter()
+        .filter(|device| !device.bypassed && device.kind == DeviceKind::InternalEffect)
+        .find_map(yeban_mix::multiband_comp_of)
+}
+
+/// 本轨三段多段压缩来源设备槽位下标。
+#[must_use]
+pub fn multiband_comp_source_slot(track: &TrackV3) -> Option<usize> {
+    track.devices.iter().position(|device| {
+        !device.bypassed
+            && device.kind == DeviceKind::InternalEffect
+            && yeban_mix::multiband_comp_of(device).is_some()
+    })
+}
+
+/// 本轨齿音消除器来源参数（供自动化恒等判定使用）。
+#[must_use]
+pub fn deesser_source_params(track: &TrackV3) -> Option<DeEsserParams> {
+    track
+        .devices
+        .iter()
+        .filter(|device| !device.bypassed && device.kind == DeviceKind::InternalEffect)
+        .find_map(yeban_mix::deesser_of)
+}
+
+/// 本轨齿音消除器来源设备槽位下标。
+#[must_use]
+pub fn deesser_source_slot(track: &TrackV3) -> Option<usize> {
+    track.devices.iter().position(|device| {
+        !device.bypassed
+            && device.kind == DeviceKind::InternalEffect
+            && yeban_mix::deesser_of(device).is_some()
+    })
+}
+
+/// 本轨自动人声骑乘来源参数（供自动化恒等判定使用）。
+#[must_use]
+pub fn vocal_rider_source_params(track: &TrackV3) -> Option<VocalRiderParams> {
+    track
+        .devices
+        .iter()
+        .filter(|device| !device.bypassed && device.kind == DeviceKind::InternalEffect)
+        .find_map(yeban_mix::vocal_rider_of)
+}
+
+/// 本轨自动人声骑乘来源设备槽位下标。
+#[must_use]
+pub fn vocal_rider_source_slot(track: &TrackV3) -> Option<usize> {
+    track.devices.iter().position(|device| {
+        !device.bypassed
+            && device.kind == DeviceKind::InternalEffect
+            && yeban_mix::vocal_rider_of(device).is_some()
+    })
+}
+
+/// 本轨实时共振峰移调来源参数（供自动化恒等判定使用）。
+#[must_use]
+pub fn vocal_shifter_source_params(track: &TrackV3) -> Option<VocalShifterParams> {
+    track
+        .devices
+        .iter()
+        .filter(|device| !device.bypassed && device.kind == DeviceKind::InternalEffect)
+        .find_map(yeban_mix::vocal_shifter_of)
+}
+
+/// 本轨实时共振峰移调来源设备槽位下标。
+#[must_use]
+pub fn vocal_shifter_source_slot(track: &TrackV3) -> Option<usize> {
+    track.devices.iter().position(|device| {
+        !device.bypassed
+            && device.kind == DeviceKind::InternalEffect
+            && yeban_mix::vocal_shifter_of(device).is_some()
     })
 }
 
@@ -1511,16 +1704,23 @@ impl InsertRuntime {
             noise_params.push(params);
         }
         let mut amp_cab = Vec::new();
-        for &params in &chain.amp_cab {
-            if params.is_active() {
+        for (idx, &params) in chain.amp_cab.iter().enumerate() {
+            let custom_ir = chain.amp_cab_ir.get(idx).and_then(|ir| ir.as_ref());
+            if params.is_active()
+                || (custom_ir.is_some() && params.mix > 0.0)
+                || chain.force_amp_cab
+            {
                 let mut state = AmpCab::new(sample_rate_f32);
+                if let Some(taps) = custom_ir {
+                    state.set_custom_cab_ir(taps);
+                }
                 state.set_params(params);
                 amp_cab.push(state);
             }
         }
         let mut multiband_comp = Vec::new();
         for &params in &chain.multiband_comp {
-            if params.is_active() {
+            if params.is_active() || chain.force_multiband_comp {
                 let mut state = MultibandComp::new(sample_rate_f32);
                 state.set_params(params);
                 multiband_comp.push(state);
@@ -1528,7 +1728,7 @@ impl InsertRuntime {
         }
         let mut deesser = Vec::new();
         for &params in &chain.deesser {
-            if params.is_active() {
+            if params.is_active() || chain.force_deesser {
                 let mut state = DeEsser::new(sample_rate_f32);
                 state.set_params(params);
                 deesser.push(state);
@@ -1536,7 +1736,7 @@ impl InsertRuntime {
         }
         let mut vocal_rider = Vec::new();
         for &params in &chain.vocal_rider {
-            if params.is_active() {
+            if params.is_active() || chain.force_vocal_rider {
                 let mut state = VocalRider::new(sample_rate_f32);
                 state.set_params(params);
                 vocal_rider.push(state);
@@ -1544,7 +1744,7 @@ impl InsertRuntime {
         }
         let mut vocal_shifter = Vec::new();
         for &params in &chain.vocal_shifter {
-            if params.is_active() {
+            if params.is_active() || chain.force_vocal_shifter {
                 let mut state = VocalShifter::new(sample_rate_f32);
                 state.set_params(params);
                 vocal_shifter.push(state);
@@ -1756,6 +1956,41 @@ impl InsertRuntime {
                         field.store(&mut params, value);
                         device.set_params(params);
                     }
+                }
+            }
+            DeviceParamField::AmpCab(field) => {
+                if let Some(device) = self.amp_cab.first_mut() {
+                    let mut params = device.params();
+                    field.store(&mut params, value);
+                    device.set_params(params);
+                }
+            }
+            DeviceParamField::MultibandComp(field) => {
+                if let Some(device) = self.multiband_comp.first_mut() {
+                    let mut params = device.params();
+                    field.store(&mut params, value);
+                    device.set_params(params);
+                }
+            }
+            DeviceParamField::DeEsser(field) => {
+                if let Some(device) = self.deesser.first_mut() {
+                    let mut params = device.params();
+                    field.store(&mut params, value);
+                    device.set_params(params);
+                }
+            }
+            DeviceParamField::VocalRider(field) => {
+                if let Some(device) = self.vocal_rider.first_mut() {
+                    let mut params = device.params();
+                    field.store(&mut params, value);
+                    device.set_params(params);
+                }
+            }
+            DeviceParamField::VocalShifter(field) => {
+                if let Some(device) = self.vocal_shifter.first_mut() {
+                    let mut params = device.params();
+                    field.store(&mut params, value);
+                    device.set_params(params);
                 }
             }
             DeviceParamField::Delay(field) => {
@@ -1989,8 +2224,21 @@ impl InsertRuntime {
                     }
                 }
                 InsertStage::MultibandComp => {
-                    for mb in multiband_comp.iter_mut() {
-                        mb.process_stereo(&mut left[..frames], &mut right[..frames]);
+                    if key.is_some() {
+                        for mb in multiband_comp.iter_mut() {
+                            let low_only = mb.params().sidechain_low_only;
+                            mb.process_stereo_with_key(
+                                &mut left[..frames],
+                                &mut right[..frames],
+                                &key_left[..frames],
+                                &key_right[..frames],
+                                low_only,
+                            );
+                        }
+                    } else {
+                        for mb in multiband_comp.iter_mut() {
+                            mb.process_stereo(&mut left[..frames], &mut right[..frames]);
+                        }
                     }
                 }
                 InsertStage::DeEsser => {
@@ -2059,5 +2307,208 @@ mod vocal_rider_pdc_tests {
             devices_derived_latency_frames(std::slice::from_ref(&device), 48_000),
             0
         );
+    }
+    #[test]
+    fn vocal_shifter_pitch_shift_reports_pdc_latency_and_respects_bypass() {
+        let mut track = TrackV3::default();
+        let mut dev = DeviceDefinition::default();
+        dev.kind = DeviceKind::InternalEffect;
+        dev.params.push(yeban_model::ParameterValue {
+            name: "vocal_shifter_pitch_st".to_owned(),
+            value: -12.0,
+            unit: None,
+        });
+        dev.params.push(yeban_model::ParameterValue {
+            name: "vocal_shifter_mix".to_owned(),
+            value: 0.45,
+            unit: None,
+        });
+        track.devices.push(dev);
+        assert_eq!(vocal_shifter_latency_frames(&track, 48_000), 770);
+        assert_eq!(devices_derived_latency_frames(&track.devices, 48_000), 770);
+        track.devices[0].bypassed = true;
+        assert_eq!(vocal_shifter_latency_frames(&track, 48_000), 0);
+        assert_eq!(devices_derived_latency_frames(&track.devices, 48_000), 0);
+    }
+    #[test]
+    fn amp_cab_builtin_wav_ir_renders_through_track_inserts() {
+        let sr = 48_000u32;
+        let mut dev_bypass = DeviceDefinition::default();
+        dev_bypass.kind = DeviceKind::InternalEffect;
+        dev_bypass.params.push(yeban_model::ParameterValue {
+            name: "amp_drive".to_owned(),
+            value: 0.5,
+            unit: None,
+        });
+        dev_bypass.params.push(yeban_model::ParameterValue {
+            name: "amp_cab_model".to_owned(),
+            value: 0.0,
+            unit: None,
+        });
+
+        let mut dev_ir = dev_bypass.clone();
+        dev_ir.ir_asset = Some("ir:cab-4x12-v30".to_owned());
+
+        let chain_bypass = InsertChain::from_devices(&[dev_bypass], sr, 120.0);
+        let chain_ir = InsertChain::from_devices(&[dev_ir], sr, 120.0);
+        let mut ins_bypass = InsertRuntime::new(&chain_bypass, sr, 1024);
+        let mut ins_ir = InsertRuntime::new(&chain_ir, sr, 1024);
+
+        // 10 kHz 高频测试音（立体声交错 1024 帧）
+        let mut buf_bypass = vec![0.0_f32; 2048];
+        for i in 0..1024 {
+            let s = 0.4 * (core::f32::consts::TAU * 10_000.0 * i as f32 / sr as f32).sin();
+            buf_bypass[2 * i] = s;
+            buf_bypass[2 * i + 1] = s;
+        }
+        let mut buf_ir = buf_bypass.clone();
+        ins_bypass.process(&mut buf_bypass);
+        ins_ir.process(&mut buf_ir);
+
+        let rms_bypass =
+            (buf_bypass[512..].iter().map(|x| x * x).sum::<f32>() / (2048 - 512) as f32).sqrt();
+        let rms_ir =
+            (buf_ir[512..].iter().map(|x| x * x).sum::<f32>() / (2048 - 512) as f32).sqrt();
+        assert!(
+            rms_ir < rms_bypass * 0.55,
+            "内置 4x12 V30 WAV 箱体 IR 应显著滚降 10 kHz 刺耳高频: bypass={rms_bypass}, ir={rms_ir}"
+        );
+    }
+
+    #[test]
+    fn multiband_comp_external_sidechain_ducks_low_band_in_track_inserts() {
+        let sr = 48_000u32;
+        let mut dev = DeviceDefinition::default();
+        dev.kind = DeviceKind::InternalEffect;
+        for (name, value) in [
+            ("mb_low_hz", 220.0),
+            ("mb_high_hz", 2600.0),
+            ("mb_low_thresh_db", -24.0),
+            ("mb_low_ratio", 10.0),
+            ("mb_mid_thresh_db", -24.0),
+            ("mb_mid_ratio", 10.0),
+            ("mb_attack_ms", 2.0),
+            ("mb_release_ms", 60.0),
+            ("mb_sc_low_only", 1.0),
+        ] {
+            dev.params.push(yeban_model::ParameterValue {
+                name: name.to_owned(),
+                value,
+                unit: None,
+            });
+        }
+
+        let chain = InsertChain::from_devices(&[dev], sr, 120.0);
+        let mut ins = InsertRuntime::new(&chain, sr, 2048);
+
+        let frames = 2048usize;
+        let mut bass_lo = vec![0.0_f32; frames * 2];
+        let mut kick_key = vec![0.0_f32; frames * 2];
+        for i in 0..frames {
+            let b = 0.03 * (core::f32::consts::TAU * 80.0 * i as f32 / sr as f32).sin();
+            let k = 0.8 * (core::f32::consts::TAU * 60.0 * i as f32 / sr as f32).sin();
+            bass_lo[2 * i] = b;
+            bass_lo[2 * i + 1] = b;
+            kick_key[2 * i] = k;
+            kick_key[2 * i + 1] = k;
+        }
+        let in_rms = (bass_lo[1024..].iter().map(|x| x * x).sum::<f32>()
+            / (frames * 2 - 1024) as f32)
+            .sqrt();
+        ins.process_with_key(&mut bass_lo, &kick_key, 1.0);
+        let out_rms = (bass_lo[1024..].iter().map(|x| x * x).sum::<f32>()
+            / (frames * 2 - 1024) as f32)
+            .sqrt();
+        assert!(
+            out_rms < in_rms * 0.45,
+            "TrackInserts 外部底鼓侧链应压低多段压缩低频段: in={in_rms}, out={out_rms}"
+        );
+    }
+
+    #[test]
+    fn forced_vocal_shifter_lifts_from_zero_mix_via_device_param_automation() {
+        let dev = DeviceDefinition {
+            id: EntityId::new(),
+            name: "Vocal Shifter".to_owned(),
+            kind: DeviceKind::InternalEffect,
+            bypassed: false,
+            params: vec![
+                ParameterValue {
+                    name: "vocal_shifter_pitch_st".to_owned(),
+                    value: 12.0,
+                    unit: None,
+                },
+                ParameterValue {
+                    name: "vocal_shifter_mix".to_owned(),
+                    value: 0.0,
+                    unit: None,
+                },
+            ],
+            plugin: None,
+            ir_asset: None,
+            latency_samples: 0,
+        };
+        // 静态 mix=0，但强制实例化开启（模拟自动化曲线从 0 拉起到 1）。
+        let chain =
+            InsertChain::from_devices(&[dev], 48_000, 120.0).with_forced_vocal_shifter(true);
+        let mut rt = InsertRuntime::new(&chain, 48_000, 256);
+
+        let mut dry_buf = vec![0.0f32; 256 * 2];
+        for i in 0..256 {
+            let s = 0.4 * (2.0 * std::f32::consts::PI * 220.0 * i as f32 / 48_000.0).sin();
+            dry_buf[2 * i] = s;
+            dry_buf[2 * i + 1] = s;
+        }
+        let orig = dry_buf.clone();
+        rt.process(&mut dry_buf);
+        let dry_diff: f32 = dry_buf
+            .iter()
+            .zip(orig.iter())
+            .map(|(a, b)| (a - b).abs())
+            .fold(0.0, f32::max);
+        assert!(dry_diff < 1e-4, "mix=0 时应直通干声，diff={dry_diff}");
+
+        let field =
+            DeviceParamField::from_name("vocal_shifter_mix").expect("应识别 vocal_shifter_mix");
+        rt.apply_device_params(field, 1.0);
+        let mut wet_buf = orig.clone();
+        for _ in 0..6 {
+            wet_buf.copy_from_slice(&orig);
+            rt.process(&mut wet_buf);
+        }
+        let wet_diff: f32 = wet_buf
+            .iter()
+            .zip(orig.iter())
+            .map(|(a, b)| (a - b).abs())
+            .fold(0.0, f32::max);
+        assert!(
+            wet_diff > 0.05,
+            "自动化拉起 vocal_shifter_mix=1.0 后应输出移调湿声，diff={wet_diff}"
+        );
+    }
+
+    #[test]
+    fn device_param_field_resolves_all_six_studio_plugins() {
+        for (name, expect_auto) in [
+            ("amp_drive", true),
+            ("amp_cab_model", true),
+            ("mb_low_thresh_db", true),
+            ("mb_sc_low_only", true),
+            ("deesser_threshold_db", true),
+            ("deesser_q", true),
+            ("vocal_rider_target_db", true),
+            ("vocal_rider_lookahead_ms", false),
+            ("vocal_shifter_pitch_st", true),
+            ("vocal_shifter_formant_st", true),
+            ("micropitch_cents", true),
+        ] {
+            let field = DeviceParamField::from_name(name)
+                .unwrap_or_else(|| panic!("DeviceParamField 应识别 {name}"));
+            assert_eq!(
+                field.is_automatable(),
+                expect_auto,
+                "{name} is_automatable 不符合预期"
+            );
+        }
     }
 }

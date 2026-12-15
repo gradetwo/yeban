@@ -1246,6 +1246,26 @@ fn static_insert_field_value(track: &TrackV3, field: DeviceParamField) -> Option
             }
             Some(field.sanitise(kind, field.read(&params)))
         }
+        DeviceParamField::AmpCab(field) => {
+            let params = crate::inserts::amp_cab_source_params(track)?;
+            Some(field.sanitise(field.read(&params)))
+        }
+        DeviceParamField::MultibandComp(field) => {
+            let params = crate::inserts::multiband_comp_source_params(track)?;
+            Some(field.sanitise(field.read(&params)))
+        }
+        DeviceParamField::DeEsser(field) => {
+            let params = crate::inserts::deesser_source_params(track)?;
+            Some(field.sanitise(field.read(&params)))
+        }
+        DeviceParamField::VocalRider(field) => {
+            let params = crate::inserts::vocal_rider_source_params(track)?;
+            Some(field.sanitise(field.read(&params)))
+        }
+        DeviceParamField::VocalShifter(field) => {
+            let params = crate::inserts::vocal_shifter_source_params(track)?;
+            Some(field.sanitise(field.read(&params)))
+        }
     }
 }
 
@@ -1293,6 +1313,19 @@ fn applicable_device_param(
         }
         DeviceParamFamily::Modulation => {
             crate::inserts::modulation_source_slot(track) == Some(slot_index)
+        }
+        DeviceParamFamily::AmpCab => crate::inserts::amp_cab_source_slot(track) == Some(slot_index),
+        DeviceParamFamily::MultibandComp => {
+            crate::inserts::multiband_comp_source_slot(track) == Some(slot_index)
+        }
+        DeviceParamFamily::DeEsser => {
+            crate::inserts::deesser_source_slot(track) == Some(slot_index)
+        }
+        DeviceParamFamily::VocalRider => {
+            crate::inserts::vocal_rider_source_slot(track) == Some(slot_index)
+        }
+        DeviceParamFamily::VocalShifter => {
+            crate::inserts::vocal_shifter_source_slot(track) == Some(slot_index)
         }
     };
     if !slot_is_source {
@@ -1906,6 +1939,21 @@ pub fn forced_insert_instances(
                 }
                 DeviceParamFamily::Modulation => {
                     forced.modulation.insert(*track_id);
+                }
+                DeviceParamFamily::AmpCab => {
+                    forced.amp_cab.insert(*track_id);
+                }
+                DeviceParamFamily::MultibandComp => {
+                    forced.multiband_comp.insert(*track_id);
+                }
+                DeviceParamFamily::DeEsser => {
+                    forced.deesser.insert(*track_id);
+                }
+                DeviceParamFamily::VocalRider => {
+                    forced.vocal_rider.insert(*track_id);
+                }
+                DeviceParamFamily::VocalShifter => {
+                    forced.vocal_shifter.insert(*track_id);
                 }
             }
         }
