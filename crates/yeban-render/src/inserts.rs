@@ -19,6 +19,8 @@ use yeban_dsp::reverb::{Reverb, ReverbParams};
 use yeban_dsp::sample_delay::{SampleDelay, SampleDelayParams};
 use yeban_dsp::shaping::{BitCrusher, CrushParams, EqParams, TransientParams, TransientShaper};
 use yeban_dsp::tape::{TapeParams, TapeSaturation};
+use yeban_dsp::vocal_rider::{VocalRider, VocalRiderParams};
+use yeban_dsp::vocal_shifter::{VocalShifter, VocalShifterParams};
 use yeban_model::{DeviceDefinition, DeviceKind, EntityId, TrackV3, YebanProjectV1};
 
 pub use yeban_mix::CANONICAL_INSERT_STAGES;
@@ -66,6 +68,10 @@ pub struct InsertChain {
     multiband_comp: Vec<MultibandCompParams>,
     /// 专属人声齿音消除器参数。
     deesser: Vec<DeEsserParams>,
+    /// 前瞻式自动人声电平骑乘器参数。
+    vocal_rider: Vec<VocalRiderParams>,
+    /// 实时共振峰移调器参数。
+    vocal_shifter: Vec<VocalShifterParams>,
     /// **编译期强制实例化通道条**（任务单 `#266`）。
     force_strip: bool,
     /// **编译期强制实例化磁带饱和**（`ADR-0062`）。与 [`Self::force_reverb`] 同理：
@@ -89,7 +95,7 @@ pub struct InsertChain {
     /// **编译期强制实例化采样延迟**（与 `#293` 同理）：静态参数恒等
     force_sample_delay: bool,
     /// 按设备链声明顺序投影出的执行顺序。
-    stage_order: [InsertStage; 17],
+    stage_order: [InsertStage; 19],
 }
 
 impl InsertChain {
@@ -114,6 +120,8 @@ impl InsertChain {
             amp_cab: Vec::new(),
             multiband_comp: Vec::new(),
             deesser: Vec::new(),
+            vocal_rider: Vec::new(),
+            vocal_shifter: Vec::new(),
             force_strip: false,
             force_saturation: false,
             force_reverb: false,
@@ -167,6 +175,8 @@ impl InsertChain {
             amp_cab: p.amp_cab,
             multiband_comp: p.multiband_comp,
             deesser: p.deesser,
+            vocal_rider: p.vocal_rider,
+            vocal_shifter: p.vocal_shifter,
             force_strip: false,
             force_saturation: false,
             force_reverb: false,
@@ -405,6 +415,8 @@ impl InsertChain {
             && self.amp_cab.is_empty()
             && self.multiband_comp.is_empty()
             && self.deesser.is_empty()
+            && self.vocal_rider.is_empty()
+            && self.vocal_shifter.is_empty()
     }
 
     /// 本链的**静态投影**是否会执行**压缩级**（读数用；⛔ 不是生产判据）。
@@ -1242,6 +1254,10 @@ pub(crate) struct InsertRuntime {
     multiband_comp: Vec<MultibandComp>,
     /// 专属齿音消除器状态。
     deesser: Vec<DeEsser>,
+    /// 前瞻式自动人声电平骑乘器状态。
+    vocal_rider: Vec<VocalRider>,
+    /// 实时共振峰移调器状态。
+    vocal_shifter: Vec<VocalShifter>,
     /// 采样率：只为把限制器的 dB/ms 参数换算成器件域（构造期一次，之后复用）。
     sample_rate: f32,
     /// 左声道去交错缓冲。
@@ -1257,7 +1273,7 @@ pub(crate) struct InsertRuntime {
     /// 磁带饱和过采样划痕缓冲（`OS_TAPS − 1 + 2 × block_size`；同上）。
     tape_scratch: Vec<f32>,
     /// 本轨已激活插入阶段的紧凑执行顺序。
-    active_stages: [InsertStage; 17],
+    active_stages: [InsertStage; 19],
     /// 已激活插入阶段数量（`0..=14`）。
     active_stage_len: usize,
 }
@@ -1503,6 +1519,22 @@ impl InsertRuntime {
                 deesser.push(state);
             }
         }
+        let mut vocal_rider = Vec::new();
+        for &params in &chain.vocal_rider {
+            if params.is_active() {
+                let mut state = VocalRider::new(sample_rate_f32);
+                state.set_params(params);
+                vocal_rider.push(state);
+            }
+        }
+        let mut vocal_shifter = Vec::new();
+        for &params in &chain.vocal_shifter {
+            if params.is_active() {
+                let mut state = VocalShifter::new(sample_rate_f32);
+                state.set_params(params);
+                vocal_shifter.push(state);
+            }
+        }
         let mut active_stages = CANONICAL_INSERT_STAGES;
         let mut active_stage_len = 0usize;
         for stage in chain.stage_order {
@@ -1524,6 +1556,8 @@ impl InsertRuntime {
                 InsertStage::AmpCab => !amp_cab.is_empty(),
                 InsertStage::MultibandComp => !multiband_comp.is_empty(),
                 InsertStage::DeEsser => !deesser.is_empty(),
+                InsertStage::VocalRider => !vocal_rider.is_empty(),
+                InsertStage::VocalShifter => !vocal_shifter.is_empty(),
             };
             if present {
                 active_stages[active_stage_len] = stage;
@@ -1556,6 +1590,8 @@ impl InsertRuntime {
             amp_cab,
             multiband_comp,
             deesser,
+            vocal_rider,
+            vocal_shifter,
             sample_rate: sample_rate_f32,
             left: vec![0.0; block_size],
             right: vec![0.0; block_size],
@@ -1605,6 +1641,12 @@ impl InsertRuntime {
         }
         for deess in &mut self.deesser {
             deess.reset();
+        }
+        for rider in &mut self.vocal_rider {
+            rider.reset();
+        }
+        for shifter in &mut self.vocal_shifter {
+            shifter.reset();
         }
         for gate in &mut self.gate {
             gate.reset();
@@ -1761,6 +1803,8 @@ impl InsertRuntime {
             amp_cab,
             multiband_comp,
             deesser,
+            vocal_rider,
+            vocal_shifter,
             sample_rate,
             left,
             right,
@@ -1937,6 +1981,16 @@ impl InsertRuntime {
                 InsertStage::DeEsser => {
                     for deess in deesser.iter_mut() {
                         deess.process_stereo(&mut left[..frames], &mut right[..frames]);
+                    }
+                }
+                InsertStage::VocalRider => {
+                    for rider in vocal_rider.iter_mut() {
+                        rider.process_block(&mut left[..frames], &mut right[..frames]);
+                    }
+                }
+                InsertStage::VocalShifter => {
+                    for shifter in vocal_shifter.iter_mut() {
+                        shifter.process_block(&mut left[..frames], &mut right[..frames]);
                     }
                 }
             }

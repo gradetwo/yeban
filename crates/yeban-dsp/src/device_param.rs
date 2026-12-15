@@ -2341,3 +2341,113 @@ impl DeEsserField {
         }
     }
 }
+
+/// 前瞻式自动人声电平骑乘器（`vocal_rider`）参数字段映射。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum VocalRiderField {
+    /// 目标电平（dBFS）。`vocal_rider_target_db` / `rider_target_db`。
+    TargetDb,
+    /// 最大自动提升量（dB）。`vocal_rider_max_boost_db` / `rider_max_boost_db`。
+    MaxBoostDb,
+    /// 最大自动衰减量（dB）。`vocal_rider_max_cut_db` / `rider_max_cut_db`。
+    MaxCutDb,
+    /// 静音/呼吸门控阈值（dBFS）。`vocal_rider_gate_db` / `rider_gate_db`。
+    GateDb,
+    /// 推子响应速度（ms）。`vocal_rider_speed_ms` / `rider_speed_ms`。
+    SpeedMs,
+    /// 前瞻时间（ms）。`vocal_rider_lookahead_ms` / `rider_lookahead_ms`。
+    LookaheadMs,
+    /// 输出微调（dB）。`vocal_rider_output_db` / `rider_output_db`。
+    OutputDb,
+    /// 干湿比（0..=1）。`vocal_rider_mix` / `rider_mix`。
+    Mix,
+}
+
+impl VocalRiderField {
+    /// 按参数名查找字段（大小写不敏感）。
+    #[must_use]
+    pub fn from_name(name: &str) -> Option<Self> {
+        let lower = name.to_ascii_lowercase();
+        match lower.as_str() {
+            "vocal_rider_target_db" | "rider_target_db" => Some(Self::TargetDb),
+            "vocal_rider_max_boost_db" | "rider_max_boost_db" => Some(Self::MaxBoostDb),
+            "vocal_rider_max_cut_db" | "rider_max_cut_db" => Some(Self::MaxCutDb),
+            "vocal_rider_gate_db" | "rider_gate_db" => Some(Self::GateDb),
+            "vocal_rider_speed_ms" | "rider_speed_ms" => Some(Self::SpeedMs),
+            "vocal_rider_lookahead_ms" | "rider_lookahead_ms" => Some(Self::LookaheadMs),
+            "vocal_rider_output_db" | "rider_output_db" => Some(Self::OutputDb),
+            "vocal_rider_mix" | "rider_mix" => Some(Self::Mix),
+            _ => None,
+        }
+    }
+
+    /// 将参数写入 `VocalRiderParams`。
+    pub fn store(self, params: &mut crate::vocal_rider::VocalRiderParams, value: f32) {
+        if !value.is_finite() {
+            return;
+        }
+        match self {
+            Self::TargetDb => params.target_db = value,
+            Self::MaxBoostDb => params.max_boost_db = value,
+            Self::MaxCutDb => params.max_cut_db = value,
+            Self::GateDb => params.gate_db = value,
+            Self::SpeedMs => params.speed_ms = value,
+            Self::LookaheadMs => params.lookahead_ms = value,
+            Self::OutputDb => params.output_db = value,
+            Self::Mix => params.mix = value,
+        }
+    }
+}
+
+/// 实时共振峰移调 / 人声质地塑形器（`vocal_shifter`）参数字段映射。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum VocalShifterField {
+    /// 音高偏移（半音，-12..=+12）。`vocal_shifter_pitch_st` / `shifter_pitch_st`。
+    PitchSt,
+    /// 精细微调（音分，-50..=+50）。`vocal_shifter_detune_cents` / `shifter_detune_cents`。
+    DetuneCents,
+    /// 共振峰偏移（半音，-12..=+12）。`vocal_shifter_formant_st` / `shifter_formant_st`。
+    FormantSt,
+    /// 共振峰联动（0=独立/保共振峰, 1=随音高联动）。`vocal_shifter_formant_link` / `shifter_formant_link`。
+    FormantLink,
+    /// 模拟电子管驱动（0..=1）。`vocal_shifter_drive` / `shifter_drive`。
+    Drive,
+    /// 输出微调（dB）。`vocal_shifter_output_db` / `shifter_output_db`。
+    OutputDb,
+    /// 干湿比（0..=1）。`vocal_shifter_mix` / `shifter_mix`。
+    Mix,
+}
+
+impl VocalShifterField {
+    /// 按参数名查找字段（大小写不敏感）。
+    #[must_use]
+    pub fn from_name(name: &str) -> Option<Self> {
+        let lower = name.to_ascii_lowercase();
+        match lower.as_str() {
+            "vocal_shifter_pitch_st" | "shifter_pitch_st" => Some(Self::PitchSt),
+            "vocal_shifter_detune_cents" | "shifter_detune_cents" => Some(Self::DetuneCents),
+            "vocal_shifter_formant_st" | "shifter_formant_st" => Some(Self::FormantSt),
+            "vocal_shifter_formant_link" | "shifter_formant_link" => Some(Self::FormantLink),
+            "vocal_shifter_drive" | "shifter_drive" => Some(Self::Drive),
+            "vocal_shifter_output_db" | "shifter_output_db" => Some(Self::OutputDb),
+            "vocal_shifter_mix" | "shifter_mix" => Some(Self::Mix),
+            _ => None,
+        }
+    }
+
+    /// 将参数写入 `VocalShifterParams`。
+    pub fn store(self, params: &mut crate::vocal_shifter::VocalShifterParams, value: f32) {
+        if !value.is_finite() {
+            return;
+        }
+        match self {
+            Self::PitchSt => params.pitch_st = value,
+            Self::DetuneCents => params.detune_cents = value,
+            Self::FormantSt => params.formant_st = value,
+            Self::FormantLink => params.formant_link = if value >= 0.5 { 1.0 } else { 0.0 },
+            Self::Drive => params.drive = value,
+            Self::OutputDb => params.output_db = value,
+            Self::Mix => params.mix = value,
+        }
+    }
+}

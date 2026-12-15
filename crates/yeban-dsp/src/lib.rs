@@ -48,6 +48,8 @@ pub mod vocal_chunk;
 pub mod vocal_per_note_eq;
 pub mod vocal_pitch_shift;
 pub mod vocal_refine;
+pub mod vocal_rider;
+pub mod vocal_shifter;
 pub mod vocal_timemap;
 pub mod voice_filter;
 

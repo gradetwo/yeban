@@ -12,7 +12,9 @@ use yeban_dsp::comb::CombParams;
 pub use yeban_dsp::convolution_reverb::{ConvolutionReverb, ConvolutionReverbParams};
 use yeban_dsp::deesser::DeEsserParams;
 pub use yeban_dsp::delay::DelayParams;
-use yeban_dsp::device_param::{AmpCabField, DeEsserField, MultibandCompField};
+use yeban_dsp::device_param::{
+    AmpCabField, DeEsserField, MultibandCompField, VocalRiderField, VocalShifterField,
+};
 use yeban_dsp::gate::NoiseGateParams;
 pub use yeban_dsp::limiter::LimiterParams;
 pub use yeban_dsp::modulation::{ModulationKind, ModulationParams};
@@ -22,6 +24,8 @@ pub use yeban_dsp::reverb::ReverbParams;
 pub use yeban_dsp::sample_delay::SampleDelayParams;
 pub use yeban_dsp::shaping::{CrushParams, TransientParams};
 pub use yeban_dsp::tape::TapeParams;
+use yeban_dsp::vocal_rider::VocalRiderParams;
+use yeban_dsp::vocal_shifter::VocalShifterParams;
 
 use yeban_dsp::device_param::{DelayStageParams, ModulationField, delay_params_from_stage};
 
@@ -372,8 +376,12 @@ pub enum InsertStage {
     Transient,
     /// 电子管箱头 + 经典箱体 IR 阶段。
     AmpCab,
+    /// 前瞻式自动人声电平骑乘（Vocal Rider）阶段。
+    VocalRider,
     /// 专属人声齿音消除（De-Esser）阶段。
     DeEsser,
+    /// 实时共振峰移调 / 人声质地塑形（Vocal Shifter）阶段。
+    VocalShifter,
     /// 三段多段压缩阶段。
     MultibandComp,
     /// 磁带饱和阶段。
@@ -395,12 +403,14 @@ pub enum InsertStage {
 }
 
 /// 默认规范插入链顺序（与未自定义顺序的历史工程逐位一致）。
-pub const CANONICAL_INSERT_STAGES: [InsertStage; 17] = [
+pub const CANONICAL_INSERT_STAGES: [InsertStage; 19] = [
     InsertStage::SampleDelay,
     InsertStage::Noise,
     InsertStage::Gate,
     InsertStage::AmpCab,
+    InsertStage::VocalRider,
     InsertStage::DeEsser,
+    InsertStage::VocalShifter,
     InsertStage::Strip,
     InsertStage::MultibandComp,
     InsertStage::Modulation,
@@ -415,14 +425,14 @@ pub const CANONICAL_INSERT_STAGES: [InsertStage; 17] = [
     InsertStage::Limiter,
 ];
 
-fn push_stage_unique(order: &mut [InsertStage; 17], len: &mut usize, stage: InsertStage) {
+fn push_stage_unique(order: &mut [InsertStage; 19], len: &mut usize, stage: InsertStage) {
     if !order[..*len].contains(&stage) && *len < order.len() {
         order[*len] = stage;
         *len += 1;
     }
 }
 
-fn finalize_stage_order(mut order: [InsertStage; 17], mut len: usize) -> [InsertStage; 17] {
+fn finalize_stage_order(mut order: [InsertStage; 19], mut len: usize) -> [InsertStage; 19] {
     for stage in CANONICAL_INSERT_STAGES {
         push_stage_unique(&mut order, &mut len, stage);
     }
@@ -467,8 +477,12 @@ pub struct InsertProjection {
     pub multiband_comp: Vec<MultibandCompParams>,
     /// 专属齿音消除器参数列。
     pub deesser: Vec<DeEsserParams>,
+    /// 前瞻式自动人声电平骑乘器参数列。
+    pub vocal_rider: Vec<VocalRiderParams>,
+    /// 实时共振峰移调器参数列。
+    pub vocal_shifter: Vec<VocalShifterParams>,
     /// 设备链实际执行顺序（按设备声明首次出现顺序排列，其余阶段按规范顺序补齐）。
-    pub stage_order: [InsertStage; 17],
+    pub stage_order: [InsertStage; 19],
 }
 
 impl Default for InsertProjection {
@@ -491,6 +505,8 @@ impl Default for InsertProjection {
             amp_cab: Vec::new(),
             multiband_comp: Vec::new(),
             deesser: Vec::new(),
+            vocal_rider: Vec::new(),
+            vocal_shifter: Vec::new(),
             stage_order: CANONICAL_INSERT_STAGES,
         }
     }
@@ -513,6 +529,8 @@ const FAM_MODULATION: u32 = 1 << 13;
 const FAM_AMP_CAB: u32 = 1 << 14;
 const FAM_MULTIBAND_COMP: u32 = 1 << 15;
 const FAM_DEESSER: u32 = 1 << 16;
+const FAM_VOCAL_RIDER: u32 = 1 << 17;
+const FAM_VOCAL_SHIFTER: u32 = 1 << 18;
 
 struct FamilyMaskIndex {
     buckets: Box<[Option<(&'static str, u32)>]>,
@@ -649,6 +667,12 @@ fn device_family_mask(device: &DeviceDefinition) -> u32 {
         if (bits & FAM_DEESSER) == 0 && DeEsserField::from_name(&param.name).is_some() {
             bits |= FAM_DEESSER;
         }
+        if (bits & FAM_VOCAL_RIDER) == 0 && VocalRiderField::from_name(&param.name).is_some() {
+            bits |= FAM_VOCAL_RIDER;
+        }
+        if (bits & FAM_VOCAL_SHIFTER) == 0 && VocalShifterField::from_name(&param.name).is_some() {
+            bits |= FAM_VOCAL_SHIFTER;
+        }
     }
     bits
 }
@@ -675,6 +699,8 @@ impl InsertProjection {
             amp_cab: Vec::new(),
             multiband_comp: Vec::new(),
             deesser: Vec::new(),
+            vocal_rider: Vec::new(),
+            vocal_shifter: Vec::new(),
             stage_order: CANONICAL_INSERT_STAGES,
         }
     }
@@ -724,6 +750,8 @@ impl InsertProjection {
         let mut amp_cab = Vec::new();
         let mut multiband_comp = Vec::new();
         let mut deesser = Vec::new();
+        let mut vocal_rider = Vec::new();
+        let mut vocal_shifter = Vec::new();
         let mut stage_order = CANONICAL_INSERT_STAGES;
         let mut stage_len = 0usize;
         for device in devices {
@@ -844,6 +872,18 @@ impl InsertProjection {
                 deesser.push(params.sanitised());
                 push_stage_unique(&mut stage_order, &mut stage_len, InsertStage::DeEsser);
             }
+            if (mask & FAM_VOCAL_RIDER) != 0
+                && let Some(params) = vocal_rider_of(device)
+            {
+                vocal_rider.push(params.sanitised());
+                push_stage_unique(&mut stage_order, &mut stage_len, InsertStage::VocalRider);
+            }
+            if (mask & FAM_VOCAL_SHIFTER) != 0
+                && let Some(params) = vocal_shifter_of(device)
+            {
+                vocal_shifter.push(params.sanitised());
+                push_stage_unique(&mut stage_order, &mut stage_len, InsertStage::VocalShifter);
+            }
         }
         Self {
             strip,
@@ -863,6 +903,8 @@ impl InsertProjection {
             amp_cab,
             multiband_comp,
             deesser,
+            vocal_rider,
+            vocal_shifter,
             stage_order: finalize_stage_order(stage_order, stage_len),
         }
     }
@@ -886,6 +928,8 @@ impl InsertProjection {
             && self.amp_cab.is_empty()
             && self.multiband_comp.is_empty()
             && self.deesser.is_empty()
+            && self.vocal_rider.is_empty()
+            && self.vocal_shifter.is_empty()
             && self.gate.is_empty()
     }
 }
@@ -1751,6 +1795,35 @@ pub fn comb_of(device: &DeviceDefinition) -> Option<CombParams> {
 }
 
 /// 单台设备 → 吉他/贝斯箱头 + 箱体 IR 参数。
+/// 单台设备 → 前瞻式自动人声电平骑乘器参数。
+#[must_use]
+pub fn vocal_rider_of(device: &DeviceDefinition) -> Option<VocalRiderParams> {
+    let mut params = VocalRiderParams::DEFAULT;
+    let mut seen = false;
+    for param in &device.params {
+        if let Some(field) = VocalRiderField::from_name(&param.name) {
+            field.store(&mut params, param.value);
+            seen = true;
+        }
+    }
+    if seen { Some(params.sanitised()) } else { None }
+}
+
+/// 单台设备 → 实时共振峰移调器参数。
+#[must_use]
+pub fn vocal_shifter_of(device: &DeviceDefinition) -> Option<VocalShifterParams> {
+    let mut params = VocalShifterParams::DEFAULT;
+    let mut seen = false;
+    for param in &device.params {
+        if let Some(field) = VocalShifterField::from_name(&param.name) {
+            field.store(&mut params, param.value);
+            seen = true;
+        }
+    }
+    if seen { Some(params.sanitised()) } else { None }
+}
+
+/// 单台设备 → 吉他/贝斯箱头 + 箱体 IR 参数。
 #[must_use]
 pub fn amp_cab_of(device: &DeviceDefinition) -> Option<AmpCabParams> {
     let mut params = AmpCabParams::DEFAULT;
@@ -1978,9 +2051,23 @@ mod gate_projection_tests {
         let amp = gate_device(&[("amp_drive", 0.72), ("amp_cab_model", 1.0)]);
         let deess = gate_device(&[("deesser_freq_hz", 6800.0), ("deesser_threshold_db", -20.0)]);
         let mb = gate_device(&[("mb_mid_thresh_db", -18.0), ("mb_mid_ratio", 4.0)]);
-        let proj = InsertProjection::from_devices(&[amp, deess, mb], 48_000, 120.0);
+        let rider = gate_device(&[
+            ("vocal_rider_target_db", -16.0),
+            ("vocal_rider_lookahead_ms", 12.0),
+        ]);
+        let shifter = gate_device(&[
+            ("vocal_shifter_pitch_st", -12.0),
+            ("vocal_shifter_formant_st", -3.0),
+            ("vocal_shifter_mix", 0.35),
+        ]);
+        let proj = InsertProjection::from_devices(&[amp, deess, mb, rider, shifter], 48_000, 120.0);
         assert_eq!(proj.amp_cab.len(), 1);
         assert_eq!(proj.deesser.len(), 1);
         assert_eq!(proj.multiband_comp.len(), 1);
+        assert_eq!(proj.vocal_rider.len(), 1);
+        assert_eq!(proj.vocal_shifter.len(), 1);
+        assert!((proj.vocal_rider[0].target_db - (-16.0)).abs() < 1e-4);
+        assert!((proj.vocal_shifter[0].pitch_st - (-12.0)).abs() < 1e-4);
+        assert!((proj.vocal_shifter[0].formant_st - (-3.0)).abs() < 1e-4);
     }
 }

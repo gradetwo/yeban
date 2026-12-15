@@ -1490,8 +1490,161 @@ const DEESSER: EffectGroup = EffectGroup {
     ],
 };
 
+/// 前瞻式自动人声电平骑乘器（Vocal Rider）。
+const VOCAL_RIDER: EffectGroup = EffectGroup {
+    id: "vocal_rider",
+    title: "自动人声电平骑乘器",
+    summary: "前瞻式自动人声推子骑乘：按目标电平平滑提拉低吟/气声、压住副歌嘶喊，带静音呼吸门控避免抬底噪",
+    params: &[
+        EffectParam {
+            name: "vocal_rider_target_db",
+            aliases: &["rider_target_db"],
+            unit: "dBFS",
+            min: -36.0,
+            max: -6.0,
+            default: -18.0,
+            doc: "目标人声 RMS 电平（dBFS）",
+        },
+        EffectParam {
+            name: "vocal_rider_max_boost_db",
+            aliases: &["rider_max_boost_db"],
+            unit: "dB",
+            min: 0.0,
+            max: 18.0,
+            default: 9.0,
+            doc: "最大自动提升行程（dB）",
+        },
+        EffectParam {
+            name: "vocal_rider_max_cut_db",
+            aliases: &["rider_max_cut_db"],
+            unit: "dB",
+            min: 0.0,
+            max: 18.0,
+            default: 9.0,
+            doc: "最大自动衰减行程（dB）",
+        },
+        EffectParam {
+            name: "vocal_rider_gate_db",
+            aliases: &["rider_gate_db"],
+            unit: "dBFS",
+            min: -60.0,
+            max: -18.0,
+            default: -42.0,
+            doc: "静音/换气门控阈值（dBFS，低于此值推子平滑回 0 dB）",
+        },
+        EffectParam {
+            name: "vocal_rider_speed_ms",
+            aliases: &["rider_speed_ms"],
+            unit: "ms",
+            min: 15.0,
+            max: 400.0,
+            default: 80.0,
+            doc: "推子骑乘响应速度（ms，越小越跟字，越大越偏乐句级）",
+        },
+        EffectParam {
+            name: "vocal_rider_lookahead_ms",
+            aliases: &["rider_lookahead_ms"],
+            unit: "ms",
+            min: 0.0,
+            max: 20.0,
+            default: 10.0,
+            doc: "前瞻缓冲时间（ms，用于提前接住副歌嘶喊起音）",
+        },
+        EffectParam {
+            name: "vocal_rider_output_db",
+            aliases: &["rider_output_db"],
+            unit: "dB",
+            min: -12.0,
+            max: 12.0,
+            default: 0.0,
+            doc: "输出电平微调（dB）",
+        },
+        EffectParam {
+            name: "vocal_rider_mix",
+            aliases: &["rider_mix"],
+            unit: "",
+            min: 0.0,
+            max: 1.0,
+            default: 1.0,
+            doc: "干湿混合比（0=旁通 1=全湿）",
+        },
+    ],
+};
+
+/// 实时插入式共振峰移调 / 人声质地塑形器（Little AlterBoy 风格）。
+const VOCAL_SHIFTER: EffectGroup = EffectGroup {
+    id: "vocal_shifter",
+    title: "实时共振峰移调器",
+    summary: "支持 ±12 半音实时移调与独立 ±12 半音共振峰塑形（含电子管驱动与干湿混合），可单槽铺底低八度暗嗓或高八度空灵气声",
+    params: &[
+        EffectParam {
+            name: "vocal_shifter_pitch_st",
+            aliases: &["shifter_pitch_st"],
+            unit: "st",
+            min: -12.0,
+            max: 12.0,
+            default: 0.0,
+            doc: "音高偏移（半音，-12=低八度 +12=高八度）",
+        },
+        EffectParam {
+            name: "vocal_shifter_detune_cents",
+            aliases: &["shifter_detune_cents"],
+            unit: "cents",
+            min: -50.0,
+            max: 50.0,
+            default: 0.0,
+            doc: "精细音高微调（音分）",
+        },
+        EffectParam {
+            name: "vocal_shifter_formant_st",
+            aliases: &["shifter_formant_st"],
+            unit: "st",
+            min: -12.0,
+            max: 12.0,
+            default: 0.0,
+            doc: "共振峰偏移（半音，负值暗沉厚实，正值明亮空灵）",
+        },
+        EffectParam {
+            name: "vocal_shifter_formant_link",
+            aliases: &["shifter_formant_link"],
+            unit: "",
+            min: 0.0,
+            max: 1.0,
+            default: 0.0,
+            doc: "共振峰联动（0=独立/自动保共振峰，1=随音高联动）",
+        },
+        EffectParam {
+            name: "vocal_shifter_drive",
+            aliases: &["shifter_drive"],
+            unit: "",
+            min: 0.0,
+            max: 1.0,
+            default: 0.0,
+            doc: "模拟电子管饱和驱动（0..1）",
+        },
+        EffectParam {
+            name: "vocal_shifter_output_db",
+            aliases: &["shifter_output_db"],
+            unit: "dB",
+            min: -12.0,
+            max: 12.0,
+            default: 0.0,
+            doc: "输出电平微调（dB）",
+        },
+        EffectParam {
+            name: "vocal_shifter_mix",
+            aliases: &["shifter_mix"],
+            unit: "",
+            min: 0.0,
+            max: 1.0,
+            default: 1.0,
+            doc: "干湿混合比（0=干声 1=全湿，0.25~0.4 可直接铺底和声层）",
+        },
+    ],
+};
+
 /// 所有内置效果器参数组列表（MCP Schema 与拼写提示的唯一来源）。
-pub const EFFECT_GROUPS: [EffectGroup; 20] = [
+pub const EFFECT_GROUPS: [EffectGroup; 22] = [
     CHANNEL_STRIP,
     EQ,
     FILTER,
@@ -1512,6 +1665,8 @@ pub const EFFECT_GROUPS: [EffectGroup; 20] = [
     AMP_CAB,
     MULTIBAND_COMP,
     DEESSER,
+    VOCAL_RIDER,
+    VOCAL_SHIFTER,
 ];
 
 /// 按名字（大小写不敏感）查一个参数的归属。

@@ -27,6 +27,8 @@ pub use yeban_dsp::sample_delay::SampleDelay as DspSampleDelay;
 pub use yeban_dsp::sample_delay::{SampleDelay, SampleDelayParams};
 pub use yeban_dsp::shaping::{BitCrusher, CrushParams, EqParams, TransientParams, TransientShaper};
 pub use yeban_dsp::tape::{TapeParams, TapeSaturation};
+pub use yeban_dsp::vocal_rider::{VocalRider, VocalRiderParams};
+pub use yeban_dsp::vocal_shifter::{VocalShifter, VocalShifterParams};
 use yeban_mix as projection;
 pub use yeban_mix::CANONICAL_INSERT_STAGES;
 pub use yeban_mix::ConvolutionPlan;
@@ -73,8 +75,12 @@ pub struct InsertParams {
     multiband_comp: Vec<MultibandCompParams>,
     /// 本轨的**专属齿音消除器参数**（按设备链顺序）。
     deesser: Vec<DeEsserParams>,
+    /// 本轨的**前瞻式自动人声电平骑乘器参数**（按设备链顺序）。
+    vocal_rider: Vec<VocalRiderParams>,
+    /// 本轨的**实时共振峰移调器参数**（按设备链顺序）。
+    vocal_shifter: Vec<VocalShifterParams>,
     /// 本轨的**插入链执行顺序**（按设备链声明顺序投影）。
-    stage_order: [InsertStage; 17],
+    stage_order: [InsertStage; 19],
 }
 
 /// 设备链里**通道条来源**的下标（`None` = 整条链没有通道条来源）。
@@ -105,6 +111,8 @@ impl InsertParams {
             amp_cab: Vec::new(),
             multiband_comp: Vec::new(),
             deesser: Vec::new(),
+            vocal_rider: Vec::new(),
+            vocal_shifter: Vec::new(),
             stage_order: CANONICAL_INSERT_STAGES,
         }
     }
@@ -154,6 +162,8 @@ impl InsertParams {
             amp_cab: p.amp_cab,
             multiband_comp: p.multiband_comp,
             deesser: p.deesser,
+            vocal_rider: p.vocal_rider,
+            vocal_shifter: p.vocal_shifter,
             stage_order: p.stage_order,
         }
     }
@@ -260,9 +270,21 @@ impl InsertParams {
         &self.deesser
     }
 
+    /// 本轨的**前瞻式自动人声电平骑乘器参数**（按设备链顺序；空 = 整段跳过）。
+    #[must_use]
+    pub fn vocal_rider(&self) -> &[VocalRiderParams] {
+        &self.vocal_rider
+    }
+
+    /// 本轨的**实时共振峰移调器参数**（按设备链顺序；空 = 整段跳过）。
+    #[must_use]
+    pub fn vocal_shifter(&self) -> &[VocalShifterParams] {
+        &self.vocal_shifter
+    }
+
     /// 本轨或逐件链的插入阶段执行顺序。
     #[must_use]
-    pub const fn stage_order(&self) -> &[InsertStage; 17] {
+    pub const fn stage_order(&self) -> &[InsertStage; 19] {
         &self.stage_order
     }
 
@@ -292,6 +314,8 @@ impl InsertParams {
             && self.amp_cab.is_empty()
             && self.multiband_comp.is_empty()
             && self.deesser.is_empty()
+            && self.vocal_rider.is_empty()
+            && self.vocal_shifter.is_empty()
     }
 }
 

@@ -1,0 +1,408 @@
+//! 前瞻式自动人声电平骑乘器（Lookahead Vocal Rider）。
+//!
+//! 专为大动态人声（主歌低吟 → 副歌嘶喊 → 桥段念白 / 气声）设计：
+//! - **人声频段侧链检测**（150 Hz HPF + 4.5 kHz LPF + 25 ms RMS 包络），避免低频喷麦与齿音误触发；
+//! - **静音/呼吸门控**（`gate_db` 配合 6 dB 软拐点），句间停顿与换气时平滑回到 `0 dB` 不抬噪；
+//! - **可调前瞻延迟线**（`0..=20 ms`，构造期一次性预分配，音频回调零分配），在突袭高音到达前先动推子；
+//! - **独立上下推子限幅**（`max_boost_db` / `max_cut_db`）与可调骑乘速度（`speed_ms`）。
+
+#![forbid(unsafe_code)]
+
+use crate::math::{db_to_gain, flush_denormal, gain_to_db};
+
+/// 最大前瞻时长（ms）。
+pub const MAX_LOOKAHEAD_MS: f32 = 20.0;
+/// 最小目标电平（dBFS）。
+pub const MIN_TARGET_DB: f32 = -36.0;
+/// 最大目标电平（dBFS）。
+pub const MAX_TARGET_DB: f32 = -6.0;
+/// 最大单向推子增益/衰减行程（dB）。
+pub const MAX_RANGE_DB: f32 = 18.0;
+/// 最小门控阈值（dBFS）。
+pub const MIN_GATE_DB: f32 = -60.0;
+/// 最大门控阈值（dBFS）。
+pub const MAX_GATE_DB: f32 = -18.0;
+/// 最小骑乘响应时间（ms）。
+pub const MIN_SPEED_MS: f32 = 15.0;
+/// 最大骑乘响应时间（ms）。
+pub const MAX_SPEED_MS: f32 = 400.0;
+/// 最小输出微调（dB）。
+pub const MIN_OUTPUT_DB: f32 = -12.0;
+/// 最大输出微调（dB）。
+pub const MAX_OUTPUT_DB: f32 = 12.0;
+
+/// 自动人声电平骑乘器参数。
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct VocalRiderParams {
+    /// 目标人声 RMS 电平（dBFS，`-36.0..=-6.0`，默认 `-18.0`）。
+    pub target_db: f32,
+    /// 最大自动提升量（dB，`0.0..=18.0`，默认 `9.0`）。
+    pub max_boost_db: f32,
+    /// 最大自动衰减量（dB，`0.0..=18.0`，默认 `9.0`）。
+    pub max_cut_db: f32,
+    /// 静音/呼吸门控阈值（dBFS，`-60.0..=-18.0`，默认 `-42.0`）。低于该电平平滑回 0 dB。
+    pub gate_db: f32,
+    /// 推子骑乘速度（ms，`15.0..=400.0`，默认 `80.0`）。越小跟字越紧，越大越偏乐句级。
+    pub speed_ms: f32,
+    /// 前瞻时间（ms，`0.0..=20.0`，默认 `10.0`）。
+    pub lookahead_ms: f32,
+    /// 输出电平微调（dB，`-12.0..=12.0`，默认 `0.0`）。
+    pub output_db: f32,
+    /// 干湿混合比（`0.0..=1.0`，默认 `1.0`）。
+    pub mix: f32,
+}
+
+impl VocalRiderParams {
+    /// 出厂默认参数：`-18 dBFS` 目标、`±9 dB` 推子行程、`-42 dBFS` 呼吸门控、`80 ms` 速度、`10 ms` 前瞻。
+    pub const DEFAULT: Self = Self {
+        target_db: -18.0,
+        max_boost_db: 9.0,
+        max_cut_db: 9.0,
+        gate_db: -42.0,
+        speed_ms: 80.0,
+        lookahead_ms: 10.0,
+        output_db: 0.0,
+        mix: 1.0,
+    };
+
+    /// 钳制所有字段到合法区间并过滤 NaN/Inf。
+    #[must_use]
+    pub fn sanitised(self) -> Self {
+        let clamp_or = |v: f32, lo: f32, hi: f32, def: f32| -> f32 {
+            if v.is_finite() { v.clamp(lo, hi) } else { def }
+        };
+        Self {
+            target_db: clamp_or(
+                self.target_db,
+                MIN_TARGET_DB,
+                MAX_TARGET_DB,
+                Self::DEFAULT.target_db,
+            ),
+            max_boost_db: clamp_or(
+                self.max_boost_db,
+                0.0,
+                MAX_RANGE_DB,
+                Self::DEFAULT.max_boost_db,
+            ),
+            max_cut_db: clamp_or(self.max_cut_db, 0.0, MAX_RANGE_DB, Self::DEFAULT.max_cut_db),
+            gate_db: clamp_or(
+                self.gate_db,
+                MIN_GATE_DB,
+                MAX_GATE_DB,
+                Self::DEFAULT.gate_db,
+            ),
+            speed_ms: clamp_or(
+                self.speed_ms,
+                MIN_SPEED_MS,
+                MAX_SPEED_MS,
+                Self::DEFAULT.speed_ms,
+            ),
+            lookahead_ms: clamp_or(
+                self.lookahead_ms,
+                0.0,
+                MAX_LOOKAHEAD_MS,
+                Self::DEFAULT.lookahead_ms,
+            ),
+            output_db: clamp_or(
+                self.output_db,
+                MIN_OUTPUT_DB,
+                MAX_OUTPUT_DB,
+                Self::DEFAULT.output_db,
+            ),
+            mix: clamp_or(self.mix, 0.0, 1.0, Self::DEFAULT.mix),
+        }
+    }
+    /// 参数是否处于激活态（`mix > 0`）。
+    #[must_use]
+    pub fn is_active(&self) -> bool {
+        self.mix > 1e-4
+    }
+}
+
+impl Default for VocalRiderParams {
+    fn default() -> Self {
+        Self::DEFAULT
+    }
+}
+
+/// 前瞻式自动人声电平骑乘处理器（零分配实时安全）。
+#[derive(Clone, Debug)]
+pub struct VocalRider {
+    sample_rate: f32,
+    params: VocalRiderParams,
+    /// 前瞻立体声延迟线（左/右交替或分平面），构造期一次性分配。
+    delay_l: Vec<f32>,
+    delay_r: Vec<f32>,
+    delay_write: usize,
+    lookahead_frames: usize,
+    /// 侧链人声带通（150 Hz 一阶 HPF + 4.5 kHz 一阶 LPF）。
+    sc_hpf_alpha: f32,
+    sc_lpf_alpha: f32,
+    sc_hp_prev_in: f32,
+    sc_hp_prev_out: f32,
+    sc_lp_state: f32,
+    /// 短时 RMS 平方包络（~25 ms）。
+    rms_alpha: f32,
+    rms_sq: f32,
+    /// 推子平滑状态（dB）。
+    ride_gain_db: f32,
+    attack_coeff: f32,
+    release_coeff: f32,
+    output_gain: f32,
+}
+
+impl VocalRider {
+    /// 构造并预分配前瞻延迟线（最多 `MAX_LOOKAHEAD_MS`）。
+    #[must_use]
+    pub fn new(sample_rate: f32) -> Self {
+        let sr = if sample_rate.is_finite() && sample_rate >= 8_000.0 {
+            sample_rate
+        } else {
+            48_000.0
+        };
+        let max_frames = (libm::ceilf(sr * (MAX_LOOKAHEAD_MS * 0.001)) as usize).max(1) + 4;
+        let mut s = Self {
+            sample_rate: sr,
+            params: VocalRiderParams::DEFAULT,
+            delay_l: vec![0.0; max_frames],
+            delay_r: vec![0.0; max_frames],
+            delay_write: 0,
+            lookahead_frames: 0,
+            sc_hpf_alpha: 0.0,
+            sc_lpf_alpha: 0.0,
+            sc_hp_prev_in: 0.0,
+            sc_hp_prev_out: 0.0,
+            sc_lp_state: 0.0,
+            rms_alpha: 0.0,
+            rms_sq: 0.0,
+            ride_gain_db: 0.0,
+            attack_coeff: 0.0,
+            release_coeff: 0.0,
+            output_gain: 1.0,
+        };
+        s.recompute_fixed_coeffs();
+        s.set_params(VocalRiderParams::DEFAULT);
+        s
+    }
+
+    fn recompute_fixed_coeffs(&mut self) {
+        let dt = 1.0 / self.sample_rate;
+        let rc_hp = 1.0 / (2.0 * core::f32::consts::PI * 150.0);
+        self.sc_hpf_alpha = rc_hp / (rc_hp + dt);
+        let rc_lp = 1.0 / (2.0 * core::f32::consts::PI * 4_500.0);
+        self.sc_lpf_alpha = dt / (rc_lp + dt);
+        // 25 ms RMS 积分窗口
+        self.rms_alpha = 1.0 - libm::expf(-1.0 / (0.025 * self.sample_rate));
+    }
+
+    /// 更新采样率（零堆分配，适用于实时池复用）。
+    pub fn set_sample_rate(&mut self, sample_rate: f32) {
+        let sr = if sample_rate.is_finite() && sample_rate >= 8_000.0 {
+            sample_rate
+        } else {
+            48_000.0
+        };
+        if (self.sample_rate - sr).abs() < 1e-3 {
+            return;
+        }
+        self.sample_rate = sr;
+        self.recompute_fixed_coeffs();
+        self.set_params(self.params);
+    }
+
+    /// 更新参数（零分配，可安全在音频线程调用）。
+    pub fn set_params(&mut self, params: VocalRiderParams) {
+        let p = params.sanitised();
+        self.params = p;
+        let cap = self.delay_l.len().saturating_sub(1);
+        let desired = libm::roundf(self.sample_rate * (p.lookahead_ms * 0.001)) as usize;
+        self.lookahead_frames = desired.min(cap);
+
+        let release_s = (p.speed_ms * 0.001).max(0.005);
+        let attack_s = (release_s * 0.45).max(0.003);
+        self.attack_coeff = 1.0 - libm::expf(-1.0 / (attack_s * self.sample_rate));
+        self.release_coeff = 1.0 - libm::expf(-1.0 / (release_s * self.sample_rate));
+        self.output_gain = db_to_gain(p.output_db);
+    }
+
+    /// 当前参数副本。
+    #[must_use]
+    pub const fn params(&self) -> VocalRiderParams {
+        self.params
+    }
+
+    /// 当前前瞻延迟（帧数），供 PDC 对齐上报。
+    #[must_use]
+    pub const fn latency_frames(&self) -> usize {
+        self.lookahead_frames
+    }
+
+    /// 最近一次计算得到的实时推子增益（dB，用于观测与测试）。
+    #[must_use]
+    pub const fn current_gain_db(&self) -> f32 {
+        self.ride_gain_db
+    }
+
+    /// 清空内部延迟线与包络状态。
+    pub fn reset(&mut self) {
+        self.delay_l.fill(0.0);
+        self.delay_r.fill(0.0);
+        self.delay_write = 0;
+        self.sc_hp_prev_in = 0.0;
+        self.sc_hp_prev_out = 0.0;
+        self.sc_lp_state = 0.0;
+        self.rms_sq = 0.0;
+        self.ride_gain_db = 0.0;
+    }
+
+    /// 处理单帧立体声采样（零分配）。
+    #[inline]
+    pub fn process_stereo(&mut self, left: f32, right: f32) -> (f32, f32) {
+        let in_l = if left.is_finite() { left } else { 0.0 };
+        let in_r = if right.is_finite() { right } else { 0.0 };
+
+        // 1. 侧链人声带通（150 Hz–4.5 kHz）与短时 RMS 检测（吃当前未延迟信号 ⇒ 实现前瞻）
+        let mono = 0.5 * (in_l + in_r);
+        let hp = self.sc_hpf_alpha * (self.sc_hp_prev_out + mono - self.sc_hp_prev_in);
+        self.sc_hp_prev_in = mono;
+        self.sc_hp_prev_out = flush_denormal(hp);
+        self.sc_lp_state =
+            flush_denormal(self.sc_lp_state + self.sc_lpf_alpha * (hp - self.sc_lp_state));
+        let sc = self.sc_lp_state;
+        self.rms_sq = flush_denormal(self.rms_sq + self.rms_alpha * (sc * sc - self.rms_sq));
+        let rms = libm::sqrtf(self.rms_sq.max(1e-12));
+        let env_db = gain_to_db(rms);
+
+        // 2. 静音/呼吸软门控权重（gate_db - 3 dB 到 gate_db + 3 dB 线性过渡）
+        let gate_lo = self.params.gate_db - 3.0;
+        let gate_hi = self.params.gate_db + 3.0;
+        let activity = ((env_db - gate_lo) / (gate_hi - gate_lo)).clamp(0.0, 1.0);
+
+        // 3. 目标推子增益（低于门控阈值时 activity → 0，平滑回到 0 dB 不抬底噪）
+        let raw_delta_db = (self.params.target_db - env_db)
+            .clamp(-self.params.max_cut_db, self.params.max_boost_db);
+        let desired_gain_db = raw_delta_db * activity;
+
+        // 4. 非对称推子平滑（衰减更快防嘶喊爆头，提升更柔和保气口自然）
+        let coeff = if desired_gain_db < self.ride_gain_db {
+            self.attack_coeff
+        } else {
+            self.release_coeff
+        };
+        self.ride_gain_db =
+            flush_denormal(self.ride_gain_db + coeff * (desired_gain_db - self.ride_gain_db));
+
+        // 5. 前瞻延迟线读取
+        let len = self.delay_l.len();
+        self.delay_l[self.delay_write] = in_l;
+        self.delay_r[self.delay_write] = in_r;
+        let read_idx = (self.delay_write + len - self.lookahead_frames) % len;
+        let dry_l = self.delay_l[read_idx];
+        let dry_r = self.delay_r[read_idx];
+        self.delay_write = (self.delay_write + 1) % len;
+
+        // 6. 应用骑乘增益 + 输出微调 + 干湿混合
+        let gain = db_to_gain(self.ride_gain_db) * self.output_gain;
+        let wet_l = dry_l * gain;
+        let wet_r = dry_r * gain;
+        let mix = self.params.mix;
+        let out_l = dry_l * (1.0 - mix) + wet_l * mix;
+        let out_r = dry_r * (1.0 - mix) + wet_r * mix;
+        (out_l, out_r)
+    }
+
+    /// 就地处理立体声块（零分配）。
+    pub fn process_block(&mut self, left: &mut [f32], right: &mut [f32]) {
+        let n = left.len().min(right.len());
+        for i in 0..n {
+            let (l, r) = self.process_stereo(left[i], right[i]);
+            left[i] = l;
+            right[i] = r;
+        }
+    }
+
+    /// 就地处理单声道块（零分配）。
+    pub fn process_mono(&mut self, mono: &mut [f32]) {
+        for s in mono.iter_mut() {
+            let (l, _) = self.process_stereo(*s, *s);
+            *s = l;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sine_rms_db(samples: &[f32]) -> f32 {
+        let sum_sq: f64 = samples.iter().map(|&s| f64::from(s) * f64::from(s)).sum();
+        let rms = libm::sqrt((sum_sq / samples.len().max(1) as f64).max(1e-18)) as f32;
+        gain_to_db(rms)
+    }
+
+    #[test]
+    fn vocal_rider_levels_whisper_and_shout_toward_target_without_pumping_silence() {
+        let sr = 48_000.0;
+        let mut rider = VocalRider::new(sr);
+        rider.set_params(VocalRiderParams {
+            target_db: -18.0,
+            max_boost_db: 12.0,
+            max_cut_db: 12.0,
+            gate_db: -42.0,
+            speed_ms: 40.0,
+            lookahead_ms: 10.0,
+            output_db: 0.0,
+            mix: 1.0,
+        });
+        assert_eq!(rider.latency_frames(), 480);
+
+        let freq = 440.0_f32;
+        let seg = 16_000usize; // ~333 ms per phrase
+
+        // 1. Quiet verse (-30 dBFS RMS) -> should be boosted substantially toward -18 dBFS
+        let quiet_amp = db_to_gain(-30.0) * core::f32::consts::SQRT_2;
+        let mut quiet_out = Vec::with_capacity(seg);
+        for i in 0..seg {
+            let s = quiet_amp * libm::sinf(2.0 * core::f32::consts::PI * freq * i as f32 / sr);
+            let (l, _) = rider.process_stereo(s, s);
+            quiet_out.push(l);
+        }
+        let quiet_rms_db = sine_rms_db(&quiet_out[seg / 2..]);
+        assert!(
+            quiet_rms_db > -22.5 && quiet_rms_db < -14.5,
+            "quiet vocal should ride up near -18 dBFS, got {quiet_rms_db:.2} dBFS"
+        );
+
+        // 2. Loud chorus (-6 dBFS RMS) -> should be cut substantially toward -18 dBFS
+        let loud_amp = db_to_gain(-6.0) * core::f32::consts::SQRT_2;
+        let mut loud_out = Vec::with_capacity(seg);
+        for i in 0..seg {
+            let s = loud_amp * libm::sinf(2.0 * core::f32::consts::PI * freq * i as f32 / sr);
+            let (l, _) = rider.process_stereo(s, s);
+            loud_out.push(l);
+        }
+        let loud_rms_db = sine_rms_db(&loud_out[seg / 2..]);
+        assert!(
+            loud_rms_db > -22.5 && loud_rms_db < -14.5,
+            "loud vocal should ride down near -18 dBFS, got {loud_rms_db:.2} dBFS"
+        );
+
+        // Dynamic gap between verse and chorus shrank from 24 dB to < 6 dB
+        assert!(
+            (loud_rms_db - quiet_rms_db).abs() < 6.0,
+            "dynamic range should tighten dramatically: quiet={quiet_rms_db:.2}, loud={loud_rms_db:.2}"
+        );
+
+        // 3. Breath / room tone (-54 dBFS) -> gate holds rider near 0 dB (no noise pumping)
+        let noise_amp = db_to_gain(-54.0) * core::f32::consts::SQRT_2;
+        for i in 0..seg * 2 {
+            let s = noise_amp * libm::sinf(2.0 * core::f32::consts::PI * freq * i as f32 / sr);
+            let _ = rider.process_stereo(s, s);
+        }
+        assert!(
+            rider.current_gain_db().abs() < 1.0,
+            "silence/breath below gate should relax back toward 0 dB, got {:.2} dB",
+            rider.current_gain_db()
+        );
+    }
+}

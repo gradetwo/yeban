@@ -24,7 +24,7 @@ use crate::insert::{
     CrushParams, DeEsser, Delay, DelayParams, InsertLimiter, InsertStage, LimiterParams,
     Modulation, MultibandComp, NoiseGate, NoiseGateParams, NoiseParams, NoiseSource, Reverb,
     ReverbParams, SampleDelay, SampleDelayParams, TapeParams, TapeSaturation, TransientParams,
-    TransientShaper,
+    TransientShaper, VocalRider, VocalShifter,
 };
 use crate::level::MAX_LINEAR_MAGNITUDE;
 use crate::meter::{MeterBank, MeterFrame, MeterPublisher, SCRATCH_METERS};
@@ -821,6 +821,8 @@ fn has_armed_insert_devices(share: &BranchShare<'_>, node: &EntityId) -> bool {
     let amp_cabs = &share.armed_amp_cabs[..*share.armed_amp_cab_slots];
     let multibands = &share.armed_multibands[..*share.armed_multiband_slots];
     let deessers = &share.armed_deessers[..*share.armed_deesser_slots];
+    let vocal_riders = &share.armed_vocal_riders[..*share.armed_vocal_rider_slots];
+    let vocal_shifters = &share.armed_vocal_shifters[..*share.armed_vocal_shifter_slots];
     let delays = &share.armed_delays[..*share.armed_delay_slots];
     let limiters = &share.armed_limiters[..*share.armed_limiter_slots];
     let transients = &share.armed_transients[..*share.armed_transient_slots];
@@ -849,6 +851,12 @@ fn has_armed_insert_devices(share: &BranchShare<'_>, node: &EntityId) -> bool {
             .iter()
             .any(|(_, armed)| *armed)
         || deessers[track_slot_range(deessers, track)]
+            .iter()
+            .any(|(_, armed)| *armed)
+        || vocal_riders[track_slot_range(vocal_riders, track)]
+            .iter()
+            .any(|(_, armed)| *armed)
+        || vocal_shifters[track_slot_range(vocal_shifters, track)]
             .iter()
             .any(|(_, armed)| *armed)
         || delays[track_slot_range(delays, track)]
@@ -894,6 +902,8 @@ fn is_strip_only_insert(share: &BranchShare<'_>, node: &EntityId) -> bool {
     let amp_cabs = &share.armed_amp_cabs[..*share.armed_amp_cab_slots];
     let multibands = &share.armed_multibands[..*share.armed_multiband_slots];
     let deessers = &share.armed_deessers[..*share.armed_deesser_slots];
+    let vocal_riders = &share.armed_vocal_riders[..*share.armed_vocal_rider_slots];
+    let vocal_shifters = &share.armed_vocal_shifters[..*share.armed_vocal_shifter_slots];
     let delays = &share.armed_delays[..*share.armed_delay_slots];
     let limiters = &share.armed_limiters[..*share.armed_limiter_slots];
     let transients = &share.armed_transients[..*share.armed_transient_slots];
@@ -925,6 +935,12 @@ fn is_strip_only_insert(share: &BranchShare<'_>, node: &EntityId) -> bool {
             .iter()
             .any(|(_, armed)| *armed)
         || deessers[track_slot_range(deessers, track)]
+            .iter()
+            .any(|(_, armed)| *armed)
+        || vocal_riders[track_slot_range(vocal_riders, track)]
+            .iter()
+            .any(|(_, armed)| *armed)
+        || vocal_shifters[track_slot_range(vocal_shifters, track)]
             .iter()
             .any(|(_, armed)| *armed)
         || delays[track_slot_range(delays, track)]
@@ -1153,6 +1169,12 @@ struct BranchShare<'a> {
     deesser_pool: &'a mut [DeEsser],
     armed_deessers: &'a mut [(EntityId, bool)],
     armed_deesser_slots: &'a mut usize,
+    vocal_rider_pool: &'a mut [VocalRider],
+    armed_vocal_riders: &'a mut [(EntityId, bool)],
+    armed_vocal_rider_slots: &'a mut usize,
+    vocal_shifter_pool: &'a mut [VocalShifter],
+    armed_vocal_shifters: &'a mut [(EntityId, bool)],
+    armed_vocal_shifter_slots: &'a mut usize,
     gate_pool: &'a mut [NoiseGate],
     armed_gates: &'a mut [(EntityId, bool)],
     armed_gate_slots: &'a mut usize,
@@ -1268,11 +1290,15 @@ struct BranchShare<'a> {
     armed_lane_multibands: &'a mut [bool],
     lane_deesser_pool: &'a mut [DeEsser],
     armed_lane_deessers: &'a mut [bool],
+    lane_vocal_rider_pool: &'a mut [VocalRider],
+    armed_lane_vocal_riders: &'a mut [bool],
+    lane_vocal_shifter_pool: &'a mut [VocalShifter],
+    armed_lane_vocal_shifters: &'a mut [bool],
     /// lane 噪声门池（统一槽位同下标）。
     lane_gate_pool: &'a mut [NoiseGate],
     /// 各统一槽位的 lane 噪声门是否武装。
     armed_lane_gates: &'a mut [bool],
-    armed_lane_stage_orders: &'a mut [([InsertStage; 17], u8)],
+    armed_lane_stage_orders: &'a mut [([InsertStage; 19], u8)],
     /// lane 砖墙限制器池（统一槽位同下标）。
     lane_limiter_pool: &'a mut [InsertLimiter],
     /// 各统一槽位的 lane 限制器是否武装。
@@ -1660,6 +1686,44 @@ fn process_insert_chain(
             deess.process_stereo(left, right);
         } else if deess.params().is_active() {
             deess.process_mono(&mut share.track_scratch[..frames]);
+        }
+    }
+
+    for index in track_slot_range(
+        &share.armed_vocal_riders[..*share.armed_vocal_rider_slots],
+        track,
+    ) {
+        if !share.armed_vocal_riders[index].1 {
+            continue;
+        }
+        let rider = &mut share.vocal_rider_pool[index];
+        if rider.params().is_active() && stereo {
+            let (left, right) = (
+                &mut share.track_scratch[..frames],
+                &mut share.track_scratch_r[..frames],
+            );
+            rider.process_block(left, right);
+        } else if rider.params().is_active() {
+            rider.process_mono(&mut share.track_scratch[..frames]);
+        }
+    }
+
+    for index in track_slot_range(
+        &share.armed_vocal_shifters[..*share.armed_vocal_shifter_slots],
+        track,
+    ) {
+        if !share.armed_vocal_shifters[index].1 {
+            continue;
+        }
+        let shifter = &mut share.vocal_shifter_pool[index];
+        if shifter.params().is_active() && stereo {
+            let (left, right) = (
+                &mut share.track_scratch[..frames],
+                &mut share.track_scratch_r[..frames],
+            );
+            shifter.process_block(left, right);
+        } else if shifter.params().is_active() {
+            shifter.process_mono(&mut share.track_scratch[..frames]);
         }
     }
 
@@ -2059,6 +2123,40 @@ fn process_lane_insert_chain(
                             &mut share.lane_scratch_r[..frames],
                         );
                         deess.process_stereo(left, right);
+                    }
+                }
+            }
+            InsertStage::VocalRider => {
+                if share
+                    .armed_lane_vocal_riders
+                    .get(slot)
+                    .copied()
+                    .unwrap_or(false)
+                {
+                    let rider = &mut share.lane_vocal_rider_pool[slot];
+                    if rider.params().is_active() {
+                        let (left, right) = (
+                            &mut share.lane_scratch[..frames],
+                            &mut share.lane_scratch_r[..frames],
+                        );
+                        rider.process_block(left, right);
+                    }
+                }
+            }
+            InsertStage::VocalShifter => {
+                if share
+                    .armed_lane_vocal_shifters
+                    .get(slot)
+                    .copied()
+                    .unwrap_or(false)
+                {
+                    let shifter = &mut share.lane_vocal_shifter_pool[slot];
+                    if shifter.params().is_active() {
+                        let (left, right) = (
+                            &mut share.lane_scratch[..frames],
+                            &mut share.lane_scratch_r[..frames],
+                        );
+                        shifter.process_block(left, right);
                     }
                 }
             }
@@ -3782,6 +3880,12 @@ pub struct EngineRuntime {
     deesser_pool: Box<[DeEsser]>,
     armed_deessers: Box<[(EntityId, bool)]>,
     armed_deesser_slots: usize,
+    vocal_rider_pool: Box<[VocalRider]>,
+    armed_vocal_riders: Box<[(EntityId, bool)]>,
+    armed_vocal_rider_slots: usize,
+    vocal_shifter_pool: Box<[VocalShifter]>,
+    armed_vocal_shifters: Box<[(EntityId, bool)]>,
+    armed_vocal_shifter_slots: usize,
     /// 噪声门 / 侧链闪避器预分配池。
     gate_pool: Box<[NoiseGate]>,
     /// 本快照武装的噪声门 `(轨道, 是否武装)`；前 [`Self::armed_gate_slots`] 项有效。
@@ -3942,11 +4046,15 @@ pub struct EngineRuntime {
     armed_lane_multibands: Box<[bool]>,
     lane_deesser_pool: Box<[DeEsser]>,
     armed_lane_deessers: Box<[bool]>,
+    lane_vocal_rider_pool: Box<[VocalRider]>,
+    armed_lane_vocal_riders: Box<[bool]>,
+    lane_vocal_shifter_pool: Box<[VocalShifter]>,
+    armed_lane_vocal_shifters: Box<[bool]>,
     /// lane 噪声门池（统一槽位同下标）。
     lane_gate_pool: Box<[NoiseGate]>,
     /// 各统一槽位的 lane 噪声门是否武装。
     armed_lane_gates: Box<[bool]>,
-    armed_lane_stage_orders: Box<[([InsertStage; 17], u8)]>,
+    armed_lane_stage_orders: Box<[([InsertStage; 19], u8)]>,
     /// lane 砖墙限制器池（统一槽位同下标）。
     lane_limiter_pool: Box<[InsertLimiter]>,
     /// 各统一槽位的 lane 限制器是否武装。
@@ -4180,6 +4288,14 @@ impl EngineRuntime {
             .map(|_| DeEsser::new(armed_reverb_sample_rate as f32))
             .collect::<Vec<_>>()
             .into_boxed_slice();
+        let vocal_rider_pool = (0..INSERT_SLOTS)
+            .map(|_| VocalRider::new(armed_reverb_sample_rate as f32))
+            .collect::<Vec<_>>()
+            .into_boxed_slice();
+        let vocal_shifter_pool = (0..INSERT_SLOTS)
+            .map(|_| VocalShifter::new(armed_reverb_sample_rate as f32))
+            .collect::<Vec<_>>()
+            .into_boxed_slice();
         let mut gate_pool: Vec<NoiseGate> = Vec::with_capacity(INSERT_SLOTS);
         for _ in 0..INSERT_SLOTS {
             gate_pool.push(NoiseGate::new(
@@ -4311,6 +4427,14 @@ impl EngineRuntime {
             .into_boxed_slice();
         let lane_deesser_pool = (0..LANE_INSERT_SLOTS)
             .map(|_| DeEsser::new(armed_reverb_sample_rate as f32))
+            .collect::<Vec<_>>()
+            .into_boxed_slice();
+        let lane_vocal_rider_pool = (0..LANE_INSERT_SLOTS)
+            .map(|_| VocalRider::new(armed_reverb_sample_rate as f32))
+            .collect::<Vec<_>>()
+            .into_boxed_slice();
+        let lane_vocal_shifter_pool = (0..LANE_INSERT_SLOTS)
+            .map(|_| VocalShifter::new(armed_reverb_sample_rate as f32))
             .collect::<Vec<_>>()
             .into_boxed_slice();
         let mut lane_gate_pool: Vec<NoiseGate> = Vec::with_capacity(LANE_INSERT_SLOTS);
@@ -4581,6 +4705,18 @@ impl EngineRuntime {
                 vec![(EntityId::default(), false); INSERT_SLOTS].into_boxed_slice()
             );
             put!(armed_deesser_slots, 0);
+            put!(vocal_rider_pool, vocal_rider_pool);
+            put!(
+                armed_vocal_riders,
+                vec![(EntityId::default(), false); INSERT_SLOTS].into_boxed_slice()
+            );
+            put!(armed_vocal_rider_slots, 0);
+            put!(vocal_shifter_pool, vocal_shifter_pool);
+            put!(
+                armed_vocal_shifters,
+                vec![(EntityId::default(), false); INSERT_SLOTS].into_boxed_slice()
+            );
+            put!(armed_vocal_shifter_slots, 0);
             put!(gate_pool, gate_pool);
             put!(
                 armed_gates,
@@ -4761,6 +4897,16 @@ impl EngineRuntime {
             put!(lane_deesser_pool, lane_deesser_pool);
             put!(
                 armed_lane_deessers,
+                vec![false; LANE_INSERT_SLOTS].into_boxed_slice()
+            );
+            put!(lane_vocal_rider_pool, lane_vocal_rider_pool);
+            put!(
+                armed_lane_vocal_riders,
+                vec![false; LANE_INSERT_SLOTS].into_boxed_slice()
+            );
+            put!(lane_vocal_shifter_pool, lane_vocal_shifter_pool);
+            put!(
+                armed_lane_vocal_shifters,
                 vec![false; LANE_INSERT_SLOTS].into_boxed_slice()
             );
             put!(lane_gate_pool, lane_gate_pool);
@@ -6081,6 +6227,12 @@ impl EngineRuntime {
             deesser_pool,
             armed_deessers,
             armed_deesser_slots,
+            vocal_rider_pool,
+            armed_vocal_riders,
+            armed_vocal_rider_slots,
+            vocal_shifter_pool,
+            armed_vocal_shifters,
+            armed_vocal_shifter_slots,
             gate_pool,
             armed_gates,
             armed_gate_slots,
@@ -6162,6 +6314,10 @@ impl EngineRuntime {
             armed_lane_multibands,
             lane_deesser_pool,
             armed_lane_deessers,
+            lane_vocal_rider_pool,
+            armed_lane_vocal_riders,
+            lane_vocal_shifter_pool,
+            armed_lane_vocal_shifters,
             lane_gate_pool,
             armed_lane_gates,
             armed_lane_stage_orders,
@@ -7025,6 +7181,86 @@ impl EngineRuntime {
                         *armed_clipper_slots += 1;
                     }
                 }
+                *armed_amp_cab_slots = 0;
+                for (id, insert) in master_last(current) {
+                    for params in insert.amp_cab().iter().copied() {
+                        if *armed_amp_cab_slots >= PDC_SLOTS && *id != master {
+                            continue;
+                        }
+                        let slot = *armed_amp_cab_slots;
+                        if tape_rate_changed {
+                            amp_cab_pool[slot].set_sample_rate(current.sample_rate() as f32);
+                            amp_cab_pool[slot].reset();
+                        }
+                        amp_cab_pool[slot].set_params(params);
+                        armed_amp_cabs[slot] = (*id, true);
+                        *armed_amp_cab_slots += 1;
+                    }
+                }
+                *armed_multiband_slots = 0;
+                for (id, insert) in master_last(current) {
+                    for params in insert.multiband_comp().iter().copied() {
+                        if *armed_multiband_slots >= PDC_SLOTS && *id != master {
+                            continue;
+                        }
+                        let slot = *armed_multiband_slots;
+                        if tape_rate_changed {
+                            multiband_pool[slot].set_sample_rate(current.sample_rate() as f32);
+                            multiband_pool[slot].reset();
+                        }
+                        multiband_pool[slot].set_params(params);
+                        armed_multibands[slot] = (*id, true);
+                        *armed_multiband_slots += 1;
+                    }
+                }
+                *armed_deesser_slots = 0;
+                for (id, insert) in master_last(current) {
+                    for params in insert.deesser().iter().copied() {
+                        if *armed_deesser_slots >= PDC_SLOTS && *id != master {
+                            continue;
+                        }
+                        let slot = *armed_deesser_slots;
+                        if tape_rate_changed {
+                            deesser_pool[slot].set_sample_rate(current.sample_rate() as f32);
+                            deesser_pool[slot].reset();
+                        }
+                        deesser_pool[slot].set_params(params);
+                        armed_deessers[slot] = (*id, true);
+                        *armed_deesser_slots += 1;
+                    }
+                }
+                *armed_vocal_rider_slots = 0;
+                for (id, insert) in master_last(current) {
+                    for params in insert.vocal_rider().iter().copied() {
+                        if *armed_vocal_rider_slots >= PDC_SLOTS && *id != master {
+                            continue;
+                        }
+                        let slot = *armed_vocal_rider_slots;
+                        if tape_rate_changed {
+                            vocal_rider_pool[slot].set_sample_rate(current.sample_rate() as f32);
+                            vocal_rider_pool[slot].reset();
+                        }
+                        vocal_rider_pool[slot].set_params(params);
+                        armed_vocal_riders[slot] = (*id, true);
+                        *armed_vocal_rider_slots += 1;
+                    }
+                }
+                *armed_vocal_shifter_slots = 0;
+                for (id, insert) in master_last(current) {
+                    for params in insert.vocal_shifter().iter().copied() {
+                        if *armed_vocal_shifter_slots >= PDC_SLOTS && *id != master {
+                            continue;
+                        }
+                        let slot = *armed_vocal_shifter_slots;
+                        if tape_rate_changed {
+                            vocal_shifter_pool[slot].set_sample_rate(current.sample_rate() as f32);
+                            vocal_shifter_pool[slot].reset();
+                        }
+                        vocal_shifter_pool[slot].set_params(params);
+                        armed_vocal_shifters[slot] = (*id, true);
+                        *armed_vocal_shifter_slots += 1;
+                    }
+                }
                 *armed_gate_slots = 0;
                 for (id, insert) in master_last(current) {
                     for params in insert.gate().iter().copied() {
@@ -7437,6 +7673,38 @@ impl EngineRuntime {
                                     armed_lane_deessers[slot] = false;
                                 }
                             }
+                            match insert.vocal_rider().first().copied() {
+                                Some(params) => {
+                                    if !same_identity
+                                        || !armed_lane_vocal_riders[slot]
+                                        || tape_rate_changed
+                                    {
+                                        lane_vocal_rider_pool[slot].set_sample_rate(sample_rate);
+                                        lane_vocal_rider_pool[slot].reset();
+                                    }
+                                    lane_vocal_rider_pool[slot].set_params(params);
+                                    armed_lane_vocal_riders[slot] = true;
+                                }
+                                None => {
+                                    armed_lane_vocal_riders[slot] = false;
+                                }
+                            }
+                            match insert.vocal_shifter().first().copied() {
+                                Some(params) => {
+                                    if !same_identity
+                                        || !armed_lane_vocal_shifters[slot]
+                                        || tape_rate_changed
+                                    {
+                                        lane_vocal_shifter_pool[slot].set_sample_rate(sample_rate);
+                                        lane_vocal_shifter_pool[slot].reset();
+                                    }
+                                    lane_vocal_shifter_pool[slot].set_params(params);
+                                    armed_lane_vocal_shifters[slot] = true;
+                                }
+                                None => {
+                                    armed_lane_vocal_shifters[slot] = false;
+                                }
+                            }
                             match insert.gate().first().copied() {
                                 Some(params) => {
                                     lane_gate_pool[slot].set_params(params);
@@ -7540,6 +7808,8 @@ impl EngineRuntime {
                                     InsertStage::AmpCab => armed_lane_amp_cabs[slot],
                                     InsertStage::MultibandComp => armed_lane_multibands[slot],
                                     InsertStage::DeEsser => armed_lane_deessers[slot],
+                                    InsertStage::VocalRider => armed_lane_vocal_riders[slot],
+                                    InsertStage::VocalShifter => armed_lane_vocal_shifters[slot],
                                 };
                                 if armed {
                                     active_stages[usize::from(active_len)] = stage;
@@ -7734,6 +8004,12 @@ impl EngineRuntime {
                     deesser_pool: &mut *deesser_pool,
                     armed_deessers: &mut *armed_deessers,
                     armed_deesser_slots: &mut *armed_deesser_slots,
+                    vocal_rider_pool: &mut *vocal_rider_pool,
+                    armed_vocal_riders: &mut *armed_vocal_riders,
+                    armed_vocal_rider_slots: &mut *armed_vocal_rider_slots,
+                    vocal_shifter_pool: &mut *vocal_shifter_pool,
+                    armed_vocal_shifters: &mut *armed_vocal_shifters,
+                    armed_vocal_shifter_slots: &mut *armed_vocal_shifter_slots,
                     gate_pool: &mut *gate_pool,
                     armed_gates: &mut *armed_gates,
                     armed_gate_slots: &mut *armed_gate_slots,
@@ -7833,6 +8109,10 @@ impl EngineRuntime {
                     armed_lane_multibands: &mut *armed_lane_multibands,
                     lane_deesser_pool: &mut *lane_deesser_pool,
                     armed_lane_deessers: &mut *armed_lane_deessers,
+                    lane_vocal_rider_pool: &mut *lane_vocal_rider_pool,
+                    armed_lane_vocal_riders: &mut *armed_lane_vocal_riders,
+                    lane_vocal_shifter_pool: &mut *lane_vocal_shifter_pool,
+                    armed_lane_vocal_shifters: &mut *armed_lane_vocal_shifters,
                     lane_gate_pool: &mut *lane_gate_pool,
                     armed_lane_gates: &mut *armed_lane_gates,
                     armed_lane_stage_orders: &mut *armed_lane_stage_orders,
