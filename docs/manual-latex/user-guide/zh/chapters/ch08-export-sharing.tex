@@ -25,7 +25,7 @@
 \begin{itemize}
   \item \textbf{输出路径}：路径框可直接输入，也可点右侧的浏览按钮打开系统保存对话框——它只填路径框、不触发导出；此处没有快捷键。
   \item \textbf{采样率}：\texttt{auto}（跟随工程采样率），或固定档 \texttt{44100} / \texttt{48000} / \texttt{88200} / \texttt{96000} / \texttt{192000} Hz。固定档必须与工程采样率一致；选了不同的采样率会以 \texttt{SampleRateMismatch} 响亮拒绝且不写文件，绝不静默重采样。
-  \item \textbf{位深}：可选 \texttt{16} / \texttt{24} / \texttt{32f}，跟随当前工程位深（无工程打开时为 24 位）。这一跟随只是打开对话框时的初值，界面没有自动开关：手动选过位深后就不再跟随，换工程或改工程位深再开对话框仍停在上次手选值（\texttt{crates/yeban-app/src/host/exports\_library.rs:6217-6243}、\texttt{export\_wav\_dialog.slint:30}）。
+  \item \textbf{位深}：可选 \texttt{16} / \texttt{24} / \texttt{32f}，跟随当前工程位深（无工程打开时为 24 位）。这一跟随只是打开对话框时的初值，界面没有自动开关：手动选过位深后就不再跟随，换工程或改工程位深再开对话框仍停在上次手选值（\texttt{crates/yeban-app/src/host/exports\_library.rs:6246-6252}、\texttt{export\_wav\_dialog.slint:30}）。
   \item \textbf{母线限制器}：默认关闭；打开后渲染会在总线上做峰值限制，防止削波。但未显式关闭且预检真峰值高于 $-0.1$ dBTP 时会自动打开限制器重渲染（回执 \texttt{auto\_limiter\_on}），只有显式关闭才真正禁用。
   \item \textbf{导出时长}：以秒计。默认时长取工程可闻末端；可闻末端超过 1 小时（3600 秒）时静默截断到 60:00，不报错、不提示；超过一小时的作品须显式填时长或分段导出。
   \item \textbf{导出帧数}：命令行 \texttt{--wav-frames <n>} 以帧数指定渲染长度（精确帧数，原样使用，不做秒$\times$采样率换算）；与 \texttt{--wav-seconds} 互斥（二者只给其一）。
