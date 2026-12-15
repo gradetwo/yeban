@@ -11,7 +11,7 @@
 ## 口径
 
 - 「降级用例」= 函数体内带 `新 UI 重构…` 标记、且函数体是「读 `.slint`/`host.rs` 源码 + `contains` 断言」的 `#[test]`；
-  这类用例守的是「声明/接线仍在源码里」，不守行为。命名统一改为 `contract_surface_*`（原元判据 `contract_surface_meta.rs` 已随 2026-12-08 测试剪枝 `1453fc952` 删除，命名约定现无机械强制；白名单 `crates/yeban-app/tests/contract_surface_whitelist.txt` 仍在）。
+  这类用例守的是「声明/接线仍在源码里」，不守行为。命名统一改为 `contract_surface_*`（原元判据 `contract_surface_meta.rs` 已随 2026-12-08 测试剪枝 `1453fc952` 删除，命名约定现无机械强制；原白名单 `contract_surface_whitelist.txt` 的消费方与唯一条目文件均已删，白名单文件已随 T-FIX-2019717 删除，本节以下白名单登记为历史说明）。
 - 「可恢复」= 已有真实界面构造路径（`build_live_ui_with` / `live::` / `ui.ui()`）的同一主题；恢复工作按票排期，不在 T-FIX-142 硬啃。
 
 ## 总量（本单范围：简报所列 12 文件）
@@ -33,7 +33,7 @@
 | `asset_pool_panel.rs` | 0 | 已恢复为真实行为断言（原登记已清零） | — |
 | `automation_recording_and_controls.rs` | 0 | 已恢复为真实行为断言（原登记已清零） | — |
 | `a11y_screen_reader.rs` | 0 | 模态测试已被 T-FIX-909 的活窗口测试取代 | — |
-| `arrangement_ruler_seek.rs` | 0 | 测试已恢复；另有 1 条白名单（见下） | — |
+| `arrangement_ruler_seek.rs` | 0 | 历史登记：测试与白名单均已删（T-FIX-2019717） | — |
 | `automation_labels_follow_playhead.rs` | 0 | 无降级标记 | — |
 | `cli_contract.rs` | 0 | 测试已恢复为真实二进制断言 | — |
 | `clip_drag.rs` | 0 | 无降级标记 | — |
@@ -53,12 +53,7 @@
   （`81424856b`）的活窗口测试，取代了原源码声明测试；原测试本身已不存在，无物可改名。
 - `cli_contract.rs` 全体（如 `help_and_version_are_real_and_short_circuit`）：调用真实二进制
   并断言退出码与输出，是真实行为测试，不是降级断言。
-- `arrangement_ruler_seek.rs:662`
-  `contract_arrangement_source_routes_clicks_to_the_shared_seek_entry`：名字含行为动词
-  `routes_`，但以 `contract_` 开头、体为静态接线断言；已登记进
-  `crates/yeban-app/tests/contract_surface_whitelist.txt`，不改名。
-
-## 白名单（`crates/yeban-app/tests/contract_surface_whitelist.txt`）
-
-- `arrangement_ruler_seek.rs::contract_arrangement_source_routes_clicks_to_the_shared_seek_entry`：
-  六处 `ruler-seek` 调用点（标尺 / 空白 / 片段三类入口）必须共享同一入口；点击行为本身由活窗口 seek 判据另行看守。
+- （历史）`arrangement_ruler_seek.rs` 的
+  `contract_arrangement_source_routes_clicks_to_the_shared_seek_entry` 曾登记进白名单
+  `contract_surface_whitelist.txt` 不改名；该测试文件、白名单消费方与白名单文件本身
+  均已删除（T-FIX-2019717），此条仅作历史说明。

@@ -79,15 +79,9 @@ fn assert_matches_golden(name: &str, image: &Rgb8Image) {
         return;
     }
     let tag = yeban_ui_test_port::golden::PlatformTag::current();
-    let path = yeban_ui_test_port::golden::golden_path(tag, name)
-        .unwrap_or_else(|err| panic!("Golden 路径拼装失败: {err}"));
-    if !path.exists() {
-        observe(&format!(
-            "[UI-MCP-003] 平台 `{}` 无基准 `{name}` ⇒ 视觉回归**未被判定**（不等于通过）",
-            tag.as_str()
-        ));
-        return;
-    }
+    // 基准缺失必须响亮失败: observe+return 会把「未判定」伪装成通过 (T-FIX-2019717)。
+    let path = yeban_ui_test_port::golden::require_reference(tag, name)
+        .unwrap_or_else(|err| panic!("[UI-MCP-003] `{name}` 基准不可用: {err}"));
     let want = std::fs::read(&path)
         .unwrap_or_else(|err| panic!("读基准 `{}` 失败: {err}", path.display()));
     let got = yeban_ui_test_port::png::encode_rgb8(image);

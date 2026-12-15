@@ -73,16 +73,24 @@ run_pure_clippy() {  # $1=crate
   done
   # 根清单的 `[workspace.package] edition`；取不到就按 2024（当前值）
   local edition; edition=$(sed -n 's/^edition = "\{0,1\}\([^"]*\)"\{0,1\}.*/\1/p' Cargo.toml | head -1)
-  # 旗标 = 根 `Cargo.toml` 的 `[workspace.lints]`（`all`/`dbg_macro`/
-  # `undocumented_unsafe_blocks` 均 deny）＋ `[lints.rust]` 两条。改那里要同步改这里。
+  # 旗标**由根 `Cargo.toml` 的 `[workspace.lints.rust]` / `[workspace.lints.clippy]`
+  # 现场推导**（deny 的每一条 ⇒ 一个 `-D`），不再在本脚本里手抄一份：手抄就是漂移的来源
+  # ——2026-12-15 实测漏了 `rust_2018_idioms`（allow-by-default，`-D warnings` 不会提升它），
+  # 本地假绿、CI 才红。推导后新增 deny lint 自动进入命令行，不存在"忘了同步"这一档。
+  local lint_flags
+  lint_flags=$(python3 scripts/gates/workspace_lint_flags.py) || {
+    echo "[FAIL] 无法从根 Cargo.toml 推导 [workspace.lints] 旗标 ⇒ 拒绝以旧旗标放行"
+    return 1
+  }
+  echo "[lint] 由 [workspace.lints] 推导：$lint_flags"
   echo "[run ] clippy-driver（纯模块脚手架）$c → $PURE_SCAFFOLD"
   # ⚠ `--emit=metadata` 不给输出位置会把 `libsection_pure.rmeta` **落在仓库根**（实测），
   # 所以固定输出到 /tmp；目录由 rustc 自己创建。
   local out_dir="/tmp/clippy-pure.out.$c"
+  # shellcheck disable=SC2086  # $lint_flags 是脚本自己推导出的空白分隔旗标表
   if ! clippy-driver --edition "${edition:-2024}" --test --emit=metadata \
        --out-dir "$out_dir" \
-       -D warnings -D clippy::all -D clippy::dbg_macro \
-       -D clippy::undocumented_unsafe_blocks -D unsafe_op_in_unsafe_fn \
+       -D warnings $lint_flags \
        -L dependency="$deps_dir" ${externs[@]+"${externs[@]}"} "$PURE_SCAFFOLD" \
        >/tmp/clippy-pure-$c.log 2>&1; then
     echo "[FAIL] $c 的纯模块 clippy 有诊断（诊断见 /tmp/clippy-pure-$c.log）:"

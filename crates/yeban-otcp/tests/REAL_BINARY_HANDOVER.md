@@ -79,8 +79,10 @@ DISPLAY=:1 cargo test -p yeban-otcp --test real_binary -- --ignored --test-threa
 
 ## 夹具
 
-`tests/fixtures/` 已有 `sine452-orig.wav`（480,044 字节）与
+`tests/manual/` 已有 `sine452-orig.wav`（480,044 字节）与
 `sliceA-source.wav`（969,362 字节），均取自 `~/workspace/opentune/otcp-probe/`。
+两件为人工探针素材（T-FIX-2019717 自 `tests/fixtures/` 移入）：自动化测试不读取，
+仅供真二进制人工重跑时按本文件喂入。
 T3 夹具由测试现场合成（连续乐句，无间隙）。
 
 ## 跑完记什么

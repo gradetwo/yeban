@@ -7573,6 +7573,7 @@ version = "0.0.1"
 dependencies = [
  "libm",
  "midly",
+ "sha2",
  "yeban-model",
 ]
 

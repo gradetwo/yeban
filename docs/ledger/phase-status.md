@@ -1752,7 +1752,7 @@ right: ["D:\a\yeban\yeban\crates\yeban-app/ui/transport.slint"]    ← 期望
 | :--- | :--- |
 | ⭐ dsp 的 5 个 `.txt` | ⭐ **已归一**（⭐ `normalize_source`／⭐ `read_evidence_text` 的 `replace("\r\n","\n")` ＋ ⭐ `had_crlf` 诊断）|
 | ⭐ `…-linux.json` | ⭐ 只 `parse` ＋ ⭐ 字段断言 |
-| ⭐ `sfz/tests/data/sfz_digest_table.md` | ⭐ `include_str!` 但消费方 ⭐ **`.lines()`** ⇒ ⭐ **CRLF 安全** |
+| ⭐ `sfz/tests/data/sfz_digest_table.md`（历史） | ⭐ 曾 `include_str!` 且消费方 ⭐ **`.lines()`** ⇒ ⭐ **CRLF 安全**；消费方已删，文件已随 T-FIX-2019717 删除，本行仅作历史说明 |
 ⇒ ⭐ ⭐ **故我的 glob 已覆盖全部逐字节类、⭐ ⛔ 无需扩** ✓ ⭐ ⚠ **并记它如实划的边界**: ⭐ **它只扫 `tests/data/` 这一约定目录**（⭐ ⛔ 未穷举内联 `fixtures/`／⭐ `examples/`／⭐ `*.md` 表格等）⇒ ⭐ **若还有别处放夹具 ⇒ ⭐ 我的读数覆盖不到** ⇒ ⭐ **它明写了这一点、⭐ 供我按需再派** ✓
 ⭐ **并附一条**: ⭐ ⭐ **`include_str!` 的行尾**随工作树**（⭐ 编译期内嵌）⇒ 比 `read_to_string` **更早**受影响** ⇒ ⭐ **它逐处核了本仓**唯一**的 `include_str!("data/…")`（⭐ sfz 那处）⇒ ⭐ 消费方 `.lines()` ⇒ 安全** ✓
 

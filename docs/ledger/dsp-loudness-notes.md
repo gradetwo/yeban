@@ -550,6 +550,15 @@ HIGH_PASS_192K = [1.0, -2.0, 1.0, -1.9975072228407, 0.9975087783555097]
 
 > **活尖端实测（2026-12-07，`ead98f00`）**：`cargo test -p yeban-dsp --no-fail-fast` 真跑（aarch64 大服务器，新鲜 target）：单测（lib）**630 passed / 0 failed**；集成测 **288 passed / 5 failed / 3 ignored**（32 个集成目标）；文档测 **5 passed / 0 failed**。5 项失败均为活尖端既存、与本线无关：`assertion_bounds_audit` 的 `every_file_that_contains_all_is_registered`（`src/audio_clip_transform.rs` 含 `.all(` 却未登记进 SOURCES），`r77_hard_assertion_audit` 的 `the_count_register_matches_the_recount` / `the_hard_assertion_table_matches_the_committed_evidence` / `the_integer_count_categories_match_the_committed_evidence` / `the_src_match_site_census_matches_the_committed_evidence`（同源：`audio_clip_transform.rs` 未登记进硬断言 census 表）；本单只改台账，不碰代码与测试。
 
+### 9.1b 历史证据表归档（T-FIX-2019717）
+
+原 `crates/yeban-dsp/tests/data/` 9 件证据表（`arm_coverage.txt`、`count_register.txt`、
+`device_default_injection_evidence.txt`、`hard_assertion_table.txt`、
+`integer_count_categories.txt`、`pilot_line0_f0_hz.csv`、`pilot_line13_f0_hz.csv`、
+`platform_dependent_allowlist.txt`、`src_match_sites.txt`）的审计判据消费方已删，
+现移至 `docs/audit-artifacts/dsp/` 作历史读数归档；自动化不再读取、不再逐字校验，
+表内「由判据生成/校验」字样为历史口径。已删审计测试不恢复。
+
 ### 9.2 交给 CI 的（本机未跑）
 
 - `cargo clippy/test --workspace` 的**默认 feature** 形态（含 Slint / cpal / symphonia）；
