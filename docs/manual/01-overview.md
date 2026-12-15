@@ -63,7 +63,7 @@
 ## 常用快捷键速查
 
 - 播放 / 暂停：Space。
-- 保存 / 另存为：Cmd/Ctrl+S / Cmd/Ctrl+Shift+S。
+- 保存 / 另存为：Cmd/Ctrl+S / Cmd/Ctrl+Shift+S（另存后落点切换到新文件，无 save-a-copy，见「工程」章保存一节）。
 - 撤销 / 重做：Cmd/Ctrl+Z / Cmd/Ctrl+Shift+Z。
 - 新建空白工程：Cmd/Ctrl+N。
 - 新建 MIDI 合成器轨：Cmd/Ctrl+Shift+N。

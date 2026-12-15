@@ -590,6 +590,12 @@ pub struct MidiNote {
   2. 针对临时文件执行操作系统级物理刷盘（`File::sync_all()` / `fsync`），确保数据真正写入非易失介质；
   3. 执行操作系统级原子重命名替换（`std::fs::rename`：Unix 走 `rename(2)` 覆盖已存在目标，Windows 由标准库映射到 `MoveFileEx(MOVEFILE_REPLACE_EXISTING)`），确保即便在写入瞬间断电，旧工程文件依然 100% 完整可用。
 
+- **[ARCH-SEC-005] 另存为落点切换与无 save-a-copy**：
+  - GUI 另存为（`on_save_project_as`，`crates/yeban-app/src/host/project_io.rs`）、MCP `yeban_save_project` 的 `path` 实参（`plan_save`，`crates/yeban-mcp/src/domain/mod.rs`）、TUI `:w <path>`（`App::save_to`，`crates/yeban-tui/src/app.rs`）三面同口径：另存成功后会话落点切换到新文件，后续保存写新文件而非原文件。**不存在 save-a-copy**（写一份副本、继续在原文件上编辑）；备份须复制文件，或用 CLI `--save-as`。
+  - CLI `--save-as <path>` 是批处理落盘，写副本文件且不切换任何会话，是唯一的真副本路径，与界面另存为的区别正在于此。
+  - MCP 另存目标已存在时以 CONFLICT 响亮拒绝、绝不覆盖；GUI 录音中保存与另存为均拒绝（`refuse_save_while_recording`），TUI 同口径（`guard_recording`）；未显式重命名过的工程另存到新落点时标题同步为新文件 stem，显式标题不覆盖。
+  - 另存为模板只写用户模板库，不切换当前工程的保存落点。
+
 ### 5.4 实验性 Ableton Live Set (`.als`) 导出 (`experimental-als-export`)
 
 - **[ARCH-FMT-002] 实验性 DAW 互操作导出**：

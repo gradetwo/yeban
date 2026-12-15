@@ -24,8 +24,8 @@ O menu Arquivo tem nove itens relacionados a projetos:
   \item \textbf{Novo a partir de modelo...}: abre o seletor de modelos para começar a partir de um modelo de fábrica ou do usuário.
   \item \textbf{Abrir / restaurar projeto...}: escolha um arquivo \texttt{.yeban} na caixa de diálogo de arquivos.
   \item \textbf{Salvar projeto (Cmd/Ctrl+S)}: grava o projeto atual de volta em seu arquivo.
-  \item \textbf{Salvar como (Cmd/Ctrl+Shift+S)}: salva com outro nome ou local.
-  \item \textbf{Salvar como modelo\index{modelo de projeto (project template)}...}: salva o projeto atual como um modelo do usuário.
+  \item \textbf{Salvar como (Cmd/Ctrl+Shift+S)}: salva com outro nome ou local; depois o destino da sessão muda para o arquivo novo e os salvamentos seguintes gravam o arquivo novo, não o original --- não existe save-a-copy que grave uma cópia e continue no original; para backup, copie o arquivo ou use \texttt{--save-as} na CLI.
+  \item \textbf{Salvar como modelo\index{modelo de projeto (project template)}...}: salva o projeto atual como um modelo do usuário; isso não muda o destino de salvamento do projeto atual.
   \item \textbf{Renomear projeto...}: altera o nome do projeto atual.
   \item \textbf{Informações do projeto...}: edita o autor, a descrição do projeto e as tags.
   \item \textbf{Native presets...}: abre a biblioteca de presets nativos.

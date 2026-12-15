@@ -23,8 +23,8 @@ Le menu Fichier comporte neuf éléments liés au projet :
   \item \textbf{Nouveau à partir d'un modèle...} : ouvre le sélecteur de modèles à partir d'un modèle d'usine ou d'un de vos modèles.
   \item \textbf{Ouvrir / Restaurer un projet...} : l'action « Ouvrir un projet » ouvre la boîte de dialogue de fichier pour choisir un fichier \texttt{.yeban}.
   \item \textbf{Enregistrer le projet (Cmd/Ctrl+S)}: écrire le projet actuel dans son fichier.
-  \item \textbf{Enregistrer sous (Cmd/Ctrl+Shift+S)}: enregistrer sous un autre nom ou emplacement.
-  \item \textbf{Enregistrer comme modèle...} : enregistre le projet courant comme modèle utilisateur.
+  \item \textbf{Enregistrer sous (Cmd/Ctrl+Shift+S)}: enregistrer sous un autre nom ou emplacement ; la cible de la session bascule ensuite sur le nouveau fichier et les enregistrements suivants écrivent le nouveau fichier, pas l'original --- il n'existe pas de save-a-copy qui écrive une copie en continuant sur l'original ; pour une sauvegarde, copiez le fichier ou utilisez \texttt{--save-as} en CLI.
+  \item \textbf{Enregistrer comme modèle...} : enregistre le projet courant comme modèle utilisateur ; cela ne change pas la cible d'enregistrement du projet courant.
   \item \textbf{Renommer le projet...} : change le nom du projet courant.
   \item \textbf{Informations du projet...} : modifier l'auteur, la description du projet et les étiquettes.
   \item \textbf{Native presets...} : ouvre la bibliothèque de préréglages natifs.

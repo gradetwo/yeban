@@ -23,8 +23,8 @@ The File menu has nine project-related items:
   \item \textbf{New From Template...}: opens the template chooser to start from a factory or user template.
   \item \textbf{Open / Restore Project...}: pick a \texttt{.yeban} file in the file dialog.
   \item \textbf{Save Project (Cmd/Ctrl+S)}: write the current project back to its file.
-  \item \textbf{Save As (Cmd/Ctrl+Shift+S)}: save under a different name or location.
-  \item \textbf{Save As Template...}: save the current project as a user template.
+  \item \textbf{Save As (Cmd/Ctrl+Shift+S)}: save under a different name or location; the session target then switches to the new file and later saves write the new file, not the original --- there is no save-a-copy that writes a copy and keeps editing the original; for a backup, copy the file or use the CLI \texttt{--save-as}.
+  \item \textbf{Save As Template...}: save the current project as a user template; this does not switch the current project's save target.
   \item \textbf{Rename Project...}: change the current project's name.
   \item \textbf{Project info...}: edit the author, project description and tags.
   \item \textbf{Native presets...}: opens the native preset library.
