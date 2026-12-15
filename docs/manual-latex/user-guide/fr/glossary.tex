@@ -158,4 +158,6 @@
   \item[serveur MCP] Point d'entrée MCP destiné aux agents IA ; il pilote le même projet que l'interface graphique, le TUI et la CLI. MCP 服务.
   \item[rapport de diagnostic] Relevé produit par un export ou une commande : nombres de trames, crête vraie, sonie mesurée et chemins écrits. 诊断报告.
   \item[dépannage audio] Chapitre qui localise les problèmes par la chaîne de signal, les journaux et les reçus d'export. 音频排障.
+  \item[liste des plug-ins désactivés (plugin disable list)] Les plug-ins désactivés à la main dans le réglage \texttt{plugin\_status}, au niveau module et au niveau classe, plafond 512 entrées ; elle ne filtre que la liste d'analyse et ne touche jamais les plug-ins déjà liés dans un projet.
+  \item[registre des échecs de plug-ins (plugin failure ledger)] Le fichier \texttt{plugin-failures.json} mis à jour à chaque analyse, qui consigne les résultats d'échec et les compteurs de plantage par classe ; les échecs sont seulement consignés et ne désactivent ni ne bloquent jamais un plug-in automatiquement.
 \end{description}

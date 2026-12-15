@@ -43,6 +43,7 @@ chapter	section	anchor
 07	Using the panel	plugin-workflow
 07	ARA is not a plugin instrument	plugin-ara-boundary
 07	Boundaries and risks	plugin-limits
+07	Probe failure handling	plugin-probe-failure
 08	Nine parameters before the exercises	exercise-common-base
 08	Pad exercise	exercise-pad
 08	Lead exercise	exercise-lead

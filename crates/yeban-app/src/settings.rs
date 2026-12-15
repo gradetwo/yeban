@@ -176,6 +176,16 @@ pub enum SettingsWarning {
         /// 被丢弃条目的原始描述（已去重，不译）。
         dropped: Vec<String>,
     },
+    /// 持久化的 `plugin_status` 超过禁用表上限（T-FIX-2019855）：超出
+    /// 部分在装载时被截断丢弃，必须响亮告警并点名条数，不得静默截断。
+    TruncatedPluginStatus {
+        /// 设置文件路径（不译）。
+        path: PathBuf,
+        /// 实际装载保留的条数（上限）。
+        kept: usize,
+        /// 被截断丢弃的条数。
+        dropped: usize,
+    },
 }
 
 /// `record_save_failure` 的事项闭集（语言有显式选择与
@@ -365,6 +375,14 @@ impl SettingsWarning {
                 let dropped = dropped.join(", ");
                 crate::l9!(lang; format!( "设置文件（{path}）里的 MIDI 学习绑定有条目无法装载，已丢弃：{dropped}。合法条目照常生效；请修正或删除这些条目。" ); format!( "Some MIDI learn bindings in the settings file ({path}) could not be loaded and were dropped: {dropped}. Valid entries still apply --- fix or delete these entries." ); format!( "Certaines liaisons d'apprentissage MIDI du fichier de réglages ({path}) n'ont pas pu être chargées et ont été abandonnées : {dropped}. Les entrées valides s'appliquent toujours --- corrigez ou supprimez ces entrées." ); format!( "Algunos enlaces de aprendizaje MIDI del archivo de ajustes ({path}) no se pudieron cargar y se descartaron: {dropped}. Las entradas válidas siguen vigentes: corrija o elimine estas entradas." ); format!( "Alguns vínculos de aprendizado MIDI no arquivo de configurações ({path}) não puderam ser carregados e foram descartados: {dropped}. As entradas válidas continuam valendo --- corrija ou apague estas entradas." ); format!( "設定ファイル（{path}）の MIDI ラーン割り当てに読み込めない項目があり、破棄しました：{dropped}。有効な項目はそのまま有効です。これらの項目を直すか削除してください。" ); format!( "설정 파일({path})의 MIDI 학습 바인딩 중 불러올 수 없는 항목이 있어 버렸습니다: {dropped}. 유효한 항목은 그대로 적용됩니다. 해당 항목을 고치거나 삭제하세요." ); format!( "Некоторые привязки MIDI-обучения в файле настроек ({path}) не удалось загрузить, они отброшены: {dropped}. Действительные записи по-прежнему действуют --- исправьте или удалите эти записи." ); format!( "Einige MIDI-Learn-Zuordnungen in der Einstellungsdatei ({path}) konnten nicht geladen werden und wurden verworfen: {dropped}. Gültige Einträge gelten weiterhin --- korrigieren oder löschen Sie diese Einträge." ))
             }
+            Self::TruncatedPluginStatus {
+                path,
+                kept,
+                dropped,
+            } => {
+                let path = path.display();
+                crate::l9!(lang; format!( "设置文件（{path}）里的插件禁用表超过上限 {kept} 条，装载时已截断丢弃 {dropped} 条，被丢弃的插件会重新变为可用；请删减禁用条目后重试。" ); format!( "The plug-in disable list in the settings file ({path}) exceeds the cap of {kept} entries; {dropped} entries were truncated away on load and those plug-ins become usable again --- trim the disable list and retry." ); format!( "La liste des plug-ins désactivés du fichier de réglages ({path}) dépasse le plafond de {kept} entrées ; {dropped} entrées ont été tronquées au chargement et ces plug-ins redeviennent utilisables --- réduisez la liste puis réessayez." ); format!( "La lista de plug-ins desactivados del archivo de ajustes ({path}) supera el límite de {kept} entradas; {dropped} entradas se truncaron al cargar y esos plug-ins vuelven a ser utilizables: reduzca la lista y reinténtelo." ); format!( "A lista de plug-ins desativados do arquivo de configurações ({path}) excede o limite de {kept} entradas; {dropped} entradas foram truncadas ao carregar e esses plug-ins voltam a ser utilizáveis --- reduza a lista e tente de novo." ); format!( "設定ファイル（{path}）のプラグイン無効化リストが上限 {kept} 件を超えています。読み込み時に {dropped} 件を切り捨てたため、それらのプラグインは再び使用可能になります。無効化項目を減らして再試行してください。" ); format!( "설정 파일({path})의 플러그인 비활성화 목록이 상한 {kept}개를 넘습니다. 불러올 때 {dropped}개를 잘라 버렸으므로 해당 플러그인은 다시 사용 가능해집니다. 비활성화 항목을 줄인 뒤 다시 시도하세요." ); format!( "Список отключённых плагинов в файле настроек ({path}) превышает предел в {kept} записей; при загрузке отброшено {dropped} записей, и эти плагины снова становятся доступными --- сократите список и повторите." ); format!( "Die Plugin-Deaktivierungsliste in der Einstellungsdatei ({path}) überschreitet die Obergrenze von {kept} Einträgen; {dropped} Einträge wurden beim Laden abgeschnitten und diese Plugins werden wieder nutzbar --- kürzen Sie die Liste und versuchen Sie es erneut." ))
+            }
         }
     }
 }
@@ -509,16 +527,22 @@ pub struct PluginStatusEntry {
 pub const PLUGIN_STATUS_MAX: usize = 512;
 
 impl PluginStatusEntry {
-    /// 两个条目的身份是否相同：路径按插件路径身份键比较（分隔符与
-    /// Windows 大小写多写法同键，T-FIX-2019760），类标识大小写不敏感。
-    /// 空路径是无效条目，永不与任何条目同键。
+    /// 两条记录是否指向同一模块路径：按插件路径身份键比较（分隔符与
+    /// Windows 大小写多写法同键，T-FIX-2019760），不看类标识。
+    /// 空路径是无效条目，永不与任何条目同路径。
     #[must_use]
-    pub fn same_key(&self, other: &Self) -> bool {
+    pub fn same_path(&self, other: &Self) -> bool {
         !self.path.is_empty()
             && !other.path.is_empty()
             && yeban_plugin_host::plugin_path_key(&self.path, cfg!(windows))
                 == yeban_plugin_host::plugin_path_key(&other.path, cfg!(windows))
-            && self.class_id.eq_ignore_ascii_case(&other.class_id)
+    }
+
+    /// 两个条目的身份是否相同：同模块路径（[`Self::same_path`]）且
+    /// 类标识大小写不敏感。
+    #[must_use]
+    pub fn same_key(&self, other: &Self) -> bool {
+        self.same_path(other) && self.class_id.eq_ignore_ascii_case(&other.class_id)
     }
 }
 
@@ -942,7 +966,7 @@ pub fn load_from(path: &std::path::Path) -> Settings {
             .get("github_proxy")
             .and_then(serde_json::Value::as_bool),
         ignored_missing_sounds_projects: parse_ignored_missing_sounds_projects(&value),
-        plugin_status: parse_plugin_status(&value),
+        plugin_status: parse_plugin_status(&value, path),
         input_latency_ms: parse_input_latency_ms(&value),
         audio_buffer_size: parse_audio_buffer_size(&value),
         audio_sample_rate: parse_audio_sample_rate(&value, path),
@@ -1058,7 +1082,9 @@ fn parse_ignored_missing_sounds_projects(root: &serde_json::Value) -> Vec<String
 }
 
 /// 解析插件禁用表（T-FIX-2002209）。逐项容错：路径为空 / 类型不对的条目丢弃；
-fn parse_plugin_status(root: &serde_json::Value) -> Vec<PluginStatusEntry> {
+/// 超过上限的条目在装载时截断，但必须响亮告警并点名截断条数
+/// （T-FIX-2019855），不得静默丢弃。
+fn parse_plugin_status(root: &serde_json::Value, path: &std::path::Path) -> Vec<PluginStatusEntry> {
     let mut out: Vec<PluginStatusEntry> = Vec::new();
     let items = some_or_return!(
         root.get("plugin_status")
@@ -1113,9 +1139,17 @@ fn parse_plugin_status(root: &serde_json::Value) -> Vec<PluginStatusEntry> {
             continue;
         }
         out.push(entry);
-        if out.len() == PLUGIN_STATUS_MAX {
-            break;
-        }
+    }
+    if out.len() > PLUGIN_STATUS_MAX {
+        let dropped = out.len() - PLUGIN_STATUS_MAX;
+        out.truncate(PLUGIN_STATUS_MAX);
+        let warning = SettingsWarning::TruncatedPluginStatus {
+            path: path.to_path_buf(),
+            kept: PLUGIN_STATUS_MAX,
+            dropped,
+        };
+        eprintln!("[yeban-app] {}", warning.message_in(Language::ZhCn));
+        record_warning(warning);
     }
     out
 }
@@ -1777,7 +1811,9 @@ pub(crate) fn apply_plugin_status(
         return;
     }
     if entry.class_id.is_empty() {
-        list.retain(|existing| existing.path != entry.path);
+        // 模块级禁用清同路径全部类级条目：路径按身份键比较（分隔符与
+        // Windows 大小写多写法同键），不得逐字比较漏清（T-FIX-2019855）。
+        list.retain(|existing| !existing.same_path(entry));
     } else {
         list.retain(|existing| !existing.same_key(entry));
     }
@@ -2518,6 +2554,96 @@ mod tests {
         assert!(!empty.same_key(&PluginStatusEntry::default()));
     }
 
+    /// T-FIX-2019855 判据：模块级禁用写入清同路径全部类级条目时按路径
+    /// 身份键比较——分隔符多写法（及 Windows 大小写多写法）的旧类级
+    /// 条目必须被清掉，不得逐字比较漏清；异路径条目不受影响。
+    #[test]
+    fn module_level_disable_clears_class_entries_across_path_spellings() {
+        let class_entry = |path: &str, class_id: &str| PluginStatusEntry {
+            path: path.to_owned(),
+            class_id: class_id.to_owned(),
+            disabled: true,
+            ..PluginStatusEntry::default()
+        };
+        let mut list = vec![
+            class_entry(r"C:\VST3\Synth.vst3", "AAAA"),
+            class_entry("C:/VST3//Synth.vst3/", "BBBB"),
+            class_entry(r"C:\VST3\Other.vst3", "CCCC"),
+        ];
+        #[cfg(windows)]
+        list.push(class_entry(r"c:\vst3\synth.vst3", "DDDD"));
+        let module_entry = PluginStatusEntry {
+            path: "C:/VST3/Synth.vst3".to_owned(),
+            class_id: String::new(),
+            disabled: true,
+            ..PluginStatusEntry::default()
+        };
+        apply_plugin_status(&mut list, &module_entry, true);
+        assert_eq!(
+            list.len(),
+            2,
+            "同路径类级条目全清，只剩异路径条目与模块级条目：{list:?}"
+        );
+        assert!(
+            list.iter().any(|entry| entry.class_id == "CCCC"),
+            "异路径类级条目不得被清：{list:?}"
+        );
+        assert!(
+            list.iter()
+                .any(|entry| entry.class_id.is_empty() && entry.same_path(&module_entry)),
+            "模块级条目本身须在表内：{list:?}"
+        );
+    }
+
+    /// T-FIX-2019855 判据：手改 settings 使禁用表超上限时，装载截断
+    /// 必须响亮告警并点名截断条数（进待发警告台账）；恰好上限不告警。
+    #[test]
+    fn plugin_status_load_truncation_is_loud() {
+        let write_status = |tag: &str, count: usize| {
+            let path = temp_settings_path(tag);
+            let entries: Vec<serde_json::Value> = (0..count)
+                .map(|index| {
+                    serde_json::json!({
+                        "path": format!(r"C:\VST3\P{index}.vst3"),
+                        "class_id": "",
+                        "disabled": true,
+                    })
+                })
+                .collect();
+            let root = serde_json::json!({ "plugin_status": entries });
+            std::fs::write(&path, root.to_string()).expect("写设置");
+            path
+        };
+        let over = write_status("plugin-status-truncated", PLUGIN_STATUS_MAX + 3);
+        let loaded = load_from(&over);
+        assert_eq!(loaded.plugin_status.len(), PLUGIN_STATUS_MAX);
+        let warnings = take_pending_warnings_for(&over);
+        assert_eq!(warnings.len(), 1, "截断只记一条警告：{warnings:?}");
+        assert_eq!(
+            warnings[0],
+            SettingsWarning::TruncatedPluginStatus {
+                path: over.clone(),
+                kept: PLUGIN_STATUS_MAX,
+                dropped: 3,
+            }
+        );
+        let message = warnings[0].message_in(Language::ZhCn);
+        assert!(
+            message.contains("截断丢弃 3 条"),
+            "警告须点名截断条数：{message}"
+        );
+        let _ = std::fs::remove_file(&over);
+
+        let exact = write_status("plugin-status-exact", PLUGIN_STATUS_MAX);
+        let loaded = load_from(&exact);
+        assert_eq!(loaded.plugin_status.len(), PLUGIN_STATUS_MAX);
+        assert!(
+            take_pending_warnings_for(&exact).is_empty(),
+            "恰好上限不得告警"
+        );
+        let _ = std::fs::remove_file(&exact);
+    }
+
     fn temp_settings_path(tag: &str) -> PathBuf {
         let stamp = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -2740,9 +2866,8 @@ mod tests {
                 | SettingsWarning::LockFailure { path, .. }
                 | SettingsWarning::UnsupportedAudioSampleRate { path, .. }
                 | SettingsWarning::UnknownKeys { path, .. }
-                | SettingsWarning::DroppedMidiLearnBindings { path, .. } => {
-                    path.as_path() == target
-                }
+                | SettingsWarning::DroppedMidiLearnBindings { path, .. }
+                | SettingsWarning::TruncatedPluginStatus { path, .. } => path.as_path() == target,
                 SettingsWarning::SaveFailure { .. } => false,
             };
             if belongs {

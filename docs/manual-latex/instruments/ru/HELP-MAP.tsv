@@ -43,6 +43,7 @@ chapter	section	anchor
 07	Работа с панелью	plugin-workflow
 07	ARA — не плагинный инструмент	plugin-ara-boundary
 07	Границы и риски	plugin-limits
+07	Обработка отказов зонда	plugin-probe-failure
 08	Девять параметров перед упражнениями	exercise-common-base
 08	Упражнение с пэдом	exercise-pad
 08	Упражнение с лидом	exercise-lead

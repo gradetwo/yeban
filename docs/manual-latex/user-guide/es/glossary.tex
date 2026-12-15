@@ -156,4 +156,6 @@
   \item[herramientas MCP] Punto de entrada MCP para agentes de IA; opera el mismo proyecto que la GUI, el TUI y la CLI. MCP 工具面.
   \item[solución de problemas (troubleshooting)] Capítulo que localiza fallos por la cadena de señal, los registros y los recibos de exportación. 故障排查.
   \item[paquete de diagnóstico (diagnostic bundle)] Conjunto empaquetado de registros y configuración para soporte; no es lo mismo que el diagnóstico de exportación. 诊断包.
+  \item[lista de plug-ins desactivados (plugin disable list)] Los plug-ins desactivados a mano en el ajuste \texttt{plugin\_status}, a nivel de módulo y de clase, con un máximo de 512 entradas; solo filtra la lista de escaneo y nunca afecta a los plug-ins ya vinculados en un proyecto.
+  \item[registro de fallos de plug-ins (plugin failure ledger)] El archivo \texttt{plugin-failures.json} actualizado en cada escaneo, que anota resultados de fallo y recuentos de cuelgues por clase; los fallos solo se registran y nunca desactivan ni bloquean un plug-in automáticamente.
 \end{description}

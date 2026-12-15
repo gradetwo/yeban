@@ -43,6 +43,7 @@ chapter	section	anchor
 07	Uso do painel	plugin-workflow
 07	ARA não é um instrumento plug-in	plugin-ara-boundary
 07	Limites e riscos	plugin-limits
+07	Tratamento de falhas da sonda	plugin-probe-failure
 08	Nove parâmetros antes dos exercícios	exercise-common-base
 08	Exercício de pad	exercise-pad
 08	Exercício de lead	exercise-lead

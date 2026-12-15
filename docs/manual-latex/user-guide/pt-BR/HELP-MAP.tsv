@@ -31,6 +31,8 @@ chapter	section	anchor
 03	Parâmetros de clip / matriz de disparo	clips-launch-matrix
 03	Arraste entre faixas e mudança de faixa	clips-cross-track
 03	Plug-in e ARA: verificação, carregamento e vinculação	plugins-ara-panel
+03	Lista de plug-ins desativados: dois níveis e limite	plugins-disable-table
+03	Registro de falhas de plug-ins	plugins-failure-ledger
 03	SFZ e biblioteca de samples	sfz-sample-library
 04	Abrir o Piano Roll / duas dimensões	roll-open-view
 04	Zoom e rolagem	roll-zoom-framing

@@ -45,6 +45,8 @@ MIDI 片段（里面是音符）与音频片段（里面是录音或导入的音
   给当前轨装一份 SFZ 音色。
 - 「轨道」菜单可以直接给当前轨插入三台常用效果：参量均衡 EQ、
   空间混响 Reverb、动态压缩 Compressor；EQ 与混响也能在设备机架里装，其它设备种类由 MCP 工具 `yeban_edit_notes` 的 `ops[].kind = "insertDevice"` 操作分支写入。
+- 插件扫描、禁用表（黑名单）与失败台账的登记源是九语手册 user-guide ch03
+  与 instruments ch07，本简版不重复登记。
 
 ## 摆放与编辑片段
 

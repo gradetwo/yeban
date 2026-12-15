@@ -31,6 +31,8 @@ chapter	section	anchor
 03	Параметры клипа / матрица запуска	clips-launch-matrix
 03	Перетаскивание между дорожками и смена дорожки	clips-cross-track
 03	Плагины и ARA: сканирование, загрузка, привязка	plugins-ara-panel
+03	Список отключённых плагинов: два уровня и предел	plugins-disable-table
+03	Журнал сбоев плагинов	plugins-failure-ledger
 03	SFZ и библиотека сэмплов	sfz-sample-library
 04	Открытие ролла / два измерения	roll-open-view
 04	Масштабирование и прокрутка	roll-zoom-framing
