@@ -12,6 +12,14 @@ export component ExportWavDialog inherits Rectangle {
     in-out property <bool> limiter: false;
     in-out property <bool> limiter-explicit-off: false;
     in-out property <string> measurement: "";
+    /// T-FIX-2019628 F6：高级分组（ADM 数据目录 / 测量）默认收起，切换条常驻可见。
+    /// 选 BW64 时自动展开 —— ADM 数据目录是必填项，不能藏在收起态里（能力不删减）。
+    in-out property <bool> advanced-open: false;
+    /// ADM 标签压成单行（y100, 16px，右侧让开 280px 的格式按钮带），输入 y120..144，
+    /// 展开时采样率/位深行再让 24px；
+    /// 收起时 ADM 行整行让出 20px。测量行同理让出 24px。
+    property <length> adm-row-shift: root.advanced-open ? 24px : -20px;
+    property <length> measurement-row-shift: root.advanced-open ? 0px : -24px;
     in-out property <bool> exporting: false;
     in-out property <int> progress: -1;
     property <bool> close-prompt: false;
@@ -114,6 +122,39 @@ export component ExportWavDialog inherits Rectangle {
                 font-size: Tokens.font-size-xl;
             }
 
+            export-wav-advanced-toggle := Rectangle {
+                x: parent.width - 228px;
+                y: Tokens.space-4 + 2px;
+                width: 172px;
+                height: 20px;
+                background: root.advanced-open
+                    ? Tokens.gold-deep
+                    : (Tokens.texture-physical ? Tokens.void-brush : Tokens.bg-void);
+                border-width: 1px;
+                border-color: root.advanced-open ? Tokens.gold : Tokens.line-strong;
+                border-radius: Tokens.radius-md;
+                accessible-role: button;
+                accessible-id: "export-wav-advanced-toggle";
+                accessible-label: @tr("高级：ADM 数据目录与测量");
+                accessible-checkable: true;
+                accessible-checked: root.advanced-open;
+                accessible-action-default => { root.advanced-open = !root.advanced-open; }
+                UiText {
+                    x: 0; y: 0; width: parent.width; height: parent.height;
+                    text: root.advanced-open ? @tr("高级 ▾ 收起") : @tr("高级 ▸ 展开");
+                    color: root.advanced-open ? Tokens.gold-bright : Tokens.ink-2;
+                    font-size: Tokens.font-size-xs;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                TouchArea {
+                    mouse-cursor: MouseCursor.pointer;
+                    width: parent.width;
+                    height: parent.height;
+                    clicked => { root.advanced-open = !root.advanced-open; }
+                }
+            }
+
             Rectangle {
                 x: parent.width - 36px;
                 y: Tokens.space-4;
@@ -165,9 +206,10 @@ export component ExportWavDialog inherits Rectangle {
 
             UiText {
                 x: Tokens.space-6;
-                y: 52px;
+                y: 46px;
                 width: parent.width - 48px;
-                height: 16px;
+                height: 24px;
+                wrap: word-wrap;
                 text: @tr("输出路径（空 = 宿主缺省）");
                 color: Tokens.ink-2;
                 font-size: Tokens.font-size-xs;
@@ -255,9 +297,12 @@ export component ExportWavDialog inherits Rectangle {
             UiText {
                 x: Tokens.space-6;
                 y: 100px;
-                width: parent.width - 48px - 156px;
+                visible: root.advanced-open;
+                // 右侧 5 个格式按钮占 280px（x: parent.width - 24px - 256px 起、每个 48px），
+                // 原 `- 48px - 156px` 让标签压到 BW64/FLAC 按钮底下（基线既有），这里让开。
+                width: parent.width - 48px - 280px;
                 height: 16px;
-                text: @tr("ADM 数据目录（WAV 留空；BW64 必填，格式由上方 WAV/BW64 按钮决定）");
+                text: @tr("ADM 数据目录（BW64 必填）");
                 color: Tokens.ink-2;
                 font-size: Tokens.font-size-xs;
             }
@@ -305,7 +350,8 @@ export component ExportWavDialog inherits Rectangle {
                 accessible-label: "BW64";
                 accessible-checkable: true;
                 accessible-checked: root.format == "bw64";
-                accessible-action-default => { root.format = "bw64"; }
+                accessible-action-default => { root.format = "bw64";
+                    root.advanced-open = true; }
                 UiText {
                     x: 0; y: 0; width: parent.width; height: parent.height;
                     text: "BW64";
@@ -315,7 +361,8 @@ export component ExportWavDialog inherits Rectangle {
                 }
                 TouchArea {
                     width: parent.width; height: parent.height;
-                    clicked => { root.format = "bw64"; }
+                    clicked => { root.format = "bw64";
+                    root.advanced-open = true; }
                 }
             }
             Rectangle {
@@ -435,6 +482,7 @@ export component ExportWavDialog inherits Rectangle {
             export-wav-adm-dir-input := ImeAwareTextInput {
                 x: Tokens.space-6;
                 y: 120px;
+                visible: root.advanced-open;
                 width: parent.width - 48px;
                 height: 24px;
                 text <=> root.adm-dir;
@@ -454,6 +502,7 @@ export component ExportWavDialog inherits Rectangle {
             FocusRing {
                 x: Tokens.space-6;
                 y: 120px;
+                visible: root.advanced-open;
                 width: parent.width - 48px;
                 height: 24px;
                 active: export-wav-adm-dir-input.has-focus;
@@ -461,7 +510,7 @@ export component ExportWavDialog inherits Rectangle {
 
             UiText {
                 x: Tokens.space-6;
-                y: 136px;
+                y: 136px + root.adm-row-shift;
                 width: 200px;
                 height: 20px;
                 text: @tr("采样率 Hz（auto = 跟随工程）");
@@ -472,7 +521,7 @@ export component ExportWavDialog inherits Rectangle {
 
             export-wav-sample-rate-input := Rectangle {
                 x: Tokens.space-6;
-                y: 156px;
+                y: 156px + root.adm-row-shift;
                 width: 200px;
                 height: 24px;
                 background: Tokens.texture-physical ? Tokens.raised-brush : Tokens.bg-raised;
@@ -536,7 +585,7 @@ export component ExportWavDialog inherits Rectangle {
 
             UiText {
                 x: Tokens.space-6 + 216px;
-                y: 136px;
+                y: 136px + root.adm-row-shift;
                 width: parent.width - 48px - 216px;
                 height: 16px;
                 text: @tr("位深（16 / 24 / 32f）");
@@ -546,7 +595,7 @@ export component ExportWavDialog inherits Rectangle {
 
             export-wav-bit-depth-input := Rectangle {
                 x: Tokens.space-6 + 216px;
-                y: 156px;
+                y: 156px + root.adm-row-shift;
                 width: parent.width - 48px - 216px;
                 height: 24px;
                 background: Tokens.texture-physical ? Tokens.raised-brush : Tokens.bg-raised;
@@ -1030,7 +1079,8 @@ export component ExportWavDialog inherits Rectangle {
 
             Rectangle {
                 x: Tokens.space-6;
-                y: 384px;
+                y: 384px + root.measurement-row-shift;
+                visible: root.advanced-open;
                 width: parent.width - 48px;
                 height: 16px;
                 clip: true;
@@ -1054,7 +1104,7 @@ export component ExportWavDialog inherits Rectangle {
 
             Rectangle {
                 x: Tokens.space-6;
-                y: 402px;
+                y: 402px + root.measurement-row-shift;
                 width: parent.width - 48px;
                 height: 16px;
                 clip: true;
@@ -1076,7 +1126,7 @@ export component ExportWavDialog inherits Rectangle {
 
             Rectangle {
                 x: Tokens.space-6;
-                y: 438px;
+                y: 438px + root.measurement-row-shift;
                 width: parent.width - 48px;
                 height: 48px;
                 clip: true;
@@ -1098,7 +1148,7 @@ export component ExportWavDialog inherits Rectangle {
 
             Rectangle {
                 x: Tokens.space-6;
-                y: 420px;
+                y: 420px + root.measurement-row-shift;
                 width: parent.width - 48px;
                 height: 16px;
                 clip: true;

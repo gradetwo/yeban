@@ -6498,3 +6498,20 @@ msgstr "No audio output · Playback silent"
 
 msgid "没有可用的音频输出设备 · 播放将静音；请插上音频设备或到「设置 → 音频」检查输出设备；编辑、渲染与导出不受影响"
 msgstr "No usable audio output device · Playback will be silent; plug in an audio device or check the output device in Settings → Audio; editing, rendering and export are unaffected"
+
+# --- export_wav_dialog.slint 高级分组（T-FIX-2019628）---
+
+msgid "高级：ADM 数据目录与测量"
+msgstr "Advanced: ADM data directory and measurement"
+
+msgid "高级 ▸ 展开"
+msgstr "Advanced ▸ expand"
+
+msgid "高级 ▾ 收起"
+msgstr "Advanced ▾ collapse"
+
+msgid "ADM 数据目录（BW64 必填，其他留空）"
+msgstr "ADM data folder (required for BW64, otherwise empty)"
+
+msgid "ADM 数据目录（BW64 必填）"
+msgstr "ADM data folder (required for BW64)"

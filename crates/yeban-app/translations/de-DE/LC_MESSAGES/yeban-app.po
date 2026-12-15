@@ -6497,3 +6497,20 @@ msgstr "Kein Ausgabegerät · Wiedergabe stumm"
 
 msgid "没有可用的音频输出设备 · 播放将静音；请插上音频设备或到「设置 → 音频」检查输出设备；编辑、渲染与导出不受影响"
 msgstr "Kein nutzbares Audioausgabegerät · Wiedergabe bleibt stumm; schließen Sie ein Audiogerät an oder prüfen Sie das Ausgabegerät unter Einstellungen → Audio; Bearbeiten, Rendern und Export sind nicht betroffen"
+
+# --- export_wav_dialog.slint 高级分组（T-FIX-2019628）---
+
+msgid "高级：ADM 数据目录与测量"
+msgstr "Erweitert: ADM-Datenverzeichnis und Messung"
+
+msgid "高级 ▸ 展开"
+msgstr "Erweitert ▸ aufklappen"
+
+msgid "高级 ▾ 收起"
+msgstr "Erweitert ▾ zuklappen"
+
+msgid "ADM 数据目录（BW64 必填，其他留空）"
+msgstr "ADM-Datenverzeichnis (für BW64 Pflicht, sonst leer)"
+
+msgid "ADM 数据目录（BW64 必填）"
+msgstr "ADM-Datenverzeichnis (für BW64 Pflicht)"

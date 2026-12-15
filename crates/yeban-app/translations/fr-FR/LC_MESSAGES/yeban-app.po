@@ -6497,3 +6497,20 @@ msgstr "Pas de sortie audio · Lecture muette"
 
 msgid "没有可用的音频输出设备 · 播放将静音；请插上音频设备或到「设置 → 音频」检查输出设备；编辑、渲染与导出不受影响"
 msgstr "Aucun périphérique de sortie audio utilisable · La lecture sera muette ; branchez un périphérique audio ou vérifiez le périphérique de sortie dans Réglages → Audio ; l'édition, le rendu et l'export ne sont pas affectés"
+
+# --- export_wav_dialog.slint 高级分组（T-FIX-2019628）---
+
+msgid "高级：ADM 数据目录与测量"
+msgstr "Avancé : répertoire de données ADM et mesure"
+
+msgid "高级 ▸ 展开"
+msgstr "Avancé ▸ déplier"
+
+msgid "高级 ▾ 收起"
+msgstr "Avancé ▾ replier"
+
+msgid "ADM 数据目录（BW64 必填，其他留空）"
+msgstr "Répertoire de données ADM (obligatoire pour BW64, sinon vide)"
+
+msgid "ADM 数据目录（BW64 必填）"
+msgstr "Répertoire de données ADM (obligatoire pour BW64)"
