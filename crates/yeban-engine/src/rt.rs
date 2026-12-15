@@ -2074,11 +2074,35 @@ fn process_lane_insert_chain(
             InsertStage::Gate => {
                 if share.armed_lane_gates.get(slot).copied().unwrap_or(false) {
                     let gate = &mut share.lane_gate_pool[slot];
-                    let (left, right) = (
-                        &mut share.lane_scratch[..frames],
-                        &mut share.lane_scratch_r[..frames],
-                    );
-                    gate.process_stereo(left, right);
+                    let key_filled = key.is_some_and(|(tap, _)| {
+                        tap < share.lane_key_tap_filled.len() && share.lane_key_tap_filled[tap]
+                    });
+                    if key_filled {
+                        let (tap, gain) = key.unwrap_or((0, 1.0));
+                        for frame in 0..frames {
+                            share.reverb_scratch[0][frame] =
+                                share.lane_key_taps_l[tap][frame] * gain;
+                            share.reverb_scratch[1][frame] =
+                                share.lane_key_taps_r[tap][frame] * gain;
+                        }
+                        let (key_l, key_r) = share.reverb_scratch.split_at_mut(1);
+                        let (left, right) = (
+                            &mut share.lane_scratch[..frames],
+                            &mut share.lane_scratch_r[..frames],
+                        );
+                        gate.process_stereo_with_key(
+                            left,
+                            right,
+                            &key_l[0][..frames],
+                            &key_r[0][..frames],
+                        );
+                    } else {
+                        let (left, right) = (
+                            &mut share.lane_scratch[..frames],
+                            &mut share.lane_scratch_r[..frames],
+                        );
+                        gate.process_stereo(left, right);
+                    }
                 }
             }
             InsertStage::Crusher => {

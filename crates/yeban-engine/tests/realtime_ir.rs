@@ -470,3 +470,75 @@ fn realtime_set_param_updates_studio_plugin_dsp_live() {
         "实时 SetParam 拉低 mb_low_thresh_db 后低频段应显著压缩，实际 {gr_after:?}"
     );
 }
+
+#[test]
+fn lane_group_key_armed_includes_multiband_comp_and_gate() {
+    use yeban_engine::snapshot::LaneGroupParams;
+    use yeban_model::LaneChainDef;
+
+    let mb_chain = LaneChainDef {
+        keys: vec![36],
+        name: "kick".to_owned(),
+        devices: vec![DeviceDefinition {
+            id: yeban_model::EntityId::new(),
+            name: "Multiband Comp".to_owned(),
+            kind: DeviceKind::InternalEffect,
+            bypassed: false,
+            params: vec![
+                ParameterValue {
+                    name: "mb_low_thresh_db".to_owned(),
+                    value: -24.0,
+                    unit: None,
+                },
+                ParameterValue {
+                    name: "mb_low_ratio".to_owned(),
+                    value: 6.0,
+                    unit: None,
+                },
+            ],
+            latency_samples: 0,
+            plugin: None,
+            ir_asset: None,
+        }],
+        pan: None,
+        gain_db: None,
+    };
+    let mb_group = LaneGroupParams::from_chain(&mb_chain, 48_000, 120.0);
+    assert!(
+        mb_group.key_armed(),
+        "挂有激活 MultibandComp 的泳道组必须标记 key_armed"
+    );
+
+    let gate_chain = LaneChainDef {
+        keys: vec![38],
+        name: "snare".to_owned(),
+        devices: vec![DeviceDefinition {
+            id: yeban_model::EntityId::new(),
+            name: "Noise Gate".to_owned(),
+            kind: DeviceKind::InternalEffect,
+            bypassed: false,
+            params: vec![
+                ParameterValue {
+                    name: "gate_mode".to_owned(),
+                    value: 2.0,
+                    unit: None,
+                },
+                ParameterValue {
+                    name: "gate_threshold_db".to_owned(),
+                    value: -24.0,
+                    unit: None,
+                },
+            ],
+            latency_samples: 0,
+            plugin: None,
+            ir_asset: None,
+        }],
+        pan: None,
+        gain_db: None,
+    };
+    let gate_group = LaneGroupParams::from_chain(&gate_chain, 48_000, 120.0);
+    assert!(
+        gate_group.key_armed(),
+        "挂有 NoiseGate/Ducker 的泳道组必须标记 key_armed"
+    );
+}

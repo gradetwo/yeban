@@ -2333,3 +2333,90 @@ fn vocal_rider_lookahead_ms_is_not_automatable_and_reports_residual() {
         None
     );
 }
+
+#[test]
+fn gate_ducker_external_sidechain_ducks_pad_in_offline_render() {
+    let key_id = node(301);
+    let pad_id = node(302);
+    let master_id = node(303);
+
+    let frames = 4800;
+    let key_mono = burst(120.0, frames, frames, 0.9);
+    let pad_mono = burst(440.0, frames, frames, 0.4);
+
+    let ducker = effect(&[
+        ("gate_mode", 2.0), // Ducker
+        ("gate_threshold_db", -24.0),
+        ("gate_range_db", -24.0),
+        ("gate_attack_s", 0.002),
+        ("gate_release_s", 0.05),
+    ]);
+
+    let mut tracks = BTreeMap::new();
+    tracks.insert(key_id, track(Vec::new()));
+    tracks.insert(pad_id, track(vec![ducker.clone()]));
+    tracks.insert(master_id, track(Vec::new()));
+    let armed = statically_compressing_nodes(&tracks);
+    assert!(
+        armed.contains(&pad_id),
+        "挂有 NoiseGate/Ducker 的轨道必须被 statically_compressing_nodes 识别为可受外部侧链"
+    );
+
+    let mut routing = graph(
+        &[key_id, pad_id, master_id],
+        &[
+            (key_id, pad_id, RoutingKind::Sidechain),
+            (key_id, master_id, RoutingKind::TrackToBus),
+            (pad_id, master_id, RoutingKind::TrackToBus),
+        ],
+    );
+    for edge in routing.edges.values_mut() {
+        if edge.source_node == key_id && edge.destination_node == master_id {
+            edge.gain_db = Some(-120.0);
+        }
+    }
+
+    let mut inserts = BTreeMap::new();
+    inserts.insert(pad_id, InsertChain::from_devices(&[ducker], SR, BPM));
+    let options = RenderOptions::l1(frames as u64, 2, SR, 0x355).with_threads(1);
+
+    let mut plan_sc = RenderPlan::compile_with_latencies_and_inserts(
+        &routing,
+        master_id,
+        options.clone(),
+        &BTreeMap::new(),
+        &inserts,
+    )
+    .expect("编译");
+    plan_sc.attach_key_armed_nodes(&armed);
+    assert!(
+        plan_sc.sidechain_skips().is_empty(),
+        "Gate 侧链边不应被跳过：{:?}",
+        plan_sc.sidechain_skips()
+    );
+    let mut srcs_sc: BTreeMap<EntityId, Box<dyn AudioSource>> = BTreeMap::new();
+    srcs_sc.insert(key_id, Box::new(BufferSource::new(key_mono)));
+    srcs_sc.insert(pad_id, Box::new(BufferSource::new(pad_mono.clone())));
+    let out_sc = plan_sc.execute(srcs_sc).expect("渲染");
+
+    let mut plan_dry = RenderPlan::compile_with_latencies_and_inserts(
+        &routing,
+        master_id,
+        options,
+        &BTreeMap::new(),
+        &inserts,
+    )
+    .expect("对照编译");
+    plan_dry.attach_key_armed_nodes(&armed);
+    let mut srcs_dry: BTreeMap<EntityId, Box<dyn AudioSource>> = BTreeMap::new();
+    srcs_dry.insert(key_id, Box::new(BufferSource::new(vec![0.0; frames])));
+    srcs_dry.insert(pad_id, Box::new(BufferSource::new(pad_mono)));
+    let out_dry = plan_dry.execute(srcs_dry).expect("对照渲染");
+
+    let rms_sc = rms(&out_sc.samples, 1024, frames);
+    let rms_dry = rms(&out_dry.samples, 1024, frames);
+    assert!(
+        rms_sc < rms_dry * 0.5,
+        "外部侧链键信号应显著触发 Gate Ducker 闪避：rms_sc={rms_sc}, rms_dry={rms_dry}"
+    );
+}

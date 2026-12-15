@@ -484,6 +484,7 @@ impl InsertChain {
             .iter()
             .any(|params| params.compressor_enabled)
             || self.multiband_comp.iter().any(|params| params.is_active())
+            || !self.gate.is_empty()
     }
 
     /// 投影出来的通道条参数（判据用：把"将要交给器件的那个数"变成可读的；按设备链顺序）。
@@ -723,6 +724,7 @@ pub fn statically_compressing_nodes(tracks: &BTreeMap<EntityId, TrackV3>) -> BTr
         .filter(|(_, track)| {
             strip_source_params(track).is_some_and(|params| params.compressor_enabled)
                 || multiband_comp_source_params(track).is_some_and(|params| params.is_active())
+                || gate_source_params(track).is_some()
         })
         .map(|(&id, _)| id)
         .collect()
@@ -1330,6 +1332,16 @@ pub fn amp_cab_source_slot(track: &TrackV3) -> Option<usize> {
             && device.kind == DeviceKind::InternalEffect
             && yeban_mix::amp_cab_of(device).is_some()
     })
+}
+
+/// 本轨噪声门 / 侧链闪避器来源参数（取首台未旁路内部效果）。
+#[must_use]
+pub fn gate_source_params(track: &TrackV3) -> Option<NoiseGateParams> {
+    track
+        .devices
+        .iter()
+        .filter(|device| !device.bypassed && device.kind == DeviceKind::InternalEffect)
+        .find_map(yeban_mix::gate_of)
 }
 
 /// 本轨三段多段压缩来源参数（供自动化恒等判定使用）。

@@ -1765,7 +1765,9 @@ pub fn modulation_of(device: &DeviceDefinition) -> Option<ModulationParams> {
 }
 
 /// 单台设备 → 噪声门参数（dsp `GateField`，snake / dotted 双认拼写，审计 544 I1）。
-fn gate_of(device: &DeviceDefinition) -> Option<NoiseGateParams> {
+/// 从单个内部设备参数中投影噪声门 / 侧链闪避器（`NoiseGateParams`）。
+#[must_use]
+pub fn gate_of(device: &DeviceDefinition) -> Option<NoiseGateParams> {
     let mut params = NoiseGateParams::default();
     let mut seen = false;
     for param in &device.params {
