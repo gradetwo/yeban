@@ -120,15 +120,3 @@ pub fn sha256_hex(bytes: &[u8]) -> String {
     }
     out
 }
-
-/// **R84 的文档契约形态**：按**描述**定位到那一行，再从**那一行**取 64 位十六进制摘要。
-#[allow(dead_code)]
-pub fn documented_digest(doc: &str, row_label: &str) -> Option<String> {
-    doc.lines()
-        .filter(|line| line.contains(row_label))
-        .find_map(|line| {
-            line.split('`')
-                .find(|cell| cell.len() == 64 && cell.bytes().all(|byte| byte.is_ascii_hexdigit()))
-                .map(str::to_string)
-        })
-}

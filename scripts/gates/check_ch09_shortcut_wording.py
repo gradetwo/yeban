@@ -24,6 +24,11 @@ What it checks:
   3. Toggle labels: the Rust strategy table, the two Slint menu titles and the nine
      chapters all name both directions; the one-way forms are banned.
   4. Invariants: the strategy table still has 86 rows.
+  5. Command palette: the `commands: [...]` array in `ui/modals.slint` is the source;
+     every chapter's `tab:ch09-palette` longtable must carry the same ids, in the same
+     order, with the same per-id category, and the chapter's stated total and
+     per-category counts must match the array. The total is read from the code, never
+     hard-coded here.
 
 Usage: python3 scripts/gates/check_ch09_shortcut_wording.py [--repo-root DIR]
 Exit 0 clean, 1 on any finding.
@@ -32,12 +37,14 @@ Exit 0 clean, 1 on any finding.
 from __future__ import annotations
 
 import argparse
+import re
 import sys
 from pathlib import Path
 
 MANUAL_REL = Path('docs/manual-latex/user-guide')
 CLI_REL = Path('crates/yeban-app/src/cli.rs')
 SLINT_RELS = (Path('crates/yeban-app/ui/modals.slint'), Path('crates/yeban-app/ui/app.slint'))
+SLINT_REL = Path('crates/yeban-app/ui/modals.slint')
 STRATEGY_ROWS = 86
 
 # Per language:
@@ -191,6 +198,105 @@ def blocks(text: str) -> list[str]:
     return [b for b in text.split('\n\n')]
 
 
+# --- Command palette: the Slint array is the source, the nine tables are the mirror ---
+PALETTE_ENTRY = re.compile(
+    r'\{\s*id:\s*"([^"]+)"\s*,\s*title:\s*@tr\("(?:[^"\\]|\\.)*"(?:\s*,\s*[^)]*)?\)\s*,'
+    r'\s*category:\s*"([^"]+)"\s*,\s*shortcut:'
+)
+PALETTE_ROW = re.compile(r'^\\texttt\{([^}]+)\} & .* & ([A-Za-z]+) & (.*) \\\\$', re.M)
+PALETTE_COUNT = re.compile(r'\b([A-Z][a-z]+) (\d+)\b')
+
+
+def palette_from_slint(root: Path) -> list[tuple[str, str]]:
+    """The single source: ordered (id, category) pairs straight out of modals.slint."""
+    slint = (root / SLINT_REL).read_text(encoding='utf-8')
+    start = slint.find('commands: [')
+    if start < 0:
+        raise SystemExit('FAIL: modals.slint: command palette array (`commands: [`) not found')
+    end = slint.find('\n    ];', start)
+    if end < 0:
+        raise SystemExit('FAIL: modals.slint: command palette array is not terminated by `];`')
+    rows = PALETTE_ENTRY.findall(slint[start:end])
+    if not rows:
+        raise SystemExit('FAIL: modals.slint: palette array parsed to 0 entries (pattern drifted)')
+    ids = [row[0] for row in rows]
+    if len(set(ids)) != len(ids):
+        raise SystemExit(f'FAIL: modals.slint: duplicate palette ids: {sorted(ids)}')
+    return rows
+
+
+def category_counts(rows) -> dict[str, int]:
+    counts: dict[str, int] = {}
+    for _, category in rows:
+        counts[category] = counts.get(category, 0) + 1
+    return counts
+
+
+def check_palette(lang: str, chapter: Path, rows: list[tuple[str, str]], findings: list[str]) -> None:
+    """Every chapter's tab:ch09-palette table must be exactly the Slint array, in order."""
+    if not chapter.is_file():
+        findings.append(f'{lang}: missing {chapter}')
+        return
+    text = chapter.read_text(encoding='utf-8')
+    label_at = text.find('\\label{tab:ch09-palette}')
+    if label_at < 0:
+        findings.append(f'{lang}: command-palette table (\\label{{tab:ch09-palette}}) is missing')
+        return
+    body_start = text.find('\\endhead', label_at)
+    body_end = text.find('\\bottomrule', body_start)
+    if body_start < 0 or body_end < 0:
+        findings.append(f'{lang}: palette table has no parsable body (\\endhead … \\bottomrule)')
+        return
+    table = PALETTE_ROW.findall(text[body_start:body_end])
+    if not table:
+        findings.append(f'{lang}: palette table parsed to 0 rows (row pattern drifted)')
+        return
+
+    code_ids = [pid for pid, _ in rows]
+    manual_ids = [mid for mid, _, _ in table]
+    missing = [pid for pid in code_ids if pid not in manual_ids]
+    extra = [mid for mid in manual_ids if mid not in code_ids]
+    if missing:
+        findings.append(f'{lang}: palette table is missing ids {missing}')
+    if extra:
+        findings.append(f'{lang}: palette table has ids the code does not ship {extra}')
+    if not missing and not extra and manual_ids != code_ids:
+        first = next(
+            (k for k, (a, b) in enumerate(zip(manual_ids, code_ids)) if a != b), 0
+        )
+        findings.append(
+            f'{lang}: palette table order differs from the Slint array at row {first + 1} '
+            f'(manual {manual_ids[first]!r} vs code {code_ids[first]!r})'
+        )
+    code_cat = dict(rows)
+    for mid, cat, _shortcut in table:
+        if mid in code_cat and code_cat[mid] != cat:
+            findings.append(
+                f'{lang}: {mid} is categorised {cat!r} in the table but {code_cat[mid]!r} in modals.slint'
+            )
+    if len(table) != len(code_ids):
+        findings.append(
+            f'{lang}: palette table lists {len(table)} rows but modals.slint ships {len(code_ids)}'
+        )
+
+    caption = text[text.rfind('\n', 0, label_at) + 1: label_at]
+    if str(len(code_ids)) not in caption:
+        findings.append(f'{lang}: palette caption must state {len(code_ids)} commands, reads {caption!r}')
+
+    # 分类计数写在正文里（分类徽标是英文原样，与 Slint 的 category 同名）
+    want = category_counts(rows)
+    lines = [ln for ln in text.splitlines() if 'File ' in ln and 'Help ' in ln]
+    if not lines:
+        findings.append(f'{lang}: palette prose with per-category counts not found')
+        return
+    line = max(lines, key=lambda ln: len(PALETTE_COUNT.findall(ln)))
+    got = {name: int(num) for name, num in PALETTE_COUNT.findall(line)}
+    if got != want:
+        findings.append(
+            f'{lang}: palette prose counts {got} disagree with modals.slint {want}'
+        )
+
+
 def check_language(lang: str, spec: dict, chapter: Path, findings: list[str]) -> None:
     if not chapter.is_file():
         findings.append(f'{lang}: missing {chapter}')
@@ -265,18 +371,23 @@ def main() -> int:
     root = Path(args.repo_root).resolve()
 
     findings: list[str] = []
+    palette = palette_from_slint(root)
     for lang, spec in LANGS.items():
-        check_language(lang, spec, root / MANUAL_REL / lang / 'chapters' / 'ch09-shortcuts.tex', findings)
+        chapter = root / MANUAL_REL / lang / 'chapters' / 'ch09-shortcuts.tex'
+        check_language(lang, spec, chapter, findings)
+        check_palette(lang, chapter, palette, findings)
     check_code(root, findings)
 
     if findings:
         for finding in findings:
             print(f'FAIL: {finding}')
         return 1
+    counts = category_counts(palette)
     print(
         f'OK: {len(LANGS)} chapters carry one directional A/B sentence and one complete IME '
         f'sentence, toggle labels name both directions in cli.rs + {len(SLINT_RELS)} slint files, '
-        f'{STRATEGY_ROWS} strategy rows intact'
+        f'{STRATEGY_ROWS} strategy rows intact, command palette {len(palette)} rows '
+        f'({", ".join(f"{k} {v}" for k, v in counts.items())}) mirrored id-for-id in all nine chapters'
     )
     return 0
 

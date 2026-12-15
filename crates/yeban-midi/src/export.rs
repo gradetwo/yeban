@@ -78,6 +78,8 @@ pub fn cc_channel_conflict_report(tracks: &[MidiExportTrack]) -> usize {
         .count()
 }
 
+/// 通道复用报告：返回 `(被多条轨共用的通道数, 单通道最多承载的轨数)`，
+/// 供导出面如实提示通道挤压。
 #[must_use]
 pub fn channel_reuse_report(tracks: &[MidiExportTrack]) -> (usize, usize) {
     let mut per_channel = [0usize; 256];

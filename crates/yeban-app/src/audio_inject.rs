@@ -305,6 +305,7 @@ impl AudioPcmCache {
 
     /// 装上对齐拉伸后的替代 PCM（声乐导入管线在 Pre-Insert 阶段调用）。
     #[allow(dead_code)]
+    // ADR-0067 §6：Phase 1 只落这个钩子，声乐导入管线在 Pre-Insert 阶段调用它是登记在 §尾声的后续接线（T-FIX-2019675 复核：读路径 lookup/cached_lookup/probe 已接、判据见本文件 tests）
     pub(crate) fn set_warped(
         &mut self,
         hash: AssetHash,
@@ -333,12 +334,14 @@ impl AudioPcmCache {
 
     /// 清掉全部 warped 覆盖（下一次 `lookup` 回到原素材）。
     #[allow(dead_code)]
+    // ADR-0067 §6：Phase 1 只落这个钩子，声乐导入管线在 Pre-Insert 阶段调用它是登记在 §尾声的后续接线（T-FIX-2019675 复核：读路径 lookup/cached_lookup/probe 已接、判据见本文件 tests）
     pub(crate) fn clear_warped(&mut self) {
         self.warped.clear();
     }
 
     /// 当前 warped 覆盖条数（可观测性：覆盖是显式状态，不许静默存在）。
     #[allow(dead_code)]
+    // ADR-0067 §6：Phase 1 只落这个钩子，声乐导入管线在 Pre-Insert 阶段调用它是登记在 §尾声的后续接线（T-FIX-2019675 复核：读路径 lookup/cached_lookup/probe 已接、判据见本文件 tests）
     pub(crate) fn warped_count(&self) -> usize {
         self.warped.len()
     }
@@ -601,4 +604,101 @@ fn resampled_frames(
         .saturating_mul(u128::from(target_rate))
         .div_ceil(u128::from(source_rate));
     usize::try_from(ideal).map_err(|_| format!("重采样输出帧数溢出：{ideal} 帧"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn pcm(channels: u16, rate: u32, frames: usize) -> AudioPcm {
+        let samples: Vec<f32> = (0..frames * usize::from(channels))
+            .map(|i| (i % 7) as f32 / 8.0)
+            .collect();
+        AudioPcm::new(Arc::from(samples), channels, rate).expect("夹具 PCM 形状合法")
+    }
+
+    fn hash(tag: u8) -> AssetHash {
+        AssetHash::of_bytes(&[tag; 8])
+    }
+
+    /// **ADR-0067 §6 判据（覆盖优先）**：装了 warped 覆盖后，`lookup` 直接返回 warped 的 PCM，
+    /// 不去要原素材字节、也不解码（`fetches`/`decodes` 都不涨）。
+    #[test]
+    fn warped_override_serves_the_warped_pcm_without_decoding() {
+        let mut cache = AudioPcmCache::default();
+        let key = hash(1);
+        let warped = pcm(1, 48_000, 16);
+        let warped_samples = warped.samples().to_vec();
+        cache
+            .set_warped(key.clone(), warped, 44_100, 16)
+            .expect("单声道 warped 覆盖可装");
+        assert_eq!(cache.warped_count(), 1);
+
+        let served = cache
+            .lookup(&key, None, 48_000)
+            .expect("有覆盖时不需要资产字节来源");
+        assert!(served.from_cache, "覆盖必须走缓存路");
+        assert_eq!(
+            served.pcm.samples(),
+            warped_samples.as_slice(),
+            "逐样本同一份"
+        );
+        assert_eq!(served.source_sample_rate, 44_100);
+        assert_eq!(served.source_frames, 16);
+        assert!(served.resampled, "源率 44.1k ≠ 快照率 48k ⇒ 标记已重采样");
+        let readings = cache.readings();
+        assert_eq!(readings.fetches, 0, "命中覆盖就不该向资产池要字节");
+        assert_eq!(readings.decodes, 0, "命中覆盖就不该解码");
+    }
+
+    /// **判据（清掉回归）**：`clear_warped` 之后同一次 `lookup` 回到原素材那条路
+    /// （没有字节来源 ⇒ 逐字报"没接上资产字节来源"，而不是继续吐 warped 的样本）。
+    #[test]
+    fn clearing_warped_returns_to_the_original_asset() {
+        let mut cache = AudioPcmCache::default();
+        let key = hash(2);
+        cache
+            .set_warped(key.clone(), pcm(2, 48_000, 8), 48_000, 8)
+            .expect("立体声 warped 覆盖可装");
+        assert_eq!(cache.probe(&key, 48_000), CacheProbe::Ready);
+
+        cache.clear_warped();
+        assert_eq!(cache.warped_count(), 0);
+        assert_eq!(cache.probe(&key, 48_000), CacheProbe::Missing);
+        let error = match cache.lookup(&key, None, 48_000) {
+            Ok(_) => panic!("覆盖清掉后必须回到解码路"),
+            Err(reason) => reason,
+        };
+        assert!(error.contains("资产字节来源"), "逐字原因: {error}");
+    }
+
+    /// **判据（率不符现转、不污染存储条目）**：目标率 ≠ warped 率时现转一份返回，
+    /// 但缓存里存的仍是原 warped 条目 —— 再按原率查回来的仍是原样本。
+    #[test]
+    fn rate_mismatch_converts_on_the_fly_without_rewriting_the_entry() {
+        let mut cache = AudioPcmCache::default();
+        let key = hash(3);
+        let warped = pcm(1, 44_100, 441);
+        let warped_samples = warped.samples().to_vec();
+        cache
+            .set_warped(key.clone(), warped, 44_100, 441)
+            .expect("warped 覆盖可装");
+
+        let converted = cache
+            .lookup(&key, None, 48_000)
+            .expect("异率要现转而不是丢");
+        assert_eq!(converted.pcm.sample_rate(), 48_000, "返回的是目标率那份");
+        assert!(converted.resampled);
+        assert_eq!(cache.readings().resamples, 1, "现转记一次重采样");
+        assert_eq!(cache.warped_count(), 1, "存储条目不许被现转结果改写");
+
+        let back = cache.lookup(&key, None, 44_100).expect("原率仍可命中");
+        assert_eq!(back.pcm.sample_rate(), 44_100);
+        assert_eq!(
+            back.pcm.samples(),
+            warped_samples.as_slice(),
+            "存储条目仍是原样本"
+        );
+        assert!(!back.resampled);
+    }
 }

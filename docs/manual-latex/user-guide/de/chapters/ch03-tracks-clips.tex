@@ -500,7 +500,7 @@ Fehler werden nur im Protokoll vermerkt; sie deaktivieren oder sperren ein Plug-
 
 Deaktivieren hat zwei Stufen (Klassenebene/Modulebene) mit einer
 Obergrenze von 512 Einträgen; sowohl Deaktivieren als auch Aktivieren lösen einen erneuten
-Scan aus, und Plugins, die beim Scannen fehlschlagen, erscheinen als rote Zeilen „Fehlgeschlagen“ und stehen nicht wegen des Protokolls obenan. Die genaue Prüfreihenfolge und die Felder des Fehlerprotokolls (\texttt{plugin-failures.json}) stehen im Instrumente-Handbuch, Kapitel~7.
+Scan aus, und Plugins, die beim Scannen fehlschlagen, erscheinen als rote Zeilen „Fehlgeschlagen“ mit Fehlerursache und stehen fest oben in der Liste — die Sortierung stammt aus dem Scanergebnis selbst; das Protokoll ordnet die Liste nicht, es hält nur Fehlerzahl und letztes Ergebnis fest. Die genaue Prüfreihenfolge und die Felder des Fehlerprotokolls (\texttt{plugin-failures.json}) stehen im Instrumente-Handbuch, Kapitel~7.
 
 \textbf{Ladbare Wurzeln}: Der ladbare Bereich für VST3 sind die Plattform-Standardwurzeln plus die Wurzeln in der
 Umgebungsvariable \texttt{YEBAN\_VST3\_PATHS}; die „Zusätzlichen Scan-Verzeichnisse“ des Panels betreffen nur das Scannen,
@@ -515,7 +515,7 @@ Läuft noch ein Scan, wird der zweite Klick abgelehnt mit „Scan noch nicht bee
 „Fehlgeschlagen“ oder „Deaktiviert“ wird abgelehnt; die rote Zeile schreibt
 „Plug-in nicht verfügbar, Laden abgelehnt: …“, und kein anderes Plugin springt
 ein. Beim Öffnen eines Projekts gibt es keinen Hinweis auf fehlende Plugins —
-das fällt erst auf, wenn Sie auf dieser Spur tatsächlich laden. Fehler werden in das Plugin-Fehlerprotokoll eingetragen (\texttt{plugin-failures.json}, im selben Verzeichnis wie \texttt{settings.json}); ein Scan liest das Protokoll nur, um Fehlerzahl und letztes Ergebnis zu aktualisieren; das Protokoll ordnet die Liste nicht, fehlgeschlagene Zeilen stehen daher nicht seinetwegen oben.
+das fällt erst auf, wenn Sie auf dieser Spur tatsächlich laden. Fehler werden in das Plugin-Fehlerprotokoll eingetragen (\texttt{plugin-failures.json}, im selben Verzeichnis wie \texttt{settings.json}); ein Scan liest das Protokoll nur, um Fehlerzahl und letztes Ergebnis zu aktualisieren; das Protokoll ordnet die Liste nicht: fehlgeschlagene Zeilen stehen wegen des Scanergebnisses oben, nicht wegen des Protokolls.
 
 Drei weitere Regeln gelten für das Plugin-Hosting in Offline-Renders. Effekte werden nicht
 „nur der erste``: jeder nicht umgangene externe Effekt mit Plugin-Bindung läuft in der

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# 入口（T-FIX-2019670 登记）：被 source 引用，不是独立入口：scripts/dev/play-sample.sh:33、play-sample-gui.sh:37。CI：不适用（运行期取样辅助）。
 # 夜半「听音路径」的共用实现 —— 任务单 `#207`。
 #
 # 本文件被两条入口 source:

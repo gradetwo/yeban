@@ -1,6 +1,7 @@
 //! 插入链投影的**唯一实现**（`T-FIX-1546`）。
 
 #![forbid(unsafe_code)]
+#![deny(missing_docs)]
 
 use yeban_model::{DeviceDefinition, DeviceKind};
 
@@ -317,26 +318,32 @@ pub struct ConvolutionPlan {
 }
 
 impl ConvolutionPlan {
+    /// 卷积混响的标量参数（mix/decay 等，构造时已定版）。
     #[must_use]
     pub const fn params(&self) -> ConvolutionReverbParams {
         self.params
     }
+    /// 左声道冲激响应（`ir_r` 为 `None` 时即单声道 IR），长度 = [`Self::ir_frames`]。
     #[must_use]
     pub fn ir(&self) -> &[f32] {
         &self.ir
     }
+    /// 右声道冲激响应：仅立体声计划有，长度与左声道同为 [`Self::ir_frames`]。
     #[must_use]
     pub fn ir_r(&self) -> Option<&[f32]> {
         self.ir_r.as_deref()
     }
+    /// 与 IR 同长的全零缓冲，供执行器喂入冲刷卷积尾音，免运行期分配。
     #[must_use]
     pub fn silence(&self) -> &[f32] {
         &self.silence
     }
+    /// IR 内容指纹（立体声含右声道），供执行器判断计划是否需重装。
     #[must_use]
     pub const fn ir_hash(&self) -> u64 {
         self.ir_hash
     }
+    /// IR 帧数：左声道长度，右声道与 `silence` 与之等长。
     #[must_use]
     pub fn ir_frames(&self) -> usize {
         self.ir.len()
@@ -347,19 +354,33 @@ impl ConvolutionPlan {
 /// 插入链执行阶段枚举：用于把设备链的声明顺序透传给离线 (`yeban-render`) 与实时 (`yeban-engine`) 执行器。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum InsertStage {
+    /// 采样延迟（对齐）阶段。
     SampleDelay,
+    /// 噪声发生阶段。
     Noise,
+    /// 噪声门阶段。
     Gate,
+    /// 通道条（EQ/增益/声相）阶段。
     Strip,
+    /// 调制阶段。
     Modulation,
+    /// 瞬态整形阶段。
     Transient,
+    /// 磁带饱和阶段。
     Tape,
+    /// 位深/采样率压碎阶段。
     Crusher,
+    /// 梳状滤波阶段。
     Comb,
+    /// 削波阶段。
     Clipper,
+    /// 算法混响阶段。
     Reverb,
+    /// 卷积混响阶段。
     Convolution,
+    /// 延迟阶段。
     Delay,
+    /// 限制器阶段（链尾）。
     Limiter,
 }
 
@@ -395,21 +416,37 @@ fn finalize_stage_order(mut order: [InsertStage; 14], mut len: usize) -> [Insert
     order
 }
 
+/// 一条设备链投影出的全部器件参数（构造期、纯数据）：每类器件一列，
+/// 执行顺序见 `stage_order`。
 #[derive(Clone, Debug, PartialEq)]
 pub struct InsertProjection {
+    /// 通道条（EQ/增益/声相）参数列。
     pub strip: Vec<ChannelStripParams>,
+    /// 磁带饱和参数列。
     pub saturation: Vec<TapeParams>,
+    /// 算法混响参数列。
     pub reverb: Vec<ReverbParams>,
+    /// 卷积混响计划列（含已就绪 IR）。
     pub convolution: Vec<ConvolutionPlan>,
+    /// 延迟参数列。
     pub delay: Vec<DelayParams>,
+    /// 采样延迟（对齐）参数列。
     pub sample_delay: Vec<SampleDelayParams>,
+    /// 限制器参数列。
     pub limiter: Vec<LimiterParams>,
+    /// 削波器参数列。
     pub clipper: Vec<ClipperParams>,
+    /// 噪声门参数列。
     pub gate: Vec<NoiseGateParams>,
+    /// 瞬态整形参数列。
     pub transient: Vec<TransientParams>,
+    /// 位深/采样率压碎参数列。
     pub crusher: Vec<CrushParams>,
+    /// 梳状滤波参数列。
     pub comb: Vec<CombParams>,
+    /// 噪声发生参数列。
     pub noise: Vec<NoiseParams>,
+    /// 调制（合唱/镶边等）参数列。
     pub modulation: Vec<ModulationParams>,
     /// 设备链实际执行顺序（按设备声明首次出现顺序排列，其余阶段按规范顺序补齐）。
     pub stage_order: [InsertStage; 14],

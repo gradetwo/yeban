@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# 入口（T-FIX-2019670 登记）：人工：python3 scripts/dev/check-demo-sfz-paths.py --demos <已展开的 demo 目录>（--demos 必填）。CI：不接线——CI 无 demo 产物。
 """Demo 容器的 sampler 路径守卫：每条路径必须**真的能解析**。
 
 判据（任务单 T-FIX-575）：

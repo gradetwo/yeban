@@ -15,20 +15,20 @@ pub const DRY_RUN_PARAM: &str = "dryRun";
 /// 每个工具都必须支持的"幂等重放"参数名。
 pub const IDEMPOTENCY_KEY_PARAM: &str = "idempotencyKey";
 
-/// 十个工具（`yeban_propose_section` / `yeban_edit_notes` / `yeban_set_macro` / `yeban_apply_preset` / `yeban_preset_bypass` / `yeban_move_track` / `yeban_auto_align_tracks` / `yeban_generate_drum_pattern` / `yeban_freeze_track` / `yeban_unfreeze_track`）
+/// 十个工具（`yeban_propose_section` / `yeban_edit_notes` / `yeban_set_macro` / `yeban_apply_preset` / `yeban_preset_bypass` / `yeban_move_track` / `yeban_auto_align_tracks` / `yeban_generate_drum_pattern` / `yeban_freeze_track` / `yeban_unfreeze_track` / `yeban_import_beats`）
 pub const INCLUDE_OPS_PARAM: &str = "includeOps";
 
 /// **成功回执**里的自述键：这次调用属于哪一种提交模型（`ADR-0032` **D1**）。
 pub const COMMIT_MODEL_KEY: &str = "commitModel";
 
 /// 工具集规模（规范表格的 10 个 + `ADR-0001` D45/D46 的扩展 + 插件扫描／装载 2 条 + ARA 4 条 + 伶人 SVS 2 条 + 原生预制 4 条 + 整曲总览 1 条 + OTCP 音高校正 3 条 + 移轨 1 条 + 快照对比 1 条 + 自动相位对齐 1 条 + 鼓机生成 1 条 + 异步母带渲染 2 条）。
-pub const TOOL_COUNT: usize = 56;
+pub const TOOL_COUNT: usize = 57;
 
 /// **规范表格**里的工具数（`MCP-TOOL-001..010`）。
 pub const DOCUMENTED_TOOL_COUNT: usize = 10;
 
 /// 扩展工具数（`MCP-TOOL-EXT-*`）：D45 的撤销入口 2 条 + D46 的三类能力 3 条
-pub const EXTENSION_TOOL_COUNT: usize = 46;
+pub const EXTENSION_TOOL_COUNT: usize = 47;
 
 /// 扩展工具的规范 ID 前缀。
 pub const EXTENSION_SPEC_ID_PREFIX: &str = "MCP-TOOL-EXT-";
@@ -81,6 +81,7 @@ pub const EXTENSION_NAMES: [&str; EXTENSION_TOOL_COUNT] = [
     "yeban_freeze_track",
     "yeban_unfreeze_track",
     "yeban_cleanup_unused_assets",
+    "yeban_import_beats",
 ];
 
 /// 规范 ID 前缀。
@@ -2014,7 +2015,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         params: &[enum_param(
             "kind",
             false,
-            "只看某一类提案; 合法值见本参数的 enum 数组 (来源 `domain::proposal::PROPOSAL_KINDS`, 与提案恢复白名单 / 清单筛选 / 生产者常量同一张表: section / notes / macro / plugin / preset / move_track / generate_drum_pattern / otcp-correct / freeze); 其余取值 ⇒ `INVALID_PARAMETER_RANGE` (⛔ 不静默返回全部)",
+            "只看某一类提案; 合法值见本参数的 enum 数组 (来源 `domain::proposal::PROPOSAL_KINDS`, 与提案恢复白名单 / 清单筛选 / 生产者常量同一张表: section / notes / macro / plugin / preset / move_track / generate_drum_pattern / otcp-correct / freeze / beat_import); 其余取值 ⇒ `INVALID_PARAMETER_RANGE` (⛔ 不静默返回全部)",
             proposal_kind_enum,
         )],
         errors: &[ErrorCode::InvalidParameterRange],
@@ -3152,7 +3153,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         spec_id: "MCP-TOOL-EXT-UNFREEZE-TRACK",
         name: "yeban_unfreeze_track",
         category: ToolCategory::Edit,
-        summary: "解冻一条轨，恢复实时渲染（`Op::SetTrackFrozen` 的 MCP 出口；冻结 S4）。`oldFrozen` 由服务端从当前工程读，调用方不传；对未冻结的轨解冻 ⇒ `CONFLICT` + `reason:\"notFrozen\"` + `hint:\"call yeban_freeze_track first\"`。落盘归一为 `frozen: None`（未冻结），工程字节回到默认形状。缺省建提案，`autoMerge:true` 可同次合并落工程。",
+        summary: "解冻一条轨，恢复实时渲染（`Op::SetTrackFrozen` 的 MCP 出口；冻结 S4）。`oldFrozen` 由服务端从当前工程读，调用方不传；对未冻结的轨解冻 ⇒ `CONFLICT` + `reason:\"notFrozen\"` + `hint` 点名先合并冻结提案（`yeban_merge_proposal`，或 `autoMerge:true` 重发 freeze）。落盘归一为 `frozen: None`（未冻结），工程字节回到默认形状。缺省建提案，`autoMerge:true` 可同次合并落工程。",
         scope: Scope::AppAdmin,
         side_effect: SideEffect::ProjectState,
         params: &[
@@ -3204,9 +3205,54 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         )],
         errors: &[ErrorCode::NoActiveProject, ErrorCode::Conflict],
     },
+    ToolSpec {
+        spec_id: "MCP-TOOL-EXT-IMPORT-BEATS",
+        name: "yeban_import_beats",
+        category: ToolCategory::Edit,
+        summary: "导入外部 beat 时间戳文件（.csv / beats.json）生成速度图提案（2019669）：单一速度写 bpm，变速写速度点，走既有提案机制；坏文件响亮报错，工程不动。",
+        scope: Scope::AppAdmin,
+        side_effect: SideEffect::ProjectState,
+        params: &[
+            bounded_param(
+                "path",
+                "string",
+                true,
+                "源 beat 文件磁盘路径（.csv 每行一个秒级时间戳，或 beats.json）",
+                None,
+                Some(1024),
+            ),
+            param(
+                INCLUDE_OPS_PARAM,
+                "boolean",
+                false,
+                "是否回传完整 op 载荷（审查用途），缺省 false",
+            ),
+            param(
+                "autoMerge",
+                "boolean",
+                false,
+                "缺省 false = 只建提案；true = 同次调用合并落工程",
+            ),
+            bounded_param(
+                "mergeCommitMessage",
+                "string",
+                false,
+                "`autoMerge:true` 时的合并提交信息",
+                None,
+                Some(2000),
+            ),
+        ],
+        errors: &[
+            ErrorCode::NoActiveProject,
+            ErrorCode::FileNotFound,
+            ErrorCode::IoError,
+            ErrorCode::InvalidParameterRange,
+            ErrorCode::Conflict,
+        ],
+    },
 ];
 
-/// 按名查找工具（`const` 数组上的线性查找；56 个元素，无需哈希表）。
+/// 按名查找工具（`const` 数组上的线性查找；57 个元素，无需哈希表）。
 #[must_use]
 pub fn tool(name: &str) -> Option<&'static ToolSpec> {
     TOOLS.iter().find(|spec| spec.name == name)

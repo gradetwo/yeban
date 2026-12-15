@@ -57,7 +57,7 @@ fn main() -> ExitCode {
                 }
             }
             Err(error) => {
-                eprintln!("yeban-app: {error}\n\n{}", cli::usage_text());
+                eprintln!("yeban-app: {error}\n\n{}", cli::usage_hint(&error));
                 ExitCode::from(error.exit_code())
             }
         };
@@ -92,7 +92,7 @@ fn main() -> ExitCode {
                 }
             }
             Err(error) => {
-                eprintln!("yeban-app: {error}\n\n{}", cli::usage_text());
+                eprintln!("yeban-app: {error}\n\n{}", cli::usage_hint(&error));
                 ExitCode::from(error.exit_code())
             }
         };
@@ -108,7 +108,7 @@ fn main() -> ExitCode {
                 }
             },
             Err(error) => {
-                eprintln!("yeban-app: {error}\n\n{}", cli::usage_text());
+                eprintln!("yeban-app: {error}\n\n{}", cli::usage_hint(&error));
                 ExitCode::from(error.exit_code())
             }
         };
@@ -125,7 +125,7 @@ fn main() -> ExitCode {
                 ExitCode::from(cli::EXIT_OK)
             }
             Err(error) => {
-                eprintln!("yeban-app: {error}\n\n{}", cli::usage_text());
+                eprintln!("yeban-app: {error}\n\n{}", cli::usage_hint(&error));
                 ExitCode::from(error.exit_code())
             }
         };
@@ -134,7 +134,7 @@ fn main() -> ExitCode {
     let mut options = match cli::parse(&args) {
         Ok(options) => options,
         Err(error) => {
-            eprintln!("yeban-app: {error}\n\n{}", cli::usage_text());
+            eprintln!("yeban-app: {error}\n\n{}", cli::usage_hint(&error));
             return ExitCode::from(error.exit_code());
         }
     };

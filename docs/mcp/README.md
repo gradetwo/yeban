@@ -12,7 +12,7 @@
 工具在哪种形态可用、被哪个 feature 门控，见
 [`docs/tool-availability.md`](../tool-availability.md)。
 
-## 注册表里的 56 个名字 = 52 个 `yeban_*` + 其余非前缀名
+## 注册表里的 57 个名字 = 53 个 `yeban_*` + 其余非前缀名
 
 `TOOL_COUNT` 以 `tools.rs` 的三个 `*_TOOL_COUNT` 常量现读为准（⛔ 别信手抄数字）。
 伶人 SVS 与整曲总览 / 快照对比用规格名（`synthesize_singing`、`svs_job`、
@@ -74,6 +74,7 @@
 | 50 | [`yeban_freeze_track`](tools/yeban_freeze_track.md) | `MCP-TOOL-EXT-FREEZE-TRACK` | `app:admin` | `project-state` | 冻结一条轨并走既有烘焙渲染旁路（`Op::SetTrackFrozen` 的 MCP 出口；冻结 S4）。`oldFrozen` 由服务端从当前工程读，调用方不传；重复冻结 ⇒ `CONFLICT` + `reason:"alreadyFrozen"` + `hint:"call yeban_unfreeze_track first"`。缺省建提案，`autoMerge:true` 可同次合并落工程；冻结后只接受混音（mute/solo、音量/声相/发送增益参数）、改名/颜色/文件夹/武装与解冻操作，内容编辑会被模型拒绝。 |
 | 51 | [`yeban_unfreeze_track`](tools/yeban_unfreeze_track.md) | `MCP-TOOL-EXT-UNFREEZE-TRACK` | `app:admin` | `project-state` | 解冻一条轨，恢复实时渲染（`Op::SetTrackFrozen` 的 MCP 出口；冻结 S4）。`oldFrozen` 由服务端从当前工程读，调用方不传；对未冻结的轨解冻 ⇒ `CONFLICT` + `reason:"notFrozen"` + `hint:"call yeban_freeze_track first"`。落盘归一为 `frozen: None`（未冻结），工程字节回到默认形状。缺省建提案，`autoMerge:true` 可同次合并落工程。 |
 | 52 | [`yeban_cleanup_unused_assets`](tools/yeban_cleanup_unused_assets.md) | `MCP-TOOL-EXT-CLEANUP-UNUSED-ASSETS` | `app:admin` | `project-state` | 未引用资产读数与清理（2016847）：池里有字节、但工程与可解析历史都不引用的资产清单（count/totalBytes/items[{hash,name,bytes,indexed}]，与 yeban_query_project 的 unreferencedAssets 同口径）。confirm 缺省 false 只列清单不删；confirm:true 提交 Op::RemoveAsset 移除索引并把池字节移出会话池（保存不再写出，引用资产不动），字节进会话 retired 暂存，撤销清理可恢复索引与字节。无未引用资产时 confirm:true 也是空操作 applied:false。 |
+| 53 | [`yeban_import_beats`](tools/yeban_import_beats.md) | `MCP-TOOL-EXT-IMPORT-BEATS` | `app:admin` | `project-state` | 导入外部 beat 时间戳文件（.csv / beats.json）生成速度图提案（2019669）：单一速度写 bpm，变速写速度点，走既有提案机制；坏文件响亮报错，工程不动。 |
 
 ## 非 `yeban_` 前缀的注册名
 

@@ -486,7 +486,7 @@ slint-build = { workspace = true, features = ["compat-1-18"] }
 # 品牌图标：把 resources/windows/yeban.ico 编进 exe 的 Win32 资源节
 # （任务栏/资源管理器/快捷方式 DefaultIcon 都读这一份，T-FIX-2019576）。
 [target.'cfg(windows)'.build-dependencies]
-winres = "0.1"
+winres.workspace = true
 
 # ---------------------------------------------------------------------------
 # 屏幕工作区读取（T-FIX-224，src/work_area.rs 的三个平台臂）

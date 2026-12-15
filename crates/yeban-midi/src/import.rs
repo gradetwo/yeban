@@ -560,6 +560,8 @@ pub struct ScalarAdoption {
 }
 
 impl ScalarAdoption {
+    /// 取走全部待发射操作（单点 `op` 在前、多点 `ops` 在后）；
+    /// 副作用：`op` 被 `take`、`ops` 被清空，再调返回空列。
     pub fn all_ops(&mut self) -> Vec<Op> {
         let mut list = Vec::new();
         if let Some(op) = self.op.take() {
@@ -2494,6 +2496,7 @@ fn is_placed_on_any_track(project: &YebanProjectV1, clip_id: EntityId) -> bool {
     })
 }
 
+/// 导入采纳判据。
 #[cfg(test)]
 pub mod tests {
     use super::*;
@@ -4531,6 +4534,7 @@ pub mod tests {
     }
 }
 
+/// 元数据（轨名/速度/拍号）采纳判据。
 #[cfg(test)]
 pub mod metadata_adoption_tests {
     use super::*;

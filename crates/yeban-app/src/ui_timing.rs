@@ -46,6 +46,13 @@ const MAX_OPERATIONS: usize = 64;
 const SUMMARY_INTERVAL: Duration = Duration::from_secs(1);
 const FLUSH_INTERVAL: Duration = Duration::from_millis(5);
 const AGGREGATE_WINDOW: usize = 4_096;
+/// `T-FIX-2019671`：日志单文件轮转阈值。采样默认开启且空转约 40 KB/s，
+/// 无上限时实测累计 17.68 GB 能把用户盘写满；8 MiB 约合空转 3 分钟多，
+/// 足够覆盖一次延迟诊断的近期窗口，轮转只是同目录 rename，开销可忽略。
+const LOG_ROTATE_BYTES: u64 = 8 * 1024 * 1024;
+/// `T-FIX-2019671`：保留的轮转归档数（`.1`..`.4`）。活跃文件加归档总上限
+/// 约 5 × 8 MiB = 40 MiB，量级 MB 级且有界。
+const LOG_MAX_ARCHIVES: u32 = 4;
 
 /// 一次长任务的分级。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1006,17 +1013,16 @@ fn flusher_loop(
     stop: &AtomicBool,
     session_header: String,
 ) {
-    let mut file = open_log(path);
-    if file.is_none() {
+    // T-FIX-2019671：带大小轮转的落盘 writer；打开时若既存文件已超阈值
+    // 先轮转再写会话头，存量巨型日志由此进入归档淘汰序列而非继续增长。
+    // T-FIX-2015988：会话头（会话 id、进程 id、启动墙钟）在每个新活跃
+    // 文件开头写一行，多进程追加写同一文件时仍能按会话切分。
+    let mut log = RotatingLog::open(path, session_header, LOG_ROTATE_BYTES, LOG_MAX_ARCHIVES);
+    if !log.is_open() {
         eprintln!(
             "[ui-timing] cannot open latency log {}; samples will only be aggregated in memory",
             path.display()
         );
-    }
-    // T-FIX-2015988：先写会话头（会话 id、进程 id、启动墙钟），多进程追加写同一文件时仍能按会话切分。
-    if let Some(file) = file.as_mut() {
-        let _ = writeln!(file, "{session_header}");
-        let _ = file.flush();
     }
     let mut aggregated: BTreeMap<u8, Vec<u64>> = BTreeMap::new();
     let mut last_summary = Instant::now();
@@ -1039,9 +1045,7 @@ fn flusher_loop(
                 defect,
                 detail: sample_detail(&sample, kind, global().frame_stride(), None),
             };
-            if let Some(file) = file.as_mut() {
-                let _ = writeln!(file, "{}", record.to_jsonl());
-            }
+            log.write_line(&record.to_jsonl());
             let bucket = aggregated.entry(sample.operation).or_default();
             bucket.push(sample.duration_us);
             if bucket.len() > AGGREGATE_WINDOW {
@@ -1051,9 +1055,10 @@ fn flusher_loop(
         }
         if last_summary.elapsed() >= SUMMARY_INTERVAL {
             last_summary = Instant::now();
-            if let Some(file) = file.as_mut() {
-                write_summaries(file, &aggregated);
-            }
+            // 多进程同写一文件时本进程计数看不到他人增长，每秒摘要时
+            // 以文件实际大小校准，轮转判定不被低估。
+            log.refresh_size();
+            write_summaries(&mut log, &aggregated);
         }
         if stop.load(Ordering::Acquire) {
             samples.clear();
@@ -1078,34 +1083,209 @@ fn flusher_loop(
                         Some("flush_on_exit"),
                     ),
                 };
-                if let Some(file) = file.as_mut() {
-                    let _ = writeln!(file, "{}", record.to_jsonl());
-                }
+                log.write_line(&record.to_jsonl());
             }
-            if let Some(file) = file.as_mut() {
-                write_summaries(file, &aggregated);
-                let _ = file.flush();
-            }
+            write_summaries(&mut log, &aggregated);
+            log.flush();
             return;
         }
         std::thread::sleep(FLUSH_INTERVAL);
     }
 }
 
-fn open_log(path: &std::path::Path) -> Option<std::fs::File> {
-    if let Some(parent) = path.parent()
-        && let Err(error) = std::fs::create_dir_all(parent)
-    {
-        eprintln!(
-            "[ui-timing] cannot create log directory {}: {error}",
-            parent.display()
-        );
-        return None;
-    }
-    OpenOptions::new().create(true).append(true).open(path).ok()
+// --- log rotation (T-FIX-2019671) ---
+/// 带大小轮转与总上限的 JSONL 落盘 writer（`T-FIX-2019671`）。
+///
+/// 活跃文件达到 `rotate_bytes` 后轮转：归档 `.1`..`.{max_archives}` 依次
+/// 后移、最旧的删除、活跃文件改名为 `.1`、新活跃文件以会话头开头，故
+/// 文件数与总字节恒有界（约 `(max_archives + 1) × rotate_bytes`，另加
+/// 单行溢出）。打开时既存文件已超阈值同样先轮转，存量巨型日志进入
+/// 归档淘汰序列。轮转或写入失败响亮告警（每类失败告警一次、成功后
+/// 复位）并继续追加当前文件，样本不因轮转失败被丢弃。
+struct RotatingLog {
+    path: PathBuf,
+    file: Option<std::fs::File>,
+    /// 活跃文件当前字节数（含打开前既存内容与他人进程的增长校准）。
+    size: u64,
+    rotate_bytes: u64,
+    max_archives: u32,
+    session_header: String,
+    rotate_warned: bool,
+    write_warned: bool,
 }
 
-fn write_summaries(file: &mut std::fs::File, aggregated: &BTreeMap<u8, Vec<u64>>) {
+impl RotatingLog {
+    fn open(
+        path: &std::path::Path,
+        session_header: String,
+        rotate_bytes: u64,
+        max_archives: u32,
+    ) -> Self {
+        let mut log = Self {
+            path: path.to_path_buf(),
+            file: None,
+            size: std::fs::metadata(path).map_or(0, |meta| meta.len()),
+            rotate_bytes: rotate_bytes.max(1),
+            max_archives,
+            session_header,
+            rotate_warned: false,
+            write_warned: false,
+        };
+        if log.size >= log.rotate_bytes
+            && let Err(error) = log.rotate_files()
+        {
+            eprintln!(
+                "[ui-timing] cannot rotate oversized latency log {}: {error}; appending to it",
+                log.path.display()
+            );
+            log.rotate_warned = true;
+        }
+        log.file = log.open_active();
+        if log.file.is_some() {
+            let header = log.session_header.clone();
+            log.write_line(&header);
+            log.flush();
+        }
+        log
+    }
+
+    fn is_open(&self) -> bool {
+        self.file.is_some()
+    }
+
+    fn open_active(&mut self) -> Option<std::fs::File> {
+        if let Some(parent) = self.path.parent()
+            && !parent.as_os_str().is_empty()
+            && let Err(error) = std::fs::create_dir_all(parent)
+        {
+            eprintln!(
+                "[ui-timing] cannot create log directory {}: {error}",
+                parent.display()
+            );
+            return None;
+        }
+        match OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&self.path)
+        {
+            Ok(file) => {
+                self.size = file.metadata().map_or(self.size, |meta| meta.len());
+                Some(file)
+            }
+            Err(error) => {
+                eprintln!(
+                    "[ui-timing] cannot open latency log {}: {error}",
+                    self.path.display()
+                );
+                None
+            }
+        }
+    }
+
+    /// 以文件实际大小校准计数（多进程同写时他人增长也计入轮转判定）。
+    fn refresh_size(&mut self) {
+        if let Ok(meta) = std::fs::metadata(&self.path) {
+            self.size = self.size.max(meta.len());
+        }
+    }
+
+    fn archive_path(&self, index: u32) -> PathBuf {
+        let mut name = self.path.as_os_str().to_owned();
+        name.push(format!(".{index}"));
+        PathBuf::from(name)
+    }
+
+    /// 归档后移并把活跃文件改名为 `.1`；缺失的归档跳过，其余错误上抛。
+    fn rotate_files(&mut self) -> std::io::Result<()> {
+        if self.max_archives == 0 {
+            std::fs::remove_file(&self.path)?;
+            self.size = 0;
+            return Ok(());
+        }
+        match std::fs::remove_file(self.archive_path(self.max_archives)) {
+            Ok(()) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error),
+        }
+        for index in (1..self.max_archives).rev() {
+            match std::fs::rename(self.archive_path(index), self.archive_path(index + 1)) {
+                Ok(()) => {}
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                Err(error) => return Err(error),
+            }
+        }
+        std::fs::rename(&self.path, self.archive_path(1))?;
+        self.size = 0;
+        Ok(())
+    }
+
+    /// 关闭活跃文件、轮转、重开并写会话头。失败时重开原文件继续追加，
+    /// 错误上抛给调用方告警；样本不丢。
+    fn try_rotate(&mut self) -> std::io::Result<()> {
+        self.flush();
+        self.file = None;
+        let result = self.rotate_files();
+        self.file = self.open_active();
+        if result.is_ok() && self.file.is_some() {
+            let header = self.session_header.clone();
+            self.write_line(&header);
+        }
+        result
+    }
+
+    fn write_line(&mut self, line: &str) {
+        if self.file.is_none() {
+            return;
+        }
+        if self.size >= self.rotate_bytes {
+            match self.try_rotate() {
+                Ok(()) => self.rotate_warned = false,
+                Err(error) => {
+                    if !self.rotate_warned {
+                        eprintln!(
+                            "[ui-timing] cannot rotate latency log {}: {error}; \
+                             continuing to append, samples are not dropped",
+                            self.path.display()
+                        );
+                        self.rotate_warned = true;
+                    }
+                    // 轮转持续失败时不要每行重试 rename 风暴：计数清零，
+                    // 待计数再达阈值或每秒 refresh_size 校准后重试，
+                    // 期间照常追加。
+                    self.size = 0;
+                }
+            }
+        }
+        let Some(file) = self.file.as_mut() else {
+            return;
+        };
+        match writeln!(file, "{line}") {
+            Ok(()) => {
+                self.size += line.len() as u64 + 1;
+                self.write_warned = false;
+            }
+            Err(error) => {
+                if !self.write_warned {
+                    eprintln!(
+                        "[ui-timing] cannot write latency log {}: {error}",
+                        self.path.display()
+                    );
+                    self.write_warned = true;
+                }
+            }
+        }
+    }
+
+    fn flush(&mut self) {
+        if let Some(file) = self.file.as_mut() {
+            let _ = file.flush();
+        }
+    }
+}
+// --- end log rotation (T-FIX-2019671) ---
+
+fn write_summaries(log: &mut RotatingLog, aggregated: &BTreeMap<u8, Vec<u64>>) {
     for (operation, samples) in aggregated {
         if samples.is_empty() {
             continue;
@@ -1123,7 +1303,7 @@ fn write_summaries(file: &mut std::fs::File, aggregated: &BTreeMap<u8, Vec<u64>>
             stats.over_jank,
             stats.over_defect,
         );
-        let _ = writeln!(file, "{line}");
+        log.write_line(&line);
     }
 }
 
@@ -1745,6 +1925,124 @@ mod ui_timing_tests {
                     && SampleKind::from_code(sample.kind) == Some(SampleKind::MainTask)),
             "dropping a TimingScope must record one main_task sample"
         );
+    }
+    fn rotation_test_dir(tag: &str) -> PathBuf {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|duration| duration.as_nanos())
+            .unwrap_or(0);
+        let dir = std::env::temp_dir().join(format!(
+            "yeban-ui-timing-rotation-{tag}-{}-{nanos}",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(&dir).expect("create rotation test dir");
+        dir
+    }
+
+    #[test]
+    fn log_rotation_bounds_file_count_and_total_bytes() {
+        // T-FIX-2019671：超限后文件数与总字节有界，活跃文件以会话头开头，
+        // 最新样本仍在活跃文件。
+        let dir = rotation_test_dir("cap");
+        let path = dir.join("ui-latency.log");
+        let header = "{\"schema\":\"yeban.ui.latency.session.v1\"}".to_owned();
+        let mut log = RotatingLog::open(&path, header.clone(), 1_024, 2);
+        assert!(log.is_open());
+        let line = "x".repeat(100);
+        for index in 0..200 {
+            log.write_line(&format!("{line}-{index}"));
+        }
+        log.flush();
+        drop(log);
+        let mut names: Vec<String> = std::fs::read_dir(&dir)
+            .expect("read rotation test dir")
+            .map(|entry| {
+                entry
+                    .expect("dir entry")
+                    .file_name()
+                    .to_string_lossy()
+                    .into_owned()
+            })
+            .collect();
+        names.sort();
+        assert_eq!(
+            names,
+            ["ui-latency.log", "ui-latency.log.1", "ui-latency.log.2"],
+            "file count must stay bounded at active + max_archives"
+        );
+        let total: u64 = names
+            .iter()
+            .map(|name| std::fs::metadata(dir.join(name)).expect("metadata").len())
+            .sum();
+        assert!(
+            total <= 3 * (1_024 + 128),
+            "total bytes {total} must stay bounded near (archives + 1) x rotate_bytes"
+        );
+        let active = std::fs::read_to_string(&path).expect("read active log");
+        assert!(
+            active.starts_with(&header),
+            "active file after rotation starts with the session header: {active}"
+        );
+        assert!(
+            active.contains("-199"),
+            "latest sample stays in the active file: {active}"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn oversized_existing_log_rotates_on_open() {
+        // T-FIX-2019671：存量超限文件打开时先轮转进 .1，不再继续增长。
+        let dir = rotation_test_dir("oversized");
+        let path = dir.join("ui-latency.log");
+        std::fs::write(&path, "y".repeat(5_000)).expect("seed oversized log");
+        let header = "{\"schema\":\"yeban.ui.latency.session.v1\"}".to_owned();
+        let mut log = RotatingLog::open(&path, header.clone(), 1_024, 2);
+        assert!(log.is_open());
+        log.write_line("fresh-sample");
+        log.flush();
+        drop(log);
+        let archive = std::fs::read_to_string(dir.join("ui-latency.log.1"))
+            .expect("oversized file rotated to .1");
+        assert_eq!(archive.len(), 5_000);
+        let active = std::fs::read_to_string(&path).expect("read active log");
+        assert!(active.starts_with(&header), "{active}");
+        assert!(active.contains("fresh-sample"), "{active}");
+        assert!(
+            active.len() < 1_024,
+            "active file restarts small: {}",
+            active.len()
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn rotation_failure_keeps_appending_samples() {
+        // T-FIX-2019671：轮转失败响亮告警（eprintln）且样本不丢——
+        // .1 被非空目录占住时 rename 必失败，写入仍落活跃文件。
+        let dir = rotation_test_dir("failure");
+        let path = dir.join("ui-latency.log");
+        let blocker = dir.join("ui-latency.log.1");
+        std::fs::create_dir_all(&blocker).expect("create blocker dir");
+        std::fs::write(blocker.join("occupant"), "x").expect("occupy blocker dir");
+        let header = "{\"schema\":\"yeban.ui.latency.session.v1\"}".to_owned();
+        let mut log = RotatingLog::open(&path, header, 256, 1);
+        assert!(log.is_open());
+        assert!(
+            log.try_rotate().is_err(),
+            "rotation onto a non-empty directory must fail loudly"
+        );
+        for index in 0..50 {
+            log.write_line(&format!("sample-{index}-{}", "z".repeat(64)));
+        }
+        log.flush();
+        drop(log);
+        let active = std::fs::read_to_string(&path).expect("read active log");
+        assert!(
+            active.contains("sample-49-"),
+            "samples keep appending after rotation failure: {active}"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
 

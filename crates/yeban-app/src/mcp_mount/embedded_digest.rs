@@ -43,10 +43,10 @@ const A2_DIGEST: &str = "896faecb4cb23de1737ef9fffef9d93abe7177878a30ed0bbb155b1
 const A2_PEAK_BITS: u32 = 0x3e7a_0000;
 
 /// ⭐ 夹具 B（纯 MIDI）目标值（`#268` / `ADR-0011`；2026-12-08 按 dsp perf 数值近似后实测重钉，MCP/CLI 一致且纯音频夹具未变）。
-const B_DIGEST: &str = "e2b27251d1fc558075cbefc93a6305cd40fb73a0c8b6adb74071b6b56e41353b";
+const B_DIGEST: &str = "a1758e908de051a225c9b24d4d1a0d75b12e57d21c381ce6567e7dbef1037980";
 
 /// ⭐ 夹具 C（混合）目标值（`#268`；2026-12-08 按 dsp perf 数值近似后实测重钉，MCP/CLI 一致且纯音频夹具未变）。
-const C_DIGEST: &str = "869af1547f969a21a3a4c645635859a36600b212717c9a68fdaa81fe0de4bd5d";
+const C_DIGEST: &str = "5dbd848ef293da06cb3bcaecd01aa656274f0079b35e4a7b08f730128cc5711a";
 
 /// 一次渲染的完整读数（MCP ＋ CLI 并排）。
 #[derive(Clone, Debug)]

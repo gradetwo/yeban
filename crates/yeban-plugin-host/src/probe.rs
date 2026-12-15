@@ -63,15 +63,22 @@ fn unesc(s: &str) -> String {
 }
 
 /// 在子进程内执行扫描探测，把结果写到 stdout（供父进程按协议解析）。
-pub fn run_probe_scan(path: &str) {
+///
+/// 返回 `false` 表示写了 `E` 行（模块加载或类表解析失败）。调用方据此给出非零退出码，
+/// 否则脚本只能靠解析 stdout 才知道失败（T-FIX-2019554 F-05）。
+#[must_use]
+pub fn run_probe_scan(path: &str) -> bool {
     let mut stdout = std::io::stdout().lock();
+    let mut ok = true;
     match crate::vst3::Vst3Module::load(path) {
         Err(error) => {
+            ok = false;
             let _ = writeln!(stdout, "E\t{}", esc(&error.to_string()));
         }
         Ok(module) => {
             match crate::vst3::inspect_loaded_module(&module) {
                 Err(error) => {
+                    ok = false;
                     let _ = writeln!(stdout, "E\t{}", esc(&error.to_string()));
                 }
                 Ok((vendor, classes)) => {
@@ -119,6 +126,7 @@ pub fn run_probe_scan(path: &str) {
         }
     }
     let _ = stdout.flush();
+    ok
 }
 
 /// 子进程扫描结果。

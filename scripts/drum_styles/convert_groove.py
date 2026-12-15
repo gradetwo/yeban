@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# 入口（T-FIX-2019670 登记）：一次性数据转换（2026-11-17 由 gradetwo/groove 生成鼓机预置），产物已入库；日常无入口，保留作溯源。CI：不接线。
 """Convert groove genre sequencer patterns into Yeban drum-machine style presets.
 
 Source & license

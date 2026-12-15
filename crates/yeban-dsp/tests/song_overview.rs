@@ -1771,7 +1771,7 @@ fn stereo_stft_preserves_antiphase_energy() {
     let frames = 48_000 * 4;
     let in_phase = sine_stereo(0.25, 1400.0, sr, frames);
     let mut anti_phase = in_phase.clone();
-    for pair in anti_phase.chunks_exact_mut(2) {
+    for pair in anti_phase.as_chunks_mut::<2>().0 {
         pair[1] = -pair[1];
     }
     let score = score_with(vec![note(0.0, 8.0, 60, 80, 0, false)]);
@@ -1828,7 +1828,7 @@ fn diagnostics_phase_cancellation_and_dc_offset() {
 
     // 2. Anti-phase stereo: triggers PhaseCancellation
     let mut anti = clean.clone();
-    for pair in anti.chunks_exact_mut(2) {
+    for pair in anti.as_chunks_mut::<2>().0 {
         pair[1] = -pair[1];
     }
     let ov_anti = analyze_song_overview(

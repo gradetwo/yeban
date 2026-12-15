@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# 入口（T-FIX-2019670 登记）：CI：已接线——.github/workflows/ci.yml checks 的「文档契约」步（T-FIX-2019670）。本机 rc=0。
 """T-FIX-2017720 regression: ch06 write-mode table/paragraph dedupe.
 
 Fails on the pre-fix tree (write-mode table present in all nine guides,

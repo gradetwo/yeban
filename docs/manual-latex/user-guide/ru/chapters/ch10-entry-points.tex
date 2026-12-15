@@ -177,7 +177,7 @@ MCP имеет две формы, разделяющие один реестр \
 
 \subsection{Не доверяйте переписанным вручную числам инструментов}
 
-Текущая сборка регистрирует \textbf{56} доменных инструментов MCP (10 документированных базовых инструментов + 46 инструментов расширения); для точного актуального списка и будущих добавлений всегда сверяйтесь с константами в \texttt{crates/yeban-mcp/src/tools.rs} и перечислением в \texttt{schemas/mcp-tools.schema.json}. Инструменты MCP \texttt{yeban\_scan\_plugins} и \texttt{yeban\_load\_plugin} жёстко отключены и немедленно возвращают фиксированный код ошибки \texttt{vst3GuiOnly} (см.\ раздел о плагинах в главе~\ref{ch:tracks-clips}).
+Текущая сборка регистрирует \textbf{57} доменных инструментов MCP (10 документированных базовых инструментов + 47 инструментов расширения); для точного актуального списка и будущих добавлений всегда сверяйтесь с константами в \texttt{crates/yeban-mcp/src/tools.rs} и перечислением в \texttt{schemas/mcp-tools.schema.json}. Инструменты MCP \texttt{yeban\_scan\_plugins} и \texttt{yeban\_load\_plugin} жёстко отключены и немедленно возвращают фиксированный код ошибки \texttt{vst3GuiOnly} (см.\ раздел о плагинах в главе~\ref{ch:tracks-clips}).
 
 Поверхность громкости MCP-рендеринга мастера зарегистрирована в главе~\ref{ch:export-sharing}: пиковая нормализация \texttt{normalize} (полная шкала, потолок истинного пика $0{,}0$ дБTP, сочетается с \texttt{targetLufs} и применяется раньше), совет по клиппингу \texttt{suggestedTrimDb}, LRA (\texttt{loudnessRangeLu}) и словарь вердикта \texttt{loudness.verdict} (\texttt{pass}/\texttt{fail}/\texttt{unmeasurable}/\texttt{noTarget}) с \texttt{loudness.gainBound} (\texttt{loudnessTarget}/\texttt{truePeakCeiling}/\texttt{nothingToDo}).
 
@@ -225,7 +225,7 @@ MCP имеет две формы, разделяющие один реестр \
 \texttt{TRACK\_NOT\_FOUND} & Дорожка не существует; проверьте id дорожки. \\
 \bottomrule
 \end{longtable}
-\subsection{Указатель 56 имён инструментов}
+\subsection{Указатель 57 имён инструментов}
 Таблица ниже сгенерирована скриптом из реестра \texttt{TOOLS} в \path{crates/yeban-mcp/src/tools.rs} (\texttt{tool\_names()}), в порядке реестра, имена приведены дословно; у четырёх инструментов с пометкой $^\dagger$ нет префикса \texttt{yeban\_} (\texttt{compare\_song\_snapshots}, \texttt{get\_song\_overview}, \texttt{svs\_job}, \texttt{synthesize\_singing}), и при вызове добавлять его нельзя. Команда генерации приведена в комментарии исходника над таблицей; для точного списка и будущих дополнений по-прежнему действует отсылка из предыдущего подраздела.
 
 \paragraph{Три переменные окружения клиента SVS} \texttt{YEBAN\_SVS\_URL} — адрес сервиса (по умолчанию \url{http://127.0.0.1:8000}, завершающая косая черта срезается); \texttt{YEBAN\_SVS\_API\_KEY} — единственный источник ключа API: это не параметр инструмента, не передавайте его в аргументах \texttt{svs\_job}, пустая строка считается отсутствием; \texttt{YEBAN\_SVS\_ALLOW\_INSECURE\_HTTP} пропускает незащищённый \texttt{http://} вне петли только при \texttt{1} или \texttt{true}, по умолчанию отказывает, а при разрешении ответ несёт предупреждение уровня конфигурации, которое вызывающий обязан передать дословно.
@@ -233,18 +233,18 @@ MCP имеет две формы, разделяющие один реестр \
 \paragraph{Три эксплуатационные переменные сервера MCP} \texttt{YEBAN\_MCP\_ROTATE\_TOKEN} при \texttt{1}, \texttt{true} или \texttt{yes} принудительно меняет токен перед запуском или выводом (тот же эффект, что у \texttt{--rotate-token}); \texttt{YEBAN\_MCP\_TOKEN\_TTL\_SECS} — предельное время повторного использования токена в секундах, после чего он меняется автоматически (ключ \texttt{--token-ttl-secs} важнее); \texttt{YEBAN\_MCP\_EXPORT\_ROOT}, если непуст, служит корнем песочницы экспорта: любой экспортируемый файл и каталог должны лежать внутри, а выход за пределы отклоняется, а не переписывается молча.
 % Tool-name index generated from crates/yeban-mcp/src/tools.rs TOOLS registry.
 % Regenerate/check: python3 -c \"import re;src=open('crates/yeban-mcp/src/tools.rs').read();print('\n'.join(n for s,n in re.findall(r'spec_id:\s*\\\"([^\\\"]+)\\\",\s*\n\s*name:\s*\\\"([^\\\"]+)\\\"',src)))\"
-% (56 names, registry order; first 10 core, remaining 46 extension.)
+% (57 names, registry order; first 10 core, remaining 47 extension.)
 \begin{longtable}{@{}p{7.3cm}p{7.3cm}@{}}
-\caption{Указатель 56 имён доменных MCP-инструментов (порядок реестра)}\label{tab:ch10-tool-index}\\
+\caption{Указатель 57 имён доменных MCP-инструментов (порядок реестра)}\label{tab:ch10-tool-index}\\
 \multicolumn{2}{@{}l}{\textbf{Документированные базовые инструменты (10)}} \\
-\multicolumn{2}{@{}l}{\textbf{Указатель 56 имён доменных MCP-инструментов (порядок реестра)}} \\
+\multicolumn{2}{@{}l}{\textbf{Указатель 57 имён доменных MCP-инструментов (порядок реестра)}} \\
 \endfoot
 \texttt{yeban\_open\_project} & \texttt{yeban\_save\_project} \\
 \texttt{yeban\_close\_project} & \texttt{yeban\_query\_project} \\
 \texttt{yeban\_propose\_section} & \texttt{yeban\_edit\_notes} \\
 \texttt{yeban\_set\_macro} & \texttt{yeban\_render\_master} \\
 \texttt{yeban\_merge\_proposal} & \texttt{yeban\_reject\_proposal} \\
-\multicolumn{2}{@{}l}{\textbf{Инструменты расширения (46)}} \\
+\multicolumn{2}{@{}l}{\textbf{Инструменты расширения (47)}} \\
 \texttt{yeban\_undo} & \texttt{yeban\_redo} \\
 \texttt{yeban\_edit\_automation} & \texttt{yeban\_query\_engine\_state} \\
 \texttt{yeban\_import\_audio} & \texttt{yeban\_export\_diagnostics} \\
@@ -268,6 +268,7 @@ MCP имеет две формы, разделяющие один реестр \
 \texttt{yeban\_export\_als} & \texttt{yeban\_render\_master\_start} \\
 \texttt{yeban\_render\_master\_status} & \texttt{yeban\_freeze\_track} \\
 \texttt{yeban\_unfreeze\_track} & \texttt{yeban\_cleanup\_unused\_assets} \\
+\texttt{yeban\_import\_beats} & \\
 \end{longtable}
 
 \subsection{MCP-вход коррекции высоты тона (OTCP)}

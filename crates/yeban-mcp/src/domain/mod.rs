@@ -2740,6 +2740,7 @@ pub fn plan(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         "yeban_freeze_track" => plan_freeze_track(domain, call),
         "yeban_unfreeze_track" => plan_unfreeze_track(domain, call),
         "yeban_cleanup_unused_assets" => cleanup_assets::plan(domain, call),
+        "yeban_import_beats" => plan_import_beats(domain, call),
         other => Err(Fault::conflict_msg(format!(
             "未接线到领域实现的工具 `{other}`"
         ))),
@@ -5591,6 +5592,18 @@ fn plan_freeze_track(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     )
 }
 
+/// 「对未冻结的轨解冻」的冲突口径（T-FIX-2019554 F-07）。
+///
+/// `yeban_freeze_track` 只建提案：提案没合并，工程里的轨就仍未冻结。这里的提示必须点名
+/// 「先合并提案」，否则调用方照旧只会再调一次 freeze，拿回同一个冲突。
+fn unfreeze_not_frozen_fault(track_id: yeban_model::EntityId) -> Fault {
+    fault_json!(conflict, format!("音轨 {track_id} 未冻结，无需解冻"), "reason": "notFrozen",
+        "trackId": track_id.to_canonical_string(),
+        "hint": "冻结是提案式操作：先合并上一个 yeban_freeze_track 的提案\
+                 （或带 autoMerge:true 重发 freeze）把冻结落进工程，再调 yeban_unfreeze_track",
+        "nextTool": "yeban_merge_proposal",)
+}
+
 /// `yeban_unfreeze_track`（冻结 S4）：解冻恢复实时渲染，`frozen` 落盘归一回 `None`。
 fn plan_unfreeze_track(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let project = require_active(domain)?;
@@ -5600,11 +5613,7 @@ fn plan_unfreeze_track(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> 
         .map_err(|error| error::from_model("音轨查找", &error))?;
     let old_frozen = track.is_frozen();
     if !old_frozen {
-        return Err(
-            fault_json!(conflict, format!("音轨 {track_id} 未冻结，无需解冻"), "reason": "notFrozen",
-                "trackId": track_id.to_canonical_string(),
-                "hint": "call yeban_freeze_track first",),
-        );
+        return Err(unfreeze_not_frozen_fault(track_id));
     }
     propose_draft(
         domain,
@@ -5619,6 +5628,66 @@ fn plan_unfreeze_track(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> 
         }],
         call,
     )
+}
+
+/// `yeban_import_beats`（2019669）：外部 beat 时间戳文件（.csv / beats.json）
+/// 经 `yeban_model::beat_import` 规划成速度图提案，走既有提案机制
+/// （缺省只建提案，`autoMerge:true` 同次合并，合并后可撤销）——⛔ 不新建
+/// 第二条速度图写路径。坏文件（不存在 / 为空 / 解析失败 / 时间戳非单调 /
+/// 推出速度越界）响亮报错，工程一位不动。
+fn plan_import_beats(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
+    let project = require_active(domain)?;
+    let Some(path) = arg_str(call, "path") else {
+        return Err(
+            fault_json!(invalid_param, "`path` 必填（源 beat 文件磁盘路径）", "reason": "parameterRequired",
+            "parameter": "path",
+            "hint": "give the path of a .csv or beats.json beat file",),
+        );
+    };
+    let proposal = yeban_model::beat_import::BeatImportProposal::plan_file(
+        project,
+        std::path::Path::new(path),
+    )
+    .map_err(|error| beat_import_fault(path, &error))?;
+    let tempo_summary = match proposal.uniform_bpm {
+        Some(bpm) => format!("单一速度 {bpm} BPM"),
+        None => format!("变速 {} 个速度点", proposal.tempo_points.len()),
+    };
+    propose_draft(
+        domain,
+        project,
+        kinds::BEAT_IMPORT,
+        format!("导入 beat 速度图 {}", proposal.source),
+        format!(
+            "beat 文件 {}（{}，{} 个 beat）：{}；合并后写入速度图，可撤销",
+            proposal.source, proposal.format, proposal.beat_count, tempo_summary
+        ),
+        proposal.ops,
+        call,
+    )
+}
+
+/// beat 导入失败 → 契约错误码：读不到文件走 `FILE_NOT_FOUND`，内容问题走
+/// `INVALID_PARAMETER_RANGE`；两种都带结构化 `reason` 与可执行 `hint`。
+fn beat_import_fault(path: &str, error: &yeban_model::beat_import::BeatImportError) -> Fault {
+    use yeban_model::beat_import::BeatImportError;
+    match error {
+        BeatImportError::Io { .. } => fault_json!(
+            domain_with_data,
+            ErrorCode::FileNotFound,
+            format!("beat 文件读不到：{error}"),
+            "reason": "beatFileUnreadable",
+            "path": path,
+            "hint": "check the path exists and is a readable .csv or beats.json file",
+        ),
+        _ => fault_json!(
+            invalid_param,
+            format!("beat 文件不合法：{error}"),
+            "reason": "beatFileInvalid",
+            "path": path,
+            "hint": "fix the beat file: timestamps in seconds, strictly increasing, at least 2 beats, implied BPM in range",
+        ),
+    }
 }
 
 /// `arguments.includeOps`（缺省 `false`）—— 三个提案类工具共用的**响应形状**开关
@@ -9604,5 +9673,209 @@ mod tests {
             Some(if mp3_is_sample { 1 } else { 2 }),
             "unsupported 只剩 notes.txt（mp3 按导入常量口径）: {data}"
         );
+    }
+}
+
+#[cfg(test)]
+mod unfreeze_hint_tests {
+    use super::unfreeze_not_frozen_fault;
+
+    /// T-FIX-2019554 F-07：解冻未冻结的轨，冲突提示必须点名「先合并冻结提案」这个下一步。
+    #[test]
+    fn not_frozen_conflict_names_the_merge_step() {
+        let track_id = yeban_model::EntityId::new();
+        let rendered = format!("{:?}", unfreeze_not_frozen_fault(track_id));
+        assert!(
+            rendered.contains("yeban_merge_proposal"),
+            "提示必须点名下一步工具，实际: {rendered}"
+        );
+        assert!(
+            rendered.contains("autoMerge"),
+            "提示要给出免两步的替代（autoMerge 重发 freeze），实际: {rendered}"
+        );
+        assert!(
+            !rendered.contains("call yeban_freeze_track first"),
+            "旧提示只说再 freeze 一次，会把调用方送进同一个冲突: {rendered}"
+        );
+    }
+}
+
+#[cfg(test)]
+mod import_beats_tests {
+    use std::collections::BTreeMap;
+
+    use super::{Domain, SessionSeed, execute};
+    use crate::tools::ToolCall;
+    use yeban_model::project::YebanProjectV1;
+
+    fn call(name: &str, args: serde_json::Value) -> ToolCall {
+        ToolCall {
+            tool: crate::tools::tool(name).expect("registered tool"),
+            arguments: args.as_object().cloned().unwrap_or_default(),
+        }
+    }
+
+    fn seeded_domain(tag: &str) -> Domain {
+        let mut domain = Domain::new();
+        domain
+            .reset_history(SessionSeed {
+                path: std::env::temp_dir().join(format!(
+                    "yeban-beats-test-{tag}-{}.yeban",
+                    std::process::id()
+                )),
+                read_only: false,
+                project: YebanProjectV1::default(),
+                digest: "test".to_owned(),
+                lock: None,
+                history: None,
+                assets: BTreeMap::new(),
+                proposals: BTreeMap::new(),
+                ephemeral_sample_copy: false,
+            })
+            .expect("seed session");
+        domain
+    }
+
+    fn write_sample(tag: &str, name: &str, contents: &str) -> std::path::PathBuf {
+        let dir =
+            std::env::temp_dir().join(format!("yeban-beats-sample-{tag}-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("sample dir");
+        let path = dir.join(name);
+        std::fs::write(&path, contents).expect("write sample");
+        path
+    }
+
+    /// T-FIX-2019669：beats.json（变速）经新出口建提案，合并后 tempo_map
+    /// 真的变；提案未合并前工程一位不动。
+    #[test]
+    fn beats_json_proposal_merges_into_tempo_map() {
+        let mut domain = seeded_domain("json");
+        let before_bpm = domain.active_project().expect("active").bpm;
+        assert!(
+            domain
+                .active_project()
+                .expect("active")
+                .tempo_map
+                .is_empty()
+        );
+        // 0.5s 间隔（120 BPM）后变 1.0s 间隔（60 BPM）：变速。
+        let path = write_sample(
+            "json",
+            "beats.json",
+            r#"{"beats": [0.0, 0.5, 1.0, 2.0, 3.0]}"#,
+        );
+        let created = execute(
+            &mut domain,
+            &call(
+                "yeban_import_beats",
+                serde_json::json!({ "path": path.to_string_lossy() }),
+            ),
+        )
+        .expect("import beats");
+        assert_eq!(created["status"], "success", "{created}");
+        // 未合并：工程不动。
+        let project = domain.active_project().expect("active");
+        assert_eq!(project.bpm, before_bpm);
+        assert!(project.tempo_map.is_empty());
+
+        let listed = execute(
+            &mut domain,
+            &call("yeban_list_proposals", serde_json::json!({})),
+        )
+        .expect("list proposals");
+        let proposals = listed["data"]["proposals"]
+            .as_array()
+            .expect("proposals array");
+        let beat = proposals
+            .iter()
+            .find(|p| p["kind"] == "beat_import")
+            .expect("beat_import proposal listed");
+        let proposal_id = beat["proposalId"].as_str().expect("proposalId").to_owned();
+
+        let merged = execute(
+            &mut domain,
+            &call(
+                "yeban_merge_proposal",
+                serde_json::json!({ "proposalId": proposal_id }),
+            ),
+        )
+        .expect("merge proposal");
+        assert_eq!(merged["status"], "success", "{merged}");
+        let project = domain.active_project().expect("active");
+        assert!(
+            !project.tempo_map.is_empty(),
+            "合并后 tempo_map 必须有速度点: bpm={} tempo_map={:?}",
+            project.bpm,
+            project.tempo_map
+        );
+        assert!(
+            project
+                .tempo_map
+                .values()
+                .any(|bpm| (*bpm - 60.0).abs() < 1e-6),
+            "变速段 60 BPM 必须落进 tempo_map: {:?}",
+            project.tempo_map
+        );
+    }
+
+    /// T-FIX-2019669：CSV（单一速度）autoMerge 同次落工程，bpm 真的变。
+    #[test]
+    fn csv_auto_merge_sets_uniform_bpm() {
+        let mut domain = seeded_domain("csv");
+        // 每 0.4s 一拍 = 150 BPM 单一速度。
+        let path = write_sample("csv", "beats.csv", "0.0\n0.4\n0.8\n1.2\n");
+        let created = execute(
+            &mut domain,
+            &call(
+                "yeban_import_beats",
+                serde_json::json!({ "path": path.to_string_lossy(), "autoMerge": true }),
+            ),
+        )
+        .expect("import beats csv");
+        assert_eq!(created["status"], "success", "{created}");
+        let project = domain.active_project().expect("active");
+        assert!(
+            (project.bpm - 150.0).abs() < 1e-6,
+            "autoMerge 后 bpm 必须是 150，实际 {}",
+            project.bpm
+        );
+        assert!(project.tempo_map.is_empty(), "单一速度不写速度点");
+    }
+
+    /// T-FIX-2019669：坏文件响亮报错（不存在 / 非单调），工程一位不动。
+    #[test]
+    fn bad_beat_files_error_loudly_and_leave_project_untouched() {
+        let mut domain = seeded_domain("bad");
+        let before_bpm = domain.active_project().expect("active").bpm;
+
+        let missing = execute(
+            &mut domain,
+            &call(
+                "yeban_import_beats",
+                serde_json::json!({ "path": "/nonexistent/beats.json" }),
+            ),
+        )
+        .expect("missing file still returns a tool response");
+        assert_eq!(missing["status"], "error", "{missing}");
+        assert_eq!(missing["error"]["code"], "FILE_NOT_FOUND", "{missing}");
+
+        let path = write_sample("bad", "beats.csv", "0.0\n1.0\n0.5\n");
+        let invalid = execute(
+            &mut domain,
+            &call(
+                "yeban_import_beats",
+                serde_json::json!({ "path": path.to_string_lossy() }),
+            ),
+        )
+        .expect("invalid file still returns a tool response");
+        assert_eq!(invalid["status"], "error", "{invalid}");
+        assert_eq!(
+            invalid["error"]["code"], "INVALID_PARAMETER_RANGE",
+            "{invalid}"
+        );
+
+        let project = domain.active_project().expect("active");
+        assert_eq!(project.bpm, before_bpm);
+        assert!(project.tempo_map.is_empty());
     }
 }

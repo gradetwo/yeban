@@ -691,6 +691,50 @@ type SidechainEdgeDecl = (
     Option<u8>,
 );
 
+/// 把侧链边按「键源是不是 bus」分开（T-FIX-2019657 F3）：键源是 master 或
+/// bus（有 `BusToMaster` 边指向 master 的节点）的边不能作键、被忽略，收集为
+/// `(边身份, 键源)` 供调用方打**一条**汇总 WARN；其余边原样保留为声明。
+fn split_bus_key_sidechain_edges<'a>(
+    edges: impl Iterator<Item = &'a RoutingEdge>,
+    master: EntityId,
+    bus_key_sources: &BTreeSet<EntityId>,
+) -> (Vec<SidechainEdgeDecl>, Vec<(EntityId, EntityId)>) {
+    let mut kept = Vec::new();
+    let mut ignored = Vec::new();
+    for edge in edges {
+        if edge.source_node == master || bus_key_sources.contains(&edge.source_node) {
+            ignored.push((edge.id, edge.source_node));
+        } else {
+            kept.push((
+                edge.id,
+                edge.source_node,
+                edge.destination_node,
+                edge.gain_db,
+                edge.source_lane,
+                edge.dest_lane,
+            ));
+        }
+    }
+    (kept, ignored)
+}
+
+/// 被忽略的 bus 键边汇总 WARN（单行；无忽略边返回 `None` 不打）。
+/// 写明条数并逐边点名 `(边 id, 键源)`，汇总不吞信息。
+fn bus_key_sidechain_warn_line(ignored: &[(EntityId, EntityId)]) -> Option<String> {
+    if ignored.is_empty() {
+        return None;
+    }
+    let named: Vec<String> = ignored
+        .iter()
+        .map(|(id, source)| format!("{id} (key source {source})"))
+        .collect();
+    Some(format!(
+        "[yeban-render] WARN: {} sidechain edges ignored: key source is a bus, not a track: {}",
+        ignored.len(),
+        named.join(", ")
+    ))
+}
+
 /// 编译后的执行计划。
 pub struct RenderPlan {
     /// 全部保留节点, 按 `(层号, EntityId)` 排列 —— 因此每层是连续区间。
@@ -997,32 +1041,19 @@ impl RenderPlan {
             .filter(|edge| edge.kind == RoutingKind::BusToMaster)
             .map(|edge| edge.source_node)
             .collect();
-        let sidechain_edges: Vec<SidechainEdgeDecl> = graph
-            .edges
-            .values()
-            .filter(|edge| edge.kind == RoutingKind::Sidechain)
-            .filter(|edge| {
-                let is_bus = edge.source_node == master
-                    || bus_key_sources.contains(&edge.source_node);
-                if is_bus {
-                    eprintln!(
-                        "[yeban-render] WARN: sidechain edge {} ignored: key source {} is a bus, not a track",
-                        edge.id, edge.source_node
-                    );
-                }
-                !is_bus
-            })
-            .map(|edge| {
-                (
-                    edge.id,
-                    edge.source_node,
-                    edge.destination_node,
-                    edge.gain_db,
-                    edge.source_lane,
-                    edge.dest_lane,
-                )
-            })
-            .collect();
+        // T-FIX-2019657 F3：bus 键边在闭包外收集、单次编译至多一条汇总 WARN，
+        // 不再逐边打印（重复渲染重复刷屏）；汇总点名条数与边 id，不静默丢弃。
+        let (sidechain_edges, ignored_bus_key_edges) = split_bus_key_sidechain_edges(
+            graph
+                .edges
+                .values()
+                .filter(|edge| edge.kind == RoutingKind::Sidechain),
+            master,
+            &bus_key_sources,
+        );
+        if let Some(line) = bus_key_sidechain_warn_line(&ignored_bus_key_edges) {
+            eprintln!("{line}");
+        }
 
         let pdc_graph = pdc::Graph {
             nodes: keep.iter().copied().collect(),
@@ -2505,4 +2536,69 @@ fn render_node_with_upstream(
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod bus_key_sidechain_warn_tests {
+    use super::*;
+
+    fn node(seed: u8) -> EntityId {
+        let mut text = [b'0'; 26];
+        const ALPHABET: &[u8; 32] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+        for position in 0..4 {
+            text[25 - position] = ALPHABET[((seed as u32 >> (5 * position)) & 0x1F) as usize];
+        }
+        core::str::from_utf8(&text)
+            .expect("ASCII")
+            .parse()
+            .expect("合法 ULID")
+    }
+
+    fn sidechain(id: u8, source: EntityId, destination: EntityId) -> RoutingEdge {
+        RoutingEdge {
+            id: node(id),
+            source_node: source,
+            destination_node: destination,
+            kind: RoutingKind::Sidechain,
+            gain_db: None,
+            source_lane: None,
+            dest_lane: None,
+        }
+    }
+
+    /// T-FIX-2019657 F3：多条 bus-key 边只汇总一条 WARN（条数 + 边 id 全点名），
+    /// 非 bus 边的声明不受影响、原样保留。
+    #[test]
+    fn multiple_bus_key_edges_collapse_to_one_warn_line() {
+        let master = node(90);
+        let bus = node(91);
+        let track_key = node(92);
+        let dest = node(93);
+        let edges = [
+            sidechain(1, bus, dest),
+            sidechain(2, master, dest),
+            sidechain(3, track_key, dest),
+        ];
+        let bus_key_sources: BTreeSet<EntityId> = [bus].into_iter().collect();
+        let (kept, ignored) = split_bus_key_sidechain_edges(edges.iter(), master, &bus_key_sources);
+        assert_eq!(kept.len(), 1, "只有非 bus 键边保留");
+        assert_eq!(kept[0].0, node(3));
+        assert_eq!(ignored, vec![(node(1), bus), (node(2), master)]);
+        let line = bus_key_sidechain_warn_line(&ignored).expect("有忽略边必须有汇总行");
+        assert!(!line.contains('\n'), "汇总必须是单行: {line}");
+        assert!(line.contains("2 sidechain edges"), "写明条数: {line}");
+        assert!(line.contains(&node(1).to_string()), "点名边 1: {line}");
+        assert!(line.contains(&node(2).to_string()), "点名边 2: {line}");
+    }
+
+    /// 无 bus-key 边时不打 WARN，非 bus 边全部保留。
+    #[test]
+    fn no_bus_key_edges_no_warn_line() {
+        let master = node(90);
+        let edges = [sidechain(3, node(92), node(93))];
+        let (kept, ignored) = split_bus_key_sidechain_edges(edges.iter(), master, &BTreeSet::new());
+        assert_eq!(kept.len(), 1);
+        assert!(ignored.is_empty());
+        assert!(bus_key_sidechain_warn_line(&ignored).is_none());
+    }
 }

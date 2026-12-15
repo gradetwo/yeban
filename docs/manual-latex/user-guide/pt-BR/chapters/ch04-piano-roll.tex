@@ -261,6 +261,9 @@ A geração é enviada como uma edição desfazível. Se a faixa destino já tem
 
 \paragraph{Solução de problemas da bateria} Um valor fora do intervalo não fecha a caixa de diálogo; a linha de erro nomeia o campo afetado. Sem sessão de desfazer, a caixa informa «没有撤销会话，无法生成» (esta linha de erro do diálogo ainda não está localizada: aparece em chinês mesmo na interface em português). Se não houver som após gerar, siga a lista de verificação de saída silenciosa no Capítulo~\ref{ch:troubleshooting}: a faixa está muda, a fonte sonora está realmente carregada, a biblioteca de amostras está completa, o bus mestre está puxado ao máximo? Para tentar outro estilo, mude a semente ou os parâmetros e gere novamente; não é preciso apagar o clip manualmente.
 
+\paragraph{Grade de bateria} Um clip de bateria existente também pode ser editado diretamente com Editar $\to$ Grade de bateria (Pattern)...: cada linha é uma faixa de bateria (uma tecla GM), cada página é um compasso $\times$ 16 passos de semicolcheia, e «Comprimento do pattern (compassos, 1--16)» só muda a janela de colocação/reprodução. Não apaga notas do conjunto de clips, e encurtar e depois alongar as restaura. Não é o mesmo campo que «Compassos» na caixa «Caixa de ritmos (Drums)», que decide quanto dura o clip gerado. Veja o capítulo de bateria do manual de instrumentos.
+As linhas de erro da grade de passos são atualmente exibidas em chinês, independentemente do idioma da interface.
+
 A seção «Início rápido da caixa de ritmos», no fim deste capítulo, traz um breve resumo do mesmo conteúdo.
 
 \section{Operações comuns}
@@ -285,9 +288,6 @@ e conferir de ouvido; a geração automática de progressão de acordes está fo
 deste capítulo e não é descrita como disponível. A análise harmônica está disponível via MCP: \texttt{yeban\_propose\_section} (com \texttt{includeMelody}) gera uma melodia com \texttt{melody\_over\_chords} sobre o \texttt{ChordSpan} da seção atual; a GUI não tem entrada de análise harmônica.
 
 \section{Início rápido da caixa de ritmos}
-
-O pattern de bateria gerado pode ser editado na grade de 16 passos via \texttt{Editar $\to$ Grade de bateria (Pattern)...}. Cada linha é uma faixa de bateria (tecla GM), cada página é um compasso $\times$ 16 passos; o comprimento do pattern (1--16) altera apenas a janela de reprodução e não apaga notas (encurtar e estender restaura). Veja a seção Sequenciamento por passos no capítulo de bateria do manual de instrumentos.
-As linhas de erro da grade de passos são atualmente exibidas em chinês, independentemente do idioma da interface.
 
 
 Editar $\to$ Caixa de ritmos (Drums)... abre a caixa: escolha um estilo, ajuste complexidade/intensidade/swing/compassos/semente e gere um padrão MIDI editável. A GUI e a TUI sempre criam uma nova faixa de bateria <estilo> Drums, instalam nela o kit de bateria padrão e também criam uma faixa de retorno auxiliar <estilo> Drum Bus com os efeitos de bus (BPM do projeto preservado) e nunca reutilizam a faixa MIDI ou melódica atual; apenas MCP com \texttt{trackId} explícito usa uma faixa existente. A caixa lista 26 estilos de fábrica à esquerda, com uma fileira de botões de papel de loop abaixo. A geração é uma edição desfeita e não sobrescreve instrumentos ou efeitos existentes. Veja o livro de instrumentos, capítulo 6.

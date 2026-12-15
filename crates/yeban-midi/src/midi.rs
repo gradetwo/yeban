@@ -1583,11 +1583,11 @@ pub fn parse_smf(bytes: &[u8]) -> Result<ParsedMidi, MidiError> {
     let format = match header.format {
         Format::SingleTrack => MidiFormat::SingleTrack,
         Format::Parallel => MidiFormat::Parallel,
-        Format::Sequential => unreachable!(),
+        Format::Sequential => unreachable!("Sequential 已被 header_err 提前响亮拒绝"),
     };
     let ppq = match header.timing {
         Timing::Metrical(division) => division.as_int(),
-        Timing::Timecode(..) => unreachable!(),
+        Timing::Timecode(..) => unreachable!("Timecode 已被 header_err 提前响亮拒绝"),
     };
 
     let estimated_notes = (bytes.len() / 8).min(1 << 20);

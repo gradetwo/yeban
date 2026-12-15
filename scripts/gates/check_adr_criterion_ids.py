@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# 入口（T-FIX-2019670 登记，T-FIX-2019678 补齐 16 个锚点后接线）：人工：python3 scripts/gates/check_adr_criterion_ids.py。CI：.github/workflows/ci.yml 文档契约步直调。
 """ADR-0077 判据 ID 门禁（效果总线清单 I01）。
 
 判据：`docs/adr/ADR-0077-sfz-effect-bus.md` 里登记的每一个判据 ID，

@@ -323,6 +323,8 @@ ARIA 与厂商自定义之间也不通用（本仓已建模 `paramN`：`effect.r
 #### 7.4.4 明确**没做**的（登记，不静默）
 
 1. **`dsp_order` 排序**：每条总线本片只接一台器件 ⇒ 排序位**不可观测**，⛔ 未落地判据。
+   判据 `SFX-4`（按 dsp_order 串链）据此**废弃**，由 `SFX-13`（dsp_order 最小者胜）取代；
+   废弃锚点在 `extract_bus_effects` 的判据注释，`check_adr_criterion_ids.py` 已接 CI。
 2. **`aux*`/`main`/`midi` 总线**：D1 已否决，继续**只告警**。
 3. **`paramN`**：D4 修订已读 —— `reverb` 的 param1/param2/param4 映射到 size/damp/predelay，显式 `paramN` 优先于 `set_ccN`；未给出的仍走固定缺省。
 4. ~~立体声腿不接总线~~ ⇒ **已接**（见 §7.4.5 / D9）。判据 SFX-8 已从

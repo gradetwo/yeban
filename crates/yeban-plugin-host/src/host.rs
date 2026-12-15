@@ -207,6 +207,50 @@ fn parse_path_list(value: &str) -> Vec<PathBuf> {
         .collect()
 }
 
+/// Windows 系统插件公共根（`%COMMONPROGRAMFILES%`，标准值
+/// `C:\Program Files\Common Files`）的取法，单一实现供 VST3 与 CLAP 两处共用。
+///
+/// 顺序：`COMMONPROGRAMFILES` → `PROGRAMFILES`＋`Common Files` →
+/// `PROGRAMFILES(X86)`＋`Common Files`。前两个都想不起来的环境极少见
+/// （被裁剪过的服务账户/继承环境），此时才返回 `None`，由调用方响亮告警。
+/// 空串与纯空白一律当缺失，避免 `C:\A; ` 式残值把根拼成当前目录。
+///
+/// 环境读取走注入的 `lookup`，测试因此能在任意平台覆盖回退路径。
+#[must_use]
+pub fn windows_common_files_root(lookup: &dyn Fn(&str) -> Option<String>) -> Option<PathBuf> {
+    let read = |name: &str| {
+        lookup(name)
+            .map(|value| value.trim().to_owned())
+            .filter(|value| !value.is_empty())
+    };
+    if let Some(common) = read("COMMONPROGRAMFILES") {
+        return Some(PathBuf::from(common));
+    }
+    ["PROGRAMFILES", "PROGRAMFILES(X86)"]
+        .iter()
+        .find_map(|name| read(name))
+        .map(|base| PathBuf::from(base).join("Common Files"))
+}
+
+/// 缺变量时只响亮告警一次，不刷屏；点名缺的是哪几个变量。
+#[cfg(target_os = "windows")]
+static COMMON_FILES_WARNED: std::sync::Once = std::sync::Once::new();
+
+#[cfg(target_os = "windows")]
+fn windows_common_dir(sub: &str) -> Option<PathBuf> {
+    let root = windows_common_files_root(&|name| std::env::var(name).ok());
+    if root.is_none() {
+        COMMON_FILES_WARNED.call_once(|| {
+            eprintln!(
+                "yeban: 环境变量 COMMONPROGRAMFILES / ProgramFiles / ProgramFiles(x86) 均缺失，\
+                 Windows 系统插件目录（Common Files\\{sub}）无法确定，本次扫描跳过系统根；\
+                 请修复环境变量或用 YEBAN_VST3_PATHS / YEBAN_CLAP_PATHS 显式指定"
+            );
+        });
+    }
+    root.map(|path| path.join(sub))
+}
+
 impl Host {
     /// 环境变量 `YEBAN_VST3_PATHS` 列出的目录（空串项跳过）。
     #[must_use]
@@ -234,9 +278,7 @@ impl Host {
         }
         #[cfg(target_os = "windows")]
         {
-            if let Ok(common) = std::env::var("COMMONPROGRAMFILES") {
-                out.push(PathBuf::from(common).join("VST3"));
-            }
+            out.extend(windows_common_dir("VST3"));
         }
         out
     }
@@ -267,9 +309,7 @@ impl Host {
         }
         #[cfg(target_os = "windows")]
         {
-            if let Ok(common) = std::env::var("COMMONPROGRAMFILES") {
-                out.push(PathBuf::from(common).join("CLAP"));
-            }
+            out.extend(windows_common_dir("CLAP"));
         }
         out
     }
@@ -1065,5 +1105,65 @@ mod tests {
         let sample = "/Library/Audio/Plug-Ins/VST3/My Plugins";
         let raw = format!(" {sample} {PATH_LIST_SEP} ");
         assert_eq!(parse_path_list(&raw), vec![PathBuf::from(sample)]);
+    }
+
+    /// Windows 插件默认根：注入 env 的纯函数，覆盖「变量缺失回退」各分支。
+    /// 这些用例在任意平台都跑（不 cfg 掉），回退口径才算真被测到。
+    fn lookup_of(pairs: &[(&str, &str)]) -> impl Fn(&str) -> Option<String> {
+        let owned: Vec<(String, String)> = pairs
+            .iter()
+            .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+            .collect();
+        move |key: &str| {
+            owned
+                .iter()
+                .find(|(name, _)| name.eq_ignore_ascii_case(key))
+                .map(|(_, value)| value.clone())
+        }
+    }
+
+    #[test]
+    fn common_files_root_prefers_commonprogramfiles() {
+        let get = lookup_of(&[("COMMONPROGRAMFILES", r"C:\Program Files\Common Files")]);
+        assert_eq!(
+            windows_common_files_root(&get),
+            Some(PathBuf::from(r"C:\Program Files\Common Files"))
+        );
+    }
+
+    #[test]
+    fn common_files_root_falls_back_to_programfiles() {
+        let get = lookup_of(&[("PROGRAMFILES", r"C:\Program Files")]);
+        assert_eq!(
+            windows_common_files_root(&get),
+            Some(PathBuf::from(r"C:\Program Files").join("Common Files"))
+        );
+    }
+
+    #[test]
+    fn common_files_root_falls_back_to_programfiles_x86() {
+        let get = lookup_of(&[("PROGRAMFILES(X86)", r"C:\Program Files (x86)")]);
+        assert_eq!(
+            windows_common_files_root(&get),
+            Some(PathBuf::from(r"C:\Program Files (x86)").join("Common Files"))
+        );
+    }
+
+    #[test]
+    fn common_files_root_ignores_blank_values() {
+        let get = lookup_of(&[
+            ("COMMONPROGRAMFILES", "   "),
+            ("PROGRAMFILES", "  C:\\Program Files  "),
+        ]);
+        assert_eq!(
+            windows_common_files_root(&get),
+            Some(PathBuf::from(r"C:\Program Files").join("Common Files"))
+        );
+    }
+
+    #[test]
+    fn common_files_root_none_when_all_missing() {
+        let get = lookup_of(&[]);
+        assert_eq!(windows_common_files_root(&get), None);
     }
 }

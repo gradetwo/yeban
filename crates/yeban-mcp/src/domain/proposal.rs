@@ -192,7 +192,7 @@ impl ProposalRow {
 }
 
 /// 提案类别的全部规范值（恢复时的校验表；与 `yeban_list_proposals`
-pub const PROPOSAL_KINDS: [&str; 9] = [
+pub const PROPOSAL_KINDS: [&str; 10] = [
     kinds::SECTION,
     kinds::NOTES,
     kinds::MACRO,
@@ -202,6 +202,7 @@ pub const PROPOSAL_KINDS: [&str; 9] = [
     kinds::GENERATE_DRUM_PATTERN,
     kinds::OTCP_CORRECT,
     kinds::FREEZE,
+    kinds::BEAT_IMPORT,
 ];
 
 /// 提案类别的**规范字面量**。生产者（`propose_draft*` / [`ProposalDraft`]）
@@ -224,6 +225,8 @@ pub mod kinds {
     pub const OTCP_CORRECT: &str = "otcp-correct";
     /// 轨道冻结 / 解冻提案（`yeban_freeze_track` / `yeban_unfreeze_track`）。
     pub const FREEZE: &str = "freeze";
+    /// beat 文件导入速度图提案（`yeban_import_beats`）。
+    pub const BEAT_IMPORT: &str = "beat_import";
 }
 
 /// 把一段文本折回规范字面量；不在 [`PROPOSAL_KINDS`] 里 ⇒ `None`。
