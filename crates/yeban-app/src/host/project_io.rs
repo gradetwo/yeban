@@ -1656,6 +1656,11 @@ pub(super) fn open_project_error_left_ui_swapped(message: &str) -> bool {
 pub fn close_startup_chooser(ui: &MainWindow) {
     ui.set_startup_chooser_open(false);
     ui.invoke_focus_shortcut_layer();
+    // T-FIX-2019582 F1：首启引导只在启动时判过一次（main.rs），那时选择器还开着 ⇒
+    // `show_onboarding_if_first_launch` 直接返回 false，关掉选择器后没人再触发。
+    // 这里补上：三条关闭路径（进演示 / 打开工程 / 新建）都经过本函数，口径与启动时一致
+    // （已完成或不再显示者不触发，显式 `--open` 不经过选择器因而不受影响）。
+    let _ = crate::help::show_onboarding_if_first_launch(ui);
 }
 
 /// 打开启动选择器，并把焦点送进面板的第一个动作（T-FIX-1480）。

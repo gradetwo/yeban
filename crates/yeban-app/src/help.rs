@@ -460,8 +460,15 @@ pub fn apply_onboarding_step(ui: &MainWindow, index: usize) {
     if let Some(command) = step.command {
         ui.invoke_command_execute(SharedString::from(command));
     }
-    if step.ensure_inspector && !ui.get_show_left_inspector() {
-        ui.invoke_command_execute(SharedString::from("toggle-inspector"));
+    if step.ensure_inspector {
+        // T-FIX-2019582 F8：只切显隐会把左栏停在「浏览器」页签，第 6 步却说"看左边就是"。
+        // 显隐与页签一起保证：左栏打开 **且** 停在检查器页签。
+        if !ui.get_show_left_inspector() {
+            ui.set_show_left_inspector(true);
+        }
+        if ui.get_left_panel_tab() != "inspector" {
+            ui.set_left_panel_tab(SharedString::from("inspector"));
+        }
     }
     ui.set_onboarding_step_index(i32::try_from(index).unwrap_or(0));
     ui.set_onboarding_step_count(i32::try_from(steps.len()).unwrap_or(0));
