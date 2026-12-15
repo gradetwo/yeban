@@ -483,6 +483,7 @@ impl InsertChain {
         self.effective_strip()
             .iter()
             .any(|params| params.compressor_enabled)
+            || self.multiband_comp.iter().any(|params| params.is_active())
     }
 
     /// 投影出来的通道条参数（判据用：把"将要交给器件的那个数"变成可读的；按设备链顺序）。
@@ -721,6 +722,7 @@ pub fn statically_compressing_nodes(tracks: &BTreeMap<EntityId, TrackV3>) -> BTr
         .iter()
         .filter(|(_, track)| {
             strip_source_params(track).is_some_and(|params| params.compressor_enabled)
+                || multiband_comp_source_params(track).is_some_and(|params| params.is_active())
         })
         .map(|(&id, _)| id)
         .collect()
