@@ -9,7 +9,9 @@
 
 生成物**只由此脚本产出**，⛔ 不要手改 `docs/mcp/**`：
 
-    python3 scripts/docs/mcp_tool_docs.py
+    python3 scripts/docs/mcp_tool_docs.py            # 生成
+    python3 scripts/docs/mcp_tool_docs.py --check    # 漂移守卫（T-FIX-2019710，接 light + CI）
+    python3 scripts/docs/mcp_tool_docs.py --self-test
 
 `schema` 没有 JSON Schema 的 `default` 关键字（默认值写在参数说明的散文里），
 默认列据此从说明里摘「缺省/默认 …」片段，表头注明来源；摘不到写 `—（说明未给）`。
@@ -601,7 +603,8 @@ def load(source: str) -> None:
     COMMON = ARRAYS.get("COMMON_PARAMS", [])
 
 
-def main() -> int:
+def render_all() -> dict[str, str]:
+    """渲染全部生成物：相对 `docs/mcp/` 的路径 → 内容（写盘与 --check 共用同一渲染）。"""
     source = TOOLS_RS.read_text(encoding="utf-8")
     load(source)
     global KIND_BRANCHES
@@ -610,15 +613,84 @@ def main() -> int:
     assert tools, "注册表解析出 0 个工具"
     names = [t["name"] for t in tools]
     assert len(names) == len(set(names)), "注册名重复"
-    TOOLS_DIR.mkdir(parents=True, exist_ok=True)
-    for tool in tools:
-        (TOOLS_DIR / f"{tool['name']}.md").write_text(render_page(tool), encoding="utf-8")
-    (OUT / "README.md").write_text(render_index(tools), encoding="utf-8")
+    rendered = {f"tools/{tool['name']}.md": render_page(tool) for tool in tools}
+    rendered["README.md"] = render_index(tools)
     print(f"kind 分支表：{sum(len(v) for v in KIND_BRANCHES.values())} 个参数、"
           f"{sum(len(b['branches']) for v in KIND_BRANCHES.values() for b in v.values())} 个分支")
     print(f"生成 {len(names)} 页 + README.md（{sum(n.startswith('yeban_') for n in names)} 个 yeban_*）")
+    return rendered
+
+
+def drift(rendered: dict[str, str], on_disk: dict[str, str]) -> list[str]:
+    """生成物与磁盘逐文件对账：缺失 / 内容不同 / 磁盘多出未登记文件都算漂移。"""
+    problems = []
+    for rel in sorted(set(rendered) | set(on_disk)):
+        if rel not in on_disk:
+            problems.append(f"docs/mcp/{rel}（缺失）")
+        elif rel not in rendered:
+            problems.append(f"docs/mcp/{rel}（未登记的额外文件）")
+        elif rendered[rel] != on_disk[rel]:
+            problems.append(f"docs/mcp/{rel}（内容漂移）")
+    return problems
+
+
+def disk_files() -> dict[str, str]:
+    if not OUT.is_dir():
+        return {}
+    return {
+        str(path.relative_to(OUT)): path.read_text(encoding="utf-8")
+        for path in sorted(OUT.rglob("*"))
+        if path.is_file()
+    }
+
+
+def check() -> int:
+    rendered = render_all()
+    problems = drift(rendered, disk_files())
+    if problems:
+        print(f"[red] docs/mcp 生成漂移 {len(problems)} 个文件（重跑 "
+              "python3 scripts/docs/mcp_tool_docs.py 同步）：")
+        for problem in problems:
+            print(f"  {problem}")
+        return 1
+    print(f"[ok] docs/mcp 与生成器输出逐字节一致（{len(rendered)} 个文件）")
+    return 0
+
+
+def self_test() -> int:
+    rendered = render_all()
+    assert drift(rendered, dict(rendered)) == [], "自检绿：同步状态不应报漂移"
+    mutated = dict(rendered)
+    victim = sorted(mutated)[0]
+    mutated[victim] += "\n构造漂移\n"
+    problems = drift(rendered, mutated)
+    assert problems == [f"docs/mcp/{victim}（内容漂移）"], f"自检红未点名：{problems}"
+    missing = dict(rendered)
+    del missing[victim]
+    assert drift(rendered, missing) == [f"docs/mcp/{victim}（缺失）"]
+    extra = dict(rendered, **{"tools/yeban_no_such_tool.md": "x"})
+    assert drift(rendered, extra) == [
+        "docs/mcp/tools/yeban_no_such_tool.md（未登记的额外文件）"
+    ]
+    print("[ok] --self-test 红绿对照通过（内容漂移/缺失/额外文件均点名，同步状态绿）")
+    return 0
+
+
+def main(argv: list[str]) -> int:
+    if argv == ["--check"]:
+        return check()
+    if argv == ["--self-test"]:
+        return self_test()
+    if argv:
+        print(f"未知参数 {argv}（可用：无参=生成，--check=漂移守卫，--self-test=红绿自检）",
+              file=sys.stderr)
+        return 2
+    rendered = render_all()
+    TOOLS_DIR.mkdir(parents=True, exist_ok=True)
+    for rel, content in rendered.items():
+        (OUT / rel).write_text(content, encoding="utf-8")
     return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(sys.argv[1:]))

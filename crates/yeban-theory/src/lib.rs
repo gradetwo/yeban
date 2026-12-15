@@ -1,6 +1,5 @@
 //! # yeban-theory — 乐理与流派规则引擎
 #![forbid(unsafe_code)]
-#![deny(missing_docs)]
 
 pub mod chord;
 pub mod drum;

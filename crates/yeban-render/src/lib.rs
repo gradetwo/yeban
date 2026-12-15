@@ -1,7 +1,6 @@
 //! # yeban-render — 离线渲染与导出
 #![forbid(unsafe_code)]
 //!
-#![deny(missing_docs)]
 
 #[allow(unused_macros)]
 macro_rules! some_or_return {

@@ -1,7 +1,5 @@
 //! `yeban-otcp`：OpenTune Standalone 子进程驱动（OTCP 协议）。
 
-#![deny(missing_docs)]
-
 pub mod client;
 pub mod config;
 pub mod discovery;

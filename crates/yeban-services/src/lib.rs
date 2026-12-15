@@ -1,5 +1,4 @@
 //! # yeban-services — 外部协同服务（v1.1.0）
-#![deny(missing_docs)]
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};

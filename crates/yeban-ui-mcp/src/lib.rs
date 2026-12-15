@@ -1,6 +1,5 @@
 //! # yeban-ui-mcp — UI 控制面（**不是** Intent API）
 
-#![deny(missing_docs)]
 #![deny(rust_2018_idioms)]
 #![forbid(unsafe_code)]
 

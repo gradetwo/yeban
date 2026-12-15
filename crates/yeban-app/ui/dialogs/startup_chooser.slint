@@ -1,18 +1,8 @@
 
-import { Tokens, UiText, UiTitleText, StartupChooserRow, ImeAwareTextInput } from "../tokens.slint";
+import { Tokens, UiText, UiTitleText, StartupChooserRow, ImeAwareTextInput, FocusRing } from "../tokens.slint";
 
-component StartupFocusRing inherits Rectangle {
-    in property <bool> active: false;
-    visible: active;
-    x: 0;
-    y: 0;
-    width: 100%;
-    height: 100%;
-    background: transparent;
-    border-radius: Tokens.radius-md;
-    border-width: 2px;
-    border-color: Tokens.gold-bright;
-}
+// T-FIX-2019636：本地 StartupFocusRing（2px / Tokens.gold-bright / radius-md）与
+// tokens.slint 的共享 FocusRing 逐行同形，已删定义并改用共享组件；九处挂载点行为不变。
 
 export component StartupChooserDialog inherits Rectangle {
     in property <int> category: 0;
@@ -329,7 +319,7 @@ export component StartupChooserDialog inherits Rectangle {
                 }
             }
 
-            StartupFocusRing { active: startup-close-focus.has-focus; }
+            FocusRing { active: startup-close-focus.has-focus; }
 
             TouchArea {
                 mouse-cursor: MouseCursor.pointer;
@@ -381,7 +371,7 @@ export component StartupChooserDialog inherits Rectangle {
                 }
             }
 
-            StartupFocusRing { active: startup-nav-new-focus.has-focus; }
+            FocusRing { active: startup-nav-new-focus.has-focus; }
 
             TouchArea {
                 mouse-cursor: MouseCursor.pointer;
@@ -433,7 +423,7 @@ export component StartupChooserDialog inherits Rectangle {
                 }
             }
 
-            StartupFocusRing { active: startup-nav-recent-focus.has-focus; }
+            FocusRing { active: startup-nav-recent-focus.has-focus; }
 
             TouchArea {
                 mouse-cursor: MouseCursor.pointer;
@@ -498,7 +488,7 @@ export component StartupChooserDialog inherits Rectangle {
                 }
             }
 
-            StartupFocusRing { active: startup-nav-demos-focus.has-focus; }
+            FocusRing { active: startup-nav-demos-focus.has-focus; }
 
             TouchArea {
                 mouse-cursor: MouseCursor.pointer;
@@ -550,7 +540,7 @@ export component StartupChooserDialog inherits Rectangle {
                 }
             }
 
-            StartupFocusRing { active: startup-nav-factory-focus.has-focus; }
+            FocusRing { active: startup-nav-factory-focus.has-focus; }
 
             TouchArea {
                 mouse-cursor: MouseCursor.pointer;
@@ -602,7 +592,7 @@ export component StartupChooserDialog inherits Rectangle {
                 }
             }
 
-            StartupFocusRing { active: startup-nav-user-focus.has-focus; }
+            FocusRing { active: startup-nav-user-focus.has-focus; }
 
             TouchArea {
                 mouse-cursor: MouseCursor.pointer;
@@ -2242,7 +2232,7 @@ export component StartupChooserDialog inherits Rectangle {
                 }
             }
 
-            StartupFocusRing { active: startup-open-existing-focus.has-focus; }
+            FocusRing { active: startup-open-existing-focus.has-focus; }
 
             TouchArea {
                 mouse-cursor: MouseCursor.pointer;
@@ -2622,7 +2612,7 @@ export component StartupChooserDialog inherits Rectangle {
                 }
             }
 
-            StartupFocusRing { active: startup-cancel-focus.has-focus; }
+            FocusRing { active: startup-cancel-focus.has-focus; }
 
             TouchArea {
                 mouse-cursor: MouseCursor.pointer;
@@ -2711,7 +2701,7 @@ export component StartupChooserDialog inherits Rectangle {
                 }
             }
 
-            StartupFocusRing { active: startup-confirm-focus.has-focus; }
+            FocusRing { active: startup-confirm-focus.has-focus; }
 
             TouchArea {
                 mouse-cursor: MouseCursor.pointer;

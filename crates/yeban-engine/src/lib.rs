@@ -1,5 +1,4 @@
 //! # yeban-engine — 实时音频引擎
-#![deny(missing_docs)]
 
 #[allow(unused_macros)]
 macro_rules! some_or_return {

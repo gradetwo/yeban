@@ -1,7 +1,6 @@
 //! # yeban-model — 夜半权威工程数据模型
 
 #![forbid(unsafe_code)]
-#![deny(missing_docs)]
 
 /// 「一小时母带」上限（秒）：GUI 导出时长格播种、MCP 渲染帧数闸门与录制
 pub const MAX_MASTER_SECONDS: f64 = 3_600.0;

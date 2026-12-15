@@ -1,5 +1,4 @@
 //! # yeban-app — Slint 桌面主程序
-#![deny(missing_docs)]
 
 #[doc(hidden)]
 #[macro_export]

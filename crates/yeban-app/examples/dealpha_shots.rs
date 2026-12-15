@@ -1,4 +1,6 @@
 //! 去透明线出帧取证（非产品代码）：离屏软件渲染三组帧，供 1:1 / 3x 目视验收。
+//! `slint::slint!` 生成的类型没有文档；仅本取证工具需要此例外。
+#![allow(missing_docs)]
 
 use std::cell::RefCell;
 use std::rc::Rc;

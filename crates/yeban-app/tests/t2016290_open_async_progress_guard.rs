@@ -1,3 +1,4 @@
+//! `--open` 异步加载的声明守卫：钉住 `main.rs` 没有固定假进度与定时隐藏。
 // declaration-guard: T-3 — `main.rs` 不得再有固定假进度与定时隐藏的静态源码守卫。
 // 从 t2016290_open_async_progress.rs 拆出：该判据本身是 include_str! 源码字符串
 // 检查（非运行时行为），按 check_test_criteria_presence.py 的 declaration_guard

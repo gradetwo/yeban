@@ -1,3 +1,4 @@
+//! 把构建时解析到的 git HEAD 写入 `YEBAN_GIT_HEAD`，供诊断包 `git.txt` 在无 git 的机器上回退使用。
 use std::path::Path;
 
 fn resolve_git_head() -> Option<String> {

@@ -1,7 +1,6 @@
 //! 插入链投影的**唯一实现**（`T-FIX-1546`）。
 
 #![forbid(unsafe_code)]
-#![deny(missing_docs)]
 
 use yeban_model::{DeviceDefinition, DeviceKind};
 

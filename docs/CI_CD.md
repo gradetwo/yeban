@@ -181,7 +181,8 @@ python3 scripts/gates/validate_schemas.py --repo-assets --samples-dir target/sch
   20 条机械红线守卫（HashMap / GUI 依赖 / `0.0.0.0` / 大文件 / ASIO / 通配版本 / workspace 继承 / 工具缓存不入库 / workflow YAML 合法…）、
   JSON Schema 契约（含 `.meta.` 约定与承重根）、**资产清单 + 逐项 SHA-256 对账**、工具链漂移断言、
   无头 UI 截图 artifact、`BASELINE-001` 的数量级测量入口、**发布隐私门**（`release.yml` 打包后扫 `dist/` 归档：绝对路径/家目录/私钥/key/token，命中即不发）。
-- **PENDING（21 条里只剩 3 条）**：`MUST-GATE-010`（10,000 步 `proptest` 逆向守恒 —— 判据已随 `1453fc952` 剪枝删除、当前未运行，恢复须另立代码单，口径以 `docs/ledger/gate-status.md` 该行 2026-12-15 订正为准）、`BASELINE-003`（界面渲染**绘制成本**）与 `BASELINE-006`（AI 交互效率的 token 口径）。三条的 PENDING 原因按 `docs/ledger/gate-status.md` 行内政策/`HD-48` 逐项读，不在本文件写死旧阈值。
+- **PENDING（21 条里只剩 2 条）**：`BASELINE-003`（界面渲染**绘制成本**）与 `BASELINE-006`（AI 交互效率的 token 口径）。两条的 PENDING 原因按 `docs/ledger/gate-status.md` 行内政策/`HD-48` 逐项读，不在本文件写死旧阈值。
+  **2026-12-15 恢复（T-FIX-2019664）**：`MUST-GATE-010` 的判据已在 `crates/yeban-model/tests/must_gate_010_reverse_undo.rs` 重建并接回（本机 256 步 / CI 10,000 步），台账该行改记 `已接线`，现时 PENDING 为**两条**。
   **2026-10-07 更正**：本清单原把实时回调零分配（`MUST-GATE-001/012`）、L1 bit-exact（002）、
   L2 跨架构（003）、Zip-Slip 与解压炸弹（006/007）、`.yeban.lock` 并发（008）、MCP 默认安全（009）、
   10,000 步撤销守恒（010）、cargo-fuzz（011）、采样指纹（014）、Golden 图来源（015），以及

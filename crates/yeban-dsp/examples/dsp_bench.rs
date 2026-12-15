@@ -1,3 +1,4 @@
+//! DSP 纯逻辑的粗略吞吐测量：声道条、鼓机与混响各跑固定块数，只用于本机对比。
 use std::hint::black_box;
 use std::time::Instant;
 

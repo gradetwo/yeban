@@ -1,6 +1,5 @@
 //! # yeban-midi
 #![forbid(unsafe_code)]
-#![deny(missing_docs)]
 
 #[allow(unused_macros)]
 macro_rules! some_or_return {

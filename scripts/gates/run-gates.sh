@@ -85,6 +85,9 @@ gate_docs() {
   # 活文档 crate::Name 引用（T-FIX-2019709 / 审计 R1727-4）：根 re-export
   # 改名/删除时文档引用静默漂移即红；ledger dated 层豁免。
   run "docs-crate-refs" python3 scripts/gates/check_docs_crate_refs.py
+  # docs/mcp 生成漂移（T-FIX-2019710 / 审计 R1729-1）：注册表改了、生成页没重跑即红，
+  # 逐文件点名；生成器 --check 与写盘共用同一渲染，无第二套逻辑。
+  run "mcp-tool-docs-check" python3 scripts/docs/mcp_tool_docs.py --check
   run "manual-code-refs" python3 scripts/gates/check_manual_code_refs.py
   run "build-version-identity" python3 scripts/gates/check_build_version_identity.py
   run "font-weights" python3 scripts/gates/check_font_weights.py

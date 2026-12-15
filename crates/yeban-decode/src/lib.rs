@@ -1,7 +1,6 @@
 //! # yeban-decode — 离线解码与高精重采样
 
 #![forbid(unsafe_code)]
-#![deny(missing_docs)]
 
 pub mod aiff;
 pub mod asset;

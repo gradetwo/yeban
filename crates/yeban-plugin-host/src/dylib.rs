@@ -123,8 +123,6 @@ mod platform {
         fn FreeLibrary(module: *mut c_void) -> i32;
         fn SetThreadErrorMode(new_mode: u32, old_mode: *mut u32) -> i32;
         fn SetErrorMode(mode: u32) -> u32;
-        #[cfg(test)]
-        fn GetThreadErrorMode() -> u32;
     }
 
     /// 只在 `LoadLibraryW` 调用期间压住系统 loader 弹窗；离开作用域恢复原 mode。
@@ -195,12 +193,6 @@ mod platform {
     pub(super) unsafe fn platform_close(handle: *mut c_void) {
         // SAFETY: `handle` 有效且只关一次（`Drop` 置空）。
         unsafe { FreeLibrary(handle) };
-    }
-
-    #[cfg(test)]
-    pub(super) fn current_thread_error_mode() -> u32 {
-        // SAFETY: `GetThreadErrorMode` 无参数、无副作用，返回当前线程 mode。
-        unsafe { GetThreadErrorMode() }
     }
 }
 

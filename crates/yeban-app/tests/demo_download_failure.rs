@@ -1,3 +1,4 @@
+//! 演示工程下载失败的可见性判据：失败必须进 `ViewState`，不得静默留在启动页。
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::Duration;

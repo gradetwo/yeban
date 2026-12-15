@@ -1,6 +1,5 @@
 //! # yeban-dsp — 纯数学 DSP 原语
 #![forbid(unsafe_code)]
-#![deny(missing_docs)]
 
 pub mod amp_cab;
 pub mod audio_clip_transform;

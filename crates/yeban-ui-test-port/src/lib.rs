@@ -1,6 +1,5 @@
 //! # yeban-ui-test-port — 无头 UI 测试端口（Tier-1 软件光栅化 + 语义控件树）
 
-#![deny(missing_docs)]
 #![deny(rust_2018_idioms)]
 
 pub mod golden;

@@ -1206,7 +1206,11 @@ export component ExportWavDialog inherits Rectangle {
                 }
             }
 
-            if root.exporting : Rectangle {
+            // T-FIX-2019636：取消导出按钮改为「常驻声明 + visible 条件」，
+            // 因为 Slint 里 `if … : Element` 块内的 id 在块外不可见，
+            // 而 focus-control 必须能从循环里把焦点送进来。视觉/命中行为不变。
+            Rectangle {
+                visible: root.exporting;
                 x: parent.width - Tokens.space-6 - 140px - 8px - 76px;
                 y: parent.height - 56px;
                 width: 76px;
@@ -1219,6 +1223,27 @@ export component ExportWavDialog inherits Rectangle {
                 accessible-id: "export-wav-cancel-button";
                 accessible-label: @tr("取消导出");
                 accessible-action-default => { root.cancel(); }
+
+                // T-FIX-2019636：条件可见按钮入 Tab 链 —— 仅 exporting 时可达，
+                // 隐藏时 focus-next/previous 会跳过（见 control-reachable）。
+                export-wav-cancel-focus := FocusScope {
+                    x: 0;
+                    y: 0;
+                    width: parent.width;
+                    height: parent.height;
+                    focus-on-click: false;
+                    key-pressed(event) => {
+                        if (event.text == Key.Return || event.text == Key.Space) {
+                            root.cancel();
+                            accept
+                        } else {
+                            reject
+                        }
+                    }
+                }
+
+                FocusRing { active: export-wav-cancel-focus.has-focus; }
+
                 UiText {
                     x: 0;
                     y: 0;
@@ -1309,6 +1334,28 @@ export component ExportWavDialog inherits Rectangle {
                         root.open-output-directory();
                     }
                 }
+
+                // T-FIX-2019636：同上，仅 has-output 时可达。
+                export-wav-open-folder-focus := FocusScope {
+                    x: 0;
+                    y: 0;
+                    width: parent.width;
+                    height: parent.height;
+                    focus-on-click: false;
+                    key-pressed(event) => {
+                        if (event.text == Key.Return || event.text == Key.Space) {
+                            if (root.has-output) {
+                                root.open-output-directory();
+                            }
+                            accept
+                        } else {
+                            reject
+                        }
+                    }
+                }
+
+                FocusRing { active: export-wav-open-folder-focus.has-focus; }
+
                 UiText {
                     x: 0;
                     y: 0;
@@ -1788,8 +1835,23 @@ export component ExportWavDialog inherits Rectangle {
         : export-wav-seconds-input.has-focus ? 8
         : export-wav-limiter-focus.has-focus ? 9
         : export-wav-run-focus.has-focus ? 10
-        : export-wav-close-focus.has-focus ? 11
+        : export-wav-cancel-focus.has-focus ? 11
+        : export-wav-open-folder-focus.has-focus ? 12
+        : export-wav-close-focus.has-focus ? 13
         : -1;
+
+    /// T-FIX-2019636：Tab 链的 14 个槽位里，哪些当前真正可达。
+    /// ADM 目录随高级组收起、取消导出只在导出中、打开输出目录只在有产物时出现；
+    /// 不可达的槽位在前进/后退时被跳过，不留「按 Tab 卡住动不了」的死站。
+    pure function control-reachable(index: int) -> bool {
+        if (index == 3) { return root.advanced-open; }
+        if (index == 11) { return root.exporting; }
+        if (index == 12) { return root.has-output; }
+        return true;
+    }
+
+    /// 前进/后退共用的扫描结果槽（Slint 函数无返回值，用属性带回）。
+    private property <int> focus-scan-target: -1;
 
     // T-FIX-2019624 F4：分段组方向键切换（单一定义，鼠标路径不变）。
     public function cycle-format(step: int) {
@@ -1877,21 +1939,37 @@ export component ExportWavDialog inherits Rectangle {
         } else if (index == 10) {
             export-wav-run-focus.focus();
         } else if (index == 11) {
+            export-wav-cancel-focus.focus();
+        } else if (index == 12) {
+            export-wav-open-folder-focus.focus();
+        } else if (index == 13) {
             export-wav-close-focus.focus();
         }
     }
 
+    function focus-advance(step: int) {
+        if !root.control-reachable(root.focus-scan-target) {
+            root.focus-scan-target = Math.mod(root.focus-scan-target + step + 14, 14);
+        }
+    }
+
+    // Slint 函数里没有循环语句，这里用「单步跳过 + 重复 13 次」覆盖最坏情况
+    // （当前槽位之后全是不可达槽位）；每步只做一次 Math.mod，两向各 14 个槽位。
     public function focus-next-control() {
-        // 高级行折叠时 ADM 目录输入不可见，焦点链跳过 3，不得落入隐藏子树逃逸。
-        root.focus-control(root.focused-control >= 11 || root.focused-control < 0
-            ? 0 : root.focused-control == 2 && !root.advanced-open
-            ? 4 : root.focused-control + 1);
+        root.focus-scan-target = Math.mod(Math.max(root.focused-control, -1) + 1, 14);
+        root.focus-advance(1); root.focus-advance(1); root.focus-advance(1); root.focus-advance(1);
+        root.focus-advance(1); root.focus-advance(1); root.focus-advance(1); root.focus-advance(1);
+        root.focus-advance(1); root.focus-advance(1); root.focus-advance(1); root.focus-advance(1);
+        root.focus-advance(1);
+        root.focus-control(root.focus-scan-target);
     }
 
     public function focus-previous-control() {
-        root.focus-control(root.focused-control <= 0 ? 11
-            : root.focused-control == 4 && !root.advanced-open
-            ? 2 : root.focused-control - 1);
+        root.focus-scan-target = (root.focused-control <= 0 ? 14 : root.focused-control) - 1;
+        root.focus-advance(-1); root.focus-advance(-1); root.focus-advance(-1); root.focus-advance(-1);
+        root.focus-advance(-1); root.focus-advance(-1); root.focus-advance(-1); root.focus-advance(-1);
+        root.focus-advance(-1); root.focus-advance(-1); root.focus-advance(-1); root.focus-advance(-1);
+        root.focus-advance(-1);
+        root.focus-control(root.focus-scan-target);
     }
-
 }

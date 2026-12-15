@@ -1,6 +1,5 @@
 //! # yeban-mcp — 领域 MCP / Intent API v2
 
-#![deny(missing_docs)]
 #![deny(unsafe_code)]
 
 /// `Option` 为 `None` 时从当前函数返回（可带返回值）；`Some(v)` 时解包为 `v`。

@@ -1,4 +1,6 @@
 //! 实体化试点对比图（`line/ui-skeuo-theme` 一期证据工具，**不是**产品路径）。
+//! `slint::slint!` 生成的类型没有文档；仅本取证工具需要此例外。
+#![allow(missing_docs)]
 
 use std::rc::Rc;
 use std::time::{Duration, Instant};

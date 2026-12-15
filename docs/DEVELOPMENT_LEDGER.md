@@ -18345,3 +18345,52 @@ helper 里 ⇒ 必须不认（防假绿）。两条臂在旧实现上都会失�
 - **feature-alignment（派发描述的第二项已过期）**：派发基线 `0ce6d8e07` 的第 82 行确写「`ops.rs:155`（**31** 个 `Op` 变体）」，且撤销面写着待接线；但在活尖端，`T-FIX-2011690`（2026-12-07）已就地更正同一行 ⇒ 现 `docs/ledger/feature-alignment.md:86` 为 **82** 个变体（`ops.rs:162`，`SetTrackFolder` 重复登记已消除），`:94` 与 `:118` 两行的 UI/MCP/状态三侧均为「有 / 有 / 有」、状态「四方齐全」（`yeban_undo` / `yeban_redo` 与 UI 共用 `undo_session.rs` 同一份实现）。本单复核后**不改写**该行，只在此登记「派发描述基于旧基线，活尖端已无此缺口」。
 - **undo-wiring-notes（第三项）**：`docs/ledger/undo-wiring-notes.md` §5 与 §9 的「6 节点仍是硬编码骨架」两处已过期。活尖端 `crates/yeban-app/src/host.rs:41564` 的 `undo_tree_projection` 从 `UndoPort::graph()` 的真实祖先链投影 `undo-node-labels` / `undo-node-count` / `undo-node-hidden`，只画最近 `UNDO_TREE_MAX_NODES = 6`（`host.rs:41558`，布局常量）条；链更长时如实报「更早的 N 个版本未画出」，空链画用户可见空态（`ui/dialogs/undo_tree_modal.slint` 的 `undo-tree-empty-state` / `undo-tree-truncation-note`）。判据 `crates/yeban-app/tests/live_ui_mcp.rs:4049` 的 `the_undo_tree_shows_the_real_commit_chain`（1 条 → 8 条时画 6 报 2）与 `:4101` 的 `unwritten_undo_tree_shows_an_honest_empty_state_at_runtime`。两处已改为「节点数据已真接」，仍缺的是匿名分叉/合并图形与点节点回滚（§9 同表另有登记）。
 - **判据（本机实跑）**：`cargo +1.99.0-x86_64-pc-windows-gnu test -p yeban-model op_variants_match_ops_schema_exactly` ⇒ `1 passed; 0 failed; 405 filtered out`（`logs/tests.log`）；`python scripts/dev/gen-ops-schema-branches.py --check` ⇒ exit 0（「已是最新（82 个分支）」）；`python -c json.load` 复核 `oneOf` 长度 82；`git diff --check` ⇒ exit 0。本单只改 `schemas/ops.schema.json` 与两份台账 + 本段，无 Rust 代码改动。
+
+---
+
+## 25. 文件级 `#![allow(...)]` 例外登记（T-FIX-2019699，2026-12-15）
+
+`missing_docs` 已提升为 workspace 级 `deny`；下列文件级 allow 是**显式例外**，不是默认策略。
+登记口径：位置 + 理由 + 失效条件。新增/删除任何一条都必须同步本表；未登记的
+`#![allow(...)]` 视为漏登（`scripts/guards/policy_check.py` 的 G05 只管 feature default，
+不管 lint allow，故靠本表人工审计）。
+
+扫描命令（只读）：
+
+```bash
+rg -n '^\s*#!\[allow\(' crates spikes
+```
+
+当前共 **25 处**（其中 4 处 `unused_imports` 是既有台账第 339-341 轮注释，原样入表）。
+
+| # | 位置 | allow | 理由 | 失效条件 |
+| ---: | :--- | :--- | :--- | :--- |
+| 1 | `crates/yeban-app/src/export_als.rs:3` | `unused_imports` | Ableton `.als` 导出模块与其它导出器共用一组宽 import；缺 import 由编译器点名，多出的由本行放行（既有台账第 339-341 轮）。 | 共用 import 集合拆开，或该模块 import 全部被使用。 |
+| 2 | `crates/yeban-app/src/export_logic.rs:3` | `unused_imports` | Logic `.logicx` 导出模块同上，宽 import 集合跨导出器复用（既有台账第 339-341 轮）。 | 同上。 |
+| 3 | `crates/yeban-app/src/export_midi.rs:3` | `unused_imports` | MIDI 导出模块同上，宽 import 集合跨导出器复用（既有台账第 339-341 轮）。 | 同上。 |
+| 4 | `crates/yeban-app/src/lib.rs:225` | `missing_docs, clippy::all, rust_2018_idioms` | `pub mod ui` 包住 `slint::include_modules!()` 生成的组件类型；生成代码没有文档，且会触发 clippy/idioms 噪声。外层 `:224` 也有同名 `#[allow]`，内层是模块根，必须保留。 | Slint 代码生成开始产出文档，或生成模块被隔离到不参与 workspace lint 的构建产物。**不得**把该 allow 扩大到手写模块。 |
+| 5 | `crates/yeban-app/src/macos_drop.rs:4` | `deprecated` | macOS 文件拖放桥接仍读取 Finder 的旧 pasteboard 类型 `NSFilenamesPboardType`（`:14`/`:57-60`/`:142`）；该 API 已标记 deprecated，但旧类型仍是兼容路径。 | 最低 macOS 版本不再提供该旧类型，或桥接只保留 `NSPasteboardTypeFileURL` 后，删除旧分支和本行。 |
+| 6 | `crates/yeban-app/src/test_port_adapter.rs:9` | `dead_code, unused_imports` | 同一文件有两个编译身份：`[[test]] test_port_adapter` 源码根，以及 `tests/real_ui_tier1.rs` 用 `#[path]` 装入的模块；两份目标各用一部分取证夹具，逐项 allow 会互相打架。已有 `:3-8` 的台账式说明，实测 13 项 dead code / 5 组 import。 | 拆成两个独立模块，或按目标用 `cfg` 精确门控后，收窄到具体条目。 |
+| 7 | `crates/yeban-app/src/undo.rs:3` | `clippy::module_inception` | `undo.rs` 内声明 `pub mod undo_session`（`:6`），模块名与父模块语义同名；这是 ADR-0057 A 的既有装配，不是新命名。 | `undo_session` 移到独立文件/独立父模块，或改名后删除本行。 |
+| 8 | `crates/yeban-app/tests/cli_contract.rs:3` | `unused` | CLI 端到端判据的共享辅助函数/常量较多，单条测试只用到子集；这是测试目标，不进入产品构建。 | 辅助函数按测试拆分或全部被使用后，收窄到实际 lint。 |
+| 9 | `crates/yeban-app/tests/fps_gpu_path.rs:3` | `unused` | GPU 路径读数派遣器的测试辅助项只在部分分支使用；测试目标，不进入产品构建。 | 同上。 |
+| 10 | `crates/yeban-app/tests/common/mod.rs:3` | `dead_code` | `tests/common` 是多个集成判据共享的夹具模块，每个测试目标只引用其中一部分。 | 夹具按测试目标拆分，或所有条目都有消费者。 |
+| 11 | `crates/yeban-decode/src/testfix.rs:3` | `dead_code` | 测试夹具构造器（最小 WAV/FLAC 字节）只被部分测试使用；模块由 `#[cfg(any(test, feature = "test-fixtures"))]` 门控，不进入产品默认构建。 | 所有夹具都有消费者，或拆成按需引用的子模块。 |
+| 12 | `crates/yeban-engine/tests/support/mod.rs:3` | `dead_code` | 引擎集成判据共享的夹具/渲染驱动，单个测试目标只用子集。 | 同上。 |
+| 13 | `crates/yeban-mcp/verify/render_pure.rs:3` | `dead_code` | 裸 `rustc` 零依赖验证脚手架（**不是 cargo 目标**），包含独立参考实现与只被部分测试使用的辅助项。 | 提升为正式 cargo 测试目标并裁剪未用项，或删除脚手架。 |
+| 14 | `crates/yeban-mcp/verify/section_pure.rs:11` | `dead_code` | 同上；`section_pure` 是 `yeban_propose_section` 的裸 `rustc` 验证脚手架。 | 同上。 |
+| 15 | `crates/yeban-midi/src/export.rs:3` | `unused_imports` | MIDI 导出共用宽 import 集合（既有台账第 339-341 轮）。 | 共用 import 集合拆开，或全部被使用。 |
+| 16 | `crates/yeban-midi-io/tests/output_zero_alloc.rs:2` | `unsafe_code` | 零分配窗口判据需要实现 `GlobalAlloc` 计数分配器并调用 `System.alloc/dealloc`；`unsafe impl` 与每个 `unsafe` 块都有 SAFETY 注释（`:17-19` 起）。仅测试目标。 | 改用安全的分配器观测 API，或删除该判据。 |
+| 17 | `crates/yeban-plugin-host/src/realtime.rs:3` | `unsafe_code` | VST3 实时隔离宿主的跨线程/FFI 边界需要 `unsafe`；本模块是插件宿主的底层边界，产品代码，逐处 `SAFETY` 注释。 | 把 `unsafe` 收敛到更小的 audited 模块，或换成安全抽象后删除本行。 |
+| 18 | `crates/yeban-render/examples/support/l1_digest_record_tests.rs:3` | `dead_code` | `MUST-GATE-002` L1 摘要记录的裸 `rustc` 验证脚手架（**不是 cargo 目标**），只使用被测模块的一部分辅助项。 | 提升为正式测试目标并裁剪，或删除脚手架。 |
+| 19 | `crates/yeban-render/examples/support/l1_receipt_tests.rs:3` | `dead_code` | L1 收据的裸 `rustc` 验证脚手架（**不是 cargo 目标**），同上。 | 同上。 |
+| 20 | `crates/yeban-render/verify/pure_modules.rs:3` | `dead_code` | 纯模块（dither/pdc/rf64/sum/vlq）的裸 `rustc` 验证脚手架（**不是 cargo 目标**），只使用部分辅助项。 | 同上。 |
+| 21 | `crates/yeban-ui-test-port/tests/inspect_root.rs:10` | `clippy::all, rust_2018_idioms` | `mod fixture` 内是 `slint::include_modules!()` 生成代码；生成类型没有文档/idiom 约束，测试只借它构造真窗口。 | Slint 生成代码不再触发这些 lint，或夹具改为手写最小窗口。 |
+| 22 | `crates/yeban-ui-test-port/tests/scale_factor.rs:15` | `clippy::all, rust_2018_idioms` | 同上；本判据用生成夹具钉高 DPI 逻辑尺寸换算。 | 同上。 |
+| 23 | `crates/yeban-app/examples/skeuo_pilot_shots.rs:3` | `missing_docs` | 取证工具内 `slint::slint!` 生成的类型/枚举/方法没有文档；本文件不是产品路径，仅用于实体化试点出图。 | Slint 生成代码开始产出文档，或工具改用已文档化的 `yeban-app::ui` 类型。 |
+| 24 | `crates/yeban-app/examples/dealpha_shots.rs:3` | `missing_docs` | 去透明线取证工具内 `slint::slint!` 生成类型没有文档；非产品路径。 | 同上。 |
+| 25 | `crates/yeban-app/src/bin/macos_drop_smoke.rs:3` | `missing_docs` | macOS 拖放真机冒烟内 `slint::slint!` 生成类型没有文档；该文件只在 macOS 目标编译，非产品路径。 | 同上。 |
+
+**结论**：`missing_docs` 只有 4 处显式例外（第 4 行的 `pub mod ui` 与第 23-25 行的三个
+Slint 取证/冒烟目标）；其余 21 处均为测试/示例/验证脚手架或已审计的底层边界，
+未发现“为了过 lint 而新加 allow”的情况。

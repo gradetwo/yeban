@@ -1,3 +1,4 @@
+//! 鼓机音色特征判据：用 RMS 与过零率钉住 kick/snare/hat 的可观测差异。
 use yeban_dsp::drums::{DrumHit, DrumKitParams, DrumMachine, DrumVoice};
 
 fn rms(buf: &[f32]) -> f32 {

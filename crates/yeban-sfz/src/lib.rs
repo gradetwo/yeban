@@ -1,7 +1,6 @@
 //! # yeban-sfz — SFZ v2 采样器
 
 #![forbid(unsafe_code)]
-#![deny(missing_docs)]
 
 pub mod control;
 pub mod crossfade;

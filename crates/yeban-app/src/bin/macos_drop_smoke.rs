@@ -1,4 +1,6 @@
 //! macOS 真机拖放桥接冒烟：真实 Slint 窗口 + AppKit NSView 注册。
+//! `slint::slint!` 生成的类型没有文档；仅本冒烟工具需要此例外。
+#![allow(missing_docs)]
 #[cfg(not(target_os = "macos"))]
 fn main() {
     eprintln!("macos-drop-smoke 是 macOS 真机冒烟，当前平台不构建 macOS 拖放桥接");
