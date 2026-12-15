@@ -4724,7 +4724,19 @@ pub(super) type PendingLanding = (
     Option<TakeCompensation>,
 );
 
-/// ⭐ T-FIX-348：**结束一条 take 的唯一入口**。
+/// ⚠ T-FIX-2019796：**四态备用文案 —— 生产 GUI 不走这里**。
+///
+/// 常驻监听条有两套状态文案，用户看到的是六态那套：
+/// - 六态（生产）：`tracks_mixer::input_monitor_view_text_in`，由
+///   `refresh_input_monitor_view` 每拍驱动。六种读数 = 「监听关」/「输入设备不可用 · 原因」/
+///   「输入设备丢失」/「监听开 · 引擎总线未接」/「监听开 · 等待音频轨 Arm」/
+///   「监听开 · 引擎总线已接」，另带原因行、重试入口与总线徽标。
+/// - 四态（本函数）：只把引擎的 `InputMonitorStatus`（Disabled/Idle/Active/DeviceLost）
+///   直译成一句话，没有「设备不可用 · 原因」这类带原因的读数，也没有原因行与徽标。
+///
+/// 本函数**只在 `input_monitor_runtime_wired()` 为假**（常驻条运行态未接线）时被
+/// `sync_input_monitor_view` 用到；生产 GUI 由 `wire_input_monitor` 接线，因此这条退化路径
+/// 不产生用户可见文案。改用户可见措辞一律以六态那套为准，本函数跟着对齐即可，⛔ 不要反过来。
 pub fn input_monitor_status_text(
     status: yeban_engine::input_monitor::InputMonitorStatus,
 ) -> String {
@@ -4743,6 +4755,9 @@ pub(super) fn sync_input_monitor_view(ui: &MainWindow, engine: &Rc<RefCell<Engin
         refresh_input_monitor_view(ui, Some(engine));
         return;
     }
+    // T-FIX-2019796：未接线的退化路径，只写四态文案（`input_monitor_status_text`）。
+    // 生产 GUI 走上面 `refresh_input_monitor_view` 的六态文案；两套的关系与取舍见
+    // `input_monitor_status_text` 的文档注释。
     let host = engine.borrow();
     let enabled = host.input_monitor_controls().enabled();
     let status = input_monitor_status_text(host.input_monitor_status());
