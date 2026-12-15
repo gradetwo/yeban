@@ -6347,6 +6347,8 @@ impl SfzVoicePool {
     }
 
     /// 本池至今重建过几次总线（`0` ＝ 从未；稳态渲染时必须**不增长**）。
+    /// 判据 A02（ADR-0077 §7.4.9）：运行期 CC 热改同一轮里本读数保持 1
+    /// （零重建）——重建只发生在计划形状变化时，`tune` 永不重建。
     #[must_use]
     pub const fn bus_builds(&self) -> u64 {
         self.bus_builds
@@ -8480,6 +8482,8 @@ impl BusBank {
     /// 运行期按 CC **热改**三旋钮（⛔ 不重建总线、⛔ 不碰缓冲）。
     /// 判据 A01（ADR-0077 §7.4.9）：运行期推 CC 尾巴可听地变、零重建；
     /// 读数钳到 127（A05：CC=255 ⇒ 归一 1.0，输出全有限）。
+    /// 判据 A04（同节）：逐总线按各自基址读 `offset+槽`，`fx1` 基址 0、
+    /// `fx2` 基址 4 时只动 CC4 只落到 `fx2` 的 0 号槽，`fx1` 不受影响。
     fn tune(&mut self, cc: Option<&dyn Fn(u8) -> u8>) {
         let cc = some_or_return!(cc);
         for index in 0..BUS_COUNT {

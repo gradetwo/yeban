@@ -576,8 +576,8 @@ SLINT_BACKEND=headless yeban-app --headless
 
 ## 10. TODO(hoist)（交给集成者收进全局账本）
 
-- [ ] 把本线的 CLI 契约（退出码 / 报告字段 / 握手行）登记进 `docs/DEVELOPMENT_LEDGER.md` 或 ADR（needs-3）。
-- [ ] `docs/ledger/app-binding-notes.md` §7 第 8 条的"没有打开文件路径"改为指向本台账（needs-5）。
+- [x] 把本线的 CLI 契约（退出码 / 报告字段 / 握手行）登记进 `docs/DEVELOPMENT_LEDGER.md` 或 ADR（needs-3）。**已登记（2026-12-15 核销 T-FIX-2019687）**：`docs/DEVELOPMENT_LEDGER.md:1327-1336` 第 7 轮条目已记 CLI 可引用面与退出码契约 `0/1/2/3/4/5`、四条实测行为承诺及 `tests/cli_contract.rs` 12 条判据。
+- [x] `docs/ledger/app-binding-notes.md` §8 第 8 条的"没有打开文件路径"改为指向本台账（needs-5；原记 §7 系编号笔误，2026-12-15 订正 T-FIX-2019687）。**已关闭**：该条（`app-binding-notes.md:380`「`.yeban` 容器加载」）已标已关闭并指向 `crates/yeban-app/src/open.rs` 的打开路径（`line/app-cli` 落地），§7 追加注（:359-360）亦已代记该句过时。
 - [ ] ~~若 `yeban-mcp` 的 `store.rs` 落地，把 `save.rs` 换成对它的调用（app-mixer 线的 needs 同族）。~~ **前提已翻面，改写为带前置条件的形态（T-FIX-496；仍是 TODO，未满足）**，见下一条。
 - [ ] 待 `store` 的落盘口径补齐以下两项后，再把 `save.rs` 换成对它的调用（app-mixer 线的 needs 同族）：（a）`write_project_atomic` 在 rename 后刷父目录（app 侧 T-FIX-324 已有目录刷盘 + `Durability::Warning` 读数；缺口 ISS-MWWUX8U5-3BF57C，已立项 T-FIX-498，排队中）；（b）另存目标取 `.yeban.lock` 排他写锁（app 保存每次取锁；缺口 ISS-MWWUXF16-4FF3A2，待派单）。**两项缺一不可**——只补其一仍不许换线（T-FIX-477 审计 #5）。
 - [ ] README / 官网加 Quick Start 时引用 §6，并**逐字**带上"必须写进文档的诚实说明"。
