@@ -48,7 +48,7 @@ LV2 & 未提供 & 未提供 & 面板列 VST3＋CLAP；LV2 未提供 \\
 \label{tab:plugin-panel-controls}
 \end{table}
 
-VST3 默认搜索路径按平台：Linux 是 \texttt{\textasciitilde/.vst3} 与 \texttt{/usr/lib/vst3}；macOS 是 \texttt{\textasciitilde/Library/\allowbreak Audio/\allowbreak Plug-Ins/\allowbreak VST3} 与 \texttt{/Library/Audio/Plug-Ins/VST3}；Windows 是 \texttt{\%COMMON\allowbreak PROGRAMFILES\%/\allowbreak VST3}。CLAP 用独立根：Linux 为 \texttt{\textasciitilde/.clap} 与 \texttt{/usr/lib/clap}；macOS 为 \texttt{\textasciitilde/Library/\allowbreak Audio/\allowbreak Plug-Ins/\allowbreak CLAP} 与 \texttt{/Library/Audio/Plug-Ins/CLAP}；Windows 为 \texttt{\%COMMON\allowbreak PROGRAMFILES\%/\allowbreak CLAP}；\texttt{YEBAN\_CLAP\_PATHS} 不进 GUI 扫描根，只进装载路径门的根集合；CLAP 装载本身不查根。额外目录由操作者显式填；不存在的目录不会被静默跳过，状态行会逐条点名（见下）。
+VST3 默认搜索路径按平台：Linux 是 \texttt{\textasciitilde/.vst3} 与 \texttt{/usr/lib/vst3}；macOS 是 \texttt{\textasciitilde/Library/\allowbreak Audio/\allowbreak Plug-Ins/\allowbreak VST3} 与 \texttt{/Library/Audio/Plug-Ins/VST3}；Windows 是 \texttt{\%COMMON\allowbreak PROGRAMFILES\%/\allowbreak VST3}。若 \texttt{COMMONPROGRAMFILES} 缺失，程序先回退到 \texttt{\%ProgramFiles\%\textbackslash Common Files}，再回退到 \texttt{\%ProgramFiles(x86)\%\textbackslash Common Files}；三者都取不到时，状态区点名这三个变量告警一次，本次扫描跳过系统根，可用 \texttt{YEBAN\_VST3\_PATHS} 或 \texttt{YEBAN\_CLAP\_PATHS} 显式补上。CLAP 用独立根：Linux 为 \texttt{\textasciitilde/.clap} 与 \texttt{/usr/lib/clap}；macOS 为 \texttt{\textasciitilde/Library/\allowbreak Audio/\allowbreak Plug-Ins/\allowbreak CLAP} 与 \texttt{/Library/Audio/Plug-Ins/CLAP}；Windows 为 \texttt{\%COMMON\allowbreak PROGRAMFILES\%/\allowbreak CLAP}；\texttt{YEBAN\_CLAP\_PATHS} 不进 GUI 扫描根，只进装载路径门的根集合；CLAP 装载本身不查根。额外目录由操作者显式填；不存在的目录不会被静默跳过，状态行会逐条点名（见下）。
 
 扫描完成后，面板状态行会报告可用、失败、跳过与已禁用的数量；如果额外扫描目录里有不存在的路径，也会逐条点名提示。
 

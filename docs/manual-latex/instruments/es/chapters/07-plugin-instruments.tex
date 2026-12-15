@@ -68,7 +68,7 @@ Las rutas de búsqueda VST3 predeterminadas dependen de la plataforma: Linux usa
 \texttt{\textasciitilde/.vst3} y \texttt{/usr/lib/vst3}; macOS usa
 \texttt{\textasciitilde/Library/\allowbreak Audio/\allowbreak Plug-Ins/\allowbreak VST3}
 y \texttt{/Library/Audio/Plug-Ins/VST3}; Windows usa
-\texttt{\%COMMON\allowbreak PROGRAMFILES\%/\allowbreak VST3}. CLAP usa raíces
+\texttt{\%COMMON\allowbreak PROGRAMFILES\%/\allowbreak VST3}. Si falta \texttt{COMMONPROGRAMFILES}, yeban recurre a \texttt{\%ProgramFiles\%\textbackslash Common Files} y luego a \texttt{\%ProgramFiles(x86)\%\textbackslash Common Files}; si faltan las tres, avisa una vez nombrando las variables y omite la raíz del sistema en ese escaneo --- indícala explícitamente con \texttt{YEBAN\_VST3\_PATHS} o \texttt{YEBAN\_CLAP\_PATHS}. CLAP usa raíces
 propias: Linux \texttt{\textasciitilde/.clap} y \texttt{/usr/lib/clap}; macOS
 \texttt{\textasciitilde/Library/\allowbreak Audio/\allowbreak Plug-Ins/\allowbreak CLAP}
 y \texttt{/Library/Audio/Plug-Ins/CLAP}; Windows
