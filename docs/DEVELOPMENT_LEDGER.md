@@ -5047,17 +5047,18 @@ hosted reading cannot decide a frame-rate gate. `HD-38` recorded that a self-hos
 has to be produced deliberately on the machine `HD-45` names (the M2 Max reference machine, adaptive refresh accepted with the
 limitation written down). This is the procedure, so nobody has to reverse-engineer it:
 
-1. **Build in release, not debug.** `cargo test` defaults to debug and the loop is 600 frames of software rasterization; debug is
+1. **Build in release, not debug.** The loop is 600 frames of GPU-path drawing; debug is
    not the configuration the gate is about. The gate uses `--release` for that reason.
-2. **Run exactly the gate's command** so the numbers are comparable:
-   `cargo test -p yeban-app --locked --release --features ui-test-port --test test_port_adapter
-    frame_time_under_one_hundred_thousand_notes_is_measured_with_a_witness -- --ignored --nocapture`
-   Both `--features ui-test-port` and `--test test_port_adapter` are required (round 175); `--ignored` is what lets the heavy case
-   run outside the default pass.
+2. **Run exactly the gate's commands** so the numbers are comparable (updated T-FIX-2019700:
+   the old software-rasterization case was deleted; the reading now comes from the GPU-path
+   example, and the dispatcher criterion proves the reading's provenance):
+   `cargo run --release -p yeban-app --locked --example fps_gpu`
+   `cargo test -p yeban-app --locked --test fps_gpu_path -- --ignored --nocapture`
 3. **Record three things together, never the number alone**: the printed line (`帧数=… 音符=… p50=… p99=… max=…`), the scroll
    speed口径 (one screen per second, i.e. `viewport_width/120` px per frame - fixed in the case), and whether the run was static
    or scrolling. A number without its口径 is not comparable to the bar of 8.3 ms.
-4. **Judge against p99 <= 8.3 ms** (120 FPS) and state the machine and its refresh characteristics, since `HD-45` accepted adaptive
+4. **Judge against draw-callback p99 <= 2 ms** (the formal threshold, HD-59; wall-clock frame period is environment
+   context only) and state the machine and its refresh characteristics, since `HD-45` accepted adaptive
    refresh only with that limitation recorded.
 5. **Do not mix machines in one comparison.** The hosted reading (static, p50 9.507 ms / p99 10.244 ms) and a reference-machine
    reading differ by hardware; quoting them side by side as if they were the same measurement would be exactly the "looks like it

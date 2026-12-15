@@ -10,13 +10,18 @@
    或函数名宣称运行时行为但函数体仅 grep 源码且与宣称行为符号无交集）。
    这些文件**不得再被静默计入「真实行为判据」覆盖读数**。
 
-## 扫描面（T-FIX-2006063 起两份）
+## 扫描面（T-FIX-2006063 起两份，T-FIX-2019700 起三份）
 
 * `crates/*/tests/*.rs`（顶层，与 cargo 自动发现同口径）；
 * `crates/*/src/**/*.rs`，但只分析其中的 `#[cfg(test)] mod tests` 区段
   （含 `pub mod tests` / `pub(crate) mod tests`；异名测试模块、`#[cfg(test)]`
   门控块/用项、整文件 `#[cfg(test)]` 工具模块不在口径内）。
-  src 面沿用同一套哨兵分类；新检出的空心克隆须逐条登记进 allowlist。
+  src 面沿用同一套哨兵分类；新检出的空心克隆须逐条登记进 allowlist；
+* `[[test]]` 显式 `path` 指向 `tests/` 之外的源根整文件（T-FIX-2019700：
+  此前 `src/test_port_adapter.rs` 这类整文件测试目标不在任何扫描面内，
+  其 `#[ignore]` 用例既不进 `--list-ignored` 清单也无可达入口）。
+  源根从各 crate 的 `Cargo.toml` 通用发现（不硬编码文件名）；`path`
+  指向缺失文件响亮判红，新增同类源根自动进扫描面。
 
 ## 五类互斥分类口径
 
@@ -77,6 +82,10 @@ MIN_FILES_WITH_CRITERIA = 18
 # src 面下界：含 `#[cfg(test)] mod tests` 区段且区段内至少一条 `#[test]` 的
 # src 文件数（T-FIX-2006063 新增，与 tests 面口径同步；e9efbb257 实测 8）。
 MIN_SRC_FILES_WITH_CRITERIA = 8
+# [[test]] 源根面下界（T-FIX-2019700）：显式 path 在 tests/ 之外的源根文件数，
+# ca22c2ae 实测 1（crates/yeban-app/src/test_port_adapter.rs）。删源根登记
+# 让判据整文件消失是单向偷工，跌破下界判红。
+MIN_TEST_TARGET_ROOTS = 1
 # ignore 占比上限：e9efbb257 实测 5/416 ≈ 1.20%。分母随精简重构由 pack61 的
 # 11318 降至 416、被忽略绝对数由 40 降至 5，故占比阈值按实测重钉为 2%
 # （当前分母下至多容忍 8 条，仍远低于旧阈值容忍的绝对数）。
@@ -315,6 +324,42 @@ def src_test_files(repo: Path = REPO) -> list[tuple[Path, str]]:
         if extract_test_functions(joined):
             out.append((path, joined))
     return out
+
+
+def test_target_roots(repo: Path = REPO) -> tuple[list[Path], list[str]]:
+    """[[test]] 源根面：各 crate Cargo.toml 里显式 `path` 在 `tests/` 之外的测试目标源根。
+
+    通用发现（不硬编码文件名）：无 `path` 的 [[test]] 走 cargo 默认
+    `tests/<name>.rs`，已在 tests 面内；显式 path 落在 tests/ 顶层同理。
+    path 指向缺失文件返回响亮失败（登记与文件脱节不得静默漏扫）。
+    """
+    roots: list[Path] = []
+    failures: list[str] = []
+    manifests = sorted(repo.glob("crates/*/Cargo.toml")) + sorted(
+        repo.glob("spikes/*/Cargo.toml")
+    )
+    for manifest in manifests:
+        text = manifest.read_text(encoding="utf-8", errors="replace")
+        for block in re.split(r"^\[\[test\]\]", text, flags=re.MULTILINE)[1:]:
+            block = block.split("\n[[", 1)[0].split("\n[", 1)[0]
+            name_m = re.search(r'^\s*name\s*=\s*"([^"]+)"', block, re.MULTILINE)
+            path_m = re.search(r'^\s*path\s*=\s*"([^"]+)"', block, re.MULTILINE)
+            if path_m is None:
+                continue
+            root = (manifest.parent / path_m.group(1)).resolve()
+            tests_dir = (manifest.parent / "tests").resolve()
+            if root.parent == tests_dir:
+                continue
+            label = name_m.group(1) if name_m else "?"
+            if not root.is_file():
+                failures.append(
+                    f"[[test]] {label} 的 path 指向缺失文件："
+                    f"{manifest.relative_to(repo)} -> {path_m.group(1)}"
+                )
+                continue
+            if root not in roots:
+                roots.append(root)
+    return sorted(roots), failures
 
 
 def has_test_attr(path: Path) -> bool:
@@ -738,11 +783,34 @@ mod tests {
             if cls9 != "hollow" or not any("name_body_mismatch" in x for x in r9):
                 failures.append(f"红对照5失败(src 空心测试未判 hollow): got cls={cls9}, reasons={r9}")
 
+        # T-FIX-2019700 红/绿对照 6：[[test]] 显式 path 源根通用发现；
+        # tests/ 内 path 不重复收，缺失 path 响亮失败（不静默漏扫）。
+        fake = tdir / "fake-repo"
+        (fake / "crates" / "x" / "src").mkdir(parents=True)
+        (fake / "crates" / "x" / "tests").mkdir(parents=True)
+        (fake / "crates" / "x" / "src" / "adapter.rs").write_text(
+            "#[test]\nfn adapter_case() { assert!(true); }\n", encoding="utf-8"
+        )
+        (fake / "crates" / "x" / "tests" / "plain.rs").write_text(
+            "#[test]\nfn plain_case() { assert!(true); }\n", encoding="utf-8"
+        )
+        (fake / "crates" / "x" / "Cargo.toml").write_text(
+            '[[test]]\nname = "adapter"\npath = "src/adapter.rs"\n\n'
+            '[[test]]\nname = "plain"\npath = "tests/plain.rs"\n\n'
+            '[[test]]\nname = "gone"\npath = "src/gone.rs"\n',
+            encoding="utf-8",
+        )
+        roots, root_failures = test_target_roots(fake)
+        if [r.name for r in roots] != ["adapter.rs"]:
+            failures.append(f"红对照6失败([[test]] 源根发现): got {roots}")
+        if len(root_failures) != 1 or "gone" not in root_failures[0]:
+            failures.append(f"红对照6失败(缺失 path 须响亮): got {root_failures}")
+
     if failures:
         for f in failures:
             print(f"[FAIL] --self-test: {f}", file=sys.stderr)
         return 1
-    print("[ok] check_test_criteria_presence --self-test: 红对照 5 组 + 绿对照 4 组全过")
+    print("[ok] check_test_criteria_presence --self-test: 红对照 6 组 + 绿对照 4 组全过")
     return 0
 
 
@@ -788,12 +856,18 @@ def main(argv: list[str] | None = None) -> int:
     for path in with_attr:
         _collect(path)
 
+    # [[test]] 源根面（T-FIX-2019700）：整文件分析；与 src 面同文件时源根
+    # 整文件是超集，src 区段不再重复计。
+    target_roots, root_failures = test_target_roots()
+    for path in target_roots:
+        _collect(path)
+
     # src 面（T-FIX-2006063）：只分析 #[cfg(test)] mod tests 区段内的 #[test]。
-    src_files = src_test_files()
+    src_files = [(p, j) for p, j in src_test_files() if p.resolve() not in target_roots]
     for path, joined in src_files:
         _collect(path, joined)
 
-    failures: list[str] = []
+    failures: list[str] = list(root_failures)
 
     # ③ 语料下界：删文件不能让判据变绿。
     if len(files) < MIN_FILES:
@@ -804,6 +878,11 @@ def main(argv: list[str] | None = None) -> int:
     if len(with_attr) < MIN_FILES_WITH_CRITERIA:
         failures.append(
             f"含 #[test] 的文件只有 {len(with_attr)} 个 < 下界 {MIN_FILES_WITH_CRITERIA}"
+        )
+    if len(target_roots) < MIN_TEST_TARGET_ROOTS:
+        failures.append(
+            f"[[test]] 源根文件只有 {len(target_roots)} 个 < 下界 {MIN_TEST_TARGET_ROOTS}"
+            "（删源根登记让判据整文件消失是单向偷工）"
         )
     if len(src_files) < MIN_SRC_FILES_WITH_CRITERIA:
         failures.append(
@@ -886,7 +965,8 @@ def main(argv: list[str] | None = None) -> int:
     # 摘要：真实行为判据的「条」数只计已执行测试（已扣 ignore）；ignored=N 单列，
     # 须与独立 grep 复算一致（见 T-FIX-2006063 验收检查）。
     print(
-        f"[check-test-criteria] 扫过 {len(files)} 个 tests/*.rs + {len(src_files)} 个 src 单测区段文件；"
+        f"[check-test-criteria] 扫过 {len(files)} 个 tests/*.rs + {len(src_files)} 个 src 单测区段文件"
+        f" + {len(target_roots)} 个 [[test]] 源根文件；"
         f"真实行为判据 {len(behavioral)} 个文件 / {behavioral_fns} 条；"
         f"合法声明守卫 {len(declaration_guards)} 个；"
         f"空心克隆 {len(hollow_found)} 个（已登记 {len(registered_hollow)} / 未登记 {len(unregistered_hollow)}，reasons 不一致 {len(reasons_mismatch)} 个，不计入行为判据）；"
@@ -912,7 +992,7 @@ def main(argv: list[str] | None = None) -> int:
             "已从行为判据读数中剥离；传 --list-hollow 查看清单，--strict-hollow 强制拦截）"
         )
     else:
-        print("[ok] 每个 tests/*.rs 与 src 单测区段要么自带真实行为判据，要么是已登记且可机检的例外")
+        print("[ok] 每个 tests/*.rs、src 单测区段与 [[test]] 源根要么自带真实行为判据，要么是已登记且可机检的例外")
     return 0
 
 
