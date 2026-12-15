@@ -278,6 +278,32 @@
         }
       }
     },
+    "markers": {
+      "type": "array",
+      "description": "Playback markers (PlaybackMarker) sorted by (tick, id); omitted when empty, so not required. Multiple markers may share one tick.",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "tick"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+            "description": "ULID in Crockford Base32 (26 chars)"
+          },
+          "tick": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "label": {
+            "type": "string",
+            "description": "User-visible name; may be empty, defaults to empty when absent"
+          }
+        }
+      }
+    },
     "sections": {
       "type": "object",
       "description": "BTreeMap of EntityId to SectionV3",
