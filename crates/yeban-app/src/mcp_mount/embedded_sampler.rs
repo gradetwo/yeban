@@ -375,7 +375,9 @@ fn the_two_sides_agree_about_a_panned_sampler_track() {
     write_constant_wav(&scratch.join("sampler.wav"), 0.5, 48_000, 48_000);
     let sfz = scratch.write_sfz("sampler.sfz", FULL_RANGE_SFZ);
     let sfz_path = sfz.display().to_string();
-    let expected = core::f64::consts::FRAC_PI_8.cos() / core::f64::consts::FRAC_PI_8.sin();
+    // 连续中心恒等规则：pan=-0.5 ⇒ (1.0, sin(pi/8)/cos(pi/4))，
+    // 左右比 = cos(pi/4)/sin(pi/8)（不再是裸等功率 cos/sin）。
+    let expected = core::f64::consts::FRAC_PI_4.cos() / core::f64::consts::FRAC_PI_8.sin();
     let one_lsb = 1.0_f64 / 8_388_607.0;
 
     for (pan, tag) in [(-0.5_f32, "pan-minus-0.5"), (-1.0, "pan-full-left")] {

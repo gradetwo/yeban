@@ -5065,12 +5065,9 @@ fn build_source(
                     continue;
                 };
                 let gain = db_to_linear(combined_db);
-                let (gain_l, gain_r) = if source_pan.is_finite() && source_pan != 0.0 {
-                    let (left, right) = pan_gains(source_pan);
-                    (gain * left, gain * right)
-                } else {
-                    (gain, gain)
-                };
+                // 与 CLI/引擎一致走连续中心恒等规则，pan != 0 时两侧逐位相同。
+                let (left, right) = centered_pan_gains(source_pan, pan_gains);
+                let (gain_l, gain_r) = (gain * left, gain * right);
                 let Some(prepared) =
                     resolve_asset(asset, project, assets, sample_rate, cache, asset_reports)?
                 else {
