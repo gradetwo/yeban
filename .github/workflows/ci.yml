@@ -269,6 +269,7 @@ jobs:
           python3 scripts/gates/check_viewport_bounds_wiring.py
           python3 scripts/gates/check_modal_shell_geometry.py
           python3 scripts/gates/check_dock_menu_scroll.py
+          python3 scripts/gates/check_export_path_tail_visible.py
           python3 scripts/gates/check_ch04_transpose_keys.py
           python3 scripts/gates/check_golden_manifest.py
           python3 scripts/gates/check_mcp_dependency_direction.py

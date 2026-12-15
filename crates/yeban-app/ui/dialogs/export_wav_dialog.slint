@@ -226,6 +226,11 @@ export component ExportWavDialog inherits Rectangle {
                 color: Tokens.gold;
                 font-size: Tokens.font-size-xs;
                 vertical-alignment: center;
+                // 导出目标是「尾部即信息」的字段：路径再长也要先看到文件名与扩展名。
+                // 右对齐让溢出发生在左端（目录前缀被裁），未聚焦时尾段贴右边界可见；
+                // 聚焦后由 TextInput 自身的光标跟随横向滚动接管。只影响绘制，
+                // text 原值、光标、IME 与 accepted 回车导出语义均不变。
+                horizontal-alignment: right;
                 accessible-role: text-input;
                 accessible-id: "export-wav-path-input";
                 accessible-label: @tr("音频输出路径");

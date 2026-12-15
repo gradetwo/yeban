@@ -139,6 +139,13 @@ gate_docs() {
   # 本判据零编译：只读 `.slint` 文本，断言菜单列在 Flickable 内、容器上限公式未变，
   # 并对 Dock 高 200–480px 穷举证明末行在最大滚动后仍在 Dock 内。
   run "dock-menu-scroll" python3 scripts/gates/check_dock_menu_scroll.py
+  # 导出路径输入框尾段可见（T-FIX-2019773 / 审计 R1662-3 F2）: 面板 560px、输入框
+  # `560-48-84=428px`、JetBrains Mono 10px（6px/字符）⇒ 70 字符以上的路径在左对齐 +
+  # 尾部硬裁剪下只剩开头的目录前缀，文件名与扩展名恰好被切掉 —— 而 `.slint` 里
+  # "只有一个 TextInput、text 绑 root.path"看起来毫无问题，无头判据也不看对齐方式。
+  # 本判据零编译：只读 `.slint` 文本，断言该输入框右对齐（溢出落在左端）、text 仍是
+  # `<=> root.path` 直绑（值不得被 substr/elide 加工）、编辑语义三件仍在。
+  run "export-path-tail-visible" python3 scripts/gates/check_export_path_tail_visible.py
   # Linux Tier-1 golden 清单（`crates/yeban-app/tests/golden/linux/MANIFEST.txt`）: 表里那 5 行
   # `filename / sha256 / bytes` 是**手工抄写**的, 仓库里没有任何生成器写它 ⇒ 抄错不会让任何
   # Rust 测试变红（`assert_matches_golden` 只读 PNG, 从不读 MANIFEST）。这条判据拿表逐行核对
