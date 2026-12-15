@@ -3943,7 +3943,6 @@ export component MainWindow inherits Window {
             undo-depth: root.undo-depth;
             undone-depth: root.undo-undone;
             commit-count: root.undo-commit-count;
-            branch-name: root.branch-name;
             close => { root.close-undo-tree(); }
             undo-step => { root.undo-step(); }
             redo-step => { root.redo-step(); }
