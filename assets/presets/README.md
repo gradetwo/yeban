@@ -1,10 +1,14 @@
 # 工厂预制（系统预制，只读）
 
-覆盖夜半支持的全部 103 套乐器与音源预制（含 46 套零下载内置预制与 57 套 SFZ 采样乐器多风格预制），全部经过参数校验与真实音频离线渲染听感调优（`draft: false`），开箱即用。格式见 `crates/yeban-model/src/preset.rs`（格式 v1，单份上限 64 KiB）。
+覆盖夜半支持的全部 121 套乐器与音源预制（含 64 套零下载内置预制与 57 套 SFZ 采样乐器多风格预制），全部经过参数校验与真实音频离线渲染听感调优（`draft: false`），开箱即用。格式见 `crates/yeban-model/src/preset.rs`（格式 v1，单份上限 64 KiB）。
 
-## 覆盖范围（共 103 套）
+## 覆盖范围（共 121 套）
 
-- **零下载内置合成器预制（19 套，`yeban-synth`）**：涵盖 Warm Analog Pad、Hollow Lead、Warm Organ、FM Bell、Glass Pluck、Sub Bass、Supersaw Lead、Acid Bass、Warm Electric Piano，以及高频需求的 Reese Bass、Moog Funk Bass、FM Slap Bass、UKG Organ Bass、Wobble Sub Bass、Lo-Fi Rhodes EP、Funk Clavinet、Analog Brass Stab、Dream Shoegaze Pad、Clean Chorus Synth Guitar。无需下载外部采样库，新用户打开即可出声。
+- **零下载内置合成器预制（37 套，`yeban-synth`）**：
+  - **TB-303 Acid 系列（4 套）**：303 Acid Squelch、303 Acid Square、303 Acid Distorted、303 Acid Liquid。
+  - **经典电钢系列（7 套）**：Warm Electric Piano、Lo-Fi Rhodes EP、Rhodes Mk I Suitcase、Wurlitzer 200A Bark、DX7 80s Ballad EP、Neo-Soul Velvet EP、CP-80 Electric Grand。
+  - **流行经典键琴与合成器（19 套）**：Juno-106 Lush Pad、Juno-106 Pop Pluck、Prophet-5 Poly Keys、OB-Xa Stadium Brass、B3 Gospel Organ、Tropical Pop Pluck、80s Synthwave Lead、Dreamy Bell Keys、70s String Machine，以及 Warm Analog Pad、Hollow Lead、Warm Organ、FM Bell、Glass Pluck、Supersaw Lead、Funk Clavinet、Analog Brass Stab、Dream Shoegaze Pad、Clean Chorus Synth Guitar。
+  - **经典合成贝斯（7 套）**：Sub Bass、Acid Bass、Reese Bass、Moog Funk Bass、FM Slap Bass、UKG Organ Bass、Wobble Sub Bass。
 - **零下载内置物理建模预制（13 套，`yeban-modal`）**：涵盖 Plucked String、Marimba Bar、Concert Timpani、Glass Plate、Concert Harp，以及零下载物理建模吉他与贝斯系列（Steel Acoustic Guitar、Nylon Classical Guitar、Clean/Crunch/Ambient Electric Guitar、Upright Plucked Bass、Fretless Woody Bass、Kalimba Warm Tine）。
 - **零下载内置合成鼓机预制（14 套，`yeban-drums`）**：基于 14 声部合成鼓机与 Anatomy 三层底鼓，系统覆盖多风格 808（Trap、Boom Bap Dusty、Drill Sliding Sub、R&B Smooth Pocket、Phonk Cowbell Grit、Electro 80s Crisp）、909（Techno、Classic House、Acid Rave Punch、Industrial Hard、UK Garage 2-Step、Trance Punch）及 Lo-Fi Dusty、Pop Punchy。
 - **外部 SFZ 采样乐器预制（57 套）**：覆盖 `assets/samples/manifest.json` 登记的全部 30 款 SFZ 乐器默认预制，并针对高频常用乐器深度扩展多风格音色：
@@ -19,11 +23,11 @@
 
 - 标识：`sys:<乐器 slug>:<预制名>`；每款乐器均绑定默认预制，加载乐器时 `track.preset.autoLoad` 缺省 `true` 即自动应用完整通道条、混响/延迟发送与声相（`mix.pan`）。
 - 通道条与空间效果：每套预制均包含针对音色特征调校的 HPF、四段参数 EQ、动态 EQ（按需）、压缩、声场宽度与低频单声道收束（`mono_below_hz`）、饱和、混响（Room/Plate/Hall/Spring）与延迟/Aux 发送，以及新手友好的宏观控制（`macros`）。
-- 全部 46 套内置预制与 5 套本地真鼓预制均经 `preset-audit` 真实离线渲染与听感复核，零削波（0 clip）、零静音、响度与立体声相位健康。
+- 全部 64 套内置预制与 5 套本地真鼓预制均经 `preset-audit` 真实离线渲染与听感复核，零削波（0 clip）、零静音、响度与立体声相位健康。
 
 ## 采样库依赖（57 套 SFZ 预制）
 
-内置的 46 套 `yeban-synth` / `yeban-modal` / `yeban-drums` 预制不依赖外部采样库，始终可用；其余 57 套 SFZ 预制的 `instrument_sfz` 指向 `assets/samples/…`（约 9.4 GiB，不随安装包分发）。采样库缺失时：
+内置的 64 套 `yeban-synth` / `yeban-modal` / `yeban-drums` 预制不依赖外部采样库，始终可用；其余 57 套 SFZ 预制的 `instrument_sfz` 指向 `assets/samples/…`（约 9.4 GiB，不随安装包分发）。采样库缺失时：
 
-- `yeban_list_presets` 仍正常返回全部 46 套内置预制，并在顶层返回 `sampleLibraryMissing` 提示与下载动作；
-- 桌面 App 的「文件 → 原生预设库...」面板支持一键下载采样库，下载完成后就地刷新出全部 103 套预制。
+- `yeban_list_presets` 仍正常返回全部 64 套内置预制，并在顶层返回 `sampleLibraryMissing` 提示与下载动作；
+- 桌面 App 的「文件 → 原生预设库...」面板支持一键下载采样库，下载完成后就地刷新出全部 121 套预制。

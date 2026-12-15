@@ -552,7 +552,7 @@ pub fn is_internal_instrument_slug(slug: &str) -> bool {
 }
 
 /// 全量 103 件工厂预制的标识（46 件内置零下载音源 + 57 件已登记 SFZ 乐器多风格预制）。
-pub const FACTORY_PRESET_IDS: [&str; 103] = [
+pub const FACTORY_PRESET_IDS: [&str; 121] = [
     // 内置合成器（yeban-synth，6 件，零下载开箱即用）
     "sys:yeban-synth:warm-analog-pad",
     "sys:yeban-synth:hollow-lead",
@@ -661,6 +661,24 @@ pub const FACTORY_PRESET_IDS: [&str; 103] = [
     "sys:dsmolken-double-bass:double-bass-jazz-club",
     "sys:salamander-grand:piano-pop-bright",
     "sys:salamander-grand:piano-lofi-felt",
+    "sys:yeban-synth:303-acid-squelch",
+    "sys:yeban-synth:303-acid-square",
+    "sys:yeban-synth:303-acid-distorted",
+    "sys:yeban-synth:303-acid-liquid",
+    "sys:yeban-synth:ep-rhodes-mk1",
+    "sys:yeban-synth:ep-wurlitzer-200a",
+    "sys:yeban-synth:ep-dx7-ballad",
+    "sys:yeban-synth:ep-neosoul-velvet",
+    "sys:yeban-synth:ep-cp80-pop",
+    "sys:yeban-synth:juno-106-pad",
+    "sys:yeban-synth:juno-106-pluck",
+    "sys:yeban-synth:prophet-poly-keys",
+    "sys:yeban-synth:obx-jump-brass",
+    "sys:yeban-synth:b3-gospel-organ",
+    "sys:yeban-synth:fm-pop-marimba-pluck",
+    "sys:yeban-synth:80s-synthwave-lead",
+    "sys:yeban-synth:dreamy-bell-keys",
+    "sys:yeban-synth:warm-string-machine",
 ];
 
 /// 某标识是不是工厂预制之一。

@@ -1,0 +1,187 @@
+{
+  "format": 1,
+  "id": "sys:yeban-synth:ep-cp80-pop",
+  "name": "CP-80 Electric Grand",
+  "instrument": "yeban-synth",
+  "instrument_sfz": "",
+  "scope": "instrument",
+  "author": "Yeban factory",
+  "version": "1.1.0",
+  "strip": {
+    "input_gain_db": 0.0,
+    "hpf": {
+      "freq_hz": 85.0
+    },
+    "eq_enabled": true,
+    "eq": {
+      "low_gain": 0.8,
+      "low_freq": 180.0,
+      "mid_gain": 2.2,
+      "mid_freq": 2600.0,
+      "mid_q": 1.1,
+      "high_gain": 1.8,
+      "high_freq": 7000.0
+    },
+    "filter_enabled": false,
+    "filter": {
+      "cutoff_hz": 20000.0,
+      "resonance": 0.0,
+      "drive": 0.0
+    },
+    "compressor_enabled": true,
+    "compressor": {
+      "threshold_db": -16.0,
+      "ratio": 2.6,
+      "knee_db": 6.0,
+      "detector_s": 0.005,
+      "attack_s": 0.008,
+      "release_s": 0.14,
+      "makeup_db": 0.0
+    },
+    "dyn_eq": {
+      "freq_hz": 280.0,
+      "threshold_db": -22.0,
+      "max_cut_db": 0.0,
+      "q": 1.2,
+      "ratio": 3.0
+    },
+    "width": 1.22,
+    "ms_mid_gain_db": 0.0,
+    "ms_mid_freq_hz": 2000.0,
+    "mono_below_hz": 140.0,
+    "output_gain_db": -2.0
+  },
+  "mix": {
+    "fader_db": 0.0,
+    "pan": 0.0
+  },
+  "sends": [],
+  "macros": [
+    {
+      "name": "击弦亮度",
+      "value": 0.5,
+      "mappings": []
+    },
+    {
+      "name": "舞台板式",
+      "value": 0.5,
+      "mappings": []
+    }
+  ],
+  "saturation": {
+    "drive": 0.18,
+    "mix": 0.34,
+    "trim_db": -0.5,
+    "hf_hz": 9000.0,
+    "asym": 0.08
+  },
+  "reverb": {
+    "reverb_size": 0.54,
+    "reverb_damp": 0.4,
+    "reverb_wet": 0.2,
+    "reverb_predelay_s": 0.018,
+    "reverb_kind": 1.0,
+    "reverb_decay_s": 1.55,
+    "reverb_duck": 0.2
+  },
+  "devices": [
+    {
+      "id": "01JFA9EPCP8500000000000009",
+      "name": "CP-80 Electric Grand",
+      "kind": "InternalInstrument",
+      "bypassed": false,
+      "params": [
+        {
+          "name": "cutoff_hz",
+          "value": 1950.0
+        },
+        {
+          "name": "resonance",
+          "value": 0.16
+        },
+        {
+          "name": "drive",
+          "value": 0.18
+        },
+        {
+          "name": "osc1_wave",
+          "value": 3.0
+        },
+        {
+          "name": "osc2_wave",
+          "value": 0.0
+        },
+        {
+          "name": "osc1_level",
+          "value": 0.76
+        },
+        {
+          "name": "osc1_detune_cents",
+          "value": 0.0
+        },
+        {
+          "name": "osc2_level",
+          "value": 0.46
+        },
+        {
+          "name": "osc2_detune_cents",
+          "value": 5.0
+        },
+        {
+          "name": "attack_s",
+          "value": 0.002
+        },
+        {
+          "name": "decay_s",
+          "value": 0.82
+        },
+        {
+          "name": "sustain",
+          "value": 0.22
+        },
+        {
+          "name": "release_s",
+          "value": 0.42
+        },
+        {
+          "name": "lfo_wave",
+          "value": 0.0
+        },
+        {
+          "name": "lfo_rate_hz",
+          "value": 1.8
+        },
+        {
+          "name": "lfo_depth",
+          "value": 0.02
+        },
+        {
+          "name": "lfo_target",
+          "value": 0.0
+        },
+        {
+          "name": "filter_env_attack_s",
+          "value": 0.002
+        },
+        {
+          "name": "filter_env_decay_s",
+          "value": 0.24
+        },
+        {
+          "name": "filter_env_sustain",
+          "value": 0.18
+        },
+        {
+          "name": "filter_env_release_s",
+          "value": 0.25
+        },
+        {
+          "name": "filter_env_depth",
+          "value": 1.9
+        }
+      ],
+      "latency_samples": 0
+    }
+  ],
+  "draft": false
+}

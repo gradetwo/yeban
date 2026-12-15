@@ -42,7 +42,7 @@ fn embedded_declared_samples(instrument_sfz: &str) -> Option<&'static [String]> 
 }
 
 /// 工厂预制登记：标识 → 仓库 `assets/presets/` 里的 JSON（编译期内嵌，全量 40 件）。
-const FACTORY_PRESETS: [(&str, &str); 103] = [
+const FACTORY_PRESETS: [(&str, &str); 121] = [
     // 18 件内置零下载音源（PolySynth x9 + Modal x5 + DrumMachine x4）
     (
         "sys:yeban-synth:warm-analog-pad",
@@ -458,6 +458,78 @@ const FACTORY_PRESETS: [(&str, &str); 103] = [
     (
         "sys:salamander-grand:piano-lofi-felt",
         include_str!("../../../../assets/presets/piano-lofi-felt.json"),
+    ),
+    (
+        "sys:yeban-synth:303-acid-squelch",
+        include_str!("../../../../assets/presets/synth-303-acid-squelch.json"),
+    ),
+    (
+        "sys:yeban-synth:303-acid-square",
+        include_str!("../../../../assets/presets/synth-303-acid-square.json"),
+    ),
+    (
+        "sys:yeban-synth:303-acid-distorted",
+        include_str!("../../../../assets/presets/synth-303-acid-distorted.json"),
+    ),
+    (
+        "sys:yeban-synth:303-acid-liquid",
+        include_str!("../../../../assets/presets/synth-303-acid-liquid.json"),
+    ),
+    (
+        "sys:yeban-synth:ep-rhodes-mk1",
+        include_str!("../../../../assets/presets/synth-ep-rhodes-mk1.json"),
+    ),
+    (
+        "sys:yeban-synth:ep-wurlitzer-200a",
+        include_str!("../../../../assets/presets/synth-ep-wurlitzer-200a.json"),
+    ),
+    (
+        "sys:yeban-synth:ep-dx7-ballad",
+        include_str!("../../../../assets/presets/synth-ep-dx7-ballad.json"),
+    ),
+    (
+        "sys:yeban-synth:ep-neosoul-velvet",
+        include_str!("../../../../assets/presets/synth-ep-neosoul-velvet.json"),
+    ),
+    (
+        "sys:yeban-synth:ep-cp80-pop",
+        include_str!("../../../../assets/presets/synth-ep-cp80-pop.json"),
+    ),
+    (
+        "sys:yeban-synth:juno-106-pad",
+        include_str!("../../../../assets/presets/synth-juno-106-pad.json"),
+    ),
+    (
+        "sys:yeban-synth:juno-106-pluck",
+        include_str!("../../../../assets/presets/synth-juno-106-pluck.json"),
+    ),
+    (
+        "sys:yeban-synth:prophet-poly-keys",
+        include_str!("../../../../assets/presets/synth-prophet-poly-keys.json"),
+    ),
+    (
+        "sys:yeban-synth:obx-jump-brass",
+        include_str!("../../../../assets/presets/synth-obx-jump-brass.json"),
+    ),
+    (
+        "sys:yeban-synth:b3-gospel-organ",
+        include_str!("../../../../assets/presets/synth-b3-gospel-organ.json"),
+    ),
+    (
+        "sys:yeban-synth:fm-pop-marimba-pluck",
+        include_str!("../../../../assets/presets/synth-fm-pop-marimba-pluck.json"),
+    ),
+    (
+        "sys:yeban-synth:80s-synthwave-lead",
+        include_str!("../../../../assets/presets/synth-80s-synthwave-lead.json"),
+    ),
+    (
+        "sys:yeban-synth:dreamy-bell-keys",
+        include_str!("../../../../assets/presets/synth-dreamy-bell-keys.json"),
+    ),
+    (
+        "sys:yeban-synth:warm-string-machine",
+        include_str!("../../../../assets/presets/synth-warm-string-machine.json"),
     ),
 ];
 
@@ -2651,7 +2723,7 @@ mod tests {
     #[test]
     fn all_40_factory_presets_parse_and_match_registry() {
         use std::collections::BTreeSet;
-        assert_eq!(FACTORY_PRESETS.len(), 103, "expected 103 factory presets");
+        assert_eq!(FACTORY_PRESETS.len(), 121, "expected 121 factory presets");
         let expected: BTreeSet<&str> = yeban_model::preset::FACTORY_PRESET_IDS
             .iter()
             .copied()
@@ -2711,8 +2783,8 @@ mod tests {
             }
         }
         assert_eq!(
-            internal_count, 46,
-            "expected 46 zero-download internal presets"
+            internal_count, 64,
+            "expected 64 zero-download internal presets"
         );
         assert_eq!(sfz_count, 57, "expected 57 SFZ presets");
         let actual: BTreeSet<&str> = seen.iter().map(|s| s.as_str()).collect();
