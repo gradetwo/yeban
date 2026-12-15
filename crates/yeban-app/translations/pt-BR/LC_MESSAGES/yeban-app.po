@@ -6528,3 +6528,15 @@ msgstr "Uma proposta pendente foi criada a partir de {}: o mapa de tempo só é 
 
 msgid "已按 {} 规划 beat 速度图，但工具面没有返回提案身份"
 msgstr "O mapa de tempo foi planejado a partir de {}, mas a superfície de ferramentas não devolveu um id de proposta"
+
+msgid "后台冻结烘焙线程内部失败（panic 已被拦下并转为本错误）"
+msgstr "后台冻结烘焙线程内部失败（panic 已被拦下并转为本错误）"
+
+msgid "后台 CLAP 装载线程内部失败（panic 已被拦下并转为本错误）"
+msgstr "后台 CLAP 装载线程内部失败（panic 已被拦下并转为本错误）"
+
+msgid "后台 VST3 装载线程内部失败（panic 已被拦下并转为本错误）"
+msgstr "后台 VST3 装载线程内部失败（panic 已被拦下并转为本错误）"
+
+msgid "后台 CLAP 乐器装载线程内部失败（panic 已被拦下并转为本错误）"
+msgstr "后台 CLAP 乐器装载线程内部失败（panic 已被拦下并转为本错误）"

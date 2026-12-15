@@ -6528,3 +6528,15 @@ msgstr "Une proposition en attente a été créée depuis {} : la carte de tempo
 
 msgid "已按 {} 规划 beat 速度图，但工具面没有返回提案身份"
 msgstr "La carte de tempo a été planifiée depuis {}, mais la surface d'outils n'a renvoyé aucun identifiant de proposition"
+
+msgid "后台冻结烘焙线程内部失败（panic 已被拦下并转为本错误）"
+msgstr "后台冻结烘焙线程内部失败（panic 已被拦下并转为本错误）"
+
+msgid "后台 CLAP 装载线程内部失败（panic 已被拦下并转为本错误）"
+msgstr "后台 CLAP 装载线程内部失败（panic 已被拦下并转为本错误）"
+
+msgid "后台 VST3 装载线程内部失败（panic 已被拦下并转为本错误）"
+msgstr "后台 VST3 装载线程内部失败（panic 已被拦下并转为本错误）"
+
+msgid "后台 CLAP 乐器装载线程内部失败（panic 已被拦下并转为本错误）"
+msgstr "后台 CLAP 乐器装载线程内部失败（panic 已被拦下并转为本错误）"

@@ -18,7 +18,7 @@ fn lower_dock() -> String {
 }
 
 /// 取 `rack_drag_touch := TouchArea {` 起、到该块结束（下一个 `:= TouchArea {` 或文件尾）。
-fn rack_drag_block<'a>(source: &'a str) -> &'a str {
+fn rack_drag_block(source: &str) -> &str {
     let head = "rack_drag_touch := TouchArea {";
     let start = source
         .find(head)

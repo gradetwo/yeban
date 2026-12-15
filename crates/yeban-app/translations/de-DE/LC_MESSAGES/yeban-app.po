@@ -6528,3 +6528,15 @@ msgstr "Aus {} wurde ein offener Vorschlag erstellt: die Tempokarte wird erst na
 
 msgid "已按 {} 规划 beat 速度图，但工具面没有返回提案身份"
 msgstr "Die Beat-Tempokarte aus {} wurde geplant, aber die Werkzeugfläche lieferte keine Vorschlags-ID"
+
+msgid "后台冻结烘焙线程内部失败（panic 已被拦下并转为本错误）"
+msgstr "后台冻结烘焙线程内部失败（panic 已被拦下并转为本错误）"
+
+msgid "后台 CLAP 装载线程内部失败（panic 已被拦下并转为本错误）"
+msgstr "后台 CLAP 装载线程内部失败（panic 已被拦下并转为本错误）"
+
+msgid "后台 VST3 装载线程内部失败（panic 已被拦下并转为本错误）"
+msgstr "后台 VST3 装载线程内部失败（panic 已被拦下并转为本错误）"
+
+msgid "后台 CLAP 乐器装载线程内部失败（panic 已被拦下并转为本错误）"
+msgstr "后台 CLAP 乐器装载线程内部失败（panic 已被拦下并转为本错误）"
