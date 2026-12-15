@@ -582,6 +582,8 @@ Parameter & Unit & Range & Default \\
 \texttt{attack\_s} & s & $0.0001$--$10.0$ & $0.01$ \\
 \texttt{release\_s} & s & $0.0001$--$10.0$ & $0.1$ \\
 \texttt{makeup\_db} & dB & $-24.0$--$24.0$ & $0.0$ \\
+\texttt{comp\_mix} & --- & $0.0$--$1.0$ & $1.0$ \\
+\texttt{sidechain\_hpf\_hz} & Hz & $20.0$--$300.0$ & $0.0$ \\
 \multicolumn{4}{l}{\textbf{Dynamic EQ}} \\
 \texttt{deq\_freq} & Hz & $80.0$--$12000.0$ & $300.0$ \\
 \texttt{deq\_threshold\_db} & dBFS & $-60.0$--$0.0$ & $-24.0$ \\
@@ -686,6 +688,8 @@ Parameter & Unit & Range & Default \\
 \texttt{vocal\_rider\_mix} & --- & $0.0$--$1.0$ & $1.0$ \\
 \bottomrule
 \end{longtable}
+
+The dynamics (compressor) group above has two parameters the mixer exposes no knob for: \texttt{comp\_mix} is the parallel-compression dry/wet ratio ($0$--$1$, default $1.0$ = fully wet; below $1$ the unprocessed dry signal is mixed back proportionally), and \texttt{sidechain\_hpf\_hz} is the first-order high-pass of the sidechain detector path ($0$ = off, otherwise clamped to $20$--$300$ Hz) that filters only the key detector signal and never the program signal --- when the key comes from another track, it filters that key signal. Write both by name through MCP or the project data.
 
 Ping-pong delay semantics (beyond the table values): with sync on, the delay
 time is \texttt{time\_s = 60/bpm} $\times 4 \times$ \texttt{num/den} (times

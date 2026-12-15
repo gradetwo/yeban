@@ -550,6 +550,8 @@ Windows では、環境変数 \texttt{YEBAN\_VST3\_PATHS} と \texttt{YEBAN\_CLA
 \texttt{attack\_s} & s & $0.0001$--$10.0$ & $0.01$ \\
 \texttt{release\_s} & s & $0.0001$--$10.0$ & $0.1$ \\
 \texttt{makeup\_db} & dB & $-24.0$--$24.0$ & $0.0$ \\
+\texttt{comp\_mix} & --- & $0.0$--$1.0$ & $1.0$ \\
+\texttt{sidechain\_hpf\_hz} & Hz & $20.0$--$300.0$ & $0.0$ \\
 \multicolumn{4}{l}{\textbf{ダイナミック EQ}} \\
 \texttt{deq\_freq} & Hz & $80.0$--$12000.0$ & $300.0$ \\
 \texttt{deq\_threshold\_db} & dBFS & $-60.0$--$0.0$ & $-24.0$ \\
@@ -654,6 +656,8 @@ Windows では、環境変数 \texttt{YEBAN\_VST3\_PATHS} と \texttt{YEBAN\_CLA
 \texttt{vocal\_rider\_mix} & --- & $0.0$--$1.0$ & $1.0$ \\
 \bottomrule
 \end{longtable}
+
+上のダイナミクス（コンプレッサー）群には、ミキサーにノブがないパラメータが二つあります。\texttt{comp\_mix} はパラレルコンプレッションのドライ／ウェット比（$0$--$1$、既定値 $1.0$ で全ウェット、$1$ 未満では未処理のドライ信号を比率どおり混ぜ戻します）。\texttt{sidechain\_hpf\_hz} はサイドチェーン検波経路の一次ハイパス（$0$ でオフ、$>0$ は $20$--$300$ Hz にクランプ）で、検波用のキー信号だけをフィルタリングしプログラム信号には触れません。キーが別トラックから来る場合はそのキー信号をフィルタリングします。どちらも MCP またはプロジェクトデータに名前で書き込みます。
 
 ピンポン・ディレイの意味（表の数値の先）：同期オンでは遅延時間は
 \texttt{time\_s = 60/bpm} $\times 4 \times$ \texttt{num/den}（付点で

@@ -558,6 +558,8 @@ Windows에서는 환경 변수 \texttt{YEBAN\_VST3\_PATHS}와 \texttt{YEBAN\_CLA
 \texttt{attack\_s} & s & $0.0001$--$10.0$ & $0.01$ \\
 \texttt{release\_s} & s & $0.0001$--$10.0$ & $0.1$ \\
 \texttt{makeup\_db} & dB & $-24.0$--$24.0$ & $0.0$ \\
+\texttt{comp\_mix} & --- & $0.0$--$1.0$ & $1.0$ \\
+\texttt{sidechain\_hpf\_hz} & Hz & $20.0$--$300.0$ & $0.0$ \\
 \multicolumn{4}{l}{\textbf{다이내믹 EQ}} \\
 \texttt{deq\_freq} & Hz & $80.0$--$12000.0$ & $300.0$ \\
 \texttt{deq\_threshold\_db} & dBFS & $-60.0$--$0.0$ & $-24.0$ \\
@@ -662,6 +664,8 @@ Windows에서는 환경 변수 \texttt{YEBAN\_VST3\_PATHS}와 \texttt{YEBAN\_CLA
 \texttt{vocal\_rider\_mix} & --- & $0.0$--$1.0$ & $1.0$ \\
 \bottomrule
 \end{longtable}
+
+위 다이내믹스(컴프레서) 그룹에는 믹서에 노브가 없는 매개변수가 두 개 있습니다. \texttt{comp\_mix}는 병렬 압축의 드라이/웨트 비율($0$--$1$, 기본값 $1.0$ = 완전 웨트, $1$ 미만이면 처리하지 않은 드라이 신호를 비율대로 다시 섞습니다)이고, \texttt{sidechain\_hpf\_hz}는 사이드체인 검파 경로의 1차 하이패스($0$ = 끔, $>0$ 이면 $20$--$300$ Hz로 클램프)로 검파용 키 신호만 필터링하고 프로그램 신호는 건드리지 않습니다. 키가 다른 트랙에서 오면 그 키 신호를 필터링합니다. 둘 다 MCP 또는 프로젝트 데이터에 이름으로 기록합니다.
 
 핑퐁 딜레이의 의미(표 수치 너머): 동기화를 켜면 딜레이 시간은
 \texttt{time\_s = 60/bpm} $\times 4 \times$ \texttt{num/den}(점음표면

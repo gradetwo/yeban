@@ -551,6 +551,8 @@ Paramètre & Unité & Plage & Par défaut \\
 \texttt{attack\_s} & s & $0.0001$--$10.0$ & $0.01$ \\
 \texttt{release\_s} & s & $0.0001$--$10.0$ & $0.1$ \\
 \texttt{makeup\_db} & dB & $-24.0$--$24.0$ & $0.0$ \\
+\texttt{comp\_mix} & --- & $0.0$--$1.0$ & $1.0$ \\
+\texttt{sidechain\_hpf\_hz} & Hz & $20.0$--$300.0$ & $0.0$ \\
 \multicolumn{4}{l}{\textbf{EQ dynamique}} \\
 \texttt{deq\_freq} & Hz & $80.0$--$12000.0$ & $300.0$ \\
 \texttt{deq\_threshold\_db} & dBFS & $-60.0$--$0.0$ & $-24.0$ \\
@@ -655,6 +657,8 @@ Paramètre & Unité & Plage & Par défaut \\
 \texttt{vocal\_rider\_mix} & --- & $0.0$--$1.0$ & $1.0$ \\
 \bottomrule
 \end{longtable}
+
+Le groupe dynamique (compresseur) ci-dessus a deux paramètres pour lesquels la console n'offre aucun bouton : \texttt{comp\_mix} est le rapport sec/humide de la compression parallèle ($0$--$1$, par défaut $1.0$ = entièrement humide ; en dessous de $1$, le signal sec non traité est remélangé au prorata), et \texttt{sidechain\_hpf\_hz} est le passe-haut du premier ordre du trajet du détecteur sidechain ($0$ = désactivé, sinon limité à $20$--$300$ Hz) qui ne filtre que le signal de clé du détecteur et jamais le signal de programme --- quand la clé vient d'une autre piste, il filtre ce signal de clé. Les deux s'écrivent par nom via MCP ou les données du projet.
 
 Sémantique du délai ping-pong (au-delà des valeurs du tableau) : avec la
 synchronisation activée, le temps vaut \texttt{time\_s = 60/bpm}

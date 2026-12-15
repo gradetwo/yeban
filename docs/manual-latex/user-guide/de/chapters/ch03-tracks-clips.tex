@@ -595,6 +595,8 @@ Parameter & Einheit & Wertebereich & Vorgabe \\
 \texttt{attack\_s} & s & $0.0001$--$10.0$ & $0.01$ \\
 \texttt{release\_s} & s & $0.0001$--$10.0$ & $0.1$ \\
 \texttt{makeup\_db} & dB & $-24.0$--$24.0$ & $0.0$ \\
+\texttt{comp\_mix} & --- & $0.0$--$1.0$ & $1.0$ \\
+\texttt{sidechain\_hpf\_hz} & Hz & $20.0$--$300.0$ & $0.0$ \\
 \multicolumn{4}{l}{\textbf{Dynamischer EQ}} \\
 \texttt{deq\_freq} & Hz & $80.0$--$12000.0$ & $300.0$ \\
 \texttt{deq\_threshold\_db} & dBFS & $-60.0$--$0.0$ & $-24.0$ \\
@@ -699,6 +701,8 @@ Parameter & Einheit & Wertebereich & Vorgabe \\
 \texttt{vocal\_rider\_mix} & --- & $0.0$--$1.0$ & $1.0$ \\
 \bottomrule
 \end{longtable}
+
+Die Dynamik-Gruppe (Kompressor) oben hat zwei Parameter, für die das Mischpult keinen Regler bietet: \texttt{comp\_mix} ist das Nass/Trocken-Verhältnis der Parallelkompression ($0$--$1$, Standard $1.0$ = voll nass; unter $1$ wird das unkomprimierte Trockensignal anteilig zurückgemischt), und \texttt{sidechain\_hpf\_hz} ist der Hochpass erster Ordnung im Sidechain-Detektor-Pfad ($0$ = aus, sonst auf $20$--$300$ Hz begrenzt), der nur das Key-Detektorsignal und nie das Programmsignal filtert --- kommt der Key von einer anderen Spur, filtert er dieses Key-Signal. Beide werden über MCP oder die Projektdaten per Namen geschrieben.
 
 Semantik des Ping-Pong-Delays (über die Tabellenwerte hinaus): Bei
 eingeschalteter Synchronisation ist die Delay-Zeit

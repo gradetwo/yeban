@@ -583,6 +583,8 @@ Parámetro & Unidad & Rango & Valor por defecto \\
 \texttt{attack\_s} & s & $0.0001$--$10.0$ & $0.01$ \\
 \texttt{release\_s} & s & $0.0001$--$10.0$ & $0.1$ \\
 \texttt{makeup\_db} & dB & $-24.0$--$24.0$ & $0.0$ \\
+\texttt{comp\_mix} & --- & $0.0$--$1.0$ & $1.0$ \\
+\texttt{sidechain\_hpf\_hz} & Hz & $20.0$--$300.0$ & $0.0$ \\
 \multicolumn{4}{l}{\textbf{EQ dinámico}} \\
 \texttt{deq\_freq} & Hz & $80.0$--$12000.0$ & $300.0$ \\
 \texttt{deq\_threshold\_db} & dBFS & $-60.0$--$0.0$ & $-24.0$ \\
@@ -687,6 +689,8 @@ Parámetro & Unidad & Rango & Valor por defecto \\
 \texttt{vocal\_rider\_mix} & --- & $0.0$--$1.0$ & $1.0$ \\
 \bottomrule
 \end{longtable}
+
+El grupo de dinámica (compresor) de arriba tiene dos parámetros para los que la mesa no ofrece mando: \texttt{comp\_mix} es la relación seco/húmedo de la compresión paralela ($0$--$1$, por defecto $1.0$ = totalmente húmedo; por debajo de $1$ la señal seca sin procesar se mezcla de vuelta en proporción), y \texttt{sidechain\_hpf\_hz} es el paso alto de primer orden del trayecto del detector de sidechain ($0$ = apagado; si no, limitado a $20$--$300$ Hz), que filtra solo la señal de clave del detector y nunca la de programa --- cuando la clave viene de otra pista, filtra esa señal de clave. Ambos se escriben por nombre mediante MCP o los datos del proyecto.
 
 Semántica del delay ping-pong (más allá de los valores de la tabla): con la
 sincronización activada, el tiempo es \texttt{time\_s = 60/bpm}
