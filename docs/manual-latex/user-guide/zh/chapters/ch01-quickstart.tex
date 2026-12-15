@@ -148,7 +148,7 @@ Windows 上从「设置 $\to$ 应用 $\to$ 已安装的应用」找到 Yeban 卸
 
 循环区间新建只有一条路：选中片段后用走带栏「按选区设循环」按其跨度设定，标尺上不能框选新建；区间已启用时可拖循环带两端微调（最小宽 1 tick，右界不超过标尺跨度）。 循环真正回卷要两个开关同时为真：C 键翻 \texttt{cycle\_enabled}（根属性缺省 false），走带侧另有自己的 \texttt{is\_looping}（根属性缺省 false，启动时按 \texttt{cycle\_enabled} 覆盖，所以两个标志启动都是假）；两者任一关着，播放头就一路越过循环终点而不回卷。区间还必须是严格正的：缺省区间 0..0，或任何终点不大于起点的区间，播放都只是继续往前走而不回卷——而且这种情形是\textbf{静默}的：既没有提示，也没有诊断，所以一个未生效的循环看起来和一个永远不触发的循环一模一样。先设好合法区间，再打开循环。片段自身的循环是另一面：经 MCP \texttt{setClipPlacementLoop} 设置，三项全部必填（\texttt{loopEnabled}、\texttt{loopStartTick}、\texttt{loopEndTick}，缺一即被 schema 拒绝，见 \texttt{crates/yeban-mcp/src/op\_schema.rs:1067}），模型侧 \texttt{LoopConfig} 的缺省是 \texttt{enabled=false}、\texttt{start\_tick=0}、\texttt{end\_tick=0}（\texttt{crates/yeban-model/src/project.rs:879}）；不显式给区间就等于 0..0。MIDI 标记（FF06）导入时转成段落（同 tick 后者胜，零长或非 UTF-8 的丢弃并留原因），导出时段落起点写成 FF06（同 tick 去重）；播放标记不进 MIDI 导出。 没有「播放选区」命令：按选区设循环不起播、不移播放头，Space 从当前播放头播；回卷细节见第~\ref{ch:tracks-clips}~章循环节。
 
-播放标记的上一个/下一个跳转按工程里标记的存储顺序取首个命中，排序只在添加标记时维护；手改或外部写入使存储乱序时，跳转可能跳过更近的标记，且不会报错校验。标记列表每行显示标签 · N tick，用的是原始 tick 而不是小节:拍；空标签显示未命名标记；列表弹窗至多显示 8 行，更多时滚动。
+播放标记按 (tick, id) 排序存储，添加标记时维护该序；手改或外部写入使文件里乱序时，装载会重新按 (tick, id) 排序并在装载说明里登记（文件本身不被改写），所以跳转、删除、改名与标记列表的顺序只取决于标记集合，不取决于文件写法。标记列表每行显示标签 · N tick，用的是原始 tick 而不是小节:拍；空标签显示未命名标记；列表弹窗至多显示 8 行，更多时滚动。
 
 \subsection{左侧：检查器与音色库}
 

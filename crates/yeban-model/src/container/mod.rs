@@ -1069,9 +1069,25 @@ pub fn read_project_container(
         crate::project::with_unsorted_routing_nodes_probe(|| {
             serde_json::from_slice::<YebanProjectV1>(project_json)
         });
-    let project = project_res.map_err(|error| ContainerError::InvalidProjectJson {
+    let mut project = project_res.map_err(|error| ContainerError::InvalidProjectJson {
         detail: error.to_string(),
     })?;
+    // 播放标记存储序是删除/改名/列表/跳转的确定性前提（(tick, id) 序，
+    // 与 AddPlaybackMarker 维护的序一致）；文件里乱序时装载排序并响亮登记，
+    // 不静默改文件（T-FIX-2019834）。
+    if !project
+        .markers
+        .is_sorted_by_key(|marker| (marker.tick, marker.id))
+    {
+        let len = project.markers.len();
+        project
+            .markers
+            .sort_by_key(|marker| (marker.tick, marker.id));
+        load_notes.push(format!(
+            "markers 在文件中未按 (tick, id) 排列（{len} 个标记），装载时已排序；\
+             本条只改内存中的装载结果，文件未被改写"
+        ));
+    }
     if let Some(len) = unsorted_nodes_len {
         load_notes.push(format!(
             "routing_graph.nodes 在文件中未按字典序排列（{len} 个节点），装载时已排序；\

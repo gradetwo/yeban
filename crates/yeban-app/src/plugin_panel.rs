@@ -7,7 +7,7 @@ use yeban_decode::limits::{ara_decode_budget, ara_preflight};
 use yeban_decode::{DecodeOptions, decode_path};
 use yeban_model::{AssetHash, DeviceDefinition, DeviceKind, EntityId, PluginBinding};
 use yeban_plugin_host::ara::{AraClip, AraClipKind, AraPlacement, AraSession};
-use yeban_plugin_host::{Host, PluginInstance, PluginKind, PluginState, ScanScope};
+use yeban_plugin_host::{Host, PluginInstance, PluginKind, PluginState, ScanScope, is_clap_path};
 
 use crate::cli::Language;
 use crate::save::write_file_atomically;
@@ -818,9 +818,7 @@ fn guard_clap_path(path: &str) -> Result<(), String> {
         return Err(crate::tr!("CLAP 插件路径为空：请选择一个 .clap 文件"));
     }
     let candidate = Path::new(path);
-    let is_clap = candidate
-        .extension()
-        .is_some_and(|ext| ext.eq_ignore_ascii_case("clap"));
+    let is_clap = is_clap_path(candidate);
     if !is_clap {
         return Err(crate::trf!("不是 .clap 文件: {}", path));
     }
@@ -917,9 +915,7 @@ pub fn load_device_with_jsfx(
     kind: &str,
     jsfx_path: &str,
 ) -> Result<DeviceDefinition, String> {
-    let is_clap = std::path::Path::new(path)
-        .extension()
-        .is_some_and(|ext| ext.eq_ignore_ascii_case("clap"));
+    let is_clap = is_clap_path(std::path::Path::new(path));
     if is_clap {
         guard_clap_path(path)?;
     } else {
@@ -986,9 +982,7 @@ pub fn load_device(
     class: Option<&str>,
     kind: &str,
 ) -> Result<DeviceDefinition, String> {
-    let is_clap = std::path::Path::new(path)
-        .extension()
-        .is_some_and(|ext| ext.eq_ignore_ascii_case("clap"));
+    let is_clap = is_clap_path(std::path::Path::new(path));
     if is_clap {
         guard_clap_path(path)?;
     } else {

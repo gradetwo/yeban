@@ -545,7 +545,7 @@ Logic 导出另有三项写死的时间码字段，夜半侧没有设置可以�
 
 ALS 导出时段落转成 Locator 只带名字与时间，段落色不导出，只进映射损失表逐条登记；指望在 Live 里保留段落色会落空，颜色须在 Live 里重设。
 
-\paragraph{ALS 里段落只有起点} 每个段落落成一个 Locator：\texttt{<Time>} 只写 \texttt{start\_tick}，\texttt{end\_tick} 不导出——下一段落的起点即上一段的终点，导出逐段记一条映射损失「未映射: 段落区间终点 —— Locator 只有起点, N 个段落的 \texttt{end\_tick} 未导出」（\texttt{crates/yeban-render/src/als.rs:506}）。段落色标同样不写：Live 的颜色整数编码在仓库内没有对应物，带色段落逐条计损，所以 Live 里重开要靠下一段起点倒推区间并重设配色。
+\paragraph{ALS 里段落只有起点} 每个段落落成一个 Locator：\texttt{<Time>} 只写 \texttt{start\_tick}，\texttt{end\_tick} 不导出——下一段落的起点即上一段的终点，导出逐段记一条映射损失「未映射: 段落区间终点 —— Locator 只有起点, N 个段落的 \texttt{end\_tick} 未导出」（\texttt{crates/yeban-render/src/als.rs:506}）。段落色标同样不写：Live 的颜色整数编码在仓库内没有对应物，带色段落逐条计损，所以 Live 里重开要靠下一段起点倒推区间并重设配色。 播放标记不进 ALS：Locator 只承载段落起点，每个播放标记逐条记一条映射损失（「未映射: 播放标记 tick=N 未导出」），在 Live 里不会出现。
 
 需要这些实验特性时，按仓库构建说明重新编译。三个非默认特性名分别是：
 \begin{itemize}

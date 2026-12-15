@@ -511,6 +511,23 @@ impl AlsBuilder {
             );
         }
 
+        // 播放标记不进 ALS：Locator 只承载段落起点，标记逐条计损（T-FIX-2019834）。
+        for marker in &project.markers {
+            self.loss(
+                format!(
+                    "marker:{}#{}",
+                    marker.label,
+                    marker.id.to_canonical_string()
+                ),
+                format!(
+                    "{LOSS_UNMAPPED_PREFIX} 播放标记 tick={} 未导出 —— Locator 只承载段落起点, \
+                     播放标记在本子集里没有对应物",
+                    marker.tick
+                ),
+                false,
+            );
+        }
+
         if project_uses_note_probability(project) {
             self.loss(
                 entity.clone(),
@@ -1737,6 +1754,56 @@ mod tests {
         assert!(
             meter[0].reason.contains("tick=1920") && meter[0].reason.contains("5/8"),
             "tick=1920 ⇒ 5/8 未点名"
+        );
+    }
+
+    /// 判据（T-FIX-2019834 F2）：播放标记不进 ALS，必须**逐条**进损失表，
+    /// 不许随段落 Locator 静默消失；无标记时不得凭空多出条目。
+    #[test]
+    fn playback_markers_are_registered_losses() {
+        let mut project = filled_project();
+        let plain = export_project(&project).expect("导出");
+        assert!(
+            losses_matching(&plain, "marker:").is_empty(),
+            "无播放标记时不得有 marker 损失条目"
+        );
+        let first = yeban_model::PlaybackMarker {
+            id: EntityId::new(),
+            tick: 960,
+            label: "Verse cue".to_owned(),
+        };
+        let second = yeban_model::PlaybackMarker {
+            id: EntityId::new(),
+            tick: 960,
+            label: String::new(),
+        };
+        project.markers = vec![first.clone(), second.clone()];
+        let export = export_project(&project).expect("导出");
+        let marker_losses = losses_matching(&export, "marker:");
+        assert_eq!(marker_losses.len(), 2, "两个播放标记必须逐条登记");
+        for marker in [&first, &second] {
+            let entity = format!(
+                "marker:{}#{}",
+                marker.label,
+                marker.id.to_canonical_string()
+            );
+            let loss = marker_losses
+                .iter()
+                .find(|loss| loss.entity == entity)
+                .unwrap_or_else(|| panic!("缺少播放标记损失条目 {entity}"));
+            assert!(
+                loss.reason.starts_with(LOSS_UNMAPPED_PREFIX)
+                    && loss.reason.contains("播放标记")
+                    && loss.reason.contains("tick=960"),
+                "损失原因必须点名播放标记与 tick: {}",
+                loss.reason
+            );
+            assert!(!loss.bounced_to_audio, "播放标记不是烘焙降级");
+        }
+        let xml = gunzip(&export.bytes);
+        assert!(
+            xml.contains("yeban-loss entity=\"marker:Verse cue#"),
+            "XML 本体必须带播放标记损失注释"
         );
     }
 }
