@@ -45,6 +45,14 @@ env:
   # 而 `yeban-app` 的部分测试在默认栈下会崩溃（Windows 与全量腿曾因此红，见台账 R707/R714）。
   # ⭐ 放工作流级而⛔ 不逐腿：CI 与本地门禁的**环境变量必须对齐**（第 215 条）。
   RUST_MIN_STACK: 16777216
+  # sccache 编译缓存（2026-12-15 CI 加速，Wang 令免费优化）：与 nightly.yml 同口径，
+  # GHA cache 后端 + rustc wrapper；incremental 与 sccache 互斥，钉死 0。
+  # ⚠ 与 nightly 共用每仓 10 GB Actions cache 额度：CI 轮数多、写入量大，可能挤压
+  # nightly 热缓存。监控：看两条线日志尾部 sccache stats 的 hit rate 与 cache 大小；
+  # 若 nightly 命中率明显下降，先给 CI 降写入（只读）而不是删缓存。
+  SCCACHE_GHA_ENABLED: "true"
+  RUSTC_WRAPPER: sccache
+  CARGO_INCREMENTAL: "0"
   # ⭐ #172: app 的特性清单**单一事实源** —— 合并后的 clippy / test 两条特性腿都从这里取,
   # ⛔ 不在各腿里各写一份 (增删一个 feature 时两份必然漂移)。
   # 每个名字都必须是 `crates/yeban-app/Cargo.toml` 的 `[features]` 键:
@@ -372,6 +380,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # sccache（见顶层 env 注释）：第三方 action 唯一例外，与 nightly 同 SHA 钉死。
+      - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
+
       - name: 安装钉死工具链 (单一事实源 rust-toolchain.toml)
         run: |
           set -euo pipefail
@@ -439,6 +450,9 @@ jobs:
         crate: ${{ fromJSON(needs.plan.outputs.crates) }}
     steps:
       - uses: actions/checkout@v4
+
+      # sccache（见顶层 env 注释）：第三方 action 唯一例外，与 nightly 同 SHA 钉死。
+      - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
 
       # ⭐ 盘回收（2026-10-30，宏轨线实测）。
       #
@@ -659,6 +673,9 @@ jobs:
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
+
+      # sccache（见顶层 env 注释）：第三方 action 唯一例外，与 nightly 同 SHA 钉死。
+      - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
 
       # ⭐ 盘回收（2026-10-25，R1132 实测教训）。
       #
@@ -1065,6 +1082,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # sccache（见顶层 env 注释）：第三方 action 唯一例外，与 nightly 同 SHA 钉死。
+      - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
+
       - name: libclang (bindgen 前置；signalsmith-stretch 的 C++ 绑定需要)
         shell: pwsh
         run: |
@@ -1267,6 +1287,9 @@ jobs:
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
+
+      # sccache（见顶层 env 注释）：第三方 action 唯一例外，与 nightly 同 SHA 钉死。
+      - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
 
       - name: libclang (bindgen 前置；macOS 由 Xcode CLT 提供，导出 LIBCLANG_PATH)
         shell: bash
