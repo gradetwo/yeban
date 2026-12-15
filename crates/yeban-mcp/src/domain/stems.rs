@@ -1267,7 +1267,11 @@ type WaveStemResult = (
 /// join 失败映射为与普通渲染失败同形的 `Fault`，不二次 panic。
 fn stem_worker_panicked_fault(track_id: EntityId, name: &str) -> Fault {
     Fault::render_failed(
-        format!("分轨渲染 worker 异常退出（轨 {name}），该轨未渲染"),
+        // ISS-MXO2A2BH-B024E8 同批残留：MCP 面的 Fault 文案一律英文
+        // （结构化字段 reason/trackId/trackName 才是客户端判据，文案只给人看）。
+        format!(
+            "Stem render worker exited unexpectedly (track {name}); this stem was not rendered"
+        ),
         json!({
             "reason": "stemWorkerPanicked",
             "trackId": track_id.to_canonical_string(),
@@ -2451,6 +2455,11 @@ mod regression_tests {
         };
         assert_eq!(code, ErrorCode::RenderFailed);
         assert!(message.contains("Kick"), "{message}");
+        assert!(
+            message.starts_with("Stem render worker exited unexpectedly"),
+            "Fault 文案必须是英文：{message}"
+        );
+        assert!(message.is_ascii(), "MCP Fault 文案不得混入中文：{message}");
         let data = data.expect("worker panic fault carries structured data");
         assert_eq!(data["reason"], "stemWorkerPanicked");
         assert_eq!(data["trackId"], track_id.to_canonical_string());
