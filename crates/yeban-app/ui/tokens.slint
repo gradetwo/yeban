@@ -65,9 +65,10 @@ export global Tokens {
     //  Slint 与操作系统回退, 见 docs/manual-latex/user-guide/*/chapters/ch02)。
     // `font-mono` 是随仓库分发的 JetBrains Mono: sha256 / 字节 / 许可见
     // `assets/fonts/LICENSES.md` 与 `assets/fonts/manifest.json`。
-    // 衬线族已从界面移除: 唯一使用点 UiSerifText 零实例化 (2026-12-12 元素 id 盘点),
-    // 故不再有 `font-serif` token 与 OTF import; 那份 8.9 MB 字节仍在树里待删
-    // (assets/fonts/manifest.json 记 bundled=false, 理由见 LICENSES.md §3)。
+    // 衬线族已整族删除: 唯一使用点 UiSerifText 零实例化 (2026-12-12 元素 id 盘点),
+    // 故不再有 `font-serif` token 与 OTF import; Noto Serif SC 子集 OTF 已于
+    // 2026-12-14 从树里删除 (T-FIX-2019373 F2), assets/fonts/manifest.json 只登记
+    // JetBrains Mono 两支且 bundled=true, 理由见 assets/fonts/LICENSES.md §3。
     in-out property <string> font-ui: "PingFang SC";
     out property <string> font-mono: "JetBrains Mono";
 
