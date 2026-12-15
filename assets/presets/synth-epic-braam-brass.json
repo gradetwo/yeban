@@ -1,0 +1,224 @@
+{
+  "format": 1,
+  "id": "sys:yeban-synth:epic-braam-brass",
+  "name": "Epic Braam Brass",
+  "instrument": "yeban-synth",
+  "instrument_sfz": "",
+  "scope": "instrument",
+  "author": "Yeban factory",
+  "version": "1.1.0",
+  "strip": {
+    "input_gain_db": 0.0,
+    "hpf": {
+      "freq_hz": 30.0
+    },
+    "eq_enabled": true,
+    "eq": {
+      "low_gain": 2.8,
+      "low_freq": 80.0,
+      "mid_gain": 1.6,
+      "mid_freq": 950.0,
+      "mid_q": 0.9,
+      "high_gain": 1.2,
+      "high_freq": 6800.0
+    },
+    "filter_enabled": false,
+    "filter": {
+      "cutoff_hz": 20000.0,
+      "resonance": 0.0,
+      "drive": 0.0
+    },
+    "compressor_enabled": true,
+    "compressor": {
+      "threshold_db": -14.0,
+      "ratio": 3.5,
+      "knee_db": 5.0,
+      "detector_s": 0.006,
+      "attack_s": 0.012,
+      "release_s": 0.14,
+      "makeup_db": 1.0
+    },
+    "dyn_eq": {
+      "freq_hz": 300.0,
+      "threshold_db": -24.0,
+      "max_cut_db": 0.0,
+      "q": 1.2,
+      "ratio": 3.0
+    },
+    "width": 1.18,
+    "ms_mid_gain_db": 0.0,
+    "ms_mid_freq_hz": 2000.0,
+    "mono_below_hz": 120.0,
+    "output_gain_db": 0.0
+  },
+  "mix": {
+    "fader_db": 0.0,
+    "pan": 0.0
+  },
+  "sends": [],
+  "macros": [
+    {
+      "name": "铜管撕裂",
+      "value": 0.0,
+      "mappings": [
+        {
+          "target": {
+            "DeviceParam": {
+              "track_id": "00000000000000000000000000",
+              "slot_index": 0,
+              "param_index": 0
+            }
+          },
+          "depth": 2200.0
+        }
+      ]
+    },
+    {
+      "name": "巨厅混响",
+      "value": 0.0,
+      "mappings": [
+        {
+          "target": {
+            "DeviceParam": {
+              "track_id": "00000000000000000000000000",
+              "slot_index": 3,
+              "param_index": 2
+            }
+          },
+          "depth": 0.28
+        }
+      ]
+    },
+    {
+      "name": "饱和冲击",
+      "value": 0.0,
+      "mappings": [
+        {
+          "target": {
+            "DeviceParam": {
+              "track_id": "00000000000000000000000000",
+              "slot_index": 2,
+              "param_index": 1
+            }
+          },
+          "depth": 0.35
+        }
+      ]
+    }
+  ],
+  "saturation": {
+    "drive": 0.38,
+    "mix": 0.45,
+    "trim_db": -1.0,
+    "hf_hz": 8500.0,
+    "asym": 0.16
+  },
+  "reverb": {
+    "reverb_size": 0.82,
+    "reverb_damp": 0.36,
+    "reverb_wet": 0.32,
+    "reverb_predelay_s": 0.028,
+    "reverb_kind": 0.0,
+    "reverb_decay_s": 3.1,
+    "reverb_duck": 0.22
+  },
+  "devices": [
+    {
+      "id": "01J00000000000000000000202",
+      "name": "Epic Braam Brass",
+      "kind": "InternalInstrument",
+      "bypassed": false,
+      "params": [
+        {
+          "name": "cutoff_hz",
+          "value": 920.0
+        },
+        {
+          "name": "resonance",
+          "value": 0.3
+        },
+        {
+          "name": "drive",
+          "value": 0.45
+        },
+        {
+          "name": "osc1_wave",
+          "value": 1.0
+        },
+        {
+          "name": "osc2_wave",
+          "value": 3.0
+        },
+        {
+          "name": "osc1_level",
+          "value": 0.92
+        },
+        {
+          "name": "osc1_detune_cents",
+          "value": -14.0
+        },
+        {
+          "name": "osc2_level",
+          "value": 0.76
+        },
+        {
+          "name": "osc2_detune_cents",
+          "value": 14.0
+        },
+        {
+          "name": "attack_s",
+          "value": 0.045
+        },
+        {
+          "name": "decay_s",
+          "value": 0.75
+        },
+        {
+          "name": "sustain",
+          "value": 0.72
+        },
+        {
+          "name": "release_s",
+          "value": 0.95
+        },
+        {
+          "name": "lfo_wave",
+          "value": 0.0
+        },
+        {
+          "name": "lfo_rate_hz",
+          "value": 0.4
+        },
+        {
+          "name": "lfo_depth",
+          "value": 0.15
+        },
+        {
+          "name": "lfo_target",
+          "value": 2.0
+        },
+        {
+          "name": "filter_env_attack_s",
+          "value": 0.06
+        },
+        {
+          "name": "filter_env_decay_s",
+          "value": 0.85
+        },
+        {
+          "name": "filter_env_sustain",
+          "value": 0.38
+        },
+        {
+          "name": "filter_env_release_s",
+          "value": 0.7
+        },
+        {
+          "name": "filter_env_depth",
+          "value": 2.1
+        }
+      ],
+      "latency_samples": 0
+    }
+  ]
+}

@@ -472,17 +472,54 @@ fn audit_one_preset(
             failed: true,
         };
     }
-    let apply_res = call_tool(
-        dispatcher,
-        auth,
-        *req_id,
-        "yeban_apply_preset",
+    let is_pure_mix_chain = preset.instrument == "internal"
+        && preset.instrument_sfz.trim().is_empty()
+        && !preset
+            .devices
+            .iter()
+            .any(|d| d.kind == yeban_model::DeviceKind::InternalInstrument);
+    if is_pure_mix_chain {
+        let seed_preset = if preset.id.contains("drum") {
+            "sys:yeban-drums:drums-pop-punchy"
+        } else {
+            "sys:yeban-synth:warm-ep"
+        };
+        let seed_res = call_tool(
+            dispatcher,
+            auth,
+            *req_id,
+            "yeban_apply_preset",
+            json!({
+                "trackName": "Audition",
+                "presetId": seed_preset,
+                "autoMerge": true,
+            }),
+        );
+        *req_id += 1;
+        if let Err(e) = seed_res {
+            let _ = call_tool(dispatcher, auth, *req_id, "yeban_close_project", json!({}));
+            *req_id += 1;
+            return AuditRow {
+                line: format!("| `{}` | FAIL (seed: {e}) |", preset.id),
+                failed: true,
+            };
+        }
+    }
+    let apply_args = if is_pure_mix_chain {
+        json!({
+            "trackName": "Audition",
+            "presetId": preset.id,
+            "categories": ["strip", "effects", "sends", "macros", "mix"],
+            "autoMerge": true,
+        })
+    } else {
         json!({
             "trackName": "Audition",
             "presetId": preset.id,
             "autoMerge": true,
-        }),
-    );
+        })
+    };
+    let apply_res = call_tool(dispatcher, auth, *req_id, "yeban_apply_preset", apply_args);
     *req_id += 1;
     if let Err(e) = apply_res {
         let _ = call_tool(dispatcher, auth, *req_id, "yeban_close_project", json!({}));

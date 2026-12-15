@@ -1,0 +1,181 @@
+{
+  "format": 1,
+  "id": "sys:yeban-modal:koto-silk-pluck",
+  "name": "Koto Silk Pluck",
+  "instrument": "yeban-modal",
+  "instrument_sfz": "",
+  "scope": "instrument",
+  "author": "Yeban factory",
+  "version": "1.1.0",
+  "strip": {
+    "input_gain_db": 0.0,
+    "hpf": {
+      "freq_hz": 90.0
+    },
+    "eq_enabled": true,
+    "eq": {
+      "low_gain": -0.5,
+      "low_freq": 160.0,
+      "mid_gain": 2.0,
+      "mid_freq": 2300.0,
+      "mid_q": 1.2,
+      "high_gain": 2.2,
+      "high_freq": 8500.0
+    },
+    "filter_enabled": false,
+    "filter": {
+      "cutoff_hz": 20000.0,
+      "resonance": 0.0,
+      "drive": 0.0
+    },
+    "compressor_enabled": true,
+    "compressor": {
+      "threshold_db": -22.0,
+      "ratio": 2.8,
+      "knee_db": 6.0,
+      "detector_s": 0.005,
+      "attack_s": 0.008,
+      "release_s": 0.14,
+      "makeup_db": 3.5
+    },
+    "dyn_eq": {
+      "freq_hz": 300.0,
+      "threshold_db": -24.0,
+      "max_cut_db": 0.0,
+      "q": 1.2,
+      "ratio": 3.0
+    },
+    "width": 1.1,
+    "ms_mid_gain_db": 0.0,
+    "ms_mid_freq_hz": 2000.0,
+    "mono_below_hz": 0.0,
+    "output_gain_db": 3.0
+  },
+  "mix": {
+    "fader_db": 0.0,
+    "pan": 0.0
+  },
+  "sends": [],
+  "macros": [
+    {
+      "name": "拨片明度",
+      "value": 0.0,
+      "mappings": [
+        {
+          "target": {
+            "DeviceParam": {
+              "track_id": "00000000000000000000000000",
+              "slot_index": 1,
+              "param_index": 15
+            }
+          },
+          "depth": 3.5
+        }
+      ]
+    },
+    {
+      "name": "和室空间",
+      "value": 0.0,
+      "mappings": [
+        {
+          "target": {
+            "DeviceParam": {
+              "track_id": "00000000000000000000000000",
+              "slot_index": 2,
+              "param_index": 2
+            }
+          },
+          "depth": 0.28
+        }
+      ]
+    },
+    {
+      "name": "琴弦余韵",
+      "value": 0.0,
+      "mappings": [
+        {
+          "target": {
+            "DeviceParam": {
+              "track_id": "00000000000000000000000000",
+              "slot_index": 0,
+              "param_index": 2
+            }
+          },
+          "depth": -0.00012
+        }
+      ]
+    }
+  ],
+  "reverb": {
+    "reverb_size": 0.6,
+    "reverb_damp": 0.36,
+    "reverb_wet": 0.24,
+    "reverb_predelay_s": 0.018,
+    "reverb_kind": 0.0,
+    "reverb_decay_s": 1.8,
+    "reverb_duck": 0.12
+  },
+  "devices": [
+    {
+      "id": "01J00000000000000000000216",
+      "name": "Koto Silk Pluck",
+      "kind": "InternalInstrument",
+      "bypassed": false,
+      "params": [
+        {
+          "name": "modal_model",
+          "value": 0.0
+        },
+        {
+          "name": "modal_excitation",
+          "value": 0.0
+        },
+        {
+          "name": "modal_damping",
+          "value": 0.00028
+        },
+        {
+          "name": "modal_damping_slope",
+          "value": 0.0018
+        },
+        {
+          "name": "modal_stiffness",
+          "value": 0.00032
+        },
+        {
+          "name": "modal_mix",
+          "value": 0.07
+        },
+        {
+          "name": "modal_aspect",
+          "value": 1.0
+        },
+        {
+          "name": "modal_excitation_x",
+          "value": 0.14
+        },
+        {
+          "name": "modal_excitation_y",
+          "value": 0.5
+        },
+        {
+          "name": "modal_pickup_x",
+          "value": 0.76
+        },
+        {
+          "name": "modal_pickup_y",
+          "value": 0.5
+        },
+        {
+          "name": "modal_coupling",
+          "value": 0.12
+        },
+        {
+          "name": "modal_coupling_ratio",
+          "value": 1.0
+        }
+      ],
+      "latency_samples": 0
+    }
+  ]
+}

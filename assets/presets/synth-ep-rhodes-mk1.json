@@ -65,13 +65,35 @@
   "macros": [
     {
       "name": "音叉钟声",
-      "value": 0.5,
-      "mappings": []
+      "value": 0.0,
+      "mappings": [
+        {
+          "target": {
+            "DeviceParam": {
+              "track_id": "00000000000000000000000000",
+              "slot_index": 0,
+              "param_index": 0
+            }
+          },
+          "depth": 2200.0
+        }
+      ]
     },
     {
       "name": "箱体颤音",
-      "value": 0.5,
-      "mappings": []
+      "value": 0.0,
+      "mappings": [
+        {
+          "target": {
+            "DeviceParam": {
+              "track_id": "00000000000000000000000000",
+              "slot_index": 1,
+              "param_index": 15
+            }
+          },
+          "depth": 3.5
+        }
+      ]
     }
   ],
   "saturation": {

@@ -59,13 +59,35 @@
   "macros": [
     {
       "name": "独立摇滚闪亮",
-      "value": 0.5,
-      "mappings": []
+      "value": 0.0,
+      "mappings": [
+        {
+          "target": {
+            "DeviceParam": {
+              "track_id": "00000000000000000000000000",
+              "slot_index": 0,
+              "param_index": 15
+            }
+          },
+          "depth": 3.5
+        }
+      ]
     },
     {
       "name": "立体声延时",
-      "value": 0.5,
-      "mappings": []
+      "value": 0.0,
+      "mappings": [
+        {
+          "target": {
+            "DeviceParam": {
+              "track_id": "00000000000000000000000000",
+              "slot_index": 0,
+              "param_index": 2
+            }
+          },
+          "depth": 0.35
+        }
+      ]
     }
   ],
   "saturation": {

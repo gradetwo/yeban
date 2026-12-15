@@ -1,0 +1,116 @@
+{
+  "format": 1,
+  "id": "sys:internal:master-polish-warm",
+  "name": "Master Polish Warm",
+  "instrument": "internal",
+  "instrument_sfz": "",
+  "scope": "track",
+  "author": "Yeban factory",
+  "version": "1.1.0",
+  "strip": {
+    "input_gain_db": 0.0,
+    "hpf": {
+      "freq_hz": 24.0
+    },
+    "eq_enabled": true,
+    "eq": {
+      "low_gain": 0.8,
+      "low_freq": 55.0,
+      "mid_gain": -0.4,
+      "mid_freq": 350.0,
+      "mid_q": 0.9,
+      "high_gain": 1.0,
+      "high_freq": 11000.0
+    },
+    "filter_enabled": false,
+    "filter": {
+      "cutoff_hz": 20000.0,
+      "resonance": 0.0,
+      "drive": 0.0
+    },
+    "compressor_enabled": true,
+    "compressor": {
+      "threshold_db": -10.0,
+      "ratio": 1.8,
+      "knee_db": 8.0,
+      "detector_s": 0.01,
+      "attack_s": 0.03,
+      "release_s": 0.2,
+      "makeup_db": 0.6
+    },
+    "dyn_eq": {
+      "freq_hz": 300.0,
+      "threshold_db": -24.0,
+      "max_cut_db": 0.0,
+      "q": 1.2,
+      "ratio": 3.0
+    },
+    "width": 1.06,
+    "ms_mid_gain_db": 0.0,
+    "ms_mid_freq_hz": 2000.0,
+    "mono_below_hz": 90.0,
+    "output_gain_db": 0.0
+  },
+  "mix": {
+    "fader_db": 0.0,
+    "pan": 0.0
+  },
+  "sends": [],
+  "macros": [
+    {
+      "name": "母带空气",
+      "value": 0.0,
+      "mappings": [
+        {
+          "target": {
+            "DeviceParam": {
+              "track_id": "00000000000000000000000000",
+              "slot_index": 0,
+              "param_index": 15
+            }
+          },
+          "depth": 3.5
+        }
+      ]
+    },
+    {
+      "name": "模拟光泽",
+      "value": 0.0,
+      "mappings": [
+        {
+          "target": {
+            "DeviceParam": {
+              "track_id": "00000000000000000000000000",
+              "slot_index": 1,
+              "param_index": 1
+            }
+          },
+          "depth": 0.35
+        }
+      ]
+    },
+    {
+      "name": "立体声场",
+      "value": 0.0,
+      "mappings": [
+        {
+          "target": {
+            "DeviceParam": {
+              "track_id": "00000000000000000000000000",
+              "slot_index": 0,
+              "param_index": 2
+            }
+          },
+          "depth": 0.35
+        }
+      ]
+    }
+  ],
+  "saturation": {
+    "drive": 0.1,
+    "mix": 0.2,
+    "trim_db": -0.2,
+    "hf_hz": 12000.0,
+    "asym": 0.04
+  }
+}

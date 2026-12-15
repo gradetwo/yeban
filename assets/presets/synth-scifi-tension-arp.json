@@ -1,0 +1,230 @@
+{
+  "format": 1,
+  "id": "sys:yeban-synth:scifi-tension-arp",
+  "name": "Sci-Fi Tension Arp",
+  "instrument": "yeban-synth",
+  "instrument_sfz": "",
+  "scope": "instrument",
+  "author": "Yeban factory",
+  "version": "1.1.0",
+  "strip": {
+    "input_gain_db": 0.0,
+    "hpf": {
+      "freq_hz": 90.0
+    },
+    "eq_enabled": true,
+    "eq": {
+      "low_gain": -0.6,
+      "low_freq": 150.0,
+      "mid_gain": 1.4,
+      "mid_freq": 2400.0,
+      "mid_q": 1.2,
+      "high_gain": 2.0,
+      "high_freq": 9000.0
+    },
+    "filter_enabled": false,
+    "filter": {
+      "cutoff_hz": 20000.0,
+      "resonance": 0.0,
+      "drive": 0.0
+    },
+    "compressor_enabled": true,
+    "compressor": {
+      "threshold_db": -16.0,
+      "ratio": 2.5,
+      "knee_db": 6.0,
+      "detector_s": 0.008,
+      "attack_s": 0.015,
+      "release_s": 0.14,
+      "makeup_db": 0.5
+    },
+    "dyn_eq": {
+      "freq_hz": 300.0,
+      "threshold_db": -24.0,
+      "max_cut_db": 0.0,
+      "q": 1.2,
+      "ratio": 3.0
+    },
+    "width": 1.18,
+    "ms_mid_gain_db": 0.0,
+    "ms_mid_freq_hz": 2000.0,
+    "mono_below_hz": 0.0,
+    "output_gain_db": 1.0
+  },
+  "mix": {
+    "fader_db": 0.0,
+    "pan": 0.0
+  },
+  "sends": [],
+  "macros": [
+    {
+      "name": "滤波尖锐",
+      "value": 0.0,
+      "mappings": [
+        {
+          "target": {
+            "DeviceParam": {
+              "track_id": "00000000000000000000000000",
+              "slot_index": 0,
+              "param_index": 0
+            }
+          },
+          "depth": 2200.0
+        }
+      ]
+    },
+    {
+      "name": "太空回声",
+      "value": 0.0,
+      "mappings": [
+        {
+          "target": {
+            "DeviceParam": {
+              "track_id": "00000000000000000000000000",
+              "slot_index": 4,
+              "param_index": 2
+            }
+          },
+          "depth": 0.25
+        }
+      ]
+    },
+    {
+      "name": "空间感",
+      "value": 0.0,
+      "mappings": [
+        {
+          "target": {
+            "DeviceParam": {
+              "track_id": "00000000000000000000000000",
+              "slot_index": 3,
+              "param_index": 2
+            }
+          },
+          "depth": 0.28
+        }
+      ]
+    }
+  ],
+  "saturation": {
+    "drive": 0.18,
+    "mix": 0.3,
+    "trim_db": -0.4,
+    "hf_hz": 10000.0,
+    "asym": 0.08
+  },
+  "reverb": {
+    "reverb_size": 0.68,
+    "reverb_damp": 0.34,
+    "reverb_wet": 0.24,
+    "reverb_predelay_s": 0.018,
+    "reverb_kind": 0.0,
+    "reverb_decay_s": 2.0,
+    "reverb_duck": 0.2
+  },
+  "delay": {
+    "time_s": 0.28,
+    "feedback": 0.36,
+    "mix": 0.24,
+    "hf_hz": 7500.0
+  },
+  "devices": [
+    {
+      "id": "01J00000000000000000000206",
+      "name": "Sci-Fi Tension Arp",
+      "kind": "InternalInstrument",
+      "bypassed": false,
+      "params": [
+        {
+          "name": "cutoff_hz",
+          "value": 950.0
+        },
+        {
+          "name": "resonance",
+          "value": 0.36
+        },
+        {
+          "name": "drive",
+          "value": 0.24
+        },
+        {
+          "name": "osc1_wave",
+          "value": 4.0
+        },
+        {
+          "name": "osc2_wave",
+          "value": 3.0
+        },
+        {
+          "name": "osc1_level",
+          "value": 0.86
+        },
+        {
+          "name": "osc1_detune_cents",
+          "value": -6.0
+        },
+        {
+          "name": "osc2_level",
+          "value": 0.62
+        },
+        {
+          "name": "osc2_detune_cents",
+          "value": 7.0
+        },
+        {
+          "name": "attack_s",
+          "value": 0.004
+        },
+        {
+          "name": "decay_s",
+          "value": 0.2
+        },
+        {
+          "name": "sustain",
+          "value": 0.16
+        },
+        {
+          "name": "release_s",
+          "value": 0.24
+        },
+        {
+          "name": "lfo_wave",
+          "value": 0.0
+        },
+        {
+          "name": "lfo_rate_hz",
+          "value": 1.2
+        },
+        {
+          "name": "lfo_depth",
+          "value": 0.18
+        },
+        {
+          "name": "lfo_target",
+          "value": 2.0
+        },
+        {
+          "name": "filter_env_attack_s",
+          "value": 0.004
+        },
+        {
+          "name": "filter_env_decay_s",
+          "value": 0.22
+        },
+        {
+          "name": "filter_env_sustain",
+          "value": 0.12
+        },
+        {
+          "name": "filter_env_release_s",
+          "value": 0.2
+        },
+        {
+          "name": "filter_env_depth",
+          "value": 2.8
+        }
+      ],
+      "latency_samples": 0
+    }
+  ]
+}

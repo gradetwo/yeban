@@ -49,7 +49,7 @@
     "ms_mid_gain_db": 0.0,
     "ms_mid_freq_hz": 2000.0,
     "mono_below_hz": 120.0,
-    "output_gain_db": -0.2
+    "output_gain_db": 2.3
   },
   "mix": {
     "fader_db": 0.0,
@@ -65,13 +65,35 @@
   "macros": [
     {
       "name": "古韵丝弦",
-      "value": 0.5,
-      "mappings": []
+      "value": 0.0,
+      "mappings": [
+        {
+          "target": {
+            "DeviceParam": {
+              "track_id": "00000000000000000000000000",
+              "slot_index": 1,
+              "param_index": 15
+            }
+          },
+          "depth": 3.5
+        }
+      ]
     },
     {
       "name": "禅意余韵",
-      "value": 0.5,
-      "mappings": []
+      "value": 0.0,
+      "mappings": [
+        {
+          "target": {
+            "DeviceParam": {
+              "track_id": "00000000000000000000000000",
+              "slot_index": 0,
+              "param_index": 2
+            }
+          },
+          "depth": -0.00012
+        }
+      ]
     }
   ],
   "reverb": {

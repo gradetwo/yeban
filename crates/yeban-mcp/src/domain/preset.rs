@@ -13,8 +13,8 @@ use yeban_model::preset::{
     slug_for_sfz_path, strip_param_pairs, user_preset_library_dir, validate_preset_id,
 };
 use yeban_model::{
-    AutomationTarget, DeviceDefinition, DeviceKind, EntityId, LaneChainDef, Op, ParameterValue,
-    RoutingKind, TrackPresetState, TrackV3, YebanProjectV1,
+    AutomationTarget, DeviceDefinition, DeviceKind, EntityId, LaneChainDef, MacroMapping, Op,
+    ParameterValue, RoutingKind, TrackPresetState, TrackV3, YebanProjectV1,
 };
 
 use super::error::{Fault, from_model};
@@ -42,7 +42,7 @@ fn embedded_declared_samples(instrument_sfz: &str) -> Option<&'static [String]> 
 }
 
 /// 工厂预制登记：标识 → 仓库 `assets/presets/` 里的 JSON（编译期内嵌，全量 40 件）。
-const FACTORY_PRESETS: [(&str, &str); 155] = [
+const FACTORY_PRESETS: [(&str, &str); 205] = [
     // 18 件内置零下载音源（PolySynth x9 + Modal x5 + DrumMachine x4）
     (
         "sys:yeban-synth:warm-analog-pad",
@@ -666,6 +666,207 @@ const FACTORY_PRESETS: [(&str, &str); 155] = [
     (
         "sys:yeban-synth:ethereal-shimmer-pad",
         include_str!("../../../../assets/presets/synth-ethereal-shimmer-pad.json"),
+    ),
+    // 影视配乐 / 世界物理建模 / 鼓机流派 / 混音总线链 / SFZ 风格变体（+50 件）
+    (
+        "sys:karoryfer-bigcat-cello:cello-dark-trailer",
+        include_str!("../../../../assets/presets/cello-dark-trailer.json"),
+    ),
+    (
+        "sys:karoryfer-bigcat-cello:cello-dry-solo",
+        include_str!("../../../../assets/presets/cello-dry-solo.json"),
+    ),
+    (
+        "sys:freepats-drawbar-organ:drawbar-organ-gospel-drive",
+        include_str!("../../../../assets/presets/drawbar-organ-gospel-drive.json"),
+    ),
+    (
+        "sys:freepats-drawbar-organ:drawbar-organ-jazz-warm",
+        include_str!("../../../../assets/presets/drawbar-organ-jazz-warm.json"),
+    ),
+    (
+        "sys:yeban-drums:drums-606-minimal",
+        include_str!("../../../../assets/presets/drums-606-minimal.json"),
+    ),
+    (
+        "sys:yeban-drums:drums-amapiano-log",
+        include_str!("../../../../assets/presets/drums-amapiano-log.json"),
+    ),
+    (
+        "sys:yeban-drums:drums-bossa-latin",
+        include_str!("../../../../assets/presets/drums-bossa-latin.json"),
+    ),
+    (
+        "sys:yeban-drums:drums-dmx-hiphop",
+        include_str!("../../../../assets/presets/drums-dmx-hiphop.json"),
+    ),
+    (
+        "sys:yeban-drums:drums-reggaeton-dembow",
+        include_str!("../../../../assets/presets/drums-reggaeton-dembow.json"),
+    ),
+    (
+        "sys:yeban-drums:drums-rock-metal-tight",
+        include_str!("../../../../assets/presets/drums-rock-metal-tight.json"),
+    ),
+    (
+        "sys:yeban-drums:drums-synthwave-gated",
+        include_str!("../../../../assets/presets/drums-synthwave-gated.json"),
+    ),
+    (
+        "sys:aliexpress-erhu:erhu-cinematic-wide",
+        include_str!("../../../../assets/presets/erhu-cinematic-wide.json"),
+    ),
+    (
+        "sys:aliexpress-erhu:erhu-dry-studio",
+        include_str!("../../../../assets/presets/erhu-dry-studio.json"),
+    ),
+    (
+        "sys:ixox-flute:flute-dreamy-lofi",
+        include_str!("../../../../assets/presets/flute-dreamy-lofi.json"),
+    ),
+    (
+        "sys:ixox-flute:flute-intimate-dry",
+        include_str!("../../../../assets/presets/flute-intimate-dry.json"),
+    ),
+    (
+        "sys:internal:bus-drum-glue",
+        include_str!("../../../../assets/presets/mix-bus-drum-glue.json"),
+    ),
+    (
+        "sys:internal:bus-lofi-tape",
+        include_str!("../../../../assets/presets/mix-bus-lofi-tape.json"),
+    ),
+    (
+        "sys:internal:master-polish-warm",
+        include_str!("../../../../assets/presets/mix-master-polish-warm.json"),
+    ),
+    (
+        "sys:internal:vocal-podcast-clean",
+        include_str!("../../../../assets/presets/mix-vocal-podcast-clean.json"),
+    ),
+    (
+        "sys:internal:vocal-pop-bright",
+        include_str!("../../../../assets/presets/mix-vocal-pop-bright.json"),
+    ),
+    (
+        "sys:internal:vocal-rap-punchy",
+        include_str!("../../../../assets/presets/mix-vocal-rap-punchy.json"),
+    ),
+    (
+        "sys:yeban-modal:banjo-bluegrass-twang",
+        include_str!("../../../../assets/presets/modal-banjo-bluegrass-twang.json"),
+    ),
+    (
+        "sys:yeban-modal:cajon-wood-box",
+        include_str!("../../../../assets/presets/modal-cajon-wood-box.json"),
+    ),
+    (
+        "sys:yeban-modal:handpan-ambient-shell",
+        include_str!("../../../../assets/presets/modal-handpan-ambient-shell.json"),
+    ),
+    (
+        "sys:yeban-modal:koto-silk-pluck",
+        include_str!("../../../../assets/presets/modal-koto-silk-pluck.json"),
+    ),
+    (
+        "sys:yeban-modal:oud-arabic-lute",
+        include_str!("../../../../assets/presets/modal-oud-arabic-lute.json"),
+    ),
+    (
+        "sys:yeban-modal:tabla-dayan-bayan",
+        include_str!("../../../../assets/presets/modal-tabla-dayan-bayan.json"),
+    ),
+    (
+        "sys:yeban-modal:taiko-thunder-drum",
+        include_str!("../../../../assets/presets/modal-taiko-thunder-drum.json"),
+    ),
+    (
+        "sys:yeban-modal:tubular-bells-chime",
+        include_str!("../../../../assets/presets/modal-tubular-bells-chime.json"),
+    ),
+    (
+        "sys:yeban-modal:ukulele-island-strum",
+        include_str!("../../../../assets/presets/modal-ukulele-island-strum.json"),
+    ),
+    (
+        "sys:freepats-percussive-organ:percussive-organ-funk-grit",
+        include_str!("../../../../assets/presets/percussive-organ-funk-grit.json"),
+    ),
+    (
+        "sys:freepats-percussive-organ:percussive-organ-reggae-dub",
+        include_str!("../../../../assets/presets/percussive-organ-reggae-dub.json"),
+    ),
+    (
+        "sys:salamander-grand:piano-cinematic-hall",
+        include_str!("../../../../assets/presets/piano-cinematic-hall.json"),
+    ),
+    (
+        "sys:salamander-grand:piano-jazz-club",
+        include_str!("../../../../assets/presets/piano-jazz-club.json"),
+    ),
+    (
+        "sys:karoryfer-bear-sax:sax-citypop-bright",
+        include_str!("../../../../assets/presets/sax-citypop-bright.json"),
+    ),
+    (
+        "sys:karoryfer-bear-sax:sax-jazz-club",
+        include_str!("../../../../assets/presets/sax-jazz-club.json"),
+    ),
+    (
+        "sys:mtg-solo-sax:soprano-sax-dry-studio",
+        include_str!("../../../../assets/presets/soprano-sax-dry-studio.json"),
+    ),
+    (
+        "sys:mtg-solo-sax:soprano-sax-noir-hall",
+        include_str!("../../../../assets/presets/soprano-sax-noir-hall.json"),
+    ),
+    (
+        "sys:yeban-synth:bamboo-flute-lead",
+        include_str!("../../../../assets/presets/synth-bamboo-flute-lead.json"),
+    ),
+    (
+        "sys:yeban-synth:cinematic-dark-drone",
+        include_str!("../../../../assets/presets/synth-cinematic-dark-drone.json"),
+    ),
+    (
+        "sys:yeban-synth:cinematic-sub-drop",
+        include_str!("../../../../assets/presets/synth-cinematic-sub-drop.json"),
+    ),
+    (
+        "sys:yeban-synth:dark-bowed-cello",
+        include_str!("../../../../assets/presets/synth-dark-bowed-cello.json"),
+    ),
+    (
+        "sys:yeban-synth:epic-braam-brass",
+        include_str!("../../../../assets/presets/synth-epic-braam-brass.json"),
+    ),
+    (
+        "sys:yeban-synth:ethereal-vocal-choir",
+        include_str!("../../../../assets/presets/synth-ethereal-vocal-choir.json"),
+    ),
+    (
+        "sys:yeban-synth:scifi-tension-arp",
+        include_str!("../../../../assets/presets/synth-scifi-tension-arp.json"),
+    ),
+    (
+        "sys:yeban-synth:tension-riser-sweep",
+        include_str!("../../../../assets/presets/synth-tension-riser-sweep.json"),
+    ),
+    (
+        "sys:vcsl:vcsl-dry-orchestral",
+        include_str!("../../../../assets/presets/vcsl-dry-orchestral.json"),
+    ),
+    (
+        "sys:vcsl:vcsl-epic-trailer",
+        include_str!("../../../../assets/presets/vcsl-epic-trailer.json"),
+    ),
+    (
+        "sys:vsco2ce:strings-intimate-dry",
+        include_str!("../../../../assets/presets/vsco2ce-strings-intimate-dry.json"),
+    ),
+    (
+        "sys:vsco2ce:strings-lofi-cinema",
+        include_str!("../../../../assets/presets/vsco2ce-strings-lofi-cinema.json"),
     ),
 ];
 
@@ -1622,6 +1823,7 @@ pub fn build_apply_ops(
         });
         device_len -= 1;
     }
+    let kept_user_devices = device_len;
     // 内置乐器按 "instrument" 类别插入链首，其余捕获设备按 "strip" 类别追加。
     if replaces_internal_instrument {
         let mut insert_pos = 0usize;
@@ -1730,6 +1932,73 @@ pub fn build_apply_ops(
                     old_val: track.macros[index].value,
                     new_val: macro_parameter.value,
                 });
+                let rebound: Vec<MacroMapping> = macro_parameter
+                    .mappings
+                    .iter()
+                    .map(|mapping| {
+                        let target = match mapping.target {
+                            AutomationTarget::TrackVolume { .. } => AutomationTarget::TrackVolume {
+                                track_id: *track_id,
+                            },
+                            AutomationTarget::TrackPan { .. } => AutomationTarget::TrackPan {
+                                track_id: *track_id,
+                            },
+                            AutomationTarget::SendGain { edge_id, .. } => {
+                                AutomationTarget::SendGain {
+                                    track_id: *track_id,
+                                    edge_id,
+                                }
+                            }
+                            AutomationTarget::DeviceParam {
+                                slot_index,
+                                param_index,
+                                ..
+                            } => {
+                                let shifted_slot = if replaces_internal_instrument {
+                                    if slot_index == 0 {
+                                        0
+                                    } else {
+                                        slot_index + kept_user_devices
+                                    }
+                                } else {
+                                    slot_index + kept_user_devices
+                                };
+                                AutomationTarget::DeviceParam {
+                                    track_id: *track_id,
+                                    slot_index: shifted_slot,
+                                    param_index,
+                                }
+                            }
+                            AutomationTarget::Macro { macro_index, .. } => {
+                                AutomationTarget::Macro {
+                                    track_id: *track_id,
+                                    macro_index,
+                                }
+                            }
+                            AutomationTarget::MidiCc {
+                                controller,
+                                channel,
+                                ..
+                            } => AutomationTarget::MidiCc {
+                                track_id: *track_id,
+                                controller,
+                                channel,
+                            },
+                        };
+                        MacroMapping {
+                            target,
+                            depth: mapping.depth,
+                        }
+                    })
+                    .collect();
+                if rebound != track.macros[index].mappings {
+                    ops.push(Op::SetMacroMappings {
+                        track_id: *track_id,
+                        macro_index: index,
+                        old_mappings: track.macros[index].mappings.clone(),
+                        new_mappings: rebound,
+                    });
+                }
             } else {
                 macros_skipped += 1;
             }
@@ -2859,7 +3128,7 @@ mod tests {
     #[test]
     fn all_40_factory_presets_parse_and_match_registry() {
         use std::collections::BTreeSet;
-        assert_eq!(FACTORY_PRESETS.len(), 155, "expected 155 factory presets");
+        assert_eq!(FACTORY_PRESETS.len(), 205, "expected 205 factory presets");
         let expected: BTreeSet<&str> = yeban_model::preset::FACTORY_PRESET_IDS
             .iter()
             .copied()
@@ -2893,6 +3162,7 @@ mod tests {
             if parsed.instrument == "yeban-synth"
                 || parsed.instrument == "yeban-modal"
                 || parsed.instrument == "yeban-drums"
+                || parsed.instrument == "internal"
             {
                 internal_count += 1;
                 assert!(
@@ -2919,10 +3189,10 @@ mod tests {
             }
         }
         assert_eq!(
-            internal_count, 98,
-            "expected 98 zero-download internal presets"
+            internal_count, 128,
+            "expected 128 zero-download internal presets"
         );
-        assert_eq!(sfz_count, 57, "expected 57 SFZ presets");
+        assert_eq!(sfz_count, 77, "expected 77 SFZ presets");
         let actual: BTreeSet<&str> = seen.iter().map(|s| s.as_str()).collect();
         assert_eq!(
             actual, expected,

@@ -30,13 +30,13 @@
     },
     "compressor_enabled": true,
     "compressor": {
-      "threshold_db": -15.0,
+      "threshold_db": -24.0,
       "ratio": 3.5,
       "knee_db": 6.0,
       "detector_s": 0.005,
       "attack_s": 0.008,
       "release_s": 0.12,
-      "makeup_db": 1.5
+      "makeup_db": 5.5
     },
     "dyn_eq": {
       "freq_hz": 280.0,
@@ -49,7 +49,7 @@
     "ms_mid_gain_db": 0.0,
     "ms_mid_freq_hz": 2000.0,
     "mono_below_hz": 130.0,
-    "output_gain_db": -1.5
+    "output_gain_db": -0.7
   },
   "mix": {
     "fader_db": 0.0,
@@ -59,13 +59,35 @@
   "macros": [
     {
       "name": "过载增益",
-      "value": 0.5,
-      "mappings": []
+      "value": 0.0,
+      "mappings": [
+        {
+          "target": {
+            "DeviceParam": {
+              "track_id": "00000000000000000000000000",
+              "slot_index": 2,
+              "param_index": 1
+            }
+          },
+          "depth": 0.35
+        }
+      ]
     },
     {
       "name": "箱体明暗",
-      "value": 0.5,
-      "mappings": []
+      "value": 0.0,
+      "mappings": [
+        {
+          "target": {
+            "DeviceParam": {
+              "track_id": "00000000000000000000000000",
+              "slot_index": 1,
+              "param_index": 15
+            }
+          },
+          "depth": 3.5
+        }
+      ]
     }
   ],
   "saturation": {

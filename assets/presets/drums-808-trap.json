@@ -65,13 +65,35 @@
   "macros": [
     {
       "name": "低频下潜",
-      "value": 0.65,
-      "mappings": []
+      "value": 0.0,
+      "mappings": [
+        {
+          "target": {
+            "DeviceParam": {
+              "track_id": "00000000000000000000000000",
+              "slot_index": 0,
+              "param_index": 35
+            }
+          },
+          "depth": 0.3
+        }
+      ]
     },
     {
       "name": "房间感",
-      "value": 0.3,
-      "mappings": []
+      "value": 0.0,
+      "mappings": [
+        {
+          "target": {
+            "DeviceParam": {
+              "track_id": "00000000000000000000000000",
+              "slot_index": 2,
+              "param_index": 2
+            }
+          },
+          "depth": 0.28
+        }
+      ]
     }
   ],
   "reverb": {

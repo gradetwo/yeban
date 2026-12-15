@@ -49,7 +49,7 @@
     "ms_mid_gain_db": 0.0,
     "ms_mid_freq_hz": 2000.0,
     "mono_below_hz": 130.0,
-    "output_gain_db": -0.2
+    "output_gain_db": 2.3
   },
   "mix": {
     "fader_db": 0.0,
@@ -65,13 +65,35 @@
   "macros": [
     {
       "name": "琴码泛音",
-      "value": 0.5,
-      "mappings": []
+      "value": 0.0,
+      "mappings": [
+        {
+          "target": {
+            "DeviceParam": {
+              "track_id": "00000000000000000000000000",
+              "slot_index": 1,
+              "param_index": 15
+            }
+          },
+          "depth": 3.5
+        }
+      ]
     },
     {
       "name": "共鸣空间",
-      "value": 0.5,
-      "mappings": []
+      "value": 0.0,
+      "mappings": [
+        {
+          "target": {
+            "DeviceParam": {
+              "track_id": "00000000000000000000000000",
+              "slot_index": 3,
+              "param_index": 2
+            }
+          },
+          "depth": 0.28
+        }
+      ]
     }
   ],
   "saturation": {

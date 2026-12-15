@@ -59,13 +59,35 @@
   "macros": [
     {
       "name": "宽广叠锯",
-      "value": 0.5,
-      "mappings": []
+      "value": 0.0,
+      "mappings": [
+        {
+          "target": {
+            "DeviceParam": {
+              "track_id": "00000000000000000000000000",
+              "slot_index": 1,
+              "param_index": 2
+            }
+          },
+          "depth": 0.35
+        }
+      ]
     },
     {
       "name": "明亮空气",
-      "value": 0.5,
-      "mappings": []
+      "value": 0.0,
+      "mappings": [
+        {
+          "target": {
+            "DeviceParam": {
+              "track_id": "00000000000000000000000000",
+              "slot_index": 0,
+              "param_index": 0
+            }
+          },
+          "depth": 2200.0
+        }
+      ]
     }
   ],
   "saturation": {

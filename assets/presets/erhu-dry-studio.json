@@ -1,0 +1,102 @@
+{
+  "format": 1,
+  "id": "sys:aliexpress-erhu:erhu-dry-studio",
+  "name": "Erhu Dry Studio",
+  "instrument": "aliexpress-erhu",
+  "instrument_sfz": "assets/samples/aliexpress-erhu/Programs/02-erhu_long.sfz",
+  "scope": "instrument",
+  "author": "Yeban factory",
+  "version": "1.1.0",
+  "strip": {
+    "input_gain_db": 0.0,
+    "hpf": {
+      "freq_hz": 150.0
+    },
+    "eq_enabled": true,
+    "eq": {
+      "low_gain": 0.8,
+      "low_freq": 280.0,
+      "mid_gain": 1.4,
+      "mid_freq": 1600.0,
+      "mid_q": 1.0,
+      "high_gain": 1.2,
+      "high_freq": 7800.0
+    },
+    "filter_enabled": false,
+    "filter": {
+      "cutoff_hz": 20000.0,
+      "resonance": 0.0,
+      "drive": 0.0
+    },
+    "compressor_enabled": true,
+    "compressor": {
+      "threshold_db": -16.0,
+      "ratio": 2.5,
+      "knee_db": 6.0,
+      "detector_s": 0.008,
+      "attack_s": 0.015,
+      "release_s": 0.14,
+      "makeup_db": 0.5
+    },
+    "dyn_eq": {
+      "freq_hz": 300.0,
+      "threshold_db": -24.0,
+      "max_cut_db": 0.0,
+      "q": 1.2,
+      "ratio": 3.0
+    },
+    "width": 1.0,
+    "ms_mid_gain_db": 0.0,
+    "ms_mid_freq_hz": 2000.0,
+    "mono_below_hz": 0.0,
+    "output_gain_db": 0.0
+  },
+  "mix": {
+    "fader_db": 0.0,
+    "pan": 0.0
+  },
+  "sends": [],
+  "macros": [
+    {
+      "name": "明亮度",
+      "value": 0.0,
+      "mappings": [
+        {
+          "target": {
+            "DeviceParam": {
+              "track_id": "00000000000000000000000000",
+              "slot_index": 0,
+              "param_index": 15
+            }
+          },
+          "depth": 3.5
+        }
+      ]
+    },
+    {
+      "name": "空间感",
+      "value": 0.0,
+      "mappings": [
+        {
+          "target": {
+            "DeviceParam": {
+              "track_id": "00000000000000000000000000",
+              "slot_index": 1,
+              "param_index": 2
+            }
+          },
+          "depth": 0.28
+        }
+      ]
+    }
+  ],
+  "reverb": {
+    "reverb_size": 0.36,
+    "reverb_damp": 0.46,
+    "reverb_wet": 0.12,
+    "reverb_predelay_s": 0.012,
+    "reverb_kind": 0.0,
+    "reverb_decay_s": 0.85,
+    "reverb_duck": 0.12
+  }
+}

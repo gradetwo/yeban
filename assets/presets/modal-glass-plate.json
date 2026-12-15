@@ -49,7 +49,7 @@
     "ms_mid_gain_db": 0.0,
     "ms_mid_freq_hz": 2000.0,
     "mono_below_hz": 160.0,
-    "output_gain_db": -1.5
+    "output_gain_db": -0.2
   },
   "mix": {
     "fader_db": 0.0,
@@ -65,13 +65,35 @@
   "macros": [
     {
       "name": "空间感",
-      "value": 0.5,
-      "mappings": []
+      "value": 0.0,
+      "mappings": [
+        {
+          "target": {
+            "DeviceParam": {
+              "track_id": "00000000000000000000000000",
+              "slot_index": 2,
+              "param_index": 2
+            }
+          },
+          "depth": 0.28
+        }
+      ]
     },
     {
       "name": "空气感",
-      "value": 0.5,
-      "mappings": []
+      "value": 0.0,
+      "mappings": [
+        {
+          "target": {
+            "DeviceParam": {
+              "track_id": "00000000000000000000000000",
+              "slot_index": 1,
+              "param_index": 15
+            }
+          },
+          "depth": 3.5
+        }
+      ]
     }
   ],
   "reverb": {

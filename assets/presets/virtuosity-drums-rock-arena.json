@@ -59,13 +59,35 @@
   "macros": [
     {
       "name": "体育场混响",
-      "value": 0.5,
-      "mappings": []
+      "value": 0.0,
+      "mappings": [
+        {
+          "target": {
+            "DeviceParam": {
+              "track_id": "00000000000000000000000000",
+              "slot_index": 2,
+              "param_index": 2
+            }
+          },
+          "depth": 0.28
+        }
+      ]
     },
     {
       "name": "摇滚冲力",
-      "value": 0.5,
-      "mappings": []
+      "value": 0.0,
+      "mappings": [
+        {
+          "target": {
+            "DeviceParam": {
+              "track_id": "00000000000000000000000000",
+              "slot_index": 2,
+              "param_index": 2
+            }
+          },
+          "depth": 0.25
+        }
+      ]
     }
   ],
   "saturation": {

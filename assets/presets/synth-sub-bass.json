@@ -59,13 +59,35 @@
   "macros": [
     {
       "name": "低频厚度",
-      "value": 0.5,
-      "mappings": []
+      "value": 0.0,
+      "mappings": [
+        {
+          "target": {
+            "DeviceParam": {
+              "track_id": "00000000000000000000000000",
+              "slot_index": 2,
+              "param_index": 1
+            }
+          },
+          "depth": 0.35
+        }
+      ]
     },
     {
       "name": "饱和度",
-      "value": 0.5,
-      "mappings": []
+      "value": 0.0,
+      "mappings": [
+        {
+          "target": {
+            "DeviceParam": {
+              "track_id": "00000000000000000000000000",
+              "slot_index": 2,
+              "param_index": 1
+            }
+          },
+          "depth": 0.35
+        }
+      ]
     }
   ],
   "saturation": {
