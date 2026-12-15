@@ -798,11 +798,11 @@ GUI 没有倒放与片段送量控件，声相也不在检查器里：这三项�
 
 冻结会让 Yeban 把轨道离线渲染成一份烘焙音频（bake），播放随后读这份烘焙：轨道仍然发声，内容按已冻结处理。
 
-\textbf{锁住什么：}冻结期间模型拒绝\textbf{内容改动}——音符的增删、移动、力度、时值、表情、音高形状与弯音点；片段的新建、移动、裁切、分割、合并、删除、时长、静音位、偏移、循环、淡变与换 take；删除轨道本身；跨轨移动片段时两端都查，任一端冻结即整次拒绝。\textbf{放行什么：}混音台的静音与独奏、音量/声像/发送增益这三类参数目标、轨道改名与颜色、文件夹父级、arm 状态、移轨（\texttt{MoveTrack}）、轨道延迟（\texttt{SetTrackDelay}）、极性（\texttt{SetTrackPolarity}），以及冻结与解冻本身（守卫在 \texttt{crates/yeban-model/src/ops.rs} 的 \texttt{check\_frozen\_target}）。模型层错误会点名锁定原因并提示先解冻，但界面有些入口只显示通用拒绝文案，不带具体原因。
+\textbf{锁住什么：}冻结期间模型拒绝\textbf{内容改动}——音符的增删、移动、力度、时值、表情、音高形状与弯音点；片段的新建、移动、裁切、分割、合并、删除、时长、静音位、偏移、素材内起点、循环、淡变与换 take；删除轨道本身；跨轨移动片段时两端都查，任一端冻结即整次拒绝。\textbf{放行什么：}混音台的静音与独奏、音量/声像/发送增益这三类参数目标、轨道改名与颜色、文件夹父级、arm 状态、移轨（\texttt{MoveTrack}）、轨道延迟（\texttt{SetTrackDelay}）、极性（\texttt{SetTrackPolarity}），以及冻结与解冻本身（守卫在 \texttt{crates/yeban-model/src/ops.rs} 的 \texttt{check\_frozen\_target}）。模型层错误会点名锁定原因并提示先解冻，但界面有些入口只显示通用拒绝文案，不带具体原因。
 
 \textbf{设备结构编辑锁：}设备侧的插入、删除、移动、旁通、改名、换插件绑定、换 IR、换采样器、换 lane 链、换预制与调音同样被拒，对应操作名是 \texttt{InsertDevice}、\texttt{RemoveDevice}、\texttt{MoveDevice}、\texttt{SetDeviceBypassed}、\texttt{SetDeviceName}、\texttt{SetPluginBinding}、\texttt{SetDeviceIrAsset}、\texttt{SetTrackSampler}、\texttt{SetTrackLaneChains}、\texttt{SetTrackPreset} 与 \texttt{SetTrackTune}；宏\index{宏（macro）}与宏映射（\texttt{SetMacro}、\texttt{SetMacroMappings}）也在拒绝之列。lane 链内设备的旁通位没有逐台切换面：\texttt{SetDeviceBypassed} 只寻址轨道设备链，lane 链设备只能随整条链替换（\texttt{SetTrackLaneChains}）改写。解冻只清掉冻结标记与烘焙缓存，设备链、插入链\index{插入链（insert chain）}、lane 链、采样器绑定与预制原样保留，不需要重建。
 
-\textbf{片段池与路由：}只要有摆放落在冻结轨上，共享片段池条目的删除、改名、改增益与换资产就全部被拒，连带影响未冻结轨上的摆放。路由边任一端点冻结时，连接、断开、改边增益、添加与删除路由节点都被拒；\texttt{MoveClipPlacementToTrack} 跨轨移动两端都查。发送边增益有两条路径：经 \texttt{SetParam} 的 \texttt{SendGain} 目标改放行，经 \texttt{SetRoutingGain} 改边增益则拒绝；发送边增益的\emph{自动化}可以改（那是控制量），直接改那条边的增益不行（那是结构改动）。
+\textbf{片段池与路由：}只要有摆放落在冻结轨上，共享片段池条目的删除、改名、改增益、改弹性参数（拉伸比与音高移动）、改混音附加参数（反转、声像与混响送量）与换资产就全部被拒，连带影响未冻结轨上的摆放。路由边任一端点冻结时，连接、断开、改边增益、添加与删除路由节点都被拒；\texttt{MoveClipPlacementToTrack} 跨轨移动两端都查。发送边增益有两条路径：经 \texttt{SetParam} 的 \texttt{SendGain} 目标改放行，经 \texttt{SetRoutingGain} 改边增益则拒绝；发送边增益的\emph{自动化}可以改（那是控制量），直接改那条边的增益不行（那是结构改动）。
 
 \textbf{烘焙范围：}发送、母带与下游器件、本轨推子、声像、相位与延时，以及音量与声像自动化泳道，都不进烘焙，播放时实时叠加——冻结印死的只是该轨自身内容。烘焙克隆里，冻结轨与其下游的发送边被删除，指向这些边的 \texttt{SendGain} 自动化泳道一并清掉；同一批节点的直达路由边（非发送、非侧链）在克隆里把增益清空（\texttt{gain\_db = None}，\texttt{normalize\_outgoing\_edges}），所以烘焙按零增益的直达路径渲染，边增益留到播放时实时施加。产物是 Float32 立体声 WAV、按工程采样率、\texttt{normalize=false}，落在系统临时目录 \texttt{yeban-frozen-bake-<track>.wav}，不进工程容器，不能当工程素材备份或迁移。烘焙在「全部可闻」状态下渲染：当前静音、独奏与独奏安全不影响烘焙内容，母带链上的插入也不参与烘焙；总线轨的烘焙含喂入它的祖先内容直至该总线。
 
