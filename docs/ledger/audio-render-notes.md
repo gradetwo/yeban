@@ -147,7 +147,7 @@
 本节只让接手者**直接查到 T-FIX-374 的落点与边界**：记录当前代码事实；
 T-FIX-374 时期登记的缺口按当前状态如实标注（多数已关闭），⛔ 不改代码、不改行为。
 
-#### 3.5.1 落点：唯一一份规划 + 三个调用方
+#### 3.5.1 落点：唯一一份规划 + 五个调用方
 
 | 角色 | 文件 : 符号 | 事实 |
 | :--- | :--- | :--- |
@@ -157,8 +157,10 @@ T-FIX-374 时期登记的缺口按当前状态如实标注（多数已关闭）�
 | 离线 GUI 调用方 | `crates/yeban-app/src/audio_clip.rs` | import 同一 `plan_fade_windows`，按摆放身份把窗口贴回自己的 span |
 | 实时引擎调用方 | `crates/yeban-engine/src/audio_clip.rs` | 同上；另外把窗口起止与 span **同源**加 `offset_samples`，否则实时侧 fade 会比音频早 offset 帧 |
 | MCP 调用方 | `crates/yeban-mcp/src/domain/render.rs` | 同上（离线母带渲染） |
+| 包含式提示扫描调用方 | `crates/yeban-app/src/host/roll_editing.rs` → `clip_fade_containment_notices` | 同走 `plan_fade_windows`，只取 `containment_overlaps` 做硬切读数（GUI 检查器提示/toast 与 TUI 共用，T-FIX-2019924）；不渲染音频 |
+| MCP 包含式回执调用方 | `crates/yeban-mcp/src/domain/mod.rs` | 同走 `plan_fade_windows`，只取 `containment_overlaps` 记回执 `containmentOverlapNoCrossfade`；不渲染音频 |
 
-三个调用方对 `explicit` 的判定完全一致：**任一 fade 字段为 `Some`**
+五个调用方对 `explicit` 的判定完全一致：**任一 fade 字段为 `Some`**
 （`placement.fade_in_ticks.is_some() || placement.fade_out_ticks.is_some()`）——
 包括 `Some(0)` 在 `explicit` 眼里也算“显式配置过”（尽管模型校验随后会拒绝零长度，见下）。
 

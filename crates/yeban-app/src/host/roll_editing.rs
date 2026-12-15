@@ -3534,17 +3534,50 @@ pub(super) fn region_fade_view(
         return empty;
     }
     let track = some_or_return!(project.tracks.get(&track_id), empty);
-    let track_has_explicit_fade = track
-        .clips
-        .values()
-        .any(|candidate| candidate.fade_in_ticks.is_some() || candidate.fade_out_ticks.is_some());
+    // T-FIX-2019924（审计 R1805-2 F1）：显式门与重叠候选必须与淡窗规划器
+    // 同口径——三条渲染路径都先排除静音摆放、只规划音频摆放；唯一显式淡
+    // 落在静音或 MIDI 摆放时不得称「自动交叉淡化已启用」，与 MIDI 片段
+    // 重叠也不报交叉淡化。
+    let audible_audio = |candidate: &yeban_model::project::ClipPlacement| {
+        !candidate.muted
+            && project
+                .clip_pool
+                .get(&candidate.clip_id)
+                .is_some_and(|other| {
+                    matches!(
+                        other.content,
+                        yeban_model::project::ClipContent::Audio { .. }
+                    )
+                })
+    };
+    // 包含式重叠（内层整段落在外层内且先结束）被规划器跳过、内层结束处
+    // 硬切：复用 clip_fade_containment_notices 单定义判定，检查器提示改
+    // 硬切口径并给出 duck 建议，不称已启用。
+    if let Some(notice) = clip_fade_containment_notices(project, Some(track_id))
+        .into_iter()
+        .find(|notice| {
+            notice.inner_placement_id == placement.id || notice.outer_placement_id == placement.id
+        })
+    {
+        return RegionFadeView {
+            available: true,
+            fade_in_ticks: placement.fade_in_ticks,
+            fade_out_ticks: placement.fade_out_ticks,
+            hard_overlap: true,
+            hint: notice.display(),
+        };
+    }
+    let track_has_explicit_fade = track.clips.values().any(|candidate| {
+        audible_audio(candidate)
+            && (candidate.fade_in_ticks.is_some() || candidate.fade_out_ticks.is_some())
+    });
     let selected_end = placement
         .start_tick
         .saturating_add(placement.duration_ticks);
     let overlap = track
         .clips
         .values()
-        .filter(|candidate| candidate.id != placement.id && !candidate.muted)
+        .filter(|candidate| candidate.id != placement.id && audible_audio(candidate))
         .find_map(|candidate| {
             let candidate_end = candidate
                 .start_tick
@@ -3563,13 +3596,21 @@ pub(super) fn region_fade_view(
             if track_has_explicit_fade {
                 (
                     false,
-                    format!("与「{name}」重叠 {start}–{end} tick：自动交叉淡化已启用"),
+                    crate::trf!(
+                        "与「{}」重叠 {}–{} tick：自动交叉淡化已启用",
+                        name,
+                        start,
+                        end
+                    ),
                 )
             } else {
                 (
                     true,
-                    format!(
-                        "与「{name}」重叠 {start}–{end} tick：当前为硬叠加（轨道上还没有显式 fade）"
+                    crate::trf!(
+                        "与「{}」重叠 {}–{} tick：当前为硬叠加（轨道上还没有显式 fade）",
+                        name,
+                        start,
+                        end
                     ),
                 )
             }
@@ -6096,16 +6137,17 @@ pub struct ClipFadeContainmentNotice {
 
 impl ClipFadeContainmentNotice {
     /// 唯一一份用户文案：点名轨/片段/硬切位置，并给出 duck 这个下一步。
+    /// T-FIX-2019924：文案走 i18n 词表单定义（八份词表同步），GUI 检查器
+    /// 提示、GUI toast 与 TUI 共用同一份，不再硬编码中文。
     #[must_use]
     pub fn display(&self) -> String {
-        format!(
-            "无 XF：轨「{}」的「{}」{}..{} tick 整段落在「{}」内且先结束，\
-             不做自动交叉淡化（内层结束处硬切）；需要压外层请用 duck 包络/音量自动化",
+        crate::trf!(
+            "无 XF：轨「{}」的「{}」{}..{} tick 整段落在「{}」内且先结束，不做自动交叉淡化（内层结束处硬切）；需要压外层请用 duck 包络/音量自动化",
             self.track_name,
             self.inner_clip_name,
             self.start_tick,
             self.end_tick,
-            self.outer_clip_name,
+            self.outer_clip_name
         )
     }
 }
@@ -6218,6 +6260,39 @@ pub fn clip_fade_containment_notices(
         }
     }
     notices
+}
+
+/// T-FIX-2019924（审计 R1805-2 F1）：GUI 淡值编辑后把选中片段所在轨的
+/// 包含式硬切读数响亮呈现为 toast——复用 `clip_fade_containment_notices`
+/// 单定义判定（与 TUI/MCP 同口径），多处时点名总数，不静默丢弃其余。
+/// 无包含式重叠时不打扰（成功回执由调用方照常呈现）。
+pub(super) fn report_clip_fade_containment_notices(
+    ui: &MainWindow,
+    port: &Rc<UndoPort>,
+    placement_ulid: &str,
+) {
+    let Some(notices) = port.with_project(|project| {
+        let (track_id, _placement_id, _placement) = clip_placement_for(project, placement_ulid)?;
+        Some(clip_fade_containment_notices(project, Some(track_id)))
+    }) else {
+        return;
+    };
+    let Some(notices) = notices else {
+        return;
+    };
+    let Some(first) = notices.first() else {
+        return;
+    };
+    let text = if notices.len() > 1 {
+        crate::trf!(
+            "{}（本轨共 {} 处包含式重叠）",
+            first.display(),
+            notices.len()
+        )
+    } else {
+        first.display()
+    };
+    report_notice(ui, &text, false);
 }
 
 /// 片段淡入/淡出的一侧。
@@ -6360,7 +6435,7 @@ pub fn wire_clip_fade(ui: &MainWindow, port: &Rc<UndoPort>) {
             let Some(ops_res) = port.with_project(|project| {
                 let ticks =
                     clip_fade_step_ticks(project, selected.as_str(), side, i64::from(delta_ticks))?;
-                clip_fade_ops_for_many(project, &[selected], side, ticks)
+                clip_fade_ops_for_many(project, std::slice::from_ref(&selected), side, ticks)
             }) else {
                 eprintln!("[yeban-app] fade 步进：权威会话此刻没有活跃工程");
                 return;
@@ -6374,10 +6449,14 @@ pub fn wire_clip_fade(ui: &MainWindow, port: &Rc<UndoPort>) {
                     return;
                 }
             };
-            if !ops.is_empty() && port.commit_ops(now_ms(), "fade clip", ops).is_err() {
+            let committed = !ops.is_empty();
+            if committed && port.commit_ops(now_ms(), "fade clip", ops).is_err() {
                 report_rejected(&ui, "淡化片段");
             }
             refresh_undo_window(&ui, &port, true);
+            if committed {
+                report_clip_fade_containment_notices(&ui, &port, &selected);
+            }
         }
     );
     on_ui!(
@@ -6396,9 +6475,9 @@ pub fn wire_clip_fade(ui: &MainWindow, port: &Rc<UndoPort>) {
                 }
             };
             let selected = ui.get_selected_clip_ulid().to_string();
-            let Some(ops_res) = port
-                .with_project(|project| clip_fade_ops_for_many(project, &[selected], side, None))
-            else {
+            let Some(ops_res) = port.with_project(|project| {
+                clip_fade_ops_for_many(project, std::slice::from_ref(&selected), side, None)
+            }) else {
                 eprintln!("[yeban-app] fade 清除：权威会话此刻没有活跃工程");
                 return;
             };
@@ -6411,10 +6490,14 @@ pub fn wire_clip_fade(ui: &MainWindow, port: &Rc<UndoPort>) {
                     return;
                 }
             };
-            if !ops.is_empty() && port.commit_ops(now_ms(), "clear clip fade", ops).is_err() {
+            let committed = !ops.is_empty();
+            if committed && port.commit_ops(now_ms(), "clear clip fade", ops).is_err() {
                 report_rejected(&ui, "清除淡化");
             }
             refresh_undo_window(&ui, &port, true);
+            if committed {
+                report_clip_fade_containment_notices(&ui, &port, &selected);
+            }
         }
     );
 }
@@ -7387,6 +7470,8 @@ pub(super) fn clip_menu_fade(ui: &MainWindow, port: &Rc<UndoPort>, menu: ClipFad
                     ClipFadeMenu::Clear => "[编曲] 已移除片段淡化",
                 },
             );
+            // T-FIX-2019924：包含式硬切提示在成功回执之后呈现，不被覆盖。
+            report_clip_fade_containment_notices(ui, port, &selected[0]);
         }
     }
 }
@@ -7998,10 +8083,14 @@ pub(super) fn commit_clip_fade_drag(
             return;
         }
     };
-    if !ops.is_empty() && port.commit_ops(now_ms(), "drag clip fade", ops).is_err() {
+    let committed = !ops.is_empty();
+    if committed && port.commit_ops(now_ms(), "drag clip fade", ops).is_err() {
         report_rejected(ui, "片段淡入淡出");
     }
     defer_clip_drag_reproject(ui, port);
+    if committed {
+        report_clip_fade_containment_notices(ui, port, clip_ulid);
+    }
 }
 
 /// `Escape` / 指针取消：丢弃 fade 草稿（⛔ 不提交）。
@@ -10145,6 +10234,244 @@ mod t2019831_tests {
         assert!(
             host.contains("track_has_automation_points(project, track_id)"),
             "同步判据必须复用模型单一定义"
+        );
+    }
+}
+
+#[cfg(test)]
+mod t2019924_clip_fade_containment_tests {
+    //! T-FIX-2019924（审计 R1805-2 F1）：包含式硬切 GUI 提示与检查器口径。
+    use super::{clip_fade_containment_notices, region_fade_view};
+    use std::collections::BTreeMap;
+    use yeban_model::project::{ClipContent, ClipPlacement, ClipPoolEntry, TrackV3};
+    use yeban_model::{EntityId, YebanProjectV1};
+
+    fn audio_entry(name: &str) -> ClipPoolEntry {
+        ClipPoolEntry {
+            id: EntityId::new(),
+            name: name.to_owned(),
+            content: ClipContent::Audio {
+                asset: yeban_model::AssetHash::of_bytes(name.as_bytes()),
+                gain_db: 0.0,
+                stretch_ratio: 1.0,
+                pitch_shift_cents: 0.0,
+                reverse: false,
+                pan: 0.0,
+                send_db: -60.0,
+            },
+        }
+    }
+
+    fn midi_entry(name: &str) -> ClipPoolEntry {
+        ClipPoolEntry {
+            id: EntityId::new(),
+            name: name.to_owned(),
+            content: ClipContent::Midi {
+                notes: BTreeMap::new(),
+            },
+        }
+    }
+
+    fn placement(
+        clip_id: EntityId,
+        start_tick: u64,
+        duration_ticks: u64,
+        muted: bool,
+        fade_in_ticks: Option<u64>,
+    ) -> ClipPlacement {
+        ClipPlacement {
+            id: EntityId::new(),
+            clip_id,
+            start_tick,
+            duration_ticks,
+            muted,
+            fade_in_ticks,
+            ..ClipPlacement::default()
+        }
+    }
+
+    /// 一轨工程：摆放逐个入池入轨，返回工程与摆放身份（入参顺序）。
+    fn project_with(items: Vec<(ClipPoolEntry, ClipPlacement)>) -> (YebanProjectV1, Vec<EntityId>) {
+        let mut project = YebanProjectV1::default();
+        let track_id = EntityId::new();
+        let mut track = TrackV3 {
+            id: track_id,
+            name: "轨A".to_owned(),
+            ..TrackV3::default()
+        };
+        let mut ids = Vec::new();
+        for (entry, placement) in items {
+            ids.push(placement.id);
+            project.clip_pool.insert(entry.id, entry);
+            track.clips.insert(placement.id, placement);
+        }
+        project.tracks.insert(track_id, track);
+        (project, ids)
+    }
+
+    #[test]
+    fn containment_overlap_hint_is_hard_cut_not_crossfade_enabled() {
+        let outer = audio_entry("外层");
+        let inner = audio_entry("内层");
+        let outer_p = placement(outer.id, 0, 3840, false, Some(120));
+        let inner_p = placement(inner.id, 960, 960, false, None);
+        let (project, ids) = project_with(vec![(outer, outer_p), (inner, inner_p)]);
+        // 单定义判定在场（GUI 与 TUI/MCP 同一份）。
+        let notices = clip_fade_containment_notices(&project, None);
+        assert_eq!(notices.len(), 1);
+        assert_eq!(notices[0].inner_placement_id, ids[1]);
+        assert_eq!(notices[0].end_tick, 1920);
+        // 选中内层或外层，检查器都报硬切并给出 duck 建议，不称已启用。
+        for selected in &ids {
+            let view = region_fade_view(&project, &selected.to_string());
+            assert!(view.available);
+            assert!(view.hard_overlap, "包含式重叠必须是硬切口径");
+            assert!(view.hint.contains("硬切"), "提示须点名硬切：{}", view.hint);
+            assert!(
+                view.hint.contains("duck"),
+                "提示须给 duck 建议：{}",
+                view.hint
+            );
+            assert!(
+                !view.hint.contains("自动交叉淡化已启用"),
+                "包含式不得称已启用：{}",
+                view.hint
+            );
+        }
+    }
+
+    #[test]
+    fn explicit_gate_ignores_muted_and_midi_placements() {
+        // 唯一显式淡落在静音摆放：部分重叠仍是硬叠加，不得称已启用。
+        let a = audio_entry("甲");
+        let b = audio_entry("乙");
+        let muted_faded = audio_entry("静音带淡");
+        let a_p = placement(a.id, 0, 1920, false, None);
+        let b_p = placement(b.id, 960, 1920, false, None);
+        let muted_p = placement(muted_faded.id, 7680, 960, true, Some(120));
+        let (project, ids) = project_with(vec![(a, a_p), (b, b_p), (muted_faded, muted_p)]);
+        let view = region_fade_view(&project, &ids[0].to_string());
+        assert!(view.hard_overlap);
+        assert!(
+            view.hint.contains("硬叠加"),
+            "静音摆放的显式淡不打开显式门：{}",
+            view.hint
+        );
+
+        // 唯一显式淡落在 MIDI 摆放（模型本会拒绝，此处只钉检查器口径）。
+        let a = audio_entry("甲");
+        let b = audio_entry("乙");
+        let midi = midi_entry("MIDI带淡");
+        let a_p = placement(a.id, 0, 1920, false, None);
+        let b_p = placement(b.id, 960, 1920, false, None);
+        let midi_p = placement(midi.id, 7680, 960, false, Some(120));
+        let (project, ids) = project_with(vec![(a, a_p), (b, b_p), (midi, midi_p)]);
+        let view = region_fade_view(&project, &ids[0].to_string());
+        assert!(view.hard_overlap);
+        assert!(
+            view.hint.contains("硬叠加"),
+            "MIDI 摆放的显式淡不打开显式门：{}",
+            view.hint
+        );
+    }
+
+    #[test]
+    fn overlap_candidate_ignores_midi_placement() {
+        // 选中音频只与 MIDI 片段重叠：不报交叉淡化/硬叠加提示。
+        let a = audio_entry("甲");
+        let midi = midi_entry("MIDI");
+        let a_p = placement(a.id, 0, 1920, false, Some(120));
+        let midi_p = placement(midi.id, 960, 1920, false, None);
+        let (project, ids) = project_with(vec![(a, a_p), (midi, midi_p)]);
+        let view = region_fade_view(&project, &ids[0].to_string());
+        assert!(view.available);
+        assert!(!view.hard_overlap);
+        assert!(view.hint.is_empty(), "与 MIDI 重叠不报提示：{}", view.hint);
+    }
+
+    #[test]
+    fn partial_overlap_with_explicit_fade_still_reports_crossfade() {
+        let a = audio_entry("甲");
+        let b = audio_entry("乙");
+        let a_p = placement(a.id, 0, 1920, false, Some(120));
+        let b_p = placement(b.id, 960, 1920, false, None);
+        let (project, ids) = project_with(vec![(a, a_p), (b, b_p)]);
+        let view = region_fade_view(&project, &ids[0].to_string());
+        assert!(!view.hard_overlap);
+        assert!(
+            view.hint.contains("自动交叉淡化已启用"),
+            "部分重叠且显式门开：{}",
+            view.hint
+        );
+    }
+
+    #[test]
+    fn gui_fade_edit_sites_report_containment_notices() {
+        // GUI 调用点存在：步进/清除/菜单/拖柄四入口都接同一呈现函数，
+        // 判定只定义一处（不得复制第二份包含式判定逻辑）。
+        let host = include_str!("roll_editing.rs");
+        assert_eq!(
+            host.matches("pub fn clip_fade_containment_notices(")
+                .count(),
+            1,
+            "包含式判定只定义一处"
+        );
+        assert_eq!(
+            host.matches("report_clip_fade_containment_notices(&ui, &port, &selected)")
+                .count(),
+            2,
+            "检查器步进与清除入口须呈现硬切提示"
+        );
+        assert!(
+            host.contains("report_clip_fade_containment_notices(ui, port, &selected[0])"),
+            "菜单淡值入口须呈现硬切提示"
+        );
+        assert!(
+            host.contains("report_clip_fade_containment_notices(ui, port, clip_ulid)"),
+            "拖柄松手入口须呈现硬切提示"
+        );
+    }
+
+    #[test]
+    fn containment_msgids_exist_once_in_each_catalog() {
+        const LANGS: [&str; 8] = [
+            "de-DE", "en-US", "es-ES", "fr-FR", "ja-JP", "ko-KR", "pt-BR", "ru-RU",
+        ];
+        const MSGIDS: [&str; 4] = [
+            "与「{}」重叠 {}–{} tick：自动交叉淡化已启用",
+            "与「{}」重叠 {}–{} tick：当前为硬叠加（轨道上还没有显式 fade）",
+            "无 XF：轨「{}」的「{}」{}..{} tick 整段落在「{}」内且先结束，不做自动交叉淡化（内层结束处硬切）；需要压外层请用 duck 包络/音量自动化",
+            "{}（本轨共 {} 处包含式重叠）",
+        ];
+        for lang in LANGS {
+            let path = format!(
+                "{}/translations/{lang}/LC_MESSAGES/yeban-app.po",
+                env!("CARGO_MANIFEST_DIR")
+            );
+            let catalog = std::fs::read_to_string(&path).expect("read catalog");
+            for msgid in MSGIDS {
+                let needle = format!("msgid \"{msgid}\"");
+                assert_eq!(
+                    catalog.matches(&needle).count(),
+                    1,
+                    "{lang} 词表里 `{msgid}` 必须恰好 1 条"
+                );
+            }
+        }
+        // 占位参数真按目标语言渲染（轨名在前、内层其次）。
+        assert_eq!(
+            crate::i18n::trf_in(
+                crate::cli::Language::EnUs,
+                MSGIDS[2],
+                &[
+                    "TrackA".to_owned(),
+                    "Inner".to_owned(),
+                    "960".to_owned(),
+                    "1920".to_owned(),
+                    "Outer".to_owned(),
+                ],
+            ),
+            "No crossfade: on track “TrackA”, “Inner” (960..1920 ticks) lies entirely inside “Outer” and ends first, so no automatic crossfade is applied (hard cut where the inner clip ends); use a duck envelope or volume automation to pull the outer clip down"
         );
     }
 }

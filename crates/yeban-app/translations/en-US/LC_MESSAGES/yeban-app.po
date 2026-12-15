@@ -6705,3 +6705,15 @@ msgstr "[Transport] Follow: Scroll in Play (centred playhead)"
 
 msgid "[走带] 滚动跟随：经典 Catch（播放头贴左缘）"
 msgstr "[Transport] Follow: Classic Catch (playhead at left edge)"
+
+msgid "与「{}」重叠 {}–{} tick：自动交叉淡化已启用"
+msgstr "Overlaps “{}” at {}–{} ticks: automatic crossfade is on"
+
+msgid "与「{}」重叠 {}–{} tick：当前为硬叠加（轨道上还没有显式 fade）"
+msgstr "Overlaps “{}” at {}–{} ticks: hard overlap for now (no explicit fade on this track yet)"
+
+msgid "无 XF：轨「{}」的「{}」{}..{} tick 整段落在「{}」内且先结束，不做自动交叉淡化（内层结束处硬切）；需要压外层请用 duck 包络/音量自动化"
+msgstr "No crossfade: on track “{}”, “{}” ({}..{} ticks) lies entirely inside “{}” and ends first, so no automatic crossfade is applied (hard cut where the inner clip ends); use a duck envelope or volume automation to pull the outer clip down"
+
+msgid "{}（本轨共 {} 处包含式重叠）"
+msgstr "{} ({} contained overlaps on this track)"

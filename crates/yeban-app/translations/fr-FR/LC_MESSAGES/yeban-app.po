@@ -6704,3 +6704,15 @@ msgstr "[Transport] Suivi : Scroll in Play (tête de lecture centrée)"
 
 msgid "[走带] 滚动跟随：经典 Catch（播放头贴左缘）"
 msgstr "[Transport] Suivi : Catch classique (tête de lecture au bord gauche)"
+
+msgid "与「{}」重叠 {}–{} tick：自动交叉淡化已启用"
+msgstr "Chevauche « {} » à {}–{} ticks : fondu enchaîné automatique activé"
+
+msgid "与「{}」重叠 {}–{} tick：当前为硬叠加（轨道上还没有显式 fade）"
+msgstr "Chevauche « {} » à {}–{} ticks : superposition dure pour l'instant (aucun fondu explicite sur cette piste)"
+
+msgid "无 XF：轨「{}」的「{}」{}..{} tick 整段落在「{}」内且先结束，不做自动交叉淡化（内层结束处硬切）；需要压外层请用 duck 包络/音量自动化"
+msgstr "Pas de fondu enchaîné : sur la piste « {} », « {} » ({}..{} ticks) est entièrement dans « {} » et se termine en premier, donc aucun fondu enchaîné automatique (coupe franche à la fin du clip intérieur) ; utilisez une enveloppe duck ou l'automation de volume pour baisser le clip extérieur"
+
+msgid "{}（本轨共 {} 处包含式重叠）"
+msgstr "{} ({} chevauchements contenus sur cette piste)"
