@@ -7,7 +7,7 @@
  *      site.webmanifest / wrangler.toml / favicon.svg / help/index.html
  *   C2 首页与 404 的站内 href/src 指向的文件真实存在于 public/；另抽验
  *      help 栏目 10% 页面（排序后每 10 个取 1 个，确定性抽样）的站内引用
- *   C3 站内链接不含 http:// 明文
+ *   C3 站内链接不含 http:// 明文（本机回环示例地址除外）
  *   C4 首页含文档入口 (/help/) 与关键区块锚点 (#docs/#features/#contact)
  *   C5 首页 <title> 非空且含品牌名
  *   C6 (审计 W6) sitemap 列出全部已部署 help 页且无死链
@@ -52,7 +52,11 @@ for (const f of htmlFiles) {
 function checkReference(rawRef, where, baseDir = PUBLIC) {
   if (!rawRef) return;
   if (/^(https?:|mailto:|#|data:)/.test(rawRef)) {
-    if (rawRef.startsWith("http://")) fail("C3", `${where} 使用了明文 http:// : ${rawRef}`);
+    // 本机回环地址是手册里的本地服务示例（如 http://127.0.0.1:8000），
+    // 不是明文外链，不构成混合内容；豁免回环，其余 http:// 照常报红。
+    if (rawRef.startsWith("http://") && !/^http:\/\/(127\.0\.0\.1|localhost|\[::1\])([:/?#]|$)/.test(rawRef)) {
+      fail("C3", `${where} 使用了明文 http:// : ${rawRef}`);
+    }
     return;
   }
   const clean = rawRef.split(/[?#]/)[0];
