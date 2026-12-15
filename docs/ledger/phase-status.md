@@ -19416,3 +19416,5 @@ X System.IO.IOException: A device which does not exist
 ⭐ ⚠ **本条状态词⛔ 未动**（⭐ 目标仍 active、⭐ ⛔ 未标 complete、⭐ ⛔ 未标 blocked ⚠）✓ ⚠ **在飞**: ⭐ **`#344`**（⭐ 见上、⭐ 以磁盘为准 ⚠）✓
 
 > 拍号域状态（2026-12-16，T-FIX-2019954 补登记，与 `docs/ledger/feature-alignment.md` 拍号图专行同口径）：拍号图已全链落地——模型 `crates/yeban-model/src/project.rs` 的 `time_signature_map` + `crates/yeban-model/src/ops.rs` 的 `Op::SetTimeSignature` / `Op::SetTimeSignaturePoint`，GUI 走带栏拍号字段写点入口（`crates/yeban-app/ui/transport_bar.slint` 的 `time-signature-commit`），MCP `setTimeSignature` / `setTimeSignaturePoint` 两 kind；TUI／CLI 无拍号写面（负边界）。本行是域状态登记、不是 `ROAD-*` 阶段项，不计入本表 47 项。
+
+> 播放标记域状态（2026-12-16，T-FIX-2019955 补登记，与 `docs/ledger/feature-alignment.md` 播放标记行同口径 PENDING）：模型与 GUI 写面已落地——`Op::AddPlaybackMarker` / `DeletePlaybackMarker` / `RenamePlaybackMarker`（`crates/yeban-model/src/ops.rs` 同名变体）+ 走带栏 `wire_marker_actions`（`crates/yeban-app/src/host/devices_transport.rs`）；MCP 只读且不能单取（`yeban_query_project` 整份视图 `ProjectViewShallow::markers`，`fields` 选择器 `SELECTORS` 无 `markers`、无写工具，`crates/yeban-mcp/src/domain/view.rs`），TUI 无标记面；ARCH 登记见 `docs/YEBAN_ARCHITECTURE_AND_SYSTEM_DESIGN.md` §2.4b（ARCH-MARK-001..003）。本行非 ROAD 项，47 项计数不变。

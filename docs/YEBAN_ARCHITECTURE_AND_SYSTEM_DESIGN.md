@@ -437,6 +437,12 @@ pub struct MidiNote {
 
 - **[ARCH-CLIP-003] 片段增益是池条目级字段、归一化为绝对式**：增益在 `ClipContent::Audio.gain_db`（片段池条目共享，同一内容的所有摆放一起变），唯一写路 `Op::SetClipGain` 可撤销；仅音频，MIDI 响亮拒绝。GUI 右键菜单两入口（峰值归一化与数值输入框，打开时预填当前值，不改直接应用为无操作），MCP 经 `setClipGain` 与导入 `gainDb`；TUI 与 CLI 无入口。峰值归一化新值是绝对式 `-1.0 - 20*log10(peak)`（`normalized_gain_db_for_peak` 只收原始资产峰值），不叠加原增益。时间线增益标签读真实 `gain_db`，块宽不足 110 px 隐藏。
 
+### 2.4b 播放标记域（Playback Markers）
+
+- **[ARCH-MARK-001] 模型与存储**：播放标记是工程级 `markers: Vec<PlaybackMarker>`（`crates/yeban-model/src/project.rs` 的 `YebanProjectV1::markers`，空表 `skip_serializing_if` 不写出）；唯一写路是 `Op::AddPlaybackMarker` / `Op::DeletePlaybackMarker` / `Op::RenamePlaybackMarker`（`crates/yeban-model/src/ops.rs` 同名变体），新增后按 (tick, id) 排序（`ops.rs` 的 `AddPlaybackMarker` 应用臂 `sort_by_key`），随工程保存、可撤销。邻位查询走 `YebanProjectV1::marker_after` / `marker_before`。
+- **[ARCH-MARK-002] GUI 写面与默认名**：写面只在走带栏（+ / < / > / − / 改名 / 标记列表），接线入口 `wire_marker_actions`（`crates/yeban-app/src/host/devices_transport.rs`，含 `on_marker_rename` / `on_marker_delete` 回调；被模型拒绝经 `report_marker_rejected` 响亮回执、不静默）。新标记默认名 `Marker N` 由 `next_marker_label` 单一定义：N 取现存 `Marker <数字>` 后缀最大值与本会话已发高水位二者较大者 + 1，占用则顺延，删除不复用已删名字（含删掉最大号）。
+- **[ARCH-MARK-003] 其余面缺席与导出边界**：MCP 只读——`yeban_query_project` 整份视图带 `markers`（`crates/yeban-mcp/src/domain/view.rs` 的 `ProjectViewShallow::markers`，空表省略），`fields` 选择器表 `SELECTORS` 无 `markers`、无标记写工具，不能单取；TUI 与 CLI 无标记面（两处源码的 marker 命中均为无关同名符号）。标记不进 MIDI / ALS 导出（`crates/yeban-mcp/src/domain/export_midi.rs` 与 `export_als.rs` 均不读 `markers`），导出件不带标记是已登记边界、非静默丢失。
+
 ### 2.5 吸附口径（Snap）
 
 - **[ARCH-SNAP-001] 落点即"最近倍数"，平局向更晚取整**：吸附的统一入口是 `bridge::snap_tick(tick, grid_ticks)`（`crates/yeban-app/src/bridge.rs:1073`）。判据写成 `remainder >= grid_ticks - remainder`（等价于 `2*rem >= grid`），所以正好落在两格中点时**取更晚的那一格**；`snap_tick(480, 960)` 得 960 而不是 0。用减法而非 `rem * 2` 是为了避免 `grid` 很大时的乘法溢出，奇数网格下 `rem == grid - rem` 不成立，"更近一侧"自动正确。
