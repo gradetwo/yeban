@@ -433,7 +433,7 @@ jobs:
           python3 crates/yeban-mcp/verify/idempotency_replay_schema.py
 
       - name: 归档端到端产物 (只在失败时值得看)
-        if: always()
+        if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: e2e-mcp-${{ github.run_id }}
@@ -661,7 +661,7 @@ jobs:
             --features "$features" \
             2>&1 | tee -a "$RUNNER_TEMP/gate.log"
       - name: 上传无头 UI 截图 (若该 crate 产出了)
-        if: always()
+        if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: ui-screenshots-${{ matrix.crate }}
@@ -1022,7 +1022,7 @@ jobs:
       # 证据: `cargo tree -p yeban-app -e normal` 不含 yeban-ui-test-port(release 图未变, 红线 6 未削弱)。
 
       - name: 上传无头 UI 截图 (Tier-1 光栅化产物, 供人眼复核)
-        if: always()
+        if: failure()
         uses: actions/upload-artifact@v4
         with:
           # 为什么必须上传: 无头截图默认落在 runner 的 target/ui-test-port/ 里随容器销毁,
@@ -1261,7 +1261,7 @@ jobs:
       #  run 级 zip 里没有 windows 腿) ⇒ 失败正文**结构上不可得**, 只能靠复现。
       # 该步骤已经把输出 `tee` 到 `"$RUNNER_TEMP/gate.log"`, 因此把它作为产物上传即可闭环。
       - name: 上传门日志产物 (取证用)
-        if: always()
+        if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: windows-gate-log
@@ -1482,7 +1482,7 @@ jobs:
       #  run 级 zip 里没有 windows 腿) ⇒ 失败正文**结构上不可得**, 只能靠复现。
       # 该步骤已经把输出 `tee` 到 `"$RUNNER_TEMP/gate.log"`, 因此把它作为产物上传即可闭环。
       - name: 上传门日志产物 (取证用)
-        if: always()
+        if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: macos-gate-log
