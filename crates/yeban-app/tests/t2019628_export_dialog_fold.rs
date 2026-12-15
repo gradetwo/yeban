@@ -109,7 +109,7 @@ fn advanced_group_is_collapsed_by_default_and_toggles_open() {
         toggle.checked
     );
 
-    assert_export_rows_do_not_overlap(&tree, "收起态");
+    assert_export_rows_do_not_overlap(tree, "收起态");
 
     let adm_collapsed = tree
         .find_by_id("export-wav-adm-dir-input")
@@ -146,7 +146,7 @@ fn advanced_group_is_collapsed_by_default_and_toggles_open() {
         adm_rect.y,
         toggle_rect.y
     );
-    assert_export_rows_do_not_overlap(&tree, "展开态");
+    assert_export_rows_do_not_overlap(tree, "展开态");
 }
 
 /// 视觉证据：收起 / 展开各一帧全屏 + 面板 1:1 + 切换条 3×。
