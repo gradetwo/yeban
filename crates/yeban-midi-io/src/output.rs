@@ -66,59 +66,6 @@ impl MidiOutputMessage {
         })
     }
 
-    /// ⭐ MIDI Clock 脉冲（`0xF8`，单字节；一拍 = 24 个脉冲）。
-    #[must_use]
-    pub const fn clock() -> Self {
-        Self {
-            status: 0xF8,
-            data1: 0,
-            data2: 0,
-        }
-    }
-
-    /// ⭐ 开始（`0xFA`，单字节）。
-    #[must_use]
-    pub const fn start() -> Self {
-        Self {
-            status: 0xFA,
-            data1: 0,
-            data2: 0,
-        }
-    }
-
-    /// ⭐ 继续（`0xFB`，单字节）。
-    #[must_use]
-    pub const fn continue_() -> Self {
-        Self {
-            status: 0xFB,
-            data1: 0,
-            data2: 0,
-        }
-    }
-
-    /// ⭐ 停止（`0xFC`，单字节）。
-    #[must_use]
-    pub const fn stop() -> Self {
-        Self {
-            status: 0xFC,
-            data1: 0,
-            data2: 0,
-        }
-    }
-
-    /// ⭐ 歌曲位置指针（`0xF2` + 14 位拍数，0..=0x3FFF）。
-    #[must_use]
-    pub fn song_position_pointer(beats: u16) -> Option<Self> {
-        if beats > 0x3FFF {
-            return None;
-        }
-        Some(Self {
-            status: 0xF2,
-            data1: (beats & 0x7F) as u8,
-            data2: ((beats >> 7) & 0x7F) as u8,
-        })
-    }
-
     /// ⭐ 组装成**栈上**字节（⭐ 零分配）：返回 `(长度, [u8; 3])`，
     #[must_use]
     pub fn to_bytes(&self) -> (usize, [u8; 3]) {
@@ -512,15 +459,6 @@ impl MidiClockMaster {
         self.accum_us = 0.0;
         self.pulses_sent = 0;
         sink.send(&[0xFA])
-    }
-
-    /// 继续外部硬件走带（发送 `0xFB`）。
-    pub fn continue_play<S: MidiOutputSink>(
-        &mut self,
-        sink: &mut S,
-    ) -> Result<(), MidiOutputError> {
-        self.running = true;
-        sink.send(&[0xFB])
     }
 
     /// 停止外部硬件走带（发送 `0xFC`）。

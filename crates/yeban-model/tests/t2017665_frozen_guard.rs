@@ -47,6 +47,7 @@ fn frozen_guard_detail_names_the_full_allowed_surface() {
         "mute/solo",
         "volume/pan/send-gain",
         "rename/colour/folder/arm",
+        "MoveTrack/SetTrackDelay/SetTrackPolarity",
         "SetTrackFrozen",
     ] {
         assert!(detail.contains(token), "守卫文案必须点名 {token}：{detail}");

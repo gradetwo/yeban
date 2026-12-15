@@ -97,6 +97,9 @@ gate_docs() {
   # 26 效果器参数契约的组数/参数数与 schema 覆盖口径（T-FIX-2019735 / 审计 5255 F3/F4）：
   # 契约增删参数、或 schema 从「只描述 effectParams[]」滑成部分枚举即红点名。
   run "effect-param-coverage" python3 scripts/gates/check_effect_param_coverage.py
+  # 冻结轨入口与放行清单三方一致（T-FIX-2019742 / 审计 R1743-5 F1+F2）：
+  # md 回潮「GUI 尚无冻结入口」、GUI id 丢失、detail 文案或九语放行句漏项即红点名。
+  run "frozen-track-entries" python3 scripts/gates/check_frozen_track_entries.py
   run "manual-code-refs" python3 scripts/gates/check_manual_code_refs.py
   # 九语 ch07 装载根与 host.rs 装载门同一口径（T-FIX-2019725 / 审计 R1738-8 F1）：
   # `.vst3` 门只认 VST3 根，CLAP 根只参与扫描；锚行写回 CLAP 根或门改走扫描全集即红。

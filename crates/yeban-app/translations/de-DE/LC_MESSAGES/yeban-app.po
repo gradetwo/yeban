@@ -6549,3 +6549,6 @@ msgstr "后台 VST3 装载线程内部失败（panic 已被拦下并转为本错
 
 msgid "后台 CLAP 乐器装载线程内部失败（panic 已被拦下并转为本错误）"
 msgstr "后台 CLAP 乐器装载线程内部失败（panic 已被拦下并转为本错误）"
+
+msgid "选定端口后，播放即发送 Start/Clock/Stop 时钟主机消息，没有单独开关；停用 MIDI 输出即停止发送。"
+msgstr "Nach Auswahl eines Ports sendet die Wiedergabe Start/Clock/Stop als Clock-Host; es gibt keinen eigenen Schalter. MIDI-Ausgang deaktivieren stoppt das Senden."

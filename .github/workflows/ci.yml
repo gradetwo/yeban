@@ -222,6 +222,7 @@ jobs:
           # 生成页没重跑即红，逐文件点名。
           python3 scripts/docs/mcp_tool_docs.py --check
           python3 scripts/gates/check_effect_param_coverage.py
+          python3 scripts/gates/check_frozen_track_entries.py
           python3 scripts/gates/check_manual_code_refs.py
           python3 scripts/gates/check_manual_plugin_roots.py
           python3 scripts/gates/check_manual_ui_quotes.py
