@@ -2608,6 +2608,7 @@ pub fn follow_scroll(
     None
 }
 
+/// Centered playhead-follow scroll target, when following is engaged.
 pub fn follow_scroll_centered(
     playhead_px: f32,
     scroll_x: f32,
@@ -2637,11 +2638,20 @@ pub fn follow_scroll_centered(
 /// 播放跟进的**状态机**（`ProductionLoop` 的字段）——把"这一跳该不该跟"从 `tick` 里
 #[derive(Debug, Clone, Copy)]
 pub struct ArrangementFollow {
+    /// Whether playhead following is currently engaged.
     pub engaged: bool,
+    /// Last scroll offset written by the follower itself.
     pub written: Option<f32>,
+    /// Playback state observed on the previous tick.
     pub was_playing: bool,
     /// T-FIX-157：`false` = 经典 Catch（[`follow_scroll`]，播放头贴左缘）；
     pub centered: bool,
+}
+
+impl Default for ArrangementFollow {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl ArrangementFollow {
