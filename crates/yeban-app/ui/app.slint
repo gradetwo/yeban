@@ -2977,7 +2977,7 @@ export component MainWindow inherits Window {
                 plugin-panel-open: root.plugin-panel-open;
 
                 open-macro-panel => { root.macro-panel-open = true; }
-                open-plugin-panel => { root.plugin-panel-open = true; }
+                open-plugin-panel => { root.open-plugin-panel(); }
 
                 device-bypass-toggle(id) => { root.device-bypass-toggle(id); }
                 device-remove(id) => { root.device-remove(id); }

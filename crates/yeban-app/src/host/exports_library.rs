@@ -6173,21 +6173,36 @@ enum ScoreImportTarget {
     ProjectClosed,
     /// 工程在，但当前选中的不是 MIDI 片段（或根本没选）。
     NoMidiClip,
-    /// 可导入：目标 MIDI 片段。
-    Ready(yeban_model::EntityId),
+    /// 可导入：目标 MIDI 片段所在轨与片段池 id。
+    Ready {
+        track_id: yeban_model::EntityId,
+        clip_id: yeban_model::EntityId,
+    },
 }
 
 /// 把「选中 ULID + 工程状态」解析为可分辨的三态。
+///
+/// T-FIX-2019872：GUI 的 `selected-clip-ulid` 存的是**摆放 id**（placement_id，
+/// 与编曲区块、clip_ulids 同一身份），而 `is_midi_clip` 按**片段池 id**（clip_id）
+/// 查内容；两者是独立 EntityId，直接拿摆放 id 查恒假，导入恒落 NoMidiClip。
+/// 这里先由摆放解析出所在轨与 clip_id 再判 MIDI，目标轨也随摆放走，
+/// 不再依赖选中轨与片段所在轨恰好一致。
 fn resolve_score_import_target(
     port: &UndoPort,
     raw: Option<yeban_model::EntityId>,
 ) -> ScoreImportTarget {
-    match port
-        .with_project(|project| raw.filter(|id| crate::import_midi::is_midi_clip(project, *id)))
-    {
+    let resolved = port.with_project(|project| {
+        let placement_id = raw?;
+        project.tracks.iter().find_map(|(track_id, track)| {
+            let placement = track.clips.get(&placement_id)?;
+            crate::import_midi::is_midi_clip(project, placement.clip_id)
+                .then_some((*track_id, placement.clip_id))
+        })
+    });
+    match resolved {
         None => ScoreImportTarget::ProjectClosed,
         Some(None) => ScoreImportTarget::NoMidiClip,
-        Some(Some(clip)) => ScoreImportTarget::Ready(clip),
+        Some(Some((track_id, clip_id))) => ScoreImportTarget::Ready { track_id, clip_id },
     }
 }
 
@@ -6213,6 +6228,7 @@ pub fn wire_module_actions_with_shared(
         let port_for_seed = port.clone();
         ui.on_open_export_wav(move || {
             let ui = upgrade_ui!(weak);
+            close_other_overlay_panels(&ui, OverlayPanel::ExportWav);
             let project_meta = port_for_seed.as_ref().and_then(|port| {
                 port.with_project(|project| (project.title.clone(), project.audio_config.bit_depth))
             });
@@ -7534,35 +7550,38 @@ pub fn wire_module_actions_with_shared(
                 .as_str()
                 .parse::<yeban_model::EntityId>()
                 .ok();
-            let selected_clip = match resolve_score_import_target(port, selected_clip_raw) {
-                ScoreImportTarget::Ready(clip) => clip,
-                ScoreImportTarget::ProjectClosed => {
-                    let receipt = module_receipt(
-                        action,
-                        &module_error_fields_with_next(
-                            NO_ACTIVE_PROJECT_CODE,
-                            no_project_msg,
-                            &crate::tr!("请先打开或新建一个工程，再重新导入"),
-                        ),
-                    );
-                    finish_module_receipt(ui, &receipt, false, action, started);
-                    return;
-                }
-                ScoreImportTarget::NoMidiClip => {
-                    let receipt = module_receipt(
-                        action,
-                        &module_error_fields_with_next(
-                            "no-midi-clip-selected",
-                            &crate::tr!("未选中 MIDI 片段：先在编曲区选中一个 MIDI 片段，再导入。"),
-                            &crate::tr!("先选中一个 MIDI 片段，再重新导入"),
-                        ),
-                    );
-                    finish_module_receipt(ui, &receipt, false, action, started);
-                    return;
-                }
-            };
+            let (selected_track, selected_clip) =
+                match resolve_score_import_target(port, selected_clip_raw) {
+                    ScoreImportTarget::Ready { track_id, clip_id } => (track_id, clip_id),
+                    ScoreImportTarget::ProjectClosed => {
+                        let receipt = module_receipt(
+                            action,
+                            &module_error_fields_with_next(
+                                NO_ACTIVE_PROJECT_CODE,
+                                no_project_msg,
+                                &crate::tr!("请先打开或新建一个工程，再重新导入"),
+                            ),
+                        );
+                        finish_module_receipt(ui, &receipt, false, action, started);
+                        return;
+                    }
+                    ScoreImportTarget::NoMidiClip => {
+                        let receipt = module_receipt(
+                            action,
+                            &module_error_fields_with_next(
+                                "no-midi-clip-selected",
+                                &crate::tr!(
+                                    "未选中 MIDI 片段：先在编曲区选中一个 MIDI 片段，再导入。"
+                                ),
+                                &crate::tr!("先选中一个 MIDI 片段，再重新导入"),
+                            ),
+                        );
+                        finish_module_receipt(ui, &receipt, false, action, started);
+                        return;
+                    }
+                };
             let import_options = crate::import_midi::MidiImportOptions {
-                track_id: selected_track_entity(ui),
+                track_id: Some(selected_track),
                 clip_id: Some(selected_clip),
                 ..Default::default()
             };
@@ -10099,18 +10118,26 @@ mod t2016583_tests {
         )
         .expect("演示工程必须能建撤销会话");
         let port = crate::undo::UndoPort::new(session);
-        let midi_clip = port
+        // T-FIX-2019872：GUI 选中态存的是摆放 id，不是片段池 id；判据必须按
+        // GUI 真实口径传摆放 id，否则身份错位会被直传 clip_id 掩盖。
+        let (midi_track, midi_placement, midi_clip) = port
             .with_project(|project| {
-                project.tracks.values().find_map(|track| {
-                    track
-                        .clips
-                        .values()
-                        .map(|placement| placement.clip_id)
-                        .find(|clip| crate::import_midi::is_midi_clip(project, *clip))
+                project.tracks.iter().find_map(|(track_id, track)| {
+                    track.clips.iter().find_map(|(placement_id, placement)| {
+                        crate::import_midi::is_midi_clip(project, placement.clip_id).then_some((
+                            *track_id,
+                            *placement_id,
+                            placement.clip_id,
+                        ))
+                    })
                 })
             })
             .flatten()
             .expect("演示工程须至少有一个 MIDI 片段");
+        assert_ne!(
+            midi_placement, midi_clip,
+            "摆放 id 与片段池 id 必须是两个身份，否则本判据测不到错位"
+        );
 
         assert_eq!(
             resolve_score_import_target(&port, None),
@@ -10118,9 +10145,17 @@ mod t2016583_tests {
             "没选中片段必须走「未选中 MIDI 片段」，不是「工程已关闭」"
         );
         assert_eq!(
+            resolve_score_import_target(&port, Some(midi_placement)),
+            ScoreImportTarget::Ready {
+                track_id: midi_track,
+                clip_id: midi_clip,
+            },
+            "点击选中 MIDI 片段（摆放 id）必须解析到 Ready，导入才进得了文件选择"
+        );
+        assert_eq!(
             resolve_score_import_target(&port, Some(midi_clip)),
-            ScoreImportTarget::Ready(midi_clip),
-            "选中的是 MIDI 片段才允许导入"
+            ScoreImportTarget::NoMidiClip,
+            "片段池 id 不是摆放身份，不得冒充选中态"
         );
         // 旧实现的 `with_project` 双 Option 折叠：工程在、没选中时得到 Some(None)，
         // 被当成「可导入」继续走兜底落点；这条判据锁死三态，不许再折叠。
@@ -10131,7 +10166,10 @@ mod t2016583_tests {
         assert_eq!(legacy, Some(None), "旧口径在现场确实是 Some(None)");
         assert_ne!(
             resolve_score_import_target(&port, None),
-            ScoreImportTarget::Ready(midi_clip),
+            ScoreImportTarget::Ready {
+                track_id: midi_track,
+                clip_id: midi_clip,
+            },
             "三态解析不得把未选中折叠成可导入"
         );
     }

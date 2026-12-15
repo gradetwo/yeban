@@ -3,14 +3,20 @@
 作品写完后，从「文件」菜单导出。三种出口导出的是三种不同的东西，
 不要混用。
 
-## 导出音频（WAV / MP3 / OGG）
+## 导出音频（WAV / BW64 / FLAC / MP3 / OGG）
 
-- 「文件 → 导出音频 (WAV)...」：把整首作品混成一份音频文件。对话框有显式的无损容器格式选择器（WAV / BW64）：WAV 要求 ADM 数据目录留空，BW64 要求填写，矛盾组合会在写入任何字节前响亮拒绝。容器与有损编码由**输出路径的后缀**选择：`.wav`（默认）为无损 PCM，`.mp3` 为 MPEG-1/2 Layer III
-  CBR 192 kbps，`.ogg` 为 Ogg Vorbis quality 4.0（后缀大小写不敏感），只改后缀不会选 BW64。要导出有损格式，
-  在路径框里手工把后缀改成 `.mp3` 或 `.ogg`；通过 Ctrl+O 浏览打开的是原生保存框，
-  建议名取当前路径框里的值（空着时为 `ui-export.wav`），只按 `.wav` 过滤，挑中的名字
-  没有后缀时才补 `.wav`，手输 `.mp3` 或 `.ogg` 会按手输的后缀导出。
-- 对话框里可以设：输出路径（Ctrl+O 浏览）、格式（WAV / BW64）、位深、导出声道（立体声 2ch / 单声道 1ch）、导出时长（秒）、主总线限制器开关、导出范围（全曲 / 当前循环区间 / 当前选中片段）、导出前峰值预检（导出前测量本次范围真峰值，超过 -0.1 dBFS 时自动启用限制器）、打开输出目录（仅最近一次成功导出后可用），以及 ADM 数据目录；目标文件已存在时弹覆盖确认，确认后覆盖导出、取消则不写盘。采样率填 `auto`（跟随工程采样率）或固定档（44100/48000/88200/96000/192000 Hz）；固定档必须与工程采样率一致，选了不同的采样率会以 `SampleRateMismatch` 响亮拒绝且不写文件，绝不静默重采样。
+- 「文件 → 导出音频 (WAV)...」：把整首作品混成一份音频文件。对话框有五个显式格式按钮
+  （WAV / BW64 / FLAC / MP3 / OGG），容器只由格式按钮决定：WAV 为无损 PCM，BW64 为
+  BS.2088 容器（要求填写 ADM 数据目录，WAV 要求留空，矛盾组合会在写入任何字节前响亮拒绝），
+  FLAC 为 16/24 位无损 PCM，MP3 为 MPEG-1/2 Layer III CBR 192 kbps，OGG 为 Ogg Vorbis
+  quality 4.0。输出路径后缀必须与所选按钮一致（WAV 写 `.wav` / `.wave`，其余写各自的
+  `.bw64` / `.flac` / `.mp3` / `.ogg`，大小写不敏感），不一致时在写入任何字节前响亮拒绝，
+  程序不替你改名，也不把一种容器字节写进另一种后缀；只改后缀不会切换格式，要导出哪种
+  格式就点对应按钮并让后缀与之相符。`.rf64` 没有对应按钮，写该后缀会被响亮拒绝（普通
+  WAV 超过 4 GiB 时自动升级 RF64 头）。通过 Ctrl+O 浏览打开的是原生保存框，
+  建议名取当前路径框里的值（空着时为 `ui-export.wav`）；挑中的名字没有后缀时，
+  按所选格式补上规范后缀。
+- 对话框里可以设：输出路径（Ctrl+O 浏览）、格式（WAV / BW64 / FLAC / MP3 / OGG 五个按钮）、位深、导出声道（立体声 2ch / 单声道 1ch）、导出时长（秒）、主总线限制器开关、导出范围（全曲 / 当前循环区间 / 当前选中片段）、导出前峰值预检（导出前测量本次范围真峰值，超过 -0.1 dBTP 时自动启用限制器）、打开输出目录（仅最近一次成功导出后可用），以及 ADM 数据目录；目标文件已存在时弹覆盖确认，确认后覆盖导出、取消则不写盘。采样率填 `auto`（跟随工程采样率）或固定档（44100/48000/88200/96000/192000 Hz）；固定档必须与工程采样率一致，选了不同的采样率会以 `SampleRateMismatch` 响亮拒绝且不写文件，绝不静默重采样。
 - 默认值：采样率选择器默认 `auto`（跟随工程采样率，工程缺省 48 kHz），也可在同一选择器选 44100/48000/88200/96000/192000 Hz 固定档，非工程采样率以 `SampleRateMismatch` 拒绝；位深跟随工程（`auto` 态打开对话框时按工程位深重播，读不到工程时保持 `24`）；
   时长在打开弹窗时按工程可闻末端预填，空工程回退 8 秒；非空工程手动清空时长后按可闻末端回退。
 - 路径第一次打开时预填**绝对路径**：已保存工程优先工程目录下按工程标题派生的文件名（标题为空或清洗后仍为通用名时回落 `ui-export.wav`）；未保存工程同样按工程标题派生文件名（标题为空或清洗后为通用名时回落 `ui-export.wav`），落点为文档目录 `Yeban/`。
@@ -18,37 +24,48 @@
   之后重开保留你改过的值，用户自己填过的时长也按原字符保留。
 - 声道选择为「立体声 (2ch)」或「单声道 (1ch)」，点击切换；它落到与 CLI/MCP 同一个
   `channels` 字段，文件头声道数与所选一致。MONO 监听只影响监听通路，不改变导出声道。
-- WAV 的 16 / 24-bit 导出走 TPDF 抖动，`32f` 浮点原样透传；这些位深 / 抖动选项**只适用于 WAV**。
+- WAV / BW64 的 16 / 24-bit 导出走 TPDF 抖动加一阶感知噪声整形，`32f` 浮点原样透传；
+  FLAC 只写 16 / 24-bit，量化走同一套 TPDF 抖动加噪声整形，选 `32f` 配 FLAC 会被响亮
+  拒绝、不写文件，绝不静默降位深。位深 / 抖动选项适用于 WAV / BW64 / FLAC 三种无损容器。
 - MP3 / OGG 是有损编码：不量化、不抖动，回执 `bitDepth` 报编码器输入精度 32、`headerBytes` 为 0。
   MP3 只接受九种 MPEG 采样率（8/11.025/12/16/22.05/24/32/44.1/48 kHz），88.2/96/192 kHz 会响亮拒绝且不重采样。
-- MCP 的 `yeban_render_master` `format` 白名单为 `wav` / `rf64` / `bw64` / `mp3` / `ogg` 五种。
+- MCP 的 `yeban_render_master` `format` 白名单为 `wav` / `rf64` / `bw64` / `mp3` / `ogg` / `flac` 六种。
 - 限制器默认关；打开后只在主总线推子/自动化之后、量化之前工作，
   自带 33 帧前瞻并做等量补偿，所以导出长度不变。
 - 限制器打开后，渲染会在总线上做峰值限制，防止削波；
   导出回执会报出帧数、真峰值与限制器的工作量——但只限 GUI 回执：
   GUI 结构化回执另有 `true_peak_dbtp`、`limiter_reductions`、`headroom_db`、
   `integrated_lufs`、`loudness_range_lu` 与音频片段渲染/跳过计数；
-  CLI 的 `exported-wav:` 一行没有真峰值、限制器与响度读数。
-  削波时 CLI 在 `exported-wav:` 行之外另打一行削波提示（含 `clippedSamples` / `suggestedTrimDb`）；`--debug` 时另打一行导出明细（含真峰值等读数）。
+  CLI 的 `exported-wav:` 主行末尾带 `true_peak_dbtp`、`integrated_lufs`、`lra_lu`
+  三项实测读数（测不出时写 `none`，不造零），但不含限制器读数。给了响度目标时
+  CLI 另打一行 `loudness:`（含目标、达成值与 `truePeak=`）；削波时另打一行削波提示
+  （含 `clippedSamples` / `suggestedTrimDb`）；`--debug` 时另打一行导出明细
+  （含限制器压过的样本数等读数）。
 - 回执字段（GUI 与 CLI 口径不同）：
   - GUI：`outcome`、`path`、`frames`、`sample_rate`、`channels`、`bits`、
     `bytes`、`source`、`digest`、`container`、`adm_chunks`、`adm_note`、
     `overwritten`、`audio_clips_rendered`、`audio_clips_skipped`、`limiter`、
     `limiter_reductions`、`true_peak_dbtp`、`headroom_db`、`integrated_lufs`、
-    `loudness_range_lu`；只有非全曲导出才追加 `range`、`range_start_seconds`、
-    `range_seconds`、`preflight_peak_dbfs`、`auto_limiter_on`（全曲回执逐字保持旧形）。
+    `loudness_range_lu`、`preflight_peak_dbfs`、`auto_limiter_on`；其中
+    `preflight_peak_dbfs` 字段名虽带 dbfs，值是预检测到的真峰值（dBTP 口径，
+    与自动启用限制器的 -0.1 dBTP 门槛同源），`auto_limiter_on` 报本次是否因预检
+    自动打开了限制器；只有非全曲导出才追加 `range`、`range_start_seconds`、
+    `range_seconds`（全曲回执不带这三项）。
   - CLI `exported-wav:`：`path`、`bytes`、`frames`、`sample_rate`、`channels`、
     `bits`、`digest`、`source`、`secondsSource`、`projectEndSeconds`、
-    `overwritten`、`from`；按需追加 `sfz(...)`、fallback 与 silent 段，写盘持久化
-    存疑时末尾再加一句 durability 提示——这三类都不含真峰值、限制器与响度读数。
+    `overwritten`、`from`、`true_peak_dbtp`、`integrated_lufs`、`lra_lu`；
+    按需追加 `sfz(...)`、fallback 与 silent 段，写盘持久化存疑时末尾再加一句
+    durability 提示。主行不含限制器读数。
 - ADM 数据目录：必须与格式选择器配对——选 BW64 必须填目录，选 WAV 必须留空；配错会在导出前响亮拒绝，不静默推断、不落半成品文件。填了目录时读该目录下已有的 `axml` / `bxml` / `sxml` / `chna`（文件名即块名；缺失的跳过，空文件会响亮拒绝）。
 
 ## 导出分轨（Stems）
 
 - 「文件 → 导出分轨 (Stems)...」：每条能出信号的轨导一份 WAV，交给别的软件混音、
-  或送去母带处理时用这个。**有喂入且能到达主总线的总线/分组轨也出一份总线 stem**：
+  或送去母带处理时用这个。**总线/分组（AuxReturn）轨缺省不导**：GUI 与 CLI 没有
+  包含总线的开关，AuxReturn 轨不占序号、不出文件，在跳过清单里以 `auxReturnBus`
+  点名；只有 MCP 传 `includeBuses: true` 时才把 AuxReturn 也当成一等分轨导出，
   内容是该轨在主总线上实际贡献的信号（入边求和经它自己的通路），不是未经处理的输入。
-  跳过范围（主总线、空轨、非源节点）见下一条的回执口径。
+  跳过范围（主总线、空轨、非源节点、缺省的 AuxReturn）见下一条的回执口径。
 - 产物是 32-bit Float、工程采样率的 WAV；文件名 `{4 位序号}.{清洗后的轨名}.wav`，
   汉字保留，路径分隔符等非法字符换成 `_`。
 - GUI 默认落点按平台决定：Windows 上落在

@@ -6425,6 +6425,7 @@ pub fn wire_audio_settings(
         let port = Rc::clone(&port);
         ui.on_open_audio_settings(move || {
             let ui = upgrade_ui!(weak);
+            close_other_overlay_panels(&ui, OverlayPanel::AudioSettings);
             refresh_audio_panel(&ui, &production, &state, &port);
             restart_audio_input_test(&ui, &state);
             ui.set_audio_settings_open(true);

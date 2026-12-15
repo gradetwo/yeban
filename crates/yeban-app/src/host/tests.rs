@@ -1352,3 +1352,82 @@ mod t2019783_receipt_reason_tests {
         assert!(text.contains("片段不存在"), "actual: {text}");
     }
 }
+
+#[cfg(test)]
+mod overlay_panel_exclusion_tests {
+    //! T-FIX-2019871：覆盖层互斥不再静默——打开音频设置 / 导出 WAV /
+    //! 插件与 ARA 任一面板，先关另外两个（切换语义）；Esc 关三面板与
+    //! 简版手册 Esc 行登记同钉。静态源断言（本机内存门禁不编译
+    //! yeban-app 测试目标，CI 跑）：`cargo test -p yeban-app --lib
+    //! overlay_panel_exclusion`。
+
+    #[test]
+    fn open_handlers_close_other_overlay_panels() {
+        let helper = include_str!("mod.rs");
+        assert_eq!(
+            helper.matches("fn close_other_overlay_panels").count(),
+            1,
+            "mutual exclusion must have a single definition"
+        );
+        for close in [
+            "ui.invoke_close_audio_settings()",
+            "ui.invoke_close_export_wav()",
+            "ui.set_plugin_panel_open(false)",
+        ] {
+            assert!(helper.contains(close), "helper must close via {close}");
+        }
+        for (source, call) in [
+            (
+                include_str!("tracks_mixer.rs"),
+                "close_other_overlay_panels(&ui, OverlayPanel::AudioSettings)",
+            ),
+            (
+                include_str!("exports_library.rs"),
+                "close_other_overlay_panels(&ui, OverlayPanel::ExportWav)",
+            ),
+            (
+                include_str!("aether_help.rs"),
+                "close_other_overlay_panels(&ui, OverlayPanel::PluginPanel)",
+            ),
+        ] {
+            assert_eq!(
+                source.matches(call).count(),
+                1,
+                "open handler must call {call}"
+            );
+        }
+    }
+
+    #[test]
+    fn lower_dock_plugin_entry_routes_through_host_callback() {
+        let app = include_str!("../../ui/app.slint");
+        assert!(
+            app.contains("open-plugin-panel => { root.open-plugin-panel(); }"),
+            "lower-dock entry must go through the host open handler"
+        );
+        assert!(
+            !app.contains("root.plugin-panel-open = true"),
+            "no direct flag set may bypass mutual exclusion"
+        );
+    }
+
+    #[test]
+    fn escape_closes_three_overlay_panels_and_manual_registers_it() {
+        let app = include_str!("../../ui/app.slint");
+        for close in [
+            "if (root.export-wav-open) { export-wav-dialog.request-close(); return accept; }",
+            "if (root.audio-settings-open) { root.audio-settings-open = false; return accept; }",
+            "if (root.plugin-panel-open) { root.plugin-panel-open = false; return accept; }",
+        ] {
+            assert!(app.contains(close), "Esc chain must close via {close}");
+        }
+        let manual = include_str!("../../../../docs/manual/01-overview.md");
+        let esc_row = manual
+            .lines()
+            .find(|line| line.contains("取消：Esc"))
+            .expect("brief manual Esc row must exist");
+        for panel in ["音频设置", "导出 WAV", "插件与 ARA"] {
+            assert!(esc_row.contains(panel), "Esc row must register {panel}");
+        }
+    }
+}

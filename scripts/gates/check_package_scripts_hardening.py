@@ -10,9 +10,11 @@
      `dpkg-deb --build`、`DEBIAN/control` 对账、结构解包自验（含探针）与 `.sha256` 侧车生成，
      核对 SHA-256 哈希与格式；
   5. Windows `admin-install.ps1` 由脚本 `--dump-admin-install-ps1` 真实生成，并对含空格的 MSI 路径与 `TARGETDIR` 验证生成的 `ArgumentList` 显式带双引号包裹；
-  6. 两份 .wxs（v4/v3）的 Icon 定义与引用配对：ProgId/Shortcut 的 `Icon=` 只能引用
-     `<Icon>` 元素 Id，引用 File Id 会在 light 阶段报 LGHT0094（2026-12-15 nightly
-     run 49492438646 实证）；且打包脚本必须把 IconFile 传给两条工具链、图标文件在仓。
+  6. 两份 .wxs（v4/v3）的 Icon 定义与引用配对，按引用方分别核对：ProgId 的 `Icon=`
+     只能引用 `<Icon>` 元素 Id，Shortcut 的 `Icon=` 只能引用 `<File>` 元素 Id，
+     任一写反都会在 light 阶段报 LGHT0094（2026-12-15 nightly run 49492438646 与
+     49508468067 两轮实证，ef9780095 定版）；且打包脚本必须把 IconFile 传给两条
+     工具链、图标文件在仓。
 """
 from __future__ import annotations
 
@@ -186,16 +188,33 @@ def main() -> int:
                 "空格 TARGETDIR 引号包裹异常",
             )
 
-    # 6. .wxs Icon 定义/引用配对 + 脚本传 IconFile + 图标文件在仓
+    # 6. .wxs Icon 定义/引用配对（按引用方分别核对，与 package-windows-msi.sh 的
+    #    assert_wxs_icon_pairing 同口径）+ 脚本传 IconFile + 图标文件在仓
     for wxs_name in ("yeban.wxs", "yeban-v3.wxs"):
         wxs = REPO / "resources" / "windows" / wxs_name
-        text = wxs.read_text(encoding="utf-8")
-        defined = set(re.findall(r'<Icon\s+Id="([^"]+)"', text))
-        referenced = set(re.findall(r'\bIcon="([^"]+)"', text))
+        text = re.sub(r"<!--.*?-->", "", wxs.read_text(encoding="utf-8"), flags=re.S)
+        icon_defs = set(re.findall(r'<Icon\s+Id="([^"]+)"', text))
+        file_defs = set(re.findall(r'<File\s+Id="([^"]+)"', text))
+
+        def icon_refs(tag: str) -> set[str]:
+            refs = set()
+            for element in re.findall(rf"<{tag}\b[^>]*>", text, flags=re.S):
+                match = re.search(r'\bIcon="([^"]+)"', element)
+                if match:
+                    refs.add(match.group(1))
+            return refs
+
+        progid_refs = icon_refs("ProgId")
+        shortcut_refs = icon_refs("Shortcut")
         check(
-            bool(referenced) and referenced <= defined,
-            f"{wxs_name} Icon 引用 {sorted(referenced)} 无对应 <Icon> 定义 {sorted(defined)}"
-            "（引用 File Id 会在 light 报 LGHT0094）",
+            bool(progid_refs) and progid_refs <= icon_defs,
+            f"{wxs_name} ProgId/@Icon 引用 {sorted(progid_refs)} 无对应 <Icon> 定义 "
+            f"{sorted(icon_defs)}（引用 File Id 会在 light 报 LGHT0094）",
+        )
+        check(
+            bool(shortcut_refs) and shortcut_refs <= file_defs,
+            f"{wxs_name} Shortcut/@Icon 引用 {sorted(shortcut_refs)} 无对应 <File> 定义 "
+            f"{sorted(file_defs)}（引用 Icon Id 会在 light 报 LGHT0094）",
         )
         check(
             "$(var.IconFile)" in text,

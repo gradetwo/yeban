@@ -76,7 +76,7 @@ UI 上には「SFZ」や「サンプルライブラリ」と書かれた箇所�
   \item \textbf{ピッチ追従}：\texttt{pitch\_keytrack} の既定値は 1 鍵あたり 100 セント（ルートから 1 鍵ごとに半音）。0 にすると全鍵が同じ音高になる。\texttt{transpose} は $-127$--$127$ 半音、\texttt{tune} は $-100$--$100$ セント。\texttt{amp\_keytrack} は \texttt{amp\_keycenter}（既定値 60）を錨として鍵盤位置で音量を増減させる。
   \item \textbf{ラウンドロビンとランダムゲート}：\texttt{seq\_position}/\texttt{seq\_length} の既定値はどちらも 1 で、\texttt{seq\_length=1} はラウンドロビン\index{ラウンドロビン (Round-robin)}に参加しない。音高ごとに独立したカウンタ（occurrence）があり、現在の位置はカウンタを \texttt{seq\_length} で割った余りに 1 を足したもの。\texttt{seq\_position} がその位置に等しいリージョンだけが鳴る。どのリージョンも位置に合わなければ、無音ではなく最初のラウンドロビン・リージョンが代替として鳴る。\texttt{lorand}/\texttt{hirand} はランダムゲートで、\texttt{rand} が $[\texttt{lorand},\texttt{hirand})$ に入ったときだけ鳴る。その \texttt{rand} は occurrence・ノート・チャンネルの決定的ハッシュであり真の乱数ではないため、オフラインレンダリングは再現可能。\texttt{amp\_random} と \texttt{offset\_random} は同じ発音で同じ \texttt{rand} を共有する。
   \item \textbf{クロスフェード}：\texttt{xfin\_*}/\texttt{xfout\_*} は鍵盤位置・ベロシティ・CC の三軸・両方向でリージョンの音量をスケールする（\texttt{xfin\_lokey}/\texttt{xfin\_hikey}、\texttt{xfin\_lovel}/\texttt{xfin\_hivel}、\texttt{xfin\_loccN}/\texttt{xfin\_hiccN} と対応する \texttt{xfout\_} 形式）。カーブ \texttt{xf\_keycurve}/\texttt{xf\_velcurve}/\texttt{xf\_cccurve} は \texttt{gain} か \texttt{power} を取り、既定値は \texttt{power}。端点の既定値はフェードイン 0/0、フェードアウト 127/127 で、範囲を広げなければ何も起きない。クロスフェードはレイヤーを滑らかに混ぜる。\texttt{lovel}/\texttt{hivel} の硬い境界とは対照的で、硬い境界の外ではリージョンは決して発音せず、クロスフェード区間では両レイヤーが比例して鳴る。
-  \item \textbf{トリガーモードとキースイッチ}：\texttt{trigger} は五値——\texttt{attack}（既定値、押鍵時）、\texttt{release}（離鍵時、サステインペダル中はペダルを離すまで遅延）、\texttt{release\_key}（離鍵時、ペダル無視）、\texttt{first}（他の音を押さえていない押鍵時）、\texttt{legato}（他の音を押さえている押鍵時）。キースイッチの \texttt{sw\_last}/\texttt{sw\_default}/\texttt{sw\_lokey}（既定値 0）/\texttt{sw\_hikey}（既定値 127）/\texttt{sw\_down}/\texttt{sw\_up} は解析されるが、実行時の切替はまだ配線されていない：切替キーを押しても奏法は変わらない。\texttt{sw\_down} を書いたリージョン、あるいは \texttt{sw\_last} が \texttt{sw\_default} と異なる（\texttt{sw\_default} 未記載を含む）リージョンは決して鳴らず、\texttt{sw\_last} が \texttt{sw\_default} に等しい既定の奏法（または \texttt{sw\_up} のみ）だけが聞こえる。したがって Yeban ではキースイッチ付きライブラリは既定の奏法しか再生しない——操作ミスではない。
+  \item \textbf{トリガーモードとキースイッチ}：\texttt{trigger} は五値——\texttt{attack}（既定値、押鍵時）、\texttt{release}（離鍵時、サステインペダル中はペダルを離すまで遅延）、\texttt{release\_key}（離鍵時、ペダル無視）、\texttt{first}（他の音を押さえていない押鍵時）、\texttt{legato}（他の音を押さえている押鍵時）。キースイッチは配線済みである：\texttt{sw\_lokey}（既定値 0）から \texttt{sw\_hikey}（既定値 127）の域内で切替キーを押すと現在の奏法が更新され即座に効く；切替キーをまだ押していない間、現在の奏法は \texttt{sw\_default}（電源投入時の既定値）に落ち、\texttt{sw\_last} を書いたリージョンは現在の奏法がそれに等しい間だけ鳴る（\texttt{sw\_default} 未記載で切替キー未押下なら無音）；\texttt{sw\_down} はそのキーを押さえている間だけ、\texttt{sw\_up} は押さえていない間だけ鳴る。\texttt{sw\_previous} は前回の演奏音符へのゲートである：前回の演奏音符（切替キーは数えない）がそれに等しいときだけリージョンが鳴り、前回の音符がなければ無音である；真のレガートのグリッサンド／音程サンプル用である。
   \item \textbf{排他グループとポリフォニー上限}：\texttt{group} はリージョンをグループに割り当て、\texttt{off\_by} はこのリージョンが発音時に止めるグループを名指しする（\texttt{off\_by=0} は何も止めない）。開閉ハイハットの定番ペアである。\texttt{note\_polyphony} はグループ内の同一音高の同時発音数を、\texttt{polyphony} はグループ全体を制限し、どちらも 0 または未記載で無制限。これはリージョンレベルの制限であり、満杯時に古いボイスを奪うトラックあたり 16 ボイスのプールとは別物である。
 \end{itemize}
 \subsection{トリガーとループモード}
@@ -226,7 +226,7 @@ baseKey=... droppedLeadingFrames=...}。
   \item \textbf{ベロシティの反応がおかしい}：\texttt{amp\_veltrack} と \texttt{amp\_velcurve\_N} を確認する。すべてのライブラリが 0–127 を線形に写像しているわけではない。
   \item \textbf{PC を替えたら無音になった}：ライブラリ・ルートが移動していないか、プロジェクトが相対パスではなくライブラリ外の絶対パスを保存していないか確認する。
   \item \textbf{ライブラリは導入済みなのに一覧が空}：「サンプルライブラリを検証」をクリックできるとは限りません。一覧が空でなければそのラックボタンは隠れており、「検証」と出るのはインストール刻印があるのに一覧が空のときだけです。音源管理を開き、インストール済み欄のスキャン結果とダウンロード欄、ルートが書き込み可能でパックが完全かを確認し、必要ならそこで再インストールしてください。空一覧を「楽器が存在しない」と早合点してはなりません。
-  \item \textbf{キースイッチ付きライブラリが一つの奏法しか鳴らない、または全く鳴らない}：実行時のキースイッチ切替はまだ配線されていないため切替キーは無効で、\texttt{sw\_default} の奏法だけが鳴る。リリースサンプル（\texttt{trigger=release}/\texttt{release\_key}）は離鍵時に鳴るので、押鍵中の無音は正常である。
+  \item \textbf{キースイッチ付きライブラリが一つの奏法しか鳴らない、または全く鳴らない}：まず切替キーが \texttt{sw\_lokey} から \texttt{sw\_hikey} の域内にあり押されたか確認する——域外のキーは現在の奏法を更新しない；切替キーを押す前は \texttt{sw\_default} の奏法だけが鳴り、\texttt{sw\_default} のない \texttt{sw\_last} リージョンは対応する切替キーを先に押す必要がある。リリースサンプル（\texttt{trigger=release}/\texttt{release\_key}）は離鍵時に鳴るので、押鍵中の無音は正常である。
 \end{enumerate}
 
 \section{ハンズオン演習}
@@ -268,7 +268,7 @@ SFZ とは何か、そして何ではないか & \texttt{sfz-what-it-is} \\
 \small
 \begin{tabular}{@{}p{0.24\linewidth}p{0.70\linewidth}@{}}
 \hline
-鍵盤/ベロシティ/トリガー & \texttt{sample, key, lokey, hikey, pitch\_keycenter, lovel, hivel, lochan, hichan, seq\_length, seq\_position, lorand, hirand, trigger, sw\_last, sw\_down, sw\_up, sw\_default, sw\_lokey, sw\_hikey} \\
+鍵盤/ベロシティ/トリガー & \texttt{sample, key, lokey, hikey, pitch\_keycenter, lovel, hivel, lochan, hichan, seq\_length, seq\_position, lorand, hirand, trigger, sw\_last, sw\_down, sw\_up, sw\_default, sw\_lokey, sw\_hikey, sw\_previous} \\
 ループ/再生 & \texttt{offset, offset\_random, end, direction, count, loop\_mode (loopmode), loop\_start (loopstart), loop\_end (loopend), loop\_count (loopcount), loop\_crossfade (loopcrossfade), delay, rt\_decay} \\
 チューニング/ベンド & \texttt{transpose, tune, pitch\_keytrack, bend\_up, bend\_down} \\
 エンベロープ/モジュレーション & \texttt{ampeg\_start, ampeg\_delay, ampeg\_attack, ampeg\_hold, ampeg\_decay, ampeg\_sustain, ampeg\_release, ampeg\_dynamic, amplfo, fileg, pitcheg, pitchlfo, fillfo} \\

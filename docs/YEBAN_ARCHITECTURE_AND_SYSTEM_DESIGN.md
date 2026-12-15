@@ -546,8 +546,31 @@ pub struct MidiNote {
 
 - **[ARCH-FMT-001] 广播级音频容器导出**：
   - 原生支持 EBU Tech 3306 / ITU-R BS.2088 规范的 RF64 / BW64 格式，突破传统标准 RIFF WAV 的 4GB 文件体积极限，无惧数十轨长时录音母带；
-  - 完整内嵌广播级 `bext` (Broadcast Extension) 元数据块（录制起始时间码、响度元数据 EBU R128、工程 ULID 全局唯一标识）（写进 WAV 文件的元数据，不是外部同步源）；
+  - 广播级 `bext` (Broadcast Extension) 元数据块**只在 MCP Pcm24 母带导出时写入**
+    （`yeban_render_master` 的 `wav` / `rf64` / `bw64` 格式，24-bit 整数 PCM 入口）：
+    录制起始时间码取工程创建时间，工程 ULID 写进 `OriginatorReference`，coding history
+    记采样率与位深；EBU R128 响度五字段（节目响度、响度范围、最大真峰值、最大瞬时与
+    短时响度）不填实测值，恒写 `UNKNOWN` 哨兵（`i16::MIN`）。GUI 的 WAV / BW64 导出、
+    MCP Float32（分轨口径）与 SFZ 渲染 WAV 都不写 `bext`（写进 WAV 文件的元数据，
+    不是外部同步源）；
   - 内置高质量 TPDF（Triangular Probability Density Function）高精抖动算法，在将 32-bit Float 降采样为 24-bit / 16-bit 整数导出时，消除量化非线性截断失真。
+- **[ARCH-FMT-003] 五容器导出格式面（WAV / BW64 / FLAC / MP3 / OGG）**：
+  - GUI 导出对话框五个显式格式按钮与五容器一一对应，输出后缀必须与按钮一致、不一致在
+    写入任何字节前响亮拒绝；CLI 无容器开关、由输出后缀预设容器，同一一致性判定。
+    可写后缀六种（`wav` / `wave` / `bw64` / `flac` / `mp3` / `ogg`）；`rf64` 只过
+    文件名后缀门、GUI 与 CLI 无可选 RF64 容器必拒，RF64 头只由普通 WAV 超 4 GiB
+    自动升级或 MCP 的 `rf64` 格式产生。MCP `yeban_render_master` 的 `format` 白名单
+    六种（`wav` / `rf64` / `bw64` / `mp3` / `ogg` / `flac`）。
+  - 位深面：WAV / BW64 接受 16 / 24-bit 整数与 32-bit float；FLAC 只写 16 / 24-bit，
+    `32f` 配 FLAC 响亮拒绝、绝不静默降位深；MP3 / OGG 是有损编码、无位深语义，
+    回执位深报编码器输入精度 32。MCP 母带恒 Pcm24（`flac` 即 24 位），分轨恒 32f。
+  - 抖动面：WAV / BW64 / FLAC 的整数位深量化共用同一套 TPDF 抖动加一阶感知噪声整形
+    （FLAC 用确定性种子、纯静音直通保留 CONSTANT 子帧）；32f 原样透传不抖动；
+    有损编码不量化、不抖动。
+  - 有损固定参数不可调：MP3 为 MPEG-1/2 Layer III CBR 192 kbps，只接受 MPEG 的九种
+    采样率（8/11.025/12/16/22.05/24/32/44.1/48 kHz）、不重采样；OGG 为 Vorbis
+    quality 4.0。两者均无 VBR 选项，MP3 不带 ID3 标签、OGG 评论为空、FLAC 不带
+    Vorbis comment 与 PICTURE 块。
 
 ### 5.3 标准 `.yeban` 归档容器与安全性防护
 

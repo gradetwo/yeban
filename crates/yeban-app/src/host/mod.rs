@@ -922,6 +922,30 @@ pub(super) fn set_val_if_changed<T: PartialEq>(current: T, next: T, write: impl 
     }
 }
 
+/// 三个全窗覆盖层面板（音频设置 / 导出 WAV / 插件与 ARA）互斥的**唯一**
+/// 口径（T-FIX-2019871）：打开任一面板先关掉另外两个——切换到新面板，
+/// 不让点击被已开面板的模态背板静默吞掉，也不让两个面板叠开。
+/// 关闭走各面板自己的关闭路径：音频设置关回调停电平计时并丢弃输入
+/// 测试流，导出关回调收尾焦点；插件面板无宿主清理，直接落标志。
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum OverlayPanel {
+    AudioSettings,
+    ExportWav,
+    PluginPanel,
+}
+
+pub(super) fn close_other_overlay_panels(ui: &MainWindow, keep: OverlayPanel) {
+    if keep != OverlayPanel::AudioSettings && ui.get_audio_settings_open() {
+        ui.invoke_close_audio_settings();
+    }
+    if keep != OverlayPanel::ExportWav && ui.get_export_wav_open() {
+        ui.invoke_close_export_wav();
+    }
+    if keep != OverlayPanel::PluginPanel && ui.get_plugin_panel_open() {
+        ui.set_plugin_panel_open(false);
+    }
+}
+
 /// 卷帘当前纵向音高窗口（**唯一**口径）。
 fn roll_visible_pitch_window(ui: &MainWindow) -> (u8, u8) {
     crate::bridge::visible_pitch_range_for(roll_base_pitch(ui), ROLL_LANE_COUNT)

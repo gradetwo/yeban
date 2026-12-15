@@ -7057,6 +7057,7 @@ pub fn wire_plugin_panel(ui: &MainWindow, port: Option<Rc<UndoPort>>) -> PluginL
         let state = Rc::clone(&state);
         move || {
             let ui = try_upgrade_ui!(weak);
+            close_other_overlay_panels(&ui, OverlayPanel::PluginPanel);
             ui.set_plugin_panel_open(true);
             {
                 let rows = state.borrow().rows.clone();
