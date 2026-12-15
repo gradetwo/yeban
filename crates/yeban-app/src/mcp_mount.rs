@@ -406,6 +406,35 @@ impl ProjectAuthorityHandle {
             .host_domain(|domain| yeban_mcp::domain::proposal_project_after(domain, proposal_id))
     }
 
+    /// **宿主侧的 beat 文件导入**（T-FIX-2019680）：直接复用工具面 `yeban_import_beats`
+    /// 的规划与提案机制（`BeatImportProposal::plan_file` 在工具面那一侧），
+    /// ⛔ 不在 GUI 另开 tempo-map 写路径、也不在 GUI 重写坏文件的判据。
+    ///
+    /// 成功 ⇒ 返回工具面的 `result`（提案已进 `open_proposal_rows`，等用户采纳/放弃）；
+    /// 坏文件 ⇒ `Err(一句话 + 可执行 hint)`，此时**工程一位不动**（规划阶段零写入）。
+    pub fn import_beats(&self, path: &Path) -> Result<serde_json::Value, String> {
+        let result = self.server.host_tool_call(
+            "yeban_import_beats",
+            serde_json::json!({ "path": path.to_string_lossy() }),
+        )?;
+        if result.get("status").and_then(serde_json::Value::as_str) != Some("error") {
+            return Ok(result);
+        }
+        let error = result.get("error");
+        let message = error
+            .and_then(|error| error.get("message"))
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("beat 文件导入失败");
+        let hint = error
+            .and_then(|error| error.get("data"))
+            .and_then(|data| data.get("hint"))
+            .and_then(serde_json::Value::as_str);
+        Err(match hint {
+            Some(hint) => format!("{message}（{hint}）"),
+            None => message.to_owned(),
+        })
+    }
+
     /// **宿主写入口**：把一次 GUI 动作施加到这一个会话上。
     pub fn apply_host(&self, action: HostAction) -> Result<HostOutcome, Fault> {
         self.server.apply_host_action(action)

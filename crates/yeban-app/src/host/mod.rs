@@ -2422,6 +2422,7 @@ pub use exports_library::wait_for_pending_export;
 pub use exports_library::wait_for_pending_load_sfz;
 pub use exports_library::wait_for_pending_midi_in;
 pub use exports_library::wav_export_in_flight;
+pub use exports_library::wire_beat_import;
 pub use exports_library::wire_drum_gen_dialog;
 pub use exports_library::wire_humanize_dialog;
 pub use exports_library::wire_module_actions;

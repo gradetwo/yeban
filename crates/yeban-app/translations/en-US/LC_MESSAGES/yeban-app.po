@@ -6518,3 +6518,14 @@ msgstr "ADM data folder (required for BW64)"
 
 msgid "先听演示"
 msgstr "Listen to a demo first"
+msgid "导入 beat 速度图文件"
+msgstr "Import beat tempo map file"
+
+msgid "导入 beat 速度图..."
+msgstr "Import beat tempo map..."
+
+msgid "已按 {} 建成待审提案：到提案抽屉「采纳」后才写速度图"
+msgstr "Created a pending proposal from {}: the tempo map is written only after you accept it in the proposal drawer"
+
+msgid "已按 {} 规划 beat 速度图，但工具面没有返回提案身份"
+msgstr "Planned the beat tempo map from {}, but the tool surface returned no proposal id"

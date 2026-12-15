@@ -1544,6 +1544,11 @@ fn wire_callbacks(
     host::wire_view_callbacks(ui);
     host::wire_sidebar_contents(ui, Rc::clone(&view));
     host::wire_proposal_drawer(ui, proposal_source.clone());
+    host::wire_beat_import(
+        ui,
+        proposal_source.clone(),
+        Rc::new(yeban_app::file_picker::NativeFilePicker),
+    );
     host::wire_audition_toggle(ui, Rc::clone(engine), proposal_source);
     host::wire_plugin_panel(ui, undo.clone());
     host::wire_plugin_jsfx_browse(ui, Rc::new(yeban_app::file_picker::NativeFilePicker));

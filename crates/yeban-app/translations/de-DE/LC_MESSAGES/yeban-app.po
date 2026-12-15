@@ -6517,3 +6517,14 @@ msgstr "ADM-Datenverzeichnis (für BW64 Pflicht)"
 
 msgid "先听演示"
 msgstr "Zuerst eine Demo anhören"
+msgid "导入 beat 速度图文件"
+msgstr "Beat-Tempokarte importieren"
+
+msgid "导入 beat 速度图..."
+msgstr "Beat-Tempokarte importieren..."
+
+msgid "已按 {} 建成待审提案：到提案抽屉「采纳」后才写速度图"
+msgstr "Aus {} wurde ein offener Vorschlag erstellt: die Tempokarte wird erst nach dem Annehmen im Vorschlagsfach geschrieben"
+
+msgid "已按 {} 规划 beat 速度图，但工具面没有返回提案身份"
+msgstr "Die Beat-Tempokarte aus {} wurde geplant, aber die Werkzeugfläche lieferte keine Vorschlags-ID"

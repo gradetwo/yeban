@@ -278,6 +278,10 @@ La tabla siguiente se genera con un script desde el registro \texttt{TOOLS} de \
 \texttt{yeban\_unfreeze\_track} & \texttt{yeban\_cleanup\_unused\_assets} \\
 \texttt{yeban\_import\_beats} & \\
 \end{longtable}
+\subsection{Las dos entradas de la importación de archivos beat}
+
+\texttt{yeban\_import\_beats} no es la única vía: Archivo > Importar mapa de tempo de beats... en la GUI sigue la misma ruta de planificación (\texttt{BeatImportProposal::plan\_file} en \texttt{crates/yeban-model/src/beat\_import.rs}). Elegir un archivo solo crea una propuesta \texttt{beat\_import} pendiente; el mapa de tempo se escribe al aceptarla en el cajón de propuestas y se puede deshacer. Un archivo inválido (inexistente, fila mal formada, marca de tiempo fuera de rango) se rechaza de forma ruidosa con una pista de reparación y deja intactos el proyecto y el BPM. Ninguna de las dos entradas deduce downbeats ni compás.
+
 
 \subsection{La entrada MCP de la corrección de altura (OTCP)}
 

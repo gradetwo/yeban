@@ -1393,6 +1393,7 @@ export component MainWindow inherits Window {
     callback module-audio-place-new-track();
     callback asset-pool-place(int);
     callback import-midi();
+    callback import-beats();
     callback import-musicxml();
     callback instrument-install(int);
     callback instrument-probe-drain-requested();
@@ -1720,6 +1721,7 @@ export component MainWindow inherits Window {
             }
             MenuSeparator {}
             MenuItem { title: @tr("导入 MIDI 文件..."); activated => { root.command-execute("import-midi"); } }
+            MenuItem { title: @tr("导入 beat 速度图..."); activated => { root.command-execute("import-beats"); } }
             MenuItem { title: @tr("导入 MusicXML 文件..."); activated => { root.command-execute("import-musicxml"); } }
             MenuItem { title: @tr("导入音频文件..."); activated => { root.command-execute("import-audio"); } }
             MenuItem { title: @tr("装载 SFZ 音色库..."); activated => { root.command-execute("load-sfz"); } }

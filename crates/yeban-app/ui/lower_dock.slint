@@ -27,6 +27,10 @@ export component UnifiedLowerDock inherits Rectangle {
     in property <float> master-meter-r: 0.0;
     in property <string> master-meter-peak: "--";
     in property <bool> master-meter-over: false;
+    // T-FIX-2019712：设备机架横向拖动的起始锚点。pointer down 时把当时的
+    // content-x 存进来，moved 只做「锚点 + 本次总位移」；⛔ 不得把总位移叠到
+    // 已经变过的 content-x 上（那会让拖动越久越加速冲过头）。
+    private property <length> rack-drag-start-content-x: 0px;
     callback master-meter-over-click();
     in-out property <int> selected-track-id: 1;
     in-out property <[string]> device-names: [];
@@ -1524,17 +1528,23 @@ export component UnifiedLowerDock inherits Rectangle {
                             // T-FIX-2016085：卡片空白处横向拖动滚动条带。
                             // Flickable 的 mouse-drag-pan 已关（见 rack_device_scroll，
                             // 否则旋钮拖动会被截走），滚动改由本层手写，与
-                            // app.slint 的分栏拖动同款：moved 里按
-                            // mouse-x - pressed-x 增量改 viewport-x。
+                            // app.slint 的分栏拖动同款：down 记锚点，moved 里按
+                            // 锚点 + (mouse-x - pressed-x) 定 viewport-x。
                             // 旋钮/按钮等交互子件在上层，先接事件，不受影响。
                             rack_drag_touch := TouchArea {
                                 x: 0;
                                 y: 0;
                                 width: parent.width;
                                 height: parent.height;
+                                // 锚点只在 down 记一次；moved 从锚点起算（T-FIX-2019712）。
+                                pointer-event(event) => {
+                                    if event.kind == PointerEventKind.down {
+                                        root.rack-drag-start-content-x = rack_device_scroll.content-x;
+                                    }
+                                }
                                 moved => {
                                     let delta = self.mouse-x - self.pressed-x;
-                                    let nx = rack_device_scroll.content-x + delta;
+                                    let nx = root.rack-drag-start-content-x + delta;
                                     let lo = rack_device_scroll.width - rack_device_scroll.content-width;
                                     rack_device_scroll.content-x = nx < lo ? lo : (nx > 0px ? 0px : nx);
                                 }

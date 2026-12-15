@@ -249,6 +249,10 @@ MCP 调用失败时，\texttt{result.error.code} 取下表 21 个码之一（权
 \texttt{yeban\_unfreeze\_track} & \texttt{yeban\_cleanup\_unused\_assets} \\
 \texttt{yeban\_import\_beats} & \\
 \end{longtable}
+\subsection{beat 文件导入的两条入口}
+
+\texttt{yeban\_import\_beats} 不是唯一入口：GUI 文件菜单的「导入 beat 速度图...」与它走同一条规划路径（\texttt{crates/yeban-model/src/beat\_import.rs} 的 \texttt{BeatImportProposal::plan\_file}），选完文件只建成一条 \texttt{beat\_import} 待审提案，到提案抽屉「采纳」才写速度图、可撤销；坏文件（不存在、行格式坏、时间戳越界）响亮报错并带修复提示，工程与 BPM 一点不动。两条入口都只写速度图，不推导小节首拍与拍号。
+
 
 \subsection{音高校正（OTCP）的 MCP 入口}
 

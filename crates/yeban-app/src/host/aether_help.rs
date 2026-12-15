@@ -1605,6 +1605,7 @@ pub(super) fn dispatch_aether_command(ui: &MainWindow, cmd: &str, port: Option<&
         "export-als" => ui.invoke_export_als(),
         "export-logic" => ui.invoke_export_logic(),
         "import-midi" => ui.invoke_import_midi(),
+        "import-beats" => ui.invoke_import_beats(),
         "import-musicxml" => ui.invoke_import_musicxml(),
         "import-audio" => ui.invoke_import_audio(),
         "load-sfz" => ui.invoke_load_sfz(),

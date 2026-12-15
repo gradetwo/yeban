@@ -265,6 +265,10 @@ $^\dagger$ の付いた 4 ツールには \texttt{yeban\_} 接頭辞がなく（
 \texttt{yeban\_unfreeze\_track} & \texttt{yeban\_cleanup\_unused\_assets} \\
 \texttt{yeban\_import\_beats} & \\
 \end{longtable}
+\subsection{beat ファイル読み込みの二つの入口}
+
+\texttt{yeban\_import\_beats} だけが入口ではありません：GUI のファイルメニュー「beat テンポマップを読み込む...」も同じ計画経路（\texttt{crates/yeban-model/src/beat\_import.rs} の \texttt{BeatImportProposal::plan\_file}）を通ります。ファイルを選ぶと未承認の \texttt{beat\_import} 提案ができるだけで、テンポマップは提案ドロワーで承認したときに書かれ、取り消せます。壊れたファイル（存在しない、行の形式が不正、タイムスタンプが範囲外）は修復のヒント付きで大声で拒否され、プロジェクトも BPM も一切変わりません。どちらの入口もダウンビートや拍子を導出しません。
+
 
 \subsection{音高校正（OTCP）の MCP 入口}
 

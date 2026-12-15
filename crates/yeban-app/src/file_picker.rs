@@ -259,6 +259,8 @@ pub enum PickerTitle {
     MidiExport,
     /// 导入 MusicXML 文件。
     MusicXml,
+    /// 导入 beat 速度图文件（`.csv` / `beats.json`）。
+    BeatFile,
     /// 选择 SFZ 音色文件。
     Sfz,
     /// 选择 ysfx 的 JSFX 文件。
@@ -284,6 +286,7 @@ impl PickerTitle {
             Self::MidiFile => tr!("导入 MIDI 文件"),
             Self::MidiExport => tr!("导出 MIDI"),
             Self::MusicXml => tr!("导入 MusicXML 文件"),
+            Self::BeatFile => tr!("导入 beat 速度图文件"),
             Self::Sfz => tr!("选择 SFZ 音色文件"),
             Self::Jsfx => tr!("选择 ysfx 的 JSFX 文件"),
             Self::WavExport => tr!("选择 WAV 导出路径"),

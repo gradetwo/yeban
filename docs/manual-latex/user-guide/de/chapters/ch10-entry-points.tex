@@ -269,6 +269,10 @@ Die folgende Tabelle wird per Skript aus der \texttt{TOOLS}-Registry in \path{cr
 \texttt{yeban\_unfreeze\_track} & \texttt{yeban\_cleanup\_unused\_assets} \\
 \texttt{yeban\_import\_beats} & \\
 \end{longtable}
+\subsection{Die zwei Einstiege für den Beat-Datei-Import}
+
+\texttt{yeban\_import\_beats} ist nicht der einzige Weg: Datei > Beat-Tempokarte importieren... in der GUI folgt demselben Planungspfad (\texttt{BeatImportProposal::plan\_file} in \texttt{crates/yeban-model/src/beat\_import.rs}). Eine gewählte Datei erzeugt nur einen offenen \texttt{beat\_import}-Vorschlag; die Tempokarte wird erst beim Annehmen im Vorschlagsfach geschrieben und lässt sich rückgängig machen. Eine fehlerhafte Datei (fehlt, defekte Zeile, Zeitstempel außerhalb des Bereichs) wird laut mit Reparaturhinweis abgelehnt und lässt Projekt wie BPM unangetastet. Keiner der beiden Einstiege leitet Downbeats oder eine Taktart ab.
+
 
 \subsection{Der MCP-Einstieg für die Tonhöhenkorrektur (OTCP)}
 

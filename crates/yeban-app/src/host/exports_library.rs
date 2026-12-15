@@ -36,6 +36,35 @@ pub fn set_module_project_dir(
     *paths.borrow_mut() = ModulePaths::from_env_for_project(project_dir);
 }
 
+/// **beat 文件导入入口**（T-FIX-2019680）：文件对话框 → 工具面 `yeban_import_beats`
+/// → 待审提案（用户再用提案抽屉的「采纳 / 放弃」处置）。
+///
+/// ⛔ 成功也不写速度图（写的是提案）；坏文件只回一句话（MCP 侧 `message` + `hint`），
+/// 规划阶段零写入 ⇒ **工程一位不动**。
+pub fn wire_beat_import(
+    ui: &MainWindow,
+    source: crate::proposals::ProposalSource,
+    picker: Rc<dyn crate::file_picker::FilePicker>,
+) {
+    let weak = ui.as_weak();
+    ui.on_import_beats(move || {
+        let Some(ui) = weak.upgrade() else {
+            return;
+        };
+        let request = crate::file_picker::PickerRequest::open(
+            crate::file_picker::PickerTitle::BeatFile.text(),
+        )
+        .with_extensions(["csv", "json"]);
+        let Some(path) = picker.choose_open(&request) else {
+            return;
+        };
+        match source.import_beats(&path) {
+            Ok(summary) => crate::host::report_notice(&ui, &summary, false),
+            Err(message) => crate::host::report_notice(&ui, &message, true),
+        }
+    });
+}
+
 /// 与 [`wire_module_actions_for_project`] 相同，但复用调用方持有的可变路径状态。
 pub fn wire_module_actions_for_project_shared(
     ui: &MainWindow,

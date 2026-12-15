@@ -712,6 +712,42 @@ impl HttpServer {
         crate::domain::apply_host_action(dispatcher.domain_mut(), action)
     }
 
+    /// **宿主侧工具调用口**：宿主（GUI）复用工具面已有的那一次 `tools/call`
+    /// （T-FIX-2019680：beat 导入直接走 `yeban_import_beats`，⛔ 不在 GUI 重写判据）。
+    ///
+    /// 与 [`Self::apply_host_action`] 共用同一把锁 ⇒ 仍是**单一写者**会话；
+    /// 返回工具面的 `result`（契约错误的 `status: "error"` 与 `data.hint` 原样带回）。
+    /// JSON-RPC 层错误（鉴权/方法名写错）不折叠成业务错误，直接以 `Err` 交给调用方。
+    pub fn host_tool_call(
+        &self,
+        name: &str,
+        arguments: serde_json::Value,
+    ) -> Result<serde_json::Value, String> {
+        let mut dispatcher = self.lock();
+        let authorization = format!("Bearer {}", dispatcher.expected_token().expose());
+        let line = serde_json::json!({
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/call",
+            "params": {"name": name, "arguments": arguments},
+        })
+        .to_string();
+        let outcome = dispatcher.handle_line(
+            crate::security::Channel::Http,
+            Some(authorization.as_str()),
+            &line,
+        );
+        if let Some(code) = outcome.error_code() {
+            return Err(format!(
+                "宿主工具调用 `{name}` 在 JSON-RPC 层失败（code {code}）"
+            ));
+        }
+        outcome
+            .response
+            .and_then(|response| response.result)
+            .ok_or_else(|| format!("宿主工具调用 `{name}` 没有 result"))
+    }
+
     /// **宿主侧保存动作**（`ROAD-M4-008` 选项 (a)：单一写者会话）：把**正在服务的
     pub fn host_save_project(
         &self,
@@ -942,5 +978,49 @@ impl HttpServer {
                 });
             }
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::security::{RunMode, ScopeSet};
+
+    fn dispatcher() -> Dispatcher {
+        Dispatcher::new(
+            BearerToken::generate().token,
+            ScopeSet::all(),
+            RunMode::Production,
+        )
+    }
+
+    /// GUI 宿主腿的转发判据（T-FIX-2019680）：`host_tool_call` 把调用原样送到
+    /// 同一个 Dispatcher，工具层的业务失败以 `Ok(result)` 回来（`status: "error"`
+    /// 与 `error.hint` 都在里面）—— GUI 侧靠它拼一行响亮报错，而不是吞掉。
+    #[test]
+    fn host_tool_call_forwards_to_the_same_dispatcher_and_returns_the_tool_result() {
+        let server = HttpServer::bind_loopback(dispatcher()).expect("loopback bind");
+        let result = server
+            .host_tool_call(
+                "yeban_import_beats",
+                serde_json::json!({ "path": "/nonexistent/beats.json" }),
+            )
+            .expect("empty session still answers at the tool layer");
+        assert_eq!(result["status"], "error", "{result}");
+        assert!(
+            result["error"]["code"].is_string(),
+            "tool failures must carry a machine-readable code: {result}"
+        );
+    }
+
+    /// 未知工具名不得静默成功：要么工具层报错，要么在 JSON-RPC 层失败。
+    #[test]
+    fn host_tool_call_never_silently_succeeds_for_an_unknown_tool() {
+        let server = HttpServer::bind_loopback(dispatcher()).expect("loopback bind");
+        let outcome = server.host_tool_call("yeban_no_such_tool", serde_json::json!({}));
+        match outcome {
+            Ok(result) => assert_eq!(result["status"], "error", "{result}"),
+            Err(message) => assert!(!message.is_empty()),
+        }
     }
 }

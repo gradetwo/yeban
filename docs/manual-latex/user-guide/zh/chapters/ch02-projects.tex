@@ -389,7 +389,7 @@ tick 0 用基准 BPM，tick $>0$ 的点从该 tick 起改用该点的 BPM。当�
 离线导出、MCP 母带渲染与实时走带都按速度图换算帧：走带时钟消费 tempo\_map，
 在变速点处换速度，听到的时间与走带显示的时间一致。
 
-缺席明示：Yeban 没有音频节拍检测，也没有可供用户使用的 beat 文件导入。beat 时间戳文件（CSV / beats.json）目前只有未接线的模型层代码，没有 GUI、CLI 或 MCP 入口，用户无法导入；不要把这两项当作已有功能。速度图不带拍号推导：downbeat（小节首拍）与拍号不能由音频或 beat 文件推导。音频切片\index{切片（slice）}用的 onset 切点也只是切片边界，不是节拍网格，也不做 BPM 检测。
+缺席明示：Yeban 没有音频节拍检测，。beat 时间戳文件（CSV / beats.json）有两条入口：文件菜单的「导入 beat 速度图...」（选文件后只建成待审提案，到提案抽屉「采纳」才写速度图）与 MCP 工具 \texttt{yeban\_import\_beats}；两条都只写速度图、不推导拍号，坏文件响亮报错且工程不动。不要把这两项当作已有功能。速度图不带拍号推导：downbeat（小节首拍）与拍号不能由音频或 beat 文件推导。音频切片\index{切片（slice）}用的 onset 切点也只是切片边界，不是节拍网格，也不做 BPM 检测。
 
 点按测速（tap tempo）只在启动选择器里回填新建工程的速度，不改既有工程：相邻两次点按间隔超过 2 秒即重置、旧样本作废；结果按本轮首末点按之间的平均间隔换算，并钳位在 20--999 BPM。\texttt{setTempoPoint} 的写入语义是：\texttt{tick} 必须 $\ge 1$，tick 0 报错、须用 \texttt{setTempo} 写基准速度；\texttt{bpm} 为 \texttt{null} 删除该 tick 的速度点，删除不存在的点报错；数字 \texttt{bpm} 的值域为 20--999。
 
