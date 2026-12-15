@@ -175,8 +175,74 @@ def verify_manifest_counts(manifest_path: Path, doc: dict, problems: list[str]) 
             )
 
 
+#: Factory preset JSON 的必填字段（assets/presets/*.json 全量实测共有）。
+PRESET_REQUIRED_FIELDS = (
+    "format", "id", "name", "instrument", "instrument_sfz", "scope",
+    "author", "version", "strip", "mix", "sends", "macros",
+)
+
+
+def verify_preset_manifest(manifest_path: Path, doc: dict, root_doc: object,
+                           problems: list[str]) -> None:
+    """校验工厂预设清单：只查许可/来源登记与预设本身，不做 SHA/字节对账。
+
+    预设文件已在 Git 里，Git 本身有内容哈希；再手维护一份 SHA-256/字节数
+    账本只是第二套账（此前 items/files 双表互相漂移正是它造出来的问题）。
+    这里保留真正有价值的部分：许可表与根清单 allowed_licenses 对账，
+    且每件预设 JSON 可解析、必填字段齐全。新增预设不需要登记任何账目。
+    """
+    allowed = None
+    if isinstance(root_doc, dict):
+        for entry in root_doc.get("sub_manifests", []):
+            if isinstance(entry, dict) and entry.get("category") == "presets":
+                allowed = entry.get("allowed_licenses")
+    licenses = doc.get("licenses")
+    if not isinstance(licenses, list) or not licenses:
+        problems.append(f"{rel(manifest_path)}: licenses 为空 —— 许可与来源登记不能缺席")
+        licenses = []
+    for entry in licenses:
+        if not isinstance(entry, dict):
+            problems.append(f"{rel(manifest_path)}: licenses 条目不是对象: {entry!r}")
+            continue
+        licence = entry.get("license")
+        if not licence:
+            problems.append(f"{rel(manifest_path)}: licenses 条目没有声明许可")
+        elif allowed is not None and licence not in allowed:
+            problems.append(
+                f"{rel(manifest_path)}: 许可 {licence!r} 不在根清单 allowed_licenses {allowed} 内"
+            )
+        for field in ("author", "source"):
+            if not entry.get(field):
+                problems.append(f"{rel(manifest_path)}: licenses 条目缺 {field} 登记")
+        if entry.get("commercial_usable") is False:
+            problems.append(f"{rel(manifest_path)}: licenses 条目标了 commercial_usable=false")
+    preset_files = sorted(
+        path for path in manifest_path.parent.glob("*.json")
+        if path.name.lower() != "manifest.json"
+    )
+    if not preset_files:
+        problems.append(f"{rel(manifest_path.parent)}: 没有任何预设 JSON")
+    for path in preset_files:
+        try:
+            preset = load_json(path)
+        except Exception as error:  # noqa: BLE001 - 报告并继续
+            problems.append(f"{rel(path)}: 无法解析为 JSON: {error}")
+            continue
+        if not isinstance(preset, dict):
+            problems.append(f"{rel(path)}: 预设顶层不是对象")
+            continue
+        missing = [f for f in PRESET_REQUIRED_FIELDS if f not in preset]
+        if missing:
+            problems.append(f"{rel(path)}: 预设缺必填字段 {missing}")
+        for field in ("id", "name"):
+            if field in preset and not (isinstance(preset[field], str) and preset[field]):
+                problems.append(f"{rel(path)}: 预设 {field} 必须是非空字符串")
+    print(f"[ok] {rel(manifest_path)}: {len(preset_files)} 件预设可解析且必填字段齐全, "
+          f"许可登记 {len(licenses)} 条（无 SHA/字节账本）")
+
+
 def verify_repo_asset_manifests(schemas: dict, problems: list[str]) -> None:
-    """校验仓库里**自己的**资产清单, 并逐项重算 SHA-256 与磁盘字节对账。
+    """校验仓库里**自己的**资产清单, 并逐项重算 SHA-256 与磁盘字节对账（presets 除外, 见 verify_preset_manifest）。
 
     为什么需要这一步: `--samples-dir` 只校验 Rust 侧导出的样本, 而 `assets/**/manifest.json`
     是**仓库自带的**清单 —— 在此之前它们**从来没有被任何门禁读过**
@@ -220,7 +286,8 @@ def verify_repo_asset_manifests(schemas: dict, problems: list[str]) -> None:
     if isinstance(root_doc, dict):
         for entry in root_doc.get("sub_manifests", []):
             category = entry.get("category")
-            if not category:
+            if not category or category == "presets":
+                # presets 不维护登记账本（见 verify_preset_manifest），无未登记扫描。
                 continue
             category_dir = REPO / "assets" / category
             if not category_dir.is_dir():
@@ -292,6 +359,9 @@ def verify_repo_asset_manifests(schemas: dict, problems: list[str]) -> None:
             for err in errors[:5]:
                 where = "/".join(str(p) for p in err.path) or "<根>"
                 problems.append(f"{rel(manifest_path)}: 违反 assets.manifest.schema.json @ {where}: {err.message}")
+            continue
+        if doc.get("category") == "presets":
+            verify_preset_manifest(manifest_path, doc, root_doc, problems)
             continue
         items = doc.get("items", [])
         if not items:
@@ -420,7 +490,7 @@ def main() -> int:
     parser.add_argument(
         "--repo-assets",
         action="store_true",
-        help="校验 assets/**/manifest.json(结构 + 逐项 SHA-256/大小与磁盘对账)",
+        help="校验 assets/**/manifest.json(结构 + 逐项 SHA-256/大小与磁盘对账; presets 只查许可登记与预设可解析/必填字段)",
     )
     parser.add_argument("--samples-dir", default=None, help="Rust 侧导出的样本目录")
     args = parser.parse_args()

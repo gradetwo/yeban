@@ -79,10 +79,8 @@
       "allowed_licenses": [
         "GPL-3.0-only"
       ],
-      "files_count": 41,
-      "files_total_bytes": 91244,
       "bundled": true,
-      "note": "工厂预制（登记 + 打包）：40 套全覆盖工厂预制（10 套零下载内置合成/物理建模预制 + 30 套全部登记 SFZ 乐器预制）+ 目录说明 README，逐条 sha256 / 字节见 assets/presets/manifest.json；全部经真实音频渲染与耳听调优（draft: false）。新增或替换预制时同步更新该清单与本条的 files_count / files_total_bytes。"
+      "note": "Factory presets (bundled): license/source registry in assets/presets/manifest.json (single table, no SHA-256/size ledger; preset files are tracked by Git). The gate checks preset JSON parseability, required fields and license allowance."
     }
   ]
 }
