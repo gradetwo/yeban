@@ -523,7 +523,8 @@ fn decode_disk_envelope(bytes: &[u8]) -> Result<Envelope, String> {
     let payload_len = u64::from_le_bytes([
         bytes[20], bytes[21], bytes[22], bytes[23], bytes[24], bytes[25], bytes[26], bytes[27],
     ]);
-    let payload_len = usize::try_from(payload_len).map_err(|_| "payload length overflow".to_owned())?;
+    let payload_len =
+        usize::try_from(payload_len).map_err(|_| "payload length overflow".to_owned())?;
     let expected = DISK_HEADER_BYTES
         .checked_add(payload_len)
         .and_then(|value| value.checked_add(DISK_CHECKSUM_BYTES))
