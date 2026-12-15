@@ -89,7 +89,7 @@ GUI 与命令行导出不写元数据标签，也不嵌入封面图（MCP Pcm24 
 \subsection{默认文件名、完整后缀集与导出元数据}
 
 \begin{itemize}
-  \item \textbf{界面整轨默认名}：路径栏没另填时，文件名取自工程标题——\texttt{/}、\texttt{\textbackslash}、\texttt{:}、\texttt{*}、\texttt{?}、\texttt{"}、\texttt{<}、\texttt{>}、\texttt{|} 与控制字符逐个换成 \texttt{-}，再去掉首尾空白与结尾的 \texttt{.}；空结果回退为 \texttt{ui-export.wav}，否则取前 100 个字符，截断后再次剥掉尾部 \texttt{.} 与空格（剥空仍回退 \texttt{ui-export.wav}），再加 \texttt{.wav}。
+  \item \textbf{界面整轨默认名}：路径栏没另填时，文件名取自工程标题——\texttt{/}、\texttt{\textbackslash}、\texttt{:}、\texttt{*}、\texttt{?}、\texttt{"}、\texttt{<}、\texttt{>}、\texttt{|} 与控制字符逐个换成 \texttt{-}，再去掉首尾空白与结尾的 \texttt{.}；空结果回退为 \texttt{ui-export.wav}，否则取前 100 个字符，截断后再次剥掉尾部 \texttt{.} 与空格（剥空仍回退 \texttt{ui-export.wav}），再加 \texttt{.wav}。默认目录取当前工程文件所在目录（另存为到新目录后随之切换；\texttt{YEBAN\_UI\_EXPORT\_WAV\_PATH} 环境覆盖优先）。
   \item \textbf{MCP 母带默认名}：\texttt{yeban\_render\_master} 省略输出路径时用 \texttt{<工程文件 stem>.master.<format>}，落在工程文件同目录。
   \item \textbf{完整后缀集}：可写后缀为六种 \texttt{wav}、\texttt{wave}、\texttt{bw64}、\texttt{flac}、\texttt{mp3}、\texttt{ogg}（大小写不敏感）；\texttt{rf64} 不在可写之列——界面与命令行没有 RF64 容器可写（RF64 头只由超 4 GiB 自动升级或 MCP 的 \texttt{rf64} 格式产生），写 \texttt{.rf64} 会在渲染前被响亮拒绝，一个字节都不落；其余后缀同样在渲染前拒绝。手动导出路径没写扩展名时补 \texttt{.wav}。
 

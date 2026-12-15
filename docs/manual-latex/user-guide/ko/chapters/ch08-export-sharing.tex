@@ -95,7 +95,7 @@ GUI와 명령줄 내보내기는 메타데이터 태그를 쓰지 않고 커버 
 \subsection{기본 파일 이름, 전체 접미사 집합, 내보내기 메타데이터}
 
 \begin{itemize}
-  \item \textbf{화면의 전체 믹스 기본 이름}: 다른 경로를 지정하지 않으면 이름은 프로젝트 제목에서 나옵니다. \texttt{/}, \texttt{\textbackslash}, \texttt{:}, \texttt{*}, \texttt{?}, \texttt{"}, \texttt{<}, \texttt{>}, \texttt{|} 와 제어 문자는 각각 \texttt{-} 가 되고, 앞뒤 공백과 끝의 \texttt{.} 는 제거됩니다. 결과가 비면 \texttt{ui-export.wav}, 아니면 앞 100자를 취하고, 자른 뒤 끝의 \texttt{.}와 공백을 다시 제거한 뒤(비면 \texttt{ui-export.wav}로 폴백) \texttt{.wav}를 붙입니다.
+  \item \textbf{화면의 전체 믹스 기본 이름}: 다른 경로를 지정하지 않으면 이름은 프로젝트 제목에서 나옵니다. \texttt{/}, \texttt{\textbackslash}, \texttt{:}, \texttt{*}, \texttt{?}, \texttt{"}, \texttt{<}, \texttt{>}, \texttt{|} 와 제어 문자는 각각 \texttt{-} 가 되고, 앞뒤 공백과 끝의 \texttt{.} 는 제거됩니다. 결과가 비면 \texttt{ui-export.wav}, 아니면 앞 100자를 취하고, 자른 뒤 끝의 \texttt{.}와 공백을 다시 제거한 뒤(비면 \texttt{ui-export.wav}로 폴백) \texttt{.wav}를 붙입니다. 기본 디렉터리는 현재 프로젝트 파일이 있는 디렉터리입니다(새 디렉터리로 "다른 이름으로 저장"하면 따라갑니다. 환경 변수 \texttt{YEBAN\_UI\_EXPORT\_WAV\_PATH} 재정의가 우선합니다).
   \item \textbf{MCP 마스터 기본 이름}: \texttt{yeban\_render\_master} 에서 출력 경로를 생략하면 \texttt{<프로젝트 파일 stem>.master.<format>} 이며 프로젝트 파일과 같은 폴더에 놓입니다.
   \item \textbf{전체 접미사 집합}: 쓸 수 있는 접미사는 여섯 개입니다 --- \texttt{wav}, \texttt{wave}, \texttt{bw64}, \texttt{flac}, \texttt{mp3}, \texttt{ogg}(대소문자 무시). \texttt{rf64}는 쓸 수 없습니다. GUI와 CLI에는 기록할 RF64 컨테이너가 없으며(RF64 헤더는 4 GiB 초과 시 자동 전환이나 MCP의 \texttt{rf64} 형식으로만 만들어집니다), \texttt{.rf64} 이름은 렌더링 전에 분명히 거부되고 한 바이트도 쓰지 않습니다. 다른 접미사도 마찬가지입니다. 직접 지정한 경로에 확장자가 없으면 \texttt{.wav} 를 붙입니다.
 

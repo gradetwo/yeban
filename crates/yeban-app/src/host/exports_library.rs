@@ -6218,9 +6218,12 @@ pub fn wire_module_actions_with_shared(
             });
             let default_target = {
                 let base = paths.borrow().export_wav.clone();
-                export_wav_default_target(
+                export_wav_default_target_for_current(
                     &base,
                     project_meta.as_ref().map(|(title, _)| title.as_str()),
+                    crate::autosave::current_target().as_deref(),
+                    std::env::var_os("YEBAN_UI_EXPORT_WAV_PATH")
+                        .is_some_and(|value| !value.is_empty()),
                 )
             };
             seed_export_wav_path(&ui, &default_target);
@@ -6455,11 +6458,14 @@ pub fn wire_module_actions_with_shared(
             let started = std::time::Instant::now();
             let default_target = {
                 let base = paths.borrow().export_wav.clone();
-                export_wav_default_target(
+                export_wav_default_target_for_current(
                     &base,
                     port.as_ref()
                         .and_then(|port| port.with_project(|project| project.title.clone()))
                         .as_deref(),
+                    crate::autosave::current_target().as_deref(),
+                    std::env::var_os("YEBAN_UI_EXPORT_WAV_PATH")
+                        .is_some_and(|value| !value.is_empty()),
                 )
             };
             let Some(port) = port.as_ref() else {
