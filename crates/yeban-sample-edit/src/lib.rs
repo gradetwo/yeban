@@ -46,12 +46,24 @@ fn write_file_atomically(bytes: &[u8], path: &Path) -> Result<Option<String>, St
     );
     let temp_path = path.with_file_name(&temp_name);
     let write_temp = |temp_path: &Path| -> Result<(), String> {
-        let mut file = std::fs::File::create(temp_path)
-            .map_err(|error| format!("failed to create temp file `{}`: {error}", temp_path.display()))?;
-        file.write_all(bytes)
-            .map_err(|error| format!("failed to write temp file `{}`: {error}", temp_path.display()))?;
-        file.sync_all()
-            .map_err(|error| format!("failed to sync temp file `{}`: {error}", temp_path.display()))?;
+        let mut file = std::fs::File::create(temp_path).map_err(|error| {
+            format!(
+                "failed to create temp file `{}`: {error}",
+                temp_path.display()
+            )
+        })?;
+        file.write_all(bytes).map_err(|error| {
+            format!(
+                "failed to write temp file `{}`: {error}",
+                temp_path.display()
+            )
+        })?;
+        file.sync_all().map_err(|error| {
+            format!(
+                "failed to sync temp file `{}`: {error}",
+                temp_path.display()
+            )
+        })?;
         Ok(())
     };
     if let Err(error) = write_temp(&temp_path) {
@@ -60,7 +72,10 @@ fn write_file_atomically(bytes: &[u8], path: &Path) -> Result<Option<String>, St
     }
     if let Err(error) = std::fs::rename(&temp_path, path) {
         let _ = std::fs::remove_file(&temp_path);
-        return Err(format!("failed to atomically rename to `{}`: {error}", path.display()));
+        return Err(format!(
+            "failed to atomically rename to `{}`: {error}",
+            path.display()
+        ));
     }
     #[cfg(unix)]
     {
