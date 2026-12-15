@@ -316,6 +316,28 @@ pub fn roll_ticks_per_pixel(ui: &MainWindow) -> u64 {
     }
 }
 
+/// 滑块值域的动态上限（适配档 `ticks_per_pixel`）——窗口属性的读点；
+/// 未刷新过（非正）时回退到绝对上界，与旧值域一致。
+#[must_use]
+pub(super) fn zoom_h_max_ticks_per_pixel(ui: &MainWindow) -> u64 {
+    match u64::try_from(ui.get_zoom_h_max_ticks_per_pixel()) {
+        Ok(value) if value > 0 => crate::bridge::clamp_ticks_per_pixel(value),
+        _ => crate::bridge::MAX_TICKS_PER_PIXEL,
+    }
+}
+
+/// 刷新滑块值域：记下当前适配档上限，并按新值域重算拇指位置（单定义；
+/// 投影、步进、滑块三路共用，内容/窗宽变化后拇指不撒谎）。
+pub(super) fn refresh_zoom_h_domain(ui: &MainWindow, max_ticks_per_pixel: u64) {
+    let max = crate::bridge::clamp_ticks_per_pixel(max_ticks_per_pixel);
+    if let Ok(value) = i32::try_from(max)
+        && ui.get_zoom_h_max_ticks_per_pixel() != value
+    {
+        ui.set_zoom_h_max_ticks_per_pixel(value);
+    }
+    ui.set_zoom_h_fraction(zoom_h_fraction(roll_ticks_per_pixel(ui), max));
+}
+
 /// 写时间轴横向缩放（整数 tick / 逻辑像素）—— 唯一的写点。
 pub fn set_roll_ticks_per_pixel(ui: &MainWindow, ticks_per_pixel: u64) -> bool {
     let clamped = crate::bridge::clamp_ticks_per_pixel(ticks_per_pixel);
@@ -324,7 +346,7 @@ pub fn set_roll_ticks_per_pixel(ui: &MainWindow, ticks_per_pixel: u64) -> bool {
         return false;
     }
     ui.set_roll_ticks_per_pixel(value);
-    ui.set_zoom_h_fraction(zoom_h_fraction(clamped));
+    ui.set_zoom_h_fraction(zoom_h_fraction(clamped, zoom_h_max_ticks_per_pixel(ui)));
     true
 }
 
@@ -796,14 +818,30 @@ pub fn wire_zoom_controls(ui: &MainWindow, port: &Rc<UndoPort>) {
     });
     let weak = ui.as_weak();
     let zoom_h_pending: Rc<Cell<bool>> = Rc::new(Cell::new(false));
+    let zoom_h_pending_scroll: Rc<Cell<f32>> = Rc::new(Cell::new(0.0));
     let zoom_h_timer: Rc<RefCell<Option<slint::Timer>>> = Rc::new(RefCell::new(None));
     on_ui!(ui, on_zoom_h_slider, weak, port, move |fraction| {
         let ui = upgrade_ui!(weak);
         let max_tpp = zoom_horizontal_max_ticks_per_pixel(&ui, Some(port.as_ref()));
-        let target = zoom_h_ticks_per_pixel(fraction).min(max_tpp);
-        if !set_roll_ticks_per_pixel(&ui, target) {
+        let old_tpp = roll_ticks_per_pixel(&ui);
+        let target = zoom_h_ticks_per_pixel(fraction, max_tpp);
+        let changed = set_roll_ticks_per_pixel(&ui, target);
+        // 值域/拇指按实际落点刷新：拖到端点或舍入未变时拇指也不停在假位置。
+        refresh_zoom_h_domain(&ui, max_tpp);
+        if !changed {
             return;
         }
+        // T-FIX-2019795 F4：滑块与步进同走播放头锚定（单定义复用），
+        // 不再只保持像素偏移让播放头漂出屏幕。
+        let anchored_scroll = zoom_scroll_anchored_at_playhead(
+            playhead_tick(&ui),
+            ui.get_roll_scroll_x(),
+            old_tpp,
+            target,
+            zoom_anchor_viewport_px(&ui),
+        );
+        ui.set_roll_scroll_x(anchored_scroll);
+        zoom_h_pending_scroll.set(anchored_scroll);
         zoom_h_pending.set(true);
         if zoom_h_timer.borrow().is_some() {
             return;
@@ -812,6 +850,7 @@ pub fn wire_zoom_controls(ui: &MainWindow, port: &Rc<UndoPort>) {
         let w = weak.clone();
         let p = Rc::clone(&port);
         let pending = Rc::clone(&zoom_h_pending);
+        let pending_scroll = Rc::clone(&zoom_h_pending_scroll);
         let slot = Rc::clone(&zoom_h_timer);
         timer.start(
             slint::TimerMode::SingleShot,
@@ -821,7 +860,7 @@ pub fn wire_zoom_controls(ui: &MainWindow, port: &Rc<UndoPort>) {
                 if pending.replace(false)
                     && let Some(ui) = w.upgrade()
                 {
-                    reproject_with_scroll(&ui, &p, ui.get_roll_scroll_x());
+                    reproject_with_scroll(&ui, &p, pending_scroll.get());
                 }
             },
         );

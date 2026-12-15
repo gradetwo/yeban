@@ -1120,6 +1120,8 @@ impl Language {
     }
 
     /// 传给 `slint::select_bundled_translation` 的参数：八个目标语言各是
+    /// 其词表目录名，源语言 zh-CN 是 `""`（回到源语言）；首启从未选过
+    /// 词表时不调 select（见 `bundled_source_language_is_noop`）。
     #[must_use]
     pub const fn bundled_selector(self) -> &'static str {
         crate::l9!(self => ""; "en-US"; "fr-FR"; "es-ES"; "pt-BR"; "ja-JP"; "ko-KR"; "ru-RU"; "de-DE")

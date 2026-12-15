@@ -8614,9 +8614,27 @@ pub fn language_reselect_needed(
     current != target || bundled_selected != Some(target)
 }
 
+/// 目标是源语言（zh-CN）且从未选过词表时，界面本就处于源语言，
+/// 无需也不得调 `slint::select_bundled_translation("")`（纯函数，判据钉死）：
+/// 未编入 bundled translations 的构建形态下这次无意义调用恒失败，
+/// 首启默认中文会误报「界面语言切换失败（zh-CN）：There are no bundled
+/// translations…」假警告（T-FIX-2019798 F-08）。已选过目标语言再切回
+/// 中文不走此路，仍真调 `select("")` 回到源语言，真失败仍响亮。
+#[must_use]
+pub fn bundled_source_language_is_noop(
+    target: crate::cli::Language,
+    bundled_selected: Option<crate::cli::Language>,
+) -> bool {
+    target == crate::cli::Language::ZhCn && bundled_selected.is_none()
+}
+
 /// 选词表并记账；失败响亮打 stderr 并返回 `false`（默认不能静默：
 /// 此前失败整段跳过，勾选/界面/已存选择三方不一致且无任何提示）。
 pub(super) fn select_bundled_language(lang: crate::cli::Language) -> bool {
+    if bundled_source_language_is_noop(lang, bundled_selected_language()) {
+        BUNDLED_SELECTED.store(lang.index() as u8, std::sync::atomic::Ordering::Relaxed);
+        return true;
+    }
     match slint::select_bundled_translation(lang.bundled_selector()) {
         Ok(()) => {
             BUNDLED_SELECTED.store(lang.index() as u8, std::sync::atomic::Ordering::Relaxed);

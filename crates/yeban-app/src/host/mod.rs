@@ -1100,6 +1100,15 @@ pub fn apply_view_domains(
     scroll_x: f32,
     domains: ProjectionDirtyDomains,
 ) {
+    // T-FIX-2019795 F1/F2：滑块值域随内容跨度/窗宽刷新（适配档为 0%），
+    // 工程载入、内容增删、窗宽变化后拇指与百分比仍与实际缩放一致。
+    refresh_zoom_h_domain(
+        ui,
+        crate::bridge::fit_ticks_per_pixel_for_span(
+            view.content_end_tick(),
+            slint::ComponentHandle::window(ui).size().width,
+        ),
+    );
     if domains.contains(ProjectionDirtyDomains::TRANSPORT) {
         // T-FIX-2016749：标题口径见 `window_title_for_projection`——已有落点
         // 时取文件 stem，否则另存为/打开后下一次投影就把标题刷回工程标题。
@@ -2453,6 +2462,7 @@ pub use exports_library::wire_vst3_catalog;
 pub use exports_library::zoom_fit_track_height_percent;
 pub use exports_library::zoom_h_fraction;
 pub use exports_library::zoom_h_ticks_per_pixel;
+pub use exports_library::zoom_scroll_anchored_at_playhead;
 pub use exports_library::zoom_v_fraction;
 pub use exports_library::zoom_v_percent;
 #[allow(unused_imports)]
@@ -2499,6 +2509,7 @@ pub use roll_editing::arr_snap_ticks_from_ui;
 pub use roll_editing::automation_clipboard_has_content;
 pub use roll_editing::build_main_window;
 pub use roll_editing::build_main_window_with_console_tab;
+pub use roll_editing::bundled_source_language_is_noop;
 pub use roll_editing::cancel_clip_drag;
 pub use roll_editing::cancel_clip_fade_drag;
 pub use roll_editing::cancel_clip_trim;

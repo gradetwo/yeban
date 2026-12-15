@@ -9655,18 +9655,33 @@ pub fn zoom_fit_track_height_percent(action: Action) -> Option<u32> {
 }
 
 /// 横向缩放滑块的位置（`0.0..=1.0`）⇄ `ticks_per_pixel`（纯函数，双向）。
+///
+/// T-FIX-2019795 F1/F2：值域映射到 `[适配档, 最大放大]`——`0.0` 是当前工程的
+/// 全曲适配档（动态上限 `max_ticks_per_pixel`），`1.0` 是最大放大
+/// （`MIN_TICKS_PER_PIXEL`，显示 100%）。百分比随放大单调增大，全程无死区；
+/// 旧口径 `ln(tpp)/ln(960)` 把最大放大报成 0%、适配档报成约 54%，且滑块
+/// 超过适配点的一段拖动被夹紧成死区。
 #[must_use]
-pub fn zoom_h_fraction(ticks_per_pixel: u64) -> f32 {
-    let tpp = crate::bridge::clamp_ticks_per_pixel(ticks_per_pixel) as f32;
-    tpp.ln() / (crate::bridge::MAX_TICKS_PER_PIXEL as f32).ln()
+pub fn zoom_h_fraction(ticks_per_pixel: u64, max_ticks_per_pixel: u64) -> f32 {
+    let max = crate::bridge::clamp_ticks_per_pixel(max_ticks_per_pixel);
+    if max <= crate::bridge::MIN_TICKS_PER_PIXEL {
+        return 1.0;
+    }
+    let tpp = crate::bridge::clamp_ticks_per_pixel(ticks_per_pixel).min(max) as f32;
+    ((max as f32).ln() - tpp.ln()) / (max as f32).ln()
 }
 
-/// 反向：滑块位置 ⇒ `ticks_per_pixel`（纯函数；越界 fraction 先夹到 `[0, 1]`）。
+/// 反向：滑块位置 ⇒ `ticks_per_pixel`（纯函数；越界 fraction 先夹到 `[0, 1]`，
+/// 结果夹到 `[MIN_TICKS_PER_PIXEL, max_ticks_per_pixel]`，与 [`zoom_h_fraction`] 互逆）。
 #[must_use]
-pub fn zoom_h_ticks_per_pixel(fraction: f32) -> u64 {
+pub fn zoom_h_ticks_per_pixel(fraction: f32, max_ticks_per_pixel: u64) -> u64 {
+    let max = crate::bridge::clamp_ticks_per_pixel(max_ticks_per_pixel);
+    if max <= crate::bridge::MIN_TICKS_PER_PIXEL {
+        return crate::bridge::MIN_TICKS_PER_PIXEL;
+    }
     let fraction = fraction.clamp(0.0, 1.0);
-    let tpp = (crate::bridge::MAX_TICKS_PER_PIXEL as f32).powf(fraction);
-    crate::bridge::clamp_ticks_per_pixel(tpp.round() as u64)
+    let tpp = (max as f32).powf(1.0 - fraction);
+    crate::bridge::clamp_ticks_per_pixel(tpp.round() as u64).min(max)
 }
 
 /// 纵向缩放滑块的位置（`0.0..=1.0`）⇄ 行高百分比（纯函数，双向）。
@@ -9717,9 +9732,20 @@ pub(super) fn zoom_horizontal_max_ticks_per_pixel(ui: &MainWindow, port: Option<
     crate::bridge::fit_ticks_per_pixel_for_span(span, viewport_px)
 }
 
+/// 横向缩放锚点用的视口宽（时间轴实测宽优先，窗宽兜底）——步进与滑块共用单定义。
+#[must_use]
+pub(super) fn zoom_anchor_viewport_px(ui: &MainWindow) -> f32 {
+    let reported = ui.get_arrangement_timeline_px();
+    if reported > 0.0 {
+        reported
+    } else {
+        slint::ComponentHandle::window(ui).size().width as f32
+    }
+}
+
 /// 横向缩放后要保持的滚动偏移：以**播放头**为锚点，缩放前后播放头停在屏幕上同一位置；
 #[must_use]
-pub(super) fn zoom_scroll_anchored_at_playhead(
+pub fn zoom_scroll_anchored_at_playhead(
     playhead_tick: u64,
     old_scroll_x: f32,
     old_ticks_per_pixel: u64,
@@ -9812,23 +9838,24 @@ pub(super) fn zoom_horizontal_step(
     let _input_latency = crate::ui_latency::InputResponseGuard::start("zoom-horizontal");
     let current_tpp = roll_ticks_per_pixel(ui);
     let max_tpp = zoom_horizontal_max_ticks_per_pixel(ui, port);
+    refresh_zoom_h_domain(ui, max_tpp);
     let target_clamped = crate::bridge::stepped_ticks_per_pixel(current_tpp, zoom_in, max_tpp);
     if target_clamped == current_tpp {
-        if !zoom_in {
-            report_notice(ui, "横向已缩到全曲总览档位，再缩小无效", false);
-        }
+        // T-FIX-2019795 F3：极值反馈对称——放大到顶与缩小到适配档都响亮提示，
+        // 不再一端静默。文案走 i18n（八词表登记），不硬编码中文。
+        let msgid = if zoom_in {
+            "横向已放到最大档位，再放大无效"
+        } else {
+            "横向已缩到全曲总览档位，再缩小无效"
+        };
+        report_notice(ui, &crate::i18n::tr(msgid), false);
         return true;
     }
     if !set_roll_ticks_per_pixel(ui, target_clamped) {
         return false;
     }
     let window_px = slint::ComponentHandle::window(ui).size().width as f32;
-    let reported_viewport = ui.get_arrangement_timeline_px();
-    let anchor_viewport_px = if reported_viewport > 0.0 {
-        reported_viewport
-    } else {
-        window_px
-    };
+    let anchor_viewport_px = zoom_anchor_viewport_px(ui);
     let projected_next = port
         .and_then(|p| p.with_project(|project| project_with_view_state(project, ui).ok()))
         .flatten();

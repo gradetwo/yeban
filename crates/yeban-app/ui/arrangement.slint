@@ -260,7 +260,7 @@ export component ArrangementViewport inherits Rectangle {
     callback arrangement-wheel(length, length, bool, bool, length, length, length);
     callback zoom-h-step(bool);
     callback zoom-v-step(bool);
-    in property <float> zoom-h-fraction: 0.495;
+    in property <float> zoom-h-fraction: 0.505;
     in property <float> zoom-v-fraction: 0.231;
     callback zoom-h-slider(float);
     callback zoom-v-slider(float);
@@ -1098,6 +1098,29 @@ export component ArrangementViewport inherits Rectangle {
                                             background: Tokens.skin-text-strong;
                                             border-radius: 2px;
                                         }
+                                        // T-FIX-2019795 F5：键盘通道——Tab 可达，方向键/Home/End
+                                        // 与指针、accessible 动作走同一 zoom-h 路径。
+                                        hz-slider-focus := FocusScope {
+                                            width: parent.width;
+                                            height: parent.height;
+                                            key-pressed(event) => {
+                                                if (event.text == Key.RightArrow || event.text == Key.UpArrow) {
+                                                    root.zoom-h-step(true);
+                                                    accept
+                                                } else if (event.text == Key.LeftArrow || event.text == Key.DownArrow) {
+                                                    root.zoom-h-step(false);
+                                                    accept
+                                                } else if (event.text == Key.Home) {
+                                                    root.zoom-h-slider(0.0);
+                                                    accept
+                                                } else if (event.text == Key.End) {
+                                                    root.zoom-h-slider(1.0);
+                                                    accept
+                                                } else {
+                                                    reject
+                                                }
+                                            }
+                                        }
                                         hz-slider-touch := TouchArea {
                                             width: parent.width;
                                             height: parent.height;
@@ -1110,7 +1133,17 @@ export component ArrangementViewport inherits Rectangle {
                                             accessible-value: "" + Math.round(root.zoom-h-fraction * 100) + "%";
                                             accessible-action-increment => { root.zoom-h-step(true); }
                                             accessible-action-decrement => { root.zoom-h-step(false); }
+                                            // T-FIX-2019795 F5：set_value（百分比）走滑块同一路径，
+                                            // 此前未声明，实机 set_value 被忽略。
+                                            accessible-action-set-value(v) => {
+                                                if v.is-float() {
+                                                    root.zoom-h-slider(max(0.0, min(1.0, v.to-float() / 100)));
+                                                }
+                                            }
                                             pointer-event(event) => {
+                                                if event.kind == PointerEventKind.down {
+                                                    hz-slider-focus.focus();
+                                                }
                                                 if event.kind == PointerEventKind.down
                                                     || (event.kind == PointerEventKind.move && self.pressed) {
                                                     root.zoom-h-slider(max(0.0, min(1.0, (self.mouse-x - 4px) / 36px)));

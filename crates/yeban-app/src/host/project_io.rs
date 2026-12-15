@@ -4329,6 +4329,13 @@ pub fn poll_startup_demo_scan_for_test(ui: &MainWindow) -> bool {
     apply_pending_demo_scan(ui)
 }
 
+/// 模板扫描警告的 `--log-file` 行（纯函数，判据钉死）：含状态条同文
+/// message 与首条诊断，单行落盘便于回传日志里 grep 点名。
+#[must_use]
+pub(super) fn template_scan_warning_log_line(message: &str, first_warning: &str) -> String {
+    format!("[yeban-app] 模板扫描警告：{message}；首条 {first_warning}")
+}
+
 /// 把后台模板扫描结果搬进界面（生产由 100 ms 心跳调用，判据手动排空）。
 pub(super) fn apply_pending_template_scan(ui: &MainWindow) -> bool {
     let scanned = TEMPLATE_SCAN_CTX.with(|slot| {
@@ -4364,6 +4371,10 @@ pub(super) fn apply_pending_template_scan(ui: &MainWindow) -> bool {
             &module_error_fields("template-scan", &format!("{message}；首条 {first}")),
         );
         module_trace("startup-chooser", std::time::Instant::now(), &receipt);
+        // T-FIX-2019798 F-07：警告此前只在 UI/AX 可见，--log-file 里
+        // 0 条 warning，回传日志查不到模板根缺失。经既有 debug_out
+        // 通道同行落盘（不打控制台、不另造日志系统）；无警告不写。
+        crate::debug_out::append_to_log(&[template_scan_warning_log_line(&message, &first)]);
         ui.set_startup_scan_status(message.into());
         ui.set_startup_scan_warning(true);
     } else {
@@ -4388,6 +4399,28 @@ pub(super) fn apply_pending_template_scan(ui: &MainWindow) -> bool {
 #[must_use]
 pub fn poll_startup_template_scan_for_test(ui: &MainWindow) -> bool {
     apply_pending_template_scan(ui)
+}
+
+#[cfg(test)]
+mod template_scan_warning_log_tests {
+    use super::template_scan_warning_log_line;
+
+    /// T-FIX-2019798 F-07：--log-file 警告行必须单行且同时点名
+    /// 状态条 message 与首条诊断（模板根缺失场景回传日志可 grep）。
+    #[test]
+    fn warning_log_line_names_message_and_first_diagnostic() {
+        let line = template_scan_warning_log_line(
+            "模板扫描完成：0 条，1 处警告（原因见「工程模板 / 我的模板」列表上方）",
+            "模板根不存在 C:\\Program Files\\Yeban\\assets\\templates",
+        );
+        assert!(!line.contains('\n'), "警告行必须单行: {line}");
+        assert!(line.contains("模板扫描警告"), "须可 grep 点名: {line}");
+        assert!(
+            line.contains("0 条，1 处警告"),
+            "须含状态条 message: {line}"
+        );
+        assert!(line.contains("模板根不存在"), "须含首条诊断: {line}");
+    }
 }
 
 #[cfg(test)]

@@ -383,6 +383,33 @@ mod backend_errors_notice_tests {
             Language::EnUs
         ));
     }
+
+    #[test]
+    fn source_language_first_apply_skips_bundled_select() {
+        // T-FIX-2019798 F-08：首启默认中文从未选过词表，界面本就是源语言，
+        // 不得调 select_bundled_translation("")——未编入词表的构建形态下
+        // 它恒失败并误报假警告。
+        assert!(bundled_source_language_is_noop(Language::ZhCn, None));
+        // 已选过目标语言再切回中文：必须真调 select("") 回到源语言。
+        assert!(!bundled_source_language_is_noop(
+            Language::ZhCn,
+            Some(Language::EnUs)
+        ));
+        // 已记账源语言：走 apply_language 早返回，不经此短路。
+        assert!(!bundled_source_language_is_noop(
+            Language::ZhCn,
+            Some(Language::ZhCn)
+        ));
+        // 切任何目标语言都必须真选词表，真失败仍响亮。
+        for lang in Language::ALL {
+            if lang != Language::ZhCn {
+                assert!(
+                    !bundled_source_language_is_noop(lang, None),
+                    "{lang:?} 首选不得短路"
+                );
+            }
+        }
+    }
 }
 
 #[cfg(test)]

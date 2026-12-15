@@ -1238,7 +1238,9 @@ export component MainWindow inherits Window {
     in-out property <bool> velocity-drag-active: false;
     in-out property <int> velocity-drag-origin: 0;
     in-out property <string> window-title: @tr("夜半 Yeban");
-    in-out property <float> zoom-h-fraction: 0.495;
+    // T-FIX-2019795：0 = 全曲适配档，1 = 最大放大（100%）；上限由宿主按内容刷新。
+    in-out property <float> zoom-h-fraction: 0.505;
+    in-out property <int> zoom-h-max-ticks-per-pixel: 960;
     in-out property <float> zoom-v-fraction: 0.231;
 
     in-out property <bool> help-manual-open: false;

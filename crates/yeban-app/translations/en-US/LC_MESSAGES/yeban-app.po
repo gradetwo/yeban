@@ -6577,6 +6577,12 @@ msgstr "Once a port is selected, playback sends Start/Clock/Stop clock-host mess
 msgid "后台 VST3 乐器装载线程内部失败（panic 已被拦下并转为本错误）"
 msgstr "后台 VST3 乐器装载线程内部失败（panic 已被拦下并转为本错误）"
 
+msgid "横向已放到最大档位，再放大无效"
+msgstr "Already zoomed in as far as it goes horizontally; zooming in further has no effect"
+
+msgid "横向已缩到全曲总览档位，再缩小无效"
+msgstr "Already zoomed out to the whole-song overview horizontally; zooming out further has no effect"
+
 msgid "为这条轨装入通道 EQ（六段）"
 msgstr "为这条轨装入通道 EQ（六段）"
 

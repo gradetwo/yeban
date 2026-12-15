@@ -14,7 +14,7 @@
   \item[原地并轨（bounce）] 将已渲染好的音频片段放置到目标音频轨，并在同一批可撤销操作里自动静音源轨道。
   \item[主总线（master bus）] 所有轨道汇总输出的特殊轨；分轨导出时不出文件，但会在跳过清单里点名。
   \item[片段（clip）] 时间轴上的一段 MIDI 音符或音频。
-  \item[节（section）] 编曲结构的一段；模型为 \texttt{SectionV3}。
+  \item[节（section）] 编曲结构的一段，正文也称「段落」（段落标记/段落卡）；模型为 \texttt{SectionV3}。
   \item[场景（scene）] 一组可一键激发的片段组合；模型为 \texttt{SceneV3}。
   \item[录制片段（take）] 一次录制产出的片段版本；模型为 \texttt{TakeGroup} / \texttt{TakeSegment}。
   \item[comp 激活区间（CompRegion）] 摆放内一段改播另一条候选 take 的 tick 区间（\texttt{comp\_regions}）；模型与渲染存在，但 GUI/MCP/CLI/TUI 均无编辑入口，录音落地只原样保留。comp 激活区间 CompRegion。
