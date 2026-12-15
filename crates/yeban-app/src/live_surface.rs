@@ -196,6 +196,11 @@ struct LiveAdminSurface {
     engine_quanta: u64,
     save_epoch: u64,
     report: Option<AdminReport>,
+    /// 最近一次重抓得到的控件节点数（`switch_main_view` 回执的 `treeNodes` 口径）。
+    ///
+    /// 切主视图**不再**顺手全树重抓（`apply_main_view` 一测 1487 ms / max 5206 ms，全耗在
+    /// 这次抓取上），因此这里缓存上一次抓取的节点数；`ui/tree` 等真正需要树的路径照旧重抓并更新它。
+    tree_nodes: usize,
     /// `[UI-A11Y-002]` 的 IME 状态机 —— **唯一**的一份（观测与按键预览共用它）。
     input: Rc<RefCell<InputContext>>,
     /// **唯一可变权威**的宿主句柄（`ROAD-M4-008` 选项 (a)）。
@@ -308,11 +313,13 @@ fn arrangement_view_of(view: &str) -> Option<bool> {
 impl LiveAdminSurface {
     /// 重抓运行时控件树（几何 / 可见性变了之后必须做，否则 `ui/tree` 还是旧的）。
     fn refresh_tree(&mut self) -> Result<usize, LiveWiringError> {
-        Ok(self
+        let nodes = self
             .inner
             .port_mut()
             .refresh_tree(Some(&self.registry))?
-            .len())
+            .len();
+        self.tree_nodes = nodes;
+        Ok(nodes)
     }
 
     /// 引擎重建（`ui/reload_engine`、`start_engine` 与 `apply_project` 共用同一条路径）。
@@ -473,7 +480,9 @@ impl LiveAdminSurface {
             });
         };
         self.window.set_arrangement_view(arrangement);
-        let nodes = self.refresh_tree().map_err(wiring_rejected)?;
+        // 切视图只改一个视图位，**不**重抓 83k 节点的控件树：那是 p50 1487 ms 的全部来源。
+        // `treeNodes` 沿用最近一次抓取的计数；需要新树请显式调 `ui/tree`。
+        let nodes = self.tree_nodes;
         let read_back = self.window.get_arrangement_view();
         self.report = Some(AdminReport::new(
             "switch_main_view",
@@ -485,6 +494,8 @@ impl LiveAdminSurface {
                     ReportValue::Int(i64::from(self.window.get_console_tab())),
                 ),
                 ("treeNodes", ReportValue::Uint(nodes as u64)),
+                // 明写口径变更：这一项现在是"上次抓取的节点数"，不再代表切换后的实时树。
+                ("treeNodesStale", ReportValue::Bool(true)),
             ],
         ));
         Ok(())
@@ -1539,6 +1550,7 @@ pub fn build_live_ui_with(
         engine_quanta: options.engine_quanta,
         save_epoch: 0,
         report: None,
+        tree_nodes: 0,
         input,
         #[cfg(feature = "in-process-mcp")]
         authority: None,
