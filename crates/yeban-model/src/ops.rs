@@ -829,6 +829,15 @@ pub enum Op {
         /// 修改后的映射列表（逐项过 [`MacroMapping::validate`]）。
         new_mappings: Vec<crate::project::MacroMapping>,
     },
+    /// 整体替换音轨的宏参数列表（预设应用/撤销时使用，保证新建音轨也能落入预设宏）。
+    SetTrackMacros {
+        /// 目标音轨。
+        track_id: EntityId,
+        /// 修改前的宏列表（必须与文档现值逐项相等）。
+        old_macros: Vec<crate::project::MacroParameter>,
+        /// 修改后的宏列表（逐项校验值范围与映射目标）。
+        new_macros: Vec<crate::project::MacroParameter>,
+    },
     /// 新增或更新一个自动化点。
     SetAutomationPoint {
         /// 自动化泳道目标。
@@ -1240,6 +1249,7 @@ impl Op {
             Self::SetTrackPolarity { .. } => "SetTrackPolarity",
             Self::SetMacro { .. } => "SetMacro",
             Self::SetMacroMappings { .. } => "SetMacroMappings",
+            Self::SetTrackMacros { .. } => "SetTrackMacros",
             Self::SetAutomationPoint { .. } => "SetAutomationPoint",
             Self::RemoveAutomationPoint { .. } => "RemoveAutomationPoint",
             Self::SetAutomationLane { .. } => "SetAutomationLane",
@@ -2579,6 +2589,21 @@ impl Op {
                 }
                 Ok(())
             }
+            Self::SetTrackMacros {
+                track_id,
+                old_macros,
+                new_macros,
+            } => {
+                let track = doc.track(track_id)?;
+                self.reject_if(track.macros != *old_macros)?;
+                for mp in new_macros {
+                    mp.validate()?;
+                    for mapping in &mp.mappings {
+                        mapping.target.validate_against(doc)?;
+                    }
+                }
+                Ok(())
+            }
             Self::SetAutomationPoint {
                 target,
                 point_id,
@@ -2783,6 +2808,7 @@ impl Op {
             | Self::SetTrackTune { track_id, .. }
             | Self::SetMacro { track_id, .. }
             | Self::SetMacroMappings { track_id, .. }
+            | Self::SetTrackMacros { track_id, .. }
             | Self::RemoveTrack { track_id, .. } => reject_if_frozen(doc, *track_id, self.name()),
             Self::MoveClipPlacementToTrack {
                 from_track,
@@ -3663,6 +3689,15 @@ impl Op {
                 old_mappings: new_mappings.clone(),
                 new_mappings: old_mappings.clone(),
             },
+            Self::SetTrackMacros {
+                track_id,
+                old_macros,
+                new_macros,
+            } => Self::SetTrackMacros {
+                track_id: *track_id,
+                old_macros: new_macros.clone(),
+                new_macros: old_macros.clone(),
+            },
             Self::SetAutomationPoint {
                 target,
                 point_id,
@@ -4518,6 +4553,15 @@ impl Op {
                 if let Some(macro_parameter) = track.macros.get_mut(*macro_index) {
                     macro_parameter.mappings = new_mappings.clone();
                 }
+                Ok(())
+            }
+            Self::SetTrackMacros {
+                track_id,
+                new_macros,
+                ..
+            } => {
+                let track = doc.track_mut(track_id)?;
+                track.macros = new_macros.clone();
                 Ok(())
             }
             Self::SetAutomationPoint {

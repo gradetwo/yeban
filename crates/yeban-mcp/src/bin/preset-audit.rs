@@ -23,6 +23,7 @@ struct CliArgs {
     presets: Vec<String>,
     all: bool,
     internal_only: bool,
+    macros_sweep: bool,
     jobs: usize,
     out_dir: Option<PathBuf>,
 }
@@ -33,6 +34,7 @@ fn parse_args() -> Result<CliArgs, String> {
         presets: Vec::new(),
         all: false,
         internal_only: false,
+        macros_sweep: false,
         jobs: default_jobs,
         out_dir: None,
     };
@@ -41,6 +43,7 @@ fn parse_args() -> Result<CliArgs, String> {
         match arg.as_str() {
             "--all" => args.all = true,
             "--internal" => args.internal_only = true,
+            "--macros" => args.macros_sweep = true,
             "--presets" => {
                 let raw = it
                     .next()
@@ -68,7 +71,7 @@ fn parse_args() -> Result<CliArgs, String> {
             }
             "-h" | "--help" => {
                 println!(
-                    "Usage: preset-audit [--all | --internal | --presets id1,id2] [--jobs N] [--out-dir DIR]"
+                    "Usage: preset-audit [--all | --internal | --presets id1,id2] [--macros] [--jobs N] [--out-dir DIR]"
                 );
                 std::process::exit(0);
             }
@@ -425,6 +428,7 @@ fn audit_one_preset(
     req_id: &mut u64,
     work_dir: &std::path::Path,
     keep_wavs: bool,
+    macros_sweep: bool,
     preset: &Preset,
 ) -> AuditRow {
     let fname = sanitize_filename(&preset.id);
@@ -571,11 +575,11 @@ fn audit_one_preset(
         }),
     );
     *req_id += 1;
-    let _ = call_tool(dispatcher, auth, *req_id, "yeban_close_project", json!({}));
-    *req_id += 1;
-    let _ = std::fs::remove_file(&proj_path);
 
     if let Err(e) = render_res {
+        let _ = call_tool(dispatcher, auth, *req_id, "yeban_close_project", json!({}));
+        *req_id += 1;
+        let _ = std::fs::remove_file(&proj_path);
         return AuditRow {
             line: format!("| `{}` | FAIL (render: {e}) |", preset.id),
             failed: true,
@@ -586,6 +590,71 @@ fn audit_one_preset(
     if !keep_wavs {
         let _ = std::fs::remove_file(&wav_path);
     }
+
+    // Optional macro sweep: test all macros at 0.5 and 1.0 before closing the project.
+    let mut macro_extra = String::new();
+    let mut macro_failed = false;
+    if macros_sweep && !preset.macros.is_empty() {
+        for (tag, val) in [("m0.5", 0.5_f64), ("m1.0", 1.0_f64)] {
+            for idx in 0..preset.macros.len() {
+                let set_res = call_tool(
+                    dispatcher,
+                    auth,
+                    *req_id,
+                    "yeban_set_macro",
+                    json!({
+                        "trackName": "Audition",
+                        "macroIndex": idx,
+                        "value": val,
+                        "autoMerge": true,
+                    }),
+                );
+                *req_id += 1;
+                if let Err(e) = set_res {
+                    macro_failed = true;
+                    macro_extra.push_str(&format!(" {tag}:ERR({e})"));
+                    break;
+                }
+            }
+            let sweep_wav = work_dir.join(format!("{fname}_{tag}.wav"));
+            let r = call_tool(
+                dispatcher,
+                auth,
+                *req_id,
+                "yeban_render_master",
+                json!({
+                    "path": sweep_wav.to_string_lossy(),
+                    "format": "wav",
+                    "sampleRate": 48000,
+                }),
+            );
+            *req_id += 1;
+            if r.is_ok() {
+                if let Some(sm) = measure_wav_stereo(&sweep_wav) {
+                    let s_clip = sm.clips > 0;
+                    let s_silent = sm.rms_db < -65.0;
+                    if s_clip || s_silent {
+                        macro_failed = true;
+                    }
+                    macro_extra.push_str(&format!(" {tag}:pk={:.1}/clip={}", sm.peak_db, sm.clips));
+                } else {
+                    macro_failed = true;
+                    macro_extra.push_str(&format!(" {tag}:UNREAD"));
+                }
+            } else {
+                macro_failed = true;
+                macro_extra.push_str(&format!(" {tag}:RFAIL"));
+            }
+            if !keep_wavs {
+                let _ = std::fs::remove_file(&sweep_wav);
+            }
+        }
+    }
+
+    let _ = call_tool(dispatcher, auth, *req_id, "yeban_close_project", json!({}));
+    *req_id += 1;
+    let _ = std::fs::remove_file(&proj_path);
+
     match metrics {
         Some(m) => {
             let crest = m.peak_db - m.rms_db;
@@ -595,15 +664,25 @@ fn audit_one_preset(
                 "SILENT"
             } else if clipped {
                 "CLIP"
+            } else if macro_failed {
+                "MACRO_CLIP"
             } else {
                 "OK"
             };
             AuditRow {
                 line: format!(
-                    "| `{}` | {:>6.1} | {:>6.1} | {:>5.1} | {:>+5.1} | {:>5.2} | {:>4} | {} |",
-                    preset.id, m.rms_db, m.peak_db, crest, m.lr_diff_db, m.corr, m.clips, status
+                    "| `{}` | {:>6.1} | {:>6.1} | {:>5.1} | {:>+5.1} | {:>5.2} | {:>4} | {}{} |",
+                    preset.id,
+                    m.rms_db,
+                    m.peak_db,
+                    crest,
+                    m.lr_diff_db,
+                    m.corr,
+                    m.clips,
+                    status,
+                    macro_extra
                 ),
-                failed: silent || clipped,
+                failed: silent || clipped || macro_failed,
             }
         }
         None => AuditRow {
@@ -667,6 +746,7 @@ fn main() -> ExitCode {
             let results = &results;
             let targets = &targets;
             let work_dir = &work_dir;
+            let macros_sweep = args.macros_sweep;
             scope.spawn(move || {
                 let generated = BearerToken::generate();
                 let auth = format!("Bearer {}", generated.token.expose());
@@ -684,6 +764,7 @@ fn main() -> ExitCode {
                         &mut req_id,
                         work_dir,
                         keep_wavs,
+                        macros_sweep,
                         &targets[idx],
                     );
                     if let Ok(mut guard) = results.lock() {

@@ -411,6 +411,103 @@ impl ModalResonator {
             }
         }
     }
+
+    /// 块级自由衰减 + 激励处理（零分配、4 路模态展开 + 块末统一 flush_denormal，大幅提升缓存局部性与 SIMD 吞吐）。
+    pub fn process_block(&mut self, excitations: &[f32], out: &mut [f32]) {
+        let len = excitations.len().min(out.len());
+        if len == 0 {
+            return;
+        }
+        let n = self.active.min(MAX_MODES);
+        if n == 0 {
+            out[..len].fill(0.0);
+            return;
+        }
+        // Fast path: all excitations in this block are zero (99% of modal decay tail).
+        let all_zero_exc = excitations[..len].iter().all(|&e| e == 0.0);
+        if all_zero_exc {
+            if self.idle_silent {
+                out[..len].fill(0.0);
+                // Keep excitation_gain smoother converging consistently.
+                for _ in 0..len {
+                    self.excitation_gain +=
+                        (self.excitation_target - self.excitation_gain) * (1.0 / 64.0);
+                }
+                return;
+            }
+            for _ in 0..len {
+                self.excitation_gain +=
+                    (self.excitation_target - self.excitation_gain) * (1.0 / 64.0);
+            }
+            let a1s = &self.a1[..n];
+            let a2s = &self.a2[..n];
+            let v1s = &mut self.v1[..n];
+            let v2s = &mut self.v2[..n];
+            let ogs = &self.out_gain[..n];
+            let mut any_non_finite = false;
+            let n4 = n & !3;
+            for dst in &mut out[..len] {
+                let mut sum0 = 0.0_f32;
+                let mut sum1 = 0.0_f32;
+                let mut sum2 = 0.0_f32;
+                let mut sum3 = 0.0_f32;
+                let mut i = 0;
+                while i < n4 {
+                    let y0 = v1s[i];
+                    let y1 = v1s[i + 1];
+                    let y2 = v1s[i + 2];
+                    let y3 = v1s[i + 3];
+                    v1s[i] = -a1s[i] * y0 + v2s[i];
+                    v1s[i + 1] = -a1s[i + 1] * y1 + v2s[i + 1];
+                    v1s[i + 2] = -a1s[i + 2] * y2 + v2s[i + 2];
+                    v1s[i + 3] = -a1s[i + 3] * y3 + v2s[i + 3];
+                    v2s[i] = -a2s[i] * y0;
+                    v2s[i + 1] = -a2s[i + 1] * y1;
+                    v2s[i + 2] = -a2s[i + 2] * y2;
+                    v2s[i + 3] = -a2s[i + 3] * y3;
+                    sum0 += y0 * ogs[i];
+                    sum1 += y1 * ogs[i + 1];
+                    sum2 += y2 * ogs[i + 2];
+                    sum3 += y3 * ogs[i + 3];
+                    i += 4;
+                }
+                let mut sum = (sum0 + sum1) + (sum2 + sum3);
+                while i < n {
+                    let y = v1s[i];
+                    v1s[i] = -a1s[i] * y + v2s[i];
+                    v2s[i] = -a2s[i] * y;
+                    sum += y * ogs[i];
+                    i += 1;
+                }
+                if sum.is_finite() {
+                    *dst = sum;
+                } else {
+                    any_non_finite = true;
+                    *dst = 0.0;
+                }
+            }
+            // Flush denormals once per block instead of per sample.
+            let mut all_zero_state = true;
+            for i in 0..n {
+                let f1 = flush_denormal(self.v1[i]);
+                let f2 = flush_denormal(self.v2[i]);
+                self.v1[i] = f1;
+                self.v2[i] = f2;
+                if f1 != 0.0 || f2 != 0.0 {
+                    all_zero_state = false;
+                }
+            }
+            if any_non_finite {
+                self.sanitize_non_finite_states(n);
+            } else if all_zero_state {
+                self.idle_silent = true;
+            }
+            return;
+        }
+        for i in 0..len {
+            out[i] = self.process(excitations[i]);
+        }
+    }
 }
 
 /// 某一模态的只读读数（判据 / 诊断用）。
@@ -425,6 +522,18 @@ pub struct ModalModeReading {
 }
 
 /// 噪声 burst 激励（RipplerX / MechanOdd 的 noise source；第一期最简形）。
+/// 确定性 xorshift32 双极性白噪 `[-1, 1]`（供 `NoiseBurst` 与 `BowExciter` 共享）。
+#[inline]
+fn xorshift32_bipolar(state: &mut u32) -> f32 {
+    let mut x = *state;
+    x ^= x << 13;
+    x ^= x >> 17;
+    x ^= x << 5;
+    *state = x;
+    (x as f32 / (u32::MAX as f32)) * 2.0 - 1.0
+}
+
+/// 确定性噪声脉冲激励器（xorshift32 + 指数衰减包络）。
 #[derive(Debug, Clone)]
 pub struct NoiseBurst {
     state: u32,
@@ -513,13 +622,101 @@ impl MalletExciter {
     }
 }
 
-/// 两种激励（RipplerX / MechanOdd 的第一期最简集）。
+/// 连续弓弦/吹管激励器（Helmholtz 粘滑软饱和反馈 + 低通松香微噪 + 门控包络）。
+#[derive(Debug, Clone)]
+pub struct BowExciter {
+    seed: u32,
+    state: u32,
+    lp: f32,
+    env: f32,
+    gate_open: bool,
+    attack_coeff: f32,
+    release_coeff: f32,
+}
+
+impl BowExciter {
+    /// 构造默认连续弓弦激励器（25 ms 起音 / 35 ms 释放，确定性种子）。
+    #[must_use]
+    pub fn new(seed: u32, sample_rate: f32) -> Self {
+        let mut ex = Self {
+            seed: if seed == 0 { 0xA511_E9B3 } else { seed },
+            state: if seed == 0 { 0xA511_E9B3 } else { seed },
+            lp: 0.0,
+            env: 0.0,
+            gate_open: false,
+            attack_coeff: 0.001,
+            release_coeff: 0.001,
+        };
+        ex.configure(sample_rate);
+        ex
+    }
+
+    /// 按采样率更新起音/释放一阶平滑系数（仅配置/note-on 期调用）。
+    pub fn configure(&mut self, sample_rate: f32) {
+        let sr = if sample_rate.is_finite() && sample_rate >= 1_000.0 {
+            sample_rate
+        } else {
+            48_000.0
+        };
+        self.attack_coeff = 1.0 - libm::expf(-1.0 / (0.025 * sr));
+        self.release_coeff = 1.0 - libm::expf(-1.0 / (0.035 * sr));
+    }
+
+    /// 触发弓弦拉奏（开闸并重置确定性噪声相位）。
+    pub fn restart(&mut self, sample_rate: f32) {
+        self.configure(sample_rate);
+        self.state = self.seed;
+        self.lp = 0.0;
+        self.env = 0.0;
+        self.gate_open = true;
+    }
+
+    /// 松开弓弦（进入平滑释放阶段，让共振体自然余振）。
+    #[inline]
+    pub fn gate_off(&mut self) {
+        self.gate_open = false;
+    }
+
+    /// 逐样本生成连续激励（零分配、有限值保证）。
+    #[inline]
+    pub fn next_sample(&mut self, feedback: f32) -> f32 {
+        let target = if self.gate_open { 1.0 } else { 0.0 };
+        let coeff = if self.gate_open {
+            self.attack_coeff
+        } else {
+            self.release_coeff
+        };
+        self.env += (target - self.env) * coeff;
+        if self.env < 1e-6 && !self.gate_open {
+            self.env = 0.0;
+            return 0.0;
+        }
+        let white = xorshift32_bipolar(&mut self.state);
+        self.lp += (white - self.lp) * 0.18;
+
+        // Soft Helmholtz stick-slip feedback keeps the resonator modes self-sustaining
+        // without runaway blowup (strictly bounded by tanh-like rational saturator).
+        let fb = if feedback.is_finite() {
+            feedback.clamp(-1.0, 1.0)
+        } else {
+            0.0
+        };
+        let slip = 0.35 - fb * 2.2;
+        let stick = slip / (1.0 + slip * slip);
+        let drive = 0.035 * self.env * (0.35 * self.lp + 0.65 * stick);
+        if drive.is_finite() { drive } else { 0.0 }
+    }
+}
+
+/// 三种激励（瞬态噪声、槌击与连续弓弦/吹管）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ModalExcitation {
     /// 噪声 burst（确定种子）。
     NoiseBurst,
     /// mallet：短脉冲 + 一阶低通成形。
     Mallet,
+    /// 连续弓弦/吹管激励（按住持续拉奏，松键平滑余振）。
+    Bowed,
 }
 
 /// 双共振器模态声部（第二期，T-FIX-337）。
@@ -529,6 +726,7 @@ pub struct ModalVoice {
     resonator_b: ModalResonator,
     noise: NoiseBurst,
     mallet: MalletExciter,
+    bow: BowExciter,
     excitation: ModalExcitation,
     /// 已钳位的耦合强度（note-on 时从 params 取）。
     coupling: f32,
@@ -551,6 +749,7 @@ impl ModalVoice {
             ),
             noise: NoiseBurst::new(0x9E37_79B9, 512, 0.995),
             mallet: MalletExciter::new(64, 0.5),
+            bow: BowExciter::new(0xA511_E9B3, sample_rate),
             excitation,
             coupling: 0.0,
             last_a: 0.0,
@@ -566,6 +765,7 @@ impl ModalVoice {
             resonator_b: ModalResonator::idle(),
             noise: NoiseBurst::new(0x9E37_79B9, 512, 0.995),
             mallet: MalletExciter::new(64, 0.5),
+            bow: BowExciter::new(0xA511_E9B3, 48_000.0),
             excitation,
             coupling: 0.0,
             last_a: 0.0,
@@ -636,6 +836,15 @@ impl ModalVoice {
         match self.excitation {
             ModalExcitation::NoiseBurst => self.noise.restart(),
             ModalExcitation::Mallet => self.mallet.restart(),
+            ModalExcitation::Bowed => self.bow.restart(sample_rate),
+        }
+    }
+
+    /// 释放连续激励门控（对瞬态激励无操作；对 `Bowed` 进入平滑释放并自然余振）。
+    #[inline]
+    pub fn note_off(&mut self) {
+        if self.excitation == ModalExcitation::Bowed {
+            self.bow.gate_off();
         }
     }
 
@@ -645,6 +854,7 @@ impl ModalVoice {
         let source = match self.excitation {
             ModalExcitation::NoiseBurst => self.noise.next_sample(),
             ModalExcitation::Mallet => self.mallet.next_sample(),
+            ModalExcitation::Bowed => self.bow.next_sample(self.last_a),
         };
         let a = self.resonator.process(source);
         self.last_a = a;
@@ -657,6 +867,79 @@ impl ModalVoice {
             a + b
         };
         if out.is_finite() { out } else { 0.0 }
+    }
+
+    /// 块级累加输出到 `out`（零分配，瞬态激励走 64 帧块级快路径，返回本块最大绝对值供静音回收）。
+    pub fn process_block_add(&mut self, out: &mut [f32], gain: f32) -> f32 {
+        if out.is_empty() || gain == 0.0 || !gain.is_finite() {
+            return 0.0;
+        }
+        // Bowed excitation uses per-sample feedback (`last_a`), so delegate directly.
+        if self.excitation == ModalExcitation::Bowed {
+            let mut max_abs = 0.0_f32;
+            for dst in out.iter_mut() {
+                let s = self.process() * gain;
+                *dst += s;
+                let a = s.abs();
+                if a > max_abs {
+                    max_abs = a;
+                }
+            }
+            return max_abs;
+        }
+        let mut exc_buf = [0.0_f32; 64];
+        let mut a_buf = [0.0_f32; 64];
+        let mut b_buf = [0.0_f32; 64];
+        let mut max_abs = 0.0_f32;
+        for chunk in out.chunks_mut(64) {
+            let n = chunk.len();
+            match self.excitation {
+                ModalExcitation::NoiseBurst => {
+                    for slot in &mut exc_buf[..n] {
+                        *slot = self.noise.next_sample();
+                    }
+                }
+                ModalExcitation::Mallet => {
+                    for slot in &mut exc_buf[..n] {
+                        *slot = self.mallet.next_sample();
+                    }
+                }
+                ModalExcitation::Bowed => {
+                    unreachable!("Bowed returns early before transient chunk loop")
+                }
+            }
+            self.resonator.process_block(&exc_buf[..n], &mut a_buf[..n]);
+            if self.coupling == 0.0 {
+                self.last_a = a_buf[n - 1];
+                self.last_b = 0.0;
+                for i in 0..n {
+                    let s = a_buf[i] * gain;
+                    if s.is_finite() {
+                        chunk[i] += s;
+                        let a = s.abs();
+                        if a > max_abs {
+                            max_abs = a;
+                        }
+                    }
+                }
+            } else {
+                self.resonator_b
+                    .process_block(&exc_buf[..n], &mut b_buf[..n]);
+                self.last_a = a_buf[n - 1];
+                self.last_b = b_buf[n - 1];
+                for i in 0..n {
+                    let s = (a_buf[i] + b_buf[i]) * gain;
+                    if s.is_finite() {
+                        chunk[i] += s;
+                        let a = s.abs();
+                        if a > max_abs {
+                            max_abs = a;
+                        }
+                    }
+                }
+            }
+        }
+        max_abs
     }
 
     /// 最近一次 process 的两只共振器输出（只读诊断，⛔ 不用于逐样本控制）。
@@ -1045,6 +1328,81 @@ mod tests {
             r.active_modes() > 14,
             "应保留 (5,5) 之后的低频有效模态，实际仅 {}",
             r.active_modes()
+        );
+    }
+
+    #[test]
+    fn bowed_excitation_sustains_while_held_and_decays_after_note_off() {
+        let mut voice = ModalVoice::new(SR, ModalExcitation::Bowed);
+        let mut params = ModalParams::default();
+        params.damping = 0.025;
+        params.stiffness = 0.002;
+        voice.note_on(SR, ModalModel::String, 62, 108, &params);
+
+        // Hold for 0.6s: verify sustained energy in the latter half (0.3s..0.6s).
+        let mut early_rms = 0.0f64;
+        let mut late_rms = 0.0f64;
+        let hold_frames = (SR * 0.6) as usize;
+        let mid = hold_frames / 2;
+        for i in 0..hold_frames {
+            let s = voice.process();
+            assert!(s.is_finite(), "bowed output must stay finite at frame {i}");
+            if i < mid {
+                early_rms += f64::from(s) * f64::from(s);
+            } else {
+                late_rms += f64::from(s) * f64::from(s);
+            }
+        }
+        early_rms = (early_rms / mid as f64).sqrt();
+        late_rms = (late_rms / (hold_frames - mid) as f64).sqrt();
+        assert!(
+            late_rms > 1e-4,
+            "bowed voice should keep sustaining while held (early={early_rms}, late={late_rms})"
+        );
+
+        // Release and verify smooth decay toward silence.
+        voice.note_off();
+        let release_frames = (SR * 0.8) as usize;
+        let mut tail_rms = 0.0f64;
+        let tail_start = release_frames - (SR * 0.1) as usize;
+        for i in 0..release_frames {
+            let s = voice.process();
+            assert!(s.is_finite());
+            if i >= tail_start {
+                tail_rms += f64::from(s) * f64::from(s);
+            }
+        }
+        tail_rms = (tail_rms / (release_frames - tail_start) as f64).sqrt();
+        assert!(
+            tail_rms < late_rms * 0.25,
+            "bowed voice should decay after note_off (late={late_rms}, tail={tail_rms})"
+        );
+    }
+
+    #[test]
+    fn modal_process_block_matches_sample_by_sample_within_ulp() {
+        let params = ModalParams::default();
+        let mut v_scalar = ModalVoice::new(SR, ModalExcitation::Mallet);
+        let mut v_block = ModalVoice::new(SR, ModalExcitation::Mallet);
+        v_scalar.note_on(SR, ModalModel::String, 60, 110, &params);
+        v_block.note_on(SR, ModalModel::String, 60, 110, &params);
+
+        let n = 4096usize;
+        let mut out_scalar = vec![0.0_f32; n];
+        for s in &mut out_scalar {
+            *s = v_scalar.process() * 0.75;
+        }
+        let mut out_block = vec![0.0_f32; n];
+        v_block.process_block_add(&mut out_block, 0.75);
+
+        let max_err = out_scalar
+            .iter()
+            .zip(out_block.iter())
+            .map(|(a, b)| (a - b).abs())
+            .fold(0.0_f32, f32::max);
+        assert!(
+            max_err < 1e-5,
+            "block modal render should match scalar within 1e-5 (max_err={max_err})"
         );
     }
 }

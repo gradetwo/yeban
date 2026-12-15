@@ -176,13 +176,28 @@ fn mac_bins(
     let ir_im = &ir_im[..CONV_BINS];
     let hist_re = &hist_re[..CONV_BINS];
     let hist_im = &hist_im[..CONV_BINS];
-    for k in 0..CONV_BINS {
+    let n4 = CONV_BINS & !3;
+    let mut k = 0;
+    while k < n4 {
+        for j in 0..4 {
+            let idx = k + j;
+            let hr = ir_re[idx];
+            let hi = ir_im[idx];
+            let xr = hist_re[idx];
+            let xi = hist_im[idx];
+            acc_re[idx] += hr * xr - hi * xi;
+            acc_im[idx] += hr * xi + hi * xr;
+        }
+        k += 4;
+    }
+    while k < CONV_BINS {
         let hr = ir_re[k];
         let hi = ir_im[k];
         let xr = hist_re[k];
         let xi = hist_im[k];
         acc_re[k] += hr * xr - hi * xi;
         acc_im[k] += hr * xi + hi * xr;
+        k += 1;
     }
 }
 

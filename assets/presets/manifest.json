@@ -1255,8 +1255,8 @@
   "files": [
     {
       "path": "README.md",
-      "sha256": "461152120d4a0150413b39f41e7418d23c8e6691880da22de17d794d7f009c9b",
-      "size_bytes": 5592
+      "sha256": "f50e740304cff36b3d74887eb4f2f01dfc1b4209a991ad6102bee1cf88a0a280",
+      "size_bytes": 6952
     },
     {
       "path": "accordion-warm-room.json",
@@ -1690,7 +1690,7 @@
     },
     {
       "path": "modal-electric-guitar-crunch.json",
-      "sha256": "9abdefab43f4caf97c79d791d65b78e95050ff6ff7e0ddee54310eea2641588c",
+      "sha256": "15934250b9e84ddd4581793972abb3d8a4344b5bd1739d1f4b8e7f85bcb3a752",
       "size_bytes": 3540
     },
     {
@@ -1715,8 +1715,8 @@
     },
     {
       "path": "modal-guzheng-silk-pluck.json",
-      "sha256": "7502c0caeb614579a83030a757eb7d8fa18ccc6340244283dc1b1fbac970996f",
-      "size_bytes": 3601
+      "sha256": "0b5f8f3f7a7d7749ff6bffd7ef1dfe76b41ea491ffe04db672d02927258a958b",
+      "size_bytes": 3602
     },
     {
       "path": "modal-handpan-ambient-shell.json",
@@ -1930,8 +1930,8 @@
     },
     {
       "path": "synth-303-acid-squelch.json",
-      "sha256": "0b1d70f7950635e5b229c15e61eccdbf78ea5d04002b2a52948299e6dc35e00f",
-      "size_bytes": 4170
+      "sha256": "3ba447f5996b635bfd4aca5da3bb1568c7471deedf24a7e70e63ba3493341afe",
+      "size_bytes": 4245
     },
     {
       "path": "synth-80s-synthwave-lead.json",
@@ -2035,8 +2035,8 @@
     },
     {
       "path": "synth-erhu-bowed-lead.json",
-      "sha256": "c264ab0a2a1c58c97a1f2014413dc6f2f7d0c4d01281c5c0c41190a873e428d8",
-      "size_bytes": 4260
+      "sha256": "f0c3ef08d6e4f360354851df1c23df62342250c2a76d23819afd8c46aa54400b",
+      "size_bytes": 4335
     },
     {
       "path": "synth-ethereal-shimmer-pad.json",
@@ -2130,8 +2130,8 @@
     },
     {
       "path": "synth-minimoog-mono-lead.json",
-      "sha256": "9230ee7b702d23c59eae329d78398a518d84c54b75897fc64e711d46b675e737",
-      "size_bytes": 4294
+      "sha256": "e5a389ffb88d9b7fe199c1db44fd87881489a04825231fdf40b730d6eaf8ee72",
+      "size_bytes": 4369
     },
     {
       "path": "synth-modern-pluck-lead.json",
@@ -2190,8 +2190,8 @@
     },
     {
       "path": "synth-uk-drill-808-bass.json",
-      "sha256": "5cd36ae8eb8c19e102929390aa24c15bd47a0f7a6471b065364d0a47b754b76e",
-      "size_bytes": 3966
+      "sha256": "658029b36535dd4b48f1df487558fac7261971abae095ace2de5051c5acca25c",
+      "size_bytes": 4041
     },
     {
       "path": "synth-ukg-organ-bass.json",
