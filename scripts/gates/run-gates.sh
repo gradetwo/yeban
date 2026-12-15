@@ -79,6 +79,9 @@ gate_docs() {
   # 三方对齐矩阵（系统 / UI / MCP）：漏点名一个工具或方法、发明一个名字、汇总与逐行不符都变红。
   run "feature-alignment" python3 scripts/gates/check_feature_alignment.py
   run "docs" python3 scripts/gates/check_docs_links.py
+  # 索引覆盖（T-FIX-2019701 / 审计 R1722-2）：链接不断裂不等于登记齐全 ——
+  # docs/ 子目录与根级 md 未被 docs/README.md 链接登记即红。
+  run "docs-index" python3 scripts/gates/check_docs_index.py
   run "manual-code-refs" python3 scripts/gates/check_manual_code_refs.py
   run "build-version-identity" python3 scripts/gates/check_build_version_identity.py
   run "font-weights" python3 scripts/gates/check_font_weights.py
