@@ -6698,3 +6698,9 @@ msgstr "파일 끌어다 놓기 브리지 설치 실패: {}"
 
 msgid "[native-drop] 无法在事件循环首帧安装拖放桥接：{}"
 msgstr "[native-drop] 이벤트 루프 첫 프레임에서 끌어다 놓기 브리지를 설치할 수 없습니다: {}"
+
+msgid "[走带] 滚动跟随：Scroll in Play（播放头居中）"
+msgstr "[트랜스포트] 따라가기: Scroll in Play(재생 헤드 중앙)"
+
+msgid "[走带] 滚动跟随：经典 Catch（播放头贴左缘）"
+msgstr "[트랜스포트] 따라가기: 클래식 Catch(재생 헤드 왼쪽 끝)"

@@ -2584,7 +2584,7 @@ pub enum MeterPump {
 pub(super) const FOLLOW_SCROLL_EPSILON: f32 = 0.5;
 
 /// **播放跟进的决策**（纯函数，无副作用、无窗口）——`Some(新偏移)` = 这一跳要翻页。
-pub(super) fn follow_scroll(
+pub fn follow_scroll(
     playhead_px: f32,
     scroll_x: f32,
     viewport_px: f32,
@@ -2608,7 +2608,7 @@ pub(super) fn follow_scroll(
     None
 }
 
-pub(super) fn follow_scroll_centered(
+pub fn follow_scroll_centered(
     playhead_px: f32,
     scroll_x: f32,
     viewport_px: f32,
@@ -2636,17 +2636,17 @@ pub(super) fn follow_scroll_centered(
 
 /// 播放跟进的**状态机**（`ProductionLoop` 的字段）——把"这一跳该不该跟"从 `tick` 里
 #[derive(Debug, Clone, Copy)]
-pub(super) struct ArrangementFollow {
-    pub(super) engaged: bool,
-    pub(super) written: Option<f32>,
-    pub(super) was_playing: bool,
+pub struct ArrangementFollow {
+    pub engaged: bool,
+    pub written: Option<f32>,
+    pub was_playing: bool,
     /// T-FIX-157：`false` = 经典 Catch（[`follow_scroll`]，播放头贴左缘）；
-    pub(super) centered: bool,
+    pub centered: bool,
 }
 
 impl ArrangementFollow {
     /// 装配态：还没播过 ⇒ 未挂、没写过偏移；默认经典 Catch（左缘）。
-    pub(super) const fn new() -> Self {
+    pub const fn new() -> Self {
         Self {
             engaged: false,
             written: None,
@@ -2656,12 +2656,12 @@ impl ArrangementFollow {
     }
 
     /// 切换跟随模式（设置变化经宿主调用）。切换时**不**立刻改变偏移，
-    pub(super) fn set_centered(&mut self, centered: bool) {
+    pub fn set_centered(&mut self, centered: bool) {
         self.centered = centered;
     }
 
     /// 一跳的**决策**：返回"这一跳允许跟进吗"。
-    pub(super) fn observe(&mut self, is_playing: bool, current_scroll: f32) -> bool {
+    pub fn observe(&mut self, is_playing: bool, current_scroll: f32) -> bool {
         if is_playing && !self.was_playing {
             self.engaged = true;
             self.written = None;
@@ -2680,7 +2680,7 @@ impl ArrangementFollow {
     }
 
     /// 记下这一跳**自己**写下的偏移（`observe` 返回 `true` 且真的翻了页时调）。
-    pub(super) fn commit(&mut self, next: f32) {
+    pub fn commit(&mut self, next: f32) {
         self.written = Some(next);
     }
 }

@@ -6698,3 +6698,9 @@ msgstr "Échec de l'installation du pont de glisser-déposer de fichiers : {}"
 
 msgid "[native-drop] 无法在事件循环首帧安装拖放桥接：{}"
 msgstr "[native-drop] Impossible d'installer le pont de glisser-déposer à la première image de la boucle d'événements : {}"
+
+msgid "[走带] 滚动跟随：Scroll in Play（播放头居中）"
+msgstr "[Transport] Suivi : Scroll in Play (tête de lecture centrée)"
+
+msgid "[走带] 滚动跟随：经典 Catch（播放头贴左缘）"
+msgstr "[Transport] Suivi : Catch classique (tête de lecture au bord gauche)"

@@ -2259,6 +2259,7 @@ pub use tracks_mixer::wire_zoom_controls;
 #[allow(unused_imports)]
 use tracks_mixer::*;
 mod devices_transport;
+pub use devices_transport::ArrangementFollow;
 pub use devices_transport::CountInPrior;
 pub use devices_transport::DefaultProposal;
 pub use devices_transport::DrawerIntent;
@@ -2285,6 +2286,8 @@ pub use devices_transport::current_loop_plan;
 pub use devices_transport::default_project_file_name;
 pub use devices_transport::default_proposal_for;
 pub use devices_transport::finish_recording_before_exit;
+pub use devices_transport::follow_scroll;
+pub use devices_transport::follow_scroll_centered;
 pub use devices_transport::forget_saved_project;
 pub use devices_transport::head_command;
 pub use devices_transport::head_command_at_end;

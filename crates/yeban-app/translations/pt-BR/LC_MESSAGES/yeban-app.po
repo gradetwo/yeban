@@ -6698,3 +6698,9 @@ msgstr "Falha na instalação da ponte de arrastar e soltar arquivos: {}"
 
 msgid "[native-drop] 无法在事件循环首帧安装拖放桥接：{}"
 msgstr "[native-drop] Não foi possível instalar a ponte de arrastar e soltar no primeiro quadro do loop de eventos: {}"
+
+msgid "[走带] 滚动跟随：Scroll in Play（播放头居中）"
+msgstr "[Transporte] Acompanhamento: Scroll in Play (cursor centralizado)"
+
+msgid "[走带] 滚动跟随：经典 Catch（播放头贴左缘）"
+msgstr "[Transporte] Acompanhamento: Catch clássico (cursor na borda esquerda)"

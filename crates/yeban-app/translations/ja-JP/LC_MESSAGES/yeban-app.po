@@ -6698,3 +6698,9 @@ msgstr "ファイルドラッグ＆ドロップブリッジのインストール
 
 msgid "[native-drop] 无法在事件循环首帧安装拖放桥接：{}"
 msgstr "[native-drop] イベントループの最初のフレームでドラッグ＆ドロップブリッジをインストールできませんでした：{}"
+
+msgid "[走带] 滚动跟随：Scroll in Play（播放头居中）"
+msgstr "[トランスポート] 追従：Scroll in Play（再生ヘッド中央）"
+
+msgid "[走带] 滚动跟随：经典 Catch（播放头贴左缘）"
+msgstr "[トランスポート] 追従：クラシック Catch（再生ヘッド左端）"

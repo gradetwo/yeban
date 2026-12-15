@@ -6699,3 +6699,9 @@ msgstr "File drag-and-drop bridge installation failed: {}"
 
 msgid "[native-drop] 无法在事件循环首帧安装拖放桥接：{}"
 msgstr "[native-drop] Could not install the drag-and-drop bridge on the first event-loop frame: {}"
+
+msgid "[走带] 滚动跟随：Scroll in Play（播放头居中）"
+msgstr "[Transport] Follow: Scroll in Play (centred playhead)"
+
+msgid "[走带] 滚动跟随：经典 Catch（播放头贴左缘）"
+msgstr "[Transport] Follow: Classic Catch (playhead at left edge)"

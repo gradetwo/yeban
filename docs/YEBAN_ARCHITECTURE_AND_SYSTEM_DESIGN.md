@@ -253,6 +253,15 @@
 - **模式选择与持久化**：`scroll_in_play` 是设置项（`settings.rs` 的 `scroll_in_play` 字段，缺省 `false` = 经典 Catch，写入 `settings::save_scroll_in_play_async`），装配时 `host/tracks_mixer.rs` 恢复（`ui.set_scroll_in_play(stored.scroll_in_play)`）、每跳按开关选函数（`follow_scroll` / `follow_scroll_centered`）。切换命令 `transport-scroll-in-play` / `toggle-scroll-in-play` 在 `host/aether_help.rs` 的同名命令分支（切换 + 保存 + toast）。
 - **界面入口（与代码/手册一致）**：切换命令有两个界面调用者 —— 「走带」菜单的滚动跟随项（`ui/app.slint` 中标题随 `scroll-in-play` 显示当前模式的 `MenuItem`，`command-execute("toggle-scroll-in-play")`）与命令面板的「滚动跟随开关」条目（`ui/modals.slint` 命令表 `toggle-scroll-in-play`，`shortcut` 为空、无快捷键）；九语手册 ch03 已登记这两个开关位置。跟随只作用于编曲区，钢琴卷帘不跟随滚动；MCP / TUI 无此面。
 
+### 1.5 轨道高度：视图态布局与唯一夹紧点（ADR-0004 S1）
+
+轨道高度（track height）是**视图状态**，不是工程状态，依据 `ADR-0004` S1（Q1-C「视图那一半」+ Q4-A 第 2 层）：
+
+- **载体**：`TrackHeightLayout`（`crates/yeban-app/src/bridge.rs`）——全局百分比 `percent` + 每轨基准覆盖表 `per_track_px`（`BTreeMap`，以轨道 `EntityId` 的规范文本为键，不按列表下标寻址，增删轨不静默错配）。它只活在当前进程的视图态里，**不进工程文件、不进 settings**；重启应用后覆盖与百分比全部丢失，回到默认（基准 56px、百分比 100%，`DEFAULT_TRACK_HEIGHT_PX` / `DEFAULT_TRACK_HEIGHT_PERCENT`）。
+- **唯一夹紧点**：有效行高只在 `effective_track_height_px`（`bridge.rs`）算一次——`clamp(基准 × 百分比 / 100, 44, 320)`（`MIN_TRACK_HEIGHT_PX` / `MAX_TRACK_HEIGHT_PX`）；覆盖在前、百分比乘在后、夹紧在最后，GUI / TUI / UI-MCP 三面共用，不各算各的。
+- **写入纪律**：每轨覆盖的唯一 setter 是 `set_track_height_override`（`host/tracks_mixer.rs`）；基准设 `0` 即删该轨覆盖（`TrackHeightLayout::set_track_px`），行高永不算出 0。轨道头底边 6px 拖拽（`ui/arrangement.slint` 轨道头 `TouchArea` → `ui/app.slint` 的 `track-height-grab` / `-drag` / `-release` 回调 → `wire_track_height_drag`），`Escape` 经 `cancel_track_height_drag` 写回拖拽起点；「均分所有轨道高度」清全部覆盖并把百分比复位 100（`host/aether_help.rs` 的 `on_normalize_track_heights`），不是按当前均值拉齐。
+- **全局百分比入口**：纵向缩放滑块、`Alt+滚轮`、`Cmd/Ctrl+↑/↓` 三入口同走 `zoom_vertical_step`（`host/exports_library.rs`），每档 ±20 个百分点、夹 40%--300%。
+
 ---
 
 ## 2. 核心数据模型规范 (960 PPQ AST & BTreeMap 确定性状态)
