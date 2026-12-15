@@ -256,6 +256,21 @@ kein Snapshot, und es klingt nichts mit halber Kompensation. Meldet ein externes
 Effektgerät seine Latenz, wird sie ins Gerät geschrieben und die Kompensation zur
 Laufzeit neu berechnet.
 
+Der lane-weise Abgleich hat seinen eigenen Pool: Innerhalb einer Spur werden
+jede Lane-Gruppe und die Restquelle (Signal, das zu keiner Gruppe gehört)
+gruppenweise auf die Latenz der langsamsten Gruppe dieser Spur aufgefüllt; der
+Pool hat 64 Slots (\texttt{LANE\_PDC\_SLOTS}) und füllt höchstens 2048 Frames
+je Gruppe (\texttt{LANE\_PDC\_MAX\_FRAMES}). Die \texttt{LaneSplitSource} des
+Offline-Renderings teilt dieselbe Quelle wie die Echtzeit (ADR-0078 D5).
+Überschreitungen werden ebenso nur gezählt: Gruppen ohne freien Slot
+(einschließlich der Restquelle) bleiben unbewaffnet, und Auffüllung über 2048
+Frames wird geklemmt; die sechs Zähler für unbewaffnet/geklemmt der Knoten-,
+Kanten- und Lane-Pools lassen sich über die MCP-Engine-State-Werte prüfen
+(\texttt{pdcUnarmedNodes}, \texttt{lanePdcUnarmedGroups} usw.) und sind normal
+immer 0. Ein deklariertes \texttt{latency\_samples} an einem Gerät einer
+Lane-Kette wird vom Modell hart abgelehnt (\texttt{LaneChainDeviceLatency});
+für eine Lane-Kette zählt nur abgeleitete Latenz.
+
 \section{Sends, Busse und der Kontrollraum}
 
 \subsection{Sends und Aux-Returns}

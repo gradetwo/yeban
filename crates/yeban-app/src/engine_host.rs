@@ -458,6 +458,18 @@ pub struct PerformanceLedger {
     pub pdc_compensated_nodes: usize,
     /// ⭐ **stage 26**：**逐边**补偿里最大的一个补偿量（帧）。
     pub pdc_edge_compensation_max: u32,
+    /// 节点补偿池槽位用尽而未能武装的节点数（累计；正常恒为 0）。
+    pub pdc_unarmed_nodes: u64,
+    /// 节点补偿被延迟线容量钳掉的帧数（累计；正常恒为 0）。
+    pub pdc_clamped_frames: u64,
+    /// 逐边补偿池槽位用尽而未能武装的边数（累计；正常恒为 0）。
+    pub pdc_edge_unarmed_edges: u64,
+    /// 逐边补偿被延迟线容量钳掉的帧数（累计；正常恒为 0）。
+    pub pdc_edge_clamped_frames: u64,
+    /// 逐件（lane）PDC 池槽位用尽而未能武装的组数（含余量源；累计；正常恒为 0）。
+    pub lane_pdc_unarmed_groups: u64,
+    /// 逐件（lane）PDC 被单槽容量钳掉的补齐帧数（累计；正常恒为 0）。
+    pub lane_pdc_clamped_frames: u64,
     /// 这份读数从哪来（设备腿只能读镜像）。
     pub source: LedgerSource,
 }
@@ -3905,6 +3917,12 @@ impl EngineHost {
             pdc_chain_compensation_max,
             pdc_compensated_nodes,
             pdc_edge_compensation_max,
+            pdc_unarmed_nodes: stats.pdc_unarmed_nodes,
+            pdc_clamped_frames: stats.pdc_clamped_frames,
+            pdc_edge_unarmed_edges: stats.pdc_edge_unarmed_edges,
+            pdc_edge_clamped_frames: stats.pdc_edge_clamped_frames,
+            lane_pdc_unarmed_groups: stats.lane_pdc_unarmed_groups,
+            lane_pdc_clamped_frames: stats.lane_pdc_clamped_frames,
         })
     }
 

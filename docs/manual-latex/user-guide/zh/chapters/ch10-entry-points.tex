@@ -93,7 +93,7 @@ MIDI 学习的入口只有桌面 GUI 一处：「设置 $\to$ MIDI 输入...」�
 
 \textbf{开发者测量腿与 PDC 读数}：往返延迟的测量腿不进产品界面，只以示例程序存在——
 \texttt{cargo run -p yeban-engine --example measure_latency -- --loopback}（七个开关、六种退出码、
-一行 \texttt{BENCH} 机读输出）；其口径与红线见第~\ref{ch:troubleshooting}~章。内部延迟补偿经 MCP stage 29 暴露三个 camelCase 读数：\texttt{pdcChainCompensationMax}（下游求和式补偿的最大值）、\texttt{pdcCompensatedNodes}（补偿量大于 0 的节点数）、\texttt{pdcEdgeCompensationMax}（单边补偿的最大值），另有来源标记 \texttt{pdcSource}；引擎内部的对齐帧数 \texttt{pdc\_alignment\_frames} 不进 MCP JSON。
+一行 \texttt{BENCH} 机读输出）；其口径与红线见第~\ref{ch:troubleshooting}~章。内部延迟补偿经 MCP stage 29 暴露九个 camelCase 读数：\texttt{pdcChainCompensationMax}（下游求和式补偿的最大值）、\texttt{pdcCompensatedNodes}（补偿量大于 0 的节点数）、\texttt{pdcEdgeCompensationMax}（单边补偿的最大值），以及节点、逐边、逐件三池的未武装与钳制六个累计计数 \texttt{pdcUnarmedNodes}、\texttt{pdcClampedFrames}、\texttt{pdcEdgeUnarmedEdges}、\texttt{pdcEdgeClampedFrames}、\texttt{lanePdcUnarmedGroups}、\texttt{lanePdcClampedFrames}（正常恒为 0），另有来源标记 \texttt{pdcSource}；引擎内部的对齐帧数 \texttt{pdc\_alignment\_frames} 不进 MCP JSON。
 
 \subsection{版本、许可证与「关于」}
 

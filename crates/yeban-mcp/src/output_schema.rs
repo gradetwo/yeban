@@ -1974,6 +1974,34 @@ fn query_engine_state() -> Value {
                         "description": "引擎累计**真的生效**过的量化场景启动次数（宿主心跳注入；`null` = 这一代引擎拿不到该读数）。`yeban_launch_scene` 的 `queued:true` 之后用它确认到点生效。"
                     },
                     "sceneLaunchesAppliedSource": {"type": "string"},
+                    "pdcChainCompensationMax": {"type": ["integer", "null"]},
+                    "pdcCompensatedNodes": {"type": ["integer", "null"]},
+                    "pdcEdgeCompensationMax": {"type": ["integer", "null"]},
+                    "pdcUnarmedNodes": {
+                        "type": ["integer", "null"],
+                        "description": "节点补偿池槽位用尽而未能武装的节点数（累计，正常恒为 0；null = 宿主未注入）"
+                    },
+                    "pdcClampedFrames": {
+                        "type": ["integer", "null"],
+                        "description": "节点补偿被延迟线容量钳掉的帧数（累计，正常恒为 0）"
+                    },
+                    "pdcEdgeUnarmedEdges": {
+                        "type": ["integer", "null"],
+                        "description": "逐边补偿池槽位用尽而未能武装的边数（累计，正常恒为 0）"
+                    },
+                    "pdcEdgeClampedFrames": {
+                        "type": ["integer", "null"],
+                        "description": "逐边补偿被延迟线容量钳掉的帧数（累计，正常恒为 0）"
+                    },
+                    "lanePdcUnarmedGroups": {
+                        "type": ["integer", "null"],
+                        "description": "逐件（lane）PDC 池槽位用尽而未能武装的组数（含余量源；累计，正常恒为 0）"
+                    },
+                    "lanePdcClampedFrames": {
+                        "type": ["integer", "null"],
+                        "description": "逐件（lane）PDC 被单槽容量钳掉的补齐帧数（累计，正常恒为 0）"
+                    },
+                    "pdcSource": {"type": "string"},
                     "mirrorSampleRate": {"type": ["integer", "null"]},
                     "sampleRateMatchesMirror": {"type": ["boolean", "null"]},
                     "readingsRevision": {"type": "integer"}

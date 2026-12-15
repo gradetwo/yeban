@@ -257,6 +257,22 @@ el cálculo entero: no se construye la instantánea y nada suena con media
 compensación. Cuando un efecto externo informa su latencia, esa latencia se
 escribe en el dispositivo y la compensación se recalcula en tiempo de ejecución.
 
+La alineación por lane tiene su propio pool: dentro de una pista, cada grupo
+lane y la fuente residual (la señal que no pertenece a ningún grupo) se rellenan
+grupo a grupo hasta la latencia del grupo más lento de esa pista; el pool tiene
+64 ranuras (\texttt{LANE\_PDC\_SLOTS}) y rellena como máximo 2048 frames por
+grupo (\texttt{LANE\_PDC\_MAX\_FRAMES}). La \texttt{LaneSplitSource} del
+renderizado fuera de línea comparte la misma fuente que el tiempo real
+(ADR-0078 D5). Los excesos también solo se cuentan: los grupos sin ranura libre
+(incluida la fuente residual) quedan sin armar y el relleno más allá de 2048
+frames se recorta; los seis contadores de sin armar/recortado de los pools de
+nodo, por arista y por lane se pueden comprobar en las lecturas de estado del
+motor de MCP (\texttt{pdcUnarmedNodes}, \texttt{lanePdcUnarmedGroups}, etc.) y
+normalmente son siempre 0. Un \texttt{latency\_samples} declarado en un
+dispositivo de una cadena lane es rechazado de plano por el modelo
+(\texttt{LaneChainDeviceLatency}); en una cadena lane solo cuenta la latencia
+derivada.
+
 \section{Envíos, buses y la sala de control}
 
 \subsection{Envíos y retornos auxiliares}

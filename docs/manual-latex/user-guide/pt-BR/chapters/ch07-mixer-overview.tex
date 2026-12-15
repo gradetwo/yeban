@@ -253,6 +253,21 @@ construído e nada soa com meia compensação. Quando um efeito externo informa 
 latência, ela é gravada no dispositivo e a compensação é recalculada em tempo de
 execução.
 
+O alinhamento por lane tem seu próprio pool: dentro de uma faixa, cada grupo
+lane e a fonte residual (o sinal que não pertence a nenhum grupo) são
+preenchidos grupo a grupo até a latência do grupo mais lento dessa faixa; o
+pool tem 64 slots (\texttt{LANE\_PDC\_SLOTS}) e preenche no máximo 2048 frames
+por grupo (\texttt{LANE\_PDC\_MAX\_FRAMES}). A \texttt{LaneSplitSource} da
+renderização offline compartilha a mesma fonte do tempo real (ADR-0078 D5). Os
+excessos também são apenas contados: grupos sem slot livre (incluída a fonte
+residual) ficam sem armar, e o preenchimento além de 2048 frames é cortado; os
+seis contadores de sem armar/cortado dos pools de nó, por aresta e por lane
+podem ser conferidos nas leituras de estado do motor do MCP
+(\texttt{pdcUnarmedNodes}, \texttt{lanePdcUnarmedGroups} etc.) e normalmente
+são sempre 0. Um \texttt{latency\_samples} declarado num dispositivo de cadeia
+lane é rejeitado de imediato pelo modelo (\texttt{LaneChainDeviceLatency});
+numa cadeia lane só conta a latência derivada.
+
 \section{Sends, buses e a Sala de Controle}
 
 \subsection{Sends e retornos auxiliares}

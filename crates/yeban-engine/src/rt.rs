@@ -12,7 +12,7 @@ use yeban_model::music::PHASE_ALIGN_MAX_ABS_SAMPLES;
 use crate::block::{AudioBlock, DEFAULT_BLOCK_FRAMES};
 use crate::cc_state::{ControlChangeState, TrackControlChangeBank};
 use crate::fpu::{self, FtzDazOutcome};
-use crate::graph::{CompensationBank, EdgeBank, PhaseBank};
+use crate::graph::{CompensationBank, EdgeBank, PhaseBank, RearmShortfall};
 use crate::input_monitor::{
     InputMonitorControls, InputMonitorHandoverCarry, InputMonitorHandoverConsumer,
     InputMonitorHandoverStats, InputMonitorRetireProducer, InputMonitorStatus,
@@ -283,6 +283,11 @@ pub struct EngineStats {
     pub pdc_edge_clamped_frames: u64,
     /// 因延迟线**容量上限**（[`MAX_PDC_DELAY_FRAMES`]）而被钳掉的补偿帧数
     pub pdc_clamped_frames: u64,
+    /// 因实时逐件（lane）PDC 池**槽位用尽**而未能武装的组数（含余量源；累计；正常恒为 0）。
+    pub lane_pdc_unarmed_groups: u64,
+    /// 因逐件（lane）PDC 单槽容量上限（[`LANE_PDC_MAX_FRAMES`]）而被钳掉的补齐帧数
+    /// （累计；正常恒为 0）。
+    pub lane_pdc_clamped_frames: u64,
     /// 手动相位对齐第一层：因相位池**槽位用尽**而未能武装的节点数（累计；正常恒为 0）。
     pub phase_unarmed_nodes: u64,
     /// 手动相位对齐第一层：因延迟线**容量上限**（[`MAX_PHASE_DELAY_FRAMES`]）
@@ -1063,49 +1068,55 @@ impl LanePdcBank {
         }
     }
 
-    fn rearm_from_snapshot(&mut self, current: &EngineSnapshot) {
-        let mut next_keys: [Option<(EntityId, Option<u8>, usize)>; LANE_PDC_SLOTS] =
-            [None; LANE_PDC_SLOTS];
+    fn rearm_from_snapshot(&mut self, current: &EngineSnapshot) -> RearmShortfall {
+        let pads = current
+            .lane_chains()
+            .iter()
+            .flat_map(|(&track_id, groups)| {
+                let max_lat = groups.iter().map(|g| g.latency_frames()).max().unwrap_or(0);
+                let group_pads = groups.iter().filter_map(move |group| {
+                    let first_key = *group.keys().first()?;
+                    let pad = max_lat.saturating_sub(group.latency_frames()) as usize;
+                    (pad > 0).then_some((track_id, Some(first_key), pad))
+                });
+                let remainder = (max_lat > 0).then_some((track_id, None, max_lat as usize));
+                group_pads.chain(remainder)
+            });
+        self.rearm_pads(pads)
+    }
+
+    /// 按 `(轨, lane 键, 期望补齐帧数)` 顺序武装槽位，返回未能精确兑现的量
+    /// （与节点/逐边池同口径：槽位用尽记未武装且不再记钳制，武装后超容量记钳制帧数）。
+    fn rearm_pads(
+        &mut self,
+        pads: impl Iterator<Item = (EntityId, Option<u8>, usize)>,
+    ) -> RearmShortfall {
+        let mut shortfall = RearmShortfall::default();
         let mut count = 0usize;
-        for (&track_id, groups) in current.lane_chains() {
-            let max_lat = groups.iter().map(|g| g.latency_frames()).max().unwrap_or(0);
-            if max_lat == 0 {
+        for (track_id, lane_key, wanted) in pads {
+            if count >= LANE_PDC_SLOTS {
+                shortfall.unarmed_nodes += 1;
                 continue;
             }
-            for group in groups {
-                let Some(&first_key) = group.keys().first() else {
-                    continue;
-                };
-                let pad = (max_lat.saturating_sub(group.latency_frames()) as usize)
-                    .min(LANE_PDC_MAX_FRAMES);
-                if pad > 0 && count < LANE_PDC_SLOTS {
-                    next_keys[count] = Some((track_id, Some(first_key), pad));
-                    count += 1;
-                }
+            let pad = wanted.min(LANE_PDC_MAX_FRAMES);
+            if pad != wanted {
+                shortfall.clamped_frames += (wanted - pad) as u64;
             }
-            let rem_pad = (max_lat as usize).min(LANE_PDC_MAX_FRAMES);
-            if rem_pad > 0 && count < LANE_PDC_SLOTS {
-                next_keys[count] = Some((track_id, None, rem_pad));
-                count += 1;
-            }
-        }
-        for (idx, item) in next_keys[..count].iter().enumerate() {
-            let Some((track_id, lane_key, pad)) = *item else {
-                continue;
-            };
             let target_key = Some((track_id, lane_key));
-            let slot = &mut self.slots[idx];
+            let slot = &mut self.slots[count];
             if slot.key != target_key || slot.delay_frames != pad {
                 slot.key = target_key;
                 slot.delay_frames = pad;
                 slot.reset();
             }
+            count += 1;
         }
         for slot in &mut self.slots[count..self.active_len.max(count)] {
             slot.key = None;
             slot.delay_frames = 0;
         }
         self.active_len = count;
+        shortfall
     }
 
     fn apply_pair(
@@ -3827,6 +3838,10 @@ pub struct EngineRuntime {
     pdc_edge_clamped_frames: u64,
     /// 见 [`EngineStats::pdc_clamped_frames`]。
     pdc_clamped_frames: u64,
+    /// 见 [`EngineStats::lane_pdc_unarmed_groups`]。
+    lane_pdc_unarmed_groups: u64,
+    /// 见 [`EngineStats::lane_pdc_clamped_frames`]。
+    lane_pdc_clamped_frames: u64,
     /// 手动相位对齐第一层：逐轨延时＋极性反转的预分配池（与 `pdc` 同形）。
     phase_bank: PhaseBank,
     /// 见 [`EngineStats::phase_unarmed_nodes`]。
@@ -4664,6 +4679,8 @@ impl EngineRuntime {
             put!(pdc_edge_unarmed_edges, 0);
             put!(pdc_edge_clamped_frames, 0);
             put!(pdc_clamped_frames, 0);
+            put!(lane_pdc_unarmed_groups, 0);
+            put!(lane_pdc_clamped_frames, 0);
             put!(
                 phase_bank,
                 PhaseBank::preallocated(PDC_SLOTS, MAX_PHASE_DELAY_FRAMES)
@@ -5707,6 +5724,8 @@ impl EngineRuntime {
             pdc_edge_unarmed_edges: self.pdc_edge_unarmed_edges,
             pdc_edge_clamped_frames: self.pdc_edge_clamped_frames,
             pdc_clamped_frames: self.pdc_clamped_frames,
+            lane_pdc_unarmed_groups: self.lane_pdc_unarmed_groups,
+            lane_pdc_clamped_frames: self.lane_pdc_clamped_frames,
             phase_unarmed_nodes: self.phase_unarmed_nodes,
             phase_clamped_frames: self.phase_clamped_frames,
             phase_processed_blocks: self.phase_bank.processed_blocks(),
@@ -6474,6 +6493,8 @@ impl EngineRuntime {
             pdc_edge_unarmed_edges,
             pdc_edge_clamped_frames,
             pdc_clamped_frames,
+            lane_pdc_unarmed_groups,
+            lane_pdc_clamped_frames,
             phase_bank,
             phase_unarmed_nodes,
             phase_clamped_frames,
@@ -7027,7 +7048,11 @@ impl EngineRuntime {
                 *pdc_unarmed_nodes = pdc_unarmed_nodes.wrapping_add(shortfall.unarmed_nodes as u64);
                 *pdc_clamped_frames = pdc_clamped_frames.wrapping_add(shortfall.clamped_frames);
                 let edge_shortfall = edge_pdc.rearm(current.pdc());
-                lane_pdc.rearm_from_snapshot(current);
+                let lane_shortfall = lane_pdc.rearm_from_snapshot(current);
+                *lane_pdc_unarmed_groups =
+                    lane_pdc_unarmed_groups.wrapping_add(lane_shortfall.unarmed_nodes as u64);
+                *lane_pdc_clamped_frames =
+                    lane_pdc_clamped_frames.wrapping_add(lane_shortfall.clamped_frames);
                 *pdc_edge_unarmed_edges =
                     pdc_edge_unarmed_edges.wrapping_add(edge_shortfall.unarmed_nodes as u64);
                 *pdc_edge_clamped_frames =
@@ -8742,6 +8767,7 @@ impl SendTable<'_> {
     }
 }
 
+
 /// 把一条出边的**静态**增益乘到目的地（`*l += *sl * gain`，逐位与 `#154` 相同）。
 fn add_route_scaled(
     target_left: &mut [f32],
@@ -8863,5 +8889,53 @@ fn saturate_bus_to_finite(left: &mut [f32], right: &mut [f32]) {
                 MAX_LINEAR_MAGNITUDE.copysign(*sample)
             };
         }
+    }
+}
+
+#[cfg(test)]
+mod lane_pdc_tests {
+    use super::{EntityId, LANE_PDC_MAX_FRAMES, LANE_PDC_SLOTS, LanePdcBank};
+
+    #[test]
+    fn lane_pdc_rearm_counts_groups_beyond_slot_capacity_as_unarmed() {
+        let mut bank = LanePdcBank::preallocated();
+        let track = EntityId::new();
+        let pads = (0..LANE_PDC_SLOTS + 3).map(|i| {
+            (
+                track,
+                u8::try_from(i).ok().filter(|_| i < LANE_PDC_SLOTS),
+                16usize,
+            )
+        });
+        let shortfall = bank.rearm_pads(pads);
+        assert_eq!(shortfall.unarmed_nodes, 3);
+        assert_eq!(shortfall.clamped_frames, 0);
+        assert_eq!(bank.active_len, LANE_PDC_SLOTS);
+    }
+
+    #[test]
+    fn lane_pdc_rearm_counts_pad_beyond_slot_capacity_as_clamped() {
+        let mut bank = LanePdcBank::preallocated();
+        let track = EntityId::new();
+        let shortfall = bank.rearm_pads(
+            [
+                (track, Some(36), LANE_PDC_MAX_FRAMES + 500),
+                (track, None, 31),
+            ]
+            .into_iter(),
+        );
+        assert_eq!(shortfall.unarmed_nodes, 0);
+        assert_eq!(shortfall.clamped_frames, 500);
+        assert_eq!(bank.slots[0].delay_frames, LANE_PDC_MAX_FRAMES);
+        assert_eq!(bank.slots[1].delay_frames, 31);
+    }
+
+    #[test]
+    fn lane_pdc_rearm_within_capacity_is_exact() {
+        let mut bank = LanePdcBank::preallocated();
+        let track = EntityId::new();
+        let shortfall = bank.rearm_pads([(track, Some(38), 31), (track, None, 31)].into_iter());
+        assert!(shortfall.is_exact());
+        assert_eq!(bank.active_len, 2);
     }
 }

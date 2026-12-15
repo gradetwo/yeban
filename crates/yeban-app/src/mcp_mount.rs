@@ -308,12 +308,18 @@ pub fn publish_scene_launches_applied(handle: &EngineReadingsHandle, engine: &En
     handle.set_scene_launches_applied(engine.scene_launches_applied());
 }
 
-/// ⭐ **stage 29**：把引擎的三格 PDC 读数注入控制面（`None` = 这一代引擎拿不到）。
+/// ⭐ **stage 29**：把引擎的 PDC 读数注入控制面（`None` = 这一代引擎拿不到）。
 pub fn publish_performance_ledger(handle: &EngineReadingsHandle, engine: &EngineHost) {
     let readings = engine.performance_ledger().map(|ledger| PdcReadings {
         chain_compensation_max: Some(ledger.pdc_chain_compensation_max),
         compensated_nodes: Some(ledger.pdc_compensated_nodes),
         edge_compensation_max: Some(ledger.pdc_edge_compensation_max),
+        unarmed_nodes: Some(ledger.pdc_unarmed_nodes),
+        clamped_frames: Some(ledger.pdc_clamped_frames),
+        edge_unarmed_edges: Some(ledger.pdc_edge_unarmed_edges),
+        edge_clamped_frames: Some(ledger.pdc_edge_clamped_frames),
+        lane_unarmed_groups: Some(ledger.lane_pdc_unarmed_groups),
+        lane_clamped_frames: Some(ledger.lane_pdc_clamped_frames),
     });
     handle.set_pdc_readings(readings);
 }

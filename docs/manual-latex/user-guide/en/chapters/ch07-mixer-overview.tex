@@ -241,6 +241,21 @@ endpoint fails the whole computation: no snapshot is built, and nothing sounds
 with half compensation. When an external effect reports its latency, that latency
 is written into the device and compensation is recomputed at runtime.
 
+Per-lane alignment has its own pool: within one track, each lane group and
+the remainder source (signal belonging to no group) are padded group by group
+up to the slowest group's latency on that track; the pool has 64 slots
+(\texttt{LANE\_PDC\_SLOTS}) and pads at most 2048 frames per group
+(\texttt{LANE\_PDC\_MAX\_FRAMES}). The offline renderer's
+\texttt{LaneSplitSource} shares the same source as realtime (ADR-0078 D5).
+Over-limit cases are likewise only counted: groups without a free slot
+(including the remainder source) stay unarmed, and padding beyond 2048 frames
+is clamped; the six unarmed/clamped counts of the node, per-edge and per-lane
+pools can be checked through the MCP engine-state readings
+(\texttt{pdcUnarmedNodes}, \texttt{lanePdcUnarmedGroups}, and so on) and are
+normally always 0. A declared \texttt{latency\_samples} on a lane-chain device
+is hard-rejected by the model (\texttt{LaneChainDeviceLatency}); only derived
+latency counts for a lane chain.
+
 \section{Sends, Buses and the Control Room}
 
 \subsection{Sends and aux returns}

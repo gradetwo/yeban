@@ -98,7 +98,7 @@ MIDI 学習の入口はデスクトップ GUI の 1 か所だけです。「設�
 サンプルプログラムとしてのみ存在します —
 \texttt{cargo run -p yeban-engine --example measure\_latency -- --loopback}（スイッチ七つ、終了コード
 六種、機械可読な \texttt{BENCH} 一行）。但し書きとレッドラインは第~\ref{ch:troubleshooting}~章に
-あります。プラグイン遅延補償は MCP stage 29 経由で camelCase の読みを三つ出します：\texttt{pdcChainCompensationMax}、\texttt{pdcCompensatedNodes}、\texttt{pdcEdgeCompensationMax}、加えて出典マーカー \texttt{pdcSource}。エンジン内部の整列フレーム数 \texttt{pdc\_alignment\_frames} は MCP JSON には入りません。
+あります。プラグイン遅延補償は MCP stage 29 経由で camelCase の読みを九つ出します：\texttt{pdcChainCompensationMax}、\texttt{pdcCompensatedNodes}、\texttt{pdcEdgeCompensationMax}、加えてノード、辺ごと、lane ごとの 3 プールの未武装・切り捨て累計 6 カウンタ \texttt{pdcUnarmedNodes}、\texttt{pdcClampedFrames}、\texttt{pdcEdgeUnarmedEdges}、\texttt{pdcEdgeClampedFrames}、\texttt{lanePdcUnarmedGroups}、\texttt{lanePdcClampedFrames}（通常は常に 0）と出典マーカー \texttt{pdcSource}。エンジン内部の整列フレーム数 \texttt{pdc\_alignment\_frames} は MCP JSON には入りません。
 
 \subsection{バージョン・ライセンス・「バージョン情報」}
 

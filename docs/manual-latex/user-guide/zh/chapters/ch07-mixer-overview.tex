@@ -208,6 +208,16 @@ Cmd/Ctrl+Z 整条链一起复原，而不是回来一台。链为空、或已经
 路由成环、主总线缺失或边端点缺失则整体失败：快照建不起来，不会按半套补偿
 出声。外部效果器上报延迟后，该延迟写入设备，运行时随即重算补偿。
 
+逐件（lane）对齐另有自己的池：同一轨内各 lane 组与余量源（未归入任何组的
+信号）逐组补齐到本轨最慢一组的延迟，池 64 个槽位（\texttt{LANE\_PDC\_SLOTS}）、
+单组最多补 2048 帧（\texttt{LANE\_PDC\_MAX\_FRAMES}）；离线渲染的
+\texttt{LaneSplitSource} 与实时同源（ADR-0078 D5）。超限同口径只累计计数：
+槽位不够的组（含余量源）未能武装、超过 2048 帧的补齐被钳掉；节点、逐边、
+逐件三池的未武装与钳制六个计数经 MCP 引擎状态读数核对
+（\texttt{pdcUnarmedNodes}、\texttt{lanePdcUnarmedGroups} 等），正常恒为 0。
+lane 链上器件声明的 \texttt{latency\_samples} 被模型硬拒
+（\texttt{LaneChainDeviceLatency}），lane 链能计入的只有推导延迟。
+
 \section{发送、总线与监听控制室}
 
 \subsection{发送与辅助返回}

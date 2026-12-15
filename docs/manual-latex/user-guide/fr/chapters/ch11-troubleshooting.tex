@@ -188,7 +188,7 @@ n'existe que si le tampon est en trames fixes et la fréquence supérieure à 0 
 périphérique, fréquence et canaux sans millisecondes de tampon. Les tailles de tampon sont exactement
 au nombre de six : 64, 128, 256, 512, 1024, 2048 trames.
 
-La compensation de latence des greffons expose trois lectures camelCase via MCP stage 29 : \texttt{pdcChainCompensationMax}, \texttt{pdcCompensatedNodes}, \texttt{pdcEdgeCompensationMax}, plus un marqueur de source \texttt{pdcSource} ; le compte d'alignement interne au moteur \texttt{pdc\_alignment\_frames} n'entre pas dans le JSON MCP.
+La compensation de latence des greffons expose neuf lectures camelCase via MCP stage 29 : \texttt{pdcChainCompensationMax}, \texttt{pdcCompensatedNodes}, \texttt{pdcEdgeCompensationMax}, plus les six compteurs cumulés non armé/écrêté des pools nœud, par arête et par lane \texttt{pdcUnarmedNodes}, \texttt{pdcClampedFrames}, \texttt{pdcEdgeUnarmedEdges}, \texttt{pdcEdgeClampedFrames}, \texttt{lanePdcUnarmedGroups}, \texttt{lanePdcClampedFrames} (normalement toujours 0), plus un marqueur de source \texttt{pdcSource} ; le compte d'alignement interne au moteur \texttt{pdc\_alignment\_frames} n'entre pas dans le JSON MCP.
 
 \begin{table}[htbp]
 \centering

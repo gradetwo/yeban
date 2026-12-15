@@ -246,6 +246,22 @@ rien ne sonne avec une demi-compensation. Quand un effet externe rapporte sa
 latence, elle est écrite dans l'appareil et la compensation est recalculée à
 l'exécution.
 
+L'alignement par lane a son propre pool : au sein d'une piste, chaque groupe
+lane et la source résiduelle (le signal n'appartenant à aucun groupe) sont
+complétés groupe par groupe jusqu'à la latence du groupe le plus lent de cette
+piste ; le pool compte 64 emplacements (\texttt{LANE\_PDC\_SLOTS}) et complète
+au plus 2048 frames par groupe (\texttt{LANE\_PDC\_MAX\_FRAMES}). La
+\texttt{LaneSplitSource} du rendu hors ligne partage la même source que le
+temps réel (ADR-0078 D5). Les dépassements sont de même seulement comptés : les
+groupes sans emplacement libre (source résiduelle comprise) restent non armés,
+et le complément au-delà de 2048 frames est écrêté ; les six compteurs non
+armé/écrêté des pools nœud, par arête et par lane se vérifient dans les
+lectures d'état du moteur MCP (\texttt{pdcUnarmedNodes},
+\texttt{lanePdcUnarmedGroups}, etc.) et valent normalement toujours 0. Un
+\texttt{latency\_samples} déclaré sur un appareil d'une chaîne lane est rejeté
+d'emblée par le modèle (\texttt{LaneChainDeviceLatency}) ; pour une chaîne
+lane, seule la latence dérivée compte.
+
 \section{Envois, bus et régie d'écoute}
 
 \subsection{Envois et retours auxiliaires}
