@@ -115,6 +115,7 @@ plugin-execution
 plugin-formats
 plugin-limits
 plugin-load-contract
+plugin-probe-failure
 plugin-scan
 plugin-workflow
 preset-save-load
@@ -483,6 +484,8 @@ music-theory-texture-density
 music-theory-texture-types
 music-theory-voice-leading-chords
 plugins-ara-panel
+plugins-disable-table
+plugins-failure-ledger
 roll-pitch-correction
 sfz-sample-library
 instrument-path-comparison
