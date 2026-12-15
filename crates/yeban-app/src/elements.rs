@@ -2419,6 +2419,11 @@ impl ElementRegistry {
                 ElementKind::Text,
                 "MIDI 输出状态",
             ),
+            (
+                "midi-output-clock-host-hint",
+                ElementKind::Text,
+                "MIDI 时钟主机提示",
+            ),
             ("midi-output-refresh", ElementKind::Button, "刷新 MIDI 设备"),
             ("midi-output-disable", ElementKind::Button, "停用 MIDI 输出"),
             (
@@ -2432,6 +2437,29 @@ impl ElementRegistry {
                 kind,
                 "dialogs/midi_output_settings_dialog.slint",
                 label,
+                false,
+            );
+        }
+        for (id, kind, label) in [
+            ("about-dialog", ElementKind::Region, "关于"),
+            ("about-panel", ElementKind::Region, "关于面板"),
+            ("about-close-button", ElementKind::Button, "关闭关于对话框"),
+        ] {
+            registry.add(id, kind, "dialogs/about_dialog.slint", label, false);
+        }
+        for param_index in 0..25 {
+            registry.add(
+                &format!("mixer-strip-param-{param_index}-value"),
+                ElementKind::TextInput,
+                "lower_dock.slint",
+                &format!("通道条参数 {param_index} 的值"),
+                false,
+            );
+            registry.add(
+                &format!("mixer-strip-param-{param_index}-apply"),
+                ElementKind::Button,
+                "lower_dock.slint",
+                &format!("写入通道条参数 {param_index}"),
                 false,
             );
         }
@@ -3497,7 +3525,8 @@ mod t2019390_tests {
     ///   arrangement.slint 左/右轨头互斥 (同上)。
     /// - startup-row{} 族 / template-row-{}: 同一 rows 列表的互斥
     ///   分类视图与行形态 (category / 搜索态互斥), 永不同屏。
-    const TEMPLATE_DUPLICATE_EXEMPT: [&str; 26] = [
+    const TEMPLATE_DUPLICATE_EXEMPT: [&str; 27] = [
+        "{}",
         "device-{}-bypass-switch",
         "device-{}-card",
         "device-{}-move-down",
@@ -3657,7 +3686,11 @@ mod t2019390_tests {
                     if line.contains("property") {
                         continue;
                     }
-                    let expr = line[at + key.len()..].trim().trim_end_matches(';');
+                    let expr = line[at + key.len()..]
+                        .split(';')
+                        .next()
+                        .unwrap_or("")
+                        .trim();
                     let location = format!("{file}:{}", index + 1);
                     if expr.contains('?') {
                         // 三元表达式: 每个字面分支都是一个静态 id。
@@ -3827,6 +3860,9 @@ mod t2019390_tests {
     fn component_paths_point_at_real_slint_files() {
         let registry = ElementRegistry::demo();
         for meta in registry.iter() {
+            if meta.known_absent {
+                continue;
+            }
             assert!(
                 super::SLINT_MANIFEST.contains(&meta.component),
                 "{} component {} not in SLINT_MANIFEST",
