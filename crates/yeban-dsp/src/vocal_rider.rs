@@ -119,6 +119,20 @@ impl VocalRiderParams {
     }
 }
 
+impl VocalRiderParams {
+    /// 按给定采样率推导前瞻延迟（帧数），与 [`VocalRider::latency_frames`] 及 PDC 上报口径一致。
+    #[must_use]
+    pub fn latency_frames(self, sample_rate: u32) -> u32 {
+        let sr = if sample_rate >= 8_000 {
+            sample_rate as f32
+        } else {
+            48_000.0
+        };
+        let p = self.sanitised();
+        libm::roundf(sr * (p.lookahead_ms * 0.001)).max(0.0) as u32
+    }
+}
+
 impl Default for VocalRiderParams {
     fn default() -> Self {
         Self::DEFAULT
@@ -355,6 +369,15 @@ mod tests {
             mix: 1.0,
         });
         assert_eq!(rider.latency_frames(), 480);
+        assert_eq!(rider.params().latency_frames(48_000), 480);
+        assert_eq!(
+            VocalRiderParams {
+                lookahead_ms: 0.0,
+                ..VocalRiderParams::DEFAULT
+            }
+            .latency_frames(48_000),
+            0
+        );
 
         let freq = 440.0_f32;
         let seg = 16_000usize; // ~333 ms per phrase

@@ -1202,6 +1202,9 @@ pub(crate) fn derived_devices_latency(
                 }
             }
         }
+        if let Some(params) = yeban_mix::vocal_rider_of(device) {
+            total = total.saturating_add(params.latency_frames(sample_rate));
+        }
     }
     total
 }

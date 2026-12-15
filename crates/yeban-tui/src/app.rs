@@ -4245,9 +4245,21 @@ impl App {
             "reverb" | "Reverb" => yeban_app::bridge::BuiltinEffect::Reverb,
             "compressor" | "comp" | "Compressor" => yeban_app::bridge::BuiltinEffect::Compressor,
             "delay" | "Delay" => yeban_app::bridge::BuiltinEffect::Delay,
+            "amp" | "amp_cab" | "amp-cab" => yeban_app::bridge::BuiltinEffect::AmpCab,
+            "multiband" | "mbc" | "multiband_comp" => {
+                yeban_app::bridge::BuiltinEffect::MultibandComp
+            }
+            "deesser" | "de-esser" => yeban_app::bridge::BuiltinEffect::DeEsser,
+            "micropitch" | "micro_pitch" | "micro-pitch" => {
+                yeban_app::bridge::BuiltinEffect::MicroPitch
+            }
+            "rider" | "vocal_rider" | "vocal-rider" => yeban_app::bridge::BuiltinEffect::VocalRider,
+            "shifter" | "vocal_shifter" | "vocal-shifter" => {
+                yeban_app::bridge::BuiltinEffect::VocalShifter
+            }
             _ => {
                 self.log_line(format!(
-                    "未识别效果 `{effect_name}`；可用：eq|reverb|compressor|delay"
+                    "未识别效果 `{effect_name}`；可用：eq|reverb|compressor|delay|amp|multiband|deesser|micropitch|rider|shifter"
                 ));
                 return;
             }
@@ -4415,6 +4427,12 @@ impl App {
         rows.push(BrowserRow::Effect(bridge::BuiltinEffect::Reverb));
         rows.push(BrowserRow::Effect(bridge::BuiltinEffect::Compressor));
         rows.push(BrowserRow::Effect(bridge::BuiltinEffect::Delay));
+        rows.push(BrowserRow::Effect(bridge::BuiltinEffect::AmpCab));
+        rows.push(BrowserRow::Effect(bridge::BuiltinEffect::MultibandComp));
+        rows.push(BrowserRow::Effect(bridge::BuiltinEffect::DeEsser));
+        rows.push(BrowserRow::Effect(bridge::BuiltinEffect::MicroPitch));
+        rows.push(BrowserRow::Effect(bridge::BuiltinEffect::VocalRider));
+        rows.push(BrowserRow::Effect(bridge::BuiltinEffect::VocalShifter));
         if !self.browser_query.is_empty() {
             rows.retain(|row| {
                 !matches!(row, BrowserRow::Section(_)) && row.matches(&self.browser_query)
@@ -7595,6 +7613,15 @@ impl App {
             ("reverb", BuiltinEffect::Reverb.display_name()),
             ("compressor", BuiltinEffect::Compressor.display_name()),
             ("delay", BuiltinEffect::Delay.display_name()),
+            ("amp_cab", BuiltinEffect::AmpCab.display_name()),
+            (
+                "multiband_comp",
+                BuiltinEffect::MultibandComp.display_name(),
+            ),
+            ("deesser", BuiltinEffect::DeEsser.display_name()),
+            ("micro_pitch", BuiltinEffect::MicroPitch.display_name()),
+            ("vocal_rider", BuiltinEffect::VocalRider.display_name()),
+            ("vocal_shifter", BuiltinEffect::VocalShifter.display_name()),
         ];
         entries.dedup_by_key(|(key, _)| *key);
         entries
@@ -7608,6 +7635,18 @@ impl App {
             "reverb" => bridge::builtin_effect_device(BuiltinEffect::Reverb),
             "compressor" => bridge::builtin_effect_device(BuiltinEffect::Compressor),
             "delay" => bridge::builtin_effect_device(BuiltinEffect::Delay),
+            "amp_cab" | "amp" => bridge::builtin_effect_device(BuiltinEffect::AmpCab),
+            "multiband_comp" | "multiband" | "mbc" => {
+                bridge::builtin_effect_device(BuiltinEffect::MultibandComp)
+            }
+            "deesser" | "de-esser" => bridge::builtin_effect_device(BuiltinEffect::DeEsser),
+            "micro_pitch" | "micropitch" => {
+                bridge::builtin_effect_device(BuiltinEffect::MicroPitch)
+            }
+            "vocal_rider" | "rider" => bridge::builtin_effect_device(BuiltinEffect::VocalRider),
+            "vocal_shifter" | "shifter" => {
+                bridge::builtin_effect_device(BuiltinEffect::VocalShifter)
+            }
             _ => None,
         }
     }

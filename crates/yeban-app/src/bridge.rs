@@ -3479,6 +3479,18 @@ pub enum BuiltinEffect {
     Limiter,
     /// 噪声门 / 侧链闪避器（契约分组 `gate`）。
     NoiseGate,
+    /// 吉他/贝斯箱头 + 箱体 IR 模拟（契约分组 `amp_cab`）。
+    AmpCab,
+    /// 3 段多段压缩与动态塑形（契约分组 `multiband_comp`）。
+    MultibandComp,
+    /// 专属齿音消除器（契约分组 `deesser`）。
+    DeEsser,
+    /// 立体声微移调人声加厚器（契约分组 `micro_pitch`）。
+    MicroPitch,
+    /// 前瞻式自动人声电平骑乘（契约分组 `vocal_rider`）。
+    VocalRider,
+    /// 实时共振峰移调/人声质地塑形器（契约分组 `vocal_shifter`）。
+    VocalShifter,
 }
 
 impl BuiltinEffect {
@@ -3496,6 +3508,12 @@ impl BuiltinEffect {
             Self::Tape => "tape",
             Self::Limiter => "limiter",
             Self::NoiseGate => "gate",
+            Self::AmpCab => "amp_cab",
+            Self::MultibandComp => "multiband_comp",
+            Self::DeEsser => "deesser",
+            Self::MicroPitch => "micro_pitch",
+            Self::VocalRider => "vocal_rider",
+            Self::VocalShifter => "vocal_shifter",
         }
     }
 
@@ -3513,6 +3531,12 @@ impl BuiltinEffect {
             Self::Tape => "Tape Saturation",
             Self::Limiter => "Limiter",
             Self::NoiseGate => "Noise Gate",
+            Self::AmpCab => "Amp & Cab",
+            Self::MultibandComp => "Multiband Compressor",
+            Self::DeEsser => "De-Esser",
+            Self::MicroPitch => "Micro-Pitch Doubler",
+            Self::VocalRider => "Vocal Rider",
+            Self::VocalShifter => "Vocal Shifter",
         }
     }
 }
@@ -11263,6 +11287,26 @@ mod tests {
                 (param.value - want).abs() < 1e-6,
                 "{name}: 插入值 {} != 插入种子 {want}",
                 param.value
+            );
+        }
+    }
+
+    #[test]
+    fn studio_builtin_effects_build_from_contract_with_params() {
+        for effect in [
+            BuiltinEffect::AmpCab,
+            BuiltinEffect::MultibandComp,
+            BuiltinEffect::DeEsser,
+            BuiltinEffect::MicroPitch,
+            BuiltinEffect::VocalRider,
+            BuiltinEffect::VocalShifter,
+        ] {
+            let device = builtin_effect_device(effect)
+                .unwrap_or_else(|| panic!("{effect:?} 必须从 EFFECT_GROUPS 契约构造成功"));
+            assert_eq!(device.name, effect.display_name());
+            assert!(
+                !device.params.is_empty(),
+                "{effect:?} 构造出的设备参数表不能为空"
             );
         }
     }

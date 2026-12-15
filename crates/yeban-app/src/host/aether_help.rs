@@ -2613,6 +2613,66 @@ pub fn wire_aether_actions(
                     );
                     return;
                 }
+                "fx:amp-cab" | "fx:amp_cab" | "fx:amp" => {
+                    select_aether_track_for_action(&ui, id);
+                    insert_builtin_device(
+                        &ui,
+                        &port,
+                        crate::bridge::BuiltinEffect::AmpCab,
+                        DeviceTarget::DisplayTrack,
+                    );
+                    return;
+                }
+                "fx:multiband" | "fx:multiband-comp" | "fx:mbc" => {
+                    select_aether_track_for_action(&ui, id);
+                    insert_builtin_device(
+                        &ui,
+                        &port,
+                        crate::bridge::BuiltinEffect::MultibandComp,
+                        DeviceTarget::DisplayTrack,
+                    );
+                    return;
+                }
+                "fx:deesser" | "fx:de-esser" => {
+                    select_aether_track_for_action(&ui, id);
+                    insert_builtin_device(
+                        &ui,
+                        &port,
+                        crate::bridge::BuiltinEffect::DeEsser,
+                        DeviceTarget::DisplayTrack,
+                    );
+                    return;
+                }
+                "fx:micro-pitch" | "fx:micro_pitch" | "fx:micropitch" => {
+                    select_aether_track_for_action(&ui, id);
+                    insert_builtin_device(
+                        &ui,
+                        &port,
+                        crate::bridge::BuiltinEffect::MicroPitch,
+                        DeviceTarget::DisplayTrack,
+                    );
+                    return;
+                }
+                "fx:vocal-rider" | "fx:vocal_rider" | "fx:rider" => {
+                    select_aether_track_for_action(&ui, id);
+                    insert_builtin_device(
+                        &ui,
+                        &port,
+                        crate::bridge::BuiltinEffect::VocalRider,
+                        DeviceTarget::DisplayTrack,
+                    );
+                    return;
+                }
+                "fx:vocal-shifter" | "fx:vocal_shifter" | "fx:shifter" => {
+                    select_aether_track_for_action(&ui, id);
+                    insert_builtin_device(
+                        &ui,
+                        &port,
+                        crate::bridge::BuiltinEffect::VocalShifter,
+                        DeviceTarget::DisplayTrack,
+                    );
+                    return;
+                }
                 "track:freeze-bounce" => {
                     select_aether_track_for_action(&ui, id);
                     let target = resolve_instrument_target_track(&ui, &port, id).and_then(|tid| {

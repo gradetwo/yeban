@@ -914,6 +914,18 @@ pub fn clipper_latency_frames(track: &TrackV3) -> u32 {
         .fold(0u32, u32::saturating_add)
 }
 
+/// 本轨自动人声电平骑乘引入的**离线推导前瞻延迟**（帧）。
+#[must_use]
+pub fn vocal_rider_latency_frames(track: &TrackV3, sample_rate: u32) -> u32 {
+    track
+        .devices
+        .iter()
+        .filter(|device| !device.bypassed && device.kind == DeviceKind::InternalEffect)
+        .filter_map(yeban_mix::vocal_rider_of)
+        .map(|params| params.latency_frames(sample_rate))
+        .fold(0u32, u32::saturating_add)
+}
+
 /// 任意设备列表（轨级 `track.devices` 或逐件 `lane_chain.devices`）的**声明 + 离线推导延迟**之和（帧）[ADR-0078 D5]。
 #[must_use]
 pub fn devices_derived_latency_frames(devices: &[DeviceDefinition], sample_rate: u32) -> u32 {
@@ -937,6 +949,9 @@ pub fn devices_derived_latency_frames(devices: &[DeviceDefinition], sample_rate:
         }
         if let Some(params) = clipper_of(device) {
             total = total.saturating_add(clipper_latency_frames_for(params));
+        }
+        if let Some(params) = yeban_mix::vocal_rider_of(device) {
+            total = total.saturating_add(params.latency_frames(sample_rate));
         }
     }
     total
@@ -2003,5 +2018,46 @@ impl InsertRuntime {
             pair[0] = l;
             pair[1] = r;
         }
+    }
+}
+
+#[cfg(test)]
+mod vocal_rider_pdc_tests {
+    use super::*;
+    use yeban_model::EntityId;
+    use yeban_model::project::ParameterValue;
+
+    #[test]
+    fn vocal_rider_lookahead_reports_pdc_latency_and_respects_bypass() {
+        let mut device = DeviceDefinition {
+            id: EntityId::new(),
+            name: "Vocal Rider".to_owned(),
+            kind: DeviceKind::InternalEffect,
+            bypassed: false,
+            params: vec![
+                ParameterValue {
+                    name: "vocal_rider_lookahead_ms".to_owned(),
+                    value: 10.0,
+                    unit: Some("ms".to_owned()),
+                },
+                ParameterValue {
+                    name: "vocal_rider_mix".to_owned(),
+                    value: 1.0,
+                    unit: None,
+                },
+            ],
+            plugin: None,
+            ir_asset: None,
+            latency_samples: 0,
+        };
+        assert_eq!(
+            devices_derived_latency_frames(std::slice::from_ref(&device), 48_000),
+            480
+        );
+        device.bypassed = true;
+        assert_eq!(
+            devices_derived_latency_frames(std::slice::from_ref(&device), 48_000),
+            0
+        );
     }
 }

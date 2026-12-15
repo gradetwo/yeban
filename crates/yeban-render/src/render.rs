@@ -862,6 +862,10 @@ pub fn track_latencies(
                 .saturating_add(crate::inserts::limiter_latency_frames(track))
                 .saturating_add(crate::inserts::tape_latency_frames(track, sample_rate))
                 .saturating_add(crate::inserts::clipper_latency_frames(track))
+                .saturating_add(crate::inserts::vocal_rider_latency_frames(
+                    track,
+                    sample_rate,
+                ))
                 .saturating_add(crate::inserts::lane_chains_max_latency_frames(
                     track,
                     sample_rate,
