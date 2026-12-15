@@ -3372,6 +3372,8 @@ mod tests {
 
 #[cfg(test)]
 mod t2019390_tests {
+    use super::{ElementKind, ElementRegistry};
+
     /// T-FIX-2019390 F2：toast 动作按钮的鼠标路径与无障碍默认动作必须共用同一个分发函数，
     /// 且 copies-details 分支排在 locate-playhead 兜底之前（鼠标点「复制详情」不得再定位播放头）。
     #[test]
@@ -3534,7 +3536,7 @@ mod t2019390_tests {
         let mut chars = expr.chars().peekable();
         let mut depth = 0i32;
         let mut token = String::new();
-        let mut flush = |token: &mut String, out: &mut String| {
+        let flush = |token: &mut String, out: &mut String| {
             let t = token.trim();
             if !t.is_empty() {
                 out.push_str("{}");
