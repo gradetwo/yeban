@@ -7484,6 +7484,8 @@ impl EngineRuntime {
                         *armed_clipper_slots += 1;
                     }
                 }
+                let snap_rate_f32 = current.sample_rate() as f32;
+                let prev_amp_cab_slots = *armed_amp_cab_slots;
                 *armed_amp_cab_slots = 0;
                 for (id, insert) in master_last(current) {
                     for (idx, params) in insert.amp_cab().iter().copied().enumerate() {
@@ -7491,8 +7493,9 @@ impl EngineRuntime {
                             continue;
                         }
                         let slot = *armed_amp_cab_slots;
-                        if tape_rate_changed {
-                            amp_cab_pool[slot].set_sample_rate(current.sample_rate() as f32);
+                        let (existing, was_armed) = armed_amp_cabs[slot];
+                        if existing != *id || !was_armed || tape_rate_changed {
+                            amp_cab_pool[slot].set_sample_rate(snap_rate_f32);
                             amp_cab_pool[slot].reset();
                         }
                         match insert.amp_cab_ir().get(idx).and_then(|ir| ir.as_ref()) {
@@ -7508,6 +7511,10 @@ impl EngineRuntime {
                         *armed_amp_cab_slots += 1;
                     }
                 }
+                for slot in *armed_amp_cab_slots..prev_amp_cab_slots {
+                    armed_amp_cabs[slot].1 = false;
+                }
+                let prev_multiband_slots = *armed_multiband_slots;
                 *armed_multiband_slots = 0;
                 for (id, insert) in master_last(current) {
                     for params in insert.multiband_comp().iter().copied() {
@@ -7515,8 +7522,9 @@ impl EngineRuntime {
                             continue;
                         }
                         let slot = *armed_multiband_slots;
-                        if tape_rate_changed {
-                            multiband_pool[slot].set_sample_rate(current.sample_rate() as f32);
+                        let (existing, was_armed) = armed_multibands[slot];
+                        if existing != *id || !was_armed || tape_rate_changed {
+                            multiband_pool[slot].set_sample_rate(snap_rate_f32);
                             multiband_pool[slot].reset();
                         }
                         multiband_pool[slot].set_params(params);
@@ -7524,6 +7532,10 @@ impl EngineRuntime {
                         *armed_multiband_slots += 1;
                     }
                 }
+                for slot in *armed_multiband_slots..prev_multiband_slots {
+                    armed_multibands[slot].1 = false;
+                }
+                let prev_deesser_slots = *armed_deesser_slots;
                 *armed_deesser_slots = 0;
                 for (id, insert) in master_last(current) {
                     for params in insert.deesser().iter().copied() {
@@ -7531,8 +7543,9 @@ impl EngineRuntime {
                             continue;
                         }
                         let slot = *armed_deesser_slots;
-                        if tape_rate_changed {
-                            deesser_pool[slot].set_sample_rate(current.sample_rate() as f32);
+                        let (existing, was_armed) = armed_deessers[slot];
+                        if existing != *id || !was_armed || tape_rate_changed {
+                            deesser_pool[slot].set_sample_rate(snap_rate_f32);
                             deesser_pool[slot].reset();
                         }
                         deesser_pool[slot].set_params(params);
@@ -7540,6 +7553,10 @@ impl EngineRuntime {
                         *armed_deesser_slots += 1;
                     }
                 }
+                for slot in *armed_deesser_slots..prev_deesser_slots {
+                    armed_deessers[slot].1 = false;
+                }
+                let prev_vocal_rider_slots = *armed_vocal_rider_slots;
                 *armed_vocal_rider_slots = 0;
                 for (id, insert) in master_last(current) {
                     for params in insert.vocal_rider().iter().copied() {
@@ -7547,8 +7564,9 @@ impl EngineRuntime {
                             continue;
                         }
                         let slot = *armed_vocal_rider_slots;
-                        if tape_rate_changed {
-                            vocal_rider_pool[slot].set_sample_rate(current.sample_rate() as f32);
+                        let (existing, was_armed) = armed_vocal_riders[slot];
+                        if existing != *id || !was_armed || tape_rate_changed {
+                            vocal_rider_pool[slot].set_sample_rate(snap_rate_f32);
                             vocal_rider_pool[slot].reset();
                         }
                         vocal_rider_pool[slot].set_params(params);
@@ -7556,6 +7574,10 @@ impl EngineRuntime {
                         *armed_vocal_rider_slots += 1;
                     }
                 }
+                for slot in *armed_vocal_rider_slots..prev_vocal_rider_slots {
+                    armed_vocal_riders[slot].1 = false;
+                }
+                let prev_vocal_shifter_slots = *armed_vocal_shifter_slots;
                 *armed_vocal_shifter_slots = 0;
                 for (id, insert) in master_last(current) {
                     for params in insert.vocal_shifter().iter().copied() {
@@ -7563,8 +7585,9 @@ impl EngineRuntime {
                             continue;
                         }
                         let slot = *armed_vocal_shifter_slots;
-                        if tape_rate_changed {
-                            vocal_shifter_pool[slot].set_sample_rate(current.sample_rate() as f32);
+                        let (existing, was_armed) = armed_vocal_shifters[slot];
+                        if existing != *id || !was_armed || tape_rate_changed {
+                            vocal_shifter_pool[slot].set_sample_rate(snap_rate_f32);
                             vocal_shifter_pool[slot].reset();
                         }
                         vocal_shifter_pool[slot].set_params(params);
@@ -7572,6 +7595,10 @@ impl EngineRuntime {
                         *armed_vocal_shifter_slots += 1;
                     }
                 }
+                for slot in *armed_vocal_shifter_slots..prev_vocal_shifter_slots {
+                    armed_vocal_shifters[slot].1 = false;
+                }
+                let prev_gate_slots = *armed_gate_slots;
                 *armed_gate_slots = 0;
                 for (id, insert) in master_last(current) {
                     for params in insert.gate().iter().copied() {
@@ -7579,12 +7606,19 @@ impl EngineRuntime {
                             continue;
                         }
                         let slot = *armed_gate_slots;
+                        let (existing, was_armed) = armed_gates[slot];
+                        if existing != *id || !was_armed || tape_rate_changed {
+                            gate_pool[slot].set_sample_rate(snap_rate_f32);
+                            gate_pool[slot].reset();
+                        }
                         gate_pool[slot].set_params(params);
                         armed_gates[slot] = (*id, true);
                         *armed_gate_slots += 1;
                     }
                 }
-                let snap_rate_f32 = current.sample_rate() as f32;
+                for slot in *armed_gate_slots..prev_gate_slots {
+                    armed_gates[slot].1 = false;
+                }
                 *armed_limiter_slots = 0;
                 for (id, insert) in master_last(current) {
                     for params in insert.limiter().iter().copied() {
@@ -8146,6 +8180,13 @@ impl EngineRuntime {
                             }
                             match insert.gate().first().copied() {
                                 Some(params) => {
+                                    if !same_identity
+                                        || !armed_lane_gates[slot]
+                                        || tape_rate_changed
+                                    {
+                                        lane_gate_pool[slot].set_sample_rate(sample_rate);
+                                        lane_gate_pool[slot].reset();
+                                    }
                                     lane_gate_pool[slot].set_params(params);
                                     armed_lane_gates[slot] = true;
                                 }

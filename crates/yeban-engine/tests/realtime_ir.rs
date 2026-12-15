@@ -678,3 +678,96 @@ fn normal_track_respects_user_device_stage_order() {
         "交换 AmpCab 与 Strip(-18dB) 顺序后实时渲染输出应明显不同，实际 max_diff={max_diff} (rms_a={rms_a}, rms_b={rms_b})"
     );
 }
+
+#[test]
+fn studio_plugin_pool_resets_state_on_slot_rebind() {
+    use support::{NoteSpec, two_track_project};
+    use yeban_engine::meter::meter_channel;
+    use yeban_engine::ring::{EngineEvent, TransportCommand, event_channel};
+    use yeban_engine::rt::EngineRuntime;
+    use yeban_engine::snapshot::{SnapshotSlot, retire_channel};
+
+    // 1. Track A 挂高压缩 MultibandComp 并运行若干量子，使其内部 GR 状态大幅为负。
+    let (mut project, track_a, track_b) = two_track_project(&[NoteSpec::at(0, 1920, 36, 127)], &[]);
+    let mb_heavy = DeviceDefinition {
+        id: yeban_model::EntityId::new(),
+        name: "Multiband Comp".to_owned(),
+        kind: DeviceKind::InternalEffect,
+        bypassed: false,
+        params: vec![
+            ParameterValue {
+                name: "mb_low_thresh_db".to_owned(),
+                value: -36.0,
+                unit: None,
+            },
+            ParameterValue {
+                name: "mb_low_ratio".to_owned(),
+                value: 8.0,
+                unit: None,
+            },
+            ParameterValue {
+                name: "mb_attack_ms".to_owned(),
+                value: 1.0,
+                unit: None,
+            },
+            ParameterValue {
+                name: "mb_release_ms".to_owned(),
+                value: 500.0,
+                unit: None,
+            },
+        ],
+        latency_samples: 0,
+        plugin: None,
+        ir_asset: None,
+    };
+    project
+        .tracks
+        .get_mut(&track_a)
+        .expect("track_a")
+        .devices
+        .push(mb_heavy.clone());
+
+    let snap1 = EngineSnapshot::from_project(&project, 1).expect("snap1");
+    let slot = SnapshotSlot::new(snap1);
+    let (retire, mut retire_queue) = retire_channel(64);
+    let (mut sender, receiver) = event_channel(64);
+    let (publisher, _collector) = meter_channel(8192);
+    let mut runtime = EngineRuntime::new(&slot, retire, receiver, publisher);
+    let _ = sender.publish(&[EngineEvent::Transport {
+        command: TransportCommand::Play,
+    }]);
+
+    let mut output = vec![0.0_f32; 256 * 2];
+    for _ in 0..8 {
+        runtime.process_quantum(&mut output, 1);
+    }
+    let gr_a = runtime
+        .armed_multiband_band_gr_db(&track_a)
+        .expect("track_a 应已武装 MultibandComp");
+    assert!(
+        gr_a[0] < -2.0,
+        "Track A 低频应明显进入压缩态，实际 {gr_a:?}"
+    );
+
+    // 2. 移除 Track A 的 MultibandComp、改为挂到无声的 Track B（复用同一个槽位 0）：
+    //    重绑时必须清空槽位 0 的旧 GR 状态，不能泄漏 Track A 的 -2 dB 以下残余。
+    project.tracks.get_mut(&track_a).unwrap().devices.clear();
+    project
+        .tracks
+        .get_mut(&track_b)
+        .expect("track_b")
+        .devices
+        .push(mb_heavy);
+    let snap2 = EngineSnapshot::from_project(&project, 2).expect("snap2");
+    slot.publish(snap2);
+    runtime.process_quantum(&mut output, 1);
+    let _ = retire_queue.drain(64);
+
+    let gr_b = runtime
+        .armed_multiband_band_gr_db(&track_b)
+        .expect("track_b 应接管槽位并武装 MultibandComp");
+    assert!(
+        gr_b[0] > -0.1,
+        "槽位重绑到静音 Track B 后必须 reset 旧包络状态，实际 {gr_b:?}"
+    );
+}
