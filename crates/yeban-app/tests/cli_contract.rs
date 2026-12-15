@@ -1,3 +1,4 @@
+// @ui-declaration-guard: CLI 契约判据，断言真二进制的退出码与输出文本，非 UI 控件判据。
 //! `yeban-app` 命令行面的**真二进制**端到端判据。
 
 #![allow(unused)]

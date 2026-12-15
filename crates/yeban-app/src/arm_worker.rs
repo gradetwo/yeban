@@ -351,7 +351,9 @@ fn failure_outcome(job: &ArmJob) -> ArmOutcome {
             track: spec.track,
             key: spec.key.clone(),
             sample_rate: *sample_rate,
-            result: Err("后台 VST3 乐器装载线程内部失败（panic 已被拦下并转为本错误）".to_owned()),
+            result: Err(crate::tr!(
+                "后台 VST3 乐器装载线程内部失败（panic 已被拦下并转为本错误）"
+            )),
         },
     }
 }
