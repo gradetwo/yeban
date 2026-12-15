@@ -101,7 +101,13 @@ env:
   RUST_BACKTRACE: 1
   # sccache 编译缓存（见头部「供应链」段）：GHA cache 后端 + rustc wrapper；
   # incremental 与 sccache 互斥且损优化质量，release 构建本就关，这里钉死 0。
+  # nightly 是 cache 唯一写者（2026-12-16 爆仓定版，见 ci.yml 同段注释）：
+  # CI 只读，release 条目独占 10 GB 额度。VERSION 换代孤立被 CI 条目淹没的
+  # 旧 namespace；与 ci.yml 必须同值。IDLE_TIMEOUT=0 防 server 空闲退出丢 stats。
   SCCACHE_GHA_ENABLED: "true"
+  SCCACHE_GHA_RW_MODE: "READ_WRITE"
+  SCCACHE_GHA_VERSION: "yeban-20261216"
+  SCCACHE_IDLE_TIMEOUT: "0"
   RUSTC_WRAPPER: sccache
   CARGO_INCREMENTAL: "0"
   # 仓库既有的复现变量（release.yml 与 gates-manual.yml 用同一个值）。这里同时用作 tar 的 --mtime。
@@ -286,6 +292,8 @@ jobs:
 
       # sccache v0.0.11，按 commit SHA 钉死（见头部「供应链」段的唯一例外）。
       - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
+        with:
+          version: v0.21.0
 
       - name: 发行构建（默认 feature 专用：绝不加 --all-features / 绝不加任何 --features）
         shell: bash
