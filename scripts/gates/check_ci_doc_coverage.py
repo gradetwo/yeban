@@ -48,6 +48,16 @@ CN_DIGITS = {
     "六": 6, "七": 7, "八": 8, "九": 9, "十": 10,
 }
 
+#: 判据 5 的三方真相源：默认 LANGS（构建入口）、文档里的目标数、workflow 步骤名。
+BUILD_ALL = REPO / "docs" / "manual-latex" / "common" / "build-all.sh"
+DOCS_MANUAL_WF = WORKFLOWS_DIR / "docs-manual.yml"
+#: `LANGS="${YEBAN_MANUAL_LANGS:-zh en fr de es pt-BR ja ko ru}"` 里的默认值。
+LANGS_RE = re.compile(r'LANGS="\$\{YEBAN_MANUAL_LANGS:-(?P<langs>[^}]*)\}"')
+#: CI_CD.md 的表述：`5 卷 × 9 语 = 45 个构建目标`。
+TARGETS_RE = re.compile(r"(\d+)\s*卷\s*×\s*(\d+)\s*语\s*=\s*(\d+)\s*个构建目标")
+#: docs-manual.yml 的步骤/作业名：`Build 45 PDFs`、`Build all 45 manual PDFs`、`Upload 45 built PDFs`。
+WF_TARGETS_RE = re.compile(r"\b(?:Build|Upload)\b[^\n]*?\b(?P<num>\d+)\s+(?:built\s+)?(?:manual\s+)?PDFs\b")
+
 
 def cn_to_int(text: str) -> int | None:
     """把 `四` / `十二` / `二十` 这类小数中文数字转成整数（只覆盖本仓库可能的值）。"""
@@ -67,6 +77,59 @@ def cn_to_int(text: str) -> int | None:
 
 def fail(msg: str) -> None:
     print(f"[fail] {msg}")
+
+
+def build_targets_ok(doc: str) -> bool:
+    """判据 5：`5 卷 × N 语 = M 个构建目标` 与默认 LANGS / docs-manual.yml 三处步骤名一致。
+
+    真相源是 `docs/manual-latex/common/build-all.sh` 的默认 `LANGS`（九语定案）：
+    目标数 = 卷数 × 语言数。文档或 workflow 里手抄的数只要与之不符就报红并点名，
+    解析不到任何一处也报红 —— 不静默跳过。
+    """
+    if not BUILD_ALL.is_file() or not DOCS_MANUAL_WF.is_file():
+        fail(f"缺少计数真相源：{BUILD_ALL} 或 {DOCS_MANUAL_WF}")
+        return False
+    langs_match = LANGS_RE.search(BUILD_ALL.read_text(encoding="utf-8"))
+    if langs_match is None:
+        fail("build-all.sh 里解析不到默认 `LANGS=\"${YEBAN_MANUAL_LANGS:-…}\"` —— 口径变了？")
+        return False
+    langs = langs_match.group("langs").split()
+
+    targets_match = TARGETS_RE.search(doc)
+    if targets_match is None:
+        fail("docs/CI_CD.md 里找不到形如 `5 卷 × 9 语 = 45 个构建目标` 的表述")
+        return False
+    volumes, stated_langs, stated_total = (int(g) for g in targets_match.groups())
+    expected = volumes * len(langs)
+    ok = True
+    if stated_langs != len(langs):
+        ok = False
+        fail(
+            f"docs/CI_CD.md 写 {stated_langs} 语，而 build-all.sh 默认 LANGS 是 "
+            f"{len(langs)} 语（{' '.join(langs)}）"
+        )
+    if stated_total != expected:
+        ok = False
+        fail(
+            f"docs/CI_CD.md 写 {stated_total} 个构建目标，"
+            f"实际应为 {volumes} 卷 × {len(langs)} 语 = {expected}"
+        )
+
+    wf_text = DOCS_MANUAL_WF.read_text(encoding="utf-8")
+    wf_numbers = [int(m.group("num")) for m in WF_TARGETS_RE.finditer(wf_text)]
+    if not wf_numbers:
+        ok = False
+        fail("docs-manual.yml 里找不到 `Build N PDFs` / `Upload N built PDFs` 这类步骤名")
+    for number in wf_numbers:
+        if number != expected:
+            ok = False
+            fail(f"docs-manual.yml 的步骤名写 {number} 份 PDF，实际应为 {expected}")
+    if ok:
+        print(
+            f"[ok] 手册构建目标：{volumes} 卷 × {len(langs)} 语 = {expected} 个；"
+            f"CI_CD.md 与 docs-manual.yml 的 {len(wf_numbers)} 处步骤名一致"
+        )
+    return ok
 
 
 def main() -> int:
@@ -148,6 +211,14 @@ def main() -> int:
             )
         else:
             print(f"[ok] 标题数字：`{title.group(0).lstrip('# ')}` 与实际一致（{len(on_disk)}）")
+
+    # 判据 5：手册构建目标计数（`5 卷 × N 语 = M 个构建目标`）必须与默认 LANGS 和
+    # docs-manual.yml 的步骤名一致。实测缺陷（T-FIX-2019697 / ISS-MXO3HYOE-7A612D，
+    # 活尖端 `dddd0fae8`）：文档与 workflow 都写 40（5 卷 × 8 语），而 build-all.sh:18 的
+    # 默认 LANGS 是九语（含 fr）⇒ 实际 45 个目标，上传 glob 会收 45 份 PDF。
+    # 只借本脚本已有的 "CI_CD.md ↔ .github/workflows 对账" 职责，不另起第二套解析。
+    if not build_targets_ok(doc):
+        failed = True
 
     if failed:
         print("[fail] ci-doc-coverage: 文档的 workflow 表与 .github/workflows/ 脱节（见上）")

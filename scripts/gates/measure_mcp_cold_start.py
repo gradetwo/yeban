@@ -1,6 +1,18 @@
 #!/usr/bin/env python3
 """Measure yeban-mcp (stdio) process cold-start latency.
 
+# 入口登记（人工测量入口，T-FIX-2019697 / ISS-MXO3JSVA-81D76E）
+
+- **归属台账行**：`docs/ledger/feature-alignment.md` 的「MCP 冷启动 ≤ 20ms（形态 B 目标）」行；
+  历史读数另见 `docs/ledger/mcp-core-notes.md`（debug 与 release-small 两次实测）与
+  `docs/ledger/tools-domain-notes.md` 的 P2 行。
+- **判据**：60 次独立进程启动到首条 `initialize` 响应，**p95 ≤ 20 ms**（超限本脚本退出 1）；
+  `first_run` 单列，不混进 p95 —— 页面缓存已热的读数不能冒充真冷盘。
+- **复跑**：`python3 scripts/gates/measure_mcp_cold_start.py target/release/yeban-mcp --runs 60`。
+- **为什么不进 `run-gates.sh` / CI 断言**：读数依参考机与页面缓存而变，托管 runner 上只能当
+  数量级，故与 `measure_rss.py`（`BASELINE-002`）同口径登记为**人工测量入口**，由台账行引用，
+  不冒充自动门禁。
+
 Usage:
   python3 scripts/gates/measure_mcp_cold_start.py target/debug/yeban-mcp
   python3 scripts/gates/measure_mcp_cold_start.py target/release/yeban-mcp --runs 60

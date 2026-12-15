@@ -80,6 +80,14 @@ on:
       - main
     paths-ignore:
       - "**/*.md"
+      # 纯手册面：`.tex` 正文、`.sty` 样式、手册截图 `.png` 改了都不重打包 ——
+      # 手册有自己的 docs-manual.yml，nightly 只负责"把 main 的树真编译一次"。
+      # ⚠ 只按**文件类型**忽略，不整棵 `docs/**`：`docs/manual-latex/user-guide/HELP-MAP.tsv`
+      # 被 `include_str!` 编进 yeban-app（crates/yeban-app/src/manual.rs:709），是**构建输入**；
+      # 同理 `.tsv` / `.py` / `.sh` 下的文档构建脚本一律不忽略，改它们照常触发 nightly。
+      - "docs/**/*.tex"
+      - "docs/**/*.sty"
+      - "docs/**/*.png"
   workflow_dispatch:
 
 concurrency:
