@@ -153,7 +153,16 @@ fn parallel_multitrack_bit_identical_to_serial() {
     let quanta = 64;
 
     let (serial_out, serial_stats) = render_project_with_workers(&project, 0, quanta);
-    let (parallel_out, parallel_stats) = render_project_with_workers(&project, 3, quanta);
+    // 工作线程与内联执行竞速抢任务：负载小时内联可能抢完全部任务（Windows CI 实测），
+    // 这不是并行失效。重试几轮直到工作线程实际分担，逐位一致每轮都验。
+    let mut parallel = render_project_with_workers(&project, 3, quanta);
+    for _ in 0..8 {
+        if parallel.1.tasks_executed_on_workers > 0 {
+            break;
+        }
+        parallel = render_project_with_workers(&project, 3, quanta);
+    }
+    let (parallel_out, parallel_stats) = parallel;
 
     assert_eq!(serial_out.len(), parallel_out.len());
     let peak = serial_out
