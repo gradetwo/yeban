@@ -459,14 +459,14 @@ pub struct MidiNote {
 为确保跨平台音频驱动落地的真实性，系统对各平台底层声卡接口进行严格的分级适配：
 
 1. **Linux 平台规范**：
-   - `cpal` 采用成熟稳定的 **ALSA** 后端与可选的 **JACK** 后端。在现代 Linux 发行版（Ubuntu 24.04+、Fedora 40+、Arch）中，由系统的 **`pipewire-alsa`** 与 **`pipewire-jack`** 插件自动接管并转发至 PipeWire 统一多媒体图，无需原生 PipeWire 后端即可达成极低延迟；V3.x 可评估接入 `pipewire-rs` 原生绑定。
+   - `cpal` 采用成熟稳定的 **ALSA** 后端；**无 JACK 后端**（构建配置 `cpal` 为 `default-features = false`，`jack` 特性未启用，面板亦无后端选择）。在现代 Linux 发行版（Ubuntu 24.04+、Fedora 40+、Arch）中，由系统的 **`pipewire-alsa`** 与 **`pipewire-jack`** 插件自动接管并转发至 PipeWire 统一多媒体图，无需原生 PipeWire 后端即可达成极低延迟；V3.x 可评估接入 `pipewire-rs` 原生绑定。
    - 调度策略：依靠 Linux 系统级 `rlimits`（配置 `/etc/security/limits.d/audio.conf` 赋予 `rtprio 99`、`memlock unlimited`）或接入 `RTKit` (RealtimeKit DBus 服务) 确保实时线程不被抢占。
 2. **Windows 平台规范**：
    - 默认采用 WASAPI 后端；输出腿为**自研**实现（`crates/yeban-engine/src/device/wasapi_output.rs`，T-FIX-409），以 `AUDCLNT_SHAREMODE_SHARED` + `AUDCLNT_STREAMFLAGS_EVENTCALLBACK` 做事件驱动缓冲调度，**不引入第三方 `wasapi` crate**；请求独占模式会明确失败（`DeviceError::ExclusiveModeUnsupported`），不假装独占成功；
    - **ASIO 策略（修订）** ：**ASIO 不在仓库内定义**：全仓无任何 `asio` feature 定义，也不存在启用它的构建开关。按仓库红线（`AGENTS.md` §2.6：asio 永不定义），ASIO SDK 头文件与专有代码永不引入；如需 ASIO 支持，须先由管理侧裁决红线本身，本规范不预设该路径。Windows 音频输出以自研 WASAPI 腿为准；
    - 调度策略（规划目标，当前未实现）：音频回调首帧调用 Windows 多媒体类计划程序服务（MMCSS：`AvSetMmThreadCharacteristicsW("Pro Audio", &task_index)`）提升线程优先级；当前 WASAPI 后端未调用该接口，`crates/` 内无该符号。但线程优先级设置调用并非全无：`crates/yeban-engine/src/rt_priority.rs` 在 Linux 走 `libc::sched_setscheduler`、macOS 走 Mach `thread_policy_set`，只是都不在 Windows/MMCSS 路径上。
 3. **macOS 平台规范**：
-   - 直连 Apple CoreAudio 低延迟 HAL 驱动，CoreAudio 渲染线程由操作系统内核自动赋予最高实时约束；支持制作人选择在系统"音频 MIDI 设置"中预先构建的硬件聚合设备（Aggregate Device）。
+   - 直连 Apple CoreAudio 低延迟 HAL 驱动，CoreAudio 渲染线程由操作系统内核自动赋予最高实时约束；系统"音频 MIDI 设置"中预先构建的硬件聚合设备（Aggregate Device）仅作为普通端点被枚举、可按普通设备选用，应用内无聚合设备选择/构建入口。
 4. **底层物理时延测量策略**：
    - `cpal` 的 `OutputStreamTimestamp` 仅反映流缓冲区时间戳，无法代表物理声卡回路延迟；
    - 回路延迟目前未通过底层原生系统 API 实测：由 `crates/yeban-engine/src/latency.rs` 按缓冲帧数与流时间戳估算（cpal 0.18.2 无显式时延查询 API）；macOS 查询 CoreAudio `kAudioDevicePropertyLatency`、Windows 查询 WASAPI `IAudioClient::GetStreamLatency`、Linux PipeWire/JACK 硬件回环测试三路均为规划目标，仅 `crates/yeban-engine/examples/measure_latency.rs` 的 cpal 示例程序演示了原生 API 测量（非生产代码）。
