@@ -386,7 +386,6 @@ docs/ledger/integration-rulings-notes.md yeban-model/src/project.rs:5172
 docs/ledger/lock-advisory-notes.md lock_advisory.rs:604
 
 # docs/ledger/lyrics-converge-notes.md
-docs/ledger/lyrics-converge-notes.md lyrics_export.rs:104
 
 # docs/ledger/m4-008-authority-notes.md
 docs/ledger/m4-008-authority-notes.md i-slint-core/api.rs:1171-1177
@@ -1012,7 +1011,6 @@ docs/ledger/ui-test-port-notes.md slint-macros-1.18.1/lib.rs:360-378
 # docs/ledger/undo-wiring-notes.md
 docs/ledger/undo-wiring-notes.md apply_ops.rs:341
 docs/ledger/undo-wiring-notes.md cli.rs:7533
-docs/ledger/undo-wiring-notes.md crates/yeban-app/src/elements.rs:3943
 docs/ledger/undo-wiring-notes.md crates/yeban-app/src/host.rs:40354
 docs/ledger/undo-wiring-notes.md crates/yeban-app/src/host.rs:40478
 docs/ledger/undo-wiring-notes.md crates/yeban-app/src/host.rs:53888
