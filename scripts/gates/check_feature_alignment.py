@@ -231,7 +231,7 @@ CATEGORIES = (
 #: 判据 1 要求 schema 里的每个工具名都在表里出现，因此正则必须认这四条，
 #: 否则任何规格名的工具都过不了本守卫。例外只此四条（与
 #: `crates/yeban-mcp/src/tools.rs` 注册判据同步）。
-TABLE_TOOL_RE = re.compile(r"yeban_[a-z_]+|synthesize_singing|svs_job|get_song_overview|compare_song_snapshots")
+TABLE_TOOL_RE = re.compile(r"yeban_[a-z_]+|synthesize_singing|svs_job|get_song_overview|compare_song_snapshots|slice_audio|polish_vocal|audio_to_midi")
 #: ⚠ 两侧的边界都是**承重**的：`crates/yeban-app/ui/dialogs/undo_tree_modal.slint` 与
 #: `ui/transport.slint` 这类**文件路径**也含 `ui/<片段>`，朴素的 `ui/[a-z_]+` 会把
 #: `ui/dialogs` / `ui/sidebar` / `ui/transport` 当成"方法名"，于是判据 2 会把真实存在的
