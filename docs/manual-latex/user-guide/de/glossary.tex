@@ -34,7 +34,7 @@
   \item[elastische Dehnung] Eine audioclipbezogene Transformation, die Abspieldauer und Fadelänge ändert, ohne Tonhöhe oder Audiodaten zu verändern; das Verhältnis steht in \texttt{stretch\_ratio} und folgt nicht der Tempo-map. 弹性拉伸。
   \item[Sample-Rate] Die Abtastrate des Audiosignals in Hertz; sie gehört zu den Projekteinstellungen. 采样率。
   \item[Bittiefe] Die drei Exportstufen \texttt{16} / \texttt{24} / \texttt{32f}, wörtlich verglichen; jede andere Schreibweise (etwa bloßes \texttt{32} oder \texttt{32F}) wird abgelehnt. FLAC akzeptiert nur \texttt{16} / \texttt{24}. 位深。
-  \item[Dithering / TPDF] 16/24-Bit-Integer-PCM in WAV/BW64 erhält automatisch TPDF-Dither, ohne Ausschalter; FLAC quantisiert ohne Dither; \texttt{32f} wird unverändert durchgereicht, ohne Dither. 抖动。
+  \item[Dithering / TPDF] 16/24-Bit-Integer-PCM in WAV/BW64 erhält automatisch einfaches TPDF-Dither, ohne Ausschalter; FLAC erhält ebenfalls TPDF-Dither (bei 16 Bit zusätzlich Noise-Shaping erster Ordnung, bei 24 Bit einfaches TPDF); \texttt{32f} wird unverändert durchgereicht, ohne Dither. 抖动。
   \item[Taktart] Die Anzahl der Schläge pro Takt und der Schlagwert. 拍号。
   \item[Taktartkarte] Taktartwechsel bei Ticks größer als 0 (\texttt{time\_signature\_map}); Tick 0 nutzt die oberste Taktart. 拍号映射。
   \item[Takt] Eine Zeiteinheit, die durch die Taktart definiert ist. 小节。
