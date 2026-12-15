@@ -353,7 +353,7 @@ GUI 里开始分轨导出时，先打开文件夹选择器选目录（在默认�
 
 \subsection{核对回执，别只看「完成」}
 
-分轨回执是一组结构化字段（outcome/dir/stems/skipped/bytes/manifest 与音频片段计数……），人话行读作「分轨导出完成 · N 条（跳过 M 条） → 输出目录」；\texttt{exported-stems:} 前缀只出现在命令行回执里，界面回执不用它。除了轨级的「跳过几条」，还应看\textbf{音频片段}维度的渲染/跳过
+分轨回执是一组结构化字段（outcome/dir/stems/skipped/bytes/manifest 与音频片段计数……），人话行读作「分轨导出完成 · N 条（跳过 M 条） → 输出目录 · 清单 stems-manifest.json 路径」；\texttt{exported-stems:} 前缀只出现在命令行回执里，界面回执不用它。除了轨级的「跳过几条」，还应看\textbf{音频片段}维度的渲染/跳过
 计数：如果某条分轨里的音频片段全被跳过，提示应降级为警告，而不是仍然只说
 「分轨完成」。看到「完成」时，对照回执里的片段计数核对一遍是稳妥习惯。回执里每条 \texttt{stem:} 行还自带 \texttt{path=}、\texttt{fileName=}、\texttt{bytes=}，不用打开 manifest 就能直接核对落盘文件；manifest 里另有每条分轨的 \texttt{sha256} 与总字节数 \texttt{bytesTotal}，两份证据互补。
 

@@ -1659,6 +1659,14 @@ fn export_wav_runs_on_the_windowless_path_from_the_real_binary() {
         Some("384000"),
         "帧数必须与请求的 8 秒一致: {line}"
     );
+    // T-FIX-2019828 F-01：exported-wav 主行必须带响度三项（数值或明确 none）。
+    for key in ["true_peak_dbtp", "integrated_lufs", "lra_lu"] {
+        let value = field(line, key).unwrap_or_else(|| panic!("主行必须含 {key}=: {line}"));
+        assert!(
+            value == "none" || value.parse::<f64>().is_ok(),
+            "{key} 必须是数值或 none: {line}"
+        );
+    }
 
     let (frames, sample_rate, channels, bits, is_float) = read_wav_shape(&target);
     assert_eq!(sample_rate, 48_000, "采样率");

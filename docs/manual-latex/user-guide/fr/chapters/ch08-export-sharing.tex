@@ -380,7 +380,7 @@ Si aucun fichier cible n'existe, il n'y a pas de boîte de dialogue et l'export 
 
 \subsection{Vérifier le reçu, pas seulement « terminé »}
 
-Le reçu des stems est un ensemble de champs structurés (outcome/dir/stems/skipped/bytes/manifest et comptes de clips audio…) ; la ligne lisible dit « Export des stems terminé · N stems (M ignorés) → répertoire de sortie ». Le préfixe \texttt{exported-stems:} n'apparaît que dans le reçu de la ligne de commande, pas dans celui de l'interface. Au-delà du nombre de pistes ignorées, regardez aussi le compte des \textbf{clips audio} rendus ou
+Le reçu des stems est un ensemble de champs structurés (outcome/dir/stems/skipped/bytes/manifest et comptes de clips audio…) ; la ligne lisible dit « Export des stems terminé · N stems (M ignorés) → répertoire de sortie · manifeste chemin de stems-manifest.json ». Le préfixe \texttt{exported-stems:} n'apparaît que dans le reçu de la ligne de commande, pas dans celui de l'interface. Au-delà du nombre de pistes ignorées, regardez aussi le compte des \textbf{clips audio} rendus ou
 ignorés : si tous les clips audio d'un stem ont été ignorés, le message devrait être rétrogradé en avertissement
 plutôt que de continuer à dire simplement « stems terminés ». Quand vous voyez « terminé », il est prudent de
 vérifier le compte des clips dans le reçu. Chaque ligne \texttt{stem:} du reçu porte aussi \texttt{path=}, \texttt{fileName=} et \texttt{bytes=} : on peut donc vérifier les fichiers sur disque sans ouvrir le manifest ; le manifest ajoute le \texttt{sha256} de chaque stem et le total \texttt{bytesTotal} — les deux preuves se complètent.

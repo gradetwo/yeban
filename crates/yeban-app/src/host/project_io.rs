@@ -9066,26 +9066,46 @@ pub fn stems_success_message(
     stems: usize,
     skipped: usize,
     dir: &std::path::Path,
+    manifest: &std::path::Path,
     strip_warnings: &[yeban_mcp::domain::stems::StripWarning],
 ) -> String {
     use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
     let d = dir.display();
+    // T-FIX-2019828 F-02：成功回执附 manifest 路径（逐条/跳过原因的明细入口，
+    // 九语闭集同步；路径来自报告 manifest_path 单一定义）。
+    let m = manifest.display();
     let base = match lang {
-        ZhCn => format!("分轨导出完成 · {stems} 条（跳过 {skipped} 条） → {d}"),
-        EnUs => format!("Stem export complete · {stems} stems ({skipped} skipped) → {d}"),
+        ZhCn => format!("分轨导出完成 · {stems} 条（跳过 {skipped} 条） → {d} · 清单 {m}"),
+        EnUs => {
+            format!("Stem export complete · {stems} stems ({skipped} skipped) → {d} · manifest {m}")
+        }
         FrFr => {
-            format!("Export des stems terminé · {stems} stems ({skipped} ignorés) → {d}")
+            format!(
+                "Export des stems terminé · {stems} stems ({skipped} ignorés) → {d} · manifeste {m}"
+            )
         }
         EsEs => {
-            format!("Exportación de stems completada · {stems} stems ({skipped} omitidos) → {d}")
+            format!(
+                "Exportación de stems completada · {stems} stems ({skipped} omitidos) → {d} · manifiesto {m}"
+            )
         }
         PtBr => {
-            format!("Exportação de stems concluída · {stems} stems ({skipped} ignorados) → {d}")
+            format!(
+                "Exportação de stems concluída · {stems} stems ({skipped} ignorados) → {d} · manifesto {m}"
+            )
         }
-        JaJp => format!("ステム書き出し完了 · {stems} 件（スキップ {skipped} 件） → {d}"),
-        KoKr => format!("스템 내보내기 완료 · {stems}개 (건너뜀 {skipped}개) → {d}"),
-        RuRu => format!("Экспорт стемов завершён · {stems} шт. (пропущено {skipped}) → {d}"),
-        DeDe => format!("Stem-Export abgeschlossen · {stems} Stems ({skipped} übersprungen) → {d}"),
+        JaJp => format!(
+            "ステム書き出し完了 · {stems} 件（スキップ {skipped} 件） → {d} · マニフェスト {m}"
+        ),
+        KoKr => {
+            format!("스템 내보내기 완료 · {stems}개 (건너뜀 {skipped}개) → {d} · 매니페스트 {m}")
+        }
+        RuRu => format!(
+            "Экспорт стемов завершён · {stems} шт. (пропущено {skipped}) → {d} · манифест {m}"
+        ),
+        DeDe => format!(
+            "Stem-Export abgeschlossen · {stems} Stems ({skipped} übersprungen) → {d} · Manifest {m}"
+        ),
     };
     format!(
         "{base}{}",
@@ -9108,6 +9128,7 @@ pub fn report_stems_export_success(
             report.stems.len(),
             report.skipped.len(),
             dir,
+            &report.manifest_path,
             &report.strip_warnings,
         )
         .into(),

@@ -79,7 +79,7 @@
   \item[Automation] Eine aufgezeichnete und wiedergegebene Parameterkurve über die Zeit; Cmd/Ctrl+Shift+A zeigt ihre Spur. 自动化。
   \item[Lane] Eine Zeile für Automationskurven oder Tonhöhen im Editor; eine Spur hat eine Lautstärke- oder Panorama-Lane. 泳道。
   \item[Szene] Eine Zeile in der Session-Ansicht, die mehrere Clips gemeinsam startet; das Modell ist \texttt{SceneV3}. 场景。
-  \item[Take] Eine Clip-Version aus einem Aufnahmedurchlauf; das Modell ist \texttt{TakeGroup} / \texttt{TakeSegment}. 录制片段。
+  \item[Take] Eine Clip-Version aus einem Aufnahmedurchlauf; der Take selbst ist ein Audio-Eintrag im Clip-Pool (\texttt{clip\_pool}), die Kandidatenmenge ist \texttt{TakeGroup}, das Render-Segment \texttt{TakeSegment}. 录制片段。
   \item[Comp-Bereich (CompRegion)] Ein Tick-Intervall innerhalb einer Platzierung, das einen anderen Kandidaten-Take spielt (\texttt{comp\_regions}); Modell und Rendering existieren, aber GUI/MCP/CLI/TUI bieten keinen Editier-Einstieg, die Aufnahme-Landung übernimmt sie nur unverändert. 录制片段。
   \item[Slot] Eine Zelle der Clip-Launch-Matrix, die einen Clip aufnehmen kann. 槽位。
   \item[Clip-Launch-Matrix] Eine Session-Ansicht, die Clips aus einem Raster auslöst; Tab / F5 schaltet um. Clip 激发矩阵。

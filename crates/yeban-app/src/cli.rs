@@ -6447,9 +6447,21 @@ fn exported_wav_line(
         .project_end_seconds
         .map_or_else(|| "0".to_owned(), |seconds| format!("{seconds:.3}"));
     let durability = exported_wav_durability_suffix(report.durability_warning.as_deref());
+    // T-FIX-2019828 F-01：响度三项进主行（读数复用报告结构体单一定义；
+    // 测不出写明确的 none，⛔ 不造零、不静默省略）。
+    let true_peak = report
+        .true_peak_dbtp
+        .map_or_else(|| "none".to_owned(), |value| format!("{value:.6}"));
+    let integrated = report
+        .integrated_lufs
+        .map_or_else(|| "none".to_owned(), |value| format!("{value:.3}"));
+    let lra = report
+        .loudness_range_lu
+        .map_or_else(|| "none".to_owned(), |value| format!("{value:.2}"));
     format!(
         "exported-wav: path={} bytes={} frames={} sample_rate={} channels={} bits={} digest={} \
-         source={}{sfz}{fallback}{silent} secondsSource={} projectEndSeconds={} overwritten={} from={}{durability}",
+         source={}{sfz}{fallback}{silent} secondsSource={} projectEndSeconds={} overwritten={} from={} \
+         true_peak_dbtp={true_peak} integrated_lufs={integrated} lra_lu={lra}{durability}",
         report.path.display(),
         report.bytes,
         report.frames,

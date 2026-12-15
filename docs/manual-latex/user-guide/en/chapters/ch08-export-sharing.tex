@@ -385,7 +385,7 @@ If no target file exists, there is no dialog and the export runs straight away. 
 
 \subsection{Check the receipt, not just "complete"}
 
-The stem receipt is a set of structured fields (outcome/dir/stems/skipped/bytes/manifest and audio-clip counts…), and the human line reads ``Stem export complete · N stems (M skipped) → output directory''; the \texttt{exported-stems:} prefix appears only in the command-line receipt, not in the GUI receipt. Beyond the track-level "skipped" count, look at
+The stem receipt is a set of structured fields (outcome/dir/stems/skipped/bytes/manifest and audio-clip counts…), and the human line reads ``Stem export complete · N stems (M skipped) → output directory · manifest stems-manifest.json path''; the \texttt{exported-stems:} prefix appears only in the command-line receipt, not in the GUI receipt. Beyond the track-level "skipped" count, look at
 the \textbf{audio-clip} dimension: rendered/skipped clip counts. If every audio clip in
 a stem was skipped, the message should downgrade to a warning rather than still saying
 merely ``stems complete''. When you see ``complete'', cross-checking the clip counts

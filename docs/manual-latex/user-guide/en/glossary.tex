@@ -16,7 +16,7 @@
   \item[clip] A segment of MIDI notes or audio on the timeline. 片段.
   \item[section] A structural segment of the arrangement, also called a section marker / section card in the body text (段落); modeled by \texttt{SectionV3}. 节.
   \item[scene] A set of clips launched together; modeled by \texttt{SceneV3}. 场景.
-  \item[take] One recorded version of a passage; modeled by \texttt{TakeGroup} / \texttt{TakeSegment}. 录制片段.
+  \item[take] One recorded version of a passage; the take itself is a clip-pool (\texttt{clip\_pool}) audio entry, the candidate set is \texttt{TakeGroup} and the render segment is \texttt{TakeSegment}. 录制片段.
   \item[comp region (CompRegion)] A tick interval inside a placement that plays another candidate take instead (\texttt{comp\_regions}); the model and rendering exist, but GUI/MCP/CLI/TUI offer no editing entry and record landing only preserves them unchanged. 录制片段.
   \item[piano roll] A MIDI note editor with time on the horizontal axis and pitch on the vertical axis. 钢琴卷帘.
   \item[MIDI] The Musical Instrument Digital Interface: the format for note, velocity and controller data; the notes in a clip are MIDI events. MIDI.

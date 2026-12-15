@@ -379,7 +379,7 @@ Se nenhum arquivo de destino existir, não há diálogo e a exportação começa
 
 \subsection{Confira o recibo, não apenas ``concluído''}
 
-O recibo de stems é um conjunto de campos estruturados (outcome/dir/stems/skipped/bytes/manifest e contagens de clips de áudio…); a linha legível diz «Exportação de stems concluída · N stems (M ignorados) → diretório de saída». O prefixo \texttt{exported-stems:} aparece apenas no recibo da linha de comando, não no da interface. Além da contagem ``ignorado'' no nível da faixa,
+O recibo de stems é um conjunto de campos estruturados (outcome/dir/stems/skipped/bytes/manifest e contagens de clips de áudio…); a linha legível diz «Exportação de stems concluída · N stems (M ignorados) → diretório de saída · manifesto caminho de stems-manifest.json». O prefixo \texttt{exported-stems:} aparece apenas no recibo da linha de comando, não no da interface. Além da contagem ``ignorado'' no nível da faixa,
 observe a dimensão dos \textbf{clips de áudio}: contagens de clips renderizados/ignorados.
 Se todos os clips de áudio de um stem foram ignorados, a mensagem deve ser rebaixada para
 um aviso em vez de continuar dizendo apenas ``stems concluídos''. Quando você vir

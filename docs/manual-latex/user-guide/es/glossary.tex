@@ -79,7 +79,7 @@
   \item[automatización] Una curva de parámetro grabada y reproducida en el tiempo; Cmd/Ctrl+Shift+A muestra su carril. 自动化。
   \item[carril] Una fila para las curvas de automatización o para las alturas en el editor; una pista tiene un carril de volumen o de panorama. 泳道。
   \item[escena] Una fila de la vista de sesión que dispara varios clips a la vez; el modelo es \texttt{SceneV3}. 场景。
-  \item[toma (take)] Una versión de clip producida por una pasada de grabación; el modelo es \texttt{TakeGroup} / \texttt{TakeSegment}. 录制片段。
+  \item[toma (take)] Una versión de clip producida por una pasada de grabación; la toma en sí es una entrada de audio del pool de clips (\texttt{clip\_pool}), el conjunto de candidatas es \texttt{TakeGroup} y el segmento de renderizado es \texttt{TakeSegment}. 录制片段。
   \item[región comp (CompRegion)] Un intervalo de ticks dentro de una colocación que suena con otra toma candidata (\texttt{comp\_regions}); el modelo y el renderizado existen, pero GUI/MCP/CLI/TUI no ofrecen entrada de edición y el depósito de grabación solo las conserva sin cambios. 录制片段。
   \item[ranura] Una celda de la matriz de lanzamiento de clips, que puede contener un clip. 槽位。
   \item[matriz de lanzamiento de clips] Una vista de sesión que dispara clips desde una rejilla; Tab / F5 permite cambiar. Clip 激发矩阵。

@@ -384,7 +384,7 @@ Si no existe ningún archivo de destino, no hay diálogo y la exportación arran
 
 \subsection{Comprueba el recibo, no solo «completo»}
 
-El recibo de stems es un conjunto de campos estructurados (outcome/dir/stems/skipped/bytes/manifest y recuentos de clips de audio…); la línea legible dice «Exportación de stems completada · N stems (M omitidos) → directorio de salida». El prefijo \texttt{exported-stems:} aparece solo en el recibo de la línea de comandos, no en el de la interfaz. Más allá del recuento de
+El recibo de stems es un conjunto de campos estructurados (outcome/dir/stems/skipped/bytes/manifest y recuentos de clips de audio…); la línea legible dice «Exportación de stems completada · N stems (M omitidos) → directorio de salida · manifiesto ruta de stems-manifest.json». El prefijo \texttt{exported-stems:} aparece solo en el recibo de la línea de comandos, no en el de la interfaz. Más allá del recuento de
 «omitidos» a nivel de pista, mira la dimensión de \textbf{clips de audio}: recuentos
 de clips renderizados/omitidos. Si todos los clips de audio de un stem se omitieron,
 el mensaje debería rebajarse a una advertencia en lugar de seguir diciendo solo

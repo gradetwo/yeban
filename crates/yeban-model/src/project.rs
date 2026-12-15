@@ -1280,7 +1280,7 @@ pub struct TakeGroup {
 }
 
 impl TakeGroup {
-    /// 取第 take 条候选片段身份；越界返回 None（校验会拒收，渲染时按静音跳过）。
+    /// 取第 take 条候选片段身份；越界返回 None（校验会拒收；渲染分段投影越界时回落激活 take）。
     #[must_use]
     pub fn clip_of(&self, take: u32) -> Option<EntityId> {
         usize::try_from(take)

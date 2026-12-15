@@ -343,6 +343,17 @@ pub struct YebanProjectV1 {
 全曲总览面板中的段落点击是「期望等级」循环（会话态，None → 1 → … → 5 → None），不定位、
 不设循环、不写工程。走带菜单的「跳转到循环起点」把播放头移到循环区间起点。
 
+多遍 take 组（`take_groups`）以摆放 id 为键、每摆放至多一组，随工程持久化
+（空表不写出）：`TakeGroup` 是候选集合，`takes` 列片段池（`clip_pool`）中的
+音频片段条目，`active_take` 为当前激活下标，`comp_regions`（`CompRegion`）是
+摆放内改播另一条候选 take 的相对 tick 区间；渲染投影分段为 `TakeSegment`。
+载入校验（`TakeGroup::validate_shape`）要求候选非空、不重复且均为音频片段，
+`active_take` 不越界，摆放 `clip_id` 等于激活 take，挂组摆放不许循环，
+comp 区间有序、不重叠且落在摆放时长内，违反即响亮拒绝载入。GUI/MCP/CLI/TUI
+均无 take 组编辑入口，录音落地恒 `active_take` 为首遍；删除挂组摆放或含挂组
+摆放的轨道被 `TakeGroupBlocksRemoval` 阻挡，`Op::SetClipTakes` 写组时同样校验
+形状与激活一致性。用户面口径以 user-guide ch03/ch05 为准。
+
 ```rust
 // ... (ProjectMetadata, ProjectAudioConfig, BitDepth, PanLaw, TransportConfig,
 //      CurveType, TrackV3, TrackKind, SectionV3, SceneV3,
