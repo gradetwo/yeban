@@ -536,6 +536,9 @@ windows-sys = { workspace = true, features = [
     "Win32_System_Pipes",
     "Win32_System_Threading",
 ] }
+# T-FIX-2019567：取 Slint 窗口的 HWND 调 GetDpiForWindow /
+# GetWindowPlacement / ShowWindow。包已由 slint/winit 带入 lock 且已是
+# 本 crate 的 macOS 直接边，补 Windows target 边不新增包、不改 lock。
 # T-FIX-2019571：从 Slint 窗口取 Win32 HWND（ShowWindow/SetForegroundWindow）。
 raw-window-handle = { workspace = true }
 

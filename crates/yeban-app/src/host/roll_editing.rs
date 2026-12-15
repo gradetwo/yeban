@@ -8802,6 +8802,40 @@ pub fn apply_github_proxy(ui: &MainWindow, enabled: bool) {
     ui.set_github_proxy_enabled(enabled);
 }
 
+/// 启动期（窗口未显示）/显示后校核共用的窗口缩放解析（T-FIX-2019567）。
+///
+/// Windows：窗口未显示时 `scale_factor()` 是 1.0 占位、不可信，走
+/// [`crate::work_area::startup_scale`]（窗口 DPI 优先，取不到响亮回退系统
+/// DPI）；显示后同一解析器以窗口 DPI 为准校核。其余平台沿用既有
+/// `effective_scale_factor`（macOS backing、Linux 窗口缩放比）。
+fn resolve_window_scale(ui: &MainWindow) -> f64 {
+    let handle = ui.window();
+    #[cfg(windows)]
+    {
+        let resolved = crate::work_area::startup_scale(
+            handle.scale_factor(),
+            crate::work_area::window_dpi(handle),
+            crate::work_area::system_dpi_value(),
+        );
+        if resolved.source == crate::work_area::StartupScaleSource::SystemDpiFallback
+            && (resolved.scale - 1.0).abs() > f64::EPSILON
+        {
+            // 默认不能静默：窗口 DPI 取不到、只能按系统 DPI 估启动几何，
+            // 混合 DPI 副屏上可能估错，显示后校核会按真实缩放重应用一次。
+            eprintln!(
+                "[yeban-app] window DPI unavailable at startup; estimating window geometry \
+                 at the system scale {:.3} --- will verify against the real scale once shown",
+                resolved.scale
+            );
+        }
+        resolved.scale
+    }
+    #[cfg(not(windows))]
+    {
+        crate::work_area::effective_scale_factor(handle.scale_factor())
+    }
+}
+
 /// 窗口布局（line/ui-window-state）的**唯一**写入口，与 [`apply_language`]
 pub fn apply_window_layout(ui: &MainWindow, layout: &crate::settings::WindowLayout) {
     ui.set_left_panel_width(layout.left_panel_width);
@@ -8817,88 +8851,251 @@ pub fn apply_window_layout(ui: &MainWindow, layout: &crate::settings::WindowLayo
     ui.set_console_tab(layout.console_tab);
     ui.set_console_maximized(layout.console_maximized);
     if let Some(window) = layout.window {
-        let handle = ui.window();
-        let ui_scale = handle.scale_factor();
-        let current_scale = crate::work_area::effective_scale_factor(ui_scale);
-        if window.scale_milli.is_none() {
-            // 旧设置文件没记缩放比 ⇒ 只能按当前缩放比折，逻辑尺寸会随 DPI
-            // 走样；响亮记一行，下一次写回就补上（T-FIX-2019200）。
-            eprintln!(
-                "[yeban-app] window layout has no scale_milli (legacy settings); restoring at the \
-                 current scale {current_scale:.3} --- logical size may shift, the next save records it"
-            );
-        }
-        // 最大化与非最大化走**同一份**夹取判定（T-FIX-2019272 F3）：最大化时
-        // 尺寸/位置仍交给窗口管理器，但落点必须落在一台真实显示器上 —— 否则
-        // 副屏拔除后 WM 会把窗口最大化到不存在的屏幕上，肉眼无窗口、无提示。
-        let restore = crate::work_area::resolve_restore_area(
-            crate::work_area::client_area_for(
-                (window.x, window.y),
-                (window.width, window.height),
-                ui_scale,
-            ),
-            crate::work_area::client_area_physical(ui_scale),
-            window.maximized,
+        // 启动期 scale_factor 是 1.0 占位（T-FIX-2019567）：按窗口/系统 DPI
+        // 解析出的缩放应用几何，显示后再校核一次（见下）。
+        let current_scale = resolve_window_scale(ui);
+        apply_window_geometry(ui, layout, window, current_scale);
+        schedule_startup_geometry_verify(ui, layout.clone(), current_scale);
+    }
+}
+
+/// 把保存的窗口几何按**给定当前缩放**应用到窗口（启动应用与显示后校核共用
+/// 一份，T-FIX-2019567）。最大化不在这里同步发：事件循环前
+/// `set_maximized(true)` 实测无效（审计 R1564-1），由显示后校核那一拍恢复；
+/// 非最大化则立即取消最大化态。
+fn apply_window_geometry(
+    ui: &MainWindow,
+    layout: &crate::settings::WindowLayout,
+    window: crate::settings::WindowGeometry,
+    current_scale: f64,
+) {
+    let handle = ui.window();
+    let ui_scale = current_scale as f32;
+    if window.scale_milli.is_none() {
+        // 旧设置文件没记缩放比 ⇒ 只能按当前缩放比折，逻辑尺寸会随 DPI
+        // 走样；响亮记一行，下一次写回就补上（T-FIX-2019200）。当前缩放
+        // 已是启动解析的真实值（T-FIX-2019567），不再是 1.0 占位。
+        eprintln!(
+            "[yeban-app] window layout has no scale_milli (legacy settings); restoring at the \
+             current scale {current_scale:.3} --- logical size may shift, the next save records it"
         );
-        if restore.off_screen {
-            if window.maximized {
-                // 默认不能静默：响亮记一行，并按主屏可用区回落，不把最大化
-                // 几何留在已拔除的屏幕上。
-                eprintln!(
-                    "[yeban-app] maximized window rect (x={} y={} {}x{}) is on no display work \
-                     area; falling back to the primary work area before maximizing",
-                    window.x, window.y, window.width, window.height
-                );
-            } else {
-                // 拿不到保存位置所在显示器的可用区：**不夹**（否则副屏的负坐标
-                // 会被推回主屏），位置原样保留并响亮记日志（T-FIX-2019200）。
-                eprintln!(
-                    "[yeban-app] no work area found around the saved window rect (x={} y={} {}x{}); \
-                     keeping the saved position as-is",
-                    window.x, window.y, window.width, window.height
-                );
-            }
-        }
-        let saved_scale = window
-            .scale_milli
-            .map(|milli| f32::from(u16::try_from(milli).unwrap_or(u16::MAX)) / 1000.0);
-        let placement = crate::work_area::plan_restored_placement(
-            (window.width, window.height),
+    }
+    // 最大化与非最大化走**同一份**夹取判定（T-FIX-2019272 F3）：最大化时
+    // 尺寸/位置仍交给窗口管理器，但落点必须落在一台真实显示器上 —— 否则
+    // 副屏拔除后 WM 会把窗口最大化到不存在的屏幕上，肉眼无窗口、无提示。
+    let restore = crate::work_area::resolve_restore_area(
+        crate::work_area::client_area_for(
             (window.x, window.y),
-            saved_scale,
-            current_scale,
-            restore.area,
-        );
-        align_min_size(ui, placement.size.0, placement.size.1);
-        handle.set_size(slint::LogicalSize::new(
-            placement.size.0 as f32,
-            placement.size.1 as f32,
-        ));
-        handle.set_position(slint::LogicalPosition::new(
-            placement.pos.0 as f32,
-            placement.pos.1 as f32,
-        ));
-        handle.set_maximized(window.maximized);
-        // 最大化态的实际几何由 WM 定，写回的应是 WM 事后快照的值，不在这里
-        // 覆盖（否则会把最大化态存成夹取后的普通几何）。
-        if placement.clamped && !window.maximized {
-            let mut fitted_layout = layout.clone();
-            let ((width, height), (x, y)) = crate::work_area::physical_rect_from_logical(
-                placement.size,
-                placement.pos,
-                current_scale,
+            (window.width, window.height),
+            ui_scale,
+        ),
+        crate::work_area::client_area_physical(ui_scale),
+        window.maximized,
+    );
+    if restore.off_screen {
+        if window.maximized {
+            // 默认不能静默：响亮记一行，并按主屏可用区回落，不把最大化
+            // 几何留在已拔除的屏幕上。
+            eprintln!(
+                "[yeban-app] maximized window rect (x={} y={} {}x{}) is on no display work \
+                 area; falling back to the primary work area before maximizing",
+                window.x, window.y, window.width, window.height
             );
-            fitted_layout.window = Some(crate::settings::WindowGeometry {
-                x,
-                y,
-                width,
-                height,
-                maximized: false,
-                scale_milli: Some(window_scale_milli(current_scale)),
-            });
-            crate::settings::store_layout(Some(fitted_layout));
+        } else {
+            // 拿不到保存位置所在显示器的可用区：**不夹**（否则副屏的负坐标
+            // 会被推回主屏），位置原样保留并响亮记日志（T-FIX-2019200）。
+            eprintln!(
+                "[yeban-app] no work area found around the saved window rect (x={} y={} {}x{}); \
+                 keeping the saved position as-is",
+                window.x, window.y, window.width, window.height
+            );
         }
     }
+    let saved_scale = window
+        .scale_milli
+        .map(|milli| f32::from(u16::try_from(milli).unwrap_or(u16::MAX)) / 1000.0);
+    let placement = crate::work_area::plan_restored_placement(
+        (window.width, window.height),
+        (window.x, window.y),
+        saved_scale,
+        current_scale,
+        restore.area,
+    );
+    align_min_size(ui, placement.size.0, placement.size.1);
+    handle.set_size(slint::LogicalSize::new(
+        placement.size.0 as f32,
+        placement.size.1 as f32,
+    ));
+    handle.set_position(slint::LogicalPosition::new(
+        placement.pos.0 as f32,
+        placement.pos.1 as f32,
+    ));
+    if !window.maximized {
+        handle.set_maximized(false);
+    }
+    // 最大化态的实际几何由 WM 定，写回的应是 WM 事后快照的值，不在这里
+    // 覆盖（否则会把最大化态存成夹取后的普通几何）。
+    if placement.clamped && !window.maximized {
+        let mut fitted_layout = layout.clone();
+        let ((width, height), (x, y)) = crate::work_area::physical_rect_from_logical(
+            placement.size,
+            placement.pos,
+            current_scale,
+        );
+        fitted_layout.window = Some(crate::settings::WindowGeometry {
+            x,
+            y,
+            width,
+            height,
+            maximized: false,
+            scale_milli: Some(window_scale_milli(current_scale)),
+        });
+        crate::settings::store_layout(Some(fitted_layout));
+    }
+}
+
+/// 显示后一次校核（T-FIX-2019567）：零延时定时器在事件循环首拍（窗口已
+/// 显示）重解析真实缩放——与启动所用不同（启动期窗口 DPI 取不到、按系统
+/// DPI 估错的混合 DPI 情形）就按真实缩放重应用几何一次；保存态为最大化
+/// 时在这一拍恢复最大化并再校核（事件循环前 `set_maximized` 实测无效，
+/// 审计 R1564-1，恢复成普通窗口且关闭后被写回 false）。
+fn schedule_startup_geometry_verify(
+    ui: &MainWindow,
+    layout: crate::settings::WindowLayout,
+    startup_scale: f64,
+) {
+    let weak = ui.as_weak();
+    slint::Timer::single_shot(std::time::Duration::ZERO, move || {
+        let Some(ui) = weak.upgrade() else {
+            return;
+        };
+        let Some(window) = layout.window else {
+            return;
+        };
+        let real_scale = resolve_window_scale(&ui);
+        if (real_scale - startup_scale).abs() > 0.001 {
+            eprintln!(
+                "[yeban-app] startup window scale estimate {startup_scale:.3} differs from \
+                 the real scale {real_scale:.3} once shown; re-applying the saved geometry"
+            );
+            apply_window_geometry(&ui, &layout, window, real_scale);
+        }
+        if window.maximized {
+            ui.window().set_maximized(true);
+            schedule_maximized_verify(&ui);
+        }
+    });
+}
+
+/// 最大化恢复校核（T-FIX-2019567）：给 WM 一拍处理后仍未最大化 ⇒ 响亮
+/// 记日志并补一次（Windows `ShowWindow(SW_MAXIMIZE)`，其余平台重发
+/// `set_maximized`）；补后仍未最大化再记一行，不静默假装已恢复。
+/// Windows 实机复核登记待 dou-win-133/134（本机无 Windows）。
+fn schedule_maximized_verify(ui: &MainWindow) {
+    let weak = ui.as_weak();
+    slint::Timer::single_shot(std::time::Duration::from_millis(100), move || {
+        let Some(ui) = weak.upgrade() else {
+            return;
+        };
+        if ui.window().is_maximized() {
+            return;
+        }
+        eprintln!(
+            "[yeban-app] maximized restore did not take effect after the window was shown; \
+             retrying once"
+        );
+        if !crate::work_area::show_window_maximized(ui.window()) {
+            ui.window().set_maximized(true);
+        }
+        let weak = ui.as_weak();
+        slint::Timer::single_shot(std::time::Duration::from_millis(100), move || {
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            if !ui.window().is_maximized() {
+                eprintln!(
+                    "[yeban-app] window is still not maximized after the retry; \
+                     leaving it windowed (the next save records the actual state)"
+                );
+            }
+        });
+    });
+}
+
+/// 纯函数：快照几何决策（T-FIX-2019567）。最小化（或位置是 Windows
+/// 最小化哨兵 -32000）时绝不写当前几何——`-32000` 会让下次启动整块几何
+/// 解析丢弃；有普通几何（`GetWindowPlacement.rcNormalPosition`）就写它，
+/// 没有就返回 `None`（调用方保留旧几何并响亮记日志）。
+fn snapshot_geometry(
+    minimized: bool,
+    current: crate::settings::WindowGeometry,
+    normal: Option<crate::settings::WindowGeometry>,
+) -> Option<crate::settings::WindowGeometry> {
+    let sentinel = current.x == -32000 || current.y == -32000;
+    if !minimized && !sentinel {
+        return Some(current);
+    }
+    normal.filter(|geometry| geometry.x != -32000 && geometry.y != -32000)
+}
+
+/// 最小化时读普通（未最小化）几何：Windows `GetWindowPlacement` 的
+/// `rcNormalPosition` 是**外框**矩形，减非客户区折回保存口径
+/// （x/y 外框左上角、width/height 客户区尺寸）；最大化标记取
+/// `SW_SHOWMAXIMIZED` / `WPF_RESTORETOMAXIMIZED`（最小化前是最大化态）。
+#[cfg(windows)]
+fn normal_window_geometry(
+    ui: &MainWindow,
+    scale: f64,
+    scale_milli: u32,
+) -> Option<crate::settings::WindowGeometry> {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        GetWindowPlacement, SW_SHOWMAXIMIZED, WINDOWPLACEMENT, WPF_RESTORETOMAXIMIZED,
+    };
+
+    let hwnd = crate::work_area::window_hwnd(ui.window())?;
+    let mut placement = WINDOWPLACEMENT {
+        length: u32::try_from(core::mem::size_of::<WINDOWPLACEMENT>()).ok()?,
+        flags: 0,
+        showCmd: 0,
+        ptMinPosition: Default::default(),
+        ptMaxPosition: Default::default(),
+        rcNormalPosition: Default::default(),
+    };
+    // SAFETY: `hwnd` 来自当前窗口原生句柄、调用内窗口存活；`placement`
+    // 是栈上独占结构体，`length` 按真实大小填好，函数只往里写。
+    if unsafe { GetWindowPlacement(hwnd, &mut placement) } == 0 {
+        return None;
+    }
+    let rect = placement.rcNormalPosition;
+    let outer_width = u32::try_from(rect.right - rect.left).ok()?;
+    let outer_height = u32::try_from(rect.bottom - rect.top).ok()?;
+    let (frame_w, frame_h) = crate::work_area::frame_physical_at_scale(scale);
+    let width = outer_width.saturating_sub(frame_w);
+    let height = outer_height.saturating_sub(frame_h);
+    if width < 320 || height < 240 {
+        // 折回客户区后低于解析下限 ⇒ 写进去下次启动也会被丢弃，
+        // 不如返回 None 让调用方保留旧几何并响亮记日志。
+        return None;
+    }
+    Some(crate::settings::WindowGeometry {
+        x: rect.left,
+        y: rect.top,
+        width,
+        height,
+        maximized: placement.showCmd == SW_SHOWMAXIMIZED as u32
+            || placement.flags & WPF_RESTORETOMAXIMIZED != 0,
+        scale_milli: Some(scale_milli),
+    })
+}
+
+/// 非 Windows 无普通几何读取：最小化快照走「保留旧几何」路径。
+#[cfg(not(windows))]
+fn normal_window_geometry(
+    _ui: &MainWindow,
+    _scale: f64,
+    _scale_milli: u32,
+) -> Option<crate::settings::WindowGeometry> {
+    None
 }
 
 /// 读回当前窗口布局（[`apply_window_layout`] 的逆操作）：面板属性逐个
@@ -8907,20 +9104,38 @@ pub fn snapshot_window_layout(ui: &MainWindow) -> crate::settings::WindowLayout 
     let handle = ui.window();
     let size = handle.size();
     let position = handle.position();
-    let maximized = handle.is_maximized();
-    let geometry = crate::settings::WindowGeometry {
+    // 快照在显示过的会话末尾读，`scale_factor` 已是真实值，不走启动解析
+    // （窗口真在 100% 副屏时系统 DPI 回退反而会记错 scale_milli）。
+    let scale = crate::work_area::effective_scale_factor(handle.scale_factor());
+    let scale_milli = window_scale_milli(scale);
+    let current = crate::settings::WindowGeometry {
         x: position.x,
         y: position.y,
         width: size.width,
         height: size.height,
-        maximized,
+        maximized: handle.is_maximized(),
         // 保存**实际**几何与当时的缩放比：这里不夹取（夹取只在恢复时做），
         // 否则在副屏上退出时就已经把位置改写回主屏了（T-FIX-2019200）。
-        scale_milli: Some(window_scale_milli(handle.scale_factor().into())),
+        scale_milli: Some(scale_milli),
     };
+    // 最小化时位置是 -32000 哨兵（T-FIX-2019567）：回退普通几何，
+    // 取不到则几何留空由保存路径保留旧几何，绝不写哨兵。
+    let minimized = handle.is_minimized();
+    let normal = if minimized || current.x == -32000 || current.y == -32000 {
+        normal_window_geometry(ui, scale, scale_milli)
+    } else {
+        None
+    };
+    let geometry = snapshot_geometry(minimized, current, normal);
+    if geometry.is_none() {
+        eprintln!(
+            "[yeban-app] window is minimized and its normal geometry is unavailable; \
+             keeping the previously saved window geometry instead of the minimized position"
+        );
+    }
 
     crate::settings::WindowLayout {
-        window: Some(geometry),
+        window: geometry,
         left_panel_width: ui.get_left_panel_width(),
         clip_matrix_width: ui.get_clip_matrix_width(),
         control_room_width: ui.get_control_room_width(),
@@ -8951,7 +9166,19 @@ fn window_scale_milli(scale: f64) -> u32 {
 
 /// 退出时写回布局：`main.rs` 在事件循环返回后调用（此刻窗口已隐藏，
 pub fn save_window_layout(ui: &MainWindow) {
-    crate::settings::store_layout(Some(snapshot_window_layout(ui)));
+    let mut snapshot = snapshot_window_layout(ui);
+    if snapshot.window.is_none() {
+        // 最小化且普通几何取不到（T-FIX-2019567）：跳过几何写入、
+        // 保留旧几何，其余面板布局照常保存。
+        snapshot.window = crate::settings::load()
+            .layout
+            .and_then(|layout| layout.window);
+        eprintln!(
+            "[yeban-app] keeping the previously saved window geometry on exit \
+             (minimized snapshot had no usable geometry)"
+        );
+    }
+    crate::settings::store_layout(Some(snapshot));
 }
 
 /// 「设置 → 恢复默认布局」的落点（菜单回调 `reset-window-layout` 的
@@ -8991,9 +9218,33 @@ pub(super) fn align_min_size(ui: &MainWindow, width: f64, height: f64) {
 }
 
 /// 启动时把窗口收进主屏工作区（T-FIX-224，`ISS-MWTUUI0U-3599DC`）。
+/// 缩放走启动解析（T-FIX-2019567）：未显示时 `scale_factor` 是 1.0 占位，
+/// 按它折算会误判默认尺寸装得下、显示后放大超屏；显示后再校核一次。
 pub fn fit_window_to_work_area(ui: &MainWindow) {
+    let scale = resolve_window_scale(ui);
+    fit_window_to_work_area_at_scale(ui, scale);
+    let weak = ui.as_weak();
+    slint::Timer::single_shot(std::time::Duration::ZERO, move || {
+        let Some(ui) = weak.upgrade() else {
+            return;
+        };
+        let real_scale = resolve_window_scale(&ui);
+        if (real_scale - scale).abs() > 0.001 {
+            eprintln!(
+                "[yeban-app] startup window scale estimate {scale:.3} differs from \
+                 the real scale {real_scale:.3} once shown; re-fitting the window \
+                 into the work area"
+            );
+            fit_window_to_work_area_at_scale(&ui, real_scale);
+        }
+    });
+}
+
+/// 按**给定缩放**把默认尺寸收进主屏工作区（启动应用与显示后校核共用）。
+fn fit_window_to_work_area_at_scale(ui: &MainWindow, scale: f64) {
     let handle = ui.window();
-    let Some((width, height)) = crate::work_area::fit_preferred(handle.scale_factor()) else {
+    let ui_scale = scale as f32;
+    let Some((width, height)) = crate::work_area::fit_preferred(ui_scale) else {
         return;
     };
     align_min_size(ui, width, height);
@@ -9001,7 +9252,7 @@ pub fn fit_window_to_work_area(ui: &MainWindow) {
         return;
     }
     handle.set_size(slint::LogicalSize::new(width as f32, height as f32));
-    if let Some(area) = crate::work_area::primary_logical(handle.scale_factor()) {
+    if let Some(area) = crate::work_area::primary_logical(ui_scale) {
         let (x, y) = area.center_for((width, height));
         handle.set_position(slint::LogicalPosition::new(x as f32, y as f32));
     }
@@ -9030,6 +9281,56 @@ pub fn current_language() -> crate::cli::Language {
 /// 仅写全局语言记录，不构造窗口、不重标 Slint 属性。
 pub fn set_current_language(lang: crate::cli::Language) {
     CURRENT_LANGUAGE.store(lang.index() as u8, std::sync::atomic::Ordering::Relaxed);
+}
+
+#[cfg(test)]
+mod window_snapshot_geometry_tests {
+    use super::snapshot_geometry;
+    use crate::settings::WindowGeometry;
+
+    fn geometry(x: i32, y: i32, maximized: bool) -> WindowGeometry {
+        WindowGeometry {
+            x,
+            y,
+            width: 1600,
+            height: 900,
+            maximized,
+            scale_milli: Some(1500),
+        }
+    }
+
+    /// T-FIX-2019567：正常状态原样写当前几何（副屏负坐标不被误判哨兵）。
+    #[test]
+    fn normal_snapshot_keeps_current_geometry() {
+        let current = geometry(-1900, 40, false);
+        assert_eq!(snapshot_geometry(false, current, None), Some(current));
+    }
+
+    /// 最小化关闭：位置是 -32000 哨兵，必须回退普通几何，绝不写哨兵
+    /// （写进去下次启动整块几何被解析丢弃）。
+    #[test]
+    fn minimized_snapshot_falls_back_to_normal_geometry() {
+        let minimized = geometry(-32000, -32000, false);
+        let normal = geometry(120, 80, true);
+        assert_eq!(
+            snapshot_geometry(true, minimized, Some(normal)),
+            Some(normal)
+        );
+        // is_minimized 读不到但位置已是哨兵（隐藏后快照）同样回退。
+        assert_eq!(
+            snapshot_geometry(false, minimized, Some(normal)),
+            Some(normal)
+        );
+    }
+
+    /// 最小化且普通几何取不到 ⇒ None（调用方保留旧几何），不写哨兵；
+    /// 普通几何本身也是哨兵时同样拒绝。
+    #[test]
+    fn minimized_without_normal_geometry_keeps_previous() {
+        let minimized = geometry(-32000, -32000, false);
+        assert_eq!(snapshot_geometry(true, minimized, None), None);
+        assert_eq!(snapshot_geometry(true, minimized, Some(minimized)), None);
+    }
 }
 
 #[cfg(test)]

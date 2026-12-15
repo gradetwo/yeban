@@ -586,6 +586,11 @@ fn effective_scale(ui_scale: f32) -> f64 {
 /// `ui_scale` 是 Slint 的 `window.scale_factor()`，它跟着窗口所在显示器走；
 /// `system_dpi` 是进程级 `GetDpiForSystem()`，在多显示器混合 DPI 下只代表
 /// 主屏（T-FIX-2019215 F-02）。纯函数，便于跨平台回归。
+///
+/// 这是**运行期**（窗口已显示、`scale_factor` 真实）口径：窗口在 100% 副屏、
+/// 系统 144 DPI 时 1.0 必须赢。启动期窗口未显示时 `scale_factor` 是 1.0
+/// 占位值、不可信，走 [`startup_scale`]，不要拿本函数判启动几何
+/// （T-FIX-2019567）。
 #[must_use]
 pub fn scale_from_window_or_system(ui_scale: f32, system_dpi: u32) -> f64 {
     let window = f64::from(ui_scale);
@@ -599,12 +604,149 @@ pub fn scale_from_window_or_system(ui_scale: f32, system_dpi: u32) -> f64 {
     }
 }
 
+/// 启动期缩放比的来源（T-FIX-2019567）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StartupScaleSource {
+    /// 窗口所在显示器的 DPI（Windows `GetDpiForWindow`）—— 最可信。
+    WindowDpi,
+    /// Slint 已报出非 1.0 的 `scale_factor`（不是启动占位值）。
+    WindowScale,
+    /// 窗口 DPI 取不到、`scale_factor` 又是 1.0 占位 ⇒ 退回系统 DPI，
+    /// 调用方必须响亮记日志（混合 DPI 副屏上可能与真实缩放不同，
+    /// 显示后校核会按真实缩放重应用一次）。
+    SystemDpiFallback,
+    /// 什么都取不到 ⇒ 1.0。
+    Default,
+}
+
+/// 启动期缩放解析结果。
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct StartupScale {
+    /// 物理像素 → 逻辑像素的除数。
+    pub scale: f64,
+    /// 来源（回退时调用方响亮记日志）。
+    pub source: StartupScaleSource,
+}
+
+/// 纯函数：启动期（窗口未显示）缩放解析（T-FIX-2019567）。
+///
+/// 窗口未显示时 Slint `scale_factor()` 报 1.0 占位，与「窗口真在 100%
+/// 显示器上」无法区分；审计 R1564-1 实测 150% 单屏因此把物理工作区当逻辑区，
+/// 首启超屏、恢复位置逐次漂移、缺 `scale_milli` 的旧设置尺寸放大。解析顺序：
+/// 窗口 DPI（`GetDpiForWindow`）＞ 非 1.0 的 `scale_factor` ＞ 系统 DPI
+/// （响亮回退）＞ 1.0。窗口真在 100% 副屏时窗口 DPI=96 给出 1.0，不被
+/// 系统 144 顶掉；只有窗口 DPI 也取不到时才可能误用系统值，显示后校核兜底。
+#[must_use]
+pub fn startup_scale(ui_scale: f32, window_dpi: Option<u32>, system_dpi: u32) -> StartupScale {
+    if let Some(dpi) = window_dpi.filter(|dpi| *dpi > 0) {
+        return StartupScale {
+            scale: f64::from(dpi) / 96.0,
+            source: StartupScaleSource::WindowDpi,
+        };
+    }
+    let window = f64::from(ui_scale);
+    if window.is_finite() && window > 0.05 && window != 1.0 {
+        return StartupScale {
+            scale: window,
+            source: StartupScaleSource::WindowScale,
+        };
+    }
+    if system_dpi > 0 {
+        return StartupScale {
+            scale: f64::from(system_dpi) / 96.0,
+            source: StartupScaleSource::SystemDpiFallback,
+        };
+    }
+    StartupScale {
+        scale: 1.0,
+        source: StartupScaleSource::Default,
+    }
+}
+
 #[cfg(windows)]
 fn system_dpi() -> u32 {
     use windows_sys::Win32::UI::HiDpi::GetDpiForSystem;
 
     // SAFETY: 无参、无副作用、不碰任何指针。
     unsafe { GetDpiForSystem() }
+}
+
+/// 系统 DPI（Windows `GetDpiForSystem`）；其余平台无此概念 ⇒ 0。
+#[must_use]
+pub fn system_dpi_value() -> u32 {
+    #[cfg(windows)]
+    {
+        system_dpi()
+    }
+    #[cfg(not(windows))]
+    {
+        0
+    }
+}
+
+/// Slint 窗口的原生 HWND（Windows）；窗口尚未创建/句柄不可用 ⇒ `None`。
+///
+/// Slint 文档注明句柄通常在 `show()` 后至少一轮事件循环才可用，启动期
+/// 取不到是常态，调用方按 [`startup_scale`] 的回退顺序处理并响亮记日志。
+#[cfg(windows)]
+#[must_use]
+pub fn window_hwnd(window: &slint::Window) -> Option<*mut core::ffi::c_void> {
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+
+    let handle = window.window_handle();
+    let raw = handle.window_handle().ok()?;
+    match raw.as_raw() {
+        RawWindowHandle::Win32(win32) => Some(win32.hwnd.get() as *mut core::ffi::c_void),
+        _ => None,
+    }
+}
+
+/// 窗口所在显示器的 DPI（Windows `GetDpiForWindow`）；取不到 ⇒ `None`。
+#[cfg(windows)]
+#[must_use]
+pub fn window_dpi(window: &slint::Window) -> Option<u32> {
+    use windows_sys::Win32::UI::HiDpi::GetDpiForWindow;
+
+    let hwnd = window_hwnd(window)?;
+    // SAFETY: `hwnd` 来自 Slint 当前窗口的原生句柄，本次调用内窗口存活；
+    // `GetDpiForWindow` 只读句柄、不持有指针。失败返回 0，下行过滤。
+    let dpi = unsafe { GetDpiForWindow(hwnd) };
+    (dpi > 0).then_some(dpi)
+}
+
+/// 非 Windows 无窗口 DPI 读取（缩放走各平台 `effective_scale`）。
+#[cfg(not(windows))]
+#[must_use]
+pub fn window_dpi(_window: &slint::Window) -> Option<u32> {
+    None
+}
+
+/// 显示后最大化补救（Windows `ShowWindow(SW_MAXIMIZE)`）；成功发出 ⇒ `true`。
+#[cfg(windows)]
+#[must_use]
+pub fn show_window_maximized(window: &slint::Window) -> bool {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{SW_MAXIMIZE, ShowWindow};
+
+    let Some(hwnd) = window_hwnd(window) else {
+        return false;
+    };
+    // SAFETY: 同 [`window_dpi`]，句柄来自当前窗口且调用内窗口存活。
+    unsafe { ShowWindow(hwnd, SW_MAXIMIZE) };
+    true
+}
+
+/// 非 Windows 无 `ShowWindow` 补救（调用方重发 `set_maximized`）。
+#[cfg(not(windows))]
+#[must_use]
+pub fn show_window_maximized(_window: &slint::Window) -> bool {
+    false
+}
+
+/// 按**给定缩放比**量非客户区（物理像素），供最小化快照把
+/// `rcNormalPosition` 的外框矩形折回客户区尺寸。
+#[must_use]
+pub fn frame_physical_at_scale(scale: f64) -> (u32, u32) {
+    frame_physical_for(scale as f32)
 }
 
 /// 按**窗口**缩放比取非客户区。
@@ -1145,6 +1287,85 @@ mod tests {
         assert_eq!(scale_from_window_or_system(0.0, 120), 1.25);
         assert_eq!(scale_from_window_or_system(-1.0, 192), 2.0);
         assert_eq!(scale_from_window_or_system(f32::NAN, 0), 1.0);
+    }
+
+    /// T-FIX-2019567：启动期 `scale_factor` 是 1.0 占位、不可信。窗口 DPI
+    /// 优先；取不到窗口 DPI 时 1.0 占位不得再钉死为 1.0，响亮回退系统 DPI。
+    #[test]
+    fn startup_scale_distrusts_the_placeholder_one() {
+        // 审计 R1564-1 单屏 150%：占位 1.0 + 系统 144 ⇒ 1.5（修复前误判 1.0）。
+        let resolved = startup_scale(1.0, None, 144);
+        assert_eq!(resolved.scale, 1.5);
+        assert_eq!(resolved.source, StartupScaleSource::SystemDpiFallback);
+        // 窗口 DPI 可用时以它为准：真在 100% 副屏不被系统 144 顶掉。
+        let resolved = startup_scale(1.0, Some(96), 144);
+        assert_eq!(resolved.scale, 1.0);
+        assert_eq!(resolved.source, StartupScaleSource::WindowDpi);
+        // 窗口 DPI 144、系统 96（副屏 150%）⇒ 1.5。
+        assert_eq!(startup_scale(1.0, Some(144), 96).scale, 1.5);
+        // Slint 已报非 1.0 ⇒ 不是占位，直接采信，不看系统 DPI。
+        let resolved = startup_scale(1.5, None, 96);
+        assert_eq!(resolved.scale, 1.5);
+        assert_eq!(resolved.source, StartupScaleSource::WindowScale);
+        // 全取不到 ⇒ 1.0 兜底；无效窗口 DPI（0）等同取不到。
+        assert_eq!(startup_scale(1.0, None, 0).scale, 1.0);
+        assert_eq!(startup_scale(1.0, Some(0), 144).scale, 1.5);
+        assert_eq!(startup_scale(f32::NAN, None, 120).scale, 1.25);
+    }
+
+    /// T-FIX-2019567 审计数复演：2266×1086 物理工作区、150% 缩放。
+    /// 修复前按 1.0 折算误判默认尺寸装得下，显示后 2400×1380 超屏；
+    /// 启动解析给出 1.5 后默认尺寸必须收进工作区、恢复位置不漂移、
+    /// 缺 `scale_milli` 的旧设置按真实当前缩放折算。
+    #[test]
+    fn startup_scale_keeps_first_start_inside_the_work_area() {
+        let scale = startup_scale(1.0, None, 144).scale;
+        let logical = Area::new(0.0, 0.0, 2266.0 / scale, 1086.0 / scale);
+        let fitted = fit_preferred_in(logical);
+        assert_ne!(fitted, PREFERRED, "默认尺寸装不进 150% 工作区，必须收小");
+        assert!(
+            logical.fits(fitted),
+            "收小后的尺寸仍须在工作区内: {fitted:?}"
+        );
+        // 正常关闭重启：保存位置 (120, 80) 物理、尺寸装得进工作区时，
+        // 恢复后折回物理仍是 (120, 80)（修复前按 1.0 折、显示后漂到 180,120）。
+        let placement = plan_restored_placement(
+            (2100, 1000),
+            (120, 80),
+            Some(1.5),
+            scale,
+            Some(PhysicalArea {
+                x: 0,
+                y: 0,
+                width: 2266,
+                height: 1086,
+            }),
+        );
+        let (size, pos) = physical_rect_from_logical(placement.size, placement.pos, scale);
+        assert_eq!(pos, (120, 80), "恢复位置不得逐次漂移");
+        assert_eq!(size, (2100, 1000));
+        // 保存尺寸本身超工作区（2400×1380）⇒ 夹进工作区，不再右下不可达。
+        let oversized = plan_restored_placement(
+            (2400, 1380),
+            (120, 80),
+            Some(1.5),
+            scale,
+            Some(PhysicalArea {
+                x: 0,
+                y: 0,
+                width: 2266,
+                height: 1086,
+            }),
+        );
+        let (size, _pos) = physical_rect_from_logical(oversized.size, oversized.pos, scale);
+        assert!(
+            size.0 <= 2266 && size.1 <= 1086,
+            "恢复尺寸不得超工作区: {size:?}"
+        );
+        // 旧设置缺 scale_milli：2400×1380 物理按真实当前缩放 1.5 折回 1600×920
+        // 逻辑（修复前按 1.0 折、显示后变 3375×1541 一类放大）。
+        let legacy = plan_restored_placement((2400, 1380), (0, 0), None, scale, None);
+        assert_eq!(legacy.size, (1600.0, 920.0));
     }
 
     /// T-FIX-2019283 F1：菜单是窗内 Slint `MenuBar`，Windows 没有原生菜单条，
