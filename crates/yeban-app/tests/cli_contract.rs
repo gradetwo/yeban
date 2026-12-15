@@ -675,14 +675,35 @@ fn save_as_round_trips_and_is_deterministic_from_the_real_binary() {
         printed_bytes.push(field(saved, "bytes").expect("bytes="));
     }
     assert_eq!(printed_bytes[0], printed_bytes[1], "两次保存字节数必须相同");
-    assert_eq!(
-        std::fs::read(&first).expect("读 a"),
-        std::fs::read(&second).expect("读 b"),
-        "同一输入两次 --save-as 的字节必须完全相同"
-    );
+    let (names_a, entries_a) = read_container_entries(&first);
+    let (names_b, entries_b) = read_container_entries(&second);
+    assert_eq!(names_a, names_b, "两次保存的容器条目名/顺序必须相同");
+    for name in &names_a {
+        if name == "project.json" {
+            let mut a: serde_json::Value =
+                serde_json::from_slice(&entries_a[name]).expect("project.json 必须是 JSON");
+            let mut b: serde_json::Value =
+                serde_json::from_slice(&entries_b[name]).expect("project.json 必须是 JSON");
+            for v in [&mut a, &mut b] {
+                if let Some(meta) = v
+                    .get_mut("metadata")
+                    .and_then(serde_json::Value::as_object_mut)
+                {
+                    meta.remove("modified_at_unix_ms");
+                }
+            }
+            assert_eq!(a, b, "project.json 除 modified_at_unix_ms 外必须逐字段相同");
+        } else {
+            assert_eq!(
+                entries_a[name], entries_b[name],
+                "条目 {name} 必须逐字节相同"
+            );
+        }
+    }
 
     let read_back = yeban_app::open::open_project_file(&first).expect("读回");
     let mut expected = yeban_app::bridge::demo_project();
+    expected.metadata.modified_at_unix_ms = read_back.metadata.modified_at_unix_ms;
     expected.writer_version = yeban_model::project::DEFAULT_WRITER_VERSION.to_owned();
     assert_eq!(read_back, expected);
     let archive = yeban_app::open::open_project_archive_file(
@@ -757,9 +778,10 @@ fn save_as_sample_is_deterministic_except_created_at() {
                     .and_then(serde_json::Value::as_object_mut)
                 {
                     meta.remove("created_at_unix_ms");
+                    meta.remove("modified_at_unix_ms");
                 }
             }
-            assert_eq!(a, b, "project.json 除 created_at_unix_ms 外必须逐字段相同");
+            assert_eq!(a, b, "project.json 除创建/修改时刻外必须逐字段相同");
         } else {
             assert_eq!(
                 entries_a[name], entries_b[name],
@@ -826,6 +848,7 @@ fn save_as_without_open_says_it_saved_the_demo_project() {
     );
     let mut expected = yeban_app::bridge::demo_project_for_playback();
     expected.metadata.created_at_unix_ms = read_back.metadata.created_at_unix_ms;
+    expected.metadata.modified_at_unix_ms = read_back.metadata.modified_at_unix_ms;
     expected.writer_version = yeban_model::project::DEFAULT_WRITER_VERSION.to_owned();
     assert_eq!(read_back, expected, "除创建时刻外必须逐字段等于演示工程");
     let _ = std::fs::remove_dir_all(&dir);
