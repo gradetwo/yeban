@@ -76,6 +76,22 @@ pub struct AutomationPastePlan {
     pub refused: Vec<AutomationPasteRefusal>,
 }
 
+/// 该轨是否有可复制的自动化点（与 [`automation_copy_payload`] 同一判据：
+/// 主总线轨、轨道不存在、或没有任何带点的泳道时为 `false`）。编辑菜单
+/// 复制/剪切的可用态与标题档位只读本判据，不另写一份条件（T-FIX-2019831）。
+#[must_use]
+pub fn track_has_automation_points(project: &YebanProjectV1, track_id: EntityId) -> bool {
+    if track_id == project.master_bus_track_id {
+        return false;
+    }
+    project.tracks.get(&track_id).is_some_and(|track| {
+        track
+            .automation_lanes
+            .values()
+            .any(|lane| !lane.points.is_empty())
+    })
+}
+
 /// 复制选中轨的全部自动化泳道点集。
 ///
 /// 返回 `None` 的情形：轨道不存在、是主总线轨、或没有任何带点的泳道。
@@ -312,6 +328,26 @@ mod tests {
         assert_eq!(payload.lanes.len(), 1);
         assert_eq!(payload.point_count(), 3);
         assert_eq!(payload.anchor_tick, 0);
+    }
+
+    #[test]
+    fn track_has_automation_points_matches_copy_payload_predicate() {
+        let project = demo_project();
+        for id in ["T1", "T2"] {
+            let track = demo_id(id);
+            assert!(track_has_automation_points(&project, track));
+            assert_eq!(
+                track_has_automation_points(&project, track),
+                automation_copy_payload(&project, track).is_some()
+            );
+        }
+        // 主总线与不存在的轨道恒为 false，与载荷判据一致。
+        let master = project.master_bus_track_id;
+        assert!(!track_has_automation_points(&project, master));
+        assert!(automation_copy_payload(&project, master).is_none());
+        let missing = EntityId::new();
+        assert!(!track_has_automation_points(&project, missing));
+        assert!(automation_copy_payload(&project, missing).is_none());
     }
 
     #[test]

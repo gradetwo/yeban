@@ -37,9 +37,9 @@ from pathlib import Path
 CONTRACT = "crates/yeban-mcp/src/effect_params.rs"
 SCHEMA = "schemas/mcp-tools.schema.json"
 
-# 2026-12-15 实测（活尖端 774be2eb4）。改动契约必须同步改这里，门禁据此点名差异。
+# 2026-12-15 实测（活尖端 dad46f2aa）。改动契约必须同步改这里，门禁据此点名差异。
 EXPECTED_GROUPS = 23
-EXPECTED_PARAMS = 174
+EXPECTED_PARAMS = 175
 EXPECTED_PER_GROUP = {
     "AMP_CAB": 9,
     "CHANNEL_STRIP": 25,
@@ -56,7 +56,7 @@ EXPECTED_PER_GROUP = {
     "GATE": 10,
     "LIMITER": 5,
     "MICRO_PITCH": 6,
-    "MULTIBAND_COMP": 15,
+    "MULTIBAND_COMP": 16,
     "NOISE": 5,
     "REVERB": 7,
     "SAMPLE_DELAY": 2,

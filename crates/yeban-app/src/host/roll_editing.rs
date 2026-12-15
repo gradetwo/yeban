@@ -5336,6 +5336,21 @@ pub fn automation_clipboard_has_content() -> bool {
     })
 }
 
+/// 同步「选中轨是否有可复制的自动化点」进界面（T-FIX-2019831）：编辑菜单
+/// 复制/剪切的自动化回落可用态与标题档位只读该位；判据与复制载荷共用
+/// [`yeban_model::automation_clipboard::track_has_automation_points`]，不另写
+/// 一份条件。心跳每跳调用，值变才写（不破坏空闲不重绘）。
+pub fn sync_selected_track_has_automation(ui: &MainWindow, project: &yeban_model::YebanProjectV1) {
+    let has = selected_track_id(ui)
+        .and_then(|s| s.parse::<yeban_model::EntityId>().ok())
+        .is_some_and(|track_id| {
+            yeban_model::automation_clipboard::track_has_automation_points(project, track_id)
+        });
+    if ui.get_selected_track_has_automation() != has {
+        ui.set_selected_track_has_automation(has);
+    }
+}
+
 /// 复制选中轨的全部自动化泳道点集到自动化剪贴板；返回复制点数（`0` = 选中轨
 /// 不存在 / 是主总线轨 / 没有任何带点的泳道）。复制即清空音符/片段剪贴板
 /// （三类剪贴板互斥，见 `paste_route`）。
@@ -9744,6 +9759,49 @@ mod t2019394_tests {
             body.find("clip_delete_ops_for_many").unwrap()
                 < body.find("clipboard_cut_automation").unwrap(),
             "Action 版也先剪片段再回落自动化"
+        );
+    }
+}
+
+#[cfg(test)]
+mod t2019831_tests {
+    /// T-FIX-2019831：编辑菜单复制/剪切必须够得着自动化回落——无音符/片段
+    /// 选区且选中轨有自动化点时可用、标题为自动化档；标题档序与复制派发
+    /// 同序（音符 > 片段 > 自动化），不许标题承诺自动化却实际复制片段。
+    #[test]
+    fn edit_menu_copy_cut_reach_automation_fallback() {
+        let app = include_str!("../../ui/app.slint");
+        assert!(
+            app.contains("in-out property <bool> selected-track-has-automation: false;"),
+            "菜单自动化回落状态位应在场"
+        );
+        for (command, automation_title, clip_title) in [
+            ("edit-copy", "复制自动化 ({0}+C)", "复制片段 ({0}+C)"),
+            ("edit-cut", "剪切自动化 ({0}+X)", "剪切片段 ({0}+X)"),
+        ] {
+            let at = app
+                .find(&format!("root.command-execute(\"{command}\")"))
+                .expect("编辑菜单项应在场");
+            let block = &app[app[..at].rfind("MenuItem {").unwrap()..at];
+            assert!(
+                block.contains("|| root.selected-track-has-automation;"),
+                "{command} enabled 必须追加选中轨自动化条件"
+            );
+            let clip = block.find(clip_title).expect("片段档标题");
+            let automation = block.find(automation_title).expect("自动化档标题");
+            assert!(
+                clip < automation,
+                "{command} 标题档序必须与派发同序：片段档在自动化档之前"
+            );
+        }
+        let host = include_str!("roll_editing.rs");
+        assert!(
+            host.contains("pub fn sync_selected_track_has_automation("),
+            "状态位同步只定义一处"
+        );
+        assert!(
+            host.contains("track_has_automation_points(project, track_id)"),
+            "同步判据必须复用模型单一定义"
         );
     }
 }

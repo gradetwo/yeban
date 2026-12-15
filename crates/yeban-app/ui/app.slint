@@ -1049,6 +1049,9 @@ export component MainWindow inherits Window {
     in-out property <bool> clipboard-has-clip: false;
     in-out property <bool> clipboard-has-notes: false;
     in-out property <bool> clipboard-has-automation: false;
+    // 选中轨是否有可复制的自动化点（宿主心跳同步，T-FIX-2019831）：
+    // 编辑菜单复制/剪切的自动化回落可用态与标题档位只读本位。
+    in-out property <bool> selected-track-has-automation: false;
     in-out property <string> selected-track-id: "";
     in-out property <[string]> selected-ulids: [];
     in-out property <bool> send-create-available: false;
@@ -1749,10 +1752,15 @@ export component MainWindow inherits Window {
             MenuItem {
                 title: root.selected-note-count > 0
                     ? @tr("复制音符 ({0}+C)", ShortcutText.modifier)
-                    : @tr("复制片段 ({0}+C)", ShortcutText.modifier);
+                    : root.selected-clip-ulid != "" || root.selected-clip-ulids.length > 0
+                        ? @tr("复制片段 ({0}+C)", ShortcutText.modifier)
+                        : root.selected-track-has-automation
+                            ? @tr("复制自动化 ({0}+C)", ShortcutText.modifier)
+                            : @tr("复制片段 ({0}+C)", ShortcutText.modifier);
                 enabled: root.selected-note-count > 0
                     || root.selected-clip-ulid != ""
-                    || root.selected-clip-ulids.length > 0;
+                    || root.selected-clip-ulids.length > 0
+                    || root.selected-track-has-automation;
                 activated => { root.command-execute("edit-copy"); }
             }
             MenuItem {
@@ -1767,10 +1775,15 @@ export component MainWindow inherits Window {
             MenuItem {
                 title: root.selected-note-count > 0
                     ? @tr("剪切音符 ({0}+X)", ShortcutText.modifier)
-                    : @tr("剪切片段 ({0}+X)", ShortcutText.modifier);
+                    : root.selected-clip-ulid != "" || root.selected-clip-ulids.length > 0
+                        ? @tr("剪切片段 ({0}+X)", ShortcutText.modifier)
+                        : root.selected-track-has-automation
+                            ? @tr("剪切自动化 ({0}+X)", ShortcutText.modifier)
+                            : @tr("剪切片段 ({0}+X)", ShortcutText.modifier);
                 enabled: root.selected-note-count > 0
                     || root.selected-clip-ulid != ""
-                    || root.selected-clip-ulids.length > 0;
+                    || root.selected-clip-ulids.length > 0
+                    || root.selected-track-has-automation;
                 activated => { root.command-execute("edit-cut"); }
             }
             MenuItem {

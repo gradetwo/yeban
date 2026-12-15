@@ -828,6 +828,11 @@ fn run_gui(
                 let display = port.display();
                 let mark = EditMark::from_display(&display);
                 host::apply_branch_name(&ui_tick, &display);
+                // T-FIX-2019831：编辑菜单复制/剪切的自动化回落可用态随选中轨
+                // 与工程变化同步（值变才写，空闲闸之前跑不被饿死）。
+                port.with_project(|project| {
+                    host::sync_selected_track_has_automation(&ui_tick, project)
+                });
                 let mut production = production_tick.borrow_mut();
                 production.watch_device(&ui_tick, std::time::Instant::now());
                 // 队列排空/发布腿在空闲闸之前跑（裁决 3255 条件）：MCP 场景启动队列、

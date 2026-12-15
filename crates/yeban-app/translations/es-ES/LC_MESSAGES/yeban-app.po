@@ -229,6 +229,9 @@ msgstr "Cortar notas, clips o automatización ({0}+X)"
 msgid "复制音符 ({0}+C)"
 msgstr "Copiar notas ({0}+C)"
 
+msgid "复制自动化 ({0}+C)"
+msgstr "Copiar automatización ({0}+C)"
+
 msgid "粘贴音符 ({0}+V)"
 msgstr "Pegar notas ({0}+V)"
 
@@ -237,6 +240,9 @@ msgstr "Pegar automatización ({0}+V)"
 
 msgid "剪切音符 ({0}+X)"
 msgstr "Cortar notas ({0}+X)"
+
+msgid "剪切自动化 ({0}+X)"
+msgstr "Cortar automatización ({0}+X)"
 
 msgid "音符量化 (Quantize)..."
 msgstr "Cuantizar notas (Quantize)..."

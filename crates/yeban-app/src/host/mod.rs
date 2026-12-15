@@ -2622,6 +2622,7 @@ pub use roll_editing::snapshot_window_layout;
 pub use roll_editing::split_ops_for;
 pub use roll_editing::stems_output_dir;
 pub use roll_editing::stems_project_path;
+pub use roll_editing::sync_selected_track_has_automation;
 pub use roll_editing::toggle_track_polarity_ops_for;
 pub use roll_editing::toggle_track_switch_ops_for;
 pub use roll_editing::velocity_drag_ops_for;

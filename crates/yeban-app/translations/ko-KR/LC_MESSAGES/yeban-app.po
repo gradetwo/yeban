@@ -229,6 +229,9 @@ msgstr "노트·클립·오토메이션 잘라내기 ({0}+X)"
 msgid "复制音符 ({0}+C)"
 msgstr "노트 복사 ({0}+C)"
 
+msgid "复制自动化 ({0}+C)"
+msgstr "오토메이션 복사 ({0}+C)"
+
 msgid "粘贴音符 ({0}+V)"
 msgstr "노트 붙여넣기 ({0}+V)"
 
@@ -237,6 +240,9 @@ msgstr "오토메이션 붙여넣기 ({0}+V)"
 
 msgid "剪切音符 ({0}+X)"
 msgstr "노트 잘라내기 ({0}+X)"
+
+msgid "剪切自动化 ({0}+X)"
+msgstr "오토메이션 잘라내기 ({0}+X)"
 
 msgid "音符量化 (Quantize)..."
 msgstr "노트 퀀타이즈 (Quantize)..."

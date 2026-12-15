@@ -197,7 +197,7 @@ Key & Action \\
 
 \subsection{The 49 command-palette commands}
 
-The command palette (opened with Cmd/Ctrl+K) has 49 built-in fixed commands (File 10, View 11, Edit 7, Transport 8, Track 5, Layout 4, Help 4; hardcoded in \texttt{modals.slint}); the table below lists all 49 with id, name, category, and in-palette shortcut (--- where there is none). The set is fixed: commands cannot be added or removed.
+The command palette (opened with Cmd/Ctrl+K) has 49 built-in fixed commands (File 10, View 11, Edit 7, Transport 8, Track 5, Layout 4, Help 4; hardcoded in \texttt{modals.slint}); the table below lists all 49 with id, name, category, and in-palette shortcut (--- where there is none). The set is fixed: commands cannot be added or removed. The palette's Copy/Cut/Paste titles are fixed generic names (Copy Notes, Clips or Automation, and so on); unlike the Edit menu, they are not rewritten into note/clip/automation tiers according to the selection and clipboard contents.
 
 The command palette (opened with Cmd/Ctrl+K) has 49 built-in commands; the table lists each id, name, category, and in-palette shortcut (--- where there is none).
 Boundary notes: the hint text at the top of the palette is static text only --- there is no input box, no search filtering and no keyboard navigation; commands can only be run by clicking a row with the mouse (Esc closes). Besides Cmd/Ctrl+K, the transport-bar overflow layer also has a ``Command Palette`` entry (\texttt{transport-overflow-command-palette-row}) opening the same palette. The category badge at the right of each row (File/View/Edit/Transport/Track/Layout/Help) stays in English and is not localized with the interface language.
