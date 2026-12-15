@@ -13,7 +13,7 @@ Dieses Kapitel erklärt Geräte nicht mehr einzeln, sondern führt einen ganzen 
   \node[box] (prep) at (0,0) {1 Vorbereitung\\und Referenz};
   \node[box] (rough) at (3.4,0) {2 Rough-\\Balance};
   \node[box] (gain) at (6.8,0) {3 Gain-\\Staging};
-  \node[box] (eq) at (10.2,0) {4 EQ\\zuerst Low Shelf};
+  \node[box] (eq) at (10.2,0) {6 EQ\\zuerst Low Shelf};
   \node[box] (dyn) at (10.2,-1.8) {5 Dynamik\\und Raum};
   \node[box] (auto) at (6.8,-1.8) {6 Automatisierung\\Abschnittskurven};
   \node[box] (bus) at (3.4,-1.8) {7 Bus\\gemeinsame Arbeit};
@@ -92,9 +92,9 @@ Der Hörtest für die Rough-Balance: In Strophe 1 ist jedes Wort des Lead-Gesang
 
 \section{EQ, Dynamik und Raum}
 
-Die erste EQ-Regel lautet „erst absenken, dann anheben“. Das EQ-Gerät von Yeban hat vier Bänder: Low Shelf, Mid Peak, zweiter Mid-Peak und High Shelf. Die Bereiche sind Low-Shelf-Gain $-18$ bis $+18$ dB und Low-Shelf-Eckfrequenz $20$ bis $1000$ Hz; Mid-Gain $-18$ bis $+18$ dB, Mittenfrequenz $200$ bis $8000$ Hz und $Q$ $0.3$ bis $6$; Zweiter-Mid-Gain $-18$ bis $+18$ dB, Mittenfrequenz $200$ bis $8000$ Hz und $Q$ $0.3$ bis $6$; High-Shelf-Gain $-18$ bis $+18$ dB und Eckfrequenz $1000$ bis $16000$ Hz. Die Standardwerte sind alle $0$ dB, mit Low Shelf bei $200$ Hz, Mid bei $1000$ Hz mit $Q=0.9$, zweitem Mid-Peak bei $3000$ Hz mit $Q=0.9$ und High Shelf bei $4000$ Hz.
+Die erste EQ-Regel lautet „erst absenken, dann anheben“. Das EQ-Gerät von Yeban ist eine feste Sechsband-Struktur: Low Shelf, vier Mittenpeaks (\texttt{eq\_mid\_*}, \texttt{eq\_mid2\_*}, \texttt{eq\_mid3\_*}, \texttt{eq\_mid4\_*}) und High Shelf. Die Bereiche sind Low-Shelf-Gain $-18$ bis $+18$ dB und Eckfrequenz $20$ bis $1000$ Hz (Standard $200$ Hz); alle vier Mittenpeaks haben Gain $-18$ bis $+18$ dB und Mittenfrequenz $20$ bis $16000$ Hz (Standard $1000/3000/500/5000$ Hz), mit $Q$ $0.3$ bis $6$ bei den ersten beiden (Standard $0.9$) und $Q$ $0.3$ bis $12$ beim dritten und vierten (Standard $1.2$); High-Shelf-Gain $-18$ bis $+18$ dB und Eckfrequenz $1000$ bis $16000$ Hz (Standard $4000$ Hz). Alle Gains sind standardmäßig $0$ dB; jedes Band hat zudem Feld-Routing \texttt{eq\_*\_ms} (0 Stereo Standard / 1 Mid / 2 Side).
 
-Das aus der Konsole geöffnete Kanal-EQ-Panel stellt alle vier Bänder ein: Jedes Band hat Gain und Frequenz, die beiden Mid-Peaks zusätzlich $Q$. Das Geräte-Rack ist anders: Nach dem Einfügen eines EQ-Geräts zeigt es nur einen Low-Shelf-Gain-Slider (\texttt{eq\_low\_gain}); die Low-Shelf-Eckfrequenz bleibt beim Standard $200$ Hz, und die übrigen Bänder haben keine Bedienelemente im Geräte-Rack. Lesen Sie „EQ laden“ nicht als „alle vier Bänder sind im Geräte-Rack einstellbar“; das Vier-Band-Panel sitzt in der Mischkonsole, nicht im Rack.
+Das aus der Konsole geöffnete Kanal-EQ-Panel stellt alle sechs Bänder ein: Jedes Band hat Gain und Frequenz, alle vier Mittenpeaks zusätzlich $Q$, und jedes Band hat Feld-Routing. Das Geräte-Rack ist anders: Nach dem Einfügen eines EQ-Geräts zeigt es nur einen Low-Shelf-Gain-Slider (\texttt{eq\_low\_gain}), und die Frequenzgangkurve zieht nur in drei Zonen: links schreibt Low-Shelf-Gain und -Frequenz, die Mitte schreibt Mid-Gain und -Frequenz (die Gestenfrequenz der Mitte ist auf $200$–$8000$ Hz begrenzt, nicht der Parameterbereich $20$–$16000$ Hz), rechts schreibt High-Shelf-Gain und -Frequenz; $Q$, der zweite bis vierte Mittenpeak und das Feld-Routing liegen nicht auf der Ziehfläche, und der Rest läuft über die Zahlenfelder des Kanal-EQ-Panels oder MCP/Automatisierung. Lesen Sie „EQ laden“ nicht als „alle Parameter sind im Geräte-Rack einstellbar“.
 
 Also muss der rein GUI-basierte EQ-Durchgang schmal bleiben: Verwenden Sie $1$ bis $3$ dB Low-Shelf-Gain und beurteilen Sie, ob der Tiefton klarer oder nur matschiger wird. Wenn das Ziel der Bass-Tiefton bei $80$ bis $120$ Hz ist, ist das $200$-Hz-Shelf der GUI nicht dieselbe Bewegung; ändern Sie entweder \texttt{eq\_low\_freq} über MCP oder akzeptieren Sie, dass diese GUI-Version das nicht kann. Für enge Probleme wie Härte, Zischlaute oder Nasalität beginnen Sie mit einem $1$ bis $2$ dB Mid-Peak-Cut und $Q=0.9$; verwenden Sie kein breites Low Shelf, um sie zu erschlagen.
 
@@ -107,7 +107,7 @@ Also muss der rein GUI-basierte EQ-Durchgang schmal bleiben: Verwenden Sie $1$ b
 \hline
 Gerät & Schlüsselparameter und Bereiche & Standardwerte & GUI-Reichweite \\
 \hline
-EQ & Low Gain $-18$ bis $+18$ dB, Low Corner $20$ bis $1000$ Hz; Mid Gain $-18$ bis $+18$ dB, Centre $200$ bis $8000$ Hz, $Q$ $0.3$ bis $6$; Zweiter Mid-Peak (\texttt{eq\_mid2\_gain/freq/q}) Gain $-18$ bis $+18$ dB, Centre $200$ bis $8000$ Hz, $Q$ $0.3$ bis $6$; High Gain $-18$ bis $+18$ dB, Corner $1000$ bis $16000$ Hz & Alle Gains $0$; Low $200$ Hz; Mid $1000$ Hz, $Q=0.9$; Zweiter Mid-Peak $3000$ Hz, $Q=0.9$; High $4000$ Hz & Kanal-EQ-Panel: alle vier Bänder (Gain/Frequenz, $Q$ bei den Mid-Peaks); Geräte-Rack: nur Low-Shelf-Gain, der Rest über MCP/JSON \\
+EQ & Low Gain $-18$ bis $+18$ dB, Eckfrequenz $20$ bis $1000$ Hz; alle vier Mittenpeaks Gain $-18$ bis $+18$ dB, Mittenfrequenz $20$ bis $16000$ Hz (erste zwei $Q$ $0.3$ bis $6$, dritter/vierter $Q$ $0.3$ bis $12$); High Gain $-18$ bis $+18$ dB, Eckfrequenz $1000$ bis $16000$ Hz & Alle Gains $0$; Low $200$ Hz; Mitten $1000/3000/500/5000$ Hz ($Q=0.9/0.9/1.2/1.2$); High $4000$ Hz & Kanal-EQ-Panel: alle sechs Bänder (Gain/Frequenz, $Q$ bei Mitten, Feld-Routing); Geräte-Rack: Low-Shelf-Gain-Slider + Drei-Zonen-Kurvenziehen (Low/Mid/High schreiben Gain+Frequenz, Mitte-Geste $200$–$8000$ Hz), der Rest über Kanal-EQ-Panel oder MCP/JSON \\
 Kompressor & Schwelle $-120$ bis $+24$ dBFS, Verhältnis $1$ bis $1000$, Knee $0$ bis $24$ dB, Detektor $0.0001$ bis $10$ s, Attack $0.0001$ bis $10$ s, Release $0.0001$ bis $10$ s, Makeup $-24$ bis $+24$ dB & Schwelle $-12$, Verhältnis $4$, Knee $6$ dB, Detektor $5$ ms, Attack $10$ ms, Release $100$ ms, Makeup $0$ & Spurmenü kann einfügen; Geräte-Rack zyklisiert nur Verhältnis $2/4/8/20$; andere Parameter über MCP/JSON \\
 \hline
 \end{tabular}
@@ -249,7 +249,7 @@ Häufige Fehlinterpretation & Was tatsächlich gilt \\
 „Der Master-LUFS ist die integrierte Auslieferungslautheit“ & Der Master-LUFS ist ein BS.1770-Momentanwert (K-gewichtet, 400-ms-Gleitfenster), nicht gated integrierte Lautheit \\
 „Kompressor GR 0.0 dB heißt keine Kompression“ & Dieser GR ist ein fester String, kein live anzeigendes Gain-Reduction-Meter; Bypass-A/B verwenden \\
 „Limiter-Zeile $-0.1$ dBTP ist der echte Limiter“ & Diese Zeile ist ein statischer Platzhalter und erscheint auch ohne Limiter; nicht als Messung lesen \\
-„EQ ist ein Regler“ & Das Kanal-EQ-Panel stellt alle vier Bänder ein; nur der EQ im Geräte-Rack zeigt einen einzigen Low-Shelf-Gain-Slider \\
+„EQ ist ein Regler“ & Das Kanal-EQ-Panel stellt alle sechs Bänder ein; der EQ im Geräte-Rack zeigt nur den Low-Shelf-Gain-Slider und das Drei-Zonen-Kurvenziehen (Mitte-Geste $200$–$8000$ Hz; ohne $Q$, zweite bis vierte Mittenpeaks oder Feld-Routing) \\
 „Insert-Reverb heißt, Size und Wet sind einstellbar“ & Die GUI fügt nur ein und bypassst; Parameter laufen über MCP/JSON \\
 „Der Standard-Reverb für geteilte Nutzung ist in Ordnung“ & Standard-Wet $0.25$ schickt $75\%$ Dry erneut, was doppeltes Dry erzeugt; ein geteilter Return braucht Wet nahe $1.0$ \\
 „Sends haben Pre/Post“ & Ein Send-Edge trägt nur Gain; es gibt keinen Pre/Post-Schalter \\

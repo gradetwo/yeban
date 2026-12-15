@@ -52,9 +52,9 @@ competição, não dar a cada faixa uma curva bonita.
 
 Uma varredura comum: empurre o ganho de médios para +9–12 dB, mova o
 centro devagar, pare no ponto mais desconfortável, devolva o ganho a 0 e
-corte 2–4 dB ali. O Q é editável no editor de EQ de canal: o pico de
-médios e o segundo pico de médios têm cada um um campo de Q (0,3–6,
-0,9 por padrão ao inserir), então suba o Q para uma sonda mais estreita e
+corte 2–4 dB ali. O Q é editável no editor de EQ de canal: os dois primeiros picos de
+médios têm campo de Q (0,3–6, padrão 0,9), e o terceiro e quarto têm
+(0,3–12, padrão 1,2), então suba o Q para uma sonda mais estreita e
 desça-o para uma mais larga. Arrastar a curva, porém, continua mudando
 apenas ganho e frequência central e nunca toca no Q; uma sonda feita só
 arrastando é mais larga do que em um EQ dedicado. Para uma varredura
@@ -66,10 +66,9 @@ frequência.
 
 Clique em "Carregar EQ" no rack de dispositivos para adicionar um EQ de
 modelagem de seis bandas à cadeia de dispositivos da faixa atual. São
-quatro biquads RBJ em série: prateleira de graves, pico de médios, segundo
-pico de médios (high-mid, parâmetros \texttt{eq\_mid2\_*}) e prateleira de
-agudos. Quando o ganho de uma banda é 0 dB, aquela banda é matematicamente
-identidade; quando as quatro estão em 0 dB, o EQ inteiro é um bypass
+seis biquads RBJ em série: prateleira de graves, quatro picos de médios
+(\texttt{eq\_mid\_*}…\texttt{eq\_mid4\_*}) e prateleira de agudos. Quando o ganho de uma banda é 0 dB, aquela banda é matematicamente
+identidade; quando as seis estão em 0 dB, o EQ inteiro é um bypass
 verdadeiro, não aproximado.
 
 \begin{table}[htbp]
@@ -82,16 +81,16 @@ Parâmetro & Função & Faixa & Padrão \\
 \texttt{eq\_low\_gain} & Ganho da prateleira de graves & $-18$–$+18$ dB & 0 dB \\
 \texttt{eq\_low\_freq} & Frequência de corte da prateleira de graves & 20–1000 Hz & 200 Hz \\
 \texttt{eq\_mid\_gain} & Ganho do pico de médios & $-18$–$+18$ dB & 0 dB \\
-\texttt{eq\_mid\_freq} & Centro dos médios & 200–8000 Hz & 1000 Hz \\
+\texttt{eq\_mid\_freq} & Centro dos médios & 20–16000 Hz & 1000 Hz \\
 \texttt{eq\_mid\_q} & Fator de qualidade dos médios & 0.3–6 & 0.9 \\
 \texttt{eq\_mid2\_gain} & Ganho do segundo pico de médios & $-18$–$+18$ dB & 0 dB \\
-\texttt{eq\_mid2\_freq} & Centro do segundo pico de médios & 200–8000 Hz & 3000 Hz \\
+\texttt{eq\_mid2\_freq} & Centro do segundo pico de médios & 20–16000 Hz & 3000 Hz \\
 \texttt{eq\_mid2\_q} & Fator de qualidade do segundo pico de médios & 0.3–6 & 0.9 \\
 \texttt{eq\_mid3\_gain} & Ganho do terceiro pico de médios & $-18$–$+18$ dB & 0 dB \\
-\texttt{eq\_mid3\_freq} & Centro do terceiro pico de médios & 60–16000 Hz & 500 Hz \\
+\texttt{eq\_mid3\_freq} & Centro do terceiro pico de médios & 20–16000 Hz & 500 Hz \\
 \texttt{eq\_mid3\_q} & Fator de qualidade do terceiro pico de médios & 0.3–12 & 1.2 \\
 \texttt{eq\_mid4\_gain} & Ganho do quarto pico de médios & $-18$–$+18$ dB & 0 dB \\
-\texttt{eq\_mid4\_freq} & Centro do quarto pico de médios & 60–16000 Hz & 5000 Hz \\
+\texttt{eq\_mid4\_freq} & Centro do quarto pico de médios & 20–16000 Hz & 5000 Hz \\
 \texttt{eq\_mid4\_q} & Fator de qualidade do quarto pico de médios & 0.3–12 & 1.2 \\
 \texttt{eq\_high\_gain} & Ganho da prateleira de agudos & $-18$–$+18$ dB & 0 dB \\
 \texttt{eq\_high\_freq} & Frequência de corte da prateleira de agudos & 1000–16000 Hz & 4000 Hz \\
@@ -102,18 +101,17 @@ Roteamento de campo por banda (\texttt{eq\_low\_ms}…\texttt{eq\_high\_ms}) & 0
 \label{tab:eq-params}
 \end{table}
 
-As seis bandas são um shelf de graves, quatro picos de médios (\texttt{eq\_mid\_*}, \texttt{eq\_mid2\_*}, \texttt{eq\_mid3\_*}, \texttt{eq\_mid4\_*}) e um shelf de agudos; o terceiro e o quarto pico de médios abrangem 60–16000 Hz (padrões 500/5000 Hz) com \(Q\) 0,3–12 (padrão 1,2). Cada banda também tem roteamento de campo \texttt{eq\_*\_ms}: 0 Stereo (padrão) / 1 Mid / 2 Side, só para essa banda. O terceiro e o quarto pico de médios e o roteamento por banda ficam fora do arrastar da curva; escreva-os pelos campos numéricos do editor de EQ do canal ou MCP \texttt{effect\_params}.
+As seis bandas são um shelf de graves, quatro picos de médios (\texttt{eq\_mid\_*}, \texttt{eq\_mid2\_*}, \texttt{eq\_mid3\_*}, \texttt{eq\_mid4\_*}) e um shelf de agudos; os quatro picos de médios cobrem 20–16000 Hz (padrões 1000/3000/500/5000 Hz), os dois primeiros com \(Q\) 0,3–6 (padrão 0,9) e o terceiro e quarto com \(Q\) 0,3–12 (padrão 1,2). Cada banda também tem roteamento de campo \texttt{eq\_*\_ms}: 0 Stereo (padrão) / 1 Mid / 2 Side, só para essa banda. O arrastar da curva cobre apenas três zonas (esquerda, centro e direita; a frequência de gesto central é limitada a 200–8000 Hz, não à faixa do parâmetro 20–16000 Hz); \(Q\), do segundo ao quarto pico de médios e o roteamento por banda ficam fora da superfície de arraste; escreva-os pelos campos numéricos do editor de EQ do canal ou MCP \texttt{effect\_params}.
 
 O gráfico de resposta no rack de dispositivos é calculado a partir de
 parâmetros reais, não é decoração. O eixo horizontal é 20 Hz–20 kHz
 logarítmico, o eixo vertical é $\pm18$ dB, e a linha central é 0 dB. O
-rótulo de acessibilidade do gráfico diz "Curva de resposta de frequência do EQ de 4 bandas", e isso agora
-coincide com a implementação: prateleira de graves, pico de médios, segundo
-pico de médios e prateleira de agudos. As seis bandas estão na cadeia de
-processamento, mas só três zonas podem ser arrastadas diretamente no
-gráfico (prateleira de graves, pico de médios, prateleira de agudos); o
-segundo pico de médios não tem ponto arrastável e só muda por valores
-numéricos no editor de EQ de canal. A linha de leitura sob a curva lista
+rótulo de acessibilidade do gráfico é atualizado por outra linha de trabalho.
+A curva é calculada pelas seis bandas: prateleira de graves, quatro picos de
+médios e prateleira de agudos. Só três zonas podem ser arrastadas diretamente
+no gráfico (prateleira de graves, pico de médios, prateleira de agudos); o
+segundo, terceiro e quarto pico de médios não têm ponto arrastável e só mudam
+por valores numéricos no editor de EQ de canal ou por MCP. A linha de leitura sob a curva lista
 prateleira de graves, médios e prateleira de agudos, com o valor de \(Q\)
 preso à entrada de médios.
 
@@ -121,7 +119,7 @@ Reordene a cadeia com os botões ↑/↓ no cartão do dispositivo: um clique mo
 
 \screenshot{device-rack-eq-curve}{A faixa atual tem um EQ inserido; o rack de dispositivos mostra a curva de resposta, o controle deslizante de ganho de graves está visível e a curva não está plana.}
 
-Limites de inclinação e tipo de banda: o corte de graves é um passa-alta RBJ de segunda ordem com uma só inclinação, 12 dB/oct, e \(Q\) Butterworth fixo de \(1/\sqrt{2}\); o passa-baixa é uma escada TPT de quatro polos de cerca de 24 dB/oct. Não há escolha de inclinação 6/12/18/24/48 dB/oct nem opção de ordem; \texttt{hpf\_hz}, \texttt{cutoff\_hz}, \texttt{resonance} e \texttt{drive} (alias \texttt{filter\_drive}) não têm controles GUI e só se escrevem via MCP \texttt{DeviceParam}. As seis bandas são tipos fixos: não há banda notch, então, após varrer para achar uma ressonância, o substituto é um corte peaking com \(Q=6\); não se pode adicionar nem remover bandas; ambos os picos médios vão até 8000 Hz, e acima de 8 kHz só há a prateleira de agudos. Três escalas de \(Q\) coexistem: o \(Q\) médio 0.3--6 é \(Q\) peaking RBJ (\(Q=6\) equivale a cerca de 0.24 oitava de largura de banda, \(Q=0.9\) a cerca de 1.4 oitava), \texttt{deq\_q} da EQ dinâmica vai de 0.3 a 8, e instrumentos sampler SFZ trazem sua própria EQ ARIA de três bandas (\texttt{eq1\_*}/\texttt{eq2\_*}/\texttt{eq3\_*}, tipos \texttt{peak}/\texttt{lshelf}/\texttt{hshelf}) com largura de banda em oitavas \texttt{bw\_octaves} (padrão 1.0) e modulação CC---é EQ de timbre interna do instrumento, separada da EQ de canal de seis bandas; veja o capítulo do sampler do livro de instrumentos.
+Limites de inclinação e tipo de banda: o corte de graves é um passa-alta RBJ de segunda ordem com uma só inclinação, 12 dB/oct, e \(Q\) Butterworth fixo de \(1/\sqrt{2}\); o passa-baixa tem dois modos de inclinação: 12 = Butterworth de segunda ordem, 24 = escada TPT de quatro polos (padrão), escolhidos por \texttt{filter\_slope} (alias \texttt{lp\_slope}); valores \(\le 18\) resolvem para 12 e \(> 18\) para 24, e \texttt{resonance} e \texttt{drive} (alias \texttt{filter\_drive}) só atuam no modo 24. \texttt{hpf\_hz}, \texttt{cutoff\_hz}, \texttt{resonance}, \texttt{drive} e \texttt{filter\_slope} não têm controles GUI e só se escrevem via MCP \texttt{DeviceParam}. As seis bandas são tipos fixos: não há banda notch, então, após varrer para achar uma ressonância, o substituto é um corte peaking (\(Q\) até 6 nos dois primeiros picos de médios, até 12 no terceiro e quarto); não se pode adicionar nem remover bandas. Três escalas de \(Q\) coexistem: o \(Q\) médio 0.3--6 é \(Q\) peaking RBJ (\(Q=6\) equivale a cerca de 0.24 oitava de largura de banda, \(Q=0.9\) a cerca de 1.4 oitava), \texttt{deq\_q} da EQ dinâmica vai de 0.3 a 8, e instrumentos sampler SFZ trazem sua própria EQ ARIA de três bandas (\texttt{eq1\_*}/\texttt{eq2\_*}/\texttt{eq3\_*}, tipos \texttt{peak}/\texttt{lshelf}/\texttt{hshelf}) com largura de banda em oitavas \texttt{bw\_octaves} (padrão 1.0) e modulação CC---é EQ de timbre interna do instrumento, separada da EQ de canal de seis bandas; veja o capítulo do sampler do livro de instrumentos.
 
 \section{Arrastar na curva}
 
@@ -151,11 +149,12 @@ extremidade esquerda nunca fica abaixo de 20 Hz; o terço de graves para
 em 1000 Hz na fronteira, o do meio em 8000 Hz e o de agudos em 16000 Hz.
 As três zonas são uma \textbf{limitação deliberada}: arrastar grava apenas
 ganho e frequência central da prateleira de graves, do pico de médios e da
-prateleira de agudos. \texttt{eq\_mid2\_*} (o segundo pico de médios) fica
-fora do alcance do arraste, e o \(Q\) de qualquer banda também: arrastar a
-curva \emph{não} muda \texttt{eq\_mid\_q} nem \texttt{eq\_mid2\_q}; o
-\(Q\) mantém o valor que o arquivo já carrega. Para mudar o segundo pico de
-médios ou qualquer \(Q\), use os campos numéricos do editor.
+prateleira de agudos. \texttt{eq\_mid2\_*}, \texttt{eq\_mid3\_*} e \texttt{eq\_mid4\_*}
+(segundo ao quarto pico de médios) ficam fora do alcance do arraste, assim
+como o \(Q\) e o roteamento de qualquer banda: arrastar a curva \emph{não}
+muda qualquer \(Q\); o \(Q\) mantém o valor que o arquivo já carrega. Para
+mudar esses picos, qualquer \(Q\) ou o roteamento, use os campos numéricos
+do editor.
 
 O ganho da prateleira de graves também tem um controle deslizante
 separado (\texttt{eq\_low\_gain}); ele muda apenas o ganho, não a
@@ -167,11 +166,10 @@ o processamento do master afeta o projeto inteiro, então termine a faixa
 de exibição antes de tocá-lo.
 
 O \(Q\) é editado no editor de EQ de canal, que lista um bloco numérico por
-banda: prateleira de graves = ganho e frequência de corte, pico de médios =
-ganho, frequência e \(Q\), segundo pico de médios = ganho, frequência e
-\(Q\), prateleira de agudos = ganho e frequência de corte. As bandas de
-prateleira não têm \(Q\) (graves e agudos só têm canto e ganho); o \(Q\)
-pertence às duas bandas de pico. Cada bloco tem um botão "aplicar" que
+banda: prateleira de graves = ganho e frequência de corte, cada um dos
+quatro picos de médios = ganho, frequência e \(Q\), prateleira de agudos =
+ganho e frequência de corte. As bandas de prateleira não têm \(Q\) (graves e
+agudos só têm canto e ganho); o \(Q\) pertence aos quatro picos de médios. Cada bloco tem um botão "aplicar" que
 confirma a mudança como um único passo desfazível; se faltarem os
 parâmetros de uma banda no dispositivo, esse bloco mostra "não conectado" e
 os campos ficam desativados, em vez de fingir que funciona.
@@ -179,7 +177,7 @@ os campos ficam desativados, em vez de fingir que funciona.
 \section{Análise espectral: sem analisador em tempo real, só as bandas off-line do resumo}
 \label{sec:spectrum-analysis}
 
-Primeiro, a ausência: o Yeban \textbf{não} tem analisador de espectro em tempo real (RTA); durante a reprodução nenhuma curva espectral dança com o sinal. O gráfico do EQ no rack de dispositivos é uma \textbf{curva de resposta em frequência paramétrica} calculada a partir dos quatro parâmetros de banda, de 20 Hz--20 kHz na horizontal e $\pm18$ dB na vertical. Ele desenha como este EQ mudará o sinal, não o espectro do próprio sinal; uma curva parada não significa silêncio, e o formato dela não é a distribuição por bandas do material.
+Primeiro, a ausência: o Yeban \textbf{não} tem analisador de espectro em tempo real (RTA); durante a reprodução nenhuma curva espectral dança com o sinal. O gráfico do EQ no rack de dispositivos é uma \textbf{curva de resposta em frequência paramétrica} calculada a partir dos seis parâmetros de banda, de 20 Hz--20 kHz na horizontal e $\pm18$ dB na vertical. Ele desenha como este EQ mudará o sinal, não o espectro do próprio sinal; uma curva parada não significa silêncio, e o formato dela não é a distribuição por bandas do material.
 
 A única análise de energia por bandas é o resumo da música \textbf{off-line} (ferramenta MCP \texttt{get\_song\_overview}); a interface gráfica não tem superfície de análise correspondente. Ela aplica uma STFT sobre o áudio renderizado da música inteira: janela de 4096 amostras, salto de 2048 amostras (50\% de sobreposição), janela de Hann, e soma a energia em 8 bandas: 20--90 / 90--250 / 250--500 / 500--1000 / 1000--2000 / 2000--5000 / 5000--10000 / 10000--20000 Hz. Esses limites de banda são a definição fixa; a energia é atribuída conforme a banda em que cada bin FFT cai, sem repartição interpolada.
 
@@ -260,9 +258,9 @@ Duas etapas de EQ & Uma etapa corrige problemas e outra dá forma ao tom; diagn�
   \item \textbf{O EQ do master é global}: o ganho da prateleira de graves
         do master afeta o projeto inteiro; não recorra a ele para corrigir
         um problema de uma só faixa.
-  \item \textbf{O \(Q\) é campo numérico, não botão}: o pico de médios e o
-        segundo pico de médios expõem o \(Q\) como campo no editor de EQ de
-        canal (0,3–6); arrastar a curva não muda \(Q\) nenhum. Mude o campo
+  \item \textbf{O \(Q\) é campo numérico, não botão}: os dois primeiros picos
+        de médios expõem o \(Q\) como campo (0,3–6) e o terceiro e quarto
+        (0,3–12) no editor de EQ de canal; arrastar a curva não muda \(Q\). Mude o campo
         para estreitar ou alargar, e não finja que arrastar a curva muda o
         \(Q\).
 \end{itemize}
@@ -282,7 +280,7 @@ passe-altas na energia de sub desnecessária das faixas que não são de
 baixo; com muita frequência, uma mixagem soa opaca porque o acúmulo de
 graves mascara os médios-altos.\\
 \textbf{No Yeban}: Corte primeiro os graves desnecessários em vocais,
-guitarras e teclados com o EQ de modelagem de 4 bandas, e depois
+guitarras e teclados com o EQ de modelagem de seis bandas, e depois
 reavalie a clareza geral antes de aumentar os agudos.
 Note que o corte de graves do Yeban tem uma só inclinação, 12 dB/oct; limpe os subgraves contando com essa inclinação, não com uma mais íngreme.A entrada do corte de graves é \texttt{hpf\_hz} na tira de canal (0 = bypass, 20--1000 Hz), não uma banda do EQ de modelagem de seis bandas.
 \end{tipbox}

@@ -539,15 +539,28 @@ Windows에서는 환경 변수 \texttt{YEBAN\_VST3\_PATHS}와 \texttt{YEBAN\_CLA
 \texttt{eq\_low\_gain} & dB & $-18.0$--$18.0$ & $0.0$ \\
 \texttt{eq\_low\_freq} & Hz & $20.0$--$1000.0$ & $200.0$ \\
 \texttt{eq\_mid\_gain} & dB & $-18.0$--$18.0$ & $0.0$ \\
-\texttt{eq\_mid\_freq} & Hz & $200.0$--$8000.0$ & $1000.0$ \\
+\texttt{eq\_mid\_freq} & Hz & $20.0$--$16000.0$ & $1000.0$ \\
 \texttt{eq\_mid\_q} & Q & $0.3$--$6.0$ & $0.9$ \\
 \texttt{eq\_mid2\_gain} & dB & $-18.0$--$18.0$ & $0.0$ \\
-\texttt{eq\_mid2\_freq} & Hz & $200.0$--$8000.0$ & $3000.0$ \\
+\texttt{eq\_mid2\_freq} & Hz & $20.0$--$16000.0$ & $3000.0$ \\
 \texttt{eq\_mid2\_q} & Q & $0.3$--$6.0$ & $0.9$ \\
+\texttt{eq\_mid3\_gain} & dB & $-18.0$--$18.0$ & $0.0$ \\
+\texttt{eq\_mid3\_freq} & Hz & $20.0$--$16000.0$ & $500.0$ \\
+\texttt{eq\_mid3\_q} & Q & $0.3$--$12.0$ & $1.2$ \\
+\texttt{eq\_mid4\_gain} & dB & $-18.0$--$18.0$ & $0.0$ \\
+\texttt{eq\_mid4\_freq} & Hz & $20.0$--$16000.0$ & $5000.0$ \\
+\texttt{eq\_mid4\_q} & Q & $0.3$--$12.0$ & $1.2$ \\
 \texttt{eq\_high\_gain} & dB & $-18.0$--$18.0$ & $0.0$ \\
 \texttt{eq\_high\_freq} & Hz & $1000.0$--$16000.0$ & $4000.0$ \\
+\texttt{eq\_low\_ms} & --- & $0.0$--$2.0$ & $0.0$ \\
+\texttt{eq\_mid\_ms} & --- & $0.0$--$2.0$ & $0.0$ \\
+\texttt{eq\_mid2\_ms} & --- & $0.0$--$2.0$ & $0.0$ \\
+\texttt{eq\_mid3\_ms} & --- & $0.0$--$2.0$ & $0.0$ \\
+\texttt{eq\_mid4\_ms} & --- & $0.0$--$2.0$ & $0.0$ \\
+\texttt{eq\_high\_ms} & --- & $0.0$--$2.0$ & $0.0$ \\
 \multicolumn{4}{l}{\textbf{로우패스 필터}} \\
 \texttt{cutoff\_hz} & Hz & $20.0$--$20000.0$ & $20000.0$ \\
+\texttt{filter\_slope} & --- & $12.0$--$24.0$ & $24.0$ \\
 \texttt{resonance} & --- & $0.0$--$1.0$ & $0.0$ \\
 \texttt{drive} & --- & $0.0$--$1.0$ & $0.0$ \\
 \multicolumn{4}{l}{\textbf{다이내믹스(컴프레서)}} \\
@@ -664,6 +677,8 @@ Windows에서는 환경 변수 \texttt{YEBAN\_VST3\_PATHS}와 \texttt{YEBAN\_CLA
 \texttt{vocal\_rider\_mix} & --- & $0.0$--$1.0$ & $1.0$ \\
 \bottomrule
 \end{longtable}
+
+6밴드 EQ의 네 중역 피크는 모두 $20.0$--$16000.0$ Hz(기본값 1000/3000/500/5000 Hz, 앞의 두 피크 $Q$ $0.3$--$6.0$, 뒤의 두 피크 $Q$ $0.3$--$12.0$)입니다. \texttt{filter\_slope}(별칭 \texttt{lp\_slope})는 채널 스트립 로우패스 기울기로 $12$ = 2차 Butterworth, $24$ = 4극 Ladder(기본값)입니다. 입력값은 $\le 18$이면 $12$, $> 18$이면 $24$로 해석되며 \texttt{resonance}와 \texttt{drive}는 24 단에서만 작동합니다. 로우컷 \texttt{hpf\_hz}는 2차 RBJ 12 dB/oct 고정이며 기울기 파라미터가 없고, 내장 신시사이저의 4극 래더는 다른 필터이므로 혼동하지 마십시오.
 
 위 다이내믹스(컴프레서) 그룹에는 믹서에 노브가 없는 매개변수가 두 개 있습니다. \texttt{comp\_mix}는 병렬 압축의 드라이/웨트 비율($0$--$1$, 기본값 $1.0$ = 완전 웨트, $1$ 미만이면 처리하지 않은 드라이 신호를 비율대로 다시 섞습니다)이고, \texttt{sidechain\_hpf\_hz}는 사이드체인 검파 경로의 1차 하이패스($0$ = 끔, $>0$ 이면 $20$--$300$ Hz로 클램프)로 검파용 키 신호만 필터링하고 프로그램 신호는 건드리지 않습니다. 키가 다른 트랙에서 오면 그 키 신호를 필터링합니다. 둘 다 MCP 또는 프로젝트 데이터에 이름으로 기록합니다.
 

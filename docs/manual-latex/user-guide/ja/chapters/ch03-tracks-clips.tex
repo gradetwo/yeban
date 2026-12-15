@@ -531,15 +531,28 @@ Windows では、環境変数 \texttt{YEBAN\_VST3\_PATHS} と \texttt{YEBAN\_CLA
 \texttt{eq\_low\_gain} & dB & $-18.0$--$18.0$ & $0.0$ \\
 \texttt{eq\_low\_freq} & Hz & $20.0$--$1000.0$ & $200.0$ \\
 \texttt{eq\_mid\_gain} & dB & $-18.0$--$18.0$ & $0.0$ \\
-\texttt{eq\_mid\_freq} & Hz & $200.0$--$8000.0$ & $1000.0$ \\
+\texttt{eq\_mid\_freq} & Hz & $20.0$--$16000.0$ & $1000.0$ \\
 \texttt{eq\_mid\_q} & Q & $0.3$--$6.0$ & $0.9$ \\
 \texttt{eq\_mid2\_gain} & dB & $-18.0$--$18.0$ & $0.0$ \\
-\texttt{eq\_mid2\_freq} & Hz & $200.0$--$8000.0$ & $3000.0$ \\
+\texttt{eq\_mid2\_freq} & Hz & $20.0$--$16000.0$ & $3000.0$ \\
 \texttt{eq\_mid2\_q} & Q & $0.3$--$6.0$ & $0.9$ \\
+\texttt{eq\_mid3\_gain} & dB & $-18.0$--$18.0$ & $0.0$ \\
+\texttt{eq\_mid3\_freq} & Hz & $20.0$--$16000.0$ & $500.0$ \\
+\texttt{eq\_mid3\_q} & Q & $0.3$--$12.0$ & $1.2$ \\
+\texttt{eq\_mid4\_gain} & dB & $-18.0$--$18.0$ & $0.0$ \\
+\texttt{eq\_mid4\_freq} & Hz & $20.0$--$16000.0$ & $5000.0$ \\
+\texttt{eq\_mid4\_q} & Q & $0.3$--$12.0$ & $1.2$ \\
 \texttt{eq\_high\_gain} & dB & $-18.0$--$18.0$ & $0.0$ \\
 \texttt{eq\_high\_freq} & Hz & $1000.0$--$16000.0$ & $4000.0$ \\
+\texttt{eq\_low\_ms} & --- & $0.0$--$2.0$ & $0.0$ \\
+\texttt{eq\_mid\_ms} & --- & $0.0$--$2.0$ & $0.0$ \\
+\texttt{eq\_mid2\_ms} & --- & $0.0$--$2.0$ & $0.0$ \\
+\texttt{eq\_mid3\_ms} & --- & $0.0$--$2.0$ & $0.0$ \\
+\texttt{eq\_mid4\_ms} & --- & $0.0$--$2.0$ & $0.0$ \\
+\texttt{eq\_high\_ms} & --- & $0.0$--$2.0$ & $0.0$ \\
 \multicolumn{4}{l}{\textbf{ローパスフィルター}} \\
 \texttt{cutoff\_hz} & Hz & $20.0$--$20000.0$ & $20000.0$ \\
+\texttt{filter\_slope} & --- & $12.0$--$24.0$ & $24.0$ \\
 \texttt{resonance} & --- & $0.0$--$1.0$ & $0.0$ \\
 \texttt{drive} & --- & $0.0$--$1.0$ & $0.0$ \\
 \multicolumn{4}{l}{\textbf{ダイナミクス（コンプレッサー）}} \\
@@ -656,6 +669,8 @@ Windows では、環境変数 \texttt{YEBAN\_VST3\_PATHS} と \texttt{YEBAN\_CLA
 \texttt{vocal\_rider\_mix} & --- & $0.0$--$1.0$ & $1.0$ \\
 \bottomrule
 \end{longtable}
+
+6バンド EQ の4つの中域ピークはいずれも $20.0$--$16000.0$ Hz（既定 1000/3000/500/5000 Hz、前2つのピークの $Q$ は $0.3$--$6.0$、後2つは $0.3$--$12.0$）です。\texttt{filter\_slope}（別名 \texttt{lp\_slope}）はチャンネルストリップのローパススロープで、$12$ = 2次 Butterworth、$24$ = 4極 Ladder（既定）です。入力値は $\le 18$ が $12$、$> 18$ が $24$ に解決され、\texttt{resonance} と \texttt{drive} は 24 档でのみ有効です。ローカット \texttt{hpf\_hz} は 2次 RBJ 12 dB/oct 固定でスロープパラメータを持たず、内蔵シンセの4極ラダーは別物なので混同しないでください。
 
 上のダイナミクス（コンプレッサー）群には、ミキサーにノブがないパラメータが二つあります。\texttt{comp\_mix} はパラレルコンプレッションのドライ／ウェット比（$0$--$1$、既定値 $1.0$ で全ウェット、$1$ 未満では未処理のドライ信号を比率どおり混ぜ戻します）。\texttt{sidechain\_hpf\_hz} はサイドチェーン検波経路の一次ハイパス（$0$ でオフ、$>0$ は $20$--$300$ Hz にクランプ）で、検波用のキー信号だけをフィルタリングしプログラム信号には触れません。キーが別トラックから来る場合はそのキー信号をフィルタリングします。どちらも MCP またはプロジェクトデータに名前で書き込みます。
 

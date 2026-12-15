@@ -78,3 +78,19 @@ dsp 合流表 137 拼写 vs 自动化名单 133 拼写，差额恰为采样延�
 - 全部数字由 `check_t2006649.py`（仓外一次性脚本，未随仓库提交）对开工活尖端 `b14d4435` 机械实测产出（正则提取引号内名字去重后计数，`ALL`/`SPELLINGS` 表逐表求和），非人工目测，未手抄审计数字。
 - `APPLIED` 143 经判据 `:3864` 的求和式交叉核对一致；dsp 143 经 11 张 `SPELLINGS` 表求和交叉核对一致；字段 86 经 11 个 `ALL` 表求和交叉核对一致（通道条 35、混响 6、卷积 4、延迟 9、采样延迟 2、磁带 10、限制器 5、削波 5、瞬态 2、碾碎 3、噪声 5）。
 - `recognised_names()` 147 = 89 条目名 + 58 别名（`EFFECT_GROUPS` 15 组：通道条 10、EQ 10、滤波 3、动态 7、动态 EQ 5、混响 6、卷积 7、延迟 9、磁带 10、限制器 5、削波 5、采样延迟 2、瞬态 2、碾碎 3、噪声 5）。
+
+## 现读（2026-12-16，基线 09cb15663）
+
+> 来源：T-FIX-2019989（六段 EQ / 低通 `filter_slope` 两档口径统一）。
+> 本条目只记录 2026-12-16 在活尖端 `09cb15663` 上的实测读数；上方历史条目不改写。
+
+| 表 | 拼写 | 字段/条目 | 核对位置 |
+| --- | --- | --- | --- |
+| `EFFECT_GROUPS`（MCP 效果器参数表，23 组） | **289**（184 规范名 + 105 别名） | **184 条目** | `crates/yeban-mcp/src/effect_params.rs:1940`（`[EffectGroup; 23]`）；`recognised_names()` 汇总条目名 + 别名 |
+
+## 六段 EQ 与低通参数口径（本次现读）
+
+- 六段 EQ 跨两组登记：`EQ` 组（`effect_params.rs:290`）10 条目 / 10 别名，含低架 `eq_low_gain`/`eq_low_freq`、中频 `eq_mid_gain`/`eq_mid_freq`/`eq_mid_q`、第二中频 `eq_mid2_gain`/`eq_mid2_freq`/`eq_mid2_q`、高架 `eq_high_gain`/`eq_high_freq`；`CHANNEL_STRIP` 组承载第三/第四中频 `eq_mid3_gain`/`eq_mid3_freq`/`eq_mid3_q`、`eq_mid4_gain`/`eq_mid4_freq`/`eq_mid4_q`（6 条目 / 6 别名）以及六条声场路由 `eq_low_ms`/`eq_mid_ms`/`eq_mid2_ms`/`eq_mid3_ms`/`eq_mid4_ms`/`eq_high_ms`（0 Stereo 缺省 / 1 Mid / 2 Side，范围 0..2）。
+- 范围口径：低架 20..1000 Hz（缺省 200）；四个中频峰中心均 20..16000 Hz（缺省 1000/3000/500/5000）；前两峰 Q 0.3..6（缺省 0.9），后两峰 Q 0.3..12（缺省 1.2）；高架 1000..16000 Hz（缺省 4000）；各段增益 ±18 dB 缺省 0。
+- 低通 `FILTER` 组（`effect_params.rs:390`）共 **4 条目** / 3 别名（7 拼写）：`cutoff_hz`（20..20000 Hz，缺省 20000）、`resonance`（别名 `filter_resonance`，0..1，缺省 0）、`drive`（别名 `filter_drive`，0..1，缺省 0）、`filter_slope`（别名 `lp_slope`，范围 12..24，缺省 24）。
+- `filter_slope` 两档口径（`crates/yeban-dsp/src/channel_strip.rs`）：12 = 二阶 Butterworth，24 = 四阶 Ladder（缺省）；≤18 归 12、>18 归 24；`resonance`/`drive` 仅 24 档生效；低切 `hpf_hz` 固定二阶 RBJ 12 dB/oct，无斜率参数。EQ `EqParams` 实际钳制见 `crates/yeban-dsp/src/shaping.rs:160-207`（四个中频 20..16000），本次仅修正该文件注释口径，不改 DSP 语义。

@@ -576,15 +576,28 @@ Parameter & Einheit & Wertebereich & Vorgabe \\
 \texttt{eq\_low\_gain} & dB & $-18.0$--$18.0$ & $0.0$ \\
 \texttt{eq\_low\_freq} & Hz & $20.0$--$1000.0$ & $200.0$ \\
 \texttt{eq\_mid\_gain} & dB & $-18.0$--$18.0$ & $0.0$ \\
-\texttt{eq\_mid\_freq} & Hz & $200.0$--$8000.0$ & $1000.0$ \\
+\texttt{eq\_mid\_freq} & Hz & $20.0$--$16000.0$ & $1000.0$ \\
 \texttt{eq\_mid\_q} & Q & $0.3$--$6.0$ & $0.9$ \\
 \texttt{eq\_mid2\_gain} & dB & $-18.0$--$18.0$ & $0.0$ \\
-\texttt{eq\_mid2\_freq} & Hz & $200.0$--$8000.0$ & $3000.0$ \\
+\texttt{eq\_mid2\_freq} & Hz & $20.0$--$16000.0$ & $3000.0$ \\
 \texttt{eq\_mid2\_q} & Q & $0.3$--$6.0$ & $0.9$ \\
+\texttt{eq\_mid3\_gain} & dB & $-18.0$--$18.0$ & $0.0$ \\
+\texttt{eq\_mid3\_freq} & Hz & $20.0$--$16000.0$ & $500.0$ \\
+\texttt{eq\_mid3\_q} & Q & $0.3$--$12.0$ & $1.2$ \\
+\texttt{eq\_mid4\_gain} & dB & $-18.0$--$18.0$ & $0.0$ \\
+\texttt{eq\_mid4\_freq} & Hz & $20.0$--$16000.0$ & $5000.0$ \\
+\texttt{eq\_mid4\_q} & Q & $0.3$--$12.0$ & $1.2$ \\
 \texttt{eq\_high\_gain} & dB & $-18.0$--$18.0$ & $0.0$ \\
 \texttt{eq\_high\_freq} & Hz & $1000.0$--$16000.0$ & $4000.0$ \\
+\texttt{eq\_low\_ms} & --- & $0.0$--$2.0$ & $0.0$ \\
+\texttt{eq\_mid\_ms} & --- & $0.0$--$2.0$ & $0.0$ \\
+\texttt{eq\_mid2\_ms} & --- & $0.0$--$2.0$ & $0.0$ \\
+\texttt{eq\_mid3\_ms} & --- & $0.0$--$2.0$ & $0.0$ \\
+\texttt{eq\_mid4\_ms} & --- & $0.0$--$2.0$ & $0.0$ \\
+\texttt{eq\_high\_ms} & --- & $0.0$--$2.0$ & $0.0$ \\
 \multicolumn{4}{l}{\textbf{Tiefpassfilter}} \\
 \texttt{cutoff\_hz} & Hz & $20.0$--$20000.0$ & $20000.0$ \\
+\texttt{filter\_slope} & --- & $12.0$--$24.0$ & $24.0$ \\
 \texttt{resonance} & --- & $0.0$--$1.0$ & $0.0$ \\
 \texttt{drive} & --- & $0.0$--$1.0$ & $0.0$ \\
 \multicolumn{4}{l}{\textbf{Dynamik (Kompressor)}} \\
@@ -701,6 +714,8 @@ Parameter & Einheit & Wertebereich & Vorgabe \\
 \texttt{vocal\_rider\_mix} & --- & $0.0$--$1.0$ & $1.0$ \\
 \bottomrule
 \end{longtable}
+
+Alle vier Mittenpeaks des Sechsband-EQ reichen von $20.0$--$16000.0$ Hz (Standard 1000/3000/500/5000 Hz; $Q$ $0.3$--$6.0$ für die ersten beiden Peaks und $0.3$--$12.0$ für die letzten beiden). \texttt{filter\_slope} (Alias \texttt{lp\_slope}) ist die Tiefpass-Flankensteilheit des Kanalzugs: $12$ = Butterworth zweiter Ordnung, $24$ = vierpolige Leiter (Standard); Werte $\le 18$ fallen auf $12$, Werte $> 18$ auf $24$; \texttt{resonance} und \texttt{drive} wirken nur in der 24er-Stufe, und der Low-Cut \texttt{hpf\_hz} bleibt ein fester RBJ-Hochpass zweiter Ordnung mit 12 dB/oct ohne Flankenparameter; die vierpolige Leiter des eingebauten Synthesizers ist ein anderer Filter und nicht zu verwechseln.
 
 Die Dynamik-Gruppe (Kompressor) oben hat zwei Parameter, für die das Mischpult keinen Regler bietet: \texttt{comp\_mix} ist das Nass/Trocken-Verhältnis der Parallelkompression ($0$--$1$, Standard $1.0$ = voll nass; unter $1$ wird das unkomprimierte Trockensignal anteilig zurückgemischt), und \texttt{sidechain\_hpf\_hz} ist der Hochpass erster Ordnung im Sidechain-Detektor-Pfad ($0$ = aus, sonst auf $20$--$300$ Hz begrenzt), der nur das Key-Detektorsignal und nie das Programmsignal filtert --- kommt der Key von einer anderen Spur, filtert er dieses Key-Signal. Beide werden über MCP oder die Projektdaten per Namen geschrieben.
 

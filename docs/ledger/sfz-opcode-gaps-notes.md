@@ -282,6 +282,13 @@ loop_end == 0（一个点都没写）  ⇒ 用样本的 (start, end)
 | `<sample>` 段头 / `count` 未建模 | `<sample>` 是**内嵌样本数据**（Rapture 专有，spec 原文："Allows to embed sample data directly in SFZ files"），**不是**"一个 region 挂多份采样"的容器 | 维持不建模：段头落 [`Warning::IgnoredHeader`]（已有告警），⛔ 不是静默 |
 | `apf_1p` 不在白名单 | `fil_type` 的 v2 选项本就有 `apf_1p`（另有一整排：`bpf_1p` / `brf_1p` / `*_sv` / `pkf_2p` / `comb` / `pink`，ARIA 的 `lsh` / `hsh` / `peq`，以及二阶串联的 `fil2_type`） | **已补**：`FilterType::Allpass1p` ＋ `VoiceFilterKind::Allpass1p`（一阶全通，幅度平坦、只改相位）。⭐ **2026-11-24 T-FIX-278 再修订**：这一条当时的"其余值维持响亮拒绝"是**错的** —— 12 个规范值被拒 ⇒ 整份乐器装载失败（ISS `ISS-MWU4GFOJ-47EAFF`）。现白名单与规范 **23 个值逐个对齐**：15 个有 DSP 实现（再加 `pkf_2p` / `lsh` / `hsh` / `peq`，其中 ARIA 三型吃 `fil_gain`），8 个（`bpf_1p` / `brf_1p` / `*_sv` / `comb` / `pink`）**已识别未实现** ⇒ 滤波直通、`yeban_load_sfz` 的 `data.unsupportedFilterTypes[]` 点名；规范外未知值仍 `InvalidOption` |
 
+**2026-12-16 滤波器现状补记**：上述「15 个有 DSP 实现、8 个已识别未实现直通」已过时。
+现 `crates/yeban-sfz/src/instrument.rs:235` 的 `FilterType::is_implemented` 对规范全部 23 种 `fil_type`
+（含 `bpf_1p`/`brf_1p`/`lpf_2p_sv`/`hpf_2p_sv`/`bpf_2p_sv`/`brf_2p_sv`/`comb`/`pink`）均返回 `true`，
+引擎 `crates/yeban-dsp/src/voice_filter.rs` 的 `VoiceFilter`/`VoiceFilterKind` 已落地双级滤波（`fil2_*`）
+及 `fil_keytrack`/`fil_keycenter`/`fil_veltrack`/`cutoff_oncc`/`resonance_oncc` 等调制；
+不再有「滤波直通」的已识别未实现类型。
+
 ### §5.5 `<effect>`：**声明了但不处理，现在会告警**
 
 规范原文（<https://sfzformat.com/headers/effect/>）自己写明"the specifics differ widely

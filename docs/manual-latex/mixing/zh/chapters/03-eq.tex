@@ -47,16 +47,16 @@
 \texttt{eq\_low\_gain} & 低架增益 & $-18$–$+18$ dB & 0 dB \\
 \texttt{eq\_low\_freq} & 低架转折 & 20–1000 Hz & 200 Hz \\
 \texttt{eq\_mid\_gain} & 中频峰值增益 & $-18$–$+18$ dB & 0 dB \\
-\texttt{eq\_mid\_freq} & 中频中心 & 200–8000 Hz & 1000 Hz \\
+\texttt{eq\_mid\_freq} & 中频中心 & 20–16000 Hz & 1000 Hz \\
 \texttt{eq\_mid\_q} & 中频品质因数 & 0.3–6 & 0.9 \\
 \texttt{eq\_mid2\_gain} & 第二中峰增益 & $-18$–$+18$ dB & 0 dB \\
-\texttt{eq\_mid2\_freq} & 第二中峰中心 & 200–8000 Hz & 3000 Hz \\
+\texttt{eq\_mid2\_freq} & 第二中峰中心 & 20–16000 Hz & 3000 Hz \\
 \texttt{eq\_mid2\_q} & 第二中峰品质因数 & 0.3–6 & 0.9 \\
 \texttt{eq\_mid3\_gain} & 第三中峰增益 & $-18$–$+18$ dB & 0 dB \\
-\texttt{eq\_mid3\_freq} & 第三中峰中心 & 60–16000 Hz & 500 Hz \\
+\texttt{eq\_mid3\_freq} & 第三中峰中心 & 20–16000 Hz & 500 Hz \\
 \texttt{eq\_mid3\_q} & 第三中峰品质因数 & 0.3–12 & 1.2 \\
 \texttt{eq\_mid4\_gain} & 第四中峰增益 & $-18$–$+18$ dB & 0 dB \\
-\texttt{eq\_mid4\_freq} & 第四中峰中心 & 60–16000 Hz & 5000 Hz \\
+\texttt{eq\_mid4\_freq} & 第四中峰中心 & 20–16000 Hz & 5000 Hz \\
 \texttt{eq\_mid4\_q} & 第四中峰品质因数 & 0.3–12 & 1.2 \\
 \texttt{eq\_high\_gain} & 高架增益 & $-18$–$+18$ dB & 0 dB \\
 \texttt{eq\_high\_freq} & 高架转折 & 1000–16000 Hz & 4000 Hz \\
@@ -67,15 +67,15 @@
 \label{tab:eq-params}
 \end{table}
 
-六段为低架、四个中频峰值（\texttt{eq\_mid\_*}、\texttt{eq\_mid2\_*}、\texttt{eq\_mid3\_*}、\texttt{eq\_mid4\_*}）与高架；第三、第四中峰频率 60–16000 Hz（缺省 500/5000 Hz）、\(Q\) 0.3–12（缺省 1.2）。每段另有声场路由 \texttt{eq\_*\_ms}：0 Stereo（缺省）/1 Mid/2 Side，只作用于该段。第三、第四中峰与各段路由不在曲线拖动范围内，经通道 EQ 编辑面数值框或 MCP \texttt{effect\_params} 写入。
+六段为低架、四个中频峰值（\texttt{eq\_mid\_*}、\texttt{eq\_mid2\_*}、\texttt{eq\_mid3\_*}、\texttt{eq\_mid4\_*}）与高架；四个中峰频率均为 20–16000 Hz（缺省 1000/3000/500/5000 Hz），前两峰 \(Q\) 0.3–6（缺省 0.9）、第三、第四中峰 \(Q\) 0.3–12（缺省 1.2）。每段另有声场路由 \texttt{eq\_*\_ms}：0 Stereo（缺省）/1 Mid/2 Side，只作用于该段。曲线拖动只覆盖低/中/高三区（中区手势频率夹在 200–8000 Hz，不等于参数范围 20–16000 Hz）；\(Q\)、第二至第四中峰与各段路由不在拖动面，经通道 EQ 编辑面数值框或 MCP \texttt{effect\_params} 写入。
 
-设备机架中央的频响图是\textbf{真实参数}算出的响应，不是装饰曲线。横轴为 20 Hz–20 kHz 对数刻度，纵轴为 $\pm18$ dB，中线是 0 dB。图上的无障碍标签仍写着“4 段 EQ 频响曲线”（旧段数说法，尚未随六段更新），曲线本身按六段真实参数计算。六段都在处理链里，但能在图上直接拖的只有三区（低架、中峰、高架）；第二、第三、第四中峰没有可拖的点，只能在通道 EQ 编辑面里按数值改。曲线下方的读数行只列低架、中频、高架，中频那一项带 \(Q\) 读数。
+设备机架中央的频响图是\textbf{真实参数}算出的响应，不是装饰曲线。横轴为 20 Hz–20 kHz 对数刻度，纵轴为 $\pm18$ dB，中线是 0 dB。曲线本身按六段真实参数计算；无障碍标签文案由另一条工作线跟进。六段都在处理链里，但能在图上直接拖的只有三区（低架、中峰、高架）；第二、第三、第四中峰没有可拖的点，只能在通道 EQ 编辑面里按数值改。曲线下方的读数行只列低架、中频、高架，中频那一项带 \(Q\) 读数。
 
 重排链序用设备卡上的「↑」「↓」按钮：一次点击只动一台，记成一步可撤销操作，撤销一次即回到原序。移动按设备身份定位，与设备当前排在第几行无关。设备已在链首或链尾时，对应按钮变淡，点击会收到「设备已在这一端，无法再移动」的拒绝、链不动。主总线设备链是同一套按钮，也能这样重排。
 
 \screenshot{device-rack-eq-curve}{当前轨已装 EQ，设备机架中央显示频响曲线，低架增益滑块可见，曲线不是平线。}
 
-斜率与段型边界：低切是二阶 RBJ 高通，只有 12 dB/oct 一档，\(Q\) 固定为 Butterworth 的 \(1/\sqrt{2}\)；低通是四极 TPT 梯形，约 24 dB/oct。没有 6/12/18/24/48 dB/oct 斜率选择，也没有阶数选项；\texttt{hpf\_hz}、\texttt{cutoff\_hz}、\texttt{resonance}、\texttt{drive}（别名 \texttt{filter\_drive}）没有 GUI 控件，只能经 MCP \texttt{DeviceParam} 写入。六段是固定段型：没有 notch 段，扫频找到共振后只能用峰值衰减代替（中峰 \(Q\) 上限 6，第三、第四中峰 \(Q\) 上限 12）；不能增删段；中峰与第二中峰频率上限 8000 Hz，第三、第四中峰可达 16000 Hz。\(Q\) 标尺三套并存：中峰 \(Q\) 0.3--6 是 RBJ peaking \(Q\)（\(Q=6\) 约相当于 0.24 个八度带宽，\(Q=0.9\) 约 1.4 个八度），动态 EQ 的 \texttt{deq\_q} 是 0.3--8，而 SFZ 采样器乐器自带 ARIA 三段 EQ（\texttt{eq1\_*}/\texttt{eq2\_*}/\texttt{eq3\_*}，型别 \texttt{peak}/\texttt{lshelf}/\texttt{hshelf}）用 \texttt{bw\_octaves} 八度带宽（缺省 1.0）并可被 CC 调制——那是乐器内部的音色 EQ，与通道六段 EQ 是两套，见乐器册采样器章。
+斜率与段型边界：低切是二阶 RBJ 高通，只有 12 dB/oct 一档，\(Q\) 固定为 Butterworth 的 \(1/\sqrt{2}\)；低通有两档斜率：12 = 二阶 Butterworth，24 = 四阶 Ladder（缺省），由 \texttt{filter\_slope}（别名 \texttt{lp\_slope}）选择，输入值 \(\le 18\) 归入 12、\(> 18\) 归入 24，\texttt{resonance} 与 \texttt{drive}（别名 \texttt{filter\_drive}）只在 24 档生效。\texttt{hpf\_hz}、\texttt{cutoff\_hz}、\texttt{resonance}、\texttt{drive}、\texttt{filter\_slope} 没有 GUI 控件，只能经 MCP \texttt{DeviceParam} 写入。六段是固定段型：没有 notch 段，扫频找到共振后只能用峰值衰减代替（中峰 \(Q\) 上限 6，第三、第四中峰 \(Q\) 上限 12）；不能增删段；四个中峰频率范围均为 20–16000 Hz。\(Q\) 标尺三套并存：中峰 \(Q\) 0.3--6 是 RBJ peaking \(Q\)（\(Q=6\) 约相当于 0.24 个八度带宽，\(Q=0.9\) 约 1.4 个八度），动态 EQ 的 \texttt{deq\_q} 是 0.3--8，而 SFZ 采样器乐器自带 ARIA 三段 EQ（\texttt{eq1\_*}/\texttt{eq2\_*}/\texttt{eq3\_*}，型别 \texttt{peak}/\texttt{lshelf}/\texttt{hshelf}）用 \texttt{bw\_octaves} 八度带宽（缺省 1.0）并可被 CC 调制——那是乐器内部的音色 EQ，与通道六段 EQ 是两套，见乐器册采样器章。
 
 \section{在曲线上拖动}
 

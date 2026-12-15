@@ -42,14 +42,14 @@
 \begin{enumerate}
   \item 808 채널 스트립에서 120 Hz 아래 \textbf{모노 메이커}를 켜 서브 에너지가 중앙에서 위상 일관성을 유지하게 한다.
   \item 방식 A라면 808에 예반 컴프레서를 걸고 빠른 어택(2--5 ms)과 짧은 릴리스(40--80 ms)로 킥 트랜지언트가 지나간 뒤 808 테일이 피어나게 한다.
-  \item 808이 휴대폰 스피커에서도 전달되게 하려면 약한 \textbf{테이프 새추레이션}이나 \textbf{소프트 클리핑}으로 150--400 Hz 배음을 만들고, 4밴드 조형 EQ로 탁함을 덜어낸다.
+  \item 808이 휴대폰 스피커에서도 전달되게 하려면 약한 \textbf{테이프 새추레이션}이나 \textbf{소프트 클리핑}으로 150--400 Hz 배음을 만들고, 6밴드 조형 EQ로 탁함을 덜어낸다.
 \end{enumerate}
 
 \section{앞에 세운 랩 보컬과 애드리브 공간}
 
 랩 리드 보컬은 리버브에 잠기지 않으면서 명료하고 리드미컬하며 청자 가까이 있어야 한다.
 \begin{enumerate}
-  \item \textbf{정리와 조형}: 예반 4밴드 EQ로 80--100 Hz 아래 럼블을 하이패스하고, 상자 같은 소리면 250--350 Hz 부근을 2--3 dB 줄이며, 5--8 kHz의 날카로운 치찰음을 다스린다.
+  \item \textbf{정리와 조형}: 예반 6밴드 EQ로 80--100 Hz 아래 럼블을 하이패스하고, 상자 같은 소리면 250--350 Hz 부근을 2--3 dB 줄이며, 5--8 kHz의 날카로운 치찰음을 다스린다.
   \item \textbf{타이트한 다이내믹스}: 예반 컴프레서에 빠른 어택(5--15 ms)과 민첩한 릴리스(50--100 ms)를 걸어 4--6 dB 감쇠를 목표로 하면 빠른 음절이 앞자리에 고정된다.
   \item \textbf{애드리브 대비}: 리드 보컬은 중앙에 두고 대부분 건조하게 유지한다. 애드리브는 좌우로 팬하고 대역을 좁히며 예반의 \textbf{핑퐁 딜레이}나 \textbf{Freeverb}로 보내 넓은 콜 앤드 리스폰스 깊이를 만든다.
 \end{enumerate}
@@ -66,7 +66,7 @@
 트랙 / 버스 & 예반 디바이스 및 파라미터 & 출발점과 목표 \\
 \midrule
 808 서브 트랙 & 채널 스트립 \texttt{mono\_below\_hz} + 테이프 \texttt{tape\_drive} / \texttt{tape\_asym} & \texttt{mono\_below\_hz=120}으로 초저역을 정중앙에 고정하고, \texttt{tape\_drive=0.25}, \texttt{tape\_mix=0.4}, \texttt{tape\_asym=0.2}로 150--400 Hz 짝수 배음을 더해 휴대폰 스피커에서도 808이 전달되게 한다. \\
-리드 보컬 & 노이즈 게이트 \texttt{gate.threshold\_db} + 4밴드 EQ + 컴프레서 & $-48$--$-42$ dB 부근에서 게이트로 구절 사이 룸 노이즈를 정리하고 90 Hz 하이패스 뒤 4:1, 어택 8 ms, 릴리스 70 ms로 4--6 dB 게인 감소를 얻는다. \\
+리드 보컬 & 노이즈 게이트 \texttt{gate.threshold\_db} + 6밴드 EQ + 컴프레서 & $-48$--$-42$ dB 부근에서 게이트로 구절 사이 룸 노이즈를 정리하고 90 Hz 하이패스 뒤 4:1, 어택 8 ms, 릴리스 70 ms로 4--6 dB 게인 감소를 얻는다. \\
 병렬 드럼 리턴 & AUX 리턴 + 컴프레서(또는 트랜지언트 셰이퍼) & 킥과 스네어를 포스트 페이더로 AUX 리턴에 보내 8:1, 어택 10 ms, 릴리스 50 ms로 강하게 압축한 뒤, 트랜지언트가 무뎌지지 않으면서 키트가 두꺼워질 때까지 리턴을 $-20$ dB부터 서서히 올린다. \\
 마스터 버스 & 소프트 클리퍼 \texttt{clipper\_*} + CLI/MCP 라우드니스 목표 & \texttt{clipper\_ceiling\_db=-1}, \texttt{clipper\_knee\_db=3}, \texttt{clipper\_oversample=4}로 고립된 피크 1--2 dB를 다듬고, \texttt{--loudness-target -9}--\texttt{-11} LUFS(스트리밍용은 \texttt{-14} LUFS)와 \texttt{--true-peak-ceiling -1} dBTP로 내보낸다. \\
 \bottomrule
@@ -87,7 +87,7 @@
 
 \begin{tipbox}
 \textbf{MixedByAli(Derek Ali) 접근} (출처: \emph{Sound On Sound} 및 \emph{Mix With The Masters} 인터뷰): 보컬과 드럼을 먼저 레코드의 척추로 세우고, 그다음 비트에서 보컬 주변의 공간을 깎는다. 랩 보컬이 묻힌 느낌이 들면 보컬 페이더를 그냥 올리기 전에 200--400 Hz와 2--4 kHz의 마스킹을 먼저 살핀다.\\
-\textbf{예반에서}: 리드 보컬 + 킥 + 808을 먼저 솔로로 균형 잡고, 그다음 멜로디 레이어를 언뮤트해 4밴드 EQ로 충돌 대역을 깎는다.
+\textbf{예반에서}: 리드 보컬 + 킥 + 808을 먼저 솔로로 균형 잡고, 그다음 멜로디 레이어를 언뮤트해 6밴드 EQ로 충돌 대역을 깎는다.
 \end{tipbox}
 
 \begin{tipbox}

@@ -242,9 +242,9 @@ graph TD
 
 通过底部控制台五页 Tab 导轨（`钢琴卷帘 | 混音控制台 | 设备机架 | 设备堆叠 | 路由`，设备堆叠快捷键 `F3` 或 `Alt+S`）切换；快捷键 `Cmd/Ctrl + Alt + M` 可全屏最大化当前底部面板（双击面板 Tab 标题不能最大化——Tab 仅响应单击切换）。
 
-### 5.1 交互式 4 段参数均衡器 (Interactive 4-Band Parametric EQ)
+### 5.1 交互式六段参数均衡器 (Interactive 6-Band Parametric EQ)
 - **实时频谱分析仪 (RTA Spectrum)（未实现，设计目标）**：拟以 60 FPS 绘制 20Hz~20kHz FFT 频谱曲线并提供可选的 +4.5dB/oct 粉红噪声听觉平衡斜率补偿；当前 EQ 界面不提供 RTA 读数。
-- **4 段可交互 EQ（未实现，设计目标）**：原设计支持在频响曲线上直接鼠标拖拽 4 个滤波器控制点、滚轮调节 Q 值；当前版本未实现（`crates/yeban-app/ui/console/device_rack.slint` 已登记，⛔ 不假装），仅提供一个 `eq_low_gain` 滑杆。
+- **六段 EQ 三区拖动（实现口径）**：现行通道条为固定六段塑形 EQ（低架 + 四个中频峰 + 高架）。设备机架的频响曲线按三区拖动：左区写低架增益与频率，中区写中频增益与频率（中区拖拽手势频率限定 200..8000 Hz，不等于参数范围 20..16000 Hz），右区写高架增益与频率；另有 `eq_low_gain` 滑杆。Q、第二至第四中峰与 `eq_*_ms` 声场路由不在拖动面，完整六段在通道 EQ 面板或 MCP/自动化里调。
 
 ### 5.2 调音台通道条 (Pro Channel Strip & Metering)
 - **真峰值与 RMS 双层彩色 VU 电平表**：主母带总线提供 **LUFS (Momentary / Short-term / Integrated)** 三项读数；响度范围（LRA）只在导出报告中给出，主控条不显示。
@@ -358,7 +358,7 @@ crates/yeban-app/ui/
 │   ├── console_tabs.slint           # 底部控制台 Tab 导轨（已禁用：`app.slint:5524` 以 `if false` 实例化，不参与渲染；现行 Tab 导轨在 `lower_dock.slint:400-560`）
 │   ├── piano_roll.slint             # 虚拟化 MIDI 钢琴卷帘
 │   ├── mixer_console.slint          # 多轨调音台与 VU 电平表
-│   └── device_rack.slint            # 效果器链与 4 段 EQ 频响曲线
+│   └── device_rack.slint            # 效果器链与六段 EQ 频响曲线（三区拖动）
 └── dialogs/
     ├── undo_tree_modal.slint        # 全屏可视化撤销历史弹窗
     └── musical_pr_drawer.slint      # AI 编曲提案审核抽屉

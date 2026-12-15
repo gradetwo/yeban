@@ -549,15 +549,28 @@ Parâmetro & Unidade & Faixa & Padrão \\
 \texttt{eq\_low\_gain} & dB & $-18.0$--$18.0$ & $0.0$ \\
 \texttt{eq\_low\_freq} & Hz & $20.0$--$1000.0$ & $200.0$ \\
 \texttt{eq\_mid\_gain} & dB & $-18.0$--$18.0$ & $0.0$ \\
-\texttt{eq\_mid\_freq} & Hz & $200.0$--$8000.0$ & $1000.0$ \\
+\texttt{eq\_mid\_freq} & Hz & $20.0$--$16000.0$ & $1000.0$ \\
 \texttt{eq\_mid\_q} & Q & $0.3$--$6.0$ & $0.9$ \\
 \texttt{eq\_mid2\_gain} & dB & $-18.0$--$18.0$ & $0.0$ \\
-\texttt{eq\_mid2\_freq} & Hz & $200.0$--$8000.0$ & $3000.0$ \\
+\texttt{eq\_mid2\_freq} & Hz & $20.0$--$16000.0$ & $3000.0$ \\
 \texttt{eq\_mid2\_q} & Q & $0.3$--$6.0$ & $0.9$ \\
+\texttt{eq\_mid3\_gain} & dB & $-18.0$--$18.0$ & $0.0$ \\
+\texttt{eq\_mid3\_freq} & Hz & $20.0$--$16000.0$ & $500.0$ \\
+\texttt{eq\_mid3\_q} & Q & $0.3$--$12.0$ & $1.2$ \\
+\texttt{eq\_mid4\_gain} & dB & $-18.0$--$18.0$ & $0.0$ \\
+\texttt{eq\_mid4\_freq} & Hz & $20.0$--$16000.0$ & $5000.0$ \\
+\texttt{eq\_mid4\_q} & Q & $0.3$--$12.0$ & $1.2$ \\
 \texttt{eq\_high\_gain} & dB & $-18.0$--$18.0$ & $0.0$ \\
 \texttt{eq\_high\_freq} & Hz & $1000.0$--$16000.0$ & $4000.0$ \\
+\texttt{eq\_low\_ms} & --- & $0.0$--$2.0$ & $0.0$ \\
+\texttt{eq\_mid\_ms} & --- & $0.0$--$2.0$ & $0.0$ \\
+\texttt{eq\_mid2\_ms} & --- & $0.0$--$2.0$ & $0.0$ \\
+\texttt{eq\_mid3\_ms} & --- & $0.0$--$2.0$ & $0.0$ \\
+\texttt{eq\_mid4\_ms} & --- & $0.0$--$2.0$ & $0.0$ \\
+\texttt{eq\_high\_ms} & --- & $0.0$--$2.0$ & $0.0$ \\
 \multicolumn{4}{l}{\textbf{Filtro passa-baixas}} \\
 \texttt{cutoff\_hz} & Hz & $20.0$--$20000.0$ & $20000.0$ \\
+\texttt{filter\_slope} & --- & $12.0$--$24.0$ & $24.0$ \\
 \texttt{resonance} & --- & $0.0$--$1.0$ & $0.0$ \\
 \texttt{drive} & --- & $0.0$--$1.0$ & $0.0$ \\
 \multicolumn{4}{l}{\textbf{Dinâmica (compressor)}} \\
@@ -674,6 +687,8 @@ Parâmetro & Unidade & Faixa & Padrão \\
 \texttt{vocal\_rider\_mix} & --- & $0.0$--$1.0$ & $1.0$ \\
 \bottomrule
 \end{longtable}
+
+Os quatro picos de médios do EQ de seis bandas cobrem $20.0$--$16000.0$ Hz (padrões 1000/3000/500/5000 Hz; $Q$ $0.3$--$6.0$ nos dois primeiros picos e $0.3$--$12.0$ nos dois últimos). \texttt{filter\_slope} (alias \texttt{lp\_slope}) é a inclinação do passa-baixa da tira de canal: $12$ = Butterworth de segunda ordem, $24$ = escada de quatro polos (padrão); valores $\le 18$ resolvem para $12$ e $> 18$ para $24$, \texttt{resonance} e \texttt{drive} só atuam no modo 24, e o corte de graves \texttt{hpf\_hz} continua um RBJ de segunda ordem fixo de 12 dB/oct sem parâmetro de inclinação; a escada de quatro polos do sintetizador embutido é outro filtro e não deve ser confundida.
 
 O grupo de dinâmica (compressor) acima tem dois parâmetros para os quais a mesa não oferece botão: \texttt{comp\_mix} é a razão seco/molhado da compressão paralela ($0$--$1$, padrão $1.0$ = totalmente molhado; abaixo de $1$ o sinal seco não processado é remisturado proporcionalmente), e \texttt{sidechain\_hpf\_hz} é o passa-altas de primeira ordem do caminho do detector de sidechain ($0$ = desligado; caso contrário, limitado a $20$--$300$ Hz), que filtra apenas o sinal de chave do detector e nunca o sinal de programa --- quando a chave vem de outra pista, filtra esse sinal de chave. Ambos são escritos por nome via MCP ou pelos dados do projeto.
 

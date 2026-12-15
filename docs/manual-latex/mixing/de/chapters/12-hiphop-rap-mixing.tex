@@ -66,7 +66,7 @@ Scharfe Hip-Hop-Drumtransienten können einen Limiter stark pumpen lassen, wenn 
 Spur / Bus & Yeban-Gerät \& Parameter & Startpunkt und Ziel \\
 \midrule
 808-Sub-Spur & Channel Strip \texttt{mono\_below\_hz} + Tape \texttt{tape\_drive} / \texttt{tape\_asym} & \texttt{mono\_below\_hz=120} fixiert die Sub-Energie exakt in der Mitte; \texttt{tape\_drive=0.25}, \texttt{tape\_mix=0.4}, \texttt{tape\_asym=0.2} fügt gerade Obertöne bei 150--400 Hz hinzu, damit die 808 auf Smartphone-Lautsprechern hörbar bleibt. \\
-Lead-Gesang & Noise Gate \texttt{gate.threshold\_db} + 4-Band-EQ + Kompressor & Gate um $-48$ bis $-42$ dB gegen Raumgeräusche zwischen den Zeilen; Hochpass bei 90 Hz; Kompression bei 4:1, 8 ms Attack, 70 ms Release für 4--6 dB Gain Reduction. \\
+Lead-Gesang & Noise Gate \texttt{gate.threshold\_db} + 6-Band-EQ + Kompressor & Gate um $-48$ bis $-42$ dB gegen Raumgeräusche zwischen den Zeilen; Hochpass bei 90 Hz; Kompression bei 4:1, 8 ms Attack, 70 ms Release für 4--6 dB Gain Reduction. \\
 Paralleler Drum-Return & Aux-Return + Kompressor (oder Transient Shaper) & Kick und Snare Post-Fader auf einen Aux-Return senden und mit 8:1, 10 ms Attack, 50 ms Release komprimieren; den Return von $-20$ dB anheben, bis das Kit dichter wirkt, ohne Transienten abzustumpfen. \\
 Master-Bus & Soft Clipper \texttt{clipper\_*} + CLI-/MCP-Lautheitsziel & 1--2 dB vereinzelte Spitzen mit \texttt{clipper\_ceiling\_db=-1}, \texttt{clipper\_knee\_db=3}, \texttt{clipper\_oversample=4} abfangen; mit \texttt{--loudness-target -9} bis \texttt{-11} LUFS (oder \texttt{-14} LUFS für Streaming) und \texttt{--true-peak-ceiling -1} dBTP exportieren. \\
 \bottomrule

@@ -563,15 +563,28 @@ Parameter & Unit & Range & Default \\
 \texttt{eq\_low\_gain} & dB & $-18.0$--$18.0$ & $0.0$ \\
 \texttt{eq\_low\_freq} & Hz & $20.0$--$1000.0$ & $200.0$ \\
 \texttt{eq\_mid\_gain} & dB & $-18.0$--$18.0$ & $0.0$ \\
-\texttt{eq\_mid\_freq} & Hz & $200.0$--$8000.0$ & $1000.0$ \\
+\texttt{eq\_mid\_freq} & Hz & $20.0$--$16000.0$ & $1000.0$ \\
 \texttt{eq\_mid\_q} & Q & $0.3$--$6.0$ & $0.9$ \\
 \texttt{eq\_mid2\_gain} & dB & $-18.0$--$18.0$ & $0.0$ \\
-\texttt{eq\_mid2\_freq} & Hz & $200.0$--$8000.0$ & $3000.0$ \\
+\texttt{eq\_mid2\_freq} & Hz & $20.0$--$16000.0$ & $3000.0$ \\
 \texttt{eq\_mid2\_q} & Q & $0.3$--$6.0$ & $0.9$ \\
+\texttt{eq\_mid3\_gain} & dB & $-18.0$--$18.0$ & $0.0$ \\
+\texttt{eq\_mid3\_freq} & Hz & $20.0$--$16000.0$ & $500.0$ \\
+\texttt{eq\_mid3\_q} & Q & $0.3$--$12.0$ & $1.2$ \\
+\texttt{eq\_mid4\_gain} & dB & $-18.0$--$18.0$ & $0.0$ \\
+\texttt{eq\_mid4\_freq} & Hz & $20.0$--$16000.0$ & $5000.0$ \\
+\texttt{eq\_mid4\_q} & Q & $0.3$--$12.0$ & $1.2$ \\
 \texttt{eq\_high\_gain} & dB & $-18.0$--$18.0$ & $0.0$ \\
 \texttt{eq\_high\_freq} & Hz & $1000.0$--$16000.0$ & $4000.0$ \\
+\texttt{eq\_low\_ms} & --- & $0.0$--$2.0$ & $0.0$ \\
+\texttt{eq\_mid\_ms} & --- & $0.0$--$2.0$ & $0.0$ \\
+\texttt{eq\_mid2\_ms} & --- & $0.0$--$2.0$ & $0.0$ \\
+\texttt{eq\_mid3\_ms} & --- & $0.0$--$2.0$ & $0.0$ \\
+\texttt{eq\_mid4\_ms} & --- & $0.0$--$2.0$ & $0.0$ \\
+\texttt{eq\_high\_ms} & --- & $0.0$--$2.0$ & $0.0$ \\
 \multicolumn{4}{l}{\textbf{Low-pass filter}} \\
 \texttt{cutoff\_hz} & Hz & $20.0$--$20000.0$ & $20000.0$ \\
+\texttt{filter\_slope} & --- & $12.0$--$24.0$ & $24.0$ \\
 \texttt{resonance} & --- & $0.0$--$1.0$ & $0.0$ \\
 \texttt{drive} & --- & $0.0$--$1.0$ & $0.0$ \\
 \multicolumn{4}{l}{\textbf{Dynamics (compressor)}} \\
@@ -688,6 +701,8 @@ Parameter & Unit & Range & Default \\
 \texttt{vocal\_rider\_mix} & --- & $0.0$--$1.0$ & $1.0$ \\
 \bottomrule
 \end{longtable}
+
+All four mid peaks of the six-band EQ cover $20.0$--$16000.0$ Hz (defaults 1000/3000/500/5000 Hz; $Q$ $0.3$--$6.0$ for the first two peaks and $0.3$--$12.0$ for the last two). \texttt{filter\_slope} (alias \texttt{lp\_slope}) is the channel-strip low-pass slope: $12$ = second-order Butterworth, $24$ = fourth-order Ladder (default); values $\le 18$ resolve to $12$ and $> 18$ resolve to $24$, \texttt{resonance} and \texttt{drive} take effect only in the 24 mode, and the low cut \texttt{hpf\_hz} stays a fixed second-order RBJ 12 dB/oct filter with no slope parameter; the built-in synth's four-pole ladder is a separate filter and must not be confused with it.
 
 The dynamics (compressor) group above has two parameters the mixer exposes no knob for: \texttt{comp\_mix} is the parallel-compression dry/wet ratio ($0$--$1$, default $1.0$ = fully wet; below $1$ the unprocessed dry signal is mixed back proportionally), and \texttt{sidechain\_hpf\_hz} is the first-order high-pass of the sidechain detector path ($0$ = off, otherwise clamped to $20$--$300$ Hz) that filters only the key detector signal and never the program signal --- when the key comes from another track, it filters that key signal. Write both by name through MCP or the project data.
 

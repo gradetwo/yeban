@@ -47,16 +47,16 @@ Parameter & Role & Range & Default \\
 \texttt{eq\_low\_gain} & Low-shelf gain & $-18$–$+18$ dB & 0 dB \\
 \texttt{eq\_low\_freq} & Low-shelf corner & 20–1000 Hz & 200 Hz \\
 \texttt{eq\_mid\_gain} & Mid-peak gain & $-18$–$+18$ dB & 0 dB \\
-\texttt{eq\_mid\_freq} & Mid center & 200–8000 Hz & 1000 Hz \\
+\texttt{eq\_mid\_freq} & Mid center & 20–16000 Hz & 1000 Hz \\
 \texttt{eq\_mid\_q} & Mid quality factor & 0.3–6 & 0.9 \\
 \texttt{eq\_mid2\_gain} & Second mid-peak gain & $-18$–$+18$ dB & 0 dB \\
-\texttt{eq\_mid2\_freq} & Second mid center & 200–8000 Hz & 3000 Hz \\
+\texttt{eq\_mid2\_freq} & Second mid center & 20–16000 Hz & 3000 Hz \\
 \texttt{eq\_mid2\_q} & Second mid quality factor & 0.3–6 & 0.9 \\
 \texttt{eq\_mid3\_gain} & Third mid-peak gain & $-18$–$+18$ dB & 0 dB \\
-\texttt{eq\_mid3\_freq} & Third mid center & 60–16000 Hz & 500 Hz \\
+\texttt{eq\_mid3\_freq} & Third mid center & 20–16000 Hz & 500 Hz \\
 \texttt{eq\_mid3\_q} & Third mid quality factor & 0.3–12 & 1.2 \\
 \texttt{eq\_mid4\_gain} & Fourth mid-peak gain & $-18$–$+18$ dB & 0 dB \\
-\texttt{eq\_mid4\_freq} & Fourth mid center & 60–16000 Hz & 5000 Hz \\
+\texttt{eq\_mid4\_freq} & Fourth mid center & 20–16000 Hz & 5000 Hz \\
 \texttt{eq\_mid4\_q} & Fourth mid quality factor & 0.3–12 & 1.2 \\
 \texttt{eq\_high\_gain} & High-shelf gain & $-18$–$+18$ dB & 0 dB \\
 \texttt{eq\_high\_freq} & High-shelf corner & 1000–16000 Hz & 4000 Hz \\
@@ -67,15 +67,15 @@ Per-band field routing (\texttt{eq\_low\_ms}…\texttt{eq\_high\_ms}) & 0 Stereo
 \label{tab:eq-params}
 \end{table}
 
-The six bands are a low shelf, four mid peaks (\texttt{eq\_mid\_*}, \texttt{eq\_mid2\_*}, \texttt{eq\_mid3\_*}, \texttt{eq\_mid4\_*}) and a high shelf; the third and fourth mid peaks span 60–16000 Hz (defaults 500/5000 Hz) with \(Q\) 0.3–12 (default 1.2). Each band also has field routing \texttt{eq\_*\_ms}: 0 Stereo (default) / 1 Mid / 2 Side, affecting only that band. The third and fourth mid peaks and the per-band routing are outside curve dragging; write them via the numeric fields in the channel EQ editor or MCP \texttt{effect\_params}.
+The six bands are a low shelf, four mid peaks (\texttt{eq\_mid\_*}, \texttt{eq\_mid2\_*}, \texttt{eq\_mid3\_*}, \texttt{eq\_mid4\_*}) and a high shelf; all four mid peaks span 20–16000 Hz (defaults 1000/3000/500/5000 Hz), the first two with \(Q\) 0.3–6 (default 0.9) and the third and fourth with \(Q\) 0.3–12 (default 1.2). Each band also has field routing \texttt{eq\_*\_ms}: 0 Stereo (default) / 1 Mid / 2 Side, affecting only that band. Curve dragging covers only three zones (left, middle and right; the middle-zone gesture frequency is clamped to 200–8000 Hz, not the parameter range 20–16000 Hz); \(Q\), the second through fourth mid peaks and the per-band routing are outside the drag surface—write them via the numeric fields in the channel EQ editor or MCP \texttt{effect\_params}.
 
-The response graph in the device rack is computed from real parameters, not decoration. The horizontal axis is 20 Hz–20 kHz logarithmic, the vertical axis is $\pm18$ dB, and the center line is 0 dB. The graph's accessibility label still says "4-Band EQ Response Curve" (the old band count, not yet updated for six bands), while the curve itself is computed from all six bands. All six bands are in the processing chain, but only three zones can be dragged directly on the graph (low shelf, mid peak, high shelf); the second, third and fourth mid peaks have no draggable point and can only be changed numerically in the channel EQ editor. The read-out line under the curve lists low shelf, mid and high shelf, with the \(Q\) value attached to the mid entry.
+The response graph in the device rack is computed from real parameters, not decoration. The horizontal axis is 20 Hz–20 kHz logarithmic, the vertical axis is $\pm18$ dB, and the center line is 0 dB. The curve itself is computed from all six bands; the accessibility label text is tracked by another work line. All six bands are in the processing chain, but only three zones can be dragged directly on the graph (low shelf, mid peak, high shelf); the second, third and fourth mid peaks have no draggable point and can only be changed numerically in the channel EQ editor. The read-out line under the curve lists low shelf, mid and high shelf, with the \(Q\) value attached to the mid entry.
 
 Reorder the chain with the ↑/↓ buttons on the device card: one click moves a single device and is recorded as one undoable step, so one undo restores the previous order. The move targets the device by identity, not by the row it currently occupies. When a device is already first or last, the matching button dims and clicking it reports a refusal (the device is already at this end and cannot move further) while the chain stays unchanged. The master bus device chain uses the same buttons and reorders the same way.
 
 \screenshot{device-rack-eq-curve}{The current track has an EQ inserted; the device rack shows the response curve, the low-gain slider is visible, and the curve is not flat.}
 
-Slope and band-type boundaries: the low cut is a second-order RBJ high-pass with only one slope, 12 dB/oct, and \(Q\) fixed at the Butterworth \(1/\sqrt{2}\); the low-pass is a four-pole TPT ladder at about 24 dB/oct. There is no 6/12/18/24/48 dB/oct slope choice and no order option; \texttt{hpf\_hz}, \texttt{cutoff\_hz}, \texttt{resonance} and \texttt{drive} (alias \texttt{filter\_drive}) have no GUI controls and can only be written via MCP \texttt{DeviceParam}. The six bands are fixed types: there is no notch band, so after sweeping to find a resonance the substitute is a peaking cut (\(Q\) up to 6 on the first two mid peaks, up to 12 on the third and fourth); bands cannot be added or removed; the first two mid peaks top out at 8000 Hz, while the third and fourth reach 16000 Hz. Three \(Q\) scales coexist: mid-peak \(Q\) 0.3--6 is RBJ peaking \(Q\) (\(Q=6\) is about 0.24 octaves of bandwidth, \(Q=0.9\) about 1.4 octaves), dynamic EQ \texttt{deq\_q} runs 0.3--8, and SFZ sampler instruments carry their own ARIA three-band EQ (\texttt{eq1\_*}/\texttt{eq2\_*}/\texttt{eq3\_*}, types \texttt{peak}/\texttt{lshelf}/\texttt{hshelf}) using \texttt{bw\_octaves} octave bandwidth (default 1.0) with CC modulation---that is instrument-internal tone EQ, separate from the channel six-band EQ; see the sampler chapter of the instruments book.
+Slope and band-type boundaries: the low cut is a second-order RBJ high-pass with only one slope, 12 dB/oct, and \(Q\) fixed at the Butterworth \(1/\sqrt{2}\); the low-pass has two slope modes: 12 = second-order Butterworth and 24 = fourth-order Ladder (default), chosen by \texttt{filter\_slope} (alias \texttt{lp\_slope}); input values \(\le 18\) resolve to 12 and \(> 18\) resolve to 24, and \texttt{resonance} and \texttt{drive} (alias \texttt{filter\_drive}) take effect only in the 24 mode. \texttt{hpf\_hz}, \texttt{cutoff\_hz}, \texttt{resonance}, \texttt{drive} and \texttt{filter\_slope} have no GUI controls and can only be written via MCP \texttt{DeviceParam}. The six bands are fixed types: there is no notch band, so after sweeping to find a resonance the substitute is a peaking cut (\(Q\) up to 6 on the first two mid peaks, up to 12 on the third and fourth); bands cannot be added or removed; all four mid peaks cover 20–16000 Hz. Three \(Q\) scales coexist: mid-peak \(Q\) 0.3--6 is RBJ peaking \(Q\) (\(Q=6\) is about 0.24 octaves of bandwidth, \(Q=0.9\) about 1.4 octaves), dynamic EQ \texttt{deq\_q} runs 0.3--8, and SFZ sampler instruments carry their own ARIA three-band EQ (\texttt{eq1\_*}/\texttt{eq2\_*}/\texttt{eq3\_*}, types \texttt{peak}/\texttt{lshelf}/\texttt{hshelf}) using \texttt{bw\_octaves} octave bandwidth (default 1.0) with CC modulation---that is instrument-internal tone EQ, separate from the channel six-band EQ; see the sampler chapter of the instruments book.
 
 \section{Dragging on the curve}
 
@@ -185,7 +185,7 @@ Two EQ stages & One stage corrects problems, one shapes tone; diagnosis and roll
 
 \begin{tipbox}
 \textbf{Dave Pensado approach} (source: \emph{Pensado's Place} ``Into The Lair'' series): Before boosting treble for brightness, high-pass unnecessary sub-energy on non-bass tracks; very often a mix sounds dull because low-end buildup masks the upper midrange.\\
-\textbf{In Yeban}: Cut unneeded lows on vocals, guitars and keys with the 4-band sculpting EQ first, then reassess overall clarity before boosting highs.
+\textbf{In Yeban}: Cut unneeded lows on vocals, guitars and keys with the six-band sculpting EQ first, then reassess overall clarity before boosting highs.
 Note that Yeban's low cut has only one slope, 12 dB/oct; clean sub-lows expecting that slope, not a steeper one.The low-cut entry is \texttt{hpf\_hz} on the channel strip (0 bypasses, 20--1000 Hz), not a band of the six-band shaping EQ.
 \end{tipbox}
 

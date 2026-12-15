@@ -97,7 +97,7 @@ Paramètre & Fonction & Plage & Défaut \\
 \hline
 \texttt{input\_gain\_db} & Gain d'entrée avant l'étage passe-haut & −60–24 dB & 0 dB \\
 \texttt{output\_gain\_db} & Gain de sortie en fin de tranche (pas le fader) & −60–24 dB & 0 dB \\
-\texttt{eq\_enabled} & 0 = contournement de l'EQ de modelage à quatre bandes ; 1 = activé & 0/1 & 1 \\
+\texttt{eq\_enabled} & 0 = contournement de l'EQ de modelage à six bandes ; 1 = activé & 0/1 & 1 \\
 \texttt{filter\_enabled} & 0 = contournement du filtre passe-bas ; 1 = activé & 0/1 & 1 \\
 \texttt{compressor\_enabled} & 0 = contournement de l'étage de dynamique ; 1 = activé & 0/1 & 1 \\
 \texttt{hpf\_hz} & Fréquence de coupure du passe-haut ; $\le 0$ contourne, 20–1000 Hz est le filtrage réel & 0–1000 Hz & 0 \\
@@ -119,7 +119,7 @@ Paramètre & Fonction & Plage & Défaut \\
 \label{tab:channel-strip-device-params}
 \end{table}
 
-Les trois champs \texttt{*\_enabled} sont des interrupteurs d'étage, et non un autre groupe de boutons d'interface : 1 est la valeur par défaut et exécute l'étage, 0 le contourne. Le passe-haut utilise la fréquence elle-même comme sentinelle d'activation, donc 0 signifie contournement et 20 Hz est un vrai filtrage, et non « éteint ». L'EQ dynamique se situe après l'EQ de modelage et avant le passe-bas ; les quatre champs \texttt{deq\_*} plus \texttt{deq\_cut\_db} et l'EQ de modelage à quatre bandes du chapitre~\ref{chap:eq} sont deux jeux de paramètres distincts.
+Les trois champs \texttt{*\_enabled} sont des interrupteurs d'étage, et non un autre groupe de boutons d'interface : 1 est la valeur par défaut et exécute l'étage, 0 le contourne. Le passe-haut utilise la fréquence elle-même comme sentinelle d'activation, donc 0 signifie contournement et 20 Hz est un vrai filtrage, et non « éteint ». L'EQ dynamique se situe après l'EQ de modelage et avant le passe-bas ; les quatre champs \texttt{deq\_*} plus \texttt{deq\_cut\_db} et l'EQ de modelage à six bandes du chapitre~\ref{chap:eq} sont deux jeux de paramètres distincts.
 
 \section{Trois principes de la structure du gain}
 

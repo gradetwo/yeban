@@ -361,7 +361,7 @@ lane 链上器件声明的 \texttt{latency\_samples} 被模型硬拒
 EQ & 低架增益 & \texttt{eq\_low\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
 EQ & 中频峰值增益 & \texttt{eq\_mid\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
 EQ & 第二中频增益 & \texttt{eq\_mid2\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
-EQ & 第二中频中心频率 & \texttt{eq\_mid2\_freq} & Hz & $200\ldots{}8000$ & $3000$ \\
+EQ & 第二中频中心频率 & \texttt{eq\_mid2\_freq} & Hz & $20\ldots{}16000$ & $3000$ \\
 EQ & 第二中频品质因数 & \texttt{eq\_mid2\_q} & Q & $0.3\ldots{}6.0$ & $0.9$ \\
 EQ & 高架增益 & \texttt{eq\_high\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
 \multicolumn{6}{l}{\textbf{压缩}} \\
@@ -386,7 +386,7 @@ EQ & 高架增益 & \texttt{eq\_high\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
 \bottomrule
 \end{longtable}
 
-EQ 是固定六段的塑形结构：低架、四个中频峰、高架，段落类型不可切换；架子斜率固定 S=1（约 12 dB/oct），低切 Q 固定 $1/\sqrt{2}$，没有线性相位模式。低架转折频率 20…1000 Hz（缺省 200）、中频中心频率 200…8000 Hz（缺省 1000）、第二中频中心频率 200…8000 Hz（缺省 3000）、第三中频中心频率 60…16000 Hz（缺省 500）、第四中频中心频率 60…16000 Hz（缺省 5000）、高架转折频率 1000…16000 Hz（缺省 4000）；中频与第二中频的 Q 为 0.3…6.0（缺省 0.9），第三、第四中频的 Q 为 0.3…12（缺省 1.2）；每段另有声场路由 \texttt{eq\_*\_ms}（0 Stereo/1 Mid/2 Side，缺省 0）。界面上只有低架增益（\texttt{eq\_low\_gain}）可以拖动，其余参数经 MCP 或自动化写入。混响湿声的规范名是 \texttt{reverb\_wet}，不是 \texttt{reverb\_mix}；压缩阈值的规范名是 \texttt{threshold\_db}，不是 \texttt{compressor\_threshold}。自动化或 MCP 里请用规范名。
+EQ 是固定六段的塑形结构：低架、四个中频峰、高架，段落类型不可切换；架子斜率固定 S=1（约 12 dB/oct），低切 Q 固定 $1/\sqrt{2}$，没有线性相位模式。低架转折频率 20…1000 Hz（缺省 200）、四个中频峰的频率范围均为 20…16000 Hz（缺省依次 1000/3000/500/5000）、高架转折频率 1000…16000 Hz（缺省 4000）；中频与第二中频的 Q 为 0.3…6.0（缺省 0.9），第三、第四中频的 Q 为 0.3…12（缺省 1.2）；每段另有声场路由 \texttt{eq\_*\_ms}（0 Stereo/1 Mid/2 Side，缺省 0）。设备机架提供低架增益滑块（\texttt{eq\_low\_gain}），频响曲线可三区拖动：左区写低架增益与频率，中区写中频增益与频率（中区手势频率限定 200…8000 Hz，不等于参数范围 20…16000 Hz），右区写高架增益与频率；$Q$、第二至第四中峰与各段声场路由不在拖动面，完整六段在通道 EQ 编辑面与 MCP/自动化里调。混响湿声的规范名是 \texttt{reverb\_wet}，不是 \texttt{reverb\_mix}；压缩阈值的规范名是 \texttt{threshold\_db}，不是 \texttt{compressor\_threshold}。自动化或 MCP 里请用规范名。
 
 混响预延迟登记：早期反射没有独立控制，其形态随梳状/全通布局与 \texttt{reverb\_kind} 间接变化。改动 \texttt{reverb\_predelay} 并改变帧数时会清空预延迟线，湿路入口短暂中断，已在梳状线中的尾巴继续衰减。SFZ 总线混响的预延迟来自 \texttt{param4}（优先）或 \texttt{set\_cc} 的 offset+3，归一后乘 0.1 s，缺省 0.012 s。
 
@@ -395,7 +395,6 @@ EQ 是固定六段的塑形结构：低架、四个中频峰、高架，段落�
 混响扩展参数：\texttt{reverb\_duck}（$0\ldots{}1$，缺省 0）是湿声瞬态自闪避量，主输入包络越大湿声被压得越深（最多约 88\%），干声不受影响，0 关闭；\texttt{reverb\_gate\_s}（秒，$0\ldots{}2$，缺省 0，别名 \texttt{reverb\_gate}）是门限混响保持时间，干声峰值超过 0.055 时打开湿声门并保持设定时长，随后陡断，0 关闭；\texttt{reverb\_shimmer}（$0\ldots{}1$，缺省 0）把 +12 半音八度移调尾音注入 8×8 FDN 反馈回路，仅 Fdn/Shimmer 档生效（Shimmer 档至少取 $\max(\texttt{shimmer},0.35)$；Room/Plate/Hall/Spring 档无效）。三项越界值由引擎钳到端点，非有限值回落 0。
 
 
-EQ 的频率范围：低 20…1000 Hz（缺省 200）、中 200…8000 Hz（缺省 1000）、高 1000…16000 Hz（缺省 4000）；中频 Q 为 0.3…6.0（缺省 0.9）。混响湿声的规范名是 \texttt{reverb\_wet}，不是 \texttt{reverb\_mix}；压缩阈值的规范名是 \texttt{threshold\_db}，不是 \texttt{compressor\_threshold}。自动化或 MCP 里请用规范名。
 
 \section{原生预设库}
 

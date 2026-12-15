@@ -106,7 +106,7 @@ Yeban은 현재 채널 스트립에 편집 가능한 입력 게인 노브를 노
 \hline
 \texttt{input\_gain\_db} & 하이패스 단계 앞의 입력 트림 & $-60$–$24$ dB & 0 dB \\
 \texttt{output\_gain\_db} & 스트립 끝단의 출력 게인(페이더 아님) & $-60$–$24$ dB & 0 dB \\
-\texttt{eq\_enabled} & 0 = 4밴드 성형 EQ 끔, 1 = 켬 & 0/1 & 1 \\
+\texttt{eq\_enabled} & 0 = 6밴드 성형 EQ 끔, 1 = 켬 & 0/1 & 1 \\
 \texttt{filter\_enabled} & 0 = 로우패스 끔, 1 = 켬 & 0/1 & 1 \\
 \texttt{compressor\_enabled} & 0 = 다이내믹스 단계 끔, 1 = 켬 & 0/1 & 1 \\
 \texttt{hpf\_hz} & 하이패스 코너 주파수. $\le 0$ 이면 끔, 20–1000 Hz 에서 동작 & 0–1000 Hz & 0 \\
@@ -133,7 +133,7 @@ Yeban은 현재 채널 스트립에 편집 가능한 입력 게인 노브를 노
 하이패스 파라미터는 주파수 자체를 켜짐/꺼짐 센티널로 쓰므로 0은
 바이패스이고 20 Hz는 실제 필터이지 ``꺼짐''이 아니다. 다이내믹 EQ
 단계는 셰이핑 EQ 뒤, 로우패스 앞에 있으며, 네 개의 \texttt{deq\_*}
-필드와 \texttt{deq\_cut\_db}는 제~\ref{chap:eq}~장의 4밴드 셰이핑
+필드와 \texttt{deq\_cut\_db}는 제~\ref{chap:eq}~장의 6밴드 셰이핑
 EQ와 별개이다.
 
 \section{게인 구조의 세 원칙}

@@ -509,15 +509,28 @@ VST3 全链）。插件状态也有去向：装载那一刻抓的状态快照随
 \texttt{eq\_low\_gain} & dB & $-18.0$--$18.0$ & $0.0$ \\
 \texttt{eq\_low\_freq} & Hz & $20.0$--$1000.0$ & $200.0$ \\
 \texttt{eq\_mid\_gain} & dB & $-18.0$--$18.0$ & $0.0$ \\
-\texttt{eq\_mid\_freq} & Hz & $200.0$--$8000.0$ & $1000.0$ \\
+\texttt{eq\_mid\_freq} & Hz & $20.0$--$16000.0$ & $1000.0$ \\
 \texttt{eq\_mid\_q} & Q & $0.3$--$6.0$ & $0.9$ \\
 \texttt{eq\_mid2\_gain} & dB & $-18.0$--$18.0$ & $0.0$ \\
-\texttt{eq\_mid2\_freq} & Hz & $200.0$--$8000.0$ & $3000.0$ \\
+\texttt{eq\_mid2\_freq} & Hz & $20.0$--$16000.0$ & $3000.0$ \\
 \texttt{eq\_mid2\_q} & Q & $0.3$--$6.0$ & $0.9$ \\
+\texttt{eq\_mid3\_gain} & dB & $-18.0$--$18.0$ & $0.0$ \\
+\texttt{eq\_mid3\_freq} & Hz & $20.0$--$16000.0$ & $500.0$ \\
+\texttt{eq\_mid3\_q} & Q & $0.3$--$12.0$ & $1.2$ \\
+\texttt{eq\_mid4\_gain} & dB & $-18.0$--$18.0$ & $0.0$ \\
+\texttt{eq\_mid4\_freq} & Hz & $20.0$--$16000.0$ & $5000.0$ \\
+\texttt{eq\_mid4\_q} & Q & $0.3$--$12.0$ & $1.2$ \\
 \texttt{eq\_high\_gain} & dB & $-18.0$--$18.0$ & $0.0$ \\
 \texttt{eq\_high\_freq} & Hz & $1000.0$--$16000.0$ & $4000.0$ \\
+\texttt{eq\_low\_ms} & --- & $0.0$--$2.0$ & $0.0$ \\
+\texttt{eq\_mid\_ms} & --- & $0.0$--$2.0$ & $0.0$ \\
+\texttt{eq\_mid2\_ms} & --- & $0.0$--$2.0$ & $0.0$ \\
+\texttt{eq\_mid3\_ms} & --- & $0.0$--$2.0$ & $0.0$ \\
+\texttt{eq\_mid4\_ms} & --- & $0.0$--$2.0$ & $0.0$ \\
+\texttt{eq\_high\_ms} & --- & $0.0$--$2.0$ & $0.0$ \\
 \multicolumn{4}{l}{\textbf{低通滤波}} \\
 \texttt{cutoff\_hz} & Hz & $20.0$--$20000.0$ & $20000.0$ \\
+\texttt{filter\_slope} & --- & $12.0$--$24.0$ & $24.0$ \\
 \texttt{resonance} & --- & $0.0$--$1.0$ & $0.0$ \\
 \texttt{drive} & --- & $0.0$--$1.0$ & $0.0$ \\
 \multicolumn{4}{l}{\textbf{动态（压缩）}} \\
@@ -634,6 +647,8 @@ VST3 全链）。插件状态也有去向：装载那一刻抓的状态快照随
 \texttt{vocal\_rider\_mix} & --- & $0.0$--$1.0$ & $1.0$ \\
 \bottomrule
 \end{longtable}
+
+六段 EQ 的四个中频峰频率范围均为 $20.0$--$16000.0$ Hz（缺省依次 $1000/3000/500/5000$ Hz；前两峰 $Q$ $0.3$--$6.0$，后两峰 $Q$ $0.3$--$12.0$）。\texttt{filter\_slope}（别名 \texttt{lp\_slope}）是通道条低通斜率参数：$12$ = 二阶 Butterworth、$24$ = 四阶 Ladder（缺省），输入值 $\le 18$ 归入 $12$、$> 18$ 归入 $24$；\texttt{resonance} 与 \texttt{drive} 只在 $24$ 档生效，低切 \texttt{hpf\_hz} 固定为二阶 RBJ 12 dB/oct、没有斜率参数；内置合成器的四极梯形低通是另一套，不要混同。
 
 上表动态组（压缩器）有两颗混音台没有旋钮的参数：\texttt{comp\_mix} 是并行压缩的干湿比（$0$--$1$，缺省 $1.0$ 全湿，小于 $1$ 就按比例混回未压缩的干信号）；\texttt{sidechain\_hpf\_hz} 是侧链检波路径的一阶高通（$0$ 关闭，$>0$ 钳到 $20$--$300$ Hz），只滤键检波信号、不碰节目信号——键源来自别的轨时，它滤的是那一路键信号。两颗都经 MCP 或工程数据按名写。
 

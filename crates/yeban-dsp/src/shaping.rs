@@ -81,25 +81,25 @@ pub struct EqParams {
     pub low_freq: f32,
     /// 中频峰值增益（dB），钳制到 ±18。
     pub mid_gain: f32,
-    /// 中频中心频率（Hz），钳制到 200..8000。
+    /// 中频中心频率（Hz），钳制到 20..16000。
     pub mid_freq: f32,
     /// 中频品质因数，钳制到 0.3..6。
     pub mid_q: f32,
     /// 第二中频峰值增益（dB），钳制到 ±18（T-FIX-2005119：规范 §5.1 的 high-mid）。
     pub mid2_gain: f32,
-    /// 第二中频中心频率（Hz），钳制到 200..8000。
+    /// 第二中频中心频率（Hz），钳制到 20..16000。
     pub mid2_freq: f32,
     /// 第二中频品质因数，钳制到 0.3..6。
     pub mid2_q: f32,
     /// 第三中频峰值增益（dB），钳制到 ±18（6 段参量 EQ 扩展）。
     pub mid3_gain: f32,
-    /// 第三中频中心频率（Hz），钳制到 60..16000。
+    /// 第三中频中心频率（Hz），钳制到 20..16000。
     pub mid3_freq: f32,
     /// 第三中频品质因数，钳制到 0.3..12.0（支持窄带鼻音陷波）。
     pub mid3_q: f32,
     /// 第四中频峰值增益（dB），钳制到 ±18（6 段参量 EQ 扩展）。
     pub mid4_gain: f32,
-    /// 第四中频中心频率（Hz），钳制到 60..16000。
+    /// 第四中频中心频率（Hz），钳制到 20..16000。
     pub mid4_freq: f32,
     /// 第四中频品质因数，钳制到 0.3..12.0（支持窄带鼻音陷波）。
     pub mid4_q: f32,
@@ -152,7 +152,7 @@ impl Default for EqParams {
 }
 
 impl EqParams {
-    /// 计算指定频率 `freq`（Hz）在采样率 `sample_rate` 下的四段 EQ 复合幅频响应（单位：dB）。
+    /// 计算指定频率 `freq`（Hz）在采样率 `sample_rate` 下的六段 EQ 复合幅频响应（单位：dB）。
     #[must_use]
     pub fn response_db(&self, freq: f32, sample_rate: f32) -> f32 {
         let sr = sanitise_sample_rate(sample_rate);

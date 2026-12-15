@@ -89,7 +89,7 @@
 \hline
 \texttt{input\_gain\_db} & ハイパス段の前の入力トリム & $-60$–$24$ dB & 0 dB \\
 \texttt{output\_gain\_db} & ストリップ末段の出力ゲイン（フェーダーではない） & $-60$–$24$ dB & 0 dB \\
-\texttt{eq\_enabled} & 0 = 4 バンドの整形 EQ オフ、1 = オン & 0/1 & 1 \\
+\texttt{eq\_enabled} & 0 = 6 バンドの整形 EQ オフ、1 = オン & 0/1 & 1 \\
 \texttt{filter\_enabled} & 0 = ローパス オフ、1 = オン & 0/1 & 1 \\
 \texttt{compressor\_enabled} & 0 = ダイナミクス段オフ、1 = オン & 0/1 & 1 \\
 \texttt{hpf\_hz} & ハイパスのコーナー周波数。$\le 0$ でオフ、20–1000 Hz で有効 & 0–1000 Hz & 0 \\
@@ -117,7 +117,7 @@
 バイパス、20 Hz は本物のフィルターであり「オフ」ではない。ダイナミック
 EQ の段はシェイピング EQ の後、ローパスの前に位置し、その 4 つの
 \texttt{deq\_*} フィールドと \texttt{deq\_cut\_db} は、第~\ref{chap:eq}~章の
-4 バンド・シェイピング EQ とは別である。
+6 バンド・シェイピング EQ とは別である。
 
 \section{ゲインストラクチャーの三原則}
 

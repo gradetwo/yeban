@@ -13,7 +13,7 @@ Ce chapitre arrête d'expliquer les appareils un par un et mène une chanson ent
   \node[box] (prep) at (0,0) {1 Prep\\and reference};
   \node[box] (rough) at (3.4,0) {2 Rough\\balance};
   \node[box] (gain) at (6.8,0) {3 Gain\\staging};
-  \node[box] (eq) at (10.2,0) {4 EQ\\low shelf first};
+  \node[box] (eq) at (10.2,0) {6 EQ\\low shelf first};
   \node[box] (dyn) at (10.2,-1.8) {5 Dynamics\\and space};
   \node[box] (auto) at (6.8,-1.8) {6 Automation\\section curves};
   \node[box] (bus) at (3.4,-1.8) {7 Bus\\shared work};
@@ -92,9 +92,9 @@ Le critère d'écoute pour l'équilibre approximatif : dans le couplet 1, chaque
 
 \section{EQ, dynamique et espace}
 
-La première règle de l'EQ est « couper avant d'ajouter ». L'EQ de Yeban a quatre bandes : plateau bas, pic médium, deuxième pic médium et plateau haut. Les plages sont : gain du plateau bas $-18$ à $+18$ dB, fréquence de coupure $20$ à $1000$ Hz ; gain du médium $-18$ à $+18$ dB, centre $200$ à $8000$ Hz, $Q$ $0,3$ à $6$ ; gain du deuxième pic médium $-18$ à $+18$ dB, centre $200$ à $8000$ Hz, $Q$ $0,3$ à $6$ ; gain du plateau haut $-18$ à $+18$ dB, fréquence de coupure $1000$ à $16000$ Hz. Les valeurs par défaut sont toutes à $0$ dB, avec le plateau bas à $200$ Hz, le médium à $1000$ Hz avec $Q=0,9$, le deuxième pic médium à $3000$ Hz avec $Q=0,9$, et le plateau haut à $4000$ Hz.
+La première règle de l'EQ est « couper avant d'ajouter ». L'EQ de Yeban est une structure fixe à six bandes : plateau bas, quatre pics médiums (\texttt{eq\_mid\_*}, \texttt{eq\_mid2\_*}, \texttt{eq\_mid3\_*}, \texttt{eq\_mid4\_*}) et plateau haut. Les plages sont : gain du plateau bas $-18$ à $+18$ dB et coupure $20$ à $1000$ Hz (défaut $200$ Hz) ; les quatre pics médiums ont un gain de $-18$ à $+18$ dB et un centre de $20$ à $16000$ Hz (défauts $1000/3000/500/5000$ Hz), avec $Q$ $0,3$ à $6$ sur les deux premiers (défaut $0,9$) et $Q$ $0,3$ à $12$ sur les troisième et quatrième (défaut $1,2$) ; gain du plateau haut $-18$ à $+18$ dB et coupure $1000$ à $16000$ Hz (défaut $4000$ Hz). Tous les gains valent $0$ dB par défaut ; chaque bande a aussi un routage de champ \texttt{eq\_*\_ms} (0 Stereo par défaut / 1 Mid / 2 Side).
 
-Le panneau d'EQ de canal, ouvert depuis la console, règle les quatre bandes : chaque bande a un gain et une fréquence, et les deux pics médiums ont aussi un $Q$. Le rack d'appareils est différent : après l'insertion d'un EQ, il n'expose qu'un seul curseur, celui du gain du plateau bas (\texttt{eq\_low\_gain}) ; la fréquence de coupure du plateau bas reste à $200$ Hz par défaut et les autres bandes n'ont pas de contrôle dans le rack d'appareils. Ne lisez pas « insérer un EQ » comme « les quatre bandes sont réglables dans le rack d'appareils » ; le panneau à quatre bandes se trouve dans la console de mixage, pas dans le rack.
+Le panneau d'EQ de canal, ouvert depuis la console, règle les six bandes : chaque bande a gain et fréquence, les quatre pics médiums ont aussi un $Q$, et chaque bande a son routage de champ. Le rack d'appareils est différent : après l'insertion d'un EQ, il n'expose qu'un curseur de gain du plateau bas (\texttt{eq\_low\_gain}), et la courbe de fréquence se glisse en seulement trois zones : à gauche le gain et la fréquence du plateau bas, au centre le gain et la fréquence du médium (la fréquence gestuelle du centre est bornée à $200$–$8000$ Hz, et non la plage de paramètre $20$–$16000$ Hz), à droite le gain et la fréquence du plateau haut ; $Q$, les deuxième à quatrième pics médiums et le routage par bande ne sont pas sur la surface de glisser, et le reste passe par les champs numériques de l'éditeur EQ du canal ou MCP/l'automation. Ne lisez pas « insérer un EQ » comme « tous les paramètres sont réglables dans le rack d'appareils ».
 
 Le passage EQ dans l'interface graphique doit donc rester étroit : utilisez $1$ à $3$ dB de gain du plateau bas et jugez si les graves deviennent plus clairs ou simplement plus boueux.
 
@@ -109,7 +109,7 @@ Si la cible est le grave de la basse entre $80$ et $120$ Hz, le plateau bas à $
 \hline
 Appareil & Paramètres clés et plages & Valeurs par défaut & Accès dans l'interface graphique \\
 \hline
-EQ & Gain du plateau bas $-18$ à $+18$ dB, coupure du plateau bas $20$ à $1000$ Hz ; gain du médium $-18$ à $+18$ dB, centre $200$ à $8000$ Hz, $Q$ $0,3$ à $6$ ; deuxième pic médium (\texttt{eq\_mid2\_gain/freq/q}) gain $-18$ à $+18$ dB, centre $200$ à $8000$ Hz, $Q$ $0,3$ à $6$ ; gain du plateau haut $-18$ à $+18$ dB, coupure $1000$ à $16000$ Hz & Tous les gains $0$ ; plateau bas $200$ Hz ; médium $1000$ Hz, $Q=0,9$ ; deuxième pic médium $3000$ Hz, $Q=0,9$ ; plateau haut $4000$ Hz & Panneau d'EQ de canal : les quatre bandes (gain/fréquence, $Q$ sur les pics médiums) ; rack d'appareils : gain du plateau bas uniquement, le reste par MCP/JSON \\
+EQ & Gain du plateau bas $-18$ à $+18$ dB, coupure $20$ à $1000$ Hz ; les quatre pics médiums gain $-18$ à $+18$ dB, centre $20$ à $16000$ Hz (deux premiers $Q$ $0,3$ à $6$, troisième/quatrième $Q$ $0,3$ à $12$) ; gain du plateau haut $-18$ à $+18$ dB, coupure $1000$ à $16000$ Hz & Tous les gains $0$ ; plateau bas $200$ Hz ; médiums $1000/3000/500/5000$ Hz ($Q=0,9/0,9/1,2/1,2$) ; plateau haut $4000$ Hz & Panneau d'EQ de canal : six bandes (gain/fréquence, $Q$ sur les médiums, routage par bande) ; rack d'appareils : curseur de gain du plateau bas + glisser de courbe en trois zones (bas/médium/aigu écrivent gain+fréquence, geste centrale $200$–$8000$ Hz), le reste par panneau d'EQ de canal ou MCP/JSON \\
 Compresseur & Seuil $-120$ à $+24$ dBFS, ratio $1$ à $1000$, coude $0$ à $24$ dB, détecteur $0,0001$ à $10$ s, attaque $0,0001$ à $10$ s, relâchement $0,0001$ à $10$ s, compensation $-24$ à $+24$ dB & Seuil $-12$, ratio $4$, coude $6$ dB, détecteur $5$ ms, attaque $10$ ms, relâchement $100$ ms, compensation $0$ & Le menu de piste peut insérer ; le rack d'appareils ne fait que cycler le ratio $2/4/8/20$ ; les autres paramètres passent par MCP/JSON \\
 \hline
 \end{tabular}
@@ -253,7 +253,7 @@ Lecture erronée courante & Ce qui est réellement vrai \\
 « Le LUFS du bus principal est la sonie intégrée de livraison » & Le LUFS du bus principal est une lecture momentanée BS.1770 (pondérée K, fenêtre glissante de 400 ms), pas une sonie intégrée à seuil \\
 « GR du compresseur à 0,0 dB signifie pas de compression » & Ce GR est une chaîne fixe, pas un compteur de réduction de gain en direct ; utilisez l'A/B en bypass \\
 « La ligne limiteur $-0,1$ dBTP est le vrai limiteur » & Cette ligne est un substitut statique et apparaît même sans limiteur ; ne la traitez pas comme une mesure \\
-« L'EQ est un seul bouton » & Le panneau d'EQ de canal règle les quatre bandes (gain et fréquence, plus le $Q$ des deux pics médiums) ; seul l'EQ du rack d'appareils n'expose qu'un curseur de gain du plateau bas \\
+« L'EQ est un seul bouton » & Le panneau d'EQ de canal règle les six bandes ; l'EQ du rack d'appareils n'expose que le curseur de gain du plateau bas et le glisser de courbe en trois zones (geste centrale $200$–$8000$ Hz ; sans $Q$, pics deuxième-quatrième ni routage de champ) \\
 « Insérer une réverbération signifie que taille et wet sont réglables » & L'interface ne fait qu'insérer et contourner ; les paramètres passent par MCP/JSON \\
 « La réverbération partagée par défaut convient » & Le wet par défaut de $0,25$ renvoie $75\%$ de sec, d'où un double sec ; un retour partagé exige un wet proche de $1,0$ \\
 « Les envois ont un pré/post » & Une arête d'envoi n'a que le gain ; il n'y a pas de commutateur pré/post \\
