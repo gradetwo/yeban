@@ -542,3 +542,139 @@ fn lane_group_key_armed_includes_multiband_comp_and_gate() {
         "挂有 NoiseGate/Ducker 的泳道组必须标记 key_armed"
     );
 }
+
+#[test]
+fn normal_track_respects_user_device_stage_order() {
+    use support::{NoteSpec, two_track_project};
+    use yeban_engine::meter::meter_channel;
+    use yeban_engine::ring::{EngineEvent, TransportCommand, event_channel};
+    use yeban_engine::rt::EngineRuntime;
+    use yeban_engine::snapshot::{SnapshotSlot, retire_channel};
+    use yeban_mix::InsertStage;
+
+    fn render_with_order(amp_first: bool) -> (Vec<f32>, [InsertStage; 19]) {
+        let (mut project, synth_track, _second_track) =
+            two_track_project(&[NoteSpec::at(0, 1920, 48, 120)], &[]);
+        let amp = DeviceDefinition {
+            id: yeban_model::EntityId::new(),
+            name: "Amp & Cab".to_owned(),
+            kind: DeviceKind::InternalEffect,
+            bypassed: false,
+            params: vec![
+                ParameterValue {
+                    name: "amp_gain".to_owned(),
+                    value: 0.95,
+                    unit: None,
+                },
+                ParameterValue {
+                    name: "amp_drive".to_owned(),
+                    value: 0.90,
+                    unit: None,
+                },
+                ParameterValue {
+                    name: "amp_cab_model".to_owned(),
+                    value: 1.0,
+                    unit: None,
+                },
+                ParameterValue {
+                    name: "amp_mix".to_owned(),
+                    value: 1.0,
+                    unit: None,
+                },
+            ],
+            latency_samples: 0,
+            plugin: None,
+            ir_asset: None,
+        };
+        let strip = DeviceDefinition {
+            id: yeban_model::EntityId::new(),
+            name: "Channel Strip".to_owned(),
+            kind: DeviceKind::InternalEffect,
+            bypassed: false,
+            params: vec![ParameterValue {
+                name: "output_gain_db".to_owned(),
+                value: -18.0,
+                unit: Some("dB".to_owned()),
+            }],
+            latency_samples: 0,
+            plugin: None,
+            ir_asset: None,
+        };
+        let devices = &mut project
+            .tracks
+            .get_mut(&synth_track)
+            .expect("synth_track")
+            .devices;
+        if amp_first {
+            devices.push(amp);
+            devices.push(strip);
+        } else {
+            devices.push(strip);
+            devices.push(amp);
+        }
+
+        let snapshot = EngineSnapshot::from_project(&project, 1).expect("快照应成功");
+        let stage_order = *snapshot
+            .inserts()
+            .get(&synth_track)
+            .expect("track inserts")
+            .stage_order();
+        let slot = SnapshotSlot::new(snapshot);
+        let (retire, _retire_queue) = retire_channel(64);
+        let (mut sender, receiver) = event_channel(64);
+        let (publisher, _collector) = meter_channel(8192);
+        let mut runtime = EngineRuntime::new(&slot, retire, receiver, publisher);
+        let _ = sender.publish(&[EngineEvent::Transport {
+            command: TransportCommand::Play,
+        }]);
+
+        let mut rendered = Vec::with_capacity(256 * 2 * 10);
+        let mut block = vec![0.0_f32; 256 * 2];
+        for _ in 0..10 {
+            block.fill(0.0);
+            runtime.process_quantum(&mut block, 1);
+            rendered.extend_from_slice(&block);
+        }
+        (rendered, stage_order)
+    }
+
+    let (amp_first_out, order_a) = render_with_order(true);
+    let (strip_first_out, order_b) = render_with_order(false);
+
+    let pos_amp_a = order_a
+        .iter()
+        .position(|s| *s == InsertStage::AmpCab)
+        .unwrap();
+    let pos_strip_a = order_a
+        .iter()
+        .position(|s| *s == InsertStage::Strip)
+        .unwrap();
+    let pos_amp_b = order_b
+        .iter()
+        .position(|s| *s == InsertStage::AmpCab)
+        .unwrap();
+    let pos_strip_b = order_b
+        .iter()
+        .position(|s| *s == InsertStage::Strip)
+        .unwrap();
+    assert!(pos_amp_a < pos_strip_a, "order_a 应先 AmpCab 后 Strip");
+    assert!(pos_strip_b < pos_amp_b, "order_b 应先 Strip 后 AmpCab");
+
+    let rms_a =
+        (amp_first_out.iter().map(|v| v * v).sum::<f32>() / amp_first_out.len() as f32).sqrt();
+    let rms_b =
+        (strip_first_out.iter().map(|v| v * v).sum::<f32>() / strip_first_out.len() as f32).sqrt();
+    let max_diff = amp_first_out
+        .iter()
+        .zip(&strip_first_out)
+        .map(|(a, b)| (a - b).abs())
+        .fold(0.0_f32, f32::max);
+    assert!(
+        rms_a > 1e-4 && rms_b > 1e-4,
+        "两路均应有有效信号: rms_a={rms_a}, rms_b={rms_b}"
+    );
+    assert!(
+        max_diff > 1e-2,
+        "交换 AmpCab 与 Strip(-18dB) 顺序后实时渲染输出应明显不同，实际 max_diff={max_diff} (rms_a={rms_a}, rms_b={rms_b})"
+    );
+}

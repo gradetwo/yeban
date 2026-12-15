@@ -1807,7 +1807,6 @@ pub fn comb_of(device: &DeviceDefinition) -> Option<CombParams> {
     )
 }
 
-/// 单台设备 → 吉他/贝斯箱头 + 箱体 IR 参数。
 /// 单台设备 → 前瞻式自动人声电平骑乘器参数。
 #[must_use]
 pub fn vocal_rider_of(device: &DeviceDefinition) -> Option<VocalRiderParams> {
