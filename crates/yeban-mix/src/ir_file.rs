@@ -780,6 +780,48 @@ pub fn resolve_builtin_ir_bytes(ir_id: &str) -> Option<Vec<u8>> {
     None
 }
 
+/// 解析外置 WAV/AIFF 脉冲响应文件字节（绝对路径，或相对于 `base_dir` 的安全路径；上限 16 MiB）。
+///
+/// 仅接受 `.wav` / `.aif` / `.aiff` 扩展名且不含 NUL 或 `..` 路径穿越段；
+/// 内置 `ir:<slug>` 请走 [`resolve_builtin_ir_bytes`]。
+#[must_use]
+pub fn resolve_external_ir_bytes(spec: &str, base_dir: Option<&Path>) -> Option<Vec<u8>> {
+    const MAX_EXTERNAL_IR_BYTES: u64 = 16 * 1024 * 1024;
+    if spec.is_empty() || spec.starts_with("ir:") || spec.contains('\0') {
+        return None;
+    }
+    let raw_path = Path::new(spec);
+    if raw_path
+        .components()
+        .any(|c| matches!(c, std::path::Component::ParentDir))
+    {
+        return None;
+    }
+    let is_audio_ir = raw_path
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|ext| {
+            ext.eq_ignore_ascii_case("wav")
+                || ext.eq_ignore_ascii_case("aif")
+                || ext.eq_ignore_ascii_case("aiff")
+        });
+    if !is_audio_ir {
+        return None;
+    }
+    let candidate = if raw_path.is_absolute() {
+        raw_path.to_path_buf()
+    } else if let Some(dir) = base_dir {
+        dir.join(raw_path)
+    } else {
+        raw_path.to_path_buf()
+    };
+    let meta = std::fs::metadata(&candidate).ok()?;
+    if !meta.is_file() || meta.len() > MAX_EXTERNAL_IR_BYTES {
+        return None;
+    }
+    std::fs::read(&candidate).ok()
+}
+
 /// 从 WAV/AIFF 字节烘焙 128 抽头吉他/贝斯箱体 FIR IR（自动重采样到 `sample_rate`）。
 ///
 /// 立体声输入取左右平均单声道；自动裁去首部低于峰值的 `-60 dB` 静音，末尾 16 样本施以

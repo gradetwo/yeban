@@ -38,7 +38,7 @@ use yeban_dsp::noise::Rng;
 mod ir_file;
 pub use ir_file::{
     BakedImpulseResponse, IrImportError, bake_cab_ir_bytes, bake_impulse_response,
-    bake_impulse_response_bytes, resolve_builtin_ir_bytes,
+    bake_impulse_response_bytes, resolve_builtin_ir_bytes, resolve_external_ir_bytes,
 };
 
 const CONV_IR_SAMPLE_RATE_DIVISOR: usize = 10;
@@ -787,7 +787,9 @@ impl InsertProjection {
             }
             if (mask & FAM_CONVOLUTION) != 0 && convolution_projection(device).is_some() {
                 let baked = device.ir_asset.as_deref().and_then(|hash| {
-                    let bytes = ir_resolver(hash).or_else(|| resolve_builtin_ir_bytes(hash))?;
+                    let bytes = ir_resolver(hash)
+                        .or_else(|| resolve_builtin_ir_bytes(hash))
+                        .or_else(|| resolve_external_ir_bytes(hash, None))?;
                     bake_impulse_response_bytes(&bytes, sample_rate).ok()
                 });
                 let conv_plan = baked
@@ -863,7 +865,9 @@ impl InsertProjection {
                 && let Some(params) = amp_cab_of(device)
             {
                 let custom_ir = device.ir_asset.as_deref().and_then(|hash| {
-                    let bytes = ir_resolver(hash).or_else(|| resolve_builtin_ir_bytes(hash))?;
+                    let bytes = ir_resolver(hash)
+                        .or_else(|| resolve_builtin_ir_bytes(hash))
+                        .or_else(|| resolve_external_ir_bytes(hash, None))?;
                     bake_cab_ir_bytes(&bytes, sample_rate).ok()
                 });
                 amp_cab.push(params.sanitised());
@@ -2482,6 +2486,29 @@ mod gate_projection_tests {
                 dir.display()
             );
         }
+    }
+
+    #[test]
+    fn external_wav_ir_path_resolves_and_rejects_traversal() {
+        let dir = std::env::temp_dir().join(format!("yeban_ext_ir_test_{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let wav_path = dir.join("hall.wav");
+        std::fs::write(&wav_path, b"RIFFtest").expect("write temp wav");
+
+        assert_eq!(
+            resolve_external_ir_bytes("hall.wav", Some(&dir)).as_deref(),
+            Some(b"RIFFtest".as_slice())
+        );
+        assert_eq!(
+            resolve_external_ir_bytes(wav_path.to_str().unwrap(), None).as_deref(),
+            Some(b"RIFFtest".as_slice())
+        );
+        assert!(resolve_external_ir_bytes("../hall.wav", Some(&dir)).is_none());
+        assert!(resolve_external_ir_bytes("ir:plate-vintage", Some(&dir)).is_none());
+        assert!(resolve_external_ir_bytes("hall.txt", Some(&dir)).is_none());
+
+        let _ = std::fs::remove_file(&wav_path);
+        let _ = std::fs::remove_dir(&dir);
     }
 
     #[test]

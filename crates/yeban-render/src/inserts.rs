@@ -1,5 +1,7 @@
 //! **每轨插入链**的离线投影与运行态：[通道条（增益 → EQ → 低通）] ＋ [调制（合唱/镶边/颤音）] ＋ [磁带饱和] ＋ [Freeverb] ＋ [卷积混响] ＋ [乒乓延迟]。
 
+pub use yeban_mix::resolve_external_ir_bytes;
+
 use std::collections::{BTreeMap, BTreeSet};
 
 use yeban_dsp::amp_cab::{AmpCab, AmpCabParams};

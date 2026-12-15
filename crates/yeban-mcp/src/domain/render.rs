@@ -3185,46 +3185,13 @@ pub fn build_cancellable_with_progress(
         Some(threads) => options.with_threads(threads),
         None => options,
     };
-    // P1 真实 IR：优先按 CAS 哈希从 AssetStore 读取；若给的是外置 WAV/AIFF 文件路径（相对工程目录或绝对路径，≤16 MiB），也直接读取烘焙。
-    const MAX_EXTERNAL_IR_BYTES: u64 = 16 * 1024 * 1024;
+    // P1 真实 IR：优先按 CAS 哈希从 AssetStore 读取；若给的是外置 WAV/AIFF 路径，走 yeban-mix 单一解析器。
     let project_dir = project_path.parent();
     let ir_resolver = |spec: &str| {
         if let Ok(h) = AssetHash::parse(spec) {
             return assets.asset(&h).map(<[u8]>::to_vec);
         }
-        if spec.is_empty() || spec.starts_with("ir:") || spec.contains('\0') {
-            return None;
-        }
-        let raw_path = Path::new(spec);
-        if raw_path
-            .components()
-            .any(|c| matches!(c, std::path::Component::ParentDir))
-        {
-            return None;
-        }
-        let is_audio_ir = raw_path
-            .extension()
-            .and_then(|e| e.to_str())
-            .is_some_and(|ext| {
-                ext.eq_ignore_ascii_case("wav")
-                    || ext.eq_ignore_ascii_case("aif")
-                    || ext.eq_ignore_ascii_case("aiff")
-            });
-        if !is_audio_ir {
-            return None;
-        }
-        let candidate = if raw_path.is_absolute() {
-            raw_path.to_path_buf()
-        } else if let Some(dir) = project_dir {
-            dir.join(raw_path)
-        } else {
-            raw_path.to_path_buf()
-        };
-        let meta = std::fs::metadata(&candidate).ok()?;
-        if !meta.is_file() || meta.len() > MAX_EXTERNAL_IR_BYTES {
-            return None;
-        }
-        std::fs::read(&candidate).ok()
+        yeban_render::inserts::resolve_external_ir_bytes(spec, project_dir)
     };
     let inserts = project_inserts_with_forced_instances_and_ir(
         &project.tracks,
