@@ -446,10 +446,12 @@ MCP 错误码有三层口径，不要混读：代码 \texttt{ErrorCode} 的 \tex
 
 \section{环境变量索引}
 
-下表列出用户与运维面共 46 个 \texttt{YEBAN\_*} 变量，一行一条：变量名、一句话用途、登记章。内部/测试/构建面的 18 个变量（构建标识、测试注入开关、计时与证据钩子等）不进表，避免把开发期旋钮当用户设置；其中 \texttt{YEBAN\_ALLOW\_UI\_INJECT=1} 是 \texttt{--ui-test-mode} 的第二把锁（缺它测试模式直接报错退出，不会打开 \texttt{ui/dispatch\_*} 族），\texttt{YEBAN\_DEBUG\_TOOLS} 设为 \texttt{1} 或 \texttt{true} 才显示调试工具，两者都按测试/调试面登记，不冒充普通用户设置。表与正文同源核对：生成脚本从正文抽取 \texttt{YEBAN\_*} 名与本表逐条比对，缺一或多一即失败，不手工维护两份清单。
+下表列出用户与运维面共 48 个 \texttt{YEBAN\_*} 变量，一行一条：变量名、一句话用途、登记章。内部/测试/构建面的 18 个变量（构建标识、测试注入开关、计时与证据钩子等）不进表，避免把开发期旋钮当用户设置；其中 \texttt{YEBAN\_ALLOW\_UI\_INJECT=1} 是 \texttt{--ui-test-mode} 的第二把锁（缺它测试模式直接报错退出，不会打开 \texttt{ui/dispatch\_*} 族），\texttt{YEBAN\_DEBUG\_TOOLS} 设为 \texttt{1} 或 \texttt{true} 才显示调试工具，两者都按测试/调试面登记，不冒充普通用户设置。表与正文同源核对：生成脚本从正文抽取 \texttt{YEBAN\_*} 名与本表逐条比对，缺一或多一即失败，不手工维护两份清单。
+
+界面计时日志由两个变量控制，须在启动前导出、改后重启生效：\texttt{YEBAN\_UI\_TIMING} 是采样开关，缺省开启，设为 \texttt{0}、\texttt{off}、\texttt{false} 或 \texttt{no} 关闭，其余任意值开启；\texttt{YEBAN\_UI\_LATENCY\_LOG} 非空时指定日志文件路径，未设置或为空串时写到数据目录下的 \texttt{yeban/ui-latency.log}。日志有界轮转：活动文件达 8 MiB 即轮转，保留 4 份归档，合计约 40 MiB，不会无限增长。
 
 \begin{longtable}{@{}p{6.6cm}p{6.0cm}p{2.2cm}@{}}
-\caption{用户与运维面环境变量索引（46 条）}\label{tab:ch11-env-index}\\
+\caption{用户与运维面环境变量索引（48 条）}\label{tab:ch11-env-index}\\
 \toprule
 变量 & 一句话用途 & 登记章 \\
 \midrule
@@ -496,8 +498,10 @@ MCP 错误码有三层口径，不要混读：代码 \texttt{ErrorCode} 的 \tex
 \texttt{YEBAN\_MCP\_EXPORT\_ROOT} & MCP 导出沙箱根 & \ref{ch:entry-points} \\
 \texttt{YEBAN\_UI\_EXPORT\_WAV\_PATH} & 界面导出 WAV 路径 & \ref{ch:export-sharing} \\
 \texttt{YEBAN\_UI\_IMPORT\_MUSICXML\_PATH} & 界面导入 MusicXML 路径 & \ref{ch:export-sharing} \\
+\texttt{YEBAN\_UI\_LATENCY\_LOG} & 界面计时日志路径 & \ref{ch:troubleshooting} \\
 \texttt{YEBAN\_UI\_RECORD\_WAV\_PATH} & 界面录音 WAV 路径 & \ref{ch:recording-audio} \\
 \texttt{YEBAN\_UI\_RECORD\_SECONDS} & 录音时长（秒，缺省 8） & \ref{ch:recording-audio} \\
+\texttt{YEBAN\_UI\_TIMING} & 界面计时采样开关 & \ref{ch:troubleshooting} \\
 \texttt{YEBAN\_OPENTUNE\_BIN\_SHA256} & OpenTune 二进制指纹 & \ref{ch:tracks-clips} \\
 \texttt{YEBAN\_TRACK\_SLOTS} & 声部槽数（缺省 1024） & \ref{ch:tracks-clips} \\
 \texttt{YEBAN\_WAVEFORM\_CACHE\_DIR} & 波形缓存目录 & \ref{ch:tracks-clips} \\

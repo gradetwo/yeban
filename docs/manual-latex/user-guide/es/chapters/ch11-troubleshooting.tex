@@ -479,10 +479,12 @@ Reproduce «sin sonido»: silencia una pista y luego quita el silencio, pon un e
 
 \section{Índice de variables de entorno}
 
-La tabla lista las 46 variables \texttt{YEBAN\_*} de usuario y operación, una por fila: nombre, propósito en una línea y capítulo donde se registra. Las 18 variables internas/de prueba/compilación (identidad de compilación, interruptores de inyección de pruebas, ganchos de medición y evidencia) quedan fuera, para no tomar mandos de desarrollo por ajustes de usuario; entre ellas \texttt{YEBAN\_ALLOW\_UI\_INJECT=1} es el segundo cerrojo de \texttt{--ui-test-mode} (sin él, el modo de prueba sale con error y nunca abre la familia \texttt{ui/dispatch\_*}) y \texttt{YEBAN\_DEBUG\_TOOLS} debe valer \texttt{1} o \texttt{true} para mostrar las herramientas de depuración: ambas se registran como cara de prueba/depuración, no como ajustes ordinarios. La tabla se verifica contra el cuerpo con un script que extrae cada nombre \texttt{YEBAN\_*} de los capítulos y lo compara fila a fila, fallando ante cualquier entrada que falte o sobre, de modo que las dos listas nunca se mantienen a mano.
+La tabla lista las 48 variables \texttt{YEBAN\_*} de usuario y operación, una por fila: nombre, propósito en una línea y capítulo donde se registra. Las 18 variables internas/de prueba/compilación (identidad de compilación, interruptores de inyección de pruebas, ganchos de medición y evidencia) quedan fuera, para no tomar mandos de desarrollo por ajustes de usuario; entre ellas \texttt{YEBAN\_ALLOW\_UI\_INJECT=1} es el segundo cerrojo de \texttt{--ui-test-mode} (sin él, el modo de prueba sale con error y nunca abre la familia \texttt{ui/dispatch\_*}) y \texttt{YEBAN\_DEBUG\_TOOLS} debe valer \texttt{1} o \texttt{true} para mostrar las herramientas de depuración: ambas se registran como cara de prueba/depuración, no como ajustes ordinarios. La tabla se verifica contra el cuerpo con un script que extrae cada nombre \texttt{YEBAN\_*} de los capítulos y lo compara fila a fila, fallando ante cualquier entrada que falte o sobre, de modo que las dos listas nunca se mantienen a mano.
+
+Dos variables controlan el registro de tiempos de la interfaz; expórtalas antes de arrancar y reinicia para que los cambios surtan efecto: \texttt{YEBAN\_UI\_TIMING} es el interruptor de muestreo, activado por defecto, se apaga con \texttt{0}, \texttt{off}, \texttt{false} o \texttt{no} y se enciende con cualquier otro valor; un \texttt{YEBAN\_UI\_LATENCY\_LOG} no vacío fija la ruta del archivo de registro, y sin definir o vacío escribe en \texttt{yeban/ui-latency.log} bajo el directorio de datos. El registro rota con límite: el archivo activo rota a los 8 MiB y se conservan cuatro archivos, unos 40 MiB en total, así que nunca crece sin límite.
 
 \begin{longtable}{@{}p{6.6cm}p{6.0cm}p{2.2cm}@{}}
-\caption{Variables de entorno de usuario y operación (46)}\label{tab:ch11-env-index}\\
+\caption{Variables de entorno de usuario y operación (48)}\label{tab:ch11-env-index}\\
 \toprule
 Variable & Propósito en una línea & Capítulo \\
 \midrule
@@ -529,8 +531,10 @@ Variable & Propósito en una línea & Capítulo \\
 \texttt{YEBAN\_MCP\_EXPORT\_ROOT} & raíz de la caja de arena de exportación MCP & \ref{ch:entry-points} \\
 \texttt{YEBAN\_UI\_EXPORT\_WAV\_PATH} & ruta de exportación WAV de la interfaz & \ref{ch:export-sharing} \\
 \texttt{YEBAN\_UI\_IMPORT\_MUSICXML\_PATH} & ruta de importación MusicXML de la interfaz & \ref{ch:export-sharing} \\
+\texttt{YEBAN\_UI\_LATENCY\_LOG} & ruta del registro de tiempos de la interfaz & \ref{ch:troubleshooting} \\
 \texttt{YEBAN\_UI\_RECORD\_WAV\_PATH} & ruta WAV de grabación de la interfaz & \ref{ch:recording-audio} \\
 \texttt{YEBAN\_UI\_RECORD\_SECONDS} & duración de grabación (segundos, 8 por defecto) & \ref{ch:recording-audio} \\
+\texttt{YEBAN\_UI\_TIMING} & interruptor de muestreo de tiempos de la interfaz & \ref{ch:troubleshooting} \\
 \texttt{YEBAN\_OPENTUNE\_BIN\_SHA256} & huella del binario OpenTune & \ref{ch:tracks-clips} \\
 \texttt{YEBAN\_TRACK\_SLOTS} & ranuras de voz (1024 por defecto) & \ref{ch:tracks-clips} \\
 \texttt{YEBAN\_WAVEFORM\_CACHE\_DIR} & directorio de caché de formas de onda & \ref{ch:tracks-clips} \\

@@ -431,10 +431,12 @@ MCP 오류 코드에는 세 층의 기준이 있으니 섞어 읽지 마십시�
 
 \section{환경 변수 색인}
 
-아래 표는 사용자·운영 환경 변수 \texttt{YEBAN\_*} 46개를 한 줄에 하나씩 나열합니다. 변수 이름, 한 줄 용도, 등록 장입니다. 내부·테스트·빌드 환경 변수 18개(빌드 식별자, 테스트 주입 스위치, 계측과 증거 훅 등)는 표에 넣지 않아 개발용 손잡이를 사용자 설정으로 오해하지 않게 합니다. 그중 \texttt{YEBAN\_ALLOW\_UI\_INJECT=1}은 \texttt{--ui-test-mode}의 두 번째 자물쇠이며(없으면 테스트 모드는 오류로 종료하고 \texttt{ui/dispatch\_*} 계열을 열지 않습니다), \texttt{YEBAN\_DEBUG\_TOOLS}는 \texttt{1} 또는 \texttt{true}일 때만 디버그 도구를 표시합니다. 둘 다 테스트·디버그 면으로 등록하며 일반 사용자 설정으로 가장하지 않습니다. 표는 본문과 같은 출처인지 스크립트로 대조합니다. 장에서 \texttt{YEBAN\_*} 이름을 추출해 표와 한 줄씩 맞추고, 빠지거나 남으면 실패하므로 두 목록을 손으로 유지하지 않습니다.
+아래 표는 사용자·운영 환경 변수 \texttt{YEBAN\_*} 48개를 한 줄에 하나씩 나열합니다. 변수 이름, 한 줄 용도, 등록 장입니다. 내부·테스트·빌드 환경 변수 18개(빌드 식별자, 테스트 주입 스위치, 계측과 증거 훅 등)는 표에 넣지 않아 개발용 손잡이를 사용자 설정으로 오해하지 않게 합니다. 그중 \texttt{YEBAN\_ALLOW\_UI\_INJECT=1}은 \texttt{--ui-test-mode}의 두 번째 자물쇠이며(없으면 테스트 모드는 오류로 종료하고 \texttt{ui/dispatch\_*} 계열을 열지 않습니다), \texttt{YEBAN\_DEBUG\_TOOLS}는 \texttt{1} 또는 \texttt{true}일 때만 디버그 도구를 표시합니다. 둘 다 테스트·디버그 면으로 등록하며 일반 사용자 설정으로 가장하지 않습니다. 표는 본문과 같은 출처인지 스크립트로 대조합니다. 장에서 \texttt{YEBAN\_*} 이름을 추출해 표와 한 줄씩 맞추고, 빠지거나 남으면 실패하므로 두 목록을 손으로 유지하지 않습니다.
+
+UI 타이밍 로그는 두 변수로 제어합니다. 시작 전에 내보내고, 변경은 재시작해야 적용됩니다. \texttt{YEBAN\_UI\_TIMING}은 샘플링 스위치로 기본값은 켜짐이며, \texttt{0}, \texttt{off}, \texttt{false}, \texttt{no}이면 꺼지고 그 밖의 값이면 켜집니다. \texttt{YEBAN\_UI\_LATENCY\_LOG}가 비어 있지 않으면 로그 파일 경로를 지정하고, 설정하지 않았거나 빈 문자열이면 데이터 디렉터리 아래 \texttt{yeban/ui-latency.log}에 씁니다. 로그는 상한을 두고 순환합니다. 활성 파일은 8 MiB에서 순환하고 보관본 4개를 유지해 합계 약 40 MiB이며, 무한히 커지지 않습니다.
 
 \begin{longtable}{@{}p{6.6cm}p{6.0cm}p{2.2cm}@{}}
-\caption{사용자·운영 환경 변수 색인(46개)}\label{tab:ch11-env-index}\\
+\caption{사용자·운영 환경 변수 색인(48개)}\label{tab:ch11-env-index}\\
 \toprule
 변수 & 한 줄 용도 & 등록 장 \\
 \midrule
@@ -481,8 +483,10 @@ MCP 오류 코드에는 세 층의 기준이 있으니 섞어 읽지 마십시�
 \texttt{YEBAN\_MCP\_EXPORT\_ROOT} & MCP 내보내기 샌드박스 루트 & \ref{ch:entry-points} \\
 \texttt{YEBAN\_UI\_EXPORT\_WAV\_PATH} & 화면 WAV 내보내기 경로 & \ref{ch:export-sharing} \\
 \texttt{YEBAN\_UI\_IMPORT\_MUSICXML\_PATH} & 화면 MusicXML 가져오기 경로 & \ref{ch:export-sharing} \\
+\texttt{YEBAN\_UI\_LATENCY\_LOG} & UI 타이밍 로그 경로 & \ref{ch:troubleshooting} \\
 \texttt{YEBAN\_UI\_RECORD\_WAV\_PATH} & 화면 녹음 WAV 경로 & \ref{ch:recording-audio} \\
 \texttt{YEBAN\_UI\_RECORD\_SECONDS} & 녹음 길이(초, 기본 8) & \ref{ch:recording-audio} \\
+\texttt{YEBAN\_UI\_TIMING} & UI 타이밍 샘플링 스위치 & \ref{ch:troubleshooting} \\
 \texttt{YEBAN\_OPENTUNE\_BIN\_SHA256} & OpenTune 바이너리 지문 & \ref{ch:tracks-clips} \\
 \texttt{YEBAN\_TRACK\_SLOTS} & 보이스 슬롯 수(기본 1024) & \ref{ch:tracks-clips} \\
 \texttt{YEBAN\_WAVEFORM\_CACHE\_DIR} & 파형 캐시 디렉터리 & \ref{ch:tracks-clips} \\
