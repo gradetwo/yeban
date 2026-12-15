@@ -16,6 +16,7 @@
   \item[freeze] Rendering a track offline into a baked audio signal (bake) and playing back from the bake; while frozen, content changes are locked, but volume, pan, send gain, mute and solo stay adjustable. 冻结.
   \item[bounce] Placing already-rendered audio clips onto a target audio track, automatically muting the source track in the same undoable batch. 原地并轨.
   \item[master bus] The special track to which all tracks sum; it produces no file in stem export but is named in the skipped list. 主总线.
+  \item[master fader] The GUI fader for master-bus gain, range −60…+6 dB; the model/automation domain is −60…+12 dB (dual domain). Export keeps this gain and bypasses master-bus mute. 主控推子.
   \item[clip] A segment of MIDI notes or audio on the timeline. 片段.
   \item[section] A structural segment of the arrangement, also called a section marker / section card in the body text (段落); modeled by \texttt{SectionV3}. 节.
   \item[scene] A set of clips launched together; modeled by \texttt{SceneV3}. 场景.

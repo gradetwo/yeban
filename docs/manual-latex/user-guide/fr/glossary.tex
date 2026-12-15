@@ -16,6 +16,7 @@
   \item[gel] Rendre une piste hors ligne en un signal audio précalculé (bake) et lire ensuite ce bake ; tant que la piste est gelée, les modifications de contenu sont verrouillées, tandis que le volume, le panoramique, le gain d'envoi, le mute et le solo restent réglables. 冻结。
   \item[bounce] Placer des clips audio déjà rendus sur une piste audio cible, en coupant automatiquement la piste source dans le même lot annulable. 原地并轨。
   \item[bus principal] La piste spéciale vers laquelle toutes les pistes sont sommées ; elle ne produit aucun fichier lors de l'exportation par stems, mais elle est nommée dans la liste des éléments ignorés. 主总线。
+  \item[fader principal] Le fader d'interface du gain du bus principal, plage −60…+6 dB ; le domaine modèle/automatisation est −60…+12 dB (double domaine). L'exportation conserve ce gain et contourne le mute du bus principal. 主控推子。
   \item[clip] Un segment de notes MIDI ou d'audio sur la timeline. 片段。
   \item[section] Un segment structurel de l'arrangement, aussi appelé marqueur de section / carte de section dans le texte (段落) ; modélisé par \texttt{SectionV3}. 节。
   \item[scène] Un ensemble de clips déclenchables ensemble ; modélisé par \texttt{SceneV3}. 场景。

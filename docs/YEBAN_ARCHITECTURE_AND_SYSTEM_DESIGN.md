@@ -529,6 +529,8 @@ pub struct MidiNote {
 - **每量子恰好一次**：链只在主线那次 `render_branch`（`process_master_chain = true`）里跑；A/B 试听的第二分支传 `false`，否则混响尾巴会两倍速衰减（`rt.rs` 的模块文档「每量子恰好一次」一节）。
 - **不下混（2026-12-06 订正，替代旧「声学代价」条目）**：stage 15 起，主总线挂着已武装器件（哪怕 `reverb_wet: 0`）**不再**把母线压成单声道——四级插入器件在同一器件内部带立体声入口，链直接跑在两条缓冲上，硬声相 `L ≠ R` 全程保留；原判据 `master_insert.rs` M5（`m5_an_armed_but_silent_master_device_keeps_the_stereo_bus`，已随测试剪枝删除，现无对应判据）曾断言 `!armed_lr_equal`，且湿声为 0 时输出与无设备**逐位相同**。旧口径（裁决 (甲) 的下混代价）已废除。
 
+- **主总线增益（总线增益 / 主控推子）**：完整链为模型主轨 `volume_db`（`crates/yeban-model/src/project.rs` 的 `TrackV3`）→ 快照 `master_gain` 折算（`crates/yeban-engine/src/snapshot.rs` 的 `EngineSnapshot::from_parts`：主轨静音折 `0.0`，否则 `track_gain(volume_db)`）→ 实时平滑槽 `MASTER_GAIN_SLOT`（`crates/yeban-engine/src/param.rs`，`ParamTable::accept` 对非有限/负值响亮拒绝）→ `crates/yeban-engine/src/rt.rs` 的 `scale_bus` 施加到汇流缓冲。**双域**：GUI 主控推子量程 −60..+6 dB（`crates/yeban-app/src/bridge.rs` 的 `FADER_MIN_DB` / `FADER_MAX_DB`），模型/自动化域 −60..+12 dB（`crates/yeban-model/src/automation.rs` 的 `NOMINAL_GAIN_MIN_DB` / `NOMINAL_GAIN_MAX_DB`），量程不是域、域内超量程值经自动化/MCP 仍可达。**导出口径**：导出保留主总线增益（含自动化）但旁通主总线静音（`crates/yeban-app/src/export_wav.rs` 的 `unmute_master_for_export` 先清静音再渲染，`crates/yeban-app/src/render_core.rs` 的主轨输入级施加增益）；限制器在主总线推子/自动化之后、量化之前。
+
 ---
 
 ### 3.8 控制室监听链：A/B 总线与 DIM/MONO/SIDE
