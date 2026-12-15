@@ -163,12 +163,29 @@ if declared_commit != head or not head.startswith(declared_short):
         "不要再手工拼 stage 目录。"
     )
 
-# 2) built at 必须落在该提交附近（SOURCE_DATE_EPOCH 取提交时间，留 2 天容差）。
+# 2) built at 的语义分两种，不许混判：
+#    - 带 SOURCE_DATE_EPOCH 标注（nightly/release 的固定复现 epoch 1759638400，
+#      不是提交时间）：只核时刻与标注 epoch 逐秒一致；包的新鲜度已由上面
+#      source commit == HEAD 硬核，固定 epoch 早于提交是复现约定、不是陈旧。
+#      （2026-12-15 nightly run 49533922436 实证：旧判据把固定 epoch 当提交
+#      时间判，Windows 腿安装包步必红。）
+#    - 无标注的真实构建时刻：必须落在该提交附近（留 2 天容差）。
 match = re.search(r"(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})Z", declared_built)
 if match is None:
     raise SystemExit(f"BUILD-INFO.txt 的 built at 不是 ISO-8601 UTC 时刻: {declared_built!r}")
 built = datetime.datetime(*map(int, match.groups()), tzinfo=datetime.timezone.utc).timestamp()
-if built < commit_time - 2 * 86400:
+epoch_match = re.search(
+    r"^built at \(SOURCE_DATE_EPOCH=(\d+)\):", "\n".join(lines), re.MULTILINE
+)
+if epoch_match is not None:
+    if built != int(epoch_match.group(1)):
+        raise SystemExit(
+            "BUILD-INFO.txt 的 built at 与标注的 SOURCE_DATE_EPOCH 不一致 ⇒ 元数据被改写\n"
+            f"  built at: {declared_built}\n"
+            f"  SOURCE_DATE_EPOCH: {epoch_match.group(1)}\n"
+            "  处理：重新生成 stage 的 BUILD-INFO.txt（见 .github/workflows/nightly.yml 打包步）。"
+        )
+elif built < commit_time - 2 * 86400:
     raise SystemExit(
         "BUILD-INFO.txt 的 built at 早于源码提交时间 ⇒ 元数据陈旧（旧模板未更新）\n"
         f"  built at: {declared_built}\n"
