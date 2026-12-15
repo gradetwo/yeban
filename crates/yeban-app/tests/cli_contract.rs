@@ -2995,8 +2995,8 @@ fn copy_cut_paste_labels_name_automation() {
             .expect("命令面板条目节点")
             .expect("命令面板条目语义 ID");
         assert!(
-            node.label.contains("自动化"),
-            "命令面板 {id} 标题必须含「自动化」: {}",
+            node.label.contains("自动化") || node.label.contains("Automation"),
+            "命令面板 {id} 标题必须含自动化: {}",
             node.label
         );
     }

@@ -1363,7 +1363,7 @@ mod overlay_panel_exclusion_tests {
 
     #[test]
     fn open_handlers_close_other_overlay_panels() {
-        let helper = include_str!("mod.rs");
+        let helper = include_str!("mod.rs").replace("\r\n", "\n");
         assert_eq!(
             helper.matches("fn close_other_overlay_panels").count(),
             1,

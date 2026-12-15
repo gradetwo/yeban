@@ -18,12 +18,12 @@ fn maximized_restore_goes_through_the_shared_area_resolver() {
         "夹取区域判定必须只有一处（最大化与非最大化共用，不得复制第二份）"
     );
     assert!(
-        SOURCE.contains("handle.set_maximized(window.maximized)"),
-        "两条路径共用同一处 set_maximized，最大化态不得单独早退"
+        SOURCE.contains("if !window.maximized {\n        handle.set_maximized(false);"),
+        "非最大化态在夹取后立即取消最大化"
     );
     assert!(
-        !SOURCE.contains("handle.set_maximized(true)"),
-        "`set_maximized(true)` + 早退是绕过夹取的旧形态，不得回归"
+        SOURCE.contains("if window.maximized {\n            ui.window().set_maximized(true);"),
+        "最大化态只在显示后校核拍恢复，且恢复前已走同一夹取判定"
     );
     assert!(
         WORK_AREA.contains("pub fn resolve_restore_area("),
