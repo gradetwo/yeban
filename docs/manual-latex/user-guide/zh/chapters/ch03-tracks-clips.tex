@@ -392,8 +392,6 @@ MCP \texttt{yeban\_launch\_scene} 只收必填 \texttt{sceneId}（当前工程�
         CLAP 乐器与效果器在同一次扫描、同一批目录里一并列出，与 VST3 落在同一列表。这个输入框是会话态：关掉面板再重开，填过的目录原样还在；只有重启应用才清空——它不写进 \texttt{settings.json}，也不随工程保存。
   \item \textbf{装载}：选中一条「可用」行，点「装载到当前轨」。装载会做验证
         加载，失败原文显示在红色错误行，不会拿别的默认插件顶替。也可填入 \texttt{.jsfx} 路径注入 ysfx（可选，仅 GUI），细节见 instruments 手册 ch07。
-  \item \textbf{实时播放}：面板会明示「已装载的 VST3 与 CLAP 乐器/效果器均在实时播放中执行（每轨全部已绑定设备）；离线导出与整曲预览按顺序执行已装载的插件链（每轨首台乐器 + 全部非旁通效果器）」（\texttt{plugin\_panel.rs} 的 \texttt{PLUGIN\_REGISTRATION\_NOTE}）。实时执行的崩溃面分两类：\textbf{VST3 效果器}走独立实时宿主子进程（\texttt{RealtimeHost}），插件崩溃、超时或协议出错时旁通该轨并在面板报错，不会静默拿别的音色顶替；\textbf{VST3 乐器}与 CLAP 乐器/效果器都在应用进程内装载并激活，没有子进程隔离，插件崩溃会带走应用，面板不做旁通承诺；离线导出与整曲预览同样走进程外隔离。扫描、隔离、失败台账与可装载根的完整口径见 instruments 手册 ch07。
-
   \item \textbf{实时播放}：面板会明示「已装载的 VST3 与 CLAP 乐器/效果器均在实时播放中执行（每轨全部已绑定设备）；离线导出与整曲预览按顺序执行已装载的插件链（每轨首台乐器 + 全部非旁通效果器）」（\texttt{plugin\_panel.rs} 的 \texttt{PLUGIN\_REGISTRATION\_NOTE}）。实时只有 VST3 效果器走独立子进程：崩溃、超时或协议出错时旁通该轨并在面板报错，不会静默拿别的音色顶替；VST3 乐器与 CLAP 乐器/效果器在应用进程内执行。Windows 构建没有实时隔离子进程，实时 VST3 效果器装载会响亮报错、不回退进程内。离线导出与整曲预览的 VST3 走进程外隔离。装载成功即进入实时链，不再像旧版那样「只登记不执行」。扫描、隔离、失败台账与可装载根的完整口径见 instruments 手册 ch07。
 
   \item \textbf{ARA}：在右栏填插件路径与输入 WAV 路径、速度（BPM）、循环次数，
@@ -430,11 +428,7 @@ Linux & {\ttfamily\footnotesize \textasciitilde/.vst3\newline /usr/lib/vst3} & {
 
 扫描目录读不进去时不会静默消失：ACL 拒绝枚举、Windows「受控文件夹访问」拦下目录、网络盘断连、目录仅管理员可读时，状态行与失败行会点名该目录并区分「不存在」与「无权限读取」，stderr 另打 \texttt{PLUGIN-SCAN state=unreadable}；探针被防病毒隔离时状态行明说隔离不可用、扫描退回应用进程内（\texttt{PLUGIN-PROBE state=unavailable}）。处置步骤见〈插件乐器〉手册的「扫描目录权限与探针隔离的故障处置」一节。
 
-\textbf{禁用与启用}：面板不按可用性过滤，可用、失败、跳过、已禁用四种行都渲染「禁用／启用」开关；
-失败行与跳过行同样可以切换，失败行按模块级禁用（该路径整条在扫描前被跳过），
-带类标识的行按类级禁用（只隐藏这一类）。禁用后该插件转为
-
-\textbf{禁用与启用}：列表里每一行都能切「禁用」——可用行、失败行、已禁用的行都一样；在失败行上禁用同样写进名单，下次扫描按两级规则跳过。禁用后该插件转为
+\textbf{禁用与启用}：列表里每一行都能切「禁用」——可用行、失败行、跳过行、已禁用的行都一样；在失败行上禁用同样写进名单，下次扫描按两级规则跳过：模块级（类名为空）整包在扫描前跳过、根本不加载，并先清掉同路径的类级条目；类级只过滤该类的行，模块仍枚举、探针仍加载。禁用后该插件转为
 「已禁用」，不再算可用、也不能装载；在已禁用的行上点「启用」，会立刻重扫一次，
 让它重新参与可用统计。禁用记录保存在本机设置文件 \texttt{settings.json} 的
 \texttt{plugin\_status} 键中，这份禁用名单（黑名单）是本机配置，不随工程文件保存。文件位置随平台：Linux \texttt{\$XDG\_CONFIG\_HOME/yeban/settings.json}（未设时 \texttt{\textasciitilde/.config/yeban/settings.json}）、macOS \texttt{\textasciitilde/Library/Application Support/yeban/settings.json}、Windows \texttt{\%APPDATA\%\textbackslash yeban\textbackslash settings.json}；\texttt{YEBAN\_SETTINGS\_PATH} 可整体改指到别的文件，失败台账 \texttt{plugin-failures.json} 始终与它同目录。这张名单只过滤扫描列表，不碰工程：已经绑定进工程的插件不受影响，打开工程照旧装载、照旧发声。
@@ -444,10 +438,7 @@ Linux & {\ttfamily\footnotesize \textasciitilde/.vst3\newline /usr/lib/vst3} & {
 失败只记入台账，不会自动禁用或拉黑插件——禁用只能手工操作。
 
 禁用分两级（类级／模块级），上限 512 条，禁用与启用两侧都会重扫；
-扫描失败的插件会在列表顶部\textbf{稳定置顶}并标红「失败」，排在可用、跳过与已禁用行之前；置顶来自本次扫描结果本身（\texttt{prioritize\_failed\_rows}），失败台账（\texttt{plugin-failures.json}）不参与排序，只记录失败计数与最近结果。两级禁用、512 上限与台账字段的权威口径见 instruments 手册 ch07，此处不重复。
-的权威口径见 instruments 手册 ch07，此处不重复。
-
-扫描失败的插件以红色「失败」行显示并附失败原因，且在列表顶部稳定置顶——置顶与台账无关，来自扫描结果。更细的判定顺序与失败台账（\texttt{plugin-failures.json}）的字段见 instruments 手册 ch07。
+扫描失败的插件以红色「失败」行显示并附失败原因，且在列表顶部稳定置顶，排在可用、跳过与已禁用行之前——置顶与台账无关，来自本次扫描结果本身（\texttt{prioritize\_failed\_rows}）。更细的判定顺序与失败台账（\texttt{plugin-failures.json}）的字段见 instruments 手册 ch07。
 
 \textbf{可装载根}：VST3 的可装载范围是平台默认根加 \texttt{YEBAN\_VST3\_PATHS} 环境变量里的根；
 面板「额外扫描目录」只影响扫描，不影响装载——填进去的目录能被扫出，但未必能装载。
