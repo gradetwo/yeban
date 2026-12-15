@@ -1763,6 +1763,8 @@ mod tests {
         assert!((value_of("eq_mid3_q") - 3.5).abs() < f32::EPSILON);
         assert!((value_of("eq_high_ms") - 1.0).abs() < f32::EPSILON);
         assert!((value_of("eq_mid2_freq") - 3100.0).abs() < f32::EPSILON);
+    }
+
     #[test]
     fn strip_saturation_delay_unknown_keys_rejected_loudly() {
         // 合法 strip / saturation / delay 必须通过
