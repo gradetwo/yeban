@@ -481,7 +481,7 @@ Windows 讲述人（Narrator）与放大镜（Magnifier）的边界单独登记�
 
 \begin{itemize}
   \item \textbf{历史上限随工程存盘}：\texttt{CommitGraph.max\_commits} 随工程写出；旧 \texttt{history.dag} 没有这个键时读作 \texttt{DEFAULT\_MAX\_COMMITS} = 1024，写成 \texttt{0} 表示不设上限——但界面、设置、命令行与 MCP 都没有修改入口。载入 \texttt{history.dag} 只有两类硬错误：字节不是合法 JSON 报 \texttt{InvalidJson}，JSON 合法而图谱不自洽（父链或分支头指向不存在的提交）报 \texttt{InconsistentGraph}；空文件或零提交的图谱按「无历史」处理（\texttt{crates/yeban-model/src/commit.rs} \texttt{decode\_history\_dag}）。MCP 的 \texttt{historyMaxCommits} 读的就是这条上限，而 \texttt{set\_max\_commits} 在仓库里没有调用方——「没有修改入口」正是指它（\texttt{commit.rs:878}）。
-  \item \textbf{分支头钉住可超上限}：裁剪只挑没有分支头可达的提交，所以实际保留数可以多于 1024。
+  \item \textbf{分支头钉住可超上限}：裁剪只挑没有被两个及以上分支头钉住的提交（被单个分支头可达仍属候选，共同祖先与分支头本身除外），候选不足时实际保留数可以多于 1024。
   \item \textbf{模板同名覆盖不可逆}：另存为模板遇同名会先要确认，确认后直接替换文件，没有版本副本、没有回收站，也没有模板数量配额提示。
   \item \textbf{演示工程缓存常驻}：下载过的演示工程留在本地缓存（\texttt{YEBAN\_DEMOS\_CACHE} 或默认根目录），界面没有清理入口。
   \item \textbf{最近清单的身份与延迟}：条目按规范化路径判重，显示相对时间；失效路径的剔除藏在 30 秒内存缓存（\texttt{RECENT\_PRUNE\_CACHE\_TTL}）后面，所以文件消失后清单最多滞后 30 秒才更新。

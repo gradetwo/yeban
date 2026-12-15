@@ -527,7 +527,7 @@ Yeban에는 별도의 “버전 기록” 기능이 없습니다. 모든 편집�
 
 \begin{itemize}
   \item \textbf{기록 상한은 프로젝트와 함께 저장}: \texttt{CommitGraph.max\_commits} 는 프로젝트에 기록됩니다. 이 키가 없는 옛 \texttt{history.dag} 는 \texttt{DEFAULT\_MAX\_COMMITS} = 1024 로 읽히고, \texttt{0} 은 상한 없음을 뜻하지만 GUI, 설정, CLI, MCP 어디에도 바꾸는 입구가 없습니다. \texttt{history.dag} 읽기는 하드 오류가 두 가지뿐입니다. 유효한 JSON이 아닌 바이트는 \texttt{InvalidJson}, JSON은 유효하지만 그래프가 자기 일관적이지 않으면(부모나 브랜치 헤드가 없는 커밋을 가리킴) \texttt{InconsistentGraph}를 보고합니다. 빈 파일이나 커밋 0개 그래프는 기록 없음으로 처리합니다(\texttt{crates/yeban-model/src/commit.rs} \texttt{decode\_history\_dag}). MCP의 \texttt{historyMaxCommits}가 이 상한을 그대로 읽고, \texttt{set\_max\_commits}는 트리 안에 호출자가 없습니다. 「바꾸는 입구가 없다」는 뜻이 이것입니다(\texttt{commit.rs:878}).
-  \item \textbf{고정된 브랜치 헤드는 상한을 넘을 수 있음}: 정리는 어떤 브랜치 헤드도 닿지 않는 커밋만 지우므로, 남는 수는 1024 를 넘을 수 있습니다.
+  \item \textbf{고정된 브랜치 헤드는 상한을 넘을 수 있음}: 정리는 두 개 이상의 브랜치 헤드에 고정되지 않은 커밋만 지웁니다(단일 브랜치 헤드에서 도달할 수 있는 커밋도 후보이며, 공통 조상과 브랜치 헤드 자체는 제외됩니다). 후보가 부족하면 남는 수는 1024 를 넘을 수 있습니다.
   \item \textbf{템플릿 덮어쓰기는 되돌릴 수 없음}: 같은 이름 템플릿에 저장하면 확인 후 파일을 교체하며, 버전 사본도 휴지통도, 개수 할당량 안내도 없습니다.
   \item \textbf{데모 캐시는 남음}: 내려받은 데모 프로젝트는 로컬 캐시(\texttt{YEBAN\_DEMOS\_CACHE} 또는 기본 루트)에 남고, UI 에 정리 입구가 없습니다.
   \item \textbf{최근 목록의 동일성과 지연}: 항목은 정규화 경로로 중복 제거되고 상대 시간으로 표시됩니다. 죽은 경로 제거는 30초 메모리 캐시(\texttt{RECENT\_PRUNE\_CACHE\_TTL}) 뒤에 있어, 파일이 사라진 뒤 목록이 갱신되기까지 최대 30초 늦을 수 있습니다.

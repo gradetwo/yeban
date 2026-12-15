@@ -507,7 +507,7 @@ Yeban には独立した「履歴バージョン」機能はありません。�
 
 \begin{itemize}
   \item \textbf{履歴上限はプロジェクトと共に保存}：\texttt{CommitGraph.max\_commits} はプロジェクトに書き出されます。古い \texttt{history.dag} にこのキーが無い場合は \texttt{DEFAULT\_MAX\_COMMITS} = 1024 として読まれ、\texttt{0} は上限なしを意味しますが、GUI・設定・CLI・MCP のいずれにも変更入口はありません。\texttt{history.dag} の読み込みにハードエラーは二種類だけです。有効な JSON でないバイト列は \texttt{InvalidJson}、JSON は有効でもグラフが自己整合でない場合（親やブランチ先頭が存在しないコミットを指す）は \texttt{InconsistentGraph} を返します。空ファイルやコミット 0 個のグラフは履歴なしとして扱います（\texttt{crates/yeban-model/src/commit.rs} \texttt{decode\_history\_dag}）。MCP の \texttt{historyMaxCommits} はこの上限をそのまま読み、\texttt{set\_max\_commits} にはツリー内の呼び出し元がありません。これが「変更入口がない」という意味です（\texttt{commit.rs:878}）。
-  \item \textbf{固定されたブランチヘッドは上限を超え得る}：刈り込みはどのブランチヘッドからも到達できないコミットだけを対象にするため、保持数は 1024 を超えて残ることがあります。
+  \item \textbf{固定されたブランチヘッドは上限を超え得る}：刈り込みは、2つ以上のブランチヘッドに固定されていないコミットだけを対象にします（単一のブランチヘッドから到達できるコミットも候補に含まれ、共通祖先とブランチヘッド自体は除きます）。候補が足りなければ、保持数は 1024 を超えて残ることがあります。
   \item \textbf{テンプレートの同名上書きは不可逆}：同名テンプレートへの保存は確認のうえでファイルを置き換え、版の控えもゴミ箱も、本数の割当表示もありません。
   \item \textbf{デモのキャッシュは残る}：ダウンロードしたデモプロジェクトはローカルキャッシュ（\texttt{YEBAN\_DEMOS\_CACHE} または既定のルート）に残り、UI に掃除の入口はありません。
   \item \textbf{最近使った一覧の同一性と遅延}：項目は正規化パスで重複排除され、相対時刻で表示されます。無効になったパスの除去は 30 秒のメモリキャッシュ（\texttt{RECENT\_PRUNE\_CACHE\_TTL}）の後ろにあり、ファイルが消えてから一覧が更新されるまで最大 30 秒遅れることがあります。
