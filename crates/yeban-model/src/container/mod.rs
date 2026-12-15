@@ -1074,14 +1074,16 @@ pub fn read_project_container(
     })?;
     if let Some(len) = unsorted_nodes_len {
         load_notes.push(format!(
-            "routing_graph.nodes 在文件中未按字典序排列（{len} 个节点），装载时已排序"
+            "routing_graph.nodes 在文件中未按字典序排列（{len} 个节点），装载时已排序；\
+             本条只改内存中的装载结果，文件未被改写"
         ));
     }
     if !project.unknown_fields.is_empty() {
         let mut keys: Vec<&str> = project.unknown_fields.keys().map(String::as_str).collect();
         keys.sort_unstable(); // BTreeMap 已升序，这里显式钉住展示顺序
         load_notes.push(format!(
-            "工程含 {} 个同 schema_version 未知顶层字段（{}），已原样保留，保存时不会丢失",
+            "工程含 {} 个同 schema_version 未知顶层字段（{}），已原样保留，保存时不会丢失；\
+             本条只改内存中的装载结果，文件未被改写",
             project.unknown_fields.len(),
             keys.join(", ")
         ));

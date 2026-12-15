@@ -222,7 +222,8 @@ fn open_project_archive_with_audit(
     if !audit.missing.is_empty() {
         let first = &audit.missing[0];
         archive.load_notes.push(format!(
-            "资产缺口：工程 / 历史引用了 {} 个不在资产池里的资产；首个 `{}`（引用: {}）",
+            "资产缺口：工程 / 历史引用了 {} 个不在资产池里的资产；首个 `{}`（引用: {}）。\
+             本条仅为装载报告，未改动工程内容，文件未被改写",
             audit.missing.len(),
             first.hash,
             first.referenced_by.join(", ")
@@ -669,17 +670,17 @@ const COMPAT_NOTES_IN: [&str; 9] = [
     "Automatische Verarbeitung beim Laden: {1} Einträge: {2}",
 ];
 
-/// 兼容提示 · 外层包装（`{1}` = 各行内容以“。”连接）。
+/// 装载提示 · 外层包装（中性命名：资产缺口与版本无关，不冒充旧版兼容问题）（`{1}` = 各行内容以“。”连接）。
 const COMPAT_WRAPPER_IN: [&str; 9] = [
-    "旧版工程兼容提示：{1}。原文件未被改写；下次保存会把处理后的内容一并写出。",
-    "Legacy project compatibility notice: {1}. The original file was not rewritten; the handled content will be written out together on the next save.",
-    "Avis de compatibilité de projet ancien : {1}. Le fichier d'origine n'a pas été réécrit ; le contenu traité sera écrit en même temps à la prochaine sauvegarde.",
-    "Aviso de compatibilidad de proyecto antiguo: {1}. El archivo original no se reescribió; el contenido procesado se escribirá junto con el próximo guardado.",
-    "Aviso de compatibilidade de projeto antigo: {1}. O arquivo original não foi regravado; o conteúdo processado será gravado junto no próximo salvamento.",
-    "旧版プロジェクト互換性の注意：{1}。元のファイルは書き換えられていません。処理後の内容は次回保存時にまとめて書き出されます。",
-    "구버전 프로젝트 호환 안내: {1}. 원본 파일은 다시 쓰이지 않았습니다. 처리된 내용은 다음 저장 때 함께 기록됩니다.",
-    "Уведомление о совместимости со старым проектом: {1}. Исходный файл не перезаписан; обработанное содержимое будет записано вместе с ним при следующем сохранении.",
-    "Kompatibilitätshinweis für Altprojekte: {1}. Die Originaldatei wurde nicht umgeschrieben; der aufbereitete Inhalt wird beim nächsten Speichern mitgeschrieben.",
+    "工程装载提示：{1}。原文件未被改写；下次保存会把处理后的内容一并写出。",
+    "Project load notice: {1}. The original file was not rewritten; the handled content will be written out together on the next save.",
+    "Avis de chargement du projet : {1}. Le fichier d'origine n'a pas été réécrit ; le contenu traité sera écrit en même temps à la prochaine sauvegarde.",
+    "Aviso de carga del proyecto: {1}. El archivo original no se reescribió; el contenido procesado se escribirá junto con el próximo guardado.",
+    "Aviso de carregamento do projeto: {1}. O arquivo original não foi regravado; o conteúdo processado será gravado junto no próximo salvamento.",
+    "プロジェクト読み込みの注意：{1}。元のファイルは書き換えられていません。処理後の内容は次回保存時にまとめて書き出されます。",
+    "프로젝트 불러오기 안내: {1}. 원본 파일은 다시 쓰이지 않았습니다. 처리된 내용은 다음 저장 때 함께 기록됩니다.",
+    "Уведомление о загрузке проекта: {1}. Исходный файл не перезаписан; обработанное содержимое будет записано вместе с ним при следующем сохранении.",
+    "Hinweis zum Laden des Projekts: {1}. Die Originaldatei wurde nicht umgeschrieben; der aufbereitete Inhalt wird beim nächsten Speichern mitgeschrieben.",
 ];
 
 /// GUI 打开失败的**外层包装句**（`{1}` = 路径，`{2}` = `describe_open_error_in` 的正文）。
@@ -797,7 +798,7 @@ pub fn open_failure_message_in(path: &Path, error: &OpenError, lang: Language) -
     fill(OPEN_FAILED_WRAPPER_IN[index], &[&path, &detail])
 }
 
-/// 打开旧版工程时**必须可见**的版本 / 迁移说明（T-FIX-2003921）。
+/// 打开工程时**必须可见**的装载说明：写入方差异与逐条装载处理（T-FIX-2003921）。
 #[must_use]
 pub fn open_compatibility_notice(
     project: &YebanProjectV1,
@@ -827,4 +828,27 @@ pub fn open_compatibility_notice(
         return None;
     }
     Some(fill(COMPAT_WRAPPER_IN[index], &[&parts.join("。")]))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 资产缺口与版本无关：只有装载说明、写入方相同时，包装必须是中性的
+    /// 工程装载提示，不得冒充旧版兼容问题（审计 R1757-2 O2）。
+    #[test]
+    fn load_notice_wrapper_is_neutral_for_asset_gap_only() {
+        let project = YebanProjectV1::default();
+        let notes = vec![
+            "资产缺口：工程 / 历史引用了 1 个不在资产池里的资产；首个 `x`（引用: y）。\
+             本条仅为装载报告，未改动工程内容，文件未被改写"
+                .to_owned(),
+        ];
+        let notice = open_compatibility_notice(&project, &notes, Language::ZhCn)
+            .expect("load notes must surface a notice");
+        assert!(notice.starts_with("工程装载提示："), "{notice}");
+        assert!(!notice.contains("旧版"), "{notice}");
+        assert!(notice.contains("文件未被改写"), "{notice}");
+        assert!(open_compatibility_notice(&project, &[], Language::ZhCn).is_none());
+    }
 }

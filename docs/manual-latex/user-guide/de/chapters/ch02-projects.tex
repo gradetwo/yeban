@@ -204,10 +204,9 @@ wird nicht geöffnet; stattdessen erscheint der Hinweis, Yeban zu aktualisieren.
 Programm schreibt solche Dateien nie mit einer älteren Version um. Eine
 Formatversion 0 oder eine gefälschte ältere Nummer wird ebenfalls abgelehnt.
 Eine Datei im aktuellen Format, aber von einem anderen Build geschrieben, öffnet
-normal und ohne Feldmigration; die Oberfläche zeigt den Kompatibilitätshinweis für
-Altprojekte. Fand beim Öffnen eine automatische Nachpflege oder Migration statt,
+normal und ohne Feldmigration; die Oberfläche zeigt den Hinweis zum Laden des Projekts. Fand beim Öffnen eine automatische Nachpflege, Sortierung oder Beibehaltung statt,
 nennt der Hinweis die Anzahl der Einträge und ob die Datei umgeschrieben wurde; die
-Datei selbst bleibt bis zum nächsten Speichern unverändert. Updates gibt es auf der offiziellen Release-Seite: \url{https://github.com/gradetwo/yeban/releases}; der Update-Hinweis trägt dieselbe Adresse. Das Öffnen läuft in zwei Schichten: Die Containerschicht prüft zuerst ZIP-Struktur und Einträge --- die Versionskopf-Sonde (liest nur den Versionskopf, dekodiert keine Assets) ist der Vorprüfungseinstieg der Vorlagenliste und lehnt zu neue oder zu alte Dateien vorab ab; nach dem vollständigen Einlesen und Deserialisieren prüft die Dokumentschicht dieselben drei Versionsregeln mit \texttt{check\_readable} erneut, danach prüft \texttt{validate} die Modellinvarianten. Beide Schichten teilen dieselben Versionskonstanten; eine Ablehnung der Containerschicht meldet ein Container-Urteil, eine Ablehnung der Dokumentschicht meldet einen Versionsfehler, und eine zu neue Datei erhält in beiden Fällen den Update-Hinweis mit Download-Adresse.
+Datei selbst bleibt bis zum nächsten Speichern unverändert. Fehlende Assets werden im selben Hinweis gemeldet und haben nichts mit Versionen zu tun. „Migration“ meint nur die ausdrückliche Kommandozeilen-Migration alter \texttt{.groove}-Pakete (nächster Absatz); beim Öffnen eines Projekts findet keine Feldmigration statt. Updates gibt es auf der offiziellen Release-Seite: \url{https://github.com/gradetwo/yeban/releases}; der Update-Hinweis trägt dieselbe Adresse. Das Öffnen läuft in zwei Schichten: Die Containerschicht prüft zuerst ZIP-Struktur und Einträge --- die Versionskopf-Sonde (liest nur den Versionskopf, dekodiert keine Assets) ist der Vorprüfungseinstieg der Vorlagenliste und lehnt zu neue oder zu alte Dateien vorab ab; nach dem vollständigen Einlesen und Deserialisieren prüft die Dokumentschicht dieselben drei Versionsregeln mit \texttt{check\_readable} erneut, danach prüft \texttt{validate} die Modellinvarianten. Beide Schichten teilen dieselben Versionskonstanten; eine Ablehnung der Containerschicht meldet ein Container-Urteil, eine Ablehnung der Dokumentschicht meldet einen Versionsfehler, und eine zu neue Datei erhält in beiden Fällen den Update-Hinweis mit Download-Adresse.
 
 Ein altes \texttt{.groove}-Projektpaket (Groove-Web-JSON, \texttt{format=groove-project} v1/v2) lässt sich nicht direkt öffnen; migrieren Sie es über die Kommandozeile: \texttt{\textquotedblleft\%ProgramFiles\%\textbackslash Yeban\textbackslash yeban-app.exe\textquotedblright\ --migrate-groove <old.groove> --save-as <new.yeban>}. \texttt{--migrate-groove} muss mit \texttt{--save-as <new.yeban>} als Ziel gepaart werden; ein fehlendes Ziel ist ein Nutzungsfehler und es wird keine Standarddatei erzeugt. Die alte Datei ist schreibgeschützt und wird nie an Ort und Stelle umgeschrieben, Ein- und Ausgabe dürfen nicht derselbe Pfad sein, und der Schalter ist ein eigenständiger Befehl, der sich nicht mit anderen Aktionen kombiniert.
 
@@ -553,7 +552,7 @@ Dieser Abschnitt registriert nur den tatsächlichen Stand der aktuellen Palette 
 \section{Rückgängig ist Versionierung: die Zeitmaschine}
 
 Yeban hat keine separate Funktion „Versionsverlauf“: Jede Bearbeitung ist ein Commit, und Rückgängig/
-Wiederholen bewegen sich nur entlang dieser Commit-Kette.
+Wiederholen bewegen sich nur entlang dieser Commit-Kette. Ziehgesten zeigen während des Ziehens nur eine Vorschau und erzeugen erst beim Loslassen einen einzigen Commit; Escape bricht ab, schreibt den Ausgangswert zurück und erzeugt keinen Commit.
 
 \begin{itemize}
   \item \textbf{Rückgängig}: Cmd/Ctrl+Z; \textbf{Wiederholen}: Cmd/Ctrl+Shift+Z (Cmd+Y und Ctrl+Y wiederholen auf jeder Plattform, auch unter macOS).
