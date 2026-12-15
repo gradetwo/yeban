@@ -2052,13 +2052,20 @@ impl Plan {
                 );
             }
             Self::RenderMasterStatus { render_id } => {
-                let record = domain.render_tasks.get(render_id).unwrap_or_else(|| {
-                    unreachable!("render task disappeared between plan and describe")
-                });
-                preview.insert(
-                    "renderTask".to_owned(),
-                    render_task::lock(&record).snapshot(),
-                );
+                if let Some(record) = domain.render_tasks.get(render_id) {
+                    preview.insert(
+                        "renderTask".to_owned(),
+                        render_task::lock(&record).snapshot(),
+                    );
+                } else {
+                    preview.insert(
+                        "renderTask".to_owned(),
+                        serde_json::json!({
+                            "renderId": render_id,
+                            "status": "missing",
+                        }),
+                    );
+                }
             }
             Self::Undo {
                 steps,

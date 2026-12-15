@@ -66,14 +66,14 @@
 - **音频切片器**：`--slice-audio` 检测起音、按音节切分、变调 / 变速 / 磁带变速，写出 SFZ 采样区。
 - **歌词轨**：`--export-lyrics` 把歌词时间轴存进工程，导出 LRC。
 - **工程自带一切**：用到的采样与 SFZ 定义内嵌进 `.yeban` 容器；渲染先查容器内嵌、再查磁盘；旧工程渲染不变。
-- **原生预制**：4 个 MCP 工具（`yeban_list_presets`、`yeban_apply_preset`、`yeban_save_preset`、`yeban_preset_bypass`）与 6 个工厂预制（钢琴、大提琴、古典吉他、长笛、萨克斯、鼓组），载入即带调好的处理，不是干声。
-  - 六个工厂预制绑定采样库：安装包**不带**登记集 9.168 GiB 采样库（`assets/samples/`，20,593 个文件；口径见 `docs/SFZ_SAMPLE_ACQUISITION.md`）。采样库缺失时，预制面板不逐条报 `FileNotFound`，而是一条「采样库未安装」说明 + 「下载采样库」按钮（`yeban_list_presets` 顶层同口径给出 `sampleLibraryMissing`/`downloadSize`）；下载完成后面板就地刷新出六条。
+- **原生预制**：4 个 MCP 工具（`yeban_list_presets`、`yeban_apply_preset`、`yeban_save_preset`、`yeban_preset_bypass`）与 **205 个工厂预制**（覆盖原声、管弦、国风/民族、电子、合成器与混音链），载入即带调好的处理，不是干声。
+  - 采样型工厂预制绑定采样库：安装包**不带**登记集 9.168 GiB 采样库（`assets/samples/`，20,593 个文件；口径见 `docs/SFZ_SAMPLE_ACQUISITION.md`）。采样库缺失时，预制面板不逐条报 `FileNotFound`，而是一条「采样库未安装」说明 + 「下载采样库」按钮（`yeban_list_presets` 顶层同口径给出 `sampleLibraryMissing`/`downloadSize`）；下载完成后面板就地刷新。
 - **歌声合成（经外部 SVS 服务）**：`synthesize_singing` 提交谱子、`svs_job` 取回结果——夜半是 MCP 客户端，合成在伶人 SVS 服务侧进行。
 - **57 个 MCP 工具**（意图 API v2）与 **VST3 插件宿主**（进程内；跨进程隔离为二期）。
 
 ## 状态与平台支持
 
-夜半在积极开发中。引擎确定性地渲染音频；未指定 `--open` 时，主窗口先打开启动工程选择器（新建、最近、演示、模板）；尚无 MPE。启动与工程流程见 [工程管理](docs/manual/02-projects.md)。路线图见 [docs/YEBAN_ENGINEERING_IMPLEMENTATION_ROADMAP.md](docs/YEBAN_ENGINEERING_IMPLEMENTATION_ROADMAP.md)。
+夜半在积极开发中。引擎确定性地渲染音频；未指定 `--open` 时，主窗口先打开启动工程选择器（新建、最近、演示、模板）；实时 MIDI 输入支持三轴 MPE 表现力（单声道弯音、通道触后与 CC 74 滑音）。启动与工程流程见 [工程管理](docs/manual/02-projects.md)。路线图见 [docs/YEBAN_ENGINEERING_IMPLEMENTATION_ROADMAP.md](docs/YEBAN_ENGINEERING_IMPLEMENTATION_ROADMAP.md)。
 
 安装后可在启动选择器的“演示工程”分类下载官方工程。要同时列出本地演示，把 `YEBAN_DEMOS_DIR` 设为存放 `.yeban` 文件的目录。
 

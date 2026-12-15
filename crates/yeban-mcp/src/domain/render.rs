@@ -151,15 +151,7 @@ fn true_peak_dbtp_of_cancellable(
     samples: &[f32],
     cancel: Option<&AtomicBool>,
 ) -> Option<f32> {
-    let frames = samples.len() / MASTER_CHANNELS;
-    let mut left = Vec::with_capacity(frames);
-    let mut right = Vec::with_capacity(frames);
-    for index in 0..frames {
-        left.push(samples[index * MASTER_CHANNELS]);
-        right.push(samples[index * MASTER_CHANNELS + 1]);
-    }
-    mastering::measure_master_cancellable(sample_rate, &left, &right, cancel)
-        .map(|master| master.true_peak_dbtp)
+    mastering::measure_interleaved_true_peak_cancellable(sample_rate, samples, cancel)
         .filter(|peak| peak.is_finite())
 }
 

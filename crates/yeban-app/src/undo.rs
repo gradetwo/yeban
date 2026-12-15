@@ -620,6 +620,17 @@ impl UndoPort {
         }
     }
 
+    /// **非阻塞快照读**（P0-2）：短临界区克隆工程并立即释放 `Dispatcher` 锁；
+    /// 若 MCP 正在持锁执行长任务则返回 `None`，调用方可跳过本跳重活而不冻结 UI。
+    #[must_use]
+    pub fn try_project_nonblocking(&self) -> Option<Option<YebanProjectV1>> {
+        match &*self.session.borrow() {
+            UndoBackend::Local(session) => Some(Some(session.project().clone())),
+            #[cfg(feature = "in-process-mcp")]
+            UndoBackend::Authority(authority) => authority.try_project_nonblocking(),
+        }
+    }
+
     /// 当前会话是否存在活跃工程（`Local` 与 `Authority` 后端均零克隆）。
     #[must_use]
     pub fn has_project(&self) -> bool {

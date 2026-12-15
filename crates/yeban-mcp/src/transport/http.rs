@@ -692,6 +692,17 @@ impl HttpServer {
         read(self.lock().domain())
     }
 
+    /// **非阻塞宿主侧只读投影口**（P0-2 锁竞争缓解）：若 MCP 工具正在持锁执行，
+    /// 立即返回 `None` 而不阻塞 UI 线程心跳，下一跳重试。
+    pub fn try_host_domain<R>(&self, read: impl FnOnce(&crate::domain::Domain) -> R) -> Option<R> {
+        let guard = match self.dispatcher.try_lock() {
+            Ok(guard) => guard,
+            Err(std::sync::TryLockError::Poisoned(poisoned)) => poisoned.into_inner(),
+            Err(std::sync::TryLockError::WouldBlock) => return None,
+        };
+        Some(read(guard.domain()))
+    }
+
     /// **宿主侧写入口**（`ROAD-M4-008` 选项 (a) 第二片）：把一次
     pub fn apply_host_action(
         &self,

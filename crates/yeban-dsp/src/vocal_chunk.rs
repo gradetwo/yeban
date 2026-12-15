@@ -208,30 +208,7 @@ fn rms_curve(source: &[f32], sample_rate: u32) -> Vec<f32> {
     }
     let frames = source.len().div_ceil(hop);
     let mut curve = Vec::with_capacity(frames);
-    #[inline]
-    fn sum_sq_slice(slice: &[f32]) -> f64 {
-        let mut s0 = 0.0_f64;
-        let mut s1 = 0.0_f64;
-        let mut s2 = 0.0_f64;
-        let mut s3 = 0.0_f64;
-        let (chunks, rem) = slice.as_chunks::<4>();
-        for &[a, b, c, d] in chunks {
-            let a = f64::from(a);
-            let b = f64::from(b);
-            let c = f64::from(c);
-            let d = f64::from(d);
-            s0 += a * a;
-            s1 += b * b;
-            s2 += c * c;
-            s3 += d * d;
-        }
-        let mut sum = (s0 + s1) + (s2 + s3);
-        for &sample in rem {
-            let value = f64::from(sample);
-            sum += value * value;
-        }
-        sum
-    }
+    use crate::math::sum_sq_slice;
     if win == hop * 2 {
         let mut prev_start = 0usize;
         let mut prev_end = hop.min(source.len());

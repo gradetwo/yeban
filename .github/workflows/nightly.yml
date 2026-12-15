@@ -677,7 +677,35 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: write
+      actions: read
     steps:
+      - name: 校验对应提交的 CI 主门禁已通过（防红灯提交覆写 nightly Release）
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          # 轮询最多 10 分钟等待同一 GITHUB_SHA 的 ci.yml 完成；若结论不是 success 则阻断发布。
+          for attempt in $(seq 1 40); do
+            verdict="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?head_sha=${GITHUB_SHA}&per_page=5"               --jq '.workflow_runs | sort_by(.run_number) | last | if . == null then "none" else "\(.status):\(.conclusion // "pending")" end')"
+            echo "[ci-gate] attempt=${attempt} sha=${GITHUB_SHA:0:7} ci.yml=${verdict}"
+            case "$verdict" in
+              completed:success)
+                echo "✓ ci.yml passed for ${GITHUB_SHA:0:7}; proceeding to publish nightly."
+                exit 0
+                ;;
+              completed:*)
+                echo "::error::ci.yml did not succeed for ${GITHUB_SHA:0:7} (${verdict}); blocking nightly publish."
+                exit 1
+                ;;
+              *)
+                sleep 15
+                ;;
+            esac
+          done
+          echo "::error::Timed out waiting for ci.yml on ${GITHUB_SHA:0:7}; blocking nightly publish."
+          exit 1
+
       - uses: actions/download-artifact@v4
         with:
           pattern: yeban-nightly-*

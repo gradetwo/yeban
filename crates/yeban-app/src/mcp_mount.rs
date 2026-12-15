@@ -347,6 +347,14 @@ impl ProjectAuthorityHandle {
             .host_domain(|domain| domain.active_project().map(f))
     }
 
+    /// 非阻塞拷贝权威工程快照（P0-2）：若 MCP 正在持锁跑长任务返回 `None`，
+    /// 避免阻塞 UI 心跳；成功时立刻释放全局锁，让视图重建与快照发布在锁外执行。
+    #[must_use]
+    pub fn try_project_nonblocking(&self) -> Option<Option<YebanProjectV1>> {
+        self.server
+            .try_host_domain(|domain| domain.active_project().cloned())
+    }
+
     /// 权威会话此刻是否存在活跃工程（零克隆）。
     #[must_use]
     pub fn has_project(&self) -> bool {

@@ -1776,9 +1776,34 @@ impl std::fmt::Debug for OutputStreamHandle {
     }
 }
 
-/// **cpal 数据回调的完整负载** —— 本函数就是"回调体"本身。
+/// 实时音频回调捕获到的 panic 计数（进程全局原子读数，供宿主诊断与告警）。
+static RT_CALLBACK_PANICS: AtomicU64 = AtomicU64::new(0);
+
+/// 自进程启动以来实时音频回调防火墙拦截到的 panic 次数（0 = 无故障）。
+#[must_use]
+pub fn rt_callback_panic_count() -> u64 {
+    RT_CALLBACK_PANICS.load(Ordering::Relaxed)
+}
+
+/// 实时音频回调 panic 防火墙：禁止任何 unwind 跨过 `extern "C"` 音频回调边界。
+/// 捕获 panic 时立刻将输出缓冲清零（防止爆音/残留噪声）并递增原子故障计数。
+#[inline]
+fn guard_rt_callback(data: &mut [f32], body: impl FnOnce(&mut [f32])) -> bool {
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| body(data)));
+    if result.is_err() {
+        data.fill(0.0);
+        RT_CALLBACK_PANICS.fetch_add(1, Ordering::Relaxed);
+        false
+    } else {
+        true
+    }
+}
+
+/// **cpal 数据回调的完整负载** —— 本函数就是"回调体"本身（外层带 panic 防火墙）。
 pub fn render_callback(runtime: &mut EngineRuntime, data: &mut [f32], channels: u16) {
-    runtime.process_quantum(data, channels);
+    guard_rt_callback(data, |buf| {
+        runtime.process_quantum(buf, channels);
+    });
 }
 
 /// **相邻回调播放时间戳的跳跃帧数**（纯函数，便于无声卡单测）。
@@ -1960,22 +1985,24 @@ impl std::fmt::Debug for ConvertedOutput {
 
 /// **带转换的 cpal 数据回调的完整负载** —— 与 [`render_callback`] 同款理由
 pub fn render_callback_converted(state: &mut ConvertedOutput, data: &mut [f32], channels: u16) {
-    let ConvertedOutput {
-        runtime,
-        converter,
-        scratch,
-    } = state;
-    let channels = usize::from(channels.max(1));
-    let total_frames = data.len() / channels;
-    let mut filled = 0usize;
-    while filled < total_frames {
-        render_callback(runtime, scratch, channels as u16);
-        let frames = scratch.len() / channels;
-        for index in 0..frames {
-            let frame = &scratch[index * channels..(index + 1) * channels];
-            converter.push_frame(frame, data, &mut filled);
+    guard_rt_callback(data, |out| {
+        let ConvertedOutput {
+            runtime,
+            converter,
+            scratch,
+        } = state;
+        let channels = usize::from(channels.max(1));
+        let total_frames = out.len() / channels;
+        let mut filled = 0usize;
+        while filled < total_frames {
+            runtime.process_quantum(scratch, channels as u16);
+            let frames = scratch.len() / channels;
+            for index in 0..frames {
+                let frame = &scratch[index * channels..(index + 1) * channels];
+                converter.push_frame(frame, out, &mut filled);
+            }
         }
-    }
+    });
 }
 
 /// **带时间戳观测的异率输出回调体** —— [`open_output`] 的转换腿调用它。
@@ -3078,5 +3105,29 @@ mod share_mode_default_tests {
     #[test]
     fn engine_config_defaults_are_shared() {
         assert_eq!(EngineConfig::default().share_mode, ShareMode::Shared);
+    }
+}
+
+#[cfg(test)]
+mod rt_panic_firewall_tests {
+    use super::*;
+
+    #[test]
+    fn rt_panic_firewall_catches_unwind_and_silences_output_buffer() {
+        let before = rt_callback_panic_count();
+        let mut buf = [0.75_f32; 64];
+        let ok = guard_rt_callback(&mut buf, |out| {
+            out[0] = 1.0;
+            panic!("simulated RT boundary panic");
+        });
+        assert!(!ok, "panicking RT callback must report fault");
+        assert!(
+            buf.iter().all(|&s| s == 0.0),
+            "output buffer must be silenced after caught RT panic"
+        );
+        assert!(
+            rt_callback_panic_count() > before,
+            "RT panic counter must increment on fault"
+        );
     }
 }

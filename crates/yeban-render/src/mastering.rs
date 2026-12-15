@@ -547,6 +547,51 @@ pub fn measure_master_cancellable(
     )
 }
 
+/// 在立体声交错缓冲上按 4096 帧流式分块计算母带口径（16×）真峰值（dBTP），
+/// 仅占 32 KiB 栈/工作区缓冲（消除整曲 1.38 GB 重复反交错分配），并跳过冗余 LUFS 扫描。
+#[must_use]
+pub fn measure_interleaved_true_peak_cancellable(
+    sample_rate: u32,
+    samples: &[f32],
+    cancel: Option<&AtomicBool>,
+) -> Option<f32> {
+    GatedLoudness::for_sample_rate(sample_rate as f32)?;
+    if cancel.is_some_and(|token| token.load(Ordering::Relaxed)) {
+        return None;
+    }
+    let phases = MASTERING_TRUE_PEAK_OVERSAMPLING.phases();
+    let mut det_l = TruePeakDetector::with_oversampling(phases)
+        .expect("TruePeakOversampling 的两档都必须被 yeban-dsp 支持");
+    let mut det_r = TruePeakDetector::with_oversampling(phases)
+        .expect("TruePeakOversampling 的两档都必须被 yeban-dsp 支持");
+    const CHUNK_FRAMES: usize = 4096;
+    let mut left_buf = [0.0_f32; CHUNK_FRAMES];
+    let mut right_buf = [0.0_f32; CHUNK_FRAMES];
+    let mut peak = 0.0_f32;
+    for chunk in samples.chunks(CHUNK_FRAMES * 2) {
+        if cancel.is_some_and(|token| token.load(Ordering::Relaxed)) {
+            return None;
+        }
+        let frames = chunk.len() / 2;
+        if frames == 0 {
+            continue;
+        }
+        for i in 0..frames {
+            left_buf[i] = chunk[i * 2];
+            right_buf[i] = chunk[i * 2 + 1];
+        }
+        let pl = det_l.process_cancellable(&left_buf[..frames], cancel)?;
+        let pr = det_r.process_cancellable(&right_buf[..frames], cancel)?;
+        peak = peak.max(pl).max(pr);
+    }
+    let dbtp = if peak > 0.0 {
+        20.0 * peak.log10()
+    } else {
+        f32::NEG_INFINITY
+    };
+    Some(dbtp)
+}
+
 /// 与 [`measure_master`] 相同, 但**显式指定**真峰值过采样倍数。
 #[must_use]
 pub fn measure_master_at(
@@ -720,5 +765,36 @@ fn amplitude_to_dbtp(amplitude: f32) -> f32 {
         20.0 * libm::log10f(amplitude)
     } else {
         f32::NEG_INFINITY
+    }
+}
+
+#[cfg(test)]
+mod interleaved_true_peak_tests {
+    use super::*;
+
+    #[test]
+    fn streaming_interleaved_true_peak_matches_full_deinterleaved_master_scan() {
+        let frames = 9000usize;
+        let mut left = Vec::with_capacity(frames);
+        let mut right = Vec::with_capacity(frames);
+        let mut interleaved = Vec::with_capacity(frames * 2);
+        for i in 0..frames {
+            let l =
+                0.65 * (2.0 * std::f32::consts::PI * 12000.0 * (i as f32) / 48000.0 + 0.785).sin();
+            let r = 0.55 * (2.0 * std::f32::consts::PI * 1000.0 * (i as f32) / 48000.0).sin();
+            left.push(l);
+            right.push(r);
+            interleaved.push(l);
+            interleaved.push(r);
+        }
+        let full = measure_master_cancellable(48_000, &left, &right, None)
+            .expect("full master measurement succeeds");
+        let stream = measure_interleaved_true_peak_cancellable(48_000, &interleaved, None)
+            .expect("streaming true peak succeeds");
+        assert!(
+            (full.true_peak_dbtp - stream).abs() < 1e-4,
+            "streaming true peak {stream} must match full scan {}",
+            full.true_peak_dbtp
+        );
     }
 }

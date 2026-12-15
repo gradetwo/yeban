@@ -1474,8 +1474,13 @@ pub fn list_presets_json(kind: &str, instrument: Option<&str>) -> Value {
     let mut rows: Vec<Value> = Vec::new();
     let mut factory_rows: Vec<Value> = Vec::new();
     if kind == "system" || kind == "all" {
+        let mut status_by_sfz: std::collections::BTreeMap<&str, Value> =
+            std::collections::BTreeMap::new();
         for preset in &factory_preset_cache().presets {
-            let sample_status = sample_status(&preset.instrument_sfz);
+            let sample_status = status_by_sfz
+                .entry(preset.instrument_sfz.as_str())
+                .or_insert_with(|| sample_status(&preset.instrument_sfz))
+                .clone();
             let row = serde_json::json!({
                 "id": preset.id,
                 "name": preset.name,
