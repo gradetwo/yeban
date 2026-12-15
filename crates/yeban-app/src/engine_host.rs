@@ -36,7 +36,7 @@ use yeban_engine::sfz_instrument::SfzPlan;
 #[cfg(feature = "in-process-mcp")]
 use yeban_engine::snapshot::FrozenAudio;
 use yeban_engine::snapshot::{
-    EngineSnapshot, RetireQueue, SnapshotError, SnapshotSlot, retire_channel,
+    EngineSnapshot, RetireQueue, SnapshotError, SnapshotSlot, clamp_macro_gain_db, retire_channel,
 };
 use yeban_engine::stats_mirror::EngineStatsMirror;
 use yeban_engine::transport::{TransportMirror, TransportReading, TransportState};
@@ -976,7 +976,9 @@ impl RealtimeAutomationPlan {
                     }
                 }
                 RealtimeAutomationKind::SendGain { edge_id } => {
-                    let value = db_to_gain(raw);
+                    // 与离线快照共用同一夹取域（-96..+12 dB），
+                    // 宏映射覆盖时实时不得比离线更响或更静。
+                    let value = db_to_gain(clamp_macro_gain_db(raw));
                     if !value.is_finite() || value < 0.0 || len == batch_capacity {
                         dropped += 1;
                         continue;

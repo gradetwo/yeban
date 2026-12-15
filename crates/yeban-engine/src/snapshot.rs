@@ -2759,6 +2759,20 @@ impl MacroOverrides {
     }
 }
 
+/// 宏映射覆盖增益类目标（音轨音量 / 发送增益）时的夹取域（dB）。
+///
+/// 离线快照（`compute_macro_overrides`）与实时宿主（`yeban-app`
+/// `engine_host` 的 `SendGain` 分支）共用这一单一定定义，同一工程
+/// 实时与离线不得出现两套区间。
+pub const MACRO_GAIN_MIN_DB: f32 = -96.0;
+/// 见 [`MACRO_GAIN_MIN_DB`]。
+pub const MACRO_GAIN_MAX_DB: f32 = 12.0;
+
+/// 把宏映射后的增益（dB）夹进 [`MACRO_GAIN_MIN_DB`]..=[`MACRO_GAIN_MAX_DB`]。
+pub fn clamp_macro_gain_db(db: f32) -> f32 {
+    db.clamp(MACRO_GAIN_MIN_DB, MACRO_GAIN_MAX_DB)
+}
+
 fn compute_macro_overrides(project: &YebanProjectV1) -> MacroOverrides {
     let mut out = MacroOverrides::default();
     let has_active_macro = project.tracks.values().any(|track| {
@@ -2856,7 +2870,7 @@ fn compute_macro_overrides(project: &YebanProjectV1) -> MacroOverrides {
                                 .copied()
                                 .unwrap_or(t.volume_db);
                             out.track_volume_db
-                                .insert(track_id, (cur + delta).clamp(-96.0, 12.0));
+                                .insert(track_id, clamp_macro_gain_db(cur + delta));
                         }
                     }
                     yeban_model::AutomationTarget::TrackPan { track_id } => {
@@ -2874,7 +2888,7 @@ fn compute_macro_overrides(project: &YebanProjectV1) -> MacroOverrides {
                                 .copied()
                                 .unwrap_or_else(|| edge.gain_db.unwrap_or(0.0));
                             out.send_gain_db
-                                .insert(edge_id, (cur + delta).clamp(-96.0, 12.0));
+                                .insert(edge_id, clamp_macro_gain_db(cur + delta));
                         }
                     }
                     yeban_model::AutomationTarget::DeviceParam {
@@ -3090,5 +3104,16 @@ mod sustain_pedal_tests {
         let lane = pedal_lane(&[(0, 127.0), (960, 127.0), (1920, 0.0)]);
         // 穿越点 = 960 + (127-64)/(127-0) * 960 ≈ 1436
         assert_eq!(pedal_hold_end_tick(&lane, 960, 3840), 1436);
+    }
+
+    /// 宏映射增益夹取域 -96..+12 dB：离线快照与实时宿主共用
+    /// `clamp_macro_gain_db`，超界两侧都夹到端点，域内原样。
+    #[test]
+    fn macro_gain_clamps_to_minus_96_plus_12_db() {
+        assert_eq!(clamp_macro_gain_db(30.0), 12.0);
+        assert_eq!(clamp_macro_gain_db(12.0), 12.0);
+        assert_eq!(clamp_macro_gain_db(-120.0), -96.0);
+        assert_eq!(clamp_macro_gain_db(-96.0), -96.0);
+        assert_eq!(clamp_macro_gain_db(-6.0), -6.0);
     }
 }
