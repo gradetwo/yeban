@@ -152,4 +152,7 @@
   \item[diagnostic bundle] A packaged set of logs and configuration for support; not the same thing as export diagnostics. 诊断包.
   \item[plugin disable list] The hand-disabled plug-ins in the \texttt{plugin\_status} setting, at module level and class level, capped at 512 entries; it filters the scan list only and never affects plug-ins already bound in a project. 插件禁用表.
   \item[plugin failure ledger] The \texttt{plugin-failures.json} file updated by every scan, recording failure results and crash counts per class; failures are only ledgered and never disable or blacklist a plug-in automatically. 插件失败台账.
+  \item[metadata] Descriptive project fields (author, description, tags, license, attribution, creation/modification timestamps); author/description/tags are edited in the Project Info dialog, and exports do not embed them into audio files by default --- see the metadata tables in the export chapter.
+  \item[BEXT (bext)] The Broadcast Extension chunk of broadcast WAV; only MCP Pcm24 master export writes it --- GUI WAV/BW64 and MCP Float32 do not, and its loudness fields hold the UNKNOWN sentinel.
+  \item[ID3] The metadata tag format for MP3; Yeban MP3 export writes no ID3 (the gapless Info header frame is encoding parameters only, not ID3).
 \end{description}

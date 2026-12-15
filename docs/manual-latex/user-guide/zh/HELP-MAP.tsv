@@ -70,6 +70,8 @@ chapter	section	anchor
 08	实验性的 Logic 与 ALS 导出	export-logic-als
 08	歌词时间轴与播放标记	export-lyrics-markers
 08	ADM、ALS 与 Logic 的元数据面	export-adm-metadata
+08	标签与封面：不嵌入	export-metadata-tags
+08	元数据、BEXT 与默认文件名	export-metadata-bext
 09	与应用内速查同源 / 规范写法	shortcuts-policy-table
 09	工程与编辑	shortcuts-project-edit
 09	编排与编辑片段	shortcuts-arrange

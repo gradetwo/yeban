@@ -157,4 +157,7 @@
   \item[Fehlerbehebung] Kapitel, das Probleme über Signalkette, Protokolle und Exportbelege eingrenzt. 故障排查.
   \item[Plugin-Deaktivierungsliste (plugin disable list)] Die von Hand deaktivierten Plug-ins in der Einstellung \texttt{plugin\_status}, auf Modul- und Klassenebene, Obergrenze 512 Einträge; sie filtert nur die Scan-Liste und berührt nie Plug-ins, die bereits in einem Projekt gebunden sind.
   \item[Plugin-Fehlerbuch (plugin failure ledger)] Die bei jedem Scan aktualisierte Datei \texttt{plugin-failures.json}, die Fehlerergebnisse und Absturzzähler je Klasse festhält; Fehler werden nur gebucht und deaktivieren oder sperren ein Plug-in nie automatisch.
+  \item[Metadaten (metadata)] Beschreibende Projektfelder (Autor, Beschreibung, Tags, Lizenz, Attribution, Erzeugungs-/Änderungszeitstempel); Autor/Beschreibung/Tags werden im Projektinfo-Dialog bearbeitet, Exporte betten sie standardmäßig nicht in Audiodateien ein --- siehe Metadaten-Tabellen im Exportkapitel.
+  \item[BEXT (bext)] Der Broadcast-Extension-Chunk von Broadcast-WAV; nur der MCP-Pcm24-Masterexport schreibt ihn --- GUI-WAV/BW64 und MCP Float32 nicht, seine Lautheitsfelder halten den UNKNOWN-Sentinel.
+  \item[ID3] Das Metadaten-Tag-Format für MP3; der Yeban-MP3-Export schreibt kein ID3 (der Gapless-Info-Header-Frame sind nur Encoding-Parameter, kein ID3).
 \end{description}

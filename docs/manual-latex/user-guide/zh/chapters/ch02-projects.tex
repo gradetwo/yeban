@@ -251,7 +251,7 @@ last\_heartbeat、project\_path（lock.rs:161-176）。心跳只在取锁时写�
 
 \subsection{工程元数据：description、tags 与两个时间戳}
 
-工程里有一组元数据字段（\texttt{metadata}）：\texttt{description}（作品描述，一段给人读的说明）、\texttt{tags}（自由标签，可多条短词）、\texttt{created\_at\_unix\_ms} 与 \texttt{modified\_at\_unix\_ms}（创建与最后修改时刻，Unix 毫秒）。写入口径只有两条：改工程文件里 \texttt{project.json} 的同名字段，或走 MCP 的工程写入。GUI 没有元数据编辑面板，「重命名工程...」只改标题 \texttt{title}，不动这四个字段；空工程的 \texttt{description} 与 \texttt{tags} 都是空，两个时间戳由宿主在创建时写入。
+工程里有一组元数据字段（\texttt{metadata}）：\texttt{description}（作品描述，一段给人读的说明）、\texttt{tags}（自由标签，可多条短词）、\texttt{created\_at\_unix\_ms} 与 \texttt{modified\_at\_unix\_ms}（创建与最后修改时刻，Unix 毫秒）。\texttt{description} 与 \texttt{tags} 可在「文件 $\to$ 工程信息...」对话框里编辑（连同作者一起，可撤销，随下一次保存写入，见上文「工程信息」），也可改工程文件里 \texttt{project.json} 的同名字段，或走 MCP 的工程写入；许可证与署名（attribution）仍没有图形界面入口。「重命名工程...」只改标题 \texttt{title}；两个时间戳由宿主写入、不可编辑。空工程的 \texttt{description} 与 \texttt{tags} 都是空。
 
 本版本\textbf{没有工程注释（comment）字段}。要留笔记，二选一：成段的说明写 \texttt{description}，短标签、可检索的分类写 \texttt{tags}；两者都是自由文本，不参与音频渲染，也不改变工程的声学结果。
 

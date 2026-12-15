@@ -160,4 +160,7 @@
   \item[dépannage audio] Chapitre qui localise les problèmes par la chaîne de signal, les journaux et les reçus d'export. 音频排障.
   \item[liste des plug-ins désactivés (plugin disable list)] Les plug-ins désactivés à la main dans le réglage \texttt{plugin\_status}, au niveau module et au niveau classe, plafond 512 entrées ; elle ne filtre que la liste d'analyse et ne touche jamais les plug-ins déjà liés dans un projet.
   \item[registre des échecs de plug-ins (plugin failure ledger)] Le fichier \texttt{plugin-failures.json} mis à jour à chaque analyse, qui consigne les résultats d'échec et les compteurs de plantage par classe ; les échecs sont seulement consignés et ne désactivent ni ne bloquent jamais un plug-in automatiquement.
+  \item[métadonnées (metadata)] Champs descriptifs du projet (auteur, description, étiquettes, licence, attribution, horodatages de création/modification) ; auteur/description/étiquettes s'éditent dans la boîte d'informations du projet et les exportations ne les intègrent pas dans l'audio par défaut --- voir les tableaux de métadonnées du chapitre d'exportation.
+  \item[BEXT (bext)] Le chunk Broadcast Extension du WAV de diffusion ; seule l'exportation master MCP Pcm24 l'écrit --- WAV/BW64 de l'interface et MCP Float32 non, et ses champs de sonie portent la sentinelle UNKNOWN.
+  \item[ID3] Le format d'étiquettes de métadonnées du MP3 ; l'exportation MP3 de Yeban n'écrit pas d'ID3 (la trame Info gapless n'est que des paramètres d'encodage, pas de l'ID3).
 \end{description}

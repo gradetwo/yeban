@@ -92,7 +92,7 @@ For such projects pick \texttt{wav} (any project rate) or \texttt{ogg} (Vorbis a
 
 GUI and command-line exports write no metadata tags and embed no cover art; the one exception is MCP Pcm24 master export, which writes a BEXT chunk (see the BEXT fields subsection in this chapter), and the export dialog has no title, artist or cover fields to fill in: MP3 carries no ID3 tag, OGG comments are empty, FLAC carries no Vorbis comment or PICTURE block, and WAV carries no LIST/INFO chunk. An exported MP3/FLAC showing no title and no cover in a player is expected behaviour, not a damaged file or a hidden setting; if you need tags and cover art, add them after export with a dedicated tagging tool.
 
-Two implementation details: the vendor string in the OGG comment header is the encoder library name --- \texttt{remade\_ffmpeg\_rs} for stereo, \texttt{remade\_ffmpeg\_rs (rff-codec-vorbis)} for mono --- and the user comment list is empty; FLAC has exactly one metadata block, STREAMINFO (marked as the last block), and no other metadata blocks. On the stereo path the vendor is written by the \texttt{rusty\_vorbis} library; on the mono path this repository writes it explicitly (\texttt{crates/yeban-render/src/lossy.rs:288}).
+Two implementation details: the vendor string in the OGG comment header is the encoder library name --- \texttt{remade\_ffmpeg\_rs} for stereo, \texttt{remade\_ffmpeg\_rs (rff-codec-vorbis)} for mono --- and the user comment list is empty; FLAC has exactly one metadata block, STREAMINFO (marked as the last block), and no other metadata blocks. On the stereo path the vendor is written by the \texttt{rusty\_vorbis} library; on the mono path this repository writes it explicitly (\texttt{crates/yeban-render/src/lossy.rs:288}). Two more points: although MP3 carries no ID3 tag, the encoder writes a gapless Info header frame at the head of the file (recording encoder delay and padding so players can join seamlessly); that is encoding parameters, not metadata such as title or artist. In FLAC, the MD5 signature field inside STREAMINFO is all zeros and unset (meaning unknown), so players do not verify the audio data against it.
 \subsection{Default file names, the full suffix set and export metadata}
 
 \begin{itemize}
@@ -146,7 +146,7 @@ Range receipt fields: for a cycle or selection range (anything but the full song
 
 \subsection{Metadata, BEXT and default file names}
 
-The export dialog offers five formats (WAV, BW64, FLAC, MP3, OGG), and the GUI can write six output suffixes: \texttt{.wav}, \texttt{.wave}, \texttt{.bw64}, \texttt{.flac}, \texttt{.mp3} and \texttt{.ogg}, each of which must match the format button; \texttt{.wave} is an alias for WAV. \texttt{.rf64} passes the filename gate but GUI and CLI have no matching container and it is not a selectable format, so writing that suffix is refused loudly; only a \texttt{.wav} payload over 4 GiB switches to an RF64 header. MCP \texttt{yeban\_render\_master} accepts six format names (\texttt{wav}, \texttt{rf64}, \texttt{bw64}, \texttt{mp3}, \texttt{ogg}, \texttt{flac}), with no \texttt{wave}; the master sample format is fixed at Pcm24 (\texttt{flac} is thus 24-bit lossless), and the MCP \texttt{rf64} is a separate entry point not bound by the GUI suffix rules. The project-info fields themselves are edited in the Project Info subsection of Chapter~\ref{ch:projects}; the tables below show where they are exported.
+The export dialog offers five formats (WAV, BW64, FLAC, MP3, OGG), and the output suffix must match the format button; the full suffix set and the \texttt{.rf64} refusal are registered in ``Default file names, the full suffix set and export metadata'' above and are not repeated here. MCP \texttt{yeban\_render\_master} accepts six format names (\texttt{wav}, \texttt{rf64}, \texttt{bw64}, \texttt{mp3}, \texttt{ogg}, \texttt{flac}), with no \texttt{wave}; the master sample format is fixed at Pcm24 (\texttt{flac} is thus 24-bit lossless), and the MCP \texttt{rf64} is a separate entry point not bound by the GUI suffix rules. The project-info fields themselves are edited in the Project Info subsection of Chapter~\ref{ch:projects}; the tables below show where they are exported.
 
 \textbf{Where project metadata fields go}
 
@@ -702,6 +702,8 @@ MIDI: standard SMF in and out & \texttt{export-midi-import} \\
 Experimental Logic and ALS export & \texttt{export-logic-als} \\
 Lyrics Timeline and Playback Markers & \texttt{export-lyrics-markers} \\
 The ADM, ALS and Logic metadata surfaces & \texttt{export-adm-metadata} \\
+Tags and cover art: not embedded & \texttt{export-metadata-tags} \\
+Metadata, BEXT and default file names & \texttt{export-metadata-bext} \\
 \hline
 \end{tabular}
 \end{table}

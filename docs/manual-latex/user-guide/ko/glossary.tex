@@ -154,4 +154,7 @@
   \item[진단 패키지 (diagnostic bundle)] 지원용으로 로그와 설정을 묶어 내보낸 자료입니다. 내보내기 진단과는 다릅니다. 诊断包.
   \item[플러그인 비활성화 목록(plugin disable list)] 설정 \texttt{plugin\_status}에 수동으로 비활성화한 플러그인 명단으로, 모듈 단위와 클래스 단위 두 단계이며 상한은 512개입니다. 스캔 목록만 거르며 프로젝트에 이미 묶인 플러그인에는 영향을 주지 않습니다.
   \item[플러그인 실패 장부(plugin failure ledger)] 스캔할 때마다 갱신되는 \texttt{plugin-failures.json}으로, 클래스별 실패 결과와 충돌 횟수를 기록합니다. 실패는 장부에만 기록되며 플러그인이 자동으로 비활성화되거나 블랙리스트에 오르지 않습니다.
+  \item[메타데이터(metadata)] 프로젝트의 서술 필드(저자, 설명, 태그, 라이선스, 귀속, 생성/수정 타임스탬프). 저자/설명/태그는 프로젝트 정보 대화상자에서 편집하며, 내보내기는 기본적으로 이를 오디오 파일에 내장하지 않습니다. 내보내기 장의 메타데이터 표를 참조하세요.
+  \item[BEXT(bext)] 방송용 WAV의 Broadcast Extension 청크. MCP Pcm24 마스터 내보내기만 기록하며 GUI WAV/BW64와 MCP Float32는 기록하지 않습니다. 라우드니스 필드는 UNKNOWN 센티넬입니다.
+  \item[ID3] MP3의 메타데이터 태그 형식. 야반의 MP3 내보내기는 ID3를 쓰지 않습니다(gapless Info 헤더 프레임은 인코딩 파라미터일 뿐 ID3가 아닙니다).
 \end{description}

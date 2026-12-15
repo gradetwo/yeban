@@ -571,6 +571,8 @@ pub const HELP_ANCHORS: &[HelpAnchor] = &[
     HelpAnchor::external("export-adm-metadata"),
     HelpAnchor::external("export-logic-als"),
     HelpAnchor::external("export-lyrics-markers"),
+    HelpAnchor::external("export-metadata-bext"),
+    HelpAnchor::external("export-metadata-tags"),
     HelpAnchor::external("export-midi-import"),
     HelpAnchor::external("file-association"),
     HelpAnchor::external("getting-started-upgrade"),

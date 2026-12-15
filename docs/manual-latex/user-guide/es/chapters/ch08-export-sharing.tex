@@ -94,7 +94,7 @@ Para esos proyectos elige \texttt{wav} (cualquier frecuencia del proyecto) u \te
 
 La exportación por GUI y por línea de comandos no escribe etiquetas de metadatos ni incrusta portada (excepción: el máster MCP Pcm24 escribe un bloque BEXT, véase la subsección de campos BEXT en este capítulo), y el diálogo de exportación no tiene campos de título, artista o portada que rellenar: el MP3 no lleva etiqueta ID3, los comentarios OGG están vacíos, el FLAC no lleva comentario Vorbis ni bloque PICTURE, y el WAV no lleva bloque LIST/INFO. Que un MP3/FLAC exportado se vea sin título y sin portada en un reproductor es el comportamiento esperado, no un archivo dañado ni un ajuste oculto; si necesitas etiquetas y portada, añádelas después de exportar con una herramienta de etiquetado.
 
-Dos detalles de implementación: la cadena vendor de la cabecera de comentarios OGG es el nombre de la biblioteca codificadora --- \texttt{remade\_ffmpeg\_rs} en estéreo, \texttt{remade\_ffmpeg\_rs (rff-codec-vorbis)} en mono --- y la lista de comentarios de usuario está vacía; FLAC tiene exactamente un bloque de metadatos, STREAMINFO (marcado como último bloque), y ningún otro bloque de metadatos. En la ruta estéreo el vendor lo escribe la biblioteca \texttt{rusty\_vorbis}; en la ruta mono este repositorio lo escribe explícitamente (\texttt{crates/yeban-render/src/lossy.rs:288}).
+Dos detalles de implementación: la cadena vendor de la cabecera de comentarios OGG es el nombre de la biblioteca codificadora --- \texttt{remade\_ffmpeg\_rs} en estéreo, \texttt{remade\_ffmpeg\_rs (rff-codec-vorbis)} en mono --- y la lista de comentarios de usuario está vacía; FLAC tiene exactamente un bloque de metadatos, STREAMINFO (marcado como último bloque), y ningún otro bloque de metadatos. En la ruta estéreo el vendor lo escribe la biblioteca \texttt{rusty\_vorbis}; en la ruta mono este repositorio lo escribe explícitamente (\texttt{crates/yeban-render/src/lossy.rs:288}). Dos puntos más: aunque el MP3 no lleva etiqueta ID3, el codificador escribe un fotograma de cabecera Info gapless al principio del archivo (registra el retardo y el relleno del codificador para que los reproductores unan sin huecos); son parámetros de codificación, no metadatos como título o artista. En FLAC, el campo de firma MD5 dentro de STREAMINFO está todo a cero y sin establecer (significa desconocido), así que los reproductores no verifican el audio contra él.
 \subsection{Nombres de archivo por defecto, juego completo de sufijos y metadatos de exportación}
 
 \begin{itemize}
@@ -148,7 +148,7 @@ Campos de rango del recibo: con un rango de ciclo o de selección (todo menos la
 
 \subsection{Metadatos, BEXT y nombres de archivo por defecto}
 
-El diálogo de exportación ofrece cinco formatos (WAV, BW64, FLAC, MP3, OGG), y la interfaz puede escribir seis sufijos de salida: \texttt{.wav}, \texttt{.wave}, \texttt{.bw64}, \texttt{.flac}, \texttt{.mp3} y \texttt{.ogg}, cada uno de los cuales debe coincidir con el botón de formato; \texttt{.wave} es un alias de WAV. \texttt{.rf64} pasa la puerta de nombre de archivo, pero la interfaz y la CLI no tienen un contenedor correspondiente ni es un formato seleccionable, así que ese sufijo se rechaza con un aviso; solo una carga \texttt{.wav} de más de 4 GiB pasa a una cabecera RF64. MCP \texttt{yeban\_render\_master} acepta seis nombres de formato (\texttt{wav}, \texttt{rf64}, \texttt{bw64}, \texttt{mp3}, \texttt{ogg}, \texttt{flac}), sin \texttt{wave}; el formato de muestra del máster es fijo Pcm24 (\texttt{flac} es así sin pérdida de 24 bits), y el \texttt{rf64} de MCP es una entrada aparte no sujeta a las reglas de sufijos de la interfaz. Los campos de información del proyecto se editan en la subsección de información del proyecto del capítulo~\ref{ch:projects}; las tablas siguientes muestran adónde se exportan.
+El diálogo de exportación ofrece cinco formatos (WAV, BW64, FLAC, MP3, OGG) y el sufijo de salida debe coincidir con el botón de formato; el conjunto completo de sufijos y el rechazo de \texttt{.rf64} están registrados arriba en «Nombres de archivo por defecto, juego completo de sufijos y metadatos de exportación» y no se repiten aquí. MCP \texttt{yeban\_render\_master} acepta seis nombres de formato (\texttt{wav}, \texttt{rf64}, \texttt{bw64}, \texttt{mp3}, \texttt{ogg}, \texttt{flac}), sin \texttt{wave}; el formato de muestra de la mezcla maestra es fijo Pcm24 (\texttt{flac} es así sin pérdida de 24 bits), y el \texttt{rf64} de MCP es una entrada aparte no sujeta a las reglas de sufijo de la GUI. Los campos de información del proyecto se editan en la subsección «Información del proyecto» del capítulo~\ref{ch:projects}; las tablas siguientes muestran adónde se exportan.
 
 \textbf{Adónde van los campos de metadatos del proyecto}
 
@@ -662,6 +662,8 @@ Importación y exportación MIDI (SMF) & \texttt{export-midi-import} \\
 Exportación experimental de Logic y ALS & \texttt{export-logic-als} \\
 Línea de tiempo de letras y marcadores de reproducción & \texttt{export-lyrics-markers} \\
 Las superficies de metadatos de ADM, ALS y Logic & \texttt{export-adm-metadata} \\
+Etiquetas y portada: no se incrustan & \texttt{export-metadata-tags} \\
+Metadatos, BEXT y nombres de archivo por defecto & \texttt{export-metadata-bext} \\
 \hline
 \end{tabular}
 \end{table}

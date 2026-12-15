@@ -563,7 +563,10 @@ EXPECTED_HELP_TOPICS = {
     "05": 7,
     "06": 6,
     "07": 5,
-    "08": 9,
+    # ch08 9->11 in T-FIX-2019877: metadata tags/BEXT topics
+    # (export-metadata-tags, export-metadata-bext) added to every
+    # localized HELP-MAP, the root table and manual.rs.
+    "08": 11,
     "09": 6,
     "10": 5,
     "11": 6,

@@ -70,6 +70,8 @@ chapter	section	anchor
 08	Exportação experimental de Logic e ALS	export-logic-als
 08	Linha de tempo de letras e marcadores de reprodução	export-lyrics-markers
 08	As superfícies de metadados de ADM, ALS e Logic	export-adm-metadata
+08	Tags e capa: não incorporados	export-metadata-tags
+08	Metadados, BEXT e nomes de arquivo padrão	export-metadata-bext
 09	Tabela de política compartilhada / notação	shortcuts-policy-table
 09	Projetos e edição	shortcuts-project-edit
 09	Arranjar e clips	shortcuts-arrange

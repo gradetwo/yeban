@@ -93,7 +93,7 @@ CLI と MCP のビット深度/チャンネルについてさらに四点。CLI 
 
 GUI とコマンドラインの書き出しではメタデータタグを書かず、カバーアートも埋め込みません（例外は MCP Pcm24 のマスター書き出しで、BEXT チャンクを書きます。本章の BEXT フィールドの節を参照）。書き出しダイアログにタイトル・アーティスト・カバーの入力欄はありません：MP3 に ID3 タグはなく、OGG のコメントは空で、FLAC に Vorbis comment も PICTURE ブロックもなく、WAV に LIST/INFO チャンクもありません。書き出した MP3/FLAC がプレーヤーでタイトルなし・カバーなしに表示されるのは想定どおりの動作で、ファイル破損や隠れた設定ではありません。タグやカバーが必要な場合は、書き出し後に専用のタグ編集ツールで追加してください。
 
-実装の細部が二つあります：OGG comment header の vendor 文字列はエンコーダライブラリ名——ステレオは \texttt{remade\_ffmpeg\_rs}、モノラルは \texttt{remade\_ffmpeg\_rs (rff-codec-vorbis)}——で、ユーザーコメント一覧は空です。FLAC の metadata block は STREAMINFO 一つだけ（最後のブロックとしてマーク）で、他の metadata block はありません。 ステレオ経路の vendor は \texttt{rusty\_vorbis} ライブラリが書き込み、モノラル経路は本リポジトリが明示的に書き込みます（\texttt{crates/yeban-render/src/lossy.rs:288}）。
+実装の細部が二つあります：OGG comment header の vendor 文字列はエンコーダライブラリ名——ステレオは \texttt{remade\_ffmpeg\_rs}、モノラルは \texttt{remade\_ffmpeg\_rs (rff-codec-vorbis)}——で、ユーザーコメント一覧は空です。FLAC の metadata block は STREAMINFO 一つだけ（最後のブロックとしてマーク）で、他の metadata block はありません。 ステレオ経路の vendor は \texttt{rusty\_vorbis} ライブラリが書き込み、モノラル経路は本リポジトリが明示的に書き込みます（\texttt{crates/yeban-render/src/lossy.rs:288}）。 あと二点：MP3 に ID3 タグはありませんが、エンコーダはファイル先頭に gapless Info ヘッダーフレームを書きます（エンコーダ遅延とパディングを記録し、プレーヤーが途切れなくつなげるため）。これは符号化パラメータであり、タイトルやアーティストのようなメタデータではありません。FLAC では STREAMINFO 内の MD5 署名フィールドが全ゼロで未設定（不明を意味する）ため、プレーヤーは音声データをこれと照合しません。
 \subsection{既定のファイル名・対応する拡張子の全体・書き出しメタデータ}
 
 \begin{itemize}
@@ -146,7 +146,7 @@ FLAC 書き出しのサンプルレート上限は 655350 Hz（合法範囲 1--6
 
 \subsection{メタデータ・BEXT・既定ファイル名}
 
-エクスポートダイアログの形式は 5 つ（WAV、BW64、FLAC、MP3、OGG）で、GUI で書き出せる出力拡張子は \texttt{.wav}、\texttt{.wave}、\texttt{.bw64}、\texttt{.flac}、\texttt{.mp3}、\texttt{.ogg} の 6 つです。いずれも形式ボタンと一致しなければならず、\texttt{.wave} は WAV の別名です。\texttt{.rf64} はファイル名ゲートを通りますが、GUI と CLI に対応するコンテナがなく選択可能な形式でもないため、その拡張子は明示的に拒否されます。\texttt{.wav} のペイロードが 4 GiB を超えた場合にのみ RF64 ヘッダーになります。MCP の \texttt{yeban\_render\_master} は 6 つの形式名（\texttt{wav}、\texttt{rf64}、\texttt{bw64}、\texttt{mp3}、\texttt{ogg}、\texttt{flac}）を受け付け、\texttt{wave} はありません。マスターのサンプル形式は Pcm24 固定で（\texttt{flac} は 24 ビット可逆）、MCP の \texttt{rf64} は GUI の拡張子規則に縛られない別入口です。プロジェクト情報フィールド自体は第~\ref{ch:projects}~章の「プロジェクト情報」小節で編集します。下表はそれらの書き出し先を示します。
+書き出しダイアログの形式は 5 種類（WAV、BW64、FLAC、MP3、OGG）で、出力サフィックスは形式ボタンと一致しなければなりません。サフィックスの完全な集合と \texttt{.rf64} の拒否口径は上記の「既定のファイル名・対応する拡張子の全体・書き出しメタデータ」に登録済みで、ここでは繰り返しません。MCP の \texttt{yeban\_render\_master} は 6 種類の形式名（\texttt{wav}、\texttt{rf64}、\texttt{bw64}、\texttt{mp3}、\texttt{ogg}、\texttt{flac}）を受け付け、\texttt{wave} はありません。マスターのサンプル形式は Pcm24 固定（\texttt{flac} は 24 ビット可逆）で、MCP の \texttt{rf64} は GUI のサフィックス規則に縛られない別入口です。プロジェクト情報の項目自体は第~\ref{ch:projects}~章「プロジェクト情報」小節で編集します。下表はその書き出し先を示します。
 
 \textbf{プロジェクト・メタデータ項目の行き先}
 
@@ -657,6 +657,8 @@ MIDI の読み込みと書き出し（標準 SMF） & \texttt{export-midi-import
 実験的な Logic / ALS 書き出し & \texttt{export-logic-als} \\
 歌詞タイムラインと再生マーカー & \texttt{export-lyrics-markers} \\
 ADM・ALS・Logic のメタデータ面 & \texttt{export-adm-metadata} \\
+タグとカバーアート：埋め込まれない & \texttt{export-metadata-tags} \\
+メタデータ・BEXT・既定ファイル名 & \texttt{export-metadata-bext} \\
 \hline
 \end{tabular}
 \end{table}

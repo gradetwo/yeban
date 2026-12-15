@@ -85,7 +85,7 @@ BWF 或 ADM 语义，回执里的位深只是编码器输入精度，不能当�
 
 GUI 与命令行导出不写元数据标签，也不嵌入封面图（MCP Pcm24 母带导出例外：会写 BEXT 块，见同章「BEXT（bext）字段」小节），导出对话框里没有标题、艺人或封面字段可填：MP3 不带 ID3 标签，OGG 的评论为空，FLAC 不带 Vorbis comment 与 PICTURE 块，WAV 不带 LIST/INFO 块。导出的 MP3/FLAC 在播放器里没有标题、没有封面，是预期行为，不是文件损坏或设置藏得深；需要标签与封面时，请在导出后用专门的标签工具补写。
 
-两个实现细节口径：OGG comment header 的 vendor 字符串是编码器库名——立体声为 \texttt{remade\_ffmpeg\_rs}，单声道为 \texttt{remade\_ffmpeg\_rs (rff-codec-vorbis)}——用户评论列表为空；FLAC 只有一个 STREAMINFO metadata block（且标记为最后一个块），没有其他 metadata block。 立体声路径的 vendor 由 \texttt{rusty\_vorbis} 库写入，单声道路径在本仓显式写入（\texttt{crates/yeban-render/src/lossy.rs:288}）。
+两个实现细节口径：OGG comment header 的 vendor 字符串是编码器库名——立体声为 \texttt{remade\_ffmpeg\_rs}，单声道为 \texttt{remade\_ffmpeg\_rs (rff-codec-vorbis)}——用户评论列表为空；FLAC 只有一个 STREAMINFO metadata block（且标记为最后一个块），没有其他 metadata block。 立体声路径的 vendor 由 \texttt{rusty\_vorbis} 库写入，单声道路径在本仓显式写入（\texttt{crates/yeban-render/src/lossy.rs:288}）。 另外两点：MP3 虽不带 ID3 标签，编码器会在文件头写一帧 gapless Info 头帧（记录编码延迟与填充，供播放器无缝衔接），这是编码参数、不是标题/艺人等元数据标签；FLAC 的 STREAMINFO 里 MD5 签名字段全零、未设置（表示未知），播放器不会据此校验音频数据。
 \subsection{默认文件名、完整后缀集与导出元数据}
 
 \begin{itemize}
@@ -138,7 +138,7 @@ FLAC 导出的采样率上限为 655350 Hz（合法范围 1--655350 Hz）；高�
 
 \subsection{元数据、BEXT 与默认文件名}
 
-图形界面导出对话框的格式只有五种（WAV、BW64、FLAC、MP3、OGG），可写的输出后缀是六种：\texttt{.wav}、\texttt{.wave}、\texttt{.bw64}、\texttt{.flac}、\texttt{.mp3}、\texttt{.ogg}，且必须与格式按钮一致；\texttt{.wave} 是 WAV 的别名。\texttt{.rf64} 在文件名后缀门内，但界面与 CLI 没有对应容器、不是可选格式，写该后缀会被响亮拒绝，只有 \texttt{.wav} 负载超过 4 GiB 时才自动写成 RF64 头。MCP 的 \texttt{yeban\_render\_master} 接受六种格式名（\texttt{wav}、\texttt{rf64}、\texttt{bw64}、\texttt{mp3}、\texttt{ogg}、\texttt{flac}），没有 \texttt{wave}，母带样本格式固定为 Pcm24（\texttt{flac} 即 24 位无损）；MCP 的 \texttt{rf64} 是另一入口，不受图形界面后缀约束。工程信息字段本身在第~\ref{ch:projects}~章「工程信息」小节编辑；下表说明它们导出到哪里。
+图形界面导出对话框的格式只有五种（WAV、BW64、FLAC、MP3、OGG），输出后缀必须与格式按钮一致；完整后缀集与 \texttt{.rf64} 的拒绝口径见上文「默认文件名、完整后缀集与导出元数据」，此处不重复。MCP 的 \texttt{yeban\_render\_master} 接受六种格式名（\texttt{wav}、\texttt{rf64}、\texttt{bw64}、\texttt{mp3}、\texttt{ogg}、\texttt{flac}），没有 \texttt{wave}，母带样本格式固定为 Pcm24（\texttt{flac} 即 24 位无损）；MCP 的 \texttt{rf64} 是另一入口，不受图形界面后缀约束。工程信息字段本身在第~\ref{ch:projects}~章「工程信息」小节编辑；下表说明它们导出到哪里。
 
 \textbf{工程元数据字段去向}
 
@@ -666,6 +666,8 @@ MIDI：标准 SMF 的进出 & \texttt{export-midi-import} \\
 实验性的 Logic 与 ALS 导出 & \texttt{export-logic-als} \\
 歌词时间轴与播放标记 & \texttt{export-lyrics-markers} \\
 ADM、ALS 与 Logic 的元数据面 & \texttt{export-adm-metadata} \\
+标签与封面：不嵌入 & \texttt{export-metadata-tags} \\
+元数据、BEXT 与默认文件名 & \texttt{export-metadata-bext} \\
 \hline
 \end{tabular}
 \end{table}

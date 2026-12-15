@@ -423,6 +423,8 @@ drum-generation
 export-adm-metadata
 export-logic-als
 export-lyrics-markers
+export-metadata-bext
+export-metadata-tags
 export-midi-import
 file-association
 getting-started-upgrade

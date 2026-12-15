@@ -552,7 +552,8 @@ pub struct MidiNote {
     记采样率与位深；EBU R128 响度五字段（节目响度、响度范围、最大真峰值、最大瞬时与
     短时响度）不填实测值，恒写 `UNKNOWN` 哨兵（`i16::MIN`）。GUI 的 WAV / BW64 导出、
     MCP Float32（分轨口径）与 SFZ 渲染 WAV 都不写 `bext`（写进 WAV 文件的元数据，
-    不是外部同步源）；
+    不是外部同步源；`TimeReference` 恒为 0，图形界面 BW64 的 bext 参数显式为空，
+    字段表见九语用户手册导出章 BEXT 小节）；
   - 内置高质量 TPDF（Triangular Probability Density Function）高精抖动算法，在将 32-bit Float 降采样为 24-bit / 16-bit 整数导出时，消除量化非线性截断失真。
 - **[ARCH-FMT-003] 五容器导出格式面（WAV / BW64 / FLAC / MP3 / OGG）**：
   - GUI 导出对话框五个显式格式按钮与五容器一一对应，输出后缀必须与按钮一致、不一致在

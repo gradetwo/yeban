@@ -70,6 +70,8 @@ chapter	section	anchor
 08	실험적인 Logic / ALS 내보내기	export-logic-als
 08	가사 타임라인과 재생 마커	export-lyrics-markers
 08	ADM·ALS·Logic의 메타데이터 면	export-adm-metadata
+08	태그와 커버 아트: 내장되지 않음	export-metadata-tags
+08	메타데이터, BEXT 및 기본 파일 이름	export-metadata-bext
 09	공유 정책 표 / 표기법	shortcuts-policy-table
 09	프로젝트 및 편집	shortcuts-project-edit
 09	편곡 및 클립	shortcuts-arrange

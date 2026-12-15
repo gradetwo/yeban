@@ -91,7 +91,7 @@ MP3 / OGG는 손실 코덱입니다. MP3는 8 / 11.025 / 12 / 16 / 22.05 / 24 / 
 
 GUI와 명령줄 내보내기는 메타데이터 태그를 쓰지 않고 커버 아트도 내장하지 않으며(MCP Pcm24 마스터 내보내기는 예외로 BEXT 청크를 씁니다. 이 장의 BEXT 필드 절 참조), 내보내기 대화상자에는 제목·아티스트·커버 입력란이 없습니다: MP3에는 ID3 태그가 없고, OGG 댓글은 비어 있으며, FLAC에는 Vorbis comment도 PICTURE 블록도 없고, WAV에는 LIST/INFO 청크가 없습니다. 내보낸 MP3/FLAC가 플레이어에서 제목과 커버 없이 표시되는 것은 예상된 동작이며, 파일 손상이나 숨은 설정이 아닙니다. 태그와 커버가 필요하면 내보낸 뒤 전용 태그 도구로 추가하세요.
 
-구현 세부 사항 두 가지: OGG comment header의 vendor 문자열은 인코더 라이브러리 이름으로, 스테레오는 \texttt{remade\_ffmpeg\_rs}, 모노는 \texttt{remade\_ffmpeg\_rs (rff-codec-vorbis)}이며 사용자 댓글 목록은 비어 있습니다. FLAC의 metadata block은 STREAMINFO 하나뿐(마지막 블록으로 표시)이고 다른 metadata block은 없습니다. 스테레오 경로의 vendor는 \texttt{rusty\_vorbis} 라이브러리가 기록하고, 모노 경로는 이 저장소가 명시적으로 기록합니다(\texttt{crates/yeban-render/src/lossy.rs:288}).
+구현 세부 사항 두 가지: OGG comment header의 vendor 문자열은 인코더 라이브러리 이름으로, 스테레오는 \texttt{remade\_ffmpeg\_rs}, 모노는 \texttt{remade\_ffmpeg\_rs (rff-codec-vorbis)}이며 사용자 댓글 목록은 비어 있습니다. FLAC의 metadata block은 STREAMINFO 하나뿐(마지막 블록으로 표시)이고 다른 metadata block은 없습니다. 스테레오 경로의 vendor는 \texttt{rusty\_vorbis} 라이브러리가 기록하고, 모노 경로는 이 저장소가 명시적으로 기록합니다(\texttt{crates/yeban-render/src/lossy.rs:288}). 두 가지를 더 덧붙이면, MP3에는 ID3 태그가 없지만 인코더가 파일 머리에 gapless Info 헤더 프레임을 씁니다(인코더 지연과 패딩을 기록해 플레이어가 끊김 없이 이을 수 있게 함). 이는 인코딩 파라미터이지 제목이나 아티스트 같은 메타데이터가 아닙니다. FLAC에서는 STREAMINFO 안의 MD5 서명 필드가 전부 0으로 설정되지 않아(알 수 없음을 뜻함) 플레이어가 오디오 데이터를 이와 대조해 검증하지 않습니다.
 \subsection{기본 파일 이름, 전체 접미사 집합, 내보내기 메타데이터}
 
 \begin{itemize}
@@ -144,7 +144,7 @@ FLAC 내보내기의 샘플 레이트 상한은 655350 Hz(합법 범위 1--65535
 
 \subsection{메타데이터, BEXT 및 기본 파일 이름}
 
-내보내기 대화상자의 형식은 다섯 가지(WAV, BW64, FLAC, MP3, OGG)이고, GUI에서 쓸 수 있는 출력 접미사는 \texttt{.wav}, \texttt{.wave}, \texttt{.bw64}, \texttt{.flac}, \texttt{.mp3}, \texttt{.ogg} 여섯 개이며 각각 형식 버튼과 일치해야 합니다. \texttt{.wave}는 WAV의 별칭입니다. \texttt{.rf64}는 파일 이름 게이트를 통과하지만 GUI와 CLI에 대응하는 컨테이너가 없고 선택 가능한 형식도 아니어서 해당 접미사는 명시적으로 거부됩니다. \texttt{.wav} 페이로드가 4 GiB를 넘을 때만 RF64 헤더로 바뀝니다. MCP \texttt{yeban\_render\_master}는 여섯 가지 형식 이름(\texttt{wav}, \texttt{rf64}, \texttt{bw64}, \texttt{mp3}, \texttt{ogg}, \texttt{flac})을 받으며 \texttt{wave}는 없습니다. 마스터 샘플 형식은 Pcm24로 고정되어 있고(\texttt{flac}은 24비트 무손실), MCP의 \texttt{rf64}는 GUI 접미사 규칙에 묶이지 않는 별도 진입점입니다. 프로젝트 정보 필드 자체는 \ref{ch:projects}장의 프로젝트 정보 소절에서 편집합니다. 아래 표는 그 필드들이 어디로 내보내지는지 보여 줍니다.
+내보내기 대화상자의 형식은 다섯 가지(WAV, BW64, FLAC, MP3, OGG)이며 출력 접미사는 형식 버튼과 일치해야 합니다. 전체 접미사 집합과 \texttt{.rf64} 거부 기준은 위의 「기본 파일 이름, 전체 접미사 집합, 내보내기 메타데이터」에 등록되어 있어 여기서 반복하지 않습니다. MCP \texttt{yeban\_render\_master}는 여섯 가지 형식 이름(\texttt{wav}, \texttt{rf64}, \texttt{bw64}, \texttt{mp3}, \texttt{ogg}, \texttt{flac})을 받으며 \texttt{wave}는 없습니다. 마스터 샘플 형식은 Pcm24로 고정(\texttt{flac}은 24비트 무손실)이고, MCP \texttt{rf64}는 GUI 접미사 규칙에 묶이지 않는 별도 진입점입니다. 프로젝트 정보 필드 자체는 제~\ref{ch:projects}~장 「프로젝트 정보」 소절에서 편집합니다. 아래 표는 그 내보내기 대상을 보여줍니다.
 
 \textbf{프로젝트 메타데이터 필드의 행선지}
 
@@ -639,6 +639,8 @@ MIDI 가져오기·내보내기(표준 SMF) & \texttt{export-midi-import} \\
 실험적인 Logic / ALS 내보내기 & \texttt{export-logic-als} \\
 가사 타임라인과 재생 마커 & \texttt{export-lyrics-markers} \\
 ADM·ALS·Logic의 메타데이터 면 & \texttt{export-adm-metadata} \\
+태그와 커버 아트: 내장되지 않음 & \texttt{export-metadata-tags} \\
+메타데이터, BEXT 및 기본 파일 이름 & \texttt{export-metadata-bext} \\
 \hline
 \end{tabular}
 \end{table}

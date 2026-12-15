@@ -70,6 +70,8 @@ chapter	section	anchor
 08	実験的な Logic / ALS 書き出し	export-logic-als
 08	歌詞タイムラインと再生マーカー	export-lyrics-markers
 08	ADM・ALS・Logic のメタデータ面	export-adm-metadata
+08	タグとカバーアート：埋め込まれない	export-metadata-tags
+08	メタデータ・BEXT・既定ファイル名	export-metadata-bext
 09	共有ポリシー表／表記法	shortcuts-policy-table
 09	プロジェクトと編集	shortcuts-project-edit
 09	アレンジとクリップ	shortcuts-arrange

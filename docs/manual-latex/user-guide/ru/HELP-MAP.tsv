@@ -70,6 +70,8 @@ chapter	section	anchor
 08	Экспериментальный экспорт в Logic и ALS	export-logic-als
 08	Таймлайн текста песни и маркеры воспроизведения	export-lyrics-markers
 08	Метаданные ADM, ALS и Logic	export-adm-metadata
+08	Теги и обложка: не встраиваются	export-metadata-tags
+08	Метаданные, BEXT и имена файлов по умолчанию	export-metadata-bext
 09	Единая таблица / запись	shortcuts-policy-table
 09	Проекты и редактирование	shortcuts-project-edit
 09	Аранжировка и клипы	shortcuts-arrange

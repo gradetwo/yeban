@@ -152,4 +152,7 @@
   \item[诊断包（diagnostic bundle）] 把日志与配置打包导出的排障材料；不要与「导出诊断包」混淆。
   \item[插件禁用表（plugin disable list）] 设置 \texttt{plugin\_status} 里手工禁用的插件名单，分模块级与类级两级，上限 512 条；只过滤扫描列表，不影响工程内已绑定的插件。
   \item[插件失败台账（plugin failure ledger）] 每次扫描更新的 \texttt{plugin-failures.json}，按类记录失败结果与崩溃次数；失败只记台账，不会自动禁用或拉黑插件。
+  \item[元数据（metadata）] 工程的描述性字段（作者、描述、标签、许可证、署名与创建/修改时间戳）；在「工程信息」对话框编辑作者/描述/标签，导出时默认不嵌入音频文件，见导出章元数据表。
+  \item[BEXT（bext）] 广播 WAV 的 Broadcast Extension 块；只有 MCP Pcm24 母带导出写，图形界面 WAV/BW64 与 MCP Float32 不写，响度字段为 UNKNOWN 哨兵。
+  \item[ID3] MP3 的元数据标签格式；夜半导出 MP3 不写 ID3（文件头的 gapless Info 头帧只是编码参数，不是 ID3）。
 \end{description}
