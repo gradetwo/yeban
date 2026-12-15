@@ -2305,7 +2305,7 @@
               "items": {
                 "type": "string"
               },
-              "description": "额外扫描目录（数组，逐项为路径字符串）；不给则只扫环境变量与平台标准路径；不存在的目录静默跳过，不报错"
+              "description": "额外扫描目录（数组，逐项为路径字符串），VST3 与 CLAP 两边都算；不给则只扫环境变量（`YEBAN_VST3_PATHS` 与 `YEBAN_CLAP_PATHS`）与平台标准根；不存在的目录逐条点名记 missing_roots、读不了的记 unreadable_roots，不静默跳过"
             },
             "dryRun": {
               "type": "boolean",

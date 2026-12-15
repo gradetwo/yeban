@@ -6781,7 +6781,7 @@ pub fn wire_module_actions_with_shared(
                                 report,
                                 effective_limiter,
                                 auto_limiter_engaged,
-                                preflight_true_peak_dbfs,
+                                preflight_true_peak_dbtp,
                             } = execution;
                             let landed = report.path.display().to_string();
                             let sfz_counts = sfz_export_counts(&report.sfz_decoded);
@@ -6846,7 +6846,7 @@ pub fn wire_module_actions_with_shared(
                                 ),
                                 format!(
                                     "preflight_peak_dbfs={}",
-                                    preflight_true_peak_dbfs.map_or_else(
+                                    preflight_true_peak_dbtp.map_or_else(
                                         || "null".to_owned(),
                                         |value| format!("{value:.6}")
                                     )
@@ -6909,7 +6909,7 @@ pub fn wire_module_actions_with_shared(
                             if auto_limiter_engaged {
                                 warnings.push(format!(
                                     "⚠ 预检真峰值 {} 超过 -0.1 dBTP，已自动启用母线限制器",
-                                    preflight_true_peak_dbfs.map_or_else(
+                                    preflight_true_peak_dbtp.map_or_else(
                                         || "未测出".to_owned(),
                                         |value| format!("{value:+.1} dBTP")
                                     )
@@ -6962,13 +6962,13 @@ pub fn wire_module_actions_with_shared(
                             let preflight_line = if auto_limiter_engaged {
                                 format!(
                                     "预检真峰值 {}（阈值 -0.1 dBTP）· 已自动启用限制器",
-                                    preflight_true_peak_dbfs.map_or_else(
+                                    preflight_true_peak_dbtp.map_or_else(
                                         || "未测出".to_owned(),
                                         |value| format!("{value:+.1} dBTP")
                                     )
                                 )
                             } else {
-                                let peak = preflight_true_peak_dbfs.map_or_else(
+                                let peak = preflight_true_peak_dbtp.map_or_else(
                                     || "未测出".to_owned(),
                                     |value| format!("{value:+.1} dBTP"),
                                 );

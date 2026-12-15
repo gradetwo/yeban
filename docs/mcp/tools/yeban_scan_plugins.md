@@ -3,7 +3,7 @@
 
 > 规范 ID：`MCP-TOOL-EXT-SCAN-PLUGINS` · 作用域：`app:admin` · 副作用：`read-only` · 分发类别：查询类 · 幂等：是 · dryRun：支持
 
-⛔ 已按 Wang 2026-11-24 裁决硬禁用（VST3 只接 GUI、MCP 不接）：调用一律返回 vst3GuiOnly，不扫描、不加载。原只读枚举语义：扫描 `YEBAN_VST3_PATHS` 与平台标准路径 + `paths` 额外目录，逐个打开枚举实例化探针，失败记原因不中断；扫描只证明能打开实例化通过验证激活，不证明真实工程里出声。
+⛔ 已按 Wang 2026-11-24 裁决硬禁用（VST3 只接 GUI、MCP 不接）：调用一律返回 vst3GuiOnly，不扫描、不加载；vst3GuiOnly 是终态拒绝，不是可修正的参数错误，改参数重试不会成功。原只读枚举语义：VST3 扫 `YEBAN_VST3_PATHS` 与平台 VST3 标准根、CLAP 扫 `YEBAN_CLAP_PATHS` 与平台 CLAP 标准根（各扫各根，`paths` 额外目录两边都算），逐个打开枚举实例化探针，失败记原因不中断；额外目录不存在或读不了逐条点名（missing_roots 与 unreadable_roots 分列），不静默跳过。GUI 插件禁用表（plugin_status，上限 512 条）参与扫描：模块级禁用条目整模块跳过不探针，类级禁用条目不产出该类行、改产合成禁用行；路径按分隔符与 Windows 大小写规范化比较。扫描只证明能打开实例化通过验证激活，不证明真实工程里出声。
 
 ## 参数
 
@@ -11,7 +11,7 @@
 | :--- | :--- | ---: | :--- | :--- |
 | `dryRun` | `boolean` | 否 | `false`（摘自说明） | 只读模拟：只校验参数/领域合法性，不改状态 |
 | `idempotencyKey` | `string` | 否 | 空串=未提供 | 幂等键：同键重放回首次缓存（`replayed:true`）；空串=未提供；作用域=工具名+键；约束：≤256 |
-| `paths` | `array` | 否 | —（说明未给） | 额外扫描目录（数组，逐项为路径字符串）；不给则只扫环境变量与平台标准路径；不存在的目录静默跳过，不报错 |
+| `paths` | `array` | 否 | —（说明未给） | 额外扫描目录（数组，逐项为路径字符串），VST3 与 CLAP 两边都算；不给则只扫环境变量（`YEBAN_VST3_PATHS` 与 `YEBAN_CLAP_PATHS`）与平台标准根；不存在的目录逐条点名记 missing_roots、读不了的记 unreadable_roots，不静默跳过 |
 
 ## 错误码
 
