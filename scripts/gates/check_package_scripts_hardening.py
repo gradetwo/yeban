@@ -10,11 +10,11 @@
      `dpkg-deb --build`、`DEBIAN/control` 对账、结构解包自验（含探针）与 `.sha256` 侧车生成，
      核对 SHA-256 哈希与格式；
   5. Windows `admin-install.ps1` 由脚本 `--dump-admin-install-ps1` 真实生成，并对含空格的 MSI 路径与 `TARGETDIR` 验证生成的 `ArgumentList` 显式带双引号包裹；
-  6. 两份 .wxs（v4/v3）的 Icon 定义与引用配对，按引用方分别核对：ProgId 的 `Icon=`
-     只能引用 `<Icon>` 元素 Id，Shortcut 的 `Icon=` 只能引用 `<File>` 元素 Id，
-     任一写反都会在 light 阶段报 LGHT0094（2026-12-15 nightly run 49492438646 与
-     49508468067 两轮实证，ef9780095 定版）；且打包脚本必须把 IconFile 传给两条
-     工具链、图标文件在仓。
+  6. 两份 .wxs（v4/v3）的 Icon 定义与引用配对，按引用方分别核对（与直觉相反）：
+     ProgId 的 `Icon=` 只能引用 `<File>` 元素 Id，Shortcut 的 `Icon=` 只能引用
+     `<Icon>` 元素 Id，任一写反都会在 light 阶段报 LGHT0094（2026-12-15 nightly
+     run 49492438646、49508468067 与 49547762552 三轮实证，第三轮 light 双报
+     定版）；且打包脚本必须把 IconFile 传给两条工具链、图标文件在仓。
 """
 from __future__ import annotations
 
@@ -207,14 +207,14 @@ def main() -> int:
         progid_refs = icon_refs("ProgId")
         shortcut_refs = icon_refs("Shortcut")
         check(
-            bool(progid_refs) and progid_refs <= icon_defs,
-            f"{wxs_name} ProgId/@Icon 引用 {sorted(progid_refs)} 无对应 <Icon> 定义 "
-            f"{sorted(icon_defs)}（引用 File Id 会在 light 报 LGHT0094）",
+            bool(progid_refs) and progid_refs <= file_defs,
+            f"{wxs_name} ProgId/@Icon 引用 {sorted(progid_refs)} 无对应 <File> 定义 "
+            f"{sorted(file_defs)}（引用 Icon Id 会在 light 报 LGHT0094）",
         )
         check(
-            bool(shortcut_refs) and shortcut_refs <= file_defs,
-            f"{wxs_name} Shortcut/@Icon 引用 {sorted(shortcut_refs)} 无对应 <File> 定义 "
-            f"{sorted(file_defs)}（引用 Icon Id 会在 light 报 LGHT0094）",
+            bool(shortcut_refs) and shortcut_refs <= icon_defs,
+            f"{wxs_name} Shortcut/@Icon 引用 {sorted(shortcut_refs)} 无对应 <Icon> 定义 "
+            f"{sorted(icon_defs)}（引用 File Id 会在 light 报 LGHT0094）",
         )
         check(
             "$(var.IconFile)" in text,

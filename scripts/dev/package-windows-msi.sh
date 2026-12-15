@@ -240,11 +240,13 @@ if left.read_bytes() != right.read_bytes():
 PY
 }
 
-# Icon 引用配对自检。两种引用不可混 (2026-12-15 nightly 两轮实证):
-# ProgId/@Icon 引用 <Icon> 元素 Id (run 49492438646 误写 File Id, light 报
-# LGHT0094 'Icon:fil.YebanApp'); Shortcut/@Icon 引用 <File> Id (run
-# 49508468067 误写 Icon Id, light 报 LGHT0094 'File:ico.YebanApp')。
-# 编译前按引用方分别机械核对, 写反在此响亮失败, 不等 light。
+# Icon 引用配对自检。两种引用不可混, 且与直觉相反 (2026-12-15 nightly
+# 三轮实证): ProgId/@Icon 引用 <File> 元素 Id, Shortcut/@Icon 引用 <Icon>
+# 元素 Id。run 49492438646 两处同写 fil.YebanApp, light 报 'Icon:fil.YebanApp'
+# (Shortcut 处); run 49508468067 两处同写 ico.YebanApp, light 报
+# 'File:ico.YebanApp' (ProgId 处); run 49547762552 按反语义各写一处,
+# light 双报, 语义由此定版。编译前按引用方分别机械核对, 写反在此响亮失败,
+# 不等 light。
 assert_wxs_icon_pairing() {
   python3 - "$1" <<'PYEOF'
 import pathlib, re, sys
@@ -268,14 +270,14 @@ if not progid_refs:
     problems.append("未找到 ProgId/@Icon 引用")
 if not shortcut_refs:
     problems.append("未找到 Shortcut/@Icon 引用")
-if progid_refs - icon_defs:
+if progid_refs - file_defs:
     problems.append(
-        f"ProgId/@Icon 须引用 <Icon> Id, 悬空: {sorted(progid_refs - icon_defs)}"
-        f" (已定义 <Icon>: {sorted(icon_defs)})")
-if shortcut_refs - file_defs:
-    problems.append(
-        f"Shortcut/@Icon 须引用 <File> Id, 悬空: {sorted(shortcut_refs - file_defs)}"
+        f"ProgId/@Icon 须引用 <File> Id, 悬空: {sorted(progid_refs - file_defs)}"
         f" (已定义 <File>: {sorted(file_defs)})")
+if shortcut_refs - icon_defs:
+    problems.append(
+        f"Shortcut/@Icon 须引用 <Icon> Id, 悬空: {sorted(shortcut_refs - icon_defs)}"
+        f" (已定义 <Icon>: {sorted(icon_defs)})")
 if problems:
     for problem in problems:
         print(f"[pkg-msi][fail] .wxs {problem}", file=sys.stderr)

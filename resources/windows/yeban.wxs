@@ -44,12 +44,14 @@
           <File Id="fil.License" Source="$(var.SourceDir)\LICENSE" />
           <!-- T-FIX-2019347：注册 .yeban 文件关联（双击用夜半打开）。全部用 WiX 原生
                ProgId/Extension/Verb：卸载随组件清理，不手写散 registry 值；
-               两种 Icon 引用不可混：ProgId/@Icon 引用 <Icon> 元素 Id
-               （ico.YebanApp，DefaultIcon 进 Icon 表）；Shortcut/@Icon 引用
-               <File> Id（fil.YebanApp，图标取自目标文件资源）。任一写反都会在
+               两种 Icon 引用不可混（与直觉相反）：ProgId/@Icon 引用 <File>
+               元素 Id（fil.YebanApp，DefaultIcon 指向 exe 资源）；Shortcut/@Icon
+               引用 <Icon> 元素 Id（ico.YebanApp，进 Icon 表）。任一写反都会在
                light 阶段报 LGHT0094 未解析符号（2026-12-15 nightly run
-               49492438646 与 49508468067 两轮实证）。 -->
-          <ProgId Id="Yeban.Project" Description="Yeban Project" Icon="ico.YebanApp" IconIndex="0">
+               49492438646、49508468067 与 49547762552 三轮实证：前两轮各错一处，
+               第三轮两处同错、light 双报 'File:ico.YebanApp' 与
+               'Icon:fil.YebanApp'，语义由此定版）。 -->
+          <ProgId Id="Yeban.Project" Description="Yeban Project" Icon="fil.YebanApp" IconIndex="0">
             <Extension Id="yeban" Advertise="no">
               <Verb Id="open" TargetFile="fil.YebanApp" Argument="&quot;%1&quot;" />
             </Extension>
@@ -104,7 +106,7 @@
         <Component Id="cmp.StartMenuShortcut" Guid="{42FA4724-7992-4ED4-B14A-244220AE7C3B}">
           <Shortcut Id="sct.Yeban" Name="Yeban" Description="Yeban - AI-native DAW"
                     Target="[INSTALLFOLDER]yeban-app.exe" WorkingDirectory="INSTALLFOLDER"
-                    Icon="fil.YebanApp" IconIndex="0" />
+                    Icon="ico.YebanApp" IconIndex="0" />
           <RemoveFolder Id="rmf.ProgramsYeban" On="uninstall" />
           <!-- 快捷方式组件落在 ProgramMenuFolder（用户级目录），ICE38/43/57 要求
                KeyPath 为 HKCU 值；改 HKLM 会让 light 校验失败（2026-12-14 nightly 实证）。 -->
