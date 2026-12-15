@@ -3954,6 +3954,12 @@ impl SfzBudgetOverrun {
 }
 
 /// 从已解析的 [`Instrument`] 里挑出**每条总线跑什么**（`ADR-0077` D1/D3 的静态半边）。
+///
+/// 判据锚点（ADR-0077）：同总线多条声明取 `dsp_order` 最小者（SFX-13），
+/// 同序取先出现者且 `offset()` 可读（A09）；原 SFX-4「按 dsp_order 串链」
+/// 已废弃——每条总线只接一台器件、排序不可观测（ADR §7.4.4），由 SFX-13 取代。
+/// 旋钮初值走 `<control> set_ccN` 归一（SFX-22），显式 `paramN` 优先；
+/// 未配旋钮的槽保持 `None` ⇒ 器件固定缺省、与无旋钮输出逐位一致（SFX-25）。
 fn extract_bus_effects(parsed: &Instrument<'_>) -> [Option<BusEffect>; BUS_COUNT] {
     let mut buses: [Option<BusEffect>; BUS_COUNT] = [None; BUS_COUNT];
     for effect in parsed.effects() {
@@ -6318,6 +6324,8 @@ impl SfzVoicePool {
     }
 
     /// ⭐ 控制线程**预热**总线（构造 `Vec` 与 `Reverb`；⛔ 不在音频回调里发生）。
+    /// 判据 SFX-9（ADR-0077）：渲染之前总线已建好，稳态渲染零重建
+    /// （`bus_builds` 不增长）。
     pub fn warm_buses(&mut self, plan: &PreparedSfz, frames: usize) {
         if !plan.has_effect_buses() {
             return;
@@ -8479,6 +8487,8 @@ impl BusBank {
     }
 
     /// 运行期按 CC **热改**三旋钮（⛔ 不重建总线、⛔ 不碰缓冲）。
+    /// 判据 A01（ADR-0077 §7.4.9）：运行期推 CC 尾巴可听地变、零重建；
+    /// 读数钳到 127（A05：CC=255 ⇒ 归一 1.0，输出全有限）。
     fn tune(&mut self, cc: Option<&dyn Fn(u8) -> u8>) {
         let cc = some_or_return!(cc);
         for index in 0..BUS_COUNT {
@@ -8522,6 +8532,8 @@ impl BusBank {
     }
 
     /// 给一个声部造发送目标；全 0 ⇒ `None`（逐位不变）。
+    /// 判据 S-bus-0 / SFX-1（ADR-0077 D5/D7）：`sends` 全 0 时不进总线
+    /// 拷贝，输出与无 `<effect>` 逐样本 `to_bits` 全等。
     fn send_for<'b>(&'b mut self, sends: [f32; 4], len: usize) -> Option<BusSend<'b>> {
         self.send_for_scaled(sends, len, 1.0)
     }
@@ -8551,6 +8563,7 @@ impl BusBank {
     }
 
     /// 块末：按 `dsp_order` 升序跑器件，湿声加回 `out`（离线/实时共用这一份）。
+    /// 判据 SFX-2（ADR-0077）：`send=100` 的脉冲在 note 结束后仍有湿声拖尾。
     fn apply(&mut self, out: &mut [f32]) {
         let len = out.len().min(self.frames);
         let mut ordered: [usize; BUS_COUNT] = std::array::from_fn(|index| index);
@@ -8567,7 +8580,7 @@ impl BusBank {
         }
     }
 
-    /// 立体声腿的落点（`ADR-0077` D6 的修订）：把 **同一份**单声道湿声
+    /// 立体声腿的落点（`ADR-0077` D6 的修订，判据 SFX-8）：把 **同一份**单声道湿声
     fn apply_stereo(&mut self, left: &mut [f32], right: &mut [f32]) {
         let len = left.len().min(right.len()).min(self.frames);
         let mut ordered: [usize; BUS_COUNT] = std::array::from_fn(|index| index);

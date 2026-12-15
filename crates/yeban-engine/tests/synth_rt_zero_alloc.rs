@@ -1995,6 +1995,8 @@ fn judgement_body() -> ExitCode {
         core::mem::size_of::<yeban_engine::insert::ConvolutionReverb>(),
         core::mem::size_of::<EngineRuntime>(),
     );
+    // 判据 SFX-5（ADR-0077 D7）：EngineRuntime 内联尺寸有界；原钉
+    // 196608 B 已由 §7.4.3 实测改钉 204800 B（200 * 1024）。
     if core::mem::size_of::<EngineRuntime>() >= 200 * 1024 {
         failures.push(format!(
             "EngineRuntime 的值尺寸是 {} 字节（门槛 204 800）—— 器件池必须留在堆上（Box）",

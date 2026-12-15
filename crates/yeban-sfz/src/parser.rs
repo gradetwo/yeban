@@ -1545,6 +1545,10 @@ impl<'a> Parser<'a> {
     }
 
     /// 结束当前 `<effect>`：归约成 [`Effect`] 并压栈。
+    /// 判据 SFX-3 / SFX-11（ADR-0077）：不支持的 `type`（现支持集为
+    /// reverb/chorus/delay，SFX-3 原例 chorus 已落地）旁路并响亮告警
+    /// `EffectNotProcessed`，⛔ 静默；告警用原始 `bus=` 文本（`bus_raw`），
+    /// 不把 `fx5` 之类未认识值静默改写成 `main`。
     fn finalize_effect(&mut self) -> Result<(), SfzError> {
         if self.scope != Scope::Effect {
             return Ok(());
@@ -2173,6 +2177,8 @@ impl<'a> Parser<'a> {
                 }
             }
         }
+        // 判据 SFX-12（ADR-0077 D11）：写了发送量但没有那条总线 ⇒
+        // 按总线号去重响亮告警，行号取首次引用它的 region。
         for (line, bus) in orphans {
             self.warn(Warning::EffectSendWithoutBus { line, bus });
         }

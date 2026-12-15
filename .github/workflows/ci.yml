@@ -232,6 +232,9 @@ jobs:
           # ch09 快捷键叙述（T-FIX-2019497）：A/B 盲听方向性两句、IME 白名单一整段、
           # 三个开关标签双向；九语正文与 cli.rs/slint 任一掉队即红。
           python3 scripts/gates/check_ch09_shortcut_wording.py
+          # ADR-0077 判据 ID 锚点（T-FIX-2019678）：ADR 表里每个判据 ID 必须在
+          # crates/ 源码里至少出现一次；只活在 ADR 表里即红。
+          python3 scripts/gates/check_adr_criterion_ids.py
 
       - name: light 档九条门禁与 CI 覆盖元判据
         run: |
