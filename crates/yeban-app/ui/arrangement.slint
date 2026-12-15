@@ -90,6 +90,10 @@ export component ArrangementViewport inherits Rectangle {
     callback cycle-range-cancel();
     in-out property <bool> show-chord-track: false; // 默认收缩折叠和弦轨，给予主工作区更充裕的高度空间
     in-out property <length> headers-width: 216px; // 支持拖拽调整大小 [min: 170px, max: 300px]
+    /// T-FIX-2019635：分隔条拖拽锚点。pointer down 时记下起始宽度，moved 只做
+    /// 「起始宽度 ± 本次指针位移」，不再把累计增量反复叠到当前值上（旧写法会在
+    /// 触控板连发 moved 时直接撞到 320px 钳位端）。六处分隔条共用这一个锚点。
+    private property <length> headers-split-start-width: 216px;
     in-out property <[length]> track-ys: [];
     in-out property <[length]> track-heights: [];
     in-out property <length> sheet-height: 0px;
@@ -742,9 +746,14 @@ export component ArrangementViewport inherits Rectangle {
                     }
                     split-header-top-left := TouchArea {
                         mouse-cursor: MouseCursor.col-resize;
+                        pointer-event(event) => {
+                            if event.kind == PointerEventKind.down {
+                                root.headers-split-start-width = root.headers-width;
+                            }
+                        }
                         moved => {
                             let delta = self.mouse-x - self.pressed-x;
-                            root.headers-width = Math.min(320px, Math.max(180px, root.headers-width + delta));
+                            root.headers-width = Math.min(320px, Math.max(180px, root.headers-split-start-width + delta));
                         }
                         double-clicked => {
                             root.headers-width = 240px;
@@ -1426,9 +1435,14 @@ export component ArrangementViewport inherits Rectangle {
                     }
                     split-header-top-right := TouchArea {
                         mouse-cursor: MouseCursor.col-resize;
+                        pointer-event(event) => {
+                            if event.kind == PointerEventKind.down {
+                                root.headers-split-start-width = root.headers-width;
+                            }
+                        }
                         moved => {
                             let delta = self.mouse-x - self.pressed-x;
-                            root.headers-width = Math.min(320px, Math.max(180px, root.headers-width - delta));
+                            root.headers-width = Math.min(320px, Math.max(180px, root.headers-split-start-width - delta));
                         }
                         double-clicked => {
                             root.headers-width = 240px;
@@ -2164,9 +2178,14 @@ export component ArrangementViewport inherits Rectangle {
                             }
                             split-header-left := TouchArea {
                                 mouse-cursor: MouseCursor.col-resize;
+                                pointer-event(event) => {
+                                    if event.kind == PointerEventKind.down {
+                                        root.headers-split-start-width = root.headers-width;
+                                    }
+                                }
                                 moved => {
                                     let delta = self.mouse-x - self.pressed-x;
-                                    root.headers-width = Math.min(320px, Math.max(180px, root.headers-width + delta));
+                                    root.headers-width = Math.min(320px, Math.max(180px, root.headers-split-start-width + delta));
                                 }
                                 double-clicked => {
                                     root.headers-width = 240px;
@@ -3106,9 +3125,14 @@ export component ArrangementViewport inherits Rectangle {
                             }
                             split-header-right := TouchArea {
                                 mouse-cursor: MouseCursor.col-resize;
+                                pointer-event(event) => {
+                                    if event.kind == PointerEventKind.down {
+                                        root.headers-split-start-width = root.headers-width;
+                                    }
+                                }
                                 moved => {
                                     let delta = self.mouse-x - self.pressed-x;
-                                    root.headers-width = Math.min(320px, Math.max(180px, root.headers-width - delta));
+                                    root.headers-width = Math.min(320px, Math.max(180px, root.headers-split-start-width - delta));
                                 }
                                 double-clicked => {
                                     root.headers-width = 240px;
@@ -3685,9 +3709,14 @@ export component ArrangementViewport inherits Rectangle {
                             }
                             split-header-btm-left := TouchArea {
                                 mouse-cursor: MouseCursor.col-resize;
+                                pointer-event(event) => {
+                                    if event.kind == PointerEventKind.down {
+                                        root.headers-split-start-width = root.headers-width;
+                                    }
+                                }
                                 moved => {
                                     let delta = self.mouse-x - self.pressed-x;
-                                    root.headers-width = Math.min(320px, Math.max(180px, root.headers-width + delta));
+                                    root.headers-width = Math.min(320px, Math.max(180px, root.headers-split-start-width + delta));
                                 }
                                 double-clicked => {
                                     root.headers-width = 240px;
@@ -3744,9 +3773,14 @@ export component ArrangementViewport inherits Rectangle {
                             }
                             split-header-btm-right := TouchArea {
                                 mouse-cursor: MouseCursor.col-resize;
+                                pointer-event(event) => {
+                                    if event.kind == PointerEventKind.down {
+                                        root.headers-split-start-width = root.headers-width;
+                                    }
+                                }
                                 moved => {
                                     let delta = self.mouse-x - self.pressed-x;
-                                    root.headers-width = Math.min(320px, Math.max(180px, root.headers-width - delta));
+                                    root.headers-width = Math.min(320px, Math.max(180px, root.headers-split-start-width - delta));
                                 }
                                 double-clicked => {
                                     root.headers-width = 240px;
