@@ -2617,7 +2617,7 @@ fn analyze_impl(
             &series.lufs_short,
         ));
         anomalies.extend(detect_stereo_phase_and_dc(
-            &audio_in, &tempo, total_bars, bpb_f,
+            audio_in, &tempo, total_bars, bpb_f,
         ));
     }
     let repetition = analyze_repetition(&series);

@@ -63,6 +63,8 @@ libm = { version = "0.2.16" }
 # 版本对齐 Cargo.lock 在树的 0.2.190；根清单登记、本 crate 经 workspace 继承（T-FIX-222，G08）。
 # 另由 yeban-mcp 在 Linux 目标上消费（取 `libc::O_NOFOLLOW`，T-FIX-369）。
 libc = { version = "0.2.190" }
+# Windows exe 资源节嵌入（yeban-app build-dependencies，T-FIX-2019576；G08 经 workspace 继承）。
+winres = { version = "0.1" }
 
 # T-FIX-2005300: OS native keychain backends (closes notes N1). `keyring-core` is the
 # cross-platform abstraction; each platform store only compiles on its own target
