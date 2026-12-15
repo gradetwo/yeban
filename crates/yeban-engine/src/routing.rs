@@ -626,4 +626,79 @@ mod tests {
         assert_eq!(plan.parallel_waves()[1], vec![3]);
         assert_eq!(plan.max_wave_width(), 3);
     }
+
+    /// ⭐ 手册 ch07「实时与导出对没有输出的处理不同」判据（T-FIX-2019731 U1）：
+    /// 没有音频出边的节点在实时计划里补一条直连 master 的默认路由（增益 1.0、
+    /// 无边身份）；只有发送边的轨已有音频出边，不触发默认路由；只有侧链边的
+    /// 轨同样触发（侧链不搬运音频）。
+    #[test]
+    fn implicit_master_route_only_without_audio_outgoing_edge() {
+        let master = EntityId::new();
+        let unrouted = EntityId::new();
+        let send_only = EntityId::new();
+        let sidechain_only = EntityId::new();
+        let aux = EntityId::new();
+
+        let mut graph = RoutingGraph {
+            nodes: vec![unrouted, send_only, sidechain_only, aux, master],
+            ..Default::default()
+        };
+        let send_edge = EntityId::new();
+        graph.edges.insert(
+            send_edge,
+            RoutingEdge {
+                id: send_edge,
+                source_node: send_only,
+                destination_node: aux,
+                kind: RoutingKind::SendToAux,
+                gain_db: None,
+                source_lane: None,
+                dest_lane: None,
+            },
+        );
+        let key_edge = EntityId::new();
+        graph.edges.insert(
+            key_edge,
+            RoutingEdge {
+                id: key_edge,
+                source_node: sidechain_only,
+                destination_node: aux,
+                kind: RoutingKind::Sidechain,
+                gain_db: None,
+                source_lane: None,
+                dest_lane: None,
+            },
+        );
+
+        let mut tracks = BTreeMap::new();
+        for id in [unrouted, send_only, sidechain_only, aux] {
+            let tr = TrackV3 {
+                id,
+                ..Default::default()
+            };
+            tracks.insert(id, TrackParams::from_track(&tr, 0));
+        }
+        let plan = RoutingPlan::compile(
+            &graph,
+            master,
+            &tracks,
+            &[unrouted, send_only, sidechain_only, aux, master],
+        );
+
+        let implicit = plan.routes(&unrouted);
+        assert_eq!(implicit.len(), 1, "无出边 ⇒ 一条默认直连 master");
+        assert_eq!(implicit[0].destination(), master);
+        assert_eq!(implicit[0].gain(), 1.0);
+        assert_eq!(implicit[0].edge(), None, "默认路由没有边身份");
+
+        let send_routes = plan.routes(&send_only);
+        assert_eq!(send_routes.len(), 1, "只有发送边 ⇒ 不补默认路由");
+        assert_eq!(send_routes[0].destination(), aux);
+        assert_eq!(send_routes[0].edge(), Some(send_edge));
+
+        let key_routes = plan.routes(&sidechain_only);
+        assert_eq!(key_routes.len(), 1, "只有侧链边 ⇒ 仍补默认直连 master");
+        assert_eq!(key_routes[0].destination(), master);
+        assert_eq!(key_routes[0].edge(), None);
+    }
 }

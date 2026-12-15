@@ -2454,15 +2454,15 @@ pub(super) fn publish_recovery_paths(ui: &MainWindow, paths: &[std::path::PathBu
 
 /// 扫描 `project_path` 所在目录并按结果更新恢复面板（草稿清单 / 告警 / 提示语）。
 pub(super) const RECOVERY_NOTICE_AVAILABLE_IN: [&str; 9] = [
-    "发现旧版恢复副本（20 s 旁挂，当前版本不再写出）: {1}，可从本面板恢复",
-    "Legacy recovery copy found (20 s sidecar, no longer written by this version): {1}; it can be recovered from this panel.",
-    "Copie de récupération héritée détectée (sidecar 20 s, plus écrite par cette version) : {1} ; récupérable depuis ce panneau.",
-    "Copia de recuperación heredada detectada (sidecar de 20 s, esta versión ya no la escribe): {1}; se puede recuperar desde este panel.",
-    "Cópia de recuperação herdada detectada (sidecar de 20 s, esta versão não a escreve mais): {1}; pode ser recuperada neste painel.",
-    "旧版の復元コピーを検出（20 秒サイドカー、現行版は書き出しません）：{1} · このパネルから復元できます。",
-    "이전 버전 복구 사본을 찾았습니다(20초 사이드카, 현재 버전은 쓰지 않음): {1} · 이 패널에서 복구할 수 있습니다.",
-    "Найдена копия восстановления прежней версии (сайдкар 20 с, текущая версия его не пишет): {1}; восстановление доступно из этой панели.",
-    "Altbestand-Wiederherstellungskopie gefunden (20-s-Sidecar, von dieser Version nicht mehr geschrieben): {1}; über dieses Panel wiederherstellbar.",
+    "发现旧版恢复副本（旧版旁挂文件，当前版本不再写出）: {1}，可从本面板恢复",
+    "Legacy recovery copy found (legacy sidecar, no longer written by this version): {1}; it can be recovered from this panel.",
+    "Copie de récupération héritée détectée (sidecar hérité, plus écrite par cette version) : {1} ; récupérable depuis ce panneau.",
+    "Copia de recuperación heredada detectada (sidecar heredado, esta versión ya no lo escribe): {1}; se puede recuperar desde este panel.",
+    "Cópia de recuperação herdada detectada (sidecar herdado, esta versão não o escreve mais): {1}; pode ser recuperada neste painel.",
+    "旧版の復元コピーを検出（旧版サイドカー、現行版は書き出しません）：{1} · このパネルから復元できます。",
+    "이전 버전 복구 사본을 찾았습니다(이전 버전 사이드카, 현재 버전은 쓰지 않음): {1} · 이 패널에서 복구할 수 있습니다.",
+    "Найдена копия восстановления прежней версии (сайдкар прежней версии, текущая версия его не пишет): {1}; восстановление доступно из этой панели.",
+    "Altbestand-Wiederherstellungskopie gefunden (Altbestand-Sidecar, von dieser Version nicht mehr geschrieben): {1}; über dieses Panel wiederherstellbar.",
 ];
 /// 见 [`RECOVERY_NOTICE_AVAILABLE_IN`]。
 pub(super) const RECOVERY_NOTICE_INVALID_IN: [&str; 9] = [

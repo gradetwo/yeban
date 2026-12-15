@@ -411,9 +411,10 @@ EQ 的频率范围：低 20…1000 Hz（缺省 200）、中 200…8000 Hz（缺�
   \item \textbf{多路输出会累加}：给同一轨再加一条输出边不会移除旧边，引擎对所有边求和；输出边增益可经 Op/MCP 改，界面只能改发送增益。
   \item \textbf{通道条只显示一个目的}：\texttt{bus\_name} 取边表序里第一个非 Master 目的地的轨名（\texttt{build\_track\_bus\_name\_index}），其余目的地不在通道条上显示。
   \item \textbf{侧链可以逐件接}：侧链边带 \texttt{source\_lane} 与 \texttt{dest\_lane}，可以把鼓组里的一件当键源，不必整轨。
-  \item \textbf{界面的连线限制只是界面}：固定一级辅助、总线不能再接总线、重复边被拒，都是界面规划器的规则；模型 Op、MCP 与工程导入可以建 Aux$\to$Aux、轨$\to$轨与重复边，引擎照样搬运并求和。
+  \item \textbf{界面的连线限制只是界面}：固定一级辅助、总线不能再接总线、重复边被拒，都是界面规划器的规则；模型 Op、MCP 与工程导入可以建 Aux$\to$Aux、轨$\to$轨与重复边，引擎照样搬运并求和——但按边类型限定：Aux$\to$Aux 只能用非发送类边（如 \texttt{TrackToBus}）建，发送边有模型级源限制，见下条。
   \item \textbf{主总线不能当侧链目的}：界面不可点，模型也响亮拒绝（\texttt{SidechainDestinationIsMaster}），MCP 同样建不出来。
-  \item \textbf{实时与导出对「没有输出」的处理不同}：断开唯一输出后，实时仍隐式直连主总线出声；离线导出会把该轨剔除并在结果里报 \texttt{unrouted\_tracks}。只有发送边的轨不触发隐式路由。
+  \item \textbf{发送的源不能是总线}：\texttt{SendToAux} 的源不能是辅助返回（\texttt{AuxReturn}）或主总线（\texttt{Master}），模型响亮拒绝（\texttt{SendSourceIsBus}），MCP 同样建不出来；Aux$\to$Aux 只能用非发送类边（如 \texttt{TrackToBus}）建，引擎照样求和。
+  \item \textbf{实时与导出对「没有输出」的处理不同}：断开唯一输出后，实时仍隐式直连主总线出声；离线导出会把该轨剔除并在结果里报 \texttt{unrouted\_tracks}。只有发送边的轨不触发隐式路由。实现位置：\texttt{crates/yeban-engine/src/routing.rs} 的 \texttt{RoutingPlan::compile}——没有音频出边的节点在编译期补一条直连主总线的默认路由，发送边算音频出边，故不触发。
   \item \textbf{默认发送目的地按身份序}：新发送接到身份序（\texttt{BTreeMap}）第一条 \texttt{AuxReturn}，不是创建序，也不是显示序。
 \end{itemize}
 

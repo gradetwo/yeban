@@ -84,27 +84,6 @@ pub fn detect(target: &Path) -> RecoveryState {
     RecoveryState::Available { sidecar }
 }
 
-/// 启动时可读的恢复提示；没有旁挂文件时返回 `None`。
-#[must_use]
-pub fn startup_notice(target: &Path) -> Option<String> {
-    match detect(target) {
-        RecoveryState::None => None,
-        RecoveryState::Available { sidecar } => Some(format!(
-            "检测到未保存的恢复副本：{} · 恢复入口：运行 `yeban-app --open {}` 打开它，再另存为原文件；当前启动加载的仍是原文件，未被覆盖。",
-            sidecar.display(),
-            sidecar.display()
-        )),
-        RecoveryState::Invalid { sidecar, reason } => Some(format!(
-            "检测到恢复文件但无法读取：{}（{reason}） · 已保留现场，未自动删除；请手工检查或删除它。",
-            sidecar.display()
-        )),
-        RecoveryState::Stale { sidecar, reason } => Some(format!(
-            "检测到已过期的恢复副本但清理失败：{}（{reason}） · 主文件更新，不会用它恢复；请手动删除它或检查目录权限。",
-            sidecar.display()
-        )),
-    }
-}
-
 /// 删除旧版旁挂文件（正常保存/正常退出；T-FIX-2003155 之后只清旧版残留）。
 pub fn discard(target: &Path) -> Result<(), String> {
     let sidecar = sidecar_path(target);
