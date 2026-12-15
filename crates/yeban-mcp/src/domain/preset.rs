@@ -13,8 +13,8 @@ use yeban_model::preset::{
     slug_for_sfz_path, strip_param_pairs, user_preset_library_dir, validate_preset_id,
 };
 use yeban_model::{
-    AutomationTarget, DeviceDefinition, DeviceKind, EntityId, LaneChainDef, MacroMapping, Op,
-    ParameterValue, RoutingKind, TrackPresetState, TrackV3, YebanProjectV1,
+    AutomationTarget, DeviceDefinition, DeviceKind, EntityId, LaneChainDef, MacroMapping,
+    MacroParameter, Op, ParameterValue, RoutingKind, TrackPresetState, TrackV3, YebanProjectV1,
 };
 
 use super::error::{Fault, from_model};
@@ -1924,18 +1924,26 @@ pub fn build_apply_ops(
         applied.push("sends".to_owned());
     }
     if categories.contains(&"macros") {
-        for (index, macro_parameter) in preset.macros.iter().enumerate() {
-            if index < track.macros.len() {
-                ops.push(Op::SetMacro {
-                    track_id: *track_id,
-                    macro_index: index,
-                    old_val: track.macros[index].value,
-                    new_val: macro_parameter.value,
-                });
+        let mut final_device_count = track.devices.len();
+        for op in &ops {
+            match op {
+                Op::InsertDevice { track_id: tid, .. } if tid == track_id => {
+                    final_device_count += 1
+                }
+                Op::RemoveDevice { track_id: tid, .. } if tid == track_id => {
+                    final_device_count = final_device_count.saturating_sub(1);
+                }
+                _ => {}
+            }
+        }
+        let new_macros: Vec<MacroParameter> = preset
+            .macros
+            .iter()
+            .map(|macro_parameter| {
                 let rebound: Vec<MacroMapping> = macro_parameter
                     .mappings
                     .iter()
-                    .map(|mapping| {
+                    .filter_map(|mapping| {
                         let target = match mapping.target {
                             AutomationTarget::TrackVolume { .. } => AutomationTarget::TrackVolume {
                                 track_id: *track_id,
@@ -1963,6 +1971,9 @@ pub fn build_apply_ops(
                                 } else {
                                     slot_index + kept_user_devices
                                 };
+                                if shifted_slot >= final_device_count {
+                                    return None;
+                                }
                                 AutomationTarget::DeviceParam {
                                     track_id: *track_id,
                                     slot_index: shifted_slot,
@@ -1985,24 +1996,27 @@ pub fn build_apply_ops(
                                 channel,
                             },
                         };
-                        MacroMapping {
+                        Some(MacroMapping {
                             target,
                             depth: mapping.depth,
-                        }
+                        })
                     })
                     .collect();
-                if rebound != track.macros[index].mappings {
-                    ops.push(Op::SetMacroMappings {
-                        track_id: *track_id,
-                        macro_index: index,
-                        old_mappings: track.macros[index].mappings.clone(),
-                        new_mappings: rebound,
-                    });
+                MacroParameter {
+                    name: macro_parameter.name.clone(),
+                    value: macro_parameter.value,
+                    mappings: rebound,
                 }
-            } else {
-                macros_skipped += 1;
-            }
+            })
+            .collect();
+        if !new_macros.is_empty() && new_macros != track.macros {
+            ops.push(Op::SetTrackMacros {
+                track_id: *track_id,
+                old_macros: track.macros.clone(),
+                new_macros,
+            });
         }
+        let _ = &mut macros_skipped;
         applied.push("macros".to_owned());
     }
     if categories.contains(&"mix") {
@@ -2227,18 +2241,14 @@ pub fn build_bypass_ops(
         &mut ops,
         &mut sends_skipped,
     );
-    for (index, macro_parameter) in previous.macros.iter().enumerate() {
-        if index < track.macros.len() {
-            ops.push(Op::SetMacro {
-                track_id: *track_id,
-                macro_index: index,
-                old_val: track.macros[index].value,
-                new_val: macro_parameter.value,
-            });
-        } else {
-            macros_skipped += 1;
-        }
+    if previous.macros != track.macros {
+        ops.push(Op::SetTrackMacros {
+            track_id: *track_id,
+            old_macros: track.macros.clone(),
+            new_macros: previous.macros.clone(),
+        });
     }
+    let _ = &mut macros_skipped;
     if let Some(mix) = previous.mix {
         if let Some(fader_db) = mix.fader_db
             && fader_db != track.volume_db
@@ -3272,5 +3282,120 @@ mod tests {
             err.is_err(),
             "AuxReturn must reject internal instrument preset"
         );
+    }
+
+    #[test]
+    fn apply_preset_rebinds_macro_mappings_and_shifts_slot_index() {
+        let track_id = EntityId::new();
+        // Keep one user-authored FX device so preset FX devices land after it.
+        let user_fx = hand_device("User EQ", &[("gain_db", 1.5)]);
+        let mut project = project_with(track_id, vec![user_fx]);
+
+        let pad = factory_preset("sys:yeban-synth:warm-analog-pad").expect("factory pad");
+        let plan = build_apply_ops(&project, &track_id, &pad, &PRESET_CATEGORIES).unwrap();
+        assert!(
+            plan.ops
+                .iter()
+                .any(|op| matches!(op, Op::SetTrackMacros { .. })),
+            "applying a factory preset with macro mappings must emit Op::SetTrackMacros"
+        );
+        apply_all(&mut project, &plan.ops);
+
+        let track = project.track(&track_id).unwrap();
+        let all_mappings: Vec<_> = track
+            .macros
+            .iter()
+            .flat_map(|mc| mc.mappings.iter())
+            .collect();
+        assert!(
+            !all_mappings.is_empty(),
+            "track.macros mappings should be populated after apply"
+        );
+        for m in &all_mappings {
+            if let yeban_model::AutomationTarget::DeviceParam {
+                track_id: tid,
+                slot_index,
+                ..
+            } = &m.target
+            {
+                assert_eq!(*tid, track_id, "macro target track_id must be rebound");
+                assert!(
+                    *slot_index < track.devices.len(),
+                    "rebound slot_index {slot_index} must point inside devices (len={})",
+                    track.devices.len()
+                );
+            }
+        }
+        // Instrument sits at slot 0; user FX sits at slot 1; preset channel strip sits at slot 2.
+        assert_eq!(track.devices[0].kind, DeviceKind::InternalInstrument);
+        assert_eq!(track.devices[1].name, "User EQ");
+        assert!(track.devices[2].name.starts_with(PRESET_DEVICE_PREFIX));
+        // Any macro mapping targeting a non-instrument device must have been shifted by +1 (kept_user_devices).
+        let has_fx_macro = all_mappings.iter().any(|m| {
+            matches!(
+                m.target,
+                yeban_model::AutomationTarget::DeviceParam { slot_index, .. } if slot_index >= 2
+            )
+        });
+        assert!(
+            has_fx_macro,
+            "at least one macro mapping should target a shifted preset FX slot (>= 2)"
+        );
+    }
+
+    #[test]
+    fn apply_pure_track_mixing_preset_preserves_instrument_and_sets_macros() {
+        let track_id = EntityId::new();
+        let mut synth = hand_device("Yeban Synth", &[("cutoff_hz", 1200.0)]);
+        synth.kind = DeviceKind::InternalInstrument;
+        let mut project = project_with(track_id, vec![synth]);
+
+        let vocal_chain =
+            factory_preset("sys:internal:vocal-pop-bright").expect("vocal mixing preset");
+        let plan = build_apply_ops(
+            &project,
+            &track_id,
+            &vocal_chain,
+            &["strip", "effects", "sends", "macros", "mix"],
+        )
+        .unwrap();
+        apply_all(&mut project, &plan.ops);
+
+        let track = project.track(&track_id).unwrap();
+        assert_eq!(
+            track.devices[0].kind,
+            DeviceKind::InternalInstrument,
+            "pure mixing preset must preserve existing track instrument at slot 0"
+        );
+        assert!(
+            track
+                .devices
+                .iter()
+                .any(|d| d.name.starts_with(PRESET_DEVICE_PREFIX)),
+            "pure mixing preset must install Preset: FX devices"
+        );
+        let all_mappings: Vec<_> = track
+            .macros
+            .iter()
+            .flat_map(|mc| mc.mappings.iter())
+            .collect();
+        assert!(
+            !all_mappings.is_empty(),
+            "pure mixing preset must bind macro mappings"
+        );
+        for m in &all_mappings {
+            if let yeban_model::AutomationTarget::DeviceParam {
+                track_id: tid,
+                slot_index,
+                ..
+            } = &m.target
+            {
+                assert_eq!(*tid, track_id);
+                assert!(
+                    *slot_index >= 1 && *slot_index < track.devices.len(),
+                    "pure mixing macro slot_index {slot_index} must shift past preserved instrument"
+                );
+            }
+        }
     }
 }

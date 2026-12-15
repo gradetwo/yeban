@@ -960,6 +960,8 @@ pub struct Region<'a> {
     pub sw_down: Option<u8>,
     /// 要求未按下的 keyswitch（`sw_up`）。
     pub sw_up: Option<u8>,
+    /// 前一演奏音符门控（`sw_previous`，真连奏滑音/音程采样用）。
+    pub sw_previous: Option<u8>,
     /// ⭐ **portamento 的 pitch 包络**（`egN_*` 的最小子集，见 [`crate::pitch_eg`]）。
     pub pitch_eg: Option<crate::pitch_eg::PitchEg>,
     /// MIDI CC 门控集合（按 CC 号升序，确定性）。
@@ -991,6 +993,8 @@ pub struct KeyswitchGate {
     pub sw_down: Option<u8>,
     /// 要求未按下的 keyswitch（`sw_up`）：该键按住期间静默。
     pub sw_up: Option<u8>,
+    /// 前一演奏音符门控（`sw_previous`，真连奏滑音/音程采样用）。
+    pub sw_previous: Option<u8>,
 }
 
 impl Default for KeyswitchGate {
@@ -1003,6 +1007,7 @@ impl Default for KeyswitchGate {
             sw_hikey: 127,
             sw_down: None,
             sw_up: None,
+            sw_previous: None,
         }
     }
 }
@@ -1035,6 +1040,15 @@ impl KeyswitchGate {
             return false;
         }
         true
+    }
+
+    /// 检查 `sw_previous` 前置音符门控（未声明时恒为 `true`）。
+    #[must_use]
+    pub const fn previous_ok(&self, previous_note: Option<u8>) -> bool {
+        match self.sw_previous {
+            Some(expected) => matches!(previous_note, Some(prev) if prev == expected),
+            None => true,
+        }
     }
 }
 
@@ -1543,6 +1557,7 @@ impl<'a> Region<'a> {
             sw_hikey: self.sw_hikey,
             sw_down: self.sw_down,
             sw_up: self.sw_up,
+            sw_previous: self.sw_previous,
             pitch_eg: self.pitch_eg,
             cc_gates: self.cc_gates,
             cc_triggers: self.cc_triggers,
@@ -1630,6 +1645,7 @@ impl<'a> Region<'a> {
             sw_hikey: self.sw_hikey,
             sw_down: self.sw_down,
             sw_up: self.sw_up,
+            sw_previous: self.sw_previous,
         }
     }
 
@@ -1814,6 +1830,8 @@ pub struct RegionQuery<'q> {
     pub held_notes: Option<u32>,
     /// `[sw_lokey, sw_hikey]` 范围内最后按下的音。
     pub last_keyswitch: Option<u8>,
+    /// 前一次触发的演奏音符（`sw_previous` 真连奏音程门控用）。
+    pub previous_note: Option<u8>,
     /// 某音此刻是否按下。
     pub keys_down: Option<&'q dyn Fn(u8) -> bool>,
     /// 某 CC 的当前值。
@@ -1832,6 +1850,7 @@ impl<'q> RegionQuery<'q> {
             event: TriggerEvent::NoteOn,
             held_notes: None,
             last_keyswitch: None,
+            previous_note: None,
             keys_down: None,
             cc: None,
         }
@@ -1847,6 +1866,13 @@ impl<'q> RegionQuery<'q> {
     #[must_use]
     pub fn with_event(mut self, event: TriggerEvent) -> Self {
         self.event = event;
+        self
+    }
+
+    /// 设置前一次触发的演奏音符（`sw_previous` 真连奏滑音/音程采样用）。
+    #[must_use]
+    pub fn with_previous_note(mut self, previous_note: u8) -> Self {
+        self.previous_note = Some(previous_note);
         self
     }
 
@@ -2296,6 +2322,10 @@ fn region_matches(region: &Region<'_>, query: &RegionQuery<'_>) -> bool {
     }
 
     if !region.trigger.responds_to(query.event) || !region.trigger.held_notes_ok(query.held_notes) {
+        return false;
+    }
+
+    if !region.keyswitch_gate().previous_ok(query.previous_note) {
         return false;
     }
 
@@ -3501,6 +3531,10 @@ pub(crate) fn build_region<'a>(
         Some(value) => Some(shifted_keyswitch(value.as_note(0, 127)? as u8, note_shift)),
         None => None,
     };
+    let sw_previous = match scopes.get("sw_previous") {
+        Some(value) => Some(shifted_keyswitch(value.as_note(0, 127)? as u8, note_shift)),
+        None => None,
+    };
 
     let cc_gates = collect_cc_intervals(&scopes, line, parse_cc_gate_name, false)?;
 
@@ -3611,6 +3645,7 @@ pub(crate) fn build_region<'a>(
             sw_hikey,
             sw_down,
             sw_up,
+            sw_previous,
             cc_gates,
             cc_triggers,
             crossfades,
@@ -3680,6 +3715,7 @@ pub(crate) fn is_fast_patchable_region_opcode(name: &str) -> bool {
             | "sw_hikey"
             | "sw_down"
             | "sw_up"
+            | "sw_previous"
             | "trigger"
             | "off_mode"
             | "off_time"
@@ -3988,6 +4024,14 @@ pub(crate) fn patch_region_from_template<'a>(
             }
             "sw_up" => {
                 out.sw_up = match scopes.get("sw_up") {
+                    Some(value) => {
+                        Some(shifted_keyswitch(value.as_note(0, 127)? as u8, note_shift))
+                    }
+                    None => None,
+                };
+            }
+            "sw_previous" => {
+                out.sw_previous = match scopes.get("sw_previous") {
                     Some(value) => {
                         Some(shifted_keyswitch(value.as_note(0, 127)? as u8, note_shift))
                     }
@@ -5833,4 +5877,39 @@ fn read_modulation_curve_index(raw: &str, name: &str, line: usize) -> Result<u8,
         });
     }
     Ok(parsed as u8)
+}
+
+#[cfg(test)]
+mod sw_previous_tests {
+    use super::*;
+
+    #[test]
+    fn sw_previous_matches_true_legato_interval_transitions() {
+        let sfz = "
+<master>
+<group> trigger=first
+<region> sample=erhu_d4_attack.wav key=62
+<region> sample=erhu_e4_attack.wav key=64
+<group> trigger=legato
+<region> sample=erhu_d4_to_e4_slide.wav key=64 sw_previous=62
+<region> sample=erhu_f4_to_e4_slide.wav key=64 sw_previous=65
+";
+        let inst = crate::parse_text(sfz, &crate::ParseLimits::default())
+            .expect("valid sfz with sw_previous");
+        let first_q = RegionQuery::new(64, 100).with_held_notes(0);
+        let first_m = inst.region_for_with(first_q).expect("first note matches");
+        assert_eq!(first_m.sample, "erhu_e4_attack.wav");
+
+        let leg_up = RegionQuery::new(64, 100)
+            .with_held_notes(1)
+            .with_previous_note(62);
+        let up_m = inst.region_for_with(leg_up).expect("legato up matches");
+        assert_eq!(up_m.sample, "erhu_d4_to_e4_slide.wav");
+
+        let leg_down = RegionQuery::new(64, 100)
+            .with_held_notes(1)
+            .with_previous_note(65);
+        let down_m = inst.region_for_with(leg_down).expect("legato down matches");
+        assert_eq!(down_m.sample, "erhu_f4_to_e4_slide.wav");
+    }
 }

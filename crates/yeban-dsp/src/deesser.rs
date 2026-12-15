@@ -1,0 +1,344 @@
+//! **专属人声齿音消除器（De-Esser）** [ARCH-DSP-001, ARCH-RT-001, ARCH-DET-001]。
+//!
+//! - 高频侧链检波（带通/高通，默认 6.5 kHz），支持侧链监听（`listen`）以便精准定位齿音频点。
+//! - 支持 **Split-Band（分频模式，默认）** 与 **Wideband（宽带模式）** 切换：分频模式仅压低目标齿音频带，
+//!   完整保留人声基频温度与 12 kHz 以上空气感。
+//! - 纯 `libm` 数学、零堆分配、实时安全。
+
+use crate::math::flush_denormal;
+
+/// De-Esser 参数（`Copy`，离线与实时共享）。
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct DeEsserParams {
+    /// 齿音中心频率（Hz，3000..=12000，默认 6500）。
+    pub freq_hz: f32,
+    /// 触发阈值（dBFS，-60..=0，默认 -24）。
+    pub threshold_db: f32,
+    /// 最大衰减深度（dB，0..=24，默认 0 = 旁通）。
+    pub range_db: f32,
+    /// 压缩比（1.0..=20.0，默认 6.0）。
+    pub ratio: f32,
+    /// 分频模式（`true` = 仅压齿音频带，`false` = 宽带压低）。默认 `true`。
+    pub split_band: bool,
+    /// 侧链监听（`true` = 输出高频检波信号用于扫频定位）。默认 `false`。
+    pub listen: bool,
+}
+
+impl DeEsserParams {
+    /// 默认参数（`range_db = 0.0` 为旁通）。
+    pub const DEFAULT: Self = Self {
+        freq_hz: 6500.0,
+        threshold_db: -24.0,
+        range_db: 0.0,
+        ratio: 6.0,
+        split_band: true,
+        listen: false,
+    };
+
+    /// 钳制到合法范围并清洗非有限值。
+    #[must_use]
+    pub fn sanitised(self) -> Self {
+        Self {
+            freq_hz: clamp_finite(self.freq_hz, 3000.0, 12_000.0, 6500.0),
+            threshold_db: clamp_finite(self.threshold_db, -60.0, 0.0, -24.0),
+            range_db: clamp_finite(self.range_db, 0.0, 24.0, 0.0),
+            ratio: clamp_finite(self.ratio, 1.0, 20.0, 6.0),
+            split_band: self.split_band,
+            listen: self.listen,
+        }
+    }
+
+    /// 是否生效（`range_db > 0` 或 `listen` 开启）。
+    #[must_use]
+    pub fn is_active(self) -> bool {
+        let s = self.sanitised();
+        s.listen || (s.range_db > 0.0 && s.ratio > 1.0)
+    }
+}
+
+impl Default for DeEsserParams {
+    fn default() -> Self {
+        Self::DEFAULT
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Bq {
+    b0: f32,
+    b1: f32,
+    b2: f32,
+    a1: f32,
+    a2: f32,
+    z1_l: f32,
+    z2_l: f32,
+    z1_r: f32,
+    z2_r: f32,
+}
+
+impl Bq {
+    const fn identity() -> Self {
+        Self {
+            b0: 1.0,
+            b1: 0.0,
+            b2: 0.0,
+            a1: 0.0,
+            a2: 0.0,
+            z1_l: 0.0,
+            z2_l: 0.0,
+            z1_r: 0.0,
+            z2_r: 0.0,
+        }
+    }
+
+    fn reset(&mut self) {
+        self.z1_l = 0.0;
+        self.z2_l = 0.0;
+        self.z1_r = 0.0;
+        self.z2_r = 0.0;
+    }
+
+    fn bandpass(&mut self, sr: f32, freq: f32, q: f32) {
+        let w0 = core::f32::consts::TAU * (freq / sr).clamp(0.001, 0.45);
+        let alpha = libm::sinf(w0) / (2.0 * q.max(0.3));
+        let cos_w0 = libm::cosf(w0);
+        let a0 = 1.0 + alpha;
+        self.b0 = alpha / a0;
+        self.b1 = 0.0;
+        self.b2 = -alpha / a0;
+        self.a1 = (-2.0 * cos_w0) / a0;
+        self.a2 = (1.0 - alpha) / a0;
+    }
+
+    #[inline(always)]
+    fn tick_stereo(&mut self, l: f32, r: f32) -> (f32, f32) {
+        let yl = self.b0 * l + self.z1_l;
+        self.z1_l = flush_denormal(self.b1 * l - self.a1 * yl + self.z2_l);
+        self.z2_l = flush_denormal(self.b2 * l - self.a2 * yl);
+
+        let yr = self.b0 * r + self.z1_r;
+        self.z1_r = flush_denormal(self.b1 * r - self.a1 * yr + self.z2_r);
+        self.z2_r = flush_denormal(self.b2 * r - self.a2 * yr);
+        (yl, yr)
+    }
+}
+
+/// 专属齿音消除器运行态（零堆分配）。
+#[derive(Clone, Copy, Debug)]
+pub struct DeEsser {
+    sample_rate: f32,
+    params: DeEsserParams,
+    det_bp: Bq,
+    split_bp: Bq,
+    last_freq_bits: u32,
+    env: f32,
+    gain_smooth: f32,
+}
+
+impl DeEsser {
+    /// 构造默认旁通的 De-Esser。
+    #[must_use]
+    pub fn new(sample_rate: f32) -> Self {
+        let sr = sanitise_sr(sample_rate);
+        let mut s = Self {
+            sample_rate: sr,
+            params: DeEsserParams::DEFAULT,
+            det_bp: Bq::identity(),
+            split_bp: Bq::identity(),
+            last_freq_bits: 0,
+            env: 0.0,
+            gain_smooth: 1.0,
+        };
+        s.update_filters();
+        s
+    }
+
+    /// 设置采样率（零分配）。
+    pub fn set_sample_rate(&mut self, sample_rate: f32) {
+        let sr = sanitise_sr(sample_rate);
+        if sr.to_bits() != self.sample_rate.to_bits() {
+            self.sample_rate = sr;
+            self.last_freq_bits = 0;
+            self.update_filters();
+        }
+    }
+
+    /// 更新参数（零分配）。
+    pub fn set_params(&mut self, params: DeEsserParams) {
+        self.params = params.sanitised();
+        self.update_filters();
+    }
+
+    /// 读取当前参数。
+    #[must_use]
+    pub const fn params(&self) -> DeEsserParams {
+        self.params
+    }
+
+    /// 清空滤波与包络状态。
+    pub fn reset(&mut self) {
+        self.det_bp.reset();
+        self.split_bp.reset();
+        self.env = 0.0;
+        self.gain_smooth = 1.0;
+    }
+
+    fn update_filters(&mut self) {
+        let freq_bits = self.params.freq_hz.to_bits();
+        if freq_bits != self.last_freq_bits {
+            self.det_bp
+                .bandpass(self.sample_rate, self.params.freq_hz, 2.2);
+            self.split_bp
+                .bandpass(self.sample_rate, self.params.freq_hz, 1.4);
+            self.last_freq_bits = freq_bits;
+        }
+    }
+
+    /// 原地处理立体声块。
+    pub fn process_stereo(&mut self, left: &mut [f32], right: &mut [f32]) {
+        if !self.params.is_active() {
+            return;
+        }
+        let frames = left.len().min(right.len());
+        if frames == 0 {
+            return;
+        }
+        let sr = self.sample_rate;
+        let atk = libm::expf(-1.0 / (0.0015 * sr).max(1.0)); // 1.5 ms 快速抓齿音
+        let rel = libm::expf(-1.0 / (0.045 * sr).max(1.0)); // 45 ms 自然恢复
+        let thresh = self.params.threshold_db;
+        let range = self.params.range_db;
+        let slope = 1.0 - 1.0 / self.params.ratio.max(1.0);
+        let split = self.params.split_band;
+        let listen = self.params.listen;
+
+        let mut env = self.env;
+        let mut g_smooth = self.gain_smooth;
+        let g_coeff = libm::expf(-1.0 / (0.002 * sr).max(1.0));
+
+        for (l_slot, r_slot) in left[..frames].iter_mut().zip(&mut right[..frames]) {
+            let l = if l_slot.is_finite() { *l_slot } else { 0.0 };
+            let r = if r_slot.is_finite() { *r_slot } else { 0.0 };
+            let (dl, dr) = self.det_bp.tick_stereo(l, r);
+            if listen {
+                *l_slot = dl;
+                *r_slot = dr;
+                continue;
+            }
+            let level = dl.abs().max(dr.abs());
+            let c = if level > env { atk } else { rel };
+            env = flush_denormal(c * env + (1.0 - c) * level);
+
+            let target_gain = if env > 1.0e-7 {
+                let db = 20.0 * libm::log10f(env);
+                let over = (db - thresh).max(0.0);
+                let gr_db = (over * slope).min(range);
+                if gr_db > 0.0 {
+                    libm::powf(10.0, -gr_db / 20.0)
+                } else {
+                    1.0
+                }
+            } else {
+                1.0
+            };
+            g_smooth = g_coeff * g_smooth + (1.0 - g_coeff) * target_gain;
+
+            if split {
+                let (sl, sr_s) = self.split_bp.tick_stereo(l, r);
+                let cut = 1.0 - g_smooth;
+                *l_slot = l - sl * cut;
+                *r_slot = r - sr_s * cut;
+            } else {
+                *l_slot = l * g_smooth;
+                *r_slot = r * g_smooth;
+            }
+        }
+        self.env = env;
+        self.gain_smooth = g_smooth;
+    }
+
+    /// 原地处理单声道块。
+    pub fn process_mono(&mut self, mono: &mut [f32]) {
+        if !self.params.is_active() {
+            return;
+        }
+        let mut scratch = [0.0f32; 256];
+        let mut off = 0;
+        while off < mono.len() {
+            let n = scratch.len().min(mono.len() - off);
+            scratch[..n].copy_from_slice(&mono[off..off + n]);
+            self.process_stereo(&mut mono[off..off + n], &mut scratch[..n]);
+            off += n;
+        }
+    }
+}
+
+#[inline]
+fn clamp_finite(v: f32, lo: f32, hi: f32, fallback: f32) -> f32 {
+    if v.is_finite() {
+        v.clamp(lo, hi)
+    } else {
+        fallback
+    }
+}
+
+#[inline]
+fn sanitise_sr(sr: f32) -> f32 {
+    if sr.is_finite() && sr >= 8000.0 {
+        sr.min(384_000.0)
+    } else {
+        48_000.0
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn split_band_deesser_tames_sibilance_while_preserving_vocal_body() {
+        let sr = 48_000.0_f32;
+        let mut ds = DeEsser::new(sr);
+        ds.set_params(DeEsserParams {
+            freq_hz: 6500.0,
+            threshold_db: -24.0,
+            range_db: 12.0,
+            ratio: 8.0,
+            split_band: true,
+            listen: false,
+        });
+
+        let n = 4096;
+        // 6.5 kHz 齿音测试信号应被显著压低
+        let sib: Vec<f32> = (0..n)
+            .map(|i| 0.5 * libm::sinf(core::f32::consts::TAU * 6500.0 * i as f32 / sr))
+            .collect();
+        let mut sl = sib.clone();
+        let mut sr_buf = sib.clone();
+        ds.process_stereo(&mut sl, &mut sr_buf);
+        let rms_sib_in =
+            (sib[1024..].iter().map(|x| x * x).sum::<f32>() / (n - 1024) as f32).sqrt();
+        let rms_sib_out =
+            (sl[1024..].iter().map(|x| x * x).sum::<f32>() / (n - 1024) as f32).sqrt();
+        assert!(
+            rms_sib_out < rms_sib_in * 0.5,
+            "6.5 kHz 齿音必须被有效压低: in={rms_sib_in}, out={rms_sib_out}"
+        );
+
+        // 400 Hz 人声基频在分频模式下应几乎无损通过
+        ds.reset();
+        let body: Vec<f32> = (0..n)
+            .map(|i| 0.5 * libm::sinf(core::f32::consts::TAU * 400.0 * i as f32 / sr))
+            .collect();
+        let mut bl = body.clone();
+        let mut br = body.clone();
+        ds.process_stereo(&mut bl, &mut br);
+        let rms_body_in =
+            (body[1024..].iter().map(|x| x * x).sum::<f32>() / (n - 1024) as f32).sqrt();
+        let rms_body_out =
+            (bl[1024..].iter().map(|x| x * x).sum::<f32>() / (n - 1024) as f32).sqrt();
+        assert!(
+            (rms_body_out - rms_body_in).abs() < 0.02,
+            "400 Hz 基频不应被分频 De-Esser 误伤: in={rms_body_in}, out={rms_body_out}"
+        );
+    }
+}

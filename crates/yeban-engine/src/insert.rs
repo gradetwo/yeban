@@ -2,6 +2,7 @@
 
 use yeban_model::DeviceDefinition;
 
+pub use yeban_dsp::amp_cab::{AmpCab, AmpCabParams};
 pub use yeban_dsp::channel_strip::ChannelStrip as DspChannelStrip;
 pub use yeban_dsp::channel_strip::{
     ChannelStrip, ChannelStripParams, FilterParams, MAX_CUTOFF_HZ, MAX_GAIN_DB, MIN_CUTOFF_HZ,
@@ -12,11 +13,13 @@ pub use yeban_dsp::comb::{CombFilter, CombParams};
 pub use yeban_dsp::compressor::{Compressor, CompressorParams};
 pub use yeban_dsp::convolution_reverb::ConvolutionReverb as DspConvolutionReverb;
 pub use yeban_dsp::convolution_reverb::{ConvolutionReverb, ConvolutionReverbParams};
+pub use yeban_dsp::deesser::{DeEsser, DeEsserParams};
 pub use yeban_dsp::delay::Delay as DspDelay;
 pub use yeban_dsp::delay::{Delay, DelayParams};
 pub use yeban_dsp::gate::{GateMode, NoiseGate, NoiseGateParams};
 pub use yeban_dsp::limiter::{InsertLimiter, LimiterParams};
 pub use yeban_dsp::modulation::{Modulation, ModulationKind, ModulationParams};
+pub use yeban_dsp::multiband_comp::{MultibandComp, MultibandCompParams};
 pub use yeban_dsp::noise_source::{NoiseParams, NoiseSource};
 pub use yeban_dsp::reverb::Reverb as DspReverb;
 pub use yeban_dsp::reverb::{Reverb, ReverbParams};
@@ -64,8 +67,14 @@ pub struct InsertParams {
     comb: Vec<CombParams>,
     /// 本轨的**噪声源参数**（按设备链顺序）。
     noise: Vec<NoiseParams>,
+    /// 本轨的**吉他箱头 + 箱体 IR 参数**（按设备链顺序）。
+    amp_cab: Vec<AmpCabParams>,
+    /// 本轨的**三段多段压缩参数**（按设备链顺序）。
+    multiband_comp: Vec<MultibandCompParams>,
+    /// 本轨的**专属齿音消除器参数**（按设备链顺序）。
+    deesser: Vec<DeEsserParams>,
     /// 本轨的**插入链执行顺序**（按设备链声明顺序投影）。
-    stage_order: [InsertStage; 14],
+    stage_order: [InsertStage; 17],
 }
 
 /// 设备链里**通道条来源**的下标（`None` = 整条链没有通道条来源）。
@@ -93,6 +102,9 @@ impl InsertParams {
             crusher: Vec::new(),
             comb: Vec::new(),
             noise: Vec::new(),
+            amp_cab: Vec::new(),
+            multiband_comp: Vec::new(),
+            deesser: Vec::new(),
             stage_order: CANONICAL_INSERT_STAGES,
         }
     }
@@ -139,6 +151,9 @@ impl InsertParams {
             crusher: p.crusher,
             comb: p.comb,
             noise: p.noise,
+            amp_cab: p.amp_cab,
+            multiband_comp: p.multiband_comp,
+            deesser: p.deesser,
             stage_order: p.stage_order,
         }
     }
@@ -227,9 +242,27 @@ impl InsertParams {
         &self.noise
     }
 
+    /// 本轨的**吉他箱头 + 箱体 IR 参数**（按设备链顺序；空 = 整段跳过）。
+    #[must_use]
+    pub fn amp_cab(&self) -> &[AmpCabParams] {
+        &self.amp_cab
+    }
+
+    /// 本轨的**三段多段压缩参数**（按设备链顺序；空 = 整段跳过）。
+    #[must_use]
+    pub fn multiband_comp(&self) -> &[MultibandCompParams] {
+        &self.multiband_comp
+    }
+
+    /// 本轨的**专属齿音消除器参数**（按设备链顺序；空 = 整段跳过）。
+    #[must_use]
+    pub fn deesser(&self) -> &[DeEsserParams] {
+        &self.deesser
+    }
+
     /// 本轨或逐件链的插入阶段执行顺序。
     #[must_use]
-    pub const fn stage_order(&self) -> &[InsertStage; 14] {
+    pub const fn stage_order(&self) -> &[InsertStage; 17] {
         &self.stage_order
     }
 
@@ -256,6 +289,9 @@ impl InsertParams {
             && self.crusher.is_empty()
             && self.comb.is_empty()
             && self.noise.is_empty()
+            && self.amp_cab.is_empty()
+            && self.multiband_comp.is_empty()
+            && self.deesser.is_empty()
     }
 }
 

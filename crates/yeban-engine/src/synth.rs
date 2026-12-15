@@ -227,6 +227,7 @@ fn modal_model(value: Option<f32>) -> ModalModel {
 fn modal_excitation(value: Option<f32>) -> ModalExcitation {
     match value.filter(|value| value.is_finite()).map(f32::round) {
         Some(0.0) => ModalExcitation::NoiseBurst,
+        Some(2.0) => ModalExcitation::Bowed,
         _ => ModalExcitation::Mallet,
     }
 }
@@ -257,6 +258,7 @@ struct DeviceTone {
     filter_env_sustain: Option<f32>,
     filter_env_release_s: Option<f32>,
     filter_env_depth: Option<f32>,
+    glide_s: Option<f32>,
     /// 模态乐器（`modal_model` 是识别键，其余是旋钮）。
     modal_model: Option<f32>,
     modal_excitation: Option<f32>,
@@ -313,6 +315,7 @@ pub struct ToneParams {
     filter_env_sustain: f32,
     filter_env_release_s: f32,
     filter_env_depth: f32,
+    glide_s: f32,
     /// 模态乐器：`Some` ⇒ 本轨由 [`ModalVoicePool`] 发声，PolySynth 只保留其
     modal: Option<ModalTone>,
 }
@@ -345,6 +348,7 @@ impl ToneParams {
             filter_env_sustain: TONE_DEFAULT_FILTER_ENV_SUSTAIN,
             filter_env_release_s: TONE_DEFAULT_FILTER_ENV_RELEASE_S,
             filter_env_depth: TONE_DEFAULT_FILTER_ENV_DEPTH,
+            glide_s: 0.0,
             modal: None,
         }
     }
@@ -388,6 +392,7 @@ impl ToneParams {
             filter_env_sustain: TONE_DEFAULT_FILTER_ENV_SUSTAIN,
             filter_env_release_s: TONE_DEFAULT_FILTER_ENV_RELEASE_S,
             filter_env_depth: TONE_DEFAULT_FILTER_ENV_DEPTH,
+            glide_s: 0.0,
             modal: None,
         }
     }
@@ -528,6 +533,7 @@ impl ToneParams {
                     "filter_env_sustain" => tone.filter_env_sustain = Some(param.value),
                     "filter_env_release_s" => tone.filter_env_release_s = Some(param.value),
                     "filter_env_depth" => tone.filter_env_depth = Some(param.value),
+                    "glide_s" | "portamento_s" => tone.glide_s = Some(param.value),
                     "modal_model" => tone.modal_model = Some(param.value),
                     "modal_excitation" => tone.modal_excitation = Some(param.value),
                     "modal_damping" => tone.modal_damping = Some(param.value),
@@ -598,6 +604,7 @@ impl ToneParams {
             tone.filter_env_depth
                 .unwrap_or(TONE_DEFAULT_FILTER_ENV_DEPTH),
         )
+        .with_glide(tone.glide_s.unwrap_or(0.0))
     }
 
     /// 挂上模态乐器投影（构造期；`modal_model` 是识别键 ⇒ PolySynth 旁通）。
@@ -757,6 +764,23 @@ impl ToneParams {
         self.filter_env_depth
     }
 
+    /// 设置滑音 / Portamento 时间常数（秒，`0.0..=2.0`）。
+    #[must_use]
+    pub fn with_glide(mut self, glide_s: f32) -> Self {
+        self.glide_s = if glide_s.is_finite() && glide_s > 0.0 {
+            glide_s.clamp(0.0, 2.0)
+        } else {
+            0.0
+        };
+        self
+    }
+
+    /// 当前滑音时间常数（秒）。
+    #[must_use]
+    pub const fn glide_s(&self) -> f32 {
+        self.glide_s
+    }
+
     /// 在给定采样率下武装一个滤波器（**构造期**：含 `tan`，超越函数类）。
     #[must_use]
     pub fn filter(&self, sample_rate: f32) -> LadderFilter {
@@ -793,6 +817,7 @@ impl ToneParams {
                 self.filter_env_release_s,
                 self.filter_env_depth,
             )
+            .with_glide(self.glide_s)
     }
 }
 
@@ -1419,38 +1444,53 @@ impl ModalVoicePool {
         stole
     }
 
-    /// 把本池的活动声部**累加**进 `out`（不清零；调用方负责起始 0）。
+    /// 把本池的活动声部**累加**进 `out`（不清零；声部外置 + 块级处理，避免每样本扫描空槽位）。
     fn render(&mut self, position: u64, out: &mut [f32]) {
-        for (frame, sample) in out.iter_mut().enumerate() {
-            let now = position.saturating_add(frame as u64);
-            let mut sum = 0.0f32;
-            if let Some((ref mut voice, gain, ref mut rem)) = self.retiring {
-                let w = f32::from(*rem) / 128.0;
-                sum += voice.process() * gain * w;
-                *rem = rem.saturating_sub(1);
-                if *rem == 0 {
-                    self.retiring = None;
-                }
+        let len = out.len();
+        if len == 0 {
+            return;
+        }
+        if let Some((mut voice, gain, mut rem)) = self.retiring.take() {
+            let fade_n = usize::from(rem).min(len);
+            for sample in &mut out[..fade_n] {
+                let w = f32::from(rem) / 128.0;
+                *sample += voice.process() * gain * w;
+                rem = rem.saturating_sub(1);
             }
-            for slot in &mut self.voices {
-                if !slot.active {
-                    continue;
-                }
-                let voice_sample = slot.voice.process() * slot.gain;
-                sum += voice_sample;
-                if slot.gate_closed || now >= slot.gate_end {
-                    if voice_sample.abs() < 1e-6 {
-                        slot.quiet_frames = slot.quiet_frames.saturating_add(1);
-                        if slot.quiet_frames >= self.quiet_limit {
-                            slot.active = false;
-                            slot.gain = 0.0;
-                        }
-                    } else {
-                        slot.quiet_frames = 0;
+            if rem > 0 {
+                self.retiring = Some((voice, gain, rem));
+            }
+        }
+        let block_end = position.saturating_add(len as u64);
+        for slot in &mut self.voices {
+            if !slot.active {
+                continue;
+            }
+            // If gate closes mid-block, split into [held, released] so note_off fires at exact frame.
+            let split = if slot.gate_closed || position >= slot.gate_end {
+                0
+            } else if block_end > slot.gate_end {
+                (slot.gate_end - position) as usize
+            } else {
+                len
+            };
+            if split > 0 {
+                slot.voice.process_block_add(&mut out[..split], slot.gain);
+            }
+            if split < len {
+                slot.voice.note_off();
+                let tail_max = slot.voice.process_block_add(&mut out[split..], slot.gain);
+                let tail_frames = (len - split) as u32;
+                if tail_max < 1e-6 {
+                    slot.quiet_frames = slot.quiet_frames.saturating_add(tail_frames);
+                    if slot.quiet_frames >= self.quiet_limit {
+                        slot.active = false;
+                        slot.gain = 0.0;
                     }
+                } else {
+                    slot.quiet_frames = 0;
                 }
             }
-            *sample += sum;
         }
     }
 }
@@ -3842,7 +3882,7 @@ pub fn track_is_audible(mute: bool, solo: bool, solo_safe: bool, any_solo: bool)
 }
 
 /// ⭐ G5（审计 2026-10-27）：[`ToneParams::from_devices`] **真的消费**的
-pub const CONSUMED_INSTRUMENT_PARAMS: [&str; 37] = [
+pub const CONSUMED_INSTRUMENT_PARAMS: [&str; 39] = [
     "cutoff_hz",
     "cutoff",
     "resonance",
@@ -3867,6 +3907,8 @@ pub const CONSUMED_INSTRUMENT_PARAMS: [&str; 37] = [
     "filter_env_sustain",
     "filter_env_release_s",
     "filter_env_depth",
+    "glide_s",
+    "portamento_s",
     "modal_model",
     "modal_excitation",
     "modal_damping",

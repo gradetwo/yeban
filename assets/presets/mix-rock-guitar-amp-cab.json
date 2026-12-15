@@ -1,0 +1,107 @@
+{
+  "format": 1,
+  "id": "sys:internal:mix-rock-guitar-amp-cab",
+  "name": "Rock Guitar Wall (4x12 V30 Amp+Cab)",
+  "instrument": "internal",
+  "instrument_sfz": "",
+  "scope": "track",
+  "author": "Yeban factory",
+  "version": "1.2.0",
+  "strip": {
+    "input_gain_db": 0.0,
+    "hpf": {
+      "freq_hz": 95.0
+    },
+    "eq_enabled": true,
+    "eq": {
+      "low_gain": 1.0,
+      "low_freq": 150.0,
+      "mid_gain": 1.8,
+      "mid_freq": 2200.0,
+      "mid_q": 1.2,
+      "high_gain": -1.0,
+      "high_freq": 7200.0
+    },
+    "filter_enabled": false,
+    "filter": {
+      "cutoff_hz": 20000.0,
+      "resonance": 0.0,
+      "drive": 0.0
+    },
+    "compressor_enabled": false,
+    "compressor": {
+      "threshold_db": -18.0,
+      "ratio": 3.0,
+      "knee_db": 6.0,
+      "detector_s": 0.005,
+      "attack_s": 0.01,
+      "release_s": 0.12,
+      "makeup_db": 0.0
+    },
+    "dyn_eq": {
+      "freq_hz": 300.0,
+      "threshold_db": -24.0,
+      "max_cut_db": 0.0,
+      "q": 1.2,
+      "ratio": 3.0
+    },
+    "width": 1.08,
+    "ms_mid_gain_db": 0.0,
+    "ms_mid_freq_hz": 2000.0,
+    "mono_below_hz": 120.0,
+    "output_gain_db": -1.0
+  },
+  "mix": {
+    "fader_db": 0.0,
+    "pan": 0.0
+  },
+  "sends": [],
+  "macros": [],
+  "devices": [
+    {
+      "id": "01J000000000000000000AMPCB",
+      "name": "Tube Amp + 4x12 V30 Cab",
+      "kind": "InternalEffect",
+      "bypassed": false,
+      "params": [
+        {
+          "name": "amp_drive",
+          "value": 0.72
+        },
+        {
+          "name": "amp_bass",
+          "value": 0.56
+        },
+        {
+          "name": "amp_mid",
+          "value": 0.64
+        },
+        {
+          "name": "amp_treble",
+          "value": 0.6
+        },
+        {
+          "name": "amp_presence",
+          "value": 0.58
+        },
+        {
+          "name": "amp_sag",
+          "value": 0.3
+        },
+        {
+          "name": "amp_cab_model",
+          "value": 1.0
+        },
+        {
+          "name": "amp_output_db",
+          "value": -2.5
+        },
+        {
+          "name": "amp_mix",
+          "value": 1.0
+        }
+      ],
+      "latency_samples": 0
+    }
+  ]
+}

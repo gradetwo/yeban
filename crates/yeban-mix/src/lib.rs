@@ -5,14 +5,18 @@
 
 use yeban_model::{DeviceDefinition, DeviceKind};
 
-pub use yeban_dsp::channel_strip::ChannelStripParams;
+pub use yeban_dsp::amp_cab::AmpCabParams;
+use yeban_dsp::channel_strip::ChannelStripParams;
 pub use yeban_dsp::clipper::ClipperParams;
 use yeban_dsp::comb::CombParams;
 pub use yeban_dsp::convolution_reverb::{ConvolutionReverb, ConvolutionReverbParams};
+use yeban_dsp::deesser::DeEsserParams;
 pub use yeban_dsp::delay::DelayParams;
+use yeban_dsp::device_param::{AmpCabField, DeEsserField, MultibandCompField};
 use yeban_dsp::gate::NoiseGateParams;
 pub use yeban_dsp::limiter::LimiterParams;
 pub use yeban_dsp::modulation::{ModulationKind, ModulationParams};
+use yeban_dsp::multiband_comp::MultibandCompParams;
 pub use yeban_dsp::noise_source::NoiseParams;
 pub use yeban_dsp::reverb::ReverbParams;
 pub use yeban_dsp::sample_delay::SampleDelayParams;
@@ -366,6 +370,12 @@ pub enum InsertStage {
     Modulation,
     /// 瞬态整形阶段。
     Transient,
+    /// 电子管箱头 + 经典箱体 IR 阶段。
+    AmpCab,
+    /// 专属人声齿音消除（De-Esser）阶段。
+    DeEsser,
+    /// 三段多段压缩阶段。
+    MultibandComp,
     /// 磁带饱和阶段。
     Tape,
     /// 位深/采样率压碎阶段。
@@ -385,11 +395,14 @@ pub enum InsertStage {
 }
 
 /// 默认规范插入链顺序（与未自定义顺序的历史工程逐位一致）。
-pub const CANONICAL_INSERT_STAGES: [InsertStage; 14] = [
+pub const CANONICAL_INSERT_STAGES: [InsertStage; 17] = [
     InsertStage::SampleDelay,
     InsertStage::Noise,
     InsertStage::Gate,
+    InsertStage::AmpCab,
+    InsertStage::DeEsser,
     InsertStage::Strip,
+    InsertStage::MultibandComp,
     InsertStage::Modulation,
     InsertStage::Transient,
     InsertStage::Tape,
@@ -402,14 +415,14 @@ pub const CANONICAL_INSERT_STAGES: [InsertStage; 14] = [
     InsertStage::Limiter,
 ];
 
-fn push_stage_unique(order: &mut [InsertStage; 14], len: &mut usize, stage: InsertStage) {
+fn push_stage_unique(order: &mut [InsertStage; 17], len: &mut usize, stage: InsertStage) {
     if !order[..*len].contains(&stage) && *len < order.len() {
         order[*len] = stage;
         *len += 1;
     }
 }
 
-fn finalize_stage_order(mut order: [InsertStage; 14], mut len: usize) -> [InsertStage; 14] {
+fn finalize_stage_order(mut order: [InsertStage; 17], mut len: usize) -> [InsertStage; 17] {
     for stage in CANONICAL_INSERT_STAGES {
         push_stage_unique(&mut order, &mut len, stage);
     }
@@ -446,10 +459,16 @@ pub struct InsertProjection {
     pub comb: Vec<CombParams>,
     /// 噪声发生参数列。
     pub noise: Vec<NoiseParams>,
-    /// 调制（合唱/镶边等）参数列。
+    /// 调制（合唱/镶边/微移调加厚等）参数列。
     pub modulation: Vec<ModulationParams>,
+    /// 电子管箱头 + 箱体 IR 参数列。
+    pub amp_cab: Vec<AmpCabParams>,
+    /// 三段多段压缩器参数列。
+    pub multiband_comp: Vec<MultibandCompParams>,
+    /// 专属齿音消除器参数列。
+    pub deesser: Vec<DeEsserParams>,
     /// 设备链实际执行顺序（按设备声明首次出现顺序排列，其余阶段按规范顺序补齐）。
-    pub stage_order: [InsertStage; 14],
+    pub stage_order: [InsertStage; 17],
 }
 
 impl Default for InsertProjection {
@@ -469,28 +488,34 @@ impl Default for InsertProjection {
             comb: Vec::new(),
             noise: Vec::new(),
             modulation: Vec::new(),
+            amp_cab: Vec::new(),
+            multiband_comp: Vec::new(),
+            deesser: Vec::new(),
             stage_order: CANONICAL_INSERT_STAGES,
         }
     }
 }
 
-const FAM_STRIP: u16 = 1 << 0;
-const FAM_TAPE: u16 = 1 << 1;
-const FAM_REVERB: u16 = 1 << 2;
-const FAM_CONVOLUTION: u16 = 1 << 3;
-const FAM_DELAY: u16 = 1 << 4;
-const FAM_SAMPLE_DELAY: u16 = 1 << 5;
-const FAM_LIMITER: u16 = 1 << 6;
-const FAM_CLIPPER: u16 = 1 << 7;
-const FAM_GATE: u16 = 1 << 8;
-const FAM_TRANSIENT: u16 = 1 << 9;
-const FAM_CRUSHER: u16 = 1 << 10;
-const FAM_COMB: u16 = 1 << 11;
-const FAM_NOISE: u16 = 1 << 12;
-const FAM_MODULATION: u16 = 1 << 13;
+const FAM_STRIP: u32 = 1 << 0;
+const FAM_TAPE: u32 = 1 << 1;
+const FAM_REVERB: u32 = 1 << 2;
+const FAM_CONVOLUTION: u32 = 1 << 3;
+const FAM_DELAY: u32 = 1 << 4;
+const FAM_SAMPLE_DELAY: u32 = 1 << 5;
+const FAM_LIMITER: u32 = 1 << 6;
+const FAM_CLIPPER: u32 = 1 << 7;
+const FAM_GATE: u32 = 1 << 8;
+const FAM_TRANSIENT: u32 = 1 << 9;
+const FAM_CRUSHER: u32 = 1 << 10;
+const FAM_COMB: u32 = 1 << 11;
+const FAM_NOISE: u32 = 1 << 12;
+const FAM_MODULATION: u32 = 1 << 13;
+const FAM_AMP_CAB: u32 = 1 << 14;
+const FAM_MULTIBAND_COMP: u32 = 1 << 15;
+const FAM_DEESSER: u32 = 1 << 16;
 
 struct FamilyMaskIndex {
-    buckets: Box<[Option<(&'static str, u16)>]>,
+    buckets: Box<[Option<(&'static str, u32)>]>,
     mask: usize,
 }
 
@@ -506,10 +531,10 @@ impl FamilyMaskIndex {
     }
 
     fn insert(
-        buckets: &mut [Option<(&'static str, u16)>],
+        buckets: &mut [Option<(&'static str, u32)>],
         mask: usize,
         spelling: &'static str,
-        bit: u16,
+        bit: u32,
     ) {
         let mut slot = (Self::hash_ascii_ci(spelling) as usize) & mask;
         loop {
@@ -532,7 +557,7 @@ impl FamilyMaskIndex {
     fn build() -> Self {
         let cap = 1024usize;
         let mask = cap - 1;
-        let mut buckets: Vec<Option<(&'static str, u16)>> = vec![None; cap];
+        let mut buckets: Vec<Option<(&'static str, u32)>> = vec![None; cap];
         for &(s, _) in StripField::SPELLINGS {
             Self::insert(&mut buckets, mask, s, FAM_STRIP);
         }
@@ -545,6 +570,7 @@ impl FamilyMaskIndex {
         for &(s, _) in ConvolutionField::SPELLINGS {
             Self::insert(&mut buckets, mask, s, FAM_CONVOLUTION);
         }
+        Self::insert(&mut buckets, mask, "conv_ir_preset", FAM_CONVOLUTION);
         for &(s, _) in DelayField::SPELLINGS {
             Self::insert(&mut buckets, mask, s, FAM_DELAY);
         }
@@ -586,7 +612,7 @@ impl FamilyMaskIndex {
     }
 
     #[inline]
-    fn lookup(&self, name: &str) -> u16 {
+    fn lookup(&self, name: &str) -> u32 {
         let mut slot = (Self::hash_ascii_ci(name) as usize) & self.mask;
         loop {
             match self.buckets[slot] {
@@ -600,7 +626,7 @@ impl FamilyMaskIndex {
 
 /// 单遍扫描 `device.params` 计算该设备实际命中的效果族位图，避免 14 族全量重复扫描。
 #[inline]
-fn device_family_mask(device: &DeviceDefinition) -> u16 {
+fn device_family_mask(device: &DeviceDefinition) -> u32 {
     static INDEX: std::sync::OnceLock<FamilyMaskIndex> = std::sync::OnceLock::new();
     let index = INDEX.get_or_init(FamilyMaskIndex::build);
     let mut bits = if device.ir_asset.is_some() {
@@ -612,6 +638,16 @@ fn device_family_mask(device: &DeviceDefinition) -> u16 {
         bits |= index.lookup(&param.name);
         if (bits & FAM_MODULATION) == 0 && ModulationField::from_name(&param.name).is_some() {
             bits |= FAM_MODULATION;
+        }
+        if (bits & FAM_AMP_CAB) == 0 && AmpCabField::from_name(&param.name).is_some() {
+            bits |= FAM_AMP_CAB;
+        }
+        if (bits & FAM_MULTIBAND_COMP) == 0 && MultibandCompField::from_name(&param.name).is_some()
+        {
+            bits |= FAM_MULTIBAND_COMP;
+        }
+        if (bits & FAM_DEESSER) == 0 && DeEsserField::from_name(&param.name).is_some() {
+            bits |= FAM_DEESSER;
         }
     }
     bits
@@ -636,6 +672,9 @@ impl InsertProjection {
             comb: Vec::new(),
             noise: Vec::new(),
             modulation: Vec::new(),
+            amp_cab: Vec::new(),
+            multiband_comp: Vec::new(),
+            deesser: Vec::new(),
             stage_order: CANONICAL_INSERT_STAGES,
         }
     }
@@ -682,6 +721,9 @@ impl InsertProjection {
         let mut comb = Vec::new();
         let mut noise = Vec::new();
         let mut modulation = Vec::new();
+        let mut amp_cab = Vec::new();
+        let mut multiband_comp = Vec::new();
+        let mut deesser = Vec::new();
         let mut stage_order = CANONICAL_INSERT_STAGES;
         let mut stage_len = 0usize;
         for device in devices {
@@ -784,6 +826,24 @@ impl InsertProjection {
                 modulation.push(params.sanitised());
                 push_stage_unique(&mut stage_order, &mut stage_len, InsertStage::Modulation);
             }
+            if (mask & FAM_AMP_CAB) != 0
+                && let Some(params) = amp_cab_of(device)
+            {
+                amp_cab.push(params.sanitised());
+                push_stage_unique(&mut stage_order, &mut stage_len, InsertStage::AmpCab);
+            }
+            if (mask & FAM_MULTIBAND_COMP) != 0
+                && let Some(params) = multiband_comp_of(device)
+            {
+                multiband_comp.push(params.sanitised());
+                push_stage_unique(&mut stage_order, &mut stage_len, InsertStage::MultibandComp);
+            }
+            if (mask & FAM_DEESSER) != 0
+                && let Some(params) = deesser_of(device)
+            {
+                deesser.push(params.sanitised());
+                push_stage_unique(&mut stage_order, &mut stage_len, InsertStage::DeEsser);
+            }
         }
         Self {
             strip,
@@ -800,6 +860,9 @@ impl InsertProjection {
             comb,
             noise,
             modulation,
+            amp_cab,
+            multiband_comp,
+            deesser,
             stage_order: finalize_stage_order(stage_order, stage_len),
         }
     }
@@ -820,6 +883,9 @@ impl InsertProjection {
             && self.comb.is_empty()
             && self.noise.is_empty()
             && self.modulation.is_empty()
+            && self.amp_cab.is_empty()
+            && self.multiband_comp.is_empty()
+            && self.deesser.is_empty()
             && self.gate.is_empty()
     }
 }
@@ -856,8 +922,20 @@ struct StripEq {
     mid2_gain: Option<f32>,
     mid2_freq: Option<f32>,
     mid2_q: Option<f32>,
+    mid3_gain: Option<f32>,
+    mid3_freq: Option<f32>,
+    mid3_q: Option<f32>,
+    mid4_gain: Option<f32>,
+    mid4_freq: Option<f32>,
+    mid4_q: Option<f32>,
     high_gain: Option<f32>,
     high_freq: Option<f32>,
+    low_ms: Option<u8>,
+    mid_ms: Option<u8>,
+    mid2_ms: Option<u8>,
+    mid3_ms: Option<u8>,
+    mid4_ms: Option<u8>,
+    high_ms: Option<u8>,
 }
 
 impl Default for StripProjection {
@@ -917,6 +995,54 @@ impl StripProjection {
             }
             "eq_mid2_q" | "mid2_q" => {
                 self.eq.mid2_q = Some(value);
+                self.eq.seen = true;
+            }
+            "eq_mid3_gain" | "mid3_gain" => {
+                self.eq.mid3_gain = Some(value);
+                self.eq.seen = true;
+            }
+            "eq_mid3_freq" | "mid3_freq" => {
+                self.eq.mid3_freq = Some(value);
+                self.eq.seen = true;
+            }
+            "eq_mid3_q" | "mid3_q" => {
+                self.eq.mid3_q = Some(value);
+                self.eq.seen = true;
+            }
+            "eq_mid4_gain" | "mid4_gain" => {
+                self.eq.mid4_gain = Some(value);
+                self.eq.seen = true;
+            }
+            "eq_mid4_freq" | "mid4_freq" => {
+                self.eq.mid4_freq = Some(value);
+                self.eq.seen = true;
+            }
+            "eq_mid4_q" | "mid4_q" => {
+                self.eq.mid4_q = Some(value);
+                self.eq.seen = true;
+            }
+            "eq_low_ms" => {
+                self.eq.low_ms = Some(value.round().clamp(0.0, 2.0) as u8);
+                self.eq.seen = true;
+            }
+            "eq_mid_ms" => {
+                self.eq.mid_ms = Some(value.round().clamp(0.0, 2.0) as u8);
+                self.eq.seen = true;
+            }
+            "eq_mid2_ms" => {
+                self.eq.mid2_ms = Some(value.round().clamp(0.0, 2.0) as u8);
+                self.eq.seen = true;
+            }
+            "eq_mid3_ms" => {
+                self.eq.mid3_ms = Some(value.round().clamp(0.0, 2.0) as u8);
+                self.eq.seen = true;
+            }
+            "eq_mid4_ms" => {
+                self.eq.mid4_ms = Some(value.round().clamp(0.0, 2.0) as u8);
+                self.eq.seen = true;
+            }
+            "eq_high_ms" => {
+                self.eq.high_ms = Some(value.round().clamp(0.0, 2.0) as u8);
                 self.eq.seen = true;
             }
             "eq_high_gain" | "high_gain" => {
@@ -997,6 +1123,10 @@ impl StripProjection {
             }
             "deq_ratio" | "dyn_eq_ratio" => {
                 self.params.dyn_eq.ratio = value;
+                self.deq_seen = true;
+            }
+            "deq_upward" | "dyn_eq_upward" => {
+                self.params.dyn_eq.upward = flag(value);
                 self.deq_seen = true;
             }
             "strip_width" | "channel_width" => self.params.width = value,
@@ -1216,10 +1346,152 @@ pub fn convolution_projection(device: &DeviceDefinition) -> Option<ConvolutionPa
 }
 
 /// 单台设备 → 卷积计划（含快照运行态字段）。
+/// 内置真实感空间 IR 预设（`conv_ir_preset = 1..=5`）：
+/// `1` = EMT-140 板式，`2` = 木质录音室，`3` = 交响音乐厅，`4` = 复古吉他弹簧，`5` = 石质混响室。
+fn synthesise_space_ir_preset(preset: u8, sample_rate: u32) -> (Vec<f32>, Vec<f32>) {
+    let sr = sample_rate.max(8000) as f32;
+    // (len_s, rt60_s, lp_hz, hp_hz, predelay_ms, early_taps_ms, seed)
+    let (len_s, rt60_s, lp_hz, hp_hz, pre_ms, early_ms, seed): (
+        f32,
+        f32,
+        f32,
+        f32,
+        f32,
+        &[f32],
+        u32,
+    ) = match preset {
+        1 => (
+            2.2,
+            1.85,
+            9500.0,
+            140.0,
+            14.0,
+            &[3.2, 6.8, 11.4, 17.9, 24.5, 31.0],
+            0x504C_4154,
+        ), // EMT Plate
+        2 => (
+            1.1,
+            0.78,
+            6800.0,
+            95.0,
+            6.0,
+            &[4.5, 9.2, 15.1, 22.8, 33.4, 46.0],
+            0x574F_4F44,
+        ), // Wood Studio
+        3 => (
+            3.2,
+            2.75,
+            7600.0,
+            110.0,
+            26.0,
+            &[12.0, 21.5, 34.0, 48.5, 65.0, 82.0],
+            0x4841_4C4C,
+        ), // Concert Hall
+        4 => (
+            1.6,
+            1.25,
+            4600.0,
+            180.0,
+            2.0,
+            &[2.1, 4.3, 6.6, 8.9, 11.3, 13.8, 16.5],
+            0x5350_5247,
+        ), // Vintage Spring
+        _ => (
+            1.8,
+            1.45,
+            8200.0,
+            120.0,
+            11.0,
+            &[5.8, 12.4, 19.7, 28.1, 38.6, 51.2],
+            0x4348_414D,
+        ), // Stone Chamber
+    };
+    let frames = ((len_s * sr).round() as usize).clamp(512, (sr * 4.0) as usize);
+    let mut ir_l = synthesise_impulse_response_mix3(
+        frames,
+        rt60_s,
+        sample_rate,
+        seed,
+        lp_hz,
+        hp_hz,
+        pre_ms * 0.001,
+    );
+    let mut ir_r = synthesise_impulse_response_mix3(
+        frames,
+        rt60_s,
+        sample_rate,
+        seed.wrapping_add(0x9E37_79B9),
+        lp_hz,
+        hp_hz,
+        (pre_ms + 1.8) * 0.001,
+    );
+    // 叠加清晰早反射群（左右微错位 Haas 立体声空间定位）
+    for (idx, &ms) in early_ms.iter().enumerate() {
+        let gain = 0.24 * 0.78_f32.powi(idx as i32);
+        let sign = if (idx & 1) == 0 { 1.0 } else { -1.0 };
+        let tap_l = ((ms + pre_ms) * 0.001 * sr) as usize;
+        let tap_r = ((ms + pre_ms + 1.3 + (idx as f32) * 0.4) * 0.001 * sr) as usize;
+        if tap_l < frames {
+            ir_l[tap_l] += gain * sign;
+        }
+        if tap_r < frames {
+            ir_r[tap_r] -= gain * sign;
+        }
+    }
+    // 归一化 RMS 保持各空间预设响度一致
+    let energy: f32 = ir_l
+        .iter()
+        .zip(&ir_r)
+        .map(|(l, r)| 0.5 * (l * l + r * r))
+        .sum();
+    if energy > 1e-9 {
+        let norm = 0.35 / energy.sqrt();
+        for x in &mut ir_l {
+            *x *= norm;
+        }
+        for x in &mut ir_r {
+            *x *= norm;
+        }
+    }
+    (ir_l, ir_r)
+}
+
+/// 单台设备 → 卷积计划（含内置空间 IR 预设 `conv_ir_preset = 1..=5`）。
 #[must_use]
 fn convolution_of(device: &DeviceDefinition, sample_rate: u32) -> Option<ConvolutionPlan> {
+    let mut space_preset = 0u8;
+    for param in &device.params {
+        if param.name.eq_ignore_ascii_case("conv_ir_preset") && param.value.is_finite() {
+            space_preset = param.value.round().clamp(0.0, 5.0) as u8;
+        }
+    }
     let (params, decay_s, seed, stereo, len_s, lowpass_hz, highpass_hz, predelay_s) =
-        convolution_projection(device)?;
+        match convolution_projection(device) {
+            Some(v) => v,
+            None if space_preset > 0 => (
+                ConvolutionReverbParams::default(),
+                CONV_IR_DEFAULT_DECAY_S,
+                CONV_IR_DEFAULT_SEED as u32,
+                true,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+            ),
+            None => return None,
+        };
+    if space_preset > 0 {
+        let (ir, ir_r_vec) = synthesise_space_ir_preset(space_preset, sample_rate);
+        let silence = vec![0.0f32; ir.len()];
+        let ir_hash = ir_fingerprint_two(&ir, &ir_r_vec);
+        return Some(ConvolutionPlan {
+            params,
+            ir,
+            ir_r: Some(ir_r_vec),
+            silence,
+            ir_hash,
+        });
+    }
     let decay_s = if decay_s.is_finite() {
         decay_s.clamp(CONV_IR_MIN_DECAY_S, CONV_IR_MAX_DECAY_S)
     } else {
@@ -1478,6 +1750,48 @@ pub fn comb_of(device: &DeviceDefinition) -> Option<CombParams> {
     )
 }
 
+/// 单台设备 → 吉他/贝斯箱头 + 箱体 IR 参数。
+#[must_use]
+pub fn amp_cab_of(device: &DeviceDefinition) -> Option<AmpCabParams> {
+    let mut params = AmpCabParams::DEFAULT;
+    let mut seen = false;
+    for param in &device.params {
+        if let Some(field) = AmpCabField::from_name(&param.name) {
+            field.store(&mut params, param.value);
+            seen = true;
+        }
+    }
+    if seen { Some(params.sanitised()) } else { None }
+}
+
+/// 单台设备 → 三段多段压缩器参数。
+#[must_use]
+pub fn multiband_comp_of(device: &DeviceDefinition) -> Option<MultibandCompParams> {
+    let mut params = MultibandCompParams::DEFAULT;
+    let mut seen = false;
+    for param in &device.params {
+        if let Some(field) = MultibandCompField::from_name(&param.name) {
+            field.store(&mut params, param.value);
+            seen = true;
+        }
+    }
+    if seen { Some(params.sanitised()) } else { None }
+}
+
+/// 单台设备 → 专属齿音消除器参数。
+#[must_use]
+pub fn deesser_of(device: &DeviceDefinition) -> Option<DeEsserParams> {
+    let mut params = DeEsserParams::DEFAULT;
+    let mut seen = false;
+    for param in &device.params {
+        if let Some(field) = DeEsserField::from_name(&param.name) {
+            field.store(&mut params, param.value);
+            seen = true;
+        }
+    }
+    if seen { Some(params.sanitised()) } else { None }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1509,7 +1823,7 @@ mod tests {
     /// 对不在表里的名字，两者都须说不。
     #[test]
     fn strip_param_names_agrees_with_strip_of() {
-        assert_eq!(StripField::SPELLINGS.len(), 70, "通道条识别名表应为 70 项");
+        assert_eq!(StripField::SPELLINGS.len(), 90, "通道条识别名表应为 90 项");
         for (spelling, _) in StripField::SPELLINGS {
             let device = DeviceDefinition {
                 kind: DeviceKind::InternalEffect,
@@ -1648,5 +1962,25 @@ mod gate_projection_tests {
             rev_pos < gate_pos,
             "Reverb declared before Noise Gate must execute before Noise Gate"
         );
+    }
+
+    #[test]
+    fn space_ir_presets_and_new_studio_stages_project_cleanly() {
+        for preset in 1..=5 {
+            let dev = gate_device(&[("conv_ir_preset", preset as f32), ("conv_wet", 0.35)]);
+            let plan = convolution_of(&dev, 48_000).expect("conv_ir_preset must produce a plan");
+            assert!(plan.ir.len() > 1000, "preset {preset} IR too short");
+            let ir_r = plan.ir_r.as_ref().expect("preset must be stereo");
+            assert_eq!(plan.ir.len(), ir_r.len());
+            assert!(plan.ir.iter().all(|v| v.is_finite()));
+            assert!(ir_r.iter().all(|v| v.is_finite()));
+        }
+        let amp = gate_device(&[("amp_drive", 0.72), ("amp_cab_model", 1.0)]);
+        let deess = gate_device(&[("deesser_freq_hz", 6800.0), ("deesser_threshold_db", -20.0)]);
+        let mb = gate_device(&[("mb_mid_thresh_db", -18.0), ("mb_mid_ratio", 4.0)]);
+        let proj = InsertProjection::from_devices(&[amp, deess, mb], 48_000, 120.0);
+        assert_eq!(proj.amp_cab.len(), 1);
+        assert_eq!(proj.deesser.len(), 1);
+        assert_eq!(proj.multiband_comp.len(), 1);
     }
 }

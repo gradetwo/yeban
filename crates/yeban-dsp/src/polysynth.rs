@@ -164,6 +164,8 @@ pub struct PolySynthParams {
     filter_env_release_s: f32,
     /// ⭐ 滤波器包络的深度（**八度**；`T-FIX-276`）：cutoff 乘 `2^(depth × 包络)`。
     filter_env_depth: f32,
+    /// 滑音 / Portamento 时间常数（秒，`0.0..=2.0`；`0.0` = 关闭，零开销）。
+    glide_s: f32,
 }
 
 impl PolySynthParams {
@@ -190,6 +192,7 @@ impl PolySynthParams {
             filter_env_sustain: 1.0,
             filter_env_release_s: 0.0,
             filter_env_depth: 0.0,
+            glide_s: 0.0,
         }
     }
 
@@ -315,6 +318,23 @@ impl PolySynthParams {
     #[must_use]
     pub const fn filter_env_depth(&self) -> f32 {
         self.filter_env_depth
+    }
+
+    /// 设置滑音 / Portamento 时间常数（秒，钳制到 `0.0..=2.0`；`0.0` 关闭）。
+    #[must_use]
+    pub fn with_glide(mut self, glide_s: f32) -> Self {
+        self.glide_s = if glide_s.is_finite() && glide_s > 0.0 {
+            glide_s.clamp(0.0, 2.0)
+        } else {
+            0.0
+        };
+        self
+    }
+
+    /// 当前滑音时间常数（秒）。
+    #[must_use]
+    pub const fn glide_s(&self) -> f32 {
+        self.glide_s
     }
 
     /// 振荡器 1 的设置。
@@ -682,6 +702,8 @@ struct PendingNote {
     env: Adsr,
     /// ⭐ 新音符的**滤波器包络**（`T-FIX-276`）：与 `env` 同一帧 `gate_on`，
     filter_env: Adsr,
+    /// 初始滑音偏移（音分；`0.0` 表示无滑音）。
+    glide_cents: f32,
 }
 
 /// 一个声部的全部状态。
@@ -715,6 +737,8 @@ struct PolyVoice {
     pitch_shape: u16,
     /// 本声部所属 MIDI / MPE 通道（`0..=15`）。
     channel: u8,
+    /// 当前剩余滑音偏移（音分；向 `0.0` 指数收敛）。
+    glide_cents: f32,
 }
 
 impl PolyVoice {
@@ -735,6 +759,7 @@ impl PolyVoice {
         pending_released: false,
         pitch_shape: NO_PITCH_SHAPE,
         channel: 0,
+        glide_cents: 0.0,
     };
 
     /// 推进两条在用的振荡器支路的相位。
@@ -856,6 +881,8 @@ pub struct PolySynth<const VOICES: usize = VOICES_PER_SLOT> {
     mpe_slide: [f32; 16],
     /// 是否收到过非零 MPE 通道调制（为 false 时零开销走快路径）。
     mpe_active: bool,
+    /// 上一个触发音符的基频（供 Portamento 滑音计算起点偏移）。
+    last_note_freq_hz: Option<f32>,
 }
 
 impl<const VOICES: usize> PolySynth<VOICES> {
@@ -878,6 +905,7 @@ impl<const VOICES: usize> PolySynth<VOICES> {
             mpe_pressure: [0.0; 16],
             mpe_slide: [0.0; 16],
             mpe_active: false,
+            last_note_freq_hz: None,
         }
     }
 
@@ -1020,6 +1048,7 @@ impl<const VOICES: usize> PolySynth<VOICES> {
     pub fn reset(&mut self) {
         self.voices = [PolyVoice::IDLE; VOICES];
         self.lfo.reset();
+        self.last_note_freq_hz = None;
     }
 
     /// 本器件引入的处理延迟：**恒为 `0` 帧** [ARCH-PDC-001]。
@@ -1192,6 +1221,19 @@ impl<const VOICES: usize> PolySynth<VOICES> {
             self.sample_rate,
             tables,
         );
+        let glide_cents =
+            if self.params.glide_s > 0.0 && note.freq_hz.is_finite() && note.freq_hz > 0.0 {
+                self.last_note_freq_hz
+                    .filter(|&prev| prev.is_finite() && prev > 0.0)
+                    .map_or(0.0, |prev| {
+                        (1_200.0 * libm::log2f(prev / note.freq_hz)).clamp(-4_800.0, 4_800.0)
+                    })
+            } else {
+                0.0
+            };
+        if note.freq_hz.is_finite() && note.freq_hz > 0.0 {
+            self.last_note_freq_hz = Some(note.freq_hz);
+        }
         let pending = PendingNote {
             start_sample: note.start_sample,
             channel: note.channel,
@@ -1202,6 +1244,7 @@ impl<const VOICES: usize> PolySynth<VOICES> {
             osc2,
             env: self.env_for(),
             filter_env: self.filter_env_for(),
+            glide_cents,
         };
 
         if let Some(index) = self.voices.iter().position(|voice| !voice.active) {
@@ -1309,6 +1352,24 @@ impl<const VOICES: usize> PolySynth<VOICES> {
                             .filter
                             .configure(sample_rate, mod_cutoff, lfo_resonance, lfo_drive);
                     }
+                }
+            }
+        }
+        if self.params.glide_s > 0.0 {
+            let decay = libm::expf(-(out.len() as f32) / (self.params.glide_s * sample_rate));
+            for &idx in &active_slots[..active_count] {
+                let voice = &mut self.voices[idx];
+                if voice.glide_cents != 0.0 {
+                    voice.glide_cents *= decay;
+                    if voice.glide_cents.abs() < 0.05 {
+                        voice.glide_cents = 0.0;
+                    }
+                    let extra_bend = if self.mpe_active {
+                        self.mpe_bend_cents[usize::from(voice.channel & 0x0F)]
+                    } else {
+                        0.0
+                    };
+                    voice.apply_pitch(voice.glide_cents + extra_bend, sample_rate);
                 }
             }
         }
@@ -1756,7 +1817,7 @@ impl<const VOICES: usize> PolySynth<VOICES> {
     /// 新建一个"刚起音"的声部（空槽路径与硬窃取路径用）。
     #[must_use]
     fn fresh_voice(&self, pending: &PendingNote, pitch_shape: u16) -> PolyVoice {
-        PolyVoice {
+        let mut voice = PolyVoice {
             active: true,
             osc1: pending.osc1,
             osc2: pending.osc2,
@@ -1773,7 +1834,12 @@ impl<const VOICES: usize> PolySynth<VOICES> {
             pending_released: false,
             pitch_shape,
             channel: pending.channel,
+            glide_cents: pending.glide_cents,
+        };
+        if voice.glide_cents != 0.0 {
+            voice.apply_pitch(voice.glide_cents, self.sample_rate);
         }
+        voice
     }
 
     /// 按当前参数造一个"已 gate_on、电平 0"的包络。
@@ -1874,6 +1940,55 @@ mod hermite_polysynth_tests {
         assert!(
             max_hermite_err < max_linear_err * 0.25,
             "Hermite4 PolySynth 插值误差 ({max_hermite_err:.6}) 应远低于线性插值 ({max_linear_err:.6})"
+        );
+    }
+
+    #[test]
+    fn portamento_glide_smoothly_slides_pitch_toward_target_note() {
+        use super::*;
+        let tables = PolySynthTables::from_recipes(&[crate::oscillator::HOLLOW]);
+        let sr = 48_000u32;
+        let params = PolySynthParams::new()
+            .with_oscillators(OscSettings::new(0, 1.0, 0.0), OscSettings::off())
+            .with_envelope(0.001, 0.01, 1.0, 0.05)
+            .with_glide(0.08);
+        let mut synth = PolySynth::<8>::new(sr);
+        synth.set_params(params, &tables);
+
+        synth.note_on(NoteEvent::new(0, 9600, 220.0, 0.5), &tables);
+        let mut buf = [0.0f32; 256];
+        synth.render(&tables, 0, &mut buf);
+
+        synth.note_on(NoteEvent::new(256, 60_000, 440.0, 0.5), &tables);
+        let target_inc = phase_increment(440.0, sr as f32);
+        let start_inc = phase_increment(220.0, sr as f32);
+        let v_idx = synth
+            .voices
+            .iter()
+            .position(|v| v.active && (v.freq_hz - 440.0).abs() < 1e-3)
+            .expect("second voice must be active");
+        let inc_initial = synth.voices[v_idx].osc1.inc;
+        assert!(
+            inc_initial < target_inc && inc_initial >= start_inc.saturating_sub(2),
+            "initial glided increment {inc_initial} should start near 220 Hz ({start_inc}) below 440 Hz ({target_inc})"
+        );
+
+        for b in 0..8 {
+            synth.render(&tables, 256 + b * 256, &mut buf);
+        }
+        let inc_mid = synth.voices[v_idx].osc1.inc;
+        assert!(
+            inc_mid > inc_initial && inc_mid < target_inc,
+            "mid-glide increment {inc_mid} should lie strictly between {inc_initial} and {target_inc}"
+        );
+
+        for b in 8..160 {
+            synth.render(&tables, 256 + b * 256, &mut buf);
+        }
+        let inc_end = synth.voices[v_idx].osc1.inc;
+        assert_eq!(
+            inc_end, target_inc,
+            "glide should converge cleanly to target frequency increment"
         );
     }
 }

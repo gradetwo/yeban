@@ -122,6 +122,8 @@ pub struct DynEqParams {
     pub q: f32,
     /// ⭐ 压缩比（`#346`）。钳到 `1.0..=20.0`；`1.0` = 不压（等价旁通）。
     pub ratio: f32,
+    /// 向上动态提升模式（`false` = 传统超阈衰减，`true` = 超阈向上动态提升）。
+    pub upward: bool,
 }
 
 impl DynEqParams {
@@ -158,6 +160,7 @@ impl DynEqParams {
         max_cut_db: 0.0,
         q: Self::Q,
         ratio: Self::RATIO,
+        upward: false,
     };
 
     /// 钳到合法域；非有限值归到**旁通**。
@@ -174,6 +177,7 @@ impl DynEqParams {
             max_cut_db: clamp_or(self.max_cut_db, 0.0, Self::MAX_CUT_DB, 0.0),
             q: clamp_or(self.q, Self::MIN_Q, Self::MAX_Q, Self::Q),
             ratio: clamp_or(self.ratio, Self::MIN_RATIO, Self::MAX_RATIO, Self::RATIO),
+            upward: self.upward,
         }
     }
 
@@ -245,8 +249,20 @@ impl ChannelStripParams {
             mid2_gain: 0.0,
             mid2_freq: 3000.0,
             mid2_q: 0.9,
+            mid3_gain: 0.0,
+            mid3_freq: 500.0,
+            mid3_q: 1.2,
+            mid4_gain: 0.0,
+            mid4_freq: 5000.0,
+            mid4_q: 1.2,
             high_gain: 0.0,
             high_freq: 4000.0,
+            low_ms: 0,
+            mid_ms: 0,
+            mid2_ms: 0,
+            mid3_ms: 0,
+            mid4_ms: 0,
+            high_ms: 0,
         },
         filter_enabled: true,
         filter: FilterParams::DEFAULT,
@@ -393,10 +409,11 @@ fn configure_mono_maker(bq: &mut Biquad, sample_rate: f32, mono_below_hz: f32) {
 impl ChannelStrip {
     /// ④′ 动态 EQ（`#342`）：带通检波 → 包络 → 超阈值按 [`DynEqParams::RATIO`]
     #[inline]
-    fn update_deq_peak(&mut self, params: DynEqParams, cut: f32) {
-        if cut.to_bits() != self.deq_last_cut.to_bits() {
-            configure_deq_peak(&mut self.deq_l, self.sample_rate, params, -cut);
-            self.deq_last_cut = cut;
+    fn update_deq_peak(&mut self, params: DynEqParams, amount: f32) {
+        let signed = if params.upward { amount } else { -amount };
+        if signed.to_bits() != self.deq_last_cut.to_bits() {
+            configure_deq_peak(&mut self.deq_l, self.sample_rate, params, signed);
+            self.deq_last_cut = signed;
         }
     }
 
@@ -1312,8 +1329,20 @@ fn sanitise_eq(params: EqParams) -> EqParams {
         mid2_gain: clamp_or(params.mid2_gain, -18.0, 18.0, 0.0),
         mid2_freq: clamp_or(params.mid2_freq, 200.0, 8000.0, 3000.0),
         mid2_q: clamp_or(params.mid2_q, 0.3, 6.0, 0.9),
+        mid3_gain: clamp_or(params.mid3_gain, -18.0, 18.0, 0.0),
+        mid3_freq: clamp_or(params.mid3_freq, 60.0, 16000.0, 500.0),
+        mid3_q: clamp_or(params.mid3_q, 0.3, 12.0, 1.2),
+        mid4_gain: clamp_or(params.mid4_gain, -18.0, 18.0, 0.0),
+        mid4_freq: clamp_or(params.mid4_freq, 60.0, 16000.0, 5000.0),
+        mid4_q: clamp_or(params.mid4_q, 0.3, 12.0, 1.2),
         high_gain: clamp_or(params.high_gain, -18.0, 18.0, 0.0),
         high_freq: clamp_or(params.high_freq, 1000.0, 16000.0, 4000.0),
+        low_ms: params.low_ms.min(2),
+        mid_ms: params.mid_ms.min(2),
+        mid2_ms: params.mid2_ms.min(2),
+        mid3_ms: params.mid3_ms.min(2),
+        mid4_ms: params.mid4_ms.min(2),
+        high_ms: params.high_ms.min(2),
     }
 }
 
@@ -1334,6 +1363,7 @@ mod dyn_eq_stereo_and_q_tests {
                 max_cut_db: 12.0,
                 q: 2.0,
                 ratio: 8.0,
+                upward: false,
             },
             ..ChannelStripParams::DEFAULT
         };
@@ -1369,6 +1399,7 @@ mod dyn_eq_stereo_and_q_tests {
                 max_cut_db: 12.0,
                 q: 0.5, // 宽带：1.5 kHz 仍在带内
                 ratio: 8.0,
+                upward: false,
             },
             ..ChannelStripParams::DEFAULT
         };
@@ -1397,6 +1428,77 @@ mod dyn_eq_stereo_and_q_tests {
         assert!(
             max_diff < 1e-6,
             "仅通过 set_params 修改 dyn_eq.q 后应与新构造实例一致（最大差 {max_diff:.6}）"
+        );
+    }
+
+    #[test]
+    fn eq_per_band_ms_and_upward_dyn_eq_work_independently() {
+        let sr = 48_000.0_f32;
+        let mut params = ChannelStripParams {
+            filter_enabled: false,
+            compressor_enabled: false,
+            ..ChannelStripParams::DEFAULT
+        };
+        params.eq.high_gain = 12.0;
+        params.eq.high_freq = 2000.0;
+        params.eq.high_ms = 2;
+        params.eq.mid3_gain = -12.0;
+        params.eq.mid3_freq = 800.0;
+        params.eq.mid3_q = 4.0;
+        params.eq.mid3_ms = 1;
+
+        let n = 1024;
+        let sine_hi: Vec<f32> = (0..n)
+            .map(|i| 0.3 * libm::sinf(2.0 * core::f32::consts::PI * 6000.0 * i as f32 / sr))
+            .collect();
+        let mut l_mid = sine_hi.clone();
+        let mut r_mid = sine_hi.clone();
+        let mut strip_m = ChannelStrip::new(params, sr);
+        strip_m.process_stereo(&mut l_mid, &mut r_mid);
+
+        let mut l_side = sine_hi.clone();
+        let mut r_side: Vec<f32> = sine_hi.iter().map(|&x| -x).collect();
+        let mut strip_s = ChannelStrip::new(params, sr);
+        strip_s.process_stereo(&mut l_side, &mut r_side);
+
+        let rms_in: f32 = (sine_hi[256..].iter().map(|x| x * x).sum::<f32>() / 768.0).sqrt();
+        let rms_mid: f32 = (l_mid[256..].iter().map(|x| x * x).sum::<f32>() / 768.0).sqrt();
+        let rms_side: f32 = (l_side[256..].iter().map(|x| x * x).sum::<f32>() / 768.0).sqrt();
+        assert!(
+            (rms_mid - rms_in).abs() < 0.02,
+            "Side-only EQ 不应显著改变纯 Mid 信号"
+        );
+        assert!(
+            rms_side > rms_in * 2.0,
+            "Side-only +12dB High Shelf 必须显著提升纯 Side 高频"
+        );
+
+        let mut up_params = ChannelStripParams {
+            eq_enabled: false,
+            filter_enabled: false,
+            compressor_enabled: false,
+            ..ChannelStripParams::DEFAULT
+        };
+        up_params.dyn_eq = DynEqParams {
+            freq_hz: 2000.0,
+            threshold_db: -24.0,
+            max_cut_db: 9.0,
+            q: 1.5,
+            ratio: 4.0,
+            upward: true,
+        };
+        let tone: Vec<f32> = (0..2048)
+            .map(|i| 0.4 * libm::sinf(2.0 * core::f32::consts::PI * 2000.0 * i as f32 / sr))
+            .collect();
+        let mut l_up = tone.clone();
+        let mut r_up = tone.clone();
+        let mut strip_up = ChannelStrip::new(up_params, sr);
+        strip_up.process_stereo(&mut l_up, &mut r_up);
+        let rms_dry = (tone[1024..].iter().map(|x| x * x).sum::<f32>() / 1024.0).sqrt();
+        let rms_up = (l_up[1024..].iter().map(|x| x * x).sum::<f32>() / 1024.0).sqrt();
+        assert!(
+            rms_up > rms_dry * 1.4,
+            "Upward DynEQ 必须对超阈目标频段做正向提升: dry={rms_dry}, up={rms_up}"
         );
     }
 }

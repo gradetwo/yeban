@@ -1,0 +1,483 @@
+//! **三段 Linkwitz-Riley 相位一致多段压缩器（Multiband Compressor）** [ARCH-DSP-001, ARCH-RT-001, ARCH-DET-001]。
+//!
+//! - 采用 4 阶 Linkwitz-Riley（LR4 = 两级 2 阶 Butterworth 级联）三分频网络，含全通相位对齐补偿：
+//!   当三段压缩比均为 1:1 且增益为 0 dB 时，三段求和幅频响应平坦（0 dB 误差）。
+//! - 低/中/高三段各自独立阈值、压缩比与补偿增益，支持并行干湿比（`mix`）与单段独奏（`solo_band`）。
+//! - 纯 `libm` 数学、零堆分配、实时安全。
+
+use crate::math::flush_denormal;
+
+/// 三段多段压缩器参数（`Copy`，离线与实时共享）。
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MultibandCompParams {
+    /// 低/中分频点（Hz，40..=1000，默认 220）。
+    pub low_crossover_hz: f32,
+    /// 中/高分频点（Hz，800..=12000，默认 2800）。
+    pub high_crossover_hz: f32,
+    /// 低频段阈值（dBFS，-60..=0，默认 -18）。
+    pub low_threshold_db: f32,
+    /// 低频段压缩比（1.0..=20.0，默认 1.0 = 不压）。
+    pub low_ratio: f32,
+    /// 低频段补偿增益（dB，-12..=12，默认 0）。
+    pub low_gain_db: f32,
+    /// 中频段阈值（dBFS，-60..=0，默认 -18）。
+    pub mid_threshold_db: f32,
+    /// 中频段压缩比（1.0..=20.0，默认 1.0 = 不压）。
+    pub mid_ratio: f32,
+    /// 中频段补偿增益（dB，-12..=12，默认 0）。
+    pub mid_gain_db: f32,
+    /// 高频段阈值（dBFS，-60..=0，默认 -18）。
+    pub high_threshold_db: f32,
+    /// 高频段压缩比（1.0..=20.0，默认 1.0 = 不压）。
+    pub high_ratio: f32,
+    /// 高频段补偿增益（dB，-12..=12，默认 0）。
+    pub high_gain_db: f32,
+    /// 共享起音时间（ms，0.5..=200，默认 10）。
+    pub attack_ms: f32,
+    /// 共享释音时间（ms，10..=1000，默认 120）。
+    pub release_ms: f32,
+    /// 干湿混合比（0..=1，默认 1.0；`0` = 旁通）。
+    pub mix: f32,
+    /// 独奏频段：`0` = 全部，`1` = 仅低频，`2` = 仅中频，`3` = 仅高频。
+    pub solo_band: u8,
+}
+
+impl MultibandCompParams {
+    /// 默认参数（三段均 1:1 / 0 dB，透明直通）。
+    pub const DEFAULT: Self = Self {
+        low_crossover_hz: 220.0,
+        high_crossover_hz: 2800.0,
+        low_threshold_db: -18.0,
+        low_ratio: 1.0,
+        low_gain_db: 0.0,
+        mid_threshold_db: -18.0,
+        mid_ratio: 1.0,
+        mid_gain_db: 0.0,
+        high_threshold_db: -18.0,
+        high_ratio: 1.0,
+        high_gain_db: 0.0,
+        attack_ms: 10.0,
+        release_ms: 120.0,
+        mix: 1.0,
+        solo_band: 0,
+    };
+
+    /// 钳制到合法范围并保证 `high_crossover_hz >= low_crossover_hz * 1.5`。
+    #[must_use]
+    pub fn sanitised(self) -> Self {
+        let low_x = clamp_finite(self.low_crossover_hz, 40.0, 1000.0, 220.0);
+        let high_x = clamp_finite(
+            self.high_crossover_hz,
+            (low_x * 1.5).max(800.0),
+            12_000.0,
+            2800.0,
+        );
+        Self {
+            low_crossover_hz: low_x,
+            high_crossover_hz: high_x,
+            low_threshold_db: clamp_finite(self.low_threshold_db, -60.0, 0.0, -18.0),
+            low_ratio: clamp_finite(self.low_ratio, 1.0, 20.0, 1.0),
+            low_gain_db: clamp_finite(self.low_gain_db, -12.0, 12.0, 0.0),
+            mid_threshold_db: clamp_finite(self.mid_threshold_db, -60.0, 0.0, -18.0),
+            mid_ratio: clamp_finite(self.mid_ratio, 1.0, 20.0, 1.0),
+            mid_gain_db: clamp_finite(self.mid_gain_db, -12.0, 12.0, 0.0),
+            high_threshold_db: clamp_finite(self.high_threshold_db, -60.0, 0.0, -18.0),
+            high_ratio: clamp_finite(self.high_ratio, 1.0, 20.0, 1.0),
+            high_gain_db: clamp_finite(self.high_gain_db, -12.0, 12.0, 0.0),
+            attack_ms: clamp_finite(self.attack_ms, 0.5, 200.0, 10.0),
+            release_ms: clamp_finite(self.release_ms, 10.0, 1000.0, 120.0),
+            mix: clamp_finite(self.mix, 0.0, 1.0, 1.0),
+            solo_band: self.solo_band.min(3),
+        }
+    }
+
+    /// 是否会产生可听变化。
+    #[must_use]
+    pub fn is_active(self) -> bool {
+        let s = self.sanitised();
+        s.mix > 0.0
+            && (s.solo_band != 0
+                || s.low_ratio > 1.0
+                || s.mid_ratio > 1.0
+                || s.high_ratio > 1.0
+                || s.low_gain_db != 0.0
+                || s.mid_gain_db != 0.0
+                || s.high_gain_db != 0.0)
+    }
+}
+
+impl Default for MultibandCompParams {
+    fn default() -> Self {
+        Self::DEFAULT
+    }
+}
+
+/// 2 阶 Butterworth 双二阶（两级级联即 LR4）。
+#[derive(Clone, Copy, Debug)]
+struct Bq2 {
+    b0: f32,
+    b1: f32,
+    b2: f32,
+    a1: f32,
+    a2: f32,
+    z1_l: f32,
+    z2_l: f32,
+    z1_r: f32,
+    z2_r: f32,
+}
+
+impl Bq2 {
+    const fn identity() -> Self {
+        Self {
+            b0: 1.0,
+            b1: 0.0,
+            b2: 0.0,
+            a1: 0.0,
+            a2: 0.0,
+            z1_l: 0.0,
+            z2_l: 0.0,
+            z1_r: 0.0,
+            z2_r: 0.0,
+        }
+    }
+
+    fn reset(&mut self) {
+        self.z1_l = 0.0;
+        self.z2_l = 0.0;
+        self.z1_r = 0.0;
+        self.z2_r = 0.0;
+    }
+
+    fn lowpass_bw(&mut self, sr: f32, freq: f32) {
+        let w0 = core::f32::consts::TAU * (freq / sr).clamp(0.0005, 0.45);
+        let cos_w0 = libm::cosf(w0);
+        let alpha = libm::sinf(w0) * core::f32::consts::FRAC_1_SQRT_2; // Q = 1/sqrt(2)
+        let a0 = 1.0 + alpha;
+        self.b0 = (0.5 * (1.0 - cos_w0)) / a0;
+        self.b1 = (1.0 - cos_w0) / a0;
+        self.b2 = self.b0;
+        self.a1 = (-2.0 * cos_w0) / a0;
+        self.a2 = (1.0 - alpha) / a0;
+    }
+
+    fn highpass_bw(&mut self, sr: f32, freq: f32) {
+        let w0 = core::f32::consts::TAU * (freq / sr).clamp(0.0005, 0.45);
+        let cos_w0 = libm::cosf(w0);
+        let alpha = libm::sinf(w0) * core::f32::consts::FRAC_1_SQRT_2;
+        let a0 = 1.0 + alpha;
+        self.b0 = (0.5 * (1.0 + cos_w0)) / a0;
+        self.b1 = -(1.0 + cos_w0) / a0;
+        self.b2 = self.b0;
+        self.a1 = (-2.0 * cos_w0) / a0;
+        self.a2 = (1.0 - alpha) / a0;
+    }
+
+    /// 2 阶全通，其相移与 LR4（低通 + 高通之和）完全一致，用于对齐低频支路与中/高频分频点。
+    fn allpass_lr4(&mut self, sr: f32, freq: f32) {
+        let w0 = core::f32::consts::TAU * (freq / sr).clamp(0.0005, 0.45);
+        let cos_w0 = libm::cosf(w0);
+        let alpha = libm::sinf(w0) * core::f32::consts::FRAC_1_SQRT_2;
+        let a0 = 1.0 + alpha;
+        self.b0 = (1.0 - alpha) / a0;
+        self.b1 = (-2.0 * cos_w0) / a0;
+        self.b2 = 1.0;
+        self.a1 = self.b1;
+        self.a2 = self.b0;
+    }
+
+    #[inline(always)]
+    fn tick(&mut self, l: f32, r: f32) -> (f32, f32) {
+        let yl = self.b0 * l + self.z1_l;
+        self.z1_l = flush_denormal(self.b1 * l - self.a1 * yl + self.z2_l);
+        self.z2_l = flush_denormal(self.b2 * l - self.a2 * yl);
+
+        let yr = self.b0 * r + self.z1_r;
+        self.z1_r = flush_denormal(self.b1 * r - self.a1 * yr + self.z2_r);
+        self.z2_r = flush_denormal(self.b2 * r - self.a2 * yr);
+        (yl, yr)
+    }
+}
+
+/// LR4 立体声分频对（两级 Butterworth 串联）。
+#[derive(Clone, Copy, Debug)]
+struct Lr4Pair {
+    lp1: Bq2,
+    lp2: Bq2,
+    hp1: Bq2,
+    hp2: Bq2,
+}
+
+impl Lr4Pair {
+    const fn identity() -> Self {
+        Self {
+            lp1: Bq2::identity(),
+            lp2: Bq2::identity(),
+            hp1: Bq2::identity(),
+            hp2: Bq2::identity(),
+        }
+    }
+
+    fn reset(&mut self) {
+        self.lp1.reset();
+        self.lp2.reset();
+        self.hp1.reset();
+        self.hp2.reset();
+    }
+
+    fn set_freq(&mut self, sr: f32, freq: f32) {
+        self.lp1.lowpass_bw(sr, freq);
+        self.lp2.lowpass_bw(sr, freq);
+        self.hp1.highpass_bw(sr, freq);
+        self.hp2.highpass_bw(sr, freq);
+    }
+
+    #[inline(always)]
+    fn split(&mut self, l: f32, r: f32) -> ((f32, f32), (f32, f32)) {
+        let (ll1, lr1) = self.lp1.tick(l, r);
+        let low = self.lp2.tick(ll1, lr1);
+        let (hl1, hr1) = self.hp1.tick(l, r);
+        let high = self.hp2.tick(hl1, hr1);
+        (low, high)
+    }
+}
+
+/// 三段多段压缩器运行态（零堆分配）。
+#[derive(Clone, Copy, Debug)]
+pub struct MultibandComp {
+    sample_rate: f32,
+    params: MultibandCompParams,
+    xover_lo: Lr4Pair,
+    xover_hi: Lr4Pair,
+    lo_allpass: Bq2,
+    last_lo_bits: u32,
+    last_hi_bits: u32,
+    env: [f32; 3],
+}
+
+impl MultibandComp {
+    /// 构造默认透明的三段多段压缩器。
+    #[must_use]
+    pub fn new(sample_rate: f32) -> Self {
+        let sr = sanitise_sr(sample_rate);
+        let mut s = Self {
+            sample_rate: sr,
+            params: MultibandCompParams::DEFAULT,
+            xover_lo: Lr4Pair::identity(),
+            xover_hi: Lr4Pair::identity(),
+            lo_allpass: Bq2::identity(),
+            last_lo_bits: 0,
+            last_hi_bits: 0,
+            env: [0.0; 3],
+        };
+        s.update_crossovers();
+        s
+    }
+
+    /// 更改采样率（零分配）。
+    pub fn set_sample_rate(&mut self, sample_rate: f32) {
+        let sr = sanitise_sr(sample_rate);
+        if sr.to_bits() != self.sample_rate.to_bits() {
+            self.sample_rate = sr;
+            self.last_lo_bits = 0;
+            self.last_hi_bits = 0;
+            self.update_crossovers();
+        }
+    }
+
+    /// 更新参数（零分配）。
+    pub fn set_params(&mut self, params: MultibandCompParams) {
+        self.params = params.sanitised();
+        self.update_crossovers();
+    }
+
+    /// 读取当前参数。
+    #[must_use]
+    pub const fn params(&self) -> MultibandCompParams {
+        self.params
+    }
+
+    /// 清空全部滤波器与包络状态。
+    pub fn reset(&mut self) {
+        self.xover_lo.reset();
+        self.xover_hi.reset();
+        self.lo_allpass.reset();
+        self.env = [0.0; 3];
+    }
+
+    fn update_crossovers(&mut self) {
+        let lo_bits = self.params.low_crossover_hz.to_bits();
+        if lo_bits != self.last_lo_bits {
+            self.xover_lo
+                .set_freq(self.sample_rate, self.params.low_crossover_hz);
+            self.last_lo_bits = lo_bits;
+        }
+        let hi_bits = self.params.high_crossover_hz.to_bits();
+        if hi_bits != self.last_hi_bits {
+            self.xover_hi
+                .set_freq(self.sample_rate, self.params.high_crossover_hz);
+            self.lo_allpass
+                .allpass_lr4(self.sample_rate, self.params.high_crossover_hz);
+            self.last_hi_bits = hi_bits;
+        }
+    }
+
+    /// 原地处理立体声块。
+    pub fn process_stereo(&mut self, left: &mut [f32], right: &mut [f32]) {
+        if !self.params.is_active() {
+            return;
+        }
+        let frames = left.len().min(right.len());
+        if frames == 0 {
+            return;
+        }
+        let sr = self.sample_rate;
+        let atk = libm::expf(-1.0 / (self.params.attack_ms * 0.001 * sr).max(1.0));
+        let rel = libm::expf(-1.0 / (self.params.release_ms * 0.001 * sr).max(1.0));
+        let thresh = [
+            self.params.low_threshold_db,
+            self.params.mid_threshold_db,
+            self.params.high_threshold_db,
+        ];
+        let slope = [
+            1.0 - 1.0 / self.params.low_ratio.max(1.0),
+            1.0 - 1.0 / self.params.mid_ratio.max(1.0),
+            1.0 - 1.0 / self.params.high_ratio.max(1.0),
+        ];
+        let makeup = [
+            db_to_lin(self.params.low_gain_db),
+            db_to_lin(self.params.mid_gain_db),
+            db_to_lin(self.params.high_gain_db),
+        ];
+        let mix = self.params.mix;
+        let dry = 1.0 - mix;
+        let solo = self.params.solo_band;
+
+        for (l_slot, r_slot) in left[..frames].iter_mut().zip(&mut right[..frames]) {
+            let in_l = if l_slot.is_finite() { *l_slot } else { 0.0 };
+            let in_r = if r_slot.is_finite() { *r_slot } else { 0.0 };
+
+            let ((lo_l_raw, lo_r_raw), (mh_l, mh_r)) = self.xover_lo.split(in_l, in_r);
+            let (lo_l, lo_r) = self.lo_allpass.tick(lo_l_raw, lo_r_raw);
+            let ((mid_l, mid_r), (hi_l, hi_r)) = self.xover_hi.split(mh_l, mh_r);
+
+            let bands = [(lo_l, lo_r), (mid_l, mid_r), (hi_l, hi_r)];
+            let mut sum_l = 0.0_f32;
+            let mut sum_r = 0.0_f32;
+            for b in 0..3 {
+                let (bl, br) = bands[b];
+                let det = bl.abs().max(br.abs());
+                let c = if det > self.env[b] { atk } else { rel };
+                let e = flush_denormal(c * self.env[b] + (1.0 - c) * det);
+                self.env[b] = e;
+                let g = if slope[b] > 0.0 && e > 1.0e-7 {
+                    let db = 20.0 * libm::log10f(e);
+                    let over = (db - thresh[b]).max(0.0);
+                    if over > 0.0 {
+                        db_to_lin(-over * slope[b]) * makeup[b]
+                    } else {
+                        makeup[b]
+                    }
+                } else {
+                    makeup[b]
+                };
+                if solo == 0 || usize::from(solo - 1) == b {
+                    sum_l += bl * g;
+                    sum_r += br * g;
+                }
+            }
+            *l_slot = in_l * dry + sum_l * mix;
+            *r_slot = in_r * dry + sum_r * mix;
+        }
+    }
+
+    /// 原地处理单声道块。
+    pub fn process_mono(&mut self, mono: &mut [f32]) {
+        if !self.params.is_active() {
+            return;
+        }
+        let mut scratch = [0.0f32; 256];
+        let mut off = 0;
+        while off < mono.len() {
+            let n = scratch.len().min(mono.len() - off);
+            scratch[..n].copy_from_slice(&mono[off..off + n]);
+            self.process_stereo(&mut mono[off..off + n], &mut scratch[..n]);
+            off += n;
+        }
+    }
+}
+
+#[inline]
+fn db_to_lin(db: f32) -> f32 {
+    libm::powf(10.0, db / 20.0)
+}
+
+#[inline]
+fn clamp_finite(v: f32, lo: f32, hi: f32, fallback: f32) -> f32 {
+    if v.is_finite() {
+        v.clamp(lo, hi)
+    } else {
+        fallback
+    }
+}
+
+#[inline]
+fn sanitise_sr(sr: f32) -> f32 {
+    if sr.is_finite() && sr >= 8000.0 {
+        sr.min(384_000.0)
+    } else {
+        48_000.0
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn multiband_compresses_muddy_mid_band_without_crushing_high_band() {
+        let sr = 48_000.0_f32;
+        let mut mb = MultibandComp::new(sr);
+        mb.set_params(MultibandCompParams {
+            low_crossover_hz: 200.0,
+            high_crossover_hz: 2400.0,
+            mid_threshold_db: -24.0,
+            mid_ratio: 10.0,
+            high_ratio: 1.0,
+            low_ratio: 1.0,
+            attack_ms: 2.0,
+            release_ms: 60.0,
+            ..MultibandCompParams::DEFAULT
+        });
+
+        let n = 4096;
+        // 500 Hz 落在中频段：必须被压低
+        let mid_sig: Vec<f32> = (0..n)
+            .map(|i| 0.5 * libm::sinf(core::f32::consts::TAU * 500.0 * i as f32 / sr))
+            .collect();
+        let mut ml = mid_sig.clone();
+        let mut mr = mid_sig.clone();
+        mb.process_stereo(&mut ml, &mut mr);
+        let in_mid =
+            (mid_sig[1024..].iter().map(|x| x * x).sum::<f32>() / (n - 1024) as f32).sqrt();
+        let out_mid = (ml[1024..].iter().map(|x| x * x).sum::<f32>() / (n - 1024) as f32).sqrt();
+        assert!(
+            out_mid < in_mid * 0.55,
+            "中频段必须被多段压缩压低: in={in_mid}, out={out_mid}"
+        );
+
+        // 6000 Hz 落在高频段（ratio=1.0）：必须保持接近单位增益
+        mb.reset();
+        let hi_sig: Vec<f32> = (0..n)
+            .map(|i| 0.5 * libm::sinf(core::f32::consts::TAU * 6000.0 * i as f32 / sr))
+            .collect();
+        let mut hl = hi_sig.clone();
+        let mut hr = hi_sig.clone();
+        mb.process_stereo(&mut hl, &mut hr);
+        let in_hi = (hi_sig[1024..].iter().map(|x| x * x).sum::<f32>() / (n - 1024) as f32).sqrt();
+        let out_hi = (hl[1024..].iter().map(|x| x * x).sum::<f32>() / (n - 1024) as f32).sqrt();
+        assert!(
+            (out_hi - in_hi).abs() < 0.05,
+            "未压缩的高频段必须几乎原样通过: in={in_hi}, out={out_hi}"
+        );
+    }
+}

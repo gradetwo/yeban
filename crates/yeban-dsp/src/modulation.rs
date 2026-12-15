@@ -22,6 +22,8 @@ pub enum ModulationKind {
     Flanger,
     /// 颤音：全湿，只调频率不混干声。
     Vibrato,
+    /// 人声微移调加厚器（Eventide MicroShift 风格）：左/右声道反向 ±音分恒定移调 + Haas 短延迟，不发飘。
+    MicroPitch,
 }
 
 impl ModulationKind {
@@ -32,6 +34,7 @@ impl ModulationKind {
             Self::Chorus => "chorus_",
             Self::Flanger => "flanger_",
             Self::Vibrato => "vibrato_",
+            Self::MicroPitch => "micropitch_",
         }
     }
 }
@@ -87,6 +90,15 @@ impl ModulationParams {
                 mix: 1.0,
                 stereo_phase: 0.0,
             },
+            ModulationKind::MicroPitch => Self {
+                kind,
+                rate_hz: 0.0,
+                depth_ms: 9.0, // 微移调音分数（±9 cents）
+                delay_ms: 11.0,
+                feedback: 0.0,
+                mix: 0.35,
+                stereo_phase: 1.0,
+            },
         }
     }
 
@@ -96,7 +108,11 @@ impl ModulationParams {
         Self {
             kind: self.kind,
             rate_hz: sanitise(self.rate_hz, 0.0, MAX_RATE_HZ),
-            depth_ms: sanitise(self.depth_ms, 0.0, MAX_DEPTH_MS),
+            depth_ms: if matches!(self.kind, ModulationKind::MicroPitch) {
+                sanitise(self.depth_ms, 0.0, 50.0)
+            } else {
+                sanitise(self.depth_ms, 0.0, MAX_DEPTH_MS)
+            },
             delay_ms: sanitise(self.delay_ms, 0.0, MAX_DELAY_MS),
             feedback: sanitise(self.feedback, -0.9, 0.9),
             mix: sanitise(self.mix, 0.0, 1.0),
@@ -134,6 +150,10 @@ pub struct Modulation {
     right: Vec<f32>,
     write: usize,
     phase: f32,
+    mp_phase_l: f32,
+    mp_phase_r: f32,
+    mp_hpf_l: f32,
+    mp_hpf_r: f32,
     idle_silent: bool,
 }
 
@@ -152,6 +172,10 @@ impl Modulation {
             right: vec![0.0; MAX_DELAY_SAMPLES],
             write: 0,
             phase: 0.0,
+            mp_phase_l: 0.0,
+            mp_phase_r: 0.25,
+            mp_hpf_l: 0.0,
+            mp_hpf_r: 0.0,
             idle_silent: true,
         }
     }
@@ -180,6 +204,10 @@ impl Modulation {
         self.right.fill(0.0);
         self.write = 0;
         self.phase = 0.0;
+        self.mp_phase_l = 0.0;
+        self.mp_phase_r = 0.25;
+        self.mp_hpf_l = 0.0;
+        self.mp_hpf_r = 0.0;
         self.idle_silent = true;
     }
 
@@ -196,6 +224,20 @@ impl Modulation {
         }
         let frames = buffer.len();
         if frames == 0 {
+            return;
+        }
+        if matches!(self.params.kind, ModulationKind::MicroPitch) {
+            let mut scratch = [0.0f32; 256];
+            let mut off = 0;
+            while off < frames {
+                let n = scratch.len().min(frames - off);
+                scratch[..n].copy_from_slice(&buffer[off..off + n]);
+                self.process_micropitch_stereo(&mut buffer[off..off + n], &mut scratch[..n]);
+                for i in 0..n {
+                    buffer[off + i] = 0.5 * (buffer[off + i] + scratch[i]);
+                }
+                off += n;
+            }
             return;
         }
         let inc = self.phase_increment();
@@ -244,6 +286,10 @@ impl Modulation {
         }
         let frames = left.len().min(right.len());
         if frames == 0 {
+            return;
+        }
+        if matches!(self.params.kind, ModulationKind::MicroPitch) {
+            self.process_micropitch_stereo(&mut left[..frames], &mut right[..frames]);
             return;
         }
         let inc = self.phase_increment();
@@ -295,6 +341,96 @@ impl Modulation {
         self.phase = phase;
     }
 
+    /// Eventide MicroShift 风格立体声微移调加厚：双窗 Hann 交叉淡化移调（左 -cents / 右 +cents）
+    /// + 非对称 Haas 短延迟 + 200 Hz 湿声一阶高通，零 LFO 晃动感、实时零分配。
+    fn process_micropitch_stereo(&mut self, left: &mut [f32], right: &mut [f32]) {
+        let frames = left.len();
+        let input_silent =
+            left.iter().all(|&s| s.to_bits() == 0) && right.iter().all(|&s| s.to_bits() == 0);
+        if self.idle_silent && input_silent {
+            self.write = (self.write + frames) & (MAX_DELAY_SAMPLES - 1);
+            return;
+        }
+        if !input_silent {
+            self.idle_silent = false;
+        }
+        let sr = self.sample_rate;
+        let win_samples = (0.032 * sr).clamp(256.0, 3072.0);
+        let cents = self.params.depth_ms.clamp(0.0, 50.0);
+        let ratio_up = libm::powf(2.0, cents / 1200.0);
+        let ratio_dn = libm::powf(2.0, -cents / 1200.0);
+        // 向下移调：读取延迟随时间增大（相位正向递增）
+        let inc_l = (1.0 - ratio_dn) / win_samples;
+        // 向上移调：读取延迟随时间减小（相位负向递减，取模回到 [0, 1)）
+        let inc_r = (ratio_up - 1.0) / win_samples;
+        let base_l = (self.params.delay_ms * 0.001 * sr).clamp(1.0, 2000.0);
+        let base_r = ((self.params.delay_ms + 7.5 * self.params.stereo_phase) * 0.001 * sr)
+            .clamp(1.0, 2500.0);
+        let max_d = (MAX_DELAY_SAMPLES - 3) as f32;
+        let hpf_a = libm::expf(-core::f32::consts::TAU * 200.0 / sr);
+        let mix = self.params.mix;
+        let dry = 1.0 - mix;
+        let fb = self.params.feedback.clamp(-0.5, 0.5);
+
+        let mut write = self.write;
+        let mut ph_l = self.mp_phase_l;
+        let mut ph_r = self.mp_phase_r;
+        let mut hpf_l = self.mp_hpf_l;
+        let mut hpf_r = self.mp_hpf_r;
+
+        for (l_slot, r_slot) in left.iter_mut().zip(right.iter_mut()) {
+            let in_l = *l_slot;
+            let in_r = *r_slot;
+
+            // 左声道双窗 Hann 移调（-cents）
+            let p_l1 = ph_l;
+            let p_l2 = if ph_l >= 0.5 { ph_l - 0.5 } else { ph_l + 0.5 };
+            let w_l1 = 0.5 - 0.5 * libm::cosf(core::f32::consts::TAU * p_l1);
+            let w_l2 = 1.0 - w_l1;
+            let d_l1 = (base_l + p_l1 * win_samples).clamp(1.0, max_d);
+            let d_l2 = (base_l + p_l2 * win_samples).clamp(1.0, max_d);
+            let raw_l = read_hermite(&self.left, write, d_l1) * w_l1
+                + read_hermite(&self.left, write, d_l2) * w_l2;
+
+            // 右声道双窗 Hann 移调（+cents）
+            let p_r1 = ph_r;
+            let p_r2 = if ph_r >= 0.5 { ph_r - 0.5 } else { ph_r + 0.5 };
+            let w_r1 = 0.5 - 0.5 * libm::cosf(core::f32::consts::TAU * p_r1);
+            let w_r2 = 1.0 - w_r1;
+            let d_r1 = (base_r + p_r1 * win_samples).clamp(1.0, max_d);
+            let d_r2 = (base_r + p_r2 * win_samples).clamp(1.0, max_d);
+            let raw_r = read_hermite(&self.right, write, d_r1) * w_r1
+                + read_hermite(&self.right, write, d_r2) * w_r2;
+
+            // 湿声 200 Hz 一阶高通，防止低频叠糊
+            hpf_l = flush_denormal(hpf_a * hpf_l + (1.0 - hpf_a) * raw_l);
+            hpf_r = flush_denormal(hpf_a * hpf_r + (1.0 - hpf_a) * raw_r);
+            let wet_l = raw_l - hpf_l;
+            let wet_r = raw_r - hpf_r;
+
+            self.left[write] = flush_denormal(in_l + wet_l * fb);
+            self.right[write] = flush_denormal(in_r + wet_r * fb);
+            write = (write + 1) & (MAX_DELAY_SAMPLES - 1);
+
+            *l_slot = in_l * dry + wet_l * mix;
+            *r_slot = in_r * dry + wet_r * mix;
+
+            ph_l += inc_l;
+            if ph_l >= 1.0 {
+                ph_l -= 1.0;
+            }
+            ph_r -= inc_r;
+            if ph_r < 0.0 {
+                ph_r += 1.0;
+            }
+        }
+        self.write = write;
+        self.mp_phase_l = ph_l;
+        self.mp_phase_r = ph_r;
+        self.mp_hpf_l = hpf_l;
+        self.mp_hpf_r = hpf_r;
+    }
+
     fn phase_increment(&self) -> f32 {
         self.params.rate_hz * core::f32::consts::TAU / self.sample_rate
     }
@@ -310,6 +446,18 @@ impl Modulation {
 
 /// 四点 Catmull-Rom / Hermite 三次插值读取调制延迟线，消除线性插值在半样本处的高频滚降抖动。
 #[inline]
+fn read_hermite(line: &[f32], write: usize, frames: f32) -> f32 {
+    let i0 = frames as usize;
+    let frac = frames - i0 as f32;
+    let mask = MAX_DELAY_SAMPLES - 1;
+    let idx0 = (write + MAX_DELAY_SAMPLES - i0) & mask;
+    let idx_m1 = (idx0 + 1) & mask;
+    let idx1 = idx0.wrapping_sub(1) & mask;
+    let idx2 = idx0.wrapping_sub(2) & mask;
+    crate::math::hermite4(line[idx_m1], line[idx0], line[idx1], line[idx2], frac)
+}
+
+#[inline]
 fn read_with_sin(
     line: &[f32],
     write: usize,
@@ -319,14 +467,7 @@ fn read_with_sin(
     max: f32,
 ) -> f32 {
     let frames = (delay + depth * sin_val).clamp(2.0, max);
-    let i0 = frames as usize;
-    let frac = frames - i0 as f32;
-    let mask = MAX_DELAY_SAMPLES - 1;
-    let idx0 = (write + MAX_DELAY_SAMPLES - i0) & mask;
-    let idx_m1 = (idx0 + 1) & mask;
-    let idx1 = idx0.wrapping_sub(1) & mask;
-    let idx2 = idx0.wrapping_sub(2) & mask;
-    crate::math::hermite4(line[idx_m1], line[idx0], line[idx1], line[idx2], frac)
+    read_hermite(line, write, frames)
 }
 
 fn advance(phase: f32, inc: f32) -> f32 {
@@ -393,5 +534,40 @@ mod hermite_tests {
 
         assert_eq!(l1, l2);
         assert_eq!(r1, r2);
+    }
+
+    #[test]
+    fn micropitch_doubler_widens_mono_vocal_without_clipping_or_nans() {
+        let sr = 48_000.0_f32;
+        let mut m = Modulation::new(sr);
+        let mut params = ModulationParams::for_kind(ModulationKind::MicroPitch);
+        params.mix = 0.5;
+        params.depth_ms = 10.0; // ±10 cents
+        m.set_params(params);
+
+        let frames = 4096;
+        let mono: Vec<f32> = (0..frames)
+            .map(|i| 0.5 * libm::sinf(2.0 * core::f32::consts::PI * 440.0 * i as f32 / sr))
+            .collect();
+        let mut left = mono.clone();
+        let mut right = mono.clone();
+        m.process_stereo(&mut left, &mut right);
+
+        assert!(left.iter().all(|v| v.is_finite()) && right.iter().all(|v| v.is_finite()));
+        // 稳定段左右声道因反向移调与非对称 Haas 延迟必须产生明显立体声宽度（Side 能量 > 0.05）
+        let side_rms = (left[1500..]
+            .iter()
+            .zip(&right[1500..])
+            .map(|(l, r)| {
+                let s = 0.5 * (l - r);
+                s * s
+            })
+            .sum::<f32>()
+            / (frames - 1500) as f32)
+            .sqrt();
+        assert!(
+            side_rms > 0.05,
+            "MicroPitch 加厚器必须产生清晰立体声宽度，实际 side_rms={side_rms}"
+        );
     }
 }

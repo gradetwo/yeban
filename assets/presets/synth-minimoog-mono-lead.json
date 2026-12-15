@@ -207,6 +207,10 @@
         {
           "name": "filter_env_depth",
           "value": 1.65
+        },
+        {
+          "name": "glide_s",
+          "value": 0.045
         }
       ],
       "latency_samples": 0

@@ -138,11 +138,14 @@ pub struct PresetReverb {
     /// 瞬态自闪避量（0..1）；缺省不写 = 0。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reverb_duck: Option<f32>,
+    /// Shimmer/FDN 八度移调反馈量（0..1）；缺省不写 = 0。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reverb_shimmer: Option<f32>,
 }
 
 impl PresetReverb {
     /// 本段的参数名全集（与 JSON 键、引擎参数名同一组字符串）。
-    pub const ENGINE_PARAMS: [&'static str; 7] = [
+    pub const ENGINE_PARAMS: [&'static str; 8] = [
         "reverb_size",
         "reverb_damp",
         "reverb_wet",
@@ -150,6 +153,7 @@ impl PresetReverb {
         "reverb_kind",
         "reverb_decay_s",
         "reverb_duck",
+        "reverb_shimmer",
     ];
 
     /// 投影成引擎参数对（键名原样，不再加前缀）。
@@ -170,6 +174,9 @@ impl PresetReverb {
         if let Some(duck) = self.reverb_duck {
             pairs.push(("reverb_duck".to_owned(), duck));
         }
+        if let Some(shimmer) = self.reverb_shimmer {
+            pairs.push(("reverb_shimmer".to_owned(), shimmer));
+        }
         pairs
     }
 
@@ -182,6 +189,7 @@ impl PresetReverb {
         let mut reverb_kind: Option<f32> = None;
         let mut reverb_decay_s: Option<f32> = None;
         let mut reverb_duck: Option<f32> = None;
+        let mut reverb_shimmer: Option<f32> = None;
         for (name, value) in params {
             let slot = match name.as_str() {
                 "reverb_size" => &mut reverb_size,
@@ -191,6 +199,7 @@ impl PresetReverb {
                 "reverb_kind" => &mut reverb_kind,
                 "reverb_decay_s" | "reverb_decay" => &mut reverb_decay_s,
                 "reverb_duck" => &mut reverb_duck,
+                "reverb_shimmer" | "shimmer" => &mut reverb_shimmer,
                 other => {
                     return Err(format!(
                         "混响段含引擎不认的键 `{other}`（只认 {}）",
@@ -216,6 +225,7 @@ impl PresetReverb {
             reverb_kind,
             reverb_decay_s,
             reverb_duck,
+            reverb_shimmer,
         })
     }
 }
@@ -235,16 +245,20 @@ pub struct PresetConvolution {
     /// IR 衰减时间常数（秒）；缺省不写 = 引擎缺省。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub conv_ir_decay_s: Option<f32>,
+    /// 内置真实空间 IR 预设（0=合成 / 1=EMT Plate / 2=Wood Studio / 3=Concert Hall / 4=Spring / 5=Chamber）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conv_ir_preset: Option<f32>,
 }
 
 impl PresetConvolution {
     /// 本段的参数名全集（含可选键）。
-    pub const ENGINE_PARAMS: [&'static str; 5] = [
+    pub const ENGINE_PARAMS: [&'static str; 6] = [
         "conv_predelay_s",
         "conv_dry",
         "conv_wet",
         "conv_ir_gain_db",
         "conv_ir_decay_s",
+        "conv_ir_preset",
     ];
 
     /// 投影成引擎参数对（可选键为 `None` 时不产出）。
@@ -269,6 +283,7 @@ impl PresetConvolution {
         let mut conv_wet: Option<f32> = None;
         let mut conv_ir_gain_db: Option<f32> = None;
         let mut conv_ir_decay_s: Option<f32> = None;
+        let mut conv_ir_preset: Option<f32> = None;
         for (name, value) in params {
             let slot = match name.as_str() {
                 "conv_predelay_s" | "conv_pre_delay_s" | "conv_predelay" => &mut conv_predelay_s,
@@ -276,6 +291,7 @@ impl PresetConvolution {
                 "conv_wet" | "conv_wet_mix" => &mut conv_wet,
                 "conv_ir_gain_db" | "conv_ir_gain" => &mut conv_ir_gain_db,
                 "conv_ir_decay_s" | "conv_ir_decay" => &mut conv_ir_decay_s,
+                "conv_ir_preset" => &mut conv_ir_preset,
                 other => {
                     return Err(format!(
                         "卷积段含引擎不认的键 `{other}`（只认 {}）",
@@ -300,6 +316,7 @@ impl PresetConvolution {
             conv_ir_gain_db: conv_ir_gain_db
                 .ok_or_else(|| "卷积段缺 `conv_ir_gain_db`".to_owned())?,
             conv_ir_decay_s,
+            conv_ir_preset,
         })
     }
 }
