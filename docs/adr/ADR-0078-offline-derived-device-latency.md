@@ -22,16 +22,17 @@ T-DRUM-9 第一阶段审计实证：14 个出厂风格全部中招，生成工�
 
 ### D1 走先例乙：引擎自知的固定延迟在离线累加处推导，不写声明
 
-`yeban_render::render::track_latencies` 在声明求和之外加三项推导：限制器前瞻（既有）、磁带、软削波。判决点与运行态的建成判定同构（来源槽＋净化后参数的武装门），旁通不计。
+`yeban_render::render::track_latencies` 在声明求和之外加四项推导：限制器前瞻（既有）、磁带、软削波、人声骑乘前瞻。判决点与运行态的建成判定同构（来源槽＋净化后参数的武装门），旁通不计。
 
-### D2 两条推导的公式与读数来源
+### D2 推导的公式与读数来源
 
 - **磁带**（`inserts::tape_latency_frames`）：按来源参数构造 `TapeSaturation`、配置到渲染采样率后读它自己的读数——武装时 `latency_samples()`（31）＋调制武装时 `modulation_latency_samples()`（中心名义值）。公式只存在于 `yeban-dsp` 一处，推导侧不复制。`track_latencies` 因此新增 `sample_rate` 参数，调用方传本次渲染的采样率。
 - **削波**（`inserts::clipper_latency_frames`）：级联总延迟 `2 · OS_LATENCY · (1 − 2^(−s))`（s = 过采样级数），整帧就近取整（半值向上）：1× = 0、2× = 31、4× = 47、8× = 54。
+- **人声骑乘**（`inserts::vocal_rider_latency_frames`）：前瞻缓冲按渲染采样率换算，读数来自 `VocalRiderParams::latency_frames(sample_rate)`（`yeban-dsp` 一处定义，推导侧不复制公式）；旁通不计，与其余各族同一武装门。
 
 ### D3 边界：声明字段仍是插件／用户器件延迟的唯一事实源
 
-本裁决只覆盖「引擎自知、参数可推导、且只在**离线补偿面**入账」的内置器件延迟（当前三族：限制器、磁带、软削波）。插件与用户器件的延迟仍只能来自声明 [ARCH-PDC-001]，引擎不测、不猜。实时计划继续只认声明，一字不改（守卫判据在 `yeban-engine` 的 snapshot 测试）；实时执行磁带但不补这笔延迟是现行口径。
+本裁决只覆盖「引擎自知、参数可推导、且只在**离线补偿面**入账」的内置器件延迟（当前四族：限制器、磁带、软削波、人声骑乘）。插件与用户器件的延迟仍只能来自声明 [ARCH-PDC-001]，引擎不测、不猜。实时计划继续只认声明，一字不改（守卫判据在 `yeban-engine` 的 snapshot 测试）；实时执行磁带但不补这笔延迟是现行口径。
 
 ### D4 对 ADR-0062 与 DSP 文档口径的取代
 
@@ -65,5 +66,5 @@ ADR-0062 与 `tape.rs` / `clipper.rs` 模块文档中「设备作者须把过采
 
 ## 2026-12-10 补充落地（实时/离线统一 PDC + 逐件 Lane 并行对齐）
 - **离线逐件 Lane 并行对齐（消除 D5 缺口）**：`yeban-render/src/inserts.rs` 新增 `devices_derived_latency_frames` / `lane_chains_max_latency_frames`，`track_latencies` 汇总最慢 lane 延迟；`LaneSplitSource` 为各 lane 及余量源配备 `LaneDelayLine`，将较短并行通路补齐至 `max_lane_latency` 帧。
-- **实时与离线 PDC 统一**：`yeban-engine/src/graph.rs` 新增 `LatencyTable::from_project_with_derived` / `from_tracks_with_derived` 并在 `EngineSnapshot` 构建路径接入，使实时 `PdcPlan` 与离线 `track_latencies` 对内置限制器、磁带、软削波及逐件 `lane_chains` 采用完全一致的推导延迟账。
+- **实时与离线 PDC 统一**：`yeban-engine/src/graph.rs` 新增 `LatencyTable::from_project_with_derived` / `from_tracks_with_derived` 并在 `EngineSnapshot` 构建路径接入，使实时 `PdcPlan` 与离线 `track_latencies` 对内置限制器、磁带、软削波、人声骑乘及逐件 `lane_chains` 采用完全一致的推导延迟账。
 - **实时逐件 Lane 内部并行对齐（补齐 100% 统一 PDC 图）**：`EngineSnapshot` 的 `LaneGroupParams` 携带推导延迟 `latency_frames`，`yeban-engine/src/rt.rs` 新增预分配零堆分配的 `LanePdcBank`（`64` 槽 × `512` 帧环缓），在 `render_lane_track_source` 中将同轨内较短 lane 与余量通路精确延时对齐至该轨最慢 lane，实测 `realtime_lane_pdc_aligns_unprocessed_lane_to_tape_lane` 与 `rt_zero_alloc` 全部通过。

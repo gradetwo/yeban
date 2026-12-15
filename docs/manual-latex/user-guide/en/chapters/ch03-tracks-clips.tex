@@ -667,6 +667,15 @@ Parameter & Unit & Range & Default \\
 \texttt{gate\_hpf\_hz} & Hz & $20.0$--$2000.0$ & $0.0$ \\
 \texttt{gate\_lpf\_hz} & Hz & $200.0$--$20000.0$ & $20000.0$ \\
 \texttt{gate\_hysteresis\_db} & dB & $0.0$--$12.0$ & $2.0$ \\
+\multicolumn{4}{l}{\textbf{Automatic vocal level rider（\texttt{vocal\_rider}）}} \\
+\texttt{vocal\_rider\_target\_db} & dBFS & $-36.0$--$-6.0$ & $-18.0$ \\
+\texttt{vocal\_rider\_max\_boost\_db} & dB & $0.0$--$18.0$ & $9.0$ \\
+\texttt{vocal\_rider\_max\_cut\_db} & dB & $0.0$--$18.0$ & $9.0$ \\
+\texttt{vocal\_rider\_gate\_db} & dBFS & $-60.0$--$-18.0$ & $-42.0$ \\
+\texttt{vocal\_rider\_speed\_ms} & ms & $15.0$--$400.0$ & $80.0$ \\
+\texttt{vocal\_rider\_lookahead\_ms} & ms & $0.0$--$20.0$ & $10.0$ \\
+\texttt{vocal\_rider\_output\_db} & dB & $-12.0$--$12.0$ & $0.0$ \\
+\texttt{vocal\_rider\_mix} & --- & $0.0$--$1.0$ & $1.0$ \\
 \bottomrule
 \end{longtable}
 
@@ -748,7 +757,7 @@ phase.
 
 \subsection{Ducker: \texttt{gate\_mode} $=2$}
 
-The last group in the table above is the noise-gate group (gate): \texttt{gate\_mode} is $0$ for gate, $1$ for expander, and $2$ for ducker, defaulting to $0$. In ducker mode the detector watches the sidechain\index{sidechain (侧链)} key signal (see the sidechain-key section of Chapter~\ref{ch:mixer-overview} for how to connect a key source): when the key rises above \texttt{gate\_threshold\_db}, this track's program signal is turned down, and the key itself never enters the mix. \texttt{gate\_range\_db} is the ducking depth limit --- the deepest the program is pushed (a negative value; $0$ means no ducking, $-12$ means at most $12$ dB down); \texttt{gate\_ratio} is the slope of the reduction, \texttt{gate\_attack\_s}/\texttt{gate\_hold\_s}/\texttt{gate\_release\_s} are the push-down, hold, and recovery times, \texttt{gate\_hysteresis\_db} prevents chattering at the threshold, and \texttt{gate\_hpf\_hz}/\texttt{gate\_lpf\_hz} filter only the detector signal (defaults $0$/$20000$ mean bypassed). Changing \texttt{gate\_mode} alone applies no preset; write the recommended ducker starting point value by value: threshold $-24$ dB, range $-12$ dB, ratio $10$, attack $0.005$ s, hold $0.05$ s, release $0.2$ s, hysteresis $2$ dB, hpf $80$ Hz. Inserting a \texttt{NoiseGate} with one click seeds the knobs (range $-60$ dB, ratio $10$, attack $0.002$ s, hold $0.05$ s, release $0.12$ s); that is the starting knob position, not the contract default in the table above.
+The noise-gate group (gate) in the table above: \texttt{gate\_mode} is $0$ for gate, $1$ for expander, and $2$ for ducker, defaulting to $0$. In ducker mode the detector watches the sidechain\index{sidechain (侧链)} key signal (see the sidechain-key section of Chapter~\ref{ch:mixer-overview} for how to connect a key source): when the key rises above \texttt{gate\_threshold\_db}, this track's program signal is turned down, and the key itself never enters the mix. \texttt{gate\_range\_db} is the ducking depth limit --- the deepest the program is pushed (a negative value; $0$ means no ducking, $-12$ means at most $12$ dB down); \texttt{gate\_ratio} is the slope of the reduction, \texttt{gate\_attack\_s}/\texttt{gate\_hold\_s}/\texttt{gate\_release\_s} are the push-down, hold, and recovery times, \texttt{gate\_hysteresis\_db} prevents chattering at the threshold, and \texttt{gate\_hpf\_hz}/\texttt{gate\_lpf\_hz} filter only the detector signal (defaults $0$/$20000$ mean bypassed). Changing \texttt{gate\_mode} alone applies no preset; write the recommended ducker starting point value by value: threshold $-24$ dB, range $-12$ dB, ratio $10$, attack $0.005$ s, hold $0.05$ s, release $0.2$ s, hysteresis $2$ dB, hpf $80$ Hz. Inserting a \texttt{NoiseGate} with one click seeds the knobs (range $-60$ dB, ratio $10$, attack $0.002$ s, hold $0.05$ s, release $0.12$ s); that is the starting knob position, not the contract default in the table above.
 
 The GUI has no ducker (or noise-gate) editor: there is no rack button and no parameter panel for it, so do not look for knobs in the interface. Load it with the \texttt{fx:gate} command or MCP \texttt{insertDevice} (device \texttt{NoiseGate}), and write its parameters through project data, MCP, or automation lanes --- all ten parameters can be automated, and the dotted aliases \texttt{gate.*} are equivalent to the underscore names. Detector type is not in the parameter contract; detection is always peak.
 

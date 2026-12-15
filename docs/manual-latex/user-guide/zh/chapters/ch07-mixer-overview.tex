@@ -188,7 +188,7 @@ Cmd/Ctrl+Z 整条链一起复原，而不是回来一台。链为空、或已经
 
 范围要说清：主总线链不在这个按钮里，主总线的设备仍逐台切换旁通。
 
-处理级顺序按器件类型固定，不按设备列表顺序：采样延迟 $\to$ 噪声源 $\to$ 噪声门（gate） $\to$ 箱头箱体（ampCab） $\to$ 人声骑乘（vocal\_rider） $\to$ 齿音消除（deesser） $\to$ 人声移调（vocal\_shifter） $\to$ 通道条 $\to$ 多段压缩（multibandComp） $\to$ 调制（modulation） $\to$ 瞬态 $\to$ 磁带饱和 $\to$ 碾碎 $\to$ 梳状滤波（comb） $\to$ 削波 $\to$ Freeverb $\to$ 卷积混响 $\to$ 乒乓延迟 $\to$ 限制器。「↑」「↓」重排只改同类型器件之间的先后，把混响移到 EQ 上面也不会让混响先算。旁通与延迟补偿：被旁通的器件不计入 PDC 延迟表，声明的 \texttt{latency\_samples} 与推导延迟（限制器前瞻、磁带过采样/调制中心延迟、削波过采样）一并排除，切换旁通因此会改变补偿量。乐器旁通是跳过该乐器的发声生成，效果旁通是让信号绕过该效果；两种情况下被旁通器件的延迟都不计入。\texttt{latency\_samples} 是器件声明的、按工程采样率计的采样数。
+处理级顺序按器件类型固定，不按设备列表顺序：采样延迟 $\to$ 噪声源 $\to$ 噪声门（gate） $\to$ 箱头箱体（ampCab） $\to$ 人声骑乘（vocal\_rider） $\to$ 齿音消除（deesser） $\to$ 人声移调（vocal\_shifter） $\to$ 通道条 $\to$ 多段压缩（multibandComp） $\to$ 调制（modulation） $\to$ 瞬态 $\to$ 磁带饱和 $\to$ 碾碎 $\to$ 梳状滤波（comb） $\to$ 削波 $\to$ Freeverb $\to$ 卷积混响 $\to$ 乒乓延迟 $\to$ 限制器。「↑」「↓」重排只改同类型器件之间的先后，把混响移到 EQ 上面也不会让混响先算。旁通与延迟补偿：被旁通的器件不计入 PDC 延迟表，声明的 \texttt{latency\_samples} 与推导延迟（限制器前瞻、磁带过采样/调制中心延迟、削波过采样、人声骑乘前瞻）一并排除，切换旁通因此会改变补偿量。乐器旁通是跳过该乐器的发声生成，效果旁通是让信号绕过该效果；两种情况下被旁通器件的延迟都不计入。\texttt{latency\_samples} 是器件声明的、按工程采样率计的采样数。
 
 器件入口面汇总：效果器参数契约共 23 组，其中 16 种可在界面一键装上（\texttt{BuiltinEffect}：EQ、Reverb、Compressor、Delay、Convolution Reverb、Sample Delay、Clipper、Tape Saturation、Limiter、Noise Gate, Amp \& Cab, Multiband Compressor, De-Esser, Micro-Pitch Doubler, Vocal Rider, Vocal Shifter）；其余七组 \texttt{channelStrip}、\texttt{filter}、\texttt{comb}、\texttt{dynEq}、\texttt{transient}、\texttt{crusher}、\texttt{noise} 不在 \texttt{BuiltinEffect} 内，界面没有一键插入入口，只能经 \texttt{InternalEffect} 参数名、MCP \texttt{insertDevice} 或预制武装进入设备链。找不到这七组的插入按钮不是漏装，是入口面本就如此分工。
 
