@@ -1537,7 +1537,7 @@ fn mount_in_process_mcp(
 fn wire_callbacks(
     ui: &yeban_app::ui::MainWindow,
     engine: &Rc<RefCell<yeban_app::engine_host::EngineHost>>,
-    project: Option<Rc<RefCell<yeban_model::YebanProjectV1>>>,
+    project: Option<yeban_app::undo::SharedProject>,
     undo: Option<Rc<yeban_app::undo::UndoPort>>,
     view: Rc<RefCell<yeban_app::bridge::ViewState>>,
     proposal_source: yeban_app::proposals::ProposalSource,
