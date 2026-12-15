@@ -449,3 +449,15 @@ yeban/
    裸错误；存量 String 错误按小批收敛（同域、调用方少优先），不一单全改。
 6. `message()` 出口与裸枚举（无 `Error` impl）是 UI/协议/RT 例外：新用时须注释
    为何不进类型化错误面。
+
+## demo 登记与 examples 免登记口径（T-FIX-2019730 登记）
+
+1. **demo 登记三面闭合**：`demos/dependencies.json`（音源依赖事实）、
+   `crates/yeban-app/src/demo_download.rs` 的 `DEMOS`（应用下载登记）、
+   `demos/tools/repack_sfz_fix.py` 的 `REBINDS` 容器路径，必须逐项对齐；
+   工程文件统一 `<歌名>/<歌名>.yeban`，不带后缀。机检：
+   `scripts/gates/check_demo_registry.py`（run-gates light + CI checks）。
+2. **新增/改名 demo** 同批更新三面与 `demos/README.md` 点名，缺一守卫红。
+3. **examples 免登记**：crate `examples/`（`crates/*/examples/*.rs`）是开发
+   判据/截图/基准工具，不是用户 demo，不入 demo 登记、守卫不查；用户可见
+   示例工程只走 demo 登记。
