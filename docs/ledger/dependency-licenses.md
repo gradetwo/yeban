@@ -3,8 +3,8 @@
 > 由 `python3 scripts/gates/license_inventory.py` 从 `cargo metadata --locked` 生成。
 > CI 用 `--check` 对账：加依赖/升版本后忘记重新生成，这一项会变红。
 
-- `Cargo.lock` SHA-256（前 16 位）: `92e44e9185695ff1`
-- 外部依赖包数: **744**（不含 30 个 workspace 成员；vendored 路径依赖按外部包计入）
+- `Cargo.lock` SHA-256（前 16 位）: `b0b81093888c3a67`
+- 外部依赖包数: **746**（不含 30 个 workspace 成员；vendored 路径依赖按外部包计入）
 - 许可来源: 各包 `Cargo.toml` 的 `license` 字段（SPDX 表达式，未经人工改写）
 
 ## 许可族分布
@@ -12,11 +12,11 @@
 | SPDX 表达式 | 包数 |
 | :--- | ---: |
 | `MIT OR Apache-2.0` | 350 |
-| `MIT` | 153 |
+| `MIT` | 154 |
 | `Apache-2.0 OR MIT` | 56 |
 | `Unicode-3.0` | 27 |
 | `Apache-2.0` | 22 |
-| `MIT/Apache-2.0` | 21 |
+| `MIT/Apache-2.0` | 22 |
 | `Zlib OR Apache-2.0 OR MIT` | 16 |
 | `GPL-3.0-only OR LicenseRef-Slint-Royalty-free-2.0 OR LicenseRef-Slint-Software-3.0` | 14 |
 | `MPL-2.0` | 11 |
@@ -627,6 +627,7 @@
 | `tinystr` | `0.8.4` | `Unicode-3.0` | 传递 | — |
 | `tinyvec` | `1.13.3` | `Zlib OR Apache-2.0 OR MIT` | 传递 | — |
 | `tokio` | `1.53.2` | `MIT` | 传递 | — |
+| `toml` | `0.5.11` | `MIT/Apache-2.0` | 传递 | — |
 | `toml` | `1.1.6+spec-1.1.0` | `MIT OR Apache-2.0` | 传递 | — |
 | `toml_datetime` | `1.1.1+spec-1.1.0` | `MIT OR Apache-2.0` | 传递 | — |
 | `toml_edit` | `0.25.15+spec-1.1.0` | `MIT OR Apache-2.0` | 传递 | — |
@@ -756,6 +757,7 @@
 | `windows_x86_64_msvc` | `0.53.1` | `MIT OR Apache-2.0` | 传递 | — |
 | `winit` | `0.30.13` | `Apache-2.0` | 传递 | — |
 | `winnow` | `1.0.4` | `MIT` | 传递 | — |
+| `winres` | `0.1.12` | `MIT` | 直接 | `yeban-app` |
 | `wit-bindgen` | `0.46.0` | `Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT` | 传递 | — |
 | `wl-clipboard-rs` | `0.9.4` | `MIT OR Apache-2.0` | 传递 | — |
 | `write-fonts` | `0.50.0` | `MIT OR Apache-2.0` | 传递 | — |
