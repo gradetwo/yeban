@@ -10167,9 +10167,6 @@ mod t2016583_tests {
 
     #[test]
     fn score_import_targets_distinguish_closed_from_no_midi_clip() {
-        use std::cell::RefCell;
-        use std::rc::Rc;
-
         let project = crate::undo::SharedProject::new(yeban_model::samples::demo_project());
         let session = crate::undo::UndoSession::open_from_shared(
             "<test:score-import>",

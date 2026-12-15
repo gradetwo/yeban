@@ -879,9 +879,6 @@ impl core::error::Error for MidiNoteError {
 
 #[cfg(test)]
 mod live_auto_clip_tests {
-    use std::cell::RefCell;
-    use std::rc::Rc;
-
     use super::*;
 
     fn port_with_demo() -> (UndoPort, crate::undo::SharedProject) {
