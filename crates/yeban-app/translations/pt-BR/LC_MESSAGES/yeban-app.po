@@ -1506,6 +1506,9 @@ msgstr "Limitador: desligado"
 msgid "无效的采样率 / 位深 / 时长会让导出如实失败，不写半成品文件。"
 msgstr "Uma taxa de amostragem, profundidade de bits ou duração inválida faz a exportação falhar de verdade — nenhum arquivo parcial é gravado."
 
+msgid "按这些选项导出"
+msgstr "Exportar com estas opções"
+
 msgid "按这些选项导出音频"
 msgstr "Exportar áudio com estas opções"
 

@@ -27,6 +27,12 @@ export component ExportWavDialog inherits Rectangle {
     out property <[string]> sample-rate-options: ["auto", "44100", "48000", "88200", "96000", "192000"];
     // FLAC 仅 16/24（与 Rust ExportContainer::supports_bit_depth 同口径）：
     // 切 FLAC 时不提供 32f，已选 32f 自动切回 24（可见切换，不静默降位深）。
+    // T-FIX-2019878 B：容器显示名与 Rust ExportContainer::name() 同口径，
+    // 导出按钮文案随所选格式命名，不恒称 WAV/音频。
+    property <string> container-name: root.format == "bw64" ? "BW64"
+        : root.format == "flac" ? "FLAC"
+        : root.format == "mp3" ? "MP3"
+        : root.format == "ogg" ? "OGG" : "WAV";
     out property <[string]> bit-depth-options: root.format == "flac" ? ["16", "24"] : ["16", "24", "32f"];
     in-out property <bool> overwrite-prompt: false;
     in-out property <string> overwrite-target: "";
@@ -543,6 +549,7 @@ export component ExportWavDialog inherits Rectangle {
                 accessible-role: combobox;
                 accessible-id: "export-wav-sample-rate-input";
                 accessible-label: @tr("采样率（auto 或 Hz）");
+                accessible-value: root.sample-rate;
                 accessible-action-default => { root.selector-expanded = root.selector-expanded == 1 ? 0 : 1; }
 
                 export-wav-sample-rate-focus := FocusScope {
@@ -617,6 +624,7 @@ export component ExportWavDialog inherits Rectangle {
                 accessible-role: combobox;
                 accessible-id: "export-wav-bit-depth-input";
                 accessible-label: @tr("位深（16 / 24 / 32f）");
+                accessible-value: root.bit-depth;
                 accessible-action-default => { root.selector-expanded = root.selector-expanded == 2 ? 0 : 2; }
 
                 export-wav-bit-depth-focus := FocusScope {
@@ -1286,7 +1294,7 @@ export component ExportWavDialog inherits Rectangle {
                 border-color: Tokens.gold;
                 accessible-role: button;
                 accessible-id: "export-wav-run-button";
-                accessible-label: @tr("按这些选项导出音频");
+                accessible-label: @tr("按这些选项导出") + " " + root.container-name;
                 accessible-action-default => { root.run(); }
 
                 export-wav-run-focus := FocusScope {
@@ -1312,7 +1320,7 @@ export component ExportWavDialog inherits Rectangle {
                     y: 0;
                     width: parent.width;
                     height: parent.height;
-                    text: @tr("导出");
+                    text: @tr("导出") + " " + root.container-name;
                     color: Tokens.gold-bright;
                     font-size: Tokens.font-size-xs;
                     horizontal-alignment: center;

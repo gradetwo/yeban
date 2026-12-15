@@ -1506,6 +1506,9 @@ msgstr "Limiteur : désactivé"
 msgid "无效的采样率 / 位深 / 时长会让导出如实失败，不写半成品文件。"
 msgstr "Une fréquence d'échantillonnage, une profondeur de bits ou une durée invalide fait échouer l'export honnêtement — aucun fichier partiel n'est écrit."
 
+msgid "按这些选项导出"
+msgstr "Exporter avec ces options"
+
 msgid "按这些选项导出音频"
 msgstr "Exporter l'audio avec ces options"
 

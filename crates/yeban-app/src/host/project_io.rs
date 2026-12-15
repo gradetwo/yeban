@@ -8724,10 +8724,29 @@ pub(super) fn export_wav_failure_next(error: &crate::export_wav::WavExportError)
         crate::export_wav::WavExportError::TargetExists { .. } => {
             "更换导出文件名或路径后重试。".to_owned()
         }
+        // T-FIX-2019878 F：参数类拒绝给对应下一步，通用磁盘建议只留给真 IO 类。
+        crate::export_wav::WavExportError::BitDepthNotSupported { .. } => {
+            "把位深改成 16 或 24，或把格式换成 WAV / BW64 后重试。".to_owned()
+        }
+        crate::export_wav::WavExportError::Empty(_) => {
+            "先在工程里放入可导出的内容，或改选全曲范围后重试。".to_owned()
+        }
+        crate::export_wav::WavExportError::Loudness(_) => {
+            "检查响度目标与限制器设置，改成有效值后重试。".to_owned()
+        }
+        crate::export_wav::WavExportError::Plugin(_) => {
+            "检查工程里插件的装载状态，修复或移除失效插件后重试。".to_owned()
+        }
+        crate::export_wav::WavExportError::PathTooLong { .. } => {
+            "缩短导出目录或文件名后重试。".to_owned()
+        }
+        crate::export_wav::WavExportError::Render(_) | crate::export_wav::WavExportError::Engine(_) => {
+            "检查工程内容与乐器装载状态后重试；仍失败请附回执错误码上报。".to_owned()
+        }
+        crate::export_wav::WavExportError::Cancelled => "重新打开导出对话框再导出。".to_owned(),
         crate::export_wav::WavExportError::Write(_) | crate::export_wav::WavExportError::Io(_) => {
             crate::tr!("检查目标文件夹是否可写、磁盘空间是否足够；换一个可写目录后重试。")
         }
-        _ => crate::tr!("检查目标文件夹是否可写、磁盘空间是否足够；换一个可写目录后重试。"),
     }
 }
 

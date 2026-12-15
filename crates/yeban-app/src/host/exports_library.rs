@@ -6230,13 +6230,19 @@ pub fn wire_module_actions_with_shared(
             let ui = upgrade_ui!(weak);
             close_other_overlay_panels(&ui, OverlayPanel::ExportWav);
             let project_meta = port_for_seed.as_ref().and_then(|port| {
-                port.with_project(|project| (project.title.clone(), project.audio_config.bit_depth))
+                port.with_project(|project| {
+                    (
+                        project.title.clone(),
+                        project.audio_config.bit_depth,
+                        project.sample_rate().hz(),
+                    )
+                })
             });
             let default_target = {
                 let base = paths.borrow().export_wav.clone();
                 export_wav_default_target_for_current(
                     &base,
-                    project_meta.as_ref().map(|(title, _)| title.as_str()),
+                    project_meta.as_ref().map(|(title, _, _)| title.as_str()),
                     crate::autosave::current_target().as_deref(),
                     std::env::var_os("YEBAN_UI_EXPORT_WAV_PATH")
                         .is_some_and(|value| !value.is_empty()),
@@ -6287,8 +6293,28 @@ pub fn wire_module_actions_with_shared(
                 ui.set_export_wav_selection_range_available(false);
                 ui.set_export_wav_range_readout("全曲".into());
             }
+            // T-FIX-2019878 E：同会话重开带回的固定采样率档与工程率不一致时
+            // 打开即内联告警，不等点导出才报错（值本身保留，用户可改回 auto）。
+            let rate_warning = project_meta.as_ref().and_then(|(_, _, project_hz)| {
+                let text = ui.get_export_wav_sample_rate();
+                let text = text.trim();
+                if text.is_empty() || text.eq_ignore_ascii_case("auto") {
+                    return None;
+                }
+                match text.parse::<u32>() {
+                    Ok(hz) if hz != *project_hz => Some(format!(
+                        "预检 · 采样率 {hz} Hz 与工程采样率 {project_hz} Hz 不一致，导出会被拒绝；请改回 auto 或 {project_hz} Hz"
+                    )),
+                    _ => None,
+                }
+            });
             ui.set_export_wav_preflight(
-                "预检 · 导出前测量本次范围真峰值；超过 -0.1 dBTP 时自动启用限制器".into(),
+                rate_warning
+                    .unwrap_or_else(|| {
+                        "预检 · 导出前测量本次范围真峰值；超过 -0.1 dBTP 时自动启用限制器"
+                            .to_owned()
+                    })
+                    .into(),
             );
             ui.set_export_wav_result("".into());
             ui.set_export_wav_has_output(false);
@@ -6689,6 +6715,37 @@ pub fn wire_module_actions_with_shared(
                 module_trace("export-wav", started, &receipt);
                 return;
             }
+            // T-FIX-2019878 G：参数校验先于覆盖确认——采样率/位深组合非法时
+            // 先报参数错误（带稳定错误码，D），不得先问覆盖。
+            let param_rejection = if wav_options.sample_rate != project.sample_rate().hz() {
+                Some(crate::export_wav::WavExportError::SampleRateMismatch {
+                    requested: wav_options.sample_rate,
+                    project: project.sample_rate().hz(),
+                })
+            } else {
+                crate::export_wav::ensure_bit_depth_supported(
+                    wav_options.container,
+                    wav_options.bit_depth,
+                )
+                .err()
+            };
+            if let Some(error) = param_rejection {
+                let reason = error.to_string();
+                let next = export_wav_failure_next(&error);
+                let receipt = module_receipt(
+                    "export-wav",
+                    &export_error_fields_with_next("export-wav", error.code(), &reason, &next),
+                );
+                apply_module_receipt(&ui, &receipt, false);
+                ui.set_export_wav_measurement(export_failure_measurement(&reason, &next).into());
+                ui.set_export_wav_preflight(format!("预检未完成 · {reason}").into());
+                ui.set_export_wav_result(
+                    format!("导出失败 [{}]：{reason} · 下一步：{next}", error.code()).into(),
+                );
+                ui.set_export_wav_has_output(false);
+                module_trace("export-wav", started, &receipt);
+                return;
+            }
             let limiter_explicit_off = ui.get_export_wav_limiter_explicit_off();
             let auto_limiter_if_hot = !limiter_explicit_off;
             let overwrite_confirmed = {
@@ -7048,7 +7105,8 @@ pub fn wire_module_actions_with_shared(
                                 String::new(),
                                 None,
                                 export_failure_measurement(&reason, &next),
-                                format!("导出失败：{reason} · 下一步：{next}"),
+                                // T-FIX-2019878 D：结果行带稳定错误码，可与回执核对。
+                                format!("导出失败 [{}]：{reason} · 下一步：{next}", error.code()),
                                 format!("预检未完成 · {reason}"),
                             )
                         }
