@@ -3867,6 +3867,30 @@ mod t2019390_tests {
     }
 
     #[test]
+    fn console_tab_buttons_cover_every_declared_tab() {
+        let dock = include_str!("../ui/lower_dock.slint");
+        let declared: Vec<&str> = dock
+            .lines()
+            .filter_map(|line| line.trim().strip_prefix("accessible-id: \"dock-tab-"))
+            .filter_map(|rest| rest.split('"').next())
+            .collect();
+        assert_eq!(
+            declared,
+            ["stacked", "devices", "mixer", "pianoroll", "routing"],
+            "lower dock must declare exactly the five console tabs"
+        );
+        let registry = ElementRegistry::demo();
+        for tab in declared {
+            let id = format!("dock-tab-{tab}");
+            let meta = registry
+                .get(&id)
+                .unwrap_or_else(|| panic!("registry missing console tab {id}"));
+            assert_eq!(meta.kind, ElementKind::Tab, "{id} must register as a tab");
+            assert_eq!(meta.component, "lower_dock.slint");
+        }
+    }
+
+    #[test]
     fn component_paths_point_at_real_slint_files() {
         let registry = ElementRegistry::demo();
         for meta in registry.iter() {
