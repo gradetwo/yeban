@@ -26,6 +26,9 @@
     <MajorUpgrade AllowSameVersionUpgrades="yes"
                   DowngradeErrorMessage="A newer version of Yeban is already installed." />
     <MediaTemplate EmbedCab="yes" />
+    <!-- 图标文件由打包脚本以 -d IconFile=<resources/windows/yeban.ico> 传入
+         （.wxs 被复制到临时目录编译，相对路径指不回仓库）。 -->
+    <Icon Id="ico.YebanApp" SourceFile="$(var.IconFile)" />
 
     <Directory Id="TARGETDIR" Name="SourceDir">
       <Directory Id="ProgramFiles64Folder">
@@ -36,8 +39,10 @@
             <File Id="fil.License" Source="$(var.SourceDir)\LICENSE" />
           <!-- T-FIX-2019347：注册 .yeban 文件关联（双击用夜半打开）。全部用 WiX 原生
                ProgId/Extension/Verb：卸载随组件清理，不手写散 registry 值；
-               DefaultIcon 直接引用已安装的 yeban-app.exe（File id）。 -->
-          <ProgId Id="Yeban.Project" Description="Yeban Project" Icon="fil.YebanApp" IconIndex="0">
+               DefaultIcon 引用 Icon 表元素 ico.YebanApp（WiX 的 Icon 属性只能引用
+               Icon 元素 Id，引用 File Id 会在 light 阶段报 LGHT0094 未解析符号；
+               2026-12-15 nightly run 49492438646 实证）。 -->
+          <ProgId Id="Yeban.Project" Description="Yeban Project" Icon="ico.YebanApp" IconIndex="0">
             <Extension Id="yeban" Advertise="no">
               <Verb Id="open" TargetFile="fil.YebanApp" Argument="&quot;%1&quot;" />
             </Extension>
@@ -90,7 +95,7 @@
           <Component Id="cmp.StartMenuShortcut" Guid="{42FA4724-7992-4ED4-B14A-244220AE7C3B}">
             <Shortcut Id="sct.Yeban" Name="Yeban" Description="Yeban - AI-native DAW"
                       Target="[INSTALLFOLDER]yeban-app.exe" WorkingDirectory="INSTALLFOLDER"
-                      Icon="fil.YebanApp" IconIndex="0" />
+                      Icon="ico.YebanApp" IconIndex="0" />
             <RemoveFolder Id="rmf.ProgramsYeban" On="uninstall" />
             <!-- 快捷方式组件落在 ProgramMenuFolder（用户级目录），ICE38/43/57 要求
                KeyPath 为 HKCU 值；改 HKLM 会让 light 校验失败（2026-12-14 nightly 实证）。 -->

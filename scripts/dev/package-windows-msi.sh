@@ -160,6 +160,25 @@ if left.read_bytes() != right.read_bytes():
 PY
 }
 
+# Icon 定义与引用配对自检 (2026-12-15 nightly run 49492438646: ProgId/Shortcut
+# 的 Icon 属性误引用 File Id fil.YebanApp, candle 过、light 报 LGHT0094
+# Unresolved reference to symbol 'Icon:fil.YebanApp')。WiX 的 Icon 属性只能
+# 引用 <Icon> 元素 Id; 编译前先机械核对, 悬空引用在此响亮失败, 不等 light。
+assert_wxs_icon_pairing() {
+  python3 - "$1" <<'PYEOF'
+import pathlib, re, sys
+text = pathlib.Path(sys.argv[1]).read_text(encoding="utf-8")
+defined = set(re.findall(r'<Icon\s+Id="([^"]+)"', text))
+referenced = set(re.findall(r'\bIcon="([^"]+)"', text))
+missing = referenced - defined
+if missing:
+    print(f"[pkg-msi][fail] .wxs Icon 引用无对应 <Icon> 定义: {sorted(missing)}"
+          f" (已定义: {sorted(defined)})", file=sys.stderr)
+    raise SystemExit(1)
+print(f"[pkg-msi] Icon 定义/引用配对 OK: 定义 {sorted(defined)} 引用 {sorted(referenced)}")
+PYEOF
+}
+
 if [[ "${1:-}" == "--dump-admin-install-ps1" ]]; then
   out_ps1="${2:?用法: package-windows-msi.sh --dump-admin-install-ps1 <path>}"
   write_admin_install_ps1 "$out_ps1"
@@ -242,6 +261,9 @@ fi
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
+icon_file="$repo_root/resources/windows/yeban.ico"
+[[ -f "$icon_file" ]] || die "MSI 图标文件缺失: $icon_file"
+icon_win="$(cygpath -w "$icon_file")"
 src_win="$(cygpath -w "$stage_abs")"
 out_win="$(cygpath -w "$out_abs/$name.msi")"
 
@@ -251,10 +273,11 @@ if [[ -n "$WIX4" ]]; then
   sed "s/__YEBAN_VERSION__/$msi_version/g" \
     "$repo_root/resources/windows/yeban.wxs" > "$work/yeban.wxs"
   grep -q -- "$msi_version" "$work/yeban.wxs" || die ".wxs 版本占位符替换失败"
+  assert_wxs_icon_pairing "$work/yeban.wxs" || die ".wxs Icon 定义/引用不配对"
   step "wix build → $out_dir/$name.msi"
-  if ! "$WIX4" build -arch x64 -d "SourceDir=$src_win" -d "YEBAN_INCLUDE_TUI=$include_tui" -o "$out_win" "$(cygpath -w "$work/yeban.wxs")"; then
+  if ! "$WIX4" build -arch x64 -d "SourceDir=$src_win" -d "YEBAN_INCLUDE_TUI=$include_tui" -d "IconFile=$icon_win" -o "$out_win" "$(cygpath -w "$work/yeban.wxs")"; then
     echo "[pkg-msi] 首次 build 失败, 带 -acceptEula wix0001 重试一次 (WiX v5+ 的 EULA 门)"
-    "$WIX4" build -acceptEula wix0001 -arch x64 -d "SourceDir=$src_win" -d "YEBAN_INCLUDE_TUI=$include_tui" -o "$out_win" "$(cygpath -w "$work/yeban.wxs")" \
+    "$WIX4" build -acceptEula wix0001 -arch x64 -d "SourceDir=$src_win" -d "YEBAN_INCLUDE_TUI=$include_tui" -d "IconFile=$icon_win" -o "$out_win" "$(cygpath -w "$work/yeban.wxs")" \
       || die "wix build 两次都失败 (原因见上面输出)"
   fi
 else
@@ -265,8 +288,9 @@ else
   sed "s/__YEBAN_VERSION__/$msi_version/g" \
     "$repo_root/resources/windows/yeban-v3.wxs" > "$work/yeban.wxs"
   grep -q -- "$msi_version" "$work/yeban.wxs" || die ".wxs 版本占位符替换失败"
+  assert_wxs_icon_pairing "$work/yeban.wxs" || die ".wxs Icon 定义/引用不配对"
   step "candle + light → $out_dir/$name.msi"
-  ( cd "$work" && "$CANDLE" -arch x64 -d"SourceDir=$src_win" -d"YEBAN_INCLUDE_TUI=$include_tui" yeban.wxs \
+  ( cd "$work" && "$CANDLE" -arch x64 -d"SourceDir=$src_win" -d"YEBAN_INCLUDE_TUI=$include_tui" -d"IconFile=$icon_win" yeban.wxs \
       && "$LIGHT" -o "$out_win" yeban.wixobj ) \
     || die "candle/light 失败 (原因见上面输出)"
 fi
