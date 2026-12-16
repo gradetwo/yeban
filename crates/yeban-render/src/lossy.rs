@@ -834,3 +834,72 @@ fn ogg_crc_matches_the_specification_vectors() {
     assert_eq!(ogg_crc(&[]), 0);
     assert_eq!(ogg_crc(&[0x01]), 0x04C1_1DB7);
 }
+
+/// 手册 ch08「标签与封面：不嵌入」的负向回归（T-FIX-2020115 OBS4）：
+/// OGG vendor 字面量与空评论、MP3 无 ID3、FLAC 仅 STREAMINFO、WAV 无
+/// LIST/INFO，逐条锁住手册断言，登记漂移或编码器换版时先红在这里。
+#[test]
+fn exported_files_carry_no_metadata_tags_as_the_manual_states() {
+    let input = sine_stereo(48_000, 0.2);
+    let vendor: &[u8] = b"remade_ffmpeg_rs (rff-codec-vorbis)";
+    let assert_ogg_vendor = |bytes: &[u8], label: &str| {
+        let at = bytes
+            .windows(vendor.len())
+            .position(|window| window == vendor)
+            .unwrap_or_else(|| panic!("{label} OGG 必须带 vendor 字面量"));
+        assert_eq!(
+            &bytes[at + vendor.len()..at + vendor.len() + 4],
+            &[0, 0, 0, 0],
+            "{label} OGG 用户评论数必须为 0"
+        );
+    };
+    let stereo =
+        encode_ogg_vorbis(&input, 48_000, 2, LossySettings::default()).expect("立体声 OGG");
+    assert_ogg_vendor(&stereo, "立体声");
+    let mono: Vec<f32> = input.iter().step_by(2).copied().collect();
+    let mono = encode_ogg_vorbis(&mono, 48_000, 1, LossySettings::default()).expect("单声道 OGG");
+    assert_ogg_vendor(&mono, "单声道");
+
+    let mp3 = encode_mp3(&input, 48_000, 2, LossySettings::default()).expect("MP3 编码");
+    assert!(!mp3.starts_with(b"ID3"), "MP3 不得带 ID3v2 头");
+    assert!(
+        !mp3[mp3.len() - 128..].starts_with(b"TAG"),
+        "MP3 不得带 ID3v1 尾"
+    );
+
+    let flac = crate::flac::encode_flac_pcm16(&input, 48_000, 2).expect("FLAC 编码");
+    assert_eq!(&flac[..4], b"fLaC", "FLAC 必须以 fLaC 标记开头");
+    assert_eq!(
+        flac[4], 0x80,
+        "FLAC 唯一 metadata block 必须是标记为最后的 STREAMINFO"
+    );
+    assert_eq!(
+        &flac[5..8],
+        &[0, 0, 34],
+        "STREAMINFO 块长必须是 34 字节，其后直接是音频帧"
+    );
+
+    let payload = vec![0u8; 4_800];
+    let plan = crate::rf64::ContainerPlan::for_payload(
+        crate::rf64::ContainerKind::Riff,
+        crate::rf64::PcmFormat::integer(2, 48_000, 16),
+        payload.len() as u64,
+        (payload.len() / 4) as u64,
+        None,
+    );
+    let mut wav = Vec::new();
+    crate::rf64::write_container(&mut wav, &plan, &payload).expect("WAV 容器写入");
+    let mut chunks = Vec::new();
+    let mut at = 12usize;
+    while at + 8 <= wav.len() {
+        let size =
+            u32::from_le_bytes([wav[at + 4], wav[at + 5], wav[at + 6], wav[at + 7]]) as usize;
+        chunks.push(&wav[at..at + 4]);
+        at += 8 + size + (size % 2);
+    }
+    assert_eq!(
+        chunks,
+        [b"fmt ".as_slice(), b"data".as_slice()],
+        "WAV 只能有 fmt 与 data 块，无 LIST/INFO"
+    );
+}

@@ -34,7 +34,7 @@
 - TUI 导出格式负边界：终端界面只有 `:export wav <path>`（仅写 WAV，无容器、位深或采样率选择）；
   五容器格式面只在 GUI、CLI 与 MCP 提供。
 - MCP 的 `yeban_render_master` `format` 白名单为 `wav` / `rf64` / `bw64` / `mp3` / `ogg` / `flac` 六种。
-- 元数据不嵌入：GUI 与命令行导出不写标题/艺人等标签、不嵌入封面（MP3 无 ID3、OGG 评论为空、FLAC 无 Vorbis comment 与 PICTURE、WAV 无 LIST/INFO；MP3 文件头的 gapless Info 头帧只是编码参数）。唯一例外是 MCP Pcm24 母带写 BEXT 块。字段去向与 BEXT 字段表的源声明见九语用户手册导出章「标签与封面：不嵌入」与「元数据、BEXT 与默认文件名」两节，本简版不重复登记。
+- 元数据不嵌入：GUI 与命令行导出不写标题/艺人等标签、不嵌入封面（MP3 无 ID3、OGG 评论为空、FLAC 无 Vorbis comment 与 PICTURE、WAV 无 LIST/INFO；MP3 文件头的 gapless Info 头帧只是编码参数）。唯一例外是 MCP Pcm24 母带在 wav/rf64/bw64 容器写 BEXT 块（Description 恒空、标题不入 BEXT）。字段去向与 BEXT 字段表的源声明见九语用户手册导出章「标签与封面：不嵌入」与「元数据、BEXT 与默认文件名」两节，本简版不重复登记。
 - 导出保留主总线增益（含主总线自动化），但旁通主总线静音：主控条 M 只静音
   监听，不会让导出文件变静音。
 - 限制器默认关；打开后只在主总线推子/自动化之后、量化之前工作，
