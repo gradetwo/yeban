@@ -1,4 +1,4 @@
-# 四方对齐矩阵（系统 / GUI / MCP / TUI，124 行）
+# 四方对齐矩阵（系统 / GUI / MCP / TUI，126 行）
 
 > **一句话定位**：这份文件回答**唯一**一个问题 ——
 > **"某个功能在系统侧实现了没有、在 GUI 侧暴露了没有、在 MCP 侧暴露了没有、在 TUI 侧暴露了没有，四者错位在哪、为什么、谁来补、什么时候补"**。
@@ -38,9 +38,9 @@
 - 系统+MCP（GUI、TUI无）：10 行
 - 系统+TUI（GUI、MCP无）：0 行
 - 仅系统：12 行
-- 仅计划（系统也未实现）：2 行
+- 仅计划（系统也未实现）：4 行
 - 前端独有（系统没有）：1 行
-- **合计：124 行**
+- **合计：126 行**
 
 > ⚠ 只改表格不改这一节 ⇒ `check_feature_alignment.py` 立刻变红（第 4 条判据）。数字要么能被命令复核，要么别写。
 
@@ -549,3 +549,5 @@
 - 待人类裁决 **2 项**（symphonia 导入位、错误码 ADR 追认）+ 待批准 **1 项**（golden 基准重录）。
 - 其余 **10 项**为有意取舍，理由与依据列已在本表本体就地成立。
 | 片段静音（摆放级 `ClipPlacement::muted`，多选逐个翻转） | 已实现｜`Op::SetClipPlacementMuted`（`crates/yeban-model/src/ops.rs` 的 `SetClipPlacementMuted` 变体）+ `ClipPlacement::muted`（`crates/yeban-model/src/project.rs` 的 `ClipPlacement`）；多选批构造 `clip_mute_ops_for_many` 逐条复用 `clip_mute_ops_for`（`new_muted = !placement.muted`，混合态逐个翻转非统一置静音） | 有｜编曲区选中片段集按 `Cmd/Ctrl+M`（`Action::ToggleClipMute`，`toggle_selected_clip_mute` 对 `selected_clip_ulids_or_primary` 全集一次提交、一步撤销）；静音指示为增益标签 `Muted`（`arrangement.slint` 的 `gain_label`，门 `blk.width_px >= 110px`） | 有｜`setClipPlacementMuted`（`kind/trackId/placementId/muted`，逐条摆放设置，`crates/yeban-mcp/src/op_schema.rs` 的 `setClipPlacementMuted` op） | 有｜片段网格焦点按 `m`（`Action::ToggleClipMute`，`App::toggle_selected_clip_mute` 同走 `clip_mute_ops_for_many`） | 原因：四方均已暴露且多选逐个翻转语义一致；计划：无；状态：四方齐全（T-FIX-2019914 补行） |
+| 插件内置预设浏览器 / 索引（负登记） | 无｜`grep -rni preset crates/yeban-plugin-host/src` 命中 0；`crates/yeban-plugin-host/src` 无内置预设扫描/索引/浏览器实现，全仓无 `.fxp` / `.vstpreset` 索引 | 无｜无插件内置预设浏览入口；预设侧栏维持空态 A（HD-71 未决），统一浏览器只投影原生预设库入口而非插件预设 | 无｜无插件内置预设浏览/索引工具 | 无｜无插件预设管理 | 原因：插件内置预设扫描、索引与浏览器零实现（T-AUDIT-20261216-R1835-3 I3 负登记）；计划：不在本版范围，保持空态 A 与 `HD-71` 现状；状态：PENDING |
+| 收藏 / 星标持久化（负登记） | 无｜收藏/星标持久化零实现：settings 无收藏字段，`isFavorite` 仅旧格式 ignored 键（T-AUDIT-20261216-R1835-3 I4 负登记） | 无｜统一浏览器、插件列表与目录均无收藏/星标入口（手册 instruments ch07 已负登记） | 无｜无收藏/星标工具或持久化字段 | 无｜无收藏/星标管理 | 原因：收藏/星标持久化零实现；计划：不在本版范围，维持无入口现状；状态：PENDING |
