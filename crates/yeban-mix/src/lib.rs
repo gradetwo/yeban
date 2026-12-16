@@ -1213,6 +1213,14 @@ impl StripProjection {
                 self.params.dyn_eq.upward = flag(value);
                 self.deq_seen = true;
             }
+            "deq_attack_ms" | "dyn_eq_attack_ms" => {
+                self.params.dyn_eq.attack_ms = value;
+                self.deq_seen = true;
+            }
+            "deq_release_ms" | "dyn_eq_release_ms" => {
+                self.params.dyn_eq.release_ms = value;
+                self.deq_seen = true;
+            }
             "strip_width" | "channel_width" => self.params.width = value,
             "mono_below_hz" | "mono_maker_hz" => self.params.mono_below_hz = value,
             "ms_mid_gain_db" | "ms_mid_gain" => self.params.ms_mid_gain_db = value,
