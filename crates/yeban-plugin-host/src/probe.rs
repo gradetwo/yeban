@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use crate::AraFactoryInfo;
+use crate::error::HostError;
 use crate::types::{PluginClass, PluginKind};
 
 /// 探针环境变量名（指向探针可执行文件）。
@@ -150,7 +151,7 @@ pub struct ProbeScanResult {
 pub enum ProbeGap {
     /// `YEBAN_PLUGIN_PROBE_BIN` 已设置，但指向的路径不是文件（被隔离、删除或写错）。
     EnvNotFile(PathBuf),
-    /// 环境变量未设置，且当前可执行文件同目录下没有探针。
+    /// 环境变量未设置，且当前可执行文件的同目录与上级目录下都没有探针。
     SiblingMissing(PathBuf),
     /// 取当前可执行文件路径失败，无法判断同目录探针。
     CurrentExeUnknown,
@@ -164,6 +165,20 @@ impl ProbeGap {
             Self::EnvNotFile(path) => format!("{PROBE_BIN_ENV}={}", path.display()),
             Self::SiblingMissing(path) => format!("sibling={}", path.display()),
             Self::CurrentExeUnknown => "current_exe=unknown".to_owned(),
+        }
+    }
+
+    /// 探针不可用时给隔离宿主的响亮错误（与扫描侧共用同一份定位结论）。
+    fn isolation_message(&self) -> String {
+        match self {
+            Self::EnvNotFile(path) => {
+                format!("{PROBE_BIN_ENV} 指向的探针不存在: {}", path.display())
+            }
+            Self::SiblingMissing(path) => format!(
+                "找不到进程外隔离探针 {}（请部署该二进制或设置 {PROBE_BIN_ENV}）",
+                path.display()
+            ),
+            Self::CurrentExeUnknown => "取当前 exe 路径失败".to_owned(),
         }
     }
 
@@ -182,12 +197,36 @@ impl ProbeGap {
     }
 }
 
+fn probe_file_name(exe_suffix: &str) -> String {
+    format!("{PROBE_BIN_NAME}{exe_suffix}")
+}
+
 fn sibling_probe_path(exe: &Path, exe_suffix: &str) -> PathBuf {
-    exe.with_file_name(format!("{PROBE_BIN_NAME}{exe_suffix}"))
+    exe.with_file_name(probe_file_name(exe_suffix))
+}
+
+/// 探针候选路径（顺序：当前 exe 同目录 → 上级目录；文件名一律带平台后缀）。
+fn probe_candidate_paths(exe: &Path, exe_suffix: &str) -> Vec<PathBuf> {
+    let Some(parent) = exe.parent() else {
+        return Vec::new();
+    };
+    let mut candidates = vec![parent.join(probe_file_name(exe_suffix))];
+    if let Some(grand) = parent.parent() {
+        candidates.push(grand.join(probe_file_name(exe_suffix)));
+    }
+    candidates
 }
 
 /// 定位逻辑的可注入版本（判据不碰全局环境变量）。
 fn resolve_probe(env: Option<&str>, exe: Option<&Path>) -> Result<PathBuf, ProbeGap> {
+    resolve_probe_with_suffix(env, exe, std::env::consts::EXE_SUFFIX)
+}
+
+fn resolve_probe_with_suffix(
+    env: Option<&str>,
+    exe: Option<&Path>,
+    exe_suffix: &str,
+) -> Result<PathBuf, ProbeGap> {
     if let Some(raw) = env {
         let path = PathBuf::from(raw);
         if path.is_file() {
@@ -196,11 +235,17 @@ fn resolve_probe(env: Option<&str>, exe: Option<&Path>) -> Result<PathBuf, Probe
         return Err(ProbeGap::EnvNotFile(path));
     }
     let exe = exe.ok_or(ProbeGap::CurrentExeUnknown)?;
-    let sibling = sibling_probe_path(exe, std::env::consts::EXE_SUFFIX);
-    if sibling.is_file() {
-        return Ok(sibling);
+    let candidates = probe_candidate_paths(exe, exe_suffix);
+    for candidate in &candidates {
+        if candidate.is_file() {
+            return Ok(candidate.clone());
+        }
     }
-    Err(ProbeGap::SiblingMissing(sibling))
+    let expected = candidates
+        .into_iter()
+        .next()
+        .unwrap_or_else(|| sibling_probe_path(exe, exe_suffix));
+    Err(ProbeGap::SiblingMissing(expected))
 }
 
 /// 定位探针可执行文件：区分「配置了但文件不可用」与「同目录未部署」。
@@ -214,6 +259,11 @@ pub fn probe_binary_lookup() -> Result<PathBuf, ProbeGap> {
 #[must_use]
 pub fn probe_binary_path() -> Option<PathBuf> {
     probe_binary_lookup().ok()
+}
+
+/// 隔离宿主（离线隔离／实时隔离）共用的探针定位入口：只转发到同一份解析逻辑。
+pub(crate) fn isolation_probe_path() -> Result<PathBuf, HostError> {
+    probe_binary_lookup().map_err(|gap| HostError::IsolationUnavailable(gap.isolation_message()))
 }
 
 fn decode(output: &str) -> ProbeScanResult {
@@ -418,6 +468,42 @@ mod tests {
         let found = resolve_probe(None, Some(&exe)).expect("sibling probe should be found");
         assert_eq!(found, probe);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn probe_candidates_include_parent_with_exe_suffix() {
+        let root = std::env::temp_dir().join(format!(
+            "yeban-probe-candidates-test-{}",
+            std::process::id()
+        ));
+        let bin = root.join("bin");
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&bin).expect("create temp bin dir");
+        let exe = bin.join("yeban.exe");
+        let sibling = bin.join(format!("{PROBE_BIN_NAME}.exe"));
+        let parent = root.join(format!("{PROBE_BIN_NAME}.exe"));
+        assert_eq!(
+            probe_candidate_paths(&exe, ".exe"),
+            vec![sibling.clone(), parent.clone()]
+        );
+        let gap =
+            resolve_probe_with_suffix(None, Some(&exe), ".exe").expect_err("probe not written yet");
+        assert_eq!(gap, ProbeGap::SiblingMissing(sibling.clone()));
+        std::fs::write(&parent, b"probe").expect("write parent probe");
+        let found = resolve_probe_with_suffix(None, Some(&exe), ".exe")
+            .expect("parent probe with .exe suffix should be found");
+        assert_eq!(found, parent);
+        std::fs::write(&sibling, b"probe").expect("write sibling probe");
+        let found = resolve_probe_with_suffix(None, Some(&exe), ".exe")
+            .expect("sibling probe should take priority over parent");
+        assert_eq!(found, sibling);
+        let override_path = root.join("custom-probe.exe");
+        std::fs::write(&override_path, b"probe").expect("write override probe");
+        let raw_override = override_path.to_str().expect("temp path is UTF-8");
+        let found = resolve_probe_with_suffix(Some(raw_override), Some(&exe), ".exe")
+            .expect("env override should win");
+        assert_eq!(found, override_path);
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]

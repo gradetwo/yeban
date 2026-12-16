@@ -15,8 +15,6 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use crate::error::HostError;
-#[cfg(unix)]
-use crate::probe::{PROBE_BIN_ENV, PROBE_BIN_NAME};
 use crate::types::{PluginInstance, PluginKind, PluginState};
 
 /// 实时环默认槽数（一块在途 + 一块完成 + 余量）。
@@ -525,40 +523,6 @@ fn rt_timeout() -> Duration {
         .unwrap_or(DEFAULT_TIMEOUT)
 }
 
-#[cfg(unix)]
-fn probe_path() -> Result<PathBuf, HostError> {
-    if let Ok(path) = std::env::var(PROBE_BIN_ENV) {
-        let path = PathBuf::from(path);
-        if path.is_file() {
-            return Ok(path);
-        }
-        return Err(HostError::IsolationUnavailable(format!(
-            "{PROBE_BIN_ENV} 指向的探针不存在: {}",
-            path.display()
-        )));
-    }
-    let exe = std::env::current_exe()
-        .map_err(|e| HostError::IsolationUnavailable(format!("取当前 exe 路径失败: {e}")))?;
-    let mut candidates = Vec::new();
-    if let Some(parent) = exe.parent() {
-        candidates.push(parent.join(PROBE_BIN_NAME));
-        if let Some(grand) = parent.parent() {
-            candidates.push(grand.join(PROBE_BIN_NAME));
-        }
-    }
-    for candidate in &candidates {
-        if candidate.is_file() {
-            return Ok(candidate.clone());
-        }
-    }
-    Err(HostError::IsolationUnavailable(format!(
-        "找不到进程外隔离探针 {}（请部署该二进制或设置 {PROBE_BIN_ENV}）",
-        candidates
-            .first()
-            .map_or_else(|| "?".to_owned(), |path| path.display().to_string())
-    )))
-}
-
 /// 实时隔离宿主：父进程只持有共享内存 + 控制通道，音频回调不碰子进程句柄。
 pub struct RealtimeHost {
     shm: SharedRealtime,
@@ -633,7 +597,7 @@ impl RealtimeHost {
         #[cfg(unix)]
         {
             let shm = SharedRealtime::create(frames, slots)?;
-            let probe = probe_path()?;
+            let probe = crate::probe::isolation_probe_path()?;
             let mut command = Command::new(probe);
             match mode {
                 ProbeMode::Plugin { path, class, kind } => {
