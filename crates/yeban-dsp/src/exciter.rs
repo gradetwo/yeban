@@ -186,6 +186,11 @@ pub struct Exciter {
     dc_y_r: f32,
     r_delay_buf: [f32; MAX_DELAY_SAMPLES],
     r_delay_pos: usize,
+    drive: f32,
+    bias: f32,
+    bias_offset: f32,
+    trim: f32,
+    dc_r: f32,
 }
 
 impl Exciter {
@@ -212,7 +217,13 @@ impl Exciter {
             dc_y_r: 0.0,
             r_delay_buf: [0.0; MAX_DELAY_SAMPLES],
             r_delay_pos: 0,
+            drive: 1.0,
+            bias: 0.0,
+            bias_offset: 0.0,
+            trim: 1.0,
+            dc_r: libm::expf(-core::f32::consts::TAU * 15.0 / sr),
         };
+        s.update_cached_coeffs();
         s.update_filters();
         s
     }
@@ -226,6 +237,7 @@ impl Exciter {
             self.last_hi_bits = 0;
             self.last_out_lo_bits = 0;
             self.last_out_hi_bits = 0;
+            self.dc_r = libm::expf(-core::f32::consts::TAU * 15.0 / sr);
             self.update_filters();
         }
     }
@@ -233,7 +245,15 @@ impl Exciter {
     /// 更新参数（零分配）。
     pub fn set_params(&mut self, params: ExciterParams) {
         self.params = params.sanitised();
+        self.update_cached_coeffs();
         self.update_filters();
+    }
+
+    fn update_cached_coeffs(&mut self) {
+        self.drive = libm::powf(10.0, self.params.drive_db * 0.05);
+        self.bias = self.params.asym * 0.5;
+        self.bias_offset = libm::tanhf(self.bias);
+        self.trim = libm::powf(10.0, self.params.trim_db * 0.05);
     }
 
     /// 读取当前参数。
@@ -297,18 +317,18 @@ impl Exciter {
         if frames == 0 {
             return;
         }
-        let drive = libm::powf(10.0, self.params.drive_db * 0.05);
-        let bias = self.params.asym * 0.5;
-        let bias_offset = libm::tanhf(bias);
+        let drive = self.drive;
+        let bias = self.bias;
+        let bias_offset = self.bias_offset;
         let os_factor: usize = match self.params.oversample {
             0 => 1,
             1 => 2,
             _ => 4,
         };
         let inv_os = 1.0 / (os_factor as f32);
-        let trim = libm::powf(10.0, self.params.trim_db * 0.05);
+        let trim = self.trim;
         let mix = self.params.mix;
-        let dc_r = libm::expf(-core::f32::consts::TAU * 15.0 / self.sample_rate);
+        let dc_r = self.dc_r;
         let delay_samples = (self.params.r_delay_ms * 0.001 * self.sample_rate)
             .clamp(0.0, (MAX_DELAY_SAMPLES - 2) as f32);
         let delay_int = delay_samples as usize;
@@ -359,15 +379,16 @@ impl Exciter {
             let wet_l = wet_l_raw * trim;
             let mut wet_r = wet_r_raw * trim;
 
-            // 5. 右声道微延迟（哈斯立体声扩展）
+            // 5. 右声道微延迟（哈斯立体声扩展，MAX_DELAY_SAMPLES = 4096 为 2 的幂）
+            const DELAY_MASK: usize = MAX_DELAY_SAMPLES - 1;
             self.r_delay_buf[self.r_delay_pos] = wet_r;
             if delay_samples > 0.0 {
-                let idx0 = (self.r_delay_pos + MAX_DELAY_SAMPLES - delay_int) % MAX_DELAY_SAMPLES;
-                let idx1 = (idx0 + MAX_DELAY_SAMPLES - 1) % MAX_DELAY_SAMPLES;
+                let idx0 = self.r_delay_pos.wrapping_sub(delay_int) & DELAY_MASK;
+                let idx1 = idx0.wrapping_sub(1) & DELAY_MASK;
                 wet_r = self.r_delay_buf[idx0] * (1.0 - delay_frac)
                     + self.r_delay_buf[idx1] * delay_frac;
             }
-            self.r_delay_pos = (self.r_delay_pos + 1) % MAX_DELAY_SAMPLES;
+            self.r_delay_pos = (self.r_delay_pos + 1) & DELAY_MASK;
 
             // 6. 并行叠加（dry + mix * wet）
             left[idx] = dry_l + wet_l * mix;

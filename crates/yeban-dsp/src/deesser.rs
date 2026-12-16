@@ -137,6 +137,11 @@ pub struct DeEsser {
     last_q_bits: u32,
     env: f32,
     gain_smooth: f32,
+    atk: f32,
+    rel: f32,
+    g_coeff: f32,
+    slope: f32,
+    thresh_lin_guard: f32,
 }
 
 impl DeEsser {
@@ -153,6 +158,12 @@ impl DeEsser {
             last_q_bits: 0,
             env: 0.0,
             gain_smooth: 1.0,
+            atk: libm::expf(-1.0 / (0.0015 * sr).max(1.0)),
+            rel: libm::expf(-1.0 / (0.045 * sr).max(1.0)),
+            g_coeff: libm::expf(-1.0 / (0.002 * sr).max(1.0)),
+            slope: 1.0 - 1.0 / DeEsserParams::DEFAULT.ratio.max(1.0),
+            thresh_lin_guard: libm::powf(10.0, DeEsserParams::DEFAULT.threshold_db / 20.0)
+                * (1.0 - 1.0e-6),
         };
         s.update_filters();
         s
@@ -163,6 +174,9 @@ impl DeEsser {
         let sr = sanitise_sr(sample_rate);
         if sr.to_bits() != self.sample_rate.to_bits() {
             self.sample_rate = sr;
+            self.atk = libm::expf(-1.0 / (0.0015 * sr).max(1.0));
+            self.rel = libm::expf(-1.0 / (0.045 * sr).max(1.0));
+            self.g_coeff = libm::expf(-1.0 / (0.002 * sr).max(1.0));
             self.last_freq_bits = 0;
             self.last_q_bits = 0;
             self.update_filters();
@@ -172,6 +186,8 @@ impl DeEsser {
     /// 更新参数（零分配）。
     pub fn set_params(&mut self, params: DeEsserParams) {
         self.params = params.sanitised();
+        self.slope = 1.0 - 1.0 / self.params.ratio.max(1.0);
+        self.thresh_lin_guard = libm::powf(10.0, self.params.threshold_db / 20.0) * (1.0 - 1.0e-6);
         self.update_filters();
     }
 
@@ -221,18 +237,18 @@ impl DeEsser {
         if frames == 0 {
             return;
         }
-        let sr = self.sample_rate;
-        let atk = libm::expf(-1.0 / (0.0015 * sr).max(1.0)); // 1.5 ms 快速抓齿音
-        let rel = libm::expf(-1.0 / (0.045 * sr).max(1.0)); // 45 ms 自然恢复
+        let atk = self.atk; // 1.5 ms 快速抓齿音
+        let rel = self.rel; // 45 ms 自然恢复
         let thresh = self.params.threshold_db;
+        let thresh_lin_guard = self.thresh_lin_guard;
         let range = self.params.range_db;
-        let slope = 1.0 - 1.0 / self.params.ratio.max(1.0);
+        let slope = self.slope;
         let split = self.params.split_band;
         let listen = self.params.listen;
 
         let mut env = self.env;
         let mut g_smooth = self.gain_smooth;
-        let g_coeff = libm::expf(-1.0 / (0.002 * sr).max(1.0));
+        let g_coeff = self.g_coeff;
 
         for (l_slot, r_slot) in left[..frames].iter_mut().zip(&mut right[..frames]) {
             let l = if l_slot.is_finite() { *l_slot } else { 0.0 };
@@ -247,7 +263,7 @@ impl DeEsser {
             let c = if level > env { atk } else { rel };
             env = flush_denormal(c * env + (1.0 - c) * level);
 
-            let target_gain = if env > 1.0e-7 {
+            let target_gain = if env > 1.0e-7 && env >= thresh_lin_guard {
                 let db = 20.0 * libm::log10f(env);
                 let over = (db - thresh).max(0.0);
                 let gr_db = (over * slope).min(range);

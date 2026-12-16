@@ -302,15 +302,16 @@ fn bake_cab_ir(model: CabModel, sr: f32) -> [f32; CAB_IR_TAPS] {
 }
 
 /// 非对称 12AX7 电子管单级软削波（正半周较柔和，负半周较硬，产生偶次+奇次温暖谐波）。
+/// 调用方预先传入 `bias_offset = libm::tanhf(bias * 1.05)`，避免每采样 8 次常量 `tanhf`。
 #[inline(always)]
-fn tube_stage(x: f32, bias: f32) -> f32 {
+fn tube_stage(x: f32, bias: f32, bias_offset: f32) -> f32 {
     let shifted = x + bias;
     let shaped = if shifted >= 0.0 {
         libm::tanhf(shifted * 1.05)
     } else {
         libm::tanhf(shifted * 1.35) * 0.92
     };
-    shaped - libm::tanhf(bias * 1.05)
+    shaped - bias_offset
 }
 
 /// 吉他/贝斯箱头 + 箱体 IR 运行态（零堆分配）。
@@ -326,14 +327,19 @@ pub struct AmpCab {
     cab_ir: [f32; CAB_IR_TAPS],
     custom_ir: bool,
     last_cab: CabModel,
-    hist_l: [f32; CAB_IR_TAPS],
-    hist_r: [f32; CAB_IR_TAPS],
+    hist_l: [f32; 2 * CAB_IR_TAPS],
+    hist_r: [f32; 2 * CAB_IR_TAPS],
     hist_pos: usize,
     dc_l: f32,
     dc_r: f32,
     prev_l: f32,
     prev_r: f32,
     sag_env: f32,
+    out_gain: f32,
+    sag_rel: f32,
+    dc_a: f32,
+    bias_offset_1: f32,
+    bias_offset_2: f32,
 }
 
 impl AmpCab {
@@ -352,14 +358,19 @@ impl AmpCab {
             cab_ir: bake_cab_ir(CabModel::Bypass, sr),
             custom_ir: false,
             last_cab: CabModel::Bypass,
-            hist_l: [0.0; CAB_IR_TAPS],
-            hist_r: [0.0; CAB_IR_TAPS],
+            hist_l: [0.0; 2 * CAB_IR_TAPS],
+            hist_r: [0.0; 2 * CAB_IR_TAPS],
             hist_pos: 0,
             dc_l: 0.0,
             dc_r: 0.0,
             prev_l: 0.0,
             prev_r: 0.0,
             sag_env: 0.0,
+            out_gain: libm::powf(10.0, AmpCabParams::DEFAULT.output_db / 20.0),
+            sag_rel: libm::expf(-1.0 / (0.065 * sr).max(1.0)),
+            dc_a: libm::expf(-core::f32::consts::TAU * 35.0 / sr),
+            bias_offset_1: libm::tanhf(0.12 * 1.05),
+            bias_offset_2: libm::tanhf(-0.08 * 1.05),
         }
     }
 
@@ -368,6 +379,8 @@ impl AmpCab {
         let sr = sanitise_sr(sample_rate);
         if sr.to_bits() != self.sample_rate.to_bits() {
             self.sample_rate = sr;
+            self.sag_rel = libm::expf(-1.0 / (0.065 * sr).max(1.0));
+            self.dc_a = libm::expf(-core::f32::consts::TAU * 35.0 / sr);
             self.last_tone_key = [u32::MAX; 4];
             if !self.custom_ir {
                 self.cab_ir = bake_cab_ir(self.params.cab_model, sr);
@@ -380,6 +393,7 @@ impl AmpCab {
     /// 更新参数（零分配）。
     pub fn set_params(&mut self, params: AmpCabParams) {
         self.params = params.sanitised();
+        self.out_gain = libm::powf(10.0, self.params.output_db / 20.0);
         if !self.custom_ir && self.params.cab_model != self.last_cab {
             self.cab_ir = bake_cab_ir(self.params.cab_model, self.sample_rate);
             self.last_cab = self.params.cab_model;
@@ -444,8 +458,8 @@ impl AmpCab {
         self.mid_bq.reset();
         self.treble_bq.reset();
         self.presence_bq.reset();
-        self.hist_l = [0.0; CAB_IR_TAPS];
-        self.hist_r = [0.0; CAB_IR_TAPS];
+        self.hist_l = [0.0; 2 * CAB_IR_TAPS];
+        self.hist_r = [0.0; 2 * CAB_IR_TAPS];
         self.hist_pos = 0;
         self.dc_l = 0.0;
         self.dc_r = 0.0;
@@ -484,13 +498,16 @@ impl AmpCab {
         }
         let drive = self.params.drive;
         let pre_gain = 1.0 + drive * drive * 28.0; // 最高约 +29 dB 前级推力
+        let stage2_gain = 1.0 + drive * 2.5;
         let post_norm = 1.0 / (1.0 + drive * 2.2);
-        let out_gain = libm::powf(10.0, self.params.output_db / 20.0);
+        let out_gain = self.out_gain;
         let mix = self.params.mix;
         let dry = 1.0 - mix;
         let sag_amt = self.params.sag;
-        let sag_rel = libm::expf(-1.0 / (0.065 * self.sample_rate).max(1.0));
-        let dc_a = libm::expf(-core::f32::consts::TAU * 35.0 / self.sample_rate);
+        let sag_rel = self.sag_rel;
+        let dc_a = self.dc_a;
+        let bias_offset_1 = self.bias_offset_1;
+        let bias_offset_2 = self.bias_offset_2;
         let run_cab = self.custom_ir || self.params.cab_model != CabModel::Bypass;
 
         for (l_slot, r_slot) in left[..frames].iter_mut().zip(&mut right[..frames]) {
@@ -504,21 +521,22 @@ impl AmpCab {
                 let peak = in_l.abs().max(in_r.abs());
                 self.sag_env = flush_denormal(sag_rel * self.sag_env + (1.0 - sag_rel) * peak);
                 let sag_mul = 1.0 / (1.0 + sag_amt * self.sag_env * 1.4);
+                let pre_sag = pre_gain * sag_mul;
                 let mid_l = 0.5 * (self.prev_l + in_l);
                 let mid_r = 0.5 * (self.prev_r + in_r);
                 self.prev_l = in_l;
                 self.prev_r = in_r;
 
-                let s1_l0 = tube_stage(mid_l * pre_gain * sag_mul, 0.12);
-                let s2_l0 = tube_stage(s1_l0 * (1.0 + drive * 2.5), -0.08);
-                let s1_l1 = tube_stage(in_l * pre_gain * sag_mul, 0.12);
-                let s2_l1 = tube_stage(s1_l1 * (1.0 + drive * 2.5), -0.08);
+                let s1_l0 = tube_stage(mid_l * pre_sag, 0.12, bias_offset_1);
+                let s2_l0 = tube_stage(s1_l0 * stage2_gain, -0.08, bias_offset_2);
+                let s1_l1 = tube_stage(in_l * pre_sag, 0.12, bias_offset_1);
+                let s2_l1 = tube_stage(s1_l1 * stage2_gain, -0.08, bias_offset_2);
                 wl = 0.5 * (s2_l0 + s2_l1) * post_norm;
 
-                let s1_r0 = tube_stage(mid_r * pre_gain * sag_mul, 0.12);
-                let s2_r0 = tube_stage(s1_r0 * (1.0 + drive * 2.5), -0.08);
-                let s1_r1 = tube_stage(in_r * pre_gain * sag_mul, 0.12);
-                let s2_r1 = tube_stage(s1_r1 * (1.0 + drive * 2.5), -0.08);
+                let s1_r0 = tube_stage(mid_r * pre_sag, 0.12, bias_offset_1);
+                let s2_r0 = tube_stage(s1_r0 * stage2_gain, -0.08, bias_offset_2);
+                let s1_r1 = tube_stage(in_r * pre_sag, 0.12, bias_offset_1);
+                let s2_r1 = tube_stage(s1_r1 * stage2_gain, -0.08, bias_offset_2);
                 wr = 0.5 * (s2_r0 + s2_r1) * post_norm;
 
                 // 级间直流阻断高通
@@ -534,35 +552,30 @@ impl AmpCab {
             let (tl, tr) = self.treble_bq.tick_stereo(tl, tr);
             let (mut tl, mut tr) = self.presence_bq.tick_stereo(tl, tr);
 
-            // 3) 128 抽头经典箱体 IR 卷积（4 路展开环形缓冲）
+            // 3) 128 抽头经典箱体 IR 卷积（镜像双写环形缓冲，连续切片 4 路展开）
             if run_cab {
+                let mask = CAB_IR_TAPS - 1;
                 let pos = self.hist_pos;
                 self.hist_l[pos] = tl;
+                self.hist_l[pos + CAB_IR_TAPS] = tl;
                 self.hist_r[pos] = tr;
+                self.hist_r[pos + CAB_IR_TAPS] = tr;
+                let hl = &self.hist_l[pos..pos + CAB_IR_TAPS];
+                let hr = &self.hist_r[pos..pos + CAB_IR_TAPS];
+                let ir = &self.cab_ir;
                 let mut acc_l = 0.0_f32;
                 let mut acc_r = 0.0_f32;
-                let mask = CAB_IR_TAPS - 1;
                 let mut k = 0usize;
                 while k < CAB_IR_TAPS {
-                    let i0 = pos.wrapping_sub(k) & mask;
-                    let i1 = pos.wrapping_sub(k + 1) & mask;
-                    let i2 = pos.wrapping_sub(k + 2) & mask;
-                    let i3 = pos.wrapping_sub(k + 3) & mask;
-                    let c0 = self.cab_ir[k];
-                    let c1 = self.cab_ir[k + 1];
-                    let c2 = self.cab_ir[k + 2];
-                    let c3 = self.cab_ir[k + 3];
-                    acc_l += self.hist_l[i0] * c0
-                        + self.hist_l[i1] * c1
-                        + self.hist_l[i2] * c2
-                        + self.hist_l[i3] * c3;
-                    acc_r += self.hist_r[i0] * c0
-                        + self.hist_r[i1] * c1
-                        + self.hist_r[i2] * c2
-                        + self.hist_r[i3] * c3;
+                    let c0 = ir[k];
+                    let c1 = ir[k + 1];
+                    let c2 = ir[k + 2];
+                    let c3 = ir[k + 3];
+                    acc_l += hl[k] * c0 + hl[k + 1] * c1 + hl[k + 2] * c2 + hl[k + 3] * c3;
+                    acc_r += hr[k] * c0 + hr[k + 1] * c1 + hr[k + 2] * c2 + hr[k + 3] * c3;
                     k += 4;
                 }
-                self.hist_pos = (pos + 1) & mask;
+                self.hist_pos = pos.wrapping_sub(1) & mask;
                 tl = acc_l;
                 tr = acc_r;
             }

@@ -297,6 +297,11 @@ pub struct MultibandComp {
     sc_lp: Bq2,
     last_sc_lo_bits: u32,
     last_sc_hi_bits: u32,
+    atk: f32,
+    rel: f32,
+    slope: [f32; 3],
+    makeup: [f32; 3],
+    thresh_lin_guard: [f32; 3],
 }
 
 impl MultibandComp {
@@ -318,7 +323,13 @@ impl MultibandComp {
             sc_lp: Bq2::identity(),
             last_sc_lo_bits: 0,
             last_sc_hi_bits: 0,
+            atk: 0.0,
+            rel: 0.0,
+            slope: [0.0; 3],
+            makeup: [1.0; 3],
+            thresh_lin_guard: [0.0; 3],
         };
+        s.update_cached_coeffs();
         s.update_crossovers();
         s
     }
@@ -332,6 +343,7 @@ impl MultibandComp {
             self.last_hi_bits = 0;
             self.last_sc_lo_bits = 0;
             self.last_sc_hi_bits = 0;
+            self.update_cached_coeffs();
             self.update_crossovers();
         }
     }
@@ -339,7 +351,29 @@ impl MultibandComp {
     /// 更新参数（零分配）。
     pub fn set_params(&mut self, params: MultibandCompParams) {
         self.params = params.sanitised();
+        self.update_cached_coeffs();
         self.update_crossovers();
+    }
+
+    fn update_cached_coeffs(&mut self) {
+        let sr = self.sample_rate;
+        self.atk = libm::expf(-1.0 / (self.params.attack_ms * 0.001 * sr).max(1.0));
+        self.rel = libm::expf(-1.0 / (self.params.release_ms * 0.001 * sr).max(1.0));
+        self.slope = [
+            1.0 - 1.0 / self.params.low_ratio.max(1.0),
+            1.0 - 1.0 / self.params.mid_ratio.max(1.0),
+            1.0 - 1.0 / self.params.high_ratio.max(1.0),
+        ];
+        self.makeup = [
+            db_to_lin(self.params.low_gain_db),
+            db_to_lin(self.params.mid_gain_db),
+            db_to_lin(self.params.high_gain_db),
+        ];
+        self.thresh_lin_guard = [
+            db_to_lin(self.params.low_threshold_db) * (1.0 - 1.0e-6),
+            db_to_lin(self.params.mid_threshold_db) * (1.0 - 1.0e-6),
+            db_to_lin(self.params.high_threshold_db) * (1.0 - 1.0e-6),
+        ];
     }
 
     /// 读取当前参数。
@@ -453,27 +487,21 @@ impl MultibandComp {
         if frames == 0 {
             return;
         }
-        let sr = self.sample_rate;
-        let atk = libm::expf(-1.0 / (self.params.attack_ms * 0.001 * sr).max(1.0));
-        let rel = libm::expf(-1.0 / (self.params.release_ms * 0.001 * sr).max(1.0));
+        let atk = self.atk;
+        let rel = self.rel;
         let thresh = [
             self.params.low_threshold_db,
             self.params.mid_threshold_db,
             self.params.high_threshold_db,
         ];
-        let slope = [
-            1.0 - 1.0 / self.params.low_ratio.max(1.0),
-            1.0 - 1.0 / self.params.mid_ratio.max(1.0),
-            1.0 - 1.0 / self.params.high_ratio.max(1.0),
-        ];
-        let makeup = [
-            db_to_lin(self.params.low_gain_db),
-            db_to_lin(self.params.mid_gain_db),
-            db_to_lin(self.params.high_gain_db),
-        ];
+        let thresh_lin_guard = self.thresh_lin_guard;
+        let slope = self.slope;
+        let makeup = self.makeup;
         let mix = self.params.mix;
         let dry = 1.0 - mix;
         let solo = self.params.solo_band;
+        let use_sc_hp = self.params.sidechain_band_lo_hz > 20.5;
+        let use_sc_lp = self.params.sidechain_band_hi_hz < 19_999.5;
 
         for idx in 0..frames {
             let in_l = if left[idx].is_finite() {
@@ -486,8 +514,6 @@ impl MultibandComp {
             } else {
                 0.0
             };
-            let use_sc_hp = self.params.sidechain_band_lo_hz > 20.5;
-            let use_sc_lp = self.params.sidechain_band_hi_hz < 19_999.5;
             let key_peak = key.map(|(kl, kr)| {
                 let mut a = kl
                     .get(idx)
@@ -530,7 +556,10 @@ impl MultibandComp {
                 } else {
                     0.0
                 };
-                let (gr_db, g) = if (slope[b] > 0.0 || sc_duck > 0.0) && e > 1.0e-7 {
+                let (gr_db, g) = if (slope[b] > 0.0 || sc_duck > 0.0)
+                    && e > 1.0e-7
+                    && e >= thresh_lin_guard[b]
+                {
                     let db = 20.0 * libm::log10f(e);
                     let over = (db - thresh[b]).max(0.0);
                     if over > 0.0 {

@@ -237,6 +237,11 @@ pub struct VocalShifter {
     air_prev_in_r: f32,
     air_prev_out_r: f32,
     output_gain: f32,
+    drive_active: bool,
+    drive_pre: f32,
+    drive_bias: f32,
+    drive_bias_tanh: f32,
+    drive_inv_comp: f32,
 }
 
 impl VocalShifter {
@@ -289,6 +294,11 @@ impl VocalShifter {
             air_prev_in_r: 0.0,
             air_prev_out_r: 0.0,
             output_gain: 1.0,
+            drive_active: false,
+            drive_pre: 1.0,
+            drive_bias: 0.0,
+            drive_bias_tanh: 0.0,
+            drive_inv_comp: 1.0,
         };
         s.set_params(VocalShifterParams::DEFAULT);
         s
@@ -325,6 +335,15 @@ impl VocalShifter {
         // 延迟指针相对写指针的推进速度：(1 - pitch_ratio) / grain_frames
         self.phase_inc = (1.0 - pitch_ratio) / self.grain_frames;
         self.output_gain = db_to_gain(p.output_db);
+        self.drive_active = p.drive > 1e-4;
+        self.drive_pre = 1.0 + p.drive * 4.5;
+        self.drive_bias = p.drive * 0.08;
+        self.drive_bias_tanh = if self.drive_active {
+            libm::tanhf(self.drive_bias)
+        } else {
+            0.0
+        };
+        self.drive_inv_comp = 1.0 / (1.0 + p.drive * 1.45);
     }
 
     /// 当前参数副本。
@@ -366,17 +385,14 @@ impl VocalShifter {
         self.air_prev_out_r = 0.0;
     }
 
-    /// 电子管非对称微饱和（Little AlterBoy Drive 风格，带自动电平补偿）。
+    /// 电子管非对称微饱和（Little AlterBoy Drive 风格，带自动电平补偿；使用预计算常量）。
     #[inline]
-    fn tube_drive(x: f32, drive: f32) -> f32 {
-        if drive <= 1e-4 {
+    fn apply_tube_drive(&self, x: f32) -> f32 {
+        if !self.drive_active {
             return x;
         }
-        let pre = 1.0 + drive * 4.5;
-        let bias = drive * 0.08;
-        let shaped = libm::tanhf(x * pre + bias) - libm::tanhf(bias);
-        // 近似电平补偿
-        shaped / (1.0 + drive * 1.45)
+        let shaped = libm::tanhf(x * self.drive_pre + self.drive_bias) - self.drive_bias_tanh;
+        shaped * self.drive_inv_comp
     }
 
     /// 处理单帧立体声采样（零分配）。
@@ -491,8 +507,8 @@ impl VocalShifter {
         };
 
         // 3. 电子管驱动 + 输出增益 + 干湿混合
-        let wet_l = Self::tube_drive(shaped_l, self.params.drive) * self.output_gain;
-        let wet_r = Self::tube_drive(shaped_r, self.params.drive) * self.output_gain;
+        let wet_l = self.apply_tube_drive(shaped_l) * self.output_gain;
+        let wet_r = self.apply_tube_drive(shaped_r) * self.output_gain;
         let mix = self.params.mix;
         (
             in_l * (1.0 - mix) + wet_l * mix,
