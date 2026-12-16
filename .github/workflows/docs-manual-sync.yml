@@ -134,9 +134,11 @@ jobs:
       - name: Generate help HTML from the same tex
         run: |
           set -euo pipefail
-          # 骨架里可能残留旧 help（退役前提交的生成物）：先清掉，
-          # 保证部署集 = 本轮 tex 生成集，不带陈旧页。
-          rm -rf site/public/help
+          # 骨架里残留旧生成页（退役前提交的）：只清生成物目录，
+          # 保留骨架自有的 help/index.html、manual.css、pdf/index.html。
+          rm -rf site/public/help/arrangement site/public/help/instruments \
+            site/public/help/mixing site/public/help/music-theory \
+            site/public/help/user-guide site/public/help/pdf/*.pdf
           python3 site/scripts/build-help-html.py \
             --manual-root main/docs/manual-latex \
             --help-root site/public/help 2>&1 | tee /tmp/help-html.log
