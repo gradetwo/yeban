@@ -2111,11 +2111,11 @@ export component ArrangementViewport inherits Rectangle {
                                             pan-touch := TouchArea {
                                                 mouse-cursor: MouseCursor.ew-resize;
                                                 pointer-event(event) => {
-                                                    if event.kind == PointerEventKind.down {
+                                                    if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
                                                         root.mixer-pan-grab(trk.id - 1, self.mouse-x);
-                                                    } else if event.kind == PointerEventKind.move {
+                                                    } else if event.kind == PointerEventKind.move && self.pressed {
                                                         root.mixer-pan-drag(trk.id - 1, self.mouse-x);
-                                                    } else {
+                                                    } else if event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel {
                                                         root.mixer-pan-release(trk.id - 1);
                                                     }
                                                 }
@@ -2154,11 +2154,11 @@ export component ArrangementViewport inherits Rectangle {
                                             vol-touch := TouchArea {
                                                 mouse-cursor: MouseCursor.ns-resize;
                                                 pointer-event(event) => {
-                                                    if event.kind == PointerEventKind.down {
+                                                    if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
                                                         root.mixer-fader-grab(trk.id - 1, self.mouse-y);
-                                                    } else if event.kind == PointerEventKind.move {
+                                                    } else if event.kind == PointerEventKind.move && self.pressed {
                                                         root.mixer-fader-drag(trk.id - 1, self.mouse-y);
-                                                    } else {
+                                                    } else if event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel {
                                                         root.mixer-fader-release(trk.id - 1);
                                                     }
                                                 }
@@ -3565,11 +3565,11 @@ export component ArrangementViewport inherits Rectangle {
                                             pan-r-touch := TouchArea {
                                                 mouse-cursor: MouseCursor.ew-resize;
                                                 pointer-event(event) => {
-                                                    if event.kind == PointerEventKind.down {
+                                                    if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
                                                         root.mixer-pan-grab(trk.id - 1, self.mouse-x);
-                                                    } else if event.kind == PointerEventKind.move {
+                                                    } else if event.kind == PointerEventKind.move && self.pressed {
                                                         root.mixer-pan-drag(trk.id - 1, self.mouse-x);
-                                                    } else {
+                                                    } else if event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel {
                                                         root.mixer-pan-release(trk.id - 1);
                                                     }
                                                 }
@@ -3608,11 +3608,11 @@ export component ArrangementViewport inherits Rectangle {
                                             vol-r-touch := TouchArea {
                                                 mouse-cursor: MouseCursor.ns-resize;
                                                 pointer-event(event) => {
-                                                    if event.kind == PointerEventKind.down {
+                                                    if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
                                                         root.mixer-fader-grab(trk.id - 1, self.mouse-y);
-                                                    } else if event.kind == PointerEventKind.move {
+                                                    } else if event.kind == PointerEventKind.move && self.pressed {
                                                         root.mixer-fader-drag(trk.id - 1, self.mouse-y);
-                                                    } else {
+                                                    } else if event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel {
                                                         root.mixer-fader-release(trk.id - 1);
                                                     }
                                                 }

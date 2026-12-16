@@ -3205,10 +3205,11 @@ pub(super) fn commit_sweep_drag(ui: &MainWindow, port: Option<&Rc<UndoPort>>, x:
         return;
     };
     let scroll = ui.get_roll_scroll_x();
+    let tpp = roll_ticks_per_pixel(ui);
     let is_knife = tool.drag() == crate::input::ToolDrag::SliceAcross;
     let Some(planned) = port.with_project(|project| {
         let fresh = ok_or_return!(
-            ViewState::from_project(project),
+            ViewState::from_project_with_zoom(project, tpp),
             Err("剪刀/橡皮拖拽被拒：工程投影失败")
         );
         let view = &fresh;
@@ -8551,6 +8552,119 @@ pub(super) fn publish_status_bar(ui: &MainWindow, view: &ViewState) {
     });
 }
 
+/// 轻量版选区状态栏刷新：直接从工程计算 `SelectionSummary`，避免全选等纯选区操作触发整份 `ViewState` 投影。
+pub(super) fn publish_selection_status_from_project(
+    ui: &MainWindow,
+    project: &yeban_model::YebanProjectV1,
+    selected_ulids: &[String],
+) {
+    let lang = current_language();
+    if selected_ulids.is_empty() {
+        set_str_if_changed(
+            ui.get_status_selection(),
+            status_selection_empty_for(lang),
+            |v| ui.set_status_selection(v),
+        );
+        return;
+    }
+    let mut wanted: std::collections::HashMap<&str, usize> =
+        std::collections::HashMap::with_capacity(selected_ulids.len());
+    for id in selected_ulids {
+        *wanted.entry(id.as_str()).or_insert(0) += 1;
+    }
+    let mut clip_earliest_start: std::collections::HashMap<yeban_model::EntityId, u64> =
+        std::collections::HashMap::new();
+    let mut clip_tracks: std::collections::HashMap<yeban_model::EntityId, Vec<&str>> =
+        std::collections::HashMap::new();
+    for track_id in project.display_track_ids() {
+        let Some(track) = project.tracks.get(&track_id) else {
+            continue;
+        };
+        for placement in track.clips.values() {
+            clip_earliest_start
+                .entry(placement.clip_id)
+                .and_modify(|s| *s = (*s).min(placement.start_tick))
+                .or_insert(placement.start_tick);
+            clip_tracks
+                .entry(placement.clip_id)
+                .or_default()
+                .push(track.name.as_str());
+        }
+    }
+    let mut count: usize = 0;
+    let mut min_pitch: u8 = u8::MAX;
+    let mut max_pitch: u8 = 0;
+    let mut span: Option<(u64, u64)> = None;
+    let mut matched_clips: std::collections::BTreeSet<yeban_model::EntityId> =
+        std::collections::BTreeSet::new();
+    let mut seen_notes: std::collections::HashSet<yeban_model::EntityId> =
+        std::collections::HashSet::new();
+    for entry in project.clip_pool.values() {
+        let Some(entry_notes) = entry.content.notes() else {
+            continue;
+        };
+        let placement_start = clip_earliest_start.get(&entry.id).copied().unwrap_or(0);
+        for note in entry_notes.values() {
+            if !seen_notes.insert(note.id) {
+                continue;
+            }
+            let id_str = note.id.to_string();
+            let Some(&freq) = wanted.get(id_str.as_str()) else {
+                continue;
+            };
+            let start_tick = placement_start.saturating_add(note.start_tick);
+            let end_tick = start_tick.saturating_add(note.duration_ticks);
+            count += freq;
+            min_pitch = min_pitch.min(note.pitch);
+            max_pitch = max_pitch.max(note.pitch);
+            span = Some(match span {
+                None => (start_tick, end_tick),
+                Some((s, e)) => (s.min(start_tick), e.max(end_tick)),
+            });
+            matched_clips.insert(entry.id);
+        }
+    }
+    let selection = match span {
+        Some((start_tick, end_tick)) => {
+            let mut track_names: Vec<String> = Vec::new();
+            for clip_id in matched_clips {
+                if let Some(names) = clip_tracks.get(&clip_id) {
+                    track_names.extend(names.iter().map(|n| (*n).to_owned()));
+                }
+            }
+            track_names.sort();
+            track_names.dedup();
+            let summary = crate::bridge::SelectionSummary {
+                count: count as u32,
+                min_pitch,
+                max_pitch,
+                track_names,
+                start_tick,
+                end_tick,
+            };
+            let grid =
+                yeban_model::BarGrid::new(project.time_signature, &project.time_signature_map);
+            let start = grid.as_ref().map_or_else(
+                || transport_timecode(ui, start_tick),
+                |g| g.timecode_at(start_tick),
+            );
+            let end = grid.as_ref().map_or_else(
+                || transport_timecode(ui, end_tick),
+                |g| g.timecode_at(end_tick),
+            );
+            if summary.count > 0 {
+                status_selection_notes_full(&summary, &start, &end, lang)
+            } else {
+                status_selection_range(&start, &end, lang)
+            }
+        }
+        None => status_selection_empty_for(lang).to_owned(),
+    };
+    set_str_if_changed(ui.get_status_selection(), &selection, |v| {
+        ui.set_status_selection(v)
+    });
+}
+
 /// 同 [`refresh_undo`]，但调用方**已经**持有活窗口（键盘路径就是这样）。
 pub(super) struct UndoRefreshSnapshot {
     pub(super) transport: yeban_model::TransportConfig,
@@ -9617,7 +9731,11 @@ pub fn build_main_window_with_console_tab(
                 },
             );
             if enabled {
-                crate::debug_out::emit(&crate::debug_out::device_enumeration_lines());
+                let _ = std::thread::Builder::new()
+                    .name("yeban-debug-enum".into())
+                    .spawn(|| {
+                        crate::debug_out::emit(&crate::debug_out::device_enumeration_lines());
+                    });
             }
         }
     });
@@ -9625,8 +9743,7 @@ pub fn build_main_window_with_console_tab(
         let weak = ui.as_weak();
         move || {
             let ui = try_upgrade_ui!(weak);
-            let enabled =
-                !crate::settings::resolve_github_proxy(crate::settings::load().github_proxy);
+            let enabled = !ui.get_github_proxy_enabled();
             crate::settings::save_github_proxy_async(enabled);
             apply_github_proxy(&ui, enabled);
             let warnings_shown = report_pending_settings_warnings(&ui);

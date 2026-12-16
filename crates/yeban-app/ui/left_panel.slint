@@ -1420,11 +1420,11 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                                 pan_touch := TouchArea {
                                     mouse-cursor: MouseCursor.ew-resize;
                                     pointer-event(event) => {
-                                        if event.kind == PointerEventKind.down {
+                                        if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
                                             root.mixer-pan-grab(root.selected-track-id - 1, self.mouse-x);
-                                        } else if event.kind == PointerEventKind.move {
+                                        } else if event.kind == PointerEventKind.move && self.pressed {
                                             root.mixer-pan-drag(root.selected-track-id - 1, self.mouse-x);
-                                        } else {
+                                        } else if event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel {
                                             root.mixer-pan-release(root.selected-track-id - 1);
                                         }
                                     }
@@ -1536,16 +1536,16 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                                         root.mixer-fader-text(root.selected-track-id - 1, v);
                                     }
                                     pointer-event(event) => {
-                                        if event.kind == PointerEventKind.down {
+                                        if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
                                             fader_focus.focus();
                                             root.mixer-fader-grab(root.selected-track-id - 1, self.mouse-y);
-                                        } else if event.kind == PointerEventKind.move {
+                                        } else if event.kind == PointerEventKind.move && self.pressed {
                                             if event.modifiers.shift {
                                                 root.mixer-fader-drag-shift(root.selected-track-id - 1, self.mouse-y, true);
                                             } else {
                                                 root.mixer-fader-drag(root.selected-track-id - 1, self.mouse-y);
                                             }
-                                        } else {
+                                        } else if event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel {
                                             root.mixer-fader-release(root.selected-track-id - 1);
                                         }
                                     }

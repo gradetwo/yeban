@@ -5193,7 +5193,11 @@ pub(super) fn wire_sound_library_dialog_inner(
         }
     });
     {
+        let weak = ui.as_weak();
         ui.on_smart_download_enabled_changed(move |on| {
+            if let Some(ui) = weak.upgrade() {
+                ui.set_smart_download_enabled(on);
+            }
             crate::settings::save_smart_download_async(on);
         });
     }
@@ -9335,9 +9339,6 @@ pub(super) fn apply_action(
         }
         Action::SelectAllNotes => {
             let port = some_or_return!(undo, false);
-            let Some(Ok(view)) = port.with_project(ViewState::from_project) else {
-                return false;
-            };
             // T-FIX-2016005：全选只取**当前实际绘制**的音符（`note-ulids`），与
             // `apply_view` / 框选同一口径。旧路径用默认缩放的 `ViewState` + 窗口宽
             // 重算可见集，与卷帘实际绘制集（当前缩放、卷帘视口宽、网格盒过滤）
@@ -9353,8 +9354,8 @@ pub(super) fn apply_action(
             if !update_bool_model_in_place(&ui.get_note_selected(), &flags) {
                 ui.set_note_selected(slint::ModelRc::new(slint::VecModel::from(flags)));
             }
-            publish_status_bar(ui, &view);
-            true
+            port.with_project(|project| publish_selection_status_from_project(ui, project, &drawn))
+                .is_some()
         }
         Action::DeleteSelection => {
             let port = some_or_return!(undo, false);
