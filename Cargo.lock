@@ -7603,6 +7603,7 @@ name = "yeban-model"
 version = "0.0.1"
 dependencies = [
  "apple-native-keyring-store",
+ "flate2",
  "keyring-core",
  "proptest",
  "serde",
@@ -7614,6 +7615,7 @@ dependencies = [
  "yeban-dsp",
  "zbus-secret-service-keyring-store",
  "zeroize",
+ "zip",
 ]
 
 [[package]]

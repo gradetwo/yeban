@@ -1,0 +1,24 @@
+[package]
+name = "yeban-midi-fuzz"
+description = "yeban-midi SMF 标准 MIDI 解析 cargo-fuzz 目标（零崩溃）"
+version = "0.0.0"
+publish = false
+edition = "2024"
+license = "GPL-3.0-only"
+repository = "https://github.com/gradetwo/yeban"
+
+[package.metadata]
+cargo-fuzz = true
+
+[workspace]
+
+[dependencies]
+libfuzzer-sys = "0.4"
+yeban-midi = { path = ".." }
+
+[[bin]]
+name = "smf_decode"
+path = "fuzz_targets/smf_decode.rs"
+test = false
+doc = false
+bench = false

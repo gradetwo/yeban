@@ -1,0 +1,24 @@
+[package]
+name = "yeban-decode-fuzz"
+description = "yeban-decode 音频字节流解码 cargo-fuzz 目标（零崩溃）"
+version = "0.0.0"
+publish = false
+edition = "2024"
+license = "GPL-3.0-only"
+repository = "https://github.com/gradetwo/yeban"
+
+[package.metadata]
+cargo-fuzz = true
+
+[workspace]
+
+[dependencies]
+libfuzzer-sys = "0.4"
+yeban-decode = { path = ".." }
+
+[[bin]]
+name = "audio_decode"
+path = "fuzz_targets/audio_decode.rs"
+test = false
+doc = false
+bench = false

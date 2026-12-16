@@ -99,6 +99,11 @@ pub use container::{
 };
 pub use error::ModelError;
 pub use history_label::{HistoryLabel, history_label_for_message, history_label_keys};
+/// 工作区统一默认采样率（Hz，单一事实源，与 960 PPQ 配套）。
+pub const DEFAULT_SAMPLE_RATE_HZ: u32 = 48_000;
+/// 工作区统一默认采样率（`f64` 形式）。
+pub const DEFAULT_SAMPLE_RATE_F64: f64 = 48_000.0;
+
 pub use ids::{AssetHash, AssetHasher, ContentHash, EntityId, PPQ, ULID_TEXT_LEN};
 pub use local_config::{
     AudioPortBinding, DEFAULT_SECRET_BACKEND, EditorRole, ExternalEditor, KNOWN_SECRET_BACKENDS,

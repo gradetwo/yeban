@@ -2734,7 +2734,7 @@ impl Op {
                                 .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
                     });
                     let is_ir_file_path = !spec.is_empty()
-                        && !spec.contains(' ')
+                        && !spec.contains('\0')
                         && !std::path::Path::new(spec)
                             .components()
                             .any(|c| matches!(c, std::path::Component::ParentDir))

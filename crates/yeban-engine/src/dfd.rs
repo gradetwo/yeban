@@ -816,9 +816,16 @@ impl DfdRequestQueue {
     }
 
     /// 无锁多生产者入队（实时线程可安全调用，零分配、零锁）。
+    ///
+    /// 先以 `read_pos` 检查容量余量，避免 `write_pos` 越圈覆写未消费槽位；
+    /// 一旦 `write_pos` 推进成功，该生产者即独占此槽位并完成写入，绝不在队列中留洞。
     fn push(&self, req: DfdRequest) -> bool {
         let mut pos = self.write_pos.load(Ordering::Relaxed);
         loop {
+            let read = self.read_pos.load(Ordering::Acquire);
+            if pos.wrapping_sub(read) >= REQUEST_QUEUE_CAPACITY {
+                return false;
+            }
             let cell = &self.cells[pos & REQUEST_QUEUE_MASK];
             if cell.state.load(Ordering::Acquire) != REQ_EMPTY {
                 return false;
@@ -830,9 +837,11 @@ impl DfdRequestQueue {
                 Ordering::Relaxed,
             ) {
                 Ok(_) => {
-                    if cell
+                    // `pos < read + CAPACITY` 且 `pop()` 在推进 `read_pos` 前已将槽位复位为
+                    // `REQ_EMPTY`（Release-Acquire 同步），此处自旋仅应对伪失败，永不留空洞。
+                    while cell
                         .state
-                        .compare_exchange(
+                        .compare_exchange_weak(
                             REQ_EMPTY,
                             REQ_WRITING,
                             Ordering::AcqRel,
@@ -840,7 +849,7 @@ impl DfdRequestQueue {
                         )
                         .is_err()
                     {
-                        return false;
+                        core::hint::spin_loop();
                     }
                     // SAFETY: 我们独占了 `REQ_WRITING` 状态。
                     unsafe {
@@ -1519,5 +1528,64 @@ mod tests {
         streamer.release_slot(handle);
         assert_eq!(streamer.stats().active_slots, 0);
         let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn dfd_request_queue_mpsc_never_leaves_holes_under_contention() {
+        use std::sync::Arc;
+        use std::thread;
+
+        let queue = Arc::new(DfdRequestQueue::new());
+        let producers = 4usize;
+        let per_producer = 512usize;
+        let expected_total = producers * per_producer;
+
+        let consumer_q = Arc::clone(&queue);
+        let consumer = thread::spawn(move || {
+            let mut got = 0usize;
+            while got < expected_total {
+                if consumer_q.pop().is_some() {
+                    got += 1;
+                } else {
+                    thread::yield_now();
+                }
+            }
+            got
+        });
+
+        let sample = Arc::new(DfdSampleDesc {
+            file_path: PathBuf::from("dummy.wav"),
+            data_offset: 44,
+            data_bytes: 0,
+            total_frames: 4096,
+            preload_frames: 1024,
+            channels: 2,
+            sample_rate: 48_000,
+            format: DfdPcmFormat::Float32Le,
+        });
+        let mut handles = Vec::with_capacity(producers);
+        for p in 0..producers {
+            let q = Arc::clone(&queue);
+            let sample_clone = Arc::clone(&sample);
+            handles.push(thread::spawn(move || {
+                for i in 0..per_producer {
+                    while !q.push(DfdRequest {
+                        slot: ((p * per_producer + i) % 64) as u16,
+                        generation: 1,
+                        sample: Arc::clone(&sample_clone),
+                        start_frame: i,
+                        frames: 256,
+                    }) {
+                        thread::yield_now();
+                    }
+                }
+            }));
+        }
+        for h in handles {
+            h.join().expect("producer thread");
+        }
+        let consumed = consumer.join().expect("consumer thread");
+        assert_eq!(consumed, expected_total);
+        assert!(queue.pop().is_none());
     }
 }

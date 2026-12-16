@@ -56,6 +56,8 @@ struct SharedState {
     job_fn: AtomicPtr<()>,
     /// 当前作用域闭包的数据指针（波次外为空）。
     job_ctx: AtomicPtr<()>,
+    /// 波次重入/并发保护哨兵：防止嵌套或并发 `execute_wave` 覆写活动跳板指针。
+    in_wave: AtomicBool,
     /// 析构停机标记。
     shutdown: AtomicBool,
     /// 每个工作线程的休眠标记（无锁 `park/unpark` 协调）。
@@ -110,6 +112,7 @@ impl RtSubgraphPool {
             task_count: AtomicUsize::new(0),
             job_fn: AtomicPtr::new(core::ptr::null_mut()),
             job_ctx: AtomicPtr::new(core::ptr::null_mut()),
+            in_wave: AtomicBool::new(false),
             shutdown: AtomicBool::new(false),
             parked: parked.into_boxed_slice(),
             waves_dispatched: AtomicU64::new(0),
@@ -195,6 +198,23 @@ impl RtSubgraphPool {
                 .fetch_add(task_count as u64, Ordering::Relaxed);
             return;
         }
+
+        if self.shared.in_wave.swap(true, Ordering::AcqRel) {
+            for index in 0..task_count {
+                f(index);
+            }
+            self.shared
+                .tasks_executed_inline
+                .fetch_add(task_count as u64, Ordering::Relaxed);
+            return;
+        }
+        struct WaveGuard<'a>(&'a AtomicBool);
+        impl Drop for WaveGuard<'_> {
+            fn drop(&mut self) {
+                self.0.store(false, Ordering::Release);
+            }
+        }
+        let _wave_guard = WaveGuard(&self.shared.in_wave);
 
         unsafe fn trampoline<F: Fn(usize) + Sync>(ctx: *const (), index: usize) {
             // SAFETY: `ctx` 指向调用方栈上的 `f: F`，且 `execute_wave` 在全部工作线程
@@ -420,5 +440,24 @@ mod tests {
         assert_eq!(hits, [1, 2, 3, 4, 5, 6, 7, 8]);
         assert_eq!(pool.stats().waves_dispatched, 0);
         assert_eq!(pool.stats().tasks_executed_inline, 8);
+    }
+
+    #[test]
+    fn nested_execute_wave_falls_back_inline_without_ub() {
+        let pool = RtSubgraphPool::new(2);
+        let outer_sum = AtomicUsize::new(0);
+        let inner_sum = AtomicUsize::new(0);
+        pool.execute_wave(4, |outer_idx| {
+            outer_sum.fetch_add(outer_idx + 1, Ordering::Relaxed);
+            // Nested call with a different closure type must not clobber the active trampoline.
+            pool.execute_wave(3, |inner_idx| {
+                inner_sum.fetch_add((outer_idx + 1) * (inner_idx + 1), Ordering::Relaxed);
+            });
+        });
+        assert_eq!(outer_sum.load(Ordering::Relaxed), 1 + 2 + 3 + 4);
+        assert_eq!(
+            inner_sum.load(Ordering::Relaxed),
+            (1 + 2 + 3 + 4) * (1 + 2 + 3)
+        );
     }
 }

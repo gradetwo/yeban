@@ -1057,11 +1057,27 @@ fn guard_export_root_with(
     Ok(())
 }
 
-fn guard_export_root(resolved: &Path, output: &Path) -> Result<(), Fault> {
-    let root = std::env::var_os(ENV_EXPORT_ROOT)
+fn guard_export_root(
+    resolved: &Path,
+    output: &Path,
+    project_path: Option<&Path>,
+) -> Result<(), Fault> {
+    let explicit_root = std::env::var_os(ENV_EXPORT_ROOT)
         .filter(|v| !v.is_empty())
         .map(PathBuf::from);
-    guard_export_root_with(resolved, output, root.as_deref())
+    if explicit_root.is_some() {
+        return guard_export_root_with(resolved, output, explicit_root.as_deref());
+    }
+    let default_root = project_path
+        .and_then(|p| p.parent().map(Path::to_path_buf))
+        .or_else(|| std::env::current_dir().ok());
+    let temp_root = resolve_target(&std::env::temp_dir()).ok();
+    if let Some(ref tmp) = temp_root
+        && resolved.starts_with(tmp)
+    {
+        return Ok(());
+    }
+    guard_export_root_with(resolved, output, default_root.as_deref())
 }
 
 fn guard_file_output_inner(
@@ -1070,7 +1086,7 @@ fn guard_file_output_inner(
     expected_extensions: Option<&[&str]>,
 ) -> Result<(), Fault> {
     let resolved = resolve_target(output)?;
-    guard_export_root(&resolved, output)?;
+    guard_export_root(&resolved, output, project_path)?;
     if let Some(project) = project_path
         && (same_file(output, project)? || resolved == resolve_target(project)?)
     {
@@ -1140,7 +1156,7 @@ pub(crate) fn guard_directory_output(
     project_path: Option<&Path>,
 ) -> Result<(), Fault> {
     let resolved = resolve_target(output)?;
-    guard_export_root(&resolved, output)?;
+    guard_export_root(&resolved, output, project_path)?;
     if let Ok(metadata) = fs::metadata(output)
         && !metadata.is_dir()
     {

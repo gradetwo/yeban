@@ -2354,7 +2354,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         name: "yeban_load_plugin",
         category: ToolCategory::Edit,
         summary: "⛔ 已按 Wang 2026-11-24 裁决硬禁用（VST3 只接 GUI、MCP 不接）：调用一律返回 vst3GuiOnly，不加载插件；vst3GuiOnly 是终态拒绝，不是可修正的参数错误，改参数重试不会成功。原装载语义：验证加载一个 VST3 插件并经提案路径挂到指定轨道（`kind` 缺省 `instrument`）；测试桩 `stub:sine`/`stub:gain` 可用（仅测试夹具）。",
-        scope: Scope::AppAdmin,
+        scope: Scope::AppNative,
         side_effect: SideEffect::ProjectState,
         params: &[
             param(
@@ -2411,7 +2411,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         name: "yeban_ara_bind",
         category: ToolCategory::Edit,
         summary: "把一段音频 wav 绑定到 ARA 插件（ARA2 宿主原型）：plan 只做实参校验 + wav 解码，apply 打开 ARA 会话并以 sessionId 登记进会话 registry。绑定不改工程、不落盘（会话运行态；打开/关闭工程整体重置）；sessionId 只在本会话有效。pluginId 不给则取首个 ARA 类；MIDI 轨不能挂 ARA（须先渲染成音频）。",
-        scope: Scope::AppAdmin,
+        scope: Scope::AppNative,
         side_effect: SideEffect::SessionState,
         params: &[
             bounded_param(

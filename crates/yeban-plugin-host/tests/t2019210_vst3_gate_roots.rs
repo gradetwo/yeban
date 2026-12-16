@@ -65,10 +65,19 @@ fn vst3_gate_uses_vst3_roots_only() {
         Host::validate_plugin_path(&vst3_vst3).is_ok(),
         "VST3 根下的 .vst3 必须通过"
     );
-    // 3) `.clap` 不查根：CLAP 根下照旧通过。
+    // 3) `.clap` 按 CLAP 根校验：CLAP 根下通过，根外 `.clap` 必须被拒。
     assert!(
         Host::validate_plugin_path(&clap_file.to_string_lossy()).is_ok(),
-        ".clap 不查根，行为不得改变"
+        "CLAP 根下的 .clap 必须通过"
+    );
+    let outside_clap = tree.path().join("outside").join("Out.clap");
+    std::fs::create_dir_all(outside_clap.parent().unwrap()).expect("outside dir");
+    std::fs::write(&outside_clap, b"\0").expect("outside clap");
+    let clap_err = Host::validate_plugin_path(&outside_clap.to_string_lossy())
+        .expect_err("根外 .clap 必须被拒");
+    assert!(
+        clap_err.to_string().contains("YEBAN_CLAP_PATHS"),
+        "根外 .clap 拒绝文案须指向 YEBAN_CLAP_PATHS: {clap_err}"
     );
     // 4) 拒绝文案与实际根集合一致：只提 YEBAN_VST3_PATHS，不提 CLAP。
     let err = Host::validate_plugin_path(&make_bundle(&tree.path().join("outside"), "Out.vst3"))

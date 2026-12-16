@@ -142,19 +142,22 @@ pub enum Scope {
     AppSave,
     /// `app:reload-engine`：触发引擎快照重新加载。
     AppReloadEngine,
-    /// `app:admin`：全量乐理意图操作、音符增删、分支合并与离线母带渲染。
+    /// `app:admin`：全量乐理意图操作、音符增删、分支合并与离线母带渲染（不含原生库加载）。
     AppAdmin,
+    /// `app:native`：高危原生动态库/插件/ARA 加载权限，须显式授予，不由 `app:admin` 隐式蕴含。
+    AppNative,
 }
 
 impl Scope {
-    /// 六个作用域，规范顺序。
-    pub const ALL: [Self; 6] = [
+    /// 七个作用域，规范顺序。
+    pub const ALL: [Self; 7] = [
         Self::UiRead,
         Self::UiScreenshot,
         Self::UiInject,
         Self::AppSave,
         Self::AppReloadEngine,
         Self::AppAdmin,
+        Self::AppNative,
     ];
 
     /// 规范字符串（`ui:read` 等）。
@@ -167,6 +170,7 @@ impl Scope {
             Self::AppSave => "app:save",
             Self::AppReloadEngine => "app:reload-engine",
             Self::AppAdmin => "app:admin",
+            Self::AppNative => "app:native",
         }
     }
 
@@ -258,7 +262,7 @@ impl ScopeSet {
         if self.contains(required) {
             return true;
         }
-        if required.is_ui() {
+        if required.is_ui() || matches!(required, Scope::AppNative) {
             return false;
         }
         self.contains(Scope::AppAdmin)
@@ -1475,5 +1479,16 @@ mod token_rotation_tests {
         assert!(rotated);
         assert_ne!(forced.expose(), expired_new.expose());
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn app_admin_does_not_implicitly_grant_app_native() {
+        let admin_only = ScopeSet::from_scopes([Scope::AppAdmin]);
+        assert!(admin_only.grants(Scope::AppSave));
+        assert!(admin_only.grants(Scope::AppReloadEngine));
+        assert!(!admin_only.grants(Scope::AppNative));
+        let with_native = ScopeSet::from_scopes([Scope::AppAdmin, Scope::AppNative]);
+        assert!(with_native.grants(Scope::AppNative));
+        assert_eq!(Scope::parse("app:native").unwrap(), Scope::AppNative);
     }
 }

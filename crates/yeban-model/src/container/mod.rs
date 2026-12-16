@@ -34,11 +34,11 @@ const EMBEDDED_PRESET_PREFIX: &str = "presets/user/";
 /// 内嵌用户预制条目的后缀。
 const EMBEDDED_PRESET_SUFFIX: &str = ".json";
 
-/// 单条目解压后体积上限的默认值：2 GB。
-const DEFAULT_MAX_ENTRY_BYTES: u64 = 2_000_000_000;
+/// 单条目解压后体积上限的默认值：256 MiB（调用方可通过 `ContainerLimits` 显式放宽）。
+const DEFAULT_MAX_ENTRY_BYTES: u64 = 256 * 1024 * 1024;
 
-/// 全归档解压后总体积上限的默认值：8 GB。
-const DEFAULT_MAX_TOTAL_BYTES: u64 = 8_000_000_000;
+/// 全归档解压后总体积上限的默认值：1 GiB（防止默认配置下恶意归档耗尽内存）。
+const DEFAULT_MAX_TOTAL_BYTES: u64 = 1024 * 1024 * 1024;
 
 /// 整体压缩膨胀比率的默认上限：`100:1`（规范 §5.3 原文）。
 pub const DEFAULT_MAX_RATIO: u64 = 100;
@@ -565,6 +565,25 @@ pub fn read_container(
     limits: &ContainerLimits,
 ) -> Result<ContainerArchive, ContainerError> {
     let entries = zip::read_zip(bytes, limits)?;
+    Ok(ContainerArchive { entries })
+}
+
+/// 将容器条目以流式方式写出到任意 `Write`（可压缩条目自动采用 `DEFLATE`，
+/// 避免整包内存缓冲并显著减小 `.yeban` 文本/JSON 负载体积）。
+pub fn write_container_compressed_to<W: std::io::Write>(
+    entries: &[ContainerEntry],
+    writer: &mut W,
+) -> Result<usize, ContainerError> {
+    zip::write_zip_deflate_to(entries, writer)
+}
+
+/// 从任意 `Read + Seek` 流式读取并校验 `.yeban` 容器（同时支持 `STORED` 与 `DEFLATE`），
+/// 仅在校验 EOCD/中央目录和限额后按条读取，避免整包一次性读入内存。
+pub fn read_container_from_reader<R: std::io::Read + std::io::Seek>(
+    reader: &mut R,
+    limits: &ContainerLimits,
+) -> Result<ContainerArchive, ContainerError> {
+    let entries = zip::read_zip_from_reader(reader, limits)?;
     Ok(ContainerArchive { entries })
 }
 
@@ -1206,8 +1225,8 @@ mod write_limit_tests {
     #[test]
     fn write_side_rejects_total_over_reader_limit() {
         let limits = ContainerLimits::default();
-        // 每条都低于单条上限（2 GB），5 条合计越过总量上限（8 GB）。
-        let per_entry = 1_700_000_000_u64;
+        // 每条都低于单条上限（256 MiB），5 条合计越过总量上限（1 GiB）。
+        let per_entry = (limits.max_total_bytes / 5) + 1;
         assert!(per_entry < limits.max_entry_bytes, "夹具必须只咬总量这一道");
         let err = check_container_limits(5, std::iter::repeat_n(per_entry, 5), &limits)
             .expect_err("超解压总量必须被拒");

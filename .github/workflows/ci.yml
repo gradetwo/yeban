@@ -1548,3 +1548,16 @@ jobs:
           arguments: --all-features
           manifest-path: ./Cargo.toml
           rust-version: "1.100.1"
+
+  msrv:
+    name: msrv (Rust 1.92.0 兼容性核验)
+    runs-on: ubuntu-latest
+    env:
+      RUSTC_WRAPPER: ""
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: 安装 MSRV 1.92.0 工具链（与 Cargo.toml rust-version 对齐）
+        uses: dtolnay/rust-toolchain@1.92.0
+      - name: 核验核心非 GUI crate 在 MSRV 1.92 下编译通过
+        run: cargo check --workspace --exclude yeban-app --exclude yeban-ui-test-port --exclude yeban-ui-mcp --locked

@@ -418,9 +418,12 @@ impl Host {
         if path.starts_with(STUB_PREFIX) {
             return Ok(PathBuf::from(path));
         }
-        // `.vst3` 的准入范围是平台默认根＋`YEBAN_VST3_PATHS`；`YEBAN_CLAP_PATHS` 与
-        // CLAP 标准目录只是扫描根，不能顺带把 VST3 包放行。`.clap` 在本函数里不查根。
-        Self::validate_plugin_path_in_roots(path, &Self::vst3_search_paths(&[]))
+        // `.vst3` 按 VST3 根校验，`.clap` 按 CLAP 根校验，互不串根也不允许绕过。
+        if is_clap_path(Path::new(path)) {
+            Self::validate_plugin_path_in_roots(path, &Self::clap_search_paths(&[]))
+        } else {
+            Self::validate_plugin_path_in_roots(path, &Self::vst3_search_paths(&[]))
+        }
     }
 
     /// 规范根内包含判定（[`Self::validate_plugin_path`] 与
@@ -456,14 +459,16 @@ impl Host {
                 "`{path}` 无法规范化（路径不存在或不可达）: {error}"
             ))
         })?;
-        if is_clap_path(candidate) {
-            return Ok(canonical);
-        }
+        let env_hint = if is_clap_path(candidate) {
+            "YEBAN_CLAP_PATHS"
+        } else {
+            "YEBAN_VST3_PATHS"
+        };
         match Self::canonical_roots_containing(&canonical, roots) {
             Ok(()) => Ok(canonical),
             Err(canonical_roots) => Err(HostError::InvalidPluginPath(format!(
                 "`{path}`（规范路径 {}）不在任何插件根内；允许根：{}。\
-                 要加载根外插件，先把其目录加入环境变量 YEBAN_VST3_PATHS",
+                 要加载根外插件，先把其目录加入环境变量 {env_hint}",
                 canonical.display(),
                 canonical_roots
                     .iter()

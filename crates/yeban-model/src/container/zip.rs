@@ -96,6 +96,8 @@ const FLAG_DATA_DESCRIPTOR: u16 = 0x0008;
 
 /// 压缩法 `stored`（APPNOTE 4.4.5）。方法 8 = `deflate` 与其余一切取值都在读取路径上
 const METHOD_STORED: u16 = 0;
+/// 压缩法 `deflate`（APPNOTE 4.4.5）。
+const METHOD_DEFLATE: u16 = 8;
 
 /// Unix 常规文件 `0o100644`，放在外部属性的高 16 位。
 const UNIX_MODE_REGULAR_FILE: u32 = (0o100_644u32) << 16;
@@ -690,14 +692,20 @@ pub(crate) fn read_zip(
     bytes: &[u8],
     limits: &ContainerLimits,
 ) -> Result<Vec<ContainerEntry>, ContainerError> {
-    let borrowed = read_zip_borrowed(bytes, limits, None)?;
-    Ok(borrowed
-        .into_iter()
-        .map(|entry| ContainerEntry {
-            name: entry.name,
-            data: entry.data.to_vec(),
-        })
-        .collect())
+    match read_zip_borrowed(bytes, limits, None) {
+        Ok(borrowed) => Ok(borrowed
+            .into_iter()
+            .map(|entry| ContainerEntry {
+                name: entry.name,
+                data: entry.data.to_vec(),
+            })
+            .collect()),
+        Err(ContainerError::UnsupportedCompression { method, .. }) if method == METHOD_DEFLATE => {
+            let mut cursor = std::io::Cursor::new(bytes);
+            read_zip_from_reader(&mut cursor, limits)
+        }
+        Err(err) => Err(err),
+    }
 }
 
 /// 只取出 `project.json` 的归档探针：完整执行结构 / 安全判定，但**不复制任何
@@ -983,4 +991,361 @@ fn ratio_exceeded(uncompressed: u64, compressed: u64, max_ratio: u64) -> bool {
         return uncompressed > 0;
     }
     uncompressed > compressed.saturating_mul(max_ratio)
+}
+
+/// 将条目流式写入 ZIP（可压缩条目自动采用 `DEFLATE`，不可压缩/极小条目保留 `STORED`），
+/// 不在内存中拼接整包字节缓冲，返回写出的总字节数。
+pub(crate) fn write_zip_deflate_to<W: std::io::Write>(
+    entries: &[ContainerEntry],
+    writer: &mut W,
+) -> Result<usize, ContainerError> {
+    use flate2::Compression;
+    use flate2::write::DeflateEncoder;
+    use std::io::Write as _;
+
+    super::check_container_limits(
+        entries.len(),
+        entries.iter().map(|e| e.data.len() as u64),
+        &super::ContainerLimits::default(),
+    )?;
+
+    let mut seen: BTreeSet<String> = BTreeSet::new();
+    let mut normalized: Vec<(String, &[u8])> = Vec::with_capacity(entries.len());
+    for entry in entries {
+        let name = super::normalize_entry_name(&entry.name)?;
+        let key = name.to_ascii_lowercase();
+        if !seen.insert(key) {
+            return Err(ContainerError::DuplicateEntryName { name });
+        }
+        normalized.push((name, entry.data.as_slice()));
+    }
+    normalized.sort_by(|a, b| a.0.as_bytes().cmp(b.0.as_bytes()));
+
+    let mut central: Vec<u8> = Vec::new();
+    let mut offset: u64 = 0;
+
+    for (name, raw) in &normalized {
+        let name_bytes = name.as_bytes();
+        let name_len =
+            u16::try_from(name_bytes.len()).map_err(|_| ContainerError::EntryNameTooLong {
+                len: name_bytes.len(),
+                max: usize::from(u16::MAX),
+            })?;
+        let uncompressed_size =
+            u32::try_from(raw.len()).map_err(|_| ContainerError::EntryTooLarge {
+                declared: raw.len() as u64,
+                max: u64::from(u32::MAX),
+            })?;
+        let crc = crc32(raw);
+
+        // 对 > 64 字节的条目尝试 raw deflate，仅当压缩后更小时采用 DEFLATE，否则回退 STORED。
+        let mut deflated_buf: Vec<u8> = Vec::new();
+        let (method, payload): (u16, &[u8]) = if raw.len() > 64 {
+            let ok = {
+                let mut enc = DeflateEncoder::new(&mut deflated_buf, Compression::fast());
+                enc.write_all(raw).is_ok() && enc.finish().is_ok()
+            };
+            if ok && deflated_buf.len() < raw.len() {
+                (METHOD_DEFLATE, deflated_buf.as_slice())
+            } else {
+                (METHOD_STORED, *raw)
+            }
+        } else {
+            (METHOD_STORED, *raw)
+        };
+
+        let compressed_size =
+            u32::try_from(payload.len()).map_err(|_| ContainerError::EntryTooLarge {
+                declared: payload.len() as u64,
+                max: u64::from(u32::MAX),
+            })?;
+        let local_offset = u32::try_from(offset).map_err(|_| ContainerError::UnsupportedZip64)?;
+
+        let mut local_hdr = [0u8; LOCAL_HEADER_LEN];
+        local_hdr[0..4].copy_from_slice(&LOCAL_FILE_HEADER_SIGNATURE.to_le_bytes());
+        local_hdr[4..6].copy_from_slice(&VERSION_NEEDED.to_le_bytes());
+        local_hdr[6..8].copy_from_slice(&FLAG_UTF8.to_le_bytes());
+        local_hdr[8..10].copy_from_slice(&method.to_le_bytes());
+        local_hdr[10..12].copy_from_slice(&DOS_TIME.to_le_bytes());
+        local_hdr[12..14].copy_from_slice(&DOS_DATE.to_le_bytes());
+        local_hdr[14..18].copy_from_slice(&crc.to_le_bytes());
+        local_hdr[18..22].copy_from_slice(&compressed_size.to_le_bytes());
+        local_hdr[22..26].copy_from_slice(&uncompressed_size.to_le_bytes());
+        local_hdr[26..28].copy_from_slice(&name_len.to_le_bytes());
+        local_hdr[28..30].copy_from_slice(&0u16.to_le_bytes());
+
+        writer
+            .write_all(&local_hdr)
+            .and_then(|()| writer.write_all(name_bytes))
+            .and_then(|()| writer.write_all(payload))
+            .map_err(|_| ContainerError::TruncatedArchive)?;
+
+        central.extend_from_slice(&CENTRAL_DIRECTORY_SIGNATURE.to_le_bytes());
+        central.extend_from_slice(&VERSION_MADE_BY_UNIX.to_le_bytes());
+        central.extend_from_slice(&VERSION_NEEDED.to_le_bytes());
+        central.extend_from_slice(&FLAG_UTF8.to_le_bytes());
+        central.extend_from_slice(&method.to_le_bytes());
+        central.extend_from_slice(&DOS_TIME.to_le_bytes());
+        central.extend_from_slice(&DOS_DATE.to_le_bytes());
+        central.extend_from_slice(&crc.to_le_bytes());
+        central.extend_from_slice(&compressed_size.to_le_bytes());
+        central.extend_from_slice(&uncompressed_size.to_le_bytes());
+        central.extend_from_slice(&name_len.to_le_bytes());
+        central.extend_from_slice(&0u16.to_le_bytes());
+        central.extend_from_slice(&0u16.to_le_bytes());
+        central.extend_from_slice(&0u16.to_le_bytes());
+        central.extend_from_slice(&0u16.to_le_bytes());
+        central.extend_from_slice(&UNIX_MODE_REGULAR_FILE.to_le_bytes());
+        central.extend_from_slice(&local_offset.to_le_bytes());
+        central.extend_from_slice(name_bytes);
+
+        offset = offset
+            .checked_add(LOCAL_HEADER_LEN as u64 + name_bytes.len() as u64 + payload.len() as u64)
+            .ok_or(ContainerError::UnsupportedZip64)?;
+    }
+
+    let cd_offset = u32::try_from(offset).map_err(|_| ContainerError::UnsupportedZip64)?;
+    let cd_size = u32::try_from(central.len()).map_err(|_| ContainerError::UnsupportedZip64)?;
+    let entry_count =
+        u16::try_from(normalized.len()).map_err(|_| ContainerError::TooManyEntries {
+            found: normalized.len(),
+            max: usize::from(u16::MAX),
+        })?;
+
+    let mut eocd = [0u8; EOCD_LEN];
+    eocd[0..4].copy_from_slice(&EOCD_SIGNATURE.to_le_bytes());
+    eocd[4..6].copy_from_slice(&0u16.to_le_bytes());
+    eocd[6..8].copy_from_slice(&0u16.to_le_bytes());
+    eocd[8..10].copy_from_slice(&entry_count.to_le_bytes());
+    eocd[10..12].copy_from_slice(&entry_count.to_le_bytes());
+    eocd[12..16].copy_from_slice(&cd_size.to_le_bytes());
+    eocd[16..20].copy_from_slice(&cd_offset.to_le_bytes());
+    eocd[20..22].copy_from_slice(&0u16.to_le_bytes());
+
+    writer
+        .write_all(&central)
+        .and_then(|()| writer.write_all(&eocd))
+        .map_err(|_| ContainerError::TruncatedArchive)?;
+
+    let total = offset
+        .checked_add(central.len() as u64 + EOCD_LEN as u64)
+        .ok_or(ContainerError::UnsupportedZip64)?;
+    usize::try_from(total).map_err(|_| ContainerError::UnsupportedZip64)
+}
+
+/// 从任意 `Read + Seek` 流式读取 `.yeban` 容器（同时支持 `STORED` 与 `DEFLATE`），
+/// 严格执行单条/总量/膨胀比/CRC32 校验。
+pub(crate) fn read_zip_from_reader<R: std::io::Read + std::io::Seek>(
+    reader: &mut R,
+    limits: &ContainerLimits,
+) -> Result<Vec<ContainerEntry>, ContainerError> {
+    use flate2::read::DeflateDecoder;
+    use std::io::{Read as _, SeekFrom};
+
+    let archive_len = reader
+        .seek(SeekFrom::End(0))
+        .map_err(|_| ContainerError::TruncatedArchive)?;
+    if archive_len < EOCD_LEN as u64 {
+        return Err(ContainerError::EocdNotFound);
+    }
+
+    let tail_len = archive_len.min(EOCD_LEN as u64 + 65_535);
+    let tail_start = archive_len - tail_len;
+    reader
+        .seek(SeekFrom::Start(tail_start))
+        .map_err(|_| ContainerError::TruncatedArchive)?;
+    let mut tail_buf = vec![0u8; tail_len as usize];
+    reader
+        .read_exact(&mut tail_buf)
+        .map_err(|_| ContainerError::TruncatedArchive)?;
+
+    let eocd_rel = find_eocd(&tail_buf)?;
+    let mut eocd_reader = Reader::new(&tail_buf, eocd_rel);
+    let _sig = eocd_reader.u32()?;
+    let disk_number = eocd_reader.u16()?;
+    let central_disk = eocd_reader.u16()?;
+    let entries_on_disk = eocd_reader.u16()?;
+    let total_entries = eocd_reader.u16()?;
+    let central_size = eocd_reader.u32()?;
+    let central_offset = eocd_reader.u32()?;
+    if disk_number != 0 || central_disk != 0 || entries_on_disk != total_entries {
+        return Err(ContainerError::UnsupportedMultiDisk);
+    }
+    if total_entries == u16::MAX
+        || central_size == ZIP64_SENTINEL_U32
+        || central_offset == ZIP64_SENTINEL_U32
+    {
+        return Err(ContainerError::UnsupportedZip64);
+    }
+    let count = usize::from(total_entries);
+    if count > limits.max_entries {
+        return Err(ContainerError::TooManyEntries {
+            found: count,
+            max: limits.max_entries,
+        });
+    }
+    let cd_start = u64::from(central_offset);
+    let cd_end = cd_start
+        .checked_add(u64::from(central_size))
+        .ok_or(ContainerError::CentralDirectoryOutOfBounds)?;
+    if cd_end > tail_start + eocd_rel as u64 {
+        return Err(ContainerError::CentralDirectoryOutOfBounds);
+    }
+
+    reader
+        .seek(SeekFrom::Start(cd_start))
+        .map_err(|_| ContainerError::TruncatedArchive)?;
+    let mut cd_buf = vec![0u8; central_size as usize];
+    reader
+        .read_exact(&mut cd_buf)
+        .map_err(|_| ContainerError::TruncatedArchive)?;
+    let records = parse_central_directory(&cd_buf, 0, cd_buf.len(), count)?;
+
+    let mut seen: BTreeSet<String> = BTreeSet::new();
+    let mut actual_total: u64 = 0;
+    let mut out: Vec<ContainerEntry> = Vec::with_capacity(records.len());
+
+    for record in &records {
+        let index = record.index;
+        if record.method != METHOD_STORED && record.method != METHOD_DEFLATE {
+            return Err(ContainerError::UnsupportedCompression {
+                index,
+                method: record.method,
+            });
+        }
+        if record.flags & FLAG_ENCRYPTED != 0 {
+            return Err(ContainerError::EncryptedEntryUnsupported {
+                index,
+                name: record.name.clone(),
+            });
+        }
+        if record.flags & FLAG_DATA_DESCRIPTOR != 0 {
+            return Err(ContainerError::UnsupportedDataDescriptor { index });
+        }
+        if record.compressed == ZIP64_SENTINEL_U32
+            || record.uncompressed == ZIP64_SENTINEL_U32
+            || record.local_header_offset == ZIP64_SENTINEL_U32
+        {
+            return Err(ContainerError::UnsupportedZip64);
+        }
+        let safe_name = super::normalize_entry_name(&record.name)?;
+        if is_unix_symlink(record) {
+            return Err(ContainerError::SymlinkEntryUnsupported {
+                index,
+                name: record.name.clone(),
+            });
+        }
+        let declared = u64::from(record.uncompressed);
+        if declared > limits.max_entry_bytes {
+            return Err(ContainerError::EntryTooLarge {
+                declared,
+                max: limits.max_entry_bytes,
+            });
+        }
+        if record.method == METHOD_STORED && record.compressed != record.uncompressed {
+            return Err(ContainerError::StoredSizeMismatch {
+                index,
+                name: record.name.clone(),
+                compressed: record.compressed,
+                uncompressed: record.uncompressed,
+            });
+        }
+
+        let local_offset = u64::from(record.local_header_offset);
+        if local_offset + LOCAL_HEADER_LEN as u64 > cd_start {
+            return Err(ContainerError::LocalHeaderOutOfBounds { index });
+        }
+        reader
+            .seek(SeekFrom::Start(local_offset))
+            .map_err(|_| ContainerError::TruncatedArchive)?;
+        let mut lhdr = [0u8; LOCAL_HEADER_LEN];
+        reader
+            .read_exact(&mut lhdr)
+            .map_err(|_| ContainerError::TruncatedArchive)?;
+        let mut lr = Reader::new(&lhdr, 0);
+        if lr.u32()? != LOCAL_FILE_HEADER_SIGNATURE {
+            return Err(ContainerError::LocalHeaderOutOfBounds { index });
+        }
+        let _ver = lr.u16()?;
+        let _lflags = lr.u16()?;
+        let lmethod = lr.u16()?;
+        let _ltime = lr.u16()?;
+        let _ldate = lr.u16()?;
+        let _lcrc = lr.u32()?;
+        let _lcomp = lr.u32()?;
+        let _luncomp = lr.u32()?;
+        let lname_len = lr.u16()?;
+        let lextra_len = lr.u16()?;
+        if lmethod != record.method {
+            return Err(ContainerError::LocalCentralMismatch {
+                index,
+                name: record.name.clone(),
+            });
+        }
+        let data_start =
+            local_offset + LOCAL_HEADER_LEN as u64 + u64::from(lname_len) + u64::from(lextra_len);
+        let data_end = data_start + u64::from(record.compressed);
+        if data_end > cd_start {
+            return Err(ContainerError::TruncatedArchive);
+        }
+        reader
+            .seek(SeekFrom::Start(data_start))
+            .map_err(|_| ContainerError::TruncatedArchive)?;
+        let mut raw_comp = vec![0u8; record.compressed as usize];
+        reader
+            .read_exact(&mut raw_comp)
+            .map_err(|_| ContainerError::TruncatedArchive)?;
+
+        let data = if record.method == METHOD_STORED {
+            raw_comp
+        } else {
+            let mut decoder =
+                DeflateDecoder::new(raw_comp.as_slice()).take(limits.max_entry_bytes + 1);
+            let mut decoded = Vec::with_capacity(record.uncompressed.min(1024 * 1024) as usize);
+            decoder
+                .read_to_end(&mut decoded)
+                .map_err(|_| ContainerError::TruncatedArchive)?;
+            decoded
+        };
+
+        let actual = data.len() as u64;
+        if actual > limits.max_entry_bytes {
+            return Err(ContainerError::EntryActualTooLarge {
+                actual,
+                max: limits.max_entry_bytes,
+            });
+        }
+        actual_total += actual;
+        if actual_total > limits.max_total_bytes {
+            return Err(ContainerError::ArchiveTooLarge {
+                actual: actual_total,
+                max: limits.max_total_bytes,
+            });
+        }
+        if ratio_exceeded(actual_total, archive_len, limits.max_ratio) {
+            return Err(ContainerError::ExpansionRatioExceeded {
+                uncompressed: actual_total,
+                compressed: archive_len,
+                max_ratio: limits.max_ratio,
+            });
+        }
+        let actual_crc = crc32(&data);
+        if actual_crc != record.crc {
+            return Err(ContainerError::CrcMismatch {
+                index,
+                name: record.name.clone(),
+                declared: record.crc,
+                actual: actual_crc,
+            });
+        }
+        if !seen.insert(safe_name.to_ascii_lowercase()) {
+            return Err(ContainerError::DuplicateEntryName { name: safe_name });
+        }
+        out.push(ContainerEntry {
+            name: safe_name,
+            data,
+        });
+    }
+
+    Ok(out)
 }
