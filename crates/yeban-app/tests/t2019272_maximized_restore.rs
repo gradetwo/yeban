@@ -23,7 +23,7 @@ fn maximized_restore_goes_through_the_shared_area_resolver() {
         "非最大化态在夹取后立即取消最大化"
     );
     assert!(
-        source.contains("if window.maximized {\n            ui.window().set_maximized(true);"),
+        source.contains("if window.maximized {\n        ui.window().set_maximized(true);"),
         "最大化态只在显示后校核拍恢复，且恢复前已走同一夹取判定"
     );
     assert!(
