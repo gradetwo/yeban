@@ -780,14 +780,19 @@ export component MixerConsole inherits Rectangle {
                     root.track-select(track_index);
                     root.mixer-pan-reset(track_index);
                 }
+                property <bool> dragging: false;
                 pointer-event(event) => {
                     if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
+                        self.dragging = true;
                         root.track-select(track_index);
                         root.mixer-pan-grab(track_index, self.mouse-x);
-                    } else if event.kind == PointerEventKind.move && self.pressed {
+                    } else if event.kind == PointerEventKind.move && self.dragging {
                         root.mixer-pan-drag(track_index, self.mouse-x);
-                    } else if event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel {
-                        root.mixer-pan-release(track_index);
+                    } else if (event.kind == PointerEventKind.up && event.button == PointerEventButton.left) || event.kind == PointerEventKind.cancel {
+                        if self.dragging {
+                            self.dragging = false;
+                            root.mixer-pan-release(track_index);
+                        }
                     }
                 }
             }
@@ -965,13 +970,18 @@ export component MixerConsole inherits Rectangle {
             double-clicked => {
                 root.mixer-master-pan-reset();
             }
+            property <bool> dragging: false;
             pointer-event(event) => {
                 if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
+                    self.dragging = true;
                     root.mixer-master-pan-grab(self.mouse-x);
-                } else if event.kind == PointerEventKind.move && self.pressed {
+                } else if event.kind == PointerEventKind.move && self.dragging {
                     root.mixer-master-pan-drag(self.mouse-x);
-                } else if event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel {
-                    root.mixer-master-pan-release();
+                } else if (event.kind == PointerEventKind.up && event.button == PointerEventButton.left) || event.kind == PointerEventKind.cancel {
+                    if self.dragging {
+                        self.dragging = false;
+                        root.mixer-master-pan-release();
+                    }
                 }
             }
         }

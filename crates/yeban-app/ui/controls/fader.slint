@@ -148,22 +148,27 @@ export component Fader inherits Rectangle {
         double-clicked => {
             root.reset-requested();
         }
+        property <bool> dragging: false;
         pointer-event(event) => {
             if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
+                self.dragging = true;
                 root.readout-active = true;
                 root.gesture-start-y = self.mouse-y;
                 fader_focus.focus();
                 root.grabbed(self.mouse-y);
-            } else if (event.kind == PointerEventKind.move && self.pressed) {
+            } else if (event.kind == PointerEventKind.move && self.dragging) {
                 if (event.modifiers.shift) {
                     root.dragged(root.gesture-start-y
                         + (self.mouse-y - root.gesture-start-y) * root.fine-factor);
                 } else {
                     root.dragged(self.mouse-y);
                 }
-            } else if (event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel) {
-                root.readout-active = false;
-                root.released();
+            } else if ((event.kind == PointerEventKind.up && event.button == PointerEventButton.left) || event.kind == PointerEventKind.cancel) {
+                if (self.dragging) {
+                    self.dragging = false;
+                    root.readout-active = false;
+                    root.released();
+                }
             }
         }
     }
@@ -265,13 +270,18 @@ export component HFader inherits Rectangle {
         width: root.hit-width > 0px ? root.hit-width : parent.width;
         height: root.hit-height > 0px ? root.hit-height : parent.height;
         visible: root.touch-visible;
+        property <bool> dragging: false;
         pointer-event(event) => {
             if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
+                self.dragging = true;
                 root.grabbed(self.mouse-x / self.width);
-            } else if (event.kind == PointerEventKind.move && self.pressed) {
+            } else if (event.kind == PointerEventKind.move && self.dragging) {
                 root.dragged(self.mouse-x / self.width);
-            } else if (event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel) {
-                root.released();
+            } else if ((event.kind == PointerEventKind.up && event.button == PointerEventButton.left) || event.kind == PointerEventKind.cancel) {
+                if (self.dragging) {
+                    self.dragging = false;
+                    root.released();
+                }
             }
         }
     }

@@ -379,13 +379,19 @@ export component DeviceRack inherits Rectangle {
         TouchArea {
             width: parent.width;
             height: parent.height;
+            property <bool> dragging: false;
             pointer-event(event) => {
                 if (root.eq-available) {
-                    if ((event.kind == PointerEventKind.down && event.button == PointerEventButton.left)
-                        || (event.kind == PointerEventKind.move && self.pressed)) {
+                    if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
+                        self.dragging = true;
                         root.eq-curve-drag(self.mouse-x / self.width, self.mouse-y / self.height);
-                    } else if (event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel) {
-                        root.eq-curve-release();
+                    } else if (event.kind == PointerEventKind.move && self.dragging) {
+                        root.eq-curve-drag(self.mouse-x / self.width, self.mouse-y / self.height);
+                    } else if ((event.kind == PointerEventKind.up && event.button == PointerEventButton.left) || event.kind == PointerEventKind.cancel) {
+                        if (self.dragging) {
+                            self.dragging = false;
+                            root.eq-curve-release();
+                        }
                     }
                 }
             }

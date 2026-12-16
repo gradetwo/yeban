@@ -1419,13 +1419,18 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                                 }
                                 pan_touch := TouchArea {
                                     mouse-cursor: MouseCursor.ew-resize;
+                                    property <bool> dragging: false;
                                     pointer-event(event) => {
                                         if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
+                                            self.dragging = true;
                                             root.mixer-pan-grab(root.selected-track-id - 1, self.mouse-x);
-                                        } else if event.kind == PointerEventKind.move && self.pressed {
+                                        } else if event.kind == PointerEventKind.move && self.dragging {
                                             root.mixer-pan-drag(root.selected-track-id - 1, self.mouse-x);
-                                        } else if event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel {
-                                            root.mixer-pan-release(root.selected-track-id - 1);
+                                        } else if (event.kind == PointerEventKind.up && event.button == PointerEventButton.left) || event.kind == PointerEventKind.cancel {
+                                            if self.dragging {
+                                                self.dragging = false;
+                                                root.mixer-pan-release(root.selected-track-id - 1);
+                                            }
                                         }
                                     }
                                     double-clicked => {
@@ -1535,18 +1540,23 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                                     accessible-action-set-value(v) => {
                                         root.mixer-fader-text(root.selected-track-id - 1, v);
                                     }
+                                    property <bool> dragging: false;
                                     pointer-event(event) => {
                                         if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
+                                            self.dragging = true;
                                             fader_focus.focus();
                                             root.mixer-fader-grab(root.selected-track-id - 1, self.mouse-y);
-                                        } else if event.kind == PointerEventKind.move && self.pressed {
+                                        } else if event.kind == PointerEventKind.move && self.dragging {
                                             if event.modifiers.shift {
                                                 root.mixer-fader-drag-shift(root.selected-track-id - 1, self.mouse-y, true);
                                             } else {
                                                 root.mixer-fader-drag(root.selected-track-id - 1, self.mouse-y);
                                             }
-                                        } else if event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel {
-                                            root.mixer-fader-release(root.selected-track-id - 1);
+                                        } else if (event.kind == PointerEventKind.up && event.button == PointerEventButton.left) || event.kind == PointerEventKind.cancel {
+                                            if self.dragging {
+                                                self.dragging = false;
+                                                root.mixer-fader-release(root.selected-track-id - 1);
+                                            }
                                         }
                                     }
                                     double-clicked => {
@@ -1823,13 +1833,18 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                                 }
                                 bus_pan_touch := TouchArea {
                                     mouse-cursor: MouseCursor.ew-resize;
+                                    property <bool> dragging: false;
                                     pointer-event(event) => {
                                         if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
+                                            self.dragging = true;
                                             root.mixer-master-pan-grab(self.mouse-x);
-                                        } else if event.kind == PointerEventKind.move && self.pressed {
+                                        } else if event.kind == PointerEventKind.move && self.dragging {
                                             root.mixer-master-pan-drag(self.mouse-x);
-                                        } else if event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel {
-                                            root.mixer-master-pan-release();
+                                        } else if (event.kind == PointerEventKind.up && event.button == PointerEventButton.left) || event.kind == PointerEventKind.cancel {
+                                            if self.dragging {
+                                                self.dragging = false;
+                                                root.mixer-master-pan-release();
+                                            }
                                         }
                                     }
                                     double-clicked => {
@@ -1901,13 +1916,18 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                                 }
                                 bus_fader_touch := TouchArea {
                                     mouse-cursor: MouseCursor.ns-resize;
+                                    property <bool> dragging: false;
                                     pointer-event(event) => {
                                         if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
+                                            self.dragging = true;
                                             root.mixer-master-fader-grab(self.mouse-y);
-                                        } else if event.kind == PointerEventKind.move && self.pressed {
+                                        } else if event.kind == PointerEventKind.move && self.dragging {
                                             root.mixer-master-fader-drag(self.mouse-y);
-                                        } else if event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel {
-                                            root.mixer-master-fader-release();
+                                        } else if (event.kind == PointerEventKind.up && event.button == PointerEventButton.left) || event.kind == PointerEventKind.cancel {
+                                            if self.dragging {
+                                                self.dragging = false;
+                                                root.mixer-master-fader-release();
+                                            }
                                         }
                                     }
                                     double-clicked => {

@@ -2469,14 +2469,20 @@ export component MainWindow inherits Window {
                     }
                     split-a-touch := TouchArea {
                         mouse-cursor: MouseCursor.col-resize;
+                        property <bool> dragging: false;
                         pointer-event(event) => {
                             if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
+                                self.dragging = true;
                                 root.left-panel-start-width = root.left-panel-width;
+                            } else if (event.kind == PointerEventKind.up && event.button == PointerEventButton.left) || event.kind == PointerEventKind.cancel {
+                                self.dragging = false;
                             }
                         }
                         moved => {
-                            let delta = self.mouse-x - self.pressed-x;
-                            root.left-panel-width = Math.min(380px, Math.max(200px, root.left-panel-start-width + delta));
+                            if self.dragging {
+                                let delta = self.mouse-x - self.pressed-x;
+                                root.left-panel-width = Math.min(380px, Math.max(200px, root.left-panel-start-width + delta));
+                            }
                         }
                         double-clicked => {
                             root.left-panel-width = 256px;
@@ -2512,14 +2518,20 @@ export component MainWindow inherits Window {
                     }
                     split-b-touch := TouchArea {
                         mouse-cursor: MouseCursor.col-resize;
+                        property <bool> dragging: false;
                         pointer-event(event) => {
                             if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
+                                self.dragging = true;
                                 root.clip-matrix-start-width = root.clip-matrix-width;
+                            } else if (event.kind == PointerEventKind.up && event.button == PointerEventButton.left) || event.kind == PointerEventKind.cancel {
+                                self.dragging = false;
                             }
                         }
                         moved => {
-                            let delta = self.mouse-x - self.pressed-x;
-                            root.clip-matrix-width = Math.min(360px, Math.max(180px, root.clip-matrix-start-width + delta));
+                            if self.dragging {
+                                let delta = self.mouse-x - self.pressed-x;
+                                root.clip-matrix-width = Math.min(360px, Math.max(180px, root.clip-matrix-start-width + delta));
+                            }
                         }
                         double-clicked => {
                             root.clip-matrix-width = 240px;
@@ -2737,14 +2749,20 @@ export component MainWindow inherits Window {
                     }
                     split-d-touch := TouchArea {
                         mouse-cursor: MouseCursor.col-resize;
+                        property <bool> dragging: false;
                         pointer-event(event) => {
                             if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
+                                self.dragging = true;
                                 root.control-room-start-width = root.control-room-width;
+                            } else if (event.kind == PointerEventKind.up && event.button == PointerEventButton.left) || event.kind == PointerEventKind.cancel {
+                                self.dragging = false;
                             }
                         }
                         moved => {
-                            let delta = self.mouse-x - self.pressed-x;
-                            root.control-room-width = Math.min(300px, Math.max(160px, root.control-room-start-width - delta));
+                            if self.dragging {
+                                let delta = self.mouse-x - self.pressed-x;
+                                root.control-room-width = Math.min(300px, Math.max(160px, root.control-room-start-width - delta));
+                            }
                         }
                         double-clicked => {
                             root.control-room-width = 200px;
@@ -2799,15 +2817,21 @@ export component MainWindow inherits Window {
                     width: parent.width;
                     height: parent.height;
                     mouse-cursor: MouseCursor.row-resize;
+                    property <bool> dragging: false;
                     pointer-event(event) => {
                         if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
+                            self.dragging = true;
                             root.dock-split-start-height = root.lower-dock-height;
+                        } else if (event.kind == PointerEventKind.up && event.button == PointerEventButton.left) || event.kind == PointerEventKind.cancel {
+                            self.dragging = false;
                         }
                     }
                     moved => {
-                        let delta = self.mouse-y - self.pressed-y;
-                        let max-h = Math.max(200px, Math.min(480px, root.window-h - 420px));
-                        root.lower-dock-height = Math.min(max-h, Math.max(200px, root.dock-split-start-height - delta));
+                        if self.dragging {
+                            let delta = self.mouse-y - self.pressed-y;
+                            let max-h = Math.max(200px, Math.min(480px, root.window-h - 420px));
+                            root.lower-dock-height = Math.min(max-h, Math.max(200px, root.dock-split-start-height - delta));
+                        }
                     }
                     double-clicked => {
                         root.lower-dock-height = 320px;

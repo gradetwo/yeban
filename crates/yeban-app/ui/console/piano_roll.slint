@@ -400,11 +400,15 @@ export component PianoRoll inherits Rectangle {
         TouchArea {
             width: parent.width;
             height: parent.height;
+            property <bool> dragging: false;
             pointer-event(event) => {
                 if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
+                    self.dragging = true;
                     root.roll-seek(max(0px, self.mouse-x - Tokens.space-5));
-                } else if (event.kind == PointerEventKind.move && self.pressed) {
+                } else if (event.kind == PointerEventKind.move && self.dragging) {
                     root.roll-seek(max(0px, self.mouse-x - Tokens.space-5));
+                } else if ((event.kind == PointerEventKind.up && event.button == PointerEventButton.left) || event.kind == PointerEventKind.cancel) {
+                    self.dragging = false;
                 }
             }
             scroll-event(event) => {

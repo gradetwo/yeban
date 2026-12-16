@@ -746,14 +746,20 @@ export component ArrangementViewport inherits Rectangle {
                     }
                     split-header-top-left := TouchArea {
                         mouse-cursor: MouseCursor.col-resize;
+                        property <bool> dragging: false;
                         pointer-event(event) => {
                             if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
+                                self.dragging = true;
                                 root.headers-split-start-width = root.headers-width;
+                            } else if (event.kind == PointerEventKind.up && event.button == PointerEventButton.left) || event.kind == PointerEventKind.cancel {
+                                self.dragging = false;
                             }
                         }
                         moved => {
-                            let delta = self.mouse-x - self.pressed-x;
-                            root.headers-width = Math.min(320px, Math.max(180px, root.headers-split-start-width + delta));
+                            if self.dragging {
+                                let delta = self.mouse-x - self.pressed-x;
+                                root.headers-width = Math.min(320px, Math.max(180px, root.headers-split-start-width + delta));
+                            }
                         }
                         double-clicked => {
                             root.headers-width = 240px;
@@ -1467,14 +1473,20 @@ export component ArrangementViewport inherits Rectangle {
                     }
                     split-header-top-right := TouchArea {
                         mouse-cursor: MouseCursor.col-resize;
+                        property <bool> dragging: false;
                         pointer-event(event) => {
                             if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
+                                self.dragging = true;
                                 root.headers-split-start-width = root.headers-width;
+                            } else if (event.kind == PointerEventKind.up && event.button == PointerEventButton.left) || event.kind == PointerEventKind.cancel {
+                                self.dragging = false;
                             }
                         }
                         moved => {
-                            let delta = self.mouse-x - self.pressed-x;
-                            root.headers-width = Math.min(320px, Math.max(180px, root.headers-split-start-width - delta));
+                            if self.dragging {
+                                let delta = self.mouse-x - self.pressed-x;
+                                root.headers-width = Math.min(320px, Math.max(180px, root.headers-split-start-width - delta));
+                            }
                         }
                         double-clicked => {
                             root.headers-width = 240px;
@@ -2225,14 +2237,20 @@ export component ArrangementViewport inherits Rectangle {
                             }
                             split-header-left := TouchArea {
                                 mouse-cursor: MouseCursor.col-resize;
+                                property <bool> dragging: false;
                                 pointer-event(event) => {
                                     if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
+                                        self.dragging = true;
                                         root.headers-split-start-width = root.headers-width;
+                                    } else if (event.kind == PointerEventKind.up && event.button == PointerEventButton.left) || event.kind == PointerEventKind.cancel {
+                                        self.dragging = false;
                                     }
                                 }
                                 moved => {
-                                    let delta = self.mouse-x - self.pressed-x;
-                                    root.headers-width = Math.min(320px, Math.max(180px, root.headers-split-start-width + delta));
+                                    if self.dragging {
+                                        let delta = self.mouse-x - self.pressed-x;
+                                        root.headers-width = Math.min(320px, Math.max(180px, root.headers-split-start-width + delta));
+                                    }
                                 }
                                 double-clicked => {
                                     root.headers-width = 240px;
@@ -3176,14 +3194,20 @@ export component ArrangementViewport inherits Rectangle {
                             }
                             split-header-right := TouchArea {
                                 mouse-cursor: MouseCursor.col-resize;
+                                property <bool> dragging: false;
                                 pointer-event(event) => {
                                     if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
+                                        self.dragging = true;
                                         root.headers-split-start-width = root.headers-width;
+                                    } else if (event.kind == PointerEventKind.up && event.button == PointerEventButton.left) || event.kind == PointerEventKind.cancel {
+                                        self.dragging = false;
                                     }
                                 }
                                 moved => {
-                                    let delta = self.mouse-x - self.pressed-x;
-                                    root.headers-width = Math.min(320px, Math.max(180px, root.headers-split-start-width - delta));
+                                    if self.dragging {
+                                        let delta = self.mouse-x - self.pressed-x;
+                                        root.headers-width = Math.min(320px, Math.max(180px, root.headers-split-start-width - delta));
+                                    }
                                 }
                                 double-clicked => {
                                     root.headers-width = 240px;
@@ -3776,14 +3800,20 @@ export component ArrangementViewport inherits Rectangle {
                             }
                             split-header-btm-left := TouchArea {
                                 mouse-cursor: MouseCursor.col-resize;
+                                property <bool> dragging: false;
                                 pointer-event(event) => {
                                     if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
+                                        self.dragging = true;
                                         root.headers-split-start-width = root.headers-width;
+                                    } else if (event.kind == PointerEventKind.up && event.button == PointerEventButton.left) || event.kind == PointerEventKind.cancel {
+                                        self.dragging = false;
                                     }
                                 }
                                 moved => {
-                                    let delta = self.mouse-x - self.pressed-x;
-                                    root.headers-width = Math.min(320px, Math.max(180px, root.headers-split-start-width + delta));
+                                    if self.dragging {
+                                        let delta = self.mouse-x - self.pressed-x;
+                                        root.headers-width = Math.min(320px, Math.max(180px, root.headers-split-start-width + delta));
+                                    }
                                 }
                                 double-clicked => {
                                     root.headers-width = 240px;
@@ -3840,14 +3870,20 @@ export component ArrangementViewport inherits Rectangle {
                             }
                             split-header-btm-right := TouchArea {
                                 mouse-cursor: MouseCursor.col-resize;
+                                property <bool> dragging: false;
                                 pointer-event(event) => {
                                     if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
+                                        self.dragging = true;
                                         root.headers-split-start-width = root.headers-width;
+                                    } else if (event.kind == PointerEventKind.up && event.button == PointerEventButton.left) || event.kind == PointerEventKind.cancel {
+                                        self.dragging = false;
                                     }
                                 }
                                 moved => {
-                                    let delta = self.mouse-x - self.pressed-x;
-                                    root.headers-width = Math.min(320px, Math.max(180px, root.headers-split-start-width - delta));
+                                    if self.dragging {
+                                        let delta = self.mouse-x - self.pressed-x;
+                                        root.headers-width = Math.min(320px, Math.max(180px, root.headers-split-start-width - delta));
+                                    }
                                 }
                                 double-clicked => {
                                     root.headers-width = 240px;
