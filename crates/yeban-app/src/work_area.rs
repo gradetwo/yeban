@@ -991,6 +991,75 @@ pub fn show_window_maximized(_window: &slint::Window) -> bool {
     false
 }
 
+/// 取当前窗口所在（Windows）或主屏（其他平台）可用内容区（物理像素），供
+/// 恢复布局时按目标显示器约束最小窗口尺寸（T-FIX-2020076）。
+#[must_use]
+pub fn work_area_for(pos: (i32, i32), size: (u32, u32)) -> Option<PhysicalArea> {
+    work_area_around(pos, size)
+}
+
+/// 主屏工作区（物理像素）；读不到 ⇒ `None`。
+#[must_use]
+pub fn primary_work_area() -> Option<PhysicalArea> {
+    primary_work_area_physical()
+}
+
+/// 纯函数：给定工作区与非客户区，算该显示器上**最大可用客户区**的逻辑尺寸
+/// （向下取整；按最大化/普通窗口客户区都不超过的口径）。
+///
+/// 用于约束 Slint 根窗口的最小尺寸：最小尺寸一旦大于最大化后的客户区高度，
+/// Slint 布局在最大化时会把根窗口高度夹回最小高度，随后窗口适配器把这一
+/// 高度重新下发给 winit，Windows 便取消最大化（T-FIX-2020076）。返回的
+/// 上限采用保守非客户区（见 [`frame_physical_conservative_at_scale`]），保证
+/// 最小尺寸永远不超过最大化客户区。
+#[must_use]
+pub fn max_client_logical_in_work(work: PhysicalArea, frame: (u32, u32), scale: f64) -> (f64, f64) {
+    let scale = sane_scale(scale);
+    let client_w = work.width.saturating_sub(frame.0);
+    let client_h = work.height.saturating_sub(frame.1);
+    let w = (f64::from(client_w) / scale).floor().max(1.0);
+    let h = (f64::from(client_h) / scale).floor().max(1.0);
+    (w, h)
+}
+
+/// 纯函数：把期望的最小尺寸收进工作区客户区上限 `cap`（`None` = 不约束）。
+#[must_use]
+pub fn constrain_min_size(requested: (f64, f64), cap: Option<(f64, f64)>) -> (f64, f64) {
+    match cap {
+        Some((max_w, max_h))
+            if max_w.is_finite() && max_h.is_finite() && max_w > 0.0 && max_h > 0.0 =>
+        {
+            (requested.0.min(max_w), requested.1.min(max_h))
+        }
+        _ => requested,
+    }
+}
+
+/// 保守预测非客户区（物理像素）：在 [`frame_physical_at_scale`] 的基础上
+/// 按 Windows 原生菜单条口径（`bMenu = 1`）取较大者，专供最小尺寸上限使用
+/// （T-FIX-2020076）。窗口实际可能挂了原生菜单（实测有 HMENU，帧高比
+/// `bMenu = 0` 预测多一条菜单），这里宁可多扣，绝不把最小尺寸放宽到
+/// 最大化客户区之上；不用于普通窗口几何夹取，避免改动既有 restore 口径。
+#[must_use]
+pub fn frame_physical_conservative_at_scale(scale: f64) -> (u32, u32) {
+    let predicted = frame_physical_at_scale(scale);
+    #[cfg(windows)]
+    {
+        let dpi = (scale * 96.0).round();
+        let dpi = if dpi.is_finite() && dpi >= 48.0 {
+            dpi.min(f64::from(u32::MAX)) as u32
+        } else {
+            system_dpi()
+        };
+        let with_menu = frame_physical_at_dpi_menu(dpi, true);
+        effective_frame_physical(predicted, Some(with_menu))
+    }
+    #[cfg(not(windows))]
+    {
+        predicted
+    }
+}
+
 /// 按**给定缩放比**量非客户区（物理像素），供最小化快照把
 /// `rcNormalPosition` 的外框矩形折回客户区尺寸。
 #[must_use]
@@ -1020,6 +1089,12 @@ fn frame_physical_for(ui_scale: f32) -> (u32, u32) {
 /// Windows：按**给定 DPI** 量非客户区（窗口所在显示器口径）。
 #[cfg(windows)]
 fn frame_physical_at_dpi(dpi: u32) -> (u32, u32) {
+    frame_physical_at_dpi_menu(dpi, false)
+}
+
+/// Windows：按给定 DPI 量非客户区；`with_menu` 控制是否把菜单条算进高度。
+#[cfg(windows)]
+fn frame_physical_at_dpi_menu(dpi: u32, with_menu: bool) -> (u32, u32) {
     use windows_sys::Win32::Foundation::RECT;
     use windows_sys::Win32::UI::HiDpi::AdjustWindowRectExForDpi;
     use windows_sys::Win32::UI::WindowsAndMessaging::WS_OVERLAPPEDWINDOW;
@@ -1031,9 +1106,11 @@ fn frame_physical_at_dpi(dpi: u32) -> (u32, u32) {
         bottom: 0,
     };
     // SAFETY: `rect` 是本次调用独占的栈上 `RECT`，函数只往里写；样式与扩展样式
-    // 都是常量，不持有指针、不跨线程。菜单是窗内 Slint `MenuBar`，Windows
-    // 没有原生菜单条，`bMenu` 必须为 0，否则会多扣一条菜单高度（T-FIX-2019283 F1）。
-    let ok = unsafe { AdjustWindowRectExForDpi(&mut rect, WS_OVERLAPPEDWINDOW, 0, 0, dpi) };
+    // 都是常量，不持有指针、不跨线程。普通几何预测用 `bMenu=0`（窗内 Slint
+    // MenuBar 口径，T-FIX-2019283 F1）；最小尺寸保守上限传 `with_menu=true`。
+    let ok = unsafe {
+        AdjustWindowRectExForDpi(&mut rect, WS_OVERLAPPEDWINDOW, i32::from(with_menu), 0, dpi)
+    };
     if ok == 0 {
         return (0, 0);
     }
@@ -2020,5 +2097,66 @@ mod tests {
         assert!(outer_rect_exceeds_work_area((0, 1), (2266, 1086), work));
         assert!(outer_rect_exceeds_work_area((-1, 0), (2266, 1086), work));
         assert!(!outer_rect_exceeds_work_area((24, 0), (2242, 1086), work));
+    }
+
+    /// T-FIX-2020076：150% 下工作区 2266×1086、实测非客户区 22×86；最大化客户区
+    /// 高 1022 物理像素（681.33 逻辑）。布局拟合给出的最小高度 686 逻辑 (=1029
+    /// 物理) 超过它，会被 Slint 根窗口最小高度夹回并触发约 600ms 自动还原；
+    /// 最小尺寸上限必须收到 666 逻辑，使 666×1.5=999 ≤ 1022。
+    #[test]
+    fn min_size_cap_at_150_percent_prevents_maximized_client_conflict() {
+        let work = PhysicalArea {
+            x: 0,
+            y: 0,
+            width: 2266,
+            height: 1086,
+        };
+        let frame = (22, 86);
+        let cap = max_client_logical_in_work(work, frame, 1.5);
+        assert_eq!(cap, (1496.0, 666.0));
+        let constrained = constrain_min_size((1496.0, 686.0), Some(cap));
+        assert_eq!(constrained, (1496.0, 666.0));
+        let max_client_height_physical = work.height - (frame.1 - 22); // 最大化外框上下各溢 11px
+        assert_eq!(max_client_height_physical, 1022);
+        assert!(
+            constrained.1 * 1.5 <= f64::from(max_client_height_physical),
+            "min height {} logical must fit inside the maximized client height {max_client_height_physical}px",
+            constrained.1
+        );
+        assert!(
+            686.0 * 1.5 > f64::from(max_client_height_physical),
+            "test premise: uncapped 686 logical exceeds maximized client height"
+        );
+        assert_eq!(constrain_min_size((1200.0, 700.0), None), (1200.0, 700.0));
+    }
+
+    /// T-FIX-2020076：125% 对照（工作区足够大、最小高度不冲突）不得误收。
+    #[test]
+    fn min_size_cap_at_125_percent_keeps_requested_min_when_roomy() {
+        let work = PhysicalArea {
+            x: 0,
+            y: 0,
+            width: 2266,
+            height: 1086,
+        };
+        let frame = (20, 48);
+        let cap = max_client_logical_in_work(work, frame, 1.25);
+        assert!(cap.0 >= MIN.0 && cap.1 >= MIN.1);
+        assert_eq!(
+            constrain_min_size((1496.0, 686.0), Some(cap)),
+            (1496.0, 686.0)
+        );
+    }
+
+    /// T-FIX-2020076：保守非客户区至少不低估普通预测（Windows 原生菜单条口径）。
+    #[cfg(windows)]
+    #[test]
+    fn conservative_frame_never_underestimates_prediction() {
+        for scale in [1.0, 1.25, 1.5] {
+            let predicted = frame_physical_at_scale(scale);
+            let conservative = frame_physical_conservative_at_scale(scale);
+            assert!(conservative.0 >= predicted.0);
+            assert!(conservative.1 >= predicted.1);
+        }
     }
 }

@@ -737,15 +737,28 @@ const OPEN_NOT_CONTAINER_IN: [&str; 9] = [
 
 /// 打开失败 · 工程文件损坏/不完整（容器裁决细节只进诊断日志，T-FIX-2019583）。
 const OPEN_CONTAINER_REJECTED_IN: [&str; 9] = [
-    "这个工程文件损坏或不完整，无法打开。请换一份备份重试，或从「文件」菜单打开其他工程。详细原因已写入日志。",
-    "This project file is damaged or incomplete and cannot be opened. Try a backup copy, or open another project from the File menu. Details were written to the log.",
-    "Ce fichier de projet est endommagé ou incomplet et ne peut pas être ouvert. Essayez une copie de sauvegarde, ou ouvrez un autre projet depuis le menu Fichier. Les détails ont été écrits dans le journal.",
-    "Este archivo de proyecto está dañado o incompleto y no se puede abrir. Pruebe con una copia de seguridad o abra otro proyecto desde el menú Archivo. Los detalles se escribieron en el registro.",
-    "Este arquivo de projeto está danificado ou incompleto e não pode ser aberto. Tente uma cópia de segurança ou abra outro projeto pelo menu Arquivo. Os detalhes foram gravados no registro.",
-    "このプロジェクトファイルは破損しているか不完全なため開けません。バックアップを試すか、「ファイル」メニューから別のプロジェクトを開いてください。詳細はログに書き込まれました。",
-    "이 프로젝트 파일이 손상되었거나 불완전하여 열 수 없습니다. 백업본을 시도하거나 「파일」 메뉴에서 다른 프로젝트를 열어 주세요. 자세한 내용은 로그에 기록되었습니다.",
-    "Файл проекта повреждён или неполон, открыть его нельзя. Попробуйте резервную копию или откройте другой проект через меню «Файл». Подробности записаны в журнал.",
-    "Diese Projektdatei ist beschädigt oder unvollständig und kann nicht geöffnet werden. Versuchen Sie es mit einer Sicherungskopie oder öffnen Sie ein anderes Projekt über das Menü „Datei“. Einzelheiten wurden ins Protokoll geschrieben.",
+    "这个工程文件损坏或不完整，无法打开。系统不会自动生成备份；若同目录有完好的自动保存草稿，恢复面板会列出它。从「文件」菜单打开其他工程也可以。详细原因已写入日志。",
+    "This project file is damaged or incomplete and cannot be opened. No backup is generated automatically; if a complete autosave draft sits beside it, the recovery panel will list it. You can also open another project from the File menu. Details were written to the log.",
+    "Ce fichier de projet est endommagé ou incomplet et ne peut pas être ouvert. Aucune copie de sauvegarde n’est générée automatiquement ; si un brouillon de sauvegarde automatique complet se trouve à côté, le panneau de récupération le listera. Vous pouvez aussi ouvrir un autre projet depuis le menu Fichier. Les détails ont été écrits dans le journal.",
+    "Este archivo de proyecto está dañado o incompleto y no se puede abrir. No se genera ninguna copia de seguridad automáticamente; si junto a él hay un borrador de guardado automático completo, el panel de recuperación lo mostrará. También puede abrir otro proyecto desde el menú Archivo. Los detalles se escribieron en el registro.",
+    "Este arquivo de projeto está danificado ou incompleto e não pode ser aberto. Nenhuma cópia de segurança é gerada automaticamente; se houver um rascunho completo de salvamento automático ao lado, o painel de recuperação o listará. Você também pode abrir outro projeto pelo menu Arquivo. Os detalhes foram gravados no registro.",
+    "このプロジェクトファイルは破損しているか不完全なため開けません。バックアップは自動生成されません。同じフォルダに完全な自動保存ドラフトがあれば、復元パネルに表示されます。「ファイル」メニューから別のプロジェクトを開くこともできます。詳細はログに書き込まれました。",
+    "이 프로젝트 파일이 손상되었거나 불완전하여 열 수 없습니다. 백업은 자동으로 생성되지 않습니다. 같은 폴더에 완전한 자동 저장 초안이 있으면 복구 패널에 표시됩니다. 「파일」 메뉴에서 다른 프로젝트를 열 수도 있습니다. 자세한 내용은 로그에 기록되었습니다.",
+    "Файл проекта повреждён или неполон, открыть его нельзя. Резервная копия автоматически не создаётся; если рядом есть целый черновик автосохранения, панель восстановления его покажет. Можно также открыть другой проект через меню «Файл». Подробности записаны в журнал.",
+    "Diese Projektdatei ist beschädigt oder unvollständig und kann nicht geöffnet werden. Es wird keine Sicherungskopie automatisch erstellt; liegt daneben ein vollständiger Autosave-Entwurf, listet ihn das Wiederherstellungsfeld. Sie können auch ein anderes Projekt über das Menü „Datei“ öffnen. Einzelheiten wurden ins Protokoll geschrieben.",
+];
+
+/// 打开失败 · 同目录有完好草稿时点名（`{1}` = 草稿路径，T-FIX-2020117 F1）。
+const OPEN_DRAFT_AVAILABLE_IN: [&str; 9] = [
+    "同目录有一份完好的自动保存草稿 {1}，已在恢复面板列出，可从面板恢复这份草稿。",
+    "A complete autosave draft sits beside it: {1}. It is listed in the recovery panel, where you can restore it.",
+    "Un brouillon de sauvegarde automatique complet se trouve à côté : {1}. Il est listé dans le panneau de récupération, où vous pouvez le restaurer.",
+    "Junto a él hay un borrador de guardado automático completo: {1}. Aparece en el panel de recuperación, desde donde puede restaurarlo.",
+    "Ao lado há um rascunho completo de salvamento automático: {1}. Ele está listado no painel de recuperação, onde você pode restaurá-lo.",
+    "同じフォルダに完全な自動保存ドラフト {1} があります。復元パネルに表示されているので、そこから復元できます。",
+    "같은 폴더에 완전한 자동 저장 초안 {1} 이(가) 있습니다. 복구 패널에 표시되어 있으니 거기서 복구할 수 있습니다.",
+    "Рядом есть целый черновик автосохранения: {1}. Он показан в панели восстановления, оттуда его можно восстановить.",
+    "Daneben liegt ein vollständiger Autosave-Entwurf: {1}. Er steht im Wiederherstellungsfeld und kann dort wiederhergestellt werden.",
 ];
 
 /// 打开失败的错误按当前界面语言写给用户看（T-FIX-2006677）。
@@ -793,8 +806,25 @@ pub fn describe_open_error_in(error: &OpenError, lang: Language) -> String {
 #[must_use]
 pub fn open_failure_message_in(path: &Path, error: &OpenError, lang: Language) -> String {
     let index = language_index(lang);
-    let path = path.display().to_string();
     let detail = describe_open_error_in(error, lang);
+    // T-FIX-2020117 F1：容器损坏且同目录有完好草稿时点名草稿——救援
+    // 副本就在旁边，不许只说「换一份备份」指向不存在的东西。恢复面板
+    // 由宿主在打开失败时触发扫描列出（见 host 侧 open-failure 扫描）。
+    let detail = if matches!(error, OpenError::Container(_)) && error.version_too_new().is_none() {
+        match crate::autosave::recoverable_draft_for(path) {
+            Some(draft) => format!(
+                "{detail}{}",
+                fill(
+                    OPEN_DRAFT_AVAILABLE_IN[index],
+                    &[&draft.display().to_string()]
+                )
+            ),
+            None => detail,
+        }
+    } else {
+        detail
+    };
+    let path = path.display().to_string();
     fill(OPEN_FAILED_WRAPPER_IN[index], &[&path, &detail])
 }
 

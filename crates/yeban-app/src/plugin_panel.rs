@@ -135,6 +135,10 @@ pub struct PluginRow {
     pub ara: bool,
     /// T-FIX-2002209：用户在设置里禁用/忽略本插件（模块级或类级）。
     pub disabled: bool,
+    /// T-FIX-2020116：刚点「启用」、重扫结果还没回来。此时 usable/error
+    /// 尚无新结论，状态只能显中性「扫描中…」，不得落入失败分支伪造
+    /// 「没有失败原因」。扫描结果整体替换行后本标志随新行消失。
+    pub pending_rescan: bool,
 }
 
 impl PluginRow {
@@ -218,6 +222,21 @@ impl PluginRow {
         parts.join(" · ")
     }
 
+    /// 启用/禁用切换后的即时行状态（重扫完成前先行投影，T-FIX-2020116）。
+    /// 禁用即时显已禁用；启用进入待重扫中性态，等扫描结果整体替换本行，
+    /// 不得在窗口内伪造失败。真失败由扫描结果行带 error 原文呈现。
+    pub fn apply_toggle(&mut self, want_disabled: bool) {
+        self.disabled = want_disabled;
+        self.usable = false;
+        self.error = None;
+        self.pending_rescan = !want_disabled;
+        if want_disabled && self.class_id.is_empty() {
+            self.class_name.clear();
+            self.vendor.clear();
+            self.kind = "unknown".to_owned();
+        }
+    }
+
     /// 行状态：可用 / 失败原文。
     #[must_use]
     pub fn state(&self) -> String {
@@ -230,6 +249,10 @@ impl PluginRow {
     pub fn state_in(&self, lang: Language) -> String {
         if self.disabled {
             return crate::l9!(lang => "已禁用"; "Disabled"; "Désactivé"; "Desactivado"; "Desativado"; "無効"; "비활성화됨"; "Отключено"; "Deaktiviert")
+            .to_owned();
+        }
+        if self.pending_rescan {
+            return crate::l9!(lang => "扫描中…"; "Scanning…"; "Analyse…"; "Escaneando…"; "Escaneando…"; "スキャン中…"; "스캔 중…"; "Сканирование…"; "Scannen…")
             .to_owned();
         }
         if self.usable {
@@ -282,7 +305,10 @@ impl ScanReport {
             .filter(|row| row.skipped && !row.disabled)
             .count();
         let disabled = rows.iter().filter(|row| row.disabled).count();
-        let failed = rows.len().saturating_sub(usable + skipped + disabled);
+        let pending = rows.iter().filter(|row| row.pending_rescan).count();
+        let failed = rows
+            .len()
+            .saturating_sub(usable + skipped + disabled + pending);
         Self {
             rows,
             usable,
@@ -455,7 +481,7 @@ pub fn zero_result_hint_in(scope: &ScanScope, lang: Language) -> Option<String> 
 
 /// T-FIX-2004126：把失败行稳定置顶，保证损坏插件的失败行在扫描结束后第一屏可见。
 pub fn prioritize_failed_rows(rows: &mut [PluginRow]) {
-    rows.sort_by_key(|row| row.usable || row.skipped || row.disabled);
+    rows.sort_by_key(|row| row.usable || row.skipped || row.disabled || row.pending_rescan);
 }
 
 /// 同一 `class_id` 的多行按此规则塌成一行（纯函数，红对照可先红）。
@@ -760,6 +786,7 @@ fn scan_paths_with_blacklist(
                 error: descriptor.error,
                 ara: descriptor.ara.is_some(),
                 disabled: false,
+                pending_rescan: false,
             });
             continue;
         }
@@ -785,6 +812,7 @@ fn scan_paths_with_blacklist(
                 error: class.error,
                 ara: descriptor.ara.is_some(),
                 disabled: false,
+                pending_rescan: false,
             });
         }
     }
@@ -800,6 +828,7 @@ fn scan_paths_with_blacklist(
             error: None,
             ara: false,
             disabled: true,
+            pending_rescan: false,
         });
     }
     ScanReport::from_rows(rows, scope)
@@ -1490,6 +1519,7 @@ mod scan_status_text_tests {
             error: None,
             ara: false,
             disabled,
+            pending_rescan: false,
         }
     }
 
@@ -1520,6 +1550,68 @@ mod scan_status_text_tests {
     fn report_with_unreadable_roots(mut r: ScanReport, roots: &[&str]) -> ScanReport {
         r.unreadable_roots = roots.iter().map(std::path::PathBuf::from).collect();
         r
+    }
+
+    /// T-FIX-2020116：点「启用」后重扫返回前行状态是中性扫描中，
+    /// 不是失败，更不带「没有失败原因」伪造文案（九语皆然）。
+    #[test]
+    fn enable_toggle_pending_rescan_is_neutral_not_failed() {
+        let mut r = row(false, false, true);
+        r.apply_toggle(false);
+        assert!(r.pending_rescan && !r.disabled && !r.usable);
+        for lang in [
+            Language::ZhCn,
+            Language::EnUs,
+            Language::FrFr,
+            Language::EsEs,
+            Language::PtBr,
+            Language::JaJp,
+            Language::KoKr,
+            Language::RuRu,
+            Language::DeDe,
+        ] {
+            let state = r.state_in(lang);
+            assert!(
+                !state.contains("没有失败原因")
+                    && !state.contains("No failure reason")
+                    && !state.contains("失败")
+                    && !state.contains("Failed"),
+                "{lang:?}: {state}"
+            );
+        }
+        assert_eq!(r.state_in(Language::ZhCn), "扫描中…");
+        assert_eq!(r.state_in(Language::EnUs), "Scanning…");
+        // 待重扫行不计入失败汇总。
+        let report = ScanReport::from_rows(vec![r], ScanScope::default());
+        assert_eq!(report.failed, 0);
+    }
+
+    /// T-FIX-2020116：重扫返回后可用/真失败状态正确；真失败原文不被吞。
+    #[test]
+    fn rescan_result_rows_show_usable_or_real_failure() {
+        let usable = row(true, false, false);
+        assert_eq!(usable.state_in(Language::ZhCn), "可用");
+        let mut failed = row(false, false, false);
+        failed.error = Some("入口点缺失".to_owned());
+        assert_eq!(failed.state_in(Language::ZhCn), "失败: 入口点缺失");
+        // 无 error 原文的真失败行仍响亮显示探针未给出，不吞成中性态。
+        let bare = row(false, false, false);
+        assert_eq!(
+            bare.state_in(Language::ZhCn),
+            "失败: 没有失败原因（探针未给出）"
+        );
+    }
+
+    /// T-FIX-2020116：禁用切换即时显已禁用，不回退；模块级行清类信息。
+    #[test]
+    fn disable_toggle_shows_disabled_immediately() {
+        let mut r = row(true, false, false);
+        r.class_name = "Synth".to_owned();
+        r.apply_toggle(true);
+        assert!(r.disabled && !r.pending_rescan && !r.usable);
+        assert_eq!(r.state_in(Language::ZhCn), "已禁用");
+        assert!(r.class_name.is_empty());
+        assert_eq!(r.kind, "unknown");
     }
 
     #[test]

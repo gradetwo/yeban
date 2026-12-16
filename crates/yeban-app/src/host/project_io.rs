@@ -1315,7 +1315,10 @@ impl OpenProjectRuntime for PortOpenProject {
                 ..Default::default()
             },
         )
-        .map_err(|error| crate::open::open_failure_message_in(path, &error, current_language()))?;
+        .map_err(|error| {
+            super::tracks_mixer::spawn_recovery_scan_after_open_failure(ui, path);
+            crate::open::open_failure_message_in(path, &error, current_language())
+        })?;
         let label = path.display().to_string();
         self.open_archive_runtime(ui, &label, document.archive, path.parent(), Some(path))
     }
@@ -2381,13 +2384,18 @@ pub fn apply_pending_open_project(
     }
     let (receipt, ok) = match outcome {
         OpenProjectLoadOutcome::Loaded(_) => unreachable!("Loaded 已走分段切换"),
-        OpenProjectLoadOutcome::Failed(message) => (
-            module_receipt(
-                "open-project",
-                &module_error_fields("open-project", &message),
-            ),
-            false,
-        ),
+        OpenProjectLoadOutcome::Failed(message) => {
+            // T-FIX-2020117 F1：打开失败也扫一遍同目录草稿——完好草稿
+            // 进恢复面板，不让用户对着损坏主文件无路可走。
+            super::tracks_mixer::spawn_recovery_scan_after_open_failure(ui, &path);
+            (
+                module_receipt(
+                    "open-project",
+                    &module_error_fields("open-project", &message),
+                ),
+                false,
+            )
+        }
         OpenProjectLoadOutcome::Cancelled => (cancelled_open_receipt(&path), false),
     };
     finish_open_switch(ui, started, &receipt, ok, false, None);
@@ -3032,7 +3040,10 @@ pub(super) fn apply_startup_open_result(
                 Err(message) => fail(ui, &message, request.via),
             }
         }
-        OpenProjectLoadOutcome::Failed(message) => fail(ui, &message, request.via),
+        OpenProjectLoadOutcome::Failed(message) => {
+            super::tracks_mixer::spawn_recovery_scan_after_open_failure(ui, &path);
+            fail(ui, &message, request.via)
+        }
         OpenProjectLoadOutcome::Cancelled => {
             let receipt = emit_module_receipt(
                 ui,

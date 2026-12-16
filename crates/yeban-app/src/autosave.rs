@@ -169,6 +169,24 @@ pub fn draft_path(project_path: &Path) -> PathBuf {
     project_path.with_extension(DRAFT_EXT)
 }
 
+/// 正式工程打不开时，同目录那份草稿是否完好到可以当救援副本点名
+/// （T-FIX-2020117 F1）：草稿存在、是可解析的工程容器、且与正式工程
+/// 不是逐字节同一份。**不看 mtime 先后**——主文件已损坏打不开时，
+/// 「主文件更新所以草稿过期」的推断不成立，草稿就是唯一救援副本；
+/// 过期判定只属于主文件完好时的启动扫描（`sweep`）。
+#[must_use]
+pub fn recoverable_draft_for(project_path: &Path) -> Option<PathBuf> {
+    let draft = draft_path(project_path);
+    if !has_zip_magic_and_min_len(&draft) {
+        return None;
+    }
+    let bytes = std::fs::read(&draft).ok()?;
+    if !looks_like_container(&bytes) || files_identical_streaming(&draft, project_path) {
+        return None;
+    }
+    Some(draft)
+}
+
 /// 草稿写出结果：真正写了，或因为恢复候选未决而整跳让路。
 #[derive(Debug)]
 pub enum DraftSaveOutcome {

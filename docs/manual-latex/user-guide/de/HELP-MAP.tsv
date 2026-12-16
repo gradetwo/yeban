@@ -21,6 +21,7 @@ chapter	section	anchor
 02	Neu aus Vorlage	project-template-new
 02	Als Vorlage speichern	project-template-save
 02	„Zuletzt geöffnet“ und Wiederherstellung	project-recent-recovery
+02	Autospeicherung und Entwurfswiederherstellung	project-autosave-recovery
 02	Projekteinstellungen	project-settings
 02	Rückgängig ist Versionierung: die Zeitmaschine	project-undo-tree
 03	Spurtypen / Spur-Header	tracks-types-header

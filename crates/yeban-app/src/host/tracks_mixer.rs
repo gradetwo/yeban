@@ -2556,12 +2556,23 @@ pub(super) struct RecoveryScanOutcome {
     pub(super) foreign_count: usize,
 }
 
-pub(super) fn scan_recovery_on_disk(
+/// `main_unopenable`：正式工程刚打开失败（损坏）时为真——此时「主文件
+/// mtime 更新 ⇒ 草稿过期」的推断不成立，完好草稿是唯一救援副本，
+/// 必须列进恢复面板而不是按过期清理（T-FIX-2020117 F1）。
+pub(super) fn scan_recovery_on_disk_mode(
     project_path: &std::path::Path,
     language: crate::cli::Language,
+    main_unopenable: bool,
 ) -> RecoveryScanOutcome {
     let dir = project_path.parent().unwrap_or(std::path::Path::new("."));
-    let report = crate::autosave::sweep(dir, project_path);
+    let mut report = crate::autosave::sweep(dir, project_path);
+    if main_unopenable {
+        // sweep 的 stale 类含「与主文件逐字节一致」与「被主文件 mtime
+        // 遮蔽」两类；主文件损坏时前者不可能与完好草稿同字节，后者
+        // 正是要救的那份——整类改列候选，绝不清理。
+        let rescued = std::mem::take(&mut report.stale_drafts);
+        report.complete_drafts.extend(rescued);
+    }
     let mut notices: Vec<String> = Vec::new();
     for pending in &report.pending_temps {
         notices.push(format!(
@@ -2685,6 +2696,23 @@ pub(super) fn spawn_recovery_scan(
     project_path: &std::path::Path,
     log_retarget: bool,
 ) {
+    spawn_recovery_scan_mode(ui, project_path, log_retarget, false);
+}
+
+/// 打开损坏工程失败后触发：同目录完好草稿进恢复面板（T-FIX-2020117 F1）。
+pub(super) fn spawn_recovery_scan_after_open_failure(
+    ui: &MainWindow,
+    project_path: &std::path::Path,
+) {
+    spawn_recovery_scan_mode(ui, project_path, false, true);
+}
+
+fn spawn_recovery_scan_mode(
+    ui: &MainWindow,
+    project_path: &std::path::Path,
+    log_retarget: bool,
+    main_unopenable: bool,
+) {
     let generation = RECOVERY_SCAN_GEN.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
     let path_owned = project_path.to_path_buf();
     let language = current_language();
@@ -2692,7 +2720,7 @@ pub(super) fn spawn_recovery_scan(
     let _ = std::thread::Builder::new()
         .name("yeban-recovery-scan".to_owned())
         .spawn(move || {
-            let outcome = scan_recovery_on_disk(&path_owned, language);
+            let outcome = scan_recovery_on_disk_mode(&path_owned, language, main_unopenable);
             let _ = weak.upgrade_in_event_loop(move |ui| {
                 if RECOVERY_SCAN_GEN.load(std::sync::atomic::Ordering::SeqCst) != generation {
                     return;

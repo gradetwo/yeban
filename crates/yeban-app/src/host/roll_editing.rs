@@ -9151,7 +9151,17 @@ fn apply_window_geometry(
         current_scale,
         restore.area,
     );
-    align_min_size(ui, placement.size.0, placement.size.1);
+    let min_cap =
+        crate::work_area::work_area_for((window.x, window.y), (window.width, window.height))
+            .or_else(crate::work_area::primary_work_area)
+            .map(|work| {
+                let conservative = crate::work_area::effective_frame_physical(
+                    crate::work_area::frame_physical_conservative_at_scale(current_scale),
+                    Some(frame),
+                );
+                crate::work_area::max_client_logical_in_work(work, conservative, current_scale)
+            });
+    align_min_size(ui, placement.size.0, placement.size.1, min_cap);
     handle.set_size(slint::LogicalSize::new(
         placement.size.0 as f32,
         placement.size.1 as f32,
@@ -9161,6 +9171,12 @@ fn apply_window_geometry(
         placement.pos.1 as f32,
     ));
     if !window.maximized {
+        if crate::work_area::window_is_maximized(handle) {
+            eprintln!(
+                "[yeban-app] apply_window_geometry: restoring the currently maximized window to the \
+                 saved non-maximized geometry"
+            );
+        }
         handle.set_maximized(false);
     }
     // 最大化态的实际几何由 WM 定，写回的应是 WM 事后快照的值，不在这里
@@ -9482,9 +9498,23 @@ pub fn save_window_layout(ui: &MainWindow) {
 pub fn reset_window_layout(ui: &MainWindow) {
     apply_window_layout(ui, &crate::settings::WindowLayout::default());
     let handle = ui.window();
+    if crate::work_area::window_is_maximized(handle) {
+        eprintln!(
+            "[yeban-app] reset_window_layout: restoring the maximized window to the default normal \
+             geometry because the user requested a layout reset"
+        );
+    }
     handle.set_maximized(false);
     let plan = crate::work_area::plan_reset_placement(handle.scale_factor());
-    align_min_size(ui, plan.size.0, plan.size.1);
+    let reset_scale = f64::from(handle.scale_factor());
+    let min_cap = crate::work_area::primary_work_area().map(|work| {
+        let frame = crate::work_area::effective_frame_physical(
+            crate::work_area::frame_physical_conservative_at_scale(reset_scale),
+            crate::work_area::measured_frame_physical(handle),
+        );
+        crate::work_area::max_client_logical_in_work(work, frame, reset_scale)
+    });
+    align_min_size(ui, plan.size.0, plan.size.1, min_cap);
     handle.set_size(slint::LogicalSize::new(
         plan.size.0 as f32,
         plan.size.1 as f32,
@@ -9506,10 +9536,40 @@ pub(super) fn reset_position_unavailable_notice(lang: crate::cli::Language) -> S
     crate::l9!(lang; "已重置面板与窗口尺寸，但读不到主屏工作区，窗口位置未移动"; "Panels and window size were reset, but the primary screen work area is unavailable, so the window was not moved"; "Panneaux et taille de fenêtre réinitialisés, mais la zone de travail de l'écran principal est indisponible : la fenêtre n'a pas été déplacée"; "Se restablecieron los paneles y el tamaño de la ventana, pero el área de trabajo de la pantalla principal no está disponible: la ventana no se movió"; "Painéis e tamanho da janela foram redefinidos, mas a área de trabalho da tela principal não está disponível: a janela não foi movida"; "パネルとウィンドウサイズはリセットしましたが、メイン画面の作業領域を取得できないため、ウィンドウは移動していません"; "패널과 창 크기는 초기화했지만 기본 화면 작업 영역을 읽을 수 없어 창은 이동하지 않았습니다"; "Панели и размер окна сброшены, но рабочую область основного экрана получить не удалось: окно не перемещено"; "Paneele und Fenstergröße wurden zurückgesetzt, aber der Arbeitsbereich des Hauptbildschirms ist nicht verfügbar, daher wurde das Fenster nicht verschoben").to_owned()
 }
 
-/// 让 Slint 的窗口最小尺寸不与目标尺寸打架（T-FIX-224）。
-pub(super) fn align_min_size(ui: &MainWindow, width: f64, height: f64) {
-    let min_width = width.min(crate::work_area::MIN.0);
-    let min_height = height.min(crate::work_area::MIN.1);
+/// 让 Slint 的窗口最小尺寸不与目标尺寸打架（T-FIX-224），并把最小尺寸收进
+/// 目标显示器最大客户区上限 `max_client_logical`（T-FIX-2020076）。
+///
+/// 最小高度若大于最大化后的客户区高度（150% 下常见：布局拟合 686 逻辑高，
+/// 最大化客户区只有约 681.33 逻辑高），Slint 布局会在最大化时把根窗口高度
+/// 夹回最小高度，窗口适配器再把该高度下发给 winit，Windows 随即取消最大化
+/// （约 300–1000ms 自动还原）。这里统一按保守非客户区算出的客户区上限收口，
+/// 收窄时响亮记日志，不再让最小尺寸约束把最大化顶回去。
+pub(super) fn align_min_size(
+    ui: &MainWindow,
+    width: f64,
+    height: f64,
+    max_client_logical: Option<(f64, f64)>,
+) {
+    let requested = (
+        width.min(crate::work_area::MIN.0),
+        height.min(crate::work_area::MIN.1),
+    );
+    let (min_width, min_height) =
+        crate::work_area::constrain_min_size(requested, max_client_logical);
+    if min_width != requested.0 || min_height != requested.1 {
+        let (cap_w, cap_h) = max_client_logical.unwrap_or((f64::NAN, f64::NAN));
+        eprintln!(
+            "[yeban-app] window minimum size constrained from {}x{} to {}x{} so it cannot exceed the \
+             work-area client cap {}x{} (scale {:.3}); maximizing stays with the window manager",
+            requested.0,
+            requested.1,
+            min_width,
+            min_height,
+            cap_w,
+            cap_h,
+            ui.window().scale_factor()
+        );
+    }
     ui.set_window_min_width(min_width as f32);
     ui.set_window_min_height(min_height as f32);
 }
@@ -9544,7 +9604,14 @@ fn fit_window_to_work_area_at_scale(ui: &MainWindow, scale: f64) {
     let Some((width, height)) = crate::work_area::fit_preferred(ui_scale) else {
         return;
     };
-    align_min_size(ui, width, height);
+    let min_cap = crate::work_area::primary_work_area().map(|work| {
+        crate::work_area::max_client_logical_in_work(
+            work,
+            crate::work_area::frame_physical_conservative_at_scale(scale),
+            scale,
+        )
+    });
+    align_min_size(ui, width, height, min_cap);
     if crate::work_area::PREFERRED == (width, height) {
         return;
     }

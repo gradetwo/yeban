@@ -469,6 +469,7 @@ pub const HELP_ANCHORS: &[HelpAnchor] = &[
     HelpAnchor::external("mixer-sends-buses"),
     HelpAnchor::external("modulation-lfo-boundary"),
     HelpAnchor::external("project-atomic-save"),
+    HelpAnchor::external("project-autosave-recovery"),
     HelpAnchor::external("project-container-assets"),
     HelpAnchor::external("project-file-menu"),
     HelpAnchor::external("project-first-arrange"),
