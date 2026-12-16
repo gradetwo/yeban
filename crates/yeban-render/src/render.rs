@@ -83,7 +83,7 @@ impl Default for RenderOptions {
             channels: 2,
             frames: 0,
             start_frame: 0,
-            sample_rate: 48_000,
+            sample_rate: yeban_model::DEFAULT_SAMPLE_RATE_HZ,
         }
     }
 }

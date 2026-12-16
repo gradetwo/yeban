@@ -69,7 +69,7 @@ impl Default for RenderSettings {
     /// 48 kHz、种子 0。
     fn default() -> Self {
         Self {
-            sample_rate_hz: 48_000,
+            sample_rate_hz: yeban_model::DEFAULT_SAMPLE_RATE_HZ,
             seed: 0,
         }
     }
