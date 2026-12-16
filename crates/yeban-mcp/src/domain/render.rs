@@ -36,8 +36,8 @@ use yeban_render::plugin_effect::PluginEffectSource;
 use yeban_render::plugin_source::PluginTrackSource;
 use yeban_render::render::{
     AudioSource, BlockContext, InputStage, L1_BLOCK_SIZE, LaneKeyRoute, OutputStage, RenderError,
-    RenderOptions, RenderOutput, RenderPlan, SidechainSkip, SilentSource, db_to_linear,
-    project_phase_align, track_latencies,
+    RenderOptions, RenderOutput, RenderPlan, SidechainSkip, SilentSource, apply_tail_fade,
+    db_to_linear, project_phase_align, track_latencies,
 };
 pub use yeban_render::rf64::AdmMetadata;
 use yeban_render::rf64::{Bext, ContainerKind, ContainerPlan, PcmFormat, write_container};
@@ -3661,7 +3661,9 @@ fn build_single_pass(
         math::frames_at_tick(end_tick, PPQ, &project.tempo(), sample_rate)
             .saturating_add(u64::try_from(max_clip_offset).unwrap_or(0));
     let mut export_end_warning: Option<Value> = None;
-    let (frames, duration_source, apply_tail_fade) = if let Some(explicit_frames) = request.frames {
+    let (frames, duration_source, apply_tail_fade_flag) = if let Some(explicit_frames) =
+        request.frames
+    {
         let src = if request.duration_seconds_bits.is_some() {
             "request.durationSeconds"
         } else {
@@ -3990,26 +3992,9 @@ fn build_single_pass(
             pan_gains,
         );
     }
-    // REQ-03: 导出终点/截断时对尾帧施加 <= 5 ms 半余弦平滑淡出，防止直流跳变咔嗒声
-    if apply_tail_fade && output.samples.len() >= MASTER_CHANNELS {
-        let total_out_frames = output.samples.len() / MASTER_CHANNELS;
-        let last_base = (total_out_frames - 1) * MASTER_CHANNELS;
-        let tail_mag = output.samples[last_base..last_base + MASTER_CHANNELS]
-            .iter()
-            .fold(0.0_f32, |acc, &s| acc.max(s.abs()));
-        if tail_mag > 1.0e-5 {
-            let fade_frames =
-                (((f64::from(sample_rate) * 0.005).round() as usize).max(1)).min(total_out_frames);
-            let start = total_out_frames - fade_frames;
-            for i in 0..fade_frames {
-                let t = (i + 1) as f32 / fade_frames as f32;
-                let gain = 0.5 * (1.0 + libm::cosf(core::f32::consts::PI * t));
-                let frame_idx = (start + i) * MASTER_CHANNELS;
-                for ch in 0..MASTER_CHANNELS {
-                    output.samples[frame_idx + ch] *= gain;
-                }
-            }
-        }
+    // REQ-03: 导出终点/截断尾帧淡出（与 CLI 共用同一实现）。
+    if apply_tail_fade_flag {
+        apply_tail_fade(&mut output.samples, MASTER_CHANNELS, sample_rate);
     }
     output.digest = RenderOutput::digest_of(&output.samples);
     for report in &mut reports {

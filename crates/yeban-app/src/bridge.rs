@@ -3509,7 +3509,7 @@ pub enum BuiltinEffect {
 /// 面板、MCP 参数名或预制写入既有通道条。新增契约组必须二选一登记：
 /// 给 [`BuiltinEffect`] 加变体，或在此表写明豁免原因，判据
 /// `every_effect_group_has_rack_insert_or_exemption` 守之。
-pub const RACK_INSERT_EXEMPT_GROUPS: [(&str, &str); 3] = [
+pub const RACK_INSERT_EXEMPT_GROUPS: [(&str, &str); 4] = [
     (
         "channelStrip",
         "通道条本体：每轨恒有，参数写既有通道条，不另装一台",
@@ -3521,6 +3521,10 @@ pub const RACK_INSERT_EXEMPT_GROUPS: [(&str, &str); 3] = [
     (
         "dynEq",
         "通道条动态 EQ 级：随通道条恒有，经通道条面板或 MCP 参数名调节",
+    ),
+    (
+        "exciter",
+        "激励器级：暂无一键插入变体，参数经 MCP insertDevice 或预制写入",
     ),
 ];
 

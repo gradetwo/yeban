@@ -1113,6 +1113,38 @@ fn render_project_f32_with_plans_under_impl<B: AsRef<[u8]>>(
         output.frames = options.frames;
     }
 
+    // REQ-03: 截断渲染（请求终点早于工程可闻末端）尾帧淡出，与 MCP 同一实现。
+    let natural_frames = crate::bridge::ViewState::from_project(project)
+        .map(|view| view.audible_end_tick())
+        .ok()
+        .filter(|end_tick| *end_tick > 0)
+        .and_then(|end_tick| {
+            project
+                .tempo()
+                .frames_at_tick(end_tick, yeban_model::PPQ, options.sample_rate)
+        })
+        .map(|frames| {
+            let max_clip_offset = project
+                .tracks
+                .values()
+                .flat_map(|track| track.clips.values())
+                .filter(|placement| !placement.muted)
+                .map(|placement| placement.offset_samples.unwrap_or(0))
+                .max()
+                .unwrap_or(0)
+                .max(0);
+            frames.saturating_add(u64::try_from(max_clip_offset).unwrap_or(0))
+        });
+    if natural_frames
+        .is_some_and(|natural| natural > 0 && start_frame.saturating_add(options.frames) < natural)
+    {
+        yeban_render::render::apply_tail_fade(
+            &mut output.samples,
+            options.channels.max(1),
+            options.sample_rate,
+        );
+    }
+
     output.digest = RenderOutput::digest_of(&output.samples);
 
     let source_peaks: Vec<(EntityId, f32)> = peak_bits

@@ -778,6 +778,36 @@ impl Debug for RenderPlan {
     }
 }
 
+/// 导出终点/截断尾帧淡出（REQ-03）：尾帧非静音时对最后 <= 5 ms 施加
+/// 半余弦平滑淡出，防止直流跳变咔嗒声。MCP 与 CLI 导出共用同一实现，
+/// 两侧截断渲染逐位一致。
+pub fn apply_tail_fade(samples: &mut [f32], channels: usize, sample_rate: u32) {
+    if channels == 0 || samples.len() < channels {
+        return;
+    }
+    let total_frames = samples.len() / channels;
+    let last_base = (total_frames - 1) * channels;
+    let tail_mag = samples[last_base..last_base + channels]
+        .iter()
+        .fold(0.0_f32, |acc, &s| acc.max(s.abs()));
+    if tail_mag <= 1.0e-5 {
+        return;
+    }
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let fade_frames =
+        (((f64::from(sample_rate) * 0.005).round() as usize).max(1)).min(total_frames);
+    let start = total_frames - fade_frames;
+    #[allow(clippy::cast_precision_loss)]
+    for i in 0..fade_frames {
+        let t = (i + 1) as f32 / fade_frames as f32;
+        let gain = 0.5 * (1.0 + libm::cosf(core::f32::consts::PI * t));
+        let frame_idx = (start + i) * channels;
+        for ch in 0..channels {
+            samples[frame_idx + ch] *= gain;
+        }
+    }
+}
+
 /// 渲染产物。
 #[derive(Clone, Debug, PartialEq)]
 pub struct RenderOutput {
