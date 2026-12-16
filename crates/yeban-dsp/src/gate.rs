@@ -482,9 +482,11 @@ impl NoiseGate {
                 )
             }
         };
+        /// `10 * log10(2)`，功率比转 dB（`10 * log10(p) == 3.0103 * log2(p)`）。
+        const DB_PER_POWER_OCTAVE: f32 = 3.010_3;
         let level_db = || {
             if is_rms {
-                10.0 * libm::log10f(det_val)
+                DB_PER_POWER_OCTAVE * libm::log2f(det_val)
             } else {
                 gain_to_db(det_val)
             }
@@ -737,8 +739,9 @@ impl NoiseGate {
                 {
                     range_db
                 } else {
+                    const DB_PER_POWER_OCTAVE: f32 = 3.010_3;
                     let level_db = if IS_RMS {
-                        10.0 * libm::log10f(det_val)
+                        DB_PER_POWER_OCTAVE * libm::log2f(det_val)
                     } else {
                         gain_to_db(det_val)
                     };
@@ -760,8 +763,9 @@ impl NoiseGate {
                     {
                         range_db
                     } else {
+                        const DB_PER_POWER_OCTAVE: f32 = 3.010_3;
                         let level_db = if IS_RMS {
-                            10.0 * libm::log10f(det_val)
+                            DB_PER_POWER_OCTAVE * libm::log2f(det_val)
                         } else {
                             gain_to_db(det_val)
                         };

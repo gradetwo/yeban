@@ -333,6 +333,18 @@ impl Exciter {
             .clamp(0.0, (MAX_DELAY_SAMPLES - 2) as f32);
         let delay_int = delay_samples as usize;
         let delay_frac = delay_samples - (delay_int as f32);
+        let delay_one_minus_frac = 1.0 - delay_frac;
+        let has_delay = delay_samples > 0.0;
+
+        let mut prev_in_l = self.prev_in_l;
+        let mut prev_in_r = self.prev_in_r;
+        let mut dc_x_l = self.dc_x_l;
+        let mut dc_y_l = self.dc_y_l;
+        let mut dc_x_r = self.dc_x_r;
+        let mut dc_y_r = self.dc_y_r;
+        let mut r_delay_pos = self.r_delay_pos;
+
+        const DELAY_MASK: usize = MAX_DELAY_SAMPLES - 1;
 
         for idx in 0..frames {
             let dry_l = if left[idx].is_finite() {
@@ -350,28 +362,36 @@ impl Exciter {
             let (hp_l, hp_r) = self.in_hp.tick(dry_l, dry_r);
             let (bp_l, bp_r) = self.in_lp.tick(hp_l, hp_r);
 
-            // 2. 1x/2x/4x 过采样非对称 tanh 谐波发生器
-            let mut acc_l = 0.0_f32;
-            let mut acc_r = 0.0_f32;
-            for step in 1..=os_factor {
-                let t = (step as f32) * inv_os;
-                let il = self.prev_in_l + (bp_l - self.prev_in_l) * t;
-                let ir = self.prev_in_r + (bp_r - self.prev_in_r) * t;
-                acc_l += libm::tanhf(il * drive + bias) - bias_offset;
-                acc_r += libm::tanhf(ir * drive + bias) - bias_offset;
-            }
-            self.prev_in_l = bp_l;
-            self.prev_in_r = bp_r;
-            let sh_l = acc_l * inv_os;
-            let sh_r = acc_r * inv_os;
+            // 2. 1x/2x/4x 过采样非对称 tanh 谐波发生器（bias_offset 提至均化后仅减一次）
+            let (sh_l, sh_r) = if os_factor == 1 {
+                (
+                    libm::tanhf(bp_l * drive + bias) - bias_offset,
+                    libm::tanhf(bp_r * drive + bias) - bias_offset,
+                )
+            } else {
+                let mut acc_l = 0.0_f32;
+                let mut acc_r = 0.0_f32;
+                let step_l = (bp_l - prev_in_l) * inv_os;
+                let step_r = (bp_r - prev_in_r) * inv_os;
+                for step in 1..=os_factor {
+                    let s = step as f32;
+                    let il = prev_in_l + step_l * s;
+                    let ir = prev_in_r + step_r * s;
+                    acc_l += libm::tanhf(il * drive + bias);
+                    acc_r += libm::tanhf(ir * drive + bias);
+                }
+                (acc_l * inv_os - bias_offset, acc_r * inv_os - bias_offset)
+            };
+            prev_in_l = bp_l;
+            prev_in_r = bp_r;
 
             // 3. 一阶 DC 阻断
-            let dc_l = flush_denormal(sh_l - self.dc_x_l + dc_r * self.dc_y_l);
-            self.dc_x_l = sh_l;
-            self.dc_y_l = dc_l;
-            let dc_r_out = flush_denormal(sh_r - self.dc_x_r + dc_r * self.dc_y_r);
-            self.dc_x_r = sh_r;
-            self.dc_y_r = dc_r_out;
+            let dc_l = flush_denormal(sh_l - dc_x_l + dc_r * dc_y_l);
+            dc_x_l = sh_l;
+            dc_y_l = dc_l;
+            let dc_r_out = flush_denormal(sh_r - dc_x_r + dc_r * dc_y_r);
+            dc_x_r = sh_r;
+            dc_y_r = dc_r_out;
 
             // 4. 输出带通 + trim
             let (oh_l, oh_r) = self.out_hp.tick(dc_l, dc_r_out);
@@ -380,20 +400,27 @@ impl Exciter {
             let mut wet_r = wet_r_raw * trim;
 
             // 5. 右声道微延迟（哈斯立体声扩展，MAX_DELAY_SAMPLES = 4096 为 2 的幂）
-            const DELAY_MASK: usize = MAX_DELAY_SAMPLES - 1;
-            self.r_delay_buf[self.r_delay_pos] = wet_r;
-            if delay_samples > 0.0 {
-                let idx0 = self.r_delay_pos.wrapping_sub(delay_int) & DELAY_MASK;
+            self.r_delay_buf[r_delay_pos] = wet_r;
+            if has_delay {
+                let idx0 = r_delay_pos.wrapping_sub(delay_int) & DELAY_MASK;
                 let idx1 = idx0.wrapping_sub(1) & DELAY_MASK;
-                wet_r = self.r_delay_buf[idx0] * (1.0 - delay_frac)
+                wet_r = self.r_delay_buf[idx0] * delay_one_minus_frac
                     + self.r_delay_buf[idx1] * delay_frac;
             }
-            self.r_delay_pos = (self.r_delay_pos + 1) & DELAY_MASK;
+            r_delay_pos = (r_delay_pos + 1) & DELAY_MASK;
 
             // 6. 并行叠加（dry + mix * wet）
             left[idx] = dry_l + wet_l * mix;
             right[idx] = dry_r + wet_r * mix;
         }
+
+        self.prev_in_l = prev_in_l;
+        self.prev_in_r = prev_in_r;
+        self.dc_x_l = dc_x_l;
+        self.dc_y_l = dc_y_l;
+        self.dc_x_r = dc_x_r;
+        self.dc_y_r = dc_y_r;
+        self.r_delay_pos = r_delay_pos;
     }
 }
 

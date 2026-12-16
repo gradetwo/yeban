@@ -1763,6 +1763,7 @@ export component ArrangementViewport inherits Rectangle {
                             TouchArea {
                                 width: parent.width;
                                 height: parent.height;
+                                property <bool> dragging: false;
                                 pointer-event(event) => {
                                     if event.button == PointerEventButton.right
                                         && event.kind == PointerEventKind.down {
@@ -1774,6 +1775,7 @@ export component ArrangementViewport inherits Rectangle {
                                             arr_lanes_container.y + root.track-ys[idx] + arr_tracks_flickable.content-y + self.mouse-y,
                                         );
                                     } else if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
+                                        self.dragging = true;
                                         root.request-focus-shortcut-layer();
                                         root.track-select(idx);
                                         if self.mouse-y < self.height - 6px {
@@ -1781,17 +1783,20 @@ export component ArrangementViewport inherits Rectangle {
                                         } else {
                                             root.track-height-grab(idx, self.mouse-y);
                                         }
-                                    } else if event.kind == PointerEventKind.move && self.pressed {
+                                    } else if event.kind == PointerEventKind.move && self.dragging {
                                         if root.track-reorder-active {
                                             root.track-reorder-drag(root.track-reorder-index, root.track-ys[idx] + self.mouse-y);
                                         } else {
                                             root.track-height-drag(idx, self.mouse-y);
                                         }
-                                    } else if event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel {
-                                        if root.track-reorder-active {
-                                            root.track-reorder-release(root.track-reorder-index);
-                                        } else {
-                                            root.track-height-release(idx);
+                                    } else if (event.kind == PointerEventKind.up && event.button == PointerEventButton.left) || event.kind == PointerEventKind.cancel {
+                                        if self.dragging {
+                                            self.dragging = false;
+                                            if root.track-reorder-active {
+                                                root.track-reorder-release(root.track-reorder-index);
+                                            } else {
+                                                root.track-height-release(idx);
+                                            }
                                         }
                                     }
                                 }
@@ -2109,13 +2114,18 @@ export component ArrangementViewport inherits Rectangle {
                                             }
                                             pan-touch := TouchArea {
                                                 mouse-cursor: MouseCursor.ew-resize;
+                                                property <bool> dragging: false;
                                                 pointer-event(event) => {
                                                     if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
+                                                        self.dragging = true;
                                                         root.mixer-pan-grab(trk.id - 1, self.mouse-x);
-                                                    } else if event.kind == PointerEventKind.move && self.pressed {
+                                                    } else if event.kind == PointerEventKind.move && self.dragging {
                                                         root.mixer-pan-drag(trk.id - 1, self.mouse-x);
-                                                    } else if event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel {
-                                                        root.mixer-pan-release(trk.id - 1);
+                                                    } else if (event.kind == PointerEventKind.up && event.button == PointerEventButton.left) || event.kind == PointerEventKind.cancel {
+                                                        if self.dragging {
+                                                            self.dragging = false;
+                                                            root.mixer-pan-release(trk.id - 1);
+                                                        }
                                                     }
                                                 }
                                                 double-clicked => {
@@ -2152,13 +2162,18 @@ export component ArrangementViewport inherits Rectangle {
                                             }
                                             vol-touch := TouchArea {
                                                 mouse-cursor: MouseCursor.ns-resize;
+                                                property <bool> dragging: false;
                                                 pointer-event(event) => {
                                                     if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
+                                                        self.dragging = true;
                                                         root.mixer-fader-grab(trk.id - 1, self.mouse-y);
-                                                    } else if event.kind == PointerEventKind.move && self.pressed {
+                                                    } else if event.kind == PointerEventKind.move && self.dragging {
                                                         root.mixer-fader-drag(trk.id - 1, self.mouse-y);
-                                                    } else if event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel {
-                                                        root.mixer-fader-release(trk.id - 1);
+                                                    } else if (event.kind == PointerEventKind.up && event.button == PointerEventButton.left) || event.kind == PointerEventKind.cancel {
+                                                        if self.dragging {
+                                                            self.dragging = false;
+                                                            root.mixer-fader-release(trk.id - 1);
+                                                        }
                                                     }
                                                 }
                                                 double-clicked => {
@@ -2399,7 +2414,7 @@ export component ArrangementViewport inherits Rectangle {
                                                     root.marquee-active = true;
                                                 }
                                             }
-                                        } else if event.kind == PointerEventKind.up {
+                                        } else if event.kind == PointerEventKind.up && event.button == PointerEventButton.left && self.gesture-pressed {
                                             if self.gesture-mode == 4 {
                                                 root.select-track(trk.id);
                                                 root.automation-lane-delete(
@@ -2937,7 +2952,7 @@ export component ArrangementViewport inherits Rectangle {
                                             pointer-event(event) => {
                                                 if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
                                                     root.trim-dragging = root.clip-trim-grab(blk.clip_ulid, "left", self.mouse-x);
-                                                } else if event.kind == PointerEventKind.up {
+                                                } else if event.kind == PointerEventKind.up && event.button == PointerEventButton.left {
                                                     if root.trim-dragging {
                                                         root.trim-dragging = false;
                                                         root.clip-trim-release(blk.clip_ulid, self.mouse-x);
@@ -2947,9 +2962,11 @@ export component ArrangementViewport inherits Rectangle {
                                                     if root.trim-dragging {
                                                         root.clip-trim-move(blk.clip_ulid, self.mouse-x);
                                                     }
-                                                } else {
-                                                    root.trim-dragging = false;
-                                                    root.clip-trim-cancel();
+                                                } else if event.kind == PointerEventKind.cancel {
+                                                    if root.trim-dragging {
+                                                        root.trim-dragging = false;
+                                                        root.clip-trim-cancel();
+                                                    }
                                                 }
                                             }
                                         }
@@ -2976,7 +2993,7 @@ export component ArrangementViewport inherits Rectangle {
                                             pointer-event(event) => {
                                                 if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
                                                     root.trim-dragging = root.clip-trim-grab(blk.clip_ulid, "right", self.mouse-x);
-                                                } else if event.kind == PointerEventKind.up {
+                                                } else if event.kind == PointerEventKind.up && event.button == PointerEventButton.left {
                                                     if root.trim-dragging {
                                                         root.trim-dragging = false;
                                                         root.clip-trim-release(blk.clip_ulid, self.mouse-x);
@@ -2986,9 +3003,11 @@ export component ArrangementViewport inherits Rectangle {
                                                     if root.trim-dragging {
                                                         root.clip-trim-move(blk.clip_ulid, self.mouse-x);
                                                     }
-                                                } else {
-                                                    root.trim-dragging = false;
-                                                    root.clip-trim-cancel();
+                                                } else if event.kind == PointerEventKind.cancel {
+                                                    if root.trim-dragging {
+                                                        root.trim-dragging = false;
+                                                        root.clip-trim-cancel();
+                                                    }
                                                 }
                                             }
                                         }
@@ -3221,6 +3240,7 @@ export component ArrangementViewport inherits Rectangle {
                             TouchArea {
                                 width: parent.width;
                                 height: parent.height;
+                                property <bool> dragging: false;
                                 pointer-event(event) => {
                                     if event.button == PointerEventButton.right
                                         && event.kind == PointerEventKind.down {
@@ -3232,6 +3252,7 @@ export component ArrangementViewport inherits Rectangle {
                                             arr_lanes_container.y + root.track-ys[idx] + arr_tracks_flickable.content-y + self.mouse-y,
                                         );
                                     } else if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
+                                        self.dragging = true;
                                         root.request-focus-shortcut-layer();
                                         root.track-select(idx);
                                         if self.mouse-y < self.height - 6px {
@@ -3239,17 +3260,20 @@ export component ArrangementViewport inherits Rectangle {
                                         } else {
                                             root.track-height-grab(idx, self.mouse-y);
                                         }
-                                    } else if event.kind == PointerEventKind.move && self.pressed {
+                                    } else if event.kind == PointerEventKind.move && self.dragging {
                                         if root.track-reorder-active {
                                             root.track-reorder-drag(root.track-reorder-index, root.track-ys[idx] + self.mouse-y);
                                         } else {
                                             root.track-height-drag(idx, self.mouse-y);
                                         }
-                                    } else if event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel {
-                                        if root.track-reorder-active {
-                                            root.track-reorder-release(root.track-reorder-index);
-                                        } else {
-                                            root.track-height-release(idx);
+                                    } else if (event.kind == PointerEventKind.up && event.button == PointerEventButton.left) || event.kind == PointerEventKind.cancel {
+                                        if self.dragging {
+                                            self.dragging = false;
+                                            if root.track-reorder-active {
+                                                root.track-reorder-release(root.track-reorder-index);
+                                            } else {
+                                                root.track-height-release(idx);
+                                            }
                                         }
                                     }
                                 }
@@ -3564,13 +3588,18 @@ export component ArrangementViewport inherits Rectangle {
                                             }
                                             pan-r-touch := TouchArea {
                                                 mouse-cursor: MouseCursor.ew-resize;
+                                                property <bool> dragging: false;
                                                 pointer-event(event) => {
                                                     if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
+                                                        self.dragging = true;
                                                         root.mixer-pan-grab(trk.id - 1, self.mouse-x);
-                                                    } else if event.kind == PointerEventKind.move && self.pressed {
+                                                    } else if event.kind == PointerEventKind.move && self.dragging {
                                                         root.mixer-pan-drag(trk.id - 1, self.mouse-x);
-                                                    } else if event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel {
-                                                        root.mixer-pan-release(trk.id - 1);
+                                                    } else if (event.kind == PointerEventKind.up && event.button == PointerEventButton.left) || event.kind == PointerEventKind.cancel {
+                                                        if self.dragging {
+                                                            self.dragging = false;
+                                                            root.mixer-pan-release(trk.id - 1);
+                                                        }
                                                     }
                                                 }
                                                 double-clicked => {
@@ -3607,13 +3636,18 @@ export component ArrangementViewport inherits Rectangle {
                                             }
                                             vol-r-touch := TouchArea {
                                                 mouse-cursor: MouseCursor.ns-resize;
+                                                property <bool> dragging: false;
                                                 pointer-event(event) => {
                                                     if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
+                                                        self.dragging = true;
                                                         root.mixer-fader-grab(trk.id - 1, self.mouse-y);
-                                                    } else if event.kind == PointerEventKind.move && self.pressed {
+                                                    } else if event.kind == PointerEventKind.move && self.dragging {
                                                         root.mixer-fader-drag(trk.id - 1, self.mouse-y);
-                                                    } else if event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel {
-                                                        root.mixer-fader-release(trk.id - 1);
+                                                    } else if (event.kind == PointerEventKind.up && event.button == PointerEventButton.left) || event.kind == PointerEventKind.cancel {
+                                                        if self.dragging {
+                                                            self.dragging = false;
+                                                            root.mixer-fader-release(trk.id - 1);
+                                                        }
                                                     }
                                                 }
                                                 double-clicked => {

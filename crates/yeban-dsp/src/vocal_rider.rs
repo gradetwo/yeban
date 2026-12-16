@@ -332,18 +332,19 @@ impl VocalRider {
         let dry_r = self.delay_r[read_idx];
         self.delay_write = (write + 1) & mask;
 
-        // 6. 应用骑乘增益 + 输出微调 + 干湿混合（推子归零时免 powf）
-        let gain = if self.ride_gain_db == 0.0 {
-            self.output_gain
-        } else {
-            db_to_gain(self.ride_gain_db) * self.output_gain
-        };
-        let wet_l = dry_l * gain;
-        let wet_r = dry_r * gain;
+        // 6. 应用骑乘增益 + 输出微调 + 干湿混合（全干或推子归零时免 exp2f）
         let mix = self.params.mix;
-        let out_l = dry_l * (1.0 - mix) + wet_l * mix;
-        let out_r = dry_r * (1.0 - mix) + wet_r * mix;
-        (out_l, out_r)
+        let effective_gain = if mix == 0.0 {
+            1.0
+        } else {
+            let gain = if self.ride_gain_db == 0.0 {
+                self.output_gain
+            } else {
+                db_to_gain(self.ride_gain_db) * self.output_gain
+            };
+            (1.0 - mix) + gain * mix
+        };
+        (dry_l * effective_gain, dry_r * effective_gain)
     }
 
     /// 就地处理立体声块（零分配）。
@@ -381,7 +382,7 @@ impl VocalRider {
         if frames == 0 {
             return Vec::new();
         }
-        let step = step_frames.max(1);
+        let step = if step_frames == 0 { 16 } else { step_frames };
         let eps = if min_delta_db.is_finite() {
             min_delta_db.max(0.0)
         } else {
@@ -555,5 +556,23 @@ mod tests {
             shout_gain < -2.5,
             "嘶喊段烘焙增益应为负向衰减: {shout_gain} dB"
         );
+
+        // step_frames == 0 应按文档约定回落到 16，与显式传入 16 结果一致
+        let pts_default_step = rider.bake_volume_automation(&sig, &sig, 0, 0.25);
+        assert_eq!(pts_default_step, pts);
+    }
+
+    #[test]
+    fn vocal_rider_mix_zero_is_transparent() {
+        let mut rider = VocalRider::new(48_000.0);
+        rider.set_params(VocalRiderParams {
+            lookahead_ms: 0.0,
+            output_db: 6.0,
+            mix: 0.0,
+            ..VocalRiderParams::DEFAULT
+        });
+        let (l, r) = rider.process_stereo(0.42, -0.31);
+        assert_eq!(l, 0.42);
+        assert_eq!(r, -0.31);
     }
 }
