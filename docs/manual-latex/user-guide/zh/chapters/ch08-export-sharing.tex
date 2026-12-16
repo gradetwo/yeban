@@ -559,7 +559,7 @@ ALS 导出时段落转成 Locator 只带名字与时间，段落色不导出，�
 
 同一个作品有三种出口：一份能听的、一组能改的、一个能回到现场的。先问对方下一步要做什么，再选出口。
 
-归档体积须按不压缩估算：\texttt{.yeban} 条目恒为 stored，体积接近素材原大小。容器限额读写同源：写侧落盘前按读侧同一组限额预检（4096 条目、单条 2 GB、总解压 8 GB），超限当场拒绝保存并报 \texttt{TooManyEntries}、\texttt{EntryTooLarge} 或 \texttt{ArchiveTooLarge}；唯一仍不对称的是文件总字节——打开侧另有 4 GiB 上限，总解压体积在 4 GiB 到 8 GB 之间的归档能保存成功、重开报 \texttt{FileTooLarge}（见第~\ref{ch:projects}~章容器限额）。
+归档体积须按不压缩估算：\texttt{.yeban} 条目恒为 stored，体积接近素材原大小。写侧有效上限是条目数据总量 \texttt{0xFFFFFFFF} 字节（约 4 GiB，另有 4096 条目、单条 2 GB），超过即在保存时报 \texttt{ArchiveTooLarge} 等错误拒绝；8 GB 只是模型层读侧的解压总量闸门，对本机写出的归档不先触发，不存在总解压体积在 4 GiB 到 8 GB 之间还能保存成功的区间。唯一不对称在文件总字节：打开侧另有 4 GiB 上限且含容器头，数据总量贴近上限时可能保存成功、重开报 \texttt{FileTooLarge}，须留出容器头的余量（见第~\ref{ch:projects}~章容器限额）。
 
 \begin{table}[htbp]
 \centering

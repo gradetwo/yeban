@@ -500,7 +500,7 @@
 | 151 | 固定容量声部池与确定性窃取（默认 512） | 真缺口（接线未做） | `crates/yeban-sfz/src/voice_pool.rs:187`（`pub struct VoicePool`）；`yeban-sfz` 已被 `yeban-app:57` / `yeban-engine:56` / `yeban-mcp:106` / `yeban-render:70` 四家 `Cargo.toml` 依赖；缺的是接进实时合成路径那一段 |
 | 150 | SFZ v2 零拷贝解析器（三级作用域 / `#define` / `#include` 沙箱） | 真缺口（接线未做） | `crates/yeban-sfz/src/parser.rs` 的 `parse_text` / `parse_sources`；消费者已存在（`mcp/src/domain/sfz.rs`、`app/src/sfz_load.rs`），缺实时路径接线 |
 | 142 | `symphonia` 解码 → 内容寻址 PCM 资产 | 待人类裁决（MCP 工具集是否扩音频导入位） | 台账第 142 行既有读数；规范 §7.2 十工具无导入位 |
-| 143 | `rubato` sinc 重采样（44.1 / 48 / 88.2 / 96 / 192） | 有意取舍（避免第二采样率事实源） | 台账第 143 行既有读数 |
+| 158 | `rubato` sinc 重采样（离线档：源率任意、上限 768 kHz，五档 44.1 / 48 / 88.2 / 96 / 192 kHz 只是工程/目标侧） | 有意取舍（避免第二采样率事实源） | 台账第 158 行既有读数 |
 | 144 | 解码尺寸上限与容器 / 位深 / 声道矩阵 | 真缺口（无导入入口即无意义，随导入线落地） | 台账第 144 行既有读数 |
 | 98 | Zip-Slip 与解压炸弹上限（四道闸门） | 有意取舍（容器层安全闸门，不做第二份实现） | `crates/yeban-model/src/container/path.rs` + `mod.rs`（`ContainerLimits`），判据 `crates/yeban-model/tests/container_adversarial.rs` |
 | 89 | 10,000 步随机操作序列守恒 | 有意取舍（判据消费者是 `MUST-GATE-010`） | 台账第 89 行既有读数 |
