@@ -16,7 +16,7 @@ parameters, and two of them used to overclaim a single source of truth:
    which the schema cannot back because it carries no numbers.
 
 This gate keeps the claim honest and loud:
- - pins the contract size (23 groups / 174 params) plus the per-group parameter
+ - pins the contract size (24 groups / 203 params) plus the per-group parameter
    count, so adding or dropping a parameter fails until the pin is updated in a
    reviewed diff (that is the "difference is reported loudly" requirement);
  - reports the schema's enumerated parameter titles: 0 is the expected state; if
@@ -39,7 +39,7 @@ SCHEMA = "schemas/mcp-tools.schema.json"
 
 # 2026-12-15 实测（活尖端 dad46f2aa）。改动契约必须同步改这里，门禁据此点名差异。
 EXPECTED_GROUPS = 24
-EXPECTED_PARAMS = 202
+EXPECTED_PARAMS = 203
 EXPECTED_PER_GROUP = {
     "AMP_CAB": 9,
     "CHANNEL_STRIP": 27,
@@ -47,7 +47,7 @@ EXPECTED_PER_GROUP = {
     "COMB": 3,
     "CONVOLUTION": 13,
     "CRUSHER": 3,
-    "DEESSER": 6,
+    "DEESSER": 7,
     "DELAY": 9,
     "DYN_EQ": 7,
     "DYNAMICS": 7,

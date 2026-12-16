@@ -4065,6 +4065,70 @@ pub fn builtin_effect_device(effect: BuiltinEffect) -> Option<DeviceDefinition> 
             };
         }
     }
+    // ⭐ T-FIX-2019995：多段压缩/齿音消除契约缺省与 DSP 缺省统一到透明/旁通
+    // （三段比 1:1、range 0 dB）后，插入点按各自 `INSERT_SEED` 播种，
+    // 可听行为与统一前的契约缺省逐值一致（与门设备同例）。
+    if effect == BuiltinEffect::MultibandComp {
+        let seed = yeban_dsp::multiband_comp::MultibandCompParams::INSERT_SEED;
+        for param in &mut params {
+            param.value = match param.name.as_str() {
+                "mb_low_xover_hz" => seed.low_crossover_hz,
+                "mb_high_xover_hz" => seed.high_crossover_hz,
+                "mb_low_thresh_db" => seed.low_threshold_db,
+                "mb_low_ratio" => seed.low_ratio,
+                "mb_low_makeup_db" => seed.low_gain_db,
+                "mb_mid_thresh_db" => seed.mid_threshold_db,
+                "mb_mid_ratio" => seed.mid_ratio,
+                "mb_mid_makeup_db" => seed.mid_gain_db,
+                "mb_high_thresh_db" => seed.high_threshold_db,
+                "mb_high_ratio" => seed.high_ratio,
+                "mb_high_makeup_db" => seed.high_gain_db,
+                "mb_attack_ms" => seed.attack_ms,
+                "mb_release_ms" => seed.release_ms,
+                "mb_mix" => seed.mix,
+                "mb_solo_band" => f32::from(seed.solo_band),
+                "mb_sc_low_only" => {
+                    if seed.sidechain_low_only {
+                        1.0
+                    } else {
+                        0.0
+                    }
+                }
+                "mb_sc_band_mask" => f32::from(seed.sidechain_band_mask),
+                "mb_sc_band_lo_hz" => seed.sidechain_band_lo_hz,
+                "mb_sc_band_hi_hz" => seed.sidechain_band_hi_hz,
+                "mb_sc_duck_db" => seed.sidechain_duck_db,
+                _ => continue,
+            };
+        }
+    }
+    if effect == BuiltinEffect::DeEsser {
+        let seed = yeban_dsp::deesser::DeEsserParams::INSERT_SEED;
+        for param in &mut params {
+            param.value = match param.name.as_str() {
+                "deesser_freq_hz" => seed.freq_hz,
+                "deesser_q" => seed.q,
+                "deesser_threshold_db" => seed.threshold_db,
+                "deesser_range_db" => seed.range_db,
+                "deesser_ratio" => seed.ratio,
+                "deesser_split_band" => {
+                    if seed.split_band {
+                        1.0
+                    } else {
+                        0.0
+                    }
+                }
+                "deesser_listen" => {
+                    if seed.listen {
+                        1.0
+                    } else {
+                        0.0
+                    }
+                }
+                _ => continue,
+            };
+        }
+    }
     // ⭐ T-FIX-2019759：瞬态/碾碎/噪声三组契约缺省是逐位旁通
     // （attack 0、bits 16、level 0），一键装上听不见，与 Delay 同例只在
     // 插入构造点播可听种子，契约缺省不动。梳状滤波缺省 mix 0.5 本就可听。
@@ -11714,6 +11778,52 @@ mod tests {
                 .iter()
                 .find(|param| param.name == name)
                 .unwrap_or_else(|| panic!("插入的门设备缺参数 {name}"));
+            assert!(
+                (param.value - want).abs() < 1e-6,
+                "{name}: 插入值 {} != 插入种子 {want}",
+                param.value
+            );
+        }
+    }
+
+    /// T-FIX-2019995：多段压缩/齿音消除一键插入按 `INSERT_SEED` 播种，
+    /// 第一声与契约缺省统一到透明/旁通之前逐值一致。
+    #[test]
+    fn builtin_multiband_and_deesser_insert_with_audible_seed() {
+        let device =
+            builtin_effect_device(BuiltinEffect::MultibandComp).expect("多段压缩必须可一键插入");
+        let seed = yeban_dsp::multiband_comp::MultibandCompParams::INSERT_SEED;
+        for (name, want) in [
+            ("mb_low_xover_hz", seed.low_crossover_hz),
+            ("mb_high_xover_hz", seed.high_crossover_hz),
+            ("mb_low_ratio", seed.low_ratio),
+            ("mb_mid_ratio", seed.mid_ratio),
+            ("mb_high_ratio", seed.high_ratio),
+        ] {
+            let param = device
+                .params
+                .iter()
+                .find(|param| param.name == name)
+                .unwrap_or_else(|| panic!("插入的多段压缩缺参数 {name}"));
+            assert!(
+                (param.value - want).abs() < 1e-6,
+                "{name}: 插入值 {} != 插入种子 {want}",
+                param.value
+            );
+        }
+        let device = builtin_effect_device(BuiltinEffect::DeEsser).expect("齿音消除必须可一键插入");
+        let seed = yeban_dsp::deesser::DeEsserParams::INSERT_SEED;
+        for (name, want) in [
+            ("deesser_threshold_db", seed.threshold_db),
+            ("deesser_range_db", seed.range_db),
+            ("deesser_ratio", seed.ratio),
+            ("deesser_q", seed.q),
+        ] {
+            let param = device
+                .params
+                .iter()
+                .find(|param| param.name == name)
+                .unwrap_or_else(|| panic!("插入的齿音消除缺参数 {name}"));
             assert!(
                 (param.value - want).abs() < 1e-6,
                 "{name}: 插入值 {} != 插入种子 {want}",

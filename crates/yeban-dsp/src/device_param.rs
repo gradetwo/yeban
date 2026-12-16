@@ -358,6 +358,7 @@ impl StripField {
         ("makeup_db", Self::MakeupDb),
         ("makeup", Self::MakeupDb),
         ("comp_mix", Self::CompMix),
+        ("compressor_mix", Self::CompMix),
         ("sidechain_hpf_hz", Self::CompSidechainHpfHz),
         ("comp_sc_hpf_hz", Self::CompSidechainHpfHz),
         ("hpf_hz", Self::HpfHz),

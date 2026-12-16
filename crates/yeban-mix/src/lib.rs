@@ -1177,7 +1177,7 @@ impl StripProjection {
                 self.params.compressor.makeup_db = value;
                 self.compressor_seen = true;
             }
-            "comp_mix" => {
+            "comp_mix" | "compressor_mix" => {
                 self.params.compressor.mix = value;
                 self.compressor_seen = true;
             }
@@ -2160,6 +2160,42 @@ mod tests {
         assert!((params.width_crossover_hz - 450.0).abs() < 1e-5);
     }
 
+    /// T-FIX-2019995 F1：契约别名 `compressor_mix` 与运行时别名
+    /// `comp_sc_hpf_hz` 都必须经 `strip_of` 读回生效，不得静默忽略。
+    #[test]
+    fn strip_of_reads_back_compressor_mix_and_comp_sc_hpf_aliases() {
+        let device = DeviceDefinition {
+            kind: DeviceKind::InternalEffect,
+            params: vec![
+                ParameterValue {
+                    name: "compressor_mix".into(),
+                    value: 0.25,
+                    unit: None,
+                },
+                ParameterValue {
+                    name: "comp_sc_hpf_hz".into(),
+                    value: 120.0,
+                    unit: None,
+                },
+            ],
+            ..Default::default()
+        };
+        let params = strip_of(&device).expect("别名设备应投影为通道条");
+        assert!(
+            (params.compressor.mix - 0.25).abs() < 1e-6,
+            "compressor_mix 写入被静默忽略: mix={}",
+            params.compressor.mix
+        );
+        assert!(
+            (params.compressor.sidechain_hpf_hz - 120.0).abs() < 1e-6,
+            "comp_sc_hpf_hz 写入被静默忽略: {}",
+            params.compressor.sidechain_hpf_hz
+        );
+        let names = strip_param_names(&device);
+        assert!(names.iter().any(|name| name == "compressor_mix"));
+        assert!(names.iter().any(|name| name == "comp_sc_hpf_hz"));
+    }
+
     /// T-FIX-2016253：`strip_param_names` 与 `strip_of` 的识别集必须一致——
     /// 对 `StripField::SPELLINGS` 的每一个名字，单参数设备须同时被两者识别；
     /// 对不在表里的名字，两者都须说不。
@@ -2167,8 +2203,8 @@ mod tests {
     fn strip_param_names_agrees_with_strip_of() {
         assert_eq!(
             StripField::SPELLINGS.len(),
-            100,
-            "通道条识别名表应为 100 项"
+            101,
+            "通道条识别名表应为 101 项"
         );
         for (spelling, _) in StripField::SPELLINGS {
             let device = DeviceDefinition {

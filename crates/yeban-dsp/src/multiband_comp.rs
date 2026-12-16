@@ -7,6 +7,70 @@
 
 use crate::math::flush_denormal;
 
+/// 多段压缩参数的定义域与缺省（**唯一事实源**，T-FIX-2019995）。
+///
+/// MCP 契约（`yeban-mcp` 的 `effect_params.rs`）经
+/// `yeban_model::effect_defaults` 转发本表，不再各自维护字面量；
+/// `sanitised` 的钳制域与 `DEFAULT` 的缺省也取自本表。
+pub mod spec {
+    /// 低/中分频点（Hz）。
+    pub const LOW_XOVER_HZ: (f32, f32) = (40.0, 1000.0);
+    /// 低/中分频点缺省（Hz）。
+    pub const LOW_XOVER_HZ_DEFAULT: f32 = 220.0;
+    /// 中/高分频点（Hz）。
+    pub const HIGH_XOVER_HZ: (f32, f32) = (800.0, 12_000.0);
+    /// 中/高分频点缺省（Hz）。
+    pub const HIGH_XOVER_HZ_DEFAULT: f32 = 2800.0;
+    /// 每段阈值（dBFS）。
+    pub const THRESHOLD_DB: (f32, f32) = (-60.0, 0.0);
+    /// 每段阈值缺省（dBFS）。
+    pub const THRESHOLD_DB_DEFAULT: f32 = -18.0;
+    /// 每段压缩比（`:1`）。
+    pub const RATIO: (f32, f32) = (1.0, 20.0);
+    /// 每段压缩比缺省（`:1`，1.0 = 不压，透明直通）。
+    pub const RATIO_DEFAULT: f32 = 1.0;
+    /// 每段补偿增益（dB）。
+    pub const MAKEUP_DB: (f32, f32) = (-12.0, 12.0);
+    /// 每段补偿增益缺省（dB）。
+    pub const MAKEUP_DB_DEFAULT: f32 = 0.0;
+    /// 共享起音时间（ms）。
+    pub const ATTACK_MS: (f32, f32) = (0.5, 200.0);
+    /// 起音时间缺省（ms）。
+    pub const ATTACK_MS_DEFAULT: f32 = 10.0;
+    /// 共享释放时间（ms）。
+    pub const RELEASE_MS: (f32, f32) = (10.0, 1000.0);
+    /// 释放时间缺省（ms）。
+    pub const RELEASE_MS_DEFAULT: f32 = 120.0;
+    /// 并行混合比。
+    pub const MIX: (f32, f32) = (0.0, 1.0);
+    /// 混合比缺省（全湿）。
+    pub const MIX_DEFAULT: f32 = 1.0;
+    /// 独奏频段（0=全部 1=低 2=中 3=高）。
+    pub const SOLO_BAND: (f32, f32) = (0.0, 3.0);
+    /// 独奏频段缺省（全部）。
+    pub const SOLO_BAND_DEFAULT: f32 = 0.0;
+    /// 外部侧链仅触发低频段开关（0/1）。
+    pub const SC_LOW_ONLY: (f32, f32) = (0.0, 1.0);
+    /// 仅低频段开关缺省（开）。
+    pub const SC_LOW_ONLY_DEFAULT: f32 = 1.0;
+    /// 外部侧链分频段位掩码（0=跟随仅低频开关）。
+    pub const SC_BAND_MASK: (f32, f32) = (0.0, 7.0);
+    /// 位掩码缺省（跟随开关）。
+    pub const SC_BAND_MASK_DEFAULT: f32 = 0.0;
+    /// 外部侧链检波带通下限（Hz，取下界 = 不高通）。
+    pub const SC_BAND_LO_HZ: (f32, f32) = (20.0, 20_000.0);
+    /// 带通下限缺省（Hz）。
+    pub const SC_BAND_LO_HZ_DEFAULT: f32 = 20.0;
+    /// 外部侧链检波带通上限（Hz，取上界 = 不低通）。
+    pub const SC_BAND_HI_HZ: (f32, f32) = (20.0, 20_000.0);
+    /// 带通上限缺省（Hz）。
+    pub const SC_BAND_HI_HZ_DEFAULT: f32 = 20_000.0;
+    /// 外部侧链固定最大闪避深度（dB，0 = 传统阈值压缩）。
+    pub const SC_DUCK_DB: (f32, f32) = (0.0, 36.0);
+    /// 闪避深度缺省（dB）。
+    pub const SC_DUCK_DB_DEFAULT: f32 = 0.0;
+}
+
 /// 三段多段压缩器参数（`Copy`，离线与实时共享）。
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct MultibandCompParams {
@@ -54,28 +118,41 @@ pub struct MultibandCompParams {
 }
 
 impl MultibandCompParams {
-    /// 默认参数（三段均 1:1 / 0 dB，透明直通）。
+    /// 默认参数（三段均 1:1 / 0 dB，透明直通；数值取自 [`spec`]）。
     pub const DEFAULT: Self = Self {
-        low_crossover_hz: 220.0,
-        high_crossover_hz: 2800.0,
-        low_threshold_db: -18.0,
-        low_ratio: 1.0,
-        low_gain_db: 0.0,
-        mid_threshold_db: -18.0,
-        mid_ratio: 1.0,
-        mid_gain_db: 0.0,
-        high_threshold_db: -18.0,
-        high_ratio: 1.0,
-        high_gain_db: 0.0,
-        attack_ms: 10.0,
-        release_ms: 120.0,
-        mix: 1.0,
+        low_crossover_hz: spec::LOW_XOVER_HZ_DEFAULT,
+        high_crossover_hz: spec::HIGH_XOVER_HZ_DEFAULT,
+        low_threshold_db: spec::THRESHOLD_DB_DEFAULT,
+        low_ratio: spec::RATIO_DEFAULT,
+        low_gain_db: spec::MAKEUP_DB_DEFAULT,
+        mid_threshold_db: spec::THRESHOLD_DB_DEFAULT,
+        mid_ratio: spec::RATIO_DEFAULT,
+        mid_gain_db: spec::MAKEUP_DB_DEFAULT,
+        high_threshold_db: spec::THRESHOLD_DB_DEFAULT,
+        high_ratio: spec::RATIO_DEFAULT,
+        high_gain_db: spec::MAKEUP_DB_DEFAULT,
+        attack_ms: spec::ATTACK_MS_DEFAULT,
+        release_ms: spec::RELEASE_MS_DEFAULT,
+        mix: spec::MIX_DEFAULT,
         solo_band: 0,
         sidechain_low_only: true,
         sidechain_band_mask: 0,
-        sidechain_band_lo_hz: 20.0,
-        sidechain_band_hi_hz: 20_000.0,
-        sidechain_duck_db: 0.0,
+        sidechain_band_lo_hz: spec::SC_BAND_LO_HZ_DEFAULT,
+        sidechain_band_hi_hz: spec::SC_BAND_HI_HZ_DEFAULT,
+        sidechain_duck_db: spec::SC_DUCK_DB_DEFAULT,
+    };
+
+    /// 一键插入种子（T-FIX-2019995）：契约缺省与 DSP 缺省统一到透明直通后，
+    /// 新插入的多段压缩按本组可听值播种（等于统一前的契约缺省：
+    /// 分频 200/2500 Hz、三段比 2.5/3/2.5），「插上即听见」的第一声不变。
+    /// 既有工程与 MCP 显式参数不走这里。
+    pub const INSERT_SEED: Self = Self {
+        low_crossover_hz: 200.0,
+        high_crossover_hz: 2500.0,
+        low_ratio: 2.5,
+        mid_ratio: 3.0,
+        high_ratio: 2.5,
+        ..Self::DEFAULT
     };
 
     /// 返回最终生效的外部侧链频段位掩码（bit0=低，bit1=中，bit2=高）。
@@ -94,39 +171,114 @@ impl MultibandCompParams {
     /// 钳制到合法范围并保证 `high_crossover_hz >= low_crossover_hz * 1.5`。
     #[must_use]
     pub fn sanitised(self) -> Self {
-        let low_x = clamp_finite(self.low_crossover_hz, 40.0, 1000.0, 220.0);
+        let low_x = clamp_finite(
+            self.low_crossover_hz,
+            spec::LOW_XOVER_HZ.0,
+            spec::LOW_XOVER_HZ.1,
+            spec::LOW_XOVER_HZ_DEFAULT,
+        );
         let high_x = clamp_finite(
             self.high_crossover_hz,
-            (low_x * 1.5).max(800.0),
-            12_000.0,
-            2800.0,
+            (low_x * 1.5).max(spec::HIGH_XOVER_HZ.0),
+            spec::HIGH_XOVER_HZ.1,
+            spec::HIGH_XOVER_HZ_DEFAULT,
         );
         Self {
             low_crossover_hz: low_x,
             high_crossover_hz: high_x,
-            low_threshold_db: clamp_finite(self.low_threshold_db, -60.0, 0.0, -18.0),
-            low_ratio: clamp_finite(self.low_ratio, 1.0, 20.0, 1.0),
-            low_gain_db: clamp_finite(self.low_gain_db, -12.0, 12.0, 0.0),
-            mid_threshold_db: clamp_finite(self.mid_threshold_db, -60.0, 0.0, -18.0),
-            mid_ratio: clamp_finite(self.mid_ratio, 1.0, 20.0, 1.0),
-            mid_gain_db: clamp_finite(self.mid_gain_db, -12.0, 12.0, 0.0),
-            high_threshold_db: clamp_finite(self.high_threshold_db, -60.0, 0.0, -18.0),
-            high_ratio: clamp_finite(self.high_ratio, 1.0, 20.0, 1.0),
-            high_gain_db: clamp_finite(self.high_gain_db, -12.0, 12.0, 0.0),
-            attack_ms: clamp_finite(self.attack_ms, 0.5, 200.0, 10.0),
-            release_ms: clamp_finite(self.release_ms, 10.0, 1000.0, 120.0),
-            mix: clamp_finite(self.mix, 0.0, 1.0, 1.0),
+            low_threshold_db: clamp_finite(
+                self.low_threshold_db,
+                spec::THRESHOLD_DB.0,
+                spec::THRESHOLD_DB.1,
+                spec::THRESHOLD_DB_DEFAULT,
+            ),
+            low_ratio: clamp_finite(
+                self.low_ratio,
+                spec::RATIO.0,
+                spec::RATIO.1,
+                spec::RATIO_DEFAULT,
+            ),
+            low_gain_db: clamp_finite(
+                self.low_gain_db,
+                spec::MAKEUP_DB.0,
+                spec::MAKEUP_DB.1,
+                spec::MAKEUP_DB_DEFAULT,
+            ),
+            mid_threshold_db: clamp_finite(
+                self.mid_threshold_db,
+                spec::THRESHOLD_DB.0,
+                spec::THRESHOLD_DB.1,
+                spec::THRESHOLD_DB_DEFAULT,
+            ),
+            mid_ratio: clamp_finite(
+                self.mid_ratio,
+                spec::RATIO.0,
+                spec::RATIO.1,
+                spec::RATIO_DEFAULT,
+            ),
+            mid_gain_db: clamp_finite(
+                self.mid_gain_db,
+                spec::MAKEUP_DB.0,
+                spec::MAKEUP_DB.1,
+                spec::MAKEUP_DB_DEFAULT,
+            ),
+            high_threshold_db: clamp_finite(
+                self.high_threshold_db,
+                spec::THRESHOLD_DB.0,
+                spec::THRESHOLD_DB.1,
+                spec::THRESHOLD_DB_DEFAULT,
+            ),
+            high_ratio: clamp_finite(
+                self.high_ratio,
+                spec::RATIO.0,
+                spec::RATIO.1,
+                spec::RATIO_DEFAULT,
+            ),
+            high_gain_db: clamp_finite(
+                self.high_gain_db,
+                spec::MAKEUP_DB.0,
+                spec::MAKEUP_DB.1,
+                spec::MAKEUP_DB_DEFAULT,
+            ),
+            attack_ms: clamp_finite(
+                self.attack_ms,
+                spec::ATTACK_MS.0,
+                spec::ATTACK_MS.1,
+                spec::ATTACK_MS_DEFAULT,
+            ),
+            release_ms: clamp_finite(
+                self.release_ms,
+                spec::RELEASE_MS.0,
+                spec::RELEASE_MS.1,
+                spec::RELEASE_MS_DEFAULT,
+            ),
+            mix: clamp_finite(self.mix, spec::MIX.0, spec::MIX.1, spec::MIX_DEFAULT),
             solo_band: self.solo_band.min(3),
             sidechain_low_only: self.sidechain_low_only,
             sidechain_band_mask: self.sidechain_band_mask & 0b111,
-            sidechain_band_lo_hz: clamp_finite(self.sidechain_band_lo_hz, 20.0, 20_000.0, 20.0),
+            sidechain_band_lo_hz: clamp_finite(
+                self.sidechain_band_lo_hz,
+                spec::SC_BAND_LO_HZ.0,
+                spec::SC_BAND_LO_HZ.1,
+                spec::SC_BAND_LO_HZ_DEFAULT,
+            ),
             sidechain_band_hi_hz: clamp_finite(
                 self.sidechain_band_hi_hz,
-                clamp_finite(self.sidechain_band_lo_hz, 20.0, 20_000.0, 20.0),
-                20_000.0,
-                20_000.0,
+                clamp_finite(
+                    self.sidechain_band_lo_hz,
+                    spec::SC_BAND_LO_HZ.0,
+                    spec::SC_BAND_LO_HZ.1,
+                    spec::SC_BAND_LO_HZ_DEFAULT,
+                ),
+                spec::SC_BAND_HI_HZ.1,
+                spec::SC_BAND_HI_HZ_DEFAULT,
             ),
-            sidechain_duck_db: clamp_finite(self.sidechain_duck_db, 0.0, 36.0, 0.0),
+            sidechain_duck_db: clamp_finite(
+                self.sidechain_duck_db,
+                spec::SC_DUCK_DB.0,
+                spec::SC_DUCK_DB.1,
+                spec::SC_DUCK_DB_DEFAULT,
+            ),
         }
     }
 

@@ -2,7 +2,9 @@
 
 use serde_json::{Value, json};
 
+use yeban_model::effect_defaults::deesser as deesser_spec;
 use yeban_model::effect_defaults::gate as gate_spec;
+use yeban_model::effect_defaults::multiband as multiband_spec;
 
 /// `f32` 常量 `-> f64` 的无损提升（契约字段是 `f64`，DSP 定义域是 `f32`）。
 const fn as_f64(value: f32) -> f64 {
@@ -258,7 +260,7 @@ const CHANNEL_STRIP: EffectGroup = EffectGroup {
         },
         EffectParam {
             name: "sidechain_hpf_hz",
-            aliases: &[],
+            aliases: &["comp_sc_hpf_hz"],
             unit: "Hz",
             min: 0.0,
             max: 300.0,
@@ -1541,6 +1543,10 @@ const AMP_CAB: EffectGroup = EffectGroup {
 };
 
 /// 三段 Linkwitz-Riley 24dB/oct 相位对齐多段压缩器。
+///
+/// 数值（`min`/`max`/`default`）一律取自 `yeban_dsp::multiband_comp::spec`
+/// 的唯一事实源（经 `yeban_model::effect_defaults` 转发，T-FIX-2019995）；
+/// 缺省三段 1:1 透明直通，一键插入另按 `INSERT_SEED` 播可听种子。
 const MULTIBAND_COMP: EffectGroup = EffectGroup {
     id: "multibandComp",
     title: "三段多段压缩",
@@ -1550,186 +1556,190 @@ const MULTIBAND_COMP: EffectGroup = EffectGroup {
             name: "mb_low_xover_hz",
             aliases: &[],
             unit: "Hz",
-            min: 60.0,
-            max: 800.0,
-            default: 200.0,
+            min: as_f64(multiband_spec::LOW_XOVER_HZ.0),
+            max: as_f64(multiband_spec::LOW_XOVER_HZ.1),
+            default: as_f64(multiband_spec::LOW_XOVER_HZ_DEFAULT),
             doc: "低/中分频点（Hz）",
         },
         EffectParam {
             name: "mb_high_xover_hz",
             aliases: &[],
             unit: "Hz",
-            min: 1000.0,
-            max: 10000.0,
-            default: 2500.0,
+            min: as_f64(multiband_spec::HIGH_XOVER_HZ.0),
+            max: as_f64(multiband_spec::HIGH_XOVER_HZ.1),
+            default: as_f64(multiband_spec::HIGH_XOVER_HZ_DEFAULT),
             doc: "中/高分频点（Hz）",
         },
         EffectParam {
             name: "mb_low_thresh_db",
             aliases: &[],
             unit: "dB",
-            min: -60.0,
-            max: 0.0,
-            default: -18.0,
+            min: as_f64(multiband_spec::THRESHOLD_DB.0),
+            max: as_f64(multiband_spec::THRESHOLD_DB.1),
+            default: as_f64(multiband_spec::THRESHOLD_DB_DEFAULT),
             doc: "低频段阈值（dB）",
         },
         EffectParam {
             name: "mb_low_ratio",
             aliases: &[],
             unit: ":1",
-            min: 1.0,
-            max: 20.0,
-            default: 2.5,
+            min: as_f64(multiband_spec::RATIO.0),
+            max: as_f64(multiband_spec::RATIO.1),
+            default: as_f64(multiband_spec::RATIO_DEFAULT),
             doc: "低频段压缩比",
         },
         EffectParam {
             name: "mb_low_makeup_db",
             aliases: &[],
             unit: "dB",
-            min: -12.0,
-            max: 18.0,
-            default: 0.0,
+            min: as_f64(multiband_spec::MAKEUP_DB.0),
+            max: as_f64(multiband_spec::MAKEUP_DB.1),
+            default: as_f64(multiband_spec::MAKEUP_DB_DEFAULT),
             doc: "低频段补偿增益（dB）",
         },
         EffectParam {
             name: "mb_mid_thresh_db",
             aliases: &[],
             unit: "dB",
-            min: -60.0,
-            max: 0.0,
-            default: -18.0,
+            min: as_f64(multiband_spec::THRESHOLD_DB.0),
+            max: as_f64(multiband_spec::THRESHOLD_DB.1),
+            default: as_f64(multiband_spec::THRESHOLD_DB_DEFAULT),
             doc: "中频段阈值（dB）",
         },
         EffectParam {
             name: "mb_mid_ratio",
             aliases: &[],
             unit: ":1",
-            min: 1.0,
-            max: 20.0,
-            default: 3.0,
+            min: as_f64(multiband_spec::RATIO.0),
+            max: as_f64(multiband_spec::RATIO.1),
+            default: as_f64(multiband_spec::RATIO_DEFAULT),
             doc: "中频段压缩比",
         },
         EffectParam {
             name: "mb_mid_makeup_db",
             aliases: &[],
             unit: "dB",
-            min: -12.0,
-            max: 18.0,
-            default: 0.0,
+            min: as_f64(multiband_spec::MAKEUP_DB.0),
+            max: as_f64(multiband_spec::MAKEUP_DB.1),
+            default: as_f64(multiband_spec::MAKEUP_DB_DEFAULT),
             doc: "中频段补偿增益（dB）",
         },
         EffectParam {
             name: "mb_high_thresh_db",
             aliases: &[],
             unit: "dB",
-            min: -60.0,
-            max: 0.0,
-            default: -18.0,
+            min: as_f64(multiband_spec::THRESHOLD_DB.0),
+            max: as_f64(multiband_spec::THRESHOLD_DB.1),
+            default: as_f64(multiband_spec::THRESHOLD_DB_DEFAULT),
             doc: "高频段阈值（dB）",
         },
         EffectParam {
             name: "mb_high_ratio",
             aliases: &[],
             unit: ":1",
-            min: 1.0,
-            max: 20.0,
-            default: 2.5,
+            min: as_f64(multiband_spec::RATIO.0),
+            max: as_f64(multiband_spec::RATIO.1),
+            default: as_f64(multiband_spec::RATIO_DEFAULT),
             doc: "高频段压缩比",
         },
         EffectParam {
             name: "mb_high_makeup_db",
             aliases: &[],
             unit: "dB",
-            min: -12.0,
-            max: 18.0,
-            default: 0.0,
+            min: as_f64(multiband_spec::MAKEUP_DB.0),
+            max: as_f64(multiband_spec::MAKEUP_DB.1),
+            default: as_f64(multiband_spec::MAKEUP_DB_DEFAULT),
             doc: "高频段补偿增益（dB）",
         },
         EffectParam {
             name: "mb_attack_ms",
             aliases: &[],
             unit: "ms",
-            min: 0.5,
-            max: 100.0,
-            default: 10.0,
+            min: as_f64(multiband_spec::ATTACK_MS.0),
+            max: as_f64(multiband_spec::ATTACK_MS.1),
+            default: as_f64(multiband_spec::ATTACK_MS_DEFAULT),
             doc: "三段共用起音时间（ms）",
         },
         EffectParam {
             name: "mb_release_ms",
             aliases: &[],
             unit: "ms",
-            min: 10.0,
-            max: 1000.0,
-            default: 120.0,
+            min: as_f64(multiband_spec::RELEASE_MS.0),
+            max: as_f64(multiband_spec::RELEASE_MS.1),
+            default: as_f64(multiband_spec::RELEASE_MS_DEFAULT),
             doc: "三段共用释放时间（ms）",
         },
         EffectParam {
             name: "mb_mix",
             aliases: &[],
             unit: "",
-            min: 0.0,
-            max: 1.0,
-            default: 1.0,
+            min: as_f64(multiband_spec::MIX.0),
+            max: as_f64(multiband_spec::MIX.1),
+            default: as_f64(multiband_spec::MIX_DEFAULT),
             doc: "并行混合比（0=旁通 1=全湿）",
         },
         EffectParam {
             name: "mb_solo_band",
             aliases: &[],
             unit: "",
-            min: 0.0,
-            max: 3.0,
-            default: 0.0,
+            min: as_f64(multiband_spec::SOLO_BAND.0),
+            max: as_f64(multiband_spec::SOLO_BAND.1),
+            default: as_f64(multiband_spec::SOLO_BAND_DEFAULT),
             doc: "独奏监听频段（0=全部 1=低频 2=中频 3=高频）",
         },
         EffectParam {
             name: "mb_sc_low_only",
             aliases: &["mb_sidechain_low_only"],
             unit: "",
-            min: 0.0,
-            max: 1.0,
-            default: 1.0,
+            min: as_f64(multiband_spec::SC_LOW_ONLY.0),
+            max: as_f64(multiband_spec::SC_LOW_ONLY.1),
+            default: as_f64(multiband_spec::SC_LOW_ONLY_DEFAULT),
             doc: "外部侧链仅触发低频段（1=仅低频段闪避，适合底鼓→贝斯；0=三段全由外部侧链触发）",
         },
         EffectParam {
             name: "mb_sc_band_mask",
             aliases: &["mb_sc_bands"],
             unit: "",
-            min: 0.0,
-            max: 7.0,
-            default: 0.0,
+            min: as_f64(multiband_spec::SC_BAND_MASK.0),
+            max: as_f64(multiband_spec::SC_BAND_MASK.1),
+            default: as_f64(multiband_spec::SC_BAND_MASK_DEFAULT),
             doc: "外部侧链分频段位掩码（0=跟随 mb_sc_low_only；1=仅低频，2=仅中频如 800–3000 Hz 人声闪避，4=仅高频，7=全三段）",
         },
         EffectParam {
             name: "mb_sc_band_lo_hz",
             aliases: &["mb_sc_lo_hz"],
             unit: "Hz",
-            min: 0.0,
-            max: 16_000.0,
-            default: 0.0,
-            doc: "外部侧链带通下限频率（Hz，0 = 关闭高通；仅检测该频段内能量触发压缩）",
+            min: as_f64(multiband_spec::SC_BAND_LO_HZ.0),
+            max: as_f64(multiband_spec::SC_BAND_LO_HZ.1),
+            default: as_f64(multiband_spec::SC_BAND_LO_HZ_DEFAULT),
+            doc: "外部侧链带通下限频率（Hz，取下界 20 = 不高通；仅检测该频段内能量触发压缩）",
         },
         EffectParam {
             name: "mb_sc_band_hi_hz",
             aliases: &["mb_sc_hi_hz"],
             unit: "Hz",
-            min: 0.0,
-            max: 20_000.0,
-            default: 0.0,
-            doc: "外部侧链带通上限频率（Hz，0 = 关闭低通；与 mb_sc_band_lo_hz 组成侧链带通检测）",
+            min: as_f64(multiband_spec::SC_BAND_HI_HZ.0),
+            max: as_f64(multiband_spec::SC_BAND_HI_HZ.1),
+            default: as_f64(multiband_spec::SC_BAND_HI_HZ_DEFAULT),
+            doc: "外部侧链带通上限频率（Hz，取上界 20000 = 不低通；与 mb_sc_band_lo_hz 组成侧链带通检测）",
         },
         EffectParam {
             name: "mb_sc_duck_db",
             aliases: &["mb_sc_depth_db"],
             unit: "dB",
-            min: 0.0,
-            max: 30.0,
-            default: 0.0,
+            min: as_f64(multiband_spec::SC_DUCK_DB.0),
+            max: as_f64(multiband_spec::SC_DUCK_DB.1),
+            default: as_f64(multiband_spec::SC_DUCK_DB_DEFAULT),
             doc: "外部侧链固定最大闪避深度（dB，0 = 传统阈值压缩，>0 = 上限封顶的目标闪避深度）",
         },
     ],
 };
 
 /// 专属人声齿音消除器（Split-Band / Wideband + 高频侧链监听）。
+///
+/// 数值（`min`/`max`/`default`）一律取自 `yeban_dsp::deesser::spec`
+/// 的唯一事实源（经 `yeban_model::effect_defaults` 转发，T-FIX-2019995）；
+/// 缺省 `deesser_range_db = 0` 旁通，一键插入另按 `INSERT_SEED` 播可听种子。
 const DEESSER: EffectGroup = EffectGroup {
     id: "deesser",
     title: "人声齿音消除器",
@@ -1737,56 +1747,65 @@ const DEESSER: EffectGroup = EffectGroup {
     params: &[
         EffectParam {
             name: "deesser_freq_hz",
-            aliases: &[],
+            aliases: &["deesser_freq"],
             unit: "Hz",
-            min: 2000.0,
-            max: 14000.0,
-            default: 6500.0,
+            min: as_f64(deesser_spec::FREQ_HZ.0),
+            max: as_f64(deesser_spec::FREQ_HZ.1),
+            default: as_f64(deesser_spec::FREQ_HZ_DEFAULT),
             doc: "齿音检测中心频点（Hz）",
         },
         EffectParam {
             name: "deesser_q",
             aliases: &[],
             unit: "",
-            min: 0.5,
-            max: 8.0,
-            default: 2.0,
+            min: as_f64(deesser_spec::Q.0),
+            max: as_f64(deesser_spec::Q.1),
+            default: as_f64(deesser_spec::Q_DEFAULT),
             doc: "侧链带通滤波器 Q 值",
         },
         EffectParam {
             name: "deesser_threshold_db",
-            aliases: &[],
+            aliases: &["deesser_thresh_db"],
             unit: "dB",
-            min: -60.0,
-            max: 0.0,
-            default: -20.0,
+            min: as_f64(deesser_spec::THRESHOLD_DB.0),
+            max: as_f64(deesser_spec::THRESHOLD_DB.1),
+            default: as_f64(deesser_spec::THRESHOLD_DB_DEFAULT),
             doc: "齿音触发阈值（dB）",
         },
         EffectParam {
             name: "deesser_range_db",
-            aliases: &[],
+            aliases: &["deesser_depth_db"],
             unit: "dB",
-            min: 0.0,
-            max: 24.0,
-            default: 8.0,
+            min: as_f64(deesser_spec::RANGE_DB.0),
+            max: as_f64(deesser_spec::RANGE_DB.1),
+            default: as_f64(deesser_spec::RANGE_DB_DEFAULT),
             doc: "最大齿音衰减深度（dB）",
         },
         EffectParam {
-            name: "deesser_split_band",
+            name: "deesser_ratio",
             aliases: &[],
+            unit: ":1",
+            min: as_f64(deesser_spec::RATIO.0),
+            max: as_f64(deesser_spec::RATIO.1),
+            default: as_f64(deesser_spec::RATIO_DEFAULT),
+            doc: "齿音压缩比（T-FIX-2019995 补登记：DSP 与 device_param 一直认，契约此前缺字段）",
+        },
+        EffectParam {
+            name: "deesser_split_band",
+            aliases: &["deesser_split"],
             unit: "",
-            min: 0.0,
-            max: 1.0,
-            default: 1.0,
+            min: as_f64(deesser_spec::SPLIT_BAND.0),
+            max: as_f64(deesser_spec::SPLIT_BAND.1),
+            default: as_f64(deesser_spec::SPLIT_BAND_DEFAULT),
             doc: "工作模式（1=Split-Band 分频仅压齿音频带，0=Wideband 全频衰减）",
         },
         EffectParam {
             name: "deesser_listen",
             aliases: &[],
             unit: "",
-            min: 0.0,
-            max: 1.0,
-            default: 0.0,
+            min: as_f64(deesser_spec::LISTEN.0),
+            max: as_f64(deesser_spec::LISTEN.1),
+            default: as_f64(deesser_spec::LISTEN_DEFAULT),
             doc: "侧链齿音监听开关（1=仅输出检测频带以便精准找频点）",
         },
     ],
@@ -2400,6 +2419,102 @@ mod gate_group_tests {
         assert!(recognise("mid3_gain").is_some());
         assert!(recognise("mid4_q").is_some());
         assert!(recognise("compressor_mix").is_some());
+        // T-FIX-2019995 F1 反向：运行时认的 comp_sc_hpf_hz 契约也必须认，
+        // 且规范名回指 sidechain_hpf_hz。
+        let (_, param) = recognise("comp_sc_hpf_hz").expect("comp_sc_hpf_hz 必须被认出");
+        assert_eq!(param.name, "sidechain_hpf_hz");
+    }
+
+    /// T-FIX-2019995 F3/F4：多段压缩与齿音消除契约的每个参数，
+    /// `min`/`max`/`default` 必须逐值等于 DSP `spec` 唯一事实源，
+    /// 且齿音组必须含 `deesser_ratio`。任一侧漂移本判据立刻红。
+    #[test]
+    fn multiband_and_deesser_contract_matches_dsp_spec() {
+        use yeban_model::effect_defaults::{deesser as de, multiband as mb};
+        let expected: &[(&str, (f32, f32), f32)] = &[
+            (
+                "mb_low_xover_hz",
+                mb::LOW_XOVER_HZ,
+                mb::LOW_XOVER_HZ_DEFAULT,
+            ),
+            (
+                "mb_high_xover_hz",
+                mb::HIGH_XOVER_HZ,
+                mb::HIGH_XOVER_HZ_DEFAULT,
+            ),
+            (
+                "mb_low_thresh_db",
+                mb::THRESHOLD_DB,
+                mb::THRESHOLD_DB_DEFAULT,
+            ),
+            ("mb_low_ratio", mb::RATIO, mb::RATIO_DEFAULT),
+            ("mb_low_makeup_db", mb::MAKEUP_DB, mb::MAKEUP_DB_DEFAULT),
+            (
+                "mb_mid_thresh_db",
+                mb::THRESHOLD_DB,
+                mb::THRESHOLD_DB_DEFAULT,
+            ),
+            ("mb_mid_ratio", mb::RATIO, mb::RATIO_DEFAULT),
+            ("mb_mid_makeup_db", mb::MAKEUP_DB, mb::MAKEUP_DB_DEFAULT),
+            (
+                "mb_high_thresh_db",
+                mb::THRESHOLD_DB,
+                mb::THRESHOLD_DB_DEFAULT,
+            ),
+            ("mb_high_ratio", mb::RATIO, mb::RATIO_DEFAULT),
+            ("mb_high_makeup_db", mb::MAKEUP_DB, mb::MAKEUP_DB_DEFAULT),
+            ("mb_attack_ms", mb::ATTACK_MS, mb::ATTACK_MS_DEFAULT),
+            ("mb_release_ms", mb::RELEASE_MS, mb::RELEASE_MS_DEFAULT),
+            ("mb_mix", mb::MIX, mb::MIX_DEFAULT),
+            ("mb_solo_band", mb::SOLO_BAND, mb::SOLO_BAND_DEFAULT),
+            ("mb_sc_low_only", mb::SC_LOW_ONLY, mb::SC_LOW_ONLY_DEFAULT),
+            (
+                "mb_sc_band_mask",
+                mb::SC_BAND_MASK,
+                mb::SC_BAND_MASK_DEFAULT,
+            ),
+            (
+                "mb_sc_band_lo_hz",
+                mb::SC_BAND_LO_HZ,
+                mb::SC_BAND_LO_HZ_DEFAULT,
+            ),
+            (
+                "mb_sc_band_hi_hz",
+                mb::SC_BAND_HI_HZ,
+                mb::SC_BAND_HI_HZ_DEFAULT,
+            ),
+            ("mb_sc_duck_db", mb::SC_DUCK_DB, mb::SC_DUCK_DB_DEFAULT),
+            ("deesser_freq_hz", de::FREQ_HZ, de::FREQ_HZ_DEFAULT),
+            ("deesser_q", de::Q, de::Q_DEFAULT),
+            (
+                "deesser_threshold_db",
+                de::THRESHOLD_DB,
+                de::THRESHOLD_DB_DEFAULT,
+            ),
+            ("deesser_range_db", de::RANGE_DB, de::RANGE_DB_DEFAULT),
+            ("deesser_ratio", de::RATIO, de::RATIO_DEFAULT),
+            ("deesser_split_band", de::SPLIT_BAND, de::SPLIT_BAND_DEFAULT),
+            ("deesser_listen", de::LISTEN, de::LISTEN_DEFAULT),
+        ];
+        for (name, (min, max), default) in expected {
+            let (_, param) = recognise(name).unwrap_or_else(|| panic!("{name} 必须被认出"));
+            assert_eq!(param.name, *name, "{name} 规范名必须原样回指");
+            assert_eq!(param.min, f64::from(*min), "{name} min 与 DSP spec 漂移");
+            assert_eq!(param.max, f64::from(*max), "{name} max 与 DSP spec 漂移");
+            assert_eq!(
+                param.default,
+                f64::from(*default),
+                "{name} default 与 DSP spec 漂移"
+            );
+        }
+        // 两组参数数与期望表逐项对齐：契约增删参数而期望表未同步即红。
+        for (id, count) in [("multibandComp", 20), ("deesser", 7)] {
+            let group = EFFECT_GROUPS
+                .iter()
+                .find(|group| group.id == id)
+                .unwrap_or_else(|| panic!("{id} 组必须存在"));
+            assert_eq!(group.params.len(), count, "{id} 组参数数漂移");
+        }
     }
 
     #[test]
