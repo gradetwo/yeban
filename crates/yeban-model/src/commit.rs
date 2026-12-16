@@ -365,7 +365,9 @@ pub struct CommitGraph {
     pub active_branch: Option<String>,
     /// 深度缓存（根为 1），键为提交身份。
     pub depths: BTreeMap<EntityId, u64>,
-    /// 撤销历史的上限：提交数超过它时，最老的提交在下一次写入时被裁剪
+    /// 撤销历史的**软上限**：提交数超过它时，最老的未受保护提交在
+    /// 下一次写入时被裁剪；受保护提交（分支头与共享祖先）本身超过
+    /// 上限时总数如实超过，不凑数裁剪（见 [`CommitGraph::prune_to_limit`]）。
     #[serde(default = "default_max_commits")]
     pub max_commits: usize,
     /// 本图谱累计被裁剪的提交数（诊断用）。
@@ -492,16 +494,17 @@ impl CommitGraph {
             return Err(ModelError::OpStateMismatch { op: "genesis" });
         }
         let branch_name = draft.branch_id.clone();
-        let id = self.insert_commit(draft, Vec::new(), 1);
-        self.branches.insert(
-            branch_name.clone(),
-            BranchHead {
-                name: branch_name.clone(),
-                head: id,
-                anonymous: false,
-            },
-        );
-        self.active_branch = Some(branch_name);
+        let id = self.insert_commit(draft, Vec::new(), 1, |graph, id| {
+            graph.branches.insert(
+                branch_name.clone(),
+                BranchHead {
+                    name: branch_name.clone(),
+                    head: id,
+                    anonymous: false,
+                },
+            );
+            graph.active_branch = Some(branch_name);
+        });
         Ok(id)
     }
 
@@ -513,11 +516,12 @@ impl CommitGraph {
         let head = self.branch_head(&draft.branch_id)?.head;
         let depth = self.depth_of(&head)? + 1;
         let branch_name = draft.branch_id.clone();
-        let id = self.insert_commit(draft, vec![head], depth);
-        if let Some(branch) = self.branches.get_mut(&branch_name) {
-            branch.head = id;
-        }
-        self.active_branch = Some(branch_name);
+        let id = self.insert_commit(draft, vec![head], depth, |graph, id| {
+            if let Some(branch) = graph.branches.get_mut(&branch_name) {
+                branch.head = id;
+            }
+            graph.active_branch = Some(branch_name);
+        });
         Ok(id)
     }
 
@@ -585,11 +589,12 @@ impl CommitGraph {
             .checked_add(1)
             .ok_or(ModelError::OpStateMismatch { op: "append_merge" })?;
         let branch_name = draft.branch_id.clone();
-        let id = self.insert_commit(draft, parents, depth);
-        if let Some(branch) = self.branches.get_mut(&branch_name) {
-            branch.head = id;
-        }
-        self.active_branch = Some(branch_name);
+        let id = self.insert_commit(draft, parents, depth, |graph, id| {
+            if let Some(branch) = graph.branches.get_mut(&branch_name) {
+                branch.head = id;
+            }
+            graph.active_branch = Some(branch_name);
+        });
         Ok(id)
     }
 
@@ -629,25 +634,32 @@ impl CommitGraph {
         }
         let mut draft = draft;
         draft.branch_id.clone_from(&branch_name);
-        let id = self.insert_commit(draft, parents, depth);
-        self.branches.insert(
-            branch_name.clone(),
-            BranchHead {
-                name: branch_name.clone(),
-                head: id,
-                anonymous: true,
-            },
-        );
-        self.active_branch = Some(branch_name.clone());
+        let registered = branch_name.clone();
+        let id = self.insert_commit(draft, parents, depth, |graph, id| {
+            graph.branches.insert(
+                registered.clone(),
+                BranchHead {
+                    name: registered.clone(),
+                    head: id,
+                    anonymous: true,
+                },
+            );
+            graph.active_branch = Some(registered);
+        });
         Ok((branch_name, id))
     }
 
     /// 四个写提交的 API 共用的下半段：按快照点写入**占位引用**构造 [`Commit`]，写入
+    /// 图谱后先由 `register` 把新提交登记为分支头，**然后**才
+    /// [`CommitGraph::prune_to_limit`]。顺序不可换（T-FIX-2020093）：
+    /// 登记前新提交不被任何分支头钉住，是唯一可裁候选时会被裁掉，
+    /// 调用方随即把分支头指向已删除的提交，产生悬空头。
     fn insert_commit(
         &mut self,
         draft: CommitDraft,
         parents: Vec<EntityId>,
         depth: u64,
+        register: impl FnOnce(&mut Self, EntityId),
     ) -> EntityId {
         let snapshot_ref = if snapshot_due_at_depth(depth) {
             Some(
@@ -683,6 +695,7 @@ impl CommitGraph {
             },
         );
         self.depths.insert(id, depth);
+        register(self, id);
         self.prune_to_limit();
         id
     }
@@ -928,6 +941,10 @@ impl CommitGraph {
     }
 
     /// 按当前上限裁剪最老提交；返回本次裁剪的提交数。
+    ///
+    /// 上限是**软上限**（T-FIX-2020093）：分支头本身与被多个分支头
+    /// 共同钉住的共享祖先永不裁剪；可裁候选不足以凑齐超额时，
+    /// 提交总数如实超过上限，不为凑数裁掉受保护提交或新登记的头。
     pub fn prune_to_limit(&mut self) -> usize {
         let max = self.max_commits;
         if max == 0 || self.commits.len() <= max {

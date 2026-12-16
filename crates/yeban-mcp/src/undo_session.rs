@@ -242,15 +242,23 @@ impl UndoState {
     }
 
     /// 从（**文档**, **图谱**）**推导**游标：头上已经有几步是"没被应用"的。
+    ///
+    /// 先按旧启发式取首个「已应用」边界为候选游标，再做**候选重放**
+    /// 复核（T-FIX-2020093）：若更老的游标位置同样与当前文档相容
+    /// （典型：SetParam 值回环，改值→改回→连撤两步后文档与「从未
+    /// 撤销」同形），游标不可判定，响亮拒绝，绝不静默选一个位置
+    /// 让下一次撤销/重做错改工程。不可判定 op（无锚点旧 MoveNote）
+    /// 维持既有登记口径按未应用计，不参与候选边界。
     pub fn align_with(
         &mut self,
         graph: &CommitGraph,
         project: &YebanProjectV1,
     ) -> Result<usize, UndoRefusal> {
+        // 沿第一父链收集 op（最新在前），与游标 skip 同序。
+        let mut ops: Vec<&Op> = Vec::new();
         let mut cursor = Some(self.head(graph)?);
-        let mut skip = 0_usize;
         let mut guard = graph.commit_count() + 1;
-        'chain: while let Some(id) = cursor {
+        while let Some(id) = cursor {
             if guard == 0 {
                 return Err(UndoRefusal::Model {
                     detail: format!("分支 `{}` 的父链出现环", self.branch),
@@ -258,15 +266,45 @@ impl UndoState {
             }
             guard -= 1;
             let commit = graph.commit(&id).map_err(model_refusal)?;
-            for stamped in commit.ops.iter().rev() {
-                if !op_applied_state_is_indeterminate(&stamped.op)
-                    && op_is_applied(&stamped.op, project)
-                {
-                    break 'chain;
-                }
-                skip += 1;
-            }
+            ops.extend(commit.ops.iter().rev().map(|stamped| &stamped.op));
             cursor = commit.first_parent();
+        }
+        let determinate_applied =
+            |op: &Op| !op_applied_state_is_indeterminate(op) && op_is_applied(op, project);
+        let skip = ops
+            .iter()
+            .position(|op| determinate_applied(op))
+            .unwrap_or(ops.len());
+        // 候选重放：更老位置 k（skip < k <= ops.len()）若边界 op 已
+        // 应用（或 k 为全撤位置），且把头上 k 步按正序重放到当前
+        // 文档副本上全部成功，则 k 与当前文档同样相容 ⇒ 不可判定。
+        // 重放前先用廉价过滤：候选的下一步重做 op 若已呈应用态，
+        // 其前置条件必然不成立（无操作型 op 除外，位置歧义无害），
+        // 不必为它克隆整份文档。
+        for candidate in (skip + 1)..=ops.len() {
+            if candidate < ops.len() && !determinate_applied(ops[candidate]) {
+                continue;
+            }
+            let next_redo = ops[candidate - 1];
+            if determinate_applied(next_redo) {
+                continue;
+            }
+            let mut replay = project.clone();
+            let compatible = ops[..candidate]
+                .iter()
+                .rev()
+                .all(|op| op.apply(&mut replay).is_ok());
+            if compatible {
+                return Err(UndoRefusal::StateMismatch {
+                    op: next_redo.name().to_owned(),
+                    hint: format!(
+                        "历史中存在值回环：当前工程与已撤销 {skip} 步、\
+                         已撤销 {candidate} 步两种位置都相容，游标不可判定。\
+                         为避免撤销/重做错改工程，已拒绝按推导游标打开；\
+                         请改用在未撤销状态下保存的工程副本打开。"
+                    ),
+                });
+            }
         }
         self.cursor.reset_to(skip);
         Ok(skip)
@@ -1396,6 +1434,71 @@ mod tests {
         assert!(
             merge.parents.contains(&head_before_undo),
             "提案头必须作为合并父落图谱"
+        );
+    }
+
+    /// T-FIX-2020093 F2：SetParam 值回环（改值→改回→撤销→撤销→保存
+    /// →重开）时文档状态与「从未撤销」同形，游标推导不可判定：
+    /// 必须响亮拒绝（StateMismatch），不得静默判成 undone=0 后
+    /// 把下一次撤销错做成重做方向的改动。非回环对照仍如实推导。
+    #[test]
+    fn reopen_cursor_derivation_rejects_set_param_value_loop() {
+        use yeban_model::AutomationTarget;
+
+        let mut session = UndoSession::open(
+            "set-param-loop",
+            "yeban-app",
+            yeban_model::samples::project_with_notes(4),
+            1_700_000_000_000,
+        )
+        .expect("open session");
+        let (track_id, old_val) = {
+            let project = session.project();
+            let track = project.tracks.values().next().expect("a track");
+            (track.id, track.volume_db)
+        };
+        let set_param = |from: f32, to: f32| Op::SetParam {
+            target: AutomationTarget::TrackVolume { track_id },
+            old_val: from,
+            new_val: to,
+        };
+        // 非回环对照：单改一步后撤销，重开应推导出 undone=1。
+        session
+            .commit(request(
+                "volume down",
+                vec![set_param(old_val, old_val - 6.0)],
+            ))
+            .expect("commit volume down");
+        session.undo_steps(1).expect("undo volume down");
+        let reopened = UndoSession::open_with_graph(
+            "set-param-loop",
+            "yeban-app",
+            (*session.project()).clone(),
+            session.graph().clone(),
+            1_700_000_000_001,
+        )
+        .expect("reopen non-loop undone");
+        assert_eq!(reopened.state().undone(), 1, "非回环撤销须如实推导");
+
+        // 回环：重做回 -6，再改回原值，再连撤两步回到原值后重开。
+        session.redo_steps(1).expect("redo volume down");
+        session
+            .commit(request(
+                "volume back",
+                vec![set_param(old_val - 6.0, old_val)],
+            ))
+            .expect("commit volume back");
+        session.undo_steps(2).expect("undo both loop steps");
+        let reopened = UndoSession::open_with_graph(
+            "set-param-loop",
+            "yeban-app",
+            (*session.project()).clone(),
+            session.graph().clone(),
+            1_700_000_000_002,
+        );
+        assert!(
+            matches!(reopened, Err(super::UndoRefusal::StateMismatch { .. })),
+            "值回环不可判定必须响亮拒绝，不得静默误判游标"
         );
     }
 
