@@ -4893,32 +4893,73 @@ impl RecordControl {
         };
         self.live_ui_active.set(true);
         // ⭐ T-FIX-2015994：录音中不显示录音前风险提示（起录即视为已接受当前风险）。
-        ui.set_record_risk_warning_visible(false);
-        ui.set_record_risk_warning_text("".into());
-        ui.set_record_risk_warning_dismissible(false);
+        set_val_if_changed(ui.get_record_risk_warning_visible(), false, |v| {
+            ui.set_record_risk_warning_visible(v);
+        });
+        set_str_if_changed(ui.get_record_risk_warning_text(), "", |v| {
+            ui.set_record_risk_warning_text(v);
+        });
+        set_val_if_changed(ui.get_record_risk_warning_dismissible(), false, |v| {
+            ui.set_record_risk_warning_dismissible(v);
+        });
         let count_in_visible = live.count_in_visible();
-        ui.set_record_count_in_visible(count_in_visible);
+        set_val_if_changed(ui.get_record_count_in_visible(), count_in_visible, |v| {
+            ui.set_record_count_in_visible(v);
+        });
         let recording_visible = !count_in_visible && live.capture_open;
-        ui.set_recording(recording_visible);
-        ui.set_is_recording(recording_visible);
+        set_val_if_changed(ui.get_recording(), recording_visible, |v| {
+            ui.set_recording(v);
+        });
+        set_val_if_changed(ui.get_is_recording(), recording_visible, |v| {
+            ui.set_is_recording(v);
+        });
         if count_in_visible {
             let seconds = live.count_in_remaining_seconds(self.sample_rate.get());
-            ui.set_record_count_in_seconds(format!("{seconds:.1}").into());
+            let formatted = format!("{seconds:.1}");
+            set_str_if_changed(ui.get_record_count_in_seconds(), &formatted, |v| {
+                ui.set_record_count_in_seconds(v);
+            });
         } else {
-            ui.set_record_count_in_seconds("".into());
+            set_str_if_changed(ui.get_record_count_in_seconds(), "", |v| {
+                ui.set_record_count_in_seconds(v);
+            });
         }
         if let Some(gaps) = live.gap_warning() {
-            ui.set_record_gap_warning_visible(true);
-            ui.set_record_gap_count(i32::try_from(gaps.count).unwrap_or(i32::MAX));
-            ui.set_record_gap_total_ms(i32::try_from(gaps.total_ms).unwrap_or(i32::MAX));
-            ui.set_record_gap_max_ms(i32::try_from(gaps.max_ms).unwrap_or(i32::MAX));
-            ui.set_record_gap_ratio(format!("{:.2}", gaps.ratio_percent()).into());
+            let count = i32::try_from(gaps.count).unwrap_or(i32::MAX);
+            let total_ms = i32::try_from(gaps.total_ms).unwrap_or(i32::MAX);
+            let max_ms = i32::try_from(gaps.max_ms).unwrap_or(i32::MAX);
+            let ratio = format!("{:.2}", gaps.ratio_percent());
+            set_val_if_changed(ui.get_record_gap_warning_visible(), true, |v| {
+                ui.set_record_gap_warning_visible(v);
+            });
+            set_val_if_changed(ui.get_record_gap_count(), count, |v| {
+                ui.set_record_gap_count(v);
+            });
+            set_val_if_changed(ui.get_record_gap_total_ms(), total_ms, |v| {
+                ui.set_record_gap_total_ms(v);
+            });
+            set_val_if_changed(ui.get_record_gap_max_ms(), max_ms, |v| {
+                ui.set_record_gap_max_ms(v);
+            });
+            set_str_if_changed(ui.get_record_gap_ratio(), &ratio, |v| {
+                ui.set_record_gap_ratio(v);
+            });
         } else {
-            ui.set_record_gap_warning_visible(false);
-            ui.set_record_gap_count(0);
-            ui.set_record_gap_total_ms(0);
-            ui.set_record_gap_max_ms(0);
-            ui.set_record_gap_ratio("".into());
+            set_val_if_changed(ui.get_record_gap_warning_visible(), false, |v| {
+                ui.set_record_gap_warning_visible(v);
+            });
+            set_val_if_changed(ui.get_record_gap_count(), 0, |v| {
+                ui.set_record_gap_count(v);
+            });
+            set_val_if_changed(ui.get_record_gap_total_ms(), 0, |v| {
+                ui.set_record_gap_total_ms(v);
+            });
+            set_val_if_changed(ui.get_record_gap_max_ms(), 0, |v| {
+                ui.set_record_gap_max_ms(v);
+            });
+            set_str_if_changed(ui.get_record_gap_ratio(), "", |v| {
+                ui.set_record_gap_ratio(v);
+            });
         }
     }
 

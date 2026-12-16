@@ -2471,6 +2471,23 @@ pub fn wire_aether_actions(
         let port = Rc::clone(&port);
         move |id: i32, db: f32| {
             let ui = try_upgrade_ui!(w);
+            if id == 0 {
+                let track_id = some_or_return!(master_track_id(&port));
+                let old_val =
+                    mixer_track_state(&port, &track_id).map_or(0.0, |state| state.volume_db);
+                if !commit_mixer_fader_volume(
+                    &ui,
+                    &port,
+                    &MixerTarget::Master { track_id },
+                    old_val,
+                    db,
+                    "aether: 主控推子",
+                    "主控推子",
+                ) {
+                    report_commit_rejected(&ui, CommitRejectionAction::Fader);
+                }
+                return;
+            }
             let track_id = some_or_return!(track_id_at(&ui, id - 1));
             let old_val = mixer_track_state(&port, &track_id).map_or(0.0, |state| state.volume_db);
             if !commit_mixer_fader_volume(

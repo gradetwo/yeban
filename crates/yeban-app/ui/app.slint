@@ -319,7 +319,7 @@ export component MainWindow inherits Window {
     in-out property <bool> control-room-mono: false;
     in-out property <bool> control-room-side: false;
 
-    open-asset-pool => { root.apply-dock-tab("mixer"); }
+    open-asset-pool => { root.show-lower-dock = true; root.apply-dock-tab("mixer"); }
 
     /// T-FIX-2019390：toast 动作按钮的唯一分发点（鼠标与无障碍默认动作共用）。
     public function run-toast-action() {

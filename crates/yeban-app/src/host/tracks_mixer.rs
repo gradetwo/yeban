@@ -2753,7 +2753,11 @@ pub fn poll_autosave_events(
                     // 动作的回执，自动保存的家务事不得覆盖它（"autosave" 回执
                     // outcome != "ok"，会被 humanize 渲染成泛化失败并清掉
                     // SFZ 详情）。丢弃本身已在 revision 层记录。
-                    let _ = crate::autosave::discard(&path);
+                    let _ = std::thread::Builder::new()
+                        .name("yeban-autosave-discard".to_owned())
+                        .spawn(move || {
+                            let _ = crate::autosave::discard(&path);
+                        });
                     continue;
                 }
                 last_written.borrow_mut().replace(revision);
@@ -2921,7 +2925,11 @@ pub fn autosave_draft_tick(
         // T-FIX-2016176：写盘进行中跳过不写模块回执（同上）。
         return DraftTick::SkippedInFlight;
     }
-    let project = some_or_return!(port.try_project(), DraftTick::SkippedNoTarget);
+    let project = match port.try_project_nonblocking() {
+        Some(Some(project)) => project,
+        Some(None) => return DraftTick::SkippedNoTarget,
+        None => return DraftTick::SkippedInFlight,
+    };
     let graph = port.graph_arc();
     let assets = port.assets_for_save_shared();
     let job = crate::autosave_worker::DraftJob {
@@ -6165,6 +6173,8 @@ pub(super) struct InputMonitorRuntime {
     /// 最近一次打开输入设备失败的人话原因；成功即清空。
     pub(super) probe_error: Option<String>,
     pub(super) level: f32,
+    pub(super) retry_in_flight: bool,
+    pub(super) engine: Option<Rc<RefCell<EngineHost>>>,
     pub(super) timer: crate::ui_scheduler::UiTimer,
 }
 
@@ -6430,28 +6440,69 @@ pub fn toggle_input_monitor(
     let outcome = if enabled {
         INPUT_MONITOR_PROBE_OPENS.with(|count| count.set(count.get().saturating_add(1)));
         let opened = open_input_monitor_probe();
-        let mut state = runtime.borrow_mut();
-        match opened {
-            Ok(source) => {
-                state.probe = Some(source);
-                state.probe_error = None;
-                Ok(true)
+        let old_probe = {
+            let mut state = runtime.borrow_mut();
+            match opened {
+                Ok(source) => {
+                    state.probe_error = None;
+                    state.probe.replace(source)
+                }
+                Err(error) => {
+                    state.probe_error = Some(error);
+                    state.probe.take()
+                }
             }
-            Err(error) => {
-                state.probe = None;
-                state.probe_error = Some(error.clone());
-                Err(error)
-            }
+        };
+        if let Some(old_probe) = old_probe {
+            let _ = std::thread::Builder::new()
+                .name("yeban-audio-close".to_owned())
+                .spawn(move || drop(old_probe));
+        }
+        start_input_monitor_timer(ui, &runtime, engine.cloned());
+        let err = runtime.borrow().probe_error.clone();
+        match err {
+            None => Ok(true),
+            Some(error) => Err(error),
         }
     } else {
-        let mut state = runtime.borrow_mut();
-        state.probe = None;
-        state.probe_error = None;
-        state.level = 0.0;
+        let old_probe = {
+            let mut state = runtime.borrow_mut();
+            state.timer.stop();
+            state.probe_error = None;
+            state.level = 0.0;
+            state.probe.take()
+        };
+        if let Some(old_probe) = old_probe {
+            let _ = std::thread::Builder::new()
+                .name("yeban-audio-close".to_owned())
+                .spawn(move || drop(old_probe));
+        }
         Ok(false)
     };
     refresh_input_monitor_view(ui, engine);
     outcome
+}
+
+fn start_input_monitor_timer(
+    ui: &MainWindow,
+    runtime: &Rc<RefCell<InputMonitorRuntime>>,
+    engine: Option<Rc<RefCell<EngineHost>>>,
+) {
+    let tick_weak = ui.as_weak();
+    let tick_runtime = Rc::downgrade(runtime);
+    runtime.borrow().timer.start(
+        slint::TimerMode::Repeated,
+        std::time::Duration::from_millis(50),
+        move || {
+            let ui = try_upgrade_ui!(tick_weak);
+            let runtime = try_upgrade_ui!(tick_runtime);
+            if !runtime.borrow().enabled {
+                runtime.borrow().timer.stop();
+                return;
+            }
+            refresh_input_monitor_view(&ui, engine.as_ref());
+        },
+    );
 }
 
 /// 输入监听常驻条的宿主接线（T-FIX-2005371）。
@@ -6466,6 +6517,8 @@ pub fn wire_input_monitor(
         probe: None,
         probe_error: None,
         level: 0.0,
+        retry_in_flight: false,
+        engine: engine.clone(),
         timer: crate::ui_scheduler::UiTimer::default(),
     }));
     INPUT_MONITOR_RUNTIME.with(|slot| {
@@ -6494,51 +6547,91 @@ pub fn wire_input_monitor(
         let engine = engine.clone();
         ui.on_input_monitor_retry(move || {
             let ui = try_upgrade_ui!(weak);
-            let enabled = runtime.borrow().enabled;
-            if !enabled {
-                report_notice(
-                    &ui,
-                    &crate::tr!("输入监听是关的；先打开监听再重试输入设备"),
-                    true,
-                );
-                return;
+            {
+                let mut state = runtime.borrow_mut();
+                if !state.enabled {
+                    drop(state);
+                    report_notice(
+                        &ui,
+                        &crate::tr!("输入监听是关的；先打开监听再重试输入设备"),
+                        true,
+                    );
+                    return;
+                }
+                if state.retry_in_flight {
+                    return;
+                }
+                state.retry_in_flight = true;
             }
             if let Some(engine) = engine.as_ref() {
                 engine.borrow().set_input_monitor_device_lost(false);
             }
-            match open_input_monitor_probe() {
-                Ok(source) => {
-                    let mut state = runtime.borrow_mut();
-                    state.probe = Some(source);
-                    state.probe_error = None;
-                    report_notice(&ui, &crate::tr!("输入监听已重新探测到输入设备"), false);
-                }
-                Err(error) => {
-                    let mut state = runtime.borrow_mut();
-                    state.probe = None;
-                    state.probe_error = Some(error.clone());
-                    report_notice(&ui, &crate::trf!("输入监听仍未接通：{}", error), true);
-                }
+            let weak_done = weak.clone();
+            let spawn_res = std::thread::Builder::new()
+                .name("yeban-input-monitor-retry".to_owned())
+                .spawn(move || {
+                    let result = open_input_monitor_probe();
+                    let _ = weak_done.upgrade_in_event_loop(move |ui| {
+                        let Some(runtime_done) = INPUT_MONITOR_RUNTIME
+                            .with(|slot| slot.borrow().as_ref().map(Rc::clone))
+                        else {
+                            if let Ok(source) = result {
+                                let _ = std::thread::Builder::new()
+                                    .name("yeban-audio-close".to_owned())
+                                    .spawn(move || drop(source));
+                            }
+                            return;
+                        };
+                        let (enabled, engine_done) = {
+                            let mut state = runtime_done.borrow_mut();
+                            state.retry_in_flight = false;
+                            (state.enabled, state.engine.clone())
+                        };
+                        if !enabled {
+                            if let Ok(source) = result {
+                                let _ = std::thread::Builder::new()
+                                    .name("yeban-audio-close".to_owned())
+                                    .spawn(move || drop(source));
+                            }
+                            return;
+                        }
+                        let old_probe = {
+                            let mut state = runtime_done.borrow_mut();
+                            match result {
+                                Ok(source) => {
+                                    state.probe_error = None;
+                                    report_notice(
+                                        &ui,
+                                        &crate::tr!("输入监听已重新探测到输入设备"),
+                                        false,
+                                    );
+                                    state.probe.replace(source)
+                                }
+                                Err(error) => {
+                                    state.probe_error = Some(error.clone());
+                                    report_notice(
+                                        &ui,
+                                        &crate::trf!("输入监听仍未接通：{}", error),
+                                        true,
+                                    );
+                                    state.probe.take()
+                                }
+                            }
+                        };
+                        if let Some(old_probe) = old_probe {
+                            let _ = std::thread::Builder::new()
+                                .name("yeban-audio-close".to_owned())
+                                .spawn(move || drop(old_probe));
+                        }
+                        refresh_input_monitor_view(&ui, engine_done.as_ref());
+                    });
+                });
+            if spawn_res.is_err() {
+                runtime.borrow_mut().retry_in_flight = false;
             }
-            refresh_input_monitor_view(&ui, engine.as_ref());
         });
     }
 
-    let tick_weak = ui.as_weak();
-    let tick_runtime = Rc::downgrade(&runtime);
-    let tick_engine = engine.clone();
-    runtime.borrow().timer.start(
-        slint::TimerMode::Repeated,
-        std::time::Duration::from_millis(50),
-        move || {
-            let ui = try_upgrade_ui!(tick_weak);
-            let runtime = try_upgrade_ui!(tick_runtime);
-            if !runtime.borrow().enabled {
-                return;
-            }
-            refresh_input_monitor_view(&ui, tick_engine.as_ref());
-        },
-    );
     refresh_input_monitor_view(ui, engine.as_ref());
 }
 

@@ -94,7 +94,24 @@ fn track_at(ui: &MainWindow, index: usize) -> Option<(EntityId, String)> {
 }
 
 fn selected_track(ui: &MainWindow) -> Option<(EntityId, String)> {
-    let index = usize::try_from(ui.get_selected_track_index()).ok()?;
+    let selected_id = ui.get_selected_track_id();
+    let selected_id = selected_id.trim();
+    if !selected_id.is_empty() {
+        let ids = ui.get_track_ids();
+        let count = ids.row_count();
+        for index in 0..count {
+            if let Some(id) = ids.row_data(index)
+                && id.as_str() == selected_id
+            {
+                return track_at(ui, index);
+            }
+        }
+    }
+    // `MainWindow.selected_track_index` is 1-based (1..=N).
+    let index = ui
+        .get_selected_track_index()
+        .checked_sub(1)
+        .and_then(|idx| usize::try_from(idx).ok())?;
     track_at(ui, index)
 }
 
