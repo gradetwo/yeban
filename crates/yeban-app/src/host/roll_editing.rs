@@ -8948,9 +8948,31 @@ pub fn apply_window_layout(ui: &MainWindow, layout: &crate::settings::WindowLayo
         // 启动期 scale_factor 是 1.0 占位（T-FIX-2019567）：按窗口/系统 DPI
         // 解析出的缩放应用几何，显示后再校核一次（见下）。
         let current_scale = resolve_window_scale(ui);
-        apply_window_geometry(ui, layout, window, current_scale);
-        schedule_startup_geometry_verify(ui, layout.clone(), current_scale);
+        let (frame, _) = effective_frame_for_window(ui, current_scale);
+        apply_window_geometry(ui, layout, window, current_scale, frame);
+        schedule_startup_geometry_verify(ui, layout.clone(), current_scale, frame);
     }
+}
+
+/// 预测与真实 HWND 量测非客户区取较大者；量测不可用/失败时
+/// [`crate::work_area::measured_frame_physical`] 已响亮记日志，这里回退预测。
+fn effective_frame_for_window(
+    ui: &MainWindow,
+    current_scale: f64,
+) -> ((u32, u32), Option<(u32, u32)>) {
+    let predicted = crate::work_area::frame_physical_at_scale(current_scale);
+    let measured = crate::work_area::measured_frame_physical(ui.window());
+    let frame = crate::work_area::effective_frame_physical(predicted, measured);
+    if let Some(measured) = measured
+        && measured != predicted
+    {
+        eprintln!(
+            "[yeban-app] measured window non-client frame {}x{} differs from predicted {}x{}; \
+             using {}x{} for restore clamping",
+            measured.0, measured.1, predicted.0, predicted.1, frame.0, frame.1
+        );
+    }
+    (frame, measured)
 }
 
 /// 把保存的窗口几何按**给定当前缩放**应用到窗口（启动应用与显示后校核共用
@@ -8962,9 +8984,9 @@ fn apply_window_geometry(
     layout: &crate::settings::WindowLayout,
     window: crate::settings::WindowGeometry,
     current_scale: f64,
+    frame: (u32, u32),
 ) {
     let handle = ui.window();
-    let ui_scale = current_scale as f32;
     if window.scale_milli.is_none() {
         // 旧设置文件没记缩放比 ⇒ 只能按当前缩放比折，逻辑尺寸会随 DPI
         // 走样；响亮记一行，下一次写回就补上（T-FIX-2019200）。当前缩放
@@ -8978,12 +9000,12 @@ fn apply_window_geometry(
     // 尺寸/位置仍交给窗口管理器，但落点必须落在一台真实显示器上 —— 否则
     // 副屏拔除后 WM 会把窗口最大化到不存在的屏幕上，肉眼无窗口、无提示。
     let restore = crate::work_area::resolve_restore_area(
-        crate::work_area::client_area_for(
+        crate::work_area::client_area_for_with_frame(
             (window.x, window.y),
             (window.width, window.height),
-            ui_scale,
+            frame,
         ),
-        crate::work_area::client_area_physical(ui_scale),
+        crate::work_area::primary_client_area_with_frame(frame),
         window.maximized,
     );
     if restore.off_screen {
@@ -9057,47 +9079,109 @@ fn schedule_startup_geometry_verify(
     ui: &MainWindow,
     layout: crate::settings::WindowLayout,
     startup_scale: f64,
+    startup_frame: (u32, u32),
 ) {
     let weak = ui.as_weak();
     slint::Timer::single_shot(std::time::Duration::ZERO, move || {
+        verify_startup_geometry_once(weak, layout, startup_scale, startup_frame, true);
+    });
+}
+
+/// 显示后一次几何校核：缩放或实测非客户区变化就按新值重应用；显示首拍
+/// 仍量不到非客户区（窗口刚创建尚不可见）时 50ms 后重试一次，再定稿最大化/
+/// 外框核验，避免用偏小的预测 frame 收口后实际外框仍越界（T-FIX-2019966）。
+fn verify_startup_geometry_once(
+    weak: slint::Weak<MainWindow>,
+    layout: crate::settings::WindowLayout,
+    startup_scale: f64,
+    startup_frame: (u32, u32),
+    retry_unmeasured: bool,
+) {
+    let Some(ui) = weak.upgrade() else {
+        return;
+    };
+    let Some(window) = layout.window else {
+        return;
+    };
+    let real_scale = resolve_window_scale(&ui);
+    let scale_changed = (real_scale - startup_scale).abs() > 0.001;
+    if scale_changed {
+        eprintln!(
+            "[yeban-app] startup window scale estimate {startup_scale:.3} differs from \
+             the real scale {real_scale:.3} once shown; re-applying the saved geometry"
+        );
+    }
+    let (real_frame, measured) = effective_frame_for_window(&ui, real_scale);
+    let frame_changed = real_frame != startup_frame;
+    if frame_changed {
+        eprintln!(
+            "[yeban-app] window non-client frame changed from {}x{} to {}x{} once shown; \
+             re-applying the saved geometry with the measured frame",
+            startup_frame.0, startup_frame.1, real_frame.0, real_frame.1
+        );
+    }
+    if scale_changed || frame_changed {
+        apply_window_geometry(&ui, &layout, window, real_scale, real_frame);
+    }
+    if measured.is_none() && retry_unmeasured {
+        eprintln!(
+            "[yeban-app] window non-client frame is still unmeasured after the window was shown; \
+             retrying measurement after 50ms before finalizing startup geometry"
+        );
+        let weak = ui.as_weak();
+        slint::Timer::single_shot(std::time::Duration::from_millis(50), move || {
+            verify_startup_geometry_once(weak, layout, real_scale, real_frame, false);
+        });
+        return;
+    }
+    if window.maximized {
+        ui.window().set_maximized(true);
+        schedule_maximized_verify(&ui);
+    } else {
+        schedule_outer_rect_verify(&ui);
+    }
+}
+
+/// 普通窗口恢复后核验真实外框是否仍在工作区内；夹取后仍越界或量测失败
+/// 都响亮记日志（T-FIX-2019966）。
+fn schedule_outer_rect_verify(ui: &MainWindow) {
+    let weak = ui.as_weak();
+    slint::Timer::single_shot(std::time::Duration::from_millis(100), move || {
         let Some(ui) = weak.upgrade() else {
             return;
         };
-        let Some(window) = layout.window else {
-            return;
-        };
-        let real_scale = resolve_window_scale(&ui);
-        if (real_scale - startup_scale).abs() > 0.001 {
-            eprintln!(
-                "[yeban-app] startup window scale estimate {startup_scale:.3} differs from \
-                 the real scale {real_scale:.3} once shown; re-applying the saved geometry"
-            );
-            apply_window_geometry(&ui, &layout, window, real_scale);
-        }
-        if window.maximized {
-            ui.window().set_maximized(true);
-            schedule_maximized_verify(&ui);
+        if !crate::work_area::window_is_maximized(ui.window()) {
+            crate::work_area::warn_if_outer_exceeds_work_area(ui.window());
         }
     });
 }
 
-/// 最大化恢复校核（T-FIX-2019567）：给 WM 一拍处理后仍未最大化 ⇒ 响亮
-/// 记日志并补一次（Windows `ShowWindow(SW_MAXIMIZE)`，其余平台重发
-/// `set_maximized`）；补后仍未最大化再记一行，不静默假装已恢复。
-/// Windows 实机复核登记待 dou-win-133/134（本机无 Windows）。
+/// 最大化恢复校核（T-FIX-2019567 + T-FIX-2019966）：以 Windows 原生
+/// `IsZoomed` 实机状态为准判断，给 WM 一拍处理后仍未最大化 ⇒ 响亮记日志
+/// 并补一次（`ShowWindow(SW_MAXIMIZE)`，其余平台重发 `set_maximized`）；
+/// 补后仍未最大化再按纯决策给出响亮失败日志，绝不静默留在普通态。
 fn schedule_maximized_verify(ui: &MainWindow) {
     let weak = ui.as_weak();
     slint::Timer::single_shot(std::time::Duration::from_millis(100), move || {
         let Some(ui) = weak.upgrade() else {
             return;
         };
-        if ui.window().is_maximized() {
-            return;
+        match crate::work_area::maximized_verify_step(
+            crate::work_area::window_is_maximized(ui.window()),
+            false,
+        ) {
+            crate::work_area::MaximizedVerifyStep::Done => return,
+            crate::work_area::MaximizedVerifyStep::Retry => {
+                eprintln!(
+                    "[yeban-app] maximized restore did not take effect after the window was shown; \
+                     retrying once"
+                );
+            }
+            crate::work_area::MaximizedVerifyStep::GiveUp(reason) => {
+                eprintln!("[yeban-app] {reason}");
+                return;
+            }
         }
-        eprintln!(
-            "[yeban-app] maximized restore did not take effect after the window was shown; \
-             retrying once"
-        );
         if !crate::work_area::show_window_maximized(ui.window()) {
             ui.window().set_maximized(true);
         }
@@ -9106,11 +9190,16 @@ fn schedule_maximized_verify(ui: &MainWindow) {
             let Some(ui) = weak.upgrade() else {
                 return;
             };
-            if !ui.window().is_maximized() {
-                eprintln!(
-                    "[yeban-app] window is still not maximized after the retry; \
-                     leaving it windowed (the next save records the actual state)"
-                );
+            match crate::work_area::maximized_verify_step(
+                crate::work_area::window_is_maximized(ui.window()),
+                true,
+            ) {
+                crate::work_area::MaximizedVerifyStep::Done => {}
+                crate::work_area::MaximizedVerifyStep::GiveUp(reason) => {
+                    eprintln!("[yeban-app] {reason}");
+                    crate::work_area::warn_if_outer_exceeds_work_area(ui.window());
+                }
+                crate::work_area::MaximizedVerifyStep::Retry => unreachable!(),
             }
         });
     });
@@ -9207,7 +9296,7 @@ pub fn snapshot_window_layout(ui: &MainWindow) -> crate::settings::WindowLayout 
         y: position.y,
         width: size.width,
         height: size.height,
-        maximized: handle.is_maximized(),
+        maximized: crate::work_area::window_is_maximized(handle),
         // 保存**实际**几何与当时的缩放比：这里不夹取（夹取只在恢复时做），
         // 否则在副屏上退出时就已经把位置改写回主屏了（T-FIX-2019200）。
         scale_milli: Some(scale_milli),
