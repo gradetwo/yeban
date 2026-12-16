@@ -1,16 +1,10 @@
-# 夜半官网 (yeban.wangda.today) —— 构建校验与 Cloudflare Workers 部署
+# 夜半官网 (yeban.wangda.today) —— 部署入口转发
 #
-# 站点源码住在**专用分支 `website`**(orphan 分支, 根目录即站点)。
-# 这个文件在 main 与 website 上各存一份, 目的:
-#   - website 分支上的那份负责 `push` 到 website 时自动部署 (GitHub 的 push 事件
-#     只读取被推送 ref 里的 workflow 文件);
-#   - main 上的这份让 `workflow_dispatch` 出现在 Actions 界面里, 并且可以
-#     显式 checkout website 分支后做同样的校验与部署。
-#
-# 部署凭据 (由仓库管理员配置, 未配置时部署步骤会**优雅跳过**而不是报红):
-#   - secrets.CLOUDFLARE_API_TOKEN
-#   - secrets.CLOUDFLARE_ACCOUNT_ID
-# wrangler.toml 里的自定义域 / account 由管理员按需填写。
+# 2026-12-16 起：help HTML + 手册 PDF 是构建产物，不进 git。
+# 本工作流不再直接 wrangler 部署骨架（那样会抹掉线上 help），
+# 只 dispatch main 上的 docs-manual-sync.yml：它在 runner 内生成
+# help + PDF 后直传 Cloudflare Workers。
+# website 分支只保留站点骨架源码，不再接收生成物提交。
 
 name: Site (yeban.wangda.today)
 
@@ -26,12 +20,8 @@ on:
       - ".github/workflows/site-deploy.yml"
   workflow_dispatch:
     inputs:
-      ref:
-        description: "要部署的分支/ref"
-        type: string
-        default: website
       deploy:
-        description: "校验通过后是否真的部署"
+        description: "触发完整构建并部署"
         type: boolean
         default: true
 
@@ -41,96 +31,19 @@ concurrency:
 
 permissions:
   contents: read
+  actions: write
 
 jobs:
-  check:
-    name: check (站点契约)
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ inputs.ref || github.ref }}
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-
-      - name: 安装 poppler-utils (check-help 需 pdfinfo)
-        run: sudo apt-get update && sudo apt-get install -y poppler-utils
-
-      - name: 站点静态契约检查
-        run: node scripts/check-site.mjs
-
-      - name: 帮助栏目结构检查
-        run: node scripts/check-help.mjs
-
-  # 在真实浏览器里核验主题/语言/响应式, 并把截图作为 artifact 留下。
-  # 这一步补上"静态检查证明不了的事": 页面在渲染器里到底长什么样。
-  visual:
-    name: visual (Chromium 核验 + 截图)
-    needs: check
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ inputs.ref || github.ref }}
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-
-      - name: 安装 Playwright (版本钉在 package.json)
-        run: |
-          set -euo pipefail
-          npm install --no-audit --no-fund --no-package-lock
-          npx playwright install --with-deps chromium
-
-      - name: 浏览器端到端核验
-        run: node scripts/visual-check.mjs
-
-      - name: 上传截图 (便于事后回看, 不必只听断言)
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: site-screenshots
-          path: artifacts/screenshots
-          if-no-files-found: warn
-          retention-days: 30
-
-  deploy:
-    name: deploy (wrangler)
-    needs: [check, visual]
+  dispatch:
+    name: dispatch full build + deploy
     if: github.event_name == 'push' || inputs.deploy
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ inputs.ref || github.ref }}
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-
-      - name: 部署到 Cloudflare Workers
+      - name: Dispatch docs-manual-sync on main
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          if [ -z "${CLOUDFLARE_API_TOKEN:-}" ] || [ -z "${CLOUDFLARE_ACCOUNT_ID:-}" ]; then
-            {
-              echo "### 已跳过部署 (缺少 Cloudflare 凭据)"
-              echo ""
-              echo "请在仓库 Settings → Secrets and variables → Actions 配置:"
-              echo "- \`CLOUDFLARE_API_TOKEN\` (权限: Workers Scripts:Edit, Account Settings:Read)"
-              echo "- \`CLOUDFLARE_ACCOUNT_ID\`"
-              echo ""
-              echo "配置完成后重跑本 workflow 即可发布到 yeban.wangda.today。"
-            } >> "$GITHUB_STEP_SUMMARY"
-            echo "::notice::缺少 Cloudflare 凭据, 跳过部署"
-            exit 0
-          fi
-          npx --yes wrangler@4 deploy
+          gh workflow run "docs-manual-sync.yml" --repo gradetwo/yeban --ref main
+          echo "dispatched docs-manual-sync on main (build help+PDF, deploy direct)"
