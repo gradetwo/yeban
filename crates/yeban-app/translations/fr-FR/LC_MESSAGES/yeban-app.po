@@ -6716,3 +6716,117 @@ msgstr "Pas de fondu enchaîné : sur la piste « {} », « {} » ({}..{} ticks)
 
 msgid "{}（本轨共 {} 处包含式重叠）"
 msgstr "{} ({} chevauchements contenus sur cette piste)"
+
+msgid "模板扫描线程崩溃（已隔离，界面未改）：`{}`"
+msgstr "Le thread d'analyse des modèles a planté (isolé, interface inchangée) : `{}`"
+
+msgid "工厂模板清单 `{}` 不可读: {}；模板名回退中文原文"
+msgstr "Manifeste des modèles d'usine `{}` illisible : {} ; les noms des modèles reviennent au chinois d'origine"
+
+msgid "工厂模板清单 `{}` 解析失败: {}；模板名回退中文原文"
+msgstr "Échec d'analyse du manifeste des modèles d'usine `{}` : {} ; les noms des modèles reviennent au chinois d'origine"
+
+msgid "工厂模板清单条目 `{}` 缺 relative_path 字符串，已跳过"
+msgstr "L'entrée `{}` du manifeste des modèles d'usine n'a pas de chaîne relative_path ; ignorée"
+
+msgid "工厂模板清单条目 `{}` 的 relative_path `{}` 不在工厂模板根下，已跳过"
+msgstr "L'entrée `{}` du manifeste des modèles d'usine a relative_path `{}` hors de la racine des modèles d'usine ; ignorée"
+
+msgid "工厂模板清单条目 `{}` 指向不存在的文件 `{}`，已跳过"
+msgstr "L'entrée `{}` du manifeste des modèles d'usine pointe vers un fichier inexistant `{}` ; ignorée"
+
+msgid "工厂模板清单条目 `{}` 指向不存在的模板文件 `{}`，已跳过"
+msgstr "L'entrée `{}` du manifeste des modèles d'usine pointe vers un fichier de modèle inexistant `{}` ; ignorée"
+
+msgid "工厂模板 `{}` 的 name_i18n[{}] 不是字符串，已忽略"
+msgstr "Le modèle d'usine `{}` name_i18n[{}] n'est pas une chaîne ; ignoré"
+
+msgid "工厂模板 `{}`（`{}`）没有 name_i18n 条目，九语显示中文原文名"
+msgstr "Le modèle d'usine `{}` (`{}`) n'a aucune entrée name_i18n ; les neuf interfaces affichent l'original chinois"
+
+msgid "工厂模板 `{}`（`{}`）缺 {} 条 name_i18n 译文：{}；缺语言的界面回退中文原文名"
+msgstr "Le modèle d'usine `{}` (`{}`) a {} traduction(s) name_i18n manquante(s) : {} ; les langues sans traduction reviennent à l'original chinois"
+
+msgid "工厂模板根 `{}` 不存在，工厂模板不可用（安装不完整）"
+msgstr "La racine des modèles d'usine `{}` n'existe pas ; modèles d'usine indisponibles (installation incomplète)"
+
+msgid "还没有自定义模板（用户模板根 `{}` 不存在）"
+msgstr "Aucun modèle personnalisé pour l'instant (la racine des modèles utilisateur `{}` n'existe pas)"
+
+msgid "无法读取模板目录 `{}`: {}"
+msgstr "Impossible de lire le répertoire des modèles `{}` : {}"
+
+msgid "读取模板目录 `{}` 的条目失败: {}"
+msgstr "Échec de lecture d'une entrée du répertoire des modèles `{}` : {}"
+
+msgid "无法检查模板路径 `{}`: {}"
+msgstr "Impossible d'inspecter le chemin de modèle `{}` : {}"
+
+msgid "模板目录名不是 UTF-8，已跳过: `{}`"
+msgstr "Le nom du répertoire de modèles n'est pas en UTF-8 ; ignoré : `{}`"
+
+msgid "无法检查模板文件 `{}`: {}"
+msgstr "Impossible d'inspecter le fichier de modèle `{}` : {}"
+
+msgid "模板文件名不是 UTF-8，已跳过: `{}`"
+msgstr "Le nom du fichier de modèle n'est pas en UTF-8 ; ignoré : `{}`"
+
+msgid "工厂模板 `{}` 未在 manifest 登记 name_i18n，九语显示中文原文名"
+msgstr "Le modèle d'usine `{}` n'est pas enregistré dans name_i18n du manifeste ; les neuf interfaces affichent l'original chinois"
+
+msgid "{}不合法：{}"
+msgstr "{} n'est pas valide : {}"
+
+msgid "同名模板已存在：`{}`"
+msgstr "Un modèle portant ce nom existe déjà : `{}`"
+
+msgid "路径 `{}` 没有可访问的已存在祖先目录，拒绝使用"
+msgstr "Le chemin `{}` n'a aucun répertoire parent existant accessible ; utilisation refusée"
+
+msgid "{}的实际物理目标 `{}` 不在边界 `{}` 之下（路径中可能有 junction/符号链接指向根外），拒绝操作"
+msgstr "{} : la cible physique réelle `{}` n'est pas sous la limite `{}` (le chemin peut contenir une jonction ou un lien symbolique pointant hors de la racine) ; opération refusée"
+
+msgid "{}的实际物理目标 `{}` 位于只读工厂模板根 `{}` 之内（路径中可能有 junction/符号链接），拒绝写入"
+msgstr "{} : la cible physique réelle `{}` se trouve dans la racine en lecture seule des modèles d'usine `{}` (le chemin peut contenir une jonction ou un lien symbolique) ; écriture refusée"
+
+msgid "用户模板根必须是绝对路径，实际 `{}`；拒绝退化为当前工作目录"
+msgstr "La racine des modèles utilisateur doit être un chemin absolu, actuel `{}` ; refus de se replier sur le répertoire de travail courant"
+
+msgid "用户模板根必须位于用户主目录 `{}` 下，实际 `{}`"
+msgstr "La racine des modèles utilisateur doit se trouver sous le répertoire personnel de l'utilisateur `{}`, actuel `{}`"
+
+msgid "用户模板根"
+msgstr "Racine des modèles utilisateur"
+
+msgid "模板 `{}` 来自工厂根，工厂模板只读，不能删除或改名"
+msgstr "Le modèle `{}` provient de la racine d'usine ; les modèles d'usine sont en lecture seule et ne peuvent être supprimés ni renommés"
+
+msgid "用户模板"
+msgstr "Modèle utilisateur"
+
+msgid "用户模板 `{}` 不是 `.yeban` 文件，拒绝改动"
+msgstr "Le modèle utilisateur `{}` n'est pas un fichier `.yeban` ; modification refusée"
+
+msgid "目标模板 `{}` 已存在，改名不会覆盖；请换一个名字"
+msgstr "Le modèle cible `{}` existe déjà ; le renommage n'écrasera pas ; choisissez un autre nom"
+
+msgid "内嵌预制条目 `{}` 里的标识是 `{}`，与条目名不符"
+msgstr "L'entrée de préréglage intégrée `{}` contient l'identifiant `{}`, qui ne correspond pas au nom de l'entrée"
+
+msgid "用户预制 `{}` 超过读取上限 {} 字节"
+msgstr "Le préréglage utilisateur `{}` dépasse la limite de lecture de {} octets"
+
+msgid "缺用户预制 `{}`（用户库里没有 {}），拒绝写出悬空引用"
+msgstr "Préréglage utilisateur `{}` manquant (absent de la bibliothèque utilisateur : {}) ; refus d'écrire une référence pendante"
+
+msgid "内嵌预制 `{}` 超过 64 KiB 上限（{} 字节）"
+msgstr "Le préréglage intégré `{}` dépasse la limite de 64 Kio ({} octets)"
+
+msgid "模板保存目标"
+msgstr "Cible d'enregistrement du modèle"
+
+msgid "创建模板分类目录 `{}` 失败: {}"
+msgstr "Échec de création du répertoire de catégorie de modèle `{}` : {}"
+
+msgid "<无 id>"
+msgstr "<sans id>"

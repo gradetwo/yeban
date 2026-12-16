@@ -6716,3 +6716,117 @@ msgstr "Sem crossfade: na faixa “{}”, “{}” ({}..{} ticks) está inteiram
 
 msgid "{}（本轨共 {} 处包含式重叠）"
 msgstr "{} ({} sobreposições contidas nesta faixa)"
+
+msgid "模板扫描线程崩溃（已隔离，界面未改）：`{}`"
+msgstr "A thread de análise de modelos travou (isolada, interface inalterada): `{}`"
+
+msgid "工厂模板清单 `{}` 不可读: {}；模板名回退中文原文"
+msgstr "Manifesto de modelos de fábrica `{}` ilegível: {}; os nomes dos modelos voltam ao chinês original"
+
+msgid "工厂模板清单 `{}` 解析失败: {}；模板名回退中文原文"
+msgstr "Falha ao analisar o manifesto de modelos de fábrica `{}`: {}; os nomes dos modelos voltam ao chinês original"
+
+msgid "工厂模板清单条目 `{}` 缺 relative_path 字符串，已跳过"
+msgstr "A entrada `{}` do manifesto de modelos de fábrica não tem a string relative_path; ignorada"
+
+msgid "工厂模板清单条目 `{}` 的 relative_path `{}` 不在工厂模板根下，已跳过"
+msgstr "A entrada `{}` do manifesto de modelos de fábrica tem relative_path `{}` fora da raiz de modelos de fábrica; ignorada"
+
+msgid "工厂模板清单条目 `{}` 指向不存在的文件 `{}`，已跳过"
+msgstr "A entrada `{}` do manifesto de modelos de fábrica aponta para um arquivo inexistente `{}`; ignorada"
+
+msgid "工厂模板清单条目 `{}` 指向不存在的模板文件 `{}`，已跳过"
+msgstr "A entrada `{}` do manifesto de modelos de fábrica aponta para um arquivo de modelo inexistente `{}`; ignorada"
+
+msgid "工厂模板 `{}` 的 name_i18n[{}] 不是字符串，已忽略"
+msgstr "O modelo de fábrica `{}` name_i18n[{}] não é uma string; ignorado"
+
+msgid "工厂模板 `{}`（`{}`）没有 name_i18n 条目，九语显示中文原文名"
+msgstr "O modelo de fábrica `{}` (`{}`) não tem entradas name_i18n; as nove interfaces mostram o original em chinês"
+
+msgid "工厂模板 `{}`（`{}`）缺 {} 条 name_i18n 译文：{}；缺语言的界面回退中文原文名"
+msgstr "O modelo de fábrica `{}` (`{}`) não tem {} tradução(ões) name_i18n: {}; idiomas sem tradução voltam ao original em chinês"
+
+msgid "工厂模板根 `{}` 不存在，工厂模板不可用（安装不完整）"
+msgstr "A raiz de modelos de fábrica `{}` não existe; modelos de fábrica indisponíveis (instalação incompleta)"
+
+msgid "还没有自定义模板（用户模板根 `{}` 不存在）"
+msgstr "Ainda não há modelos personalizados (a raiz de modelos do usuário `{}` não existe)"
+
+msgid "无法读取模板目录 `{}`: {}"
+msgstr "Não foi possível ler o diretório de modelos `{}`: {}"
+
+msgid "读取模板目录 `{}` 的条目失败: {}"
+msgstr "Falha ao ler uma entrada do diretório de modelos `{}`: {}"
+
+msgid "无法检查模板路径 `{}`: {}"
+msgstr "Não foi possível verificar o caminho do modelo `{}`: {}"
+
+msgid "模板目录名不是 UTF-8，已跳过: `{}`"
+msgstr "O nome do diretório de modelos não é UTF-8; ignorado: `{}`"
+
+msgid "无法检查模板文件 `{}`: {}"
+msgstr "Não foi possível verificar o arquivo de modelo `{}`: {}"
+
+msgid "模板文件名不是 UTF-8，已跳过: `{}`"
+msgstr "O nome do arquivo de modelo não é UTF-8; ignorado: `{}`"
+
+msgid "工厂模板 `{}` 未在 manifest 登记 name_i18n，九语显示中文原文名"
+msgstr "O modelo de fábrica `{}` não está registrado no name_i18n do manifesto; as nove interfaces mostram o original em chinês"
+
+msgid "{}不合法：{}"
+msgstr "{} é inválido: {}"
+
+msgid "同名模板已存在：`{}`"
+msgstr "Já existe um modelo com este nome: `{}`"
+
+msgid "路径 `{}` 没有可访问的已存在祖先目录，拒绝使用"
+msgstr "O caminho `{}` não tem um diretório ancestral existente acessível; uso recusado"
+
+msgid "{}的实际物理目标 `{}` 不在边界 `{}` 之下（路径中可能有 junction/符号链接指向根外），拒绝操作"
+msgstr "{}: o destino físico real `{}` não está sob o limite `{}` (o caminho pode conter uma junção/symlink apontando para fora da raiz); operação recusada"
+
+msgid "{}的实际物理目标 `{}` 位于只读工厂模板根 `{}` 之内（路径中可能有 junction/符号链接），拒绝写入"
+msgstr "{}: o destino físico real `{}` está dentro da raiz de modelos de fábrica somente leitura `{}` (o caminho pode conter uma junção/symlink); gravação recusada"
+
+msgid "用户模板根必须是绝对路径，实际 `{}`；拒绝退化为当前工作目录"
+msgstr "A raiz de modelos do usuário deve ser um caminho absoluto, atual `{}`; recusa em cair no diretório de trabalho atual"
+
+msgid "用户模板根必须位于用户主目录 `{}` 下，实际 `{}`"
+msgstr "A raiz de modelos do usuário deve estar sob o diretório home do usuário `{}`, atual `{}`"
+
+msgid "用户模板根"
+msgstr "Raiz de modelos do usuário"
+
+msgid "模板 `{}` 来自工厂根，工厂模板只读，不能删除或改名"
+msgstr "O modelo `{}` vem da raiz de fábrica; modelos de fábrica são somente leitura e não podem ser excluídos nem renomeados"
+
+msgid "用户模板"
+msgstr "Modelo do usuário"
+
+msgid "用户模板 `{}` 不是 `.yeban` 文件，拒绝改动"
+msgstr "O modelo do usuário `{}` não é um arquivo `.yeban`; alteração recusada"
+
+msgid "目标模板 `{}` 已存在，改名不会覆盖；请换一个名字"
+msgstr "O modelo de destino `{}` já existe; a renomeação não sobrescreverá; escolha outro nome"
+
+msgid "内嵌预制条目 `{}` 里的标识是 `{}`，与条目名不符"
+msgstr "A entrada de predefinição incorporada `{}` contém o identificador `{}`, que não corresponde ao nome da entrada"
+
+msgid "用户预制 `{}` 超过读取上限 {} 字节"
+msgstr "A predefinição do usuário `{}` excede o limite de leitura de {} bytes"
+
+msgid "缺用户预制 `{}`（用户库里没有 {}），拒绝写出悬空引用"
+msgstr "Predefinição do usuário `{}` ausente (não há na biblioteca do usuário: {}); recusa em gravar uma referência pendente"
+
+msgid "内嵌预制 `{}` 超过 64 KiB 上限（{} 字节）"
+msgstr "A predefinição incorporada `{}` excede o limite de 64 KiB ({} bytes)"
+
+msgid "模板保存目标"
+msgstr "Destino de salvamento do modelo"
+
+msgid "创建模板分类目录 `{}` 失败: {}"
+msgstr "Falha ao criar o diretório de categoria de modelo `{}`: {}"
+
+msgid "<无 id>"
+msgstr "<sem id>"

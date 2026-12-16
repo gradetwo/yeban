@@ -1,4 +1,4 @@
-# 四方对齐矩阵（系统 / GUI / MCP / TUI，122 行）
+# 四方对齐矩阵（系统 / GUI / MCP / TUI，123 行）
 
 > **一句话定位**：这份文件回答**唯一**一个问题 ——
 > **"某个功能在系统侧实现了没有、在 GUI 侧暴露了没有、在 MCP 侧暴露了没有、在 TUI 侧暴露了没有，四者错位在哪、为什么、谁来补、什么时候补"**。
@@ -32,7 +32,7 @@
 
 - 四方齐全：31 行
 - 系统+GUI+MCP（TUI无）：50 行
-- 系统+GUI+TUI（MCP无）：7 行
+- 系统+GUI+TUI（MCP无）：8 行
 - 系统+MCP+TUI（GUI无）：3 行
 - 系统+GUI（MCP、TUI无）：6 行
 - 系统+MCP（GUI、TUI无）：10 行
@@ -40,7 +40,7 @@
 - 仅系统：12 行
 - 仅计划（系统也未实现）：2 行
 - 前端独有（系统没有）：1 行
-- **合计：122 行**
+- **合计：123 行**
 
 > ⚠ 只改表格不改这一节 ⇒ `check_feature_alignment.py` 立刻变红（第 4 条判据）。数字要么能被命令复核，要么别写。
 
@@ -89,6 +89,7 @@
 | 工程元数据 description / tags | 已实现｜`ProjectMetadata`（`crates/yeban-model/src/project.rs:286`）+ `Op::SetDescription` / `SetTags`（`crates/yeban-model/src/ops.rs:616`） | 有｜「文件 → 工程信息...」对话框编辑作者 / 描述 / 标签（`crates/yeban-app/src/host/exports_library.rs:6024`），可撤销、随保存写入 | 部分｜description / tags 只读：`yeban_query_project` 的 `fields` 可选 `metadata`（`crates/yeban-mcp/src/domain/view.rs` 的 `SELECTORS`），无写 description / tags 的工具；作者 / 标题可写：`setAuthor` / `setTitle` 操作（`crates/yeban-mcp/src/op_schema.rs` 的 op 模式登记，符号锚点） | 无｜无元数据面 | 原因：MCP 对 description / tags 只读无写工具（作者 / 标题可写，见 MCP 列）、TUI 无元数据面；计划：—；状态：PENDING ⚠ 登记（T-FIX-2019933）：`modified_at_unix_ms` 唯一写入口 `YebanProjectV1::record_modification_time`（`crates/yeban-model/src/project.rs`），新建与 created 同值、每次保存落盘刷新、只读打开 / 导出 / 渲染不刷新、时钟异常响亮告警不写 0；metadata 未知键经 `ProjectMetadata::unknown_fields` flatten 保留回写（兼容面要求保留，故不 deny），不静默丢弃；`render_lrc`（`crates/yeban-model/src/lyrics.rs`）的 `[length:]` 分支函数级可写、入口级不可达（导出入口恒传 None） |
 
 | 工程另存为与落点切换（无 save-a-copy） | 已实现｜另存后会话落点切换到新文件、后续保存写新文件，四面同口径；真副本只有 CLI 批处理 `--save-as`（不切换会话）；另存为模板不切换工程落点 | 有｜「文件 → 另存为（Cmd/Ctrl+Shift+S）」`on_save_project_as`（`crates/yeban-app/src/host/project_io.rs`，录音中 `refuse_save_while_recording` 拒绝；落点变且未显式重命名时标题同步新文件 stem） | 有｜`yeban_save_project` 的 `path` 实参（`crates/yeban-mcp/src/domain/mod.rs` 的 `plan_save`：目标已存在 CONFLICT 绝不覆盖，另存后 `active.path` 切换） | 有｜`:w <path>` → `App::save_to`（`crates/yeban-tui/src/app.rs`，写后 `project_path` 切换；录音中 `guard_recording` 拒绝） | 原因：—；计划：—；状态：PENDING（审计 R1804-3 残留补登记，T-FIX-2019919） |
+| 工程模板体系（工厂模板 / 我的模板 / 启动分类 / 扫描预检 / 快照自包含） | 已实现｜`crates/yeban-app/src/templates.rs`（`TemplateRoots`、`list_templates_in`、`template_snapshot`、`save_template_archive`、`rename_user_template`、`delete_user_template`、`validate_template_segment`）+ `crates/yeban-app/src/startup_chooser.rs`（`template_rows_matching_with_diagnostics`）+ `assets/templates/manifest.json`（7 份工厂模板、九语 `name_i18n`，只读）；扫描按 `<曲风>/<子曲风>/<名>.yeban` 三段并做容器预检，坏条目保留无效行及 `invalid_reason`、scan 崩溃隔离成诊断；另存快照清空 undo、剥离未合并提案、按引用剪枝资产并内嵌 `user:` 预制副本；同名已存在先拒、覆盖走显式二次确认（`SaveTemplateError::Exists`） | 有｜`crates/yeban-app/ui/dialogs/template_chooser.slint`（`template-chooser-dialog` / `template-row-*`）、`ui/dialogs/save_as_template.slint`（`save-as-template-dialog` / `template-save-button`）、`ui/dialogs/startup_chooser.slint`（启动选择器「工程模板 / 我的模板」分类）、`ui/app.slint` 菜单「从模板新建...」「另存为模板...」；宿主接线在 `crates/yeban-app/src/host/project_io.rs`（`wire_project_templates` / `on_new_from_template` / `on_template_selected` / `on_save_as_template` / `on_confirm_template_overwrite` / 模板管理改名删除） | 无｜无模板枚举、新建或另存的 MCP 工具（`crates/yeban-mcp/src` 无模板工具面） | 有｜`crates/yeban-tui/src/app.rs`（`template_list_lines` / `open_template` / `save_as_template` / `resolve_template_path` 与 `:template` / `:new [模板]` / `:save-as-template[!]` 分发）；`crates/yeban-tui/README.md` 已登记 | 原因：模板选择与另存为仅 GUI/TUI 暴露，MCP 工具集不含模板面；计划：—；状态：PENDING（T-FIX-20052 补登记） |
 
 ## 4. 分组 B —— 操作与撤销
 

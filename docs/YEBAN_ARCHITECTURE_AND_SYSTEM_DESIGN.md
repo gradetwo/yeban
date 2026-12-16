@@ -644,6 +644,12 @@ pub struct MidiNote {
   - MCP 另存目标已存在时以 CONFLICT 响亮拒绝、绝不覆盖；GUI 录音中保存与另存为均拒绝（`refuse_save_while_recording`），TUI 同口径（`guard_recording`）；未显式重命名过的工程另存到新落点时标题同步为新文件 stem，显式标题不覆盖。
   - 另存为模板只写用户模板库，不切换当前工程的保存落点。
 
+- **[ARCH-TPL-001] 工程模板体系（工厂模板 / 我的模板 / 启动分类 / 扫描预检 / 快照自包含）**：
+  - 工厂模板随应用分发：`assets/templates/manifest.json` 登记 7 份 `.yeban` 工厂模板及九语 `name_i18n`，根目录只读；用户模板写入平台用户模板库（「我的模板」），根目录经 `validate_user_template_root` / `ensure_user_template_root` 校验（必须绝对路径、位于用户主目录下且物理落点不落入只读工厂根）。改名与删除仅允许用户模板（`resolve_user_template_path` / `rename_user_template` / `delete_user_template`），工厂模板只读拒绝。
+  - 扫描与预检：`crates/yeban-app/src/templates.rs` 的 `list_templates_in` 只遍历 `<曲风>/<子曲风>/<名>.yeban` 三级，符号链接、错误扩展名与非 UTF-8 名称不进列表，非法条目以诊断行上报；`inspect_template_container` 对每个模板做容器预检，失败条目保留在列表并标 `enabled=false` 与 `invalid_reason`；扫描在独立线程执行，`spawn_template_scan_with` 将线程崩溃隔离为一条诊断，`build_chooser_rows_matching` 生成选择器行。
+  - 启动分类与选择器：启动选择器按「工程模板 / 我的模板」分类列出模板（`startup_chooser.rs` 的 `gather` / `template_rows_matching_with_diagnostics`，UI 在 `ui/dialogs/startup_chooser.slint`）；文件菜单入口打开 `ui/dialogs/template_chooser.slint`，另存对话框为 `ui/dialogs/save_as_template.slint`；宿主接线集中在 `crates/yeban-app/src/host/project_io.rs` 的 `wire_project_templates`（`on_new_from_template` / `on_template_selected` / `on_save_as_template` / `on_confirm_template_overwrite` / `on_template_manage_delete` / `on_template_manage_rename`）。TUI 对应命令为 `:template` / `:new [模板]` / `:save-as-template[!]`（`crates/yeban-tui/src/app.rs` 的 `template_list_lines` / `open_template` / `save_as_template`）。
+  - 快照自包含与另存覆盖：`template_snapshot` 清空撤销历史、剥离未合并提案、只保留当前工程引用的资产条目，并将被引用的 `user:` 预制以自包含副本内嵌进模板（缺失/损坏/超限拒绝写出）；`save_template_archive` 在目标已存在且 `overwrite=false` 时先返回 `SaveTemplateError::Exists` 不写盘，覆盖必须由调用方显式传入 `overwrite=true` 并经界面二次确认；另存为模板只写用户模板库，不切换当前工程保存落点（与 `ARCH-SEC-005` 一致）。
+
 ### 5.4 实验性 Ableton Live Set (`.als`) 导出 (`experimental-als-export`)
 
 - **[ARCH-FMT-002] 实验性 DAW 互操作导出**：

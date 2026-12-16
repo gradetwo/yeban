@@ -6717,3 +6717,117 @@ msgstr "No crossfade: on track “{}”, “{}” ({}..{} ticks) lies entirely i
 
 msgid "{}（本轨共 {} 处包含式重叠）"
 msgstr "{} ({} contained overlaps on this track)"
+
+msgid "模板扫描线程崩溃（已隔离，界面未改）：`{}`"
+msgstr "Template scan thread crashed (isolated, UI unchanged): `{}`"
+
+msgid "工厂模板清单 `{}` 不可读: {}；模板名回退中文原文"
+msgstr "Factory template manifest `{}` unreadable: {}; template names fall back to Chinese originals"
+
+msgid "工厂模板清单 `{}` 解析失败: {}；模板名回退中文原文"
+msgstr "Factory template manifest `{}` parse failed: {}; template names fall back to Chinese originals"
+
+msgid "工厂模板清单条目 `{}` 缺 relative_path 字符串，已跳过"
+msgstr "Factory template manifest entry `{}` lacks a relative_path string; skipped"
+
+msgid "工厂模板清单条目 `{}` 的 relative_path `{}` 不在工厂模板根下，已跳过"
+msgstr "Factory template manifest entry `{}` has relative_path `{}` outside the factory template root; skipped"
+
+msgid "工厂模板清单条目 `{}` 指向不存在的文件 `{}`，已跳过"
+msgstr "Factory template manifest entry `{}` points to a nonexistent file `{}`; skipped"
+
+msgid "工厂模板清单条目 `{}` 指向不存在的模板文件 `{}`，已跳过"
+msgstr "Factory template manifest entry `{}` points to a nonexistent template file `{}`; skipped"
+
+msgid "工厂模板 `{}` 的 name_i18n[{}] 不是字符串，已忽略"
+msgstr "Factory template `{}` name_i18n[{}] is not a string; ignored"
+
+msgid "工厂模板 `{}`（`{}`）没有 name_i18n 条目，九语显示中文原文名"
+msgstr "Factory template `{}` (`{}`) has no name_i18n entries; the nine UIs show the Chinese original"
+
+msgid "工厂模板 `{}`（`{}`）缺 {} 条 name_i18n 译文：{}；缺语言的界面回退中文原文名"
+msgstr "Factory template `{}` (`{}`) is missing {} name_i18n translation(s): {}; languages without them fall back to the Chinese original"
+
+msgid "工厂模板根 `{}` 不存在，工厂模板不可用（安装不完整）"
+msgstr "Factory template root `{}` does not exist; factory templates unavailable (incomplete installation)"
+
+msgid "还没有自定义模板（用户模板根 `{}` 不存在）"
+msgstr "No custom templates yet (user template root `{}` does not exist)"
+
+msgid "无法读取模板目录 `{}`: {}"
+msgstr "Cannot read template directory `{}`: {}"
+
+msgid "读取模板目录 `{}` 的条目失败: {}"
+msgstr "Failed to read an entry in template directory `{}`: {}"
+
+msgid "无法检查模板路径 `{}`: {}"
+msgstr "Cannot inspect template path `{}`: {}"
+
+msgid "模板目录名不是 UTF-8，已跳过: `{}`"
+msgstr "Template directory name is not UTF-8; skipped: `{}`"
+
+msgid "无法检查模板文件 `{}`: {}"
+msgstr "Cannot inspect template file `{}`: {}"
+
+msgid "模板文件名不是 UTF-8，已跳过: `{}`"
+msgstr "Template file name is not UTF-8; skipped: `{}`"
+
+msgid "工厂模板 `{}` 未在 manifest 登记 name_i18n，九语显示中文原文名"
+msgstr "Factory template `{}` is not registered in manifest name_i18n; the nine UIs show the Chinese original"
+
+msgid "{}不合法：{}"
+msgstr "{} is invalid: {}"
+
+msgid "同名模板已存在：`{}`"
+msgstr "A template with this name already exists: `{}`"
+
+msgid "路径 `{}` 没有可访问的已存在祖先目录，拒绝使用"
+msgstr "Path `{}` has no accessible existing ancestor directory; refusing to use it"
+
+msgid "{}的实际物理目标 `{}` 不在边界 `{}` 之下（路径中可能有 junction/符号链接指向根外），拒绝操作"
+msgstr "{}: actual physical target `{}` is not under boundary `{}` (the path may contain a junction/symlink pointing outside the root); operation refused"
+
+msgid "{}的实际物理目标 `{}` 位于只读工厂模板根 `{}` 之内（路径中可能有 junction/符号链接），拒绝写入"
+msgstr "{}: actual physical target `{}` is inside the read-only factory template root `{}` (the path may contain a junction/symlink); write refused"
+
+msgid "用户模板根必须是绝对路径，实际 `{}`；拒绝退化为当前工作目录"
+msgstr "User template root must be an absolute path, got `{}`; refusing to fall back to the current working directory"
+
+msgid "用户模板根必须位于用户主目录 `{}` 下，实际 `{}`"
+msgstr "User template root must be under the user home directory `{}`, got `{}`"
+
+msgid "用户模板根"
+msgstr "User template root"
+
+msgid "模板 `{}` 来自工厂根，工厂模板只读，不能删除或改名"
+msgstr "Template `{}` comes from the factory root; factory templates are read-only and cannot be deleted or renamed"
+
+msgid "用户模板"
+msgstr "User template"
+
+msgid "用户模板 `{}` 不是 `.yeban` 文件，拒绝改动"
+msgstr "User template `{}` is not a `.yeban` file; modification refused"
+
+msgid "目标模板 `{}` 已存在，改名不会覆盖；请换一个名字"
+msgstr "Target template `{}` already exists; rename will not overwrite; choose another name"
+
+msgid "内嵌预制条目 `{}` 里的标识是 `{}`，与条目名不符"
+msgstr "Embedded preset entry `{}` contains ID `{}`, which does not match the entry name"
+
+msgid "用户预制 `{}` 超过读取上限 {} 字节"
+msgstr "User preset `{}` exceeds the read limit of {} bytes"
+
+msgid "缺用户预制 `{}`（用户库里没有 {}），拒绝写出悬空引用"
+msgstr "Missing user preset `{}` (not present in the user library: {}); refusing to write a dangling reference"
+
+msgid "内嵌预制 `{}` 超过 64 KiB 上限（{} 字节）"
+msgstr "Embedded preset `{}` exceeds the 64 KiB limit ({} bytes)"
+
+msgid "模板保存目标"
+msgstr "Template save target"
+
+msgid "创建模板分类目录 `{}` 失败: {}"
+msgstr "Failed to create template category directory `{}`: {}"
+
+msgid "<无 id>"
+msgstr "<no id>"

@@ -6716,3 +6716,117 @@ msgstr "Sin fundido cruzado: en la pista «{}», «{}» ({}..{} ticks) está ent
 
 msgid "{}（本轨共 {} 处包含式重叠）"
 msgstr "{} ({} solapes contenidos en esta pista)"
+
+msgid "模板扫描线程崩溃（已隔离，界面未改）：`{}`"
+msgstr "El hilo de escaneo de plantillas falló (aislado, interfaz sin cambios): `{}`"
+
+msgid "工厂模板清单 `{}` 不可读: {}；模板名回退中文原文"
+msgstr "No se puede leer el manifiesto de plantillas de fábrica `{}`: {}; los nombres vuelven al chino original"
+
+msgid "工厂模板清单 `{}` 解析失败: {}；模板名回退中文原文"
+msgstr "Error al analizar el manifiesto de plantillas de fábrica `{}`: {}; los nombres vuelven al chino original"
+
+msgid "工厂模板清单条目 `{}` 缺 relative_path 字符串，已跳过"
+msgstr "La entrada `{}` del manifiesto de plantillas de fábrica no tiene una cadena relative_path; omitida"
+
+msgid "工厂模板清单条目 `{}` 的 relative_path `{}` 不在工厂模板根下，已跳过"
+msgstr "La entrada `{}` del manifiesto de plantillas de fábrica tiene relative_path `{}` fuera de la raíz de plantillas de fábrica; omitida"
+
+msgid "工厂模板清单条目 `{}` 指向不存在的文件 `{}`，已跳过"
+msgstr "La entrada `{}` del manifiesto de plantillas de fábrica apunta a un archivo inexistente `{}`; omitida"
+
+msgid "工厂模板清单条目 `{}` 指向不存在的模板文件 `{}`，已跳过"
+msgstr "La entrada `{}` del manifiesto de plantillas de fábrica apunta a un archivo de plantilla inexistente `{}`; omitida"
+
+msgid "工厂模板 `{}` 的 name_i18n[{}] 不是字符串，已忽略"
+msgstr "La plantilla de fábrica `{}` name_i18n[{}] no es una cadena; ignorada"
+
+msgid "工厂模板 `{}`（`{}`）没有 name_i18n 条目，九语显示中文原文名"
+msgstr "La plantilla de fábrica `{}` (`{}`) no tiene entradas name_i18n; las nueve interfaces muestran el original en chino"
+
+msgid "工厂模板 `{}`（`{}`）缺 {} 条 name_i18n 译文：{}；缺语言的界面回退中文原文名"
+msgstr "A la plantilla de fábrica `{}` (`{}`) le faltan {} traducción(es) name_i18n: {}; los idiomas sin ellas vuelven al original en chino"
+
+msgid "工厂模板根 `{}` 不存在，工厂模板不可用（安装不完整）"
+msgstr "La raíz de plantillas de fábrica `{}` no existe; plantillas de fábrica no disponibles (instalación incompleta)"
+
+msgid "还没有自定义模板（用户模板根 `{}` 不存在）"
+msgstr "Aún no hay plantillas personalizadas (la raíz de plantillas de usuario `{}` no existe)"
+
+msgid "无法读取模板目录 `{}`: {}"
+msgstr "No se puede leer el directorio de plantillas `{}`: {}"
+
+msgid "读取模板目录 `{}` 的条目失败: {}"
+msgstr "Error al leer una entrada del directorio de plantillas `{}`: {}"
+
+msgid "无法检查模板路径 `{}`: {}"
+msgstr "No se puede comprobar la ruta de plantilla `{}`: {}"
+
+msgid "模板目录名不是 UTF-8，已跳过: `{}`"
+msgstr "El nombre del directorio de plantillas no es UTF-8; omitido: `{}`"
+
+msgid "无法检查模板文件 `{}`: {}"
+msgstr "No se puede comprobar el archivo de plantilla `{}`: {}"
+
+msgid "模板文件名不是 UTF-8，已跳过: `{}`"
+msgstr "El nombre del archivo de plantilla no es UTF-8; omitido: `{}`"
+
+msgid "工厂模板 `{}` 未在 manifest 登记 name_i18n，九语显示中文原文名"
+msgstr "La plantilla de fábrica `{}` no está registrada en name_i18n del manifiesto; las nueve interfaces muestran el original en chino"
+
+msgid "{}不合法：{}"
+msgstr "{} no es válido: {}"
+
+msgid "同名模板已存在：`{}`"
+msgstr "Ya existe una plantilla con este nombre: `{}`"
+
+msgid "路径 `{}` 没有可访问的已存在祖先目录，拒绝使用"
+msgstr "La ruta `{}` no tiene un directorio antecesor existente accesible; se rechaza su uso"
+
+msgid "{}的实际物理目标 `{}` 不在边界 `{}` 之下（路径中可能有 junction/符号链接指向根外），拒绝操作"
+msgstr "{}: el destino físico real `{}` no está dentro del límite `{}` (la ruta puede contener una unión o enlace simbólico que apunta fuera de la raíz); operación rechazada"
+
+msgid "{}的实际物理目标 `{}` 位于只读工厂模板根 `{}` 之内（路径中可能有 junction/符号链接），拒绝写入"
+msgstr "{}: el destino físico real `{}` está dentro de la raíz de plantillas de fábrica de solo lectura `{}` (la ruta puede contener una unión o enlace simbólico); escritura rechazada"
+
+msgid "用户模板根必须是绝对路径，实际 `{}`；拒绝退化为当前工作目录"
+msgstr "La raíz de plantillas de usuario debe ser una ruta absoluta, actual `{}`; se rechaza volver al directorio de trabajo actual"
+
+msgid "用户模板根必须位于用户主目录 `{}` 下，实际 `{}`"
+msgstr "La raíz de plantillas de usuario debe estar bajo el directorio home del usuario `{}`, actual `{}`"
+
+msgid "用户模板根"
+msgstr "Raíz de plantillas de usuario"
+
+msgid "模板 `{}` 来自工厂根，工厂模板只读，不能删除或改名"
+msgstr "La plantilla `{}` proviene de la raíz de fábrica; las plantillas de fábrica son de solo lectura y no se pueden eliminar ni renombrar"
+
+msgid "用户模板"
+msgstr "Plantilla de usuario"
+
+msgid "用户模板 `{}` 不是 `.yeban` 文件，拒绝改动"
+msgstr "La plantilla de usuario `{}` no es un archivo `.yeban`; modificación rechazada"
+
+msgid "目标模板 `{}` 已存在，改名不会覆盖；请换一个名字"
+msgstr "La plantilla de destino `{}` ya existe; el cambio de nombre no sobrescribirá; elija otro nombre"
+
+msgid "内嵌预制条目 `{}` 里的标识是 `{}`，与条目名不符"
+msgstr "La entrada de preajuste integrada `{}` contiene el identificador `{}`, que no coincide con el nombre de la entrada"
+
+msgid "用户预制 `{}` 超过读取上限 {} 字节"
+msgstr "El preajuste de usuario `{}` supera el límite de lectura de {} bytes"
+
+msgid "缺用户预制 `{}`（用户库里没有 {}），拒绝写出悬空引用"
+msgstr "Falta el preajuste de usuario `{}` (no está en la biblioteca del usuario: {}); se rechaza escribir una referencia colgante"
+
+msgid "内嵌预制 `{}` 超过 64 KiB 上限（{} 字节）"
+msgstr "El preajuste integrado `{}` supera el límite de 64 KiB ({} bytes)"
+
+msgid "模板保存目标"
+msgstr "Destino de guardado de la plantilla"
+
+msgid "创建模板分类目录 `{}` 失败: {}"
+msgstr "Error al crear el directorio de categoría de plantilla `{}`: {}"
+
+msgid "<无 id>"
+msgstr "<sin id>"
