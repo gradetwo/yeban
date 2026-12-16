@@ -7210,20 +7210,22 @@ pub fn open_dropped_project(ui: &MainWindow, path: &std::path::Path) -> bool {
         );
         return false;
     };
-    match runtime.open_runtime(ui, path) {
-        Ok(()) => {
-            report_notice(ui, &format!("已打开拖入的工程：{}", path.display()), false);
-            true
-        }
-        Err(error) => {
-            report_notice(
-                ui,
-                &format!("打开拖入的工程失败：{error} · {}", path.display()),
-                true,
-            );
-            false
-        }
+    let started = std::time::Instant::now();
+    let result = runtime.open_runtime(ui, path);
+    match &result {
+        Ok(()) => report_notice(ui, &format!("已打开拖入的工程：{}", path.display()), false),
+        Err(error) => report_notice(
+            ui,
+            &format!("打开拖入的工程失败：{error} · {}", path.display()),
+            true,
+        ),
     }
+    // T-FIX-2020113：拖放打开与菜单/选择器打开共用标准收尾——成功记最近工程、
+    // 关闭启动选择器；失败走响亮回执且不记最近。report_notice 先写友好提示，
+    // finish_open_switch 再落结构化回执与收尾状态（两者互不清除）。
+    let (receipt, ok, ui_swapped) = open_switch_receipt(ui, path, false, result);
+    finish_open_switch(ui, started, &receipt, ok, ui_swapped, None);
+    ok
 }
 
 /// 拖入工程但宿主没装运行时的响亮回执（不静默当作导入或丢弃）。九语同步。
@@ -7412,6 +7414,172 @@ mod drop_import_kind_tests {
                 "回执必须说明原因而不是一句空话（{lang:?}）: {message}"
             );
         }
+    }
+}
+
+/// T-FIX-2020113：拖放 .yeban 打开必须复用标准收尾（成功记最近、关闭启动
+/// 选择器；失败响亮报错且不记最近、不关选择器）。红对照在修复前的直调
+/// `runtime.open_runtime` 上：成功不关选择器且 recent_projects 为空。
+#[cfg(test)]
+mod drop_open_finalization_tests {
+    use super::{
+        CommittedArchiveSwitch, MainWindow, OpenProjectRuntime, PreparedArchiveSwitch,
+        install_drop_open_runtime, open_dropped_project,
+    };
+    use std::path::{Path, PathBuf};
+    use std::rc::Rc;
+    use yeban_model::container::ProjectArchive;
+    use yeban_ui_test_port::render::LivePort;
+    use yeban_ui_test_port::{Permission, Size};
+
+    struct FakeOpenRuntime {
+        result: Result<(), String>,
+    }
+
+    impl OpenProjectRuntime for FakeOpenRuntime {
+        fn open_runtime(&self, _ui: &MainWindow, _path: &Path) -> Result<(), String> {
+            self.result.clone()
+        }
+
+        fn prepare_archive_switch(
+            &self,
+            _ui: &MainWindow,
+            _label: &str,
+            _archive: ProjectArchive,
+            _project_dir: Option<&Path>,
+            _source_path: Option<&Path>,
+        ) -> Result<PreparedArchiveSwitch, String> {
+            Err("unused in drop-open finalization test".into())
+        }
+
+        fn commit_archive_switch(
+            &self,
+            _ui: &MainWindow,
+            _prepared: PreparedArchiveSwitch,
+        ) -> Result<CommittedArchiveSwitch, String> {
+            Err("unused in drop-open finalization test".into())
+        }
+
+        fn finish_archive_switch(
+            &self,
+            _ui: &MainWindow,
+            _committed: CommittedArchiveSwitch,
+        ) -> Result<(), String> {
+            Err("unused in drop-open finalization test".into())
+        }
+    }
+
+    fn make_port() -> LivePort<MainWindow> {
+        let view = crate::bridge::ViewState::demo();
+        let scene = crate::scene::DemoScene::from_view(&view);
+        LivePort::new(Size::new(1600, 1000), Permission::Interactive, None, || {
+            crate::host::build_main_window(&view, &scene)
+        })
+        .expect("Tier-1 platform + main window")
+    }
+
+    fn drop_paths(tag: &str) -> (PathBuf, PathBuf, PathBuf) {
+        let dir =
+            std::env::temp_dir().join(format!("yeban-tfix2020113-{tag}-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("create temp dir");
+        let settings = dir.join("settings.json");
+        let project = dir.join("dragged-demo.yeban");
+        std::fs::write(&project, b"fake yeban archive for drop-open test")
+            .expect("write dragged project");
+        (dir, settings, project)
+    }
+
+    #[test]
+    fn drop_open_records_recent_closes_chooser_and_failure_is_loud_and_not_recorded() {
+        let (dir, settings_path, project) = drop_paths("recent");
+        let failed_project = dir.join("broken-demo.yeban");
+        std::fs::write(&failed_project, b"fake broken yeban archive")
+            .expect("write failing project");
+
+        // SAFETY: this test binary runs this test alone and restores the env var below.
+        unsafe { std::env::set_var(crate::settings::SETTINGS_PATH_ENV, &settings_path) };
+
+        let port = make_port();
+        let ui = port.ui();
+
+        // 成功：必须走 open_switch_receipt + finish_open_switch 的标准收尾。
+        install_drop_open_runtime(Rc::new(FakeOpenRuntime { result: Ok(()) }));
+        ui.set_startup_chooser_open(true);
+        assert!(
+            ui.get_startup_chooser_open(),
+            "precondition: chooser is open"
+        );
+        assert!(
+            open_dropped_project(ui, &project),
+            "drop open should succeed"
+        );
+        assert!(
+            !ui.get_startup_chooser_open(),
+            "成功拖放打开必须关闭启动选择器"
+        );
+        assert!(!ui.get_toast_is_error(), "成功拖放不应留下错误 toast");
+        assert!(
+            ui.get_module_status().contains("outcome=ok"),
+            "成功拖放应留下标准 open-project 回执: {}",
+            ui.get_module_status()
+        );
+        crate::settings::flush_settings_saves();
+        let loaded = crate::settings::load_from(&settings_path);
+        assert_eq!(
+            loaded.recent_projects.len(),
+            1,
+            "成功拖放打开必须记入 recent_projects: {loaded:?}"
+        );
+        assert_eq!(
+            std::fs::canonicalize(&loaded.recent_projects[0].path).ok(),
+            std::fs::canonicalize(&project).ok(),
+            "recent_projects 必须记录拖入的工程路径: {:?}",
+            loaded.recent_projects[0].path
+        );
+
+        // 失败：响亮报错、不记最近、不关闭启动选择器。
+        install_drop_open_runtime(Rc::new(FakeOpenRuntime {
+            result: Err("simulated drop open failure".into()),
+        }));
+        ui.set_startup_chooser_open(true);
+        assert!(
+            !open_dropped_project(ui, &failed_project),
+            "drop open should fail"
+        );
+        assert!(ui.get_startup_chooser_open(), "失败拖放不得关闭启动选择器");
+        assert!(
+            ui.get_show_floating_toast() && ui.get_toast_is_error(),
+            "失败拖放必须响亮显示错误 toast"
+        );
+        assert!(
+            ui.get_toast_message().contains("打开拖入的工程失败"),
+            "错误 toast 应点名打开拖入工程失败: {}",
+            ui.get_toast_message()
+        );
+        assert!(
+            ui.get_module_status().contains("outcome=error"),
+            "失败拖放应留下标准 open-project 错误回执: {}",
+            ui.get_module_status()
+        );
+        crate::settings::flush_settings_saves();
+        let loaded = crate::settings::load_from(&settings_path);
+        assert_eq!(
+            loaded.recent_projects.len(),
+            1,
+            "失败拖放不得新增 recent_projects"
+        );
+        let failed_canonical = std::fs::canonicalize(&failed_project).ok();
+        assert!(
+            loaded
+                .recent_projects
+                .iter()
+                .all(|entry| std::fs::canonicalize(&entry.path).ok() != failed_canonical),
+            "失败路径不得进入 recent_projects"
+        );
+
+        // SAFETY: restore env and remove this test's temp files.
+        unsafe { std::env::remove_var(crate::settings::SETTINGS_PATH_ENV) };
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
 
