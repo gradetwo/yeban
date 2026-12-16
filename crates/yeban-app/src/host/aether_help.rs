@@ -6987,6 +6987,7 @@ pub(super) fn plugin_ui_rows(
             usable: row.usable,
             ara: row.ara,
             disabled: row.disabled,
+            pending: row.pending_rescan,
         })
         .collect()
 }
@@ -7295,14 +7296,7 @@ pub fn wire_plugin_panel(ui: &MainWindow, port: Option<Rc<UndoPort>>) -> PluginL
                     .rows
                     .get_mut(usize::try_from(index).unwrap_or(usize::MAX))
                 {
-                    row.disabled = want_disabled;
-                    row.usable = false;
-                    row.error = None;
-                    if want_disabled && row.class_id.is_empty() {
-                        row.class_name.clear();
-                        row.vendor.clear();
-                        row.kind = "unknown".to_owned();
-                    }
+                    row.apply_toggle(want_disabled);
                 }
                 ui.set_plugin_rows(ModelRc::new(VecModel::from(plugin_ui_rows(
                     &state.rows,

@@ -431,8 +431,8 @@ export component PluginPanelDialog inherits Rectangle {
                                                 }
                                                 UiText {
                                                     width: 42px;
-                                                    text: row.disabled ? @tr("已禁用") : (row.usable ? @tr("可用") : @tr("失败"));
-                                                    color: row.disabled ? Tokens.ink-1 : (row.usable ? Tokens.gold : Tokens.skin-arm);
+                                                    text: row.disabled ? @tr("已禁用") : (row.pending ? @tr("扫描中…") : (row.usable ? @tr("可用") : @tr("失败")));
+                                                    color: (row.disabled || row.pending) ? Tokens.ink-1 : (row.usable ? Tokens.gold : Tokens.skin-arm);
                                                     font-size: 9px;
                                                     font-weight: 700;
                                                     wrap: word-wrap;
@@ -442,7 +442,7 @@ export component PluginPanelDialog inherits Rectangle {
                                             UiMonoText {
                                                 height: 13px;
                                                 text: row.meta + " · " + row.state;
-                                                color: row.disabled ? Tokens.ink-1 : (row.usable ? Tokens.ink-2 : Tokens.skin-arm);
+                                                color: (row.disabled || row.pending) ? Tokens.ink-1 : (row.usable ? Tokens.ink-2 : Tokens.skin-arm);
                                                 font-size: 8.5px;
                                                 overflow: elide;
                                             }

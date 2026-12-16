@@ -148,6 +148,7 @@ fn main() {
             usable: true,
             ara: false,
             disabled: false,
+            pending: false,
         },
         PluginRowData {
             name: SharedString::from("Pro-Q 3"),
@@ -159,6 +160,7 @@ fn main() {
             usable: true,
             ara: false,
             disabled: false,
+            pending: false,
         },
         PluginRowData {
             name: SharedString::from("BrokenAmp"),
@@ -170,6 +172,7 @@ fn main() {
             usable: false,
             ara: false,
             disabled: false,
+            pending: false,
         },
         PluginRowData {
             name: SharedString::from("OldVerb"),
@@ -181,6 +184,7 @@ fn main() {
             usable: false,
             ara: false,
             disabled: true,
+            pending: false,
         },
     ])));
     ui.set_plugin_selected_row(1);
