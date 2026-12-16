@@ -781,12 +781,12 @@ export component MixerConsole inherits Rectangle {
                     root.mixer-pan-reset(track_index);
                 }
                 pointer-event(event) => {
-                    if event.kind == PointerEventKind.down {
+                    if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
                         root.track-select(track_index);
                         root.mixer-pan-grab(track_index, self.mouse-x);
-                    } else if event.kind == PointerEventKind.move {
+                    } else if event.kind == PointerEventKind.move && self.pressed {
                         root.mixer-pan-drag(track_index, self.mouse-x);
-                    } else {
+                    } else if event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel {
                         root.mixer-pan-release(track_index);
                     }
                 }
@@ -966,11 +966,11 @@ export component MixerConsole inherits Rectangle {
                 root.mixer-master-pan-reset();
             }
             pointer-event(event) => {
-                if event.kind == PointerEventKind.down {
+                if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
                     root.mixer-master-pan-grab(self.mouse-x);
-                } else if event.kind == PointerEventKind.move {
+                } else if event.kind == PointerEventKind.move && self.pressed {
                     root.mixer-master-pan-drag(self.mouse-x);
-                } else {
+                } else if event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel {
                     root.mixer-master-pan-release();
                 }
             }

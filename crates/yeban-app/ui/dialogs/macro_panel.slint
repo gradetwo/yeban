@@ -221,11 +221,11 @@ export component MacroPanel inherits Rectangle {
             width: parent.width;
             height: 20px;
             pointer-event(event) => {
-                if (event.kind == PointerEventKind.down) {
+                if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
                     root.macro-grab(macro_index, self.mouse-x / self.width);
-                } else if (event.kind == PointerEventKind.move) {
+                } else if (event.kind == PointerEventKind.move && self.pressed) {
                     root.macro-drag(macro_index, self.mouse-x / self.width);
-                } else {
+                } else if (event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel) {
                     root.macro-release(macro_index);
                 }
             }

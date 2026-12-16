@@ -33,7 +33,7 @@ export component LedMeter inherits Rectangle {
 
     Timer {
         interval: 100ms;
-        running: Tokens.texture-physical;
+        running: Tokens.texture-physical && root.peak > root.level;
         triggered => {
             root.peak = max(root.level, root.peak - 0.01);
         }
@@ -41,10 +41,11 @@ export component LedMeter inherits Rectangle {
 
     Rectangle {
         visible: !Tokens.texture-physical;
+        property <float> clamped-level: max(0.0, min(1.0, root.level));
         x: 1px;
-        y: parent.height - 2px - 100px * root.level;
+        y: parent.height - 1px - (parent.height - 2px) * self.clamped-level;
         width: parent.width - 2px;
-        height: 100px * root.level;
+        height: (parent.height - 2px) * self.clamped-level;
         background: root.stale ? Tokens.ink-2 : root.flat-color;
         border-radius: Tokens.radius-sm;
     }

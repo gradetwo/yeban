@@ -2111,28 +2111,28 @@ export component MainWindow inherits Window {
                         return accept;
                     }
                     if (root.export-wav-open) { export-wav-dialog.request-close(); return accept; }
-                    if (root.humanize-open) { root.humanize-open = false; return accept; }
+                    if (root.humanize-open) { root.close-humanize(); return accept; }
                     if (root.drum-pattern-open) { root.close-drum-pattern(); return accept; }
-                    if (root.drum-gen-open) { root.drum-gen-open = false; return accept; }
-                    if (root.sound-library-open) { root.sound-library-open = false; return accept; }
+                    if (root.drum-gen-open) { root.close-drum-gen(); return accept; }
+                    if (root.sound-library-open) { sound-library-dialog.reset-confirm-state(); root.close-sound-library(); return accept; }
                     if (root.smart-download-open) { root.smart-download-cancel(); return accept; }
-                    if (root.missing-sounds-open) { root.missing-sounds-open = false; return accept; }
-                    if (root.audio-settings-open) { root.audio-settings-open = false; return accept; }
+                    if (root.missing-sounds-open) { root.missing-close(); return accept; }
+                    if (root.audio-settings-open) { root.close-audio-settings(); return accept; }
                     if (root.midi-input-settings-open) { root.close-midi-input-settings(); return accept; }
                     if (root.midi-output-settings-open) { root.close-midi-output-settings(); return accept; }
-                    if (root.otcp-open) { root.otcp-open = false; return accept; }
-                    if (root.phase-align-open) { root.phase-align-open = false; return accept; }
-                    if (root.plugin-panel-open) { root.plugin-panel-open = false; return accept; }
+                    if (root.otcp-open) { root.close-otcp(); return accept; }
+                    if (root.phase-align-open) { root.close-phase-align(); return accept; }
+                    if (root.plugin-panel-open) { root.plugin-close(); return accept; }
                     if (root.musical-pr-open) { root.musical-pr-open = false; return accept; }
                     if (root.startup-details-open) { root.startup-details-open = false; return accept; }
                     if (root.preset-library-open) { root.preset-library-open = false; return accept; }
-                    if (root.undo-tree-open) { root.undo-tree-open = false; return accept; }
-                    if (root.help-manual-open) { root.help-manual-open = false; return accept; }
-                    if (root.help-shortcuts-open) { root.help-shortcuts-open = false; return accept; }
+                    if (root.undo-tree-open) { root.close-undo-tree(); return accept; }
+                    if (root.help-manual-open) { root.help-manual-close(); return accept; }
+                    if (root.help-shortcuts-open) { root.help-shortcuts-close(); return accept; }
                     if (root.about-open) { root.about-open = false; return accept; }
                     if (root.silence-checklist-open) { root.silence-checklist-close(); return accept; }
                     if (root.onboarding-open) { root.onboarding-open = false; return accept; }
-                    if (root.lessons-open) { root.lessons-open = false; return accept; }
+                    if (root.lessons-open) { root.lessons-close(); return accept; }
                     if (root.ai-drawer-open) { root.toggle-ai-drawer(); return accept; }
                     if (root.macro-panel-open) {
                         root.macro-panel-open = false;
@@ -2153,6 +2153,7 @@ export component MainWindow inherits Window {
                     }
                     if (root.template-save-open) {
                         root.template-save-open = false;
+                        root.focus-shortcut-layer();
                         return accept;
                     }
                     if (root.show-cmd-palette) {
@@ -2469,7 +2470,7 @@ export component MainWindow inherits Window {
                     split-a-touch := TouchArea {
                         mouse-cursor: MouseCursor.col-resize;
                         pointer-event(event) => {
-                            if event.kind == PointerEventKind.down {
+                            if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
                                 root.left-panel-start-width = root.left-panel-width;
                             }
                         }
@@ -2512,7 +2513,7 @@ export component MainWindow inherits Window {
                     split-b-touch := TouchArea {
                         mouse-cursor: MouseCursor.col-resize;
                         pointer-event(event) => {
-                            if event.kind == PointerEventKind.down {
+                            if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
                                 root.clip-matrix-start-width = root.clip-matrix-width;
                             }
                         }
@@ -2737,7 +2738,7 @@ export component MainWindow inherits Window {
                     split-d-touch := TouchArea {
                         mouse-cursor: MouseCursor.col-resize;
                         pointer-event(event) => {
-                            if event.kind == PointerEventKind.down {
+                            if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
                                 root.control-room-start-width = root.control-room-width;
                             }
                         }
@@ -2799,7 +2800,7 @@ export component MainWindow inherits Window {
                     height: parent.height;
                     mouse-cursor: MouseCursor.row-resize;
                     pointer-event(event) => {
-                        if event.kind == PointerEventKind.down {
+                        if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
                             root.dock-split-start-height = root.lower-dock-height;
                         }
                     }

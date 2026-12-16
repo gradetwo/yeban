@@ -5312,6 +5312,12 @@ pub(super) struct AudioPanelState {
     pub(super) panel_notice: String,
     /// ⭐ T-FIX-2005424：当前输出设备支持的标准采样率
     pub(super) sample_rates: Vec<u32>,
+    /// 已选择的缓冲档位（与异步设置写入同步，避免刚写盘又同步读回旧值）。
+    pub(super) buffer_size: Option<u32>,
+    /// 已选择的采样率覆盖（同上）。
+    pub(super) sample_rate: Option<u32>,
+    /// 已选择的并行工作线程数（同上）。
+    pub(super) parallel_workers: Option<u32>,
     /// 正在播的测试音句柄 + 起播时刻（定时器到点丢弃句柄收尾）。
     pub(super) test_tone: Option<(yeban_engine::device::TestToneHandle, std::time::Instant)>,
     /// 面板打开期间的临时输入源（喂输入电平表；关面板即拆）。
@@ -5593,8 +5599,9 @@ pub(super) fn apply_audio_panel_fast(
 ) {
     let effective_buffer = {
         let project_frames = port.with_project(|project| project.audio_config.block_size.frames());
+        let saved_buffer_size = state.borrow().buffer_size;
         crate::settings::resolve_audio_buffer_frames(
-            crate::settings::load().audio_buffer_size,
+            saved_buffer_size,
             project_frames.unwrap_or(yeban_engine::device::EngineConfig::default().block_frames),
         )
     };
@@ -5704,10 +5711,10 @@ pub(super) fn apply_audio_panel_devices(
             &supported,
             effective_project_rate,
         )));
-        ui.set_audio_sample_rate_index(audio_sample_rate_index(
-            crate::settings::load().audio_sample_rate,
-            &supported,
-        ) as i32);
+        let saved_sample_rate = state.borrow().sample_rate;
+        ui.set_audio_sample_rate_index(
+            audio_sample_rate_index(saved_sample_rate, &supported) as i32
+        );
     } else {
         ui.set_audio_sample_rate_labels(strings(&[]));
         ui.set_audio_sample_rate_index(0);
@@ -6756,6 +6763,9 @@ pub fn wire_audio_settings(
         input_key: stored.audio_input_device.clone(),
         panel_notice: String::new(),
         sample_rates: Vec::new(),
+        buffer_size: stored.audio_buffer_size,
+        sample_rate: stored.audio_sample_rate,
+        parallel_workers: stored.audio_parallel_workers,
         test_tone: None,
         input_test: None,
         timer: crate::ui_scheduler::UiTimer::default(),
@@ -7035,8 +7045,12 @@ pub fn wire_audio_settings(
         let state = Rc::clone(&state);
         ui.on_audio_cycle_parallel_workers(move || {
             let ui = upgrade_ui!(weak);
-            let current = crate::settings::load().audio_parallel_workers;
-            let next = next_parallel_workers_option(current);
+            let next = {
+                let mut state_mut = state.borrow_mut();
+                let next = next_parallel_workers_option(state_mut.parallel_workers);
+                state_mut.parallel_workers = next;
+                next
+            };
             crate::settings::save_audio_parallel_workers_async(next);
             report_pending_settings_warnings(&ui);
             ui.set_audio_parallel_workers_text(format_parallel_workers_label(next).into());
@@ -7323,7 +7337,12 @@ pub fn wire_audio_settings(
             let port = Rc::clone(&port);
             let audio_open_driver = audio_open_driver.clone();
             Rc::new(move |ui: &MainWindow, frames: u32| {
-                let previous = crate::settings::load().audio_buffer_size;
+                let (previous, current_rate) = {
+                    let mut state_mut = state.borrow_mut();
+                    let prev = state_mut.buffer_size;
+                    state_mut.buffer_size = Some(frames);
+                    (prev, state_mut.sample_rate)
+                };
                 crate::settings::save_audio_buffer_size_async(Some(frames));
                 report_pending_settings_warnings(ui);
                 if let Some(index) = crate::settings::AUDIO_BUFFER_SIZE_OPTIONS
@@ -7334,17 +7353,21 @@ pub fn wire_audio_settings(
                 }
                 ui.set_buffer_samples(frames as i32);
                 match port.with_project(|project| {
-                    (
-                        apply_stored_sample_rate(yeban_engine::device::EngineConfig::from_project(
-                            project,
-                        )),
-                        project.audio_config.block_size.frames(),
-                    )
+                    let mut cfg = yeban_engine::device::EngineConfig::from_project(project);
+                    if let Some(rate) = current_rate
+                        && yeban_model::SampleRate::ALL
+                            .iter()
+                            .any(|known| known.hz() == rate)
+                    {
+                        cfg.device_sample_rate = Some(rate);
+                    }
+                    (cfg, project.audio_config.block_size.frames())
                 }) {
                     Some((mut config, project_block_frames)) => {
                         config.block_frames = frames;
                         let production_ok = Rc::clone(&production);
                         let state_ok = Rc::clone(&state);
+                        let state_err = Rc::clone(&state);
                         spawn_async_audio_device_open(
                             ui,
                             weak.clone(),
@@ -7370,6 +7393,7 @@ pub fn wire_audio_settings(
                                 );
                             },
                             move |ui, error| {
+                                state_err.borrow_mut().buffer_size = previous;
                                 crate::settings::save_audio_buffer_size_async(previous);
                                 report_pending_settings_warnings(ui);
                                 let fallback = crate::settings::resolve_audio_buffer_frames(
@@ -7448,17 +7472,27 @@ pub fn wire_audio_settings(
                 };
                 Some(rate)
             };
-            let previous = crate::settings::load().audio_sample_rate;
+            let (previous, current_buf) = {
+                let mut state_mut = state.borrow_mut();
+                let prev = state_mut.sample_rate;
+                state_mut.sample_rate = rate;
+                (prev, state_mut.buffer_size)
+            };
             crate::settings::save_audio_sample_rate_async(rate);
             report_pending_settings_warnings(&ui);
             ui.set_audio_sample_rate_index(index);
             match port.with_project(|project| {
-                (
-                    apply_stored_sample_rate(apply_stored_buffer_size(
-                        yeban_engine::device::EngineConfig::from_project(project),
-                    )),
-                    project.audio_config.sample_rate.hz(),
-                )
+                let mut cfg = yeban_engine::device::EngineConfig::from_project(project);
+                cfg.block_frames =
+                    crate::settings::resolve_audio_buffer_frames(current_buf, cfg.block_frames);
+                if let Some(target_rate) = rate
+                    && yeban_model::SampleRate::ALL
+                        .iter()
+                        .any(|known| known.hz() == target_rate)
+                {
+                    cfg.device_sample_rate = Some(target_rate);
+                }
+                (cfg, project.audio_config.sample_rate.hz())
             }) {
                 Some((config, project_rate_hz)) => {
                     let production_ok = Rc::clone(&production);
@@ -7484,6 +7518,7 @@ pub fn wire_audio_settings(
                             );
                         },
                         move |ui, error| {
+                            state_err.borrow_mut().sample_rate = previous;
                             crate::settings::save_audio_sample_rate_async(previous);
                             report_pending_settings_warnings(ui);
                             ui.set_audio_sample_rate_index(audio_sample_rate_index(

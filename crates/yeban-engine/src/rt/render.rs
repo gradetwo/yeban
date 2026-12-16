@@ -935,25 +935,13 @@ pub(super) fn render_branch(
             });
             if single_unit_to_master {
                 if pair_track {
-                    if let Some(index) = pan_index.filter(|index| share.armed_pan_armed[*index]) {
-                        sum_pair_into_bus_smoothed(
-                            out,
-                            &share.track_scratch[..frames],
-                            &share.track_scratch_r[..frames],
-                            &mut share.armed_pan_l[index],
-                            &mut share.armed_pan_r[index],
-                        );
-                        *share.pan_automation_frames =
-                            share.pan_automation_frames.wrapping_add(frames as u64);
-                    } else {
-                        sum_pair_into_bus(
-                            out,
-                            &share.track_scratch[..frames],
-                            &share.track_scratch_r[..frames],
-                            gain_l,
-                            gain_r,
-                        );
-                    }
+                    sum_pair_into_bus(
+                        out,
+                        &share.track_scratch[..frames],
+                        &share.track_scratch_r[..frames],
+                        gain_l,
+                        gain_r,
+                    );
                 } else {
                     sum_into_bus(out, &share.track_scratch[..frames], gain_l, gain_r);
                 }

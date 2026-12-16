@@ -6061,6 +6061,7 @@ pub(super) fn open_smart_download_if_possible(
         .map_or(&[], |catalog| catalog.packs.as_slice());
     let plan = crate::smart_download::plan(items, packs, builtin_pack_usable);
     let enabled = crate::settings::resolve_smart_download(crate::settings::load().smart_download);
+    ui.set_smart_download_enabled(enabled);
     if !plan.should_prompt(enabled) {
         SMART_PLAN.with(|slot| *slot.borrow_mut() = Vec::new());
         ui.set_smart_download_open(false);

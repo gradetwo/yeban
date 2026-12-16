@@ -381,9 +381,10 @@ export component DeviceRack inherits Rectangle {
             height: parent.height;
             pointer-event(event) => {
                 if (root.eq-available) {
-                    if (event.kind == PointerEventKind.down || event.kind == PointerEventKind.move) {
+                    if ((event.kind == PointerEventKind.down && event.button == PointerEventButton.left)
+                        || (event.kind == PointerEventKind.move && self.pressed)) {
                         root.eq-curve-drag(self.mouse-x / self.width, self.mouse-y / self.height);
-                    } else {
+                    } else if (event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel) {
                         root.eq-curve-release();
                     }
                 }

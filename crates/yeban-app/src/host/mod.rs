@@ -590,14 +590,14 @@ fn parse_velocity_text(text: &str) -> Result<u8, String> {
 
 /// T-FIX-920：把排列 / 钢琴卷帘共用的横向视口回到 tick 0（标尺起点与可见剪辑一起回来）。
 fn reset_horizontal_view_to_start(ui: &MainWindow, undo: Option<&UndoPort>) {
-    let Some(project) = undo.and_then(UndoPort::try_project) else {
-        ui.set_roll_scroll_x(0.0);
-        ui.set_bar_start_index(0);
-        return;
-    };
-    match ViewState::from_project(&project) {
-        Ok(view) => apply_scroll_view(ui, &view, arrangement_viewport_px(ui), 0.0),
-        Err(_) => {
+    let tpp = roll_ticks_per_pixel(ui);
+    let view = undo.and_then(|port| {
+        port.with_project(|project| ViewState::from_project_with_zoom(project, tpp).ok())
+            .flatten()
+    });
+    match view {
+        Some(view) => apply_scroll_view(ui, &view, arrangement_viewport_px(ui), 0.0),
+        None => {
             ui.set_roll_scroll_x(0.0);
             ui.set_bar_start_index(0);
         }

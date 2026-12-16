@@ -52,12 +52,16 @@ export component Knob inherits Rectangle {
         }
     }
     accessible-action-increment => {
-        root.set-value(root.value + root.step-size);
-        root.committed(root.value);
+        if root.enabled {
+            root.set-value(root.value + root.step-size);
+            root.committed(root.value);
+        }
     }
     accessible-action-decrement => {
-        root.set-value(root.value - root.step-size);
-        root.committed(root.value);
+        if root.enabled {
+            root.set-value(root.value - root.step-size);
+            root.committed(root.value);
+        }
     }
 
     Rectangle {
@@ -245,7 +249,7 @@ export component Knob inherits Rectangle {
             root.committed(root.value);
         }
         pointer-event(event) => {
-            if (event.kind == PointerEventKind.down) {
+            if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
                 root.dragging = true;
                 root.drag-moved = false;
                 root.drag-start-y = self.mouse-y;
