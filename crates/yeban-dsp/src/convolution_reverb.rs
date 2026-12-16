@@ -94,6 +94,8 @@ pub struct ConvolutionReverb {
     dry_energy_sum: f64,
     /// 湿路输出累计能量平方和（REQ-12 实测湿/干能量比，零分配）。
     wet_energy_sum: f64,
+    /// 累计参与能量计量的样本数（立体声 L+R 样本计数，用于计算干/湿 RMS dBFS）。
+    energy_samples: u64,
 }
 
 impl ConvolutionReverb {
@@ -118,6 +120,7 @@ impl ConvolutionReverb {
             wet_scratch: [0.0; 2 * CONV_BLOCK_FRAMES],
             dry_energy_sum: 0.0,
             wet_energy_sum: 0.0,
+            energy_samples: 0,
         }
     }
 
@@ -227,6 +230,7 @@ impl ConvolutionReverb {
         self.pre_index = 0;
         self.dry_energy_sum = 0.0;
         self.wet_energy_sum = 0.0;
+        self.energy_samples = 0;
     }
 
     /// 累计干路输出能量平方和（REQ-12）。
@@ -239,6 +243,26 @@ impl ConvolutionReverb {
     #[must_use]
     pub const fn wet_energy_sum(&self) -> f64 {
         self.wet_energy_sum
+    }
+
+    /// 实测干路输出 RMS（dBFS，REQ-12）；无能量时返回 `None`。
+    #[must_use]
+    pub fn dry_rms_db(&self) -> Option<f64> {
+        if self.energy_samples > 0 && self.dry_energy_sum > 1.0e-18 {
+            Some(10.0 * libm::log10(self.dry_energy_sum / self.energy_samples as f64))
+        } else {
+            None
+        }
+    }
+
+    /// 实测湿路输出 RMS（dBFS，REQ-12；纯湿 Aux 混响总线也可观测）；无能量时返回 `None`。
+    #[must_use]
+    pub fn wet_rms_db(&self) -> Option<f64> {
+        if self.energy_samples > 0 && self.wet_energy_sum > 1.0e-18 {
+            Some(10.0 * libm::log10(self.wet_energy_sum / self.energy_samples as f64))
+        } else {
+            None
+        }
     }
 
     /// 实测湿/干能量比（dB，REQ-12）；干或湿能量几乎为零时返回 `None`。
@@ -341,6 +365,7 @@ impl ConvolutionReverb {
             self.wet_energy_sum += w64 * w64;
             *dst = dry_out + wet_out;
         }
+        self.energy_samples = self.energy_samples.saturating_add(samples as u64);
     }
 
     /// 按当前参数保证两条预延迟线已就绪，并处理**长度变更**。

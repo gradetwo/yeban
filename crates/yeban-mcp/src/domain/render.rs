@@ -4088,6 +4088,20 @@ fn build_single_pass(
                 "wetEnergySum".to_owned(),
                 Value::from(reading.wet_energy_sum),
             );
+            obj.insert(
+                "dryRmsDb".to_owned(),
+                reading
+                    .dry_rms_db
+                    .map(|db| Value::from((db * 1000.0).round() / 1000.0))
+                    .unwrap_or(Value::Null),
+            );
+            obj.insert(
+                "wetRmsDb".to_owned(),
+                reading
+                    .wet_rms_db
+                    .map(|db| Value::from((db * 1000.0).round() / 1000.0))
+                    .unwrap_or(Value::Null),
+            );
         }
     }
     for report in &mut reports {

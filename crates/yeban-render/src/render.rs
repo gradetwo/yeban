@@ -291,7 +291,6 @@ pub struct BusInput {
     pub delay_frames: u32,
 }
 
-/// 一个节点的插入链**动态级读数**（任务单 `#303`；只读）。
 /// 单个卷积混响实例在渲染期间累计的干/湿实测能量读数（REQ-12）。
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ConvolutionEnergyReading {
@@ -303,6 +302,10 @@ pub struct ConvolutionEnergyReading {
     pub dry_energy_sum: f64,
     /// 累计湿路输出能量平方和。
     pub wet_energy_sum: f64,
+    /// 累计干路输出 RMS（dBFS）；无有效能量时为 `None`。
+    pub dry_rms_db: Option<f64>,
+    /// 累计湿路输出 RMS（dBFS）；无有效能量时为 `None`。
+    pub wet_rms_db: Option<f64>,
     /// 实测湿/干能量比（dB）；干或湿几乎为零时为 `None`。
     pub measured_wet_dry_ratio_db: Option<f64>,
 }
@@ -1579,25 +1582,25 @@ impl RenderPlan {
         out
     }
 
-    /// 每个**有通道条运行态**的节点的动态级读数（任务单 `#303`；只读，⛔ 不改音频）。
     /// 全部节点卷积混响实例的干/湿实测能量读数（REQ-12；只读，不改音频）。
     #[must_use]
     pub fn convolution_energy_readings(&self) -> Vec<ConvolutionEnergyReading> {
         let mut out = Vec::new();
         for state in &self.states {
             if let Some(inserts) = state.inserts.as_ref() {
-                for (slot_index, (dry_energy_sum, wet_energy_sum, measured_wet_dry_ratio_db)) in
-                    inserts
-                        .convolution_energy_readings()
-                        .into_iter()
-                        .enumerate()
+                for (slot_index, sample) in inserts
+                    .convolution_energy_readings()
+                    .into_iter()
+                    .enumerate()
                 {
                     out.push(ConvolutionEnergyReading {
                         node: state.node,
                         slot_index,
-                        dry_energy_sum,
-                        wet_energy_sum,
-                        measured_wet_dry_ratio_db,
+                        dry_energy_sum: sample.dry_energy_sum,
+                        wet_energy_sum: sample.wet_energy_sum,
+                        dry_rms_db: sample.dry_rms_db,
+                        wet_rms_db: sample.wet_rms_db,
+                        measured_wet_dry_ratio_db: sample.measured_wet_dry_ratio_db,
                     });
                 }
             }

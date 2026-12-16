@@ -1765,4 +1765,88 @@ mod dyn_eq_stereo_and_q_tests {
         assert_eq!(l, orig_l);
         assert_eq!(r, orig_r);
     }
+
+    #[test]
+    fn req13_pink_noise_broadband_width_crossover_matches_reference_within_0_1db() {
+        let sr = 48_000.0_f32;
+        let fc = 400.0_f32;
+        let width = 1.5_f32;
+        let n = 32_768usize;
+
+        // 确定性 Paul Kellet 粉噪（立体声非相关左右声道）
+        let mut seed = 0x1234_5678_9abc_def0_u64;
+        let mut next_white = || -> f32 {
+            seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+            let bits = (seed >> 40) as u32;
+            (bits as f32 / ((1u32 << 24) as f32)) * 2.0 - 1.0
+        };
+        let mut gen_pink = || -> Vec<f32> {
+            let (mut b0, mut b1, mut b2, mut b3, mut b4, mut b5, mut b6) =
+                (0.0f32, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
+            let mut out = Vec::with_capacity(n);
+            for _ in 0..n {
+                let w = next_white();
+                b0 = 0.99886 * b0 + w * 0.0555179;
+                b1 = 0.99332 * b1 + w * 0.0750759;
+                b2 = 0.96900 * b2 + w * 0.153_852;
+                b3 = 0.86650 * b3 + w * 0.3104856;
+                b4 = 0.55000 * b4 + w * 0.5329522;
+                b5 = -0.7616 * b5 - w * 0.0168980;
+                let pink = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + w * 0.5362) * 0.05;
+                b6 = w * 0.115926;
+                out.push(pink);
+            }
+            out
+        };
+        let in_l = gen_pink();
+        let in_r = gen_pink();
+        let side_in: Vec<f32> = in_l
+            .iter()
+            .zip(&in_r)
+            .map(|(&l, &r)| 0.5 * (l - r))
+            .collect();
+
+        for &(slope, stages) in &[(12.0_f32, 1usize), (24.0_f32, 2usize)] {
+            let mut l = in_l.clone();
+            let mut r = in_r.clone();
+            let params = ChannelStripParams {
+                eq_enabled: false,
+                filter_enabled: false,
+                compressor_enabled: false,
+                width,
+                width_crossover_hz: fc,
+                width_slope: slope,
+                ..ChannelStripParams::DEFAULT
+            };
+            let mut strip = ChannelStrip::new(params, sr);
+            strip.process_stereo(&mut l, &mut r);
+
+            let mut ref_lo = side_in.clone();
+            let mut bq_ref = super::Biquad::identity();
+            bq_ref.lowpass(sr, fc, super::HpfParams::Q);
+            for _ in 0..stages {
+                let mut stage_bq = bq_ref;
+                stage_bq.process_mono_in_place(&mut ref_lo, n);
+            }
+
+            let mut e_out = 0.0_f64;
+            let mut e_ref = 0.0_f64;
+            let mut e_err = 0.0_f64;
+            for i in 4096..n {
+                let s_out = 0.5 * f64::from(l[i] - r[i]);
+                let s_ref =
+                    f64::from(ref_lo[i]) + f64::from(side_in[i] - ref_lo[i]) * f64::from(width);
+                e_out += s_out * s_out;
+                e_ref += s_ref * s_ref;
+                let d = s_out - s_ref;
+                e_err += d * d;
+            }
+            let diff_db = (10.0 * libm::log10(e_out / e_ref)).abs();
+            assert!(diff_db < 0.01, "pink noise slope={slope} diff_db={diff_db}");
+            assert!(
+                e_err / e_ref < 1.0e-10,
+                "pink noise slope={slope} residual={e_err}"
+            );
+        }
+    }
 }

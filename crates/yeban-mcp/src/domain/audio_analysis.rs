@@ -951,11 +951,14 @@ pub fn match_reference_directory_v2(
     let mut rows: Vec<Value> = Vec::new();
     let mut updated_project = project.clone();
     let mut any_written = false;
+    let mut non_master_index = 0usize;
 
     for track in project.tracks.values() {
         if track.id == project.master_bus_track_id {
             continue;
         }
+        non_master_index += 1;
+        let idx_str = non_master_index.to_string();
         let tid_str = track.id.to_canonical_string();
         if let Some(filter) = track_filter {
             let included = filter
@@ -1008,11 +1011,13 @@ pub fn match_reference_directory_v2(
                 pattern
                     .replace("{key}", &track.name.to_ascii_lowercase())
                     .replace("{name}", &track.name.to_ascii_lowercase())
-                    .replace("{trackId}", &tid_str),
+                    .replace("{trackId}", &tid_str)
+                    .replace("{index}", &idx_str),
                 pattern
                     .replace("{key}", &ascii_key)
                     .replace("{name}", &ascii_key)
-                    .replace("{trackId}", &tid_str),
+                    .replace("{trackId}", &tid_str)
+                    .replace("{index}", &idx_str),
             ];
             for cand in &candidates {
                 let c_lower = cand.to_ascii_lowercase();
@@ -1051,7 +1056,9 @@ pub fn match_reference_directory_v2(
         let ref_analysis = analyze_audio_file(&ref_path, None)?;
 
         // 真实 solo 渲染该轨以获取当前 active RMS 与 LUFS
+        // 单轨对标不受母带全局响度 trim（masterInputTrimDb）干扰，保证校准与母带对齐解耦且幂等
         let mut solo_proj = updated_project.clone();
+        solo_proj.set_master_input_trim_db(None);
         for (id, t) in &mut solo_proj.tracks {
             if *id == solo_proj.master_bus_track_id {
                 continue;
@@ -1065,24 +1072,30 @@ pub fn match_reference_directory_v2(
         }
         let (_, cur_analysis) = render_project_memory(&solo_proj, project_path, assets, &base_req)?;
 
+        let cur_is_silent = cur_analysis.active_rms_db.is_none() && cur_analysis.rms_db <= -110.0;
         let ref_level = ref_analysis.active_rms_db.unwrap_or(ref_analysis.rms_db);
         let cur_level = cur_analysis.active_rms_db.unwrap_or(cur_analysis.rms_db);
-        let delta_db = if ref_level.is_finite() && cur_level.is_finite() {
-            ref_level - cur_level
+        let delta_db_opt = if !cur_is_silent && ref_level.is_finite() && cur_level.is_finite() {
+            Some(ref_level - cur_level)
         } else {
-            0.0
+            None
         };
 
         let existing_cal = find_terminal_calibration_device(track);
         let existing_gain_db = existing_cal.map_or(0.0, |(_, _, g)| g);
-        let suggested_gain_db = (existing_gain_db + delta_db).clamp(-60.0, 36.0);
+        let suggested_gain_db = delta_db_opt
+            .map(|d| (existing_gain_db + d).clamp(-60.0, 36.0))
+            .unwrap_or(existing_gain_db);
 
         let mut device_id_str: Option<String> =
             existing_cal.map(|(_, id, _)| id.to_canonical_string());
         let mut applied_db: Option<f64> = None;
         let mut device_written = false;
 
-        if !dry_run && let Some(target_track) = updated_project.tracks.get_mut(&track.id) {
+        if !dry_run
+            && delta_db_opt.is_some()
+            && let Some(target_track) = updated_project.tracks.get_mut(&track.id)
+        {
             if let Some((dev_idx, dev_id, _)) = existing_cal {
                 if let Some(dev) = target_track.devices.get_mut(dev_idx) {
                     if let Some(param) = dev.params.iter_mut().find(|p| {
@@ -1138,7 +1151,8 @@ pub fn match_reference_directory_v2(
             "currentActiveRmsDb": cur_analysis.active_rms_db.map(round3),
             "currentLufs": cur_analysis.lufs.map(|v| round3(f64::from(v))),
             "currentVolumeDb": round3(f64::from(track.volume_db)),
-            "deltaDb": round3(delta_db),
+            "status": if cur_is_silent { "silentTrack" } else { "ok" },
+            "deltaDb": delta_db_opt.map(round3),
             "existingCalibrationDb": round3(existing_gain_db),
             "suggestedGainDb": round3(suggested_gain_db),
             "appliedDb": applied_db,
@@ -1165,10 +1179,23 @@ pub fn match_reference_directory_v2(
             align_req.max_passes = Some(6);
             let (aligned_art, aligned_analysis) =
                 render_project_memory(&updated_project, project_path, assets, &align_req)?;
+            let mut master_trim_written = false;
+            if !dry_run
+                && let Some(align_obj) = aligned_art.master_alignment.as_ref()
+                && align_obj["converged"].as_bool() == Some(true)
+                && let Some(pre_gain) = align_obj["appliedPreGainDb"].as_f64()
+                && pre_gain.is_finite()
+            {
+                let base_trim = f64::from(updated_project.master_input_trim_db().unwrap_or(0.0));
+                updated_project.set_master_input_trim_db(Some((base_trim + pre_gain) as f32));
+                any_written = true;
+                master_trim_written = true;
+            }
             master_alignment_report = Some(json!({
                 "referencePath": master_ref_path.display().to_string(),
                 "referenceLufs": round3(f64::from(target_lufs)),
                 "renderedLufs": aligned_analysis.lufs.map(|v| round3(f64::from(v))),
+                "masterTrimWritten": master_trim_written,
                 "alignment": aligned_art.master_alignment,
             }));
         }
@@ -1241,9 +1268,11 @@ pub fn calibrate_reverb_wet_dry(
         let measured_db = item["measuredWetDryRatioDb"].as_f64();
         let current_trim_db = item["wetTrimDb"].as_f64().unwrap_or(0.0);
         let delta_trim_db = measured_db.map(|m| target_db - m);
-        let suggested_trim_db = delta_trim_db
-            .map(|d| (current_trim_db + d).clamp(-24.0, 24.0))
+        let raw_next_trim_db = delta_trim_db
+            .map(|d| current_trim_db + d)
             .unwrap_or(current_trim_db);
+        let suggested_trim_db = raw_next_trim_db.clamp(-24.0, 24.0);
+        let clamped = (raw_next_trim_db - suggested_trim_db).abs() > 1.0e-6;
 
         let mut applied = false;
         let mut written = false;
@@ -1285,6 +1314,7 @@ pub fn calibrate_reverb_wet_dry(
             "targetDb": round3(target_db),
             "deltaTrimDb": delta_trim_db.map(round3),
             "suggestedTrimDb": round3(suggested_trim_db),
+            "clamped": clamped,
             "applied": applied,
             "written": written,
         }));

@@ -3512,6 +3512,15 @@ fn plan_query(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             "unreferencedAssets".to_owned(),
             cleanup_assets::readout_value(&cleanup_assets::readout(domain)),
         );
+        map.insert(
+            "projectConfig".to_owned(),
+            serde_json::json!({
+                "exportEnd": project.export_end_config(),
+                "sfzDefaultAmpVeltrack": project.sfz_default_amp_veltrack(),
+                "masterInputTrimDb": project.master_input_trim_db(),
+                "masterAutoHeadroomPeakDb": project.master_auto_headroom_peak_db(),
+            }),
+        );
     }
     Ok(Plan::Query { data })
 }

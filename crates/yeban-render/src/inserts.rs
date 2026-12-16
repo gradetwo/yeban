@@ -1563,23 +1563,33 @@ pub(crate) struct StripMeter {
     pub(crate) detector_level_db: f32,
 }
 
+/// 单个卷积混响运行态的干/湿能量读数快照（REQ-12，crate 内部传递用）。
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct ConvolutionEnergySample {
+    pub(crate) dry_energy_sum: f64,
+    pub(crate) wet_energy_sum: f64,
+    pub(crate) dry_rms_db: Option<f64>,
+    pub(crate) wet_rms_db: Option<f64>,
+    pub(crate) measured_wet_dry_ratio_db: Option<f64>,
+}
+
 impl InsertRuntime {
-    /// 通道条的动态级读数；`None` = 本题没有通道条运行态。
     /// 读取本轨全部卷积混响运行态的干/湿能量与实测湿/干比（REQ-12，按槽位顺序）。
     #[must_use]
-    pub(crate) fn convolution_energy_readings(&self) -> Vec<(f64, f64, Option<f64>)> {
+    pub(crate) fn convolution_energy_readings(&self) -> Vec<ConvolutionEnergySample> {
         self.convolution
             .iter()
-            .map(|conv| {
-                (
-                    conv.dry_energy_sum(),
-                    conv.wet_energy_sum(),
-                    conv.measured_wet_dry_ratio_db(),
-                )
+            .map(|conv| ConvolutionEnergySample {
+                dry_energy_sum: conv.dry_energy_sum(),
+                wet_energy_sum: conv.wet_energy_sum(),
+                dry_rms_db: conv.dry_rms_db(),
+                wet_rms_db: conv.wet_rms_db(),
+                measured_wet_dry_ratio_db: conv.measured_wet_dry_ratio_db(),
             })
             .collect()
     }
 
+    /// 通道条的动态级读数；`None` = 本轨没有通道条运行态。
     pub(crate) fn strip_meter(&self) -> Option<StripMeter> {
         let strip = self.strip.first()?;
         Some(StripMeter {

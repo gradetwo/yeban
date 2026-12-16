@@ -123,6 +123,12 @@ fn req03_req04_mcp_set_project_config_persist_and_validation() {
     assert_eq!(receipt["dirty"], true);
     assert_eq!(receipt["exportEnd"]["endMode"], "fixedDuration");
     assert_eq!(receipt["sfzDefaultAmpVeltrack"], 50.0);
+    let queried = run_tool(&mut domain, "yeban_query_project", json!({}));
+    assert_eq!(
+        queried["projectConfig"]["exportEnd"]["endMode"],
+        "fixedDuration"
+    );
+    assert_eq!(queried["projectConfig"]["sfzDefaultAmpVeltrack"], 50.0);
 
     // 3. 立即渲染验证 effectiveDurationSeconds 与 sfzDefaults
     let render = run_tool(
@@ -255,6 +261,7 @@ fn req10_match_reference_map_pattern_write_idempotent_and_master_align() {
     let ma = &applied["masterAlignment"];
     let ref_lufs = ma["referenceLufs"].as_f64().unwrap();
     let ren_lufs = ma["renderedLufs"].as_f64().unwrap();
+    assert_eq!(ma["masterTrimWritten"], true);
     assert!(
         (ren_lufs - ref_lufs).abs() <= 0.1,
         "master alignment diff too large: ref={ref_lufs}, ren={ren_lufs}"
@@ -389,6 +396,8 @@ fn req12_req13_parameterized_reverb_calibration_and_sample_delay_report() {
         .as_f64()
         .expect("measuredWetDryRatioDb must be measured");
     assert!(measured.is_finite());
+    assert!(ir_sources[0]["dryRmsDb"].as_f64().is_some());
+    assert!(ir_sources[0]["wetRmsDb"].as_f64().is_some());
 
     let sd_list = rendered["sampleDelayDevices"]
         .as_array()
@@ -412,6 +421,7 @@ fn req12_req13_parameterized_reverb_calibration_and_sample_delay_report() {
     let d0 = &cal["devices"][0];
     assert_eq!(d0["applied"], true);
     assert_eq!(d0["written"], true);
+    assert_eq!(d0["clamped"], false);
     let verified = d0["verifiedMeasuredDb"].as_f64().unwrap();
     assert!(
         (verified - (-10.0)).abs() <= 0.5,
