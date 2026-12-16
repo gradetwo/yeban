@@ -25,6 +25,7 @@ chapter	section	anchor
 02	프로젝트 설정	project-settings
 02	실행 취소가 곧 버전 관리: 편곡 버전 타임머신	project-undo-tree
 03	트랙 유형 / 트랙 헤더	tracks-types-header
+03	트랙 그룹과 접기	tracks-folder
 03	클립 만들기	clips-create
 03	이동, 크기 조절, 잘라내기/복사/붙여넣기	clips-move-resize
 03	클립보드(프로세스 내 세 종류)	clipboard-in-process

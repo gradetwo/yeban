@@ -561,7 +561,10 @@ EXPECTED_HELP_TOPICS = {
     # ch03 9->11 in T-FIX-2019855: plugin disable-table and failure-ledger
     # topics (plugins-disable-table, plugins-failure-ledger) added to every
     # chapter table, every localized HELP-MAP, the root table and manual.rs.
-    "03": 11,
+    # ch03 11->12 in T-FIX-2020131: folder grouping topic (tracks-folder)
+    # added to every chapter table, every localized HELP-MAP, the root
+    # table and manual.rs.
+    "03": 12,
     "04": 9,
     # ch05 7->8 in T-FIX-2020129: punch interval topic (record-punch)
     # added to every chapter table, every localized HELP-MAP, the root

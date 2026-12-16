@@ -499,6 +499,7 @@ pub const HELP_ANCHORS: &[HelpAnchor] = &[
     HelpAnchor::external("shortcuts-project-edit"),
     HelpAnchor::external("shortcuts-record-misc"),
     HelpAnchor::external("tracks-types-header"),
+    HelpAnchor::external("tracks-folder"),
     HelpAnchor::external("troubleshoot-device-disconnect"),
     HelpAnchor::external("troubleshoot-devices"),
     HelpAnchor::external("troubleshoot-performance"),

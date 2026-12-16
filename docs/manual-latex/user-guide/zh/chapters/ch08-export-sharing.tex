@@ -542,6 +542,9 @@ ALS 导出时段落转成 Locator 只带名字与时间，段落色不导出，�
 
 进出口不对称要先说清：ALS 只有导出、没有导入，.als 拿回来导不进来；Logic 导入只有实验特性 CLI \texttt{--import-logic}，没有 GUI 菜单与 MCP 工具，Logic 导入在界面里找不到。另有两个只读/迁移开关：\texttt{--inspect-logic <dir>} 是 Logic bundle 的只读探针，只报读数不导入；\texttt{--migrate-groove <old.groove>} 把旧 Groove Web 的 .groove JSON 工程包迁移成 .yeban，须与 \texttt{--save-as} 成对。通用互换格式只有 MIDI、MusicXML、Logic、ALS 四族：DAWproject、AAF、OMF、.rpp、.flp 等均无支持，不要指望直接打开。拖放导入的边界同样窄：拖入只接受解码器支持的音频（.wav/.wave/.flac/.ogg/.aif/.aiff/.aifc）与 .mid/.midi，.yeban 拖入是打开工程；MusicXML、.logicx、.als 拖入会被响亮拒绝，须走各自的导入/打开入口。导入选项与上限：\texttt{AuRg} 音频区域可关（默认开）、\texttt{GenM} 仍按 MIDI 口径；单个音频资产上限 64 MiB，文件缺失或超限的 take 逐条记入损失表后跳过，进程仍以成功退出；只想探查不导入时用 \texttt{--inspect-logic}。
 
+
+\paragraph{文件夹编组在互通导出中的损失与导入边界} 导出到 ALS 与 Logic 时，轨道的 \texttt{folder\_id} 归属逐轨写入映射损失表（「未映射: 折叠文件夹归属…界面语义，对方格式无对应物」）；\texttt{folder\_collapsed} 折叠态不单独点名，随归属未导出一起视为丢失，对方 DAW 不会自动重建文件夹树。导入侧：ALS 没有导入入口；Logic 导入（仅实验 CLI \texttt{--import-logic}）不创建任何文件夹/编组，\texttt{folder\_id} 与 \texttt{folder\_collapsed} 均不还原。
+
 \section{工程打包与归档}
 
 \texttt{.yeban} 本身就是打包格式：轨道、片段、音符、设备链与所用素材都在一个

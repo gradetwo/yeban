@@ -761,6 +761,20 @@ const OPEN_DRAFT_AVAILABLE_IN: [&str; 9] = [
     "Daneben liegt ein vollständiger Autosave-Entwurf: {1}. Er steht im Wiederherstellungsfeld und kann dort wiederhergestellt werden.",
 ];
 
+/// 打开失败 · 旧 Aux 路由边需迁移（T-FIX-2020126 F4）：GUI/TUI/CLI 无迁移
+/// 入口，响亮指向 MCP `yeban_open_project` 的迁移参数，不装损坏。
+const OPEN_AUX_MIGRATION_IN: [&str; 9] = [
+    "这个工程含旧版 Aux 总线之间的路由边，本界面没有迁移入口，无法直接打开。文件未被改动。请经 MCP 工具 yeban_open_project 打开：先用 migrationDryRun 预览迁移计划，确认后用 autoMigrate 迁移打开并保存，之后即可在本界面打开。",
+    "This project contains legacy routing edges between Aux buses and this interface has no migration entry, so it cannot be opened directly. The file was not changed. Open it through the MCP tool yeban_open_project: preview the migration plan with migrationDryRun, then open with autoMigrate and save; afterwards it will open here.",
+    "Ce projet contient d'anciennes arêtes de routage entre bus Aux et cette interface n'a pas d'entrée de migration ; il ne peut pas être ouvert directement. Le fichier n'a pas été modifié. Ouvrez-le via l'outil MCP yeban_open_project : prévisualisez le plan avec migrationDryRun, puis ouvrez avec autoMigrate et enregistrez ; il s'ouvrira ensuite ici.",
+    "Este proyecto contiene aristas de enrutamiento antiguas entre buses Aux y esta interfaz no tiene entrada de migración, así que no puede abrirse directamente. El archivo no se modificó. Ábralo con la herramienta MCP yeban_open_project: previsualice el plan con migrationDryRun, luego ábralo con autoMigrate y guarde; después se abrirá aquí.",
+    "Este projeto contém arestas de roteamento antigas entre barramentos Aux e esta interface não tem entrada de migração, por isso não pode ser aberto diretamente. O arquivo não foi alterado. Abra-o pela ferramenta MCP yeban_open_project: pré-visualize o plano com migrationDryRun, depois abra com autoMigrate e salve; em seguida ele abrirá aqui.",
+    "このプロジェクトには旧形式の Aux バス間ルーティング辺が含まれ、この画面には移行入口がないため直接開けません。ファイルは変更されていません。MCP ツール yeban_open_project で開いてください：まず migrationDryRun で移行計画を確認し、autoMigrate で移行して開いて保存すれば、以後この画面で開けます。",
+    "이 프로젝트에는 구형 Aux 버스 간 라우팅 간선이 들어 있고 이 화면에는 마이그레이션 입구가 없어 직접 열 수 없습니다. 파일은 변경되지 않았습니다. MCP 도구 yeban_open_project 로 여세요: 먼저 migrationDryRun 으로 마이그레이션 계획을 확인하고 autoMigrate 로 마이그레이션해 열어 저장하면 이후 이 화면에서 열립니다.",
+    "Этот проект содержит устаревшие рёбра маршрутизации между шинами Aux, а в этом интерфейсе нет входа миграции, поэтому напрямую открыть его нельзя. Файл не изменён. Откройте его через MCP-инструмент yeban_open_project: сначала просмотрите план миграции через migrationDryRun, затем откройте с autoMigrate и сохраните; после этого проект будет открываться здесь.",
+    "Dieses Projekt enthält alte Routing-Kanten zwischen Aux-Bussen, und diese Oberfläche hat keinen Migrationseinstieg; es kann daher nicht direkt geöffnet werden. Die Datei wurde nicht verändert. Öffnen Sie es über das MCP-Werkzeug yeban_open_project: zuerst den Migrationsplan mit migrationDryRun ansehen, dann mit autoMigrate öffnen und speichern; danach lässt es sich hier öffnen.",
+];
+
 /// 打开失败的错误按当前界面语言写给用户看（T-FIX-2006677）。
 /// 非版本类错误同样人话化（T-FIX-2019583）：不存在/非容器/损坏给下一步，
 /// 容器解析细节只进诊断日志，不拼进用户句。
@@ -778,6 +792,9 @@ pub fn describe_open_error_in(error: &OpenError, lang: Language) -> String {
         OpenError::NotAYebanContainer { container, .. } => {
             eprintln!("open rejected, not a .yeban container: {container}");
             return OPEN_NOT_CONTAINER_IN[index].to_owned();
+        }
+        OpenError::Container(ContainerError::AuxMigrationRequired { .. }) => {
+            return OPEN_AUX_MIGRATION_IN[index].to_owned();
         }
         OpenError::Container(container) if error.version_too_new().is_none() => {
             eprintln!("open rejected by container check: {container}");
@@ -810,7 +827,12 @@ pub fn open_failure_message_in(path: &Path, error: &OpenError, lang: Language) -
     // T-FIX-2020117 F1：容器损坏且同目录有完好草稿时点名草稿——救援
     // 副本就在旁边，不许只说「换一份备份」指向不存在的东西。恢复面板
     // 由宿主在打开失败时触发扫描列出（见 host 侧 open-failure 扫描）。
-    let detail = if matches!(error, OpenError::Container(_)) && error.version_too_new().is_none() {
+    let detail = if matches!(error, OpenError::Container(_))
+        && error.version_too_new().is_none()
+        && !matches!(
+            error,
+            OpenError::Container(ContainerError::AuxMigrationRequired { .. })
+        ) {
         match crate::autosave::recoverable_draft_for(path) {
             Some(draft) => format!(
                 "{detail}{}",

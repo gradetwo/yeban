@@ -531,6 +531,9 @@ ALS 書き出しではセクションは名前と時間だけを持つ Locator �
 
 読み込みと書き出しの非対称に注意：ALS は書き出しのみで読み込みはなく、.als を戻すことはできない。Logic 読み込みは実験的 CLI \texttt{--import-logic} のみで、GUI メニューも MCP ツールもなく、画面では見つからない。ほかに二つのスイッチがある：\texttt{--inspect-logic <dir>} は Logic bundle の読み取り専用プローブで、読み込まずに数値だけを報告する。\texttt{--migrate-groove <old.groove>} は旧 Groove Web の .groove JSON パッケージを .yeban へ移行し、\texttt{--save-as} と対で使う。交換形式は MIDI、MusicXML、Logic、ALS の四系統のみで、DAWproject、AAF、OMF、.rpp、.flp などは未対応。ドラッグ＆ドロップも狭く、対応オーディオ（.wav/.wave/.flac/.ogg/.aif/.aiff/.aifc）と .mid/.midi のみ受け付け、.yeban を落とすとプロジェクトが開く。MusicXML、.logicx、.als のドロップははっきり拒否されるので、それぞれの読み込み/開く入口を使うこと。読み込みオプションと上限：\texttt{AuRg} オーディオ領域は無効化でき（既定は有効）、\texttt{GenM} は MIDI の口径のままです。オーディオアセットは 1 件 64 MiB までで、ファイル欠落や上限超過の take は損失表に 1 件ずつ記録してからスキップし、プロセスは成功終了します。読み込まずに調べるには \texttt{--inspect-logic} を使います。
 
+
+\paragraph{交換書き出しでのフォルダ編成損失と読み込み境界} ALS や Logic へ書き出すと、各トラックの \texttt{folder\_id} 所属はマッピング損失表にトラックごとに記録されます（「未マッピング: 折りたたみフォルダ所属 --- 相手形式に対応物のない UI 意味論」）。\texttt{folder\_collapsed} は個別に名前が挙がらず、所属未書き出しと一緒に損失として扱われ、相手 DAW がフォルダツリーを自動再建することはありません。読み込み側：ALS には読み込み経路がなく、Logic の読み込み（実験 CLI \texttt{--import-logic} のみ）はフォルダ/編成を一切作らず、\texttt{folder\_id} も \texttt{folder\_collapsed} も復元しません。
+
 \section{プロジェクトのパッケージ化とアーカイブ}
 
 \texttt{.yeban} ファイル自体がパッケージ形式となっている。トラック、クリップ、ノート、デバイスチェーン、および

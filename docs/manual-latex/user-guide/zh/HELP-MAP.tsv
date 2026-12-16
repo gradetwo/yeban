@@ -25,6 +25,7 @@ chapter	section	anchor
 02	工程设置	project-settings
 02	撤销即版本：时光机	project-undo-tree
 03	三种轨道 / 轨道头	tracks-types-header
+03	轨道分组与折叠	tracks-folder
 03	创建片段	clips-create
 03	移动、拉伸与剪贴	clips-move-resize
 03	剪贴板（进程内三类）	clipboard-in-process

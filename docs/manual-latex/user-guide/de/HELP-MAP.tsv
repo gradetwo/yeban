@@ -25,6 +25,7 @@ chapter	section	anchor
 02	Projekteinstellungen	project-settings
 02	Rückgängig ist Versionierung: die Zeitmaschine	project-undo-tree
 03	Spurtypen / Spur-Header	tracks-types-header
+03	Spur-Gruppierung und Einklappen	tracks-folder
 03	Clips erstellen	clips-create
 03	Verschieben, Größe ändern, Ausschneiden/Kopieren/Einfügen	clips-move-resize
 03	Zwischenablage (drei prozessinterne Arten)	clipboard-in-process

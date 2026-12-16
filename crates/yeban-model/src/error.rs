@@ -667,6 +667,18 @@ pub enum ModelError {
         path: Vec<EntityId>,
     },
 
+    /// 文件夹父级种类不允许：只有 MIDI/音频轨可当父级；主总线与辅助返回
+    /// 不是可见行/不是编组容器，挂上去会导致隐藏陷阱或结构错位（T-FIX-2020131 F3）。
+    #[error(
+        "folder parent `{parent}` has kind {kind:?}; only Midi/Audio tracks may be a folder parent"
+    )]
+    FolderParentKindInvalid {
+        /// 被当作父级的轨道身份。
+        parent: EntityId,
+        /// 父级的轨道种类。
+        kind: TrackKind,
+    },
+
     /// 设备插槽下标越界。
     #[error("device slot index {index} out of range (0..={len})")]
     DeviceSlotOutOfRange {

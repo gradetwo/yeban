@@ -2965,6 +2965,12 @@ fn default_sample_path(sample: BuiltinSample) -> PathBuf {
 }
 
 /// `yeban_open_project` 的内置样本分支：把样本**物化**到一个新的可写容器再打开。
+/// 落盘盖章的唯一定义（T-FIX-2020126 F1）：样本副本与新建工程落盘
+/// 共用，盘上 `writer_version` 恒为本次构建。
+fn stamp_writer_version(project: &mut YebanProjectV1) {
+    project.writer_version = yeban_model::project::DEFAULT_WRITER_VERSION.to_owned();
+}
+
 fn plan_sample(
     domain: &Domain,
     sample: BuiltinSample,
@@ -3000,6 +3006,8 @@ fn plan_sample(
     // T-FIX-2019933 F1：样本副本落盘即一次保存，盘上 modified_at 盖保存
     // 时刻；会话工程与摘要保持样本原值（同 save_material 口径）。
     let mut stamped = project.clone();
+    // T-FIX-2020126 F1：样本副本落盘即保存，writer_version 同盖本次构建。
+    stamp_writer_version(&mut stamped);
     if !stamped.record_modification_time(yeban_model::project::now_unix_ms()) {
         eprintln!(
             "warning: system clock unavailable; modified_at_unix_ms kept at {} instead of stamping save time",
@@ -3191,6 +3199,9 @@ fn plan_create(
     let digest = store::digest_of(json.as_bytes());
     let history = serde_json::to_vec(&CommitGraph::new())
         .map_err(|error| Fault::io_msg(format!("空图谱序列化失败: {error}")))?;
+    // T-FIX-2020126 F1：新建落盘即保存，就地盖本次构建 writer_version
+    // （不整工程 clone；会话工程与盘上同值）。
+    stamp_writer_version(&mut created.project);
     let bytes = yeban_model::container::write_project_container(
         &created.project,
         &history,
@@ -3426,8 +3437,13 @@ fn save_material(
             stamped.metadata.modified_at_unix_ms
         );
     }
-    let compact_json = serde_json::to_vec(&stamped)
-        .map_err(|error| Fault::io_msg(format!("序列化工程失败: {error}")))?;
+    // T-FIX-2020126 F1：与 app 保存漏斗同口径盖 writer_version（复用模型
+    // 层同一盖章序列化），MCP 保存后盘上恒为本次构建。
+    let compact_json = yeban_model::container::serialize_project_with_writer_version(
+        &stamped,
+        yeban_model::project::DEFAULT_WRITER_VERSION,
+    )
+    .map_err(|error| Fault::io_msg(format!("序列化工程失败: {error}")))?;
     let history_dag = serde_json::to_vec(domain.graph()).map_err(|error| {
         fault_json!(io_error, format!("序列化提交图谱失败: {error}"), "specId": "ARCH-OPS-002")
     })?;

@@ -171,7 +171,7 @@ Windows MSI 把程序装进 \texttt{Program Files\textbackslash Yeban}（\texttt
 提示升级 Yeban；本程序不会用旧版本强行改写这类文件。格式版本为 0 或伪造的旧版本
 同样被拒绝。格式为当前版本、但由其他构建写入的工程照常打开，不做字段迁移，界面会
 显示工程装载提示。若打开时发生了自动补登、排序或保留等装载处理，提示会逐项写明条数与文件是否已被
-改写；资产缺口也会在同一提示中报告，与版本无关。文件本体在下次保存前保持不变。「迁移」只指旧 \texttt{.groove} 包的显式命令行迁移（见下段），打开工程时不做字段迁移。升级请到官方发布页下载：\url{https://github.com/gradetwo/yeban/releases}，升级提示里带的也是这个地址。打开分两层：容器层先验 ZIP 结构与条目，版本头探针（只读版本头、不解资产）是模板清单等预检的入口，先行拒绝过新/过旧；完整读入并反序列化后，文档层 \texttt{check\_readable} 再按同一三条规则复核版本，随后 \texttt{validate} 复核模型不变量。两层共用同一组版本常量；容器层拒绝报容器裁决，文档层拒绝报版本错误，过新时都给出升级提示与下载地址。
+改写；资产缺口也会在同一提示中报告，与版本无关。文件本体在下次保存前保持不变。「迁移」只有两处显式入口：旧 \texttt{.groove} 包的命令行迁移（见下段），以及旧 Aux 总线间路由边的 MCP 迁移——经 MCP 工具 \texttt{yeban\_open\_project} 的 \texttt{migrationDryRun} 预览计划、\texttt{autoMigrate} 迁移打开后保存；除此之外打开工程时不做字段迁移，GUI、TUI 与命令行遇到旧 Aux 边会响亮拒绝并指向该 MCP 入口，绝不静默改边。升级请到官方发布页下载：\url{https://github.com/gradetwo/yeban/releases}，升级提示里带的也是这个地址。打开分两层：容器层先验 ZIP 结构与条目，版本头探针（只读版本头、不解资产）既是模板清单等预检的入口，也是完整打开的第一步，先行拒绝过新/过旧——过新文件即使字段形状已不兼容，也先得到升级提示而不是通用损坏拒绝；完整读入并反序列化后，文档层 \texttt{check\_readable} 再按同一三条规则复核版本，随后 \texttt{validate} 复核模型不变量。两层共用同一组版本常量；容器层拒绝报容器裁决，文档层拒绝报版本错误，过新时都给出升级提示与下载地址。 未知字段按层处置：顶层与 \texttt{metadata} 的未知字段原样保留回写并在装载提示中点名；嵌套结构（轨道、片段、路由图等）里的未知字段本构建不认识、不会保留，装载提示会逐键点名将被丢弃的非平凡值嵌套字段（值为 null/false/0/空串/空数组/空对象等平凡默认值的键不点名），下次保存时它们消失，绝不静默丢弃而不告知。经 MCP 保存与界面保存同口径，每次保存都盖上本次构建的 \texttt{writer\_version}。
 
 旧 \texttt{.groove} 工程包（Groove Web 的 JSON，\texttt{format=groove-project} v1/v2）不能直接打开，须用命令行迁移：\texttt{\textquotedblleft\%ProgramFiles\%\textbackslash Yeban\textbackslash yeban-app.exe\textquotedblright\ --migrate-groove <old.groove> --save-as <new.yeban>}。\texttt{--migrate-groove} 必须与 \texttt{--save-as <new.yeban>} 成对给出落点；不给落点是用法错误，不会默认生成文件。旧文件只读、绝不原地改写，输入与输出也不能是同一路径；该开关是独立命令，不与其它动作组合。
 

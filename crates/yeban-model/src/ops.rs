@@ -2332,7 +2332,8 @@ impl Op {
                             path: vec![*track_id, *parent, *track_id],
                         });
                     }
-                    doc.track(parent)?;
+                    // 父级种类拒绝与工程校验共用一处定义（T-FIX-2020131）。
+                    doc.validate_folder_parent(*parent)?;
                     let mut cursor = Some(*parent);
                     for _ in 0..doc.tracks.len() {
                         let Some(id) = cursor else { break };

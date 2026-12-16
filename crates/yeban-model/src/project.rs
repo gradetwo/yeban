@@ -2683,10 +2683,8 @@ impl YebanProjectV1 {
                 return Err(ModelError::entity_key_mismatch(*key, track.id));
             }
             track.validate()?;
-            if let Some(folder_id) = track.folder_id
-                && !self.tracks.contains_key(&folder_id)
-            {
-                return Err(ModelError::track_not_found(folder_id));
+            if let Some(folder_id) = track.folder_id {
+                self.validate_folder_parent(folder_id)?;
             }
             for placement in track.clips.values() {
                 let entry = some_or_return!(
@@ -3039,6 +3037,20 @@ impl YebanProjectV1 {
     /// 只读访问音轨。
     pub fn track(&self, id: &EntityId) -> Result<&TrackV3, ModelError> {
         self.tracks.get(id).ok_or(ModelError::track_not_found(*id))
+    }
+
+    /// 文件夹父级校验的唯一定义（T-FIX-2020131）：父级须存在且为
+    /// MIDI/音频轨；主总线与辅助返回当父级响亮拒绝。`Op` 挂父级与
+    /// 工程加载校验共用，避免两处拒绝逻辑漂移。
+    pub fn validate_folder_parent(&self, parent: EntityId) -> Result<(), ModelError> {
+        let parent_track = self.track(&parent)?;
+        if matches!(parent_track.kind, TrackKind::Master | TrackKind::AuxReturn) {
+            return Err(ModelError::FolderParentKindInvalid {
+                parent,
+                kind: parent_track.kind,
+            });
+        }
+        Ok(())
     }
 
     /// 可变访问音轨。

@@ -6,7 +6,7 @@
   `ADR-0001` **D3**（`schema_version` 字面值）与 **D43**（1.0.0 之前没有历史包袱，负责人 2026-10-04 授权）；
   `docs/ledger/human-decisions.md` 的 `HD-23`（版本字段只用于拒绝不匹配）与 `HD-56`（最高规则）；
   `crates/yeban-model/src/project.rs`（`SCHEMA_VERSION` / `check_readable`）；
-  `crates/yeban-model/tests/no_compat.rs`（判据 ⑥ `…_is_rejected_and_never_migrated`）；
+  `crates/yeban-model/tests/no_compat.rs`（判据 ⑥ `…_is_rejected_and_never_migrated`；⚠ 2026-12-17 事实刷新（T-FIX-2020126 F5）：该文件已不存在，`crates/yeban-model/src/migration.rs` 已存在——但它是旧 Aux 路由边迁移（`AuxReturn -> AuxReturn` 合并，经 MCP `autoMigrate`/`migrationDryRun` 显式触发），不是历史文档迁移器，本 ADR 的 Proposed 裁决对象不变）；
   `docs/ledger/phase-status.md` 的 `ROAD-M1-005` 行；勘察报告 ＝ 任务单 `#105`（本 ADR 的事实源）
 - **日期**: 2026-10-16
 
@@ -43,7 +43,7 @@
    5 处代码命中里 1 处是枚举定义、3 处是测试、1 处是 `Display` 表（`crates/yeban-app/src/import_audio.rs:188`），
    外加 1 处契约 `schemas/ops.schema.json:24`。对照：`OpOrigin::MidiInput` 有真生产者
    （`crates/yeban-app/src/import_midi.rs:265`、`:277`；原引 `midi_notes.rs:473` 是文档注释、`import_midi.rs:257` 是 `splice`，均非生产者）。
-3. **`crates/yeban-model/src/migration/` 不存在**（`ls` ⇒ `No such file or directory`；`find -name 'migration*'` ⇒ 0 命中）。
+3. **`crates/yeban-model/src/migration/` 不存在**（`ls` ⇒ `No such file or directory`；`find -name 'migration*'` ⇒ 0 命中）。⚠ 2026-12-17 刷新（T-FIX-2020126 F5）：`crates/yeban-model/src/migration.rs` 现已存在，内容是旧 Aux 路由边迁移与工程级扩展配置，不是历史文档升格迁移器；`migration/` 目录形态与历史迁移器仍不存在。
 4. **仓库内的旧工程夹具 ＝ 0 个**：`git ls-files | grep -cE '\.groove$'` ⇒ 0；`\.yeban$` ⇒ 0；
    `git grep -l "groove-project"` ⇒ 9 个文件；`git grep -l "groove-package"` ⇒ 8 个文件
    （迁移器 `migrate_groove.rs` 2026-10-17 落地后，代码与文档开始出现这两个格式名；写成本 ADR 时的 0 命中已过期）。

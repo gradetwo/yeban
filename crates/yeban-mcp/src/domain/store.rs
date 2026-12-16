@@ -9,9 +9,9 @@ use std::time::{Duration, SystemTime};
 
 use yeban_model::container::{
     ContainerError, ContainerLimits, MAX_ENTRY_NAME_BYTES, read_project_container,
-    write_project_container_preencoded_verified, write_project_container_with_proposals_borrowed,
+    serialize_project_with_writer_version, write_project_container_preencoded_verified,
 };
-use yeban_model::project::ClipContent;
+use yeban_model::project::{ClipContent, DEFAULT_WRITER_VERSION};
 use yeban_model::{AssetHash, CommitGraph, EntityId, YebanProjectV1};
 
 use super::MAIN_BRANCH;
@@ -228,7 +228,8 @@ pub const fn container_rejection(error: &ContainerError) -> ContainerRejection {
         | E::ContainerSerialization { .. }
         | E::SchemaRejected { .. }
         | E::VersionTooNew { .. }
-        | E::RoutingCycle { .. } => ContainerRejection::Layout,
+        | E::RoutingCycle { .. }
+        | E::AuxMigrationRequired { .. } => ContainerRejection::Layout,
     }
 }
 
@@ -609,7 +610,9 @@ fn load_container_with_migration(
         Err(error) if !has_zip_signature(bytes) => {
             return Err(not_a_container_fault(path, &error));
         }
-        Err(ContainerError::SchemaRejected { .. }) => {
+        Err(
+            ContainerError::SchemaRejected { .. } | ContainerError::AuxMigrationRequired { .. },
+        ) => {
             // 二次读入未校验容器以识别结构化 RoutingEdgeKindMismatch 并支持显式迁移（REQ-01）。
             let mut raw =
                 match yeban_model::container::read_project_container_unvalidated(bytes, limits) {
@@ -795,12 +798,18 @@ pub fn container_bytes_with_proposals(
         .iter()
         .map(|(name, data)| (name.as_str(), data.as_slice()))
         .collect();
-    write_project_container_with_proposals_borrowed(
-        project,
+    // T-FIX-2020126 F1：MCP 保存与 app 保存漏斗同口径盖 writer_version
+    // （复用模型层同一盖章序列化），盘上恒为本次构建，不误报兼容提示。
+    let project_json = serialize_project_with_writer_version(project, DEFAULT_WRITER_VERSION)
+        .map_err(|error| container_fault(path, &error))?;
+    let empty_verified = std::collections::BTreeSet::new();
+    write_project_container_preencoded_verified(
+        &project_json,
         &history_dag,
         &borrowed_assets,
         &borrowed_presets,
         proposals,
+        &empty_verified,
     )
     .map_err(|error| container_fault(path, &error))
 }
@@ -1337,6 +1346,32 @@ fn same_file(left: &Path, right: &Path) -> Result<bool, Fault> {
 #[cfg(not(unix))]
 fn same_file(_left: &Path, _right: &Path) -> Result<bool, Fault> {
     Ok(false)
+}
+
+#[cfg(test)]
+mod writer_version_stamp_tests {
+    use super::*;
+
+    /// T-FIX-2020126 F1 红对照：旧构建工程经 MCP 保存漏斗落盘后，
+    /// 盘上 writer_version 必须是本次构建（修前原样保留旧值）。
+    #[test]
+    fn mcp_container_bytes_stamp_current_writer_version() {
+        let mut project = yeban_model::samples::demo_project();
+        project.writer_version = "yeban-old-build-0.0.0".to_owned();
+        let bytes = container_bytes(
+            Path::new("stamp.yeban"),
+            &project,
+            &CommitGraph::new(),
+            &BTreeMap::new(),
+        )
+        .expect("MCP 保存漏斗应写出容器");
+        let archive = read_project_container(&bytes, &ContainerLimits::default())
+            .expect("写出的容器应可读回");
+        assert_eq!(
+            archive.project.writer_version, DEFAULT_WRITER_VERSION,
+            "MCP 保存必须盖本次构建 writer_version"
+        );
+    }
 }
 
 #[cfg(test)]
