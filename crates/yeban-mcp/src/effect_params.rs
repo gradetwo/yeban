@@ -142,6 +142,150 @@ const CHANNEL_STRIP: EffectGroup = EffectGroup {
             doc: "M/S 中频峰值的中心频率（`#346`）",
         },
         EffectParam {
+            name: "comp_mix",
+            aliases: &["compressor_mix"],
+            unit: "",
+            min: 0.0,
+            max: 1.0,
+            default: 1.0,
+            doc: "并行压缩干湿混合比（0..=1，1.0 = 全湿；复用 `CompressorParams::mix`）",
+        },
+        EffectParam {
+            name: "sidechain_hpf_hz",
+            aliases: &["comp_sc_hpf_hz"],
+            unit: "Hz",
+            min: 0.0,
+            max: 300.0,
+            default: 0.0,
+            doc: "侧链检波路径一阶高通截止（0.0 = 关闭；> 0 时钳到 20..=300 Hz，只作用于检波路径）",
+        },
+        EffectParam {
+            name: "deq_upward",
+            aliases: &[],
+            unit: "",
+            min: 0.0,
+            max: 1.0,
+            default: 0.0,
+            doc: "动态 EQ 向上动态：0.0 = 传统超阈衰减，1.0 = 超阈向上提升",
+        },
+        EffectParam {
+            name: "strip_width_crossover_hz",
+            aliases: &["width_crossover_hz"],
+            unit: "Hz",
+            min: 0.0,
+            max: 2_000.0,
+            default: 0.0,
+            doc: "分频立体声宽度转折频率（0 = 全频段 M/S 宽度；>0 时按 S_lo + (S_raw - S_lo) * width 仅对高于该频率的 side 应用 strip_width，位于压缩器之后、M/S 与输出增益之前；width=1 时旁通）",
+        },
+        EffectParam {
+            name: "strip_width_slope",
+            aliases: &["width_slope"],
+            unit: "dB/oct",
+            min: 12.0,
+            max: 24.0,
+            default: 12.0,
+            doc: "分频立体声宽度低通斜率（12 = 单级二阶 Butterworth；24 = 两级级联四阶低通，REQ-13）",
+        },
+    ],
+};
+
+/// EQ：六段塑形（低架 / 四个中峰 / 高架），含每段的 `eq_*_ms` 声场路由。
+const EQ: EffectGroup = EffectGroup {
+    id: "eq",
+    title: "EQ",
+    summary: "六段塑形 EQ（低架 + 中峰 ×4 + 高架，含每段 `eq_*_ms` 声场路由）；名字见 `eq_*`，增益/频率/Q 的别名是去掉 `eq_` 前缀的短名",
+    params: &[
+        EffectParam {
+            name: "eq_low_gain",
+            aliases: &["low_gain"],
+            unit: "dB",
+            min: -18.0,
+            max: 18.0,
+            default: 0.0,
+            doc: "低架增益",
+        },
+        EffectParam {
+            name: "eq_low_freq",
+            aliases: &["low_freq"],
+            unit: "Hz",
+            min: 20.0,
+            max: 1_000.0,
+            default: 200.0,
+            doc: "低架转折频率",
+        },
+        EffectParam {
+            name: "eq_mid_gain",
+            aliases: &["mid_gain"],
+            unit: "dB",
+            min: -18.0,
+            max: 18.0,
+            default: 0.0,
+            doc: "中频峰值增益",
+        },
+        EffectParam {
+            name: "eq_mid_freq",
+            aliases: &["mid_freq"],
+            unit: "Hz",
+            min: 20.0,
+            max: 16_000.0,
+            default: 1_000.0,
+            doc: "中频中心频率（全频段 20..=16000 Hz）",
+        },
+        EffectParam {
+            name: "eq_mid_q",
+            aliases: &["mid_q"],
+            unit: "Q",
+            min: 0.3,
+            max: 6.0,
+            default: 0.9,
+            doc: "中频品质因数（频带宽度）",
+        },
+        EffectParam {
+            name: "eq_mid2_gain",
+            aliases: &["mid2_gain"],
+            unit: "dB",
+            min: -18.0,
+            max: 18.0,
+            default: 0.0,
+            doc: "第二中频增益（规范 §5.1 的 high-mid）",
+        },
+        EffectParam {
+            name: "eq_mid2_freq",
+            aliases: &["mid2_freq"],
+            unit: "Hz",
+            min: 20.0,
+            max: 16_000.0,
+            default: 3_000.0,
+            doc: "第二中频中心频率（全频段 20..=16000 Hz）",
+        },
+        EffectParam {
+            name: "eq_mid2_q",
+            aliases: &["mid2_q"],
+            unit: "Q",
+            min: 0.3,
+            max: 6.0,
+            default: 0.9,
+            doc: "第二中频品质因数（频带宽度）",
+        },
+        EffectParam {
+            name: "eq_high_gain",
+            aliases: &["high_gain"],
+            unit: "dB",
+            min: -18.0,
+            max: 18.0,
+            default: 0.0,
+            doc: "高架增益",
+        },
+        EffectParam {
+            name: "eq_high_freq",
+            aliases: &["high_freq"],
+            unit: "Hz",
+            min: 1_000.0,
+            max: 16_000.0,
+            default: 4_000.0,
+            doc: "高架转折频率",
+        },
+        EffectParam {
             name: "eq_mid3_gain",
             aliases: &["mid3_gain"],
             unit: "dB",
@@ -249,159 +393,15 @@ const CHANNEL_STRIP: EffectGroup = EffectGroup {
             default: 0.0,
             doc: "高架声场路由：0 = Stereo、1 = Mid、2 = Side",
         },
-        EffectParam {
-            name: "comp_mix",
-            aliases: &["compressor_mix"],
-            unit: "",
-            min: 0.0,
-            max: 1.0,
-            default: 1.0,
-            doc: "并行压缩干湿混合比（0..=1，1.0 = 全湿；复用 `CompressorParams::mix`）",
-        },
-        EffectParam {
-            name: "sidechain_hpf_hz",
-            aliases: &["comp_sc_hpf_hz"],
-            unit: "Hz",
-            min: 0.0,
-            max: 300.0,
-            default: 0.0,
-            doc: "侧链检波路径一阶高通截止（0.0 = 关闭；> 0 时钳到 20..=300 Hz，只作用于检波路径）",
-        },
-        EffectParam {
-            name: "deq_upward",
-            aliases: &[],
-            unit: "",
-            min: 0.0,
-            max: 1.0,
-            default: 0.0,
-            doc: "动态 EQ 向上动态：0.0 = 传统超阈衰减，1.0 = 超阈向上提升",
-        },
-        EffectParam {
-            name: "strip_width_crossover_hz",
-            aliases: &["width_crossover_hz"],
-            unit: "Hz",
-            min: 0.0,
-            max: 2_000.0,
-            default: 0.0,
-            doc: "分频立体声宽度转折频率（0 = 全频段 M/S 宽度；>0 时按 S_lo + (S_raw - S_lo) * width 仅对高于该频率的 side 应用 strip_width，位于压缩器之后、M/S 与输出增益之前；width=1 时旁通）",
-        },
-        EffectParam {
-            name: "strip_width_slope",
-            aliases: &["width_slope"],
-            unit: "dB/oct",
-            min: 12.0,
-            max: 24.0,
-            default: 12.0,
-            doc: "分频立体声宽度低通斜率（12 = 单级二阶 Butterworth；24 = 两级级联四阶低通，REQ-13）",
-        },
     ],
 };
 
-/// EQ：四段塑形（低架 / 中峰 / 第二中峰 / 高架）。
-const EQ: EffectGroup = EffectGroup {
-    id: "eq",
-    title: "EQ",
-    summary: "四段塑形 EQ（低架 + 中峰 ×2 + 高架）；名字见 `eq_*`，别名是去掉 `eq_` 前缀的短名",
-    params: &[
-        EffectParam {
-            name: "eq_low_gain",
-            aliases: &["low_gain"],
-            unit: "dB",
-            min: -18.0,
-            max: 18.0,
-            default: 0.0,
-            doc: "低架增益",
-        },
-        EffectParam {
-            name: "eq_low_freq",
-            aliases: &["low_freq"],
-            unit: "Hz",
-            min: 20.0,
-            max: 1_000.0,
-            default: 200.0,
-            doc: "低架转折频率",
-        },
-        EffectParam {
-            name: "eq_mid_gain",
-            aliases: &["mid_gain"],
-            unit: "dB",
-            min: -18.0,
-            max: 18.0,
-            default: 0.0,
-            doc: "中频峰值增益",
-        },
-        EffectParam {
-            name: "eq_mid_freq",
-            aliases: &["mid_freq"],
-            unit: "Hz",
-            min: 20.0,
-            max: 16_000.0,
-            default: 1_000.0,
-            doc: "中频中心频率（全频段 20..=16000 Hz）",
-        },
-        EffectParam {
-            name: "eq_mid_q",
-            aliases: &["mid_q"],
-            unit: "Q",
-            min: 0.3,
-            max: 6.0,
-            default: 0.9,
-            doc: "中频品质因数（频带宽度）",
-        },
-        EffectParam {
-            name: "eq_mid2_gain",
-            aliases: &["mid2_gain"],
-            unit: "dB",
-            min: -18.0,
-            max: 18.0,
-            default: 0.0,
-            doc: "第二中频增益（规范 §5.1 的 high-mid）",
-        },
-        EffectParam {
-            name: "eq_mid2_freq",
-            aliases: &["mid2_freq"],
-            unit: "Hz",
-            min: 20.0,
-            max: 16_000.0,
-            default: 3_000.0,
-            doc: "第二中频中心频率（全频段 20..=16000 Hz）",
-        },
-        EffectParam {
-            name: "eq_mid2_q",
-            aliases: &["mid2_q"],
-            unit: "Q",
-            min: 0.3,
-            max: 6.0,
-            default: 0.9,
-            doc: "第二中频品质因数（频带宽度）",
-        },
-        EffectParam {
-            name: "eq_high_gain",
-            aliases: &["high_gain"],
-            unit: "dB",
-            min: -18.0,
-            max: 18.0,
-            default: 0.0,
-            doc: "高架增益",
-        },
-        EffectParam {
-            name: "eq_high_freq",
-            aliases: &["high_freq"],
-            unit: "Hz",
-            min: 1_000.0,
-            max: 16_000.0,
-            default: 4_000.0,
-            doc: "高架转折频率",
-        },
-    ],
-};
-
-/// 滤波：一级低通。通道条内部级，无一键插入变体（T-FIX-2019759 豁免登记，
+/// 滤波：低通（截止 / 谐振 / 驱动 / 斜率）。通道条内部级，无一键插入变体（T-FIX-2019759 豁免登记，
 /// 豁免表见 app bridge 的 `RACK_INSERT_EXEMPT_GROUPS`）。
 const FILTER: EffectGroup = EffectGroup {
     id: "filter",
     title: "低通滤波",
-    summary: "一级低通滤波（截止 / 谐振 / 驱动）",
+    summary: "低通滤波（截止 / 谐振 / 驱动 / 斜率 12/24 dB/oct）",
     params: &[
         EffectParam {
             name: "cutoff_hz",
@@ -444,7 +444,7 @@ const FILTER: EffectGroup = EffectGroup {
             min: 12.0,
             max: 24.0,
             default: 24.0,
-            doc: "通道条低通滚降斜率：12 = 二阶 Butterworth，24 = 四阶 Ladder（缺省 24）",
+            doc: "通道条低通滚降斜率，两档：12 = 二阶 Butterworth，24 = 四阶 Ladder（缺省 24）；写入值 ≤18 归 12、>18 归 24（非有限值归 24）",
         },
     ],
 };
@@ -2391,8 +2391,10 @@ mod gate_group_tests {
 
     /// T-FIX-2019751：六段 EQ 后两段、六条声场路由、并行压缩与动态 EQ 上行，
     /// 此前 `recognise()` 一律返回 None，MCP 根本写不进去。
+    /// T-FIX-2019988：后两段与六条声场路由归 EQ 组（不再分裂在通道条组），
+    /// 一键装 EQ 因此含全部 22 条 `eq_*`；并行压缩等仍归通道条组。
     #[test]
-    fn channel_strip_six_band_and_routing_names_are_recognised() {
+    fn eq_six_band_and_routing_names_are_recognised_in_eq_group() {
         for name in [
             "eq_mid3_gain",
             "eq_mid3_freq",
@@ -2412,8 +2414,26 @@ mod gate_group_tests {
         ] {
             let hit = recognise(name);
             assert!(hit.is_some(), "{name} 必须被 recognise() 认出");
-            let (_, param) = hit.expect("刚断言过");
+            let (group, param) = hit.expect("刚断言过");
             assert_eq!(param.name, name, "{name} 的规范名必须原样回指");
+            let want_group = if name.starts_with("eq_") {
+                "eq"
+            } else {
+                "channelStrip"
+            };
+            assert_eq!(group.id, want_group, "{name} 应归 {want_group} 组");
+        }
+        let eq = EFFECT_GROUPS
+            .iter()
+            .find(|group| group.id == "eq")
+            .expect("eq 组必须存在");
+        assert_eq!(eq.params.len(), 22, "EQ 组应含六段全部 22 条 eq_*");
+        assert!(eq.params.iter().all(|param| param.name.starts_with("eq_")));
+        for name in ["eq_mid3_gain", "eq_mid4_freq", "eq_low_ms"] {
+            assert!(
+                eq.params.iter().any(|param| param.name == name),
+                "EQ 组缺 {name}，一键装 EQ 会缺段"
+            );
         }
         // 短名别名同样要能写（与同组既有 mid/mid2 风格一致）。
         assert!(recognise("mid3_gain").is_some());

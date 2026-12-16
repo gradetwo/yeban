@@ -68,8 +68,10 @@ Master），再往下是声像、静音 / 独奏、音量推子，以及这条�
 `crates/yeban-mcp/src/effect_params.rs` 的契约表为准（噪声门组另由
 `yeban-model::effect_defaults::gate` 从 DSP 常量转发，是该组唯一的事实源；
 其余分组在契约表里各自维护字面量），引擎越界时钳到同一对端点。
-`schemas/mcp-tools.schema.json` **不逐条枚举参数、也不带任何数值**，只描述
-`effectParams[]` 的返回形状，所以它不是第二份数值源，不能拿它当范围校验依据；
+`schemas/mcp-tools.schema.json` **不逐条枚举参数、也不带任何数值**：`insertDevice`
+的 `device.params` 只给 `{name, value, unit?}` 动态形状，参数名/单位/值域/缺省
+经 `includeEffectParams:true` 以 `effectParams[]` 返回，所以 schema 不是第二份
+数值源，不能拿它当范围校验依据；
 契约条数与 schema 覆盖口径由 `scripts/gates/check_effect_param_coverage.py` 机检。设备参数越界值会被引擎钳到端点，不报错；推子（volume_db）与声相（pan）越界时 Op::SetParam 会拒绝并报错（GainOutOfRange/PanOutOfRange）。
 
 - **通道条**

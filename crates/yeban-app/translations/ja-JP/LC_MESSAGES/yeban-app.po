@@ -454,8 +454,8 @@ msgstr "マクロパネルを開く（{}個のマクロ）"
 msgid "宏 ({})"
 msgstr "マクロ ({})"
 
-msgid "4 段 EQ 频响曲线"
-msgstr "4バンドEQ周波数特性カーブ"
+msgid "6 段 EQ 频响曲线"
+msgstr "6バンドEQ周波数特性カーブ"
 
 msgid "EQ 低架增益 (eq_low_gain)"
 msgstr "EQローシェルフゲイン (eq_low_gain)"

@@ -454,8 +454,8 @@ msgstr "매크로 패널 열기 (매크로 {}개)"
 msgid "宏 ({})"
 msgstr "매크로 ({})"
 
-msgid "4 段 EQ 频响曲线"
-msgstr "4밴드 EQ 주파수 응답 곡선"
+msgid "6 段 EQ 频响曲线"
+msgstr "6밴드 EQ 주파수 응답 곡선"
 
 msgid "EQ 低架增益 (eq_low_gain)"
 msgstr "EQ 로우 셸프 게인 (eq_low_gain)"
