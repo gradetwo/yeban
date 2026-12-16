@@ -644,8 +644,7 @@ fn decode_pcm_bytes(format: DfdPcmFormat, raw: &[u8], out: &mut [f32]) {
         DfdPcmFormat::Pcm24Le => {
             const SCALE: f32 = 1.0 / 8_388_608.0;
             for (dst, chunk) in out.iter_mut().zip(raw.as_chunks::<3>().0) {
-                let sign = if (chunk[2] & 0x80) != 0 { 0xFF } else { 0x00 };
-                let s = i32::from_le_bytes([chunk[0], chunk[1], chunk[2], sign]);
+                let s = i32::from_le_bytes([0, chunk[0], chunk[1], chunk[2]]) >> 8;
                 *dst = (s as f32) * SCALE;
             }
         }
@@ -672,8 +671,7 @@ fn decode_pcm_bytes(format: DfdPcmFormat, raw: &[u8], out: &mut [f32]) {
         DfdPcmFormat::Pcm24Be => {
             const SCALE: f32 = 1.0 / 8_388_608.0;
             for (dst, chunk) in out.iter_mut().zip(raw.as_chunks::<3>().0) {
-                let sign = if (chunk[0] & 0x80) != 0 { 0xFF } else { 0x00 };
-                let s = i32::from_be_bytes([sign, chunk[0], chunk[1], chunk[2]]);
+                let s = i32::from_be_bytes([chunk[0], chunk[1], chunk[2], 0]) >> 8;
                 *dst = (s as f32) * SCALE;
             }
         }

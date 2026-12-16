@@ -22,8 +22,10 @@ pub struct RateConverter {
     out_rate: u32,
     /// 通道数（输入与输出相同；转换逐通道独立、用同一组系数）。
     channels: usize,
-    /// 约分后的步长分子：每个输出帧前进 `step_num / step_den` 个输入帧。
-    step_num: u64,
+    /// 约分后的步长整数部分（`step_num / step_den`）。
+    step_whole: u64,
+    /// 约分后的步长余数部分（`step_num % step_den`）。
+    step_rem: u64,
     /// 约分后的步长分母。
     step_den: u64,
     /// 多相系数表：`RESAMPLER_PHASES × RESAMPLER_TAPS`，行 = 分数相位，
@@ -32,8 +34,10 @@ pub struct RateConverter {
     history: Box<[f32]>,
     /// 已推入的输入帧总数（绝对计数）。
     received: u64,
-    /// 下一个输出帧的位置分子：其输入位置 = `next_out_num / step_den`。
-    next_out_num: u64,
+    /// 下一个输出帧的输入帧整数位置（免每帧 `u64` 除法）。
+    next_out_i0: u64,
+    /// 下一个输出帧的分数余数（严格 `< step_den`）。
+    next_out_rem: u64,
     /// 已发出的输出帧总数。
     emitted: u64,
 }
@@ -97,12 +101,14 @@ impl RateConverter {
             in_rate,
             out_rate,
             channels,
-            step_num,
+            step_whole: step_num / step_den,
+            step_rem: step_num % step_den,
             step_den,
             coeffs: coeffs.into_boxed_slice(),
             history: vec![0.0f32; HISTORY_FRAMES * channels].into_boxed_slice(),
             received: 0,
-            next_out_num: 0,
+            next_out_i0: 0,
+            next_out_rem: 0,
             emitted: 0,
         })
     }
@@ -144,13 +150,9 @@ impl RateConverter {
     }
 
     /// 下一个输出帧是否已就绪（它的整个窗都已进历史）。
+    #[inline]
     fn next_ready(&self) -> bool {
-        if self.received == 0 {
-            return false;
-        }
-        let i0 = self.next_out_num / self.step_den;
-        let frames_needed = i0 + (RESAMPLER_TAPS / 2) as u64 + 1;
-        frames_needed <= self.received
+        self.next_out_i0 + ((RESAMPLER_TAPS / 2) as u64) < self.received
     }
 
     /// 把已就绪的输出帧排进 `out`（从 `*filled` 帧处起），排到 `out` 满或
@@ -160,8 +162,8 @@ impl RateConverter {
         let capacity = out.len() / channels;
         let mut drained = 0usize;
         while *filled < capacity && self.next_ready() {
-            let i0 = self.next_out_num / self.step_den;
-            let rem = self.next_out_num % self.step_den;
+            let i0 = self.next_out_i0;
+            let rem = self.next_out_rem;
             let phase = (rem * RESAMPLER_PHASES as u64 / self.step_den) as usize;
             let row = &self.coeffs[phase * RESAMPLER_TAPS..(phase + 1) * RESAMPLER_TAPS];
             let base = *filled * channels;
@@ -170,26 +172,26 @@ impl RateConverter {
                 let mut acc_l = 0.0f32;
                 let mut acc_r = 0.0f32;
                 if start_slot + RESAMPLER_TAPS <= HISTORY_FRAMES {
-                    let hist = &self.history[start_slot * 2..(start_slot + RESAMPLER_TAPS) * 2];
-                    for (tap, &weight) in row.iter().enumerate() {
-                        let pair = tap * 2;
-                        acc_l += weight * hist[pair];
-                        acc_r += weight * hist[pair + 1];
+                    let (hist_pairs, _) = self.history
+                        [start_slot * 2..(start_slot + RESAMPLER_TAPS) * 2]
+                        .as_chunks::<2>();
+                    for (&weight, &[hl, hr]) in row.iter().zip(hist_pairs.iter()) {
+                        acc_l += weight * hl;
+                        acc_r += weight * hr;
                     }
                 } else {
                     let first_len = HISTORY_FRAMES - start_slot;
-                    let hist_first = &self.history[start_slot * 2..HISTORY_FRAMES * 2];
-                    for (tap, &weight) in row[..first_len].iter().enumerate() {
-                        let pair = tap * 2;
-                        acc_l += weight * hist_first[pair];
-                        acc_r += weight * hist_first[pair + 1];
+                    let (hist_first, _) =
+                        self.history[start_slot * 2..HISTORY_FRAMES * 2].as_chunks::<2>();
+                    for (&weight, &[hl, hr]) in row[..first_len].iter().zip(hist_first.iter()) {
+                        acc_l += weight * hl;
+                        acc_r += weight * hr;
                     }
                     let second_len = RESAMPLER_TAPS - first_len;
-                    let hist_second = &self.history[..second_len * 2];
-                    for (tap, &weight) in row[first_len..].iter().enumerate() {
-                        let pair = tap * 2;
-                        acc_l += weight * hist_second[pair];
-                        acc_r += weight * hist_second[pair + 1];
+                    let (hist_second, _) = self.history[..second_len * 2].as_chunks::<2>();
+                    for (&weight, &[hl, hr]) in row[first_len..].iter().zip(hist_second.iter()) {
+                        acc_l += weight * hl;
+                        acc_r += weight * hr;
                     }
                 }
                 out[base] = acc_l;
@@ -237,7 +239,12 @@ impl RateConverter {
             *filled += 1;
             drained += 1;
             self.emitted += 1;
-            self.next_out_num += self.step_num;
+            self.next_out_i0 += self.step_whole;
+            self.next_out_rem += self.step_rem;
+            if self.next_out_rem >= self.step_den {
+                self.next_out_rem -= self.step_den;
+                self.next_out_i0 += 1;
+            }
         }
         drained
     }
@@ -258,19 +265,78 @@ impl RateConverter {
         drained
     }
 
-    /// 把一整块交错输入（`frames × channels`）逐帧推进，输出排进 `out`。
+    /// 把一整块交错输入（`frames × channels`）批量推进，输出排进 `out`。
+    ///
+    /// 单次批量写入上限 `HISTORY_FRAMES - RESAMPLER_TAPS`（224 帧）严格不覆盖当前窗历史，
+    /// 常规 128 帧量子仅需 1~2 次 `copy_from_slice` + 1 次 `drain_ready`，逐位等价于逐帧推进。
     pub fn push_block(&mut self, block: &[f32], out: &mut [f32], filled: &mut usize) -> usize {
+        const MAX_BULK_FRAMES: usize = HISTORY_FRAMES - RESAMPLER_TAPS;
         let channels = self.channels;
-        let frames = block.len() / channels;
+        let total_frames = block.len() / channels;
         let mut drained = self.drain_ready(out, filled);
-        for index in 0..frames {
-            let frame = &block[index * channels..(index + 1) * channels];
+        let mut offset = 0usize;
+        while offset < total_frames {
+            let chunk_frames = (total_frames - offset).min(MAX_BULK_FRAMES);
             let slot = (self.received as usize) & HISTORY_MASK;
-            let base = slot * channels;
-            self.history[base..base + channels].copy_from_slice(frame);
-            self.received += 1;
+            let first_frames = (HISTORY_FRAMES - slot).min(chunk_frames);
+            let src_start = offset * channels;
+            let first_samples = first_frames * channels;
+            let dst_start = slot * channels;
+            self.history[dst_start..dst_start + first_samples]
+                .copy_from_slice(&block[src_start..src_start + first_samples]);
+            let rem_frames = chunk_frames - first_frames;
+            if rem_frames > 0 {
+                let rem_samples = rem_frames * channels;
+                self.history[..rem_samples].copy_from_slice(
+                    &block[src_start + first_samples..src_start + first_samples + rem_samples],
+                );
+            }
+            self.received += chunk_frames as u64;
             drained += self.drain_ready(out, filled);
+            offset += chunk_frames;
         }
         drained
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn push_block_matches_push_frame_bit_exact_across_rates_and_chunks() {
+        for &(in_rate, out_rate, ch) in &[
+            (44_100u32, 48_000u32, 2u16),
+            (48_000, 44_100, 2),
+            (48_000, 96_000, 1),
+        ] {
+            let channels = usize::from(ch);
+            let frames = 512usize;
+            let input: Vec<f32> = (0..frames * channels)
+                .map(|i| libm::sinf(i as f32 * 0.073) * 0.6)
+                .collect();
+
+            let mut by_frame = RateConverter::new(in_rate, out_rate, ch).unwrap();
+            let mut out_frame = vec![0.0f32; frames * 3 * channels];
+            let mut filled_frame = 0usize;
+            for f in 0..frames {
+                by_frame.push_frame(
+                    &input[f * channels..(f + 1) * channels],
+                    &mut out_frame,
+                    &mut filled_frame,
+                );
+            }
+
+            let mut by_block = RateConverter::new(in_rate, out_rate, ch).unwrap();
+            let mut out_block = vec![0.0f32; frames * 3 * channels];
+            let mut filled_block = 0usize;
+            by_block.push_block(&input, &mut out_block, &mut filled_block);
+
+            assert_eq!(filled_frame, filled_block);
+            assert_eq!(
+                &out_frame[..filled_frame * channels],
+                &out_block[..filled_block * channels]
+            );
+        }
     }
 }

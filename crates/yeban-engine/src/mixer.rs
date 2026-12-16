@@ -57,19 +57,23 @@ pub fn pan_gains(pan: f32, law: PanLaw) -> (f32, f32) {
     }
     let angle = (clamped + 1.0) * core::f32::consts::FRAC_PI_4;
     match law {
-        PanLaw::ConstantPowerMinus3dB => (libm::cosf(angle), libm::sinf(angle)),
+        PanLaw::ConstantPowerMinus3dB => {
+            let (s, c) = libm::sincosf(angle);
+            (c, s)
+        }
         PanLaw::Linear => {
             let p = (clamped + 1.0) * 0.5;
             (1.0 - p, p)
         }
         PanLaw::ConstantPowerMinus4_5dB => {
-            let c = libm::cosf(angle).max(0.0);
-            let s = libm::sinf(angle).max(0.0);
-            (libm::powf(c, 1.494_867_7), libm::powf(s, 1.494_867_7))
+            let (s, c) = libm::sincosf(angle);
+            (
+                libm::powf(c.max(0.0), 1.494_867_7),
+                libm::powf(s.max(0.0), 1.494_867_7),
+            )
         }
         PanLaw::ConstantPowerMinus6dB => {
-            let c = libm::cosf(angle);
-            let s = libm::sinf(angle);
+            let (s, c) = libm::sincosf(angle);
             (c * c, s * s)
         }
     }
@@ -91,8 +95,7 @@ pub fn apply_stereo_width_position(left: &mut [f32], right: &mut [f32], width: f
         let nu = (width / 100.0).clamp(-1.0, 1.0);
         let w = (nu + 1.0) * 0.5;
         let angle = w * core::f32::consts::FRAC_PI_2;
-        let coeff1 = libm::cosf(angle);
-        let coeff2 = libm::sinf(angle);
+        let (coeff2, coeff1) = libm::sincosf(angle);
         let (l_chunks, l_rem) = left.as_chunks_mut::<4>();
         let (r_chunks, r_rem) = right.as_chunks_mut::<4>();
         for (lc, rc) in l_chunks.iter_mut().zip(r_chunks.iter_mut()) {
@@ -464,7 +467,8 @@ pub fn crossfade_gains(t: f32) -> (f32, f32) {
         0.0
     };
     let angle = clamped * core::f32::consts::FRAC_PI_2;
-    (libm::cosf(angle), libm::sinf(angle))
+    let (s, c) = libm::sincosf(angle);
+    (c, s)
 }
 
 /// 控制室监听与输入监听的零分配逐样本平滑器组：
