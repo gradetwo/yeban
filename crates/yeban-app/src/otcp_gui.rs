@@ -211,7 +211,11 @@ pub fn wire_otcp_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
         let weak = weak.clone();
         move || {
             if let Some(ui) = weak.upgrade() {
+                let was_open = ui.get_otcp_open();
                 ui.set_otcp_open(false);
+                if was_open {
+                    ui.invoke_focus_shortcut_layer();
+                }
             }
         }
     });

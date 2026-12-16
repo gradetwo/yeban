@@ -7175,7 +7175,11 @@ pub fn wire_plugin_panel(ui: &MainWindow, port: Option<Rc<UndoPort>>) -> PluginL
 
     on_ui!(ui, on_plugin_close, weak, move || {
         if let Some(ui) = weak.upgrade() {
+            let was_open = ui.get_plugin_panel_open();
             ui.set_plugin_panel_open(false);
+            if was_open {
+                ui.invoke_focus_shortcut_layer();
+            }
         }
     });
 

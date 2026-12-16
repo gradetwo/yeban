@@ -6402,6 +6402,7 @@ pub fn refresh_input_monitor_view(ui: &MainWindow, engine: Option<&Rc<RefCell<En
             && let Some(source) = state.probe.as_mut()
         {
             level = read_input_monitor_peak(source.as_mut());
+            state.level = level;
         }
         let mut lost = false;
         let mut bus = false;
@@ -6423,12 +6424,12 @@ pub fn refresh_input_monitor_view(ui: &MainWindow, engine: Option<&Rc<RefCell<En
         bus_connected,
         armed,
     );
-    let level_text = if !enabled || probe_error.is_some() {
-        "—".to_owned()
+    let level_text: std::borrow::Cow<'static, str> = if !enabled || probe_error.is_some() {
+        std::borrow::Cow::Borrowed("—")
     } else if level > 0.0 {
-        format!("{:.1} dBFS", 20.0 * f64::from(level).log10())
+        std::borrow::Cow::Owned(format!("{:.1} dBFS", 20.0 * f64::from(level).log10()))
     } else {
-        "-∞ dBFS".to_owned()
+        std::borrow::Cow::Borrowed("-∞ dBFS")
     };
     if ui.get_input_monitor_enabled() != enabled {
         ui.set_input_monitor_enabled(enabled);
@@ -6439,8 +6440,8 @@ pub fn refresh_input_monitor_view(ui: &MainWindow, engine: Option<&Rc<RefCell<En
     if (ui.get_input_monitor_level() - level).abs() > f32::EPSILON {
         ui.set_input_monitor_level(level);
     }
-    if ui.get_input_monitor_level_text().as_str() != level_text {
-        ui.set_input_monitor_level_text(level_text.into());
+    if ui.get_input_monitor_level_text().as_str() != level_text.as_ref() {
+        ui.set_input_monitor_level_text(level_text.as_ref().into());
     }
     if ui.get_input_monitor_status().as_str() != status {
         ui.set_input_monitor_status(status.into());
@@ -6454,7 +6455,6 @@ pub fn refresh_input_monitor_view(ui: &MainWindow, engine: Option<&Rc<RefCell<En
     if ui.get_input_monitor_retry_visible() != retry_visible {
         ui.set_input_monitor_retry_visible(retry_visible);
     }
-    runtime.borrow_mut().level = level;
 }
 
 /// ⭐ T-FIX-2013907：输入监听开关的**唯一写者**（顶部常驻条与走带栏共用）。

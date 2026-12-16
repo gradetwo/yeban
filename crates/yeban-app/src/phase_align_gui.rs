@@ -344,7 +344,11 @@ pub fn wire_phase_align_dialog(
                 let _ = cancel_phase_align();
             }
             if let Some(ui) = weak.upgrade() {
+                let was_open = ui.get_phase_align_open();
                 ui.set_phase_align_open(false);
+                if was_open {
+                    ui.invoke_focus_shortcut_layer();
+                }
             }
         }
     });

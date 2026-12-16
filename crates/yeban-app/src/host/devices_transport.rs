@@ -4822,6 +4822,13 @@ pub(super) struct RecordControl {
     pub(super) record_risk_last_xrun: std::cell::Cell<u64>,
     /// ⭐ T-FIX-2019611：xrun 横幅本会话静音锚点（忽略时的累计读数；`None` 未忽略）。
     pub(super) record_risk_xrun_muted_at: std::cell::Cell<Option<u64>>,
+    /// 最近一次已发布到界面的录音风险签名（风险状态 + 语言），未变时跳过格式化与属性读取。
+    pub(super) record_risk_last_published: std::cell::Cell<
+        Option<(
+            Option<crate::record_quality::RecordRisk>,
+            crate::cli::Language,
+        )>,
+    >,
 }
 
 /// 录音风险提示**只在内容真的变了**才写两个 Slint 属性。
@@ -4898,6 +4905,7 @@ impl RecordControl {
             return;
         };
         self.live_ui_active.set(true);
+        self.record_risk_last_published.set(None);
         // ⭐ T-FIX-2015994：录音中不显示录音前风险提示（起录即视为已接受当前风险）。
         set_val_if_changed(ui.get_record_risk_warning_visible(), false, |v| {
             ui.set_record_risk_warning_visible(v);
@@ -4997,6 +5005,11 @@ impl RecordControl {
             cpal_realtime_enabled: yeban_engine::rt_priority::CPAL_REALTIME_ENABLED,
             rt_probe_failed,
         });
+        let risk_key = (risk, current_language());
+        if self.record_risk_last_published.get() == Some(risk_key) {
+            return;
+        }
+        self.record_risk_last_published.set(Some(risk_key));
         match risk {
             Some(crate::record_quality::RecordRisk::PriorXrun { cumulative_xrun }) => {
                 publish_record_risk_warning(
@@ -5043,6 +5056,7 @@ impl RecordControl {
     /// ⭐ **T-FIX-1909**：停录/起录失败时清掉 live 状态，⛔ 不让上一段的读数留在屏幕上。
     pub(super) fn clear_record_live_status(&self, ui: &MainWindow) {
         self.live_ui_active.set(false);
+        self.record_risk_last_published.set(None);
         ui.set_record_count_in_visible(false);
         ui.set_record_count_in_seconds("".into());
         ui.set_record_gap_warning_visible(false);
@@ -6289,6 +6303,7 @@ pub(super) fn install_record_control(
         record_start_timer: crate::ui_scheduler::UiTimer::default(),
         record_risk_last_xrun: std::cell::Cell::new(0),
         record_risk_xrun_muted_at: std::cell::Cell::new(None),
+        record_risk_last_published: std::cell::Cell::new(None),
     });
     *control.self_weak.borrow_mut() = Rc::downgrade(&control);
     RECORD_CONTROL_FOR_ARM.with(|slot| *slot.borrow_mut() = Some(Rc::clone(&control)));

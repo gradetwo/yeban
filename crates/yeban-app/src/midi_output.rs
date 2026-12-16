@@ -295,6 +295,12 @@ pub mod enabled {
 
         /// 输出口在场检测：不在场 ⇒ 响亮断开并记住端口，恢复后自动重连。
         fn poll_presence(&mut self, ui: &MainWindow) {
+            if self.pending_presence.is_none()
+                && self.active.is_none()
+                && self.reconnect_to.is_none()
+            {
+                return;
+            }
             if let Some((name, rx)) = self.pending_presence.take() {
                 match rx.try_recv() {
                     Ok(Ok(ports)) => self.apply_presence(ui, &name, &ports),
