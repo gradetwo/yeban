@@ -454,11 +454,14 @@ impl TapeSaturation {
         let bias = pade_tanh(g * asym) / g;
         let slope = pade_tanh_slope(g * asym).clamp(MIN_ASYMMETRY_SLOPE, 1.0);
         let normalise = 1.0 / slope;
+        let sat_scale = normalise / g;
+        let sat_offset = bias * normalise;
         let trim = self.trim_gain;
         let mix = self.params.mix;
         let coeff = self.lp_coeff;
         let bypass = self.wet_bypass;
-        let dry = 1.0 - mix;
+        let dry_trim = (1.0 - mix) * trim;
+        let mix_trim = mix * trim;
         let dc_block = asym > 0.0;
         let dc_r = self.dc_r;
         let mut dc_x1 = self.dc_x1[channel];
@@ -475,7 +478,7 @@ impl TapeSaturation {
                 if hi_on {
                     self.exc_in_lp[channel].process_mono_in_place(&mut band, 1);
                 }
-                let mut y_sat = (pade_tanh(g * (band[0] + asym)) / g - bias) * normalise;
+                let mut y_sat = pade_tanh(g * (band[0] + asym)) * sat_scale - sat_offset;
                 if dc_block {
                     let y_dc = y_sat - dc_x1 + dc_r * dc_y1;
                     dc_x1 = y_sat;
@@ -489,7 +492,7 @@ impl TapeSaturation {
                 if hi_on {
                     self.exc_out_lp[channel].process_mono_in_place(&mut exc, 1);
                 }
-                *slot = (x + mix * exc[0]) * trim;
+                *slot = trim * x + mix_trim * exc[0];
             }
             self.dc_x1[channel] = dc_x1;
             self.dc_y1[channel] = dc_y1;
@@ -498,14 +501,14 @@ impl TapeSaturation {
         if bypass {
             for slot in samples.iter_mut() {
                 let x = finite_or_zero(*slot);
-                let mut y_sat = (pade_tanh(g * (x + asym)) / g - bias) * normalise;
+                let mut y_sat = pade_tanh(g * (x + asym)) * sat_scale - sat_offset;
                 if dc_block {
                     let y_dc = y_sat - dc_x1 + dc_r * dc_y1;
                     dc_x1 = y_sat;
                     dc_y1 = flush_denormal(y_dc);
                     y_sat = dc_y1;
                 }
-                *slot = (dry * x + mix * y_sat) * trim;
+                *slot = dry_trim * x + mix_trim * y_sat;
             }
         } else {
             let mut state = self.lp_state[channel];
@@ -513,14 +516,14 @@ impl TapeSaturation {
                 let x = finite_or_zero(*slot);
                 let next = state + (x - state) * coeff;
                 state = flush_denormal(next);
-                let mut y_sat = (pade_tanh(g * (state + asym)) / g - bias) * normalise;
+                let mut y_sat = pade_tanh(g * (state + asym)) * sat_scale - sat_offset;
                 if dc_block {
                     let y_dc = y_sat - dc_x1 + dc_r * dc_y1;
                     dc_x1 = y_sat;
                     dc_y1 = flush_denormal(y_dc);
                     y_sat = dc_y1;
                 }
-                *slot = (dry * x + mix * y_sat) * trim;
+                *slot = dry_trim * x + mix_trim * y_sat;
             }
             self.lp_state[channel] = state;
         }

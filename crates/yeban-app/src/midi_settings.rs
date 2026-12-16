@@ -840,11 +840,11 @@ mod enabled {
                     }
                 }
             }
+            let active = some_or_return!(&self.active);
             let now = Instant::now();
             if now < self.next_presence_check {
                 return;
             }
-            let active = some_or_return!(&self.active);
             self.next_presence_check = now + PORT_CHECK_INTERVAL;
             let name = active.port.clone();
             if self.system_async {

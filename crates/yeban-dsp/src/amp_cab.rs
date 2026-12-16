@@ -499,16 +499,26 @@ impl AmpCab {
         let drive = self.params.drive;
         let pre_gain = 1.0 + drive * drive * 28.0; // 最高约 +29 dB 前级推力
         let stage2_gain = 1.0 + drive * 2.5;
-        let post_norm = 1.0 / (1.0 + drive * 2.2);
-        let out_gain = self.out_gain;
+        let half_post_norm = 0.5 / (1.0 + drive * 2.2);
         let mix = self.params.mix;
         let dry = 1.0 - mix;
-        let sag_amt = self.params.sag;
+        let wet_gain = self.out_gain * mix;
+        let sag_scale = self.params.sag * 1.4;
         let sag_rel = self.sag_rel;
+        let one_minus_sag_rel = 1.0 - sag_rel;
         let dc_a = self.dc_a;
+        let one_minus_dc_a = 1.0 - dc_a;
         let bias_offset_1 = self.bias_offset_1;
         let bias_offset_2 = self.bias_offset_2;
         let run_cab = self.custom_ir || self.params.cab_model != CabModel::Bypass;
+
+        let mut sag_env = self.sag_env;
+        let mut prev_l = self.prev_l;
+        let mut prev_r = self.prev_r;
+        let mut dc_l = self.dc_l;
+        let mut dc_r = self.dc_r;
+        let mut hist_pos = self.hist_pos;
+        const MASK: usize = CAB_IR_TAPS - 1;
 
         for (l_slot, r_slot) in left[..frames].iter_mut().zip(&mut right[..frames]) {
             let in_l = if l_slot.is_finite() { *l_slot } else { 0.0 };
@@ -518,32 +528,35 @@ impl AmpCab {
             let mut wl = in_l;
             let mut wr = in_r;
             if drive > 0.0 {
-                let peak = in_l.abs().max(in_r.abs());
-                self.sag_env = flush_denormal(sag_rel * self.sag_env + (1.0 - sag_rel) * peak);
-                let sag_mul = 1.0 / (1.0 + sag_amt * self.sag_env * 1.4);
-                let pre_sag = pre_gain * sag_mul;
-                let mid_l = 0.5 * (self.prev_l + in_l);
-                let mid_r = 0.5 * (self.prev_r + in_r);
-                self.prev_l = in_l;
-                self.prev_r = in_r;
+                let pre_sag = if sag_scale > 0.0 {
+                    let peak = in_l.abs().max(in_r.abs());
+                    sag_env = flush_denormal(sag_rel * sag_env + one_minus_sag_rel * peak);
+                    pre_gain / (1.0 + sag_scale * sag_env)
+                } else {
+                    pre_gain
+                };
+                let mid_l = 0.5 * (prev_l + in_l);
+                let mid_r = 0.5 * (prev_r + in_r);
+                prev_l = in_l;
+                prev_r = in_r;
 
                 let s1_l0 = tube_stage(mid_l * pre_sag, 0.12, bias_offset_1);
                 let s2_l0 = tube_stage(s1_l0 * stage2_gain, -0.08, bias_offset_2);
                 let s1_l1 = tube_stage(in_l * pre_sag, 0.12, bias_offset_1);
                 let s2_l1 = tube_stage(s1_l1 * stage2_gain, -0.08, bias_offset_2);
-                wl = 0.5 * (s2_l0 + s2_l1) * post_norm;
+                wl = (s2_l0 + s2_l1) * half_post_norm;
 
                 let s1_r0 = tube_stage(mid_r * pre_sag, 0.12, bias_offset_1);
                 let s2_r0 = tube_stage(s1_r0 * stage2_gain, -0.08, bias_offset_2);
                 let s1_r1 = tube_stage(in_r * pre_sag, 0.12, bias_offset_1);
                 let s2_r1 = tube_stage(s1_r1 * stage2_gain, -0.08, bias_offset_2);
-                wr = 0.5 * (s2_r0 + s2_r1) * post_norm;
+                wr = (s2_r0 + s2_r1) * half_post_norm;
 
                 // 级间直流阻断高通
-                self.dc_l = flush_denormal(dc_a * self.dc_l + (1.0 - dc_a) * wl);
-                self.dc_r = flush_denormal(dc_a * self.dc_r + (1.0 - dc_a) * wr);
-                wl -= self.dc_l;
-                wr -= self.dc_r;
+                dc_l = flush_denormal(dc_a * dc_l + one_minus_dc_a * wl);
+                dc_r = flush_denormal(dc_a * dc_r + one_minus_dc_a * wr);
+                wl -= dc_l;
+                wr -= dc_r;
             }
 
             // 2) 四段音色堆栈（Bass / Mid / Treble / Presence）
@@ -554,8 +567,7 @@ impl AmpCab {
 
             // 3) 128 抽头经典箱体 IR 卷积（镜像双写环形缓冲，连续切片 4 路展开）
             if run_cab {
-                let mask = CAB_IR_TAPS - 1;
-                let pos = self.hist_pos;
+                let pos = hist_pos;
                 self.hist_l[pos] = tl;
                 self.hist_l[pos + CAB_IR_TAPS] = tl;
                 self.hist_r[pos] = tr;
@@ -575,14 +587,21 @@ impl AmpCab {
                     acc_r += hr[k] * c0 + hr[k + 1] * c1 + hr[k + 2] * c2 + hr[k + 3] * c3;
                     k += 4;
                 }
-                self.hist_pos = pos.wrapping_sub(1) & mask;
+                hist_pos = pos.wrapping_sub(1) & MASK;
                 tl = acc_l;
                 tr = acc_r;
             }
 
-            *l_slot = in_l * dry + (tl * out_gain) * mix;
-            *r_slot = in_r * dry + (tr * out_gain) * mix;
+            *l_slot = in_l * dry + tl * wet_gain;
+            *r_slot = in_r * dry + tr * wet_gain;
         }
+
+        self.sag_env = sag_env;
+        self.prev_l = prev_l;
+        self.prev_r = prev_r;
+        self.dc_l = dc_l;
+        self.dc_r = dc_r;
+        self.hist_pos = hist_pos;
     }
 
     /// 原地处理单声道块。

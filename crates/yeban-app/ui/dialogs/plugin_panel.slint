@@ -139,16 +139,20 @@ component ListScrollHint inherits Rectangle {
         width: 100%;
         height: 100%;
         mouse-cursor: MouseCursor.pointer;
+        property <bool> dragging: false;
         pointer-event(event) => {
             if event.button == PointerEventButton.left && event.kind == PointerEventKind.down {
+                self.dragging = true;
                 root.drag-frac = root.fraction;
                 root.drag-y = self.mouse-y;
                 return EventResult.accept;
+            } else if (event.kind == PointerEventKind.up && event.button == PointerEventButton.left) || event.kind == PointerEventKind.cancel {
+                self.dragging = false;
             }
             EventResult.reject
         }
         moved => {
-            if self.pressed {
+            if self.dragging {
                 let usable = Math.max(1px, root.height - root.thumb-h);
                 root.scroll-to(Math.min(
                     1.0,
