@@ -59,22 +59,6 @@ pub struct PhysicalArea {
     pub height: u32,
 }
 
-/// 读主屏**可用内容区**（逻辑像素，已扣非客户区）。
-#[must_use]
-pub fn primary_logical(ui_scale: f32) -> Option<Area> {
-    let physical = client_area_physical(ui_scale)?;
-    let scale = effective_scale(ui_scale);
-    if !(scale.is_finite() && scale > 0.05) {
-        return None;
-    }
-    Some(Area {
-        x: f64::from(physical.x) / scale,
-        y: f64::from(physical.y) / scale,
-        width: f64::from(physical.width) / scale,
-        height: f64::from(physical.height) / scale,
-    })
-}
-
 /// 当前生效的窗口缩放比（物理像素 → 逻辑像素）。
 #[must_use]
 pub fn effective_scale_factor(ui_scale: f32) -> f64 {
@@ -101,17 +85,6 @@ pub fn logical_size_at_scale(size: (u32, u32), scale: f64) -> (f64, f64) {
         1.0
     };
     (f64::from(size.0) / scale, f64::from(size.1) / scale)
-}
-
-/// 主屏**可用内容区**的物理像素形态 = 工作区 − 非客户区（边框 + 标题栏）。
-///
-/// `ui_scale` 是窗口当前缩放比（Slint `window.scale_factor()`）：非客户区
-/// 按**窗口所在显示器**的 DPI 量，混合 DPI 下不会拿系统 DPI 去量别的屏
-/// （T-FIX-2019215 F-02）。
-#[must_use]
-pub fn client_area_physical(ui_scale: f32) -> Option<PhysicalArea> {
-    let work = primary_work_area_physical()?;
-    client_area_from_work(work, frame_physical_for(ui_scale))
 }
 
 /// 纯函数：从整块显示器工作区扣掉非客户区，得到可放置客户区的物理矩形。
@@ -169,10 +142,12 @@ pub fn fit_preferred_in(area: Area) -> (f64, f64) {
     fit_size(PREFERRED, MIN, area)
 }
 
-/// [`PREFERRED`] 的便捷形态：装得下就原样返回 1600×920，装不下才收。
+/// 无保存窗口几何（全新默认布局）拟合时使用的非客户区：必须用保守预留，
+/// 不能按 `bMenu=0` 的预测值少算 Windows 原生菜单帧高，否则 150% 下客户区
+/// 高 686 逻辑 + 实测非客户区 86px = 1115px，越过 1086px 工作区 29px。
 #[must_use]
-pub fn fit_preferred(ui_scale: f32) -> Option<(f64, f64)> {
-    Some(fit_preferred_in(primary_logical(ui_scale)?))
+pub fn startup_fit_frame_at_scale(scale: f64) -> (u32, u32) {
+    frame_physical_conservative_at_scale(scale)
 }
 
 /// 「设置 → 恢复默认布局」的落点计划（T-FIX-2019329），**逻辑像素**。
@@ -204,10 +179,28 @@ pub fn reset_placement_in(area: Option<Area>) -> ResetPlacement {
     }
 }
 
-/// 读主屏工作区后算重置落点。
+/// 纯函数：从给定主屏工作区按显式非客户区算默认窗口落点（物理→逻辑）。
 #[must_use]
-pub fn plan_reset_placement(ui_scale: f32) -> ResetPlacement {
-    reset_placement_in(primary_logical(ui_scale))
+pub fn reset_placement_in_work(
+    work: Option<PhysicalArea>,
+    ui_scale: f32,
+    frame: (u32, u32),
+) -> ResetPlacement {
+    let area = work
+        .and_then(|work| client_area_from_work(work, frame))
+        .and_then(|physical| {
+            let scale = effective_scale(ui_scale);
+            if !(scale.is_finite() && scale > 0.05) {
+                return None;
+            }
+            Some(Area {
+                x: f64::from(physical.x) / scale,
+                y: f64::from(physical.y) / scale,
+                width: f64::from(physical.width) / scale,
+                height: f64::from(physical.height) / scale,
+            })
+        });
+    reset_placement_in(area)
 }
 
 /// 恢复布局的落点计划（T-FIX-2019200），**逻辑像素**，可直接喂给
@@ -2158,5 +2151,78 @@ mod tests {
             assert!(conservative.0 >= predicted.0);
             assert!(conservative.1 >= predicted.1);
         }
+    }
+
+    /// T-FIX-2020108：150% 全新默认布局（无 layout.window）启动必须按保守非客户区
+    /// 拟合：工作区 2266×1086、保守帧 22×86 ⇒ 客户区 1496×666（物理 2244×999），
+    /// 外框底边 999+86=1085 ≤ 1086；旧口径按预测帧 22×56 得客户区 686 逻辑
+    /// （物理 1029），外框 1029+86=1115，越界 29px（红对照）。
+    #[test]
+    fn fresh_default_startup_placement_keeps_150_percent_outer_rect_inside_work_area() {
+        let work = PhysicalArea {
+            x: 0,
+            y: 0,
+            width: 2266,
+            height: 1086,
+        };
+        let conservative = (22, 86);
+        let plan = reset_placement_in_work(Some(work), 1.5, conservative);
+        assert!(plan.area_found);
+        assert_eq!(plan.size, (1496.0, 666.0));
+        let pos = plan.pos.expect("work area available => centered position");
+        let ((w, h), (x, y)) = physical_rect_from_logical(plan.size, pos, 1.5);
+        assert_eq!((x, y), (0, 0));
+        assert_eq!((w, h), (2244, 999));
+        assert_eq!(
+            y + h as i32 + conservative.1 as i32,
+            1085,
+            "new conservative plan outer bottom must fit 1086 work area"
+        );
+        assert!(!outer_rect_exceeds_work_area(
+            (x, y),
+            (w + conservative.0, h + conservative.1),
+            work
+        ));
+
+        let cap = max_client_logical_in_work(work, conservative, 1.5);
+        let min = constrain_min_size((plan.size.0.min(MIN.0), plan.size.1.min(MIN.1)), Some(cap));
+        assert_eq!(min, (1200.0, 666.0));
+        assert!(
+            min.1 * 1.5 + f64::from(conservative.1) <= f64::from(work.height),
+            "minimum height outer bottom must fit work area"
+        );
+
+        // 红对照：旧路径按 bMenu=0 预测帧 22×56 拟合，686 逻辑高（1029px）
+        // 加实测帧 86px = 1115px > 1086px，越界 29px。
+        let predicted_plan = reset_placement_in_work(Some(work), 1.5, (22, 56));
+        assert_eq!(predicted_plan.size, (1496.0, 686.0));
+        let ((old_w, old_h), (old_x, old_y)) =
+            physical_rect_from_logical(predicted_plan.size, predicted_plan.pos.unwrap(), 1.5);
+        assert_eq!((old_w, old_h), (2244, 1029));
+        assert_eq!(old_y + old_h as i32 + 86, 1115);
+        assert_eq!(1115 - i32::try_from(work.height).unwrap(), 29);
+        assert!(outer_rect_exceeds_work_area(
+            (old_x, old_y),
+            (old_w + 22, old_h + 86),
+            work
+        ));
+    }
+
+    /// T-FIX-2020108：Windows 全新默认布局拟合帧必须取保守口径（含原生菜单帧），
+    /// 不能取 bMenu=0 的预测值；旧实现取预测值在本判据下为红。
+    #[cfg(windows)]
+    #[test]
+    fn fresh_default_startup_fit_reserves_conservative_frame() {
+        let predicted = frame_physical_at_scale(1.5);
+        let conservative = frame_physical_conservative_at_scale(1.5);
+        assert!(
+            conservative.1 > predicted.1,
+            "test premise: 150% native menu must grow frame height: {conservative:?} vs {predicted:?}"
+        );
+        assert_eq!(
+            startup_fit_frame_at_scale(1.5),
+            conservative,
+            "fresh default layout fitting must reserve the conservative non-client frame"
+        );
     }
 }
