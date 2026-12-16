@@ -1824,11 +1824,11 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                                 bus_pan_touch := TouchArea {
                                     mouse-cursor: MouseCursor.ew-resize;
                                     pointer-event(event) => {
-                                        if event.kind == PointerEventKind.down {
+                                        if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
                                             root.mixer-master-pan-grab(self.mouse-x);
-                                        } else if event.kind == PointerEventKind.move {
+                                        } else if event.kind == PointerEventKind.move && self.pressed {
                                             root.mixer-master-pan-drag(self.mouse-x);
-                                        } else {
+                                        } else if event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel {
                                             root.mixer-master-pan-release();
                                         }
                                     }
@@ -1902,11 +1902,11 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                                 bus_fader_touch := TouchArea {
                                     mouse-cursor: MouseCursor.ns-resize;
                                     pointer-event(event) => {
-                                        if event.kind == PointerEventKind.down {
+                                        if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
                                             root.mixer-master-fader-grab(self.mouse-y);
-                                        } else if event.kind == PointerEventKind.move {
+                                        } else if event.kind == PointerEventKind.move && self.pressed {
                                             root.mixer-master-fader-drag(self.mouse-y);
-                                        } else {
+                                        } else if event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel {
                                             root.mixer-master-fader-release();
                                         }
                                     }

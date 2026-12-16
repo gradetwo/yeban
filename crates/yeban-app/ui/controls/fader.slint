@@ -149,19 +149,19 @@ export component Fader inherits Rectangle {
             root.reset-requested();
         }
         pointer-event(event) => {
-            if (event.kind == PointerEventKind.down) {
+            if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
                 root.readout-active = true;
                 root.gesture-start-y = self.mouse-y;
                 fader_focus.focus();
                 root.grabbed(self.mouse-y);
-            } else if (event.kind == PointerEventKind.move) {
+            } else if (event.kind == PointerEventKind.move && self.pressed) {
                 if (event.modifiers.shift) {
                     root.dragged(root.gesture-start-y
                         + (self.mouse-y - root.gesture-start-y) * root.fine-factor);
                 } else {
                     root.dragged(self.mouse-y);
                 }
-            } else {
+            } else if (event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel) {
                 root.readout-active = false;
                 root.released();
             }
@@ -266,11 +266,11 @@ export component HFader inherits Rectangle {
         height: root.hit-height > 0px ? root.hit-height : parent.height;
         visible: root.touch-visible;
         pointer-event(event) => {
-            if (event.kind == PointerEventKind.down) {
+            if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
                 root.grabbed(self.mouse-x / self.width);
-            } else if (event.kind == PointerEventKind.move) {
+            } else if (event.kind == PointerEventKind.move && self.pressed) {
                 root.dragged(self.mouse-x / self.width);
-            } else {
+            } else if (event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel) {
                 root.released();
             }
         }

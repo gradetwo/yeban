@@ -5571,8 +5571,9 @@ pub(super) fn apply_audio_panel_fast(
 ) {
     let effective_buffer = {
         let project_frames = port.with_project(|project| project.audio_config.block_size.frames());
+        let saved_buffer_size = state.borrow().buffer_size;
         crate::settings::resolve_audio_buffer_frames(
-            crate::settings::load().audio_buffer_size,
+            saved_buffer_size,
             project_frames.unwrap_or(yeban_engine::device::EngineConfig::default().block_frames),
         )
     };
@@ -5682,10 +5683,10 @@ pub(super) fn apply_audio_panel_devices(
             &supported,
             effective_project_rate,
         )));
-        ui.set_audio_sample_rate_index(audio_sample_rate_index(
-            crate::settings::load().audio_sample_rate,
-            &supported,
-        ) as i32);
+        let saved_sample_rate = state.borrow().sample_rate;
+        ui.set_audio_sample_rate_index(
+            audio_sample_rate_index(saved_sample_rate, &supported) as i32
+        );
     } else {
         ui.set_audio_sample_rate_labels(strings(&[]));
         ui.set_audio_sample_rate_index(0);

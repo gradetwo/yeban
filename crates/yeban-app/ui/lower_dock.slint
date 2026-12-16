@@ -1542,7 +1542,7 @@ export component UnifiedLowerDock inherits Rectangle {
                                 height: parent.height;
                                 // 锚点只在 down 记一次；moved 从锚点起算（T-FIX-2019712）。
                                 pointer-event(event) => {
-                                    if event.kind == PointerEventKind.down {
+                                    if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
                                         root.rack-drag-start-content-x = rack_device_scroll.content-x;
                                     }
                                 }
@@ -2090,7 +2090,7 @@ export component UnifiedLowerDock inherits Rectangle {
                                 height: parent.height;
                                 mouse-cursor: MouseCursor.pointer;
                                 pointer-event(event) => {
-                                    if (event.kind == PointerEventKind.down) {
+                                    if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
                                         device_scrollbar.drag-start-x = self.mouse-x;
                                         device_scrollbar.drag-start-content-x = rack_device_scroll.content-x;
                                         let thumb-left = device_scrollbar.scroll-frac * track_rect.width;
@@ -3150,11 +3150,11 @@ export component UnifiedLowerDock inherits Rectangle {
                                     bus_fader_touch := TouchArea {
                                         mouse-cursor: MouseCursor.ns-resize;
                                         pointer-event(event) => {
-                                            if (event.kind == PointerEventKind.down) {
+                                            if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
                                                 root.mixer-master-fader-grab(self.mouse-y);
-                                            } else if (event.kind == PointerEventKind.move) {
+                                            } else if (event.kind == PointerEventKind.move && self.pressed) {
                                                 root.mixer-master-fader-drag(self.mouse-y);
-                                            } else {
+                                            } else if (event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel) {
                                                 root.mixer-master-fader-release();
                                             }
                                         }
@@ -3576,12 +3576,12 @@ export component UnifiedLowerDock inherits Rectangle {
                                     master_fader_touch := TouchArea {
                                         mouse-cursor: MouseCursor.ns-resize;
                                         pointer-event(event) => {
-                                            if (event.kind == PointerEventKind.down) {
+                                            if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
                                                 master_fader_focus.focus();
                                                 root.mixer-master-fader-grab(self.mouse-y);
-                                            } else if (event.kind == PointerEventKind.move) {
+                                            } else if (event.kind == PointerEventKind.move && self.pressed) {
                                                 root.mixer-master-fader-drag(self.mouse-y);
-                                            } else {
+                                            } else if (event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel) {
                                                 root.mixer-master-fader-release();
                                             }
                                         }
