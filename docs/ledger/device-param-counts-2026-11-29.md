@@ -94,3 +94,15 @@ dsp 合流表 137 拼写 vs 自动化名单 133 拼写，差额恰为采样延�
 - 范围口径：低架 20..1000 Hz（缺省 200）；四个中频峰中心均 20..16000 Hz（缺省 1000/3000/500/5000）；前两峰 Q 0.3..6（缺省 0.9），后两峰 Q 0.3..12（缺省 1.2）；高架 1000..16000 Hz（缺省 4000）；各段增益 ±18 dB 缺省 0。
 - 低通 `FILTER` 组（`effect_params.rs:390`）共 **4 条目** / 3 别名（7 拼写）：`cutoff_hz`（20..20000 Hz，缺省 20000）、`resonance`（别名 `filter_resonance`，0..1，缺省 0）、`drive`（别名 `filter_drive`，0..1，缺省 0）、`filter_slope`（别名 `lp_slope`，范围 12..24，缺省 24）。
 - `filter_slope` 两档口径（`crates/yeban-dsp/src/channel_strip.rs`）：12 = 二阶 Butterworth，24 = 四阶 Ladder（缺省）；≤18 归 12、>18 归 24；`resonance`/`drive` 仅 24 档生效；低切 `hpf_hz` 固定二阶 RBJ 12 dB/oct，无斜率参数。EQ `EqParams` 实际钳制见 `crates/yeban-dsp/src/shaping.rs:160-207`（四个中频 20..16000），本次仅修正该文件注释口径，不改 DSP 语义。
+
+## 现读（2026-12-16，基线 98fe905d4）
+
+> 来源：T-FIX-2020110（T-FIX-2019989 残留补丁重交）。
+> 本条目只记录 2026-12-16 在活尖端 `98fe905d4` 上的实测读数；上方历史条目不改写。
+
+| 表 | 拼写 | 字段/条目 | 核对位置 |
+| --- | --- | --- | --- |
+| `EFFECT_GROUPS`（MCP 效果器参数表，**24 组**） | **331**（203 规范名 + 128 别名） | **203 条目** | `crates/yeban-mcp/src/effect_params.rs:2131`（`[EffectGroup; 24]`）；`recognised_names()` 汇总条目名 + 别名 |
+
+- 逐组条目/别名为：`CHANNEL_STRIP` 15/13、`EQ` 22/16、`FILTER` 4/3、`COMB` 3/2、`DYNAMICS` 7/6、`DYN_EQ` 7/7、`REVERB` 9/5、`CONVOLUTION` 13/9、`TAPE` 12/12、`DELAY` 9/6、`LIMITER` 5/0、`CLIPPER` 6/0、`SAMPLE_DELAY` 4/4、`TRANSIENT` 2/0、`CRUSHER` 3/0、`NOISE` 5/0、`GATE` 10/10、`AMP_CAB` 9/1、`MULTIBAND_COMP` 20/5、`DEESSER` 7/4、`VOCAL_RIDER` 8/8、`VOCAL_SHIFTER` 7/7、`MICRO_PITCH` 6/0、`EXCITER` 10/10。
+- 机械核对：上方 `09cb15663` 条目的 23 组 / 184 条目 / 289 拼写已过时；活尖端新增 `EXCITER` 组（10 条目 / 10 别名）并经后续合并扩至 24 组 / 203 条目 / 128 别名 / 331 拼写。

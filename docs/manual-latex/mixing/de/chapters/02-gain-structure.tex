@@ -89,7 +89,7 @@ Parameter & Rolle & Bereich & Standard \\
 \hline
 \texttt{input\_gain\_db} & Eingangsverstärkung vor der Hochpassstufe & $-60$–$24$ dB & 0 dB \\
 \texttt{output\_gain\_db} & Ausgangsverstärkung am Ende des Kanalzugs (nicht der Fader) & $-60$–$24$ dB & 0 dB \\
-\texttt{eq\_enabled} & 0 = vierbändiger Formungs-EQ aus, 1 = an & 0/1 & 1 \\
+\texttt{eq\_enabled} & 0 = sechsbändiger Formungs-EQ aus, 1 = an & 0/1 & 1 \\
 \texttt{filter\_enabled} & 0 = Tiefpass aus, 1 = an & 0/1 & 1 \\
 \texttt{compressor\_enabled} & 0 = Dynamikstufe aus, 1 = an & 0/1 & 1 \\
 \texttt{hpf\_hz} & Hochpass-Eckfrequenz; $\le 0$ aus, 20–1000 Hz aktiv & 0–1000 Hz & 0 \\
@@ -117,7 +117,7 @@ sie. Der Hochpass nutzt die Frequenz als Ein/Aus-Sentinel, 0 bedeutet also
 Bypass und 20 Hz ist ein echtes Filter, kein „Aus“. Die dynamische EQ-Stufe
 sitzt nach dem formenden EQ und vor dem Tiefpass; ihre vier
 \texttt{deq\_*}-Felder plus \texttt{deq\_cut\_db} sind getrennt vom
-vierbändigen formenden EQ in Kapitel~\ref{chap:eq}.
+sechsbändigen formenden EQ in Kapitel~\ref{chap:eq}.
 
 \section{Drei Prinzipien der Aussteuerung}
 
