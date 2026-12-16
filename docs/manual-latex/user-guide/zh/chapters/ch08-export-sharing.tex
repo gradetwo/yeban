@@ -85,9 +85,9 @@ BWF 或 ADM 语义，回执里的位深只是编码器输入精度，不能当�
 
 \subsection{标签与封面：不嵌入}
 
-GUI 与命令行导出不写元数据标签，也不嵌入封面图（MCP Pcm24 母带导出例外：会写 BEXT 块，见同章「BEXT（bext）字段」小节），导出对话框里没有标题、艺人或封面字段可填：MP3 不带 ID3 标签，OGG 的评论为空，FLAC 不带 Vorbis comment 与 PICTURE 块，WAV 不带 LIST/INFO 块。导出的 MP3/FLAC 在播放器里没有标题、没有封面，是预期行为，不是文件损坏或设置藏得深；需要标签与封面时，请在导出后用专门的标签工具补写。
+GUI 与命令行导出不写元数据标签，也不嵌入封面图（MCP Pcm24 母带导出例外：wav/rf64/bw64 容器会写 BEXT 块，见同章「BEXT（bext）字段」小节），导出对话框里没有标题、艺人或封面字段可填：MP3 不带 ID3 标签，OGG 的评论为空，FLAC 不带 Vorbis comment 与 PICTURE 块，WAV 不带 LIST/INFO 块。导出的 MP3/FLAC 在播放器里没有标题、没有封面，是预期行为，不是文件损坏或设置藏得深；需要标签与封面时，请在导出后用专门的标签工具补写。
 
-两个实现细节口径：OGG comment header 的 vendor 字符串是编码器库名——立体声为 \texttt{remade\_ffmpeg\_rs}，单声道为 \texttt{remade\_ffmpeg\_rs (rff-codec-vorbis)}——用户评论列表为空；FLAC 只有一个 STREAMINFO metadata block（且标记为最后一个块），没有其他 metadata block。 立体声路径的 vendor 由 \texttt{rusty\_vorbis} 库写入，单声道路径在本仓显式写入（\texttt{crates/yeban-render/src/lossy.rs:288}）。 另外两点：MP3 虽不带 ID3 标签，编码器会在文件头写一帧 gapless Info 头帧（记录编码延迟与填充，供播放器无缝衔接），这是编码参数、不是标题/艺人等元数据标签；FLAC 的 STREAMINFO 里 MD5 签名字段全零、未设置（表示未知），播放器不会据此校验音频数据。
+两个实现细节口径：OGG comment header 的 vendor 字符串是编码器库名——立体声与单声道同为 \texttt{remade\_ffmpeg\_rs (rff-codec-vorbis)}——用户评论列表为空；FLAC 只有一个 STREAMINFO metadata block（且标记为最后一个块），没有其他 metadata block。 立体声路径的 vendor 由 \texttt{rusty\_vorbis} 库写入，单声道路径在本仓显式写入（\texttt{crates/yeban-render/src/lossy.rs:298}）。 另外两点：MP3 虽不带 ID3 标签，编码器会在文件头写一帧 gapless Info 头帧（记录编码延迟与填充，供播放器无缝衔接），这是编码参数、不是标题/艺人等元数据标签；FLAC 的 STREAMINFO 里 MD5 签名字段全零、未设置（表示未知），播放器不会据此校验音频数据。
 \subsection{默认文件名、完整后缀集与导出元数据}
 
 \begin{itemize}
@@ -164,7 +164,7 @@ MCP 的 \texttt{yeban\_import\_audio} 是更窄的例外入口：读盘上限 51
 \end{tabular}
 \normalsize
 
-只有 MCP 母带导出另外消费 \texttt{metadata.created\_at\_unix\_ms} 与 \texttt{id}（写入 BEXT，见下表）。\texttt{metadata.tags}、\texttt{metadata.description}、\texttt{license} 与 \texttt{attribution} 只保留在 \texttt{.yeban} 工程文件内，不嵌入 WAV/BW64、MIDI 或分轨 manifest；图形界面的 WAV/BW64 导出不读任何工程元数据。
+只有 MCP 母带导出另外消费 \texttt{metadata.created\_at\_unix\_ms} 与 \texttt{id}（写入 BEXT，见下表）。\texttt{metadata.tags}、\texttt{metadata.description}、\texttt{license} 与 \texttt{attribution} 只保留在 \texttt{.yeban} 工程文件内，不嵌入 WAV/BW64、MIDI 或分轨 manifest；图形界面的 WAV/BW64 导出不把任何工程元数据写入文件内容或标签块（默认文件名仍可由工程标题派生）。
 
 \textbf{BEXT（bext）字段：只有 MCP Pcm24 写}
 
@@ -188,7 +188,7 @@ MCP 的 \texttt{yeban\_import\_audio} 是更窄的例外入口：读盘上限 51
 
 只有 MCP 的 Pcm24 母带写 BEXT；MCP Float32 不写，图形界面 BW64 的 bext 参数显式为空，图形界面普通 WAV 全文件没有 Bext 块。
 
-BEXT 固定字段宽度：\texttt{Description} 256 字节、\texttt{Originator} 32 字节、\texttt{OriginatorReference} 32 字节、\texttt{OriginationDate} 10 字节、\texttt{OriginationTime} 8 字节；超宽文本按字符边界截断到字段宽度（不拒写，长标题只保留前 256 字节），含 NUL 的字段则响亮拒绝。响度未知哨兵是 \texttt{i16::MIN}，五个响度字段均为 $-32768$。MCP FLAC 母带默认名为 \texttt{<stem>.master.flac}，24 位无损、平直 TPDF 抖动（固定种子），不写 BEXT 与响度块。
+BEXT 固定字段宽度：\texttt{Description} 256 字节、\texttt{Originator} 32 字节、\texttt{OriginatorReference} 32 字节、\texttt{OriginationDate} 10 字节、\texttt{OriginationTime} 8 字节；超宽文本按字符边界截断到字段宽度（不拒写；但 \texttt{Description} 恒为空、工程标题不写入 BEXT，现行导出路径不会触发该截断），含 NUL 的字段则响亮拒绝。响度未知哨兵是 \texttt{i16::MIN}，五个响度字段均为 $-32768$。MCP FLAC 母带默认名为 \texttt{<stem>.master.flac}，24 位无损、平直 TPDF 抖动（固定种子），不写 BEXT 与响度块。
 
 \textbf{入口与默认文件名}
 

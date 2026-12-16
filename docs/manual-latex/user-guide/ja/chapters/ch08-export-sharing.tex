@@ -93,9 +93,9 @@ CLI と MCP のビット深度/チャンネルについてさらに四点。CLI 
 
 \subsection{タグとカバーアート：埋め込まれない}
 
-GUI とコマンドラインの書き出しではメタデータタグを書かず、カバーアートも埋め込みません（例外は MCP Pcm24 のマスター書き出しで、BEXT チャンクを書きます。本章の BEXT フィールドの節を参照）。書き出しダイアログにタイトル・アーティスト・カバーの入力欄はありません：MP3 に ID3 タグはなく、OGG のコメントは空で、FLAC に Vorbis comment も PICTURE ブロックもなく、WAV に LIST/INFO チャンクもありません。書き出した MP3/FLAC がプレーヤーでタイトルなし・カバーなしに表示されるのは想定どおりの動作で、ファイル破損や隠れた設定ではありません。タグやカバーが必要な場合は、書き出し後に専用のタグ編集ツールで追加してください。
+GUI とコマンドラインの書き出しではメタデータタグを書かず、カバーアートも埋め込みません（例外は MCP Pcm24 のマスター書き出しで、wav/rf64/bw64 コンテナに BEXT チャンクを書きます。本章の BEXT フィールドの節を参照）。書き出しダイアログにタイトル・アーティスト・カバーの入力欄はありません：MP3 に ID3 タグはなく、OGG のコメントは空で、FLAC に Vorbis comment も PICTURE ブロックもなく、WAV に LIST/INFO チャンクもありません。書き出した MP3/FLAC がプレーヤーでタイトルなし・カバーなしに表示されるのは想定どおりの動作で、ファイル破損や隠れた設定ではありません。タグやカバーが必要な場合は、書き出し後に専用のタグ編集ツールで追加してください。
 
-実装の細部が二つあります：OGG comment header の vendor 文字列はエンコーダライブラリ名——ステレオは \texttt{remade\_ffmpeg\_rs}、モノラルは \texttt{remade\_ffmpeg\_rs (rff-codec-vorbis)}——で、ユーザーコメント一覧は空です。FLAC の metadata block は STREAMINFO 一つだけ（最後のブロックとしてマーク）で、他の metadata block はありません。 ステレオ経路の vendor は \texttt{rusty\_vorbis} ライブラリが書き込み、モノラル経路は本リポジトリが明示的に書き込みます（\texttt{crates/yeban-render/src/lossy.rs:288}）。 あと二点：MP3 に ID3 タグはありませんが、エンコーダはファイル先頭に gapless Info ヘッダーフレームを書きます（エンコーダ遅延とパディングを記録し、プレーヤーが途切れなくつなげるため）。これは符号化パラメータであり、タイトルやアーティストのようなメタデータではありません。FLAC では STREAMINFO 内の MD5 署名フィールドが全ゼロで未設定（不明を意味する）ため、プレーヤーは音声データをこれと照合しません。
+実装の細部が二つあります：OGG comment header の vendor 文字列はエンコーダライブラリ名——ステレオもモノラルも \texttt{remade\_ffmpeg\_rs (rff-codec-vorbis)}——で、ユーザーコメント一覧は空です。FLAC の metadata block は STREAMINFO 一つだけ（最後のブロックとしてマーク）で、他の metadata block はありません。 ステレオ経路の vendor は \texttt{rusty\_vorbis} ライブラリが書き込み、モノラル経路は本リポジトリが明示的に書き込みます（\texttt{crates/yeban-render/src/lossy.rs:298}）。 あと二点：MP3 に ID3 タグはありませんが、エンコーダはファイル先頭に gapless Info ヘッダーフレームを書きます（エンコーダ遅延とパディングを記録し、プレーヤーが途切れなくつなげるため）。これは符号化パラメータであり、タイトルやアーティストのようなメタデータではありません。FLAC では STREAMINFO 内の MD5 署名フィールドが全ゼロで未設定（不明を意味する）ため、プレーヤーは音声データをこれと照合しません。
 \subsection{既定のファイル名・対応する拡張子の全体・書き出しメタデータ}
 
 \begin{itemize}
@@ -170,7 +170,7 @@ FLAC 書き出しのサンプルレート上限は 655350 Hz（合法範囲 1--6
 \end{tabular}
 \normalsize
 
-MCP マスター書き出しだけが追加で \texttt{metadata.created\_at\_unix\_ms} と \texttt{id} を消費します（BEXT に書き込み、下表参照）。\texttt{metadata.tags}、\texttt{metadata.description}、\texttt{license}、\texttt{attribution} は \texttt{.yeban} プロジェクトファイル内だけに残り、WAV/BW64・MIDI・ステム manifest には埋め込まれません。GUI の WAV/BW64 書き出しはプロジェクト・メタデータを一切読みません。
+MCP マスター書き出しだけが追加で \texttt{metadata.created\_at\_unix\_ms} と \texttt{id} を消費します（BEXT に書き込み、下表参照）。\texttt{metadata.tags}、\texttt{metadata.description}、\texttt{license}、\texttt{attribution} は \texttt{.yeban} プロジェクトファイル内だけに残り、WAV/BW64・MIDI・ステム manifest には埋め込まれません。GUI の WAV/BW64 書き出しはプロジェクト・メタデータをファイル内容やタグチャンクに一切書き込みません（既定のファイル名はプロジェクトタイトルから派生する場合があります）。
 
 \textbf{BEXT（bext）項目：書くのは MCP Pcm24 のみ}
 
@@ -194,7 +194,7 @@ MCP マスター書き出しだけが追加で \texttt{metadata.created\_at\_uni
 
 BEXT を書くのは MCP Pcm24 マスタリングのみです。MCP Float32 は書かず、GUI BW64 は bext パラメータを明示的に空で渡し、GUI の通常 WAV には Bext ブロックが一切ありません。
 
-BEXT 固定フィールド幅：\texttt{Description} 256 バイト、\texttt{Originator} 32 バイト、\texttt{OriginatorReference} 32 バイト、\texttt{OriginationDate} 10 バイト、\texttt{OriginationTime} 8 バイト。幅を超えるテキストは文字境界でフィールド幅に切り詰められます（拒否されず、長いタイトルは先頭 256 バイトだけが残ります）。NUL を含むフィールドは明確に拒否されます。ラウドネス不明のセンチネルは \texttt{i16::MIN} で、5 つのラウドネスフィールドはすべて $-32768$ です。MCP FLAC マスターの既定名は \texttt{<stem>.master.flac}、24 ビット可逆・平坦な TPDF ディザ（固定シード）で、BEXT とラウドネスブロックは書きません。
+BEXT 固定フィールド幅：\texttt{Description} 256 バイト、\texttt{Originator} 32 バイト、\texttt{OriginatorReference} 32 バイト、\texttt{OriginationDate} 10 バイト、\texttt{OriginationTime} 8 バイト。幅を超えるテキストは文字境界でフィールド幅に切り詰められます（拒否されません。ただし \texttt{Description} は常に空で、プロジェクトタイトルが BEXT に入ることはないため、現行の書き出し経路でこの切り詰めが起きることはありません）。NUL を含むフィールドは明確に拒否されます。ラウドネス不明のセンチネルは \texttt{i16::MIN} で、5 つのラウドネスフィールドはすべて $-32768$ です。MCP FLAC マスターの既定名は \texttt{<stem>.master.flac}、24 ビット可逆・平坦な TPDF ディザ（固定シード）で、BEXT とラウドネスブロックは書きません。
 
 \textbf{入口と既定ファイル名}
 

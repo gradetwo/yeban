@@ -206,7 +206,7 @@ midly = { workspace = true, features = ["std"] }
   的互操作，**全部只由 CI 判定**。
 - 没有接入真实合成器、效果链、侧链键控；样本源是注入的 trait（`render::AudioSource`）。
 - 所有节点缓冲共用同一声道数；没有 per-node 声道布局。
-- BW64 只产出 "`BW64` 标识 + `ds64` + `fmt ` + `bext`" 子集，没有 `axml`/`bxml`/`sxml`/`chna`。
+- BW64 产出 "`BW64` 标识 + `ds64` + `fmt ` + `bext`" 并支持 ADM 四块 `axml`/`bxml`/`sxml`/`chna`（`AdmMetadata`，按此序写在 `bext` 与 `data` 之前；2026-12-16 按 T-FIX-2020115 更新，原「没有四块」为旧快照）。
 - `bext` 只支持版本 1/2 的读写；版本 0 被显式拒绝（字段表未核验）。
 - 多声道只用 `WAVE_FORMAT_EXTENSIBLE`；未实现 `levl`(Peak Envelope)、`iXML`、`fact`、
   `cue `/`r64m` 等 BWF 补充 chunk。

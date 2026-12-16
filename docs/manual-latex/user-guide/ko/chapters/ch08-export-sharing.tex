@@ -91,9 +91,9 @@ MP3 / OGG는 손실 코덱입니다. MP3는 8 / 11.025 / 12 / 16 / 22.05 / 24 / 
 
 \subsection{태그와 커버 아트: 내장되지 않음}
 
-GUI와 명령줄 내보내기는 메타데이터 태그를 쓰지 않고 커버 아트도 내장하지 않으며(MCP Pcm24 마스터 내보내기는 예외로 BEXT 청크를 씁니다. 이 장의 BEXT 필드 절 참조), 내보내기 대화상자에는 제목·아티스트·커버 입력란이 없습니다: MP3에는 ID3 태그가 없고, OGG 댓글은 비어 있으며, FLAC에는 Vorbis comment도 PICTURE 블록도 없고, WAV에는 LIST/INFO 청크가 없습니다. 내보낸 MP3/FLAC가 플레이어에서 제목과 커버 없이 표시되는 것은 예상된 동작이며, 파일 손상이나 숨은 설정이 아닙니다. 태그와 커버가 필요하면 내보낸 뒤 전용 태그 도구로 추가하세요.
+GUI와 명령줄 내보내기는 메타데이터 태그를 쓰지 않고 커버 아트도 내장하지 않으며(MCP Pcm24 마스터 내보내기는 예외로 wav/rf64/bw64 컨테이너에 BEXT 청크를 씁니다. 이 장의 BEXT 필드 절 참조), 내보내기 대화상자에는 제목·아티스트·커버 입력란이 없습니다: MP3에는 ID3 태그가 없고, OGG 댓글은 비어 있으며, FLAC에는 Vorbis comment도 PICTURE 블록도 없고, WAV에는 LIST/INFO 청크가 없습니다. 내보낸 MP3/FLAC가 플레이어에서 제목과 커버 없이 표시되는 것은 예상된 동작이며, 파일 손상이나 숨은 설정이 아닙니다. 태그와 커버가 필요하면 내보낸 뒤 전용 태그 도구로 추가하세요.
 
-구현 세부 사항 두 가지: OGG comment header의 vendor 문자열은 인코더 라이브러리 이름으로, 스테레오는 \texttt{remade\_ffmpeg\_rs}, 모노는 \texttt{remade\_ffmpeg\_rs (rff-codec-vorbis)}이며 사용자 댓글 목록은 비어 있습니다. FLAC의 metadata block은 STREAMINFO 하나뿐(마지막 블록으로 표시)이고 다른 metadata block은 없습니다. 스테레오 경로의 vendor는 \texttt{rusty\_vorbis} 라이브러리가 기록하고, 모노 경로는 이 저장소가 명시적으로 기록합니다(\texttt{crates/yeban-render/src/lossy.rs:288}). 두 가지를 더 덧붙이면, MP3에는 ID3 태그가 없지만 인코더가 파일 머리에 gapless Info 헤더 프레임을 씁니다(인코더 지연과 패딩을 기록해 플레이어가 끊김 없이 이을 수 있게 함). 이는 인코딩 파라미터이지 제목이나 아티스트 같은 메타데이터가 아닙니다. FLAC에서는 STREAMINFO 안의 MD5 서명 필드가 전부 0으로 설정되지 않아(알 수 없음을 뜻함) 플레이어가 오디오 데이터를 이와 대조해 검증하지 않습니다.
+구현 세부 사항 두 가지: OGG comment header의 vendor 문자열은 인코더 라이브러리 이름으로, 스테레오와 모노 모두 \texttt{remade\_ffmpeg\_rs (rff-codec-vorbis)}이며 사용자 댓글 목록은 비어 있습니다. FLAC의 metadata block은 STREAMINFO 하나뿐(마지막 블록으로 표시)이고 다른 metadata block은 없습니다. 스테레오 경로의 vendor는 \texttt{rusty\_vorbis} 라이브러리가 기록하고, 모노 경로는 이 저장소가 명시적으로 기록합니다(\texttt{crates/yeban-render/src/lossy.rs:298}). 두 가지를 더 덧붙이면, MP3에는 ID3 태그가 없지만 인코더가 파일 머리에 gapless Info 헤더 프레임을 씁니다(인코더 지연과 패딩을 기록해 플레이어가 끊김 없이 이을 수 있게 함). 이는 인코딩 파라미터이지 제목이나 아티스트 같은 메타데이터가 아닙니다. FLAC에서는 STREAMINFO 안의 MD5 서명 필드가 전부 0으로 설정되지 않아(알 수 없음을 뜻함) 플레이어가 오디오 데이터를 이와 대조해 검증하지 않습니다.
 \subsection{기본 파일 이름, 전체 접미사 집합, 내보내기 메타데이터}
 
 \begin{itemize}
@@ -168,7 +168,7 @@ FLAC 내보내기의 샘플 레이트 상한은 655350 Hz(합법 범위 1--65535
 \end{tabular}
 \normalsize
 
-MCP 마스터 내보내기만 추가로 \texttt{metadata.created\_at\_unix\_ms}와 \texttt{id}를 소비합니다(BEXT에 기록, 아래 표 참조). \texttt{metadata.tags}, \texttt{metadata.description}, \texttt{license}, \texttt{attribution}은 \texttt{.yeban} 프로젝트 파일 안에만 남고 WAV/BW64, MIDI, 스템 manifest에 삽입되지 않습니다. GUI WAV/BW64 내보내기는 프로젝트 메타데이터를 전혀 읽지 않습니다.
+MCP 마스터 내보내기만 추가로 \texttt{metadata.created\_at\_unix\_ms}와 \texttt{id}를 소비합니다(BEXT에 기록, 아래 표 참조). \texttt{metadata.tags}, \texttt{metadata.description}, \texttt{license}, \texttt{attribution}은 \texttt{.yeban} 프로젝트 파일 안에만 남고 WAV/BW64, MIDI, 스템 manifest에 삽입되지 않습니다. GUI WAV/BW64 내보내기는 프로젝트 메타데이터를 파일 내용이나 태그 청크에 전혀 쓰지 않습니다(기본 파일 이름은 프로젝트 제목에서 파생될 수 있습니다).
 
 \textbf{BEXT(bext) 필드: MCP Pcm24만 기록}
 
@@ -192,7 +192,7 @@ MCP 마스터 내보내기만 추가로 \texttt{metadata.created\_at\_unix\_ms}�
 
 BEXT를 기록하는 것은 MCP Pcm24 마스터링뿐입니다. MCP Float32는 기록하지 않고, GUI BW64는 bext 매개변수를 명시적으로 비워 전달하며, GUI 일반 WAV에는 Bext 블록이 전혀 없습니다.
 
-BEXT 고정 필드 너비: \texttt{Description} 256바이트, \texttt{Originator} 32바이트, \texttt{OriginatorReference} 32바이트, \texttt{OriginationDate} 10바이트, \texttt{OriginationTime} 8바이트. 너비를 넘는 텍스트는 문자 경계에서 필드 너비로 잘립니다(거부되지 않으며 긴 제목은 앞 256바이트만 남습니다). NUL을 포함한 필드는 분명히 거부됩니다. 라우드니스 미지 센티널은 \texttt{i16::MIN}이며 다섯 라우드니스 필드가 모두 $-32768$입니다. MCP FLAC 마스터 기본 이름은 \texttt{<stem>.master.flac}, 24비트 무손실·평탄한 TPDF 디더(고정 시드)이며 BEXT와 라우드니스 블록을 쓰지 않습니다.
+BEXT 고정 필드 너비: \texttt{Description} 256바이트, \texttt{Originator} 32바이트, \texttt{OriginatorReference} 32바이트, \texttt{OriginationDate} 10바이트, \texttt{OriginationTime} 8바이트. 너비를 넘는 텍스트는 문자 경계에서 필드 너비로 잘립니다(거부되지 않습니다. 다만 \texttt{Description}은 항상 비어 있고 프로젝트 제목은 BEXT에 들어가지 않으므로 현행 내보내기 경로에서는 이 잘림이 발생하지 않습니다). NUL을 포함한 필드는 분명히 거부됩니다. 라우드니스 미지 센티널은 \texttt{i16::MIN}이며 다섯 라우드니스 필드가 모두 $-32768$입니다. MCP FLAC 마스터 기본 이름은 \texttt{<stem>.master.flac}, 24비트 무손실·평탄한 TPDF 디더(고정 시드)이며 BEXT와 라우드니스 블록을 쓰지 않습니다.
 
 \textbf{진입점과 기본 파일 이름}
 
