@@ -21,6 +21,7 @@ chapter	section	anchor
 02	New from template	project-template-new
 02	Save As Template	project-template-save
 02	``Recent'' and Recovery	project-recent-recovery
+02	Autosave and Draft Recovery	project-autosave-recovery
 02	Project settings	project-settings
 02	Undo is versioning: Time Machine	project-undo-tree
 03	Track types / track header	tracks-types-header

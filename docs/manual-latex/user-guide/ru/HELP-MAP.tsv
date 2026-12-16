@@ -21,6 +21,7 @@ chapter	section	anchor
 02	Создать из шаблона	project-template-new
 02	Сохранение как шаблона	project-template-save
 02	«Недавние» и восстановление	project-recent-recovery
+02	Автосохранение и восстановление черновиков	project-autosave-recovery
 02	Настройки проекта	project-settings
 02	Отмена — это версионирование: Машина времени	project-undo-tree
 03	Типы дорожек / заголовок	tracks-types-header

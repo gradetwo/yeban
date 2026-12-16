@@ -21,6 +21,7 @@ chapter	section	anchor
 02	从模板新建	project-template-new
 02	另存为模板	project-template-save
 02	「最近打开」与恢复	project-recent-recovery
+02	自动保存与草稿恢复	project-autosave-recovery
 02	工程设置	project-settings
 02	撤销即版本：时光机	project-undo-tree
 03	三种轨道 / 轨道头	tracks-types-header

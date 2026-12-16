@@ -78,7 +78,7 @@ AI Agent 严禁执行以下操作，违者将被自动化 CI 与代码审查机�
 - `ARCH-SC-*`：侧链路由端点矩阵与单键组、实时七道过滤与离线跳过点名、各面暴露与负边界（001–003）
 - `ARCH-TPL-*`：工程模板体系：工厂模板、我的模板、启动分类、扫描预检与快照自包含（001）
 - `ARCH-FMT-*`：RF64/BW64 与实验性 DAW 互操作导出（`.als` / `.logicx`）（001–002）
-- `ARCH-PLUG-*` / `ARCH-REC-*` / `ARCH-EXT-*` / `ARCH-SYS-*`：插件宿主 / 录音 / 外部协同 / 自动保存
+- `ARCH-PLUG-*` / `ARCH-REC-*` / `ARCH-EXT-*` / `ARCH-SYS-*`：插件宿主 / 录音 / 外部协同 / 自动保存（ARCH-SYS 001–003）
 - `ARCH-MASTER-CHAIN-*`：主总线设备链：入口与投影、插入/删除/旁通/移动/EQ（001）
 - `MODEL-ISO-001`：持久化 / 会话运行态 / 本机配置三层状态物理隔离
 - `MODEL-AST-001..005, 007`：960 PPQ 与 `EntityId`、`YebanProjectV1`、`BTreeMap` 确定性、`RoutingGraph`、`MidiNote`、CAS 哈希
