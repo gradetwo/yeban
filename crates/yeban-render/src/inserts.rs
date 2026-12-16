@@ -918,6 +918,12 @@ pub fn convolution_source_slot(track: &TrackV3) -> Option<usize> {
     })
 }
 
+/// 判断单台设备是否为卷积混响（含外置 IR 与参数化合成 IR，REQ-12）。
+#[must_use]
+pub fn is_convolution_reverb_device(device: &DeviceDefinition) -> bool {
+    device.kind == DeviceKind::InternalEffect && convolution_projection(device).is_some()
+}
+
 /// 本轨卷积混响**来源设备**的四个标量参数（不合成 IR；IR 形状由静态投影烘）。
 #[must_use]
 pub fn convolution_source_params(track: &TrackV3) -> Option<ConvolutionReverbParams> {
@@ -1559,6 +1565,21 @@ pub(crate) struct StripMeter {
 
 impl InsertRuntime {
     /// 通道条的动态级读数；`None` = 本题没有通道条运行态。
+    /// 读取本轨全部卷积混响运行态的干/湿能量与实测湿/干比（REQ-12，按槽位顺序）。
+    #[must_use]
+    pub(crate) fn convolution_energy_readings(&self) -> Vec<(f64, f64, Option<f64>)> {
+        self.convolution
+            .iter()
+            .map(|conv| {
+                (
+                    conv.dry_energy_sum(),
+                    conv.wet_energy_sum(),
+                    conv.measured_wet_dry_ratio_db(),
+                )
+            })
+            .collect()
+    }
+
     pub(crate) fn strip_meter(&self) -> Option<StripMeter> {
         let strip = self.strip.first()?;
         Some(StripMeter {

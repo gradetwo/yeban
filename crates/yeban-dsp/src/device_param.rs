@@ -221,6 +221,8 @@ pub enum StripField {
     Width,
     /// 分频立体声宽度转折频率（Hz，0..2000；`0` = 全频段）。`strip_width_crossover_hz` / `width_crossover_hz`。
     WidthCrossoverHz,
+    /// 分频立体声宽度低通斜率（dB/oct，12 或 24；默认 12）。`strip_width_slope` / `width_slope`。
+    WidthSlope,
     /// mono-maker 的转折频率（Hz，`0` = 旁通）。`mono_below_hz` / `mono_maker_hz`。
     MonoBelowHz,
     /// M/S 中频增益（dB，`0` = 旁通）。`ms_mid_gain_db` / `ms_mid_gain`。
@@ -372,6 +374,8 @@ impl StripField {
         ("channel_width", Self::Width),
         ("strip_width_crossover_hz", Self::WidthCrossoverHz),
         ("width_crossover_hz", Self::WidthCrossoverHz),
+        ("strip_width_slope", Self::WidthSlope),
+        ("width_slope", Self::WidthSlope),
         ("mono_below_hz", Self::MonoBelowHz),
         ("mono_maker_hz", Self::MonoBelowHz),
         ("deq_q", Self::DynEqQ),
@@ -454,6 +458,7 @@ impl StripField {
             Self::FilterSlope => "filter_slope",
             Self::Width => "strip_width",
             Self::WidthCrossoverHz => "strip_width_crossover_hz",
+            Self::WidthSlope => "strip_width_slope",
             Self::MonoBelowHz => "mono_below_hz",
             Self::MsMidGainDb => "ms_mid_gain_db",
             Self::MsMidFreqHz => "ms_mid_freq_hz",
@@ -530,6 +535,7 @@ impl StripField {
             Self::FilterSlope => params.filter.slope_db_oct,
             Self::Width => params.width,
             Self::WidthCrossoverHz => params.width_crossover_hz,
+            Self::WidthSlope => params.width_slope,
             Self::MonoBelowHz => params.mono_below_hz,
             Self::MsMidGainDb => params.ms_mid_gain_db,
             Self::MsMidFreqHz => params.ms_mid_freq_hz,
@@ -590,6 +596,7 @@ impl StripField {
             Self::FilterSlope => params.filter.slope_db_oct = value,
             Self::Width => params.width = value,
             Self::WidthCrossoverHz => params.width_crossover_hz = value,
+            Self::WidthSlope => params.width_slope = value,
             Self::MonoBelowHz => params.mono_below_hz = value,
             Self::MsMidGainDb => params.ms_mid_gain_db = value,
             Self::MsMidFreqHz => params.ms_mid_freq_hz = value,

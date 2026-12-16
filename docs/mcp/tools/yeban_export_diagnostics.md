@@ -19,7 +19,13 @@
 | `referenceAudioPath` | `string` | 否 | —（说明未给） | REQ-10：母带 A/B 对照参考音频路径（与 `compareMasterPath` 同给）；约束：≤1024 |
 | `suggestPeq` | `boolean` | 否 | `true`（摘自说明） | REQ-10：母带 A/B 对照时是否生成保守 PEQ 建议及模拟预测误差（默认 true） |
 | `matchReferenceDir` | `string` | 否 | —（说明未给） | REQ-10：参考分轨目录路径，按轨名匹配参考 WAV 并返回逐轨参考 RMS/activeRmsDb/LUFS 对照表；约束：≤1024 |
-| `dryRun` | `boolean` | 否 | `false`（摘自说明） | REQ-10：`matchReferenceDir` 模式下是否仅返回对照表而不修改工程（默认 true） |
+| `dryRun` | `boolean` | 否 | `false`（摘自说明） | REQ-10 / REQ-12：`matchReferenceDir` / `wetDryTargets` 模式下是否仅返回对照表而不修改工程（默认 true；false 时写入内存工程并标脏） |
+| `referenceTrackMap` | `object` | 否 | —（说明未给） | REQ-10：显式分轨映射对象 `{ 工程轨名或 trackId: 参考文件名或路径 }`（如 `{"人声·主唱": "p_vox.wav"}`），优先于按轨名匹配 |
+| `referenceNamePattern` | `string` | 否 | —（说明未给） | REQ-10：参考分轨命名模板（如 `p_{key}.wav`，支持 `{key}`/`{name}`/`{trackId}` 占位符）；约束：≤256 |
+| `trackFilter` | `array` | 否 | —（说明未给） | REQ-10：可选仅参与参考匹配的轨道名称或 trackId 白名单数组 |
+| `alignMasterToReference` | `string` | 否 | —（说明未给） | REQ-10：可选整曲参考 WAV 路径；在分轨对照后按该参考 LUFS 调用 REQ-08 多轮母带对齐并返回 trace；约束：≤1024 |
+| `wetDryTargets` | `object` | 否 | —（说明未给） | REQ-12：卷积混响目标实测湿/干能量比（dB）映射 `{ deviceId 或 轨名+设备名: targetDb }`；结合 `dryRun` 测算或写回 `conv_wet_trim_db`（钳制 -24..+24）并重渲验证 |
+| `setProjectConfig` | `object` | 否 | —（说明未给） | REQ-03 / REQ-04 / REQ-11：写入工程级配置 `{ exportEnd?, sfzDefaultAmpVeltrack?, masterInputTrimDb?, masterAutoHeadroomPeakDb? }`（传 null 清除对应项；非法值返回结构化 InvalidParameterRange 错误且不改工程） |
 
 ## 错误码
 

@@ -1220,6 +1220,9 @@ impl StripProjection {
             "strip_width_crossover_hz" | "width_crossover_hz" => {
                 self.params.width_crossover_hz = value;
             }
+            "strip_width_slope" | "width_slope" => {
+                self.params.width_slope = value;
+            }
             _ => {}
         }
     }

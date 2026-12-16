@@ -1041,6 +1041,13 @@ pub enum Plan {
         /// 已校验的输出目录（`plan` 的产物）。
         export: Box<diagnostics::DiagnosticsExport>,
     },
+    /// 原地更新活跃工程内存状态（REQ-03/04 工程配置、REQ-10 分轨参考校准、REQ-12 混响湿比标定）。
+    ApplyProjectMutation {
+        /// 更新后的工程状态。
+        project: Box<YebanProjectV1>,
+        /// 返回给调用方的结构化回执。
+        data: Value,
+    },
     /// `yeban_save_project`
     Save {
         /// 目标路径。
@@ -1402,6 +1409,7 @@ impl Plan {
             Self::Close { .. } => "close",
             Self::Query { .. } => "query",
             Self::Diagnostics { .. } => "diagnostics",
+            Self::ApplyProjectMutation { .. } => "apply_project_mutation",
             Self::Propose { .. } => "propose",
             Self::Merge { .. } => "merge",
             Self::Reject { .. } => "reject",
@@ -1476,6 +1484,7 @@ impl Plan {
             | Self::Close { .. }
             | Self::Query { .. }
             | Self::Diagnostics { .. }
+            | Self::ApplyProjectMutation { .. }
             | Self::Reject { .. }
             | Self::RenderMaster { .. }
             | Self::RenderMasterStart { .. }
@@ -1547,6 +1556,7 @@ impl Plan {
             Self::Save { .. }
             | Self::Query { .. }
             | Self::Diagnostics { .. }
+            | Self::ApplyProjectMutation { .. }
             | Self::Propose { .. }
             | Self::OtcpDeliver { .. }
             | Self::PhaseAlignAuto { .. }
@@ -1738,6 +1748,7 @@ impl Plan {
             | Self::Close { .. }
             | Self::Query { .. }
             | Self::Diagnostics { .. }
+            | Self::ApplyProjectMutation { .. }
             | Self::Propose { .. }
             | Self::OtcpDeliver { .. }
             | Self::Reject { .. }
@@ -1899,7 +1910,7 @@ impl Plan {
                     );
                 }
             }
-            Self::Diagnostics { .. } => {}
+            Self::Diagnostics { .. } | Self::ApplyProjectMutation { .. } => {}
             Self::Query { data } => {
                 preview.insert("readOnly".to_owned(), Value::from(true));
                 preview.insert(
@@ -6128,6 +6139,24 @@ fn plan_list_proposals(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> 
 
 /// `yeban_import_audio` [ADR-0001 **D46** 第 3 类能力]。
 fn plan_export_diagnostics(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
+    if let Some(cfg_val) = call.arguments.get("setProjectConfig") {
+        let project = require_active(domain)?;
+        let patch = cfg_val.as_object().ok_or_else(|| {
+            Fault::invalid_param(
+                "`setProjectConfig` 必须是 JSON 对象".to_owned(),
+                serde_json::json!({
+                    "code": "InvalidParameterRange",
+                    "message": "`setProjectConfig` 必须是 JSON 对象",
+                    "fix": "传入包含 exportEnd / sfzDefaultAmpVeltrack / masterInputTrimDb / masterAutoHeadroomPeakDb 的对象",
+                }),
+            )
+        })?;
+        let (updated, data) = audio_analysis::apply_project_config_patch(project, patch)?;
+        return Ok(Plan::ApplyProjectMutation {
+            project: Box::new(updated),
+            data,
+        });
+    }
     if arg_bool(call, "preflight", false) {
         let project = require_active(domain)?;
         let assets = domain.asset_snapshot();
@@ -6154,11 +6183,93 @@ fn plan_export_diagnostics(domain: &Domain, call: &ToolCall) -> Result<Plan, Fau
         )?;
         return Ok(Plan::Query { data });
     }
+    if let Some(targets_val) = call.arguments.get("wetDryTargets") {
+        let project = require_active(domain)?;
+        let obj = targets_val.as_object().ok_or_else(|| {
+            Fault::invalid_param_msg("`wetDryTargets` 必须是 `{ deviceId或名称: targetDb }` 对象")
+        })?;
+        let mut targets = BTreeMap::new();
+        for (k, v) in obj {
+            let num = v.as_f64().ok_or_else(|| {
+                Fault::invalid_param_msg(format!("`wetDryTargets.{k}` 必须是数字（dB）"))
+            })?;
+            targets.insert(k.clone(), num);
+        }
+        let dry_run = arg_bool(call, "dryRun", true);
+        let assets = domain.asset_snapshot();
+        let fallback_path = PathBuf::from(".");
+        let p_path = domain.active_path().unwrap_or(&fallback_path);
+        let (data, updated) =
+            audio_analysis::calibrate_reverb_wet_dry(project, p_path, &assets, &targets, dry_run)?;
+        return match updated {
+            Some(proj) => Ok(Plan::ApplyProjectMutation {
+                project: Box::new(proj),
+                data,
+            }),
+            None => Ok(Plan::Query { data }),
+        };
+    }
     if let Some(ref_dir) = arg_str(call, "matchReferenceDir") {
         let project = require_active(domain)?;
         let dry_run = arg_bool(call, "dryRun", true);
-        let data = audio_analysis::match_reference_directory(project, Path::new(ref_dir), dry_run)?;
-        return Ok(Plan::Query { data });
+        let track_map: Option<BTreeMap<String, String>> =
+            match call.arguments.get("referenceTrackMap") {
+                None | Some(Value::Null) => None,
+                Some(v) => {
+                    let obj = v.as_object().ok_or_else(|| {
+                        Fault::invalid_param_msg("`referenceTrackMap` 必须是字符串映射对象")
+                    })?;
+                    let mut m = BTreeMap::new();
+                    for (k, val) in obj {
+                        let s = val.as_str().ok_or_else(|| {
+                            Fault::invalid_param_msg(format!(
+                                "`referenceTrackMap.{k}` 必须是字符串路径或文件名"
+                            ))
+                        })?;
+                        m.insert(k.clone(), s.to_owned());
+                    }
+                    Some(m)
+                }
+            };
+        let name_pattern = arg_str(call, "referenceNamePattern");
+        let track_filter: Option<Vec<String>> = match call.arguments.get("trackFilter") {
+            None | Some(Value::Null) => None,
+            Some(v) => {
+                let arr = v
+                    .as_array()
+                    .ok_or_else(|| Fault::invalid_param_msg("`trackFilter` 必须是字符串数组"))?;
+                let mut list = Vec::with_capacity(arr.len());
+                for item in arr {
+                    let s = item.as_str().ok_or_else(|| {
+                        Fault::invalid_param_msg("`trackFilter` 元素必须是字符串")
+                    })?;
+                    list.push(s.to_owned());
+                }
+                Some(list)
+            }
+        };
+        let align_master = arg_str(call, "alignMasterToReference").map(Path::new);
+        let assets = domain.asset_snapshot();
+        let fallback_path = PathBuf::from(".");
+        let p_path = domain.active_path().unwrap_or(&fallback_path);
+        let (data, updated) = audio_analysis::match_reference_directory_v2(
+            project,
+            p_path,
+            &assets,
+            Path::new(ref_dir),
+            track_map.as_ref(),
+            name_pattern,
+            track_filter.as_deref(),
+            dry_run,
+            align_master,
+        )?;
+        return match updated {
+            Some(proj) => Ok(Plan::ApplyProjectMutation {
+                project: Box::new(proj),
+                data,
+            }),
+            None => Ok(Plan::Query { data }),
+        };
     }
     let export = diagnostics::plan(&call.arguments, domain.active_path())?;
     Ok(Plan::Diagnostics {
@@ -7459,6 +7570,7 @@ pub fn commit_model_of(plan: &Plan) -> &'static str {
         | Plan::Close { .. }
         | Plan::Query { .. }
         | Plan::Diagnostics { .. }
+        | Plan::ApplyProjectMutation { .. }
         | Plan::Reject { .. }
         | Plan::RenderMaster { .. }
         | Plan::RenderMasterStart { .. }
@@ -7659,6 +7771,13 @@ fn apply_plan_model(domain: &mut Domain, plan: Plan) -> Result<ToolResponse, Fau
         Plan::CompareSongSnapshots { data } => Ok(ToolResponse::success(data)),
         Plan::SvsAudio { import, report } => svs::apply_svs_audio(domain, import, report),
         Plan::Diagnostics { export } => diagnostics::apply(domain, &export),
+        Plan::ApplyProjectMutation { project, data } => {
+            if let Some(active) = domain.active.as_mut() {
+                active.project = *project;
+                *active.cached_digest.borrow_mut() = None;
+            }
+            Ok(ToolResponse::success(data))
+        }
         Plan::ExportMidi { export, path } => match path {
             Some(path) => {
                 let data = export.data();

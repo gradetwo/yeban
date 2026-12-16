@@ -281,7 +281,16 @@ const CHANNEL_STRIP: EffectGroup = EffectGroup {
             min: 0.0,
             max: 2_000.0,
             default: 0.0,
-            doc: "分频立体声宽度转折频率（0 = 全频段 M/S 宽度；>0 时仅高于该频率的 side 应用 strip_width 缩放）",
+            doc: "分频立体声宽度转折频率（0 = 全频段 M/S 宽度；>0 时按 S_lo + (S_raw - S_lo) * width 仅对高于该频率的 side 应用 strip_width，位于压缩器之后、M/S 与输出增益之前；width=1 时旁通）",
+        },
+        EffectParam {
+            name: "strip_width_slope",
+            aliases: &["width_slope"],
+            unit: "dB/oct",
+            min: 12.0,
+            max: 24.0,
+            default: 12.0,
+            doc: "分频立体声宽度低通斜率（12 = 单级二阶 Butterworth；24 = 两级级联四阶低通，REQ-13）",
         },
     ],
 };
