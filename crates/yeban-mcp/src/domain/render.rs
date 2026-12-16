@@ -1431,7 +1431,7 @@ pub fn validate_with_sample_rate(
                     "received": rate,
                     "supportedFormats": [format],
                     "supportedSampleRates": [8000, 11025, 12000, 16000, 22050, 24000, 32000, 44100, 48000],
-                    "hint": "换 44.1/48 kHz 的导出采样率, 或先把工程重采样到大采样率再导出",));
+                    "hint": "显式传 sampleRate=44100 或 48000 异率渲染导出（不改工程采样率）；MP3 导出采样率须落 44.1/48 kHz",));
         }
     }
     let sample_rate = match arguments.get("sampleRate") {

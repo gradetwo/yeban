@@ -276,7 +276,7 @@ pub fn load_vst3_effect(spec: &Vst3EffectSpec, sample_rate: u32) -> Result<LiveV
     }
     if sample_rate != 48_000 {
         return Err(format!(
-            "VST3 实时宿主固定 48000 Hz，工程采样率 {sample_rate} Hz 不能装载；请把工程重采样到 48 kHz 或改用离线渲染"
+            "VST3 实时宿主固定 48000 Hz，工程采样率 {sample_rate} Hz 不能装载；工程采样率只能新建时选定，请新建 48 kHz 工程装载，或改用离线渲染"
         ));
     }
     let state = if spec.state_bytes.is_empty() {
