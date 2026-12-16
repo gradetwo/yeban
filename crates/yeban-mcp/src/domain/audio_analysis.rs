@@ -176,8 +176,12 @@ pub fn analyze_audio_file(
     path: &Path,
     custom_edges: Option<&[f64]>,
 ) -> Result<AudioAnalysis, Fault> {
-    let bytes = std::fs::read(path)
-        .map_err(|err| Fault::io_msg(format!("failed to read audio file {}: {err}", path.display())))?;
+    let bytes = std::fs::read(path).map_err(|err| {
+        Fault::io_msg(format!(
+            "failed to read audio file {}: {err}",
+            path.display()
+        ))
+    })?;
     let decoded = decode_bytes(&bytes, &DecodeOptions::default()).map_err(|err| {
         Fault::invalid_param_msg(format!("解码音频文件 {} 失败: {err}", path.display()))
     })?;
@@ -438,8 +442,12 @@ pub fn match_reference_directory(
         )));
     }
     let mut ref_files: Vec<(String, PathBuf)> = Vec::new();
-    let entries = std::fs::read_dir(ref_dir)
-        .map_err(|err| Fault::io_msg(format!("failed to read reference directory {}: {err}", ref_dir.display())))?;
+    let entries = std::fs::read_dir(ref_dir).map_err(|err| {
+        Fault::io_msg(format!(
+            "failed to read reference directory {}: {err}",
+            ref_dir.display()
+        ))
+    })?;
     for entry in entries.flatten() {
         let p = entry.path();
         if p.is_file()
