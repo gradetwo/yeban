@@ -140,7 +140,7 @@ MIDI learn（把外部控制器 CC 绑到选中轨音量/声相，绑定存本�
 冻结把一条轨的声音离线烘焙：冻结后实时渲染不再跑这条轨的器件，CPU 被释放，播放听到的是烘焙结果。快照对冻结轨把自身延迟计 0（只作用于实时路径），所以冻结不会让这条轨跑出相位。
 
 - 冻结轨**只接受混音改动**：静音/独奏、音量/声像/发送增益、改名/改色、文件夹父级、arm（但冻结轨录音落地会被整批拒绝并点名，见上「多轨同时录音」）、移轨、轨道延迟、极性，以及冻结与解冻本身；改音符、改片段、增删器件、换采样器、调律、动触及该轨的路由都会被模型拒绝（`FrozenTrack`），必须先解冻。
-  发送增益分两档：只有 `SendGain` 自动化泳道在冻结时放行；静态边增益（界面发送推子与 MCP `setRoutingGain` / `Op::SetRoutingGain`）在任一端点冻结时一律拒绝（`FrozenTrack`），必须先解冻。
+  发送增益分两档：只有 `SendGain` 自动化泳道在冻结时放行；静态边增益（界面发送推子与 MCP `setRoutingGain` / `Op::SetRoutingGain`）在任一端点冻结时一律拒绝（`FrozenTrack`），必须先解冻。 自动化编辑同样按目标分档：`TrackVolume`、`TrackPan`、`SendGain` 泳道可改（含读开关、写模式与删泳道），`DeviceParam`、`Macro`、`MidiCc` 泳道连读开关、写模式与删泳道也一律拒绝（`FrozenTrack`），先解冻再改。
 - 主总线不能冻结（没有可烘焙的源信号）。
 - 烘焙产物是临时 WAV（`crates/yeban-app/src/freeze_bake.rs` 的 `bake_output_path` 落系统临时目录
   `yeban-frozen-bake-<track>.wav`，每次烘焙重写），不进工程文件，解冻也不删临时文件。
