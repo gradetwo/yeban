@@ -442,9 +442,9 @@ impl VocalShifter {
         shaped * self.drive_inv_comp
     }
 
-    /// 处理单帧立体声采样（零分配）。
+    /// 处理单帧立体声采样（零分配；调用方传入预计算 `cos(2π * phase)`）。
     #[inline]
-    pub fn process_stereo(&mut self, left: f32, right: f32) -> (f32, f32) {
+    fn process_stereo_with_cos(&mut self, left: f32, right: f32, cos_ph0: f32) -> (f32, f32) {
         let in_l = if left.is_finite() { left } else { 0.0 };
         let in_r = if right.is_finite() { right } else { 0.0 };
 
@@ -459,22 +459,22 @@ impl VocalShifter {
             if ph1 >= 1.0 {
                 ph1 -= 1.0;
             }
-            let w0 = 0.5 * (1.0 - libm::cosf(2.0 * core::f32::consts::PI * ph0));
+            let w0 = 0.5 * (1.0 - cos_ph0);
             let w1 = 1.0 - w0;
             let d0 = 2.0 + ph0 * self.grain_frames;
             let d1 = 2.0 + ph1 * self.grain_frames;
             let (l0, r0) = read_hermite_stereo(&self.ring_l, &self.ring_r, self.write_pos, d0);
             let (l1, r1) = read_hermite_stereo(&self.ring_l, &self.ring_r, self.write_pos, d1);
+            self.phase += self.phase_inc;
+            if self.phase >= 1.0 || self.phase < 0.0 {
+                self.phase -= libm::floorf(self.phase);
+            }
             (w0 * l0 + w1 * l1, w0 * r0 + w1 * r1)
         } else {
             (in_l, in_r)
         };
 
-        // 推进相位与写指针
-        self.phase += self.phase_inc;
-        if self.phase >= 1.0 || self.phase < 0.0 {
-            self.phase -= libm::floorf(self.phase);
-        }
+        // 推进写指针
         self.write_pos += 1;
         if self.write_pos == self.ring_l.len() {
             self.write_pos = 0;
@@ -534,31 +534,80 @@ impl VocalShifter {
             (pit_l, pit_r)
         };
 
-        // 3. 电子管驱动 + 输出增益 + 干湿混合
-        let wet_l = self.apply_tube_drive(shaped_l) * self.output_gain;
-        let wet_r = self.apply_tube_drive(shaped_r) * self.output_gain;
+        // 3. 电子管驱动 + 输出增益 + 干湿混合（全干时免 tanhf）
         let mix = self.params.mix;
+        if mix == 0.0 {
+            return (in_l, in_r);
+        }
+        let wet_gain = self.output_gain * mix;
+        let dry = 1.0 - mix;
         (
-            in_l * (1.0 - mix) + wet_l * mix,
-            in_r * (1.0 - mix) + wet_r * mix,
+            in_l * dry + self.apply_tube_drive(shaped_l) * wet_gain,
+            in_r * dry + self.apply_tube_drive(shaped_r) * wet_gain,
         )
     }
 
-    /// 就地处理立体声块（零分配）。
+    /// 处理单帧立体声采样（零分配）。
+    #[inline]
+    pub fn process_stereo(&mut self, left: f32, right: f32) -> (f32, f32) {
+        let cos_ph0 = if self.need_pitch {
+            libm::cosf(core::f32::consts::TAU * self.phase)
+        } else {
+            1.0
+        };
+        self.process_stereo_with_cos(left, right, cos_ph0)
+    }
+
+    /// 就地处理立体声块（零分配；块内用 f64 正交旋转递推替代逐样本 `libm::cosf`）。
     pub fn process_block(&mut self, left: &mut [f32], right: &mut [f32]) {
         let n = left.len().min(right.len());
+        if n == 0 {
+            return;
+        }
+        if !self.need_pitch {
+            for i in 0..n {
+                let (l, r) = self.process_stereo_with_cos(left[i], right[i], 1.0);
+                left[i] = l;
+                right[i] = r;
+            }
+            return;
+        }
+        let tau = core::f64::consts::TAU;
+        let (mut sin_p, mut cos_p) = libm::sincos(tau * f64::from(self.phase));
+        let (sin_inc, cos_inc) = libm::sincos(tau * f64::from(self.phase_inc));
         for i in 0..n {
-            let (l, r) = self.process_stereo(left[i], right[i]);
+            let (l, r) = self.process_stereo_with_cos(left[i], right[i], cos_p as f32);
             left[i] = l;
             right[i] = r;
+            let next_sin = sin_p * cos_inc + cos_p * sin_inc;
+            let next_cos = cos_p * cos_inc - sin_p * sin_inc;
+            sin_p = next_sin;
+            cos_p = next_cos;
         }
     }
 
-    /// 就地处理单声道块（零分配）。
+    /// 就地处理单声道块（零分配；块内用 f64 正交旋转递推替代逐样本 `libm::cosf`）。
     pub fn process_mono(&mut self, mono: &mut [f32]) {
+        if mono.is_empty() {
+            return;
+        }
+        if !self.need_pitch {
+            for s in mono.iter_mut() {
+                let (l, _) = self.process_stereo_with_cos(*s, *s, 1.0);
+                *s = l;
+            }
+            return;
+        }
+        let tau = core::f64::consts::TAU;
+        let (mut sin_p, mut cos_p) = libm::sincos(tau * f64::from(self.phase));
+        let (sin_inc, cos_inc) = libm::sincos(tau * f64::from(self.phase_inc));
         for s in mono.iter_mut() {
-            let (l, _) = self.process_stereo(*s, *s);
+            let (l, _) = self.process_stereo_with_cos(*s, *s, cos_p as f32);
             *s = l;
+            let next_sin = sin_p * cos_inc + cos_p * sin_inc;
+            let next_cos = cos_p * cos_inc - sin_p * sin_inc;
+            sin_p = next_sin;
+            cos_p = next_cos;
         }
     }
 }
@@ -704,5 +753,49 @@ mod tests {
         sh.set_params(dry);
         assert_eq!(dry.latency_frames(sr), 0);
         assert_eq!(sh.latency_frames(), 0);
+    }
+
+    #[test]
+    fn vocal_shifter_process_block_matches_sample_by_sample() {
+        let sr = 48_000.0_f32;
+        let params = VocalShifterParams {
+            pitch_st: 5.0,
+            formant_st: -2.0,
+            drive: 0.35,
+            mix: 0.75,
+            ..VocalShifterParams::DEFAULT
+        };
+        let mut s_sample = VocalShifter::new(sr);
+        let mut s_block = VocalShifter::new(sr);
+        s_sample.set_params(params);
+        s_block.set_params(params);
+
+        let n = 1024usize;
+        let mut l_block: Vec<f32> = (0..n)
+            .map(|i| 0.4 * libm::sinf(core::f32::consts::TAU * 330.0 * i as f32 / sr))
+            .collect();
+        let mut r_block: Vec<f32> = (0..n)
+            .map(|i| 0.35 * libm::cosf(core::f32::consts::TAU * 440.0 * i as f32 / sr))
+            .collect();
+        let mut l_sample = l_block.clone();
+        let mut r_sample = r_block.clone();
+
+        for i in 0..n {
+            let (l, r) = s_sample.process_stereo(l_sample[i], r_sample[i]);
+            l_sample[i] = l;
+            r_sample[i] = r;
+        }
+        s_block.process_block(&mut l_block, &mut r_block);
+
+        let max_err = l_sample
+            .iter()
+            .zip(&l_block)
+            .chain(r_sample.iter().zip(&r_block))
+            .map(|(a, b)| (a - b).abs())
+            .fold(0.0_f32, f32::max);
+        assert!(
+            max_err < 1.0e-4,
+            "process_block orthogonal rotation diverged from process_stereo: max_err={max_err}"
+        );
     }
 }
