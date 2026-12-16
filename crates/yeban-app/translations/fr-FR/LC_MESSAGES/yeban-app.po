@@ -5104,6 +5104,9 @@ msgstr "Aucune cible d’enregistrement : ce projet n’a pas de piste audio sur
 msgid "读不到当前工程的采样率（当前没有打开的工程）"
 msgstr "Impossible de lire la fréquence d’échantillonnage du projet actuel (aucun projet ouvert)"
 
+msgid "Punch 区间无效（IN tick {} 不早于 OUT tick {}）⇒ 拒绝起录；请先重设或清除 Punch 打点"
+msgstr "Plage de punch invalide (le tick IN {} n’est pas avant le tick OUT {}) ⇒ enregistrement refusé ; redéfinissez ou effacez d’abord les points de punch"
+
 msgid "Punch-out（tick {}）已在起录点（tick {}）之前 ⇒ 一帧都录不到，拒绝起录；请先清除或重设 Punch 打点"
 msgstr "Le punch-out (tick {}) est déjà avant le point de départ de l’enregistrement (tick {}) : aucun frame ne serait enregistré ; enregistrement refusé. Effacez ou redéfinissez d’abord les points de punch."
 

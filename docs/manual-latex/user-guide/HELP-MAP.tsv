@@ -46,6 +46,7 @@ chapter	section	anchor
 04	音高校正 (OTCP)	roll-pitch-correction
 05	开始录音 / 输入监听	record-panel-input
 05	录音落地	record-landing
+05	打点区间（Punch）	record-punch
 05	导入与摆放	audio-import-place
 05	拖拽导入	drag-import
 05	裁剪与淡化	audio-trim-fade

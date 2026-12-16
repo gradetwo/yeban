@@ -4363,6 +4363,17 @@ pub(super) fn compute_record_gate(
     let mut gate = crate::record_wav::RecordGate::default();
     let mut degradation = None;
     let tempo = project.tempo();
+    if let (Some(in_tick), Some(out_tick)) = (
+        project.transport.punch_in_tick,
+        project.transport.punch_out_tick,
+    ) && out_tick <= in_tick
+    {
+        return Err(crate::trf!(
+            "Punch 区间无效（IN tick {} 不早于 OUT tick {}）⇒ 拒绝起录；请先重设或清除 Punch 打点",
+            in_tick,
+            out_tick
+        ));
+    }
     let capture_start_tick = project
         .transport
         .punch_in_tick

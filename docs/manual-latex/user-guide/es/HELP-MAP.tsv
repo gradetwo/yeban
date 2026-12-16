@@ -46,6 +46,7 @@ chapter	section	anchor
 04	Corrección de tono (OTCP)	roll-pitch-correction
 05	Panel de grabación / monitorización de entrada	record-panel-input
 05	Dónde caen las grabaciones	record-landing
+05	Intervalo de punch (Punch)	record-punch
 05	Importar y colocar	audio-import-place
 05	Importación arrastrando y soltando	drag-import
 05	Recortar y fundir	audio-trim-fade

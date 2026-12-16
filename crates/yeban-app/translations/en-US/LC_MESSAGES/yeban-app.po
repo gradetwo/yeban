@@ -5104,6 +5104,9 @@ msgstr "No recording target: this project has no audio track to record onto. Add
 msgid "读不到当前工程的采样率（当前没有打开的工程）"
 msgstr "Cannot read the current project’s sample rate (no project is open)"
 
+msgid "Punch 区间无效（IN tick {} 不早于 OUT tick {}）⇒ 拒绝起录；请先重设或清除 Punch 打点"
+msgstr "Invalid punch range (IN tick {} is not earlier than OUT tick {}) ⇒ recording refused; reset or clear the punch points first"
+
 msgid "Punch-out（tick {}）已在起录点（tick {}）之前 ⇒ 一帧都录不到，拒绝起录；请先清除或重设 Punch 打点"
 msgstr "Punch-out (tick {}) is already before the record start point (tick {}), so not a single frame would be recorded; recording refused. Clear or reset the punch points first."
 

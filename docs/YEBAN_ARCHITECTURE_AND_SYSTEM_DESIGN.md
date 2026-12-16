@@ -1055,8 +1055,9 @@ yeban/
 ### 10.1 音频与 MIDI 硬件录音系统
 1. **[ARCH-REC-001] 音频录制与前置延迟补偿（口径更正 T-FIX-2005544）**：点击录音 Arm 按钮**只标记待录目标**——提交 `Op::SetTrackArmed`、发布轨 Arm 态并出回执，不打开输入工厂、不建录音环、不启动 PCM 捕获（`host::toggle_track_arm`）。真正打开输入流并建无锁环捕获的是**走带录音键**（`Recorder::start_with_factory(plan.path, plan.options, factory, 预备拍)`）：它建环、后台线程从源拉块、`push_block` → `RecordDrain` → 落盘。Arm 与录音键是两条分开的回调路径；把开流职责放到 Arm 路径是错误理解。录音停止后的物理延迟补偿由录音键那条路径依据实测输入延迟与缓冲大小处理；
 2. **[ARCH-REC-002] 多轨录音编组落地原子性（T-FIX-2020121，审计 R1883-3）**：待录集合是轨字段 `armed`、随工程保存；GUI 与 TUI 起录共用 `armed_track_ids` 读同一集合，同一输入同起点落全部待录轨（共享素材编号），落点优先级为待录、选中、唯一音频轨、否则响亮拒绝。落地整批原子：任一落点轨已冻结（`FrozenTargetTracks` 点名全部冻结轨）、打点区间覆盖挂 take 组的旧摆放（`PunchTakeGroupBlocks` 点名该摆放；挂组摆放不能被替换删除且应用内无拆组入口）、或任一待录轨落点区间已有未静音片段，整批拒绝、不做半批提交，WAV 留盘。循环额外遍逐轨挂首遍摆放成 take 组，`active_take` 恒写 0；同内容遍去重是中性结果，回执单独计数、不计入失败遍数。MCP 待录面缺席：视图只暴露 `take_groups`，`armed` 不在视图且无写入形态（负边界）。
-3. **物理 MIDI 输入直连**：基于 `midir` 库直连 USB MIDI 键盘与鼓垫，击键即时推入 SPSC 队列触发软音源发声，记录时间戳直接映射至 960 PPQ 整数 Tick。
-4. **MIDI learn 登记源**：外部控制器 CC 绑选中轨音量/声相的绑定表持久化在本机 `settings.json` 的 `midi_learn_bindings`（跨会话、跨工程，不锁轨，上限 64 条；无法装载的条目按去重后的具名描述告警，超过 64 条的部分聚合为一条超限计数告警，`settings.rs` 的 `DroppedMidiLearnBindings`）；仅 GUI 设置对话框提供武装/捕获/列表删除，MCP/CLI/TUI 无入口，无工程自动化/宏/设备参数 Learn、无模板库、无 CC 反馈（台账行见 `docs/ledger/feature-alignment.md` 的 MIDI learn 行）；行为登记源为九语手册 ch05/ch09，本文件不重复登记。
+3. **[ARCH-REC-003] 打点区间与录音模式（T-FIX-2020129，审计 R1885-1）**：模型字段 `TransportConfig.punch_in_tick` / `punch_out_tick`（`crates/yeban-model/src/project.rs`）。文档→界面投影唯一落点为 `host/exports_library.rs` 的 `sync_transport_range_views` / `punch_view_from_transport`：`(None,None)` 未设；只设 IN 是界面允许的合法半态（不告警、起点门控仍生效、不裁剪/不替换）；只设 OUT 或两端齐全但 `OUT <= IN` 属手改非法形态，载入/同步不投影到界面并按坏值去重一次报错 `PUNCH_SPAN_REJECTED_NOTICE`。起录门控 `host/devices_transport.rs` 的 `compute_record_gate` / `resolve_record_gate`：两端齐全且 `OUT <= IN` 直接拒绝起录（不静默零帧），只设 OUT 仍按 OUT 生效；落盘 `record_landing.rs` 的 `apply_punch_interval` 要求 `IN >= record_start` 且 `OUT <= record_end`，缺 IN 以 `PunchMissingIn`、非法区间以 `PunchInvalidRange`、停早未覆盖 `[IN, OUT)` 以 `PunchNotCovered` 整段拒绝（WAV 留盘不进工程）。Punch-out 到达时 `record_wav.rs` 置 `take_ended`，`host/devices_transport.rs` 据此结束整个会话而非单遍，故 OUT 在循环内恒为单遍，与多遍 take 互斥。负边界：无独立 pre-roll、无 overdub/replace 录音模式、无 take lanes；TUI `:record` 无门控/自动收尾，落盘仍受工程 punch 区间约束且须手动录满覆盖 `[IN, OUT)`；CLI 与 MCP 均无打点写面（`setTransportConfig` 四键不含 punch），打点仅在 GUI 走带溢出菜单三动作或工程文件手改。
+4. **物理 MIDI 输入直连**：基于 `midir` 库直连 USB MIDI 键盘与鼓垫，击键即时推入 SPSC 队列触发软音源发声，记录时间戳直接映射至 960 PPQ 整数 Tick。
+5. **MIDI learn 登记源**：外部控制器 CC 绑选中轨音量/声相的绑定表持久化在本机 `settings.json` 的 `midi_learn_bindings`（跨会话、跨工程，不锁轨，上限 64 条；无法装载的条目按去重后的具名描述告警，超过 64 条的部分聚合为一条超限计数告警，`settings.rs` 的 `DroppedMidiLearnBindings`）；仅 GUI 设置对话框提供武装/捕获/列表删除，MCP/CLI/TUI 无入口，无工程自动化/宏/设备参数 Learn、无模板库、无 CC 反馈（台账行见 `docs/ledger/feature-alignment.md` 的 MIDI learn 行）；行为登记源为九语手册 ch05/ch09，本文件不重复登记。
 
 ### 10.1.1 输入监听（input-monitor）引擎模块与两处「默认禁用」的区分
 
@@ -1099,19 +1100,19 @@ yeban/
 走带循环区间以**界面属性为事实源**：用户通过「按选区设循环」写入
 `MainWindow` 的 `cycle-enabled` / `cycle-start-ticks` / `cycle-end-ticks`，引擎侧
 `LoopPlan` 只读这三个属性。同一操作还会把区间以 `Op::SetTransportConfig`
-提交进工程（T-FIX-2005379），但换工程时界面循环复位为关 / 0..0，持久化值
-不恢复到界面，因此生效的播放循环仍只在当前会话有效。架构约束如下：
+提交进工程（T-FIX-2005379）。打开工程、动作同步与撤销重放经
+`sync_transport_range_views`（`crates/yeban-app/src/host/exports_library.rs`）把工程保存的循环区间恢复到界面：`cycle_span_from_transport` 要求两端齐全且 `end > start`，合法区间写回界面但换工程时按 `CycleSwitch::ForceOff` 把开关强制关闭（不自动开循环）；写坏的区间（缺端或 `end <= start`）不恢复到界面、界面清零并以 `CYCLE_SPAN_REJECTED_NOTICE` 按坏值去重报错一次。架构约束如下：
 
 - **事实源**：`crates/yeban-app/src/engine_host.rs` 的 `LoopPlan` 由上述三个界面属性构造；
-  ⛔ 引擎不另读第二份状态——`TransportConfig` 里的持久化副本只写不读。
+  ⛔ 引擎不另读第二份状态——`TransportConfig` 里的持久化副本经同步落点读回界面，
+  生效的循环仍以界面属性为唯一事实源。
 - **心跳搬运**：宿主以 60 Hz 心跳把界面三属性搬进 `LoopPlan`，不另起一条状态通路。
 - **越界回卷**：起止 tick 越界（负数、超出工程长度或 `end <= start`）时回卷到合法域，而不是静默接受。
 - **有效判据 `is_active`**：仅当 `enabled && end > start` 时构成活动循环；否则走带按整段播放。
 - **持久化边界**：循环区间经 `commit_transport_config` 以 `Op::SetTransportConfig`
-  写进 `.yeban`（与 UI 镜像同源的一次提交），进 `Op` 日志与撤销栈；但换工程时
-  `reset_session_view_state_for_project_switch` 把界面循环清零且不恢复持久化值，
-  所以生效的循环仍是会话内的。它与 punch IN/OUT 不同——
-  punch 是 `TransportConfig` 中持久化**且会恢复到界面**的**录音落点**区间，循环区间只是**播放导航**区间，两者不得混用。
+  写进 `.yeban`（与 UI 镜像同源的一次提交），进 `Op` 日志与撤销栈；换工程时
+  `sync_transport_range_views` 恢复区间到界面但强制关闭开关，坏区间不恢复并告警。
+  它与 punch IN/OUT 不同——punch 是 `TransportConfig` 中持久化**且会恢复到界面**的**录音落点**区间，循环区间是**播放导航**区间，两者不得混用。
 
 ### 10.7 电平表 (Level Meter / ARCH-METER-001)
 

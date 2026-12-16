@@ -46,6 +46,7 @@ chapter	section	anchor
 04	음정 보정 (OTCP)	roll-pitch-correction
 05	녹음 패널 / 입력 모니터링	record-panel-input
 05	녹음이 저장되는 곳	record-landing
+05	펀치 구간(Punch)	record-punch
 05	가져오기와 배치	audio-import-place
 05	끌어다 놓아 가져오기	drag-import
 05	자르기와 페이드	audio-trim-fade

@@ -304,3 +304,12 @@ TUI 有独立的 `:autosave` 会话命令，见简版手册）。CLI 面对自�
   只钳到 5 秒，不能禁用自动保存。
 - 系统不自动生成 `.bak` 备份；唯一自动救援副本是工程同目录的
   `<name>.yeban.autosave` 草稿（单份覆盖）。
+
+## 15. 录音打点（Punch）：没有 CLI 写面，只有 GUI 与工程文件
+
+CLI **没有**录音打点（Punch）的写面：不能设 Punch-in / Punch-out、不能清除、也没有任何打印或修改打点的开关。打点区间持久化在工程文件 `TransportConfig` 的 `punch_in_tick` / `punch_out_tick`，只能由 GUI 走带栏溢出菜单的三个动作（设 Punch-in、设 Punch-out、清除 Punch 打点）或手工编辑工程文件产生。
+
+- **MCP 也无写面（负边界）**：`setTransportConfig` 只认 `kind` / `metronomeEnabled` / `countInBars` / `launchQuantization` 四个键，punch 区间只继承工程现值不可写；`yeban_record_wav` 是内存测试音，没有 loop / count-in / punch 参数。
+- **TUI 只读不改**：`:record` 不执行 punch-in 门控、也没有 punch-out 自动收尾，但停录落盘经 `land_recording_at` 仍受工程既有 punch 区间约束。TUI 没有门控与自动收尾，若工程带合法 punch 区间，必须手动录到实际录音区间覆盖完整 `[IN, OUT)` 再停；停早整段以 `PunchNotCovered` 被拒绝，WAV 留在盘上但不进工程，不会只落一部分。
+- **非法手改值不会静默放行**：载入/同步时只设 OUT 或 IN 不早于 OUT 的区间不投影到界面并按坏值去重报一次错误（`PUNCH_SPAN_REJECTED_NOTICE`），IN 不早于 OUT 直接拒绝起录；落盘层另以 `PunchMissingIn` / `PunchInvalidRange` 拒绝。只设 IN 是界面允许的合法半态（不告警，起点门控生效）。
+- **与循环的互斥**：Punch-out 到达即结束整次录音会话（`take_ended`），OUT 落在循环内时恒为单遍，与多遍 take 互斥；CLI 也无循环区间写面。

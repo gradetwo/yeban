@@ -563,7 +563,10 @@ EXPECTED_HELP_TOPICS = {
     # chapter table, every localized HELP-MAP, the root table and manual.rs.
     "03": 11,
     "04": 9,
-    "05": 7,
+    # ch05 7->8 in T-FIX-2020129: punch interval topic (record-punch)
+    # added to every chapter table, every localized HELP-MAP, the root
+    # table and manual.rs.
+    "05": 8,
     "06": 6,
     "07": 5,
     # ch08 9->11 in T-FIX-2019877: metadata tags/BEXT topics

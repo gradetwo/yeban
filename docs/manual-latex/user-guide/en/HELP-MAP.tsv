@@ -46,6 +46,7 @@ chapter	section	anchor
 04	Pitch Correction (OTCP)	roll-pitch-correction
 05	Start recording / input monitoring	record-panel-input
 05	Where recordings land	record-landing
+05	Punch interval (Punch)	record-punch
 05	Import and place	audio-import-place
 05	Drag-and-drop import	drag-import
 05	Trim and fade	audio-trim-fade
