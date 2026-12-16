@@ -24,7 +24,7 @@
 > | `ops.rs` 的 `PENDING_CONTRACT_OPS`（§9 N1 引作 `ops.rs:9075`） | **常量已不存在**（`crates/yeban-model/src/ops.rs` 现 4502 行，grep 零命中）；N1"已关闭"的结论不受影响 |
 > | §7 三则注入的复跑 | 需先恢复测试文件才能重放；文中 `22 passed; 6 failed` / `28 passed` 均为**当时的**实测 |
 >
-> 现行自动化回归面：`crates/yeban-model/src/automation.rs`（423 行，**纯生产代码**，无 `#[cfg(test)]`）＋
+> 现行自动化回归面：`crates/yeban-model/src/automation.rs`（504 行，**纯生产代码**，无 `#[cfg(test)]`；⚠ 2026-12-16 校正为当前行数）＋
 > 模型侧集成测试目录 `crates/yeban-model/tests/` 里已无 automation 判据。即本线当年的 40 条判据**当前无等价守卫**，
 > 若仍要求"曲线公式逐位 / 两端点精确 / 确定性"这组口径有回归守卫，需**另行立单**恢复判据（本单只修引用）。
 
@@ -40,16 +40,18 @@
 
 > ## ⚠ 上表前两行是**当时的**症状快照（历史原样；审计 439 E-03 订正）
 >
-> - `line/mcp-render`：`yeban-render` 现已调用 `YebanProjectV1::automation_value_at` 求值
->   （`crates/yeban-render/src/automation.rs:433/895/1849`）；`render.rs` 的 `automationLanes`
+> - `line/mcp-render`：`yeban-render` 现已改走预编译的 `CompiledAutomationLane` 求值
+>   （`CompiledAutomationLane::from_project` / `from_lane` 构造、`value_at` 取点；当前调用点
+>   `crates/yeban-render/src/automation.rs:405/888/1789`，构造点 `:370/:856/:1682` 与 `:151`；
+>   2026-12-16 校正，不再直接调 `YebanProjectV1::automation_value_at`）；`render.rs` 的 `automationLanes`
 >   不再是"恒为 `unsupported`"——它现在只是**残差桶**，仅登记仍有可求值点、但这次渲染没有落点的泳道
->   （`crates/yeban-mcp/src/domain/render.rs:54`）；`KNOWN_UNSUPPORTED_KEYS` 仍列该键（同文件 `:942`），
->   但语义已收窄为残差桶，见 §5。
-> - `line/engine-sound`：引擎现已在走带/渲染路径调 `automation_value_at`
->   （`crates/yeban-app/src/engine_host.rs:3190/3244/3290/3340`），并在
->   `crates/yeban-engine/src/snapshot.rs:2165` 调 `points_in_tick_order()`、在
->   `crates/yeban-engine/src/synth.rs` 的 `SlideSpan::cents_at` 内调
->   `self.curve.ease(t)`（`CurveType::ease`，符号名引用，行号易漂移故不记），见 §5。
+>   （`crates/yeban-mcp/src/domain/render.rs:2182`）；`KNOWN_UNSUPPORTED_KEYS` 仍列该键（同文件 `:262-264`），
+>   但语义已收窄为残差桶，记账入口 `note_unsupported` 在 `:3471`，见 §5。
+> - `line/engine-sound`：引擎/走带路径现走 `CompiledAutomationLane`（`from_lane` 后调 `value_at`：
+>   `crates/yeban-app/src/engine_host.rs:646/662/709/731/3813/3842`），快照在
+>   `crates/yeban-engine/src/snapshot.rs:1892-1894/1928-1936` 用 `CompiledAutomationLane::from_lane`
+>   与 `points_in_tick_order()`，并在 `crates/yeban-engine/src/synth.rs` 的 `SlideSpan::cents_at`
+>   内调 `self.curve.ease(t)`（`CurveType::ease`，符号名引用，行号易漂移故不记），见 §5。
 
 `yeban-model` 里**已经有**（本线不重造，只补齐）：`AutomationTarget`（**6 变体**；`MidiCc` 是本线之后新增，见 §1.1）、`AutomationPoint`
 （`id/tick/value/curve`）、`AutomationLane`（`target` + `points: BTreeMap<EntityId, AutomationPoint>`）、
@@ -92,7 +94,7 @@
 | `SendGain` | `track_id`, `edge_id` | `Decibels` | `[-60.0, +12.0] dB` | 规范 §2.2（D3 前身"扩展 `AutomationTarget` 覆盖发送增益"）；`None` = 单位增益 |
 | `DeviceParam` | `track_id`, `slot_index`, `param_index` | `Native` | **`None`（不可知）** | `ParameterValue` 只有自由文本 `unit`，模型没有任何参数区间声明 ⇒ 诚实返回"不可知" |
 | `Macro` | `track_id`, `macro_index` | `Normalized` | `[0.0, 1.0]` | 规范明文宏值 `0.0..=1.0`（`ModelError::MacroValueOutOfRange`） |
-| `MidiCc` | `track_id`, `controller`, `channel: Option<u8>` | `Native` | `[0.0, 127.0]` | ⚠ **本线之后新增**（`#341`；`crates/yeban-model/src/project.rs:738`，`nominal_unit`/`nominal_domain` 见 `crates/yeban-model/src/automation.rs:85/101`）：控制器原始 7 位值 `0..=127`，不是归一化值；`channel: None` = 旧文档缺省，导出沿用本轨通道（T-FIX-2003178）；越界 `controller > 127` 由消费侧裁定（渲染层整条忽略，MCP 写入入口按参数域拒绝） |
+| `MidiCc` | `track_id`, `controller`, `channel: Option<u8>` | `Native` | `[0.0, 127.0]` | ⚠ **本线之后新增**（`#341`；`crates/yeban-model/src/project.rs:584`，`nominal_unit`/`nominal_domain` 见 `crates/yeban-model/src/automation.rs:32/43`；⚠ 2026-12-16 校正行号）：控制器原始 7 位值 `0..=127`，不是归一化值；`channel: None` = 旧文档缺省，导出沿用本轨通道（T-FIX-2003178）；越界 `controller > 127` 由消费侧裁定（渲染层整条忽略，MCP 写入入口按参数域拒绝） |
 
 ### 1.2 泳道（本线扩展）
 
@@ -296,8 +298,8 @@ contract ∩ PENDING_CONTRACT_OPS == ∅        // 契约补齐后必须清空�
 
 | 下游 | 该调什么 | 不该做什么 |
 | :--- | :--- | :--- |
-| **渲染**（`crates/yeban-mcp/src/domain/render.rs`、`yeban-render`、离线母带） | 每轨每个被自动化的目标：`project.automation_value_at(&target, tick)?`，`None` 时退回 `target.static_value(&project)?`；随后该把 `automationLanes` 从 `unsupported` 矩阵里移出（**这就是那条线的接入动作**）（⚠ **已落地**，审计 439 E-03：`yeban-render` 现已调 `automation_value_at`，见 `crates/yeban-render/src/automation.rs:433/895/1849`；`render.rs` 的 `automationLanes` 已收窄为**残差桶**——仅登记仍有可求值点、但这次渲染没有落点的泳道，同文件 `:54`；`KNOWN_UNSUPPORTED_KEYS` 仍列该键，同文件 `:942`） | 不要自己按 `points` 手写插值；不要跳过 `read_enabled`；不要用 `points.values().next()` 当"当前值" |
-| **引擎**（`yeban-engine` 的音符调度/参数平滑） | 先把 `lane.points_in_tick_order()` 排一次序并缓存成 tick 索引（`RSK-31`：>10 万点），每个处理量子只按当前 tick 调一次求值口径并沿用 `CurveType::ease` 的语义；对结果做 `ARCH-DSP-001` 的 5 ms 单极点平滑（⚠ **调用面已落地**，审计 439 E-04：引擎现已在 `crates/yeban-engine/src/snapshot.rs:2165` 调 `points_in_tick_order()`，在 `crates/yeban-engine/src/synth.rs` 的 `SlideSpan::cents_at` 内调 `self.curve.ease(t)`（`CurveType::ease`，符号名引用，行号易漂移故不记）；走带侧调 `automation_value_at` 见 `crates/yeban-app/src/engine_host.rs:3190/3244/3290/3340`） | 不要在 RT 回调里调用 `AutomationLane::value_at`（它是 O(n log n) 的模型层实现，为"唯一口径"而不是性能）；不要在回调里分配（红线 7） |
+| **渲染**（`crates/yeban-mcp/src/domain/render.rs`、`yeban-render`、离线母带） | 每轨每个被自动化的目标：`project.automation_value_at(&target, tick)?`，`None` 时退回 `target.static_value(&project)?`；随后该把 `automationLanes` 从 `unsupported` 矩阵里移出（**这就是那条线的接入动作**）（⚠ **已落地**，审计 439 E-03；⚠ 2026-12-16 校正入口：`yeban-render` 现改走 `CompiledAutomationLane`（`from_project`/`from_lane` + `value_at`，见 `crates/yeban-render/src/automation.rs:370/405`、`:856/888`、`:1682/1789`），不再直接调 `project.automation_value_at`；`render.rs` 的 `automationLanes` 已收窄为**残差桶**——仅登记仍有可求值点、但这次渲染没有落点的泳道（`crates/yeban-mcp/src/domain/render.rs:2182`）；`KNOWN_UNSUPPORTED_KEYS` 仍列该键，同文件 `:262-264`，记账入口 `note_unsupported` 在 `:3471`） | 不要自己按 `points` 手写插值；不要跳过 `read_enabled`；不要用 `points.values().next()` 当"当前值" |
+| **引擎**（`yeban-engine` 的音符调度/参数平滑） | 先把 `lane.points_in_tick_order()` 排一次序并缓存成 tick 索引（`RSK-31`：>10 万点），每个处理量子只按当前 tick 调一次求值口径并沿用 `CurveType::ease` 的语义；对结果做 `ARCH-DSP-001` 的 5 ms 单极点平滑（⚠ **调用面已落地**，审计 439 E-04；⚠ 2026-12-16 校正入口：快照在 `crates/yeban-engine/src/snapshot.rs:1892-1894/1928-1936` 用 `CompiledAutomationLane::from_lane` 与 `points_in_tick_order()`，在 `crates/yeban-engine/src/synth.rs` 的 `SlideSpan::cents_at` 内调 `self.curve.ease(t)`（`CurveType::ease`，符号名引用，行号易漂移故不记）；走带侧 `CompiledAutomationLane` 调用见 `crates/yeban-app/src/engine_host.rs:646/662/709/731/3813/3842`） | 不要在 RT 回调里调用 `AutomationLane::value_at`（它是 O(n log n) 的模型层实现，为"唯一口径"而不是性能）；不要在回调里分配（红线 7） |
 | **界面** | `lane.unit()` 画轴标签、`lane.effective_domain()` 定纵轴量程（`None` ⇒ 用曲线最值自适应）、`lane.points_in_tick_order()` 画折线（相邻两点之间按左端点的 `lane.points[i].curve` 采样 `ease`）、`lane.read_enabled`/`lane.write_mode` 画开关与录制臂 | 不要把 `domain` 当成"合法值钳位"（它只是取值域/显示域）；不要另写一份曲线公式（D28：两份必然漂移） |
 
 **接口清单**（`yeban_model` 公开面，本线新增/明确）：
@@ -582,7 +584,7 @@ FAILED: every_op_variant_is_declared_in_the_contract / op_variants_match_ops_sch
 | N3 | **人类 / 规范线** | 若要求 `Exponential`/`Logarithmic` 是**真** `exp`/`log`，需修订规范给出公式（并接受 D32 的 ulp 预算）；否则把 §4.2 A1 的四项多项式写进规范正文 | 公式只活在代码注释与判据里 |
 | N4 | **设备/插件线** | `ParameterValue` 需要一个"合法区间 + 量纲"字段，`AutomationTarget::DeviceParam::nominal_domain()` 才能从 `None` 变成真值；在此之前界面必须按曲线最值自适应 | 设备参数泳道的纵轴刻度只能自适应 |
 | N5 | **`yeban-mcp` 线** | 本线**没有**新增 `ModelError` 变体（刻意复用 `TrackNotFound` / `RoutingEdgeNotFound` / `DeviceSlotOutOfRange` / `ParamIndexOutOfRange` / `MacroIndexOutOfRange` / `OpStateMismatch` / `NonFiniteValue`）⇒ `code_for_model` **无需改动**。若将来要一条"区间反了/缺字段"的专用码，需要新增变体**并同步**它的穷举 match | 目前无反了区间这种状态（类型不变量），无需动作 |
-| N6 | **`line/mcp-render`** | 接 `automation_value_at` 后，把 `render.rs` 的 `automationLanes` 从 `unsupported` 移出（该注释的前提"没有求值"已被本线消除）（⚠ **已落地**，审计 439 E-03：`yeban-render` 现已调 `automation_value_at`，见 `crates/yeban-render/src/automation.rs:433/895/1849`；`automationLanes` 已收窄为残差桶，见 §0 注与 §5；本项**已关闭**） | 能力矩阵会继续谎报"不支持" |
+| N6 | **`line/mcp-render`** | 接 `automation_value_at` 后，把 `render.rs` 的 `automationLanes` 从 `unsupported` 移出（该注释的前提"没有求值"已被本线消除）（⚠ **已落地**，审计 439 E-03；⚠ 2026-12-16 校正入口：`yeban-render` 现改走 `CompiledAutomationLane`，见 `crates/yeban-render/src/automation.rs:370/405`、`:856/888`、`:1682/1789`，不再直接调 `automation_value_at`；`automationLanes` 已收窄为残差桶，见 §0 注与 §5；本项**已关闭**） | 能力矩阵会继续谎报"不支持" |
 | N7 | **`yeban-app` / `yeban-engine` 线的所有者（集成者指派）** | 修 `crates/yeban-app/tests/live_ui_mcp.rs:2050` 的 `admin_reload_engine_rebuilds_and_resets_the_meter_tap`（⚠ 行号已漂移：当时为 `:892`，活尖端 `166422bd` 实测为 `:2050`；审计 439 E-03）（⚠ **2026-12-15 订正，R1744-3**：该文件已由 `1453fc952` 删除，`admin_reload_engine_rebuilds_and_resets_the_meter_tap` 现全仓零命中，行号不可核——见文首订正注）：真实合成接上后，"换代后电平必须回到下限"的前提已不成立（**main 上就以 `left: -6.0 dBFS` 逐字红着**，run `37244018311`）。要么改断言为"新引擎的真实读数取代注入帧"，要么修 `ui/reload_engine` 的读数作废语义 | **所有**工作线的 CI 判决都会带着这个红点，合入判断会被污染 |
 
 ## 10. pending / TODO(hoist)
