@@ -304,17 +304,18 @@ fn vop_qualifies(frames: &[Frame], idx: usize, floor: f32, window_max: f32) -> b
     if !rise {
         return false;
     }
-    let mut next_bands: Vec<f32> = frames
-        .iter()
-        .skip(idx + 1)
-        .take(3)
-        .map(|frame| frame.band_energy)
-        .collect();
-    if next_bands.is_empty() {
+    let mut next_bands = [0.0_f32; 3];
+    let mut count = 0usize;
+    for next_frame in frames.iter().skip(idx + 1).take(3) {
+        next_bands[count] = next_frame.band_energy;
+        count += 1;
+    }
+    if count == 0 {
         return false;
     }
-    next_bands.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
-    next_bands[next_bands.len() / 2] >= 0.5 * frame.band_energy
+    let slice = &mut next_bands[..count];
+    slice.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+    slice[count / 2] >= 0.5 * frame.band_energy
 }
 
 /// 在窗内找 VOP，返回帧下标。`closest_to` 为空时取首个合格帧（±80 ms
@@ -326,24 +327,27 @@ fn find_vop(
     next_bound: f64,
     closest_to: Option<f64>,
 ) -> Option<usize> {
-    let window: Vec<usize> = frames
-        .iter()
-        .enumerate()
-        .filter(|(_, frame)| {
-            frame.time_s >= start && frame.time_s <= end && frame.time_s < next_bound
-        })
-        .map(|(idx, _)| idx)
-        .collect();
-    if window.is_empty() {
-        return None;
+    let mut window_max: Option<f32> = None;
+    for frame in frames {
+        if frame.time_s >= start && frame.time_s <= end && frame.time_s < next_bound {
+            window_max = Some(match window_max {
+                None => frame.band_energy,
+                Some(cur) => {
+                    if frame.band_energy > cur {
+                        frame.band_energy
+                    } else {
+                        cur
+                    }
+                }
+            });
+        }
     }
-    let mut bands: Vec<f32> = window.iter().map(|idx| frames[*idx].band_energy).collect();
-    bands.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
-    let window_max = bands.last().copied().unwrap_or(0.0);
+    let window_max = window_max?;
     let mut best: Option<usize> = None;
     let mut best_dist = f64::MAX;
-    for idx in window {
-        if idx == 0 {
+    for (idx, frame) in frames.iter().enumerate() {
+        if idx == 0 || !(frame.time_s >= start && frame.time_s <= end && frame.time_s < next_bound)
+        {
             continue;
         }
         if !vop_qualifies(frames, idx, floor, window_max) {
@@ -352,7 +356,7 @@ fn find_vop(
         match closest_to {
             None => return Some(idx),
             Some(target) => {
-                let dist = (frames[idx].time_s - target).abs();
+                let dist = (frame.time_s - target).abs();
                 if dist < best_dist {
                     best_dist = dist;
                     best = Some(idx);
@@ -437,11 +441,14 @@ pub fn refine_note(
             .filter(|frame| frame.time_s >= vop_s && frame.time_s <= vop_s + 0.100)
             .map(|frame| frame.band_energy)
             .collect();
-        bands.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
         if bands.is_empty() {
             vop.band_energy
         } else {
-            bands[bands.len() / 2].max(1e-12)
+            let mid = bands.len() / 2;
+            let (_, med, _) = bands.select_nth_unstable_by(mid, |a, b| {
+                a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal)
+            });
+            med.max(1e-12)
         }
     };
     let pre_window_start = vop_s - 0.150;

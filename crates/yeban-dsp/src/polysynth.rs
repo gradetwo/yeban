@@ -1068,48 +1068,37 @@ impl<const VOICES: usize> PolySynth<VOICES> {
 
     /// 回收"已过终点且包络已静音"的声部（快照边界的游标校正一并做）。
     pub fn note_off(&mut self, freq_hz: f32) -> u32 {
-        let mut victim: Option<(u64, usize)> = None;
-        for (index, voice) in self.voices.iter().enumerate() {
-            if !voice.active || voice.freq_hz != freq_hz || voice.env.stage() == AdsrStage::Release
-            {
-                continue;
-            }
-            let key = (voice.start_sample, index);
-            if victim.is_none_or(|current| key < current) {
-                victim = Some(key);
-            }
-        }
-        if victim.is_none() {
-            for (index, voice) in self.voices.iter().enumerate() {
-                if !voice.active || voice.freq_hz != freq_hz {
-                    continue;
-                }
-                let key = (voice.start_sample, index);
-                if victim.is_none_or(|current| key < current) {
-                    victim = Some(key);
-                }
-            }
-        }
-        if let Some((_, index)) = victim {
-            self.voices[index].env.gate_off();
-            self.voices[index].filter_env.gate_off();
-            return 1;
-        }
+        let mut non_release_victim: Option<(u64, usize)> = None;
+        let mut any_victim: Option<(u64, usize)> = None;
         let mut pending: Option<(u64, usize)> = None;
         for (index, voice) in self.voices.iter().enumerate() {
             if !voice.active {
                 continue;
             }
-            let Some(note) = voice.pending.as_ref() else {
-                continue;
-            };
-            if voice.pending_freq_hz != freq_hz {
-                continue;
+            if voice.freq_hz == freq_hz {
+                let key = (voice.start_sample, index);
+                if voice.env.stage() != AdsrStage::Release
+                    && non_release_victim.is_none_or(|current| key < current)
+                {
+                    non_release_victim = Some(key);
+                }
+                if any_victim.is_none_or(|current| key < current) {
+                    any_victim = Some(key);
+                }
             }
-            let key = (note.start_sample, index);
-            if pending.is_none_or(|current| key < current) {
-                pending = Some(key);
+            if let Some(note) = voice.pending.as_ref()
+                && voice.pending_freq_hz == freq_hz
+            {
+                let key = (note.start_sample, index);
+                if pending.is_none_or(|current| key < current) {
+                    pending = Some(key);
+                }
             }
+        }
+        if let Some((_, index)) = non_release_victim.or(any_victim) {
+            self.voices[index].env.gate_off();
+            self.voices[index].filter_env.gate_off();
+            return 1;
         }
         if let Some((_, index)) = pending {
             self.voices[index].pending_released = true;
@@ -1120,51 +1109,38 @@ impl<const VOICES: usize> PolySynth<VOICES> {
 
     /// ⭐ **只放"活声部"**（T-FIX-389）：候选集合与 [`Self::note_off`] 同一套挑选口径，
     pub fn note_off_live(&mut self, freq_hz: f32) -> u32 {
-        let mut victim: Option<(u64, usize)> = None;
-        for (index, voice) in self.voices.iter().enumerate() {
-            if !voice.active
-                || voice.freq_hz != freq_hz
-                || voice.end_sample != u64::MAX
-                || voice.env.stage() == AdsrStage::Release
-            {
-                continue;
-            }
-            let key = (voice.start_sample, index);
-            if victim.is_none_or(|current| key < current) {
-                victim = Some(key);
-            }
-        }
-        if victim.is_none() {
-            for (index, voice) in self.voices.iter().enumerate() {
-                if !voice.active || voice.freq_hz != freq_hz || voice.end_sample != u64::MAX {
-                    continue;
-                }
-                let key = (voice.start_sample, index);
-                if victim.is_none_or(|current| key < current) {
-                    victim = Some(key);
-                }
-            }
-        }
-        if let Some((_, index)) = victim {
-            self.voices[index].env.gate_off();
-            self.voices[index].filter_env.gate_off();
-            return 1;
-        }
+        let mut non_release_victim: Option<(u64, usize)> = None;
+        let mut any_victim: Option<(u64, usize)> = None;
         let mut pending: Option<(u64, usize)> = None;
         for (index, voice) in self.voices.iter().enumerate() {
             if !voice.active {
                 continue;
             }
-            let Some(note) = voice.pending.as_ref() else {
-                continue;
-            };
-            if note.end_sample != u64::MAX || voice.pending_freq_hz != freq_hz {
-                continue;
+            if voice.freq_hz == freq_hz && voice.end_sample == u64::MAX {
+                let key = (voice.start_sample, index);
+                if voice.env.stage() != AdsrStage::Release
+                    && non_release_victim.is_none_or(|current| key < current)
+                {
+                    non_release_victim = Some(key);
+                }
+                if any_victim.is_none_or(|current| key < current) {
+                    any_victim = Some(key);
+                }
             }
-            let key = (note.start_sample, index);
-            if pending.is_none_or(|current| key < current) {
-                pending = Some(key);
+            if let Some(note) = voice.pending.as_ref()
+                && note.end_sample == u64::MAX
+                && voice.pending_freq_hz == freq_hz
+            {
+                let key = (note.start_sample, index);
+                if pending.is_none_or(|current| key < current) {
+                    pending = Some(key);
+                }
             }
+        }
+        if let Some((_, index)) = non_release_victim.or(any_victim) {
+            self.voices[index].env.gate_off();
+            self.voices[index].filter_env.gate_off();
+            return 1;
         }
         if let Some((_, index)) = pending {
             self.voices[index].pending_released = true;
@@ -1177,17 +1153,18 @@ impl<const VOICES: usize> PolySynth<VOICES> {
     pub fn release_all(&mut self, freq_hz: f32) -> u32 {
         let mut released = 0u32;
         for voice in &mut self.voices {
-            if voice.active && voice.freq_hz == freq_hz && voice.env.stage() != AdsrStage::Release {
+            if !voice.active {
+                continue;
+            }
+            if voice.freq_hz == freq_hz && voice.env.stage() != AdsrStage::Release {
                 voice.env.gate_off();
                 voice.filter_env.gate_off();
                 released = released.saturating_add(1);
             }
-        }
-        for voice in &mut self.voices {
-            if !voice.active || voice.pending_released {
-                continue;
-            }
-            if voice.pending.is_some() && voice.pending_freq_hz == freq_hz {
+            if !voice.pending_released
+                && voice.pending.is_some()
+                && voice.pending_freq_hz == freq_hz
+            {
                 voice.pending_released = true;
                 released = released.saturating_add(1);
             }
@@ -1254,18 +1231,18 @@ impl<const VOICES: usize> PolySynth<VOICES> {
             return;
         }
 
-        let mut best = 0usize;
-        for (index, voice) in self.voices.iter().enumerate() {
+        let mut best_key = (
+            steal_priority(&self.voices[0]),
+            self.voices[0].start_sample,
+            0usize,
+        );
+        for (index, voice) in self.voices.iter().enumerate().skip(1) {
             let candidate = (steal_priority(voice), voice.start_sample, index);
-            let current = (
-                steal_priority(&self.voices[best]),
-                self.voices[best].start_sample,
-                best,
-            );
-            if candidate < current {
-                best = index;
+            if candidate < best_key {
+                best_key = candidate;
             }
         }
+        let best = best_key.2;
         self.voice_steals = self.voice_steals.saturating_add(1);
         self.notes_triggered = self.notes_triggered.saturating_add(1);
 
@@ -1303,7 +1280,16 @@ impl<const VOICES: usize> PolySynth<VOICES> {
         pitch: Option<&dyn Fn(u16, u64) -> f32>,
     ) {
         out.fill(0.0);
-        if !self.voices.iter().any(|voice| voice.active) {
+        let block_end = position.saturating_add(out.len() as u64);
+        let mut active_slots = [0usize; VOICES];
+        let mut active_count = 0usize;
+        for (idx, voice) in self.voices.iter().enumerate() {
+            if voice.active && voice.start_sample < block_end {
+                active_slots[active_count] = idx;
+                active_count += 1;
+            }
+        }
+        if active_count == 0 {
             return;
         }
         let filter_bypass = self.params.filter_bypass;
@@ -1323,18 +1309,6 @@ impl<const VOICES: usize> PolySynth<VOICES> {
             .params
             .filter_env_depth
             .min(MAX_FILTER_ENV_DEPTH_OCTAVES);
-        let block_end = position.saturating_add(out.len() as u64);
-        let mut active_slots = [0usize; VOICES];
-        let mut active_count = 0usize;
-        for (idx, voice) in self.voices.iter().enumerate() {
-            if voice.active && voice.start_sample < block_end {
-                active_slots[active_count] = idx;
-                active_count += 1;
-            }
-        }
-        if active_count == 0 {
-            return;
-        }
         if self.mpe_active {
             for &idx in &active_slots[..active_count] {
                 let voice = &mut self.voices[idx];

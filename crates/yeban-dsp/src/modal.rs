@@ -429,15 +429,19 @@ impl ModalResonator {
             if self.idle_silent {
                 out[..len].fill(0.0);
                 // Keep excitation_gain smoother converging consistently.
+                if self.excitation_gain != self.excitation_target {
+                    for _ in 0..len {
+                        self.excitation_gain +=
+                            (self.excitation_target - self.excitation_gain) * (1.0 / 64.0);
+                    }
+                }
+                return;
+            }
+            if self.excitation_gain != self.excitation_target {
                 for _ in 0..len {
                     self.excitation_gain +=
                         (self.excitation_target - self.excitation_gain) * (1.0 / 64.0);
                 }
-                return;
-            }
-            for _ in 0..len {
-                self.excitation_gain +=
-                    (self.excitation_target - self.excitation_gain) * (1.0 / 64.0);
             }
             let a1s = &self.a1[..n];
             let a2s = &self.a2[..n];
