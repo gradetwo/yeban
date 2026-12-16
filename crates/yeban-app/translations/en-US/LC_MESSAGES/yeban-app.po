@@ -6835,3 +6835,6 @@ msgstr "{}: record-armed, but this track is frozen and recording landing will be
 
 msgid "；另有 {} 遍次与已有 take 内容相同，已去重未重复加入（不计失败）：{}"
 msgstr "; {} further pass(es) matched existing take content and were deduplicated, not added again (not counted as failures): {}"
+
+msgid "列表滚动条"
+msgstr "List scroll bar"

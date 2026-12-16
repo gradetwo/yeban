@@ -6834,3 +6834,6 @@ msgstr "{}: listo para grabar, pero esta pista está congelada y el depósito de
 
 msgid "；另有 {} 遍次与已有 take 内容相同，已去重未重复加入（不计失败）：{}"
 msgstr "; {} pasada(s) más coincidían con tomas existentes y se deduplicaron, sin añadirse de nuevo (no cuentan como fallos): {}"
+
+msgid "列表滚动条"
+msgstr "Barra de desplazamiento de la lista"

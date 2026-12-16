@@ -6834,3 +6834,6 @@ msgstr "{} : prêt à enregistrer, mais cette piste est gelée et le dépôt de 
 
 msgid "；另有 {} 遍次与已有 take 内容相同，已去重未重复加入（不计失败）：{}"
 msgstr " ; {} passe(s) supplémentaire(s) correspondaient à des prises existantes et ont été dédupliquées, sans être rajoutées (non comptées comme échecs) : {}"
+
+msgid "列表滚动条"
+msgstr "Barre de défilement de la liste"
