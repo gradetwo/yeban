@@ -6333,9 +6333,9 @@ pub const SIDEBAR_EMPTY_INSTRUMENTS_REASON: &str = INSTRUMENT_INSTALL_NO_BUILTIN
 /// 采样分类**空**时的理由：条目来自工程素材池的投影，空工程就是这一档。
 pub const SIDEBAR_EMPTY_ASSETS_REASON: &str = "工程素材池为空；导入音频或采样之后这里才会有条目";
 
-/// 预置分类**空**时的理由 —— ⚠ 这条说的是**模型缺口**，不是渲染问题：
+/// 预置分类**空**时的理由 —— 真相是**统一浏览器未投影原生预设库**（模型层已有原生预设载体；插件内置预设浏览本版亦未实现），不是渲染问题：
 pub const SIDEBAR_EMPTY_PRESETS_REASON: &str =
-    "模型层尚无预置载体（无 preset 实体、无对应 Op 变体），此分类暂无条目";
+    "统一浏览器未投影原生预设库（插件内置预设浏览本版未实现），此分类暂无条目";
 
 /// 一个分类的侧栏内容：`items` = 条目显示名（可空），`empty_reason` = 空时**必须**
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -6417,7 +6417,7 @@ pub const BROWSER_EMPTY_EFFECTS_REASON: &str =
 
 /// `all` 标签在三个来源都为空时的理由。
 pub const BROWSER_EMPTY_ALL_REASON: &str =
-    "左栏浏览器没有真实条目：库内乐器为空、工程素材池为空，模型层也尚无预置载体";
+    "左栏浏览器没有真实条目：库内乐器为空、工程素材池为空，且统一浏览器未投影原生预设库";
 
 /// T-FIX-2016616：过滤只算**下标**（唯一匹配口径，`filter_sidebar_content`
 /// 与统一浏览器共用），行对象只为命中项构造——旧实现先全量建行再按
