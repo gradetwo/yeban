@@ -846,7 +846,7 @@ fn render_project_memory(
         None,
     )?;
     let decoded = decode_bytes(&artifact.bytes, &DecodeOptions::default())
-        .map_err(|err| Fault::io_msg(format!("解码内存渲染 WAV 失败: {err}")))?;
+        .map_err(|err| Fault::io_msg(format!("failed to decode in-memory render WAV: {err}")))?;
     let sr = decoded.sample_rate().max(1);
     let ch_u16 = decoded.channels();
     let ch = ch_u16.max(1) as usize;
@@ -920,8 +920,12 @@ pub fn match_reference_directory_v2(
         )));
     }
     let mut ref_files: Vec<(String, String, PathBuf)> = Vec::new();
-    let entries = std::fs::read_dir(ref_dir)
-        .map_err(|err| Fault::io_msg(format!("无法读取参考目录 {}: {err}", ref_dir.display())))?;
+    let entries = std::fs::read_dir(ref_dir).map_err(|err| {
+        Fault::io_msg(format!(
+            "failed to read reference directory {}: {err}",
+            ref_dir.display()
+        ))
+    })?;
     for entry in entries.flatten() {
         let p = entry.path();
         if p.is_file()

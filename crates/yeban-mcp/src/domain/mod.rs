@@ -6235,9 +6235,9 @@ fn plan_export_diagnostics(domain: &Domain, call: &ToolCall) -> Result<Plan, Fau
         let track_filter: Option<Vec<String>> = match call.arguments.get("trackFilter") {
             None | Some(Value::Null) => None,
             Some(v) => {
-                let arr = v
-                    .as_array()
-                    .ok_or_else(|| Fault::invalid_param_msg("`trackFilter` 必须是字符串数组"))?;
+                let arr = v.as_array().ok_or_else(|| {
+                    Fault::invalid_param_msg("`trackFilter` must be an array of strings")
+                })?;
                 let mut list = Vec::with_capacity(arr.len());
                 for item in arr {
                     let s = item.as_str().ok_or_else(|| {
