@@ -8857,6 +8857,25 @@ pub(super) fn cycle_span_from_transport(
     }
 }
 
+/// 工程里的打点区间写坏时的告警原文。
+pub(super) const PUNCH_SPAN_REJECTED_NOTICE: &str = "工程里的打点区间无效（须 IN、OUT 两端齐全且 OUT 晚于 IN）⇒ 本次未恢复，请重设或清除 Punch 打点";
+
+/// 从文档读出的打点投影到界面的值：`Ok((in, out))` = 可投影（含只设 IN 的合法半态）；
+/// `Err` = 写坏（只设 OUT 或 IN 不早于 OUT）。
+pub(super) fn punch_view_from_transport(
+    transport: &yeban_model::TransportConfig,
+) -> Result<(Option<u64>, Option<u64>), &'static str> {
+    match (transport.punch_in_tick, transport.punch_out_tick) {
+        (None, None) => Ok((None, None)),
+        // 只设 IN 是界面允许的中间态：起点门控仍生效，落盘不裁剪/不替换。
+        (Some(in_tick), None) => Ok((Some(in_tick), None)),
+        (Some(in_tick), Some(out_tick)) if out_tick > in_tick => {
+            Ok((Some(in_tick), Some(out_tick)))
+        }
+        _ => Err(PUNCH_SPAN_REJECTED_NOTICE),
+    }
+}
+
 /// 清成「未设区间」的界面态（读数显示 `—`）。
 fn clear_cycle_view(ui: &MainWindow) {
     ui.set_cycle_start_ticks(0);
@@ -8881,6 +8900,8 @@ fn show_cycle_span(ui: &MainWindow, start: u64, end: u64, switch: CycleSwitch) {
 thread_local! {
     /// 同一条坏区间只告警一次（刷新会反复走这条同步）。
     static LAST_BAD_CYCLE: std::cell::Cell<Option<(u64, u64)>> = const { std::cell::Cell::new(None) };
+    /// 同一条坏打点只告警一次（刷新会反复走这条同步）。
+    static LAST_BAD_PUNCH: std::cell::Cell<Option<(u64, u64)>> = const { std::cell::Cell::new(None) };
 }
 
 /// 走带区间（punch 打点 + 循环区间）**唯一的**文档→界面同步落点。
@@ -8892,8 +8913,31 @@ pub fn sync_transport_range_views(
     transport: yeban_model::TransportConfig,
     switch: CycleSwitch,
 ) {
-    ui.set_punch_in_ticks(transport.punch_in_tick.map_or(-1, tick_to_i32_saturating));
-    ui.set_punch_out_ticks(transport.punch_out_tick.map_or(-1, tick_to_i32_saturating));
+    match punch_view_from_transport(&transport) {
+        Ok((in_tick, out_tick)) => {
+            ui.set_punch_in_ticks(in_tick.map_or(-1, tick_to_i32_saturating));
+            ui.set_punch_out_ticks(out_tick.map_or(-1, tick_to_i32_saturating));
+        }
+        Err(notice) => {
+            ui.set_punch_in_ticks(-1);
+            ui.set_punch_out_ticks(-1);
+            let key = (
+                transport.punch_in_tick.unwrap_or(u64::MAX),
+                transport.punch_out_tick.unwrap_or(u64::MAX),
+            );
+            let first_sighting = LAST_BAD_PUNCH.with(|cell| {
+                if cell.get() == Some(key) {
+                    false
+                } else {
+                    cell.set(Some(key));
+                    true
+                }
+            });
+            if first_sighting {
+                report_notice(ui, notice, true);
+            }
+        }
+    }
     match cycle_span_from_transport(&transport) {
         Ok(Some((start, end))) => show_cycle_span(ui, start, end, switch),
         Ok(None) => clear_cycle_view(ui),

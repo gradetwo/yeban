@@ -4427,7 +4427,7 @@ export component MainWindow inherits Window {
                                 wrap: word-wrap;
                             }
                             for draft[idx] in root.recovery-paths : Rectangle {
-                                min-height: 38px;
+                                height: 38px;
                                 background: Tokens.gold-deep;
                                 border-radius: Tokens.radius-sm;
                                 accessible-role: button;
@@ -4452,11 +4452,15 @@ export component MainWindow inherits Window {
                                     clicked => { root.recovery-accept(idx); }
                                 }
                                 Text {
+                                    x: 12px;
+                                    width: parent.width - 24px;
+                                    height: parent.height;
                                     text: @tr("恢复草稿") + " " + draft;
                                     color: Tokens.ink-0;
                                     font-size: Tokens.font-size-sm;
-                                    horizontal-alignment: center;
+                                    horizontal-alignment: left;
                                     vertical-alignment: center;
+                                    overflow: elide;
                                 }
                             }
                         }

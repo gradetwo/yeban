@@ -44,6 +44,21 @@ fn main() -> ExitCode {
     // `args_os`：非 Unicode 参数（Windows 未配对代理项、Unix 非法字节）不得 panic；
     // 路径参数按原字节保留，其余非 Unicode 交给解析器响亮报错（T-FIX-2019358 O3）。
     let raw_args: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
+    // 短命 MIDI 枚举子进程：必须在 attach console / CLI 解析 / Slint 初始化之前
+    // 返回；只由 yeban-midi-io 的隔离枚举器带内部环境变量与隐藏开关启动。
+    #[cfg(all(windows, feature = "midi-input"))]
+    if raw_args.len() == 1
+        && raw_args[0] == std::ffi::OsStr::new(yeban_midi_io::input::ENUM_CHILD_SWITCH)
+        && std::env::var_os(yeban_midi_io::input::ENUM_CHILD_ENV).is_some()
+    {
+        return match yeban_midi_io::input::run_enum_child() {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => {
+                eprintln!("yeban-app: MIDI 输入端口枚举子进程失败：{error}");
+                ExitCode::from(1)
+            }
+        };
+    }
     // 有参数才可能是 CLI 子命令；GUI 双击（无参数）不碰控制台。
     #[cfg(windows)]
     if !raw_args.is_empty() {

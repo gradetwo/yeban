@@ -61,6 +61,19 @@ const STALL_LIMIT: Duration = Duration::from_millis(400);
 const BUFFER_DURATION: i64 = 200_000;
 /// 暂停/未启流时等命令的时间片（决定 `play`/`pause` 的响应上限）。
 const IDLE_TICK: Duration = Duration::from_millis(2);
+/// 设备切换/启停时输出流首尾线性淡入淡出的时长（T-FIX-2020106）。
+/// 10 ms 足够把硬切阶跃压到不可闻，同时远短于共享模式缓冲周期。
+const STREAM_FADE_MS: u32 = 10;
+/// 停流淡出等待上限：设备正常时 10 ms 淡出 + ≤20 ms 缓冲排空即可完成，
+/// 这里只兜底设备失效/事件丢失，避免后台线程无限期卡住。
+const FADE_OUT_BUDGET: Duration = Duration::from_millis(120);
+/// 淡出完成后等待已写缓冲排空的上限（含端点内部尚未播出的尾音）。
+const FADE_DRAIN_BUDGET: Duration = Duration::from_millis(200);
+/// 淡出尾音写入后、真正 IAudioClient::Stop 前必须保留的最短播放时间。
+/// 共享模式端点/驱动内部可能继续缓存数十毫秒；实测 VB-Audio CABLE 在写入后
+/// 约 40–60 ms 才把最后 10 ms 淡出真正播到端点，Stop 过早会把尾音直接丢弃
+/// 并重新形成硬切。这里留 120 ms 余量，且期间输出已被淡出为 0，不会产生额外声响。
+const FADE_DRAIN_HOLD: Duration = Duration::from_millis(120);
 
 /// 一条 WASAPI 报错（HRESULT + 可读消息）。
 ///
@@ -510,6 +523,97 @@ fn backend(error: WasapiError) -> DeviceError {
     DeviceError::Backend(error.to_cpal())
 }
 
+/// 设备采样率下的淡入/淡出帧数（至少 1 帧，避免 0 帧阶跃）。
+fn stream_fade_frames(sample_rate: u32) -> u32 {
+    let frames = u64::from(sample_rate) * u64::from(STREAM_FADE_MS) / 1_000;
+    u32::try_from(frames.max(1)).unwrap_or(u32::MAX)
+}
+
+/// 输出流首尾的线性增益斜坡（T-FIX-2020106）。
+///
+/// 同一条流只在这里处理两种边界：启流时从 0 线性升到 1（淡入），
+/// 停流前从当前增益线性降到 0（淡出）。逐帧推进，跨缓冲保持位置；
+/// 增益恒为 1 时走零开销直通路径。
+#[derive(Clone, Copy, Debug)]
+struct StreamFade {
+    gain: f32,
+    target: f32,
+    step: f32,
+    remaining: u32,
+}
+
+impl StreamFade {
+    /// 初始静音状态：启流前不发出任何样本。
+    const fn silent() -> Self {
+        Self {
+            gain: 0.0,
+            target: 0.0,
+            step: 0.0,
+            remaining: 0,
+        }
+    }
+
+    /// 启流（或重建新区段）时从 0 淡入到 1。
+    fn begin_fade_in(&mut self, sample_rate: u32) {
+        let frames = stream_fade_frames(sample_rate);
+        self.gain = 0.0;
+        self.target = 1.0;
+        self.remaining = frames;
+        self.step = 1.0 / frames as f32;
+    }
+
+    /// 停流前从当前增益淡出到 0；本来已在 0 则无需再淡出。
+    fn begin_fade_out(&mut self, sample_rate: u32) {
+        if self.gain <= 0.0 {
+            *self = Self::silent();
+            return;
+        }
+        let frames = stream_fade_frames(sample_rate);
+        self.target = 0.0;
+        self.remaining = frames;
+        self.step = self.gain / frames as f32;
+    }
+
+    /// 淡出是否已经完成（斜坡走完且增益归零）。
+    fn is_silent(&self) -> bool {
+        self.remaining == 0 && self.gain == 0.0
+    }
+
+    /// 对一块交错样本应用当前增益斜坡；每帧所有声道用同一个增益。
+    fn apply(&mut self, data: &mut [f32], channels: u16) {
+        let channels = usize::from(channels.max(1));
+        debug_assert_eq!(data.len() % channels, 0);
+        if self.remaining == 0 {
+            if self.gain == 1.0 {
+                return;
+            }
+            if self.gain == 0.0 {
+                data.fill(0.0);
+                return;
+            }
+        }
+        let frames = data.len() / channels;
+        let mut index = 0;
+        for _ in 0..frames {
+            let gain = self.gain;
+            for channel in 0..channels {
+                data[index + channel] *= gain;
+            }
+            index += channels;
+            if self.remaining > 0 {
+                self.remaining -= 1;
+                if self.remaining == 0 {
+                    self.gain = self.target;
+                } else if self.target > self.gain {
+                    self.gain = (self.gain + self.step).min(self.target);
+                } else {
+                    self.gain = (self.gain - self.step).max(self.target);
+                }
+            }
+        }
+    }
+}
+
 /// 一条**活着的**流：`IAudioClient` + 渲染客户端 + 设备格式与暂存。
 struct Active {
     client: IAudioClient,
@@ -616,6 +720,7 @@ impl Active {
         &mut self,
         fill: &mut dyn FnMut(&mut [f32], u16, u64),
         gap: &mut GapClock,
+        fade: &mut StreamFade,
     ) -> Result<u32, WasapiError> {
         // SAFETY: 只读 client 状态。
         let padding = unsafe { self.client.GetCurrentPadding() }.map_err(|error| {
@@ -634,6 +739,7 @@ impl Active {
             self.channels,
             gap.take(u64::from(self.period_frames)),
         );
+        fade.apply(slice, self.channels);
         // SAFETY: 申请 `frames` 帧的写指针，写完立刻 `ReleaseBuffer(frames)`；
         // 指针只在本次调用内使用。
         let dst = unsafe { self.render.GetBuffer(frames) }
@@ -904,6 +1010,7 @@ fn run(
         active: None,
         started: false,
         stopping: false,
+        fade: StreamFade::silent(),
         errors,
     };
     match thread.open_with_retry(Some(Instant::now() + OPEN_BUDGET), &commands) {
@@ -930,6 +1037,8 @@ struct StreamThread {
     started: bool,
     /// 收到 `Shutdown`（或命令通道断了）⇒ 主循环必须退出。
     stopping: bool,
+    /// 本流首尾的淡入淡出包络（跨缓冲保持状态）。
+    fade: StreamFade,
     errors: Arc<BackendErrorLog>,
 }
 
@@ -992,7 +1101,7 @@ impl StreamThread {
             let Some(active) = self.active.as_mut() else {
                 continue;
             };
-            match active.pump(fill.as_mut(), &mut gap) {
+            match active.pump(fill.as_mut(), &mut gap, &mut self.fade) {
                 Ok(0) => {}
                 Ok(_) => last_fill = Instant::now(),
                 Err(error) => {
@@ -1010,7 +1119,7 @@ impl StreamThread {
                 }
             }
         }
-        self.shutdown();
+        self.shutdown(fill, &mut gap);
     }
 
     /// 把排着的命令执行掉；`Stop` = 收到 `Shutdown` 或通道断开。
@@ -1032,12 +1141,16 @@ impl StreamThread {
     fn handle_command(&mut self, command: Command) -> Control {
         match command {
             Command::Play(ack) => {
+                let was_started = self.started;
                 self.started = true;
                 self.errors.begin_run();
                 let result = match self.active.as_ref() {
                     Some(active) => active.start().map_err(backend),
                     None => Ok(()),
                 };
+                if result.is_ok() && !was_started {
+                    self.fade.begin_fade_in(self.target.sample_rate);
+                }
                 let _ = ack.send(result);
                 Control::Continue
             }
@@ -1089,6 +1202,7 @@ impl StreamThread {
                 Ok(active) => {
                     if self.started {
                         active.start()?;
+                        self.fade.begin_fade_in(self.target.sample_rate);
                     }
                     self.active = Some(active);
                     self.errors.clear_endpoint_loss();
@@ -1130,8 +1244,89 @@ impl StreamThread {
         }
     }
 
-    /// 收尾：停流并释放设备对象（COM 对象在**本线程**析构）。
-    fn shutdown(&mut self) {
+    /// 收尾：停流前先平滑淡出并等缓冲排空，再释放设备对象（COM 对象在**本线程**析构）。
+    fn shutdown(&mut self, fill: &mut Fill, gap: &mut GapClock) {
+        if self.started && self.active.is_some() {
+            self.fade.begin_fade_out(self.target.sample_rate);
+            let deadline = Instant::now() + FADE_OUT_BUDGET;
+            let mut failed = false;
+            while !self.fade.is_silent() && Instant::now() < deadline {
+                // SAFETY: `event` 由本线程创建、尚未关闭。
+                let wait = unsafe { WaitForSingleObject(self.event, 5) };
+                if wait == WAIT_TIMEOUT {
+                    continue;
+                }
+                if wait != WAIT_OBJECT_0 {
+                    eprintln!(
+                        "[yeban-engine] WASAPI 停流淡出等待音频事件失败（剩余 {} 帧未淡出），直接停流",
+                        self.fade.remaining
+                    );
+                    failed = true;
+                    break;
+                }
+                let Some(active) = self.active.as_mut() else {
+                    break;
+                };
+                if let Err(error) = active.pump(fill.as_mut(), gap, &mut self.fade) {
+                    self.errors.record(&error.to_cpal());
+                    eprintln!(
+                        "[yeban-engine] WASAPI 停流淡出期间填充失败：{error}（剩余 {} 帧未淡出），直接停流",
+                        self.fade.remaining
+                    );
+                    failed = true;
+                    break;
+                }
+            }
+            if !failed && !self.fade.is_silent() {
+                eprintln!(
+                    "[yeban-engine] WASAPI 停流淡出超时（剩余 {} 帧未淡出），直接停流",
+                    self.fade.remaining
+                );
+            }
+            // 只有完整淡出到 0 才等待已写缓冲排空，确保最后写出的淡出尾音确实播到端点，
+            // 而不是被 IAudioClient::Stop 立刻丢弃。设备失效时最多等 FADE_DRAIN_BUDGET。
+            if !failed && self.fade.is_silent() {
+                // 淡出最后一帧写入缓冲的时刻；端点/驱动内部可能还有一段缓冲，Stop 会丢弃
+                // 尚未播出的帧。实测 VB-Audio CABLE 共享模式在写入后约 40–60ms 才播完尾音，
+                // 故至少保留 FADE_DRAIN_HOLD 再停流。
+                let fade_written = Instant::now();
+                let drain_deadline = fade_written + FADE_DRAIN_BUDGET;
+                let mut padding_zero = false;
+                while let Some(active) = self.active.as_ref() {
+                    // SAFETY: `active.client` 是本线程持有的活 IAudioClient；只读查询缓冲余量。
+                    let padding = match unsafe { active.client.GetCurrentPadding() } {
+                        Ok(padding) => padding,
+                        Err(error) => {
+                            let error = WasapiError::from_windows(
+                                "IAudioClient::GetCurrentPadding",
+                                &error,
+                            );
+                            eprintln!(
+                                "[yeban-engine] WASAPI 淡出后读取缓冲余量失败：{error}，直接停流"
+                            );
+                            break;
+                        }
+                    };
+                    if padding == 0 {
+                        padding_zero = true;
+                        break;
+                    }
+                    if Instant::now() >= drain_deadline {
+                        eprintln!(
+                            "[yeban-engine] WASAPI 淡出后缓冲排空超时（padding={padding} 帧），直接停流"
+                        );
+                        break;
+                    }
+                    std::thread::sleep(Duration::from_millis(1));
+                }
+                if padding_zero {
+                    let hold = FADE_DRAIN_HOLD.saturating_sub(fade_written.elapsed());
+                    if !hold.is_zero() {
+                        std::thread::sleep(hold);
+                    }
+                }
+            }
+        }
         if let Some(active) = self.active.as_ref() {
             active.stop().ok();
         }
@@ -1143,4 +1338,148 @@ impl StreamThread {
 enum Control {
     Continue,
     Stop,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{STREAM_FADE_MS, StreamFade, stream_fade_frames};
+
+    fn channel_max_step(samples: &[f32], channels: usize) -> f32 {
+        samples
+            .chunks_exact(channels)
+            .map(|frame| frame[0])
+            .collect::<Vec<_>>()
+            .windows(2)
+            .map(|pair| (pair[1] - pair[0]).abs())
+            .fold(0.0_f32, f32::max)
+    }
+
+    #[test]
+    fn fade_frames_scale_with_sample_rate() {
+        assert_eq!(STREAM_FADE_MS, 10);
+        assert_eq!(stream_fade_frames(44_100), 441);
+        assert_eq!(stream_fade_frames(48_000), 480);
+        assert_eq!(stream_fade_frames(96_000), 960);
+        assert_eq!(stream_fade_frames(0), 1);
+    }
+
+    #[test]
+    fn fade_in_starts_at_silence_and_ramps_without_step() {
+        let frames = stream_fade_frames(48_000) as usize;
+        let mut fade = StreamFade::silent();
+        fade.begin_fade_in(48_000);
+        let mut buffer = vec![0.5_f32; frames * 2];
+        fade.apply(&mut buffer, 2);
+        assert_eq!(buffer[0], 0.0, "first frame must start from silence");
+        assert_eq!(buffer[1], 0.0);
+        let max_step = channel_max_step(&buffer, 2);
+        let expected_step = 0.5 / frames as f32;
+        assert!(
+            max_step <= expected_step + 1e-6,
+            "fade-in step {max_step} exceeds {expected_step}"
+        );
+        assert!(!fade.is_silent());
+        assert_eq!(fade.remaining, 0);
+        assert_eq!(fade.gain, 1.0);
+        let mut steady = vec![0.5_f32; 8];
+        fade.apply(&mut steady, 2);
+        assert!(steady.iter().all(|sample| *sample == 0.5));
+    }
+
+    #[test]
+    fn fade_out_reaches_silence_without_step() {
+        let frames = stream_fade_frames(48_000) as usize;
+        let mut fade = StreamFade::silent();
+        fade.begin_fade_in(48_000);
+        let mut warm = vec![0.5_f32; frames * 2];
+        fade.apply(&mut warm, 2);
+        fade.begin_fade_out(48_000);
+        let mut tail = vec![0.5_f32; frames * 2];
+        fade.apply(&mut tail, 2);
+        assert!(
+            (tail[0] - 0.5).abs() < 1e-6,
+            "fade-out starts from current level"
+        );
+        let max_step = channel_max_step(&tail, 2);
+        let expected_step = 0.5 / frames as f32;
+        assert!(
+            max_step <= expected_step + 1e-6,
+            "fade-out step {max_step} exceeds {expected_step}"
+        );
+        let last = tail[(frames - 1) * 2];
+        assert!(last.abs() <= expected_step + 1e-6);
+        assert!(fade.is_silent());
+        let mut after = vec![0.5_f32; 8];
+        fade.apply(&mut after, 2);
+        assert!(after.iter().all(|sample| *sample == 0.0));
+    }
+
+    #[test]
+    fn fade_ramp_spans_multiple_buffers_continuously() {
+        let frames = stream_fade_frames(48_000) as usize;
+        let mut fade = StreamFade::silent();
+        fade.begin_fade_in(48_000);
+        let mut all = Vec::new();
+        let chunk_frames = 100usize;
+        let mut left = frames;
+        while left > 0 {
+            let count = left.min(chunk_frames);
+            let mut chunk = vec![1.0_f32; count * 2];
+            fade.apply(&mut chunk, 2);
+            all.extend(chunk);
+            left -= count;
+        }
+        assert_eq!(all.len(), frames * 2);
+        assert_eq!(all[0], 0.0);
+        let max_step = channel_max_step(&all, 2);
+        assert!(
+            max_step <= 1.0 / frames as f32 + 1e-5,
+            "chunked fade-in step {max_step} exceeds {}",
+            1.0 / frames as f32
+        );
+        assert!((all[(frames - 1) * 2] - (frames - 1) as f32 / frames as f32).abs() < 1e-4);
+    }
+
+    #[test]
+    fn device_switch_boundary_criterion_rejects_hard_cut() {
+        let frames = stream_fade_frames(48_000) as usize;
+        let amplitude = 0.5_f32;
+        let hard_cut_jump = amplitude;
+        assert!(
+            hard_cut_jump > 0.1,
+            "pre-fix hard cut must exceed the acceptance jump bound"
+        );
+
+        let mut old_fade = StreamFade::silent();
+        old_fade.begin_fade_in(48_000);
+        let mut old_warm = vec![amplitude; frames * 2];
+        old_fade.apply(&mut old_warm, 2);
+        old_fade.begin_fade_out(48_000);
+        let mut old_tail = vec![amplitude; frames * 2];
+        old_fade.apply(&mut old_tail, 2);
+
+        let mut new_fade = StreamFade::silent();
+        new_fade.begin_fade_in(48_000);
+        let mut new_head = vec![amplitude; frames * 2];
+        new_fade.apply(&mut new_head, 2);
+
+        let boundary_jump = old_tail[old_tail.len() - 2].abs();
+        let max_inside = channel_max_step(&old_tail, 2).max(channel_max_step(&new_head, 2));
+        let bound = amplitude / frames as f32 + 1e-5;
+        assert!(
+            boundary_jump <= bound && max_inside <= bound,
+            "faded handoff max step {max_inside} / boundary {boundary_jump} exceeds {bound}"
+        );
+        assert!(max_inside * 20.0 < hard_cut_jump);
+    }
+
+    #[test]
+    fn fade_out_from_silence_is_clean_noop() {
+        let mut fade = StreamFade::silent();
+        fade.begin_fade_out(48_000);
+        assert!(fade.is_silent());
+        let mut buffer = vec![0.25_f32; 16];
+        fade.apply(&mut buffer, 2);
+        assert!(buffer.iter().all(|sample| *sample == 0.0));
+    }
 }

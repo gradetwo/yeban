@@ -1,13 +1,13 @@
 //! ⭐ T-FIX-1545（phase 2）：渲染期插件进程外隔离。
 
 use std::io::{BufRead, BufReader, Write as _};
+#[cfg(unix)]
 use std::path::PathBuf;
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use crate::error::HostError;
-use crate::probe::{PROBE_BIN_ENV, PROBE_BIN_NAME};
 use crate::types::{MidiEvent, MidiEventKind, ParamInfo, PluginInstance, PluginKind, PluginState};
 
 /// 单条命令的默认看门狗超时（离线渲染跨度大，给足但仍有限）。
@@ -22,40 +22,6 @@ fn timeout() -> Duration {
         .filter(|ms| *ms > 0)
         .map(Duration::from_millis)
         .unwrap_or(DEFAULT_ISOLATION_TIMEOUT)
-}
-
-/// 探针二进制路径（与扫描期同一环境变量；未设置时取当前 exe 同目录）。
-fn probe_path() -> Result<PathBuf, HostError> {
-    if let Ok(path) = std::env::var(PROBE_BIN_ENV) {
-        let p = PathBuf::from(path);
-        if p.is_file() {
-            return Ok(p);
-        }
-        return Err(HostError::IsolationUnavailable(format!(
-            "{PROBE_BIN_ENV} 指向的探针不存在: {}",
-            p.display()
-        )));
-    }
-    let exe = std::env::current_exe()
-        .map_err(|e| HostError::IsolationUnavailable(format!("取当前 exe 路径失败: {e}")))?;
-    let mut candidates = Vec::new();
-    if let Some(parent) = exe.parent() {
-        candidates.push(parent.join(PROBE_BIN_NAME));
-        if let Some(grand) = parent.parent() {
-            candidates.push(grand.join(PROBE_BIN_NAME));
-        }
-    }
-    for candidate in &candidates {
-        if candidate.is_file() {
-            return Ok(candidate.clone());
-        }
-    }
-    Err(HostError::IsolationUnavailable(format!(
-        "找不到进程外隔离探针 {}（请部署该二进制或设置 {PROBE_BIN_ENV}）",
-        candidates
-            .first()
-            .map_or_else(|| "?".to_owned(), |p| p.display().to_string())
-    )))
 }
 
 fn esc(s: &str) -> String {
@@ -85,6 +51,17 @@ fn unesc(s: &str) -> String {
         out.push(c);
     }
     out
+}
+
+/// 插件可能在加载体/处理时往子进程 stdout 打横幅或调试输出（如 Dexed 的 ASCII banner）。
+/// 协议响应只可能是 `OK`、`OK\t…`、`E\t…`、`N` 或 `LAT` 的纯数字；其余行必须忽略，
+/// 否则会把插件噪声误当成 LOAD/ACT 回复而响亮失败。
+fn is_probe_protocol_line(line: &str) -> bool {
+    line == "OK"
+        || line == "N"
+        || line.starts_with("OK\t")
+        || line.starts_with("E\t")
+        || (!line.is_empty() && line.bytes().all(|b| b.is_ascii_digit()))
 }
 
 /// 事件表的紧凑文本编码（协议无第三方依赖，不用 serde）：
@@ -588,7 +565,7 @@ pub const ISOLATION_UNSUPPORTED_MESSAGE: &str =
 pub fn isolation_preflight() -> Result<(), HostError> {
     #[cfg(any(unix, windows))]
     {
-        probe_path().map(|_| ())
+        crate::probe::isolation_probe_path().map(|_| ())
     }
     #[cfg(not(any(unix, windows)))]
     {
@@ -616,7 +593,7 @@ pub struct IsolatedInstance {
 impl IsolatedInstance {
     /// 在子进程加载并验证激活一个乐器 / 效果器实例。
     pub fn spawn(path: &str, class: Option<&str>, kind: PluginKind) -> Result<Self, HostError> {
-        let probe = probe_path()?;
+        let probe = crate::probe::isolation_probe_path()?;
         const MAX_FRAMES: usize = 4096;
         let shm = SharedAudio::create(MAX_FRAMES)?;
         let mut child = Command::new(probe)
@@ -641,11 +618,12 @@ impl IsolatedInstance {
         std::thread::spawn(move || {
             for line in BufReader::new(stdout).lines() {
                 match line {
-                    Ok(line) => {
+                    Ok(line) if is_probe_protocol_line(&line) => {
                         if tx.send(line).is_err() {
                             break;
                         }
                     }
+                    Ok(_) => {}
                     Err(_) => break,
                 }
             }
@@ -948,4 +926,30 @@ pub fn load_effect_isolated(
         class,
         PluginKind::Effect,
     )?))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_probe_protocol_line;
+
+    #[test]
+    fn probe_protocol_filter_drops_plugin_stdout_noise() {
+        for line in ["OK", "OK\t00ff", "E\t激活失败", "N", "0", "128"] {
+            assert!(
+                is_probe_protocol_line(line),
+                "protocol line rejected: {line:?}"
+            );
+        }
+        for line in [
+            "",
+            "     _                   _ ",
+            "VERSION 1.1.1",
+            "SUCCESS: Cartridge sysex found with matching checksum",
+        ] {
+            assert!(
+                !is_probe_protocol_line(line),
+                "noise line accepted: {line:?}"
+            );
+        }
+    }
 }

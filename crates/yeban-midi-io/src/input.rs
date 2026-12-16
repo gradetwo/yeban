@@ -407,9 +407,23 @@ impl core::fmt::Display for MidiInputError {
 
 impl std::error::Error for MidiInputError {}
 
-/// ⭐ **枚举输入端口**（⭐ 非实时路径 ⇒ 允许分配）。
+/// 隐藏子进程标记环境变量（仅 Windows 隔离枚举路径使用）。
+#[doc(hidden)]
 #[cfg(feature = "midi-input")]
-pub fn enumerate_input_ports() -> Result<Vec<MidiPortInfo>, MidiInputError> {
+pub const ENUM_CHILD_ENV: &str = "YEBAN_MIDI_INPUT_ENUM_CHILD";
+
+/// 隐藏子进程开关（仅 Windows 隔离枚举路径使用，不出现在 `--help`）。
+#[doc(hidden)]
+#[cfg(feature = "midi-input")]
+pub const ENUM_CHILD_SWITCH: &str = "--internal-midi-input-enum";
+
+/// 直接在当前进程内向 `midir`/WinMM 枚举输入端口（非实时路径，允许分配）。
+///
+/// Windows 的长寿命 GUI 进程里 WinMM 的 `midiInGetNumDevs`/`midiInGetDevCapsW`
+/// 会缓存设备表（热插拔后数秒仍返回旧设备），因此普通调用方必须用
+/// [`enumerate_input_ports`]；这里只供短命枚举子进程或非 Windows 平台使用。
+#[cfg(feature = "midi-input")]
+pub fn enumerate_input_ports_in_process() -> Result<Vec<MidiPortInfo>, MidiInputError> {
     let mut host = midir::MidiInput::new("yeban-midi-io")
         .map_err(|error| MidiInputError::HostUnavailable(error.to_string()))?;
     host.ignore(midir::Ignore::None);
@@ -424,6 +438,44 @@ pub fn enumerate_input_ports() -> Result<Vec<MidiPortInfo>, MidiInputError> {
                 .unwrap_or_else(|_| "<无法读取端口名>".to_owned()),
         })
         .collect())
+}
+
+/// ⭐ **枚举输入端口**（⭐ 非实时路径 ⇒ 允许分配）。
+///
+/// Windows 上通过复用当前可执行文件的隐藏子进程枚举，绕开长寿命进程内
+/// WinMM 的设备表缓存；子进程失败/超时返回 [`MidiInputError::HostUnavailable`]，
+/// 由调用方响亮报错（不静默回退陈旧列表）。非 Windows 平台行为不变。
+#[cfg(all(feature = "midi-input", windows))]
+pub fn enumerate_input_ports() -> Result<Vec<MidiPortInfo>, MidiInputError> {
+    windows_enum::enumerate_isolated()
+}
+
+/// ⭐ **枚举输入端口**（⭐ 非实时路径 ⇒ 允许分配）。
+#[cfg(all(feature = "midi-input", not(windows)))]
+pub fn enumerate_input_ports() -> Result<Vec<MidiPortInfo>, MidiInputError> {
+    enumerate_input_ports_in_process()
+}
+
+/// 隐藏子进程入口：按 NUL 分隔把当前进程内的 WinMM 枚举结果写到 stdout。
+///
+/// 不向 stderr/stdout 打印任何其他内容，错误走 `Err` 由父进程非零退出码感知。
+#[doc(hidden)]
+#[cfg(all(feature = "midi-input", windows))]
+pub fn run_enum_child() -> Result<(), MidiInputError> {
+    use std::io::Write as _;
+    let ports = enumerate_input_ports_in_process()?;
+    let mut stdout = std::io::stdout().lock();
+    for port in ports {
+        stdout
+            .write_all(port.name.as_bytes())
+            .and_then(|()| stdout.write_all(&[0]))
+            .map_err(|error| {
+                MidiInputError::HostUnavailable(format!("写出 MIDI 端口列表失败：{error}"))
+            })?;
+    }
+    stdout.flush().map_err(|error| {
+        MidiInputError::HostUnavailable(format!("刷新 MIDI 端口列表输出失败：{error}"))
+    })
 }
 
 /// ⭐ 一次**已连接**的输入会话（⭐ 持有 `midir` 的连接 ⇒ 掉线即关闭端口）。
@@ -714,6 +766,192 @@ impl MidiClockTracker {
     #[must_use]
     pub const fn bpm(&self) -> Option<f64> {
         self.smoothed_bpm
+    }
+}
+
+#[cfg(all(feature = "midi-input", windows))]
+mod windows_enum {
+    use std::ffi::OsStr;
+    use std::io::Read as _;
+    use std::os::windows::process::CommandExt as _;
+    use std::path::Path;
+    use std::process::{Child, Command, Stdio};
+    use std::time::{Duration, Instant};
+
+    use super::{ENUM_CHILD_ENV, ENUM_CHILD_SWITCH, MidiInputError, MidiPortInfo};
+
+    /// 子进程枚举的超时上限：冷启动一次短命进程通常 < 1s，留足余量；
+    /// 超时则 kill 并响亮报错，绝不返回旧列表冒充刷新成功。
+    const ENUM_CHILD_TIMEOUT: Duration = Duration::from_secs(5);
+    /// Windows `CREATE_NO_WINDOW`：子进程不闪控制台窗口。
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+    pub(super) fn enumerate_isolated() -> Result<Vec<MidiPortInfo>, MidiInputError> {
+        let exe = std::env::current_exe().map_err(|error| {
+            MidiInputError::HostUnavailable(format!(
+                "无法取得当前可执行文件路径以启动 MIDI 枚举子进程：{error}"
+            ))
+        })?;
+        let args = [OsStr::new(ENUM_CHILD_SWITCH)];
+        let names = run_enum_process(&exe, &args, ENUM_CHILD_TIMEOUT)?;
+        Ok(names
+            .into_iter()
+            .enumerate()
+            .map(|(index, name)| MidiPortInfo { index, name })
+            .collect())
+    }
+
+    /// 启动短命枚举子进程并收集 NUL 分隔端口名；失败、超时、输出畸形都返回
+    /// `HostUnavailable`（调用方会转成可见错误，不静默）。
+    fn run_enum_process(
+        program: &Path,
+        args: &[&OsStr],
+        timeout: Duration,
+    ) -> Result<Vec<String>, MidiInputError> {
+        let mut command = Command::new(program);
+        command
+            .args(args)
+            .env(ENUM_CHILD_ENV, "1")
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .creation_flags(CREATE_NO_WINDOW);
+        let mut child = command.spawn().map_err(|error| {
+            MidiInputError::HostUnavailable(format!(
+                "启动 MIDI 端口枚举子进程失败（{}）：{error}",
+                program.display()
+            ))
+        })?;
+        let started = Instant::now();
+        loop {
+            match child.try_wait() {
+                Ok(Some(_status)) => break,
+                Ok(None) if started.elapsed() >= timeout => {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return Err(MidiInputError::HostUnavailable(format!(
+                        "MIDI 端口枚举子进程超时（{} ms），请重试刷新设备",
+                        timeout.as_millis()
+                    )));
+                }
+                Ok(None) => std::thread::sleep(Duration::from_millis(5)),
+                Err(error) => {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return Err(MidiInputError::HostUnavailable(format!(
+                        "等待 MIDI 端口枚举子进程失败：{error}"
+                    )));
+                }
+            }
+        }
+        let output = read_child_output(&mut child).map_err(|error| {
+            MidiInputError::HostUnavailable(format!("读取 MIDI 端口枚举子进程输出失败：{error}"))
+        })?;
+        if !output.status.success() {
+            let code = output
+                .status
+                .code()
+                .map_or_else(|| output.status.to_string(), |code| code.to_string());
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            let detail = stderr.trim();
+            let detail = if detail.is_empty() {
+                "<无错误输出>"
+            } else {
+                detail
+            };
+            return Err(MidiInputError::HostUnavailable(format!(
+                "MIDI 端口枚举子进程失败（退出码 {code}）：{detail}"
+            )));
+        }
+        parse_enum_child_stdout(&output.stdout).map_err(|error| {
+            MidiInputError::HostUnavailable(format!("MIDI 端口枚举子进程输出无效：{error}"))
+        })
+    }
+
+    fn read_child_output(child: &mut Child) -> std::io::Result<std::process::Output> {
+        let mut stdout = Vec::new();
+        let mut stderr = Vec::new();
+        if let Some(mut pipe) = child.stdout.take() {
+            pipe.read_to_end(&mut stdout)?;
+        }
+        if let Some(mut pipe) = child.stderr.take() {
+            pipe.read_to_end(&mut stderr)?;
+        }
+        let status = child.wait()?;
+        Ok(std::process::Output {
+            status,
+            stdout,
+            stderr,
+        })
+    }
+
+    /// 解析 NUL 分隔的端口名；空输出 = 0 个端口，缺结尾 NUL / 非法 UTF-8 都是错误。
+    fn parse_enum_child_stdout(bytes: &[u8]) -> Result<Vec<String>, String> {
+        if bytes.is_empty() {
+            return Ok(Vec::new());
+        }
+        let Some((&0u8, body)) = bytes.split_last() else {
+            return Err("缺少结尾 NUL 分隔符".to_owned());
+        };
+        body.split(|&byte| byte == 0)
+            .map(|chunk| {
+                std::str::from_utf8(chunk)
+                    .map(str::to_owned)
+                    .map_err(|error| format!("端口名不是合法 UTF-8：{error}"))
+            })
+            .collect()
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn parse_enum_child_stdout_roundtrips_nul_separated_names() {
+            assert_eq!(parse_enum_child_stdout(b"").unwrap(), Vec::<String>::new());
+            assert_eq!(
+                parse_enum_child_stdout(b"A Port\0Yeban Second\0").unwrap(),
+                vec!["A Port".to_owned(), "Yeban Second".to_owned()]
+            );
+        }
+
+        #[test]
+        fn parse_enum_child_stdout_rejects_truncated_or_non_utf8() {
+            let missing_nul = parse_enum_child_stdout(b"Port").unwrap_err();
+            assert!(missing_nul.contains("NUL"), "{missing_nul}");
+            let bad_utf8 = parse_enum_child_stdout(b"\xFF\0").unwrap_err();
+            assert!(bad_utf8.contains("UTF-8"), "{bad_utf8}");
+        }
+
+        #[test]
+        fn nonzero_child_exit_is_loud_and_includes_stderr() {
+            let cmd = std::env::var_os("COMSPEC")
+                .map(std::path::PathBuf::from)
+                .unwrap_or_else(|| std::path::PathBuf::from(r"C:\Windows\System32\cmd.exe"));
+            let script = OsStr::new("echo helper boom 1>&2 & exit /b 7");
+            let error = run_enum_process(&cmd, &[OsStr::new("/C"), script], Duration::from_secs(5))
+                .expect_err("non-zero exit must fail loudly");
+            let MidiInputError::HostUnavailable(message) = error else {
+                panic!("unexpected error variant: {error:?}");
+            };
+            assert!(message.contains("退出码 7"), "{message}");
+            assert!(message.contains("helper boom"), "{message}");
+        }
+
+        #[test]
+        fn hung_child_is_killed_after_timeout() {
+            let ping = std::path::Path::new(r"C:\Windows\System32\ping.exe");
+            let error = run_enum_process(
+                ping,
+                &[OsStr::new("-n"), OsStr::new("30"), OsStr::new("127.0.0.1")],
+                Duration::from_millis(150),
+            )
+            .expect_err("timeout must fail loudly");
+            let MidiInputError::HostUnavailable(message) = error else {
+                panic!("unexpected error variant: {error:?}");
+            };
+            assert!(message.contains("超时"), "{message}");
+        }
     }
 }
 

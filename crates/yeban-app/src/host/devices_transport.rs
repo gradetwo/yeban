@@ -4363,6 +4363,17 @@ pub(super) fn compute_record_gate(
     let mut gate = crate::record_wav::RecordGate::default();
     let mut degradation = None;
     let tempo = project.tempo();
+    if let (Some(in_tick), Some(out_tick)) = (
+        project.transport.punch_in_tick,
+        project.transport.punch_out_tick,
+    ) && out_tick <= in_tick
+    {
+        return Err(crate::trf!(
+            "Punch 区间无效（IN tick {} 不早于 OUT tick {}）⇒ 拒绝起录；请先重设或清除 Punch 打点",
+            in_tick,
+            out_tick
+        ));
+    }
     let capture_start_tick = project
         .transport
         .punch_in_tick
@@ -5858,6 +5869,9 @@ impl RecordControl {
                         }
                     } else if !extra_plans.is_empty() {
                         let mut failures: Vec<String> = Vec::new();
+                        // T-FIX-2020121（审计 R1883-3 F5）：同内容去重是中性
+                        // 结果，单独计数，不混入真失败遍数。
+                        let mut deduped: Vec<String> = Vec::new();
                         let mut landed_takes = 0usize;
                         let mut extra_slots: Vec<Option<Vec<u8>>> = extra_plans
                             .iter_mut()
@@ -5894,7 +5908,7 @@ impl RecordControl {
                                         if extra_landed.committed {
                                             landed_takes += 1;
                                         } else {
-                                            failures.push(crate::trf!("第 {} 遍（轨 {}）与已有 take 内容相同，未重复加入（{}）", index + 2, track_label, extra_path.display()));
+                                            deduped.push(crate::trf!("第 {} 遍（轨 {}）与已有 take 内容相同，未重复加入（{}）", index + 2, track_label, extra_path.display()));
                                         }
                                     }
                                     Err(error) => {
@@ -5910,8 +5924,17 @@ impl RecordControl {
                             }
                         }
                         let total = extra_plans.len() + 1;
+                        let dedupe_note = if deduped.is_empty() {
+                            String::new()
+                        } else {
+                            crate::trf!(
+                                "；另有 {} 遍次与已有 take 内容相同，已去重未重复加入（不计失败）：{}",
+                                deduped.len(),
+                                deduped.join(&crate::tr!("；"))
+                            )
+                        };
                         if failures.is_empty() {
-                            take_note = Some(if landed.placements.len() == 1 {
+                            let base_note = if landed.placements.len() == 1 {
                                 crate::trf!(
                                     "录音完成，共 {} 遍 take（第 1 遍已落地，另 {} 遍已挂到同一片段上）",
                                     total,
@@ -5923,13 +5946,17 @@ impl RecordControl {
                                     total,
                                     landed.placements.len()
                                 )
-                            });
+                            };
+                            take_note = Some(format!("{base_note}{dedupe_note}"));
                         } else {
-                            landing_report = Some(crate::trf!(
-                                "录音完成，共 {} 遍 take，但有 {} 遍次没能挂进工程：{}",
-                                total,
-                                failures.len(),
-                                failures.join(&crate::tr!("；"))
+                            landing_report = Some(format!(
+                                "{}{dedupe_note}",
+                                crate::trf!(
+                                    "录音完成，共 {} 遍 take，但有 {} 遍次没能挂进工程：{}",
+                                    total,
+                                    failures.len(),
+                                    failures.join(&crate::tr!("；"))
+                                )
                             ));
                         }
                     }
@@ -6007,17 +6034,35 @@ impl RecordControl {
             port.with_project(|project| {
                 let id = project.display_track_ids().get(index).copied()?;
                 let track = project.tracks.get(&id)?;
-                Some((id, track.kind, track.name.clone(), track.is_armed()))
+                Some((
+                    id,
+                    track.kind,
+                    track.name.clone(),
+                    track.is_armed(),
+                    track.is_frozen(),
+                ))
             })
         });
-        let from_frozen =
-            || -> Option<(yeban_model::EntityId, yeban_model::TrackKind, String, bool)> {
-                let project = self.project.as_ref().map(|shared| shared.borrow())?;
-                let id = project.display_track_ids().get(index).copied()?;
-                let track = project.tracks.get(&id)?;
-                Some((id, track.kind, track.name.clone(), track.is_armed()))
-            };
-        let Some((id, kind, name, was_armed)) = from_port.flatten().or_else(from_frozen) else {
+        let from_frozen = || -> Option<(
+            yeban_model::EntityId,
+            yeban_model::TrackKind,
+            String,
+            bool,
+            bool,
+        )> {
+            let project = self.project.as_ref().map(|shared| shared.borrow())?;
+            let id = project.display_track_ids().get(index).copied()?;
+            let track = project.tracks.get(&id)?;
+            Some((
+                id,
+                track.kind,
+                track.name.clone(),
+                track.is_armed(),
+                track.is_frozen(),
+            ))
+        };
+        let Some((id, kind, name, was_armed, is_frozen)) = from_port.flatten().or_else(from_frozen)
+        else {
             return;
         };
         if kind != yeban_model::TrackKind::Audio {
@@ -6050,6 +6095,13 @@ impl RecordControl {
                 ui,
                 &if was_armed {
                     crate::trf!("{}：已取消录音准备", name)
+                } else if is_frozen {
+                    // T-FIX-2020121（审计 R1883-3 F3）：冻结轨可 Arm，
+                    // 但落地会被拒绝——Arm 当下就响亮点明，不等录完。
+                    crate::trf!(
+                        "{}：录音就绪，但该轨已冻结，录音落地会被拒绝；请先解冻或取消待录",
+                        name
+                    )
                 } else {
                     crate::trf!("{}：录音就绪", name)
                 },
@@ -6070,6 +6122,11 @@ impl RecordControl {
             ui,
             &if was_armed {
                 crate::trf!("{}：已取消录音准备", name)
+            } else if is_frozen {
+                crate::trf!(
+                    "{}：录音就绪，但该轨已冻结，录音落地会被拒绝；请先解冻或取消待录",
+                    name
+                )
             } else {
                 crate::trf!("{}：录音就绪", name)
             },

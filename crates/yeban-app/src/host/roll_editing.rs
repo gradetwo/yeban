@@ -9505,15 +9505,12 @@ pub fn reset_window_layout(ui: &MainWindow) {
         );
     }
     handle.set_maximized(false);
-    let plan = crate::work_area::plan_reset_placement(handle.scale_factor());
     let reset_scale = f64::from(handle.scale_factor());
-    let min_cap = crate::work_area::primary_work_area().map(|work| {
-        let frame = crate::work_area::effective_frame_physical(
-            crate::work_area::frame_physical_conservative_at_scale(reset_scale),
-            crate::work_area::measured_frame_physical(handle),
-        );
-        crate::work_area::max_client_logical_in_work(work, frame, reset_scale)
-    });
+    let (frame, _) = effective_frame_for_window(ui, reset_scale);
+    let work = crate::work_area::primary_work_area();
+    let plan = crate::work_area::reset_placement_in_work(work, reset_scale as f32, frame);
+    let min_cap =
+        work.map(|work| crate::work_area::max_client_logical_in_work(work, frame, reset_scale));
     align_min_size(ui, plan.size.0, plan.size.1, min_cap);
     handle.set_size(slint::LogicalSize::new(
         plan.size.0 as f32,
@@ -9577,47 +9574,86 @@ pub(super) fn align_min_size(
 /// 启动时把窗口收进主屏工作区（T-FIX-224，`ISS-MWTUUI0U-3599DC`）。
 /// 缩放走启动解析（T-FIX-2019567）：未显示时 `scale_factor` 是 1.0 占位，
 /// 按它折算会误判默认尺寸装得下、显示后放大超屏；显示后再校核一次。
+/// T-FIX-2020108：默认拟合用保守非客户区（含 Windows 原生菜单帧高），显示后
+/// 复用 `effective_frame_for_window` 的实测非客户区，缩放或帧高变化都重拟合。
 pub fn fit_window_to_work_area(ui: &MainWindow) {
     let scale = resolve_window_scale(ui);
-    fit_window_to_work_area_at_scale(ui, scale);
+    let startup_frame = crate::work_area::startup_fit_frame_at_scale(scale);
+    fit_window_to_work_area_at_scale(ui, scale, startup_frame);
     let weak = ui.as_weak();
     slint::Timer::single_shot(std::time::Duration::ZERO, move || {
-        let Some(ui) = weak.upgrade() else {
-            return;
-        };
-        let real_scale = resolve_window_scale(&ui);
-        if (real_scale - scale).abs() > 0.001 {
-            eprintln!(
-                "[yeban-app] startup window scale estimate {scale:.3} differs from \
-                 the real scale {real_scale:.3} once shown; re-fitting the window \
-                 into the work area"
-            );
-            fit_window_to_work_area_at_scale(&ui, real_scale);
-        }
+        verify_default_window_fit_once(weak, scale, startup_frame, true);
     });
 }
 
-/// 按**给定缩放**把默认尺寸收进主屏工作区（启动应用与显示后校核共用）。
-fn fit_window_to_work_area_at_scale(ui: &MainWindow, scale: f64) {
-    let handle = ui.window();
-    let ui_scale = scale as f32;
-    let Some((width, height)) = crate::work_area::fit_preferred(ui_scale) else {
+/// 全新默认布局显示后校核：缩放或实测非客户区变化就重拟合；显示首拍仍量不到
+/// 非客户区时 50ms 后重试一次；最后做真实外框越界核验（响亮告警，不静默）。
+fn verify_default_window_fit_once(
+    weak: slint::Weak<MainWindow>,
+    startup_scale: f64,
+    startup_frame: (u32, u32),
+    retry_unmeasured: bool,
+) {
+    let Some(ui) = weak.upgrade() else {
         return;
     };
-    let min_cap = crate::work_area::primary_work_area().map(|work| {
-        crate::work_area::max_client_logical_in_work(
-            work,
-            crate::work_area::frame_physical_conservative_at_scale(scale),
-            scale,
-        )
-    });
-    align_min_size(ui, width, height, min_cap);
-    if crate::work_area::PREFERRED == (width, height) {
+    let real_scale = resolve_window_scale(&ui);
+    let scale_changed = (real_scale - startup_scale).abs() > 0.001;
+    if scale_changed {
+        eprintln!(
+            "[yeban-app] startup window scale estimate {startup_scale:.3} differs from \
+             the real scale {real_scale:.3} once shown; re-fitting the window \
+             into the work area"
+        );
+    }
+    let (_, measured) = effective_frame_for_window(&ui, real_scale);
+    let conservative = crate::work_area::startup_fit_frame_at_scale(real_scale);
+    let real_frame = crate::work_area::effective_frame_physical(conservative, measured);
+    let frame_changed = real_frame != startup_frame;
+    if frame_changed {
+        eprintln!(
+            "[yeban-app] window non-client frame changed from {}x{} to {}x{} once shown; \
+             re-fitting the default window into the work area with the effective frame",
+            startup_frame.0, startup_frame.1, real_frame.0, real_frame.1
+        );
+    }
+    if scale_changed || frame_changed {
+        fit_window_to_work_area_at_scale(&ui, real_scale, real_frame);
+    }
+    if measured.is_none() && retry_unmeasured {
+        eprintln!(
+            "[yeban-app] window non-client frame is still unmeasured after the window was shown; \
+             retrying measurement after 50ms before finalizing the default window fit"
+        );
+        let weak = ui.as_weak();
+        slint::Timer::single_shot(std::time::Duration::from_millis(50), move || {
+            verify_default_window_fit_once(weak, real_scale, real_frame, false);
+        });
         return;
     }
-    handle.set_size(slint::LogicalSize::new(width as f32, height as f32));
-    if let Some(area) = crate::work_area::primary_logical(ui_scale) {
-        let (x, y) = area.center_for((width, height));
+    schedule_outer_rect_verify(&ui);
+}
+
+/// 按**给定缩放**和**显式非客户区**把默认尺寸收进主屏工作区（启动应用与显示后
+/// 校核共用）。客户区可用区与居中落点都扣同一个 frame，保证外框不越界。
+fn fit_window_to_work_area_at_scale(ui: &MainWindow, scale: f64, frame: (u32, u32)) {
+    let handle = ui.window();
+    let ui_scale = scale as f32;
+    let work = crate::work_area::primary_work_area();
+    let plan = crate::work_area::reset_placement_in_work(work, ui_scale, frame);
+    if !plan.area_found {
+        return;
+    }
+    let min_cap = work.map(|work| crate::work_area::max_client_logical_in_work(work, frame, scale));
+    align_min_size(ui, plan.size.0, plan.size.1, min_cap);
+    if crate::work_area::PREFERRED == plan.size {
+        return;
+    }
+    handle.set_size(slint::LogicalSize::new(
+        plan.size.0 as f32,
+        plan.size.1 as f32,
+    ));
+    if let Some((x, y)) = plan.pos {
         handle.set_position(slint::LogicalPosition::new(x as f32, y as f32));
     }
 }

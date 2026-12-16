@@ -46,6 +46,7 @@ chapter	section	anchor
 04	Tonhöhenkorrektur (OTCP)	roll-pitch-correction
 05	Aufnahmefenster / Eingangsmonitoring	record-panel-input
 05	Wo Aufnahmen landen	record-landing
+05	Punch-Bereich (Punch)	record-punch
 05	Importieren und platzieren	audio-import-place
 05	Import per Ziehen und Ablegen	drag-import
 05	Kürzen und Ein-/Ausblenden	audio-trim-fade

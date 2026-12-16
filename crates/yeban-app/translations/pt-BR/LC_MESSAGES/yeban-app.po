@@ -4410,8 +4410,6 @@ msgstr "«{}» aplicado em {}"
 msgid "；跳过发送：{}"
 msgstr "Envios ignorados: {}"
 
-msgid "；跳过宏：{} 个"
-msgstr "Macros ignoradas: {}"
 
 # --- host.rs: audio panel runtime text (T-FIX-2012711) ---
 
@@ -5105,6 +5103,9 @@ msgstr "Sem alvo de gravação: este projeto não tem faixas de áudio para grav
 
 msgid "读不到当前工程的采样率（当前没有打开的工程）"
 msgstr "Não é possível ler a taxa de amostragem do projeto atual (nenhum projeto aberto)"
+
+msgid "Punch 区间无效（IN tick {} 不早于 OUT tick {}）⇒ 拒绝起录；请先重设或清除 Punch 打点"
+msgstr "Intervalo de punch inválido (o tick IN {} não é anterior ao tick OUT {}) ⇒ gravação recusada; redefina ou limpe primeiro os pontos de punch"
 
 msgid "Punch-out（tick {}）已在起录点（tick {}）之前 ⇒ 一帧都录不到，拒绝起录；请先清除或重设 Punch 打点"
 msgstr "O punch-out (tick {}) já está antes do ponto de início da gravação (tick {}), então nenhum frame seria gravado; gravação recusada. Limpe ou redefina primeiro os pontos de punch."
@@ -6830,3 +6831,12 @@ msgstr "Falha ao criar o diretório de categoria de modelo `{}`: {}"
 
 msgid "<无 id>"
 msgstr "<sem id>"
+
+msgid "{}：录音就绪，但该轨已冻结，录音落地会被拒绝；请先解冻或取消待录"
+msgstr "{}: pronto para gravar, mas esta faixa está congelada e o depósito da gravação será recusado; descongele-a ou cancele a preparação primeiro"
+
+msgid "；另有 {} 遍次与已有 take 内容相同，已去重未重复加入（不计失败）：{}"
+msgstr "; mais {} passada(s) correspondiam a takes existentes e foram deduplicadas, sem serem adicionadas de novo (não contam como falhas): {}"
+
+msgid "列表滚动条"
+msgstr "Barra de rolagem da lista"

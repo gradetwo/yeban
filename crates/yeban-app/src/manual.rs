@@ -484,6 +484,7 @@ pub const HELP_ANCHORS: &[HelpAnchor] = &[
     HelpAnchor::external("project-windows-readonly-install"),
     HelpAnchor::external("record-landing"),
     HelpAnchor::external("record-panel-input"),
+    HelpAnchor::external("record-punch"),
     HelpAnchor::external("roll-note-drag"),
     HelpAnchor::external("roll-note-entry"),
     HelpAnchor::external("roll-open-view"),

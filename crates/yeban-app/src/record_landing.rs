@@ -217,6 +217,22 @@ pub enum RecordLandingError {
     PunchTicks,
     /// 工程内只有 Punch-out，无法确定区间起点。
     PunchMissingIn,
+    /// ⭐ T-FIX-2020121（审计 R1883-3 F2）：punch 替换撞上挂 take 组的旧摆放。
+    /// 模型对挂组摆放的删除响亮拒绝（`TakeGroupBlocksRemoval`）；落地前预检
+    /// 点名挡路的摆放，整批不提交，用户可改 punch 区间避开或换轨再录。
+    PunchTakeGroupBlocks {
+        /// 目标音轨。
+        track: EntityId,
+        /// 挂 take 组、挡住 punch 替换的旧摆放身份。
+        placement: EntityId,
+    },
+    /// ⭐ T-FIX-2020121（审计 R1883-3 F3）：落点含冻结轨。冻结轨可以 Arm，
+    /// 但向冻结轨加摆放会被模型以 `FrozenTrack` 拒绝并拖垮整批；落地前
+    /// 预检点名全部冻结落点轨，整批不提交，先解冻或取消待录再录。
+    FrozenTargetTracks {
+        /// 落点中已冻结的轨（按落点顺序）。
+        tracks: Vec<EntityId>,
+    },
     /// ⭐ T-FIX-2005294：要挂 take 的摆放不在工程里（主 take 没落地／已被撤销）。
     PlacementNotFound {
         /// 目标音轨。
@@ -299,6 +315,22 @@ impl std::fmt::Display for RecordLandingError {
                 f.write_str("punch 区间的 tick → 帧换算无解或区间小于一帧 ⇒ ⛔ 不摆放")
             }
             Self::PunchMissingIn => f.write_str("Punch-out 没有对应的 Punch-in ⇒ ⛔ 不摆放"),
+            Self::PunchTakeGroupBlocks { track, placement } => write!(
+                f,
+                "punch 区间覆盖的旧摆放 `{}`（轨 `{}`）挂着 take 组，挂组摆放不能被替换删除（应用内无拆组入口）⇒ ⛔ 整次不摆放；改 punch 区间避开它，或换一条轨录",
+                placement.to_canonical_string(),
+                track.to_canonical_string()
+            ),
+            Self::FrozenTargetTracks { tracks } => write!(
+                f,
+                "录音落点含 {} 条已冻结的轨（{}），向冻结轨加摆放会被拒绝 ⇒ ⛔ 整批不摆放；先解冻这些轨（或取消其待录）再录",
+                tracks.len(),
+                tracks
+                    .iter()
+                    .map(EntityId::to_canonical_string)
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
             Self::PlacementNotFound { track, placement } => write!(
                 f,
                 "目标摆放 `{}`（轨 `{}`）不在工程里 ⇒ 这一遍 take 无处可挂，⛔ 不新建摆放",
@@ -377,6 +409,17 @@ pub fn audio_track_ids(project: &YebanProjectV1) -> Vec<EntityId> {
         .iter()
         .filter(|(id, track)| **id != project.master_bus_track_id && track.kind == TrackKind::Audio)
         .map(|(id, _)| *id)
+        .collect()
+}
+
+/// ⭐ T-FIX-2020121（审计 R1883-3 F1）：工程里保存的待录音频轨集合
+/// （`BTreeMap` 键序 ⇒ 身份升序）。GUI 与 TUI 起录共用同一口径：
+/// 待录是轨字段、随工程保存，哪个面起录都落全部待录轨，不静默丢轨。
+#[must_use]
+pub fn armed_track_ids(project: &YebanProjectV1) -> Vec<EntityId> {
+    audio_track_ids(project)
+        .into_iter()
+        .filter(|id| project.tracks.get(id).is_some_and(|track| track.is_armed()))
         .collect()
 }
 
@@ -496,6 +539,14 @@ fn apply_punch_interval(
             let old_end = old.start_tick.saturating_add(old.duration_ticks);
             if old_end <= in_tick || out_tick <= old.start_tick {
                 continue;
+            }
+            // T-FIX-2020121（审计 R1883-3 F2）：挂 take 组的旧摆放删不掉，
+            // 预检点名拒绝，不让整批提交撞模型 TakeGroupBlocksRemoval。
+            if project.take_groups.contains_key(id) {
+                return Err(RecordLandingError::PunchTakeGroupBlocks {
+                    track: placed.track_id,
+                    placement: *id,
+                });
             }
             // 先移除被 punch 区间覆盖或部分重叠的旧摆放，再按左右残段补回（原子且可撤销）。
             ops.push(Op::RemoveClipPlacement {
@@ -623,6 +674,21 @@ pub fn land_recording_plan_at(
     } else {
         plan_placements(&project, &plan, start_tick, target)?
     };
+    // T-FIX-2020121（审计 R1883-3 F3）：冻结落点预检——一条冻结待录轨
+    // 不再拖垮整批时只剩模型 FrozenTrack 一句，预检点名全部冻结轨。
+    let frozen: Vec<EntityId> = placements
+        .iter()
+        .map(|placed| placed.track_id)
+        .filter(|id| {
+            project
+                .tracks
+                .get(id)
+                .is_some_and(|track| track.is_frozen())
+        })
+        .collect();
+    if !frozen.is_empty() {
+        return Err(RecordLandingError::FrozenTargetTracks { tracks: frozen });
+    }
     let mut punch_removals = Vec::new();
     for placed in &mut placements {
         punch_removals.extend(apply_punch_interval(&project, &plan, placed)?);
@@ -714,6 +780,12 @@ pub fn land_recording_plan_as_take(
         .ok_or(RecordLandingError::TargetTrack { track: track_id })?;
     if track.kind != TrackKind::Audio || track_id == project.master_bus_track_id {
         return Err(RecordLandingError::TargetTrack { track: track_id });
+    }
+    // T-FIX-2020121（审计 R1883-3 F3）：冻结轨挂 take 同样预检点名。
+    if track.is_frozen() {
+        return Err(RecordLandingError::FrozenTargetTracks {
+            tracks: vec![track_id],
+        });
     }
     let placement =
         track

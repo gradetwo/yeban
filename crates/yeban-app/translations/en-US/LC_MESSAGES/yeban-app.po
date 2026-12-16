@@ -4410,8 +4410,6 @@ msgstr "Applied “{}” to {}"
 msgid "；跳过发送：{}"
 msgstr "Skipped sends: {}"
 
-msgid "；跳过宏：{} 个"
-msgstr "Skipped macros: {}"
 
 # --- host.rs: audio panel runtime text (T-FIX-2012711) ---
 
@@ -5105,6 +5103,9 @@ msgstr "No recording target: this project has no audio track to record onto. Add
 
 msgid "读不到当前工程的采样率（当前没有打开的工程）"
 msgstr "Cannot read the current project’s sample rate (no project is open)"
+
+msgid "Punch 区间无效（IN tick {} 不早于 OUT tick {}）⇒ 拒绝起录；请先重设或清除 Punch 打点"
+msgstr "Invalid punch range (IN tick {} is not earlier than OUT tick {}) ⇒ recording refused; reset or clear the punch points first"
 
 msgid "Punch-out（tick {}）已在起录点（tick {}）之前 ⇒ 一帧都录不到，拒绝起录；请先清除或重设 Punch 打点"
 msgstr "Punch-out (tick {}) is already before the record start point (tick {}), so not a single frame would be recorded; recording refused. Clear or reset the punch points first."
@@ -6831,3 +6832,12 @@ msgstr "Failed to create template category directory `{}`: {}"
 
 msgid "<无 id>"
 msgstr "<no id>"
+
+msgid "{}：录音就绪，但该轨已冻结，录音落地会被拒绝；请先解冻或取消待录"
+msgstr "{}: record-armed, but this track is frozen and recording landing will be refused; unfreeze it or cancel the arm first"
+
+msgid "；另有 {} 遍次与已有 take 内容相同，已去重未重复加入（不计失败）：{}"
+msgstr "; {} further pass(es) matched existing take content and were deduplicated, not added again (not counted as failures): {}"
+
+msgid "列表滚动条"
+msgstr "List scroll bar"

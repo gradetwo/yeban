@@ -287,7 +287,7 @@ loop_end == 0（一个点都没写）  ⇒ 用样本的 (start, end)
 （含 `bpf_1p`/`brf_1p`/`lpf_2p_sv`/`hpf_2p_sv`/`bpf_2p_sv`/`brf_2p_sv`/`comb`/`pink`）均返回 `true`，
 引擎 `crates/yeban-dsp/src/voice_filter.rs` 的 `VoiceFilter`/`VoiceFilterKind` 已落地双级滤波（`fil2_*`）
 及 `fil_keytrack`/`fil_keycenter`/`fil_veltrack`/`cutoff_oncc`/`resonance_oncc` 等调制；
-不再有「滤波直通」的已识别未实现类型。
+不再有「滤波直通」的已识别未实现类型。`yeban_load_sfz` 的 `data.unsupportedFilterTypes[]` 恒为空（空时键不写入，`crates/yeban-mcp/src/domain/sfz.rs:1252-1254,1314-1316`）；保留 15/8 为历史原文不改写。
 
 ### §5.5 `<effect>`：**声明了但不处理，现在会告警**
 

@@ -133,19 +133,22 @@ struct PClassInfo {
     name: [u8; 64],
 }
 
-/// `PClassInfo2`：440 字节（`PClassInfo` 的扩展；`subCategories` 是 `128` 字节 `char` 串）。
+/// `PClassInfo2`：440 字节（VST3 SDK `ipluginbase.h` 的 `PClassInfo` 扩展）。
+///
+/// 字段顺序必须与 SDK 一致：`category@20`、`name@52`、`classFlags@116`、
+/// `subCategories@120`、`vendor@248`、`version@312`、`sdkVersion@376`。
 #[repr(C)]
 #[derive(Clone, Copy)]
 struct PClassInfo2 {
     cid: Tuid,
     cardinality: i32,
-    class_flags: u32,
     category: [u8; 32],
     name: [u8; 64],
+    class_flags: u32,
+    sub_categories: [u8; 128],
     vendor: [u8; 64],
     version: [u8; 64],
     sdk_version: [u8; 64],
-    sub_categories: [u8; 128],
 }
 
 /// `IPluginFactory2` 的 IID（VST3 SDK `ipluginbase.h`:
@@ -1224,13 +1227,13 @@ impl Vst3Module {
             let mut detailed = PClassInfo2 {
                 cid: TUID_INVALID,
                 cardinality: 0,
-                class_flags: 0,
                 category: [0; 32],
                 name: [0; 64],
+                class_flags: 0,
+                sub_categories: [0; 128],
                 vendor: [0; 64],
                 version: [0; 64],
                 sdk_version: [0; 64],
-                sub_categories: [0; 128],
             };
             if let Some(factory2_vtbl) = factory2_vtbl {
                 // SAFETY: `factory2` 是 `queryInterface` 成功返回的 `IPluginFactory2`；
@@ -2721,5 +2724,50 @@ mod vst3_midi_cc_tests {
         assert_eq!(queues[1].1, vec![(127, 1.0)]);
         assert_eq!(queues[2].0, 2064);
         assert!((queues[2].1[0].1 - (64.0 / 127.0)).abs() < 1e-12);
+    }
+}
+
+#[cfg(test)]
+mod pclassinfo2_layout_tests {
+    use std::mem::{offset_of, size_of};
+
+    use super::{PClassInfo2, decode_char_str};
+
+    #[test]
+    fn pclassinfo2_field_offsets_match_vst3_sdk() {
+        assert_eq!(size_of::<PClassInfo2>(), 440);
+        assert_eq!(offset_of!(PClassInfo2, cid), 0);
+        assert_eq!(offset_of!(PClassInfo2, cardinality), 16);
+        assert_eq!(offset_of!(PClassInfo2, category), 20);
+        assert_eq!(offset_of!(PClassInfo2, name), 52);
+        assert_eq!(offset_of!(PClassInfo2, class_flags), 116);
+        assert_eq!(offset_of!(PClassInfo2, sub_categories), 120);
+        assert_eq!(offset_of!(PClassInfo2, vendor), 248);
+        assert_eq!(offset_of!(PClassInfo2, version), 312);
+        assert_eq!(offset_of!(PClassInfo2, sdk_version), 376);
+    }
+
+    #[test]
+    fn pclassinfo2_reads_sdk_written_raw_buffer() {
+        let mut raw = [0_u8; 440];
+        raw[16..20].copy_from_slice(&1_i32.to_ne_bytes());
+        raw[20..38].copy_from_slice(b"Audio Module Class");
+        raw[52..57].copy_from_slice(b"Dexed");
+        raw[116..120].copy_from_slice(&0x0102_0304_u32.to_ne_bytes());
+        raw[120..136].copy_from_slice(b"Instrument|Synth");
+        raw[248..264].copy_from_slice(b"Digital Suburban");
+        raw[312..317].copy_from_slice(b"1.1.1");
+        raw[376..381].copy_from_slice(b"3.7.0");
+        // SAFETY: `raw` 是 440 字节缓冲区，`PClassInfo2` 是 repr(C) 440 字节；
+        // read_unaligned 按 SDK 布局逐字段复制，不要求缓冲区 4 字节对齐。
+        let info = unsafe { std::ptr::read_unaligned(raw.as_ptr().cast::<PClassInfo2>()) };
+        assert_eq!(info.cardinality, 1);
+        assert_eq!(decode_char_str(&info.category), "Audio Module Class");
+        assert_eq!(decode_char_str(&info.name), "Dexed");
+        assert_eq!(info.class_flags, 0x0102_0304);
+        assert_eq!(decode_char_str(&info.sub_categories), "Instrument|Synth");
+        assert_eq!(decode_char_str(&info.vendor), "Digital Suburban");
+        assert_eq!(decode_char_str(&info.version), "1.1.1");
+        assert_eq!(decode_char_str(&info.sdk_version), "3.7.0");
     }
 }

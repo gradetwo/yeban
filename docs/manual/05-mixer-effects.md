@@ -43,7 +43,7 @@ Master），再往下是声像、静音 / 独奏、音量推子，以及这条�
   参量均衡 EQ（修频段）、空间混响 Reverb（加空间感）、
   动态压缩 Compressor（压动态、让声音更靠前）。
 - 预设加载不在设备机架内：用「文件 → 原生预设库...」打开独立面板，
-  可列出 / 应用 / 另存当前轨的预设，并对当前轨做旁通。
+  可列出 / 应用 / 另存当前轨的预设，并对当前轨做旁通。TUI 也有入口：`:preset list|apply|save|bypass` 走同一份列出、应用、另存、旁通构造，TUI 另存作用域恒为 `track`（面板按轨内容定作用域、MCP 缺省 `instrument`）；重命名与删除只有面板有，TUI 与 MCP 均无对应入口。
   出厂自带工厂乐器预制，其中包括：Piano Warm Room、Cello Warm Hall、Guitar Warm Room、Flute Airy Hall、
   Sax Warm Room、Drums Punchy Room；采样库缺失时面板提示下载，下载后重开面板恢复可应用。
   另存的预设写进用户预设库，不进工程容器；本版本没有收藏夹。
