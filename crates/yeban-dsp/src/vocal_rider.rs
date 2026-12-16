@@ -129,7 +129,7 @@ impl VocalRiderParams {
         let sr = if sample_rate >= 8_000 {
             sample_rate as f32
         } else {
-            48_000.0
+            crate::DEFAULT_SAMPLE_RATE_F32
         };
         let p = self.sanitised();
         libm::roundf(sr * (p.lookahead_ms * 0.001)).max(0.0) as u32
@@ -178,7 +178,7 @@ impl VocalRider {
         let sr = if sample_rate.is_finite() && sample_rate >= 8_000.0 {
             sample_rate
         } else {
-            48_000.0
+            crate::DEFAULT_SAMPLE_RATE_F32
         };
         let max_frames = ((libm::ceilf(sr * (MAX_LOOKAHEAD_MS * 0.001)) as usize).max(1) + 4)
             .next_power_of_two();
@@ -223,7 +223,7 @@ impl VocalRider {
         let sr = if sample_rate.is_finite() && sample_rate >= 8_000.0 {
             sample_rate
         } else {
-            48_000.0
+            crate::DEFAULT_SAMPLE_RATE_F32
         };
         if (self.sample_rate - sr).abs() < 1e-3 {
             return;

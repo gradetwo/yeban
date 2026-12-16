@@ -222,7 +222,7 @@ fn sanitise_sample_rate(sr: f32) -> f32 {
     if sr.is_finite() && (8000.0..=384000.0).contains(&sr) {
         sr
     } else {
-        48000.0
+        crate::DEFAULT_SAMPLE_RATE_F32
     }
 }
 

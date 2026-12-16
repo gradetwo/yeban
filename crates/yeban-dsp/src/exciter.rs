@@ -402,7 +402,7 @@ fn sanitise_sr(sample_rate: f32) -> f32 {
     if sample_rate.is_finite() && sample_rate >= 8000.0 {
         sample_rate
     } else {
-        48_000.0
+        crate::DEFAULT_SAMPLE_RATE_F32
     }
 }
 

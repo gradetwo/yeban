@@ -84,7 +84,7 @@ impl Delay {
             index: 0,
             samples: 0.0,
             target: 0.0,
-            sample_rate: 48_000.0,
+            sample_rate: crate::DEFAULT_SAMPLE_RATE_F32,
             ready: false,
             idle_silent: true,
         }

@@ -574,7 +574,7 @@ impl Reverb {
             pre: [Vec::new(), Vec::new()],
             pre_len: 1,
             pre_index: 0,
-            sample_rate: 48_000.0,
+            sample_rate: crate::DEFAULT_SAMPLE_RATE_F32,
             sr_scale: 1.0,
             params: ReverbParams {
                 size: 0.45,

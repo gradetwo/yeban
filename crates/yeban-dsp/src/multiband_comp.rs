@@ -807,7 +807,7 @@ fn sanitise_sr(sr: f32) -> f32 {
     if sr.is_finite() && sr >= 8000.0 {
         sr.min(384_000.0)
     } else {
-        48_000.0
+        crate::DEFAULT_SAMPLE_RATE_F32
     }
 }
 

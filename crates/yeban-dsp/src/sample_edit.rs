@@ -135,12 +135,16 @@ pub fn measure_fundamental(samples: &[f32], sample_rate: f32) -> Option<Fundamen
     if frequencies.is_empty() {
         return None;
     }
-    frequencies.sort_by(|a, b| a.partial_cmp(b).unwrap_or(core::cmp::Ordering::Equal));
-    let median = frequencies[frequencies.len() / 2];
-    let spread = frequencies
-        .iter()
-        .map(|hz| cents_between(*hz, median).abs())
-        .fold(0.0_f32, f32::max);
+    let mid = frequencies.len() / 2;
+    let (left, median_ref, right) = frequencies.select_nth_unstable_by(mid, |a, b| {
+        a.partial_cmp(b).unwrap_or(core::cmp::Ordering::Equal)
+    });
+    let median = *median_ref;
+    let min_hz = left.iter().copied().fold(median, f64::min);
+    let max_hz = right.iter().copied().fold(median, f64::max);
+    let spread = cents_between(min_hz, median)
+        .abs()
+        .max(cents_between(max_hz, median).abs());
     Some(FundamentalMeasurement {
         hz: median,
         spread_cents: spread,

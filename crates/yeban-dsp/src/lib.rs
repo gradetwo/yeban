@@ -22,6 +22,8 @@ pub mod filter;
 pub mod gate;
 /// 工作区统一默认采样率（Hz，与 `yeban_model::DEFAULT_SAMPLE_RATE_HZ` 对齐）。
 pub const DEFAULT_SAMPLE_RATE_HZ: u32 = 48_000;
+/// 工作区统一默认采样率（`f32` 形式）。
+pub const DEFAULT_SAMPLE_RATE_F32: f32 = 48_000.0;
 /// 工作区统一默认采样率（`f64` 形式）。
 pub const DEFAULT_SAMPLE_RATE_F64: f64 = 48_000.0;
 

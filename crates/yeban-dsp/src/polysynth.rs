@@ -603,7 +603,7 @@ pub fn phase_increment(freq_hz: f32, sample_rate: f32) -> u32 {
     let sample_rate = if sample_rate.is_finite() && sample_rate >= 1.0 {
         f64::from(sample_rate)
     } else {
-        48_000.0
+        crate::DEFAULT_SAMPLE_RATE_F64
     };
     let freq_hz = if freq_hz.is_finite() {
         f64::from(freq_hz).max(0.0)
@@ -1851,7 +1851,7 @@ impl<const VOICES: usize> PolySynth<VOICES> {
 
 impl<const VOICES: usize> Default for PolySynth<VOICES> {
     fn default() -> Self {
-        Self::new(48_000)
+        Self::new(crate::DEFAULT_SAMPLE_RATE_HZ)
     }
 }
 

@@ -6665,7 +6665,7 @@ impl SfzVoicePool {
     /// 空池（48 kHz 的 3 ms 淡出）；引擎侧用 [`Self::new`] 传**真实采样率**。
     #[must_use]
     pub fn empty() -> Self {
-        Self::new(48_000.0)
+        Self::new(yeban_dsp::DEFAULT_SAMPLE_RATE_F32)
     }
 
     /// 采样率变化（快照边界）：重算 3 ms 的帧数。

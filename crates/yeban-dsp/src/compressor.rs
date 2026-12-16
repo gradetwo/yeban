@@ -1010,7 +1010,7 @@ impl Compressor {
 impl Default for Compressor {
     /// [`CompressorParams::DEFAULT`] @ 48 kHz。
     fn default() -> Self {
-        Self::new(CompressorParams::DEFAULT, 48_000.0)
+        Self::new(CompressorParams::DEFAULT, crate::DEFAULT_SAMPLE_RATE_F32)
     }
 }
 #[cfg(test)]

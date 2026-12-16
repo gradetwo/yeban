@@ -544,7 +544,7 @@ pub struct EngineConfig {
 impl Default for EngineConfig {
     fn default() -> Self {
         Self {
-            sample_rate: 48_000,
+            sample_rate: yeban_model::DEFAULT_SAMPLE_RATE_HZ,
             device_sample_rate: None,
             block_frames: DEFAULT_BLOCK_FRAMES as u32,
             channels: 2,

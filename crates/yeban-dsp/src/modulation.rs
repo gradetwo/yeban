@@ -170,7 +170,7 @@ impl Modulation {
             sample_rate: if sample_rate.is_finite() && sample_rate > 0.0 {
                 sample_rate
             } else {
-                48_000.0
+                crate::DEFAULT_SAMPLE_RATE_F32
             },
             params: ModulationParams::default(),
             left: vec![0.0; MAX_DELAY_SAMPLES],

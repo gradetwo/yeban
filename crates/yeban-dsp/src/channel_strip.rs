@@ -1485,7 +1485,7 @@ impl ChannelStrip {
 
 impl Default for ChannelStrip {
     fn default() -> Self {
-        Self::new(ChannelStripParams::DEFAULT, 48_000.0)
+        Self::new(ChannelStripParams::DEFAULT, crate::DEFAULT_SAMPLE_RATE_F32)
     }
 }
 

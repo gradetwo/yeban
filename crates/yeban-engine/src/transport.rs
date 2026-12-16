@@ -101,7 +101,7 @@ impl Tempo {
     /// 由**已经量化**的微 BPM 构造（实时路径只走这一条：零浮点）。
     fn from_micro(bpm_micro: u64, sample_rate: u32) -> Self {
         let sample_rate = if sample_rate == 0 {
-            48_000
+            yeban_model::DEFAULT_SAMPLE_RATE_HZ
         } else {
             sample_rate
         };
@@ -307,7 +307,7 @@ impl Transport {
 
     fn new(state: TransportState, sample_rate: u32, bpm: f64) -> Self {
         let sample_rate = if sample_rate == 0 {
-            48_000
+            yeban_model::DEFAULT_SAMPLE_RATE_HZ
         } else {
             sample_rate
         };
@@ -333,7 +333,7 @@ impl Transport {
     /// ⭐ **带速度图**的快照边界武装（实时路径：只读切片，零分配、零释放）。
     pub fn arm_with_tempo(&mut self, sample_rate: u32, bpm: f64, points: Option<&[TempoPoint]>) {
         let sample_rate = if sample_rate == 0 {
-            48_000
+            yeban_model::DEFAULT_SAMPLE_RATE_HZ
         } else {
             sample_rate
         };

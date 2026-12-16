@@ -164,7 +164,7 @@ impl LimiterParams {
         let sample_rate = if sample_rate.is_finite() && sample_rate > 0.0 {
             sample_rate
         } else {
-            48_000.0
+            crate::DEFAULT_SAMPLE_RATE_F32
         };
         let release_frames = (params.release_ms * 0.001 * sample_rate).max(1.0);
         LimiterConfig {

@@ -144,6 +144,6 @@ impl ParamSmoother {
 
 impl Default for ParamSmoother {
     fn default() -> Self {
-        Self::with_default_time(48_000.0)
+        Self::with_default_time(crate::DEFAULT_SAMPLE_RATE_F32)
     }
 }

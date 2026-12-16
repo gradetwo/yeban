@@ -418,7 +418,7 @@ pub(crate) struct AnatomyCoef {
 impl AnatomyCoef {
     /// 空系数：采样率取 48 kHz、其余归零；只在 `AnatomyVoice::IDLE` 里用，
     pub(crate) const IDLE: Self = Self {
-        sample_rate: 48_000.0,
+        sample_rate: crate::DEFAULT_SAMPLE_RATE_F32,
         sub_start_hz: 0.0,
         sub_end_hz: 0.0,
         sub_pitch_log_per_s: 0.0,

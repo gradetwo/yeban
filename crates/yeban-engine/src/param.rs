@@ -717,7 +717,7 @@ impl ParamTable {
 impl Default for ParamTable {
     /// 缺省采样率 `48 kHz`（与引擎其它"还没有快照时"的初值同口径）。
     fn default() -> Self {
-        Self::new(48_000.0)
+        Self::new(yeban_dsp::DEFAULT_SAMPLE_RATE_F32)
     }
 }
 

@@ -3822,7 +3822,7 @@ pub fn samples_per_tick(bpm: f64, sample_rate: u32) -> f64 {
         120.0
     };
     let sample_rate = if sample_rate == 0 {
-        48_000
+        yeban_model::DEFAULT_SAMPLE_RATE_HZ
     } else {
         sample_rate
     };

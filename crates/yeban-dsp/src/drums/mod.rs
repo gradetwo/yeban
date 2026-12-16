@@ -1719,6 +1719,6 @@ fn slot_frame_value(slot: &mut Slot, now: u64) -> Option<f32> {
 
 impl<const SLOTS: usize> Default for DrumMachine<SLOTS> {
     fn default() -> Self {
-        Self::new(48_000)
+        Self::new(crate::DEFAULT_SAMPLE_RATE_HZ)
     }
 }

@@ -7,7 +7,7 @@ use crate::song_overview::BAND_DEFINITIONS_HZ;
 pub const BAND_SOLO_COUNT: usize = 8;
 
 /// 独奏滤波器缺省采样率（Hz）：调用方给的采样率非法（非有限 / ≤ 0）时回退到它。
-const DEFAULT_SAMPLE_RATE_HZ: f32 = 48_000.0;
+const DEFAULT_SAMPLE_RATE_HZ: f32 = crate::DEFAULT_SAMPLE_RATE_F32;
 
 /// 第 `band` 频段的中心频率（Hz，几何平均 `sqrt(lo·hi)`）。
 #[must_use]

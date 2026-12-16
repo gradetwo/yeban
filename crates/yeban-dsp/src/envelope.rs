@@ -49,7 +49,7 @@ impl Adsr {
             decay_s: 0.2,
             sustain: 0.8,
             release_s: 0.3,
-            sample_rate: 48_000.0,
+            sample_rate: crate::DEFAULT_SAMPLE_RATE_F32,
             computed: false,
         }
     }

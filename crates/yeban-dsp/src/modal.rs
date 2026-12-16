@@ -660,7 +660,7 @@ impl BowExciter {
         let sr = if sample_rate.is_finite() && sample_rate >= 1_000.0 {
             sample_rate
         } else {
-            48_000.0
+            crate::DEFAULT_SAMPLE_RATE_F32
         };
         self.attack_coeff = 1.0 - libm::expf(-1.0 / (0.025 * sr));
         self.release_coeff = 1.0 - libm::expf(-1.0 / (0.035 * sr));
@@ -769,7 +769,7 @@ impl ModalVoice {
             resonator_b: ModalResonator::idle(),
             noise: NoiseBurst::new(0x9E37_79B9, 512, 0.995),
             mallet: MalletExciter::new(64, 0.5),
-            bow: BowExciter::new(0xA511_E9B3, 48_000.0),
+            bow: BowExciter::new(0xA511_E9B3, crate::DEFAULT_SAMPLE_RATE_F32),
             excitation,
             coupling: 0.0,
             last_a: 0.0,

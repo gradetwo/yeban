@@ -130,7 +130,7 @@ impl VocalShifterParams {
         let sr = if sample_rate >= 8_000 {
             sample_rate as f32
         } else {
-            48_000.0
+            crate::DEFAULT_SAMPLE_RATE_F32
         };
         let grain_frames = (sr * 0.032).clamp(256.0, 8192.0);
         libm::roundf(2.0 + 0.5 * grain_frames).max(0.0) as u32
@@ -193,20 +193,42 @@ impl BandSvf {
     }
 }
 
-/// 4 点 Hermite 三次插值读取环形缓冲。
+/// 4 点 Hermite 三次插值同步读取立体声环形缓冲（共享抽头下标，无逐样本取模）。
 #[inline]
-fn read_hermite(buf: &[f32], write_pos: usize, delay_samples: f32) -> f32 {
-    let len = buf.len();
+fn read_hermite_stereo(
+    ring_l: &[f32],
+    ring_r: &[f32],
+    write_pos: usize,
+    delay_samples: f32,
+) -> (f32, f32) {
+    let len = ring_l.len();
     let d_int = libm::floorf(delay_samples) as usize;
     let frac = delay_samples - d_int as f32;
 
-    let idx = |offset: usize| -> usize { (write_pos + len * 2 - offset) % len };
-    let y0 = buf[idx(d_int.saturating_sub(1))];
-    let y1 = buf[idx(d_int)];
-    let y2 = buf[idx(d_int + 1)];
-    let y3 = buf[idx(d_int + 2)];
+    let (i0, i1, i2, i3) = if d_int >= 1 && d_int + 2 < len {
+        let i1 = if write_pos >= d_int {
+            write_pos - d_int
+        } else {
+            write_pos + len - d_int
+        };
+        let i0 = if i1 + 1 == len { 0 } else { i1 + 1 };
+        let i2 = if i1 == 0 { len - 1 } else { i1 - 1 };
+        let i3 = if i2 == 0 { len - 1 } else { i2 - 1 };
+        (i0, i1, i2, i3)
+    } else {
+        let idx = |offset: usize| -> usize { (write_pos + len * 2 - offset) % len };
+        (
+            idx(d_int.saturating_sub(1)),
+            idx(d_int),
+            idx(d_int + 1),
+            idx(d_int + 2),
+        )
+    };
 
-    hermite4(y0, y1, y2, y3, frac)
+    (
+        hermite4(ring_l[i0], ring_l[i1], ring_l[i2], ring_l[i3], frac),
+        hermite4(ring_r[i0], ring_r[i1], ring_r[i2], ring_r[i3], frac),
+    )
 }
 
 /// 实时共振峰移调与人声质地塑形处理器（零分配实时安全）。
@@ -242,6 +264,10 @@ pub struct VocalShifter {
     drive_bias: f32,
     drive_bias_tanh: f32,
     drive_inv_comp: f32,
+    need_pitch: bool,
+    need_formant: bool,
+    air_gain: f32,
+    formant_map: [(usize, usize, f32); FORMANT_BANDS],
 }
 
 impl VocalShifter {
@@ -251,7 +277,7 @@ impl VocalShifter {
         let sr = if sample_rate.is_finite() && sample_rate >= 8_000.0 {
             sample_rate
         } else {
-            48_000.0
+            crate::DEFAULT_SAMPLE_RATE_F32
         };
         // 32 ms 颗粒窗（4 抽头等功率 Hann 窗，有效延迟约 16 ms），缓冲 64 ms 余量充足
         let grain_frames = (sr * 0.032).clamp(256.0, 8192.0);
@@ -299,6 +325,10 @@ impl VocalShifter {
             drive_bias: 0.0,
             drive_bias_tanh: 0.0,
             drive_inv_comp: 1.0,
+            need_pitch: false,
+            need_formant: false,
+            air_gain: 0.45,
+            formant_map: [(0, 0, 0.0); FORMANT_BANDS],
         };
         s.set_params(VocalShifterParams::DEFAULT);
         s
@@ -309,7 +339,7 @@ impl VocalShifter {
         let sr = if sample_rate.is_finite() && sample_rate >= 8_000.0 {
             sample_rate
         } else {
-            48_000.0
+            crate::DEFAULT_SAMPLE_RATE_F32
         };
         let max_grain = ((self.ring_l.len().saturating_sub(8)) as f32 / 2.2).max(256.0);
         self.grain_frames = (sr * 0.032).clamp(256.0, max_grain);
@@ -344,6 +374,23 @@ impl VocalShifter {
             0.0
         };
         self.drive_inv_comp = 1.0 / (1.0 + p.drive * 1.45);
+        self.need_pitch = total_st.abs() > 1e-4;
+        let target_formant_shift_st = if p.formant_link >= 0.5 {
+            total_st + p.formant_st
+        } else {
+            p.formant_st
+        };
+        let net_formant_correction_st = target_formant_shift_st - total_st;
+        self.need_formant = net_formant_correction_st.abs() > 0.05 || p.formant_st.abs() > 0.05;
+        self.air_gain = (0.45 * db_to_gain(target_formant_shift_st * 0.5)).clamp(0.12, 1.2);
+        let shift_bins = target_formant_shift_st / BAND_STEP_SEMITONES;
+        for (i, slot) in self.formant_map.iter_mut().enumerate() {
+            let src_pos = (i as f32 - shift_bins).clamp(0.0, (FORMANT_BANDS - 1) as f32);
+            let lo = libm::floorf(src_pos) as usize;
+            let hi = (lo + 1).min(FORMANT_BANDS - 1);
+            let frac = src_pos - lo as f32;
+            *slot = (lo, hi, frac);
+        }
     }
 
     /// 当前参数副本。
@@ -405,11 +452,8 @@ impl VocalShifter {
         self.ring_l[self.write_pos] = in_l;
         self.ring_r[self.write_pos] = in_r;
 
-        let total_pitch_st = self.params.pitch_st + self.params.detune_cents * 0.01;
-        let need_pitch = total_pitch_st.abs() > 1e-4;
-
         // 1. 双抽头严格互补 Hann 窗移调（相位差 0.5，w0 + w1 ≡ 1.0，避免多抽头梳状抵消）
-        let (pit_l, pit_r) = if need_pitch {
+        let (pit_l, pit_r) = if self.need_pitch {
             let ph0 = self.phase;
             let mut ph1 = self.phase + 0.5;
             if ph1 >= 1.0 {
@@ -419,34 +463,25 @@ impl VocalShifter {
             let w1 = 1.0 - w0;
             let d0 = 2.0 + ph0 * self.grain_frames;
             let d1 = 2.0 + ph1 * self.grain_frames;
-            let l = w0 * read_hermite(&self.ring_l, self.write_pos, d0)
-                + w1 * read_hermite(&self.ring_l, self.write_pos, d1);
-            let r = w0 * read_hermite(&self.ring_r, self.write_pos, d0)
-                + w1 * read_hermite(&self.ring_r, self.write_pos, d1);
-            (l, r)
+            let (l0, r0) = read_hermite_stereo(&self.ring_l, &self.ring_r, self.write_pos, d0);
+            let (l1, r1) = read_hermite_stereo(&self.ring_l, &self.ring_r, self.write_pos, d1);
+            (w0 * l0 + w1 * l1, w0 * r0 + w1 * r1)
         } else {
             (in_l, in_r)
         };
 
         // 推进相位与写指针
         self.phase += self.phase_inc;
-        self.phase -= libm::floorf(self.phase);
-        self.write_pos = (self.write_pos + 1) % self.ring_l.len();
+        if self.phase >= 1.0 || self.phase < 0.0 {
+            self.phase -= libm::floorf(self.phase);
+        }
+        self.write_pos += 1;
+        if self.write_pos == self.ring_l.len() {
+            self.write_pos = 0;
+        }
 
-        // 2. 共振峰保真 / 独立偏移重塑
-        //    - unlinked (formant_link < 0.5): 目标共振峰位置 = 原声共振峰 + formant_st
-        //    - linked   (formant_link >= 0.5): 目标共振峰位置 = 原声共振峰 + pitch_st + formant_st
-        let target_formant_shift_st = if self.params.formant_link >= 0.5 {
-            total_pitch_st + self.params.formant_st
-        } else {
-            self.params.formant_st
-        };
-        // 相对于“已经随 pitch_st 偏移过的信号”还需矫正多少半音：
-        let net_formant_correction_st = target_formant_shift_st - total_pitch_st;
-        let need_formant =
-            net_formant_correction_st.abs() > 0.05 || self.params.formant_st.abs() > 0.05;
-
-        let (shaped_l, shaped_r) = if need_formant {
+        // 2. 共振峰保真 / 独立偏移重塑（参数相关映射与空气增益已在 set_params 预计算）
+        let (shaped_l, shaped_r) = if self.need_formant {
             let dry_mono = 0.5 * (in_l + in_r);
             let mut wet_band_l = [0.0_f32; FORMANT_BANDS];
             let mut wet_band_r = [0.0_f32; FORMANT_BANDS];
@@ -467,17 +502,11 @@ impl VocalShifter {
             }
 
             // 按目标共振峰偏移对干声包络做对数频率采样
-            let shift_bins = target_formant_shift_st / BAND_STEP_SEMITONES;
             let mut recon_l = 0.0_f32;
             let mut recon_r = 0.0_f32;
 
             for i in 0..FORMANT_BANDS {
-                // 目标频段 i 对应的原声包络来源坐标 = i - shift_bins
-                // 例：formant_st > 0（亮/女声化）时，高频段借用原声较低频段的高能量共振峰
-                let src_pos = (i as f32 - shift_bins).clamp(0.0, (FORMANT_BANDS - 1) as f32);
-                let lo = libm::floorf(src_pos) as usize;
-                let hi = (lo + 1).min(FORMANT_BANDS - 1);
-                let frac = src_pos - lo as f32;
+                let (lo, hi, frac) = self.formant_map[i];
                 let target_env = self.dry_env[lo] * (1.0 - frac) + self.dry_env[hi] * frac;
 
                 let desired_g = ((target_env + 1e-4) / (self.wet_env[i] + 1e-4)).clamp(0.15, 6.0);
@@ -497,10 +526,9 @@ impl VocalShifter {
             self.air_prev_out_r = flush_denormal(air_r);
 
             // 12 段叠加归一化 + 随共振峰偏移加权的空气层
-            let air_gain = (0.45 * db_to_gain(target_formant_shift_st * 0.5)).clamp(0.12, 1.2);
             (
-                recon_l * 0.65 + air_l * air_gain,
-                recon_r * 0.65 + air_r * air_gain,
+                recon_l * 0.65 + air_l * self.air_gain,
+                recon_r * 0.65 + air_r * self.air_gain,
             )
         } else {
             (pit_l, pit_r)

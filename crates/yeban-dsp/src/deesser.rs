@@ -304,6 +304,16 @@ impl DeEsser {
         if frames == 0 {
             return;
         }
+        if self.params.listen {
+            for (l_slot, r_slot) in left[..frames].iter_mut().zip(&mut right[..frames]) {
+                let l = if l_slot.is_finite() { *l_slot } else { 0.0 };
+                let r = if r_slot.is_finite() { *r_slot } else { 0.0 };
+                let (dl, dr) = self.det_bp.tick_stereo(l, r);
+                *l_slot = dl;
+                *r_slot = dr;
+            }
+            return;
+        }
         let atk = self.atk; // 1.5 ms 快速抓齿音
         let rel = self.rel; // 45 ms 自然恢复
         let thresh = self.params.threshold_db;
@@ -311,7 +321,6 @@ impl DeEsser {
         let range = self.params.range_db;
         let slope = self.slope;
         let split = self.params.split_band;
-        let listen = self.params.listen;
 
         let mut env = self.env;
         let mut g_smooth = self.gain_smooth;
@@ -321,11 +330,6 @@ impl DeEsser {
             let l = if l_slot.is_finite() { *l_slot } else { 0.0 };
             let r = if r_slot.is_finite() { *r_slot } else { 0.0 };
             let (dl, dr) = self.det_bp.tick_stereo(l, r);
-            if listen {
-                *l_slot = dl;
-                *r_slot = dr;
-                continue;
-            }
             let level = dl.abs().max(dr.abs());
             let c = if level > env { atk } else { rel };
             env = flush_denormal(c * env + (1.0 - c) * level);
@@ -388,7 +392,7 @@ fn sanitise_sr(sr: f32) -> f32 {
     if sr.is_finite() && sr >= 8000.0 {
         sr.min(384_000.0)
     } else {
-        48_000.0
+        crate::DEFAULT_SAMPLE_RATE_F32
     }
 }
 

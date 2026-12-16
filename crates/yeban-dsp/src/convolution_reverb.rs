@@ -24,7 +24,7 @@ pub const MAX_WET_TRIM_DB: f32 = 24.0;
 const WET_EPSILON: f32 = 1e-4;
 
 /// 从未调用 [`ConvolutionReverb::set_sample_rate`] 时用的采样率（Hz）。
-const DEFAULT_SAMPLE_RATE: f32 = 48_000.0;
+const DEFAULT_SAMPLE_RATE: f32 = crate::DEFAULT_SAMPLE_RATE_F32;
 
 /// 卷积混响的三个电平/时间参数。
 #[derive(Clone, Copy, Debug, PartialEq)]
