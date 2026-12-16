@@ -81,6 +81,14 @@ mod enabled {
 
     type OpenPort = Box<dyn Fn(&str) -> Result<Box<dyn LiveEventSource>, String>>;
 
+    /// 系统端口名列表的唯一入口（所有刷新/存在性/测试后端都经这里）。
+    /// `enumerate_input_ports()` 在 Windows 已走短命子进程；非 Windows 保持不变。
+    fn system_port_names() -> Result<Vec<String>, String> {
+        enumerate_input_ports()
+            .map(|ports| ports.into_iter().map(|port| port.name).collect())
+            .map_err(|error| error.to_string())
+    }
+
     struct Ports {
         list: Box<dyn Fn() -> Result<Vec<String>, String>>,
         open: OpenPort,
@@ -89,11 +97,7 @@ mod enabled {
     impl Ports {
         fn system() -> Self {
             Self {
-                list: Box::new(|| {
-                    enumerate_input_ports()
-                        .map(|ports| ports.into_iter().map(|port| port.name).collect())
-                        .map_err(|error| error.to_string())
-                }),
+                list: Box::new(system_port_names),
                 open: Box::new(|name| {
                     open_input_by_name(name, 0, INPUT_CAPACITY)
                         .map(|session| Box::new(session) as Box<dyn LiveEventSource>)
@@ -517,6 +521,13 @@ mod enabled {
         fn apply_refresh_result(&mut self, ui: &MainWindow, result: Result<Vec<String>, String>) {
             match result {
                 Ok(ports) => {
+                    let active_gone = self
+                        .active
+                        .as_ref()
+                        .map(|active| active.port.clone())
+                        .filter(|name| {
+                            ports.iter().filter(|entry| entry.as_str() == name).count() != 1
+                        });
                     if ports.is_empty() && self.active.is_none() {
                         ui.set_midi_input_settings_status(
                             crate::tr!("没有找到 MIDI 输入设备").into(),
@@ -529,10 +540,16 @@ mod enabled {
                             .map(|name| name.as_str().into())
                             .collect::<Vec<_>>(),
                     )));
+                    if let Some(name) = active_gone {
+                        let warning =
+                            crate::trf!("MIDI 输入设备「{}」已断开或名称不唯一，请重新选择", name);
+                        self.disconnect(ui);
+                        Self::fail(ui, &warning);
+                    }
                 }
                 Err(error) => {
-                    self.ports.clear();
-                    ui.set_midi_input_port_labels(ModelRc::default());
+                    // 枚举失败（子进程启动失败/超时/退出非零）：保留上次设备列表，
+                    // 但必须响亮报错，绝不把陈旧结果冒充刷新成功。
                     Self::fail(ui, &crate::trf!("读取 MIDI 输入设备失败：{}", error));
                 }
             }
@@ -580,7 +597,14 @@ mod enabled {
                     Err(std::sync::mpsc::TryRecvError::Empty) => {
                         self.pending_refresh = Some((generation, rx));
                     }
-                    Err(std::sync::mpsc::TryRecvError::Disconnected) => {}
+                    Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                        if generation == self.refresh_gen {
+                            self.apply_refresh_result(
+                                ui,
+                                Err("enumeration worker disconnected".to_owned()),
+                            );
+                        }
+                    }
                 }
             }
             if let Some((generation, name, persist, restore, rx)) = self.pending_connect.take() {
@@ -614,7 +638,22 @@ mod enabled {
                     Err(std::sync::mpsc::TryRecvError::Empty) => {
                         self.pending_connect = Some((generation, name, persist, restore, rx));
                     }
-                    Err(std::sync::mpsc::TryRecvError::Disconnected) => {}
+                    Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                        if generation == self.connect_gen {
+                            if restore {
+                                Self::fail_restore(ui, &name);
+                            } else {
+                                Self::fail(
+                                    ui,
+                                    &crate::trf!(
+                                        "连接 MIDI 输入设备「{}」失败：{}",
+                                        name,
+                                        "connect worker disconnected"
+                                    ),
+                                );
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -643,14 +682,16 @@ mod enabled {
                 let generation = self.refresh_gen;
                 let (tx, rx) = std::sync::mpsc::channel();
                 self.pending_refresh = Some((generation, rx));
-                let _ = std::thread::Builder::new()
+                let spawned = std::thread::Builder::new()
                     .name("yeban-midi-in-enum".to_owned())
                     .spawn(move || {
-                        let result = enumerate_input_ports()
-                            .map(|ports| ports.into_iter().map(|port| port.name).collect())
-                            .map_err(|error| error.to_string());
+                        let result = system_port_names();
                         let _ = tx.send(result);
                     });
+                if let Err(error) = spawned {
+                    self.pending_refresh = None;
+                    self.apply_refresh_result(ui, Err(error.to_string()));
+                }
                 return;
             }
             let result = (self.backend.list)();
@@ -674,13 +715,28 @@ mod enabled {
                     ui.set_midi_input_settings_status(
                         crate::trf!("正在连接 MIDI 输入设备「{}」…", name).into(),
                     );
-                    let _ = std::thread::Builder::new()
+                    let spawned = std::thread::Builder::new()
                         .name("yeban-midi-in-open".to_owned())
                         .spawn(move || {
                             let result = open_input_by_name(&target, 0, INPUT_CAPACITY)
                                 .map_err(|error| error.to_string());
                             let _ = tx.send(result);
                         });
+                    if let Err(error) = spawned {
+                        self.pending_connect = None;
+                        if restore {
+                            Self::fail_restore(ui, name);
+                        } else {
+                            Self::fail(
+                                ui,
+                                &crate::trf!(
+                                    "连接 MIDI 输入设备「{}」失败：{}",
+                                    name,
+                                    error.to_string()
+                                ),
+                            );
+                        }
+                    }
                     return;
                 }
                 let source = match (self.backend.open)(name) {
@@ -775,7 +831,13 @@ mod enabled {
                         self.pending_presence = Some((checked_name, rx));
                         return;
                     }
-                    Err(std::sync::mpsc::TryRecvError::Disconnected) => {}
+                    Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                        self.apply_presence_result(
+                            ui,
+                            &checked_name,
+                            Err("enumeration worker disconnected".to_owned()),
+                        );
+                    }
                 }
             }
             let now = Instant::now();
@@ -787,15 +849,17 @@ mod enabled {
             let name = active.port.clone();
             if self.system_async {
                 let (tx, rx) = std::sync::mpsc::channel();
-                self.pending_presence = Some((name, rx));
-                let _ = std::thread::Builder::new()
+                self.pending_presence = Some((name.clone(), rx));
+                let spawned = std::thread::Builder::new()
                     .name("yeban-midi-in-presence".to_owned())
                     .spawn(move || {
-                        let result = enumerate_input_ports()
-                            .map(|ports| ports.into_iter().map(|port| port.name).collect())
-                            .map_err(|error| error.to_string());
+                        let result = system_port_names();
                         let _ = tx.send(result);
                     });
+                if let Err(error) = spawned {
+                    self.pending_presence = None;
+                    self.apply_presence_result(ui, &name, Err(error.to_string()));
+                }
                 return;
             }
             let result = (self.backend.list)();
@@ -1108,6 +1172,7 @@ mod enabled {
         use crate::bridge::ViewState;
         use crate::scene::DemoScene;
         use crate::undo::UndoSession;
+        use slint::Model as _;
         use yeban_model::project::ClipContent;
         use yeban_ui_test_port::render::Tier1Window;
         use yeban_ui_test_port::{Size, encode_rgb8, find_by_accessible_id, node_from_handle};
@@ -1509,6 +1574,213 @@ mod enabled {
                 !ui.get_toast_action_opens_midi_settings(),
                 "红色失败不应再挂 MIDI 设置入口"
             );
+        }
+
+        #[test]
+        fn refresh_failure_preserves_old_list_and_reports_loudly() {
+            let _renderer = Tier1Window::install(Size::new(1440, 900)).expect("software window");
+            let project = yeban_model::samples::filled_project();
+            let view = ViewState::from_project(&project).expect("project view");
+            let scene = DemoScene::from_view(&view);
+            let ui = crate::host::build_main_window(&view, &scene).expect("main window");
+            crate::host::apply_language(&ui, crate::cli::Language::ZhCn);
+            ui.show().expect("show window");
+
+            let fail = Rc::new(std::cell::Cell::new(false));
+            let fail_list = Rc::clone(&fail);
+            let state = wire_with(
+                &ui,
+                Ports {
+                    list: Box::new(move || {
+                        if fail_list.get() {
+                            Err("MIDI 端口枚举子进程超时（5000 ms）".to_owned())
+                        } else {
+                            Ok(vec!["Port A".to_owned(), "Port B".to_owned()])
+                        }
+                    }),
+                    open: Box::new(|_| Err("unused".to_owned())),
+                },
+                Box::new(|_| Ok(())),
+                Box::new(|_| Ok(())),
+                Vec::new(),
+            );
+
+            state.borrow_mut().refresh(&ui);
+            assert_eq!(
+                state.borrow().ports,
+                vec!["Port A".to_owned(), "Port B".to_owned()]
+            );
+            assert_eq!(ui.get_midi_input_port_labels().row_count(), 2);
+
+            fail.set(true);
+            state.borrow_mut().refresh(&ui);
+            assert_eq!(
+                state.borrow().ports,
+                vec!["Port A".to_owned(), "Port B".to_owned()],
+                "刷新失败必须保留上次成功列表"
+            );
+            assert_eq!(
+                ui.get_midi_input_port_labels().row_count(),
+                2,
+                "UI 设备列表也必须保留"
+            );
+            let status = ui.get_midi_input_settings_status();
+            assert!(status.contains("读取 MIDI 输入设备失败"), "{status}");
+            assert!(status.contains("超时"), "{status}");
+            assert!(ui.get_toast_is_error(), "刷新失败必须有可见红色提示");
+        }
+
+        #[test]
+        fn refresh_removing_connected_port_disconnects_with_visible_warning() {
+            let _renderer = Tier1Window::install(Size::new(1440, 900)).expect("software window");
+            let project = yeban_model::samples::filled_project();
+            let view = ViewState::from_project(&project).expect("project view");
+            let scene = DemoScene::from_view(&view);
+            let ui = crate::host::build_main_window(&view, &scene).expect("main window");
+            crate::host::apply_language(&ui, crate::cli::Language::ZhCn);
+            ui.show().expect("show window");
+
+            let ports = Rc::new(RefCell::new(vec!["Port A".to_owned()]));
+            let list_ports = Rc::clone(&ports);
+            let (mut sender, receiver) = yeban_midi_io::input::event_channel(8);
+            let receiver = RefCell::new(Some(receiver));
+            let state = wire_with(
+                &ui,
+                Ports {
+                    list: Box::new(move || Ok(list_ports.borrow().clone())),
+                    open: Box::new(move |name| {
+                        assert_eq!(name, "Port A");
+                        Ok(Box::new(
+                            receiver.borrow_mut().take().expect("only one open"),
+                        ))
+                    }),
+                },
+                Box::new(|_| Ok(())),
+                Box::new(|_| Ok(())),
+                Vec::new(),
+            );
+
+            state.borrow_mut().refresh(&ui);
+            state.borrow_mut().connect(&ui, "Port A", true, false);
+            assert_eq!(
+                state
+                    .borrow()
+                    .active
+                    .as_ref()
+                    .map(|active| active.port.as_str()),
+                Some("Port A")
+            );
+            assert_eq!(ui.get_midi_input_active_port().as_str(), "Port A");
+
+            *ports.borrow_mut() = vec!["Port B".to_owned()];
+            state.borrow_mut().refresh(&ui);
+            assert!(state.borrow().active.is_none(), "已连接端口消失必须断开");
+            assert_eq!(ui.get_midi_input_active_port().as_str(), "");
+            assert_eq!(ui.get_midi_input_port_labels().row_count(), 1);
+            let status = ui.get_midi_input_settings_status();
+            assert!(status.contains("已断开或名称不唯一"), "{status}");
+            assert!(ui.get_toast_is_error(), "端口消失必须响亮提示");
+            sender.handle_message(0, &[0x90, 60, 100]);
+        }
+
+        #[test]
+        fn presence_check_auto_disconnects_when_connected_port_vanishes() {
+            let _renderer = Tier1Window::install(Size::new(1440, 900)).expect("software window");
+            let project = yeban_model::samples::filled_project();
+            let view = ViewState::from_project(&project).expect("project view");
+            let scene = DemoScene::from_view(&view);
+            let ui = crate::host::build_main_window(&view, &scene).expect("main window");
+            crate::host::apply_language(&ui, crate::cli::Language::ZhCn);
+            ui.show().expect("show window");
+
+            let ports = Rc::new(RefCell::new(vec!["Port A".to_owned()]));
+            let list_ports = Rc::clone(&ports);
+            let (mut sender, receiver) = yeban_midi_io::input::event_channel(8);
+            let receiver = RefCell::new(Some(receiver));
+            let state = wire_with(
+                &ui,
+                Ports {
+                    list: Box::new(move || Ok(list_ports.borrow().clone())),
+                    open: Box::new(move |name| {
+                        assert_eq!(name, "Port A");
+                        Ok(Box::new(
+                            receiver.borrow_mut().take().expect("only one open"),
+                        ))
+                    }),
+                },
+                Box::new(|_| Ok(())),
+                Box::new(|_| Ok(())),
+                Vec::new(),
+            );
+
+            state.borrow_mut().connect(&ui, "Port A", true, false);
+            assert!(state.borrow().active.is_some());
+            *ports.borrow_mut() = vec!["Port B".to_owned()];
+            state.borrow_mut().next_presence_check =
+                Instant::now() - std::time::Duration::from_millis(1);
+            state.borrow_mut().check_presence(&ui);
+
+            assert!(
+                state.borrow().active.is_none(),
+                "presence 检查发现设备消失必须自动断开，不能继续显示连接中"
+            );
+            assert_eq!(ui.get_midi_input_active_port().as_str(), "");
+            let status = ui.get_midi_input_settings_status();
+            assert!(status.contains("已断开或名称不唯一"), "{status}");
+            assert!(ui.get_toast_is_error(), "自动断开必须响亮提示用户重选");
+            sender.handle_message(0, &[0x90, 60, 100]);
+        }
+
+        #[test]
+        fn restored_connection_lists_active_port_with_checkmark_after_refresh() {
+            let renderer = Tier1Window::install(Size::new(1440, 900)).expect("software window");
+            let project = yeban_model::samples::filled_project();
+            let view = ViewState::from_project(&project).expect("project view");
+            let scene = DemoScene::from_view(&view);
+            let ui = crate::host::build_main_window(&view, &scene).expect("main window");
+            crate::host::apply_language(&ui, crate::cli::Language::ZhCn);
+            ui.show().expect("show window");
+
+            let (mut sender, receiver) = yeban_midi_io::input::event_channel(8);
+            let receiver = RefCell::new(Some(receiver));
+            let state = wire_with(
+                &ui,
+                Ports {
+                    list: Box::new(|| {
+                        Ok(vec![
+                            "YebanSecond".to_owned(),
+                            "YebanLate".to_owned(),
+                            "YebanOutNew".to_owned(),
+                            "YebanRenamed".to_owned(),
+                        ])
+                    }),
+                    open: Box::new(move |name| {
+                        assert_eq!(name, "YebanSecond");
+                        Ok(Box::new(
+                            receiver.borrow_mut().take().expect("only one open"),
+                        ))
+                    }),
+                },
+                Box::new(|_| Ok(())),
+                Box::new(|_| Ok(())),
+                Vec::new(),
+            );
+
+            // 模拟启动自动恢复连接成功（restore=true），随后打开设置触发刷新。
+            state.borrow_mut().connect(&ui, "YebanSecond", false, true);
+            ui.invoke_open_midi_input_settings();
+            assert_eq!(ui.get_midi_input_port_labels().row_count(), 4);
+            assert_eq!(
+                ui.get_midi_input_active_port().as_str(),
+                "YebanSecond",
+                "自动恢复的已连接端口必须保留 active 标记"
+            );
+            let node = capture("restored-active", &renderer, &ui);
+            assert_eq!(
+                node.label, "✓ YebanSecond",
+                "刷新后的设备列表必须包含活动端口并显示 ✓"
+            );
+            sender.handle_message(0, &[0x90, 60, 100]);
         }
     }
 }

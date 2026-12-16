@@ -127,6 +127,24 @@ impl Config {
 }
 
 fn main() -> ExitCode {
+    // 短命 MIDI 枚举子进程：由 yeban-midi-io 的隔离枚举器带内部环境变量与隐藏开关启动，
+    // 必须在令牌/HTTP/stdio 启动之前返回。
+    #[cfg(all(windows, feature = "midi-input"))]
+    {
+        let raw_args: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
+        if raw_args.len() == 1
+            && raw_args[0] == std::ffi::OsStr::new(yeban_midi_io::input::ENUM_CHILD_SWITCH)
+            && std::env::var_os(yeban_midi_io::input::ENUM_CHILD_ENV).is_some()
+        {
+            return match yeban_midi_io::input::run_enum_child() {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(error) => {
+                    eprintln!("yeban-mcp: MIDI 输入端口枚举子进程失败：{error}");
+                    ExitCode::from(1)
+                }
+            };
+        }
+    }
     let config = match Config::parse(std::env::args().skip(1)) {
         Ok(Invocation::Help) => {
             print!("{USAGE}");
