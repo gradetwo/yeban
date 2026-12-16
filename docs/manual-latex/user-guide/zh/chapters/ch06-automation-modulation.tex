@@ -164,7 +164,7 @@ MPE 区是固定区：主通道 0、成员通道 1--15 写死，没有区配置�
 与自动化写入共用同一条提交路径，因此撤销可以逐步还原，不会出现「曲线改了
 但工程没记」的情况。
 
-设备参数的范围要说清：这里只指内置设备（通道条、EQ、压缩、混响等）；外部 VST3/CLAP 插件参数不走按种类拒绝的路径：模型按设备槽与参数序号寻址（\texttt{slotIndex}/\texttt{paramIndex}），不按 \texttt{DeviceKind} 拒绝；实际限制在 GUI 界面——本版装载的外部插件参数表为空，GUI 界面上没有可选参数，因此通常没有可绑的目标。可录制手势也只有 EQ 低架增益；设备参数泳道一旦存在，GUI 泳道手势就能编辑其点，但 GUI 界面没有为非 EQ 设备参数新建泳道或写入第一个点的入口——首条泳道与第一个点经 MCP（\texttt{yeban\_edit\_automation}）或 TUI（\texttt{:auto device} 加设备槽与参数序开目标后按 \texttt{a} 设点）生成；该工具取三个参数：\texttt{paramName} 是目标参数名（与插件参数契约同一套规范名），\texttt{slotIndex} 与 \texttt{paramIndex} 定位设备槽与参数序号，两者缺省都是 $0$。值域口径也要说清：\texttt{DeviceParam} 没有名义值域，泳道值是参数的原生绝对值，不是插件的 $0$--$1$ 归一化值；泳道未声明显式值域时，MCP 与 TUI 写点只查有限数、不钳位也不按值域拒绝。插件宿主的 \texttt{ParamInfo} 虽带 \texttt{default\_normalized}（$0.0$--$1.0$）与可自动化标志 \texttt{can\_automate}，但两者都未接线：装载不把 \texttt{ParamInfo} 写进设备参数表，因此预填参数表的工程里写点应按原生绝对值写，不要写归一化值。
+内置设备（通道条、EQ、压缩、混响等）可自动化：除 EQ 低架增益的录制手势外，GUI 的泳道手势可编辑已存在泳道的点，但没有为非 EQ 设备参数新建泳道或写入第一个点的入口——内置设备非 EQ 的首条泳道与第一个点可经 MCP（\texttt{yeban\_edit\_automation}）或 TUI（\texttt{:auto device} 加设备槽与参数序开目标后按 \texttt{a} 设点）生成。外部 VST3/CLAP 插件参数在类型层不被按种类拒绝：模型按设备槽与参数序号寻址（\texttt{slotIndex}/\texttt{paramIndex}），不按 \texttt{DeviceKind} 拒绝；但本版装载外部插件时参数表恒为空，\texttt{validate\_against} 对 \texttt{paramIndex >= device.params.len()} 即拒，MCP 与 TUI 在建首条泳道前都会先对账，因此经装载路径建首条外部插件泳道恒被拒（参数序越界或 \texttt{paramNameNotFound}）；地址仅在工程文件自带已填充参数表时可达。该工具取三个参数：\texttt{paramName} 是目标参数名（与设备自身存储的参数名同集，按大小写不敏感匹配），\texttt{slotIndex} 与 \texttt{paramIndex} 定位设备槽与参数序号，两者缺省都是 $0$。值域口径也要说清：\texttt{DeviceParam} 没有名义值域，泳道值是参数的原生绝对值，不是插件的 $0$--$1$ 归一化值；泳道未声明显式值域时，MCP 与 TUI 写点只查有限数、不钳位也不按值域拒绝。插件宿主的 \texttt{ParamInfo} 虽带 \texttt{default\_normalized}（$0.0$--$1.0$）与可自动化标志 \texttt{can\_automate}，但两者都未接线：装载不把 \texttt{ParamInfo} 写进设备参数表，因此预填参数表的工程里写点应按原生绝对值写，不要写归一化值。 实时落点另有一道旁通门：\texttt{realtime\_device\_param\_slot} 对 \texttt{device.bypassed} 直接返回 \texttt{None}，所以设备旁通时其参数泳道没有实时落点——内置效果器旁通时同样不落地、角标同标未落地。宿主参数面也不对称：VST3 的 \texttt{set\_parameter} 是真实实现，但激活期以 \texttt{SetParameterWhileActive} 拒绝；CLAP 的 \texttt{parameters()} 恒空、\texttt{set\_parameter} 恒报错（参数扩展未接）；\texttt{yeban-app}/\texttt{yeban-engine}/\texttt{yeban-render} 对 \texttt{set\_parameter} 零调用点，插件宿主无自动化接线的结论不变。
 导出也不是无条件：只有目标在导出落点表里有落点时才生效；侧链或查不到的发送边、未知参数名等没有导出落点，导出里也不生效。
 
 泳道取值域覆盖经 MCP \texttt{setAutomationLane} 的 \texttt{lane.domain} 给出：对象 \texttt{\{"min":\ldots,"max":\ldots\}} 覆盖目标的名义值域，\texttt{null} 清除覆盖回到名义值域，省略该键保留现值；两端点按大小排序成闭区间（写反不报错），任一端点非有限则整次拒绝。单位由目标派生（\texttt{AutomationUnit} 四类：\texttt{Decibels}、\texttt{Normalized}、\texttt{Bipolar}、\texttt{Native}），轴标签只有 \texttt{Decibels} 带 \texttt{dB} 后缀，其余三类无后缀。宏映射的 \texttt{depth} 必须有限，非有限深度在提交校验时拒绝。LFO\index{LFO（低频振荡器）} 波形缺省为 \texttt{Sine}（正弦，未给 \texttt{lfo\_wave} 时即正弦）。
@@ -213,9 +213,10 @@ MPE 区是固定区：主通道 0、成员通道 1--15 写死，没有区配置�
 
 \begin{itemize}
   \item \textbf{CC 泳道的通道}：MIDI CC 目标的通道字段取 0--15；缺省（旧文档）沿用本轨通道。同一轨道要在多个通道上分别控制时，按通道各建一条泳道；导出 MIDI 时事件落在该泳道记录的通道上。
-  \item \textbf{只有四种连续曲线}：线性、指数、对数、S 型，缺省线性；没有阶梯（Hold）或保持曲线。需要近似「保持到下一个点」，就在同一 tick 放两个点，用前一个点的值撑住。
+  \item \textbf{只有四种连续曲线}：线性、指数、对数、S 型，缺省线性；没有阶梯（Hold）或保持曲线。要近似从某 tick 起跳变到新值，在跳变 tick 前 1 tick 放旧值点、在跳变 tick 放新值点（两点间只跨 1 tick 插值）；在同一 tick 放两个点不会形成阶梯，另一条只会被同 tick 胜者遮蔽。
   \item \textbf{单位随目标而定}：音量与发送增益是 dB，声相是双极值，宏是归一化值，设备参数与 MIDI CC 是原生值，不做换算。
-  \item \textbf{同一 tick 上有多个点}：求值按 (tick, id) 升序排序后取最前一点，所以首个 tick 之前显示的是该点的值；同 tick 多点时，首点之前与首点处可能不同，会看到一次跳变。同 tick 以 id 最小者为准，不取最大者。
+  \item \textbf{同一 tick 上有多个点}：在某个 tick 及其之后，求值取该 tick 上点身份（id）最大的点；只有首个 tick 之前保持的是首 tick 上身份最小的那个点的值，所以首 tick 之前与首 tick 处可能不同，会看到一次跳变。
+  \item \textbf{MIDI 导出只写采样点，不保留曲线形状}：导出器 \texttt{track\_control\_changes}（\texttt{crates/yeban-midi/src/export.rs}）把音量、声相与 MIDI CC 泳道的每个点按原 tick 写成对应 CC 事件，不按曲线形状细采样，也不做插值；点到点的曲线形状（线性/指数/对数/S 形）在 MIDI 导出中丢失，接收端只看到离散 CC 点。
   \item \textbf{速度与拍号不是自动化目标}：六类目标里没有 Tempo（也没有拍号），变速走 \texttt{tempo\_map}——tick $\to$ BPM 的阶梯点，速度在两点之间恒定；这份阶梯点没有界面编辑器，写入路三条：MCP 的 \texttt{setTempoPoint}、MIDI 导入与 Logic 导入（命令行 \texttt{--apply-ops} 与 MCP 共用解析器，亦可写设点），详见第~\ref{ch:projects}~章。
   \item \textbf{片段淡化只有长度，没有形状可选}：音频摆放只存 \texttt{fade\_in\_ticks} 与 \texttt{fade\_out\_ticks} 两个长度（单位 tick），增益曲线恒为等功率 $\sqrt{t}$（淡出用剩余比例开方），没有线性/对数/指数之选，也没有逐段曲线；长度与拒绝条件见第~\ref{ch:tracks-clips}~章。
 \end{itemize}

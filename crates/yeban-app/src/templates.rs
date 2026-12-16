@@ -98,7 +98,7 @@ fn canonical_physical_path(path: &Path) -> Result<PathBuf, String> {
                 ancestor = parent;
             }
             _ => {
-                return Err(format!(
+                return Err(crate::trf!(
                     "路径 `{}` 没有可访问的已存在祖先目录，拒绝使用",
                     path.display()
                 ));
@@ -127,8 +127,9 @@ fn ensure_within_canonical_boundary(
     let boundary_physical = canonical_physical_path(boundary)?;
     let target_physical = canonical_physical_path(target)?;
     if !target_physical.starts_with(&boundary_physical) {
-        return Err(format!(
-            "{what}的实际物理目标 `{}` 不在边界 `{}` 之下（路径中可能有 junction/符号链接指向根外），拒绝操作",
+        return Err(crate::trf!(
+            "{}的实际物理目标 `{}` 不在边界 `{}` 之下（路径中可能有 junction/符号链接指向根外），拒绝操作",
+            what,
             target_physical.display(),
             boundary_physical.display()
         ));
@@ -145,8 +146,9 @@ fn ensure_outside_factory_root(target: &Path, what: &str) -> Result<(), String> 
     let factory_physical = canonical_physical_path(&factory)?;
     let target_physical = canonical_physical_path(target)?;
     if target_physical.starts_with(&factory_physical) {
-        return Err(format!(
-            "{what}的实际物理目标 `{}` 位于只读工厂模板根 `{}` 之内（路径中可能有 junction/符号链接），拒绝写入",
+        return Err(crate::trf!(
+            "{}的实际物理目标 `{}` 位于只读工厂模板根 `{}` 之内（路径中可能有 junction/符号链接），拒绝写入",
+            what,
             target_physical.display(),
             factory_physical.display()
         ));
@@ -157,21 +159,21 @@ fn ensure_outside_factory_root(target: &Path, what: &str) -> Result<(), String> 
 /// 用户模板根必须是绝对路径，且词法与物理落点都位于用户主目录下。
 fn validate_user_template_root(root: &Path) -> Result<(), String> {
     if !root.is_absolute() {
-        return Err(format!(
+        return Err(crate::trf!(
             "用户模板根必须是绝对路径，实际 `{}`；拒绝退化为当前工作目录",
             root.display()
         ));
     }
     let home = yeban_model::preset::user_home_dir()?;
     if !root.starts_with(&home) {
-        return Err(format!(
+        return Err(crate::trf!(
             "用户模板根必须位于用户主目录 `{}` 下，实际 `{}`",
             home.display(),
             root.display()
         ));
     }
-    ensure_within_canonical_boundary(&home, root, "用户模板根")?;
-    ensure_outside_factory_root(root, "用户模板根")
+    ensure_within_canonical_boundary(&home, root, &crate::tr!("用户模板根"))?;
+    ensure_outside_factory_root(root, &crate::tr!("用户模板根"))
 }
 
 /// 确保用户模板根存在（不存在则连同父目录一并创建）。
@@ -280,9 +282,10 @@ fn load_factory_name_i18n(
     let text = match std::fs::read_to_string(&manifest) {
         Ok(text) => text,
         Err(error) => {
-            diagnostics.push(format!(
-                "工厂模板清单 `{}` 不可读: {error}；模板名回退中文原文",
-                manifest.display()
+            diagnostics.push(crate::trf!(
+                "工厂模板清单 `{}` 不可读: {}；模板名回退中文原文",
+                manifest.display(),
+                error
             ));
             return BTreeMap::new();
         }
@@ -290,9 +293,10 @@ fn load_factory_name_i18n(
     let value: serde_json::Value = match serde_json::from_str(&text) {
         Ok(value) => value,
         Err(error) => {
-            diagnostics.push(format!(
-                "工厂模板清单 `{}` 解析失败: {error}；模板名回退中文原文",
-                manifest.display()
+            diagnostics.push(crate::trf!(
+                "工厂模板清单 `{}` 解析失败: {}；模板名回退中文原文",
+                manifest.display(),
+                error
             ));
             return BTreeMap::new();
         }
@@ -304,34 +308,42 @@ fn load_factory_name_i18n(
         .into_iter()
         .flatten()
     {
+        let missing_id = crate::tr!("<无 id>");
         let entry_id = item
             .get("id")
             .and_then(|id| id.as_str())
-            .unwrap_or("<无 id>");
+            .unwrap_or(&missing_id);
         let Some(relative_path) = item.get("relative_path").and_then(|path| path.as_str()) else {
-            diagnostics.push(format!(
-                "工厂模板清单条目 `{entry_id}` 缺 relative_path 字符串，已跳过"
+            diagnostics.push(crate::trf!(
+                "工厂模板清单条目 `{}` 缺 relative_path 字符串，已跳过",
+                entry_id
             ));
             continue;
         };
         let Some(relative) = relative_path.strip_prefix(PREFIX) else {
-            diagnostics.push(format!(
-                "工厂模板清单条目 `{entry_id}` 的 relative_path `{relative_path}` 不在工厂模板根下，已跳过"
+            diagnostics.push(crate::trf!(
+                "工厂模板清单条目 `{}` 的 relative_path `{}` 不在工厂模板根下，已跳过",
+                entry_id,
+                relative_path
             ));
             continue;
         };
         if !relative.ends_with(&format!(".{TEMPLATE_FILE_EXTENSION}")) {
             // 非模板资产条目（如 README.md）：文件在即正常跳过，不存在即悬空。
             if !root.join(relative).is_file() {
-                diagnostics.push(format!(
-                    "工厂模板清单条目 `{entry_id}` 指向不存在的文件 `{relative_path}`，已跳过"
+                diagnostics.push(crate::trf!(
+                    "工厂模板清单条目 `{}` 指向不存在的文件 `{}`，已跳过",
+                    entry_id,
+                    relative_path
                 ));
             }
             continue;
         }
         if !root.join(relative).is_file() {
-            diagnostics.push(format!(
-                "工厂模板清单条目 `{entry_id}` 指向不存在的模板文件 `{relative_path}`，已跳过"
+            diagnostics.push(crate::trf!(
+                "工厂模板清单条目 `{}` 指向不存在的模板文件 `{}`，已跳过",
+                entry_id,
+                relative_path
             ));
             continue;
         }
@@ -346,15 +358,19 @@ fn load_factory_name_i18n(
                     Some(name) => {
                         translations.insert(key.clone(), name.to_owned());
                     }
-                    None => diagnostics.push(format!(
-                        "工厂模板 `{relative}` 的 name_i18n[{key}] 不是字符串，已忽略"
+                    None => diagnostics.push(crate::trf!(
+                        "工厂模板 `{}` 的 name_i18n[{}] 不是字符串，已忽略",
+                        relative,
+                        key
                     )),
                 }
             }
         }
         if translations.is_empty() {
-            diagnostics.push(format!(
-                "工厂模板 `{relative}`（`{source_name}`）没有 name_i18n 条目，九语显示中文原文名"
+            diagnostics.push(crate::trf!(
+                "工厂模板 `{}`（`{}`）没有 name_i18n 条目，九语显示中文原文名",
+                relative,
+                source_name
             ));
         } else {
             let missing: Vec<&str> = crate::cli::Language::ALL
@@ -363,8 +379,10 @@ fn load_factory_name_i18n(
                 .filter(|key| !translations.contains_key(*key))
                 .collect();
             if !missing.is_empty() {
-                diagnostics.push(format!(
-                    "工厂模板 `{relative}`（`{source_name}`）缺 {} 条 name_i18n 译文：{}；缺语言的界面回退中文原文名",
+                diagnostics.push(crate::trf!(
+                    "工厂模板 `{}`（`{}`）缺 {} 条 name_i18n 译文：{}；缺语言的界面回退中文原文名",
+                    relative,
+                    source_name,
                     missing.len(),
                     missing.join("/")
                 ));
@@ -442,7 +460,7 @@ where
             .unwrap_or_else(|_| {
                 let listing = TemplateListing {
                     entries: Vec::new(),
-                    diagnostics: vec![format!(
+                    diagnostics: vec![crate::trf!(
                         "模板扫描线程崩溃（已隔离，界面未改）：`{}`",
                         roots.user.display()
                     )],
@@ -526,18 +544,22 @@ fn list_templates_in(
             // 保留人话文案（T-FIX-2019582 F4）并附根路径。诊断经
             // `emit_template_diagnostics` 同步进调试日志，不再另发一行。
             diagnostics.push(match source {
-                TemplateSource::Factory => format!(
+                TemplateSource::Factory => crate::trf!(
                     "工厂模板根 `{}` 不存在，工厂模板不可用（安装不完整）",
                     root.display()
                 ),
                 TemplateSource::User => {
-                    format!("还没有自定义模板（用户模板根 `{}` 不存在）", root.display())
+                    crate::trf!("还没有自定义模板（用户模板根 `{}` 不存在）", root.display())
                 }
             });
             return;
         }
         Err(error) => {
-            diagnostics.push(format!("无法读取模板目录 `{}`: {error}", root.display()));
+            diagnostics.push(crate::trf!(
+                "无法读取模板目录 `{}`: {}",
+                root.display(),
+                error
+            ));
             return;
         }
     };
@@ -546,9 +568,10 @@ fn list_templates_in(
         let entry = match entry {
             Ok(entry) => entry,
             Err(error) => {
-                diagnostics.push(format!(
-                    "读取模板目录 `{}` 的条目失败: {error}",
-                    root.display()
+                diagnostics.push(crate::trf!(
+                    "读取模板目录 `{}` 的条目失败: {}",
+                    root.display(),
+                    error
                 ));
                 continue;
             }
@@ -557,7 +580,11 @@ fn list_templates_in(
         let is_dir = match entry.file_type() {
             Ok(file_type) => file_type.is_dir(),
             Err(error) => {
-                diagnostics.push(format!("无法检查模板路径 `{}`: {error}", path.display()));
+                diagnostics.push(crate::trf!(
+                    "无法检查模板路径 `{}`: {}",
+                    path.display(),
+                    error
+                ));
                 continue;
             }
         };
@@ -566,7 +593,7 @@ fn list_templates_in(
         }
         match entry.file_name().into_string() {
             Ok(name) => style_names.push(name),
-            Err(name) => diagnostics.push(format!(
+            Err(name) => diagnostics.push(crate::trf!(
                 "模板目录名不是 UTF-8，已跳过: `{}`",
                 Path::new(&name).display()
             )),
@@ -577,9 +604,10 @@ fn list_templates_in(
         let substyles = match std::fs::read_dir(root.join(&style)) {
             Ok(substyles) => substyles,
             Err(error) => {
-                diagnostics.push(format!(
-                    "无法读取模板目录 `{}`: {error}",
-                    root.join(&style).display()
+                diagnostics.push(crate::trf!(
+                    "无法读取模板目录 `{}`: {}",
+                    root.join(&style).display(),
+                    error
                 ));
                 continue;
             }
@@ -589,9 +617,10 @@ fn list_templates_in(
             let entry = match entry {
                 Ok(entry) => entry,
                 Err(error) => {
-                    diagnostics.push(format!(
-                        "读取模板目录 `{}` 的条目失败: {error}",
-                        root.join(&style).display()
+                    diagnostics.push(crate::trf!(
+                        "读取模板目录 `{}` 的条目失败: {}",
+                        root.join(&style).display(),
+                        error
                     ));
                     continue;
                 }
@@ -600,7 +629,11 @@ fn list_templates_in(
             let is_dir = match entry.file_type() {
                 Ok(file_type) => file_type.is_dir(),
                 Err(error) => {
-                    diagnostics.push(format!("无法检查模板路径 `{}`: {error}", path.display()));
+                    diagnostics.push(crate::trf!(
+                        "无法检查模板路径 `{}`: {}",
+                        path.display(),
+                        error
+                    ));
                     continue;
                 }
             };
@@ -609,7 +642,7 @@ fn list_templates_in(
             }
             match entry.file_name().into_string() {
                 Ok(name) => substyle_names.push(name),
-                Err(name) => diagnostics.push(format!(
+                Err(name) => diagnostics.push(crate::trf!(
                     "模板目录名不是 UTF-8，已跳过: `{}`",
                     Path::new(&name).display()
                 )),
@@ -621,7 +654,11 @@ fn list_templates_in(
             let files = match std::fs::read_dir(&dir) {
                 Ok(files) => files,
                 Err(error) => {
-                    diagnostics.push(format!("无法读取模板目录 `{}`: {error}", dir.display()));
+                    diagnostics.push(crate::trf!(
+                        "无法读取模板目录 `{}`: {}",
+                        dir.display(),
+                        error
+                    ));
                     continue;
                 }
             };
@@ -630,9 +667,10 @@ fn list_templates_in(
                 let entry = match entry {
                     Ok(entry) => entry,
                     Err(error) => {
-                        diagnostics.push(format!(
-                            "读取模板目录 `{}` 的条目失败: {error}",
-                            dir.display()
+                        diagnostics.push(crate::trf!(
+                            "读取模板目录 `{}` 的条目失败: {}",
+                            dir.display(),
+                            error
                         ));
                         continue;
                     }
@@ -641,7 +679,11 @@ fn list_templates_in(
                 let is_file = match entry.file_type() {
                     Ok(file_type) => file_type.is_file(),
                     Err(error) => {
-                        diagnostics.push(format!("无法检查模板文件 `{}`: {error}", path.display()));
+                        diagnostics.push(crate::trf!(
+                            "无法检查模板文件 `{}`: {}",
+                            path.display(),
+                            error
+                        ));
                         continue;
                     }
                 };
@@ -653,7 +695,7 @@ fn list_templates_in(
                 }
                 match path.file_stem().and_then(|stem| stem.to_str()) {
                     Some(name) => names.push(name.to_owned()),
-                    None => diagnostics.push(format!(
+                    None => diagnostics.push(crate::trf!(
                         "模板文件名不是 UTF-8，已跳过: `{}`",
                         path.display()
                     )),
@@ -672,8 +714,9 @@ fn list_templates_in(
                     .unwrap_or_default();
                 let localized = name_i18n.get(&relative).cloned().unwrap_or_default();
                 if source == TemplateSource::Factory && localized.is_empty() {
-                    diagnostics.push(format!(
-                        "工厂模板 `{relative}` 未在 manifest 登记 name_i18n，九语显示中文原文名"
+                    diagnostics.push(crate::trf!(
+                        "工厂模板 `{}` 未在 manifest 登记 name_i18n，九语显示中文原文名",
+                        relative
                     ));
                 }
                 out.push(TemplateEntry {
@@ -844,7 +887,7 @@ pub fn build_chooser_rows_matching(
 /// 把一条**用户模板**条目解析成可安全改动的绝对路径。
 fn resolve_user_template_path(user_root: &Path, entry: &TemplateEntry) -> Result<PathBuf, String> {
     if entry.source != TemplateSource::User {
-        return Err(format!(
+        return Err(crate::trf!(
             "模板 `{}` 来自工厂根，工厂模板只读，不能删除或改名",
             entry.name
         ));
@@ -861,10 +904,10 @@ fn resolve_user_template_path(user_root: &Path, entry: &TemplateEntry) -> Result
             entry.path.display()
         ));
     }
-    let path = ensure_within_canonical_boundary(user_root, &entry.path, "用户模板")?;
-    ensure_outside_factory_root(&path, "用户模板")?;
+    let path = ensure_within_canonical_boundary(user_root, &entry.path, &crate::tr!("用户模板"))?;
+    ensure_outside_factory_root(&path, &crate::tr!("用户模板"))?;
     if path.extension().and_then(std::ffi::OsStr::to_str) != Some("yeban") {
-        return Err(format!(
+        return Err(crate::trf!(
             "用户模板 `{}` 不是 `.yeban` 文件，拒绝改动",
             entry.path.display()
         ));
@@ -892,7 +935,7 @@ pub fn rename_user_template(
         return Ok(path);
     }
     if target.exists() {
-        return Err(format!(
+        return Err(crate::trf!(
             "目标模板 `{}` 已存在，改名不会覆盖；请换一个名字",
             target.display()
         ));
@@ -939,7 +982,7 @@ pub fn validate_template_segment(field: &str, raw: &str) -> Result<String, Strin
         return Err(crate::trf!("{}不能包含控制字符", field));
     }
     crate::save_path::validate_windows_reserved_and_trailing(trimmed)
-        .map_err(|error| format!("{field}不合法：{error}"))?;
+        .map_err(|error| crate::trf!("{}不合法：{}", field, error))?;
     Ok(trimmed.to_owned())
 }
 
@@ -981,7 +1024,11 @@ impl std::fmt::Display for SaveTemplateError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             SaveTemplateError::Exists(path) => {
-                write!(formatter, "同名模板已存在：`{}`", path.display())
+                write!(
+                    formatter,
+                    "{}",
+                    crate::trf!("同名模板已存在：`{}`", path.display())
+                )
             }
             SaveTemplateError::Invalid(message)
             | SaveTemplateError::Io(message)
@@ -1115,8 +1162,9 @@ fn referenced_embedded_presets(
             SaveTemplateError::Preset(crate::trf!("内嵌预制 `{}` 解析失败：{}", id, error))
         })?;
         if preset.id != id {
-            return Err(SaveTemplateError::Preset(format!(
-                "内嵌预制条目 `{entry_name}` 里的标识是 `{}`，与条目名不符",
+            return Err(SaveTemplateError::Preset(crate::trf!(
+                "内嵌预制条目 `{}` 里的标识是 `{}`，与条目名不符",
+                entry_name,
                 preset.id
             )));
         }
@@ -1133,13 +1181,16 @@ fn referenced_embedded_presets(
         let too_large =
             std::fs::metadata(&path).is_ok_and(|meta| meta.len() > USER_PRESET_READ_MAX_BYTES);
         if too_large {
-            return Err(SaveTemplateError::Preset(format!(
-                "用户预制 `{id}` 超过读取上限 {USER_PRESET_READ_MAX_BYTES} 字节"
+            return Err(SaveTemplateError::Preset(crate::trf!(
+                "用户预制 `{}` 超过读取上限 {} 字节",
+                id,
+                USER_PRESET_READ_MAX_BYTES
             )));
         }
         let bytes = std::fs::read(&path).map_err(|_| {
-            SaveTemplateError::Preset(format!(
-                "缺用户预制 `{id}`（用户库里没有 {}），拒绝写出悬空引用",
+            SaveTemplateError::Preset(crate::trf!(
+                "缺用户预制 `{}`（用户库里没有 {}），拒绝写出悬空引用",
+                id,
                 path.display()
             ))
         })?;
@@ -1157,8 +1208,9 @@ fn referenced_embedded_presets(
             SaveTemplateError::Preset(crate::trf!("内嵌预制 `{}` 序列化失败：{}", id, error))
         })?;
         if bytes.len() > PRESET_MAX_BYTES {
-            return Err(SaveTemplateError::Preset(format!(
-                "内嵌预制 `{id}` 超过 64 KiB 上限（{} 字节）",
+            return Err(SaveTemplateError::Preset(crate::trf!(
+                "内嵌预制 `{}` 超过 64 KiB 上限（{} 字节）",
+                id,
                 bytes.len()
             )));
         }
@@ -1188,9 +1240,10 @@ fn prepare_template_target(
     let name = validate_template_name(name).map_err(SaveTemplateError::Invalid)?;
     let target = template_target_path(user_root, &style, &substyle, &name);
     let check_boundary = |target: &Path| -> Result<(), SaveTemplateError> {
-        ensure_within_canonical_boundary(user_root, target, "模板保存目标")
+        ensure_within_canonical_boundary(user_root, target, &crate::tr!("模板保存目标"))
             .map_err(SaveTemplateError::Invalid)?;
-        ensure_outside_factory_root(target, "模板保存目标").map_err(SaveTemplateError::Invalid)
+        ensure_outside_factory_root(target, &crate::tr!("模板保存目标"))
+            .map_err(SaveTemplateError::Invalid)
     };
     check_boundary(&target)?;
     if target.exists() && !overwrite {
@@ -1198,9 +1251,10 @@ fn prepare_template_target(
     }
     if let Some(parent) = target.parent() {
         std::fs::create_dir_all(parent).map_err(|error| {
-            SaveTemplateError::Io(format!(
-                "创建模板分类目录 `{}` 失败: {error}",
-                parent.display()
+            SaveTemplateError::Io(crate::trf!(
+                "创建模板分类目录 `{}` 失败: {}",
+                parent.display(),
+                error
             ))
         })?;
     }

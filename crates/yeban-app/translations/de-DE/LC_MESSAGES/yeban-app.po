@@ -6716,3 +6716,117 @@ msgstr "Kein Crossfade: auf Spur „{}“ liegt „{}“ ({}..{} Ticks) vollstä
 
 msgid "{}（本轨共 {} 处包含式重叠）"
 msgstr "{} ({} enthaltene Überlappungen auf dieser Spur)"
+
+msgid "模板扫描线程崩溃（已隔离，界面未改）：`{}`"
+msgstr "Der Vorlagen-Scan-Thread ist abgestürzt (isoliert, UI unverändert): `{}`"
+
+msgid "工厂模板清单 `{}` 不可读: {}；模板名回退中文原文"
+msgstr "Fabrikvorlagen-Manifest `{}` nicht lesbar: {}; Vorlagennamen fallen auf chinesische Originale zurück"
+
+msgid "工厂模板清单 `{}` 解析失败: {}；模板名回退中文原文"
+msgstr "Fabrikvorlagen-Manifest `{}` konnte nicht geparst werden: {}; Vorlagennamen fallen auf chinesische Originale zurück"
+
+msgid "工厂模板清单条目 `{}` 缺 relative_path 字符串，已跳过"
+msgstr "Eintrag `{}` im Fabrikvorlagen-Manifest hat keine relative_path-Zeichenkette; übersprungen"
+
+msgid "工厂模板清单条目 `{}` 的 relative_path `{}` 不在工厂模板根下，已跳过"
+msgstr "Eintrag `{}` im Fabrikvorlagen-Manifest hat relative_path `{}` außerhalb des Fabrikvorlagen-Stamms; übersprungen"
+
+msgid "工厂模板清单条目 `{}` 指向不存在的文件 `{}`，已跳过"
+msgstr "Eintrag `{}` im Fabrikvorlagen-Manifest verweist auf eine nicht vorhandene Datei `{}`; übersprungen"
+
+msgid "工厂模板清单条目 `{}` 指向不存在的模板文件 `{}`，已跳过"
+msgstr "Eintrag `{}` im Fabrikvorlagen-Manifest verweist auf eine nicht vorhandene Vorlagendatei `{}`; übersprungen"
+
+msgid "工厂模板 `{}` 的 name_i18n[{}] 不是字符串，已忽略"
+msgstr "Fabrikvorlage `{}` name_i18n[{}] ist keine Zeichenkette; ignoriert"
+
+msgid "工厂模板 `{}`（`{}`）没有 name_i18n 条目，九语显示中文原文名"
+msgstr "Fabrikvorlage `{}` (`{}`) hat keine name_i18n-Einträge; die neun UIs zeigen den chinesischen Originalnamen"
+
+msgid "工厂模板 `{}`（`{}`）缺 {} 条 name_i18n 译文：{}；缺语言的界面回退中文原文名"
+msgstr "Fabrikvorlage `{}` (`{}`) fehlen {} name_i18n-Übersetzung(en): {}; Sprachen ohne sie fallen auf das chinesische Original zurück"
+
+msgid "工厂模板根 `{}` 不存在，工厂模板不可用（安装不完整）"
+msgstr "Fabrikvorlagen-Stamm `{}` existiert nicht; Fabrikvorlagen nicht verfügbar (unvollständige Installation)"
+
+msgid "还没有自定义模板（用户模板根 `{}` 不存在）"
+msgstr "Noch keine eigenen Vorlagen (Benutzervorlagen-Stamm `{}` existiert nicht)"
+
+msgid "无法读取模板目录 `{}`: {}"
+msgstr "Vorlagenverzeichnis `{}` kann nicht gelesen werden: {}"
+
+msgid "读取模板目录 `{}` 的条目失败: {}"
+msgstr "Eintrag im Vorlagenverzeichnis `{}` konnte nicht gelesen werden: {}"
+
+msgid "无法检查模板路径 `{}`: {}"
+msgstr "Vorlagenpfad `{}` kann nicht geprüft werden: {}"
+
+msgid "模板目录名不是 UTF-8，已跳过: `{}`"
+msgstr "Vorlagenverzeichnisname ist kein UTF-8; übersprungen: `{}`"
+
+msgid "无法检查模板文件 `{}`: {}"
+msgstr "Vorlagendatei `{}` kann nicht geprüft werden: {}"
+
+msgid "模板文件名不是 UTF-8，已跳过: `{}`"
+msgstr "Vorlagendateiname ist kein UTF-8; übersprungen: `{}`"
+
+msgid "工厂模板 `{}` 未在 manifest 登记 name_i18n，九语显示中文原文名"
+msgstr "Fabrikvorlage `{}` ist nicht im Manifest-name_i18n registriert; die neun UIs zeigen den chinesischen Originalnamen"
+
+msgid "{}不合法：{}"
+msgstr "{} ist ungültig: {}"
+
+msgid "同名模板已存在：`{}`"
+msgstr "Eine Vorlage mit diesem Namen existiert bereits: `{}`"
+
+msgid "路径 `{}` 没有可访问的已存在祖先目录，拒绝使用"
+msgstr "Pfad `{}` hat kein zugängliches vorhandenes übergeordnetes Verzeichnis; Verwendung abgelehnt"
+
+msgid "{}的实际物理目标 `{}` 不在边界 `{}` 之下（路径中可能有 junction/符号链接指向根外），拒绝操作"
+msgstr "{}: tatsächliches physisches Ziel `{}` liegt nicht unter der Grenze `{}` (der Pfad enthält möglicherweise eine Junction/einen Symlink außerhalb der Wurzel); Vorgang abgelehnt"
+
+msgid "{}的实际物理目标 `{}` 位于只读工厂模板根 `{}` 之内（路径中可能有 junction/符号链接），拒绝写入"
+msgstr "{}: tatsächliches physisches Ziel `{}` liegt innerhalb des schreibgeschützten Fabrikvorlagen-Stamms `{}` (der Pfad enthält möglicherweise eine Junction/einen Symlink); Schreiben abgelehnt"
+
+msgid "用户模板根必须是绝对路径，实际 `{}`；拒绝退化为当前工作目录"
+msgstr "Benutzervorlagen-Stamm muss ein absoluter Pfad sein, erhalten: `{}`; Rückfall auf das aktuelle Arbeitsverzeichnis abgelehnt"
+
+msgid "用户模板根必须位于用户主目录 `{}` 下，实际 `{}`"
+msgstr "Benutzervorlagen-Stamm muss unter dem Benutzer-Home-Verzeichnis `{}` liegen, erhalten: `{}`"
+
+msgid "用户模板根"
+msgstr "Benutzervorlagen-Stamm"
+
+msgid "模板 `{}` 来自工厂根，工厂模板只读，不能删除或改名"
+msgstr "Vorlage `{}` stammt aus dem Fabrik-Stamm; Fabrikvorlagen sind schreibgeschützt und können nicht gelöscht oder umbenannt werden"
+
+msgid "用户模板"
+msgstr "Benutzervorlage"
+
+msgid "用户模板 `{}` 不是 `.yeban` 文件，拒绝改动"
+msgstr "Benutzervorlage `{}` ist keine `.yeban`-Datei; Änderung abgelehnt"
+
+msgid "目标模板 `{}` 已存在，改名不会覆盖；请换一个名字"
+msgstr "Zielvorlage `{}` existiert bereits; Umbenennen überschreibt nicht; bitte anderen Namen wählen"
+
+msgid "内嵌预制条目 `{}` 里的标识是 `{}`，与条目名不符"
+msgstr "Eingebetteter Preset-Eintrag `{}` enthält die Kennung `{}`, die nicht zum Eintragsnamen passt"
+
+msgid "用户预制 `{}` 超过读取上限 {} 字节"
+msgstr "Benutzer-Preset `{}` überschreitet die Lesegrenze von {} Bytes"
+
+msgid "缺用户预制 `{}`（用户库里没有 {}），拒绝写出悬空引用"
+msgstr "Benutzer-Preset `{}` fehlt (nicht in der Benutzerbibliothek: {}); Schreiben einer hängenden Referenz abgelehnt"
+
+msgid "内嵌预制 `{}` 超过 64 KiB 上限（{} 字节）"
+msgstr "Eingebettetes Preset `{}` überschreitet das 64-KiB-Limit ({} Bytes)"
+
+msgid "模板保存目标"
+msgstr "Vorlagenspeicherziel"
+
+msgid "创建模板分类目录 `{}` 失败: {}"
+msgstr "Erstellen des Vorlagenkategorieverzeichnisses `{}` fehlgeschlagen: {}"
+
+msgid "<无 id>"
+msgstr "<ohne ID>"
