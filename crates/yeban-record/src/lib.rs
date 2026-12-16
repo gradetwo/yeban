@@ -75,14 +75,15 @@ impl RecordSender {
         if frame.len() != channels {
             return false;
         }
-        if self.inner.slots() < channels {
+        let Ok(mut chunk) = self.inner.write_chunk(channels) else {
             self.dropped_frames += 1;
             return false;
-        }
-        for &sample in frame {
-            let pushed = self.inner.push(sample);
-            debug_assert!(pushed.is_ok(), "前置检查已保证整帧放得下");
-        }
+        };
+        let (first, second) = chunk.as_mut_slices();
+        let first_len = first.len();
+        first.copy_from_slice(&frame[..first_len]);
+        second.copy_from_slice(&frame[first_len..]);
+        chunk.commit_all();
         self.pushed_frames += 1;
         true
     }
@@ -102,61 +103,50 @@ impl RecordReceiver {
     }
 
     /// 取走最多 `max_frames` 帧，交给 `f` 逐帧处理（后台 I/O 线程用）。
-    pub fn drain_frames<F>(&mut self, max_frames: usize, f: F) -> usize
+    pub fn drain_frames<F>(&mut self, max_frames: usize, mut f: F) -> usize
     where
         F: FnMut(&[f32]),
     {
         let channels = usize::from(self.channels);
-        let available = self.inner.slots();
-        let inner = &mut self.inner;
-        drain_frames_loop(
-            channels,
-            max_frames,
-            available,
-            |frame| {
-                let Ok(chunk) = inner.read_chunk(channels) else {
-                    return false;
-                };
-                let (first, second) = chunk.as_slices();
-                let first_len = first.len();
-                frame[..first_len].copy_from_slice(first);
-                frame[first_len..].copy_from_slice(second);
-                chunk.commit_all();
-                true
-            },
-            f,
-        )
-    }
-}
-
-fn drain_frames_loop<R, F>(
-    channels: usize,
-    max_frames: usize,
-    available_samples: usize,
-    mut read_frame: R,
-    mut f: F,
-) -> usize
-where
-    R: FnMut(&mut [f32]) -> bool,
-    F: FnMut(&[f32]),
-{
-    if channels == 0 || max_frames == 0 {
-        return 0;
-    }
-    let whole = (available_samples / channels).min(max_frames);
-    if whole == 0 {
-        return 0;
-    }
-    let mut frame = vec![0.0f32; channels];
-    let mut drained = 0usize;
-    while drained < whole {
-        if !read_frame(&mut frame) {
-            break;
+        if channels == 0 || max_frames == 0 {
+            return 0;
         }
-        f(&frame);
-        drained += 1;
+        let whole = (self.inner.slots() / channels).min(max_frames);
+        if whole == 0 {
+            return 0;
+        }
+        let Ok(chunk) = self.inner.read_chunk(whole * channels) else {
+            return 0;
+        };
+        let (first, second) = chunk.as_slices();
+        let first_full = first.chunks_exact(channels);
+        let rem1 = first_full.remainder();
+        for frame in first_full {
+            f(frame);
+        }
+        let second_rest = if rem1.is_empty() {
+            second
+        } else {
+            let need = channels - rem1.len();
+            let mut stack_buf = [0.0f32; 8];
+            let mut heap_buf = Vec::new();
+            let split_frame: &mut [f32] = if channels <= stack_buf.len() {
+                &mut stack_buf[..channels]
+            } else {
+                heap_buf.resize(channels, 0.0);
+                &mut heap_buf
+            };
+            split_frame[..rem1.len()].copy_from_slice(rem1);
+            split_frame[rem1.len()..].copy_from_slice(&second[..need]);
+            f(split_frame);
+            &second[need..]
+        };
+        for frame in second_rest.chunks_exact(channels) {
+            f(frame);
+        }
+        chunk.commit_all();
+        whole
     }
-    drained
 }
 
 /// 把收到的帧**按交错顺序**刷到一个 [`Write`]（后台 I/O 线程用）。
@@ -186,7 +176,15 @@ impl<W: Write> RecordDrain<W> {
 
     /// 抽干一轮（最多 `max_frames` 帧），把样本**小端 f32** 写进 sink。
     pub fn pump(&mut self, max_frames: usize) -> std::io::Result<usize> {
-        let mut bytes: Vec<u8> = Vec::new();
+        let channels = usize::from(self.receiver.channels);
+        let est_frames = self
+            .receiver
+            .inner
+            .slots()
+            .checked_div(channels)
+            .unwrap_or(0)
+            .min(max_frames);
+        let mut bytes: Vec<u8> = Vec::with_capacity(est_frames * channels * 4);
         let written = self.receiver.drain_frames(max_frames, |frame| {
             for sample in frame {
                 bytes.extend_from_slice(&sample.to_le_bytes());
@@ -209,17 +207,28 @@ impl<W: Write> RecordDrain<W> {
 /// ⭐ **音频输入回调的"回调体"**（cpal 数据回调里**唯一**允许调用的函数）。
 #[must_use]
 pub fn push_input_block(sender: &mut RecordSender, block: &[f32], channels: u16) -> usize {
-    if channels == 0 {
+    if channels == 0 || sender.channels != channels {
         return 0;
     }
     let width = usize::from(channels);
     let frames = block.len() / width;
-    let mut accepted = 0usize;
-    for index in 0..frames {
-        let start = index * width;
-        if sender.push_frame(&block[start..start + width]) {
-            accepted += 1;
-        }
+    if frames == 0 {
+        return 0;
     }
-    accepted
+    let avail_frames = (sender.inner.slots() / width).min(frames);
+    if avail_frames > 0
+        && let Ok(mut chunk) = sender.inner.write_chunk(avail_frames * width)
+    {
+        let src = &block[..avail_frames * width];
+        let (first, second) = chunk.as_mut_slices();
+        let first_len = first.len();
+        first.copy_from_slice(&src[..first_len]);
+        second.copy_from_slice(&src[first_len..]);
+        chunk.commit_all();
+        sender.pushed_frames += avail_frames as u64;
+        sender.dropped_frames += (frames - avail_frames) as u64;
+        return avail_frames;
+    }
+    sender.dropped_frames += frames as u64;
+    0
 }

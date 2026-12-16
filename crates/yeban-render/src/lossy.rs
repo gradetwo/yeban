@@ -106,21 +106,31 @@ const LOSSY_HEADROOM_CEILING_LIN: f32 = 0.891_250_94; // 10^(-1.0 / 20.0)
 /// 若输入信号真峰值超过 −1.0 dBTP，则按统一线性比例衰减至安全裕度；未超限时零拷贝直通。
 fn apply_lossy_headroom<'a>(interleaved: &'a [f32], channels: u16) -> std::borrow::Cow<'a, [f32]> {
     let ch = usize::from(channels);
-    let mut peak = interleaved.iter().fold(0.0_f32, |acc, &s| acc.max(s.abs()));
+    let mut peak = 0.0_f32;
     let mut tp_l = yeban_dsp::meter::TruePeakDetector::new();
     if ch == 1 {
-        peak = peak.max(tp_l.process(interleaved));
+        peak = interleaved
+            .iter()
+            .fold(0.0_f32, |acc, &s| acc.max(s.abs()))
+            .max(tp_l.process(interleaved));
     } else {
         let mut tp_r = yeban_dsp::meter::TruePeakDetector::new();
         let mut buf_l = [0.0_f32; 256];
         let mut buf_r = [0.0_f32; 256];
         for chunk in interleaved.chunks(256 * 2) {
             let frames = chunk.len() / 2;
-            for (i, pair) in chunk.as_chunks::<2>().0.iter().enumerate() {
-                buf_l[i] = pair[0];
-                buf_r[i] = pair[1];
+            let mut chunk_peak = 0.0_f32;
+            for ((dst_l, dst_r), &[l, r]) in buf_l[..frames]
+                .iter_mut()
+                .zip(buf_r[..frames].iter_mut())
+                .zip(chunk.as_chunks::<2>().0.iter())
+            {
+                *dst_l = l;
+                *dst_r = r;
+                chunk_peak = chunk_peak.max(l.abs()).max(r.abs());
             }
             peak = peak
+                .max(chunk_peak)
                 .max(tp_l.process(&buf_l[..frames]))
                 .max(tp_r.process(&buf_r[..frames]));
         }
@@ -300,21 +310,25 @@ fn encode_ogg_vorbis_mono(
             ..total_audio_packets)
             .into_par_iter()
             .map_init(
-                || rusty_vorbis::setup::parse_setup(SETUP_Q4_MONO, 1).map_err(encoder_error),
-                |setup_res, packet_idx| {
+                || {
+                    (
+                        rusty_vorbis::setup::parse_setup(SETUP_Q4_MONO, 1).map_err(encoder_error),
+                        [Vec::with_capacity(N)],
+                    )
+                },
+                |(setup_res, block_buf), packet_idx| {
                     let setup = setup_res.as_ref().map_err(Clone::clone)?;
                     let pos = packet_idx * HOP;
-                    let block = if pos + N <= padded.len() {
-                        padded[pos..pos + N].to_vec()
+                    block_buf[0].clear();
+                    if pos + N <= padded.len() {
+                        block_buf[0].extend_from_slice(&padded[pos..pos + N]);
                     } else {
-                        let mut tail = Vec::with_capacity(N);
-                        tail.extend_from_slice(&padded[pos..]);
-                        tail.resize(N, 0.0);
-                        tail
-                    };
+                        block_buf[0].extend_from_slice(&padded[pos..]);
+                        block_buf[0].resize(N, 0.0);
+                    }
                     let data = rusty_vorbis::frame::encode_long_packet(
                         setup,
-                        &[block],
+                        block_buf.as_slice(),
                         sample_rate,
                         quality,
                     )
@@ -330,19 +344,23 @@ fn encode_ogg_vorbis_mono(
         packets.extend(encoded?);
     } else {
         let setup = rusty_vorbis::setup::parse_setup(SETUP_Q4_MONO, 1).map_err(encoder_error)?;
+        let mut block_buf = [Vec::with_capacity(N)];
         for packet_idx in 0..total_audio_packets {
             let pos = packet_idx * HOP;
-            let block = if pos + N <= padded.len() {
-                padded[pos..pos + N].to_vec()
+            block_buf[0].clear();
+            if pos + N <= padded.len() {
+                block_buf[0].extend_from_slice(&padded[pos..pos + N]);
             } else {
-                let mut tail = Vec::with_capacity(N);
-                tail.extend_from_slice(&padded[pos..]);
-                tail.resize(N, 0.0);
-                tail
-            };
-            let data =
-                rusty_vorbis::frame::encode_long_packet(&setup, &[block], sample_rate, quality)
-                    .map_err(encoder_error)?;
+                block_buf[0].extend_from_slice(&padded[pos..]);
+                block_buf[0].resize(N, 0.0);
+            }
+            let data = rusty_vorbis::frame::encode_long_packet(
+                &setup,
+                block_buf.as_slice(),
+                sample_rate,
+                quality,
+            )
+            .map_err(encoder_error)?;
             packets.push(rusty_vorbis::EncodedPacket {
                 data,
                 pts: ((packet_idx + 1) * HOP) as i64,

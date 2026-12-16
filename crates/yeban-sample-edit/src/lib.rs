@@ -743,55 +743,157 @@ fn explicit_boundaries(
 
 /// PCM 缓冲 → 每声道 `f32`（交错展开；Int16/Int24 按满幅归一化）。
 fn pcm_to_f32_channels(format: &PcmFormat, buffer: &PcmBuffer) -> Vec<Vec<f32>> {
-    let channels = usize::from(format.channels);
-    let mut out: Vec<Vec<f32>> = vec![Vec::new(); channels.max(1)];
-    let n = out.len();
-    match buffer {
-        PcmBuffer::Int16(samples) => {
-            for (index, sample) in samples.iter().enumerate() {
-                out[index % n].push(f32::from(*sample) / 32768.0);
-            }
+    let n = usize::from(format.channels).max(1);
+    let total = match buffer {
+        PcmBuffer::Int16(s) => s.len(),
+        PcmBuffer::Int24(s) => s.len(),
+        PcmBuffer::Float32(s) => s.len(),
+    };
+    let cap = total.div_ceil(n);
+    match (n, buffer) {
+        (1, PcmBuffer::Int16(samples)) => {
+            vec![samples.iter().map(|&s| f32::from(s) / 32768.0).collect()]
         }
-        PcmBuffer::Int24(samples) => {
-            for (index, sample) in samples.iter().enumerate() {
-                out[index % n].push(*sample as f32 / 8_388_608.0);
-            }
+        (1, PcmBuffer::Int24(samples)) => {
+            vec![samples.iter().map(|&s| s as f32 / 8_388_608.0).collect()]
         }
-        PcmBuffer::Float32(samples) => {
-            for (index, sample) in samples.iter().enumerate() {
-                out[index % n].push(*sample);
+        (1, PcmBuffer::Float32(samples)) => vec![samples.clone()],
+        (2, PcmBuffer::Int16(samples)) => {
+            let mut left = Vec::with_capacity(cap);
+            let mut right = Vec::with_capacity(cap);
+            let (pairs, rem) = samples.as_chunks::<2>();
+            for &[l, r] in pairs {
+                left.push(f32::from(l) / 32768.0);
+                right.push(f32::from(r) / 32768.0);
             }
+            if let Some(&l) = rem.first() {
+                left.push(f32::from(l) / 32768.0);
+            }
+            vec![left, right]
+        }
+        (2, PcmBuffer::Int24(samples)) => {
+            let mut left = Vec::with_capacity(cap);
+            let mut right = Vec::with_capacity(cap);
+            let (pairs, rem) = samples.as_chunks::<2>();
+            for &[l, r] in pairs {
+                left.push(l as f32 / 8_388_608.0);
+                right.push(r as f32 / 8_388_608.0);
+            }
+            if let Some(&l) = rem.first() {
+                left.push(l as f32 / 8_388_608.0);
+            }
+            vec![left, right]
+        }
+        (2, PcmBuffer::Float32(samples)) => {
+            let mut left = Vec::with_capacity(cap);
+            let mut right = Vec::with_capacity(cap);
+            let (pairs, rem) = samples.as_chunks::<2>();
+            for &[l, r] in pairs {
+                left.push(l);
+                right.push(r);
+            }
+            if let Some(&l) = rem.first() {
+                left.push(l);
+            }
+            vec![left, right]
+        }
+        (_, PcmBuffer::Int16(samples)) => {
+            let mut out: Vec<Vec<f32>> = (0..n).map(|_| Vec::with_capacity(cap)).collect();
+            let chunks = samples.chunks_exact(n);
+            let rem = chunks.remainder();
+            for frame in chunks {
+                for (ch, &sample) in out.iter_mut().zip(frame) {
+                    ch.push(f32::from(sample) / 32768.0);
+                }
+            }
+            for (ch, &sample) in out.iter_mut().zip(rem) {
+                ch.push(f32::from(sample) / 32768.0);
+            }
+            out
+        }
+        (_, PcmBuffer::Int24(samples)) => {
+            let mut out: Vec<Vec<f32>> = (0..n).map(|_| Vec::with_capacity(cap)).collect();
+            let chunks = samples.chunks_exact(n);
+            let rem = chunks.remainder();
+            for frame in chunks {
+                for (ch, &sample) in out.iter_mut().zip(frame) {
+                    ch.push(sample as f32 / 8_388_608.0);
+                }
+            }
+            for (ch, &sample) in out.iter_mut().zip(rem) {
+                ch.push(sample as f32 / 8_388_608.0);
+            }
+            out
+        }
+        (_, PcmBuffer::Float32(samples)) => {
+            let mut out: Vec<Vec<f32>> = (0..n).map(|_| Vec::with_capacity(cap)).collect();
+            let chunks = samples.chunks_exact(n);
+            let rem = chunks.remainder();
+            for frame in chunks {
+                for (ch, &sample) in out.iter_mut().zip(frame) {
+                    ch.push(sample);
+                }
+            }
+            for (ch, &sample) in out.iter_mut().zip(rem) {
+                ch.push(sample);
+            }
+            out
         }
     }
-    out
 }
 
 /// 多声道混单声道（逐帧取均值，只用于 onset 检测）。
 fn mixdown_mono(channels: &[Vec<f32>]) -> Vec<f32> {
-    let frames = channels.first().map_or(0, Vec::len);
-    let mut mono = vec![0.0f32; frames];
-    for channel in channels {
-        for (index, sample) in channel.iter().enumerate() {
-            mono[index] += *sample;
+    match channels {
+        [] => Vec::new(),
+        [only] => only.iter().map(|&s| s + 0.0).collect(),
+        [left, right] => left
+            .iter()
+            .zip(right.iter())
+            .map(|(&l, &r)| (l + r) * 0.5)
+            .collect(),
+        _ => {
+            let frames = channels[0].len();
+            let mut mono = vec![0.0f32; frames];
+            for channel in channels {
+                for (dst, &sample) in mono.iter_mut().zip(channel.iter()) {
+                    *dst += sample;
+                }
+            }
+            let count = channels.len() as f32;
+            for sample in &mut mono {
+                *sample /= count;
+            }
+            mono
         }
     }
-    let count = channels.len().max(1) as f32;
-    for sample in mono.iter_mut() {
-        *sample /= count;
-    }
-    mono
 }
 
 /// 每声道样本 → 交错（帧主序），与输入声道数一致。
 fn interleave(channels: &[Vec<f32>]) -> Vec<f32> {
-    let frames = channels.first().map_or(0, Vec::len);
-    let mut out = Vec::with_capacity(frames * channels.len());
-    for frame in 0..frames {
-        for channel in channels {
-            out.push(channel[frame]);
+    match channels {
+        [] => Vec::new(),
+        [only] => only.clone(),
+        [left, right] => {
+            let frames = left.len();
+            let mut out = Vec::with_capacity(frames * 2);
+            for (&l, &r) in left.iter().zip(right.iter()) {
+                out.push(l);
+                out.push(r);
+            }
+            out
+        }
+        _ => {
+            let frames = channels[0].len();
+            let mut out = Vec::with_capacity(frames * channels.len());
+            for frame in 0..frames {
+                for channel in channels {
+                    out.push(channel[frame]);
+                }
+            }
+            out
         }
     }
-    out
 }
 
 /// 对一片单声道音频施加三变形（`None` = 原样返回；`shift`/`stretch`

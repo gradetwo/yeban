@@ -227,18 +227,20 @@ impl ExportPreset {
             clipper.set_params(clipper_params);
             if clipper.is_active() {
                 clipper.process(left, right);
+                let interim = measure_master_at(sample_rate, left, right, oversampling)?;
+                if before.integrated_is_measurable()
+                    && interim.integrated_is_measurable()
+                    && before.true_peak_dbtp.is_finite()
+                    && interim.true_peak_dbtp.is_finite()
+                {
+                    let crest_before = before.true_peak_dbtp - before.integrated_lufs;
+                    let crest_after = interim.true_peak_dbtp - interim.integrated_lufs;
+                    crest_reduction_db = (crest_before - crest_after).max(0.0);
+                }
+                interim
+            } else {
+                before
             }
-            let interim = measure_master_at(sample_rate, left, right, oversampling)?;
-            if before.integrated_is_measurable()
-                && interim.integrated_is_measurable()
-                && before.true_peak_dbtp.is_finite()
-                && interim.true_peak_dbtp.is_finite()
-            {
-                let crest_before = before.true_peak_dbtp - before.integrated_lufs;
-                let crest_after = interim.true_peak_dbtp - interim.integrated_lufs;
-                crest_reduction_db = (crest_before - crest_after).max(0.0);
-            }
-            interim
         } else {
             before
         };
@@ -464,18 +466,20 @@ pub fn export_master(
         .apply(sample_rate, &mut left, &mut right)
         .ok_or(MasterExportError::UnsupportedSampleRate(sample_rate))?;
 
-    require_finite_samples(&left)?;
-    require_finite_samples(&right)?;
+    if outcome.gain_db != 0.0 || preset.clipper().is_some() {
+        require_finite_samples(&left)?;
+        require_finite_samples(&right)?;
 
-    for (slot, (left_sample, right_sample)) in master
-        .samples
-        .as_chunks_mut::<2>()
-        .0
-        .iter_mut()
-        .zip(left.iter().zip(right.iter()))
-    {
-        slot[0] = *left_sample;
-        slot[1] = *right_sample;
+        for (slot, (left_sample, right_sample)) in master
+            .samples
+            .as_chunks_mut::<2>()
+            .0
+            .iter_mut()
+            .zip(left.iter().zip(right.iter()))
+        {
+            slot[0] = *left_sample;
+            slot[1] = *right_sample;
+        }
     }
     let mut bext = metadata.clone();
     bext.loudness = Some(outcome.after.to_bext_loudness());
@@ -576,9 +580,13 @@ pub fn measure_interleaved_true_peak_cancellable(
         if frames == 0 {
             continue;
         }
-        for i in 0..frames {
-            left_buf[i] = chunk[i * 2];
-            right_buf[i] = chunk[i * 2 + 1];
+        for ((dst_l, dst_r), &[l, r]) in left_buf[..frames]
+            .iter_mut()
+            .zip(right_buf[..frames].iter_mut())
+            .zip(chunk.as_chunks::<2>().0.iter())
+        {
+            *dst_l = l;
+            *dst_r = r;
         }
         let pl = det_l.process_cancellable(&left_buf[..frames], cancel)?;
         let pr = det_r.process_cancellable(&right_buf[..frames], cancel)?;

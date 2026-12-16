@@ -169,7 +169,12 @@ impl<A: ClipPcm> AudioSource for AudioClipSource<A> {
             .unwrap_or(0);
             let first_out = usize::try_from(from - block_start).unwrap_or(0);
 
-            if let Some(window) = span.fade_window.as_deref() {
+            let active_fade = span.fade_window.as_deref().filter(|window| {
+                let from_u64 = u64::try_from(from).unwrap_or(0);
+                let to_u64 = u64::try_from(to).unwrap_or(0);
+                !window.is_unity_on(from_u64, to_u64)
+            });
+            if let Some(window) = active_fade {
                 for i in 0..count {
                     let global = from + i as i64;
                     let fade_gain = window.gain_at(u64::try_from(global).unwrap_or(0));
