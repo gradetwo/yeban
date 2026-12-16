@@ -2303,14 +2303,23 @@ impl InsertRuntime {
                 }
                 InsertStage::Convolution => {
                     for convolution in convolution.iter_mut() {
-                        for frame in 0..frames {
-                            buffer[2 * frame] = left[frame];
-                            buffer[2 * frame + 1] = right[frame];
+                        let (conv_pairs, _) = buffer[..frames * 2].as_chunks_mut::<2>();
+                        for (pair, (&l, &r)) in conv_pairs
+                            .iter_mut()
+                            .zip(left[..frames].iter().zip(right[..frames].iter()))
+                        {
+                            pair[0] = l;
+                            pair[1] = r;
                         }
                         convolution.process(&mut buffer[..2 * frames]);
-                        for frame in 0..frames {
-                            left[frame] = buffer[2 * frame];
-                            right[frame] = buffer[2 * frame + 1];
+                        let (conv_pairs, _) = buffer[..frames * 2].as_chunks::<2>();
+                        for ((l, r), &[bl, br]) in left[..frames]
+                            .iter_mut()
+                            .zip(right[..frames].iter_mut())
+                            .zip(conv_pairs.iter())
+                        {
+                            *l = bl;
+                            *r = br;
                         }
                     }
                 }

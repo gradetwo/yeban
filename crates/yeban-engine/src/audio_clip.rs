@@ -827,6 +827,8 @@ pub fn mix_into(
             .as_deref()
             .filter(|window| !window.is_unity_on(from, from + count_u64));
 
+        let scale_l = gain * (pan_l + send);
+        let scale_r = gain * (pan_r + send);
         match (channels, active_fade) {
             (2, None) => {
                 let src_start = src_start_frame.saturating_mul(2);
@@ -836,14 +838,12 @@ pub fn mix_into(
                 if src_end > samples.len() {
                     continue;
                 }
-                let src = &samples[src_start..src_end];
-                for i in 0..count {
-                    let left_value = src[i * 2] * gain;
-                    let right_value = src[i * 2 + 1] * gain;
-                    let wet_l = left_value * send;
-                    let wet_r = right_value * send;
-                    out_l[i] += left_value * pan_l + wet_l;
-                    out_r[i] += right_value * pan_r + wet_r;
+                let (src_pairs, _) = samples[src_start..src_end].as_chunks::<2>();
+                for ((l, r), &[sl, sr]) in
+                    out_l.iter_mut().zip(out_r.iter_mut()).zip(src_pairs.iter())
+                {
+                    *l += sl * scale_l;
+                    *r += sr * scale_r;
                 }
             }
             (1, None) => {
@@ -854,11 +854,9 @@ pub fn mix_into(
                     continue;
                 }
                 let src = &samples[src_start_frame..src_end];
-                for i in 0..count {
-                    let value = src[i] * gain;
-                    let wet = value * send;
-                    out_l[i] += value * pan_l + wet;
-                    out_r[i] += value * pan_r + wet;
+                for ((l, r), &s) in out_l.iter_mut().zip(out_r.iter_mut()).zip(src.iter()) {
+                    *l += s * scale_l;
+                    *r += s * scale_r;
                 }
             }
             (2, Some(window)) => {
@@ -869,15 +867,16 @@ pub fn mix_into(
                 if src_end > samples.len() {
                     continue;
                 }
-                let src = &samples[src_start..src_end];
-                for i in 0..count {
+                let (src_pairs, _) = samples[src_start..src_end].as_chunks::<2>();
+                for (i, ((l, r), &[sl, sr])) in out_l
+                    .iter_mut()
+                    .zip(out_r.iter_mut())
+                    .zip(src_pairs.iter())
+                    .enumerate()
+                {
                     let fade = window.gain_at(from + i as u64);
-                    let left_value = src[i * 2] * gain * fade;
-                    let right_value = src[i * 2 + 1] * gain * fade;
-                    let wet_l = left_value * send;
-                    let wet_r = right_value * send;
-                    out_l[i] += left_value * pan_l + wet_l;
-                    out_r[i] += right_value * pan_r + wet_r;
+                    *l += sl * (scale_l * fade);
+                    *r += sr * (scale_r * fade);
                 }
             }
             (1, Some(window)) => {
@@ -888,12 +887,15 @@ pub fn mix_into(
                     continue;
                 }
                 let src = &samples[src_start_frame..src_end];
-                for i in 0..count {
+                for (i, ((l, r), &s)) in out_l
+                    .iter_mut()
+                    .zip(out_r.iter_mut())
+                    .zip(src.iter())
+                    .enumerate()
+                {
                     let fade = window.gain_at(from + i as u64);
-                    let value = src[i] * gain * fade;
-                    let wet = value * send;
-                    out_l[i] += value * pan_l + wet;
-                    out_r[i] += value * pan_r + wet;
+                    *l += s * (scale_l * fade);
+                    *r += s * (scale_r * fade);
                 }
             }
             _ => {

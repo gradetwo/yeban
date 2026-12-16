@@ -1652,6 +1652,8 @@ pub struct PagedWav {
     bits: u16,
     /// 是否 IEEE 浮点容器。
     is_float: bool,
+    /// 当前文件句柄偏移（顺序流式读取时免重复 `seek` 系统调用）。
+    file_pos: u64,
     /// 复用的窗口字节缓冲（磁盘线程侧分配，⛔ 不在音频回调里用）。
     scratch: Vec<u8>,
 }
@@ -1708,6 +1710,7 @@ impl PagedWav {
             sample_rate: format.sample_rate,
             bits: format.bits_per_sample,
             is_float: format.is_float,
+            file_pos: head_len as u64,
             scratch: Vec::new(),
         })
     }
@@ -1730,34 +1733,6 @@ impl PagedWav {
         self.channels
     }
 
-    /// 把一帧字节里的第 `channel` 声道换算成 `f32`（两读法共用一份，
-    fn convert_sample(&self, frame_bytes: &[u8], channel: usize) -> f32 {
-        let bytes_per_sample = self.block_align / self.channels;
-        let sample = &frame_bytes[channel * bytes_per_sample..(channel + 1) * bytes_per_sample];
-        if self.is_float {
-            f32::from_le_bytes(sample.try_into().expect("浮点样本恰好 4 字节"))
-        } else {
-            match self.bits {
-                16 => {
-                    let value =
-                        i16::from_le_bytes(sample.try_into().expect("16 位样本恰好 2 字节"));
-                    f32::from(value) * (1.0_f32 / 32768.0)
-                }
-                24 => {
-                    let raw =
-                        (sample[0] as i32) | ((sample[1] as i32) << 8) | ((sample[2] as i32) << 16);
-                    let value = if raw & 0x800000 != 0 {
-                        raw - 0x1000000
-                    } else {
-                        raw
-                    };
-                    (value as f32) * (1.0_f32 / 8388608.0)
-                }
-                _ => unreachable!("open 已把整数位深收敛到 16/24，浮点只留 32 位直用分支"),
-            }
-        }
-    }
-
     /// 读一窗口原始字节进复用缓冲：从 `start_frame` 起 `count` 帧。
     fn read_window(&mut self, start_frame: u64, count: usize) -> Option<()> {
         use std::io::{Read as _, Seek as _};
@@ -1766,8 +1741,20 @@ impl PagedWav {
             self.scratch.resize(byte_count, 0);
         }
         let byte_offset = self.data_start + start_frame * (self.block_align as u64);
-        self.file.seek(std::io::SeekFrom::Start(byte_offset)).ok()?;
-        self.file.read_exact(&mut self.scratch[..byte_count]).ok()
+        if self.file_pos != byte_offset {
+            self.file.seek(std::io::SeekFrom::Start(byte_offset)).ok()?;
+            self.file_pos = byte_offset;
+        }
+        match self.file.read_exact(&mut self.scratch[..byte_count]) {
+            Ok(()) => {
+                self.file_pos = byte_offset + byte_count as u64;
+                Some(())
+            }
+            Err(_) => {
+                self.file_pos = u64::MAX;
+                None
+            }
+        }
     }
 
     /// 从 `start_frame` 起读单声道（第 0 声道）帧进 `out`，返回实读帧数。
@@ -1780,13 +1767,39 @@ impl PagedWav {
         if self.read_window(start_frame, count).is_none() {
             return 0;
         }
-        for (frame_bytes, slot) in self
-            .scratch
-            .chunks_exact(self.block_align)
-            .zip(out.iter_mut())
-            .take(count)
-        {
-            *slot = self.convert_sample(frame_bytes, 0);
+        let bytes = &self.scratch[..count * self.block_align];
+        let dst = &mut out[..count];
+        if self.is_float {
+            for (frame_bytes, slot) in bytes.chunks_exact(self.block_align).zip(dst.iter_mut()) {
+                *slot = f32::from_le_bytes([
+                    frame_bytes[0],
+                    frame_bytes[1],
+                    frame_bytes[2],
+                    frame_bytes[3],
+                ]);
+            }
+        } else {
+            match self.bits {
+                16 => {
+                    for (frame_bytes, slot) in
+                        bytes.chunks_exact(self.block_align).zip(dst.iter_mut())
+                    {
+                        let value = i16::from_le_bytes([frame_bytes[0], frame_bytes[1]]);
+                        *slot = f32::from(value) * (1.0_f32 / 32768.0);
+                    }
+                }
+                24 => {
+                    for (frame_bytes, slot) in
+                        bytes.chunks_exact(self.block_align).zip(dst.iter_mut())
+                    {
+                        let value =
+                            i32::from_le_bytes([0, frame_bytes[0], frame_bytes[1], frame_bytes[2]])
+                                >> 8;
+                        *slot = (value as f32) * (1.0_f32 / 8388608.0);
+                    }
+                }
+                _ => unreachable!("open 已把整数位深收敛到 16/24，浮点只留 32 位直用分支"),
+            }
         }
         count
     }
@@ -1805,15 +1818,27 @@ impl PagedWav {
         if self.read_window(start_frame, count).is_none() {
             return 0;
         }
-        for (frame_index, frame_bytes) in self
-            .scratch
-            .chunks_exact(self.block_align)
-            .take(count)
-            .enumerate()
-        {
-            for channel in 0..self.channels {
-                out[frame_index * self.channels + channel] =
-                    self.convert_sample(frame_bytes, channel);
+        let total_samples = count * self.channels;
+        let bytes = &self.scratch[..count * self.block_align];
+        let dst = &mut out[..total_samples];
+        if self.is_float {
+            for (raw, slot) in bytes.as_chunks::<4>().0.iter().zip(dst.iter_mut()) {
+                *slot = f32::from_le_bytes(*raw);
+            }
+        } else {
+            match self.bits {
+                16 => {
+                    for (raw, slot) in bytes.as_chunks::<2>().0.iter().zip(dst.iter_mut()) {
+                        *slot = f32::from(i16::from_le_bytes(*raw)) * (1.0_f32 / 32768.0);
+                    }
+                }
+                24 => {
+                    for (raw, slot) in bytes.as_chunks::<3>().0.iter().zip(dst.iter_mut()) {
+                        let value = i32::from_le_bytes([0, raw[0], raw[1], raw[2]]) >> 8;
+                        *slot = (value as f32) * (1.0_f32 / 8388608.0);
+                    }
+                }
+                _ => unreachable!("open 已把整数位深收敛到 16/24，浮点只留 32 位直用分支"),
             }
         }
         count

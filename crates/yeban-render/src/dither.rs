@@ -273,11 +273,37 @@ pub fn quantize_shaped_interleaved(
     if depth != BitDepth::Int16 || channels == 0 {
         return quantize(input, depth, rng);
     }
-    let mut prev_err = vec![0.0_f32; channels];
     let mut out = Vec::with_capacity(input.len());
-    for (idx, &sample) in input.iter().enumerate() {
-        let ch = idx % channels;
-        out.push(quantize_i16_shaped(sample, &mut prev_err[ch], rng));
+    match channels {
+        1 => {
+            let mut err = 0.0_f32;
+            for &sample in input {
+                out.push(quantize_i16_shaped(sample, &mut err, rng));
+            }
+        }
+        2 => {
+            let mut err_l = 0.0_f32;
+            let mut err_r = 0.0_f32;
+            let (pairs, rem) = input.as_chunks::<2>();
+            for &[l, r] in pairs {
+                out.push(quantize_i16_shaped(l, &mut err_l, rng));
+                out.push(quantize_i16_shaped(r, &mut err_r, rng));
+            }
+            if let Some(&l) = rem.first() {
+                out.push(quantize_i16_shaped(l, &mut err_l, rng));
+            }
+        }
+        _ => {
+            let mut prev_err = vec![0.0_f32; channels];
+            let mut ch = 0usize;
+            for &sample in input {
+                out.push(quantize_i16_shaped(sample, &mut prev_err[ch], rng));
+                ch += 1;
+                if ch == channels {
+                    ch = 0;
+                }
+            }
+        }
     }
     PcmBuffer::Int16(out)
 }
@@ -296,11 +322,41 @@ pub fn quantize_shaped_to_le_bytes(
     if depth != BitDepth::Int16 || channels == 0 {
         return quantize_to_le_bytes(input, depth, rng);
     }
-    let mut prev_err = vec![0.0_f32; channels];
     let mut out = vec![0u8; input.len() * depth.bytes_per_sample()];
-    for (idx, (dst, &sample)) in out.as_chunks_mut::<2>().0.iter_mut().zip(input).enumerate() {
-        let ch = idx % channels;
-        *dst = quantize_i16_shaped(sample, &mut prev_err[ch], rng).to_le_bytes();
+    match channels {
+        1 => {
+            let mut err = 0.0_f32;
+            for (dst, &sample) in out.as_chunks_mut::<2>().0.iter_mut().zip(input) {
+                *dst = quantize_i16_shaped(sample, &mut err, rng).to_le_bytes();
+            }
+        }
+        2 => {
+            let mut err_l = 0.0_f32;
+            let mut err_r = 0.0_f32;
+            let (in_pairs, in_rem) = input.as_chunks::<2>();
+            let (out_quads, out_rem) = out.as_chunks_mut::<4>();
+            for (dst, &[l, r]) in out_quads.iter_mut().zip(in_pairs) {
+                let bl = quantize_i16_shaped(l, &mut err_l, rng).to_le_bytes();
+                let br = quantize_i16_shaped(r, &mut err_r, rng).to_le_bytes();
+                *dst = [bl[0], bl[1], br[0], br[1]];
+            }
+            if let Some(&l) = in_rem.first() {
+                let bl = quantize_i16_shaped(l, &mut err_l, rng).to_le_bytes();
+                out_rem[0] = bl[0];
+                out_rem[1] = bl[1];
+            }
+        }
+        _ => {
+            let mut prev_err = vec![0.0_f32; channels];
+            let mut ch = 0usize;
+            for (dst, &sample) in out.as_chunks_mut::<2>().0.iter_mut().zip(input) {
+                *dst = quantize_i16_shaped(sample, &mut prev_err[ch], rng).to_le_bytes();
+                ch += 1;
+                if ch == channels {
+                    ch = 0;
+                }
+            }
+        }
     }
     out
 }
