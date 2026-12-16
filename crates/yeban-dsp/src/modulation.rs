@@ -154,6 +154,11 @@ pub struct Modulation {
     mp_phase_r: f32,
     mp_hpf_l: f32,
     mp_hpf_r: f32,
+    /// MicroPitch 缓存系数（`set_sample_rate` / `set_params` 更新，免每块 `powf`/`expf`）。
+    mp_win_samples: f32,
+    mp_inc_l: f32,
+    mp_inc_r: f32,
+    mp_hpf_a: f32,
     idle_silent: bool,
 }
 
@@ -161,7 +166,7 @@ impl Modulation {
     /// 按固定容量建一条延迟线；`sample_rate` 只影响延迟帧换算。
     #[must_use]
     pub fn new(sample_rate: f32) -> Self {
-        Self {
+        let mut s = Self {
             sample_rate: if sample_rate.is_finite() && sample_rate > 0.0 {
                 sample_rate
             } else {
@@ -176,20 +181,44 @@ impl Modulation {
             mp_phase_r: 0.25,
             mp_hpf_l: 0.0,
             mp_hpf_r: 0.0,
+            mp_win_samples: 0.0,
+            mp_inc_l: 0.0,
+            mp_inc_r: 0.0,
+            mp_hpf_a: 0.0,
             idle_silent: true,
-        }
+        };
+        s.update_micropitch_coeffs();
+        s
+    }
+
+    fn update_micropitch_coeffs(&mut self) {
+        let sr = self.sample_rate;
+        let win_samples = (0.032 * sr).clamp(256.0, 3072.0);
+        let cents = self.params.depth_ms.clamp(0.0, 50.0);
+        let ratio_up = libm::powf(2.0, cents / 1200.0);
+        let ratio_dn = libm::powf(2.0, -cents / 1200.0);
+        self.mp_win_samples = win_samples;
+        self.mp_inc_l = (1.0 - ratio_dn) / win_samples;
+        self.mp_inc_r = (ratio_up - 1.0) / win_samples;
+        self.mp_hpf_a = libm::expf(-core::f32::consts::TAU * 200.0 / sr);
     }
 
     /// 改采样率（只写标量，不重分配；调用点负责是否在实时线程调用）。
     pub fn set_sample_rate(&mut self, sample_rate: f32) {
         if sample_rate.is_finite() && sample_rate > 0.0 {
             self.sample_rate = sample_rate;
+            self.update_micropitch_coeffs();
         }
     }
 
     /// 写参数（`sanitised` 后再存）。
     pub fn set_params(&mut self, params: ModulationParams) {
-        self.params = params.sanitised();
+        let next = params.sanitised();
+        let depth_changed = next.depth_ms != self.params.depth_ms;
+        self.params = next;
+        if depth_changed {
+            self.update_micropitch_coeffs();
+        }
     }
 
     /// 读当前参数。
@@ -355,19 +384,17 @@ impl Modulation {
             self.idle_silent = false;
         }
         let sr = self.sample_rate;
-        let win_samples = (0.032 * sr).clamp(256.0, 3072.0);
-        let cents = self.params.depth_ms.clamp(0.0, 50.0);
-        let ratio_up = libm::powf(2.0, cents / 1200.0);
-        let ratio_dn = libm::powf(2.0, -cents / 1200.0);
+        let win_samples = self.mp_win_samples;
         // 向下移调：读取延迟随时间增大（相位正向递增）
-        let inc_l = (1.0 - ratio_dn) / win_samples;
+        let inc_l = self.mp_inc_l;
         // 向上移调：读取延迟随时间减小（相位负向递减，取模回到 [0, 1)）
-        let inc_r = (ratio_up - 1.0) / win_samples;
+        let inc_r = self.mp_inc_r;
         let base_l = (self.params.delay_ms * 0.001 * sr).clamp(1.0, 2000.0);
         let base_r = ((self.params.delay_ms + 7.5 * self.params.stereo_phase) * 0.001 * sr)
             .clamp(1.0, 2500.0);
         let max_d = (MAX_DELAY_SAMPLES - 3) as f32;
-        let hpf_a = libm::expf(-core::f32::consts::TAU * 200.0 / sr);
+        let hpf_a = self.mp_hpf_a;
+        let one_minus_hpf_a = 1.0 - hpf_a;
         let mix = self.params.mix;
         let dry = 1.0 - mix;
         let fb = self.params.feedback.clamp(-0.5, 0.5);
@@ -378,6 +405,13 @@ impl Modulation {
         let mut hpf_l = self.mp_hpf_l;
         let mut hpf_r = self.mp_hpf_r;
 
+        // f64 正交旋转递推替代逐样本 `libm::cosf(TAU * ph)`（每块仅初始化一次 sincos）
+        let tau = core::f64::consts::TAU;
+        let (mut sin_l, mut cos_l) = libm::sincos(tau * f64::from(ph_l));
+        let (sin_inc_l, cos_inc_l) = libm::sincos(tau * f64::from(inc_l));
+        let (mut sin_r, mut cos_r) = libm::sincos(tau * f64::from(ph_r));
+        let (sin_inc_r, cos_inc_r) = libm::sincos(-tau * f64::from(inc_r));
+
         for (l_slot, r_slot) in left.iter_mut().zip(right.iter_mut()) {
             let in_l = *l_slot;
             let in_r = *r_slot;
@@ -385,7 +419,7 @@ impl Modulation {
             // 左声道双窗 Hann 移调（-cents）
             let p_l1 = ph_l;
             let p_l2 = if ph_l >= 0.5 { ph_l - 0.5 } else { ph_l + 0.5 };
-            let w_l1 = 0.5 - 0.5 * libm::cosf(core::f32::consts::TAU * p_l1);
+            let w_l1 = 0.5 - 0.5 * cos_l as f32;
             let w_l2 = 1.0 - w_l1;
             let d_l1 = (base_l + p_l1 * win_samples).clamp(1.0, max_d);
             let d_l2 = (base_l + p_l2 * win_samples).clamp(1.0, max_d);
@@ -395,7 +429,7 @@ impl Modulation {
             // 右声道双窗 Hann 移调（+cents）
             let p_r1 = ph_r;
             let p_r2 = if ph_r >= 0.5 { ph_r - 0.5 } else { ph_r + 0.5 };
-            let w_r1 = 0.5 - 0.5 * libm::cosf(core::f32::consts::TAU * p_r1);
+            let w_r1 = 0.5 - 0.5 * cos_r as f32;
             let w_r2 = 1.0 - w_r1;
             let d_r1 = (base_r + p_r1 * win_samples).clamp(1.0, max_d);
             let d_r2 = (base_r + p_r2 * win_samples).clamp(1.0, max_d);
@@ -403,8 +437,8 @@ impl Modulation {
                 + read_hermite(&self.right, write, d_r2) * w_r2;
 
             // 湿声 200 Hz 一阶高通，防止低频叠糊
-            hpf_l = flush_denormal(hpf_a * hpf_l + (1.0 - hpf_a) * raw_l);
-            hpf_r = flush_denormal(hpf_a * hpf_r + (1.0 - hpf_a) * raw_r);
+            hpf_l = flush_denormal(hpf_a * hpf_l + one_minus_hpf_a * raw_l);
+            hpf_r = flush_denormal(hpf_a * hpf_r + one_minus_hpf_a * raw_r);
             let wet_l = raw_l - hpf_l;
             let wet_r = raw_r - hpf_r;
 
@@ -419,10 +453,19 @@ impl Modulation {
             if ph_l >= 1.0 {
                 ph_l -= 1.0;
             }
+            let next_sin_l = sin_l * cos_inc_l + cos_l * sin_inc_l;
+            let next_cos_l = cos_l * cos_inc_l - sin_l * sin_inc_l;
+            sin_l = next_sin_l;
+            cos_l = next_cos_l;
+
             ph_r -= inc_r;
             if ph_r < 0.0 {
                 ph_r += 1.0;
             }
+            let next_sin_r = sin_r * cos_inc_r + cos_r * sin_inc_r;
+            let next_cos_r = cos_r * cos_inc_r - sin_r * sin_inc_r;
+            sin_r = next_sin_r;
+            cos_r = next_cos_r;
         }
         self.write = write;
         self.mp_phase_l = ph_l;

@@ -277,8 +277,16 @@ impl Allpass {
             // 基准延迟留出 2*depth 余量，使调制后的有效延迟严格落在 [2, len - 1]
             let center_delay = (len as f32 - 1.5 - depth).max(2.0);
             let len_f = len as f32;
+            // f64 正交振荡器替代逐样本 `libm::sinf`，单块内相位精度 < 1e-7
+            let tau = core::f64::consts::TAU;
+            let (mut sin_p, mut cos_p) = libm::sincos(f64::from(phase) * tau);
+            let (sin_inc, cos_inc) = libm::sincos(f64::from(inc) * tau);
             for x in io.iter_mut() {
-                let lfo = libm::sinf(phase * core::f32::consts::TAU);
+                let lfo = sin_p as f32;
+                let next_sin = sin_p * cos_inc + cos_p * sin_inc;
+                let next_cos = cos_p * cos_inc - sin_p * sin_inc;
+                sin_p = next_sin;
+                cos_p = next_cos;
                 phase += inc;
                 if phase >= 1.0 {
                     phase -= 1.0;
@@ -1113,6 +1121,15 @@ impl Reverb {
         let mut s_write = self.shimmer_write;
         let mut s_phase = self.shimmer_phase;
         let mut s_lp = self.shimmer_lp_state;
+        // Shimmer 激活时用 f64 正交递推替代逐样本 `libm::cosf(TAU * p1)`
+        let (mut s_sin, mut s_cos, s_sin_inc, s_cos_inc) = if use_shimmer {
+            let tau = core::f64::consts::TAU;
+            let (s0, c0) = libm::sincos(f64::from(s_phase) * tau);
+            let (si, ci) = libm::sincos(-f64::from(phase_inc) * tau);
+            (s0, c0, si, ci)
+        } else {
+            (0.0, 1.0, 0.0, 1.0)
+        };
 
         for i in 0..mono_in.len() {
             let mut y = [0.0_f32; 8];
@@ -1148,8 +1165,12 @@ impl Reverb {
                 } else {
                     s_phase + 0.5
                 };
-                let w1 = 0.5 - 0.5 * libm::cosf(core::f32::consts::TAU * p1);
+                let w1 = 0.5 - 0.5 * s_cos as f32;
                 let w2 = 1.0 - w1;
+                let next_s_sin = s_sin * s_cos_inc + s_cos * s_sin_inc;
+                let next_s_cos = s_cos * s_cos_inc - s_sin * s_sin_inc;
+                s_sin = next_s_sin;
+                s_cos = next_s_cos;
                 let d1 = (p1 * win) as usize;
                 let d2 = (p2 * win) as usize;
                 let v1 = self.shimmer_buf[s_write.wrapping_sub(d1) & shim_mask];

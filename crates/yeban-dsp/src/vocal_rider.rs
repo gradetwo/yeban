@@ -8,7 +8,10 @@
 
 #![forbid(unsafe_code)]
 
-use crate::math::{db_to_gain, flush_denormal, gain_to_db};
+use crate::math::{db_to_gain, flush_denormal};
+
+/// `10 * log10(2)`，与 `crate::math::gain_to_db`（`6.020_6 * log2f`）同口径，省去逐样本 `sqrtf`。
+const DB_PER_POWER_OCTAVE: f32 = 3.010_3;
 
 /// 最大前瞻时长（ms）。
 pub const MAX_LOOKAHEAD_MS: f32 = 20.0;
@@ -147,6 +150,7 @@ pub struct VocalRider {
     /// 前瞻立体声延迟线（左/右交替或分平面），构造期一次性分配。
     delay_l: Vec<f32>,
     delay_r: Vec<f32>,
+    delay_mask: usize,
     delay_write: usize,
     lookahead_frames: usize,
     /// 侧链人声带通（150 Hz 一阶 HPF + 4.5 kHz 一阶 LPF）。
@@ -163,6 +167,8 @@ pub struct VocalRider {
     attack_coeff: f32,
     release_coeff: f32,
     output_gain: f32,
+    /// `gate_db - 3 dB` 对应的功率下界守卫：`rms_sq <= gate_lo_sq_guard` 时 `activity == 0`，跳过 `log2f`。
+    gate_lo_sq_guard: f32,
 }
 
 impl VocalRider {
@@ -174,12 +180,14 @@ impl VocalRider {
         } else {
             48_000.0
         };
-        let max_frames = (libm::ceilf(sr * (MAX_LOOKAHEAD_MS * 0.001)) as usize).max(1) + 4;
+        let max_frames = ((libm::ceilf(sr * (MAX_LOOKAHEAD_MS * 0.001)) as usize).max(1) + 4)
+            .next_power_of_two();
         let mut s = Self {
             sample_rate: sr,
             params: VocalRiderParams::DEFAULT,
             delay_l: vec![0.0; max_frames],
             delay_r: vec![0.0; max_frames],
+            delay_mask: max_frames - 1,
             delay_write: 0,
             lookahead_frames: 0,
             sc_hpf_alpha: 0.0,
@@ -193,6 +201,7 @@ impl VocalRider {
             attack_coeff: 0.0,
             release_coeff: 0.0,
             output_gain: 1.0,
+            gate_lo_sq_guard: 0.0,
         };
         s.recompute_fixed_coeffs();
         s.set_params(VocalRiderParams::DEFAULT);
@@ -237,6 +246,8 @@ impl VocalRider {
         self.attack_coeff = 1.0 - libm::expf(-1.0 / (attack_s * self.sample_rate));
         self.release_coeff = 1.0 - libm::expf(-1.0 / (release_s * self.sample_rate));
         self.output_gain = db_to_gain(p.output_db);
+        let gate_lo_lin = db_to_gain(p.gate_db - 3.0) * (1.0 - 1.0e-5);
+        self.gate_lo_sq_guard = gate_lo_lin * gate_lo_lin;
     }
 
     /// 当前参数副本。
@@ -269,12 +280,9 @@ impl VocalRider {
         self.ride_gain_db = 0.0;
     }
 
-    /// 处理单帧立体声采样（零分配）。
+    /// 仅推进侧链检波与推子包络（供 `process_stereo` 与离线 `bake_volume_automation` 共用）。
     #[inline]
-    pub fn process_stereo(&mut self, left: f32, right: f32) -> (f32, f32) {
-        let in_l = if left.is_finite() { left } else { 0.0 };
-        let in_r = if right.is_finite() { right } else { 0.0 };
-
+    fn advance_detector_stereo(&mut self, in_l: f32, in_r: f32) {
         // 1. 侧链人声带通（150 Hz–4.5 kHz）与短时 RMS 检测（吃当前未延迟信号 ⇒ 实现前瞻）
         let mono = 0.5 * (in_l + in_r);
         let hp = self.sc_hpf_alpha * (self.sc_hp_prev_out + mono - self.sc_hp_prev_in);
@@ -284,18 +292,18 @@ impl VocalRider {
             flush_denormal(self.sc_lp_state + self.sc_lpf_alpha * (hp - self.sc_lp_state));
         let sc = self.sc_lp_state;
         self.rms_sq = flush_denormal(self.rms_sq + self.rms_alpha * (sc * sc - self.rms_sq));
-        let rms = libm::sqrtf(self.rms_sq.max(1e-12));
-        let env_db = gain_to_db(rms);
 
-        // 2. 静音/呼吸软门控权重（gate_db - 3 dB 到 gate_db + 3 dB 线性过渡）
-        let gate_lo = self.params.gate_db - 3.0;
-        let gate_hi = self.params.gate_db + 3.0;
-        let activity = ((env_db - gate_lo) / (gate_hi - gate_lo)).clamp(0.0, 1.0);
-
-        // 3. 目标推子增益（低于门控阈值时 activity → 0，平滑回到 0 dB 不抬底噪）
-        let raw_delta_db = (self.params.target_db - env_db)
-            .clamp(-self.params.max_cut_db, self.params.max_boost_db);
-        let desired_gain_db = raw_delta_db * activity;
+        // 2 & 3. 静音/呼吸软门控权重（gate_db - 3 dB 到 gate_db + 3 dB 线性过渡）与目标推子增益
+        let desired_gain_db = if self.rms_sq <= self.gate_lo_sq_guard {
+            0.0
+        } else {
+            let env_db = DB_PER_POWER_OCTAVE * libm::log2f(self.rms_sq.max(1e-12));
+            let gate_lo = self.params.gate_db - 3.0;
+            let activity = ((env_db - gate_lo) * (1.0 / 6.0)).clamp(0.0, 1.0);
+            let raw_delta_db = (self.params.target_db - env_db)
+                .clamp(-self.params.max_cut_db, self.params.max_boost_db);
+            raw_delta_db * activity
+        };
 
         // 4. 非对称推子平滑（衰减更快防嘶喊爆头，提升更柔和保气口自然）
         let coeff = if desired_gain_db < self.ride_gain_db {
@@ -305,18 +313,31 @@ impl VocalRider {
         };
         self.ride_gain_db =
             flush_denormal(self.ride_gain_db + coeff * (desired_gain_db - self.ride_gain_db));
+    }
 
-        // 5. 前瞻延迟线读取
-        let len = self.delay_l.len();
-        self.delay_l[self.delay_write] = in_l;
-        self.delay_r[self.delay_write] = in_r;
-        let read_idx = (self.delay_write + len - self.lookahead_frames) % len;
+    /// 处理单帧立体声采样（零分配）。
+    #[inline]
+    pub fn process_stereo(&mut self, left: f32, right: f32) -> (f32, f32) {
+        let in_l = if left.is_finite() { left } else { 0.0 };
+        let in_r = if right.is_finite() { right } else { 0.0 };
+        self.advance_detector_stereo(in_l, in_r);
+
+        // 5. 前瞻延迟线读取（2 的幂长度 + 位掩码，免逐样本整数取模）
+        let mask = self.delay_mask;
+        let write = self.delay_write;
+        self.delay_l[write] = in_l;
+        self.delay_r[write] = in_r;
+        let read_idx = write.wrapping_sub(self.lookahead_frames) & mask;
         let dry_l = self.delay_l[read_idx];
         let dry_r = self.delay_r[read_idx];
-        self.delay_write = (self.delay_write + 1) % len;
+        self.delay_write = (write + 1) & mask;
 
-        // 6. 应用骑乘增益 + 输出微调 + 干湿混合
-        let gain = db_to_gain(self.ride_gain_db) * self.output_gain;
+        // 6. 应用骑乘增益 + 输出微调 + 干湿混合（推子归零时免 powf）
+        let gain = if self.ride_gain_db == 0.0 {
+            self.output_gain
+        } else {
+            db_to_gain(self.ride_gain_db) * self.output_gain
+        };
         let wet_l = dry_l * gain;
         let wet_r = dry_r * gain;
         let mix = self.params.mix;
@@ -375,7 +396,9 @@ impl VocalRider {
         let mut last_emitted: Option<(u64, f32)> = None;
 
         for i in 0..frames {
-            let _ = rider.process_stereo(left[i], right[i]);
+            let in_l = if left[i].is_finite() { left[i] } else { 0.0 };
+            let in_r = if right[i].is_finite() { right[i] } else { 0.0 };
+            rider.advance_detector_stereo(in_l, in_r);
             if i < lookahead {
                 continue;
             }
@@ -401,6 +424,7 @@ impl VocalRider {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::math::gain_to_db;
 
     fn sine_rms_db(samples: &[f32]) -> f32 {
         let sum_sq: f64 = samples.iter().map(|&s| f64::from(s) * f64::from(s)).sum();
