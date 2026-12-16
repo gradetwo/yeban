@@ -245,6 +245,8 @@ $^\dagger$ 표시가 있는 7개 도구에는 \texttt{yeban\_} 접두사가 없�
 \texttt{yeban\_import\_beats} & \texttt{slice\_audio}$^\dagger$ \\
 \texttt{polish\_vocal}$^\dagger$ & \texttt{audio\_to\_midi}$^\dagger$ \\
 \end{longtable}
+
+\paragraph{\texttt{yeban\_import\_audio}:} MCP \texttt{yeban\_import\_audio}는 읽기 512MiB·1--2채널만, 3--64채널은 \texttt{unsupportedChannelLayout}. GUI/CLI 확장자·내용 이중 검사, 256MiB/64채널.
 \subsection{beat 파일 가져오기의 두 진입점}
 
 \texttt{yeban\_import\_beats} 만이 유일한 길은 아닙니다: GUI 파일 메뉴의 "beat 템포 맵 가져오기..." 도 같은 계획 경로(\texttt{crates/yeban-model/src/beat\_import.rs}의 \texttt{BeatImportProposal::plan\_file})를 씁니다. 파일을 고르면 검토 대기 \texttt{beat\_import} 제안만 만들어지고, 템포 맵은 제안 서랍에서 승인할 때 기록되며 되돌릴 수 있습니다. 잘못된 파일(없음, 형식이 깨진 행, 범위를 벗어난 타임스탬프)은 복구 힌트와 함께 크게 거부되고 프로젝트와 BPM 은 그대로입니다. 두 진입점 모두 다운비트나 박자를 추론하지 않습니다.

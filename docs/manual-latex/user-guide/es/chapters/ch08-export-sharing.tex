@@ -115,8 +115,8 @@ La importación de audio (menú Archivo, arrastrar y soltar y \texttt{--import-a
 \toprule
 Formato & Sufijo & Notas \\
 \midrule
-WAV & \texttt{.wav} / \texttt{.wave} & PCM / float RIFF/WAVE; los sufijos \texttt{.rf64} y \texttt{.bw64} no están en la puerta de importación y se rechazan antes de leer el archivo \\
-AIFF / AIFC & \texttt{.aif} / \texttt{.aiff} / \texttt{.aifc} & se comprueban tanto el sufijo como la magia \texttt{FORM....AIFF} / \texttt{FORM....AIFC}; solo PCM sin comprimir (AIFC \texttt{NONE} / \texttt{sowt}) \\
+WAV & \texttt{.wav} / \texttt{.wave} & PCM entero RIFF/WAVE de 8-bit sin signo U8, 16/24/32-bit y IEEE float 32/64-bit (32-bit probado; ruta de 64-bit presente sin probar), más una ruta de decodificación ADPCM habilitada (sin probar); \texttt{.rf64}/\texttt{.bw64} quedan fuera de la puerta de extensiones y se rechazan antes de leer; \texttt{bits=} informa la profundidad declarada para PCM entero y recurre al ancho del formato PCM decodificado para float/sin declarar \\
+AIFF / AIFC & \texttt{.aif} / \texttt{.aiff} / \texttt{.aifc} & se comprueban el sufijo y la magia \texttt{FORM....AIFF}/\texttt{FORM....AIFC}; AIFF es PCM sin comprimir big-endian de 8/16/24/32-bit; AIFC solo acepta PCM sin comprimir \texttt{NONE} (big-endian) y \texttt{sowt} (little-endian) y rechaza otras compresiones; la frecuencia de muestreo IEEE extendida de 80-bit se analiza como f64 y se redondea al entero Hz más cercano (negativa/cero/NaN/infinito/fuera de rango rechazados) \\
 FLAC & \texttt{.flac} & PCM sin pérdida \\
 OGG & \texttt{.ogg} & Ogg Vorbis \\
 MP3 & \texttt{.mp3} & no importable (solo formato de exportación); se rechaza antes de leer el archivo --- convierta primero a WAV u otro formato importable \\
@@ -124,6 +124,8 @@ MP3 & \texttt{.mp3} & no importable (solo formato de exportación); se rechaza a
 \end{tabular}
 
 La exportación FLAC limita la frecuencia de muestreo a 655350 Hz (rango legal 1--655350 Hz); una frecuencia mayor se rechaza ruidosamente y no se escribe ningún archivo.
+
+MCP \texttt{yeban\_import\_audio} es la excepción más estrecha: lee hasta 512 MiB de disco y solo acepta 1--2 canales; 3--64 canales devuelven \texttt{unsupportedChannelLayout} en esa entrada sin cambiar el proyecto. La interfaz y la CLI mantienen la doble comprobación de extensión/contenido bajo el límite de lectura de 256 MiB y el presupuesto de decodificación de 64 canales. Las discordancias nunca caen en silencio; fallan con aviso en la etapa correspondiente.
 
 \subsection{Qué pasa si el destino ya existe}
 

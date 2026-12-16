@@ -111,8 +111,8 @@ Der Audioimport (Datei-Menü, Drag-and-Drop und \texttt{--import-audio} auf der 
 \toprule
 Format & Endung & Anmerkungen \\
 \midrule
-WAV & \texttt{.wav} / \texttt{.wave} & RIFF/WAVE-PCM / Float; die Endungen \texttt{.rf64} und \texttt{.bw64} sind nicht in der Import-Erweiterungsprüfung und werden vor dem Lesen der Datei abgelehnt \\
-AIFF / AIFC & \texttt{.aif} / \texttt{.aiff} / \texttt{.aifc} & Endung und \texttt{FORM....AIFF}- / \texttt{FORM....AIFC}-Magic werden beide geprüft; nur unkomprimiertes PCM (AIFC \texttt{NONE} / \texttt{sowt}) \\
+WAV & \texttt{.wav} / \texttt{.wave} & RIFF/WAVE-Ganzzahl-PCM 8-bit vorzeichenlos U8, 16/24/32-bit und IEEE-Float 32/64-bit (32-bit getestet, 64-bit-Pfad vorhanden, ungetestet), dazu ein aktivierter ADPCM-Dekodierpfad (ungetestet); \texttt{.rf64}/\texttt{.bw64} liegen außerhalb des Endungsgates und werden vor dem Lesen abgelehnt; \texttt{bits=} meldet bei Integer-PCM die deklarierte Tiefe und fällt bei Float/ohne Deklaration auf die Breite des dekodierten PCM-Formats zurück \\
+AIFF / AIFC & \texttt{.aif} / \texttt{.aiff} / \texttt{.aifc} & Endung und \texttt{FORM....AIFF}/\texttt{FORM....AIFC}-Magic werden geprüft; AIFF ist unkomprimiertes Big-Endian-PCM mit 8/16/24/32-bit; AIFC akzeptiert nur \texttt{NONE} (Big-Endian) und \texttt{sowt} (Little-Endian) als unkomprimiertes PCM und lehnt andere Kompression ab; die 80-bit-IEEE-Extended-Abtastrate wird als f64 gelesen und auf die nächste ganze Hz-Zahl gerundet (negativ/null/NaN/unendlich/außerhalb abgelehnt) \\
 FLAC & \texttt{.flac} & verlustfreies PCM \\
 OGG & \texttt{.ogg} & Ogg Vorbis \\
 MP3 & \texttt{.mp3} & nicht importierbar (nur Exportformat); wird vor dem Lesen der Datei abgelehnt --- zuerst in WAV oder ein anderes importierbares Format umwandeln \\
@@ -120,6 +120,8 @@ MP3 & \texttt{.mp3} & nicht importierbar (nur Exportformat); wird vor dem Lesen 
 \end{tabular}
 
 Der FLAC-Export begrenzt die Abtastrate auf 655350 Hz (zulässiger Bereich 1--655350 Hz); eine höhere Abtastrate wird laut abgelehnt und es wird keine Datei geschrieben.
+
+MCP \texttt{yeban\_import\_audio} ist die engere Ausnahme: Lesen aus Dateien bis 512 MiB und nur 1--2 Kanäle; 3--64 Kanäle melden an diesem Eingang \texttt{unsupportedChannelLayout}, ohne das Projekt zu ändern. GUI und CLI behalten die obige Doppelprüfung aus Endung und Inhalt unter 256 MiB Lesegrenze und 64-Kanal-Dekodierbudget. Fehlpaarungen fallen nie still zurück und melden sich in der jeweiligen Stufe laut.
 
 \subsection{Was passiert, wenn das Ziel bereits existiert}
 

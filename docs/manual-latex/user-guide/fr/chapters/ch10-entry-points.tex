@@ -272,6 +272,8 @@ Le tableau ci-dessous est généré par script depuis le registre \texttt{TOOLS}
 \texttt{yeban\_import\_beats} & \texttt{slice\_audio}$^\dagger$ \\
 \texttt{polish\_vocal}$^\dagger$ & \texttt{audio\_to\_midi}$^\dagger$ \\
 \end{longtable}
+
+\paragraph{\texttt{yeban\_import\_audio}:} MCP: lecture <= 512MiB, 1--2 canaux, 3--64 canaux renvoient \texttt{unsupportedChannelLayout}; GUI/CLI double contrôle, 256MiB/64 canaux.
 \subsection{Les deux entrées de l'import de fichiers beat}
 
 \texttt{yeban\_import\_beats} n'est pas la seule voie : Fichier > Importer une carte de tempo de beats... dans l'interface graphique suit le même chemin de planification (\texttt{BeatImportProposal::plan\_file} dans \texttt{crates/yeban-model/src/beat\_import.rs}). Choisir un fichier ne crée qu'une proposition \texttt{beat\_import} en attente ; la carte de tempo n'est écrite qu'après acceptation dans le tiroir des propositions, et l'opération est annulable. Un fichier invalide (absent, ligne mal formée, horodatage hors plage) est rejeté bruyamment avec une indication de réparation et laisse le projet comme le BPM intacts. Aucune des deux entrées ne déduit de downbeat ni de mesure.

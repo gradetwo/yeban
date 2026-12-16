@@ -272,6 +272,8 @@ Die folgende Tabelle wird per Skript aus der \texttt{TOOLS}-Registry in \path{cr
 \texttt{yeban\_import\_beats} & \texttt{slice\_audio}$^\dagger$ \\
 \texttt{polish\_vocal}$^\dagger$ & \texttt{audio\_to\_midi}$^\dagger$ \\
 \end{longtable}
+
+\paragraph{\texttt{yeban\_import\_audio} 上限例外：} MCP \texttt{yeban\_import\_audio} ist die engere Ausnahme: Lesen aus Dateien bis 512 MiB und nur 1--2 Kanäle; 3--64 Kanäle melden an diesem Eingang \texttt{unsupportedChannelLayout}, ohne das Projekt zu ändern. GUI und CLI behalten die obige Doppelprüfung aus Endung und Inhalt unter 256 MiB Lesegrenze und 64-Kanal-Dekodierbudget. Fehlpaarungen fallen nie still zurück und melden sich in der jeweiligen Stufe laut.
 \subsection{Die zwei Einstiege für den Beat-Datei-Import}
 
 \texttt{yeban\_import\_beats} ist nicht der einzige Weg: Datei > Beat-Tempokarte importieren... in der GUI folgt demselben Planungspfad (\texttt{BeatImportProposal::plan\_file} in \texttt{crates/yeban-model/src/beat\_import.rs}). Eine gewählte Datei erzeugt nur einen offenen \texttt{beat\_import}-Vorschlag; die Tempokarte wird erst beim Annehmen im Vorschlagsfach geschrieben und lässt sich rückgängig machen. Eine fehlerhafte Datei (fehlt, defekte Zeile, Zeitstempel außerhalb des Bereichs) wird laut mit Reparaturhinweis abgelehnt und lässt Projekt wie BPM unangetastet. Keiner der beiden Einstiege leitet Downbeats oder eine Taktart ab.

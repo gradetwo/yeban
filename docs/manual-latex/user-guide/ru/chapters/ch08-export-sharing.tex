@@ -113,8 +113,8 @@ BWF или ADM; глубина в квитанции — только точно
 \toprule
 Формат & Суффикс & Примечания \\
 \midrule
-WAV & \texttt{.wav} / \texttt{.wave} & PCM / float RIFF/WAVE; суффиксы \texttt{.rf64} и \texttt{.bw64} не входят в проверку импорта и отклоняются до чтения файла \\
-AIFF / AIFC & \texttt{.aif} / \texttt{.aiff} / \texttt{.aifc} & проверяются и суффикс, и магия \texttt{FORM....AIFF} / \texttt{FORM....AIFC}; только несжатый PCM (AIFC \texttt{NONE} / \texttt{sowt}) \\
+WAV & \texttt{.wav} / \texttt{.wave} & целочисленный PCM RIFF/WAVE 8-bit U8, 16/24/32-bit и IEEE float 32/64-bit (32-bit проверен; 64-bit/ADPCM не тестированы); \texttt{.rf64}/\texttt{.bw64} до чтения отклоняются; \texttt{bits=} заявленная глубина для целого PCM, ширина декодированного PCM для float/без объявления \\
+AIFF / AIFC & \texttt{.aif} / \texttt{.aiff} / \texttt{.aifc} & суффикс и магия \texttt{FORM....AIFF}/\texttt{FORM....AIFC}; AIFF BE 8/16/24/32-bit PCM; AIFC только \texttt{NONE}(BE)/\texttt{sowt}(LE), иное сжатие отклоняется; 80-bit IEEE как f64 с округлением до целого Hz (отрицательные/ноль/NaN/бесконечность/вне диапазона отклоняются) \\
 FLAC & \texttt{.flac} & PCM без потерь \\
 OGG & \texttt{.ogg} & Ogg Vorbis \\
 MP3 & \texttt{.mp3} & не импортируется (только формат экспорта); отклоняется до чтения файла --- сначала преобразуйте в WAV или другой импортируемый формат \\

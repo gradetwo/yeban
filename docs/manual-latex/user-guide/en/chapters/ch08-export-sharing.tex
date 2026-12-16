@@ -113,8 +113,8 @@ Audio import (File menu, drag-and-drop and the command-line \texttt{--import-aud
 \toprule
 Format & Suffix & Notes \\
 \midrule
-WAV & \texttt{.wav} / \texttt{.wave} & RIFF/WAVE PCM / float; the \texttt{.rf64} and \texttt{.bw64} suffixes are not in the import extension gate and are refused before the file is read \\
-AIFF / AIFC & \texttt{.aif} / \texttt{.aiff} / \texttt{.aifc} & suffix and \texttt{FORM....AIFF} / \texttt{FORM....AIFC} magic are both checked; uncompressed PCM only (AIFC \texttt{NONE} / \texttt{sowt}) \\
+WAV & \texttt{.wav} / \texttt{.wave} & RIFF/WAVE integer PCM 8-bit unsigned U8, 16/24/32-bit, and IEEE float 32/64-bit (32-bit tested; 64-bit path present but untested), plus an enabled ADPCM decode path (untested); \texttt{.rf64}/\texttt{.bw64} are outside the extension gate and refused before reading; \texttt{bits=} reports declared depth for integer PCM and falls back to decoded PCM format width for float/undeclared \\
+AIFF / AIFC & \texttt{.aif} / \texttt{.aiff} / \texttt{.aifc} & suffix and \texttt{FORM....AIFF}/\texttt{FORM....AIFC} magic are checked; AIFF is big-endian 8/16/24/32-bit uncompressed PCM; AIFC accepts only \texttt{NONE} (big-endian) and \texttt{sowt} (little-endian) uncompressed PCM and refuses other compression types; the 80-bit IEEE extended sample rate is parsed as f64 and rounded to the nearest integer Hz (negative/zero/NaN/infinity/out-of-range rejected) \\
 FLAC & \texttt{.flac} & lossless PCM \\
 OGG & \texttt{.ogg} & Ogg Vorbis \\
 MP3 & \texttt{.mp3} & not importable (export format only); refused before the file is read --- convert to WAV or another importable format first \\
@@ -122,6 +122,8 @@ MP3 & \texttt{.mp3} & not importable (export format only); refused before the fi
 \end{tabular}
 
 FLAC export caps the sample rate at 655350 Hz (legal range 1--655350 Hz); a higher sample rate is refused loudly and no file is written.
+
+MCP \texttt{yeban\_import\_audio} is a narrower exception: disk reads cap at 512 MiB and only 1--2 channels are accepted; 3--64 channels return \texttt{unsupportedChannelLayout} at that entry without changing the project. GUI and CLI keep the extension/content double check above under the 256 MiB read cap and 64-channel decode budget. Mismatches never fall back silently; they fail loudly at the relevant stage.
 
 \subsection{What happens when the target already exists}
 

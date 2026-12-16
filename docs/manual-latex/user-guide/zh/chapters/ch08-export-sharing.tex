@@ -106,8 +106,8 @@ GUI 与命令行导出不写元数据标签，也不嵌入封面图（MCP Pcm24 
 \toprule
 格式 & 后缀 & 说明 \\
 \midrule
-WAV & \texttt{.wav} / \texttt{.wave} & RIFF/WAVE 的 PCM / float；\texttt{.rf64} 与 \texttt{.bw64} 后缀不在导入扩展名门内，读盘前即拒绝 \\
-AIFF / AIFC & \texttt{.aif} / \texttt{.aiff} / \texttt{.aifc} & 后缀与 \texttt{FORM....AIFF} / \texttt{FORM....AIFC} 魔数双查；只支持未压缩 PCM（AIFC 的 \texttt{NONE} / \texttt{sowt}） \\
+WAV & \texttt{.wav} / \texttt{.wave} & RIFF/WAVE 的整数 PCM 8-bit（无符号 U8）/16/24/32-bit 与 IEEE float 32/64-bit（32-bit 已测，64-bit 路径存在未单测）；另启用 ADPCM 解码路径（未单测）；\texttt{.rf64}/\texttt{.bw64} 不在扩展名门，读盘前拒绝；\texttt{bits=} 对整数 PCM 报声明位深，浮点/无声明回退到解码 PCM 格式位宽 \\
+AIFF / AIFC & \texttt{.aif} / \texttt{.aiff} / \texttt{.aifc} & 后缀与 \texttt{FORM....AIFF}/\texttt{FORM....AIFC} 魔数双查；AIFF 为大端 8/16/24/32-bit 无压缩 PCM；AIFC 仅 \texttt{NONE}（大端）与 \texttt{sowt}（小端）无压缩 PCM，其他压缩类型明确拒绝；80-bit IEEE 扩展浮点采样率解析为 f64 后四舍五入到最近整数 Hz（负值/零/NaN/无穷/越界拒绝） \\
 FLAC & \texttt{.flac} & 无损 PCM \\
 OGG & \texttt{.ogg} & Ogg Vorbis \\
 MP3 & \texttt{.mp3} & 不可导入（只作导出格式）；读盘前即拒绝，请先转换为 WAV 等可导入格式 \\
@@ -115,6 +115,8 @@ MP3 & \texttt{.mp3} & 不可导入（只作导出格式）；读盘前即拒绝�
 \end{tabular}
 
 FLAC 导出的采样率上限为 655350 Hz（合法范围 1--655350 Hz）；高于上限的采样率会被响亮拒绝，不写文件。
+
+MCP 的 \texttt{yeban\_import\_audio} 是更窄的例外入口：读盘上限 512 MiB，且只接受 1--2 声道，3--64 声道在其入口报 \texttt{unsupportedChannelLayout} 并保持工程不变；界面与命令行仍按上表扩展名/内容双查，并受 256 MiB 读盘与解码 64 声道预算约束。异常错配不会静默回退，必在对应阶段响亮报错。
 
 \subsection{目标已存在时会发生什么}
 

@@ -112,8 +112,8 @@ GUI와 명령줄 내보내기는 메타데이터 태그를 쓰지 않고 커버 
 \toprule
 형식 & 접미사 & 비고 \\
 \midrule
-WAV & \texttt{.wav} / \texttt{.wave} & RIFF/WAVE PCM / float. \texttt{.rf64}와 \texttt{.bw64} 접미사는 가져오기 확장자 게이트에 없어 파일을 읽기 전에 거부됩니다 \\
-AIFF / AIFC & \texttt{.aif} / \texttt{.aiff} / \texttt{.aifc} & 접미사와 \texttt{FORM....AIFF} / \texttt{FORM....AIFC} 매직을 모두 검사합니다. 비압축 PCM만 지원(AIFC \texttt{NONE} / \texttt{sowt}) \\
+WAV & \texttt{.wav} / \texttt{.wave} & RIFF/WAVE 정수 PCM 8-bit U8·16/24/32-bit·IEEE float 32/64-bit(32-bit 시험, 64-bit/ADPCM 미시험); \texttt{.rf64}/\texttt{.bw64} 읽기 전 거부; \texttt{bits=} 정수 PCM 선언 깊이, 부동소수/미선언 디코딩 PCM 폭 \\
+AIFF / AIFC & \texttt{.aif} / \texttt{.aiff} / \texttt{.aifc} & 접미사·\texttt{FORM....AIFF}/\texttt{FORM....AIFC} 매직 검사; AIFF BE 8/16/24/32-bit PCM; AIFC는 \texttt{NONE}(BE)/\texttt{sowt}(LE)만, 다른 압축 거부; 80-bit IEEE는 f64 해석 후 정수 Hz 반올림(음수/0/NaN/무한/범위 밖 거부) \\
 FLAC & \texttt{.flac} & 무손실 PCM \\
 OGG & \texttt{.ogg} & Ogg Vorbis \\
 MP3 & \texttt{.mp3} & 가져올 수 없음(내보내기 형식 전용). 파일을 읽기 전에 거부되므로 먼저 WAV 등 가져올 수 있는 형식으로 변환하세요 \\

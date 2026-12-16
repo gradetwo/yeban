@@ -252,6 +252,8 @@ MCP 调用失败时，\texttt{result.error.code} 取下表 21 个码之一（权
 \texttt{yeban\_import\_beats} & \texttt{slice\_audio}$^\dagger$ \\
 \texttt{polish\_vocal}$^\dagger$ & \texttt{audio\_to\_midi}$^\dagger$ \\
 \end{longtable}
+
+\paragraph{\texttt{yeban\_import\_audio} 上限例外：} MCP 的 \texttt{yeban\_import\_audio} 是更窄的例外入口：读盘上限 512 MiB，且只接受 1--2 声道，3--64 声道在其入口报 \texttt{unsupportedChannelLayout} 并保持工程不变；界面与命令行仍按上表扩展名/内容双查，并受 256 MiB 读盘与解码 64 声道预算约束。异常错配不会静默回退，必在对应阶段响亮报错。
 \subsection{beat 文件导入的两条入口}
 
 \texttt{yeban\_import\_beats} 不是唯一入口：GUI 文件菜单的「导入 beat 速度图...」与它走同一条规划路径（\texttt{crates/yeban-model/src/beat\_import.rs} 的 \texttt{BeatImportProposal::plan\_file}），选完文件只建成一条 \texttt{beat\_import} 待审提案，到提案抽屉「采纳」才写速度图、可撤销；坏文件（不存在、行格式坏、时间戳越界）响亮报错并带修复提示，工程与 BPM 一点不动。两条入口都只写速度图，不推导小节首拍与拍号。

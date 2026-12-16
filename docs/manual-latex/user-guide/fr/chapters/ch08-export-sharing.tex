@@ -114,8 +114,8 @@ L'importation audio (menu Fichier, glisser-déposer et \texttt{--import-audio} e
 \toprule
 Format & Suffixe & Notes \\
 \midrule
-WAV & \texttt{.wav} / \texttt{.wave} & PCM / float RIFF/WAVE ; les suffixes \texttt{.rf64} et \texttt{.bw64} ne sont pas dans la porte d'importation et sont refusés avant la lecture du fichier \\
-AIFF / AIFC & \texttt{.aif} / \texttt{.aiff} / \texttt{.aifc} & le suffixe et la magie \texttt{FORM....AIFF} / \texttt{FORM....AIFC} sont tous deux vérifiés ; PCM non compressé uniquement (AIFC \texttt{NONE} / \texttt{sowt}) \\
+WAV & \texttt{.wav} / \texttt{.wave} & PCM entier RIFF/WAVE 8-bit U8, 16/24/32-bit, IEEE float 32/64-bit (32-bit testé; 64-bit/ADPCM non testés); \texttt{.rf64}/\texttt{.bw64} refusés avant lecture; \texttt{bits=} profondeur déclarée pour PCM entier, largeur PCM décodée pour float/non déclaré \\
+AIFF / AIFC & \texttt{.aif} / \texttt{.aiff} / \texttt{.aifc} & suffixe et magie \texttt{FORM....AIFF}/\texttt{FORM....AIFC}; AIFF BE 8/16/24/32-bit PCM; AIFC seulement \texttt{NONE} (BE)/\texttt{sowt} (LE), autre compression refusée; fréquence IEEE 80-bit lue en f64 et arrondie au Hz entier (négative/zéro/NaN/infini/hors limites refusés) \\
 FLAC & \texttt{.flac} & PCM sans perte \\
 OGG & \texttt{.ogg} & Ogg Vorbis \\
 MP3 & \texttt{.mp3} & non importable (format d'exportation uniquement) ; refusé avant la lecture du fichier --- convertissez d'abord en WAV ou un autre format importable \\

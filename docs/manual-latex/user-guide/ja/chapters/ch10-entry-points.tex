@@ -268,6 +268,8 @@ $^\dagger$ の付いた 7 ツールには \texttt{yeban\_} 接頭辞がなく（
 \texttt{yeban\_import\_beats} & \texttt{slice\_audio}$^\dagger$ \\
 \texttt{polish\_vocal}$^\dagger$ & \texttt{audio\_to\_midi}$^\dagger$ \\
 \end{longtable}
+
+\paragraph{\texttt{yeban\_import\_audio}:} MCP \texttt{yeban\_import\_audio} は読取512MiB・1--2声道のみ、3--64声道は \texttt{unsupportedChannelLayout}。GUI/CLI は拡張子・内容の二重検査、256MiB/64声道。
 \subsection{beat ファイル読み込みの二つの入口}
 
 \texttt{yeban\_import\_beats} だけが入口ではありません：GUI のファイルメニュー「beat テンポマップを読み込む...」も同じ計画経路（\texttt{crates/yeban-model/src/beat\_import.rs} の \texttt{BeatImportProposal::plan\_file}）を通ります。ファイルを選ぶと未承認の \texttt{beat\_import} 提案ができるだけで、テンポマップは提案ドロワーで承認したときに書かれ、取り消せます。壊れたファイル（存在しない、行の形式が不正、タイムスタンプが範囲外）は修復のヒント付きで大声で拒否され、プロジェクトも BPM も一切変わりません。どちらの入口もダウンビートや拍子を導出しません。

@@ -114,8 +114,8 @@ GUI とコマンドラインの書き出しではメタデータタグを書か�
 \toprule
 形式 & 拡張子 & 備考 \\
 \midrule
-WAV & \texttt{.wav} / \texttt{.wave} & RIFF/WAVE の PCM / float。\texttt{.rf64} と \texttt{.bw64} はインポート拡張子ゲートに含まれず、ファイルを読む前に拒否されます \\
-AIFF / AIFC & \texttt{.aif} / \texttt{.aiff} / \texttt{.aifc} & 拡張子と \texttt{FORM....AIFF} / \texttt{FORM....AIFC} マジックの両方を検査。非圧縮 PCM のみ（AIFC の \texttt{NONE} / \texttt{sowt}） \\
+WAV & \texttt{.wav} / \texttt{.wave} & RIFF/WAVE 整数 PCM 8-bit U8・16/24/32-bit・IEEE float 32/64-bit（32-bit 実測、64-bit/ADPCM 未単独テスト）; \texttt{.rf64}/\texttt{.bw64} は読込前拒否; \texttt{bits=} 整数 PCM は宣言深度、浮動小数・未宣言はデコード PCM 幅 \\
+AIFF / AIFC & \texttt{.aif} / \texttt{.aiff} / \texttt{.aifc} & 拡張子と \texttt{FORM....AIFF}/\texttt{FORM....AIFC} を検査; AIFF BE 8/16/24/32-bit PCM; AIFC は \texttt{NONE}(BE)/\texttt{sowt}(LE) のみ、他圧縮拒否; 80-bit IEEE は f64 解析し整数 Hz に丸め（負/零/NaN/無限/範囲外拒否） \\
 FLAC & \texttt{.flac} & 可逆 PCM \\
 OGG & \texttt{.ogg} & Ogg Vorbis \\
 MP3 & \texttt{.mp3} & インポート不可（書き出し形式のみ）。ファイルを読む前に拒否されるため、先に WAV などインポートできる形式へ変換してください \\
