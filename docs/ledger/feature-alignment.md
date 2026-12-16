@@ -1,4 +1,4 @@
-# 四方对齐矩阵（系统 / GUI / MCP / TUI，119 行）
+# 四方对齐矩阵（系统 / GUI / MCP / TUI，120 行）
 
 > **一句话定位**：这份文件回答**唯一**一个问题 ——
 > **"某个功能在系统侧实现了没有、在 GUI 侧暴露了没有、在 MCP 侧暴露了没有、在 TUI 侧暴露了没有，四者错位在哪、为什么、谁来补、什么时候补"**。
@@ -34,13 +34,13 @@
 - 系统+GUI+MCP（TUI无）：50 行
 - 系统+GUI+TUI（MCP无）：7 行
 - 系统+MCP+TUI（GUI无）：3 行
-- 系统+GUI（MCP、TUI无）：5 行
+- 系统+GUI（MCP、TUI无）：6 行
 - 系统+MCP（GUI、TUI无）：9 行
 - 系统+TUI（GUI、MCP无）：0 行
 - 仅系统：12 行
 - 仅计划（系统也未实现）：2 行
 - 前端独有（系统没有）：1 行
-- **合计：119 行**
+- **合计：120 行**
 
 > ⚠ 只改表格不改这一节 ⇒ `check_feature_alignment.py` 立刻变红（第 4 条判据）。数字要么能被命令复核，要么别写。
 
@@ -172,6 +172,7 @@
 | 打点区间（Punch-in / Punch-out）与录音模式（负登记） | 已实现｜`crates/yeban-model/src/project.rs` 的 `TransportConfig.punch_in_tick` / `.punch_out_tick`；门控 `crates/yeban-app/src/record_wav.rs` 的 `RecordGate`（punch-in 门控、punch-out 自动收尾）与 `RecordPlan`；宿主起录换算 `crates/yeban-app/src/host/devices_transport.rs` 的 `resolve_record_gate` / `compute_record_gate`；落盘裁剪/替换 `crates/yeban-app/src/record_landing.rs` 的 `land_recording_at` / `apply_punch_interval`。**负登记**：无独立 pre-roll（只有 count-in + punch 两样前导）；无 overdub/replace 录音模式、无 take lanes（循环多遍 take 仅 GUI 路径） | 有｜走带栏溢出菜单三行 `transport_bar.slint` 的 `transport-overflow-punch-in-row` / `-punch-out-row` / `-punch-clear-row`（标签“清除 Punch 打点”）与 `callback set-punch-in` / `set-punch-out` / `clear-punch`；宿主 `wire_record_at` 走 `resolve_record_gate`，落盘裁剪/替换由 `land_recording_at` 执行；打点在界面无可见 tick 读数/色带 | 无｜无打点写面：`setTransportConfig` 只认四个键（`kind` / `metronomeEnabled` / `countInBars` / `launchQuantization`），punch 区间继承工程现值不可写；`yeban_record_wav` 是内存测试音、无 loop/count-in/punch 参数 | 部分｜`:record`（`App::toggle_record`/`start_record`/`stop_record`）只读 count-in、单遍直录，不执行 punch-in 门控 / punch-out 自动收尾 / 循环多遍 take（均仅 GUI 路径）；停录落盘经 `land_recording_at`，仍受工程 punch 区间裁剪/替换；无独立 punch 命令 | 原因：TUI 无打点写面且录音不接 `RecordGate`；MCP 无 punch/录音模式写面；计划：—；状态：PENDING |
 | 物理 MIDI 输入端口探针（`yeban_midi_input_probe`） | 已实现｜`crates/yeban-midi-io/src/input.rs`（`enumerate_input_ports` / `open_input` / `MidiInputSession` / `event_channel` / `jitter_reading`；`ADR-0006` D1–D6：宿主 `midir` 钉死 0.11.1、feature `midi-input` **默认开**（⚠ 2026-12-07 就地更正（T-FIX-2011690）：旧记「默认关」已过期，`crates/yeban-app/Cargo.toml:336` 的 `default` 已含 `midi-input`）、回调零分配零锁零 I/O）；MCP 侧装配在 `crates/yeban-mcp/src/domain/midi_input.rs` | 有｜端口选择界面：`crates/yeban-app/ui/dialogs/midi_input_settings_dialog.slint`（`ports` / `active-port` 端口选择）+ `crates/yeban-app/src/midi_settings.rs`（`MidiInputSettings` / `wire` 接线，`enumerate_input_ports` 列端口） | 有｜`yeban_midi_input_probe`（`port` / `seconds`；**只读**；未启用 `midi-input`／枚举到 0 个端口／宿主不可用／连接失败 ⇒ **结构化不可用** `CONFLICT` ＋ `data.reason`，⛔ 不假装"收到 0 条事件"；端口下标越界／名字未知／名字歧义／未点名与 `seconds` 越界 ⇒ `INVALID_PARAMETER_RANGE` ＋ `data.reason`） | 无｜无 MIDI 端口界面 | 原因：硬件 MIDI 输入在此前**没有任何 MCP 入口**（工具面只有 SMF **导出**）；计划：本线已落地端口枚举＋会话＋事件窗口＋抖动读数，⚠ **更正（2026-10-13）**：本行只描述**只读的 MCP 探针**；**物理 MIDI 输入 ⇒ 音符 ＋ 可听渲染**已于 2026-10-12 落地（`386537db`／`e363105d`：事件⇒音符走既有 `Op::AddNote`、事件⇒声音经 `EngineEvent` 环到合成器，均有判据），**现存的唯一缺口是**连续性**（无持久会话、无连续泵 ⇒ 事件被缓存 N 秒后才处理）**；此前记的闭环断点**设备输入流**已于 2026-12-01 复查为**已落地**（`crates/yeban-app/src/record_device.rs` 的 `DeviceInputSource`：`cpal` 回调 → `record::push_input_block`；默认真设备，`YEBAN_RECORD_SOURCE=silence` 才是静音腿）；状态：待接线 |
 | MIDI 时钟（主/从） | 已实现｜系统 `midi-io` 主/从原语：主机 `MidiClockMaster`（`crates/yeban-midi-io/src/output.rs`，24 PPQN，选定输出端口即启用、播放发 Start/Clock/Stop、tempo map 跟随；无独立开关，停用 MIDI 输出即停发；Continue/SPP 从不发送）；从机 `MidiClockTracker`（`crates/yeban-midi-io/src/input.rs`）仅换算平滑 BPM 改界面 BPM 显示，不改工程 tempo map、不跟走带 | 有｜MIDI 输出设置对话框选口即主机（`crates/yeban-app/ui/dialogs/midi_output_settings_dialog.slint`，含主机提示文案）；无独立时钟开关 | 无｜MCP 无时钟面 | 无｜TUI 无时钟面 | 原因：时钟是系统端口级行为，工具面不承载；计划：无（有意不做 MCP/TUI 时钟面）；状态：有意不做（T-FIX-2019778 补行） |
+| MIDI learn（外部控制器 CC 绑定选中轨音量/声相） | 已实现｜`crates/yeban-app/src/midi_learn.rs`（`MAX_BINDINGS`=64、`LearnTarget` 仅 `SelectedTrackVolume`/`SelectedTrackPan`、`MidiLearnTable::bind` 一 CC 一目标且冲突/满表不改原表、`parse_bindings` 去重+64 上限、丢弃项去重具名与超限聚合 `over the 64 cap: N`、`cc_value_to_param` 走 `cc7_to_decibels`/`cc10_to_pan`）；`crates/yeban-app/src/settings.rs`（`Settings::midi_learn_bindings` 读写本机 `settings.json`、`parse_midi_learn_bindings`、`SettingsWarning::DroppedMidiLearnBindings` 去重具名+超限聚合告警进待发台账与 stderr）；`crates/yeban-app/src/midi_settings.rs`（`LearnRuntime::{arm,capture_cc,drive_cc,flush_pending_drives}`：通道无关、按当前选中轨解析、冲突/满表保持武装、无选中轨每段只告警一次且恢复选中轨重置、100~ms 节流+尾值补发、提交 `Op::SetParam` 带 `OpOrigin::MidiInput` 可撤销；负边界：无工程自动化/宏/设备参数 Learn，无模板库、无 CC 反馈/LED/马达推子） | 有｜设置 → MIDI 输入对话框 `crates/yeban-app/ui/dialogs/midi_input_settings_dialog.slint`（`midi-learn-volume` / `midi-learn-pan` 武装/取消、`midi-learn-binding-N` 列表删除）+ `crates/yeban-app/src/midi_settings.rs` 的 `on_start_midi_learn` / `on_delete_midi_learn_binding` / `wire` 持久化接线 | 无｜无 MIDI learn 工具或 learn 入口（负登记） | 无｜TUI 无 MIDI learn 入口（负登记） | 原因：MIDI learn 是本机设置（跨会话、跨工程、不锁轨）＋GUI 对话框闭环，MCP/CLI/TUI 有意不承载；无工程自动化/宏/设备参数 Learn、无控制器反馈或模板库；计划：无（有意不做 MCP/CLI/TUI 入口与反馈/模板库）；状态：有意不做 |
 | 外部插件宿主（VST3 + 崩溃看门狗；CLAP 规划） | 部分｜`crates/yeban-plugin-host` 已是 12,815 行实现（`src/lib.rs` 80 行 crate 文档 + `host.rs` / `ara.rs` / `isolated.rs` / `realtime.rs` 等）：扫描、验证加载、乐器/效果器实例化、`process_audio`、参数与状态往返；扫描/验证已有独立探针子进程隔离，实时探针通道有架构与判据。**未落地**：v2.0.0 常驻 worker + 看门狗沙箱；离线渲染期仍在调用线程直接调插件虚表；`Host::load`/`load_effect` 验证激活仍在进程内；实时探针未接播放引擎/GUI | 有｜`crates/yeban-app/ui/dialogs/plugin_panel.slint`（841 行；`plugin-scan-button` / `plugin-load-button` / ARA 按钮）+ `crates/yeban-app/src/host/aether_help.rs:6472`（`wire_plugin_panel`；⚠ 2026-12-05 就地更正：旧记 `:57691`，行号漂移；`on_plugin_scan` / `on_plugin_load` 都已接线） | 有｜`yeban_scan_plugins` / `yeban_load_plugin` / `yeban_ara_bind` / `yeban_ara_query` / `yeban_ara_render` 工具已存在；VST3 扫描/装载按 Wang 2026-11-24 裁决返回 `vst3GuiOnly`，MCP 不扫描、不加载 | 无｜TUI 无插件管理 | 原因：CLAP 已在 `crates/yeban-plugin-host/src/clap.rs`（1,090 行）落地扫描、实例化、状态、延迟与处理并在 GUI 实时执行（2026-12-11 审计 B6 就地更正旧记「无实现代码」）；v2.0.0 的常驻崩溃隔离 worker + 看门狗与实时引擎/GUI 接线未落地；计划：v2.0.0 插件宿主线补齐沙箱 worker，CLAP 随后；状态：PENDING（部分实现，GUI 已接线；VST3 MCP 硬禁用） |
 
 ## 11. 分组 I —— 离线渲染

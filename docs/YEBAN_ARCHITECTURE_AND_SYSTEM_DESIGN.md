@@ -502,7 +502,8 @@ pub struct MidiNote {
 2. **DAG 关键路径拓扑分析**：在非实时线程构建 `EngineSnapshot` 时，分析 `RoutingGraph` 中从每个信号源到 Master 总线的所有声学通路，计算各并行分支的累积延迟，确定最长延迟关键路径 $L_{\max}$；
 3. **自动补偿对齐 (Delay Alignment)** ：
    - 对于累积延迟为 $L_i$ 的并行分支，在进入总线求和节点前自动插入 $D_i = L_{\max} - L_i$ 采样点的环形延迟缓冲（PDC Delay Line）；
-   - 实时音频引擎与 Rayon 离线母带渲染器完全共用同一套 PDC 算法，确保主干声部、鼓组并行压缩（New York Compression）与侧链在任何时候绝对相位对齐！
+   - 实时音频引擎与 Rayon 离线母带渲染器共用同一套关键路径与补偿计划计算（`PdcPlan`），主干声部、鼓组并行压缩（New York Compression）等主干声学通路在两者中同样对齐；
+   - **侧链边界**：侧链边不参与实时 PDC 拓扑——`crates/yeban-engine/src/graph.rs` 的 `PdcPlan::compute` 对 `RoutingKind::Sidechain` 直接 `continue` 跳过，因此实时不保证侧链键的相位对齐；离线渲染另有侧链键对齐延时线（`crates/yeban-render/src/render.rs`「侧链键 PDC 对齐延时线：`arrival[dest] - output_latency[source]`」），只在离线母带渲染中施加。
 
 ### 3.5 专业监听延迟预算分解表 (@48kHz, 64 Samples Buffer)
 
@@ -511,7 +512,7 @@ pub struct MidiNote {
 | 处理阶段 | 采样点数 | 物理时延 (毫秒) | 硬件与算法职责 |
 | :--- | :---: | :---: | :--- |
 | **物理声卡输入缓冲** | 64 | **1.33 ms** | ADC 模拟转数字并写入 DMA 环形缓冲 |
-| **内部 DSP 拓扑调度** | - | **1.00 ms** | 声部合成、通道条 EQ/压缩与 PDC 延迟线插入计算（⚠ 未钉住的预算分解数，仓内无对应常量/测量锚点） |
+| **内部 DSP 拓扑调度** | - | **1.00 ms** | 声部合成、通道条 EQ/压缩与 PDC 延迟线插入计算（⚠ 未钉住的预算分解数，明示无代码常量/测量锚点：仓内无对应常量，也非实测值） |
 | **物理声卡输出缓冲** | 64 | **1.33 ms** | DAC 数字转模拟硬件流水线缓冲 |
 | **系统驱动与总线余量** | - | **1.84 ms** | 操作系统底层音频管线与驱动调度冗余（⚠ 未钉住的预算分解数，仓内无对应常量/测量锚点） |
 | **端到端回路总时延** | **-** | **5.50 ms** | **专业乐手即兴演奏与录音监听可接受标准** |
@@ -1029,7 +1030,7 @@ yeban/
 ### 10.1 音频与 MIDI 硬件录音系统
 1. **[ARCH-REC-001] 音频录制与前置延迟补偿（口径更正 T-FIX-2005544）**：点击录音 Arm 按钮**只标记待录目标**——提交 `Op::SetTrackArmed`、发布轨 Arm 态并出回执，不打开输入工厂、不建录音环、不启动 PCM 捕获（`host::toggle_track_arm`）。真正打开输入流并建无锁环捕获的是**走带录音键**（`Recorder::start_with_factory(plan.path, plan.options, factory, 预备拍)`）：它建环、后台线程从源拉块、`push_block` → `RecordDrain` → 落盘。Arm 与录音键是两条分开的回调路径；把开流职责放到 Arm 路径是错误理解。录音停止后的物理延迟补偿由录音键那条路径依据实测输入延迟与缓冲大小处理；
 2. **物理 MIDI 输入直连**：基于 `midir` 库直连 USB MIDI 键盘与鼓垫，击键即时推入 SPSC 队列触发软音源发声，记录时间戳直接映射至 960 PPQ 整数 Tick。
-3. **MIDI learn 登记源**：外部控制器 CC 绑选中轨音量/声相的绑定表持久化在本机 `settings.json` 的 `midi_learn_bindings`（跨会话、跨工程，不锁轨，上限 64 条；无法装载的条目逐条具名告警，`settings.rs` 的 `DroppedMidiLearnBindings`）；行为登记源为九语手册 ch05/ch09，本文件不重复登记。
+3. **MIDI learn 登记源**：外部控制器 CC 绑选中轨音量/声相的绑定表持久化在本机 `settings.json` 的 `midi_learn_bindings`（跨会话、跨工程，不锁轨，上限 64 条；无法装载的条目按去重后的具名描述告警，超过 64 条的部分聚合为一条超限计数告警，`settings.rs` 的 `DroppedMidiLearnBindings`）；仅 GUI 设置对话框提供武装/捕获/列表删除，MCP/CLI/TUI 无入口，无工程自动化/宏/设备参数 Learn、无模板库、无 CC 反馈（台账行见 `docs/ledger/feature-alignment.md` 的 MIDI learn 行）；行为登记源为九语手册 ch05/ch09，本文件不重复登记。
 
 ### 10.1.1 输入监听（input-monitor）引擎模块与两处「默认禁用」的区分
 

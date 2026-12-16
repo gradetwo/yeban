@@ -52,6 +52,25 @@ Master），再往下是声像、静音 / 独奏、音量推子，以及这条�
   目标。首条泳道由 MCP、TUI、预置或 MIDI 导入产生（MCP 的 yeban_edit_automation 写入 Op::SetAutomationPoint，
   会在目标上自动建一条默认泳道）；已有泳道里的点改动后随工程保存。只有 EQ 低架增益能用拖动录制；其余设备参数的首条泳道与第一个点经 MCP（`yeban_edit_automation`）或 TUI（`:auto device <设备槽> <参数序>` 开目标后按 `a` 设点）生成，GUI 没有新建入口。外部 VST3/CLAP 插件参数有自动化地址：模型按设备槽与参数序号寻址（`AutomationTarget::DeviceParam`），不按 `DeviceKind` 拒绝，泳道可建；真边界在落点——实时落点只认内置效果器，导出只认落点表名，插件宿主没有自动化接线，所以外部插件参数的泳道不会驱动声音；且本版装载的外部插件参数表为空，GUI 上通常没有可选参数。值域口径：设备参数泳道没有名义值域，点值是参数的原生绝对值，不是插件的 0..1 归一化值；泳道未声明显式值域时，MCP/TUI 写点只查有限数、不钳位。宿主 `ParamInfo` 的 `default_normalized` 与 `can_automate` 未接线，装载不把 `ParamInfo` 写进设备参数表；预填了参数表的工程里写点应按原生绝对值写，不要写归一化值。导出时只对在导出落点表里有落点的参数生效：落点表（`crates/yeban-render/src/automation.rs` 的 `APPLIED_DEVICE_PARAM_NAMES`，138 个拼写 = 82 个字段）覆盖通道条（含压缩）/ 磁带饱和 / Freeverb 标量 / 卷积标量 / 延迟 / 限制器 / 软削波 / 瞬态塑形 / 比特碾碎 / 噪声源 / 采样延迟共 11 类；未知参数名不生效。
 
+## 延迟补偿（PDC）
+
+- 夜半有插件延迟补偿（PDC）：引擎按路由拓扑把通往主总线的并行通路补齐到最长路径
+  （`crates/yeban-engine/src/graph.rs` 的 `PdcPlan::compute`）。补偿池 64 个槽位
+  （`crates/yeban-engine/src/rt.rs` 的 `PDC_SLOTS`）、每条延迟线最多 8192 帧
+  （`MAX_PDC_DELAY_FRAMES`）；逐件（lane）对齐另有池：64 槽（`LANE_PDC_SLOTS`）、
+  单组最多 2048 帧（`LANE_PDC_MAX_FRAMES`）。完整口径见九语用户手册
+  `docs/manual-latex/user-guide/` 的「混音概览」章（ch07-mixer-overview）PDC 一节。
+- 旁通会改变补偿量：旁通设备不计入延迟表（`derived_devices_latency` 跳过
+  `bypassed` 设备），开/关旁通后补偿按剩余设备重算。MCP 设备字段
+  `latencySamples` 是外部/用户器件 PDC 的唯一来源；内置器件固定延迟由引擎推导，
+  在这里声明会重复计入。
+- 超限只计数不报错：超过 8192 帧的钳掉、槽位不够的节点或边未能武装，只累计计数
+  （`pdcUnarmedNodes`、`pdcClampedFrames` 等，正常恒为 0），不报错、不停播；
+  路由成环、主总线缺失或边端点缺失才整体失败（快照建不起来）。
+- 逐件（lane）分支走自己的延迟补偿池，按推导延迟逐组补齐到本轨最慢一组；lane 链内
+  设备声明的非零 `latencySamples` 被模型硬拒（`LaneChainDeviceLatency`）。
+- 侧链边不参与实时 PDC 拓扑；离线渲染另有侧链键对齐延时线（`crates/yeban-render/src/render.rs`）。
+
 ## 侧链键源
 
 - 底部「设备机架」页签里，展示轨的卡片上有一行「侧链键源」，显示当前键源（「无」表示未接）。点击该行循环切换键源：无 → 其他轨 → …… → 无；主总线不能当键源；这一行里主总线也不能当目的轨（经 MCP 路由仍可给主总线接键）；没有选中轨时该行不可用。每点一次是一步可撤销的操作。

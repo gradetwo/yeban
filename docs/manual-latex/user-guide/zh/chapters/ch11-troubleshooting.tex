@@ -71,7 +71,7 @@
 
 本版本 MIDI 输入支持选择端口、实时弹奏与 MIDI 学习：在「设置 $\to$ MIDI 输入...」中开启学习后，转动控制器即可把 CC 绑定到选中轨的音量或声相；工程自动化目标目前没有 MIDI 学习入口，由预制与自动化泳道承担；仍不提供完整的 DAW 控制器映射/模板库。硬件采集受 \texttt{midi-input} feature 门控，但这个 feature 在默认构建里就开着（2026-12-03 起 MIDI 输入默认启用），所以硬件采集按钮开箱可用：它采集物理端口事件，把配对出的音符写进第一条带 MIDI 片段的非主总线轨道；没有这样的轨道时响亮拒绝，与 CLI 的 \texttt{--midi-in} 加 \texttt{--midi-in-write-notes} 是同一条路径。只有把 \texttt{midi-input} 关掉的构建（\texttt{--no-default-features}）才会给出结构化的「feature 未启用」提示并指名 \texttt{cargo build -p yeban-app --features midi-input}\u2014\u2014不是未知操作，也不会 panic。手绘与电脑键盘录入始终可用。
 
-绑定细节：绑定随当前选中轨走，换轨即换驱动对象；没有选中轨时只告警一次。绑定不分 MIDI 通道，任何通道的同一 CC 号都命中同一绑定；一个 CC 只绑一个目标，改绑算冲突，会提示并保持武装、等待转另一个控制器。绑定上限 64 条，满时须先删一条；对话框列表可逐条删除。未绑定 CC 每会话只提示一次。绑定存本机 \texttt{settings.json} 的 \texttt{midi\_learn\_bindings} 键，随本机当前 Windows 账户的设置走、不随工程；换登录账户或清设置即丢失，同一台机器换账户也要各自重绑；空表不写该键。值映射：音量按对数曲线，CC 值 0 对应 $-60$ dB、127 对应 $0$ dB（公式结果夹在名义增益域 $-60$ 至 $+12$ dB，下界钳位对小值生效；但 CC 最大 127 只到 $0$ dB，$+12$ dB 上界够不到）；声相以 64 为中心，0 对应 $-1$、127 对应 $+1$。映射是绝对值、无 pickup，推子位置与参数不一致时会跳变；驱动提交按控制器以 100~ms 节流、尾值补发，且可撤销。只有 CC（\texttt{0xB0}）可绑，音符、弯音与通道压力不可绑；MCP 与 CLI 没有 learn 入口。没有控制器反馈：无 LED 环、马达推子或参数回传；MIDI 输出只发时钟（\texttt{0xFA}/\texttt{0xF8}/\texttt{0xFC}），不发 CC、不回读参数。SFZ 的 \texttt{set\_ccN} 初始值随预制捕获（\texttt{preset.cc}，回执 \texttt{initialCc}），应用时作初始 CC 播种；这与学习绑定是两条独立通道，前者随预制、后者随设置。MCP 工具 \texttt{yeban\_midi\_input\_probe} 是只读探测：打开物理 MIDI 输入端口收一段事件窗口，\texttt{port} 可按下标或名称、\texttt{seconds} 有上限；它与文件转换工具 \texttt{yeban\_import\_midi} / \texttt{yeban\_export\_midi} 不是一回事。
+绑定细节：绑定随当前选中轨走，换轨即换驱动对象；每段无选中轨期间只告警一次，恢复选中轨后重置。绑定不分 MIDI 通道，任何通道的同一 CC 号都命中同一绑定；一个 CC 只绑一个目标，改绑算冲突，会提示并保持武装、等待转另一个控制器。绑定上限 64 条，满时须先删一条；对话框列表可逐条删除。未绑定 CC 每会话只提示一次。绑定存本机 \texttt{settings.json} 的 \texttt{midi\_learn\_bindings} 键，随本机当前 Windows 账户的设置走、不随工程；换登录账户或清设置即丢失，同一台机器换账户也要各自重绑；空表不写该键。值映射：音量按对数曲线，CC 值 0 对应 $-60$ dB、127 对应 $0$ dB（公式结果夹在名义增益域 $-60$ 至 $+12$ dB，下界钳位对小值生效；但 CC 最大 127 只到 $0$ dB，$+12$ dB 上界够不到）；声相以 64 为中心，0 对应 $-1$、127 对应 $+1$。映射是绝对值、无 pickup，推子位置与参数不一致时会跳变；驱动提交按控制器以 100~ms 节流、尾值补发，且可撤销。只有 CC（\texttt{0xB0}）可绑，音符、弯音与通道压力不可绑；MCP 与 CLI 没有 learn 入口。没有控制器反馈：无 LED 环、马达推子或参数回传；MIDI 输出只发时钟（\texttt{0xFA}/\texttt{0xF8}/\texttt{0xFC}），不发 CC、不回读参数。SFZ 的 \texttt{set\_ccN} 初始值随预制捕获（\texttt{preset.cc}，回执 \texttt{initialCc}），应用时作初始 CC 播种；这与学习绑定是两条独立通道，前者随预制、后者随设置。MCP 工具 \texttt{yeban\_midi\_input\_probe} 是只读探测：打开物理 MIDI 输入端口收一段事件窗口，\texttt{port} 可按下标或名称、\texttt{seconds} 有上限；它与文件转换工具 \texttt{yeban\_import\_midi} / \texttt{yeban\_export\_midi} 不是一回事。
 
 通道口径：输入没有通道过滤、Omni 开关或通道重映射，实时演奏等效 Omni；批量采集落盘丢弃通道、音符写成 \texttt{None}，与 SMF 导入保留通道不一致（见第~\ref{ch:recording-audio}~章）。轨道没有通道字段，\texttt{None} 的三处解析口径见第~\ref{ch:piano-roll}~章。
 
@@ -79,7 +79,7 @@
 
 作用域与武装：CC 的作用域是会话级全局表，不是选中轨——实时 CC 写进全局 CC bank（\texttt{cc\_state} 的 \texttt{apply\_global}），CC64 踏板走全局表、对全部轨生效；SFZ 的 \texttt{on\_cc} 先读逐轨表——被音色预置 \texttt{set\_ccN} 种子填充的控制器钉在种子值上，实时 CC 不进入逐轨表、转控制器也推不动它，未播种的控制器才回退全局表、随实时 CC 对全部轨同样变化（没有逐轨隔离），实时 CC 不转发给外部插件（插件只收轨道事件）。学习武装没有超时，关对话框、切端口都不解除；只有再按一次同一学习按钮、绑定成功或该 CC 已绑同一目标才结束，冲突与表满（64 条）保持武装。可绑定的是任意 \texttt{0xB0} 控制器的 0--127 全部取值，含 0、32、64、74、98--101 与 120--127，没有黑名单、也不提示。CC64 只有 0--63 抬起 / 64--127 踩下两档判定，没有半踏板深度缩放，CC64 泳道写中间值同样按 64 折档。绑定不锁轨，也没有相对编码器、Mackie/HUI 控制面与轨道银行/翻页；8 推子控制面逐个学习也只能把不同 CC 学到同一选中轨的音量与声相，不能一推子一轨。
 
-手改 \texttt{settings.json}：\texttt{midi\_learn\_bindings} 的元素形如 \texttt{\{"controller": 0--127, "target": "selected-track-volume"|"selected-track-pan"\}}；同一 CC 只留第一条、超过 64 条截断；无法装载的条目（控制器号越界、目标名不认识、重复、超上限）逐条具名告警到 stderr 与警告台账，合法条目照常装载，不静默丢弃。
+手改 \texttt{settings.json}：\texttt{midi\_learn\_bindings} 的元素形如 \texttt{\{"controller": 0--127, "target": "selected-track-volume"|"selected-track-pan"\}}；同一 CC 只留第一条、超过 64 条截断；无法装载的条目（控制器号越界、目标名不认识、重复、超上限）按去重后的具名描述告警（重复描述只报一次），超过 64 条的部分聚合为一条超限计数告警（\texttt{over the 64 cap: N}），均写入 stderr 与警告台账；合法条目照常装载，不静默丢弃。
 
 通道与 MPE 的口径见第~\ref{ch:recording-audio}~章「通道与 MPE」：没有通道过滤或掩码，任何通道都进选中轨；弯音范围主通道 $\pm 2$、成员通道 $\pm 48$ 半音，通道压力即 MPE 力度轴。
 
@@ -325,7 +325,7 @@ Windows 上若错误文本里带可识别的 HRESULT，原因按下表细化到�
   \item \textbf{提示「被别处锁住 / 被占用」}：说明恰有另一次写入正在进行（锁只在单次写入期间持有，不代表另一个会话正开着这份工程）。稍候重试即可，或先另存为一份；没有强制破锁入口，删掉 \texttt{.yeban.lock} 也解不了锁（占用由操作系统建议锁仲裁，与文件在不在无关）。注意两个运行实例可先后保存同一工程，后保存者覆盖先保存者且无冲突提示，不要在两个窗口同时编辑同一工程。口径见第~\ref{ch:projects}~章。
 
   \item \textbf{缺音源救援面板与系统剪贴板}：打开工程发现缺失音源时，救援面板逐条列出缺失原因，其复制原因按钮把轨道、音源路径与每条缺样本的路径和理由写入系统剪贴板，可粘贴到别处求助；应用写系统剪贴板有两处入口：这里的「复制原因」，以及右上角提示横幅的「复制详情」；片段/音符/自动化剪贴板都在进程内（见第~\ref{ch:tracks-clips}~章）。复制失败会显示平台错误原文，可重试。 Windows 上这两处写入都置位了剪贴板排除：写出的文本不会进入 Win+V 的剪贴板历史、不上传云剪贴板，也不被剪贴板监控处理（审计 181 D1）；其它平台没有这三类机制，行为与既有实现一致。
-\end{enumerate} 关闭窗口、新建或打开另一个工程前若有未保存改动，会先出现「有未保存的改动」确认层（见第~\ref{ch:projects}~章「保存是原子的」）；选放弃项即丢弃这次改动，恢复面板不只处理崩溃与断电留下的草稿：工程重定向后、以及自动保存草稿损坏或过期需要处理时，也会打开；它也不是只在启动时扫描。面板标题随界面语言本地化（中文界面是「检测到未保存的自动保存草稿」，这句就是源代码文案，八份词表各有译文），不是关闭/新建/打开拦截所用的「有未保存的改动」。
+\end{enumerate} 关闭窗口、新建或打开另一个工程前若有未保存改动，会先出现「有未保存的改动」确认层（见第~\ref{ch:projects}~章「保存是原子的」）；选放弃项即丢弃这次改动，恢复面板不只处理崩溃与断电留下的草稿：工程重定向后、以及自动保存草稿损坏或过期需要处理时，也会打开；它也不是只在启动时扫描。过期清理的可见性并不对称：本工程草稿过期清理成功也会记一条通知并照样打开注意面板（删除失败同样留通知并打开），旧版 \texttt{.recover} 旁挂过期删除成功则完全静默消失、不记通知也不触发面板，只有删除失败才保留并报告「过期且清理失败」并打开面板。面板标题随界面语言本地化（中文界面是「检测到未保存的自动保存草稿」，这句就是源代码文案，八份词表各有译文），不是关闭/新建/打开拦截所用的「有未保存的改动」。
 
 \textbf{警告码（WarningCode）}：警告不是失败，不阻断导出或渲染；它只提示结果可能不如预期，请按码名核对后决定是否调整。19 个警告码为：\texttt{containmentOverlapNoCrossfade}, \texttt{deviceOnSilentTrack}, \texttt{exportClipping}, \texttt{exportTruePeak}, \texttt{incompleteDrumNoteMap}, \texttt{masterFaderAboveUnity}, \texttt{missingAudioAssets}, \texttt{normalizeTruePeakUnverified}, \texttt{peakAboveFullScale}, \texttt{sameNameClipExists}, \texttt{sfzCcGatedSilence}, \texttt{sfzParserWarning}, \texttt{sfzSampleBudgetTruncated}, \texttt{sfzSamplesUnreadable}, \texttt{sidechainEdgeSkipped}, \texttt{silentSources}, \texttt{unrecognisedEffectParam}, \texttt{unroutedTracks}, \texttt{unrecognisedInstrumentParam}。权威来源是 \texttt{schemas/mcp-tools.schema.json} 的 \texttt{definitions.WarningCode}。
 
@@ -442,7 +442,7 @@ MCP 错误码有三层口径，不要混读：代码 \texttt{ErrorCode} 的 \tex
 复现一次「无声」：把某轨静音后再取消静音、旁通再恢复一个效果器，每步都试听并说出是哪一步恢复了声音；然后导出一次诊断报告包，确认它是诊断文件而不是作品音频；最后在低内存环境下跑一遍最小验证集，把无法运行的项如实记为 not\_run。
 \end{exercise}
 
-\paragraph{手改设置文件：未知键会被具名告警并删除} 设置文件是 JSON，应用只读已实现的键：手加的未知键（例如 \texttt{autosave\_interval}）不会生效，会被具名告警并在下一次保存设置时整条删除。要改自动保存间隔请设环境变量 \texttt{YEBAN\_AUTOSAVE\_INTERVAL\_SECS}（别名 \texttt{YEBAN\_AUTOSAVE\_INTERVAL}），改后重启生效。设置文件本身损坏时，原文件先备份成同目录的 \texttt{settings.json.corrupt-<毫秒>} 再重建；这些备份只增不减，需要时自己清理。
+\paragraph{手改设置文件：未知键会被具名告警并删除} 设置文件是 JSON，应用只读已实现的键：手加的未知键（例如 \texttt{autosave\_interval}）不会生效，会被具名告警并在下一次保存设置时整条删除。要改自动保存间隔请设环境变量 \texttt{YEBAN\_AUTOSAVE\_INTERVAL\_SECS}（别名 \texttt{YEBAN\_AUTOSAVE\_INTERVAL}），改后重启生效。设置文件本身损坏时，原文件先备份成同目录的 \texttt{settings.json.corrupt-<毫秒>} 再重建；同毫秒重名时依次编号避让，并与其它损坏隔离共用 100 个候选名的上限（首选名加 99 个编号避让名），试满则放弃备份并在告警里留空 backup、不覆写已有文件；成功写出的备份只增不减，需要时自己清理。
 
 \section{环境变量索引}
 
