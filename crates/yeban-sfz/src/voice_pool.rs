@@ -330,24 +330,34 @@ impl VoicePool {
             (slot.note, slot.group, slot.velocity, handle.index as usize)
         };
         let limit = policy.limit as usize;
-        let mut standing = self
-            .slots
-            .iter()
-            .enumerate()
-            .filter(|(other, slot)| {
-                *other != index
-                    && slot.active
-                    && !slot.retiring
-                    && slot.note == note
-                    && slot.group == group
-            })
-            .count();
+        let mut standing = 0usize;
+        let mut first_victim: Option<(u8, u64, usize)> = None;
+        for (other, slot) in self.slots.iter().enumerate() {
+            if other == index
+                || !slot.active
+                || slot.retiring
+                || slot.note != note
+                || slot.group != group
+            {
+                continue;
+            }
+            standing += 1;
+            if policy.masks(slot.velocity, velocity) {
+                let key = (slot.velocity, slot.order, other);
+                if first_victim.is_none_or(|current| key < current) {
+                    first_victim = Some(key);
+                }
+            }
+        }
+        if standing < limit {
+            return Ok(0);
+        }
+        let Some(mut victim) = first_victim.map(|(_, _, victim)| victim) else {
+            return Ok(0);
+        };
         let mut ended = 0usize;
-        while standing >= limit {
-            let Some(victim) = self.polyphony_victim(index, note, group, velocity, policy) else {
-                break;
-            };
-            let fade = self.fade;
+        let fade = self.fade;
+        loop {
             if let Some(slot) = self.slots.get_mut(victim) {
                 let was_fading = slot_is_fading(slot);
                 slot.retiring = true;
@@ -360,6 +370,13 @@ impl VoicePool {
             }
             standing -= 1;
             ended += 1;
+            if standing < limit {
+                break;
+            }
+            let Some(next) = self.polyphony_victim(index, note, group, velocity, policy) else {
+                break;
+            };
+            victim = next;
         }
         Ok(ended)
     }

@@ -221,19 +221,7 @@ pub fn decode_mono_channel0(path: &Path, options: &DecodeOptions) -> DecodeResul
             let mut hint = Hint::new();
             hint.with_extension(ext);
             let asset = decode_source(Box::new(Cursor::new(bytes)), &hint, options)?;
-            let channels = asset.channels().max(1);
-            let sample_hz = asset.sample_rate();
-            let pcm = if channels == 1 {
-                asset.into_samples()
-            } else {
-                let stride = usize::from(channels);
-                asset.samples().iter().step_by(stride).copied().collect()
-            };
-            return Ok(MonoSample {
-                pcm,
-                sample_hz,
-                channels,
-            });
+            return Ok(extract_mono_ch0(asset));
         }
         if ext.eq_ignore_ascii_case("aiff")
             || ext.eq_ignore_ascii_case("aif")
@@ -246,19 +234,32 @@ pub fn decode_mono_channel0(path: &Path, options: &DecodeOptions) -> DecodeResul
         }
     }
     let asset = decode_path(path, options)?;
+    Ok(extract_mono_ch0(asset))
+}
+
+/// 从已解码资产提取声道 0（单声道零拷贝，立体声固定步长 `as_chunks::<2>` 利于向量化）。
+fn extract_mono_ch0(asset: DecodedAsset) -> MonoSample {
     let channels = asset.channels().max(1);
     let sample_hz = asset.sample_rate();
     let pcm = if channels == 1 {
         asset.into_samples()
+    } else if channels == 2 {
+        asset
+            .samples()
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|&[l, _]| l)
+            .collect()
     } else {
         let stride = usize::from(channels);
         asset.samples().iter().step_by(stride).copied().collect()
     };
-    Ok(MonoSample {
+    MonoSample {
         pcm,
         sample_hz,
         channels,
-    })
+    }
 }
 
 /// 解码内存里的一段字节（不复制输入，借用即可）。
@@ -1402,14 +1403,7 @@ fn try_decode_fast_wav_mono_ch0(
         let Some(asset) = try_decode_fast_wav_bytes(bytes, options)? else {
             return Ok(None);
         };
-        let channels = asset.channels().max(1);
-        let stride = usize::from(channels);
-        let pcm: Vec<f32> = asset.samples().iter().step_by(stride).copied().collect();
-        return Ok(Some(MonoSample {
-            pcm,
-            sample_hz: asset.sample_rate(),
-            channels,
-        }));
+        return Ok(Some(extract_mono_ch0(asset)));
     }
     let _total_samples = check_fast_wav_budget(&header, options)?;
     let frames = usize::try_from(header.frames).map_err(|_| DecodeError::InconsistentLayout {
@@ -1426,25 +1420,73 @@ fn try_decode_fast_wav_mono_ch0(
     match header.pcm_format {
         PcmFormat::S16 => {
             const SCALE: f32 = 1.0 / 32_768.0;
-            pcm.extend(
-                header
-                    .data
-                    .chunks_exact(align)
-                    .map(|frame| f32::from(i16::from_le_bytes([frame[0], frame[1]])) * SCALE),
-            );
+            match align {
+                2 => pcm.extend(
+                    header
+                        .data
+                        .as_chunks::<2>()
+                        .0
+                        .iter()
+                        .map(|&b| f32::from(i16::from_le_bytes(b)) * SCALE),
+                ),
+                4 => pcm.extend(
+                    header
+                        .data
+                        .as_chunks::<4>()
+                        .0
+                        .iter()
+                        .map(|&[b0, b1, ..]| f32::from(i16::from_le_bytes([b0, b1])) * SCALE),
+                ),
+                _ => pcm.extend(
+                    header
+                        .data
+                        .chunks_exact(align)
+                        .map(|frame| f32::from(i16::from_le_bytes([frame[0], frame[1]])) * SCALE),
+                ),
+            }
         }
         PcmFormat::S24 => {
             const SCALE: f32 = 1.0 / 8_388_608.0;
-            pcm.extend(header.data.chunks_exact(align).map(|frame| {
-                let s = i32::from_le_bytes([0, frame[0], frame[1], frame[2]]) >> 8;
-                (s as f32) * SCALE
-            }));
+            match align {
+                3 => pcm.extend(header.data.as_chunks::<3>().0.iter().map(|&[b0, b1, b2]| {
+                    let s = i32::from_le_bytes([0, b0, b1, b2]) >> 8;
+                    (s as f32) * SCALE
+                })),
+                6 => pcm.extend(
+                    header
+                        .data
+                        .as_chunks::<6>()
+                        .0
+                        .iter()
+                        .map(|&[b0, b1, b2, ..]| {
+                            let s = i32::from_le_bytes([0, b0, b1, b2]) >> 8;
+                            (s as f32) * SCALE
+                        }),
+                ),
+                _ => pcm.extend(header.data.chunks_exact(align).map(|frame| {
+                    let s = i32::from_le_bytes([0, frame[0], frame[1], frame[2]]) >> 8;
+                    (s as f32) * SCALE
+                })),
+            }
         }
         PcmFormat::S32 => {
             const SCALE: f32 = 1.0 / 2_147_483_648.0;
-            pcm.extend(header.data.chunks_exact(align).map(|frame| {
-                (i32::from_le_bytes([frame[0], frame[1], frame[2], frame[3]]) as f32) * SCALE
-            }));
+            match align {
+                4 => pcm.extend(
+                    header
+                        .data
+                        .as_chunks::<4>()
+                        .0
+                        .iter()
+                        .map(|&b| (i32::from_le_bytes(b) as f32) * SCALE),
+                ),
+                8 => pcm.extend(header.data.as_chunks::<8>().0.iter().map(
+                    |&[b0, b1, b2, b3, ..]| (i32::from_le_bytes([b0, b1, b2, b3]) as f32) * SCALE,
+                )),
+                _ => pcm.extend(header.data.chunks_exact(align).map(|frame| {
+                    (i32::from_le_bytes([frame[0], frame[1], frame[2], frame[3]]) as f32) * SCALE
+                })),
+            }
         }
         _ => return Ok(None),
     }

@@ -305,47 +305,135 @@ pub(crate) fn decode_aiff_mono_ch0(
     let pcm_bytes = &audio[..byte_len];
     let mut pcm = Vec::with_capacity(total_frames_usize);
     match (bytes_per_sample, little_endian) {
-        (1, _) => {
-            for frame in pcm_bytes.chunks_exact(frame_bytes) {
-                pcm.push(f32::from(frame[0] as i8) / 128.0);
-            }
-        }
-        (2, true) => {
-            for frame in pcm_bytes.chunks_exact(frame_bytes) {
-                pcm.push(f32::from(i16::from_le_bytes([frame[0], frame[1]])) / 32_768.0);
-            }
-        }
-        (2, false) => {
-            for frame in pcm_bytes.chunks_exact(frame_bytes) {
-                pcm.push(f32::from(i16::from_be_bytes([frame[0], frame[1]])) / 32_768.0);
-            }
-        }
-        (3, true) => {
-            for frame in pcm_bytes.chunks_exact(frame_bytes) {
-                let raw = i32::from(frame[0])
-                    | (i32::from(frame[1]) << 8)
-                    | (i32::from(frame[2] as i8) << 16);
-                pcm.push((raw as f32) / 8_388_608.0);
-            }
-        }
-        (3, false) => {
-            for frame in pcm_bytes.chunks_exact(frame_bytes) {
-                let raw = (i32::from(frame[0] as i8) << 16)
-                    | (i32::from(frame[1]) << 8)
-                    | i32::from(frame[2]);
-                pcm.push((raw as f32) / 8_388_608.0);
-            }
-        }
+        (1, _) => match frame_bytes {
+            1 => pcm.extend(pcm_bytes.iter().map(|&b| f32::from(b as i8) / 128.0)),
+            2 => pcm.extend(
+                pcm_bytes
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
+                    .map(|&[b0, _]| f32::from(b0 as i8) / 128.0),
+            ),
+            _ => pcm.extend(
+                pcm_bytes
+                    .chunks_exact(frame_bytes)
+                    .map(|frame| f32::from(frame[0] as i8) / 128.0),
+            ),
+        },
+        (2, true) => match frame_bytes {
+            2 => pcm.extend(
+                pcm_bytes
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
+                    .map(|&b| f32::from(i16::from_le_bytes(b)) / 32_768.0),
+            ),
+            4 => pcm.extend(
+                pcm_bytes
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .map(|&[b0, b1, ..]| f32::from(i16::from_le_bytes([b0, b1])) / 32_768.0),
+            ),
+            _ => pcm.extend(
+                pcm_bytes
+                    .chunks_exact(frame_bytes)
+                    .map(|frame| f32::from(i16::from_le_bytes([frame[0], frame[1]])) / 32_768.0),
+            ),
+        },
+        (2, false) => match frame_bytes {
+            2 => pcm.extend(
+                pcm_bytes
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
+                    .map(|&b| f32::from(i16::from_be_bytes(b)) / 32_768.0),
+            ),
+            4 => pcm.extend(
+                pcm_bytes
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .map(|&[b0, b1, ..]| f32::from(i16::from_be_bytes([b0, b1])) / 32_768.0),
+            ),
+            _ => pcm.extend(
+                pcm_bytes
+                    .chunks_exact(frame_bytes)
+                    .map(|frame| f32::from(i16::from_be_bytes([frame[0], frame[1]])) / 32_768.0),
+            ),
+        },
+        (3, true) => match frame_bytes {
+            3 => pcm.extend(pcm_bytes.as_chunks::<3>().0.iter().map(|&[b0, b1, b2]| {
+                ((i32::from_le_bytes([0, b0, b1, b2]) >> 8) as f32) / 8_388_608.0
+            })),
+            6 => pcm.extend(
+                pcm_bytes
+                    .as_chunks::<6>()
+                    .0
+                    .iter()
+                    .map(|&[b0, b1, b2, ..]| {
+                        ((i32::from_le_bytes([0, b0, b1, b2]) >> 8) as f32) / 8_388_608.0
+                    }),
+            ),
+            _ => pcm.extend(pcm_bytes.chunks_exact(frame_bytes).map(|frame| {
+                ((i32::from_le_bytes([0, frame[0], frame[1], frame[2]]) >> 8) as f32) / 8_388_608.0
+            })),
+        },
+        (3, false) => match frame_bytes {
+            3 => pcm.extend(pcm_bytes.as_chunks::<3>().0.iter().map(|&[b0, b1, b2]| {
+                ((i32::from_be_bytes([b0, b1, b2, 0]) >> 8) as f32) / 8_388_608.0
+            })),
+            6 => pcm.extend(
+                pcm_bytes
+                    .as_chunks::<6>()
+                    .0
+                    .iter()
+                    .map(|&[b0, b1, b2, ..]| {
+                        ((i32::from_be_bytes([b0, b1, b2, 0]) >> 8) as f32) / 8_388_608.0
+                    }),
+            ),
+            _ => pcm.extend(pcm_bytes.chunks_exact(frame_bytes).map(|frame| {
+                ((i32::from_be_bytes([frame[0], frame[1], frame[2], 0]) >> 8) as f32) / 8_388_608.0
+            })),
+        },
         (4, true) => {
-            for frame in pcm_bytes.chunks_exact(frame_bytes) {
-                let raw = i32::from_le_bytes([frame[0], frame[1], frame[2], frame[3]]);
-                pcm.push((f64::from(raw) / 2_147_483_648.0) as f32);
+            match frame_bytes {
+                4 => pcm.extend(
+                    pcm_bytes
+                        .as_chunks::<4>()
+                        .0
+                        .iter()
+                        .map(|&b| (f64::from(i32::from_le_bytes(b)) / 2_147_483_648.0) as f32),
+                ),
+                8 => pcm.extend(pcm_bytes.as_chunks::<8>().0.iter().map(
+                    |&[b0, b1, b2, b3, ..]| {
+                        (f64::from(i32::from_le_bytes([b0, b1, b2, b3])) / 2_147_483_648.0) as f32
+                    },
+                )),
+                _ => pcm.extend(pcm_bytes.chunks_exact(frame_bytes).map(|frame| {
+                    let raw = i32::from_le_bytes([frame[0], frame[1], frame[2], frame[3]]);
+                    (f64::from(raw) / 2_147_483_648.0) as f32
+                })),
             }
         }
         (4, false) => {
-            for frame in pcm_bytes.chunks_exact(frame_bytes) {
-                let raw = i32::from_be_bytes([frame[0], frame[1], frame[2], frame[3]]);
-                pcm.push((f64::from(raw) / 2_147_483_648.0) as f32);
+            match frame_bytes {
+                4 => pcm.extend(
+                    pcm_bytes
+                        .as_chunks::<4>()
+                        .0
+                        .iter()
+                        .map(|&b| (f64::from(i32::from_be_bytes(b)) / 2_147_483_648.0) as f32),
+                ),
+                8 => pcm.extend(pcm_bytes.as_chunks::<8>().0.iter().map(
+                    |&[b0, b1, b2, b3, ..]| {
+                        (f64::from(i32::from_be_bytes([b0, b1, b2, b3])) / 2_147_483_648.0) as f32
+                    },
+                )),
+                _ => pcm.extend(pcm_bytes.chunks_exact(frame_bytes).map(|frame| {
+                    let raw = i32::from_be_bytes([frame[0], frame[1], frame[2], frame[3]]);
+                    (f64::from(raw) / 2_147_483_648.0) as f32
+                })),
             }
         }
         _ => unreachable!(

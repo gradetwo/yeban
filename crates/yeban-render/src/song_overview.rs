@@ -1067,7 +1067,16 @@ where
         });
     }
     let structural = structural_source_nodes(project, sample_rate, settings.seed)?;
-    let sources = source_nodes(project, sample_rate, settings.seed)?;
+    let sources: Vec<EntityId> = structural
+        .iter()
+        .copied()
+        .filter(|node| {
+            project
+                .tracks
+                .get(node)
+                .is_some_and(|track| !track.clips.is_empty() || track.sampler.is_some())
+        })
+        .collect();
     let mut renderable: Vec<EntityId> = Vec::new();
     let mut silent: Vec<EntityId> = Vec::new();
     for &target in targets {

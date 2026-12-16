@@ -265,6 +265,9 @@ pub struct RegionPlay<'i, 'a> {
 /// `amp_keytrack` 在给定键上的**线性**增益因子：
 #[must_use]
 pub fn keytrack_gain_factor(amp_keytrack: f32, amp_keycenter: i32, note: u8) -> f32 {
+    if amp_keytrack == 0.0 || i32::from(note) == amp_keycenter {
+        return 1.0;
+    }
     let db = f64::from(amp_keytrack) * f64::from(i32::from(note) - amp_keycenter);
     (db * std::f64::consts::LOG2_10 / 20.0).exp2() as f32
 }
@@ -286,6 +289,9 @@ pub fn filter_cutoff_hz(
     let keyed_cents = f64::from(fil_keytrack) * f64::from(i32::from(note) - fil_keycenter);
     let veled_cents = f64::from(fil_veltrack) * (f64::from(velocity) / 127.0);
     let cents = keyed_cents + veled_cents;
+    if cents == 0.0 {
+        return Some(cutoff);
+    }
     Some((f64::from(cutoff) * (cents / CENTS_PER_OCTAVE).exp2()) as f32)
 }
 
@@ -316,6 +322,9 @@ impl<'a> Region<'a> {
         let keyed_cents =
             f64::from(i32::from(note) - self.pitch_keycenter) * f64::from(self.pitch_keytrack);
         let cents = keyed_cents + f64::from(self.transpose) * 100.0 + f64::from(self.tune);
+        if cents == 0.0 {
+            return 1.0;
+        }
         (cents / CENTS_PER_OCTAVE).exp2() as f32
     }
 
@@ -348,6 +357,9 @@ impl<'a> Region<'a> {
     /// 含弯音的**音高比**：`pitch_ratio(note) * 2 ^ (bend_cents(wheel) / 1200)`。
     #[must_use]
     pub fn bend_ratio(&self, note: u8, wheel: u8) -> f32 {
+        if wheel == crate::PITCH_BEND_CENTER {
+            return self.pitch_ratio(note);
+        }
         let bend = f64::from(self.bend_cents(wheel)) / CENTS_PER_OCTAVE;
         self.pitch_ratio(note) * bend.exp2() as f32
     }
@@ -355,6 +367,9 @@ impl<'a> Region<'a> {
     /// `volume` (dB) 与层级增益 → 线性增益：
     #[must_use]
     pub fn linear_gain(&self) -> f32 {
+        if self.volume == 0.0 {
+            return self.scope_gain;
+        }
         let volume_gain = (f64::from(self.volume) * std::f64::consts::LOG2_10 / 20.0).exp2() as f32;
         volume_gain * self.scope_gain
     }
@@ -464,6 +479,8 @@ impl<'a> Region<'a> {
         let note = query.note;
         let velocity = query.velocity;
         let rates = rates.sanitized();
+        let pitch_ratio = self.pitch_ratio(note);
+        let rate = pitch_ratio * (rates.sample_hz / rates.engine_hz);
         PlaybackSpec {
             note,
             velocity,
@@ -473,8 +490,8 @@ impl<'a> Region<'a> {
             pitch_keytrack: self.pitch_keytrack,
             bend_up: self.bend_up,
             bend_down: self.bend_down,
-            pitch_ratio: self.pitch_ratio(note),
-            rate: self.playback_rate(note, rates),
+            pitch_ratio,
+            rate,
             volume_db: self.volume,
             gain: self.linear_gain(),
             amp_veltrack: self.amp_veltrack,

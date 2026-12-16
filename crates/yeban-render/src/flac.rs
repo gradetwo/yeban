@@ -263,11 +263,9 @@ fn encode_single_frame(
 
     let mut bw = BitWriter::new(out);
     if channels == 1 {
-        scratch.ch0.clear();
-        scratch.ch0.extend_from_slice(quantized_block);
         encode_subframe(
             &mut bw,
-            &scratch.ch0,
+            quantized_block,
             u32::from(bits_per_sample),
             &mut scratch.zigzag,
             &mut scratch.best_zigzag,

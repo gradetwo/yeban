@@ -261,6 +261,9 @@ fn interpolate(low: &AutomationPoint, high: &AutomationPoint, tick: u64) -> f32 
     if offset == 0 {
         return low.value;
     }
+    if low.value == high.value && low.value.is_finite() {
+        return low.value + 0.0;
+    }
     let t = offset as f32 / span as f32;
     let eased = low.curve.ease(t);
     let delta = high.value - low.value;

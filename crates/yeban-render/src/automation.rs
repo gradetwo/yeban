@@ -745,6 +745,17 @@ impl SendGainAutomation {
             if self.inner.smoother.is_settled() {
                 let gain = base_gain * self.inner.smoother.value();
                 crate::sum::accumulate_into(&src[start..end], &mut dst[start..end], gain);
+            } else if channels == 2 {
+                for (&[sl, sr], [dl, dr]) in src[start..end]
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
+                    .zip(dst[start..end].as_chunks_mut::<2>().0.iter_mut())
+                {
+                    let gain = base_gain * self.inner.smoother.process();
+                    *dl += sl * gain;
+                    *dr += sr * gain;
+                }
             } else {
                 for frame in 0..chunk {
                     let gain = base_gain * self.inner.smoother.process();
@@ -993,6 +1004,24 @@ impl TrackPanAutomation {
                             }
                         }
                     }
+                }
+            } else if channels == 2 {
+                for [l, r] in block.as_chunks_mut::<2>().0 {
+                    let pan = self.smoother.process();
+                    let pan_bits = pan.to_bits();
+                    let (left, right) = if cached_pan_bits == Some(pan_bits) {
+                        cached_gains
+                    } else {
+                        let gains = centered_pan_gains(pan, &curve);
+                        cached_pan_bits = Some(pan_bits);
+                        cached_gains = gains;
+                        gains
+                    };
+                    if left == 1.0 && right == 1.0 {
+                        continue;
+                    }
+                    *l *= left;
+                    *r *= right;
                 }
             } else {
                 for frame in 0..chunk {
@@ -2135,8 +2164,8 @@ fn automation_ratio(automation_db: f32, static_gain: f32) -> f32 {
 pub struct CcProbe {
     /// 每个被自动化的控制器一项（按控制器号升序 ⇒ 逐块求值顺序确定）。
     lanes: Vec<CcLane>,
-    /// 乐器自带的 `set_ccN` 初值表（种子层）；`None` = 未注入或空表。
-    seeds: Option<CcSeedTable>,
+    /// 预展开的乐器 `set_ccN` 初值表（种子层）；`None` = 未注入或空表。
+    seed_table: Option<[u8; 128]>,
     /// 工程速度表（tick ↔ 帧；空表 = 恒定 `project.bpm`）。
     tempo: TempoMap,
     /// 采样率。
@@ -2193,7 +2222,7 @@ impl CcProbe {
         lanes.sort_by_key(|lane| lane.controller);
         Self {
             lanes,
-            seeds: None,
+            seed_table: None,
             tempo: project.tempo(),
             sample_rate,
             blocks: 0,
@@ -2204,7 +2233,9 @@ impl CcProbe {
     #[must_use]
     pub fn with_seeds(mut self, seeds: CcSeedTable) -> Self {
         if !seeds.is_empty() {
-            self.seeds = Some(seeds);
+            let mut table = [0u8; 128];
+            seeds.for_each(|cc, value| table[usize::from(cc)] = value);
+            self.seed_table = Some(table);
         }
         self
     }
@@ -2212,7 +2243,7 @@ impl CcProbe {
     /// 本轨是否**没有**任何 CC 来源（泳道与种子都空 ⇒ 调用方走不带探针的快路径）。
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.lanes.is_empty() && self.seeds.is_none()
+        self.lanes.is_empty() && self.seed_table.is_none()
     }
 
     /// 被自动化的控制器个数（读数用）。
@@ -2237,10 +2268,7 @@ impl CcProbe {
             .tempo
             .ticks_at_frame(first_frame, PPQ, self.sample_rate)
             .unwrap_or(0);
-        let mut table = [0u8; 128];
-        if let Some(seeds) = &self.seeds {
-            seeds.for_each(|cc, value| table[usize::from(cc)] = value);
-        }
+        let mut table = self.seed_table.unwrap_or([0u8; 128]);
         for lane in &mut self.lanes {
             let base = lane.lane.as_mut().and_then(|curve| curve.value_at(tick));
             let offset = lane.cascade.offset_at(tick);

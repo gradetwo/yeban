@@ -1646,28 +1646,24 @@ fn attach_lyrics(parsed: &ParsedMidi) -> (BTreeMap<u64, &str>, MidiLyricCounts) 
             },
         );
     }
-    let mut lyric_count_at: BTreeMap<u64, usize> = BTreeMap::new();
+    let mut slots: BTreeMap<u64, (Option<&str>, usize)> = BTreeMap::new();
     for lyric in &parsed.lyrics {
-        *lyric_count_at.entry(lyric.tick).or_insert(0) += 1;
+        slots
+            .entry(lyric.tick)
+            .and_modify(|entry| entry.0 = None)
+            .or_insert((Some(lyric.text.as_str()), 0));
     }
-    let mut note_count_at: BTreeMap<u64, usize> = lyric_count_at
-        .iter()
-        .filter(|&(_, &count)| count == 1)
-        .map(|(&tick, _)| (tick, 0))
+    for note in &parsed.notes {
+        if let Some(entry) = slots.get_mut(&note.start_tick)
+            && entry.0.is_some()
+        {
+            entry.1 += 1;
+        }
+    }
+    let attachable: BTreeMap<u64, &str> = slots
+        .into_iter()
+        .filter_map(|(tick, (text, count))| (count == 1).then_some(text?).map(|t| (tick, t)))
         .collect();
-    if !note_count_at.is_empty() {
-        for note in &parsed.notes {
-            if let Some(count) = note_count_at.get_mut(&note.start_tick) {
-                *count += 1;
-            }
-        }
-    }
-    let mut attachable: BTreeMap<u64, &str> = BTreeMap::new();
-    for lyric in &parsed.lyrics {
-        if note_count_at.get(&lyric.tick) == Some(&1) {
-            attachable.insert(lyric.tick, lyric.text.as_str());
-        }
-    }
     let lyrics = MidiLyricCounts {
         read: parsed.lyrics.len(),
         attached: attachable.len(),
@@ -1721,6 +1717,7 @@ fn attach_pitch_bends(parsed: &ParsedMidi) -> (BTreeMap<usize, Vec<(u64, i16)>>,
     let mut active: Vec<usize> = Vec::new();
     let mut min_end_tick = u64::MAX;
     let mut current_key: Option<(usize, u8)> = None;
+    let mut last_note_start: Option<(usize, u64)> = None;
 
     for bend_idx in bend_order {
         let bend = &parsed.pitch_bends[bend_idx];
@@ -1762,8 +1759,15 @@ fn attach_pitch_bends(parsed: &ParsedMidi) -> (BTreeMap<usize, Vec<(u64, i16)>>,
             continue;
         }
         let index = active[0];
-        let rel_tick = scale_ticks(bend.tick, parsed.ppq)
-            .saturating_sub(scale_ticks(parsed.notes[index].start_tick, parsed.ppq));
+        let note_start_scaled = match last_note_start {
+            Some((cached_idx, scaled)) if cached_idx == index => scaled,
+            _ => {
+                let scaled = scale_ticks(parsed.notes[index].start_tick, parsed.ppq);
+                last_note_start = Some((index, scaled));
+                scaled
+            }
+        };
+        let rel_tick = scale_ticks(bend.tick, parsed.ppq).saturating_sub(note_start_scaled);
         let curve = curves.entry(index).or_default();
         if let Some(last) = curve.last_mut()
             && last.0 == rel_tick
