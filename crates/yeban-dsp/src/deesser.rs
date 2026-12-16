@@ -208,7 +208,9 @@ pub struct DeEsser {
     rel: f32,
     g_coeff: f32,
     slope: f32,
-    thresh_lin_guard: f32,
+    thresh_lin: f32,
+    min_gain: f32,
+    range_ceiling_lin: f32,
 }
 
 impl DeEsser {
@@ -228,10 +230,12 @@ impl DeEsser {
             atk: libm::expf(-1.0 / (0.0015 * sr).max(1.0)),
             rel: libm::expf(-1.0 / (0.045 * sr).max(1.0)),
             g_coeff: libm::expf(-1.0 / (0.002 * sr).max(1.0)),
-            slope: 1.0 - 1.0 / DeEsserParams::DEFAULT.ratio.max(1.0),
-            thresh_lin_guard: libm::powf(10.0, DeEsserParams::DEFAULT.threshold_db / 20.0)
-                * (1.0 - 1.0e-6),
+            slope: 0.0,
+            thresh_lin: 1.0,
+            min_gain: 1.0,
+            range_ceiling_lin: f32::INFINITY,
         };
+        s.update_gain_curve();
         s.update_filters();
         s
     }
@@ -253,9 +257,19 @@ impl DeEsser {
     /// 更新参数（零分配）。
     pub fn set_params(&mut self, params: DeEsserParams) {
         self.params = params.sanitised();
-        self.slope = 1.0 - 1.0 / self.params.ratio.max(1.0);
-        self.thresh_lin_guard = libm::powf(10.0, self.params.threshold_db / 20.0) * (1.0 - 1.0e-6);
+        self.update_gain_curve();
         self.update_filters();
+    }
+
+    fn update_gain_curve(&mut self) {
+        self.slope = 1.0 - 1.0 / self.params.ratio.max(1.0);
+        self.thresh_lin = libm::powf(10.0, self.params.threshold_db / 20.0);
+        self.min_gain = libm::powf(10.0, -self.params.range_db / 20.0);
+        self.range_ceiling_lin = if self.slope > 0.0 {
+            self.thresh_lin * libm::powf(10.0, self.params.range_db / (20.0 * self.slope))
+        } else {
+            f32::INFINITY
+        };
     }
 
     /// 读取当前参数。
@@ -316,9 +330,9 @@ impl DeEsser {
         }
         let atk = self.atk; // 1.5 ms 快速抓齿音
         let rel = self.rel; // 45 ms 自然恢复
-        let thresh = self.params.threshold_db;
-        let thresh_lin_guard = self.thresh_lin_guard;
-        let range = self.params.range_db;
+        let thresh_lin = self.thresh_lin;
+        let min_gain = self.min_gain;
+        let range_ceiling_lin = self.range_ceiling_lin;
         let slope = self.slope;
         let split = self.params.split_band;
 
@@ -334,14 +348,11 @@ impl DeEsser {
             let c = if level > env { atk } else { rel };
             env = flush_denormal(c * env + (1.0 - c) * level);
 
-            let target_gain = if env > 1.0e-7 && env >= thresh_lin_guard {
-                let db = 20.0 * libm::log10f(env);
-                let over = (db - thresh).max(0.0);
-                let gr_db = (over * slope).min(range);
-                if gr_db > 0.0 {
-                    libm::powf(10.0, -gr_db / 20.0)
+            let target_gain = if env > thresh_lin && slope > 0.0 {
+                if env >= range_ceiling_lin {
+                    min_gain
                 } else {
-                    1.0
+                    libm::powf(thresh_lin / env, slope).max(min_gain)
                 }
             } else {
                 1.0
@@ -447,5 +458,40 @@ mod tests {
             (rms_body_out - rms_body_in).abs() < 0.02,
             "400 Hz 基频不应被分频 De-Esser 误伤: in={rms_body_in}, out={rms_body_out}"
         );
+    }
+
+    #[test]
+    fn linear_gain_curve_matches_db_reference_across_regimes() {
+        let mut ds = DeEsser::new(48_000.0);
+        let params = DeEsserParams {
+            threshold_db: -24.0,
+            range_db: 12.0,
+            ratio: 6.0,
+            ..DeEsserParams::DEFAULT
+        };
+        ds.set_params(params);
+        for &env in &[1e-6_f32, 0.01, 0.06, 0.064, 0.12, 0.25, 0.5, 1.0, 2.0] {
+            let db = 20.0 * libm::log10f(env);
+            let over = (db - params.threshold_db).max(0.0);
+            let gr_db = (over * ds.slope).min(params.range_db);
+            let expected = if gr_db > 0.0 {
+                libm::powf(10.0, -gr_db / 20.0)
+            } else {
+                1.0
+            };
+            let actual = if env > ds.thresh_lin && ds.slope > 0.0 {
+                if env >= ds.range_ceiling_lin {
+                    ds.min_gain
+                } else {
+                    libm::powf(ds.thresh_lin / env, ds.slope).max(ds.min_gain)
+                }
+            } else {
+                1.0
+            };
+            assert!(
+                (actual - expected).abs() < 1e-5,
+                "env={env}: actual={actual}, expected={expected}"
+            );
+        }
     }
 }
