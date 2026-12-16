@@ -6828,3 +6828,9 @@ msgstr "Échec de création du répertoire de catégorie de modèle `{}` : {}"
 
 msgid "<无 id>"
 msgstr "<sans id>"
+
+msgid "{}：录音就绪，但该轨已冻结，录音落地会被拒绝；请先解冻或取消待录"
+msgstr "{} : prêt à enregistrer, mais cette piste est gelée et le dépôt de l'enregistrement sera refusé ; dégelez-la ou annulez l'armement d'abord"
+
+msgid "；另有 {} 遍次与已有 take 内容相同，已去重未重复加入（不计失败）：{}"
+msgstr " ; {} passe(s) supplémentaire(s) correspondaient à des prises existantes et ont été dédupliquées, sans être rajoutées (non comptées comme échecs) : {}"

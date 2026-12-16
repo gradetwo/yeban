@@ -1054,8 +1054,9 @@ yeban/
 
 ### 10.1 音频与 MIDI 硬件录音系统
 1. **[ARCH-REC-001] 音频录制与前置延迟补偿（口径更正 T-FIX-2005544）**：点击录音 Arm 按钮**只标记待录目标**——提交 `Op::SetTrackArmed`、发布轨 Arm 态并出回执，不打开输入工厂、不建录音环、不启动 PCM 捕获（`host::toggle_track_arm`）。真正打开输入流并建无锁环捕获的是**走带录音键**（`Recorder::start_with_factory(plan.path, plan.options, factory, 预备拍)`）：它建环、后台线程从源拉块、`push_block` → `RecordDrain` → 落盘。Arm 与录音键是两条分开的回调路径；把开流职责放到 Arm 路径是错误理解。录音停止后的物理延迟补偿由录音键那条路径依据实测输入延迟与缓冲大小处理；
-2. **物理 MIDI 输入直连**：基于 `midir` 库直连 USB MIDI 键盘与鼓垫，击键即时推入 SPSC 队列触发软音源发声，记录时间戳直接映射至 960 PPQ 整数 Tick。
-3. **MIDI learn 登记源**：外部控制器 CC 绑选中轨音量/声相的绑定表持久化在本机 `settings.json` 的 `midi_learn_bindings`（跨会话、跨工程，不锁轨，上限 64 条；无法装载的条目按去重后的具名描述告警，超过 64 条的部分聚合为一条超限计数告警，`settings.rs` 的 `DroppedMidiLearnBindings`）；仅 GUI 设置对话框提供武装/捕获/列表删除，MCP/CLI/TUI 无入口，无工程自动化/宏/设备参数 Learn、无模板库、无 CC 反馈（台账行见 `docs/ledger/feature-alignment.md` 的 MIDI learn 行）；行为登记源为九语手册 ch05/ch09，本文件不重复登记。
+2. **[ARCH-REC-002] 多轨录音编组落地原子性（T-FIX-2020121，审计 R1883-3）**：待录集合是轨字段 `armed`、随工程保存；GUI 与 TUI 起录共用 `armed_track_ids` 读同一集合，同一输入同起点落全部待录轨（共享素材编号），落点优先级为待录、选中、唯一音频轨、否则响亮拒绝。落地整批原子：任一落点轨已冻结（`FrozenTargetTracks` 点名全部冻结轨）、打点区间覆盖挂 take 组的旧摆放（`PunchTakeGroupBlocks` 点名该摆放；挂组摆放不能被替换删除且应用内无拆组入口）、或任一待录轨落点区间已有未静音片段，整批拒绝、不做半批提交，WAV 留盘。循环额外遍逐轨挂首遍摆放成 take 组，`active_take` 恒写 0；同内容遍去重是中性结果，回执单独计数、不计入失败遍数。MCP 待录面缺席：视图只暴露 `take_groups`，`armed` 不在视图且无写入形态（负边界）。
+3. **物理 MIDI 输入直连**：基于 `midir` 库直连 USB MIDI 键盘与鼓垫，击键即时推入 SPSC 队列触发软音源发声，记录时间戳直接映射至 960 PPQ 整数 Tick。
+4. **MIDI learn 登记源**：外部控制器 CC 绑选中轨音量/声相的绑定表持久化在本机 `settings.json` 的 `midi_learn_bindings`（跨会话、跨工程，不锁轨，上限 64 条；无法装载的条目按去重后的具名描述告警，超过 64 条的部分聚合为一条超限计数告警，`settings.rs` 的 `DroppedMidiLearnBindings`）；仅 GUI 设置对话框提供武装/捕获/列表删除，MCP/CLI/TUI 无入口，无工程自动化/宏/设备参数 Learn、无模板库、无 CC 反馈（台账行见 `docs/ledger/feature-alignment.md` 的 MIDI learn 行）；行为登记源为九语手册 ch05/ch09，本文件不重复登记。
 
 ### 10.1.1 输入监听（input-monitor）引擎模块与两处「默认禁用」的区分
 

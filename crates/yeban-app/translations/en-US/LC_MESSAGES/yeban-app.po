@@ -6829,3 +6829,9 @@ msgstr "Failed to create template category directory `{}`: {}"
 
 msgid "<无 id>"
 msgstr "<no id>"
+
+msgid "{}：录音就绪，但该轨已冻结，录音落地会被拒绝；请先解冻或取消待录"
+msgstr "{}: record-armed, but this track is frozen and recording landing will be refused; unfreeze it or cancel the arm first"
+
+msgid "；另有 {} 遍次与已有 take 内容相同，已去重未重复加入（不计失败）：{}"
+msgstr "; {} further pass(es) matched existing take content and were deduplicated, not added again (not counted as failures): {}"

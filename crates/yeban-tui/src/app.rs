@@ -17,7 +17,9 @@ use yeban_app::import_midi::MidiImportOptions;
 use yeban_app::input::{Action, InputContext, MixerParam, MsStep, Resolution, View};
 use yeban_app::project_lock::lock::{LockError, LockGuard, LockMode, lock_path};
 use yeban_app::record_device::InputSourceFactory;
-use yeban_app::record_landing::{RecordTarget, land_recording_at, resolve_record_target};
+use yeban_app::record_landing::{
+    RecordTarget, armed_track_ids, land_recording_at, resolve_record_target,
+};
 use yeban_app::record_wav::{RecordOptions, RecordPlan, Recorder};
 use yeban_app::undo::{ActionOutcome, UiAction, UndoPort};
 use yeban_engine::meter::{MeterCollector, MeterFrame};
@@ -1577,7 +1579,10 @@ impl App {
                     Some(self.port.as_ref()),
                     Some(&self.project),
                 ));
-        let target = resolve_record_target(&self.project, &[], self.selected_track_id());
+        // T-FIX-2020121（审计 R1883-3 F1）：传工程保存的真实待录集合，
+        // 与 GUI 同口径落全部待录轨；TUI 无 arm 命令，待录只能来自工程。
+        let armed = armed_track_ids(&self.project);
+        let target = resolve_record_target(&self.project, &armed, self.selected_track_id());
         let mut recorder = Recorder::new();
         match recorder.start_with_factory(
             &plan.path,
@@ -1593,7 +1598,15 @@ impl App {
                     start_tick,
                     target,
                 });
-                self.log_line(format!("开始录音 ⇒ {}（源={source}）", plan.path.display()));
+                let armed_note = if armed.is_empty() {
+                    String::new()
+                } else {
+                    format!("，待录 {} 轨同落", armed.len())
+                };
+                self.log_line(format!(
+                    "开始录音 ⇒ {}（源={source}{armed_note}）",
+                    plan.path.display()
+                ));
             }
             Err(error) => self.log_line(format!("起录失败: {error}")),
         }

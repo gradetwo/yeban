@@ -6828,3 +6828,9 @@ msgstr "Erstellen des Vorlagenkategorieverzeichnisses `{}` fehlgeschlagen: {}"
 
 msgid "<无 id>"
 msgstr "<ohne ID>"
+
+msgid "{}：录音就绪，但该轨已冻结，录音落地会被拒绝；请先解冻或取消待录"
+msgstr "{}: aufnahmebereit, aber diese Spur ist eingefroren und die Aufnahme-Landung wird abgelehnt; bitte zuerst auftauen oder die Scharfschaltung aufheben"
+
+msgid "；另有 {} 遍次与已有 take 内容相同，已去重未重复加入（不计失败）：{}"
+msgstr "; {} weitere Durchgänge stimmten mit vorhandenen Takes überein und wurden dedupliziert, nicht erneut hinzugefügt (nicht als Fehler gezählt): {}"
