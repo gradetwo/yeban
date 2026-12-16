@@ -278,6 +278,7 @@ pub fn code_for_model(error: &ModelError) -> ErrorCode {
         | ModelError::SidechainDestinationIsMaster { .. }
         | ModelError::SendSourceIsBus { .. }
         | ModelError::RoutingEdgeKindMismatch { .. }
+        | ModelError::RoutingEdgePhantomEndpoint { .. }
         | ModelError::TakeGroupEmpty { .. }
         | ModelError::TakeGroupDuplicateTake { .. }
         | ModelError::TakeGroupTakeNotAudio { .. }

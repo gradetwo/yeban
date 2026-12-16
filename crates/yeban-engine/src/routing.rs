@@ -50,7 +50,10 @@ pub fn edge_carries_audio(
     master: EntityId,
     is_track: impl Fn(EntityId) -> bool,
 ) -> bool {
-    edge.kind != RoutingKind::Sidechain && edge.source_node != master && is_track(edge.source_node)
+    edge.kind != RoutingKind::Sidechain
+        && edge.source_node != master
+        && is_track(edge.source_node)
+        && is_track(edge.destination_node)
 }
 
 /// `RoutingGraph` 的**实时可消费**投影。
@@ -1013,6 +1016,54 @@ mod tests {
             audible.get(&piano),
             Some(&false),
             "solo_safe aux must NOT unmute un-soloed senders"
+        );
+    }
+
+    /// 幻影目的边不得吞掉无出边轨默认直连 master（T-FIX-2020130 / F2）。
+    #[test]
+    fn phantom_destination_edge_does_not_swallow_default_direct_master() {
+        let master = EntityId::new();
+        let track = EntityId::new();
+        let phantom = EntityId::new();
+        let edge_id = EntityId::new();
+        let mut graph = RoutingGraph {
+            nodes: vec![track, phantom, master],
+            ..Default::default()
+        };
+        graph.edges.insert(
+            edge_id,
+            RoutingEdge {
+                id: edge_id,
+                source_node: track,
+                destination_node: phantom,
+                kind: RoutingKind::TrackToBus,
+                gain_db: None,
+                source_lane: None,
+                dest_lane: None,
+            },
+        );
+        let mut tracks = BTreeMap::new();
+        tracks.insert(
+            track,
+            TrackParams::from_track(
+                &TrackV3 {
+                    id: track,
+                    ..Default::default()
+                },
+                0,
+            ),
+        );
+        let plan = RoutingPlan::compile(&graph, master, &tracks, &[track, master]);
+        let routes = plan.routes.get(&track).expect("源轨必须有路由表项");
+        assert!(
+            routes
+                .iter()
+                .any(|r| r.destination == master && r.edge.is_none()),
+            "幻影目的边不得压制默认直连 master：{routes:?}"
+        );
+        assert!(
+            !routes.iter().any(|r| r.destination == phantom),
+            "幻影端点不得成为音频输出目标：{routes:?}"
         );
     }
 }

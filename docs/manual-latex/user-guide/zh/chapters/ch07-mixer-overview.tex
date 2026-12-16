@@ -137,7 +137,7 @@ Latch 两个值，本版本没有对应的录制行为：旧工程里带着这�
 \label{fig:ch07-signal-flow}
 \end{figure}
 
-图中推子指 \texttt{volume\_db}（轨道音量），其 UI 量程为 $-60$ 到 $+6$ dB，而 \texttt{volume\_db} 与发送增益的自动化与编辑域同为 $-60$ 到 $+12$ dB：超过 $+6$ 时推子顶格，读数仍显示实际值；它在插入链之前乘进信号，因此推子会改变压缩器看到的电平。\texttt{output\_gain\_db} 是另一回事：它是通道条末级的输出增益，量程 $-60$ 到 $+24$ dB，界面没有读数也没有控件，只能由自动化或 MCP 写入。不要把两者当成同一个推子。推子的步长：粗拖 0.75 dB/px，按住 Shift 细调 0.1 dB/px。
+图中推子指 \texttt{volume\_db}（轨道音量），其 UI 量程为 $-60$ 到 $+6$ dB，而 \texttt{volume\_db} 与发送增益的自动化与编辑域同为 $-60$ 到 $+24$ dB：超过 $+6$ 时推子顶格，读数仍显示实际值；它在插入链之前乘进信号，因此推子会改变压缩器看到的电平。\texttt{output\_gain\_db} 是另一回事：它是通道条末级的输出增益，量程 $-60$ 到 $+24$ dB，界面没有读数也没有控件，只能由自动化或 MCP 写入。不要把两者当成同一个推子。推子的步长：粗拖 0.75 dB/px，按住 Shift 细调 0.1 dB/px。
 
 左侧检查器效果器槽标题旁的「推子前」徽标与实际链路不一致，须按链路读：信号顺序是推子（\texttt{volume\_db}）之后、输入增益（trim）与插入链（见图），即插入效果在推子之后；徽标文字不改变处理顺序，也没有 pre/post 切换开关——发送同样没有 pre/post 选项（取样点见「路由与总线的模型边界」）。把徽标读作界面文案残留，不要据此推断插入在推子前。
 
@@ -228,7 +228,7 @@ lane 链上器件声明的 \texttt{latency\_samples} 被模型硬拒
 
 辅助返回是\textbf{固定一级}的：发送只允许从 MIDI/音频轨送往辅助返回轨（\texttt{bridge.rs} \texttt{route\_connect\_ops}），辅助返回轨的输出只能落到主总线（\texttt{bridge.rs} \texttt{route\_connect\_ops}，否则总线输出报 \texttt{ROUTE\_BUS\_OUTPUT\_DEST\_REASON}，发送报 \texttt{ROUTE\_SEND\_DEST\_REASON}）。因此\textbf{不支持总线再送总线}——想把一条辅助返回的结果再送进另一条，只能改走插入效果或另开一轨。这条理由串就是界面在拒绝时给出的原文。
 
-发送增益的取值域是 \textbf{$-$60 \ldots{} +12 dB}（\texttt{automation.rs} 的 \texttt{NOMINAL\_GAIN\_MIN\_DB} / \texttt{NOMINAL\_GAIN\_MAX\_DB}）。它与音轨音量共用同一固有域（两者都算"推子类目标"），但界面刻度与归一化来源不同，别按推子的位置去推算发送增益。 该域是界面推子与自动化泳道的取值域；经 MCP \texttt{setRoutingGain}（模型操作 \texttt{Op::SetRoutingGain}）写入的静态边增益只校验有限性，不钳制到该域，域外数值会实际生效。 分层口径补全：\texttt{SendGain} 自动化点写入只校验有限、不钳 $-60..+12$（该域是界面推子与泳道的名义域）；宏映射覆盖 \texttt{SendGain} 时，引擎把当前值加宏增量后夹在 $-96..+12$ dB。
+发送增益的取值域是 \textbf{$-$60 \ldots{} +24 dB}（\texttt{automation.rs} 的 \texttt{NOMINAL\_GAIN\_MIN\_DB} / \texttt{NOMINAL\_GAIN\_MAX\_DB}）。它与音轨音量共用同一固有域（两者都算"推子类目标"），但界面刻度与归一化来源不同，别按推子的位置去推算发送增益。 该域是界面推子与自动化泳道的取值域；经 MCP \texttt{setRoutingGain}（模型操作 \texttt{Op::SetRoutingGain}）写入的静态边增益只校验有限性，不钳制到该域，域外数值会实际生效。 分层口径补全：\texttt{SendGain} 自动化点写入只校验有限、不钳 $-60..+24$（该域是界面推子与泳道的名义域）；宏映射覆盖 \texttt{SendGain} 时，引擎把当前值加宏增量后夹在 $-96..+12$ dB。
 
 路由边的增益与 MCP 形态：普通输出边与发送边共用 \texttt{RoutingEdge.gain\_db}；\texttt{None}（缺席）即单位增益（线性 $1.0$，与显式 $0$ dB 听感相同，但存储上可区分）。MCP \texttt{setRoutingGain} 的 \texttt{value} 必填：数字为 dB，\texttt{null} 为单位增益，缺键不是 \texttt{null}、会被拒绝；\texttt{connectRouting} 的 \texttt{gainDb} 可选，省略或 \texttt{null} 同为单位增益。\texttt{connectRouting} 必填 \texttt{edgeId}、\texttt{sourceNode}、\texttt{destinationNode} 与 \texttt{edgeKind}，\texttt{edgeKind} 四值为 \texttt{TrackToBus}、\texttt{BusToMaster}、\texttt{SendToAux}、\texttt{Sidechain}，两端须已在 \texttt{routing\_graph.nodes} 里；\texttt{disconnectRouting} 只带 \texttt{edgeId} 断开一条边；\texttt{addRoutingNode}（\texttt{nodeId}）把一个身份加入节点集，不要求它是真实音轨，存量轨须先加节点才能连边（\texttt{addTrack} 新建的 Midi/Audio/AuxReturn 轨已自动接线，不要同批重复补节点）；\texttt{removeRoutingNode}（\texttt{nodeId}）取走没有边引用的节点，主总线节点被拒。工程只能有一条主总线：已有主总线时再建 \texttt{Master} 轨会被响亮拒绝并点名已有的那条，不会静默建出第二条。
 
@@ -425,7 +425,7 @@ EQ 是固定六段的塑形结构：低架、四个中频峰、高架，段落�
   \item \textbf{多路输出会累加}：给同一轨再加一条输出边不会移除旧边，引擎对所有边求和；输出边增益可经 Op/MCP 改，界面只能改发送增益。
   \item \textbf{通道条只显示一个目的}：\texttt{bus\_name} 取边表序里第一个非 Master 目的地的轨名（\texttt{build\_track\_bus\_name\_index}），其余目的地不在通道条上显示。
   \item \textbf{侧链可以逐件接}：侧链边带 \texttt{source\_lane} 与 \texttt{dest\_lane}，可以把鼓组里的一件当键源，不必整轨。
-  \item \textbf{界面的连线限制与模型同一套}：固定一级辅助、总线不能再接总线、重复边被拒，不只是界面规划器的规则——模型端点种类矩阵（\texttt{validate\_endpoint\_kinds}）对 Op、MCP 与工程导入一律生效，没有旁路：\texttt{TrackToBus} 只许音频/MIDI 轨到辅助返回或主总线，\texttt{SendToAux} 只许音频/MIDI 轨到辅助返回，\texttt{BusToMaster} 只许辅助返回到主总线，\texttt{Sidechain} 源不能是总线、目的不能是主总线。Aux$\to$Aux 用 \texttt{TrackToBus} 也响亮拒绝（\texttt{RoutingEdgeKindMismatch}），没有非侧链边能建轨$\to$轨；重复边（\texttt{RoutingEdgeDuplicate}）与成环（\texttt{RoutingCycle}）在 Op 与工程导入的图校验里同样一律拒绝。
+  \item \textbf{界面的连线限制与模型同一套}：固定一级辅助、总线不能再接总线、重复边被拒，不只是界面规划器的规则——模型端点种类矩阵（\texttt{validate\_endpoint\_kinds}）对 Op、MCP 与工程导入一律生效，没有旁路：\texttt{TrackToBus} 只许音频/MIDI 轨到辅助返回或主总线，\texttt{SendToAux} 只许音频/MIDI 轨到辅助返回，\texttt{BusToMaster} 只许辅助返回到主总线，\texttt{Sidechain} 源不能是总线、目的不能是主总线。Aux$\to$Aux 用 \texttt{TrackToBus} 也响亮拒绝（\texttt{RoutingEdgeKindMismatch}），没有非侧链边能建轨$\to$轨；重复边（\texttt{RoutingEdgeDuplicate}）与成环（\texttt{RoutingCycle}）在 Op 与工程导入的图校验里同样一律拒绝。 端点还必须是工程里的真实音轨：幻影端点连边在模型与工程导入均以 \texttt{RoutingEdgePhantomEndpoint} 响亮拒绝，实时编译也跳过幻影目的边，不吞掉默认直连主总线。
   \item \textbf{主总线不能当侧链目的}：界面不可点，模型也响亮拒绝（\texttt{SidechainDestinationIsMaster}），MCP 同样建不出来。
   \item \textbf{发送的源不能是总线}：\texttt{SendToAux} 的源不能是辅助返回（\texttt{AuxReturn}）或主总线（\texttt{Master}），模型响亮拒绝（\texttt{SendSourceIsBus}），MCP 同样建不出来； 这正是上条矩阵里 \texttt{SendToAux} 的源限制；Aux$\to$Aux 换任何边类型都建不出来。
   \item \textbf{实时与导出对「没有输出」的处理不同}：断开唯一输出后，实时仍隐式直连主总线出声；离线导出会把该轨剔除并在结果里报 \texttt{unrouted\_tracks}。只有发送边的轨不触发隐式路由。实现位置：\texttt{crates/yeban-engine/src/routing.rs} 的 \texttt{RoutingPlan::compile}——没有音频出边的节点在编译期补一条直连主总线的默认路由，发送边算音频出边，故不触发。

@@ -244,3 +244,48 @@ fn sidechain_different_lanes_same_endpoints_pass_validate() {
         .validate()
         .expect("Sidechain 不同 lane 同端点必须通过文档校验");
 }
+
+#[test]
+fn phantom_endpoint_connect_is_rejected_loudly() {
+    let mut project = project_with_aux();
+    let phantom = demo_id("PX");
+    project.routing_graph.nodes.push(phantom);
+    project.routing_graph.sort_nodes();
+    let message = connect_rejected(
+        &mut project,
+        edge(
+            demo_id("QP"),
+            demo_id("T1"),
+            phantom,
+            RoutingKind::TrackToBus,
+        ),
+    );
+    assert!(
+        message.contains(&phantom.to_string()) && message.contains("phantom"),
+        "错误必须点名幻影端点并说明拒绝原因：{message}"
+    );
+}
+
+#[test]
+fn phantom_endpoint_edge_fails_document_validation() {
+    let mut project = project_with_aux();
+    let phantom = demo_id("PY");
+    project.routing_graph.nodes.push(phantom);
+    project.routing_graph.sort_nodes();
+    project.routing_graph.edges.insert(
+        demo_id("QY"),
+        edge(
+            demo_id("QY"),
+            demo_id("T1"),
+            phantom,
+            RoutingKind::TrackToBus,
+        ),
+    );
+    let error = project
+        .validate()
+        .expect_err("幻影端点边必须在加载校验响亮拒绝");
+    assert!(
+        error.to_string().contains(&phantom.to_string()),
+        "加载错误必须点名幻影端点：{error}"
+    );
+}

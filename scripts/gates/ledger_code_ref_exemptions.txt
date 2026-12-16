@@ -253,7 +253,6 @@ docs/ledger/feature-alignment.md crates/yeban-app/src/elements.rs:10092
 docs/ledger/feature-alignment.md crates/yeban-app/src/mcp_mount.rs:1109
 docs/ledger/feature-alignment.md crates/yeban-app/ui/tokens.slint:876
 docs/ledger/feature-alignment.md crates/yeban-dsp/src/lib.rs:117
-docs/ledger/feature-alignment.md crates/yeban-mcp/src/domain/section.rs:109
 docs/ledger/feature-alignment.md crates/yeban-mcp/src/lib.rs:137
 docs/ledger/feature-alignment.md crates/yeban-ui-mcp/src/lib.rs:190
 docs/ledger/feature-alignment.md crates/yeban-ui-mcp/src/service.rs:2540

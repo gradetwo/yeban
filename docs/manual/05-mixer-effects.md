@@ -174,3 +174,12 @@ EQ 的频率范围：低架 20…1000 Hz（缺省 200）、四个中频峰均为
 - 先把每条轨的音量大致拉平，再上 EQ 修频段冲突；
 - 混响这类空间效果优先放在辅助总线上多轨共用，省资源也统一空间感；
 - 最后看控制室的响度读数，用主控推子收尾。
+
+## 发送、辅助返回与路由矩阵
+
+- 发送只允许从音频/MIDI 轨送往**辅助返回**（AuxReturn）轨；辅助返回的输出只能落到 **Master**，不支持总线再送总线。轨道与辅助返回之间的连接走唯一声学路由图 `RoutingGraph`（模型 `RoutingEdge`），不是独立发送表。
+- 端点种类矩阵对 GUI 连线、MCP `connectRouting` 与工程导入一视同仁：`SendToAux` 只许音频/MIDI → 辅助返回，`TrackToBus` 只许音频/MIDI → 辅助返回|主总线，`BusToMaster` 只许辅助返回 → 主总线；`Sidechain` 源不能是总线、目的不能是主总线。违反矩阵报 `RoutingEdgeKindMismatch`，重复边报 `RoutingEdgeDuplicate`，成环报 `RoutingCycle`，均响亮拒绝、不静默丢边。
+- **幻影端点负边界**：两端必须都是工程里的真实音轨。给不存在/未知节点连边（含 `addRoutingNode` 加进来的幻影节点）在 `Op::ConnectRouting` 与工程加载校验均以 `RoutingEdgePhantomEndpoint` 拒绝；实时编译的音频出边也要求目的为真实轨（`edge_carries_audio`），幻影目的边不会吞掉无出边轨默认直连 `Master` 的路由。只添加幻影节点但不连边本身不产生音频。
+- 发送增益：界面发送推子与 MCP `setRoutingGain` 改的是静态边增益 `RoutingEdge.gain_db`（`Op::SetRoutingGain`）；`SendGain` 自动化泳道是控制量，冻结轨上自动化泳道可改，静态边增益在任一端点冻结时拒绝（`FrozenTrack`）。
+- 侧链是键输入不是音频发送：只驱动目的轨压缩器检波器，不进入目的轨混音；同一目的组至多一条侧链边。
+- **入口负边界**：GUI 在 Routing 页签与设备机架发送条/侧链键源行提供连边与增益控件；MCP 提供 `connectRouting` / `disconnectRouting` / `setRoutingGain`。**TUI 与 CLI 都没有路由/连线的写入面**（无路由视图、无连边/断边/改增益命令，CLI 也没有循环与打点写面），只能读取或经 GUI/MCP 写入；lane 侧链边只能由鼓预置生成或工程文件手写。完整口径见九语用户手册混音章（ch07）与总线母带章（ch09 混音卷）。

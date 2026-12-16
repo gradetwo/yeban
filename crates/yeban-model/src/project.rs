@@ -1953,6 +1953,30 @@ impl RoutingEdge {
             })
         }
     }
+
+    /// 校验两端是工程里的真实轨并过端点种类矩阵（T-FIX-2020130）：
+    /// 幻影端点响亮拒绝，`Op::ConnectRouting` 与工程加载校验共用
+    /// 这一处定义，避免幻影目的边吞掉默认直连主总线。
+    pub fn validate_endpoints(
+        &self,
+        tracks: &BTreeMap<EntityId, TrackV3>,
+    ) -> Result<(), ModelError> {
+        let source =
+            tracks
+                .get(&self.source_node)
+                .ok_or(ModelError::RoutingEdgePhantomEndpoint {
+                    edge: self.id,
+                    node: self.source_node,
+                })?;
+        let destination =
+            tracks
+                .get(&self.destination_node)
+                .ok_or(ModelError::RoutingEdgePhantomEndpoint {
+                    edge: self.id,
+                    node: self.destination_node,
+                })?;
+        self.validate_endpoint_kinds(source.kind, destination.kind)
+    }
 }
 
 /// 唯一声学路由真理源 [MODEL-AST-004, ROAD-M1-002]。
@@ -2795,16 +2819,10 @@ impl YebanProjectV1 {
 
         self.routing_graph.validate()?;
 
-        // 端点种类矩阵（T-FIX-2019767）：此处才有 tracks/TrackKind。
-        // 端点无对应轨时种类不可判，维持既有口径（节点存在已由图校验
-        // 把关）；两端种类都已知时非法边加载即拒，不静默丢边。
+        // 幻影端点加载即响亮拒绝、端点种类矩阵照常判：与
+        // `Op::ConnectRouting` 共用一处定义（T-FIX-2020130）。
         for edge in self.routing_graph.edges.values() {
-            if let (Some(source), Some(destination)) = (
-                self.tracks.get(&edge.source_node),
-                self.tracks.get(&edge.destination_node),
-            ) {
-                edge.validate_endpoint_kinds(source.kind, destination.kind)?;
-            }
+            edge.validate_endpoints(&self.tracks)?;
         }
 
         if self.tracks.is_empty() {
