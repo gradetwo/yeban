@@ -217,8 +217,7 @@ pub fn decode_aiff_bytes(bytes: &[u8], options: &DecodeOptions) -> DecodeResult<
             .0
             .iter()
             .map(|&b| {
-                let raw = i32::from(b[0]) | (i32::from(b[1]) << 8) | (i32::from(b[2] as i8) << 16);
-                (raw as f32) / 8_388_608.0
+                ((i32::from_le_bytes([0, b[0], b[1], b[2]]) >> 8) as f32) * (1.0 / 8_388_608.0)
             })
             .collect(),
         (3, false) => pcm_bytes
@@ -226,8 +225,7 @@ pub fn decode_aiff_bytes(bytes: &[u8], options: &DecodeOptions) -> DecodeResult<
             .0
             .iter()
             .map(|&b| {
-                let raw = (i32::from(b[0] as i8) << 16) | (i32::from(b[1]) << 8) | i32::from(b[2]);
-                (raw as f32) / 8_388_608.0
+                ((i32::from_be_bytes([b[0], b[1], b[2], 0]) >> 8) as f32) * (1.0 / 8_388_608.0)
             })
             .collect(),
         (4, true) => pcm_bytes

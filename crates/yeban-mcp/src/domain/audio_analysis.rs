@@ -14,18 +14,20 @@ use super::error::Fault;
 /// 默认 6 段频谱边界（Hz）：0–60, 60–250, 250–1k, 1k–4k, 4k–8k, 8k–16k。
 pub const DEFAULT_BAND_EDGES_HZ: [f64; 7] = [0.0, 60.0, 250.0, 1_000.0, 4_000.0, 8_000.0, 16_000.0];
 
-/// 二阶 Butterworth 低通滤波器（用于 6 段频谱能量分解）。
-struct BiquadLp {
+/// 立体声共享系数的二阶 Butterworth 低通滤波器（用于 6 段频谱能量分解）。
+struct StereoBiquadLp {
     b0: f64,
     b1: f64,
     b2: f64,
     a1: f64,
     a2: f64,
-    z1: f64,
-    z2: f64,
+    z1_l: f64,
+    z2_l: f64,
+    z1_r: f64,
+    z2_r: f64,
 }
 
-impl BiquadLp {
+impl StereoBiquadLp {
     fn new(cutoff_hz: f64, sample_rate: f64) -> Self {
         let fc = cutoff_hz.clamp(10.0, sample_rate * 0.45);
         let k = (std::f64::consts::PI * fc / sample_rate).tan();
@@ -37,17 +39,22 @@ impl BiquadLp {
             b2: k2 * norm,
             a1: 2.0 * (k2 - 1.0) * norm,
             a2: (1.0 - std::f64::consts::SQRT_2 * k + k2) * norm,
-            z1: 0.0,
-            z2: 0.0,
+            z1_l: 0.0,
+            z2_l: 0.0,
+            z1_r: 0.0,
+            z2_r: 0.0,
         }
     }
 
     #[inline]
-    fn tick(&mut self, x: f64) -> f64 {
-        let y = self.b0 * x + self.z1;
-        self.z1 = self.b1 * x - self.a1 * y + self.z2;
-        self.z2 = self.b2 * x - self.a2 * y;
-        y
+    fn tick_stereo(&mut self, xl: f64, xr: f64) -> (f64, f64) {
+        let yl = self.b0 * xl + self.z1_l;
+        self.z1_l = self.b1 * xl - self.a1 * yl + self.z2_l;
+        self.z2_l = self.b2 * xl - self.a2 * yl;
+        let yr = self.b0 * xr + self.z1_r;
+        self.z1_r = self.b1 * xr - self.a1 * yr + self.z2_r;
+        self.z2_r = self.b2 * xr - self.a2 * yr;
+        (yl, yr)
     }
 }
 
@@ -140,35 +147,74 @@ fn lin_to_db(x: f64) -> f64 {
 }
 
 /// 4 点三次 Hermite 过采样（4x）估计单声道真峰值。
+///
+/// 4 点三次 Hermite 在 `t ∈ {0.25, 0.5, 0.75}` 上的最大基函数 L1 范数为 `1.25`（`t = 0.5`），
+/// 因此当窗口 4 样本最大绝对值 `<= peak / 1.25` 时不可能超过当前峰值，可直接剪枝（逐位等价）。
 fn estimate_true_peak(samples: &[f32]) -> f64 {
-    let mut peak = 0.0_f64;
+    let mut peak_f32 = 0.0_f32;
     for &s in samples {
-        let a = f64::from(s.abs());
-        if a > peak {
-            peak = a;
+        let a = s.abs();
+        if a > peak_f32 {
+            peak_f32 = a;
         }
     }
-    if samples.len() < 4 {
+    let mut peak = f64::from(peak_f32);
+    if samples.len() < 4 || peak == 0.0 {
         return peak;
     }
-    for i in 1..samples.len() - 2 {
-        let y0 = f64::from(samples[i - 1]);
-        let y1 = f64::from(samples[i]);
-        let y2 = f64::from(samples[i + 1]);
-        let y3 = f64::from(samples[i + 2]);
+    // 略小于 1 / 1.25 = 0.8，为浮点舍入留安全余量保证逐位一致
+    let mut prune_thresh = (peak * 0.799_999_9) as f32;
+    for w in samples.windows(4) {
+        let m01 = w[0].abs().max(w[1].abs());
+        let m23 = w[2].abs().max(w[3].abs());
+        if m01.max(m23) <= prune_thresh {
+            continue;
+        }
+        let y0 = f64::from(w[0]);
+        let y1 = f64::from(w[1]);
+        let y2 = f64::from(w[2]);
+        let y3 = f64::from(w[3]);
         let c0 = y1;
         let c1 = 0.5 * (y2 - y0);
         let c2 = y0 - 2.5 * y1 + 2.0 * y2 - 0.5 * y3;
         let c3 = 0.5 * (y3 - y0) + 1.5 * (y1 - y2);
-        for step in 1..4 {
-            let t = f64::from(step) * 0.25;
+        for t in [0.25_f64, 0.5_f64, 0.75_f64] {
             let v = (((c3 * t + c2) * t + c1) * t + c0).abs();
             if v > peak {
                 peak = v;
+                prune_thresh = (peak * 0.799_999_9) as f32;
             }
         }
     }
     peak
+}
+
+/// 将交错样本解交织后执行完整音频分析（单声道零拷贝复用同一切片，双声道 `as_chunks::<2>()`）。
+fn analyze_interleaved(
+    sample_rate: u32,
+    channels: u16,
+    samples: &[f32],
+    custom_edges: Option<&[f64]>,
+) -> AudioAnalysis {
+    let ch = channels.max(1) as usize;
+    if ch == 1 {
+        return analyze_stereo_buffers(sample_rate, channels, samples, samples, custom_edges);
+    }
+    let frames = samples.len() / ch;
+    let mut left = Vec::with_capacity(frames);
+    let mut right = Vec::with_capacity(frames);
+    if ch == 2 {
+        for &[l, r] in samples.as_chunks::<2>().0 {
+            left.push(l);
+            right.push(r);
+        }
+    } else {
+        for frame in samples.chunks_exact(ch) {
+            left.push(frame[0]);
+            right.push(frame[1]);
+        }
+    }
+    analyze_stereo_buffers(sample_rate, channels, &left, &right, custom_edges)
 }
 
 /// 读取并分析单个 WAV/FLAC/OGG/AIFF 文件（REQ-10 `analyze`）。
@@ -187,22 +233,10 @@ pub fn analyze_audio_file(
     })?;
     let sr = decoded.sample_rate().max(1);
     let ch_u16 = decoded.channels();
-    let ch = ch_u16.max(1) as usize;
-    let samples = decoded.samples();
-    let frames = samples.len() / ch;
-    let mut left = Vec::with_capacity(frames);
-    let mut right = Vec::with_capacity(frames);
-    for f in 0..frames {
-        let l = samples[f * ch];
-        let r = if ch >= 2 { samples[f * ch + 1] } else { l };
-        left.push(l);
-        right.push(r);
-    }
-    Ok(analyze_stereo_buffers(
+    Ok(analyze_interleaved(
         sr,
         ch_u16,
-        &left,
-        &right,
+        decoded.samples(),
         custom_edges,
     ))
 }
@@ -220,13 +254,35 @@ pub fn analyze_stereo_buffers(
     let sr_f = f64::from(sample_rate.max(1));
     let duration_sec = frames as f64 / sr_f;
 
+    // 单遍融合全局 RMS、样本峰值与 50 ms 活跃段 RMS（> -45 dBFS）
+    let win = ((sr_f * 0.05).round() as usize).max(1);
+    let active_thresh_sq = 10.0_f64.powf(-45.0 / 10.0);
     let mut sum_sq = 0.0_f64;
-    let mut sample_peak = 0.0_f64;
-    for i in 0..frames {
-        let l = f64::from(left[i]);
-        let r = f64::from(right[i]);
-        sum_sq += 0.5 * (l * l + r * r);
-        sample_peak = sample_peak.max(l.abs()).max(r.abs());
+    let mut sample_peak_f32 = 0.0_f32;
+    let mut active_sq = 0.0_f64;
+    let mut active_frames = 0usize;
+    for (lw, rw) in left[..frames].chunks(win).zip(right[..frames].chunks(win)) {
+        let mut w_sq = 0.0_f64;
+        for (&ls, &rs) in lw.iter().zip(rw.iter()) {
+            let la = ls.abs();
+            let ra = rs.abs();
+            if la > sample_peak_f32 {
+                sample_peak_f32 = la;
+            }
+            if ra > sample_peak_f32 {
+                sample_peak_f32 = ra;
+            }
+            let l = f64::from(ls);
+            let r = f64::from(rs);
+            w_sq += l * l + r * r;
+        }
+        let half_w_sq = 0.5 * w_sq;
+        sum_sq += half_w_sq;
+        let w_len = lw.len();
+        if half_w_sq >= active_thresh_sq * w_len as f64 {
+            active_sq += half_w_sq;
+            active_frames += w_len;
+        }
     }
     let rms = if frames > 0 {
         (sum_sq / frames as f64).sqrt()
@@ -234,32 +290,10 @@ pub fn analyze_stereo_buffers(
         0.0
     };
     let rms_db = lin_to_db(rms);
-    let sample_peak_db = lin_to_db(sample_peak);
+    let sample_peak_db = lin_to_db(f64::from(sample_peak_f32));
     let true_peak = estimate_true_peak(&left[..frames]).max(estimate_true_peak(&right[..frames]));
     let true_peak_db = lin_to_db(true_peak);
     let crest_db = sample_peak_db - rms_db;
-
-    // Active RMS: 50 ms windows with RMS > -45 dBFS
-    let win = ((sr_f * 0.05).round() as usize).max(1);
-    let active_thresh_sq = 10.0_f64.powf(-45.0 / 10.0);
-    let mut active_sq = 0.0_f64;
-    let mut active_frames = 0usize;
-    let mut pos = 0usize;
-    while pos < frames {
-        let end = (pos + win).min(frames);
-        let mut w_sq = 0.0_f64;
-        for i in pos..end {
-            let l = f64::from(left[i]);
-            let r = f64::from(right[i]);
-            w_sq += 0.5 * (l * l + r * r);
-        }
-        let mean_sq = w_sq / (end - pos) as f64;
-        if mean_sq >= active_thresh_sq {
-            active_sq += w_sq;
-            active_frames += end - pos;
-        }
-        pos = end;
-    }
     let active_rms_db = if active_frames > 0 {
         Some(lin_to_db((active_sq / active_frames as f64).sqrt()))
     } else {
@@ -276,36 +310,29 @@ pub fn analyze_stereo_buffers(
         .map(|e| e.to_vec())
         .unwrap_or_else(|| DEFAULT_BAND_EDGES_HZ.to_vec());
     let num_bands = edges.len() - 1;
-    let mut lps_l: Vec<Option<BiquadLp>> = Vec::with_capacity(num_bands);
-    let mut lps_r: Vec<Option<BiquadLp>> = Vec::with_capacity(num_bands);
+    let mut lps: Vec<Option<StereoBiquadLp>> = Vec::with_capacity(num_bands);
     for b in 0..num_bands {
         let hi = edges[b + 1];
         if hi < sr_f * 0.45 {
-            lps_l.push(Some(BiquadLp::new(hi, sr_f)));
-            lps_r.push(Some(BiquadLp::new(hi, sr_f)));
+            lps.push(Some(StereoBiquadLp::new(hi, sr_f)));
         } else {
-            lps_l.push(None);
-            lps_r.push(None);
+            lps.push(None);
         }
     }
     let mut band_sq = vec![0.0_f64; num_bands];
-    for i in 0..frames {
-        let l = f64::from(left[i]);
-        let r = f64::from(right[i]);
+    for (&ls, &rs) in left[..frames].iter().zip(right[..frames].iter()) {
+        let l = f64::from(ls);
+        let r = f64::from(rs);
         let mut prev_l = 0.0_f64;
         let mut prev_r = 0.0_f64;
-        for b in 0..num_bands {
-            let cur_l = match lps_l[b].as_mut() {
-                Some(f) => f.tick(l),
-                None => l,
-            };
-            let cur_r = match lps_r[b].as_mut() {
-                Some(f) => f.tick(r),
-                None => r,
+        for (lp, sq) in lps.iter_mut().zip(band_sq.iter_mut()) {
+            let (cur_l, cur_r) = match lp.as_mut() {
+                Some(f) => f.tick_stereo(l, r),
+                None => (l, r),
             };
             let bl = cur_l - prev_l;
             let br = cur_r - prev_r;
-            band_sq[b] += 0.5 * (bl * bl + br * br);
+            *sq += 0.5 * (bl * bl + br * br);
             prev_l = cur_l;
             prev_r = cur_r;
         }
@@ -849,18 +876,7 @@ fn render_project_memory(
         .map_err(|err| Fault::io_msg(format!("failed to decode in-memory render WAV: {err}")))?;
     let sr = decoded.sample_rate().max(1);
     let ch_u16 = decoded.channels();
-    let ch = ch_u16.max(1) as usize;
-    let samples = decoded.samples();
-    let frames = samples.len() / ch;
-    let mut left = Vec::with_capacity(frames);
-    let mut right = Vec::with_capacity(frames);
-    for f in 0..frames {
-        let l = samples[f * ch];
-        let r = if ch >= 2 { samples[f * ch + 1] } else { l };
-        left.push(l);
-        right.push(r);
-    }
-    let analysis = analyze_stereo_buffers(sr, ch_u16, &left, &right, None);
+    let analysis = analyze_interleaved(sr, ch_u16, decoded.samples(), None);
     Ok((artifact, analysis))
 }
 
@@ -1353,4 +1369,47 @@ pub fn calibrate_reverb_wet_dry(
             None
         },
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pruned_estimate_true_peak_matches_bruteforce_bit_exact() {
+        let n = 4096usize;
+        let samples: Vec<f32> = (0..n)
+            .map(|i| {
+                let t = i as f32;
+                let env = if (1800..1900).contains(&i) {
+                    0.98
+                } else {
+                    0.25
+                };
+                env * (0.7 * (t * 1.13).sin() + 0.3 * (t * 2.41).cos())
+            })
+            .collect();
+        let mut expected = 0.0_f64;
+        for &s in &samples {
+            expected = expected.max(f64::from(s.abs()));
+        }
+        for i in 1..samples.len() - 2 {
+            let y0 = f64::from(samples[i - 1]);
+            let y1 = f64::from(samples[i]);
+            let y2 = f64::from(samples[i + 1]);
+            let y3 = f64::from(samples[i + 2]);
+            let c0 = y1;
+            let c1 = 0.5 * (y2 - y0);
+            let c2 = y0 - 2.5 * y1 + 2.0 * y2 - 0.5 * y3;
+            let c3 = 0.5 * (y3 - y0) + 1.5 * (y1 - y2);
+            for step in 1..4 {
+                let t = f64::from(step) * 0.25;
+                let v = (((c3 * t + c2) * t + c1) * t + c0).abs();
+                if v > expected {
+                    expected = v;
+                }
+            }
+        }
+        assert_eq!(estimate_true_peak(&samples).to_bits(), expected.to_bits());
+    }
 }
