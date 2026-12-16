@@ -48,7 +48,7 @@ impl DemoSpec {
     }
 }
 
-/// 8 首内置远程 demo（与 gradetwo/yeban-extras 的 demos/ 逐项对应，2026-12-10 核对）。
+/// 8 首内置远程 demo（与 gradetwo/yeban-extras 的 demos/ 逐项对应，2026-12-16 核对）。
 pub const DEMOS: [DemoSpec; 8] = [
     DemoSpec {
         dir: "雨声太吵",
@@ -56,8 +56,8 @@ pub const DEMOS: [DemoSpec; 8] = [
         cover: "雨声太吵.png",
         title: "雨声太吵",
         genre: "Grunge-Pop",
-        size_bytes: 40217641,
-        sha256: "02d232ab33d5a986a6cedac317d297f1c04149988405df91c325da17dde901a2",
+        size_bytes: 78062792,
+        sha256: "27e224cf6aa2f812b42bab620012ce43b747bc1969598823a9021d006a13a843",
     },
     DemoSpec {
         dir: "潮",
@@ -65,8 +65,8 @@ pub const DEMOS: [DemoSpec; 8] = [
         cover: "潮.png",
         title: "潮",
         genre: "未标注",
-        size_bytes: 116170398,
-        sha256: "9790f6fa3b54287e8d7aee283611e19d9840decb671e63e95fb12317fbc2389e",
+        size_bytes: 81133343,
+        sha256: "e1e9a7b3768ba777b2c4c43c6619cdc5d4d95a636f9c5821c32b0dceec8905a9",
     },
     DemoSpec {
         dir: "失重",
@@ -74,8 +74,8 @@ pub const DEMOS: [DemoSpec; 8] = [
         cover: "失重.png",
         title: "失重",
         genre: "未标注",
-        size_bytes: 121906738,
-        sha256: "f73c311e71e924b406cf45992057308b06dc2b2e0fffd50080637cd5fbd81607",
+        size_bytes: 86401727,
+        sha256: "bcdd25f204efe4e92cd3de28ca0a20950350a31c96394e2fff1d47f525402b16",
     },
     DemoSpec {
         dir: "失语",
@@ -83,8 +83,8 @@ pub const DEMOS: [DemoSpec; 8] = [
         cover: "失语.jpg",
         title: "失语",
         genre: "未标注",
-        size_bytes: 121907630,
-        sha256: "82ca0f4f0f4aae399c20681a87eeb582c921506c1f303fa47f0b061a463065dd",
+        size_bytes: 87355190,
+        sha256: "ae0027fcedb78a9cccb370893551c97c2b710283f098804bb96927f9f1efa597",
     },
     DemoSpec {
         dir: "呢喃",
@@ -92,8 +92,8 @@ pub const DEMOS: [DemoSpec; 8] = [
         cover: "呢喃.jpg",
         title: "呢喃",
         genre: "未标注",
-        size_bytes: 116170569,
-        sha256: "fe90c2ed5f84717a9ecfd84f111c9a2930e033784b11782203b4f7fc30ee6595",
+        size_bytes: 81986089,
+        sha256: "db678541ea526bdc504a0cd33643b3ba84e4c67d8722339203e8806e49ca85ef",
     },
     DemoSpec {
         dir: "下一个路口",
@@ -101,8 +101,8 @@ pub const DEMOS: [DemoSpec; 8] = [
         cover: "下一个路口.png",
         title: "下一个路口",
         genre: "民谣",
-        size_bytes: 60177530,
-        sha256: "40c2184c2dfe9ce971963bfe83a156da12d7604d90c03b2a22e33c1303ba9102",
+        size_bytes: 136356677,
+        sha256: "4ac7fb68044a50606c94bfb02622fa44383b17c9e77624eb284115ca4bacdd0e",
     },
     DemoSpec {
         dir: "回头路",
@@ -110,8 +110,8 @@ pub const DEMOS: [DemoSpec; 8] = [
         cover: "回头路.png",
         title: "回头路",
         genre: "民谣",
-        size_bytes: 40359221,
-        sha256: "6a492bc471b5cb26888191ca7d73424b3b2ef84c1975edad50a297ccbd2dbd9e",
+        size_bytes: 86124002,
+        sha256: "c763126101d2ad73e237e7695ed8d42edda83292bfb7a7618eac0830e8069e38",
     },
     DemoSpec {
         dir: "那个午后",
@@ -119,8 +119,8 @@ pub const DEMOS: [DemoSpec; 8] = [
         cover: "那个午后.png",
         title: "那个午后",
         genre: "民谣",
-        size_bytes: 47215161,
-        sha256: "1638d18e7a45afe2f7e2d04ddf28f7e4c014b343713bcfb313da5a382525f711",
+        size_bytes: 108789310,
+        sha256: "a910ebc2de3f4c1e3e0c8dd714e49108d2db2d81c5e409bd239073376bd57161",
     },
 ];
 
