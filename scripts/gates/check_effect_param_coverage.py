@@ -39,10 +39,10 @@ SCHEMA = "schemas/mcp-tools.schema.json"
 
 # 2026-12-15 实测（活尖端 dad46f2aa）。改动契约必须同步改这里，门禁据此点名差异。
 EXPECTED_GROUPS = 24
-EXPECTED_PARAMS = 201
+EXPECTED_PARAMS = 202
 EXPECTED_PER_GROUP = {
     "AMP_CAB": 9,
-    "CHANNEL_STRIP": 26,
+    "CHANNEL_STRIP": 27,
     "CLIPPER": 6,
     "COMB": 3,
     "CONVOLUTION": 13,

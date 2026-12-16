@@ -626,3 +626,689 @@ pub fn run_preflight(
         }
     })
 }
+
+/// 构造符合 REQ-09 约定的结构化参数错误（含 `code`/`message`/`fix`）。
+fn structured_param_fault(message: impl Into<String>, fix: &str) -> Fault {
+    let msg = message.into();
+    Fault::invalid_param(
+        msg.clone(),
+        json!({
+            "code": "InvalidParameterRange",
+            "message": msg,
+            "fix": fix,
+        }),
+    )
+}
+
+/// REQ-03 / REQ-04 / REQ-11：校验并应用工程级配置补丁（不修改磁盘，返回更新后的工程与配置快照）。
+pub fn apply_project_config_patch(
+    project: &YebanProjectV1,
+    patch: &serde_json::Map<String, Value>,
+) -> Result<(YebanProjectV1, Value), Fault> {
+    let mut updated = project.clone();
+
+    if let Some(export_val) = patch.get("exportEnd") {
+        if export_val.is_null() {
+            updated.set_export_end_config(None);
+        } else {
+            let obj = export_val.as_object().ok_or_else(|| {
+                structured_param_fault(
+                    "`exportEnd` 必须是对象或 null",
+                    "传入 `{endMode, endDurationSeconds?, endPaddingSeconds?, endMarkerName?}` 或 `null` 清空",
+                )
+            })?;
+            let mode_str = obj.get("endMode").and_then(Value::as_str).ok_or_else(|| {
+                structured_param_fault(
+                    "`exportEnd.endMode` 缺失或不是字符串",
+                    "请指定 `lastNote`、`marker` 或 `fixedDuration`",
+                )
+            })?;
+            let end_mode = match mode_str {
+                "lastNote" => yeban_model::ExportEndMode::LastNote,
+                "marker" => yeban_model::ExportEndMode::Marker,
+                "fixedDuration" => yeban_model::ExportEndMode::FixedDuration,
+                other => {
+                    return Err(structured_param_fault(
+                        format!("未知的 `exportEnd.endMode`: `{other}`"),
+                        "请使用 `lastNote`、`marker` 或 `fixedDuration`",
+                    ));
+                }
+            };
+            let end_padding_seconds = match obj.get("endPaddingSeconds") {
+                None | Some(Value::Null) => None,
+                Some(v) => {
+                    let num = v.as_f64().ok_or_else(|| {
+                        structured_param_fault(
+                            "`exportEnd.endPaddingSeconds` 必须是有限数字",
+                            "请传入 >= 0 的有限秒数",
+                        )
+                    })?;
+                    if !num.is_finite() || num < 0.0 {
+                        return Err(structured_param_fault(
+                            format!("`exportEnd.endPaddingSeconds` 必须 >= 0，收到 {num}"),
+                            "请传入 >= 0 的有限秒数",
+                        ));
+                    }
+                    Some(num)
+                }
+            };
+            let end_duration_seconds = match obj.get("endDurationSeconds") {
+                None | Some(Value::Null) => None,
+                Some(v) => {
+                    let num = v.as_f64().ok_or_else(|| {
+                        structured_param_fault(
+                            "`exportEnd.endDurationSeconds` 必须是有限数字",
+                            "请传入 > 0 的有限秒数",
+                        )
+                    })?;
+                    if !num.is_finite() || num <= 0.0 {
+                        return Err(structured_param_fault(
+                            format!("`exportEnd.endDurationSeconds` 必须 > 0，收到 {num}"),
+                            "请传入 > 0 的有限秒数",
+                        ));
+                    }
+                    Some(num)
+                }
+            };
+            let end_marker_name = match obj.get("endMarkerName") {
+                None | Some(Value::Null) => None,
+                Some(v) => {
+                    let s = v.as_str().ok_or_else(|| {
+                        structured_param_fault(
+                            "`exportEnd.endMarkerName` 必须是字符串",
+                            "请传入非空的标记名称字符串",
+                        )
+                    })?;
+                    if s.trim().is_empty() {
+                        return Err(structured_param_fault(
+                            "`exportEnd.endMarkerName` 不能为空字符串",
+                            "请传入非空的标记名称",
+                        ));
+                    }
+                    Some(s.to_owned())
+                }
+            };
+            if matches!(end_mode, yeban_model::ExportEndMode::FixedDuration)
+                && end_duration_seconds.is_none()
+            {
+                return Err(structured_param_fault(
+                    "`exportEnd.endMode=fixedDuration` 必须提供正数 `endDurationSeconds`",
+                    "请设置 `endDurationSeconds > 0`",
+                ));
+            }
+            if matches!(end_mode, yeban_model::ExportEndMode::Marker) && end_marker_name.is_none() {
+                return Err(structured_param_fault(
+                    "`exportEnd.endMode=marker` 必须提供非空 `endMarkerName`",
+                    "请设置非空的 `endMarkerName`",
+                ));
+            }
+            updated.set_export_end_config(Some(yeban_model::ExportEndConfig {
+                end_mode,
+                end_padding_seconds,
+                end_duration_seconds,
+                end_marker_name,
+            }));
+        }
+    }
+
+    if let Some(vel_val) = patch.get("sfzDefaultAmpVeltrack") {
+        if vel_val.is_null() {
+            updated.set_sfz_default_amp_veltrack(None);
+        } else {
+            let num = vel_val.as_f64().ok_or_else(|| {
+                structured_param_fault(
+                    "`sfzDefaultAmpVeltrack` 必须是 0..100 的数字或 null",
+                    "请传入 0..=100 范围内的有限数字，或传 null 恢复默认 100",
+                )
+            })?;
+            if !num.is_finite() || !(0.0..=100.0).contains(&num) {
+                return Err(structured_param_fault(
+                    format!("`sfzDefaultAmpVeltrack` 超出范围 0..=100: {num}"),
+                    "请传入 0..=100 范围内的有限数字（如 50 表示线性力度）",
+                ));
+            }
+            updated.set_sfz_default_amp_veltrack(Some(num as f32));
+        }
+    }
+
+    if let Some(trim_val) = patch.get("masterInputTrimDb") {
+        if trim_val.is_null() {
+            updated.set_master_input_trim_db(None);
+        } else {
+            let num = trim_val.as_f64().ok_or_else(|| {
+                structured_param_fault(
+                    "`masterInputTrimDb` 必须是 -60..36 的数字或 null",
+                    "请传入 -60..=36 范围内的有限 dB 数值或 null",
+                )
+            })?;
+            if !num.is_finite() || !(-60.0..=36.0).contains(&num) {
+                return Err(structured_param_fault(
+                    format!("`masterInputTrimDb` 超出范围 -60..=36: {num}"),
+                    "请传入 -60..=36 范围内的有限 dB 数值",
+                ));
+            }
+            updated.set_master_input_trim_db(Some(num as f32));
+        }
+    }
+
+    if let Some(peak_val) = patch.get("masterAutoHeadroomPeakDb") {
+        if peak_val.is_null() {
+            updated.set_master_auto_headroom_peak_db(None);
+        } else {
+            let num = peak_val.as_f64().ok_or_else(|| {
+                structured_param_fault(
+                    "`masterAutoHeadroomPeakDb` 必须是 -24..24 的数字或 null",
+                    "请传入 -24..=24 范围内的有限 dBFS 数值或 null",
+                )
+            })?;
+            if !num.is_finite() || !(-24.0..=24.0).contains(&num) {
+                return Err(structured_param_fault(
+                    format!("`masterAutoHeadroomPeakDb` 超出范围 -24..=24: {num}"),
+                    "请传入 -24..=24 范围内的有限 dBFS 数值",
+                ));
+            }
+            updated.set_master_auto_headroom_peak_db(Some(num as f32));
+        }
+    }
+
+    let receipt = json!({
+        "exportEnd": updated.export_end_config(),
+        "sfzDefaultAmpVeltrack": updated.sfz_default_amp_veltrack(),
+        "masterInputTrimDb": updated.master_input_trim_db(),
+        "masterAutoHeadroomPeakDb": updated.master_auto_headroom_peak_db(),
+        "dirty": true,
+    });
+    Ok((updated, receipt))
+}
+
+/// 辅助：在内存中渲染指定工程并解码为立体声缓冲 + 完整 `RenderArtifact`。
+fn render_project_memory(
+    project: &YebanProjectV1,
+    project_path: &Path,
+    assets: &BTreeMap<AssetHash, Vec<u8>>,
+    request: &super::render::RenderRequest,
+) -> Result<(super::render::RenderArtifact, AudioAnalysis), Fault> {
+    let artifact = super::render::build_cancellable_with_progress(
+        project,
+        project_path,
+        request,
+        0,
+        assets,
+        None,
+        None,
+    )?;
+    let decoded = decode_bytes(&artifact.bytes, &DecodeOptions::default())
+        .map_err(|err| Fault::io_msg(format!("解码内存渲染 WAV 失败: {err}")))?;
+    let sr = decoded.sample_rate().max(1);
+    let ch_u16 = decoded.channels();
+    let ch = ch_u16.max(1) as usize;
+    let samples = decoded.samples();
+    let frames = samples.len() / ch;
+    let mut left = Vec::with_capacity(frames);
+    let mut right = Vec::with_capacity(frames);
+    for f in 0..frames {
+        let l = samples[f * ch];
+        let r = if ch >= 2 { samples[f * ch + 1] } else { l };
+        left.push(l);
+        right.push(r);
+    }
+    let analysis = analyze_stereo_buffers(sr, ch_u16, &left, &right, None);
+    Ok((artifact, analysis))
+}
+
+/// 提取轨道名的 ASCII 别名 token（用于 `referenceNamePattern` 占位符匹配）。
+fn track_ascii_key(name: &str) -> String {
+    name.chars()
+        .filter(char::is_ascii_alphanumeric)
+        .collect::<String>()
+        .to_ascii_lowercase()
+}
+
+/// 查找轨道末级电平校准设备（名为“电平校准”或“增益校准”的内置效果器）及其当前 `output_gain_db`。
+fn find_terminal_calibration_device(
+    track: &yeban_model::TrackV3,
+) -> Option<(usize, yeban_model::EntityId, f64)> {
+    for (idx, dev) in track.devices.iter().enumerate().rev() {
+        if dev.bypassed {
+            continue;
+        }
+        let is_cal_name = dev.name.contains("电平校准")
+            || dev.name.contains("增益校准")
+            || dev.name.eq_ignore_ascii_case("level calibration");
+        if is_cal_name {
+            let gain = dev
+                .params
+                .iter()
+                .find(|p| {
+                    matches!(
+                        p.name.to_ascii_lowercase().as_str(),
+                        "output_gain_db" | "strip_output_gain_db"
+                    )
+                })
+                .map_or(0.0, |p| f64::from(p.value));
+            return Some((idx, dev.id, gain));
+        }
+    }
+    None
+}
+
+/// REQ-10 完整分轨参考匹配、真实 solo 渲染对照、幂等写入电平校准与可选母带自动对齐。
+#[allow(clippy::too_many_arguments)]
+pub fn match_reference_directory_v2(
+    project: &YebanProjectV1,
+    project_path: &Path,
+    assets: &BTreeMap<AssetHash, Vec<u8>>,
+    ref_dir: &Path,
+    track_map: Option<&BTreeMap<String, String>>,
+    name_pattern: Option<&str>,
+    track_filter: Option<&[String]>,
+    dry_run: bool,
+    align_master_to_reference: Option<&Path>,
+) -> Result<(Value, Option<YebanProjectV1>), Fault> {
+    if !ref_dir.is_dir() {
+        return Err(Fault::invalid_param_msg(format!(
+            "参考目录不存在或不是目录: {}",
+            ref_dir.display()
+        )));
+    }
+    let mut ref_files: Vec<(String, String, PathBuf)> = Vec::new();
+    let entries = std::fs::read_dir(ref_dir)
+        .map_err(|err| Fault::io_msg(format!("无法读取参考目录 {}: {err}", ref_dir.display())))?;
+    for entry in entries.flatten() {
+        let p = entry.path();
+        if p.is_file()
+            && let Some(ext) = p.extension().and_then(|e| e.to_str())
+            && matches!(
+                ext.to_ascii_lowercase().as_str(),
+                "wav" | "flac" | "aiff" | "ogg"
+            )
+            && let Some(stem) = p.file_stem().and_then(|s| s.to_str())
+            && let Some(fname) = p.file_name().and_then(|s| s.to_str())
+        {
+            ref_files.push((stem.to_ascii_lowercase(), fname.to_ascii_lowercase(), p));
+        }
+    }
+    ref_files.sort_by(|a, b| a.1.cmp(&b.1));
+
+    let mut base_args = serde_json::Map::new();
+    base_args.insert("format".to_owned(), Value::from("wav"));
+    base_args.insert("sampleRate".to_owned(), Value::from(44_100));
+    let base_req = super::render::validate(&base_args)?;
+    let mut used_ref_paths: std::collections::BTreeSet<PathBuf> = std::collections::BTreeSet::new();
+    let mut unmatched_tracks: Vec<Value> = Vec::new();
+    let mut rows: Vec<Value> = Vec::new();
+    let mut updated_project = project.clone();
+    let mut any_written = false;
+
+    for track in project.tracks.values() {
+        if track.id == project.master_bus_track_id {
+            continue;
+        }
+        let tid_str = track.id.to_canonical_string();
+        if let Some(filter) = track_filter {
+            let included = filter
+                .iter()
+                .any(|f| f == &tid_str || f == &track.name || f.eq_ignore_ascii_case(&track.name));
+            if !included {
+                continue;
+            }
+        }
+
+        // 1. 显式映射 referenceTrackMap（轨 ID 或轨名）
+        let mut matched_path: Option<PathBuf> = None;
+        if let Some(map) = track_map {
+            let mapped = map
+                .get(&tid_str)
+                .or_else(|| map.get(&track.name))
+                .or_else(|| {
+                    map.iter()
+                        .find(|(k, _)| k.eq_ignore_ascii_case(&track.name))
+                        .map(|(_, v)| v)
+                });
+            if let Some(val) = mapped {
+                let candidate = Path::new(val);
+                let resolved = if candidate.is_absolute() && candidate.is_file() {
+                    Some(candidate.to_path_buf())
+                } else {
+                    let joined = ref_dir.join(val);
+                    if joined.is_file() {
+                        Some(joined)
+                    } else {
+                        let val_lower = val.to_ascii_lowercase();
+                        ref_files
+                            .iter()
+                            .find(|(stem, fname, _)| *fname == val_lower || *stem == val_lower)
+                            .map(|(_, _, p)| p.clone())
+                    }
+                };
+                if let Some(p) = resolved {
+                    matched_path = Some(p);
+                }
+            }
+        }
+
+        // 2. 命名模板 referenceNamePattern（例如 "p_{key}.wav"）
+        if matched_path.is_none()
+            && let Some(pattern) = name_pattern
+        {
+            let ascii_key = track_ascii_key(&track.name);
+            let candidates = [
+                pattern
+                    .replace("{key}", &track.name.to_ascii_lowercase())
+                    .replace("{name}", &track.name.to_ascii_lowercase())
+                    .replace("{trackId}", &tid_str),
+                pattern
+                    .replace("{key}", &ascii_key)
+                    .replace("{name}", &ascii_key)
+                    .replace("{trackId}", &tid_str),
+            ];
+            for cand in &candidates {
+                let c_lower = cand.to_ascii_lowercase();
+                if let Some((_, _, p)) = ref_files
+                    .iter()
+                    .find(|(stem, fname, _)| *fname == c_lower || *stem == c_lower)
+                {
+                    matched_path = Some(p.clone());
+                    break;
+                }
+            }
+        }
+
+        // 3. 兼容旧版按轨名/后缀/包含匹配
+        if matched_path.is_none() {
+            let tname_lower = track.name.to_ascii_lowercase();
+            matched_path = ref_files
+                .iter()
+                .find(|(stem, _, _)| {
+                    *stem == tname_lower
+                        || stem.ends_with(&format!("_{tname_lower}"))
+                        || tname_lower.contains(stem.as_str())
+                })
+                .map(|(_, _, p)| p.clone());
+        }
+
+        let Some(ref_path) = matched_path else {
+            unmatched_tracks.push(json!({
+                "trackId": tid_str,
+                "trackName": track.name,
+            }));
+            continue;
+        };
+        used_ref_paths.insert(ref_path.clone());
+
+        let ref_analysis = analyze_audio_file(&ref_path, None)?;
+
+        // 真实 solo 渲染该轨以获取当前 active RMS 与 LUFS
+        let mut solo_proj = updated_project.clone();
+        for (id, t) in &mut solo_proj.tracks {
+            if *id == solo_proj.master_bus_track_id {
+                continue;
+            }
+            if *id == track.id {
+                t.solo = true;
+                t.mute = false;
+            } else {
+                t.solo = false;
+            }
+        }
+        let (_, cur_analysis) = render_project_memory(&solo_proj, project_path, assets, &base_req)?;
+
+        let ref_level = ref_analysis.active_rms_db.unwrap_or(ref_analysis.rms_db);
+        let cur_level = cur_analysis.active_rms_db.unwrap_or(cur_analysis.rms_db);
+        let delta_db = if ref_level.is_finite() && cur_level.is_finite() {
+            ref_level - cur_level
+        } else {
+            0.0
+        };
+
+        let existing_cal = find_terminal_calibration_device(track);
+        let existing_gain_db = existing_cal.map_or(0.0, |(_, _, g)| g);
+        let suggested_gain_db = (existing_gain_db + delta_db).clamp(-60.0, 36.0);
+
+        let mut device_id_str: Option<String> =
+            existing_cal.map(|(_, id, _)| id.to_canonical_string());
+        let mut applied_db: Option<f64> = None;
+        let mut device_written = false;
+
+        if !dry_run && let Some(target_track) = updated_project.tracks.get_mut(&track.id) {
+            if let Some((dev_idx, dev_id, _)) = existing_cal {
+                if let Some(dev) = target_track.devices.get_mut(dev_idx) {
+                    if let Some(param) = dev.params.iter_mut().find(|p| {
+                        matches!(
+                            p.name.to_ascii_lowercase().as_str(),
+                            "output_gain_db" | "strip_output_gain_db"
+                        )
+                    }) {
+                        param.value = suggested_gain_db as f32;
+                    } else {
+                        dev.params.push(yeban_model::ParameterValue {
+                            name: "output_gain_db".to_owned(),
+                            value: suggested_gain_db as f32,
+                            unit: Some("dB".to_owned()),
+                        });
+                    }
+                    device_id_str = Some(dev_id.to_canonical_string());
+                    applied_db = Some(round3(suggested_gain_db));
+                    device_written = true;
+                    any_written = true;
+                }
+            } else {
+                let new_id = yeban_model::EntityId::new();
+                target_track.devices.push(yeban_model::DeviceDefinition {
+                    id: new_id,
+                    name: "电平校准".to_owned(),
+                    kind: yeban_model::DeviceKind::InternalEffect,
+                    bypassed: false,
+                    params: vec![yeban_model::ParameterValue {
+                        name: "output_gain_db".to_owned(),
+                        value: suggested_gain_db as f32,
+                        unit: Some("dB".to_owned()),
+                    }],
+                    latency_samples: 0,
+                    plugin: None,
+                    ir_asset: None,
+                });
+                device_id_str = Some(new_id.to_canonical_string());
+                applied_db = Some(round3(suggested_gain_db));
+                device_written = true;
+                any_written = true;
+            }
+        }
+
+        rows.push(json!({
+            "trackId": tid_str,
+            "track": track.name,
+            "referencePath": ref_path.display().to_string(),
+            "refRmsDb": round3(ref_analysis.rms_db),
+            "refActiveRmsDb": ref_analysis.active_rms_db.map(round3),
+            "refLufs": ref_analysis.lufs.map(|v| round3(f64::from(v))),
+            "currentRmsDb": round3(cur_analysis.rms_db),
+            "currentActiveRmsDb": cur_analysis.active_rms_db.map(round3),
+            "currentLufs": cur_analysis.lufs.map(|v| round3(f64::from(v))),
+            "currentVolumeDb": round3(f64::from(track.volume_db)),
+            "deltaDb": round3(delta_db),
+            "existingCalibrationDb": round3(existing_gain_db),
+            "suggestedGainDb": round3(suggested_gain_db),
+            "appliedDb": applied_db,
+            "deviceId": device_id_str,
+            "dryRun": dry_run,
+            "deviceWritten": device_written,
+        }));
+    }
+
+    let unused_reference_files: Vec<String> = ref_files
+        .iter()
+        .filter(|(_, _, p)| !used_ref_paths.contains(p))
+        .map(|(_, _, p)| p.display().to_string())
+        .collect();
+
+    // 可选母带对齐：读取整曲参考 WAV 的 LUFS，调 REQ-08 多轮对齐
+    let mut master_alignment_report: Option<Value> = None;
+    if let Some(master_ref_path) = align_master_to_reference {
+        let master_ref = analyze_audio_file(master_ref_path, None)?;
+        if let Some(target_lufs) = master_ref.lufs {
+            let mut align_req = base_req.clone();
+            align_req.target_lufs_bits = Some(target_lufs.to_bits());
+            align_req.tolerance_lu_bits = Some(0.05_f32.to_bits());
+            align_req.max_passes = Some(6);
+            let (aligned_art, aligned_analysis) =
+                render_project_memory(&updated_project, project_path, assets, &align_req)?;
+            master_alignment_report = Some(json!({
+                "referencePath": master_ref_path.display().to_string(),
+                "referenceLufs": round3(f64::from(target_lufs)),
+                "renderedLufs": aligned_analysis.lufs.map(|v| round3(f64::from(v))),
+                "alignment": aligned_art.master_alignment,
+            }));
+        }
+    }
+
+    let result = json!({
+        "referenceDir": ref_dir.display().to_string(),
+        "dryRun": dry_run,
+        "matchedCount": rows.len(),
+        "referenceFileCount": ref_files.len(),
+        "tracks": rows,
+        "unmatchedTracks": unmatched_tracks,
+        "unusedReferenceFiles": unused_reference_files,
+        "masterAlignment": master_alignment_report,
+    });
+    Ok((
+        result,
+        if any_written {
+            Some(updated_project)
+        } else {
+            None
+        },
+    ))
+}
+
+/// REQ-12：按目标湿/干能量比自动标定卷积混响 `conv_wet_trim_db`（支持 `dryRun` 与写后重渲验证）。
+pub fn calibrate_reverb_wet_dry(
+    project: &YebanProjectV1,
+    project_path: &Path,
+    assets: &BTreeMap<AssetHash, Vec<u8>>,
+    targets: &BTreeMap<String, f64>,
+    dry_run: bool,
+) -> Result<(Value, Option<YebanProjectV1>), Fault> {
+    let mut base_args = serde_json::Map::new();
+    base_args.insert("format".to_owned(), Value::from("wav"));
+    base_args.insert("sampleRate".to_owned(), Value::from(44_100));
+    let base_req = super::render::validate(&base_args)?;
+    let (artifact, _) = render_project_memory(project, project_path, assets, &base_req)?;
+
+    let mut updated_project = project.clone();
+    let mut rows: Vec<Value> = Vec::new();
+    let mut any_written = false;
+
+    for item in &artifact.ir_sources {
+        let dev_id = item["deviceId"].as_str().unwrap_or("");
+        let dev_name = item["deviceName"].as_str().unwrap_or("");
+        let track_id_str = item["trackId"].as_str().unwrap_or("");
+        let track_name = item["trackName"].as_str().unwrap_or("");
+
+        let composite_plus = format!("{track_name}+{dev_name}");
+        let composite_slash = format!("{track_name}/{dev_name}");
+        let target_opt = targets
+            .get(dev_id)
+            .or_else(|| targets.get(&composite_plus))
+            .or_else(|| targets.get(&composite_slash))
+            .or_else(|| targets.get(dev_name))
+            .or_else(|| targets.get(track_name))
+            .copied();
+
+        let Some(target_db) = target_opt else {
+            continue;
+        };
+        if !target_db.is_finite() {
+            return Err(structured_param_fault(
+                format!("`wetDryTargets` 对 `{dev_name}` 的目标值必须有限"),
+                "请传入有限 dB 数值（如 -12.0）",
+            ));
+        }
+
+        let measured_db = item["measuredWetDryRatioDb"].as_f64();
+        let current_trim_db = item["wetTrimDb"].as_f64().unwrap_or(0.0);
+        let delta_trim_db = measured_db.map(|m| target_db - m);
+        let suggested_trim_db = delta_trim_db
+            .map(|d| (current_trim_db + d).clamp(-24.0, 24.0))
+            .unwrap_or(current_trim_db);
+
+        let mut applied = false;
+        let mut written = false;
+
+        if !dry_run
+            && delta_trim_db.is_some()
+            && let Ok(tid) = track_id_str.parse::<yeban_model::EntityId>()
+            && let Ok(did) = dev_id.parse::<yeban_model::EntityId>()
+            && let Some(track) = updated_project.tracks.get_mut(&tid)
+            && let Some(dev) = track.devices.iter_mut().find(|d| d.id == did)
+        {
+            if let Some(param) = dev.params.iter_mut().find(|p| {
+                matches!(
+                    p.name.to_ascii_lowercase().as_str(),
+                    "conv_wet_trim_db" | "wet_trim_db" | "ir_wet_trim_db"
+                )
+            }) {
+                param.value = suggested_trim_db as f32;
+            } else {
+                dev.params.push(yeban_model::ParameterValue {
+                    name: "conv_wet_trim_db".to_owned(),
+                    value: suggested_trim_db as f32,
+                    unit: Some("dB".to_owned()),
+                });
+            }
+            applied = true;
+            written = true;
+            any_written = true;
+        }
+
+        rows.push(json!({
+            "trackId": track_id_str,
+            "trackName": track_name,
+            "deviceId": dev_id,
+            "device": dev_name,
+            "source": item["source"],
+            "currentTrimDb": round3(current_trim_db),
+            "measuredDb": measured_db.map(round3),
+            "targetDb": round3(target_db),
+            "deltaTrimDb": delta_trim_db.map(round3),
+            "suggestedTrimDb": round3(suggested_trim_db),
+            "applied": applied,
+            "written": written,
+        }));
+    }
+
+    // 写入后重渲一次以回显验证后的实测湿干比
+    if any_written {
+        let (verified_art, _) =
+            render_project_memory(&updated_project, project_path, assets, &base_req)?;
+        for row in &mut rows {
+            let did = row["deviceId"].as_str().unwrap_or("");
+            if let Some(verified) = verified_art
+                .ir_sources
+                .iter()
+                .find(|it| it["deviceId"].as_str() == Some(did))
+                && let Some(obj) = row.as_object_mut()
+            {
+                obj.insert(
+                    "verifiedMeasuredDb".to_owned(),
+                    verified["measuredWetDryRatioDb"].clone(),
+                );
+            }
+        }
+    }
+
+    let result = json!({
+        "dryRun": dry_run,
+        "calibratedCount": rows.len(),
+        "devices": rows,
+    });
+    Ok((
+        result,
+        if any_written {
+            Some(updated_project)
+        } else {
+            None
+        },
+    ))
+}

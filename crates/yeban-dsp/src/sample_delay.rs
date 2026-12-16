@@ -373,4 +373,32 @@ mod req13_tests {
         assert_eq!(l, [4.0, 5.0, 1.0, 2.0, 3.0]);
         assert_eq!(r, [40.0, 50.0, 10.0, 20.0, 30.0]);
     }
+
+    #[test]
+    fn req13_integer_impulse_delay_is_exact_to_one_sample() {
+        let mut sd = SampleDelay::new();
+        sd.configure(48_000.0);
+        let mut p = SampleDelayParams::new();
+        p.delay_samples = 17;
+        let mut l = [0.0f32; 64];
+        let mut r = [0.0f32; 64];
+        l[0] = 1.0;
+        r[0] = 1.0;
+        sd.process(p, &mut l, &mut r);
+        let peak_l = l
+            .iter()
+            .enumerate()
+            .max_by(|a, b| a.1.abs().total_cmp(&b.1.abs()))
+            .map(|(i, _)| i)
+            .unwrap();
+        let peak_r = r
+            .iter()
+            .enumerate()
+            .max_by(|a, b| a.1.abs().total_cmp(&b.1.abs()))
+            .map(|(i, _)| i)
+            .unwrap();
+        assert_eq!(peak_l, 17);
+        assert_eq!(peak_r, 17);
+        assert!((l[17] - 1.0).abs() < 1e-6);
+    }
 }

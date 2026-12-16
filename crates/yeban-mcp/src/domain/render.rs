@@ -2543,8 +2543,10 @@ pub struct RenderArtifact {
     pub sfz_default_veltrack_configured: bool,
     /// REQ-04: 应用了默认 `amp_veltrack` 的 SFZ region 总数。
     pub sfz_default_veltrack_applied_regions: usize,
-    /// REQ-02 / REQ-12: 卷积混响 IR 来源与退化记录。
+    /// REQ-02 / REQ-12: 卷积混响 IR 来源、参数湿干比与实测湿干能量比。
     pub ir_sources: Vec<Value>,
+    /// REQ-13: 采样延迟设备模式回显（integer / fractional / cyclic）。
+    pub sample_delay_devices: Vec<Value>,
     /// REQ-08：多轮母带响度/真峰值自动对齐回执（仅显式请求多轮对齐时出现）。
     pub master_alignment: Option<Value>,
     /// REQ-11：母带前级余量标定回执（固定 trim 或自动标定时出现）。
@@ -2832,6 +2834,12 @@ impl RenderArtifact {
             map.insert(
                 "irSources".to_owned(),
                 Value::Array(self.ir_sources.clone()),
+            );
+        }
+        if !self.sample_delay_devices.is_empty() {
+            map.insert(
+                "sampleDelayDevices".to_owned(),
+                Value::Array(self.sample_delay_devices.clone()),
             );
         }
         if let Some(alignment) = &self.master_alignment {
@@ -3779,50 +3787,105 @@ fn build_single_pass(
         Some(threads) => options.with_threads(threads),
         None => options,
     };
-    // REQ-02 / REQ-12: 卷积混响 IR 解析（CAS 哈希 -> 内嵌 embedded_samples -> 外置磁盘文件 -> 退化合成并告警）
+    // REQ-02 / REQ-12 / REQ-13: 卷积混响（含外置 IR 与参数化合成 IR）+ 采样延迟模式回显
     let project_dir = project_path.parent();
     let mut ir_sources: Vec<Value> = Vec::new();
+    let mut ir_slot_index: BTreeMap<(EntityId, usize), usize> = BTreeMap::new();
     let mut ir_fallback_warnings: Vec<Value> = Vec::new();
+    let mut sample_delay_devices: Vec<Value> = Vec::new();
     for track in project.tracks.values() {
+        let mut conv_slot_on_track = 0usize;
         for device in &track.devices {
             if device.bypassed {
                 continue;
             }
-            let Some(spec) = device
+            // REQ-13: SampleDelay 模式回显
+            let mut has_sd_param = false;
+            let mut sd_samples: f32 = 0.0;
+            let mut sd_frac: f32 = 0.0;
+            let mut sd_cyclic = false;
+            for p in &device.params {
+                match p.name.to_ascii_lowercase().as_str() {
+                    "sample_delay_samples" | "delay_samples" => {
+                        has_sd_param = true;
+                        sd_samples = p.value;
+                    }
+                    "sample_delay_frac" | "delay_frac" => {
+                        has_sd_param = true;
+                        sd_frac = p.value;
+                    }
+                    "sample_delay_cyclic" | "delay_cyclic" => {
+                        has_sd_param = true;
+                        sd_cyclic = p.value >= 0.5;
+                    }
+                    _ => {}
+                }
+            }
+            if has_sd_param {
+                let mode = if sd_cyclic {
+                    "cyclic"
+                } else if sd_frac.abs() > 1.0e-5 {
+                    "fractional"
+                } else {
+                    "integer"
+                };
+                sample_delay_devices.push(serde_json::json!({
+                    "trackId": track.id.to_canonical_string(),
+                    "trackName": track.name,
+                    "deviceId": device.id.to_canonical_string(),
+                    "deviceName": device.name,
+                    "mode": mode,
+                    "delaySamples": sd_samples.round() as i32,
+                    "delayFrac": (f64::from(sd_frac) * 10_000.0).round() / 10_000.0,
+                    "cyclic": sd_cyclic,
+                }));
+            }
+
+            // REQ-02 / REQ-12: 覆盖全部卷积混响器件（外置 IR + 参数化合成 IR）
+            let ir_spec = device
                 .ir_asset
                 .as_deref()
                 .map(str::trim)
-                .filter(|s| !s.is_empty())
-            else {
+                .filter(|s| !s.is_empty());
+            let is_conv = yeban_render::inserts::is_convolution_reverb_device(device);
+            if ir_spec.is_none() && !is_conv {
                 continue;
-            };
-            let source = if let Ok(h) = AssetHash::parse(spec) {
-                if assets.asset(&h).is_some() {
-                    "cas"
-                } else {
-                    "synthesized"
+            }
+            let source = match ir_spec {
+                None => "parameterized",
+                Some(spec) => {
+                    if let Ok(h) = AssetHash::parse(spec) {
+                        if assets.asset(&h).is_some() {
+                            "cas"
+                        } else {
+                            "synthesized"
+                        }
+                    } else if let Some(hash_text) = project.embedded_samples.get(spec)
+                        && let Ok(h) = AssetHash::parse(hash_text)
+                        && assets.asset(&h).is_some()
+                    {
+                        "embedded"
+                    } else if yeban_render::inserts::resolve_external_ir_bytes(spec, project_dir)
+                        .is_some()
+                    {
+                        "external"
+                    } else if super::embed_samples::looks_like_external_ir_path(spec) {
+                        "synthesized"
+                    } else {
+                        "builtin"
+                    }
                 }
-            } else if let Some(hash_text) = project.embedded_samples.get(spec)
-                && let Ok(h) = AssetHash::parse(hash_text)
-                && assets.asset(&h).is_some()
-            {
-                "embedded"
-            } else if yeban_render::inserts::resolve_external_ir_bytes(spec, project_dir).is_some()
-            {
-                "external"
-            } else if super::embed_samples::looks_like_external_ir_path(spec) {
-                "synthesized"
-            } else {
-                "builtin"
             };
-            let mut conv_wet = 0.3_f32;
+            let mut conv_wet = 0.25_f32;
             let mut conv_dry = 1.0_f32;
             let mut conv_wet_trim_db = 0.0_f32;
             for p in &device.params {
                 match p.name.to_ascii_lowercase().as_str() {
-                    "conv_wet" | "ir_wet" => conv_wet = p.value,
+                    "conv_wet" | "conv_wet_mix" | "ir_wet" => conv_wet = p.value,
                     "conv_dry" | "ir_dry" => conv_dry = p.value,
-                    "conv_wet_trim_db" | "ir_wet_trim_db" => conv_wet_trim_db = p.value,
+                    "conv_wet_trim_db" | "wet_trim_db" | "ir_wet_trim_db" => {
+                        conv_wet_trim_db = p.value
+                    }
                     _ => {}
                 }
             }
@@ -3832,19 +3895,28 @@ fn build_single_pass(
             } else {
                 None
             };
+            let entry_idx = ir_sources.len();
             ir_sources.push(serde_json::json!({
                 "trackId": track.id.to_canonical_string(),
                 "trackName": track.name,
                 "deviceId": device.id.to_canonical_string(),
                 "deviceName": device.name,
-                "irAsset": spec,
+                "irAsset": ir_spec.map(Value::from).unwrap_or(Value::Null),
                 "source": source,
                 "wet": conv_wet,
                 "dry": conv_dry,
                 "wetTrimDb": conv_wet_trim_db,
+                "parameterWetDryRatioDb": wet_dry_ratio_db,
                 "wetDryRatioDb": wet_dry_ratio_db,
+                "measuredWetDryRatioDb": Value::Null,
             }));
-            if source == "synthesized" {
+            if is_conv {
+                ir_slot_index.insert((track.id, conv_slot_on_track), entry_idx);
+                conv_slot_on_track += 1;
+            }
+            if source == "synthesized"
+                && let Some(spec) = ir_spec
+            {
                 ir_fallback_warnings.push(serde_json::json!({
                     "code": "irFallbackSynthesized",
                     "trackId": track.id.to_canonical_string(),
@@ -4012,6 +4084,27 @@ fn build_single_pass(
         }
     }
     output.digest = RenderOutput::digest_of(&output.samples);
+    for reading in plan.convolution_energy_readings() {
+        if let Some(&idx) = ir_slot_index.get(&(reading.node, reading.slot_index))
+            && let Some(obj) = ir_sources.get_mut(idx).and_then(Value::as_object_mut)
+        {
+            let measured = reading
+                .measured_wet_dry_ratio_db
+                .map(|db| (db * 1000.0).round() / 1000.0);
+            obj.insert(
+                "measuredWetDryRatioDb".to_owned(),
+                measured.map(Value::from).unwrap_or(Value::Null),
+            );
+            obj.insert(
+                "dryEnergySum".to_owned(),
+                Value::from(reading.dry_energy_sum),
+            );
+            obj.insert(
+                "wetEnergySum".to_owned(),
+                Value::from(reading.wet_energy_sum),
+            );
+        }
+    }
     for report in &mut reports {
         if let Some(bits) = peak_taps.get(&report.node) {
             report.peak = f32::from_bits(bits.load(Ordering::Relaxed));
@@ -4312,6 +4405,7 @@ fn build_single_pass(
             .map(|summary| summary.veltrack_default_applied_regions)
             .sum(),
         ir_sources,
+        sample_delay_devices,
         master_alignment: None,
         headroom_calibration: None,
         correction_devices: None,

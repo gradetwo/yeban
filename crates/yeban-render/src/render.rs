@@ -292,6 +292,22 @@ pub struct BusInput {
 }
 
 /// 一个节点的插入链**动态级读数**（任务单 `#303`；只读）。
+/// 单个卷积混响实例在渲染期间累计的干/湿实测能量读数（REQ-12）。
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ConvolutionEnergyReading {
+    /// 所属轨道 ID。
+    pub node: EntityId,
+    /// 本轨内第几个卷积混响实例（0 起，与轨上非旁通卷积混响设备顺序一致）。
+    pub slot_index: usize,
+    /// 累计干路输出能量平方和。
+    pub dry_energy_sum: f64,
+    /// 累计湿路输出能量平方和。
+    pub wet_energy_sum: f64,
+    /// 实测湿/干能量比（dB）；干或湿几乎为零时为 `None`。
+    pub measured_wet_dry_ratio_db: Option<f64>,
+}
+
+/// 通道条动态级读数。
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct InsertMeterReading {
     /// 节点身份。
@@ -1534,6 +1550,32 @@ impl RenderPlan {
     }
 
     /// 每个**有通道条运行态**的节点的动态级读数（任务单 `#303`；只读，⛔ 不改音频）。
+    /// 全部节点卷积混响实例的干/湿实测能量读数（REQ-12；只读，不改音频）。
+    #[must_use]
+    pub fn convolution_energy_readings(&self) -> Vec<ConvolutionEnergyReading> {
+        let mut out = Vec::new();
+        for state in &self.states {
+            if let Some(inserts) = state.inserts.as_ref() {
+                for (slot_index, (dry_energy_sum, wet_energy_sum, measured_wet_dry_ratio_db)) in
+                    inserts
+                        .convolution_energy_readings()
+                        .into_iter()
+                        .enumerate()
+                {
+                    out.push(ConvolutionEnergyReading {
+                        node: state.node,
+                        slot_index,
+                        dry_energy_sum,
+                        wet_energy_sum,
+                        measured_wet_dry_ratio_db,
+                    });
+                }
+            }
+        }
+        out
+    }
+
+    /// 每个有通道条运行态的节点的动态级读数。
     #[must_use]
     pub fn insert_meter_readings(&self) -> Vec<InsertMeterReading> {
         self.states

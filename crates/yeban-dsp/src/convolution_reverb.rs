@@ -90,6 +90,10 @@ pub struct ConvolutionReverb {
     ir_gain: f32,
     /// 卷积的湿输入 scratch（交错立体声，`2 · CONV_BLOCK_FRAMES` 个 `f32`）。
     wet_scratch: [f32; 2 * CONV_BLOCK_FRAMES],
+    /// 干路输出累计能量平方和（REQ-12 实测湿/干能量比，零分配）。
+    dry_energy_sum: f64,
+    /// 湿路输出累计能量平方和（REQ-12 实测湿/干能量比，零分配）。
+    wet_energy_sum: f64,
 }
 
 impl ConvolutionReverb {
@@ -112,6 +116,8 @@ impl ConvolutionReverb {
             },
             ir_gain: 1.0,
             wet_scratch: [0.0; 2 * CONV_BLOCK_FRAMES],
+            dry_energy_sum: 0.0,
+            wet_energy_sum: 0.0,
         }
     }
 
@@ -219,6 +225,30 @@ impl ConvolutionReverb {
             line.fill(0.0);
         }
         self.pre_index = 0;
+        self.dry_energy_sum = 0.0;
+        self.wet_energy_sum = 0.0;
+    }
+
+    /// 累计干路输出能量平方和（REQ-12）。
+    #[must_use]
+    pub const fn dry_energy_sum(&self) -> f64 {
+        self.dry_energy_sum
+    }
+
+    /// 累计湿路输出能量平方和（REQ-12）。
+    #[must_use]
+    pub const fn wet_energy_sum(&self) -> f64 {
+        self.wet_energy_sum
+    }
+
+    /// 实测湿/干能量比（dB，REQ-12）；干或湿能量几乎为零时返回 `None`。
+    #[must_use]
+    pub fn measured_wet_dry_ratio_db(&self) -> Option<f64> {
+        if self.dry_energy_sum > 1.0e-18 && self.wet_energy_sum > 1.0e-18 {
+            Some(10.0 * libm::log10(self.wet_energy_sum / self.dry_energy_sum))
+        } else {
+            None
+        }
     }
 
     /// 原地处理一个**交错立体声**块（`[L, R, L, R, …]`），返回处理的**帧**数。
@@ -303,7 +333,13 @@ impl ConvolutionReverb {
             .iter_mut()
             .zip(self.wet_scratch[..samples].iter())
         {
-            *dst = *dst * dry + w * gain * wet;
+            let dry_out = *dst * dry;
+            let wet_out = w * gain * wet;
+            let d64 = f64::from(dry_out);
+            let w64 = f64::from(wet_out);
+            self.dry_energy_sum += d64 * d64;
+            self.wet_energy_sum += w64 * w64;
+            *dst = dry_out + wet_out;
         }
     }
 
