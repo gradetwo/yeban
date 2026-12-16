@@ -182,6 +182,10 @@ impl ProbeGap {
     }
 }
 
+fn sibling_probe_path(exe: &Path, exe_suffix: &str) -> PathBuf {
+    exe.with_file_name(format!("{PROBE_BIN_NAME}{exe_suffix}"))
+}
+
 /// 定位逻辑的可注入版本（判据不碰全局环境变量）。
 fn resolve_probe(env: Option<&str>, exe: Option<&Path>) -> Result<PathBuf, ProbeGap> {
     if let Some(raw) = env {
@@ -192,7 +196,7 @@ fn resolve_probe(env: Option<&str>, exe: Option<&Path>) -> Result<PathBuf, Probe
         return Err(ProbeGap::EnvNotFile(path));
     }
     let exe = exe.ok_or(ProbeGap::CurrentExeUnknown)?;
-    let sibling = exe.with_file_name(PROBE_BIN_NAME);
+    let sibling = sibling_probe_path(exe, std::env::consts::EXE_SUFFIX);
     if sibling.is_file() {
         return Ok(sibling);
     }
@@ -372,14 +376,48 @@ mod tests {
     }
 
     #[test]
+    fn sibling_probe_path_appends_exe_suffix() {
+        let exe = Path::new("/opt/yeban/bin/yeban");
+        assert_eq!(
+            sibling_probe_path(exe, ".exe"),
+            PathBuf::from("/opt/yeban/bin/yeban-plugin-probe.exe")
+        );
+        assert_eq!(
+            sibling_probe_path(exe, ""),
+            PathBuf::from("/opt/yeban/bin/yeban-plugin-probe")
+        );
+    }
+
+    #[test]
     fn missing_sibling_probe_names_the_expected_path() {
         let gap = resolve_probe(None, Some(Path::new("/opt/yeban/bin/yeban")))
             .expect_err("no probe beside the exe");
-        assert_eq!(
-            gap,
-            ProbeGap::SiblingMissing(PathBuf::from("/opt/yeban/bin/yeban-plugin-probe"))
-        );
+        let expected = PathBuf::from(format!(
+            "/opt/yeban/bin/{PROBE_BIN_NAME}{}",
+            std::env::consts::EXE_SUFFIX
+        ));
+        assert_eq!(gap, ProbeGap::SiblingMissing(expected));
         assert!(gap.log_line().contains("reason=sibling-missing"));
+        assert!(
+            gap.log_line()
+                .contains(&format!("{PROBE_BIN_NAME}{}", std::env::consts::EXE_SUFFIX))
+        );
+    }
+
+    #[test]
+    fn sibling_probe_with_platform_suffix_is_found() {
+        let dir = std::env::temp_dir().join(format!("yeban-probe-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("create temp probe dir");
+        let exe = dir.join(format!("yeban{}", std::env::consts::EXE_SUFFIX));
+        let probe = dir.join(format!("{PROBE_BIN_NAME}{}", std::env::consts::EXE_SUFFIX));
+        let gap = resolve_probe(None, Some(&exe)).expect_err("probe not written yet");
+        assert_eq!(gap, ProbeGap::SiblingMissing(probe.clone()));
+        assert!(gap.log_line().contains(&probe.display().to_string()));
+        std::fs::write(&probe, b"probe").expect("write sibling probe");
+        let found = resolve_probe(None, Some(&exe)).expect("sibling probe should be found");
+        assert_eq!(found, probe);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
