@@ -163,4 +163,5 @@
   \item[BEXT (bext)] The Broadcast Extension chunk of broadcast WAV; only MCP Pcm24 master export writes it --- GUI WAV/BW64 and MCP Float32 do not, and its loudness fields hold the UNKNOWN sentinel.
   \item[ID3] The metadata tag format for MP3; Yeban MP3 export writes no ID3 (the gapless Info header frame is encoding parameters only, not ID3).
   \item[parametric EQ] The six-band shaping EQ: low shelf, four mid peaks and high shelf, each band ±18 dB, peak bands with adjustable center frequency and \(Q\), and per-band field routing (0 Stereo / 1 Mid / 2 Side). 参数均衡.
+  \item[RF64] The 64-bit RIFF container that ordinary WAV upgrades to when it would exceed 4 GiB, paired with BW64 (BS.2088); the GUI and CLI have no RF64 button or container choice and reject a \texttt{.rf64} suffix loudly, while only the MCP \texttt{yeban\_render\_master} can force it with \texttt{format: rf64}.
 \end{description}

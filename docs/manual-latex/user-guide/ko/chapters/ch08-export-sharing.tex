@@ -38,6 +38,8 @@
 
 출력 파일 확장자는 무손실 압축 및 손실 코덱도 선택합니다. WAV 외에 \texttt{.flac}(16비트 및 24비트 무손실 PCM), \texttt{.mp3}(MPEG-1/2 Layer III, CBR 192 kbps), \texttt{.ogg}(Ogg Vorbis, quality 4.0)를 지원합니다. 대화상자에는 다섯 개의 명시적인 형식 버튼(WAV / BW64 / FLAC / MP3 / OGG)이 있으며, 좁은 창에서는 전송 바의 오버플로 팝업에서도 오디오 및 스템 내보내기\index{스템 내보내기 (stems export)} 동작을 바로 열 수 있습니다. 내보내기 대화상자에서는 형식과 ADM 데이터 디렉터리가 일치해야 합니다. WAV는 ADM 디렉터리를 비워야 하고 BW64는 채워야 하며, 불일치는 한 바이트도 쓰기 전에 명확히 거부됩니다. CLI에는 ADM 진입점이 없고 \texttt{.bw64}는 ADM 블록 없는 BS.2088을 씁니다. MCP의 \texttt{adm}는 생략할 수 있으며, 생략하면 \texttt{bw64}도 ADM 블록 없이 쓰이고 영수증의 \texttt{admNote}가 이를 밝힙니다. 확장자만 바꿔서는 BW64를 고를 수 없습니다. 찾아보기는 기본적으로 \texttt{.wav}를 생성하므로 \texttt{.flac} / \texttt{.mp3} / \texttt{.ogg}는 경로 입력란에 직접 입력하고 해당 형식 버튼도 눌러야 합니다. 접미사는 형식 버튼과 일치해야 하며, 불일치는 한 바이트도 쓰기 전에 명확히 거부됩니다. 프로그램이 대신 이름을 바꾸거나 다른 접미사에 다른 컨테이너의 바이트를 쓰지 않습니다. TPDF\index{디더링 / TPDF} 디더\index{TPDF 디더 (dithering)}는 WAV/BW64/FLAC의 16/24비트 정수 PCM(FLAC은 16비트에서 1차 노이즈 셰이핑을 더하고 24비트는 평탄한 TPDF)에 적용됩니다. 88.2/96/192 kHz는 WAV, BW64, FLAC, OGG로 정상 내보내기되며 44.1/48 kHz는 모든 형식에서 동작합니다. 샘플 레이트 선택기는 형식으로 거르지 않으며, 지원하지 않는 조합은 내보낼 때 \texttt{SampleRateMismatch}로 거부되고 파일을 쓰지 않습니다. MP3는 MPEG의 9가지 샘플링 레이트만 허용하며 리샘플링하지 않습니다. MCP \texttt{yeban\_render\_master}는 \texttt{wav}, \texttt{rf64}, \texttt{bw64}, \texttt{mp3}, \texttt{ogg}, \texttt{flac} 여섯 형식을 지원합니다. 대화상자의 채널 선택(\texttt{1} 모노 / \texttt{2} 스테레오)은 모든 내보내기 컨테이너(WAV / BW64 / FLAC / MP3 / OGG)에 적용되며 OGG 전용이 아닙니다.
 
+\paragraph{TUI 내보내기 형식의 부정 경계} 터미널 UI에는 \texttt{:export wav <path>}(WAV 전용)만 있으며 컨테이너·비트 심도·샘플레이트 선택이 없습니다. 다섯 컨테이너 내보내기 표면은 GUI, CLI, MCP에만 있습니다.
+
 비트 깊이와 디더는 WAV와 마찬가지로 BW64에도 적용됩니다. FLAC은 16/24비트만 지원하며, \texttt{32f}와의 조합은 분명히 거부되고 파일을 쓰지 않습니다.
 
 두 손실 파라미터는 고정이며 조정할 수 없습니다. MP3 비트레이트 192 kbps와 OGG quality 4.0이 제품 기본값이고, GUI·CLI·MCP 어디에도 대응 스위치가 없습니다.

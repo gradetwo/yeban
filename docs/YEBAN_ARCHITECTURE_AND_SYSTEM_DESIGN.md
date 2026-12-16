@@ -610,9 +610,10 @@ pub struct MidiNote {
   - 位深面：WAV / BW64 接受 16 / 24-bit 整数与 32-bit float；FLAC 只写 16 / 24-bit，
     `32f` 配 FLAC 响亮拒绝、绝不静默降位深；MP3 / OGG 是有损编码、无位深语义，
     回执位深报编码器输入精度 32。MCP 母带恒 Pcm24（`flac` 即 24 位），分轨恒 32f。
-  - 抖动面：WAV / BW64 / FLAC 的整数位深量化共用同一套 TPDF 抖动加一阶感知噪声整形
-    （FLAC 用确定性种子、纯静音直通保留 CONSTANT 子帧）；32f 原样透传不抖动；
-    有损编码不量化、不抖动。
+  - 抖动面：WAV / BW64 的 16 / 24-bit 整数量化走平直 TPDF 抖动，FLAC 24-bit 同样平直 TPDF，
+    FLAC 16-bit 另加一阶感知噪声整形（FLAC 用确定性种子、纯静音直通保留 CONSTANT 子帧）；
+    仅 FLAC 16 位与母带 16 位量化路径有整形，GUI/CLI 的 WAV/BW64 两档均平直；
+    32f 原样透传不抖动；有损编码不量化、不抖动。
   - 有损固定参数不可调：MP3 为 MPEG-1/2 Layer III CBR 192 kbps，只接受 MPEG 的九种
     采样率（8/11.025/12/16/22.05/24/32/44.1/48 kHz）、不重采样；OGG 为 Vorbis
     quality 4.0。两者均无 VBR 选项，MP3 不带 ID3 标签、OGG 评论为空、FLAC 不带

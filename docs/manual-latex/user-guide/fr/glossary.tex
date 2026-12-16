@@ -170,4 +170,5 @@
   \item[métadonnées (metadata)] Champs descriptifs du projet (auteur, description, étiquettes, licence, attribution, horodatages de création/modification) ; auteur/description/étiquettes s'éditent dans la boîte d'informations du projet et les exportations ne les intègrent pas dans l'audio par défaut --- voir les tableaux de métadonnées du chapitre d'exportation.
   \item[BEXT (bext)] Le chunk Broadcast Extension du WAV de diffusion ; seule l'exportation master MCP Pcm24 l'écrit --- WAV/BW64 de l'interface et MCP Float32 non, et ses champs de sonie portent la sentinelle UNKNOWN.
   \item[ID3] Le format d'étiquettes de métadonnées du MP3 ; l'exportation MP3 de Yeban n'écrit pas d'ID3 (la trame Info gapless n'est que des paramètres d'encodage, pas de l'ID3).
+  \item[RF64] Le conteneur RIFF 64 bits vers lequel un WAV ordinaire est automatiquement promu au-delà de 4 GiB, en paire avec BW64 (BS.2088) ; l'interface graphique et la CLI n'ont ni bouton ni choix de conteneur RF64 et rejettent bruyamment le suffixe \texttt{.rf64}, seul le MCP \texttt{yeban\_render\_master} peut le forcer via \texttt{format: rf64}.
 \end{description}

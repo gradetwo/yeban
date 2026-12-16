@@ -37,6 +37,8 @@
 
 输出文件的后缀还可选择无损压缩与有损编码：除 WAV 外支持 \texttt{.flac}（16 位与 24 位无损 PCM）、\texttt{.mp3}（MPEG-1/2 Layer III，CBR 192 kbps）和 \texttt{.ogg}（Ogg Vorbis，quality 4.0）。对话框另有五个显式格式按钮（WAV / BW64 / FLAC / MP3 / OGG）；窄窗口下也可从走带栏溢出菜单直接呼出导出音频与导出分轨\index{分轨导出 (stems export)}。导出对话框里格式必须与 ADM 数据目录一致：WAV 要求目录留空，BW64 要求填写，不一致会在写入任何字节前响亮拒绝。命令行没有 ADM 入口，\texttt{.bw64} 写出不带 ADM 块的 BS.2088；MCP 的 \texttt{adm} 可省略，省略时 \texttt{bw64} 同样不带 ADM 块写出，回执的 \texttt{admNote} 明说未写。只改后缀不会切换到 BW64；浏览仍默认生成 \texttt{.wav}，\texttt{.flac} / \texttt{.mp3} / \texttt{.ogg} 可在路径栏手工改后缀，但必须同时点对应格式按钮：后缀须与格式按钮一致，不一致在写入任何字节前响亮拒绝，程序不替你改名，也不把一种容器字节写进另一种后缀。TPDF 抖动\index{TPDF 抖动 (dithering)}适用于 WAV/BW64/FLAC 的 16/24 位整型 PCM（FLAC 16 位另加一阶噪声整形，24 位为平直 TPDF）；88.2/96/192 kHz 能成功导出到 WAV、BW64、FLAC 与 OGG；44.1/48 kHz 全部格式可；采样率选择器不按格式过滤，不支持组合导出时以 \texttt{SampleRateMismatch} 拒绝、不写文件；MP3 只接受 MPEG 的九种采样率，且不做重采样。MCP 的 \texttt{yeban\_render\_master} 接受 \texttt{wav}、\texttt{rf64}、\texttt{bw64}、\texttt{mp3}、\texttt{ogg}、\texttt{flac} 六种格式。 界面里的声道选择（\texttt{1} 单声道 / \texttt{2} 立体声）适用于全部导出容器（WAV / BW64 / FLAC / MP3 / OGG），不是 OGG 专属。
 
+\paragraph{TUI 导出格式负边界} 终端界面只有 \texttt{:export wav <path>}（仅写 WAV），没有容器、位深或采样率选择；五容器导出格式面只在 GUI、CLI 与 MCP 提供。
+
 这两个有损参数固定不可调：MP3 码率 192 kbps 与 OGG quality 4.0 是产品缺省，GUI、CLI 与 MCP 都没有对应开关。
 
 母带渲染另有异步对偶入口：\texttt{yeban\_render\_master\_start} 提交后台渲染并返回 \texttt{renderId}，\texttt{yeban\_render\_master\_status} 按 \texttt{renderId} 轮询进度与结果；行为细节以 \path{docs/mcp/tools/yeban_render_master_start.md} 与 \path{docs/mcp/tools/yeban_render_master_status.md} 为准。

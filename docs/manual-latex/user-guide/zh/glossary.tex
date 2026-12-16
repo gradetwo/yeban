@@ -162,4 +162,5 @@
   \item[BEXT（bext）] 广播 WAV 的 Broadcast Extension 块；只有 MCP Pcm24 母带导出写，图形界面 WAV/BW64 与 MCP Float32 不写，响度字段为 UNKNOWN 哨兵。
   \item[ID3] MP3 的元数据标签格式；夜半导出 MP3 不写 ID3（文件头的 gapless Info 头帧只是编码参数，不是 ID3）。
   \item[参量均衡器（parametric EQ）] 六段塑形 EQ：低架、四个中频峰、高架，每段增益 ±18 dB，峰段可调中心频率与 \(Q\)，每段另有声场路由（0 Stereo/1 Mid/2 Side）。
+  \item[RF64] 普通 WAV 超过 4 GiB 时自动升级的 64 位 RIFF 容器，与 BW64（BS.2088）成对；图形界面与命令行没有 RF64 按钮或容器选择，写 \texttt{.rf64} 后缀会被响亮拒绝，只有 MCP 的 \texttt{yeban\_render\_master} 可用 \texttt{format: rf64} 强制写出。
 \end{description}
