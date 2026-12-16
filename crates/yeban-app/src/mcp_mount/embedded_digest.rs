@@ -864,9 +864,22 @@ fn misaligned_frames_make_the_digests_differ() {
         mismatched.cli_digest, aligned_half.cli_digest,
         "CLI 48000 帧那一侧与对齐档逐字相同（反证只改了 MCP 侧）"
     );
-    assert_eq!(
-        mismatched.diff.over_one_lsb, 0,
-        "帧数不对齐时**公共前缀**必须仍逐位相同（差只来自长度，⛔ 不是音源变化）"
+    // REQ-03：被截短一侧带尾帧淡出（最后 5 ms = 240 帧），公共前缀的差
+    // 只许落在该淡出窗内（差只来自长度与淡出，⛔ 不是音源变化）。
+    let fade_samples = 240usize * 2;
+    assert!(
+        mismatched.diff.over_one_lsb <= fade_samples,
+        "公共前缀差 {} 必须不超出尾帧淡出窗 {} 样本",
+        mismatched.diff.over_one_lsb,
+        fade_samples
+    );
+    assert!(
+        mismatched
+            .diff
+            .first_over_one_lsb
+            .is_none_or(|first| first >= (FRAMES / 2) as usize * 2 - fade_samples),
+        "首个差样本 {:?} 必须落在尾帧淡出窗内",
+        mismatched.diff.first_over_one_lsb
     );
     assert_eq!(
         mismatched.diff.compared,
