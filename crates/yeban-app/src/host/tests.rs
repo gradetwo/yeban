@@ -1445,8 +1445,8 @@ mod overlay_panel_exclusion_tests {
         let app = include_str!("../../ui/app.slint");
         for close in [
             "if (root.export-wav-open) { export-wav-dialog.request-close(); return accept; }",
-            "if (root.audio-settings-open) { root.audio-settings-open = false; return accept; }",
-            "if (root.plugin-panel-open) { root.plugin-panel-open = false; return accept; }",
+            "if (root.audio-settings-open) { root.close-audio-settings(); return accept; }",
+            "if (root.plugin-panel-open) { root.plugin-close(); return accept; }",
         ] {
             assert!(app.contains(close), "Esc chain must close via {close}");
         }

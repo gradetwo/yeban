@@ -743,6 +743,8 @@ fn run_gui(
         // 三者都不动且没在播 ⇒ 整条重活腿跳过，不写任何 Slint 属性 ⇒ 不触发重绘。
         let last_idle_key: Rc<std::cell::Cell<Option<(EditMark, u64, i32)>>> =
             Rc::new(std::cell::Cell::new(None));
+        let mut last_bpm_cache: Option<(EditMark, u64, u64, f64)> = None;
+        let mut last_automation_sync_key: Option<(EditMark, i32)> = None;
         #[cfg(feature = "in-process-mcp")]
         let scene_launch_tick = scene_launch_handle.clone();
         #[cfg(feature = "in-process-mcp")]
@@ -810,12 +812,26 @@ fn run_gui(
                     last_heavy_at.set(std::time::Instant::now());
                 }
                 host::pump_waveform_analysis_budgeted(&ui_tick, &port, tick_started);
+                let display = port.display();
+                let mark = EditMark::from_display(&display);
                 let playhead_tick =
                     u64::try_from(ui_tick.get_playhead_ticks()).unwrap_or(0);
                 let ui_bpm = f64::from(ui_tick.get_bpm_val());
-                let live_bpm = port
-                    .with_project(|project| clock_bpm(Some(project), playhead_tick, ui_bpm))
-                    .unwrap_or_else(|| clock_bpm(None, playhead_tick, ui_bpm));
+                let ui_bpm_bits = ui_bpm.to_bits();
+                let live_bpm = match last_bpm_cache {
+                    Some((m, tick, bits, cached))
+                        if m == mark && tick == playhead_tick && bits == ui_bpm_bits =>
+                    {
+                        cached
+                    }
+                    _ => {
+                        let computed = port
+                            .with_project(|project| clock_bpm(Some(project), playhead_tick, ui_bpm))
+                            .unwrap_or_else(|| clock_bpm(None, playhead_tick, ui_bpm));
+                        last_bpm_cache = Some((mark, playhead_tick, ui_bpm_bits, computed));
+                        computed
+                    }
+                };
                 midi_out_tick
                     .borrow_mut()
                     .tick_clock(&ui_tick, ui_tick.get_playing(), live_bpm);
@@ -825,14 +841,16 @@ fn run_gui(
                     let msg = format!("外部音频资产已更新（{} 项变更）", prompt.changes.len());
                     ui_tick.set_module_status(msg.into());
                 }
-                let display = port.display();
-                let mark = EditMark::from_display(&display);
                 host::apply_branch_name(&ui_tick, &display);
                 // T-FIX-2019831：编辑菜单复制/剪切的自动化回落可用态随选中轨
                 // 与工程变化同步（值变才写，空闲闸之前跑不被饿死）。
-                port.with_project(|project| {
-                    host::sync_selected_track_has_automation(&ui_tick, project)
-                });
+                let auto_sync_key = (mark, ui_tick.get_selected_track_index());
+                if last_automation_sync_key != Some(auto_sync_key) {
+                    last_automation_sync_key = Some(auto_sync_key);
+                    port.with_project(|project| {
+                        host::sync_selected_track_has_automation(&ui_tick, project)
+                    });
+                }
                 let mut production = production_tick.borrow_mut();
                 production.watch_device(&ui_tick, std::time::Instant::now());
                 // 队列排空/发布腿在空闲闸之前跑（裁决 3255 条件）：MCP 场景启动队列、
