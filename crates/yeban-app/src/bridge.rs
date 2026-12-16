@@ -3461,7 +3461,7 @@ pub fn track_duplicate_ops(
 /// 界面能**一键装上**的内置效果器（`DeviceKind::InternalEffect`）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BuiltinEffect {
-    /// 四段塑形 EQ（契约分组 `eq`）—— 含 `eq_low_gain` ⇒ 装上之后 `#157` 的滑块立刻可用。
+    /// 六段塑形 EQ（契约分组 `eq`，含后两段与每段 `eq_*_ms` 声场路由）—— 含 `eq_low_gain` ⇒ 装上之后 `#157` 的滑块立刻可用。
     Eq,
     /// 插入式 Freeverb（契约分组 `reverb`）—— 参数是 `reverb_*`。
     Reverb,
@@ -11850,6 +11850,46 @@ mod tests {
                 "{effect:?} 构造出的设备参数表不能为空"
             );
         }
+    }
+
+    /// T-FIX-2019988：一键装 EQ 含六段全部 22 条 `eq_*`（后两段与声场路由
+    /// 此前分裂在通道条组，一键设备缺段）；只含后两段/路由参数的设备也必须
+    /// 被 `channel_eq_device` 识别为通道 EQ 设备。
+    #[test]
+    fn builtin_eq_device_carries_all_six_bands_and_routing() {
+        let device = builtin_effect_device(BuiltinEffect::Eq).expect("EQ 必须可一键插入");
+        assert_eq!(device.params.len(), 22, "一键 EQ 应含 22 条 eq_* 参数");
+        assert!(
+            device
+                .params
+                .iter()
+                .all(|param| param.name.starts_with("eq_"))
+        );
+        for name in ["eq_mid3_gain", "eq_mid4_freq", "eq_low_ms"] {
+            assert!(
+                device.params.iter().any(|param| param.name == name),
+                "一键 EQ 设备缺 {name}"
+            );
+        }
+        let late_only = DeviceDefinition {
+            params: ["eq_mid3_gain", "eq_mid4_freq", "eq_low_ms"]
+                .into_iter()
+                .map(|name| ParameterValue {
+                    name: name.to_owned(),
+                    value: 0.0,
+                    unit: None,
+                })
+                .collect(),
+            ..device
+        };
+        let track = TrackV3 {
+            devices: vec![late_only],
+            ..TrackV3::default()
+        };
+        assert!(
+            channel_eq_device(&track).is_some(),
+            "只含后两段/声场路由的设备应被识别为通道 EQ 设备"
+        );
     }
 
     /// T-FIX-2019759：契约每组要么有一键插入变体、要么在豁免表登记原因；

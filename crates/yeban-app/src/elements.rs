@@ -668,7 +668,7 @@ fn register_static_elements(registry: &mut ElementRegistry) {
         (
             "console/device_rack.slint",
             true,
-            &[("device-rack-eq-curve", Image, "4 段 EQ 频响曲线")],
+            &[("device-rack-eq-curve", Image, "6 段 EQ 频响曲线")],
         ),
         (
             "console/routing_graph.slint",

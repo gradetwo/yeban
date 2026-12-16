@@ -48,6 +48,29 @@
   CLI 另打一行 `loudness:`（含目标、达成值与 `truePeak=`）；削波时另打一行削波提示
   （含 `clippedSamples` / `suggestedTrimDb`）；`--debug` 时另打一行导出明细
   （含限制器压过的样本数等读数）。
+- 导出响度归一化只有 CLI 与 MCP 两面，GUI 导出对话框没有响度目标/真峰值上限/
+  母带削波控件（对话框只有上文的限制器与峰值预检），分轨也没有响度目标。
+  CLI 给 `--export-wav` 配三个开关（响度开关无 `--export-wav` 是用法错误）：
+  `--loudness-target <lufs>` 响度归一化目标，取值 -70..0，渲染后施加增益达到
+  目标，不给就不归一化；`--true-peak-ceiling <dbtp>` 真峰值上限，必须 ≤0、
+  无下界；`--mastering-clipper <spec>` 母带削波段，逗号分隔子键
+  `driveDb`（0..24）、`ceilingDb`（-6..0）、`kneeDb`（0..6）、`mix`（0..1）、
+  `oversample`（1/2/4/8），缺省子键取默认值（drive 6、ceiling -1、knee 3、
+  mix 1、x4），且必须与 `--loudness-target` 同给（削波段排在响度增益之前；
+  `mix` 低于 1 时干声绕过削波器，目标可能物理上到不了）。判定口径：0.5 LU
+  容差只在增益由响度目标定下（`GainBound::LoudnessTarget`）时判，偏离超过
+  容差响亮失败且不写文件；真峰值上限赢时减小增益、差多少都不判失败，回执
+  如实报差距；只给上限不给目标时只做上限（超了衰减），不抬响度。MCP
+  `yeban_render_master` 同口径另有 `normalize`（布尔，缺省 `false`）：为
+  `true` 时先按样本峰值缩放至满量程，再测真峰值，超过 0.0 dBTP 时追加 trim
+  压回该天花板（另留 0.01 dB 余量吸收舍入）；全零信号不改动；与
+  `targetLufs` 同给时先归一化、后响度增益。真峰值天花板分路径：`normalize`
+  路径 0.0 dBTP，`targetLufs`/`masteringClipper` 路径固定 -1.0 dBTP 且 MCP
+  无单独上限参数（只有 CLI `--true-peak-ceiling` 可单独设）；MCP
+  `masteringClipper` 单独给报 `INVALID_PARAMETER_RANGE`。母带硬拒四条件，
+  命中即报错且不写文件：非立体声（不降混）、采样率无 K 计权系数、静音测不出
+  响度、归一化后出现非有限样本。`reachableIntegratedLufs`（当前参数可达的
+  响度上限）只在 MCP 响应里，CLI 回执没有这个字段。
 - 回执字段（GUI 与 CLI 口径不同）：
   - GUI：`outcome`、`path`、`frames`、`sample_rate`、`channels`、`bits`、
     `bytes`、`source`、`digest`、`container`、`adm_chunks`、`adm_note`、

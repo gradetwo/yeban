@@ -2711,7 +2711,7 @@ pub(super) fn spawn_recovery_scan(
 
 /// ⭐ T-FIX-2003156：当前工程换了 ⇒ 两套自动保存的落点与恢复面板一起跟着换。
 pub fn retarget_autosave_target(ui: &MainWindow, path: &std::path::Path) {
-    if crate::autosave::is_draft(path) || crate::autosave::is_stale_temp(path) {
+    if crate::autosave::is_recovery_session_path(path) {
         crate::autosave::set_current_target(None);
         announce_autosave_notice(
             ui,

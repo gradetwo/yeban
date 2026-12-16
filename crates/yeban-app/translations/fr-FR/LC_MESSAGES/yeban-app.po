@@ -454,8 +454,8 @@ msgstr "Ouvrir le panneau de macros ({} macros)"
 msgid "宏 ({})"
 msgstr "Macros ({})"
 
-msgid "4 段 EQ 频响曲线"
-msgstr "Courbe de réponse EQ 4 bandes"
+msgid "6 段 EQ 频响曲线"
+msgstr "Courbe de réponse EQ 6 bandes"
 
 msgid "EQ 低架增益 (eq_low_gain)"
 msgstr "Gain low shelf EQ (eq_low_gain)"

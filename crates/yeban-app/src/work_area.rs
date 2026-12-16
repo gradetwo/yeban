@@ -111,7 +111,13 @@ pub fn logical_size_at_scale(size: (u32, u32), scale: f64) -> (f64, f64) {
 #[must_use]
 pub fn client_area_physical(ui_scale: f32) -> Option<PhysicalArea> {
     let work = primary_work_area_physical()?;
-    let (frame_w, frame_h) = frame_physical_for(ui_scale);
+    client_area_from_work(work, frame_physical_for(ui_scale))
+}
+
+/// 纯函数：从整块显示器工作区扣掉非客户区，得到可放置客户区的物理矩形。
+#[must_use]
+pub fn client_area_from_work(work: PhysicalArea, frame: (u32, u32)) -> Option<PhysicalArea> {
+    let (frame_w, frame_h) = frame;
     let width = work.width.saturating_sub(frame_w);
     let height = work.height.saturating_sub(frame_h);
     if width == 0 || height == 0 {
@@ -122,6 +128,23 @@ pub fn client_area_physical(ui_scale: f32) -> Option<PhysicalArea> {
         height,
         ..work
     })
+}
+
+/// 纯函数：预测非客户区与真实 HWND 量测值取**较大者**，避免按偏小的预测值
+/// 夹取后实际外框仍越工作区（T-FIX-2019966）。量测缺失/退化时只信预测值。
+#[must_use]
+pub fn effective_frame_physical(predicted: (u32, u32), measured: Option<(u32, u32)>) -> (u32, u32) {
+    match measured {
+        Some((w, h)) if w > 0 || h > 0 => (predicted.0.max(w), predicted.1.max(h)),
+        _ => predicted,
+    }
+}
+
+/// 用显式非客户区计算主屏可用内容区（物理）。
+#[must_use]
+pub fn primary_client_area_with_frame(frame: (u32, u32)) -> Option<PhysicalArea> {
+    let work = primary_work_area_physical()?;
+    client_area_from_work(work, frame)
 }
 
 /// 把期望尺寸收进可用区域。
@@ -308,6 +331,25 @@ pub fn plan_restored_placement(
     }
 }
 
+/// 纯函数：按完整显示器工作区 + 预测/实测非客户区规划恢复几何。
+///
+/// 非客户区取预测与实测较大者，保证按预测偏小的旧口径夹取后实际外框仍
+/// 不越工作区底边/右边（T-FIX-2019966）。
+#[must_use]
+pub fn plan_restored_placement_for_work_area(
+    saved_size: (u32, u32),
+    saved_pos: (i32, i32),
+    saved_scale: Option<f32>,
+    current_scale: f64,
+    work: Option<PhysicalArea>,
+    predicted_frame: (u32, u32),
+    measured_frame: Option<(u32, u32)>,
+) -> RestoredPlacement {
+    let frame = effective_frame_physical(predicted_frame, measured_frame);
+    let area = work.and_then(|work| client_area_from_work(work, frame));
+    plan_restored_placement(saved_size, saved_pos, saved_scale, current_scale, area)
+}
+
 /// 把逻辑几何折回**物理**像素（写回设置时用，与 [`plan_restored_placement`]
 /// 的除法互为逆运算）。
 #[must_use]
@@ -349,17 +391,18 @@ fn sane_scale(scale: f64) -> f64 {
 #[must_use]
 pub fn client_area_for(pos: (i32, i32), size: (u32, u32), ui_scale: f32) -> Option<PhysicalArea> {
     let work = work_area_around(pos, size)?;
-    let (frame_w, frame_h) = frame_physical_for(ui_scale);
-    let width = work.width.saturating_sub(frame_w);
-    let height = work.height.saturating_sub(frame_h);
-    if width == 0 || height == 0 {
-        return None;
-    }
-    Some(PhysicalArea {
-        width,
-        height,
-        ..work
-    })
+    client_area_from_work(work, frame_physical_for(ui_scale))
+}
+
+/// 与 [`client_area_for`] 相同，但使用显式非客户区（预测/实测校正后的口径）。
+#[must_use]
+pub fn client_area_for_with_frame(
+    pos: (i32, i32),
+    size: (u32, u32),
+    frame: (u32, u32),
+) -> Option<PhysicalArea> {
+    let work = work_area_around(pos, size)?;
+    client_area_from_work(work, frame)
 }
 
 /// 保存矩形与给定区域是否有交集（半开区间；零尺寸不算）。
@@ -720,6 +763,212 @@ pub fn window_dpi(window: &slint::Window) -> Option<u32> {
 pub fn window_dpi(_window: &slint::Window) -> Option<u32> {
     None
 }
+
+/// 从真实 HWND 量测非客户区总宽高（物理像素）：`GetWindowRect` 外框减
+/// `GetClientRect` 客户区。取不到窗口/量测失败会响亮打日志并返回 `None`，
+/// 调用方回退到 `AdjustWindowRectExForDpi` 预测值（T-FIX-2019966）。
+#[cfg(windows)]
+#[must_use]
+pub fn measured_frame_physical(window: &slint::Window) -> Option<(u32, u32)> {
+    use windows_sys::Win32::Foundation::RECT;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        GetClientRect, GetWindowRect, IsWindowVisible,
+    };
+
+    let Some(hwnd) = window_hwnd(window) else {
+        eprintln!(
+            "[yeban-app] window HWND unavailable for non-client frame measurement; falling back to AdjustWindowRectExForDpi prediction"
+        );
+        return None;
+    };
+    // SAFETY: 句柄来自当前窗口，本次只读可见性。
+    if unsafe { IsWindowVisible(hwnd) } == 0 {
+        eprintln!(
+            "[yeban-app] window is not visible yet for non-client frame measurement; falling back to AdjustWindowRectExForDpi prediction"
+        );
+        return None;
+    }
+    let mut outer = RECT {
+        left: 0,
+        top: 0,
+        right: 0,
+        bottom: 0,
+    };
+    let mut client = RECT {
+        left: 0,
+        top: 0,
+        right: 0,
+        bottom: 0,
+    };
+    // SAFETY: `hwnd` 来自当前窗口，本次调用内窗口存活；两个 RECT 为栈上独占。
+    let ok =
+        unsafe { GetWindowRect(hwnd, &mut outer) != 0 && GetClientRect(hwnd, &mut client) != 0 };
+    if !ok {
+        eprintln!(
+            "[yeban-app] window non-client frame measurement failed (GetWindowRect/GetClientRect); falling back to AdjustWindowRectExForDpi prediction"
+        );
+        return None;
+    }
+    let outer_w = outer.right.saturating_sub(outer.left);
+    let outer_h = outer.bottom.saturating_sub(outer.top);
+    let client_w = client.right.saturating_sub(client.left);
+    let client_h = client.bottom.saturating_sub(client.top);
+    if outer_w <= 0
+        || outer_h <= 0
+        || client_w <= 0
+        || client_h <= 0
+        || client_w > outer_w
+        || client_h > outer_h
+    {
+        eprintln!(
+            "[yeban-app] window non-client frame measurement returned invalid rect (outer={outer_w}x{outer_h}, client={client_w}x{client_h}); falling back to AdjustWindowRectExForDpi prediction"
+        );
+        return None;
+    }
+    let frame = ((outer_w - client_w) as u32, (outer_h - client_h) as u32);
+    if frame.0 == 0 && frame.1 == 0 {
+        eprintln!(
+            "[yeban-app] window non-client frame measurement returned zero non-client extent; falling back to AdjustWindowRectExForDpi prediction"
+        );
+        return None;
+    }
+    Some(frame)
+}
+
+/// 非 Windows 无 HWND 非客户区可量，返回 `None` 由调用方回退。
+#[cfg(not(windows))]
+#[must_use]
+pub fn measured_frame_physical(_window: &slint::Window) -> Option<(u32, u32)> {
+    None
+}
+
+/// 窗口当前是否真的处于最大化（Windows 以 `IsZoomed` 实机状态为准，防
+/// Slint 属性与原生窗口脱节导致静默普通态；句柄不可用时才回退属性）。
+#[cfg(windows)]
+#[must_use]
+pub fn window_is_maximized(window: &slint::Window) -> bool {
+    use windows_sys::Win32::UI::WindowsAndMessaging::IsZoomed;
+
+    let Some(hwnd) = window_hwnd(window) else {
+        eprintln!(
+            "[yeban-app] window HWND unavailable for maximized-state check; falling back to Slint is_maximized()"
+        );
+        return window.is_maximized();
+    };
+    // SAFETY: 句柄来自当前窗口，本次只读查询。
+    unsafe { IsZoomed(hwnd) != 0 }
+}
+
+/// 非 Windows 直接读 Slint 窗口属性。
+#[cfg(not(windows))]
+#[must_use]
+pub fn window_is_maximized(window: &slint::Window) -> bool {
+    window.is_maximized()
+}
+
+/// 最大化恢复校验的纯决策步骤：未最大化第一次 → 重试并响亮记日志；重试后
+/// 仍未最大化 → 返回响亮失败日志（绝不静默停在普通态）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MaximizedVerifyStep {
+    /// 已经实际最大化，无需补救。
+    Done,
+    /// 首次检查未最大化：补发一次最大化并响亮记日志。
+    Retry,
+    /// 重试后仍未最大化：携带响亮失败日志文案。
+    GiveUp(&'static str),
+}
+
+/// 重试后仍未最大化时的响亮日志文案（可被单元测试断言）。
+pub const MAXIMIZED_STILL_WINDOWED_LOG: &str = "window is still not maximized after the retry; leaving it windowed and the next save records the actual state";
+
+/// 纯函数：决定最大化恢复下一步动作。
+#[must_use]
+pub fn maximized_verify_step(actual_maximized: bool, retried: bool) -> MaximizedVerifyStep {
+    if actual_maximized {
+        MaximizedVerifyStep::Done
+    } else if retried {
+        MaximizedVerifyStep::GiveUp(MAXIMIZED_STILL_WINDOWED_LOG)
+    } else {
+        MaximizedVerifyStep::Retry
+    }
+}
+
+/// 纯函数：工作区外框矩形是否越界（任一边）。
+#[must_use]
+pub fn outer_rect_exceeds_work_area(pos: (i32, i32), size: (u32, u32), work: PhysicalArea) -> bool {
+    let left = i64::from(pos.0);
+    let top = i64::from(pos.1);
+    let right = left + i64::from(size.0);
+    let bottom = top + i64::from(size.1);
+    left < i64::from(work.x)
+        || top < i64::from(work.y)
+        || right > i64::from(work.x) + i64::from(work.width)
+        || bottom > i64::from(work.y) + i64::from(work.height)
+}
+
+/// 取当前窗口真实外框位置/尺寸（物理像素），供恢复后二次核验；失败返回 `None`。
+#[cfg(windows)]
+#[must_use]
+pub fn measured_outer_rect(window: &slint::Window) -> Option<((i32, i32), (u32, u32))> {
+    use windows_sys::Win32::Foundation::RECT;
+    use windows_sys::Win32::UI::WindowsAndMessaging::GetWindowRect;
+
+    let hwnd = window_hwnd(window)?;
+    let mut outer = RECT {
+        left: 0,
+        top: 0,
+        right: 0,
+        bottom: 0,
+    };
+    // SAFETY: 句柄来自当前窗口，本次只读矩形。
+    if unsafe { GetWindowRect(hwnd, &mut outer) } == 0 {
+        return None;
+    }
+    let width = outer.right.saturating_sub(outer.left);
+    let height = outer.bottom.saturating_sub(outer.top);
+    if width <= 0 || height <= 0 {
+        return None;
+    }
+    Some(((outer.left, outer.top), (width as u32, height as u32)))
+}
+
+/// 非 Windows 无 Win32 外框读取。
+#[cfg(not(windows))]
+#[must_use]
+pub fn measured_outer_rect(_window: &slint::Window) -> Option<((i32, i32), (u32, u32))> {
+    None
+}
+
+/// 恢复后核验真实外框是否仍在工作区内；越界或量测/工作区读取失败都响亮
+/// 记日志（由 `schedule_outer_rect_verify` / 最大化重试失败路径调用）。
+#[cfg(windows)]
+pub fn warn_if_outer_exceeds_work_area(window: &slint::Window) {
+    let Some((pos, size)) = measured_outer_rect(window) else {
+        eprintln!(
+            "[yeban-app] could not verify restored window outer rect against the work area \
+             (HWND/GetWindowRect unavailable)"
+        );
+        return;
+    };
+    let Some(work) = work_area_around(pos, size) else {
+        eprintln!(
+            "[yeban-app] could not verify restored window outer rect against the work area \
+             (monitor work area unavailable)"
+        );
+        return;
+    };
+    if outer_rect_exceeds_work_area(pos, size, work) {
+        eprintln!(
+            "[yeban-app] restored window outer rect (x={} y={} {}x{}) still exceeds the work area \
+             (x={} y={} {}x{}) after restore clamping",
+            pos.0, pos.1, size.0, size.1, work.x, work.y, work.width, work.height
+        );
+    }
+}
+
+/// 非 Windows 不做 Win32 外框核验。
+#[cfg(not(windows))]
+pub fn warn_if_outer_exceeds_work_area(_window: &slint::Window) {}
 
 /// 显示后最大化补救（Windows `ShowWindow(SW_MAXIMIZE)`）；成功发出 ⇒ `true`。
 #[cfg(windows)]
@@ -1574,5 +1823,202 @@ mod tests {
             macos_physical_from_cocoa((0.0, 0.0, 0.4, 0.4), 1080.0, 2.0),
             None
         );
+    }
+
+    /// T-FIX-2019966：预测非客户区偏小时按实测非客户区夹取，150% 审计数
+    /// （工作区高 1086、客户区高 1029、预测非客户区高 58、实测高 88）
+    /// 夹取后外框底边/右边不得越工作区；同时留红对照证明旧口径会越 30px。
+    #[test]
+    fn measured_frame_keeps_restored_geometry_inside_work_area() {
+        let work = PhysicalArea {
+            x: 0,
+            y: 0,
+            width: 2266,
+            height: 1086,
+        };
+        let predicted = (24, 58);
+        let measured = Some((24, 88));
+        let placement = plan_restored_placement_for_work_area(
+            (1800, 1029),
+            (100, 0),
+            Some(1.5),
+            1.5,
+            Some(work),
+            predicted,
+            measured,
+        );
+        assert!(placement.clamped);
+        let frame = effective_frame_physical(predicted, measured);
+        assert_eq!(frame, (24, 88));
+        assert_eq!(effective_frame_physical((24, 58), Some((20, 88))), (24, 88));
+        assert_eq!(effective_frame_physical((24, 58), None), (24, 58));
+        let ((w, h), (x, y)) = physical_rect_from_logical(placement.size, placement.pos, 1.5);
+        assert!(x >= 0 && y >= 0);
+        assert!(
+            i64::from(x) + i64::from(w) + i64::from(frame.0) <= i64::from(work.width),
+            "outer right {} exceeds work width {}",
+            i64::from(x) + i64::from(w) + i64::from(frame.0),
+            work.width
+        );
+        assert!(
+            i64::from(y) + i64::from(h) + i64::from(frame.1) <= i64::from(work.height),
+            "outer bottom {} exceeds work height {}",
+            i64::from(y) + i64::from(h) + i64::from(frame.1),
+            work.height
+        );
+        assert!(
+            h + frame.1 <= 1086,
+            "150% scenario outer height {} > 1086",
+            h + frame.1
+        );
+        // 红对照：只按预测 58 夹取时客户区高 1028，加实测非客户区 88 后
+        // 外框高 1116，越过工作区 30px（修复前缺陷）。
+        let predicted_only = plan_restored_placement(
+            (1800, 1029),
+            (100, 0),
+            Some(1.5),
+            1.5,
+            client_area_from_work(work, predicted),
+        );
+        let ((old_w, old_h), (old_x, old_y)) =
+            physical_rect_from_logical(predicted_only.size, predicted_only.pos, 1.5);
+        assert!(old_x >= 0 && old_y >= 0 && old_w <= 1800);
+        assert!(
+            old_h + frame.1 > 1086,
+            "red control must overflow: client {old_h} + frame 88"
+        );
+    }
+
+    /// T-FIX-2019966：125% 对照（预测与实测非客户区一致）不得回退：
+    /// 原本装得下的保存几何保持尺寸/位置不变且外框在工作区内。
+    #[test]
+    fn measured_frame_correction_does_not_regress_125_percent_control() {
+        let work = PhysicalArea {
+            x: 0,
+            y: 0,
+            width: 2266,
+            height: 1086,
+        };
+        let frame = (20, 48);
+        let placement = plan_restored_placement_for_work_area(
+            (1500, 875),
+            (100, 80),
+            Some(1.25),
+            1.25,
+            Some(work),
+            frame,
+            Some(frame),
+        );
+        assert!(!placement.clamped);
+        let ((w, h), (x, y)) = physical_rect_from_logical(placement.size, placement.pos, 1.25);
+        assert_eq!((x, y), (100, 80));
+        assert_eq!((w, h), (1500, 875));
+        assert!(i64::from(x) + i64::from(w) + i64::from(frame.0) <= i64::from(work.width));
+        assert!(i64::from(y) + i64::from(h) + i64::from(frame.1) <= i64::from(work.height));
+    }
+
+    /// T-FIX-2019966：完全离屏矩形位置夹到 (0,0) 后，按实测非客户区
+    /// 一并收口，外框右边/底边都不越工作区。
+    #[test]
+    fn offscreen_rect_with_measured_frame_clamps_fully_inside() {
+        let work = PhysicalArea {
+            x: 0,
+            y: 0,
+            width: 2266,
+            height: 1086,
+        };
+        let predicted = (24, 58);
+        let measured = Some((24, 88));
+        let placement = plan_restored_placement_for_work_area(
+            (2500, 1200),
+            (-5000, -4000),
+            Some(1.5),
+            1.5,
+            Some(work),
+            predicted,
+            measured,
+        );
+        assert!(placement.clamped);
+        let frame = effective_frame_physical(predicted, measured);
+        let ((w, h), (x, y)) = physical_rect_from_logical(placement.size, placement.pos, 1.5);
+        assert_eq!((x, y), (0, 0));
+        assert!(i64::from(x) + i64::from(w) + i64::from(frame.0) <= i64::from(work.width));
+        assert!(i64::from(y) + i64::from(h) + i64::from(frame.1) <= i64::from(work.height));
+        assert!(!outer_rect_exceeds_work_area(
+            (x, y),
+            (w + frame.0, h + frame.1),
+            work
+        ));
+    }
+
+    /// T-FIX-2019966：最大化恢复不得静默失败——第一次未最大化必须重试，
+    /// 重试后仍未最大化必须产出响亮日志；且按实测非客户区夹取后最小窗口
+    /// 外框装得进工作区，不会因客户区+非客户区超屏而阻塞最大化。
+    #[test]
+    fn maximized_restore_failure_is_loud_and_recoverable() {
+        assert_eq!(
+            maximized_verify_step(true, false),
+            MaximizedVerifyStep::Done
+        );
+        assert_eq!(maximized_verify_step(true, true), MaximizedVerifyStep::Done);
+        assert_eq!(
+            maximized_verify_step(false, false),
+            MaximizedVerifyStep::Retry
+        );
+        match maximized_verify_step(false, true) {
+            MaximizedVerifyStep::GiveUp(reason) => {
+                assert!(reason.contains("still not maximized"));
+                assert!(reason.contains("actual state"));
+            }
+            other => panic!("expected loud failure log, got {other:?}"),
+        }
+        let work = PhysicalArea {
+            x: 0,
+            y: 0,
+            width: 2266,
+            height: 1086,
+        };
+        let predicted = (24, 58);
+        let measured = Some((24, 88));
+        assert!(
+            1050 + 88 > work.height,
+            "test premise: min-size client height 1050 + measured frame 88 exceeds work height"
+        );
+        let placement = plan_restored_placement_for_work_area(
+            (1800, 1050),
+            (0, 0),
+            Some(1.5),
+            1.5,
+            Some(work),
+            predicted,
+            measured,
+        );
+        let frame = effective_frame_physical(predicted, measured);
+        let ((w, h), (x, y)) = physical_rect_from_logical(placement.size, placement.pos, 1.5);
+        assert!(x >= 0 && y >= 0);
+        assert!(
+            i64::from(x) + i64::from(w) + i64::from(frame.0) <= i64::from(work.width),
+            "min-size window outer right exceeds work area"
+        );
+        assert!(
+            i64::from(y) + i64::from(h) + i64::from(frame.1) <= i64::from(work.height),
+            "min-size window outer bottom exceeds work area"
+        );
+    }
+
+    /// T-FIX-2019966：恢复后真实外框核验能识别右边/底边越界。
+    #[test]
+    fn outer_rect_check_detects_right_and_bottom_overflow() {
+        let work = PhysicalArea {
+            x: 0,
+            y: 0,
+            width: 2266,
+            height: 1086,
+        };
+        assert!(!outer_rect_exceeds_work_area((0, 0), (2266, 1086), work));
+        assert!(outer_rect_exceeds_work_area((1, 0), (2266, 1086), work));
+        assert!(outer_rect_exceeds_work_area((0, 1), (2266, 1086), work));
+        assert!(outer_rect_exceeds_work_area((-1, 0), (2266, 1086), work));
+        assert!(!outer_rect_exceeds_work_area((24, 0), (2242, 1086), work));
     }
 }

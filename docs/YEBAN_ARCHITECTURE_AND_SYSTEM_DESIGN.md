@@ -443,6 +443,12 @@ pub struct MidiNote {
 - **[ARCH-MARK-002] GUI 写面与默认名**：写面只在走带栏（+ / < / > / − / 改名 / 标记列表），接线入口 `wire_marker_actions`（`crates/yeban-app/src/host/devices_transport.rs`，含 `on_marker_rename` / `on_marker_delete` 回调；被模型拒绝经 `report_marker_rejected` 响亮回执、不静默）。新标记默认名 `Marker N` 由 `next_marker_label` 单一定义：N 取现存 `Marker <数字>` 后缀最大值与本会话已发高水位二者较大者 + 1，占用则顺延，删除不复用已删名字（含删掉最大号）。
 - **[ARCH-MARK-003] 其余面缺席与导出边界**：MCP 只读——`yeban_query_project` 整份视图带 `markers`（`crates/yeban-mcp/src/domain/view.rs` 的 `ProjectViewShallow::markers`，空表省略），`fields` 选择器表 `SELECTORS` 无 `markers`、无标记写工具，不能单取；TUI 与 CLI 无标记面（两处源码的 marker 命中均为无关同名符号）。标记不进 MIDI / ALS 导出（`crates/yeban-mcp/src/domain/export_midi.rs` 与 `export_als.rs` 均不读 `markers`），导出件不带标记是已登记边界、非静默丢失。
 
+### 2.4c 自动化泳道域（Automation Lanes）
+
+- **[ARCH-AUTO-001] 模型与唯一求值入口**：泳道是轨级 `AutomationLane`（`crates/yeban-model/src/project.rs` 的 `AutomationLane`，一个目标一条，点集以点身份为键的 `BTreeMap` 保迭代确定性）；求值唯一入口是 `YebanProjectV1::automation_value_at`（`crates/yeban-model/src/automation.rs`），GUI / TUI / MCP / 渲染各面不得自立第二份求值。写路走 `Op::SetAutomationPoint` / `Op::SetAutomationLane` / `Op::RemoveAutomationLane`，可撤销；删至隐式形状（无点 + 读启用 + 写模式关 + 无显式值域）时泳道本身移除（`AutomationLane::is_implicit`）。
+- **[ARCH-AUTO-002] 六类目标、写模式与落点口径**：目标共六种——`TrackVolume` / `TrackPan` / `SendGain` / `DeviceParam` / `Macro` / `MidiCc`（`AutomationTarget`），固有单位与名义值域由 `nominal_unit` / `nominal_domain` 单一定义，泳道显式值域覆盖名义值域；目标存在性只在 `AutomationTarget::validate_against` 一处对账，越界响亮拒绝、不开泳道。写模式四档 `Off` / `Write` / `Touch` / `Latch`（`AutomationWriteMode`，缺省 `Off`），读开关 `read_enabled` 缺省开。落点分实时与离线两档：音量 / 声相 / MIDI CC 实时落地；发送增益、设备参数、宏是否实时落地逐条判定（`crates/yeban-app/src/engine_host.rs` 的 `automation_lane_is_unapplied` / `unapplied_automation_lanes`），未落地泳道只在离线导出 / MCP 渲染求值，界面标「未落地（仅导出）」，不静默冒充已生效。
+- **[ARCH-AUTO-003] 各面暴露与 CLI 负边界**：GUI 是曲线泳道画点（可改曲线、不回显曲线名）；TUI 是点列表 + 光标读数（`crates/yeban-tui/src/ui.rs` 的 `draw_automation_list` 逐点显示曲线名，`:auto` 命令族覆盖六类目标，但无改曲线入口，曲线名只读）；MCP 经 `yeban_edit_automation` 读泳道与写一个点（`crates/yeban-mcp/src/domain/automation.rs`）。CLI 没有自动化编辑面：批处理报告只在有未落地泳道时给一句 `automation: N 条自动化泳道在当前监听中不生效；加 --debug 查看明细` 提示（`crates/yeban-app/src/cli.rs` 的 `run_batch`），`--debug` 档另给完整 `automation-engine:` 明细行（`automation_unapplied_line`）；提示是只读告知，不构成编辑入口，登记面见 `docs/cli-reference.md` §13。
+
 ### 2.5 吸附口径（Snap）
 
 - **[ARCH-SNAP-001] 落点即"最近倍数"，平局向更晚取整**：吸附的统一入口是 `bridge::snap_tick(tick, grid_ticks)`（`crates/yeban-app/src/bridge.rs:1073`）。判据写成 `remainder >= grid_ticks - remainder`（等价于 `2*rem >= grid`），所以正好落在两格中点时**取更晚的那一格**；`snap_tick(480, 960)` 得 960 而不是 0。用减法而非 `rem * 2` 是为了避免 `grid` 很大时的乘法溢出，奇数网格下 `rem == grid - rem` 不成立，"更近一侧"自动正确。
@@ -502,7 +508,8 @@ pub struct MidiNote {
 2. **DAG 关键路径拓扑分析**：在非实时线程构建 `EngineSnapshot` 时，分析 `RoutingGraph` 中从每个信号源到 Master 总线的所有声学通路，计算各并行分支的累积延迟，确定最长延迟关键路径 $L_{\max}$；
 3. **自动补偿对齐 (Delay Alignment)** ：
    - 对于累积延迟为 $L_i$ 的并行分支，在进入总线求和节点前自动插入 $D_i = L_{\max} - L_i$ 采样点的环形延迟缓冲（PDC Delay Line）；
-   - 实时音频引擎与 Rayon 离线母带渲染器完全共用同一套 PDC 算法，确保主干声部、鼓组并行压缩（New York Compression）与侧链在任何时候绝对相位对齐！
+   - 实时音频引擎与 Rayon 离线母带渲染器共用同一套关键路径与补偿计划计算（`PdcPlan`），主干声部、鼓组并行压缩（New York Compression）等主干声学通路在两者中同样对齐；
+   - **侧链边界**：侧链边不参与实时 PDC 拓扑——`crates/yeban-engine/src/graph.rs` 的 `PdcPlan::compute` 对 `RoutingKind::Sidechain` 直接 `continue` 跳过，因此实时不保证侧链键的相位对齐；离线渲染另有侧链键对齐延时线（`crates/yeban-render/src/render.rs`「侧链键 PDC 对齐延时线：`arrival[dest] - output_latency[source]`」），只在离线母带渲染中施加。
 
 ### 3.5 专业监听延迟预算分解表 (@48kHz, 64 Samples Buffer)
 
@@ -511,7 +518,7 @@ pub struct MidiNote {
 | 处理阶段 | 采样点数 | 物理时延 (毫秒) | 硬件与算法职责 |
 | :--- | :---: | :---: | :--- |
 | **物理声卡输入缓冲** | 64 | **1.33 ms** | ADC 模拟转数字并写入 DMA 环形缓冲 |
-| **内部 DSP 拓扑调度** | - | **1.00 ms** | 声部合成、通道条 EQ/压缩与 PDC 延迟线插入计算（⚠ 未钉住的预算分解数，仓内无对应常量/测量锚点） |
+| **内部 DSP 拓扑调度** | - | **1.00 ms** | 声部合成、通道条 EQ/压缩与 PDC 延迟线插入计算（⚠ 未钉住的预算分解数，明示无代码常量/测量锚点：仓内无对应常量，也非实测值） |
 | **物理声卡输出缓冲** | 64 | **1.33 ms** | DAC 数字转模拟硬件流水线缓冲 |
 | **系统驱动与总线余量** | - | **1.84 ms** | 操作系统底层音频管线与驱动调度冗余（⚠ 未钉住的预算分解数，仓内无对应常量/测量锚点） |
 | **端到端回路总时延** | **-** | **5.50 ms** | **专业乐手即兴演奏与录音监听可接受标准** |
@@ -1029,15 +1036,16 @@ yeban/
 ### 10.1 音频与 MIDI 硬件录音系统
 1. **[ARCH-REC-001] 音频录制与前置延迟补偿（口径更正 T-FIX-2005544）**：点击录音 Arm 按钮**只标记待录目标**——提交 `Op::SetTrackArmed`、发布轨 Arm 态并出回执，不打开输入工厂、不建录音环、不启动 PCM 捕获（`host::toggle_track_arm`）。真正打开输入流并建无锁环捕获的是**走带录音键**（`Recorder::start_with_factory(plan.path, plan.options, factory, 预备拍)`）：它建环、后台线程从源拉块、`push_block` → `RecordDrain` → 落盘。Arm 与录音键是两条分开的回调路径；把开流职责放到 Arm 路径是错误理解。录音停止后的物理延迟补偿由录音键那条路径依据实测输入延迟与缓冲大小处理；
 2. **物理 MIDI 输入直连**：基于 `midir` 库直连 USB MIDI 键盘与鼓垫，击键即时推入 SPSC 队列触发软音源发声，记录时间戳直接映射至 960 PPQ 整数 Tick。
-3. **MIDI learn 登记源**：外部控制器 CC 绑选中轨音量/声相的绑定表持久化在本机 `settings.json` 的 `midi_learn_bindings`（跨会话、跨工程，不锁轨，上限 64 条；无法装载的条目逐条具名告警，`settings.rs` 的 `DroppedMidiLearnBindings`）；行为登记源为九语手册 ch05/ch09，本文件不重复登记。
+3. **MIDI learn 登记源**：外部控制器 CC 绑选中轨音量/声相的绑定表持久化在本机 `settings.json` 的 `midi_learn_bindings`（跨会话、跨工程，不锁轨，上限 64 条；无法装载的条目按去重后的具名描述告警，超过 64 条的部分聚合为一条超限计数告警，`settings.rs` 的 `DroppedMidiLearnBindings`）；仅 GUI 设置对话框提供武装/捕获/列表删除，MCP/CLI/TUI 无入口，无工程自动化/宏/设备参数 Learn、无模板库、无 CC 反馈（台账行见 `docs/ledger/feature-alignment.md` 的 MIDI learn 行）；行为登记源为九语手册 ch05/ch09，本文件不重复登记。
 
 ### 10.1.1 输入监听（input-monitor）引擎模块与两处「默认禁用」的区分
 
-- **模块存在、默认全关**（`crates/yeban-engine/src/input_monitor.rs` 的 `InputMonitorControls`，参考读数 `:117-146`，历史读数 `75e9f025`）：`InputMonitorControls` 是跨线程共享的原子开关态（`enabled` / `armed` / `gain` / `device_lost`），与 `mixer::MonitorControls` 同一条镜面纪律——宿主在构造期克隆，控制线程写、实时线程读。`Default` 是**手写**实现（参考读数 `:134-146`，历史读数 `75e9f025`）：`enabled=false`、`armed=false`、`gain=1.0`（unity；以 `f32::to_bits` 存进 `AtomicU32`，零值 0.0 是静音，不能 derive）、`device_lost=false`；未开启时渲染路径与「没有这个模块」逐位相同。
-- **只在「开＋已武装＋未丢设备」时推帧**（参考读数 `:260-263`，历史读数 `75e9f025`）：`InputMonitorRuntime::push` 先 `snapshot()` 一次，`!enabled || !armed || lost` 任一成立即返回 0，一个样本都不推；三者齐备才把帧块无锁推进抽头（零分配、零锁、零日志，红线 7）。
-- **监听声不进导出**（参考读数 `:25-32`，历史读数 `75e9f025`）：抽头在 `process_quantum` 的 `!monitor_bypass` 块里、`band_solo` 之后、`apply_monitor_bus` / `apply_monitor` 之前混入，因此 DIM / MONO / SIDE 与总线 trim 同样作用于监听信号；离线渲染（`EngineHost::render_into`）置 `monitor_bypass`（参考读数 `crates/yeban-app/src/engine_host.rs:4520-4527`，历史读数 `75e9f025`）⇒ 整段被跳过 ⇒ 监听声**不进导出**。
-- **GUI 已有输入监听开关入口**（2026-12-07 复核 `f2171a0b`，按符号引用）：`crates/yeban-app/src/host/tracks_mixer.rs` 的 `wire_input_monitor` 注册 `ui.on_input_monitor_toggle`，后者翻转本地状态并在同一拍调用 `EngineHost::set_input_monitor_enabled`，不再只是孤立 API；宿主侧定义见 `crates/yeban-app/src/engine_host.rs` 的 `EngineHost::set_input_monitor_enabled`。`EngineHost::input_monitor_controls()` 与增益写入入口 `EngineHost::set_input_monitor_gain` 同属已接线的宿主侧 API；原判据 `input_monitor_entry.rs` 与 `input_monitor_ui_2005371.rs` 已随测试剪枝删除，现无对应判据钉住该入口与翻转行为。
-- **与 §7.1 的「网络监听服务默认禁用」互不相干**：本文件 §7.1（节标题参考读数 `:691`，`(OFF by default)` 句参考读数 `:697`，历史读数 `75e9f025`）写的 **(OFF by default)** 指 `yeban-mcp` 的 **Streamable HTTP 网络监听**——不加 `--enable-mcp-http` 就不监听端口，属进程级网络安全基线；本节讲的是**轨道输入信号**混进主总线监听通路（monitor bus）。两者名字里都带「监听」，但对象、开关和默认值互不相关，⛔ 不得互相引用充当对方「已默认关闭」的证据。
+- **模块存在、默认全关**（`crates/yeban-engine/src/input_monitor.rs` 的 `InputMonitorControls`，按符号引用）：`InputMonitorControls` 是跨线程共享的原子开关态（`enabled` / `armed` / `gain` / `device_lost`），与 `mixer::MonitorControls` 同一条镜面纪律——宿主在构造期克隆，控制线程写、实时线程读。`Default` 是**手写**实现（按符号引用 `Default`）：`enabled=false`、`armed=false`、`gain=1.0`（unity；以 `f32::to_bits` 存进 `AtomicU32`，零值 0.0 是静音，不能 derive）、`device_lost=false`；未开启时渲染路径与「没有这个模块」逐位相同。
+- **只在「开＋已武装＋未丢设备」时推帧**（按符号引用 `InputMonitorProducer::push`）：`InputMonitorProducer::push` 先 `snapshot()` 一次，`!enabled || !armed || lost` 任一成立即返回 0，一个样本都不推；三者齐备才把帧块无锁推进抽头（零分配、零锁、零日志，红线 7）。
+- **抽头生产端只在一条 take 录制会话存在（录音门槛）**：模块 push 三条件之外，录音工厂在 `crates/yeban-app/src/host/devices_transport.rs` 按 `EngineHost::input_monitor_tap()` 选择 `record_device::default_input_factory_with_tap`（`crates/yeban-app/src/record_device.rs`，输入源经 `attach_monitor_tap` 接线）；非录音路径用 `default_input_factory`，没有抽头生产端——未起录即使已武装也听不到输入声，与九语手册 ch05「开＋已武装＋设备在＋录音进行中」四条件对齐。
+- **监听声不进导出**（按符号引用 `crates/yeban-engine/src/rt.rs` 的 `process_quantum` 的 `monitor_bypass` 块）：抽头在 `!monitor_bypass` 块里、`band_solo` 之后、`apply_monitor_bus` / `apply_monitor` 之前混入，因此 DIM / MONO / SIDE 与总线 trim 同样作用于监听信号；离线渲染（`EngineHost::render_into`）置 `monitor_bypass`（按符号引用 `crates/yeban-app/src/engine_host.rs` 的 `render_into` 内 `set_monitor_bypass`）⇒ 整段被跳过 ⇒ 监听声**不进导出**。
+- **GUI 已有输入监听开关入口**（2026-12-07 复核 `f2171a0b`，按符号引用）：`crates/yeban-app/src/host/tracks_mixer.rs` 的 `wire_input_monitor` 注册 `ui.on_input_monitor_toggle`，后者翻转本地状态并在同一拍调用 `EngineHost::set_input_monitor_enabled`，不再只是孤立 API；宿主侧定义见 `crates/yeban-app/src/engine_host.rs` 的 `EngineHost::set_input_monitor_enabled`。`EngineHost::input_monitor_controls()` 与增益写入入口 `EngineHost::set_input_monitor_gain` 同属已接线的宿主侧 API；原判据 `crates/yeban-app/tests/` 下的 `input_monitor_entry.rs`、`input_monitor_single_writer_2013907.rs`、`input_monitor_ui_2005371.rs` 与 `crates/yeban-engine/tests/` 下的 `input_monitor.rs` 已随测试剪枝 `1453fc952` 删除，现无对应判据钉住该入口与翻转行为；现存 `crates/yeban-app/tests/transport_overflow_menu.rs` 只钉溢出菜单 `transport-overflow-input-monitor-row` 的 row-id，不是输入监听行为判据。
+- **与 §7.1 的「网络监听服务默认禁用」互不相干**：本文件 §7.1 标题及 `(OFF by default)` 句（按符号引用）写的 **(OFF by default)** 指 `yeban-mcp` 的 **Streamable HTTP 网络监听**——不加 `--enable-mcp-http` 就不监听端口，属进程级网络安全基线；本节讲的是**轨道输入信号**混进主总线监听通路（monitor bus）。两者名字里都带「监听」，但对象、开关和默认值互不相关，⛔ 不得互相引用充当对方「已默认关闭」的证据。
 
 ### 10.2 采样率自适应重采样（自研多相 sinc）
 - **[ARCH-DSP-002] 高精多相重采样**：当用户声卡工作在 44.1kHz / 96kHz 而工程设定为 48kHz 时，实时通路以自研 `RateConverter` 多相窗化 sinc（32 抽头、256 相位、恒定延迟 16 输入帧；Blackman 窗、逐相位行归一化保证直流精确，相位步长用约分后的 `in_rate / out_rate` 精确有理数累加保证长跑零漂移；锚点：`crates/yeban-engine/src/resample.rs` 的 `RESAMPLER_TAPS` / `RESAMPLER_PHASES`）在输入输出端自动完成重采样，消除音调失真；该实现的状态与缓冲在打开设备时预分配、推进时只做定长乘加，以满足回调稳态零分配 / 零锁 / 零 I/O 契约（红线 7 / `MUST-GATE-001`），故不引入流式重采样依赖。高精 `rubato` sinc 仅用于离线解码腿 `yeban-decode`，不参与实时通路。

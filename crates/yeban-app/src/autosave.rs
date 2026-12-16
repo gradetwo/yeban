@@ -229,6 +229,26 @@ pub fn is_stale_temp(path: &Path) -> bool {
         .is_some_and(|name| name.contains(crate::save::TEMP_INFIX))
 }
 
+/// 是否是旧版 `.recover` 旁挂恢复文件（**只判名字形态**）。
+#[must_use]
+pub fn is_recover(path: &Path) -> bool {
+    path.file_name()
+        .and_then(|name| name.to_str())
+        .is_some_and(|name| {
+            name.len() > crate::recovery::RECOVERY_SUFFIX.len()
+                && name.ends_with(crate::recovery::RECOVERY_SUFFIX)
+        })
+}
+
+/// 恢复会话路径的**唯一判定**（T-FIX-2020073 F2）：草稿、残留临时文件与
+/// 旧版 `.recover` 候选都不是正式落点——接受恢复后落点置空、自动保存
+/// 暂停（手册 ch02 恢复会话口径）。落点、标题与自动保存三面共用本函数，
+/// 不得再各写一份 `is_draft || is_stale_temp` 漏掉 `.recover`。
+#[must_use]
+pub fn is_recovery_session_path(path: &Path) -> bool {
+    is_draft(path) || is_stale_temp(path) || is_recover(path)
+}
+
 /// 残留临时文件的最短年龄（秒）：比这**新**的只报告、不删除。
 pub const STALE_TEMP_MIN_AGE_SECS: u64 = 60;
 
@@ -548,6 +568,29 @@ mod discard_target_tests {
         ));
         std::fs::create_dir_all(&dir).expect("temp dir");
         dir
+    }
+
+    /// T-FIX-2020073 F2：恢复会话唯一判定覆盖草稿、残留临时文件与旧版
+    /// `.recover`；正式工程与形近名（裸后缀、无主名）不误判。
+    #[test]
+    fn recovery_session_path_covers_draft_temp_and_recover() {
+        for name in [
+            "song.yeban.autosave",
+            "song.yeban.recover",
+            "song.yeban.tmp-save-123",
+        ] {
+            assert!(
+                is_recovery_session_path(Path::new(name)),
+                "{name} 必须是恢复会话路径（无落点、自动保存暂停）"
+            );
+        }
+        assert!(is_recover(Path::new("song.yeban.recover")));
+        for name in ["song.yeban", ".recover", "recover", "song.recover.yeban"] {
+            assert!(
+                !is_recovery_session_path(Path::new(name)),
+                "{name} 不得误判为恢复会话路径"
+            );
+        }
     }
 
     /// T-FIX-2019873 判据一：用户放弃与残缺隔离落点不同——放弃落

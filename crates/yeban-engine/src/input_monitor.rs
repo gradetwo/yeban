@@ -15,7 +15,7 @@ pub enum InputMonitorStatus {
     Disabled,
     /// 开关开了、但没有已武装的音频轨 —— 抽头不发声（等武装）。
     Idle,
-    /// 开关开 ＋ 已武装 ＋ 设备在 —— 抽头正在发声。
+    /// 开关开 ＋ 已武装 ＋ 设备在 —— 条件齐备（实际可闻还需录音会话提供抽头生产端）。
     Active,
     /// 设备丢了 —— 排空静默、状态响亮（恢复入口在拆分 A 的 UI 面）。
     DeviceLost,
@@ -493,4 +493,46 @@ pub fn drain_input_monitor_smoothed(
 #[must_use]
 pub fn discard_input_monitor(receiver: &mut RecordReceiver) -> usize {
     receiver.drain_frames(usize::MAX, |_| {})
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn default_controls_are_all_off_with_unity_gain() {
+        let controls = InputMonitorControls::default();
+        assert_eq!(controls.snapshot(), (false, false, 1.0, false));
+        assert_eq!(controls.status(), InputMonitorStatus::Disabled);
+        assert!(!controls.enabled());
+        assert!(!controls.armed());
+        assert_eq!(controls.gain(), 1.0);
+        assert!(!controls.device_lost());
+    }
+
+    #[test]
+    fn push_requires_enabled_armed_and_device_present() {
+        let controls = Arc::new(InputMonitorControls::default());
+        let (mut producer, _receiver) = input_monitor_channel(&controls, 8, 2);
+        let block = [0.25f32, -0.25, 0.5, -0.5];
+
+        assert_eq!(producer.push(&block, 2), 0, "default all-off rejects");
+        controls.set_armed(true);
+        assert_eq!(producer.push(&block, 2), 0, "disabled rejects");
+        controls.set_enabled(true);
+        controls.set_armed(false);
+        assert_eq!(producer.push(&block, 2), 0, "not armed rejects");
+        controls.set_armed(true);
+        controls.set_device_lost(true);
+        assert_eq!(producer.push(&block, 2), 0, "device lost rejects");
+        assert_eq!(producer.pushed_frames(), 0);
+
+        controls.set_device_lost(false);
+        assert_eq!(
+            producer.push(&block, 2),
+            2,
+            "all three gates open pushes frames"
+        );
+        assert_eq!(producer.pushed_frames(), 2);
+    }
 }

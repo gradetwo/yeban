@@ -99,7 +99,7 @@ und kompilieren nur auf Anfrage. Es gibt ein drittes, separates Tor: Die UI-Steu
 Produktoberfläche; sie existiert nur als Beispielprogramm —
 \texttt{cargo run -p yeban-engine --example measure\_latency -- --loopback} (sieben Schalter, sechs
 Exit-Codes, eine maschinenlesbare \texttt{BENCH}-Zeile); Einschränkungen und rote Linien stehen in
-Kapitel~\ref{ch:troubleshooting}. Die Plugin-Latenzkompensation liefert neun camelCase-Werte über MCP stage 29: \texttt{pdcChainCompensationMax}, \texttt{pdcCompensatedNodes}, \texttt{pdcEdgeCompensationMax}, dazu die sechs kumulativen Zähler für unbewaffnet/geklemmt der Knoten-, Kanten- und Lane-Pools \texttt{pdcUnarmedNodes}, \texttt{pdcClampedFrames}, \texttt{pdcEdgeUnarmedEdges}, \texttt{pdcEdgeClampedFrames}, \texttt{lanePdcUnarmedGroups}, \texttt{lanePdcClampedFrames} (normal immer 0) und eine Quellenmarkierung \texttt{pdcSource}; die engine-interne Ausrichtungszahl \texttt{pdc\_alignment\_frames} gelangt nicht ins MCP-JSON. Die Engine-State-Abfrage gibt außerdem Sampleraten-Werte: \texttt{sampleRate} (die Projektrate), \texttt{mirrorSampleRate} (die Rate des Engine-Spiegels) und \texttt{sampleRateMatchesMirror} (ob beide übereinstimmen).
+Kapitel~\ref{ch:troubleshooting}. Die vollständige Liste der neun camelCase-MCP-Werte der Plugin-Latenzkompensation (einschließlich der Quellenmarkierung \texttt{pdcSource} und der engine-internen Ausrichtungszahl, die nicht ins MCP-JSON gelangt) steht in Kapitel~\ref{ch:troubleshooting}. Die Engine-State-Abfrage gibt außerdem Sampleraten-Werte: \texttt{sampleRate} (die Projektrate), \texttt{mirrorSampleRate} (die Rate des Engine-Spiegels) und \texttt{sampleRateMatchesMirror} (ob beide übereinstimmen).
 
 \subsection{Version, Lizenz und ``Über''}
 
