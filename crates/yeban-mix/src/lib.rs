@@ -2157,7 +2157,11 @@ mod tests {
     /// 对不在表里的名字，两者都须说不。
     #[test]
     fn strip_param_names_agrees_with_strip_of() {
-        assert_eq!(StripField::SPELLINGS.len(), 100, "通道条识别名表应为 100 项");
+        assert_eq!(
+            StripField::SPELLINGS.len(),
+            100,
+            "通道条识别名表应为 100 项"
+        );
         for (spelling, _) in StripField::SPELLINGS {
             let device = DeviceDefinition {
                 kind: DeviceKind::InternalEffect,
