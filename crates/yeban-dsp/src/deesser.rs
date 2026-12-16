@@ -7,6 +7,42 @@
 
 use crate::math::flush_denormal;
 
+/// 齿音消除参数的定义域与缺省（**唯一事实源**，T-FIX-2019995）。
+///
+/// MCP 契约（`yeban-mcp` 的 `effect_params.rs`）经
+/// `yeban_model::effect_defaults` 转发本表，不再各自维护字面量；
+/// `sanitised` 的钳制域与 `DEFAULT` 的缺省也取自本表。
+pub mod spec {
+    /// 齿音中心频率（Hz）。
+    pub const FREQ_HZ: (f32, f32) = (3000.0, 12_000.0);
+    /// 中心频率缺省（Hz）。
+    pub const FREQ_HZ_DEFAULT: f32 = 6500.0;
+    /// 齿音带通 Q 值。
+    pub const Q: (f32, f32) = (0.5, 8.0);
+    /// Q 缺省。
+    pub const Q_DEFAULT: f32 = 1.4;
+    /// 触发阈值（dBFS）。
+    pub const THRESHOLD_DB: (f32, f32) = (-60.0, 0.0);
+    /// 阈值缺省（dBFS）。
+    pub const THRESHOLD_DB_DEFAULT: f32 = -24.0;
+    /// 最大衰减深度（dB，0 = 旁通）。
+    pub const RANGE_DB: (f32, f32) = (0.0, 24.0);
+    /// 衰减深度缺省（dB，旁通）。
+    pub const RANGE_DB_DEFAULT: f32 = 0.0;
+    /// 压缩比（`:1`）。
+    pub const RATIO: (f32, f32) = (1.0, 20.0);
+    /// 压缩比缺省（`:1`）。
+    pub const RATIO_DEFAULT: f32 = 6.0;
+    /// 分频/宽带切换（1=分频 0=宽带）。
+    pub const SPLIT_BAND: (f32, f32) = (0.0, 1.0);
+    /// 分频开关缺省（分频）。
+    pub const SPLIT_BAND_DEFAULT: f32 = 1.0;
+    /// 侧链监听开关（0/1）。
+    pub const LISTEN: (f32, f32) = (0.0, 1.0);
+    /// 监听开关缺省（关）。
+    pub const LISTEN_DEFAULT: f32 = 0.0;
+}
+
 /// De-Esser 参数（`Copy`，离线与实时共享）。
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct DeEsserParams {
@@ -27,28 +63,59 @@ pub struct DeEsserParams {
 }
 
 impl DeEsserParams {
-    /// 默认参数（`range_db = 0.0` 为旁通）。
+    /// 默认参数（`range_db = 0.0` 为旁通；数值取自 [`spec`]）。
     pub const DEFAULT: Self = Self {
-        freq_hz: 6500.0,
-        threshold_db: -24.0,
-        range_db: 0.0,
-        ratio: 6.0,
+        freq_hz: spec::FREQ_HZ_DEFAULT,
+        threshold_db: spec::THRESHOLD_DB_DEFAULT,
+        range_db: spec::RANGE_DB_DEFAULT,
+        ratio: spec::RATIO_DEFAULT,
         split_band: true,
         listen: false,
-        q: 1.4,
+        q: spec::Q_DEFAULT,
+    };
+
+    /// 一键插入种子（T-FIX-2019995）：契约缺省与 DSP 缺省统一到旁通
+    /// （`range_db = 0`）后，新插入的齿音消除按本组可听值播种
+    /// （等于统一前的契约缺省：阈值 −20 dB、深度 8 dB、Q 2.0），
+    /// 「插上即听见」的第一声不变。既有工程与 MCP 显式参数不走这里。
+    pub const INSERT_SEED: Self = Self {
+        threshold_db: -20.0,
+        range_db: 8.0,
+        q: 2.0,
+        ..Self::DEFAULT
     };
 
     /// 钳制到合法范围并清洗非有限值。
     #[must_use]
     pub fn sanitised(self) -> Self {
         Self {
-            freq_hz: clamp_finite(self.freq_hz, 3000.0, 12_000.0, 6500.0),
-            threshold_db: clamp_finite(self.threshold_db, -60.0, 0.0, -24.0),
-            range_db: clamp_finite(self.range_db, 0.0, 24.0, 0.0),
-            ratio: clamp_finite(self.ratio, 1.0, 20.0, 6.0),
+            freq_hz: clamp_finite(
+                self.freq_hz,
+                spec::FREQ_HZ.0,
+                spec::FREQ_HZ.1,
+                spec::FREQ_HZ_DEFAULT,
+            ),
+            threshold_db: clamp_finite(
+                self.threshold_db,
+                spec::THRESHOLD_DB.0,
+                spec::THRESHOLD_DB.1,
+                spec::THRESHOLD_DB_DEFAULT,
+            ),
+            range_db: clamp_finite(
+                self.range_db,
+                spec::RANGE_DB.0,
+                spec::RANGE_DB.1,
+                spec::RANGE_DB_DEFAULT,
+            ),
+            ratio: clamp_finite(
+                self.ratio,
+                spec::RATIO.0,
+                spec::RATIO.1,
+                spec::RATIO_DEFAULT,
+            ),
             split_band: self.split_band,
             listen: self.listen,
-            q: clamp_finite(self.q, 0.5, 8.0, 1.4),
+            q: clamp_finite(self.q, spec::Q.0, spec::Q.1, spec::Q_DEFAULT),
         }
     }
 

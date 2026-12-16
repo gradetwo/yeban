@@ -146,9 +146,15 @@ step "hdiutil create → $out_dir/$name.dmg"
 size_kb="$(du -sk "$dmgroot" | awk '{print $1}')"
 size_mb=$(( size_kb / 1024 * 2 + 64 ))
 echo "[pkg-dmg] 镜像容量: ${size_mb}m (dmgroot ${size_kb} KB)"
-hdiutil create -volname "Yeban $version" -srcfolder "$dmgroot" -ov -format UDZO \
-  -size "${size_mb}m" \
-  "$out_dir/$name.dmg"
+create_ok=0
+for attempt in 1 2 3; do
+  if hdiutil create -volname "Yeban $version" -srcfolder "$dmgroot" -ov -format UDZO \
+    -size "${size_mb}m" \
+    "$out_dir/$name.dmg"; then create_ok=1; break; fi
+  echo "[pkg-dmg] hdiutil create 第 $attempt 次失败（Resource busy 等瞬态），10 秒后重试"
+  sleep 10
+done
+[[ "$create_ok" == "1" ]] || die "hdiutil create 三次均失败"
 # 镜像已生成，立即释放 dmgroot 暂存目录，给后续 hdiutil verify/attach 留足空间
 rm -rf "$dmgroot"
 write_sha256_sidecar "$out_dir" "$name.dmg"
