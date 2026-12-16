@@ -1,4 +1,4 @@
-# 四方对齐矩阵（系统 / GUI / MCP / TUI，121 行）
+# 四方对齐矩阵（系统 / GUI / MCP / TUI，122 行）
 
 > **一句话定位**：这份文件回答**唯一**一个问题 ——
 > **"某个功能在系统侧实现了没有、在 GUI 侧暴露了没有、在 MCP 侧暴露了没有、在 TUI 侧暴露了没有，四者错位在哪、为什么、谁来补、什么时候补"**。
@@ -34,13 +34,13 @@
 - 系统+GUI+MCP（TUI无）：50 行
 - 系统+GUI+TUI（MCP无）：7 行
 - 系统+MCP+TUI（GUI无）：3 行
-- 系统+GUI（MCP、TUI无）：6 行
+- 系统+GUI（MCP、TUI无）：7 行
 - 系统+MCP（GUI、TUI无）：10 行
 - 系统+TUI（GUI、MCP无）：0 行
 - 仅系统：12 行
 - 仅计划（系统也未实现）：2 行
 - 前端独有（系统没有）：1 行
-- **合计：121 行**
+- **合计：122 行**
 
 > ⚠ 只改表格不改这一节 ⇒ `check_feature_alignment.py` 立刻变红（第 4 条判据）。数字要么能被命令复核，要么别写。
 
@@ -157,6 +157,7 @@
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | `symphonia` 解码 → 内容寻址 PCM 资产 | 已实现｜`crates/yeban-decode/src/decode.rs:231`（`decode_bytes`）、`asset.rs`；台账 `docs/ledger/decode-core-notes.md`；硬边界"解码永不在实时回调路径上"（`ARCH-TOP-002`） | 无｜无音频导入控件 | 部分｜只在 `yeban_render_master`（`format`/`sampleRate`/`normalize`/`path`）的音频片段路径上被消费（`crates/yeban-mcp/src/domain/render.rs:1715`）；**没有**独立导入工具 | 无｜无音频导入/解码入口 | 原因：规范 §7.2 的十个工具里没有音频导入位；计划：**需要人类裁决**是否扩工具集；状态：人类决策中 ⚠ **2026-10-22 就地更正（行号）**：旧记 `decode.rs:97` 已漂移 ⇒ `pub fn decode_bytes(` 现位于第 **173** 行；⚠ **2026-12-06 就地更正（行号）**：旧记第 **173** 行已漂移 ⇒ `pub fn decode_bytes(` 现位于第 **231** 行（2026-12-06 实测，基线 `b14d44354`，T-FIX-2006652）。 |
 | `rubato` sinc 重采样（离线档：源率任意、上限 768 kHz `DEFAULT_MAX_SAMPLE_RATE`，五档 44.1 / 48 / 88.2 / 96 / 192 kHz 只是工程/目标侧） | 已实现｜`crates/yeban-decode/src/resample.rs` 的 `resample_interleaved`（BlackmanHarris2 / 256 抽头 / 1024 帧一块）；源率上限锚点 `crates/yeban-decode/src/limits.rs` 的 `DEFAULT_MAX_SAMPLE_RATE`；按 `D32` **不**作跨架构位级承诺 | 有｜导出对话框采样率选择器 `crates/yeban-app/ui/dialogs/export_wav_dialog.slint` 的 `sample-rate-options` / `export-wav-sample-rate-input`（只复述工程率，异率以 `SampleRateMismatch` 响亮拒绝、不重采样）；设置面板设备采样率选择器（锚点 `crates/yeban-app/src/host/tracks_mixer.rs` 的 `audio_sample_rate_labels`，只改设备请求率）；新建工程五档按钮定死工程率 | 有｜`yeban_render_master` 的 `sampleRate`（锚点：`crates/yeban-mcp/src/tools.rs` 的 `RENDER_MASTER_PARAMS.sampleRate` 参数声明，不钉行号） | 无｜有意不做，非前端职责 | 原因：TUI 无采样率选择面（工程率新建时定死、导出异率拒绝，见 ARCH §10.2.1 双读数口径）；计划：无；状态：有意不做 |
+| 输入监听（input monitoring；录音会话抽头混入主总线监听） | 已实现｜`crates/yeban-engine/src/input_monitor.rs` 的 `InputMonitorControls` / `InputMonitorProducer::push`（开＋已武装＋未丢设备三门；默认全关、增益 unity）；`crates/yeban-engine/src/rt.rs` 的 `process_quantum`（`band_solo` 之后、`monitor_bypass` 之外混入）；`crates/yeban-app/src/engine_host.rs` 的 `set_input_monitor_enabled` / `set_input_monitor_armed` / `set_input_monitor_gain` / `render_into`；`crates/yeban-app/src/host/devices_transport.rs` 录音工厂 `default_input_factory_with_tap` ＋ `crates/yeban-app/src/record_device.rs` 的 `attach_monitor_tap`（抽头生产端只在一条 take 录制会话存在；未起录即使已武装也听不到）；开关不随工程/设置持久化 | 有｜`crates/yeban-app/ui/input_monitor_bar.slint` 的 `input-monitor-toggle` / `input-monitor-retry` / `input-monitor-level-text` / `input-monitor-status`；`crates/yeban-app/ui/app.slint` 走带菜单（`transport-input-monitor`）与 `crates/yeban-app/ui/transport_bar.slint` 溢出菜单 `transport-overflow-input-monitor-row`（双入口同一开关，`wire_input_monitor` 接线） | 无｜无 MCP 输入监听工具（负登记） | 无｜TUI 无输入监听入口（负登记） | 原因：输入监听是引擎本机实时监听通路＋GUI 监听条/走带双入口闭环，MCP/CLI/TUI 有意不承载；增益固定 unity 无 UI 调节，监听声不进导出、不持久化；九语手册 ch05/glossary 已登记；计划：无（有意不做 MCP/TUI 入口与增益调节）；状态：有意不做 |
 | 实时档采样率转换 `RateConverter`（设备率 ≠ 工程率） | 已实现｜`crates/yeban-engine/src/resample.rs` 的 `RateConverter`（`RESAMPLER_TAPS` = 32 抽头、`RESAMPLER_PHASES` = 256 相位、`latency_input_frames` 恒定延迟 16 输入帧，符号锚点不钉行号）；输出端 `crates/yeban-engine/src/device.rs` 的 `ConvertedOutput`，录音输入端 `crates/yeban-app/src/record_device.rs` 的 `attach_converter` | 有｜设置面板设备采样率选择器（锚点 `crates/yeban-app/src/host/tracks_mixer.rs` 的 `audio_sample_rate_labels`）改设备请求率，率不一致时状态行明示「正在实时转换」（同文件采样率不一致文案） | 无｜MCP 无实时转换面（`sampleRate` 是离线渲染参数，属上一行离线档） | 无｜TUI 无设备率选择与实时转换指示 | 原因：实时转换是设备通路内部行为，工具面与终端不承载设备协商；计划：无；状态：有意不做 |
 | 解码尺寸上限与容器 / 位深 / 声道矩阵 | 已实现｜`crates/yeban-decode/src/limits.rs`；台账 `docs/ledger/decode-limits-notes.md`（上限口径写死并判据钉住） | 无｜无 | 部分｜渲染路径按同一上限拒绝（`crates/yeban-mcp/src/domain/render.rs` 的容器/编解码矩阵），但**没有**独立导入面可显式报上限 | 无｜无解码入口 | 原因：上限只在"真的有导入入口"时才有意义；计划：与音频导入工具同一次落地；状态：PENDING |
 

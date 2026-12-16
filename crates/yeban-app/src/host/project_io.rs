@@ -772,7 +772,7 @@ pub(super) fn window_title_for_path(path: &std::path::Path) -> String {
 /// T-FIX-2019868：窗口标题的唯一规则，打开 / 重命名 / 另存为 / 投影四条
 /// 路径共用。用户显式重命名过 ⇒ 工程标题（另存为不作废显式标记，与
 /// T-FIX-2019863 落地口径一致）；否则已有正式磁盘落点 ⇒ 该文件 stem；
-/// 无落点（未保存 / 草稿 / 残留临时文件）⇒ 工程标题。
+/// 无落点（未保存 / 草稿 / 残留临时文件 / 旧版 `.recover`）⇒ 工程标题。
 #[must_use]
 pub(super) fn window_title_for(
     title_explicit: bool,
@@ -783,7 +783,7 @@ pub(super) fn window_title_for(
         return project_title.to_owned();
     }
     match target {
-        Some(path) if !crate::autosave::is_draft(path) && !crate::autosave::is_stale_temp(path) => {
+        Some(path) if !crate::autosave::is_recovery_session_path(path) => {
             window_title_for_path(path)
         }
         _ => project_title.to_owned(),
@@ -1028,14 +1028,14 @@ pub fn apply_save_outcome(ui: &MainWindow, outcome: &crate::save_action::SaveOut
 pub fn apply_opened_project_save_status(ui: &MainWindow, path: Option<&std::path::Path>) {
     // T-FIX-2016749：换了工程 ⇒ 上一工程的显式标题标记作废，标题/落点与保存格
     // 一起指向新工程；落点先行更新，紧随其后的全量投影才不会拿旧文件 stem
-    // 覆盖新标题（多工程切换不误认）。草稿/残留临时文件没有正式落点，与
+    // 覆盖新标题（多工程切换不误认）。恢复会话路径没有正式落点，与
     // `retarget_autosave_target` 同口径置空，标题回落工程标题由投影写入。
     ui.set_project_title_explicit(false);
     match path {
         Some(path) => {
             ui.set_save_status(format!("已打开：{}", path.display()).into());
             ui.set_save_succeeded(true);
-            if crate::autosave::is_draft(path) || crate::autosave::is_stale_temp(path) {
+            if crate::autosave::is_recovery_session_path(path) {
                 crate::autosave::set_current_target(None);
             } else {
                 crate::autosave::set_current_target(Some(path.to_path_buf()));

@@ -6401,8 +6401,15 @@ impl App {
         self.save_to(&path)
     }
 
-    /// 保存到指定路径。
+    /// 保存到指定路径（写盘成功后接管目标路径的会话锁）。
     pub fn save_to(&mut self, path: &Path) -> Result<String, String> {
+        self.save_to_inner(path, true)
+    }
+
+    /// `take_over_lock=false` 供自动保存快照：快照写盘**不得**接管或释放
+    /// 正式工程的会话锁（T-FIX-2020073 F1），否则快照一落盘原工程锁即被
+    /// 释放、改锁快照路径，另一进程可并发写原工程。
+    fn save_to_inner(&mut self, path: &Path, take_over_lock: bool) -> Result<String, String> {
         let source_path = self.project_path.as_deref().unwrap_or(path);
         let mut project = self.port.project();
         if let Some(archive) = &self.archive {
@@ -6422,7 +6429,9 @@ impl App {
         } else {
             yeban_app::save::save_archive_file(&archive, path)
                 .map_err(|error| format!("保存失败：{error}"))?;
-            self.take_over_session_lock(path);
+            if take_over_lock {
+                self.take_over_session_lock(path);
+            }
         }
         self.project.embedded_samples = archive.project.embedded_samples.clone();
         let asset_bytes: BTreeMap<AssetHash, Vec<u8>> = archive.assets.iter().cloned().collect();
@@ -8712,7 +8721,7 @@ impl App {
         let target = self.autosave_target_path();
         let prev_path = self.project_path.clone();
         let prev_dirty = self.dirty;
-        match self.save_to(&target) {
+        match self.save_to_inner(&target, false) {
             Ok(_) => {
                 self.project_path = prev_path;
                 self.dirty = prev_dirty;
