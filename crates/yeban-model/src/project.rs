@@ -2647,6 +2647,11 @@ impl YebanProjectV1 {
                     id: self.master_bus_track_id,
                 });
             }
+            if master.is_frozen() {
+                return Err(ModelError::MasterBusFrozen {
+                    id: self.master_bus_track_id,
+                });
+            }
         }
 
         for (key, track) in &self.tracks {

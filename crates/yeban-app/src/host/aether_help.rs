@@ -1211,17 +1211,46 @@ fn report_freeze_failure(ui: &MainWindow, message: String, detail: String) {
     ui.set_show_floating_toast(true);
 }
 
+/// 冻结动作收尾的 GUI 结局（F3：`Deferred` 不得被当成烘焙完成）。
+enum FreezeBakeActionOutcome {
+    Baked,
+    Skipped,
+    Deferred,
+    Failed,
+}
+
 /// 冻结后把「烘焙跳过」从 stderr 抬到 GUI：点名轨道 + 原因，回退实时声源。
 ///
 /// 烘焙仍由 `EngineHost` 唯一执行（本函数只 publish 一次并读 `frozen_bake_report()`），
-/// ⛔ 不在这里另起一口烘焙器。
+/// ⛔ 不在这里另起一口烘焙器。`Deferred` 时登记目标轨，由异步结果落终态后经 GUI 心跳响亮提示。
 fn report_freeze_bake_skip(
     ui: &MainWindow,
     port: &UndoPort,
     engine: &Rc<RefCell<EngineHost>>,
     track_id: EntityId,
-) -> bool {
-    publish_project_for_audition(port, engine);
+) -> FreezeBakeActionOutcome {
+    match publish_project_for_audition(port, engine) {
+        Some(Ok(PublishOutcome::Deferred)) => {
+            engine.borrow_mut().watch_deferred_freeze_bake(track_id);
+            return FreezeBakeActionOutcome::Deferred;
+        }
+        Some(Ok(PublishOutcome::Published(_))) => {}
+        Some(Err(error)) => {
+            let reason = error.to_string();
+            report_freeze_failure(ui, crate::trf!("冻结失败：{}", reason.clone()), reason);
+            return FreezeBakeActionOutcome::Failed;
+        }
+        None => {
+            if !engine.borrow().has_engine() {
+                report_freeze_failure(
+                    ui,
+                    crate::tr!("音频引擎未连接：无法播放。"),
+                    "音频引擎未连接".to_owned(),
+                );
+                return FreezeBakeActionOutcome::Failed;
+            }
+        }
+    }
     let reason = {
         let host = engine.borrow();
         host.frozen_bake_report()
@@ -1231,21 +1260,39 @@ fn report_freeze_bake_skip(
             .map(|skip| skip.reason.clone())
     };
     let Some(reason) = reason else {
-        return false;
+        return FreezeBakeActionOutcome::Baked;
     };
     let label = port
         .with_project(|project| freeze_track_label(project, track_id))
         .unwrap_or_else(|| track_id.to_canonical_string());
-    report_freeze_failure(
-        ui,
-        crate::trf!(
-            "冻结烘焙跳过：轨道「{}」未烘焙，已回退实时声源；原因：{}",
-            label,
-            reason
-        ),
-        reason,
+    report_freeze_bake_skip_named(ui, &label, reason);
+    FreezeBakeActionOutcome::Skipped
+}
+
+/// 把异步落终态的冻结烘焙通知（跳过或完成）投到 GUI。
+pub(super) fn announce_freeze_bake_notices(
+    ui: &MainWindow,
+    project: &YebanProjectV1,
+    notices: Vec<crate::engine_host::FrozenBakeNotice>,
+) {
+    for notice in notices {
+        if let Some(reason) = notice.skipped_reason {
+            let label = freeze_track_label(project, notice.track);
+            report_freeze_bake_skip_named(ui, &label, reason);
+        } else {
+            update_toast(ui, crate::tr!("已冻结当前轨（烘焙完成）"));
+        }
+    }
+}
+
+/// 「烘焙跳过」提示的唯一文案/详情格式（同步与异步路径共用）。
+fn report_freeze_bake_skip_named(ui: &MainWindow, label: &str, reason: String) {
+    let message = crate::trf!(
+        "冻结烘焙跳过：轨道「{}」未烘焙，已回退实时声源；原因：{}",
+        label,
+        reason.clone()
     );
-    true
+    report_freeze_failure(ui, message, reason);
 }
 
 /// 报错时点名轨道用的标签：轨名优先，空名回退工程内 ULID。
@@ -1261,16 +1308,19 @@ fn freeze_track_label(project: &YebanProjectV1, track_id: EntityId) -> String {
         )
 }
 
-pub(super) fn publish_project_for_audition(port: &UndoPort, engine: &Rc<RefCell<EngineHost>>) {
+pub(super) fn publish_project_for_audition(
+    port: &UndoPort,
+    engine: &Rc<RefCell<EngineHost>>,
+) -> Option<Result<PublishOutcome, EngineHostError>> {
     let mark = crate::engine_host::EditMark::from_display(&port.display());
     let should = {
         let host = engine.borrow();
         host.has_engine() && host.should_publish(mark)
     };
     if should {
-        let _ = port.with_project(|project| {
-            let _ = engine.borrow_mut().publish_project(project, mark);
-        });
+        port.with_project(|project| engine.borrow_mut().publish_project(project, mark))
+    } else {
+        None
     }
 }
 
@@ -1427,7 +1477,7 @@ pub(super) fn resolve_and_prepare_audition_target(
         },
     }
 
-    publish_project_for_audition(port, engine);
+    let _ = publish_project_for_audition(port, engine);
 
     let selected3 = selected_track_id(ui);
     port.with_project(|project| {
@@ -2770,12 +2820,19 @@ pub fn wire_aether_actions(
                             match port.commit_ops(now_ms(), "冻结轨道（烘焙 WAV）", ops) {
                                 Ok(_) => {
                                     refresh_undo_window(&ui, &port, true);
-                                    if !report_freeze_bake_skip(&ui, &port, &engine, tid) {
-                                        report_notice(
+                                    match report_freeze_bake_skip(&ui, &port, &engine, tid) {
+                                        FreezeBakeActionOutcome::Baked => report_notice(
                                             &ui,
                                             &crate::tr!("已冻结当前轨（烘焙完成）"),
                                             false,
-                                        );
+                                        ),
+                                        FreezeBakeActionOutcome::Deferred => report_notice(
+                                            &ui,
+                                            &crate::tr!("已冻结当前轨（触发烘焙 WAV）"),
+                                            false,
+                                        ),
+                                        FreezeBakeActionOutcome::Skipped
+                                        | FreezeBakeActionOutcome::Failed => {}
                                     }
                                 }
                                 Err(err) => {
@@ -3544,8 +3601,15 @@ pub fn wire_aether_actions(
                         }
                         refresh_undo_window(&ui, &port, true);
                         if new_frozen {
-                            if !report_freeze_bake_skip(&ui, &port, &engine, track_id) {
-                                update_toast(&ui, crate::tr!("已冻结当前轨（烘焙完成）"));
+                            match report_freeze_bake_skip(&ui, &port, &engine, track_id) {
+                                FreezeBakeActionOutcome::Baked => {
+                                    update_toast(&ui, crate::tr!("已冻结当前轨（烘焙完成）"));
+                                }
+                                FreezeBakeActionOutcome::Deferred => {
+                                    update_toast(&ui, crate::tr!("已冻结当前轨（触发烘焙 WAV）"));
+                                }
+                                FreezeBakeActionOutcome::Skipped
+                                | FreezeBakeActionOutcome::Failed => {}
                             }
                         } else {
                             update_toast(&ui, crate::tr!("已解冻当前轨（恢复实时渲染）"));

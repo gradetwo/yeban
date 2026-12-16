@@ -156,6 +156,8 @@ pub fn bake_cache_key_for_track(project: &YebanProjectV1, track_id: EntityId) ->
         &project.tempo_map,
         &project.time_signature,
         &project.audio_config,
+        project.rng_seed,
+        &project.embedded_samples,
     );
     serde_json::to_vec(&tuple)
         .ok()
@@ -603,4 +605,56 @@ fn hex_digest(digest: &[u8; 32]) -> String {
         text.push_str(&format!("{byte:02x}"));
     }
     text
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn track_cache_key_tracks_seed_and_embedded_samples_but_not_unrelated_metadata() {
+        let mut project = yeban_model::samples::filled_project();
+        let track_id = project
+            .tracks
+            .values()
+            .find(|track| track.id != project.master_bus_track_id)
+            .expect("filled project 至少一条非主总线轨")
+            .id;
+        let base = bake_cache_key_for_track(&project, track_id).expect("逐轨缓存键");
+
+        project.rng_seed = project.rng_seed.wrapping_add(1);
+        assert_ne!(
+            bake_cache_key_for_track(&project, track_id).as_deref(),
+            Some(base.as_str()),
+            "改 rng_seed 必须使逐轨烘焙缓存键变化"
+        );
+        project.rng_seed = yeban_model::project::DEFAULT_RNG_SEED;
+        assert_eq!(
+            bake_cache_key_for_track(&project, track_id).as_deref(),
+            Some(base.as_str())
+        );
+
+        let old_sample = project
+            .embedded_samples
+            .insert("samples/embedded.sfz".to_owned(), "a".repeat(64));
+        assert_eq!(old_sample, None);
+        assert_ne!(
+            bake_cache_key_for_track(&project, track_id).as_deref(),
+            Some(base.as_str()),
+            "改 embedded_samples 必须使逐轨烘焙缓存键变化"
+        );
+        project.embedded_samples.clear();
+        assert_eq!(
+            bake_cache_key_for_track(&project, track_id).as_deref(),
+            Some(base.as_str())
+        );
+
+        project.title.push_str(" unrelated");
+        project.metadata.tags.push("unrelated".to_owned());
+        assert_eq!(
+            bake_cache_key_for_track(&project, track_id).as_deref(),
+            Some(base.as_str()),
+            "与轨声学输出无关的顶层字段不应使逐轨缓存键失效"
+        );
+    }
 }

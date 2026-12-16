@@ -3444,9 +3444,15 @@ impl ProductionLoop {
         };
         let clip_launching = engine.is_clip_launching();
         let vst3_fault_notice = engine.take_new_vst3_fault();
+        let freeze_bake_notices = if project.is_some() {
+            engine.take_deferred_freeze_bake_notices()
+        } else {
+            Vec::new()
+        };
         drop(engine);
         if let Some(project) = project {
             self.announce_audio_clip_skips(ui, project);
+            announce_freeze_bake_notices(ui, project, freeze_bake_notices);
         }
         if let Some(applied) = scene_applied {
             if applied > self.scene_applied_seen {

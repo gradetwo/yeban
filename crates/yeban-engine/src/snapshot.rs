@@ -725,7 +725,7 @@ impl EngineSnapshot {
             );
         }
         for (id, track) in &project.tracks {
-            if track.is_frozen() {
+            if *id != project.master_bus_track_id && track.is_frozen() {
                 latencies.set(*id, 0);
             }
         }
@@ -1353,6 +1353,9 @@ impl EngineSnapshot {
     ) -> Option<Self> {
         if prev.bpm.to_bits() != next.bpm.to_bits()
             || prev.tempo_map != next.tempo_map
+            || prev.time_signature != next.time_signature
+            || prev.time_signature_map != next.time_signature_map
+            || prev.rng_seed != next.rng_seed
             || prev.audio_config != next.audio_config
             || prev.master_bus_track_id != next.master_bus_track_id
             || prev.routing_graph != next.routing_graph
@@ -3065,6 +3068,38 @@ mod incremental_projection_tests {
         assert!(
             base.try_incremental_midi_update(&project, &mixer_next, 3)
                 .is_none()
+        );
+
+        // Seed / time-signature / time-signature-map changes must also use full rebuild.
+        let mut seed_next = next.clone();
+        seed_next.rng_seed = seed_next.rng_seed.wrapping_add(1);
+        assert!(
+            base.try_incremental_midi_update(&project, &seed_next, 4)
+                .is_none(),
+            "rng_seed 变化必须走全量重建"
+        );
+
+        let mut signature_next = next.clone();
+        signature_next.time_signature.numerator =
+            signature_next.time_signature.numerator.saturating_add(1);
+        assert!(
+            base.try_incremental_midi_update(&project, &signature_next, 5)
+                .is_none(),
+            "time_signature 变化必须走全量重建"
+        );
+
+        let mut map_next = next.clone();
+        map_next.time_signature_map.insert(
+            1920,
+            yeban_model::project::TimeSignature {
+                numerator: 3,
+                denominator: 4,
+            },
+        );
+        assert!(
+            base.try_incremental_midi_update(&project, &map_next, 6)
+                .is_none(),
+            "time_signature_map 变化必须走全量重建"
         );
     }
 }

@@ -85,3 +85,26 @@ fn freezing_the_master_bus_is_rejected_with_a_reason() {
         "被拒绝后主总线不得变成冻结态"
     );
 }
+
+#[test]
+fn validate_rejects_a_frozen_master_bus() {
+    let mut project = demo_project();
+    let master_id = project.master_bus_track_id;
+    project
+        .tracks
+        .get_mut(&master_id)
+        .expect("演示工程必须有主总线")
+        .frozen = Some(true);
+    let error = project
+        .validate()
+        .expect_err("主总线 frozen=true 的工程必须在校验阶段被响亮拒绝");
+    assert!(
+        matches!(error, ModelError::MasterBusFrozen { id } if id == master_id),
+        "应报 MasterBusFrozen 且点名主总线：{error:?}"
+    );
+    let message = error.to_string();
+    assert!(
+        message.contains("master bus cannot be frozen"),
+        "拒绝文案必须带主总线不可冻结原因：{message}"
+    );
+}

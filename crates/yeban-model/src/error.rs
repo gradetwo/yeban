@@ -771,6 +771,13 @@ pub enum ModelError {
         id: EntityId,
     },
 
+    /// 主总线轨被标成了冻结态。
+    #[error("master bus cannot be frozen: track `{id}` is the output, not a freezable source")]
+    MasterBusFrozen {
+        /// 被标成冻结态的主总线身份。
+        id: EntityId,
+    },
+
     /// 该操作要求 MIDI 片段，但目标是音频片段（或反之）。
     #[error("clip `{id}` does not hold the content kind required by this operation")]
     ClipContentKindMismatch {

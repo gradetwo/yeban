@@ -187,6 +187,15 @@ pub struct FrozenBakeSkip {
     pub reason: String,
 }
 
+/// 一条延迟烘焙完成后的 GUI 通知（F3：Deferred 首冻不提前报成功，异步有果再响亮提示）。
+#[derive(Clone, Debug)]
+pub struct FrozenBakeNotice {
+    /// 目标轨。
+    pub track: EntityId,
+    /// `Some(reason)` = 烘焙跳过/失败；`None` = 烘焙完成。
+    pub skipped_reason: Option<String>,
+}
+
 impl FrozenBakeReport {
     /// 空报告（没有注入也没有跳过）。
     #[must_use]
@@ -1702,6 +1711,10 @@ pub struct EngineHost {
     /// ⭐ **冻结烘焙后台失败记录**：(轨, 逐轨缓存键) ⇒ 错误文本（免主线程死循环重试）。
     #[cfg(feature = "in-process-mcp")]
     frozen_bake_failures: BTreeMap<(EntityId, String), String>,
+    /// 首冻结返回 `Deferred` 后等待异步结果再向 GUI 提示的轨。
+    pending_freeze_bake_announcements: BTreeSet<EntityId>,
+    /// 异步冻结烘焙落到终态后待 GUI 取走的响亮通知。
+    deferred_freeze_bake_notices: Vec<FrozenBakeNotice>,
     /// ⭐ ⭐ **发布装载的后台线程**（CODE_AUDIT_REPORT P0-7）：`publish_project`
     arm_worker: ArmWorker,
     /// ⭐ **SFZ 后台解码的失败记录**（P0-7）：`(轨, 缓存键, 采样率位型) ⇒ 错误`。
@@ -2240,6 +2253,38 @@ impl EngineHost {
         &self.frozen_bake_report
     }
 
+    /// 首冻被 `Deferred` 时登记目标轨：等异步烘焙写入最终报告后再向 GUI 报完成或跳过。
+    pub fn watch_deferred_freeze_bake(&mut self, track: EntityId) {
+        self.pending_freeze_bake_announcements.insert(track);
+    }
+
+    /// 取走已落终态的异步冻结烘焙通知（GUI 心跳消费，一次清空）。
+    #[must_use]
+    pub fn take_deferred_freeze_bake_notices(&mut self) -> Vec<FrozenBakeNotice> {
+        std::mem::take(&mut self.deferred_freeze_bake_notices)
+    }
+
+    /// 把已登记轨的异步终态转成通知：跳过带原因，成功无原因；已解冻/不在报告的安静丢弃。
+    fn settle_deferred_freeze_bake_notices(&mut self, report: &FrozenBakeReport) {
+        if self.pending_freeze_bake_announcements.is_empty() {
+            return;
+        }
+        let pending = std::mem::take(&mut self.pending_freeze_bake_announcements);
+        for track in pending {
+            if let Some(skip) = report.skipped.iter().find(|skip| skip.track == track) {
+                self.deferred_freeze_bake_notices.push(FrozenBakeNotice {
+                    track,
+                    skipped_reason: Some(skip.reason.clone()),
+                });
+            } else if report.baked.iter().any(|baked| baked.track == track) {
+                self.deferred_freeze_bake_notices.push(FrozenBakeNotice {
+                    track,
+                    skipped_reason: None,
+                });
+            }
+        }
+    }
+
     /// 打开/关闭诊断输出（默认关闭静默，保持既有 CLI 行为）。
     pub fn set_quiet_diagnostics(&mut self, quiet: bool) {
         self.quiet_diagnostics = quiet;
@@ -2383,6 +2428,7 @@ impl EngineHost {
         self.frozen_bake_cache
             .retain(|track, _| frozen.contains(track));
         if frozen.is_empty() {
+            self.settle_deferred_freeze_bake_notices(&report);
             self.frozen_bake_report = report;
             return snapshot;
         }
@@ -2476,6 +2522,7 @@ impl EngineHost {
                 );
             }
         }
+        self.settle_deferred_freeze_bake_notices(&report);
         self.frozen_bake_report = report;
         snapshot
     }
@@ -3157,8 +3204,15 @@ impl EngineHost {
         #[cfg(feature = "in-process-mcp")]
         {
             let frozen = crate::freeze_bake::frozen_tracks(project);
+            let frozen_keys: BTreeMap<EntityId, String> = frozen
+                .iter()
+                .filter_map(|track| {
+                    crate::freeze_bake::bake_cache_key_for_track(project, *track)
+                        .map(|key| (*track, key))
+                })
+                .collect();
             self.frozen_bake_failures
-                .retain(|(track, _), _| frozen.contains(track));
+                .retain(|(track, key), _| frozen_keys.get(track).is_some_and(|live| live == key));
             if !frozen.is_empty() {
                 let mut lazy_assets: Option<std::sync::Arc<BTreeMap<AssetHash, Vec<u8>>>> = None;
                 let project_path = self.bake_project_path();
@@ -3167,9 +3221,7 @@ impl EngineHost {
                     .map(|elapsed| elapsed.as_millis() as u64)
                     .unwrap_or(0);
                 for track in frozen {
-                    let Some(cache_key) =
-                        crate::freeze_bake::bake_cache_key_for_track(project, track)
-                    else {
+                    let Some(cache_key) = frozen_keys.get(&track).cloned() else {
                         continue;
                     };
                     if self
@@ -5021,6 +5073,164 @@ mod frozen_zero_copy_tests {
             applied.right().as_ptr(),
             pcm.right().as_ptr(),
             "右声道必须复用同一 Arc 分配，不得复制采样"
+        );
+    }
+
+    #[test]
+    fn deferred_freeze_bake_queues_notice_only_after_async_terminal_state() {
+        let mut project = yeban_model::samples::filled_project();
+        let track = project
+            .tracks
+            .values()
+            .find(|track| track.id != project.master_bus_track_id)
+            .expect("filled project 至少一条非主总线轨")
+            .id;
+        let mut host = EngineHost::new();
+        host.set_quiet_diagnostics(true);
+        host.reload(&project, 1).expect("初始快照");
+        project.tracks.get_mut(&track).expect("目标轨存在").frozen = Some(true);
+        let mark = EditMark {
+            head: Some(EntityId::new()),
+            undone: 0,
+        };
+        assert_eq!(
+            host.publish_project(&project, mark).expect("首冻发布"),
+            PublishOutcome::Deferred,
+            "后台烘焙入队时首冻必须返回 Deferred"
+        );
+        assert!(
+            host.take_deferred_freeze_bake_notices().is_empty(),
+            "Deferred 首冻不得提前报完成"
+        );
+        host.watch_deferred_freeze_bake(track);
+
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+        loop {
+            match host.publish_project(&project, mark).expect("轮询发布") {
+                PublishOutcome::Published(_) => break,
+                PublishOutcome::Deferred => {
+                    assert!(
+                        std::time::Instant::now() < deadline,
+                        "等待冻结烘焙异步结果超时"
+                    );
+                    std::thread::sleep(std::time::Duration::from_millis(5));
+                }
+            }
+        }
+        let notices = host.take_deferred_freeze_bake_notices();
+        assert_eq!(notices.len(), 1, "异步落终态后应恰好投一条通知");
+        assert_eq!(notices[0].track, track);
+        if notices[0].skipped_reason.is_none() {
+            assert!(
+                host.frozen_bake_report()
+                    .baked
+                    .iter()
+                    .any(|baked| baked.track == track),
+                "无跳过原因的通知必须对应真实烘焙成功"
+            );
+        }
+        assert!(
+            host.take_deferred_freeze_bake_notices().is_empty(),
+            "通知取走后不得重复投递"
+        );
+    }
+
+    #[test]
+    fn deferred_freeze_failure_notice_carries_reason_after_drain() {
+        let mut project = yeban_model::samples::filled_project();
+        let track = project
+            .tracks
+            .values()
+            .find(|track| track.id != project.master_bus_track_id)
+            .expect("filled project 至少一条非主总线轨")
+            .id;
+        project.tracks.get_mut(&track).expect("目标轨存在").frozen = Some(true);
+        let key =
+            crate::freeze_bake::bake_cache_key_for_track(&project, track).expect("冻结轨缓存键");
+        let mut host = EngineHost::new();
+        host.watch_deferred_freeze_bake(track);
+        host.frozen_bake_failures
+            .insert((track, key), "NoAudibleContent: probe".to_owned());
+        let snapshot = EngineSnapshot::from_project(&project, 0).expect("快照");
+        let _ = host.arm_frozen_tracks_into_snapshot(&project, snapshot);
+        let notices = host.take_deferred_freeze_bake_notices();
+        assert_eq!(notices.len(), 1);
+        assert_eq!(notices[0].track, track);
+        assert_eq!(
+            notices[0].skipped_reason.as_deref(),
+            Some("NoAudibleContent: probe"),
+            "异步失败通知必须带逐字原因"
+        );
+    }
+
+    #[test]
+    fn stale_frozen_bake_failure_is_pruned_when_cache_key_changes_and_retried_on_rollback() {
+        let mut base_project = yeban_model::samples::filled_project();
+        let track = base_project
+            .tracks
+            .values()
+            .find(|track| track.id != base_project.master_bus_track_id)
+            .expect("filled project 至少一条非主总线轨")
+            .id;
+        let mut host = EngineHost::new();
+        host.set_quiet_diagnostics(true);
+        host.reload(&base_project, 1).expect("初始快照");
+        base_project
+            .tracks
+            .get_mut(&track)
+            .expect("目标轨存在")
+            .frozen = Some(true);
+        let project_a = base_project;
+        let key_a = crate::freeze_bake::bake_cache_key_for_track(&project_a, track).expect("key A");
+        host.frozen_bake_failures
+            .insert((track, key_a.clone()), "old-key-failure".to_owned());
+        let mark_a = EditMark {
+            head: Some(EntityId::new()),
+            undone: 0,
+        };
+        assert!(matches!(
+            host.publish_project(&project_a, mark_a).expect("publish A"),
+            PublishOutcome::Published(_)
+        ));
+        assert!(
+            host.frozen_bake_report()
+                .skipped
+                .iter()
+                .any(|skip| skip.track == track && skip.reason == "old-key-failure"),
+            "当前 key 的失败记录应生效并报告跳过"
+        );
+
+        let mut project_b = project_a.clone();
+        project_b.rng_seed = project_b.rng_seed.wrapping_add(1);
+        let key_b = crate::freeze_bake::bake_cache_key_for_track(&project_b, track).expect("key B");
+        assert_ne!(key_a, key_b);
+        host.frozen_bake_failures
+            .insert((track, key_b.clone()), "new-key-failure".to_owned());
+        let mark_b = EditMark {
+            head: Some(EntityId::new()),
+            undone: 0,
+        };
+        assert!(matches!(
+            host.publish_project(&project_b, mark_b).expect("publish B"),
+            PublishOutcome::Published(_)
+        ));
+        assert!(
+            !host
+                .frozen_bake_failures
+                .contains_key(&(track, key_a.clone())),
+            "切到新 key 后旧 key 失败项必须清除，不能永驻"
+        );
+        assert!(host.frozen_bake_failures.contains_key(&(track, key_b)));
+
+        let mark_rollback = EditMark {
+            head: Some(EntityId::new()),
+            undone: 0,
+        };
+        assert_eq!(
+            host.publish_project(&project_a, mark_rollback)
+                .expect("rollback publish"),
+            PublishOutcome::Deferred,
+            "回退旧 key 后应重新派发烘焙（Deferred），不得命中陈旧失败永不重试"
         );
     }
 }
