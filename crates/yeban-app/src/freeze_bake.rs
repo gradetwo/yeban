@@ -299,6 +299,11 @@ fn bake_request(
         start_tick: None,
         end_tick: None,
         adm: AdmMetadata::empty(),
+        target_true_peak_db_bits: None,
+        tolerance_lu_bits: None,
+        max_passes: None,
+        auto_headroom_peak_db_bits: None,
+        disable_corrections: false,
     }
 }
 
