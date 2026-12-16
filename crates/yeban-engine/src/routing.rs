@@ -555,6 +555,140 @@ fn compute_parallel_waves(
     waves
 }
 
+/// Solo-In-Place (SIP) 路由可闻性求值的统一核心（实/离线与快照共用）。
+///
+/// 规则：
+/// 1. 显式 `mute` 始终静音该节点并阻断信号继续向下游/上游传播；
+/// 2. 全工程无任何非主轨 `solo` 时，所有未静音节点均可闻；
+/// 3. 存在 `solo` 时：
+///    - 直接可闻：`!mute && (solo || solo_safe)`；
+///    - 上游穿透（Bus 独奏）：若某未静音节点显式 `solo`（不含仅 `solo_safe` 的节点），
+///      则沿音频出边指向它的未静音上游节点及其传递上游也变为可闻；
+///    - 下游穿透（轨独奏 → 总线）：若某可闻节点沿音频出边送往未静音总线，
+///      则该总线及其传递下游未静音总线也变为可闻（避免子轨独奏时被中间总线 `gate=0` 截断）。
+fn resolve_solo_audibility_impl<I, E>(nodes: I, audio_edges: E) -> BTreeMap<EntityId, bool>
+where
+    I: IntoIterator<Item = (EntityId, bool, bool, bool)>,
+    E: IntoIterator<Item = (EntityId, EntityId)>,
+{
+    let mut flags: BTreeMap<EntityId, (bool, bool, bool)> = BTreeMap::new();
+    let mut any_solo = false;
+    for (id, mute, solo, solo_safe) in nodes {
+        if solo {
+            any_solo = true;
+        }
+        flags.insert(id, (mute, solo, solo_safe));
+    }
+
+    let mut audible: BTreeMap<EntityId, bool> = BTreeMap::new();
+    if !any_solo {
+        for (&id, &(mute, _, _)) in &flags {
+            audible.insert(id, !mute);
+        }
+        return audible;
+    }
+
+    let mut upstream_feed: BTreeMap<EntityId, bool> = BTreeMap::new();
+    for (&id, &(mute, solo, solo_safe)) in &flags {
+        let direct = !mute && (solo || solo_safe);
+        audible.insert(id, direct);
+        upstream_feed.insert(id, !mute && solo);
+    }
+
+    let edges: Vec<(EntityId, EntityId)> = audio_edges
+        .into_iter()
+        .filter(|(src, dst)| src != dst && flags.contains_key(src) && flags.contains_key(dst))
+        .collect();
+
+    if edges.is_empty() {
+        return audible;
+    }
+
+    // 步骤 1：上游穿透（独奏总线 → 未静音上游源轨）
+    for _ in 0..flags.len() {
+        let mut changed = false;
+        for &(src, dst) in &edges {
+            if upstream_feed.get(&dst).copied().unwrap_or(false)
+                && !flags[&src].0
+                && !upstream_feed.get(&src).copied().unwrap_or(false)
+            {
+                upstream_feed.insert(src, true);
+                audible.insert(src, true);
+                changed = true;
+            }
+        }
+        if !changed {
+            break;
+        }
+    }
+
+    // 步骤 2：下游穿透（可闻上游轨 → 未静音下游总线）
+    for _ in 0..flags.len() {
+        let mut changed = false;
+        for &(src, dst) in &edges {
+            if audible.get(&src).copied().unwrap_or(false)
+                && !flags[&dst].0
+                && !audible.get(&dst).copied().unwrap_or(false)
+            {
+                audible.insert(dst, true);
+                changed = true;
+            }
+        }
+        if !changed {
+            break;
+        }
+    }
+
+    audible
+}
+
+/// 基于编译期 [`RoutingPlan`] 求解全工程非主轨的 SIP 有效可闻表。
+#[must_use]
+pub fn resolve_solo_audibility(
+    tracks: &BTreeMap<EntityId, TrackParams>,
+    master: EntityId,
+    routing: &RoutingPlan,
+) -> BTreeMap<EntityId, bool> {
+    let nodes = tracks
+        .iter()
+        .filter(|(id, _)| **id != master)
+        .map(|(id, p)| (*id, p.is_muted(), p.is_soloed(), p.is_solo_safe()));
+    let mut edges: Vec<(EntityId, EntityId)> = Vec::new();
+    for (slot_idx, &src) in routing.slots().iter().enumerate() {
+        for route in routing.routes_at(slot_idx) {
+            let dst = route.destination();
+            if dst != master {
+                edges.push((src, dst));
+            }
+        }
+    }
+    resolve_solo_audibility_impl(nodes, edges)
+}
+
+/// 基于模型工程 [`yeban_model::YebanProjectV1`] 求解全工程非主轨的 SIP 有效可闻表
+///（供音符调度、音频片段投影、离线渲染与 UI 可闻性提示共享同一口径）。
+#[must_use]
+pub fn resolve_project_solo_audibility(
+    project: &yeban_model::YebanProjectV1,
+) -> BTreeMap<EntityId, bool> {
+    let master = project.master_bus_track_id;
+    let nodes = project
+        .tracks
+        .iter()
+        .filter(|(id, _)| **id != master)
+        .map(|(id, t)| (*id, t.mute, t.solo, t.solo_safe));
+    let edges = project
+        .routing_graph
+        .edges
+        .values()
+        .filter(|edge| {
+            edge_carries_audio(edge, master, |id| project.tracks.contains_key(&id))
+                && edge.destination_node != master
+        })
+        .map(|edge| (edge.source_node, edge.destination_node));
+    resolve_solo_audibility_impl(nodes, edges)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -700,5 +834,185 @@ mod tests {
         assert_eq!(key_routes.len(), 1, "只有侧链边 ⇒ 仍补默认直连 master");
         assert_eq!(key_routes[0].destination(), master);
         assert_eq!(key_routes[0].edge(), None);
+    }
+
+    fn make_track_param(id: EntityId, mute: bool, solo: bool, solo_safe: bool) -> TrackParams {
+        let tr = TrackV3 {
+            id,
+            mute,
+            solo,
+            solo_safe,
+            ..Default::default()
+        };
+        TrackParams::from_track(&tr, 0)
+    }
+
+    #[test]
+    fn solo_on_track_passes_through_downstream_buses_and_blocks_siblings() {
+        let master = EntityId::new();
+        let vocal = EntityId::new();
+        let kick = EntityId::new();
+        let snare = EntityId::new();
+        let drum_bus = EntityId::new();
+        let mix_bus = EntityId::new();
+
+        let mut tracks = BTreeMap::new();
+        tracks.insert(master, make_track_param(master, false, false, false));
+        tracks.insert(vocal, make_track_param(vocal, false, false, false));
+        tracks.insert(kick, make_track_param(kick, false, true, false));
+        tracks.insert(snare, make_track_param(snare, false, false, false));
+        tracks.insert(drum_bus, make_track_param(drum_bus, false, false, false));
+        tracks.insert(mix_bus, make_track_param(mix_bus, false, false, false));
+
+        let mut graph = RoutingGraph::default();
+        for (src, dst, kind) in [
+            (kick, drum_bus, RoutingKind::TrackToBus),
+            (snare, drum_bus, RoutingKind::TrackToBus),
+            (drum_bus, mix_bus, RoutingKind::TrackToBus),
+            (mix_bus, master, RoutingKind::BusToMaster),
+        ] {
+            let e = RoutingEdge {
+                id: EntityId::new(),
+                source_node: src,
+                destination_node: dst,
+                kind,
+                gain_db: None,
+                source_lane: None,
+                dest_lane: None,
+            };
+            graph.edges.insert(e.id, e);
+        }
+        let order = vec![vocal, kick, snare, drum_bus, mix_bus];
+        let plan = RoutingPlan::compile(&graph, master, &tracks, &order);
+        let audible = resolve_solo_audibility(&tracks, master, &plan);
+
+        assert_eq!(audible.get(&kick), Some(&true));
+        assert_eq!(
+            audible.get(&drum_bus),
+            Some(&true),
+            "downstream bus must pass soloed track"
+        );
+        assert_eq!(
+            audible.get(&mix_bus),
+            Some(&true),
+            "nested downstream bus must pass soloed track"
+        );
+        assert_eq!(
+            audible.get(&snare),
+            Some(&false),
+            "un-soloed sibling must stay silent"
+        );
+        assert_eq!(
+            audible.get(&vocal),
+            Some(&false),
+            "un-soloed direct track must stay silent"
+        );
+    }
+
+    #[test]
+    fn muted_downstream_bus_still_silences_soloed_track() {
+        let master = EntityId::new();
+        let kick = EntityId::new();
+        let drum_bus = EntityId::new();
+        let mix_bus = EntityId::new();
+
+        let mut tracks = BTreeMap::new();
+        tracks.insert(master, make_track_param(master, false, false, false));
+        tracks.insert(kick, make_track_param(kick, false, true, false));
+        tracks.insert(drum_bus, make_track_param(drum_bus, true, false, false));
+        tracks.insert(mix_bus, make_track_param(mix_bus, false, false, false));
+
+        let mut graph = RoutingGraph::default();
+        for (src, dst, kind) in [
+            (kick, drum_bus, RoutingKind::TrackToBus),
+            (drum_bus, mix_bus, RoutingKind::TrackToBus),
+            (mix_bus, master, RoutingKind::BusToMaster),
+        ] {
+            let e = RoutingEdge {
+                id: EntityId::new(),
+                source_node: src,
+                destination_node: dst,
+                kind,
+                gain_db: None,
+                source_lane: None,
+                dest_lane: None,
+            };
+            graph.edges.insert(e.id, e);
+        }
+        let plan = RoutingPlan::compile(&graph, master, &tracks, &[kick, drum_bus, mix_bus]);
+        let audible = resolve_solo_audibility(&tracks, master, &plan);
+
+        assert_eq!(audible.get(&kick), Some(&true));
+        assert_eq!(
+            audible.get(&drum_bus),
+            Some(&false),
+            "explicit mute on bus must win"
+        );
+        assert_eq!(
+            audible.get(&mix_bus),
+            Some(&false),
+            "muted bus must stop downstream propagation"
+        );
+    }
+
+    #[test]
+    fn solo_on_bus_enables_non_muted_upstream_tracks_but_solo_safe_aux_does_not() {
+        let master = EntityId::new();
+        let kick = EntityId::new();
+        let snare = EntityId::new();
+        let piano = EntityId::new();
+        let drum_bus = EntityId::new();
+        let reverb_aux = EntityId::new();
+
+        let mut tracks = BTreeMap::new();
+        tracks.insert(master, make_track_param(master, false, false, false));
+        tracks.insert(kick, make_track_param(kick, false, false, false));
+        tracks.insert(snare, make_track_param(snare, true, false, false));
+        tracks.insert(piano, make_track_param(piano, false, false, false));
+        tracks.insert(drum_bus, make_track_param(drum_bus, false, true, false));
+        tracks.insert(reverb_aux, make_track_param(reverb_aux, false, false, true));
+
+        let mut graph = RoutingGraph::default();
+        for (src, dst) in [(kick, drum_bus), (snare, drum_bus), (piano, reverb_aux)] {
+            let e = RoutingEdge {
+                id: EntityId::new(),
+                source_node: src,
+                destination_node: dst,
+                kind: RoutingKind::TrackToBus,
+                gain_db: None,
+                source_lane: None,
+                dest_lane: None,
+            };
+            graph.edges.insert(e.id, e);
+        }
+        let plan = RoutingPlan::compile(
+            &graph,
+            master,
+            &tracks,
+            &[kick, snare, piano, drum_bus, reverb_aux],
+        );
+        let audible = resolve_solo_audibility(&tracks, master, &plan);
+
+        assert_eq!(audible.get(&drum_bus), Some(&true));
+        assert_eq!(
+            audible.get(&kick),
+            Some(&true),
+            "upstream child of soloed bus must sound"
+        );
+        assert_eq!(
+            audible.get(&snare),
+            Some(&false),
+            "muted upstream child stays silent"
+        );
+        assert_eq!(
+            audible.get(&reverb_aux),
+            Some(&true),
+            "solo_safe aux stays open"
+        );
+        assert_eq!(
+            audible.get(&piano),
+            Some(&false),
+            "solo_safe aux must NOT unmute un-soloed senders"
+        );
     }
 }

@@ -166,8 +166,8 @@ pub(crate) fn resolve_track_clips<B: AsRef<[u8]>>(
     };
     let track = some_or_return!(project.tracks.get(&track_id), empty);
     let tempo = project.tempo();
-    let any_solo = project.any_solo_excluding_master();
-    let audible = !track.mute && (!any_solo || track.solo || track.solo_safe);
+    let audible_map = yeban_engine::routing::resolve_project_solo_audibility(project);
+    let audible = audible_map.get(&track_id).copied().unwrap_or(!track.mute);
     let track_volume_db = if static_volume_suppressed {
         0.0
     } else if track.volume_db.is_finite() {

@@ -1958,21 +1958,15 @@ impl SynthEngine {
         Ok(())
     }
 
-    /// ⭐ 把每条轨"与力度无关"的增益门投影进槽位（**快照边界**调用）。
+    /// ⭐ 把每条轨"与力度无关"的增益门投影进槽位（**快照边界**调用，遵循 SIP 路由可闻性）。
     pub fn set_track_gain_scales(&mut self, snapshot: &EngineSnapshot) {
-        let any_solo = snapshot
-            .tracks()
-            .iter()
-            .any(|(id, params)| *id != snapshot.master() && params.is_soloed());
         for slot in &mut self.slots[..self.assigned_len] {
             slot.gain_scale = snapshot.tracks().get(&slot.id).map_or(0.0, |params| {
-                track_gain_scale(
-                    params.is_muted(),
-                    params.is_soloed(),
-                    params.is_solo_safe(),
-                    any_solo,
-                    params.volume_db(),
-                )
+                if snapshot.is_track_audible(&slot.id) {
+                    track_gain(params.volume_db())
+                } else {
+                    0.0
+                }
             });
         }
     }
@@ -1982,19 +1976,13 @@ impl SynthEngine {
         if self.group_assigned_len == 0 {
             return;
         }
-        let any_solo = snapshot
-            .tracks()
-            .iter()
-            .any(|(id, params)| *id != snapshot.master() && params.is_soloed());
         for slot in &mut self.group_slots[..self.group_assigned_len] {
             slot.gain_scale = snapshot.tracks().get(&slot.id).map_or(0.0, |params| {
-                track_gain_scale(
-                    params.is_muted(),
-                    params.is_soloed(),
-                    params.is_solo_safe(),
-                    any_solo,
-                    params.volume_db(),
-                )
+                if snapshot.is_track_audible(&slot.id) {
+                    track_gain(params.volume_db())
+                } else {
+                    0.0
+                }
             });
         }
     }

@@ -8,7 +8,7 @@ use yeban_model::clip_fade::{ClipFadeInterval, ClipFadeWindow, plan_fade_windows
 use yeban_model::time_math::TempoMap;
 use yeban_model::{AssetHash, AudioClipTransform, ClipContent, EntityId, YebanProjectV1};
 
-use crate::synth::{TickTimebase, track_gain, track_gain_scale};
+use crate::synth::{TickTimebase, track_gain};
 
 /// 实时音频片段的**注入/形状**错误（全部发生在**控制线程**的构造期）。
 #[derive(Clone, Debug, Error, PartialEq, Eq)]
@@ -407,17 +407,16 @@ pub fn project_audio_clips_with_tempo(
 ) -> BTreeMap<EntityId, AudioClipSchedule> {
     let sample_rate = project.audio_config.sample_rate.hz();
     let timebase = TickTimebase::new(tempo, sample_rate);
-    let any_solo = project.any_solo_excluding_master();
+    let audible_map = crate::routing::resolve_project_solo_audibility(project);
     let mut schedules: BTreeMap<EntityId, AudioClipSchedule> = BTreeMap::new();
 
     for (id, track) in &project.tracks {
-        let track_gain_scale = track_gain_scale(
-            track.mute,
-            track.solo,
-            track.solo_safe,
-            any_solo,
-            track.volume_db,
-        );
+        let audible = audible_map.get(id).copied().unwrap_or(!track.mute);
+        let track_gain_scale = if audible {
+            crate::synth::track_gain(track.volume_db)
+        } else {
+            0.0
+        };
         let mut fade_entries: Vec<(EntityId, ClipFadeInterval)> = Vec::new();
         for placement in track.clips.values() {
             if placement.muted {

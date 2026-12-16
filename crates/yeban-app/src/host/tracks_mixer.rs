@@ -7627,8 +7627,22 @@ pub(super) fn wire_mixer_switch(
     let handler = move |index: i32| {
         let ui = upgrade_ui!(weak);
         let track_id = some_or_return!(track_id_at(&ui, index));
-        let state = some_or_return!(mixer_track_state(&port, &track_id));
         let id = ok_or_return!(track_id.parse::<yeban_model::EntityId>());
+        // 若目标轨为带子轨的文件夹，混音台/底栏 M/S 与编曲头文件夹开关保持一致：
+        // 一并作用于文件夹自身及全部后代轨。
+        let is_folder_with_children = port
+            .with_project(|project| project.tracks.values().any(|t| t.folder_id == Some(id)))
+            .unwrap_or(false);
+        if is_folder_with_children {
+            toggle_folder_switch(
+                &ui,
+                &port,
+                index.saturating_add(1),
+                which == MixerSwitch::Mute,
+            );
+            return;
+        }
+        let state = some_or_return!(mixer_track_state(&port, &track_id));
         let (op, message) = match which {
             MixerSwitch::Mute => (
                 yeban_model::Op::SetTrackMute {

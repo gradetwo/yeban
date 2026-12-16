@@ -639,8 +639,39 @@ impl MultibandComp {
         if frames == 0 {
             return;
         }
+        if let Some((kl, kr)) = key {
+            self.process_stereo_loop::<true>(
+                &mut left[..frames],
+                &mut right[..frames],
+                kl,
+                kr,
+                band_mask,
+            );
+        } else {
+            self.process_stereo_loop::<false>(
+                &mut left[..frames],
+                &mut right[..frames],
+                &[],
+                &[],
+                0,
+            );
+        }
+    }
+
+    #[inline(always)]
+    fn process_stereo_loop<const HAS_KEY: bool>(
+        &mut self,
+        left: &mut [f32],
+        right: &mut [f32],
+        kl: &[f32],
+        kr: &[f32],
+        band_mask: u8,
+    ) {
+        let frames = left.len();
         let atk = self.atk;
+        let one_minus_atk = 1.0 - atk;
         let rel = self.rel;
+        let one_minus_rel = 1.0 - rel;
         let thresh = [
             self.params.low_threshold_db,
             self.params.mid_threshold_db,
@@ -652,21 +683,49 @@ impl MultibandComp {
         let mix = self.params.mix;
         let dry = 1.0 - mix;
         let solo = self.params.solo_band;
-        let use_sc_hp = self.params.sidechain_band_lo_hz > 20.5;
-        let use_sc_lp = self.params.sidechain_band_hi_hz < 19_999.5;
+        let band_included = [
+            solo == 0 || solo == 1,
+            solo == 0 || solo == 2,
+            solo == 0 || solo == 3,
+        ];
+        let sc_band = [
+            HAS_KEY && (band_mask & 1) != 0,
+            HAS_KEY && (band_mask & 2) != 0,
+            HAS_KEY && (band_mask & 4) != 0,
+        ];
+        let sc_duck = [
+            if sc_band[0] {
+                self.params.sidechain_duck_db
+            } else {
+                0.0
+            },
+            if sc_band[1] {
+                self.params.sidechain_duck_db
+            } else {
+                0.0
+            },
+            if sc_band[2] {
+                self.params.sidechain_duck_db
+            } else {
+                0.0
+            },
+        ];
+        let band_active = [
+            slope[0] > 0.0 || sc_duck[0] > 0.0,
+            slope[1] > 0.0 || sc_duck[1] > 0.0,
+            slope[2] > 0.0 || sc_duck[2] > 0.0,
+        ];
+        let use_sc_hp = HAS_KEY && self.params.sidechain_band_lo_hz > 20.5;
+        let use_sc_lp = HAS_KEY && self.params.sidechain_band_hi_hz < 19_999.5;
+        let mut env = self.env;
+        let mut band_gr_db = self.band_gr_db;
 
         for idx in 0..frames {
-            let in_l = if left[idx].is_finite() {
-                left[idx]
-            } else {
-                0.0
-            };
-            let in_r = if right[idx].is_finite() {
-                right[idx]
-            } else {
-                0.0
-            };
-            let key_peak = key.map(|(kl, kr)| {
+            let raw_l = left[idx];
+            let raw_r = right[idx];
+            let in_l = if raw_l.is_finite() { raw_l } else { 0.0 };
+            let in_r = if raw_r.is_finite() { raw_r } else { 0.0 };
+            let key_peak = if HAS_KEY {
                 let mut a = kl
                     .get(idx)
                     .copied()
@@ -684,7 +743,9 @@ impl MultibandComp {
                     (a, b) = self.sc_lp.tick(a, b);
                 }
                 a.abs().max(b.abs())
-            });
+            } else {
+                0.0
+            };
 
             let ((lo_l_raw, lo_r_raw), (mh_l, mh_r)) = self.xover_lo.split(in_l, in_r);
             let (lo_l, lo_r) = self.lo_allpass.tick(lo_l_raw, lo_r_raw);
@@ -695,46 +756,42 @@ impl MultibandComp {
             let mut sum_r = 0.0_f32;
             for b in 0..3 {
                 let (bl, br) = bands[b];
-                let det = match key_peak {
-                    Some(kp) if (band_mask & (1 << b)) != 0 => kp,
-                    _ => bl.abs().max(br.abs()),
-                };
-                let c = if det > self.env[b] { atk } else { rel };
-                let e = flush_denormal(c * self.env[b] + (1.0 - c) * det);
-                self.env[b] = e;
-                let is_sc_band = key_peak.is_some() && (band_mask & (1 << b)) != 0;
-                let sc_duck = if is_sc_band {
-                    self.params.sidechain_duck_db
+                let det = if HAS_KEY && sc_band[b] {
+                    key_peak
                 } else {
-                    0.0
+                    bl.abs().max(br.abs())
                 };
-                let (gr_db, g) = if (slope[b] > 0.0 || sc_duck > 0.0)
-                    && e > 1.0e-7
-                    && e >= thresh_lin_guard[b]
-                {
-                    let db = 20.0 * libm::log10f(e);
-                    let over = (db - thresh[b]).max(0.0);
+                let prev_env = env[b];
+                let e = flush_denormal(if det > prev_env {
+                    atk * prev_env + one_minus_atk * det
+                } else {
+                    rel * prev_env + one_minus_rel * det
+                });
+                env[b] = e;
+                let (gr_db, g) = if band_active[b] && e > 1.0e-7 && e >= thresh_lin_guard[b] {
+                    let db = crate::math::gain_to_db(e);
+                    let over = db - thresh[b];
                     if over > 0.0 {
                         let ratio_red = if slope[b] > 0.0 {
                             -over * slope[b]
                         } else {
                             0.0
                         };
-                        let duck_red = if sc_duck > 0.0 {
-                            -sc_duck * (over / 12.0).min(1.0)
+                        let duck_red = if HAS_KEY && sc_duck[b] > 0.0 {
+                            -sc_duck[b] * (over * (1.0 / 12.0)).min(1.0)
                         } else {
                             0.0
                         };
                         let reduction = ratio_red.min(duck_red);
-                        (reduction, db_to_lin(reduction) * makeup[b])
+                        (reduction, crate::math::db_to_gain(reduction) * makeup[b])
                     } else {
                         (0.0, makeup[b])
                     }
                 } else {
                     (0.0, makeup[b])
                 };
-                self.band_gr_db[b] = gr_db;
-                if solo == 0 || usize::from(solo - 1) == b {
+                band_gr_db[b] = gr_db;
+                if band_included[b] {
                     sum_l += bl * g;
                     sum_r += br * g;
                 }
@@ -742,6 +799,9 @@ impl MultibandComp {
             left[idx] = in_l * dry + sum_l * mix;
             right[idx] = in_r * dry + sum_r * mix;
         }
+
+        self.env = env;
+        self.band_gr_db = band_gr_db;
     }
 
     /// 原地处理单声道块。
@@ -790,7 +850,7 @@ impl MultibandComp {
 
 #[inline]
 fn db_to_lin(db: f32) -> f32 {
-    libm::powf(10.0, db / 20.0)
+    crate::math::db_to_gain(db)
 }
 
 #[inline]

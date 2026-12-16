@@ -411,7 +411,7 @@ pub(super) fn render_branch(
             stereo_track || lane_active || clip_stereo || frozen || external_instrument.is_some();
 
         if let Some(bake) = frozen_bake {
-            if running {
+            if running && current.is_track_audible(&track) {
                 let (left, right) = bake.slice(block_start_frame, frames);
                 share.track_scratch[..left.len()].copy_from_slice(left);
                 share.track_scratch[left.len()..frames].fill(0.0);
@@ -424,7 +424,7 @@ pub(super) fn render_branch(
         } else if let Some(ext_inst) = external_instrument {
             share.track_scratch[..frames].fill(0.0);
             share.track_scratch_r[..frames].fill(0.0);
-            if running {
+            if running && current.is_track_audible(&track) {
                 const MAX_EXT_MIDI_EVENTS: usize = 256;
                 let mut midi_events = [crate::external::ExternalMidiEvent {
                     sample_offset: 0,
@@ -658,7 +658,7 @@ pub(super) fn render_branch(
                 rt_probe::note_suppressed(RtDiagEvent::MeterCapacityDrop);
             }
         }
-        let routes = routing.routes(&track);
+        let routes = routing_slot.map_or(&[][..], |s| routing.routes_at(s));
         let track_edges_uniform = edges_share_one_shift(share.edge_pdc, &track, routes);
         if track_edges_uniform && !defer_own_to_forward && !process_bus_inserts {
             if pair_track {
@@ -757,7 +757,7 @@ pub(super) fn render_branch(
             }};
         }
         if defer_own_to_forward {
-            if let Some(stash_index) = routing.slot_of(&track) {
+            if let Some(stash_index) = routing_slot {
                 if let Some(index) = pan_index.filter(|index| share.armed_pan_armed[*index]) {
                     let (left_source, right_source) = if pair_track {
                         (
@@ -867,7 +867,7 @@ pub(super) fn render_branch(
                     }
                 }
             }
-            if let Some(bus_index) = routing.slot_of(&track) {
+            if let Some(bus_index) = routing_slot {
                 sum_stereo_into_bus(
                     &mut share.routing_buses[bus_index],
                     &share.reverb_scratch[0][..frames],
@@ -1063,15 +1063,17 @@ pub(super) fn render_branch(
                                 .min(bus_right.len())
                                 .min(dst_l.len())
                                 .min(dst_r.len());
-                            for frame in 0..n {
-                                let mut left = bus_left[frame] * bus_output.gate();
-                                let mut right = bus_right[frame] * bus_output.gate();
-                                left *= bus_output.gain();
-                                right *= bus_output.gain();
-                                left *= bus_output.pan_left();
-                                right *= bus_output.pan_right();
-                                dst_l[frame] = left;
-                                dst_r[frame] = right;
+                            let base_gain = bus_output.gate() * bus_output.gain();
+                            let scale_l = base_gain * bus_output.pan_left();
+                            let scale_r = base_gain * bus_output.pan_right();
+                            if scale_l == 0.0 && scale_r == 0.0 {
+                                dst_l[..n].fill(0.0);
+                                dst_r[..n].fill(0.0);
+                            } else {
+                                for frame in 0..n {
+                                    dst_l[frame] = bus_left[frame] * scale_l;
+                                    dst_r[frame] = bus_right[frame] * scale_r;
+                                }
                             }
                         }
                         for frame in 0..frames {
@@ -1294,15 +1296,17 @@ pub(super) fn render_branch(
                                 .min(bus_right.len())
                                 .min(first[0].len())
                                 .min(second[0].len());
-                            for frame in 0..frames {
-                                let mut left = bus_left[frame] * bus_output.gate();
-                                let mut right = bus_right[frame] * bus_output.gate();
-                                left *= bus_output.gain();
-                                right *= bus_output.gain();
-                                left *= bus_output.pan_left();
-                                right *= bus_output.pan_right();
-                                first[0][frame] = left;
-                                second[0][frame] = right;
+                            let base_gain = bus_output.gate() * bus_output.gain();
+                            let scale_l = base_gain * bus_output.pan_left();
+                            let scale_r = base_gain * bus_output.pan_right();
+                            if scale_l == 0.0 && scale_r == 0.0 {
+                                first[0][..frames].fill(0.0);
+                                second[0][..frames].fill(0.0);
+                            } else {
+                                for frame in 0..frames {
+                                    first[0][frame] = bus_left[frame] * scale_l;
+                                    second[0][frame] = bus_right[frame] * scale_r;
+                                }
                             }
                         }
                     }

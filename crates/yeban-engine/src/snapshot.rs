@@ -251,23 +251,14 @@ impl BusOutputStage {
         }
     }
 
-    /// 从模型参数投影（**构造期**；`any_solo` 由调用方按全工程扫一次）。
+    /// 按已解析的路由级有效可闻性构造总线输出级（**构造期**；含 SIP 上下游穿透）。
     #[must_use]
-    pub fn from_params(params: &TrackParams, any_solo: bool, law: PanLaw) -> Self {
-        let gate = if crate::synth::track_is_audible(
-            params.is_muted(),
-            params.is_soloed(),
-            params.is_solo_safe(),
-            any_solo,
-        ) {
-            1.0
-        } else {
-            0.0
-        };
-        let gain = if gate == 0.0 {
-            0.0
-        } else {
+    pub fn from_audibility(params: &TrackParams, audible: bool, law: PanLaw) -> Self {
+        let gate = if audible { 1.0 } else { 0.0 };
+        let gain = if audible {
             crate::synth::track_gain(params.volume_db())
+        } else {
+            0.0
         };
         let (pan_left, pan_right) = centered_pan_gains(params.pan(), law);
         Self {
@@ -276,6 +267,18 @@ impl BusOutputStage {
             pan_left,
             pan_right,
         }
+    }
+
+    /// 从模型参数投影（**构造期**；`any_solo` 由调用方按全工程扫一次）。
+    #[must_use]
+    pub fn from_params(params: &TrackParams, any_solo: bool, law: PanLaw) -> Self {
+        let audible = crate::synth::track_is_audible(
+            params.is_muted(),
+            params.is_soloed(),
+            params.is_solo_safe(),
+            any_solo,
+        );
+        Self::from_audibility(params, audible, law)
     }
 
     /// 恒等 ⇒ 实时侧连拷贝循环都不改（走 `copy_from_slice`）。
@@ -316,13 +319,6 @@ impl Default for BusOutputStage {
     }
 }
 
-/// 全工程 `any_solo`（**构造期**一次）：与 [`project_schedules`] 和离线
-fn any_solo_in(tracks: &BTreeMap<EntityId, TrackParams>, master: EntityId) -> bool {
-    tracks
-        .iter()
-        .any(|(id, params)| *id != master && params.is_soloed())
-}
-
 /// 主总线输出级声相（**构造期**；缺 master ⇒ 恒等）。
 fn master_pan_of(
     tracks: &BTreeMap<EntityId, TrackParams>,
@@ -334,14 +330,13 @@ fn master_pan_of(
         .map_or((1.0, 1.0), |params| centered_pan_gains(params.pan(), law))
 }
 
-/// 与 `routing.slots()` **逐下标平行**的总线输出级表（**构造期**）。
+/// 与 `routing.slots()` **逐下标平行**的总线输出级表（**构造期**，遵循 SIP 路由穿透）。
 fn bus_output_stages(
     tracks: &BTreeMap<EntityId, TrackParams>,
-    master: EntityId,
+    audible_tracks: &BTreeMap<EntityId, bool>,
     routing: &RoutingPlan,
     law: PanLaw,
 ) -> Vec<BusOutputStage> {
-    let any_solo = any_solo_in(tracks, master);
     routing
         .slots()
         .iter()
@@ -352,7 +347,11 @@ fn bus_output_stages(
             tracks
                 .get(node)
                 .map_or_else(BusOutputStage::identity, |params| {
-                    BusOutputStage::from_params(params, any_solo, law)
+                    let audible = audible_tracks
+                        .get(node)
+                        .copied()
+                        .unwrap_or(!params.is_muted());
+                    BusOutputStage::from_audibility(params, audible, law)
                 })
         })
         .collect()
@@ -650,6 +649,8 @@ pub struct EngineSnapshot {
     master_pan_left: f32,
     /// 主总线**输出级声相**的右声道线性增益（见 [`Self::master_pan_left`]）。
     master_pan_right: f32,
+    /// ⭐ **每条非主轨的 SIP 路由级有效可闻表**（构造期按 `RoutingPlan` 一次求值，实/离线同源）。
+    audible_tracks: BTreeMap<EntityId, bool>,
     /// ⭐ **每条总线节点的输出级**（任务单 `#299`），与 [`Self::routing`] 的
     bus_outputs: Vec<BusOutputStage>,
     /// 当前快照里已调度的音符总条数（诊断/判据用）。
@@ -984,7 +985,9 @@ impl EngineSnapshot {
         });
         let pan_law = PanLaw::default();
         let (master_pan_left, master_pan_right) = master_pan_of(&tracks, master, pan_law);
-        let bus_outputs = bus_output_stages(&tracks, master, &routing_plan, pan_law);
+        let audible_tracks =
+            crate::routing::resolve_solo_audibility(&tracks, master, &routing_plan);
+        let bus_outputs = bus_output_stages(&tracks, &audible_tracks, &routing_plan, pan_law);
         Ok(Self {
             revision,
             sample_rate,
@@ -1005,6 +1008,7 @@ impl EngineSnapshot {
             master_gain,
             master_pan_left,
             master_pan_right,
+            audible_tracks,
             bus_outputs,
             scheduled_notes: 0,
             note_schedule_drops: 0,
@@ -1294,7 +1298,7 @@ impl EngineSnapshot {
         let (master_pan_left, master_pan_right) = master_pan_of(&self.tracks, self.master, law);
         self.master_pan_left = master_pan_left;
         self.master_pan_right = master_pan_right;
-        let bus_outputs = bus_output_stages(&self.tracks, self.master, &self.routing, law);
+        let bus_outputs = bus_output_stages(&self.tracks, &self.audible_tracks, &self.routing, law);
         self.bus_outputs = bus_outputs;
         self
     }
@@ -1417,12 +1421,13 @@ impl EngineSnapshot {
 
         let tempo = next.tempo();
         let timebase = crate::synth::TickTimebase::new(&tempo, self.sample_rate);
-        let any_solo = next.any_solo_excluding_master();
+        let audible_map = crate::routing::resolve_project_solo_audibility(next);
         let sample_rate_f32 = self.sample_rate as f32;
         for track_id in dirty_tracks {
             let track = next.tracks.get(&track_id)?;
+            let audible = audible_map.get(&track_id).copied().unwrap_or(!track.mute);
             let (schedule, dropped) =
-                project_single_track_schedule(next, track, &timebase, any_solo, sample_rate_f32);
+                project_single_track_schedule(next, track, &timebase, audible, sample_rate_f32);
             updated.schedules.insert(track_id, schedule);
             updated.note_schedule_drops = updated.note_schedule_drops.saturating_add(dropped);
         }
@@ -1817,6 +1822,12 @@ impl EngineSnapshot {
         &self.bus_outputs
     }
 
+    /// 某条非主轨在当前快照路由拓扑下的 SIP 有效可闻性（含 Bus 上下游独奏穿透）。
+    #[must_use]
+    pub fn is_track_audible(&self, track: &EntityId) -> bool {
+        self.audible_tracks.get(track).copied().unwrap_or(false)
+    }
+
     /// 本快照已调度的音符总条数。
     #[must_use]
     pub const fn scheduled_notes(&self) -> usize {
@@ -1985,13 +1996,14 @@ fn project_schedules(
     #[allow(clippy::cast_precision_loss)]
     let sample_rate_f32 = sample_rate as f32;
     let timebase = crate::synth::TickTimebase::new(tempo, sample_rate);
-    let any_solo = project.any_solo_excluding_master();
+    let audible_map = crate::routing::resolve_project_solo_audibility(project);
     let mut schedules: BTreeMap<EntityId, NoteSchedule> = BTreeMap::new();
     let mut dropped = 0u64;
 
     for (id, track) in &project.tracks {
+        let audible = audible_map.get(id).copied().unwrap_or(!track.mute);
         let (schedule, track_dropped) =
-            project_single_track_schedule(project, track, &timebase, any_solo, sample_rate_f32);
+            project_single_track_schedule(project, track, &timebase, audible, sample_rate_f32);
         dropped = dropped.saturating_add(track_dropped);
         schedules.insert(*id, schedule);
     }
@@ -2004,17 +2016,15 @@ fn project_single_track_schedule(
     project: &YebanProjectV1,
     track: &yeban_model::TrackV3,
     timebase: &crate::synth::TickTimebase<'_>,
-    any_solo: bool,
+    audible: bool,
     sample_rate_f32: f32,
 ) -> (NoteSchedule, u64) {
     let mut dropped = 0u64;
-    let gain = crate::synth::track_gain_scale(
-        track.mute,
-        track.solo,
-        track.solo_safe,
-        any_solo,
-        track.volume_db,
-    );
+    let gain = if audible {
+        crate::synth::track_gain(track.volume_db)
+    } else {
+        0.0
+    };
     static BASE_NOTE_HZ: std::sync::OnceLock<[f32; 128]> = std::sync::OnceLock::new();
     static BASE_VEL_GAIN: std::sync::OnceLock<[f32; 128]> = std::sync::OnceLock::new();
     let base_hz = BASE_NOTE_HZ.get_or_init(|| std::array::from_fn(|p| note_to_hz(p as f32)));

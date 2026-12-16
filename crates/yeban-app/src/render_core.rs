@@ -168,33 +168,33 @@ impl AudioSource for CancelSource {
 
 use yeban_render::clip_source::PeakTap;
 
-/// 一条轨的**引擎层轨增益门**（可闻门 ＝ 静音/独奏 × 推子 × …）——⭐ **引擎的同一个算子**。
-fn track_gain_of(project: &YebanProjectV1, track_id: EntityId, any_solo: bool) -> f32 {
+/// 一条轨的**引擎层轨增益门**（可闻门 ＝ 静音/独奏 SIP 路由穿透 × 推子）——⭐ **与实时引擎同源**。
+fn track_gain_of(
+    project: &YebanProjectV1,
+    track_id: EntityId,
+    audible_map: &BTreeMap<EntityId, bool>,
+) -> f32 {
     project.tracks.get(&track_id).map_or(0.0, |track| {
-        yeban_engine::synth::track_gain_scale(
-            track.mute,
-            track.solo,
-            track.solo_safe,
-            any_solo,
-            track.volume_db,
-        )
+        if audible_map.get(&track_id).copied().unwrap_or(!track.mute) {
+            yeban_engine::synth::track_gain(track.volume_db)
+        } else {
+            0.0
+        }
     })
 }
 
-/// ⭐ `#296`：同一条轨在**源侧**只乘"可闻门"（`mute`/`solo`/`solo_safe`）、
+/// ⭐ `#296`：同一条轨在**源侧**只乘"可闻门"（SIP 路由可闻性）、不乘推子。
 fn track_gain_of_without_fader(
     project: &YebanProjectV1,
     track_id: EntityId,
-    any_solo: bool,
+    audible_map: &BTreeMap<EntityId, bool>,
 ) -> f32 {
     project.tracks.get(&track_id).map_or(0.0, |track| {
-        yeban_engine::synth::track_gain_scale(
-            track.mute,
-            track.solo,
-            track.solo_safe,
-            any_solo,
-            0.0,
-        )
+        if audible_map.get(&track_id).copied().unwrap_or(!track.mute) {
+            1.0
+        } else {
+            0.0
+        }
     })
 }
 
@@ -571,13 +571,13 @@ fn render_project_f32_with_plans_under_impl<B: AsRef<[u8]>>(
     plan.attach_lane_key_routes(&lane_key_layouts(project, options.sample_rate));
     report_sidechain_skips(plan.sidechain_skips());
 
-    let any_solo = project.any_solo_excluding_master();
+    let audible_map = yeban_engine::routing::resolve_project_solo_audibility(project);
     let pan_law = PanLaw::from_model(project.audio_config.pan_law);
     let macro_index = yeban_render::automation::MacroCascade::index_for_project(project);
     let all_pan_automations = pan_automations(project, options.sample_rate);
     for &node in &bus_nodes {
         let track = some_or_continue!(project.tracks.get(&node));
-        let mut stage = OutputStage::new().with_gain(track_gain_of(project, node, any_solo));
+        let mut stage = OutputStage::new().with_gain(track_gain_of(project, node, &audible_map));
         let vol_target = yeban_model::AutomationTarget::TrackVolume { track_id: node };
         if track
             .automation_lanes
@@ -731,7 +731,6 @@ fn render_project_f32_with_plans_under_impl<B: AsRef<[u8]>>(
     let mut sfz_fallback_sine: Vec<(String, String)> = Vec::new();
     let mut source_label: String = if let Some((instrument, sfz_path)) = sfz.as_ref() {
         let mut labels: Vec<String> = Vec::new();
-        let any_solo = project.any_solo_excluding_master();
         let shared_samples = sfz_path
             .as_ref()
             .map(|path| crate::sfz_load::build_region_samples(instrument, path))
@@ -762,9 +761,9 @@ fn render_project_f32_with_plans_under_impl<B: AsRef<[u8]>>(
         for track_id in sourced.clone() {
             let notes = track_notes_in_frames_checked(project, track_id, options.sample_rate)?;
             let track_gain = if bus_nodes.contains(&track_id) {
-                track_gain_of_without_fader(project, track_id, any_solo)
+                track_gain_of_without_fader(project, track_id, &audible_map)
             } else {
-                track_gain_of(project, track_id, any_solo)
+                track_gain_of(project, track_id, &audible_map)
             };
             let track_source = match shared_samples.as_ref() {
                 Some(table) => crate::sfz_load::SfzTrackSource::new(
@@ -860,12 +859,11 @@ fn render_project_f32_with_plans_under_impl<B: AsRef<[u8]>>(
         }
         label
     } else {
-        let any_solo = project.any_solo_excluding_master();
         for track_id in sourced.clone() {
             let track_gain = if bus_nodes.contains(&track_id) {
-                track_gain_of_without_fader(project, track_id, any_solo)
+                track_gain_of_without_fader(project, track_id, &audible_map)
             } else {
-                track_gain_of(project, track_id, any_solo)
+                track_gain_of(project, track_id, &audible_map)
             };
             sources.insert(
                 track_id,

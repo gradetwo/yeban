@@ -231,6 +231,20 @@ pub(super) fn add_route_scaled(
     source_right: &[f32],
     gain: f32,
 ) {
+    if gain == 0.0 {
+        return;
+    }
+    if gain == 1.0 {
+        for ((l, r), (sl, sr)) in target_left
+            .iter_mut()
+            .zip(target_right.iter_mut())
+            .zip(source_left.iter().zip(source_right))
+        {
+            *l += *sl;
+            *r += *sr;
+        }
+        return;
+    }
     for ((l, r), (sl, sr)) in target_left
         .iter_mut()
         .zip(target_right.iter_mut())
