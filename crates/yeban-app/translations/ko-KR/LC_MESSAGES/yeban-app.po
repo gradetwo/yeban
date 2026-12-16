@@ -4410,8 +4410,6 @@ msgstr "“{}”을(를) {}에 적용했습니다"
 msgid "；跳过发送：{}"
 msgstr "전송 건너뜀: {}"
 
-msgid "；跳过宏：{} 个"
-msgstr "매크로 건너뜀: {}개"
 
 # --- host.rs: audio panel runtime text (T-FIX-2012711) ---
 

@@ -4410,8 +4410,6 @@ msgstr "「{}」を {} に適用しました"
 msgid "；跳过发送：{}"
 msgstr "送信をスキップ：{}"
 
-msgid "；跳过宏：{} 个"
-msgstr "マクロをスキップ：{} 個"
 
 # --- host.rs: audio panel runtime text (T-FIX-2012711) ---
 

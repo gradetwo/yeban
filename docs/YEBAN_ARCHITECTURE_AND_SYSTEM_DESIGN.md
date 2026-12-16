@@ -656,6 +656,13 @@ pub struct MidiNote {
   - 启动分类与选择器：启动选择器按「工程模板 / 我的模板」分类列出模板（`startup_chooser.rs` 的 `gather` / `template_rows_matching_with_diagnostics`，UI 在 `ui/dialogs/startup_chooser.slint`）；文件菜单入口打开 `ui/dialogs/template_chooser.slint`，另存对话框为 `ui/dialogs/save_as_template.slint`；宿主接线集中在 `crates/yeban-app/src/host/project_io.rs` 的 `wire_project_templates`（`on_new_from_template` / `on_template_selected` / `on_save_as_template` / `on_confirm_template_overwrite` / `on_template_manage_delete` / `on_template_manage_rename`）。TUI 对应命令为 `:template` / `:new [模板]` / `:save-as-template[!]`（`crates/yeban-tui/src/app.rs` 的 `template_list_lines` / `open_template` / `save_as_template`）。
   - 快照自包含与另存覆盖：`template_snapshot` 清空撤销历史、剥离未合并提案、只保留当前工程引用的资产条目，并将被引用的 `user:` 预制以自包含副本内嵌进模板（缺失/损坏/超限拒绝写出）；`save_template_archive` 在目标已存在且 `overwrite=false` 时先返回 `SaveTemplateError::Exists` 不写盘，覆盖必须由调用方显式传入 `overwrite=true` 并经界面二次确认；另存为模板只写用户模板库，不切换当前工程保存落点（与 `ARCH-SEC-005` 一致）。
 
+
+- **[ARCH-PRESET-001] 原生预制管理面与负边界**：
+  - 四件事四方齐全：列出、应用、另存、旁通在 GUI 面板（`crates/yeban-app/src/host/exports_library.rs` 的 `wire_preset_library`）、MCP（`yeban_list_presets` / `yeban_apply_preset` / `yeban_save_preset` / `yeban_preset_bypass`，`crates/yeban-mcp/src/tools.rs:65`）与 TUI（`:preset list|apply|save|bypass`，`crates/yeban-tui/src/app.rs:8285`）三面同走 `crates/yeban-mcp/src/domain/preset.rs` 的 `list_presets_json` / `build_apply_ops` / `build_save_preset` / `build_bypass_ops` 一份构造，不各写一份。
+  - 另存作用域三方分叉如实登记：面板按轨内容定（有设备或无采样器存 `track`，否则 `instrument`），MCP 缺省 `instrument`，TUI 恒为 `track`（`crates/yeban-tui/src/app.rs:3456`）。
+  - 重命名与删除是 GUI 独占：面板行内改名与行尾移除（`exports_library.rs:3481` / `:3391`，领域构造 `rename_user_preset` / `delete_user_preset` 在 `crates/yeban-mcp/src/domain/preset.rs:2705` / `:2683`），MCP 无对应工具、TUI `:preset` 无对应子命令，此负边界在台账单列两行登记，不假装四方齐全。
+  - 应用口径：`macros` 类整组重绑定后以 `Op::SetTrackMacros` 整体替换轨宏，空宏预制清掉已有宏、映射槽越界整次应用响亮失败，不存在跳过宏计数；回执只追加跳过发送。样本库缺失时 `list_presets_json` 只移除带非空 `instrumentSfz` 的采样型工厂行，零下载工厂预制保留在列。
+
 ### 5.4 实验性 Ableton Live Set (`.als`) 导出 (`experimental-als-export`)
 
 - **[ARCH-FMT-002] 实验性 DAW 互操作导出**：

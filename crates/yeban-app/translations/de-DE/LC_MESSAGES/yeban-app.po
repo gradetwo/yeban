@@ -4410,8 +4410,6 @@ msgstr "„{}“ auf {} angewendet"
 msgid "；跳过发送：{}"
 msgstr "Sends übersprungen: {}"
 
-msgid "；跳过宏：{} 个"
-msgstr "Makros übersprungen: {}"
 
 # --- host.rs: audio panel runtime text (T-FIX-2012711) ---
 

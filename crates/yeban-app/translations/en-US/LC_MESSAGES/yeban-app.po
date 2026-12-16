@@ -4410,8 +4410,6 @@ msgstr "Applied “{}” to {}"
 msgid "；跳过发送：{}"
 msgstr "Skipped sends: {}"
 
-msgid "；跳过宏：{} 个"
-msgstr "Skipped macros: {}"
 
 # --- host.rs: audio panel runtime text (T-FIX-2012711) ---
 

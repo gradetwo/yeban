@@ -4410,8 +4410,6 @@ msgstr "« {} » appliqué à {}"
 msgid "；跳过发送：{}"
 msgstr "Envois ignorés : {}"
 
-msgid "；跳过宏：{} 个"
-msgstr "Macros ignorées : {}"
 
 # --- host.rs: audio panel runtime text (T-FIX-2012711) ---
 
