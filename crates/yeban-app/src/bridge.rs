@@ -10860,11 +10860,13 @@ pub fn project_sidechain_key(
     if track.id == project.master_bus_track_id {
         return (SidechainKeyState::MasterBus, false);
     }
-    let sidechain_edge = project
-        .routing_graph
-        .edges
-        .values()
-        .find(|edge| edge.kind == RoutingKind::Sidechain && edge.destination_node == track.id);
+    // 只显示节点级边（T-FIX-2020119）：lane 组边是独立目的组，循环不清理
+    // 也不以它为当前选择；显示若取 lane 边会与循环口径不一致。
+    let sidechain_edge = project.routing_graph.edges.values().find(|edge| {
+        edge.kind == RoutingKind::Sidechain
+            && edge.destination_node == track.id
+            && edge.dest_lane.is_none()
+    });
     if let Some(edge) = sidechain_edge {
         let src_name = project
             .tracks
@@ -12528,6 +12530,44 @@ mod sidechain_key_i18n_tests {
             .filter(|op| matches!(op, yeban_model::Op::ConnectRouting { .. }))
             .count();
         assert!(connects <= 1, "换边至多新建一条边，实得 {connects}");
+    }
+
+    /// T-FIX-2020119：只有 lane 组边时键源行显示「无」，与循环口径一致
+    /// （lane 边是独立目的组，不算节点级当前键源）。
+    #[test]
+    fn sidechain_row_ignores_lane_group_edges() {
+        let mut project = demo_project();
+        let master = project.master_bus_track_id;
+        let dest = *project
+            .tracks
+            .keys()
+            .find(|id| **id != master)
+            .expect("演示工程必须有一条非主轨");
+        let src = *project
+            .tracks
+            .keys()
+            .find(|id| **id != master && **id != dest)
+            .expect("演示工程必须有第二条非主轨");
+        project.routing_graph.edges.retain(|_, edge| {
+            !(edge.kind == RoutingKind::Sidechain && edge.destination_node == dest)
+        });
+        let lane_edge_id = EntityId::new();
+        project.routing_graph.edges.insert(
+            lane_edge_id,
+            RoutingEdge {
+                id: lane_edge_id,
+                source_node: src,
+                destination_node: dest,
+                kind: RoutingKind::Sidechain,
+                gain_db: None,
+                source_lane: Some(0),
+                dest_lane: Some(0),
+            },
+        );
+        let track = project.tracks.get(&dest).expect("目的轨必须存在").clone();
+        let (label, available) = project_sidechain_info_in(Language::ZhCn, &project, Some(&track));
+        assert!(available, "非主轨键源行必须可用");
+        assert_eq!(label, "侧链键源： 无 (点击切换)");
     }
 
     fn has_cjk(text: &str) -> bool {
