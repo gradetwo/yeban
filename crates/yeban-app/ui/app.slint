@@ -2469,7 +2469,7 @@ export component MainWindow inherits Window {
                     split-a-touch := TouchArea {
                         mouse-cursor: MouseCursor.col-resize;
                         pointer-event(event) => {
-                            if event.kind == PointerEventKind.down {
+                            if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
                                 root.left-panel-start-width = root.left-panel-width;
                             }
                         }
@@ -2512,7 +2512,7 @@ export component MainWindow inherits Window {
                     split-b-touch := TouchArea {
                         mouse-cursor: MouseCursor.col-resize;
                         pointer-event(event) => {
-                            if event.kind == PointerEventKind.down {
+                            if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
                                 root.clip-matrix-start-width = root.clip-matrix-width;
                             }
                         }
@@ -2737,7 +2737,7 @@ export component MainWindow inherits Window {
                     split-d-touch := TouchArea {
                         mouse-cursor: MouseCursor.col-resize;
                         pointer-event(event) => {
-                            if event.kind == PointerEventKind.down {
+                            if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
                                 root.control-room-start-width = root.control-room-width;
                             }
                         }
@@ -2799,7 +2799,7 @@ export component MainWindow inherits Window {
                     height: parent.height;
                     mouse-cursor: MouseCursor.row-resize;
                     pointer-event(event) => {
-                        if event.kind == PointerEventKind.down {
+                        if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
                             root.dock-split-start-height = root.lower-dock-height;
                         }
                     }
