@@ -109,6 +109,15 @@ env:
   SCCACHE_GHA_VERSION: "yeban-20261216"
   SCCACHE_IDLE_TIMEOUT: "0"
   RUSTC_WRAPPER: sccache
+  # codegen-units 实测（2026-12-16，Wang 批准）：release profile 是
+  # thin LTO + codegen-units=1 + debug=1，大 crate 代码生成全串行。
+  # 基线 run 49717439297 纯编译步：Linux 约 17.5 分钟、Windows
+  # 38.7 分钟、mac x86 59.8 分钟、mac arm 71.3 分钟；sccache
+  # 命中 mac 两腿 46.6%/48.4%，且 LTO/链接不可缓存。nightly 单独
+  # 放宽到 16 个 codegen unit 换并行，产物优化略降；release.yml
+  # 不动，正式发布仍走原 profile。首轮 units 变化使 sccache 大面积
+  # 未命中属冷填充，第二轮热数据仍无收益则回滚本行。
+  CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
   CARGO_INCREMENTAL: "0"
   # 仓库既有的复现变量（release.yml 与 gates-manual.yml 用同一个值）。这里同时用作 tar 的 --mtime。
   SOURCE_DATE_EPOCH: 1759638400
