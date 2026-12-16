@@ -162,12 +162,12 @@ write_sha256_sidecar "$out_dir" "$name.dmg"
 # --- 3. 自验 -----------------------------------------------------------------
 step "自验: hdiutil verify"
 verify_ok=0
-for attempt in 1 2 3; do
+for attempt in 1 2 3 4 5 6; do
   if hdiutil verify "$out_dir/$name.dmg"; then verify_ok=1; break; fi
-  echo "[pkg-dmg] hdiutil verify 第 $attempt 次失败，5 秒后重试"
-  sleep 5
+  echo "[pkg-dmg] hdiutil verify 第 $attempt 次失败（Resource temporarily unavailable 等瞬态），10 秒后重试"
+  sleep 10
 done
-[[ "$verify_ok" == "1" ]] || die "hdiutil verify 三次均失败"
+[[ "$verify_ok" == "1" ]] || die "hdiutil verify 六次均失败"
 
 step "自验: 挂载后断言 Yeban.app 在内 + codesign --verify"
 mkdir -p "$mount"
