@@ -5208,8 +5208,64 @@ pub(super) type PendingInputTestRx =
 pub(super) type PendingTestToneRx =
     std::sync::mpsc::Receiver<Result<yeban_engine::device::TestToneHandle, String>>;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct AudioPanelNegotiatedReading {
+    pub(super) sample_rate: u32,
+    pub(super) source_rate: u32,
+    pub(super) channels: u16,
+    pub(super) buffer_frames: Option<u32>,
+    pub(super) fixed_block_accepted: bool,
+}
+
+impl From<yeban_engine::device::NegotiatedConfig> for AudioPanelNegotiatedReading {
+    fn from(negotiated: yeban_engine::device::NegotiatedConfig) -> Self {
+        Self {
+            sample_rate: negotiated.sample_rate,
+            source_rate: negotiated.source_rate,
+            channels: negotiated.channels,
+            buffer_frames: negotiated.buffer_frames(),
+            fixed_block_accepted: negotiated.fixed_block_accepted,
+        }
+    }
+}
+
+/// T-FIX-2020085：音频面板依赖的输出读数快照。端点重开或设备协商率
+/// 变化时，这份快照与当前引擎读数不一致，50 ms 面板定时器即触发快速刷新
+/// （采样率文本、不一致提示与当前输出状态行同时更新）。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct AudioPanelOutputReading {
+    pub(super) project_rate: Option<u32>,
+    pub(super) device_name: Option<String>,
+    pub(super) device: Option<AudioPanelNegotiatedReading>,
+}
+
+impl AudioPanelOutputReading {
+    #[must_use]
+    pub(super) fn from_live(production: &Rc<RefCell<ProductionLoop>>, port: &Rc<UndoPort>) -> Self {
+        let project_rate = port.with_project(|project| project.audio_config.sample_rate.hz());
+        let engine = production.borrow().engine_handle();
+        let engine = engine.borrow();
+        Self {
+            project_rate,
+            device_name: engine.device_name().map(str::to_owned),
+            device: engine.device_negotiated().map(Into::into),
+        }
+    }
+}
+
+/// 纯判决：面板上次呈现的输出读数是否已落后于引擎当前读数。
+#[must_use]
+pub(super) fn audio_panel_output_needs_refresh(
+    previous: Option<&AudioPanelOutputReading>,
+    current: &AudioPanelOutputReading,
+) -> bool {
+    previous.is_none_or(|previous| previous != current)
+}
+
 /// 「设置 → 音频」面板的接线状态（T-FIX-71）。全部住在 UI 线程
 pub(super) struct AudioPanelState {
+    /// T-FIX-2020085：上次实际写入界面的输出读数；设备率变化靠它触发即时刷新。
+    pub(super) last_output_reading: Option<AudioPanelOutputReading>,
     /// 输出清单的平行选择键（[`refresh_audio_panel`] 每次刷新重写）。
     pub(super) output_keys: Vec<Option<String>>,
     /// 输入清单的平行选择键（同上）。
@@ -5514,20 +5570,16 @@ pub(super) fn apply_audio_panel_fast(
             .unwrap_or(1) as i32,
     );
     ui.set_buffer_samples(effective_buffer as i32);
-    let (project_rate, device_rate) = {
-        let project_rate = port.with_project(|project| project.audio_config.sample_rate.hz());
-        let engine = production.borrow().engine_handle();
-        let engine = engine.borrow();
-        (
-            project_rate,
-            engine
-                .device_negotiated()
-                .map(|negotiated| negotiated.sample_rate),
-        )
-    };
+    let reading = AudioPanelOutputReading::from_live(production, port);
+    let project_rate = reading.project_rate;
+    let device_rate = reading.device.map(|device| device.sample_rate);
     ui.set_audio_sample_rate_text(audio_sample_rate_text(project_rate, device_rate).into());
     ui.set_audio_sample_rate_notice(audio_sample_rate_notice(project_rate, device_rate).into());
-    let notice = state.borrow().panel_notice.clone();
+    let notice = {
+        let mut state_mut = state.borrow_mut();
+        state_mut.last_output_reading = Some(reading);
+        state_mut.panel_notice.clone()
+    };
     refresh_audio_status_line(ui, production, &notice);
 }
 
@@ -5604,18 +5656,10 @@ pub(super) fn apply_audio_panel_devices(
     ui.set_audio_output_device_index(output_choices.selected as i32);
     ui.set_audio_input_device_labels(strings(&input_choices.labels));
     ui.set_audio_input_device_index(input_choices.selected as i32);
-    let (project_rate, device_rate, has_device) = {
-        let project_rate = port.with_project(|project| project.audio_config.sample_rate.hz());
-        let engine = production.borrow().engine_handle();
-        let engine = engine.borrow();
-        (
-            project_rate,
-            engine
-                .device_negotiated()
-                .map(|negotiated| negotiated.sample_rate),
-            engine.device_name().is_some(),
-        )
-    };
+    let reading = AudioPanelOutputReading::from_live(production, port);
+    let project_rate = reading.project_rate;
+    let device_rate = reading.device.map(|device| device.sample_rate);
+    let has_device = reading.device_name.is_some();
     let supported = snapshot.supported_rates;
     let effective_project_rate =
         project_rate.unwrap_or(yeban_engine::device::EngineConfig::default().sample_rate);
@@ -5643,6 +5687,7 @@ pub(super) fn apply_audio_panel_devices(
         state_mut.input_keys = input_choices.keys;
         state_mut.panel_notice = panel_notice.clone();
         state_mut.sample_rates = supported;
+        state_mut.last_output_reading = Some(reading);
     }
     refresh_audio_status_line(ui, production, &panel_notice);
 }
@@ -5829,6 +5874,55 @@ pub(super) fn audio_output_silent(
             health,
             Some(EndpointHealth::Invalidated { .. } | EndpointHealth::DeviceGone { .. })
         )
+}
+
+/// T-FIX-2020085 红→绿：端点重开后协商率变化，面板 50 ms 定时器必须判定
+/// 输出读数快照变化并触发快速刷新，不能用旧读数静默留在界面上。
+#[cfg(test)]
+mod audio_panel_device_rate_refresh_tests {
+    use super::{
+        AudioPanelNegotiatedReading, AudioPanelOutputReading, audio_panel_output_needs_refresh,
+        audio_sample_rate_notice, audio_sample_rate_text,
+    };
+
+    fn reading(project_rate: u32, device_rate: u32) -> AudioPanelOutputReading {
+        AudioPanelOutputReading {
+            project_rate: Some(project_rate),
+            device_name: Some("Speakers".to_owned()),
+            device: Some(AudioPanelNegotiatedReading {
+                sample_rate: device_rate,
+                source_rate: project_rate,
+                channels: 2,
+                buffer_frames: Some(512),
+                fixed_block_accepted: true,
+            }),
+        }
+    }
+
+    #[test]
+    fn device_rate_change_requests_fast_refresh_and_changes_panel_readings() {
+        let previous = reading(48000, 48000);
+        let current = reading(48000, 44100);
+        assert!(
+            audio_panel_output_needs_refresh(Some(&previous), &current),
+            "设备协商率 48000→44100 后必须触发面板刷新"
+        );
+        assert!(
+            !audio_panel_output_needs_refresh(Some(&current), &current),
+            "读数未变时不得反复刷新"
+        );
+        let old_text = audio_sample_rate_text(Some(48000), Some(48000));
+        let new_text = audio_sample_rate_text(Some(48000), Some(44100));
+        assert_eq!(old_text, new_text.replace("44100 Hz", "48000 Hz"));
+        assert!(new_text.contains("48000 Hz") && new_text.contains("44100 Hz"));
+        assert!(audio_sample_rate_notice(Some(48000), Some(48000)).is_empty());
+        let notice = audio_sample_rate_notice(Some(48000), Some(44100));
+        assert!(
+            notice.contains("44100 Hz") && notice.contains("48000 Hz"),
+            "不一致提示必须立即出现，实际：{notice}"
+        );
+        assert_eq!(current.device.map(|device| device.sample_rate), Some(44100));
+    }
 }
 
 /// T-FIX-2019931 红→绿：流失效确认翻静音、恢复撤回，两向都钉在纯判决上。
@@ -6535,6 +6629,7 @@ pub fn wire_audio_settings(
             .set_parallel_workers(stored.audio_parallel_workers.map(|n| n as usize));
     }
     let state = Rc::new(RefCell::new(AudioPanelState {
+        last_output_reading: None,
         output_keys: vec![None],
         input_keys: vec![None],
         input_key: stored.audio_input_device.clone(),
@@ -6605,6 +6700,21 @@ pub fn wire_audio_settings(
                     };
                     if let Some(snap) = enum_snapshot {
                         apply_audio_panel_devices(&ui, &tick_production, &state, &tick_port, snap);
+                    }
+                    // T-FIX-2020085：端点自动重开/后台协商率变化不经过手动
+                    // 「重新枚举」，面板 50 ms 定时器比对活读数快照后立即刷新
+                    // 采样率文本、不一致提示与当前输出状态行。
+                    let output_reading_changed = {
+                        let current =
+                            AudioPanelOutputReading::from_live(&tick_production, &tick_port);
+                        let state_ref = state.borrow();
+                        audio_panel_output_needs_refresh(
+                            state_ref.last_output_reading.as_ref(),
+                            &current,
+                        )
+                    };
+                    if output_reading_changed {
+                        apply_audio_panel_fast(&ui, &tick_production, &state, &tick_port);
                     }
                     let input_test_ready = {
                         let mut state_mut = state.borrow_mut();
@@ -6790,7 +6900,7 @@ pub fn wire_audio_settings(
                         restart_audio_input_test(&ui, &state);
                     }
                     status_tick_counter = status_tick_counter.wrapping_add(1);
-                    if tone_finished || status_tick_counter.is_multiple_of(10) {
+                    if !output_reading_changed && (tone_finished || status_tick_counter.is_multiple_of(10)) {
                         let notice = state.borrow().panel_notice.clone();
                         refresh_audio_status_line(&ui, &tick_production, &notice);
                     }
