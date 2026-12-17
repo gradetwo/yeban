@@ -133,6 +133,8 @@ impl HelpAnchor {
 }
 
 /// 帮助锚点注册表：当前 main 可打开的 6 章 + 四个既有帮助入口。
+// 节拍器（metronome）与预备拍（count-in）不设应用内帮助锚点：两者均为走带栏控件/命令，
+// 口径统一登记在九语手册 ch05 与 ARCH §3.6，避免帮助面板出现重复或漂移的条目。
 pub const HELP_ANCHORS: &[HelpAnchor] = &[
     HelpAnchor::chapter("01-overview"),
     HelpAnchor::chapter("02-projects"),

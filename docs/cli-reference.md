@@ -314,6 +314,10 @@ CLI **没有**录音打点（Punch）的写面：不能设 Punch-in / Punch-out�
 - **非法手改值不会静默放行**：载入/同步时只设 OUT 或 IN 不早于 OUT 的区间不投影到界面并按坏值去重报一次错误（`PUNCH_SPAN_REJECTED_NOTICE`），IN 不早于 OUT 直接拒绝起录；落盘层另以 `PunchMissingIn` / `PunchInvalidRange` 拒绝。只设 IN 是界面允许的合法半态（不告警，起点门控生效）。
 - **与循环的互斥**：Punch-out 到达即结束整次录音会话（`take_ended`），OUT 落在循环内时恒为单遍，与多遍 take 互斥；CLI 也无循环区间写面。
 
+## 节拍器与预备拍（无 CLI 写面，负边界）
+
+CLI **没有**节拍器开关、节拍器音量或预备拍（count-in）的参数与写面：不能从命令行读取或修改 `transport.metronome_enabled` / `transport.metronome_volume` / `transport.count_in_bars`。这些字段只由 GUI 走带栏/主菜单/快捷键、命令面板 `transport-metronome`、TUI `:metronome` / `:count-in`、MCP `setTransportConfig`（`metronomeEnabled` / `countInBars`，不含音量）或手工编辑工程文件产生。`--midi-in` 批采也不走预备拍。
+
 ## PDC（无 CLI 面，负边界）
 
 CLI 没有 PDC 查询、开关或补偿参数；PDC 登记只在 `docs/manual/05-mixer-effects.md`（帮助锚点 `mixer-pdc`）与 MCP 引擎状态读数（`pdcSource` 仅为 `hostPerformanceLedger` / `unavailable`，以及六个 `pdc*`/`lanePdc*` 累计计数）。实时 VST3 的 128 帧固定延迟追加与离线渲染不包含这 128 帧属实时/离线实现口径，不对 CLI 暴露。
