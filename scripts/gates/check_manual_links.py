@@ -3,14 +3,20 @@
 """Check external URLs in docs/manual-latex/ for reachability.
 
 Usage:
-    python3 scripts/gates/check_manual_links.py [--volume arrangement] [--timeout 10] [--workers 16] [--use-env-proxy]
+    python3 scripts/gates/check_manual_links.py [--volume arrangement] [--timeout 10] [--workers 16] [--use-env-proxy] [--self-test]
 
 Exit policy: an HTTP status >= 400 is a *content* defect and fails the gate. A
 transport-level failure (DNS, ``Network is unreachable``, TLS handshake timeout,
-``Connection reset``) only means *this box* has no egress to that host, so it is
-reported as ``unknown (no egress)`` and does not fail the gate unless
-``--strict-network`` is passed. Issue 96840: an offline/proxied box previously
-reported 80/80 unknown as red.
+``Connection reset``, ``Remote end closed connection without response``) only
+means *this box* has no egress to that host, so it is reported as
+``unknown (no egress)`` and does not fail the gate unless ``--strict-network``
+is passed. Issue 96840: an offline/proxied box previously reported 80/80
+unknown as red.
+
+Loopback URLs (``localhost``, ``127.0.0.0/8``, ``::1``) are local service
+addresses rather than external documentation links; they are skipped with an
+explicit notice and never counted as ``unknown`` or ``--strict-network``
+failures.
 
 Proxy policy: the check ignores ``http_proxy`` / ``https_proxy`` / ``all_proxy``
 from the environment by default, because a machine-local egress proxy turns every
@@ -21,6 +27,7 @@ whose proxy refuses CONNECT). Pass ``--use-env-proxy`` to opt back in.
 from __future__ import annotations
 
 import argparse
+import ipaddress
 import re
 import ssl
 import sys
@@ -28,6 +35,7 @@ import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
+from urllib.parse import urlsplit
 
 URL_RE = re.compile(r"\\(?:url|href)\{([^}]+)\}")
 UA = "Mozilla/5.0 (compatible; Google-Agent; +https://developers.google.com/crawling/docs/crawlers-fetchers/google-agent)"
@@ -66,12 +74,37 @@ NETWORK_MARKERS = (
     "Connection refused",
     "UNEXPECTED_EOF_WHILE_READING",
     "EOF occurred in violation of protocol",
+    "Remote end closed connection without response",
 )
 
 
 def is_transport_error(err: str) -> bool:
     """True when the failure is this box having no egress, not a dead link."""
     return any(marker in err for marker in NETWORK_MARKERS)
+
+
+def is_loopback_url(url: str) -> bool:
+    """True for local service addresses that are not external manual links."""
+    host = urlsplit(url).hostname
+    if not host:
+        return False
+    if host.lower() == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
+
+
+def classify_result(code: int, err: str) -> str:
+    """Classify a check_url() result as ok, bot_blocked, no_egress or hard_bad."""
+    if 200 <= code < 400:
+        return "ok"
+    if code in (403, 429):
+        return "bot_blocked"
+    if code == 0 and is_transport_error(err):
+        return "no_egress"
+    return "hard_bad"
 
 
 def check_url(url: str, timeout: float, use_env_proxy: bool = False) -> tuple[str, int, str]:
@@ -96,6 +129,33 @@ def check_url(url: str, timeout: float, use_env_proxy: bool = False) -> tuple[st
     return url, 0, last_err or "request_failed"
 
 
+def self_test() -> int:
+    """Offline red/green checks for transport, HTTP and loopback classification."""
+    remote_closed = "Remote end closed connection without response"
+    cases = [
+        ("RemoteDisconnected text is transport-level", is_transport_error(remote_closed), True),
+        ("existing transport marker is transport-level", is_transport_error("Connection reset by peer"), True),
+        ("HTTP 404 is not transport-level", is_transport_error("HTTP Error 404: Not Found"), False),
+        ("HTTP 503 is not transport-level", is_transport_error("HTTP Error 503: Service Unavailable"), False),
+        ("RemoteDisconnected code 0 classifies no_egress", classify_result(0, remote_closed), "no_egress"),
+        ("HTTP 404 classifies hard_bad", classify_result(404, "HTTP Error 404: Not Found"), "hard_bad"),
+        ("HTTP 503 classifies hard_bad", classify_result(503, "HTTP Error 503: Service Unavailable"), "hard_bad"),
+        ("HTTP 429 classifies bot_blocked", classify_result(429, "HTTP Error 429: Too Many Requests"), "bot_blocked"),
+        ("HTTP 200 classifies ok", classify_result(200, ""), "ok"),
+        ("loopback 127.0.0.1 is skipped", is_loopback_url("http://127.0.0.1:8000"), True),
+        ("loopback ::1 is skipped", is_loopback_url("http://[::1]:8000"), True),
+        ("localhost is skipped", is_loopback_url("http://localhost:8000"), True),
+        ("external host is checked", is_loopback_url("https://example.com/docs"), False),
+    ]
+    failures = [name for name, got, want in cases if got != want]
+    if failures:
+        for name in failures:
+            print(f"[FAIL] {name}", file=sys.stderr)
+        return 1
+    print(f"[ok] check_manual_links --self-test: {len(cases)} classification case(s) passed")
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Verify external URLs in docs/manual-latex.")
     parser.add_argument("--root", default="docs/manual-latex", help="Manual LaTeX root directory")
@@ -112,7 +172,11 @@ def main() -> int:
         action="store_true",
         help="Also fail on transport-level failures (for CI boxes that must have egress)",
     )
+    parser.add_argument("--self-test", action="store_true", help="Run offline classification self-tests and exit")
     args = parser.parse_args()
+
+    if args.self_test:
+        return self_test()
 
     root = Path(args.root)
     if not root.is_dir():
@@ -120,29 +184,45 @@ def main() -> int:
         return 2
 
     url_map = collect_urls(root, args.volume)
+    loopback_urls: list[str] = []
+    check_urls: list[str] = []
+    for url in sorted(url_map):
+        (loopback_urls if is_loopback_url(url) else check_urls).append(url)
+
     results: list[tuple[str, int, str]] = []
     with ThreadPoolExecutor(max_workers=args.workers) as pool:
         futs = [
-            pool.submit(check_url, u, args.timeout, args.use_env_proxy) for u in sorted(url_map)
+            pool.submit(check_url, u, args.timeout, args.use_env_proxy) for u in check_urls
         ]
         for fut in as_completed(futs):
             results.append(fut.result())
 
     results.sort(key=lambda item: (0 if 200 <= item[1] < 400 else 1, item[1], item[0]))
-    ok_count = sum(1 for _, code, _ in results if 200 <= code < 400)
-    bad = [r for r in results if not (200 <= r[1] < 400)]
-
-    bot_blocked = [r for r in bad if r[1] in (403, 429)]
-    no_egress = [r for r in bad if r[1] == 0 and is_transport_error(r[2])]
-    hard_bad = [
-        r for r in bad if r[1] not in (403, 429) and not (r[1] == 0 and is_transport_error(r[2]))
-    ]
+    ok_count = 0
+    bot_blocked: list[tuple[str, int, str]] = []
+    no_egress: list[tuple[str, int, str]] = []
+    hard_bad: list[tuple[str, int, str]] = []
+    for item in results:
+        kind = classify_result(item[1], item[2])
+        if kind == "ok":
+            ok_count += 1
+        elif kind == "bot_blocked":
+            bot_blocked.append(item)
+        elif kind == "no_egress":
+            no_egress.append(item)
+        else:
+            hard_bad.append(item)
 
     print(
         f"Checked {len(results)} unique URL(s): {ok_count} OK, {len(hard_bad)} HTTP-failed, "
         f"{len(bot_blocked)} bot-blocked (403/429), "
         f"{len(no_egress)} unknown (no egress from this box)."
     )
+    if loopback_urls:
+        print(
+            f"Skipped {len(loopback_urls)} loopback URL(s) (local service address, not an external link): "
+            f"{', '.join(loopback_urls)}"
+        )
     for url, code, err in results:
         status = f"HTTP {code}" if code else f"ERR ({err})"
         refs = ", ".join(url_map[url][:2])
