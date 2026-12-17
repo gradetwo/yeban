@@ -313,3 +313,15 @@ CLI **没有**录音打点（Punch）的写面：不能设 Punch-in / Punch-out�
 - **TUI 只读不改**：`:record` 不执行 punch-in 门控、也没有 punch-out 自动收尾，但停录落盘经 `land_recording_at` 仍受工程既有 punch 区间约束。TUI 没有门控与自动收尾，若工程带合法 punch 区间，必须手动录到实际录音区间覆盖完整 `[IN, OUT)` 再停；停早整段以 `PunchNotCovered` 被拒绝，WAV 留在盘上但不进工程，不会只落一部分。
 - **非法手改值不会静默放行**：载入/同步时只设 OUT 或 IN 不早于 OUT 的区间不投影到界面并按坏值去重报一次错误（`PUNCH_SPAN_REJECTED_NOTICE`），IN 不早于 OUT 直接拒绝起录；落盘层另以 `PunchMissingIn` / `PunchInvalidRange` 拒绝。只设 IN 是界面允许的合法半态（不告警，起点门控生效）。
 - **与循环的互斥**：Punch-out 到达即结束整次录音会话（`take_ended`），OUT 落在循环内时恒为单遍，与多遍 take 互斥；CLI 也无循环区间写面。
+
+## 节拍器与预备拍（无 CLI 写面，负边界）
+
+CLI **没有**节拍器开关、节拍器音量或预备拍（count-in）的参数与写面：不能从命令行读取或修改 `transport.metronome_enabled` / `transport.metronome_volume` / `transport.count_in_bars`。这些字段只由 GUI 走带栏/主菜单/快捷键、命令面板 `transport-metronome`、TUI `:metronome` / `:count-in`、MCP `setTransportConfig`（`metronomeEnabled` / `countInBars`，不含音量）或手工编辑工程文件产生。`--midi-in` 批采也不走预备拍。
+
+## PDC（无 CLI 面，负边界）
+
+CLI 没有 PDC 查询、开关或补偿参数；PDC 登记只在 `docs/manual/05-mixer-effects.md`（帮助锚点 `mixer-pdc`）与 MCP 引擎状态读数（`pdcSource` 仅为 `hostPerformanceLedger` / `unavailable`，以及六个 `pdc*`/`lanePdc*` 累计计数）。实时 VST3 的 128 帧固定延迟追加与离线渲染不包含这 128 帧属实时/离线实现口径，不对 CLI 暴露。
+
+## 16. 采样率转换（无 CLI 写入面，负边界）
+
+CLI 没有工程采样率切换、实时设备率转换开关或导入重采样开关：工程率只在新建时定档（44.1/48/88.2/96/192 kHz），导出 `--wav-sample-rate` 与工程率不一致时以 `SampleRateMismatch` 响亮拒绝且不写文件。CLI 批处理没有设备实时腿，录音输入腿的设备率→工程率转换与监听探针转换只在 app 实时路径；离线素材重采样走同一 rubato 导入档（OTCP 源准备对异率单声道素材复用该档并丢弃重采样器延迟与尾部填充）。TUI 无设备率选择面，`:device on` 仅如实显示协商两侧。登记落点：`docs/manual/02-projects.md` 的「工程采样率」与帮助锚点 `audio-sample-rate-conversion`。

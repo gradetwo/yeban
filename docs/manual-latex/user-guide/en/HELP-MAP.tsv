@@ -24,7 +24,9 @@ chapter	section	anchor
 02	Autosave and Draft Recovery	project-autosave-recovery
 02	Project settings	project-settings
 02	Undo is versioning: Time Machine	project-undo-tree
+02	Project sample rate and conversion	audio-sample-rate-conversion
 03	Track types / track header	tracks-types-header
+03	Track grouping and folding	tracks-folder
 03	Create clips	clips-create
 03	Move, resize, cut/copy/paste	clips-move-resize
 03	Clipboard (three in-process kinds)	clipboard-in-process

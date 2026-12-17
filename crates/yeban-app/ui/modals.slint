@@ -380,7 +380,7 @@ export component HotspotOverlay inherits Rectangle {
                         padding: 16px;
                         spacing: 8px;
                         Text {
-                            text: @tr("③ 即时混合工作流与无感缓冲热切");
+                            text: @tr("③ 即时混合工作流与缓冲切换（重开设备）");
                             font-family: Tokens.font-ui;
                             font-size: 12px;
                             font-weight: 800;
@@ -388,7 +388,7 @@ export component HotspotOverlay inherits Rectangle {
                             wrap: word-wrap;
                         }
                         Text {
-                            text: @tr("现场 Clip 激发抽屉与中心线性时间轴无缝联动，支持片段即兴激发与平滑拖拽入轨。\n音频缓冲区大小热切换实时生效无需重新载入工程，为母带与创作提供专业级低时延与强确定性。");
+                            text: @tr("现场 Clip 激发抽屉与中心线性时间轴无缝联动，支持片段即兴激发与平滑拖拽入轨。\n音频缓冲区大小切换会先保存设置并重开音频设备：设备接受所选固定缓冲后生效，未接受则走后端默认缓冲，不会立即热切换生效。");
                             font-family: Tokens.font-ui;
                             font-size: 11px;
                             color: Tokens.skin-text-body;

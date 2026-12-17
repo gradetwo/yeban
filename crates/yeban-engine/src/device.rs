@@ -2964,6 +2964,10 @@ fn open_input_on_backend(
             ),
         )));
     };
+    let mut monitor = monitor;
+    if let Some(monitor) = monitor.as_mut() {
+        monitor.configure_rate(negotiated.sample_rate, want.sample_rate);
+    }
     let stream = build_input_typed(&device, &negotiated, sender, monitor, &backend_errors)
         .map_err(|error| {
             DeviceError::Backend(cpal::Error::with_message(

@@ -24,7 +24,9 @@ chapter	section	anchor
 02	Guardado automático y recuperación de borradores	project-autosave-recovery
 02	Ajustes del proyecto	project-settings
 02	Deshacer es versionar: la máquina del tiempo de versiones	project-undo-tree
+02	Frecuencia de muestreo y conversión del proyecto	audio-sample-rate-conversion
 03	Tipos de pista / cabecera de pista	tracks-types-header
+03	Agrupación y plegado de pistas	tracks-folder
 03	Crear clips	clips-create
 03	Mover, redimensionar, cortar/copiar/pegar	clips-move-resize
 03	Portapapeles (tres tipos dentro del proceso)	clipboard-in-process

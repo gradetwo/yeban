@@ -10,7 +10,9 @@
 
 use yeban_app::record_device::DeviceInputFactory;
 use yeban_app::record_wav::RecordOptions;
-use yeban_app::settings::{AUDIO_BUFFER_SIZE_OPTIONS, next_audio_buffer_size};
+use yeban_app::settings::{
+    AUDIO_BUFFER_SIZE_OPTIONS, next_audio_buffer_size, resolve_audio_buffer_frames,
+};
 
 /// A4：六档循环全可达，256/1024 在链上。
 #[test]
@@ -70,4 +72,26 @@ fn record_engine_config_uses_stored_buffer_size() {
     // SAFETY: 同上，顺序执行内清理。
     unsafe { std::env::remove_var("YEBAN_SETTINGS_PATH") };
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// T-FIX-2020138：启动/开工程后走带栏读数按同一解析口径初始化；默认工程显示 256，
+/// 已存 512 显示 512，首次点按从当前档位循环而不是从 128 起跳。
+#[test]
+fn initial_buffer_readout_resolves_project_default_and_stored_tier() {
+    assert_eq!(
+        resolve_audio_buffer_frames(None, 256),
+        256,
+        "默认工程显示 256"
+    );
+    assert_eq!(
+        resolve_audio_buffer_frames(Some(512), 256),
+        512,
+        "已存 512 显示 512"
+    );
+    assert_eq!(next_audio_buffer_size(256), 512, "默认 256 首次点按到 512");
+    assert_eq!(
+        next_audio_buffer_size(512),
+        1024,
+        "已存 512 首次点按到 1024"
+    );
 }

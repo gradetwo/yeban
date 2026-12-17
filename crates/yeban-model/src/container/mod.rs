@@ -520,6 +520,15 @@ pub enum ContainerError {
         /// 闭合环路径（首尾为同一节点）。
         path: Vec<EntityId>,
     },
+    /// 工程含旧版 `AuxReturn -> AuxReturn` `TrackToBus` 路由边，严格读拒绝；
+    /// 保留类型化裁决（仿 `RoutingCycle`），供各面给出指向 MCP
+    /// `yeban_open_project` 的 `autoMigrate` / `migrationDryRun` 迁移提示
+    /// （T-FIX-2020126 F4），不压成通用损坏文案。
+    #[error("project needs Aux routing migration: {detail}")]
+    AuxMigrationRequired {
+        /// `ModelError` 的原文。
+        detail: String,
+    },
     /// 容器里出现了 §5.3 未定义的条目。
     #[error("container has an unexpected entry `{name}`")]
     UnexpectedContainerEntry {
@@ -980,7 +989,14 @@ pub fn read_project_document_header(
     limits: &ContainerLimits,
 ) -> Result<ProjectDocumentHeader, ContainerError> {
     let project_json = zip::read_project_json_without_assets(bytes, limits)?;
-    let probe: ProjectHeaderProbe = serde_json::from_slice(&project_json).map_err(|error| {
+    probe_project_header(&project_json)
+}
+
+/// 只探 `project.json` 版本头并过版本门（不反序列化其余字段）：完整打开与
+/// 模板预检共用同一探针，过新/过旧在全量反序列化之前响亮拒绝，过新且
+/// 字段形状不兼容时也先得版本裁决而非通用 JSON 拒绝（T-FIX-2020126 F2）。
+fn probe_project_header(project_json: &[u8]) -> Result<ProjectDocumentHeader, ContainerError> {
+    let probe: ProjectHeaderProbe = serde_json::from_slice(project_json).map_err(|error| {
         ContainerError::InvalidProjectJson {
             detail: error.to_string(),
         }
@@ -1099,6 +1115,9 @@ fn read_project_container_inner(
         return Err(err);
     }
     let project_json = project_json.ok_or(ContainerError::MissingProjectJson)?;
+    // 版本门探针先行（T-FIX-2020126 F2）：过新/过旧先于全量反序列化裁决，
+    // 形状不兼容的过新文件也得 VersionTooNew 升级提示，不落通用拒绝。
+    probe_project_header(project_json)?;
     let mut load_notes = Vec::new();
     let (project_res, unsorted_nodes_len) =
         crate::project::with_unsorted_routing_nodes_probe(|| {
@@ -1139,6 +1158,35 @@ fn read_project_container_inner(
             keys.join(", ")
         ));
     }
+    // 嵌套未知字段不保留（只有顶层与 metadata flatten 保留）：装载时逐键
+    // 差分响亮登记将被丢弃的嵌套键，绝不静默（T-FIX-2020126 F3）。
+    match nested_unknown_field_paths(project_json, &project) {
+        Ok(report) if report.total > 0 => {
+            let shown = report
+                .paths
+                .iter()
+                .take(8)
+                .cloned()
+                .collect::<Vec<_>>()
+                .join(", ");
+            let more = if report.total > 8 {
+                format!(" 等共 {} 处", report.total)
+            } else {
+                String::new()
+            };
+            load_notes.push(format!(
+                "工程含同 schema_version 未知嵌套字段（{shown}{more}），本构建不认识、不会保留，\
+                 下次保存时将被丢弃（值为 null/false/0/空串/空数组/空对象等平凡默认值的键不点名）；\
+                 顶层与 metadata 未知字段则原样保留。\
+                 本条只改内存中的装载结果，文件未被改写"
+            ));
+        }
+        Ok(_) => {}
+        Err(detail) => load_notes.push(format!(
+            "嵌套未知字段差分未能完成（{detail}），可能存在将被丢弃的嵌套未知字段未逐键点名；\
+             顶层与 metadata 未知字段则原样保留。本条只改内存中的装载结果，文件未被改写"
+        )),
+    }
     project.check_readable().map_err(|error| match error {
         ModelError::SchemaVersionTooNew { found, supported } => ContainerError::VersionTooNew {
             kind: VersionTooNewKind::SchemaTooNew,
@@ -1159,6 +1207,17 @@ fn read_project_container_inner(
     if validate {
         project.validate().map_err(|error| match error {
             ModelError::RoutingCycle { path } => ContainerError::RoutingCycle { path },
+            // 旧 Aux->Aux 边：类型化拒绝并指向 MCP 迁移入口（T-FIX-2020126 F4）。
+            aux @ ModelError::RoutingEdgeKindMismatch {
+                kind: crate::project::RoutingKind::TrackToBus,
+                source_kind: crate::project::TrackKind::AuxReturn,
+                destination_kind: crate::project::TrackKind::AuxReturn,
+                ..
+            } => ContainerError::AuxMigrationRequired {
+                detail: format!(
+                    "{aux}; migrate via MCP yeban_open_project autoMigrate (preview with migrationDryRun), then save"
+                ),
+            },
             other => ContainerError::SchemaRejected {
                 detail: other.to_string(),
             },
@@ -1172,6 +1231,86 @@ fn read_project_container_inner(
         embedded_presets,
         load_notes,
     })
+}
+
+/// 逐键差分找出装载后不会保留的嵌套未知字段路径（T-FIX-2020126 F3）：
+/// 原始 JSON 与装载工程重序列化逐层比对键集，顶层与 `metadata` 的
+/// flatten 保留键天然在重序列化中出现、不误报；值为 null/false/0/空串/
+/// 空数组/空对象的键多为显式写出的默认值（`skip_serializing_if` 省略），
+/// 点名路径上限 64 处防病态文件撑爆装载说明，但总数照实全数；
+/// 差分本身失败响亮返回原因，绝不静默返空装作无未知字段。
+struct NestedUnknownReport {
+    paths: Vec<String>,
+    total: usize,
+}
+
+fn nested_unknown_field_paths(
+    project_json: &[u8],
+    project: &YebanProjectV1,
+) -> Result<NestedUnknownReport, String> {
+    let original = serde_json::from_slice::<serde_json::Value>(project_json)
+        .map_err(|error| format!("failed to parse raw project.json: {error}"))?;
+    let reserialized = serde_json::to_value(project)
+        .map_err(|error| format!("failed to reserialize loaded project: {error}"))?;
+    fn trivial(value: &serde_json::Value) -> bool {
+        match value {
+            serde_json::Value::Null => true,
+            serde_json::Value::Bool(flag) => !flag,
+            serde_json::Value::Number(number) => number.as_f64() == Some(0.0),
+            serde_json::Value::String(text) => text.is_empty(),
+            serde_json::Value::Array(items) => items.is_empty(),
+            serde_json::Value::Object(map) => map.is_empty(),
+        }
+    }
+    fn walk(
+        original: &serde_json::Value,
+        reserialized: &serde_json::Value,
+        path: &mut String,
+        out: &mut Vec<String>,
+        total: &mut usize,
+    ) {
+        match (original, reserialized) {
+            (serde_json::Value::Object(orig), serde_json::Value::Object(reser)) => {
+                for (key, value) in orig {
+                    let mark = path.len();
+                    if !path.is_empty() {
+                        path.push('.');
+                    }
+                    path.push_str(key);
+                    match reser.get(key) {
+                        Some(reser_value) => walk(value, reser_value, path, out, total),
+                        None if !trivial(value) => {
+                            *total += 1;
+                            if out.len() < 64 {
+                                out.push(path.clone());
+                            }
+                        }
+                        None => {}
+                    }
+                    path.truncate(mark);
+                }
+            }
+            (serde_json::Value::Array(orig), serde_json::Value::Array(reser)) => {
+                for (index, (value, reser_value)) in orig.iter().zip(reser.iter()).enumerate() {
+                    let mark = path.len();
+                    path.push_str(&format!("[{index}]"));
+                    walk(value, reser_value, path, out, total);
+                    path.truncate(mark);
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    let mut total = 0;
+    walk(
+        &original,
+        &reserialized,
+        &mut String::new(),
+        &mut out,
+        &mut total,
+    );
+    Ok(NestedUnknownReport { paths: out, total })
 }
 
 #[cfg(test)]

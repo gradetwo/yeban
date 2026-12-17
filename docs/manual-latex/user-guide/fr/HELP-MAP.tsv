@@ -24,7 +24,9 @@ chapter	section	anchor
 02	Enregistrement automatique et récupération des brouillons	project-autosave-recovery
 02	Paramètres du projet : fréquence d'échantillonnage, tempo, chiffrage de mesure	project-settings
 02	Annuler, c'est versionner : la machine à remonter le temps des versions	project-undo-tree
+02	Fréquence d'échantillonnage et conversion du projet	audio-sample-rate-conversion
 03	Trois types de pistes / en-tête de piste	tracks-types-header
+03	Groupement et repli des pistes	tracks-folder
 03	Créer des clips	clips-create
 03	Déplacer, étirer et couper/copier/coller	clips-move-resize
 03	Presse-papiers (trois types internes au processus)	clipboard-in-process

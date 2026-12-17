@@ -167,6 +167,13 @@
 - `.mxl`（压缩 MusicXML）只进不出：导入按扩展名选路解析 zip 容器，导出
   恒写纯 XML 文本、只接受 `.musicxml` 后缀，其余后缀在写盘前响亮拒绝。
 
+## Logic / ALS 交换（实验特性）与编组损失
+
+- Logic 工程（`.logicx`）与 Ableton Live Set（`.als`）都是实验特性导出，前缀 CLI 开关 `--export-logic <dir>` / `--export-als <path>`，GUI 入口只在编译特性开启时出现；两者都把逐条映射损失打到 stdout，不要只看“导出完成”。
+- **文件夹编组损失**：导出 Logic 与 ALS 时，轨道的 `folder_id` 折叠归属逐轨写入未映射损失表（界面折叠语义在对方格式无对应物）；`folder_collapsed` 折叠态不单独点名，随归属未导出一起视为丢失。对方 DAW 不会自动重建夜半的文件夹树。
+- **导入边界**：ALS 只有导出、没有导入（`.als` 拿不回来）；Logic 导入只有实验 CLI `--import-logic <bundle> --save-as <out.yeban>`，没有 GUI 菜单与 MCP 工具，且导入不创建任何文件夹/编组，`folder_id` 与 `folder_collapsed` 均不还原（需要编组请在夜半里重建）。
+- Logic 导出还有三项写死的时间码字段（帧率索引 1、非时间码基、无视频文件引用）；ALS 段落只有 Locator 起点，段落色、终点与播放标记逐条计损。详见九语用户手册 ch08。
+
 ## 诊断报告包（不是导出作品）
 
 - 「诊断」菜单里有两条导出诊断包的入口：「导出工程诊断报告包（不含工程，默认）」与「导出工程诊断报告包（含工程文档 JSON）」，导出的是给排障用的诊断包，

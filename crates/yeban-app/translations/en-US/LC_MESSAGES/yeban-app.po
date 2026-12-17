@@ -62,8 +62,8 @@ msgstr "Key / Scale: Click to Cycle"
 msgid "全局工程调式： 点击循环切换"
 msgstr "Project Key / Scale: Click to Cycle"
 
-msgid "音频缓冲区延迟： 点击热切换 (64/128/256/512/1024/2048 smp)"
-msgstr "Audio Buffer: Click to Hot-Swap (64/128/256/512/1024/2048 smp)"
+msgid "音频缓冲区延迟： 点击切换缓冲并重开设备 (64/128/256/512/1024/2048 smp)"
+msgstr "Audio buffer latency: click to change buffer size and reopen device (64/128/256/512/1024/2048 smp)"
 
 msgid "实时音频 DSP CPU 负荷率"
 msgstr "Real-Time Audio DSP CPU Load"
@@ -1313,11 +1313,11 @@ msgstr "② Inline Full-Feature DSP Device Rack (Zero Popups)"
 msgid "原生波表合成器、单带动态均衡器与总线粘合压缩器直接内联于底部机架，所有参数一屏触达，均衡器以参数频响曲线呈现。\n彻底告别传统工作站中弹窗重叠遮挡时间轴的痛点，双击亦可按需展开独立浮窗。"
 msgstr "A native wavetable synth, a single-band dynamic EQ, and a bus glue compressor live inline in the lower rack — every parameter one screen away, with the EQ shown as a parametric response curve.\nNo more overlapping popups hiding the timeline as in traditional workstations; double-click to pop a device out into its own window when needed."
 
-msgid "③ 即时混合工作流与无感缓冲热切"
-msgstr "③ Instant Hybrid Workflow & Seamless Buffer Hot-Swap"
+msgid "③ 即时混合工作流与缓冲切换（重开设备）"
+msgstr "③ Instant Hybrid Workflow & Buffer Switching (Device Reopen)"
 
-msgid "现场 Clip 激发抽屉与中心线性时间轴无缝联动，支持片段即兴激发与平滑拖拽入轨。\n音频缓冲区大小热切换实时生效无需重新载入工程，为母带与创作提供专业级低时延与强确定性。"
-msgstr "The live Clip launch drawer links seamlessly with the central linear timeline — improvise with clips and drag them smoothly onto tracks.\nAudio buffer sizes hot-swap in real time with no project reload, giving mastering and creation professional-grade low latency and strong determinism."
+msgid "现场 Clip 激发抽屉与中心线性时间轴无缝联动，支持片段即兴激发与平滑拖拽入轨。\n音频缓冲区大小切换会先保存设置并重开音频设备：设备接受所选固定缓冲后生效，未接受则走后端默认缓冲，不会立即热切换生效。"
+msgstr "The live Clip launch drawer links seamlessly with the central linear timeline — improvise with clips and drag them smoothly onto tracks.\nChanging the audio buffer size saves the setting and reopens the audio device: the selected fixed buffer takes effect only after the device accepts it; otherwise the backend default is used — it is not a real-time hot-swap."
 
 msgid "提示：您可以随时点击顶栏「默认 / 演出 / 编曲 / 混音」在 4 种专业工作流间秒级切换。"
 msgstr "Tip: Click Default / Live / Arrange / Mix in the top bar at any time to switch between the four professional workflows instantly."
@@ -6841,3 +6841,9 @@ msgstr "; {} further pass(es) matched existing take content and were deduplicate
 
 msgid "列表滚动条"
 msgstr "List scroll bar"
+
+msgid "MIDI 输入设置面板"
+msgstr "MIDI input settings panel"
+
+msgid "MIDI 输出设置面板"
+msgstr "MIDI output settings panel"

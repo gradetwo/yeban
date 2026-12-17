@@ -412,3 +412,5 @@ Abre el rollo en un clip de pista MIDI, dibuja una escala de do mayor de un comp
 \end{itemize}
 
 MIDI Learn\index{MIDI Learn} tiene solo dos destinos (el volumen y el Panorama de la pista seleccionada); las reglas de asignación y accionamiento están en los capítulos 5 y 11 y no se repiten aquí.
+
+\paragraph{OTCP} Al preparar una fuente OTCP en un proyecto con otra frecuencia, el material mono se convierte a la frecuencia del proyecto mediante el nivel de importación offline rubato; se descartan la latencia y el relleno final del resampler y no se conservan los bytes brutos sin convertir: reutiliza el nivel de importación, no es una tercera ruta.

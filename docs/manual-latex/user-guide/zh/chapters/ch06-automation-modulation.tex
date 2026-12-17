@@ -33,7 +33,7 @@
 
 可写入名：\texttt{Linear} / \texttt{Exponential} / \texttt{Logarithmic} / \texttt{SCurve}（大小写敏感，别名一律拒绝）。四种形状的方向：线性为直线（$t$）；指数起点慢、终点快（$t^2$）；对数起点快、终点慢（$t(2-t)$）；S 形缓入缓出（smoothstep，$t^2(3-2t)$）。GUI 不回显当前段的曲线名，只能按段的形状判断是哪一种；TUI 的自动化点列表逐点显示曲线名，但 TUI 没有改曲线的入口，曲线名在 TUI 里只读。
 
-泳道的求值规则是：顶点不论添加顺序如何，一律按 tick 排序。第一个点之前保持第一个点的值，最后一个点之后保持最后一个点的值；空泳道没有值，不驱动其参数。每段曲线的形状存在该段的起始点上，所以循环切换某个顶点的曲线，改变的是它到下一个点的那一段（最后一个点不开启任何一段）。同一 tick 上有多个点时，求值确定性地取该 tick 上点身份最大的那个；点的值必须是有限数。每个目标恰好一条泳道，目标共六种：\texttt{TrackVolume}, \texttt{TrackPan}, \texttt{SendGain}, \texttt{DeviceParam}, \texttt{Macro} 与 \texttt{MidiCc}；其名义值域分别为 $-60$..$+12$\,dB（音量与发送增益）、$-1$..$+1$（声相）、$0$..$1$（宏）、$0$..$127$（MIDI CC），设备参数则没有名义值域、用其自身单位（泳道若有显式值域，则以显式值域为准）。新建泳道默认读启用、写入模式为关；删掉最后一个点且泳道回到这一隐式形状时，泳道本身也会被移除。
+泳道的求值规则是：顶点不论添加顺序如何，一律按 tick 排序。第一个点之前保持第一个点的值，最后一个点之后保持最后一个点的值；空泳道没有值，不驱动其参数。每段曲线的形状存在该段的起始点上，所以循环切换某个顶点的曲线，改变的是它到下一个点的那一段（最后一个点不开启任何一段）。同一 tick 上有多个点时，求值确定性地取该 tick 上点身份最大的那个；点的值必须是有限数。每个目标恰好一条泳道，目标共六种：\texttt{TrackVolume}, \texttt{TrackPan}, \texttt{SendGain}, \texttt{DeviceParam}, \texttt{Macro} 与 \texttt{MidiCc}；其名义值域分别为 $-60$..$+24$\,dB（音量与发送增益）、$-1$..$+1$（声相）、$0$..$1$（宏）、$0$..$127$（MIDI CC），设备参数则没有名义值域、用其自身单位（泳道若有显式值域，则以显式值域为准）。新建泳道默认读启用、写入模式为关；删掉最后一个点且泳道回到这一隐式形状时，泳道本身也会被移除。
 
 播放时，泳道的当前值标签随播放头逐跳更新，读数取播放头所在 tick 的自动化值。
 
@@ -64,15 +64,15 @@ Cmd/Ctrl+单击 & 循环切换该点的曲线：线性 $\to$ 指数 $\to$ 对数
 顶点没有可见标记：曲线是一条 1.5\,px 描边的路径，顶点只是拐点，没有圆点或手柄；命中仍按
 时间轴 8 像素容差（拖动另需纵向 8 像素内），点按要凭位置。回执也不对称：只有单击改值成功会写 tick 与「旧值 $\to$ 新值」，
 拖动、删点、切曲线成功时不写回执，仅失败提示。泳道头的轴标签是「单位 + 量程」，固定值域无
-后缀，自适应用「自适应」、退化用「退化」后缀，例如 \texttt{dB [-60.0, 12.0]}。
+后缀，自适应用「自适应」、退化用「退化」后缀，例如 \texttt{dB [-60.0, 24.0]}。
 
 轴标签的单位符号只对分贝给出取值，其余目标一律是空串——这是预期行为，不是漏写。目标、单位符号与固有量程的对应如下：
 
 \begin{center}
 \begin{tabular}{lll}
 目标 & 单位符号 & 固有量程 \\
-音量 & \texttt{dB} & $-60$--$12$ \\
-发送增益 & \texttt{dB} & $-60$--$12$ \\
+音量 & \texttt{dB} & $-60$--$24$ \\
+发送增益 & \texttt{dB} & $-60$--$24$ \\
 声像 & （空） & $-1$--$1$（双极） \\
 宏 & （空） & $0$--$1$（归一化） \\
 MIDI CC & （空） & $0$--$127$（原生） \\
@@ -100,15 +100,15 @@ TUI 则有选中点，与 GUI 相反：自动化视图里 j/k 在点列表中移
 
 Write 与 Latch 并不是「只在模型里存在」：MCP 的 \texttt{setAutomationLane} 能把泳道设成这两个值，旧工程读回也保留；缺的只是界面按钮——按钮点一次就把它们推回「关」，所以想停在 Write/Latch 上只能走 MCP。
 
-「关」有一个例外：移动某条轨的音量推子时，仍会把整条已读启用的音量曲线平移同样的分贝数——所有顶点一起移动，与推子移动在同一个撤销步骤里——这样曲线保持形状、声音不跳变。这不是录制，而是推子与曲线保持同步。 平移时每个顶点逐点钳制在增益的名义范围（\texttt{NOMINAL\_GAIN\_MIN\_DB} = $-60$\,dB 到 \texttt{NOMINAL\_GAIN\_MAX\_DB} = $+12$\,dB）：已经贴边的顶点不会走满整个推子位移。
+「关」有一个例外：移动某条轨的音量推子时，仍会把整条已读启用的音量曲线平移同样的分贝数——所有顶点一起移动，与推子移动在同一个撤销步骤里——这样曲线保持形状、声音不跳变。这不是录制，而是推子与曲线保持同步。 平移时每个顶点逐点钳制在增益的名义范围（\texttt{NOMINAL\_GAIN\_MIN\_DB} = $-60$\,dB 到 \texttt{NOMINAL\_GAIN\_MAX\_DB} = $+24$\,dB）：已经贴边的顶点不会走满整个推子位移。
 
 「关」以外的写入模式是另一套：播放中把写入模式设成非「关」（\texttt{Touch}/\texttt{Write}/\texttt{Latch}，后者两个只能经 MCP 设置），音量推子不再平移整条曲线，而是在播放头位置写一个 \texttt{Touch} 单点——此时整条平移被跳过，推子的静态值与曲线读数会短暂不一致，直到松手写出点位。停止状态下推子仍只改静态值，不写点；只有武装了写入模式的泳道才出点，未武装的轨不受影响。
 
-折叠与 MCP 上限：泳道头折叠/展开按钮只存界面模型 \texttt{automation-lane-folded}，不进工程，重开全展开；泳道头读开关按钮点按切换 \texttt{readEnabled}，成隐式形状时整泳道移除。 泳道头的写模式按钮本身是一个带文字的按钮：文案形如「写入模式 {}（点击切换）」，括号里的 {} 是当前模式（Off/Touch/Write/Latch 的界面显示名）；点一下按上面的循环换档，Write/Latch 会被直接推回「关」。切档会写一条回执，形如「自动化写入模式：{} → {}（{} · {}）」——旧模式、新模式、轨名、目标名四段齐全；而删点、切曲线、拖动顶点都不写回执，只有单击改值写改值回执，两者的差别在反馈上看得见。MCP \texttt{yeban\_edit\_automation} 一次写一个点、缺省只读、ticks 读数最多 256（\texttt{MAX\_READ\_TICKS}）、curve 只接受规范名 Linear/Exponential/Logarithmic/SCurve、pointId 缺省确定性派生；删点走 \texttt{removeAutomationPoint}、改属性走 \texttt{setAutomationLane}。跟随不对称汇总：只有音量推子平移已读启用音量泳道（逐点钳 $-60..+12$、同撤销步），声相/发送/设备参数改静态值不平移对应泳道。 MCP 写点时 \texttt{value} 超出泳道有效值域会被响亮拒绝、不是钳制（与剪贴板粘贴的钳制不同）；\texttt{curve} 省略时缺省 \texttt{Linear}。
+折叠与 MCP 上限：泳道头折叠/展开按钮只存界面模型 \texttt{automation-lane-folded}，不进工程，重开全展开；泳道头读开关按钮点按切换 \texttt{readEnabled}，成隐式形状时整泳道移除。 泳道头的写模式按钮本身是一个带文字的按钮：文案形如「写入模式 {}（点击切换）」，括号里的 {} 是当前模式（Off/Touch/Write/Latch 的界面显示名）；点一下按上面的循环换档，Write/Latch 会被直接推回「关」。切档会写一条回执，形如「自动化写入模式：{} → {}（{} · {}）」——旧模式、新模式、轨名、目标名四段齐全；而删点、切曲线、拖动顶点都不写回执，只有单击改值写改值回执，两者的差别在反馈上看得见。MCP \texttt{yeban\_edit\_automation} 一次写一个点、缺省只读、ticks 读数最多 256（\texttt{MAX\_READ\_TICKS}）、curve 只接受规范名 Linear/Exponential/Logarithmic/SCurve、pointId 缺省确定性派生；删点走 \texttt{removeAutomationPoint}、改属性走 \texttt{setAutomationLane}。跟随不对称汇总：只有音量推子平移已读启用音量泳道（逐点钳 $-60..+24$、同撤销步），声相/发送/设备参数改静态值不平移对应泳道。 MCP 写点时 \texttt{value} 超出泳道有效值域会被响亮拒绝、不是钳制（与剪贴板粘贴的钳制不同）；\texttt{curve} 省略时缺省 \texttt{Linear}。
 
 快捷键那条路也要说清：时间线与卷帘共用同一个 Cmd/Ctrl+C，复制什么由选区决定、并按固定顺序回落——有音符选区就复制音符，没有就复制片段选区，再没有就复制选中轨的全部自动化点集，三样都没有才响亮提示失败；复制任一类都会清空另外两类（音符/自动化/片段三槽互斥）。Cmd/Ctrl+V 只按剪贴板里有什么分流，优先级固定为音符 $\to$ 自动化 $\to$ 片段：音符槽非空走音符粘贴，为空才看自动化槽，两者都空才贴片段；选区不参与这条判据，所以「有音符选区但音符槽为空」时贴出来的是片段，而不是直接失败。键位与编辑菜单的改写见第~\ref{ch:shortcuts}~章。
 
-自动化目标共六种：\texttt{TrackVolume}（轨道音量）、\texttt{TrackPan}（轨道声相）、\texttt{SendGain}（发送增益，以所属轨道与路由边寻址，值域 $-60$--$+12$\,dB）、\texttt{DeviceParam}（设备参数）、\texttt{Macro}（宏）与 \texttt{MidiCc}（MIDI 控制器）；发送增益与设备参数同属正式目标，不是附带项。触碰写入（Touch）的手势只有三类：混音台音量推子、混音台声相与 EQ 低架增益，松手时在播放头写一个点；声相可以这样触写；发送增益、宏与 MIDI CC 没有自动录制路径。点选容差按当前缩放换算：横向容差为 $8 \times$ 当前 tick/px，默认缩放为 30 tick/px，故默认等 240 tick、即 8 像素；缩放改变时 tick 数随之缩放，像素宽度仍为 8。
+自动化目标共六种：\texttt{TrackVolume}（轨道音量）、\texttt{TrackPan}（轨道声相）、\texttt{SendGain}（发送增益，以所属轨道与路由边寻址，值域 $-60$--$+24$\,dB）、\texttt{DeviceParam}（设备参数）、\texttt{Macro}（宏）与 \texttt{MidiCc}（MIDI 控制器）；发送增益与设备参数同属正式目标，不是附带项。触碰写入（Touch）的手势只有三类：混音台音量推子、混音台声相与 EQ 低架增益，松手时在播放头写一个点；声相可以这样触写；发送增益、宏与 MIDI CC 没有自动录制路径。点选容差按当前缩放换算：横向容差为 $8 \times$ 当前 tick/px，默认缩放为 30 tick/px，故默认等 240 tick、即 8 像素；缩放改变时 tick 数随之缩放，像素宽度仍为 8。
 
 写模式在泳道头的写入模式按钮上切换（按钮带当前模式短名：关/触碰/写入/锁存；非关时泳道角标显示「\textbullet{} 触碰」一类标记，读关另有「读关」标记）：点按只在关与触碰之间循环，Write/Latch 点一次直接回关；每次切换弹 toast 回执，写明旧模式、新模式、轨名与目标名。可录制的面恰三类：轨音量、轨声相与 EQ 低架增益，其中音量与 EQ 低架增益须在播放中录制，声相在停止态也写点（见上）；主总线不录，发送增益、宏与 MIDI CC 也没有自动录制路径。MCP 词表要分清：\texttt{setAutomationLane} 的 \texttt{lane.writeMode} 只认规范名 \texttt{Off}/\texttt{Write}/\texttt{Touch}/\texttt{Latch}（大小写敏感），省略该键保留现值；总览读回的是小写 \texttt{off}/\texttt{write}/\texttt{touch}/\texttt{latch}，不能原样写回，写回前须改成规范名。读开关不门控录制：读关照录（只是播放/导出不应用曲线）。同 tick 覆盖时保留原曲线形状与点身份，不补松手回补点，tick 取提交时刻的值；空 Touch 泳道切回关即成隐式形状（无点、读开、关、无值域覆盖），整条移除。
 
@@ -124,7 +124,7 @@ Write 与 Latch 并不是「只在模型里存在」：MCP 的 \texttt{setAutoma
 \hline
 控制器 & 值 & 目标泳道 & 换算 \\
 \hline
-CC 7（通道音量） & 0--127 & 音量泳道（\texttt{AutomationTarget::TrackVolume}） & $40\log_{10}(v/127)$\,dB，钳在 $-60$..$+12$：0 $\Rightarrow$ $-60$\,dB，127 $\Rightarrow$ 0\,dB \\
+CC 7（通道音量） & 0--127 & 音量泳道（\texttt{AutomationTarget::TrackVolume}） & $40\log_{10}(v/127)$\,dB，钳在 $-60$..$+24$：0 $\Rightarrow$ $-60$\,dB，127 $\Rightarrow$ 0\,dB \\
 CC 10（声相） & 0--127 & 声相泳道（\texttt{AutomationTarget::TrackPan}） & $v\le 64$ 取 $(v-64)/64$，$v>64$ 取 $(v-64)/63$；64 $\Rightarrow$ 居中 \\
 其余 CC & 0--127 & 各自的 \texttt{MidiCc} 泳道（按控制器号分条） & 原样取 7 位值：不换算、不归一化 \\
 \hline
@@ -220,6 +220,11 @@ MPE 区是固定区：主通道 0、成员通道 1--15 写死，没有区配置�
   \item \textbf{速度与拍号不是自动化目标}：六类目标里没有 Tempo（也没有拍号），变速走 \texttt{tempo\_map}——tick $\to$ BPM 的阶梯点，速度在两点之间恒定；这份阶梯点没有界面编辑器，写入路三条：MCP 的 \texttt{setTempoPoint}、MIDI 导入与 Logic 导入（命令行 \texttt{--apply-ops} 与 MCP 共用解析器，亦可写设点），详见第~\ref{ch:projects}~章。
   \item \textbf{片段淡化只有长度，没有形状可选}：音频摆放只存 \texttt{fade\_in\_ticks} 与 \texttt{fade\_out\_ticks} 两个长度（单位 tick），增益曲线恒为等功率 $\sqrt{t}$（淡出用剩余比例开方），没有线性/对数/指数之选，也没有逐段曲线；长度与拒绝条件见第~\ref{ch:tracks-clips}~章。
 \end{itemize}
+\subsection{自动化泳道的面边界与补充口径}
+主总线泳道：主总线的 \texttt{TrackVolume} 与 \texttt{TrackPan} 泳道可由 MCP \texttt{yeban\_edit\_automation} 与 TUI（\texttt{:auto volume}/\texttt{:auto pan} 选定主总线轨后建点）创建与编辑，离线导出按 \texttt{TrackVolume}/\texttt{TrackPan} 正常驱动（\texttt{unsupported\_lane\_reason} 明确把主总线视为有落点）；但 GUI 的泳道投影按 \texttt{master\_bus\_track\_id} 过滤，主总线泳道在 GUI 不可见也不可改。此处登记现状而非改投影：主总线不在轨道行序中，没有可挂靠的泳道行；不登记会形成「可建、可导出、界面不见」的隐形生效泳道。
+冻结分档：\texttt{SetAutomationPoint}/\texttt{RemoveAutomationPoint}/\texttt{SetAutomationLane}/\texttt{RemoveAutomationLane} 在冻结轨上按目标分档——\texttt{TrackVolume}/\texttt{TrackPan}/\texttt{SendGain} 放行，\texttt{DeviceParam}/\texttt{Macro}/\texttt{MidiCc} 一律报 \texttt{FrozenTrack}。读开关（\texttt{readEnabled}）与写模式改动走 \texttt{SetAutomationLane}，删泳道走 \texttt{RemoveAutomationLane}，因此这三类冻结目标连读开关、写模式与删泳道也一并被拒。
+TUI 微调步长完整口径（覆盖前文只列音量/声相的简写）：音量与发送增益 $0.5$\,dB、声相 $0.05$、宏 $0.05$、MIDI CC $1.0$、设备参数取该泳道值域宽的 $1\%$（无值域时 $0.01$，下限 $0.001$）。GUI 曲线的每段固定以 8 段采样折线近似（\texttt{AUTOMATION\_EASE\_SAMPLES\_PER\_SEGMENT} = $8$，两端点之间补 7 个插值采样点）。
+
 \section{帮助主题映射}
 
 \begin{table}[htbp]
@@ -250,3 +255,5 @@ LFO 的真实边界 & \texttt{modulation-lfo-boundary} \\
 \begin{itemize}
   \item \url{https://www.izotope.com/en/learn}——iZotope 学习库：读自动化、动态与混音处理的案例，理解「何时动、动多少」。
 \end{itemize}
+
+首 tick 同 tick 多点补充：首 tick 之前保持的“第一个点”与首 tick 当刻胜者是同一个点，即该 tick 上点身份最大的胜者值；求值、批量/预编译泳道与 GUI 保持段同口径，不再出现首点前保持最小 id 点、到首 tick 再跳到最大 id 点的跳变。MCP 推宏（\texttt{yeban\_set\_macro}）会把 \texttt{SCurve} 级联点物化进目标泳道：每条映射在 tick 0 与一小节处各写确定性身份点、曲线恒为 \texttt{SCurve}，渲染侧靠两点齐备判定已物化并跳过级联展开；GUI 推宏只提交 \texttt{Op::SetMacro} 不写点，故 GUI/MCP 两面不对称（MCP 目标泳道首小节会被两 \texttt{SCurve} 点改写，删点后级联展开恢复）。

@@ -56,8 +56,8 @@ pub const DEMOS: [DemoSpec; 8] = [
         cover: "雨声太吵.png",
         title: "雨声太吵",
         genre: "Grunge-Pop",
-        size_bytes: 78062792,
-        sha256: "27e224cf6aa2f812b42bab620012ce43b747bc1969598823a9021d006a13a843",
+        size_bytes: 78225822,
+        sha256: "11d2f48cba6a508172852e681a82e15ccfa81fc9c69712672abad3e347426ab8",
     },
     DemoSpec {
         dir: "潮",

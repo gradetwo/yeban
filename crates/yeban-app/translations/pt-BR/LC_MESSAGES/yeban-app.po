@@ -62,8 +62,8 @@ msgstr "Tonalidade / Escala: clique para alternar"
 msgid "全局工程调式： 点击循环切换"
 msgstr "Tom/escala do projeto: clique para alternar"
 
-msgid "音频缓冲区延迟： 点击热切换 (64/128/256/512/1024/2048 smp)"
-msgstr "Latência do buffer de áudio: clique para trocar (64/128/256/512/1024/2048 smp)"
+msgid "音频缓冲区延迟： 点击切换缓冲并重开设备 (64/128/256/512/1024/2048 smp)"
+msgstr "Latência do buffer de áudio: clique para trocar o buffer e reabrir o dispositivo (64/128/256/512/1024/2048 smp)"
 
 msgid "实时音频 DSP CPU 负荷率"
 msgstr "Carga de CPU do DSP de áudio em tempo real"
@@ -1313,11 +1313,11 @@ msgstr "② Rack de dispositivos DSP inline com todos os recursos (Zero Popups)"
 msgid "原生波表合成器、单带动态均衡器与总线粘合压缩器直接内联于底部机架，所有参数一屏触达，均衡器以参数频响曲线呈现。\n彻底告别传统工作站中弹窗重叠遮挡时间轴的痛点，双击亦可按需展开独立浮窗。"
 msgstr "Um sintetizador wavetable nativo, um EQ dinâmico de uma banda e um compressor de cola de bus ficam inline no rack inferior — todos os parâmetros a uma tela de distância, com o EQ exibido como curva de resposta paramétrica.\nChega de popups sobrepostos escondendo a linha do tempo como nas workstations tradicionais; clique duas vezes para abrir um dispositivo em janela própria quando precisar."
 
-msgid "③ 即时混合工作流与无感缓冲热切"
-msgstr "③ Fluxo de trabalho híbrido instantâneo e troca de buffer sem interrupção"
+msgid "③ 即时混合工作流与缓冲切换（重开设备）"
+msgstr "③ Fluxo de trabalho híbrido instantâneo e troca de buffer (reabrir dispositivo)"
 
-msgid "现场 Clip 激发抽屉与中心线性时间轴无缝联动，支持片段即兴激发与平滑拖拽入轨。\n音频缓冲区大小热切换实时生效无需重新载入工程，为母带与创作提供专业级低时延与强确定性。"
-msgstr "A gaveta de disparo de Clips ao vivo se conecta perfeitamente à linha do tempo linear central — improvise com clips e arraste-os suavemente para as faixas.\nOs tamanhos do buffer de áudio trocam em tempo real sem recarregar o projeto, oferecendo baixa latência de nível profissional e forte determinismo para masterização e criação."
+msgid "现场 Clip 激发抽屉与中心线性时间轴无缝联动，支持片段即兴激发与平滑拖拽入轨。\n音频缓冲区大小切换会先保存设置并重开音频设备：设备接受所选固定缓冲后生效，未接受则走后端默认缓冲，不会立即热切换生效。"
+msgstr "A gaveta de disparo de clipes ao vivo se conecta perfeitamente à linha do tempo linear central — improvise com clipes e arraste-os suavemente para as faixas.\nAlterar o tamanho do buffer de áudio salva a configuração e reabre o dispositivo de áudio: o buffer fixo selecionado só entra em vigor se o dispositivo o aceitar; caso contrário, o padrão do backend é usado — não é uma troca a quente em tempo real."
 
 msgid "提示：您可以随时点击顶栏「默认 / 演出 / 编曲 / 混音」在 4 种专业工作流间秒级切换。"
 msgstr "Dica: clique em Padrão / Ao vivo / Arranjo / Mix na barra superior a qualquer momento para alternar entre os quatro fluxos de trabalho profissionais em segundos."
@@ -6840,3 +6840,9 @@ msgstr "; mais {} passada(s) correspondiam a takes existentes e foram deduplicad
 
 msgid "列表滚动条"
 msgstr "Barra de rolagem da lista"
+
+msgid "MIDI 输入设置面板"
+msgstr "Painel de configurações de entrada MIDI"
+
+msgid "MIDI 输出设置面板"
+msgstr "Painel de configurações de saída MIDI"

@@ -51,6 +51,8 @@ Master），再往下是声像、静音 / 独奏、音量推子，以及这条�
   （Cmd/Ctrl+Shift+A）只能编辑已有的泳道，展开本身不会产生可录的设备参数
   目标。首条泳道由 MCP、TUI、预置或 MIDI 导入产生（MCP 的 yeban_edit_automation 写入 Op::SetAutomationPoint，
   会在目标上自动建一条默认泳道）；已有泳道里的点改动后随工程保存。只有 EQ 低架增益能用拖动录制；其余设备参数的首条泳道与第一个点经 MCP（`yeban_edit_automation`）或 TUI（`:auto device <设备槽> <参数序>` 开目标后按 `a` 设点）生成，GUI 没有新建入口。外部 VST3/CLAP 插件参数只在类型层有自动化地址：模型按设备槽与参数序号寻址（`AutomationTarget::DeviceParam`），不按 `DeviceKind` 拒绝；但本版装载外部插件时参数表恒为空，`validate_against` 对参数序超出 `device.params.len()` 即拒，MCP（`resolve_device_param_address` 只在设备自身存储参数名里大小写不敏感匹配）与 TUI 开目标前先对账，所以经装载路径建首条外部插件泳道恒被拒（参数序越界或 `paramNameNotFound`），仅工程文件自带已填充参数表时地址可达；内置设备经 MCP/TUI 建泳道的可达口径不变。真边界在落点——实时 `realtime_device_param_slot` 只认内置效果器且对 `device.bypassed` 直接返回 `None`（内置设备旁通时同样不落地、角标同标未落地），导出只认落点表名，插件宿主没有自动化接线，所以外部插件参数的泳道不会驱动声音；宿主参数面也不对称：VST3 `set_parameter` 有真实实现但激活期以 `SetParameterWhileActive` 拒绝，CLAP `parameters()` 恒空、`set_parameter` 恒报错（参数扩展未接），`yeban-app`/`yeban-engine`/`yeban-render` 对 `set_parameter` 零调用点，「无自动化接线」结论不变。值域口径：设备参数泳道没有名义值域，点值是参数的原生绝对值，不是插件的 0..1 归一化值；泳道未声明显式值域时，MCP/TUI 写点只查有限数、不钳位。宿主 `ParamInfo` 的 `default_normalized` 与 `can_automate` 未接线，装载不把 `ParamInfo` 写进设备参数表；预填了参数表的工程里写点应按原生绝对值写，不要写归一化值。导出时只对在导出落点表里有落点的参数生效：落点表（`crates/yeban-render/src/automation.rs` 的 `APPLIED_DEVICE_PARAM_NAMES`，138 个拼写 = 82 个字段）覆盖通道条（含压缩）/ 磁带饱和 / Freeverb 标量 / 卷积标量 / 延迟 / 限制器 / 软削波 / 瞬态塑形 / 比特碾碎 / 噪声源 / 采样延迟共 11 类；未知参数名不生效。
+- 主总线泳道：主总线的 `TrackVolume` 与 `TrackPan` 泳道可经 MCP `yeban_edit_automation` 或 TUI（`:auto volume` / `:auto pan` 选定主总线轨）创建与编辑，离线导出按 `TrackVolume`/`TrackPan` 正常驱动（`unsupported_lane_reason` 视主总线为有落点）；GUI 的泳道投影按 `master_bus_track_id` 过滤，因此主总线泳道在 GUI 不可见也不可改。
+- TUI 自动化微调步长：音量与发送增益 0.5 dB、声相 0.05、宏 0.05、MIDI CC 1.0、设备参数取该泳道值域宽的 1%（无值域时 0.01，下限 0.001）。GUI 曲线的每段固定以 8 段采样折线近似（`AUTOMATION_EASE_SAMPLES_PER_SEGMENT` = 8，两端点之间补 7 个插值采样点）。
 
 ## 延迟补偿（PDC）
 
@@ -174,3 +176,28 @@ EQ 的频率范围：低架 20…1000 Hz（缺省 200）、四个中频峰均为
 - 先把每条轨的音量大致拉平，再上 EQ 修频段冲突；
 - 混响这类空间效果优先放在辅助总线上多轨共用，省资源也统一空间感；
 - 最后看控制室的响度读数，用主控推子收尾。
+
+## 发送、辅助返回与路由矩阵
+
+- 发送只允许从音频/MIDI 轨送往**辅助返回**（AuxReturn）轨；辅助返回的输出只能落到 **Master**，不支持总线再送总线。轨道与辅助返回之间的连接走唯一声学路由图 `RoutingGraph`（模型 `RoutingEdge`），不是独立发送表。
+- 端点种类矩阵对 GUI 连线、MCP `connectRouting` 与工程导入一视同仁：`SendToAux` 只许音频/MIDI → 辅助返回，`TrackToBus` 只许音频/MIDI → 辅助返回|主总线，`BusToMaster` 只许辅助返回 → 主总线；`Sidechain` 源不能是总线、目的不能是主总线。违反矩阵报 `RoutingEdgeKindMismatch`，重复边报 `RoutingEdgeDuplicate`，成环报 `RoutingCycle`，均响亮拒绝、不静默丢边。
+- **幻影端点负边界**：两端必须都是工程里的真实音轨。给不存在/未知节点连边（含 `addRoutingNode` 加进来的幻影节点）在 `Op::ConnectRouting` 与工程加载校验均以 `RoutingEdgePhantomEndpoint` 拒绝；实时编译的音频出边也要求目的为真实轨（`edge_carries_audio`），幻影目的边不会吞掉无出边轨默认直连 `Master` 的路由。只添加幻影节点但不连边本身不产生音频。
+- 发送增益：界面发送推子与 MCP `setRoutingGain` 改的是静态边增益 `RoutingEdge.gain_db`（`Op::SetRoutingGain`）；`SendGain` 自动化泳道是控制量，冻结轨上自动化泳道可改，静态边增益在任一端点冻结时拒绝（`FrozenTrack`）。
+- 侧链是键输入不是音频发送：只驱动目的轨压缩器检波器，不进入目的轨混音；同一目的组至多一条侧链边。
+- **入口负边界**：GUI 在 Routing 页签与设备机架发送条/侧链键源行提供连边与增益控件；MCP 提供 `connectRouting` / `disconnectRouting` / `setRoutingGain`。**TUI 与 CLI 都没有路由/连线的写入面**（无路由视图、无连边/断边/改增益命令，CLI 也没有循环与打点写面），只能读取或经 GUI/MCP 写入；lane 侧链边只能由鼓预置生成或工程文件手写。完整口径见九语用户手册混音章（ch07）与总线母带章（ch09 混音卷）。
+
+## 自动化曲线（四种形状、手势与只读名）
+
+- 泳道曲线连接相邻顶点，五种目标含宏与 MIDI CC；每段形状存在起始点，新增点默认 `Linear`。四种规范曲线名：`Linear`（$t$）、`Exponential`（$t^2$）、`Logarithmic`（$t(2-t)$）、`SCurve`（smoothstep $t^2(3-2t)$），大小写敏感、别名拒绝。
+- 切曲线手势：Cmd/Ctrl+单击顶点循环切换 线性→指数→对数→S 形→线性（只改曲线，不吸附）；拖动、删点、切曲线成功不写回执，仅失败提示。GUI 不回显当前段曲线名，只能按形状判断；TUI 点列表逐点显示曲线名但无改曲线入口（曲线名只读）。
+- 首 tick 同 tick 多点：首点之前保持该 tick 上 id 最大胜者的值，与首 tick 当刻一致；求值/批量/预编译泳道/GUI 保持段同口径。
+- 宏物化不对称：MCP `yeban_set_macro` 写两条 `SCurve` 确定性点（tick 0 与一小节）使级联物化、渲染跳过展开；GUI 推宏只提交 `Op::SetMacro` 不写点；删点后级联展开恢复。
+- 帮助锚点 `automation-edit-curve` 注册为 `external` 的理由：应用内无独立主题页，权威口径在九语 user-guide ch06「自动化曲线与写入模式」章节，应用内只读手册打开；`manual.rs` 注册表保持不变。
+
+## 延迟补偿（PDC）登记与负边界
+
+- 节点/逐边/逐件三池各自 64 槽（逐边同样 `PDC_SLOTS`，逐件 `LANE_PDC_SLOTS=64`；逐件单组最多 2048 帧），超限只累计 `pdcUnarmedNodes`/`pdcClampedFrames`/`pdcEdgeUnarmedEdges`/`pdcEdgeClampedFrames`/`lanePdcUnarmedGroups`/`lanePdcClampedFrames`，正常恒为 0。零补偿量条目跳过，不占槽、不计未武装（65 条以上零延迟轨 unarmed 仍 0）。
+- 实时 VST3 每台已武装外部效果器固定追加 `DEFAULT_BLOCK_FRAMES=128` 帧；插件上报延迟只缓存不参与这笔求和；CLAP 路径不加 128 帧；离线渲染不含这 128 帧。
+- 推导延迟五族：限制器、磁带、软削波、人声骑乘、人声移调；移调不得再声明 `latency_samples`（会重复相加，lane 链硬拒声明）。
+- 失败边界：主总线缺失、路由成环或非侧链边端点缺失才整体失败；侧链边在端点校验前跳过，悬空侧链端点不触发整体失败，侧链键声学对齐只在离线渲染另有延时线。
+- 帮助锚点：`mixer-pdc`（本章唯一 PDC 登记）；MCP 引擎状态提供 `pdcSource`（`hostPerformanceLedger` / `unavailable`）及六个累计计数；CLI 无 PDC 查询/写入面，GUI 无独立 PDC 显示。

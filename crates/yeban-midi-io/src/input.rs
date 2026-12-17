@@ -470,11 +470,11 @@ pub fn run_enum_child() -> Result<(), MidiInputError> {
             .write_all(port.name.as_bytes())
             .and_then(|()| stdout.write_all(&[0]))
             .map_err(|error| {
-                MidiInputError::HostUnavailable(format!("写出 MIDI 端口列表失败：{error}"))
+                MidiInputError::HostUnavailable(format!("failed to write MIDI port list: {error}"))
             })?;
     }
     stdout.flush().map_err(|error| {
-        MidiInputError::HostUnavailable(format!("刷新 MIDI 端口列表输出失败：{error}"))
+        MidiInputError::HostUnavailable(format!("failed to flush MIDI port list output: {error}"))
     })
 }
 
@@ -789,7 +789,7 @@ mod windows_enum {
     pub(super) fn enumerate_isolated() -> Result<Vec<MidiPortInfo>, MidiInputError> {
         let exe = std::env::current_exe().map_err(|error| {
             MidiInputError::HostUnavailable(format!(
-                "无法取得当前可执行文件路径以启动 MIDI 枚举子进程：{error}"
+                "cannot resolve current executable path for MIDI enumeration child: {error}"
             ))
         })?;
         let args = [OsStr::new(ENUM_CHILD_SWITCH)];
@@ -818,7 +818,7 @@ mod windows_enum {
             .creation_flags(CREATE_NO_WINDOW);
         let mut child = command.spawn().map_err(|error| {
             MidiInputError::HostUnavailable(format!(
-                "启动 MIDI 端口枚举子进程失败（{}）：{error}",
+                "failed to spawn MIDI port enumeration child ({}): {error}",
                 program.display()
             ))
         })?;
@@ -830,7 +830,7 @@ mod windows_enum {
                     let _ = child.kill();
                     let _ = child.wait();
                     return Err(MidiInputError::HostUnavailable(format!(
-                        "MIDI 端口枚举子进程超时（{} ms），请重试刷新设备",
+                        "MIDI port enumeration child timed out after {} ms; retry refresh",
                         timeout.as_millis()
                     )));
                 }
@@ -839,13 +839,15 @@ mod windows_enum {
                     let _ = child.kill();
                     let _ = child.wait();
                     return Err(MidiInputError::HostUnavailable(format!(
-                        "等待 MIDI 端口枚举子进程失败：{error}"
+                        "failed to wait for MIDI port enumeration child: {error}"
                     )));
                 }
             }
         }
         let output = read_child_output(&mut child).map_err(|error| {
-            MidiInputError::HostUnavailable(format!("读取 MIDI 端口枚举子进程输出失败：{error}"))
+            MidiInputError::HostUnavailable(format!(
+                "failed to read MIDI port enumeration child output: {error}"
+            ))
         })?;
         if !output.status.success() {
             let code = output
@@ -855,16 +857,18 @@ mod windows_enum {
             let stderr = String::from_utf8_lossy(&output.stderr);
             let detail = stderr.trim();
             let detail = if detail.is_empty() {
-                "<无错误输出>"
+                "<no stderr output>"
             } else {
                 detail
             };
             return Err(MidiInputError::HostUnavailable(format!(
-                "MIDI 端口枚举子进程失败（退出码 {code}）：{detail}"
+                "MIDI port enumeration child failed (exit code {code}): {detail}"
             )));
         }
         parse_enum_child_stdout(&output.stdout).map_err(|error| {
-            MidiInputError::HostUnavailable(format!("MIDI 端口枚举子进程输出无效：{error}"))
+            MidiInputError::HostUnavailable(format!(
+                "invalid MIDI port enumeration child output: {error}"
+            ))
         })
     }
 
@@ -891,13 +895,13 @@ mod windows_enum {
             return Ok(Vec::new());
         }
         let Some((&0u8, body)) = bytes.split_last() else {
-            return Err("缺少结尾 NUL 分隔符".to_owned());
+            return Err("missing trailing NUL delimiter".to_owned());
         };
         body.split(|&byte| byte == 0)
             .map(|chunk| {
                 std::str::from_utf8(chunk)
                     .map(str::to_owned)
-                    .map_err(|error| format!("端口名不是合法 UTF-8：{error}"))
+                    .map_err(|error| format!("port name is not valid UTF-8: {error}"))
             })
             .collect()
     }

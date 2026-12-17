@@ -466,6 +466,18 @@ pub enum ModelError {
         destination_kind: TrackKind,
     },
 
+    /// 路由边端点不是工程里的真实轨（幻影端点）：写面与加载均响亮拒绝，
+    /// 避免幻影目的边吞掉「无出边默认直连主总线」而让源轨整轨无声。
+    #[error(
+        "routing edge `{edge}` references phantom endpoint `{node}` which is not a track in the project; add the real track before connecting routing edges"
+    )]
+    RoutingEdgePhantomEndpoint {
+        /// 出问题那条边的身份。
+        edge: EntityId,
+        /// 不在工程音轨表里的端点身份。
+        node: EntityId,
+    },
+
     /// 同一 `(source, destination, kind, source_lane, dest_lane)` 已有
     /// 一条路由边（T-FIX-2019767，审计 R1747-2 G2）：重复边会让增益
     /// 静默叠加，模型/加载响亮拒绝（Sidechain 不同 lane 是合法边，
@@ -653,6 +665,18 @@ pub enum ModelError {
     FolderCycle {
         /// 闭合环路径（首尾为同一节点）。
         path: Vec<EntityId>,
+    },
+
+    /// 文件夹父级种类不允许：只有 MIDI/音频轨可当父级；主总线与辅助返回
+    /// 不是可见行/不是编组容器，挂上去会导致隐藏陷阱或结构错位（T-FIX-2020131 F3）。
+    #[error(
+        "folder parent `{parent}` has kind {kind:?}; only Midi/Audio tracks may be a folder parent"
+    )]
+    FolderParentKindInvalid {
+        /// 被当作父级的轨道身份。
+        parent: EntityId,
+        /// 父级的轨道种类。
+        kind: TrackKind,
     },
 
     /// 设备插槽下标越界。

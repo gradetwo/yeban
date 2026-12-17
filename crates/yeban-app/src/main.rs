@@ -54,7 +54,7 @@ fn main() -> ExitCode {
         return match yeban_midi_io::input::run_enum_child() {
             Ok(()) => ExitCode::SUCCESS,
             Err(error) => {
-                eprintln!("yeban-app: MIDI 输入端口枚举子进程失败：{error}");
+                eprintln!("yeban-app: MIDI input port enumeration child failed: {error}");
                 ExitCode::from(1)
             }
         };

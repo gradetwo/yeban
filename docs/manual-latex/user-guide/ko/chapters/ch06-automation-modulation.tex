@@ -35,7 +35,7 @@
 
 쓸 수 있는 이름: \texttt{Linear} / \texttt{Exponential} / \texttt{Logarithmic} / \texttt{SCurve}(대소문자를 구분하며 별칭은 거부됩니다). 네 가지 모양의 방향은 다음과 같습니다. 선형은 곧은 선($t$), 지수는 처음 느리고 끝이 빠르며($t^2$), 로그는 처음 빠르고 끝이 느리고($t(2-t)$), S자는 부드럽게 들어갔다 나옵니다(smoothstep, $t^2(3-2t)$). GUI는 현재 구간의 커브 이름을 표시하지 않으므로, 어떤 모양인지는 구간의 형태로만 판단할 수 있습니다. TUI 자동화 포인트 목록은 각 포인트의 커브 이름을 표시하지만, TUI에는 커브를 변경하는 진입점이 없어 커브 이름은 읽기 전용입니다.
 
-레인이 평가되는 방식은 다음과 같습니다. 점은 추가한 순서와 관계없이 tick 순으로 정렬됩니다. 첫 점 앞에서는 첫 점의 값을 유지하고, 마지막 점 뒤에서는 마지막 점의 값을 유지합니다. 빈 레인은 값이 없어 파라미터를 구동하지 않습니다. 구간의 모양은 그 구간의 시작점에 저장되므로, 정점의 커브를 순환시키면 다음 점까지의 구간이 바뀝니다(마지막 점은 구간을 시작하지 않습니다). 같은 tick에 점이 여러 개 있으면 평가는 그 tick에서 점 식별자가 가장 큰 것을 결정적으로 사용하며, 점의 값은 유한해야 합니다. 타깃마다 레인은 정확히 하나이며, 타깃 종류는 \texttt{TrackVolume}, \texttt{TrackPan}, \texttt{SendGain}, \texttt{DeviceParam}, \texttt{Macro}와 \texttt{MidiCc}의 여섯 가지입니다. 공칭 범위는 $-60$..$+12$\,dB(볼륨과 센드 게인), $-1$..$+1$(팬), $0$..$1$(매크로), $0$..$127$(MIDI CC)이고, 디바이스 파라미터는 공칭 범위가 없어 자체 단위를 사용합니다(레인에 명시적 범위가 있으면 그것이 우선합니다). 새로 만든 레인은 읽기 활성화, 쓰기 모드 꺼짐으로 시작하며, 마지막 점이 제거되어 이 암시적 형태로 돌아가면 레인 자체도 제거됩니다.
+레인이 평가되는 방식은 다음과 같습니다. 점은 추가한 순서와 관계없이 tick 순으로 정렬됩니다. 첫 점 앞에서는 첫 점의 값을 유지하고, 마지막 점 뒤에서는 마지막 점의 값을 유지합니다. 빈 레인은 값이 없어 파라미터를 구동하지 않습니다. 구간의 모양은 그 구간의 시작점에 저장되므로, 정점의 커브를 순환시키면 다음 점까지의 구간이 바뀝니다(마지막 점은 구간을 시작하지 않습니다). 같은 tick에 점이 여러 개 있으면 평가는 그 tick에서 점 식별자가 가장 큰 것을 결정적으로 사용하며, 점의 값은 유한해야 합니다. 타깃마다 레인은 정확히 하나이며, 타깃 종류는 \texttt{TrackVolume}, \texttt{TrackPan}, \texttt{SendGain}, \texttt{DeviceParam}, \texttt{Macro}와 \texttt{MidiCc}의 여섯 가지입니다. 공칭 범위는 $-60$..$+24$\,dB(볼륨과 센드 게인), $-1$..$+1$(팬), $0$..$1$(매크로), $0$..$127$(MIDI CC)이고, 디바이스 파라미터는 공칭 범위가 없어 자체 단위를 사용합니다(레인에 명시적 범위가 있으면 그것이 우선합니다). 새로 만든 레인은 읽기 활성화, 쓰기 모드 꺼짐으로 시작하며, 마지막 점이 제거되어 이 암시적 형태로 돌아가면 레인 자체도 제거됩니다.
 
 재생 중 레인의 현재 값 레이블은 재생 헤드를 따라가며 틱마다 업데이트됩니다. 표시되는 값은 재생 헤드가 있는 틱에서의 자동화 값입니다.
 
@@ -68,15 +68,15 @@ Cmd/Ctrl+클릭 & 그 정점의 커브를 순환하며 바꿉니다. 선형 $\to
 누른다. 피드백도 비대칭이라, 클릭으로 값을 바꿀 때만 틱과 "이전 $\to$ 새"가 적히고 드래그,
 삭제, 커브 전환의 성공 시에는 아무것도 적히지 않으며 실패할 때만 알린다. 레인 머리의 축
 라벨은 "단위 + 범위"이고, 고정 범위는 접미사가 없으며 적응·퇴화 범위는 "자동 적응"과 "퇴화"를
-붙인다. 예: \texttt{dB [-60.0, 12.0]}.
+붙인다. 예: \texttt{dB [-60.0, 24.0]}.
 
 축 라벨의 단위 기호는 데시벨에서만 값을 가지고, 다른 대상은 모두 빈 문자열입니다. 이는 의도된 동작이며 누락이 아닙니다. 대상, 단위 기호, 고유 범위의 대응은 다음과 같습니다.
 
 \begin{center}
 \begin{tabular}{lll}
 대상 & 단위 기호 & 고유 범위 \\
-볼륨 & \texttt{dB} & $-60$--$12$ \\
-센드 게인 & \texttt{dB} & $-60$--$12$ \\
+볼륨 & \texttt{dB} & $-60$--$24$ \\
+센드 게인 & \texttt{dB} & $-60$--$24$ \\
 팬 & (비어 있음) & $-1$--$1$(양극) \\
 매크로 & (비어 있음) & $0$--$1$(정규화) \\
 MIDI CC & (비어 있음) & $0$--$127$(네이티브) \\
@@ -106,13 +106,13 @@ TUI에는 반대로 선택된 점이 있습니다. 자동화 뷰에서 j/k로 �
 
 Write와 Latch가 '모델에만' 있는 것은 아닙니다. MCP의 \texttt{setAutomationLane}이 직접 설정하며 예전 프로젝트의 값도 그대로 읽힙니다. 빠진 것은 화면 버튼뿐이고, 그 버튼은 곧바로 끔으로 되돌립니다. Write나 Latch에 머무르려면 MCP를 쓰십시오.
 
-꺼짐의 예외가 하나 있습니다. 트랙의 볼륨 페이더를 움직이면 읽기 활성화된 볼륨 커브 전체가 같은 양만큼 평행 이동합니다——모든 정점이 페이더 변화량만큼 dB 단위로 움직이며, 페이더 움직임과 같은 실행 취소 단계로 확정됩니다——커브 모양이 유지되고 소리가 튀지 않습니다. 이것은 녹음이 아니라, 페이더와 커브가 보조를 맞추는 동작입니다. 이동할 때 각 정점은 게인 공칭 범위(\texttt{NOMINAL\_GAIN\_MIN\_DB} = $-60$\,dB ~ \texttt{NOMINAL\_GAIN\_MAX\_DB} = $+12$\,dB)로 정점마다 클램프됩니다. 이미 경계에 있는 정점은 페이더 이동량 전체만큼 움직이지 않습니다.
+꺼짐의 예외가 하나 있습니다. 트랙의 볼륨 페이더를 움직이면 읽기 활성화된 볼륨 커브 전체가 같은 양만큼 평행 이동합니다——모든 정점이 페이더 변화량만큼 dB 단위로 움직이며, 페이더 움직임과 같은 실행 취소 단계로 확정됩니다——커브 모양이 유지되고 소리가 튀지 않습니다. 이것은 녹음이 아니라, 페이더와 커브가 보조를 맞추는 동작입니다. 이동할 때 각 정점은 게인 공칭 범위(\texttt{NOMINAL\_GAIN\_MIN\_DB} = $-60$\,dB ~ \texttt{NOMINAL\_GAIN\_MAX\_DB} = $+24$\,dB)로 정점마다 클램프됩니다. 이미 경계에 있는 정점은 페이더 이동량 전체만큼 움직이지 않습니다.
 
-접기와 MCP 한계: 레인 머리의 접기/펼치기 버튼은 UI 모델 \texttt{automation-lane-folded}에만 있으며 프로젝트에 저장되지 않고, 다시 열면 모두 펼쳐진다. 레인 머리의 읽기 스위치 버튼은 \texttt{readEnabled}를 전환하고 암시적 모양이 되면 레인을 제거한다. MCP \texttt{yeban\_edit\_automation}은 한 번에 포인트 하나를 쓰고, 기본은 읽기 전용이며, ticks 읽기는 최대 256(\texttt{MAX\_READ\_TICKS}), curve는 정규 이름 Linear/Exponential/Logarithmic/SCurve만, pointId는 기본으로 결정적으로 파생된다. 삭제는 \texttt{removeAutomationPoint}, 속성 변경은 \texttt{setAutomationLane}. 추종 비대칭 요약: 읽기 활성화된 볼륨 레인을 평행 이동시키는 것은 볼륨 페이더뿐이며(포인트마다 $-60..+12$ 클램프, 같은 실행 취소 단계), 팬/센드/장치 파라미터의 정적 변경은 해당 레인을 이동시키지 않는다. MCP로 포인트를 쓸 때 레인 유효 값역을 벗어난 \texttt{value}는 클램프되지 않고 분명히 거부됩니다(클램프하는 클립보드 붙여넣기와 다릅니다). \texttt{curve}를 생략하면 기본값은 \texttt{Linear}입니다.
+접기와 MCP 한계: 레인 머리의 접기/펼치기 버튼은 UI 모델 \texttt{automation-lane-folded}에만 있으며 프로젝트에 저장되지 않고, 다시 열면 모두 펼쳐진다. 레인 머리의 읽기 스위치 버튼은 \texttt{readEnabled}를 전환하고 암시적 모양이 되면 레인을 제거한다. MCP \texttt{yeban\_edit\_automation}은 한 번에 포인트 하나를 쓰고, 기본은 읽기 전용이며, ticks 읽기는 최대 256(\texttt{MAX\_READ\_TICKS}), curve는 정규 이름 Linear/Exponential/Logarithmic/SCurve만, pointId는 기본으로 결정적으로 파생된다. 삭제는 \texttt{removeAutomationPoint}, 속성 변경은 \texttt{setAutomationLane}. 추종 비대칭 요약: 읽기 활성화된 볼륨 레인을 평행 이동시키는 것은 볼륨 페이더뿐이며(포인트마다 $-60..+24$ 클램프, 같은 실행 취소 단계), 팬/센드/장치 파라미터의 정적 변경은 해당 레인을 이동시키지 않는다. MCP로 포인트를 쓸 때 레인 유효 값역을 벗어난 \texttt{value}는 클램프되지 않고 분명히 거부됩니다(클램프하는 클립보드 붙여넣기와 다릅니다). \texttt{curve}를 생략하면 기본값은 \texttt{Linear}입니다.
 
 단축키 경로도 같은 정밀도가 필요합니다. 타임라인과 피아노 롤은 하나의 Cmd/Ctrl+C를 공유하고, 무엇이 복사되는지는 고정 순서를 따릅니다. 음표 선택이 있으면 음표, 없으면 클립 선택으로 클립, 그것도 없으면 선택 트랙의 오토메이션 점 집합을 복사하며, 셋 다 없을 때만 크게 실패를 알립니다. 어느 한 종류를 복사하면 나머지 둘은 비워집니다(음표·오토메이션·클립 세 슬롯은 상호 배타). Cmd/Ctrl+V는 클립보드 내용만으로 분기하며 우선순위는 음표 $\to$ 오토메이션 $\to$ 클립으로 고정입니다. 음표 슬롯이 비어 있지 않으면 음표를 붙이고, 비었을 때만 오토메이션 슬롯을 보고, 둘 다 비면 클립을 붙입니다. 선택은 이 판정에 참여하지 않으므로 「음표 선택은 있지만 음표 슬롯이 빔」이면 실패하지 않고 클립이 붙습니다. 키 배치와 편집 메뉴 이름 변경은 제~\ref{ch:shortcuts}~장에 있습니다.
 
-자동화 대상은 여섯 가지다: \texttt{TrackVolume}(트랙 볼륨), \texttt{TrackPan}(트랙 팬), \texttt{SendGain}(센드 게인. 소속 트랙과 라우팅 간선으로 지정하며 범위는 $-60$--$+12$\,dB), \texttt{DeviceParam}(장치 파라미터), \texttt{Macro}(매크로), \texttt{MidiCc}(MIDI 컨트롤러). 센드 게인과 장치 파라미터도 정식 대상이며 부속물이 아니다. Touch로 쓰는 제스처는 세 가지뿐이다: 믹서 볼륨 페이더, 믹서 팬, EQ 로우셸프 게인이며, 놓을 때 재생 헤드 위치에 점 하나를 쓴다. 팬은 이렇게 Touch로 쓸 수 있지만, 센드 게인, 매크로, MIDI CC에는 자동 기록 경로가 없다. 클릭 허용 오차는 현재 확대를 따른다: 가로 방향은 $8 \times$ 현재 tick/px이며, 기본 확대 30 tick/px에서는 240 tick, 즉 8픽셀이다. 확대가 바뀌면 tick 수도 함께 바뀌고 픽셀 너비는 8로 유지된다.
+자동화 대상은 여섯 가지다: \texttt{TrackVolume}(트랙 볼륨), \texttt{TrackPan}(트랙 팬), \texttt{SendGain}(센드 게인. 소속 트랙과 라우팅 간선으로 지정하며 범위는 $-60$--$+24$\,dB), \texttt{DeviceParam}(장치 파라미터), \texttt{Macro}(매크로), \texttt{MidiCc}(MIDI 컨트롤러). 센드 게인과 장치 파라미터도 정식 대상이며 부속물이 아니다. Touch로 쓰는 제스처는 세 가지뿐이다: 믹서 볼륨 페이더, 믹서 팬, EQ 로우셸프 게인이며, 놓을 때 재생 헤드 위치에 점 하나를 쓴다. 팬은 이렇게 Touch로 쓸 수 있지만, 센드 게인, 매크로, MIDI CC에는 자동 기록 경로가 없다. 클릭 허용 오차는 현재 확대를 따른다: 가로 방향은 $8 \times$ 현재 tick/px이며, 기본 확대 30 tick/px에서는 240 tick, 즉 8픽셀이다. 확대가 바뀌면 tick 수도 함께 바뀌고 픽셀 너비는 8로 유지된다.
 
 쓰기 모드는 레인 헤더의 쓰기 모드 버튼으로 바꿉니다(버튼에는 현재 짧은 이름 꺼짐/터치/쓰기/래치가 붙고, 꺼짐이 아닐 때는 레인 배지에 ``\textbullet{} 터치'' 같은 표시가, 읽기꺼짐에는 전용 ``읽기꺼짐'' 표시가 나타납니다). 클릭은 꺼짐과 터치 사이만 순환하며, 쓰기/래치는 한 번 클릭하면 곧바로 꺼짐으로 돌아갑니다. 바꿀 때마다 이전 모드, 새 모드, 트랙 이름, 대상 이름을 알리는 토스트 영수증이 뜹니다. 녹음되는 면은 정확히 세 가지, 트랙 음량·트랙 팬·EQ 로우셸프 게인이며, 음량과 EQ 로우셸프 게인은 재생 중에만 녹음되고 팬은 정지 상태에서도 점을 씁니다(위 참조). 마스터 버스는 녹음하지 않고, 센드 게인·매크로·MIDI CC에도 자동 녹음 경로는 없습니다. MCP 어휘를 구분하세요. \texttt{setAutomationLane}의 \texttt{lane.writeMode}는 정규 이름 \texttt{Off}/\texttt{Write}/\texttt{Touch}/\texttt{Latch}만 받으며(대소문자 구분), 키를 생략하면 현재 값을 유지합니다. 개요 읽기는 소문자 \texttt{off}/\texttt{write}/\texttt{touch}/\texttt{latch}로 돌아오므로 그대로 다시 쓸 수 없고 먼저 정규 이름으로 바꿔야 합니다. 읽기 스위치는 녹음을 막지 않습니다. 읽기꺼짐이어도 녹음됩니다(재생/내보내기에서 곡선이 적용되지 않을 뿐입니다). 같은 tick 덮어쓰기는 원래 곡선 모양과 점 정체성을 유지하고, 손을 뗄 때 보정 점을 추가하지 않으며, tick은 확정 시점의 것을 취합니다. 빈 터치 레인을 꺼짐으로 되돌리면 암시적 모양(점 없음, 읽기 켜짐, 꺼짐, 도메인 재정의 없음)이 되어 레인 전체가 제거됩니다.
 
@@ -128,7 +128,7 @@ MIDI를 가져오거나 컨트롤 체인지를 녹음할 때 어느 레인에 �
 \hline
 컨트롤러 & 값 & 대상 레인 & 변환 \\
 \hline
-CC 7(채널 볼륨) & 0--127 & 볼륨 레인(\texttt{AutomationTarget::TrackVolume}) & $40\log_{10}(v/127)$\,dB, $-60$..$+12$로 클램프: 0 $\Rightarrow$ $-60$\,dB, 127 $\Rightarrow$ 0\,dB \\
+CC 7(채널 볼륨) & 0--127 & 볼륨 레인(\texttt{AutomationTarget::TrackVolume}) & $40\log_{10}(v/127)$\,dB, $-60$..$+24$로 클램프: 0 $\Rightarrow$ $-60$\,dB, 127 $\Rightarrow$ 0\,dB \\
 CC 10(팬) & 0--127 & 팬 레인(\texttt{AutomationTarget::TrackPan}) & $v\le 64$는 $(v-64)/64$, $v>64$는 $(v-64)/63$; 64 $\Rightarrow$ 중앙 \\
 그 밖의 CC & 0--127 & 각자의 \texttt{MidiCc} 레인(컨트롤러 번호별 한 개) & 원래 7비트 값: 변환도 정규화도 없음 \\
 \hline
@@ -217,6 +217,11 @@ Yeban의 DSP 코어는 \textbf{글로벌 LFO}(저주파 발진기\index{발진�
   \item \textbf{템포와 박자는 오토메이션 대상이 아닙니다}: 여섯 대상에 Tempo(와 박자)는 없습니다. 템포 변화는 \texttt{tempo\_map}, 즉 tick $\to$ BPM 계단형 점으로 처리하며 두 점 사이는 일정합니다. 이 계단에는 화면 편집기가 없고 기록 경로는 세 가지입니다. MCP의 \texttt{setTempoPoint}, MIDI 가져오기, Logic 가져오기입니다(CLI \texttt{--apply-ops}는 MCP와 파서를 공유해 지점도 쓸 수 있습니다). 자세한 내용은 제~\ref{ch:projects}~장을 보십시오.
   \item \textbf{클립 페이드는 길이만 있고 모양은 고를 수 없습니다}: 오디오 배치는 \texttt{fade\_in\_ticks}와 \texttt{fade\_out\_ticks} 두 길이(tick 단위)만 저장하고, 게인 곡선은 항상 등출력 $\sqrt{t}$(페이드아웃은 남은 비율의 제곱근)입니다. 선형·로그·지수 선택도, 구간별 곡선도 없습니다. 길이와 거부 조건은 제~\ref{ch:tracks-clips}~장에 있습니다.
 \end{itemize}
+\subsection{오토메이션 레인 인터페이스 경계와 보충 규칙}
+마스터 버스 레인: 마스터 버스의 \texttt{TrackVolume}와 \texttt{TrackPan} 레인은 MCP \texttt{yeban\_edit\_automation}와 TUI(마스터 버스를 선택한 \texttt{:auto volume}/\texttt{:auto pan})로 만들고 편집할 수 있으며, 오프라인 내보내기에서 \texttt{TrackVolume}/\texttt{TrackPan}으로 정상 구동됩니다(\texttt{unsupported\_lane\_reason}은 마스터 버스를 명시적으로 지원 대상으로 판정). GUI 레인 투영은 \texttt{master\_bus\_track\_id}로 걸러내므로 마스터 버스 레인은 GUI에서 보이지도 편집되지도 않습니다. 투영을 바꾸지 않고 현 상태를 등록합니다: 마스터 버스에는 레인을 둘 트랙 행이 없고, 등록하지 않으면 만들고 내보낼 수 있지만 화면에 보이지 않는 실효 레인이 남습니다.
+동결 분기: 동결 트랙에서 \texttt{SetAutomationPoint}/\texttt{RemoveAutomationPoint}/\texttt{SetAutomationLane}/\texttt{RemoveAutomationLane}은 대상에 따라 나뉩니다. \texttt{TrackVolume}/\texttt{TrackPan}/\texttt{SendGain}은 허용되고 \texttt{DeviceParam}/\texttt{Macro}/\texttt{MidiCc}는 \texttt{FrozenTrack}으로 거절됩니다. 읽기 스위치(\texttt{readEnabled})와 쓰기 모드 변경은 \texttt{SetAutomationLane}, 레인 삭제는 \texttt{RemoveAutomationLane}을 거치므로 이 세 동결 대상에서는 읽기 스위치, 쓰기 모드, 레인 삭제도 함께 거절됩니다.
+TUI 미세 조정 전체 단계(앞부분의 볼륨/패닝만 적은 약식을 대체): 볼륨과 전송 게인 $0.5$\,dB, 패닝 $0.05$, 매크로 $0.05$, MIDI CC $1.0$, 장치 파라미터는 레인 값역 폭의 $1\%$(값역 없음 $0.01$, 하한 $0.001$)입니다. GUI 곡선의 각 구간은 고정 8분할 샘플링 꺾은선으로 근사합니다(\texttt{AUTOMATION\_EASE\_SAMPLES\_PER\_SEGMENT} = $8$, 양 끝 사이 내부 샘플 7개).
+
 \section{도움말 주제 매핑}
 
 \begin{table}[htbp]
@@ -248,3 +253,5 @@ LFO 경계 & \texttt{modulation-lfo-boundary} \\
 \begin{itemize}
   \item \url{https://www.izotope.com/en/learn}——iZotope 학습 라이브러리: 오토메이션, 다이내믹, 믹스 처리 사례를 읽고 「언제 움직이고 얼마나 움직일지」를 이해합니다.
 \end{itemize}
+
+첫 tick 동일 tick 다중 점 보강: 첫 tick 이전에 유지되는 "첫 점"은 첫 tick의 승자와 같은 점, 즉 그 tick에서 id가 가장 큰 점입니다. 평가, 배치/사전 컴파일 레인, GUI 유지 구간이 같은 기준이 되어 최소 id 점에서 첫 tick의 최대 id 점으로 튀는 현상이 없어졌습니다. MCP 매크로 밀기(\texttt{yeban\_set\_macro})는 \texttt{SCurve} 캐스케이드 점을 대상 레인에 구체화합니다: 각 매핑은 tick 0과 한 소절에 결정론적 id 점을 쓰고 곡선은 항상 \texttt{SCurve}입니다. 렌더링은 두 점이 갖춰진 것을 이미 구체화로 보고 캐스케이드 확장을 건너뜁니다. GUI 밀기는 점 없이 \texttt{Op::SetMacro}만 제출하므로 GUI/MCP가 비대칭입니다(MCP는 대상 레인의 첫 소절을 두 \texttt{SCurve} 점으로 덮어쓰고, 점을 삭제하면 캐스케이드 확장이 복구됩니다).

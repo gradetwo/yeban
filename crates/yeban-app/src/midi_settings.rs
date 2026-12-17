@@ -1782,5 +1782,92 @@ mod enabled {
             );
             sender.handle_message(0, &[0x90, 60, 100]);
         }
+
+        fn dialog_bounds(ui: &MainWindow, id: &str) -> yeban_ui_test_port::Rect {
+            let handle = find_by_accessible_id(ui, id).expect("dialog node");
+            let node = node_from_handle(&handle)
+                .expect("valid dialog")
+                .expect("dialog ID");
+            node.bounds.expect("dialog bounds")
+        }
+
+        #[test]
+        fn port_dialogs_grow_for_ports_and_show_scroll_hint_only_when_overflowing() {
+            let renderer = Tier1Window::install(Size::new(1440, 900)).expect("software window");
+            let project = yeban_model::samples::filled_project();
+            let view = ViewState::from_project(&project).expect("project view");
+            let scene = DemoScene::from_view(&view);
+            let ui = crate::host::build_main_window(&view, &scene).expect("main window");
+            crate::host::apply_language(&ui, crate::cli::Language::ZhCn);
+
+            let labels = |count: usize| -> Vec<slint::SharedString> {
+                (0..count)
+                    .map(|index| format!("Port {index:02}").into())
+                    .collect()
+            };
+            let model =
+                |ports: Vec<slint::SharedString>| slint::ModelRc::new(slint::VecModel::from(ports));
+
+            ui.set_midi_input_available(true);
+            ui.set_midi_input_port_labels(model(labels(4)));
+            ui.set_midi_input_settings_open(true);
+            ui.set_midi_output_available(true);
+            ui.set_midi_output_port_labels(model(labels(5)));
+            ui.set_midi_output_settings_open(true);
+            ui.show().expect("show window");
+
+            renderer.capture().expect("render fit");
+            let input = dialog_bounds(&ui, "midi-input-settings-panel");
+            let output = dialog_bounds(&ui, "midi-output-settings-panel");
+            assert!(
+                input.height > 340,
+                "input dialog must grow past 340px for 4 ports: {input:?}"
+            );
+            assert!(
+                input.height <= 900 - 2 * 16,
+                "input dialog must stay within parent bounds: {input:?}"
+            );
+            assert!(
+                output.height > 340,
+                "output dialog must grow past 340px for 5 ports: {output:?}"
+            );
+            assert!(
+                output.height <= 900 - 2 * 16,
+                "output dialog must stay within parent bounds: {output:?}"
+            );
+            assert!(
+                find_by_accessible_id(&ui, "midi-input-port-3").is_some(),
+                "4th input port must be reachable without scrolling"
+            );
+            assert!(
+                find_by_accessible_id(&ui, "midi-output-port-4").is_some(),
+                "5th output port must be reachable without scrolling"
+            );
+            assert!(
+                find_by_accessible_id(&ui, "midi-input-port-scrollbar").is_none(),
+                "scrollbar hides when 4 input ports fit"
+            );
+            assert!(
+                find_by_accessible_id(&ui, "midi-output-port-scrollbar").is_none(),
+                "scrollbar hides when 5 output ports fit"
+            );
+
+            ui.set_midi_input_port_labels(model(labels(30)));
+            ui.set_midi_output_port_labels(model(labels(30)));
+            renderer.capture().expect("render overflow");
+            let input_bar = find_by_accessible_id(&ui, "midi-input-port-scrollbar")
+                .expect("input overflow scrollbar visible");
+            let output_bar = find_by_accessible_id(&ui, "midi-output-port-scrollbar")
+                .expect("output overflow scrollbar visible");
+            let input_bar = node_from_handle(&input_bar).unwrap().unwrap();
+            let output_bar = node_from_handle(&output_bar).unwrap().unwrap();
+            assert_eq!(input_bar.value.as_deref(), Some("0%"));
+            assert_eq!(output_bar.value.as_deref(), Some("0%"));
+            let input = dialog_bounds(&ui, "midi-input-settings-panel");
+            assert!(
+                input.height <= 900 - 2 * 16,
+                "dialog must stay within parent bounds: {input:?}"
+            );
+        }
     }
 }

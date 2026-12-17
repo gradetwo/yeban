@@ -5591,21 +5591,12 @@ pub fn audio_sample_rate_unsupported_text_in(
     }
 }
 
-pub(super) fn apply_audio_panel_fast(
-    ui: &MainWindow,
-    production: &Rc<RefCell<ProductionLoop>>,
-    state: &Rc<RefCell<AudioPanelState>>,
-    port: &Rc<UndoPort>,
-) {
-    let effective_buffer = {
-        let project_frames = port.with_project(|project| project.audio_config.block_size.frames());
-        let saved_buffer_size = state.borrow().buffer_size;
-        crate::settings::resolve_audio_buffer_frames(
-            saved_buffer_size,
-            project_frames.unwrap_or(yeban_engine::device::EngineConfig::default().block_frames),
-        )
-    };
-    ui.set_audio_buffer_size_labels(strings(&audio_buffer_size_labels()));
+fn sync_buffer_readout_from(ui: &MainWindow, port: &UndoPort, saved_buffer_size: Option<u32>) {
+    let project_frames = port
+        .with_project(|project| project.audio_config.block_size.frames())
+        .unwrap_or_else(|| yeban_engine::device::EngineConfig::default().block_frames);
+    let effective_buffer =
+        crate::settings::resolve_audio_buffer_frames(saved_buffer_size, project_frames);
     ui.set_audio_buffer_size_index(
         crate::settings::AUDIO_BUFFER_SIZE_OPTIONS
             .iter()
@@ -5613,6 +5604,22 @@ pub(super) fn apply_audio_panel_fast(
             .unwrap_or(1) as i32,
     );
     ui.set_buffer_samples(effective_buffer as i32);
+}
+
+/// 启动、打开工程与设备重开成功后同步走带栏缓冲读数（与面板同一解析口径）。
+pub fn sync_audio_buffer_readout(ui: &MainWindow, port: &UndoPort) {
+    sync_buffer_readout_from(ui, port, crate::settings::load().audio_buffer_size);
+}
+
+pub(super) fn apply_audio_panel_fast(
+    ui: &MainWindow,
+    production: &Rc<RefCell<ProductionLoop>>,
+    state: &Rc<RefCell<AudioPanelState>>,
+    port: &Rc<UndoPort>,
+) {
+    let saved_buffer_size = state.borrow().buffer_size;
+    ui.set_audio_buffer_size_labels(strings(&audio_buffer_size_labels()));
+    sync_buffer_readout_from(ui, port, saved_buffer_size);
     let reading = AudioPanelOutputReading::from_live(production, port);
     let project_rate = reading.project_rate;
     let device_rate = reading.device.map(|device| device.sample_rate);
@@ -6778,6 +6785,7 @@ pub fn wire_audio_settings(
         input_test_failed: false,
         input_retry_ticks: INPUT_TEST_RETRY_TICKS,
     }));
+    sync_audio_buffer_readout(ui, &port);
 
     {
         let weak = ui.as_weak();

@@ -133,6 +133,8 @@ impl HelpAnchor {
 }
 
 /// 帮助锚点注册表：当前 main 可打开的 6 章 + 四个既有帮助入口。
+// 节拍器（metronome）与预备拍（count-in）不设应用内帮助锚点：两者均为走带栏控件/命令，
+// 口径统一登记在九语手册 ch05 与 ARCH §3.6，避免帮助面板出现重复或漂移的条目。
 pub const HELP_ANCHORS: &[HelpAnchor] = &[
     HelpAnchor::chapter("01-overview"),
     HelpAnchor::chapter("02-projects"),
@@ -430,6 +432,7 @@ pub const HELP_ANCHORS: &[HelpAnchor] = &[
     HelpAnchor::external("music-theory-triads"),
     HelpAnchor::external("music-theory-verse-chorus"),
     HelpAnchor::external("music-theory-voice-leading"),
+    HelpAnchor::external("audio-sample-rate-conversion"),
     HelpAnchor::external("audio-asset-pool"),
     HelpAnchor::external("audio-import-place"),
     HelpAnchor::external("audio-receipt-honesty"),
@@ -499,6 +502,7 @@ pub const HELP_ANCHORS: &[HelpAnchor] = &[
     HelpAnchor::external("shortcuts-project-edit"),
     HelpAnchor::external("shortcuts-record-misc"),
     HelpAnchor::external("tracks-types-header"),
+    HelpAnchor::external("tracks-folder"),
     HelpAnchor::external("troubleshoot-device-disconnect"),
     HelpAnchor::external("troubleshoot-devices"),
     HelpAnchor::external("troubleshoot-performance"),

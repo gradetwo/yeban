@@ -1,5 +1,6 @@
 
 import { Tokens, UiText, UiTitleText, ManualLine } from "../tokens.slint";
+import { ListScrollHint } from "../list_scroll_hint.slint";
 
 export component ManualDialog inherits Rectangle {
     in property <[string]> chapters: [];
@@ -114,27 +115,46 @@ export component ManualDialog inherits Rectangle {
             }
         }
 
-        body_flick := Flickable {
+        Rectangle {
             x: 224px;
             y: 48px;
             width: parent.width - 240px;
             height: parent.height - 64px;
-            content-width: self.width;
-            content-height: Math.max(self.height, body_layout.preferred-height);
 
-            body_layout := VerticalLayout {
+            body_flick := Flickable {
                 x: 0px;
                 y: 0px;
-                width: body_flick.width;
-                padding-right: Tokens.space-4;
-                spacing: Tokens.space-3;
+                width: parent.width;
+                height: parent.height;
+                content-width: self.width;
+                content-height: Math.max(self.height, body_layout.preferred-height);
 
-                for line in root.lines: UiText {
-                    text: (line.level == 4 ? "· " : "") + line.text;
-                    font-size: line.level == 1 ? Tokens.font-size-xl : (line.level == 2 ? Tokens.font-size-lg : Tokens.font-size-md);
-                    font-weight: line.level >= 1 && line.level <= 3 ? Tokens.font-weight-semibold : Tokens.font-weight-regular;
-                    color: line.level == 1 ? Tokens.gold-bright : (line.level == 5 ? Tokens.ink-1 : Tokens.ink-0);
-                    wrap: word-wrap;
+                body_layout := VerticalLayout {
+                    x: 0px;
+                    y: 0px;
+                    width: body_flick.width;
+                    padding-right: Tokens.space-4;
+                    spacing: Tokens.space-3;
+
+                    for line in root.lines: UiText {
+                        text: (line.level == 4 ? "· " : "") + line.text;
+                        font-size: line.level == 1 ? Tokens.font-size-xl : (line.level == 2 ? Tokens.font-size-lg : Tokens.font-size-md);
+                        font-weight: line.level >= 1 && line.level <= 3 ? Tokens.font-weight-semibold : Tokens.font-weight-regular;
+                        color: line.level == 1 ? Tokens.gold-bright : (line.level == 5 ? Tokens.ink-1 : Tokens.ink-0);
+                        wrap: word-wrap;
+                    }
+                }
+            }
+
+            ListScrollHint {
+                a11y-id: "help-manual-scrollbar";
+                host-width: body_flick.width;
+                content-height: body_flick.content-height;
+                view-height: body_flick.height;
+                scroll-y: 0px - body_flick.content-y;
+                scroll-to(f) => {
+                    body_flick.content-y = 0px - f
+                        * Math.max(0px, body_flick.content-height - body_flick.height);
                 }
             }
         }

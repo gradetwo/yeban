@@ -394,3 +394,5 @@ Abra o Piano Roll em um clip de faixa MIDI, desenhe uma escala de dó maior de u
 \end{itemize}
 
 O MIDI Learn\index{MIDI Learn} tem apenas dois destinos (o volume e o Panorama da faixa selecionada); as regras de vinculação e acionamento estão nos capítulos 5 e 11 e não se repetem aqui.
+
+\paragraph{OTCP} Ao preparar uma fonte OTCP em um projeto com outra taxa, o material mono é convertido para a taxa do projeto pelo estágio de importação offline rubato; a latência e o preenchimento final do resampler são descartados e os bytes brutos não convertidos não são mantidos — é a reutilização do estágio de importação, não um terceiro caminho.

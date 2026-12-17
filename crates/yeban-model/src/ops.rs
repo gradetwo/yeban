@@ -2047,14 +2047,9 @@ impl Op {
                         master: edge.destination_node,
                     });
                 }
-                // 端点种类矩阵（T-FIX-2019767）：与文档校验共用一处
-                // 定义；含既有 Sidechain/Send 源守卫的具名错误。
-                if let (Some(source), Some(destination)) = (
-                    doc.tracks.get(&edge.source_node),
-                    doc.tracks.get(&edge.destination_node),
-                ) {
-                    edge.validate_endpoint_kinds(source.kind, destination.kind)?;
-                }
+                // 幻影端点与端点种类矩阵：与文档校验共用一处定义
+                // （`RoutingEdge::validate_endpoints`，T-FIX-2020130）。
+                edge.validate_endpoints(&doc.tracks)?;
                 if doc.routing_graph.edges.contains_key(&edge.id) {
                     return Err(ModelError::duplicate_entity_id(edge.id));
                 }
@@ -2337,7 +2332,8 @@ impl Op {
                             path: vec![*track_id, *parent, *track_id],
                         });
                     }
-                    doc.track(parent)?;
+                    // 父级种类拒绝与工程校验共用一处定义（T-FIX-2020131）。
+                    doc.validate_folder_parent(*parent)?;
                     let mut cursor = Some(*parent);
                     for _ in 0..doc.tracks.len() {
                         let Some(id) = cursor else { break };

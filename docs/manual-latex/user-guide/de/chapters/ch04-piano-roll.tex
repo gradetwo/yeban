@@ -430,3 +430,5 @@ Tonhöhenkorrektur (OTCP) & \texttt{roll-pitch-correction} \\
 \end{itemize}
 
 MIDI Learn\index{MIDI Learn} hat genau zwei Ziele (Lautstärke und Panorama der ausgewählten Spur); Bindungs- und Ansteuerungsregeln stehen in Kapitel~\ref{ch:recording-audio} und 11 und werden hier nicht wiederholt.
+
+\paragraph{OTCP} Bei der OTCP-Quellvorbereitung in einem Projekt anderer Rate wird Mono-Material über die rubato-Offline-Importstufe auf die Projekt-Rate gebracht; Resampler-Latenz und Füllung am Ende werden verworfen, Rohbytes bleiben nicht unkonvertiert erhalten — das ist die Importstufe, kein dritter Resampling-Weg.

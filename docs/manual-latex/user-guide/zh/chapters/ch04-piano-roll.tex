@@ -360,3 +360,5 @@ MCP 音符编辑的 \texttt{addChord} 一次写一个和弦：\texttt{notes} 各
 \end{itemize}
 
 MIDI 学习\index{MIDI 学习}只有两个目标（选中轨音量与声相），绑定与驱动口径见第~\ref{ch:recording-audio}~章与第~\ref{ch:troubleshooting}~章，不在此重复。
+
+\paragraph{OTCP 源准备与重采样} OTCP 源准备在异率项目里用 rubato 离线导入档把单声道素材转到工程率，转换后丢弃重采样器延迟与尾部填充，不保留原始未转换字节；这是导入档复用，不是第三条重采样路径。

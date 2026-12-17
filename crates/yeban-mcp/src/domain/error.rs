@@ -259,6 +259,7 @@ pub fn code_for_model(error: &ModelError) -> ErrorCode {
         | ModelError::BranchNotFound { .. } => ErrorCode::EntityNotFound,
         ModelError::RoutingCycle { .. } => ErrorCode::RoutingCycleDetected,
         ModelError::FolderCycle { .. } => ErrorCode::CycleDetected,
+        ModelError::FolderParentKindInvalid { .. } => ErrorCode::InvalidParameterRange,
         ModelError::SampleRateUnsupported { .. }
         | ModelError::BlockSizeUnsupported { .. }
         | ModelError::InvalidHash { .. }
@@ -278,6 +279,7 @@ pub fn code_for_model(error: &ModelError) -> ErrorCode {
         | ModelError::SidechainDestinationIsMaster { .. }
         | ModelError::SendSourceIsBus { .. }
         | ModelError::RoutingEdgeKindMismatch { .. }
+        | ModelError::RoutingEdgePhantomEndpoint { .. }
         | ModelError::TakeGroupEmpty { .. }
         | ModelError::TakeGroupDuplicateTake { .. }
         | ModelError::TakeGroupTakeNotAudio { .. }

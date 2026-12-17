@@ -569,41 +569,14 @@ pub(crate) fn resample_to_target(
     source_rate: u32,
     target_rate: u32,
 ) -> Result<Vec<f32>, String> {
-    let channels_usize = usize::from(channels);
-    let source_frames = samples.len() / channels_usize;
-    let mut converted =
-        yeban_decode::resample_interleaved(samples, channels, source_rate, target_rate).map_err(
-            |error| {
-                format!(
-                    "重采样失败（{source_rate} Hz → {target_rate} Hz，{source_frames} 帧）: {error}"
-                )
-            },
-        )?;
-    let target_frames = resampled_frames(source_frames, source_rate, target_rate)?;
-    let wanted = target_frames
-        .checked_mul(channels_usize)
-        .ok_or_else(|| format!("重采样输出长度溢出：{target_frames} 帧 × {channels} 声道"))?;
-    match converted.len().cmp(&wanted) {
-        std::cmp::Ordering::Greater => converted.truncate(wanted),
-        std::cmp::Ordering::Less => converted.resize(wanted, 0.0),
-        std::cmp::Ordering::Equal => {}
-    }
+    let source_frames = samples.len() / usize::from(channels);
+    let converted = yeban_decode::resample_interleaved(samples, channels, source_rate, target_rate)
+        .map_err(|error| {
+            format!(
+                "重采样失败（{source_rate} Hz → {target_rate} Hz，{source_frames} 帧）: {error}"
+            )
+        })?;
     Ok(converted)
-}
-
-/// `ceil(source_frames × target_rate / source_rate)`（0 帧 ⇒ 0 帧）。
-fn resampled_frames(
-    source_frames: usize,
-    source_rate: u32,
-    target_rate: u32,
-) -> Result<usize, String> {
-    if source_frames == 0 {
-        return Ok(0);
-    }
-    let ideal = u128::from(u64::try_from(source_frames).unwrap_or(u64::MAX))
-        .saturating_mul(u128::from(target_rate))
-        .div_ceil(u128::from(source_rate));
-    usize::try_from(ideal).map_err(|_| format!("重采样输出帧数溢出：{ideal} 帧"))
 }
 
 #[cfg(test)]
@@ -700,5 +673,17 @@ mod tests {
             "存储条目仍是原样本"
         );
         assert!(!back.resampled);
+    }
+    #[test]
+    fn resample_matches_mcp_raw_frame_count_without_silent_pin() {
+        let samples = vec![0.125f32; 1000 * 2];
+        let raw = yeban_decode::resample_interleaved(&samples, 2, 44_100, 48_000)
+            .expect("MCP/离线原样重采样");
+        let gui = resample_to_target(&samples, 2, 44_100, 48_000).expect("GUI 导入重采样");
+        assert_eq!(
+            gui.len(),
+            raw.len(),
+            "GUI 注入与 MCP 必须同帧数，不得静默截断/补零钉长"
+        );
     }
 }

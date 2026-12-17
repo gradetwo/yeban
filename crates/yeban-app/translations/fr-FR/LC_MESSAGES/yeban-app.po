@@ -62,8 +62,8 @@ msgstr "Tonalité / Gamme : cliquer pour changer"
 msgid "全局工程调式： 点击循环切换"
 msgstr "Tonalité / gamme du projet : cliquer pour changer"
 
-msgid "音频缓冲区延迟： 点击热切换 (64/128/256/512/1024/2048 smp)"
-msgstr "Latence du buffer audio : cliquer pour changer à chaud (64/128/256/512/1024/2048 éch.)"
+msgid "音频缓冲区延迟： 点击切换缓冲并重开设备 (64/128/256/512/1024/2048 smp)"
+msgstr "Latence du buffer audio : cliquez pour changer la taille du buffer et rouvrir le périphérique (64/128/256/512/1024/2048 smp)"
 
 msgid "实时音频 DSP CPU 负荷率"
 msgstr "Charge CPU DSP audio temps réel"
@@ -1313,11 +1313,11 @@ msgstr "② Rack DSP complet intégré (zéro fenêtre pop-up)"
 msgid "原生波表合成器、单带动态均衡器与总线粘合压缩器直接内联于底部机架，所有参数一屏触达，均衡器以参数频响曲线呈现。\n彻底告别传统工作站中弹窗重叠遮挡时间轴的痛点，双击亦可按需展开独立浮窗。"
 msgstr "Un synthé à table d'ondes natif, un EQ dynamique à une bande et un compresseur de bus colle vivent directement dans le rack inférieur — tous les paramètres à portée d'un écran, l'EQ affiché en courbe de réponse paramétrique.\nFini les fenêtres pop-up qui se chevauchent et masquent la timeline comme dans les stations traditionnelles ; double-cliquez pour ouvrir un appareil dans sa propre fenêtre si besoin."
 
-msgid "③ 即时混合工作流与无感缓冲热切"
-msgstr "③ Workflow hybride instantané et changement de buffer à chaud sans couture"
+msgid "③ 即时混合工作流与缓冲切换（重开设备）"
+msgstr "③ Workflow hybride instantané et changement de buffer (réouverture du périphérique)"
 
-msgid "现场 Clip 激发抽屉与中心线性时间轴无缝联动，支持片段即兴激发与平滑拖拽入轨。\n音频缓冲区大小热切换实时生效无需重新载入工程，为母带与创作提供专业级低时延与强确定性。"
-msgstr "Le tiroir de lancement de clips live est lié sans couture à la timeline linéaire centrale — improvisez avec les clips et glissez-les en douceur sur les pistes.\nLa taille du buffer audio change à chaud en temps réel, sans recharger le projet, pour une latence professionnelle faible et un fort déterminisme en mastering comme en création."
+msgid "现场 Clip 激发抽屉与中心线性时间轴无缝联动，支持片段即兴激发与平滑拖拽入轨。\n音频缓冲区大小切换会先保存设置并重开音频设备：设备接受所选固定缓冲后生效，未接受则走后端默认缓冲，不会立即热切换生效。"
+msgstr "Le tiroir de déclenchement de clips en direct est relié de façon fluide à la timeline linéaire centrale — improvisez avec les clips et glissez-les en douceur sur les pistes.\nChanger la taille du buffer audio enregistre le réglage et rouvre le périphérique audio : la taille fixe choisie ne prend effet que si le périphérique l’accepte, sinon la valeur par défaut du backend est utilisée — ce n’est pas un changement à chaud en temps réel."
 
 msgid "提示：您可以随时点击顶栏「默认 / 演出 / 编曲 / 混音」在 4 种专业工作流间秒级切换。"
 msgstr "Astuce : cliquez à tout moment sur « Par défaut / Live / Arrangement / Mixage » dans la barre supérieure pour basculer entre les quatre workflows professionnels en quelques secondes."
@@ -6840,3 +6840,9 @@ msgstr " ; {} passe(s) supplémentaire(s) correspondaient à des prises existant
 
 msgid "列表滚动条"
 msgstr "Barre de défilement de la liste"
+
+msgid "MIDI 输入设置面板"
+msgstr "Panneau des réglages d'entrée MIDI"
+
+msgid "MIDI 输出设置面板"
+msgstr "Panneau des réglages de sortie MIDI"

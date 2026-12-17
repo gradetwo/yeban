@@ -32,7 +32,7 @@ T-DRUM-9 第一阶段审计实证：14 个出厂风格全部中招，生成工�
 
 ### D3 边界：声明字段仍是插件／用户器件延迟的唯一事实源
 
-本裁决只覆盖「引擎自知、参数可推导、且只在**离线补偿面**入账」的内置器件延迟（当前四族：限制器、磁带、软削波、人声骑乘）。插件与用户器件的延迟仍只能来自声明 [ARCH-PDC-001]，引擎不测、不猜。实时计划继续只认声明，一字不改（守卫判据在 `yeban-engine` 的 snapshot 测试）；实时执行磁带但不补这笔延迟是现行口径。**（2026-12-10 补充落地已取代本句实时口径：插件／用户器件仍只认声明，内置四族实时与离线均推导入账，见文末补充落地。）**
+本裁决只覆盖「引擎自知、参数可推导、且只在**离线补偿面**入账」的内置器件延迟（当前五族：限制器、磁带、软削波、人声骑乘、人声移调）。插件与用户器件的延迟仍只能来自声明 [ARCH-PDC-001]，引擎不测、不猜。实时计划继续只认声明，一字不改（守卫判据在 `yeban-engine` 的 snapshot 测试）；实时执行磁带但不补这笔延迟是现行口径。**（2026-12-10 补充落地已取代本句实时口径：插件／用户器件仍只认声明，内置五族实时与离线均推导入账，见文末补充落地。）**
 
 ### D4 对 ADR-0062 与 DSP 文档口径的取代
 
@@ -66,6 +66,6 @@ ADR-0062 与 `tape.rs` / `clipper.rs` 模块文档中「设备作者须把过采
 
 ## 2026-12-10 补充落地（实时/离线统一 PDC + 逐件 Lane 并行对齐）
 - **离线逐件 Lane 并行对齐（消除 D5 缺口）**：`yeban-render/src/inserts.rs` 新增 `devices_derived_latency_frames` / `lane_chains_max_latency_frames`，`track_latencies` 汇总最慢 lane 延迟；`LaneSplitSource` 为各 lane 及余量源配备 `LaneDelayLine`，将较短并行通路补齐至 `max_lane_latency` 帧。
-- **实时与离线 PDC 统一**：`yeban-engine/src/graph.rs` 新增 `LatencyTable::from_project_with_derived` / `from_tracks_with_derived` 并在 `EngineSnapshot` 构建路径接入，使实时 `PdcPlan` 与离线 `track_latencies` 对内置限制器、磁带、软削波、人声骑乘及逐件 `lane_chains` 采用完全一致的推导延迟账。
+- **实时与离线 PDC 统一**：`yeban-engine/src/graph.rs` 新增 `LatencyTable::from_project_with_derived` / `from_tracks_with_derived` 并在 `EngineSnapshot` 构建路径接入，使实时 `PdcPlan` 与离线 `track_latencies` 对内置限制器、磁带、软削波、人声骑乘、人声移调及逐件 `lane_chains` 采用完全一致的推导延迟账。
 - **实时逐件 Lane 内部并行对齐（补齐 100% 统一 PDC 图）**：`EngineSnapshot` 的 `LaneGroupParams` 携带推导延迟 `latency_frames`，`yeban-engine/src/rt.rs` 新增预分配零堆分配的 `LanePdcBank`（`64` 槽（`LANE_PDC_SLOTS`）× `LANE_PDC_MAX_FRAMES = 2048` 帧环缓），在 `render_lane_track_source` 中将同轨内较短 lane 与余量通路精确延时对齐至该轨最慢 lane，实测 `realtime_lane_pdc_aligns_unprocessed_lane_to_tape_lane` 与 `rt_zero_alloc` 全部通过。
-- **推导公式双份副本（待统一登记）**：四族推导现存两份实现——实时侧 `crates/yeban-engine/src/graph.rs` 的 `derived_devices_latency`（约 :1172-1205）与离线侧 `crates/yeban-render/src/inserts.rs` 的 `devices_derived_latency_frames`（约 :1025-1060），无机械等价判据钉住两份一致；待统一到公共模块，本登记只记账、不做代码合并。
+- **推导公式双份副本（待统一登记）**：五族推导现存两份实现——实时侧 `crates/yeban-engine/src/graph.rs` 的 `derived_devices_latency`（约 :1172-1205）与离线侧 `crates/yeban-render/src/inserts.rs` 的 `devices_derived_latency_frames`（约 :1025-1060），无机械等价判据钉住两份一致；待统一到公共模块，本登记只记账、不做代码合并。**移调重复入账提醒**：人声移调已由推导族入账，不得再声明 `latency_samples`，否则会与推导延迟重复相加（逐件 lane 链硬拒声明）。

@@ -557,11 +557,17 @@ EXPECTED_HELP_TOPICS = {
     # ch02 11->12 in T-FIX-2020117: autosave draft recovery topic
     # (project-autosave-recovery) added to every chapter table, every
     # localized HELP-MAP, the root table and manual.rs.
-    "02": 12,
+    # ch02 12->13 in T-FIX-2020141: sample-rate conversion topic
+    # (audio-sample-rate-conversion) added to every chapter table, every
+    # localized HELP-MAP, the root table and manual.rs.
+    "02": 13,
     # ch03 9->11 in T-FIX-2019855: plugin disable-table and failure-ledger
     # topics (plugins-disable-table, plugins-failure-ledger) added to every
     # chapter table, every localized HELP-MAP, the root table and manual.rs.
-    "03": 11,
+    # ch03 11->12 in T-FIX-2020131: folder grouping topic (tracks-folder)
+    # added to every chapter table, every localized HELP-MAP, the root
+    # table and manual.rs.
+    "03": 12,
     "04": 9,
     # ch05 7->8 in T-FIX-2020129: punch interval topic (record-punch)
     # added to every chapter table, every localized HELP-MAP, the root

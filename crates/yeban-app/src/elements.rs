@@ -767,6 +767,7 @@ fn register_static_elements(registry: &mut ElementRegistry) {
                 ("help-manual-dialog", Region, "用户手册对话框"),
                 ("help-manual-panel", Region, "用户手册面板"),
                 ("help-manual-close-button", Button, "关闭用户手册"),
+                ("help-manual-scrollbar", Slider, "用户手册列表垂直滚动条（内容超出时可见）"),
             ],
         ),
         (
@@ -776,6 +777,7 @@ fn register_static_elements(registry: &mut ElementRegistry) {
                 ("help-shortcuts-dialog", Region, "快捷键速查对话框"),
                 ("help-shortcuts-panel", Region, "快捷键速查面板"),
                 ("help-shortcuts-close-button", Button, "关闭快捷键速查"),
+                ("help-shortcuts-scrollbar", Slider, "快捷键速查列表垂直滚动条（内容超出时可见）"),
             ],
         ),
         (
@@ -2378,12 +2380,22 @@ impl ElementRegistry {
                 "MIDI 输入设置",
             ),
             (
+                "midi-input-settings-panel",
+                ElementKind::Region,
+                "MIDI 输入设置面板",
+            ),
+            (
                 "midi-input-settings-status",
                 ElementKind::Text,
                 "MIDI 输入状态",
             ),
             ("midi-input-refresh", ElementKind::Button, "刷新 MIDI 设备"),
             ("midi-input-disable", ElementKind::Button, "停用 MIDI 输入"),
+            (
+                "midi-input-port-scrollbar",
+                ElementKind::Slider,
+                "MIDI 输入端口列表垂直滚动条（内容超出时可见）",
+            ),
             ("midi-learn-title", ElementKind::Text, "MIDI 学习"),
             ("midi-learn-volume", ElementKind::Button, "学习选中轨音量"),
             ("midi-learn-pan", ElementKind::Button, "学习选中轨声相"),
@@ -2408,6 +2420,11 @@ impl ElementRegistry {
                 "MIDI 输出设置",
             ),
             (
+                "midi-output-settings-panel",
+                ElementKind::Region,
+                "MIDI 输出设置面板",
+            ),
+            (
                 "midi-output-settings-status",
                 ElementKind::Text,
                 "MIDI 输出状态",
@@ -2419,6 +2436,11 @@ impl ElementRegistry {
             ),
             ("midi-output-refresh", ElementKind::Button, "刷新 MIDI 设备"),
             ("midi-output-disable", ElementKind::Button, "停用 MIDI 输出"),
+            (
+                "midi-output-port-scrollbar",
+                ElementKind::Slider,
+                "MIDI 输出端口列表垂直滚动条（内容超出时可见）",
+            ),
             (
                 "midi-output-settings-close",
                 ElementKind::Button,

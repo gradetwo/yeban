@@ -171,7 +171,7 @@ Windows MSI 把程序装进 \texttt{Program Files\textbackslash Yeban}（\texttt
 提示升级 Yeban；本程序不会用旧版本强行改写这类文件。格式版本为 0 或伪造的旧版本
 同样被拒绝。格式为当前版本、但由其他构建写入的工程照常打开，不做字段迁移，界面会
 显示工程装载提示。若打开时发生了自动补登、排序或保留等装载处理，提示会逐项写明条数与文件是否已被
-改写；资产缺口也会在同一提示中报告，与版本无关。文件本体在下次保存前保持不变。「迁移」只指旧 \texttt{.groove} 包的显式命令行迁移（见下段），打开工程时不做字段迁移。升级请到官方发布页下载：\url{https://github.com/gradetwo/yeban/releases}，升级提示里带的也是这个地址。打开分两层：容器层先验 ZIP 结构与条目，版本头探针（只读版本头、不解资产）是模板清单等预检的入口，先行拒绝过新/过旧；完整读入并反序列化后，文档层 \texttt{check\_readable} 再按同一三条规则复核版本，随后 \texttt{validate} 复核模型不变量。两层共用同一组版本常量；容器层拒绝报容器裁决，文档层拒绝报版本错误，过新时都给出升级提示与下载地址。
+改写；资产缺口也会在同一提示中报告，与版本无关。文件本体在下次保存前保持不变。「迁移」只有两处显式入口：旧 \texttt{.groove} 包的命令行迁移（见下段），以及旧 Aux 总线间路由边的 MCP 迁移——经 MCP 工具 \texttt{yeban\_open\_project} 的 \texttt{migrationDryRun} 预览计划、\texttt{autoMigrate} 迁移打开后保存；除此之外打开工程时不做字段迁移，GUI、TUI 与命令行遇到旧 Aux 边会响亮拒绝并指向该 MCP 入口，绝不静默改边。升级请到官方发布页下载：\url{https://github.com/gradetwo/yeban/releases}，升级提示里带的也是这个地址。打开分两层：容器层先验 ZIP 结构与条目，版本头探针（只读版本头、不解资产）既是模板清单等预检的入口，也是完整打开的第一步，先行拒绝过新/过旧——过新文件即使字段形状已不兼容，也先得到升级提示而不是通用损坏拒绝；完整读入并反序列化后，文档层 \texttt{check\_readable} 再按同一三条规则复核版本，随后 \texttt{validate} 复核模型不变量。两层共用同一组版本常量；容器层拒绝报容器裁决，文档层拒绝报版本错误，过新时都给出升级提示与下载地址。 未知字段按层处置：顶层与 \texttt{metadata} 的未知字段原样保留回写并在装载提示中点名；嵌套结构（轨道、片段、路由图等）里的未知字段本构建不认识、不会保留，装载提示会逐键点名将被丢弃的非平凡值嵌套字段（值为 null/false/0/空串/空数组/空对象等平凡默认值的键不点名），下次保存时它们消失，绝不静默丢弃而不告知。经 MCP 保存与界面保存同口径，每次保存都盖上本次构建的 \texttt{writer\_version}。
 
 旧 \texttt{.groove} 工程包（Groove Web 的 JSON，\texttt{format=groove-project} v1/v2）不能直接打开，须用命令行迁移：\texttt{\textquotedblleft\%ProgramFiles\%\textbackslash Yeban\textbackslash yeban-app.exe\textquotedblright\ --migrate-groove <old.groove> --save-as <new.yeban>}。\texttt{--migrate-groove} 必须与 \texttt{--save-as <new.yeban>} 成对给出落点；不给落点是用法错误，不会默认生成文件。旧文件只读、绝不原地改写，输入与输出也不能是同一路径；该开关是独立命令，不与其它动作组合。
 
@@ -219,7 +219,7 @@ last\_heartbeat、project\_path（lock.rs:161-176）。心跳只在取锁时写�
 按内容哈希\index{内容哈希（content hash）}寻址）。
 
 资产池的意义在于「工程自带素材」：把工程拷到另一台机器，内嵌的音频会随容器同行，
-不必到处找文件；SFZ 样本不随行，工程只存 SFZ 路径。导出分轨、另存为模板时，资产池都按同一
+不必到处找文件；SFZ 样本按保存面分面：MCP/TUI/CLI 保存前收集触发样本与 SFZ 定义入 CAS 并写入 \texttt{embedded\_samples}，GUI 本地保存不重收集（missing 恒空）只保留已有内嵌副本；模板仍只存 SFZ 路径不嵌样本。导出分轨、另存为模板时，资产池都按同一
 来源取，与命令行和 MCP 的口径一致（见第~\ref{ch:export-sharing}~章）。
 
 资产池里可能留有工程与可解析历史都不再引用的素材。素材池面板会显示未引用资产的项数与总字节数；点「清理未用」先列出将删除的名称与大小，再点「确认清理」才删除。MCP 侧 \texttt{yeban\_query\_project} 的 \texttt{unreferencedAssets} 给出同一读数，\texttt{yeban\_cleanup\_unused\_assets} 缺省只列清单、\texttt{confirm:true} 才清理。清理分两类：读数逐项给出 hash、名称、字节数与 \texttt{indexed} 标记；\texttt{indexed:true} 者以 \texttt{Op::RemoveAsset} 提交撤销链，撤销可恢复索引与池字节；\texttt{indexed:false} 的池孤儿不提交任何 op，字节仅移入会话暂存，撤销无从恢复，保存后永久丢失。保存后被删资产不再写出，被引用的素材不受影响；MCP 清理响应另列 \texttt{removed} 与 \texttt{failures}（如 \texttt{poolBytesMissing}）。
@@ -247,7 +247,7 @@ last\_heartbeat、project\_path（lock.rs:161-176）。心跳只在取锁时写�
 
 归档保存保留整个资产池：当前未被引用的池内字节也会继续留在 \texttt{.yeban} 里；未用资产清理走上文素材池面板与 MCP 入口，另存为模板时另按引用剪枝（见下）。
 
-容器限额须分读写看：模型层读侧限额为最多 4096 个条目、单条解压 2 GB、总解压 8 GB，膨胀比 100:1 只在读侧生效（写侧恒为 stored、比率恒为 1:1）。写侧落盘前预检条目数与单条体积，超限当场拒绝保存并报 \texttt{TooManyEntries} 或 \texttt{EntryTooLarge}；条目数据总量另受 ZIP32 上限约束，超过 \texttt{0xFFFFFFFF} 字节（约 4 GiB）即在保存时报 \texttt{ArchiveTooLarge} 拒绝——这一上限低于 8 GB，故 8 GB 总量只是模型层读侧的解压总量闸门（约束外部制作的归档），对本机写出的归档永远不是先触发的那道。ZIP32 的 65534 条目、单条约 4 GiB 同为兜底，高于 4096 与 2 GB，也不先触发。仍有一道窄不对称：应用打开侧另有文件总字节 4 GiB（$2^{32}$ 字节）上限，而文件总字节含容器头（本地头、中央目录与结束记录）；数据总量贴近上限时可能保存成功、加上容器头后总字节越过 4 GiB，重开报 \texttt{FileTooLarge}。接近 4 GiB 时须留出容器头的余量，不要贴满上限保存。 \texttt{.yeban} 只接受 stored（压缩法 0），写入恒为 stored、不压缩，体积接近素材原大小；用外部 zip/7-Zip 以默认 deflate 重打包会弄坏工程，打开时报不支持的压缩法。
+容器限额分读写两面且默认值只有一套：模型层默认读侧为最多 4096 个条目、单条解压 256 MiB、总解压 1 GiB，膨胀比 100:1 只在读侧生效（写侧恒为 stored、比率恒为 1:1）。写侧落盘前按同款三项预检——条目数、单条体积与解压总量；超限当场拒绝保存，分别报 \texttt{TooManyEntries}、\texttt{EntryTooLarge} 或 \texttt{ArchiveTooLarge}（总量超过 1 GiB 即拒存）。不要与打开侧的文件总字节上限混淆：MCP 打开文件上限约 1 GiB 加容器头余额，应用打开文件上限 4 GiB（$2^{32}$ 字节，含容器头）；数据贴近该上限时可能保存成功、加上容器头后重开报 \texttt{FileTooLarge}，须留出余量。\texttt{.yeban} 只接受 stored（压缩法 0），写入恒为 stored、不压缩，体积接近素材原大小；用外部 zip/7-Zip 以默认 deflate 重打包会弄坏工程，打开时报不支持的压缩法。
 
 \subsection{工程元数据：description、tags 与两个时间戳}
 
@@ -402,7 +402,7 @@ tick 0 用基准 BPM，tick $>0$ 的点从该 tick 起改用该点的 BPM。当�
   \item \textbf{实时通路}（设备率 $\neq$ 工程率）：自研流式窗化 sinc，\textbf{32 抽头}、256 相位、恒定延迟 \textbf{16 输入帧}；精度低于导入档，延迟固定、不随率变化。面板上的「正在实时转换」与设备率回落见第~\ref{ch:troubleshooting}~章。
 \end{itemize}
 
-作用域注：上句只说采样率转换。tape 切片的 Catmull-Rom 插值属音高/时长变形，不是采样率转换；IR 卷积文件重采样走同一 rubato 离线导入档，不另成第三条路径。实时通路同时覆盖播放输出与录音输入两腿：录音时输入设备协商率与工程率不一致，同一流式窗化 sinc 先把输入转到工程率再落轨。
+作用域注：上句只说采样率转换。tape 切片的 Catmull-Rom 插值属音高/时长变形，不是采样率转换；IR 卷积文件重采样走同一 rubato 离线导入档，不另成第三条路径。实时通路同时覆盖播放输出与录音输入两腿：录音时输入设备协商率与工程率不一致，同一流式窗化 sinc 先把输入转到工程率再落轨。 实时通路的监听探针也经设备率→工程率的同一流式 sinc 转换后再混入；OTCP 源准备对异率单声道素材复用同一 rubato 离线导入档转到工程率，并丢弃 resampler 延迟与尾部填充，不另成第三条路径。
 
 速度与时间码口径：走带时间码可点击敲入定位，四种语法为纯小节号、小节:拍、三段冒号与 BBB.BB.TTT；三段冒号末段 $\geq$60 或写满 3 位时按小节:拍:tick 解，否则按时:分:秒解。无效输入响亮提示且不跳转。时:分:秒按基准 BPM 换算，不按速度图积分，这是例外。点按测速只在启动选择器填新建工程速度：至少点 2 次，间隔 $>$2000 ms 重开一轮，按总跨度均值算，结果钳到 20--999；这与走带 BPM 编辑越界响亮拒绝不同。缺省 BPM 为 120，走带读数两位小数、可入小数；读数只是基准 \texttt{project.bpm}，有速度图时不随播放头变速。MCP \texttt{setTempo} 写基准速度，\texttt{setTempoPoint} 写映射点：\texttt{bpm} 为 \texttt{null} 删点、缺键不是删除、tick $\geq$1、删不存在的点报错。速度图分段常速、阶跃切换，无渐变。
 
@@ -532,6 +532,10 @@ Windows 讲述人（Narrator）与放大镜（Magnifier）的边界单独登记�
 
 提案（Musical PR）有 open/merged/rejected 三种状态：拒绝记录保留、不删除；类别共九种（section、notes、macro、plugin、preset、move\_track、generate\_drum\_pattern、otcp-correct、freeze），每条提案在隔离分支 \texttt{ai/proposal-\{ulid\}} 上施工，提案抽屉只列未合并的提案。MCP 四个提案工具：\texttt{yeban\_list\_proposals} 只读、只列未合并、可按 kind 筛选，非法 kind 响亮拒绝；\texttt{yeban\_merge\_proposal} 与 \texttt{yeban\_reject\_proposal} 分别合并与拒绝；\texttt{yeban\_audition\_proposal} 做 dryRun 试听渲染，seconds 缺省 10、范围 (0,30]，不改图谱、不落盘。未合并提案随容器段 \texttt{proposals.json} 落盘，重开恢复且 id 不变；已合并/已拒绝的不落盘。合并时基线已移动仍尝试施加 ops，冲突响亮报 CONFLICT；重复合并幂等（alreadyMerged），已拒绝不可再合并、已合并不可再拒绝；GUI 采纳/放弃没有 commit message 或拒绝原因输入。夜半没有评论实体，也没有云同步、权限或多人实时在线编辑：分享就是发单个 \texttt{.yeban} 容器文件，对方改完发回。保存有独占写锁，只挡同一瞬间的并发写入，冲突报 PROJECT\_LOCKED；两人同开共享盘上的工程时可先后保存，后保存者覆盖先保存者且无冲突提示，不要同时编辑同一工程。
 
+\subsection{容器限额、条目闭集与保存面补充}
+容器默认限额实测为：单条目 256 MiB、全归档总量 1 GiB、膨胀比 100:1（仅读侧）、条目数 4096；写侧落盘前按同款三项（条目数 / 单条 / 总量）预检，总量超过 1 GiB 报 \texttt{ArchiveTooLarge} 拒存。打开侧另分两档：MCP 文件上限约 1 GiB 加容器头余额，应用打开文件上限 4 GiB；不要把 2 GB / 8 GB / 4 GiB 当作默认读侧限额。
+容器条目是闭集：未知条目整包拒绝 \texttt{UnexpectedContainerEntry}，缺少必需段分别报 \texttt{MissingProjectJson} / \texttt{MissingHistoryDag}；这与顶层未知字段保留不对称。保持严格闭集以守住容器安全与逐字节可复现，未知可选段可能携带可执行语义，故不放宽；若将来新增可选段必须升格式版本并同步登记。
+
 \section{帮助主题映射}
 
 \begin{table}[htbp]
@@ -555,6 +559,7 @@ Windows 上的只读安装目录与命令行保存路径 & \texttt{project-windo
 自动保存与草稿恢复 & \texttt{project-autosave-recovery} \\
 工程设置 & \texttt{project-settings} \\
 撤销即版本：时光机 & \texttt{project-undo-tree} \\
+工程采样率与转换 & \texttt{audio-sample-rate-conversion} \\
 \hline
 \end{tabular}
 \end{table}
