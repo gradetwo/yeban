@@ -62,8 +62,8 @@ msgstr "Tonart / Tonleiter: Klicken zum Wechseln"
 msgid "全局工程调式： 点击循环切换"
 msgstr "Projekttonart / Tonleiter: Klicken zum Wechseln"
 
-msgid "音频缓冲区延迟： 点击热切换 (64/128/256/512/1024/2048 smp)"
-msgstr "Audiopuffer: Klicken zum Hot-Swap (64/128/256/512/1024/2048 smp)"
+msgid "音频缓冲区延迟： 点击切换缓冲并重开设备 (64/128/256/512/1024/2048 smp)"
+msgstr "Audio-Pufferverzögerung: Klicken, um Puffer zu wechseln und Gerät neu zu öffnen (64/128/256/512/1024/2048 smp)"
 
 msgid "实时音频 DSP CPU 负荷率"
 msgstr "Echtzeit-Audio-DSP-CPU-Last"
@@ -1313,11 +1313,11 @@ msgstr "② Inline-DSP-Geräte-Rack mit vollem Funktionsumfang (keine Pop-ups)"
 msgid "原生波表合成器、单带动态均衡器与总线粘合压缩器直接内联于底部机架，所有参数一屏触达，均衡器以参数频响曲线呈现。\n彻底告别传统工作站中弹窗重叠遮挡时间轴的痛点，双击亦可按需展开独立浮窗。"
 msgstr "Nativer Wavetable-Synth, Einband-Dynamik-EQ und Bus-Glue-Kompressor liegen direkt inline im unteren Rack — alle Parameter auf einem Bildschirm, der EQ als parametrische Frequenzgangkurve dargestellt.\nKeine überlappenden Pop-ups mehr, die wie in klassischen Workstations die Timeline verdecken; per Doppelklick lässt sich ein Gerät bei Bedarf in ein eigenes Fenster ausklappen."
 
-msgid "③ 即时混合工作流与无感缓冲热切"
-msgstr "③ Sofortiger Hybrid-Workflow & nahtloser Puffer-Hot-Swap"
+msgid "③ 即时混合工作流与缓冲切换（重开设备）"
+msgstr "③ Sofortiger Hybrid-Workflow & Pufferwechsel (Gerät wird neu geöffnet)"
 
-msgid "现场 Clip 激发抽屉与中心线性时间轴无缝联动，支持片段即兴激发与平滑拖拽入轨。\n音频缓冲区大小热切换实时生效无需重新载入工程，为母带与创作提供专业级低时延与强确定性。"
-msgstr "Die Live-Clip-Launch-Schublade arbeitet nahtlos mit der zentralen linearen Timeline zusammen — Clips improvisiert starten und per Drag & Drop auf Spuren ziehen.\nDie Audiopuffergröße lässt sich in Echtzeit hot-swappen, ohne das Projekt neu zu laden — für professionell niedrige Latenz und hohe Determiniertheit bei Mastering und Komposition."
+msgid "现场 Clip 激发抽屉与中心线性时间轴无缝联动，支持片段即兴激发与平滑拖拽入轨。\n音频缓冲区大小切换会先保存设置并重开音频设备：设备接受所选固定缓冲后生效，未接受则走后端默认缓冲，不会立即热切换生效。"
+msgstr "Die Live-Clip-Startleiste ist nahtlos mit der zentralen linearen Timeline verbunden – improvisiere mit Clips und ziehe sie sanft auf Spuren.\nBeim Ändern der Audiopuffergröße wird die Einstellung gespeichert und das Audiogerät neu geöffnet: Die gewählte feste Puffergröße greift erst, wenn das Gerät sie akzeptiert; andernfalls gilt der Backend-Standard – ein Echtzeit-Hot-Swap findet nicht statt."
 
 msgid "提示：您可以随时点击顶栏「默认 / 演出 / 编曲 / 混音」在 4 种专业工作流间秒级切换。"
 msgstr "Tipp: Über „Standard / Live / Arrange / Mix“ in der oberen Leiste jederzeit in Sekunden zwischen den 4 professionellen Workflows wechseln."
