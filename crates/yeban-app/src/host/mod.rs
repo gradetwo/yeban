@@ -2223,6 +2223,7 @@ pub use tracks_mixer::set_roll_ticks_per_pixel;
 pub use tracks_mixer::set_track_height_override;
 pub use tracks_mixer::set_track_height_percent;
 pub use tracks_mixer::stepped_fader_db;
+pub use tracks_mixer::sync_audio_buffer_readout;
 pub use tracks_mixer::toggle_input_monitor;
 pub use tracks_mixer::track_height_layout;
 pub use tracks_mixer::trim_db_from_text;
