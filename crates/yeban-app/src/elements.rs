@@ -2378,12 +2378,22 @@ impl ElementRegistry {
                 "MIDI 输入设置",
             ),
             (
+                "midi-input-settings-panel",
+                ElementKind::Region,
+                "MIDI 输入设置面板",
+            ),
+            (
                 "midi-input-settings-status",
                 ElementKind::Text,
                 "MIDI 输入状态",
             ),
             ("midi-input-refresh", ElementKind::Button, "刷新 MIDI 设备"),
             ("midi-input-disable", ElementKind::Button, "停用 MIDI 输入"),
+            (
+                "midi-input-port-scrollbar",
+                ElementKind::Slider,
+                "MIDI 输入端口列表垂直滚动条（内容超出时可见）",
+            ),
             ("midi-learn-title", ElementKind::Text, "MIDI 学习"),
             ("midi-learn-volume", ElementKind::Button, "学习选中轨音量"),
             ("midi-learn-pan", ElementKind::Button, "学习选中轨声相"),
@@ -2408,6 +2418,11 @@ impl ElementRegistry {
                 "MIDI 输出设置",
             ),
             (
+                "midi-output-settings-panel",
+                ElementKind::Region,
+                "MIDI 输出设置面板",
+            ),
+            (
                 "midi-output-settings-status",
                 ElementKind::Text,
                 "MIDI 输出状态",
@@ -2419,6 +2434,11 @@ impl ElementRegistry {
             ),
             ("midi-output-refresh", ElementKind::Button, "刷新 MIDI 设备"),
             ("midi-output-disable", ElementKind::Button, "停用 MIDI 输出"),
+            (
+                "midi-output-port-scrollbar",
+                ElementKind::Slider,
+                "MIDI 输出端口列表垂直滚动条（内容超出时可见）",
+            ),
             (
                 "midi-output-settings-close",
                 ElementKind::Button,

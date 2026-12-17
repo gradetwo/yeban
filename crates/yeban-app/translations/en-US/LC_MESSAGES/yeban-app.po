@@ -6841,3 +6841,9 @@ msgstr "; {} further pass(es) matched existing take content and were deduplicate
 
 msgid "列表滚动条"
 msgstr "List scroll bar"
+
+msgid "MIDI 输入设置面板"
+msgstr "MIDI input settings panel"
+
+msgid "MIDI 输出设置面板"
+msgstr "MIDI output settings panel"

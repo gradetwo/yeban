@@ -6840,3 +6840,9 @@ msgstr "; mais {} passada(s) correspondiam a takes existentes e foram deduplicad
 
 msgid "列表滚动条"
 msgstr "Barra de rolagem da lista"
+
+msgid "MIDI 输入设置面板"
+msgstr "Painel de configurações de entrada MIDI"
+
+msgid "MIDI 输出设置面板"
+msgstr "Painel de configurações de saída MIDI"

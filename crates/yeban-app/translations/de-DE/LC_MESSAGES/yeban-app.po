@@ -6840,3 +6840,9 @@ msgstr "; {} weitere Durchgänge stimmten mit vorhandenen Takes überein und wur
 
 msgid "列表滚动条"
 msgstr "Listen-Bildlaufleiste"
+
+msgid "MIDI 输入设置面板"
+msgstr "Panel für MIDI-Eingabeeinstellungen"
+
+msgid "MIDI 输出设置面板"
+msgstr "Panel für MIDI-Ausgabeeinstellungen"

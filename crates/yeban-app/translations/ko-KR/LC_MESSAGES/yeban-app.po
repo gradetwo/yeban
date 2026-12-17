@@ -6840,3 +6840,9 @@ msgstr "; 추가로 {}개 패스가 기존 테이크와 내용이 같아 중복 
 
 msgid "列表滚动条"
 msgstr "목록 스크롤 막대"
+
+msgid "MIDI 输入设置面板"
+msgstr "MIDI 입력 설정 패널"
+
+msgid "MIDI 输出设置面板"
+msgstr "MIDI 출력 설정 패널"

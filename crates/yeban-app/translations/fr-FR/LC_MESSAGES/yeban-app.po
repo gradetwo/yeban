@@ -6840,3 +6840,9 @@ msgstr " ; {} passe(s) supplémentaire(s) correspondaient à des prises existant
 
 msgid "列表滚动条"
 msgstr "Barre de défilement de la liste"
+
+msgid "MIDI 输入设置面板"
+msgstr "Panneau des réglages d'entrée MIDI"
+
+msgid "MIDI 输出设置面板"
+msgstr "Panneau des réglages de sortie MIDI"

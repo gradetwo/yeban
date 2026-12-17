@@ -1,5 +1,6 @@
 import { Tokens, UiText, UiTitleText } from "../tokens.slint";
 import { ConfirmDialogButton } from "confirm_dialog_button.slint";
+import { ListScrollHint } from "../list_scroll_hint.slint";
 
 export component MidiOutputSettingsDialog inherits Rectangle {
     in property <bool> available: false;
@@ -77,7 +78,7 @@ export component MidiOutputSettingsDialog inherits Rectangle {
 
         Rectangle {
             width: Math.max(Tokens.modal-inset, Math.min(500px, parent.width - 2 * Tokens.modal-inset));
-            height: Math.max(Tokens.modal-inset, Math.min(340px, parent.height - 2 * Tokens.modal-inset));
+            height: Math.max(Tokens.modal-inset, Math.min(Math.max(340px, dialog-layout.preferred-height), parent.height - 2 * Tokens.modal-inset));
             x: (parent.width - self.width) / 2;
             y: (parent.height - self.height) / 2;
             border-width: 1px;
@@ -85,8 +86,11 @@ export component MidiOutputSettingsDialog inherits Rectangle {
             border-radius: Tokens.radius-md;
             background: Tokens.texture-physical ? Tokens.raised-brush : Tokens.bg-raised;
             clip: true;
+            accessible-role: region;
+            accessible-id: "midi-output-settings-panel";
+            accessible-label: @tr("MIDI 输出设置面板");
 
-            VerticalLayout {
+            dialog-layout := VerticalLayout {
                 padding: 16px;
                 spacing: 8px;
 
@@ -116,21 +120,42 @@ export component MidiOutputSettingsDialog inherits Rectangle {
                     accessible-label: @tr("选定端口后，播放即发送 Start/Clock/Stop 时钟主机消息，没有单独开关；停用 MIDI 输出即停止发送。");
                 }
 
-                port-list := Flickable {
+                Rectangle {
                     visible: root.available;
                     vertical-stretch: 1;
-                    content-width: self.width;
-                    content-height: Math.max(self.height, root.ports.length * 36px);
-                    VerticalLayout {
-                        width: port-list.width;
-                        spacing: 4px;
-                        for name[index] in root.ports : ConfirmDialogButton {
-                            text: name == root.active-port ? "✓ " + name : name;
-                            primary: name == root.active-port;
-                            border-width: 1px;
-                            border-color: root.focused-control == index + 3 ? Tokens.gold : Tokens.line;
-                            accessible-id: "midi-output-port-" + index;
-                            activate => { root.pick(index); }
+                    min-height: 0px;
+                    preferred-height: Math.max(36px, root.ports.length * 36px);
+                    background: transparent;
+                    clip: true;
+
+                    port-list := Flickable {
+                        width: parent.width;
+                        height: parent.height;
+                        content-width: self.width;
+                        content-height: Math.max(self.height, root.ports.length * 36px);
+                        VerticalLayout {
+                            width: port-list.width;
+                            spacing: 4px;
+                            for name[index] in root.ports : ConfirmDialogButton {
+                                text: name == root.active-port ? "✓ " + name : name;
+                                primary: name == root.active-port;
+                                border-width: 1px;
+                                border-color: root.focused-control == index + 3 ? Tokens.gold : Tokens.line;
+                                accessible-id: "midi-output-port-" + index;
+                                activate => { root.pick(index); }
+                            }
+                        }
+                    }
+
+                    ListScrollHint {
+                        a11y-id: "midi-output-port-scrollbar";
+                        host-width: port-list.width;
+                        content-height: port-list.content-height;
+                        view-height: port-list.height;
+                        scroll-y: 0px - port-list.content-y;
+                        scroll-to(f) => {
+                            port-list.content-y = 0px - f
+                                * Math.max(0px, port-list.content-height - port-list.height);
                         }
                     }
                 }

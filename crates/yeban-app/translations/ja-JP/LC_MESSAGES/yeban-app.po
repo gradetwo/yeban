@@ -6840,3 +6840,9 @@ msgstr "；他に {} パスが既存テイクと同一内容のため重複排�
 
 msgid "列表滚动条"
 msgstr "リストのスクロールバー"
+
+msgid "MIDI 输入设置面板"
+msgstr "MIDI入力設定パネル"
+
+msgid "MIDI 输出设置面板"
+msgstr "MIDI出力設定パネル"
