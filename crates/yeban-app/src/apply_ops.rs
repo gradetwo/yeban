@@ -238,7 +238,15 @@ fn load_and_compile(project: &YebanProjectV1, path: &Path) -> Result<CompiledBat
 pub fn apply_ops(
     project: &crate::undo::SharedProject,
     path: &Path,
-) -> Result<(YebanProjectV1, ApplyOpsReport), ApplyOpsError> {
+    history_dag: &[u8],
+) -> Result<
+    (
+        YebanProjectV1,
+        Option<yeban_model::CommitGraph>,
+        ApplyOpsReport,
+    ),
+    ApplyOpsError,
+> {
     let compiled = {
         let borrowed = project.borrow();
         load_and_compile(&borrowed, path)?
@@ -246,6 +254,7 @@ pub fn apply_ops(
     if compiled.model_ops.is_empty() {
         return Ok((
             std::mem::take(&mut *project.borrow_mut()),
+            None,
             ApplyOpsReport {
                 file: path.to_path_buf(),
                 note_ops: compiled.note_ops,
@@ -258,21 +267,18 @@ pub fn apply_ops(
     }
     let model_ops_len = compiled.model_ops.len();
     let now = crate::host::now_ms();
-    let session = crate::undo::UndoSession::open_from_shared(
-        "<cli:apply-ops>",
-        "yeban-app",
-        project.clone(),
-        now,
-    )
-    .map_err(|error| fault(ErrorCode::Conflict, format!("建撤销会话失败: {error}")))?;
-    let display = {
+    let session =
+        crate::undo::session_from_archive("<cli:apply-ops>", project.clone(), history_dag, now)
+            .map_err(|error| fault(ErrorCode::Conflict, format!("建撤销会话失败: {error}")))?;
+    let (display, graph) = {
         let port = crate::undo::UndoPort::new(session);
         port.commit_ops_with_origin(now, OpOrigin::Import, "cli --apply-ops", compiled.model_ops)
             .map_err(|error| fault(ErrorCode::Conflict, format!("提交被拒: {error}")))?;
-        port.display()
+        (port.display(), port.graph())
     };
     Ok((
         std::mem::take(&mut *project.borrow_mut()),
+        Some(graph),
         ApplyOpsReport {
             file: path.to_path_buf(),
             note_ops: compiled.note_ops,

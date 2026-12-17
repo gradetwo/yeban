@@ -642,7 +642,9 @@ pub struct MidiNote {
 - **[ARCH-SEC-003] 标准 ZIP 容器存储与解包安全防护**：
   - 标准 ZIP 容器存储 `project.json`（BTreeMap 保证键排序字典序确定）、`history.dag`（版本提交树）、`assets/{sha256}`（CAS 资产池），以及可选的 `proposals.json`（提案）与 `presets/user/<ulid>.json`（用户预设）；
   - **Zip-Slip 路径遍历防御 (MUST)** ：解包与导入 `.yeban` 归档时，必须对每个 Zip 内部条目的名字做**纯函数** `normalize_entry_name` 规范化检查（不读文件系统、不走 `canonicalize()`），拒绝 `..` 段、绝对路径/盘符、`\\`、`:`、NUL 与控制字符、空段、尾随点/空格、Windows 设备名、目录条目、符号链接条目与非 ASCII 名字，并对大小写折叠后的重名直接拒绝，杜绝路径穿越任意文件覆盖漏洞；
-  - **解压炸弹防御 (Decompression Bomb, MUST)** ：限制单个解压条目体积上限（≤ 2 GB），同时限制整体压缩膨胀比率上限（最大不超过 100:1），超限立即拒绝解包并报错，防范恶意归档造成的 DoS 内存耗尽攻击；
+  - **解压炸弹防御 (Decompression Bomb, MUST)** ：限制单个解压条目体积上限（默认 256 MiB，`DEFAULT_MAX_ENTRY_BYTES`），全归档总解压体积上限（默认 1 GiB，`DEFAULT_MAX_TOTAL_BYTES`，写侧同款预检，超限报 `ArchiveTooLarge`），同时限制整体压缩膨胀比率上限（最大不超过 100:1，仅读侧）与条目数上限（默认 4096），超限立即拒绝解包并报错，防范恶意归档造成的 DoS 内存耗尽攻击；
+  - **限额口径（T-FIX-2020132，审计 R1913-1）**：`ContainerLimits::default()` 实测为单条目 256 MiB、总量 1 GiB、膨胀比 100:1（仅读侧）、条目数 4096；写侧 `check_container_limits` 同查条目数 / 单条 / 总量三项，任一超限拒存（总量超 1 GiB 报 `ArchiveTooLarge`）。MCP 打开文件上限约 1 GiB + 头余额（`max_container_file_bytes`），应用打开文件上限 4 GiB（`MAX_PROJECT_FILE_BYTES`）；不得把 2 GB/8 GB/4 GiB 混作默认读侧限额。
+  - **条目闭集与前向兼容（同审计）**：容器条目是闭集，未知条目整包拒绝 `UnexpectedContainerEntry`，缺失必需段报 `MissingProjectJson` / `MissingHistoryDag`；与顶层未知字段保留不对称，理由是容器层安全与逐字节可复现，未知可选段可能携带可执行语义，故不放宽；若需新增可选段必须升格式版本并在此登记。
 - **[ARCH-SEC-004] 原子落盘与崩溃安全保存策略 (Atomic Temp-File Replace)** ：
   保存工程时，严禁直接原地覆盖原工程文件。强制遵循三阶段安全写入协议：
   1. 完整 ZIP 容器与资产首先写入同目录临时文件（`<目标文件名>.tmp-{ulid}`）；

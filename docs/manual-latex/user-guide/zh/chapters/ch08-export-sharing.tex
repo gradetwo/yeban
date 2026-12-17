@@ -548,11 +548,11 @@ ALS 导出时段落转成 Locator 只带名字与时间，段落色不导出，�
 \section{工程打包与归档}
 
 \texttt{.yeban} 本身就是打包格式：轨道、片段、音符、设备链与所用素材都在一个
-容器里，保存是原子写入（见第~\ref{ch:projects}~章）。因此「分享工程」就是发这一个 \texttt{.yeban} 文件——素材已按内容哈希内嵌在容器里，换机器打开不会变成无声；保存时缺素材分两类：音频片段引用的资产缺失（不在资产索引或字节缺失）会拒绝保存并列出缺失的哈希；采样器 SFZ/触发样本缺失则保存继续落盘，缺失记入保存回执 \texttt{missingSamples}（轨道、绑定、样本键、原因），且保存时按当前采样器绑定重收集样本、不再被引用的旧内嵌样本条目被剪枝。内嵌用户预制收集失败（引用预制缺副本或超 64 KiB）同样拒绝保存。
+容器里，保存是原子写入（见第~\ref{ch:projects}~章）。因此「分享工程」就是发这一个 \texttt{.yeban} 文件——素材已按内容哈希内嵌在容器里，换机器打开不会变成无声；保存时缺素材分两类：音频片段引用的资产缺失（不在资产索引或字节缺失）会拒绝保存并列出缺失的哈希；采样器 SFZ/触发样本缺失则保存继续落盘，缺失记入保存回执 \texttt{missingSamples}（轨道、绑定、样本键、原因），且仅 MCP/TUI/CLI 保存面按当前采样器绑定重收集触发样本与 SFZ 定义、剪枝不再被引用的旧内嵌样本条目；GUI 本地保存不重收集，\texttt{missing} 恒空，只保留已有内嵌副本。内嵌用户预制收集失败（引用预制缺副本或超 64 KiB）同样拒绝保存。
 
 自包含只对归档入口成立：界面保存通常走保真归档入口（\texttt{save\_archive\_file}，写资产池与内嵌样本），换机器打开不会无声；无撤销端口时走裸工程入口（\texttt{save\_project\_file}，只写空资产池），含音频片段时直接拒绝保存、一个字节都不写，不会写出缺素材的坏文件。保存成功还有一档持久化警告（\texttt{Durability::Warning}）：文件内容已落盘并原子替换，但目录项持久化未能确认（Unix 刷目录失败），回执带警告文案，断电后目录项可能回退，应再保存一次或另存副本。缺资产拒绝文案目前以 Debug 形式列出缺失哈希集合（花括号内逐个哈希串），照抄整行即可定位。
 
-归档实际写入五类条目：\texttt{project.json}、\texttt{history.dag}（撤销链）、\texttt{proposals.json}（未合并提案）、\texttt{assets/} 资产池与 \texttt{presets/user/} 内嵌用户预制。归档保留资产池（含当前未引用的池内字节），未用资产清理走第~\ref{ch:projects}~章素材池面板与 MCP 入口，另存为模板时另按引用剪枝。容器上限：单条目 2 GB、全归档 8 GB、膨胀比 100:1、条目数 4096，内嵌用户预制单件上限 64 KiB；超限时拒绝保存或装载。
+归档实际写入五类条目：\texttt{project.json}、\texttt{history.dag}（撤销链）、\texttt{proposals.json}（未合并提案）、\texttt{assets/} 资产池与 \texttt{presets/user/} 内嵌用户预制。归档保留资产池（含当前未引用的池内字节），未用资产清理走第~\ref{ch:projects}~章素材池面板与 MCP 入口，另存为模板时另按引用剪枝。容器上限：单条目 256 MiB、全归档 1 GiB、膨胀比 100:1、条目数 4096，内嵌用户预制单件上限 64 KiB；超限时拒绝保存或装载。
 
 「诊断 $\to$ 导出工程诊断报告包（不含工程，默认）」导出的是排障用的诊断包，不是作品音频；作品
 有问题要找人看时附上它。
@@ -564,7 +564,7 @@ ALS 导出时段落转成 Locator 只带名字与时间，段落色不导出，�
 
 同一个作品有三种出口：一份能听的、一组能改的、一个能回到现场的。先问对方下一步要做什么，再选出口。
 
-归档体积须按不压缩估算：\texttt{.yeban} 条目恒为 stored，体积接近素材原大小。写侧有效上限是条目数据总量 \texttt{0xFFFFFFFF} 字节（约 4 GiB，另有 4096 条目、单条 2 GB），超过即在保存时报 \texttt{ArchiveTooLarge} 等错误拒绝；8 GB 只是模型层读侧的解压总量闸门，对本机写出的归档不先触发，不存在总解压体积在 4 GiB 到 8 GB 之间还能保存成功的区间。唯一不对称在文件总字节：打开侧另有 4 GiB 上限且含容器头，数据总量贴近上限时可能保存成功、重开报 \texttt{FileTooLarge}，须留出容器头的余量（见第~\ref{ch:projects}~章容器限额）。
+归档体积须按不压缩估算：\texttt{.yeban} 条目恒为 stored，体积接近素材原大小。写侧按默认三项限额预检条目数、单条体积与总解压量（4096 条 / 单条 256 MiB / 总量 1 GiB），总量超过 1 GiB 即报 \texttt{ArchiveTooLarge} 拒绝保存；膨胀比 100:1 只作用于读侧。打开侧另有文件总字节上限：MCP 约 1 GiB 加容器头余额，应用为 4 GiB 且含容器头，因此数据贴近 4 GiB 时可能保存成功、重开报 \texttt{FileTooLarge}，须留出容器头余量（见第~\ref{ch:projects}~章容器限额）。
 
 \begin{table}[htbp]
 \centering
@@ -651,6 +651,9 @@ LRC 不是只导出 \texttt{project.lyrics}：显式歌词行会与音符 \textt
 歌词还经三条通道出入：MIDI 导出把音符的音节写成 \texttt{FF 05} 歌词元事件；MusicXML 导入不读 \texttt{<lyric>}：解析时不建歌词表，\texttt{plan.lyrics} 恒为零、音符也拿不到 \texttt{syllable}；SVS 合成读 \texttt{score.notes[].lyric}，空串或 \texttt{'<SP>'} 表示休止。 标记方面，导出 SMF 的 \texttt{FF 06} marker 只来自段落（空名段落跳过、同 tick 只留首个），通用播放标记不进 SMF、导出即丢失；导入 \texttt{FF 06} 落成段落区间（同 tick 后者胜、非 UTF-8 或零长计入 dropped），不恢复播放标记；导入 MIDI 歌词（\texttt{FF 05}）贴回音符 \texttt{syllable}、不进顶层时间轴。
 
 播放标记（定位点，与段落标记、punch 打点是三回事）的定义与操作见第~\ref{ch:tracks-clips}~章「播放标记（playback marker）」小节，本章不重复。
+
+\subsection{保存面与内嵌采样补充}
+保存时缺素材口径分子面：MCP/TUI/CLI 保存前按当前采样器绑定重收集触发样本与 SFZ 定义，写入 CAS 与 \texttt{embedded\_samples} 并剪枝旧条目，缺失记入回执 \texttt{missingSamples}；GUI 本地保存不重收集，\texttt{missing} 恒空，只保留工程里已有的内嵌副本。模板仍只存 SFZ 路径，不内嵌样本。
 
 \section{帮助主题映射}
 

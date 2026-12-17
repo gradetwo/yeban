@@ -50,6 +50,14 @@ tick 起改拍号。小节线与时间码逐段读 `BarGrid`，所以 4/4 转 3/
 立即退出。已有工程正在打开时，第二个工程会得到「已有工程正在打开」的
 响亮提示，稍后重试即可。
 
+### 容器限额、条目闭集与打包分面
+
+- 容器默认限额为单条目 256 MiB、全归档总量 1 GiB、膨胀比 100:1（仅读侧）、条目数 4096；写侧落盘前按同款三项（条目数 / 单条 / 总量）预检，总量超 1 GiB 报 `ArchiveTooLarge` 拒存。打开侧 MCP 上限约 1 GiB 加容器头余额，应用打开文件上限 4 GiB。
+- 容器条目是闭集：未知条目整包拒绝 `UnexpectedContainerEntry`，缺少必需段报 `MissingProjectJson` / `MissingHistoryDag`；与顶层未知字段保留不对称，保持严格闭集以守住容器安全与逐字节可复现，新增可选段须升格式版本并登记。
+- 保存分面：MCP/TUI/CLI 保存前收集触发样本与 SFZ 定义入 CAS、写入 `embedded_samples` 并剪枝旧条目，缺失记入 `missingSamples`；GUI 本地保存不重收集，`missing` 恒空，只保留已有内嵌副本；模板仍只存 SFZ 路径、不内嵌样本。
+- 帮助映射锚点 `project-container-assets` 等在应用内注册表标为 `external`（主题在应用外、无应用内主题页）：应用内只能查本简版与章节，锚点名供外部手册与帮助系统对照，不会在应用里打开独立主题页。
+- CLI 改工程后 `--save-as` 会把本次编辑写入提交图谱并重收集内嵌触发样本（`history.dag` 与 `embedded_samples` 不再停留在旧字节）；`--save-as` 仍是不切换会话的批处理副本路径。
+
 ## 自动保存、草稿与备份
 
 GUI 自动保存把草稿写在工程同目录（`<name>.yeban.autosave`），每份工程只有

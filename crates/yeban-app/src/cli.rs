@@ -3726,6 +3726,32 @@ pub struct Loaded {
     pub source: ProjectSource,
 }
 
+/// 从已装载归档开一条 CLI 撤销会话：沿用归档的 `history.dag`，让本次编辑成为新提交。
+fn open_cli_undo_session(
+    loaded: &mut Loaded,
+    label: &str,
+) -> Result<(crate::undo::SharedProject, crate::undo::UndoSession), String> {
+    let now = crate::host::now_ms();
+    let project = crate::undo::SharedProject::new(std::mem::take(&mut loaded.archive.project));
+    let session = crate::undo::session_from_archive(
+        label,
+        project.clone(),
+        &loaded.archive.history_dag,
+        now,
+    )?;
+    Ok((project, session))
+}
+
+/// 把 CLI 编辑后的工程与提交图谱写回归档（保存前 `history.dag` 不再停留在旧字节）。
+fn store_cli_undo_result(
+    loaded: &mut Loaded,
+    project: &crate::undo::SharedProject,
+    graph: &yeban_model::CommitGraph,
+) {
+    loaded.archive.project = std::mem::take(&mut *project.borrow_mut());
+    loaded.archive.history_dag = yeban_model::encode_history_dag(graph);
+}
+
 impl Loaded {
     /// ⭐ **相对 SFZ 路径的工程目录根**（任务单 `#168`）：`--open` 那个文件的父目录。
     #[must_use]
@@ -5278,7 +5304,8 @@ fn selectable_track_list(project: &YebanProjectV1) -> String {
 fn apply_track_samplers(
     project: &crate::undo::SharedProject,
     installs: &[SamplerInstall],
-) -> Result<(YebanProjectV1, Vec<String>), CliError> {
+    history_dag: &[u8],
+) -> Result<(YebanProjectV1, Vec<u8>, Vec<String>), CliError> {
     struct Planned {
         track_label: String,
         sfz_text: String,
@@ -5326,6 +5353,7 @@ fn apply_track_samplers(
     if pending == 0 {
         return Ok((
             std::mem::take(&mut *project.borrow_mut()),
+            history_dag.to_vec(),
             planned
                 .iter()
                 .map(|plan| {
@@ -5338,18 +5366,14 @@ fn apply_track_samplers(
         ));
     }
     let now = crate::host::now_ms();
-    let session = crate::undo::UndoSession::open_from_shared(
-        "<cli:track-sampler>",
-        "yeban-app",
-        project.clone(),
-        now,
-    )
-    .map_err(|error| CliError::TrackSampler {
-        path: planned
-            .first()
-            .map_or_else(PathBuf::new, |plan| plan.path.clone()),
-        reason: format!("建会话失败: {error}"),
-    })?;
+    let session =
+        crate::undo::session_from_archive("<cli:track-sampler>", project.clone(), history_dag, now)
+            .map_err(|error| CliError::TrackSampler {
+                path: planned
+                    .first()
+                    .map_or_else(PathBuf::new, |plan| plan.path.clone()),
+                reason: format!("建会话失败: {error}"),
+            })?;
     let port = crate::undo::UndoPort::new(session);
     let mut batch: Vec<yeban_model::Op> = Vec::with_capacity(pending);
     for plan in &planned {
@@ -5379,8 +5403,13 @@ fn apply_track_samplers(
             )
         })
         .collect();
+    let graph = port.graph();
     drop(port);
-    Ok((std::mem::take(&mut *project.borrow_mut()), lines))
+    Ok((
+        std::mem::take(&mut *project.borrow_mut()),
+        yeban_model::encode_history_dag(&graph),
+        lines,
+    ))
 }
 
 /// T-FIX-2002193：路径比较用的轻量规范化 —— 能 canonicalize 就用（消掉 `./`/`..`/
@@ -5508,7 +5537,7 @@ pub fn run_batch(options: &Options) -> Result<Vec<String>, CliError> {
                 if options.record_source.as_deref() != Some("tone") && options.sfz.is_none() =>
             {
                 let snapshot = crate::undo::SharedProject::new(loaded.archive.project.clone());
-                Some(apply_track_samplers(&snapshot, &sampler_installs)?.0)
+                Some(apply_track_samplers(&snapshot, &sampler_installs, &[])?.0)
             }
             _ => None,
         };
@@ -5622,17 +5651,13 @@ pub fn run_batch(options: &Options) -> Result<Vec<String>, CliError> {
     }
 
     if let Some(path) = options.import_midi.as_ref() {
-        let project = crate::undo::SharedProject::new(std::mem::take(&mut loaded.archive.project));
-        let session = crate::undo::UndoSession::open_from_shared(
-            "<cli:import-midi>",
-            "yeban-app",
-            project.clone(),
-            crate::host::now_ms(),
-        )
-        .map_err(|error| CliError::ImportMidi {
-            path: path.clone(),
-            source: crate::import_midi::MidiImportError::Refused(error.to_string()),
-        })?;
+        let (project, session) =
+            open_cli_undo_session(&mut loaded, "<cli:import-midi>").map_err(|error| {
+                CliError::ImportMidi {
+                    path: path.clone(),
+                    source: crate::import_midi::MidiImportError::Refused(error),
+                }
+            })?;
         let port = crate::undo::UndoPort::new(session);
         let report = crate::import_midi::import_midi_file(
             &port,
@@ -5644,23 +5669,20 @@ pub fn run_batch(options: &Options) -> Result<Vec<String>, CliError> {
             path: path.clone(),
             source,
         })?;
+        let graph = port.graph();
         drop(port);
-        loaded.archive.project = std::mem::take(&mut *project.borrow_mut());
+        store_cli_undo_result(&mut loaded, &project, &graph);
         lines.push(report.summary());
     }
 
     if let Some(path) = options.import_audio.as_ref() {
-        let project = crate::undo::SharedProject::new(std::mem::take(&mut loaded.archive.project));
-        let session = crate::undo::UndoSession::open_from_shared(
-            "<cli:import-audio>",
-            "yeban-app",
-            project.clone(),
-            crate::host::now_ms(),
-        )
-        .map_err(|error| CliError::ImportAudio {
-            path: path.clone(),
-            source: crate::import_audio::AudioImportError::Refused(error.to_string()),
-        })?;
+        let (project, session) =
+            open_cli_undo_session(&mut loaded, "<cli:import-audio>").map_err(|error| {
+                CliError::ImportAudio {
+                    path: path.clone(),
+                    source: crate::import_audio::AudioImportError::Refused(error),
+                }
+            })?;
         let port = crate::undo::UndoPort::new(session);
         let report = crate::import_audio::import_audio_file(
             &port,
@@ -5672,26 +5694,21 @@ pub fn run_batch(options: &Options) -> Result<Vec<String>, CliError> {
             path: path.clone(),
             source,
         })?;
+        let graph = port.graph();
         drop(port);
-        loaded.archive.project = std::mem::take(&mut *project.borrow_mut());
+        store_cli_undo_result(&mut loaded, &project, &graph);
         register_audio_asset(&mut loaded.archive, &report);
         lines.push(report.summary());
     }
 
     if let Some(path) = options.import_musicxml.as_ref() {
-        let project = crate::undo::SharedProject::new(std::mem::take(&mut loaded.archive.project));
-        let session = crate::undo::UndoSession::open_from_shared(
-            "<cli:import-musicxml>",
-            "yeban-app",
-            project.clone(),
-            crate::host::now_ms(),
-        )
-        .map_err(|error| CliError::ImportMusicxml {
-            path: path.clone(),
-            source: crate::import_musicxml::MusicXmlImportError::Import(
-                crate::import_midi::MidiImportError::Refused(error.to_string()),
-            ),
-        })?;
+        let (project, session) = open_cli_undo_session(&mut loaded, "<cli:import-musicxml>")
+            .map_err(|error| CliError::ImportMusicxml {
+                path: path.clone(),
+                source: crate::import_musicxml::MusicXmlImportError::Import(
+                    crate::import_midi::MidiImportError::Refused(error),
+                ),
+            })?;
         let port = crate::undo::UndoPort::new(session);
         let report =
             crate::import_musicxml::import_musicxml_file(&port, path, crate::host::now_ms())
@@ -5699,15 +5716,18 @@ pub fn run_batch(options: &Options) -> Result<Vec<String>, CliError> {
                     path: path.clone(),
                     source,
                 })?;
+        let graph = port.graph();
         drop(port);
-        loaded.archive.project = std::mem::take(&mut *project.borrow_mut());
+        store_cli_undo_result(&mut loaded, &project, &graph);
         lines.push(crate::import_musicxml::imported_musicxml_line(&report));
     }
 
     if !sampler_installs.is_empty() {
         let shared = crate::undo::SharedProject::new(std::mem::take(&mut loaded.archive.project));
-        let (project, install_lines) = apply_track_samplers(&shared, &sampler_installs)?;
+        let (project, history_dag, install_lines) =
+            apply_track_samplers(&shared, &sampler_installs, &loaded.archive.history_dag)?;
         loaded.archive.project = project;
+        loaded.archive.history_dag = history_dag;
         lines.extend(install_lines);
     }
 
@@ -5726,13 +5746,17 @@ pub fn run_batch(options: &Options) -> Result<Vec<String>, CliError> {
         } else {
             let shared =
                 crate::undo::SharedProject::new(std::mem::take(&mut loaded.archive.project));
-            let (project, report) =
-                crate::apply_ops::apply_ops(&shared, path).map_err(|error| CliError::ApplyOps {
+            let history_dag = loaded.archive.history_dag.clone();
+            let (project, graph, report) = crate::apply_ops::apply_ops(&shared, path, &history_dag)
+                .map_err(|error| CliError::ApplyOps {
                     path: path.clone(),
                     code: error.code(),
                     reason: error.reason(),
                 })?;
             loaded.archive.project = project;
+            if let Some(graph) = graph {
+                loaded.archive.history_dag = yeban_model::encode_history_dag(&graph);
+            }
             lines.push(report.line());
         }
     }
@@ -6235,6 +6259,18 @@ pub fn run_batch(options: &Options) -> Result<Vec<String>, CliError> {
     }
 
     if let Some(path) = options.save_as.as_ref() {
+        let missing_embedded =
+            refresh_embedded_samples_before_save(&mut loaded, path).map_err(|source| {
+                CliError::Save {
+                    path: path.clone(),
+                    source,
+                }
+            })?;
+        if missing_embedded > 0 {
+            lines.push(format!(
+                "embedded-samples: missing={missing_embedded} (triggered samples missing, not added to CAS)"
+            ));
+        }
         let report = save_archive_file(&loaded.archive, path).map_err(|source| CliError::Save {
             path: path.clone(),
             source,
@@ -6316,22 +6352,19 @@ pub fn apply_captured_midi(
     }
 
     if options.midi_in_write_notes {
-        let project = crate::undo::SharedProject::new(std::mem::take(&mut loaded.archive.project));
-        let session = crate::undo::UndoSession::open_from_shared(
-            "<cli:midi-in>",
-            "yeban-app",
-            project.clone(),
-            crate::host::now_ms(),
-        )
-        .map_err(|error| CliError::MidiNotes {
-            source: crate::midi_notes::MidiNoteError::Refused(error.to_string()),
-        })?;
+        let (project, session) =
+            open_cli_undo_session(loaded, "<cli:midi-in>").map_err(|error| {
+                CliError::MidiNotes {
+                    source: crate::midi_notes::MidiNoteError::Refused(error),
+                }
+            })?;
         let port = crate::undo::UndoPort::new(session);
         let report =
             crate::midi_notes::write_notes(&port, &pairing, selected, crate::host::now_ms())
                 .map_err(|source| CliError::MidiNotes { source })?;
+        let graph = port.graph();
         drop(port);
-        loaded.archive.project = std::mem::take(&mut *project.borrow_mut());
+        store_cli_undo_result(loaded, &project, &graph);
         lines.push(report.summary());
     }
 
@@ -6343,6 +6376,51 @@ fn element_dump_text(view: &ViewState) -> String {
     let mut text = ElementRegistry::from_view(view).dump_lines().join("\n");
     text.push('\n');
     text
+}
+
+/// 保存前重收集内嵌采样（与 GUI/MCP/TUI 同一份 `embed_samples::collect`）。
+/// 无 `in-process-mcp` 构建时无法调用该模块，保留归档原样。
+#[cfg(feature = "in-process-mcp")]
+fn refresh_embedded_samples_before_save(
+    loaded: &mut Loaded,
+    target: &Path,
+) -> Result<usize, SaveError> {
+    let project_path = loaded.project_dir().unwrap_or_else(|| {
+        target
+            .parent()
+            .unwrap_or_else(|| Path::new("."))
+            .to_path_buf()
+    });
+    let assets: std::collections::BTreeMap<yeban_model::AssetHash, Vec<u8>> =
+        loaded.archive.assets.iter().cloned().collect();
+    let collected =
+        yeban_mcp::domain::embed_samples::collect(&loaded.archive.project, &project_path, &assets)
+            .map_err(|fault| SaveError::Io {
+                path: target.to_path_buf(),
+                action: std::borrow::Cow::Borrowed("collect embedded samples"),
+                source: std::io::Error::other(format!("{fault:?}")),
+            })?;
+    let mut assets = assets;
+    for (hash, bytes) in collected.added {
+        assets.insert(hash, bytes);
+    }
+    for hash in collected.pruned {
+        assets.remove(&hash);
+    }
+    loaded.archive.project.embedded_samples = collected.map;
+    loaded.archive.assets = assets.into_iter().collect();
+    Ok(collected.missing.len())
+}
+
+#[cfg(not(feature = "in-process-mcp"))]
+fn refresh_embedded_samples_before_save(
+    _loaded: &mut Loaded,
+    _target: &Path,
+) -> Result<usize, SaveError> {
+    eprintln!(
+        "warning: this build lacks in-process-mcp; embedded samples were not re-collected before save"
+    );
+    Ok(0)
 }
 
 /// `saved:` 行（说清落点、字节数、用过的临时文件、以及**保住的两层**与**来源**）。
