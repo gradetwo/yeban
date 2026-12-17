@@ -3,6 +3,7 @@
 use std::collections::HashSet;
 use std::fmt::Write as _;
 
+use yeban_model::automation::first_tick_winner_index;
 use yeban_model::project::{
     AutomationLane, AutomationPoint, AutomationTarget, AutomationUnit, AutomationValueDomain,
     AutomationWriteMode, TrackV3, YebanProjectV1,
@@ -929,9 +930,11 @@ fn sample_vertices(
     axis: AutomationAxis,
 ) -> Result<Vec<AutomationVertex>, BridgeError> {
     let first = some_or_return!(ordered.first(), Ok(Vec::new()));
+    let first_tick = first.tick;
+    let first_winner = ordered[first_tick_winner_index(ordered)];
     let mut by_tick: std::collections::BTreeMap<u64, f32> = std::collections::BTreeMap::new();
-    if first.tick > 0 {
-        by_tick.insert(0, first.value);
+    if first_tick > 0 {
+        by_tick.insert(0, first_winner.value);
     }
     for point in ordered {
         by_tick.insert(point.tick, point.value);

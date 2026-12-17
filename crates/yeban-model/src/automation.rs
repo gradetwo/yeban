@@ -167,7 +167,7 @@ impl AutomationLane {
         }
         let first = first?;
         if tick < first.tick {
-            return Some(first.value);
+            return Some(high.expect("首 tick 前必有后继点").value);
         }
         let low = low.expect("tick >= first.tick 时 low 必存在");
         let high = some_or_return!(high, Some(low.value));
@@ -190,7 +190,6 @@ impl AutomationLane {
         let ordered = self.points_in_tick_order();
         let is_sorted = ticks.windows(2).all(|w| w[0] <= w[1]);
         if is_sorted {
-            let first_val = ordered[0].value;
             let mut winners: Vec<AutomationPoint> = Vec::with_capacity(ordered.len());
             for point in ordered {
                 if let Some(last) = winners.last_mut()
@@ -201,6 +200,7 @@ impl AutomationLane {
                     winners.push(point);
                 }
             }
+            let first_val = winners[0].value;
             let first_tick = winners[0].tick;
             let last_idx = winners.len() - 1;
             let mut cursor = 0_usize;
@@ -274,6 +274,20 @@ fn interpolate(low: &AutomationPoint, high: &AutomationPoint, tick: u64) -> f32 
     }
 }
 
+/// 首 tick 胜者下标：已按 `(tick, id)` 升序的序列中，首 tick 上 id 最大的点。
+///
+/// 首 tick 前的保持值与首 tick 当刻值同取此点（T-FIX-2020135）：模型求值
+/// 与 GUI 投影共用这一定义，不各自扫描。
+#[must_use]
+pub fn first_tick_winner_index(ordered: &[AutomationPoint]) -> usize {
+    let first_tick = ordered[0].tick;
+    let mut winner = 0;
+    while winner + 1 < ordered.len() && ordered[winner + 1].tick == first_tick {
+        winner += 1;
+    }
+    winner
+}
+
 /// 已排序序列上的单点求值：与 [`AutomationLane::value_at`] **同一口径**
 fn value_at_ordered(ordered: &[AutomationPoint], tick: u64) -> (Option<f32>, usize) {
     debug_assert!(!ordered.is_empty(), "空序列没有可求的值");
@@ -290,7 +304,9 @@ fn value_at_ordered(ordered: &[AutomationPoint], tick: u64) -> (Option<f32>, usi
         }
     }
     if low == 0 {
-        return (Some(ordered[0].value), comparisons);
+        let winner = first_tick_winner_index(ordered);
+        comparisons += winner;
+        return (Some(ordered[winner].value), comparisons);
     }
     if low == ordered.len() {
         return (Some(ordered[ordered.len() - 1].value), comparisons);
@@ -326,8 +342,6 @@ impl CompiledAutomationLane {
             return Self::default();
         }
         let ordered = lane.points_in_tick_order();
-        let first_tick = ordered[0].tick;
-        let first_value = ordered[0].value;
         let mut winners: Vec<AutomationPoint> = Vec::with_capacity(ordered.len());
         for point in ordered {
             if let Some(last) = winners.last_mut()
@@ -338,6 +352,8 @@ impl CompiledAutomationLane {
                 winners.push(point);
             }
         }
+        let first_tick = winners[0].tick;
+        let first_value = winners[0].value;
         Self {
             first_tick,
             first_value,
@@ -500,5 +516,56 @@ mod midi_cc_channel_tests {
         assert!(midi_cc_lane(64, Some(200)).validate().is_err());
         assert!(midi_cc_lane(64, Some(15)).validate().is_ok());
         assert!(midi_cc_lane(64, None).validate().is_ok());
+    }
+}
+
+#[cfg(test)]
+mod first_tick_winner_tests {
+    use super::CompiledAutomationLane;
+    use crate::ids::EntityId;
+    use crate::music::CurveType;
+    use crate::project::{AutomationLane, AutomationPoint, AutomationTarget};
+
+    fn lane_with_same_first_tick() -> AutomationLane {
+        let track_id = "00000000000000000000000003"
+            .parse::<EntityId>()
+            .expect("track id");
+        let mut lane = AutomationLane::implicit(AutomationTarget::TrackVolume { track_id });
+        let min_id = "00000000000000000000000001"
+            .parse::<EntityId>()
+            .expect("min id");
+        let max_id = "00000000000000000000000002"
+            .parse::<EntityId>()
+            .expect("max id");
+        lane.points.insert(
+            min_id,
+            AutomationPoint {
+                id: min_id,
+                tick: 10,
+                value: 0.1,
+                curve: CurveType::Linear,
+            },
+        );
+        lane.points.insert(
+            max_id,
+            AutomationPoint {
+                id: max_id,
+                tick: 10,
+                value: 0.9,
+                curve: CurveType::Linear,
+            },
+        );
+        lane
+    }
+
+    #[test]
+    fn value_before_first_tick_holds_first_tick_winner() {
+        let lane = lane_with_same_first_tick();
+        assert_eq!(lane.value_at(0), Some(0.9));
+        assert_eq!(lane.values_at(&[0]), vec![Some(0.9)]);
+        assert_eq!(lane.values_at(&[10, 0]), vec![Some(0.9), Some(0.9)]);
+        let mut compiled = CompiledAutomationLane::from_lane(&lane);
+        assert_eq!(compiled.value_at(0), Some(0.9));
+        assert_eq!(compiled.value_at_binary(0), Some(0.9));
     }
 }

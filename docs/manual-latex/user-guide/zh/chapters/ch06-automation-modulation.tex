@@ -255,3 +255,5 @@ LFO 的真实边界 & \texttt{modulation-lfo-boundary} \\
 \begin{itemize}
   \item \url{https://www.izotope.com/en/learn}——iZotope 学习库：读自动化、动态与混音处理的案例，理解「何时动、动多少」。
 \end{itemize}
+
+首 tick 同 tick 多点补充：首 tick 之前保持的“第一个点”与首 tick 当刻胜者是同一个点，即该 tick 上点身份最大的胜者值；求值、批量/预编译泳道与 GUI 保持段同口径，不再出现首点前保持最小 id 点、到首 tick 再跳到最大 id 点的跳变。MCP 推宏（\texttt{yeban\_set\_macro}）会把 \texttt{SCurve} 级联点物化进目标泳道：每条映射在 tick 0 与一小节处各写确定性身份点、曲线恒为 \texttt{SCurve}，渲染侧靠两点齐备判定已物化并跳过级联展开；GUI 推宏只提交 \texttt{Op::SetMacro} 不写点，故 GUI/MCP 两面不对称（MCP 目标泳道首小节会被两 \texttt{SCurve} 点改写，删点后级联展开恢复）。

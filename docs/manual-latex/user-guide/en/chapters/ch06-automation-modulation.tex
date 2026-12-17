@@ -242,3 +242,5 @@ Expand an automation lane on a track, select the volume parameter, with an exist
 \begin{itemize}
   \item \url{https://www.izotope.com/en/learn}——iZotope Learn: articles on automation, dynamics and mix processing that help you judge when and how much to move a control.
 \end{itemize}
+
+First-tick multi-point addendum: the "first point" held before the first tick is the same winner used at the first tick---the point with the largest id at that tick; evaluation, batch/precompiled lanes and the GUI hold segment now agree, with no jump from the smallest-id point before the first tick to the largest-id point at it. MCP macro push (\texttt{yeban\_set\_macro}) materialises \texttt{SCurve} cascade points into the target lane: each mapping writes deterministic-id points at tick 0 and one bar with curve always \texttt{SCurve}; rendering detects the pair as materialised and skips cascade expansion. GUI macro push only submits \texttt{Op::SetMacro} without points, so GUI/MCP are asymmetric (MCP rewrites the target lane's first bar with two \texttt{SCurve} points; deleting the points restores cascade expansion).

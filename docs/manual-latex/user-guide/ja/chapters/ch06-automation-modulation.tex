@@ -232,3 +232,5 @@ LFO の限界 & \texttt{modulation-lfo-boundary} \\
 \begin{itemize}
   \item \url{https://www.izotope.com/en/learn}——iZotope 学習ライブラリ：オートメーション、ダイナミクス、ミックス処理の事例を読み、「いつ動かすか、どれだけ動かすか」を理解します。
 \end{itemize}
+
+先頭 tick の複数点補足：先頭 tick より前に保持される「最初の点」は先頭 tick の勝者と同じ点、つまりその tick で id が最大の点です。求値・バッチ／事前コンパイル済みレーン・GUI の保持区間が同じ口径になり、最小 id 点から先頭 tick で最大 id 点へ飛ぶ跳変はなくなりました。MCP のマクロ押し（\texttt{yeban\_set\_macro}）は \texttt{SCurve} カスケード点を対象レーンへ具体化します：各マッピングは tick 0 と 1 小節に決定論的 id の点を書き、曲線は常に \texttt{SCurve} です。レンダリング側は 2 点が揃うことで具体化済みと判定しカスケード展開を省略します。GUI の押しは \texttt{Op::SetMacro} のみを送り点を書かないため GUI/MCP で非対称です（MCP では対象レーンの先頭小節が 2 つの \texttt{SCurve} 点で書き換わり、点を削除するとカスケード展開が復帰します）。

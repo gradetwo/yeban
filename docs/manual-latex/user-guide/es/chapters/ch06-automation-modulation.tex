@@ -259,3 +259,5 @@ Expande un carril de automatización en una pista, selecciona el parámetro de v
 \begin{itemize}
   \item \url{https://www.izotope.com/en/learn}——Biblioteca de aprendizaje de iZotope: artículos sobre automatización, dinámica y procesamiento de mezcla que ayudan a decidir cuándo mover un control y cuánto.
 \end{itemize}
+
+Adición de múltiples puntos en el primer tick: el "primer punto" sostenido antes del primer tick es el mismo ganador del primer tick, el punto con el id mayor en ese tick; evaluación, lotes/calles precompiladas y el tramo de sostenimiento GUI coinciden ahora, sin salto del punto de id menor antes del tick al de id mayor en el tick. El empuje de macro MCP (\texttt{yeban\_set\_macro}) materializa puntos de cascada \texttt{SCurve} en la calle destino: cada mapeo escribe puntos de id determinista en tick 0 y un compás con curva siempre \texttt{SCurve}; el render detecta el par materializado y omite la expansión de cascada. El empuje GUI solo envía \texttt{Op::SetMacro} sin puntos, de ahí la asimetría GUI/MCP (MCP reescribe el primer compás de la calle destino con dos puntos \texttt{SCurve}; borrarlos restaura la expansión de cascada).

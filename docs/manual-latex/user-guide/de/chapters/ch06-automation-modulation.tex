@@ -255,3 +255,5 @@ Klappen Sie eine Automations-Lane auf einer Spur auf, wählen Sie den Lautstärk
 \begin{itemize}
   \item \url{https://www.izotope.com/en/learn}——iZotope-Lernbibliothek: Fallstudien zu Automation, Dynamik und Mischung lesen, um zu verstehen, „wann man bewegt und wie viel“.
 \end{itemize}
+
+Nachtrag zu mehreren Punkten am ersten Tick: Der vor dem ersten Tick gehaltene „erste Punkt“ ist derselbe Gewinner wie am ersten Tick---der Punkt mit der größten ID an diesem Tick; Auswertung, Batch/vorkompilierte Spuren und das GUI-Haltesegment stimmen nun überein, ohne Sprung vom kleinsten-ID-Punkt davor zum größten-ID-Punkt am Tick. MCP-Makrodruck (\texttt{yeban\_set\_macro}) materialisiert \texttt{SCurve}-Kaskadenpunkte in der Zielspur: jede Zuordnung schreibt Punkte mit deterministischer ID bei Tick 0 und einem Takt, Kurve immer \texttt{SCurve}; die Wiedergabe erkennt das Paar als materialisiert und überspringt die Kaskadenausweitung. GUI-Druck sendet nur \texttt{Op::SetMacro} ohne Punkte, daher GUI/MCP-Asymmetrie (MCP überschreibt den ersten Takt der Zielspur mit zwei \texttt{SCurve}-Punkten; Löschen stellt Kaskadenausweitung wieder her).

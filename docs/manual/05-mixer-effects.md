@@ -186,6 +186,14 @@ EQ 的频率范围：低架 20…1000 Hz（缺省 200）、四个中频峰均为
 - 侧链是键输入不是音频发送：只驱动目的轨压缩器检波器，不进入目的轨混音；同一目的组至多一条侧链边。
 - **入口负边界**：GUI 在 Routing 页签与设备机架发送条/侧链键源行提供连边与增益控件；MCP 提供 `connectRouting` / `disconnectRouting` / `setRoutingGain`。**TUI 与 CLI 都没有路由/连线的写入面**（无路由视图、无连边/断边/改增益命令，CLI 也没有循环与打点写面），只能读取或经 GUI/MCP 写入；lane 侧链边只能由鼓预置生成或工程文件手写。完整口径见九语用户手册混音章（ch07）与总线母带章（ch09 混音卷）。
 
+## 自动化曲线（四种形状、手势与只读名）
+
+- 泳道曲线连接相邻顶点，五种目标含宏与 MIDI CC；每段形状存在起始点，新增点默认 `Linear`。四种规范曲线名：`Linear`（$t$）、`Exponential`（$t^2$）、`Logarithmic`（$t(2-t)$）、`SCurve`（smoothstep $t^2(3-2t)$），大小写敏感、别名拒绝。
+- 切曲线手势：Cmd/Ctrl+单击顶点循环切换 线性→指数→对数→S 形→线性（只改曲线，不吸附）；拖动、删点、切曲线成功不写回执，仅失败提示。GUI 不回显当前段曲线名，只能按形状判断；TUI 点列表逐点显示曲线名但无改曲线入口（曲线名只读）。
+- 首 tick 同 tick 多点：首点之前保持该 tick 上 id 最大胜者的值，与首 tick 当刻一致；求值/批量/预编译泳道/GUI 保持段同口径。
+- 宏物化不对称：MCP `yeban_set_macro` 写两条 `SCurve` 确定性点（tick 0 与一小节）使级联物化、渲染跳过展开；GUI 推宏只提交 `Op::SetMacro` 不写点；删点后级联展开恢复。
+- 帮助锚点 `automation-edit-curve` 注册为 `external` 的理由：应用内无独立主题页，权威口径在九语 user-guide ch06「自动化曲线与写入模式」章节，应用内只读手册打开；`manual.rs` 注册表保持不变。
+
 ## 延迟补偿（PDC）登记与负边界
 
 - 节点/逐边/逐件三池各自 64 槽（逐边同样 `PDC_SLOTS`，逐件 `LANE_PDC_SLOTS=64`；逐件单组最多 2048 帧），超限只累计 `pdcUnarmedNodes`/`pdcClampedFrames`/`pdcEdgeUnarmedEdges`/`pdcEdgeClampedFrames`/`lanePdcUnarmedGroups`/`lanePdcClampedFrames`，正常恒为 0。零补偿量条目跳过，不占槽、不计未武装（65 条以上零延迟轨 unarmed 仍 0）。

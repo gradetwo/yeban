@@ -256,3 +256,5 @@ Expanda uma lane de automação em uma faixa, selecione o parâmetro de volume, 
 \begin{itemize}
   \item \url{https://www.izotope.com/en/learn}——Biblioteca de aprendizado da iZotope: artigos sobre automação, dinâmica e processamento de mixagem que ajudam a julgar quando e quanto mover um controle.
 \end{itemize}
+
+Adendo de múltiplos pontos no primeiro tick: o "primeiro ponto" mantido antes do primeiro tick é o mesmo vencedor do primeiro tick---o ponto com maior id nesse tick; avaliação, lotes/celas pré-compiladas e o trecho de manutenção GUI agora coincidem, sem salto do ponto de menor id antes do tick para o de maior id no tick. O empurrão de macro MCP (\texttt{yeban\_set\_macro}) materializa pontos de cascata \texttt{SCurve} na pista alvo: cada mapeamento grava pontos de id determinístico no tick 0 e em um compasso, curva sempre \texttt{SCurve}; a renderização detecta o par materializado e pula a expansão de cascata. O empurrão GUI só envia \texttt{Op::SetMacro} sem pontos, daí a assimetria GUI/MCP (o MCP reescreve o primeiro compasso da pista alvo com dois pontos \texttt{SCurve}; apagar os pontos restaura a expansão de cascata).

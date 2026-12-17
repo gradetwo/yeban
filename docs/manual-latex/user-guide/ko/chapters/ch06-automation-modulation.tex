@@ -253,3 +253,5 @@ LFO 경계 & \texttt{modulation-lfo-boundary} \\
 \begin{itemize}
   \item \url{https://www.izotope.com/en/learn}——iZotope 학습 라이브러리: 오토메이션, 다이내믹, 믹스 처리 사례를 읽고 「언제 움직이고 얼마나 움직일지」를 이해합니다.
 \end{itemize}
+
+첫 tick 동일 tick 다중 점 보강: 첫 tick 이전에 유지되는 "첫 점"은 첫 tick의 승자와 같은 점, 즉 그 tick에서 id가 가장 큰 점입니다. 평가, 배치/사전 컴파일 레인, GUI 유지 구간이 같은 기준이 되어 최소 id 점에서 첫 tick의 최대 id 점으로 튀는 현상이 없어졌습니다. MCP 매크로 밀기(\texttt{yeban\_set\_macro})는 \texttt{SCurve} 캐스케이드 점을 대상 레인에 구체화합니다: 각 매핑은 tick 0과 한 소절에 결정론적 id 점을 쓰고 곡선은 항상 \texttt{SCurve}입니다. 렌더링은 두 점이 갖춰진 것을 이미 구체화로 보고 캐스케이드 확장을 건너뜁니다. GUI 밀기는 점 없이 \texttt{Op::SetMacro}만 제출하므로 GUI/MCP가 비대칭입니다(MCP는 대상 레인의 첫 소절을 두 \texttt{SCurve} 점으로 덮어쓰고, 점을 삭제하면 캐스케이드 확장이 복구됩니다).
