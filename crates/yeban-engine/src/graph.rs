@@ -753,6 +753,9 @@ impl CompensationBank {
     pub fn from_plan(plan: &PdcPlan) -> Self {
         let mut entries: Vec<(EntityId, DelayLine)> = Vec::with_capacity(plan.compensated_len());
         for (node, samples) in plan.chain_compensation.iter() {
+            if *samples == 0 {
+                continue;
+            }
             let mut line = DelayLine::new(*samples as usize);
             line.set_delay(*samples as usize);
             entries.push((*node, line));
@@ -786,6 +789,9 @@ impl CompensationBank {
         let mut armed = 0usize;
         let mut rebindings = 0u64;
         for (node, &wanted) in plan.chain_compensation.iter() {
+            if wanted == 0 {
+                continue;
+            }
             if armed >= self.entries.len() {
                 shortfall.unarmed_nodes += 1;
                 continue;
@@ -926,6 +932,9 @@ impl EdgeBank {
         let mut armed = 0usize;
         let mut rebindings = 0u64;
         for (edge, &wanted) in plan.edge_compensation.iter() {
+            if wanted == 0 {
+                continue;
+            }
             if armed >= self.entries.len() {
                 shortfall.unarmed_nodes += 1;
                 continue;
@@ -1216,4 +1225,67 @@ pub(crate) fn derived_devices_latency(
         }
     }
     total
+}
+
+#[cfg(test)]
+mod zero_compensation_tests {
+    use super::{CompensationBank, EdgeBank, PdcPlan};
+    use std::collections::BTreeMap;
+    use yeban_model::EntityId;
+
+    fn plan_with_zeros(zero_count: usize) -> (PdcPlan, EntityId) {
+        let mut chain = BTreeMap::new();
+        let mut edge = BTreeMap::new();
+        for _ in 0..zero_count {
+            let node = EntityId::new();
+            chain.insert(node, 0);
+            edge.insert((node, EntityId::new()), 0);
+        }
+        let mut keys: Vec<EntityId> = chain.keys().copied().collect();
+        keys.sort();
+        let true_node = *keys.last().expect("keys");
+        chain.insert(true_node, 7);
+        let mut edge_keys: Vec<(EntityId, EntityId)> = edge.keys().copied().collect();
+        edge_keys.sort();
+        let true_edge = *edge_keys.last().expect("edge keys");
+        edge.insert(true_edge, 9);
+        let plan = PdcPlan {
+            order: Vec::new(),
+            latency: BTreeMap::new(),
+            arrival: BTreeMap::new(),
+            compensation: chain.clone(),
+            downstream: BTreeMap::new(),
+            chain_compensation: chain,
+            edge_compensation: edge,
+            excluded: Vec::new(),
+            total_latency: 0,
+            output_latency: 0,
+        };
+        (plan, true_node)
+    }
+
+    #[test]
+    fn zero_latency_nodes_do_not_consume_pdc_slots() {
+        let (plan, true_node) = plan_with_zeros(65);
+        let mut nodes = CompensationBank::preallocated(64, 128);
+        let shortfall = nodes.rearm(&plan);
+        assert_eq!(shortfall.unarmed_nodes, 0, "零量节点不得占槽或计未武装");
+        assert_eq!(nodes.len(), 1, "只应为真需补偿节点武装 1 条线");
+        assert!(
+            nodes.line(&true_node).is_some(),
+            "真需补偿节点不得被零量项挤掉"
+        );
+
+        let mut edges = EdgeBank::preallocated(64, 128);
+        let shortfall = edges.rearm(&plan);
+        assert_eq!(shortfall.unarmed_nodes, 0, "零量边不得占槽或计未武装");
+        assert_eq!(edges.len(), 1, "只应为真需补偿边武装 1 条线");
+        let true_edge = plan
+            .edge_compensation
+            .iter()
+            .find(|(_, v)| **v == 9)
+            .unwrap()
+            .0;
+        assert_eq!(edges.delay_of(&true_edge.0, &true_edge.1), Some(9));
+    }
 }

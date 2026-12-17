@@ -183,6 +183,8 @@ Puffermillisekunden. Puffergrößen gibt es in genau sechs Stufen: 64, 128, 256,
 
 Die Plugin-Latenzkompensation liefert neun camelCase-Werte über MCP stage 29: \texttt{pdcChainCompensationMax}, \texttt{pdcCompensatedNodes}, \texttt{pdcEdgeCompensationMax}, dazu die sechs kumulativen Zähler für unbewaffnet/geklemmt der Knoten-, Kanten- und Lane-Pools \texttt{pdcUnarmedNodes}, \texttt{pdcClampedFrames}, \texttt{pdcEdgeUnarmedEdges}, \texttt{pdcEdgeClampedFrames}, \texttt{lanePdcUnarmedGroups}, \texttt{lanePdcClampedFrames} (normal immer 0) und eine Quellenmarkierung \texttt{pdcSource}; die engine-interne Ausrichtungszahl \texttt{pdc\_alignment\_frames} gelangt nicht ins MCP-JSON.
 
+Werte von \texttt{pdcSource}: \texttt{hostPerformanceLedger}, wenn Form A das Live-Host-Leistungsprotokoll liefert, und \texttt{unavailable} im eigenständigen Prozess oder ohne Host-Engine-Messung; Werte werden nie erfunden.
+
 \begin{table}[htbp]
 \centering
 \small

@@ -185,3 +185,11 @@ EQ 的频率范围：低架 20…1000 Hz（缺省 200）、四个中频峰均为
 - 发送增益：界面发送推子与 MCP `setRoutingGain` 改的是静态边增益 `RoutingEdge.gain_db`（`Op::SetRoutingGain`）；`SendGain` 自动化泳道是控制量，冻结轨上自动化泳道可改，静态边增益在任一端点冻结时拒绝（`FrozenTrack`）。
 - 侧链是键输入不是音频发送：只驱动目的轨压缩器检波器，不进入目的轨混音；同一目的组至多一条侧链边。
 - **入口负边界**：GUI 在 Routing 页签与设备机架发送条/侧链键源行提供连边与增益控件；MCP 提供 `connectRouting` / `disconnectRouting` / `setRoutingGain`。**TUI 与 CLI 都没有路由/连线的写入面**（无路由视图、无连边/断边/改增益命令，CLI 也没有循环与打点写面），只能读取或经 GUI/MCP 写入；lane 侧链边只能由鼓预置生成或工程文件手写。完整口径见九语用户手册混音章（ch07）与总线母带章（ch09 混音卷）。
+
+## 延迟补偿（PDC）登记与负边界
+
+- 节点/逐边/逐件三池各自 64 槽（逐边同样 `PDC_SLOTS`，逐件 `LANE_PDC_SLOTS=64`；逐件单组最多 2048 帧），超限只累计 `pdcUnarmedNodes`/`pdcClampedFrames`/`pdcEdgeUnarmedEdges`/`pdcEdgeClampedFrames`/`lanePdcUnarmedGroups`/`lanePdcClampedFrames`，正常恒为 0。零补偿量条目跳过，不占槽、不计未武装（65 条以上零延迟轨 unarmed 仍 0）。
+- 实时 VST3 每台已武装外部效果器固定追加 `DEFAULT_BLOCK_FRAMES=128` 帧；插件上报延迟只缓存不参与这笔求和；CLAP 路径不加 128 帧；离线渲染不含这 128 帧。
+- 推导延迟五族：限制器、磁带、软削波、人声骑乘、人声移调；移调不得再声明 `latency_samples`（会重复相加，lane 链硬拒声明）。
+- 失败边界：主总线缺失、路由成环或非侧链边端点缺失才整体失败；侧链边在端点校验前跳过，悬空侧链端点不触发整体失败，侧链键声学对齐只在离线渲染另有延时线。
+- 帮助锚点：`mixer-pdc`（本章唯一 PDC 登记）；MCP 引擎状态提供 `pdcSource`（`hostPerformanceLedger` / `unavailable`）及六个累计计数；CLI 无 PDC 查询/写入面，GUI 无独立 PDC 显示。

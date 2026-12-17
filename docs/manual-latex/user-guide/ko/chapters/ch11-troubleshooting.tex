@@ -158,6 +158,8 @@ $5$ 쓸 만한 판독을 얻지 못함. 판정은 네 가지: \texttt{within-tar
 
 플러그인 지연 보상은 MCP stage 29를 통해 camelCase 판독 아홉 가지를 노출합니다: \texttt{pdcChainCompensationMax}, \texttt{pdcCompensatedNodes}, \texttt{pdcEdgeCompensationMax}, 여기에 노드, 간선별, lane별 세 풀의 미무장/잘림 누적 여섯 카운터 \texttt{pdcUnarmedNodes}, \texttt{pdcClampedFrames}, \texttt{pdcEdgeUnarmedEdges}, \texttt{pdcEdgeClampedFrames}, \texttt{lanePdcUnarmedGroups}, \texttt{lanePdcClampedFrames}(정상 상태에서는 항상 0)와 출처 표시 \texttt{pdcSource}가 더해집니다. 엔진 내부 정렬 프레임 수 \texttt{pdc\_alignment\_frames}는 MCP JSON에 들어가지 않습니다.
 
+\texttt{pdcSource} 값: 형태 A 호스트가 실시간 성능 원장을 제공하면 \texttt{hostPerformanceLedger}, 독립 프로세스이거나 호스트 엔진 판독이 없으면 \texttt{unavailable}이며 값을 지어내지 않습니다.
+
 \begin{table}[htbp]
 \centering
 \small

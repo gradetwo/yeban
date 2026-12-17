@@ -161,6 +161,8 @@ DAC/ADC のアナログ段は\textbf{含まない}）。仮想ループバック
 
 プラグイン遅延補償は MCP stage 29 経由で camelCase の読みを九つ出します：\texttt{pdcChainCompensationMax}、\texttt{pdcCompensatedNodes}、\texttt{pdcEdgeCompensationMax}、加えてノード、辺ごと、lane ごとの 3 プールの未武装・切り捨て累計 6 カウンタ \texttt{pdcUnarmedNodes}、\texttt{pdcClampedFrames}、\texttt{pdcEdgeUnarmedEdges}、\texttt{pdcEdgeClampedFrames}、\texttt{lanePdcUnarmedGroups}、\texttt{lanePdcClampedFrames}（通常は常に 0）と出典マーカー \texttt{pdcSource}。エンジン内部の整列フレーム数 \texttt{pdc\_alignment\_frames} は MCP JSON には入りません。
 
+\texttt{pdcSource} の値：形態 A のホストがライブ性能台帳を提供する場合は \texttt{hostPerformanceLedger}、独立プロセスまたはホストエンジン読み取りがない場合は \texttt{unavailable} で、値を捏造しません。
+
 パネルの並列ワーカーボタンは 6 段階を循環します：自動、シングルスレッド、1 コア、2 コア、4 コア、8 コアです。既定は自動で、エンジンがマシンのコア数から決めます。選択は \texttt{audio\_parallel\_workers} として保存され、再起動なしに即座にエンジンへ渡されます。段階が高いほどマルチトラックのレンダリングは多くのコアを使えますが、小さいバッファではスケジューリングの揺れでプチプチ音も出やすくなります。プチプチ音が出たら段階を下げるか自動に戻し、CPU 負荷が高すぎてバッファもこれ以上大きくできない場合も同様です。\texttt{settings.json} を手で編集するとパネルでは到達できない値（たとえば 3 コア、受け付け範囲 0--64）も書け、ラベルにはそのコア数がそのまま表示されます。その状態でボタンを押すとシングルスレッド段階に戻ります。
 
 バッファ段は 64/128/256/512/1024/2048 フレームの 6 段階ひと組だけです：パネルの選択、トランスポートバーのタップ、オーバーフローメニューの行は同じ値を使い、64 $\to$ 128 $\to$ 256 $\to$ 512 $\to$ 1024 $\to$ 2048 $\to$ 64 と循環します。保存値が 6 段階にない場合はその項目全体が捨てられ、未設定に戻ります。トランスポートバーの表示が 6 段階にない場合、次のタップで 64 に落ちます。 バッファ変更も同じ口径です：進行中「バッファサイズを N フレームに切り替えています…」、プロジェクトがないときは「バッファサイズを N フレームとして保存しました（次回プロジェクトを開いたときに適用）」のみ。

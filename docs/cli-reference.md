@@ -313,3 +313,7 @@ CLI **没有**录音打点（Punch）的写面：不能设 Punch-in / Punch-out�
 - **TUI 只读不改**：`:record` 不执行 punch-in 门控、也没有 punch-out 自动收尾，但停录落盘经 `land_recording_at` 仍受工程既有 punch 区间约束。TUI 没有门控与自动收尾，若工程带合法 punch 区间，必须手动录到实际录音区间覆盖完整 `[IN, OUT)` 再停；停早整段以 `PunchNotCovered` 被拒绝，WAV 留在盘上但不进工程，不会只落一部分。
 - **非法手改值不会静默放行**：载入/同步时只设 OUT 或 IN 不早于 OUT 的区间不投影到界面并按坏值去重报一次错误（`PUNCH_SPAN_REJECTED_NOTICE`），IN 不早于 OUT 直接拒绝起录；落盘层另以 `PunchMissingIn` / `PunchInvalidRange` 拒绝。只设 IN 是界面允许的合法半态（不告警，起点门控生效）。
 - **与循环的互斥**：Punch-out 到达即结束整次录音会话（`take_ended`），OUT 落在循环内时恒为单遍，与多遍 take 互斥；CLI 也无循环区间写面。
+
+## PDC（无 CLI 面，负边界）
+
+CLI 没有 PDC 查询、开关或补偿参数；PDC 登记只在 `docs/manual/05-mixer-effects.md`（帮助锚点 `mixer-pdc`）与 MCP 引擎状态读数（`pdcSource` 仅为 `hostPerformanceLedger` / `unavailable`，以及六个 `pdc*`/`lanePdc*` 累计计数）。实时 VST3 的 128 帧固定延迟追加与离线渲染不包含这 128 帧属实时/离线实现口径，不对 CLI 暴露。

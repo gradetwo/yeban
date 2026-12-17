@@ -190,6 +190,8 @@ au nombre de six : 64, 128, 256, 512, 1024, 2048 trames.
 
 La compensation de latence des greffons expose neuf lectures camelCase via MCP stage 29 : \texttt{pdcChainCompensationMax}, \texttt{pdcCompensatedNodes}, \texttt{pdcEdgeCompensationMax}, plus les six compteurs cumulés non armé/écrêté des pools nœud, par arête et par lane \texttt{pdcUnarmedNodes}, \texttt{pdcClampedFrames}, \texttt{pdcEdgeUnarmedEdges}, \texttt{pdcEdgeClampedFrames}, \texttt{lanePdcUnarmedGroups}, \texttt{lanePdcClampedFrames} (normalement toujours 0), plus un marqueur de source \texttt{pdcSource} ; le compte d'alignement interne au moteur \texttt{pdc\_alignment\_frames} n'entre pas dans le JSON MCP.
 
+Valeurs de \texttt{pdcSource} : \texttt{hostPerformanceLedger} lorsque la forme A fournit le registre de performances de l'hôte en direct, et \texttt{unavailable} dans un processus autonome ou sans lecture du moteur hôte ; aucune valeur n'est inventée.
+
 \begin{table}[htbp]
 \centering
 \small

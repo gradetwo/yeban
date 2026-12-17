@@ -181,6 +181,8 @@ six steps: 64, 128, 256, 512, 1024, 2048 frames.
 
 Plugin delay compensation exposes nine camelCase readings through MCP stage 29: \texttt{pdcChainCompensationMax}, \texttt{pdcCompensatedNodes}, \texttt{pdcEdgeCompensationMax}, plus the six cumulative unarmed/clamped counts of the node, per-edge and per-lane pools \texttt{pdcUnarmedNodes}, \texttt{pdcClampedFrames}, \texttt{pdcEdgeUnarmedEdges}, \texttt{pdcEdgeClampedFrames}, \texttt{lanePdcUnarmedGroups}, \texttt{lanePdcClampedFrames} (normally always 0), plus a source marker \texttt{pdcSource}; the engine-internal alignment count \texttt{pdc\_alignment\_frames} does not enter the MCP JSON.
 
+Values of \texttt{pdcSource}: \texttt{hostPerformanceLedger} when form A supplies the live host performance ledger, and \texttt{unavailable} in a standalone process or when no host engine reading exists; values are never fabricated.
+
 \begin{table}[htbp]
 \centering
 \small

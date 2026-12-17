@@ -515,11 +515,11 @@ pub struct MidiNote {
 
 为确保真峰值限制器（BS.1770-4 规范需要 4× 过采样滤波与前瞻 Lookahead 缓冲）、外部沙盒商业插件及模拟硬件回路在总线混音时不发生低频相位干涉抵消，系统确立全链路 PDC 架构：
 
-1. **[ARCH-PDC-001] 延迟上报与关键路径对齐**：插件与无法推导延迟的设备必须精确上报其引入的处理延迟（`DeviceDefinition::latency_samples`）；内置四族（限制器／磁带／软削波／人声骑乘，及移调）由推导入账、不写声明（写声明会与推导重复相加，且逐件链校验 `LaneChainDeviceLatency` 会拒），口径见 ADR-0078；
+1. **[ARCH-PDC-001] 延迟上报与关键路径对齐**：插件与无法推导延迟的设备必须精确上报其引入的处理延迟（`DeviceDefinition::latency_samples`）；内置五族（限制器／磁带／软削波／人声骑乘／人声移调）由推导入账、不写声明（写声明会与推导重复相加，且逐件链校验 `LaneChainDeviceLatency` 会拒；移调尤其不可把推导延迟再声明一次重复计账），口径见 ADR-0078；
 2. **DAG 关键路径拓扑分析**：在非实时线程构建 `EngineSnapshot` 时，分析 `RoutingGraph` 中从每个信号源到 Master 总线的所有声学通路，计算各并行分支的累积延迟，确定最长延迟关键路径 $L_{\max}$；
 3. **自动补偿对齐 (Delay Alignment)** ：
    - 对于累积延迟为 $L_i$ 的并行分支，在进入总线求和节点前自动插入 $D_i = L_{\max} - L_i$ 采样点的环形延迟缓冲（PDC Delay Line）；
-   - 实时音频引擎与 Rayon 离线母带渲染器共用同一套关键路径与补偿计划计算（`PdcPlan`），主干声部、鼓组并行压缩（New York Compression）等主干声学通路在两者中同样对齐；
+   - 实时音频引擎用 `crates/yeban-engine/src/graph.rs` 的 `PdcPlan`；Rayon 离线母带渲染器另有 `crates/yeban-render/src/pdc.rs` 与 `inserts.rs` 的同式副本（推导公式与计划公式两份重复，待统一），两者都按关键路径对齐主干声部、鼓组并行压缩（New York Compression）等主干声学通路；
    - **侧链边界**：侧链边不参与实时 PDC 拓扑——`crates/yeban-engine/src/graph.rs` 的 `PdcPlan::compute` 对 `RoutingKind::Sidechain` 直接 `continue` 跳过，因此实时不保证侧链键的相位对齐；离线渲染另有侧链键对齐延时线（`crates/yeban-render/src/render.rs`「侧链键 PDC 对齐延时线：`arrival[dest] - output_latency[source]`」），只在离线母带渲染中施加。
 
 ### 3.5 专业监听延迟预算分解表 (@48kHz, 64 Samples Buffer)
@@ -1050,7 +1050,7 @@ yeban/
 - **[ARCH-EXT-001] 外部编辑器文件监听热重载**：制作人右键选中音频选区选择"在外部编辑器中编辑"，系统导出广播级 BWF 临时文件并启动跨平台文件监听（`notify` crate）；外部软件修改保存后，系统通过文件修改事件与内容 SHA-256 哈希校验自动捕获（目标响应延迟 ≤ 500ms），裁去保护静音区并以新 Take 泳道热重载回时间轴。
 
 ### 9.3 模拟硬件效果器回路与一键 Ping 自动延迟校准 (Ping ADC) [v1.1.0，规划；当前未实现]
-- **[ARCH-EXT-003] 硬件插入校准**：插入 `ExternalHardwareInsert` 设备，发射 MLS（最大长度序列）声学脉冲测算往返样本延迟，内核自动**超前延迟其他所有并行数字音轨（PDC 自动延迟补偿）** ，确保绝对零相位抵消。
+- **[ARCH-EXT-003] 硬件插入校准（规划，未实现）**：设想插入 `ExternalHardwareInsert` 设备并发射 MLS（最大长度序列）声学脉冲测算往返样本延迟，再自动超前延迟其他并行数字音轨（PDC）；当前 `ExternalHardwareInsert` 与 MLS 校准全仓零命中、无实现入口，本条仅保留为规划条目，不得登记为已生效。
 
 ### 9.4 Linux Wayland 窗口定位降级规范
 - 在 Linux Wayland 环境下，因 `xdg-shell` 协议严格禁止客户端自主设定绝对屏幕坐标，弹出的菜单、右键列表及浮动插件窗口（规划，当前未实现）通过 `xdg-positioner` 与 Slint/winit subsurface 子表面机制进行相对定位；若底层合成器不支持复杂子表面，系统平滑降级为工作区内部平铺悬浮窗。当前插件编辑器实现为 VST3 `IPlugView` + macOS `NSView` 模态窗口，未见 Wayland 定位接线。

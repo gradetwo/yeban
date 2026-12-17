@@ -188,7 +188,7 @@ Cmd/Ctrl+Z 整条链一起复原，而不是回来一台。链为空、或已经
 
 范围要说清：主总线链不在这个按钮里，主总线的设备仍逐台切换旁通。
 
-处理级顺序按器件类型固定，不按设备列表顺序：采样延迟 $\to$ 噪声源 $\to$ 噪声门（gate） $\to$ 箱头箱体（ampCab） $\to$ 人声骑乘（vocal\_rider） $\to$ 齿音消除（deesser） $\to$ 人声移调（vocal\_shifter） $\to$ 通道条 $\to$ 多段压缩（multibandComp） $\to$ 调制（modulation） $\to$ 瞬态 $\to$ 磁带饱和 $\to$ 激励器（exciter） $\to$ 碾碎 $\to$ 梳状滤波（comb） $\to$ 削波 $\to$ Freeverb $\to$ 卷积混响 $\to$ 乒乓延迟 $\to$ 限制器。「↑」「↓」重排只改同类型器件之间的先后，把混响移到 EQ 上面也不会让混响先算。旁通与延迟补偿：被旁通的器件不计入 PDC 延迟表，声明的 \texttt{latency\_samples} 与推导延迟（限制器前瞻、磁带过采样/调制中心延迟、削波过采样、人声骑乘前瞻）一并排除，切换旁通因此会改变补偿量。乐器旁通是跳过该乐器的发声生成，效果旁通是让信号绕过该效果；两种情况下被旁通器件的延迟都不计入。\texttt{latency\_samples} 是器件声明的、按工程采样率计的采样数。
+处理级顺序按器件类型固定，不按设备列表顺序：采样延迟 $\to$ 噪声源 $\to$ 噪声门（gate） $\to$ 箱头箱体（ampCab） $\to$ 人声骑乘（vocal\_rider） $\to$ 齿音消除（deesser） $\to$ 人声移调（vocal\_shifter） $\to$ 通道条 $\to$ 多段压缩（multibandComp） $\to$ 调制（modulation） $\to$ 瞬态 $\to$ 磁带饱和 $\to$ 激励器（exciter） $\to$ 碾碎 $\to$ 梳状滤波（comb） $\to$ 削波 $\to$ Freeverb $\to$ 卷积混响 $\to$ 乒乓延迟 $\to$ 限制器。「↑」「↓」重排只改同类型器件之间的先后，把混响移到 EQ 上面也不会让混响先算。旁通与延迟补偿：被旁通的器件不计入 PDC 延迟表，声明的 \texttt{latency\_samples} 与推导延迟（限制器前瞻、磁带过采样/调制中心延迟、削波过采样、人声骑乘前瞻、人声移调延迟）一并排除，切换旁通因此会改变补偿量。乐器旁通是跳过该乐器的发声生成，效果旁通是让信号绕过该效果；两种情况下被旁通器件的延迟都不计入。\texttt{latency\_samples} 是器件声明的、按工程采样率计的采样数。
 
 器件入口面汇总：效果器参数契约共 24 组，其中 20 种有一键插入变体（\texttt{BuiltinEffect}，EQ, Reverb, Compressor, Delay, Convolution Reverb, Sample Delay, Clipper, Tape Saturation, Limiter, Noise Gate, Amp \& Cab, Multiband Compressor, De-Esser, Micro-Pitch Doubler, Vocal Rider, Vocal Shifter, Comb Filter、Transient Shaper、Bit Crusher、Noise Source，经 \texttt{fx:comb}、\texttt{fx:transient}、\texttt{fx:crusher}、\texttt{fx:noise} 动作装入；轨道菜单仍只列 EQ、Reverb、Compressor、Delay 四种常用）；其余四组 \texttt{channelStrip}、\texttt{filter}、\texttt{dynEq}, \texttt{exciter} 是每轨恒有的通道条及其内部级，没有一键插入入口，参数经通道条面板、\texttt{InternalEffect} 参数名、MCP \texttt{insertDevice} 或预制写入既有通道条。找不到这四组的插入按钮不是漏装，是入口面本就如此分工。
 
@@ -483,3 +483,5 @@ EQ 是固定六段的塑形结构：低架、四个中频峰、高架，段落�
 \begin{itemize}
   \item \url{https://www.waves.com/learn}——Waves 学习库：混音总线、发送与通道条的处理思路，补足控制台之外的判断框架。
 \end{itemize}
+
+PDC 登记补充：实时 VST3 每台已武装外部效果器固定追加 \texttt{DEFAULT\_BLOCK\_FRAMES}（128）帧；插件上报延迟只缓存，不参与这笔求和；CLAP 走不加 128 帧的入口；离线渲染不含这 128 帧。推导延迟五族为限制器、磁带、软削波、人声骑乘、人声移调；人声移调若再声明 \texttt{latency\_samples} 会与推导重复相加（lane 链直接拒绝声明），不要把推导族再写声明。零补偿量条目不占 64 槽、不计未武装，65 条以上零延迟轨仍保持未武装计数为 0。侧链边在端点校验前跳过：悬空侧链端点不触发整体失败；成环、缺主总线或非侧链边端点缺失才整体失败。
