@@ -522,7 +522,7 @@ pub struct MidiNote {
    - 实时音频引擎用 `crates/yeban-engine/src/graph.rs` 的 `PdcPlan`；Rayon 离线母带渲染器另有 `crates/yeban-render/src/pdc.rs` 与 `inserts.rs` 的同式副本（推导公式与计划公式两份重复，待统一），两者都按关键路径对齐主干声部、鼓组并行压缩（New York Compression）等主干声学通路；
    - **侧链边界**：侧链边不参与实时 PDC 拓扑——`crates/yeban-engine/src/graph.rs` 的 `PdcPlan::compute` 对 `RoutingKind::Sidechain` 直接 `continue` 跳过，因此实时不保证侧链键的相位对齐；离线渲染另有侧链键对齐延时线（`crates/yeban-render/src/render.rs`「侧链键 PDC 对齐延时线：`arrival[dest] - output_latency[source]`」），只在离线母带渲染中施加。
 
-### 3.5 专业监听延迟预算分解表 (@48kHz, 64 Samples Buffer)
+### 3.5 专业监听延迟预算分解表（设计锚点 @48kHz, 64 Samples Buffer；非现行默认）
 
 - **[ARCH-PDC-002] 端到端监听回路延迟预算分解**：
 
@@ -534,9 +534,15 @@ pub struct MidiNote {
 | **系统驱动与总线余量** | - | **1.84 ms** | 操作系统底层音频管线与驱动调度冗余（⚠ 未钉住的预算分解数，仓内无对应常量/测量锚点） |
 | **端到端回路总时延** | **-** | **5.50 ms** | **专业乐手即兴演奏与录音监听可接受标准** |
 
-> **锚点说明**：总量 5.50ms 与两行 64 帧缓冲有代码锚点（`TARGET_ROUNDTRIP_MS = 5.5`，`crates/yeban-engine/src/latency.rs` 的 64 帧换算判据）；中间两行（1.00ms / 1.84ms）是未钉住的预算分解数字，仅作设计目标，不可当作实测值引用。
+> **锚点说明**：上表是 48 kHz、64 帧输入/输出缓冲的**设计预算锚点**，不是现行产品默认值，也不得当作验收实测口径；总量 5.50ms 的代码锚点是 `TARGET_ROUNDTRIP_MS = 5.5`（`crates/yeban-engine/src/latency.rs` 的 64 帧换算判据），中间两行（1.00ms / 1.84ms）是无代码常量/实测锚点的预算分解，仅作设计目标。
 >
-> **备选方案**：若在低功耗笔记本或 USB 声卡上实测总时延超过 6ms，系统提供自动降级建议：将缓冲提升至 128 采样点，此时输入+输出缓冲合计为 5.33ms，总时延约为 8ms，但 XRun 风险显著降低。用户可在设置中切换。
+> **现行缓冲口径（2026-12-17 按活尖端复核）**：
+> - **工程块长**：`audio_config.block_size` 由 `BlockSize::ALL` 定义五档 `64/128/256/512/1024` 帧，默认 `256` 帧（`crates/yeban-model/src/project.rs`）。
+> - **处理量子**：实时引擎内部处理粒度固定 `DEFAULT_BLOCK_FRAMES = 128` 帧（`crates/yeban-engine/src/block.rs`），用于弹道/平滑/PDC 量化，**不是**设备缓冲档位。
+> - **设置/走带栏六档**：音频设置与走带栏溢出菜单提供 `64/128/256/512/1024/2048` 六档（`AUDIO_BUFFER_SIZE_OPTIONS`，`crates/yeban-app/src/settings.rs`）；2048 只属于全局设置覆盖，不进入工程 `BlockSize` 枚举，工程块长上限 1024。
+> - **改档语义**：改选档位保存设置并异步重开设备；失败时回退设置、面板下标与读数三处并报错，设备不接受固定缓冲时按后端默认打开并显式提示，**不是即时热切换**（`crates/yeban-app/src/host/tracks_mixer.rs` 的 `apply_buffer_size` / 异步重开路径）。
+> - **Windows WASAPI 例外**：自研 WASAPI 输出腿的流缓冲固定为 20 ms（`BUFFER_DURATION = 200_000`，`crates/yeban-engine/src/device/wasapi_output.rs`），不读取所选档位；六档改选在 Windows 上仅存设置并重开设备，状态行按后端默认显示。
+> - 状态行毫秒数是“协商缓冲帧数 ÷ 采样率”的名义值，非实测往返延迟；用户侧完整口径见九语用户指南 ch11 与 `docs/ledger/audio-config-consistency-audit.md`。
 
 ### 3.6 节拍器链路：开关、快照、拍栅格与重音、音量、混音位置
 

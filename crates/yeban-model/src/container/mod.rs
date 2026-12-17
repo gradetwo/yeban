@@ -1249,9 +1249,9 @@ fn nested_unknown_field_paths(
     project: &YebanProjectV1,
 ) -> Result<NestedUnknownReport, String> {
     let original = serde_json::from_slice::<serde_json::Value>(project_json)
-        .map_err(|error| format!("原始 project.json 解析失败：{error}"))?;
-    let reserialized =
-        serde_json::to_value(project).map_err(|error| format!("装载工程重序列化失败：{error}"))?;
+        .map_err(|error| format!("failed to parse raw project.json: {error}"))?;
+    let reserialized = serde_json::to_value(project)
+        .map_err(|error| format!("failed to reserialize loaded project: {error}"))?;
     fn trivial(value: &serde_json::Value) -> bool {
         match value {
             serde_json::Value::Null => true,
