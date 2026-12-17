@@ -101,7 +101,7 @@
 | 项 | 为什么 |
 | :--- | :--- |
 | ~~重采样（`ARCH-DSP-002`、ADR-0001 D26 的 `rubato`）~~ | **已接线**（`line/audio-render`）：请求采样率 ≠ 工程采样率时逐资产 `resample_interleaved`，响应报 `data.audio.resampler.method` |
-| 侧链**键控**语义 | 侧链边**不再**按普通音频边求和（`#337`；修后 `data.sidechainEdgesSummedAsOrdinaryAudio` 恒 0）；`sidechainRouting` 仍登记键输入的数据形态 |
+| 侧链**键控**语义 | 侧链边**不再**按普通音频边求和（`#337`；修后 `data.sidechainEdgesSummedAsOrdinaryAudio` 恒 0）；`sidechainRouting` 已退役（不再发射，仅在 `crates/yeban-mcp/src/domain/render.rs:269` 的 `KNOWN_UNSUPPORTED_KEYS` 保留历史键名）；现行读数口径为 `sidechainEdgesSummedAsOrdinaryAudio` / `sidechainEdgesInRoutingGraph` / `sidechainEdgesDeclaredWithoutKeyInput` 三读数与 `sidechainLaneEdgesEvaluated`（`crates/yeban-mcp/src/domain/render.rs` data 序列化 ~:2933-2945） |
 | Master 轨 `pan` | **已可表达**（`#296`，`masterPan` 已退役；`pan != 0` 真改母带左右声道） |
 | ~~音频解码（WAV/FLAC 资产）~~ | **已接线**（`line/audio-render`）：`yeban-mcp → yeban-decode`；仍不支持 MKV/AIFF/CAF/MP4/MP3/AAC/ALAC（feature 未启用）与 >2 声道素材 |
 | `BUSY` | 渲染**已异步**（`yeban_render_master_start` 后台线程 + `yeban_render_master_status` 按 `renderId` 续查）；同步路径仍一次跑完，渲染路径本身**不发** `BUSY`（无并发门）—— 旧的"无在跑渲染"理由已过期 |
