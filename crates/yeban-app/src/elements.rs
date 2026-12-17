@@ -767,6 +767,7 @@ fn register_static_elements(registry: &mut ElementRegistry) {
                 ("help-manual-dialog", Region, "用户手册对话框"),
                 ("help-manual-panel", Region, "用户手册面板"),
                 ("help-manual-close-button", Button, "关闭用户手册"),
+                ("help-manual-scrollbar", Slider, "用户手册列表垂直滚动条（内容超出时可见）"),
             ],
         ),
         (
@@ -776,6 +777,7 @@ fn register_static_elements(registry: &mut ElementRegistry) {
                 ("help-shortcuts-dialog", Region, "快捷键速查对话框"),
                 ("help-shortcuts-panel", Region, "快捷键速查面板"),
                 ("help-shortcuts-close-button", Button, "关闭快捷键速查"),
+                ("help-shortcuts-scrollbar", Slider, "快捷键速查列表垂直滚动条（内容超出时可见）"),
             ],
         ),
         (
