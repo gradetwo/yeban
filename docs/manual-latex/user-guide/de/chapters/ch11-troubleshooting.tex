@@ -60,8 +60,7 @@ Die Geräte-Dropdowns listen nur Namen: Die erste Zeile ist der Systemstandard, 
 
 „Einstellungen $\to$ Audio..." enthält die Eingangsgerät-Auswahl und den Eingangspegel
 (wird angezeigt, solange das Panel geöffnet ist), sodass Sie bestätigen können, dass ein Signal
-ankommt, bevor Sie tatsächlich aufnehmen. Es gibt keine eigenständige Eingangstest-Taste; die einzige Testtaste betrifft den Ausgang (Testton: 1 kHz, etwa 1 Sekunde, auf dem gewählten Ausgabegerät). Der Aufnahmepfad verwendet die
-Sample-Rate des Projekts (standardmäßig 48 kHz); nach einem Gerätewechsel nutzt die nächste
+ankommt, bevor Sie tatsächlich aufnehmen. Es gibt keine eigenständige Eingangstest-Taste; die einzige Testtaste betrifft den Ausgang (Testton: 1 kHz, etwa 1 Sekunde, auf dem gewählten Ausgabegerät). Der Aufnahmepfad zielt auf die Projekt-Sample-Rate (standardmäßig 48 kHz), die Geräteaushandlung kann aber auf eine Gerätestandardrate zurückfallen; Aufnahme-Eingang und Monitorabgriff wandeln mit dem Echtzeit-sinc (32 Taps, 16 Eingabeframes konstante Latenz) in die Projekt-Rate; nach einem Gerätewechsel nutzt die nächste
 Aufnahme das neue Gerät. Die Pufferzeit in der Statuszeile stammt aus \texttt{nominal\_latency\_ms}
 und ist ein Nennwert, keine gemessene Hin-und-zurück-Latenz. Das Eingangslatenz-Feld
 (\texttt{audio-input-latency-field}) füllen Sie manuell aus; der gespeicherte Wert wird zur

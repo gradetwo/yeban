@@ -24,6 +24,7 @@ chapter	section	anchor
 02	自动保存与草稿恢复	project-autosave-recovery
 02	工程设置	project-settings
 02	撤销即版本：时光机	project-undo-tree
+02	工程采样率与转换	audio-sample-rate-conversion
 03	三种轨道 / 轨道头	tracks-types-header
 03	轨道分组与折叠	tracks-folder
 03	创建片段	clips-create

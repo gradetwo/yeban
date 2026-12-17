@@ -317,3 +317,7 @@ CLI **没有**录音打点（Punch）的写面：不能设 Punch-in / Punch-out�
 ## PDC（无 CLI 面，负边界）
 
 CLI 没有 PDC 查询、开关或补偿参数；PDC 登记只在 `docs/manual/05-mixer-effects.md`（帮助锚点 `mixer-pdc`）与 MCP 引擎状态读数（`pdcSource` 仅为 `hostPerformanceLedger` / `unavailable`，以及六个 `pdc*`/`lanePdc*` 累计计数）。实时 VST3 的 128 帧固定延迟追加与离线渲染不包含这 128 帧属实时/离线实现口径，不对 CLI 暴露。
+
+## 16. 采样率转换（无 CLI 写入面，负边界）
+
+CLI 没有工程采样率切换、实时设备率转换开关或导入重采样开关：工程率只在新建时定档（44.1/48/88.2/96/192 kHz），导出 `--wav-sample-rate` 与工程率不一致时以 `SampleRateMismatch` 响亮拒绝且不写文件。CLI 批处理没有设备实时腿，录音输入腿的设备率→工程率转换与监听探针转换只在 app 实时路径；离线素材重采样走同一 rubato 导入档（OTCP 源准备对异率单声道素材复用该档并丢弃重采样器延迟与尾部填充）。TUI 无设备率选择面，`:device on` 仅如实显示协商两侧。登记落点：`docs/manual/02-projects.md` 的「工程采样率」与帮助锚点 `audio-sample-rate-conversion`。

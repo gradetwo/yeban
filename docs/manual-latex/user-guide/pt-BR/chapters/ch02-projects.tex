@@ -178,7 +178,7 @@ Além das categorias gerais acima, a análise de nome/caminho também rejeita os
 \item \textbf{PathTooLong}: o caminho completo atinge 260 unidades UTF-16. Essa recusa só acontece na verificação prévia à gravação de «Salvar como» na interface e do \texttt{--save-as} da CLI no Windows; encurte a pasta ou o nome, e um caminho estendido com o prefixo \texttt{\textbackslash\textbackslash?\textbackslash} é isento. Salvar por MCP não faz essa verificação: um caminho de 260 unidades ou mais é expandido automaticamente para o prefixo \texttt{\textbackslash\textbackslash?\textbackslash} ao gravar (caminhos UNC viram \texttt{\textbackslash\textbackslash?\textbackslash UNC\textbackslash}), então o limite de 260 não se aplica ali.
 \end{itemize}
 
-Escopo do filtro\index{filtro (filter)} no lado de salvamento (Windows): a caixa de salvamento é uma caixa comum Win32 própria; seu filtro lista todas as extensões pedidas lado a lado (por exemplo *.wav;*.flac), e a extensão padrão é o primeiro item da lista. Sem extensões pedidas, o filtro volta para todos os arquivos. O lado de abertura usa outra implementação e também lista todas as extensões pedidas em um único filtro.
+Escopo do filtro\index{filtro (filter)} no lado de salvamento (Windows): a caixa de salvamento é uma caixa comum Win32 própria; seu filtro lista todas as extensões pedidas lado a lado (por exemplo *.wav;*.flac), e a extensão padrão é o primeiro item da lista. Sem extensões pedidas, o filtro volta para todos os arquivos. O lado de abertura usa outra implementação e também lista todas as extensões pedidas em um único filtro. A sonda de monitoração do caminho em tempo real também passa pela mesma conversão sinc em fluxo da taxa do dispositivo para a do projeto antes de entrar na mixagem; a preparação de fontes OTCP reutiliza o mesmo estágio de importação offline rubato para material mono com taxa diferente e descarta a latência e o preenchimento final do resampler — não é um terceiro caminho.
 
 Valem mais duas regras de aceitação: uma camada de aspas envolventes é removida primeiro, então um caminho colado com \emph{Copiar como caminho} do Explorador funciona como está (só uma camada; aspas extras continuam valendo na validação); a letra da unidade é aceita em qualquer caixa e mantém a que você digitar (\texttt{\detokenize{c:\...}} não é reescrito para \texttt{\detokenize{C:\...}}). O caminho relativo à unidade \texttt{\detokenize{C:foo}} e a raiz sem unidade \texttt{\detokenize{\foo}} são recusados --- veja DriveRelative e RootedWithoutDrive acima.
 
@@ -647,6 +647,7 @@ Projetos recentes e recuperação & \texttt{project-recent-recovery} \\
 Salvamento automático e recuperação de rascunhos & \texttt{project-autosave-recovery} \\
 Configurações do projeto & \texttt{project-settings} \\
 Desfazer é versionar: máquina do tempo do arranjo & \texttt{project-undo-tree} \\
+Taxa de amostragem e conversão do projeto & \texttt{audio-sample-rate-conversion} \\
 \hline
 \end{tabular}
 \end{table}

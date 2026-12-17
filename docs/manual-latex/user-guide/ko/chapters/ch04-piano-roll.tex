@@ -396,3 +396,5 @@ MIDI 트랙 클립에서 롤을 열고 숫자 키 2로 1마디 C 메이저 스�
 \end{itemize}
 
 MIDI Learn\index{MIDI Learn}의 대상은 두 가지뿐입니다(선택 트랙의 볼륨과 패닝). 바인딩과 구동 규칙은 제~\ref{ch:recording-audio}~장과 제~\ref{ch:troubleshooting}~장에 있으며 여기서 반복하지 않습니다.
+
+\paragraph{OTCP} 다른 레이트 프로젝트에서 OTCP 소스를 준비할 때 모노 소재는 rubato 오프라인 가져오기 단계로 프로젝트 레이트로 변환됩니다. 리샘플러 지연과 꼬리 패딩은 버려지고 원본 미변환 바이트는 보관되지 않습니다. 가져오기 단계 재사용이며 세 번째 리샘플링 경로가 아닙니다.

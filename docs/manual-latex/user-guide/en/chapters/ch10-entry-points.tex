@@ -333,3 +333,5 @@ Settings live in one local settings file: language, window layout, the recent-pr
 \begin{itemize}
   \item \url{https://clig.dev/}—Command Line Interface Guidelines: general CLI design principles that help you read switches, exit codes and help text.
 \end{itemize}
+
+\paragraph{OTCP 源准备与重采样} When preparing an OTCP source in a project of a different rate, the mono material is converted to the project rate through the rubato offline import tier; resampler latency and tail padding are discarded, and raw unconverted bytes are not kept — this reuses the import tier, not a third resampling path.

@@ -429,3 +429,5 @@ Open the roll on a MIDI track clip, draw a one-bar C-major scale with number key
 \end{itemize}
 
 MIDI Learn\index{MIDI Learn} has exactly two targets (the selected track's volume and pan); the binding and drive rules are in Chapters 5 and 11 and are not repeated here.
+
+\paragraph{OTCP 源准备与重采样} When preparing an OTCP source in a project of a different rate, the mono material is converted to the project rate through the rubato offline import tier; resampler latency and tail padding are discarded, and raw unconverted bytes are not kept — this reuses the import tier, not a third resampling path.

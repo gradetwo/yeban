@@ -61,8 +61,7 @@ As listas suspensas de dispositivos mostram só nomes: a primeira linha é o pad
 
 «Configurações $\to$ Áudio...» tem a seleção de dispositivo de entrada e o nível de entrada
 (exibido em tempo real enquanto o painel está aberto), então é possível confirmar que um sinal
-chega antes de gravar de fato. Não há um botão de teste de entrada independente; o único botão de teste é o tom de teste de saída (1 kHz, cerca de 1 segundo, no dispositivo de saída selecionado). O caminho de gravação usa a taxa de amostragem\index{taxa de amostragem}
-do projeto (48 kHz por padrão); após trocar de dispositivo, a próxima gravação usa o novo. Os
+chega antes de gravar de fato. Não há um botão de teste de entrada independente; o único botão de teste é o tom de teste de saída (1 kHz, cerca de 1 segundo, no dispositivo de saída selecionado). O caminho de gravação visa a taxa do projeto (48 kHz por padrão), mas a negociação pode recorrer a uma taxa padrão do dispositivo; a entrada e a sonda de monitoração a reconvertem com o sinc em tempo real (32 taps, latência constante de 16 quadros) antes de gravar/mixar; após trocar de dispositivo, a próxima gravação usa o novo. Os
 milissegundos de buffer na linha de status vêm de \texttt{nominal\_latency\_ms} e são um valor
 nominal, não uma latência de ida e volta medida. O campo de latência de entrada
 (\texttt{audio-input-latency-field}) é preenchido manualmente; o valor salvo é usado para

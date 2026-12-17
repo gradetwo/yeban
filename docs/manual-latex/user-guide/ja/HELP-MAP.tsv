@@ -24,6 +24,7 @@ chapter	section	anchor
 02	自動保存とドラフト復元	project-autosave-recovery
 02	プロジェクト設定	project-settings
 02	取り消し＝バージョン管理：タイムマシン	project-undo-tree
+02	プロジェクトのサンプルレートと変換	audio-sample-rate-conversion
 03	トラック種別／トラックヘッダー	tracks-types-header
 03	トラックのグループ化と折りたたみ	tracks-folder
 03	クリップの作成	clips-create

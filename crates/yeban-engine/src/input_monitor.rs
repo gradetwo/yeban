@@ -4,6 +4,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 use crate::record::{RecordReceiver, RecordSender, push_input_block, record_channel};
+use crate::resample::{RESAMPLER_TAPS, RateConverter};
 
 /// 输入监听抽头的默认环容量（帧）。
 pub const INPUT_MONITOR_CHANNEL_CAPACITY_FRAMES: usize = 8192;
@@ -137,10 +138,18 @@ impl InputMonitorControls {
     }
 }
 
+/// 设备率 → 工程率的监听实时转换桥（T-FIX-2020141）。
+struct InputMonitorRateBridge {
+    converter: RateConverter,
+    scratch: Vec<f32>,
+    max_input_frames: usize,
+}
+
 /// 输入监听抽头的生产端（捕获回调持有）。
 pub struct InputMonitorProducer {
     sender: RecordSender,
     controls: Arc<InputMonitorControls>,
+    rate_bridge: Option<InputMonitorRateBridge>,
 }
 
 impl InputMonitorProducer {
@@ -150,7 +159,59 @@ impl InputMonitorProducer {
         if !enabled || !armed || lost {
             return 0;
         }
+        if let Some(bridge) = self.rate_bridge.as_mut() {
+            let width = usize::from(channels.max(1));
+            let max_samples = bridge.max_input_frames * width;
+            let mut pushed = 0usize;
+            for chunk in data.chunks(max_samples) {
+                let frames = chunk.len() / width;
+                if frames == 0 {
+                    continue;
+                }
+                let mut filled = 0usize;
+                bridge.converter.push_block(
+                    &chunk[..frames * width],
+                    &mut bridge.scratch,
+                    &mut filled,
+                );
+                if filled > 0 {
+                    pushed += push_input_block(
+                        &mut self.sender,
+                        &bridge.scratch[..filled * width],
+                        channels,
+                    );
+                }
+            }
+            return pushed;
+        }
         push_input_block(&mut self.sender, data, channels)
+    }
+
+    /// 配置设备率 → 工程率转换（T-FIX-2020141）：异率监听不再按原始设备帧混入。
+    /// 同率或非法参数时清掉转换桥、保持直通。
+    pub(crate) fn configure_rate(&mut self, input_rate: u32, output_rate: u32) {
+        if input_rate == output_rate {
+            self.rate_bridge = None;
+            return;
+        }
+        let channels = self.sender.channels().max(1);
+        let Some(converter) = RateConverter::new(input_rate, output_rate, channels) else {
+            eprintln!(
+                "input monitor: invalid sample rates {input_rate} -> {output_rate} Hz; monitoring passes through unconverted"
+            );
+            self.rate_bridge = None;
+            return;
+        };
+        let width = usize::from(channels);
+        let max_input_frames = (1024 / width).max(1);
+        let max_out_frames = ((max_input_frames as u128 * u128::from(output_rate))
+            .div_ceil(u128::from(input_rate)) as usize)
+            .saturating_add(RESAMPLER_TAPS * 2 + 4);
+        self.rate_bridge = Some(InputMonitorRateBridge {
+            converter,
+            scratch: vec![0.0f32; max_out_frames * width],
+            max_input_frames,
+        });
     }
 
     /// 抽头声道数（建通道时定，＝ 设备协商到的声道数）。
@@ -184,6 +245,7 @@ pub fn input_monitor_channel(
         InputMonitorProducer {
             sender,
             controls: Arc::clone(controls),
+            rate_bridge: None,
         },
         receiver,
     )
@@ -534,5 +596,29 @@ mod tests {
             "all three gates open pushes frames"
         );
         assert_eq!(producer.pushed_frames(), 2);
+    }
+
+    #[test]
+    fn probe_rate_conversion_resamples_device_rate_to_project_rate() {
+        let controls = Arc::new(InputMonitorControls::default());
+        controls.set_enabled(true);
+        controls.set_armed(true);
+        let (mut producer, _receiver) = input_monitor_channel(&controls, 8192, 2);
+        producer.configure_rate(44_100, 48_000);
+        let frames = 2048usize;
+        let input: Vec<f32> = (0..frames * 2).map(|i| (i % 17) as f32 / 17.0).collect();
+        let pushed = producer.push(&input, 2);
+        let expected_low = 2190usize;
+        let expected_high = 2225usize;
+        assert!(
+            (expected_low..=expected_high).contains(&pushed),
+            "监听 44.1k→48k 应产出约 2211 帧，实际 {pushed}"
+        );
+        assert_ne!(pushed, frames, "异率监听不得保持设备原始帧数");
+
+        let (mut same, _rx) = input_monitor_channel(&controls, 128, 2);
+        same.configure_rate(48_000, 48_000);
+        let raw = vec![0.25f32; 200];
+        assert_eq!(same.push(&raw, 2), 100, "同率监听保持逐帧直通");
     }
 }

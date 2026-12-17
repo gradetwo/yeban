@@ -24,6 +24,7 @@ chapter	section	anchor
 02	Автосохранение и восстановление черновиков	project-autosave-recovery
 02	Настройки проекта	project-settings
 02	Отмена — это версионирование: Машина времени	project-undo-tree
+02	Частота дискретизации и преобразование проекта	audio-sample-rate-conversion
 03	Типы дорожек / заголовок	tracks-types-header
 03	Группировка и сворачивание дорожек	tracks-folder
 03	Создание клипов	clips-create

@@ -378,3 +378,5 @@ Sur un clip de piste MIDI, ouvrez le rouleau, dessinez une gamme de Do majeur d'
 \end{itemize}
 
 MIDI Learn\index{MIDI Learn} n'a que deux cibles (le volume et le panoramique de la piste sélectionnée) ; les règles d'affectation et de pilotage sont aux chapitres 5 et 11 et ne sont pas répétées ici.
+
+\paragraph{OTCP} Lors de la préparation d'une source OTCP dans un projet d'une autre fréquence, le matériel mono est converti vers la fréquence du projet via le niveau d'import hors ligne rubato ; la latence et le remplissage final du resampler sont jetés et les octets bruts non convertis ne sont pas conservés — c'est le niveau d'import, pas une troisième voie.

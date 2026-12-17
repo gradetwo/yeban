@@ -430,6 +430,7 @@ pub const HELP_ANCHORS: &[HelpAnchor] = &[
     HelpAnchor::external("music-theory-triads"),
     HelpAnchor::external("music-theory-verse-chorus"),
     HelpAnchor::external("music-theory-voice-leading"),
+    HelpAnchor::external("audio-sample-rate-conversion"),
     HelpAnchor::external("audio-asset-pool"),
     HelpAnchor::external("audio-import-place"),
     HelpAnchor::external("audio-receipt-honesty"),
