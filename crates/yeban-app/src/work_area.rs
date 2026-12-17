@@ -292,11 +292,15 @@ pub fn plan_restored_placement(
             clamped: false,
         };
     };
+    // Slint 窗口尺寸以整逻辑像素落地：150% 下可用高度 1000/1.5=666.67
+    // 逻辑会被按 667 逻辑换算成 1001 物理客户区，加非客户区 86 后越工作区
+    // 1px（T-FIX-2020118）。可用逻辑宽高先向下取整到整逻辑像素，夹取出的
+    // 尺寸在物理侧不会因取整冒头。
     let logical = Area {
         x: f64::from(area.x) / current,
         y: f64::from(area.y) / current,
-        width: f64::from(area.width) / current,
-        height: f64::from(area.height) / current,
+        width: (f64::from(area.width) / current).floor(),
+        height: (f64::from(area.height) / current).floor(),
     };
     let before = (size, pos);
     // 恢复尺寸下限：min(MIN, 工作区逻辑尺寸)——小尺寸抬到 MIN，工作区
@@ -1985,6 +1989,88 @@ mod tests {
         assert_eq!((w, h), (1500, 875));
         assert!(i64::from(x) + i64::from(w) + i64::from(frame.0) <= i64::from(work.width));
         assert!(i64::from(y) + i64::from(h) + i64::from(frame.1) <= i64::from(work.height));
+    }
+
+    /// T-FIX-2020118：150% 保存布局（scale_milli=null 旧设置）恢复路径，工作区
+    /// 2266×1086、实测非客户区 22×86 时，原逻辑可用高度 1000/1.5=666.67；Slint
+    /// 按整逻辑像素取整（实测客户区 1800×1001）+86=1087 越 1px。判据同时按
+    /// Slint 整逻辑像素取整模型断言外框底边/右边不越工作区（旧口径红对照）。
+    #[test]
+    fn restored_150_percent_saved_layout_outer_rect_fits_work_area() {
+        let work = PhysicalArea {
+            x: 0,
+            y: 0,
+            width: 2266,
+            height: 1086,
+        };
+        let predicted = (22, 56);
+        let measured = Some((22, 86));
+        let frame = effective_frame_physical(predicted, measured);
+        assert_eq!(frame, (22, 86));
+        let placement = plan_restored_placement_for_work_area(
+            (1200, 700),
+            (100, 80),
+            None,
+            1.5,
+            Some(work),
+            predicted,
+            measured,
+        );
+        assert!(placement.clamped);
+        let ((w, h), (x, y)) = physical_rect_from_logical(placement.size, placement.pos, 1.5);
+        assert_eq!((x, y), (100, 0));
+        assert!(!outer_rect_exceeds_work_area(
+            (x, y),
+            (w + frame.0, h + frame.1),
+            work
+        ));
+        // 红对照：旧口径逻辑高度 666.6667 被 Slint 以整逻辑像素 667×1.5=1001
+        // 落地（实机 client 1800×1001），+86=1087 > 1086。修复后逻辑高度取整为
+        // 666（客户区 999），+86=1085 ≤ 1086。
+        let rendered_w = ((placement.size.0 as f32).ceil() * 1.5_f32).round() as u32;
+        let rendered_h = ((placement.size.1 as f32).ceil() * 1.5_f32).round() as u32;
+        assert!(
+            i64::from(x) + i64::from(rendered_w) + i64::from(frame.0) <= i64::from(work.width),
+            "150% saved layout outer right {} exceeds work width {} (logical={}x{})",
+            i64::from(x) + i64::from(rendered_w) + i64::from(frame.0),
+            work.width,
+            placement.size.0,
+            placement.size.1
+        );
+        assert!(
+            i64::from(y) + i64::from(rendered_h) + i64::from(frame.1) <= i64::from(work.height),
+            "150% saved layout outer bottom {} exceeds work height {} (logical={}x{})",
+            i64::from(y) + i64::from(rendered_h) + i64::from(frame.1),
+            work.height,
+            placement.size.0,
+            placement.size.1
+        );
+
+        // 离屏同尺寸收口到 (0,0)，外框底边同样不得越 1px。
+        let offscreen = plan_restored_placement_for_work_area(
+            (1200, 700),
+            (-5000, -5000),
+            None,
+            1.5,
+            Some(work),
+            predicted,
+            measured,
+        );
+        let ((ow, oh), (ox, oy)) = physical_rect_from_logical(offscreen.size, offscreen.pos, 1.5);
+        assert_eq!((ox, oy), (0, 0));
+        assert!(!outer_rect_exceeds_work_area(
+            (ox, oy),
+            (ow + frame.0, oh + frame.1),
+            work
+        ));
+        let off_rendered_h = ((offscreen.size.1 as f32).ceil() * 1.5_f32).round() as u32;
+        assert!(
+            i64::from(oy) + i64::from(off_rendered_h) + i64::from(frame.1)
+                <= i64::from(work.height),
+            "150% offscreen restored outer bottom {} exceeds work height {}",
+            i64::from(oy) + i64::from(off_rendered_h) + i64::from(frame.1),
+            work.height
+        );
     }
 
     /// T-FIX-2019966：完全离屏矩形位置夹到 (0,0) 后，按实测非客户区
