@@ -993,7 +993,7 @@ export component ExportWavDialog inherits Rectangle {
                 y: 316px + root.below-row-shift;
                 width: 200px;
                 height: 36px;
-                text: @tr("时长 秒（全曲末端；空工程 8 秒）");
+                text: @tr("导出时长（秒，留空按所选范围自动计算）");
                 color: Tokens.ink-2;
                 font-size: Tokens.font-size-xs;
                 wrap: word-wrap;
@@ -1153,7 +1153,7 @@ export component ExportWavDialog inherits Rectangle {
                 x: Tokens.space-6;
                 y: 438px + root.measurement-row-shift;
                 width: parent.width - 48px;
-                height: 48px;
+                height: 64px;
                 clip: true;
                 accessible-role: text;
                 accessible-id: "export-wav-result";
@@ -1187,7 +1187,7 @@ export component ExportWavDialog inherits Rectangle {
                     y: 0;
                     width: parent.width;
                     height: parent.height;
-                    text: @tr("无效的采样率 / 位深 / 时长会让导出如实失败，不写半成品文件。");
+                    text: @tr("24/32f 输出标准可扩展 WAV（旧工具如 Python wave 请选 16-bit）；无效参数会如实失败，不写半成品。");
                     color: Tokens.ink-2;
                     font-size: Tokens.font-size-xs;
                     overflow: elide;

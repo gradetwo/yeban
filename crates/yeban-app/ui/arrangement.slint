@@ -498,6 +498,7 @@ export component ArrangementViewport inherits Rectangle {
     callback mixer-pan-reset(int);
     callback execute-action(string);
     callback clip-select(string);
+    callback clip-select-toggle(string);
     callback clip-rename(string, string);
     callback clip-gain-apply(string, string);
     callback clip-fade-step(string, string);
@@ -1020,11 +1021,10 @@ export component ArrangementViewport inherits Rectangle {
                             }
 
                             Rectangle {
-                                x: parent.width - 256px;
+                                x: parent.width - 296px;
                                 y: 0px;
-                                width: 250px;
+                                width: 290px;
                                 height: 22px;
-                                clip: true;
                                 background: Tokens.bg-void;
                                 border-radius: 4px;
                                 border-width: 2px;
@@ -1034,8 +1034,8 @@ export component ArrangementViewport inherits Rectangle {
                                 drop-shadow-color: Tokens.skin-scrim;
 
                                 HorizontalLayout {
-                                    padding-left: 3px;
-                                    padding-right: 3px;
+                                    padding-left: 4px;
+                                    padding-right: 4px;
                                     spacing: 2px;
                                     alignment: space-between;
 
@@ -1060,6 +1060,17 @@ export component ArrangementViewport inherits Rectangle {
                                         width: 1px;
                                         height: 16px;
                                         background: Tokens.line;
+                                    }
+
+                                    Text {
+                                        width: 14px;
+                                        text: @tr("横");
+                                        font-family: Tokens.font-ui;
+                                        font-size: 10px;
+                                        font-weight: 600;
+                                        color: Tokens.ink-2;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
                                     }
 
                                     Rectangle {
@@ -1143,6 +1154,7 @@ export component ArrangementViewport inherits Rectangle {
                                         hz-slider-touch := TouchArea {
                                             width: parent.width;
                                             height: parent.height;
+                                            mouse-cursor: MouseCursor.pointer;
                                             accessible-role: slider;
                                             accessible-id: "arrangement-zoom-h-slider";
                                             accessible-label: @tr("横向缩放");
@@ -1168,11 +1180,26 @@ export component ArrangementViewport inherits Rectangle {
                                                 }
                                             }
                                         }
+                                        TooltipBubble {
+                                            text: @tr("横向缩放：{0}%（拖动或方向键调整时间轴宽度）", Math.round(root.zoom-h-fraction * 100));
+                                            is-visible: hz-slider-touch.has-hover;
+                                            tip-offset-y: 22px;
+                                        }
                                     }
                                     Rectangle {
                                         width: 1px;
                                         height: 16px;
                                         background: Tokens.line;
+                                    }
+                                    Text {
+                                        width: 14px;
+                                        text: @tr("纵");
+                                        font-family: Tokens.font-ui;
+                                        font-size: 10px;
+                                        font-weight: 600;
+                                        color: Tokens.ink-2;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
                                     }
                                     Rectangle {
                                         width: 26px;
@@ -1232,6 +1259,7 @@ export component ArrangementViewport inherits Rectangle {
                                         vt-slider-touch := TouchArea {
                                             width: parent.width;
                                             height: parent.height;
+                                            mouse-cursor: MouseCursor.pointer;
                                             accessible-role: slider;
                                             accessible-id: "arrangement-zoom-v-slider";
                                             accessible-label: @tr("纵向缩放");
@@ -1247,6 +1275,11 @@ export component ArrangementViewport inherits Rectangle {
                                                     root.zoom-v-slider(max(0.0, min(1.0, (self.mouse-x - 4px) / 36px)));
                                                 }
                                             }
+                                        }
+                                        TooltipBubble {
+                                            text: @tr("纵向缩放：{0}%（拖动调整轨道高度）", Math.round(root.zoom-v-fraction * 100));
+                                            is-visible: vt-slider-touch.has-hover;
+                                            tip-offset-y: 22px;
                                         }
                                     }
                                 }
@@ -2837,7 +2870,11 @@ export component ArrangementViewport inherits Rectangle {
                                                                     root.automation-lane-click(covered_x, covered_y);
                                                                 }
                                                             } else {
-                                                                root.clip-select(blk.clip_ulid);
+                                                                if event.modifiers.shift || event.modifiers.control || event.modifiers.meta {
+                                                                    root.clip-select-toggle(blk.clip_ulid);
+                                                                } else {
+                                                                    root.clip-select(blk.clip_ulid);
+                                                                }
                                                                 root.ruler-seek(blk-vis-x + self.mouse-x);
                                                             }
                                                         }

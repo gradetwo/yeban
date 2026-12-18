@@ -1334,6 +1334,7 @@ export component MainWindow inherits Window {
     callback clip-trim-cancel();
     callback clip-ulid-at(length, length) -> string;
     callback clip-select(string);
+    callback clip-select-toggle(string);
     callback clip-rename(string, string);
     callback clip-gain-apply(string, string);
     callback clip-fade-handle-step(string, string);
@@ -2691,6 +2692,7 @@ export component MainWindow inherits Window {
                     arrangement-scroll-to(target) => { root.arrangement-scroll-to(target); }
                     scroll-y-changed(y) => { root.arrangement-scroll-y-changed(y); }
                     clip-select(clip-ulid) => { root.clip-select(clip-ulid); }
+                    clip-select-toggle(clip-ulid) => { root.clip-select-toggle(clip-ulid); }
                     clip-fade-step(ulid, side) => { root.clip-fade-handle-step(ulid, side); }
                     clip-fade-drag-grab(ulid, edge, x) => { return root.clip-fade-drag-grab(ulid, edge, x); }
                     clip-fade-drag-move(ulid, x) => { root.clip-fade-drag-move(ulid, x); }
@@ -3056,6 +3058,7 @@ export component MainWindow inherits Window {
                 track-instrument-change(t-id, inst) => { root.track-instrument-change(t-id, inst); }
                 mixer-fader-grab(idx, y) => { root.mixer-fader-grab(idx, y); }
                 mixer-fader-drag(idx, y) => { root.mixer-fader-drag(idx, y); }
+                mixer-fader-drag-shift(idx, y, fine) => { root.mixer-fader-drag-shift(idx, y, fine); }
                 mixer-fader-release(idx) => { root.mixer-fader-release(idx); }
                 mixer-fader-reset(idx) => { root.mixer-fader-reset(idx); }
                 mixer-trim-set(idx, text) => { root.mixer-trim-set(idx, text); }

@@ -3733,8 +3733,48 @@ pub fn wire_drum_gen_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
         }
     }
 
-    fn drum_gen_target_label(preset: &yeban_theory::DrumStylePreset) -> String {
-        drum_gen_target_text(preset.name.as_str(), DRUM_GEN_START_BAR)
+    fn resolve_drum_gen_target(
+        project: &yeban_model::YebanProjectV1,
+        selected: Option<yeban_model::EntityId>,
+        old_draft: Option<&crate::bridge::DrumPreviewDraft>,
+    ) -> Option<yeban_model::TrackV3> {
+        let valid_midi = |tid: yeban_model::EntityId| {
+            project
+                .tracks
+                .get(&tid)
+                .filter(|t| {
+                    t.id != project.master_bus_track_id && t.kind == yeban_model::TrackKind::Midi
+                })
+                .cloned()
+        };
+        if let Some(draft) = old_draft {
+            if let Some(tid) = draft.target_track_id {
+                return valid_midi(tid);
+            }
+            if selected.is_some_and(|tid| draft.track_ids.contains(&tid)) {
+                return None;
+            }
+        }
+        selected.and_then(valid_midi)
+    }
+
+    fn drum_gen_target_label(
+        ui: &MainWindow,
+        port: Option<&Rc<UndoPort>>,
+        preset: &yeban_theory::DrumStylePreset,
+    ) -> String {
+        let selected = selected_track_entity(ui);
+        let existing_name = port.and_then(|p| {
+            p.with_project(|project| {
+                resolve_drum_gen_target(project, selected, None).map(|track| track.name)
+            })
+            .flatten()
+        });
+        if let Some(name) = existing_name {
+            format!("将写入当前选中 MIDI 轨「{name}」· 第 {DRUM_GEN_START_BAR} 小节起")
+        } else {
+            drum_gen_target_text(preset.name.as_str(), DRUM_GEN_START_BAR)
+        }
     }
 
     /// 原声鼓组的**可选采样库**提示：缺多少条、下一步装哪件。
@@ -3912,7 +3952,7 @@ pub fn wire_drum_gen_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
         seed_loop_rows(ui, &styles[style_index]);
         sync_drum_gen_knobs_from_text(ui);
         ui.set_drum_gen_kit_note(drum_gen_kit_note_for(&styles[style_index]).into());
-        ui.set_drum_gen_target_label(drum_gen_target_label(&styles[style_index]).into());
+        ui.set_drum_gen_target_label(drum_gen_target_label(ui, port, &styles[style_index]).into());
     }
 
     {
@@ -3929,26 +3969,32 @@ pub fn wire_drum_gen_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
             ui.invoke_focus_drum_gen_dialog();
         });
     }
-    on_ui!(ui, on_drum_gen_style_picked, as_weak weak, move |index| {
-        let ui = upgrade_ui!(weak);
-        let Ok(styles) = yeban_theory::factory_drum_styles_cached() else {
-            ui.set_drum_gen_error("出厂风格预置读取失败".into());
-            return;
-        };
-        let Some(preset) = usize::try_from(index).ok().and_then(|i| styles.get(i)) else {
-            ui.set_drum_gen_error(format!("风格下标 {index} 越界，未生成").into());
-            return;
-        };
-        ui.set_drum_gen_style_index(index);
-        // 换风格只选中，不立即生成（生成由「生成」按钮显式触发）；
-        // 且不重置角色：保留当前角色序号（各风格均为 8 个乐句，序号通用）。
-        let loop_index = ui.get_drum_gen_loop_index();
-        seed_loop_rows(&ui, preset);
-        ui.set_drum_gen_loop_index(crate::bridge::drum_gen_preserved_loop_index(loop_index));
-        ui.set_drum_gen_swing(preset.swing_permille.to_string().into());
-        ui.set_drum_gen_kit_note(drum_gen_kit_note_for(preset).into());
-        ui.set_drum_gen_target_label(drum_gen_target_label(preset).into());
-    });
+    {
+        let weak = ui.as_weak();
+        let port_for_style = port.clone();
+        ui.on_drum_gen_style_picked(move |index| {
+            let ui = upgrade_ui!(weak);
+            let Ok(styles) = yeban_theory::factory_drum_styles_cached() else {
+                ui.set_drum_gen_error("出厂风格预置读取失败".into());
+                return;
+            };
+            let Some(preset) = usize::try_from(index).ok().and_then(|i| styles.get(i)) else {
+                ui.set_drum_gen_error(format!("风格下标 {index} 越界，未生成").into());
+                return;
+            };
+            ui.set_drum_gen_style_index(index);
+            // 换风格只选中，不立即生成（生成由「生成」按钮显式触发）；
+            // 且不重置角色：保留当前角色序号（各风格均为 8 个乐句，序号通用）。
+            let loop_index = ui.get_drum_gen_loop_index();
+            seed_loop_rows(&ui, preset);
+            ui.set_drum_gen_loop_index(crate::bridge::drum_gen_preserved_loop_index(loop_index));
+            ui.set_drum_gen_swing(preset.swing_permille.to_string().into());
+            ui.set_drum_gen_kit_note(drum_gen_kit_note_for(preset).into());
+            ui.set_drum_gen_target_label(
+                drum_gen_target_label(&ui, port_for_style.as_ref(), preset).into(),
+            );
+        });
+    }
     on_ui!(ui, on_drum_gen_loop_picked, as_weak weak, move |index| {
         let ui = upgrade_ui!(weak);
         if !usize::try_from(index)
@@ -4244,10 +4290,19 @@ pub fn wire_drum_gen_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                 ui.set_drum_gen_error(format!("乐句下标 {loop_index} 越界，未生成").into());
                 return;
             };
-            let target: Option<yeban_model::TrackV3> = None;
-            let target_name = crate::bridge::drum_gen_track_name(preset, role);
+            let selected_tid = selected_track_entity(&ui);
+            let default_target_name = crate::bridge::drum_gen_track_name(preset, role);
             let fill = ui.get_drum_gen_fill();
             let Some(planned) = port.with_project(|project| {
+                let target = resolve_drum_gen_target(
+                    project,
+                    selected_tid,
+                    draft_for_apply.borrow().as_ref(),
+                );
+                let target_name = target
+                    .as_ref()
+                    .map(|t| t.name.clone())
+                    .unwrap_or_else(|| default_target_name.clone());
                 let ops = crate::bridge::drum_gen_ops_for_role(
                     project,
                     preset,
@@ -4269,12 +4324,12 @@ pub fn wire_drum_gen_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                     )
                     .map_err(|reason| format!("预听草稿状态已变，未生成新 loop：{reason}"))?,
                 };
-                Ok::<_, String>((ops, cleanup, project.bpm))
+                Ok::<_, String>((ops, cleanup, project.bpm, target_name))
             }) else {
                 ui.set_drum_gen_error("没有活跃工程".into());
                 return;
             };
-            let (ops, cleanup, project_bpm) = match planned {
+            let (ops, cleanup, project_bpm, target_name) = match planned {
                 Ok(v) => v,
                 Err(msg) => {
                     ui.set_drum_gen_error(msg.into());

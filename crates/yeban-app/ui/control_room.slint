@@ -367,7 +367,7 @@ export component ControlRoomMeters inherits Rectangle {
                     background: Tokens.texture-physical ? Tokens.void-brush : Tokens.bg-lane2;
                     border-radius: 2px;
                     border-width: 1px;
-                    border-color: Tokens.skin-hover;
+                    border-color: root.master-meter-over ? Theme.status-alert : Tokens.skin-hover;
                     clip: true;
 
                     Rectangle {
@@ -378,6 +378,13 @@ export component ControlRoomMeters inherits Rectangle {
                         background: root.master-meter-over ? Theme.status-alert : (root.master-meter-l > 0.85 ? Theme.status-alert : (root.master-meter-l > 0.70 ? Theme.status-warn : Theme.status-ok));
                         border-radius: 2px;
                     }
+                    if root.master-meter-over : Rectangle {
+                        x: 0;
+                        y: 0;
+                        width: parent.width;
+                        height: 6px;
+                        background: Theme.status-alert;
+                    }
                 }
 
                 Rectangle {
@@ -385,7 +392,7 @@ export component ControlRoomMeters inherits Rectangle {
                     background: Tokens.texture-physical ? Tokens.void-brush : Tokens.bg-lane2;
                     border-radius: 2px;
                     border-width: 1px;
-                    border-color: Tokens.skin-hover;
+                    border-color: root.master-meter-over ? Theme.status-alert : Tokens.skin-hover;
                     clip: true;
 
                     Rectangle {
@@ -396,7 +403,29 @@ export component ControlRoomMeters inherits Rectangle {
                         background: root.master-meter-over ? Theme.status-alert : (root.master-meter-r > 0.85 ? Theme.status-alert : (root.master-meter-r > 0.70 ? Theme.status-warn : Theme.status-ok));
                         border-radius: 2px;
                     }
+                    if root.master-meter-over : Rectangle {
+                        x: 0;
+                        y: 0;
+                        width: parent.width;
+                        height: 6px;
+                        background: Theme.status-alert;
+                    }
                 }
+            }
+        }
+
+        if root.master-meter-over : Rectangle {
+            height: 18px;
+            background: Theme.status-alert;
+            border-radius: 3px;
+            Text {
+                text: @tr("CLIP 削波");
+                font-family: Tokens.font-mono;
+                font-size: 10px;
+                font-weight: 700;
+                color: #ffffff;
+                horizontal-alignment: center;
+                vertical-alignment: center;
             }
         }
 

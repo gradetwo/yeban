@@ -3279,11 +3279,11 @@ pub fn wire_autosave_and_recovery(
     AUTOSAVE_EVENTS_TIMER.with(|slot| *slot.borrow_mut() = Some(events_timer));
 }
 
-/// 推子面的**像素行程**（逻辑像素）。
-pub const MIXER_FADER_TRAVEL_PX: f32 = 88.0;
+/// 推子面的**像素行程**（逻辑像素，Batch 15 #23：由 88px 增至 150px 降低拖动过灵敏）。
+pub const MIXER_FADER_TRAVEL_PX: f32 = 150.0;
 
-/// 声相面的**像素行程**（逻辑像素）＝ `mixer_console.slint` 里声相 `TouchArea` 的宽度。
-pub const MIXER_PAN_TRAVEL_PX: f32 = 36.0;
+/// 声相面的**像素行程**（逻辑像素，Batch 15 #23：由 36px 增至 120px 提升左右精调手感）。
+pub const MIXER_PAN_TRAVEL_PX: f32 = 120.0;
 
 /// 一次混音手势**寻址的目标** —— 通道条（下标 ＋ 身份）或主控通道条（只有身份）。
 #[derive(Clone, Debug, PartialEq)]

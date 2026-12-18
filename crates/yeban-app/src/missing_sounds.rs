@@ -364,6 +364,7 @@ fn suggest_with_index(
 }
 
 /// SFZ 解得开**还不够**：里面 `sample=` 引用的字节也得在盘上。
+/// #26：进程级去重并限流日志输出（最多打印前 5 条明细 + 1 条汇总），避免 2s 周期扫描刷爆 stderr。
 fn sfz_bytes_complete(path: &Path) -> bool {
     if !path.is_file() {
         return false;
@@ -371,12 +372,29 @@ fn sfz_bytes_complete(path: &Path) -> bool {
     match missing_samples_in(path).as_slice() {
         [] => true,
         [first, ..] => {
-            eprintln!(
-                "[yeban-app] 音源候选装得不完整：`{}` 缺 `{}`（{}；首个原因）",
-                path.display(),
-                first.sample,
-                first.detail
-            );
+            static REPORTED: std::sync::OnceLock<
+                std::sync::Mutex<std::collections::BTreeSet<std::path::PathBuf>>,
+            > = std::sync::OnceLock::new();
+            const MAX_DETAILED: usize = 5;
+            if let Ok(mut seen) = REPORTED
+                .get_or_init(|| std::sync::Mutex::new(std::collections::BTreeSet::new()))
+                .lock()
+                && seen.insert(path.to_path_buf())
+            {
+                let count = seen.len();
+                if count <= MAX_DETAILED {
+                    eprintln!(
+                        "[yeban-app] 音源候选装得不完整：`{}` 缺 `{}`（{}；首个原因）",
+                        path.display(),
+                        first.sample,
+                        first.detail
+                    );
+                } else if count == MAX_DETAILED + 1 {
+                    eprintln!(
+                        "[yeban-app] 音源候选缺样本告警已超 {MAX_DETAILED} 条，其余同类候选将静默去重不再刷屏"
+                    );
+                }
+            }
             false
         }
     }

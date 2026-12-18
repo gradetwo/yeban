@@ -738,7 +738,7 @@ fn render_project_f32_with_plans_under_impl<B: AsRef<[u8]>>(
             .map_err(|error| WavExportError::Sfz(error.to_string()))?;
         if let Some(table) = shared_samples.as_ref() {
             if !table.missing.is_empty() {
-                const SHOWN: usize = 10;
+                const SHOWN: usize = 3;
                 crate::etr!(
                     "sample-missing: {} 个区域的采样读不到，已**回退为 440 Hz 正弦**（音色会完全不对）：",
                     table.missing.len()

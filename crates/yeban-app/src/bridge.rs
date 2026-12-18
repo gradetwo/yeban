@@ -5187,11 +5187,13 @@ pub fn drum_gen_ops_for_role(
     Ok(ops)
 }
 
-/// 鼓机预听草稿的身份（`T-FIX-1434` 返工版）。
+/// 鼓机预听草稿的身份（`T-FIX-1434` 返工版 + Batch 15 #27 支持复用选中 MIDI 轨）。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DrumPreviewDraft {
-    /// 本对话框这一轮新建的轨（鼓轨在前，可选的鼓总线轨在后）。
+    /// 本对话框这一轮新建的轨（鼓轨在前，可选的鼓总线轨在后）；复用既有轨时为空。
     pub track_ids: Vec<EntityId>,
+    /// 本对话框这一轮复用的既有 MIDI 轨（未新建轨时为 `Some`，清理时只移草稿片段不删轨）。
+    pub target_track_id: Option<EntityId>,
     /// 本对话框这一轮放进片段池的片段。
     pub clip_id: EntityId,
 }
@@ -5201,7 +5203,7 @@ pub struct DrumPreviewDraft {
 pub fn drum_gen_draft_from_ops(ops: &[Op]) -> Option<DrumPreviewDraft> {
     let mut track_ids: Vec<EntityId> = Vec::new();
     let mut clip_id: Option<EntityId> = None;
-    let mut placed_on_own_track = false;
+    let mut placed_track_id: Option<EntityId> = None;
     for op in ops {
         match op {
             Op::AddTrack { track, .. } => track_ids.push(track.id),
@@ -5210,21 +5212,32 @@ pub fn drum_gen_draft_from_ops(ops: &[Op]) -> Option<DrumPreviewDraft> {
                 track_id,
                 placement,
             } if Some(placement.clip_id) == clip_id => {
-                placed_on_own_track = track_ids.contains(track_id);
+                placed_track_id = Some(*track_id);
             }
             _ => {}
         }
     }
-    let (Some(clip_id), true) = (clip_id, placed_on_own_track) else {
+    let (Some(clip_id), Some(placed_track_id)) = (clip_id, placed_track_id) else {
         return None;
     };
     if track_ids.is_empty() {
+        return Some(DrumPreviewDraft {
+            track_ids,
+            target_track_id: Some(placed_track_id),
+            clip_id,
+        });
+    }
+    if !track_ids.contains(&placed_track_id) {
         return None;
     }
-    Some(DrumPreviewDraft { track_ids, clip_id })
+    Some(DrumPreviewDraft {
+        track_ids,
+        target_track_id: None,
+        clip_id,
+    })
 }
 
-/// 构造"移除上一条预听草稿"的可逆 `Op` 批次（`T-FIX-1434` 返工版）。
+/// 构造"移除上一条预听草稿"的可逆 `Op` 批次（`T-FIX-1434` 返工版 + Batch 15 #27）。
 pub fn drum_gen_draft_cleanup_ops(
     project: &YebanProjectV1,
     draft: &DrumPreviewDraft,
@@ -5238,14 +5251,25 @@ pub fn drum_gen_draft_cleanup_ops(
     );
     let mut ops = Vec::new();
     let mut draft_tracks: Vec<TrackV3> = Vec::new();
+    let missing_track_err = || {
+        "预听草稿的轨已不在工程里（可能被撤销或删除）；请关闭并重新打开鼓机对话框再试".to_owned()
+    };
+    if draft.track_ids.is_empty()
+        && let Some(target_tid) = draft.target_track_id
+    {
+        let track = some_or_return!(project.tracks.get(&target_tid), Err(missing_track_err()));
+        for (placement_id, placement) in &track.clips {
+            if placement.clip_id == draft.clip_id {
+                ops.push(Op::RemoveClipPlacement {
+                    track_id: target_tid,
+                    placement_id: *placement_id,
+                    previous_placement: *placement,
+                });
+            }
+        }
+    }
     for track_id in &draft.track_ids {
-        let track = some_or_return!(
-            project.tracks.get(track_id),
-            Err(
-                "预听草稿的轨已不在工程里（可能被撤销或删除）；请关闭并重新打开鼓机对话框再试"
-                    .to_owned(),
-            )
-        );
+        let track = some_or_return!(project.tracks.get(track_id), Err(missing_track_err()));
         for (placement_id, placement) in &track.clips {
             if placement.clip_id != draft.clip_id {
                 return Err(format!(
@@ -5263,7 +5287,10 @@ pub fn drum_gen_draft_cleanup_ops(
         previous_track.clips.clear();
         draft_tracks.push(previous_track);
     }
-    let draft_id_set: BTreeSet<EntityId> = draft.track_ids.iter().copied().collect();
+    let mut draft_id_set: BTreeSet<EntityId> = draft.track_ids.iter().copied().collect();
+    if let Some(target_tid) = draft.target_track_id {
+        draft_id_set.insert(target_tid);
+    }
     for track in project.tracks.values() {
         if draft_id_set.contains(&track.id) {
             continue;
@@ -5283,8 +5310,13 @@ pub fn drum_gen_draft_cleanup_ops(
         clip_id: draft.clip_id,
         previous_clip,
     });
+    if draft_tracks.is_empty() {
+        return Ok(ops);
+    }
+    let own_track_id_set: BTreeSet<EntityId> = draft.track_ids.iter().copied().collect();
     for edge in project.routing_graph.edges.values() {
-        if draft_id_set.contains(&edge.source_node) || draft_id_set.contains(&edge.destination_node)
+        if own_track_id_set.contains(&edge.source_node)
+            || own_track_id_set.contains(&edge.destination_node)
         {
             ops.push(Op::DisconnectRouting {
                 edge_id: edge.id,
@@ -12567,6 +12599,65 @@ mod tests {
                 Op::RemoveClip { clip_id, .. } if *clip_id == draft.clip_id
             )),
             "清理批次必须移除上一条草稿的片段"
+        );
+    }
+
+    /// Batch 15 #27：选中既有 MIDI 轨生成鼓机片段时复用该轨，重复生成清理只删草稿片段不删轨。
+    #[test]
+    fn drum_gen_draft_cleanup_reuses_selected_midi_track_without_deleting_it() {
+        let styles = yeban_theory::factory_drum_styles().expect("出厂风格预置必须可读");
+        let preset = &styles[0];
+        let params = yeban_theory::DrumGenParams::default();
+        let project = demo_project();
+        let midi_track = project
+            .tracks
+            .values()
+            .find(|t| t.kind == TrackKind::Midi && t.id != project.master_bus_track_id)
+            .cloned()
+            .expect("demo 工程必须有非主总线 MIDI 轨");
+        let ops = drum_gen_ops_for_role(
+            &project,
+            preset,
+            &params,
+            Some(&midi_track),
+            yeban_theory::DrumLoopRole::MainA,
+        )
+        .expect("复用既有 MIDI 轨生成必须成功");
+        let draft = drum_gen_draft_from_ops(&ops).expect("复用轨生成批次必须能提取草稿");
+        assert!(draft.track_ids.is_empty(), "复用既有轨不应记录新建轨");
+        assert_eq!(draft.target_track_id, Some(midi_track.id));
+        let mut after = project.clone();
+        for op in &ops {
+            op.apply(&mut after).expect("复用轨生成批次必须能落到工程");
+        }
+        let cleanup = drum_gen_draft_cleanup_ops(&after, &draft)
+            .expect("复用轨草稿清理必须成功（即使轨上有用户其他片段）");
+        assert!(
+            !cleanup
+                .iter()
+                .any(|op| matches!(op, Op::RemoveTrack { .. })),
+            "复用既有轨清理绝不能删除用户轨道"
+        );
+        assert!(
+            cleanup.iter().any(|op| matches!(
+                op,
+                Op::RemoveClipPlacement { track_id, .. } if *track_id == midi_track.id
+            )),
+            "清理必须移除草稿摆放"
+        );
+        assert!(
+            cleanup.iter().any(|op| matches!(
+                op,
+                Op::RemoveClip { clip_id, .. } if *clip_id == draft.clip_id
+            )),
+            "清理必须移除草稿片段"
+        );
+        for op in &cleanup {
+            op.apply(&mut after).expect("清理批次必须能安全应用");
+        }
+        assert!(
+            after.tracks.contains_key(&midi_track.id),
+            "清理后既有 MIDI 轨必须完好保留"
         );
     }
 

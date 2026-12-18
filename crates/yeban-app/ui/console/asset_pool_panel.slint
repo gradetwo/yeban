@@ -56,14 +56,15 @@ export component AssetPoolPanel inherits Rectangle {
         accessible-action-default => { root.import-audio(); }
 
         UiText {
-            x: 4px;
+            x: 2px;
             y: 0;
-            width: parent.width - 8px;
+            width: parent.width - 4px;
             height: parent.height;
             text: @tr("导入音频");
             color: Tokens.ink-1;
             font-size: Tokens.font-size-xs;
-            wrap: word-wrap;
+            horizontal-alignment: center;
+            overflow: elide;
         }
 
         TouchArea {
@@ -77,7 +78,7 @@ export component AssetPoolPanel inherits Rectangle {
     Rectangle {
         x: Tokens.space-3;
         y: 42px;
-        width: parent.width - 12px - 64px;
+        width: Math.max(0px, parent.width - 12px - 74px);
         height: 16px;
         accessible-role: text;
         accessible-id: "asset-pool-unreferenced";
@@ -96,9 +97,9 @@ export component AssetPoolPanel inherits Rectangle {
     }
 
     Rectangle {
-        x: parent.width - 12px - 56px;
+        x: parent.width - 12px - 66px;
         y: 40px;
-        width: 56px;
+        width: 66px;
         height: 20px;
         background: Tokens.texture-physical ? Tokens.panel-alt-brush : Tokens.bg-panel-alt;
         border-radius: Tokens.radius-sm;
@@ -108,14 +109,15 @@ export component AssetPoolPanel inherits Rectangle {
         accessible-action-default => { root.cleanup-unused-assets(); }
 
         UiText {
-            x: 4px;
+            x: 2px;
             y: 0;
-            width: parent.width - 8px;
+            width: parent.width - 4px;
             height: parent.height;
             text: root.cleanup-confirm-pending ? @tr("确认清理") : @tr("清理未用");
             color: Tokens.ink-1;
             font-size: Tokens.font-size-xs;
-            wrap: word-wrap;
+            horizontal-alignment: center;
+            overflow: elide;
         }
 
         TouchArea {
@@ -128,7 +130,7 @@ export component AssetPoolPanel inherits Rectangle {
 
     Rectangle {
         x: Tokens.space-3;
-        y: 64px;
+        y: 66px;
         width: parent.width - 12px;
         height: 18px;
         visible: root.asset-pool-names.length == 0;
@@ -147,43 +149,55 @@ export component AssetPoolPanel inherits Rectangle {
         }
     }
 
-    for asset_name[row_index] in root.asset-pool-names : Rectangle {
+    // #24：用 Flickable 承载素材行并把每行增高至 36px（双行 y=2px/19px 彻底无重叠）
+    Flickable {
         x: Tokens.space-3;
-        y: 64px + 32px * row_index;
+        y: 66px;
         width: parent.width - 12px;
-        height: 30px;
-        accessible-role: list-item;
-        accessible-id: "asset-pool-row-" + row_index + "-row";
-        accessible-label: asset_name + " · " + root.asset-pool-kinds[row_index] + " · " + root.asset-pool-details[row_index];
-        accessible-action-default => { root.asset-pool-place(row_index); }
+        height: Math.max(40px, parent.height - 70px);
+        content-width: parent.width - 12px;
+        content-height: root.asset-pool-names.length * 38px;
+        visible: root.asset-pool-names.length > 0;
 
-        TouchArea {
-            mouse-cursor: MouseCursor.pointer;
-            width: parent.width;
-            height: parent.height;
-            double-clicked => { root.asset-pool-place(row_index); }
-        }
-
-        UiText {
+        for asset_name[row_index] in root.asset-pool-names : Rectangle {
             x: 0;
-            y: 0;
+            y: 38px * row_index;
             width: parent.width;
-            height: 16px;
-            text: asset_name;
-            color: Tokens.ink-0;
-            font-size: Tokens.font-size-xs;
-            overflow: elide;
-        }
+            height: 36px;
+            clip: true;
+            accessible-role: list-item;
+            accessible-id: "asset-pool-row-" + row_index + "-row";
+            accessible-label: asset_name + " · " + root.asset-pool-kinds[row_index] + " · " + root.asset-pool-details[row_index];
+            accessible-action-default => { root.asset-pool-place(row_index); }
 
-        UiText {
-            x: 0;
-            y: 15px;
-            width: parent.width;
-            height: 15px;
-            text: root.asset-pool-kinds[row_index] + " · " + root.asset-pool-details[row_index];
-            color: Tokens.ink-2;
-            font-size: Tokens.font-size-xs;
-            overflow: elide;
+            TouchArea {
+                mouse-cursor: MouseCursor.pointer;
+                width: parent.width;
+                height: parent.height;
+                double-clicked => { root.asset-pool-place(row_index); }
+            }
+
+            UiText {
+                x: 0;
+                y: 2px;
+                width: parent.width;
+                height: 16px;
+                text: asset_name;
+                color: Tokens.ink-0;
+                font-size: Tokens.font-size-xs;
+                overflow: elide;
+            }
+
+            UiText {
+                x: 0;
+                y: 19px;
+                width: parent.width;
+                height: 15px;
+                text: root.asset-pool-kinds[row_index] + " · " + root.asset-pool-details[row_index];
+                color: Tokens.ink-2;
+                font-size: Tokens.font-size-xs;
+                overflow: elide;
+            }
         }
     }
 }

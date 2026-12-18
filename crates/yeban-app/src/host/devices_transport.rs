@@ -7833,6 +7833,8 @@ pub fn wire_clip_scope(ui: &MainWindow, view: Rc<RefCell<ViewState>>, undo: Opti
     let undo_for_cycle = undo.clone();
     let view_for_marquee = view.clone();
     let undo_for_marquee = undo.clone();
+    let view_for_toggle = view.clone();
+    let undo_for_toggle = undo.clone();
     ui.on_clip_select(move |clip_ulid| {
         use slint::Model as _;
         let ui = upgrade_ui!(weak);
@@ -7898,6 +7900,66 @@ pub fn wire_clip_scope(ui: &MainWindow, view: Rc<RefCell<ViewState>>, undo: Opti
         );
         publish_status_bar(&ui, state);
     });
+    // Batch 15 #28：Shift/Ctrl/Cmd+点击片段切换加入/移出多选集合，不丢失已选片段。
+    {
+        let weak_toggle = ui.as_weak();
+        ui.on_clip_select_toggle(move |clip_ulid| {
+            use slint::Model as _;
+            let ui = upgrade_ui!(weak_toggle);
+            ui.set_last_edit_surface("arrangement".into());
+            let known = ui.get_clip_ulids();
+            if !known.iter().any(|id| id.as_str() == clip_ulid.as_str()) {
+                return;
+            }
+            let mut selected = selected_clip_ulids_or_primary(&ui);
+            let clicked = clip_ulid.to_string();
+            let added = if let Some(pos) = selected.iter().position(|id| id == &clicked) {
+                selected.remove(pos);
+                false
+            } else {
+                selected.push(clicked.clone());
+                true
+            };
+            let current_primary = ui.get_selected_clip_ulid().to_string();
+            let primary = if added {
+                clicked
+            } else if selected.contains(&current_primary) {
+                current_primary
+            } else {
+                selected.first().cloned().unwrap_or_default()
+            };
+            let apply_toggle = |project: Option<&yeban_model::YebanProjectV1>| {
+                apply_clip_selection_with_region(&ui, &selected, &primary, project);
+                let scroll = ui.get_roll_scroll_x();
+                let width = slint::ComponentHandle::window(&ui).size().width as f32;
+                let fresh = project.and_then(|p| project_with_view_state(p, &ui).ok());
+                let fallback_guard = fresh.is_none().then(|| view_for_toggle.borrow());
+                let state: &ViewState = fresh
+                    .as_ref()
+                    .or(fallback_guard.as_deref())
+                    .expect("fresh or borrowed view state");
+                apply_view_domains(
+                    &ui,
+                    state,
+                    width,
+                    scroll,
+                    ProjectionDirtyDomains::SESSION_CLIPS
+                        .union(ProjectionDirtyDomains::TIMELINE_AUTOMATION),
+                );
+                publish_status_bar(&ui, state);
+            };
+            if let Some(port) = undo_for_toggle.as_ref() {
+                if port
+                    .with_project(|project| apply_toggle(Some(project)))
+                    .is_none()
+                {
+                    apply_toggle(None);
+                }
+            } else {
+                apply_toggle(None);
+            }
+        });
+    }
     ui.on_clip_marquee_select({
         let weak = ui.as_weak();
         move |x1, y1, x2, y2, additive, subtractive| {
