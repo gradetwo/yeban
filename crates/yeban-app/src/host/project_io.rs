@@ -2886,6 +2886,9 @@ pub(super) fn begin_startup_open(
             } else {
                 match loaded {
                     Ok(Some(document)) => {
+                        // #20：资产核对完成后立即把进度推进到 88%（进入预加载阶段），
+                        // 避免 15–45s 音源解码期间一直停在「正在核对资产… 85%」。
+                        on_phase(crate::open::OpenLoadPhase::BuildingView, 0.88, None);
                         if matches!(via, StartupOpenVia::Demo) {
                             let _ = crate::builtin_sounds::load_builtin_sounds();
                         }
@@ -2901,6 +2904,7 @@ pub(super) fn begin_startup_open(
                             if worker_state.cancel_requested() {
                                 OpenProjectLoadOutcome::Cancelled
                             } else {
+                                on_phase(crate::open::OpenLoadPhase::BuildingView, 0.96, None);
                                 worker_state.set_prewarmed(prewarmed);
                                 OpenProjectLoadOutcome::Loaded(Box::new(document))
                             }
@@ -6302,6 +6306,7 @@ pub(super) fn wire_startup_chooser_with_scan(
                 return;
             };
             flag.cancel();
+            ui.set_startup_demo_download_progress("正在取消下载…".into());
             let receipt = module_receipt(
                 "startup-chooser",
                 &[

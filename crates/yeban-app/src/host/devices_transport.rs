@@ -3498,7 +3498,12 @@ impl ProductionLoop {
             && (position_changed || running_now != self.fader_running)
         {
             self.fader_running = running_now;
-            engine.track_volume_mirror_at(view, transport.position_ticks, running_now)
+            engine.track_volume_mirror_at_with_project(
+                view,
+                project,
+                transport.position_ticks,
+                running_now,
+            )
         } else {
             None
         };

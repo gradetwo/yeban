@@ -1915,8 +1915,13 @@ pub fn wire_automation_lane_click(ui: &MainWindow, port: &Rc<UndoPort>) {
         }
         let tops = ui.get_automation_lane_band_ys();
         let heights = ui.get_automation_lane_band_heights();
+        let folded = ui.get_automation_lane_folded();
         let count = tops.row_count().min(heights.row_count());
         (0..count).any(|index| {
+            // #5：已折叠泳道不拦截片段点击。
+            if folded.row_data(index).unwrap_or(false) {
+                return false;
+            }
             let top = some_or_return!(tops.row_data(index), false);
             let height = some_or_return!(heights.row_data(index), false);
             let lane_top = top - 42.0;
@@ -1988,9 +1993,13 @@ pub(super) fn automation_lane_at_ui_or_project(
     use slint::Model as _;
     let tops = ui.get_automation_lane_band_ys();
     let heights = ui.get_automation_lane_band_heights();
+    let folded = ui.get_automation_lane_folded();
     let count = tops.row_count().min(heights.row_count());
     if count > 0 {
         for idx in 0..count {
+            if folded.row_data(idx).unwrap_or(false) {
+                continue;
+            }
             let band_y = tops.row_data(idx)?;
             let height = heights.row_data(idx)?;
             let top = band_y - 42.0;
@@ -2006,6 +2015,9 @@ pub(super) fn automation_lane_at_ui_or_project(
     )
     .ok()?;
     for (idx, lane) in lanes.iter().enumerate() {
+        if lane.folded {
+            continue;
+        }
         let top = lane.band_y - 42.0;
         if y >= top && y < top + lane.band_height {
             return Some((idx, y - top, lane.band_height, top));

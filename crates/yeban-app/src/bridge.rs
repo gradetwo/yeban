@@ -1729,6 +1729,32 @@ pub struct DeviceRowView {
     pub first_writable: Option<DeviceWritableParamView>,
     /// 本台第二个**可写且已识别**的参数（设备卡第二旋钮的唯一数据形态）；不足两个 ⇒ `None`。
     pub second_writable: Option<DeviceWritableParamView>,
+    /// 本台第 3..N 个**可写且已识别**的参数（#17：使多参数设备如 Reverb/Delay/Compressor 全部参数可达）。
+    pub extra_writable: Vec<DeviceWritableParamView>,
+}
+
+/// 设备行 → 第 3..N 旋钮嵌套模型（与 [`device_params_for_rows`] 同口径）。
+#[must_use]
+pub fn device_extra_params_for_rows(
+    devices: &[DeviceRowView],
+) -> Vec<Vec<crate::ui::DeviceExtraParamView>> {
+    devices
+        .iter()
+        .map(|row| {
+            row.extra_writable
+                .iter()
+                .map(|param| crate::ui::DeviceExtraParamView {
+                    device_id: row.device_id.as_str().into(),
+                    name: param.name.as_str().into(),
+                    label: param.label.as_str().into(),
+                    value: param.value,
+                    minimum: param.min,
+                    maximum: param.max,
+                    value_text: device_param_value_text(param).into(),
+                })
+                .collect()
+        })
+        .collect()
 }
 
 /// 设备行 → 设备卡旋钮模型（与 [`ViewState::device_params`] 同一口径）。
@@ -10060,6 +10086,7 @@ pub fn device_rack_projection_in(
         let mut unrecognised_parts: Vec<String> = Vec::new();
         let mut first_writable: Option<DeviceWritableParamView> = None;
         let mut second_writable: Option<DeviceWritableParamView> = None;
+        let mut extra_writable: Vec<DeviceWritableParamView> = Vec::new();
         for (param_index, param) in device.params.iter().enumerate() {
             let synth_spec = if device.kind == DeviceKind::InternalInstrument {
                 synth_param_spec(&param.name)
@@ -10080,21 +10107,17 @@ pub fn device_rack_projection_in(
                     if first_writable.is_none() {
                         first_writable = Some(writable.clone());
                     } else if second_writable.is_none() {
-                        second_writable = Some(writable);
+                        second_writable = Some(writable.clone());
+                    } else {
+                        extra_writable.push(writable.clone());
                     }
                     if !recognised_groups.contains(&group.title) {
                         recognised_groups.push(group.title);
                     }
-                    let unit = if spec.unit.is_empty() {
-                        String::new()
-                    } else {
-                        format!(" {}", spec.unit)
-                    };
                     recognised_parts.push(format!(
-                        "{} {}{}",
+                        "{} {}",
                         param_display_label(spec),
-                        format_param_number(param.value),
-                        unit
+                        device_param_value_text(&writable),
                     ));
                     if spec.name == "eq_low_gain" && eq_low_gain.is_none() {
                         #[allow(clippy::cast_possible_truncation)]
@@ -10145,6 +10168,7 @@ pub fn device_rack_projection_in(
             curve_svg: device_curve_svg(device),
             first_writable,
             second_writable,
+            extra_writable,
         });
     }
     (
@@ -10169,17 +10193,51 @@ pub fn master_device_projection(
     (devices, eq_low_gain)
 }
 
-/// 参数值的显示文本（**只有这一处**格式化）。
-fn format_param_number(value: f32) -> String {
-    format!("{value}")
+/// 参数值的显示文本（#21：统一保留最多 2 位小数并去掉冗余尾零和 `-0`，消除 IEEE-754 尾数如 `-14.639999`）。
+fn format_param_number_with_unit(value: f32, unit: &str) -> String {
+    if !value.is_finite() {
+        return "0".to_owned();
+    }
+    let clean = if value.abs() < 1e-4 { 0.0 } else { value };
+    if unit.eq_ignore_ascii_case("hz") {
+        let rounded = clean.round();
+        return if (clean - rounded).abs() < 0.05 || clean.abs() >= 100.0 {
+            format!("{rounded:.0}")
+        } else {
+            trim_trailing_zeros(format!("{clean:.1}"))
+        };
+    }
+    let rounded_2 = (clean * 100.0).round() / 100.0;
+    let normalized = if rounded_2.abs() < 1e-4 {
+        0.0
+    } else {
+        rounded_2
+    };
+    trim_trailing_zeros(format!("{normalized:.2}"))
 }
 
-/// 设备卡参数读数（值 + 契约单位；`""` 单位不拼空格）。
+fn trim_trailing_zeros(mut s: String) -> String {
+    if s.contains('.') {
+        while s.ends_with('0') {
+            s.pop();
+        }
+        if s.ends_with('.') {
+            s.pop();
+        }
+    }
+    if s == "-0" { "0".to_owned() } else { s }
+}
+
+/// 设备卡参数读数（值 + 契约单位；`""` 单位不拼空格；`reverb_decay_s == 0` 显示「自动 (按 Size)」消除 0 s 误读）。
 fn device_param_value_text(param: &DeviceWritableParamView) -> String {
+    if matches!(param.name.as_str(), "reverb_decay_s" | "reverb_decay") && param.value <= 0.0 {
+        return "自动 (按 Size)".to_owned();
+    }
+    let num = format_param_number_with_unit(param.value, &param.unit);
     if param.unit.is_empty() {
-        format_param_number(param.value)
+        num
     } else {
-        format!("{} {}", format_param_number(param.value), param.unit)
+        format!("{num} {}", param.unit)
     }
 }
 
@@ -12945,5 +13003,42 @@ mod limiter_status_line_i18n_tests {
 
         assert_eq!(visible_pitch_range_for_rows(60, 16), (60, 75));
         assert_eq!(visible_pitch_range_for_rows(60, 40), (36, 75));
+    }
+
+    #[test]
+    fn device_param_formatting_trims_float_tails_and_formats_zero_reverb_t60() {
+        use super::{DeviceWritableParamView, device_param_value_text};
+        let db = DeviceWritableParamView {
+            name: "comp_threshold".to_owned(),
+            label: "阈值".to_owned(),
+            value: -14.639_999,
+            min: -60.0,
+            max: 0.0,
+            unit: "dB".to_owned(),
+            param_index: 0,
+        };
+        assert_eq!(device_param_value_text(&db), "-14.64 dB");
+
+        let t60_zero = DeviceWritableParamView {
+            name: "reverb_decay_s".to_owned(),
+            label: "衰减".to_owned(),
+            value: 0.0,
+            min: 0.0,
+            max: 12.0,
+            unit: "s".to_owned(),
+            param_index: 1,
+        };
+        assert_eq!(device_param_value_text(&t60_zero), "自动 (按 Size)");
+
+        let freq = DeviceWritableParamView {
+            name: "eq_low_freq".to_owned(),
+            label: "低频".to_owned(),
+            value: 1200.0001,
+            min: 20.0,
+            max: 20000.0,
+            unit: "Hz".to_owned(),
+            param_index: 2,
+        };
+        assert_eq!(device_param_value_text(&freq), "1200 Hz");
     }
 }

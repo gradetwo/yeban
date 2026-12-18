@@ -717,18 +717,32 @@ where
     }
     let mut part_cleanup = PartCleanup::new(part.clone());
 
+    const DEMO_READ_SLICE_SECS: u64 = 2;
     let agent: ureq::Agent = ureq::Agent::config_builder()
+        .timeout_resolve(Some(std::time::Duration::from_secs(
+            DEMO_CONNECT_TIMEOUT_SECS.min(15),
+        )))
         .timeout_connect(Some(std::time::Duration::from_secs(
             DEMO_CONNECT_TIMEOUT_SECS,
         )))
-        .timeout_per_read(Some(std::time::Duration::from_secs(DEMO_READ_TIMEOUT_SECS)))
+        .timeout_recv_response(Some(std::time::Duration::from_secs(
+            DEMO_CONNECT_TIMEOUT_SECS,
+        )))
+        .timeout_per_read(Some(std::time::Duration::from_secs(DEMO_READ_SLICE_SECS)))
+        .max_redirects(5)
         .build()
         .into();
     // 请求循环：最多两次（首次 + 一次 416/异常 206 后的无 Range 重试）。
     // GitHub 代理加速（开关打开时才改写；demo 走的 media.githubusercontent.com 在白名单内）。
     let accelerated = crate::github_proxy::accelerate_if_enabled(url);
     let mut retried = false;
+    let cancelled = || (DownloadError::Cancelled, "已取消".to_owned());
     let (response, start_at, total) = loop {
+        if cancel.is_cancelled() {
+            part_cleanup.disarm();
+            notify(DownloadEvent::Cancelled);
+            return Err(cancelled());
+        }
         let mut request = agent.get(&accelerated);
         if let Some(range) = range_header(resume_from) {
             request = request.header("Range", &range);
@@ -844,16 +858,37 @@ where
         }
     }
     let mut buffer = [0u8; 64 * 1024];
+    let stall_limit = std::time::Duration::from_secs(DEMO_READ_TIMEOUT_SECS);
+    let mut last_progress = std::time::Instant::now();
     loop {
         if cancel.is_cancelled() {
             drop(file);
             // 取消保留断点，重试可续传（T-FIX-2016164）。
             part_cleanup.disarm();
             notify(DownloadEvent::Cancelled);
-            return Err((DownloadError::Cancelled, "已取消".to_owned()));
+            return Err(cancelled());
         }
         let read = match reader.read(&mut buffer) {
             Ok(read) => read,
+            Err(error)
+                if matches!(
+                    error.kind(),
+                    std::io::ErrorKind::TimedOut | std::io::ErrorKind::WouldBlock
+                ) =>
+            {
+                if cancel.is_cancelled() {
+                    drop(file);
+                    part_cleanup.disarm();
+                    notify(DownloadEvent::Cancelled);
+                    return Err(cancelled());
+                }
+                if last_progress.elapsed() >= stall_limit {
+                    drop(file);
+                    part_cleanup.disarm();
+                    return Err(read_failure(error, received));
+                }
+                continue;
+            }
             Err(error) => {
                 drop(file);
                 // 网络失败保留断点，重试可续传（T-FIX-2016164）。
@@ -864,6 +899,7 @@ where
         if read == 0 {
             break;
         }
+        last_progress = std::time::Instant::now();
         file.write_all(&buffer[..read]).map_err(|error| {
             log_raw_error("写入失败", &error);
             (

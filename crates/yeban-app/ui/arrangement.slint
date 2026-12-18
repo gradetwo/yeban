@@ -3096,7 +3096,7 @@ export component ArrangementViewport inherits Rectangle {
                                     x: parent.width - 128px - 8px - 28px - 8px - 64px;
                                     y: 2px;
                                     width: 64px;
-                                    height: Math.max(20px, parent.height - 4px);
+                                    height: Math.min(20px, Math.max(16px, parent.height - 4px));
                                     background: automation_read_touch.has-hover ? Tokens.bg-raised : Tokens.bg-panel-alt;
                                     border-radius: Tokens.radius-sm;
                                     border-width: 1px;
@@ -3132,7 +3132,7 @@ export component ArrangementViewport inherits Rectangle {
                                     x: parent.width - 128px - 8px - 28px;
                                     y: 2px;
                                     width: 28px;
-                                    height: Math.max(20px, parent.height - 4px);
+                                    height: Math.min(20px, Math.max(16px, parent.height - 4px));
                                     background: automation_fold_touch.has-hover ? Tokens.bg-raised : Tokens.bg-panel-alt;
                                     border-radius: Tokens.radius-sm;
                                     border-width: 1px;
@@ -3170,7 +3170,7 @@ export component ArrangementViewport inherits Rectangle {
                                     x: parent.width - 128px;
                                     y: 2px;
                                     width: 120px;
-                                    height: Math.max(20px, parent.height - 4px);
+                                    height: Math.min(20px, Math.max(16px, parent.height - 4px));
                                     background: automation_write_touch.has-hover ? Tokens.bg-raised : Tokens.bg-panel-alt;
                                     border-radius: Tokens.radius-sm;
                                     border-width: 1px;

@@ -633,6 +633,7 @@ export component TransportHeaderBar inherits Rectangle {
     in property <string> record-risk-warning-text: "";
     in property <bool> record-risk-warning-dismissible: false;
     callback dismiss-record-risk-warning();
+    callback open-audio-settings();
     in-out property <int> count-in-bars: 0;
     callback cycle-count-in();
     in-out property <bool> input-monitor-enabled: false;
@@ -1242,6 +1243,19 @@ export component TransportHeaderBar inherits Rectangle {
                             text: root.record-risk-warning-text;
                             color: Tokens.skin-text-strong;
                             font-size: 11px;
+                        }
+                        risk_warning_touch := TouchArea {
+                            x: 0;
+                            y: 0;
+                            width: risk_warning_label.width + 12px;
+                            height: parent.height;
+                            mouse-cursor: MouseCursor.pointer;
+                            clicked => { root.open-audio-settings(); }
+                        }
+                        TooltipBubble {
+                            text: root.record-risk-warning-text + "（" + @tr("点击打开音频设置诊断缓冲") + "）";
+                            is-visible: risk_warning_touch.has-hover;
+                            tip-offset-y: 26px;
                         }
                         if root.record-risk-warning-dismissible : Rectangle {
                             x: risk_warning_label.width + 14px;

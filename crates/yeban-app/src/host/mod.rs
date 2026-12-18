@@ -1062,6 +1062,12 @@ fn inject_display_device_rack(
     write_slice_if_changed(ui.get_device_params(), &params, |model| {
         ui.set_device_params(model)
     });
+    let extra_params = crate::bridge::device_extra_params_for_rows(devices);
+    let extra_models: Vec<ModelRc<crate::ui::DeviceExtraParamView>> = extra_params
+        .into_iter()
+        .map(|row| ModelRc::new(VecModel::from(row)))
+        .collect();
+    ui.set_device_extra_params(ModelRc::new(VecModel::from(extra_models)));
     let eq_gain = eq.map_or(0.0, |eq| eq.value_db);
     set_val_if_changed(ui.get_device_eq_available(), eq.is_some(), |v| {
         ui.set_device_eq_available(v)
@@ -1593,6 +1599,12 @@ pub fn apply_view_domains(
         write_slice_if_changed(ui.get_device_params(), &view.device_params(), |model| {
             ui.set_device_params(model)
         });
+        let extra_models: Vec<ModelRc<crate::ui::DeviceExtraParamView>> =
+            crate::bridge::device_extra_params_for_rows(&view.devices)
+                .into_iter()
+                .map(|row| ModelRc::new(VecModel::from(row)))
+                .collect();
+        ui.set_device_extra_params(ModelRc::new(VecModel::from(extra_models)));
         set_str_if_changed(
             ui.get_master_device_label(),
             &view.master_device_label,

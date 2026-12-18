@@ -947,9 +947,11 @@ fn run_gui(
                     .borrow()
                     .as_ref()
                     .is_some_and(|state| state.note_lane_pending() > 0);
+                let needs_view_refresh = last_view_mark.get() != Some(mark);
                 if !ui_tick.get_playing()
                     && !mcp_busy
                     && !live_notes_busy
+                    && !needs_view_refresh
                     && last_idle_key.get() == Some(idle_key)
                 {
                     return;
@@ -961,14 +963,16 @@ fn run_gui(
                     // 日志里能直接看到是哪一步（之前只能看到整跳 120ms）。
                     let _tick_scope =
                         yeban_app::ui_timing::TimingScope::new("heartbeat-production-tick");
-                    if should_publish {
+                    // #18：曾因本跳超预算推迟 `view_tick` 刷新时，下一跳即使 `should_publish` 已归 false
+                    // 也必须补刷 `view_tick`，避免陈旧 `view_tick` 永久滞留并在播放/停止时覆写推子 dB。
+                    if should_publish || needs_view_refresh {
                     // P0-2：非阻塞短临界区取工程快照并立即放锁，重活（视图全量重建与引擎快照发布）
                     // 全程在 Dispatcher 锁外执行；MCP 持锁跑长任务时不阻塞 UI 心跳，下一跳重试。
                     match port.try_project_nonblocking() {
                         Some(Some(project)) => {
                             let project = std::sync::Arc::new(project);
                             let mut view_refreshed = false;
-                            if last_view_mark.get() != Some(mark)
+                            if needs_view_refresh
                                 // T-FIX-2015992：本跳已超预算时推迟视图重建（不置 last_view_mark，
                                 // 下一跳重试）；视图重建是全量重建，单步可达 120ms。
                                 && !yeban_app::ui_timing::heartbeat_heavy_step_over_budget(
@@ -992,7 +996,9 @@ fn run_gui(
                                     );
                                 }
                             }
-                            if view_refreshed
+                            if !should_publish {
+                                production.tick(&ui_tick, &view_tick.borrow(), mark, Some(&project))
+                            } else if view_refreshed
                                 && ui_tick.get_playing()
                                 && yeban_app::ui_timing::heartbeat_heavy_step_over_budget(
                                     tick_started,

@@ -1144,13 +1144,24 @@ pub fn project_lanes_with_rows(
     project_lanes_with_rows_folded(project, rows, ticks_per_pixel, cursor_tick, &HashSet::new())
 }
 
-/// 折叠口径的带高分配（T-FIX-2014247）：返回 `(折叠带高, 未折叠带高)`。
+/// 折叠口径的带高分配（T-FIX-2014247 + #5）：返回 `(折叠带高, 未折叠带高)`。
 #[allow(clippy::cast_precision_loss)]
 fn fold_band_heights(available: f32, lane_count: usize, folded_count: usize) -> (f32, f32) {
     let unfolded_count = lane_count - folded_count;
-    if folded_count == 0 || unfolded_count == 0 || available <= 0.0 {
+    if available <= 0.0 || lane_count == 0 {
+        return (0.0, 0.0);
+    }
+    if folded_count == 0 {
         let equal = available / lane_count as f32;
         return (equal, equal);
+    }
+    if unfolded_count == 0 {
+        // #5：单条泳道或轨上全部泳道折叠时，带高真收缩为标题条高度（22px），
+        // 让出下半片段区可点选拖动，不再仍占满整轨 52px 遮挡片段。
+        let collapsed = AUTOMATION_LANE_FOLDED_HEIGHT_PX
+            .min(available / lane_count as f32)
+            .max(0.0);
+        return (collapsed, 0.0);
     }
     let header = AUTOMATION_LANE_FOLDED_HEIGHT_PX
         .min(

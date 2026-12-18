@@ -404,6 +404,16 @@ export struct DeviceParamView {
     second_value_text: string,
 }
 
+export struct DeviceExtraParamView {
+    device_id: string,
+    name: string,
+    label: string,
+    value: float,
+    minimum: float,
+    maximum: float,
+    value_text: string,
+}
+
 export struct TrackData {
     id: int,
     name: string,

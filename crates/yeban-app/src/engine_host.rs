@@ -4032,22 +4032,45 @@ impl EngineHost {
         tick: u64,
         playing: bool,
     ) -> Option<Vec<f32>> {
+        self.track_volume_mirror_at_with_project(view, None, tick, playing)
+    }
+
+    /// 同 [`Self::track_volume_mirror_at`]，但在权威工程可用时优先取 `project.tracks[id].volume_db`
+    /// 作为非自动化轨的基线值（#18），防止推迟刷新后的陈旧 `ViewState` 在播放/停止边界把 UI 推子覆写回旧 dB。
+    #[must_use]
+    pub fn track_volume_mirror_at_with_project(
+        &mut self,
+        view: &crate::bridge::ViewState,
+        project: Option<&YebanProjectV1>,
+        tick: u64,
+        playing: bool,
+    ) -> Option<Vec<f32>> {
         let plan = self.automation_plan.as_mut()?;
         let has_volume = playing && !plan.volume_track_ids.is_empty();
         Some(
             view.tracks
                 .iter()
                 .map(|track| {
+                    let base_db = project
+                        .and_then(|p| {
+                            track
+                                .id
+                                .parse::<EntityId>()
+                                .ok()
+                                .and_then(|id| p.tracks.get(&id))
+                                .map(|t| t.volume_db)
+                        })
+                        .unwrap_or(track.volume_db);
                     if !has_volume {
-                        return track.volume_db;
+                        return base_db;
                     }
                     let Some(&track_id) = plan.volume_track_ids.get(track.id.as_str()) else {
-                        return track.volume_db;
+                        return base_db;
                     };
                     plan.compiled_lanes
                         .get_mut(&AutomationTarget::TrackVolume { track_id })
                         .and_then(|compiled| compiled.value_at(tick))
-                        .unwrap_or(track.volume_db)
+                        .unwrap_or(base_db)
                 })
                 .collect(),
         )

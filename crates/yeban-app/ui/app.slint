@@ -1,6 +1,6 @@
-import { Tokens, TextureMode, ThemeState, YebanTheme, Theme, PersonaMode, ImeState, DeviceParamView, TrackData, EqTrackData, StripParamsData, TimelineBlockData, RulerTick, BrowserItemData, ChordBlockData, CommandPaletteItem, TemplateChooserRow, DrumStyleRow, DrumStepRow, PluginRowData, AraRowData, StartupChooserRow, PianoStepRow, ManualLine, HelpShortcutRow, SfzLoadDetailRow, SilenceCheckRow, LessonRow, PresetRowData, ShortcutText } from "tokens.slint";
+import { Tokens, TextureMode, ThemeState, YebanTheme, Theme, PersonaMode, ImeState, DeviceParamView, DeviceExtraParamView, TrackData, EqTrackData, StripParamsData, TimelineBlockData, RulerTick, BrowserItemData, ChordBlockData, CommandPaletteItem, TemplateChooserRow, DrumStyleRow, DrumStepRow, PluginRowData, AraRowData, StartupChooserRow, PianoStepRow, ManualLine, HelpShortcutRow, SfzLoadDetailRow, SilenceCheckRow, LessonRow, PresetRowData, ShortcutText } from "tokens.slint";
 import { Palette } from "std-widgets.slint";
-export { ShortcutText, Tokens, TextureMode, ThemeState, YebanTheme, Theme, PersonaMode, ImeState, DeviceParamView, TrackData, EqTrackData, StripParamsData, TimelineBlockData, RulerTick, BrowserItemData, ChordBlockData, CommandPaletteItem, TemplateChooserRow, DrumStyleRow, DrumStepRow, PluginRowData, AraRowData, StartupChooserRow, PianoStepRow, ManualLine, HelpShortcutRow, SfzLoadDetailRow, SilenceCheckRow, LessonRow, PresetRowData } from "tokens.slint";
+export { ShortcutText, Tokens, TextureMode, ThemeState, YebanTheme, Theme, PersonaMode, ImeState, DeviceParamView, DeviceExtraParamView, TrackData, EqTrackData, StripParamsData, TimelineBlockData, RulerTick, BrowserItemData, ChordBlockData, CommandPaletteItem, TemplateChooserRow, DrumStyleRow, DrumStepRow, PluginRowData, AraRowData, StartupChooserRow, PianoStepRow, ManualLine, HelpShortcutRow, SfzLoadDetailRow, SilenceCheckRow, LessonRow, PresetRowData } from "tokens.slint";
 
 import { TransportHeaderBar, MarkerListItem } from "transport_bar.slint";
 export { MarkerListItem } from "transport_bar.slint";
@@ -711,6 +711,7 @@ export component MainWindow inherits Window {
     in-out property <string> device-insert-reason: "";
     in-out property <[string]> device-names: [];
     in-out property <[DeviceParamView]> device-params: [];
+    in-out property <[[DeviceExtraParamView]]> device-extra-params: [];
     in-out property <[string]> device-curve-svgs: [];
     in-out property <[string]> device-live-notes: [];
     in-out property <[string]> device-latencies: [];
@@ -2230,6 +2231,7 @@ export component MainWindow inherits Window {
                 record-risk-warning-text: root.record-risk-warning-text;
                 record-risk-warning-dismissible: root.record-risk-warning-dismissible;
                 dismiss-record-risk-warning => { root.dismiss-record-risk-warning(); }
+                open-audio-settings => { root.open-audio-settings(); }
                 is-looping: root.is-looping;
                 cycle-range-readout: root.cycle-range-readout;
                 cycle-range-readout-width: root.cycle-range-readout-width;
@@ -2983,6 +2985,7 @@ export component MainWindow inherits Window {
                 device-unrecognised: root.device-unrecognised;
                 device-params: root.device-params;
                 device-curve-svgs: root.device-curve-svgs;
+                device-extra-params: root.device-extra-params;
                 device-live-notes: root.device-live-notes;
                 device-latencies: root.device-latencies;
                 device-track-label: root.device-track-label;
