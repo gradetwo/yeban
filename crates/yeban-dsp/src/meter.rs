@@ -566,10 +566,21 @@ const fn max_phase_l1_bound<const N: usize>(kernel: &[[f32; TRUE_PEAK_TAPS]; N])
 }
 
 /// 8× 多相核 L1 范数安全上界。
-const TRUE_PEAK_L1_BOUND_8X: f32 = max_phase_l1_bound(&TRUE_PEAK_KERNEL_8X);
+pub const TRUE_PEAK_L1_BOUND_8X: f32 = max_phase_l1_bound(&TRUE_PEAK_KERNEL_8X);
 
 /// 16× 多相核 L1 范数安全上界。
-const TRUE_PEAK_L1_BOUND_16X: f32 = max_phase_l1_bound(&TRUE_PEAK_KERNEL_16X);
+pub const TRUE_PEAK_L1_BOUND_16X: f32 = max_phase_l1_bound(&TRUE_PEAK_KERNEL_16X);
+
+/// 按过采样倍数取对应的 L1 范数安全上界（8× 或 16×）。
+#[inline]
+#[must_use]
+pub const fn true_peak_l1_bound(phases: usize) -> f32 {
+    if phases == TRUE_PEAK_PHASES {
+        TRUE_PEAK_L1_BOUND_8X
+    } else {
+        TRUE_PEAK_L1_BOUND_16X
+    }
+}
 
 /// 分块 L1 剪枝的块大小（256 帧 ≈ 5.3 ms @48 kHz）。
 const TRUE_PEAK_PRUNE_CHUNK: usize = 256;
@@ -679,7 +690,8 @@ fn process_16x_chunk(
 
 /// 单遍无分支扫描切片的最大合法幅度（`NaN` 自然被 `>` 忽略，超界/无穷在末尾钳到 `MAX_LINEAR_MAGNITUDE`）。
 #[inline]
-fn scan_max_magnitude(samples: &[f32]) -> f32 {
+#[must_use]
+pub fn scan_max_magnitude(samples: &[f32]) -> f32 {
     let mut m = 0.0f32;
     for &s in samples {
         let a = s.abs();
@@ -774,9 +786,16 @@ impl TruePeakDetector {
         self.process_with_floor(samples, 0.0)
     }
 
+    /// 仅预热环形窗而不计算多相 FIR（供分块并行真峰值检测器填充 31 样本前缀，逐位等价）。
+    #[inline]
+    pub fn seed_window(&mut self, prefix: &[f32]) {
+        advance_window_only(&mut self.window, &mut self.head, prefix);
+    }
+
     /// 内部批量实现：已知结果不会低于 `floor` 时，允许按多相核 L1 范数安全跳过绝对无法超越
     /// `floor.max(block_peak)` 的局部块（100% 逐位一致）。
-    fn process_with_floor(&mut self, samples: &[f32], floor: f32) -> f32 {
+    #[must_use]
+    pub fn process_with_floor(&mut self, samples: &[f32], floor: f32) -> f32 {
         if samples.is_empty() {
             return 0.0;
         }
@@ -869,6 +888,36 @@ impl TruePeakDetector {
                 return None;
             }
             peak = peak.max(self.process_with_floor(chunk, peak));
+        }
+        Some(peak)
+    }
+
+    /// 与 [`Self::process_cancellable`] 相同，但接受一个跨分块/跨声道共享的递增峰值下界
+    /// （`AtomicU32` 存非负有限 `f32::to_bits()`）。全局下界越高，越多的低/中电平块被
+    /// 多相核 L1 上界安全跳过（100% 逐位一致）。
+    pub fn process_cancellable_with_shared_floor(
+        &mut self,
+        samples: &[f32],
+        shared_floor_bits: &std::sync::atomic::AtomicU32,
+        cancel: Option<&std::sync::atomic::AtomicBool>,
+    ) -> Option<f32> {
+        const CHUNK_SAMPLES: usize = 4096;
+        let mut peak = 0.0f32;
+        for chunk in samples.chunks(CHUNK_SAMPLES) {
+            if cancel.is_some_and(|token| token.load(std::sync::atomic::Ordering::Relaxed)) {
+                return None;
+            }
+            let shared =
+                f32::from_bits(shared_floor_bits.load(std::sync::atomic::Ordering::Relaxed));
+            let floor = peak.max(shared);
+            let chunk_peak = self.process_with_floor(chunk, floor);
+            if chunk_peak > peak {
+                peak = chunk_peak;
+            }
+            if chunk_peak.is_finite() && chunk_peak > shared && chunk_peak > 0.0 {
+                shared_floor_bits
+                    .fetch_max(chunk_peak.to_bits(), std::sync::atomic::Ordering::Relaxed);
+            }
         }
         Some(peak)
     }

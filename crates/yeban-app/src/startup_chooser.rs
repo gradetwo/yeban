@@ -932,15 +932,49 @@ fn load_official_demo_entry(
         .ok()
         .map(|metadata| metadata.len())
         .or(meta.size_bytes);
+    // Batch 16 #30：已下载的官方 demo 旁挂 meta 缺 bpm 时，流式只读 ZIP 内 project.json 补齐
+    // 真实速度/轨数/跨度（不解码音频资产）；若文件不可读则静默回退 meta，绝不显示伪造 0 BPM。
+    let fallback_project = if meta.bpm.is_none_or(|b| !b.is_finite() || b <= 0.0) {
+        read_demo_project(path).ok()
+    } else {
+        None
+    };
+    let (fallback_bars, fallback_duration) = fallback_project.as_ref().map_or((0, 0.0), demo_span);
+    let bpm = meta
+        .bpm
+        .filter(|b| b.is_finite() && *b > 0.0)
+        .or_else(|| {
+            fallback_project
+                .as_ref()
+                .map(|p| p.bpm)
+                .filter(|b| b.is_finite() && *b > 0.0)
+        })
+        .unwrap_or(0.0);
+    let track_count = meta.track_count.unwrap_or_else(|| {
+        fallback_project.as_ref().map_or(0, |project| {
+            project
+                .tracks
+                .keys()
+                .filter(|id| **id != project.master_bus_track_id)
+                .count()
+        })
+    });
+    let author = meta.author.clone().or_else(|| {
+        fallback_project
+            .as_ref()
+            .and_then(|p| author_name(&p.author))
+    });
+    let bars = meta.bars.unwrap_or(fallback_bars);
+    let duration_secs = meta.duration_secs.unwrap_or(fallback_duration);
     DemoEntry {
         path: path.to_path_buf(),
         title: spec.title.to_owned(),
-        track_count: meta.track_count.unwrap_or(0),
-        author: meta.author.clone(),
+        track_count,
+        author,
         genre: meta.genre.clone().or_else(|| Some(spec.genre.to_owned())),
-        bpm: meta.bpm.unwrap_or(0.0),
-        bars: meta.bars.unwrap_or(0),
-        duration_secs: meta.duration_secs.unwrap_or(0.0),
+        bpm,
+        bars,
+        duration_secs,
         size_bytes,
         meta,
         meta_error,
@@ -1438,9 +1472,12 @@ fn demo_rows_matching_entries_lower(
     rows
 }
 
-/// 卡片上的弱化速度行（语言中立写法：整数不带小数尾巴）。
+/// 卡片上的弱化速度行（语言中立写法：整数不带小数尾巴；非正/无效速度返回空串，绝不显示 0 BPM）。
 #[must_use]
 pub fn bpm_label(bpm: f64) -> String {
+    if !bpm.is_finite() || bpm <= 0.0 {
+        return String::new();
+    }
     if bpm.fract().abs() < f64::EPSILON {
         format!("{bpm:.0} BPM")
     } else {
@@ -2099,5 +2136,20 @@ mod tests {
         );
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].bpm_label, "120 BPM");
+    }
+
+    /// Batch 16 #30：已下载 demo 缺少 BPM 元数据时绝不得显示伪造的 "0 BPM"。
+    #[test]
+    fn downloaded_demo_with_zero_bpm_hides_bogus_label() {
+        let rows = demo_rows_matching_entries_lower(
+            &[demo(Some(DemoDownloadState::Downloaded), 0.0)],
+            Language::ZhCn,
+            "",
+        );
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].bpm_label, "", "速度为 0 时不得渲染伪造的 0 BPM");
+        assert_eq!(bpm_label(0.0), "");
+        assert_eq!(bpm_label(-10.0), "");
+        assert_eq!(bpm_label(f64::NAN), "");
     }
 }

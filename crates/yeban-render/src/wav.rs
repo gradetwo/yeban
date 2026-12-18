@@ -340,6 +340,17 @@ pub fn write_plain_wav_to_target(
     format: &PcmFormat,
     buffer: &PcmBuffer,
 ) -> Result<WavDurability, WavPublishError> {
+    let (durability, _) = write_plain_wav_to_target_with_sha256(target, format, buffer)?;
+    Ok(durability)
+}
+
+/// 与 [`write_plain_wav_to_target`] 相同，但在标准 RIFF 快速路径写盘的同时在线计算文件字节的
+/// SHA-256（零额外磁盘回读；RF64 或回退路径返回 `None`）。
+pub fn write_plain_wav_to_target_with_sha256(
+    target: WavWriteTarget<'_>,
+    format: &PcmFormat,
+    buffer: &PcmBuffer,
+) -> Result<(WavDurability, Option<[u8; 32]>), WavPublishError> {
     let temp_path = temporary_sibling(target.path())?;
     check_wav_target_path(target.path(), &temp_path)?;
     check_match(format, buffer)?;
@@ -420,13 +431,14 @@ fn write_temporary_then_commit(
     buffer: &PcmBuffer,
     file: File,
     rf64_plan: Option<ContainerPlan>,
-) -> Result<WavDurability, WavPublishError> {
+) -> Result<(WavDurability, Option<[u8; 32]>), WavPublishError> {
     let target = destination.path();
     #[cfg(test)]
     let has_injected_fault = WAV_FAIL_AFTER_SAMPLE.with(std::cell::Cell::get).is_some();
     #[cfg(not(test))]
     let has_injected_fault = false;
 
+    let mut streamed_sha256: Option<[u8; 32]> = None;
     if !has_injected_fault && let Some(plan) = &rf64_plan {
         write_rf64_temporary(file, target, temp_path, plan, buffer)?;
     } else if !has_injected_fault
@@ -434,7 +446,7 @@ fn write_temporary_then_commit(
             try_write_wav_fast(file.try_clone().ok(), target, temp_path, spec, buffer)
     {
         drop(file);
-        result?;
+        streamed_sha256 = Some(result?);
     } else {
         let mut writer =
             WavWriter::new(BufWriter::with_capacity(256 * 1024, file), spec).map_err(|source| {
@@ -519,11 +531,14 @@ fn write_temporary_then_commit(
     }
 
     if warnings.is_empty() {
-        Ok(WavDurability::Durable)
+        Ok((WavDurability::Durable, streamed_sha256))
     } else {
-        Ok(WavDurability::Warning {
-            message: warnings.join("；"),
-        })
+        Ok((
+            WavDurability::Warning {
+                message: warnings.join("；"),
+            },
+            streamed_sha256,
+        ))
     }
 }
 
@@ -545,14 +560,44 @@ thread_local! {
         const { std::cell::Cell::new(false) };
 }
 
-/// 批量写出与 `hound::WavWriter` 逐字节一致的标准 RIFF/WAVE 文件，并用同一句柄直接 `sync_all`。
+/// 写盘同时在线累加 SHA-256 的轻量透传包装（消除写后整文件回读磁盘）。
+struct HashingWriter<W> {
+    inner: W,
+    hasher: sha2::Sha256,
+}
+
+impl<W: std::io::Write> std::io::Write for HashingWriter<W> {
+    #[inline]
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        use sha2::Digest as _;
+        let n = self.inner.write(buf)?;
+        self.hasher.update(&buf[..n]);
+        Ok(n)
+    }
+
+    #[inline]
+    fn write_all(&mut self, buf: &[u8]) -> std::io::Result<()> {
+        use sha2::Digest as _;
+        self.inner.write_all(buf)?;
+        self.hasher.update(buf);
+        Ok(())
+    }
+
+    #[inline]
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.inner.flush()
+    }
+}
+
+/// 批量写出与 `hound::WavWriter` 逐字节一致的标准 RIFF/WAVE 文件，同时在线计算 SHA-256 并 `sync_all`。
 fn try_write_wav_fast(
     file: Option<File>,
     target: &Path,
     temp_path: &Path,
     spec: hound::WavSpec,
     buffer: &PcmBuffer,
-) -> Option<Result<(), WavError>> {
+) -> Option<Result<[u8; 32], WavError>> {
+    use sha2::Digest as _;
     use std::io::Write;
     let file = file?;
     let data_bytes = buffer.byte_len();
@@ -580,7 +625,10 @@ fn try_write_wav_fast(
     let data_len_offset = header.len() - 4;
     header[data_len_offset..].copy_from_slice(&data_u32.to_le_bytes());
 
-    let mut out = BufWriter::with_capacity(256 * 1024, file);
+    let mut out = HashingWriter {
+        inner: BufWriter::with_capacity(256 * 1024, file),
+        hasher: sha2::Sha256::new(),
+    };
     if let Err(source) = out.write_all(&header) {
         return Some(Err(WavError::Io {
             path: target.to_path_buf(),
@@ -603,7 +651,8 @@ fn try_write_wav_fast(
             detail: source.to_string(),
         }));
     }
-    let file = match out.into_inner() {
+    let sha256: [u8; 32] = out.hasher.finalize().into();
+    let file = match out.inner.into_inner() {
         Ok(f) => f,
         Err(source) => {
             return Some(Err(WavError::Io {
@@ -620,7 +669,7 @@ fn try_write_wav_fast(
             detail: source.to_string(),
         }));
     }
-    Some(Ok(()))
+    Some(Ok(sha256))
 }
 
 /// 把 PCM 缓冲按小端交织字节流分块写出（`data` chunk 负载本体，

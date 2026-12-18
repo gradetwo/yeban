@@ -830,12 +830,15 @@ impl GatedLoudness {
         }
     }
 
-    /// 喂入一段**交错立体声**样本（`L, R, L, R, ...`，免去调用方拆声道拷贝与分配）。
-    pub fn add_interleaved_stereo(&mut self, samples: &[f32]) {
+    fn add_interleaved_stereo_with_hop_observer(
+        &mut self,
+        samples: &[f32],
+        mut on_hop: impl FnMut(f64),
+    ) {
         let frames = samples.len() / 2;
         let pairs = &samples[..frames * 2];
         if self.k.is_stereo_state_zero() && pairs.iter().all(|&s| s.to_bits() == 0) {
-            self.advance_silent_frames(frames);
+            self.advance_silent_frames_with_hop_observer(frames, on_hop);
             return;
         }
         let chunks = pairs.as_chunks::<2>().0;
@@ -848,9 +851,16 @@ impl GatedLoudness {
             self.hop_frames += step;
             offset += step;
             if self.hop_frames == self.hop_samples {
+                let completed_sum = self.hop_sum;
                 self.finish_hop();
+                on_hop(completed_sum);
             }
         }
+    }
+
+    /// 喂入一段**交错立体声**样本（`L, R, L, R, ...`，免去调用方拆声道拷贝与分配）。
+    pub fn add_interleaved_stereo(&mut self, samples: &[f32]) {
+        self.add_interleaved_stereo_with_hop_observer(samples, |_| {});
     }
 
     /// 批量推进若干全零帧（K 加权状态已归零时与逐帧调用逐位等价）。
@@ -1038,6 +1048,84 @@ impl GatedLoudness {
             meter.add_stereo_with_hop_observer(
                 &left[start..frames],
                 &right[start..frames],
+                &mut on_hop,
+            );
+        }
+        let integrated_lufs = finalize_integrated_blocks(&block_energies, gated_sum, gated_count);
+        Some(StereoLoudnessScan {
+            integrated_lufs,
+            short_terms,
+            max_momentary_lufs: meter.max_momentary_lufs(),
+            max_short_term_lufs: meter.max_short_term_lufs(),
+        })
+    }
+
+    /// 与 [`Self::scan_stereo_with_integrated`] 逐位等价，但直接消费交错立体声切片
+    /// （`L, R, L, R, ...`），省去调用方整曲双声道反交错分配与拷贝。
+    #[must_use]
+    pub fn scan_interleaved_stereo_with_integrated(
+        sample_rate: f32,
+        interleaved: &[f32],
+    ) -> Option<StereoLoudnessScan> {
+        let mut meter = Self::for_sample_rate(sample_rate)?;
+        let step = sample_rate.round() as usize;
+        if step == 0 {
+            return None;
+        }
+        let hop = meter.hop_samples;
+        let block = hop * GATING_HOPS_PER_BLOCK;
+        let frames = interleaved.len() / 2;
+        let estimated_blocks = if hop > 0 {
+            frames
+                .saturating_div(hop)
+                .saturating_sub(GATING_HOPS_PER_BLOCK - 1)
+        } else {
+            0
+        };
+        let mut block_energies = Vec::with_capacity(estimated_blocks);
+        let abs_gate_energy = libm::pow(10.0, (ABSOLUTE_GATE_LUFS - LUFS_OFFSET_DB) / 10.0);
+        let mut gated_sum = 0.0f64;
+        let mut gated_count = 0usize;
+        let mut gating_ring = [0.0f64; GATING_HOPS_PER_BLOCK];
+        let mut gating_pos = 0usize;
+        let mut gating_filled = 0usize;
+        let mut on_hop = |hop_sum: f64| {
+            if block == 0 {
+                return;
+            }
+            gating_ring[gating_pos] = hop_sum;
+            gating_pos += 1;
+            if gating_pos == GATING_HOPS_PER_BLOCK {
+                gating_pos = 0;
+            }
+            if gating_filled < GATING_HOPS_PER_BLOCK {
+                gating_filled += 1;
+            }
+            if gating_filled == GATING_HOPS_PER_BLOCK {
+                let sum: f64 = gating_ring.iter().sum();
+                let z = sum / block as f64;
+                if z > abs_gate_energy {
+                    gated_sum += z;
+                    gated_count += 1;
+                    block_energies.push(z);
+                }
+            }
+        };
+
+        let mut short_terms = Vec::with_capacity(frames / step + 1);
+        let mut start = 0usize;
+        while start + step <= frames {
+            let end = start + step;
+            meter.add_interleaved_stereo_with_hop_observer(
+                &interleaved[start * 2..end * 2],
+                &mut on_hop,
+            );
+            short_terms.push(meter.short_term_lufs());
+            start = end;
+        }
+        if start < frames {
+            meter.add_interleaved_stereo_with_hop_observer(
+                &interleaved[start * 2..frames * 2],
                 &mut on_hop,
             );
         }

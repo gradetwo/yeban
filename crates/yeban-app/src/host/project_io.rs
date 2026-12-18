@@ -9671,9 +9671,12 @@ pub(super) fn spawn_wav_progress_ticker(
     progress: std::sync::Arc<crate::export_wav::WavRenderProgress>,
 ) -> std::thread::JoinHandle<()> {
     std::thread::spawn(move || {
-        let tick = std::time::Duration::from_secs(2);
-        let mut elapsed = 0u64;
-        let mut last_report = std::time::Instant::now();
+        // Batch 16 #19：200ms 轮询并在百分比或秒数变化时刷新，消除 2 秒长间隔导致的尾段卡顿观感。
+        let tick = std::time::Duration::from_millis(200);
+        let started = std::time::Instant::now();
+        let mut last_report = started;
+        let mut last_elapsed = 0u64;
+        let mut last_percent: Option<u8> = None;
         loop {
             let guard = stop
                 .stopped
@@ -9695,10 +9698,15 @@ pub(super) fn spawn_wav_progress_ticker(
                 continue;
             }
             last_report = std::time::Instant::now();
-            elapsed += 2;
+            let elapsed = started.elapsed().as_secs();
+            let percent = progress.percent();
+            if elapsed == last_elapsed && percent == last_percent {
+                continue;
+            }
+            last_elapsed = elapsed;
+            last_percent = percent;
             let target = target.clone();
             let lang = current_language();
-            let percent = progress.percent();
             let elapsed_line =
                 export_progress_elapsed_message(lang).replace("{}", &elapsed.to_string());
             let line = match percent {

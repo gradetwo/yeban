@@ -358,6 +358,7 @@ pub(crate) fn render_project_f32_with_assets_under_cancellable(
         0,
         cancel,
         None,
+        false,
     )
 }
 
@@ -396,6 +397,7 @@ pub fn render_project_f32_with_plans_under(
         start_frame,
         None,
         None,
+        false,
     )
 }
 
@@ -425,7 +427,121 @@ pub(crate) fn render_project_f32_with_plans_under_cancellable<B: AsRef<[u8]>>(
         start_frame,
         cancel,
         progress,
+        false,
     )
+}
+
+/// Batch 16 #19：当 `auto_limiter_if_hot` 开启且请求未显式开限制器时，单通多渲染
+/// `LOOKAHEAD_SAMPLES`（33 帧），由调用方就地预检并在过热时直接跑母线限制器，省去整曲二次渲染。
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn render_project_f32_for_auto_limiter_check<B: AsRef<[u8]>>(
+    project: &YebanProjectV1,
+    options: WavExportOptions,
+    sfz: Option<(
+        std::sync::Arc<yeban_engine::sfz_instrument::SfzInstrument>,
+        Option<PathBuf>,
+    )>,
+    assets: &[(AssetHash, B)],
+    project_dir: Option<&Path>,
+    start_frame: u64,
+    cancel: Option<Arc<AtomicBool>>,
+    progress: Option<&(dyn Fn(u64, u64) + Send + Sync)>,
+) -> Result<RenderProjectOutput, WavExportError> {
+    render_project_f32_with_plans_under_impl(
+        project,
+        options,
+        sfz,
+        assets,
+        BTreeMap::new(),
+        project_dir,
+        start_frame,
+        cancel,
+        progress,
+        true,
+    )
+}
+
+/// 判断导出区间是否早于工程可闻末端（需要尾帧 5 ms 淡出）；零分配 O(片段数)。
+#[must_use]
+pub(crate) fn should_apply_tail_fade(
+    project: &YebanProjectV1,
+    start_frame: u64,
+    requested_frames: u64,
+    sample_rate: u32,
+) -> bool {
+    let end_tick = crate::bridge::project_audible_end_tick(project);
+    if end_tick == 0 {
+        return false;
+    }
+    let Some(frames) = project
+        .tempo()
+        .frames_at_tick(end_tick, yeban_model::PPQ, sample_rate)
+    else {
+        return false;
+    };
+    let max_clip_offset = project
+        .tracks
+        .values()
+        .flat_map(|track| track.clips.values())
+        .filter(|placement| !placement.muted)
+        .map(|placement| placement.offset_samples.unwrap_or(0))
+        .max()
+        .unwrap_or(0)
+        .max(0);
+    let natural = frames.saturating_add(u64::try_from(max_clip_offset).unwrap_or(0));
+    natural > 0 && start_frame.saturating_add(requested_frames) < natural
+}
+
+/// 在交错样本上原位施加母线限制器并补偿 `LOOKAHEAD_SAMPLES` 帧前瞻延迟（单/双声道逐位一致）。
+pub(crate) fn apply_bus_limiter_in_place(
+    samples: &mut Vec<f32>,
+    channels: usize,
+    requested_frames: u64,
+) -> Result<u64, WavExportError> {
+    let channels = channels.max(1);
+    if channels > 2 {
+        return Err(WavExportError::Render(format!(
+            "母线限制器只支持单声道或立体声导出（请求的 channels = {channels}）"
+        )));
+    }
+    let requested = usize::try_from(requested_frames).unwrap_or(0);
+    let extra = LOOKAHEAD_SAMPLES;
+    let total = samples.len() / channels;
+    if total < requested + extra {
+        return Err(WavExportError::Render(format!(
+            "限制器补偿需要 {requested} + {extra} 帧，计划只给出 {total} 帧"
+        )));
+    }
+    let mut limiter = BusLimiter::new();
+    if channels == 1 {
+        limiter.process_mono(samples);
+        samples.copy_within(extra..extra + requested, 0);
+        samples.truncate(requested);
+    } else {
+        // 原位 128 帧栈缓冲分块限幅，省去 3 份整曲 `Vec<f32>` 分配与拷贝（逐位等价）。
+        let mut left_chunk = [0.0f32; 128];
+        let mut right_chunk = [0.0f32; 128];
+        let (pairs, _) = samples.as_chunks_mut::<2>();
+        let mut offset = 0usize;
+        while offset < total {
+            let frames = (total - offset).min(128);
+            for (i, pair) in pairs[offset..offset + frames].iter().enumerate() {
+                left_chunk[i] = pair[0];
+                right_chunk[i] = pair[1];
+            }
+            limiter.process_stereo(&mut left_chunk[..frames], &mut right_chunk[..frames]);
+            for (i, pair) in pairs[offset..offset + frames].iter_mut().enumerate() {
+                pair[0] = left_chunk[i];
+                pair[1] = right_chunk[i];
+            }
+            offset += frames;
+        }
+        let start_sample = extra * 2;
+        let keep_samples = requested * 2;
+        samples.copy_within(start_sample..start_sample + keep_samples, 0);
+        samples.truncate(keep_samples);
+    }
+    Ok(limiter.reduction_count())
 }
 
 /// 工程里是否有会走进程外隔离的外部插件（乐器或效果器绑定）。
@@ -450,6 +566,7 @@ fn render_project_f32_with_plans_under_impl<B: AsRef<[u8]>>(
     start_frame: u64,
     cancel: Option<Arc<AtomicBool>>,
     progress: Option<&(dyn Fn(u64, u64) + Send + Sync)>,
+    reserve_auto_limiter_lookahead: bool,
 ) -> Result<RenderProjectOutput, WavExportError> {
     let sfz_roots = match project_dir {
         Some(dir) => crate::sfz_load::SfzRoots::under_project(dir),
@@ -521,7 +638,7 @@ fn render_project_f32_with_plans_under_impl<B: AsRef<[u8]>>(
         None
     };
 
-    let render_frames = if options.limiter {
+    let render_frames = if options.limiter || reserve_auto_limiter_lookahead {
         options
             .frames
             .saturating_add(u64::try_from(LOOKAHEAD_SAMPLES).unwrap_or(0))
@@ -1048,12 +1165,14 @@ fn render_project_f32_with_plans_under_impl<B: AsRef<[u8]>>(
         return Err(WavExportError::Cancelled);
     }
 
+    let mut samples_mutated = false;
     if let Some(automation) = master_pan_automation.as_mut() {
         let channels = options.channels.max(1);
         let frames = output.samples.len() / channels;
         automation.apply_pan_block(&mut output.samples, start_frame, frames, channels, |pan| {
             pan_gains(pan, pan_law)
         });
+        samples_mutated = true;
     }
 
     let mut limiter_reductions = 0u64;
@@ -1061,89 +1180,28 @@ fn render_project_f32_with_plans_under_impl<B: AsRef<[u8]>>(
         // T-FIX-2017675：单声道与立体声都支持（GUI 自动限制器预检热时会
         // 无条件置 limiter=true，单声道用户不得被自动路径带进硬失败）；
         // 多于 2 声道仍响亮拒绝，不静默跳过。
-        let channels = options.channels.max(1);
-        if channels > 2 {
-            return Err(WavExportError::Render(format!(
-                "母线限制器只支持单声道或立体声导出（请求的 channels = {}）",
-                options.channels
-            )));
-        }
-        let requested = usize::try_from(options.frames).unwrap_or(0);
-        let extra = LOOKAHEAD_SAMPLES;
-        let total = output.samples.len() / channels;
-        if total < requested + extra {
-            return Err(WavExportError::Render(format!(
-                "限制器补偿需要 {requested} + {extra} 帧，计划只给出 {total} 帧"
-            )));
-        }
-        let mut limiter = BusLimiter::new();
-        if channels == 1 {
-            limiter.process_mono(&mut output.samples);
-            output.samples.copy_within(extra..extra + requested, 0);
-            output.samples.truncate(requested);
-        } else {
-            // 原位 128 帧栈缓冲分块限幅，省去 3 份整曲 `Vec<f32>` 分配与拷贝（逐位等价）。
-            let mut left_chunk = [0.0f32; 128];
-            let mut right_chunk = [0.0f32; 128];
-            let (pairs, _) = output.samples.as_chunks_mut::<2>();
-            let mut offset = 0usize;
-            while offset < total {
-                let frames = (total - offset).min(128);
-                for (i, pair) in pairs[offset..offset + frames].iter().enumerate() {
-                    left_chunk[i] = pair[0];
-                    right_chunk[i] = pair[1];
-                }
-                limiter.process_stereo(&mut left_chunk[..frames], &mut right_chunk[..frames]);
-                for (i, pair) in pairs[offset..offset + frames].iter_mut().enumerate() {
-                    pair[0] = left_chunk[i];
-                    pair[1] = right_chunk[i];
-                }
-                offset += frames;
-            }
-            let start_sample = extra * 2;
-            let keep_samples = requested * 2;
-            output
-                .samples
-                .copy_within(start_sample..start_sample + keep_samples, 0);
-            output.samples.truncate(keep_samples);
-        }
-        limiter_reductions = limiter.reduction_count();
+        limiter_reductions =
+            apply_bus_limiter_in_place(&mut output.samples, options.channels, options.frames)?;
         output.frames = options.frames;
+        samples_mutated = true;
     }
 
     // REQ-03: 截断渲染（请求终点早于工程可闻末端）尾帧淡出，与 MCP 同一实现。
-    let natural_frames = crate::bridge::ViewState::from_project(project)
-        .map(|view| view.audible_end_tick())
-        .ok()
-        .filter(|end_tick| *end_tick > 0)
-        .and_then(|end_tick| {
-            project
-                .tempo()
-                .frames_at_tick(end_tick, yeban_model::PPQ, options.sample_rate)
-        })
-        .map(|frames| {
-            let max_clip_offset = project
-                .tracks
-                .values()
-                .flat_map(|track| track.clips.values())
-                .filter(|placement| !placement.muted)
-                .map(|placement| placement.offset_samples.unwrap_or(0))
-                .max()
-                .unwrap_or(0)
-                .max(0);
-            frames.saturating_add(u64::try_from(max_clip_offset).unwrap_or(0))
-        });
-    if natural_frames
-        .is_some_and(|natural| natural > 0 && start_frame.saturating_add(options.frames) < natural)
+    // 当 `reserve_auto_limiter_lookahead` 开启时，留给 `export_wav` 在预检/就地限幅后施加。
+    if !reserve_auto_limiter_lookahead
+        && should_apply_tail_fade(project, start_frame, options.frames, options.sample_rate)
     {
         yeban_render::render::apply_tail_fade(
             &mut output.samples,
             options.channels.max(1),
             options.sample_rate,
         );
+        samples_mutated = true;
     }
 
-    output.digest = RenderOutput::digest_of(&output.samples);
+    if samples_mutated && !reserve_auto_limiter_lookahead {
+        output.digest = RenderOutput::digest_of(&output.samples);
+    }
 
     let source_peaks: Vec<(EntityId, f32)> = peak_bits
         .iter()

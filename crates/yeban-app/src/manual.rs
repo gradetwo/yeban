@@ -672,15 +672,118 @@ pub fn covered_anchors() -> impl Iterator<Item = &'static HelpAnchor> {
     HELP_ANCHORS.iter().filter(|row| row.is_covered())
 }
 
-/// 把一章 Markdown 解析成渲染行。规则见模块头；空行不产生行
+/// 去掉单行中的常见行内 Markdown 标记（Batch 16 #31）：
+/// - 反斜杠转义（`\_`、`\*`、`` \` ``、`\[`、`\]`、`\\`）
+/// - 链接 `[label](url)` → `label`
+/// - 行内代码 `` `code` `` → `code`
+/// - 加粗 `**text**` / `__text__` → `text`
+/// - 强调 `*text*` → `text`
+fn strip_inline_markdown(input: &str) -> String {
+    let chars: Vec<char> = input.chars().collect();
+    let len = chars.len();
+    let mut out = String::with_capacity(input.len());
+    let mut i = 0;
+    while i < len {
+        // 1. 反斜杠转义（如 `yeban\_propose\_section`）
+        if chars[i] == '\\' && i + 1 < len {
+            let next = chars[i + 1];
+            if matches!(next, '_' | '*' | '`' | '[' | ']' | '\\' | '#' | '-') {
+                out.push(next);
+                i += 2;
+                continue;
+            }
+        }
+        // 2. 行内代码 `` `...` ``
+        if chars[i] == '`' {
+            let mut end = i + 1;
+            while end < len && chars[end] != '`' {
+                end += 1;
+            }
+            if end < len {
+                let inner: String = chars[i + 1..end].iter().collect();
+                // 还原代码段内可能被 LaTeX/md 转义的 `\_`
+                out.push_str(&inner.replace("\\_", "_"));
+                i = end + 1;
+                continue;
+            }
+        }
+        // 3. 链接 `[text](url)` -> `text`
+        if chars[i] == '['
+            && let Some(close_bracket) = (i + 1..len).find(|&k| chars[k] == ']')
+            && close_bracket + 1 < len
+            && chars[close_bracket + 1] == '('
+            && let Some(close_paren) = (close_bracket + 2..len).find(|&k| chars[k] == ')')
+        {
+            let label: String = chars[i + 1..close_bracket].iter().collect();
+            out.push_str(&strip_inline_markdown(&label));
+            i = close_paren + 1;
+            continue;
+        }
+        // 4. 加粗 `**...**` 或 `__...__`
+        if i + 1 < len
+            && ((chars[i] == '*' && chars[i + 1] == '*')
+                || (chars[i] == '_' && chars[i + 1] == '_'))
+        {
+            let marker = chars[i];
+            if let Some(close) = (i + 2..len.saturating_sub(1))
+                .find(|&k| chars[k] == marker && chars[k + 1] == marker)
+            {
+                let inner: String = chars[i + 2..close].iter().collect();
+                out.push_str(&strip_inline_markdown(&inner));
+                i = close + 2;
+                continue;
+            }
+        }
+        // 5. 成对斜体 `*...*`（首尾不为空白，避免误伤乘号表达式）
+        if chars[i] == '*'
+            && i + 1 < len
+            && !chars[i + 1].is_whitespace()
+            && let Some(close) =
+                (i + 2..len).find(|&k| chars[k] == '*' && !chars[k - 1].is_whitespace())
+        {
+            let inner: String = chars[i + 1..close].iter().collect();
+            out.push_str(&strip_inline_markdown(&inner));
+            i = close + 1;
+            continue;
+        }
+        out.push(chars[i]);
+        i += 1;
+    }
+    out
+}
+
+/// 软换行续行拼接：两侧均为 ASCII 字母/数字/标点时补空格，中文边界直接拼接。
+fn append_wrapped_text(dest: &mut String, cont: &str) {
+    if dest.is_empty() || cont.is_empty() {
+        dest.push_str(cont);
+        return;
+    }
+    let last_ascii = dest.chars().last().is_some_and(|c| {
+        c.is_ascii_alphanumeric() || matches!(c, ',' | ';' | ':' | ')' | '`' | '.' | '/')
+    });
+    let first_ascii = cont
+        .chars()
+        .next()
+        .is_some_and(|c| c.is_ascii_alphanumeric() || matches!(c, '(' | '-' | '+' | '`'));
+    if last_ascii && first_ascii {
+        dest.push(' ');
+    }
+    dest.push_str(cont);
+}
+
+/// 把一章 Markdown 解析成渲染行。去掉块级与行内 Markdown 标记并折叠软换行段落（Batch 16 #31）。
 #[must_use]
 pub fn parse_chapter(markdown: &str) -> Vec<ManualLine> {
-    let mut lines = Vec::new();
+    let mut lines: Vec<ManualLine> = Vec::new();
     let mut in_code = false;
+    let mut open_block = false;
     for raw in markdown.lines() {
         let line = raw.trim_end();
-        if line.trim_start().starts_with("```") {
+        let leading_spaces = line.len() - line.trim_start().len();
+        let trimmed = line.trim();
+        if trimmed.starts_with("```") {
             in_code = !in_code;
+            open_block = false;
             continue;
         }
         if in_code {
@@ -690,35 +793,81 @@ pub fn parse_chapter(markdown: &str) -> Vec<ManualLine> {
             });
             continue;
         }
-        let trimmed = line.trim();
         if trimmed.is_empty() {
+            open_block = false;
             continue;
         }
-        if let Some(text) = trimmed.strip_prefix("### ") {
+        // 分隔线 `---` / `***`
+        if trimmed.len() >= 3
+            && (trimmed.chars().all(|c| c == '-') || trimmed.chars().all(|c| c == '*'))
+        {
+            open_block = false;
+            continue;
+        }
+        if let Some(text) = trimmed
+            .strip_prefix("#### ")
+            .or_else(|| trimmed.strip_prefix("### "))
+        {
             lines.push(ManualLine {
-                text: text.trim().to_owned(),
+                text: strip_inline_markdown(text.trim()),
                 level: 3,
             });
+            open_block = false;
         } else if let Some(text) = trimmed.strip_prefix("## ") {
             lines.push(ManualLine {
-                text: text.trim().to_owned(),
+                text: strip_inline_markdown(text.trim()),
                 level: 2,
             });
+            open_block = false;
         } else if let Some(text) = trimmed.strip_prefix("# ") {
             lines.push(ManualLine {
-                text: text.trim().to_owned(),
+                text: strip_inline_markdown(text.trim()),
                 level: 1,
             });
-        } else if let Some(text) = trimmed.strip_prefix("- ") {
+            open_block = false;
+        } else if leading_spaces >= 2
+            && let Some(text) = trimmed
+                .strip_prefix("- ")
+                .or_else(|| trimmed.strip_prefix("* "))
+        {
+            lines.push(ManualLine {
+                text: format!("    ◦ {}", text.trim()),
+                level: 0,
+            });
+            open_block = true;
+        } else if let Some(text) = trimmed
+            .strip_prefix("- ")
+            .or_else(|| trimmed.strip_prefix("* "))
+        {
             lines.push(ManualLine {
                 text: text.trim().to_owned(),
                 level: 4,
             });
+            open_block = true;
+        } else if let Some(text) = trimmed.strip_prefix("> ") {
+            let cont = text.trim();
+            if open_block && let Some(prev) = lines.last_mut() {
+                append_wrapped_text(&mut prev.text, cont);
+            } else {
+                lines.push(ManualLine {
+                    text: cont.to_owned(),
+                    level: 0,
+                });
+                open_block = true;
+            }
+        } else if open_block && let Some(prev) = lines.last_mut() {
+            append_wrapped_text(&mut prev.text, trimmed);
         } else {
             lines.push(ManualLine {
                 text: trimmed.to_owned(),
                 level: 0,
             });
+            open_block = true;
+        }
+    }
+    for line in &mut lines {
+        if line.level != 5 {
+            line.text = strip_inline_markdown(&line.text);
         }
     }
     lines
@@ -805,5 +954,47 @@ mod tests {
         for (index, (got, want)) in listed.iter().zip(&registered).enumerate() {
             assert_eq!(got, want, "快照第 {} 行与注册表不一致", index + 1);
         }
+    }
+
+    /// Batch 16 #31：所有内置手册章节正文解析后不得残留原始 Markdown 标记（`**`、`` ` ``、`\_`）。
+    #[test]
+    fn parse_chapter_strips_raw_markdown_markers_across_all_chapters() {
+        for chapter in CHAPTERS {
+            let parsed = parse_chapter(chapter.markdown);
+            assert!(!parsed.is_empty(), "章节 {} 不得为空", chapter.id);
+            for line in &parsed {
+                if line.level == 5 {
+                    continue; // 代码块原文保留
+                }
+                assert!(
+                    !line.text.contains("**"),
+                    "章节 {} 残留原始加粗标记: {:?}",
+                    chapter.id,
+                    line.text
+                );
+                assert!(
+                    !line.text.contains('`'),
+                    "章节 {} 残留原始反引号标记: {:?}",
+                    chapter.id,
+                    line.text
+                );
+                assert!(
+                    !line.text.contains("\\_"),
+                    "章节 {} 残留原始转义下划线: {:?}",
+                    chapter.id,
+                    line.text
+                );
+            }
+        }
+        let sample = parse_chapter(
+            "## 标题\n\n- **粗体** 与 `code_id` 及 [文档](https://example.com)\n  续行内容\n  - 子条目 `sub`\n",
+        );
+        assert_eq!(sample.len(), 3);
+        assert_eq!(sample[0].level, 2);
+        assert_eq!(sample[0].text, "标题");
+        assert_eq!(sample[1].level, 4);
+        assert_eq!(sample[1].text, "粗体 与 code_id 及 文档续行内容");
+        assert_eq!(sample[2].level, 0);
+        assert_eq!(sample[2].text, "    ◦ 子条目 sub");
     }
 }

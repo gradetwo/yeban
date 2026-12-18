@@ -1469,6 +1469,29 @@ pub struct SelectionSummary {
     pub end_tick: u64,
 }
 
+/// 零分配计算工程所有非主总线轨道上未静音片段的最远末端 tick（Batch 16 #19：与
+/// `ViewState::from_project(project)?.audible_end_tick()` 逐位一致，免去离线渲染末尾构建整棵 GUI 视图）。
+#[must_use]
+pub fn project_audible_end_tick(project: &YebanProjectV1) -> u64 {
+    let mut max_end = 0u64;
+    for (id, track) in &project.tracks {
+        if *id == project.master_bus_track_id {
+            continue;
+        }
+        for placement in track.clips.values() {
+            if !placement.muted {
+                let end = placement
+                    .start_tick
+                    .saturating_add(placement.duration_ticks);
+                if end > max_end {
+                    max_end = end;
+                }
+            }
+        }
+    }
+    max_end
+}
+
 /// 视图里的一个 MIDI 音符（`MidiNote` + 它落在哪个片段池条目上 + 投影算出的位置）。
 /// 26 字节栈内联 ULID 规范文本（零堆分配、可 `Copy`、`Deref<Target = str>`）。
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]

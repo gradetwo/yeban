@@ -15,7 +15,6 @@ use yeban_render::rf64::{AdmMetadata, ContainerKind, ContainerPlan, PcmFormat, w
 use yeban_render::rng::DeterministicDitherRng;
 use yeban_render::wav::{
     WavDurability, WavError, WavPublishError, WavWriteTarget, format_of, preflight_wav_target,
-    write_plain_wav_to_target,
 };
 
 /// WAV 位深的**唯一**可接受文本（CLI 与 GUI 共用）。
@@ -252,12 +251,10 @@ impl WavDurationSource {
 /// 工程末端推导的一小时上限（与 GUI 播种 / MCP `MAX_RENDER_FRAMES` 同档）。
 pub const MAX_PROJECT_END_SECONDS: f64 = 3600.0;
 
-/// 工程**可闻末端**的秒数（`None` = 空工程 / 换算失败）。
+/// 工程**可闻末端**的秒数（`None` = 空工程 / 换算失败；零分配 O(片段数)）。
 #[must_use]
 pub fn project_audible_end_seconds(project: &YebanProjectV1) -> Option<f64> {
-    let end_tick = crate::bridge::ViewState::from_project(project)
-        .ok()?
-        .audible_end_tick();
+    let end_tick = crate::bridge::project_audible_end_tick(project);
     if end_tick == 0 {
         return None;
     }
@@ -792,14 +789,12 @@ pub fn measure_master_samples(
     if frames == 0 {
         return None;
     }
-    let mut left = Vec::with_capacity(frames);
-    let mut right = Vec::with_capacity(frames);
-    if channels == 2 {
-        for &[l, r] in samples[..frames * 2].as_chunks::<2>().0 {
-            left.push(l);
-            right.push(r);
-        }
+    let master = if channels == 2 {
+        // Batch 16 #19：立体声直通交错并行测量，省去两份整曲 Vec<f32> 分配与反交错拷贝。
+        yeban_render::mastering::measure_master_interleaved(sample_rate, &samples[..frames * 2])?
     } else {
+        let mut left = Vec::with_capacity(frames);
+        let mut right = Vec::with_capacity(frames);
         for frame in 0..frames {
             let base = frame * channels;
             left.push(samples[base]);
@@ -809,8 +804,8 @@ pub fn measure_master_samples(
                 samples[base]
             });
         }
-    }
-    let master = yeban_render::mastering::measure_master(sample_rate, &left, &right)?;
+        yeban_render::mastering::measure_master(sample_rate, &left, &right)?
+    };
     Some(WavMeasurement {
         true_peak_dbtp: master
             .true_peak_dbtp
@@ -1005,8 +1000,14 @@ impl From<yeban_render::engine_source::EngineSourceError> for WavExportError {
 
 /// **最小音源**：按音符起止发出廉价方波（首尾各 64 帧线性包络），相位由**整数帧号**派生。
 pub(crate) struct NoteToneSource {
-    /// `(绝对起始帧, 结束帧, 2 * freq / sample_rate, 幅度)`。
+    /// `(绝对起始帧, 结束帧, 2 * freq / sample_rate, 幅度)`，按起始帧升序。
     notes: Vec<(u64, u64, f64, f32)>,
+    /// 扫描线游标：指向 `notes` 中尚未进入 `active` 的下一条音符。
+    next_note: usize,
+    /// 当前块内正在发声的音符子集（保持 `notes` 原始升序，100% 逐位一致）。
+    active: Vec<(u64, u64, f64, f32)>,
+    /// 上次渲染的起始帧，用于识别乱序调用并自动重置扫描线。
+    last_block_start: u64,
     /// ⭐ **引擎层的轨增益门**（可闻门 ＝ 静音/独奏 × 推子；默认 **`1.0`＝单位增益**）。
     track_gain: f32,
     /// ⭐ **轨声相**（`(左, 右)`；默认 **`(1.0, 1.0)`＝居中**，`#251`）。
@@ -1052,6 +1053,9 @@ impl NoteToneSource {
         notes.sort_unstable_by_key(|n| n.0);
         Self {
             notes,
+            next_note: 0,
+            active: Vec::new(),
+            last_block_start: 0,
             track_gain: 1.0,
             pan: (1.0, 1.0),
         }
@@ -1077,10 +1081,28 @@ impl NoteToneSource {
         self
     }
 
-    /// 该帧上所有正在发声的音符之和（`[-1, 1]` 之外的削波交给渲染层的母线）。
-    fn sample_at(&self, frame: u64) -> f32 {
+    /// 按块更新扫描线活跃音符集合（O(活跃声部 + 新进音符)，100% 保持原升序叠加顺序）。
+    fn prepare_active_for_block(&mut self, block_start: u64, block_end: u64) {
+        if block_start < self.last_block_start {
+            self.active.clear();
+            self.next_note = 0;
+        }
+        self.last_block_start = block_start;
+        self.active.retain(|n| n.1 > block_start);
+        while self.next_note < self.notes.len() && self.notes[self.next_note].0 < block_end {
+            let note = self.notes[self.next_note];
+            if note.1 > block_start {
+                self.active.push(note);
+            }
+            self.next_note += 1;
+        }
+    }
+
+    /// 该帧上所有活跃音符之和（`[-1, 1]` 之外的削波交给渲染层的母线）。
+    #[inline]
+    fn sample_active_at(&self, frame: u64) -> f32 {
         let mut value = 0.0_f32;
-        for &(start, end, phase_step, amp) in &self.notes {
+        for &(start, end, phase_step, amp) in &self.active {
             if frame < start || frame >= end {
                 continue;
             }
@@ -1103,6 +1125,9 @@ impl AudioSource for NoteToneSource {
     /// ⭐ 第五份报告 B-1（app 侧补齐）：冷启动定位 —— 起点在 `frame`
     fn seek_to(&mut self, frame: u64) -> Result<(), String> {
         self.notes.retain(|(start, ..)| *start >= frame);
+        self.active.clear();
+        self.next_note = 0;
+        self.last_block_start = frame;
         Ok(())
     }
 
@@ -1110,11 +1135,17 @@ impl AudioSource for NoteToneSource {
         out.fill(0.0);
         let channels = context.channels.max(1);
         let frames = context.frames.min(out.len() / channels);
+        let block_start = context.first_frame;
+        let block_end = block_start.saturating_add(frames as u64);
+        self.prepare_active_for_block(block_start, block_end);
+        if self.active.is_empty() {
+            return Ok(());
+        }
         let track_gain = self.track_gain();
         let (gain_l, gain_r) = self.pan;
         for index in 0..frames {
-            let frame = context.first_frame + index as u64;
-            let mut value = self.sample_at(frame);
+            let frame = block_start + index as u64;
+            let mut value = self.sample_active_at(frame);
             if track_gain != 1.0 {
                 value *= track_gain;
             }
@@ -1522,19 +1553,23 @@ pub fn export_wav_with_sfz_file_and_assets_to_target(
     let overwritten =
         matches!(target, WavWriteTarget::Replace(_)) && path.symlink_metadata().is_ok();
     let adm: Option<AdmMetadata> = None;
-    let (bytes, bits, durability_warning) = write_interleaved_wav_to_target_with_adm(
-        target,
-        &samples,
-        u16::try_from(options.channels).unwrap_or(u16::MAX),
-        options.sample_rate,
-        options.seed,
-        options.bit_depth,
-        planned_container,
-        adm.as_ref(),
-    )?;
-    let (digest, digest_kind) = match file_sha256_hex(path) {
-        Some(hex) => (hex, "file-sha256"),
-        None => (digest, "render-output"),
+    let (bytes, bits, durability_warning, streamed_sha256) =
+        write_interleaved_wav_to_target_with_adm(
+            target,
+            &samples,
+            u16::try_from(options.channels).unwrap_or(u16::MAX),
+            options.sample_rate,
+            options.seed,
+            options.bit_depth,
+            planned_container,
+            adm.as_ref(),
+        )?;
+    let (digest, digest_kind) = match streamed_sha256 {
+        Some(raw) => (hex_digest(&raw), "file-sha256"),
+        None => match file_sha256_hex(path) {
+            Some(hex) => (hex, "file-sha256"),
+            None => (digest, "render-output"),
+        },
     };
     Ok(WavExportReport {
         path: path.to_path_buf(),
@@ -1817,25 +1852,29 @@ pub fn export_wav_with_sfz_file_and_assets_to_target_range_cancellable_with_adm<
             project: project_rate,
         });
     }
-    let mut attempt = render_wav_attempt(
-        project,
-        options,
-        sfz.clone(),
-        assets,
-        project_dir,
-        start_frame,
-        cancel.clone(),
-        progress,
-    )?;
-    let preflight_true_peak_dbtp = attempt.true_peak_dbtp;
-    let mut auto_limiter_engaged = false;
-    if auto_limiter_if_hot
+    // Batch 16 #19：GUI 默认 `auto_limiter_if_hot && !options.limiter && loudness.is_none()` 时，
+    // 单通预留 +33 帧前瞻直接渲染一次，在内存中完成真峰值预检并在过热时就地施加母线限制器，
+    // 消除整曲二次重渲染（2× 提速 + 消除 99% 尾段进度停顿，100% 逐位一致）。
+    let (attempt, preflight_true_peak_dbtp, auto_limiter_engaged) = if auto_limiter_if_hot
         && !options.limiter
-        && let Some(peak) = preflight_true_peak_dbtp
-        && peak > GUI_LOOP_CLIP_GUARD_DBTP
+        && options.loudness.is_none()
+        && options.channels <= 2
+        && options.frames > 0
     {
-        options.limiter = true;
-        attempt = render_wav_attempt(
+        let progress_total = options.frames.saturating_mul(100) / 85;
+        let progress_cb;
+        let progress_cb_ref: Option<&(dyn Fn(u64, u64) + Send + Sync)> = match progress {
+            Some(sink) => {
+                progress_cb = move |processed: u64, total: u64| {
+                    let scaled = processed.min(total);
+                    let denom = total.max(1).saturating_mul(100) / 85;
+                    sink.report(scaled, denom.max(progress_total));
+                };
+                Some(&progress_cb)
+            }
+            None => None,
+        };
+        let mut rendered = crate::render_core::render_project_f32_for_auto_limiter_check(
             project,
             options,
             sfz,
@@ -1843,10 +1882,134 @@ pub fn export_wav_with_sfz_file_and_assets_to_target_range_cancellable_with_adm<
             project_dir,
             start_frame,
             cancel.clone(),
+            progress_cb_ref,
+        )?;
+        if wav_export_cancelled(cancel.as_ref()) {
+            return Err(WavExportError::Cancelled);
+        }
+        let channels = options.channels.max(1);
+        let requested_samples = usize::try_from(options.frames)
+            .unwrap_or(0)
+            .saturating_mul(channels);
+        let needs_tail_fade = crate::render_core::should_apply_tail_fade(
+            project,
+            start_frame,
+            options.frames,
+            options.sample_rate,
+        );
+        // 仅备份末尾 5 ms（~240 帧 = ~1.9 KB）以便预检热混音时原样恢复再进限制器。
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let fade_samples = (((f64::from(options.sample_rate) * 0.005).round() as usize).max(1))
+            .min(usize::try_from(options.frames).unwrap_or(0))
+            .saturating_mul(channels);
+        let tail_start = requested_samples.saturating_sub(fade_samples);
+        let tail_backup = if needs_tail_fade && requested_samples <= rendered.samples.len() {
+            let backup = rendered.samples[tail_start..requested_samples].to_vec();
+            yeban_render::render::apply_tail_fade(
+                &mut rendered.samples[..requested_samples],
+                channels,
+                options.sample_rate,
+            );
+            Some(backup)
+        } else {
+            None
+        };
+        if let Some(sink) = progress {
+            sink.report(
+                progress_total.saturating_mul(88) / 100,
+                progress_total.max(1),
+            );
+        }
+        let (preflight_tp, preflight_lufs, preflight_lra) = measure_master_metrics(
+            &rendered.samples[..requested_samples.min(rendered.samples.len())],
+            channels,
+            options.sample_rate,
+        );
+        if wav_export_cancelled(cancel.as_ref()) {
+            return Err(WavExportError::Cancelled);
+        }
+        let hot = preflight_tp.is_some_and(|peak| peak > GUI_LOOP_CLIP_GUARD_DBTP);
+        let (final_tp, final_lufs, final_lra) = if hot {
+            if let Some(backup) = tail_backup {
+                rendered.samples[tail_start..requested_samples].copy_from_slice(&backup);
+            }
+            rendered.limiter_reductions = crate::render_core::apply_bus_limiter_in_place(
+                &mut rendered.samples,
+                channels,
+                options.frames,
+            )?;
+            rendered.frames = options.frames;
+            if needs_tail_fade {
+                yeban_render::render::apply_tail_fade(
+                    &mut rendered.samples,
+                    channels,
+                    options.sample_rate,
+                );
+            }
+            options.limiter = true;
+            measure_master_metrics(&rendered.samples, channels, options.sample_rate)
+        } else {
+            rendered
+                .samples
+                .truncate(requested_samples.min(rendered.samples.len()));
+            rendered.frames = options.frames;
+            (preflight_tp, preflight_lufs, preflight_lra)
+        };
+        if wav_export_cancelled(cancel.as_ref()) {
+            return Err(WavExportError::Cancelled);
+        }
+        if let Some(sink) = progress {
+            sink.report(
+                progress_total.saturating_mul(94) / 100,
+                progress_total.max(1),
+            );
+        }
+        let clipped_samples = clipped_sample_count(&rendered.samples);
+        (
+            WavRenderAttempt {
+                rendered,
+                loudness_report: None,
+                clipped_samples,
+                true_peak_dbtp: final_tp,
+                integrated_lufs: final_lufs,
+                loudness_range_lu: final_lra,
+            },
+            preflight_tp,
+            hot,
+        )
+    } else {
+        let mut attempt = render_wav_attempt(
+            project,
+            options,
+            sfz.clone(),
+            assets,
+            project_dir,
+            start_frame,
+            cancel.clone(),
             progress,
         )?;
-        auto_limiter_engaged = true;
-    }
+        let preflight_true_peak_dbtp = attempt.true_peak_dbtp;
+        let mut auto_limiter_engaged = false;
+        if auto_limiter_if_hot
+            && !options.limiter
+            && let Some(peak) = preflight_true_peak_dbtp
+            && peak > GUI_LOOP_CLIP_GUARD_DBTP
+        {
+            options.limiter = true;
+            attempt = render_wav_attempt(
+                project,
+                options,
+                sfz,
+                assets,
+                project_dir,
+                start_frame,
+                cancel.clone(),
+                progress,
+            )?;
+            auto_limiter_engaged = true;
+        }
+        (attempt, preflight_true_peak_dbtp, auto_limiter_engaged)
+    };
     let effective_limiter = options.limiter;
     let WavRenderAttempt {
         rendered,
@@ -1909,19 +2072,27 @@ pub fn export_wav_with_sfz_file_and_assets_to_target_range_cancellable_with_adm<
     let overwritten =
         matches!(target, WavWriteTarget::Replace(_)) && path.symlink_metadata().is_ok();
     let adm = load_adm_metadata(adm_dir)?;
-    let (bytes, bits, durability_warning) = write_interleaved_wav_to_target_with_adm(
-        target,
-        &samples,
-        u16::try_from(options.channels).unwrap_or(u16::MAX),
-        options.sample_rate,
-        options.seed,
-        options.bit_depth,
-        planned_container,
-        adm.as_ref(),
-    )?;
-    let (digest, digest_kind) = match file_sha256_hex(path) {
-        Some(hex) => (hex, "file-sha256"),
-        None => (digest, "render-output"),
+    let (bytes, bits, durability_warning, streamed_sha256) =
+        write_interleaved_wav_to_target_with_adm(
+            target,
+            &samples,
+            u16::try_from(options.channels).unwrap_or(u16::MAX),
+            options.sample_rate,
+            options.seed,
+            options.bit_depth,
+            planned_container,
+            adm.as_ref(),
+        )?;
+    if let Some(sink) = progress {
+        let total = sink.total().max(1);
+        sink.report(total, total);
+    }
+    let (digest, digest_kind) = match streamed_sha256 {
+        Some(raw) => (hex_digest(&raw), "file-sha256"),
+        None => match file_sha256_hex(path) {
+            Some(hex) => (hex, "file-sha256"),
+            None => (digest, "render-output"),
+        },
     };
     let report = WavExportReport {
         path: path.to_path_buf(),
@@ -2064,7 +2235,7 @@ fn write_interleaved_wav_to_target(
     seed: u64,
     bit_depth: BitDepth,
 ) -> Result<(u64, u16, Option<String>), WavExportError> {
-    write_interleaved_wav_to_target_with_adm(
+    let (bytes, bits, warn, _sha) = write_interleaved_wav_to_target_with_adm(
         target,
         samples,
         channels,
@@ -2073,7 +2244,8 @@ fn write_interleaved_wav_to_target(
         bit_depth,
         ExportContainer::Wav,
         None,
-    )
+    )?;
+    Ok((bytes, bits, warn))
 }
 
 /// `T-FIX-2016544`（裁决 3621 F-03）：位深 × 容器组合的**响亮拒绝门**。
@@ -2095,6 +2267,9 @@ pub fn ensure_bit_depth_supported(
     Ok(())
 }
 
+/// 写盘回执四元组：字节数、实际位深、持久化告警、可选在线 SHA-256。
+type WavWriteOutcome = (u64, u16, Option<String>, Option<[u8; 32]>);
+
 /// 与 [`write_interleaved_wav_to_target`] 同一份量化器/抖动；`Bw64` 走
 #[allow(clippy::too_many_arguments)]
 fn write_interleaved_wav_to_target_with_adm(
@@ -2106,7 +2281,7 @@ fn write_interleaved_wav_to_target_with_adm(
     bit_depth: BitDepth,
     container: ExportContainer,
     adm: Option<&AdmMetadata>,
-) -> Result<(u64, u16, Option<String>), WavExportError> {
+) -> Result<WavWriteOutcome, WavExportError> {
     ensure_bit_depth_supported(container, bit_depth)?;
     if container.is_lossy() {
         if let Some(_metadata) = adm {
@@ -2132,7 +2307,7 @@ fn write_interleaved_wav_to_target_with_adm(
         let bytes = std::fs::metadata(target.path())
             .map_err(|error| WavExportError::Io(error.to_string()))?
             .len();
-        return Ok((bytes, 32, durability.warning().map(str::to_owned)));
+        return Ok((bytes, 32, durability.warning().map(str::to_owned), None));
     }
     if adm.is_some() && container != ExportContainer::Bw64 {
         return Err(WavExportError::Write(
@@ -2141,7 +2316,7 @@ fn write_interleaved_wav_to_target_with_adm(
     }
     // T-FIX-2016544（裁决 3621 F-03）：回执位深必须是**实际写出**的位深，
     // FLAC 走自己的量化器，同时跳过无用的整曲 `quantize()` PCM 缓冲分配。
-    let (written_bits, durability) = match container {
+    let (written_bits, durability, streamed_sha256) = match container {
         ExportContainer::Flac => {
             let (flac_bytes, bits) = match bit_depth {
                 BitDepth::Int24 => (
@@ -2156,24 +2331,27 @@ fn write_interleaved_wav_to_target_with_adm(
             };
             let flac_bytes =
                 flac_bytes.map_err(|error| WavExportError::Write(error.to_string()))?;
-            (bits, write_lossy_to_target(target, &flac_bytes)?)
+            (bits, write_lossy_to_target(target, &flac_bytes)?, None)
         }
         ExportContainer::Wav | ExportContainer::Bw64 => {
             let mut rng =
                 DeterministicDitherRng::new(u32::try_from(seed & u64::from(u32::MAX)).unwrap_or(1));
             let buffer = quantize(samples, bit_depth, &mut rng);
             let format = format_of(&buffer, channels.max(1), sample_rate);
-            let durability = match container {
-                ExportContainer::Wav => write_plain_wav_to_target(target, &format, &buffer)
-                    .map_err(map_wav_publish_error)?,
-                ExportContainer::Bw64 => {
-                    write_bw64_to_target(target, &format, &buffer, samples.len(), channels, adm)?
-                }
+            let (durability, sha256) = match container {
+                ExportContainer::Wav => yeban_render::wav::write_plain_wav_to_target_with_sha256(
+                    target, &format, &buffer,
+                )
+                .map_err(map_wav_publish_error)?,
+                ExportContainer::Bw64 => (
+                    write_bw64_to_target(target, &format, &buffer, samples.len(), channels, adm)?,
+                    None,
+                ),
                 _ => {
                     unreachable!("外层 match 已把容器收敛为 Wav/Bw64，Flac/Mp3/Ogg 不会进入此分支")
                 }
             };
-            (format.bits_per_sample, durability)
+            (format.bits_per_sample, durability, sha256)
         }
         ExportContainer::Mp3 | ExportContainer::Ogg => {
             unreachable!("有损编码分支已在量化之前返回")
@@ -2182,7 +2360,12 @@ fn write_interleaved_wav_to_target_with_adm(
     let bytes = std::fs::metadata(target.path())
         .map_err(|error| WavExportError::Io(error.to_string()))?
         .len();
-    Ok((bytes, written_bits, durability.warning().map(str::to_owned)))
+    Ok((
+        bytes,
+        written_bits,
+        durability.warning().map(str::to_owned),
+        streamed_sha256,
+    ))
 }
 
 /// 写有损编码（MP3 / OGG）：临时同目录文件 → `sync_all` → 发布（与 BW64 同一条范式）。
@@ -2350,7 +2533,7 @@ mod t2016544_tests {
         let samples = vec![0.25_f32, -0.5, 0.75, -1.0];
         for (depth, expected) in [(BitDepth::Int16, 16_u16), (BitDepth::Int24, 24)] {
             let path = dir.join(format!("master-{expected}.flac"));
-            let (bytes, bits, _warning) = write_interleaved_wav_to_target_with_adm(
+            let (bytes, bits, _warning, _sha) = write_interleaved_wav_to_target_with_adm(
                 WavWriteTarget::CreateNew(&path),
                 &samples,
                 2,

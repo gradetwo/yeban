@@ -551,8 +551,46 @@ pub fn measure_master_cancellable(
     )
 }
 
-/// 在立体声交错缓冲上按 4096 帧流式分块计算母带口径（16×）真峰值（dBTP），
-/// 仅占 32 KiB 栈/工作区缓冲（消除整曲 1.38 GB 重复反交错分配），并跳过冗余 LUFS 扫描。
+/// 扫描切片中已经通过多相 FIR 中心抽头（phase 0）的全局最大幅度，作为真峰值的精确下界。
+fn global_phase0_sample_peak(samples: &[f32]) -> f32 {
+    let valid_len = samples
+        .len()
+        .saturating_sub(yeban_dsp::meter::TRUE_PEAK_LATENCY_SAMPLES);
+    if valid_len == 0 {
+        return 0.0;
+    }
+    let slice = &samples[..valid_len];
+    if slice.len() >= TRUE_PEAK_PAR_CHUNK_FRAMES * 2 {
+        slice
+            .par_chunks(TRUE_PEAK_PAR_CHUNK_FRAMES)
+            .map(yeban_dsp::meter::scan_max_magnitude)
+            .reduce(|| 0.0f32, f32::max)
+    } else {
+        yeban_dsp::meter::scan_max_magnitude(slice)
+    }
+}
+
+/// 扫描交错立体声切片中已通过多相 FIR 中心抽头的全局最大幅度（精确下界）。
+fn global_interleaved_phase0_sample_peak(samples: &[f32]) -> f32 {
+    let frames = samples.len() / 2;
+    let valid_frames = frames.saturating_sub(yeban_dsp::meter::TRUE_PEAK_LATENCY_SAMPLES);
+    if valid_frames == 0 {
+        return 0.0;
+    }
+    let slice = &samples[..valid_frames * 2];
+    if valid_frames >= TRUE_PEAK_PAR_CHUNK_FRAMES * 2 {
+        slice
+            .par_chunks(TRUE_PEAK_PAR_CHUNK_FRAMES * 2)
+            .map(yeban_dsp::meter::scan_max_magnitude)
+            .reduce(|| 0.0f32, f32::max)
+    } else {
+        yeban_dsp::meter::scan_max_magnitude(slice)
+    }
+}
+
+/// 在立体声交错缓冲上分块并行计算母带口径（16×）真峰值（dBTP），
+/// 用全局 phase-0 样本峰值预置跨线程共享递增下界（L1 范数安全跳过低/中电平整块，
+/// 100% 逐位一致），仅占 32 KiB 栈缓冲（零整曲反交错分配）。
 #[must_use]
 pub fn measure_interleaved_true_peak_cancellable(
     sample_rate: u32,
@@ -560,44 +598,173 @@ pub fn measure_interleaved_true_peak_cancellable(
     cancel: Option<&AtomicBool>,
 ) -> Option<f32> {
     GatedLoudness::for_sample_rate(sample_rate as f32)?;
+    let peak = measure_interleaved_true_peak_linear(
+        samples,
+        MASTERING_TRUE_PEAK_OVERSAMPLING.phases(),
+        cancel,
+    )?;
+    Some(amplitude_to_dbtp(peak))
+}
+
+fn measure_interleaved_true_peak_linear(
+    samples: &[f32],
+    phases: usize,
+    cancel: Option<&AtomicBool>,
+) -> Option<f32> {
     if cancel.is_some_and(|token| token.load(Ordering::Relaxed)) {
         return None;
     }
-    let phases = MASTERING_TRUE_PEAK_OVERSAMPLING.phases();
-    let mut det_l = TruePeakDetector::with_oversampling(phases)
-        .expect("TruePeakOversampling 的两档都必须被 yeban-dsp 支持");
-    let mut det_r = TruePeakDetector::with_oversampling(phases)
-        .expect("TruePeakOversampling 的两档都必须被 yeban-dsp 支持");
-    const CHUNK_FRAMES: usize = 4096;
-    let mut left_buf = [0.0_f32; CHUNK_FRAMES];
-    let mut right_buf = [0.0_f32; CHUNK_FRAMES];
-    let mut peak = 0.0_f32;
-    for chunk in samples.chunks(CHUNK_FRAMES * 2) {
+    let frames = samples.len() / 2;
+    if frames == 0 {
+        return Some(0.0);
+    }
+    let l1_bound = yeban_dsp::meter::true_peak_l1_bound(phases);
+    let seed_floor = global_interleaved_phase0_sample_peak(samples);
+    let shared_floor = std::sync::atomic::AtomicU32::new(seed_floor.to_bits());
+    let num_chunks = frames.div_ceil(TRUE_PEAK_PAR_CHUNK_FRAMES);
+
+    let process_chunk = |chunk_idx: usize| -> Option<f32> {
         if cancel.is_some_and(|token| token.load(Ordering::Relaxed)) {
             return None;
         }
-        let frames = chunk.len() / 2;
-        if frames == 0 {
-            continue;
+        let start = chunk_idx * TRUE_PEAK_PAR_CHUNK_FRAMES;
+        let end = (start + TRUE_PEAK_PAR_CHUNK_FRAMES).min(frames);
+        let prefix_start = start.saturating_sub(TRUE_PEAK_PREFIX_SAMPLES);
+        let cur_floor = f32::from_bits(shared_floor.load(Ordering::Relaxed));
+        let chunk_max = yeban_dsp::meter::scan_max_magnitude(&samples[prefix_start * 2..end * 2]);
+        if chunk_max * l1_bound <= cur_floor {
+            return Some(cur_floor);
         }
-        for ((dst_l, dst_r), &[l, r]) in left_buf[..frames]
-            .iter_mut()
-            .zip(right_buf[..frames].iter_mut())
-            .zip(chunk.as_chunks::<2>().0.iter())
-        {
-            *dst_l = l;
-            *dst_r = r;
+        let mut det_l = TruePeakDetector::with_oversampling(phases)
+            .expect("TruePeakOversampling 的两档都必须被 yeban-dsp 支持");
+        let mut det_r = TruePeakDetector::with_oversampling(phases)
+            .expect("TruePeakOversampling 的两档都必须被 yeban-dsp 支持");
+        const SUB_FRAMES: usize = 4096;
+        let mut left_buf = [0.0_f32; SUB_FRAMES];
+        let mut right_buf = [0.0_f32; SUB_FRAMES];
+        if start > prefix_start {
+            let prefix_len = start - prefix_start;
+            for ((dst_l, dst_r), &[l, r]) in left_buf[..prefix_len]
+                .iter_mut()
+                .zip(right_buf[..prefix_len].iter_mut())
+                .zip(
+                    samples[prefix_start * 2..start * 2]
+                        .as_chunks::<2>()
+                        .0
+                        .iter(),
+                )
+            {
+                *dst_l = l;
+                *dst_r = r;
+            }
+            det_l.seed_window(&left_buf[..prefix_len]);
+            det_r.seed_window(&right_buf[..prefix_len]);
         }
-        let pl = det_l.process_cancellable(&left_buf[..frames], cancel)?;
-        let pr = det_r.process_cancellable(&right_buf[..frames], cancel)?;
-        peak = peak.max(pl).max(pr);
-    }
-    let dbtp = if peak > 0.0 {
-        20.0 * peak.log10()
-    } else {
-        f32::NEG_INFINITY
+        let mut peak = cur_floor;
+        let mut offset = start;
+        while offset < end {
+            if cancel.is_some_and(|token| token.load(Ordering::Relaxed)) {
+                return None;
+            }
+            let n = (end - offset).min(SUB_FRAMES);
+            let sub_slice = &samples[offset * 2..(offset + n) * 2];
+            let sub_floor = peak.max(f32::from_bits(shared_floor.load(Ordering::Relaxed)));
+            let prefix_lo = offset.saturating_sub(TRUE_PEAK_PREFIX_SAMPLES);
+            let sub_max =
+                yeban_dsp::meter::scan_max_magnitude(&samples[prefix_lo * 2..(offset + n) * 2]);
+            if sub_max * l1_bound <= sub_floor {
+                let tail_start = (offset + n).saturating_sub(TRUE_PEAK_PREFIX_SAMPLES + 1);
+                let tail_n = (offset + n) - tail_start;
+                for ((dst_l, dst_r), &[l, r]) in left_buf[..tail_n]
+                    .iter_mut()
+                    .zip(right_buf[..tail_n].iter_mut())
+                    .zip(
+                        samples[tail_start * 2..(offset + n) * 2]
+                            .as_chunks::<2>()
+                            .0
+                            .iter(),
+                    )
+                {
+                    *dst_l = l;
+                    *dst_r = r;
+                }
+                det_l.seed_window(&left_buf[..tail_n]);
+                det_r.seed_window(&right_buf[..tail_n]);
+                offset += n;
+                continue;
+            }
+            for ((dst_l, dst_r), &[l, r]) in left_buf[..n]
+                .iter_mut()
+                .zip(right_buf[..n].iter_mut())
+                .zip(sub_slice.as_chunks::<2>().0.iter())
+            {
+                *dst_l = l;
+                *dst_r = r;
+            }
+            let pl = det_l.process_with_floor(&left_buf[..n], sub_floor);
+            let pr = det_r.process_with_floor(&right_buf[..n], sub_floor.max(pl));
+            let local = pl.max(pr);
+            if local > peak {
+                peak = local;
+            }
+            if local.is_finite() && local > sub_floor && local > 0.0 {
+                shared_floor.fetch_max(local.to_bits(), Ordering::Relaxed);
+            }
+            offset += n;
+        }
+        Some(peak)
     };
-    Some(dbtp)
+
+    if num_chunks <= 1 {
+        let p = process_chunk(0)?;
+        return Some(p.max(seed_floor));
+    }
+    let peak = (0..num_chunks)
+        .into_par_iter()
+        .try_fold(|| seed_floor, |acc, idx| Some(acc.max(process_chunk(idx)?)))
+        .try_reduce(|| seed_floor, |a, b| Some(a.max(b)))?;
+    Some(peak.max(seed_floor))
+}
+
+/// 在交错立体声缓冲上并行测量完整母带响度与真峰值（零整曲反交错分配，与 [`measure_master`] 逐位一致）。
+#[must_use]
+pub fn measure_master_interleaved(sample_rate: u32, samples: &[f32]) -> Option<MasterLoudness> {
+    measure_master_interleaved_cancellable_at(
+        sample_rate,
+        samples,
+        MASTERING_TRUE_PEAK_OVERSAMPLING,
+        None,
+    )
+}
+
+/// 与 [`measure_master_cancellable_at`] 逐位等价，但直接消费交错立体声切片（`L, R, L, R, ...`）。
+#[must_use]
+pub fn measure_master_interleaved_cancellable_at(
+    sample_rate: u32,
+    samples: &[f32],
+    oversampling: TruePeakOversampling,
+    cancel: Option<&AtomicBool>,
+) -> Option<MasterLoudness> {
+    let rate = sample_rate as f32;
+    GatedLoudness::for_sample_rate(rate)?;
+    if cancel.is_some_and(|token| token.load(Ordering::Relaxed)) {
+        return None;
+    }
+    let phases = oversampling.phases();
+    let (scan, true_peak) = rayon::join(
+        || GatedLoudness::scan_interleaved_stereo_with_integrated(rate, samples),
+        || measure_interleaved_true_peak_linear(samples, phases, cancel),
+    );
+    let scan = scan?;
+    let true_peak = true_peak?;
+    Some(MasterLoudness {
+        integrated_lufs: scan.integrated_lufs,
+        loudness_range_lu: loudness_range_from_short_term(&scan.short_terms),
+        max_momentary_lufs: scan.max_momentary_lufs,
+        max_short_term_lufs: scan.max_short_term_lufs,
+        true_peak_dbtp: amplitude_to_dbtp(true_peak),
+        oversampling,
+    })
 }
 
 /// 与 [`measure_master`] 相同, 但**显式指定**真峰值过采样倍数。
@@ -619,32 +786,48 @@ const TRUE_PEAK_PREFIX_SAMPLES: usize = 31;
 fn measure_channel_true_peak(
     samples: &[f32],
     phases: usize,
+    shared_floor: &std::sync::atomic::AtomicU32,
     cancel: Option<&AtomicBool>,
 ) -> Option<f32> {
+    let l1_bound = yeban_dsp::meter::true_peak_l1_bound(phases);
     if samples.len() < TRUE_PEAK_PAR_CHUNK_FRAMES {
+        let cur_floor = f32::from_bits(shared_floor.load(Ordering::Relaxed));
+        let whole_max = yeban_dsp::meter::scan_max_magnitude(samples);
+        if whole_max * l1_bound <= cur_floor {
+            return Some(cur_floor);
+        }
         let mut detector = TruePeakDetector::with_oversampling(phases)
             .expect("TruePeakOversampling 的两档都必须被 yeban-dsp 支持");
-        return detector.process_cancellable(samples, cancel);
+        return detector.process_cancellable_with_shared_floor(samples, shared_floor, cancel);
     }
     let num_chunks = samples.len().div_ceil(TRUE_PEAK_PAR_CHUNK_FRAMES);
     (0..num_chunks)
         .into_par_iter()
         .try_fold(
-            || 0.0f32,
+            || f32::from_bits(shared_floor.load(Ordering::Relaxed)),
             |acc, chunk_idx| {
                 if cancel.is_some_and(|token| token.load(Ordering::Relaxed)) {
                     return None;
                 }
                 let start = chunk_idx * TRUE_PEAK_PAR_CHUNK_FRAMES;
                 let end = (start + TRUE_PEAK_PAR_CHUNK_FRAMES).min(samples.len());
+                let prefix_start = start.saturating_sub(TRUE_PEAK_PREFIX_SAMPLES);
+                let cur_floor = acc.max(f32::from_bits(shared_floor.load(Ordering::Relaxed)));
+                let chunk_max = yeban_dsp::meter::scan_max_magnitude(&samples[prefix_start..end]);
+                if chunk_max * l1_bound <= cur_floor {
+                    return Some(cur_floor);
+                }
                 let mut detector = TruePeakDetector::with_oversampling(phases)
                     .expect("TruePeakOversampling 的两档都必须被 yeban-dsp 支持");
-                if start > 0 {
-                    let prefix_start = start.saturating_sub(TRUE_PEAK_PREFIX_SAMPLES);
-                    let _ = detector.process(&samples[prefix_start..start]);
+                if start > prefix_start {
+                    detector.seed_window(&samples[prefix_start..start]);
                 }
-                let chunk_peak = detector.process_cancellable(&samples[start..end], cancel)?;
-                Some(acc.max(chunk_peak))
+                let chunk_peak = detector.process_cancellable_with_shared_floor(
+                    &samples[start..end],
+                    shared_floor,
+                    cancel,
+                )?;
+                Some(cur_floor.max(chunk_peak))
             },
         )
         .try_reduce(|| 0.0f32, |a, b| Some(a.max(b)))
@@ -675,10 +858,17 @@ pub fn measure_master_cancellable_at(
     let (scan, (left_peak, right_peak)) = rayon::join(
         || GatedLoudness::scan_stereo_with_integrated(rate, left_slice, right_slice),
         || {
-            rayon::join(
-                || measure_channel_true_peak(left_slice, phases, cancel),
-                || measure_channel_true_peak(right_slice, phases, cancel),
-            )
+            let (seed_l, seed_r) = rayon::join(
+                || global_phase0_sample_peak(left_slice),
+                || global_phase0_sample_peak(right_slice),
+            );
+            let seed_floor = seed_l.max(seed_r);
+            let shared_floor = std::sync::atomic::AtomicU32::new(seed_floor.to_bits());
+            let (pl, pr) = rayon::join(
+                || measure_channel_true_peak(left_slice, phases, &shared_floor, cancel),
+                || measure_channel_true_peak(right_slice, phases, &shared_floor, cancel),
+            );
+            (pl.map(|p| p.max(seed_floor)), pr.map(|p| p.max(seed_floor)))
         },
     );
 
