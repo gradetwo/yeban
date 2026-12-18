@@ -1105,7 +1105,7 @@ export component ExportWavDialog inherits Rectangle {
             Rectangle {
                 x: Tokens.space-6;
                 y: 384px + root.measurement-row-shift;
-                visible: root.advanced-open;
+                visible: root.advanced-open || root.measurement != "";
                 width: parent.width - 48px;
                 height: 16px;
                 clip: true;

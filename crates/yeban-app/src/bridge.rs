@@ -320,11 +320,23 @@ pub fn host_to_painted(x: f32, y: f32) -> (f32, f32) {
     )
 }
 
-/// 音高 → 车道索引：**整数**、钳制、上界 `0`（高音在上）。
+/// 音高 → 车道索引：**整数**、上界钳制 `0`（高音在上），向下自然延伸覆盖全部渲染行（C2–B3 等低音区）。
+/// 与 `piano_roll.slint` 的 `row-pitch(row) = base-midi-pitch + 15 - row` 严格互逆。
 #[must_use]
 pub fn pitch_lane_with_base(pitch: u8, base_pitch: u8) -> i32 {
-    let offset = i32::from(pitch.saturating_sub(base_pitch)).min(PITCH_LANE_COUNT - 1);
-    PITCH_LANE_COUNT - 1 - offset
+    let top_pitch = i32::from(base_pitch) + (PITCH_LANE_COUNT - 1);
+    (top_pitch - i32::from(pitch)).max(0)
+}
+
+/// 按实际渲染行数计算的可见音高窗口（`row_count >= PITCH_LANE_COUNT` 时向下扩展覆盖 C2–B3 等低音行）。
+/// 当 `row_count == PITCH_LANE_COUNT`（16）时与 [`visible_pitch_range_for`] 完全一致。
+#[must_use]
+pub fn visible_pitch_range_for_rows(base_pitch: u8, row_count: i32) -> (u8, u8) {
+    let rows = row_count.max(PITCH_LANE_COUNT);
+    let top = (i32::from(base_pitch) + (PITCH_LANE_COUNT - 1)).clamp(0, 127);
+    let bottom = (top - (rows - 1)).max(0);
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    (bottom as u8, top as u8)
 }
 
 /// 可见音高窗口的**唯一**算术（[`ViewState::visible_pitch_range`] 与 host 共用）。
@@ -389,6 +401,20 @@ pub fn lane_at_y(y: f32) -> Option<i32> {
     }
     let lane = ((y - NOTE_INSET_Y_PX) / PITCH_LANE_HEIGHT_PX).floor();
     if lane < 0.0 || lane >= PITCH_LANE_COUNT as f32 {
+        return None;
+    }
+    #[allow(clippy::cast_possible_truncation)]
+    Some(lane as i32)
+}
+
+/// 覆盖全部渲染行（含 C2–B3 等低音区，上限 128 个 MIDI 音高）的 **y → 行号** 反向映射（#10）。
+#[must_use]
+pub fn lane_at_y_unbounded(y: f32) -> Option<i32> {
+    if !y.is_finite() {
+        return None;
+    }
+    let lane = ((y - NOTE_INSET_Y_PX) / PITCH_LANE_HEIGHT_PX).floor();
+    if !(0.0..128.0).contains(&lane) {
         return None;
     }
     #[allow(clippy::cast_possible_truncation)]
@@ -892,8 +918,8 @@ pub fn pencil_plan_for_zoom(
     grid_ticks: u64,
     base_pitch: u8,
 ) -> Option<NotePlan> {
-    let lane = lane_at_y(y)?;
-    let pitch = pitch_for_lane_with_base(lane, base_pitch)?;
+    let lane = lane_at_y_unbounded(y)?;
+    let pitch = pitch_for_roll_row_with_base(lane, base_pitch)?;
     let px = scroll_x.max(0.0) + x.max(0.0);
     let start_tick = if !px.is_finite() || px > u32::MAX as f32 {
         0
@@ -3604,6 +3630,60 @@ impl BuiltinEffect {
             Self::Transient => "Transient Shaper",
             Self::Crusher => "Bit Crusher",
             Self::Noise => "Noise Source",
+        }
+    }
+
+    /// 对应 `track_instrument_change` 接受的规范 `fx:*` 动作标识（唯一真源）。
+    #[must_use]
+    pub const fn fx_action_id(self) -> &'static str {
+        match self {
+            Self::Eq => "fx:eq",
+            Self::Reverb => "fx:reverb",
+            Self::Compressor => "fx:compressor",
+            Self::Delay => "fx:delay",
+            Self::ConvolutionReverb => "fx:convolution",
+            Self::SampleDelay => "fx:sample-delay",
+            Self::Clipper => "fx:clipper",
+            Self::Tape => "fx:tape",
+            Self::Limiter => "fx:limiter",
+            Self::NoiseGate => "fx:gate",
+            Self::AmpCab => "fx:amp-cab",
+            Self::MultibandComp => "fx:multiband",
+            Self::DeEsser => "fx:deesser",
+            Self::MicroPitch => "fx:micro-pitch",
+            Self::VocalRider => "fx:vocal-rider",
+            Self::VocalShifter => "fx:vocal-shifter",
+            Self::Comb => "fx:comb",
+            Self::Transient => "fx:transient",
+            Self::Crusher => "fx:crusher",
+            Self::Noise => "fx:noise",
+        }
+    }
+
+    /// 左栏浏览器效果器条目的中文说明（同时作为中英文关键词检索源）。
+    #[must_use]
+    pub const fn browser_desc(self) -> &'static str {
+        match self {
+            Self::Eq => "内置六段塑形均衡器（EQ）",
+            Self::Reverb => "内置算法混响（Freeverb）",
+            Self::Compressor => "内置软膝动态压缩器（Compressor）",
+            Self::Delay => "内置乒乓立体声延迟（Delay）",
+            Self::ConvolutionReverb => "内置卷积混响（Convolution Reverb）",
+            Self::SampleDelay => "内置采样延迟 / 相位对齐（Sample Delay）",
+            Self::Clipper => "内置软/硬削波器（Clipper）",
+            Self::Tape => "内置磁带饱和（Tape Saturation）",
+            Self::Limiter => "内置母带真峰值限制器（Limiter）",
+            Self::NoiseGate => "内置噪声门 / 侧链闪避器（Noise Gate）",
+            Self::AmpCab => "内置吉他箱头与箱体模拟（Amp & Cab）",
+            Self::MultibandComp => "内置三段多段压缩器（Multiband Compressor）",
+            Self::DeEsser => "内置齿音消除器（De-Esser）",
+            Self::MicroPitch => "内置立体声微移调加厚（Micro-Pitch）",
+            Self::VocalRider => "内置自动人声电平骑乘（Vocal Rider）",
+            Self::VocalShifter => "内置共振峰移调塑形器（Vocal Shifter）",
+            Self::Comb => "内置梳状滤波共振（Comb Filter）",
+            Self::Transient => "内置瞬态塑形器（Transient Shaper）",
+            Self::Crusher => "内置位深/采样率碾碎（Bit Crusher）",
+            Self::Noise => "内置噪声源（Noise Source）",
         }
     }
 }
@@ -6496,6 +6576,40 @@ fn browser_category_projection(
     (rows, reason, total)
 }
 
+fn browser_effect_rows(query: &str) -> (Vec<BrowserItemRow>, String, usize) {
+    let total = BuiltinEffect::ALL.len();
+    let needles: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
+    let rows: Vec<BrowserItemRow> = BuiltinEffect::ALL
+        .iter()
+        .copied()
+        .filter(|effect| {
+            needles.is_empty()
+                || needles.iter().all(|needle| {
+                    contains_case_insensitive(effect.display_name(), needle)
+                        || contains_case_insensitive(effect.browser_desc(), needle)
+                        || contains_case_insensitive(effect.group_id(), needle)
+                        || contains_case_insensitive(effect.fx_action_id(), needle)
+                })
+        })
+        .map(|effect| BrowserItemRow {
+            name: effect.display_name().to_owned(),
+            desc: effect.browser_desc().to_owned(),
+            tag: "effect".to_owned(),
+            format: "内置 FX".to_owned(),
+        })
+        .collect();
+    let reason = if rows.is_empty() {
+        if !query.is_empty() {
+            sidebar_no_match_reason(query, total)
+        } else {
+            BROWSER_EMPTY_EFFECTS_REASON.to_owned()
+        }
+    } else {
+        String::new()
+    };
+    (rows, reason, total)
+}
+
 /// 左栏统一浏览器的投影（真实来源 ∪ 搜索串 ⇒ 行 + 标签计数 + 空态理由）。
 #[must_use]
 pub fn browser_projection(view: &ViewState, query: &str) -> BrowserProjection {
@@ -6504,11 +6618,21 @@ pub fn browser_projection(view: &ViewState, query: &str) -> BrowserProjection {
     let query = query.trim();
     let (instrument_rows, instrument_reason, instrument_total) =
         browser_category_projection(view, 0, query);
+    let (effect_rows, effect_reason, effect_total) = browser_effect_rows(query);
     let (sample_rows, sample_reason, sample_total) = browser_category_projection(view, 1, query);
     let (_preset_rows, preset_reason, _preset_total) = browser_category_projection(view, 2, query);
-    let counts = [instrument_rows.len(), 0, sample_rows.len(), 0];
-    let base_total = instrument_total + sample_total;
-    let rows: Vec<BrowserItemRow> = instrument_rows.into_iter().chain(sample_rows).collect();
+    let counts = [
+        instrument_rows.len(),
+        effect_rows.len(),
+        sample_rows.len(),
+        0,
+    ];
+    let base_total = instrument_total + effect_total + sample_total;
+    let rows: Vec<BrowserItemRow> = instrument_rows
+        .into_iter()
+        .chain(effect_rows)
+        .chain(sample_rows)
+        .collect();
     let empty_all = if rows.is_empty() {
         if !query.is_empty() && base_total > 0 {
             sidebar_no_match_reason(query, base_total)
@@ -6523,7 +6647,7 @@ pub fn browser_projection(view: &ViewState, query: &str) -> BrowserProjection {
         counts,
         empty_all,
         empty_instrument: instrument_reason,
-        empty_effect: BROWSER_EMPTY_EFFECTS_REASON.to_owned(),
+        empty_effect: effect_reason,
         empty_sample: sample_reason,
         empty_preset: preset_reason,
     }
@@ -8369,13 +8493,15 @@ impl ViewState {
         base_pitch: u8,
     ) -> Option<usize> {
         let left_edge = scroll_x.max(0.0);
-        let (min_pitch, max_pitch) = visible_pitch_range_for(base_pitch, PITCH_LANE_COUNT);
+        let max_pitch = base_pitch
+            .saturating_add((PITCH_LANE_COUNT - 1) as u8)
+            .min(127);
         let candidates = self
             .notes_visible_in(scroll_x, viewport_width)
             .into_iter()
             .filter_map(|index| {
                 let note = &self.notes[index];
-                if note.pitch < min_pitch || note.pitch > max_pitch {
+                if note.pitch > max_pitch {
                     return None;
                 }
                 if clip_scope.is_some_and(|scope| note.clip_id.as_ref() != scope) {
@@ -12760,5 +12886,64 @@ mod limiter_status_line_i18n_tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn browser_projection_exposes_all_builtin_effects_including_compressor() {
+        use super::{BuiltinEffect, ViewState, browser_projection};
+        let project = yeban_model::samples::filled_project();
+        let view = ViewState::from_project(&project).expect("view");
+        let all = browser_projection(&view, "");
+        assert_eq!(all.counts[1], BuiltinEffect::ALL.len());
+        assert!(all.empty_effect.is_empty());
+        assert!(
+            all.rows
+                .iter()
+                .any(|row| row.tag == "effect" && row.name == "Compressor")
+        );
+
+        let zh_search = browser_projection(&view, "压缩");
+        assert!(
+            zh_search
+                .rows
+                .iter()
+                .any(|row| row.tag == "effect" && row.name == "Compressor")
+        );
+
+        let en_search = browser_projection(&view, "compressor");
+        assert!(
+            en_search
+                .rows
+                .iter()
+                .any(|row| row.tag == "effect" && row.name == "Compressor")
+        );
+    }
+
+    #[test]
+    fn piano_roll_low_keys_c2_to_b3_map_and_place_consistently() {
+        use super::{
+            DEFAULT_TICKS_PER_PIXEL, pencil_plan_for_zoom, pitch_lane_with_base,
+            pitch_lane_y_with_base, visible_pitch_range_for_rows,
+        };
+        // base_pitch = 60 (C4): top row 0 = D#5 (75), row 15 = C4 (60), row 16 = B3 (59), row 39 = C2 (36)
+        assert_eq!(pitch_lane_with_base(75, 60), 0);
+        assert_eq!(pitch_lane_with_base(60, 60), 15);
+        assert_eq!(pitch_lane_with_base(59, 60), 16);
+        assert_eq!(pitch_lane_with_base(36, 60), 39);
+
+        let y_c2 = pitch_lane_y_with_base(36, 60);
+        let plan =
+            pencil_plan_for_zoom(DEFAULT_TICKS_PER_PIXEL, 960, 0.0, 20.0, y_c2 + 1.0, 240, 60)
+                .expect("C2 click must produce a valid note plan");
+        assert_eq!(plan.pitch, 36);
+
+        let y_b3 = pitch_lane_y_with_base(59, 60);
+        let plan_b3 =
+            pencil_plan_for_zoom(DEFAULT_TICKS_PER_PIXEL, 960, 0.0, 20.0, y_b3 + 1.0, 240, 60)
+                .expect("B3 click must produce a valid note plan");
+        assert_eq!(plan_b3.pitch, 59);
+
+        assert_eq!(visible_pitch_range_for_rows(60, 16), (60, 75));
+        assert_eq!(visible_pitch_range_for_rows(60, 40), (36, 75));
     }
 }

@@ -979,9 +979,23 @@ pub(super) fn close_dialog_on_cancel(ui: &MainWindow) -> bool {
     false
 }
 
-/// 卷帘当前纵向音高窗口（**唯一**口径）。
+/// 卷帘当前实际渲染的行数（与 `piano_roll.slint` 的 `roll-rows` 同口径；未布局时回退 16 行）。
+pub(super) fn roll_visible_row_count(ui: &MainWindow) -> i32 {
+    let base = i32::from(roll_base_pitch(ui));
+    let max_rows = (base - 8).max(ROLL_LANE_COUNT);
+    let grid_h = ui.get_piano_roll_grid_height();
+    let row_h = crate::bridge::PITCH_LANE_HEIGHT_PX * roll_y_zoom(ui);
+    if !grid_h.is_finite() || grid_h <= 0.0 || row_h <= 0.0 {
+        return ROLL_LANE_COUNT;
+    }
+    #[allow(clippy::cast_possible_truncation)]
+    let visible = (grid_h / row_h).floor() as i32;
+    visible.clamp(ROLL_LANE_COUNT, max_rows)
+}
+
+/// 卷帘当前纵向音高窗口（**唯一**口径；覆盖全部渲染行含 C2–B3 低音区）。
 fn roll_visible_pitch_window(ui: &MainWindow) -> (u8, u8) {
-    crate::bridge::visible_pitch_range_for(roll_base_pitch(ui), ROLL_LANE_COUNT)
+    crate::bridge::visible_pitch_range_for_rows(roll_base_pitch(ui), roll_visible_row_count(ui))
 }
 
 /// 设备插入后的**只投影展示轨设备架**：避免为了多一张卡而重建整份工程视图。

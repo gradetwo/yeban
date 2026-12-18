@@ -6994,12 +6994,16 @@ pub fn wire_module_actions_with_shared(
                                 );
                             }
                             if auto_limiter_engaged {
+                                let pre = preflight_true_peak_dbtp.map_or_else(
+                                    || "未测出".to_owned(),
+                                    |value| format!("{value:+.1} dBTP"),
+                                );
+                                let post = report.true_peak_dbtp.map_or_else(
+                                    || "未测出".to_owned(),
+                                    |value| format!("{value:+.2} dBTP"),
+                                );
                                 warnings.push(format!(
-                                    "⚠ 预检真峰值 {} 超过 -0.1 dBTP，已自动启用母线限制器",
-                                    preflight_true_peak_dbtp.map_or_else(
-                                        || "未测出".to_owned(),
-                                        |value| format!("{value:+.1} dBTP")
-                                    )
+                                    "⚠ 预检真峰值 {pre} 超过 -0.1 dBTP，已自动启用母线限制器（限幅后实测真峰值 {post}）"
                                 ));
                             }
                             if report.clipped_samples != 0 {
@@ -7047,12 +7051,16 @@ pub fn wire_module_actions_with_shared(
                             let result_line =
                                 export_result_line(&target_for_result, &range_for_result, &report);
                             let preflight_line = if auto_limiter_engaged {
+                                let pre = preflight_true_peak_dbtp.map_or_else(
+                                    || "未测出".to_owned(),
+                                    |value| format!("{value:+.1} dBTP"),
+                                );
+                                let post = report.true_peak_dbtp.map_or_else(
+                                    || "未测出".to_owned(),
+                                    |value| format!("{value:+.2} dBTP"),
+                                );
                                 format!(
-                                    "预检真峰值 {}（阈值 -0.1 dBTP）· 已自动启用限制器",
-                                    preflight_true_peak_dbtp.map_or_else(
-                                        || "未测出".to_owned(),
-                                        |value| format!("{value:+.1} dBTP")
-                                    )
+                                    "预检真峰值 {pre}（阈值 -0.1 dBTP）· 已自动启用限制器 · 限幅后实测 {post}"
                                 )
                             } else {
                                 let peak = preflight_true_peak_dbtp.map_or_else(
@@ -9655,7 +9663,34 @@ pub(super) fn apply_action(
             true
         }
         Action::ToggleCycle => {
+            use slint::Model as _;
             let current = ui.get_cycle_enabled();
+            if !current {
+                let start = u64::try_from(ui.get_cycle_start_ticks()).unwrap_or(0);
+                let end = u64::try_from(ui.get_cycle_end_ticks()).unwrap_or(0);
+                if !loop_range_is_valid(start, end) {
+                    if !ui.get_selected_clip_ulid().is_empty()
+                        || ui.get_selected_clip_ulids().row_count() > 0
+                    {
+                        ui.invoke_set_loop_from_selection();
+                        let new_start = u64::try_from(ui.get_cycle_start_ticks()).unwrap_or(0);
+                        let new_end = u64::try_from(ui.get_cycle_end_ticks()).unwrap_or(0);
+                        if loop_range_is_valid(new_start, new_end) {
+                            ui.set_cycle_enabled(true);
+                            ui.set_is_looping(true);
+                            return true;
+                        }
+                    }
+                    ui.set_cycle_enabled(false);
+                    ui.set_is_looping(false);
+                    report_notice(
+                        ui,
+                        "尚未设置循环区间：请先选中片段再点循环（自动按选区设循环），或在时间轴标尺上拖动划定循环范围。",
+                        false,
+                    );
+                    return true;
+                }
+            }
             ui.set_cycle_enabled(!current);
             ui.set_is_looping(!current);
             true

@@ -303,17 +303,45 @@ pub fn wire_aether_callbacks(ui: &MainWindow) {
         let w = weak.clone();
         move |name| {
             let ui = try_upgrade_ui!(w);
-            ui.set_sidebar_search(name.clone());
-            ui.invoke_sidebar_search_changed(name.clone());
             let lower = name.as_str().to_ascii_lowercase();
             let track_id = ui.get_selected_track_index().max(1);
-            if lower.contains("pro-q") || lower.contains("eq") || name.as_str().contains("均衡") {
+            if let Some(effect) = crate::bridge::BuiltinEffect::ALL
+                .iter()
+                .copied()
+                .find(|fx| {
+                    fx.display_name().eq_ignore_ascii_case(name.as_str())
+                        || fx.fx_action_id().eq_ignore_ascii_case(name.as_str())
+                        || fx.group_id().eq_ignore_ascii_case(name.as_str())
+                })
+            {
+                ui.invoke_track_instrument_change(track_id, effect.fx_action_id().into());
+                return;
+            }
+            ui.set_sidebar_search(name.clone());
+            ui.invoke_sidebar_search_changed(name.clone());
+            if lower.contains("multiband") || name.as_str().contains("多段压缩") {
+                ui.invoke_track_instrument_change(track_id, "fx:multiband".into());
+            } else if lower.contains("compressor")
+                || lower.contains("comp")
+                || name.as_str().contains("压缩")
+            {
+                ui.invoke_track_instrument_change(track_id, "fx:compressor".into());
+            } else if lower.contains("limiter") || name.as_str().contains("限制") {
+                ui.invoke_track_instrument_change(track_id, "fx:limiter".into());
+            } else if lower.contains("pro-q")
+                || lower.contains("eq")
+                || name.as_str().contains("均衡")
+            {
                 ui.invoke_track_instrument_change(track_id, "fx:eq".into());
+            } else if lower.contains("convolution") || name.as_str().contains("卷积") {
+                ui.invoke_track_instrument_change(track_id, "fx:convolution".into());
             } else if lower.contains("reverb")
                 || lower.contains("verb")
                 || name.as_str().contains("混响")
             {
                 ui.invoke_track_instrument_change(track_id, "fx:reverb".into());
+            } else if lower.contains("sample delay") || name.as_str().contains("采样延迟") {
+                ui.invoke_track_instrument_change(track_id, "fx:sample-delay".into());
             } else if lower.contains("delay") || name.as_str().contains("延迟") {
                 ui.invoke_track_instrument_change(track_id, "fx:delay".into());
             } else if lower.contains("sub bass") || lower.contains("808") || lower.contains("bass")

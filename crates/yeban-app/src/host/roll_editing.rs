@@ -1656,12 +1656,13 @@ pub fn roll_marquee_hits(
     let max_x = start.0.max(end.0);
     let min_y = start.1.min(end.1);
     let max_y = start.1.max(end.1);
-    let (min_pitch, max_pitch) =
-        crate::bridge::visible_pitch_range_for(base_pitch, ROLL_LANE_COUNT);
+    let max_pitch = base_pitch
+        .saturating_add((crate::bridge::PITCH_LANE_COUNT - 1) as u8)
+        .min(127);
     let mut hits = Vec::new();
     for index in view.notes_visible_in(scroll_x, viewport_width) {
         let note = &view.notes[index];
-        if note.pitch < min_pitch || note.pitch > max_pitch {
+        if note.pitch > max_pitch {
             continue;
         }
         if clip_scope.is_some_and(|scope| note.clip_id.as_ref() != scope) {
@@ -2205,9 +2206,7 @@ pub fn note_move_delta_for(
     grid_ticks: u64,
 ) -> Option<(i64, i8)> {
     let lane_top = crate::bridge::NOTE_INSET_Y_PX;
-    #[allow(clippy::cast_precision_loss)]
-    let lane_bottom = lane_top
-        + crate::bridge::PITCH_LANE_HEIGHT_PX * (crate::bridge::PITCH_LANE_COUNT as f32 - 1.0);
+    let lane_bottom = lane_top + crate::bridge::PITCH_LANE_HEIGHT_PX * 127.0;
     let clamp_lane_y = |y: f32| {
         if y.is_finite() {
             y.clamp(lane_top, lane_bottom)
@@ -2215,8 +2214,8 @@ pub fn note_move_delta_for(
             lane_top
         }
     };
-    let origin_lane = crate::bridge::lane_at_y(clamp_lane_y(origin.1))?;
-    let current_lane = crate::bridge::lane_at_y(clamp_lane_y(current.1))?;
+    let origin_lane = crate::bridge::lane_at_y_unbounded(clamp_lane_y(origin.1))?;
+    let current_lane = crate::bridge::lane_at_y_unbounded(clamp_lane_y(current.1))?;
     let origin_tick = view.snapped_tick_at(scroll_x, origin.0, grid_ticks);
     let current_tick = view.snapped_tick_at(scroll_x, current.0, grid_ticks);
     let delta_tick = i64::try_from(current_tick).ok()? - i64::try_from(origin_tick).ok()?;
