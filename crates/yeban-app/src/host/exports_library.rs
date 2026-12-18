@@ -9289,6 +9289,16 @@ pub(super) fn apply_action(
                 ui.set_macro_panel_open(false);
                 return true;
             }
+            if ui.get_arrangement_clip_context_open() {
+                ui.set_arrangement_clip_context_open(false);
+                ui.invoke_focus_shortcut_layer();
+                return true;
+            }
+            if !ui.get_arrangement_local_menu().is_empty() {
+                ui.set_arrangement_local_menu("".into());
+                ui.invoke_focus_shortcut_layer();
+                return true;
+            }
             if ui.get_dock_instrument_menu_open() {
                 // 轻量弹出菜单优先于浏览器面板收起（T-FIX-2016187）：
                 // 否则 Esc 被浏览器出口吞掉，菜单关不掉。
@@ -10124,17 +10134,38 @@ pub fn apply_undo(ui: &MainWindow, port: &UndoPort) {
             ui.invoke_focus_shortcut_layer();
         }
     }
-    ui.set_undo_can_undo(display.can_undo);
-    ui.set_undo_can_redo(display.can_redo);
-    ui.set_undo_depth(clamp(display.undoable));
-    ui.set_undo_undone(clamp(display.undone));
-    ui.set_undo_commit_count(clamp(display.commit_count));
-    ui.set_branch_name(crate::i18n::branch_name_text(display.branch_label()).into());
+    set_val_if_changed(ui.get_undo_can_undo(), display.can_undo, |v| {
+        ui.set_undo_can_undo(v)
+    });
+    set_val_if_changed(ui.get_undo_can_redo(), display.can_redo, |v| {
+        ui.set_undo_can_redo(v)
+    });
+    set_val_if_changed(ui.get_undo_depth(), clamp(display.undoable), |v| {
+        ui.set_undo_depth(v)
+    });
+    set_val_if_changed(ui.get_undo_undone(), clamp(display.undone), |v| {
+        ui.set_undo_undone(v)
+    });
+    set_val_if_changed(
+        ui.get_undo_commit_count(),
+        clamp(display.commit_count),
+        |v| ui.set_undo_commit_count(v),
+    );
+    let branch_text = crate::i18n::branch_name_text(display.branch_label());
+    set_str_if_changed(ui.get_branch_name(), &branch_text, |v| {
+        ui.set_branch_name(v)
+    });
     let (node_labels, node_hidden) =
         undo_tree_projection(&graph, display.head, display.first_parent_commits);
-    ui.set_undo_node_count(clamp(node_labels.len()));
-    ui.set_undo_node_labels(strings(&node_labels));
-    ui.set_undo_node_hidden(clamp(node_hidden));
+    set_val_if_changed(ui.get_undo_node_count(), clamp(node_labels.len()), |v| {
+        ui.set_undo_node_count(v)
+    });
+    write_strings_if_changed(ui.get_undo_node_labels(), &node_labels, |model| {
+        ui.set_undo_node_labels(model)
+    });
+    set_val_if_changed(ui.get_undo_node_hidden(), clamp(node_hidden), |v| {
+        ui.set_undo_node_hidden(v)
+    });
 }
 
 /// 只同步顶栏分支名（T-FIX-2005299：心跳每跳调一次，变了才写）。

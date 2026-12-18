@@ -1204,6 +1204,27 @@ impl NoteSchedule {
         self
     }
 
+    /// ⭐ 原地更新本轨的**轨增益门**并同步每个已调度音符的 `gain`（控制线程增量投影用，
+    /// 与全量投影逐位等价；仅在轨增益实际变化时重乘 `base_vel[vel] * track_gain`）。
+    pub fn set_track_gain(&mut self, track_gain: f32) {
+        self.track_gain = track_gain;
+        if let Some(notes_arc) = self.notes.as_ref() {
+            static BASE_VEL_GAIN: std::sync::OnceLock<[f32; 128]> = std::sync::OnceLock::new();
+            let base_vel = BASE_VEL_GAIN.get_or_init(|| {
+                std::array::from_fn(|v| velocity_gain(u8::try_from(v).unwrap_or(127)))
+            });
+            let mut notes: Vec<ScheduledNote> = notes_arc.to_vec();
+            for note in &mut notes {
+                note.gain = if note.velocity < 128 {
+                    base_vel[usize::from(note.velocity)] * track_gain
+                } else {
+                    velocity_gain(note.velocity) * track_gain
+                };
+            }
+            self.notes = Some(notes.into());
+        }
+    }
+
     /// ⭐ 本轨的**轨增益门**（与力度无关：可闻门 × 推子）。
     #[must_use]
     pub const fn track_gain(&self) -> f32 {

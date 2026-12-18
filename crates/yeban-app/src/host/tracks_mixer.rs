@@ -1812,42 +1812,27 @@ pub fn wire_automation_lane_toggle_fold(ui: &MainWindow, port: &Rc<UndoPort>) {
                 eprintln!("[yeban-app] 折叠泳道：泳道下标非法");
                 return;
             };
-            let result = port.with_project(|project| {
+            let toggled = port.with_project(|_project| {
                 let mut folded: Vec<bool> = ui.get_automation_lane_folded().iter().collect();
                 let Some(slot) = folded.get_mut(index) else {
                     eprintln!(
                         "[yeban-app] 折叠泳道：下标 {index} 超出当前泳道数 {}（投影已换、界面未及刷新）",
                         folded.len()
                     );
-                    return;
+                    return false;
                 };
                 *slot = !*slot;
                 if !update_bool_model_in_place(&ui.get_automation_lane_folded(), &folded) {
                     ui.set_automation_lane_folded(ModelRc::new(VecModel::from(folded)));
                 }
-                match project_with_view_state(project, &ui) {
-                    Ok(view) => {
-                        let width = viewport_width_or_fallback(
-                            &ui,
-                            crate::scene::DEMO_VIEWPORT_WIDTH as f32,
-                        );
-                        let scroll_x = ui.get_roll_scroll_x();
-                        apply_view_domains(
-                            &ui,
-                            &view,
-                            width,
-                            scroll_x,
-                            ProjectionDirtyDomains::TRACKS_MIXER
-                                .union(ProjectionDirtyDomains::TIMELINE_AUTOMATION),
-                        );
-                    }
-                    Err(error) => {
-                        eprintln!("[yeban-app] 折叠泳道后重新投影失败: {error}");
-                    }
-                }
+                true
             });
-            if result.is_none() {
-                eprintln!("[yeban-app] 折叠泳道：权威会话此刻没有活跃工程");
+            match toggled {
+                Some(true) => reproject_track_heights(&ui, &port),
+                Some(false) => {}
+                None => {
+                    eprintln!("[yeban-app] 折叠泳道：权威会话此刻没有活跃工程");
+                }
             }
         }
     });
@@ -3142,7 +3127,13 @@ pub fn wire_autosave_and_recovery(
                 publish_recovery_paths(&ui, &remaining);
                 ui.set_recovery_prompt_open(!remaining.is_empty());
                 if port.has_project() {
-                    crate::dirty_guard::mark_saved(port.display().head);
+                    let (rec_display, rec_graph) = port.display_and_graph();
+                    let rec_eff = crate::dirty_guard::effective_undo_position(
+                        &rec_graph,
+                        rec_display.head,
+                        rec_display.undone,
+                    );
+                    crate::dirty_guard::mark_saved_at(rec_display.head, rec_eff);
                 }
                 let weak_cleanup = ui.as_weak();
                 let history_status = facts.history_status().to_owned();
@@ -3834,6 +3825,126 @@ pub(super) fn quantize_fader_db(value: f32) -> f32 {
     (value * 10.0).round() / 10.0
 }
 
+/// 混音台纯标量提交（单轨/主总线音量、声相、静音、独奏、极性、双击复位）的轻量刷新（#4）：
+/// 仅原地更新目标轨（或主总线）的混音标量单元格 + 撤销/脏状态，跳过全量 `ViewState` 重建与
+/// 146 项 UI 属性写入；若目标轨存在开启读取的音量/声相自动化泳道，回退到 `TRACKS_MIXER` 域投影以保求值口径一致。
+pub(super) fn refresh_undo_window_mixer_scalar(
+    ui: &MainWindow,
+    port: &UndoPort,
+    track_id: yeban_model::EntityId,
+) {
+    refresh_save_status_after_edit(ui, port);
+    apply_undo(ui, port);
+    ui.set_instrument_install_status("".into());
+    clear_own_rejection_status(ui);
+
+    enum ScalarSnapshot {
+        Master {
+            volume_db: f32,
+            pan: f32,
+            mute: bool,
+            solo: bool,
+        },
+        Track {
+            id_text: String,
+            volume_db: f32,
+            pan: f32,
+            mute: bool,
+            solo: bool,
+            invert_polarity: bool,
+        },
+        NeedsFullMixerProjection,
+    }
+
+    let snapshot = port.with_project(|project| {
+        let Some(track) = project.tracks.get(&track_id) else {
+            return ScalarSnapshot::NeedsFullMixerProjection;
+        };
+        let has_active_mixer_auto = track.automation_lanes.values().any(|lane| {
+            lane.read_enabled
+                && !lane.points.is_empty()
+                && matches!(
+                    lane.target,
+                    yeban_model::AutomationTarget::TrackVolume { .. }
+                        | yeban_model::AutomationTarget::TrackPan { .. }
+                )
+        });
+        if has_active_mixer_auto {
+            return ScalarSnapshot::NeedsFullMixerProjection;
+        }
+        if track_id == project.master_bus_track_id {
+            ScalarSnapshot::Master {
+                volume_db: track.volume_db,
+                pan: track.pan,
+                mute: track.mute,
+                solo: track.solo,
+            }
+        } else {
+            ScalarSnapshot::Track {
+                id_text: track_id.to_canonical_string(),
+                volume_db: track.volume_db,
+                pan: track.pan,
+                mute: track.mute,
+                solo: track.solo,
+                invert_polarity: track.invert_polarity.unwrap_or(false),
+            }
+        }
+    });
+
+    match snapshot {
+        Some(ScalarSnapshot::Master {
+            volume_db,
+            pan,
+            mute,
+            solo,
+        }) => {
+            preview_master_volume(ui, volume_db);
+            preview_master_pan(ui, pan);
+            set_val_if_changed(ui.get_master_mute(), mute, |v| ui.set_master_mute(v));
+            set_val_if_changed(ui.get_master_solo(), solo, |v| ui.set_master_solo(v));
+        }
+        Some(ScalarSnapshot::Track {
+            id_text,
+            volume_db,
+            pan,
+            mute,
+            solo,
+            invert_polarity,
+        }) => {
+            let track_ids = ui.get_track_ids();
+            let Some(index) = track_ids
+                .iter()
+                .position(|id| id.as_str() == id_text.as_str())
+            else {
+                refresh_undo_window_domains(ui, port, Some(ProjectionDirtyDomains::TRACKS_MIXER));
+                return;
+            };
+            let idx_i32 = index as i32;
+            preview_track_volume(ui, idx_i32, volume_db);
+            preview_track_pan(ui, idx_i32, pan);
+            preview_mixer_switch(ui, idx_i32, MixerSwitch::Mute, mute);
+            preview_mixer_switch(ui, idx_i32, MixerSwitch::Solo, solo);
+            let tracks_model = ui.get_tracks();
+            if let Some(vec_model) = tracks_model
+                .as_any()
+                .downcast_ref::<VecModel<crate::ui::TrackData>>()
+                && let Some(mut row) = vec_model.row_data(index)
+                && (row.muted != mute
+                    || row.soloed != solo
+                    || row.polarity_inverted != invert_polarity)
+            {
+                row.muted = mute;
+                row.soloed = solo;
+                row.polarity_inverted = invert_polarity;
+                vec_model.set_row_data(index, row);
+            }
+        }
+        Some(ScalarSnapshot::NeedsFullMixerProjection) | None => {
+            refresh_undo_window_domains(ui, port, Some(ProjectionDirtyDomains::TRACKS_MIXER));
+        }
+    }
+}
+
 pub(super) fn commit_mixer_reset(
     ui: &MainWindow,
     port: &UndoPort,
@@ -3876,7 +3987,7 @@ pub(super) fn commit_mixer_reset(
         report_rejected(ui, "复位到默认值");
         return;
     }
-    refresh_undo_window(ui, port, true);
+    refresh_undo_window_mixer_scalar(ui, port, id);
 }
 
 /// 双击复位与 UIA 步进 / set-value 共用的**单次音量提交**（唯一工程写入路径）。
@@ -3934,6 +4045,7 @@ pub(super) fn commit_mixer_fader_volume(
     {
         ops.push(lane_op);
     }
+    let pure_scalar = !is_auto_record && ops.len() == 1;
     let res = if is_auto_record {
         port.commit_ops_with_origin(
             now_ms(),
@@ -3948,7 +4060,18 @@ pub(super) fn commit_mixer_fader_volume(
         report_rejected(ui, reject_label);
         return false;
     }
-    refresh_undo_window(ui, port, true);
+    if pure_scalar {
+        refresh_undo_window_mixer_scalar(ui, port, id);
+    } else {
+        refresh_undo_window_domains(
+            ui,
+            port,
+            Some(
+                ProjectionDirtyDomains::TRACKS_MIXER
+                    .union(ProjectionDirtyDomains::TIMELINE_AUTOMATION),
+            ),
+        );
+    }
     true
 }
 
@@ -3998,6 +4121,7 @@ pub(super) fn commit_mixer_pan(
             is_auto_record = true;
         }
     }
+    let pure_scalar = !is_auto_record && ops.len() == 1;
     let res = if is_auto_record {
         port.commit_ops_with_origin(
             now_ms(),
@@ -4012,7 +4136,18 @@ pub(super) fn commit_mixer_pan(
         report_rejected(ui, reject_label);
         return false;
     }
-    refresh_undo_window(ui, port, true);
+    if pure_scalar {
+        refresh_undo_window_mixer_scalar(ui, port, id);
+    } else {
+        refresh_undo_window_domains(
+            ui,
+            port,
+            Some(
+                ProjectionDirtyDomains::TRACKS_MIXER
+                    .union(ProjectionDirtyDomains::TIMELINE_AUTOMATION),
+            ),
+        );
+    }
     true
 }
 
@@ -7914,7 +8049,11 @@ pub(super) fn wire_mixer_polarity_toggle(
             report_rejected(&ui, "极性反转");
             return;
         }
-        refresh_undo_window(&ui, &port, true);
+        if let Ok(id) = track_id.parse::<yeban_model::EntityId>() {
+            refresh_undo_window_mixer_scalar(&ui, &port, id);
+        } else {
+            refresh_undo_window(&ui, &port, true);
+        }
     });
 }
 
@@ -7972,7 +8111,7 @@ pub(super) fn wire_mixer_switch(
             report_rejected(&ui, "静音/独奏");
             return;
         }
-        refresh_undo_window(&ui, &port, true);
+        refresh_undo_window_mixer_scalar(&ui, &port, id);
     };
     match which {
         MixerSwitch::Mute => ui.on_mixer_mute_toggle(handler),

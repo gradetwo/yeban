@@ -112,6 +112,9 @@ pub struct AudioClipSpan {
     end: u64,
     /// 单声道增益（`clip_gain_db → 线性` × 轨增益门；声相由逐轨混音的后续一级施加）。
     gain: f32,
+    /// 片段自身增益（`clip_gain_db → 线性`，不含轨增益门），供增量混音更新时
+    /// 按 `clip_gain * new_track_gain_scale` 逐位等价重算 `gain`。
+    clip_gain: f32,
     /// 内容寻址的素材哈希（注入时按它匹配）。
     asset: AssetHash,
     /// 已注入的 PCM（共享；`None` ＝ 尚未注入 ⇒ 静音）。
@@ -241,6 +244,13 @@ impl AudioClipSchedule {
     #[must_use]
     pub fn spans(&self) -> &[AudioClipSpan] {
         &self.spans
+    }
+
+    /// 原地按新轨增益门重算每个 span 的单声道增益（控制线程增量投影用，与全量投影逐位等价）。
+    pub fn set_track_gain_scale(&mut self, track_gain_scale: f32) {
+        for span in &mut self.spans {
+            span.gain = span.clip_gain * track_gain_scale;
+        }
     }
 
     /// 因单轨容量上限而没有物化的 span 数（T-FIX-247）。
@@ -554,7 +564,8 @@ pub fn project_audio_clips_with_tempo(
                         seg_end.saturating_sub(seg_start),
                         transform.stretch_ratio,
                     ));
-                    let gain = track_gain(*gain_db) * track_gain_scale;
+                    let clip_gain = track_gain(*gain_db);
+                    let gain = clip_gain * track_gain_scale;
                     let send_gain = if mix.send_db <= -60.0 {
                         0.0
                     } else {
@@ -571,6 +582,7 @@ pub fn project_audio_clips_with_tempo(
                         start: shift(mapped_start),
                         end: shift(mapped_end),
                         gain,
+                        clip_gain,
                         asset: asset.clone(),
                         pcm: None,
                         source_offset,
@@ -608,7 +620,8 @@ pub fn project_audio_clips_with_tempo(
                 end.saturating_sub(start),
                 transform.stretch_ratio,
             ));
-            let gain = track_gain(*gain_db) * track_gain_scale;
+            let clip_gain = track_gain(*gain_db);
+            let gain = clip_gain * track_gain_scale;
             let send_gain = if mix.send_db <= -60.0 {
                 0.0
             } else {
@@ -643,6 +656,7 @@ pub fn project_audio_clips_with_tempo(
                     start: shift(start),
                     end: shift(end),
                     gain,
+                    clip_gain,
                     asset: asset.clone(),
                     pcm: None,
                     source_offset,
@@ -936,6 +950,7 @@ mod p0_interval_transform_tests {
             start: 0,
             end: out_frames,
             gain: 1.0,
+            clip_gain: 1.0,
             asset: AssetHash::of_bytes(b"p0-fixture"),
             pcm: None,
             source_offset,

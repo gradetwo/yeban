@@ -400,9 +400,15 @@ export component ArrangementViewport inherits Rectangle {
     property <string> rename-clip-draft: "";
     property <length> clip-context-menu-x: 0px;
     property <length> clip-context-menu-y: 0px;
-    property <bool> clip-context-open: false;
+    in-out property <bool> clip-context-open: false;
 
     function open-clip-context-menu(clip-ulid: string, clip-label: string, clip-gain-db: float, local-x: length, local-y: length) {
+        // #6：打开片段编辑菜单前清掉残留拖拽态，避免取消/右击后悬停触发误拖拽。
+        if root.clip-dragging || root.clip-drag-moved {
+            root.clip-dragging = false;
+            root.clip-drag-moved = false;
+            root.clip-drag-cancel();
+        }
         if root.selected-clip-ulid != clip-ulid {
             root.clip-select(clip-ulid);
         }
@@ -416,6 +422,13 @@ export component ArrangementViewport inherits Rectangle {
     }
     function close-clip-context-menu() {
         root.clip-context-open = false;
+    }
+    changed clip-drag-ulid => {
+        // #6：Rust 侧取消拖拽把 clip-drag-ulid 清空时，同步清空 Slint 私有拖拽态。
+        if root.clip-drag-ulid == "" {
+            root.clip-dragging = false;
+            root.clip-drag-moved = false;
+        }
     }
     function begin-clip-rename() {
         root.rename-clip-ulid = root.clip-context-clip-ulid;
@@ -2733,6 +2746,8 @@ export component ArrangementViewport inherits Rectangle {
                                     
                                             pointer-event(event) => {
                                                 if event.kind == PointerEventKind.down && event.button == PointerEventButton.right {
+                                                    root.clip-dragging = false;
+                                                    root.clip-drag-moved = false;
                                                     root.open-clip-context-menu(
                                                         blk.clip_ulid,
                                                         blk.label,
@@ -2756,7 +2771,7 @@ export component ArrangementViewport inherits Rectangle {
                                                         root.clip-drag-moved = false;
                                                         root.clip-dragging = root.clip-drag-grab(blk.clip_ulid, self.mouse-x, root.track-ys[idx] + 4px + self.mouse-y);
                                                     }
-                                                } else if event.kind == PointerEventKind.up {
+                                                } else if event.kind == PointerEventKind.up && event.button == PointerEventButton.left {
                                                     if self.covered-point-drag {
                                                         let covered_x = blk-vis-x + self.mouse-x;
                                                         let covered_y = root.track-ys[idx] + 4px + self.mouse-y - 42px;
@@ -2828,19 +2843,23 @@ export component ArrangementViewport inherits Rectangle {
                                                         }
                                                     }
                                                     root.clip-drag-moved = false;
+                                                } else if event.kind == PointerEventKind.up {
+                                                    // 非左键释放不触发拖拽提交或片段选中
                                                 } else if event.kind == PointerEventKind.move {
                                                     if self.covered-point-drag {
                                                     } else {
                                                     root.hover-lane-x = blk-vis-x + self.mouse-x;
                                                     root.hover-lane-active = true;
-                                                    if !root.clip-drag-moved
+                                                    if root.clip-dragging
+                                                        && self.pressed
+                                                        && !root.clip-drag-moved
                                                         && ((self.mouse-x - root.clip-drag-origin-x) > 4px
                                                             || (root.clip-drag-origin-x - self.mouse-x) > 4px
                                                             || (self.mouse-y - root.clip-drag-origin-y) > 4px
                                                             || (root.clip-drag-origin-y - self.mouse-y) > 4px) {
                                                         root.clip-drag-moved = true;
                                                     }
-                                                    if root.clip-dragging && root.clip-drag-moved {
+                                                    if root.clip-dragging && self.pressed && root.clip-drag-moved {
                                                         root.clip-drag-move(blk.clip_ulid, self.mouse-x, root.track-ys[idx] + 4px + self.mouse-y);
                                                     }
                                                     }
@@ -4274,12 +4293,18 @@ export component ArrangementViewport inherits Rectangle {
             }
         }
 
-    if root.clip-context-open : Rectangle {
+    if root.clip-context-open : FocusScope {
         x: 0px;
         y: 0px;
         width: root.width;
         height: root.height;
-        background: transparent;
+        key-pressed(event) => {
+            if event.text == Key.Escape {
+                root.close-clip-context-menu();
+                return accept;
+            }
+            return reject;
+        }
 
         TouchArea {
             width: parent.width;
@@ -4314,62 +4339,62 @@ export component ArrangementViewport inherits Rectangle {
                 TrackContextMenuItem {
                     a11y-id: "arrangement-clip-context-split";
                     label: @tr("切分于播放头");
-                    activate => { root.execute-action("clip-split-playhead"); }
+                    activate => { root.close-clip-context-menu(); root.execute-action("clip-split-playhead"); }
                 }
                 TrackContextMenuItem {
                     a11y-id: "arrangement-clip-context-delete";
                     label: @tr("删除片段");
-                    activate => { root.execute-action("clip-delete"); }
+                    activate => { root.close-clip-context-menu(); root.execute-action("clip-delete"); }
                 }
                 TrackContextMenuItem {
                     a11y-id: "arrangement-clip-context-copy";
                     label: @tr("复制片段");
-                    activate => { root.execute-action("clip-copy"); }
+                    activate => { root.close-clip-context-menu(); root.execute-action("clip-copy"); }
                 }
                 TrackContextMenuItem {
                     a11y-id: "arrangement-clip-context-merge";
                     label: @tr("合并相邻片段");
-                    activate => { root.execute-action("merge-clips"); }
+                    activate => { root.close-clip-context-menu(); root.execute-action("merge-clips"); }
                 }
                 TrackContextMenuItem {
                     a11y-id: "arrangement-clip-context-trim-start";
                     label: @tr("修剪起点至播放头");
-                    activate => { root.execute-action("clip-trim-start-playhead"); }
+                    activate => { root.close-clip-context-menu(); root.execute-action("clip-trim-start-playhead"); }
                 }
                 TrackContextMenuItem {
                     a11y-id: "arrangement-clip-context-trim-end";
                     label: @tr("修剪终点至播放头");
-                    activate => { root.execute-action("clip-trim-end-playhead"); }
+                    activate => { root.close-clip-context-menu(); root.execute-action("clip-trim-end-playhead"); }
                 }
                 TrackContextMenuItem {
                     a11y-id: "arrangement-clip-context-fade-in-beat";
                     label: @tr("淡入 1 拍");
-                    activate => { root.execute-action("clip-fade-in-beat"); }
+                    activate => { root.close-clip-context-menu(); root.execute-action("clip-fade-in-beat"); }
                 }
                 TrackContextMenuItem {
                     a11y-id: "arrangement-clip-context-fade-out-beat";
                     label: @tr("淡出 1 拍");
-                    activate => { root.execute-action("clip-fade-out-beat"); }
+                    activate => { root.close-clip-context-menu(); root.execute-action("clip-fade-out-beat"); }
                 }
                 TrackContextMenuItem {
                     a11y-id: "arrangement-clip-context-fade-in-bar";
                     label: @tr("淡入 1 小节");
-                    activate => { root.execute-action("clip-fade-in-bar"); }
+                    activate => { root.close-clip-context-menu(); root.execute-action("clip-fade-in-bar"); }
                 }
                 TrackContextMenuItem {
                     a11y-id: "arrangement-clip-context-fade-out-bar";
                     label: @tr("淡出 1 小节");
-                    activate => { root.execute-action("clip-fade-out-bar"); }
+                    activate => { root.close-clip-context-menu(); root.execute-action("clip-fade-out-bar"); }
                 }
                 TrackContextMenuItem {
                     a11y-id: "arrangement-clip-context-fade-clear";
                     label: @tr("移除淡入淡出");
-                    activate => { root.execute-action("clip-fade-clear"); }
+                    activate => { root.close-clip-context-menu(); root.execute-action("clip-fade-clear"); }
                 }
                 TrackContextMenuItem {
                     a11y-id: "arrangement-clip-context-normalize-peak";
                     label: @tr("峰值归一化（-1 dB）");
-                    activate => { root.execute-action("clip-normalize-peak"); }
+                    activate => { root.close-clip-context-menu(); root.execute-action("clip-normalize-peak"); }
                 }
                 Rectangle {
                     height: 48px;

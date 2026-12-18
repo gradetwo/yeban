@@ -966,6 +966,7 @@ fn run_gui(
                     // 全程在 Dispatcher 锁外执行；MCP 持锁跑长任务时不阻塞 UI 心跳，下一跳重试。
                     match port.try_project_nonblocking() {
                         Some(Some(project)) => {
+                            let project = std::sync::Arc::new(project);
                             let mut view_refreshed = false;
                             if last_view_mark.get() != Some(mark)
                                 // T-FIX-2015992：本跳已超预算时推迟视图重建（不置 last_view_mark，
@@ -999,7 +1000,16 @@ fn run_gui(
                             {
                                 production.tick(&ui_tick, &view_tick.borrow(), mark, None)
                             } else {
-                                production.tick(&ui_tick, &view_tick.borrow(), mark, Some(&project))
+                                let graph = port.graph_arc();
+                                let mixer_hint =
+                                    production.mixer_hint_for_transition(&graph, mark);
+                                production.tick_arc_with_hint(
+                                    &ui_tick,
+                                    &view_tick.borrow(),
+                                    mark,
+                                    Some(project),
+                                    mixer_hint.as_deref(),
+                                )
                             }
                         }
                         Some(None) => {

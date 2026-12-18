@@ -392,6 +392,8 @@ export component MainWindow inherits Window {
     in-out property <int> track-rename-request-index: -1;
     in-out property <int> track-context-menu-serial: 0;
     in-out property <int> track-context-menu-index: -1;
+    in-out property <bool> arrangement-clip-context-open: false;
+    in-out property <string> arrangement-local-menu: "";
     callback transport-toggle-play();
     callback transport-toggle-rec();
     callback transport-set-launch-quantization(int);
@@ -2164,8 +2166,18 @@ export component MainWindow inherits Window {
                         root.show-hotspots = false;
                         return accept;
                     }
-                    // T-FIX-2016187: 音色/插入弹出菜单是轻量弹出层，Esc 关闭它；
-                    // 模态对话框优先（已在上方处理），菜单排在最后。
+                    // T-FIX-2016187 + #6: 片段编辑菜单/编曲局部菜单/音色插入菜单均为轻量弹出层，
+                    // Esc 关闭它们并恢复快捷键焦点，避免残留菜单吞掉下一次点击或触发误拖拽。
+                    if (root.arrangement-clip-context-open) {
+                        root.arrangement-clip-context-open = false;
+                        root.focus-shortcut-layer();
+                        return accept;
+                    }
+                    if (root.arrangement-local-menu != "") {
+                        root.arrangement-local-menu = "";
+                        root.focus-shortcut-layer();
+                        return accept;
+                    }
                     if (root.dock-instrument-menu-open) {
                         root.dock-instrument-menu-open = false;
                         return accept;
@@ -2545,6 +2557,8 @@ export component MainWindow inherits Window {
                     show-chord-track <=> root.show-chord-track;
                     arr-snap-enabled <=> root.arr-snap-enabled;
                     arr-grid-note <=> root.arr-grid-note;
+                    clip-context-open <=> root.arrangement-clip-context-open;
+                    active-local-menu <=> root.arrangement-local-menu;
                     tracks: root.tracks;
                     track-volumes: root.track-volumes;
                     timeline-blocks: root.timeline-blocks;

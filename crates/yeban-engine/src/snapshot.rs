@@ -1339,11 +1339,129 @@ impl EngineSnapshot {
         Ok(self)
     }
 
-    /// 发布侧域级增量投影（C1）：当两次工程状态仅在 MIDI 片段内容/摆放或纯界面字段变化
-    /// （拓扑、采样率、速度、路由、设备链、自动化、冻结、音频片段均未变化）时，
-    /// 仅重算发生 MIDI 变动的单轨 [`NoteSchedule`] 并复用其余轨道与已武装的 SFZ/音频/插件/冻结状态。
+    /// 零全树扫描的混音标量增量投影（#4 / #14）：
+    /// 调用方已通过 `CommitGraph` 确认本次过渡仅变更了 `changed_tracks` 的混音标量
+    /// （`volume_db` / `pan` / `mute` / `solo` / `solo_safe` / `invert_polarity`）时，
+    /// 跳过对 `clip_pool`（上万音符）和设备链的深比较，直接原地更新受影响轨道的 `TrackParams`、
+    /// SIP 可闻表、主总线与总线段增益以及受影响轨的 `NoteSchedule`/`AudioClipSchedule` 增益，
+    /// 与全量 `from_project_with_ir` 逐位等价。
+    #[must_use]
+    pub fn apply_mixer_scalar_update(
+        &self,
+        next: &YebanProjectV1,
+        changed_tracks: &[EntityId],
+        revision: u64,
+    ) -> Option<Self> {
+        if self.tracks.len() != next.tracks.len() || self.master != next.master_bus_track_id {
+            return None;
+        }
+        for track_id in changed_tracks {
+            if !self.tracks.contains_key(track_id) || !next.tracks.contains_key(track_id) {
+                return None;
+            }
+        }
+        let mut updated = self.clone().with_revision(revision);
+        if changed_tracks.is_empty() {
+            return Some(updated);
+        }
+        updated.apply_mixer_scalars_in_place(self, next, changed_tracks, &[])?;
+        Some(updated)
+    }
+
+    fn apply_mixer_scalars_in_place(
+        &mut self,
+        prev_snapshot: &Self,
+        next: &YebanProjectV1,
+        mixer_dirty_tracks: &[EntityId],
+        skip_schedule_tracks: &[EntityId],
+    ) -> Option<()> {
+        let macro_overrides = compute_macro_overrides(next);
+        for track_id in mixer_dirty_tracks {
+            let next_track = next.tracks.get(track_id)?;
+            let latency = self
+                .tracks
+                .get(track_id)
+                .map_or(0, TrackParams::latency_samples);
+            let mut tp = TrackParams::from_track(next_track, latency);
+            if let Some(&vol) = macro_overrides.track_volume_db.get(track_id) {
+                tp.volume_db = vol;
+            }
+            if let Some(&pan) = macro_overrides.track_pan.get(track_id) {
+                tp.pan = pan;
+            }
+            self.tracks.insert(*track_id, tp);
+        }
+        self.audible_tracks =
+            crate::routing::resolve_solo_audibility(&self.tracks, self.master, &self.routing);
+        self.master_gain = self.tracks.get(&self.master).map_or(1.0, |params| {
+            if params.is_muted() {
+                0.0
+            } else {
+                crate::synth::track_gain(params.volume_db())
+            }
+        });
+        let (master_pan_left, master_pan_right) =
+            master_pan_of(&self.tracks, self.master, self.pan_law);
+        self.master_pan_left = master_pan_left;
+        self.master_pan_right = master_pan_right;
+        self.bus_outputs = bus_output_stages(
+            &self.tracks,
+            &self.audible_tracks,
+            &self.routing,
+            self.pan_law,
+        );
+        for (track_id, next_track) in &next.tracks {
+            if skip_schedule_tracks.contains(track_id) {
+                continue;
+            }
+            let audible = self
+                .audible_tracks
+                .get(track_id)
+                .copied()
+                .unwrap_or(!next_track.mute);
+            let new_gain = if audible {
+                crate::synth::track_gain(next_track.volume_db)
+            } else {
+                0.0
+            };
+            if let Some(sched) = self.schedules.get_mut(track_id)
+                && sched.track_gain().to_bits() != new_gain.to_bits()
+            {
+                sched.set_track_gain(new_gain);
+            }
+            if let Some(parts) = self.lane_schedules.get_mut(track_id) {
+                for part in parts {
+                    if part.track_gain().to_bits() != new_gain.to_bits() {
+                        part.set_track_gain(new_gain);
+                    }
+                }
+            }
+            if let Some(audio_sched) = self.audio_clips.get_mut(track_id) {
+                let prev_audible = prev_snapshot
+                    .audible_tracks
+                    .get(track_id)
+                    .copied()
+                    .unwrap_or_else(|| {
+                        prev_snapshot
+                            .tracks
+                            .get(track_id)
+                            .is_some_and(|tp| !tp.is_muted())
+                    });
+                if prev_audible != audible || mixer_dirty_tracks.contains(track_id) {
+                    audio_sched.set_track_gain_scale(new_gain);
+                }
+            }
+        }
+        Some(())
+    }
+
+    /// 发布侧域级增量投影（C1 + 混音标量快路径）：
+    /// 当两次工程状态仅在轨/主总线混音标量（音量/声相/静音/独奏/极性）或 MIDI 片段内容/摆放或纯界面字段变化
+    /// （拓扑、采样率、速度、路由、设备链、自动化、冻结、音频片段摆放均未变化）时，
+    /// 原地增量更新混音表、可闻性、总线段增益与发生 MIDI 变动的单轨 [`NoteSchedule`]，
+    /// 复用其余轨道与已武装的 SFZ/音频/插件/冻结状态，跳过全量快照编译与 6 路武装扫描。
     ///
-    /// 返回 `None` 表示发生了结构/混音/设备/音频变更，调用方应走完整重建路径。
+    /// 返回 `None` 表示发生了结构/设备/音频摆放/自动化变更，调用方应走完整重建路径。
     #[must_use]
     pub fn try_incremental_midi_update(
         &self,
@@ -1368,16 +1486,11 @@ impl EngineSnapshot {
             return None;
         }
         let mut dirty_tracks: Vec<EntityId> = Vec::new();
+        let mut mixer_dirty_tracks: Vec<EntityId> = Vec::new();
         for (id, next_track) in &next.tracks {
             let prev_track = prev.tracks.get(id)?;
             if prev_track.kind != next_track.kind
-                || prev_track.volume_db.to_bits() != next_track.volume_db.to_bits()
-                || prev_track.pan.to_bits() != next_track.pan.to_bits()
-                || prev_track.mute != next_track.mute
-                || prev_track.solo != next_track.solo
-                || prev_track.solo_safe != next_track.solo_safe
                 || prev_track.delay_samples != next_track.delay_samples
-                || prev_track.invert_polarity != next_track.invert_polarity
                 || prev_track.tune_offset_cents.map(f64::to_bits)
                     != next_track.tune_offset_cents.map(f64::to_bits)
                 || prev_track.frozen != next_track.frozen
@@ -1388,6 +1501,15 @@ impl EngineSnapshot {
                 || prev_track.automation_lanes != next_track.automation_lanes
             {
                 return None;
+            }
+            if prev_track.volume_db.to_bits() != next_track.volume_db.to_bits()
+                || prev_track.pan.to_bits() != next_track.pan.to_bits()
+                || prev_track.mute != next_track.mute
+                || prev_track.solo != next_track.solo
+                || prev_track.solo_safe != next_track.solo_safe
+                || prev_track.invert_polarity != next_track.invert_polarity
+            {
+                mixer_dirty_tracks.push(*id);
             }
             // 冻结轨内容变更必须重烘焙，走全量路径
             let clips_changed = prev_track.clips != next_track.clips
@@ -1418,19 +1540,35 @@ impl EngineSnapshot {
         }
 
         let mut updated = self.clone().with_revision(revision);
+        if mixer_dirty_tracks.is_empty() && dirty_tracks.is_empty() {
+            return Some(updated);
+        }
+
+        if !mixer_dirty_tracks.is_empty() {
+            updated.apply_mixer_scalars_in_place(self, next, &mixer_dirty_tracks, &dirty_tracks)?;
+        }
+
         if dirty_tracks.is_empty() {
             return Some(updated);
         }
 
         let tempo = next.tempo();
         let timebase = crate::synth::TickTimebase::new(&tempo, self.sample_rate);
-        let audible_map = crate::routing::resolve_project_solo_audibility(next);
         let sample_rate_f32 = self.sample_rate as f32;
         for track_id in dirty_tracks {
             let track = next.tracks.get(&track_id)?;
-            let audible = audible_map.get(&track_id).copied().unwrap_or(!track.mute);
+            let audible = updated
+                .audible_tracks
+                .get(&track_id)
+                .copied()
+                .unwrap_or(!track.mute);
             let (schedule, dropped) =
                 project_single_track_schedule(next, track, &timebase, audible, sample_rate_f32);
+            if let Some(groups) = updated.lane_chains.get(&track_id) {
+                updated
+                    .lane_schedules
+                    .insert(track_id, split_lane_schedule(&schedule, groups));
+            }
             updated.schedules.insert(track_id, schedule);
             updated.note_schedule_drops = updated.note_schedule_drops.saturating_add(dropped);
         }
@@ -3062,11 +3200,20 @@ mod incremental_projection_tests {
             full.schedule(&t2).map(|s| s.notes().to_vec())
         );
 
-        // Mixer change must fall back to full rebuild (returns None)
+        // Mixer scalar change now hits the incremental fast path and matches full rebuild exactly.
         let mut mixer_next = project.clone();
         mixer_next.tracks.get_mut(&t1).unwrap().volume_db = -6.0;
+        let inc_mixer = base
+            .try_incremental_midi_update(&project, &mixer_next, 3)
+            .expect("mixer volume edit should use incremental path");
+        let full_mixer = EngineSnapshot::from_project(&mixer_next, 3).expect("full mixer snapshot");
+        assert_eq!(inc_mixer, full_mixer);
+
+        // Structural/delay change must still fall back to full rebuild (returns None).
+        let mut delay_next = project.clone();
+        delay_next.tracks.get_mut(&t1).unwrap().delay_samples = Some(64);
         assert!(
-            base.try_incremental_midi_update(&project, &mixer_next, 3)
+            base.try_incremental_midi_update(&project, &delay_next, 3)
                 .is_none()
         );
 
@@ -3160,5 +3307,60 @@ mod sustain_pedal_tests {
         assert_eq!(clamp_macro_gain_db(-120.0), -96.0);
         assert_eq!(clamp_macro_gain_db(-96.0), -96.0);
         assert_eq!(clamp_macro_gain_db(-6.0), -6.0);
+    }
+
+    #[test]
+    fn incremental_mixer_update_matches_full_snapshot_exactly() {
+        let base = yeban_model::samples::filled_project();
+        let snap0 = EngineSnapshot::from_project(&base, 1).expect("base snapshot");
+        let track_ids: Vec<EntityId> = base
+            .tracks
+            .keys()
+            .copied()
+            .filter(|id| *id != base.master_bus_track_id)
+            .collect();
+        assert!(!track_ids.is_empty());
+
+        // 1) Volume / pan / invert_polarity / mute / solo edit on track + master
+        let mut edited = base.clone();
+        let t0 = track_ids[0];
+        {
+            let trk = edited.tracks.get_mut(&t0).unwrap();
+            trk.volume_db = -9.5;
+            trk.pan = -0.65;
+            trk.invert_polarity = Some(true);
+            trk.mute = true;
+        }
+        {
+            let master = edited.tracks.get_mut(&edited.master_bus_track_id).unwrap();
+            master.volume_db = -3.0;
+            master.pan = 0.25;
+            master.invert_polarity = Some(true);
+        }
+
+        let inc = snap0
+            .try_incremental_midi_update(&base, &edited, 2)
+            .expect("mixer scalar edit must hit incremental fast path");
+        let full = EngineSnapshot::from_project(&edited, 2).expect("full snapshot");
+        assert_eq!(
+            inc, full,
+            "incremental mixer update must equal full snapshot"
+        );
+
+        // 2) Unmute + Solo toggle round-trip (must recover exact pre-mute gain)
+        let mut soloed = edited.clone();
+        {
+            let trk = soloed.tracks.get_mut(&t0).unwrap();
+            trk.mute = false;
+            trk.solo = true;
+        }
+        let inc2 = inc
+            .try_incremental_midi_update(&edited, &soloed, 3)
+            .expect("solo/unmute edit must hit incremental fast path");
+        let full2 = EngineSnapshot::from_project(&soloed, 3).expect("full snapshot 2");
+        assert_eq!(
+            inc2, full2,
+            "unmute + solo round-trip must equal full snapshot"
+        );
     }
 }

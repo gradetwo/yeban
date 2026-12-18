@@ -198,7 +198,18 @@ pub fn wire_save_with_engine(
             .as_ref()
             .map_or_else(Vec::new, |live| live.assets_for_save_shared());
         let proposals = live_port.as_ref().and_then(|live| live.proposals());
-        let head = live_port.as_ref().and_then(|live| live.display().head);
+        let (head, saved_undone_for_worker, saved_effective) = match live_port.as_ref() {
+            Some(live) => {
+                let (display, graph) = live.display_and_graph();
+                let effective = crate::dirty_guard::effective_undo_position(
+                    &graph,
+                    display.head,
+                    display.undone,
+                );
+                (display.head, Some(display.undone), effective)
+            }
+            None => (None, None, (None, 0)),
+        };
         // T-FIX-2019608：指纹（序列化 + SHA-256）改到 worker 里对保存快照
         // 计算，UI 线程点击后只做廉价搬运，忙碌提示能先画出来。
         // T-FIX-2019863：未显式重命名过的工程首次落盘 / 另存为到新落点时，
@@ -226,7 +237,6 @@ pub fn wire_save_with_engine(
         #[cfg(not(feature = "in-process-mcp"))]
         let _ = &authority_for_worker;
         let playhead_ticks = playhead_tick(&ui);
-        let saved_undone_for_worker = live_port.as_ref().map(|live| live.display().undone);
         #[cfg(feature = "in-process-mcp")]
         let raw_embedded_entries = live_port
             .as_ref()
@@ -453,11 +463,11 @@ pub fn wire_save_with_engine(
                     let title_sync = PENDING_SAVE_TITLE_SYNC
                         .with(|slot| slot.borrow_mut().take())
                         .and_then(|pending| commit_pending_save_title_sync(&ui, pending));
-                    let (saved_head, synced_live) = match title_sync {
-                        Some((new_head, live)) => (Some(new_head), Some(live)),
-                        None => (head, None),
+                    let (saved_head, saved_eff, synced_live) = match title_sync {
+                        Some((new_head, live)) => (Some(new_head), (Some(new_head), 0), Some(live)),
+                        None => (head, saved_effective, None),
                     };
-                    crate::dirty_guard::mark_saved(saved_head);
+                    crate::dirty_guard::mark_saved_at(saved_head, saved_eff);
                     crate::dirty_guard::mark_saved_fingerprint(fingerprint);
                     if let Some(live) = synced_live.as_ref() {
                         refresh_undo_window(&ui, live, true);
@@ -1081,40 +1091,18 @@ pub fn apply_opened_project_save_status(ui: &MainWindow, path: Option<&std::path
 }
 
 /// T-FIX-2005212：工程编辑后把保存格从“已保存/已打开”翻成“有未保存改动”。
+///
+/// 热路径优化（#14）：通过 `effective_undo_position(&graph, head, undone)` 在 O(undone_commits)
+/// 内精确判脏（保存点后做改动再 Ctrl+Z 回到保存点立即判净），不再在每次撤销/重做时同步做整工程
+/// JSON+ZIP+SHA-256 指纹计算；关窗/退出/切换工程守卫仍会计算完整内容指纹（T-FIX-736）。
 pub fn refresh_save_status_after_edit(ui: &MainWindow, port: &UndoPort) {
     if !crate::dirty_guard::is_installed() {
         return;
     }
-    let display = port.display();
-    let head = display.head;
-    let saved = crate::dirty_guard::saved_head();
-    let fp = if display.undone == 0 && head != saved {
-        None
-    } else {
-        type EditFingerprintCache = Option<(Option<yeban_model::EntityId>, usize, Option<String>)>;
-        thread_local! {
-            static LAST_FP: std::cell::RefCell<EditFingerprintCache> =
-                const { std::cell::RefCell::new(None) };
-        }
-        let cached = LAST_FP.with(|cell| {
-            cell.borrow()
-                .as_ref()
-                .filter(|(h, u, _)| *h == head && *u == display.undone)
-                .map(|(_, _, fp)| fp.clone())
-        });
-        match cached {
-            Some(fp) => fp,
-            None => {
-                let fresh = port.fingerprint();
-                LAST_FP.with(|cell| {
-                    *cell.borrow_mut() = Some((head, display.undone, fresh.clone()));
-                });
-                fresh
-            }
-        }
-    };
-    crate::dirty_guard::set_current_fingerprint(fp);
-    if crate::dirty_guard::current_is_dirty(head) {
+    let (display, graph) = port.display_and_graph();
+    let effective =
+        crate::dirty_guard::effective_undo_position(&graph, display.head, display.undone);
+    if crate::dirty_guard::current_is_dirty_effective(effective) {
         ui.set_save_status("有未保存改动（尚未写盘）".into());
         ui.set_save_succeeded(false);
         return;
@@ -1504,7 +1492,13 @@ impl PortOpenProject {
         crate::host::sync_audio_buffer_readout(ui, &self.port);
         self.port.replace_embedded_presets(embedded_presets);
         self.port.replace_proposals(proposals);
-        crate::dirty_guard::mark_saved(self.port.display().head);
+        let (opened_display, opened_graph) = self.port.display_and_graph();
+        let opened_effective = crate::dirty_guard::effective_undo_position(
+            &opened_graph,
+            opened_display.head,
+            opened_display.undone,
+        );
+        crate::dirty_guard::mark_saved_at(opened_display.head, opened_effective);
         if let Some(snapshot) = self.port.project_snapshot_arc() {
             remember_saved_project(snapshot);
         }

@@ -1974,7 +1974,9 @@ pub fn apply_view_domains(
     }
     if domains.contains(ProjectionDirtyDomains::TRACKS_MIXER) {
         apply_master(ui, view);
-        apply_meters(ui, &silent_snapshot(view));
+        if !ui.get_playing() || ui.get_track_meter_peaks().row_count() != view.tracks.len() {
+            apply_meters(ui, &silent_snapshot(view));
+        }
         let next_tracks = view_to_tracks(view);
         if !update_model_in_place(&ui.get_tracks(), &next_tracks, |c, v| c == v, Clone::clone) {
             ui.set_tracks(ModelRc::new(VecModel::from(next_tracks)));

@@ -1634,7 +1634,7 @@ pub struct EngineHost {
     audition_target: Option<AuditionTarget>,
     /// ⭐ **最近一版已发布工程**：增量发布差分基准（T-FIX-2017774），
     /// 兼作逐格激发在未注入 `project_reader` 时的后备缓存。
-    last_project: Option<YebanProjectV1>,
+    last_project: Option<std::sync::Arc<YebanProjectV1>>,
     /// 按需读取当前工程的回调（逐格激发读当前版；增量发布差分基准是 `last_project`）。
     project_reader: Option<Box<dyn Fn() -> Option<YebanProjectV1>>>,
     /// 已解析过的 SFZ 路径缓存 `(project_dir, raw_path) -> resolved_path`，避免 60Hz 热路径反复 `stat()`。
@@ -2647,7 +2647,7 @@ impl EngineHost {
         // T-FIX-2017774：增量发布要拿上一版工程做差分，reader 只能读当前版，
         // 故无论是否注入 reader 都缓存上一版；旧门控使生产环境 last_project
         // 恒为 None，增量路径永不命中，每次编辑都全量重建快照+全 arm 链。
-        self.last_project = Some(project.clone());
+        self.last_project = Some(std::sync::Arc::new(project.clone()));
         self.automation_last_values.clear();
         self.automation_plan_mark = None;
         self.wall_clock_pump_last = None;
@@ -2829,11 +2829,126 @@ impl EngineHost {
         Ok(self.commit_opened_device(commit, handle))
     }
 
+    /// 上一次成功发布到引擎的编辑标记（供调用方按 `CommitGraph` 提取单步混音标量差分提示）。
+    #[must_use]
+    pub const fn last_published_mark(&self) -> Option<EditMark> {
+        self.last_mark
+    }
+
+    /// 判断 `prev -> next` 过渡是否完全由纯轨混音标量操作（音量/声相/静音/独奏/极性）构成；
+    /// 若是，返回受影响轨道 ID 列表供 `EngineSnapshot::apply_mixer_scalar_update` 零全树扫描更新。
+    #[must_use]
+    pub fn mixer_scalar_changed_tracks_between(
+        graph: &yeban_model::CommitGraph,
+        prev: EditMark,
+        next: EditMark,
+    ) -> Option<Vec<EntityId>> {
+        fn mixer_scalar_track(op: &yeban_model::Op) -> Option<EntityId> {
+            match op {
+                yeban_model::Op::SetParam {
+                    target:
+                        yeban_model::AutomationTarget::TrackVolume { track_id }
+                        | yeban_model::AutomationTarget::TrackPan { track_id },
+                    ..
+                }
+                | yeban_model::Op::SetTrackMute { track_id, .. }
+                | yeban_model::Op::SetTrackSolo { track_id, .. }
+                | yeban_model::Op::SetTrackSoloSafe { track_id, .. }
+                | yeban_model::Op::SetTrackPolarity { track_id, .. } => Some(*track_id),
+                _ => None,
+            }
+        }
+
+        let mut tracks: Vec<EntityId> = Vec::new();
+        let mut push_unique = |id: EntityId| {
+            if !tracks.contains(&id) {
+                tracks.push(id);
+            }
+        };
+
+        // 1) 正向追加单次提交（最高频：拖推子/声相/M/S/极性/双击复位）
+        if prev.undone == 0
+            && next.undone == 0
+            && let Some(next_head) = next.head
+            && let Some(commit) = graph.commits.get(&next_head)
+            && commit.first_parent() == prev.head
+            && !commit.ops.is_empty()
+        {
+            for stamped in &commit.ops {
+                push_unique(mixer_scalar_track(&stamped.op)?);
+            }
+            return Some(tracks);
+        }
+
+        // 2) 同分支头上的撤销 / 重做（Ctrl+Z / Ctrl+Y）：取 [lo, hi) 范围内的反向/正向 ops
+        if prev.head == next.head
+            && prev.undone != next.undone
+            && let Some(head) = next.head
+        {
+            let lo = prev.undone.min(next.undone);
+            let hi = prev.undone.max(next.undone);
+            if hi - lo > 64 {
+                return None;
+            }
+            let mut cursor = Some(head);
+            let mut seen = 0usize;
+            while seen < hi {
+                let id = cursor?;
+                let commit = graph.commits.get(&id)?;
+                for stamped in commit.ops.iter().rev() {
+                    if seen >= lo && seen < hi {
+                        push_unique(mixer_scalar_track(&stamped.op)?);
+                    }
+                    seen += 1;
+                    if seen >= hi {
+                        break;
+                    }
+                }
+                cursor = commit.first_parent();
+            }
+            return (!tracks.is_empty()).then_some(tracks);
+        }
+
+        None
+    }
+
     /// **增量发布**：把 `project` 投影成一份新快照，经 `SnapshotSlot::publish_arc`
     pub fn publish_project(
         &mut self,
         project: &YebanProjectV1,
         mark: EditMark,
+    ) -> Result<PublishOutcome, EngineHostError> {
+        self.publish_project_impl(project, None, mark, None)
+    }
+
+    /// **零二次克隆的增量发布**：调用方已持有 `Arc<YebanProjectV1>`（如心跳线程快照）时，
+    /// 直接缓存 `Arc` 作为下次增量差分基准，省去整份 `YebanProjectV1::clone()`。
+    pub fn publish_project_arc(
+        &mut self,
+        project: std::sync::Arc<YebanProjectV1>,
+        mark: EditMark,
+    ) -> Result<PublishOutcome, EngineHostError> {
+        self.publish_project_arc_with_hint(project, mark, None)
+    }
+
+    /// 同 [`Self::publish_project_arc`]，并可选携带来自 `CommitGraph` 的纯混音标量变更轨列表，
+    /// 命中时完全跳过 `clip_pool` / 设备链全树深比较（32 轨工程 >300× 加速）。
+    pub fn publish_project_arc_with_hint(
+        &mut self,
+        project: std::sync::Arc<YebanProjectV1>,
+        mark: EditMark,
+        mixer_tracks_hint: Option<&[EntityId]>,
+    ) -> Result<PublishOutcome, EngineHostError> {
+        let project_ref = std::sync::Arc::clone(&project);
+        self.publish_project_impl(&project_ref, Some(project), mark, mixer_tracks_hint)
+    }
+
+    fn publish_project_impl(
+        &mut self,
+        project: &YebanProjectV1,
+        owned_arc: Option<std::sync::Arc<YebanProjectV1>>,
+        mark: EditMark,
+        mixer_tracks_hint: Option<&[EntityId]>,
     ) -> Result<PublishOutcome, EngineHostError> {
         let slot = some_or_return!(
             self.slot.as_ref().map(std::sync::Arc::clone),
@@ -2842,7 +2957,21 @@ impl EngineHost {
         let _ = self.drain_arm_outcomes();
         let revision = self.snapshot_revision.saturating_add(1);
         if self.deferred_mark.is_none()
-            && let Some(prev) = self.last_project.as_ref()
+            && let Some(tracks) = mixer_tracks_hint
+            && let Some(current) = self.current_snapshot()
+            && let Some(updated) = current.apply_mixer_scalar_update(project, tracks, revision)
+        {
+            let published = std::sync::Arc::new(updated);
+            slot.publish_arc(std::sync::Arc::clone(&published));
+            self.snapshot_revision = revision;
+            self.last_mark = Some(mark);
+            self.deferred_mark = None;
+            self.last_project =
+                Some(owned_arc.unwrap_or_else(|| std::sync::Arc::new(project.clone())));
+            return Ok(PublishOutcome::Published(revision));
+        }
+        if self.deferred_mark.is_none()
+            && let Some(prev) = self.last_project.as_deref()
             && let Some(current) = self.current_snapshot()
             && let Some(updated) = current.try_incremental_midi_update(prev, project, revision)
         {
@@ -2854,7 +2983,8 @@ impl EngineHost {
             // T-FIX-2017774：增量发布要拿上一版工程做差分，reader 只能读当前版，
             // 故无论是否注入 reader 都缓存上一版；旧门控使生产环境 last_project
             // 恒为 None，增量路径永不命中，每次编辑都全量重建快照+全 arm 链。
-            self.last_project = Some(project.clone());
+            self.last_project =
+                Some(owned_arc.unwrap_or_else(|| std::sync::Arc::new(project.clone())));
             return Ok(PublishOutcome::Published(revision));
         }
         let snapshot =
@@ -2905,7 +3035,7 @@ impl EngineHost {
         // T-FIX-2017774：增量发布要拿上一版工程做差分，reader 只能读当前版，
         // 故无论是否注入 reader 都缓存上一版；旧门控使生产环境 last_project
         // 恒为 None，增量路径永不命中，每次编辑都全量重建快照+全 arm 链。
-        self.last_project = Some(project.clone());
+        self.last_project = Some(owned_arc.unwrap_or_else(|| std::sync::Arc::new(project.clone())));
         Ok(PublishOutcome::Published(revision))
     }
 
@@ -4482,10 +4612,11 @@ impl EngineHost {
             self.project_reader
                 .as_ref()
                 .and_then(|reader| reader())
-                .or_else(|| self.last_project.clone()),
+                .map(std::sync::Arc::new)
+                .or_else(|| self.last_project.as_ref().map(std::sync::Arc::clone)),
             ClipLaunchDisposition::NoEngine
         );
-        let project = &project;
+        let project: &YebanProjectV1 = &project;
         let reading = some_or_return!(
             self.transport_mirror.as_ref().map(|mirror| mirror.read()),
             ClipLaunchDisposition::NoEngine

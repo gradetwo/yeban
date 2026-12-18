@@ -3342,6 +3342,17 @@ impl ProductionLoop {
         self.last_audio_clip_report_revision = None;
     }
 
+    /// 按 `CommitGraph` 计算从上次已发布标记到 `mark` 是否为纯混音标量过渡（O(1)，无全树扫描）。
+    #[must_use]
+    pub fn mixer_hint_for_transition(
+        &self,
+        graph: &yeban_model::CommitGraph,
+        mark: EditMark,
+    ) -> Option<Vec<yeban_model::EntityId>> {
+        let prev = self.engine.borrow().last_published_mark()?;
+        EngineHost::mixer_scalar_changed_tracks_between(graph, prev, mark)
+    }
+
     /// **一跳**（`run_gui` 的 16 ms 定时器体）。
     #[must_use]
     pub fn tick(
@@ -3350,6 +3361,51 @@ impl ProductionLoop {
         view: &ViewState,
         mark: EditMark,
         project: Option<&yeban_model::YebanProjectV1>,
+    ) -> ProductionTick {
+        self.tick_impl(ui, view, mark, project, None, None)
+    }
+
+    /// 零二次克隆心跳一跳：调用方已持有 `Arc<YebanProjectV1>` 时直接复用为引擎差分基准。
+    #[must_use]
+    pub fn tick_arc(
+        &mut self,
+        ui: &MainWindow,
+        view: &ViewState,
+        mark: EditMark,
+        project: Option<std::sync::Arc<yeban_model::YebanProjectV1>>,
+    ) -> ProductionTick {
+        self.tick_arc_with_hint(ui, view, mark, project, None)
+    }
+
+    /// 同 [`Self::tick_arc`]，并附带纯混音标量变更轨提示（跳过 `clip_pool` 深比较）。
+    #[must_use]
+    pub fn tick_arc_with_hint(
+        &mut self,
+        ui: &MainWindow,
+        view: &ViewState,
+        mark: EditMark,
+        project: Option<std::sync::Arc<yeban_model::YebanProjectV1>>,
+        mixer_tracks_hint: Option<&[yeban_model::EntityId]>,
+    ) -> ProductionTick {
+        let project_ref = project.as_ref().map(std::sync::Arc::clone);
+        self.tick_impl(
+            ui,
+            view,
+            mark,
+            project_ref.as_deref(),
+            project,
+            mixer_tracks_hint,
+        )
+    }
+
+    fn tick_impl(
+        &mut self,
+        ui: &MainWindow,
+        view: &ViewState,
+        mark: EditMark,
+        project: Option<&yeban_model::YebanProjectV1>,
+        project_arc: Option<std::sync::Arc<yeban_model::YebanProjectV1>>,
+        mixer_tracks_hint: Option<&[yeban_model::EntityId]>,
     ) -> ProductionTick {
         let loop_plan = current_loop_plan(ui);
         let mut engine = self.engine.borrow_mut();
@@ -3381,7 +3437,11 @@ impl ProductionLoop {
         if engine.should_publish(mark)
             && let Some(project) = project
         {
-            match engine.publish_project(project, mark) {
+            let publish_res = match project_arc {
+                Some(arc) => engine.publish_project_arc_with_hint(arc, mark, mixer_tracks_hint),
+                None => engine.publish_project(project, mark),
+            };
+            match publish_res {
                 Ok(PublishOutcome::Published(revision)) => {
                     published_revision = Some(revision);
                     snapshot_metronome = Some(project.transport.metronome_enabled);
@@ -7818,8 +7878,11 @@ pub fn wire_clip_scope(ui: &MainWindow, view: Rc<RefCell<ViewState>>, undo: Opti
                 port.with_project(|project| project_with_view_state(project, &ui).ok())
             })
             .flatten();
-        let snapshot = view.borrow().clone();
-        let state: &ViewState = fresh.as_ref().unwrap_or(&snapshot);
+        let fallback_guard = fresh.is_none().then(|| view.borrow());
+        let state: &ViewState = fresh
+            .as_ref()
+            .or(fallback_guard.as_deref())
+            .expect("fresh or borrowed view state");
         apply_view_domains(
             &ui,
             state,

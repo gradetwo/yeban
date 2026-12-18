@@ -189,6 +189,7 @@ impl InputMonitorProducer {
 
     /// 配置设备率 → 工程率转换（T-FIX-2020141）：异率监听不再按原始设备帧混入。
     /// 同率或非法参数时清掉转换桥、保持直通。
+    #[cfg_attr(not(any(feature = "cpal-realtime", test)), allow(dead_code))]
     pub(crate) fn configure_rate(&mut self, input_rate: u32, output_rate: u32) {
         if input_rate == output_rate {
             self.rate_bridge = None;
