@@ -930,16 +930,98 @@ where
         }
     }
     if let Err(error) = std::fs::rename(&part, target) {
-        log_raw_error("改名失败", &error);
-        return Err((
-            DownloadError::Io,
-            "改名失败：无法把下载文件放到目标位置，请检查目标目录权限后重试。".to_owned(),
-        ));
+        // Windows 下覆盖已有旧缓存文件时 rename 会报错；先删旧目标再重试一次。
+        let retry = if target.exists() {
+            let _ = std::fs::remove_file(target);
+            std::fs::rename(&part, target)
+        } else {
+            Err(error)
+        };
+        if let Err(error) = retry {
+            log_raw_error("改名失败", &error);
+            return Err((
+                DownloadError::Io,
+                "改名失败：无法把下载文件放到目标位置，请检查目标目录权限后重试。".to_owned(),
+            ));
+        }
     }
     part_cleanup.disarm();
     dir_cleanup.disarm();
     notify(DownloadEvent::Finished(target.to_path_buf()));
     Ok(target.to_path_buf())
+}
+
+/// 进程级 demo 缓存 SHA-256 验证缓存：按 `(路径, 字节数, 修改时间)` 记忆已校验的摘要，
+/// 避免列表刷新与打开前重复对数十 MB 文件做全量哈希，同时在文件大小或时间戳变动时自动失效重算。
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
+struct CachedShaKey {
+    path: PathBuf,
+    len: u64,
+    mtime_nanos: u128,
+}
+
+static VERIFIED_DEMO_SHA_CACHE: std::sync::OnceLock<
+    std::sync::Mutex<std::collections::BTreeMap<CachedShaKey, String>>,
+> = std::sync::OnceLock::new();
+
+fn verified_sha_cache()
+-> &'static std::sync::Mutex<std::collections::BTreeMap<CachedShaKey, String>> {
+    VERIFIED_DEMO_SHA_CACHE.get_or_init(|| std::sync::Mutex::new(std::collections::BTreeMap::new()))
+}
+
+fn file_sha256_cached(path: &Path, meta: &std::fs::Metadata) -> Option<String> {
+    let mtime_nanos = meta
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map_or(0, |d| d.as_nanos());
+    let key = CachedShaKey {
+        path: path.to_path_buf(),
+        len: meta.len(),
+        mtime_nanos,
+    };
+    if let Ok(guard) = verified_sha_cache().lock()
+        && let Some(hit) = guard.get(&key)
+    {
+        return Some(hit.clone());
+    }
+    let mut file = std::fs::File::open(path).ok()?;
+    let mut hasher = sha2::Sha256::new();
+    let mut buf = [0u8; 64 * 1024];
+    loop {
+        let n = file.read(&mut buf).ok()?;
+        if n == 0 {
+            break;
+        }
+        hasher.update(&buf[..n]);
+    }
+    let sha = hex_digest(&hasher.finalize());
+    if let Ok(mut guard) = verified_sha_cache().lock() {
+        if guard.len() >= 32 {
+            guard.clear();
+        }
+        guard.insert(key, sha.clone());
+    }
+    Some(sha)
+}
+
+/// 校验本地缓存 demo 文件是否与清单完全一致：文件存在、字节数相等、容器魔数合法且 SHA-256 匹配。
+/// 字节数不等时 O(1) 立即返回 `false`，不读盘做哈希。
+#[must_use]
+pub fn verify_cached_file(path: &Path, spec: &DemoSpec) -> bool {
+    let Ok(meta) = std::fs::metadata(path) else {
+        return false;
+    };
+    if !meta.is_file() || meta.len() != spec.size_bytes {
+        return false;
+    }
+    if !looks_like_container(path) {
+        return false;
+    }
+    if spec.sha256.is_empty() {
+        return true;
+    }
+    file_sha256_cached(path, &meta).is_some_and(|sha| sha.eq_ignore_ascii_case(spec.sha256))
 }
 
 /// demo 的本地缓存路径：`<root>/<dir>/<file>`。
@@ -948,14 +1030,11 @@ pub fn cached_project(root: &Path, spec: &DemoSpec) -> PathBuf {
     root.join(spec.dir).join(spec.file)
 }
 
-/// 已下载判定：正式文件存在、字节数与清单一致且是容器（半成品不算）。
+/// 已下载判定：正式文件存在、字节数与清单一致、是合法容器且 SHA-256 匹配（旧缓存或半成品不算）。
 #[must_use]
 pub fn is_downloaded(root: &Path, spec: &DemoSpec) -> bool {
     let path = cached_project(root, spec);
-    if !path.is_file() || !looks_like_container(&path) {
-        return false;
-    }
-    std::fs::metadata(&path).is_ok_and(|meta| meta.len() == spec.size_bytes)
+    verify_cached_file(&path, spec)
 }
 
 /// demo 的本地封面缓存路径：`<root>/<dir>/<cover>`。

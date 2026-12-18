@@ -8895,13 +8895,19 @@ pub fn bundled_source_language_is_noop(
 
 /// 选词表并记账；失败响亮打 stderr 并返回 `false`（默认不能静默：
 /// 此前失败整段跳过，勾选/界面/已存选择三方不一致且无任何提示）。
+/// 注意：Slint 在 `MainWindow::new()` 时会根据系统 `sys-locale`（优先读 `LANGUAGE`）自动选词表，
+/// 因此即便目标是 `ZhCn` 且 `BUNDLED_SELECTED` 尚未写入，也必须真实调用
+/// `slint::select_bundled_translation("")` 强制切回源语言（否则 `zh_CN` 界面会混入日文等 `@tr` 标签）；
+/// 仅在未编入词表的构建形态收到 `NoTranslationsBundled` 时对 `ZhCn` 视为已处于源语言。
 pub(super) fn select_bundled_language(lang: crate::cli::Language) -> bool {
-    if bundled_source_language_is_noop(lang, bundled_selected_language()) {
-        BUNDLED_SELECTED.store(lang.index() as u8, std::sync::atomic::Ordering::Relaxed);
-        return true;
-    }
     match slint::select_bundled_translation(lang.bundled_selector()) {
         Ok(()) => {
+            BUNDLED_SELECTED.store(lang.index() as u8, std::sync::atomic::Ordering::Relaxed);
+            true
+        }
+        Err(slint::SelectBundledTranslationError::NoTranslationsBundled)
+            if lang == crate::cli::Language::ZhCn =>
+        {
             BUNDLED_SELECTED.store(lang.index() as u8, std::sync::atomic::Ordering::Relaxed);
             true
         }

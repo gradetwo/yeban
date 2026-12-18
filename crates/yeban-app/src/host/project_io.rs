@@ -226,6 +226,7 @@ pub fn wire_save_with_engine(
         #[cfg(not(feature = "in-process-mcp"))]
         let _ = &authority_for_worker;
         let playhead_ticks = playhead_tick(&ui);
+        let saved_undone_for_worker = live_port.as_ref().map(|live| live.display().undone);
         #[cfg(feature = "in-process-mcp")]
         let raw_embedded_entries = live_port
             .as_ref()
@@ -373,9 +374,12 @@ pub fn wire_save_with_engine(
                 Ok(embedded_presets);
             let (outcome, saved_snapshot) = match embedded_presets {
                 Ok(embedded_presets) => {
-                    let history_dag = worker_graph
-                        .as_ref()
-                        .map_or_else(Vec::new, |g| yeban_model::commit::encode_history_dag(g));
+                    let history_dag = worker_graph.as_ref().map_or_else(Vec::new, |g| {
+                        yeban_model::commit::encode_history_dag_with_undone(
+                            g,
+                            saved_undone_for_worker,
+                        )
+                    });
                     let request =
                         crate::save_action::SaveRequest::with_history_dag_and_shared_assets(
                             target,
@@ -425,7 +429,6 @@ pub fn wire_save_with_engine(
             let completion_cancel = std::sync::Arc::clone(&worker_cancel);
             let _ = save_weak.upgrade_in_event_loop(move |ui| {
                 clear_save_cancel_slot(&completion_cancel);
-                apply_save_outcome(&ui, &outcome);
                 let signal = match &outcome {
                     crate::save_action::SaveOutcome::Saved { .. } => SaveEntrySignal::Saved,
                     crate::save_action::SaveOutcome::Cancelled { .. } => {
@@ -434,6 +437,7 @@ pub fn wire_save_with_engine(
                     crate::save_action::SaveOutcome::Failed { .. } => SaveEntrySignal::Failed,
                 };
                 if let crate::save_action::SaveOutcome::Saved { path, .. } = &outcome {
+                    super::tracks_mixer::cancel_pending_recovery_scan(&ui);
                     PENDING_SAVE_ENGINE.with(|slot| {
                         if let Some(eng) = slot.borrow_mut().take() {
                             eng.borrow_mut().set_project_path(Some(path.clone()));
@@ -443,18 +447,32 @@ pub fn wire_save_with_engine(
                     if let Some(snapshot) = saved_snapshot {
                         remember_saved_project(snapshot);
                     }
-                    // T-FIX-2019863：保存成功才把活工程 title 同步为新
-                    // stem，并以同步提交后的新 head 记保存点。
-                    let saved_head = PENDING_SAVE_TITLE_SYNC
+                    // T-FIX-2019863 + #8：先提交标题同步但不急着刷新脏状态，
+                    // 等 `dirty_guard::mark_saved(saved_head)` 落地后再刷新 UI 与绿色已保存状态，
+                    // 避免 `refresh_save_status_after_edit` 用旧 saved_head 把状态栏覆写回红字「有未保存改动」。
+                    let title_sync = PENDING_SAVE_TITLE_SYNC
                         .with(|slot| slot.borrow_mut().take())
-                        .and_then(|pending| apply_pending_save_title_sync(&ui, pending))
-                        .or(head);
+                        .and_then(|pending| commit_pending_save_title_sync(&ui, pending));
+                    let (saved_head, synced_live) = match title_sync {
+                        Some((new_head, live)) => (Some(new_head), Some(live)),
+                        None => (head, None),
+                    };
                     crate::dirty_guard::mark_saved(saved_head);
                     crate::dirty_guard::mark_saved_fingerprint(fingerprint);
+                    if let Some(live) = synced_live.as_ref() {
+                        refresh_undo_window(&ui, live, true);
+                    }
+                    apply_save_outcome(&ui, &outcome);
+                    if let Some(live) = synced_live.as_ref()
+                        && live.display().head != saved_head
+                    {
+                        refresh_save_status_after_edit(&ui, live);
+                    }
                     for warning in warnings {
                         report_notice(&ui, &warning, true);
                     }
                 } else {
+                    apply_save_outcome(&ui, &outcome);
                     PENDING_SAVE_ENGINE.with(|slot| {
                         let _ = slot.borrow_mut().take();
                     });
@@ -827,30 +845,25 @@ thread_local! {
 }
 
 /// T-FIX-2019863：保存成功后把活工程 title 同步为新 stem，返回同步后的
-/// 提交头（供保存点记账）。有活会话时经 `Op::SetTitle` 提交——与重命名
-/// 对话框同一条权威路径、可撤销；无活会话时写共享 fallback 工程。
-/// 提交被拒响亮上报（文件内已是新 stem，活工程仍旧标题），绝不静默。
-pub(super) fn apply_pending_save_title_sync(
+/// 仅提交 `Op::SetTitle` 同步工程标题，返回新提交头与活会话引用（由调用方在 `mark_saved` 之后再刷新 UI）。
+fn commit_pending_save_title_sync(
     ui: &MainWindow,
     pending: PendingSaveTitleSync,
-) -> Option<yeban_model::EntityId> {
+) -> Option<(yeban_model::EntityId, Rc<UndoPort>)> {
     let Some(live) = pending.live.as_ref() else {
         pending.shared.borrow_mut().title.clone_from(&pending.title);
         return None;
     };
     let old_title = live.with_project(|project| project.title.clone())?;
     if old_title == pending.title {
-        return live.display().head;
+        return live.display().head.map(|head| (head, Rc::clone(live)));
     }
     let op = yeban_model::Op::SetTitle {
         old_title,
         new_title: pending.title.clone(),
     };
     match live.commit_ops(now_ms(), "另存为同步工程标题", vec![op]) {
-        Ok(head) => {
-            refresh_undo_window(ui, live, true);
-            Some(head)
-        }
+        Ok(head) => Some((head, Rc::clone(live))),
         Err(error) => {
             report_notice(
                 ui,
@@ -863,6 +876,19 @@ pub(super) fn apply_pending_save_title_sync(
             None
         }
     }
+}
+
+/// 提交头（供保存点记账）。有活会话时经 `Op::SetTitle` 提交——与重命名
+/// 对话框同一条权威路径、可撤销；无活会话时写共享 fallback 工程。
+/// 提交被拒响亮上报（文件内已是新 stem，活工程仍旧标题），绝不静默。
+#[allow(dead_code)]
+pub(super) fn apply_pending_save_title_sync(
+    ui: &MainWindow,
+    pending: PendingSaveTitleSync,
+) -> Option<yeban_model::EntityId> {
+    let (head, live) = commit_pending_save_title_sync(ui, pending)?;
+    refresh_undo_window(ui, &live, true);
+    Some(head)
 }
 
 /// 保存失败的状态栏文案（T-FIX-2019363）：原因原样带出，下一步按失败种类分流。
@@ -1046,6 +1072,7 @@ pub fn apply_opened_project_save_status(ui: &MainWindow, path: Option<&std::path
             ui.set_window_title(title.into());
         }
         None => {
+            super::tracks_mixer::cancel_pending_recovery_scan(ui);
             crate::autosave::set_current_target(None);
             ui.set_save_status("未保存（当前工程尚未保存到磁盘）".into());
             ui.set_save_succeeded(false);
@@ -6425,7 +6452,23 @@ pub(super) fn wire_startup_chooser_with_scan(
                             | crate::startup_chooser::DemoDownloadState::Failed(_),
                         ) => false,
                         None | Some(crate::startup_chooser::DemoDownloadState::Downloaded) => {
-                            demo.path.exists()
+                            if let Some(spec) =
+                                crate::startup_chooser::official_demo_spec(&demo.path)
+                            {
+                                let valid =
+                                    crate::demo_download::verify_cached_file(&demo.path, spec);
+                                if !valid
+                                    && let Some(entry) = data_open.borrow_mut().demos.get_mut(idx)
+                                {
+                                    entry.download = Some(
+                                        crate::startup_chooser::DemoDownloadState::NotDownloaded,
+                                    );
+                                    entry.size_bytes = Some(spec.size_bytes);
+                                }
+                                valid
+                            } else {
+                                demo.path.exists()
+                            }
                         }
                     };
                     match crate::startup_chooser::demo_open_gate(

@@ -220,7 +220,7 @@ const ZIP_CENTRAL_SIGNATURE: [u8; 4] = [0x50, 0x4B, 0x01, 0x02];
 const ZIP_EOCD_SIGNATURE: [u8; 4] = [0x50, 0x4B, 0x05, 0x06];
 
 /// 官方 demo 的固定清单（见 [`crate::demo_download::DEMOS`]）：按文件名
-fn official_demo_spec(path: &Path) -> Option<&'static crate::demo_download::DemoSpec> {
+pub(crate) fn official_demo_spec(path: &Path) -> Option<&'static crate::demo_download::DemoSpec> {
     if path.extension().is_none_or(|ext| ext != "yeban") {
         return None;
     }
@@ -363,7 +363,7 @@ fn official_demo_entries(scanned: &[DemoEntry], warnings: &mut Vec<String>) -> V
         }) {
             continue;
         }
-        if path.is_file() {
+        if crate::demo_download::verify_cached_file(&path, &spec) {
             entries.push(load_official_demo_entry(&path, &spec, warnings));
         } else {
             entries.push(pending_official_demo_entry(&spec, warnings));
@@ -550,7 +550,9 @@ fn scan_file_demos(dir: &Path) -> DemoScan {
     let mut entries = Vec::new();
     for path in paths {
         if let Some(spec) = official_demo_spec(&path) {
-            entries.push(load_official_demo_entry(&path, spec, &mut warnings));
+            if crate::demo_download::verify_cached_file(&path, spec) {
+                entries.push(load_official_demo_entry(&path, spec, &mut warnings));
+            }
             continue;
         }
         match load_demo_entry(&path, &mut warnings) {
@@ -973,7 +975,7 @@ fn pending_official_demo_entry(
     let bpm = meta.bpm.unwrap_or(0.0);
     let bars = meta.bars.unwrap_or(0);
     let duration_secs = meta.duration_secs.unwrap_or(0.0);
-    let size_bytes = meta.size_bytes;
+    let size_bytes = meta.size_bytes.or(Some(spec.size_bytes));
     let cover = official_demo_cover(&path, spec);
     DemoEntry {
         path,

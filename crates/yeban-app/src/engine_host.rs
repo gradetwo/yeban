@@ -1295,6 +1295,8 @@ impl TransportDispatch {
 struct TransportExpectation {
     state: Option<TransportState>,
     position_ticks: Option<u64>,
+    /// 发出走带命令后期待音频线程至少消费到的 `commands_applied` 计数（供播放态 Seek/循环回卷确认）。
+    min_commands_applied: Option<u64>,
 }
 
 impl TransportExpectation {
@@ -1316,10 +1318,22 @@ impl TransportExpectation {
         expectation
     }
 
+    fn with_min_commands_applied(mut self, min_commands_applied: Option<u64>) -> Self {
+        self.min_commands_applied = min_commands_applied;
+        self
+    }
+
     fn satisfied_by(&self, reading: &TransportReading) -> bool {
         let state_ok = self.state.is_none_or(|state| reading.state == state);
         let position_ok = self.position_ticks.is_none_or(|tick| {
-            reading.state != TransportState::Playing && reading.position_ticks == tick
+            if reading.state != TransportState::Playing {
+                reading.position_ticks == tick
+            } else {
+                // 播放态下的 SeekTicks（含循环回卷）落地后播放头立即继续前进，
+                // 以 RT 线程单调递增的 `commands_applied` 判定命令已生效，不再死等永不成立的精确 tick。
+                self.min_commands_applied
+                    .is_some_and(|want| reading.commands_applied >= want)
+            }
         });
         state_ok && position_ok
     }
@@ -3588,6 +3602,13 @@ impl EngineHost {
             self.loop_wrap_from = None;
             return;
         }
+        // 用户已发出 Stop/Pause 正在等 RT 确认时，禁止心跳补发循环回卷 Seek 覆写用户期望或把停止后的播放头挪走。
+        if self
+            .pending_expectation
+            .is_some_and(|pending| pending.expectation.state == Some(TransportState::Stopped))
+        {
+            return;
+        }
         let reading = self.transport();
         if !reading.state.is_running() || reading.position_ticks < self.loop_plan.end_tick {
             self.loop_wrap_from = None;
@@ -3600,7 +3621,11 @@ impl EngineHost {
         let span = plan.end_tick - plan.start_tick;
         let target = plan.start_tick + (reading.position_ticks - plan.end_tick) % span;
         self.loop_wrap_from = Some(reading.position_ticks);
+        let saved_user_pending = self.pending_expectation;
         let _ = self.seek_nonblocking(target);
+        if saved_user_pending.is_some() {
+            self.pending_expectation = saved_user_pending;
+        }
     }
 
     /// 心跳：把**写者侧**要做的事做完（电平读数 ＋ 快照退役回收 ＋ 循环回卷判定）。
@@ -4219,6 +4244,7 @@ impl EngineHost {
                 TransportReading::cold(),
             );
         }
+        let commands_applied_before = self.transport().commands_applied;
         let events: Vec<EngineEvent> = commands
             .iter()
             .map(|command| EngineEvent::Transport { command: *command })
@@ -4258,7 +4284,9 @@ impl EngineHost {
             }
             pending = enqueue;
         }
-        let expectation = TransportExpectation::of(commands);
+        let min_applied =
+            (written > 0).then(|| commands_applied_before.saturating_add(written as u64));
+        let expectation = TransportExpectation::of(commands).with_min_commands_applied(min_applied);
         let mut actual_after_dispatch = self.transport();
         let confirmed = if written == requested {
             if control {

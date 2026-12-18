@@ -443,16 +443,21 @@ pub fn sweep(dir: &Path, project_path: &Path) -> SweepReport {
                 report.corrupt_drafts.push(path);
                 continue;
             }
-            let bytes = std::fs::read(&path).unwrap_or_default();
-            if !looks_like_container(&bytes) {
-                report.corrupt_drafts.push(path);
-            } else if files_identical_streaming(&path, project_path) {
+            // 快速路径：若正式工程的 mtime 严格晚于草稿，免去把上百 MB 草稿整包读入内存做容器解析与逐字节比对。
+            if is_shadowed_by_main(&path, project_path) {
+                report.stale_drafts.push(path);
+                continue;
+            }
+            if files_identical_streaming(&path, project_path) {
                 // T-FIX-2019873：与正式工程逐字节相同的残留草稿没有恢复
                 // 价值，归过期类由宿主清理并响亮登记；此前空分支静默留置，
                 // 内容再变即成假阳性恢复提示。
                 report.stale_drafts.push(path);
-            } else if is_shadowed_by_main(&path, project_path) {
-                report.stale_drafts.push(path);
+                continue;
+            }
+            let bytes = std::fs::read(&path).unwrap_or_default();
+            if !looks_like_container(&bytes) {
+                report.corrupt_drafts.push(path);
             } else {
                 report.complete_drafts.push(path);
             }
@@ -515,20 +520,18 @@ pub fn draft_needs_write(last_written: Option<&str>, current_fingerprint: &str) 
     last_written != Some(current_fingerprint)
 }
 
-thread_local! {
-    /// 成功保存的代际。草稿定时器每跳比对它：变了 ⇒ 只重取基线，⛔ 不立刻再写。
-    static SAVE_GENERATION: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
-}
+/// 成功保存的跨线程代际。保存工作线程写盘成功后递增，UI 线程定时器与恢复扫描均能立即观测到。
+static SAVE_GENERATION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
-/// 当前保存代际（草稿定时器每跳比对）。
+/// 当前保存代际（草稿定时器与恢复扫描比对）。
 #[must_use]
 pub fn save_generation() -> u64 {
-    SAVE_GENERATION.with(std::cell::Cell::get)
+    SAVE_GENERATION.load(std::sync::atomic::Ordering::SeqCst)
 }
 
 /// 任何一次**成功保存**后调用：删草稿并抬代际（让定时器下一跳重取基线）。
 pub fn note_saved(project_path: &Path) -> Result<(), String> {
-    SAVE_GENERATION.with(|generation| generation.set(generation.get() + 1));
+    SAVE_GENERATION.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     discard_draft(project_path)
 }
 

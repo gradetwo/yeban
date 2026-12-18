@@ -2599,10 +2599,12 @@ pub(super) fn scan_recovery_on_disk_mode(
         }
     }
     for stale in &report.stale_drafts {
-        own_attention = true;
         match crate::autosave::discard(stale) {
             Ok(()) => notices.push(format!("过期自动保存草稿已清理: {}", stale.display())),
-            Err(error) => notices.push(error),
+            Err(error) => {
+                own_attention = true;
+                notices.push(error);
+            }
         }
     }
     for temp in &report.stale_temps {
@@ -2650,11 +2652,20 @@ pub(super) fn scan_recovery_on_disk_mode(
     }
 }
 
+pub(super) fn cancel_pending_recovery_scan(ui: &MainWindow) {
+    RECOVERY_SCAN_GEN.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    RECOVERY_PATHS.with(|slot| slot.borrow_mut().clear());
+    publish_recovery_paths(ui, &[]);
+    ui.set_recovery_prompt_open(false);
+}
+
 pub(super) fn apply_recovery_scan_outcome(
     ui: &MainWindow,
     project_path: &std::path::Path,
-    outcome: RecoveryScanOutcome,
+    mut outcome: RecoveryScanOutcome,
 ) -> Vec<std::path::PathBuf> {
+    // 过滤已消失的伪草稿，避免弹出点恢复/放弃均报 NotFound 的死模态。
+    outcome.complete.retain(|path| path.is_file());
     RECOVERY_PATHS.with(|slot| *slot.borrow_mut() = outcome.complete.clone());
     ui.set_recovery_paths(slint::ModelRc::new(slint::VecModel::from(
         outcome
@@ -2714,6 +2725,7 @@ fn spawn_recovery_scan_mode(
     main_unopenable: bool,
 ) {
     let generation = RECOVERY_SCAN_GEN.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+    let open_save_gen = crate::autosave::save_generation();
     let path_owned = project_path.to_path_buf();
     let language = current_language();
     let weak = ui.as_weak();
@@ -2723,6 +2735,12 @@ fn spawn_recovery_scan_mode(
             let outcome = scan_recovery_on_disk_mode(&path_owned, language, main_unopenable);
             let _ = weak.upgrade_in_event_loop(move |ui| {
                 if RECOVERY_SCAN_GEN.load(std::sync::atomic::Ordering::SeqCst) != generation {
+                    return;
+                }
+                // 扫描期间若工程已完成保存或已进入播放状态，不再弹出遮挡模态（避免编辑/播放中途突然弹窗）。
+                if !main_unopenable
+                    && (crate::autosave::save_generation() != open_save_gen || ui.get_is_playing())
+                {
                     return;
                 }
                 let complete = apply_recovery_scan_outcome(&ui, &path_owned, outcome);
@@ -2740,6 +2758,7 @@ fn spawn_recovery_scan_mode(
 /// ⭐ T-FIX-2003156：当前工程换了 ⇒ 两套自动保存的落点与恢复面板一起跟着换。
 pub fn retarget_autosave_target(ui: &MainWindow, path: &std::path::Path) {
     if crate::autosave::is_recovery_session_path(path) {
+        cancel_pending_recovery_scan(ui);
         crate::autosave::set_current_target(None);
         announce_autosave_notice(
             ui,
@@ -3067,8 +3086,13 @@ pub fn wire_autosave_and_recovery(
                 let document = match loaded {
                     Ok(doc) => doc,
                     Err(message) => {
+                        // 失败的草稿若已不存在（或无法打开），从候选剔除并关闭空模态，响亮报错但不把用户困在死模态里。
+                        RECOVERY_PATHS
+                            .with(|slot| slot.borrow_mut().retain(|pending| pending != &path));
                         let remaining = recovery_paths_snapshot();
-                        ui.set_recovery_prompt_open(!remaining.is_empty());
+                        publish_recovery_paths(&ui, &remaining);
+                        ui.set_recovery_prompt_open(false);
+                        report_notice(&ui, &message, true);
                         emit_module_receipt(
                             &ui,
                             "autosave-recovery",
@@ -3166,6 +3190,10 @@ pub fn wire_autosave_and_recovery(
                 // 与残缺隔离 `.corrupt` 分开；回执 to= 写明最终落点。
                 match crate::autosave::rename_discarded_draft(&path) {
                     Ok(target) => results.push(Ok(target)),
+                    Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                        // 草稿已被保存/清理删除：按已清除处理，不再回塞死模态。
+                        results.push(Ok(path));
+                    }
                     Err(error) => {
                         unresolved.push(path.clone());
                         results.push(Err((path, error)));

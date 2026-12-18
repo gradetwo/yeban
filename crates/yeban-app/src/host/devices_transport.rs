@@ -3515,7 +3515,8 @@ impl ProductionLoop {
                 ],
                 true,
             );
-            report_notice(ui, &message, true);
+            // 瞬时走带回弹提示响亮弹出但走可自动消退通道（4s），避免常驻遮挡且阻塞后续信息 toast。
+            report_notice(ui, &message, false);
         }
         // 只在真翻转时写：空闲心跳每拍重写同一布尔会白白触发一次整窗重绘。
         if ui.get_transport_at_end() != transport_at_end {

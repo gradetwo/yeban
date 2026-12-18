@@ -363,6 +363,9 @@ pub struct CommitGraph {
     /// 保存瞬间的**活跃分支**名（T-FIX-1484）。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub active_branch: Option<String>,
+    /// 保存瞬间的撤销步数游标（`None` = 旧版未记录，重开走启发式/重放推导；`Some(k)` = 精确恢复）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub saved_undone: Option<usize>,
     /// 深度缓存（根为 1），键为提交身份。
     pub depths: BTreeMap<EntityId, u64>,
     /// 撤销历史的**软上限**：提交数超过它时，最老的未受保护提交在
@@ -390,6 +393,7 @@ impl CommitGraph {
             commits: BTreeMap::new(),
             branches: BTreeMap::new(),
             active_branch: None,
+            saved_undone: None,
             depths: BTreeMap::new(),
             max_commits: DEFAULT_MAX_COMMITS,
             pruned_total: 0,
@@ -1039,6 +1043,17 @@ pub enum HistoryDagError {
 #[must_use]
 pub fn encode_history_dag(graph: &CommitGraph) -> Vec<u8> {
     serde_json::to_vec(graph).expect("CommitGraph 的 JSON 编码不会失败（见函数文档的不变量）")
+}
+
+/// 携带保存瞬间撤销游标 `saved_undone` 编码 `history.dag`（重开时 O(1) 精确恢复，免去值回环歧义）。
+#[must_use]
+pub fn encode_history_dag_with_undone(graph: &CommitGraph, undone: Option<usize>) -> Vec<u8> {
+    if graph.saved_undone == undone {
+        return encode_history_dag(graph);
+    }
+    let mut stamped = graph.clone();
+    stamped.saved_undone = undone;
+    encode_history_dag(&stamped)
 }
 
 /// 解析 `history.dag` 的字节 [ARCH-OPS-002, ARCH-SEC-003]。

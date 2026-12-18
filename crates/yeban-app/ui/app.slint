@@ -4438,7 +4438,10 @@ export component MainWindow inherits Window {
                                     height: parent.height;
                                     focus-on-click: false;
                                     key-pressed(event) => {
-                                        if (event.text == Key.Return || event.text == Key.Space) {
+                                        if (event.text == Key.Escape) {
+                                            root.recovery-prompt-open = false;
+                                            accept
+                                        } else if (event.text == Key.Return || event.text == Key.Space) {
                                             root.recovery-accept(idx);
                                             accept
                                         } else {
@@ -4477,7 +4480,10 @@ export component MainWindow inherits Window {
                             height: parent.height;
                             focus-on-click: false;
                             key-pressed(event) => {
-                                if (event.text == Key.Return || event.text == Key.Space) {
+                                if (event.text == Key.Escape) {
+                                    root.recovery-prompt-open = false;
+                                    accept
+                                } else if (event.text == Key.Return || event.text == Key.Space) {
                                     root.recovery-discard(-1);
                                     accept
                                 } else {

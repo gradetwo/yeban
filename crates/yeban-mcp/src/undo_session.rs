@@ -266,8 +266,19 @@ impl UndoState {
             }
             guard -= 1;
             let commit = graph.commit(&id).map_err(model_refusal)?;
-            ops.extend(commit.ops.iter().rev().map(|stamped| &stamped.op));
+            commit
+                .ops
+                .iter()
+                .rev()
+                .for_each(|stamped| ops.push(&stamped.op));
             cursor = commit.first_parent();
+        }
+        // 已持久化保存瞬间的精确撤销游标：O(1) 直接恢复，彻底避免值回环误判与整工程重放克隆。
+        if let Some(saved_undone) = graph.saved_undone
+            && saved_undone <= ops.len()
+        {
+            self.cursor.reset_to(saved_undone);
+            return Ok(saved_undone);
         }
         let determinate_applied =
             |op: &Op| !op_applied_state_is_indeterminate(op) && op_is_applied(op, project);

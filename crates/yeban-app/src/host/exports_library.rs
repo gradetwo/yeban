@@ -9259,6 +9259,10 @@ pub(super) fn apply_action(
             true
         }
         Action::Cancel => {
+            if ui.get_recovery_prompt_open() {
+                ui.set_recovery_prompt_open(false);
+                return true;
+            }
             if let Some(port) = undo
                 && port.undo_tree_open()
             {

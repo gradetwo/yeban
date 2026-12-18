@@ -233,7 +233,24 @@ pub fn session_from_archive(
     })?;
     match graph {
         Some(graph) => {
-            UndoSession::open_with_graph_from_shared(source, "yeban-app", project, graph, now_ms)
+            let legacy_no_cursor = graph.saved_undone.is_none();
+            match UndoSession::open_with_graph_from_shared(
+                source,
+                "yeban-app",
+                project.clone(),
+                graph,
+                now_ms,
+            ) {
+                Ok(session) => Ok(session),
+                Err(UndoRefusal::StateMismatch { hint, .. }) if legacy_no_cursor => {
+                    // 旧版未持久化撤销游标的工程含值回环时，不阻断打开：降级为新工程的空撤销栈并写日志。
+                    eprintln!(
+                        "[yeban-app] `{source}` 的旧版 history.dag 游标不可判定，已重置为空撤销栈: {hint}"
+                    );
+                    UndoSession::open_from_shared(source, "yeban-app", project, now_ms)
+                }
+                Err(error) => Err(error),
+            }
         }
         None => UndoSession::open_from_shared(source, "yeban-app", project, now_ms),
     }
@@ -576,6 +593,7 @@ impl UndoPort {
         drop(backend);
         self.clear_actions();
         *self.last_origin.borrow_mut() = None;
+        *self.fingerprint_cache.borrow_mut() = None;
         self.open.set(false);
         self.replace_assets(assets);
         Ok(())
