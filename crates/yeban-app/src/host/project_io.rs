@@ -559,12 +559,17 @@ pub(super) fn save_as_picker_request(
     current_target: Option<&std::path::Path>,
     project_title: &str,
 ) -> crate::file_picker::PickerRequest {
-    let file_name = current_target
+    let raw_name = current_target
         .and_then(|path| path.file_name())
         .and_then(|name| name.to_str())
         .filter(|name| !name.is_empty())
         .map(str::to_owned)
         .unwrap_or_else(|| default_project_file_name(project_title));
+    let file_name = raw_name
+        .strip_suffix(".yeban")
+        .filter(|stem| !stem.is_empty())
+        .unwrap_or(&raw_name)
+        .to_owned();
     let mut request = crate::file_picker::PickerRequest::save(
         crate::file_picker::PickerTitle::SaveProjectAs.text(),
         file_name,
@@ -1508,13 +1513,19 @@ impl PortOpenProject {
         reset_session_view_state_for_project_switch(ui);
         // 换工程时把**保存的** punch 打点与循环区间一起投影回界面：区间可见、
         // `current_loop_plan` 可用，但开关按现行口径保持关闭（打开工程不自动开循环）。
-        sync_transport_range_views(
-            ui,
-            self.port
-                .with_project(|project| project.transport)
-                .unwrap_or_default(),
-            CycleSwitch::ForceOff,
-        );
+        let saved_transport = self
+            .port
+            .with_project(|project| project.transport)
+            .unwrap_or_default();
+        sync_transport_range_views(ui, saved_transport, CycleSwitch::ForceOff);
+        if let (Some(start), Some(end)) = (
+            saved_transport.cycle_start_tick,
+            saved_transport.cycle_end_tick,
+        ) && start < end
+        {
+            ui.set_cycle_enabled(true);
+            ui.set_is_looping(true);
+        }
         ui.set_roll_framed_scope("".into());
         let width = slint::ComponentHandle::window(ui).size().width as f32;
         ui.set_roll_scroll_x(scroll_x);
@@ -1808,13 +1819,14 @@ pub(super) fn open_project_error_left_ui_swapped(message: &str) -> bool {
 /// `set_startup_chooser_open(false)` 会把键盘焦点留在已隐藏的选择器控件上，
 /// 新建工程后按 2 / Ctrl+S 无人接收（T-FIX-2019564 P6/P7）。
 pub fn close_startup_chooser(ui: &MainWindow) {
+    let was_open = ui.get_startup_chooser_open();
     ui.set_startup_chooser_open(false);
     ui.invoke_focus_shortcut_layer();
-    // T-FIX-2019582 F1：首启引导只在启动时判过一次（main.rs），那时选择器还开着 ⇒
-    // `show_onboarding_if_first_launch` 直接返回 false，关掉选择器后没人再触发。
-    // 这里补上：三条关闭路径（进演示 / 打开工程 / 新建）都经过本函数，口径与启动时一致
-    // （已完成或不再显示者不触发，显式 `--open` 不经过选择器因而不受影响）。
-    let _ = crate::help::show_onboarding_if_first_launch(ui);
+    // Only consider showing first-launch onboarding when closing an actually-open startup chooser
+    // (never pop up over the piano roll on explicit `--open` or programmatic project switch).
+    if was_open {
+        let _ = crate::help::show_onboarding_if_first_launch(ui);
+    }
 }
 
 /// 打开启动选择器，并把焦点送进面板的第一个动作（T-FIX-1480）。
@@ -6410,16 +6422,26 @@ pub(super) fn wire_startup_chooser_with_scan(
                         );
                         return;
                     };
-                    if !entry.exists {
+                    if !entry.exists || !entry.path.is_file() {
                         match crate::settings::forget_recent_project(&entry.path) {
-                            Ok(()) => fail(
-                                &ui,
-                                "recent-missing",
-                                &format!(
-                                    "`{}` 已不存在，不能打开（当前工程一位没动）；已从最近清单移除",
-                                    entry.path.display()
-                                ),
-                            ),
+                            Ok(()) => {
+                                data_open.borrow_mut().recent.retain(|e| e.path != entry.path);
+                                ui.set_startup_open_notice(
+                                    format!(
+                                        "recent project not found and removed: {}",
+                                        entry.path.display()
+                                    )
+                                    .into(),
+                                );
+                                fail(
+                                    &ui,
+                                    "recent-missing",
+                                    &format!(
+                                        "`{}` 已不存在，不能打开（当前工程一位没动）；已从最近清单移除",
+                                        entry.path.display()
+                                    ),
+                                );
+                            }
                             Err(reason) => fail(
                                 &ui,
                                 "recent-remove-failed",
@@ -8490,11 +8512,8 @@ pub(super) struct ExportRangeSelection {
     pub(super) label: String,
 }
 
-/// 当前走带栏的循环区间（`cycle-enabled` ⇔ 有效区间）；`None` = 不可用。
+/// 当前走带栏的循环区间（只要 `start < end` 有效即供导出范围选用，不强制当前处于循环播放开关态）。
 pub(super) fn cycle_tick_span(ui: &MainWindow) -> Option<(u64, u64)> {
-    if !ui.get_cycle_enabled() {
-        return None;
-    }
     let start = u64::try_from(ui.get_cycle_start_ticks()).ok()?;
     let end = u64::try_from(ui.get_cycle_end_ticks()).ok()?;
     (end > start).then_some((start, end))

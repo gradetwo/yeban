@@ -372,6 +372,12 @@ jobs:
             echo "✗ 发行包缺 assets/samples/manifest.json（音源管理与导入白名单会失效）"
             exit 1
           }
+          mkdir -p "stage/$NAME/scripts/dev"
+          install -m 0755 scripts/dev/fetch-samples.py "stage/$NAME/scripts/dev/fetch-samples.py"
+          test -s "stage/$NAME/scripts/dev/fetch-samples.py" || {
+            echo "✗ 发行包缺 scripts/dev/fetch-samples.py（音源管理下载按钮会失效）"
+            exit 1
+          }
 
           # T-FIX-2003114：官方 demo 封面随包，选择页打开即显示真实封面。
           mkdir -p "stage/$NAME/assets/demo-covers"

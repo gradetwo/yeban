@@ -1269,6 +1269,8 @@ pub enum Plan {
         export: Box<export_midi::MidiExportArtifact>,
         /// 可选落盘目标（已过 `guard_output_path` 预检）。
         path: Option<PathBuf>,
+        /// 是否允许覆盖已有目标文件（缺省 `false`）。
+        overwrite: bool,
     },
     /// `yeban_export_musicxml`：已经编好的 MusicXML 文本 + 全部实测读数。
     ExportMusicxml {
@@ -1333,6 +1335,8 @@ pub enum Plan {
     RecordWav {
         /// 已经录完并编码好的产物（`apply` 只落盘）。
         artifact: Box<record_wav::RecordArtifact>,
+        /// 是否允许覆盖已有目标文件（缺省 `false`）。
+        overwrite: bool,
     },
     /// `yeban_export_logic`：把活跃工程写成 `.logicx` bundle（映射在 `plan` 里完成）。
     ExportLogic {
@@ -2144,7 +2148,7 @@ impl Plan {
                     preview.extend(details);
                 }
             }
-            Self::RecordWav { artifact } => {
+            Self::RecordWav { artifact, .. } => {
                 if let Value::Object(details) = artifact.preview() {
                     preview.extend(details);
                 }
@@ -5962,6 +5966,11 @@ fn plan_render_master(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let project = require_active(domain)?;
     let project_path = domain.active_path().ok_or_else(no_active_project)?;
     let request = render::validate_with_sample_rate(&call.arguments, Some(project.sample_rate()))?;
+    let overwrite = arg_bool(call, "overwrite", false);
+    if !overwrite {
+        let out_path = request.output_path(project_path)?;
+        store::ensure_export_target_absent(&out_path)?;
+    }
     let sandbox_path = domain.export_sandbox_project_path();
     let mut artifact = store::with_sandbox_project_path(sandbox_path, || {
         render::build(project, project_path, &request, domain.now_ms(), domain)
@@ -5990,7 +5999,13 @@ fn plan_render_master(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
 /// `yeban_render_master_start`：只校验参数并算出成本预告；**不渲染、不落盘**。
 fn plan_render_master_start(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let project = require_active(domain)?;
+    let project_path = domain.active_path().ok_or_else(no_active_project)?;
     let request = render::validate_with_sample_rate(&call.arguments, Some(project.sample_rate()))?;
+    let overwrite = arg_bool(call, "overwrite", false);
+    if !overwrite {
+        let out_path = request.output_path(project_path)?;
+        store::ensure_export_target_absent(&out_path)?;
+    }
     let contributions = render_task::ContributionsPlan::for_project(project, &request);
     Ok(Plan::RenderMasterStart {
         request: Box::new(request),
@@ -7237,6 +7252,7 @@ fn apply_ara_render(
 fn plan_export_midi(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let project = require_active(domain)?;
     let mut export = export_midi::plan(project)?;
+    let overwrite = arg_bool(call, "overwrite", false);
     let path = match arg_str(call, "path") {
         Some(raw) if raw.trim().is_empty() => {
             return Err(fault_json!(
@@ -7254,6 +7270,9 @@ fn plan_export_midi(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
                 domain.export_sandbox_project_path(),
                 &["mid", "midi"],
             )?;
+            if !overwrite {
+                store::ensure_export_target_absent(&path)?;
+            }
             export.land_path = Some(path.clone());
             Some(path)
         }
@@ -7262,6 +7281,7 @@ fn plan_export_midi(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     Ok(Plan::ExportMidi {
         export: Box::new(export),
         path,
+        overwrite,
     })
 }
 
@@ -8052,8 +8072,15 @@ fn apply_plan_model(domain: &mut Domain, plan: Plan) -> Result<ToolResponse, Fau
             }
             Ok(ToolResponse::success(data))
         }
-        Plan::ExportMidi { export, path } => match path {
+        Plan::ExportMidi {
+            export,
+            path,
+            overwrite,
+        } => match path {
             Some(path) => {
+                if !overwrite {
+                    store::ensure_export_target_absent(&path)?;
+                }
                 let data = export.data();
                 apply_export_artifact(&path, &export.bytes, data)
             }
@@ -8103,7 +8130,15 @@ fn apply_plan_model(domain: &mut Domain, plan: Plan) -> Result<ToolResponse, Fau
         } => apply_ara_render(domain, &session_id, &out_path, block_frames),
         Plan::AraUnbind { session_id } => apply_ara_unbind(domain, &session_id),
         Plan::ExportStems { batch } => stems::write(&batch).map(ToolResponse::success),
-        Plan::RecordWav { artifact } => apply_record_wav(&artifact),
+        Plan::RecordWav {
+            artifact,
+            overwrite,
+        } => {
+            if !overwrite {
+                store::ensure_export_target_absent(&artifact.path)?;
+            }
+            apply_record_wav(&artifact)
+        }
         Plan::ExportLogic { artifact } => export_logic::apply(&artifact),
         Plan::ExportAls { artifact } => export_als::apply(&artifact),
     }
@@ -8547,10 +8582,15 @@ fn plan_record_wav(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             "path": path.display().to_string(),
         ));
     }
+    let overwrite = arg_bool(call, "overwrite", false);
+    if !overwrite {
+        store::ensure_export_target_absent(&path)?;
+    }
     let mut artifact = record_wav::record(&request)?;
     artifact.path = path;
     Ok(Plan::RecordWav {
         artifact: Box::new(artifact),
+        overwrite,
     })
 }
 

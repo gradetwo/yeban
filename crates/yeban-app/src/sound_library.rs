@@ -465,6 +465,10 @@ pub fn scan_installed_cancellable(
             total,
             current: &dir_name,
         });
+        if !dir_contains_audio_file(&path) {
+            done += 1;
+            continue;
+        }
         let size = dir_size_report(&path);
         out.push(InstalledLibrary {
             id: format!("{BUILTIN_ID_PREFIX}{dir_name}"),
@@ -485,6 +489,10 @@ pub fn scan_installed_cancellable(
             total,
             current: &dir_name,
         });
+        if !dir_contains_audio_file(&path) {
+            done += 1;
+            continue;
+        }
         let size = dir_size_report(&path);
         out.push(InstalledLibrary {
             id: format!("{USER_ID_PREFIX}{dir_name}"),
@@ -498,6 +506,45 @@ pub fn scan_installed_cancellable(
     }
     debug_assert_eq!(done, total);
     Some(out)
+}
+
+/// Return true if the directory tree contains at least one playable audio sample file.
+/// Prevents metadata-only folders (only `.sfz`/`.txt`) from showing up as installed packs.
+fn dir_contains_audio_file(root: &Path) -> bool {
+    let mut stack = vec![root.to_path_buf()];
+    let mut visited = 0usize;
+    const MAX_ENTRIES: usize = 4096;
+    while let Some(dir) = stack.pop() {
+        let Ok(entries) = fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            visited += 1;
+            if visited > MAX_ENTRIES {
+                return true;
+            }
+            let Ok(kind) = entry.file_type() else {
+                continue;
+            };
+            if kind.is_dir() {
+                stack.push(entry.path());
+            } else if kind.is_file()
+                && entry
+                    .path()
+                    .extension()
+                    .and_then(|ext| ext.to_str())
+                    .is_some_and(|ext| {
+                        matches!(
+                            ext.to_ascii_lowercase().as_str(),
+                            "wav" | "flac" | "ogg" | "aif" | "aiff" | "mp3" | "opus" | "caf"
+                        )
+                    })
+            {
+                return true;
+            }
+        }
+    }
+    false
 }
 
 /// 解析目录 JSON（判据与生产共用同一条路径）。

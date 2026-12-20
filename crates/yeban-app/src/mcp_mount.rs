@@ -193,7 +193,12 @@ pub struct InProcessMcp {
     /// 期望的会话令牌（启动时从分发器取出；`Debug` 是脱敏的）。
     token: BearerToken,
     /// 会话持有的 `.yeban.lock` 守卫（`None` = 内存会话 / 没有磁盘对应物）。
-    lock: Option<AcquiredLock>,
+    /// 与 [`ProjectAuthorityHandle`] 共享，当 MCP `yeban_open_project` 切换到其它工程时释放旧锁。
+    lock: Arc<std::sync::Mutex<Option<(PathBuf, AcquiredLock)>>>,
+    /// 启动锁路径缓存（供 `lock_path()` 返回 `&Path`）。
+    lock_path_cached: Option<PathBuf>,
+    /// 启动锁模式缓存（供 `lock_mode()` 返回 `Option<LockMode>`）。
+    lock_mode_cached: Option<LockMode>,
 }
 
 /// **宿主侧的引擎读数注入口**（`[ARCH-UI-002]` 的交付侧；账本问题 2 选 (a)）。
@@ -337,6 +342,8 @@ pub fn publish_session_transport(handle: &EngineReadingsHandle, reading: Transpo
 pub struct ProjectAuthorityHandle {
     /// 与工作线程**共享**的那一个服务（内部的 `Mutex<Dispatcher>` 就是唯一会话）。
     server: Arc<HttpServer>,
+    /// 与 [`InProcessMcp`] 共享的启动锁槽位。
+    startup_lock: Arc<std::sync::Mutex<Option<(PathBuf, AcquiredLock)>>>,
 }
 
 impl ProjectAuthorityHandle {
@@ -462,7 +469,64 @@ impl ProjectAuthorityHandle {
     pub fn downgrade(&self) -> WeakProjectAuthorityHandle {
         WeakProjectAuthorityHandle {
             server: Arc::downgrade(&self.server),
+            startup_lock: Arc::clone(&self.startup_lock),
         }
+    }
+
+    /// 权威会话当前活跃工程路径（`None` = 无活跃工程）。
+    #[must_use]
+    pub fn active_path(&self) -> Option<PathBuf> {
+        self.server
+            .host_domain(|domain| domain.active_path().map(Path::to_path_buf))
+    }
+
+    /// 将新资产字节写入权威会话 CAS 池（修复 GUI 导入在 `Authority` 模式下漏同步）。
+    pub fn put_asset(&self, bytes: Vec<u8>) -> Result<AssetHash, Fault> {
+        self.server
+            .host_domain_mut(|domain| domain.put_asset(bytes))
+    }
+
+    /// 若 MCP 已经将活跃工程切换到与启动锁不同的路径，则释放旧的启动 `.yeban.lock`。
+    pub fn release_startup_lock_if_path_changed(&self, current_path: Option<&Path>) {
+        let mut guard = self
+            .startup_lock
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let should_release = match (guard.as_ref(), current_path) {
+            (Some((startup_path, _)), Some(current)) => startup_path != current,
+            (Some(_), None) => true,
+            (None, _) => false,
+        };
+        if should_release {
+            *guard = None;
+        }
+    }
+
+    /// 替换权威会话工程（修复 `--enable-mcp-http` 后 `--open` / 最近打开被 `Authority` 拒绝回落演示）。
+    pub fn replace_session(
+        &self,
+        label: &str,
+        project: YebanProjectV1,
+        assets: Vec<(AssetHash, Vec<u8>)>,
+        proposals: Option<&[u8]>,
+    ) -> Result<(), String> {
+        self.server
+            .host_domain_mut(|domain| {
+                domain.open_in_memory_with_assets_and_proposals(
+                    PathBuf::from(label),
+                    project,
+                    false,
+                    assets,
+                    proposals,
+                )
+            })
+            .map_err(|fault| match fault {
+                Fault::Domain { message, .. } => message,
+                Fault::Impl { error } => error.message,
+            })?;
+        let current = PathBuf::from(label);
+        self.release_startup_lock_if_path_changed(Some(&current));
+        Ok(())
     }
 }
 
@@ -471,21 +535,28 @@ impl ProjectAuthorityHandle {
 pub struct WeakProjectAuthorityHandle {
     /// 与工作线程共享的那一个服务的**弱**引用。
     server: Weak<HttpServer>,
+    /// 与启动锁共享的槽位。
+    startup_lock: Arc<std::sync::Mutex<Option<(PathBuf, AcquiredLock)>>>,
 }
 
 impl WeakProjectAuthorityHandle {
     /// 服务还活着就升级成完整句柄；已经停机 ⇒ `None`。
     #[must_use]
     pub fn upgrade(&self) -> Option<ProjectAuthorityHandle> {
-        self.server
-            .upgrade()
-            .map(|server| ProjectAuthorityHandle { server })
+        self.server.upgrade().map(|server| ProjectAuthorityHandle {
+            server,
+            startup_lock: Arc::clone(&self.startup_lock),
+        })
     }
 }
 
 impl InProcessMcp {
     /// 真的绑环回、建线程、开始服务。
-    fn start(dispatcher: Dispatcher, lock: Option<AcquiredLock>) -> Result<Self, MountError> {
+    fn start(
+        dispatcher: Dispatcher,
+        lock: Option<AcquiredLock>,
+        source_path: Option<PathBuf>,
+    ) -> Result<Self, MountError> {
         let server = Arc::new(HttpServer::bind_loopback(dispatcher)?);
         let address = server.local_addr()?;
         let token = server.token();
@@ -498,6 +569,12 @@ impl InProcessMcp {
                 .spawn(move || serve_loop(&server, &stop))
                 .map_err(MountError::Thread)?
         };
+        let lock_path_cached = lock.as_ref().map(|l| l.guard.path().to_path_buf());
+        let lock_mode_cached = lock.as_ref().map(|l| l.guard.mode());
+        let lock = Arc::new(std::sync::Mutex::new(lock.map(|l| {
+            let key = source_path.unwrap_or_else(|| l.guard.path().to_path_buf());
+            (key, l)
+        })));
         Ok(Self {
             server: Some(server),
             stop,
@@ -505,6 +582,8 @@ impl InProcessMcp {
             address,
             token,
             lock,
+            lock_path_cached,
+            lock_mode_cached,
         })
     }
 
@@ -538,7 +617,8 @@ impl InProcessMcp {
                     assets,
                     proposals,
                 )?;
-                Self::start(dispatcher, lock).map(Some)
+                let source_path = Some(source.path().to_path_buf());
+                Self::start(dispatcher, lock, source_path).map(Some)
             }
         }
     }
@@ -615,19 +695,20 @@ impl InProcessMcp {
                     .as_ref()
                     .expect("挂载存活期间监听 socket 一定在（stop 消费 self）"),
             ),
+            startup_lock: Arc::clone(&self.lock),
         }
     }
 
     /// 会话实际持有的 `.yeban.lock` 路径（内存会话 / 未取锁时为 `None`）。
     #[must_use]
     pub fn lock_path(&self) -> Option<&Path> {
-        self.lock.as_ref().map(|lock| lock.guard.path())
+        self.lock_path_cached.as_deref()
     }
 
     /// 会话持有的 `.yeban.lock` 模式（由 [`SessionSource::lock_mode`] 决定：
     #[must_use]
     pub fn lock_mode(&self) -> Option<LockMode> {
-        self.lock.as_ref().map(|lock| lock.guard.mode())
+        self.lock_mode_cached
     }
 
     /// 停机：置标志 → 唤醒阻塞中的 `accept` → **有界地**等工作线程退出 → 关掉监听 socket。

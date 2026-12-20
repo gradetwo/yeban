@@ -1355,7 +1355,7 @@ fn sample_status_cache()
 
 /// 预制绑定的 SFZ 的**样本可用状态**（只做文件存在性核对，不解码、不下载；按路径与修改时间缓存）。
 #[must_use]
-pub(super) fn sample_status(instrument_sfz: &str) -> Value {
+pub fn sample_status(instrument_sfz: &str) -> Value {
     let resolved = some_or_return!(resolved_sfz_path(instrument_sfz), Value::Null);
     let library_root = super::sample_roots::library_root();
     let cache_key = sample_status_cache_key(instrument_sfz, &resolved, &library_root);

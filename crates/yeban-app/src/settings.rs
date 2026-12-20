@@ -116,6 +116,8 @@ const SETTINGS_KNOWN_KEYS: &[&str] = &[
     "audio_sample_rate",
     "audio_parallel_workers",
     "plugin_status",
+    "roll_grid_note",
+    "roll_grid_mode",
 ];
 
 /// 一条待展示的设置警告（T-FIX-299；T-FIX-432 改为结构化记账）。
@@ -500,6 +502,10 @@ pub struct Settings {
     pub audio_sample_rate: Option<u32>,
     /// 音频实时引擎多核并行工作线程覆盖（`None` = 自动，`Some(0)` = 单线程串行）。
     pub audio_parallel_workers: Option<u32>,
+    /// 钢琴卷帘网格音符值下标（缺省 = `4` = 1/16）。
+    pub roll_grid_note: Option<i32>,
+    /// 钢琴卷帘网格修饰下标（缺省 = `0` = Straight）。
+    pub roll_grid_mode: Option<i32>,
 }
 
 /// T-FIX-2005008：智能下载开关的启动判决（纯函数）。从未存过 ⇒ 默认开
@@ -989,6 +995,14 @@ pub fn load_from(path: &std::path::Path) -> Settings {
         audio_buffer_size: parse_audio_buffer_size(&value),
         audio_sample_rate: parse_audio_sample_rate(&value, path),
         audio_parallel_workers: parse_audio_parallel_workers(&value),
+        roll_grid_note: value
+            .get("roll_grid_note")
+            .and_then(serde_json::Value::as_i64)
+            .and_then(|v| i32::try_from(v).ok()),
+        roll_grid_mode: value
+            .get("roll_grid_mode")
+            .and_then(serde_json::Value::as_i64)
+            .and_then(|v| i32::try_from(v).ok()),
     }
 }
 
@@ -1594,66 +1608,13 @@ fn help_to_json(state: &HelpState) -> serde_json::Value {
 
 type SettingsFileStamp = Option<(std::time::SystemTime, u64)>;
 
-/// 最近工程列表失效路径裁剪的内存缓存有效期：在 `settings.json` 元数据未变且
-/// 距离上次校验未满此窗口时，UI 线程 `settings::load()` 直接命中内存缓存，避免重复
-/// 读盘/解析 JSON 以及对网络盘或外置盘上的最近工程路径反复 `stat()`。
-const RECENT_PRUNE_CACHE_TTL: std::time::Duration = std::time::Duration::from_secs(30);
-
 struct CachedSettings {
     path: PathBuf,
     stamp: SettingsFileStamp,
-    pruned_at: std::time::Instant,
     settings: Settings,
 }
 
 static SETTINGS_CACHE: Mutex<Option<CachedSettings>> = Mutex::new(None);
-static RECENT_PRUNE_IN_FLIGHT: std::sync::atomic::AtomicBool =
-    std::sync::atomic::AtomicBool::new(false);
-
-fn spawn_background_recent_prune(path: PathBuf) {
-    if RECENT_PRUNE_IN_FLIGHT
-        .compare_exchange(
-            false,
-            true,
-            std::sync::atomic::Ordering::SeqCst,
-            std::sync::atomic::Ordering::SeqCst,
-        )
-        .is_err()
-    {
-        return;
-    }
-    let job: SettingsSaveJob = Box::new(move || {
-        let settings = load_from(&path);
-        let pruned = prune_recent_projects(&settings.recent_projects);
-        if pruned == settings.recent_projects {
-            cache_settings(&path, settings_file_stamp(&path), &settings);
-        } else {
-            match with_settings_lock(&path, || {
-                let mut locked = load_from(&path);
-                let locked_pruned = prune_recent_projects(&locked.recent_projects);
-                if locked_pruned != locked.recent_projects {
-                    locked.recent_projects = locked_pruned;
-                    save_to_unlocked(&path, &locked)?;
-                }
-                Ok(locked)
-            }) {
-                Ok(updated) => {
-                    cache_settings(&path, settings_file_stamp(&path), &updated);
-                }
-                Err(error) => {
-                    record_warning(SettingsWarning::LockFailure {
-                        path,
-                        error: error.to_string(),
-                    });
-                }
-            }
-        }
-        RECENT_PRUNE_IN_FLIGHT.store(false, std::sync::atomic::Ordering::SeqCst);
-    });
-    if settings_save_tx().send(job).is_err() {
-        RECENT_PRUNE_IN_FLIGHT.store(false, std::sync::atomic::Ordering::SeqCst);
-    }
-}
 
 fn settings_file_stamp(path: &Path) -> SettingsFileStamp {
     let meta = std::fs::metadata(path).ok()?;
@@ -1666,7 +1627,6 @@ fn cache_settings(path: &Path, stamp: SettingsFileStamp, settings: &Settings) {
         *slot = Some(CachedSettings {
             path: path.to_path_buf(),
             stamp,
-            pruned_at: std::time::Instant::now(),
             settings: settings.clone(),
         });
     }
@@ -1685,48 +1645,11 @@ pub fn load() -> Settings {
         && cached.path == path
         && cached.stamp == stamp
     {
-        let needs_prune = !cached.settings.recent_projects.is_empty()
-            && cached.pruned_at.elapsed() >= RECENT_PRUNE_CACHE_TTL;
-        let result = cached.settings.clone();
-        drop(slot);
-        if needs_prune {
-            spawn_background_recent_prune(path);
-        }
-        return result;
+        return cached.settings.clone();
     }
     let settings = load_from(&path);
-    if settings.recent_projects.is_empty() {
-        cache_settings(&path, stamp, &settings);
-        return settings;
-    }
-    let pruned = prune_recent_projects(&settings.recent_projects);
-    if pruned == settings.recent_projects {
-        cache_settings(&path, stamp, &settings);
-        return settings;
-    }
-    match with_settings_lock(&path, || {
-        let mut locked = load_from(&path);
-        let locked_pruned = prune_recent_projects(&locked.recent_projects);
-        if locked_pruned != locked.recent_projects {
-            locked.recent_projects = locked_pruned;
-            save_to_unlocked(&path, &locked)?;
-        }
-        Ok(locked)
-    }) {
-        Ok(updated) => {
-            cache_settings(&path, settings_file_stamp(&path), &updated);
-            updated
-        }
-        Err(error) => {
-            record_warning(SettingsWarning::LockFailure {
-                path: path.clone(),
-                error: error.to_string(),
-            });
-            let mut fallback = settings;
-            fallback.recent_projects = pruned;
-            fallback
-        }
-    }
+    cache_settings(&path, stamp, &settings);
+    settings
 }
 
 fn update_at_inner(
@@ -2008,6 +1931,12 @@ fn save_to_unlocked(path: &Path, settings: &Settings) -> io::Result<()> {
             "audio_parallel_workers".to_owned(),
             serde_json::json!(workers),
         );
+    }
+    if let Some(note) = settings.roll_grid_note {
+        object.insert("roll_grid_note".to_owned(), serde_json::json!(note));
+    }
+    if let Some(mode) = settings.roll_grid_mode {
+        object.insert("roll_grid_mode".to_owned(), serde_json::json!(mode));
     }
     if !settings.plugin_status.is_empty() {
         let items: Vec<serde_json::Value> = settings

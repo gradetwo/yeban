@@ -1312,9 +1312,6 @@ impl TransportExpectation {
                 TransportCommand::HandoffToTimeline { .. } => {}
             }
         }
-        if expectation.state == Some(TransportState::Playing) {
-            expectation.position_ticks = None;
-        }
         expectation
     }
 
@@ -1325,27 +1322,25 @@ impl TransportExpectation {
 
     fn satisfied_by(&self, reading: &TransportReading) -> bool {
         let state_ok = self.state.is_none_or(|state| reading.state == state);
+        let applied_ok = self
+            .min_commands_applied
+            .is_none_or(|want| reading.commands_applied >= want);
         let position_ok = self.position_ticks.is_none_or(|tick| {
             if reading.state != TransportState::Playing {
                 reading.position_ticks == tick
             } else {
                 // 播放态下的 SeekTicks（含循环回卷）落地后播放头立即继续前进，
                 // 以 RT 线程单调递增的 `commands_applied` 判定命令已生效，不再死等永不成立的精确 tick。
-                self.min_commands_applied
-                    .is_some_and(|want| reading.commands_applied >= want)
+                applied_ok
             }
         });
-        state_ok && position_ok
+        state_ok && position_ok && applied_ok
     }
 
     /// 把镜面真实读数投影成“命令已生效”的乐观读数（只改可观察的状态/位置）。
     fn optimistic_reading(self, actual: TransportReading) -> TransportReading {
         let state = self.state.unwrap_or(actual.state);
-        let position = if state == TransportState::Playing {
-            actual.position_ticks
-        } else {
-            self.position_ticks.unwrap_or(actual.position_ticks)
-        };
+        let position = self.position_ticks.unwrap_or(actual.position_ticks);
         TransportReading {
             state,
             position_ticks: position,

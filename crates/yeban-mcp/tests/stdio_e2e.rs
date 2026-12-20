@@ -1301,6 +1301,7 @@ fn two_processes_render_the_same_wav_bytes() {
                     "arguments": {
                         "format": "wav",
                         "sampleRate": 48000,
+                        "overwrite": true,
                         "path": out.display().to_string(),
                     },),
         ]);
@@ -1425,6 +1426,7 @@ fn the_stdio_binary_really_renders_a_bound_sampler() {
                 "arguments": {
                     "format": "wav",
                     "sampleRate": 48000,
+                    "overwrite": true,
                     "path": out_bound.display().to_string(),
                 },),
         req_json!(3, "tools/call", "name": "yeban_close_project", "arguments": {},),
@@ -1434,6 +1436,7 @@ fn the_stdio_binary_really_renders_a_bound_sampler() {
                 "arguments": {
                     "format": "wav",
                     "sampleRate": 48000,
+                    "overwrite": true,
                     "path": out_plain.display().to_string(),
                 },),
     ]);
@@ -1525,6 +1528,7 @@ fn the_stdio_binary_warns_when_the_export_clips() {
                 "arguments": {
                     "format": "wav",
                     "sampleRate": 48000,
+                    "overwrite": true,
                     "path": out.display().to_string(),
                 },),
     ]);
@@ -1638,6 +1642,7 @@ fn render_master_flac_is_a_real_24bit_flac_stream() {
                 "arguments": {
                     "format": "flac",
                     "sampleRate": 48000,
+                    "overwrite": true,
                     "path": out.display().to_string(),
                 },),
         req_json!(3, "tools/call", "name": "yeban_render_master",

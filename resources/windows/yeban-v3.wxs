@@ -92,6 +92,13 @@
               </Component>
             </Directory>
           </Directory>
+          <Directory Id="ScriptsFolder" Name="scripts">
+            <Directory Id="ScriptsDevFolder" Name="dev">
+              <Component Id="cmp.FetchSamples" Guid="{D39C9B3A-7D68-4B18-8E5E-A28D49E3B512}">
+                <File Id="fil.FetchSamples" Source="$(var.SourceDir)\scripts\dev\fetch-samples.py" KeyPath="yes" />
+              </Component>
+            </Directory>
+          </Directory>
         </Directory>
       </Directory>
       <Directory Id="ProgramMenuFolder">
@@ -114,6 +121,7 @@
       <ComponentRef Id="cmp.MainExecutables" />
       <ComponentRef Id="cmp.DemoCovers" />
       <ComponentRef Id="cmp.BuiltinManifest" />
+      <ComponentRef Id="cmp.FetchSamples" />
       <ComponentRef Id="cmp.BuildInfo" />
       <ComponentRef Id="cmp.PluginProbe" />
     <?if $(var.YEBAN_INCLUDE_TUI) = "true" ?>

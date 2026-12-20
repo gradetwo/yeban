@@ -1348,7 +1348,7 @@ export component TransportHeaderBar inherits Rectangle {
                         }
                     }
 
-                    if root.width >= 2200px : HorizontalLayout {
+                    if root.width >= 1400px : HorizontalLayout {
                         spacing: 2px;
                         TouchArea {
                             accessible-role: button;
@@ -1403,6 +1403,11 @@ export component TransportHeaderBar inherits Rectangle {
                             font-size: 11px;
                             single-line: true;
                             text <=> root.marker-rename-draft;
+                            changed visible => {
+                                if (self.visible) {
+                                    self.focus();
+                                }
+                            }
                             accessible-role: text-input;
                             accessible-id: "transport-marker-rename-field";
                             accessible-label: @tr("标记新名称");

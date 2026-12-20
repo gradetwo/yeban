@@ -942,6 +942,12 @@ const RENDER_MASTER_PARAMS: &[ParamSpec] = &[
         false,
         "REQ-14：是否旁通全部标注为补偿/校声角色的设备（默认 false）。为 true 时渲染与手工删除这些补偿设备逐采样一致，用于 A/B 对照",
     ),
+    param(
+        "overwrite",
+        "boolean",
+        false,
+        "Whether to overwrite an existing output file (default false: refuse with CONFLICT/exportTargetExists)",
+    ),
 ];
 
 /// [`TOOL_COUNT`] 个工具，**规范顺序**（`MCP-TOOL-001..010` 在前，D45/D46 及后续的扩展在后）。
@@ -1888,14 +1894,22 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         summary: "把活跃工程经 yeban-midi 的共享 SMF 映射导出成字节。不给 `path` 时以 base64 内联回传（readOnly，不落盘，调用方自行解码写盘）；给 `path` 时复用同一份 SMF 字节原子落盘并回执 `path`/`bytes`/`sha256`。`note.syllable`（非空）写成 `FF 05` 歌词元事件，条数是响应里的 `data.lyrics`；`phonemes` 没有 SMF 载体 ⇒ 只在工程真带 phonemes 时进 `data.unsupported`。",
         scope: Scope::AppAdmin,
         side_effect: SideEffect::Disk,
-        params: &[bounded_param(
-            "path",
-            "string",
-            false,
-            "可选落盘目标 (.mid); 不给则维持 base64 内联回传不落盘; 给定则复用共享 SMF 字节原子写盘 (护栏同 render/stems: 拒绝覆盖工程/锁文件, 失败不留半文件)",
-            None,
-            Some(1024),
-        )],
+        params: &[
+            bounded_param(
+                "path",
+                "string",
+                false,
+                "可选落盘目标 (.mid); 不给则维持 base64 内联回传不落盘; 给定则复用共享 SMF 字节原子写盘 (护栏同 render/stems: 拒绝覆盖工程/锁文件, 失败不留半文件)",
+                None,
+                Some(1024),
+            ),
+            param(
+                "overwrite",
+                "boolean",
+                false,
+                "Whether to overwrite an existing output file (default false: refuse with CONFLICT/exportTargetExists)",
+            ),
+        ],
         errors: &[
             ErrorCode::NoActiveProject,
             ErrorCode::ClipNotFound,
@@ -2167,9 +2181,16 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 false,
                 "内存测试音的频率 (Hz, > 0); 缺省 440。⛔ 不是声卡输入",
             ),
+            param(
+                "overwrite",
+                "boolean",
+                false,
+                "Whether to overwrite an existing output file (default false: refuse with CONFLICT/exportTargetExists)",
+            ),
         ],
         errors: &[
             ErrorCode::InvalidParameterRange,
+            ErrorCode::Conflict,
             ErrorCode::IoError,
             ErrorCode::RenderFailed,
         ],

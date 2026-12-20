@@ -208,6 +208,11 @@ else
 fi
 [[ -f "$root/usr/share/yeban/assets/samples/manifest.json" ]] \
   || die "deb 暂存树缺内置音源清单: $root/usr/share/yeban/assets/samples/manifest.json"
+install -d "$root/usr/share/yeban/scripts/dev"
+install -m 0755 "$repo_root/scripts/dev/fetch-samples.py" \
+  "$root/usr/share/yeban/scripts/dev/fetch-samples.py"
+[[ -f "$root/usr/share/yeban/scripts/dev/fetch-samples.py" ]] \
+  || die "deb 暂存树缺采样下载脚本: $root/usr/share/yeban/scripts/dev/fetch-samples.py"
 # T-FIX-2003114：官方 demo 封面随包，选择页打开即显示真实封面（不靠网络）。
 install -d "$root/usr/share/yeban/assets/demo-covers"
 cp -a "$repo_root/assets/demo-covers/." "$root/usr/share/yeban/assets/demo-covers/"

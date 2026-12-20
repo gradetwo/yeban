@@ -896,17 +896,49 @@ fn default_log_path() -> PathBuf {
     {
         return PathBuf::from(path);
     }
-    let base = std::env::var("XDG_DATA_HOME")
+    #[allow(unused_mut)]
+    let mut base = std::env::var("XDG_DATA_HOME")
         .ok()
         .filter(|value| !value.is_empty())
-        .map(PathBuf::from)
+        .map(PathBuf::from);
+    #[cfg(target_os = "windows")]
+    if base.is_none() {
+        base = std::env::var("LOCALAPPDATA")
+            .ok()
+            .filter(|value| !value.is_empty())
+            .map(PathBuf::from)
+            .or_else(|| {
+                std::env::var("APPDATA")
+                    .ok()
+                    .filter(|value| !value.is_empty())
+                    .map(PathBuf::from)
+            })
+            .or_else(|| {
+                std::env::var("USERPROFILE")
+                    .ok()
+                    .filter(|value| !value.is_empty())
+                    .map(|home| PathBuf::from(home).join("AppData").join("Local"))
+            });
+    }
+    #[cfg(target_os = "macos")]
+    if base.is_none() {
+        base = std::env::var("HOME")
+            .ok()
+            .filter(|value| !value.is_empty())
+            .map(|home| {
+                PathBuf::from(home)
+                    .join("Library")
+                    .join("Application Support")
+            });
+    }
+    let base = base
         .or_else(|| {
             std::env::var("HOME")
                 .ok()
                 .filter(|value| !value.is_empty())
                 .map(|home| PathBuf::from(home).join(".local").join("share"))
         })
-        .unwrap_or_else(|| PathBuf::from("."));
+        .unwrap_or_else(std::env::temp_dir);
     base.join("yeban").join("ui-latency.log")
 }
 

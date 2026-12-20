@@ -402,16 +402,28 @@ pub fn plan(
     } else if let Some(existing) = project.assets.get(&asset)
         && *existing != index
     {
-        return Err(fault_json!(conflict, format!(
-                    "工程已声明过资产 {}, 但索引项与本次导入不同 \
-                     (许可/原路径/字节数是留痕, ⛔ 不静默覆盖)",
-                    asset.as_str()
-                ), "asset": asset.as_str(),
-                    "reason": "assetDeclaredDifferently",
-                    "existing": serde_json::to_value(existing).unwrap_or(Value::Null),
-                    "requested": serde_json::to_value(&index).unwrap_or(Value::Null),
-                    "hint": "同一个哈希的索引用途是**许可留痕**; 要改许可请显式改, \
-                             ⛔ 不要让一次导入顺手改掉它",));
+        // Relink path: if the CAS bytes are missing in session and the imported file has the
+        // exact same SHA-256 hash, byte length, and license, allow updating original_path so
+        // users can relink moved audio assets instead of hitting a dead-end CONFLICT.
+        let cas_missing = assets.asset(&asset).is_none();
+        if cas_missing && existing.byte_len == index.byte_len && existing.license == index.license {
+            ops.push(Op::SetAsset {
+                asset_hash: asset.clone(),
+                old_asset: Some(existing.clone()),
+                new_asset: index.clone(),
+            });
+        } else {
+            return Err(fault_json!(conflict, format!(
+                        "工程已声明过资产 {}, 但索引项与本次导入不同 \
+                         (许可/原路径/字节数是留痕, ⛔ 不静默覆盖)",
+                        asset.as_str()
+                    ), "asset": asset.as_str(),
+                        "reason": "assetDeclaredDifferently",
+                        "existing": serde_json::to_value(existing).unwrap_or(Value::Null),
+                        "requested": serde_json::to_value(&index).unwrap_or(Value::Null),
+                        "hint": "同一个哈希的索引用途是**许可留痕**; 要改许可请显式改, \
+                                 ⛔ 不要让一次导入顺手改掉它",));
+        }
     }
 
     let mut digest_after = None;

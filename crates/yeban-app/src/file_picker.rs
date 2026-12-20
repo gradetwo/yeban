@@ -235,10 +235,20 @@ impl FilePicker for NoPicker {
 /// 扩展名同等对待，一并补上默认后缀。
 #[must_use]
 pub fn with_default_extension(path: PathBuf, extension: &str) -> PathBuf {
+    let extension = extension.trim_start_matches('.');
+    // Deduplicate double suffix like `foo.yeban.yeban` emitted by some GTK/portal save dialogs.
+    let double = format!(".{extension}.{extension}");
+    if let Some(name) = path.file_name().and_then(|n| n.to_str())
+        && name
+            .to_ascii_lowercase()
+            .ends_with(&double.to_ascii_lowercase())
+    {
+        let trimmed = &name[..name.len() - extension.len() - 1];
+        return path.with_file_name(trimmed);
+    }
     if path.extension().is_some_and(|ext| !ext.is_empty()) {
         return path;
     }
-    let extension = extension.trim_start_matches('.');
     path.with_extension(extension)
 }
 

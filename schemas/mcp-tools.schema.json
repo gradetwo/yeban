@@ -1941,6 +1941,11 @@
               "type": "string",
               "description": "可选落盘目标 (.mid 路径)。不给则维持 base64 内联回传; 给定则复用共享 SMF 字节原子写盘, 拒绝覆盖工程文件/锁文件, 失败不留半文件。"
             },
+            "overwrite": {
+              "type": "boolean",
+              "default": false,
+              "description": "Whether to overwrite an existing output file (default false: refuse with CONFLICT/exportTargetExists)."
+            },
             "dryRun": {
               "type": "boolean",
               "default": false
@@ -2186,6 +2191,11 @@
             "toneHz": {
               "type": "number",
               "description": "内存测试音频率 (Hz, > 0)；缺省 440。⛔ 不是声卡输入。"
+            },
+            "overwrite": {
+              "type": "boolean",
+              "default": false,
+              "description": "Whether to overwrite an existing output file (default false: refuse with CONFLICT/exportTargetExists)."
             },
             "dryRun": {
               "type": "boolean",
@@ -3289,6 +3299,11 @@
             "normalize": {
               "description": "是否做峰值归一化 (目标满量程)",
               "type": "boolean"
+            },
+            "overwrite": {
+              "type": "boolean",
+              "default": false,
+              "description": "Whether to overwrite an existing output file (default false: refuse with CONFLICT/exportTargetExists)."
             },
             "path": {
               "maxLength": 1024,
@@ -7297,6 +7312,11 @@
             "normalize": {
               "description": "是否做峰值归一化 (目标满量程)",
               "type": "boolean"
+            },
+            "overwrite": {
+              "type": "boolean",
+              "default": false,
+              "description": "Whether to overwrite an existing output file (default false: refuse with CONFLICT/exportTargetExists)."
             },
             "path": {
               "maxLength": 1024,

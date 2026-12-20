@@ -622,6 +622,12 @@ jobs:
             echo "✗ 发行包缺 assets/samples/manifest.json（音源管理与导入白名单会失效）"
             exit 1
           }
+          mkdir -p "stage/$NAME/scripts/dev"
+          install -m 0755 scripts/dev/fetch-samples.py "stage/$NAME/scripts/dev/fetch-samples.py"
+          test -s "stage/$NAME/scripts/dev/fetch-samples.py" || {
+            echo "✗ 发行包缺 scripts/dev/fetch-samples.py（音源管理下载按钮会失效）"
+            exit 1
+          }
 
           # T-FIX-1874：机械导出最高 GLIBC 符号版本写进 BUILD-INFO.txt 并守住 <= 2.35 基线。
           MIN_GLIBC_APP="$(readelf --version-info -W "stage/$NAME/yeban-app" | grep -oE 'GLIBC_[0-9]+(\.[0-9]+)+' | sed 's/^GLIBC_//' | sort -V | tail -n 1 || true)"

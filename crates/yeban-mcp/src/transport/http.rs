@@ -692,6 +692,11 @@ impl HttpServer {
         read(self.lock().domain())
     }
 
+    /// 宿主侧可变投影口：用于资产同步与 `--open` / 最近打开会话切换。
+    pub fn host_domain_mut<R>(&self, mutate: impl FnOnce(&mut crate::domain::Domain) -> R) -> R {
+        mutate(self.lock().domain_mut())
+    }
+
     /// **非阻塞宿主侧只读投影口**（P0-2 锁竞争缓解）：若 MCP 工具正在持锁执行，
     /// 立即返回 `None` 而不阻塞 UI 线程心跳，下一跳重试。
     pub fn try_host_domain<R>(&self, read: impl FnOnce(&crate::domain::Domain) -> R) -> Option<R> {

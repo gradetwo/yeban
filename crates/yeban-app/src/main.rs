@@ -754,6 +754,9 @@ fn run_gui(
         let last_heavy_at = Rc::new(std::cell::Cell::new(std::time::Instant::now()));
         let last_view_mark: Rc<std::cell::Cell<Option<EditMark>>> =
             Rc::new(std::cell::Cell::new(None));
+        #[cfg(feature = "in-process-mcp")]
+        let last_authority_path: Rc<RefCell<Option<std::path::PathBuf>>> =
+            Rc::new(RefCell::new(None));
         // ISS-MXG2BLUQ-41D9CB：空闲闸的签名（工程标号、电平代际号、播放头位置）。
         // 三者都不动且没在播 ⇒ 整条重活腿跳过，不写任何 Slint 属性 ⇒ 不触发重绘。
         let last_idle_key: Rc<std::cell::Cell<Option<(EditMark, u64, i32)>>> =
@@ -989,6 +992,18 @@ fn run_gui(
                                     &project,
                                     &mut view_tick.borrow_mut(),
                                 );
+                                #[cfg(feature = "in-process-mcp")]
+                                if let Some(auth_path) = port.authority_active_path()
+                                    && last_authority_path.borrow().as_deref()
+                                        != Some(auth_path.as_path())
+                                {
+                                    if auth_path.extension().and_then(|e| e.to_str())
+                                        == Some("yeban")
+                                    {
+                                        host::retarget_autosave_target(&ui_tick, &auth_path);
+                                    }
+                                    *last_authority_path.borrow_mut() = Some(auth_path);
+                                }
                                 #[cfg(feature = "in-process-mcp")]
                                 if let Some(overview) = song_overview_tick.borrow().as_ref() {
                                     yeban_app::song_overview::invalidate_song_overview_on_project_change(

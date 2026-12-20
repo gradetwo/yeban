@@ -490,7 +490,6 @@ impl LogicalKey {
     #[must_use]
     pub fn from_event_text(text: &str, modifiers: Modifiers) -> Option<Self> {
         if modifiers.command()
-            && !modifiers.alt
             && let Some(key) = Self::from_ctrl_letter_text(text)
         {
             return Some(key);

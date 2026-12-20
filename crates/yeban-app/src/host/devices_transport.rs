@@ -260,11 +260,13 @@ pub fn wire_device_rack(ui: &MainWindow, port: &Rc<UndoPort>) -> InstrumentProbe
         if port.commit_ops(now_ms(), "remove insert", ops).is_err() {
             report_rejected(&ui, "移除插槽");
         } else {
+            let undo_key = format!("{}Z", crate::cli::shortcut_modifier());
             report_notice(
                 &ui,
-                &crate::trf!(
-                    "已移除插槽：{}（通道条上这一行消失，⌘Z 可撤销）",
-                    slot_name.unwrap_or_else(|| format!("#{}", index + 1))
+                &format!(
+                    "{}: {} ({undo_key})",
+                    crate::tr!("已移除插槽"),
+                    slot_name.unwrap_or_else(|| format!("#{}", index + 1)),
                 ),
                 false,
             );

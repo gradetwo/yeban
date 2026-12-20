@@ -3606,10 +3606,10 @@ export component MainWindow inherits Window {
 
         if root.show-floating-toast || root.toast-message != "" : Rectangle {
             z: 9400;
-            x: root.width - (root.toast-action-visible ? 494px : 324px);
+            x: max(12px, root.width - (root.toast-action-visible ? 574px : 454px));
             y: 54px;
-            width: root.toast-action-visible ? 480px : 310px;
-            height: 34px;
+            width: min(root.width - 24px, root.toast-action-visible ? 560px : 440px);
+            min-height: 34px;
             background: Tokens.bg-void;
             border-radius: 6px;
             border-width: 1px;
@@ -3619,6 +3619,8 @@ export component MainWindow inherits Window {
             accessible-label: root.toast-is-error ? @tr("错误：{}", root.toast-message) : @tr("提示：{}", root.toast-message);
 
             HorizontalLayout {
+                padding-top: 6px;
+                padding-bottom: 6px;
                 padding-left: 12px;
                 padding-right: 10px;
                 spacing: 8px;

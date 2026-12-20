@@ -159,7 +159,7 @@
         },
         {
           "name": "modal_coupling",
-          "value": 0.09
+          "value": 0.004
         },
         {
           "name": "modal_coupling_ratio",

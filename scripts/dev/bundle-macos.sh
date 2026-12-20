@@ -142,6 +142,11 @@ mkdir -p "$bundle/Contents/Resources/assets/samples"
 cp "$repo_root/assets/samples/manifest.json" "$bundle/Contents/Resources/assets/samples/manifest.json"
 [[ -f "$bundle/Contents/Resources/assets/samples/manifest.json" ]] \
   || die "bundle 缺内置音源清单: $bundle/Contents/Resources/assets/samples/manifest.json"
+mkdir -p "$bundle/Contents/Resources/scripts/dev"
+cp "$repo_root/scripts/dev/fetch-samples.py" "$bundle/Contents/Resources/scripts/dev/fetch-samples.py"
+chmod 0755 "$bundle/Contents/Resources/scripts/dev/fetch-samples.py"
+[[ -f "$bundle/Contents/Resources/scripts/dev/fetch-samples.py" ]] \
+  || die "bundle 缺采样下载脚本: $bundle/Contents/Resources/scripts/dev/fetch-samples.py"
 
 # T-FIX-2003114：官方 demo 封面随 .app 分发，选择页打开即显示真实封面。
 cp -R "$repo_root/assets/demo-covers" "$bundle/Contents/Resources/assets/demo-covers"

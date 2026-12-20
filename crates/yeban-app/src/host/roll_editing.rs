@@ -972,15 +972,35 @@ pub fn apply_roll_grid_selection(ui: &MainWindow, note_index: i32, mode_index: i
 
 /// 卷帘网格选择的两条回调接线（产品进程与无头装配共用）。
 pub fn wire_roll_grid(ui: &MainWindow) {
+    let loaded = crate::settings::load();
+    let initial_note = loaded
+        .roll_grid_note
+        .unwrap_or_else(|| ui.get_roll_grid_note());
+    let initial_mode = loaded
+        .roll_grid_mode
+        .unwrap_or_else(|| ui.get_roll_grid_mode());
+    if loaded.roll_grid_note.is_some() || loaded.roll_grid_mode.is_some() {
+        apply_roll_grid_selection(ui, initial_note, initial_mode);
+    }
     let weak = ui.as_weak();
     ui.on_roll_grid_note_picked(move |note_index: i32| {
         let ui = upgrade_ui!(weak);
-        apply_roll_grid_selection(&ui, note_index, ui.get_roll_grid_mode());
+        let mode = ui.get_roll_grid_mode();
+        apply_roll_grid_selection(&ui, note_index, mode);
+        let _ = crate::settings::update(|settings| {
+            settings.roll_grid_note = Some(note_index);
+            settings.roll_grid_mode = Some(mode);
+        });
     });
     let weak = ui.as_weak();
     ui.on_roll_grid_mode_picked(move |mode_index: i32| {
         let ui = upgrade_ui!(weak);
-        apply_roll_grid_selection(&ui, ui.get_roll_grid_note(), mode_index);
+        let note = ui.get_roll_grid_note();
+        apply_roll_grid_selection(&ui, note, mode_index);
+        let _ = crate::settings::update(|settings| {
+            settings.roll_grid_note = Some(note);
+            settings.roll_grid_mode = Some(mode_index);
+        });
     });
     let weak = ui.as_weak();
     ui.on_roll_snap_toggle(move || {
@@ -4411,6 +4431,49 @@ pub fn merge_clip_ops_for(
             .cmp(&b.2.start_tick)
             .then_with(|| a.1.cmp(&b.1))
     });
+
+    let first_clip_id = selected[0].2.clip_id;
+    let first_is_audio = project
+        .clip_pool
+        .get(&first_clip_id)
+        .is_some_and(|e| matches!(e.content, yeban_model::project::ClipContent::Audio { .. }));
+    if first_is_audio {
+        // Adjacent same-source audio clips (e.g. split right half carrying source_start_samples):
+        // merge by extending the first placement's duration and removing the trailing placements.
+        let mut cursor = selected[0].2.start_tick;
+        for (_, _, placement) in &selected {
+            placement.validate().ok()?;
+            if placement.clip_id != first_clip_id
+                || placement.start_tick != cursor
+                || placement.loop_config.enabled
+                || placement.muted
+                || placement.offset_samples.is_some()
+                || placement.fade_in_ticks.is_some()
+                || placement.fade_out_ticks.is_some()
+            {
+                return None;
+            }
+            cursor = placement.start_tick.checked_add(placement.duration_ticks)?;
+        }
+        let merged_duration = cursor.checked_sub(selected[0].2.start_tick)?;
+        let keep_id = selected[0].2.id;
+        let old_duration = selected[0].2.duration_ticks;
+        let mut ops = Vec::with_capacity(selected.len());
+        for (tid, pid, placement) in selected.iter().skip(1) {
+            ops.push(yeban_model::ops::Op::RemoveClipPlacement {
+                track_id: *tid,
+                placement_id: *pid,
+                previous_placement: *placement,
+            });
+        }
+        ops.push(yeban_model::ops::Op::SetClipPlacementDuration {
+            track_id,
+            placement_id: keep_id,
+            old_duration_ticks: old_duration,
+            new_duration_ticks: merged_duration,
+        });
+        return Some((ops, keep_id.to_string()));
+    }
 
     let merged_start = selected[0].2.start_tick;
     let mut cursor = merged_start;

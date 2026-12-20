@@ -468,6 +468,10 @@ impl UndoPort {
 
     /// 内容寻址登记一份资产字节：同哈希已在池里 ⇒ ⛔ 不重复登记，返回 `false`。
     pub fn insert_asset(&self, asset: AssetHash, bytes: Vec<u8>) -> bool {
+        #[cfg(feature = "in-process-mcp")]
+        if let UndoBackend::Authority(authority) = &*self.session.borrow() {
+            let _ = authority.put_asset(bytes.clone());
+        }
         let mut pool = self.assets.borrow_mut();
         match pool.binary_search_by(|(hash, _)| hash.cmp(&asset)) {
             Ok(_) => false,
@@ -476,6 +480,19 @@ impl UndoPort {
                 true
             }
         }
+    }
+
+    /// 若当前处于进程内 MCP `Authority` 模式，返回权威会话活跃工程路径并同步释放过期启动锁。
+    #[cfg(feature = "in-process-mcp")]
+    #[must_use]
+    pub fn authority_active_path(&self) -> Option<std::path::PathBuf> {
+        let backend = self.session.borrow();
+        let UndoBackend::Authority(authority) = &*backend else {
+            return None;
+        };
+        let path = authority.active_path();
+        authority.release_startup_lock_if_path_changed(path.as_deref());
+        path
     }
 
     /// 池的一份拷贝（保存时交给 [`yeban_model::container::ProjectArchive::assets`]）。
@@ -577,18 +594,23 @@ impl UndoPort {
         now_ms: u64,
     ) -> Result<(), String> {
         let label = label.into();
+        #[cfg(feature = "in-process-mcp")]
+        {
+            let backend = self.session.borrow();
+            if let UndoBackend::Authority(authority) = &*backend {
+                authority.replace_session(&label, project, assets.clone(), None)?;
+                drop(backend);
+                self.clear_actions();
+                *self.last_origin.borrow_mut() = None;
+                *self.fingerprint_cache.borrow_mut() = None;
+                self.open.set(false);
+                self.replace_assets(assets);
+                return Ok(());
+            }
+        }
         let shared = SharedProject::new(project);
         let session = session_from_archive(&label, shared, history_dag, now_ms)?;
         let mut backend = self.session.borrow_mut();
-        #[cfg(feature = "in-process-mcp")]
-        if matches!(&*backend, UndoBackend::Authority(_)) {
-            return Err(
-                "本端口的工程来自进程内控制面会话（唯一可变权威）⇒ 不在这里换工程\
-                 （宿主的写入口没有『打开工程』这一项）；\
-                 请用领域 MCP 的 `yeban_close_project` / `yeban_open_project`"
-                    .to_owned(),
-            );
-        }
         *backend = UndoBackend::Local(Box::new(session));
         drop(backend);
         self.clear_actions();

@@ -307,7 +307,7 @@ target="${2:?用法: package-windows-msi.sh <stage目录> <target> <输出目录
 out_dir="${3:?用法: package-windows-msi.sh <stage目录> <target> <输出目录>}"
 
 validate_target "$target"
-for f in yeban-app.exe yeban-mcp.exe yeban-plugin-probe.exe LICENSE BUILD-INFO.txt assets/samples/manifest.json; do
+for f in yeban-app.exe yeban-mcp.exe yeban-plugin-probe.exe LICENSE BUILD-INFO.txt assets/samples/manifest.json scripts/dev/fetch-samples.py; do
   [[ -f "$stage_dir/$f" ]] || die "stage 目录缺 $f: $stage_dir"
 done
 validate_build_info "$stage_dir/BUILD-INFO.txt"

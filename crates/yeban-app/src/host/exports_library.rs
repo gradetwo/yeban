@@ -3268,6 +3268,18 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                         };
                         let resolved = preset::resolve_preset(&embedded, &preset_id_str)
                             .map_err(|error| fault_text(&error))?;
+                        if !resolved.instrument_sfz.trim().is_empty() {
+                            let status = preset::sample_status(&resolved.instrument_sfz);
+                            let declared = status["declaredSampleCount"].as_u64().unwrap_or(0);
+                            let present = status["presentSampleCount"].as_u64().unwrap_or(0);
+                            let parse_error = !status["parseError"].is_null();
+                            if parse_error || (declared > 0 && present == 0) {
+                                return Err(format!(
+                                    "preset `{}` samples are missing (present={present}, declared={declared}); download the sample pack from Sound Library first",
+                                    resolved.name
+                                ));
+                            }
+                        }
                         let categories =
                             preset::parse_categories(None).map_err(|error| fault_text(&error))?;
                         Ok((resolved, categories))
