@@ -1583,7 +1583,9 @@ fn armed_pdc(rig: &Rig, project: &YebanProjectV1, plan: &PdcPlan) -> ArmedPdc {
                     armed.total += got as u64;
                 }
             }
-            (None, None) => {}
+            // T-FIX-2020133：`CompensationBank` 跳过 0 帧补偿条目以免占槽，
+            // 故 `计划 Some(0)` 对应 `武装 None`。
+            (Some(0) | None, None) => {}
             (want, got) => armed
                 .mismatches
                 .push(format!("{id:?}: 计划 {want:?} vs 武装 {got:?}")),
