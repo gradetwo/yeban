@@ -2603,6 +2603,53 @@ impl YebanProjectV1 {
             .any(|track| track.id != self.master_bus_track_id && track.solo)
     }
 
+    /// Effective mute state including `folder_id` ancestors (bounded against cycles).
+    #[must_use]
+    pub fn track_effective_mute(&self, track_id: EntityId) -> bool {
+        let mut cursor = Some(track_id);
+        for _ in 0..=self.tracks.len() {
+            let Some(id) = cursor else {
+                break;
+            };
+            let Some(track) = self.tracks.get(&id) else {
+                break;
+            };
+            if track.mute {
+                return true;
+            }
+            cursor = track.folder_id;
+        }
+        false
+    }
+
+    /// Effective solo state including `folder_id` ancestors (bounded against cycles).
+    #[must_use]
+    pub fn track_effective_solo(&self, track_id: EntityId) -> bool {
+        let mut cursor = Some(track_id);
+        for _ in 0..=self.tracks.len() {
+            let Some(id) = cursor else {
+                break;
+            };
+            let Some(track) = self.tracks.get(&id) else {
+                break;
+            };
+            if track.solo {
+                return true;
+            }
+            cursor = track.folder_id;
+        }
+        false
+    }
+
+    /// Whether a track is audible after cascading folder mute/solo and `solo_safe`.
+    #[must_use]
+    pub fn track_is_audible(&self, track_id: EntityId) -> bool {
+        !self.track_effective_mute(track_id)
+            && (!self.any_solo_excluding_master()
+                || self.track_effective_solo(track_id)
+                || self.tracks.get(&track_id).is_some_and(|t| t.solo_safe))
+    }
+
     /// 把 `bpm` ＋ `tempo_map` 投影成播放/渲染用的时间基准（`#339`）。
     #[must_use]
     pub fn tempo(&self) -> crate::time_math::TempoMap {
@@ -3350,5 +3397,59 @@ mod transport_config_validation_tests {
             bad_note.validate(),
             Err(ModelError::NoteTextTooLong { .. })
         ));
+    }
+
+    #[test]
+    fn folder_mute_and_solo_cascade_to_child_tracks() {
+        use crate::{EntityId, TrackKind, TrackV3};
+        let mut project = YebanProjectV1::default();
+        let master = project.master_bus_track_id;
+        let folder_id = EntityId::new();
+        let child_id = EntityId::new();
+        let other_id = EntityId::new();
+        project.tracks.insert(
+            folder_id,
+            TrackV3 {
+                id: folder_id,
+                name: "Drums".to_owned(),
+                kind: TrackKind::Midi,
+                ..TrackV3::default()
+            },
+        );
+        project.tracks.insert(
+            child_id,
+            TrackV3 {
+                id: child_id,
+                name: "Kick".to_owned(),
+                kind: TrackKind::Midi,
+                folder_id: Some(folder_id),
+                ..TrackV3::default()
+            },
+        );
+        project.tracks.insert(
+            other_id,
+            TrackV3 {
+                id: other_id,
+                name: "Bass".to_owned(),
+                kind: TrackKind::Midi,
+                ..TrackV3::default()
+            },
+        );
+        assert!(project.track_is_audible(child_id));
+        assert!(project.track_is_audible(other_id));
+        assert!(project.track_is_audible(master));
+
+        // Muting folder silences child, not unrelated track
+        project.tracks.get_mut(&folder_id).unwrap().mute = true;
+        assert!(project.track_effective_mute(child_id));
+        assert!(!project.track_is_audible(child_id));
+        assert!(project.track_is_audible(other_id));
+
+        // Unmuting and soloing folder keeps child audible and excludes unrelated track
+        project.tracks.get_mut(&folder_id).unwrap().mute = false;
+        project.tracks.get_mut(&folder_id).unwrap().solo = true;
+        assert!(project.track_effective_solo(child_id));
+        assert!(project.track_is_audible(child_id));
+        assert!(!project.track_is_audible(other_id));
     }
 }

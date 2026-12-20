@@ -679,7 +679,14 @@ pub fn resolve_project_solo_audibility(
         .tracks
         .iter()
         .filter(|(id, _)| **id != master)
-        .map(|(id, t)| (*id, t.mute, t.solo, t.solo_safe));
+        .map(|(id, t)| {
+            (
+                *id,
+                project.track_effective_mute(*id),
+                project.track_effective_solo(*id),
+                t.solo_safe,
+            )
+        });
     let edges = project
         .routing_graph
         .edges

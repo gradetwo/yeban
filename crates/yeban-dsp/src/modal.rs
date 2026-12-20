@@ -276,8 +276,12 @@ impl ModalResonator {
             let slot = me.active;
             let zeta = modal_damping(ratio, params.damping, params.damping_slope);
             let f = ModalBiquad::bandpass(sr, freq, zeta);
-            me.b0[slot] = f.b0;
-            me.b2[slot] = f.b2;
+            // Physical impulse scaling: decouple modal excitation amplitude from tiny
+            // sin(w0) * zeta numerator so low-frequency / low-damping resonant modes
+            // ring audibly instead of collapsing ~55 dB behind the attack transient.
+            let modal_b0 = 0.035 / libm::sqrtf(ratio.max(1.0));
+            me.b0[slot] = modal_b0;
+            me.b2[slot] = -modal_b0;
             me.a1[slot] = f.a1;
             me.a2[slot] = f.a2;
             let (g_in, g_out) = match model {
@@ -1409,6 +1413,37 @@ mod tests {
         assert!(
             max_err < 1e-5,
             "block modal render should match scalar within 1e-5 (max_err={max_err})"
+        );
+    }
+
+    #[test]
+    fn kalimba_low_damping_tail_remains_audible_after_attack() {
+        let mut voice = ModalVoice::new(SR, ModalExcitation::Mallet);
+        let params = ModalParams {
+            damping: 0.00075,
+            damping_slope: 0.0042,
+            stiffness: 0.00035,
+            mix: 0.06,
+            aspect: 1.0,
+            excitation_x: 0.36,
+            excitation_y: 0.5,
+            pickup_x: 0.6,
+            pickup_y: 0.5,
+            coupling: 0.06,
+            coupling_ratio: 1.0,
+        };
+        voice.note_on(SR, ModalModel::Beam, 69, 100, &params);
+        let total = (SR * 0.12) as usize;
+        let out: Vec<f32> = (0..total).map(|_| voice.process()).collect();
+        let tail_start = (SR * 0.02) as usize;
+        let tail_end = (SR * 0.10) as usize;
+        let tail_rms = (out[tail_start..tail_end].iter().map(|s| s * s).sum::<f32>()
+            / (tail_end - tail_start) as f32)
+            .sqrt();
+        let tail_db = 20.0 * libm::log10f(tail_rms.max(1e-9));
+        assert!(
+            tail_db > -30.0,
+            "modal tail 20-100ms must remain audible (> -30 dBFS), got {tail_db:.2} dBFS"
         );
     }
 }

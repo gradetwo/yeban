@@ -56,6 +56,8 @@ pub struct MidiExportArtifact {
     pub insert_devices_dropped: u64,
     /// Looping MIDI placements not unrolled into SMF (reported in `unsupported`).
     pub looping_placements: u64,
+    /// Same-pitch overlapping note pairs whose durations may shift on SMF roundtrip.
+    pub overlapping_same_pitch_notes: u64,
     /// ⭐ T-FIX-2003159：**实际写进 SMF** 的 CC 事件条数（泳道 CC + RPN 弯音范围 CC，
     pub control_changes: usize,
     /// ⭐ T-FIX-2003159：写出的 CC 按控制器号的分布（`{7: 2, 10: 1}`；空 = 零 CC）。
@@ -126,6 +128,13 @@ impl MidiExportArtifact {
                 Value::from(self.looping_placements),
             );
         }
+        if self.overlapping_same_pitch_notes > 0 {
+            unsupported.push(Value::from("overlappingSamePitchNotes"));
+            counts.insert(
+                "overlappingSamePitchNotes".to_owned(),
+                Value::from(self.overlapping_same_pitch_notes),
+            );
+        }
         data["unsupported"] = Value::Array(unsupported);
         data["unsupportedCounts"] = Value::Object(counts);
         if self.drum_channel_overrides > 0 {
@@ -192,12 +201,42 @@ pub fn plan(project: &YebanProjectV1) -> Result<MidiExportArtifact, Fault> {
             .filter(|p| {
                 !p.muted
                     && p.loop_config.enabled
+                    && p.duration_ticks == 0
                     && matches!(
                         project.clip_pool.get(&p.clip_id).map(|c| &c.content),
                         Some(yeban_model::ClipContent::Midi { .. })
                     )
             })
             .count() as u64;
+    }
+    let mut overlapping_same_pitch_notes = 0_u64;
+    for track in &export.tracks {
+        let mut keys: Vec<(u8, u8, u64, u64)> = track
+            .notes
+            .iter()
+            .map(|n| {
+                (
+                    n.channel.unwrap_or(track.channel),
+                    n.pitch,
+                    n.start_tick,
+                    n.start_tick.saturating_add(n.duration_ticks),
+                )
+            })
+            .collect();
+        keys.sort_unstable_by_key(|&(ch, pitch, start, end)| (ch, pitch, start, end));
+        let mut prev: Option<(u8, u8, u64)> = None;
+        for (ch, pitch, start, end) in keys {
+            if let Some((pch, ppitch, pend)) = prev
+                && pch == ch
+                && ppitch == pitch
+                && start < pend
+            {
+                overlapping_same_pitch_notes += 1;
+                prev = Some((ch, pitch, pend.max(end)));
+            } else {
+                prev = Some((ch, pitch, end));
+            }
+        }
     }
     Ok(MidiExportArtifact {
         ppq: export.ppq,
@@ -211,6 +250,7 @@ pub fn plan(project: &YebanProjectV1) -> Result<MidiExportArtifact, Fault> {
         audio_tracks_dropped,
         insert_devices_dropped,
         looping_placements,
+        overlapping_same_pitch_notes,
         control_changes: export.control_change_count(),
         control_changes_by_controller: export.control_change_distribution(),
         control_changes_skipped: skips.total,

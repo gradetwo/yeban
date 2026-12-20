@@ -1866,6 +1866,8 @@ pub type SampledProviderTable = Vec<SampledProviderEntry>;
 pub struct DemandLoadFilter {
     /// 本轨全部 MIDI 音符的 `(pitch, velocity)`（含静音摆放的音符，见超集安全）。
     notes: Vec<(u8, u8)>,
+    /// 1-based MIDI channels present on this track (defaults to `{1}` when empty).
+    channels: BTreeSet<u8>,
     /// 本轨音符总数（`Legato` 门控用）。
     total_notes: usize,
     /// 每路控制器的离线探针可达整数区间 `[lo, hi]`（已 clamp 到 `0..=127`）。
@@ -1877,6 +1879,7 @@ impl DemandLoadFilter {
     #[must_use]
     pub fn from_project_track(project: &YebanProjectV1, track: EntityId) -> Self {
         let mut notes = Vec::new();
+        let mut channels = BTreeSet::new();
         if let Some(track_v3) = project.tracks.get(&track) {
             for placement in track_v3.clips.values() {
                 if let Some(entry) = project.clip_pool.get(&placement.clip_id)
@@ -1884,9 +1887,13 @@ impl DemandLoadFilter {
                 {
                     for note in midi_notes.values() {
                         notes.push((note.pitch, note.velocity));
+                        channels.insert(note.channel.map_or(1, |ch| ch.saturating_add(1).min(16)));
                     }
                 }
             }
+        }
+        if channels.is_empty() {
+            channels.insert(1);
         }
         let total_notes = notes.len();
         let mut curve_range: BTreeMap<u8, (f32, f32)> = BTreeMap::new();
@@ -1987,6 +1994,7 @@ impl DemandLoadFilter {
         }
         Self {
             notes,
+            channels,
             total_notes,
             cc_reachable,
         }
@@ -2008,7 +2016,11 @@ impl DemandLoadFilter {
     /// 该区域在本次离线渲染里会不会发声（见结构体文档的语义逐条）。
     #[must_use]
     pub fn wants(&self, region: &Region<'_>) -> bool {
-        if region.lochan > 1 || region.hichan < 1 {
+        if !self
+            .channels
+            .iter()
+            .any(|&ch| ch >= region.lochan && ch <= region.hichan)
+        {
             return false;
         }
         // keyswitch 可达性（T-FIX-2016973，与引擎运行时口径一致）：门控区不再
@@ -2900,6 +2912,8 @@ pub struct SfzWavArtifact {
     pub notes_with_multiple_regions: u64,
     /// ⭐ 本轮：带**非中性 `pan`** 的音符数（`> 0` ⇒ 登记 `sfzPan`）。
     pub notes_with_pan: u64,
+    /// Notes whose matched region uses `pitcheg` / `amplfo` / `pitchlfo` (not applied in standalone preview).
+    pub notes_with_eg_or_lfo: u64,
     /// ⭐ 活跃工程 MIDI 片段里的**原始音符数**（⛔ 未过 `note` 音高过滤、未过概率门）。
     pub notes_in_project: u64,
     /// ⭐ 排程里**真的落在输出窗口内**（`start_frame < frames`）的音符数。
@@ -2921,6 +2935,9 @@ impl SfzWavArtifact {
         }
         if self.notes_with_pan > 0 {
             keys.push("sfzPan");
+        }
+        if self.notes_with_eg_or_lfo > 0 {
+            keys.push("sfzPitchEgOrLfo");
         }
         keys
     }
@@ -3282,6 +3299,8 @@ pub struct SfzRenderOutcome {
     pub notes_with_multiple_regions: u64,
     /// ⭐ 本轮：带**非中性 `pan`** 的音符数。
     pub notes_with_pan: u64,
+    /// Notes whose matched region uses `pitcheg` / `amplfo` / `pitchlfo` (not applied in standalone preview).
+    pub notes_with_eg_or_lfo: u64,
 }
 
 /// 是否必须拒绝一次“全静音且没有任何真实/正弦声源”的 SFZ 试听渲染。
@@ -3360,6 +3379,7 @@ pub fn render(
     let mut notes_with_sample_span = 0u64;
     let mut notes_with_multiple_regions = 0u64;
     let mut notes_with_pan = 0u64;
+    let mut notes_with_eg_or_lfo = 0u64;
     let release_regions = instrument.regions().iter().any(|region| {
         region
             .trigger
@@ -3371,10 +3391,29 @@ pub fn render(
     for (index, note) in notes.iter().enumerate() {
         let (occurrence, held) = context[index];
         let mut note = *note;
-        note.frames = note
-            .frames
-            .min(cuts[index].end.saturating_sub(note.start_frame))
-            .max(1);
+        let is_one_shot = cuts[index].layers.is_empty()
+            && select_regions(
+                instrument,
+                &note,
+                initial_cc,
+                occurrence,
+                Some(held),
+                TriggerEvent::NoteOn,
+            )
+            .into_iter()
+            .filter_map(|ri| instrument.regions().get(ri))
+            .any(|region| region.effective_loop_mode() == yeban_sfz::instrument::LoopMode::OneShot);
+        if is_one_shot {
+            note.frames = frames
+                .saturating_sub(note.start_frame)
+                .max(note.frames)
+                .max(1);
+        } else {
+            note.frames = note
+                .frames
+                .min(cuts[index].end.saturating_sub(note.start_frame))
+                .max(1);
+        }
         let cut_fade = cuts[index].fade;
         let Some(wave) = note_wave_at_with_cuts(
             instrument,
@@ -3412,6 +3451,14 @@ pub fn render(
             }
             if region_declares_sample_span(region) {
                 notes_with_sample_span = notes_with_sample_span.saturating_add(1);
+            }
+            if region.pitcheg != yeban_sfz::eg::EgDef::EMPTY
+                || region.amplfo.depth != 0.0
+                || !region.amplfo.depth_cc.is_empty()
+                || region.pitchlfo.depth != 0.0
+                || !region.pitchlfo.depth_cc.is_empty()
+            {
+                notes_with_eg_or_lfo = notes_with_eg_or_lfo.saturating_add(1);
             }
         }
         if wave.looping {
@@ -3547,6 +3594,7 @@ pub fn render(
         notes_with_sample_span,
         notes_with_multiple_regions,
         notes_with_pan,
+        notes_with_eg_or_lfo,
     };
     if let Some(fault) = no_source_render_fault(&outcome, 0) {
         return Err(fault);
@@ -4569,6 +4617,7 @@ mod keyswitch_reachability_tests {
     fn filter(notes: &[(u8, u8)]) -> DemandLoadFilter {
         DemandLoadFilter {
             notes: notes.to_vec(),
+            channels: BTreeSet::from([1]),
             total_notes: notes.len(),
             cc_reachable: BTreeMap::new(),
         }

@@ -2234,10 +2234,11 @@ fn project_single_track_schedule(
             let micro = i128::from(note.micro_timing_ticks.unwrap_or(0));
             let anchor_tick =
                 u64::try_from(placement_start + i128::from(note.start_tick)).unwrap_or(u64::MAX);
-            let pitch_shape = match project_pitch_shape(note, timebase, anchor_tick) {
+            let base_pitch_shape = project_pitch_shape(note, timebase, anchor_tick);
+            let pitch_shape = match &base_pitch_shape {
                 #[allow(clippy::cast_possible_truncation)]
                 Some(shape) if pitch_shapes.len() < usize::from(NO_PITCH_SHAPE) => {
-                    pitch_shapes.push(shape);
+                    pitch_shapes.push(shape.clone());
                     (pitch_shapes.len() - 1) as u16
                 }
                 _ => NO_PITCH_SHAPE,
@@ -2262,6 +2263,7 @@ fn project_single_track_schedule(
                 |copy_start, copy_duration| {
                     let step = (copy_duration / ratchet).max(1);
                     let offset = i128::from(copy_start) + micro;
+                    let mut first_pulse_start_sample: Option<u64> = None;
 
                     for pulse in 0..ratchet {
                         #[allow(clippy::cast_possible_wrap)]
@@ -2302,6 +2304,17 @@ fn project_single_track_schedule(
                             dropped = dropped.saturating_add(1);
                             continue;
                         }
+                        let base_sample = *first_pulse_start_sample.get_or_insert(start_sample);
+                        let pulse_offset = start_sample.saturating_sub(base_sample);
+                        let pulse_pitch_shape = if pulse_offset > 0
+                            && let Some(shape) = &base_pitch_shape
+                            && pitch_shapes.len() < usize::from(NO_PITCH_SHAPE)
+                        {
+                            pitch_shapes.push(shape.with_sample_offset(pulse_offset));
+                            (pitch_shapes.len() - 1) as u16
+                        } else {
+                            pitch_shape
+                        };
                         notes.push(
                             ScheduledNote::new(
                                 start_sample,
@@ -2312,7 +2325,7 @@ fn project_single_track_schedule(
                                 note_gain,
                                 sample_rate_f32,
                             )
-                            .with_pitch_shape(pitch_shape),
+                            .with_pitch_shape(pulse_pitch_shape),
                         );
                     }
                 },

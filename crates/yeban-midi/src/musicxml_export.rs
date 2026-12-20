@@ -72,6 +72,8 @@ pub struct MusicXmlExportScore {
     pub tempos: Vec<MidiTempo>,
     /// 部件；按出现顺序写出。
     pub parts: Vec<MusicXmlPart>,
+    /// 工程总尾端 tick（用于保留摆放延长出的尾部空小节；0 = 按音符与事件自然结束）。
+    pub end_tick: u64,
 }
 
 impl Default for MusicXmlExportScore {
@@ -83,6 +85,7 @@ impl Default for MusicXmlExportScore {
             time_signature: ExportTimeSignature::default(),
             tempos: Vec::new(),
             parts: Vec::new(),
+            end_tick: 0,
         }
     }
 }
@@ -290,6 +293,7 @@ pub fn project_to_export_score(
     }
 
     let mut parts: Vec<MusicXmlPart> = Vec::new();
+    let mut end_tick: u64 = 0;
     for track_id in project.display_track_ids() {
         let Some(track) = project.tracks.get(&track_id) else {
             count(&mut counts, "track-missing");
@@ -320,6 +324,11 @@ pub fn project_to_export_score(
                 ClipContent::Midi {
                     notes: source_notes,
                 } => {
+                    end_tick = end_tick.max(
+                        placement
+                            .start_tick
+                            .saturating_add(placement.duration_ticks),
+                    );
                     if placement.loop_config.enabled {
                         count(&mut counts, "loop-not-unrolled");
                     }
@@ -343,11 +352,20 @@ pub fn project_to_export_score(
                         if note.syllable.is_some() || !note.phonemes.is_empty() {
                             count(&mut counts, "note-lyrics-not-exported");
                         }
+                        let trimmed_duration = if placement.duration_ticks > 0 {
+                            if note.start_tick >= placement.duration_ticks {
+                                continue;
+                            }
+                            note.duration_ticks
+                                .min(placement.duration_ticks - note.start_tick)
+                        } else {
+                            note.duration_ticks
+                        };
                         notes.push(MusicXmlNote {
                             key: note.pitch,
                             velocity: note.velocity,
                             start_tick: placement.start_tick.saturating_add(note.start_tick),
-                            duration_ticks: note.duration_ticks,
+                            duration_ticks: trimmed_duration,
                             voice: 1,
                             staff: 1,
                         });
@@ -378,6 +396,7 @@ pub fn project_to_export_score(
         },
         tempos,
         parts,
+        end_tick,
     };
     (score, counts)
 }
@@ -498,6 +517,16 @@ pub fn export_musicxml(score: &MusicXmlExportScore) -> Result<MusicXmlExport, Mu
     }
     xml.push_str("</part-list>\n");
 
+    let global_end_tick = score
+        .parts
+        .iter()
+        .flat_map(|part| part.notes.iter())
+        .filter(|note| note.duration_ticks > 0 && note.key <= 127)
+        .map(|note| note.start_tick.saturating_add(note.duration_ticks))
+        .chain(events.iter().map(|event| event.tick))
+        .chain(core::iter::once(score.end_tick))
+        .max()
+        .unwrap_or(0);
     let initial_attributes = format!(
         "<attributes><divisions>{}</divisions><time><beats>{}</beats><beat-type>{}</beat-type></time></attributes>",
         score.divisions, ts.numerator, ts.denominator
@@ -509,10 +538,13 @@ pub fn export_musicxml(score: &MusicXmlExportScore) -> Result<MusicXmlExport, Mu
             .get(index)
             .map_or(&[], |part| part.notes.as_slice());
         let mut writer = PartWriter::new(
+            quarter_in_divisions,
             measure_ticks,
             &initial_attributes,
             &mut report,
-            if index == 0 { &events } else { &[] },
+            &events,
+            index == 0,
+            global_end_tick,
             last_velocity,
         );
         xml.push_str("<part id=\"");
@@ -529,7 +561,9 @@ pub fn export_musicxml(score: &MusicXmlExportScore) -> Result<MusicXmlExport, Mu
 }
 
 struct PartWriter<'r, 'e, 'a> {
+    quarter_in_divisions: u64,
     measure_ticks: u64,
+    current_bar_start: u64,
     initial_attributes: &'a str,
     cursor: u64,
     measure_index: u64,
@@ -537,21 +571,29 @@ struct PartWriter<'r, 'e, 'a> {
     last_note_start: Option<u64>,
     events: &'e [Event],
     event_index: usize,
+    emit_tempo: bool,
+    global_end_tick: u64,
     /// T-FIX-2012513：上次写出的力度（初值 [`MUSICXML_DEFAULT_VELOCITY`]）；力度变化时才写
     last_velocity: u8,
     report: &'r mut MusicXmlExportReport,
 }
 
 impl<'r, 'e, 'a> PartWriter<'r, 'e, 'a> {
+    #[allow(clippy::too_many_arguments)]
     fn new(
+        quarter_in_divisions: u64,
         measure_ticks: u64,
         initial_attributes: &'a str,
         report: &'r mut MusicXmlExportReport,
         events: &'e [Event],
+        emit_tempo: bool,
+        global_end_tick: u64,
         last_velocity: u8,
     ) -> Self {
         Self {
+            quarter_in_divisions,
             measure_ticks,
+            current_bar_start: 0,
             initial_attributes,
             cursor: 0,
             measure_index: 0,
@@ -559,6 +601,8 @@ impl<'r, 'e, 'a> PartWriter<'r, 'e, 'a> {
             last_note_start: None,
             events,
             event_index: 0,
+            emit_tempo,
+            global_end_tick,
             last_velocity,
             report,
         }
@@ -610,9 +654,14 @@ impl<'r, 'e, 'a> PartWriter<'r, 'e, 'a> {
             self.emit_note(xml, note, voice, staff);
         }
 
-        if let Some(last_tick) = self.events.last().map(|event| event.tick) {
-            self.rest_to(xml, last_tick);
-            self.fire_events(xml);
+        if self.global_end_tick > self.cursor {
+            self.rest_to(xml, self.global_end_tick);
+        }
+        self.fire_events(xml);
+        if self.measure_open && self.cursor < self.next_bar() {
+            let pad = self.next_bar() - self.cursor;
+            self.emit_rest(xml, pad);
+            self.cursor = self.next_bar();
         }
         self.close_measure(xml);
     }
@@ -637,11 +686,12 @@ impl<'r, 'e, 'a> PartWriter<'r, 'e, 'a> {
             xml.push_str("</measure>\n");
             self.measure_open = false;
             self.measure_index += 1;
+            self.current_bar_start = self.cursor;
         }
     }
 
     fn next_bar(&self) -> u64 {
-        (self.measure_index + 1).saturating_mul(self.measure_ticks)
+        self.current_bar_start.saturating_add(self.measure_ticks)
     }
 
     #[inline]
@@ -681,18 +731,20 @@ impl<'r, 'e, 'a> PartWriter<'r, 'e, 'a> {
 
     fn fire_events(&mut self, xml: &mut String) {
         while let Some(event) = self.events.get(self.event_index) {
-            if event.tick != self.cursor {
+            if event.tick > self.cursor {
                 break;
             }
             self.ensure_measure(xml);
             match event.kind {
                 EventKind::Tempo(mpqn) => {
-                    let bpm = 60_000_000.0 / f64::from(mpqn);
-                    let _ = writeln!(
-                        xml,
-                        "<direction><direction-type><sound tempo=\"{bpm:.6}\"/></direction-type></direction>"
-                    );
-                    self.report.tempo_events += 1;
+                    if self.emit_tempo {
+                        let bpm = 60_000_000.0 / f64::from(mpqn);
+                        let _ = writeln!(
+                            xml,
+                            "<direction><direction-type><sound tempo=\"{bpm:.6}\"/></direction-type></direction>"
+                        );
+                        self.report.tempo_events += 1;
+                    }
                 }
                 EventKind::TimeSignature {
                     numerator,
@@ -702,6 +754,8 @@ impl<'r, 'e, 'a> PartWriter<'r, 'e, 'a> {
                         xml,
                         "<attributes><time><beats>{numerator}</beats><beat-type>{denominator}</beat-type></time></attributes>"
                     );
+                    self.measure_ticks =
+                        self.quarter_in_divisions / u64::from(denominator) * u64::from(numerator);
                     self.report.time_signature_events += 1;
                 }
             }
@@ -950,5 +1004,138 @@ mod extension_gate_tests {
                 "{name} 拒绝须点名实际与期望后缀：{rejection}"
             );
         }
+    }
+
+    #[test]
+    fn export_handles_tempo_time_sig_trim_equal_measures_and_trailing_bars() {
+        use yeban_model::music::MidiNote;
+        use yeban_model::project::{ClipContent, ClipPlacement, ClipPoolEntry, TimeSignature};
+        use yeban_model::{EntityId, LoopConfig, TrackKind, TrackV3};
+
+        let mut project = YebanProjectV1 {
+            bpm: 120.0,
+            time_signature: TimeSignature {
+                numerator: 4,
+                denominator: 4,
+            },
+            ..YebanProjectV1::default()
+        };
+        // Tempo change at bar 2 (tick 3840) and time sig change to 3/4 at bar 2 (tick 3840)
+        project.tempo_map.insert(3840, 90.0);
+        project.time_signature_map.insert(
+            3840,
+            TimeSignature {
+                numerator: 3,
+                denominator: 4,
+            },
+        );
+
+        let t1 = EntityId::new();
+        let t2 = EntityId::new();
+        let c1 = EntityId::new();
+        let c2 = EntityId::new();
+
+        // Track 1: note starts at 0, lasts 1920, plus note past placement trim (at tick 2000)
+        let mut n1 = BTreeMap::new();
+        let na = EntityId::new();
+        let nb = EntityId::new();
+        n1.insert(na, MidiNote::new(na, 0, 60, 4800)); // trimmed to 1920
+        n1.insert(nb, MidiNote::new(nb, 2400, 64, 480)); // past placement end 1920 -> dropped
+        project.clip_pool.insert(
+            c1,
+            ClipPoolEntry {
+                id: c1,
+                name: "P1".to_owned(),
+                content: ClipContent::Midi { notes: n1 },
+            },
+        );
+        let mut track1 = TrackV3 {
+            id: t1,
+            name: "Part 1".to_owned(),
+            kind: TrackKind::Midi,
+            ..TrackV3::default()
+        };
+        track1.clips.insert(
+            EntityId::new(),
+            ClipPlacement {
+                id: EntityId::new(),
+                clip_id: c1,
+                start_tick: 0,
+                duration_ticks: 1920,
+                loop_config: LoopConfig::default(),
+                muted: false,
+                offset_samples: None,
+                fade_in_ticks: None,
+                fade_out_ticks: None,
+                source_start_samples: None,
+            },
+        );
+
+        // Track 2: note spanning into bar 2 (starts 0, lasts 3840+2880), placement extends to bar 3
+        let mut n2 = BTreeMap::new();
+        let nc = EntityId::new();
+        n2.insert(nc, MidiNote::new(nc, 0, 67, 4800));
+        project.clip_pool.insert(
+            c2,
+            ClipPoolEntry {
+                id: c2,
+                name: "P2".to_owned(),
+                content: ClipContent::Midi { notes: n2 },
+            },
+        );
+        let mut track2 = TrackV3 {
+            id: t2,
+            name: "Part 2".to_owned(),
+            kind: TrackKind::Midi,
+            ..TrackV3::default()
+        };
+        track2.clips.insert(
+            EntityId::new(),
+            ClipPlacement {
+                id: EntityId::new(),
+                clip_id: c2,
+                start_tick: 0,
+                duration_ticks: 9600, // extends past note end to preserve trailing empty measure
+                loop_config: LoopConfig::default(),
+                muted: false,
+                offset_samples: None,
+                fade_in_ticks: None,
+                fade_out_ticks: None,
+                source_start_samples: None,
+            },
+        );
+
+        project.tracks.insert(t1, track1);
+        project.tracks.insert(t2, track2);
+
+        let (score, _skipped) = project_to_export_score(&project);
+        assert_eq!(score.end_tick, 9600);
+        // Track 1 trimmed to 1 note of duration 1920 (parts order follows EntityId sort)
+        let part1 = score
+            .parts
+            .iter()
+            .find(|p| p.name == "Part 1")
+            .expect("Part 1 must exist");
+        assert_eq!(part1.notes.len(), 1);
+        assert_eq!(part1.notes[0].duration_ticks, 1920);
+
+        let exported = export_musicxml(&score).expect("musicxml export should succeed");
+        // Both tempo events (initial + ~90 BPM, mpqn-rounded) should be present
+        assert!(exported.report.tempo_events >= 2);
+        assert!(
+            exported.xml.contains("tempo=\"89.9999") || exported.xml.contains("tempo=\"90.0000"),
+            "expected ~90 BPM tempo event in XML:\n{}",
+            exported.xml
+        );
+        // Time signature change at tick 3840 should be emitted on BOTH parts
+        assert_eq!(exported.report.time_signature_events, 2);
+        // Both parts must have equal measure counts
+        let parts_xml: Vec<&str> = exported.xml.split("<part ").skip(1).collect();
+        assert_eq!(parts_xml.len(), 2);
+        let m1 = parts_xml[0].matches("<measure ").count();
+        let m2 = parts_xml[1].matches("<measure ").count();
+        assert_eq!(m1, m2, "both parts must have equal measure counts");
+        // Placement end_tick=9600 -> bar 1 (4/4=3840), bar 2 (3/4=2880, ends 6720), bar 3 (3/4=2880, ends 9600)
+        assert_eq!(m1, 3, "trailing empty bar must be preserved");
     }
 }

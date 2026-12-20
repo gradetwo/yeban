@@ -478,11 +478,7 @@ impl<const W: usize> Limiter<W> {
             deque_len += 1;
             let peak = peak_deque[deque_head].1;
 
-            let engage_threshold = if TRUE_PEAK {
-                threshold.min(ceiling)
-            } else {
-                threshold
-            };
+            let engage_threshold = threshold.min(ceiling);
             let target = if peak > engage_threshold {
                 engaged = true;
                 (ceiling / peak).min(1.0)

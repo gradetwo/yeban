@@ -1983,6 +1983,16 @@ pub fn build_apply_ops(
                 _ => {}
             }
         }
+        let preset_has_chain = !preset.devices.is_empty()
+            || preset.strip.as_object().is_some_and(|m| !m.is_empty())
+            || preset.saturation.is_some()
+            || preset.reverb.is_some()
+            || preset.convolution.is_some()
+            || preset.delay.is_some();
+        let is_subset_without_chain = preset_has_chain
+            && (!categories.contains(&"instrument")
+                || !categories.contains(&"strip")
+                || !categories.contains(&"effects"));
         let mut new_macros: Vec<MacroParameter> = Vec::with_capacity(preset.macros.len());
         for macro_parameter in &preset.macros {
             let mut rebound: Vec<MacroMapping> = Vec::with_capacity(macro_parameter.mappings.len());
@@ -2013,6 +2023,13 @@ pub fn build_apply_ops(
                             slot_index + kept_user_devices
                         };
                         if shifted_slot >= final_device_count {
+                            if is_subset_without_chain {
+                                sends_skipped.push(format!(
+                                    "macro `{}` mapping slot_index {shifted_slot} skipped (subset apply, device count {final_device_count})",
+                                    macro_parameter.name
+                                ));
+                                continue;
+                            }
                             return Err(preset_fault(format!(
                                 "preset `{}` macro `{}` mapping slot_index {shifted_slot} out of bounds (device count {final_device_count})",
                                 preset.id, macro_parameter.name,
@@ -2136,6 +2153,7 @@ pub fn build_apply_ops(
         applied.push("instrument".to_owned());
     }
     let auto_load = old_state.as_ref().is_none_or(|state| state.auto_load);
+    let applied_categories: Vec<String> = categories.iter().map(|c| (*c).to_owned()).collect();
     ops.push(Op::SetTrackPreset {
         track_id: *track_id,
         old_preset: old_state,
@@ -2144,6 +2162,7 @@ pub fn build_apply_ops(
             bypassed: false,
             auto_load,
             previous: Some(snapshot),
+            applied_categories,
         }),
     });
     Ok(ApplyPlan {
@@ -2176,7 +2195,15 @@ pub fn build_bypass_ops(
             )))
         );
         let preset = resolve_preset(embedded, id)?;
-        let categories = PRESET_CATEGORIES.to_vec();
+        let categories: Vec<&str> = if state.applied_categories.is_empty() {
+            PRESET_CATEGORIES.to_vec()
+        } else {
+            state
+                .applied_categories
+                .iter()
+                .map(String::as_str)
+                .collect()
+        };
         let plan = build_apply_ops(project, track_id, &preset, &categories)?;
         return Ok((plan.ops, plan.sends_skipped));
     }
@@ -2278,14 +2305,18 @@ pub fn build_bypass_ops(
         &mut ops,
         &mut sends_skipped,
     );
-    if previous.macros != track.macros {
+    let applied_macros = state.applied_categories.is_empty()
+        || state.applied_categories.iter().any(|c| c == "macros");
+    let applied_mix =
+        state.applied_categories.is_empty() || state.applied_categories.iter().any(|c| c == "mix");
+    if applied_macros && previous.macros != track.macros {
         ops.push(Op::SetTrackMacros {
             track_id: *track_id,
             old_macros: track.macros.clone(),
             new_macros: previous.macros.clone(),
         });
     }
-    if let Some(mix) = previous.mix {
+    if applied_mix && let Some(mix) = previous.mix {
         if let Some(fader_db) = mix.fader_db
             && fader_db != track.volume_db
         {
@@ -2308,24 +2339,6 @@ pub fn build_bypass_ops(
                 new_val: pan,
             });
         }
-        if let Some(mute) = mix.mute
-            && mute != track.mute
-        {
-            ops.push(Op::SetTrackMute {
-                track_id: *track_id,
-                old_mute: track.mute,
-                new_mute: mute,
-            });
-        }
-        if let Some(solo) = mix.solo
-            && solo != track.solo
-        {
-            ops.push(Op::SetTrackSolo {
-                track_id: *track_id,
-                old_solo: track.solo,
-                new_solo: solo,
-            });
-        }
     }
     ops.push(Op::SetTrackPreset {
         track_id: *track_id,
@@ -2335,6 +2348,7 @@ pub fn build_bypass_ops(
             bypassed: true,
             auto_load: state.auto_load,
             previous: Some(previous.clone()),
+            applied_categories: state.applied_categories.clone(),
         }),
     });
     Ok((ops, sends_skipped))
@@ -3554,6 +3568,79 @@ mod tests {
                 .iter()
                 .any(|d| d.ir_asset.as_deref() == Some("ir:cab-4x12-v30")),
             "applying studio-guitar-crunch-v30 must preserve ir_asset=ir:cab-4x12-v30"
+        );
+    }
+
+    #[test]
+    fn bypass_preserves_user_mute_and_replays_applied_categories() {
+        let track_id = EntityId::new();
+        let mut project = project_with(track_id, Vec::new());
+        let pad = factory_preset("sys:yeban-synth:warm-analog-pad").expect("factory pad");
+
+        // 1) Apply full preset, user mutes track, bypass(true) must keep mute=true
+        let full = build_apply_ops(&project, &track_id, &pad, &PRESET_CATEGORIES).unwrap();
+        apply_all(&mut project, &full.ops);
+        project.track_mut(&track_id).unwrap().mute = true;
+        let (bypass_ops, _) =
+            build_bypass_ops(&project, &track_id, true, &BTreeMap::new()).unwrap();
+        apply_all(&mut project, &bypass_ops);
+        assert!(
+            project.track(&track_id).unwrap().mute,
+            "bypass(true) must preserve post-apply user mute"
+        );
+
+        // 2) Master effects-only apply -> bypass(true) -> bypass(false) must succeed
+        let master_id = EntityId::new();
+        project.master_bus_track_id = master_id;
+        project.tracks.insert(
+            master_id,
+            TrackV3 {
+                id: master_id,
+                name: "Master".to_owned(),
+                kind: yeban_model::TrackKind::Master,
+                ..TrackV3::default()
+            },
+        );
+        let mut embedded = BTreeMap::new();
+        embedded.insert(pad.id.clone(), pad.clone());
+        let fx_plan = build_apply_ops(&project, &master_id, &pad, &["effects"]).unwrap();
+        apply_all(&mut project, &fx_plan.ops);
+        assert_eq!(
+            project
+                .track(&master_id)
+                .unwrap()
+                .preset
+                .as_deref()
+                .unwrap()
+                .applied_categories,
+            vec!["effects".to_owned()]
+        );
+        let (mb_on, _) = build_bypass_ops(&project, &master_id, true, &embedded).unwrap();
+        apply_all(&mut project, &mb_on);
+        let (mb_off, _) = build_bypass_ops(&project, &master_id, false, &embedded)
+            .expect("master effects-only unbypass must not deadlock");
+        apply_all(&mut project, &mb_off);
+        assert!(
+            !project
+                .track(&master_id)
+                .unwrap()
+                .preset
+                .as_deref()
+                .unwrap()
+                .bypassed
+        );
+    }
+
+    #[test]
+    fn subset_macros_apply_skips_out_of_bounds_device_mappings() {
+        let track_id = EntityId::new();
+        let project = project_with(track_id, Vec::new());
+        let pad = factory_preset("sys:yeban-synth:warm-analog-pad").expect("factory pad");
+        let plan = build_apply_ops(&project, &track_id, &pad, &["macros"])
+            .expect("subset macros apply on preset with devices should skip OOB mappings");
+        assert!(
+            !plan.sends_skipped.is_empty(),
+            "skipped OOB macro mappings must be recorded in sends_skipped"
         );
     }
 }

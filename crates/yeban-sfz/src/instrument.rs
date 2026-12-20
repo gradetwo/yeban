@@ -2886,6 +2886,27 @@ fn clamp_static_amplitude(value: f32, line: usize, warnings: &mut Vec<Warning>) 
     clamped
 }
 
+const VOLUME_MIN_DB: f32 = -144.0;
+const VOLUME_MAX_DB: f32 = 24.0;
+
+fn clamp_static_volume(value: f32, line: usize, warnings: &mut Vec<Warning>) -> f32 {
+    if (VOLUME_MIN_DB..=VOLUME_MAX_DB).contains(&value) {
+        return value;
+    }
+    let clamped = if value.is_finite() {
+        value.clamp(VOLUME_MIN_DB, VOLUME_MAX_DB)
+    } else {
+        0.0
+    };
+    warnings.push(Warning::ClampedStaticValue {
+        line,
+        opcode: "volume".to_string(),
+        value: format!("{value}"),
+        clamped: format!("{clamped}"),
+    });
+    clamped
+}
+
 /// 归约一个 region。返回值第二元是归约期的非致命降级记录（调制深度
 /// `effect1..4` 的 opcode 名（`scopes.get` 要 `&'static str`）。
 const EQ_FREQ_KEYS: [&str; 3] = ["eq1_freq", "eq2_freq", "eq3_freq"];
@@ -3428,7 +3449,7 @@ pub(crate) fn build_region<'a>(
         BEND_DOWN_DEFAULT_CENTS,
     )?;
     let volume = match scopes.get("volume").or_else(|| scopes.get("gain")) {
-        Some(value) => value.as_f32()?,
+        Some(value) => clamp_static_volume(value.as_f32()?, line, &mut warnings),
         None => 0.0,
     };
     let global_volume_db = read_scoped_volume(
@@ -4142,7 +4163,7 @@ pub(crate) fn patch_region_from_template<'a>(
     }
     if volume_dirty {
         out.volume = match scopes.get("volume").or_else(|| scopes.get("gain")) {
-            Some(value) => value.as_f32()?,
+            Some(value) => clamp_static_volume(value.as_f32()?, line, &mut warnings),
             None => 0.0,
         };
     }

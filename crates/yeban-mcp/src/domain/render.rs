@@ -3252,7 +3252,6 @@ fn build_master_aligned_multi_pass(
     let max_passes = request.max_passes.unwrap_or(3).clamp(1, 8);
     let mut pass_request = request.clone();
     pass_request.target_lufs_bits = None;
-    pass_request.mastering_clipper_bits = None;
     pass_request.target_true_peak_db_bits = None;
     pass_request.tolerance_lu_bits = None;
     pass_request.max_passes = None;
@@ -3378,6 +3377,7 @@ fn build_master_aligned_multi_pass(
     final_artifact.loudness.tolerance_lu = tol_lu;
     final_artifact.loudness.true_peak_ceiling_dbtp = Some(target_tp);
     final_artifact.loudness.applied_gain_db = Some(pre_gain_db as f32);
+    final_artifact.loudness.mastering_clipper = request.mastering_clipper();
     if let Some(got) = final_artifact.loudness.measured_lufs {
         final_artifact.loudness.delta_lu = Some(got - target_lufs);
         final_artifact.loudness.verdict = if converged {
@@ -3990,7 +3990,7 @@ fn build_single_pass(
         };
         let mut stage = OutputStage::new();
         if !is_source {
-            let bus_gain = if track_is_audible(track, any_solo) {
+            let bus_gain = if project.track_is_audible(track.id) {
                 db_to_linear(track.volume_db)
             } else {
                 0.0
@@ -4178,6 +4178,22 @@ fn build_single_pass(
                 output.digest = RenderOutput::digest_of(&output.samples);
             }
             loudness_outcome = Some(outcome);
+        }
+    } else if let Some(clipper_params) = request.mastering_clipper() {
+        let frames = output.samples.len() / MASTER_CHANNELS;
+        let mut left = Vec::with_capacity(frames);
+        let mut right = Vec::with_capacity(frames);
+        for index in 0..frames {
+            left.push(output.samples[index * MASTER_CHANNELS]);
+            right.push(output.samples[index * MASTER_CHANNELS + 1]);
+        }
+        let preset = mastering::ExportPreset::new(None, None).with_clipper(Some(clipper_params));
+        if preset.apply(sample_rate, &mut left, &mut right).is_some() {
+            for index in 0..frames {
+                output.samples[index * MASTER_CHANNELS] = left[index];
+                output.samples[index * MASTER_CHANNELS + 1] = right[index];
+            }
+            output.digest = RenderOutput::digest_of(&output.samples);
         }
     }
     // Apply lossy headroom attenuation BEFORE receipt measurement so clippedSamples,
@@ -4519,7 +4535,7 @@ pub fn track_contributions_with_progress(
             extra_renders_completed,
             &track.name,
         );
-        if track.mute {
+        if project.track_effective_mute(track_id) {
             rows.push(TrackContribution {
                 track_id,
                 name: track.name.clone(),
@@ -5624,11 +5640,6 @@ fn push_unique_candidate(tried: &mut Vec<PathBuf>, candidate: PathBuf) {
     }
 }
 
-/// 音轨可闻门：静音，或"有轨道独奏而自己既不独奏也不独奏安全"时为 `false`。
-fn track_is_audible(track: &TrackV3, any_solo: bool) -> bool {
-    !track.mute && (!any_solo || track.solo || track.solo_safe)
-}
-
 /// 由一条音轨构造音频源 + 报告，并把"没渲染的部分"登记进 `unsupported`。
 #[allow(clippy::too_many_arguments)]
 fn build_source(
@@ -5636,7 +5647,7 @@ fn build_source(
     timbre: &EngineTimbre,
     track: &TrackV3,
     sample_rate: u32,
-    any_solo: bool,
+    _any_solo: bool,
     assets: &dyn AssetStore,
     cache: &mut BTreeMap<AssetHash, Option<Arc<PreparedAsset>>>,
     asset_reports: &mut BTreeMap<AssetHash, AudioAssetReport>,
@@ -5647,7 +5658,7 @@ fn build_source(
     pre_pan: bool,
     bus_source: bool,
 ) -> Result<SourceAssembly, Fault> {
-    let audible = track_is_audible(track, any_solo);
+    let audible = project.track_is_audible(track.id);
     let tempo = project.tempo();
     let pan_automation = TrackPanAutomation::new(project, track.id, sample_rate);
     let pan_identity = pan_automation.is_identity() || pre_pan;

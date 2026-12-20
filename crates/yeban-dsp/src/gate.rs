@@ -494,7 +494,9 @@ impl NoiseGate {
 
         let target_gain_db = match self.params.mode {
             GateMode::Gate => {
-                if above_open {
+                if self.params.ratio <= 1.0 {
+                    0.0
+                } else if above_open {
                     self.is_open = true;
                     self.hold_remaining_samples = self.hold_samples;
                     0.0
@@ -506,10 +508,16 @@ impl NoiseGate {
                         0.0
                     } else {
                         self.is_open = false;
-                        self.params.range_db
+                        if (is_rms && det_val <= self.range_floor_pow)
+                            || (!is_rms && det_val <= self.range_floor_lin)
+                        {
+                            self.params.range_db
+                        } else {
+                            let diff = level_db() - self.params.threshold_db;
+                            (diff * (self.params.ratio - 1.0)).clamp(self.params.range_db, 0.0)
+                        }
                     }
-                } else if self.params.ratio <= 1.0
-                    || (is_rms && det_val <= self.range_floor_pow)
+                } else if (is_rms && det_val <= self.range_floor_pow)
                     || (!is_rms && det_val <= self.range_floor_lin)
                 {
                     self.params.range_db
@@ -541,16 +549,18 @@ impl NoiseGate {
                 }
             }
             GateMode::Ducker => {
+                let duck_scale = 1.0 - 1.0 / self.params.ratio.max(1.0);
+                let duck_db = self.params.range_db * duck_scale;
                 if above_open {
                     self.is_open = true; // "激活闪避"
                     self.hold_remaining_samples = self.hold_samples;
-                    self.params.range_db
+                    duck_db
                 } else if self.is_open {
                     if above_close || self.hold_remaining_samples > 0 {
                         if self.hold_remaining_samples > 0 {
                             self.hold_remaining_samples -= 1;
                         }
-                        self.params.range_db
+                        duck_db
                     } else {
                         self.is_open = false;
                         0.0
@@ -632,7 +642,7 @@ impl NoiseGate {
                     ((level_db - self.params.threshold_db) * (self.params.ratio - 1.0))
                         .clamp(self.params.range_db, 0.0)
                 } else {
-                    self.params.range_db
+                    0.0
                 }
             }
             GateMode::Expander => ((level_db - self.params.threshold_db)
@@ -721,7 +731,9 @@ impl NoiseGate {
 
             let target_gain_db = if MODE == 0 {
                 // GateMode::Gate
-                if above_open {
+                if ratio <= 1.0 {
+                    0.0
+                } else if above_open {
                     is_open = true;
                     hold_remaining_samples = hold_samples;
                     0.0
@@ -731,10 +743,21 @@ impl NoiseGate {
                         0.0
                     } else {
                         is_open = false;
-                        range_db
+                        if (IS_RMS && det_val <= range_floor_pow)
+                            || (!IS_RMS && det_val <= range_floor_lin)
+                        {
+                            range_db
+                        } else {
+                            const DB_PER_POWER_OCTAVE: f32 = 3.010_3;
+                            let level_db = if IS_RMS {
+                                DB_PER_POWER_OCTAVE * libm::log2f(det_val)
+                            } else {
+                                gain_to_db(det_val)
+                            };
+                            ((level_db - threshold_db) * ratio_minus_one).clamp(range_db, 0.0)
+                        }
                     }
-                } else if ratio <= 1.0
-                    || (IS_RMS && det_val <= range_floor_pow)
+                } else if (IS_RMS && det_val <= range_floor_pow)
                     || (!IS_RMS && det_val <= range_floor_lin)
                 {
                     range_db
@@ -774,14 +797,16 @@ impl NoiseGate {
                 }
             } else {
                 // GateMode::Ducker
+                let duck_scale = 1.0 - 1.0 / ratio.max(1.0);
+                let duck_db = range_db * duck_scale;
                 if above_open {
                     is_open = true;
                     hold_remaining_samples = hold_samples;
-                    range_db
+                    duck_db
                 } else if is_open {
                     if above_close || hold_remaining_samples > 0 {
                         hold_remaining_samples = hold_remaining_samples.saturating_sub(1);
-                        range_db
+                        duck_db
                     } else {
                         is_open = false;
                         0.0
@@ -972,6 +997,50 @@ mod expander_ratio_one_tests {
             (from_set.current_gain() - 1.0).abs() < 1e-3,
             "Expander ratio=1.0 经 set_params() 切换应保持 0 dB 透明直通，实际增益 {}",
             from_set.current_gain()
+        );
+    }
+
+    #[test]
+    fn gate_and_ducker_ratio_affect_attenuation() {
+        let sr = 48_000.0_f32;
+        let run = |mode: GateMode, ratio: f32, level: f32| -> f32 {
+            let mut g = NoiseGate::new(
+                NoiseGateParams {
+                    mode,
+                    threshold_db: -20.0,
+                    range_db: -40.0,
+                    ratio,
+                    attack_s: 0.001,
+                    hold_s: 0.0,
+                    release_s: 0.005,
+                    ..NoiseGateParams::DEFAULT
+                },
+                sr,
+            );
+            let mut l = vec![level; 4096];
+            let mut r = l.clone();
+            g.process_stereo(&mut l, &mut r);
+            g.current_gain()
+        };
+
+        // Gate on quiet signal (~-34 dBFS < -20 dBFS threshold)
+        let g1 = run(GateMode::Gate, 1.0, 0.02);
+        let g2 = run(GateMode::Gate, 2.0, 0.02);
+        let g100 = run(GateMode::Gate, 100.0, 0.02);
+        assert!(g1 > 0.99, "Gate ratio=1 must not attenuate: {g1}");
+        assert!(
+            g2 < g1 && g100 < g2,
+            "Gate ratio must scale attenuation: g1={g1} g2={g2} g100={g100}"
+        );
+
+        // Ducker on loud signal (~-6 dBFS > -20 dBFS threshold)
+        let d1 = run(GateMode::Ducker, 1.0, 0.5);
+        let d2 = run(GateMode::Ducker, 2.0, 0.5);
+        let d100 = run(GateMode::Ducker, 100.0, 0.5);
+        assert!(d1 > 0.99, "Ducker ratio=1 must not attenuate: {d1}");
+        assert!(
+            d2 < d1 && d100 < d2,
+            "Ducker ratio must scale attenuation: d1={d1} d2={d2} d100={d100}"
         );
     }
 }

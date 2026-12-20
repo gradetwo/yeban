@@ -305,6 +305,12 @@ pub fn build_with_clock(
 
     let mut ops: Vec<Op> = Vec::new();
     let bar_ticks = section_build::ticks_per_bar(&project);
+    let seed_volume_db = if config.track_count > 1 {
+        let trim_db = -20.0 * (config.track_count as f32).log10();
+        (((SEED_TRACK_VOLUME_DB + trim_db).max(-18.0)) * 100.0).round() / 100.0
+    } else {
+        SEED_TRACK_VOLUME_DB
+    };
     let mut track_ids: Vec<EntityId> = Vec::new();
     for index in 0..config.track_count {
         let track_id = deterministic_id(&format!("project:{label}:track:{index}"));
@@ -313,7 +319,7 @@ pub fn build_with_clock(
                 id: track_id,
                 name: format!("Track {}", index + 1),
                 kind: TrackKind::Midi,
-                volume_db: SEED_TRACK_VOLUME_DB,
+                volume_db: seed_volume_db,
                 ..TrackV3::default()
             },
             index: None,

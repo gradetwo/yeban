@@ -1251,17 +1251,34 @@ impl TheoryInput {
 fn theory_inputs(
     style_preset: &str,
     scale: Option<&Scale>,
+    project_key: Option<yeban_model::KeySignature>,
     progression_override: Option<&str>,
     harmony_seed: Option<u64>,
 ) -> Result<TheoryInput, BuildFault> {
     let rule = genre_rule(style_preset)?;
+    let default_tonic = project_key.map_or(REFERENCE_TONIC, |ks| {
+        let raw = if ks.is_minor {
+            (i32::from(ks.sharps_flats) * 7 + 9).rem_euclid(12)
+        } else {
+            (i32::from(ks.sharps_flats) * 7).rem_euclid(12)
+        };
+        yeban_theory::pitch::PitchClass::new(raw as u8).unwrap_or(REFERENCE_TONIC)
+    });
     let theory_scale = match scale {
         Some(scale) => scale.theory_scale(),
-        None => match harmony_seed {
-            Some(seed) => rule
-                .scale_for(REFERENCE_TONIC, seed)
+        None => match (harmony_seed, project_key) {
+            (Some(seed), _) => rule
+                .scale_for(default_tonic, seed)
                 .map_err(|error| theory_invalid(style_preset, "scale_for", error))?,
-            None => rule
+            (None, Some(ks)) => TheoryScale::new(
+                default_tonic,
+                if ks.is_minor {
+                    ScaleKind::NaturalMinor
+                } else {
+                    ScaleKind::Major
+                },
+            ),
+            (None, None) => rule
                 .primary_scale(REFERENCE_TONIC)
                 .map_err(|error| theory_invalid(style_preset, "primary_scale", error))?,
         },
@@ -2260,6 +2277,7 @@ pub fn plan_with_options(
         MaterialSource::Theory => Some(theory_inputs(
             style_preset,
             scale.as_ref(),
+            project.key_signature,
             options.progression,
             options.harmony_seed,
         )?),
@@ -2312,11 +2330,55 @@ pub fn plan_with_options(
     let part_plans = part_plans(section_id, section_name, &parts, bus, options.part_tracks);
 
     let mut resolved_params: Vec<Value> = Vec::new();
+    if let Some(ids) = options.part_tracks {
+        let mut hot_count = 0usize;
+        for &tid in ids {
+            if !project.track_is_audible(tid) {
+                resolved_params.push(json!({
+                    "name": "warning",
+                    "value": format!("reused partTrack {} is muted or excluded by solo", tid.to_canonical_string()),
+                }));
+            }
+            if project
+                .tracks
+                .get(&tid)
+                .is_some_and(|track| track.volume_db >= 0.0)
+            {
+                hot_count += 1;
+            }
+        }
+        if ids.len() > 1 && hot_count > 1 {
+            resolved_params.push(json!({
+                "name": "warning",
+                "value": format!("{hot_count} reused partTracks are at >= 0 dB; consider lowering track levels to avoid clipping"),
+            }));
+        }
+    }
+    if material_source == MaterialSource::Project {
+        let target_ticks = ticks_per_bar.saturating_mul(bars);
+        if let Some(clip_ids) = options.material_clip_ids {
+            for &cid in clip_ids {
+                if let Some(entry) = project.clip_pool.get(&cid)
+                    && let ClipContent::Midi { notes } = &entry.content
+                    && let Some(mat_end) = notes
+                        .values()
+                        .map(|n| n.start_tick.saturating_add(n.duration_ticks))
+                        .max()
+                    && mat_end != target_ticks
+                {
+                    resolved_params.push(json!({
+                        "name": "warning",
+                        "value": format!("material clip {} ends at tick {mat_end}, which differs from section length {target_ticks}", cid.to_canonical_string()),
+                    }));
+                }
+            }
+        }
+    }
     let contents = match &theory_input {
         Some(theory) => {
             let onsets_per_bar = grid_onsets_per_bar(theory.rule, onsets_per_bar);
             let spans = theory_spans(project, style_preset, bars, theory)?;
-            resolved_params = theory_resolved_params(theory, &spans, ticks_per_bar);
+            resolved_params.extend(theory_resolved_params(theory, &spans, ticks_per_bar));
             let mut contents = theory_contents(
                 style_preset,
                 section_id,

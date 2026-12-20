@@ -1059,6 +1059,12 @@ impl RenderPlan {
             return Err(RenderError::MasterNotInGraph(master));
         }
 
+        let bus_key_sources: BTreeSet<EntityId> = graph
+            .edges
+            .values()
+            .filter(|edge| edge.kind == RoutingKind::BusToMaster)
+            .map(|edge| edge.source_node)
+            .collect();
         let mut predecessors: BTreeMap<EntityId, Vec<EntityId>> = BTreeMap::new();
         for edge in graph.edges.values() {
             if edge.kind == RoutingKind::Sidechain {
@@ -1071,12 +1077,29 @@ impl RenderPlan {
         }
         let mut keep: std::collections::BTreeSet<EntityId> = std::collections::BTreeSet::new();
         let mut frontier = vec![master];
-        while let Some(node) = frontier.pop() {
-            if !keep.insert(node) {
-                continue;
+        loop {
+            while let Some(node) = frontier.pop() {
+                if !keep.insert(node) {
+                    continue;
+                }
+                if let Some(parents) = predecessors.get(&node) {
+                    frontier.extend(parents.iter().copied());
+                }
             }
-            if let Some(parents) = predecessors.get(&node) {
-                frontier.extend(parents.iter().copied());
+            let mut added_key = false;
+            for edge in graph.edges.values() {
+                if edge.kind == RoutingKind::Sidechain
+                    && keep.contains(&edge.destination_node)
+                    && edge.source_node != master
+                    && !bus_key_sources.contains(&edge.source_node)
+                    && !keep.contains(&edge.source_node)
+                {
+                    frontier.push(edge.source_node);
+                    added_key = true;
+                }
+            }
+            if !added_key {
+                break;
             }
         }
         if options.channels != 2
@@ -1096,12 +1119,6 @@ impl RenderPlan {
             })
             .collect();
 
-        let bus_key_sources: BTreeSet<EntityId> = graph
-            .edges
-            .values()
-            .filter(|edge| edge.kind == RoutingKind::BusToMaster)
-            .map(|edge| edge.source_node)
-            .collect();
         // T-FIX-2019657 F3：bus 键边在闭包外收集、单次编译至多一条汇总 WARN，
         // 不再逐边打印（重复渲染重复刷屏）；汇总点名条数与边 id，不静默丢弃。
         let (sidechain_edges, ignored_bus_key_edges) = split_bus_key_sidechain_edges(
@@ -2706,5 +2723,60 @@ mod bus_key_sidechain_warn_tests {
         assert_eq!(kept.len(), 1);
         assert!(ignored.is_empty());
         assert!(bus_key_sidechain_warn_line(&ignored).is_none());
+    }
+
+    #[test]
+    fn ghost_sidechain_key_without_master_edge_stays_in_plan_and_does_not_leak() {
+        let master = node(100);
+        let dest = node(101);
+        let key = node(102);
+
+        let mut edges = BTreeMap::new();
+        let audio_edge = RoutingEdge {
+            id: node(200),
+            source_node: dest,
+            destination_node: master,
+            kind: RoutingKind::TrackToBus,
+            gain_db: None,
+            source_lane: None,
+            dest_lane: None,
+        };
+        let sc_edge = RoutingEdge {
+            id: node(201),
+            source_node: key,
+            destination_node: dest,
+            kind: RoutingKind::Sidechain,
+            gain_db: None,
+            source_lane: None,
+            dest_lane: None,
+        };
+        edges.insert(audio_edge.id, audio_edge);
+        edges.insert(sc_edge.id, sc_edge);
+
+        let graph = yeban_model::RoutingGraph {
+            nodes: vec![master, dest, key],
+            edges,
+        };
+        let options = RenderOptions::l1(256, 2, 48_000, 1);
+        let mut plan =
+            RenderPlan::compile_with_latencies(&graph, master, options, &BTreeMap::new())
+                .expect("plan with ghost sidechain key should compile");
+        let nodes = plan.nodes();
+        assert!(
+            nodes.contains(&key),
+            "ghost sidechain key must stay in RenderPlan subgraph: {nodes:?}"
+        );
+        let mut armed = BTreeSet::new();
+        armed.insert(dest);
+        plan.attach_key_armed_nodes(&armed);
+        assert!(
+            plan.sidechain_skips().is_empty(),
+            "ghost sidechain key should attach cleanly with no skips: {:?}",
+            plan.sidechain_skips()
+        );
+        assert!(
+            !plan.edge_ids().contains(&node(201)),
+            "sidechain edge must not become an audio summing edge"
+        );
     }
 }

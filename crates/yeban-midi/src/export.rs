@@ -242,12 +242,6 @@ fn tempo_map(project: &YebanProjectV1) -> Result<Vec<MidiTempo>, MidiExportError
     Ok(tempos)
 }
 
-/// 轨级可闻门（⭐ T-FIX-506）：与引擎的 `track_is_audible`（yeban-engine 的
-#[must_use]
-fn track_is_audible(mute: bool, solo: bool, solo_safe: bool, any_solo: bool) -> bool {
-    !mute && (!any_solo || solo || solo_safe)
-}
-
 /// 这条轨道是否**携带 MIDI 内容**（任一摆放指向非空 MIDI 片段）。
 #[must_use]
 fn track_carries_midi(project: &YebanProjectV1, track: &TrackV3) -> bool {
@@ -345,15 +339,8 @@ fn build_export_track_notes(
         } else {
             offset_samples_to_ticks(raw_offset, project, placement.start_tick)
         };
+        let mut copies_emitted: usize = 0;
         for note in pool.values() {
-            let base = placement.start_tick.saturating_add(note.start_tick);
-            let start_tick = if offset_ticks == 0 {
-                base
-            } else if offset_ticks > 0 {
-                base.saturating_add(offset_ticks as u64)
-            } else {
-                base.saturating_sub(offset_ticks.unsigned_abs())
-            };
             let pitch_bend_curve = if note.slide.is_some() {
                 slide_merged_bend_curve(note)
             } else {
@@ -379,21 +366,65 @@ fn build_export_track_notes(
             } else {
                 Some(note.channel.unwrap_or(fallback_channel))
             };
-            notes.push(MidiNote {
-                id: note.id,
-                start_tick,
-                duration_ticks: note.duration_ticks,
-                pitch: note.pitch,
-                velocity: note.velocity,
-                channel,
-                probability: note.probability,
-                ratchet: note.ratchet,
-                micro_timing_ticks: note.micro_timing_ticks,
-                slide: note.slide,
-                pitch_bend_curve,
-                syllable: note.syllable.clone(),
-                phonemes: note.phonemes.clone(),
-            });
+            if placement.duration_ticks > 0 {
+                let remaining = yeban_model::loop_plan::MAX_MATERIALIZED_NOTE_COPIES
+                    .saturating_sub(copies_emitted);
+                if remaining == 0 {
+                    break;
+                }
+                let batch =
+                    placement.note_copies_limited(note.start_tick, note.duration_ticks, remaining);
+                copies_emitted = copies_emitted.saturating_add(batch.copies.len());
+                for (copy_start, copy_duration) in batch.copies {
+                    let base = placement.start_tick.saturating_add(copy_start);
+                    let start_tick = if offset_ticks == 0 {
+                        base
+                    } else if offset_ticks > 0 {
+                        base.saturating_add(offset_ticks as u64)
+                    } else {
+                        base.saturating_sub(offset_ticks.unsigned_abs())
+                    };
+                    notes.push(MidiNote {
+                        id: note.id,
+                        start_tick,
+                        duration_ticks: copy_duration,
+                        pitch: note.pitch,
+                        velocity: note.velocity,
+                        channel,
+                        probability: note.probability,
+                        ratchet: note.ratchet,
+                        micro_timing_ticks: note.micro_timing_ticks,
+                        slide: note.slide,
+                        pitch_bend_curve: pitch_bend_curve.clone(),
+                        syllable: note.syllable.clone(),
+                        phonemes: note.phonemes.clone(),
+                    });
+                }
+            } else {
+                let base = placement.start_tick.saturating_add(note.start_tick);
+                let start_tick = if offset_ticks == 0 {
+                    base
+                } else if offset_ticks > 0 {
+                    base.saturating_add(offset_ticks as u64)
+                } else {
+                    base.saturating_sub(offset_ticks.unsigned_abs())
+                };
+                notes.push(MidiNote {
+                    id: note.id,
+                    start_tick,
+                    duration_ticks: note.duration_ticks,
+                    pitch: note.pitch,
+                    velocity: note.velocity,
+                    channel,
+                    probability: note.probability,
+                    ratchet: note.ratchet,
+                    micro_timing_ticks: note.micro_timing_ticks,
+                    slide: note.slide,
+                    pitch_bend_curve,
+                    syllable: note.syllable.clone(),
+                    phonemes: note.phonemes.clone(),
+                });
+            }
         }
     }
     Ok((notes, bend_range_semitones))
@@ -639,7 +670,6 @@ fn read_disabled_cc_point_count(track: &TrackV3) -> usize {
 pub fn control_change_skips(
     project: &YebanProjectV1,
 ) -> Result<ControlChangeSkipSummary, MidiExportError> {
-    let any_solo = project.any_solo_excluding_master();
     let mut summary = ControlChangeSkipSummary::default();
     for track in project.tracks.values() {
         if track.id == project.master_bus_track_id {
@@ -656,7 +686,7 @@ pub fn control_change_skips(
             );
             continue;
         }
-        if !track_is_audible(track.mute, track.solo, track.solo_safe, any_solo) {
+        if !project.track_is_audible(track.id) {
             summary.add(
                 ControlChangeSkipReason::Inaudible,
                 cc_able_point_count(track),
@@ -783,8 +813,6 @@ pub fn export_from_project(project: &YebanProjectV1) -> Result<MidiExport, MidiE
     let ppq = smf_ppq()?;
     let tempos = tempo_map(project)?;
 
-    let any_solo = project.any_solo_excluding_master();
-
     let mut tracks: Vec<MidiExportTrack> = Vec::new();
     let mut drum_channel_overrides = 0usize;
     let mut midi_slot = 0usize;
@@ -799,7 +827,7 @@ pub fn export_from_project(project: &YebanProjectV1) -> Result<MidiExport, MidiE
         midi_slot += 1;
         let fallback_channel = u8::try_from(slot % usize::from(MIDI_CHANNEL_COUNT))
             .expect("slot < MIDI_CHANNEL_COUNT <= u8::MAX");
-        if !track_is_audible(track.mute, track.solo, track.solo_safe, any_solo) {
+        if !project.track_is_audible(track.id) {
             continue;
         }
         let is_drum = track_is_drum(track);

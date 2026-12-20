@@ -5373,6 +5373,7 @@ fn plan_generate_drum_pattern(domain: &Domain, call: &ToolCall) -> Result<Plan, 
         };
     }
 
+    let bar_ticks = section::ticks_per_bar(project);
     let generated = yeban_theory::generate_drum_pattern_for_role(
         &preset,
         &yeban_theory::DrumGenParams {
@@ -5387,12 +5388,33 @@ fn plan_generate_drum_pattern(domain: &Domain, call: &ToolCall) -> Result<Plan, 
     )
     .map_err(|error| Fault::invalid_param_msg(format!("鼓型生成失败: {error}")))?;
     if generated.is_empty() {
-        return Err(Fault::invalid_param_msg(format!(
-            "风格 `{style}` 的 {role_name} 在当前参数下生成不出任何鼓点"
-        )));
+        return Err(fault_json!(
+            invalid_param,
+            format!("style `{style}` role `{role_name}` produced no drum hits for complexity={complexity} intensity={intensity}"),
+            "hint": "try increasing complexity (e.g. >= 50) or choosing a busier loop role such as main_a/busy",
+            "complexity": complexity,
+            "intensity": intensity,
+            "loop": role_name,
+        ));
     }
     let mut notes = std::collections::BTreeMap::new();
     for (index, note) in generated.iter().enumerate() {
+        let (tick, duration_ticks) = if bar_ticks == yeban_theory::TICKS_PER_BAR {
+            (note.tick, note.duration_ticks)
+        } else {
+            let bar_idx = note.tick / yeban_theory::TICKS_PER_BAR;
+            let tick_in_bar = note.tick % yeban_theory::TICKS_PER_BAR;
+            if tick_in_bar >= bar_ticks {
+                continue;
+            }
+            let max_dur = (bar_ticks - tick_in_bar).max(1);
+            (
+                bar_idx
+                    .saturating_mul(bar_ticks)
+                    .saturating_add(tick_in_bar),
+                note.duration_ticks.min(max_dur),
+            )
+        };
         let id = ids::deterministic_id(&format!("drum-gen:note:{label}:{index}"));
         let midi = yeban_model::MidiNote {
             velocity: note.velocity,
@@ -5401,10 +5423,23 @@ fn plan_generate_drum_pattern(domain: &Domain, call: &ToolCall) -> Result<Plan, 
             } else {
                 vec![(0, i16::from(note.pitch_semitones) * 100)]
             },
-            ..yeban_model::MidiNote::new(id, note.tick, note.gm_key, note.duration_ticks)
+            ..yeban_model::MidiNote::new(id, tick, note.gm_key, duration_ticks)
         };
         notes.insert(id, midi);
     }
+    if notes.is_empty() {
+        return Err(fault_json!(
+            invalid_param,
+            format!("style `{style}` role `{role_name}` produced no drum hits inside project time signature ({}/{}), complexity={complexity}", project.time_signature.numerator, project.time_signature.denominator),
+            "hint": "try increasing complexity (e.g. >= 50) or choosing a busier loop role such as main_a/busy",
+        ));
+    }
+    let target_inaudible = requested_track.is_some() && !project.track_is_audible(track_id);
+    let inaudible_note = if target_inaudible {
+        "; warning: target track is muted or excluded by solo"
+    } else {
+        ""
+    };
     let clip_id = ids::deterministic_id(&format!("drum-gen:clip:{label}"));
     ops.push(Op::AddClip {
         clip: yeban_model::ClipPoolEntry {
@@ -5419,7 +5454,7 @@ fn plan_generate_drum_pattern(domain: &Domain, call: &ToolCall) -> Result<Plan, 
             id: ids::deterministic_id(&format!("drum-gen:placement:{label}")),
             clip_id,
             start_tick,
-            duration_ticks: u64::from(bars) * yeban_theory::TICKS_PER_BAR,
+            duration_ticks: u64::from(bars) * bar_ticks,
             loop_config: yeban_model::LoopConfig::default(),
             muted: false,
             offset_samples: None,
@@ -5435,20 +5470,28 @@ fn plan_generate_drum_pattern(domain: &Domain, call: &ToolCall) -> Result<Plan, 
         kinds::GENERATE_DRUM_PATTERN,
         format!("生成鼓型：{} → 音轨 {track_id}", preset.name),
         format!(
-            "generate_drum_pattern {style} loop={role_name} seed={seed} complexity={complexity} intensity={intensity} swing={swing_resolved} bars={bars} fill={fill} notes={}；{kit_note}；{fx_note}；{bus_note}；{lane_note}；{auto_note}",
+            "generate_drum_pattern {style} loop={role_name} seed={seed} complexity={complexity} intensity={intensity} swing={swing_resolved} bars={bars} fill={fill} notes={}；{kit_note}；{fx_note}；{bus_note}；{lane_note}；{auto_note}{inaudible_note}",
             generated.len(),
         ),
         ops,
         call,
     )?;
     if let Plan::Propose { clip_receipt, .. } = &mut drafted {
-        *clip_receipt = Some(serde_json::json!({
+        let mut receipt = serde_json::json!({
             "trackId": track_id.to_canonical_string(),
             "trackCreated": requested_track.is_none(),
             "busTrackId": created_bus_track.map(|id| id.to_canonical_string()),
             "clipId": clip_id.to_canonical_string(),
             "placementId": ids::deterministic_id(&format!("drum-gen:placement:{label}")).to_canonical_string(),
-        }));
+        });
+        if target_inaudible {
+            receipt["warnings"] = serde_json::json!([{
+                "code": "targetTrackInaudible",
+                "trackId": track_id.to_canonical_string(),
+                "message": "target track is muted or excluded by solo; rendered output will be silent until audible",
+            }]);
+        }
+        *clip_receipt = Some(receipt);
     }
     Ok(drafted)
 }
@@ -5802,13 +5845,41 @@ fn plan_import_beats(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         Some(bpm) => format!("单一速度 {bpm} BPM"),
         None => format!("变速 {} 个速度点", proposal.tempo_points.len()),
     };
+    let mut notes = Vec::new();
+    if proposal.first_beat_offset_s > 0.01 {
+        notes.push(format!(
+            "warning: first beat offset {:.3}s before beat 0 is not represented in tick-0 tempo map",
+            proposal.first_beat_offset_s
+        ));
+    }
+    if let Some(declared) = proposal.declared_bpm {
+        let derived = proposal
+            .uniform_bpm
+            .or_else(|| {
+                proposal.ops.iter().find_map(|op| match op {
+                    Op::SetTempo { new_bpm, .. } => Some(*new_bpm),
+                    _ => None,
+                })
+            })
+            .unwrap_or(declared);
+        if (declared - derived).abs() > 1.0 {
+            notes.push(format!(
+                "warning: declared bpm ({declared:.3}) differs from derived beat-interval bpm ({derived:.3}); derived timestamps were used"
+            ));
+        }
+    }
+    let summary_suffix = if notes.is_empty() {
+        String::new()
+    } else {
+        format!("; {}", notes.join("; "))
+    };
     propose_draft(
         domain,
         project,
         kinds::BEAT_IMPORT,
         format!("导入 beat 速度图 {}", proposal.source),
         format!(
-            "beat 文件 {}（{}，{} 个 beat）：{}；合并后写入速度图，可撤销",
+            "beat 文件 {}（{}，{} 个 beat）：{}；合并后写入速度图，可撤销{summary_suffix}",
             proposal.source, proposal.format, proposal.beat_count, tempo_summary
         ),
         proposal.ops,
@@ -7327,6 +7398,7 @@ fn plan_render_sfz_wav(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> 
             notes_with_sample_span: outcome.notes_with_sample_span,
             notes_with_multiple_regions: outcome.notes_with_multiple_regions,
             notes_with_pan: outcome.notes_with_pan,
+            notes_with_eg_or_lfo: outcome.notes_with_eg_or_lfo,
             notes_in_project,
             notes_in_window,
             empty_schedule_reason,
@@ -9710,6 +9782,24 @@ fn device_on_silent_track_warnings(project: &YebanProjectV1, ops: &[Op]) -> Vec<
         let track = some_or_return!(project.tracks.get(track_id));
         if track.id == project.master_bus_track_id {
             return;
+        }
+        if !device.bypassed && device.kind == DeviceKind::InternalInstrument {
+            let existing_active = track
+                .devices
+                .iter()
+                .filter(|d| !d.bypassed && d.kind == DeviceKind::InternalInstrument)
+                .count();
+            if existing_active > 0 {
+                warnings.push(serde_json::json!({
+                    "code": "multipleInternalInstruments",
+                    "trackId": track.id.to_canonical_string(),
+                    "track": track.name.clone(),
+                    "deviceId": device.id.to_canonical_string(),
+                    "deviceName": device.name.clone(),
+                    "existingCount": existing_active,
+                    "hint": "only the first non-bypassed InternalInstrument on a track produces sound; remove or bypass the extra instrument",
+                }));
+            }
         }
         let survey = survey_track_playable(project, track);
         if survey.sounding_placements > 0 {

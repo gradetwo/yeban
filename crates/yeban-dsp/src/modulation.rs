@@ -412,17 +412,41 @@ impl Modulation {
         let (mut sin_r, mut cos_r) = libm::sincos(tau * f64::from(ph_r));
         let (sin_inc_r, cos_inc_r) = libm::sincos(-tau * f64::from(inc_r));
 
+        let rate_hz = if self.params.rate_hz.is_finite() && self.params.rate_hz > 0.0 {
+            self.params.rate_hz
+        } else {
+            0.0
+        };
+        let mod_depth_samples = if rate_hz > 0.0 {
+            0.35 * 0.001 * sr
+        } else {
+            0.0
+        };
+        let mut lfo_phase = self.phase;
+        let lfo_inc = rate_hz * core::f32::consts::TAU / sr;
+        let (mut mod_sin, mut mod_cos) = if rate_hz > 0.0 {
+            libm::sincos(f64::from(lfo_phase))
+        } else {
+            (0.0, 1.0)
+        };
+        let (mod_sin_inc, mod_cos_inc) = if rate_hz > 0.0 {
+            libm::sincos(f64::from(lfo_inc))
+        } else {
+            (0.0, 1.0)
+        };
+
         for (l_slot, r_slot) in left.iter_mut().zip(right.iter_mut()) {
             let in_l = *l_slot;
             let in_r = *r_slot;
+            let lfo_offset = mod_depth_samples * mod_sin as f32;
 
             // 左声道双窗 Hann 移调（-cents）
             let p_l1 = ph_l;
             let p_l2 = if ph_l >= 0.5 { ph_l - 0.5 } else { ph_l + 0.5 };
             let w_l1 = 0.5 - 0.5 * cos_l as f32;
             let w_l2 = 1.0 - w_l1;
-            let d_l1 = (base_l + p_l1 * win_samples).clamp(1.0, max_d);
-            let d_l2 = (base_l + p_l2 * win_samples).clamp(1.0, max_d);
+            let d_l1 = (base_l + p_l1 * win_samples + lfo_offset).clamp(1.0, max_d);
+            let d_l2 = (base_l + p_l2 * win_samples + lfo_offset).clamp(1.0, max_d);
             let raw_l = read_hermite(&self.left, write, d_l1) * w_l1
                 + read_hermite(&self.left, write, d_l2) * w_l2;
 
@@ -431,8 +455,8 @@ impl Modulation {
             let p_r2 = if ph_r >= 0.5 { ph_r - 0.5 } else { ph_r + 0.5 };
             let w_r1 = 0.5 - 0.5 * cos_r as f32;
             let w_r2 = 1.0 - w_r1;
-            let d_r1 = (base_r + p_r1 * win_samples).clamp(1.0, max_d);
-            let d_r2 = (base_r + p_r2 * win_samples).clamp(1.0, max_d);
+            let d_r1 = (base_r + p_r1 * win_samples - lfo_offset).clamp(1.0, max_d);
+            let d_r2 = (base_r + p_r2 * win_samples - lfo_offset).clamp(1.0, max_d);
             let raw_r = read_hermite(&self.right, write, d_r1) * w_r1
                 + read_hermite(&self.right, write, d_r2) * w_r2;
 
@@ -466,12 +490,26 @@ impl Modulation {
             let next_cos_r = cos_r * cos_inc_r - sin_r * sin_inc_r;
             sin_r = next_sin_r;
             cos_r = next_cos_r;
+
+            if rate_hz > 0.0 {
+                lfo_phase += lfo_inc;
+                if lfo_phase >= core::f32::consts::TAU {
+                    lfo_phase -= core::f32::consts::TAU;
+                }
+                let next_mod_sin = mod_sin * mod_cos_inc + mod_cos * mod_sin_inc;
+                let next_mod_cos = mod_cos * mod_cos_inc - mod_sin * mod_sin_inc;
+                mod_sin = next_mod_sin;
+                mod_cos = next_mod_cos;
+            }
         }
         self.write = write;
         self.mp_phase_l = ph_l;
         self.mp_phase_r = ph_r;
         self.mp_hpf_l = hpf_l;
         self.mp_hpf_r = hpf_r;
+        if rate_hz > 0.0 {
+            self.phase = lfo_phase;
+        }
     }
 
     fn phase_increment(&self) -> f32 {
@@ -611,6 +649,41 @@ mod hermite_tests {
         assert!(
             side_rms > 0.05,
             "MicroPitch 加厚器必须产生清晰立体声宽度，实际 side_rms={side_rms}"
+        );
+    }
+
+    #[test]
+    fn micropitch_rate_hz_modulates_output() {
+        let sr = 48_000.0_f32;
+        let run = |rate_hz: f32| -> (Vec<f32>, Vec<f32>) {
+            let mut m = Modulation::new(sr);
+            let mut params = ModulationParams::for_kind(ModulationKind::MicroPitch);
+            params.mix = 1.0;
+            params.depth_ms = 8.0;
+            params.rate_hz = rate_hz;
+            m.set_params(params);
+            let frames = 4096;
+            let mono: Vec<f32> = (0..frames)
+                .map(|i| 0.5 * libm::sinf(2.0 * core::f32::consts::PI * 440.0 * i as f32 / sr))
+                .collect();
+            let mut l = mono.clone();
+            let mut r = mono;
+            m.process_stereo(&mut l, &mut r);
+            (l, r)
+        };
+        let (l0, r0) = run(0.0);
+        let (l5, r5) = run(5.0);
+        let diff_rms = (l0
+            .iter()
+            .zip(&l5)
+            .chain(r0.iter().zip(&r5))
+            .map(|(a, b)| (a - b) * (a - b))
+            .sum::<f32>()
+            / (l0.len() * 2) as f32)
+            .sqrt();
+        assert!(
+            diff_rms > 1e-3,
+            "micropitch_rate_hz must visibly modulate output (diff_rms={diff_rms})"
         );
     }
 }

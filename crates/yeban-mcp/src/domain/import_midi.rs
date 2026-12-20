@@ -557,8 +557,29 @@ where
 pub fn describe(import: &MidiImport) -> Value {
     let losses_val: Value = serde_json::from_str(&import.losses.to_json())
         .unwrap_or_else(|_| Value::String(import.losses.to_json()));
+    let mut inert_ccs: std::collections::BTreeSet<u8> = std::collections::BTreeSet::new();
+    for op in &import.ops {
+        if let Op::SetAutomationLane {
+            target: yeban_model::AutomationTarget::MidiCc { controller, .. },
+            ..
+        } = op
+            && !matches!(*controller, 7 | 10 | 11 | 64)
+        {
+            inert_ccs.insert(*controller);
+        }
+    }
+    let warnings: Vec<Value> = if inert_ccs.is_empty() {
+        Vec::new()
+    } else {
+        let list: Vec<u8> = inert_ccs.into_iter().collect();
+        vec![json!({
+            "code": "inertMidiCcLanes",
+            "controllers": list,
+            "message": "generic MIDI CC automation lanes were preserved for editing and export but are not consumed by DSP rendering",
+        })]
+    };
 
-    json!({
+    let mut out = json!({
         "op": "import_midi",
         "path": import.path.display().to_string(),
         "byteLen": import.byte_len,
@@ -599,7 +620,11 @@ pub fn describe(import: &MidiImport) -> Value {
             "name": t.track_name,
             "clipId": t.clip_id.to_canonical_string(),
         })).collect::<Vec<_>>(),
-    })
+    });
+    if !warnings.is_empty() {
+        out["warnings"] = Value::Array(warnings);
+    }
+    out
 }
 
 /// 共享的乐谱导入原子提交实现（`import_midi` 与 `import_musicxml` 共用）。

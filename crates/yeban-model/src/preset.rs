@@ -1494,6 +1494,9 @@ pub struct TrackPresetState {
     /// 最近一次应用前旧值的快照（只保留一份；应用新预制即覆盖）。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub previous: Option<TrackPresetSnapshot>,
+    /// 最近一次 `apply_preset` 实际应用的分类子集（供 `bypass=false` 原样重放，空 = 全分类）。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub applied_categories: Vec<String>,
 }
 
 fn default_auto_load() -> bool {

@@ -281,12 +281,28 @@ impl DeviceTone {
     /// 本设备是否是"音色来源"：至少写了一个**识别键**。
     const fn is_source(&self) -> bool {
         self.cutoff_hz.is_some()
+            || self.resonance.is_some()
+            || self.drive.is_some()
             || self.osc1_wave.is_some()
             || self.osc2_wave.is_some()
             || self.osc1_level.is_some()
             || self.osc1_detune_cents.is_some()
             || self.osc2_level.is_some()
             || self.osc2_detune_cents.is_some()
+            || self.attack_s.is_some()
+            || self.decay_s.is_some()
+            || self.sustain.is_some()
+            || self.release_s.is_some()
+            || self.lfo_wave.is_some()
+            || self.lfo_rate_hz.is_some()
+            || self.lfo_depth.is_some()
+            || self.lfo_target.is_some()
+            || self.filter_env_attack_s.is_some()
+            || self.filter_env_decay_s.is_some()
+            || self.filter_env_sustain.is_some()
+            || self.filter_env_release_s.is_some()
+            || self.filter_env_depth.is_some()
+            || self.glide_s.is_some()
             || self.modal_model.is_some()
     }
 }
@@ -562,11 +578,21 @@ impl ToneParams {
         Self::bypass()
     }
 
-    /// 由投影出来的原始字段组装（`cutoff_hz` 缺失 ⇒ 滤波器旁通，见投影规则 7）。
+    /// 由投影出来的原始字段组装（`cutoff_hz` 缺失但写了 resonance/drive/filter_env 时用默认截止频率开启滤波器）。
     fn from_projection(tone: DeviceTone) -> Self {
         let base = match tone.cutoff_hz {
             Some(cutoff_hz) => Self::new(
                 cutoff_hz,
+                tone.resonance.unwrap_or(0.0),
+                tone.drive.unwrap_or(0.0),
+            ),
+            None if tone.filter_env_depth.is_some() || tone.resonance.is_some() => Self::new(
+                1_000.0,
+                tone.resonance.unwrap_or(0.0),
+                tone.drive.unwrap_or(0.0),
+            ),
+            None if tone.drive.is_some() => Self::new(
+                TONE_BYPASS_CUTOFF_HZ,
                 tone.resonance.unwrap_or(0.0),
                 tone.drive.unwrap_or(0.0),
             ),
@@ -1045,13 +1071,29 @@ pub struct PitchShape {
     bend: Vec<BendPoint>,
     /// 滑音（`None` = 无滑音）。
     slide: Option<SlideSpan>,
+    /// 连续连击（ratchet）脉冲相对原始音符起点的样本偏移。
+    sample_offset: u64,
 }
 
 impl PitchShape {
     /// 组装一个音高形状（构造期；`bend` 必须已按偏移升序）。
     #[must_use]
     pub const fn new(bend: Vec<BendPoint>, slide: Option<SlideSpan>) -> Self {
-        Self { bend, slide }
+        Self {
+            bend,
+            slide,
+            sample_offset: 0,
+        }
+    }
+
+    /// 返回叠加样本相位偏移后的副本（供 ratchet 连续弯音/滑音相位使用）。
+    #[must_use]
+    pub fn with_sample_offset(&self, sample_offset: u64) -> Self {
+        Self {
+            bend: self.bend.clone(),
+            slide: self.slide,
+            sample_offset: self.sample_offset.saturating_add(sample_offset),
+        }
     }
 
     /// 弯音点（只读；诊断/判据用）。
@@ -1075,7 +1117,8 @@ impl PitchShape {
     /// ⭐ 音符局部 `local` 处的**总音分**（弯音 ＋ 滑音；`D9`）。
     #[must_use]
     pub fn cents_at(&self, local: u64) -> f32 {
-        self.bend_cents_at(local) + self.slide_cents_at(local)
+        let at = local.saturating_add(self.sample_offset);
+        self.bend_cents_at(at) + self.slide_cents_at(at)
     }
 
     /// 弯音部分（`D4` 首点前取 0、`D5` 线性插值、末点后保持）。

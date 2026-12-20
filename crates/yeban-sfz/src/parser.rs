@@ -1945,6 +1945,7 @@ impl<'a> Parser<'a> {
         include_is_unresolved: bool,
     ) -> Result<(), SfzError> {
         let limits = self.limits;
+        let text = text.strip_prefix('\u{FEFF}').unwrap_or(text);
         for (index, raw_line) in text.split_inclusive('\n').enumerate() {
             let line_no = first_line.saturating_add(index);
             if raw_line.len() > limits.max_line_bytes {
@@ -3073,4 +3074,25 @@ fn glob_match(pattern: &str, name: &str) -> bool {
         p.next();
     }
     p.peek().is_none()
+}
+
+#[cfg(test)]
+mod bom_and_volume_clamp_tests {
+    use super::*;
+
+    #[test]
+    fn utf8_bom_sfz_parses_region_and_clamps_volume_with_warning() {
+        let text = "\u{FEFF}<region> sample=kick.wav volume=999\n";
+        let inst = parse_text(text, &ParseLimits::default()).expect("BOM SFZ must parse");
+        assert_eq!(inst.regions().len(), 1);
+        assert_eq!(inst.regions()[0].volume, 24.0);
+        assert!(
+            inst.warnings().iter().any(|w| matches!(
+                w,
+                crate::Warning::ClampedStaticValue { opcode, .. } if opcode == "volume"
+            )),
+            "volume=999 must emit ClampedStaticValue warning: {:?}",
+            inst.warnings()
+        );
+    }
 }

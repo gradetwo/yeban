@@ -151,6 +151,10 @@ pub struct BeatImportProposal {
     pub uniform_bpm: Option<f64>,
     /// 预览用的速度点（tick → BPM）；单一速度时为空。
     pub tempo_points: BTreeMap<u64, f64>,
+    /// 首个 beat 时间戳（秒）；> 0 时表示存在前导偏移未编码进 tick 0 速度图。
+    pub first_beat_offset_s: f64,
+    /// `beats.json` 显式声明的 `bpm` 字段（如有）。
+    pub declared_bpm: Option<f64>,
     /// 待确认的整批操作（一次提交、一次撤销）。
     pub ops: Vec<Op>,
 }
@@ -163,12 +167,14 @@ impl BeatImportProposal {
         source: impl Into<String>,
     ) -> Result<Self, BeatImportError> {
         let source = source.into();
+        let bytes = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes);
         let text = std::str::from_utf8(bytes).map_err(|err| BeatImportError::Parse {
             source: source.clone(),
             detail: format!("不是 UTF-8 文本: {err}"),
         })?;
+        let text = text.strip_prefix('\u{FEFF}').unwrap_or(text);
         let times = parse_csv_timestamps(text, &source)?;
-        Self::from_timestamps(project, times, BeatFileFormat::Csv, source)
+        Self::from_timestamps(project, times, BeatFileFormat::Csv, source, None)
     }
 
     /// 规划一份 `beats.json` 导入提案。⛔ 不修改 `project`。
@@ -178,10 +184,15 @@ impl BeatImportProposal {
         source: impl Into<String>,
     ) -> Result<Self, BeatImportError> {
         let source = source.into();
+        let bytes = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes);
         let value: Value = serde_json::from_slice(bytes).map_err(|err| BeatImportError::Parse {
             source: source.clone(),
             detail: format!("不是合法 JSON: {err}"),
         })?;
+        let declared_bpm = match &value {
+            Value::Object(map) => map.get("bpm").and_then(Value::as_f64),
+            _ => None,
+        };
         let beats = match &value {
             Value::Object(map) => map.get("beats").ok_or_else(|| BeatImportError::Parse {
                 source: source.clone(),
@@ -218,7 +229,13 @@ impl BeatImportProposal {
             })?;
             times.push(time);
         }
-        Self::from_timestamps(project, times, BeatFileFormat::BeatsJson, source)
+        Self::from_timestamps(
+            project,
+            times,
+            BeatFileFormat::BeatsJson,
+            source,
+            declared_bpm,
+        )
     }
 
     /// 按扩展名识别格式并读盘规划（`.csv` / `.json`，大小写不敏感）。
@@ -275,6 +292,7 @@ impl BeatImportProposal {
         times: Vec<f64>,
         format: BeatFileFormat,
         source: String,
+        declared_bpm: Option<f64>,
     ) -> Result<Self, BeatImportError> {
         if times.is_empty() {
             return Err(BeatImportError::Empty { source });
@@ -349,6 +367,8 @@ impl BeatImportProposal {
             beat_count: times.len(),
             uniform_bpm: uniform.then_some(base),
             tempo_points,
+            first_beat_offset_s: times[0],
+            declared_bpm,
             ops,
         })
     }
@@ -426,4 +446,35 @@ fn parse_csv_timestamps(text: &str, source: &str) -> Result<Vec<f64>, BeatImport
         });
     }
     Ok(times)
+}
+
+#[cfg(test)]
+mod bom_and_metadata_tests {
+    use super::*;
+
+    #[test]
+    fn csv_and_json_with_utf8_bom_parse_and_capture_offset_and_bpm() {
+        let project = YebanProjectV1::default();
+
+        let csv_no_hdr = "\u{FEFF}5.0\n5.5\n6.0\n";
+        let plan_csv =
+            BeatImportProposal::plan_csv(&project, csv_no_hdr.as_bytes(), "bom.csv").unwrap();
+        assert_eq!(plan_csv.beat_count, 3);
+        assert_eq!(plan_csv.uniform_bpm, Some(120.0));
+        assert!((plan_csv.first_beat_offset_s - 5.0).abs() < 1e-9);
+
+        let csv_hdr = "\u{FEFF}time\n0.0\n0.5\n1.0\n";
+        let plan_hdr =
+            BeatImportProposal::plan_csv(&project, csv_hdr.as_bytes(), "hdr.csv").unwrap();
+        assert_eq!(plan_hdr.beat_count, 3);
+
+        let json_bom = "\u{FEFF}{\"bpm\": 60.0, \"beats\": [2.0, 2.5, 3.0]}";
+        let plan_json =
+            BeatImportProposal::plan_beats_json(&project, json_bom.as_bytes(), "beats.json")
+                .unwrap();
+        assert_eq!(plan_json.beat_count, 3);
+        assert_eq!(plan_json.uniform_bpm, Some(120.0));
+        assert!((plan_json.first_beat_offset_s - 2.0).abs() < 1e-9);
+        assert_eq!(plan_json.declared_bpm, Some(60.0));
+    }
 }

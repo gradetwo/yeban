@@ -1627,9 +1627,16 @@ pub fn parse_smf(bytes: &[u8]) -> Result<ParsedMidi, MidiError> {
         }
         let mut tick = 0u64;
         let mut bend_ranges = [BendRangeState::default(); 16];
+        let mut in_sysex = false;
         for event_res in events {
             let event = event_res.map_err(|error| MidiError::Decode(error.to_string()))?;
             if first_semantic_err.is_some() {
+                continue;
+            }
+            if in_sysex && !matches!(event.kind, TrackEventKind::Escape(_)) {
+                first_semantic_err = Some(MidiError::Decode(
+                    "unterminated SysEx message (missing F7 terminator)".to_owned(),
+                ));
                 continue;
             }
             tick += u64::from(event.delta.as_int());
@@ -1701,11 +1708,17 @@ pub fn parse_smf(bytes: &[u8]) -> Result<ParsedMidi, MidiError> {
                         }
                     }
                 }
-                TrackEventKind::SysEx(_) => {
+                TrackEventKind::SysEx(payload) => {
                     aux_events.record(MidiAuxEventKind::SysEx);
+                    if !payload.ends_with(&[0xF7]) {
+                        in_sysex = true;
+                    }
                 }
-                TrackEventKind::Escape(_) => {
+                TrackEventKind::Escape(payload) => {
                     aux_events.record(MidiAuxEventKind::Escape);
+                    if in_sysex && payload.ends_with(&[0xF7]) {
+                        in_sysex = false;
+                    }
                 }
                 TrackEventKind::Meta(meta) => match meta {
                     MetaMessage::Lyric(bytes) => match std::str::from_utf8(bytes) {
@@ -1748,7 +1761,9 @@ pub fn parse_smf(bytes: &[u8]) -> Result<ParsedMidi, MidiError> {
                             });
                         }
                     }
-                    MetaMessage::EndOfTrack => {}
+                    MetaMessage::EndOfTrack => {
+                        break;
+                    }
                     MetaMessage::TrackNumber(_) => {
                         aux_events.record(MidiAuxEventKind::TrackNumber);
                     }
@@ -1830,6 +1845,11 @@ pub fn parse_smf(bytes: &[u8]) -> Result<ParsedMidi, MidiError> {
                     }
                 },
             }
+        }
+        if first_semantic_err.is_none() && in_sysex {
+            first_semantic_err = Some(MidiError::Decode(
+                "unterminated SysEx message at end of track (missing F7 terminator)".to_owned(),
+            ));
         }
         if first_semantic_err.is_none()
             && let Some((start_tick, key)) = open.first_unclosed()

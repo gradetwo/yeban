@@ -6257,6 +6257,13 @@ fn expand_clip_level_op(
                 });
                 let mut note = note.clone();
                 note.pitch = mirrored as u8;
+                for (_, cents) in &mut note.pitch_bend_curve {
+                    *cents = cents.saturating_neg();
+                }
+                if let Some(ref mut slide) = note.slide {
+                    let mirrored_target = 2 * i16::from(axis) - i16::from(slide.target_pitch);
+                    slide.target_pitch = mirrored_target.clamp(0, i16::from(MIDI_PITCH_MAX)) as u8;
+                }
                 pairs.push(NoteOp::Add {
                     note: Box::new(note),
                 });
@@ -6270,14 +6277,37 @@ fn expand_clip_level_op(
                 .map(|note| note.start_tick + note.duration_ticks)
                 .max();
             match (span_start, span_end) {
-                (Some(lo), Some(hi)) => notes
-                    .iter()
-                    .map(|(note_id, note)| NoteOp::SetTiming {
-                        note_id: *note_id,
-                        start_tick: lo + hi - note.start_tick - note.duration_ticks,
-                        duration_ticks: note.duration_ticks,
-                    })
-                    .collect(),
+                (Some(lo), Some(hi)) => {
+                    let mut out = Vec::with_capacity(notes.len() * 2);
+                    for (note_id, note) in notes {
+                        let new_start = lo + hi - note.start_tick - note.duration_ticks;
+                        if note.pitch_bend_curve.is_empty() {
+                            out.push(NoteOp::SetTiming {
+                                note_id: *note_id,
+                                start_tick: new_start,
+                                duration_ticks: note.duration_ticks,
+                            });
+                        } else {
+                            let mut reversed_curve: Vec<(u64, i16)> = note
+                                .pitch_bend_curve
+                                .iter()
+                                .map(|&(t, cents)| (note.duration_ticks.saturating_sub(t), cents))
+                                .collect();
+                            reversed_curve.sort_by_key(|&(t, _)| t);
+                            let mut updated = note.clone();
+                            updated.start_tick = new_start;
+                            updated.pitch_bend_curve = reversed_curve;
+                            out.push(NoteOp::Delete {
+                                note_id: *note_id,
+                                clip_id: None,
+                            });
+                            out.push(NoteOp::Add {
+                                note: Box::new(updated),
+                            });
+                        }
+                    }
+                    out
+                }
                 _ => Vec::new(),
             }
         }
