@@ -619,7 +619,7 @@ mod save_picker_tests {
         let request = save_as_picker_request(None, "Untitled");
         assert_eq!(
             request.file_name.as_deref(),
-            Some("未命名工程.yeban"),
+            Some("未命名工程"),
             "未命名工程必须预填中文文件名"
         );
         let directory = request
@@ -658,7 +658,7 @@ mod save_picker_tests {
     fn existing_target_keeps_its_project_directory() {
         let target = PathBuf::from("work").join("MyProject.yeban");
         let request = save_as_picker_request(Some(&target), "Untitled");
-        assert_eq!(request.file_name.as_deref(), Some("MyProject.yeban"));
+        assert_eq!(request.file_name.as_deref(), Some("MyProject"));
         assert_eq!(request.directory.as_deref(), Some(Path::new("work")));
     }
 

@@ -3103,7 +3103,7 @@ pub const PROPOSAL_HOST_PROPERTY_NAMES: [(&str, &str); 9] = [
 ];
 
 /// ADR-0001 D2 的 UI 文件清单。多一个/少一个都必须在这里显式改, 否则测试变红 ——
-pub const SLINT_MANIFEST: [&str; 56] = [
+pub const SLINT_MANIFEST: [&str; 57] = [
     "app.slint",
     "transport.slint",
     "status_bar.slint",
@@ -3160,6 +3160,7 @@ pub const SLINT_MANIFEST: [&str; 56] = [
     "dialogs/phase_align_dialog.slint",
     "dialogs/midi_input_settings_dialog.slint",
     "dialogs/about_dialog.slint",
+    "list_scroll_hint.slint",
 ];
 
 #[cfg(test)]

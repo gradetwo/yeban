@@ -1,7 +1,7 @@
 <!-- 生成物：由 scripts/docs/mcp_tool_docs.py 从 tools.rs 注册表生成，不要手改 -->
 # `yeban_load_plugin`
 
-> 规范 ID：`MCP-TOOL-EXT-LOAD-PLUGIN` · 作用域：`app:admin` · 副作用：`project-state` · 分发类别：编辑类 · 幂等：是 · dryRun：支持
+> 规范 ID：`MCP-TOOL-EXT-LOAD-PLUGIN` · 作用域：`AppNative` · 副作用：`project-state` · 分发类别：编辑类 · 幂等：是 · dryRun：支持
 
 ⛔ 已按 Wang 2026-11-24 裁决硬禁用（VST3 只接 GUI、MCP 不接）：调用一律返回 vst3GuiOnly，不加载插件；vst3GuiOnly 是终态拒绝，不是可修正的参数错误，改参数重试不会成功。原装载语义：验证加载一个 VST3 插件并经提案路径挂到指定轨道（`kind` 缺省 `instrument`）；测试桩 `stub:sine`/`stub:gain` 可用（仅测试夹具）。
 
@@ -28,6 +28,6 @@
 
 ## 许可清单
 
-- 调用作用域（许可）：`app:admin`；超出授权的调用在 `ARCH-SEC-002` 的门上被拒。
+- 调用作用域（许可）：`AppNative`；超出授权的调用在 `ARCH-SEC-002` 的门上被拒。
 - 副作用等级：`project-state`（`sideEffecting: true`）；`dryRun: true` 时只校验、不改状态。
 - 参数契约：`schemas/mcp-tools.schema.json`；注册表：`crates/yeban-mcp/src/tools.rs`。

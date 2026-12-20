@@ -1,7 +1,7 @@
 <!-- 生成物：由 scripts/docs/mcp_tool_docs.py 从 tools.rs 注册表生成，不要手改 -->
 # `yeban_ara_bind`
 
-> 规范 ID：`MCP-TOOL-EXT-ARA-BIND` · 作用域：`app:admin` · 副作用：`session-state` · 分发类别：编辑类 · 幂等：是 · dryRun：支持
+> 规范 ID：`MCP-TOOL-EXT-ARA-BIND` · 作用域：`AppNative` · 副作用：`session-state` · 分发类别：编辑类 · 幂等：是 · dryRun：支持
 
 把一段音频 wav 绑定到 ARA 插件（ARA2 宿主原型）：plan 只做实参校验 + wav 解码，apply 打开 ARA 会话并以 sessionId 登记进会话 registry。绑定不改工程、不落盘（会话运行态；打开/关闭工程整体重置）；sessionId 只在本会话有效。pluginId 不给则取首个 ARA 类；MIDI 轨不能挂 ARA（须先渲染成音频）。
 
@@ -27,6 +27,6 @@
 
 ## 许可清单
 
-- 调用作用域（许可）：`app:admin`；超出授权的调用在 `ARCH-SEC-002` 的门上被拒。
+- 调用作用域（许可）：`AppNative`；超出授权的调用在 `ARCH-SEC-002` 的门上被拒。
 - 副作用等级：`session-state`（`sideEffecting: true`）；`dryRun: true` 时只校验、不改状态。
 - 参数契约：`schemas/mcp-tools.schema.json`；注册表：`crates/yeban-mcp/src/tools.rs`。

@@ -100,11 +100,13 @@ fn nested_unknown_fields_are_named_in_load_notes() {
     let clean = container_with_project_json(serde_json::to_vec(&project_value()).expect("序列化"));
     let archive =
         read_project_container(&clean, &ContainerLimits::default()).expect("干净工程应可打开");
+    let unexpected: Vec<_> = archive
+        .load_notes
+        .iter()
+        .filter(|note| note.contains("未知嵌套字段"))
+        .collect();
     assert!(
-        archive
-            .load_notes
-            .iter()
-            .all(|note| !note.contains("未知嵌套字段")),
+        unexpected.is_empty(),
         "干净工程不得误报嵌套未知字段，实际: {:?}",
         archive.load_notes
     );

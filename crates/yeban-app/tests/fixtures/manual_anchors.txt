@@ -282,6 +282,7 @@ music-theory-transition
 music-theory-triads
 music-theory-verse-chorus
 music-theory-voice-leading
+audio-sample-rate-conversion
 audio-asset-pool
 audio-import-place
 audio-receipt-honesty
@@ -321,6 +322,7 @@ mixer-manual-division
 mixer-sends-buses
 modulation-lfo-boundary
 project-atomic-save
+project-autosave-recovery
 project-container-assets
 project-file-menu
 project-first-arrange
@@ -335,6 +337,7 @@ project-undo-tree
 project-windows-readonly-install
 record-landing
 record-panel-input
+record-punch
 roll-note-drag
 roll-note-entry
 roll-open-view
@@ -349,6 +352,7 @@ shortcuts-policy-table
 shortcuts-project-edit
 shortcuts-record-misc
 tracks-types-header
+tracks-folder
 troubleshoot-device-disconnect
 troubleshoot-devices
 troubleshoot-performance

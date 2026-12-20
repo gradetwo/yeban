@@ -18,12 +18,14 @@
 | `capacityFrames` | `integer` | 否 | `=`（摘自说明） | 无锁环容量 (帧, > 0, ≤ 1920000 = 192 kHz 下 10 秒); 缺省 = 采样率 × 1000ms / 1000 (即 1 秒的环)。故意给小的值可观测到 `dropped` |
 | `drainBatch` | `integer` | 否 | `4096`（摘自说明） | 抽取批大小 (帧/次 `pump`, > 0, ≤ 1920000); 缺省 4096。生产与消费按它**交错** |
 | `toneHz` | `number` | 否 | `440`（摘自说明） | 内存测试音的频率 (Hz, > 0); 缺省 440。⛔ 不是声卡输入 |
+| `overwrite` | `boolean` | 否 | —（说明未给） | Whether to overwrite an existing output file (default false: refuse with CONFLICT/exportTargetExists) |
 
 ## 错误码
 
 调用失败时 `result.error.code` 取下列之一：
 
 - `INVALID_PARAMETER_RANGE`
+- `CONFLICT`
 - `IO_ERROR`
 - `RENDER_FAILED`
 
