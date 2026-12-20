@@ -1144,7 +1144,7 @@ impl SampleDelayField {
             }
             Self::Invert => params.invert = value != 0.0,
             Self::FracSamples => params.set_delay_frac(value),
-            Self::Cyclic => params.cyclic = value != 0.0,
+            Self::Cyclic => params.cyclic = value.clamp(0.0, 1.0) >= 0.5,
         }
     }
 
@@ -1159,7 +1159,8 @@ impl SampleDelayField {
                     0.0
                 }
             }
-            Self::Invert | Self::Cyclic => f32::from(u8::from(value != 0.0)),
+            Self::Invert => f32::from(u8::from(value != 0.0)),
+            Self::Cyclic => f32::from(u8::from(value.clamp(0.0, 1.0) >= 0.5)),
             Self::FracSamples => {
                 if value.is_finite() {
                     value.clamp(0.0, 0.999_984_74)
@@ -2289,7 +2290,7 @@ impl GateField {
             Self::HoldS => params.hold_s = value,
             Self::ReleaseS => params.release_s = value,
             Self::Mode => {
-                params.mode = match value.round() as i32 {
+                params.mode = match value.round().clamp(0.0, 2.0) as i32 {
                     1 => crate::gate::GateMode::Expander,
                     2 => crate::gate::GateMode::Ducker,
                     _ => crate::gate::GateMode::Gate,

@@ -10,8 +10,9 @@ use crate::types::{
     ICONNECTIONPOINT_IID, IEDIT_CONTROLLER_IID, IEVENT_LIST_IID, IHOST_APPLICATION_IID,
     IMIDI_MAPPING_IID, IPARAM_VALUE_QUEUE_IID, IPARAMETER_CHANGES_IID, MidiEvent, MidiEventKind,
     ParamInfo, PluginClass, PluginInstance, PluginKind, PluginState, RESULT_FALSE,
-    RESULT_INVALID_ARGUMENT, RESULT_NO_INTERFACE, RESULT_NOT_IMPLEMENTED, RESULT_OK,
-    RESULT_OUT_OF_MEMORY, RESULT_TRUE, TUID_INVALID, Tuid, tuid,
+    RESULT_INVALID_ARGUMENT, RESULT_NO_INTERFACE, RESULT_NOT_IMPLEMENTED,
+    RESULT_NOT_IMPLEMENTED_POSIX, RESULT_OK, RESULT_OUT_OF_MEMORY, RESULT_TRUE, TUID_INVALID, Tuid,
+    tuid,
 };
 
 /// 媒体类型：音频。
@@ -86,16 +87,21 @@ fn check_query(method: &'static str, code: i32) -> Result<(), HostError> {
     }
 }
 
-/// ⭐ T-FIX-536：`IEditController::setComponentState` 的验收口径。
-fn check_component_state(code: i32) -> Result<(), HostError> {
-    if code == RESULT_OK || code == RESULT_NOT_IMPLEMENTED {
+fn check_state_call(method: &'static str, code: i32) -> Result<(), HostError> {
+    if code == RESULT_OK
+        || code == RESULT_FALSE
+        || code == RESULT_NOT_IMPLEMENTED
+        || code == RESULT_NOT_IMPLEMENTED_POSIX
+    {
         Ok(())
     } else {
-        Err(HostError::CallFailed {
-            method: "setComponentState",
-            code,
-        })
+        Err(HostError::CallFailed { method, code })
     }
+}
+
+/// ⭐ T-FIX-536：`IEditController::setComponentState` 的验收口径。
+fn check_component_state(code: i32) -> Result<(), HostError> {
+    check_state_call("setComponentState", code)
 }
 
 /// 解码 `String128`（UTF-16，遇 NUL 截断，非法序列按 `from_utf16_lossy`）。
@@ -2133,7 +2139,7 @@ impl PluginInstance for Vst3Instance {
         };
         let processor = match proc_code {
             RESULT_OK => proc_stream.buf.clone(),
-            RESULT_NOT_IMPLEMENTED => Vec::new(),
+            RESULT_FALSE | RESULT_NOT_IMPLEMENTED | RESULT_NOT_IMPLEMENTED_POSIX => Vec::new(),
             code => {
                 return Err(HostError::CallFailed {
                     method: "getState",
@@ -2152,7 +2158,7 @@ impl PluginInstance for Vst3Instance {
             };
             controller = match ctrl_code {
                 RESULT_OK => ctrl_stream.buf.clone(),
-                RESULT_NOT_IMPLEMENTED => Vec::new(),
+                RESULT_FALSE | RESULT_NOT_IMPLEMENTED | RESULT_NOT_IMPLEMENTED_POSIX => Vec::new(),
                 code => {
                     return Err(HostError::CallFailed {
                         method: "getState",
@@ -2174,7 +2180,7 @@ impl PluginInstance for Vst3Instance {
             // SAFETY: `component` 是本实例的组件指针；流对象在调用帧内，插件只在 setState 返回前用它。
             unsafe {
                 let comp_vtbl = vtbl::<ComponentVtbl>(self.component);
-                check("setState", (comp_vtbl.set_state)(self.component, proc_ptr))?;
+                check_state_call("setState", (comp_vtbl.set_state)(self.component, proc_ptr))?;
             }
         }
         if let Some(ctrl) = self.controller {
@@ -2187,7 +2193,7 @@ impl PluginInstance for Vst3Instance {
                 if !state.controller.is_empty() {
                     let mut ctrl_stream = MemoryStream::restore(&state.controller);
                     let ctrl_ptr = (&mut ctrl_stream) as *mut MemoryStream as *mut c_void;
-                    check("setState", (ctrl_vtbl.set_state)(ctrl, ctrl_ptr))?;
+                    check_state_call("setState", (ctrl_vtbl.set_state)(ctrl, ctrl_ptr))?;
                 }
             }
         }

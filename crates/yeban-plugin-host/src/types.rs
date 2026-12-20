@@ -86,6 +86,9 @@ pub const RESULT_NO_INTERFACE: i32 = -1;
 /// `tresult` 未实现（`kNotImplemented`，`0x80004001`）。
 pub const RESULT_NOT_IMPLEMENTED: i32 = 0x8000_4001_u32 as i32;
 
+/// Non-COM `kNotImplemented` (`3`) returned by some Steinberg VST3 builds on `getState`/`setState`.
+pub const RESULT_NOT_IMPLEMENTED_POSIX: i32 = 3;
+
 /// `tresult` 参数非法（`kInvalidArgument`／COM `E_INVALIDARG`，`0x80070057`）。
 pub const RESULT_INVALID_ARGUMENT: i32 = 0x8007_0057_u32 as i32;
 

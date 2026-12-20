@@ -7679,29 +7679,13 @@ pub fn wire_module_actions_with_shared(
                 match resolve_score_import_target(port, selected_clip_raw) {
                     ScoreImportTarget::Ready { track_id, clip_id } => (track_id, clip_id),
                     ScoreImportTarget::ProjectClosed => {
-                        let receipt = module_receipt(
-                            action,
-                            &module_error_fields_with_next(
-                                NO_ACTIVE_PROJECT_CODE,
-                                no_project_msg,
-                                &crate::tr!("请先打开或新建一个工程，再重新导入"),
-                            ),
-                        );
-                        finish_module_receipt(ui, &receipt, false, action, started);
+                        refuse_module_action(ui, action, NO_ACTIVE_PROJECT_CODE, no_project_msg);
                         return;
                     }
                     ScoreImportTarget::NoMidiClip => {
-                        let receipt = module_receipt(
-                            action,
-                            &module_error_fields_with_next(
-                                "no-midi-clip-selected",
-                                &crate::tr!(
-                                    "未选中 MIDI 片段：先在编曲区选中一个 MIDI 片段，再导入。"
-                                ),
-                                &crate::tr!("先选中一个 MIDI 片段，再重新导入"),
-                            ),
-                        );
-                        finish_module_receipt(ui, &receipt, false, action, started);
+                        let msg =
+                            crate::tr!("未选中 MIDI 片段：先在编曲区选中一个 MIDI 片段，再导入。");
+                        refuse_module_action(ui, action, "no-midi-clip-selected", &msg);
                         return;
                     }
                 };
@@ -9497,7 +9481,16 @@ pub(super) fn apply_action(
                 false
             );
             if ops.is_empty() {
-                if ui.get_last_edit_surface().as_str() == "roll" {
+                let surface = ui.get_last_edit_surface();
+                if surface.as_str() == "roll" {
+                    return false;
+                }
+                if surface.as_str() == "automation" {
+                    report_notice(
+                        ui,
+                        "Use Alt+click on an automation point to delete it (track preserved).",
+                        false,
+                    );
                     return false;
                 }
                 match delete_selected_clip_placement(ui, port) {

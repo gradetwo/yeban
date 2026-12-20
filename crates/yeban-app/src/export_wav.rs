@@ -2499,7 +2499,7 @@ mod t2016544_tests {
         let dir = std::env::temp_dir().join(format!("yeban-t2016544-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("master.flac");
-        let samples = vec![0.25_f32, -0.5, 0.75, -1.0];
+        let samples = [0.25_f32, -0.5, 0.75, -1.0].repeat(8);
         let error = write_interleaved_wav_to_target_with_adm(
             WavWriteTarget::CreateNew(&path),
             &samples,
@@ -2530,7 +2530,7 @@ mod t2016544_tests {
     fn flac_still_accepts_16_and_24_and_reports_written_depth() {
         let dir = std::env::temp_dir().join(format!("yeban-t2016544-ok-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        let samples = vec![0.25_f32, -0.5, 0.75, -1.0];
+        let samples = [0.25_f32, -0.5, 0.75, -1.0].repeat(8);
         for (depth, expected) in [(BitDepth::Int16, 16_u16), (BitDepth::Int24, 24)] {
             let path = dir.join(format!("master-{expected}.flac"));
             let (bytes, bits, _warning, _sha) = write_interleaved_wav_to_target_with_adm(

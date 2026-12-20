@@ -591,6 +591,32 @@ fn op_applied_state_is_indeterminate(op: &Op) -> bool {
             from_pitch,
             ..
         } => from_start_tick.is_none() && from_pitch.is_none(),
+        Op::MoveDevice { .. } | Op::MoveTrack { .. } => true,
+        Op::SetTrackName {
+            old_name, new_name, ..
+        } => old_name == new_name,
+        Op::SetTrackColor {
+            old_color,
+            new_color,
+            ..
+        } => old_color == new_color,
+        Op::SetTrackMute {
+            old_mute, new_mute, ..
+        } => old_mute == new_mute,
+        Op::SetTrackSolo {
+            old_solo, new_solo, ..
+        } => old_solo == new_solo,
+        Op::SetDeviceBypassed {
+            old_bypassed,
+            new_bypassed,
+            ..
+        } => old_bypassed == new_bypassed,
+        Op::SetDeviceName {
+            old_name, new_name, ..
+        } => old_name == new_name,
+        Op::SetParam {
+            old_val, new_val, ..
+        } => old_val.to_bits() == new_val.to_bits(),
         _ => false,
     }
 }
@@ -1554,5 +1580,105 @@ mod tests {
         let head = session.display().head.expect("genesis head");
         let root = session.graph().commit(&head).expect("root commit");
         assert_eq!(root.message, format!("open {label}"));
+    }
+
+    #[test]
+    fn redo_move_device_and_noop_succeed_without_state_mismatch() {
+        use yeban_model::project::{DeviceDefinition, DeviceKind};
+        let mut project = YebanProjectV1::default();
+        let track_id = yeban_model::EntityId::new();
+        let mut track = yeban_model::TrackV3 {
+            id: track_id,
+            name: "Synth".to_owned(),
+            kind: yeban_model::TrackKind::Midi,
+            ..yeban_model::TrackV3::default()
+        };
+        track.devices.push(DeviceDefinition {
+            id: yeban_model::EntityId::new(),
+            name: "A".to_owned(),
+            kind: DeviceKind::InternalInstrument,
+            ..DeviceDefinition::default()
+        });
+        track.devices.push(DeviceDefinition {
+            id: yeban_model::EntityId::new(),
+            name: "B".to_owned(),
+            kind: DeviceKind::InternalEffect,
+            ..DeviceDefinition::default()
+        });
+        project.tracks.insert(track_id, track);
+
+        let mut session = UndoSession::open("t.yeban", "test", project, 1).expect("open");
+        session
+            .commit(CommitRequest {
+                now_ms: 1,
+                origin: OpOrigin::UserUi,
+                message: "move device".to_owned(),
+                ops: vec![Op::MoveDevice {
+                    track_id,
+                    from_slot: 0,
+                    to_slot: 1,
+                }],
+            })
+            .expect("commit move");
+        session
+            .commit(CommitRequest {
+                now_ms: 2,
+                origin: OpOrigin::UserUi,
+                message: "noop rename".to_owned(),
+                ops: vec![Op::SetTrackName {
+                    track_id,
+                    old_name: "Synth".to_owned(),
+                    new_name: "Synth".to_owned(),
+                }],
+            })
+            .expect("commit noop");
+
+        session.undo_steps(2).expect("undo 2");
+        session.redo_steps(1).expect("redo moveDevice");
+        session.redo_steps(1).expect("redo noop");
+    }
+
+    #[test]
+    fn history_dag_saved_undone_restores_exact_cursor_on_reopen() {
+        let project = YebanProjectV1::default();
+        let mut session = UndoSession::open("r.yeban", "test", project, 1).expect("open");
+        let track = yeban_model::TrackV3 {
+            id: yeban_model::EntityId::new(),
+            name: "T1".to_owned(),
+            kind: yeban_model::TrackKind::Midi,
+            ..yeban_model::TrackV3::default()
+        };
+        session
+            .commit(CommitRequest {
+                now_ms: 1,
+                origin: OpOrigin::UserUi,
+                message: "add track".to_owned(),
+                ops: vec![Op::AddTrack {
+                    track,
+                    index: Some(0),
+                }],
+            })
+            .expect("add");
+        session.undo_steps(1).expect("undo");
+        assert_eq!(session.state().undone(), 1);
+
+        let raw = yeban_model::commit::encode_history_dag_with_undone(
+            session.graph(),
+            Some(session.state().undone()),
+        );
+        let restored_graph = yeban_model::commit::decode_history_dag(&raw)
+            .expect("decode")
+            .expect("non-empty graph");
+        let mut reopened = UndoSession::open_with_graph(
+            "r.yeban",
+            "test",
+            session.project().clone(),
+            restored_graph,
+            2,
+        )
+        .expect("reopen");
+        assert_eq!(reopened.state().undone(), 1);
+        reopened.redo_steps(1).expect("redo after reopen");
+        assert_eq!(reopened.state().undone(), 0);
     }
 }

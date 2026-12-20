@@ -215,11 +215,13 @@ impl ModalTone {
 }
 
 fn modal_model(value: Option<f32>) -> ModalModel {
-    match value.filter(|value| value.is_finite()).map(f32::round) {
-        Some(0.0) => ModalModel::String,
-        Some(1.0) => ModalModel::Beam,
-        Some(2.0) => ModalModel::Membrane,
-        Some(3.0) => ModalModel::Plate,
+    match value
+        .filter(|value| value.is_finite())
+        .map(|v| v.round().clamp(0.0, 3.0) as i32)
+    {
+        Some(1) => ModalModel::Beam,
+        Some(2) => ModalModel::Membrane,
+        Some(3) => ModalModel::Plate,
         _ => ModalModel::String,
     }
 }

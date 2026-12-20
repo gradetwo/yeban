@@ -17,6 +17,13 @@ pub enum FlacError {
     UnsupportedChannels(u16),
     /// 样本数不是声道数的整数倍。
     MisalignedSamples,
+    /// Fewer than 16 frames (RFC 9639 minimum FLAC block size).
+    TooShort {
+        /// Actual frame count provided.
+        frames: usize,
+        /// Minimum required frame count (16).
+        min_frames: usize,
+    },
 }
 
 impl core::fmt::Display for FlacError {
@@ -30,6 +37,12 @@ impl core::fmt::Display for FlacError {
                 write!(f, "FLAC 导出仅支持 1 或 2 声道，收到 {ch} 声道")
             }
             Self::MisalignedSamples => write!(f, "FLAC 输入样本数不是声道数的整数倍"),
+            Self::TooShort { frames, min_frames } => {
+                write!(
+                    f,
+                    "FLAC input has {frames} frames, below RFC 9639 minimum block size {min_frames}"
+                )
+            }
         }
     }
 }
@@ -187,6 +200,13 @@ fn validate_params(interleaved: &[f32], sample_rate: u32, channels: u16) -> Resu
     }
     if !interleaved.len().is_multiple_of(usize::from(channels)) {
         return Err(FlacError::MisalignedSamples);
+    }
+    let frames = interleaved.len() / usize::from(channels);
+    if frames < 16 {
+        return Err(FlacError::TooShort {
+            frames,
+            min_frames: 16,
+        });
     }
     Ok(())
 }

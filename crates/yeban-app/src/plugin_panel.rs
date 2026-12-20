@@ -1041,6 +1041,7 @@ pub fn load_device(
     let state = instance
         .save_state()
         .map_err(|error| {
+            eprintln!("[yeban-app] VST3 load failed saving state for {instance_name} ({path}): {error}");
             format!(
                 "插件状态抓取失败（{instance_name}，拒绝装载；否则工程会保存空状态、重开回默认）: {error}"
             )

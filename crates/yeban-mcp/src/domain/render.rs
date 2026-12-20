@@ -3223,6 +3223,11 @@ pub fn build_cancellable_with_progress(
             base_pre_gain_db,
         )?
     };
+    if request.normalize
+        && let Some(Value::Object(ref mut obj)) = headroom_calibration
+    {
+        obj.insert("overriddenByNormalize".to_owned(), Value::from(true));
+    }
     artifact.headroom_calibration = headroom_calibration;
     artifact.correction_devices = correction_summary;
     Ok(artifact)
@@ -3499,6 +3504,7 @@ fn build_single_pass(
                 raw,
                 project,
                 project_path,
+                sample_rate as f32,
                 &mut sampler_store,
                 request.sample_limits,
                 assets,
@@ -4174,6 +4180,37 @@ fn build_single_pass(
             loudness_outcome = Some(outcome);
         }
     }
+    // Apply lossy headroom attenuation BEFORE receipt measurement so clippedSamples,
+    // truePeakDbtp, and integratedLufs reflect the encoded MP3/OGG PCM rather than pre-attenuated samples.
+    let mut lossy_headroom_warning: Option<Value> = None;
+    if yeban_render::lossy::is_lossy(request.format()) {
+        let gain = yeban_render::lossy::headroom_gain_for_lossy(
+            &output.samples,
+            u16::try_from(MASTER_CHANNELS).unwrap_or(2),
+        );
+        if gain < 1.0 && gain > 0.0 && gain.is_finite() {
+            let attenuation_db = 20.0 * libm::log10f(gain);
+            math::scale_in_place(&mut output.samples, gain);
+            output.digest = RenderOutput::digest_of(&output.samples);
+            lossy_headroom_warning = Some(serde_json::json!({
+                "code": "lossyHeadroomAttenuated",
+                "format": request.format(),
+                "attenuationDb": (f64::from(attenuation_db) * 1000.0).round() / 1000.0,
+                "message": "lossy encoder headroom protection attenuated output to <= -1.0 dBTP before encoding; receipt metrics reflect attenuated signal",
+            }));
+        }
+    }
+    let normalize_overrides_headroom_warning = if request.normalize
+        && (request.auto_headroom_peak_db().is_some()
+            || project.master_auto_headroom_peak_db().is_some())
+    {
+        Some(serde_json::json!({
+            "code": "normalizeOverridesHeadroom",
+            "message": "normalize=true superseded autoHeadroomPeakDb for the final master peak",
+        }))
+    } else {
+        None
+    };
     let peak_after = math::peak_of(&output.samples);
     let clipped_samples = math::clipped_sample_count(&output.samples);
     let true_peak_dbtp = true_peak_dbtp_of_cancellable(sample_rate, &output.samples, cancel);
@@ -4208,6 +4245,8 @@ fn build_single_pass(
     .chain(sidechain_skips_warning(&sidechain_skips))
     .chain(export_end_warning)
     .chain(ir_fallback_warnings)
+    .chain(lossy_headroom_warning)
+    .chain(normalize_overrides_headroom_warning)
     .collect();
     let loudness = match request.target_lufs() {
         Some(target) => {
@@ -5140,17 +5179,19 @@ struct ArmedSamplerTrack {
 }
 
 /// ⭐ `#274` 的 **provider 实现**：解析路径 → 装载 SFZ（**一次**解析）→ 交出引擎需要的
+#[allow(clippy::too_many_arguments)]
 fn prepare_sampler_track(
     track: EntityId,
     raw: &str,
     project: &YebanProjectV1,
     project_path: &Path,
+    render_sample_rate_hz: f32,
     store: &mut sfz::SampleStore,
     limits: sfz::SampleLimits,
     assets: &dyn AssetStore,
 ) -> Result<(ArmedSamplerTrack, Vec<ArmedSfzSample>, Option<String>), Fault> {
     let filter = sfz::DemandLoadFilter::from_project_track(project, track);
-    let sample_hz = project.audio_config.sample_rate.hz() as f32;
+    let sample_hz = render_sample_rate_hz;
     let (load, table, sfz_text) = if let Some(hash_text) = project.embedded_samples.get(raw) {
         let hash = AssetHash::parse(hash_text).map_err(|error| {
             render_failed(

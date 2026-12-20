@@ -103,8 +103,10 @@ pub fn encode(
 /// 有损编码器（MP3 / Ogg Vorbis）推荐真峰值上限（−1.0 dBTP），防止 MDCT 解码重建产生样本间削波。
 const LOSSY_HEADROOM_CEILING_LIN: f32 = 0.891_250_94; // 10^(-1.0 / 20.0)
 
-/// 若输入信号真峰值超过 −1.0 dBTP，则按统一线性比例衰减至安全裕度；未超限时零拷贝直通。
-fn apply_lossy_headroom<'a>(interleaved: &'a [f32], channels: u16) -> std::borrow::Cow<'a, [f32]> {
+/// Computes the linear attenuation factor needed to keep interleaved PCM at or below
+/// the lossy encoder headroom ceiling (-1.0 dBTP). Returns `1.0` when already within ceiling.
+#[must_use]
+pub fn headroom_gain_for_lossy(interleaved: &[f32], channels: u16) -> f32 {
     let ch = usize::from(channels);
     let mut peak = 0.0_f32;
     let mut tp_l = yeban_dsp::meter::TruePeakDetector::new();
@@ -136,9 +138,17 @@ fn apply_lossy_headroom<'a>(interleaved: &'a [f32], channels: u16) -> std::borro
         }
     }
     if peak <= LOSSY_HEADROOM_CEILING_LIN || !peak.is_finite() {
+        return 1.0;
+    }
+    LOSSY_HEADROOM_CEILING_LIN / peak
+}
+
+/// 若输入信号真峰值超过 −1.0 dBTP，则按统一线性比例衰减至安全裕度；未超限时零拷贝直通。
+fn apply_lossy_headroom<'a>(interleaved: &'a [f32], channels: u16) -> std::borrow::Cow<'a, [f32]> {
+    let scale = headroom_gain_for_lossy(interleaved, channels);
+    if scale >= 1.0 {
         return std::borrow::Cow::Borrowed(interleaved);
     }
-    let scale = LOSSY_HEADROOM_CEILING_LIN / peak;
     std::borrow::Cow::Owned(interleaved.iter().map(|&s| s * scale).collect())
 }
 

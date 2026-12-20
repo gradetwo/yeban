@@ -3496,9 +3496,10 @@ fn save_material(
         yeban_model::project::DEFAULT_WRITER_VERSION,
     )
     .map_err(|error| Fault::io_msg(format!("序列化工程失败: {error}")))?;
-    let history_dag = serde_json::to_vec(domain.graph()).map_err(|error| {
-        fault_json!(io_error, format!("序列化提交图谱失败: {error}"), "specId": "ARCH-OPS-002")
-    })?;
+    let history_dag = yeban_model::commit::encode_history_dag_with_undone(
+        domain.graph(),
+        Some(domain.undo_state().undone()),
+    );
     embed_samples::check_container_limits_borrowed(
         compact_json.len(),
         history_dag.len(),

@@ -742,11 +742,18 @@ pub fn load_vst3_instrument(
     let mut instance = yeban_plugin_host::Host::load(&spec.path, spec.class.as_deref())
         .map_err(|error| format!("VST3 乐器装载失败（{}）：{error}", spec.path))?;
     if !spec.state_bytes.is_empty() {
-        let state = PluginState {
-            processor: spec.state_bytes.clone(),
-            controller: Vec::new(),
-        };
-        let _ = instance.restore_state(&state);
+        let state = PluginState::decode(&spec.state_bytes).map_err(|error| {
+            format!(
+                "VST3 instrument state decode failed ({}): {error}",
+                spec.path
+            )
+        })?;
+        instance.restore_state(&state).map_err(|error| {
+            format!(
+                "VST3 instrument state restore failed ({}): {error}",
+                spec.path
+            )
+        })?;
     }
     instance
         .activate(f64::from(sample_rate), DEFAULT_BLOCK_FRAMES)

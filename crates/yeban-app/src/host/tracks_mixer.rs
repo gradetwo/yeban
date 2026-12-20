@@ -1996,6 +1996,7 @@ pub(super) fn automation_lane_at_ui_or_project(
     let folded = ui.get_automation_lane_folded();
     let count = tops.row_count().min(heights.row_count());
     if count > 0 {
+        let mut best: Option<(f32, usize, f32, f32, f32)> = None;
         for idx in 0..count {
             if folded.row_data(idx).unwrap_or(false) {
                 continue;
@@ -2004,26 +2005,35 @@ pub(super) fn automation_lane_at_ui_or_project(
             let height = heights.row_data(idx)?;
             let top = band_y - 42.0;
             if y >= top && y < top + height {
-                return Some((idx, y - top, height, top));
+                let center = top + height * 0.5;
+                let dist = (y - center).abs();
+                if best.is_none_or(|(best_dist, ..)| dist < best_dist) {
+                    best = Some((dist, idx, y - top, height, top));
+                }
             }
         }
-        return None;
+        return best.map(|(_, idx, local_y, height, top)| (idx, local_y, height, top));
     }
     let lanes = crate::bridge::ViewState::project_automation_lanes_with_folded(
         project,
         &automation_folded_element_ids(ui),
     )
     .ok()?;
+    let mut best: Option<(f32, usize, f32, f32, f32)> = None;
     for (idx, lane) in lanes.iter().enumerate() {
         if lane.folded {
             continue;
         }
         let top = lane.band_y - 42.0;
         if y >= top && y < top + lane.band_height {
-            return Some((idx, y - top, lane.band_height, top));
+            let center = top + lane.band_height * 0.5;
+            let dist = (y - center).abs();
+            if best.is_none_or(|(best_dist, ..)| dist < best_dist) {
+                best = Some((dist, idx, y - top, lane.band_height, top));
+            }
         }
     }
-    None
+    best.map(|(_, idx, local_y, height, top)| (idx, local_y, height, top))
 }
 
 /// 连接自动化泳道**既有点拖动**（T-FIX-1437）：一次手势一次提交、可撤销。
@@ -3146,6 +3156,7 @@ pub fn wire_autosave_and_recovery(
                         rec_display.undone,
                     );
                     crate::dirty_guard::mark_saved_at(rec_display.head, rec_eff);
+                    crate::dirty_guard::mark_saved_fingerprint(port.fingerprint());
                 }
                 let weak_cleanup = ui.as_weak();
                 let history_status = facts.history_status().to_owned();

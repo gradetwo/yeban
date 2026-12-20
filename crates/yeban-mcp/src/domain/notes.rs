@@ -4587,11 +4587,6 @@ fn parse_new_track(
     ))
 }
 
-/// T-FIX-1731：`addTrack` 省略 `trackId` 时的**纯函数**身份派生。
-fn derived_track_id(name: &str, kind: TrackKind, batch_index: usize, salt: u64) -> EntityId {
-    deterministic_id(&format!("add-track:{name}:{kind:?}:{batch_index}:{salt}"))
-}
-
 /// 读 `addTrack` 的**可选** `ops[].trackId`；错误点名 `ops[i]` 与期望形态。
 fn read_optional_add_track_id(
     object: &Map<String, Value>,
@@ -7696,16 +7691,13 @@ fn compile_inner(
                 derived_id_from_batch,
             } => {
                 let mut track = track.clone();
-                if let Some(batch_index) = derived_id_from_batch {
-                    track.id = derived_track_id(&track.name, track.kind, *batch_index, 0);
-                    let mut salt = 0_u64;
+                if let Some(_batch_index) = derived_id_from_batch {
+                    // Use a fresh random EntityId when trackId is omitted so deleting and
+                    // recreating a track with the same name never resurrects an old trackId
+                    // (which would let stale pending proposals target the new track).
+                    track.id = EntityId::new();
                     while project.tracks.contains_key(&track.id) {
-                        salt = salt.checked_add(1).ok_or_else(|| {
-                            Fault::invalid_param_msg(
-                                "确定性音轨身份重派次数耗尽，拒绝新建".to_owned(),
-                            )
-                        })?;
-                        track.id = derived_track_id(&track.name, track.kind, *batch_index, salt);
+                        track.id = EntityId::new();
                     }
                 }
                 if project.tracks.contains_key(&track.id) {
@@ -8148,6 +8140,60 @@ fn compile_inner(
                 to_slot: *to_slot,
             },
         };
+        // Cascade-remove orphan automation lanes referencing a removed device slot or
+        // disconnected routing edge in the same atomic batch so re-inserting at slot 0 or
+        // reconnecting the edge never silently resurrects stale automation.
+        let mut cascade_ops: Vec<Op> = Vec::new();
+        match &compiled_op {
+            Op::RemoveDevice {
+                track_id: rm_track,
+                slot_index: rm_slot,
+                ..
+            } => {
+                if let Some(track) = project.tracks.get(rm_track) {
+                    for (&lane_target, lane) in &track.automation_lanes {
+                        if matches!(
+                            lane_target,
+                            yeban_model::project::AutomationTarget::DeviceParam {
+                                track_id: t,
+                                slot_index: s,
+                                ..
+                            } if t == *rm_track && s == *rm_slot
+                        ) {
+                            cascade_ops.push(Op::RemoveAutomationLane {
+                                target: lane_target,
+                                previous_lane: lane.clone(),
+                            });
+                        }
+                    }
+                }
+            }
+            Op::DisconnectRouting {
+                edge_id: rm_edge, ..
+            } => {
+                for track in project.tracks.values() {
+                    for (&lane_target, lane) in &track.automation_lanes {
+                        if matches!(
+                            lane_target,
+                            yeban_model::project::AutomationTarget::SendGain { edge_id: e, .. }
+                                if e == *rm_edge
+                        ) {
+                            cascade_ops.push(Op::RemoveAutomationLane {
+                                target: lane_target,
+                                previous_lane: lane.clone(),
+                            });
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+        for cascade in cascade_ops {
+            if cascade.apply(&mut project).is_err() {
+                sim_ok = false;
+            }
+            compiled.push(cascade);
+        }
         if compiled_op.apply(&mut project).is_err() {
             sim_ok = false;
         }
@@ -8280,6 +8326,20 @@ pub fn routing_cleanup_ops(project: &YebanProjectV1, track_id: &EntityId) -> Vec
     let mut ops = Vec::new();
     for edge in project.routing_graph.edges.values() {
         if edge.source_node == *track_id || edge.destination_node == *track_id {
+            for track in project.tracks.values() {
+                for (&lane_target, lane) in &track.automation_lanes {
+                    if matches!(
+                        lane_target,
+                        yeban_model::project::AutomationTarget::SendGain { edge_id: e, .. }
+                            if e == edge.id
+                    ) {
+                        ops.push(Op::RemoveAutomationLane {
+                            target: lane_target,
+                            previous_lane: lane.clone(),
+                        });
+                    }
+                }
+            }
             ops.push(Op::DisconnectRouting {
                 edge_id: edge.id,
                 previous_edge: *edge,

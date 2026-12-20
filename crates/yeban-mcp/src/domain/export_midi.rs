@@ -50,6 +50,12 @@ pub struct MidiExportArtifact {
     pub phoneme_notes: u64,
     /// 鼓轨上被显式改成非 ch10 的音符数（强制回 ch10 后仍如实告警）。
     pub drum_channel_overrides: usize,
+    /// Audible audio track count not representable in SMF (reported in `unsupported`).
+    pub audio_tracks_dropped: u64,
+    /// Active non-instrument FX devices not representable in SMF (reported in `unsupported`).
+    pub insert_devices_dropped: u64,
+    /// Looping MIDI placements not unrolled into SMF (reported in `unsupported`).
+    pub looping_placements: u64,
     /// ⭐ T-FIX-2003159：**实际写进 SMF** 的 CC 事件条数（泳道 CC + RPN 弯音范围 CC，
     pub control_changes: usize,
     /// ⭐ T-FIX-2003159：写出的 CC 按控制器号的分布（`{7: 2, 10: 1}`；空 = 零 CC）。
@@ -99,6 +105,27 @@ impl MidiExportArtifact {
             unsupported.push(Value::from("phonemes"));
             counts.insert("phonemes".to_owned(), Value::from(self.phoneme_notes));
         }
+        if self.audio_tracks_dropped > 0 {
+            unsupported.push(Value::from("audioTracks"));
+            counts.insert(
+                "audioTracks".to_owned(),
+                Value::from(self.audio_tracks_dropped),
+            );
+        }
+        if self.insert_devices_dropped > 0 {
+            unsupported.push(Value::from("insertDevices"));
+            counts.insert(
+                "insertDevices".to_owned(),
+                Value::from(self.insert_devices_dropped),
+            );
+        }
+        if self.looping_placements > 0 {
+            unsupported.push(Value::from("loopingPlacements"));
+            counts.insert(
+                "loopingPlacements".to_owned(),
+                Value::from(self.looping_placements),
+            );
+        }
         data["unsupported"] = Value::Array(unsupported);
         data["unsupportedCounts"] = Value::Object(counts);
         if self.drum_channel_overrides > 0 {
@@ -129,6 +156,49 @@ pub fn plan(project: &YebanProjectV1) -> Result<MidiExportArtifact, Fault> {
         Fault::domain(ErrorCode::RenderFailed, format!("SMF 编码被拒绝: {error}"))
     })?;
     let skips = control_change_skips(project).map_err(|error| map_export_error(&error))?;
+    let mut audio_tracks_dropped = 0_u64;
+    let mut insert_devices_dropped = 0_u64;
+    let mut looping_placements = 0_u64;
+    for track in project.tracks.values() {
+        if track.id == project.master_bus_track_id {
+            continue;
+        }
+        if !track.mute
+            && track.clips.values().any(|p| {
+                !p.muted
+                    && matches!(
+                        project.clip_pool.get(&p.clip_id).map(|c| &c.content),
+                        Some(yeban_model::ClipContent::Audio { .. })
+                    )
+            })
+        {
+            audio_tracks_dropped += 1;
+        }
+        insert_devices_dropped += track
+            .devices
+            .iter()
+            .filter(|d| {
+                !d.bypassed
+                    && matches!(
+                        d.kind,
+                        yeban_model::DeviceKind::InternalEffect
+                            | yeban_model::DeviceKind::ExternalEffect
+                    )
+            })
+            .count() as u64;
+        looping_placements += track
+            .clips
+            .values()
+            .filter(|p| {
+                !p.muted
+                    && p.loop_config.enabled
+                    && matches!(
+                        project.clip_pool.get(&p.clip_id).map(|c| &c.content),
+                        Some(yeban_model::ClipContent::Midi { .. })
+                    )
+            })
+            .count() as u64;
+    }
     Ok(MidiExportArtifact {
         ppq: export.ppq,
         format: export.format,
@@ -138,6 +208,9 @@ pub fn plan(project: &YebanProjectV1) -> Result<MidiExportArtifact, Fault> {
         lyrics: export.lyric_events(),
         phoneme_notes: export.notes_with_phonemes(),
         drum_channel_overrides: export.drum_channel_overrides,
+        audio_tracks_dropped,
+        insert_devices_dropped,
+        looping_placements,
         control_changes: export.control_change_count(),
         control_changes_by_controller: export.control_change_distribution(),
         control_changes_skipped: skips.total,

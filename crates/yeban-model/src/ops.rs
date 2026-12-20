@@ -3013,7 +3013,15 @@ impl Op {
         Ok(inverse)
     }
 
-    /// 应用逆操作（等价于 `self.invert(doc)?.apply(doc)`，批处理原位逆序零分配）。
+    /// Applies an undo operation without being blocked by the frozen-track guard,
+    /// while still checking structural preconditions so undoing a prior edit
+    /// (e.g., restoring a send target of a frozen track) never deadlocks.
+    pub fn apply_undo(&self, doc: &mut YebanProjectV1) -> Result<(), ModelError> {
+        self.precondition(doc)?;
+        self.commit(doc)
+    }
+
+    /// 应用逆操作（等价于 `self.invert(doc)?.apply_undo(doc)`，批处理原位逆序零分配）。
     pub fn apply_inverse(&self, doc: &mut YebanProjectV1) -> Result<(), ModelError> {
         if let Self::Batch { ops, .. } = self {
             let mut undone = 0usize;
@@ -3023,7 +3031,7 @@ impl Op {
                     Err(error) => {
                         let start = ops.len() - undone;
                         for redo in &ops[start..] {
-                            redo.apply(doc)?;
+                            redo.apply_undo(doc)?;
                         }
                         return Err(error);
                     }
@@ -3032,7 +3040,7 @@ impl Op {
             return Ok(());
         }
         let inverse = self.structural_inverse()?;
-        inverse.apply(doc)
+        inverse.apply_undo(doc)
     }
 
     /// 纯结构化逆操作：只使用本操作自带的载荷，不读文档。
@@ -5151,6 +5159,43 @@ mod frozen_guard_content_op_tests {
                 other => panic!("{name} on frozen track must be FrozenTrack, got {other:?}"),
             }
         }
+    }
+
+    #[test]
+    fn apply_inverse_bypasses_frozen_guard_for_undo() {
+        let (mut doc, track_id, _clip_id, _placement_id) = fixture(false);
+        let aux = TrackV3 {
+            id: EntityId::new(),
+            name: "Aux".to_owned(),
+            kind: TrackKind::AuxReturn,
+            ..TrackV3::default()
+        };
+        let aux_id = aux.id;
+        Op::AddTrack {
+            track: aux,
+            index: Some(0),
+        }
+        .apply(&mut doc)
+        .expect("add aux");
+        doc.routing_graph.nodes.push(track_id);
+        doc.routing_graph.nodes.push(aux_id);
+        let edge = crate::RoutingEdge {
+            id: EntityId::new(),
+            source_node: track_id,
+            destination_node: aux_id,
+            kind: crate::RoutingKind::SendToAux,
+            gain_db: Some(0.0),
+            source_lane: None,
+            dest_lane: None,
+        };
+        let connect = Op::ConnectRouting { edge };
+        connect.apply(&mut doc).expect("connect send");
+        // Freeze the source track, then undo ConnectRouting — must NOT deadlock with FrozenTrack.
+        doc.tracks.get_mut(&track_id).expect("track").frozen = Some(true);
+        connect
+            .apply_inverse(&mut doc)
+            .expect("undoing edge touching frozen track must succeed");
+        assert!(!doc.routing_graph.edges.contains_key(&edge.id));
     }
 
     #[test]

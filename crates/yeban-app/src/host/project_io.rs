@@ -3272,8 +3272,16 @@ pub fn wire_open_project(
             clear_forwarded_open_path();
             ui.set_open_project_confirm_detail(slint::SharedString::new());
             if let Some(port) = &port {
+                let (display, graph) = port.display_and_graph();
+                let effective = crate::dirty_guard::effective_undo_position(
+                    &graph,
+                    display.head,
+                    display.undone,
+                );
                 crate::dirty_guard::set_current_fingerprint(port.fingerprint());
-                if crate::dirty_guard::current_is_dirty(port.display().head) {
+                if crate::dirty_guard::current_is_dirty_effective(effective)
+                    && crate::dirty_guard::current_is_dirty(display.head)
+                {
                     ui.set_open_project_confirm_open(true);
                     return;
                 }

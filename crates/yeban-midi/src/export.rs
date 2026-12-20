@@ -743,7 +743,7 @@ fn track_control_changes(track: &TrackV3, track_channel: u8) -> Vec<ExportContro
     events
 }
 
-/// 鼓机设备识别：非旁通内置乐器带任一有限 GM 鼓键参数 ⇒ 该轨是鼓轨。
+/// 鼓机设备识别：非旁通内置乐器带任一有限 GM 鼓键参数，或绑定鼓组 SFZ 采样器 ⇒ 该轨是鼓轨。
 #[must_use]
 pub fn track_is_drum(track: &TrackV3) -> bool {
     const DRUM_NOTE_PARAMS: [&str; 9] = [
@@ -757,7 +757,7 @@ pub fn track_is_drum(track: &TrackV3) -> bool {
         "tom_mid_note",
         "tom_high_note",
     ];
-    track.devices.iter().any(|device| {
+    let has_drum_device = track.devices.iter().any(|device| {
         !device.bypassed
             && device.kind == DeviceKind::InternalInstrument
             && device.params.iter().any(|param| {
@@ -766,7 +766,16 @@ pub fn track_is_drum(track: &TrackV3) -> bool {
                         .iter()
                         .any(|name| param.name.eq_ignore_ascii_case(name))
             })
-    })
+    });
+    let has_drum_sampler = track.sampler.as_ref().is_some_and(|sampler| {
+        let lower = sampler.path.to_ascii_lowercase();
+        lower.contains("drum")
+            || lower.contains("percussion")
+            || lower.contains("kit")
+            || lower.contains("808")
+            || lower.contains("909")
+    });
+    has_drum_device || has_drum_sampler
 }
 
 /// 把工程投影成 [`MidiExport`]（**不碰磁盘**）。
