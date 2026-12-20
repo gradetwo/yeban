@@ -1102,7 +1102,7 @@ mod logic_audio_extension_tests {
     /// 红对照：清单外的格式仍拒（解析后本来也解不出）。
     #[test]
     fn still_rejects_outside_the_surface() {
-        for extension in ["mp3", "caf", "rf64", "bw64", ""] {
+        for extension in ["caf", "rf64", "bw64", ""] {
             assert!(
                 !logic_audio_extension_supported(extension),
                 "{extension} 应被拒"

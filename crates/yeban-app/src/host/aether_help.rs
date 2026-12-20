@@ -1663,7 +1663,17 @@ pub(super) fn dispatch_aether_command(ui: &MainWindow, cmd: &str, port: Option<&
         "file-new-from-template" => ui.invoke_new_from_template(),
         "file-open" => ui.invoke_open_project(),
         "file-save" => ui.invoke_save_project(),
-        "file-save-as" => ui.invoke_save_project_as(),
+        "file-save-as" => {
+            // Defer native save dialog so Slint's File menu popup finishes dismissing/repainting
+            // before the modal blocks the event loop; direct `ui.invoke_save_project_as()` callers
+            // remain synchronous.
+            let weak = slint::ComponentHandle::as_weak(ui);
+            slint::Timer::single_shot(std::time::Duration::ZERO, move || {
+                if let Some(ui) = weak.upgrade() {
+                    ui.invoke_save_project_as();
+                }
+            });
+        }
         "file-save-as-template" => ui.invoke_save_as_template(),
         "file-rename-project" => ui.invoke_open_rename_project(),
         "file-project-info" => ui.invoke_open_project_info(),
@@ -1705,6 +1715,56 @@ pub(super) fn dispatch_aether_command(ui: &MainWindow, cmd: &str, port: Option<&
         "track-add-aux" | "track-add-bus" => ui.invoke_track_create_aux(),
         "track-delete" => ui.invoke_track_delete(),
         "track-duplicate" => ui.invoke_track_duplicate(),
+        "track-color-cycle" => {
+            const PALETTE: [&str; 10] = [
+                "#3B82F6", "#10B981", "#F59E0B", "#EF4444", "#8B5CF6", "#EC4899", "#14B8A6",
+                "#F97316", "#6366F1", "#64748B",
+            ];
+            let Some(port) = port else { return };
+            let Some(tid_str) = selected_track_id(ui) else {
+                return;
+            };
+            let Ok(track_id) = tid_str.parse::<yeban_model::EntityId>() else {
+                return;
+            };
+            let Some(old_color) = port
+                .with_project(|p| p.tracks.get(&track_id).map(|t| t.color.clone()))
+                .flatten()
+            else {
+                return;
+            };
+            let next_idx = old_color
+                .as_deref()
+                .and_then(|c| PALETTE.iter().position(|p| p.eq_ignore_ascii_case(c)))
+                .map_or(0, |i| (i + 1) % PALETTE.len());
+            let new_color = Some(PALETTE[next_idx].to_owned());
+            let op = yeban_model::Op::SetTrackColor {
+                track_id,
+                old_color,
+                new_color,
+            };
+            if port
+                .commit_ops(now_ms(), "set track color", vec![op])
+                .is_ok()
+            {
+                refresh_undo_window(ui, port, true);
+            }
+        }
+        "edit-insert-bar" => {
+            let Some(port) = port else { return };
+            let at_tick = u64::try_from(ui.get_playhead_ticks().max(0)).unwrap_or(0);
+            let Some(ops) =
+                port.with_project(|p| super::roll_editing::insert_bars_ops(p, at_tick, 1))
+            else {
+                return;
+            };
+            if ops.is_empty() {
+                return;
+            }
+            if port.commit_ops(now_ms(), "insert bar", ops).is_ok() {
+                refresh_undo_window(ui, port, true);
+            }
+        }
         "transport-locate" => ui.invoke_enter_transport_locate(),
         "new-midi-clip" => ui.invoke_clip_create(),
         "insert-eq" => ui.invoke_device_insert_eq(),

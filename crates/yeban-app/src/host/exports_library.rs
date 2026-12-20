@@ -9869,7 +9869,7 @@ pub(super) fn zoom_action(ui: &MainWindow, port: &UndoPort, action: Action) -> b
     let Some((start_tick, end_tick)) = span else {
         return false;
     };
-    let viewport_px = slint::ComponentHandle::window(ui).size().width;
+    let viewport_px = zoom_anchor_viewport_px(ui).round().max(1.0) as u32;
     let target = some_or_return!(
         crate::bridge::ticks_per_pixel_to_fit(end_tick.saturating_sub(start_tick), viewport_px),
         false
@@ -9983,7 +9983,7 @@ pub(super) fn zoom_horizontal_max_ticks_per_pixel(ui: &MainWindow, port: Option<
         return crate::bridge::MAX_TICKS_PER_PIXEL;
     };
     let span = view.content_end_tick();
-    let viewport_px = slint::ComponentHandle::window(ui).size().width;
+    let viewport_px = zoom_anchor_viewport_px(ui).round().max(1.0) as u32;
     crate::bridge::fit_ticks_per_pixel_for_span(span, viewport_px)
 }
 
@@ -9991,10 +9991,11 @@ pub(super) fn zoom_horizontal_max_ticks_per_pixel(ui: &MainWindow, port: Option<
 #[must_use]
 pub(super) fn zoom_anchor_viewport_px(ui: &MainWindow) -> f32 {
     let reported = ui.get_arrangement_timeline_px();
+    let scale = slint::ComponentHandle::window(ui).scale_factor().max(1.0);
     if reported > 0.0 {
         reported
     } else {
-        slint::ComponentHandle::window(ui).size().width as f32
+        slint::ComponentHandle::window(ui).size().width as f32 / scale
     }
 }
 

@@ -1644,6 +1644,8 @@ export component MainWindow inherits Window {
     callback startup-demo-sound-drain-requested();
     callback startup-cycle-key(int);
     callback startup-entry-activated(int);
+    callback startup-recent-relink(int);
+    callback startup-recent-remove(int);
     callback startup-new-project();
     callback startup-open-existing();
     callback startup-search-changed(string);
@@ -1670,6 +1672,7 @@ export component MainWindow inherits Window {
     callback marker-rename(string);
     in property <[MarkerListItem]> marker-list: [];
     callback marker-jump-to(string);
+    callback marker-moved(string, int);
     callback set-metronome-volume(int);
     callback toggle-undo-tree();
     callback toggle-view();
@@ -1794,6 +1797,10 @@ export component MainWindow inherits Window {
                 title: @tr("合并相邻片段 (Merge Clips)");
                 enabled: root.selected-clip-ulids.length > 1;
                 activated => { root.command-execute("merge-clips"); }
+            }
+            MenuItem {
+                title: @tr("在播放头插入 1 小节");
+                activated => { root.command-execute("edit-insert-bar"); }
             }
             MenuSeparator {}
             MenuItem { title: @tr("音符量化 (Quantize)..."); activated => { root.command-execute("open-quantize"); } }
@@ -2584,6 +2591,9 @@ export component MainWindow inherits Window {
                     section-colors: root.section-colors;
                     section-positions: root.section-positions;
                     section-widths: root.section-widths;
+                    marker-list: root.marker-list;
+                    marker-jump-to(id) => { root.marker-jump-to(id); }
+                    marker-moved(id, tick) => { root.marker-moved(id, tick); }
                     beats-per-bar: root.beats-per-bar;
                     grid-label-stride: root.grid-label-stride;
                     grid-line-unit: root.grid-line-unit;
@@ -4581,6 +4591,8 @@ export component MainWindow inherits Window {
             demo-download-drain-requested => { root.startup-demo-download-drain-requested(); }
             cancel-open => { root.cancel-startup-open(); }
             entry-activated(i) => { root.startup-entry-activated(i); }
+            recent-relink(i) => { root.startup-recent-relink(i); }
+            recent-remove(i) => { root.startup-recent-remove(i); }
             search-changed(q) => { root.startup-search-changed(q); }
             new-project => { root.startup-new-project(); }
             open-existing => { root.startup-open-existing(); }
@@ -4887,7 +4899,7 @@ export component MainWindow inherits Window {
         }
 
         if root.help-manual-open : ManualDialog {
-            z: 9600;
+            z: 9800;
             x: 0px;
             y: 0px;
             width: root.width;
@@ -4900,7 +4912,7 @@ export component MainWindow inherits Window {
         }
 
         if root.about-open : AboutDialog {
-            z: 9600;
+            z: 9800;
             x: 0px;
             y: 0px;
             width: root.width;
@@ -4912,7 +4924,7 @@ export component MainWindow inherits Window {
         }
 
         if root.help-shortcuts-open : ShortcutsDialog {
-            z: 9600;
+            z: 9800;
             x: 0px;
             y: 0px;
             width: root.width;
@@ -4922,7 +4934,7 @@ export component MainWindow inherits Window {
         }
 
         if root.silence-checklist-open : SilenceChecklistDialog {
-            z: 9600;
+            z: 9800;
             x: 0px;
             y: 0px;
             width: root.width;

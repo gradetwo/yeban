@@ -7792,7 +7792,7 @@ pub fn wire_marker_actions(
     });
     ui.on_marker_delete({
         let weak = ui.as_weak();
-        let undo = undo_for_marker;
+        let undo = undo_for_marker.clone();
         move || {
             let ui = try_upgrade_ui!(weak);
             let Some(port) = undo.as_ref() else { return };
@@ -7823,6 +7823,41 @@ pub fn wire_marker_actions(
                 );
             } else {
                 report_marker_rejected(&ui, crate::tr!("删除标记"));
+            }
+        }
+    });
+    ui.on_marker_moved({
+        let weak = ui.as_weak();
+        let undo = undo_for_marker;
+        move |marker_id, new_tick_i32| {
+            let ui = try_upgrade_ui!(weak);
+            let Some(port) = undo.as_ref() else { return };
+            let Ok(id) = marker_id.as_str().parse::<yeban_model::EntityId>() else {
+                return;
+            };
+            let new_tick = u64::try_from(new_tick_i32.max(0)).unwrap_or(0);
+            let Some(old_marker) = port
+                .with_project(|p| p.markers.iter().find(|m| m.id == id).cloned())
+                .flatten()
+            else {
+                return;
+            };
+            if old_marker.tick == new_tick {
+                return;
+            }
+            let mut moved = old_marker.clone();
+            moved.tick = new_tick;
+            let ops = vec![
+                yeban_model::Op::DeletePlaybackMarker { marker: old_marker },
+                yeban_model::Op::AddPlaybackMarker { marker: moved },
+            ];
+            if port
+                .commit_ops(now_ms(), "move playback marker", ops)
+                .is_ok()
+            {
+                refresh_undo_window(&ui, port, true);
+            } else {
+                report_marker_rejected(&ui, crate::tr!("移动标记"));
             }
         }
     });

@@ -97,7 +97,7 @@ mod tests {
     /// 常量扩容时本判据自动跟随（不会像手抄清单那样漏掉新增格式）。
     #[test]
     fn every_supported_audio_extension_routes_to_audio() {
-        assert_eq!(SUPPORTED_AUDIO_IMPORT_EXTENSIONS.len(), 7);
+        assert_eq!(SUPPORTED_AUDIO_IMPORT_EXTENSIONS.len(), 8);
         for extension in SUPPORTED_AUDIO_IMPORT_EXTENSIONS {
             let path = format!("/tmp/take.{extension}");
             assert_eq!(
@@ -139,7 +139,7 @@ mod tests {
     #[test]
     fn unknown_and_missing_extensions_are_rejected_with_a_label() {
         for path in [
-            "/tmp/take.mp3",
+            "/tmp/take.caf",
             "/tmp/take.rf64",
             "/tmp/take.bw64",
             "/tmp/take",
@@ -151,8 +151,8 @@ mod tests {
             );
             assert!(!drop_route(Path::new(path)).is_accepted());
         }
-        assert_eq!(drop_extension_label(Path::new("/tmp/take.mp3")), ".mp3");
-        assert_eq!(drop_extension_label(Path::new("/tmp/take.MP3")), ".MP3");
+        assert_eq!(drop_extension_label(Path::new("/tmp/take.caf")), ".caf");
+        assert_eq!(drop_extension_label(Path::new("/tmp/take.CAF")), ".CAF");
         assert_eq!(drop_extension_label(Path::new("/tmp/take")), "<无扩展名>");
     }
 

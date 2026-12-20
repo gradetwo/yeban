@@ -10960,3 +10960,77 @@ mod t2019924_clip_fade_containment_tests {
         );
     }
 }
+
+/// Build atomic ops to insert `bars` empty bars at `at_tick`, shifting all downstream placements,
+/// markers, sections, tempo/time-signature points (`> 0`), and cycle/punch markers by `+delta`.
+#[must_use]
+pub fn insert_bars_ops(
+    project: &yeban_model::YebanProjectV1,
+    at_tick: u64,
+    bars: u64,
+) -> Vec<yeban_model::ops::Op> {
+    use yeban_model::ops::Op;
+    if bars == 0 {
+        return Vec::new();
+    }
+    let num = u64::from(project.time_signature.numerator.max(1));
+    let den = u64::from(project.time_signature.denominator.max(1));
+    let bar_ticks = ((num * 4 * yeban_model::PPQ) / den).max(1);
+    let delta = bar_ticks.saturating_mul(bars);
+    let mut ops = Vec::new();
+
+    for track in project.tracks.values() {
+        for placement in track.clips.values() {
+            if placement.start_tick >= at_tick {
+                let new_start = placement.start_tick.saturating_add(delta);
+                ops.push(Op::MoveClipPlacement {
+                    track_id: track.id,
+                    placement_id: placement.id,
+                    old_start_tick: placement.start_tick,
+                    new_start_tick: new_start,
+                });
+            }
+        }
+    }
+    for marker in &project.markers {
+        if marker.tick >= at_tick {
+            let mut moved = marker.clone();
+            moved.tick = moved.tick.saturating_add(delta);
+            ops.push(Op::DeletePlaybackMarker {
+                marker: marker.clone(),
+            });
+            ops.push(Op::AddPlaybackMarker { marker: moved });
+        }
+    }
+    for section in project.sections.values() {
+        if section.start_tick >= at_tick {
+            let mut moved = section.clone();
+            moved.start_tick = moved.start_tick.saturating_add(delta);
+            moved.end_tick = moved.end_tick.saturating_add(delta);
+            ops.push(Op::SetSection {
+                section_id: section.id,
+                old_section: Some(section.clone()),
+                new_section: moved,
+            });
+        }
+    }
+    let old_transport = project.transport;
+    let mut new_transport = old_transport;
+    if let Some(s) = new_transport.cycle_start_tick
+        && s >= at_tick
+    {
+        new_transport.cycle_start_tick = Some(s.saturating_add(delta));
+    }
+    if let Some(e) = new_transport.cycle_end_tick
+        && e >= at_tick
+    {
+        new_transport.cycle_end_tick = Some(e.saturating_add(delta));
+    }
+    if new_transport != old_transport {
+        ops.push(Op::SetTransportConfig {
+            old_config: old_transport,
+            new_config: new_transport,
+        });
+    }
+    ops
+}

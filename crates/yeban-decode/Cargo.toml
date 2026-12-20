@@ -38,6 +38,7 @@ symphonia = { workspace = true, features = [
     "wav",
     "ogg",
     "flac",
+    "mp3",
     "pcm",
     "adpcm",
     "vorbis",

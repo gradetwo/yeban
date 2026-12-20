@@ -50,10 +50,10 @@ fn main() {
         let r5 = yeban_app::macos_drop::simulate_accept(&[PathBuf::from("/tmp/a.flac")]);
         let r6 = yeban_app::macos_drop::simulate_accept(&[PathBuf::from("/tmp/a.aiff")]);
         let r7 = yeban_app::macos_drop::simulate_accept(&[PathBuf::from("/tmp/a.mid")]);
-        let r8 = yeban_app::macos_drop::simulate_accept(&[PathBuf::from("/tmp/a.mp3")]);
+        let r8 = yeban_app::macos_drop::simulate_accept(&[PathBuf::from("/tmp/a.caf")]);
         println!(
             "SMOKE install=ok accept_project={r1} accept_audio={r2} reject_txt={r3} drop_two={r4} \
-             accept_flac={r5} accept_aiff={r6} accept_midi={r7} reject_mp3={r8}"
+             accept_flac={r5} accept_aiff={r6} accept_midi={r7} reject_caf={r8}"
         );
         let _ = slint::quit_event_loop();
     })

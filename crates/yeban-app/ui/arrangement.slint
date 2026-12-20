@@ -1,4 +1,5 @@
 import { ImeAwareTextInput, Theme, TrackData, TimelineBlockData, RulerTick, Tokens, TooltipBubble, UiMonoText, UiText, ShortcutText } from "tokens.slint";
+import { MarkerListItem } from "transport_bar.slint";
 
 component TrackContextMenuItem inherits Rectangle {
     in property <string> a11y-id;
@@ -71,6 +72,9 @@ export component ArrangementViewport inherits Rectangle {
     in property <[color]> section-colors: [];
     in property <[length]> section-positions: [];
     in property <[length]> section-widths: [];
+    in property <[MarkerListItem]> marker-list: [];
+    callback marker-jump-to(string);
+    callback marker-moved(string, int);
     in-out property <int> beats-per-bar: 4;
     in-out property <int> grid-label-stride: 1;
     in-out property <int> grid-line-unit: 1;
@@ -347,7 +351,7 @@ export component ArrangementViewport inherits Rectangle {
         root.track-context-track-index = track-index;
         root.track-context-armed = armed;
         root.track-context-menu-x = Math.min(root.width - 250px, Math.max(0px, local-x));
-        root.track-context-menu-y = Math.min(root.height - 398px, Math.max(0px, local-y));
+        root.track-context-menu-y = Math.min(root.height - 458px, Math.max(0px, local-y));
         track-context-popup.show();
     }
 
@@ -953,6 +957,79 @@ export component ArrangementViewport inherits Rectangle {
                                 text: root.hover-time-text;
                                 is-visible: ruler-touch.has-hover;
                                 tip-offset-y: 26px;
+                            }
+
+                            for marker in root.marker-list : Rectangle {
+                                property <length> marker-x: (marker.tick / Math.max(1, root.ticks-per-pixel)) * 1px - root.scroll-x;
+                                visible: self.marker-x >= -20px && self.marker-x <= parent.width + 20px;
+                                x: self.marker-x + marker-touch.drag-dx;
+                                y: 0px;
+                                width: 1px;
+                                height: parent.height;
+                                background: Tokens.gold;
+
+                                marker-flag := Rectangle {
+                                    x: 0px;
+                                    y: 0px;
+                                    width: Math.max(18px, Math.min(72px, marker-lbl.preferred-width + 8px));
+                                    height: 13px;
+                                    border-radius: 2px;
+                                    background: marker-touch.pressed || marker-touch.has-hover
+                                        ? Tokens.gold : Tokens.gold-deep;
+
+                                    marker-lbl := Text {
+                                        x: 4px;
+                                        width: parent.width - 6px;
+                                        height: parent.height;
+                                        text: marker.label != "" ? marker.label : "M";
+                                        color: Tokens.bg-shell;
+                                        font-family: Tokens.font-ui;
+                                        font-size: 9px;
+                                        font-weight: 700;
+                                        vertical-alignment: center;
+                                        overflow: elide;
+                                    }
+
+                                    marker-touch := TouchArea {
+                                        width: parent.width;
+                                        height: parent.height;
+                                        mouse-cursor: MouseCursor.ew-resize;
+                                        property <bool> dragging: false;
+                                        property <bool> moved-far: false;
+                                        property <length> press-abs-x: 0px;
+                                        property <length> drag-dx: 0px;
+                                        pointer-event(event) => {
+                                            if event.kind == PointerEventKind.down
+                                                && event.button == PointerEventButton.left {
+                                                self.dragging = true;
+                                                self.moved-far = false;
+                                                self.press-abs-x = self.absolute-position.x + self.mouse-x;
+                                            } else if event.kind == PointerEventKind.move && self.dragging {
+                                                let dx = (self.absolute-position.x + self.mouse-x) - self.press-abs-x;
+                                                self.drag-dx = dx;
+                                                if Math.abs(dx) > 3px {
+                                                    self.moved-far = true;
+                                                }
+                                            } else if event.kind == PointerEventKind.up && self.dragging {
+                                                let dx = (self.absolute-position.x + self.mouse-x) - self.press-abs-x;
+                                                let did-move = self.moved-far || Math.abs(dx) > 3px;
+                                                self.drag-dx = 0px;
+                                                self.dragging = false;
+                                                self.moved-far = false;
+                                                if did-move {
+                                                    let new-tick = Math.max(0, marker.tick + Math.round((dx / 1px) * Math.max(1, root.ticks-per-pixel)));
+                                                    root.marker-moved(marker.id, new-tick);
+                                                } else {
+                                                    root.marker-jump-to(marker.id);
+                                                }
+                                            } else if event.kind == PointerEventKind.cancel {
+                                                self.drag-dx = 0px;
+                                                self.dragging = false;
+                                                self.moved-far = false;
+                                            }
+                                        }
+                                    }
+                                }
                             }
 
                             if root.is-looping && root.cycle-end-px > root.cycle-start-px : Rectangle {
@@ -4481,7 +4558,7 @@ export component ArrangementViewport inherits Rectangle {
         x: root.track-context-menu-x;
         y: root.track-context-menu-y;
         width: Math.max(250px, popup_menu_col.preferred-width + 12px);
-        height: 398px;
+        height: 458px;
         close-policy: close-on-click-outside;
 
         Rectangle {
@@ -4504,6 +4581,11 @@ export component ArrangementViewport inherits Rectangle {
                     a11y-id: "arrangement-track-context-rename";
                     label: @tr("重命名当前选中轨道");
                     activate => { root.activate-track-context-item("rename", ""); }
+                }
+                TrackContextMenuItem {
+                    a11y-id: "";
+                    label: @tr("更换轨道颜色");
+                    activate => { root.activate-track-context-item("action", "track-color-cycle"); }
                 }
                 TrackContextMenuItem {
                     a11y-id: "arrangement-track-context-folder-create";

@@ -1100,6 +1100,126 @@ pub struct ExtractedMidiNote {
     pub confidence: f64,
 }
 
+/// Tighten coarse vocal_refine note bounds (`pre_s`/`off_s`, which include a 42.67ms Hann window)
+/// using a fine short-time RMS envelope (2ms window, 1ms hop, -12 dB relative threshold).
+fn refine_note_bounds_rms(
+    mono: &[f32],
+    sample_rate: u32,
+    coarse_start_s: f64,
+    coarse_end_s: f64,
+) -> (f64, f64) {
+    let sr = f64::from(sample_rate);
+    let s0 = (coarse_start_s.max(0.0) * sr).floor() as usize;
+    let s1 = ((coarse_end_s.max(coarse_start_s) * sr).ceil() as usize).min(mono.len());
+    let win = ((sample_rate as usize) * 2 / 1000).max(8);
+    let hop = ((sample_rate as usize) / 1000).max(4);
+    if s1 <= s0 + win {
+        return (coarse_start_s, coarse_end_s);
+    }
+    let slice = &mono[s0..s1];
+    let mut frames = Vec::with_capacity((slice.len() - win) / hop + 1);
+    let mut peak_rms = 0.0_f64;
+    let mut pos = 0usize;
+    while pos + win <= slice.len() {
+        let mut sum_sq = 0.0_f64;
+        for &x in &slice[pos..pos + win] {
+            sum_sq += f64::from(x) * f64::from(x);
+        }
+        let rms = (sum_sq / win as f64).sqrt();
+        if rms > peak_rms {
+            peak_rms = rms;
+        }
+        frames.push((pos, rms));
+        pos += hop;
+    }
+    if peak_rms <= 1e-6 || frames.is_empty() {
+        return (coarse_start_s, coarse_end_s);
+    }
+    let threshold = 0.25 * peak_rms;
+    let first = frames.iter().find(|&&(_, r)| r >= threshold);
+    let last = frames.iter().rev().find(|&&(_, r)| r >= threshold);
+    match (first, last) {
+        (Some(&(f_pos, _)), Some(&(l_pos, _))) if l_pos >= f_pos => {
+            let start_s = (s0 + f_pos) as f64 / sr;
+            let end_s = (s0 + l_pos + win).min(s1) as f64 / sr;
+            (start_s, end_s.max(start_s + 1.0 / sr))
+        }
+        _ => (coarse_start_s, coarse_end_s),
+    }
+}
+
+/// Check fundamental (`k=1`) and harmonic (`k=1..=6`) energy support at `f0_hz` using exact
+/// Hann-windowed Goertzel evaluation against total signal energy (Parseval's theorem).
+/// Prevents missing-fundamental or inharmonic dual-tone phantoms from reporting confidence 1.0.
+fn spectral_pitch_confidence_scale(
+    mono: &[f32],
+    sample_rate: u32,
+    start_s: f64,
+    end_s: f64,
+    f0_hz: f64,
+) -> f64 {
+    let sr = f64::from(sample_rate);
+    let s0 = (start_s.max(0.0) * sr).floor() as usize;
+    let s1 = ((end_s.max(start_s) * sr).ceil() as usize).min(mono.len());
+    let len = s1.saturating_sub(s0).min(4096);
+    if len < 64 || !f0_hz.is_finite() || f0_hz <= 0.0 || f0_hz >= sr * 0.45 {
+        return 1.0;
+    }
+    let mid = (s0 + s1) / 2;
+    let start = mid.saturating_sub(len / 2).min(mono.len() - len);
+    let window = &mono[start..start + len];
+    let n = len as f64;
+    let mut win_sum = 0.0_f64;
+    let mut win_sq_sum = 0.0_f64;
+    let mut total_energy = 0.0_f64;
+    let mut windowed = Vec::with_capacity(len);
+    for (i, &x) in window.iter().enumerate() {
+        let w = 0.5 * (1.0 - (2.0 * std::f64::consts::PI * i as f64 / n).cos());
+        let v = f64::from(x) * w;
+        windowed.push(v);
+        win_sum += w;
+        win_sq_sum += w * w;
+        total_energy += f64::from(x) * f64::from(x);
+    }
+    if total_energy <= 1e-12 || win_sq_sum <= 1e-12 {
+        return 0.0;
+    }
+    let avg_power = total_energy / n;
+    let goertzel_power = |freq: f64| -> f64 {
+        let omega = 2.0 * std::f64::consts::PI * freq / sr;
+        let coeff = 2.0 * omega.cos();
+        let mut q1 = 0.0_f64;
+        let mut q2 = 0.0_f64;
+        for &v in &windowed {
+            let q0 = coeff * q1 - q2 + v;
+            q2 = q1;
+            q1 = q0;
+        }
+        let mag_sq = q1 * q1 + q2 * q2 - coeff * q1 * q2;
+        // Convert Hann-windowed tone magnitude to equivalent signal power (same scale as avg_power).
+        (2.0 * mag_sq) / (win_sum * win_sum)
+    };
+    let mut f0_ratio = 0.0_f64;
+    let mut harmonic_ratio = 0.0_f64;
+    for k in 1..=6u32 {
+        let fk = f0_hz * f64::from(k);
+        if fk >= sr * 0.48 {
+            break;
+        }
+        let ratio = (goertzel_power(fk) / avg_power).clamp(0.0, 1.0);
+        if k == 1 {
+            f0_ratio = ratio;
+        }
+        harmonic_ratio += ratio;
+    }
+    let harmonic_ratio = harmonic_ratio.clamp(0.0, 1.0);
+    if f0_ratio < 0.05 || harmonic_ratio < 0.35 {
+        (harmonic_ratio.min(f0_ratio.max(0.05) * 4.0)).clamp(0.0, 0.35)
+    } else {
+        harmonic_ratio
+    }
+}
+
 /// 音频转 MIDI：基于 `yeban_dsp::vocal_refine::refine_note` 逐段提取单音基频、起止时间与力度。
 #[must_use]
 pub fn audio_to_midi_notes(
@@ -1141,14 +1261,15 @@ pub fn audio_to_midi_notes(
         if !midi_f.is_finite() {
             continue;
         }
+        let (start_s, end_s) =
+            refine_note_bounds_rms(mono, sample_rate, refined.pre_s, refined.off_s);
         let pitch = midi_f.round().clamp(0.0, 127.0) as u8;
-        let start_tick = (refined.pre_s.max(0.0) * ticks_per_sec).round() as u64;
-        let end_tick = (refined.off_s.max(refined.pre_s) * ticks_per_sec).round() as u64;
+        let start_tick = (start_s.max(0.0) * ticks_per_sec).round() as u64;
+        let end_tick = (end_s.max(start_s) * ticks_per_sec).round() as u64;
         let duration_ticks = end_tick.saturating_sub(start_tick).max(1);
 
-        let s0 = ((refined.pre_s.max(0.0) * f64::from(sample_rate)) as usize).min(mono.len());
-        let s1 =
-            ((refined.off_s.max(refined.pre_s) * f64::from(sample_rate)) as usize).min(mono.len());
+        let s0 = ((start_s.max(0.0) * f64::from(sample_rate)) as usize).min(mono.len());
+        let s1 = ((end_s.max(start_s) * f64::from(sample_rate)) as usize).min(mono.len());
         let rms = if s1 > s0 {
             let sum_sq: f64 = mono[s0..s1]
                 .iter()
@@ -1159,12 +1280,20 @@ pub fn audio_to_midi_notes(
             0.25
         };
         let velocity = (rms.sqrt() * 127.0).round().clamp(1.0, 127.0) as u8;
+        let spectral_scale = spectral_pitch_confidence_scale(
+            mono,
+            sample_rate,
+            start_s,
+            end_s,
+            refined.f0_median_hz,
+        );
+        let confidence = (refined.confidence * spectral_scale).clamp(0.0, 1.0);
         notes.push(ExtractedMidiNote {
             start_tick,
             duration_ticks,
             pitch,
             velocity,
-            confidence: refined.confidence,
+            confidence,
         });
     }
     notes
@@ -1256,5 +1385,56 @@ mod tests {
             "rollback must remove newly created slice"
         );
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn audio_to_midi_tightens_dry_sine_bounds_and_caps_dual_tone_confidence() {
+        let sr = 48_000u32;
+        let len = sr as usize; // 1.0s
+        let mut dry = vec![0.0_f32; len];
+        let start = (0.30 * sr as f64) as usize;
+        let end = (0.80 * sr as f64) as usize;
+        for (i, sample) in dry[start..end].iter_mut().enumerate() {
+            *sample =
+                0.5 * (2.0 * std::f64::consts::PI * 440.0 * i as f64 / sr as f64).sin() as f32;
+        }
+        let notes = audio_to_midi_notes(&dry, sr, 120.0, &[0.30]);
+        assert_eq!(notes.len(), 1, "expected 1 note from dry sine");
+        let n = &notes[0];
+        assert_eq!(n.pitch, 69);
+        assert!(
+            (n.start_tick as i64 - 576).abs() <= 8,
+            "start_tick should be close to 576, got {}",
+            n.start_tick
+        );
+        assert!(
+            (n.duration_ticks as i64 - 960).abs() <= 16,
+            "duration_ticks should be close to 960, got {}",
+            n.duration_ticks
+        );
+        assert!(
+            n.confidence > 0.8,
+            "dry sine should keep high confidence: {}",
+            n.confidence
+        );
+
+        for (f1, f2) in [(440.0_f64, 659.25_f64), (440.0_f64, 523.25_f64)] {
+            let mut dual = vec![0.0_f32; len];
+            for (i, sample) in dual[start..end].iter_mut().enumerate() {
+                let t = i as f64 / sr as f64;
+                *sample = 0.35
+                    * ((2.0 * std::f64::consts::PI * f1 * t).sin()
+                        + (2.0 * std::f64::consts::PI * f2 * t).sin()) as f32;
+            }
+            let dual_notes = audio_to_midi_notes(&dual, sr, 120.0, &[0.30]);
+            if let Some(dn) = dual_notes.first() {
+                assert!(
+                    dn.confidence < 0.5,
+                    "dual tone ({f1}+{f2}) must not report high confidence, got {} (pitch {})",
+                    dn.confidence,
+                    dn.pitch
+                );
+            }
+        }
     }
 }

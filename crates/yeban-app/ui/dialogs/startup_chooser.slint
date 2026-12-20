@@ -39,6 +39,8 @@ export component StartupChooserDialog inherits Rectangle {
 
     callback category-selected(int);
     callback entry-activated(int);
+    callback recent-relink(int);
+    callback recent-remove(int);
     callback search-changed(string);
     callback new-project();
     callback open-existing();
@@ -1285,7 +1287,7 @@ export component StartupChooserDialog inherits Rectangle {
                         UiText {
                             x: Tokens.space-6;
                             y: 1px;
-                            width: parent.width - 32px;
+                            width: max(0px, parent.width - 176px);
                             height: 19px;
                             text: row.label;
                             color: Tokens.ink-2;
@@ -1296,12 +1298,60 @@ export component StartupChooserDialog inherits Rectangle {
                         UiText {
                             x: Tokens.space-6;
                             y: 20px;
-                            width: parent.width - 32px;
+                            width: max(0px, parent.width - 176px);
                             height: 14px;
                             text: row.detail;
                             color: Tokens.ink-2;
                             font-size: Tokens.font-size-xs;
                             overflow: elide;
+                        }
+
+                        Rectangle {
+                            x: parent.width - 140px;
+                            y: 7px;
+                            width: 72px;
+                            height: 22px;
+                            background: relink-touch.has-hover ? Tokens.bg-raised : Tokens.bg-panel-alt;
+                            border-radius: Tokens.radius-sm;
+                            border-width: 1px;
+                            border-color: Tokens.line;
+                            UiText {
+                                width: parent.width;
+                                height: parent.height;
+                                text: @tr("重新定位");
+                                color: Tokens.ink-1;
+                                font-size: Tokens.font-size-xs;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                            relink-touch := TouchArea {
+                                mouse-cursor: MouseCursor.pointer;
+                                clicked => { root.recent-relink(row.entry-index); }
+                            }
+                        }
+
+                        Rectangle {
+                            x: parent.width - 60px;
+                            y: 7px;
+                            width: 50px;
+                            height: 22px;
+                            background: remove-recent-touch.has-hover ? Tokens.bg-raised : Tokens.bg-panel-alt;
+                            border-radius: Tokens.radius-sm;
+                            border-width: 1px;
+                            border-color: Tokens.line;
+                            UiText {
+                                width: parent.width;
+                                height: parent.height;
+                                text: @tr("移除");
+                                color: Tokens.ink-1;
+                                font-size: Tokens.font-size-xs;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                            remove-recent-touch := TouchArea {
+                                mouse-cursor: MouseCursor.pointer;
+                                clicked => { root.recent-remove(row.entry-index); }
+                            }
                         }
                     }
 

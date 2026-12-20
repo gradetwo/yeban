@@ -282,18 +282,19 @@ pub fn detect_onsets(samples: &[f32], sample_rate: u32, options: &OnsetOptions) 
         candidates.push((frame, flux[frame]));
     }
 
-    candidates.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(Ordering::Equal));
-    let mut accepted = std::collections::BTreeSet::new();
-    let radius = min_gap.saturating_sub(1);
+    // Chronological refractory suppression: always keep the earliest transient in a cluster so
+    // raising `min_gap_ms` merges later hits into the first slice instead of dropping the leading
+    // audio segment before `onsets[0]`.
+    let mut accepted = Vec::new();
+    let mut last_accepted: Option<usize> = None;
     for (frame, _) in candidates {
         let onset = frame * hop;
-        let lo = onset.saturating_sub(radius);
-        let hi = onset.saturating_add(radius);
-        if accepted.range(lo..=hi).next().is_none() {
-            accepted.insert(onset);
+        if last_accepted.is_none_or(|prev| onset >= prev.saturating_add(min_gap)) {
+            accepted.push(onset);
+            last_accepted = Some(onset);
         }
     }
-    accepted.into_iter().collect()
+    accepted
 }
 
 /// tape 变速变调（`rate` = 输出速率 / 输入速率：`> 1` 变快变高，`< 1` 变慢变低）。
@@ -537,6 +538,34 @@ mod tests {
         assert!(
             long_max_err <= TOL,
             "long fade (384 kHz 500 ms, N={long_n}) max_err={long_max_err:.3e} exceeds TOL={TOL:.3e}"
+        );
+    }
+
+    #[test]
+    fn detect_onsets_keeps_earliest_hit_when_min_gap_merges_cluster() {
+        let sr = 48_000u32;
+        let mut audio = vec![0.0f32; sr as usize];
+        // Earlier weaker transient at 0.20s, followed 60ms later by a stronger transient at 0.26s.
+        for i in 0..480 {
+            audio[9_600 + i] = 0.25 * (1.0 - i as f32 / 480.0);
+        }
+        for i in 0..480 {
+            audio[12_480 + i] = 0.95 * (1.0 - i as f32 / 480.0);
+        }
+        let opts = OnsetOptions {
+            min_gap_ms: 150.0,
+            ..OnsetOptions::default()
+        };
+        let onsets = detect_onsets(&audio, sr, &opts);
+        assert_eq!(
+            onsets.len(),
+            1,
+            "cluster within min_gap_ms must merge into one slice: {onsets:?}"
+        );
+        assert!(
+            onsets[0] < 11_000,
+            "earliest hit (~9600) must be preserved as onsets[0], got {}",
+            onsets[0]
         );
     }
 }

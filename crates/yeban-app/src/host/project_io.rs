@@ -6231,9 +6231,11 @@ pub(super) fn wire_startup_chooser_with_scan(
             {
                 let mut guard = data_dl.borrow_mut();
                 if let Some(entry) = guard.demos.get_mut(idx) {
+                    let existing_bytes = std::fs::metadata(crate::demo_download::part_path(target))
+                        .map_or(0, |m| m.len());
                     entry.download = Some(crate::startup_chooser::DemoDownloadState::Downloading {
-                        received: 0,
-                        total: None,
+                        received: existing_bytes,
+                        total: Some(spec.size_bytes),
                     });
                 }
             }
@@ -6396,6 +6398,7 @@ pub(super) fn wire_startup_chooser_with_scan(
     {
         let weak = ui.as_weak();
         let data_open = Rc::clone(&data);
+        let search_open = Rc::clone(&search_query);
         let open_load_entry = open_load.clone();
         let open_pending_entry = Rc::clone(&open_pending);
         ui.on_startup_entry_activated(move |index| {
@@ -6426,6 +6429,12 @@ pub(super) fn wire_startup_chooser_with_scan(
                         match crate::settings::forget_recent_project(&entry.path) {
                             Ok(()) => {
                                 data_open.borrow_mut().recent.retain(|e| e.path != entry.path);
+                                apply_startup_category(
+                                    &ui,
+                                    &data_open.borrow(),
+                                    ui.get_startup_category(),
+                                    &search_open.borrow(),
+                                );
                                 ui.set_startup_open_notice(
                                     format!(
                                         "recent project not found and removed: {}",
@@ -6632,6 +6641,89 @@ pub(super) fn wire_startup_chooser_with_scan(
                 }
                 open_new_startup_project(&ui, Rc::clone(&untitled_for_create), details, started);
             });
+        });
+    }
+
+    {
+        let weak = ui.as_weak();
+        let data_remove = Rc::clone(&data);
+        let search_remove = Rc::clone(&search_query);
+        ui.on_startup_recent_remove(move |index| {
+            let ui = upgrade_ui!(weak);
+            let started = std::time::Instant::now();
+            let Ok(idx) = usize::try_from(index) else {
+                return;
+            };
+            let Some(entry) = data_remove.borrow().recent.get(idx).cloned() else {
+                return;
+            };
+            match crate::settings::forget_recent_project(&entry.path) {
+                Ok(()) => {
+                    data_remove
+                        .borrow_mut()
+                        .recent
+                        .retain(|e| e.path != entry.path);
+                    apply_startup_category(
+                        &ui,
+                        &data_remove.borrow(),
+                        ui.get_startup_category(),
+                        &search_remove.borrow(),
+                    );
+                }
+                Err(reason) => {
+                    let message = format!("failed to remove recent project: {reason}");
+                    let receipt = module_receipt(
+                        "startup-chooser",
+                        &module_error_fields("recent-remove-failed", &message),
+                    );
+                    finish_module_receipt(&ui, &receipt, false, "startup-chooser", started);
+                }
+            }
+        });
+    }
+
+    {
+        let weak = ui.as_weak();
+        let data_relink = Rc::clone(&data);
+        let search_relink = Rc::clone(&search_query);
+        let open_load_relink = open_load.clone();
+        let open_pending_relink = Rc::clone(&open_pending);
+        let picker_relink = Rc::clone(&picker);
+        ui.on_startup_recent_relink(move |index| {
+            let ui = upgrade_ui!(weak);
+            let Ok(idx) = usize::try_from(index) else {
+                return;
+            };
+            let Some(entry) = data_relink.borrow().recent.get(idx).cloned() else {
+                return;
+            };
+            let picked = picker_relink.choose_open(
+                &crate::file_picker::PickerRequest::open(
+                    crate::file_picker::PickerTitle::OpenProject.text(),
+                )
+                .with_extensions(["yeban"]),
+            );
+            let Some(path) = picked else {
+                return;
+            };
+            let _ = crate::settings::forget_recent_project(&entry.path);
+            data_relink
+                .borrow_mut()
+                .recent
+                .retain(|e| e.path != entry.path);
+            apply_startup_category(
+                &ui,
+                &data_relink.borrow(),
+                ui.get_startup_category(),
+                &search_relink.borrow(),
+            );
+            if !begin_startup_open(
+                &ui,
+                &open_load_relink,
+                &open_pending_relink,
+                StartupOpenVia::Recent,
+                path,
+            ) {}
         });
     }
 
@@ -7372,7 +7464,7 @@ mod drop_import_kind_tests {
                 "{path}"
             );
         }
-        for path in ["tone.mp3", "tone.rf64", "tone", "song.yeban.bak"] {
+        for path in ["tone.caf", "tone.rf64", "tone", "song.yeban.bak"] {
             assert_eq!(
                 drop_import_kind(Path::new(path)),
                 DropImportKind::Unsupported,
@@ -7382,9 +7474,7 @@ mod drop_import_kind_tests {
     }
 
     #[test]
-    fn wave_and_wav_are_audio_mp3_is_unsupported() {
-        // T-FIX-2015995：`.wave` 与 `.wav` 同为 RIFF 容器，解码都接受；`.mp3`
-        // 拖入必须干净拒绝（解码侧的扩展名门是第二道防线）。
+    fn wave_wav_and_mp3_are_audio_caf_is_unsupported() {
         assert_eq!(
             drop_import_kind(Path::new("tone.wav")),
             DropImportKind::Audio
@@ -7395,6 +7485,10 @@ mod drop_import_kind_tests {
         );
         assert_eq!(
             drop_import_kind(Path::new("tone.mp3")),
+            DropImportKind::Audio
+        );
+        assert_eq!(
+            drop_import_kind(Path::new("tone.caf")),
             DropImportKind::Unsupported
         );
         assert_eq!(

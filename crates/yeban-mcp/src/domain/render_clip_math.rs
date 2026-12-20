@@ -78,6 +78,8 @@ pub enum ContainerSniff {
     Flac,
     /// `OggS`。
     Ogg,
+    /// ID3v2 或 MPEG 音频帧同步头。
+    Mp3,
     /// 魔数不认识（可能是别的容器，也可能就是坏字节）。
     Unknown,
 }
@@ -90,6 +92,7 @@ impl ContainerSniff {
             Self::RiffWave => "RIFF/WAVE",
             Self::Flac => "FLAC",
             Self::Ogg => "Ogg",
+            Self::Mp3 => "MP3",
             Self::Unknown => "unknown",
         }
     }
@@ -107,15 +110,20 @@ pub fn sniff_container(bytes: &[u8]) -> ContainerSniff {
     if bytes.starts_with(b"OggS") {
         return ContainerSniff::Ogg;
     }
+    if bytes.starts_with(b"ID3")
+        || (bytes.len() >= 2 && bytes[0] == 0xFF && (bytes[1] & 0xE0) == 0xE0)
+    {
+        return ContainerSniff::Mp3;
+    }
     ContainerSniff::Unknown
 }
 
 /// `yeban-decode` 启用的容器/编解码矩阵（响应与台账**共用同一份字符串**）。
 pub const SUPPORTED_ASSET_SUMMARY: &str =
-    "WAV (PCM 8/16/24/32-bit 与 f32, 含 ADPCM) / FLAC / Ogg-Vorbis; 1-2 声道";
+    "WAV (PCM 8/16/24/32-bit 与 f32, 含 ADPCM) / FLAC / Ogg-Vorbis / MP3; 1-2 声道";
 /// 明确**不**支持的容器/编解码（feature 未启用，遇到即 RENDER_FAILED）。
 pub const UNSUPPORTED_ASSET_SUMMARY: &str =
-    "Matroska / AIFF / CAF / ISO-MP4 / MP3 / AAC / ALAC (feature 未启用); 声道数 > 2";
+    "Matroska / CAF / ISO-MP4 / AAC / ALAC (feature 未启用); 声道数 > 2";
 /// 重采样口径（D26）的一句话说明。
 pub const RESAMPLER_SUMMARY: &str = "rubato Async::<f32>::new_sinc, 窗 BlackmanHarris2, sinc_len=256, chunk=1024, \
      max_relative_ratio=1.0, 前置延迟已被上游 process_all_into_buffer 裁掉";

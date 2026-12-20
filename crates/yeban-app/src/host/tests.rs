@@ -90,11 +90,38 @@ pub(super) fn clipboard_paste_from_port(ui: &MainWindow, port: &Rc<UndoPort>) ->
                         .unwrap_or(false)
                     })
                 });
+            if !ok
+                && !missing_asset
+                && let Some(path) = os_clipboard_audio_path()
+            {
+                super::import_audio_path(ui, Rc::clone(port), &path);
+                return true;
+            }
             if !missing_asset {
                 report_clipboard(ui, ClipboardVerb::Paste, ok);
             }
             ok
         }
+    }
+}
+
+fn os_clipboard_audio_path() -> Option<std::path::PathBuf> {
+    let text = arboard::Clipboard::new().ok()?.get_text().ok()?;
+    let trimmed = text
+        .lines()
+        .find(|line| {
+            let t = line.trim();
+            !t.is_empty() && !t.starts_with('#')
+        })?
+        .trim()
+        .trim_matches('"')
+        .trim_matches('\'');
+    let raw_path = trimmed.strip_prefix("file://").unwrap_or(trimmed);
+    let path = std::path::PathBuf::from(raw_path);
+    if path.is_file() && crate::import_audio::supported_audio_import_extension(&path) {
+        Some(path)
+    } else {
+        None
     }
 }
 

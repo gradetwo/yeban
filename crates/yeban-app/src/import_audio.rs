@@ -201,6 +201,7 @@ fn supported_import_formats() -> &'static str {
                 "aif" | "aiff" | "aifc" => "AIFF",
                 "flac" => "FLAC",
                 "ogg" => "OGG",
+                "mp3" => "MP3",
                 other => other,
             };
             if !containers
@@ -269,13 +270,15 @@ impl AudioImportError {
         match self {
             Self::Read { .. } => "检查文件路径是否正确、文件是否存在以及是否有读取权限，然后重试",
             Self::NotAFile { .. } => {
-                "请选择一个音频文件（WAV / AIFF / FLAC / OGG），而不是文件夹或其他类型"
+                "请选择一个音频文件（WAV / AIFF / FLAC / OGG / MP3），而不是文件夹或其他类型"
             }
             Self::TooLarge { .. } => "换一个更小的音频文件，或先在音频软件里裁剪、压缩后再导入",
-            Self::NoFileName { .. } => "把文件改成带有效文件名（如 .wav / .flac / .ogg）后重试",
+            Self::NoFileName { .. } => {
+                "把文件改成带有效文件名（如 .wav / .flac / .ogg / .mp3）后重试"
+            }
             Self::Decode { .. } => "确认文件未损坏，或转换为 PCM 或 float 格式的 WAV 后再导入",
             Self::UnsupportedExtension { .. } => {
-                "把音频转换为 WAV / AIFF / FLAC / OGG 后再导入（推荐 48 kHz/24-bit WAV）"
+                "把音频转换为 WAV / AIFF / FLAC / OGG / MP3 后再导入（推荐 48 kHz/24-bit WAV）"
             }
             Self::Refused(_) => "先处理工程状态冲突（例如完成未结束的编辑），再重试导入",
         }
@@ -809,11 +812,33 @@ mod tests {
     }
 
     #[test]
-    fn supported_extensions_include_wav_wave_flac_and_ogg() {
+    fn supported_extensions_include_wav_wave_flac_ogg_and_mp3() {
         assert_eq!(
             SUPPORTED_AUDIO_IMPORT_EXTENSIONS,
-            ["wav", "wave", "flac", "ogg", "aif", "aiff", "aifc"]
+            ["wav", "wave", "flac", "ogg", "mp3", "aif", "aiff", "aifc"]
         );
+    }
+
+    #[test]
+    fn mp3_imports_through_yeban_decode() {
+        let samples: Vec<f32> = (0..8192)
+            .map(|i| ((i as f32) * 0.05).sin() * 0.25)
+            .collect();
+        let mp3_bytes = yeban_render::lossy::encode_mp3(
+            &samples,
+            44_100,
+            1,
+            yeban_render::lossy::LossySettings::default(),
+        )
+        .expect("encode test MP3");
+        let path = temp_file("synth.mp3", &mp3_bytes);
+        let planned = plan(&path)
+            .expect(".mp3 must import through yeban-decode")
+            .expect("plan should not be cancelled");
+        assert_eq!(planned.facts.sample_rate, 44_100);
+        assert_eq!(planned.facts.channels, 1);
+        assert!(planned.facts.frames > 0);
+        assert_eq!(planned.name, "synth");
     }
 
     #[test]
@@ -841,11 +866,11 @@ mod tests {
 
     #[test]
     fn unsupported_extension_rejected_before_decode() {
-        let path = temp_file("tone.mp3", b"\xff\xfb\x90\x00garbage-not-a-wav");
-        let error = plan(&path).expect_err("mp3 必须在读盘之前就被扩展名门拒绝");
+        let path = temp_file("tone.caf", b"caffgarbage-not-a-wav");
+        let error = plan(&path).expect_err("caf 必须在读盘之前就被扩展名门拒绝");
         assert!(
-            matches!(error, AudioImportError::UnsupportedExtension { ref extension, .. } if extension == "mp3"),
-            "应为 UnsupportedExtension(mp3)，实为 {error:?}"
+            matches!(error, AudioImportError::UnsupportedExtension { ref extension, .. } if extension == "caf"),
+            "应为 UnsupportedExtension(caf)，实为 {error:?}"
         );
         let shown = error.to_string();
         assert!(
@@ -938,6 +963,7 @@ mod tests {
                 "aif" | "aiff" | "aifc" => "AIFF",
                 "flac" => "FLAC",
                 "ogg" => "OGG",
+                "mp3" => "MP3",
                 other => other,
             };
             assert!(
