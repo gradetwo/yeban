@@ -3155,7 +3155,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         spec_id: "MCP-TOOL-EXT-DRUM-GENERATE",
         name: "yeban_generate_drum_pattern",
         category: ToolCategory::Edit,
-        summary: "按 52 种内置风格与乐句角色生成鼓型并落成 MIDI 片段（提案路径，`autoMerge` 可直接落 main），同参数同 `seed` 逐字节复现。`trackId` 缺省时新建鼓轨，目标轨无音源时按风格族装默认鼓组；未知风格 ⇒ `STYLE_NOT_FOUND`（附 `availableStyles`）；响应字段见 outputSchema。",
+        summary: "按 54 种内置风格与乐句角色生成鼓型并落成 MIDI 片段（提案路径，`autoMerge` 可直接落 main），同参数同 `seed` 逐字节复现。`trackId` 缺省时新建鼓轨，目标轨无音源时按风格族装默认鼓组；未知风格 ⇒ `STYLE_NOT_FOUND`（附 `availableStyles`）；响应字段见 outputSchema。",
         scope: Scope::AppAdmin,
         side_effect: SideEffect::ProjectState,
         params: &[
@@ -3163,7 +3163,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "style",
                 "string",
                 true,
-                "风格预置 id（出厂 52 个：trap/drill/phonk/lofi/boombap/afro-house/guofeng-pop/kpop/house/techno/edm/pop/rock/jazz/funk/city-pop/rnb/hiphop/pluggnb/amapiano/melodic-techno/rage/tech-house/speed-garage/bedroom-pop/anison/jersey-club/baile-funk/reggaeton/afrobeats/drum-and-bass/dubstep/future-bass/hyperpop/mandopop-ballad/indie-rock/synthwave/emo-trap/uk-garage/jungle/trance/hard-techno/neo-soul/g-funk/dream-pop/slap-house/nu-disco/bossa-nova/vinahouse/chinese-slow-shake/vocaloid-rock/three-step）；不存在 ⇒ STYLE_NOT_FOUND",
+                "风格预置 id（出厂 54 个：trap/drill/phonk/lofi/boombap/afro-house/guofeng-pop/kpop/house/techno/edm/pop/rock/jazz/funk/city-pop/rnb/hiphop/pluggnb/amapiano/melodic-techno/rage/tech-house/speed-garage/bedroom-pop/anison/jersey-club/baile-funk/reggaeton/afrobeats/drum-and-bass/dubstep/future-bass/hyperpop/mandopop-ballad/indie-rock/synthwave/emo-trap/uk-garage/jungle/trance/hard-techno/neo-soul/g-funk/dream-pop/slap-house/nu-disco/bossa-nova/vinahouse/chinese-slow-shake/vocaloid-rock/three-step/march/orchestral-percussion）；不存在 ⇒ STYLE_NOT_FOUND",
             ),
             enum_param(
                 "loop",

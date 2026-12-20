@@ -42,7 +42,7 @@ fn embedded_declared_samples(instrument_sfz: &str) -> Option<&'static [String]> 
 }
 
 /// 工厂预制登记：标识 → 仓库 `assets/presets/` 里的 JSON（编译期内嵌；目录与登记的对账见判据 `factory_preset_registry_matches_assets_dir`）。
-const FACTORY_PRESETS: [(&str, &str); 215] = [
+const FACTORY_PRESETS: [(&str, &str); 230] = [
     // 18 件内置零下载音源（PolySynth x9 + Modal x5 + DrumMachine x4）
     (
         "sys:yeban-synth:warm-analog-pad",
@@ -907,6 +907,66 @@ const FACTORY_PRESETS: [(&str, &str); 215] = [
     (
         "sys:internal:studio-bass-svt-multiband",
         include_str!("../../../../assets/presets/studio-bass-svt-multiband.json"),
+    ),
+    (
+        "sys:yeban-synth:acoustic-grand-piano",
+        include_str!("../../../../assets/presets/synth-acoustic-grand-piano.json"),
+    ),
+    (
+        "sys:yeban-synth:solo-violin-bowed",
+        include_str!("../../../../assets/presets/synth-solo-violin-bowed.json"),
+    ),
+    (
+        "sys:yeban-synth:warm-viola-strings",
+        include_str!("../../../../assets/presets/synth-warm-viola-strings.json"),
+    ),
+    (
+        "sys:yeban-synth:clarinet-warm-wood",
+        include_str!("../../../../assets/presets/synth-clarinet-warm-wood.json"),
+    ),
+    (
+        "sys:yeban-synth:oboe-reedy-solo",
+        include_str!("../../../../assets/presets/synth-oboe-reedy-solo.json"),
+    ),
+    (
+        "sys:yeban-synth:bassoon-deep-reed",
+        include_str!("../../../../assets/presets/synth-bassoon-deep-reed.json"),
+    ),
+    (
+        "sys:yeban-synth:french-horn-warm",
+        include_str!("../../../../assets/presets/synth-french-horn-warm.json"),
+    ),
+    (
+        "sys:yeban-synth:alto-sax-warm",
+        include_str!("../../../../assets/presets/synth-alto-sax-warm.json"),
+    ),
+    (
+        "sys:yeban-synth:accordion-musette",
+        include_str!("../../../../assets/presets/synth-accordion-musette.json"),
+    ),
+    (
+        "sys:yeban-synth:blues-harmonica-reed",
+        include_str!("../../../../assets/presets/synth-blues-harmonica-reed.json"),
+    ),
+    (
+        "sys:yeban-synth:cathedral-pipe-organ",
+        include_str!("../../../../assets/presets/synth-cathedral-pipe-organ.json"),
+    ),
+    (
+        "sys:yeban-modal:conga-hand-drum",
+        include_str!("../../../../assets/presets/modal-conga-hand-drum.json"),
+    ),
+    (
+        "sys:yeban-synth:shaker-percussion",
+        include_str!("../../../../assets/presets/synth-shaker-percussion.json"),
+    ),
+    (
+        "sys:yeban-synth:tambourine-jingle",
+        include_str!("../../../../assets/presets/synth-tambourine-jingle.json"),
+    ),
+    (
+        "sys:yeban-synth:hand-clap-percussion",
+        include_str!("../../../../assets/presets/synth-hand-clap-percussion.json"),
     ),
 ];
 
@@ -3188,7 +3248,7 @@ mod tests {
     #[test]
     fn all_factory_presets_parse_and_match_registry() {
         use std::collections::BTreeSet;
-        assert_eq!(FACTORY_PRESETS.len(), 215, "expected 215 factory presets");
+        assert_eq!(FACTORY_PRESETS.len(), 230, "expected 230 factory presets");
         let expected: BTreeSet<&str> = yeban_model::preset::FACTORY_PRESET_IDS
             .iter()
             .copied()
@@ -3249,8 +3309,8 @@ mod tests {
             }
         }
         assert_eq!(
-            internal_count, 138,
-            "expected 138 zero-download internal presets"
+            internal_count, 153,
+            "expected 153 zero-download internal presets"
         );
         assert_eq!(sfz_count, 77, "expected 77 SFZ presets");
         let actual: BTreeSet<&str> = seen.iter().map(|s| s.as_str()).collect();

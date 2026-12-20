@@ -3794,7 +3794,7 @@ pub fn lane_chain_generation_violations(preset: &DrumStylePreset) -> Vec<String>
 }
 
 /// 出厂风格的嵌入源（id 与文件一一对应；条数不写死在注释里 ——
-const FACTORY_SOURCES: [(&str, &str); 52] = [
+const FACTORY_SOURCES: [(&str, &str); 54] = [
     ("trap", include_str!("../drum_styles/trap.json")),
     ("drill", include_str!("../drum_styles/drill.json")),
     ("phonk", include_str!("../drum_styles/phonk.json")),
@@ -3880,6 +3880,11 @@ const FACTORY_SOURCES: [(&str, &str); 52] = [
         include_str!("../drum_styles/vocaloid-rock.json"),
     ),
     ("three-step", include_str!("../drum_styles/three-step.json")),
+    ("march", include_str!("../drum_styles/march.json")),
+    (
+        "orchestral-percussion",
+        include_str!("../drum_styles/orchestral-percussion.json"),
+    ),
 ];
 
 /// 出厂风格 id 清单（顺序即 UI 列表顺序）。

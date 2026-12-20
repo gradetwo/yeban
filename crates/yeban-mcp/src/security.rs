@@ -1041,8 +1041,8 @@ impl TokenFileLock {
                 source,
             })?;
         }
-        let max_wait = std::time::Duration::from_secs(5);
-        let stale_after = std::time::Duration::from_secs(5);
+        let max_wait = std::time::Duration::from_secs(15);
+        let stale_after = std::time::Duration::from_secs(30);
         let started = std::time::Instant::now();
         loop {
             match fs::OpenOptions::new()
@@ -1073,7 +1073,7 @@ impl TokenFileLock {
                             ),
                         });
                     }
-                    std::thread::sleep(std::time::Duration::from_millis(10));
+                    std::thread::sleep(std::time::Duration::from_millis(5));
                 }
                 Err(source) => {
                     return Err(SecurityError::Io {

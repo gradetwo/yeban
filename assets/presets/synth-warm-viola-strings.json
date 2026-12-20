@@ -1,0 +1,209 @@
+{
+  "format": 1,
+  "id": "sys:yeban-synth:warm-viola-strings",
+  "name": "Warm Viola Strings",
+  "instrument": "yeban-synth",
+  "instrument_sfz": "",
+  "scope": "instrument",
+  "author": "Yeban factory",
+  "version": "1.1.0",
+  "strip": {
+    "input_gain_db": 0.0,
+    "hpf": {
+      "freq_hz": 110
+    },
+    "eq_enabled": true,
+    "eq": {
+      "low_gain": 1.4,
+      "low_freq": 220,
+      "mid_gain": 1.2,
+      "mid_freq": 980,
+      "mid_q": 1.0,
+      "high_gain": 0.6,
+      "high_freq": 5600
+    },
+    "filter_enabled": false,
+    "filter": {
+      "cutoff_hz": 20000.0,
+      "resonance": 0.0,
+      "drive": 0.0
+    },
+    "compressor_enabled": true,
+    "compressor": {
+      "threshold_db": -17.0,
+      "ratio": 2.4,
+      "knee_db": 6.0,
+      "detector_s": 0.006,
+      "attack_s": 0.016,
+      "release_s": 0.18,
+      "makeup_db": 0.5
+    },
+    "dyn_eq": {
+      "freq_hz": 300.0,
+      "threshold_db": -24.0,
+      "max_cut_db": 0.0,
+      "q": 1.2,
+      "ratio": 3.0
+    },
+    "width": 1.14,
+    "ms_mid_gain_db": 0.0,
+    "ms_mid_freq_hz": 2000.0,
+    "mono_below_hz": 0.0,
+    "output_gain_db": -0.5
+  },
+  "mix": {
+    "fader_db": 0.0,
+    "pan": 0.0
+  },
+  "sends": [],
+  "macros": [
+    {
+      "name": "亮度",
+      "value": 0.0,
+      "mappings": [
+        {
+          "target": {
+            "DeviceParam": {
+              "track_id": "00000000000000000000000000",
+              "slot_index": 0,
+              "param_index": 0
+            }
+          },
+          "depth": 2200.0
+        }
+      ]
+    },
+    {
+      "name": "空间混响",
+      "value": 0.0,
+      "mappings": [
+        {
+          "target": {
+            "DeviceParam": {
+              "track_id": "00000000000000000000000000",
+              "slot_index": 3,
+              "param_index": 2
+            }
+          },
+          "depth": 0.25
+        }
+      ]
+    }
+  ],
+  "saturation": {
+    "drive": 0.14,
+    "mix": 0.25,
+    "trim_db": -0.3,
+    "hf_hz": 7600,
+    "asym": 0.06
+  },
+  "reverb": {
+    "reverb_size": 0.74,
+    "reverb_damp": 0.42,
+    "reverb_wet": 0.3,
+    "reverb_predelay_s": 0.024,
+    "reverb_kind": 0.0,
+    "reverb_decay_s": 2.45,
+    "reverb_duck": 0.14
+  },
+  "devices": [
+    {
+      "id": "01J00000000000000000000403",
+      "name": "Warm Viola Strings",
+      "kind": "InternalInstrument",
+      "bypassed": false,
+      "params": [
+        {
+          "name": "cutoff_hz",
+          "value": 2050.0
+        },
+        {
+          "name": "resonance",
+          "value": 0.2
+        },
+        {
+          "name": "drive",
+          "value": 0.14
+        },
+        {
+          "name": "osc1_wave",
+          "value": 0.0
+        },
+        {
+          "name": "osc2_wave",
+          "value": 2.0
+        },
+        {
+          "name": "osc1_level",
+          "value": 0.86
+        },
+        {
+          "name": "osc1_detune_cents",
+          "value": -4.0
+        },
+        {
+          "name": "osc2_level",
+          "value": 0.54
+        },
+        {
+          "name": "osc2_detune_cents",
+          "value": 5.0
+        },
+        {
+          "name": "attack_s",
+          "value": 0.14
+        },
+        {
+          "name": "decay_s",
+          "value": 0.42
+        },
+        {
+          "name": "sustain",
+          "value": 0.85
+        },
+        {
+          "name": "release_s",
+          "value": 0.54
+        },
+        {
+          "name": "lfo_wave",
+          "value": 0.0
+        },
+        {
+          "name": "lfo_rate_hz",
+          "value": 5.1
+        },
+        {
+          "name": "lfo_depth",
+          "value": 7.0
+        },
+        {
+          "name": "lfo_target",
+          "value": 0.0
+        },
+        {
+          "name": "filter_env_attack_s",
+          "value": 0.16
+        },
+        {
+          "name": "filter_env_decay_s",
+          "value": 0.48
+        },
+        {
+          "name": "filter_env_sustain",
+          "value": 0.58
+        },
+        {
+          "name": "filter_env_release_s",
+          "value": 0.5
+        },
+        {
+          "name": "filter_env_depth",
+          "value": 0.85
+        }
+      ],
+      "latency_samples": 0
+    }
+  ],
+  "draft": false
+}

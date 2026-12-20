@@ -796,7 +796,7 @@ pub fn is_internal_instrument_slug(slug: &str) -> bool {
 }
 
 /// 工厂预制的标识（内置零下载音源 + 已登记 SFZ 乐器多风格预制；与 `assets/presets/` 目录的对账判据在 yeban-mcp）。
-pub const FACTORY_PRESET_IDS: [&str; 215] = [
+pub const FACTORY_PRESET_IDS: [&str; 230] = [
     // 内置合成器（yeban-synth，零下载开箱即用）
     "sys:yeban-synth:warm-analog-pad",
     "sys:yeban-synth:hollow-lead",
@@ -1019,6 +1019,22 @@ pub const FACTORY_PRESET_IDS: [&str; 215] = [
     "sys:internal:studio-vocal-octave-layer",
     "sys:internal:studio-guitar-crunch-v30",
     "sys:internal:studio-bass-svt-multiband",
+    // Batch 23 零下载核心声部补齐（15 件，开箱即用，无外部采样依赖）
+    "sys:yeban-synth:acoustic-grand-piano",
+    "sys:yeban-synth:solo-violin-bowed",
+    "sys:yeban-synth:warm-viola-strings",
+    "sys:yeban-synth:clarinet-warm-wood",
+    "sys:yeban-synth:oboe-reedy-solo",
+    "sys:yeban-synth:bassoon-deep-reed",
+    "sys:yeban-synth:french-horn-warm",
+    "sys:yeban-synth:alto-sax-warm",
+    "sys:yeban-synth:accordion-musette",
+    "sys:yeban-synth:blues-harmonica-reed",
+    "sys:yeban-synth:cathedral-pipe-organ",
+    "sys:yeban-modal:conga-hand-drum",
+    "sys:yeban-synth:shaker-percussion",
+    "sys:yeban-synth:tambourine-jingle",
+    "sys:yeban-synth:hand-clap-percussion",
 ];
 
 /// 某标识是不是工厂预制之一。
