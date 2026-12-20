@@ -6846,3 +6846,51 @@ msgstr "Panneau des réglages d'entrée MIDI"
 
 msgid "MIDI 输出设置面板"
 msgstr "Panneau des réglages de sortie MIDI"
+
+msgid "24/32f 输出标准可扩展 WAV（旧工具如 Python wave 请选 16-bit）；无效参数会如实失败，不写半成品。"
+msgstr "24/32f produit un WAV extensible standard (choisissez 16 bits pour les anciens outils comme Python wave) ; les paramètres invalides échouent clairement sans écrire de fichier partiel."
+
+msgid "CLIP"
+msgstr "CLIP"
+
+msgid "CLIP 削波"
+msgstr "CLIP Écrêtage"
+
+msgid "主控电平表 削波 CLIP 峰值 {} dBFS"
+msgstr "Indicateur maître CLIP crête {} dBFS"
+
+msgid "在播放头插入 1 小节"
+msgstr "Insérer 1 mesure à la tête de lecture"
+
+msgid "导出时长（秒，留空按所选范围自动计算）"
+msgstr "Durée d'exportation (secondes, laisser vide pour calculer selon la plage)"
+
+msgid "已移除插槽"
+msgstr "Emplacement supprimé"
+
+msgid "推子： {} dB (上下拖拽 / Shift 细调 / 双击归 0 dB)"
+msgstr "Fader : {} dB (glisser verticalement / Maj réglage fin / double-clic à 0 dB)"
+
+msgid "更换轨道颜色"
+msgstr "Changer la couleur de piste"
+
+msgid "横"
+msgstr "H"
+
+msgid "横向缩放：{0}%（拖动或方向键调整时间轴宽度）"
+msgstr "Zoom horizontal : {0}% (glisser ou flèches pour ajuster la largeur)"
+
+msgid "点击打开音频设置诊断缓冲"
+msgstr "Cliquer pour ouvrir les réglages audio et diagnostiquer le tampon"
+
+msgid "移动标记"
+msgstr "Déplacer le marqueur"
+
+msgid "纵"
+msgstr "V"
+
+msgid "纵向缩放：{0}%（拖动调整轨道高度）"
+msgstr "Zoom vertical : {0}% (glisser pour ajuster la hauteur de piste)"
+
+msgid "重新定位"
+msgstr "Relocaliser"

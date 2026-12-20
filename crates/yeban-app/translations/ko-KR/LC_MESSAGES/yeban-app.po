@@ -6846,3 +6846,51 @@ msgstr "MIDI 입력 설정 패널"
 
 msgid "MIDI 输出设置面板"
 msgstr "MIDI 출력 설정 패널"
+
+msgid "24/32f 输出标准可扩展 WAV（旧工具如 Python wave 请选 16-bit）；无效参数会如实失败，不写半成品。"
+msgstr "24/32f는 표준 확장 WAV를 출력합니다(Python wave 등 구형 도구는 16-bit 선택). 잘못된 매개변수는 불완전한 파일을 남기지 않고 명확히 실패합니다."
+
+msgid "CLIP"
+msgstr "CLIP"
+
+msgid "CLIP 削波"
+msgstr "CLIP 클리핑"
+
+msgid "主控电平表 削波 CLIP 峰值 {} dBFS"
+msgstr "마스터 미터 CLIP 피크 {} dBFS"
+
+msgid "在播放头插入 1 小节"
+msgstr "재생 헤드에 1마디 삽입"
+
+msgid "导出时长（秒，留空按所选范围自动计算）"
+msgstr "내보내기 길이(초, 비워 두면 선택 범위로 자동 계산)"
+
+msgid "已移除插槽"
+msgstr "슬롯을 제거했습니다"
+
+msgid "推子： {} dB (上下拖拽 / Shift 细调 / 双击归 0 dB)"
+msgstr "페이더: {} dB (상하 드래그 / Shift 미세 조정 / 더블클릭 0 dB)"
+
+msgid "更换轨道颜色"
+msgstr "트랙 색상 변경"
+
+msgid "横"
+msgstr "가로"
+
+msgid "横向缩放：{0}%（拖动或方向键调整时间轴宽度）"
+msgstr "가로 확대/축소: {0}%(드래그 또는 방향키로 타임라인 너비 조정)"
+
+msgid "点击打开音频设置诊断缓冲"
+msgstr "클릭하여 오디오 설정을 열고 버퍼 진단"
+
+msgid "移动标记"
+msgstr "마커 이동"
+
+msgid "纵"
+msgstr "세로"
+
+msgid "纵向缩放：{0}%（拖动调整轨道高度）"
+msgstr "세로 확대/축소: {0}%(드래그하여 트랙 높이 조정)"
+
+msgid "重新定位"
+msgstr "다시 연결"

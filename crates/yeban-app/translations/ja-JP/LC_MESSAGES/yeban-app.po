@@ -6846,3 +6846,51 @@ msgstr "MIDI入力設定パネル"
 
 msgid "MIDI 输出设置面板"
 msgstr "MIDI出力設定パネル"
+
+msgid "24/32f 输出标准可扩展 WAV（旧工具如 Python wave 请选 16-bit）；无效参数会如实失败，不写半成品。"
+msgstr "24/32f は標準拡張 WAV を出力します（Python wave などの旧ツールは 16-bit を選択）。無効なパラメータは途中ファイルを残さず明示的に失敗します。"
+
+msgid "CLIP"
+msgstr "CLIP"
+
+msgid "CLIP 削波"
+msgstr "CLIP クリップ"
+
+msgid "主控电平表 削波 CLIP 峰值 {} dBFS"
+msgstr "マスターメーター CLIP ピーク {} dBFS"
+
+msgid "在播放头插入 1 小节"
+msgstr "再生ヘッド位置に 1 小節挿入"
+
+msgid "导出时长（秒，留空按所选范围自动计算）"
+msgstr "書き出し長さ（秒、空欄で選択範囲から自動計算）"
+
+msgid "已移除插槽"
+msgstr "スロットを削除しました"
+
+msgid "推子： {} dB (上下拖拽 / Shift 细调 / 双击归 0 dB)"
+msgstr "フェーダー：{} dB（上下ドラッグ / Shift で微調整 / ダブルクリックで 0 dB）"
+
+msgid "更换轨道颜色"
+msgstr "トラックカラーを変更"
+
+msgid "横"
+msgstr "横"
+
+msgid "横向缩放：{0}%（拖动或方向键调整时间轴宽度）"
+msgstr "横ズーム：{0}%（ドラッグまたは矢印キーでタイムライン幅を調整）"
+
+msgid "点击打开音频设置诊断缓冲"
+msgstr "クリックしてオーディオ設定を開きバッファを診断"
+
+msgid "移动标记"
+msgstr "マーカーを移動"
+
+msgid "纵"
+msgstr "縦"
+
+msgid "纵向缩放：{0}%（拖动调整轨道高度）"
+msgstr "縦ズーム：{0}%（ドラッグでトラック高さを調整）"
+
+msgid "重新定位"
+msgstr "再リンク"
