@@ -3,8 +3,8 @@
 > 由 `python3 scripts/gates/license_inventory.py` 从 `cargo metadata --locked` 生成。
 > CI 用 `--check` 对账：加依赖/升版本后忘记重新生成，这一项会变红。
 
-- `Cargo.lock` SHA-256（前 16 位）: `f5fed687c56db54d`
-- 外部依赖包数: **746**（不含 31 个 workspace 成员；vendored 路径依赖按外部包计入）
+- `Cargo.lock` SHA-256（前 16 位）: `017b878dd3bd082c`
+- 外部依赖包数: **747**（不含 31 个 workspace 成员；vendored 路径依赖按外部包计入）
 - 许可来源: 各包 `Cargo.toml` 的 `license` 字段（SPDX 表达式，未经人工改写）
 
 ## 许可族分布
@@ -19,7 +19,7 @@
 | `MIT/Apache-2.0` | 22 |
 | `Zlib OR Apache-2.0 OR MIT` | 16 |
 | `GPL-3.0-only OR LicenseRef-Slint-Royalty-free-2.0 OR LicenseRef-Slint-Software-3.0` | 14 |
-| `MPL-2.0` | 11 |
+| `MPL-2.0` | 12 |
 | `Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT` | 9 |
 | `BSD-3-Clause` | 8 |
 | `MIT OR Apache-2.0 OR Zlib` | 7 |
@@ -232,7 +232,7 @@
 | `find-msvc-tools` | `0.1.14` | `MIT OR Apache-2.0` | 传递 | — |
 | `fixed_decimal` | `0.7.2` | `Unicode-3.0` | 传递 | — |
 | `fixedbitset` | `0.5.7` | `MIT OR Apache-2.0` | 传递 | — |
-| `flate2` | `1.1.10` | `MIT OR Apache-2.0` | 直接 | `yeban-render` |
+| `flate2` | `1.1.10` | `MIT OR Apache-2.0` | 直接 | `yeban-model`, `yeban-render` |
 | `float-cmp` | `0.9.0` | `MIT` | 传递 | — |
 | `fnv` | `1.0.7` | `Apache-2.0 / MIT` | 传递 | — |
 | `foldhash` | `0.1.5` | `Zlib` | 传递 | — |
@@ -597,6 +597,7 @@
 | `swash` | `0.2.10` | `Apache-2.0 OR MIT` | 传递 | — |
 | `symphonia` | `0.6.1` | `MPL-2.0` | 直接 | `yeban-decode`, `yeban-engine` |
 | `symphonia-bundle-flac` | `0.6.1` | `MPL-2.0` | 传递 | — |
+| `symphonia-bundle-mp3` | `0.6.1` | `MPL-2.0` | 传递 | — |
 | `symphonia-codec-adpcm` | `0.6.1` | `MPL-2.0` | 传递 | — |
 | `symphonia-codec-pcm` | `0.6.1` | `MPL-2.0` | 传递 | — |
 | `symphonia-codec-vorbis` | `0.6.1` | `MPL-2.0` | 传递 | — |
@@ -794,7 +795,7 @@
 | `zerotrie` | `0.2.5` | `Unicode-3.0` | 传递 | — |
 | `zerovec` | `0.11.8` | `Unicode-3.0` | 传递 | — |
 | `zerovec-derive` | `0.11.6` | `Unicode-3.0` | 传递 | — |
-| `zip` | `9.6.1` | `MIT` | 直接 | `yeban-app`, `yeban-diagnostics` |
+| `zip` | `9.6.1` | `MIT` | 直接 | `yeban-app`, `yeban-diagnostics`, `yeban-model` |
 | `zlib-rs` | `0.6.8` | `Zlib` | 传递 | — |
 | `zmij` | `1.0.23` | `MIT` | 传递 | — |
 | `zopfli` | `0.8.4` | `Apache-2.0` | 传递 | — |

@@ -858,8 +858,6 @@ where
         }
     }
     let mut buffer = [0u8; 64 * 1024];
-    let mut last_emit = std::time::Instant::now();
-    let mut last_emitted_bytes: u64 = received;
     let stall_limit = std::time::Duration::from_secs(DEMO_READ_TIMEOUT_SECS);
     let mut last_progress = std::time::Instant::now();
     loop {
@@ -911,17 +909,7 @@ where
         })?;
         hasher.update(&buffer[..read]);
         received += read as u64;
-        // Throttle progress events (200ms or 512 KiB delta, or completion) so the UI thread
-        // doesn't rebuild the entire startup row model on every 64 KiB chunk.
-        let hit_end = total.is_some_and(|t| received >= t);
-        if hit_end
-            || received.saturating_sub(last_emitted_bytes) >= 512 * 1024
-            || last_emit.elapsed() >= std::time::Duration::from_millis(200)
-        {
-            notify(DownloadEvent::Progress { received, total });
-            last_emit = std::time::Instant::now();
-            last_emitted_bytes = received;
-        }
+        notify(DownloadEvent::Progress { received, total });
     }
     file.flush().map_err(|error| {
         log_raw_error("flush 失败", &error);

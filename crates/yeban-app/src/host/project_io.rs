@@ -6261,12 +6261,29 @@ pub(super) fn wire_startup_chooser_with_scan(
             let worker_cancel = cancel.clone();
             let worker_target = target.clone();
             let _ = std::thread::spawn(move || {
+                let mut last_emit = std::time::Instant::now();
+                let mut last_emitted_bytes: u64 = 0;
                 let _ = crate::demo_download::download_to(
                     &url,
                     spec,
                     &worker_target,
                     &worker_cancel,
                     |event| {
+                        if let crate::demo_download::DownloadEvent::Progress { received, total } =
+                            event
+                        {
+                            // Throttle GUI row-model rebuilds (200ms or 512 KiB delta, or
+                            // completion) without delaying core download_to progress callbacks.
+                            let hit_end = total.is_some_and(|t| received >= t);
+                            if !hit_end
+                                && received.saturating_sub(last_emitted_bytes) < 512 * 1024
+                                && last_emit.elapsed() < std::time::Duration::from_millis(200)
+                            {
+                                return;
+                            }
+                            last_emit = std::time::Instant::now();
+                            last_emitted_bytes = received;
+                        }
                         let mut queue = worker_events
                             .lock()
                             .unwrap_or_else(|error| error.into_inner());
