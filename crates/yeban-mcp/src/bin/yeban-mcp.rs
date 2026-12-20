@@ -234,12 +234,20 @@ fn execute(config: &Config) -> Result<(), Failure> {
                 .0
         }
         // 熵源失败走 Failure 回报，不 panic（T-FIX-2019682 F5）。
+        // 若显式要求轮换或设置了 TTL，在 stdio 模式下同样实际轮换令牌文件。
         HttpStartup::Disabled => {
-            BearerToken::try_generate()
-                .map_err(|error| {
-                    Failure::runtime(format!("session token generation failed: {error}"))
-                })?
-                .token
+            if force_rotate || token_ttl.is_some() {
+                token_file
+                    .load_or_rotate(token_ttl, force_rotate)
+                    .map_err(|error| Failure::runtime(error.to_string()))?
+                    .0
+            } else {
+                BearerToken::try_generate()
+                    .map_err(|error| {
+                        Failure::runtime(format!("session token generation failed: {error}"))
+                    })?
+                    .token
+            }
         }
     };
 

@@ -726,6 +726,12 @@ impl StemBatch {
             "manifestPath".to_owned(),
             json!(self.manifest_path().display().to_string()),
         );
+        if self.request.include_buses {
+            map.insert(
+                "auxReturnOverlapNote".to_owned(),
+                json!("includeBuses=true includes AuxReturn bus stems; summing all stems with AuxReturn buses double-counts wet/bus signal fed from source tracks."),
+            );
+        }
         let mut value = Value::Object(map);
         insert_durability_warnings(&mut value, durability_warnings);
         insert_strip_warnings(&mut value, &self.strip_warnings);
@@ -2135,10 +2141,12 @@ fn write_failed(
         "failedPath".to_owned(),
         json!(failed.path.display().to_string()),
     );
-    data.insert(
-        "failedTempPath".to_owned(),
-        json!(failed_temp_path.display().to_string()),
-    );
+    if failed_temp_path != failed.path {
+        data.insert(
+            "failedTempPath".to_owned(),
+            json!(failed_temp_path.display().to_string()),
+        );
+    }
     data.insert("failedPosition".to_owned(), json!(failed_position));
     data.insert("failedReason".to_owned(), json!(failed_reason));
     if let Some(inner) = inner_data {

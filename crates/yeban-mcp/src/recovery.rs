@@ -227,7 +227,6 @@ pub fn tool_call_error(
                 Value::Array(
                     accepted
                         .iter()
-                        .take(MAX_ACCEPTED)
                         .map(|value| Value::from(value.as_str()))
                         .collect(),
                 ),
@@ -349,12 +348,38 @@ pub fn enrich_tool_value(mut value: Value, call: &ToolCall, domain: &Domain) -> 
             }
         }
     }
-    let candidates = entity_candidates(&code, data, domain);
+    let mut candidates = entity_candidates(&code, data, domain);
     if !candidates.is_empty() && !data.contains_key("candidates") {
+        let needle = data
+            .get("trackName")
+            .or_else(|| data.get("clipName"))
+            .or_else(|| data.get("name"))
+            .or_else(|| data.get("trackId"))
+            .or_else(|| data.get("clipId"))
+            .or_else(|| data.get("entityId"))
+            .and_then(Value::as_str);
+        if let Some(needle) = needle {
+            let needle_lower = needle.to_ascii_lowercase();
+            candidates.sort_by_key(|item| {
+                let label = item
+                    .get("name")
+                    .or_else(|| item.get("id"))
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .to_ascii_lowercase();
+                (edit_distance(&needle_lower, &label), label)
+            });
+        }
+        let total = candidates.len();
+        let truncated = total > MAX_CANDIDATES;
         data.insert(
             "candidates".to_owned(),
             Value::Array(candidates.into_iter().take(MAX_CANDIDATES).collect()),
         );
+        if truncated {
+            data.insert("totalCandidates".to_owned(), Value::from(total));
+            data.insert("truncated".to_owned(), Value::Bool(true));
+        }
     }
     if !data.contains_key("nextStep") {
         data.insert(
@@ -657,17 +682,14 @@ fn entity_candidates(code: &str, data: &Map<String, Value>, domain: &Domain) -> 
             })
             .collect(),
         "CLIP_NOT_FOUND" => project
-            .tracks
+            .clip_pool
             .values()
-            .flat_map(|track| {
-                track.clips.values().map(|placement| {
-                    json!({
-                        "id": placement.clip_id.to_canonical_string(),
-                        "name": format!("{} · {}", track.name, placement.start_tick),
-                    })
+            .map(|entry| {
+                json!({
+                    "id": entry.id.to_canonical_string(),
+                    "name": entry.name,
                 })
             })
-            .take(MAX_CANDIDATES)
             .collect(),
         "PROPOSAL_NOT_FOUND" => domain
             .open_proposals()
@@ -891,10 +913,88 @@ fn collect_placeholder_paths(prefix: &str, value: &Value, out: &mut Vec<String>)
     }
 }
 
-/// T-FIX-1103：占位符判定的唯一事实源。保守匹配 `<replace>` / `<project path>`
+/// T-FIX-1103 / Batch 20 #30：占位符判定的唯一事实源。
+/// 仅拦截模板占位符形态（如 `<replace>` / `<project path>` / `<track-id>` / `<your_path>`），
+/// 放行 `<verse>` / `<chorus>` / `<ff>` / `<hi-hat>` 等合法音乐命名。
 #[must_use]
 pub fn is_placeholder(value: &str) -> bool {
     placeholder_token(value).is_some()
+}
+
+fn is_placeholder_inner(inner: &str) -> bool {
+    if inner.is_empty()
+        || !inner
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c == ' ' || c == '-' || c == '_')
+    {
+        return false;
+    }
+    if inner.contains(' ') {
+        return true;
+    }
+    const SINGLE_WORDS: &[&str] = &[
+        "replace",
+        "placeholder",
+        "todo",
+        "tbd",
+        "xxx",
+        "path",
+        "file",
+        "dir",
+        "id",
+        "uuid",
+        "ulid",
+        "token",
+        "url",
+        "name",
+        "value",
+        "text",
+        "foo",
+        "bar",
+        "baz",
+        "example",
+        "sample",
+        "dummy",
+        "stub",
+        "track",
+        "clip",
+        "device",
+        "asset",
+        "project",
+        "proposal",
+        "preset",
+    ];
+    const COMPOUND_PARTS: &[&str] = &[
+        "replace",
+        "placeholder",
+        "your",
+        "my",
+        "insert",
+        "enter",
+        "todo",
+        "tbd",
+        "xxx",
+        "id",
+        "path",
+        "dir",
+        "file",
+        "name",
+        "here",
+        "ulid",
+        "uuid",
+        "token",
+        "url",
+        "example",
+        "sample",
+        "value",
+        "key",
+    ];
+    if inner.contains('-') || inner.contains('_') {
+        return inner
+            .split(['-', '_'])
+            .any(|part| COMPOUND_PARTS.contains(&part));
+    }
+    SINGLE_WORDS.contains(&inner)
 }
 
 /// 从任意字符串里取出第一个占位符 token（如路径 `/tmp/x/<replace>` → `<replace>`）。
@@ -908,11 +1008,7 @@ pub fn placeholder_token(value: &str) -> Option<String> {
         let rel = some_or_continue!(value[start + 1..].find('>'));
         let end = start + 1 + rel;
         let inner = &value[start + 1..end];
-        if !inner.is_empty()
-            && inner
-                .chars()
-                .all(|c| c.is_ascii_lowercase() || c == ' ' || c == '-' || c == '_')
-        {
+        if is_placeholder_inner(inner) {
             return Some(value[start..=end].to_owned());
         }
     }
@@ -1011,9 +1107,26 @@ fn next_step_for_domain_inner(
         });
     }
     if code == "ENTITY_NOT_FOUND" {
-        let open = domain.open_proposals();
-        if !open.is_empty() {
-            let ids: Vec<String> = open
+        let missing_id = data
+            .get("trackId")
+            .or_else(|| data.get("clipId"))
+            .or_else(|| data.get("deviceId"))
+            .or_else(|| data.get("sectionId"))
+            .or_else(|| data.get("sceneId"))
+            .or_else(|| data.get("entityId"))
+            .or_else(|| data.get("placementId"))
+            .or_else(|| data.get("assetId"))
+            .and_then(Value::as_str);
+        let matching: Vec<_> = match missing_id {
+            Some(id) if !id.is_empty() => domain
+                .open_proposals()
+                .into_iter()
+                .filter(|proposal| format!("{:?}", proposal.ops).contains(id))
+                .collect(),
+            _ => Vec::new(),
+        };
+        if !matching.is_empty() {
+            let ids: Vec<String> = matching
                 .iter()
                 .map(|proposal| proposal.id.to_canonical_string())
                 .collect();
@@ -1023,7 +1136,7 @@ fn next_step_for_domain_inner(
                 "tool": "yeban_merge_proposal",
                 "arguments": arguments,
                 "action": format!(
-                    "该实体只存在于未合并提案（编排分支 `ai/proposal-*`），不在当前工程；先按 proposalId 合并再重试。未合并提案: {}",
+                    "requested entity exists in an unmerged proposal; merge proposalId first and retry: {}",
                     ids.join(", ")
                 ),
             });
@@ -1031,7 +1144,8 @@ fn next_step_for_domain_inner(
                 object.insert(
                     "proposalIds".to_owned(),
                     Value::from(
-                        open.iter()
+                        matching
+                            .iter()
                             .map(|proposal| {
                                 json!({
                                     "proposalId": proposal.id.to_canonical_string(),

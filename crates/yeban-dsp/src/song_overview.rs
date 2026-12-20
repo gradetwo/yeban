@@ -261,6 +261,8 @@ pub struct TempoChange {
 pub struct SectionMarker {
     /// 段落起始小节（1-based）。
     pub bar: u32,
+    /// 段落结束小节（1-based，含端；`None` = 延续到下一段或曲终）。
+    pub end_bar: Option<u32>,
     /// 段落名（如 "Intro"、"Chorus"）。
     pub label: String,
     /// 期望张力等级（1–5 级；`None` = 未标注）。
@@ -310,6 +312,9 @@ pub struct ScoreInput {
     pub tempo_map: Vec<TempoChange>,
     /// 每小节拍数（0 即 [`DEFAULT_BEATS_PER_BAR`]）。
     pub beats_per_bar: u32,
+    /// 精确每小节四分音符拍数（如 5/8 = `2.5`、7/16 = `1.75`、3/8 = `1.5`、9/8 = `4.5`）。
+    /// `None` 时回退到 `beats_per_bar as f32`。
+    pub exact_beats_per_bar: Option<f32>,
     /// 调号主音的音高类别（0 = C，…，11 = B；超出范围时取模）。
     pub key_tonic_pc: u8,
     /// 是否小调（决定效价值色相的冷暖：小调为负、大调为正）。
@@ -324,6 +329,7 @@ impl Default for ScoreInput {
             notes: Vec::new(),
             tempo_map: Vec::new(),
             beats_per_bar: DEFAULT_BEATS_PER_BAR,
+            exact_beats_per_bar: None,
             key_tonic_pc: 0,
             is_minor: false,
             markers: Vec::new(),
@@ -340,6 +346,14 @@ impl ScoreInput {
         } else {
             self.beats_per_bar
         }
+    }
+
+    /// 精确每小节四分音符拍数（支持 5/8、7/16、3/8、9/8 等非整数倍拍号）。
+    #[must_use]
+    pub fn beats_per_bar_f32(&self) -> f32 {
+        self.exact_beats_per_bar
+            .filter(|v| v.is_finite() && *v > 0.0)
+            .unwrap_or_else(|| self.beats_per_bar() as f32)
     }
 }
 
@@ -1697,13 +1711,16 @@ fn tempo_digest(score: &ScoreInput) -> u64 {
 /// 全曲每小节的双键哈希（设计稿 §9.3 的小节级双键哈希表）。
 #[must_use]
 pub fn bar_hashes(score: &ScoreInput, track_fingerprints: &BTreeMap<u32, u64>) -> Vec<BarHashPair> {
-    let bpb = score.beats_per_bar().max(1);
-    let bpb_f = bpb as f32;
+    let bpb_f = score.beats_per_bar_f32();
     let score_end_beat = score
         .notes
         .iter()
         .fold(0.0f32, |max, note| max.max(note_end(note)));
-    let total_bars = (score_end_beat / bpb_f).ceil().max(0.0) as usize;
+    let total_bars = if score_end_beat <= 0.0 {
+        0
+    } else {
+        ((score_end_beat / bpb_f) - 1e-4).ceil().max(1.0) as usize
+    };
     if total_bars == 0 {
         return Vec::new();
     }
@@ -2324,7 +2341,7 @@ fn analyze_impl(
     let markers: &[SectionMarker] = markers_owned.as_deref().unwrap_or(&score.markers);
     let audio = audio.filter(|a| a.sample_rate.is_finite() && a.sample_rate > 0.0 && !a.is_empty());
     let bpb = score.beats_per_bar();
-    let bpb_f = bpb as f32;
+    let bpb_f = score.beats_per_bar_f32();
     let tempo = TempoMap::from_score(score);
     let mut prepared: Vec<PreparedNote> = Vec::with_capacity(score.notes.len());
     let mut score_end_beat = 0.0f32;
@@ -2349,8 +2366,15 @@ fn analyze_impl(
             .unwrap_or(Ordering::Equal)
     });
     let audio_beats = audio.map_or(0.0, |a| tempo.sec_to_beat(a.duration_sec()));
-    let total_beats = score_end_beat.max(audio_beats).ceil().max(0.0) as usize;
-    let total_bars = total_beats.div_ceil(bpb as usize);
+    let max_beats_f = score_end_beat.max(audio_beats);
+    let total_beats = max_beats_f.ceil().max(0.0) as usize;
+    let total_bars = if total_beats == 0 {
+        0
+    } else {
+        // Compute exact bar count using fractional bar length (e.g. 5/8 = 2.5 beats/bar)
+        // with a small epsilon so floating-point multiples don't create a phantom empty bar.
+        ((max_beats_f / bpb_f) - 1e-4).ceil().max(1.0) as usize
+    };
 
     let duration_sec = audio.map_or_else(
         || tempo.beat_to_sec(score_end_beat),
@@ -2445,7 +2469,7 @@ fn analyze_impl(
     let mut boundaries: Vec<usize> = markers
         .iter()
         .filter(|m| m.bar >= 1 && usize::try_from(m.bar - 1).is_ok())
-        .map(|m| (m.bar - 1) as usize * bpb as usize)
+        .map(|m| ((m.bar - 1) as f32 * bpb_f).floor() as usize)
         .filter(|&b| b < total_beats)
         .collect();
     boundaries.sort_unstable();
@@ -2484,8 +2508,12 @@ fn analyze_impl(
         }
     }
     for bar in 0..total_bars {
-        let bar_start_beat = bar * bpb as usize;
-        let bar_end_beat = ((bar + 1) * bpb as usize).min(total_beats);
+        let bar_start_f = bar as f32 * bpb_f;
+        let bar_end_f = ((bar + 1) as f32 * bpb_f).min(total_beats as f32);
+        let bar_start_beat = (bar_start_f.floor() as usize).min(total_beats);
+        let bar_end_beat = (bar_end_f.ceil() as usize)
+            .max(bar_start_beat)
+            .min(total_beats);
         let bar_beats = bar_end_beat - bar_start_beat;
         let mean_beat = |pick: &dyn Fn(&BeatFeatures) -> f32| -> f32 {
             if bar_beats == 0 {
@@ -2536,7 +2564,10 @@ fn analyze_impl(
             }
             out
         };
-        let current_marker = sorted_markers.iter().rfind(|m| m.bar <= (bar as u32) + 1);
+        let bar_number = (bar as u32) + 1;
+        let current_marker = sorted_markers
+            .iter()
+            .rfind(|m| m.bar <= bar_number && m.end_bar.is_none_or(|end| bar_number <= end));
         let section = current_marker.map_or_else(|| "Untitled".to_string(), |m| m.label.clone());
         let (env_lo, env_hi) = current_marker
             .and_then(|m| m.expected_level)
@@ -2694,8 +2725,7 @@ fn detect_low_mid_buildup(bands: &[[f32; 8]]) -> Vec<Anomaly> {
             if bar[2] <= CLASH_AUDIBILITY_FLOOR_DB {
                 return 0.0;
             }
-            // 若存在至少 2 个可听的其余频段（真实宽带/原声混音），仅与可听频段均值比较，
-            // 避免因缺少 20–90 Hz 超低频或 10–20 kHz 空气感而被 -120 dB 本底拉低均值误报。
+            // 仅在至少 2 个其余频段可听时比较，避免纯音/窄带恒定信号与 -120 dB 本底相减误报淤积。
             let mut audible_sum = 0.0_f32;
             let mut audible_count = 0usize;
             for (i, &v) in bar.iter().enumerate() {
@@ -2704,16 +2734,10 @@ fn detect_low_mid_buildup(bands: &[[f32; 8]]) -> Vec<Anomaly> {
                     audible_count += 1;
                 }
             }
-            let others = if audible_count >= 2 {
-                audible_sum / audible_count as f32
-            } else {
-                bar.iter()
-                    .enumerate()
-                    .filter(|(i, _)| *i != 2)
-                    .map(|(_, &v)| v)
-                    .sum::<f32>()
-                    / 7.0
-            };
+            if audible_count < 2 {
+                return 0.0;
+            }
+            let others = audible_sum / audible_count as f32;
             bar[2] - others
         })
         .collect();

@@ -378,11 +378,13 @@ fn marker_sections_label_bars() {
     score.markers = vec![
         SectionMarker {
             bar: 1,
+            end_bar: None,
             label: "Intro".to_string(),
             expected_level: None,
         },
         SectionMarker {
             bar: 3,
+            end_bar: None,
             label: "Chorus".to_string(),
             expected_level: None,
         },
@@ -1067,11 +1069,13 @@ fn four_bar_score_with_markers() -> ScoreInput {
     score.markers = vec![
         SectionMarker {
             bar: 1,
+            end_bar: None,
             label: "Intro".to_string(),
             expected_level: None,
         },
         SectionMarker {
             bar: 3,
+            end_bar: None,
             label: "Chorus".to_string(),
             expected_level: None,
         },
@@ -1638,6 +1642,7 @@ fn bar_hashes_follow_design_invalidation_matrix() {
     let mut relabelled = base.clone();
     relabelled.markers = vec![SectionMarker {
         bar: 1,
+        end_bar: None,
         label: "Verse".to_string(),
         expected_level: None,
     }];

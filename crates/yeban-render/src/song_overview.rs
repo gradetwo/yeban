@@ -644,10 +644,24 @@ where
                         PLUGIN_MAX_BLOCK,
                     )?);
                 }
+                let auto = crate::automation::TrackGainAutomation::new(project, node, sample_rate);
+                if !auto.is_identity() {
+                    source = Box::new(AutomatedGainSource {
+                        inner: source,
+                        auto,
+                    });
+                }
                 sources.insert(node, source);
             }
         } else {
-            if let Some(source) = base {
+            if let Some(mut source) = base {
+                let auto = crate::automation::TrackGainAutomation::new(project, node, sample_rate);
+                if !auto.is_identity() {
+                    source = Box::new(AutomatedGainSource {
+                        inner: source,
+                        auto,
+                    });
+                }
                 sources.insert(node, source);
             }
             if !effect_indices.is_empty() || has_unhosted_effect {
@@ -703,7 +717,7 @@ fn structural_source_nodes(
         .collect())
 }
 
-/// 逐轨渲染用的源节点：在结构源节点里再剔掉空轨。
+/// 逐轨渲染用的源节点：在结构源节点里再剔掉空轨与不可听（静音/被独奏排除）轨。
 fn source_nodes(
     project: &YebanProjectV1,
     sample_rate: u32,
@@ -712,10 +726,11 @@ fn source_nodes(
     Ok(structural_source_nodes(project, sample_rate, seed)?
         .into_iter()
         .filter(|node| {
-            project
-                .tracks
-                .get(node)
-                .is_some_and(|track| !track.clips.is_empty() || track.sampler.is_some())
+            project.track_is_audible(*node)
+                && project
+                    .tracks
+                    .get(node)
+                    .is_some_and(|track| !track.clips.is_empty() || track.sampler.is_some())
         })
         .collect())
 }
@@ -828,10 +843,6 @@ where
             })
             .collect();
 
-        let node_incoming: BTreeMap<EntityId, bool> = plan_nodes
-            .iter()
-            .map(|&node| (node, has_audio_incoming(&base_project, &kept, node)))
-            .collect();
         let node_audio_clips: BTreeMap<EntityId, bool> = plan_nodes
             .iter()
             .map(|&node| {
@@ -913,7 +924,11 @@ where
                 for &node in &plan_nodes {
                     let track = some_or_continue!(base_project.tracks.get(&node));
                     let in_stem_plan = active_nodes.contains(&node);
-                    let has_incoming = node_incoming.get(&node).copied().unwrap_or(false);
+                    // Compute incoming edges from the pruned stem_graph so AuxReturn nodes whose
+                    // upstream muted sources were pruned receive a Silence placeholder instead of
+                    // failing RenderPlan::execute.
+                    let has_incoming =
+                        has_audio_incoming_in_graph(&stem_graph, &active_nodes, node);
                     let is_muted_other = node != target && source_set.contains(&node);
                     let has_unhosted_effect = !is_muted_other
                         && node_has_unhosted_effect
@@ -959,7 +974,20 @@ where
                         if base.is_none() && !has_incoming {
                             base = Some(Box::new(Silence));
                         }
-                        if let Some(source) = base {
+                        if let Some(mut source) = base {
+                            if !is_muted_other {
+                                let auto = crate::automation::TrackGainAutomation::new(
+                                    &base_project,
+                                    node,
+                                    sample_rate,
+                                );
+                                if !auto.is_identity() {
+                                    source = Box::new(AutomatedGainSource {
+                                        inner: source,
+                                        auto,
+                                    });
+                                }
+                            }
                             stem_sources.insert(node, source);
                         }
                     }
@@ -1152,6 +1180,38 @@ fn has_audio_incoming(project: &YebanProjectV1, kept: &BTreeSet<EntityId>, node:
             && edge.destination_node == node
             && kept.contains(&edge.source_node)
     })
+}
+
+/// 在指定子图内判定节点是否有保留下来的音频入边（排除 Sidechain 键边）。
+fn has_audio_incoming_in_graph(
+    graph: &yeban_model::RoutingGraph,
+    kept: &BTreeSet<EntityId>,
+    node: EntityId,
+) -> bool {
+    graph.edges.values().any(|edge| {
+        edge.kind != RoutingKind::Sidechain
+            && edge.destination_node == node
+            && kept.contains(&edge.source_node)
+    })
+}
+
+/// 包裹 `TrackGainAutomation` 的轻量音源适配层（仅在存在有效自动化车道时挂载）。
+struct AutomatedGainSource {
+    inner: Box<dyn AudioSource>,
+    auto: crate::automation::TrackGainAutomation,
+}
+
+impl AudioSource for AutomatedGainSource {
+    fn render_block(&mut self, context: BlockContext, out: &mut [f32]) -> Result<(), RenderError> {
+        self.inner.render_block(context, out)?;
+        self.auto
+            .apply_ratio_block(out, context.first_frame, context.frames, context.channels);
+        Ok(())
+    }
+
+    fn seek_to(&mut self, frame: u64) -> Result<(), String> {
+        self.inner.seek_to(frame)
+    }
 }
 
 /// 该轨是否挂了外置乐器设备（未旁通的 `ExternalInstrument`）。

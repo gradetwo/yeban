@@ -484,6 +484,12 @@ pub fn snapshot(
         track.map_or(Value::Null, |track| {
             let mut value = device_chain_value(track);
             if let Value::Object(fields) = &mut value {
+                let latencies = yeban_render::render::track_latencies(
+                    &project.tracks,
+                    project.audio_config.sample_rate.hz(),
+                );
+                let derived = u64::from(latencies.get(&track.id).copied().unwrap_or(0));
+                fields.insert("totalLatencySamples".to_owned(), Value::from(derived));
                 fields.insert(
                     "sends".to_owned(),
                     send_edges_value(project, Some(track.id)),

@@ -661,6 +661,73 @@ pub fn load_wav_mono(path: &Path) -> Result<(Vec<f32>, u32), AudioSlicerError> {
     Ok((mixdown_mono(&channels), format.sample_rate))
 }
 
+/// 读取 WAV 并同时返回静音/立体声反相/弱信号诊断标签（仅供 `audio_to_midi` 空结果诊断）。
+pub fn load_wav_mono_with_diagnostic(
+    path: &Path,
+) -> Result<(Vec<f32>, u32, &'static str), AudioSlicerError> {
+    let metadata = std::fs::metadata(path).map_err(|error| AudioSlicerError::Read {
+        path: path.to_path_buf(),
+        reason: error.to_string(),
+    })?;
+    if !metadata.is_file() {
+        return Err(AudioSlicerError::NotAFile {
+            path: path.to_path_buf(),
+        });
+    }
+    if metadata.len() > MAX_AUDIO_FILE_BYTES {
+        return Err(AudioSlicerError::TooLarge {
+            path: path.to_path_buf(),
+            bytes: metadata.len(),
+            max_bytes: MAX_AUDIO_FILE_BYTES,
+        });
+    }
+    let (format, buffer) = read_plain_wav(path).map_err(|error| AudioSlicerError::Decode {
+        path: path.to_path_buf(),
+        reason: error.to_string(),
+    })?;
+    let channels = pcm_to_f32_channels(&format, &buffer);
+    if channels.first().map_or(0, Vec::len) == 0 {
+        return Err(AudioSlicerError::EmptyAudio {
+            path: path.to_path_buf(),
+        });
+    }
+    let mut raw_peak = 0.0_f32;
+    let mut max_ch_rms = 0.0_f32;
+    for ch in &channels {
+        let mut sum_sq = 0.0_f64;
+        for &s in ch {
+            let a = s.abs();
+            if a > raw_peak {
+                raw_peak = a;
+            }
+            sum_sq += f64::from(s) * f64::from(s);
+        }
+        let rms = (sum_sq / ch.len() as f64).sqrt() as f32;
+        if rms > max_ch_rms {
+            max_ch_rms = rms;
+        }
+    }
+    let mono = mixdown_mono(&channels);
+    let mut mono_peak = 0.0_f32;
+    let mut mono_sum_sq = 0.0_f64;
+    for &s in &mono {
+        let a = s.abs();
+        if a > mono_peak {
+            mono_peak = a;
+        }
+        mono_sum_sq += f64::from(s) * f64::from(s);
+    }
+    let mono_rms = (mono_sum_sq / mono.len() as f64).sqrt() as f32;
+    let diagnostic = if mono_peak < 1e-5 && raw_peak < 1e-5 {
+        "silentInput"
+    } else if channels.len() >= 2 && max_ch_rms > 1e-4 && mono_rms < 0.05 * max_ch_rms {
+        "phaseCancelledStereo"
+    } else {
+        "weakOrUnpitchedSignal"
+    };
+    Ok((mono, format.sample_rate, diagnostic))
+}
+
 /// 单声道样本写成 32 位浮点 WAV（临时文件 → 改名；失败不留部分产物）。
 pub fn write_wav_mono(
     path: &Path,
@@ -923,10 +990,19 @@ fn transform_slice(
             ),
         });
     }
+    const MIN_TRANSFORM_SLICE_FRAMES: usize = 1024;
     match transform {
         SliceTransform::None => Ok(samples.to_vec()),
         SliceTransform::Tape { rate } => Ok(tape_varispeed(samples, rate)?),
         SliceTransform::Shift { cents } => {
+            if samples.len() < MIN_TRANSFORM_SLICE_FRAMES {
+                return Err(AudioSlicerError::Transform {
+                    reason: format!(
+                        "slice too short for shift ({} frames < {MIN_TRANSFORM_SLICE_FRAMES} minimum)",
+                        samples.len()
+                    ),
+                });
+            }
             let config = PitchShiftConfig {
                 shift_cents: cents,
                 transition_fade_s: 0.0,
@@ -940,6 +1016,14 @@ fn transform_slice(
             Ok(out)
         }
         SliceTransform::Stretch { rate } => {
+            if samples.len() < MIN_TRANSFORM_SLICE_FRAMES {
+                return Err(AudioSlicerError::Transform {
+                    reason: format!(
+                        "slice too short for stretch ({} frames < {MIN_TRANSFORM_SLICE_FRAMES} minimum)",
+                        samples.len()
+                    ),
+                });
+            }
             let in_s = samples.len() as f64 / sample_rate as f64;
             let out_s = in_s * f64::from(rate);
             let map = PiecewiseTimeMap::new(vec![(0.0, 0.0), (out_s, in_s)]);

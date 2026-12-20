@@ -75,12 +75,13 @@ pub fn apply(
 
     let state_json: Option<String> = match require_active(domain) {
         Ok(project) => {
+            let undo_display = domain.undo_display();
             let snapshot = engine_state::snapshot(
                 project,
                 engine_state::SessionInputs {
                     session: domain.session(),
-                    undo: &domain.undo_display(),
-                    undo_cursor: domain.undo_state().undone(),
+                    undo: &undo_display,
+                    undo_cursor: undo_display.undoable,
                     history: &domain.graph().history_stats(),
                 },
                 engine_state::HostReadings {

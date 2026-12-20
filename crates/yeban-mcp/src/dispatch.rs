@@ -786,13 +786,18 @@ fn dry_run_result(domain: &Domain, call: &ToolCall) -> Result<Value, ErrorObject
     data.insert(DRY_RUN_FLAG.to_owned(), Value::from(true));
     data.insert("tool".to_owned(), Value::from(call.tool.name));
     data.insert("specId".to_owned(), Value::from(call.tool.spec_id));
+    let effective_read_only = preview.get("readOnly").and_then(Value::as_bool) == Some(true);
     data.insert(
         "sideEffect".to_owned(),
-        Value::from(call.tool.side_effect.as_str()),
+        Value::from(if effective_read_only {
+            "none"
+        } else {
+            call.tool.side_effect.as_str()
+        }),
     );
     data.insert(
         "wouldChangeState".to_owned(),
-        Value::from(call.tool.side_effect.is_side_effecting()),
+        Value::from(!effective_read_only && call.tool.side_effect.is_side_effecting()),
     );
     data.insert(
         "requiredScope".to_owned(),

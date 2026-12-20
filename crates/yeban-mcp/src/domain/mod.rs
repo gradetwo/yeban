@@ -1499,7 +1499,14 @@ impl Plan {
     #[must_use]
     pub fn commit_delta(&self) -> usize {
         match self {
-            Self::Propose { .. } | Self::Merge { .. } | Self::OtcpDeliver { .. } => 1,
+            Self::Propose { auto_merge, .. } => {
+                if *auto_merge {
+                    2
+                } else {
+                    1
+                }
+            }
+            Self::Merge { .. } | Self::OtcpDeliver { .. } => 1,
             Self::PhaseAlignAuto { draft, .. } => usize::from(draft.is_some()),
             Self::EditAutomation { edit } => usize::from(edit.write.is_some()),
             Self::ImportAudio { import } => usize::from(!import.ops.is_empty()),
@@ -1782,12 +1789,29 @@ impl Plan {
                     Ok(None)
                 }
             },
+            Self::Propose {
+                draft,
+                auto_merge: true,
+                ..
+            } => {
+                let current = domain.active_project().ok_or_else(no_active_project)?;
+                let mut simulated = current.clone();
+                Op::Batch {
+                    ops: draft.ops.clone(),
+                    description: draft.title.clone(),
+                }
+                .apply(&mut simulated)
+                .map_err(|failure| error::from_model("proposal autoMerge preview", &failure))?;
+                Ok(Some(simulated))
+            }
             Self::Save { .. }
             | Self::Close { .. }
             | Self::Query { .. }
             | Self::Diagnostics { .. }
             | Self::ApplyProjectMutation { .. }
-            | Self::Propose { .. }
+            | Self::Propose {
+                auto_merge: false, ..
+            }
             | Self::OtcpDeliver { .. }
             | Self::Reject { .. }
             | Self::RenderMaster { .. }
@@ -1948,11 +1972,26 @@ impl Plan {
                     );
                 }
             }
-            Self::Diagnostics { .. } | Self::ApplyProjectMutation { .. } => {}
-            Self::Query { data } => {
+            Self::Diagnostics { export } => {
                 preview.insert("readOnly".to_owned(), Value::from(true));
                 preview.insert(
-                    "result".to_owned(),
+                    "outDir".to_owned(),
+                    export
+                        .out_dir
+                        .as_ref()
+                        .map_or(Value::Null, |p| Value::from(p.display().to_string())),
+                );
+                preview.insert(
+                    "includeProject".to_owned(),
+                    Value::from(export.include_project),
+                );
+            }
+            Self::ApplyProjectMutation { data, .. } => {
+                preview.insert("result".to_owned(), data.clone());
+            }
+            Self::Query { data } => {
+                preview.insert("readOnly".to_owned(), Value::from(true));
+                let result = if data.get("project").is_some() || data.get("entities").is_some() {
                     serde_json::json!({
                         "project": data.get("project").cloned().unwrap_or(Value::Null),
                         "page": data.get("page").cloned().unwrap_or(Value::Null),
@@ -1960,8 +1999,11 @@ impl Plan {
                             .get("entities")
                             .and_then(Value::as_array)
                             .map_or(0, Vec::len),
-                    }),
-                );
+                    })
+                } else {
+                    data.clone()
+                };
+                preview.insert("result".to_owned(), result);
             }
             Self::Propose {
                 draft,
@@ -5972,6 +6014,13 @@ fn plan_render_master_status(domain: &Domain, call: &ToolCall) -> Result<Plan, F
 /// `yeban_merge_proposal`。
 fn plan_merge(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     require_active(domain)?;
+    if domain.is_read_only() {
+        return Err(fault_json!(
+            io_error,
+            "project is opened read-only; cannot merge proposal".to_owned(),
+            "reason": "readOnlyProject",
+        ));
+    }
     merge_plan(
         domain,
         arg_id(call, "proposalId")?,
@@ -6009,6 +6058,13 @@ pub fn proposal_project_after(
 /// `yeban_reject_proposal`。
 fn plan_reject(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     require_active(domain)?;
+    if domain.is_read_only() {
+        return Err(fault_json!(
+            io_error,
+            "project is opened read-only; cannot reject proposal".to_owned(),
+            "reason": "readOnlyProject",
+        ));
+    }
     reject_plan(
         domain,
         arg_id(call, "proposalId")?,
@@ -6213,10 +6269,14 @@ fn plan_audition_proposal(domain: &Domain, call: &ToolCall) -> Result<Plan, Faul
         render::build(&after, project_path, &request, domain.now_ms(), domain)
     })?;
     let mut data = artifact.details();
+    // Audition never writes to disk (wroteFile == false); drop any phantom output path.
+    data.remove("path");
+    let identical_to_main = domain.active_project().is_some_and(|cur| *cur == after);
     data.insert("audition".to_owned(), Value::from(true));
     data.insert("dryRunOnly".to_owned(), Value::from(true));
     data.insert("projectChanged".to_owned(), Value::from(false));
     data.insert("wroteFile".to_owned(), Value::from(false));
+    data.insert("identicalToMain".to_owned(), Value::from(identical_to_main));
     data.insert("proposal".to_owned(), summary);
     data.insert(
         "audible".to_owned(),
@@ -6232,7 +6292,11 @@ fn plan_audition_proposal(domain: &Domain, call: &ToolCall) -> Result<Plan, Faul
     );
     data.insert(
         "note".to_owned(),
-        Value::from("试听分支 = proposal_project_after 与真 merge 同一套模拟；回执只含前 seconds 秒，未写盘、未改提交图谱。"),
+        Value::from(if identical_to_main {
+            "proposal produces no diff against main project; audition matches current main output."
+        } else {
+            "试听分支 = proposal_project_after 与真 merge 同一套模拟；回执只含前 seconds 秒，未写盘、未改提交图谱。"
+        }),
     );
     Ok(Plan::AuditionProposal {
         data: Value::Object(data),
@@ -7174,7 +7238,15 @@ fn plan_export_midi(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let project = require_active(domain)?;
     let mut export = export_midi::plan(project)?;
     let path = match arg_str(call, "path") {
-        Some(raw) if !raw.trim().is_empty() => {
+        Some(raw) if raw.trim().is_empty() => {
+            return Err(fault_json!(
+                invalid_param,
+                "path must not be empty or whitespace".to_owned(),
+                "reason": "parameterMustBeNonEmpty",
+                "field": "path",
+            ));
+        }
+        Some(raw) => {
             let path = PathBuf::from(raw);
             store::guard_file_output_with_extensions_and_sandbox(
                 &path,
@@ -7185,7 +7257,7 @@ fn plan_export_midi(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             export.land_path = Some(path.clone());
             Some(path)
         }
-        _ => None,
+        None => None,
     };
     Ok(Plan::ExportMidi {
         export: Box::new(export),
@@ -7198,7 +7270,15 @@ fn plan_export_musicxml(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault>
     let project = require_active(domain)?;
     let mut export = export_musicxml::plan(project)?;
     let path = match arg_str(call, "path") {
-        Some(raw) if !raw.trim().is_empty() => {
+        Some(raw) if raw.trim().is_empty() => {
+            return Err(fault_json!(
+                invalid_param,
+                "path must not be empty or whitespace".to_owned(),
+                "reason": "parameterMustBeNonEmpty",
+                "field": "path",
+            ));
+        }
+        Some(raw) => {
             let path = PathBuf::from(raw);
             // T-FIX-2018801：导出为纯 XML 文本，只接受 `.musicxml` 后缀
             // （共享门禁点名实际后缀）；目标已存在拒绝覆盖（与 CLI 同口径）。
@@ -7213,11 +7293,22 @@ fn plan_export_musicxml(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault>
                 domain.export_sandbox_project_path(),
                 yeban_midi::musicxml_export::MUSICXML_EXPORT_EXTENSION,
             )?;
+            if let Some(parent) = path.parent()
+                && !parent.as_os_str().is_empty()
+                && !parent.is_dir()
+            {
+                return Err(fault_json!(
+                    io_error,
+                    format!("output parent directory does not exist: {}", parent.display()),
+                    "reason": "parentDirectoryMissing",
+                    "path": path.display().to_string(),
+                ));
+            }
             store::ensure_export_target_absent(&path)?;
             export.land_path = Some(path.clone());
             Some(path)
         }
-        _ => None,
+        None => None,
     };
     Ok(Plan::ExportMusicxml {
         export: Box::new(export),
@@ -7651,7 +7742,7 @@ fn apply_host_commit(
         } = domain;
         let active = active.as_mut().ok_or_else(no_active_project)?;
         *active.cached_digest.borrow_mut() = None;
-        undo_session::commit(
+        let id = undo_session::commit(
             graph.make_mut(),
             &mut active.project,
             undo,
@@ -7662,7 +7753,11 @@ fn apply_host_commit(
                 ops,
             },
         )
-        .map_err(undo_refusal_to_fault)?
+        .map_err(undo_refusal_to_fault)?;
+        if now_ms > 0 {
+            active.project.metadata.modified_at_unix_ms = now_ms;
+        }
+        id
     };
     cleanup_assets::retire_removed_assets(domain, &removed_assets);
     cleanup_assets::reconcile_retired(domain);
@@ -7947,8 +8042,12 @@ fn apply_plan_model(domain: &mut Domain, plan: Plan) -> Result<ToolResponse, Fau
         Plan::SvsAudio { import, report } => svs::apply_svs_audio(domain, import, report),
         Plan::Diagnostics { export } => diagnostics::apply(domain, &export),
         Plan::ApplyProjectMutation { project, data } => {
+            let now_ms = domain.now_ms();
             if let Some(active) = domain.active.as_mut() {
                 active.project = *project;
+                if now_ms > 0 {
+                    active.project.metadata.modified_at_unix_ms = now_ms;
+                }
                 *active.cached_digest.borrow_mut() = None;
             }
             Ok(ToolResponse::success(data))
@@ -8437,6 +8536,17 @@ fn plan_record_wav(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         domain.export_sandbox_project_path(),
         "wav",
     )?;
+    if let Some(parent) = path.parent()
+        && !parent.as_os_str().is_empty()
+        && !parent.is_dir()
+    {
+        return Err(fault_json!(
+            io_error,
+            format!("output parent directory does not exist: {}", parent.display()),
+            "reason": "parentDirectoryMissing",
+            "path": path.display().to_string(),
+        ));
+    }
     let mut artifact = record_wav::record(&request)?;
     artifact.path = path;
     Ok(Plan::RecordWav {
@@ -8491,7 +8601,12 @@ fn apply_open(domain: &mut Domain, request: OpenRequest) -> Result<ToolResponse,
     let missing_audio_assets_count = missing_audio_assets.len();
     let history_commits = history.as_ref().map_or(0, |graph| graph.commit_count());
     if already_open {
-        let summary = domain.active_project().map_or(Value::Null, project_summary);
+        let mut summary = domain.active_project().map_or(Value::Null, project_summary);
+        if let Some(obj) = summary.as_object_mut()
+            && let Some(non_master) = obj.get("nonMasterTrackCount").cloned()
+        {
+            obj.insert("trackCount".to_owned(), non_master);
+        }
         let mut data = serde_json::json!({
             "opened": true,
             "alreadyOpen": true,
@@ -9915,7 +10030,7 @@ fn apply_merge(
         } = domain;
         let active = active.as_mut().ok_or_else(no_active_project)?;
         *active.cached_digest.borrow_mut() = None;
-        undo_session::commit_merge(
+        let merge_commit = undo_session::commit_merge(
             graph.make_mut(),
             &mut active.project,
             undo,
@@ -9930,7 +10045,11 @@ fn apply_merge(
             },
             &[snapshot.head_commit],
         )
-        .map_err(undo_refusal_to_fault)?
+        .map_err(undo_refusal_to_fault)?;
+        if now_ms > 0 {
+            active.project.metadata.modified_at_unix_ms = now_ms;
+        }
+        merge_commit
     };
 
     let commit_record = domain

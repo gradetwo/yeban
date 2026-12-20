@@ -986,12 +986,14 @@ impl TokenFile {
 
     /// 读取已有令牌；当 `force_rotate` 为真、文件不存在、或文件修改时间超过 `max_age` 时轮换并落盘。
     ///
+    /// 通过同目录 `.lock` 锁文件串行化并发 `--print-token` 调用，避免多个进程各自铸造令牌后相互覆盖。
     /// 返回 `(token, rotated_or_created)`。
     pub fn load_or_rotate(
         &self,
         max_age: Option<std::time::Duration>,
         force_rotate: bool,
     ) -> Result<(BearerToken, bool), SecurityError> {
+        let _lock = TokenFileLock::acquire(&self.path)?;
         if force_rotate {
             return Ok((self.rotate()?, true));
         }
@@ -1018,6 +1020,75 @@ impl TokenFile {
             }
             Err(error) => Err(error),
         }
+    }
+}
+
+/// 同目录兄弟锁文件守卫（串行化并发 `TokenFile::load_or_rotate`）。
+struct TokenFileLock {
+    lock_path: PathBuf,
+}
+
+impl TokenFileLock {
+    fn acquire(token_path: &Path) -> Result<Self, SecurityError> {
+        let mut lock_os = token_path.as_os_str().to_os_string();
+        lock_os.push(".lock");
+        let lock_path = PathBuf::from(lock_os);
+        if let Some(parent) = lock_path.parent()
+            && !parent.as_os_str().is_empty()
+        {
+            fs::create_dir_all(parent).map_err(|source| SecurityError::Io {
+                path: parent.display().to_string(),
+                source,
+            })?;
+        }
+        let max_wait = std::time::Duration::from_secs(5);
+        let stale_after = std::time::Duration::from_secs(5);
+        let started = std::time::Instant::now();
+        loop {
+            match fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&lock_path)
+            {
+                Ok(mut file) => {
+                    let _ = file.write_all(std::process::id().to_string().as_bytes());
+                    return Ok(Self { lock_path });
+                }
+                Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => {
+                    if let Ok(meta) = fs::metadata(&lock_path)
+                        && let Ok(modified) = meta.modified()
+                        && std::time::SystemTime::now()
+                            .duration_since(modified)
+                            .is_ok_and(|age| age >= stale_after)
+                    {
+                        let _ = fs::remove_file(&lock_path);
+                        continue;
+                    }
+                    if started.elapsed() >= max_wait {
+                        return Err(SecurityError::Io {
+                            path: lock_path.display().to_string(),
+                            source: std::io::Error::new(
+                                std::io::ErrorKind::TimedOut,
+                                "timed out acquiring token file lock",
+                            ),
+                        });
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(10));
+                }
+                Err(source) => {
+                    return Err(SecurityError::Io {
+                        path: lock_path.display().to_string(),
+                        source,
+                    });
+                }
+            }
+        }
+    }
+}
+
+impl Drop for TokenFileLock {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.lock_path);
     }
 }
 
@@ -1478,6 +1549,44 @@ mod token_rotation_tests {
             .expect("ttl rotate");
         assert!(rotated);
         assert_ne!(forced.expose(), expired_new.expose());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn token_file_concurrent_load_or_create_returns_single_token() {
+        let dir =
+            std::env::temp_dir().join(format!("yeban-mcp-token-conc-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).expect("mkdir");
+        let path = dir.join("session.token");
+        let barrier = std::sync::Arc::new(std::sync::Barrier::new(8));
+        let handles: Vec<_> = (0..8)
+            .map(|_| {
+                let p = path.clone();
+                let b = std::sync::Arc::clone(&barrier);
+                std::thread::spawn(move || {
+                    b.wait();
+                    TokenFile::new(p)
+                        .load_or_rotate(None, false)
+                        .expect("load_or_rotate")
+                })
+            })
+            .collect();
+        let results: Vec<_> = handles
+            .into_iter()
+            .map(|h| h.join().expect("join"))
+            .collect();
+        let created_count = results.iter().filter(|(_, created)| *created).count();
+        assert_eq!(
+            created_count, 1,
+            "exactly one caller should create the token"
+        );
+        let expected = results[0].0.expose().to_owned();
+        for (tok, _) in &results {
+            assert_eq!(tok.expose(), expected);
+        }
+        let persisted = TokenFile::new(path).load().expect("persisted token");
+        assert_eq!(persisted.expose(), expected);
         let _ = fs::remove_dir_all(&dir);
     }
 

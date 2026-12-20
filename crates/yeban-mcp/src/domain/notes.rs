@@ -2589,7 +2589,16 @@ impl NoteOp {
             } | Self::RemoveDevice {
                 track_id: Some(_),
                 ..
-            } | Self::SetTrackName { .. }
+            } | Self::SetDeviceBypassed { .. }
+                | Self::SetDeviceName { .. }
+                | Self::SetDeviceIrAsset { .. }
+                | Self::MoveDevice { .. }
+                | Self::SetClipPlacementDuration { .. }
+                | Self::SetClipPlacementOffset { .. }
+                | Self::SetClipPlacementFade { .. }
+                | Self::SetClipPlacementMuted { .. }
+                | Self::SetClipPlacementLoop { .. }
+                | Self::SetTrackName { .. }
                 | Self::SetTrackColor { .. }
         )
     }
@@ -3490,10 +3499,19 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                 SET_CLIP_NAME_KIND,
                 "unknownSetClipNameField",
             )?;
+            let new_name = read_required_string(object, SET_CLIP_NAME_NAME_FIELD)?;
+            if new_name.trim().is_empty() {
+                return Err(fault_json!(
+                    invalid_param,
+                    "clip name must not be empty or whitespace".to_owned(),
+                    "reason": "parameterMustBeNonEmpty",
+                    "field": SET_CLIP_NAME_NAME_FIELD,
+                ));
+            }
             Ok(NoteOp::SetClipName {
                 clip_id: read_id(object, SET_CLIP_NAME_CLIP_FIELD)?,
                 old_name: String::new(),
-                new_name: read_required_string(object, SET_CLIP_NAME_NAME_FIELD)?,
+                new_name,
             })
         }
         SET_CLIP_GAIN_KIND => {
@@ -3587,10 +3605,19 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                 SET_TRACK_NAME_KIND,
                 "unknownSetTrackNameField",
             )?;
+            let new_name = read_required_string(object, SET_TRACK_NAME_NAME_FIELD)?;
+            if new_name.trim().is_empty() {
+                return Err(fault_json!(
+                    invalid_param,
+                    "track name must not be empty or whitespace".to_owned(),
+                    "reason": "parameterMustBeNonEmpty",
+                    "field": SET_TRACK_NAME_NAME_FIELD,
+                ));
+            }
             Ok(NoteOp::SetTrackName {
                 track_id: read_id(object, SET_TRACK_NAME_TRACK_FIELD)?,
                 old_name: String::new(),
-                new_name: read_required_string(object, SET_TRACK_NAME_NAME_FIELD)?,
+                new_name,
             })
         }
         SET_AUTHOR_KIND => {
@@ -5817,12 +5844,33 @@ fn read_channel(object: &Map<String, Value>) -> Result<Option<u8>, Fault> {
     Ok(Some(number as u8))
 }
 
+/// 单音符 `syllable` 字节上限（Batch 20 #30：拦截 100k 歌词炸弹）。
+const MAX_SYLLABLE_BYTES: usize = 128;
+
+/// 单音符 `phonemes` 项数上限。
+const MAX_PHONEMES_LEN: usize = 32;
+
+/// 单个音素字符串字节上限。
+const MAX_PHONEME_BYTES: usize = 64;
+
 /// 读可选的 `note.syllable`（歌词音节，缺省 = `None`）。
 fn read_syllable(object: &Map<String, Value>) -> Result<Option<String>, Fault> {
     let value = some_or_return!(object.get(SYLLABLE_FIELD), Ok(None));
     let text = value.as_str().ok_or_else(|| {
         Fault::invalid_param_msg(format!("`{SYLLABLE_FIELD}` 必须是字符串, 实际收到 {value}"))
     })?;
+    if text.len() > MAX_SYLLABLE_BYTES {
+        return Err(fault_json!(
+            out_of_range,
+            format!(
+                "`{SYLLABLE_FIELD}` length {} exceeds maximum {MAX_SYLLABLE_BYTES} bytes",
+                text.len()
+            ),
+            "field": SYLLABLE_FIELD,
+            "max": MAX_SYLLABLE_BYTES,
+            "actual": text.len(),
+        ));
+    }
     Ok(Some(text.to_owned()))
 }
 
@@ -5834,14 +5882,39 @@ fn read_phonemes(object: &Map<String, Value>) -> Result<Vec<String>, Fault> {
             "`{PHONEMES_FIELD}` 必须是字符串数组, 实际收到 {value}"
         ))
     })?;
+    if items.len() > MAX_PHONEMES_LEN {
+        return Err(fault_json!(
+            out_of_range,
+            format!(
+                "`{PHONEMES_FIELD}` length {} exceeds maximum {MAX_PHONEMES_LEN} entries",
+                items.len()
+            ),
+            "field": PHONEMES_FIELD,
+            "max": MAX_PHONEMES_LEN,
+            "actual": items.len(),
+        ));
+    }
     items
         .iter()
         .map(|item| {
-            item.as_str().map(ToOwned::to_owned).ok_or_else(|| {
+            let text = item.as_str().ok_or_else(|| {
                 Fault::invalid_param_msg(format!(
                     "`{PHONEMES_FIELD}` 中的每个音素必须是字符串, 实际收到 {item}"
                 ))
-            })
+            })?;
+            if text.len() > MAX_PHONEME_BYTES {
+                return Err(fault_json!(
+                    out_of_range,
+                    format!(
+                        "`{PHONEMES_FIELD}` entry length {} exceeds maximum {MAX_PHONEME_BYTES} bytes",
+                        text.len()
+                    ),
+                    "field": PHONEMES_FIELD,
+                    "max": MAX_PHONEME_BYTES,
+                    "actual": text.len(),
+                ));
+            }
+            Ok(text.to_owned())
         })
         .collect()
 }
@@ -6814,16 +6887,27 @@ fn compile_inner(
                         .track(target_track)
                         .map_err(|error| from_model("音轨查找", &error))?;
                     let span = duration_ticks.unwrap_or_else(|| {
-                        source
-                            .content
-                            .notes()
-                            .and_then(|notes| {
-                                notes
-                                    .values()
-                                    .map(|note| note.start_tick + note.duration_ticks)
-                                    .max()
+                        if let Some(midi_span) = source.content.notes().and_then(|notes| {
+                            notes
+                                .values()
+                                .map(|note| note.start_tick + note.duration_ticks)
+                                .max()
+                        }) {
+                            return midi_span;
+                        }
+                        // For audio clips, prefer an existing placement duration on this clip,
+                        // falling back to a single bar (4 beats) when unplaced.
+                        project
+                            .tracks
+                            .values()
+                            .flat_map(|t| t.clips.values())
+                            .find(|p| p.clip_id == *clip_id && p.duration_ticks > 0)
+                            .map(|p| p.duration_ticks)
+                            .unwrap_or_else(|| {
+                                let beats = f64::from(project.time_signature.numerator) * 4.0
+                                    / f64::from(project.time_signature.denominator.max(1));
+                                (beats * yeban_model::PPQ as f64).round().max(1.0) as u64
                             })
-                            .unwrap_or(0)
                     });
                     batch_ops.push(Op::AddClipPlacement {
                         track_id: *target_track,
@@ -7512,7 +7596,7 @@ fn compile_inner(
                             "工程的 `tempo_map` 里 tick {tick} 没有速度映射点, 没有东西可以删除"
                         ), "reason": "tempoPointNotFound",
                             "tick": tick,
-                            "hint": "映射点身份由 `yeban_query_project` 的 `tempoMap` 报出; 新增请用数字载荷, 删除用 null",));
+                            "hint": "query yeban_query_project `tempo_map` for existing points; pass a number to add or null to delete",));
                 }
                 Op::SetTempoPoint {
                     tick: *tick,
@@ -7541,7 +7625,7 @@ fn compile_inner(
                             "工程的 `time_signature_map` 里 tick {tick} 没有拍号映射点, 没有东西可以删除"
                         ), "reason": "timeSignaturePointNotFound",
                             "tick": tick,
-                            "hint": "映射点身份由 `yeban_query_project` 的 `timeSignatureMap` 报出; 新增用 \"N/D\" 文本或 {\"numerator\":N,\"denominator\":D} 对象, 删除用 null",));
+                            "hint": "query yeban_query_project `time_signature_map` for existing points; pass \"N/D\" or {\"numerator\":N,\"denominator\":D} to add, or null to delete",));
                 }
                 Op::SetTimeSignaturePoint {
                     tick: *tick,
@@ -7969,10 +8053,24 @@ fn compile_inner(
                     end_tick: 0,
                     color: None,
                 });
+                let new_section = patch.apply_to(&base);
+                if new_section.end_tick <= new_section.start_tick {
+                    return Err(fault_json!(
+                        invalid_param,
+                        format!(
+                            "section.endTick ({}) must be strictly greater than section.startTick ({})",
+                            new_section.end_tick, new_section.start_tick
+                        ),
+                        "reason": "sectionRangeInvalid",
+                        "field": format!("{SECTION_PAYLOAD_FIELD}.{SECTION_END_FIELD}"),
+                        "startTick": new_section.start_tick,
+                        "endTick": new_section.end_tick,
+                    ));
+                }
                 Op::SetSection {
                     section_id: *section_id,
                     old_section: current,
-                    new_section: patch.apply_to(&base),
+                    new_section,
                 }
             }
             NoteOp::SetScene {

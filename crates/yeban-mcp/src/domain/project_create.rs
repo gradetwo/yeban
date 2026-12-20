@@ -44,6 +44,8 @@ pub struct CreateConfig {
     pub clip_name: String,
     /// 种子音符 `(音高 0..=127, 时值 tick >= 1)`；缺省 ⇒ 默认四个音，
     pub notes: Vec<(u8, u64)>,
+    /// 与 `notes` 等长的可选 `(startTick, velocity)` 覆盖项。
+    pub note_overrides: Vec<(Option<u64>, Option<u8>)>,
     /// 种子采样器：SFZ 路径（可选；缺省不绑）。有值 ⇒ **只绑第一条种子轨**（Track 1），
     pub sampler: Option<String>,
 }
@@ -57,6 +59,7 @@ impl Default for CreateConfig {
             track_count: DEFAULT_TRACK_COUNT,
             clip_name: "Motif".to_owned(),
             notes: DEFAULT_SEED_NOTES.to_vec(),
+            note_overrides: Vec::new(),
             sampler: None,
         }
     }
@@ -178,10 +181,18 @@ pub fn parse_config(
             .to_owned();
     }
     if let Some(value) = clip_name {
-        config.clip_name = value
+        let name = value
             .as_str()
-            .ok_or_else(|| invalid("`seed.clipName` 必须是字符串"))?
-            .to_owned();
+            .ok_or_else(|| invalid("`seed.clipName` 必须是字符串"))?;
+        if name.trim().is_empty() {
+            return Err(fault_json!(
+                invalid_param,
+                "seed.clipName must not be empty or whitespace".to_owned(),
+                "reason": "parameterMustBeNonEmpty",
+                "field": "seed.clipName",
+            ));
+        }
+        config.clip_name = name.to_owned();
     }
     if let Some(value) = bpm {
         let bpm = value.as_f64().ok_or_else(|| invalid("`bpm` 必须是数字"))?;
@@ -216,7 +227,13 @@ pub fn parse_config(
         let array = value
             .as_array()
             .ok_or_else(|| invalid("`seed.notes` 必须是数组"))?;
+        if config.track_count == 0 && !array.is_empty() {
+            return Err(invalid(
+                "seed.notes requires seed.trackCount >= 1 (cannot attach notes with zero tracks)",
+            ));
+        }
         let mut parsed: Vec<(u8, u64)> = Vec::with_capacity(array.len());
+        let mut overrides: Vec<(Option<u64>, Option<u8>)> = Vec::with_capacity(array.len());
         for (index, entry) in array.iter().enumerate() {
             let object = entry
                 .as_object()
@@ -230,18 +247,51 @@ pub fn parse_config(
                     "`seed.notes[{index}].pitch` 必须在 0..=127, 实际 {pitch}"
                 )));
             }
-            let duration = object
-                .get("durationTicks")
-                .and_then(Value::as_u64)
-                .unwrap_or(PPQ);
-            if duration == 0 {
-                return Err(invalid(&format!(
-                    "`seed.notes[{index}].durationTicks` 必须 >= 1"
-                )));
-            }
+            let duration = match object.get("durationTicks") {
+                None => PPQ,
+                Some(raw) => {
+                    let val = raw.as_u64().ok_or_else(|| {
+                        invalid(&format!(
+                            "seed.notes[{index}].durationTicks must be a positive integer"
+                        ))
+                    })?;
+                    if val == 0 {
+                        return Err(invalid(&format!(
+                            "`seed.notes[{index}].durationTicks` 必须 >= 1"
+                        )));
+                    }
+                    val
+                }
+            };
+            let start_tick = match object.get("startTick") {
+                None => None,
+                Some(raw) => Some(raw.as_u64().ok_or_else(|| {
+                    invalid(&format!(
+                        "seed.notes[{index}].startTick must be a non-negative integer"
+                    ))
+                })?),
+            };
+            let velocity = match object.get("velocity") {
+                None => None,
+                Some(raw) => {
+                    let val = raw.as_u64().ok_or_else(|| {
+                        invalid(&format!(
+                            "seed.notes[{index}].velocity must be an integer in 1..=127"
+                        ))
+                    })?;
+                    if !(1..=127).contains(&val) {
+                        return Err(invalid(&format!(
+                            "seed.notes[{index}].velocity must be in 1..=127, got {val}"
+                        )));
+                    }
+                    Some(u8::try_from(val).unwrap_or(100))
+                }
+            };
             parsed.push((u8::try_from(pitch).unwrap_or(u8::MAX), duration));
+            overrides.push((start_tick, velocity));
         }
         config.notes = parsed;
+        config.note_overrides = overrides;
     }
     if config.track_count == 0 && config.sampler.is_some() {
         return Err(invalid(
@@ -368,8 +418,18 @@ pub fn build_with_clock(
                     } else {
                         deterministic_id(&format!("project:{label}:note:{track_index}:{index}"))
                     };
-                    let start = (index as u64).saturating_mul(PPQ);
-                    (id, MidiNote::new(id, start, *pitch, *duration))
+                    let (start_override, vel_override) = config
+                        .note_overrides
+                        .get(index)
+                        .copied()
+                        .unwrap_or((None, None));
+                    let start =
+                        start_override.unwrap_or_else(|| (index as u64).saturating_mul(PPQ));
+                    let mut note = MidiNote::new(id, start, *pitch, *duration);
+                    if let Some(vel) = vel_override {
+                        note.velocity = vel;
+                    }
+                    (id, note)
                 })
                 .collect();
             ops.push(Op::AddClip {

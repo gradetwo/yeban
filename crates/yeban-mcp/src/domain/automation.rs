@@ -904,28 +904,15 @@ fn parse_point_tick(arguments: &Map<String, Value>, raw: Option<&Value>) -> Resu
             "negativeTick",
         ));
     }
-    if value.fract() != 0.0 {
-        return Err(tick_fault(
-            arguments,
-            max,
-            &expected,
-            format!("`point.tick` 必须是整数, 实际收到 {number}"),
-            Value::Number(number.clone()),
-            "nonIntegerTick",
-        ));
-    }
-    if value >= max as f64 {
-        return Err(tick_fault(
-            arguments,
-            max,
-            &expected,
-            format!("`point.tick` 超出 u64 上限 {max}, 实际收到 {value:.0}"),
-            Value::String(format!("{value:.0}")),
-            "tickOverflow",
-        ));
-    }
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-    Ok(value as u64)
+    // Reject any JSON floating-point number (e.g. 480.0 or -0.0) strictly to match other integer tick fields.
+    Err(tick_fault(
+        arguments,
+        max,
+        &expected,
+        format!("point.tick must be an integer (no decimal point), got {number}"),
+        Value::Number(number.clone()),
+        "nonIntegerTick",
+    ))
 }
 
 /// 解析 `point` 实参 → `(点身份, 模型点)`。

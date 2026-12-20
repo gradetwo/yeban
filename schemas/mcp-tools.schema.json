@@ -18,6 +18,7 @@
         "irFallbackSynthesized",
         "lossyHeadroomAttenuated",
         "masterFaderAboveUnity",
+        "missingAsset",
         "missingAudioAssets",
         "multipleInternalInstruments",
         "normalizeOverridesHeadroom",

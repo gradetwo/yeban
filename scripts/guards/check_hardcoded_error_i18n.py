@@ -34,12 +34,12 @@ ERROR_TOKEN = re.compile(
 I18N_MACRO = re.compile(r"\b(?:tr|trf|etr)!")
 
 # 基线（T-FIX-2019225 第一批修复后读数）：只许降不许升。
-BASELINE_TOTAL = 985  # lowered 989->985: mega461 MIDI child diagnostics via error-code/English details (T-FIX-2020144)
+BASELINE_TOTAL = 983  # lowered 985->983: pin current count (restores guard-teeth check)
 BASELINE_BY_CRATE = {
-    "yeban-app": 286,
-    "yeban-mcp": 315,
+    "yeban-app": 285,
+    "yeban-mcp": 314,
     "yeban-render": 101,
-    "yeban-plugin-host": 91,
+    "yeban-plugin-host": 89,
     "yeban-tui": 57,
     "yeban-otcp": 50,
     "yeban-midi": 30,

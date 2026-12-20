@@ -45,6 +45,8 @@ pub enum SampleEditPlan {
         bpm: f64,
         /// 提取出的音符。
         notes: Vec<ExtractedMidiNote>,
+        /// 空结果时的诊断标签（静音 / 立体声反相抵消 / 弱或无音高信号）。
+        diagnostic: Option<&'static str>,
     },
 }
 
@@ -71,7 +73,12 @@ impl SampleEditPlan {
                 sample_rate,
                 report,
             } => polish_value(input, out_path, samples.len(), *sample_rate, report),
-            Self::Midi { input, bpm, notes } => midi_value(input, *bpm, notes),
+            Self::Midi {
+                input,
+                bpm,
+                notes,
+                diagnostic,
+            } => midi_value(input, *bpm, notes, *diagnostic),
         }
     }
 
@@ -102,9 +109,17 @@ impl SampleEditPlan {
                     report,
                 )))
             }
-            Self::Midi { input, bpm, notes } => {
-                Ok(ToolResponse::success(midi_value(input, *bpm, notes)))
-            }
+            Self::Midi {
+                input,
+                bpm,
+                notes,
+                diagnostic,
+            } => Ok(ToolResponse::success(midi_value(
+                input,
+                *bpm,
+                notes,
+                *diagnostic,
+            ))),
         }
     }
 }
@@ -141,8 +156,13 @@ fn polish_value(
     })
 }
 
-fn midi_value(input: &std::path::Path, bpm: f64, notes: &[ExtractedMidiNote]) -> Value {
-    serde_json::json!({
+fn midi_value(
+    input: &std::path::Path,
+    bpm: f64,
+    notes: &[ExtractedMidiNote],
+    diagnostic: Option<&'static str>,
+) -> Value {
+    let mut value = serde_json::json!({
         "input": input.display().to_string(),
         "bpm": bpm,
         "noteCount": notes.len(),
@@ -153,7 +173,13 @@ fn midi_value(input: &std::path::Path, bpm: f64, notes: &[ExtractedMidiNote]) ->
             "velocity": note.velocity,
             "confidence": note.confidence,
         })).collect::<Vec<_>>(),
-    })
+    });
+    if let Some(diag) = diagnostic
+        && let Some(obj) = value.as_object_mut()
+    {
+        obj.insert("diagnostic".to_owned(), Value::from(diag));
+    }
+    value
 }
 
 /// `yeban-sample-edit` 失败 → 契约错误码（响亮，不静默降级）。
@@ -584,12 +610,15 @@ pub fn plan_audio_to_midi(call: &ToolCall) -> Result<Plan, Fault> {
                 "parameter": "onsets"),
         );
     }
-    let (mono, sample_rate) = yeban_sample_edit::load_wav_mono(&input).map_err(slicer_fault)?;
+    let (mono, sample_rate, diag) =
+        yeban_sample_edit::load_wav_mono_with_diagnostic(&input).map_err(slicer_fault)?;
     let notes = yeban_sample_edit::audio_to_midi_notes(&mono, sample_rate, bpm, &onsets);
+    let diagnostic = notes.is_empty().then_some(diag);
     Ok(Plan::SampleEdit(Box::new(SampleEditPlan::Midi {
         input,
         bpm,
         notes,
+        diagnostic,
     })))
 }
 

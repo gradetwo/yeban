@@ -573,6 +573,28 @@ pub fn run_preflight(
     if let Some(warn_arr) = asset_report["warnings"].as_array() {
         warnings.extend(warn_arr.iter().cloned());
     }
+    let missing_clips = super::store::missing_audio_assets(project, assets);
+    for hash in missing_clips {
+        let track_id = project
+            .tracks
+            .values()
+            .find(|t| {
+                t.clips.values().any(|p| {
+                    project.clip_pool.get(&p.clip_id).is_some_and(|c| {
+                        matches!(&c.content, yeban_model::ClipContent::Audio { asset, .. } if asset == &hash)
+                    })
+                })
+            })
+            .map(|t| t.id.to_canonical_string());
+        errors.push(json!({
+            "code": "missingAsset",
+            "kind": "audioClip",
+            "trackId": track_id,
+            "path": hash.as_str(),
+            "message": format!("audio clip references missing asset hash `{}`", hash.as_str()),
+            "fix": "relink or re-import the missing audio asset before rendering",
+        }));
+    }
 
     // 3. Sidechain edges missing key consumer
     for edge in project.routing_graph.edges.values() {
@@ -1254,6 +1276,7 @@ pub fn calibrate_reverb_wet_dry(
     let mut updated_project = project.clone();
     let mut rows: Vec<Value> = Vec::new();
     let mut any_written = false;
+    let mut matched_keys = std::collections::BTreeSet::new();
 
     for item in &artifact.ir_sources {
         let dev_id = item["deviceId"].as_str().unwrap_or("");
@@ -1263,17 +1286,20 @@ pub fn calibrate_reverb_wet_dry(
 
         let composite_plus = format!("{track_name}+{dev_name}");
         let composite_slash = format!("{track_name}/{dev_name}");
-        let target_opt = targets
-            .get(dev_id)
-            .or_else(|| targets.get(&composite_plus))
-            .or_else(|| targets.get(&composite_slash))
-            .or_else(|| targets.get(dev_name))
-            .or_else(|| targets.get(track_name))
-            .copied();
-
-        let Some(target_db) = target_opt else {
+        let matched_key = [
+            dev_id,
+            composite_plus.as_str(),
+            composite_slash.as_str(),
+            dev_name,
+            track_name,
+        ]
+        .into_iter()
+        .find(|key| !key.is_empty() && targets.contains_key(*key));
+        let Some(matched_key) = matched_key else {
             continue;
         };
+        matched_keys.insert(matched_key.to_owned());
+        let target_db = targets[matched_key];
         if !target_db.is_finite() {
             return Err(structured_param_fault(
                 format!("`wetDryTargets` 对 `{dev_name}` 的目标值必须有限"),
@@ -1334,6 +1360,21 @@ pub fn calibrate_reverb_wet_dry(
             "applied": applied,
             "written": written,
         }));
+    }
+
+    let unmatched: Vec<&str> = targets
+        .keys()
+        .map(String::as_str)
+        .filter(|key| !matched_keys.contains(*key))
+        .collect();
+    if !unmatched.is_empty() {
+        return Err(structured_param_fault(
+            format!(
+                "wetDryTargets contains unmatched convolution reverb target(s): {}",
+                unmatched.join(", ")
+            ),
+            "check deviceId, trackName+deviceName, deviceName, or trackName against active IR sources",
+        ));
     }
 
     // 写入后重渲一次以回显验证后的实测湿干比

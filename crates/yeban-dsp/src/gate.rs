@@ -60,8 +60,8 @@ pub mod spec {
     pub const HYSTERESIS_DB: (f32, f32) = (0.0, 12.0);
     /// 迟滞缺省（dB）。
     pub const HYSTERESIS_DB_DEFAULT: f32 = 2.0;
-    /// 侧链高通截止（Hz）：`(下界, 上界)`；`<= 下界` 视为旁通。
-    pub const HPF_HZ: (f32, f32) = (20.0, 2000.0);
+    /// 侧链高通截止（Hz）：`(下界, 上界)`；`< 20.0`（含缺省 `0.0`）视为旁通。
+    pub const HPF_HZ: (f32, f32) = (0.0, 2000.0);
     /// 侧链高通缺省（Hz，`0` = 旁通）。
     pub const HPF_HZ_DEFAULT: f32 = 0.0;
     /// 侧链低通截止（Hz）：`(下界, 上界)`；`>= 上界` 视为旁通。
@@ -150,8 +150,8 @@ impl NoiseGateParams {
         }
         // 侧链滤波：不够「进带」就当作旁通（`hpf <= 下界`、`lpf >= 上界` 均旁通），
         // 与器件的 `key_hpf/key_lpf` 判定口径一致。
-        let hpf_hz = if self.hpf_hz.is_finite() && self.hpf_hz > spec::HPF_HZ.0 {
-            clamp_or(self.hpf_hz, spec::HPF_HZ, spec::HPF_HZ_DEFAULT)
+        let hpf_hz = if self.hpf_hz.is_finite() && self.hpf_hz >= 20.0 {
+            clamp_or(self.hpf_hz, (20.0, spec::HPF_HZ.1), spec::HPF_HZ_DEFAULT)
         } else {
             spec::HPF_HZ_DEFAULT
         };

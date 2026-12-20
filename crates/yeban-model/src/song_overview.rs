@@ -31,6 +31,7 @@ pub fn score_input_from_project(
     project: &YebanProjectV1,
 ) -> Result<ScoreInput, crate::error::ModelError> {
     let beats_per_bar = beats_per_bar(project);
+    let exact_beats_per_bar = exact_beats_per_bar(project);
     let bar_grid = (!project.time_signature_map.is_empty())
         .then(|| crate::BarGrid::new(project.time_signature, &project.time_signature_map))
         .flatten();
@@ -39,12 +40,13 @@ pub fn score_input_from_project(
         notes: project_notes(project)?,
         tempo_map: project_tempo_map(project),
         beats_per_bar,
+        exact_beats_per_bar: Some(exact_beats_per_bar),
         key_tonic_pc,
         is_minor,
         markers: if !project.time_signature_map.is_empty() && bar_grid.is_none() {
             Vec::new()
         } else {
-            project_markers(project, beats_per_bar, bar_grid.as_ref())
+            project_markers(project, exact_beats_per_bar, bar_grid.as_ref())
         },
     })
 }
@@ -64,7 +66,7 @@ pub fn key_tonic_pc(key: Option<KeySignature>) -> (u8, bool) {
     }
 }
 
-/// 每小节拍数（四分音符拍数）：`numerator × 4 / denominator`。
+/// 每小节拍数（四分音符拍数，向下取整供旧 u32 字段）：`numerator × 4 / denominator`。
 #[must_use]
 fn beats_per_bar(project: &YebanProjectV1) -> u32 {
     let numerator = u32::from(project.time_signature.numerator);
@@ -75,10 +77,15 @@ fn beats_per_bar(project: &YebanProjectV1) -> u32 {
     (numerator.saturating_mul(4) / denominator).max(1)
 }
 
-/// 可闻门（与 MCP `track_is_audible` 同一句谓词）：静音轨不发声；有独奏时
+/// 精确每小节拍数（四分音符拍数）：`5/8 → 2.5`、`7/16 → 1.75`、`3/8 → 1.5`、`9/8 → 4.5`。
 #[must_use]
-fn track_is_audible(track: &TrackV3, any_solo: bool) -> bool {
-    !track.mute && (!any_solo || track.solo || track.solo_safe)
+fn exact_beats_per_bar(project: &YebanProjectV1) -> f32 {
+    let numerator = f32::from(project.time_signature.numerator);
+    let denominator = f32::from(project.time_signature.denominator);
+    if denominator <= 0.0 || numerator <= 0.0 {
+        return 4.0;
+    }
+    (numerator * 4.0 / denominator).max(0.25)
 }
 
 /// 打击轨判定（Phase 1 启发式，见模块文档）：采样器绑定路径含 `drum`/`perc`。
@@ -98,7 +105,6 @@ fn ticks_to_beats(tick: u64) -> f32 {
 
 /// 工程的全部音符事件（可闻轨、已触发、循环展开、连击拆分、裁到摆放末端）。
 fn project_notes(project: &YebanProjectV1) -> Result<Vec<NoteEvent>, crate::error::ModelError> {
-    let any_solo = project.any_solo_excluding_master();
     let track_index: std::collections::BTreeMap<crate::ids::EntityId, u32> = project
         .display_track_ids()
         .into_iter()
@@ -108,7 +114,7 @@ fn project_notes(project: &YebanProjectV1) -> Result<Vec<NoteEvent>, crate::erro
     let mut notes = Vec::new();
     for track in project.tracks.values() {
         let &index = some_or_continue!(track_index.get(&track.id));
-        if !track_is_audible(track, any_solo) {
+        if !project.track_is_audible(track.id) {
             continue;
         }
         let percussion_by_path = track_is_percussion(track);
@@ -221,10 +227,10 @@ fn project_tempo_map(project: &YebanProjectV1) -> Vec<TempoChange> {
     map
 }
 
-/// 按拍号图投影段落标记；同一小节只保留最早的段落。
+/// 按拍号图投影段落标记；同一小节只保留最早的段落，并尊重 `section.end_tick`。
 fn project_markers(
     project: &YebanProjectV1,
-    beats_per_bar: u32,
+    exact_bpb: f32,
     bar_grid: Option<&crate::BarGrid>,
 ) -> Vec<SectionMarker> {
     let mut sections: Vec<_> = project.sections.values().collect();
@@ -235,8 +241,21 @@ fn project_markers(
             Some(grid) => u32::try_from(grid.position_at(section.start_tick).bar)
                 .unwrap_or(u32::MAX)
                 .saturating_add(1),
-            None => ((ticks_to_beats(section.start_tick) / beats_per_bar as f32).floor() as u32)
+            None => ((ticks_to_beats(section.start_tick) / exact_bpb + 1e-4).floor() as u32)
                 .saturating_add(1),
+        };
+        let end_bar = if section.end_tick > section.start_tick {
+            let last_tick = section.end_tick - 1;
+            let raw_end = match bar_grid {
+                Some(grid) => u32::try_from(grid.position_at(last_tick).bar)
+                    .unwrap_or(u32::MAX)
+                    .saturating_add(1),
+                None => ((ticks_to_beats(last_tick) / exact_bpb + 1e-4).floor() as u32)
+                    .saturating_add(1),
+            };
+            Some(raw_end.max(bar))
+        } else {
+            None
         };
         if markers
             .last()
@@ -246,6 +265,7 @@ fn project_markers(
         }
         markers.push(SectionMarker {
             bar,
+            end_bar,
             label: section.name.clone(),
             expected_level: None,
         });
