@@ -84,6 +84,7 @@ fn corrupt_draft_is_not_named_as_rescue() {
     assert!(yeban_app::autosave::recoverable_draft_for(&project).is_none());
     let error = OpenError::Container(ContainerError::EmptyEntryName);
     let zh = open_failure_message_in(&project, &error, Language::ZhCn);
-    assert!(!zh.contains("完好的自动保存草稿"), "{zh}");
+    assert!(!zh.contains("同目录有一份完好的自动保存草稿"), "{zh}");
+    assert!(!zh.contains(&draft.display().to_string()), "{zh}");
     let _ = fs::remove_dir_all(&dir);
 }
