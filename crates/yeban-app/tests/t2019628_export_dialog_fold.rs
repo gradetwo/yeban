@@ -202,3 +202,69 @@ fn screenshot_export_dialog_fold_states() {
         .expect("写展开态 ADM 行 3x");
     println!("展开态 ADM 行 3x: {}", three.display());
 }
+
+/// #9: At 1511x764 physical / 1007x509 logical (150% DPI), the export dialog's
+/// pinned header and bottom action bar must stay strictly inside the panel and
+/// viewport in both collapsed and expanded states.
+#[test]
+fn export_dialog_action_bar_stays_inside_small_window() {
+    let view = ViewState::demo();
+    let scene = DemoScene::from_view(&view);
+    let size = Size::new(1007, 509);
+    let mut port = LivePort::new(size, Permission::ReadOnly, None, || {
+        host::build_main_window(&view, &scene)
+    })
+    .expect("small-window LivePort");
+    let ui = port.ui();
+    ui.set_export_wav_open(true);
+
+    for state in ["collapsed", "expanded"] {
+        let tree = port.refresh_tree(None).expect("control tree");
+        let panel = tree
+            .find_by_id("export-wav-panel")
+            .and_then(|n| n.bounds)
+            .expect("panel bounds");
+        let close = tree
+            .find_by_id("export-wav-close-button")
+            .and_then(|n| n.bounds)
+            .expect("close button bounds");
+        let run = tree
+            .find_by_id("export-wav-run-button")
+            .and_then(|n| n.bounds)
+            .expect("run button bounds");
+        let toggle = tree
+            .find_by_id("export-wav-advanced-toggle")
+            .and_then(|n| n.bounds)
+            .expect("toggle bounds");
+
+        assert!(
+            panel.y >= 0 && panel.y + panel.height as i32 <= 509,
+            "{state}: panel {panel:?} must fit within 0..=509"
+        );
+        assert!(
+            close.y >= panel.y && close.y + close.height as i32 <= panel.y + panel.height as i32,
+            "{state}: close button {close:?} must fit inside panel {panel:?}"
+        );
+        assert!(
+            run.y >= panel.y && run.y + run.height as i32 <= panel.y + panel.height as i32,
+            "{state}: run button {run:?} must fit inside panel {panel:?}"
+        );
+        assert!(
+            run.y + run.height as i32 <= 509,
+            "{state}: run button {run:?} must fit inside viewport height 509"
+        );
+        assert!(
+            run.y >= toggle.y + toggle.height as i32,
+            "{state}: run button {run:?} must not overlap header toggle {toggle:?}"
+        );
+
+        if state == "collapsed" {
+            let center = LogicalPosition::new(
+                f32::from(u16::try_from(toggle.x + toggle.width as i32 / 2).expect("x")),
+                f32::from(u16::try_from(toggle.y + toggle.height as i32 / 2).expect("y")),
+            );
+            port.window().pointer_down(center, PointerEventButton::Left);
+            port.window().pointer_up(center, PointerEventButton::Left);
+        }
+    }
+}

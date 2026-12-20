@@ -514,6 +514,45 @@ impl MidiNote {
         if self.duration_ticks == 0 {
             return Err(ModelError::ZeroDuration);
         }
+        if self.start_tick > crate::project::MAX_TIMELINE_TICK {
+            return Err(ModelError::TimelineTickOutOfRange {
+                field: "note.start_tick",
+                value: self.start_tick,
+                max: crate::project::MAX_TIMELINE_TICK,
+            });
+        }
+        if self.duration_ticks > crate::project::MAX_TIMELINE_TICK {
+            return Err(ModelError::TimelineTickOutOfRange {
+                field: "note.duration_ticks",
+                value: self.duration_ticks,
+                max: crate::project::MAX_TIMELINE_TICK,
+            });
+        }
+        if let Some(ref syllable) = self.syllable
+            && syllable.len() > crate::project::MAX_NOTE_SYLLABLE_BYTES
+        {
+            return Err(ModelError::NoteTextTooLong {
+                field: "note.syllable",
+                len: syllable.len(),
+                max: crate::project::MAX_NOTE_SYLLABLE_BYTES,
+            });
+        }
+        if self.phonemes.len() > crate::project::MAX_NOTE_PHONEMES {
+            return Err(ModelError::NoteTextTooLong {
+                field: "note.phonemes",
+                len: self.phonemes.len(),
+                max: crate::project::MAX_NOTE_PHONEMES,
+            });
+        }
+        for phoneme in &self.phonemes {
+            if phoneme.len() > crate::project::MAX_NOTE_PHONEME_BYTES {
+                return Err(ModelError::NoteTextTooLong {
+                    field: "note.phonemes[]",
+                    len: phoneme.len(),
+                    max: crate::project::MAX_NOTE_PHONEME_BYTES,
+                });
+            }
+        }
         if let Some(slide) = self.slide {
             slide.validate()?;
         }

@@ -119,10 +119,37 @@ struct Active {
     verified_asset_hashes: std::collections::BTreeSet<AssetHash>,
     /// 最近一次落盘写出的容器字节数（未变更快速跳过保存时直接回显）。
     last_saved_bytes: Option<usize>,
+    /// 打开或最近一次成功落盘时的磁盘指纹 `(len, modified_at)`，用于检测外部并发改写/删除。
+    disk_fingerprint: Option<(u64, Option<std::time::SystemTime>)>,
     /// 持有的锁（内存会话没有工程文件时为 `None`）。
     lock: Option<AcquiredLock>,
     /// 本工程是否是 MCP 为 `sample`-only 打开自动物化的临时副本。
     ephemeral_sample_copy: bool,
+}
+
+fn disk_fingerprint(path: &Path) -> Option<(u64, Option<std::time::SystemTime>)> {
+    std::fs::metadata(path)
+        .ok()
+        .map(|meta| (meta.len(), meta.modified().ok()))
+}
+
+fn check_disk_unchanged(active: &Active, target: &Path) -> Result<(), Fault> {
+    let Some(expected) = active.disk_fingerprint else {
+        return Ok(());
+    };
+    let actual = disk_fingerprint(target);
+    if actual != Some(expected) {
+        return Err(fault_json!(
+            conflict,
+            format!(
+                "project file changed or disappeared on disk since last open/save: {} (pass force: true to overwrite)",
+                target.display()
+            ),
+            "reason": "externalFileChanged",
+            "path": target.display().to_string(),
+        ));
+    }
+    Ok(())
 }
 
 /// 打开一个工程所需的全部会话种子（[`Domain::reset_history`] 的入参）。
@@ -545,6 +572,15 @@ impl Domain {
             .is_some_and(|active| active.ephemeral_sample_copy)
     }
 
+    /// 默认导出沙箱根所依赖的工程路径（`sample`-only 临时副本返回 `None`，避免把沙箱钉在 `/tmp`）。
+    #[must_use]
+    pub(crate) fn export_sandbox_project_path(&self) -> Option<&Path> {
+        self.active
+            .as_ref()
+            .filter(|active| !active.ephemeral_sample_copy)
+            .map(|active| active.path.as_path())
+    }
+
     /// 是否以只读方式打开。
     #[must_use]
     pub fn is_read_only(&self) -> bool {
@@ -852,6 +888,7 @@ impl Domain {
         let last_saved_bytes = std::fs::metadata(&seed.path)
             .ok()
             .and_then(|meta| usize::try_from(meta.len()).ok());
+        let saved_fingerprint = disk_fingerprint(&seed.path);
         self.active = Some(Active {
             path: seed.path,
             read_only: seed.read_only,
@@ -861,6 +898,7 @@ impl Domain {
             saved_proposals_digest: self.proposals_segment_digest(),
             verified_asset_hashes: seed.assets.keys().cloned().collect(),
             last_saved_bytes,
+            disk_fingerprint: saved_fingerprint,
             assets: seed.assets,
             retired_assets: BTreeMap::new(),
             retired_hashes: std::collections::BTreeSet::new(),
@@ -2978,7 +3016,7 @@ fn plan_sample(
     path: PathBuf,
     ephemeral_sample_copy: bool,
 ) -> Result<Plan, Fault> {
-    if path.exists() {
+    if path.symlink_metadata().is_ok() {
         return Err(fault_json!(conflict, format!(
                 "目标路径已存在, 拒绝覆盖内置样本副本: {} (要打开它就不要给这个 path)",
                 path.display()
@@ -3106,8 +3144,12 @@ fn plan_open(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     preset::validate_preset_references(&loaded.project, &embedded)?;
     let json = store::serialize_project(&loaded.project)?;
     let digest = store::digest_of(json.as_bytes());
-    let already_open = domain.active_path().is_some_and(|open| open == path);
-    let conflict_open = domain.active_path().is_some_and(|open| open != path);
+    let already_open = domain
+        .active_path()
+        .is_some_and(|open| store::paths_refer_to_same_target(open, &path));
+    let conflict_open = domain
+        .active_path()
+        .is_some_and(|open| !store::paths_refer_to_same_target(open, &path));
     if conflict_open {
         return Err(fault_json!(conflict, format!(
                 "已有另一个活跃工程 `{}`, 请先关闭它",
@@ -3155,14 +3197,17 @@ fn plan_create(
         );
     }
     store::guard_project_output(&path)?;
-    if path.exists() {
+    if path.symlink_metadata().is_ok() {
         return Err(fault_json!(conflict, format!(
                 "工程已存在, 拒绝新建覆盖: {} (要打开它就不要给 `create`)",
                 path.display()
             ), "reason": "projectAlreadyExists",
                 "path": path.display().to_string(),));
     }
-    if domain.active_path().is_some_and(|open| open != path) {
+    if domain
+        .active_path()
+        .is_some_and(|open| !store::paths_refer_to_same_target(open, &path))
+    {
         return Err(fault_json!(conflict, format!(
                 "已有另一个活跃工程 `{}`, 请先关闭它",
                 domain
@@ -3239,8 +3284,12 @@ fn plan_save(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let requested_path = arg_optional_string(call, "path")?.map(PathBuf::from);
     let save_as = requested_path
         .as_ref()
-        .is_some_and(|path| path != &active.path);
-    let target = requested_path.unwrap_or_else(|| active.path.clone());
+        .is_some_and(|path| !store::paths_refer_to_same_target(path, &active.path));
+    let target = if save_as {
+        requested_path.unwrap_or_else(|| active.path.clone())
+    } else {
+        active.path.clone()
+    };
     if save_as {
         store::guard_project_output(&target)?;
     }
@@ -3253,7 +3302,7 @@ fn plan_save(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
                 "hint": "给 yeban_save_project 的 `path` 实参另存为新文件; 新文件成为活跃工程后可继续保存",
                 "saveAsParameter": "path",));
     }
-    if save_as && target.exists() {
+    if save_as && target.symlink_metadata().is_ok() {
         return Err(fault_json!(conflict, format!(
                 "另存为的目标已存在, 拒绝覆盖: {} (换一个新路径, 或先打开它再保存)",
                 target.display()
@@ -3262,6 +3311,9 @@ fn plan_save(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     }
     let include_user_presets = arg_bool(call, "includeUserPresets", true);
     let force = arg_bool(call, "force", false);
+    if !save_as && !force {
+        check_disk_unchanged(active, &target)?;
+    }
     let material = save_material(domain, include_user_presets, !force && !save_as)
         .map_err(|fault| with_unsaved_change_stats(domain, fault))?;
     Ok(Plan::Save {
@@ -5796,18 +5848,23 @@ fn plan_render_master(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let project = require_active(domain)?;
     let project_path = domain.active_path().ok_or_else(no_active_project)?;
     let request = render::validate_with_sample_rate(&call.arguments, Some(project.sample_rate()))?;
-    let mut artifact = render::build(project, project_path, &request, domain.now_ms(), domain)
-        .map_err(|fault| attach_render_pending(domain, fault))?;
+    let sandbox_path = domain.export_sandbox_project_path();
+    let mut artifact = store::with_sandbox_project_path(sandbox_path, || {
+        render::build(project, project_path, &request, domain.now_ms(), domain)
+    })
+    .map_err(|fault| attach_render_pending(domain, fault))?;
     if request.contributions {
         artifact.contributions = Some(
-            render::track_contributions(
-                project,
-                project_path,
-                &artifact,
-                &request,
-                domain.now_ms(),
-                domain,
-            )
+            store::with_sandbox_project_path(sandbox_path, || {
+                render::track_contributions(
+                    project,
+                    project_path,
+                    &artifact,
+                    &request,
+                    domain.now_ms(),
+                    domain,
+                )
+            })
             .map_err(|fault| attach_render_pending(domain, fault))?,
         );
     }
@@ -6079,7 +6136,10 @@ fn plan_audition_proposal(domain: &Domain, call: &ToolCall) -> Result<Plan, Faul
     arguments.insert("format".to_owned(), Value::from("wav"));
     arguments.insert("durationSeconds".to_owned(), Value::from(seconds));
     let request = render::validate_with_sample_rate(&arguments, Some(after.sample_rate()))?;
-    let artifact = render::build(&after, project_path, &request, domain.now_ms(), domain)?;
+    let sandbox_path = domain.export_sandbox_project_path();
+    let artifact = store::with_sandbox_project_path(sandbox_path, || {
+        render::build(&after, project_path, &request, domain.now_ms(), domain)
+    })?;
     let mut data = artifact.details();
     data.insert("audition".to_owned(), Value::from(true));
     data.insert("dryRunOnly".to_owned(), Value::from(true));
@@ -6296,7 +6356,11 @@ fn plan_export_diagnostics(domain: &Domain, call: &ToolCall) -> Result<Plan, Fau
             None => Ok(Plan::Query { data }),
         };
     }
-    let export = diagnostics::plan(&call.arguments, domain.active_path())?;
+    let export = diagnostics::plan(
+        &call.arguments,
+        domain.active_path(),
+        domain.export_sandbox_project_path(),
+    )?;
     Ok(Plan::Diagnostics {
         export: Box::new(export),
     })
@@ -6883,7 +6947,12 @@ fn plan_ara_render(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let out_path =
         arg_str(call, "outPath").ok_or_else(|| Fault::invalid_param_msg("`outPath` 是必填实参"))?;
     let out_path_buf = PathBuf::from(out_path);
-    store::guard_file_output(&out_path_buf, domain.active_path(), "wav")?;
+    store::guard_file_output_with_sandbox(
+        &out_path_buf,
+        domain.active_path(),
+        domain.export_sandbox_project_path(),
+        "wav",
+    )?;
     if domain.ara_session(session_id).is_none() {
         return Err(ara_session_not_found(domain, session_id));
     }
@@ -7035,9 +7104,10 @@ fn plan_export_midi(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let path = match arg_str(call, "path") {
         Some(raw) if !raw.trim().is_empty() => {
             let path = PathBuf::from(raw);
-            store::guard_file_output_with_extensions(
+            store::guard_file_output_with_extensions_and_sandbox(
                 &path,
                 Some(domain.active_path().expect("require_active 已保证")),
+                domain.export_sandbox_project_path(),
                 &["mid", "midi"],
             )?;
             export.land_path = Some(path.clone());
@@ -7065,9 +7135,10 @@ fn plan_export_musicxml(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault>
             {
                 return Err(Fault::invalid_param_msg(rejection));
             }
-            store::guard_file_output(
+            store::guard_file_output_with_sandbox(
                 &path,
                 Some(domain.active_path().expect("require_active 已保证")),
+                domain.export_sandbox_project_path(),
                 yeban_midi::musicxml_export::MUSICXML_EXPORT_EXTENSION,
             )?;
             store::ensure_export_target_absent(&path)?;
@@ -7154,7 +7225,12 @@ fn plan_render_sfz_wav(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> 
                 "instrumentId": request.instrument_id,
                 "loadedInstruments": domain.sfz_instrument_ids(),)
     })?;
-    store::guard_file_output(&request.path, Some(project_path), "wav")?;
+    store::guard_file_output_with_sandbox(
+        &request.path,
+        Some(project_path),
+        domain.export_sandbox_project_path(),
+        "wav",
+    )?;
     let (notes, notes_silenced) =
         sfz::collect_notes(project, request.sample_rate, request.note, request.velocity);
     let notes_in_project = sfz::count_project_midi_notes(project);
@@ -7419,6 +7495,7 @@ pub fn host_save_project(
         active.project.embedded_samples = embedded.map;
         *active.cached_digest.borrow_mut() = Some(digest.clone());
         active.last_saved_bytes = Some(bytes.len());
+        active.disk_fingerprint = disk_fingerprint(target);
         for (hash, data) in embedded.added {
             active.verified_asset_hashes.insert(hash.clone());
             active.assets.insert(hash, data);
@@ -7990,6 +8067,7 @@ fn apply_render_start(
         .active_path()
         .ok_or_else(no_active_project)?
         .to_path_buf();
+    let sandbox_project_path = domain.export_sandbox_project_path().map(Path::to_path_buf);
     let now_ms = domain.now_ms();
     let assets = domain.asset_snapshot();
     let render_id = EntityId::new().to_canonical_string();
@@ -8002,14 +8080,16 @@ fn apply_render_start(
         .name(format!("yeban-render-{render_id}"))
         .spawn(move || {
             let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                perform_render_task(
-                    &project,
-                    &project_path,
-                    &request,
-                    now_ms,
-                    &assets,
-                    &worker_task,
-                )
+                store::with_sandbox_project_path(sandbox_project_path.as_deref(), || {
+                    perform_render_task(
+                        &project,
+                        &project_path,
+                        &request,
+                        now_ms,
+                        &assets,
+                        &worker_task,
+                    )
+                })
             }));
             let mut state = render_task::lock(&worker_task);
             match outcome {
@@ -8267,21 +8347,23 @@ fn plan_export_stems(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let project = require_active(domain)?;
     let project_path = domain.active_path().ok_or_else(no_active_project)?;
     let request = stems::validate(&call.arguments)?;
+    let sandbox_path = domain.export_sandbox_project_path();
     Ok(Plan::ExportStems {
-        batch: Box::new(stems::export(
-            project,
-            project_path,
-            &request,
-            domain.now_ms(),
-            domain,
-        )?),
+        batch: Box::new(store::with_sandbox_project_path(sandbox_path, || {
+            stems::export(project, project_path, &request, domain.now_ms(), domain)
+        })?),
     })
 }
 
 /// `yeban_record_wav`：录一段测试音（`ARCH-REC-001` 三段）并编码成 24-bit WAV。
 fn plan_record_wav(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let (path, request) = record_wav::validate(&call.arguments)?;
-    store::guard_file_output(&path, domain.active_path(), "wav")?;
+    store::guard_file_output_with_sandbox(
+        &path,
+        domain.active_path(),
+        domain.export_sandbox_project_path(),
+        "wav",
+    )?;
     let mut artifact = record_wav::record(&request)?;
     artifact.path = path;
     Ok(Plan::RecordWav {
@@ -8515,6 +8597,12 @@ fn apply_save(
     });
     let missing_samples = missing_samples_value(&embeds.samples.missing);
     let save_as = embeds.save_as;
+    if !save_as
+        && !force
+        && let Some(active) = domain.active.as_ref()
+    {
+        check_disk_unchanged(active, path)?;
+    }
     if !force && !changed && !save_as {
         let mut data = serde_json::json!({
             "saved": false,
@@ -8537,7 +8625,7 @@ fn apply_save(
         store::ensure_save_parent(path)?;
     }
     let new_lock = if save_as {
-        if path.exists() {
+        if path.symlink_metadata().is_ok() {
             return Err(
                 fault_json!(conflict, format!("另存为的目标在落盘前已出现, 拒绝覆盖: {}", path.display()), "reason": "saveAsTargetExists",
                     "path": path.display().to_string(),),
@@ -8566,6 +8654,7 @@ fn apply_save(
         active.project.embedded_samples = embeds.samples.map;
         *active.cached_digest.borrow_mut() = Some(digest.clone());
         active.last_saved_bytes = Some(bytes.len());
+        active.disk_fingerprint = disk_fingerprint(path);
         for (hash, data) in embeds.samples.added {
             active.verified_asset_hashes.insert(hash.clone());
             active.assets.insert(hash, data);
@@ -10157,5 +10246,143 @@ mod import_beats_tests {
         let project = domain.active_project().expect("active");
         assert_eq!(project.bpm, before_bpm);
         assert!(project.tempo_map.is_empty());
+    }
+
+    #[test]
+    fn save_detects_external_modification_and_deletion_unless_forced() {
+        let dir =
+            std::env::temp_dir().join(format!("yeban-mcp-lost-update-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("mkdir");
+        let path = dir.join("song.yeban");
+
+        let mut domain = Domain::new();
+        let created = execute(
+            &mut domain,
+            &call(
+                "yeban_open_project",
+                serde_json::json!({ "path": path.to_string_lossy(), "create": true }),
+            ),
+        )
+        .expect("create response");
+        assert_eq!(created["status"], "success", "{created}");
+
+        // External modification while in-memory state has changed == false
+        std::fs::write(&path, b"externally-modified-bytes").expect("external overwrite");
+        let err = execute(
+            &mut domain,
+            &call("yeban_save_project", serde_json::json!({})),
+        )
+        .expect("save conflict response");
+        assert_eq!(err["status"], "error", "{err}");
+        assert_eq!(err["error"]["code"], "CONFLICT", "{err}");
+        assert_eq!(
+            err["error"]["data"]["reason"], "externalFileChanged",
+            "{err}"
+        );
+
+        // External deletion while in-memory state has changed == false
+        std::fs::remove_file(&path).expect("external delete");
+        let err_del = execute(
+            &mut domain,
+            &call("yeban_save_project", serde_json::json!({})),
+        )
+        .expect("save conflict response after delete");
+        assert_eq!(err_del["status"], "error", "{err_del}");
+        assert_eq!(err_del["error"]["code"], "CONFLICT", "{err_del}");
+
+        // force: true overwrites cleanly and refreshes fingerprint
+        let forced = execute(
+            &mut domain,
+            &call("yeban_save_project", serde_json::json!({ "force": true })),
+        )
+        .expect("forced save response");
+        assert_eq!(forced["status"], "success", "{forced}");
+        assert!(path.exists());
+
+        let clean = execute(
+            &mut domain,
+            &call("yeban_save_project", serde_json::json!({})),
+        )
+        .expect("clean save skip response");
+        assert_eq!(clean["status"], "success", "{clean}");
+        assert_eq!(clean["data"]["skipped"], true, "{clean}");
+
+        let _ = execute(
+            &mut domain,
+            &call("yeban_close_project", serde_json::json!({})),
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn canonical_path_identity_and_dangling_symlink_guards() {
+        let dir = std::env::temp_dir().join(format!(
+            "yeban-mcp-path-identity-test-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("mkdir");
+        let real_path = dir.join("real.yeban");
+        let link_path = dir.join("alias.yeban");
+
+        let mut domain = Domain::new();
+        let created = execute(
+            &mut domain,
+            &call(
+                "yeban_open_project",
+                serde_json::json!({ "path": real_path.to_string_lossy(), "create": true }),
+            ),
+        )
+        .expect("create");
+        assert_eq!(created["status"], "success", "{created}");
+
+        std::os::unix::fs::symlink(&real_path, &link_path).expect("symlink to active");
+        let reopen = execute(
+            &mut domain,
+            &call(
+                "yeban_open_project",
+                serde_json::json!({ "path": link_path.to_string_lossy() }),
+            ),
+        )
+        .expect("reopen via symlink");
+        assert_eq!(reopen["status"], "success", "{reopen}");
+        assert_eq!(reopen["data"]["alreadyOpen"], true, "{reopen}");
+
+        // Saving via symlink path to the active project must NOT take save-as conflict branch.
+        let save_via_link = execute(
+            &mut domain,
+            &call(
+                "yeban_save_project",
+                serde_json::json!({ "path": link_path.to_string_lossy() }),
+            ),
+        )
+        .expect("save via symlink");
+        assert_eq!(save_via_link["status"], "success", "{save_via_link}");
+
+        // Dangling symlink at save-as target must be rejected with CONFLICT.
+        let dangling = dir.join("dangling.yeban");
+        std::os::unix::fs::symlink(dir.join("missing-target.yeban"), &dangling)
+            .expect("dangling symlink");
+        let save_as_dangling = execute(
+            &mut domain,
+            &call(
+                "yeban_save_project",
+                serde_json::json!({ "path": dangling.to_string_lossy() }),
+            ),
+        )
+        .expect("save-as dangling");
+        assert_eq!(save_as_dangling["status"], "error", "{save_as_dangling}");
+        assert_eq!(
+            save_as_dangling["error"]["code"], "CONFLICT",
+            "{save_as_dangling}"
+        );
+
+        let _ = execute(
+            &mut domain,
+            &call("yeban_close_project", serde_json::json!({})),
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

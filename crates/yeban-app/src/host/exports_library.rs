@@ -8172,7 +8172,18 @@ pub fn wire_module_actions_with_shared(
         ui.on_record_wav(move || {
             let ui = upgrade_ui!(weak);
             let started = std::time::Instant::now();
-            let target = paths.borrow().record_wav.clone();
+            let configured_target = paths.borrow().record_wav.clone();
+            let target = if std::env::var_os("YEBAN_UI_RECORD_WAV_PATH").is_none()
+                && configured_target.symlink_metadata().is_ok()
+            {
+                let parent = configured_target
+                    .parent()
+                    .filter(|p| !p.as_os_str().is_empty())
+                    .unwrap_or_else(|| std::path::Path::new("."));
+                crate::record_wav::unique_record_take_path(parent)
+            } else {
+                configured_target
+            };
             let seconds = paths.borrow().record_seconds;
             let mut options = crate::record_wav::RecordOptions {
                 seconds,

@@ -112,7 +112,12 @@ pub fn build(domain: &Domain, call: &ToolCall) -> Result<AlsArtifact, Fault> {
             }),
         ));
     }
-    super::store::guard_file_output(&path, Some(project_path), "als")?;
+    super::store::guard_file_output_with_sandbox(
+        &path,
+        Some(project_path),
+        domain.export_sandbox_project_path(),
+        "als",
+    )?;
 
     #[cfg(feature = "experimental-als-export")]
     {

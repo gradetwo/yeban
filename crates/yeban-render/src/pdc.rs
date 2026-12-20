@@ -172,6 +172,10 @@ pub fn frames_to_millis(frames: u32, sample_rate: u32) -> f64 {
     f64::from(frames) * 1000.0 / f64::from(sample_rate)
 }
 
+/// 单个 PDC 延迟线允许的最大帧数（Batch 17 #2：192 000 = 4s @ 48 kHz；
+/// 纵深防御，阻止任何手工构造的图触发数十 GB 分配 abort）。
+pub const MAX_PDC_DELAY_LINE_FRAMES: usize = 192_000;
+
 /// 交错多声道的环形延迟线 (PDC Delay Line)。
 #[derive(Clone, Debug)]
 pub struct DelayLine {
@@ -185,11 +189,12 @@ impl DelayLine {
     /// 构造一条 `delay_frames` 帧、`channels` 声道的延迟线。
     #[must_use]
     pub fn new(delay_frames: usize, channels: usize) -> Self {
+        let clamped_frames = delay_frames.min(MAX_PDC_DELAY_LINE_FRAMES);
         Self {
-            buffer: vec![0.0; delay_frames.saturating_mul(channels)],
+            buffer: vec![0.0; clamped_frames.saturating_mul(channels)],
             channels,
             frame_cursor: 0,
-            delay_frames,
+            delay_frames: clamped_frames,
         }
     }
 

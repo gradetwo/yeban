@@ -19,7 +19,10 @@ pub fn tool_call_error(
     domain: &Domain,
 ) -> ErrorObject {
     let (code, message) = match error {
-        ToolCallError::UnknownTool { name } => (TOOL_NOT_FOUND, format!("未知工具 `{name}`")),
+        ToolCallError::UnknownTool { name } => {
+            let short = truncate_echo(name, MAX_ECHO_CHARS);
+            (TOOL_NOT_FOUND, format!("unknown tool `{short}`"))
+        }
         other => (INVALID_PARAMS, other.to_string()),
     };
     let mut data = Map::new();
@@ -80,7 +83,8 @@ pub fn tool_call_error(
         ToolCallError::UnknownTool { name } => {
             reason(&mut data, "unknownTool");
             location(&mut data, "params.name");
-            data.insert("received".to_owned(), Value::from(name.as_str()));
+            let echoed = truncate_echo(name, MAX_ECHO_CHARS);
+            data.insert("received".to_owned(), Value::from(echoed.as_ref()));
             let names = tool_names();
             let candidates = nearest(name, &names, MAX_CANDIDATES);
             data.insert(
@@ -1348,11 +1352,29 @@ fn argument_at<'a>(call: &'a ToolCall, path: &str) -> Option<&'a Value> {
     call.arguments.get(key)
 }
 
+const MAX_ECHO_CHARS: usize = 128;
+
+fn truncate_echo(text: &str, max_chars: usize) -> std::borrow::Cow<'_, str> {
+    if let Some((byte_idx, _)) = text.char_indices().nth(max_chars) {
+        std::borrow::Cow::Owned(format!("{}... ({} bytes)", &text[..byte_idx], text.len()))
+    } else {
+        std::borrow::Cow::Borrowed(text)
+    }
+}
+
 fn nearest<'a>(needle: &str, candidates: &'a [&str], limit: usize) -> Vec<&'a str> {
+    const MAX_DIST: usize = 4;
+    // Fast O(1) bound: no registered tool/param name approaches 256 bytes,
+    // so edit distance <= 4 is mathematically impossible for oversized needles.
+    if needle.len() > 256 {
+        return Vec::new();
+    }
+    let needle_chars = needle.chars().count();
     let mut scored: Vec<(usize, &str)> = candidates
         .iter()
+        .filter(|candidate| needle_chars.abs_diff(candidate.chars().count()) <= MAX_DIST)
         .map(|candidate| (edit_distance(needle, candidate), *candidate))
-        .filter(|(distance, _)| *distance <= 4)
+        .filter(|(distance, _)| *distance <= MAX_DIST)
         .collect();
     scored.sort_by(|left, right| left.0.cmp(&right.0).then_with(|| left.1.cmp(right.1)));
     scored
@@ -1377,4 +1399,29 @@ fn edit_distance(left: &str, right: &str) -> usize {
         previous = current;
     }
     previous[right.len()]
+}
+
+#[cfg(test)]
+mod oversized_tool_name_tests {
+    use super::*;
+
+    #[test]
+    fn oversized_unknown_tool_name_is_fast_and_truncated() {
+        let huge = "x".repeat(300_000);
+        let domain = Domain::new();
+        let started = std::time::Instant::now();
+        let err = tool_call_error(&ToolCallError::UnknownTool { name: huge }, None, &domain);
+        assert!(
+            started.elapsed() < std::time::Duration::from_millis(200),
+            "oversized tool name took too long: {:?}",
+            started.elapsed()
+        );
+        let serialized = serde_json::to_string(&err.data).expect("serialize error data");
+        assert!(
+            serialized.len() < 4096 && err.message.len() < 512,
+            "error echo amplified: msg={} data={}",
+            err.message.len(),
+            serialized.len()
+        );
+    }
 }

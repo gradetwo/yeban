@@ -16,6 +16,9 @@ const UNIFORM_REL_EPS: f64 = 1e-6;
 /// 由秒级浮点间隔算 BPM 时的定点化精度（微 BPM）。
 const BPM_SCALE: f64 = 1_000_000.0;
 
+/// 单次 beat 文件导入允许的最大时间戳点数（Batch 17 #2/#30：拦截 10 万点毒化工程）。
+pub const MAX_IMPORT_BEAT_POINTS: usize = 10_000;
+
 /// 支持的 beat 文件格式。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BeatFileFormat {
@@ -293,6 +296,13 @@ impl BeatImportProposal {
         }
         if times.len() < 2 {
             return Err(BeatImportError::TooFewBeats { count: times.len() });
+        }
+        if times.len() > MAX_IMPORT_BEAT_POINTS {
+            let detail = format!(
+                "beat count {} exceeds maximum {MAX_IMPORT_BEAT_POINTS}",
+                times.len()
+            );
+            return Err(BeatImportError::Parse { source, detail });
         }
 
         let mut bpms = Vec::with_capacity(times.len() - 1);

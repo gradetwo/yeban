@@ -157,7 +157,11 @@ pub fn build(domain: &Domain, call: &ToolCall) -> Result<LogicArtifact, Fault> {
             }),
         ));
     }
-    super::store::guard_directory_output(&directory, Some(project_path))?;
+    super::store::guard_directory_output_with_sandbox(
+        &directory,
+        Some(project_path),
+        domain.export_sandbox_project_path(),
+    )?;
 
     #[cfg(feature = "experimental-logic-export")]
     {

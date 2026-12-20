@@ -287,6 +287,9 @@ pub fn code_for_model(error: &ModelError) -> ErrorCode {
         | ModelError::TakeIndexOutOfRange { .. }
         | ModelError::CompRegionOutOfRange { .. }
         | ModelError::CompRegionOverlap { .. }
+        | ModelError::DeviceLatencyOutOfRange { .. }
+        | ModelError::TimelineTickOutOfRange { .. }
+        | ModelError::NoteTextTooLong { .. }
         | ModelError::TempoMapZeroTick { .. } => ErrorCode::InvalidParameterRange,
         ModelError::SchemaVersionTooNew { .. }
         | ModelError::SchemaVersionTooOld { .. }

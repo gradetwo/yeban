@@ -2219,10 +2219,17 @@ impl SimilarSpelling {
 /// 与 `name` 的编辑距离 ≤ [`TYPO_MAX_DISTANCE`] 的全部已识别拼写（按距离、再按拼写排序）。
 #[must_use]
 pub fn similar_spellings(name: &str) -> Vec<SimilarSpelling> {
+    if name.len() > 256 {
+        return Vec::new();
+    }
+    let name_chars = name.chars().count();
     let mut found: Vec<SimilarSpelling> = Vec::new();
     for group in &EFFECT_GROUPS {
         for param in group.params {
             for spelling in std::iter::once(param.name).chain(param.aliases.iter().copied()) {
+                if name_chars.abs_diff(spelling.chars().count()) > TYPO_MAX_DISTANCE {
+                    continue;
+                }
                 let distance = edit_distance(name, spelling);
                 if distance > 0 && distance <= TYPO_MAX_DISTANCE {
                     found.push(SimilarSpelling {

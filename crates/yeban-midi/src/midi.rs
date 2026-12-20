@@ -543,14 +543,18 @@ fn round_div(numer: i32, denom: i32) -> i32 {
 #[inline]
 fn encode_pitch_bend_cents(cents: i16, range_semitones: u8) -> i16 {
     let range_cents = i32::from(range_semitones) * 100;
-    debug_assert!(range_cents > 0, "弯音范围必须为正");
+    if range_cents <= 0 {
+        return 0;
+    }
     round_div(i32::from(cents) * 8192, range_cents).clamp(-8192, 8191) as i16
 }
 
 /// 居中 14-bit 弯音原值 ⇒ 音分；与 [`encode_pitch_bend_cents`] 对称舍入。
 #[inline]
 fn decode_pitch_bend_cents(raw: i16, range_cents: i32) -> i16 {
-    debug_assert!(range_cents > 0, "弯音范围必须为正");
+    if range_cents <= 0 {
+        return 0;
+    }
     round_div(i32::from(raw) * range_cents, 8192).clamp(-range_cents, range_cents) as i16
 }
 

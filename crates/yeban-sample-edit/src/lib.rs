@@ -537,14 +537,15 @@ pub fn write_slice_plan(plan: &SlicePlan) -> Result<SliceReport, AudioSlicerErro
         path: plan.out_dir.clone(),
         reason: error.to_string(),
     })?;
-    let mut written: Vec<PathBuf> = Vec::new();
-    let cleanup = |written: &[PathBuf]| {
-        for path in written {
+    let mut newly_created: Vec<PathBuf> = Vec::new();
+    let cleanup = |newly_created: &[PathBuf]| {
+        for path in newly_created {
             let _ = std::fs::remove_file(path);
         }
     };
     for file in &plan.files {
         let target = plan.out_dir.join(&file.name);
+        let existed = target.symlink_metadata().is_ok();
         let temp = plan
             .out_dir
             .join(format!("{}.tmp-{}", file.name, std::process::id()));
@@ -559,7 +560,7 @@ pub fn write_slice_plan(plan: &SlicePlan) -> Result<SliceReport, AudioSlicerErro
             &PcmBuffer::Float32(file.interleaved.clone()),
         ) {
             let _ = std::fs::remove_file(&temp);
-            cleanup(&written);
+            cleanup(&newly_created);
             return Err(AudioSlicerError::Write {
                 path: temp,
                 reason: error.to_string(),
@@ -567,18 +568,20 @@ pub fn write_slice_plan(plan: &SlicePlan) -> Result<SliceReport, AudioSlicerErro
         }
         if let Err(error) = std::fs::rename(&temp, &target) {
             let _ = std::fs::remove_file(&temp);
-            cleanup(&written);
+            cleanup(&newly_created);
             return Err(AudioSlicerError::Write {
                 path: target,
                 reason: error.to_string(),
             });
         }
-        written.push(target);
+        if !existed {
+            newly_created.push(target);
+        }
     }
     let durability_warning = match write_file_atomically(plan.sfz.as_bytes(), &plan.sfz_path) {
         Ok(warning) => warning,
         Err(reason) => {
-            cleanup(&written);
+            cleanup(&newly_created);
             return Err(AudioSlicerError::Write {
                 path: plan.sfz_path.clone(),
                 reason,
@@ -664,6 +667,11 @@ pub fn write_wav_mono(
     samples: &[f32],
     sample_rate: u32,
 ) -> Result<(), AudioSlicerError> {
+    if samples.iter().any(|s| !s.is_finite()) {
+        return Err(AudioSlicerError::Transform {
+            reason: "output contains non-finite samples (NaN/Inf)".to_owned(),
+        });
+    }
     if let Some(parent) = path
         .parent()
         .filter(|parent| !parent.as_os_str().is_empty())
@@ -1115,5 +1123,54 @@ mod tests {
             transform_slice(&samples, 1, SliceTransform::None).is_ok(),
             "不 变 形不该受下限约束"
         );
+    }
+
+    #[test]
+    fn write_slice_plan_rollback_preserves_preexisting_files() {
+        let dir =
+            std::env::temp_dir().join(format!("yeban-sample-edit-rollback-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("mkdir");
+
+        let preexisting = dir.join("s_000.wav");
+        std::fs::write(&preexisting, b"preexisting-keep").expect("write preexisting");
+        // Make sfz_path an existing directory so write_file_atomically fails and triggers rollback.
+        let sfz_blocker = dir.join("s.sfz");
+        std::fs::create_dir_all(&sfz_blocker).expect("mkdir sfz blocker");
+
+        let plan = SlicePlan {
+            input: dir.join("s.wav"),
+            out_dir: dir.clone(),
+            sfz_path: sfz_blocker,
+            transform: SliceTransform::None,
+            base_key: 60,
+            dropped_leading_frames: 0,
+            files: vec![
+                SliceFile {
+                    name: "s_000.wav".to_owned(),
+                    channels: 1,
+                    sample_rate: 48_000,
+                    interleaved: vec![0.0; 16],
+                },
+                SliceFile {
+                    name: "s_001.wav".to_owned(),
+                    channels: 1,
+                    sample_rate: 48_000,
+                    interleaved: vec![0.0; 16],
+                },
+            ],
+            sfz: String::from("// sfz"),
+        };
+        let err = write_slice_plan(&plan).expect_err("sfz blocker dir must fail write");
+        assert!(matches!(err, AudioSlicerError::Write { .. }));
+        assert!(
+            preexisting.exists(),
+            "rollback must not delete pre-existing file"
+        );
+        assert!(
+            !dir.join("s_001.wav").exists(),
+            "rollback must remove newly created slice"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

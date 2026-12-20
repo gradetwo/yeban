@@ -216,9 +216,17 @@ export component ExportWavDialog inherits Rectangle {
                 }
             }
 
+            Flickable {
+                x: 0px;
+                y: 44px;
+                width: parent.width;
+                height: Math.max(0px, parent.height - 102px);
+                content-width: self.width;
+                content-height: root.advanced-open ? 502px : 434px;
+
             UiText {
                 x: Tokens.space-6;
-                y: 46px;
+                y: 2px;
                 width: parent.width - 48px;
                 height: 24px;
                 wrap: word-wrap;
@@ -229,7 +237,7 @@ export component ExportWavDialog inherits Rectangle {
 
             export-wav-path-input := ImeAwareTextInput {
                 x: Tokens.space-6;
-                y: 72px;
+                y: 28px;
                 width: parent.width - 48px - 84px;
                 height: 24px;
                 text <=> root.path;
@@ -259,7 +267,7 @@ export component ExportWavDialog inherits Rectangle {
 
             FocusRing {
                 x: Tokens.space-6;
-                y: 72px;
+                y: 28px;
                 width: parent.width - 48px - 84px;
                 height: 24px;
                 active: export-wav-path-input.has-focus;
@@ -267,7 +275,7 @@ export component ExportWavDialog inherits Rectangle {
 
             Rectangle {
                 x: parent.width - Tokens.space-6 - 76px;
-                y: 72px;
+                y: 28px;
                 width: 76px;
                 height: 24px;
                 background: Tokens.texture-physical ? Tokens.raised-brush : Tokens.bg-raised;
@@ -319,7 +327,7 @@ export component ExportWavDialog inherits Rectangle {
 
             UiText {
                 x: Tokens.space-6;
-                y: 100px;
+                y: 56px;
                 visible: root.advanced-open;
                 // 右侧 5 个格式按钮占 280px（x: parent.width - 24px - 256px 起、每个 48px），
                 // 原 `- 48px - 156px` 让标签压到 BW64/FLAC 按钮底下（基线既有），这里让开。
@@ -332,7 +340,7 @@ export component ExportWavDialog inherits Rectangle {
 
             Rectangle {
                 x: parent.width - 24px - 256px;
-                y: 100px;
+                y: 56px;
                 width: 48px;
                 height: 16px;
                 background: root.format == "wav"
@@ -360,7 +368,7 @@ export component ExportWavDialog inherits Rectangle {
             }
             Rectangle {
                 x: parent.width - 24px - 204px;
-                y: 100px;
+                y: 56px;
                 width: 48px;
                 height: 16px;
                 background: root.format == "bw64"
@@ -390,7 +398,7 @@ export component ExportWavDialog inherits Rectangle {
             }
             Rectangle {
                 x: parent.width - 24px - 152px;
-                y: 100px;
+                y: 56px;
                 width: 48px;
                 height: 16px;
                 background: root.format == "flac"
@@ -418,7 +426,7 @@ export component ExportWavDialog inherits Rectangle {
             }
             Rectangle {
                 x: parent.width - 24px - 100px;
-                y: 100px;
+                y: 56px;
                 width: 48px;
                 height: 16px;
                 background: root.format == "mp3"
@@ -446,7 +454,7 @@ export component ExportWavDialog inherits Rectangle {
             }
             Rectangle {
                 x: parent.width - 24px - 48px;
-                y: 100px;
+                y: 56px;
                 width: 48px;
                 height: 16px;
                 background: root.format == "ogg"
@@ -476,7 +484,7 @@ export component ExportWavDialog inherits Rectangle {
             // T-FIX-2019624 F4：分段组单一 Tab 站，左右方向键切换选项。
             Rectangle {
                 x: parent.width - 24px - 256px;
-                y: 100px;
+                y: 56px;
                 width: 256px;
                 height: 16px;
                 background: transparent;
@@ -504,7 +512,7 @@ export component ExportWavDialog inherits Rectangle {
 
             export-wav-adm-dir-input := ImeAwareTextInput {
                 x: Tokens.space-6;
-                y: 120px;
+                y: 76px;
                 visible: root.advanced-open;
                 width: parent.width - 48px;
                 height: 24px;
@@ -524,7 +532,7 @@ export component ExportWavDialog inherits Rectangle {
 
             FocusRing {
                 x: Tokens.space-6;
-                y: 120px;
+                y: 76px;
                 visible: root.advanced-open;
                 width: parent.width - 48px;
                 height: 24px;
@@ -533,7 +541,7 @@ export component ExportWavDialog inherits Rectangle {
 
             UiText {
                 x: Tokens.space-6;
-                y: 136px + root.adm-row-shift;
+                y: 92px + root.adm-row-shift;
                 width: 200px;
                 height: 20px;
                 text: @tr("采样率 Hz（auto = 跟随工程）");
@@ -544,7 +552,7 @@ export component ExportWavDialog inherits Rectangle {
 
             export-wav-sample-rate-input := Rectangle {
                 x: Tokens.space-6;
-                y: 156px + root.adm-row-shift;
+                y: 112px + root.adm-row-shift;
                 width: 200px;
                 height: 24px;
                 background: Tokens.texture-physical ? Tokens.raised-brush : Tokens.bg-raised;
@@ -609,7 +617,7 @@ export component ExportWavDialog inherits Rectangle {
 
             UiText {
                 x: Tokens.space-6 + 216px;
-                y: 136px + root.adm-row-shift;
+                y: 92px + root.adm-row-shift;
                 width: parent.width - 48px - 216px;
                 height: 16px;
                 text: @tr("位深（16 / 24 / 32f）");
@@ -619,7 +627,7 @@ export component ExportWavDialog inherits Rectangle {
 
             export-wav-bit-depth-input := Rectangle {
                 x: Tokens.space-6 + 216px;
-                y: 156px + root.adm-row-shift;
+                y: 112px + root.adm-row-shift;
                 width: parent.width - 48px - 216px;
                 height: 24px;
                 background: Tokens.texture-physical ? Tokens.raised-brush : Tokens.bg-raised;
@@ -684,7 +692,7 @@ export component ExportWavDialog inherits Rectangle {
 
             UiText {
                 x: Tokens.space-6;
-                y: 192px + root.below-row-shift;
+                y: 148px + root.below-row-shift;
                 width: parent.width - 48px;
                 height: 16px;
                 text: @tr("声道（单声道 / 立体声）");
@@ -695,7 +703,7 @@ export component ExportWavDialog inherits Rectangle {
 
             Rectangle {
                 x: Tokens.space-6;
-                y: 212px + root.below-row-shift;
+                y: 168px + root.below-row-shift;
                 width: 108px;
                 height: 24px;
                 background: root.channels == "1"
@@ -733,7 +741,7 @@ export component ExportWavDialog inherits Rectangle {
 
             Rectangle {
                 x: Tokens.space-6 + 116px;
-                y: 212px + root.below-row-shift;
+                y: 168px + root.below-row-shift;
                 width: 108px;
                 height: 24px;
                 background: root.channels == "2"
@@ -773,7 +781,7 @@ export component ExportWavDialog inherits Rectangle {
             // T-FIX-2019624 F4：分段组单一 Tab 站，左右方向键切换选项。
             Rectangle {
                 x: Tokens.space-6;
-                y: 212px + root.below-row-shift;
+                y: 168px + root.below-row-shift;
                 width: 224px;
                 height: 24px;
                 background: transparent;
@@ -801,7 +809,7 @@ export component ExportWavDialog inherits Rectangle {
 
             UiText {
                 x: Tokens.space-6;
-                y: 248px + root.below-row-shift;
+                y: 204px + root.below-row-shift;
                 width: parent.width - 48px;
                 height: 16px;
                 text: @tr("导出范围（选循环 / 选中片段可自动带出时长）");
@@ -812,7 +820,7 @@ export component ExportWavDialog inherits Rectangle {
 
             Rectangle {
                 x: Tokens.space-6;
-                y: 268px + root.below-row-shift;
+                y: 224px + root.below-row-shift;
                 width: 108px;
                 height: 24px;
                 background: root.range-mode == "full"
@@ -850,7 +858,7 @@ export component ExportWavDialog inherits Rectangle {
 
             Rectangle {
                 x: Tokens.space-6 + 116px;
-                y: 268px + root.below-row-shift;
+                y: 224px + root.below-row-shift;
                 width: 108px;
                 height: 24px;
                 background: root.range-mode == "cycle"
@@ -894,7 +902,7 @@ export component ExportWavDialog inherits Rectangle {
 
             Rectangle {
                 x: Tokens.space-6 + 232px;
-                y: 268px + root.below-row-shift;
+                y: 224px + root.below-row-shift;
                 width: 140px;
                 height: 24px;
                 background: root.range-mode == "selection"
@@ -940,7 +948,7 @@ export component ExportWavDialog inherits Rectangle {
             // T-FIX-2019624 F4：分段组单一 Tab 站，左右方向键切换选项。
             Rectangle {
                 x: Tokens.space-6;
-                y: 268px + root.below-row-shift;
+                y: 224px + root.below-row-shift;
                 width: 372px;
                 height: 24px;
                 background: transparent;
@@ -968,7 +976,7 @@ export component ExportWavDialog inherits Rectangle {
 
             Rectangle {
                 x: Tokens.space-6;
-                y: 298px + root.below-row-shift;
+                y: 254px + root.below-row-shift;
                 width: parent.width - 48px;
                 height: 16px;
                 clip: true;
@@ -990,7 +998,7 @@ export component ExportWavDialog inherits Rectangle {
 
             UiText {
                 x: Tokens.space-6;
-                y: 316px + root.below-row-shift;
+                y: 272px + root.below-row-shift;
                 width: 200px;
                 height: 36px;
                 text: @tr("导出时长（秒，留空按所选范围自动计算）");
@@ -1001,7 +1009,7 @@ export component ExportWavDialog inherits Rectangle {
 
             export-wav-seconds-input := ImeAwareTextInput {
                 x: Tokens.space-6;
-                y: 352px + root.below-row-shift;
+                y: 308px + root.below-row-shift;
                 width: 200px;
                 height: 24px;
                 text <=> root.seconds;
@@ -1027,7 +1035,7 @@ export component ExportWavDialog inherits Rectangle {
 
             FocusRing {
                 x: Tokens.space-6;
-                y: 352px + root.below-row-shift;
+                y: 308px + root.below-row-shift;
                 width: 200px;
                 height: 24px;
                 active: export-wav-seconds-input.has-focus;
@@ -1035,7 +1043,7 @@ export component ExportWavDialog inherits Rectangle {
 
             UiText {
                 x: Tokens.space-6 + 216px;
-                y: 320px + root.below-row-shift;
+                y: 276px + root.below-row-shift;
                 width: parent.width - 48px - 216px;
                 height: 20px;
                 text: @tr("主总线限制器（仅本次导出）");
@@ -1046,7 +1054,7 @@ export component ExportWavDialog inherits Rectangle {
 
             export-wav-limiter-switch := Rectangle {
                 x: Tokens.space-6 + 216px;
-                y: 340px + root.below-row-shift;
+                y: 296px + root.below-row-shift;
                 width: 200px;
                 height: 24px;
                 background: root.limiter ? Tokens.gold-deep : (Tokens.texture-physical ? Tokens.void-brush : Tokens.bg-void);
@@ -1104,7 +1112,7 @@ export component ExportWavDialog inherits Rectangle {
 
             Rectangle {
                 x: Tokens.space-6;
-                y: 384px + root.measurement-row-shift;
+                y: 340px + root.measurement-row-shift;
                 visible: root.advanced-open || root.measurement != "";
                 width: parent.width - 48px;
                 height: 16px;
@@ -1129,7 +1137,7 @@ export component ExportWavDialog inherits Rectangle {
 
             Rectangle {
                 x: Tokens.space-6;
-                y: 402px + root.measurement-row-shift;
+                y: 358px + root.measurement-row-shift;
                 width: parent.width - 48px;
                 height: 16px;
                 clip: true;
@@ -1151,7 +1159,7 @@ export component ExportWavDialog inherits Rectangle {
 
             Rectangle {
                 x: Tokens.space-6;
-                y: 438px + root.measurement-row-shift;
+                y: 394px + root.measurement-row-shift;
                 width: parent.width - 48px;
                 height: 64px;
                 clip: true;
@@ -1173,7 +1181,7 @@ export component ExportWavDialog inherits Rectangle {
 
             Rectangle {
                 x: Tokens.space-6;
-                y: 420px + root.measurement-row-shift;
+                y: 376px + root.measurement-row-shift;
                 width: parent.width - 48px;
                 height: 16px;
                 clip: true;
@@ -1193,6 +1201,123 @@ export component ExportWavDialog inherits Rectangle {
                     overflow: elide;
                 }
             }
+
+            if root.selector-expanded == 1 : Rectangle {
+                x: Tokens.space-6;
+                y: 142px + root.below-row-shift;
+                width: 200px;
+                height: Math.min(root.sample-rate-options.length * 26px, 156px);
+                background: Tokens.texture-physical ? Tokens.panel-brush : Tokens.bg-panel;
+                border-radius: Tokens.radius-md;
+                border-width: 1px;
+                border-color: Tokens.gold;
+                clip: true;
+
+                Flickable {
+                    x: 0;
+                    y: 0;
+                    width: parent.width;
+                    height: parent.height;
+                    content-height: root.sample-rate-options.length * 26px;
+
+                    VerticalLayout {
+                        width: parent.width;
+                        for value[index] in root.sample-rate-options : Rectangle {
+                            height: 26px;
+                            background: value == root.sample-rate ? Tokens.gold-deep : transparent;
+                            accessible-role: button;
+                            accessible-id: "export-wav-sample-rate-option-" + value;
+                            accessible-label: value;
+                            accessible-action-default => {
+                                root.sample-rate = value;
+                                root.selector-expanded = 0;
+                            }
+
+                            UiText {
+                                x: Tokens.space-4;
+                                y: 0;
+                                width: parent.width - 24px;
+                                height: parent.height;
+                                text: value;
+                                color: Tokens.ink-1;
+                                font-size: Tokens.font-size-xs;
+                                vertical-alignment: center;
+                                overflow: elide;
+                            }
+
+                            TouchArea {
+                                mouse-cursor: MouseCursor.pointer;
+                                width: parent.width;
+                                height: parent.height;
+                                clicked => {
+                                    root.sample-rate = value;
+                                    root.selector-expanded = 0;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if root.selector-expanded == 2 : Rectangle {
+                x: Tokens.space-6 + 216px;
+                y: 142px + root.below-row-shift;
+                width: parent.width - 48px - 216px;
+                height: Math.min(root.bit-depth-options.length * 26px, 156px);
+                background: Tokens.texture-physical ? Tokens.panel-brush : Tokens.bg-panel;
+                border-radius: Tokens.radius-md;
+                border-width: 1px;
+                border-color: Tokens.gold;
+                clip: true;
+
+                Flickable {
+                    x: 0;
+                    y: 0;
+                    width: parent.width;
+                    height: parent.height;
+                    content-height: root.bit-depth-options.length * 26px;
+
+                    VerticalLayout {
+                        width: parent.width;
+                        for value[index] in root.bit-depth-options : Rectangle {
+                            height: 26px;
+                            background: value == root.bit-depth ? Tokens.gold-deep : transparent;
+                            accessible-role: button;
+                            accessible-id: "export-wav-bit-depth-option-" + value;
+                            accessible-label: value;
+                            accessible-action-default => {
+                                root.bit-depth = value;
+                                root.bit-depth-auto = false;
+                                root.selector-expanded = 0;
+                            }
+
+                            UiText {
+                                x: Tokens.space-4;
+                                y: 0;
+                                width: parent.width - 24px;
+                                height: parent.height;
+                                text: value;
+                                color: Tokens.ink-1;
+                                font-size: Tokens.font-size-xs;
+                                vertical-alignment: center;
+                                overflow: elide;
+                            }
+
+                            TouchArea {
+                                mouse-cursor: MouseCursor.pointer;
+                                width: parent.width;
+                                height: parent.height;
+                                clicked => {
+                                    root.bit-depth = value;
+                                    root.bit-depth-auto = false;
+                                    root.selector-expanded = 0;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            } // Flickable
 
             if root.exporting && root.progress >= 0 : Rectangle {
                 x: 128px;
@@ -1399,122 +1524,6 @@ export component ExportWavDialog inherits Rectangle {
                     clicked => {
                         if (root.has-output) {
                             root.open-output-directory();
-                        }
-                    }
-                }
-            }
-
-            if root.selector-expanded == 1 : Rectangle {
-                x: Tokens.space-6;
-                y: 186px + root.below-row-shift;
-                width: 200px;
-                height: Math.min(root.sample-rate-options.length * 26px, 156px);
-                background: Tokens.texture-physical ? Tokens.panel-brush : Tokens.bg-panel;
-                border-radius: Tokens.radius-md;
-                border-width: 1px;
-                border-color: Tokens.gold;
-                clip: true;
-
-                Flickable {
-                    x: 0;
-                    y: 0;
-                    width: parent.width;
-                    height: parent.height;
-                    content-height: root.sample-rate-options.length * 26px;
-
-                    VerticalLayout {
-                        width: parent.width;
-                        for value[index] in root.sample-rate-options : Rectangle {
-                            height: 26px;
-                            background: value == root.sample-rate ? Tokens.gold-deep : transparent;
-                            accessible-role: button;
-                            accessible-id: "export-wav-sample-rate-option-" + value;
-                            accessible-label: value;
-                            accessible-action-default => {
-                                root.sample-rate = value;
-                                root.selector-expanded = 0;
-                            }
-
-                            UiText {
-                                x: Tokens.space-4;
-                                y: 0;
-                                width: parent.width - 24px;
-                                height: parent.height;
-                                text: value;
-                                color: Tokens.ink-1;
-                                font-size: Tokens.font-size-xs;
-                                vertical-alignment: center;
-                                overflow: elide;
-                            }
-
-                            TouchArea {
-                                mouse-cursor: MouseCursor.pointer;
-                                width: parent.width;
-                                height: parent.height;
-                                clicked => {
-                                    root.sample-rate = value;
-                                    root.selector-expanded = 0;
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            if root.selector-expanded == 2 : Rectangle {
-                x: Tokens.space-6 + 216px;
-                y: 186px + root.below-row-shift;
-                width: parent.width - 48px - 216px;
-                height: Math.min(root.bit-depth-options.length * 26px, 156px);
-                background: Tokens.texture-physical ? Tokens.panel-brush : Tokens.bg-panel;
-                border-radius: Tokens.radius-md;
-                border-width: 1px;
-                border-color: Tokens.gold;
-                clip: true;
-
-                Flickable {
-                    x: 0;
-                    y: 0;
-                    width: parent.width;
-                    height: parent.height;
-                    content-height: root.bit-depth-options.length * 26px;
-
-                    VerticalLayout {
-                        width: parent.width;
-                        for value[index] in root.bit-depth-options : Rectangle {
-                            height: 26px;
-                            background: value == root.bit-depth ? Tokens.gold-deep : transparent;
-                            accessible-role: button;
-                            accessible-id: "export-wav-bit-depth-option-" + value;
-                            accessible-label: value;
-                            accessible-action-default => {
-                                root.bit-depth = value;
-                                root.bit-depth-auto = false;
-                                root.selector-expanded = 0;
-                            }
-
-                            UiText {
-                                x: Tokens.space-4;
-                                y: 0;
-                                width: parent.width - 24px;
-                                height: parent.height;
-                                text: value;
-                                color: Tokens.ink-1;
-                                font-size: Tokens.font-size-xs;
-                                vertical-alignment: center;
-                                overflow: elide;
-                            }
-
-                            TouchArea {
-                                mouse-cursor: MouseCursor.pointer;
-                                width: parent.width;
-                                height: parent.height;
-                                clicked => {
-                                    root.bit-depth = value;
-                                    root.bit-depth-auto = false;
-                                    root.selector-expanded = 0;
-                                }
-                            }
                         }
                     }
                 }

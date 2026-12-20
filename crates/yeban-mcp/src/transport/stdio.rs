@@ -165,6 +165,18 @@ where
             }
             Frame::Oversized => {
                 report.oversized_lines_skipped += 1;
+                let error = ErrorObject::new(
+                    crate::jsonrpc::INVALID_REQUEST,
+                    format!("request line exceeds maximum length of {MAX_LINE_BYTES} bytes"),
+                )
+                .with_data(serde_json::json!({
+                    "reason": "requestLineTooLarge",
+                    "maxBytes": MAX_LINE_BYTES,
+                }));
+                let response = Response::failure(Id::Null, error);
+                writeln!(writer, "{}", response.to_json())?;
+                writer.flush()?;
+                report.responses_written += 1;
             }
         }
     }

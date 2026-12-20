@@ -4207,6 +4207,7 @@ pub(super) fn wire_transport_with_wiring(
         }
     });
 
+    let wiring_is_production = wiring.is_none();
     let wiring = match wiring {
         Some(wiring) => wiring,
         None => {
@@ -4223,8 +4224,11 @@ pub(super) fn wire_transport_with_wiring(
             }
         }
     };
-    let (_recorder, _control) =
+    let (_recorder, control) =
         install_record_control(ui, project, undo, wiring, Some(Rc::clone(&engine)));
+    if wiring_is_production && std::env::var_os("YEBAN_UI_RECORD_WAV_PATH").is_none() {
+        control.unique_per_take.set(true);
+    }
     _recorder
 }
 
@@ -4858,6 +4862,11 @@ pub(super) struct RecordControl {
     pub(super) project: Option<SharedProject>,
     pub(super) undo: Option<Rc<UndoPort>>,
     pub(super) plan: crate::record_wav::RecordPlan,
+    /// When true (interactive production DAW with no `YEBAN_UI_RECORD_WAV_PATH` override),
+    /// each new take picks a unique path under `yeban_documents_dir()`.
+    pub(super) unique_per_take: std::cell::Cell<bool>,
+    /// Resolved output path of the most recently started take (for logging).
+    pub(super) last_take_path: RefCell<std::path::PathBuf>,
     /// ⭐ T-FIX-2003599：**本次 take 的采样率**（起录时从当前工程现读）。
     pub(super) sample_rate: std::cell::Cell<u32>,
     pub(super) factory: Rc<dyn crate::record_device::InputSourceFactory>,
@@ -5390,9 +5399,11 @@ impl RecordControl {
                     let started = self.begin_record_transport_for_take();
                     self.record_transport.set(started);
                 }
+                let take_path = self.take_path_for_new_take();
+                *self.last_take_path.borrow_mut() = take_path.clone();
                 RecordToggle::Started(
                     recorder.start_gated_with_factory(
-                        &self.plan.path,
+                        &take_path,
                         &options,
                         self.factory.as_ref(),
                         count_in,
@@ -6272,6 +6283,17 @@ impl RecordControl {
         arms.iter().any(|armed| *armed)
     }
 
+    pub(super) fn take_path_for_new_take(&self) -> std::path::PathBuf {
+        if self.unique_per_take.get() {
+            let base_dir =
+                crate::host::project_io::yeban_documents_dir().unwrap_or_else(std::env::temp_dir);
+            let _ = std::fs::create_dir_all(&base_dir);
+            crate::record_wav::unique_record_take_path(&base_dir)
+        } else {
+            self.plan.path.clone()
+        }
+    }
+
     /// 起录结果的产品落点：失败 ⇒ `recording` 保持 false，错误照常上报。
     pub(super) fn apply_started(
         &self,
@@ -6282,7 +6304,7 @@ impl RecordControl {
             Ok(()) => {
                 eprintln!(
                     "[yeban-app] 开始录音 ⇒ {}（源={}）",
-                    self.plan.path.display(),
+                    self.last_take_path.borrow().display(),
                     self.factory.label()
                 );
                 self.target_track.set(Some(target));
@@ -6404,6 +6426,8 @@ pub(super) fn install_record_control(
         project,
         undo,
         sample_rate: std::cell::Cell::new(wiring.plan.options.sample_rate),
+        unique_per_take: std::cell::Cell::new(false),
+        last_take_path: RefCell::new(wiring.plan.path.clone()),
         plan: wiring.plan,
         factory: wiring.factory,
         outcome: wiring.outcome,

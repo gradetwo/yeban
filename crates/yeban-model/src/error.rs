@@ -876,6 +876,37 @@ pub enum ModelError {
         /// 消费面选定的上限（[`crate::loop_plan::MAX_MATERIALIZED_NOTE_COPIES`]）。
         limit: usize,
     },
+
+    /// 设备延迟采样数越界（防止 PDC 分配数十 GB 导致 OOM，Batch 17 #2）。
+    #[error("device latency {value} samples exceeds maximum {max}")]
+    DeviceLatencyOutOfRange {
+        /// 实际收到的延迟采样数。
+        value: u32,
+        /// 允许的最大值（[`crate::project::MAX_DEVICE_LATENCY_SAMPLES`]）。
+        max: u32,
+    },
+
+    /// 时间轴 tick 越界（防止 1e12 极值毒化导出与渲染，Batch 17 #2）。
+    #[error("{field} tick {value} exceeds maximum {max}")]
+    TimelineTickOutOfRange {
+        /// 出错的字段名。
+        field: &'static str,
+        /// 实际收到的 tick。
+        value: u64,
+        /// 允许的最大值（[`crate::project::MAX_TIMELINE_TICK`]）。
+        max: u64,
+    },
+
+    /// 音符歌词或音素文本超出长度上限（Batch 17 #2/#30）。
+    #[error("{field} length {len} exceeds maximum {max}")]
+    NoteTextTooLong {
+        /// 出错的字段名。
+        field: &'static str,
+        /// 实际长度。
+        len: usize,
+        /// 允许的最大长度。
+        max: usize,
+    },
 }
 
 impl ModelError {

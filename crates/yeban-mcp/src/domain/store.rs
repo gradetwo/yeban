@@ -994,22 +994,95 @@ const PROJECT_EXTENSION: &str = "yeban";
 /// 工程锁文件名后缀。
 const PROJECT_LOCK_SUFFIX: &str = ".yeban.lock";
 
+thread_local! {
+    static SANDBOX_PROJECT_OVERRIDE: std::cell::RefCell<Option<Option<PathBuf>>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// Temporarily overrides the project path used as the default export sandbox root
+/// on the current thread (restored on normal return or panic unwind).
+pub(crate) fn with_sandbox_project_path<R>(sandbox: Option<&Path>, f: impl FnOnce() -> R) -> R {
+    struct Reset(Option<Option<PathBuf>>);
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            SANDBOX_PROJECT_OVERRIDE.with(|slot| *slot.borrow_mut() = self.0.take());
+        }
+    }
+    let prev =
+        SANDBOX_PROJECT_OVERRIDE.with(|slot| slot.replace(Some(sandbox.map(Path::to_path_buf))));
+    let _reset = Reset(prev);
+    f()
+}
+
+fn effective_sandbox_project_path<R>(
+    fallback: Option<&Path>,
+    f: impl FnOnce(Option<&Path>) -> R,
+) -> R {
+    SANDBOX_PROJECT_OVERRIDE.with(|slot| {
+        let borrow = slot.borrow();
+        let chosen = match borrow.as_ref() {
+            Some(override_path) => override_path.as_deref(),
+            None => fallback,
+        };
+        f(chosen)
+    })
+}
+
 /// 生成一个**文件**产物：校验扩展名、拒绝目录/受保护目标。
 pub(crate) fn guard_file_output(
     output: &Path,
     project_path: Option<&Path>,
     expected_extension: &str,
 ) -> Result<(), Fault> {
-    guard_file_output_inner(output, project_path, Some(&[expected_extension]))
+    effective_sandbox_project_path(project_path, |sandbox| {
+        guard_file_output_with_sandbox(output, project_path, sandbox, expected_extension)
+    })
 }
 
-/// 生成一个**文件**产物：校验一组等价扩展名、拒绝目录/受保护目标。
-pub(crate) fn guard_file_output_with_extensions(
+/// 生成一个**文件**产物，并把「活跃工程自覆写保护」与「默认导出沙箱根」解耦。
+/// 用于 MCP 为 `sample`-only 打开物化在 `/tmp` 的临时副本：沙箱根传 `None`（回退 cwd），
+/// 同时仍阻止覆写 `/tmp` 里的活跃副本本身。
+pub(crate) fn guard_file_output_with_sandbox(
     output: &Path,
     project_path: Option<&Path>,
+    sandbox_project_path: Option<&Path>,
+    expected_extension: &str,
+) -> Result<(), Fault> {
+    guard_file_output_inner(
+        output,
+        project_path,
+        sandbox_project_path,
+        Some(&[expected_extension]),
+    )
+}
+
+/// 生成一个**文件**产物：校验一组等价扩展名、拒绝目录/受保护目标，并独立指定默认导出沙箱根。
+pub(crate) fn guard_file_output_with_extensions_and_sandbox(
+    output: &Path,
+    project_path: Option<&Path>,
+    sandbox_project_path: Option<&Path>,
     expected_extensions: &[&str],
 ) -> Result<(), Fault> {
-    guard_file_output_inner(output, project_path, Some(expected_extensions))
+    guard_file_output_inner(
+        output,
+        project_path,
+        sandbox_project_path,
+        Some(expected_extensions),
+    )
+}
+
+/// 判断两个路径是否指向同一目标（含相对路径、硬链接与符号链接）。
+pub(crate) fn paths_refer_to_same_target(left: &Path, right: &Path) -> bool {
+    if left == right {
+        return true;
+    }
+    if same_file(left, right).unwrap_or(false) {
+        return true;
+    }
+    match (resolve_target(left), resolve_target(right)) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => false,
+    }
 }
 
 /// T-FIX-2018801：导出目标已存在 ⇒ 响亮拒绝覆盖（与 CLI `TargetExists` 同口径）。
@@ -1033,7 +1106,7 @@ pub(crate) fn guard_generated_file_output(
     output: &Path,
     project_path: Option<&Path>,
 ) -> Result<(), Fault> {
-    guard_file_output_inner(output, project_path, None)
+    guard_file_output_inner(output, project_path, project_path, None)
 }
 
 /// 可选的 MCP 导出沙箱根目录环境变量（非空时限制所有导出文件与目录落在该目录之内）。
@@ -1080,8 +1153,15 @@ fn guard_export_root(
     let default_root = project_path
         .and_then(|p| p.parent().map(Path::to_path_buf))
         .or_else(|| std::env::current_dir().ok());
-    let temp_root = resolve_target(&std::env::temp_dir()).ok();
-    if let Some(ref tmp) = temp_root
+    let lexical = absolute_lexical(output)?;
+    let raw_temp = std::env::temp_dir();
+    let temp_root = resolve_target(&raw_temp).ok();
+    let lexical_in_temp = lexical.starts_with(&raw_temp)
+        || temp_root
+            .as_ref()
+            .is_some_and(|tmp| lexical.starts_with(tmp));
+    if lexical_in_temp
+        && let Some(ref tmp) = temp_root
         && resolved.starts_with(tmp)
     {
         return Ok(());
@@ -1092,10 +1172,11 @@ fn guard_export_root(
 fn guard_file_output_inner(
     output: &Path,
     project_path: Option<&Path>,
+    sandbox_project_path: Option<&Path>,
     expected_extensions: Option<&[&str]>,
 ) -> Result<(), Fault> {
     let resolved = resolve_target(output)?;
-    guard_export_root(&resolved, output, project_path)?;
+    guard_export_root(&resolved, output, sandbox_project_path)?;
     if let Some(project) = project_path
         && (same_file(output, project)? || resolved == resolve_target(project)?)
     {
@@ -1164,8 +1245,19 @@ pub(crate) fn guard_directory_output(
     output: &Path,
     project_path: Option<&Path>,
 ) -> Result<(), Fault> {
+    effective_sandbox_project_path(project_path, |sandbox| {
+        guard_directory_output_with_sandbox(output, project_path, sandbox)
+    })
+}
+
+/// 同 [`guard_directory_output`]，但允许独立指定默认导出沙箱根的工程路径。
+pub(crate) fn guard_directory_output_with_sandbox(
+    output: &Path,
+    project_path: Option<&Path>,
+    sandbox_project_path: Option<&Path>,
+) -> Result<(), Fault> {
     let resolved = resolve_target(output)?;
-    guard_export_root(&resolved, output, project_path)?;
+    guard_export_root(&resolved, output, sandbox_project_path)?;
     if let Ok(metadata) = fs::metadata(output)
         && !metadata.is_dir()
     {
@@ -1506,5 +1598,72 @@ mod durability_tests {
             "降级只改读数，文件仍必须换掉"
         );
         let _ = fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(all(test, unix))]
+mod export_sandbox_symlink_tests {
+    use super::*;
+
+    #[test]
+    fn symlink_into_temp_dir_does_not_bypass_export_sandbox() {
+        let base_parent = std::env::current_dir().expect("cwd");
+        let base = base_parent.join(format!(
+            ".yeban-mcp-sandbox-symlink-{}-base",
+            std::process::id()
+        ));
+        let target_dir = std::env::temp_dir().join(format!(
+            "yeban-mcp-sandbox-symlink-{}-target",
+            std::process::id()
+        ));
+        struct Cleanup(PathBuf, PathBuf);
+        impl Drop for Cleanup {
+            fn drop(&mut self) {
+                let _ = fs::remove_dir_all(&self.0);
+                let _ = fs::remove_dir_all(&self.1);
+            }
+        }
+        let _cleanup = Cleanup(base.clone(), target_dir.clone());
+        let _ = fs::remove_dir_all(&base);
+        let _ = fs::remove_dir_all(&target_dir);
+        fs::create_dir_all(&base).expect("mkdir base");
+        fs::create_dir_all(&target_dir).expect("mkdir target");
+
+        let link = base.join("linkdir");
+        std::os::unix::fs::symlink(&target_dir, &link).expect("symlink");
+        let project = base.join("a.yeban");
+        fs::write(&project, b"proj").expect("write project");
+        let escaped = link.join("out.wav");
+
+        let err = guard_file_output(&escaped, Some(&project), "wav")
+            .expect_err("symlink pointing into temp_dir must not bypass project sandbox");
+        assert!(
+            format!("{err:?}").contains("exportPathOutsideSandboxRoot"),
+            "unexpected error: {err:?}"
+        );
+    }
+
+    #[test]
+    fn ephemeral_sample_sandbox_none_allows_cwd_export() {
+        let cwd = std::env::current_dir().expect("cwd");
+        let sample = std::env::temp_dir().join(format!(
+            "yeban-mcp-ephemeral-sandbox-{}.yeban",
+            std::process::id()
+        ));
+        let _ = fs::remove_file(&sample);
+        fs::write(&sample, b"sample").expect("write sample");
+
+        let cwd_out = cwd.join(format!("yeban-tmp-check-{}.wav", std::process::id()));
+        guard_file_output_with_sandbox(&cwd_out, Some(&sample), None, "wav")
+            .expect("sandbox_project_path=None should allow export under cwd");
+
+        let err = guard_file_output_with_sandbox(&sample, Some(&sample), None, "yeban")
+            .expect_err("must still reject overwriting the active ephemeral project file");
+        assert!(
+            format!("{err:?}").contains("activeProject"),
+            "unexpected error: {err:?}"
+        );
+
+        let _ = fs::remove_file(&sample);
     }
 }

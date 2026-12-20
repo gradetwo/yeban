@@ -661,6 +661,26 @@ pub fn default_record_path() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from("ui-record.wav"))
 }
 
+/// Generates a unique WAV take path under `base_dir` so interactive UI takes
+/// never silently overwrite an earlier recording (including dangling symlinks).
+#[must_use]
+pub fn unique_record_take_path(base_dir: &Path) -> PathBuf {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static SEQ: AtomicU64 = AtomicU64::new(1);
+    let ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX));
+    let pid = std::process::id();
+    for _ in 0..1024 {
+        let seq = SEQ.fetch_add(1, Ordering::Relaxed);
+        let candidate = base_dir.join(format!("ui-record-{ms}-{pid}-{seq}.wav"));
+        if candidate.symlink_metadata().is_err() {
+            return candidate;
+        }
+    }
+    base_dir.join(format!("ui-record-{ms}-{pid}-fallback.wav"))
+}
+
 /// ⭐ **一次录音会话用到的参数**（路径 ＋ 建环参数）—— 任务单 `#88` 的**可注入面**。
 #[derive(Clone, Debug, PartialEq)]
 pub struct RecordPlan {
@@ -1683,4 +1703,21 @@ pub fn record_project_under(
         capture: CaptureHealth::default(),
         additional_takes: Vec::new(),
     })
+}
+
+#[cfg(test)]
+mod unique_take_path_tests {
+    use super::unique_record_take_path;
+
+    #[test]
+    fn unique_record_take_path_returns_distinct_absent_paths() {
+        let dir = std::env::temp_dir().join(format!("yeban-unique-take-{}", std::process::id()));
+        let first = unique_record_take_path(&dir);
+        let second = unique_record_take_path(&dir);
+        assert_ne!(first, second, "consecutive takes must get distinct paths");
+        assert!(first.symlink_metadata().is_err());
+        assert!(second.symlink_metadata().is_err());
+        assert_eq!(first.extension().and_then(|e| e.to_str()), Some("wav"));
+        assert_eq!(second.extension().and_then(|e| e.to_str()), Some("wav"));
+    }
 }

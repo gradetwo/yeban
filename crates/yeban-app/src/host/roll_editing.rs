@@ -5470,6 +5470,38 @@ pub fn clipboard_cut_automation(
     points
 }
 
+/// `clipboard_cut_automation` 的 `UndoPort` 版（Batch 17 #4：先读规划释放借用，再提交防 `RefCell` 双借 panic）。
+pub fn clipboard_cut_automation_from_port(ui: &MainWindow, port: &Rc<UndoPort>) -> usize {
+    let Some(track_id) =
+        selected_track_id(ui).and_then(|s| s.parse::<yeban_model::EntityId>().ok())
+    else {
+        return 0;
+    };
+    let Some(payload) = port
+        .with_project(|project| {
+            yeban_model::automation_clipboard::automation_copy_payload(project, track_id)
+        })
+        .flatten()
+    else {
+        return 0;
+    };
+    let lanes = payload.lanes.len();
+    let points = payload.point_count();
+    let ops = yeban_model::automation_clipboard::automation_cut_ops(&payload);
+    if ops.is_empty() {
+        return 0;
+    }
+    if port.commit_ops(now_ms(), "cut automation", ops).is_err() {
+        report_rejected(ui, "剪切自动化");
+        return 0;
+    }
+    store_automation_clipboard(ui, payload);
+    refresh_undo_window(ui, port, true);
+    crate::help::refresh_active_lesson(ui, port);
+    report_automation_cut(ui, lanes, points);
+    points
+}
+
 /// 粘贴自动化剪贴板到当前选中轨的播放头（**一次**提交 = 一步撤销；同 tick
 /// 已有点先删后贴）。返回已粘贴点数；`0` = 无剪贴板 / 无目标轨 / 全部拒绝
 /// （拒绝原因已由 toast 提示）。
@@ -5515,10 +5547,72 @@ pub fn clipboard_paste_automation(
     pasted_points
 }
 
-/// `clipboard_paste_automation` 的 `UndoPort` 版（`Action::PasteClipboard` 用）。
+/// `clipboard_paste_automation` 的 `UndoPort` 版（`Action::PasteClipboard` 用；
+/// Batch 17 #4：所有 `project` 只读规划都在 `with_project` 内完成并在提交前释放 `RefCell` 借用，
+/// 彻底消除 `undo.rs:872` 的 `RefCell already borrowed` 崩溃）。
 pub fn clipboard_paste_automation_from_port(ui: &MainWindow, port: &Rc<UndoPort>) -> usize {
-    port.with_project(|project| clipboard_paste_automation(ui, port, project))
-        .unwrap_or(0)
+    let Some(payload) = AUTOMATION_CLIPBOARD.with(|cell| cell.borrow().clone()) else {
+        return 0;
+    };
+    let Some(track_id) =
+        selected_track_id(ui).and_then(|s| s.parse::<yeban_model::EntityId>().ok())
+    else {
+        report_clipboard(ui, ClipboardVerb::Paste, false);
+        return 0;
+    };
+    let playhead = playhead_tick(ui);
+    enum Planned {
+        InvalidTarget,
+        Refused,
+        Ready {
+            ops: Vec<yeban_model::ops::Op>,
+            pasted_points: usize,
+            refused: Vec<yeban_model::automation_clipboard::AutomationPasteRefusal>,
+        },
+    }
+    let Some(planned) = port.with_project(|project| {
+        if track_id == project.master_bus_track_id || !project.tracks.contains_key(&track_id) {
+            return Planned::InvalidTarget;
+        }
+        let plan = yeban_model::automation_clipboard::automation_paste_ops(
+            project, &payload, track_id, playhead,
+        );
+        if plan.ops.is_empty() {
+            report_automation_paste_refused(ui, project, &track_id, &plan.refused);
+            return Planned::Refused;
+        }
+        let pasted_points: usize = plan.pasted.iter().map(|(_, count)| count).sum();
+        Planned::Ready {
+            ops: plan.ops,
+            pasted_points,
+            refused: plan.refused,
+        }
+    }) else {
+        return 0;
+    };
+    match planned {
+        Planned::InvalidTarget => {
+            report_clipboard(ui, ClipboardVerb::Paste, false);
+            0
+        }
+        Planned::Refused => 0,
+        Planned::Ready {
+            ops,
+            pasted_points,
+            refused,
+        } => {
+            if port.commit_ops(now_ms(), "paste automation", ops).is_err() {
+                report_rejected(ui, "粘贴自动化");
+                return 0;
+            }
+            let _ = port.with_project(|project| {
+                report_automation_paste(ui, project, &track_id, pasted_points, &refused);
+            });
+            refresh_undo_window(ui, port, true);
+            crate::help::refresh_active_lesson(ui, port);
+            pasted_points
+        }
+    }
 }
 
 /// 自动化复制回执：泳道数与点数（九语，`l9!`）。
@@ -10503,12 +10597,12 @@ mod t2019394_tests {
             .expect("Action 版派发应在场");
         let body = &port_entry[start..start + port_entry[start..].find("\n}").unwrap()];
         assert!(
-            body.contains("clipboard_cut_automation(ui, port, project)"),
-            "Action 版剪切同样要有自动化回落"
+            body.contains("clipboard_cut_automation_from_port(ui, port)"),
+            "Action 版剪切同样要有自动化回落（且不得在 with_project 内提交）"
         );
         assert!(
             body.find("clip_delete_ops_for_many").unwrap()
-                < body.find("clipboard_cut_automation").unwrap(),
+                < body.find("clipboard_cut_automation_from_port").unwrap(),
             "Action 版也先剪片段再回落自动化"
         );
     }

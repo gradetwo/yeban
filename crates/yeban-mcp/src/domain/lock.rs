@@ -472,12 +472,17 @@ impl LockGuard {
 
 impl Drop for LockGuard {
     fn drop(&mut self) {
-        if self.mode.is_exclusive() {
-            let ours = self
-                .file
-                .as_ref()
-                .is_some_and(|file| path_is_same_file(&self.path, file).unwrap_or(false));
-            if ours {
+        if let Some(file) = self.file.as_ref() {
+            if self.mode.is_exclusive() {
+                if path_is_same_file(&self.path, file).unwrap_or(false) {
+                    let _ = std::fs::remove_file(&self.path);
+                }
+            } else if platform::try_lock_exclusive(file).is_ok()
+                && file.metadata().is_ok_and(|meta| meta.len() == 0)
+                && path_is_same_file(&self.path, file).unwrap_or(false)
+            {
+                // SharedRead readers leave behind a 0-byte `.lock` file that would
+                // otherwise make the next ExclusiveWrite falsely report stale-lock takeover.
                 let _ = std::fs::remove_file(&self.path);
             }
         }
@@ -749,5 +754,35 @@ mod tests {
         ));
         assert_eq!(io.to_string(), "文件建议锁系统调用失败: denied");
         assert!(io.source().is_some());
+    }
+
+    #[test]
+    fn shared_read_drop_removes_empty_lock_file() {
+        let dir =
+            std::env::temp_dir().join(format!("yeban-mcp-shared-lock-drop-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("mkdir");
+        let project = dir.join("song.yeban");
+        let lock = super::lock_path(&project);
+
+        {
+            let guard =
+                super::acquire(&project, super::LockMode::SharedRead).expect("acquire shared read");
+            assert!(lock.exists(), "shared read creates .lock while held");
+            assert!(!guard.took_over_stale_lock());
+        }
+        assert!(
+            !lock.exists(),
+            "dropping the last SharedRead guard must remove the 0-byte .lock file"
+        );
+
+        let writer = super::acquire(&project, super::LockMode::ExclusiveWrite)
+            .expect("acquire exclusive write after shared read drop");
+        assert!(
+            !writer.took_over_stale_lock(),
+            "next writer must not falsely report stale-lock takeover"
+        );
+        drop(writer);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

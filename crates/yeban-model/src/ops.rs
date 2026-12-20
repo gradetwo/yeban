@@ -1319,6 +1319,15 @@ impl Op {
                         || from_pitch.is_some_and(|from| from != current.pitch),
                 )?;
                 self.reject_if(shifted_tick(current.start_tick, *delta_tick).is_none())?;
+                if let Some(next_start) = shifted_tick(current.start_tick, *delta_tick)
+                    && next_start > crate::project::MAX_TIMELINE_TICK
+                {
+                    return Err(ModelError::TimelineTickOutOfRange {
+                        field: "note.start_tick",
+                        value: next_start,
+                        max: crate::project::MAX_TIMELINE_TICK,
+                    });
+                }
                 if shifted_pitch(current.pitch, *delta_pitch).is_none() {
                     return Err(ModelError::PitchOutOfRange {
                         value: u16::from(current.pitch),
@@ -1360,6 +1369,21 @@ impl Op {
                 )?;
                 if *new_duration_ticks == 0 {
                     return Err(ModelError::ZeroDuration);
+                }
+                if *new_duration_ticks > crate::project::MAX_TIMELINE_TICK {
+                    return Err(ModelError::TimelineTickOutOfRange {
+                        field: "placement.duration_ticks",
+                        value: *new_duration_ticks,
+                        max: crate::project::MAX_TIMELINE_TICK,
+                    });
+                }
+                let next_end = current.start_tick.saturating_add(*new_duration_ticks);
+                if next_end > crate::project::MAX_TIMELINE_TICK {
+                    return Err(ModelError::TimelineTickOutOfRange {
+                        field: "placement.end_tick",
+                        value: next_end,
+                        max: crate::project::MAX_TIMELINE_TICK,
+                    });
                 }
                 Ok(())
             }
@@ -1571,6 +1595,21 @@ impl Op {
                 if *new_duration_ticks == 0 {
                     return Err(ModelError::ZeroDuration);
                 }
+                if *new_duration_ticks > crate::project::MAX_TIMELINE_TICK {
+                    return Err(ModelError::TimelineTickOutOfRange {
+                        field: "placement.duration_ticks",
+                        value: *new_duration_ticks,
+                        max: crate::project::MAX_TIMELINE_TICK,
+                    });
+                }
+                let next_end = current.start_tick.saturating_add(*new_duration_ticks);
+                if next_end > crate::project::MAX_TIMELINE_TICK {
+                    return Err(ModelError::TimelineTickOutOfRange {
+                        field: "placement.end_tick",
+                        value: next_end,
+                        max: crate::project::MAX_TIMELINE_TICK,
+                    });
+                }
                 let fade_in = current.fade_in_ticks.unwrap_or(0);
                 let fade_out = current.fade_out_ticks.unwrap_or(0);
                 if fade_in > *new_duration_ticks
@@ -1745,7 +1784,7 @@ impl Op {
                 track_id,
                 placement_id,
                 old_start_tick,
-                ..
+                new_start_tick,
             } => {
                 let track = doc.track(track_id)?;
                 let current = track
@@ -1753,6 +1792,21 @@ impl Op {
                     .get(placement_id)
                     .ok_or(ModelError::clip_placement_not_found(*placement_id))?;
                 self.reject_if(current.start_tick != *old_start_tick)?;
+                if *new_start_tick > crate::project::MAX_TIMELINE_TICK {
+                    return Err(ModelError::TimelineTickOutOfRange {
+                        field: "placement.start_tick",
+                        value: *new_start_tick,
+                        max: crate::project::MAX_TIMELINE_TICK,
+                    });
+                }
+                let next_end = new_start_tick.saturating_add(current.duration_ticks);
+                if next_end > crate::project::MAX_TIMELINE_TICK {
+                    return Err(ModelError::TimelineTickOutOfRange {
+                        field: "placement.end_tick",
+                        value: next_end,
+                        max: crate::project::MAX_TIMELINE_TICK,
+                    });
+                }
                 Ok(())
             }
             Self::MoveClipPlacementToTrack {
@@ -1760,7 +1814,7 @@ impl Op {
                 to_track,
                 placement_id,
                 old_start_tick,
-                ..
+                new_start_tick,
             } => {
                 if from_track == to_track {
                     return Err(ModelError::op_state_mismatch(self.name()));
@@ -1771,6 +1825,21 @@ impl Op {
                     .get(placement_id)
                     .ok_or(ModelError::clip_placement_not_found(*placement_id))?;
                 self.reject_if(current.start_tick != *old_start_tick)?;
+                if *new_start_tick > crate::project::MAX_TIMELINE_TICK {
+                    return Err(ModelError::TimelineTickOutOfRange {
+                        field: "placement.start_tick",
+                        value: *new_start_tick,
+                        max: crate::project::MAX_TIMELINE_TICK,
+                    });
+                }
+                let next_end = new_start_tick.saturating_add(current.duration_ticks);
+                if next_end > crate::project::MAX_TIMELINE_TICK {
+                    return Err(ModelError::TimelineTickOutOfRange {
+                        field: "placement.end_tick",
+                        value: next_end,
+                        max: crate::project::MAX_TIMELINE_TICK,
+                    });
+                }
                 doc.track(to_track)?;
                 Ok(())
             }
@@ -2467,6 +2536,13 @@ impl Op {
                 if *tick == 0 {
                     return Err(ModelError::TempoMapZeroTick { tick: 0 });
                 }
+                if *tick > crate::project::MAX_TIMELINE_TICK {
+                    return Err(ModelError::TimelineTickOutOfRange {
+                        field: "tempo_map.tick",
+                        value: *tick,
+                        max: crate::project::MAX_TIMELINE_TICK,
+                    });
+                }
                 self.reject_if(old_bpm.is_none() && new_bpm.is_none())?;
                 let current = doc.tempo_map.get(tick).copied();
                 self.reject_if(!same_optional_f64(current, *old_bpm))?;
@@ -2551,6 +2627,13 @@ impl Op {
             } => {
                 if *tick == 0 {
                     return Err(ModelError::TempoMapZeroTick { tick: 0 });
+                }
+                if *tick > crate::project::MAX_TIMELINE_TICK {
+                    return Err(ModelError::TimelineTickOutOfRange {
+                        field: "time_signature_map.tick",
+                        value: *tick,
+                        max: crate::project::MAX_TIMELINE_TICK,
+                    });
                 }
                 self.reject_if(old_time_signature.is_none() && new_time_signature.is_none())?;
                 let current = doc.time_signature_map.get(tick).copied();

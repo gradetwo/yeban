@@ -1914,6 +1914,7 @@ impl NewProjectDetails {
     pub fn build_project(&self, now_ms: u64) -> YebanProjectV1 {
         let details = self.sanitized();
         let mut project = yeban_model::samples::default_project();
+        project.id = yeban_model::EntityId::new();
         project.bpm = details.bpm;
         project.key_signature = details.key_signature;
         project.time_signature = details.time_signature;
@@ -2151,5 +2152,28 @@ mod tests {
         assert_eq!(bpm_label(0.0), "");
         assert_eq!(bpm_label(-10.0), "");
         assert_eq!(bpm_label(f64::NAN), "");
+    }
+
+    #[test]
+    fn new_project_details_assigns_unique_nonzero_project_id() {
+        let base = yeban_model::samples::default_project();
+        let zero_ulid = "00000000000000000000000000";
+        let details = NewProjectDetails::from_project(&base);
+        let first = details.build_project(1_700_000_000_000);
+        let second = details.build_project(1_700_000_000_001);
+        assert_ne!(
+            first.id.to_canonical_string(),
+            zero_ulid,
+            "new blank project must not have zero ULID"
+        );
+        assert_ne!(
+            second.id.to_canonical_string(),
+            zero_ulid,
+            "new blank project must not have zero ULID"
+        );
+        assert_ne!(
+            first.id, second.id,
+            "consecutive new blank projects must get distinct ULIDs"
+        );
     }
 }

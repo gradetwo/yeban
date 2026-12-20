@@ -126,7 +126,29 @@ impl Config {
     }
 }
 
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[allow(unsafe_code)]
+fn ignore_sigxfsz() {
+    // POSIX `SIGXFSZ` is 25 on both Linux (x86_64/aarch64) and macOS; `SIG_IGN` is 1.
+    // Ignoring it turns oversized stdout/file writes into `EFBIG` errors instead of
+    // terminating the MCP server process with signal 25.
+    const SIGXFSZ: i32 = 25;
+    const SIG_IGN: usize = 1;
+    unsafe extern "C" {
+        fn signal(sig: i32, handler: usize) -> usize;
+    }
+    // SAFETY: Setting `SIGXFSZ` disposition to `SIG_IGN` at single-threaded process
+    // startup is async-signal-safe and requires no pointers or shared state.
+    unsafe {
+        let _ = signal(SIGXFSZ, SIG_IGN);
+    }
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+fn ignore_sigxfsz() {}
+
 fn main() -> ExitCode {
+    ignore_sigxfsz();
     // 短命 MIDI 枚举子进程：由 yeban-midi-io 的隔离枚举器带内部环境变量与隐藏开关启动，
     // 必须在令牌/HTTP/stdio 启动之前返回。
     #[cfg(all(windows, feature = "midi-input"))]

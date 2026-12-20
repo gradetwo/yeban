@@ -225,13 +225,8 @@ pub(super) fn clipboard_cut_from_port(ui: &MainWindow, port: &Rc<UndoPort>) -> b
         return true;
     }
     // 无片段选区（或片段未剪成）时回落自动化：与复制同一第三回落
-    // （T-FIX-2019394）；剪成后的回执与撤销窗口由该分支更新。
-    if port.has_project()
-        && port
-            .with_project(|project| clipboard_cut_automation(ui, port, project))
-            .unwrap_or(0)
-            > 0
-    {
+    // （T-FIX-2019394 + Batch 17 #4：独立于 with_project 提交，杜绝 RefCell 双借 panic）。
+    if port.has_project() && clipboard_cut_automation_from_port(ui, port) > 0 {
         return true;
     }
     report_clipboard(ui, ClipboardVerb::Cut, false);
@@ -1495,5 +1490,37 @@ mod cancel_dialog_close_tests {
             .find("let height = cancel_track_height_drag(ui, undo);")
             .expect("gesture tail must exist");
         assert!(call < gesture, "dialog close must precede the gesture tail");
+    }
+
+    #[test]
+    fn automation_clipboard_paste_and_cut_do_not_double_borrow_undo_port() {
+        let roll = include_str!("roll_editing.rs");
+        let paste_body = roll
+            .split("pub fn clipboard_paste_automation_from_port(")
+            .nth(1)
+            .and_then(|rest| rest.split("\n/// ").next())
+            .expect("clipboard_paste_automation_from_port must exist");
+        assert!(
+            !paste_body.contains("with_project(|project| clipboard_paste_automation("),
+            "clipboard_paste_automation_from_port must release RefCell borrow before commit_ops"
+        );
+        assert!(
+            paste_body.contains("port.commit_ops("),
+            "clipboard_paste_automation_from_port must commit planned ops outside with_project"
+        );
+        let tests_src = include_str!("tests.rs");
+        let cut_body = tests_src
+            .split("pub(super) fn clipboard_cut_from_port(")
+            .nth(1)
+            .and_then(|rest| rest.split("\n#[cfg(test)]").next())
+            .expect("clipboard_cut_from_port must exist");
+        assert!(
+            !cut_body.contains("with_project(|project| clipboard_cut_automation("),
+            "clipboard_cut_from_port must call clipboard_cut_automation_from_port outside with_project"
+        );
+        assert!(
+            cut_body.contains("clipboard_cut_automation_from_port(ui, port)"),
+            "clipboard_cut_from_port must dispatch to clipboard_cut_automation_from_port"
+        );
     }
 }

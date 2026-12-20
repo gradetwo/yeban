@@ -4737,15 +4737,21 @@ fn parse_device(
         Some(raw) => {
             let number = raw.as_u64().ok_or_else(|| {
                 Fault::invalid_param_msg(format!(
-                    "`device.latencySamples` 必须是非负整数, 实际收到 {raw}"
+                    "`device.latencySamples` must be a non-negative integer, got {raw}"
                 ))
             })?;
-            u32::try_from(number).map_err(|_| {
-                fault_json!(out_of_range, format!("`device.latencySamples` 越界: {number} 不在 0..=4294967295"), "field": "device.latencySamples",
-                        "reason": "latencyOutOfRange",
-                        "value": number,
-                        "max": u32::MAX,)
-            })?
+            let max_latency = yeban_model::project::MAX_DEVICE_LATENCY_SAMPLES;
+            if number > u64::from(max_latency) {
+                return Err(fault_json!(
+                    out_of_range,
+                    format!("`device.latencySamples` out of range: {number} not in 0..={max_latency}"),
+                    "field": "device.latencySamples",
+                    "reason": "latencyOutOfRange",
+                    "value": number,
+                    "max": max_latency,
+                ));
+            }
+            number as u32
         }
     };
     let params = {

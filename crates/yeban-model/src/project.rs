@@ -39,6 +39,23 @@ pub const DEFAULT_BPM: f64 = 120.0;
 /// 默认确定性随机种子（ASCII `YEBAN` 前缀，便于在十六进制转储里一眼认出）。
 pub const DEFAULT_RNG_SEED: u64 = 0x5945_4241_4E00_0001;
 
+/// 设备声明处理延迟上限（采样点，Batch 17 #2：96 000 = 2 秒 @ 48 kHz；
+/// 防止 `u32::MAX` 导致离线 PDC 分配 34 GB 崩溃）。
+pub const MAX_DEVICE_LATENCY_SAMPLES: u32 = 96_000;
+
+/// 时间轴 tick 上限（Batch 17 #2：1e8 tick ≈ 28 小时 @ 120 BPM / 960 PPQ；
+/// 拦截 `1e12` 级摆放/速度点/拍号点/音符毒化导出与渲染）。
+pub const MAX_TIMELINE_TICK: u64 = 100_000_000;
+
+/// 单个音符歌词音节（`syllable`）最大 UTF-8 字节数（Batch 17 #2/#30）。
+pub const MAX_NOTE_SYLLABLE_BYTES: usize = 256;
+
+/// 单个音符最大音素（`phonemes`）条数（Batch 17 #2/#30）。
+pub const MAX_NOTE_PHONEMES: usize = 64;
+
+/// 单条音素字符串最大 UTF-8 字节数（Batch 17 #2/#30）。
+pub const MAX_NOTE_PHONEME_BYTES: usize = 64;
+
 /// 拍号 [MODEL-AST-002]。
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TimeSignature {
@@ -527,8 +544,14 @@ impl Default for DeviceDefinition {
 }
 
 impl DeviceDefinition {
-    /// 校验全部参数有限性与插件绑定的 kind 约束。
+    /// 校验全部参数有限性、延迟上限与插件绑定的 kind 约束。
     pub fn validate(&self) -> Result<(), ModelError> {
+        if self.latency_samples > MAX_DEVICE_LATENCY_SAMPLES {
+            return Err(ModelError::DeviceLatencyOutOfRange {
+                value: self.latency_samples,
+                max: MAX_DEVICE_LATENCY_SAMPLES,
+            });
+        }
         for param in &self.params {
             param.validate()?;
         }
@@ -1228,6 +1251,28 @@ impl ClipPlacement {
     pub fn validate(&self) -> Result<(), ModelError> {
         if self.duration_ticks == 0 {
             return Err(ModelError::ZeroDuration);
+        }
+        if self.start_tick > MAX_TIMELINE_TICK {
+            return Err(ModelError::TimelineTickOutOfRange {
+                field: "placement.start_tick",
+                value: self.start_tick,
+                max: MAX_TIMELINE_TICK,
+            });
+        }
+        if self.duration_ticks > MAX_TIMELINE_TICK {
+            return Err(ModelError::TimelineTickOutOfRange {
+                field: "placement.duration_ticks",
+                value: self.duration_ticks,
+                max: MAX_TIMELINE_TICK,
+            });
+        }
+        let end_tick = self.start_tick.saturating_add(self.duration_ticks);
+        if end_tick > MAX_TIMELINE_TICK {
+            return Err(ModelError::TimelineTickOutOfRange {
+                field: "placement.end_tick",
+                value: end_tick,
+                max: MAX_TIMELINE_TICK,
+            });
         }
         if let Some(offset) = self.offset_samples
             && !(-crate::music::PHASE_ALIGN_MAX_ABS_SAMPLES
@@ -2637,6 +2682,13 @@ impl YebanProjectV1 {
             if *tick == 0 {
                 return Err(ModelError::TempoMapZeroTick { tick: 0 });
             }
+            if *tick > MAX_TIMELINE_TICK {
+                return Err(ModelError::TimelineTickOutOfRange {
+                    field: "tempo_map.tick",
+                    value: *tick,
+                    max: MAX_TIMELINE_TICK,
+                });
+            }
             if !bpm.is_finite() {
                 return Err(ModelError::non_finite("tempo_map.bpm", *bpm));
             }
@@ -2648,6 +2700,13 @@ impl YebanProjectV1 {
         for (tick, ts) in &self.time_signature_map {
             if *tick == 0 {
                 return Err(ModelError::TempoMapZeroTick { tick: 0 });
+            }
+            if *tick > MAX_TIMELINE_TICK {
+                return Err(ModelError::TimelineTickOutOfRange {
+                    field: "time_signature_map.tick",
+                    value: *tick,
+                    max: MAX_TIMELINE_TICK,
+                });
             }
             ts.validate()?;
         }
@@ -3233,5 +3292,63 @@ mod transport_config_validation_tests {
                 "{count_in_bars} 必须通过"
             );
         }
+    }
+
+    #[test]
+    fn bounds_reject_unbounded_latency_ticks_and_note_text() {
+        use super::{
+            ClipPlacement, DeviceDefinition, MAX_DEVICE_LATENCY_SAMPLES, MAX_NOTE_SYLLABLE_BYTES,
+            TimeSignature,
+        };
+        use crate::{EntityId, MidiNote};
+
+        let dev = DeviceDefinition {
+            latency_samples: u32::MAX,
+            ..DeviceDefinition::default()
+        };
+        assert!(matches!(
+            dev.validate(),
+            Err(ModelError::DeviceLatencyOutOfRange { .. })
+        ));
+        let ok_dev = DeviceDefinition {
+            latency_samples: MAX_DEVICE_LATENCY_SAMPLES,
+            ..DeviceDefinition::default()
+        };
+        assert!(ok_dev.validate().is_ok());
+
+        let bad_placement = ClipPlacement {
+            start_tick: 1_000_000_000_000,
+            duration_ticks: 960,
+            ..ClipPlacement::default()
+        };
+        assert!(matches!(
+            bad_placement.validate(),
+            Err(ModelError::TimelineTickOutOfRange { .. })
+        ));
+
+        let mut bad_tempo = YebanProjectV1::default();
+        bad_tempo.tempo_map.insert(1_000_000_000_000, 120.0);
+        assert!(matches!(
+            bad_tempo.validate(),
+            Err(ModelError::TimelineTickOutOfRange { .. })
+        ));
+
+        let mut bad_ts = YebanProjectV1::default();
+        bad_ts
+            .time_signature_map
+            .insert(1_000_000_000_000, TimeSignature::default());
+        assert!(matches!(
+            bad_ts.validate(),
+            Err(ModelError::TimelineTickOutOfRange { .. })
+        ));
+
+        let bad_note = MidiNote {
+            syllable: Some("a".repeat(MAX_NOTE_SYLLABLE_BYTES + 1)),
+            ..MidiNote::new(EntityId::new(), 0, 60, 960)
+        };
+        assert!(matches!(
+            bad_note.validate(),
+            Err(ModelError::NoteTextTooLong { .. })
+        ));
     }
 }

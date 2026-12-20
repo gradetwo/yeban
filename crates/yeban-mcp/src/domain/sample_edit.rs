@@ -259,6 +259,26 @@ pub fn plan_slice_audio(call: &ToolCall) -> Result<Plan, Fault> {
     }
     let plan = yeban_sample_edit::plan_slice_audio_file(&input, &out_dir, &options)
         .map_err(slicer_fault)?;
+    super::store::guard_directory_output(&out_dir, None)?;
+    for file in &plan.files {
+        let target = plan.out_dir.join(&file.name);
+        if target.symlink_metadata().is_ok() {
+            return Err(fault_json!(
+                conflict,
+                format!("output target already exists, refusing to overwrite: {}", target.display()),
+                "reason": "exportTargetExists",
+                "path": target.display().to_string(),
+            ));
+        }
+    }
+    if plan.sfz_path.symlink_metadata().is_ok() {
+        return Err(fault_json!(
+            conflict,
+            format!("output target already exists, refusing to overwrite: {}", plan.sfz_path.display()),
+            "reason": "exportTargetExists",
+            "path": plan.sfz_path.display().to_string(),
+        ));
+    }
     Ok(Plan::SampleEdit(Box::new(SampleEditPlan::Slice(Box::new(
         plan,
     )))))
@@ -407,11 +427,44 @@ fn note_eq_bands(call: &ToolCall) -> Result<Vec<NoteEqBand>, Fault> {
                             "parameter": "noteEqBands",
                             "field": "noteIndex")
                     })?;
+                let center_hz = finite_field(object, "noteEqBands", "centerHz")? as f32;
+                let gain_db = finite_field(object, "noteEqBands", "gainDb")? as f32;
+                let q = finite_field(object, "noteEqBands", "q")? as f32;
+                if !(-36.0..=36.0).contains(&gain_db) {
+                    return Err(fault_json!(
+                        invalid_param,
+                        format!("`noteEqBands.gainDb` must be within -36..=36 dB, got {gain_db}"),
+                        "reason": "parameterOutOfRange",
+                        "parameter": "noteEqBands.gainDb",
+                        "expected": "-36..=36",
+                        "received": gain_db
+                    ));
+                }
+                if !(0.05..=32.0).contains(&q) {
+                    return Err(fault_json!(
+                        invalid_param,
+                        format!("`noteEqBands.q` must be within 0.05..=32, got {q}"),
+                        "reason": "parameterOutOfRange",
+                        "parameter": "noteEqBands.q",
+                        "expected": "0.05..=32",
+                        "received": q
+                    ));
+                }
+                if center_hz <= 0.0 {
+                    return Err(fault_json!(
+                        invalid_param,
+                        format!("`noteEqBands.centerHz` must be > 0, got {center_hz}"),
+                        "reason": "parameterOutOfRange",
+                        "parameter": "noteEqBands.centerHz",
+                        "expected": "> 0",
+                        "received": center_hz
+                    ));
+                }
                 bands.push(NoteEqBand {
                     note_index,
-                    center_hz: finite_field(object, "noteEqBands", "centerHz")? as f32,
-                    gain_db: finite_field(object, "noteEqBands", "gainDb")? as f32,
-                    q: finite_field(object, "noteEqBands", "q")? as f32,
+                    center_hz,
+                    gain_db,
+                    q,
                 });
             }
             Ok(bands)
@@ -428,6 +481,14 @@ fn note_eq_bands(call: &ToolCall) -> Result<Vec<NoteEqBand>, Fault> {
 pub fn plan_polish_vocal(call: &ToolCall) -> Result<Plan, Fault> {
     let input = require_path(call, "path")?;
     let out_path = require_path(call, "outPath")?;
+    if out_path.symlink_metadata().is_ok() {
+        return Err(fault_json!(
+            conflict,
+            format!("output target already exists, refusing to overwrite: {}", out_path.display()),
+            "reason": "exportTargetExists",
+            "path": out_path.display().to_string(),
+        ));
+    }
     let mut gate_params = NoiseGateParams::default();
     if let Some(threshold_db) = optional_number(call, "gateThresholdDb")? {
         if !(-80.0..=0.0).contains(&threshold_db) {
@@ -444,6 +505,46 @@ pub fn plan_polish_vocal(call: &ToolCall) -> Result<Plan, Fault> {
     let notes = refined_notes(call)?;
     let bands = note_eq_bands(call)?;
     let (mono, sample_rate) = yeban_sample_edit::load_wav_mono(&input).map_err(slicer_fault)?;
+    let nyquist = sample_rate as f32 / 2.0;
+    for band in &bands {
+        let Some(note) = notes.get(band.note_index) else {
+            return Err(fault_json!(
+                invalid_param,
+                format!("`noteEqBands.noteIndex` {} out of range (notes len {})", band.note_index, notes.len()),
+                "reason": "parameterOutOfRange",
+                "parameter": "noteEqBands.noteIndex",
+                "received": band.note_index
+            ));
+        };
+        if !note.anchored {
+            return Err(fault_json!(
+                invalid_param,
+                format!("`noteEqBands.noteIndex` {} references an unanchored note", band.note_index),
+                "reason": "noteNotAnchored",
+                "parameter": "noteEqBands.noteIndex",
+                "received": band.note_index
+            ));
+        }
+        if note.pre_s < 0.0 || note.off_s <= note.pre_s {
+            return Err(fault_json!(
+                invalid_param,
+                format!("note {} interval is empty or negative (preS={}, offS={})", band.note_index, note.pre_s, note.off_s),
+                "reason": "parameterOutOfRange",
+                "parameter": "notes",
+                "received": band.note_index
+            ));
+        }
+        if band.center_hz >= nyquist {
+            return Err(fault_json!(
+                invalid_param,
+                format!("`noteEqBands.centerHz` {} must be < {nyquist} Hz", band.center_hz),
+                "reason": "parameterOutOfRange",
+                "parameter": "noteEqBands.centerHz",
+                "expected": format!("(0, {nyquist})"),
+                "received": band.center_hz
+            ));
+        }
+    }
     let (samples, report) = yeban_sample_edit::polish_vocal_mono(
         &mono,
         sample_rate,
@@ -696,5 +797,146 @@ mod tests {
         .expect("tool response");
         assert_eq!(bad_gate["status"], "error", "{bad_gate}");
         assert!(!dir.join("x.wav").exists(), "拒绝时不得写盘");
+    }
+
+    #[test]
+    fn polish_vocal_rejects_out_of_range_eq_bands_without_panicking() {
+        let (dir, wav) = fixture("eq-bounds");
+        let mut domain = Domain::new();
+        let good_note = serde_json::json!({
+            "preS": 0.1,
+            "vopS": 0.2,
+            "offS": 0.5,
+            "anchored": true,
+            "confidence": 0.9,
+            "f0MedianHz": 220.0,
+            "hnrDb": 12.0,
+        });
+        let unanchored_note = serde_json::json!({
+            "preS": 0.1,
+            "vopS": 0.2,
+            "offS": 0.5,
+            "anchored": false,
+            "confidence": 0.2,
+            "f0MedianHz": 220.0,
+            "hnrDb": 4.0,
+        });
+        let cases = [
+            (
+                "gain -120",
+                serde_json::json!([good_note]),
+                serde_json::json!([{"noteIndex": 0, "centerHz": 1000.0, "gainDb": -120.0, "q": 1.0}]),
+            ),
+            (
+                "gain +200",
+                serde_json::json!([good_note]),
+                serde_json::json!([{"noteIndex": 0, "centerHz": 1000.0, "gainDb": 200.0, "q": 1.0}]),
+            ),
+            (
+                "noteIndex OOB",
+                serde_json::json!([good_note]),
+                serde_json::json!([{"noteIndex": 5, "centerHz": 1000.0, "gainDb": 3.0, "q": 1.0}]),
+            ),
+            (
+                "unanchored note",
+                serde_json::json!([unanchored_note]),
+                serde_json::json!([{"noteIndex": 0, "centerHz": 1000.0, "gainDb": 3.0, "q": 1.0}]),
+            ),
+            (
+                "centerHz >= nyquist",
+                serde_json::json!([good_note]),
+                serde_json::json!([{"noteIndex": 0, "centerHz": 30000.0, "gainDb": 3.0, "q": 1.0}]),
+            ),
+        ];
+        for (label, notes, bands) in cases {
+            let out = dir.join("out.wav");
+            let resp = execute(
+                &mut domain,
+                &call(
+                    "polish_vocal",
+                    serde_json::json!({
+                        "path": wav.to_string_lossy(),
+                        "outPath": out.to_string_lossy(),
+                        "notes": notes,
+                        "noteEqBands": bands,
+                    }),
+                ),
+            )
+            .expect("must not panic");
+            assert_eq!(resp["status"], "error", "{label}: {resp}");
+            assert_eq!(
+                resp["error"]["code"], "INVALID_PARAMETER_RANGE",
+                "{label}: {resp}"
+            );
+            assert!(!out.exists(), "{label}: must not write output");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn sample_edit_rejects_existing_targets_and_dangling_symlinks() {
+        let (dir, wav) = fixture("no-overwrite");
+        let mut domain = Domain::new();
+
+        // polish_vocal rejects existing file
+        let existing = dir.join("polished.wav");
+        std::fs::write(&existing, b"keep-me").expect("write existing");
+        let resp = execute(
+            &mut domain,
+            &call(
+                "polish_vocal",
+                serde_json::json!({
+                    "path": wav.to_string_lossy(),
+                    "outPath": existing.to_string_lossy(),
+                }),
+            ),
+        )
+        .expect("tool response");
+        assert_eq!(resp["status"], "error", "{resp}");
+        assert_eq!(resp["error"]["code"], "CONFLICT", "{resp}");
+        assert_eq!(std::fs::read(&existing).expect("read"), b"keep-me");
+
+        // polish_vocal rejects dangling symlink
+        #[cfg(unix)]
+        {
+            let dangling = dir.join("dangling.wav");
+            std::os::unix::fs::symlink(dir.join("nowhere.wav"), &dangling).expect("symlink");
+            let resp = execute(
+                &mut domain,
+                &call(
+                    "polish_vocal",
+                    serde_json::json!({
+                        "path": wav.to_string_lossy(),
+                        "outPath": dangling.to_string_lossy(),
+                    }),
+                ),
+            )
+            .expect("tool response");
+            assert_eq!(resp["status"], "error", "{resp}");
+            assert_eq!(resp["error"]["code"], "CONFLICT", "{resp}");
+        }
+
+        // slice_audio rejects existing slice target
+        let out_dir = dir.join("slices-existing");
+        std::fs::create_dir_all(&out_dir).expect("mkdir");
+        let pre = out_dir.join("tone_000.wav");
+        std::fs::write(&pre, b"slice-keep").expect("write pre");
+        let resp = execute(
+            &mut domain,
+            &call(
+                "slice_audio",
+                serde_json::json!({
+                    "path": wav.to_string_lossy(),
+                    "outDir": out_dir.to_string_lossy(),
+                    "cuts": [0.25, 0.5],
+                }),
+            ),
+        )
+        .expect("tool response");
+        assert_eq!(resp["status"], "error", "{resp}");
+        assert_eq!(resp["error"]["code"], "CONFLICT", "{resp}");
+        assert_eq!(std::fs::read(&pre).expect("read"), b"slice-keep");
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

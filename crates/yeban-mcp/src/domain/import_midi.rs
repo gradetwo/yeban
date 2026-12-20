@@ -293,6 +293,32 @@ where
 
     let (parsed, extra) = parse(&path, &bytes)?;
 
+    let source_ppq_check = u64::from(parsed.ppq.max(1));
+    let max_tick = yeban_model::project::MAX_TIMELINE_TICK;
+    for note in &parsed.notes {
+        let model_start = note
+            .start_tick
+            .saturating_mul(MODEL_PPQ)
+            .saturating_div(source_ppq_check);
+        let model_end = note
+            .end_tick
+            .saturating_mul(MODEL_PPQ)
+            .saturating_add(source_ppq_check - 1)
+            .saturating_div(source_ppq_check);
+        if model_start > max_tick || model_end > max_tick {
+            return Err(fault_json!(
+                out_of_range,
+                format!(
+                    "imported {} note tick ({model_end}) exceeds maximum {max_tick}",
+                    cfg.format_label
+                ),
+                "reason": "noteTickOutOfRange",
+                "value": model_end,
+                "max": max_tick,
+            ));
+        }
+    }
+
     let mut auto_placement_value: Option<yeban_model::ClipPlacement> = None;
     if let Some((auto_track, auto_clip, placement_id)) = auto_placement {
         let span_ticks = parsed

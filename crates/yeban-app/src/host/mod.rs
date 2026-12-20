@@ -2641,6 +2641,7 @@ pub use roll_editing::clipboard_copy_from_context;
 pub use roll_editing::clipboard_copy_notes;
 pub use roll_editing::clipboard_copy_selected;
 pub use roll_editing::clipboard_cut;
+pub use roll_editing::clipboard_cut_automation_from_port;
 pub use roll_editing::clipboard_cut_from_context;
 pub use roll_editing::clipboard_cut_notes;
 pub use roll_editing::clipboard_paste;

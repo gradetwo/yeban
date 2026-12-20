@@ -27,6 +27,7 @@ fn bool_arg(arguments: &Map<String, Value>, key: &str) -> Result<bool, Fault> {
 pub fn plan(
     arguments: &Map<String, Value>,
     active_path: Option<&std::path::Path>,
+    sandbox_project_path: Option<&std::path::Path>,
 ) -> Result<DiagnosticsExport, Fault> {
     let out_dir = match arguments.get("outDir") {
         None | Some(Value::Null) => None,
@@ -44,7 +45,7 @@ pub fn plan(
         }
     };
     if let Some(out_dir) = &out_dir {
-        store::guard_directory_output(out_dir, active_path)?;
+        store::guard_directory_output_with_sandbox(out_dir, active_path, sandbox_project_path)?;
     }
     let include_project = bool_arg(arguments, "includeProject")?;
     Ok(DiagnosticsExport {
@@ -62,7 +63,11 @@ pub fn apply(
         Some(p) => p.clone(),
         None => std::env::temp_dir(),
     };
-    store::guard_directory_output(&out_dir, domain.active_path())?;
+    store::guard_directory_output_with_sandbox(
+        &out_dir,
+        domain.active_path(),
+        domain.export_sandbox_project_path(),
+    )?;
     if !out_dir.is_dir() {
         std::fs::create_dir_all(&out_dir)
             .map_err(|e| Fault::io_msg(format!("创建输出目录失败 {}: {e}", out_dir.display())))?;
