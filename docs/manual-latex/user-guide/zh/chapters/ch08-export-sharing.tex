@@ -87,7 +87,7 @@ BWF 或 ADM 语义，回执里的位深只是编码器输入精度，不能当�
 
 GUI 与命令行导出不写元数据标签，也不嵌入封面图（MCP Pcm24 母带导出例外：wav/rf64/bw64 容器会写 BEXT 块，见同章「BEXT（bext）字段」小节），导出对话框里没有标题、艺人或封面字段可填：MP3 不带 ID3 标签，OGG 的评论为空，FLAC 不带 Vorbis comment 与 PICTURE 块，WAV 不带 LIST/INFO 块。导出的 MP3/FLAC 在播放器里没有标题、没有封面，是预期行为，不是文件损坏或设置藏得深；需要标签与封面时，请在导出后用专门的标签工具补写。
 
-两个实现细节口径：OGG comment header 的 vendor 字符串是编码器库名——立体声与单声道同为 \texttt{remade\_ffmpeg\_rs (rff-codec-vorbis)}——用户评论列表为空；FLAC 只有一个 STREAMINFO metadata block（且标记为最后一个块），没有其他 metadata block。 立体声路径的 vendor 由 \texttt{rusty\_vorbis} 库写入，单声道路径在本仓显式写入（\texttt{crates/yeban-render/src/lossy.rs:298}）。 另外两点：MP3 虽不带 ID3 标签，编码器会在文件头写一帧 gapless Info 头帧（记录编码延迟与填充，供播放器无缝衔接），这是编码参数、不是标题/艺人等元数据标签；FLAC 的 STREAMINFO 里 MD5 签名字段全零、未设置（表示未知），播放器不会据此校验音频数据。
+两个实现细节口径：OGG comment header 的 vendor 字符串是编码器库名——立体声与单声道同为 \texttt{remade\_ffmpeg\_rs (rff-codec-vorbis)}——用户评论列表为空；FLAC 只有一个 STREAMINFO metadata block（且标记为最后一个块），没有其他 metadata block。 立体声路径的 vendor 由 \texttt{rusty\_vorbis} 库写入，单声道路径在本仓显式写入（\texttt{crates/yeban-render/src/lossy.rs:308}）。 另外两点：MP3 虽不带 ID3 标签，编码器会在文件头写一帧 gapless Info 头帧（记录编码延迟与填充，供播放器无缝衔接），这是编码参数、不是标题/艺人等元数据标签；FLAC 的 STREAMINFO 里 MD5 签名字段全零、未设置（表示未知），播放器不会据此校验音频数据。
 \subsection{默认文件名、完整后缀集与导出元数据}
 
 \begin{itemize}

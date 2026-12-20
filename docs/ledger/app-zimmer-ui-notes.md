@@ -508,7 +508,7 @@ main 在这期间把 `0061/0062/0063` 分别给了乒乓延迟／磁带饱和／
 再声明成 `[ARCH-UI-004]` 的绑定状态 `accessible-value`。修复＝ `status_bar.slint` 一行
 （`accessible-value: root.save-status;`）＋为什么写在该行上方。⛔ 不新增方法、不新增属性名、
 不动端口与协议 —— 于是 `ui/property` 与 `ui/node` 的 `value` **同时**通（两者同源于
-`ElementHandle::accessible_value()`，见 `inspect.rs:186`）。
+`ElementHandle::accessible_value()`，见 `inspect.rs（旧记 :186）`）。
 
 **判据**：`d_ui_8_serve_save_gesture.rs` 加**判据 ③**（手动档 `all-features`）—— 同一次点击之后，
 `ui/property(…, "value")` 与 `ui/node` 的 `node.value` 都必须**逐字等于** Rust 侧的
@@ -2035,7 +2035,7 @@ error: could not compile `dcheck` (test "d_ui_27") due to 1 previous error
 | `publish_project` = **增量发布**：`EngineSnapshot::from_project(..)` ＋ `slot.publish_arc`，⛔ 不重建 runtime、⛔ 不推量子、⛔ 不碰走带 | `src/engine_host.rs:1380-1405` |
 | 节拍器计划在**投影期**进快照：`.with_metronome(project.transport.metronome_enabled.then(..))` | `crates/yeban-engine/src/snapshot.rs:862` |
 | 快照上就有现成的读数口 `metronome_enabled()`（= `metronome.is_some()`） | 同上 `:1140` |
-| 实时侧武装位 `armed_metronome_enabled`（逐样本那条腿） | `crates/yeban-engine/src/rt.rs:3949`、`:4825` |
+| 实时侧武装位 `armed_metronome_enabled`（逐样本那条腿） | `crates/yeban-engine/src/rt.rs（旧记 :3949）`、`:4825` |
 
 ⇒ **提交一条 op 同时拿到**：⭐ 发声（下一跳 ≤ 16 ms）、⭐ 无损走带（连那几个 tick 的漂移都没有）、
 ⭐ 可撤销、⭐ 会持久化。落点因此从"换引擎"搬到"改文档"，与 `D-UI-23`（预备拍）合流成**同一个**

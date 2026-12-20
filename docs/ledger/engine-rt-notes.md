@@ -343,8 +343,8 @@ impl PhaseBank {
 ### 5.1 明确边界（含 2026-12-06 已纠正的旧说法与仍未做到的事）
 
 1. **引擎渲染路径已能出声**（2026-12-06 订正；2026-10-05 的“不能发声”记录保留为历史）：
-   `EngineRuntime::process_quantum`（`rt.rs:6095`）按 `DEFAULT_BLOCK_FRAMES` 调
-   `render_block`（`rt.rs:6105`），后者按快照里的合成器/鼓机/SFZ/采样与路由、插入、混音、
+   `EngineRuntime::process_quantum`（`rt.rs（旧记 :6095）`）按 `DEFAULT_BLOCK_FRAMES` 调
+   `render_block`（`rt.rs（旧记 :6105）`），后者按快照里的合成器/鼓机/SFZ/采样与路由、插入、混音、
    限制器真的生成样本；判据 `a_note_on_in_the_first_block_actually_sounds` 与
    `a_live_note_sounds_while_no_events_stays_exactly_silent`（`rt.rs:11695` / `:11791`）
    直接断言活音符 `peak > 0.0`（`:11817`）。**边界**：这不等于每种音源/插件/设备路径都已接线，
@@ -388,17 +388,17 @@ impl PhaseBank {
   `pdc_lines_up_a_parallel_diamond_sample_exactly_at_the_summing_node`），零分配判据：
   `tests/rt_zero_alloc.rs` 场景 ⑰（当时记录 `34 / 34`，是 2026-10-05 历史读数；现值以
   `docs/ledger/gate-status.md` 的现行读数为准，**不把历史数写成现值**）。`PdcPlan::order()`
-  仍按 `EntityId` 字典序提供**串行**累加。**后续切片已接线**：`EdgeBank`（逐边补偿，`rt.rs:4205` /
-  `:5258`）与 `PhaseBank`（手动相位，`rt.rs:4223` / `:5268`）都进入 `render_block`；`D44②`
+  仍按 `EntityId` 字典序提供**串行**累加。**后续切片已接线**：`EdgeBank`（逐边补偿，`rt.rs（旧记 :4205）` /
+  `:5258`）与 `PhaseBank`（手动相位，`rt.rs（旧记 :4223）` / `:5268`）都进入 `render_block`；`D44②`
   已由 `snapshot.rs:1080-1082` 的 `latencies.add(master, BUS_LIMITER_LATENCY_FRAMES)` 回填，
   `EngineStats::engine_output_latency_frames` 由 `PdcPlan::output_latency()` 提供（`rt.rs:889`）。
   **仍未消除的边界**：池容量是实现边界而**不是规范常数**，装不下时由
   `EngineStats::pdc_unarmed_nodes` / `pdc_clamped_frames` 如实计数；判据跑的是**回调函数体**，
   不是 cpal 回调线程。
 - ✅ **已关闭（2026-12-06 复核）**：`EngineEvent` 的 `SetParam` / `Transport` / `NoteOn` /
-  `NoteOff` 已接渲染 —— `SetParam` 在 `rt.rs:7300` 分流到声相/参数平滑表，`Transport` 在
-  `rt.rs:7435` 调 `transport.apply`（含 seek 后重对齐），`NoteOn`/`NoteOff` 在 `rt.rs:8577` /
-  `rt.rs:8593`（无快照分支 `:9023` / `:9032`）进入 `synth.note_on_with_sources` /
+  `NoteOff` 已接渲染 —— `SetParam` 在 `rt.rs（旧记 :7300）` 分流到声相/参数平滑表，`Transport` 在
+  `rt.rs（旧记 :7435）` 调 `transport.apply`（含 seek 后重对齐），`NoteOn`/`NoteOff` 在 `rt.rs（旧记 :8577）` /
+  `rt.rs（旧记 :8593）`（无快照分支 `:9023` / `:9032`）进入 `synth.note_on_with_sources` /
   `note_off_with_sources`。参数平滑仍是 §4 判据范围，不等于所有自动化语义已完整。
 - ✅ **已关闭（2026-12-06 复核）**：`MeterBoard` 已接 Slint —— `crates/yeban-app/src/meters.rs`
   `MeterRuntime::poll` → `MeterSnapshot`，`host::apply_meters`（`host.rs:11211` 起）写

@@ -66,8 +66,8 @@
   判据本身仍打在同一函数上。）
 - 母线汇流 `sum_into_bus` 目前是**等增益写两声道**（mono → L/R 各 +x），
   **不是**声相定律。真正的等功率声相、发送/辅助汇流、PDC 对齐属于混音台切片。
-  （2026-12-06 订正：本条已失效——现行 rt 路径已有等功率声相（`rt.rs:1580`
-  `blend_equal_power`）、发送（`armed_sends`）、mute/solo 折入增益（`rt.rs:4378`）
+  （2026-12-06 订正：本条已失效——现行 rt 路径已有等功率声相（`rt.rs（旧记 :1580）`
+  `blend_equal_power`）、发送（`armed_sends`）、mute/solo 折入增益（`rt.rs（旧记 :4378）`）
   与 PDC 对齐（`PDC_SLOTS = 64` 延迟线）；见 §7 第 4 条订正。）
 
 ---
@@ -325,10 +325,10 @@ test result: ok. 84 passed; 0 failed           ← 默认 feature(含 device 的
    K 加权五档采样率 44.1/48/88.2/96/192 kHz（`yeban-dsp/src/loudness.rs:91-92`）。
    （2026-11-26 T-FIX-523 的补注"4× 真峰值与离线门限积分仍未接线"已失效，见本次订正。）
    残留局限：4× 在 0.4·fs 欠读 0.44 dB（见 MN1 追加节转记）；
-4. **母线汇流**：**已接线**——现行 rt 路径已有等功率声相（`rt.rs:1580`
-   `blend_equal_power`，增益经 `armed_pan_gains` 武装，`rt.rs:4268`）、发送
-   （`armed_sends`/`armed_send_gain`，`rt.rs:1768-1777`）、mute/solo 折入增益
-   （`rt.rs:4378`，`mute ⇒ 0.0`）与 PDC 对齐（`PDC_SLOTS = 64` 延迟线，
+4. **母线汇流**：**已接线**——现行 rt 路径已有等功率声相（`rt.rs（旧记 :1580）`
+   `blend_equal_power`，增益经 `armed_pan_gains` 武装，`rt.rs（旧记 :4268）`）、发送
+   （`armed_sends`/`armed_send_gain`，`rt.rs（旧记 :1768-1777）`）、mute/solo 折入增益
+   （`rt.rs（旧记 :4378）`，`mute ⇒ 0.0`）与 PDC 对齐（`PDC_SLOTS = 64` 延迟线，
    `rt.rs:295-330`）。`sum_into_bus` 等增益写两声道的旧口径已失效；
 5. **轨道渲染**：**已接线**——`line/engine-sound` 已把 `render_block` 从占位静音换成
    真实合成（CI run 37243099566 绿）；"占位静音"表述自第 7 轮起失效，见文末第 7 轮

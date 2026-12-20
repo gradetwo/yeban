@@ -46,7 +46,7 @@ note-on/每 5 步 release；每步打印 `active` 与活声部区域下标异或
 
 - `PreparedSfz` / `SfzPlan` **456 B**（s91 钉值，本树实测；链：424（`b5411f52`）
   ＋ 24 `var_defs`（T-FIX-2012515）＋ 8 `Box<RegionKeyIndex>`（`f33715afa`））。
-- `PreparedRegion` **6688 B**（s91 打印，本树实测）。⚠ `sfz_instrument.rs:5293`
+- `PreparedRegion` **6688 B**（s91 打印，本树实测）。⚠ `sfz_instrument.rs（旧记 :5293）`
   的沿革注仍写 6456（T-FIX-2004042 时的测量），已滞后于实测 6688，待另单核查
   ＋232 的来源；本记录不编造成因。
 - `SfzVoice` 40 B / `SfzVoicePool` 17688 B（s91 打印，本树实测；`SfzVoicePool`

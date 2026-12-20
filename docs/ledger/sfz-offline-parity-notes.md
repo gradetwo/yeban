@@ -72,7 +72,7 @@ held.unwrap_or(u64::MAX),   // sfz_instrument.rs:3266
 
 `held_frames = None` 的旧入口仍传 `u64::MAX`，所以旧入口逐位不变；真正走离线导出的
 `SfzTrackSource::ensure_rendered` 传 `Some(音符时值)`，释放段才会开始。摊平路径
-`render_block_into_with_cc` 没有 note-off 语义，仍写死 `u64::MAX`（`sfz_instrument.rs:8410`），
+`render_block_into_with_cc` 没有 note-off 语义，仍写死 `u64::MAX`（`sfz_instrument.rs（旧记 :8410）`），
 这是本账本 §7 第 1 项保留的历史缺口，不是离线导出路径。
 
 `EnvRun::advance` 只在 `abs_frame >= frame` 时打 `ENV_RELEASING` 位 ⇒ `u64::MAX` 永远到不了

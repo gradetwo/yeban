@@ -1560,7 +1560,7 @@ jobs:
       - name: 安装 ALSA 开发头（alsa-sys / cpal 构建必需）
         run: |
           sudo apt-get -o Acquire::ForceIPv4=true -o Acquire::Retries=3 update -qq
-          sudo apt-get -o Acquire::ForceIPv4=true -o Acquire::Retries=3 install -y -qq --no-install-recommends pkg-config libasound2-dev
+          sudo apt-get -o Acquire::ForceIPv4=true -o Acquire::Retries=3 install -y -qq --no-install-recommends pkg-config libasound2-dev libfontconfig1-dev libfreetype-dev clang libclang-dev
       - name: 安装 MSRV 1.92.0 工具链（与 Cargo.toml rust-version 对齐）
         uses: dtolnay/rust-toolchain@1.92.0
       - name: 核验核心非 GUI crate 在 MSRV 1.92 下编译通过

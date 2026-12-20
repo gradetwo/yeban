@@ -1863,7 +1863,7 @@ python3 scripts/guards/policy_check.py && bash scripts/gates/run-gates.sh light
 ★ ⭐ ⭐ **空壳数（⭐ 对齐到"⭐ 可执行目标"）**: ⭐ 默认档 **7 个**、⭐ 合并档 **1 个** ⇒ ⭐ **差 6** ＝ ⭐ ⭐ **6 个 `#![cfg(feature …)]` 文件**（⭐ `in_process_mcp`×5 ＋ ⭐ `logic_import`×1）⇒ ⭐ ⭐ **全部有名有姓、⭐ 零待查** **** ★ ⚠ 而 ⭐ 那个"⭐ 恒空"⭐的是 ⭐ **`yeban-app` 的 bin 测试壳**（⭐ bin 里没有 `#[test]`、⭐ 库才是测试所在）★ ⭐ 早先那个 "8"⭐＝ ⭐ **7 ＋ ⭐ doc-tests**（⭐ doc-tests 打 `0 passed` 但 ⭐ ⛔ 不是 executable ⇒ ⭐ **数结果行会多算 1**）✓
 ⚠ ⭐ **新纪律 349–350**: ⭐ **349** ⭐ **`awk` 数"从文本抠出来的数"前、⭐ 先看一个样例行切出来是什么**（⭐ 我曾取 `a[5]` ＝ `"passed;"` ⇒ ⭐ 报出 `passed=0`）★ ⭐ **350** ⭐ **"量哪个"⭐与"⭐ 量多少"⭐一样要固定**编译形态**（⭐ 我曾 `--no-run` 忘带 `--features` ⇒ ⭐ 量到的是默认档那套二进制）✓
 
-⭐⭐⭐ **R1097–R1109（⭐ 五件"⭐ 未实现"⭐逐个分类 ＋ ⭐ 两件修掉 ＋ ⭐ 一件加了读数）**: ⚠ ⭐ ⭐ **`#310`**（⭐ 改名 ⚠ `success`）：⭐ **`compresses_statically`** ＋ ⭐ **删掉 `inserts.rs:385` 那句**假文档**（"⭐ pre-pan tap 的判据就是它" ⚠ 而 ⭐ 自 `#309` 起就假 ⚠）** ＋ ⭐ 源码扫描判据（⭐ `pub fn` 以 `compress` 开头必须含 `statically`／⭐ `_with_lanes` ⚠）✓
+⭐⭐⭐ **R1097–R1109（⭐ 五件"⭐ 未实现"⭐逐个分类 ＋ ⭐ 两件修掉 ＋ ⭐ 一件加了读数）**: ⚠ ⭐ ⭐ **`#310`**（⭐ 改名 ⚠ `success`）：⭐ **`compresses_statically`** ＋ ⭐ **删掉 `inserts.rs（旧记 :385）` 那句**假文档**（"⭐ pre-pan tap 的判据就是它" ⚠ 而 ⭐ 自 `#309` 起就假 ⚠）** ＋ ⭐ 源码扫描判据（⭐ `pub fn` 以 `compress` 开头必须含 `statically`／⭐ `_with_lanes` ⚠）✓
 ⚠ ⭐ ⭐ **`#311a`**（⭐ `success`）：⭐ **`pitch_bend_curve` 契约**（⭐ `ADR-0012` Proposed ⚠ D1 音符局部 tick／⭐ D2 `±1200`／⭐ D3 严格升序／⭐ ⭐ **D4 首点必须 `tick == 0`** ⚠／⭐ D6 **刻意允许 `tick > duration`** ⚠ ⇒ ⭐ **缩短时值 ⛔ 让曲线事后非法**）★ ⭐ ⚠ **而 ⭐ 它**拒掉了一个假实现****（⭐ "⭐ 切短音符拼滑音 ⇒ ⭐ 相位归零 ＋ ⭐ 重起 ADSR ⇒ ⭐ **咔哒而非滑音** ⇒ ⭐ 第 324 条不许交"）✓
 ⚠ ⭐ ⭐ **`#312`**（⭐ `success`）：⭐ **歌词写进 SMF `FF 05`**（⭐ 而 ⭐ **证伪了 `midi_round_trip.rs:32` 那句"SMF 没有载体"** ⚠）＋ ⭐ **`phonemes` ⛔ 写**（⭐ 对齐数据 ⛔ 伪装成歌词 ⚠）＋ ⭐ **12 保持 12**（⭐ "母带不会唱"⭐仍真 ⚠）✓
 ⚠ ⭐ ⭐ **`#313`**（⭐ 勘察）：⭐ **`slide` 是 `pitch_bend` 同族**（⭐ 有字段／⭐ 两条校验／⭐ **无契约无消费无入口** ⚠）⇒ ⭐ **实测带 `slide` 的 WAV 与不带**逐字节相同**** ＋ ⭐ **`450–850` 行 ＋ ⭐ 两套 DSP 支路** ⇒ ⭐ **大单、⭐ 归 `#311b`** ✓
@@ -1931,7 +1931,7 @@ python3 scripts/guards/policy_check.py && bash scripts/gates/run-gates.sh light
 
 ⭐⭐⭐ **R1055（⭐ `#293`：⭐ 混响／⭐ 卷积标量自动化 ＋ ⭐ 修好一条**静默无效**缝）**: ⭐ ⭐ **Freeverb 4 字段／6 拼写 ＋ ⭐ 卷积 4 标量／8 拼写** ⇒ ⭐ 白名单 **`27 → 41` 拼写、⭐ `14 → 22` 字段**（⭐ 10 文件 ＋1434／−329）★ ⭐ `apply_device_params` 按落点分派到**三个 `set_params`**（⭐ 三者都是器件文档承诺的**块边界零分配**）⇒ ⭐ 读数（⭐ `reverb_wet` 0→1）：⭐ `sha 9014e902… → 82a1d060…`、⭐ ⭐ **尾音 `5.96e-8 → 1.30e-2`（⭐ 涨 5 个数量级）** ✓
 ★ ⭐ ⭐ **更值钱的是它修的那条缝**: ⚠ ⭐ **源设备只写 `reverb_wet: 0` ⇒ ⭐ `InsertChain.reverb` 是 `Some`、⭐ 而 `InsertRuntime::new` 因 `is_active()` 假而建 `None` ⇒ ⭐ 非恒等泳道 `attach` 成功、⭐ 报 applied、⭐ 却**静默无效**** ⇒ ⭐ 新增 **per-family `force_reverb`／⭐ `force_convolution`** ＋ ⭐ `forced_insert_instances` **按族收窄** ★ ⭐ **注入 I1** ⇒ ⭐ `auto_sha == base_sha` ⇒ ⭐ **断言红** ⇒ ⭐ 静默无效被抓住 ✓
-⚠ ⭐ **我票里用压缩器作例子 ⇒ 第六次同类错**：⭐ ⭐ **压缩级离线**整级被刻意关掉**（⭐ `inserts.rs:351/357` 无条件 `compressor_enabled=false`、⭐ 模块头 §1 说检波口径未裁决、⭐ `insert_chain.rs:649-656` 钉住）** ⇒ ⭐ **"⭐ 没实现"⭐与"⭐ 刻意不做"⭐是两件事**（⭐ 第 352 条）★ ⭐ 而 ⭐ 压缩器 ＋ ⭐ `conv_ir_decay_s` ⭐ **留作负对照**、⭐ 继续报 `deviceParamNotChannelStrip` ✓
+⚠ ⭐ **我票里用压缩器作例子 ⇒ 第六次同类错**：⭐ ⭐ **压缩级离线**整级被刻意关掉**（⭐ `inserts.rs（旧记 :351）/357` 无条件 `compressor_enabled=false`、⭐ 模块头 §1 说检波口径未裁决、⭐ `insert_chain.rs:649-656` 钉住）** ⇒ ⭐ **"⭐ 没实现"⭐与"⭐ 刻意不做"⭐是两件事**（⭐ 第 352 条）★ ⭐ 而 ⭐ 压缩器 ＋ ⭐ `conv_ir_decay_s` ⭐ **留作负对照**、⭐ 继续报 `deviceParamNotChannelStrip` ✓
 ⚠ ⭐ **它如实划的两条弱点**: ⭐ ① ⭐ `yeban-dsp` 的 sanitise 私有 ⇒ ⭐ 钳制是**镜像**（⭐ 用真实器件 `new → set_params → params()` 网格钉住 ⇒ ⭐ 改钳制会红、⭐ ⛔ 不静默漂移）② ⭐ **128 帧块边界无平滑** ⇒ ⭐ **判据 ⛔ 不证听感** ✓
 
 ⭐⭐⭐ **R1050–R1054（⭐ CI 读数的三条纪律 ＋ ⭐ 一次自纠）**: ⭐ ⭐ **`#291`（`c1b84e47`）**success 44m17s** ／⭐ **`#292`（`42c69fcb`）**success、⭐ 六条腿全绿（⭐ 含 `windows` 32.4m／⭐ `macos` 23.1m）**** ／⭐ ⚠ **`#290`（`5421dba2`）**failure**（⭐ `rust (workspace 全量)`）⇒ ⭐ 而 ⭐ 其后两条都绿 ⇒ ⭐ **"⭐ 疑似偶发、⭐ 未确证"**（⭐ ⛔ **没拿到失败行**）✓
@@ -2398,7 +2398,7 @@ python3 scripts/guards/policy_check.py && bash scripts/gates/run-gates.sh light
 > ⭐ **269** **当「现状不合规范」时，先分清三种情形：① 实现缺口（该做）② 规范与**规范**冲突（该写 ADR ＋ 人类）③ 规范**没覆盖**（该登记「有意不做」）**（三者的正确动作完全不同，而症状都是「代码与文档说不一致」）⇒ ① 逐字读那个 opcode 的规范页（作用面与语义）② 核仓内已登记的契约与台账里有没有**待裁项** ③ 是「规范 vs 规范」⇒ ⛔ 不自行裁决（`AGENTS.md §5.7`）⇒ 写 `docs/adr/ADR-xxxx`（`Proposed`）＋ 给出选项与**实测代价**（尺寸／调用点／语料使用次数）④ 是「规范没覆盖」⇒ 登记「有意不做」＋ 依据 ＋ 设计意见。⚠ 本条实例：`off_time` 属 ②（规范 6 ms 淡出 vs `ARCH-RT-004` 3 ms，且台账早已登记待裁）⇒ 我改判为写 `ADR-0008`；`direction` 属 ③（规范只覆盖不循环那一半；且 1398 个登记 `.sfz` 里出现 **0 次**）。
 > ⭐ **270** **一条 opcode 「被关断时免不免疫」不能靠从姊妹 opcode 外推**（「名字相近／都叫关断」≠「语料里用在同一种情形」；外推的代价可能是「那个 opcode 在**全部**用到它的文件里变成空操作」）⇒ ① 先量那个 opcode 在**登记语料**里的**用法分布** ② 再看「你打算照抄的那条裁决」的**语料依据**是什么 ③ 若两者语料**不同** ⇒ 裁决可以**不同**、且要**各自说出依据**（这不是「不一致」，是两条裁决各按自己的语料）④ 并在源码里登记「为什么这里与姊妹 opcode 不同」。⚠ 本条实例：`#100` 的 `note_polyphony` 让 `one_shot` 的 victim **照掐**（而 `#94` 的 `off_by` 下 `one_shot` 是**免疫**的）—— 依据是 `note_polyphony` 在语料里**几乎全用在 `one_shot` 上**（`virtuosity-drums` 每麦克风一组；`cithara` 的 `loop_mode=one_shot`/`note_polyphony=1`/`note_selfmask=off`/`group=1` 四行紧挨），照 `#94` 外推会让它在**全部**用到它的文件里变空操作。
 > ⭐ **271** **语料使用次数是「该不该做」的第一道筛子，而它必须**带扫描有效性自证****（「0 命中」有两种可能：真的没人用、或**你的扫描根本没读到内容**）⇒ ① 报「N 处」前先报**分母与对照**（例：1398 个 `.sfz`；含 `ampeg` 的 452 个；`ampeg_release` 命中 2630 次 ⇒ 证明扫描有效）② 把**同族**计数一并给出（例：`vel2` **0** vs `ccN` **801**）⇒ 它直接把「先做哪个」排出来 ③ 0 处 ⇒ 登记「有意不做」＋ 把规范读数留全（零成本、将来可照做）④ 计数高的那一项**若前置是架构级 ⇒ 只登记 ＋ 列前置、⛔ 不开「一片做完」的单**。⚠ 本条实例：`#101` 量出 `ampeg_vel2*` **0 处**（⇒ 挂起）而 `ampeg_*ccN` **801 处**（⇒ 登记，但前置是 CC 通路：`EngineEvent` 无 CC 变体、回调侧无 CC 状态、`yeban-midi` 零命中且引擎不依赖它 ⇒ 架构级）。
-> ⭐ **272** **报第 51 条的复核结果前，要把「谁读这个文件」的**全集**找出来 —— 而 `include_str!` 是最容易漏的一类消费者**（「读它」有两种形态：① **脚本**（`policy_check.py` / `spec_id_audit.py` 那种，容易想到）② 别的 Rust 源里的 `include_str!("其中文件名")` —— 它在另一个 crate／文件里、名字不叫「读取器」、也不出现在「谁 import 了这个模块」的搜索里）⇒ ① `grep -rn 'include_str!' crates/`（再核里面有没有你要改的那个文件名）② `grep -rln '<文件名>' scripts/` ③ `grep -rn '^mod \|pub mod '` ④ **逐个读它们的断言**（⛔ 不抽样）并**报出总数** ⑤ 若前人给过「有 N 个」⇒ **复核那个 N**。⚠ 本条实例：`#102` 把转述的「2 个消费者」查到 **3 个** —— 漏掉的是 `crates/yeban-engine/src/rt.rs:5187` 的 `include_str!("lib.rs")`，而它是唯一真正「读 `lib.rs`」的 Rust 判据。
+> ⭐ **272** **报第 51 条的复核结果前，要把「谁读这个文件」的**全集**找出来 —— 而 `include_str!` 是最容易漏的一类消费者**（「读它」有两种形态：① **脚本**（`policy_check.py` / `spec_id_audit.py` 那种，容易想到）② 别的 Rust 源里的 `include_str!("其中文件名")` —— 它在另一个 crate／文件里、名字不叫「读取器」、也不出现在「谁 import 了这个模块」的搜索里）⇒ ① `grep -rn 'include_str!' crates/`（再核里面有没有你要改的那个文件名）② `grep -rln '<文件名>' scripts/` ③ `grep -rn '^mod \|pub mod '` ④ **逐个读它们的断言**（⛔ 不抽样）并**报出总数** ⑤ 若前人给过「有 N 个」⇒ **复核那个 N**。⚠ 本条实例：`#102` 把转述的「2 个消费者」查到 **3 个** —— 漏掉的是 `crates/yeban-engine/src/rt.rs（旧记 :5187）` 的 `include_str!("lib.rs")`，而它是唯一真正「读 `lib.rs`」的 Rust 判据。
 > ⭐ **273** **CI 的 `deny`／`advisories` 腿查的是**实时**数据库 ⇒ 它会在**与你的改动无关**时变红**（yank 与新 advisory 都是**上游事件**，会在你两次推送之间发生）⇒ ① 先看失败的腿是不是 `deny`/`advisories`（若是而其它腿全绿 ⇒ 先怀疑上游）② 读逐字错误（`error[yanked]`/`RUSTSEC-…`）③ 修法是处理那个 crate（提版本/换等价物），⛔ **不是**放宽 `deny.toml`（弱化合规门 = 把上游事件变成永久豁免）④ 若该 crate 是唯一满足要求且已 yank 的版本 ⇒ 必须提 major，并把迁移代价量出来。⚠ 本条实例：`82c4f684` 的 `deny` 红 = `zip 8.6.0` 被 yank（而它只改了一行注释）；8.6.0 是唯一 8.x ⇒ 提到 **9.0.3**，全 crates 只 **1 处**受影响（`ZipFile::name()` 返回值由 `&str` 变成 `Result<Cow<str>, ZipError>`）。
 > ⭐ **274** **一个 opcode 在语料里「有多少处」与「解析层认不认它」是两件事**（解析器可能走**精确键**查找，而带后缀的写法 `_onccN`/`ccN`/`_curveccN` 永远匹配不上）⇒ ① `grep` 解析器里 `scopes.get("…")` 是精确还是带后缀展开 ② 语料计数要**分形态**（plain / legacy 后缀 / v2 `_onccN` / `_curveccN`）③ 报「已解析」之前先证明那个后缀真的读得进来。⚠ 本条实例：`#103` 实测 `ampeg_*` 的四形态差别巨大（plain 4676 / `_onccN` 2948 / `_curveccN` 846 / legacy 801），而**解析层一个都不认** ⇒ 我把「801 处」当成了「有解析」的证据。
 > ⭐ **（同条附）判据要有牙，必须让被测的那条差异真的体现在读数上**：`#97` 的 S47 差点空转 —— `rate=1.0` 时 `frac ≡ 0` ⇒ 钳位与不钳位**读不出差别** ⇒ 换半速率夹具（`frac ≡ 0.5`）才有牙。
@@ -3075,7 +3075,7 @@ python3 scripts/guards/policy_check.py && bash scripts/gates/run-gates.sh light
 > ——`from_name` **:1202**（"哪个名字有落点"的**唯一**判定处）／`canonical_name` **:1211**／
 > `family` **:1221**／`sanitise` **:1231**；⚠ `store`／`read` **不在**这一层，它们在**三个族枚举**上
 > （用法：`DeviceParamField::Strip(field) => field.read(...)`，见 `automation.rs:1138-1143`）。
-> 离线施加在 `inserts.rs:1739-1763`（`field.store → set_params`，**只在块边界**）；
+> 离线施加在 `inserts.rs（旧记 :1739-1763）`（`field.store → set_params`，**只在块边界**）；
 > 实时侧同名表在 `crates/yeban-engine/src/insert.rs:921/1083/657` 的 `apply(name, value)`（**投影期**用，
 > 不在块边界）⇒ 两份表并存是 drift 风险，按 Round 261/273 手法把落点表**下移到 `yeban-dsp`**
 > 是 S1 的正解（`yeban-render` 依赖 `yeban-engine`，⛔ 反向依赖会成环）。
@@ -3164,7 +3164,7 @@ python3 scripts/guards/policy_check.py && bash scripts/gates/run-gates.sh light
 
 **S2（把设备参数落点表下移到 `yeban-dsp`）的前置**：`DeviceParamField` 现读在
 `crates/yeban-render/src/inserts.rs:1179`（`impl` `:1199` 只有 `from_name` `:1202`／`canonical_name` `:1211`／
-`family` `:1221`／`sanitise` `:1231` 四个方法；`store`/`read` 在三个族枚举上），离线施加 `inserts.rs:1739-1763`，
+`family` `:1221`／`sanitise` `:1231` 四个方法；`store`/`read` 在三个族枚举上），离线施加 `inserts.rs（旧记 :1739-1763）`，
 实时同名表 `crates/yeban-engine/src/insert.rs:921/1083/657`；依赖方向 `render → engine → dsp` ⇒ 只能下移到 `dsp`。
 ⭐ S1 未 land 前⛔ 动这些文件（一文件一写者）。
 
@@ -3186,7 +3186,7 @@ workspace_wide ⇒ 单 crate 腿逐条真跑），⛔ 别把"全量腿没跑"读
 success；`render`／`engine`／`app`／`mcp`／`ui-mcp`／`macos`／`windows` 在跑）。
 ⭐ **`0d0383cf` 必须按自己的 `headSha` 读回**（只改了一处文档注释的消费方名单，但它有自己的 run）。
 
-**搬完后的现读位置**（⛔ 上一段的 `inserts.rs:1179` 一类行号已陈旧）：
+**搬完后的现读位置**（⛔ 上一段的 `inserts.rs（旧记 :1179）` 一类行号已陈旧）：
 `crates/yeban-dsp/src/device_param.rs` —— `sanitised_output_gain_db:41`／`StripField:73`／
 `ReverbField:335`／`ConvolutionField:429`／`DeviceParamField:523`／`DeviceParamFamily:534`；
 `crates/yeban-render/src/inserts.rs` —— re-export 在 `:690`，`forced_identity_strip:702`、

@@ -232,10 +232,10 @@ bash scripts/dev/cargo-local.sh test -p yeban-engine --no-default-features --lib
 
 ```text
 test rt::tests::stats_flag_snapshot_lagging_when_the_reader_cannot_keep_up ... FAILED
-thread 'rt::tests::stats_flag_snapshot_lagging_when_the_reader_cannot_keep_up' panicked at crates/yeban-engine/src/rt.rs:1313:9:
+thread 'rt::tests::stats_flag_snapshot_lagging_when_the_reader_cannot_keep_up' panicked at crates/yeban-engine/src/rt.rs（旧记 :1313）:9:
 累计判定必须为真
 test rt::tests::stash_delta_readings_never_underflow_on_a_stale_baseline ... FAILED
-thread 'rt::tests::stash_delta_readings_never_underflow_on_a_stale_baseline' panicked at crates/yeban-engine/src/rt.rs:1355:9:
+thread 'rt::tests::stash_delta_readings_never_underflow_on_a_stale_baseline' panicked at crates/yeban-engine/src/rt.rs（旧记 :1355）:9:
 assertion failed: lagging.is_snapshot_lagging()
 test result: FAILED. 142 passed; 2 failed; 0 ignored
 ```
@@ -246,7 +246,7 @@ test result: FAILED. 142 passed; 2 failed; 0 ignored
 
 ```text
 test rt::tests::stats_report_a_foreign_release_thread_while_foreign_drains_stays_zero ... FAILED
-thread '...' panicked at crates/yeban-engine/src/rt.rs:1445:9:
+thread '...' panicked at crates/yeban-engine/src/rt.rs（旧记 :1445）:9:
 归属不成立
 test result: FAILED. 0 passed; 1 failed; 0 ignored
 ```

@@ -257,6 +257,21 @@ fn write_real_container_at_rate(
     path
 }
 
+fn write_real_container_with_empty_history(dir: &Path, name: &str) -> PathBuf {
+    use std::collections::BTreeMap;
+    use yeban_model::container::write_project_container;
+    use yeban_model::ids::AssetHash;
+
+    let project = yeban_app::bridge::demo_project();
+    let assets: BTreeMap<AssetHash, Vec<u8>> = yeban_model::samples::demo_project_assets()
+        .into_iter()
+        .collect();
+    let bytes = write_project_container(&project, b"", &assets).expect("写出真容器");
+    let path = dir.join(name);
+    std::fs::write(&path, &bytes).expect("写容器");
+    path
+}
+
 /// 判据 B1: `--help` 与 `--version` 走短路路径、退出码 0、内容是真的。
 #[test]
 fn help_and_version_are_real_and_short_circuit() {
@@ -2552,7 +2567,7 @@ fn export_logic_forces_the_logicx_suffix_and_prints_the_actual_path() {
 #[test]
 fn import_audio_save_as_round_trips_asset_through_the_real_binary() {
     let dir = scratch_dir("import-audio-e2e");
-    let input = write_real_container(&dir, "in.yeban");
+    let input = write_real_container_with_empty_history(&dir, "in.yeban");
 
     let wav = dir.join("take.wav");
     let samples: Vec<i16> = (0..64_i16).map(|index| index * 137 - 4_000).collect();
@@ -2692,7 +2707,7 @@ fn import_audio_save_as_round_trips_asset_through_the_real_binary() {
 #[test]
 fn importing_the_same_wav_twice_through_the_real_binary_keeps_one_clip_and_one_asset() {
     let dir = scratch_dir("import-audio-idempotent");
-    let input = write_real_container(&dir, "in.yeban");
+    let input = write_real_container_with_empty_history(&dir, "in.yeban");
     let wav = dir.join("take.wav");
     let samples: Vec<i16> = (0..64_i16).map(|index| index * 137 - 4_000).collect();
     yeban_render::wav::write_plain_wav(

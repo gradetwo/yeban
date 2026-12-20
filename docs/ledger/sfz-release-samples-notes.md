@@ -67,7 +67,7 @@
 | 离线 | `SfzInstrument::render_release_into_from_samples(.., held_frames, ..)` | 从 `out[held_frames]` 起写；`NoteInputs` 增 `event` / `frame_offset` / `rt_decay_held_frames` |
 | 导出 | `yeban-app::sfz_load::SfzTrackSource::ensure_rendered` | note-on 段之后叠释放段，按需扩容（重渲染不拼接） |
 
-**尺寸**：当前代码注释口径 `PreparedRegion` **6456 B**（`crates/yeban-engine/src/sfz_instrument.rs:5199`）、
+**尺寸**：当前代码注释口径 `PreparedRegion` **6456 B**（`crates/yeban-engine/src/sfz_instrument.rs（旧记 :5199）`）、
 `SfzVoicePool` **6600 B**（同文件 `:886`）、`EngineRuntime` **200112 B**（同文件 `:761-762`）；
 `SfzVoice` **40 B** 仍准确。以上取自代码注释，不是本片重新 `size_of` 实测。
 

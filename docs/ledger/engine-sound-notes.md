@@ -221,13 +221,13 @@ tests/synth_rt_zero_alloc: ok（见 §3）
 | 项 | 为什么没做 | 落地位置（接入点） |
 | :--- | :--- | :--- |
 | **滤波器 / 音色参数** | ✅ **已实现（引擎侧临时形状）**：`DeviceDefinition::params` 已由 `ToneParams::from_devices` / `InsertParams::from_devices` 投影进快照的 `tones` / `inserts` 表（`snapshot.rs:809/:827`，抽取 `:1189/:1190`）；快照注释自承这是引擎侧临时形状，模型侧的规范投影仍缺失 | `SynthEngine::trigger` 里给声部加 `Filter` |
-| **3 ms 声部窃取淡出** [ARCH-RT-004] | ✅ **已实现（就地降级）**：`STEAL_RELEASE_SECONDS = 0.003`（`envelope.rs:31`），`Adsr::start_steal_fade` 存在；同一帧数同时下推给每槽复音合成器与 `SfzVoicePool`（`synth.rs:2444-2445`），**不需要**第二个淡出槽位（见 N3） | `trigger` 里的池满分支 + `Adsr::start_steal_fade` |
-| **母线限制器** [ARCH-DSP-001] | ✅ **已实现（显式 opt-in）**：`BusLimiter` 是渲染器字段（`rt.rs:4340`），快照携带 `limiter_enabled`（`snapshot.rs:960`），渲染路径按快照开关复位/启用（`rt.rs:8030-8033`），`EngineStats` 有 `limiter_gain_reductions` / `limiter_max_reduction`（`rt.rs:624/:626`）；默认路径仍不限幅（`from_project_with_limiter(.., true)` 才开启），因此 J1 峰值 1.0058 在默认路径下仍可复现 | `sum_into_bus` 之后 |
+| **3 ms 声部窃取淡出** [ARCH-RT-004] | ✅ **已实现（就地降级）**：`STEAL_RELEASE_SECONDS = 0.003`（`envelope.rs（旧记 :31）`），`Adsr::start_steal_fade` 存在；同一帧数同时下推给每槽复音合成器与 `SfzVoicePool`（`synth.rs:2444-2445`），**不需要**第二个淡出槽位（见 N3） | `trigger` 里的池满分支 + `Adsr::start_steal_fade` |
+| **母线限制器** [ARCH-DSP-001] | ✅ **已实现（显式 opt-in）**：`BusLimiter` 是渲染器字段（`rt.rs（旧记 :4340）`），快照携带 `limiter_enabled`（`snapshot.rs:960`），渲染路径按快照开关复位/启用（`rt.rs（旧记 :8030-8033）`），`EngineStats` 有 `limiter_gain_reductions` / `limiter_max_reduction`（`rt.rs:624/:626`）；默认路径仍不限幅（`from_project_with_limiter(.., true)` 才开启），因此 J1 峰值 1.0058 在默认路径下仍可复现 | `sum_into_bus` 之后 |
 | **声相定律** | ✅ **已实现（声相应用）**：`PanLaw` 四变体 + `pan_gains`（`mixer.rs:135/:185`），`tests/mix_render.rs::engine_pan_law_names_match_the_model`（`:629`）穷举钉住；`sum_into_bus` 接受左右声相增益（`rt.rs:9394`），另有 `sum_into_bus_smoothed` 做声相自动化逐帧平滑。半边仍缺：`pan_law` 本身仍未进 `EngineSnapshot`（`mixer.rs:131`），见 N4 | `sum_into_bus` |
 | **循环片段展开** | ✅ **已实现（`#249` / [ADR-0010]）**：坐标语义为摆放相对（ADR-0010 D1），`ClipPlacement::loop_repeat()` 按区间平铺；音频片段按 `source_offset` 逐遍展开（`project_audio_clips`）。旧工程 `source_offset == 0` ⇒ 与展开之前逐位相同 | `project_schedules` / `project_audio_clips`（N1 已关闭，见 §6） |
 | **滑音 / 弯音 / 歌词 / 音素** | ⚠ **部分已实现**：`pitch_bend_curve` 与 `slide` 已参与合成（`snapshot.rs:2557-2569`，建 `SlideSpan` 并换算滑音时值）；`phonemes` 仍不参与（`snapshot.rs` 内 0 命中），歌词/音素一半仍未实现 | `project_schedules` |
-| **采样播放 / SFZ** | ✅ **已实现**：`assets/samples/` 已有 30 个条目（含 salamander-grand、ixox-flute、karoryfer-bigcat-cello 等）与 `manifest.json`（16 个顶级键）；根 `Cargo.toml:101-103` 已登记 `symphonia` / `rubato` / `hound`；解码/重采样在 `crates/yeban-decode/`（`decode.rs`、`resample.rs`）；SFZ 经 `SfzVoicePool` + `PreparedSfz` 计划 + `render_track_stereo_with_cc` 接线（`synth.rs:2084`、`rt.rs:2756`）。注：`yeban-sfz` 本 crate 仍不引入 symphonia（`lib.rs:304`），解码住在 `yeban-decode` | 见 §5.3 |
-| **走带控制（播放/暂停/定位）** | ✅ **已实现**：`TransportCommand::{Play, Stop, Pause, SeekTicks}`（`ring.rs:91-95`），经 `EngineEvent::Transport`（`ring.rs:121`）下发并在渲染路径消费（`ring.rs:572`）；`SynthEngine::seek`（`synth.rs:3432`）与 `position_samples`（`rt.rs:7194`）存在。播放头仍由引擎自己持有、不进快照（`MODEL-ISO-001` 一半仍成立） | `EngineRuntime` 的 `position_samples()` / `SynthEngine::seek` |
+| **采样播放 / SFZ** | ✅ **已实现**：`assets/samples/` 已有 30 个条目（含 salamander-grand、ixox-flute、karoryfer-bigcat-cello 等）与 `manifest.json`（16 个顶级键）；根 `Cargo.toml:101-103` 已登记 `symphonia` / `rubato` / `hound`；解码/重采样在 `crates/yeban-decode/`（`decode.rs`、`resample.rs`）；SFZ 经 `SfzVoicePool` + `PreparedSfz` 计划 + `render_track_stereo_with_cc` 接线（`synth.rs:2084`、`rt.rs（旧记 :2756）`）。注：`yeban-sfz` 本 crate 仍不引入 symphonia（`lib.rs:304`），解码住在 `yeban-decode` | 见 §5.3 |
+| **走带控制（播放/暂停/定位）** | ✅ **已实现**：`TransportCommand::{Play, Stop, Pause, SeekTicks}`（`ring.rs:91-95`），经 `EngineEvent::Transport`（`ring.rs:121`）下发并在渲染路径消费（`ring.rs:572`）；`SynthEngine::seek`（`synth.rs:3432`）与 `position_samples`（`rt.rs（旧记 :7194）`）存在。播放头仍由引擎自己持有、不进快照（`MODEL-ISO-001` 一半仍成立） | `EngineRuntime` 的 `position_samples()` / `SynthEngine::seek` |
 
 ### 5.2 已知口径（需要用判据读的人知道）
 
@@ -263,7 +263,7 @@ tests/synth_rt_zero_alloc: ok（见 §3）
 
 **接入点已接线（不是 trigger 内分派）**：SFZ 经独立的 `SfzVoicePool` +
 `PreparedSfz` 计划 + `render_track_stereo_with_cc` 路径接线（`synth.rs:2084`、
-`rt.rs:2756`），`render_track` 现签名为
+`rt.rs（旧记 :2756）`），`render_track` 现签名为
 `(track, schedule, sfz: Option<&PreparedSfz>, out)`（`synth.rs:4119`）。
 `render_track` 的逐样本循环、电平、母线、零分配约束确实未改，这一半仍成立。
 

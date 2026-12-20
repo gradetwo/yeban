@@ -64,11 +64,11 @@ ANCHOR_NEEDLES = {
     ("dialogs/export_wav_dialog.slint", 30, 30): ("bit-depth-options",),
     # ch03's negative claim: the run button carries no `enabled:` binding at all.
     ("dialogs/export_wav_dialog.slint", 1276, 1276): ("export-wav-run-button",),
-    ("musicxml_export.rs", 344, 344): ("note-lyrics-not-exported",),
+    ("musicxml_export.rs", 353, 353): ("note-lyrics-not-exported",),
     ("als.rs", 506, 506): ("LOSS_UNMAPPED_PREFIX",),
     # ch08 mono OGG comment header is written explicitly at this line
     # (T-FIX-2020115, audit R1881-5 F2: the citation had drifted to :288).
-    ("lossy.rs", 298, 298): ("write_comment_header",),
+    ("lossy.rs", 308, 308): ("write_comment_header",),
     # feature-alignment metadata row: the two Op variants it names
     # (T-FIX-2020115, audit R1881-5 F4: both shared one stale :616 anchor).
     ("ops.rs", 625, 625): ("SetDescription",),

@@ -40,7 +40,12 @@ def builtin_effects():
     src = read("crates/yeban-app/src/bridge.rs")
     enum = re.search(r"pub enum BuiltinEffect \{(.*?)\n\}", src, re.DOTALL)
     variants = re.findall(r"^\s{4}([A-Z][A-Za-z]+),$", enum.group(1), re.M)
-    names = dict(re.findall(r'Self::([A-Z][A-Za-z]+) => "([^"]+)",', src))
+    disp_fn = re.search(
+        r"pub const fn display_name\(self\) -> &'static str \{(.*?)\n    \}",
+        src,
+        re.DOTALL,
+    )
+    names = dict(re.findall(r'Self::([A-Z][A-Za-z]+) => "([^"]+)",', disp_fn.group(1)))
     return variants, [names[v] for v in variants]
 
 

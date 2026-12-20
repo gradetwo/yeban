@@ -289,7 +289,7 @@ macOS `sips`（ImageIO，完全独立的解码器）→ `pixelWidth: 64 / pixelH
 CI 上另有 `render.rs` 的 2 条端到端判据（Tier-1 光栅化 + 内联 `.slint` + 控件树 + 遮罩 + SSIM + 权限；帧时间分布）
 与 `inspect.rs` 的 2 条（角色全集映射、几何取整）。
 
-注（活尖端 8122b3f5，T-FIX-2008453 订正）：`grep -c '#[test]'` 会把 `render.rs` 数成 4、`inspect.rs` 数成 3，因为两处文档注释正文里提到了 `#[test]`（`render.rs:41`、`render.rs:816`、`inspect.rs:85`）；真实的属性个数各为 2 条。上列数字均为真实属性个数。
+注（活尖端 8122b3f5，T-FIX-2008453 订正）：`grep -c '#[test]'` 会把 `render.rs` 数成 4、`inspect.rs` 数成 3，因为两处文档注释正文里提到了 `#[test]`（`render.rs:41`、`render.rs:816`、`inspect.rs（旧记 :85）`）；真实的属性个数各为 2 条。上列数字均为真实属性个数。
 
 ---
 

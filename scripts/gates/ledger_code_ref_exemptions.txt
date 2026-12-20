@@ -149,8 +149,6 @@ docs/ledger/audio-config-consistency-audit.md host.rs:15052-15062
 docs/ledger/audio-config-consistency-audit.md host.rs:22355
 docs/ledger/audio-config-consistency-audit.md host.rs:7921
 docs/ledger/audio-config-consistency-audit.md loudness_true_peak.rs:86
-docs/ledger/audio-config-consistency-audit.md project.rs:3279
-docs/ledger/audio-config-consistency-audit.md project.rs:3279-3281
 docs/ledger/audio-config-consistency-audit.md src/host.rs:33980-33995
 
 # docs/ledger/audio-render-notes.md
@@ -260,11 +258,9 @@ docs/ledger/feature-alignment.md crates/yeban-ui-test-port/src/inspect.rs:282
 docs/ledger/feature-alignment.md elements.rs:5447-5448
 docs/ledger/feature-alignment.md host.rs:10185
 docs/ledger/feature-alignment.md host.rs:2857
-docs/ledger/feature-alignment.md host.rs:4601
 docs/ledger/feature-alignment.md host.rs:56610
 docs/ledger/feature-alignment.md ids.rs:41
 docs/ledger/feature-alignment.md live_ui_mcp.rs:4142
-docs/ledger/feature-alignment.md section.rs:109-110
 docs/ledger/feature-alignment.md src/host.rs:1660
 docs/ledger/feature-alignment.md src/host.rs:2708
 docs/ledger/feature-alignment.md src/lib.rs:190
@@ -398,7 +394,6 @@ docs/ledger/mcp-core-notes.md http.rs:468
 docs/ledger/mcp-render-notes.md render.rs:4510
 
 # docs/ledger/mcp-tools-expansion-notes.md
-docs/ledger/mcp-tools-expansion-notes.md crates/yeban-mcp/src/domain/import_audio.rs:771
 docs/ledger/mcp-tools-expansion-notes.md crates/yeban-mcp/tests/contract.rs:544-687
 docs/ledger/mcp-tools-expansion-notes.md crates/yeban-mcp/tests/contract.rs:556-570
 docs/ledger/mcp-tools-expansion-notes.md crates/yeban-mcp/tests/extension_tools.rs:373
@@ -430,7 +425,6 @@ docs/ledger/model-no-compat-notes.md crates/yeban-model/tests/automation.rs:729
 # docs/ledger/op-origin-mcp-notes.md
 docs/ledger/op-origin-mcp-notes.md automation.rs:1322
 docs/ledger/op-origin-mcp-notes.md crates/yeban-mcp/src/domain/extension_audit.rs:525
-docs/ledger/op-origin-mcp-notes.md crates/yeban-mcp/src/undo_session.rs:1548
 docs/ledger/op-origin-mcp-notes.md crates/yeban-mcp/tests/extension_tools.rs:1293
 docs/ledger/op-origin-mcp-notes.md crates/yeban-mcp/tests/extension_tools.rs:1299
 docs/ledger/op-origin-mcp-notes.md domain/automation.rs:1322
@@ -538,7 +532,6 @@ docs/ledger/phase-status.md fault_vocabulary.rs:1191
 docs/ledger/phase-status.md fault_vocabulary.rs:260
 docs/ledger/phase-status.md fetch-samples.py:522
 docs/ledger/phase-status.md fpu.rs:246
-docs/ledger/phase-status.md graph.rs:1271
 docs/ledger/phase-status.md gui_export_clipping.rs:114
 docs/ledger/phase-status.md gui_export_clipping.rs:261
 docs/ledger/phase-status.md host.rs:1816
@@ -623,7 +616,6 @@ docs/ledger/phase-status.md lock_advisory.rs:910
 docs/ledger/phase-status.md logic.rs:9546
 docs/ledger/phase-status.md macros.rs:385
 docs/ledger/phase-status.md mastering.rs:1106
-docs/ledger/phase-status.md mastering.rs:953
 docs/ledger/phase-status.md math.rs:550
 docs/ledger/phase-status.md mcp-tools.schema.json:490
 docs/ledger/phase-status.md mcp-tools.schema.json:692
@@ -672,7 +664,6 @@ docs/ledger/phase-status.md notes.rs:13098
 docs/ledger/phase-status.md notes.rs:14747
 docs/ledger/phase-status.md op_reachability.rs:136-153
 docs/ledger/phase-status.md ops.rs:11131
-docs/ledger/phase-status.md ops.rs:5185
 docs/ledger/phase-status.md ops.rs:5888
 docs/ledger/phase-status.md oscillator.rs:758
 docs/ledger/phase-status.md out/app.rs:22576
@@ -691,7 +682,6 @@ docs/ledger/phase-status.md premerge-gate.sh:93
 docs/ledger/phase-status.md production_reprojection.rs:37
 docs/ledger/phase-status.md production_save_ui.rs:209-253
 docs/ledger/phase-status.md production_save_ui.rs:28
-docs/ledger/phase-status.md project.rs:3268-3269
 docs/ledger/phase-status.md project.rs:5433
 docs/ledger/phase-status.md project.schema.json:48-50
 docs/ledger/phase-status.md render.rs:1130

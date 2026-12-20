@@ -423,7 +423,7 @@ TrackV3.devices[?]                          TrackV3.instrument: Option<Instrumen
 > 对齐提交 `0be6a622e`（T-FIX-2006352）。5 ms 仍是**参数自动化平滑**的 τ（同文件 §4.1
 > 参数自动化平滑滤波行），与语音偷取无关——正是 D44(a)"两个不同的对象"的裁决。
 > 行号重核于活尖端 `32a5c703f`：RT-004 小节标题 `:432`、3 ms 句 `:434`；
-> `envelope.rs:31` 的 `STEAL_RELEASE_SECONDS = 0.003` 仍准；D44(a) 现为
+> `envelope.rs（旧记 :31）` 的 `STEAL_RELEASE_SECONDS = 0.003` 仍准；D44(a) 现为
 > `docs/adr/ADR-0001-workspace-topology-and-version-pinning.md:462-468`；Errata 表现为
 > `:1006` 起、数据行 `:1013-1018` 共 6 行——其中**仍无**任何一行讲 3 ms / 5 ms 或语音偷取，
 > 但规范正文已直接对齐，该缺失不再构成阻塞。）
@@ -514,7 +514,7 @@ TrackV3.devices[?]                          TrackV3.instrument: Option<Instrumen
 | **立体声源 / 多声道** | 每条轨只渲染单声道；`ClipContent::Audio` 与立体声像未接 | `synth::render_track` 的返回类型 |
 | **发送 / 辅助汇流、路由边 `gain_db`** | `RoutingEdge::gain_db` 目前被忽略；母线汇流是"所有非母线轨直接进 master"的扁平模型 | `rt::render_block` 的逐轨循环 |
 | **限制器的增益衰减表（GR）上报** | 只暴露了 `limiter_gain_reductions` 与 `limiter_max_reduction` 两个累计量，没有按量子发布"当前 GR"给 UI | `meter::MeterFrame` 的扩展 |
-| **参数自动化平滑（τ≈5 ms）** | [ARCH-DSP-001] 要求"所有瞬变自动化事件经单极点低通"；实时改参数的路径现已存在：实时侧参数目标表（`crates/yeban-engine/src/param.rs`；`rt.rs:4949`、`7575`）+ `yeban_dsp::smoothing::ParamSmoother`（`crates/yeban-dsp/src/smoothing.rs:61`，默认 τ `0.005` s）；`SetParam` 只更新目标值，逐样本平滑在实时侧收敛。（2026-12-07 订正，T-FIX-2012388；原"没有路径"是 2026-10-05 的状态。） | `yeban_dsp::smoothing` + 参数目标表（已实现） |
+| **参数自动化平滑（τ≈5 ms）** | [ARCH-DSP-001] 要求"所有瞬变自动化事件经单极点低通"；实时改参数的路径现已存在：实时侧参数目标表（`crates/yeban-engine/src/param.rs`；`rt.rs（旧记 :4949）`、`7575`）+ `yeban_dsp::smoothing::ParamSmoother`（`crates/yeban-dsp/src/smoothing.rs:61`，默认 τ `0.005` s）；`SetParam` 只更新目标值，逐样本平滑在实时侧收敛。（2026-12-07 订正，T-FIX-2012388；原"没有路径"是 2026-10-05 的状态。） | `yeban_dsp::smoothing` + 参数目标表（已实现） |
 | **滤波器类型不止一种** | 只有四极梯形低通（`LadderFilter`）；高通/带通/EQ/压缩未接 | `ToneParams` 的扩展 |
 | **波形 / 第二条振荡器在引擎侧不可选**（**2026-10-08 补记，R4；2026-12-07 订正：已可选**） | 器件侧的**双振荡器是真的**（`crates/yeban-dsp/src/polysynth.rs` 的 `PolySynthParams::with_oscillators`）。引擎侧**现已可选波形、也能开第二条振荡器**：`ToneParams` 含双振荡器、ADSR、LFO 与滤波包络字段（`crates/yeban-engine/src/synth.rs:716-743`），`poly_synth_params()` 已投影 `with_oscillators`（`synth.rs:1301-1317`），`from_devices` 读十七个参数名（`synth.rs:618-660` 的投影规则）。（2026-12-07 订正，T-FIX-2012388；原"选不了"是 2026-10-05 的状态，`synth.rs:179` 与 `:301-303` 的旧行号已漂移。） | 已实现，见中栏锚点；上游形状仍见 §8.2 **N5**。 |
 

@@ -124,7 +124,7 @@ Accordion HN tuned.sfz:51` 的 `<group>` 段写 `amp_random=-6`（1 处 / 1 文�
 ## §6 各族状态（2026-12-07 复核；剩余缺口按语料面排序）
 
 1. `rt_decay`（5 文件 / 22 处）：⭐ **已实现**。`PreparedRegion::rt_decay` ＋
-   唯一算术 `rt_decay_gain`（`sfz_instrument.rs:5670`）；声部在 note-on 记
+   唯一算术 `rt_decay_gain`（`sfz_instrument.rs（旧记 :5670）`）；声部在 note-on 记
    `rt_decay_held_frames`（`sfz_instrument.rs:2553`），释放触发时按
    `10 ^ (−(dB × 按住秒数) / 20)` 乘进释放声部（`sfz_instrument.rs:3122-3137`）。
    `rt_decayN` / “对应 attack region”仍未做（模块头 `sfz_instrument.rs:893-913` 登记）。
@@ -134,14 +134,14 @@ Accordion HN tuned.sfz:51` 的 `<group>` 段写 `amp_random=-6`（1 处 / 1 文�
    `eq_dsp_bands_from`（`sfz_instrument.rs:9597`）配 `ThreeBandEq`，逐样本
    `filter2.process(filter.process(...))` 之后 `eq.process(...)`（`:10365`）。
 3. `fil2_*`（24 文件 / 47 处）：⭐ **已实现**。`PreparedRegion::voice_filter2`
-   （`sfz_instrument.rs:5947`）＋ 逐声部 `filters2`；离线/实时两条路都按
+   （`sfz_instrument.rs（旧记 :5947）`）＋ 逐声部 `filters2`；离线/实时两条路都按
    `filter2.process(filter.process(...))` 串联（`:10365` / `:12804-12839`）。
 4. `eg06_*`（46 文件 / 1 726 处）：◐ **部分实现**。`yeban-sfz/src/pitch_eg.rs` 的
    `PitchEg` 已消费 `eg06_level0` / `level1` / `time1` / `pitch_onccY`（两位编号
    `eg6_*` 与 `eg06_*` 同一编号），并接进 `pitcheg` 支路；⛔ `time0` / `level2` /
    `time2` / `sustain` / `curvecc` 仍被**逐名忽略**（`pitch_eg.rs:47-58` 的已知偏差表）。
 5. `width` / `width_onccN`（11 / **10** 文件；`width_oncc` 18 处）：⭐ **已实现**，
-   但**只在分声道路径**。`PreparedRegion::width_with_cc`（`sfz_instrument.rs:6847`）
+   但**只在分声道路径**。`PreparedRegion::width_with_cc`（`sfz_instrument.rs（旧记 :6847）`）
    在 `render_into_stereo_with_probes` 里与 `apply_stereo_width_position` 一次算完
    （`:12602`）；`SynthEngine::render_track` 的单声道旧入口 ⛔ **不施加**，保持逐位不变
    （`:1022-1023`）。要全轨都用宽度，需走 `render_track_stereo`。
