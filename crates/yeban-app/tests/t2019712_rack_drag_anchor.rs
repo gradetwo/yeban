@@ -45,8 +45,10 @@ fn rack_drag_anchors_on_pointer_down() {
         "rack_drag_touch 必须在 pointer down 时记起点"
     );
     assert!(
-        block.contains("if event.kind == PointerEventKind.down {"),
-        "rack_drag_touch 的 pointer-event 必须只看 down"
+        block.contains(
+            "if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {"
+        ),
+        "rack_drag_touch 的 pointer-event 必须只看左键 down"
     );
     assert!(
         block.contains("root.rack-drag-start-content-x = rack_device_scroll.content-x;"),
