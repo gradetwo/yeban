@@ -65,8 +65,9 @@ fn every_placeholder_gets_the_shared_modifier() {
     for path in &files {
         let src = fs::read_to_string(path).unwrap_or_default();
         for line in src.lines() {
-            // 译文文案：`@tr("… {0} …")` 必须同时传修饰键位置实参。
-            let tr_placeholder = line.contains("@tr(\"") && line.contains("{0}");
+            // 译文文案：`@tr("… {0} …")`（非 `{0}%` 百分比占位）必须同时传修饰键位置实参。
+            let tr_placeholder =
+                line.contains("@tr(\"") && line.contains("{0}") && !line.contains("{0}%");
             let has_arg = line.contains("ShortcutText.modifier");
             placeholders += usize::from(tr_placeholder);
             args += usize::from(has_arg);
