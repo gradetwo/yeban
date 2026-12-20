@@ -18,8 +18,13 @@ fn maximized_restore_goes_through_the_shared_area_resolver() {
         1,
         "夹取区域判定必须只有一处（最大化与非最大化共用，不得复制第二份）"
     );
+    let non_max_block = source
+        .split("if !window.maximized {")
+        .nth(1)
+        .and_then(|rest| rest.split("\n    }\n").next())
+        .expect("apply_window_geometry 必须有 `if !window.maximized` 分支");
     assert!(
-        source.contains("if !window.maximized {\n        handle.set_maximized(false);"),
+        non_max_block.contains("handle.set_maximized(false);"),
         "非最大化态在夹取后立即取消最大化"
     );
     assert!(
