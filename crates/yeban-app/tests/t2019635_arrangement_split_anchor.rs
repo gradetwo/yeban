@@ -54,8 +54,10 @@ fn every_splitter_anchors_on_pointer_down() {
             "{name} 必须在 pointer down 时记起点"
         );
         assert!(
-            block.contains("if event.kind == PointerEventKind.down {"),
-            "{name} 的 pointer-event 必须只看 down"
+            block.contains(
+                "if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {"
+            ),
+            "{name} 的 pointer-event 必须只看左键 down"
         );
         assert!(
             block.contains("root.headers-split-start-width = root.headers-width;"),
