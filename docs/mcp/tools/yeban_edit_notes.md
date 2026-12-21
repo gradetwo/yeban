@@ -62,7 +62,7 @@
 | `setClipPlacementFade` | `trackId`（string，长度 26–26）、`placementId`（string，长度 26–26）、`fadeInTicks`（integer\|null，≥1）、`fadeOutTicks`（integer\|null，≥1） | —（无） | 拒绝 |
 | `setClipPlacementOffset` | `trackId`（string，长度 26–26）、`placementId`（string，长度 26–26）、`offsetSamples`（integer，-4800–4800） | —（无） | 拒绝 |
 | `setTrackColor` | `trackId`（string，长度 26–26）、`color`（string\|null） | —（无） | 拒绝 |
-| `setTrackSampler` | `trackId`（string，长度 26–26）、`sampler`（string\|null\|object） | —（无） | 拒绝 |
+| `setTrackSampler` | `sampler`（string\|null\|object） | `trackId`（string，长度 26–26） | 拒绝 |
 | `setClipPlacementMuted` | `trackId`（string，长度 26–26）、`placementId`（string，长度 26–26）、`muted`（boolean） | —（无） | 拒绝 |
 | `setClipPlacementLoop` | `trackId`（string，长度 26–26）、`placementId`（string，长度 26–26）、`loopEnabled`（boolean）、`loopStartTick`（integer，≥0）、`loopEndTick`（integer，≥0） | —（无） | 拒绝 |
 | `setDeviceBypassed` | `trackId`（string，长度 26–26）、`deviceId`（string，长度 26–26）、`bypassed`（boolean） | —（无） | 拒绝 |

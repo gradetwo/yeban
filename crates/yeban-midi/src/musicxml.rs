@@ -1159,6 +1159,12 @@ impl<'a, const COLLECT_REPORT: bool> Parser<'a, COLLECT_REPORT> {
                 self.in_dynamics = true;
             }
             "sound" => {
+                if attr_value(attrs, "pan").is_some() {
+                    self.count_unsupported("sound-pan");
+                }
+                if attr_value(attrs, "elevation").is_some() {
+                    self.count_unsupported("sound-elevation");
+                }
                 if let Some(text) = attr_value(attrs, "tempo") {
                     let bpm =
                         text.trim()
@@ -1187,6 +1193,20 @@ impl<'a, const COLLECT_REPORT: bool> Parser<'a, COLLECT_REPORT> {
             | "attributes" | "divisions" | "beats" | "beat-type" | "notations" | "display-step"
             | "display-octave" | "chromatic" | "octave-change" | "score-partwise" | "part-list"
             | "part-name" | "work-title" | "movement-title" => {}
+            "double" => {
+                if self.in_transpose {
+                    self.count_unsupported("transpose-double");
+                } else {
+                    self.count_ignored("double");
+                }
+            }
+            "diatonic" => {
+                if self.in_transpose {
+                    self.count_unsupported("transpose-diatonic");
+                } else {
+                    self.count_ignored("diatonic");
+                }
+            }
             _ => {
                 if let Some(velocity) = dynamic_mark_velocity(name) {
                     if self.in_dynamics {
@@ -1737,7 +1757,19 @@ fn is_text_element(name: &str) -> bool {
 
 /// "已知但本 MVP 未实现"的元素（登记在 [`MusicXmlScore::unsupported_elements`](crate::musicxml::MusicXmlScore::unsupported_elements)）。
 fn is_unsupported_element(name: &str) -> bool {
-    matches!(name, "key" | "clef")
+    matches!(
+        name,
+        "key"
+            | "clef"
+            | "midi-device"
+            | "midi-instrument"
+            | "midi-channel"
+            | "midi-program"
+            | "midi-unpitched"
+            | "score-instrument"
+            | "instrument"
+            | "part-group"
+    )
 }
 
 /// 常见 MusicXML `<dynamics>` 记号 ⇒ MIDI 力度。
