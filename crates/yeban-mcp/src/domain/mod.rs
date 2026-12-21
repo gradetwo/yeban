@@ -3279,11 +3279,18 @@ fn plan_open(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         .is_some_and(|open| !store::paths_refer_to_same_target(open, &path));
     if conflict_open {
         return Err(fault_json!(conflict, format!(
-                "已有另一个活跃工程 `{}`, 请先关闭它",
-                domain
-                    .active_path()
-                    .map_or_else(String::new, |open| open.display().to_string())
-            ), "activePath": domain.active_path().map(|open| open.display().to_string())));
+            "已有另一个活跃工程 `{}`, 请先关闭它",
+            domain
+                .active_path()
+                .map_or_else(String::new, |open| open.display().to_string())
+        ), "reason": "anotherProjectActive",
+            "activePath": domain.active_path().map(|open| open.display().to_string()),
+            "hint": "先调用 yeban_close_project 关闭当前活跃工程，再打开目标工程",
+            "nextStep": {
+                "tool": "yeban_close_project",
+                "arguments": {},
+                "action": "先关闭当前活跃工程；关闭后再用同一 path 重试 yeban_open_project"
+            }));
     }
     if already_open && read_only != domain.is_read_only() {
         return Err(store::locked_fault(&path));
@@ -3325,22 +3332,35 @@ fn plan_create(
     }
     store::guard_project_output(&path)?;
     if path.symlink_metadata().is_ok() {
+        let existing = path.display().to_string();
         return Err(fault_json!(conflict, format!(
-                "工程已存在, 拒绝新建覆盖: {} (要打开它就不要给 `create`)",
-                path.display()
-            ), "reason": "projectAlreadyExists",
-                "path": path.display().to_string(),));
+            "工程已存在, 拒绝新建覆盖: {existing} (要打开它就不要给 `create`)",
+        ), "reason": "projectAlreadyExists",
+            "path": existing,
+            "hint": "去掉 create:true 并保留 path，用 yeban_open_project 打开已有工程",
+            "nextStep": {
+                "tool": "yeban_open_project",
+                "arguments": {"path": path.display().to_string()},
+                "action": "去掉 create:true，保留 path 打开已有工程（不会覆盖原文件）"
+            }));
     }
     if domain
         .active_path()
         .is_some_and(|open| !store::paths_refer_to_same_target(open, &path))
     {
         return Err(fault_json!(conflict, format!(
-                "已有另一个活跃工程 `{}`, 请先关闭它",
-                domain
-                    .active_path()
-                    .map_or_else(String::new, |open| open.display().to_string())
-            ), "activePath": domain.active_path().map(|open| open.display().to_string())));
+            "已有另一个活跃工程 `{}`, 请先关闭它",
+            domain
+                .active_path()
+                .map_or_else(String::new, |open| open.display().to_string())
+        ), "reason": "anotherProjectActive",
+            "activePath": domain.active_path().map(|open| open.display().to_string()),
+            "hint": "先调用 yeban_close_project 关闭当前活跃工程，再新建/打开目标工程",
+            "nextStep": {
+                "tool": "yeban_close_project",
+                "arguments": {},
+                "action": "先关闭当前活跃工程，再重试 yeban_open_project"
+            }));
     }
     let seed = call.arguments.get("seed");
     let config = project_create::parse_config(
@@ -10243,9 +10263,14 @@ fn apply_merge(
         })));
     }
     if snapshot.status == ProposalStatus::Rejected {
-        return Err(
-            fault_json!(conflict, format!("提案 {proposal_id} 已被拒绝, 不能再合并"), "proposalId": proposal_id.to_canonical_string()),
-        );
+        return Err(fault_json!(
+            conflict,
+            format!("提案 {proposal_id} 已被拒绝, 不能再合并"),
+            "proposalId": proposal_id.to_canonical_string(),
+            "reason": "proposalAlreadyRejected",
+            "status": "Rejected",
+            "hint": "已拒绝的提案是终态，不能再合并；用 yeban_list_proposals 查看其它未合并提案"
+        ));
     }
     let now_ms = domain.now_ms();
     let current = domain
@@ -10367,9 +10392,14 @@ fn apply_reject(
         })));
     }
     if snapshot.status == ProposalStatus::Merged {
-        return Err(
-            fault_json!(conflict, format!("提案 {proposal_id} 已合并, 不能再拒绝"), "proposalId": proposal_id.to_canonical_string()),
-        );
+        return Err(fault_json!(
+            conflict,
+            format!("提案 {proposal_id} 已合并, 不能再拒绝"),
+            "proposalId": proposal_id.to_canonical_string(),
+            "reason": "proposalAlreadyMerged",
+            "status": "Merged",
+            "hint": "已合并的提案是终态；用 yeban_list_proposals 查看其它未合并提案，或用 yeban_undo 撤销合并提交"
+        ));
     }
     let now_ms = domain.now_ms();
     if let Some(record) = domain.proposals.get_mut(&proposal_id) {

@@ -7994,6 +7994,7 @@ fn compile_inner(
                 derived_id_from_batch,
             } => {
                 let mut track = track.clone();
+                reject_master_name_alias(project, &track.name, None)?;
                 if let Some(_batch_index) = derived_id_from_batch {
                     // Use a fresh random EntityId when trackId is omitted so deleting and
                     // recreating a track with the same name never resurrects an old trackId
@@ -8815,12 +8816,43 @@ pub fn routing_cleanup_ops(project: &YebanProjectV1, track_id: &EntityId) -> Vec
 }
 
 /// 编译**纯音轨元数据**形态（`setTrackName` / `setTrackColor`）。
+/// ISS-MXWC7YA4-CE3827：拒绝与真主总线同名的普通音轨，避免按名查找歧义。
+fn reject_master_name_alias(
+    project: &YebanProjectV1,
+    new_name: &str,
+    target: Option<EntityId>,
+) -> Result<(), Fault> {
+    let master_id = project.master_bus_track_id;
+    if target == Some(master_id) {
+        return Ok(());
+    }
+    let master_name = project
+        .tracks
+        .get(&master_id)
+        .map_or("Master", |track| track.name.as_str());
+    let candidate = new_name.trim();
+    if candidate.eq_ignore_ascii_case(master_name.trim())
+        || candidate.eq_ignore_ascii_case("master")
+    {
+        return Err(fault_json!(
+            conflict,
+            format!("音轨名 `{new_name}` 与真主总线同名，会造成按名查找歧义"),
+            "reason": "trackNameConflictsWithMaster",
+            "name": new_name,
+            "masterTrackId": master_id.to_canonical_string(),
+            "hint": "换一个不与主总线同名的音轨名",
+        ));
+    }
+    Ok(())
+}
+
 fn compile_track_metadata_op(project: &YebanProjectV1, op: &NoteOp) -> Result<Option<Op>, Fault> {
     match op {
         NoteOp::SetTrackName {
             track_id, new_name, ..
         } => {
             let track = require_track(project, track_id, "trackNotFound", "没有名字可以改")?;
+            reject_master_name_alias(project, new_name, Some(*track_id))?;
             Ok(Some(Op::SetTrackName {
                 track_id: *track_id,
                 old_name: track.name.clone(),

@@ -1006,7 +1006,17 @@ pub fn factory_presets() -> Vec<Preset> {
 
 /// 预制解析失败 → 契约错误（格式问题是调用方参数问题，不是内部错误）。
 fn preset_fault(message: String) -> Fault {
-    Fault::invalid_param_msg(message)
+    fault_json!(
+        invalid_param,
+        message,
+        "reason": "invalidPresetRequest",
+        "hint": "presetId 需为 `sys:...` 工厂预制或 `user:...` 用户预制；categories 只接受 instrument/strip/effects/sends/macros/mix；先用 yeban_list_presets 查看可用预制",
+        "nextStep": {
+            "tool": "yeban_list_presets",
+            "arguments": {},
+            "action": "先列出可用预制（kind 可选）确认 presetId 与类别后再调用 apply_preset；不要原样重放被拒参数"
+        }
+    )
 }
 
 /// 按标识解析一份预制：系统预制查发行表，用户预制先查工程内嵌副本，
@@ -1019,7 +1029,19 @@ pub fn resolve_preset(embedded: &BTreeMap<String, Preset>, id: &str) -> Result<P
     validate_preset_id(id).map_err(|error| preset_fault(error.to_string()))?;
     if id.starts_with("sys:") {
         return factory_preset(id).ok_or_else(|| {
-            Fault::entity_not_found_msg(format!("发行预制表查不到系统预制 `{id}`，拒绝静默回干声"))
+            fault_json!(
+                entity_not_found,
+                format!("发行预制表查不到系统预制 `{id}`，拒绝静默回干声"),
+                "reason": "presetNotFound",
+                "presetId": id,
+                "field": "presetId",
+                "hint": "用 yeban_list_presets 查看可用系统预制 ID",
+                "nextStep": {
+                    "tool": "yeban_list_presets",
+                    "arguments": {"kind": "system"},
+                    "action": "先列出系统预制，换一个存在的 presetId 后重试"
+                }
+            )
         });
     }
     if let Some(preset) = embedded.get(id) {
@@ -1032,10 +1054,22 @@ pub fn resolve_preset(embedded: &BTreeMap<String, Preset>, id: &str) -> Result<P
         &format!("用户预制 {}", path.display()),
     )
     .map_err(|_| {
-        Fault::entity_not_found_msg(format!(
-            "缺用户预制 `{id}`（用户库里没有 {}），拒绝静默回干声",
-            path.display()
-        ))
+        fault_json!(
+            entity_not_found,
+            format!(
+                "缺用户预制 `{id}`（用户库里没有 {}），拒绝静默回干声",
+                path.display()
+            ),
+            "reason": "presetNotFound",
+            "presetId": id,
+            "field": "presetId",
+            "hint": "用 yeban_list_presets 查看用户库里实际存在的预制 ID",
+            "nextStep": {
+                "tool": "yeban_list_presets",
+                "arguments": {"kind": "user"},
+                "action": "先列出用户预制，换一个存在的 presetId 后重试"
+            }
+        )
     })?;
     Preset::parse(&bytes).map_err(|error| preset_fault(format!("用户预制 `{id}` 损坏：{error}")))
 }

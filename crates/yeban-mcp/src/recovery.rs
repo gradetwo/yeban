@@ -1107,6 +1107,23 @@ fn next_step_for_domain_inner(
             )
         });
     }
+    match data.get("reason").and_then(Value::as_str) {
+        Some("engineUnavailable") => {
+            return json!({
+                "tool": "yeban_query_engine_state",
+                "arguments": {},
+                "action": "当前是独立 stdio 形态，不托管引擎，请勿在 stdio 内原样重放 launch_scene；应改在带 GUI 的进程内控制面调用，或仅查询引擎状态"
+            });
+        }
+        Some("proposalNotOpen" | "proposalAlreadyMerged" | "proposalAlreadyRejected") => {
+            return json!({
+                "tool": "yeban_list_proposals",
+                "arguments": {},
+                "action": "该提案已是终态（或不是 open），原样重放不会成功；先用 yeban_list_proposals 查看当前仍可操作的提案"
+            });
+        }
+        _ => {}
+    }
     if data.get("reason").and_then(Value::as_str) == Some("opsValidationFailed") {
         let mut template = minimal_arguments(call.tool, Some(&call.arguments), domain);
         template.insert("ops".to_owned(), placeholder_ops_argument());

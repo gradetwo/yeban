@@ -261,7 +261,14 @@ impl EngineTimbre {
                 None => load_sfz_instrument(&input.resolved_path)?,
             };
             if octave_override.is_some() {
-                instrument.adapt_notation(&|_| None, octave_override);
+                instrument
+                    .adapt_notation(&|_| None, octave_override)
+                    .map_err(|error| {
+                        EngineSourceError::new(format!(
+                            "SFZ notation adaptation failed for {}: {error}",
+                            input.resolved_path.display()
+                        ))
+                    })?;
             }
             let veltrack_default_applied_regions = match default_amp_veltrack {
                 Some(veltrack) => instrument.apply_default_amp_veltrack(veltrack),
