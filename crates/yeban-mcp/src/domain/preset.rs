@@ -1613,6 +1613,24 @@ pub fn list_presets_json(kind: &str, instrument: Option<&str>) -> Value {
     list_presets_json_with_embedded(kind, instrument, &BTreeMap::new())
 }
 
+/// `yeban_list_presets` 的 `instrument` 校验：合法乐器名集合（系统 + 用户库 + 内嵌，去重升序）。
+#[must_use]
+pub fn available_instruments(embedded: &BTreeMap<String, Preset>) -> Vec<String> {
+    let mut names: std::collections::BTreeSet<String> = factory_preset_cache()
+        .presets
+        .iter()
+        .map(|preset| preset.instrument.clone())
+        .collect();
+    let (user_presets, _) = user_library_presets();
+    names.extend(
+        user_presets
+            .into_iter()
+            .map(|(preset, _)| preset.instrument),
+    );
+    names.extend(embedded.values().map(|preset| preset.instrument.clone()));
+    names.into_iter().collect()
+}
+
 /// 带**工程内嵌用户预制**的列表（`ISS-MXW4CWRF-F8E56D`）：`yeban_list_presets` 必须能看到
 /// 随工程包嵌入的用户预制（打开工程后可 apply，但此前 list 里 user 为空）。
 pub fn list_presets_json_with_embedded(
@@ -1780,6 +1798,12 @@ pub fn parse_categories(raw: Option<&Value>) -> Result<Vec<&'static str>, Fault>
         if !out.contains(&known) {
             out.push(known);
         }
+    }
+    if out.is_empty() {
+        return Err(preset_fault(
+            "`categories` 不能为空数组：至少选一类（instrument/strip/effects/sends/macros/mix）；全部省略 = 六类全选"
+                .to_owned(),
+        ));
     }
     Ok(out)
 }
@@ -3842,6 +3866,21 @@ mod tests {
         assert!(
             !plan.sends_skipped.is_empty(),
             "skipped OOB macro mappings must be recorded in sends_skipped"
+        );
+    }
+}
+
+#[cfg(test)]
+mod category_validation_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn empty_categories_are_rejected_loudly() {
+        let error = parse_categories(Some(&json!([]))).expect_err("empty categories must fail");
+        assert!(
+            format!("{error:?}").contains("不能为空"),
+            "error must explain non-empty requirement: {error:?}"
         );
     }
 }

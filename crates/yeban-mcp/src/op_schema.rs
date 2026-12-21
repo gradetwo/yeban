@@ -1072,7 +1072,7 @@ pub fn ops_items() -> Value {
                     "trackId": id("目标音轨身份"),
                     "color": {
                         "type": ["string", "null"],
-                        "description": "非空字符串 = 设值；null = 清除（缺键 ≠ 清除）",
+                        "description": "非空字符串 = 设值（合法写法：可选 `#` + 3/6 位十六进制，如 `#RGB` 或 `#RRGGBB`，存储归一化为大写 `#RRGGBB`；其他字符串 ⇒ `INVALID_PARAMETER_RANGE` / `trackColorMustBeHexColor`）；null = 清除（缺键 ≠ 清除）；数字/对象/布尔等非字符串非 null ⇒ `trackColorMustBeHexColorMustBeString`",
                     },
                 }),
                 true,
@@ -1120,7 +1120,7 @@ pub fn ops_items() -> Value {
                         "description": "是否启用循环（整体替换的一部分，必填）",
                     },
                     "loopStartTick": uint("循环起点（摆放相对 tick，必填）"),
-                    "loopEndTick": uint("循环终点（摆放相对 tick，不含；必填）"),
+                    "loopEndTick": uint("循环终点（摆放相对 tick，不含；必填；启用时不得超过摆放时长，超出 ⇒ `INVALID_PARAMETER_RANGE` / `loopEndBeyondPlacement`）"),
                 }),
                 true,
             ),

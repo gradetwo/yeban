@@ -3914,6 +3914,9 @@
               "items": {
                 "description": "字段选择器白名单 (与解析器的 SELECTORS 同一份常量); 不在枚举里的名字一律 `INVALID_FIELD_SELECTOR`",
                 "enum": [
+                  "dirty",
+                  "activePath",
+                  "pendingProposals",
                   "id",
                   "title",
                   "author",
@@ -3930,6 +3933,8 @@
                   "audio_config",
                   "transport",
                   "metadata",
+                  "license",
+                  "attribution",
                   "tracks",
                   "track_order",
                   "take_groups",
@@ -3945,9 +3950,12 @@
                   "tracks.kind",
                   "tracks.devices",
                   "tracks.sampler",
+                  "tracks.mix",
                   "sections.name",
                   "sections.timeline",
-                  "clip_pool.name"
+                  "clip_pool.name",
+                  "clip_pool.full",
+                  "clip_pool.usage"
                 ],
                 "type": "string"
               },
@@ -5726,7 +5734,7 @@
                     "description": "写一条音轨的色标（`null` = 清空回主题默认色） ⭐ 顶层 `clipId`: **不读**（省略 = 占位；给了 = 接受但忽略，不解析、不查片段池）",
                     "properties": {
                       "color": {
-                        "description": "非空字符串 = 设值；null = 清除（缺键 ≠ 清除）",
+                        "description": "非空字符串 = 设值（合法写法：可选 `#` + 3/6 位十六进制，如 `#RGB` 或 `#RRGGBB`，存储归一化为大写 `#RRGGBB`；其他字符串 ⇒ `INVALID_PARAMETER_RANGE` / `trackColorMustBeHexColor`）；null = 清除（缺键 ≠ 清除）；数字/对象/布尔等非字符串非 null ⇒ `trackColorMustBeHexColorMustBeString`",
                         "type": [
                           "string",
                           "null"
@@ -5874,7 +5882,7 @@
                         "type": "boolean"
                       },
                       "loopEndTick": {
-                        "description": "循环终点（摆放相对 tick，不含；必填）",
+                        "description": "循环终点（摆放相对 tick，不含；必填；启用时不得超过摆放时长，超出 ⇒ `INVALID_PARAMETER_RANGE` / `loopEndBeyondPlacement`）",
                         "minimum": 0,
                         "type": "integer"
                       },

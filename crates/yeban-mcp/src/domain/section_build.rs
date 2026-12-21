@@ -2363,7 +2363,20 @@ pub fn plan_with_options(
         .values()
         .map(|section| section.end_tick)
         .max()
-        .unwrap_or(0);
+        .unwrap_or_else(|| {
+            // 无既有段落时接在已摆放内容之后，避免在 tick 0 与原内容重叠或把新段落落在远端内容之前。
+            project
+                .tracks
+                .values()
+                .flat_map(|track| track.clips.values())
+                .map(|placement| {
+                    placement
+                        .start_tick
+                        .saturating_add(placement.duration_ticks)
+                })
+                .max()
+                .unwrap_or(0)
+        });
     let end_tick = start_tick.saturating_add(ticks_per_bar.saturating_mul(bars));
     let span = end_tick.saturating_sub(start_tick);
     let scale_key = match &theory_input {

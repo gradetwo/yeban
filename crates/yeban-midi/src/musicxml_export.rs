@@ -309,6 +309,14 @@ pub fn project_to_export_score(
             count(&mut counts, "audio-track-not-exported");
             continue;
         }
+        if track.delay_samples.is_some_and(|delay| delay != 0) {
+            count(&mut counts, "track-delay-not-exported");
+        }
+        for lane in track.automation_lanes.values() {
+            if lane.read_enabled && !lane.points.is_empty() {
+                count(&mut counts, "automation-lanes-not-exported");
+            }
+        }
 
         let mut notes: Vec<MusicXmlNote> = Vec::new();
         for placement in track.clips.values() {
@@ -377,6 +385,7 @@ pub fn project_to_export_score(
             }
         }
         if notes.is_empty() {
+            count(&mut counts, "empty-track-omitted");
             continue;
         }
         parts.push(MusicXmlPart {
@@ -645,6 +654,9 @@ impl<'r, 'e, 'a> PartWriter<'r, 'e, 'a> {
             if note.key > 127 {
                 self.report.count_unsupported("pitch-out-of-range");
                 continue;
+            }
+            if note.velocity == 0 {
+                self.report.count_unsupported("zero-velocity-clamped");
             }
             ordered.push(note);
         }

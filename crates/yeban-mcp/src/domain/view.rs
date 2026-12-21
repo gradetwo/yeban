@@ -8,9 +8,10 @@ use super::error::Fault;
 use crate::tools::ErrorCode;
 
 /// 允许的字段选择器（白名单；`snake_case` 与 `schemas/project.schema.json` 一致）。
-pub const SELECTORS: [&str; 39] = [
+pub const SELECTORS: [&str; 42] = [
     "dirty",
     "activePath",
+    "pendingProposals",
     "id",
     "title",
     "author",
@@ -44,10 +45,12 @@ pub const SELECTORS: [&str; 39] = [
     "tracks.kind",
     "tracks.devices",
     "tracks.sampler",
+    "tracks.mix",
     "sections.name",
     "sections.timeline",
     "clip_pool.name",
     "clip_pool.full",
+    "clip_pool.usage",
 ];
 
 /// `limit` 缺省值。
@@ -487,7 +490,7 @@ fn project_view_sparse_direct(project: &YebanProjectV1, fields: &[String]) -> Re
     let mut out = Map::with_capacity(fields.len());
     for selector in fields {
         match selector.as_str() {
-            "dirty" | "activePath" => {
+            "dirty" | "activePath" | "pendingProposals" => {
                 // 会话态由 plan_query 统一插入（这里不读 project）。
             }
             "id" => {
@@ -694,6 +697,57 @@ fn project_view_sparse_direct(project: &YebanProjectV1, fields: &[String]) -> Re
                     record.insert("sampler".to_owned(), to_val(&track.sampler)?);
                 }
             }
+            "tracks.mix" => {
+                // 轻量状态选择器：查 mute/solo/音量/声相/冻结/待录/延迟/调律无需拉全量 tracks。
+                let merged = ensure_object_slot(&mut out, "tracks");
+                for (id, track) in &project.tracks {
+                    let key = id.to_canonical_string();
+                    let record = ensure_object_slot(merged, &key);
+                    record.insert("mute".to_owned(), Value::from(track.mute));
+                    record.insert("solo".to_owned(), Value::from(track.solo));
+                    record.insert("solo_safe".to_owned(), Value::from(track.solo_safe));
+                    record.insert(
+                        "volume_db".to_owned(),
+                        Value::from(f64::from(track.volume_db)),
+                    );
+                    record.insert("pan".to_owned(), Value::from(f64::from(track.pan)));
+                    record.insert("frozen".to_owned(), Value::from(track.is_frozen()));
+                    record.insert("armed".to_owned(), Value::from(track.is_armed()));
+                    record.insert("delay_samples".to_owned(), to_val(&track.delay_samples)?);
+                    record.insert(
+                        "tune_offset_cents".to_owned(),
+                        to_val(&track.tune_offset_cents)?,
+                    );
+                }
+            }
+            "clip_pool.usage" => {
+                // 区分"有摆放的片段"与"池里孤儿/未摆放片段"：逐 clip 给 placementCount/mutedPlacementCount。
+                let mut counts: std::collections::BTreeMap<yeban_model::EntityId, (u64, u64)> =
+                    project
+                        .clip_pool
+                        .keys()
+                        .map(|id| (*id, (0_u64, 0_u64)))
+                        .collect();
+                for track in project.tracks.values() {
+                    for placement in track.clips.values() {
+                        if let Some((total, muted)) = counts.get_mut(&placement.clip_id) {
+                            *total += 1;
+                            if placement.muted {
+                                *muted += 1;
+                            }
+                        }
+                    }
+                }
+                let merged = ensure_object_slot(&mut out, "clip_pool");
+                for (id, (placement_count, muted_placement_count)) in counts {
+                    let record = ensure_object_slot(merged, &id.to_canonical_string());
+                    record.insert("placementCount".to_owned(), Value::from(placement_count));
+                    record.insert(
+                        "mutedPlacementCount".to_owned(),
+                        Value::from(muted_placement_count),
+                    );
+                }
+            }
             _ => unreachable!("all selectors validated against SELECTORS whitelist"),
         }
     }
@@ -827,4 +881,25 @@ pub fn entity_index(project: &YebanProjectV1) -> Vec<Value> {
         + project.scenes.len()
         + project.clip_pool.len();
     entity_index_page(project, 0, total)
+}
+
+#[cfg(test)]
+mod selector_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn mix_and_usage_selectors_parse_and_render() {
+        let query = parse(
+            json!({"fields": ["tracks.mix", "clip_pool.usage", "dirty", "activePath", "pendingProposals"]})
+                .as_object()
+                .unwrap(),
+        )
+        .expect("new selectors must be accepted");
+        assert_eq!(query.fields.len(), 5);
+        let project = YebanProjectV1::default();
+        let data = project_view(&project, &query.fields).expect("sparse view");
+        assert!(data.get("tracks").is_some());
+        assert!(data.get("clip_pool").is_some());
+    }
 }

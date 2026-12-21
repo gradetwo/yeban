@@ -130,6 +130,54 @@ impl Proposal {
                     .collect(),
             ),
         );
+        map.insert(
+            "opSummary".to_owned(),
+            Value::Array(
+                self.ops
+                    .iter()
+                    .map(|stamped| Self::summarize_op(&stamped.op))
+                    .collect(),
+            ),
+        );
+        Value::Object(map)
+    }
+
+    /// 单条 op 的**紧凑摘要**（op 名 + 目标的标量字段，不含 notes/ops 等大载荷）。
+    /// 让 `yeban_list_proposals` 的条目可区分（ISS-MXVRBBZU）。
+    fn summarize_op(op: &Op) -> Value {
+        let mut map = Map::new();
+        map.insert("op".to_owned(), Value::from(op.name()));
+        let Ok(Value::Object(fields)) = serde_json::to_value(op) else {
+            return Value::Object(map);
+        };
+        for (key, value) in fields {
+            let keep = matches!(
+                key.as_str(),
+                "track_id"
+                    | "clip_id"
+                    | "placement_id"
+                    | "device_id"
+                    | "section_id"
+                    | "scene_id"
+                    | "note_id"
+                    | "edge_id"
+                    | "node_id"
+                    | "lane"
+                    | "value"
+                    | "bpm"
+                    | "tick"
+                    | "muted"
+            ) || key.starts_with("new_")
+                || key.starts_with("target");
+            if keep
+                && matches!(
+                    value,
+                    Value::String(_) | Value::Number(_) | Value::Bool(_) | Value::Null
+                )
+            {
+                map.insert(key, value);
+            }
+        }
         Value::Object(map)
     }
 

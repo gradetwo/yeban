@@ -3744,6 +3744,20 @@ fn plan_query(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
                 "masterAutoHeadroomPeakDb": project.master_auto_headroom_peak_db(),
             }),
         );
+        // ISS-MXVQ9Z8G-F7A447：主状态视图必须能看见未合并提案；否则提案改名在主视图不可见。
+        if let Some(pending) = pending_proposals_value(domain) {
+            map.insert("pendingProposals".to_owned(), pending);
+        } else if query.fields.iter().any(|field| field == "pendingProposals") {
+            map.insert(
+                "pendingProposals".to_owned(),
+                serde_json::json!({
+                    "count": 0,
+                    "proposalIds": [],
+                    "mainBranchContentChangedBySave": false,
+                    "note": "当前没有未合并提案。",
+                }),
+            );
+        }
     }
     Ok(Plan::Query { data })
 }
@@ -5691,6 +5705,40 @@ fn plan_list_presets(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         )));
     }
     let instrument = arg_str(call, "instrument");
+    if let Some(want) = instrument {
+        if want.trim().is_empty() {
+            return Err(fault_json!(
+                invalid_param,
+                "`instrument` 必须是非空乐器名（省略 = 不过滤）".to_owned(),
+                "reason": "parameterMustBeNonEmpty",
+                "parameter": "instrument",
+                "field": "instrument"
+            ));
+        }
+        let available = preset::available_instruments(domain.embedded_presets());
+        if !available.iter().any(|name| name == want) {
+            let candidates: Vec<&String> = available
+                .iter()
+                .filter(|name| {
+                    name.to_ascii_lowercase()
+                        .contains(&want.to_ascii_lowercase())
+                })
+                .take(10)
+                .collect();
+            return Err(fault_json!(
+                invalid_param,
+                format!(
+                    "`instrument` 没有匹配的预制乐器名: {want:?}（大小写敏感；可用乐器 {} 个，见 availableInstruments）",
+                    available.len()
+                ),
+                "reason": "unknownInstrument",
+                "field": "instrument",
+                "received": want,
+                "examples": candidates,
+                "availableInstruments": available
+            ));
+        }
+    }
     Ok(Plan::Query {
         data: preset::list_presets_json_with_embedded(kind, instrument, domain.embedded_presets()),
     })
@@ -6224,6 +6272,19 @@ fn merge_plan(
     commit_message: Option<String>,
 ) -> Result<Plan, Fault> {
     require_active(domain)?;
+    if commit_message
+        .as_deref()
+        .is_some_and(|value| value.trim().is_empty())
+    {
+        return Err(fault_json!(
+            invalid_param,
+            "`commitMessage` 必须是非空字符串（空串或纯空白都不允许）".to_owned(),
+            "reason": "parameterMustBeNonEmpty",
+            "parameter": "commitMessage",
+            "field": "commitMessage",
+            "expected": "non-empty string",
+        ));
+    }
     let snapshot = domain
         .proposal(&proposal_id)
         .ok_or_else(|| proposal_not_found(domain, &proposal_id))?;
@@ -6522,13 +6583,24 @@ fn plan_list_proposals(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> 
         .into_iter()
         .filter(|record| wanted.is_none_or(|kind| record.kind == kind))
         .collect();
+    let current_project = domain.active_project().cloned();
+    let current_head = domain.active_head();
     let proposals: Vec<Value> = open
         .iter()
         .enumerate()
         .map(|(index, record)| {
             let mut entry = record.summary();
+            let base_commit_moved = current_head != Some(record.base_commit);
+            let conflict = current_project.as_ref().is_some_and(|project| {
+                let mut probe = project.clone();
+                merge_batch(record, "conflict check")
+                    .apply(&mut probe)
+                    .is_err()
+            });
             if let Value::Object(fields) = &mut entry {
                 fields.insert("index".to_owned(), Value::from(index as u64 + 1));
+                fields.insert("baseCommitMoved".to_owned(), Value::from(base_commit_moved));
+                fields.insert("conflict".to_owned(), Value::from(conflict));
             }
             entry
         })
@@ -8323,10 +8395,15 @@ fn apply_plan_model(domain: &mut Domain, plan: Plan) -> Result<ToolResponse, Fau
                 if !overwrite {
                     store::ensure_export_target_absent(&path)?;
                 }
-                let data = export.data();
+                let mut data = export.data();
+                attach_export_pending_disclosure(domain, &mut data);
                 apply_export_artifact(&path, &export.bytes, data)
             }
-            None => Ok(ToolResponse::success(export.data())),
+            None => {
+                let mut data = export.data();
+                attach_export_pending_disclosure(domain, &mut data);
+                Ok(ToolResponse::success(data))
+            }
         },
         Plan::ExportMusicxml {
             export,
@@ -8338,10 +8415,15 @@ fn apply_plan_model(domain: &mut Domain, plan: Plan) -> Result<ToolResponse, Fau
                 if !overwrite {
                     store::ensure_export_target_absent(&path)?;
                 }
-                let data = export.data();
+                let mut data = export.data();
+                attach_export_pending_disclosure(domain, &mut data);
                 apply_export_artifact(&path, export.xml.as_bytes(), data)
             }
-            None => Ok(ToolResponse::success(export.data())),
+            None => {
+                let mut data = export.data();
+                attach_export_pending_disclosure(domain, &mut data);
+                Ok(ToolResponse::success(data))
+            }
         },
         Plan::ImportMidi(import) => import_midi::apply(domain, &import),
         Plan::ImportMusicxml(import) => import_musicxml::apply(domain, &import),
@@ -8670,6 +8752,39 @@ fn main_branch_content_counts(domain: &Domain) -> Option<Value> {
         "audioClips": audio_clips,
         "audible": notes > 0 || audio_clips > 0,
     }))
+}
+
+/// 导出（MIDI / MusicXML）回执的未合并提案附件：主分支导出不含未合并提案。
+fn attach_export_pending_disclosure(domain: &Domain, data: &mut Value) {
+    let Some(pending) = pending_proposals_value(domain) else {
+        return;
+    };
+    let count = pending["count"].clone();
+    let ids = pending["proposalIds"].clone();
+    let first = ids
+        .as_array()
+        .and_then(|items| items.first())
+        .cloned()
+        .unwrap_or(Value::Null);
+    if let Some(map) = data.as_object_mut() {
+        map.insert("pendingProposals".to_owned(), pending);
+        let warning = serde_json::json!({
+            "kind": "pendingProposals",
+            "count": count,
+            "proposalIds": ids,
+            "blocking": false,
+            "message": "本次导出只含主分支内容，未包含未合并提案；合并提案后需重新导出。",
+            "nextStep": {
+                "tool": "yeban_merge_proposal",
+                "arguments": { "proposalId": first },
+            },
+        });
+        map.entry("warnings".to_owned())
+            .or_insert_with(|| Value::Array(Vec::new()))
+            .as_array_mut()
+            .expect("warnings 必须是数组")
+            .push(warning);
+    }
 }
 
 /// 渲染回执的未合并提案附件：明确说明本次只含主分支，并给出合并入口。

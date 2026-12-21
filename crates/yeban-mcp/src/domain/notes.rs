@@ -5121,15 +5121,16 @@ fn read_hex_color(
     reason: &str,
 ) -> Result<String, Fault> {
     let text = read_non_empty_string(payload_field, value, field, reason)?;
-    if yeban_model::color::parse_hex_color(&text).is_none() {
+    let Some(parsed) = yeban_model::color::parse_hex_color(&text) else {
         return Err(fault_json!(invalid_param, format!(
                 "`{payload_field}.{field}` 不是合法色标: {text:?} \
                  (合法写法: 可选 `#` + 3/6 位十六进制, 如 `#RGB` 或 `#RRGGBB`)"
             ), "field": format!("{payload_field}.{field}"),
                 "reason": reason,
                 "received": text,));
-    }
-    Ok(text)
+    };
+    // 归一化为规范 `#RRGGBB`（大写），避免 #ABC / #aabbcc 各自成为不同历史取值。
+    Ok(parsed.to_hex())
 }
 
 /// 读一个**必须是非空字符串**的文本键。
@@ -7599,6 +7600,24 @@ fn compile_inner(
                             "reason": "clipPlacementNotFound",
                             "hint": clip_placement_not_found_hint(track, placement_id),)
                 })?;
+                if new_loop_config.enabled
+                    && placement.duration_ticks > 0
+                    && new_loop_config.end_tick > placement.duration_ticks
+                {
+                    return Err(fault_json!(
+                        invalid_param,
+                        format!(
+                            "loopEndTick {} 超过摆放时长 {}（循环区间必须落在摆放范围内，否则超出的循环终点不会生效）",
+                            new_loop_config.end_tick, placement.duration_ticks
+                        ),
+                        "field": format!("{}.{}", SET_CLIP_PLACEMENT_LOOP_KIND, LOOP_END_TICK_FIELD),
+                        "reason": "loopEndBeyondPlacement",
+                        "placementId": placement_id.to_canonical_string(),
+                        "durationTicks": placement.duration_ticks,
+                        "received": new_loop_config.end_tick,
+                        "max": placement.duration_ticks
+                    ));
+                }
                 Op::SetClipPlacementLoop {
                     track_id: *track_id,
                     placement_id: *placement_id,
@@ -9994,16 +10013,21 @@ mod hex_color_write_tests {
 
     #[test]
     fn section_and_scene_color_accept_legal_hex() {
-        for good in ["#abc", "abc", "#2C3A63", "2c3a63"] {
+        for (good, canonical) in [
+            ("#abc", "#AABBCC"),
+            ("abc", "#AABBCC"),
+            ("#2C3A63", "#2C3A63"),
+            ("2c3a63", "#2C3A63"),
+        ] {
             let payload: Map<String, Value> =
                 serde_json::from_value(serde_json::json!({ "color": good })).unwrap();
             assert_eq!(
                 parse_section_patch(&payload).unwrap().color,
-                Some(Some(good.to_owned()))
+                Some(Some(canonical.to_owned()))
             );
             assert_eq!(
                 parse_scene_patch(&payload).unwrap().color,
-                Some(Some(good.to_owned()))
+                Some(Some(canonical.to_owned()))
             );
         }
     }
@@ -10023,6 +10047,16 @@ mod hex_color_write_tests {
             "color": "#2C3A63",
         }]);
         assert!(parse_ops(&ops).is_ok());
+        let ops = serde_json::json!([{
+            "kind": "setTrackColor",
+            "trackId": "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+            "color": "abc",
+        }]);
+        let parsed = parse_ops(&ops).expect("合法短 hex");
+        assert!(matches!(
+            &parsed[0],
+            NoteOp::SetTrackColor { new_color: Some(color), .. } if color == "#AABBCC"
+        ));
     }
 }
 
