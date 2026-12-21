@@ -38,7 +38,11 @@ fn drop_area_covers_whole_arrangement_viewport() {
     let start = src
         .find("\n    DropArea {")
         .expect("DropArea 必须声明在编排区根层（4 空格缩进），不得嵌回 38px 底栏");
-    let block = &src[start..usize::min(src.len(), start + 900)];
+    let mut end = usize::min(src.len(), start + 900);
+    while !src.is_char_boundary(end) {
+        end -= 1;
+    }
+    let block = &src[start..end];
     for needle in [
         "x: 0px;",
         "y: 0px;",

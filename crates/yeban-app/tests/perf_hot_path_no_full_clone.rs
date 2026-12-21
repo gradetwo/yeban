@@ -17,7 +17,11 @@ fn preview_clip_drag_uses_with_project_and_not_try_project() {
     let start = src
         .find("pub(super) fn preview_clip_drag(")
         .expect("preview_clip_drag must exist in src/host/roll_editing.rs");
-    let body = &src[start..src.len().min(start + 2500)];
+    let mut end = src.len().min(start + 2500);
+    while !src.is_char_boundary(end) {
+        end -= 1;
+    }
+    let body = &src[start..end];
     assert!(
         body.contains("with_project("),
         "preview_clip_drag must borrow project via with_project"
@@ -34,7 +38,11 @@ fn undo_port_with_project_local_branch_borrows_without_clone() {
     let start = src
         .find("pub fn with_project<R>(")
         .expect("with_project must exist in src/undo.rs");
-    let body = &src[start..src.len().min(start + 1200)];
+    let mut end = src.len().min(start + 1200);
+    while !src.is_char_boundary(end) {
+        end -= 1;
+    }
+    let body = &src[start..end];
     assert!(
         body.contains("f(session.project())") || body.contains("f(&"),
         "UndoPort::with_project Local branch must borrow project without cloning"
@@ -47,7 +55,11 @@ fn arm_audio_clips_does_not_clone_snapshot_per_asset() {
     let start = src
         .find("fn arm_audio_clips_into_snapshot(")
         .expect("arm_audio_clips_into_snapshot must exist in src/engine_host.rs");
-    let body = &src[start..src.len().min(start + 2500)];
+    let mut end = src.len().min(start + 2500);
+    while !src.is_char_boundary(end) {
+        end -= 1;
+    }
+    let body = &src[start..end];
     assert!(
         body.contains("attach_audio_asset("),
         "arm_audio_clips_into_snapshot should attach PCM in place via attach_audio_asset"

@@ -18,7 +18,11 @@ fn fn_body<'a>(src: &'a str, fn_start: &str, len: usize) -> &'a str {
     let start = src
         .find(fn_start)
         .unwrap_or_else(|| panic!("{fn_start} must exist"));
-    &src[start..src.len().min(start + len)]
+    let mut end = src.len().min(start + len);
+    while !src.is_char_boundary(end) {
+        end -= 1;
+    }
+    &src[start..end]
 }
 
 #[test]
