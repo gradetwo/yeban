@@ -56,6 +56,12 @@ pub const MAX_NOTE_PHONEMES: usize = 64;
 /// 单条音素字符串最大 UTF-8 字节数（Batch 17 #2/#30）。
 pub const MAX_NOTE_PHONEME_BYTES: usize = 64;
 
+/// 音频片段增益下界（dB，`ISS-MXWHPJMQ-AFC38B`）。
+pub const CLIP_GAIN_MIN_DB: f32 = -96.0;
+
+/// 音频片段增益上界（dB，`ISS-MXWHPJMQ-AFC38B`）。
+pub const CLIP_GAIN_MAX_DB: f32 = 24.0;
+
 /// 拍号 [MODEL-AST-002]。
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TimeSignature {
@@ -1132,6 +1138,9 @@ impl ClipContent {
                         f64::from(*gain_db),
                     ));
                 }
+                if !(CLIP_GAIN_MIN_DB..=CLIP_GAIN_MAX_DB).contains(gain_db) {
+                    return Err(ModelError::GainOutOfRange { value: *gain_db });
+                }
                 if !pan.is_finite() || pan.abs() > 1.0 {
                     return Err(ModelError::non_finite("clip.audio.pan", f64::from(*pan)));
                 }
@@ -1925,13 +1934,18 @@ pub struct RoutingEdge {
 impl RoutingEdge {
     /// 校验边的数值有限性。
     pub fn validate(&self) -> Result<(), ModelError> {
-        if let Some(gain_db) = self.gain_db
-            && !gain_db.is_finite()
-        {
-            return Err(ModelError::non_finite(
-                "routing.edge.gain_db",
-                f64::from(gain_db),
-            ));
+        if let Some(gain_db) = self.gain_db {
+            if !gain_db.is_finite() {
+                return Err(ModelError::non_finite(
+                    "routing.edge.gain_db",
+                    f64::from(gain_db),
+                ));
+            }
+            if !(crate::automation::NOMINAL_GAIN_MIN_DB..=crate::automation::NOMINAL_GAIN_MAX_DB)
+                .contains(&gain_db)
+            {
+                return Err(ModelError::GainOutOfRange { value: gain_db });
+            }
         }
         let lane_ok = match self.kind {
             RoutingKind::Sidechain => true,

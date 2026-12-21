@@ -7059,6 +7059,18 @@ pub fn wire_module_actions_with_shared(
                                     "⚠ 无可渲染内容，导出为静音（请检查素材是否挂在了可渲染轨上）"
                                         .to_owned(),
                                 );
+                            } else if report.true_peak_dbtp.is_none_or(|p| p <= -120.0) {
+                                fields.push("silent_export=true".to_owned());
+                                warnings.push(
+                                    "⚠ 导出结果为纯静音（真峰值 ≤ -120 dBTP）；若挂有外部插件，请检查插件是否未产出音频或需检查离线渲染状态"
+                                        .to_owned(),
+                                );
+                            }
+                            if !report.plugins_not_executed.is_empty() {
+                                warnings.push(format!(
+                                    "⚠ 以下外部插件未在离线导出中执行：{}",
+                                    report.plugins_not_executed.join("；")
+                                ));
                             }
                             if auto_limiter_engaged {
                                 let pre = preflight_true_peak_dbtp.map_or_else(

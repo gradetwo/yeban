@@ -3521,10 +3521,17 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                 SET_CLIP_GAIN_KIND,
                 "unknownSetClipGainField",
             )?;
+            let new_gain_db = read_bounded_f32(
+                object,
+                SET_CLIP_GAIN_GAIN_FIELD,
+                f64::from(yeban_model::project::CLIP_GAIN_MIN_DB),
+                f64::from(yeban_model::project::CLIP_GAIN_MAX_DB),
+                "gainOutOfRange",
+            )?;
             Ok(NoteOp::SetClipGain {
                 clip_id: read_id(object, SET_CLIP_GAIN_CLIP_FIELD)?,
                 old_gain_db: 0.0,
-                new_gain_db: read_number(object, SET_CLIP_GAIN_GAIN_FIELD)?,
+                new_gain_db,
             })
         }
         SET_CLIP_AUDIO_EXTRAS_KIND => {
@@ -4925,7 +4932,11 @@ fn parse_device_param(item: &Value) -> Result<ParameterValue, Fault> {
             })?
             .to_owned()
     };
-    let value = read_number(object, "value")?;
+    let value = if let Some((_, spec)) = crate::effect_params::recognise(&name) {
+        read_bounded_f32(object, "value", spec.min, spec.max, "deviceParamOutOfRange")?
+    } else {
+        read_number(object, "value")?
+    };
     let unit = match object.get("unit") {
         None | Some(Value::Null) => None,
         Some(Value::String(text)) => Some(text.clone()),
@@ -5112,7 +5123,14 @@ fn read_routing_gain(object: &Map<String, Value>) -> Result<Option<f32>, Fault> 
     if raw.is_null() {
         return Ok(None);
     }
-    read_number(object, SET_ROUTING_GAIN_VALUE_FIELD).map(Some)
+    read_bounded_f32(
+        object,
+        SET_ROUTING_GAIN_VALUE_FIELD,
+        f64::from(yeban_model::automation::NOMINAL_GAIN_MIN_DB),
+        f64::from(yeban_model::automation::NOMINAL_GAIN_MAX_DB),
+        "gainOutOfRange",
+    )
+    .map(Some)
 }
 
 /// 读 `setParam` 的可选 `paramName`（缺键 = `None`；给了必须是字符串）。
@@ -5750,6 +5768,38 @@ fn read_number(object: &Map<String, Value>, field: &str) -> Result<f32, Fault> {
         );
     }
     Ok(value)
+}
+
+/// 先按 `f64` 校验有限性及 `[min, max]` 值域，再窄化到 `f32`（`RT01 #1/#2`、`ISS-MXWHPJMQ`）。
+fn read_bounded_f32(
+    object: &Map<String, Value>,
+    field: &str,
+    min: f64,
+    max: f64,
+    reason: &str,
+) -> Result<f32, Fault> {
+    let raw = object.get(field).ok_or_else(|| missing(field, "数字"))?;
+    let number = raw.as_f64().ok_or_else(|| {
+        fault_json!(invalid_param, format!("`{field}` 必须是数字, 实际收到 {raw}"), "field": field, "reason": "valueMustBeNumber")
+    })?;
+    if !number.is_finite() {
+        return Err(
+            fault_json!(invalid_param, format!("`{field}` 必须是有限数, 实际收到 {number}"), "field": field, "received": number, "reason": "nonFiniteValue"),
+        );
+    }
+    if !(min..=max).contains(&number) {
+        return Err(fault_json!(
+            invalid_param,
+            format!("`{field}` 超出合法范围 {min}..={max}, 实际收到 {number}"),
+            "field": field,
+            "received": number,
+            "min": min,
+            "max": max,
+            "reason": reason,
+        ));
+    }
+    #[allow(clippy::cast_possible_truncation)]
+    Ok(number as f32)
 }
 
 /// 解析 `note` 对象。
@@ -7059,6 +7109,26 @@ fn compile_inner(
                             *param_index,
                             param_name.as_deref(),
                         )?;
+                        if let Some((_, spec)) =
+                            crate::effect_params::recognise(&resolved_param_name)
+                        {
+                            let val_f64 = f64::from(*value);
+                            if !(spec.min..=spec.max).contains(&val_f64) {
+                                return Err(fault_json!(
+                                    invalid_param,
+                                    format!(
+                                        "设备参数 `{resolved_param_name}` 超出合法范围 {}..={}{}, 实际收到 {val_f64}",
+                                        spec.min, spec.max, spec.unit
+                                    ),
+                                    "field": "value",
+                                    "paramName": resolved_param_name,
+                                    "min": spec.min,
+                                    "max": spec.max,
+                                    "received": val_f64,
+                                    "reason": "deviceParamOutOfRange",
+                                ));
+                            }
+                        }
                         if let Some(echoes) = param_echoes.as_deref_mut() {
                             let StaticLane::DeviceParam {
                                 slot_index: echo_slot,

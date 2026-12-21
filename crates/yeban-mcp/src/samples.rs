@@ -230,18 +230,31 @@ fn sample_dispatcher() -> (Dispatcher, String) {
 /// **`ReplayedToolResponse` 契约实例**样本：真实管线产出的幂等重放信封。
 #[must_use]
 pub fn replay_response_sample() -> Value {
-    let (mut dispatcher, authorization) = sample_dispatcher();
+    use crate::security::{BearerToken, RunMode, ScopeSet};
+
+    let token = BearerToken::generate().token;
+    let authorization = format!("Bearer {}", token.expose());
+    let mut dispatcher = Dispatcher::new(token, ScopeSet::all(), RunMode::Production);
+    dispatcher.domain_mut().set_now_ms(0);
+    dispatcher
+        .domain_mut()
+        .open_in_memory(
+            PathBuf::from("/tmp/yeban-sample/demo.yeban"),
+            yeban_model::samples::filled_project(),
+            false,
+        )
+        .expect("规范样本工程必须通过结构校验");
     let call = |id: &str| {
         serde_json::json!({
             "jsonrpc": "2.0",
             "id": id,
             "method": "tools/call",
             "params": {
-                "name": "yeban_query_project",
+                "name": "yeban_propose_section",
                 "arguments": {
-                    "limit": 3,
-                    "offset": 0,
-                    "fields": ["title", "bpm", "tracks.name"],
+                    "sectionName": "Sample Replayed",
+                    "stylePreset": "pop",
+                    "bars": 2,
                     "idempotencyKey": "sample-replayed"
                 }
             }

@@ -349,8 +349,8 @@ fn device_object() -> Value {
             "latencySamples": {
                 "type": "integer",
                 "minimum": 0,
-                "maximum": 4_294_967_295_u64,
-                "description": "外部/用户器件延迟（样本，是这类器件 PDC 的唯一事实源）；内置器件的固定延迟由引擎离线推导（见 ADR-0078），在此声明会重复计入。省略按 0 处理并回显 0，显式给出按 u32 域校验",
+                "maximum": u64::from(yeban_model::project::MAX_DEVICE_LATENCY_SAMPLES),
+                "description": "外部/用户器件延迟（样本，是这类器件 PDC 的唯一事实源）；内置器件的固定延迟由引擎离线推导（见 ADR-0078），在此声明会重复计入。省略按 0 处理并回显 0，显式给出按 0..=96000 校验",
             },
             "params": {
                 "type": "array",

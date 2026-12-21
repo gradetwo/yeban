@@ -1049,6 +1049,24 @@ fn render_project_f32_with_plans_under_impl<B: AsRef<[u8]>>(
         ));
     }
 
+    if let Some(master) = project.tracks.get(&project.master_bus_track_id) {
+        for device in &master.devices {
+            if !device.bypassed
+                && matches!(
+                    device.kind,
+                    yeban_model::DeviceKind::ExternalInstrument
+                        | yeban_model::DeviceKind::ExternalEffect
+                )
+            {
+                plugins_not_executed.push(plugin_hosting::not_executed_label(
+                    &master.name,
+                    &device.name,
+                    device.kind,
+                    "master-bus-external-plugin-unhosted",
+                ));
+            }
+        }
+    }
     for track_id in renderable.clone() {
         let track = some_or_continue!(project.tracks.get(&track_id));
         for unhosted in plugin_hosting::unhosted_external_devices_for_chain(track) {

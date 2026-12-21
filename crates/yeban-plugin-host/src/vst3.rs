@@ -1413,6 +1413,8 @@ pub struct Vst3Instance {
     max_block: usize,
     /// 激活时插件接受的样本大小（`SAMPLE_32` 或 `SAMPLE_64`；未激活为 0）。
     sample_size: i32,
+    /// 累计已处理采样帧，供 `ProcessContext` 上报连续播放时间（防止依赖上下文的 VST3 静音）。
+    project_time_samples: i64,
     scratch: AudioScratch,
 }
 
@@ -1601,6 +1603,7 @@ impl Vst3Instance {
                 sample_rate: 0.0,
                 max_block: 0,
                 sample_size: SAMPLE_32,
+                project_time_samples: 0,
                 scratch: AudioScratch::default(),
             }),
             Err(error) => {
@@ -1726,6 +1729,45 @@ impl Vst3Instance {
     #[must_use]
     pub(crate) fn component_ptr(&self) -> *mut c_void {
         self.component
+    }
+
+    /// 构造默认有效播放上下文（`RT04 #7`：部分 VST3 收到空 `processContext` 会输出全静音）。
+    fn build_process_context(&self) -> ProcessContext {
+        let tempo = 120.0;
+        let sr = if self.sample_rate > 0.0 {
+            self.sample_rate
+        } else {
+            48_000.0
+        };
+        let music = (self.project_time_samples as f64 / sr) * (tempo / 60.0);
+        ProcessContext {
+            state: ProcessContext::STATE_PLAYING
+                | ProcessContext::STATE_TEMPO_VALID
+                | ProcessContext::STATE_TIME_SIG_VALID
+                | ProcessContext::STATE_PROJECT_TIME_MUSIC_VALID
+                | ProcessContext::STATE_BAR_POSITION_VALID
+                | ProcessContext::STATE_CONT_TIME_VALID,
+            _pad: 0,
+            sample_rate: sr,
+            project_time_samples: self.project_time_samples,
+            system_time: 0,
+            continuous_time_samples: self.project_time_samples,
+            project_time_music: music,
+            bar_position_music: (music / 4.0).floor() * 4.0,
+            cycle_start_music: 0.0,
+            cycle_end_music: 0.0,
+            tempo,
+            time_sig_numerator: 4,
+            time_sig_denominator: 4,
+            chord_key: 0,
+            chord_root: 0,
+            chord_mask: 0,
+            smpte_offset_subframes: 0,
+            frame_rate_numerator: 0,
+            frame_rate_denominator: 0,
+            samples_to_next_clock: 0,
+            _pad2: 0,
+        }
     }
 
     /// ARA companion 渲染一快（ARA SDK `VST3RenderBuffer` 同款配方）：
@@ -1932,6 +1974,7 @@ impl PluginInstance for Vst3Instance {
 
     fn activate(&mut self, sample_rate: f64, max_block: usize) -> Result<(), HostError> {
         self.deactivate_inner();
+        self.project_time_samples = 0;
         // SAFETY: `processor`／`component` 是本实例的有效指针。
         unsafe {
             let proc_vtbl = vtbl::<AudioProcessorVtbl>(self.processor);
@@ -2336,6 +2379,7 @@ impl PluginInstance for Vst3Instance {
                     },
                 };
                 with_parameter_changes(&bend_queues, |param_changes_ptr| {
+                    let mut process_context = self.build_process_context();
                     let mut data = ProcessData {
                         process_mode: PROCESS_REALTIME,
                         symbolic_sample_size: SAMPLE_32,
@@ -2353,7 +2397,7 @@ impl PluginInstance for Vst3Instance {
                         output_events: ptr::null_mut(),
                         input_parameter_changes: param_changes_ptr,
                         output_parameter_changes: ptr::null_mut(),
-                        process_context: ptr::null_mut(),
+                        process_context: &mut process_context as *mut ProcessContext as *mut c_void,
                     };
                     // SAFETY: `processor` 是本实例的有效指针；`data` 指向调用帧内的
                     // 总线与事件列表，插件在 `process` 返回前只用它们。
@@ -2362,6 +2406,7 @@ impl PluginInstance for Vst3Instance {
                         check("process", (proc_vtbl.process)(self.processor, &mut data))
                     }
                 })?;
+                self.project_time_samples = self.project_time_samples.saturating_add(frames as i64);
                 apply_f32_silence_flags(out_bus.silence_flags, out_l, out_r);
                 Ok(())
             }
@@ -2411,6 +2456,7 @@ impl PluginInstance for Vst3Instance {
                     },
                 };
                 with_parameter_changes(&bend_queues, |param_changes_ptr| {
+                    let mut process_context = self.build_process_context();
                     let mut data = ProcessData {
                         process_mode: PROCESS_REALTIME,
                         symbolic_sample_size: SAMPLE_64,
@@ -2428,7 +2474,7 @@ impl PluginInstance for Vst3Instance {
                         output_events: ptr::null_mut(),
                         input_parameter_changes: param_changes_ptr,
                         output_parameter_changes: ptr::null_mut(),
-                        process_context: ptr::null_mut(),
+                        process_context: &mut process_context as *mut ProcessContext as *mut c_void,
                     };
                     // SAFETY: `processor` 是本实例的有效指针；`data` 指向调用帧内的
                     // 64 位暂存总线与事件列表，插件在 `process` 返回前只用它们。
@@ -2437,6 +2483,7 @@ impl PluginInstance for Vst3Instance {
                         check("process", (proc_vtbl.process)(self.processor, &mut data))
                     }
                 })?;
+                self.project_time_samples = self.project_time_samples.saturating_add(frames as i64);
                 copy_f64_bus_to_f32(
                     out_bus.silence_flags,
                     &self.scratch.out_l64[..frames],
@@ -2517,6 +2564,7 @@ impl PluginInstance for Vst3Instance {
                     },
                 };
                 with_parameter_changes(&bend_queues, |param_changes_ptr| {
+                    let mut process_context = self.build_process_context();
                     let mut data = ProcessData {
                         process_mode: PROCESS_REALTIME,
                         symbolic_sample_size: SAMPLE_32,
@@ -2530,7 +2578,7 @@ impl PluginInstance for Vst3Instance {
                         output_events: ptr::null_mut(),
                         input_parameter_changes: param_changes_ptr,
                         output_parameter_changes: ptr::null_mut(),
-                        process_context: ptr::null_mut(),
+                        process_context: &mut process_context as *mut ProcessContext as *mut c_void,
                     };
                     // SAFETY: `processor` 是本实例的有效指针；`data` 指向调用帧内的
                     // 总线，插件在 `process` 返回前只用它们。
@@ -2539,6 +2587,7 @@ impl PluginInstance for Vst3Instance {
                         check("process", (proc_vtbl.process)(self.processor, &mut data))
                     }
                 })?;
+                self.project_time_samples = self.project_time_samples.saturating_add(frames as i64);
                 apply_f32_silence_flags(out_bus.silence_flags, out_l, out_r);
                 Ok(())
             }
@@ -2586,6 +2635,7 @@ impl PluginInstance for Vst3Instance {
                     },
                 };
                 with_parameter_changes(&bend_queues, |param_changes_ptr| {
+                    let mut process_context = self.build_process_context();
                     let mut data = ProcessData {
                         process_mode: PROCESS_REALTIME,
                         symbolic_sample_size: SAMPLE_64,
@@ -2599,7 +2649,7 @@ impl PluginInstance for Vst3Instance {
                         output_events: ptr::null_mut(),
                         input_parameter_changes: param_changes_ptr,
                         output_parameter_changes: ptr::null_mut(),
-                        process_context: ptr::null_mut(),
+                        process_context: &mut process_context as *mut ProcessContext as *mut c_void,
                     };
                     // SAFETY: `processor` 是本实例的有效指针；`data` 指向调用帧内的
                     // 64 位非重叠暂存总线，插件在 `process` 返回前只用它们。
@@ -2608,6 +2658,7 @@ impl PluginInstance for Vst3Instance {
                         check("process", (proc_vtbl.process)(self.processor, &mut data))
                     }
                 })?;
+                self.project_time_samples = self.project_time_samples.saturating_add(frames as i64);
                 copy_f64_bus_to_f32(
                     out_bus.silence_flags,
                     &self.scratch.out_l64[..frames],

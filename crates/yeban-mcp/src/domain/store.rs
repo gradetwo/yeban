@@ -1177,15 +1177,24 @@ fn guard_file_output_inner(
 ) -> Result<(), Fault> {
     let resolved = resolve_target(output)?;
     guard_export_root(&resolved, output, sandbox_project_path)?;
-    if let Some(project) = project_path
-        && (same_file(output, project)? || resolved == resolve_target(project)?)
-    {
-        return Err(protected_fault(
-            output,
-            "activeProject",
-            Some(project),
-            "输出路径解析后就是当前活跃工程；导出会覆写工程字节，已拒绝",
-        ));
+    if let Some(project) = project_path {
+        if same_file(output, project)? || resolved == resolve_target(project)? {
+            return Err(protected_fault(
+                output,
+                "activeProject",
+                Some(project),
+                "输出路径解析后就是当前活跃工程；导出会覆写工程字节，已拒绝",
+            ));
+        }
+        let active_lock = lock::lock_path(project);
+        if same_file(output, &active_lock)? || resolved == resolve_target(&active_lock)? {
+            return Err(protected_fault(
+                output,
+                "lockFile",
+                Some(&active_lock),
+                "输出路径解析后就是当前活跃工程的锁文件（.yeban.lock）；已拒绝",
+            ));
+        }
     }
     if is_lock_name(output) || is_lock_name(&resolved) {
         return Err(protected_fault(
@@ -1208,6 +1217,7 @@ fn guard_file_output_inner(
             "输出目标是 .yeban 工程文件；导出工具不能把音频/工程字节写进别的工程",
         ));
     }
+    guard_hardlink_alias(output, project_path)?;
     if let Some(expected_extensions) = expected_extensions
         && !expected_extensions
             .iter()
@@ -1218,7 +1228,7 @@ fn guard_file_output_inner(
     Ok(())
 }
 
-/// 新建/另存工程：必须是 `.yeban` 文件，且不能是目录。
+/// 新建/另存工程：必须是 `.yeban` 文件，且不能是目录或受保护硬链接别名。
 pub(crate) fn guard_project_output(output: &Path) -> Result<(), Fault> {
     let resolved = resolve_target(output)?;
     if let Ok(metadata) = fs::metadata(output)
@@ -1234,6 +1244,7 @@ pub(crate) fn guard_project_output(output: &Path) -> Result<(), Fault> {
             "工程目标不能是 .yeban.lock；换一个新工程路径",
         ));
     }
+    guard_hardlink_alias(output, None)?;
     if !has_extension(&resolved, PROJECT_EXTENSION) {
         return Err(extension_fault(output, &[PROJECT_EXTENSION], &resolved));
     }
@@ -1277,15 +1288,24 @@ pub(crate) fn guard_directory_output_with_sandbox(
             "输出目录不能是 .yeban.lock；换一个普通目录",
         ));
     }
-    if let Some(project) = project_path
-        && (same_file(output, project)? || resolved == resolve_target(project)?)
-    {
-        return Err(protected_fault(
-            output,
-            "activeProject",
-            Some(project),
-            "输出目录解析后是当前活跃工程文件；换一个普通目录",
-        ));
+    if let Some(project) = project_path {
+        if same_file(output, project)? || resolved == resolve_target(project)? {
+            return Err(protected_fault(
+                output,
+                "activeProject",
+                Some(project),
+                "输出目录解析后是当前活跃工程文件；换一个普通目录",
+            ));
+        }
+        let active_lock = lock::lock_path(project);
+        if same_file(output, &active_lock)? || resolved == resolve_target(&active_lock)? {
+            return Err(protected_fault(
+                output,
+                "lockFile",
+                Some(&active_lock),
+                "输出目录解析后是当前活跃工程的锁文件；换一个普通目录",
+            ));
+        }
     }
     Ok(())
 }
@@ -1418,26 +1438,98 @@ fn io_fault(path: &Path, reason: &str) -> Fault {
             "hint": reason,)
 }
 
-#[cfg(unix)]
 fn same_file(left: &Path, right: &Path) -> Result<bool, Fault> {
-    use std::os::unix::fs::MetadataExt;
+    match same_file::is_same_file(left, right) {
+        Ok(same) => Ok(same),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(io_fault(left, &format!("读取文件身份失败: {error}"))),
+    }
+}
 
-    let left_meta = match fs::metadata(left) {
-        Ok(metadata) => metadata,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(false),
-        Err(error) => return Err(io_fault(left, &format!("读取文件身份失败: {error}"))),
-    };
-    let right_meta = match fs::metadata(right) {
-        Ok(metadata) => metadata,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(false),
-        Err(error) => return Err(io_fault(right, &format!("读取文件身份失败: {error}"))),
-    };
-    Ok(left_meta.dev() == right_meta.dev() && left_meta.ino() == right_meta.ino())
+#[cfg(unix)]
+fn is_multi_hardlink(path: &Path) -> Result<bool, Fault> {
+    use std::os::unix::fs::MetadataExt;
+    match fs::metadata(path) {
+        Ok(meta) => Ok(meta.is_file() && meta.nlink() > 1),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(io_fault(path, &format!("读取硬链接计数失败: {error}"))),
+    }
 }
 
 #[cfg(not(unix))]
-fn same_file(_left: &Path, _right: &Path) -> Result<bool, Fault> {
+fn is_multi_hardlink(_path: &Path) -> Result<bool, Fault> {
     Ok(false)
+}
+
+fn matching_protected_peer(
+    output: &Path,
+    dir: &Path,
+) -> Result<Option<(&'static str, PathBuf)>, Fault> {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return Ok(None);
+    };
+    for entry in entries.flatten() {
+        let candidate = entry.path();
+        if candidate == output {
+            continue;
+        }
+        let kind = if is_lock_name(&candidate) {
+            Some("lockFile")
+        } else if is_project_name(&candidate) {
+            Some("projectFile")
+        } else {
+            None
+        };
+        if let Some(kind) = kind
+            && same_file(output, &candidate)?
+        {
+            return Ok(Some((kind, candidate)));
+        }
+    }
+    Ok(None)
+}
+
+/// 检查已有目标文件是否为受保护工程/锁文件的硬链接别名（`ISS-MXW809HP-130814`）。
+fn guard_hardlink_alias(output: &Path, project_path: Option<&Path>) -> Result<(), Fault> {
+    let exists = match fs::metadata(output) {
+        Ok(meta) => meta.is_file(),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => false,
+        Err(error) => return Err(io_fault(output, &format!("检查目标文件失败: {error}"))),
+    };
+    if !exists {
+        return Ok(());
+    }
+    let out_parent = output.parent();
+    if let Some(parent) = out_parent
+        && let Some((kind, peer)) = matching_protected_peer(output, parent)?
+    {
+        return Err(protected_fault(
+            output,
+            kind,
+            Some(&peer),
+            "输出路径与受保护的工程/锁文件共享同一 inode（硬链接别名），已拒绝",
+        ));
+    }
+    if let Some(proj_parent) = project_path.and_then(Path::parent)
+        && Some(proj_parent) != out_parent
+        && let Some((kind, peer)) = matching_protected_peer(output, proj_parent)?
+    {
+        return Err(protected_fault(
+            output,
+            kind,
+            Some(&peer),
+            "输出路径与受保护的工程/锁文件共享同一 inode（硬链接别名），已拒绝",
+        ));
+    }
+    if is_multi_hardlink(output)? {
+        return Err(protected_fault(
+            output,
+            "hardlink",
+            None,
+            "拒绝覆写多硬链接文件（可能与其它目录下的工程或锁文件共享同一 inode）",
+        ));
+    }
+    Ok(())
 }
 
 #[cfg(test)]

@@ -11,7 +11,8 @@
 | :--- | :--- | ---: | :--- | :--- |
 | `dryRun` | `boolean` | 否 | `false`（摘自说明） | 只读模拟：只校验参数/领域合法性，不改状态 |
 | `idempotencyKey` | `string` | 否 | 空串=未提供 | 幂等键：同键重放回首次缓存（`replayed:true`）；空串=未提供；作用域=工具名+键；约束：≤256 |
-| `path` | `string` | 否 | —（说明未给） | 可选落盘目标 (只接受 .musicxml 后缀, 大小写不敏感: .MUSICXML 也接受; .mxl/.xml 等响亮拒绝并点名; 目标已存在拒绝覆盖); 不给则维持 UTF-8 文本内联回传不落盘; 给定则复用共享 XML 文本原子写盘 (护栏同 render/stems: 拒绝覆盖工程/锁文件, 失败不留半文件), 且 `content` 仍内联回传；约束：≤1024 |
+| `path` | `string` | 否 | `拒绝覆盖`（摘自说明） | 可选落盘目标 (只接受 .musicxml 后缀, 大小写不敏感: .MUSICXML 也接受; .mxl/.xml 等响亮拒绝并点名; 目标已存在默认拒绝覆盖); 不给则维持 UTF-8 文本内联回传不落盘; 给定则复用共享 XML 文本原子写盘 (护栏同 render/stems: 拒绝覆盖工程/锁文件, 失败不留半文件), 且 `content` 仍内联回传；约束：≤1024 |
+| `overwrite` | `boolean` | 否 | —（说明未给） | Whether to overwrite an existing output file (default false: refuse with CONFLICT/exportTargetExists) |
 
 ## 错误码
 

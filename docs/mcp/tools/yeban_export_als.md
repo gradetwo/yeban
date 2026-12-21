@@ -11,7 +11,8 @@
 | :--- | :--- | ---: | :--- | :--- |
 | `dryRun` | `boolean` | 否 | `false`（摘自说明） | 只读模拟：只校验参数/领域合法性，不改状态 |
 | `idempotencyKey` | `string` | 否 | 空串=未提供 | 幂等键：同键重放回首次缓存（`replayed:true`）；空串=未提供；作用域=工具名+键；约束：≤256 |
-| `path` | `string` | 是 | —（说明未给） | `.als` 文件落点。目标是目录 ⇒ `INVALID_PARAMETER_RANGE`（targetIsDirectory）；父级不是目录 ⇒ `INVALID_PARAMETER_RANGE`；父目录不存在 ⇒ `IO_ERROR`（parentDirectoryMissing）；已存在的普通文件按 GUI 同口径原子覆盖；约束：≤1024 |
+| `path` | `string` | 是 | `拒绝覆盖（传`（摘自说明） | `.als` 文件落点。目标是目录 ⇒ `INVALID_PARAMETER_RANGE`（targetIsDirectory）；父级不是目录 ⇒ `INVALID_PARAMETER_RANGE`；父目录不存在 ⇒ `IO_ERROR`（parentDirectoryMissing）；已存在文件默认拒绝覆盖（传 `overwrite: true` 才覆盖）；约束：≤1024 |
+| `overwrite` | `boolean` | 否 | —（说明未给） | Whether to overwrite an existing output file (default false: refuse with CONFLICT/exportTargetExists) |
 
 ## 错误码
 

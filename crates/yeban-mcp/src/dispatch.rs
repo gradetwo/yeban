@@ -90,6 +90,14 @@ pub struct CachedOutcome {
     pub result: Option<Value>,
     /// 失败对象。
     pub error: Option<ErrorObject>,
+    /// 执行完成后的会话状态修订号（用于检测 undo/unfreeze/edit/open/close 后重放失效）。
+    state_revision: u64,
+    /// 执行完成后的活跃工程路径（防止跨工程重放）。
+    active_path: Option<PathBuf>,
+    /// 领域实参的规范 JSON 指纹（防止同键异参误重放）。
+    args_fingerprint: String,
+    /// 落盘工具产出的文件路径（重放前逐个核验仍在盘上，被删则失效重算）。
+    output_paths: Vec<PathBuf>,
     /// LRU 序号（插入/命中时取 Dispatcher 的单调计数；越小越旧）。
     seq: u64,
     /// 该条目估算占用字节（key + result + error 的序列化长度）。
@@ -97,7 +105,16 @@ pub struct CachedOutcome {
 }
 
 impl CachedOutcome {
-    fn from_response(http_status: u16, response: &Response, seq: u64, key_len: usize) -> Self {
+    fn from_response(
+        http_status: u16,
+        response: &Response,
+        seq: u64,
+        key_len: usize,
+        state_revision: u64,
+        active_path: Option<PathBuf>,
+        args_fingerprint: String,
+        output_paths: Vec<PathBuf>,
+    ) -> Self {
         let result_bytes = response
             .result
             .as_ref()
@@ -108,14 +125,27 @@ impl CachedOutcome {
             .as_ref()
             .and_then(|error| serde_json::to_string(error).ok())
             .map_or(0, |text| text.len() as u64);
+        let extra_bytes = args_fingerprint.len() as u64
+            + active_path
+                .as_ref()
+                .map_or(0, |p| p.as_os_str().len() as u64)
+            + output_paths
+                .iter()
+                .map(|p| p.as_os_str().len() as u64)
+                .sum::<u64>();
         Self {
             http_status,
             result: response.result.clone(),
             error: response.error.clone(),
+            state_revision,
+            active_path,
+            args_fingerprint,
+            output_paths,
             seq,
             bytes: (key_len as u64)
                 .saturating_add(result_bytes)
-                .saturating_add(error_bytes),
+                .saturating_add(error_bytes)
+                .saturating_add(extra_bytes),
         }
     }
 
@@ -561,15 +591,30 @@ impl Dispatcher {
                 ),
             };
         }
-        if let Some(key) = scoped_idempotency_key(call)
-            && let Some(cached) = self.idempotency.get(&key)
-        {
-            self.replayed += 1;
-            let id = request.response_id();
-            let status = cached.http_status;
-            let replay = replay_value(cached, id);
-            self.touch_idempotent(&key);
-            return (status, Ok(replay));
+        let cacheable_tool = !is_effectively_read_only(call, None);
+        let args_fingerprint = canonical_args_fingerprint(call);
+        if cacheable_tool && let Some(key) = scoped_idempotency_key(call) {
+            let valid_hit = self.idempotency.get(&key).is_some_and(|cached| {
+                cached.args_fingerprint == args_fingerprint
+                    && cached.state_revision == self.domain.state_revision()
+                    && cached.active_path == self.domain.active_path().map(Path::to_path_buf)
+                    && cached
+                        .output_paths
+                        .iter()
+                        .all(|p| std::fs::symlink_metadata(p).is_ok())
+            });
+            if valid_hit {
+                if let Some(cached) = self.idempotency.get(&key) {
+                    self.replayed += 1;
+                    let id = request.response_id();
+                    let status = cached.http_status;
+                    let replay = replay_value(cached, id);
+                    self.touch_idempotent(&key);
+                    return (status, Ok(replay));
+                }
+            } else if let Some(stale) = self.idempotency.remove(&key) {
+                self.idempotency_bytes = self.idempotency_bytes.saturating_sub(stale.bytes);
+            }
         }
         let payload = match domain::execute(&mut self.domain, call) {
             Ok(value) => Ok(wrap_mcp_call_result(
@@ -582,13 +627,30 @@ impl Dispatcher {
             Ok(_) => 200,
             Err(error) => http_status_for(error),
         };
-        if let Some(key) = scoped_idempotency_key(call) {
+        if let Some(key) = scoped_idempotency_key(call)
+            && !is_error_outcome(&payload)
+            && !is_effectively_read_only(call, payload.as_ref().ok())
+        {
             let response = match &payload {
                 Ok(result) => Response::success(request.response_id(), result.clone()),
                 Err(error) => Response::failure(request.response_id(), error.clone()),
             };
+            let output_paths = payload
+                .as_ref()
+                .ok()
+                .map(|value| extract_output_paths(call, value))
+                .unwrap_or_default();
             let key_len = key.len();
-            let outcome = CachedOutcome::from_response(status, &response, 0, key_len);
+            let outcome = CachedOutcome::from_response(
+                status,
+                &response,
+                0,
+                key_len,
+                self.domain.state_revision(),
+                self.domain.active_path().map(Path::to_path_buf),
+                args_fingerprint,
+                output_paths,
+            );
             self.insert_idempotent(key, outcome);
         }
         (status, payload)
@@ -601,10 +663,104 @@ fn scoped_idempotency_key(call: &ToolCall) -> Option<String> {
         .map(|key| format!("{}:{key}", call.tool.name))
 }
 
+/// 是否为只读调用（只读工具永不进幂等缓存，避免状态变更后返回陈旧快照）。
+fn is_effectively_read_only(call: &ToolCall, result: Option<&Value>) -> bool {
+    if call.tool.side_effect == crate::tools::SideEffect::ReadOnly {
+        return true;
+    }
+    if call.tool.name == "yeban_cleanup_unused_assets"
+        && call.arguments.get("confirm").and_then(Value::as_bool) != Some(true)
+    {
+        return true;
+    }
+    if let Some(value) = result {
+        if value
+            .get("data")
+            .and_then(|d| d.get("readOnly"))
+            .and_then(Value::as_bool)
+            == Some(true)
+        {
+            return true;
+        }
+        if value
+            .get("data")
+            .and_then(|d| d.get("mode"))
+            .and_then(Value::as_str)
+            == Some("read")
+        {
+            return true;
+        }
+    }
+    false
+}
+
+/// 是否为错误结果（失败响应绝不进幂等缓存，防止错误被重放成顶层成功信封）。
+fn is_error_outcome(payload: &Result<Value, ErrorObject>) -> bool {
+    match payload {
+        Err(_) => true,
+        Ok(value) => {
+            value.get("isError").and_then(Value::as_bool) == Some(true)
+                || value.get("status").and_then(Value::as_str) == Some("error")
+        }
+    }
+}
+
+/// 领域实参的规范 JSON 指纹（`serde_json::Map` 在无 `preserve_order` 时键有序）。
+fn canonical_args_fingerprint(call: &ToolCall) -> String {
+    serde_json::to_string(&call.domain_arguments()).unwrap_or_default()
+}
+
+/// 从成功响应中提取落盘产物路径（重放前核验仍在盘上）。
+fn extract_output_paths(call: &ToolCall, value: &Value) -> Vec<PathBuf> {
+    let mut paths = Vec::new();
+    let is_disk_tool = call.tool.side_effect == crate::tools::SideEffect::Disk
+        || call.tool.name == "yeban_open_project"
+        || call.tool.name == "yeban_save_project";
+    if !is_disk_tool {
+        return paths;
+    }
+    let Some(data) = value.get("data").and_then(Value::as_object) else {
+        return paths;
+    };
+    for key in ["path", "outputPath", "manifestPath", "outDir", "bundlePath"] {
+        if let Some(p) = data.get(key).and_then(Value::as_str)
+            && !p.is_empty()
+        {
+            paths.push(PathBuf::from(p));
+        }
+    }
+    for key in ["files", "stems"] {
+        if let Some(items) = data.get(key).and_then(Value::as_array) {
+            for item in items {
+                if let Some(p) = item.get("path").and_then(Value::as_str)
+                    && !p.is_empty()
+                {
+                    paths.push(PathBuf::from(p));
+                }
+            }
+        }
+    }
+    paths.sort();
+    paths.dedup();
+    paths
+}
+
 /// 幂等重放的返回值：把缓存载荷包成"这就是重放"的形状。
 fn replay_value(cached: &CachedOutcome, id: Id) -> Value {
     let replayed = cached.to_response(id);
     let mut map = Map::new();
+    if let Some(result) = cached.result.as_ref()
+        && let Some(is_error) = result.get("isError").and_then(Value::as_bool)
+        && is_error
+    {
+        map.insert("isError".to_owned(), Value::from(true));
+    }
+    if let Some(result) = cached.result.as_ref()
+        && let Some(status) = result.get("status").and_then(Value::as_str)
+        && status == "error"
+    {
+        map.insert("status".to_owned(), Value::from("error"));
+    }
     map.insert("replayed".to_owned(), Value::from(true));
     map.insert("response".to_owned(), replayed.to_value());
     Value::Object(map)

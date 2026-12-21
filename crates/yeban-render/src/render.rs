@@ -964,7 +964,7 @@ pub fn project_phase_align(tracks: &BTreeMap<EntityId, TrackV3>) -> BTreeMap<Ent
         .collect()
 }
 
-/// 把 `gain_db` 转成线性增益。
+/// 把 `gain_db` 转成线性增益（钳位输入域防止极端 dB 溢出到 `+inf`）。
 #[must_use]
 pub fn db_to_linear(gain_db: f32) -> f32 {
     if !gain_db.is_finite() {
@@ -973,7 +973,7 @@ pub fn db_to_linear(gain_db: f32) -> f32 {
     if gain_db == 0.0 {
         return 1.0;
     }
-    libm::powf(10.0, gain_db / 20.0)
+    libm::powf(10.0, gain_db.clamp(-144.0, 60.0) / 20.0)
 }
 
 impl RenderPlan {

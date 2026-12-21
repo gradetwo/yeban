@@ -206,6 +206,9 @@ pub fn build(domain: &Domain, call: &ToolCall) -> Result<LogicArtifact, Fault> {
             }
             super::store::guard_generated_file_output(&target, Some(project_path))?;
             let existed_before = target.exists();
+            if existed_before && !super::arg_bool(call, "overwrite", false) {
+                super::store::ensure_export_target_absent(&target)?;
+            }
             files.push(LogicFile {
                 relative,
                 bytes,

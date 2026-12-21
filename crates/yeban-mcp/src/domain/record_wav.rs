@@ -196,14 +196,25 @@ pub fn validate(
     let tone_hz = match arguments.get("toneHz") {
         None => DEFAULT_TONE_HZ,
         Some(value) => {
-            let hz = value.as_f64().ok_or_else(|| {
+            let raw_hz = value.as_f64().ok_or_else(|| {
                 Fault::invalid_param_msg(format!("`toneHz` 必须是数字, 实际收到 {value}"))
-            })? as f32;
-            if !hz.is_finite() || hz <= 0.0 {
-                return Err(Fault::invalid_param_msg(format!(
-                    "`toneHz` 必须是有限正数 (Hz), 实际收到 {hz}"
-                )));
+            })?;
+            let nyquist = f64::from(sample_rate) / 2.0;
+            if !raw_hz.is_finite() || raw_hz <= 0.0 || raw_hz > nyquist {
+                return Err(fault_json!(
+                    invalid_param,
+                    format!(
+                        "`toneHz` 必须是 (0, {nyquist}] 内的有限正数 (Hz，不超过奈奎斯特频率), 实际收到 {raw_hz}"
+                    ),
+                    "reason": "parameterOutOfRange",
+                    "field": "toneHz",
+                    "received": value,
+                    "min": 0.0,
+                    "max": nyquist,
+                ));
             }
+            #[allow(clippy::cast_possible_truncation)]
+            let hz = raw_hz as f32;
             hz
         }
     };

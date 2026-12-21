@@ -1120,6 +1120,15 @@ fn silent_sources_warning(reports: &[SourceReport]) -> Option<Value> {
             value
         })
         .collect();
+    let plugin_blocking = silent
+        .iter()
+        .any(|report| report.kind == "plugin-instrument" && report.notes > 0 && report.peak == 0.0);
+    let is_blocking = sampler_blocking || plugin_blocking;
+    let plugin_note = if plugin_blocking {
+        " 其中含外部插件乐器轨 `notes > 0` 且输出峰值为 0（全静音）：已按**阻断语义**告警（severity=error / blocking=true / pluginBlocking=true）。"
+    } else {
+        ""
+    };
     let sample_note = if sampler_blocking {
         " 其中含采样器轨 `notes > 0` 且 `decodedSamples = 0`：这是样本缺失造成的整轨静音，\
          已按**阻断语义**告警（severity=error / blocking=true / sampleBlocking=true）；\
@@ -1133,16 +1142,17 @@ fn silent_sources_warning(reports: &[SourceReport]) -> Option<Value> {
          请逐条检查：轨是否被别的 solo 门控（`audible` 已按 mute/solo 判过）、\
          轨推子/声相是否为 0、路由边是否断开、采样器是否缺样本\
          （`sources[].sampler.missingSamplePaths`）、音频片段引用的资产是否缺字节\
-         （另见同批 `missingAudioAssets`）。{sample_note}{cc_gate_note}\
+         （另见同批 `missingAudioAssets`）。{sample_note}{plugin_note}{cc_gate_note}\
          ⚠ 若这些轨本来就不该出声，请删掉它们的内容，而不是让「渲染成功」掩盖静音。\
          ⛔ 本工具**不自动修**，音频一个字节都没动。",
         silent.len()
     );
     let mut warning = serde_json::json!({
         "code": "silentSources",
-        "severity": if sampler_blocking { "error" } else { "warning" },
-        "blocking": sampler_blocking,
+        "severity": if is_blocking { "error" } else { "warning" },
+        "blocking": is_blocking,
         "sampleBlocking": sampler_blocking,
+        "pluginBlocking": plugin_blocking,
         "count": silent.len(),
         "sources": named,
         "hint": hint,
@@ -3600,12 +3610,27 @@ fn build_single_pass(
         pending.push((node, source, effects));
     }
     for &node in &nodes {
-        if node == project.master_bus_track_id {
-            continue;
-        }
         let Some(track) = project.tracks.get(&node) else {
             continue;
         };
+        if node == project.master_bus_track_id {
+            for device in &track.devices {
+                if !device.bypassed
+                    && matches!(
+                        device.kind,
+                        DeviceKind::ExternalInstrument | DeviceKind::ExternalEffect
+                    )
+                {
+                    plugins_not_executed.push(yeban_render::plugin_hosting::not_executed_label(
+                        &track.name,
+                        &device.name,
+                        device.kind,
+                        "master-bus-external-plugin-unhosted",
+                    ));
+                }
+            }
+            continue;
+        }
         for unhosted in yeban_render::plugin_hosting::unhosted_external_devices_for_chain(track) {
             plugins_not_executed.push(yeban_render::plugin_hosting::not_executed_label(
                 &track.name,

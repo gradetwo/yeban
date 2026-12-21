@@ -147,11 +147,51 @@ pub fn apply(
         .iter()
         .any(|entry| entry.name.starts_with("project/"));
 
+    let plugins_not_executed: Vec<String> = match require_active(domain) {
+        Ok(project) => {
+            let mut list = Vec::new();
+            for track in project.tracks.values() {
+                if track.id == project.master_bus_track_id {
+                    for d in &track.devices {
+                        if !d.bypassed
+                            && matches!(
+                                d.kind,
+                                yeban_model::DeviceKind::ExternalInstrument
+                                    | yeban_model::DeviceKind::ExternalEffect
+                            )
+                        {
+                            list.push(yeban_render::plugin_hosting::not_executed_label(
+                                &track.name,
+                                &d.name,
+                                d.kind,
+                                "master-bus-external-plugin-unhosted",
+                            ));
+                        }
+                    }
+                    continue;
+                }
+                for unhosted in
+                    yeban_render::plugin_hosting::unhosted_external_devices_for_chain(track)
+                {
+                    list.push(yeban_render::plugin_hosting::not_executed_label(
+                        &track.name,
+                        &unhosted.name,
+                        unhosted.kind,
+                        unhosted.reason,
+                    ));
+                }
+            }
+            list
+        }
+        Err(_) => Vec::new(),
+    };
+
     Ok(ToolResponse::success(json!({
         "path": report.path.display().to_string(),
         "bytes": report.bytes,
         "sha256": report.sha256,
         "entries": entries,
         "projectIncluded": project_included,
+        "pluginsNotExecuted": plugins_not_executed,
     })))
 }

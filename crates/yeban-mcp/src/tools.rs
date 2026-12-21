@@ -1926,14 +1926,22 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         summary: "把活跃工程经 yeban-midi 的共享映射导出成 MusicXML 文本。不给 `path` 时以 UTF-8 文本内联回传（readOnly，不落盘，调用方自行写盘）；给 `path` 时复用**同一份** XML 文本原子落盘并回执 `path`/`bytes`/`sha256`，同时 `content` 仍内联回传（落盘不省正文：`inline:false` + `landed:true`，正文出现两份，选 `path` 只是多写一份盘上副本）；`.musicxml` 后缀**大小写不敏感**（`.MUSICXML` 同样接受，`.mxl`/`.xml`/无后缀响亮拒绝并点名实际后缀）。`data.unsupported`（去重键名列表）与 `data.unsupportedCounts`（键 ⇒ 次数）只会出现登记过的 22 键，分两段：映射层跳过 15 键 —— `tempo-map-at-zero-ignored`（速度图 tick 0 项让位给工程 bpm）、`time-signature-map-at-zero-ignored`（拍号图 tick 0 项让位给工程拍号）、`track-missing`（display id 指向不存在的轨）、`master-track-clips-not-exported`（主总线轨带片段）、`audio-track-not-exported`（整条音频轨）、`muted-placement-skipped`（静音摆放）、`missing-clip-pool-entry`（摆放指向不存在的 clip）、`loop-not-unrolled`（循环摆放不展开）、`audio-clip-not-exported`（轨内音频片段）、`note-probability-not-exported`、`note-ratchet-not-exported`、`note-micro-timing-not-exported`、`note-slide-not-exported`、`note-pitch-bend-not-exported`、`note-lyrics-not-exported`（六项表现力字段只计数不写谱）；写出层降级 7 键 —— `zero-duration-note`（零时值剔除）、`pitch-out-of-range`（越界音高剔除）、`voice-or-staff-normalized`（声部/谱表归一为 1）、`overlapping-note`（同键重叠）、`duplicate-part-id`（部件 id 撞名）、`time-signature-at-zero-ignored`、`time-signature-record-invalid`（拍号事件落点/记录非法）。完整键表是 `domain/export_musicxml.rs` 的 `UNSUPPORTED_KEYS`（判据同源核对，新增计数键未登记即红）。`side_effect` 登记为 `disk` 是**条件性**的：只有给 `path` 时才真的写盘，不给 `path` 全程只读、零副作用。响应字段见 `domain/export_musicxml.rs` 的 `data()`。",
         scope: Scope::AppAdmin,
         side_effect: SideEffect::Disk,
-        params: &[bounded_param(
-            "path",
-            "string",
-            false,
-            "可选落盘目标 (只接受 .musicxml 后缀, 大小写不敏感: .MUSICXML 也接受; .mxl/.xml 等响亮拒绝并点名; 目标已存在拒绝覆盖); 不给则维持 UTF-8 文本内联回传不落盘; 给定则复用共享 XML 文本原子写盘 (护栏同 render/stems: 拒绝覆盖工程/锁文件, 失败不留半文件), 且 `content` 仍内联回传",
-            None,
-            Some(1024),
-        )],
+        params: &[
+            bounded_param(
+                "path",
+                "string",
+                false,
+                "可选落盘目标 (只接受 .musicxml 后缀, 大小写不敏感: .MUSICXML 也接受; .mxl/.xml 等响亮拒绝并点名; 目标已存在默认拒绝覆盖); 不给则维持 UTF-8 文本内联回传不落盘; 给定则复用共享 XML 文本原子写盘 (护栏同 render/stems: 拒绝覆盖工程/锁文件, 失败不留半文件), 且 `content` 仍内联回传",
+                None,
+                Some(1024),
+            ),
+            param(
+                "overwrite",
+                "boolean",
+                false,
+                "Whether to overwrite an existing output file (default false: refuse with CONFLICT/exportTargetExists)",
+            ),
+        ],
         errors: &[
             ErrorCode::NoActiveProject,
             ErrorCode::InvalidParameterRange,
@@ -2119,6 +2127,12 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "integer",
                 false,
                 "只在**活跃工程已排程的 MIDI 音符**里筛出这一个音高 (0..=127); 不给 = 不过滤。⛔ 它不是单音试听器: 工程里没有该音高的音符 ⇒ 仍写出合法 WAV 但全部为零帧, 回执会带 `notesEmpty.reason`。若窗口内的音符全部无声（只落在 `sample=*silence` 区域上、或全无区域命中），回执另带 `silentRender`（`reason` 为 `allNotesBuiltinSilence` / `allNotesSilent`）；有任何音符发声时不带该键",
+            ),
+            param(
+                "overwrite",
+                "boolean",
+                false,
+                "Whether to overwrite an existing output file (default false: refuse with CONFLICT/exportTargetExists)",
             ),
         ],
         errors: &[
@@ -2313,6 +2327,12 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "boolean",
                 false,
                 "可选: `true` 时把 AuxReturn 总线也当成一等分轨导出（逐轨隔离渲染、取其在主总线上的实际贡献）；缺省 `false`：AuxReturn 总线不占序号、不出文件，在 `data.skippedTracks[]` 以 `auxReturnBus` 点名",
+            ),
+            param(
+                "overwrite",
+                "boolean",
+                false,
+                "Whether to overwrite existing stem files and manifest (default false: refuse with CONFLICT)",
             ),
         ],
         errors: &[
@@ -2526,6 +2546,12 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "integer",
                 false,
                 "渲染块大小；缺省 1024；须在 1..=4096 内",
+            ),
+            param(
+                "overwrite",
+                "boolean",
+                false,
+                "Whether to overwrite an existing output file (default false: refuse with CONFLICT/exportTargetExists)",
             ),
         ],
         errors: &[ErrorCode::InvalidParameterRange, ErrorCode::IoError],
@@ -3255,14 +3281,22 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         summary: "把活跃工程原子导出为 Logic Pro `.logicx` bundle（缺后缀自动补齐），响应字段见 outputSchema。落点被普通文件/目录冲突 ⇒ `INVALID_PARAMETER_RANGE` 不落盘；须启用 `experimental-logic-export`，否则回 `RENDER_FAILED` + `featureNotCompiled`；`dryRun` 仅返回实测字节与损失表。",
         scope: Scope::AppAdmin,
         side_effect: SideEffect::Disk,
-        params: &[bounded_param(
-            "path",
-            "string",
-            true,
-            "`.logicx` bundle 目录；缺后缀时自动补（已有 `.logicx` 不重复加）。已存在但不是目录 ⇒ `INVALID_PARAMETER_RANGE`（notADirectory）；父级不是目录 ⇒ 同样拒绝；不存在时在写盘时创建（dryRun 不创建）",
-            None,
-            Some(1024),
-        )],
+        params: &[
+            bounded_param(
+                "path",
+                "string",
+                true,
+                "`.logicx` bundle 目录；缺后缀时自动补（已有 `.logicx` 不重复加）。已存在但不是目录 ⇒ `INVALID_PARAMETER_RANGE`（notADirectory）；父级不是目录 ⇒ 同样拒绝；不存在时在写盘时创建（dryRun 不创建）",
+                None,
+                Some(1024),
+            ),
+            param(
+                "overwrite",
+                "boolean",
+                false,
+                "Whether to overwrite existing files inside the target .logicx bundle (default false: refuse with CONFLICT/exportTargetExists)",
+            ),
+        ],
         errors: &[
             ErrorCode::NoActiveProject,
             ErrorCode::InvalidParameterRange,
@@ -3278,14 +3312,22 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         summary: "把活跃工程原子导出为 Ableton Live `.als`（Gzip XML），响应字段见 outputSchema。`path` 为目录或父目录不存在时拒绝落盘（不自动建父目录）；须启用 `experimental-als-export`，否则回 `RENDER_FAILED` + `featureNotCompiled`；`dryRun` 仅返回实测字节与损失表。",
         scope: Scope::AppAdmin,
         side_effect: SideEffect::Disk,
-        params: &[bounded_param(
-            "path",
-            "string",
-            true,
-            "`.als` 文件落点。目标是目录 ⇒ `INVALID_PARAMETER_RANGE`（targetIsDirectory）；父级不是目录 ⇒ `INVALID_PARAMETER_RANGE`；父目录不存在 ⇒ `IO_ERROR`（parentDirectoryMissing）；已存在的普通文件按 GUI 同口径原子覆盖",
-            None,
-            Some(1024),
-        )],
+        params: &[
+            bounded_param(
+                "path",
+                "string",
+                true,
+                "`.als` 文件落点。目标是目录 ⇒ `INVALID_PARAMETER_RANGE`（targetIsDirectory）；父级不是目录 ⇒ `INVALID_PARAMETER_RANGE`；父目录不存在 ⇒ `IO_ERROR`（parentDirectoryMissing）；已存在文件默认拒绝覆盖（传 `overwrite: true` 才覆盖）",
+                None,
+                Some(1024),
+            ),
+            param(
+                "overwrite",
+                "boolean",
+                false,
+                "Whether to overwrite an existing output file (default false: refuse with CONFLICT/exportTargetExists)",
+            ),
+        ],
         errors: &[
             ErrorCode::NoActiveProject,
             ErrorCode::InvalidParameterRange,
@@ -3521,6 +3563,12 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 false,
                 "onset 检测绝对底线（dBFS，缺省 -50；给了 cuts 时不参与）",
             ),
+            param(
+                "overwrite",
+                "boolean",
+                false,
+                "Whether to overwrite existing slice WAV/SFZ files (default false: refuse with CONFLICT/exportTargetExists)",
+            ),
         ],
         errors: &[
             ErrorCode::FileNotFound,
@@ -3575,6 +3623,12 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 false,
                 "逐音符 EQ 条目 [{noteIndex, centerHz, gainDb, q}]（noteIndex 指 notes 下标；缺省空）",
                 note_eq_band_items,
+            ),
+            param(
+                "overwrite",
+                "boolean",
+                false,
+                "Whether to overwrite an existing output file (default false: refuse with CONFLICT/exportTargetExists)",
             ),
         ],
         errors: &[

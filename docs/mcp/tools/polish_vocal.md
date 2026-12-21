@@ -17,6 +17,7 @@
 | `breathGaps` | `array` | 否 | `空`（摘自说明） | 气口/呼吸候选区间 [[startS, endS], ...]（秒；缺省空 = 只做门 + EQ） |
 | `notes` | `array` | 否 | `空`（摘自说明） | 逐音符精修读数 [{preS, vopS, offS, anchored, confidence, f0MedianHz, hnrDb}]（秒/Hz；缺省空） |
 | `noteEqBands` | `array` | 否 | `空`（摘自说明） | 逐音符 EQ 条目 [{noteIndex, centerHz, gainDb, q}]（noteIndex 指 notes 下标；缺省空） |
+| `overwrite` | `boolean` | 否 | —（说明未给） | Whether to overwrite an existing output file (default false: refuse with CONFLICT/exportTargetExists) |
 
 ## 错误码
 

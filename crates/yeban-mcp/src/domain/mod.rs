@@ -234,6 +234,8 @@ pub struct Domain {
     ara_next_id: u64,
     /// **施加修订号**：每施加一个**可能改工程**的计划就 +1（只读计划不推进）。
     apply_revision: u64,
+    /// **会话状态修订号**：工程/提案/历史/会话资源每次变更或重开都 +1（幂等缓存失效用）。
+    state_revision: u64,
 }
 
 impl Default for Domain {
@@ -275,6 +277,7 @@ impl Domain {
             ara_session_bytes: BTreeMap::new(),
             ara_next_id: 1,
             apply_revision: 0,
+            state_revision: 0,
         }
     }
 
@@ -338,6 +341,21 @@ impl Domain {
     #[must_use]
     pub const fn apply_revision(&self) -> u64 {
         self.apply_revision
+    }
+
+    /// **会话状态修订号**（每次工程/提案/历史/会话资源变化都单调递增，供幂等缓存失效校验）。
+    #[must_use]
+    pub const fn state_revision(&self) -> u64 {
+        self.state_revision
+    }
+
+    /// 供幂等缓存绑定的轻量状态令牌：`(state_revision, active_path)`。
+    #[must_use]
+    pub fn idempotency_state_token(&self) -> (u64, Option<PathBuf>) {
+        (
+            self.state_revision,
+            self.active_path().map(Path::to_path_buf),
+        )
     }
 
     /// 会话运行态（只读）[`MODEL-ISO-001` 第 2 层]。
@@ -846,6 +864,7 @@ impl Domain {
 
     /// 重建会话历史（打开工程 = 恢复 `history.dag`，或新会话的根提交）。
     fn reset_history(&mut self, seed: SessionSeed) -> Result<(), Fault> {
+        self.state_revision = self.state_revision.saturating_add(1);
         self.graph = undo_session::UndoGraph::default();
         self.proposals = seed.proposals;
         self.sfz_instruments.clear();
@@ -1180,6 +1199,8 @@ pub enum Plan {
     RenderMaster {
         /// 已编码的容器字节 + 全部实测数字。
         artifact: Box<render::RenderArtifact>,
+        /// 是否允许覆盖已有目标文件（缺省 `false`）。
+        overwrite: bool,
     },
     /// `yeban_render_master_start`：已校验的请求（`apply` 才启动后台线程）
     RenderMasterStart {
@@ -1278,6 +1299,8 @@ pub enum Plan {
         export: Box<export_musicxml::MusicXmlExportArtifact>,
         /// 可选落盘目标（已过 `guard_output_path` 预检）。
         path: Option<PathBuf>,
+        /// 是否允许覆盖已有目标文件（缺省 `false`）。
+        overwrite: bool,
     },
     /// `yeban_import_midi` [MCP-TOOL-EXT-IMPORT-MIDI]
     ImportMidi(Box<import_midi::MidiImport>),
@@ -1596,6 +1619,12 @@ impl Plan {
             Self::ImportMidi(import) => !import.ops.is_empty(),
             Self::ImportMusicxml(import) => !import.ops.is_empty(),
             Self::CleanupUnusedAssets { confirm, items } => *confirm && !items.is_empty(),
+            Self::ApplyProjectMutation { .. } => true,
+            Self::Propose { auto_merge, .. } => *auto_merge,
+            Self::OtcpDeliver { auto_merge, .. } => *auto_merge,
+            Self::PhaseAlignAuto {
+                draft, auto_merge, ..
+            } => draft.is_some() && *auto_merge,
             Self::Host(action) => match action {
                 HostAction::Commit { ops, .. } => !ops.is_empty(),
                 HostAction::Undo { .. } | HostAction::Redo { .. } => true,
@@ -1605,10 +1634,6 @@ impl Plan {
             Self::Save { .. }
             | Self::Query { .. }
             | Self::Diagnostics { .. }
-            | Self::ApplyProjectMutation { .. }
-            | Self::Propose { .. }
-            | Self::OtcpDeliver { .. }
-            | Self::PhaseAlignAuto { .. }
             | Self::Reject { .. }
             | Self::RenderMaster { .. }
             | Self::RenderMasterStart { .. }
@@ -1641,6 +1666,55 @@ impl Plan {
             | Self::OpenMigrationDryRun { .. }
             | Self::CompareSongSnapshots { .. } => false,
         }
+    }
+
+    /// 这个计划**是否试图修改工程内容、提交历史或提案队列**（用于 `readOnly` 统一拦截）。
+    ///
+    /// 注意：刻意**不**拦截 `Open` / `Close` / `Save(save_as: true)` / 只读查询 /
+    /// 渲染导出 / `LoadSfz` / `RenderSfzWav`（见 `embedded_sfz_tools::read_only_gates_saving_but_not_the_two_sfz_tools`）。
+    #[must_use]
+    pub fn mutates_project_state(&self) -> bool {
+        match self {
+            Self::Propose { .. }
+            | Self::Merge { .. }
+            | Self::Reject { .. }
+            | Self::Undo { .. }
+            | Self::Redo { .. }
+            | Self::ApplyProjectMutation { .. }
+            | Self::OtcpDeliver { .. } => true,
+            Self::PhaseAlignAuto { draft, .. } => draft.is_some(),
+            Self::EditAutomation { edit } => edit.write.is_some(),
+            Self::ImportAudio { import } => !import.ops.is_empty(),
+            Self::SvsAudio { import, .. } => {
+                import.as_ref().is_some_and(|import| !import.ops.is_empty())
+            }
+            Self::ImportMidi(import) => !import.ops.is_empty(),
+            Self::ImportMusicxml(import) => !import.ops.is_empty(),
+            Self::CleanupUnusedAssets { confirm, .. } => *confirm,
+            Self::Host(action) => match action {
+                HostAction::Commit { ops, .. } => !ops.is_empty(),
+                HostAction::Undo { .. }
+                | HostAction::Redo { .. }
+                | HostAction::MergeProposal { .. }
+                | HostAction::RejectProposal { .. } => true,
+            },
+            _ => false,
+        }
+    }
+
+    /// 这个计划是否改变任何会话级可变状态（用于推进 `Domain::state_revision`）。
+    #[must_use]
+    fn mutates_session_state(&self) -> bool {
+        self.mutates_project()
+            || self.mutates_project_state()
+            || matches!(
+                self,
+                Self::Save { .. }
+                    | Self::LoadSfz { .. }
+                    | Self::AraBind { .. }
+                    | Self::AraUnbind { .. }
+                    | Self::SavePreset { .. }
+            )
     }
 
     /// 施加后工程的形态（`None` 表示"工程内容不变"）。
@@ -2163,7 +2237,7 @@ impl Plan {
                     preview.extend(details);
                 }
             }
-            Self::RenderMaster { artifact } => {
+            Self::RenderMaster { artifact, .. } => {
                 if let Value::Object(details) = artifact.preview() {
                     preview.extend(details);
                 }
@@ -2806,7 +2880,7 @@ pub fn plan(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
                 "hint": "把 nextStep.arguments 中的占位符换成真实值后再调用；不要原样重放。标记了 needsReplacement:true 的 nextStep 不可直接执行。",),
         );
     }
-    match call.tool.name {
+    let planned = match call.tool.name {
         "yeban_open_project" => plan_open(domain, call),
         "yeban_save_project" => plan_save(domain, call),
         "yeban_close_project" => plan_close(domain, call),
@@ -2870,7 +2944,11 @@ pub fn plan(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         other => Err(Fault::conflict_msg(format!(
             "未接线到领域实现的工具 `{other}`"
         ))),
+    }?;
+    if domain.is_read_only() && planned.mutates_project_state() {
+        return Err(read_only_project_fault(domain, call.tool.name));
     }
+    Ok(planned)
 }
 
 /// 撤销 / 重做的 `steps` 实参（缺省 1；`0` 是非法的**显式**取值）。
@@ -5815,7 +5893,27 @@ fn plan_freeze_track(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
                 "hint": "call yeban_unfreeze_track first",),
         );
     }
-    propose_draft(
+    let plugins_not_executed: Vec<String> = track
+        .devices
+        .iter()
+        .filter(|d| {
+            !d.bypassed
+                && matches!(
+                    d.kind,
+                    yeban_model::DeviceKind::ExternalInstrument
+                        | yeban_model::DeviceKind::ExternalEffect
+                )
+        })
+        .map(|d| {
+            yeban_render::plugin_hosting::not_executed_label(
+                &track.name,
+                &d.name,
+                d.kind,
+                "freeze-external-plugin-unhosted",
+            )
+        })
+        .collect();
+    let mut drafted = propose_draft(
         domain,
         project,
         kinds::FREEZE,
@@ -5827,7 +5925,19 @@ fn plan_freeze_track(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             new_frozen: true,
         }],
         call,
-    )
+    )?;
+    if !plugins_not_executed.is_empty()
+        && let Plan::Propose { warnings, .. } = &mut drafted
+    {
+        warnings.push(serde_json::json!({
+            "code": "pluginsNotExecuted",
+            "severity": "warning",
+            "blocking": false,
+            "pluginsNotExecuted": plugins_not_executed,
+            "hint": "冻结轨包含未在离线冻结路径中执行的外部插件；请确认冻结结果是否符合预期",
+        }));
+    }
+    Ok(drafted)
 }
 
 /// 「对未冻结的轨解冻」的冲突口径（T-FIX-2019554 F-07）。
@@ -5993,6 +6103,7 @@ fn plan_render_master(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     }
     Ok(Plan::RenderMaster {
         artifact: Box::new(artifact),
+        overwrite,
     })
 }
 
@@ -7104,6 +7215,9 @@ fn plan_ara_render(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         domain.export_sandbox_project_path(),
         "wav",
     )?;
+    if !arg_bool(call, "overwrite", false) {
+        store::ensure_export_target_absent(&out_path_buf)?;
+    }
     if domain.ara_session(session_id).is_none() {
         return Err(ara_session_not_found(domain, session_id));
     }
@@ -7289,6 +7403,7 @@ fn plan_export_midi(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
 fn plan_export_musicxml(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let project = require_active(domain)?;
     let mut export = export_musicxml::plan(project)?;
+    let overwrite = arg_bool(call, "overwrite", false);
     let path = match arg_str(call, "path") {
         Some(raw) if raw.trim().is_empty() => {
             return Err(fault_json!(
@@ -7324,7 +7439,9 @@ fn plan_export_musicxml(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault>
                     "path": path.display().to_string(),
                 ));
             }
-            store::ensure_export_target_absent(&path)?;
+            if !overwrite {
+                store::ensure_export_target_absent(&path)?;
+            }
             export.land_path = Some(path.clone());
             Some(path)
         }
@@ -7333,6 +7450,7 @@ fn plan_export_musicxml(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault>
     Ok(Plan::ExportMusicxml {
         export: Box::new(export),
         path,
+        overwrite,
     })
 }
 
@@ -7414,6 +7532,9 @@ fn plan_render_sfz_wav(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> 
         domain.export_sandbox_project_path(),
         "wav",
     )?;
+    if !arg_bool(call, "overwrite", false) {
+        store::ensure_export_target_absent(&request.path)?;
+    }
     let (notes, notes_silenced) =
         sfz::collect_notes(project, request.sample_rate, request.note, request.velocity);
     let notes_in_project = sfz::count_project_midi_notes(project);
@@ -7517,12 +7638,39 @@ fn plan_render_sfz_wav(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> 
     })
 }
 
+/// 只读工程的统一拒绝错误（`ISS-MXW8FPU1-F40CF6`）。
+fn read_only_project_fault(domain: &Domain, action: &str) -> Fault {
+    let path = domain
+        .active_path()
+        .map(|p| p.display().to_string())
+        .unwrap_or_default();
+    fault_json!(
+        conflict,
+        format!(
+            "工程 `{path}` 当前为只读打开，拒绝执行写操作 `{action}`；内存与磁盘未做任何修改"
+        ),
+        "reason": "readOnlyProject",
+        "path": path,
+        "action": action,
+        "hint": "调用 yeban_save_project(path=<新路径>) 另存为可写副本，或用 yeban_open_project(readOnly=false) 重新打开后再修改",
+    )
+}
+
 /// 施加一个计划。**这是唯一会改变状态的入口。**
 pub fn apply(domain: &mut Domain, plan: Plan) -> Result<ToolResponse, Fault> {
+    if domain.is_read_only() && plan.mutates_project_state() {
+        return Err(read_only_project_fault(domain, "apply"));
+    }
     let mutates = plan.mutates_project();
+    let mutates_session = plan.mutates_session_state();
     let outcome = apply_inner(domain, plan);
-    if mutates && outcome.is_ok() {
-        domain.apply_revision = domain.apply_revision.saturating_add(1);
+    if outcome.is_ok() {
+        if mutates {
+            domain.apply_revision = domain.apply_revision.saturating_add(1);
+        }
+        if mutates_session {
+            domain.state_revision = domain.state_revision.saturating_add(1);
+        }
     }
     domain.sync_session();
     outcome
@@ -7530,6 +7678,9 @@ pub fn apply(domain: &mut Domain, plan: Plan) -> Result<ToolResponse, Fault> {
 
 /// **宿主（形态 A 的 GUI）的写入口** —— `ROAD-M4-008` 选项 (a) 第二片。
 pub fn apply_host_action(domain: &mut Domain, action: HostAction) -> Result<HostOutcome, Fault> {
+    if domain.is_read_only() {
+        return Err(read_only_project_fault(domain, "host_action"));
+    }
     let before = domain.undo_display();
     let head_before = domain.active_head();
     let kind = HostKind::of(&action);
@@ -7625,17 +7776,23 @@ pub fn host_save_project(
     target: &Path,
     force: bool,
 ) -> Result<HostSaveOutcome, Fault> {
-    let (material, changed, session_path) = {
+    let (material, changed, session_path, save_as) = {
         let active = domain.active.as_ref().ok_or_else(no_active_project)?;
-        if active.read_only {
-            return Err(Fault::io_msg(format!(
-                "工程 `{}` 是只读打开的, 宿主保存动作拒绝落盘",
-                active.path.display()
-            )));
+        let save_as = !store::paths_refer_to_same_target(target, &active.path);
+        if active.read_only && !save_as {
+            return Err(fault_json!(
+                io_error,
+                format!(
+                    "工程 `{}` 是只读打开的，拒绝直接覆盖原文件；请使用「另存为」保存到新路径",
+                    active.path.display()
+                ),
+                "reason": "readOnlyProject",
+                "path": active.path.display().to_string(),
+            ));
         }
-        let material = save_material(domain, true, !force && target == active.path.as_path())?;
+        let material = save_material(domain, true, !force && !save_as)?;
         let changed = material.changed;
-        (material, changed, active.path.clone())
+        (material, changed, active.path.clone(), save_as)
     };
     let SaveMaterial {
         bytes,
@@ -7650,7 +7807,7 @@ pub fn host_save_project(
         proposals_digest,
     } = material;
     let missing_samples = embedded.missing.clone();
-    if !force && !changed {
+    if !force && !changed && !save_as {
         return Ok(HostSaveOutcome {
             path: target.to_path_buf(),
             bytes: bytes_len,
@@ -7665,15 +7822,23 @@ pub fn host_save_project(
             durability_warning: None,
         });
     }
-    let _target_lock = if target != session_path.as_path() {
+    let new_lock = if save_as {
         Some(store::lock(target, store::LockMode::ExclusiveWrite)?)
     } else {
         None
     };
     let durability = store::write_project_atomic_with_durability(target, &bytes)?;
-    if session_path.as_path() == target
-        && let Some(active) = domain.active.as_mut()
+    if let Some(active) = domain.active.as_mut()
+        && (save_as || session_path.as_path() == target)
     {
+        if save_as {
+            if active.ephemeral_sample_copy {
+                active.ephemeral_sample_copy = false;
+            }
+            active.path = target.to_path_buf();
+            active.read_only = false;
+            active.lock = new_lock;
+        }
         active.saved_digest.clone_from(&digest);
         active.saved_proposals_digest.clone_from(&proposals_digest);
         active.project.embedded_samples = embedded.map;
@@ -7689,6 +7854,7 @@ pub fn host_save_project(
             active.assets.remove(&hash);
         }
     }
+    domain.state_revision = domain.state_revision.saturating_add(1);
     Ok(HostSaveOutcome {
         path: target.to_path_buf(),
         bytes: bytes.len(),
@@ -7978,9 +8144,10 @@ fn apply_plan_model(domain: &mut Domain, plan: Plan) -> Result<ToolResponse, Fau
             reason,
             snapshot,
         } => apply_reject(domain, proposal_id, &reason, &snapshot),
-        Plan::RenderMaster { artifact } => {
-            apply_render(*artifact, render_pending_attachment(domain))
-        }
+        Plan::RenderMaster {
+            artifact,
+            overwrite,
+        } => apply_render(*artifact, render_pending_attachment(domain), overwrite),
         Plan::RenderMasterStart {
             request,
             contributions,
@@ -8086,11 +8253,16 @@ fn apply_plan_model(domain: &mut Domain, plan: Plan) -> Result<ToolResponse, Fau
             }
             None => Ok(ToolResponse::success(export.data())),
         },
-        Plan::ExportMusicxml { export, path } => match path {
+        Plan::ExportMusicxml {
+            export,
+            path,
+            overwrite,
+        } => match path {
             Some(path) => {
-                // T-FIX-2018801：落盘前复查目标仍不存在，堵 plan→apply 之间
-                // 目标被创建后被 rename 顶掉的窗口。
-                store::ensure_export_target_absent(&path)?;
+                // T-FIX-2018801：落盘前复查目标仍不存在（overwrite=true 时放行）。
+                if !overwrite {
+                    store::ensure_export_target_absent(&path)?;
+                }
                 let data = export.data();
                 apply_export_artifact(&path, export.xml.as_bytes(), data)
             }
@@ -8239,6 +8411,7 @@ fn apply_redo(domain: &mut Domain, steps: usize) -> Result<ToolResponse, Fault> 
 fn apply_render(
     artifact: render::RenderArtifact,
     pending: Option<Value>,
+    overwrite: bool,
 ) -> Result<ToolResponse, Fault> {
     let mut data = artifact.response_data();
     if let Some(pending) = pending
@@ -8259,6 +8432,9 @@ fn apply_render(
         if let Value::Array(warnings) = warnings {
             warnings.push(warning);
         }
+    }
+    if !overwrite {
+        store::ensure_export_target_absent(&artifact.path)?;
     }
     apply_export_artifact(&artifact.path, &artifact.bytes, data)
 }
@@ -8554,10 +8730,18 @@ fn plan_export_stems(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let project = require_active(domain)?;
     let project_path = domain.active_path().ok_or_else(no_active_project)?;
     let request = stems::validate(&call.arguments)?;
+    let overwrite = arg_bool(call, "overwrite", false);
     let sandbox_path = domain.export_sandbox_project_path();
     Ok(Plan::ExportStems {
         batch: Box::new(store::with_sandbox_project_path(sandbox_path, || {
-            stems::export(project, project_path, &request, domain.now_ms(), domain)
+            stems::export_with_overwrite(
+                project,
+                project_path,
+                &request,
+                domain.now_ms(),
+                domain,
+                overwrite,
+            )
         })?),
     })
 }

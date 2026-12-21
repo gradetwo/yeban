@@ -14,6 +14,7 @@
 | `sessionId` | `string` | 是 | —（说明未给） | 会话 id（`yeban_ara_bind` 的响应）；不存在 ⇒ `INVALID_PARAMETER_RANGE`；约束：≤200 |
 | `outPath` | `string` | 是 | —（说明未给） | 输出 wav 路径；父目录不存在 ⇒ `IO_ERROR`；约束：≤1024 |
 | `blockFrames` | `integer` | 否 | `1024`（摘自说明） | 渲染块大小；缺省 1024；须在 1..=4096 内 |
+| `overwrite` | `boolean` | 否 | —（说明未给） | Whether to overwrite an existing output file (default false: refuse with CONFLICT/exportTargetExists) |
 
 ## 错误码
 

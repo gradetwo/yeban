@@ -118,6 +118,9 @@ pub fn build(domain: &Domain, call: &ToolCall) -> Result<AlsArtifact, Fault> {
         domain.export_sandbox_project_path(),
         "als",
     )?;
+    if !super::arg_bool(call, "overwrite", false) {
+        super::store::ensure_export_target_absent(&path)?;
+    }
 
     #[cfg(feature = "experimental-als-export")]
     {

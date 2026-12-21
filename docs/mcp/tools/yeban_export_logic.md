@@ -12,6 +12,7 @@
 | `dryRun` | `boolean` | 否 | `false`（摘自说明） | 只读模拟：只校验参数/领域合法性，不改状态 |
 | `idempotencyKey` | `string` | 否 | 空串=未提供 | 幂等键：同键重放回首次缓存（`replayed:true`）；空串=未提供；作用域=工具名+键；约束：≤256 |
 | `path` | `string` | 是 | —（说明未给） | `.logicx` bundle 目录；缺后缀时自动补（已有 `.logicx` 不重复加）。已存在但不是目录 ⇒ `INVALID_PARAMETER_RANGE`（notADirectory）；父级不是目录 ⇒ 同样拒绝；不存在时在写盘时创建（dryRun 不创建）；约束：≤1024 |
+| `overwrite` | `boolean` | 否 | —（说明未给） | Whether to overwrite existing files inside the target .logicx bundle (default false: refuse with CONFLICT/exportTargetExists) |
 
 ## 错误码
 

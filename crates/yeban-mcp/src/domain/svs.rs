@@ -310,13 +310,20 @@ fn sanitize_file_component(value: &str) -> String {
 }
 
 /// 取回 wav 的稳定暂存路径（见 [`CACHE_DIR_NAME`] 的幂等说明）。
+///
+/// 在净化后的 ASCII 前缀之外追加原始 `part` UTF-8 字节的 16 位 SHA-256 摘要，
+/// 消除 `"a b"`/`"a=b"` 或等长中文标签之间的 sanitize 碰撞（`ISS-MXWHPHCA-177A87`）。
 #[must_use]
 pub fn wav_cache_path(job_id: &str, part: &str, take: u64) -> PathBuf {
-    std::env::temp_dir().join(CACHE_DIR_NAME).join(format!(
-        "{}_{}_take{take}.wav",
-        job_id,
-        sanitize_file_component(part)
-    ))
+    let mut prefix = sanitize_file_component(part);
+    if prefix.len() > 48 {
+        prefix.truncate(48);
+    }
+    let digest = yeban_model::AssetHash::of_bytes(part.as_bytes());
+    let hash16 = &digest.as_str()[..16.min(digest.as_str().len())];
+    std::env::temp_dir()
+        .join(CACHE_DIR_NAME)
+        .join(format!("{job_id}_{prefix}_{hash16}_take{take}.wav"))
 }
 
 /// 最小 HTTP/1.1 客户端（`std::net`；`Connection: close` + 读到 EOF）。
@@ -433,14 +440,34 @@ impl SvsClient {
         }
         let full_path = format!("{}{path}", self.target.prefix);
         let addr = format!("{}:{}", self.target.host, self.target.port);
-        let mut resolved = addr
+        let resolved: Vec<std::net::SocketAddr> = addr
             .to_socket_addrs()
-            .map_err(|error| io_fault("解析服务地址", &error))?;
-        let socket_addr = resolved.next().ok_or_else(|| {
-            fault_json!(io_error, format!("SVS 服务地址解析不到任何地址: {addr}"), "reason": "serviceUnreachable")
+            .map_err(|error| io_fault("解析服务地址", &error))?
+            .collect();
+        if resolved.is_empty() {
+            return Err(
+                fault_json!(io_error, format!("SVS 服务地址解析不到任何地址: {addr}"), "reason": "serviceUnreachable"),
+            );
+        }
+        let mut last_error = None;
+        let mut connected = None;
+        for socket_addr in resolved {
+            match TcpStream::connect_timeout(&socket_addr, CONNECT_TIMEOUT) {
+                Ok(stream) => {
+                    connected = Some(stream);
+                    break;
+                }
+                Err(error) => last_error = Some(error),
+            }
+        }
+        let mut stream = connected.ok_or_else(|| {
+            io_fault(
+                "连接 SVS 服务",
+                last_error
+                    .as_ref()
+                    .expect("resolved is non-empty so at least one attempt ran"),
+            )
         })?;
-        let mut stream = TcpStream::connect_timeout(&socket_addr, CONNECT_TIMEOUT)
-            .map_err(|error| io_fault("连接 SVS 服务", &error))?;
         stream
             .set_read_timeout(Some(timeout))
             .and_then(|()| stream.set_write_timeout(Some(timeout)))
@@ -871,6 +898,21 @@ pub fn parse_svs_job_args(call: &ToolCall) -> Result<SvsJobArgs, Fault> {
     let start_tick = opt_non_negative_u64(args, "startTick")?;
     let license = opt_string(args, "license")?.filter(|text| !text.is_empty());
     let gain_db = opt_finite_f64(args, "gainDb")?;
+    if let Some(gain) = gain_db
+        && !(yeban_model::project::CLIP_GAIN_MIN_DB as f64
+            ..=yeban_model::project::CLIP_GAIN_MAX_DB as f64)
+            .contains(&gain)
+    {
+        return Err(param_fault(
+            "gainDb",
+            "gainOutOfRange",
+            format!(
+                "`gainDb` 超出合法范围 {}..={} dB，实际收到 {gain}",
+                yeban_model::project::CLIP_GAIN_MIN_DB,
+                yeban_model::project::CLIP_GAIN_MAX_DB
+            ),
+        ));
+    }
     if track_id.is_none() {
         for (field, present) in [
             ("startTick", start_tick.is_some()),

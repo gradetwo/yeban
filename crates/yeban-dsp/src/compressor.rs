@@ -482,9 +482,18 @@ impl Compressor {
     /// 推进检波器与弹道（步骤 ②–⑥），返回该帧的**总线性增益**。
     #[inline]
     fn advance(&mut self, ms_in: f32) -> f32 {
-        let mean_square = self.mean_square + self.alpha_detector * (ms_in - self.mean_square);
+        // 饱和极端输入功率（防止 +inf 使 mean_square 被清零导致侧链闪避完全失效）。
+        const MAX_POWER: f32 = 1.0e18;
+        let ms_safe = if ms_in.is_nan() {
+            0.0
+        } else {
+            ms_in.clamp(0.0, MAX_POWER)
+        };
+        let mean_square = self.mean_square + self.alpha_detector * (ms_safe - self.mean_square);
         self.mean_square = if mean_square.is_finite() && mean_square >= f32::MIN_POSITIVE {
-            mean_square
+            mean_square.min(MAX_POWER)
+        } else if mean_square.is_sign_positive() && !mean_square.is_nan() {
+            MAX_POWER
         } else {
             0.0
         };
@@ -533,8 +542,16 @@ impl Compressor {
     /// 推进**一个立体声帧**的检波器与弹道，返回该帧的**总线性增益**——
     #[inline]
     pub fn process_gain_with_key(&mut self, key_left: f32, key_right: f32) -> f32 {
-        let mut kl = finite_or_zero(key_left);
-        let mut kr = finite_or_zero(key_right);
+        const MAX_KEY_AMP: f32 = 1.0e9;
+        let sanitize_key = |v: f32| {
+            if v.is_nan() {
+                0.0
+            } else {
+                v.clamp(-MAX_KEY_AMP, MAX_KEY_AMP)
+            }
+        };
+        let mut kl = sanitize_key(key_left);
+        let mut kr = sanitize_key(key_right);
         if self.sc_hpf_coeff > 0.0 {
             let c = self.sc_hpf_coeff;
             kl = step_sc_hpf(kl, c, &mut self.sc_hpf_x1_l, &mut self.sc_hpf_y1_l);

@@ -424,6 +424,8 @@ impl StemRow {
             "container": self.artifact.container_name(),
             "sourceMute": self.source_mute,
             "sourceSolo": self.source_solo,
+            "pluginsExecuted": self.artifact.plugins_executed,
+            "pluginsNotExecuted": self.artifact.plugins_not_executed,
         });
         if let Some(warning) = self.peak_warning() {
             value
@@ -563,6 +565,10 @@ pub struct StemBatch {
     pub cancelled: bool,
     /// T-FIX-2003176：取消 / 写失败时**没进本批**的轨身份（工程内确定序）。
     pub missing_track_ids: Vec<EntityId>,
+    /// 本批分轨中实际执行过的外部插件（`ISS-MXWFMNKB-EA7B6A`）。
+    pub plugins_executed: Vec<String>,
+    /// 本批分轨中未能执行的外部插件（`ISS-MXWFMNKB-EA7B6A`）。
+    pub plugins_not_executed: Vec<String>,
 }
 
 impl StemBatch {
@@ -630,6 +636,10 @@ impl StemBatch {
         {
             object.insert("stemIndexGaps".to_owned(), json!(gaps));
         }
+        if !self.plugins_executed.is_empty() {
+            value["pluginsExecuted"] = json!(self.plugins_executed);
+        }
+        value["pluginsNotExecuted"] = json!(self.plugins_not_executed);
         insert_durability_warnings(&mut value, durability_warnings);
         insert_strip_warnings(&mut value, &self.strip_warnings);
         if self.cancelled {
@@ -682,6 +692,11 @@ impl StemBatch {
         );
         map.insert("willWrite".to_owned(), json!(true));
         map.insert("written".to_owned(), json!(false));
+        map.insert("pluginsExecuted".to_owned(), json!(self.plugins_executed));
+        map.insert(
+            "pluginsNotExecuted".to_owned(),
+            json!(self.plugins_not_executed),
+        );
         let mut value = Value::Object(map);
         insert_strip_warnings(&mut value, &self.strip_warnings);
         value
@@ -725,6 +740,11 @@ impl StemBatch {
         map.insert(
             "manifestPath".to_owned(),
             json!(self.manifest_path().display().to_string()),
+        );
+        map.insert("pluginsExecuted".to_owned(), json!(self.plugins_executed));
+        map.insert(
+            "pluginsNotExecuted".to_owned(),
+            json!(self.plugins_not_executed),
         );
         if self.request.include_buses {
             map.insert(
@@ -979,6 +999,30 @@ pub fn export(
     now_ms: u64,
     assets: &dyn render::AssetStore,
 ) -> Result<StemBatch, Fault> {
+    export_with_overwrite(project, project_path, request, now_ms, assets, false)
+}
+
+/// [`export`] 的显式 `overwrite` 入口（`overwrite=true` 允许覆盖已有分轨与清单）。
+pub fn export_with_overwrite(
+    project: &YebanProjectV1,
+    project_path: &Path,
+    request: &StemRequest,
+    now_ms: u64,
+    assets: &dyn render::AssetStore,
+    overwrite: bool,
+) -> Result<StemBatch, Fault> {
+    let all_existing: Vec<PathBuf> = if overwrite {
+        let mut paths = Vec::new();
+        if let Ok(entries) = std::fs::read_dir(&request.out_dir) {
+            for entry in entries.flatten() {
+                paths.push(entry.path());
+            }
+        }
+        paths
+    } else {
+        Vec::new()
+    };
+    let confirmed = overwrite.then_some(all_existing.as_slice());
     export_with_sink(
         project,
         project_path,
@@ -988,7 +1032,7 @@ pub fn export(
         None,
         None,
         &mut |_| {},
-        None,
+        confirmed,
     )
 }
 
@@ -1194,6 +1238,8 @@ fn cancelled_batch(
         strip_warnings: Vec::new(),
         cancelled,
         missing_track_ids,
+        plugins_executed: Vec::new(),
+        plugins_not_executed: Vec::new(),
     }
 }
 
@@ -1481,6 +1527,14 @@ fn export_with_sink(
     let manifest_path = request.out_dir.join(STEMS_MANIFEST_FILE_NAME);
     enforce_windows_path_limit(&manifest_path, request)?;
     store::guard_file_output(&manifest_path, Some(project_path), "json")?;
+    if confirmed_overwrite_targets.is_none_or(|confirmed| !confirmed.contains(&manifest_path))
+        && manifest_path.symlink_metadata().is_ok()
+    {
+        return Err(collisions_fault(
+            &[manifest_path],
+            "manifest file already exists",
+        ));
+    }
     let planned_ids = planned
         .iter()
         .map(|(track_id, _, _, _, _)| *track_id)
@@ -1855,6 +1909,14 @@ fn export_with_sink(
     } else {
         Vec::new()
     };
+    let mut plugins_executed: BTreeSet<String> = BTreeSet::new();
+    let mut plugins_not_executed: BTreeSet<String> = BTreeSet::new();
+    plugins_executed.extend(basis.plugins_executed.iter().cloned());
+    plugins_not_executed.extend(basis.plugins_not_executed.iter().cloned());
+    for row in &stems {
+        plugins_executed.extend(row.artifact.plugins_executed.iter().cloned());
+        plugins_not_executed.extend(row.artifact.plugins_not_executed.iter().cloned());
+    }
     Ok(StemBatch {
         request: request.clone(),
         stems,
@@ -1867,6 +1929,8 @@ fn export_with_sink(
         strip_warnings,
         cancelled,
         missing_track_ids,
+        plugins_executed: plugins_executed.into_iter().collect(),
+        plugins_not_executed: plugins_not_executed.into_iter().collect(),
     })
 }
 

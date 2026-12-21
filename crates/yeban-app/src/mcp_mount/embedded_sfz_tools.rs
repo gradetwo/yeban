@@ -291,10 +291,10 @@ fn the_embedded_session_dispatcher_drives_both_sfz_tools() {
 fn read_only_gates_saving_but_not_the_two_sfz_tools() {
     let scratch = Scratch::new("read-only");
     let sfz = fixture_sfz(&scratch);
-    let wav = scratch.join("read-only.wav");
     let mut readings: Vec<(Value, Value)> = Vec::new();
 
     for read_only in [true, false] {
+        let wav = scratch.join(format!("read-only-{read_only}.wav"));
         let mut dispatcher = embedded(&scratch, read_only);
         let loaded = call_tool(
             &mut dispatcher,

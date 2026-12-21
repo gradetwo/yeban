@@ -42,15 +42,43 @@ impl LockMode {
     }
 }
 
+/// 把工程路径归一化为规范路径（解析符号链接与相对段，不存在时解析最深存在祖先），
+/// 确保原路径与任何符号链接别名映射到同一把 `.yeban.lock`（`RT02 #12`）。
+fn canonical_project_path(path: &Path) -> PathBuf {
+    if let Ok(canon) = std::fs::canonicalize(path) {
+        return canon;
+    }
+    let mut suffix = Vec::new();
+    let mut current = path;
+    while let Some(name) = current.file_name() {
+        suffix.push(name.to_os_string());
+        let Some(parent) = current.parent() else {
+            break;
+        };
+        if parent.as_os_str().is_empty() {
+            break;
+        }
+        if let Ok(mut canon) = std::fs::canonicalize(parent) {
+            for part in suffix.into_iter().rev() {
+                canon.push(part);
+            }
+            return canon;
+        }
+        current = parent;
+    }
+    path.to_path_buf()
+}
+
 /// 工程文件的锁文件路径（`<工程文件名>.lock`，见 `docs/ledger/tools-domain-notes.md` needs-7）。
 #[must_use]
 pub fn lock_path(path: &Path) -> PathBuf {
-    let mut name = path.file_name().map_or_else(
+    let canonical = canonical_project_path(path);
+    let mut name = canonical.file_name().map_or_else(
         || std::ffi::OsString::from("project"),
         std::ffi::OsStr::to_os_string,
     );
     name.push(LOCK_SUFFIX);
-    path.with_file_name(name)
+    canonical.with_file_name(name)
 }
 
 /// 建议锁的失败分类。
@@ -629,11 +657,28 @@ fn lock_file_is_delete_pending(path: &Path) -> bool {
     platform::lock_file_is_delete_pending(path)
 }
 
+/// 检查锁路径本身是否为符号链接，若是则立即拒绝（防止把诱饵/其它文件当锁或 `set_len(0)`）。
+fn reject_symlink_lock_file(lock_file: &Path) -> Result<(), LockError> {
+    match std::fs::symlink_metadata(lock_file) {
+        Ok(meta) if meta.file_type().is_symlink() => Err(LockError::Io(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            format!(
+                "refusing to follow symlink lock file: {}",
+                lock_file.display()
+            ),
+        ))),
+        Ok(_) => Ok(()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(LockError::Io(error)),
+    }
+}
+
 /// 打开（必要时原子创建）锁文件。返回 `(file, 是否由本次创建)`。
 fn open_lock_file(lock_file: &Path) -> Result<(File, bool), LockError> {
     let mut last_not_found = None;
     let mut last_retryable = None;
     for _ in 0..LOCK_OPEN_ATTEMPTS {
+        reject_symlink_lock_file(lock_file)?;
         #[cfg(test)]
         if forced_lock_file_permission_denied() {
             let error = std::io::Error::from(std::io::ErrorKind::PermissionDenied);
@@ -658,6 +703,7 @@ fn open_lock_file(lock_file: &Path) -> Result<(File, bool), LockError> {
                 {
                     let _ = std::fs::remove_file(lock_file);
                 }
+                reject_symlink_lock_file(lock_file)?;
                 match OpenOptions::new().read(true).write(true).open(lock_file) {
                     Ok(file) => return Ok((file, false)),
                     Err(error) if error.kind() == std::io::ErrorKind::NotFound => {

@@ -682,25 +682,38 @@ fn decode_fault(context: &str, error: &DecodeError) -> Fault {
     }
 }
 
-/// 读 `gainDb` 实参（缺省 0.0；必须有限）。
+/// 读 `gainDb` 实参（缺省 0.0；先按 f64 校验有限且在合法 dB 域内，再窄化到 f32）。
 fn parse_gain(arguments: &Map<String, Value>) -> Result<f32, Fault> {
     let raw = some_or_return!(arguments.get("gainDb"), Ok(0.0));
-    let value = raw
+    let value_f64 = raw
         .as_f64()
         .ok_or_else(|| Fault::invalid_param_msg("`gainDb` 必须是数字"))?;
-    #[allow(clippy::cast_possible_truncation)]
-    let value = value as f32;
-    if !value.is_finite() {
+    let min = f64::from(yeban_model::project::CLIP_GAIN_MIN_DB);
+    let max = f64::from(yeban_model::project::CLIP_GAIN_MAX_DB);
+    if !value_f64.is_finite() {
         return Err(Fault::invalid_param(
-            format!("`gainDb` 必须有限, 实际 {value}"),
+            format!("`gainDb` 必须有限, 实际 {value_f64}"),
             serde_json::json!({
                 "field": "gainDb",
-                "value": value,
+                "value": value_f64,
                 "reason": "nonFiniteValue",
             }),
         ));
     }
-    Ok(value)
+    if !(min..=max).contains(&value_f64) {
+        return Err(Fault::invalid_param(
+            format!("`gainDb` out of range {min}..={max} dB, received {value_f64}"),
+            serde_json::json!({
+                "field": "gainDb",
+                "value": value_f64,
+                "min": min,
+                "max": max,
+                "reason": "gainOutOfRange",
+            }),
+        ));
+    }
+    #[allow(clippy::cast_possible_truncation)]
+    Ok(value_f64 as f32)
 }
 
 /// 读一个 `EntityId` 实参。

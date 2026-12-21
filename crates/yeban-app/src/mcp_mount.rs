@@ -102,9 +102,11 @@ impl SessionSource {
     }
 
     /// 控制面会话内的 `Domain` 是否以**只读**打开（= 它的 `read_only` 位）。
+    ///
+    /// 内置内存样本（`InMemory`）与正常启动一样可写，仅磁盘只读文件（`File`）禁止原地覆写。
     #[must_use]
     pub const fn session_read_only(&self) -> bool {
-        !matches!(self, Self::WritableFile(_))
+        matches!(self, Self::File(_))
     }
 }
 

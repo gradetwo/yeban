@@ -447,6 +447,16 @@ pub fn export_musicxml(score: &MusicXmlExportScore) -> Result<MusicXmlExport, Mu
                 }
                 continue;
             }
+            if quarter_in_divisions % u64::from(denominator) != 0 {
+                report.count_unsupported("time-signature-record-invalid");
+                continue;
+            }
+            let event_measure_ticks =
+                quarter_in_divisions / u64::from(denominator) * u64::from(numerator);
+            if event_measure_ticks == 0 {
+                report.count_unsupported("time-signature-record-invalid");
+                continue;
+            }
             events.push(Event {
                 tick: record.tick,
                 kind: EventKind::TimeSignature {
@@ -705,7 +715,12 @@ impl<'r, 'e, 'a> PartWriter<'r, 'e, 'a> {
     /// 用休止符把光标推进到 `target`，途中在小节线与事件 tick 处断开。
     fn rest_to(&mut self, xml: &mut String, target: u64) {
         while self.cursor < target {
+            let prev = (self.cursor, self.current_bar_start, self.event_index);
             self.ensure_measure(xml);
+            if self.cursor >= self.next_bar() {
+                self.close_measure(xml);
+                continue;
+            }
             let mut stop = target.min(self.next_bar());
             if let Some(event) = self.events.get(self.event_index)
                 && event.tick > self.cursor
@@ -718,12 +733,16 @@ impl<'r, 'e, 'a> PartWriter<'r, 'e, 'a> {
                 self.emit_rest(xml, duration);
                 self.cursor = stop;
             }
-            if self.cursor == self.next_bar() {
+            if self.cursor >= self.next_bar() {
                 self.close_measure(xml);
                 continue;
             }
             self.fire_events(xml);
-            if stop == self.cursor && self.event_index == self.events.len() {
+            if self.measure_open && self.cursor >= self.next_bar() {
+                self.close_measure(xml);
+                continue;
+            }
+            if (self.cursor, self.current_bar_start, self.event_index) == prev {
                 break;
             }
         }
@@ -754,9 +773,15 @@ impl<'r, 'e, 'a> PartWriter<'r, 'e, 'a> {
                         xml,
                         "<attributes><time><beats>{numerator}</beats><beat-type>{denominator}</beat-type></time></attributes>"
                     );
-                    self.measure_ticks =
+                    let next_measure_ticks =
                         self.quarter_in_divisions / u64::from(denominator) * u64::from(numerator);
+                    if next_measure_ticks > 0 {
+                        self.measure_ticks = next_measure_ticks;
+                    }
                     self.report.time_signature_events += 1;
+                    if self.measure_open && self.cursor >= self.next_bar() {
+                        self.close_measure(xml);
+                    }
                 }
             }
             self.event_index += 1;
@@ -784,6 +809,9 @@ impl<'r, 'e, 'a> PartWriter<'r, 'e, 'a> {
             );
             self.cursor = self.cursor.max(end);
             self.last_note_start = Some(note.start_tick);
+            if self.measure_open && self.cursor >= self.next_bar() {
+                self.close_measure(xml);
+            }
             self.report.notes += 1;
             self.report.note_segments += 1;
             return;
@@ -807,6 +835,10 @@ impl<'r, 'e, 'a> PartWriter<'r, 'e, 'a> {
         loop {
             self.ensure_measure(xml);
             self.fire_events(xml);
+            if self.measure_open && self.cursor >= self.next_bar() {
+                self.close_measure(xml);
+                self.ensure_measure(xml);
+            }
             let mut segment_end = end.min(self.next_bar());
             if let Some(event) = self.events.get(self.event_index)
                 && event.tick > segment_start
@@ -834,7 +866,7 @@ impl<'r, 'e, 'a> PartWriter<'r, 'e, 'a> {
             self.cursor = segment_end;
             segment_start = segment_end;
             first = false;
-            if self.cursor == self.next_bar() {
+            if self.cursor >= self.next_bar() {
                 self.close_measure(xml);
             }
             if segment_start >= end {
@@ -1137,5 +1169,65 @@ mod extension_gate_tests {
         assert_eq!(m1, m2, "both parts must have equal measure counts");
         // Placement end_tick=9600 -> bar 1 (4/4=3840), bar 2 (3/4=2880, ends 6720), bar 3 (3/4=2880, ends 9600)
         assert_eq!(m1, 3, "trailing empty bar must be preserved");
+    }
+
+    /// Regression test for ISS-MXWODYT2-2C4F8C: mid-bar time signature shrink before barline
+    /// combined with a later note in part 2 must terminate cleanly instead of hanging in `rest_to`.
+    #[test]
+    fn mid_bar_time_signature_shrink_with_second_part_terminates() {
+        let score = MusicXmlExportScore {
+            title: "MidBarHang".to_owned(),
+            composer: None,
+            divisions: 960,
+            time_signature: ExportTimeSignature {
+                numerator: 4,
+                denominator: 4,
+            },
+            tempos: vec![
+                MidiTempo {
+                    tick: 2880,
+                    microseconds_per_quarter: Some(600_000),
+                    numerator: None,
+                    denominator_pow2: None,
+                },
+                MidiTempo {
+                    tick: 2880,
+                    microseconds_per_quarter: None,
+                    numerator: Some(2),
+                    denominator_pow2: Some(2), // 2/4 = 1920 ticks < cursor 2880!
+                },
+            ],
+            parts: vec![
+                MusicXmlPart {
+                    id: "P1".to_owned(),
+                    name: "Lead".to_owned(),
+                    notes: vec![MusicXmlNote {
+                        start_tick: 0,
+                        duration_ticks: 960,
+                        key: 60,
+                        velocity: 90,
+                        channel: 0,
+                    }],
+                },
+                MusicXmlPart {
+                    id: "P2".to_owned(),
+                    name: "Bass".to_owned(),
+                    notes: vec![MusicXmlNote {
+                        start_tick: 4800,
+                        duration_ticks: 960,
+                        key: 48,
+                        velocity: 90,
+                        channel: 1,
+                    }],
+                },
+            ],
+            end_tick: 5760,
+        };
+        let exported = export_musicxml(&score).expect("must terminate cleanly without hanging");
+        let parts_xml: Vec<&str> = exported.xml.split("<part ").skip(1).collect();
+        assert_eq!(parts_xml.len(), 2);
+        let m1 = parts_xml[0].matches("<measure ").count();
+        let m2 = parts_xml[1].matches("<measure ").count();
+        assert_eq!(m1, m2, "both parts must have equal measure counts");
     }
 }

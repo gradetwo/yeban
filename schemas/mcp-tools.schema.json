@@ -25,6 +25,7 @@
         "normalizeTruePeakUnverified",
         "parameterClamped",
         "peakAboveFullScale",
+        "pluginsNotExecuted",
         "sameNameClipExists",
         "schemaValidationFailed",
         "sfzCcGatedSilence",
@@ -1323,7 +1324,9 @@
             "message": {
               "type": "string"
             },
-            "data": { "$ref": "#/definitions/RecoveryErrorData" }
+            "data": {
+              "$ref": "#/definitions/RecoveryErrorData"
+            }
           }
         }
       }
@@ -1399,7 +1402,9 @@
         "message": {
           "type": "string"
         },
-        "data": { "$ref": "#/definitions/RecoveryErrorData" }
+        "data": {
+          "$ref": "#/definitions/RecoveryErrorData"
+        }
       }
     },
     "RecoveryErrorData": {
@@ -1407,38 +1412,81 @@
       "description": "T-FIX-2003011：所有 MCP 错误通道（`tools/call` 请求层 JSON-RPC error 与带内 `ToolResponse.error`）的 `error.data` **统一形状**。上游 T-FIX-2002325 核查出五种不一致（nextStep 多形、location 混用 field/path、retryable/stateChanged 恒 false、candidates 两种元素形态、两条错误通道），本定义收敛口径：candidates[] 元素统一为带 `id` 的对象；nextStep 统一为含 `action` 的对象；location 的 field/path 成对同值；retryable/stateChanged 为布尔并按真实语义取值。实现侧由 `crates/yeban-mcp/src/recovery.rs` 的 `normalize_error_data` 在三条出海口统一归一化；判据 `tests/error_data_contract.rs`。`additionalProperties: true` 以保留各 reason 的业务载荷键（153 条 reason 键集语义不变）。",
       "type": "object",
       "properties": {
-        "reason": { "type": "string", "description": "机器可读的失败原因词（fault vocabulary）。" },
-        "detail": { "type": "string", "description": "人话补充，可直接引导 Agent 修正。" },
-        "field": { "type": "string", "description": "定位字段，与 path 成对且同值。" },
-        "path": { "type": "string", "description": "定位路径，与 field 成对且同值。" },
-        "received": { "description": "调用方实际给的值。" },
-        "expected": { "description": "期望的值或类型。" },
-        "accepted": { "type": "array", "description": "合法取值全集（字符串数组，供直接纠正）。" },
+        "reason": {
+          "type": "string",
+          "description": "机器可读的失败原因词（fault vocabulary）。"
+        },
+        "detail": {
+          "type": "string",
+          "description": "人话补充，可直接引导 Agent 修正。"
+        },
+        "field": {
+          "type": "string",
+          "description": "定位字段，与 path 成对且同值。"
+        },
+        "path": {
+          "type": "string",
+          "description": "定位路径，与 field 成对且同值。"
+        },
+        "received": {
+          "description": "调用方实际给的值。"
+        },
+        "expected": {
+          "description": "期望的值或类型。"
+        },
+        "accepted": {
+          "type": "array",
+          "description": "合法取值全集（字符串数组，供直接纠正）。"
+        },
         "candidates": {
           "type": "array",
           "description": "统一元素形态：每个候选都是带非空字符串 id 的对象，可选 name。",
           "items": {
             "type": "object",
-            "required": ["id"],
+            "required": [
+              "id"
+            ],
             "properties": {
-              "id": { "type": "string", "minLength": 1 },
-              "name": { "type": "string" }
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "name": {
+                "type": "string"
+              }
             }
           }
         },
         "nextStep": {
           "type": "object",
           "description": "统一一种形状：必含 action:string，可选 tool/arguments/method。",
-          "required": ["action"],
+          "required": [
+            "action"
+          ],
           "properties": {
-            "action": { "type": "string", "minLength": 1 },
-            "tool": { "type": "string" },
-            "arguments": { "type": "object" },
-            "method": { "type": "string" }
+            "action": {
+              "type": "string",
+              "minLength": 1
+            },
+            "tool": {
+              "type": "string"
+            },
+            "arguments": {
+              "type": "object"
+            },
+            "method": {
+              "type": "string"
+            }
           }
         },
-        "retryable": { "type": "boolean", "description": "按真实语义：参数/实体类错误可重试为 true；实现级为 true；状态类为 false。" },
-        "stateChanged": { "type": "boolean", "description": "失败前是否改动了工程内存态；失败路径恒 false。" }
+        "retryable": {
+          "type": "boolean",
+          "description": "按真实语义：参数/实体类错误可重试为 true；实现级为 true；状态类为 false。"
+        },
+        "stateChanged": {
+          "type": "boolean",
+          "description": "失败前是否改动了工程内存态；失败路径恒 false。"
+        }
       },
       "additionalProperties": true
     },
@@ -2009,6 +2057,10 @@
             "idempotencyKey": {
               "type": "string",
               "maxLength": 256
+            },
+            "overwrite": {
+              "type": "boolean",
+              "description": "Whether to overwrite an existing output file (default false: refuse with CONFLICT/exportTargetExists)."
             }
           }
         },
@@ -2137,6 +2189,10 @@
             "idempotencyKey": {
               "type": "string",
               "maxLength": 256
+            },
+            "overwrite": {
+              "type": "boolean",
+              "description": "Whether to overwrite an existing output file (default false: refuse with CONFLICT/exportTargetExists)."
             }
           },
           "required": [
@@ -2341,6 +2397,10 @@
             "idempotencyKey": {
               "type": "string",
               "maxLength": 256
+            },
+            "overwrite": {
+              "type": "boolean",
+              "description": "Whether to overwrite existing stem files and manifest (default false: refuse with CONFLICT)."
             }
           },
           "required": [
@@ -2541,6 +2601,10 @@
             "idempotencyKey": {
               "type": "string",
               "maxLength": 256
+            },
+            "overwrite": {
+              "type": "boolean",
+              "description": "Whether to overwrite an existing output file (default false: refuse with CONFLICT/exportTargetExists)."
             }
           },
           "required": [
@@ -3137,7 +3201,16 @@
             },
             "loop": {
               "type": "string",
-              "enum": ["intro", "main_a", "main_b", "sparse", "busy", "breakdown", "drop", "fill_phrase"],
+              "enum": [
+                "intro",
+                "main_a",
+                "main_b",
+                "sparse",
+                "busy",
+                "breakdown",
+                "drop",
+                "fill_phrase"
+              ],
               "default": "main_a",
               "description": "intro 引子、main_a 主循环甲、main_b 主循环乙、sparse 简版、busy 繁版、breakdown 间奏、drop 高潮、fill_phrase 过门乐句"
             },
@@ -3216,6 +3289,10 @@
             "idempotencyKey": {
               "type": "string",
               "maxLength": 256
+            },
+            "overwrite": {
+              "type": "boolean",
+              "description": "Whether to overwrite existing files inside the target .logicx bundle (default false: refuse with CONFLICT/exportTargetExists)."
             }
           },
           "required": [
@@ -3239,6 +3316,10 @@
             "idempotencyKey": {
               "type": "string",
               "maxLength": 256
+            },
+            "overwrite": {
+              "type": "boolean",
+              "description": "Whether to overwrite an existing output file (default false: refuse with CONFLICT/exportTargetExists)."
             }
           },
           "required": [
@@ -3273,7 +3354,14 @@
             "format": {
               "description": "输出容器/编码 (wav / rf64 / bw64 / mp3 / ogg / flac)。flac = 原生 FLAC 24-bit 无损 (确定性舍入、无抖动; 回执 container = FLAC、bitDepth = 24、headerBytes = 0)。mp3 = MPEG-1/2/2.5 Layer III CBR 192 kbps (采样率只接受 MPEG 的九种: 8/11.025/12/16/22.05/24/32/44.1/48 kHz; 88.2/96/192 kHz 由编码器响亮拒绝, ⛔ 不重采样), ogg = Ogg Vorbis quality 4.0。两种有损编码不量化/不抖动, 直接编码 f32 母带: 回执 container = MP3/OGG、bitDepth = 32 (编码器输入精度)、headerBytes = 0; ⛔ 不接受 adm, 也⛔ 与 contributions 同给",
               "type": "string",
-              "enum": ["wav", "rf64", "bw64", "mp3", "ogg", "flac"]
+              "enum": [
+                "wav",
+                "rf64",
+                "bw64",
+                "mp3",
+                "ogg",
+                "flac"
+              ]
             },
             "frames": {
               "description": "⭐ 显式总帧数 (整数, 1..=172800000 即 1 小时 @ 48 kHz)。缺省 = 按工程末端推导 (默认路径, 与加这个实参之前逐字节相同)。⭐ 用途: 把本工具与 CLI `--export-wav --wav-frames` 的帧数**逐帧**对齐 (帧数是 `#250` 的 `C1` 判据\"两侧同 masterDigest\"的六个前置条件之一)。与 `durationSeconds` 二选一: 同给必须指向同一个帧数, 否则 INVALID_PARAMETER_RANGE。大于工程末端 ⇒ 末尾补静音; 小于 ⇒ 裁掉末端",
@@ -3532,6 +3620,10 @@
             "idempotencyKey": {
               "type": "string",
               "maxLength": 256
+            },
+            "overwrite": {
+              "type": "boolean",
+              "description": "Whether to overwrite existing slice WAV/SFZ files (default false: refuse with CONFLICT/exportTargetExists)."
             }
           },
           "required": [
@@ -3646,6 +3738,10 @@
             "idempotencyKey": {
               "type": "string",
               "maxLength": 256
+            },
+            "overwrite": {
+              "type": "boolean",
+              "description": "Whether to overwrite an existing output file (default false: refuse with CONFLICT/exportTargetExists)."
             }
           },
           "required": [
@@ -3736,7 +3832,10 @@
             },
             "timeSignature": {
               "description": "`create:true` 时的拍号, \"N/D\" 文本 (例 \"3/4\"、\"6/8\"; 缺省 4/4)。取值由模型层 `TimeSignature::validate` 判决: 分子 1..=32, 分母 ∈ {1,2,4,8,16,32}; 形状错误 ⇒ `INVALID_PARAMETER_RANGE`, 取值越界 ⇒ `OUT_OF_RANGE`。种子摆放的时值与 `yeban_propose_section` 的 `bars` 都按这个拍号算; 不给 `create` 时给它是 `INVALID_PARAMETER_RANGE` (`createOnlyParameter`)",
-              "type": ["string", "object"]
+              "type": [
+                "string",
+                "object"
+              ]
             },
             "title": {
               "maxLength": 200,
@@ -5119,8 +5218,8 @@
                             "type": "string"
                           },
                           "latencySamples": {
-                            "description": "设备延迟（样本，PDC 的唯一来源）；省略按 0 处理并回显 0，显式给出按 u32 域校验",
-                            "maximum": 4294967295,
+                            "description": "设备延迟（样本，PDC 的唯一来源）；省略按 0 处理并回显 0，显式给出按 0..=96000 校验",
+                            "maximum": 96000,
                             "minimum": 0,
                             "type": "integer"
                           },
@@ -6063,48 +6162,48 @@
                         "const": "setTimeSignature"
                       },
                       "timeSignature": {
-                          "anyOf": [
-                            {
-                              "description": "写侧文本形：\"N/D\"（例 \"3/4\"、\"6/8\"）；值域由 TimeSignature::validate 判决",
-                              "pattern": "^[0-9]+/[0-9]+$",
-                              "type": "string"
-                            },
-                            {
-                              "additionalProperties": false,
-                              "description": "写侧对象形 = yeban_query_project 的回读形状，可原样写回",
-                              "properties": {
-                                "denominator": {
-                                  "description": "分母 ∈ {1,2,4,8,16,32}",
-                                  "enum": [
-                                    1,
-                                    2,
-                                    4,
-                                    8,
-                                    16,
-                                    32
-                                  ],
-                                  "type": "integer"
-                                },
-                                "numerator": {
-                                  "description": "分子 1..=32",
-                                  "maximum": 32,
-                                  "minimum": 1,
-                                  "type": "integer"
-                                }
+                        "anyOf": [
+                          {
+                            "description": "写侧文本形：\"N/D\"（例 \"3/4\"、\"6/8\"）；值域由 TimeSignature::validate 判决",
+                            "pattern": "^[0-9]+/[0-9]+$",
+                            "type": "string"
+                          },
+                          {
+                            "additionalProperties": false,
+                            "description": "写侧对象形 = yeban_query_project 的回读形状，可原样写回",
+                            "properties": {
+                              "denominator": {
+                                "description": "分母 ∈ {1,2,4,8,16,32}",
+                                "enum": [
+                                  1,
+                                  2,
+                                  4,
+                                  8,
+                                  16,
+                                  32
+                                ],
+                                "type": "integer"
                               },
-                              "required": [
-                                "numerator",
-                                "denominator"
-                              ],
-                              "type": "object"
-                            }
-                          ],
-                          "description": "新拍号：\"N/D\" 文本（例 \"3/4\"、\"6/8\"）或对象 {\"numerator\":3,\"denominator\":4}，两形等价。形状错误 ⇒ `INVALID_PARAMETER_RANGE`；取值越界 ⇒ `OUT_OF_RANGE`。⛔ 这里不复制值域表：判定它的唯一入口是模型 `TimeSignature::validate`",
-                          "type": [
-                            "string",
-                            "object"
-                          ]
-                        }
+                              "numerator": {
+                                "description": "分子 1..=32",
+                                "maximum": 32,
+                                "minimum": 1,
+                                "type": "integer"
+                              }
+                            },
+                            "required": [
+                              "numerator",
+                              "denominator"
+                            ],
+                            "type": "object"
+                          }
+                        ],
+                        "description": "新拍号：\"N/D\" 文本（例 \"3/4\"、\"6/8\"）或对象 {\"numerator\":3,\"denominator\":4}，两形等价。形状错误 ⇒ `INVALID_PARAMETER_RANGE`；取值越界 ⇒ `OUT_OF_RANGE`。⛔ 这里不复制值域表：判定它的唯一入口是模型 `TimeSignature::validate`",
+                        "type": [
+                          "string",
+                          "object"
+                        ]
+                      }
                     },
                     "required": [
                       "kind",
@@ -6204,53 +6303,53 @@
                         "type": "integer"
                       },
                       "timeSignature": {
-                          "anyOf": [
-                            {
-                              "description": "写侧文本形：\"N/D\"（例 \"3/4\"、\"6/8\"）；值域由 TimeSignature::validate 判决",
-                              "pattern": "^[0-9]+/[0-9]+$",
-                              "type": "string"
-                            },
-                            {
-                              "additionalProperties": false,
-                              "description": "写侧对象形 = yeban_query_project 的回读形状，可原样写回",
-                              "properties": {
-                                "denominator": {
-                                  "description": "分母 ∈ {1,2,4,8,16,32}",
-                                  "enum": [
-                                    1,
-                                    2,
-                                    4,
-                                    8,
-                                    16,
-                                    32
-                                  ],
-                                  "type": "integer"
-                                },
-                                "numerator": {
-                                  "description": "分子 1..=32",
-                                  "maximum": 32,
-                                  "minimum": 1,
-                                  "type": "integer"
-                                }
+                        "anyOf": [
+                          {
+                            "description": "写侧文本形：\"N/D\"（例 \"3/4\"、\"6/8\"）；值域由 TimeSignature::validate 判决",
+                            "pattern": "^[0-9]+/[0-9]+$",
+                            "type": "string"
+                          },
+                          {
+                            "additionalProperties": false,
+                            "description": "写侧对象形 = yeban_query_project 的回读形状，可原样写回",
+                            "properties": {
+                              "denominator": {
+                                "description": "分母 ∈ {1,2,4,8,16,32}",
+                                "enum": [
+                                  1,
+                                  2,
+                                  4,
+                                  8,
+                                  16,
+                                  32
+                                ],
+                                "type": "integer"
                               },
-                              "required": [
-                                "numerator",
-                                "denominator"
-                              ],
-                              "type": "object"
+                              "numerator": {
+                                "description": "分子 1..=32",
+                                "maximum": 32,
+                                "minimum": 1,
+                                "type": "integer"
+                              }
                             },
-                            {
-                              "description": "删除该映射点（点不存在 ⇒ `timeSignaturePointNotFound`）",
-                              "type": "null"
-                            }
-                          ],
-                          "description": "新拍号：\"N/D\" 文本（例 \"3/4\"、\"6/8\"）或对象 {\"numerator\":3,\"denominator\":4}，两形等价；或 `null` = 删除该映射点（点不存在 ⇒ `timeSignaturePointNotFound`）。形状错误 ⇒ `INVALID_PARAMETER_RANGE`；取值越界 ⇒ `OUT_OF_RANGE`。⛔ 这里不复制值域表：判定它的唯一入口是模型 `TimeSignature::validate`",
-                          "type": [
-                            "string",
-                            "object",
-                            "null"
-                          ]
-                        }
+                            "required": [
+                              "numerator",
+                              "denominator"
+                            ],
+                            "type": "object"
+                          },
+                          {
+                            "description": "删除该映射点（点不存在 ⇒ `timeSignaturePointNotFound`）",
+                            "type": "null"
+                          }
+                        ],
+                        "description": "新拍号：\"N/D\" 文本（例 \"3/4\"、\"6/8\"）或对象 {\"numerator\":3,\"denominator\":4}，两形等价；或 `null` = 删除该映射点（点不存在 ⇒ `timeSignaturePointNotFound`）。形状错误 ⇒ `INVALID_PARAMETER_RANGE`；取值越界 ⇒ `OUT_OF_RANGE`。⛔ 这里不复制值域表：判定它的唯一入口是模型 `TimeSignature::validate`",
+                        "type": [
+                          "string",
+                          "object",
+                          "null"
+                        ]
+                      }
                     },
                     "required": [
                       "kind",
@@ -7286,7 +7385,14 @@
             "format": {
               "description": "输出容器/编码 (wav / rf64 / bw64 / mp3 / ogg / flac)。flac = 原生 FLAC 24-bit 无损 (确定性舍入、无抖动; 回执 container = FLAC、bitDepth = 24、headerBytes = 0)。mp3 = MPEG-1/2/2.5 Layer III CBR 192 kbps (采样率只接受 MPEG 的九种: 8/11.025/12/16/22.05/24/32/44.1/48 kHz; 88.2/96/192 kHz 由编码器响亮拒绝, ⛔ 不重采样), ogg = Ogg Vorbis quality 4.0。两种有损编码不量化/不抖动, 直接编码 f32 母带: 回执 container = MP3/OGG、bitDepth = 32 (编码器输入精度)、headerBytes = 0; ⛔ 不接受 adm, 也⛔ 与 contributions 同给",
               "type": "string",
-              "enum": ["wav", "rf64", "bw64", "mp3", "ogg", "flac"]
+              "enum": [
+                "wav",
+                "rf64",
+                "bw64",
+                "mp3",
+                "ogg",
+                "flac"
+              ]
             },
             "frames": {
               "description": "⭐ 显式总帧数 (整数, 1..=172800000 即 1 小时 @ 48 kHz)。缺省 = 按工程末端推导 (默认路径, 与加这个实参之前逐字节相同)。⭐ 用途: 把本工具与 CLI `--export-wav --wav-frames` 的帧数**逐帧**对齐 (帧数是 `#250` 的 `C1` 判据\"两侧同 masterDigest\"的六个前置条件之一)。与 `durationSeconds` 二选一: 同给必须指向同一个帧数, 否则 INVALID_PARAMETER_RANGE。大于工程末端 ⇒ 末尾补静音; 小于 ⇒ 裁掉末端",

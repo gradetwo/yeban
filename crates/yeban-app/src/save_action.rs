@@ -297,14 +297,15 @@ fn dispatch_save_impl(
     };
     #[cfg(feature = "in-process-mcp")]
     if let Some(authority) = authority {
-        if !authority.is_writable() {
+        let same_as_active = authority
+            .active_path()
+            .is_some_and(|active| active == target);
+        if !authority.is_writable() && same_as_active {
             return SaveOutcome::Failed {
                 stage: SaveStage::Authority,
                 kind: SaveFailureKind::Other,
                 message: format!(
-                    "保存被拒：控制面会话以**只读**形态挂载（`SessionSource::File` / 内存样本），\
-                     宿主保存动作与 `yeban_save_project` 走同一个 `read_only` 门 ⇒ \
-                     一个字节都没写；不会回退到本地路径（那会造出第二个写者）。目标 {}",
+                    "当前工程以只读方式打开，不能直接覆盖原文件；请使用「另存为」保存到新路径。目标 {}",
                     target.display()
                 ),
             };

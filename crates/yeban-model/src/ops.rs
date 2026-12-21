@@ -1953,6 +1953,13 @@ impl Op {
                         f64::from(*new_gain_db),
                     ));
                 }
+                if !(crate::project::CLIP_GAIN_MIN_DB..=crate::project::CLIP_GAIN_MAX_DB)
+                    .contains(new_gain_db)
+                {
+                    return Err(ModelError::GainOutOfRange {
+                        value: *new_gain_db,
+                    });
+                }
                 Ok(())
             }
             Self::SetClipAudioTransform {
@@ -2206,13 +2213,19 @@ impl Op {
                     .get(edge_id)
                     .ok_or(ModelError::RoutingEdgeNotFound { id: *edge_id })?;
                 self.reject_if(!same_optional_f32(current.gain_db, *old_gain_db))?;
-                if let Some(gain_db) = new_gain_db
-                    && !gain_db.is_finite()
-                {
-                    return Err(ModelError::non_finite(
-                        "routing.edge.gain_db",
-                        f64::from(*gain_db),
-                    ));
+                if let Some(gain_db) = new_gain_db {
+                    if !gain_db.is_finite() {
+                        return Err(ModelError::non_finite(
+                            "routing.edge.gain_db",
+                            f64::from(*gain_db),
+                        ));
+                    }
+                    if !(crate::automation::NOMINAL_GAIN_MIN_DB
+                        ..=crate::automation::NOMINAL_GAIN_MAX_DB)
+                        .contains(gain_db)
+                    {
+                        return Err(ModelError::GainOutOfRange { value: *gain_db });
+                    }
                 }
                 Ok(())
             }

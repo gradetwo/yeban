@@ -286,24 +286,27 @@ pub fn plan_slice_audio(call: &ToolCall) -> Result<Plan, Fault> {
     let plan = yeban_sample_edit::plan_slice_audio_file(&input, &out_dir, &options)
         .map_err(slicer_fault)?;
     super::store::guard_directory_output(&out_dir, None)?;
-    for file in &plan.files {
-        let target = plan.out_dir.join(&file.name);
-        if target.symlink_metadata().is_ok() {
+    let overwrite = super::arg_bool(call, "overwrite", false);
+    if !overwrite {
+        for file in &plan.files {
+            let target = plan.out_dir.join(&file.name);
+            if target.symlink_metadata().is_ok() {
+                return Err(fault_json!(
+                    conflict,
+                    format!("output target already exists, refusing to overwrite: {}", target.display()),
+                    "reason": "exportTargetExists",
+                    "path": target.display().to_string(),
+                ));
+            }
+        }
+        if plan.sfz_path.symlink_metadata().is_ok() {
             return Err(fault_json!(
                 conflict,
-                format!("output target already exists, refusing to overwrite: {}", target.display()),
+                format!("output target already exists, refusing to overwrite: {}", plan.sfz_path.display()),
                 "reason": "exportTargetExists",
-                "path": target.display().to_string(),
+                "path": plan.sfz_path.display().to_string(),
             ));
         }
-    }
-    if plan.sfz_path.symlink_metadata().is_ok() {
-        return Err(fault_json!(
-            conflict,
-            format!("output target already exists, refusing to overwrite: {}", plan.sfz_path.display()),
-            "reason": "exportTargetExists",
-            "path": plan.sfz_path.display().to_string(),
-        ));
     }
     Ok(Plan::SampleEdit(Box::new(SampleEditPlan::Slice(Box::new(
         plan,
@@ -507,7 +510,8 @@ fn note_eq_bands(call: &ToolCall) -> Result<Vec<NoteEqBand>, Fault> {
 pub fn plan_polish_vocal(call: &ToolCall) -> Result<Plan, Fault> {
     let input = require_path(call, "path")?;
     let out_path = require_path(call, "outPath")?;
-    if out_path.symlink_metadata().is_ok() {
+    let overwrite = super::arg_bool(call, "overwrite", false);
+    if !overwrite && out_path.symlink_metadata().is_ok() {
         return Err(fault_json!(
             conflict,
             format!("output target already exists, refusing to overwrite: {}", out_path.display()),

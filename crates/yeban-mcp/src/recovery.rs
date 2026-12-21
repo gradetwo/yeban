@@ -443,13 +443,16 @@ pub fn normalize_error_data(data: &mut Map<String, Value>) {
             }
         }
     }
-    if let Some(next) = data.get_mut("nextStep").and_then(Value::as_object_mut)
-        && !next.contains_key("action")
-    {
-        next.insert(
-            "action".to_owned(),
-            Value::from("按 error.data 的 reason/field/received/expected 修正后重试"),
-        );
+    if let Some(next) = data.get_mut("nextStep").and_then(Value::as_object_mut) {
+        if !next.contains_key("action") {
+            next.insert(
+                "action".to_owned(),
+                Value::from("按 error.data 的 reason/field/received/expected 修正后重试"),
+            );
+        }
+        if let Some(args) = next.get_mut("arguments").and_then(Value::as_object_mut) {
+            args.remove(crate::tools::IDEMPOTENCY_KEY_PARAM);
+        }
     }
     match (data.get("field").cloned(), data.get("path").cloned()) {
         (Some(field), None) => {
@@ -837,10 +840,7 @@ fn sanitize_next_step_arguments(
                 }
             }
             if fixed.is_empty() {
-                fixed.push(json!({
-                    "kind": "add",
-                    "note": {"startTick": 0, "pitch": 60, "durationTicks": 480}
-                }));
+                fixed.push(json!({"kind": "<replace>"}));
             }
             template.insert("ops".to_owned(), Value::Array(fixed));
             Some(format!(
@@ -1090,20 +1090,22 @@ fn next_step_for_domain_inner(
     }
     if data.get("reason").and_then(Value::as_str) == Some("opsValidationFailed") {
         let mut template = minimal_arguments(call.tool, Some(&call.arguments), domain);
-        template.insert("ops".to_owned(), json!([{"kind": "setTempo", "bpm": 120}]));
+        template.insert("ops".to_owned(), placeholder_ops_argument());
         return json!({
             "tool": call.tool.name,
             "arguments": template,
-            "action": "按 error.data.errors[] 的 opIndex/field 修正每一条后重试"
+            "needsReplacement": true,
+            "action": "按 error.data.errors[] 的 opIndex/field 修正每一条后重试；禁止把模板里的占位 ops 原样重放"
         });
     }
     if data.contains_key("supportedKinds") {
         let mut template = minimal_arguments(call.tool, Some(&call.arguments), domain);
-        template.insert("ops".to_owned(), minimal_ops_argument());
+        template.insert("ops".to_owned(), placeholder_ops_argument());
         return json!({
             "tool": call.tool.name,
             "arguments": template,
-            "action": "把 `ops` 里的未知 `kind` 换成 accepted 中的一个；模板给的是最小可执行 add，其他 kind 按 schema 补齐"
+            "needsReplacement": true,
+            "action": "把 `ops` 里的未知 `kind` 换成 supportedKinds 中的一个后重试；禁止把占位符原样重放"
         });
     }
     if code == "ENTITY_NOT_FOUND" {
@@ -1276,6 +1278,7 @@ fn omitted_param_note(spec: &ToolSpec, name: &str) -> String {
 
 fn corrected_with_value(call: &ToolCall, path: Option<&str>, value: Value) -> Map<String, Value> {
     let mut arguments = call.arguments.clone();
+    arguments.remove(crate::tools::IDEMPOTENCY_KEY_PARAM);
     if let Some(path) = path {
         let key = path
             .strip_prefix("arguments.")
@@ -1297,7 +1300,7 @@ fn corrected_argument(
     let mut template = minimal_arguments(spec, arguments, domain);
     if let Some(param) = spec.param(name) {
         if spec.name == "yeban_edit_notes" && name == "ops" {
-            template.insert(name.to_owned(), minimal_ops_argument());
+            template.insert(name.to_owned(), placeholder_ops_argument());
         } else if let Some(value) = placeholder(spec, param, domain) {
             template.insert(name.to_owned(), value);
         } else {
@@ -1333,9 +1336,10 @@ fn minimal_arguments_without(
     template
 }
 
-/// `yeban_edit_notes` 的 `ops` 最小可执行模板：一条合法的 `add` 音符操作。
-fn minimal_ops_argument() -> Value {
-    json!([{"kind": "add", "note": {"startTick": 0, "pitch": 60, "durationTicks": 480}}])
+/// `yeban_edit_notes` 的 `ops` 占位模板：拒绝捏造可执行音符/速度写入，
+/// 由 `mark_placeholders` 自动标 `needsReplacement: true`，防止原样重放污染工程。
+fn placeholder_ops_argument() -> Value {
+    json!([{"kind": "<replace>"}])
 }
 
 /// 「没填」与「填了但为空数组」都要视为待补：只判断 key 是否存在会把 `ops:[]`
@@ -1355,7 +1359,7 @@ fn minimal_arguments(
     let mut template = Map::new();
     if let Some(arguments) = arguments {
         for (key, value) in arguments {
-            if spec.param(key).is_some() {
+            if key != crate::tools::IDEMPOTENCY_KEY_PARAM && spec.param(key).is_some() {
                 template.insert(key.clone(), value.clone());
             }
         }
@@ -1368,7 +1372,7 @@ fn minimal_arguments(
         }
     }
     if spec.name == "yeban_edit_notes" && ops_is_unfilled(template.get("ops")) {
-        template.insert("ops".to_owned(), minimal_ops_argument());
+        template.insert("ops".to_owned(), placeholder_ops_argument());
     }
     template
 }

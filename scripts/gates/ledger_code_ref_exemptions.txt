@@ -384,7 +384,6 @@ docs/ledger/m4-008-authority-notes.md production_save_ui.rs:212
 docs/ledger/m4-008-authority-notes.md single_writer_session.rs:459
 
 # docs/ledger/mcp-8bar-demo-friction-report.md
-docs/ledger/mcp-8bar-demo-friction-report.md crates/yeban-mcp/src/dispatch.rs:942
 
 # docs/ledger/mcp-core-notes.md
 docs/ledger/mcp-core-notes.md Cargo.toml:336

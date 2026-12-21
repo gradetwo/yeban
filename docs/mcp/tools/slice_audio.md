@@ -18,6 +18,7 @@
 | `cuts` | `array` | 否 | —（说明未给） | 显式切点（秒，数组）：给定时覆盖 onset 检测；须有限、>= 0、< 总时长，升序去重后用 |
 | `minGapMs` | `number` | 否 | `80`（摘自说明） | onset 检测最小切点间隔（毫秒，缺省 80；给了 cuts 时不参与） |
 | `thresholdDb` | `number` | 否 | `-50`（摘自说明） | onset 检测绝对底线（dBFS，缺省 -50；给了 cuts 时不参与） |
+| `overwrite` | `boolean` | 否 | —（说明未给） | Whether to overwrite existing slice WAV/SFZ files (default false: refuse with CONFLICT/exportTargetExists) |
 
 ## 错误码
 

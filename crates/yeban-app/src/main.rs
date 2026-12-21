@@ -1135,11 +1135,20 @@ fn run_gui(
             let proposal_source_after = proposal_source.clone();
             #[cfg(feature = "in-process-mcp")]
             let song_overview_after = Rc::clone(&song_overview_slot);
+            let mcp_status_after = mcp_status.clone();
             Rc::new(
                 move |ui: &yeban_app::ui::MainWindow,
                       path: &std::path::Path,
                       view: &yeban_app::bridge::ViewState|
                       -> Result<(), String> {
+                    #[cfg(feature = "in-process-mcp")]
+                    {
+                        let mut updated = mcp_status_after.clone();
+                        if let Some(authority) = authority_after.as_ref() {
+                            updated.writable = authority.is_writable();
+                        }
+                        host::publish_mcp_status(ui, &updated);
+                    }
                     let shared = some_or_return!(
                         port_after.with_project(|project| {
                             host::shared_project_for_session(&port_after, project)
