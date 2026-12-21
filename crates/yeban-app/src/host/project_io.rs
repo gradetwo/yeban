@@ -453,6 +453,12 @@ pub fn wire_save_with_engine(
                             eng.borrow_mut().set_project_path(Some(path.clone()));
                         }
                     });
+                    if let Some(previous_target) = crate::autosave::current_target()
+                        && previous_target != *path
+                    {
+                        let _ = crate::autosave::discard_for_project(&previous_target);
+                        let _ = crate::recovery::discard(&previous_target);
+                    }
                     crate::autosave::set_current_target(Some(path.clone()));
                     if let Some(snapshot) = saved_snapshot {
                         remember_saved_project(snapshot);
@@ -1607,6 +1613,11 @@ impl PortOpenProject {
                                 .meters_mut()
                                 .adopt(rebuild.collector);
                             engine.borrow_mut().stop_nonblocking();
+                            let restored_reading = project
+                                .transport
+                                .playhead_ticks
+                                .filter(|tick| *tick > 0)
+                                .map(|saved| engine.borrow_mut().seek_nonblocking(saved));
                             production
                                 .borrow_mut()
                                 .announce_audio_clip_skips(ui, project);
@@ -1743,12 +1754,8 @@ impl PortOpenProject {
                                     }
                                 }
                             }
-                            if let Some(saved) =
-                                project.transport.playhead_ticks.filter(|tick| *tick > 0)
-                            {
-                                let _ = engine.borrow_mut().seek_nonblocking(saved);
-                            }
-                            let reading = engine.borrow().transport();
+                            let reading = restored_reading
+                                .unwrap_or_else(|| engine.borrow().transport());
                             apply_transport(ui, reading);
                         }
                         Err(error) => reload_error = Some(error.to_string()),

@@ -2538,7 +2538,24 @@ impl NoteOp {
                 } | Self::RemoveDevice {
                     track_id: Some(_),
                     ..
-                }
+                } | Self::SetTempo { .. }
+                    | Self::SetAuthor { .. }
+                    | Self::SetTitle { .. }
+                    | Self::SetLyrics { .. }
+                    | Self::SetTimeSignature { .. }
+                    | Self::SetKeySignature { .. }
+                    | Self::SetTempoPoint { .. }
+                    | Self::SetTimeSignaturePoint { .. }
+                    | Self::SetTransportConfig { .. }
+                    | Self::RemoveSection { .. }
+                    | Self::RemoveScene { .. }
+                    | Self::SetSection { .. }
+                    | Self::SetAsset { .. }
+                    | Self::RemoveAsset { .. }
+                    | Self::SetScene { .. }
+                    | Self::SetClipName { .. }
+                    | Self::SetClipGain { .. }
+                    | Self::SetClipAudioExtras { .. }
             )
     }
 
@@ -2600,6 +2617,7 @@ impl NoteOp {
                 | Self::SetClipPlacementLoop { .. }
                 | Self::SetTrackName { .. }
                 | Self::SetTrackColor { .. }
+                | Self::SetTrackSampler { .. }
         )
     }
 
@@ -3489,7 +3507,11 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                 track_id: read_id(object, DEVICE_TRACK_FIELD)?,
                 device_id: read_id(object, DEVICE_ID_FIELD)?,
                 old_name: String::new(),
-                new_name: read_required_string(object, SET_DEVICE_NAME_NAME_FIELD)?,
+                new_name: validate_display_name(
+                    read_required_string(object, SET_DEVICE_NAME_NAME_FIELD)?,
+                    SET_DEVICE_NAME_NAME_FIELD,
+                    "device name",
+                )?,
             })
         }
         SET_CLIP_NAME_KIND => {
@@ -3499,15 +3521,11 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                 SET_CLIP_NAME_KIND,
                 "unknownSetClipNameField",
             )?;
-            let new_name = read_required_string(object, SET_CLIP_NAME_NAME_FIELD)?;
-            if new_name.trim().is_empty() {
-                return Err(fault_json!(
-                    invalid_param,
-                    "clip name must not be empty or whitespace".to_owned(),
-                    "reason": "parameterMustBeNonEmpty",
-                    "field": SET_CLIP_NAME_NAME_FIELD,
-                ));
-            }
+            let new_name = validate_display_name(
+                read_required_string(object, SET_CLIP_NAME_NAME_FIELD)?,
+                SET_CLIP_NAME_NAME_FIELD,
+                "clip name",
+            )?;
             Ok(NoteOp::SetClipName {
                 clip_id: read_id(object, SET_CLIP_NAME_CLIP_FIELD)?,
                 old_name: String::new(),
@@ -3612,15 +3630,11 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                 SET_TRACK_NAME_KIND,
                 "unknownSetTrackNameField",
             )?;
-            let new_name = read_required_string(object, SET_TRACK_NAME_NAME_FIELD)?;
-            if new_name.trim().is_empty() {
-                return Err(fault_json!(
-                    invalid_param,
-                    "track name must not be empty or whitespace".to_owned(),
-                    "reason": "parameterMustBeNonEmpty",
-                    "field": SET_TRACK_NAME_NAME_FIELD,
-                ));
-            }
+            let new_name = validate_display_name(
+                read_required_string(object, SET_TRACK_NAME_NAME_FIELD)?,
+                SET_TRACK_NAME_NAME_FIELD,
+                "track name",
+            )?;
             Ok(NoteOp::SetTrackName {
                 track_id: read_id(object, SET_TRACK_NAME_TRACK_FIELD)?,
                 old_name: String::new(),
@@ -4545,6 +4559,35 @@ fn read_optional_finite_f32(
     Ok(Some(narrowed))
 }
 
+/// 是否为控制字符或零宽/双向不可见格式字符。
+fn is_invisible_or_control(c: char) -> bool {
+    c.is_control()
+        || matches!(
+            c,
+            '\u{200B}'..='\u{200F}'
+                | '\u{202A}'..='\u{202E}'
+                | '\u{2060}'..='\u{2064}'
+                | '\u{2066}'..='\u{2069}'
+                | '\u{FEFF}'
+        )
+}
+
+/// 校验显示名：非空、非纯空白、不含控制字符或零宽不可见格式字符。
+fn validate_display_name(text: String, field: &str, label: &str) -> Result<String, Fault> {
+    if text.trim().is_empty()
+        || text.chars().all(is_invisible_or_control)
+        || text.chars().any(is_invisible_or_control)
+    {
+        return Err(fault_json!(
+            invalid_param,
+            format!("{label} must not be empty, whitespace-only, or contain control/zero-width characters"),
+            "reason": "parameterMustBeNonEmpty",
+            "field": field,
+        ));
+    }
+    Ok(text)
+}
+
 /// 读一个**必填**的非空字符串（⛔ 空串不做真值强转，直接拒绝）。
 fn read_required_non_empty_string(
     object: &Map<String, Value>,
@@ -4558,9 +4601,9 @@ fn read_required_non_empty_string(
                 "reason": "valueMustBeString",
                 "received": raw,)
     })?;
-    if text.is_empty() {
+    if text.trim().is_empty() || text.chars().any(is_invisible_or_control) {
         return Err(fault_json!(invalid_param, format!(
-                "`{field}` 不能是空字符串 (模型的 `TrackV3::validate` 不查空名 ⇒ 空名会静默落盘)"
+                "`{field}` 不能是空字符串、纯空白或含控制/零宽字符 (模型的 `TrackV3::validate` 不查空名 ⇒ 空名会静默落盘)"
             ), "field": field,
                 "reason": "valueMustBeNonEmptyString",
                 "received": text,));
@@ -5091,9 +5134,9 @@ fn read_non_empty_string(
                 "reason": format!("{reason}MustBeString"),
                 "received": value,)
     })?;
-    if text.is_empty() {
+    if text.trim().is_empty() || text.chars().any(is_invisible_or_control) {
         return Err(
-            fault_json!(invalid_param, format!("`{payload_field}.{field}` 不得为空串"), "field": format!("{payload_field}.{field}"),
+            fault_json!(invalid_param, format!("`{payload_field}.{field}` 不得为空串、纯空白或含控制/零宽字符"), "field": format!("{payload_field}.{field}"),
                 "reason": reason,),
         );
     }

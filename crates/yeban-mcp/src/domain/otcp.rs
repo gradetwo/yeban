@@ -231,6 +231,7 @@ pub fn submit_correction(
 
 /// `yeban_correct_pitch_job` 的 plan：读收据；成功且未交付 ⇒ 建交付计划。
 pub fn plan_correct_pitch_job(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
+    let _ = require_active(domain)?;
     let job_id = parse_job_id(call)?;
     let config = OtcpConfig::default();
     let driver = OtcpDriver::new(config.clone());
@@ -247,7 +248,7 @@ pub fn plan_correct_pitch_job(domain: &Domain, call: &ToolCall) -> Result<Plan, 
 
 /// `yeban_correct_pitch_notes` 的 plan：只读收据里的音符表。
 pub fn plan_correct_pitch_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
-    let _ = domain;
+    let _ = require_active(domain)?;
     let config = OtcpConfig::default();
     let track_id = match call.arguments.get("trackId") {
         None => None,

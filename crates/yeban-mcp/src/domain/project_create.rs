@@ -184,10 +184,25 @@ pub fn parse_config(
         let name = value
             .as_str()
             .ok_or_else(|| invalid("`seed.clipName` 必须是字符串"))?;
-        if name.trim().is_empty() {
+        let trimmed = name.trim();
+        let has_invisible_or_ctrl = |c: char| {
+            c.is_control()
+                || matches!(
+                    c,
+                    '\u{200B}'..='\u{200F}'
+                        | '\u{202A}'..='\u{202E}'
+                        | '\u{2060}'..='\u{2064}'
+                        | '\u{2066}'..='\u{2069}'
+                        | '\u{FEFF}'
+                )
+        };
+        if trimmed.is_empty()
+            || trimmed.chars().all(has_invisible_or_ctrl)
+            || name.chars().any(has_invisible_or_ctrl)
+        {
             return Err(fault_json!(
                 invalid_param,
-                "seed.clipName must not be empty or whitespace".to_owned(),
+                "seed.clipName must not be empty, whitespace-only, or contain control/zero-width characters".to_owned(),
                 "reason": "parameterMustBeNonEmpty",
                 "field": "seed.clipName",
             ));

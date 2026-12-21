@@ -459,10 +459,26 @@ pub fn normalize_error_data(data: &mut Map<String, Value>) {
             data.insert("path".to_owned(), field);
         }
         (None, Some(path)) => {
-            data.insert("field".to_owned(), path);
+            if !path.as_str().is_some_and(is_filesystem_path) {
+                data.insert("field".to_owned(), path);
+            }
         }
         _ => {}
     }
+}
+
+/// 区分文件系统路径（如 `/tmp/a.wav`、`C:\a.wav`、`./out`）与参数路径（如 `ops[0].pitch`）。
+fn is_filesystem_path(s: &str) -> bool {
+    s.starts_with('/')
+        || s.starts_with("~/")
+        || s.starts_with("./")
+        || s.starts_with("../")
+        || s.starts_with("file://")
+        || s.contains('\\')
+        || (s.len() >= 3
+            && s.as_bytes()[0].is_ascii_alphabetic()
+            && s.as_bytes()[1] == b':'
+            && matches!(s.as_bytes()[2], b'/' | b'\\'))
 }
 
 fn reason_for_code(code: &str) -> String {
@@ -497,10 +513,13 @@ fn reason_for_code(code: &str) -> String {
 }
 
 fn infer_path(code: &str, data: &Map<String, Value>, call: &ToolCall) -> Option<String> {
+    if let Some(field) = data.get("field").and_then(Value::as_str) {
+        return Some(field.to_owned());
+    }
     if let Some(path) = data
         .get("path")
-        .or_else(|| data.get("field"))
         .and_then(Value::as_str)
+        .filter(|s| !is_filesystem_path(s))
     {
         return Some(path.to_owned());
     }

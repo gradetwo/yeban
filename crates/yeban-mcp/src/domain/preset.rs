@@ -1832,16 +1832,25 @@ fn preset_device(
     }
 }
 
-/// 捕获链设备的确定性身份。
+/// 捕获链设备的确定性身份（兼容旧 `preset-capture:{track}:{index}` 种子）。
 fn captured_chain_id(track_id: &EntityId, index: usize) -> EntityId {
     deterministic_id(&format!("preset-capture:{track_id}:{index}"))
 }
 
-/// 按槽位扫出**捕获链**设备的槽位（升序）。
+/// 捕获链**内置乐器**的确定性身份（与普通设备槽位物理隔离，消除 index-0 碰撞）。
+fn captured_instrument_id(track_id: &EntityId, index: usize) -> EntityId {
+    deterministic_id(&format!("preset-capture-inst:{track_id}:{index}"))
+}
+
+/// 扫出捕获链设备的槽位（升序）。覆盖槽位上界取 `max(track.devices.len(), 64)`，
+/// 避免旧链较短时漏检高下标捕获设备。
 fn captured_chain_slots(track: &TrackV3, track_id: &EntityId) -> Vec<usize> {
-    let known: std::collections::BTreeSet<EntityId> = (0..track.devices.len())
-        .map(|index| captured_chain_id(track_id, index))
-        .collect();
+    let scan_limit = track.devices.len().max(64);
+    let mut known: std::collections::BTreeSet<EntityId> = BTreeSet::new();
+    for index in 0..scan_limit {
+        known.insert(captured_chain_id(track_id, index));
+        known.insert(captured_instrument_id(track_id, index));
+    }
     track
         .devices
         .iter()
@@ -1922,6 +1931,13 @@ pub fn build_apply_ops(
             }
         }
     }
+    let mut used_ids: BTreeSet<EntityId> = track
+        .devices
+        .iter()
+        .enumerate()
+        .filter(|(idx, _)| !remove_slots.contains(idx))
+        .map(|(_, d)| d.id)
+        .collect();
     for slot in remove_slots.into_iter().rev() {
         ops.push(Op::RemoveDevice {
             track_id: *track_id,
@@ -1939,7 +1955,13 @@ pub fn build_apply_ops(
                 continue;
             }
             let mut rebuilt = device.clone();
-            rebuilt.id = captured_chain_id(track_id, index);
+            let mut key = index;
+            let mut candidate = captured_instrument_id(track_id, key);
+            while !used_ids.insert(candidate) {
+                key += 1;
+                candidate = captured_instrument_id(track_id, key);
+            }
+            rebuilt.id = candidate;
             ops.push(Op::InsertDevice {
                 track_id: *track_id,
                 slot_index: insert_pos,
@@ -1955,7 +1977,13 @@ pub fn build_apply_ops(
                 continue;
             }
             let mut rebuilt = device.clone();
-            rebuilt.id = captured_chain_id(track_id, index);
+            let mut key = index;
+            let mut candidate = captured_chain_id(track_id, key);
+            while !used_ids.insert(candidate) {
+                key += 1;
+                candidate = captured_chain_id(track_id, key);
+            }
+            rebuilt.id = candidate;
             ops.push(Op::InsertDevice {
                 track_id: *track_id,
                 slot_index: device_len,

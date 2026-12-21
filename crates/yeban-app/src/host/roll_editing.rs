@@ -8410,15 +8410,20 @@ pub(super) fn scroll_projection(
     ui: &MainWindow,
     port: Option<&Rc<UndoPort>>,
     fallback: &Rc<ViewState>,
-    cache: &Rc<std::cell::RefCell<Option<(Option<String>, f32, f32, Rc<ViewState>)>>>,
+    cache: &Rc<std::cell::RefCell<Option<(Option<String>, f32, f32, i32, String, Rc<ViewState>)>>>,
 ) -> Rc<ViewState> {
     let width = slint::ComponentHandle::window(ui).size().width as f32;
     let zoom = ui.get_roll_ticks_per_pixel() as f32;
+    let selected_track = ui.get_selected_track_index();
+    let selected_clip = ui.get_selected_clip_ulid().to_string();
     let key = port.and_then(|port| port.revision_key());
-    if let Some((cached_key, cached_width, cached_zoom, view)) = cache.borrow().as_ref()
+    if let Some((cached_key, cached_width, cached_zoom, cached_track, cached_clip, view)) =
+        cache.borrow().as_ref()
         && *cached_key == key
         && (*cached_width - width).abs() < 0.5
         && (*cached_zoom - zoom).abs() < f32::EPSILON
+        && *cached_track == selected_track
+        && *cached_clip == selected_clip
     {
         return Rc::clone(view);
     }
@@ -8428,7 +8433,14 @@ pub(super) fn scroll_projection(
                 .flatten()
         })
         .map_or_else(|| Rc::clone(fallback), Rc::new);
-    *cache.borrow_mut() = Some((key, width, zoom, Rc::clone(&view)));
+    *cache.borrow_mut() = Some((
+        key,
+        width,
+        zoom,
+        selected_track,
+        selected_clip,
+        Rc::clone(&view),
+    ));
     view
 }
 pub(super) fn install_roll_scroll(
@@ -8439,7 +8451,7 @@ pub(super) fn install_roll_scroll(
     let weak = ui.as_weak();
     #[allow(clippy::type_complexity)]
     let projection_cache: Rc<
-        std::cell::RefCell<Option<(Option<String>, f32, f32, Rc<ViewState>)>>,
+        std::cell::RefCell<Option<(Option<String>, f32, f32, i32, String, Rc<ViewState>)>>,
     > = Rc::new(std::cell::RefCell::new(None));
     ui.on_scroll_requested({
         let weak = weak.clone();

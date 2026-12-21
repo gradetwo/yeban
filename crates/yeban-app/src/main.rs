@@ -670,6 +670,7 @@ fn run_gui(
             }
         };
     let mut pending_startup_audio: Option<PendingStartupAudio> = None;
+    let startup_engine_gen = engine.engine_handle().borrow().generation();
     if engine.has_engine() {
         engine.set_audio_output_device(yeban_app::settings::load().audio_output_device);
         let config =
@@ -779,23 +780,36 @@ fn run_gui(
                 if let Some((cfg, pending, rx)) = pending_startup_audio.take() {
                     match rx.try_recv() {
                         Ok(Ok(handle)) => {
-                            // T-FIX-2019560：音频设备提交腿命名，启动期
-                            // heartbeat 长阻塞能归因到设备协商提交。
-                            let _audio_commit_scope = yeban_app::ui_timing::TimingScope::new(
-                                "heartbeat-audio-device-commit",
-                            );
-                            let opening = production_tick
-                                .borrow_mut()
-                                .commit_opened_device(pending, handle);
-                            ui_tick.set_audio_output_silent(false);
-                            cli::emit(&[opening.status_line()]);
-                            if yeban_app::debug_out::enabled() {
-                                let trace: Vec<String> = opening
-                                    .negotiation_trace
-                                    .iter()
-                                    .map(|line| format!("[debug] {line}"))
-                                    .collect();
-                                yeban_app::debug_out::emit(&trace);
+                            let current_gen = production_tick
+                                .borrow()
+                                .engine_handle()
+                                .borrow()
+                                .generation();
+                            if current_gen != startup_engine_gen {
+                                // 启动期音频设备尚未打开前用户已切换工程（引擎已换代），
+                                // 丢弃过期句柄，防止覆盖新工程的 BPM/播放头/设备状态。
+                                let _ = std::thread::Builder::new()
+                                    .name("yeban-audio-close".to_owned())
+                                    .spawn(move || drop(handle));
+                            } else {
+                                // T-FIX-2019560：音频设备提交腿命名，启动期
+                                // heartbeat 长阻塞能归因到设备协商提交。
+                                let _audio_commit_scope = yeban_app::ui_timing::TimingScope::new(
+                                    "heartbeat-audio-device-commit",
+                                );
+                                let opening = production_tick
+                                    .borrow_mut()
+                                    .commit_opened_device(pending, handle);
+                                ui_tick.set_audio_output_silent(false);
+                                cli::emit(&[opening.status_line()]);
+                                if yeban_app::debug_out::enabled() {
+                                    let trace: Vec<String> = opening
+                                        .negotiation_trace
+                                        .iter()
+                                        .map(|line| format!("[debug] {line}"))
+                                        .collect();
+                                    yeban_app::debug_out::emit(&trace);
+                                }
                             }
                         }
                         Ok(Err(open_error)) => {

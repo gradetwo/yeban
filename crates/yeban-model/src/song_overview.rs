@@ -88,12 +88,48 @@ fn exact_beats_per_bar(project: &YebanProjectV1) -> f32 {
     (numerator * 4.0 / denominator).max(0.25)
 }
 
-/// 打击轨判定（Phase 1 启发式，见模块文档）：采样器绑定路径含 `drum`/`perc`。
+/// 打击轨判定：采样器路径、轨预设 ID 或内置乐器名包含打击乐特征词。
 #[must_use]
 fn track_is_percussion(track: &TrackV3) -> bool {
-    track.sampler.as_ref().is_some_and(|binding| {
-        let path = binding.path.to_ascii_lowercase();
-        path.contains("drum") || path.contains("perc")
+    fn has_perc_keyword(raw: &str) -> bool {
+        let lower = raw.to_ascii_lowercase();
+        const KEYWORDS: &[&str] = &[
+            "drum",
+            "perc",
+            "kick",
+            "snare",
+            "hihat",
+            "hi-hat",
+            "cymbal",
+            "taiko",
+            "808",
+            "909",
+            "conga",
+            "bongo",
+            "shaker",
+            "tambourine",
+        ];
+        KEYWORDS.iter().any(|kw| lower.contains(kw))
+    }
+
+    if track
+        .sampler
+        .as_ref()
+        .is_some_and(|binding| has_perc_keyword(&binding.path))
+    {
+        return true;
+    }
+    if track
+        .preset
+        .as_deref()
+        .and_then(|p| p.preset_id.as_deref())
+        .is_some_and(has_perc_keyword)
+    {
+        return true;
+    }
+    track.devices.iter().any(|device| {
+        device.kind == crate::project::DeviceKind::InternalInstrument
+            && has_perc_keyword(&device.name)
     })
 }
 

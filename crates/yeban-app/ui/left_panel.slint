@@ -1200,10 +1200,7 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                                 }
                             }
 
-                            if root.selected-track-inserts.length == 0
-                                || (root.selected-track-inserts[0] == ""
-                                    && (root.selected-track-inserts.length < 2 || root.selected-track-inserts[1] == "")
-                                    && (root.selected-track-inserts.length < 3 || root.selected-track-inserts[2] == "")) : Rectangle {
+                            if root.selected-track-inserts.length == 0 : Rectangle {
                                 height: 24px;
                                 background: empty_ins_touch.has-hover ? Tokens.accent.with-alpha(0.18) : (Tokens.texture-physical ? Tokens.void-brush : Tokens.bg-lane2);
                                 border-radius: 3px;

@@ -2045,7 +2045,10 @@ pub const SUSTAIN_PEDAL_CC: u8 = 64;
 pub const SUSTAIN_PEDAL_ON_THRESHOLD: f32 = 64.0;
 
 /// 取一条轨的延音踏板泳道（`MidiCc{64}`），**读通且有点的才算**。
-fn sustain_pedal_lane(track: &TrackV3) -> Option<AutomationLane> {
+/// 把轨上全部启用的 CC64 延音踏板泳道编译为查询结构。
+/// 多条并发泳道按所有节拍点取逐点最大值，并标记 `step: true` 保持阶梯语义
+/// （避免污染 `yeban_model::CurveType`）。
+fn sustain_pedal_compiled(track: &TrackV3) -> Option<CompiledSustainPedal> {
     let lanes: Vec<&AutomationLane> = track
         .automation_lanes
         .values()
@@ -2064,7 +2067,7 @@ fn sustain_pedal_lane(track: &TrackV3) -> Option<AutomationLane> {
         return None;
     }
     if lanes.len() == 1 {
-        return Some(lanes[0].clone());
+        return Some(CompiledSustainPedal::from_lane(lanes[0]));
     }
     let mut ticks: BTreeSet<u64> = BTreeSet::new();
     for lane in &lanes {
@@ -2074,34 +2077,15 @@ fn sustain_pedal_lane(track: &TrackV3) -> Option<AutomationLane> {
         .iter()
         .map(|lane| yeban_model::CompiledAutomationLane::from_lane(lane))
         .collect();
-    let mut points: BTreeMap<EntityId, AutomationPoint> = BTreeMap::new();
+    let mut knots = Vec::with_capacity(ticks.len());
     for tick in ticks {
         let value = compiled
             .iter_mut()
             .filter_map(|lane| lane.value_at(tick))
             .fold(f32::NEG_INFINITY, f32::max);
-        let id = EntityId::new();
-        points.insert(
-            id,
-            AutomationPoint {
-                id,
-                tick,
-                value,
-                curve: CurveType::Step,
-            },
-        );
+        knots.push((tick, value, CurveType::Linear, true));
     }
-    Some(AutomationLane {
-        target: AutomationTarget::MidiCc {
-            track_id: track.id,
-            controller: SUSTAIN_PEDAL_CC,
-            channel: None,
-        },
-        points,
-        read_enabled: true,
-        write_mode: AutomationWriteMode::Off,
-        domain: None,
-    })
+    Some(CompiledSustainPedal { knots })
 }
 
 /// 预编译的延音踏板查询结构：每轨编译一次，逐音符 `O(log P)` 零分配查询。
@@ -2109,7 +2093,8 @@ fn sustain_pedal_lane(track: &TrackV3) -> Option<AutomationLane> {
 /// 修复 `ISS-MXW12BNC-B0C81B`（首事件前默认为抬起 0.0，绝不向后钳位复活已结束音符）
 /// 与 `ISS-MXW12AUO-F870C6`（未抬起踏板保持至全工程/摆放/CC64 尾端）。
 struct CompiledSustainPedal {
-    knots: Vec<(u64, f32, CurveType)>,
+    /// `(tick, value, curve, step)`；`step == true` 表示多泳道合并后的阶梯保持语义。
+    knots: Vec<(u64, f32, CurveType, bool)>,
 }
 
 impl CompiledSustainPedal {
@@ -2117,7 +2102,7 @@ impl CompiledSustainPedal {
         let knots = lane
             .points_in_tick_order()
             .into_iter()
-            .map(|p| (p.tick, p.value, p.curve))
+            .map(|p| (p.tick, p.value, p.curve, false))
             .collect();
         Self { knots }
     }
@@ -2127,21 +2112,27 @@ impl CompiledSustainPedal {
         if self.knots.is_empty() || tick < self.knots[0].0 {
             return None;
         }
-        let idx = self.knots.partition_point(|&(t, _, _)| t <= tick);
-        let (t0, v0, curve0) = self.knots[idx - 1];
+        let idx = self.knots.partition_point(|&(t, _, _, _)| t <= tick);
+        let (t0, v0, curve0, step0) = self.knots[idx - 1];
         if idx >= self.knots.len() || tick == t0 {
             return Some(v0);
         }
-        let (t1, v1, _) = self.knots[idx];
+        if step0 {
+            return Some(v0);
+        }
+        let (t1, v1, _, _) = self.knots[idx];
         match curve0 {
-            CurveType::Step => Some(v0),
-            CurveType::Linear | CurveType::Exponential | CurveType::SCurve => {
+            CurveType::Linear
+            | CurveType::Exponential
+            | CurveType::Logarithmic
+            | CurveType::SCurve => {
                 let span = t1.saturating_sub(t0) as f64;
                 if span <= 0.0 {
                     Some(v0)
                 } else {
-                    let frac = (tick.saturating_sub(t0) as f64 / span).clamp(0.0, 1.0);
-                    Some((f64::from(v0) + frac * f64::from(v1 - v0)) as f32)
+                    let frac = (tick.saturating_sub(t0) as f64 / span).clamp(0.0, 1.0) as f32;
+                    let eased = curve0.ease(frac);
+                    Some((f64::from(v0) + f64::from(eased) * f64::from(v1 - v0)) as f32)
                 }
             }
         }
@@ -2156,36 +2147,37 @@ impl CompiledSustainPedal {
         if value < SUSTAIN_PEDAL_ON_THRESHOLD || value.is_nan() {
             return note_end_tick;
         }
-        let first_after = self.knots.partition_point(|&(t, _, _)| t <= note_end_tick);
+        let first_after = self
+            .knots
+            .partition_point(|&(t, _, _, _)| t <= note_end_tick);
         let mut prev_tick = note_end_tick;
         let mut prev_val = value;
-        let mut prev_curve = if first_after > 0 {
-            self.knots[first_after - 1].2
+        let mut prev_step = if first_after > 0 {
+            self.knots[first_after - 1].3
         } else {
-            CurveType::Step
+            true
         };
         let mut release_tick: Option<u64> = None;
-        for &(tick1, value1, curve1) in &self.knots[first_after..] {
+        for &(tick1, value1, _curve1, step1) in &self.knots[first_after..] {
             if prev_val >= SUSTAIN_PEDAL_ON_THRESHOLD && value1 < SUSTAIN_PEDAL_ON_THRESHOLD {
-                release_tick = Some(match prev_curve {
-                    CurveType::Step => tick1,
-                    CurveType::Linear | CurveType::Exponential | CurveType::SCurve => {
-                        let span = tick1.saturating_sub(prev_tick) as f64;
-                        let frac = f64::from(prev_val - SUSTAIN_PEDAL_ON_THRESHOLD)
-                            / f64::from(prev_val - value1);
-                        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-                        {
-                            (prev_tick as f64 + frac * span).round() as u64
-                        }
+                release_tick = Some(if prev_step {
+                    tick1
+                } else {
+                    let span = tick1.saturating_sub(prev_tick) as f64;
+                    let frac = f64::from(prev_val - SUSTAIN_PEDAL_ON_THRESHOLD)
+                        / f64::from(prev_val - value1);
+                    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+                    {
+                        (prev_tick as f64 + frac * span).round() as u64
                     }
                 });
                 break;
             }
             prev_tick = tick1;
             prev_val = value1;
-            prev_curve = curve1;
+            prev_step = step1;
         }
-        let last_knot_tick = self.knots.last().map_or(0, |&(t, _, _)| t);
+        let last_knot_tick = self.knots.last().map_or(0, |&(t, _, _, _)| t);
         let ceiling = hold_ceiling_tick.max(last_knot_tick);
         release_tick.unwrap_or(ceiling).max(note_end_tick)
     }
@@ -2281,7 +2273,7 @@ fn project_single_track_schedule(
         .sum();
     let mut notes: Vec<ScheduledNote> = Vec::with_capacity(estimated_notes.min(note_cap));
     let mut pitch_shapes: Vec<PitchShape> = Vec::new();
-    let pedal_lane = sustain_pedal_lane(track).map(|lane| CompiledSustainPedal::from_lane(&lane));
+    let pedal_lane = sustain_pedal_compiled(track);
     let track_end_tick = if pedal_lane.is_some() {
         track
             .clips

@@ -358,11 +358,17 @@ impl SongOverviewProvider for RealSongOverviewProvider {
                 )
             })?
             .beats_per_bar();
-        Ok(map_song_overview(
+        let tempo_map =
+            yeban_model::time_math::TempoMap::new(project.bpm, project.tempo_map.clone());
+        let bar_grid =
+            yeban_model::BarGrid::new(project.time_signature, &project.time_signature_map);
+        Ok(map_song_overview_with_timing(
             &dsp_overview,
             Some(project.id.to_canonical_string()),
             request.resolution,
             beats,
+            Some(&tempo_map),
+            bar_grid.as_ref(),
         ))
     }
 }
@@ -386,11 +392,15 @@ pub fn score_only_overview_with_resolution(
     let beats = score.beats_per_bar();
     let options = AnalysisOptions::default();
     let dsp = analyze_song_overview_with_options(&score, None, &options);
-    Ok(map_song_overview(
+    let tempo_map = yeban_model::time_math::TempoMap::new(project.bpm, project.tempo_map.clone());
+    let bar_grid = yeban_model::BarGrid::new(project.time_signature, &project.time_signature_map);
+    Ok(map_song_overview_with_timing(
         &dsp,
         Some(project.id.to_canonical_string()),
         resolution,
         beats,
+        Some(&tempo_map),
+        bar_grid.as_ref(),
     ))
 }
 
@@ -435,13 +445,26 @@ fn samples_from_table(table: SampledProviderTable) -> Vec<ArmedSfzSample> {
         .collect()
 }
 
-/// dsp 列式总览 → MCP 行式 §8.2 structs。
+/// dsp 列式总览 → MCP 行式 §8.2 structs（无外部速度图/拍号图时使用固定 BPM）。
 #[must_use]
 pub fn map_song_overview(
     overview: &DspSongOverview,
     project_id: Option<String>,
     resolution: Resolution,
     beats_per_bar: u32,
+) -> McpSongOverview {
+    map_song_overview_with_timing(overview, project_id, resolution, beats_per_bar, None, None)
+}
+
+/// dsp 列式总览 → MCP 行式 §8.2 structs（拍级展开尊重 `TempoMap` 与 `BarGrid`）。
+#[must_use]
+pub fn map_song_overview_with_timing(
+    overview: &DspSongOverview,
+    project_id: Option<String>,
+    resolution: Resolution,
+    beats_per_bar: u32,
+    tempo_map: Option<&yeban_model::time_math::TempoMap>,
+    bar_grid: Option<&yeban_model::BarGrid>,
 ) -> McpSongOverview {
     let total_bars = overview.song_meta.total_bars as usize;
     let series = &overview.bar_series;
@@ -493,14 +516,32 @@ pub fn map_song_overview(
     );
     debug_assert_eq!(series.bands_tilted_db.len(), total_bars, "dsp bands 列长度");
 
+    let ppq = yeban_model::ids::PPQ;
     let mut bar_series: Vec<BarRow> = Vec::with_capacity(total_bars);
     for index in 0..total_bars {
         let envelope_lo = f64::from(series.envelope_lo[index]);
         let envelope_hi = f64::from(series.envelope_hi[index]);
+        let bar_num = series.bar[index] as u64;
+        let bar_time_sec = if let Some(tm) = tempo_map {
+            let bar_idx = bar_num.saturating_sub(1);
+            let start_tick = bar_grid
+                .and_then(|g| g.bar_start_tick(bar_idx))
+                .unwrap_or_else(|| {
+                    bar_idx
+                        .saturating_mul(u64::from(beats_per_bar.max(1)))
+                        .saturating_mul(ppq)
+                });
+            tm.micros_at_tick(start_tick, ppq)
+                .map_or(f64::from(series.time_sec[index]), |us| {
+                    us as f64 / 1_000_000.0
+                })
+        } else {
+            f64::from(series.time_sec[index])
+        };
         bar_series.push(BarRow {
-            bar: series.bar[index] as u64,
+            bar: bar_num,
             beat: None,
-            time_sec: f64::from(series.time_sec[index]),
+            time_sec: bar_time_sec,
             section: series.section[index].clone(),
             tension: f64::from(series.tension[index]),
             valence_hue: f64::from(series.valence_hue[index]),
@@ -531,6 +572,8 @@ pub fn map_song_overview(
             bar_series,
             beats_per_bar,
             f64::from(overview.song_meta.base_bpm),
+            tempo_map,
+            bar_grid,
         );
     }
     McpSongOverview {
@@ -629,20 +672,52 @@ pub fn map_song_overview(
     }
 }
 
-/// 小节行 → 拍行：每小节展开成 `beats_per_bar` 行，值继承所属小节，
-fn expand_to_beats(bar_series: Vec<BarRow>, beats_per_bar: u32, base_bpm: f64) -> Vec<BarRow> {
-    let beats = beats_per_bar.max(1);
+/// 小节行 → 拍行：有 `BarGrid` 时按小节真实拍数展开；有 `TempoMap` 时按真实变速时间轴换算 `time_sec`。
+fn expand_to_beats(
+    bar_series: Vec<BarRow>,
+    beats_per_bar: u32,
+    base_bpm: f64,
+    tempo_map: Option<&yeban_model::time_math::TempoMap>,
+    bar_grid: Option<&yeban_model::BarGrid>,
+) -> Vec<BarRow> {
+    let default_beats = beats_per_bar.max(1);
     let beat_sec = if base_bpm > 0.0 && base_bpm.is_finite() {
         60.0 / base_bpm
     } else {
         0.5
     };
-    let mut beat_series: Vec<BarRow> = Vec::with_capacity(bar_series.len() * beats as usize);
+    let ppq = yeban_model::ids::PPQ;
+    let mut beat_series: Vec<BarRow> =
+        Vec::with_capacity(bar_series.len() * default_beats as usize);
     for row in bar_series {
-        for beat in 1..=beats {
+        let bar_idx = row.bar.saturating_sub(1);
+        let (bar_start_tick, bar_beats) = if let Some(grid) = bar_grid {
+            let start = grid
+                .bar_start_tick(bar_idx)
+                .unwrap_or(bar_idx * u64::from(default_beats) * ppq);
+            let next = grid
+                .bar_start_tick(bar_idx + 1)
+                .unwrap_or(start + u64::from(default_beats) * ppq);
+            let beats = ((next.saturating_sub(start) + ppq / 2) / ppq).max(1) as u32;
+            (Some(start), beats)
+        } else {
+            (
+                Some(bar_idx * u64::from(default_beats) * ppq),
+                default_beats,
+            )
+        };
+        for beat in 1..=bar_beats {
             let mut beat_row = row.clone();
             beat_row.beat = Some(u64::from(beat));
-            beat_row.time_sec = row.time_sec + f64::from(beat - 1) * beat_sec;
+            beat_row.time_sec = if let (Some(tm), Some(start_tick)) = (tempo_map, bar_start_tick) {
+                let tick = start_tick.saturating_add(u64::from(beat - 1).saturating_mul(ppq));
+                tm.micros_at_tick(tick, ppq).map_or_else(
+                    || row.time_sec + f64::from(beat - 1) * beat_sec,
+                    |us| us as f64 / 1_000_000.0,
+                )
+            } else {
+                row.time_sec + f64::from(beat - 1) * beat_sec
+            };
             beat_series.push(beat_row);
         }
     }

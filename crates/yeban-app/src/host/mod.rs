@@ -990,7 +990,7 @@ pub(super) fn roll_visible_row_count(ui: &MainWindow) -> i32 {
     }
     #[allow(clippy::cast_possible_truncation)]
     let visible = (grid_h / row_h).floor() as i32;
-    visible.clamp(ROLL_LANE_COUNT, max_rows)
+    visible.clamp(1, max_rows)
 }
 
 /// 卷帘当前纵向音高窗口（**唯一**口径；覆盖全部渲染行含 C2–B3 低音区）。

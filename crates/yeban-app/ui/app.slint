@@ -2424,11 +2424,7 @@ export component MainWindow inherits Window {
                     selected-track-vol: root.tracks.length > 0 ? root.tracks[root.safe-selected-idx].volume_db : 0.0;
                     selected-track-vol-display: root.track-volumes.length > root.safe-selected-idx ? root.track-volumes[root.safe-selected-idx] : "";
                     selected-track-peak: root.tracks.length > 0 && root.track-meter-levels.length > root.safe-selected-idx ? root.track-meter-levels[root.safe-selected-idx] : 0.0;
-                    selected-track-inserts: root.tracks.length > 0 ? [
-                        root.tracks[root.safe-selected-idx].insert1,
-                        root.tracks[root.safe-selected-idx].insert2,
-                        root.tracks[root.safe-selected-idx].insert3
-                    ] : [];
+                    selected-track-inserts: root.tracks.length > 0 ? root.device-names : [];
                     sfz-report-track-names: root.track-names;
                     sfz-report-bound: root.track-sfz-report-bound;
                     sfz-report-lines: root.track-sfz-report-lines;
@@ -3619,6 +3615,7 @@ export component MainWindow inherits Window {
             x: max(12px, root.width - (root.toast-action-visible ? 574px : 454px));
             y: 54px;
             width: min(root.width - 24px, root.toast-action-visible ? 560px : 440px);
+            height: max(34px, toast_layout.preferred-height);
             min-height: 34px;
             background: Tokens.bg-void;
             border-radius: 6px;
@@ -3628,7 +3625,7 @@ export component MainWindow inherits Window {
             accessible-id: "toast-banner";
             accessible-label: root.toast-is-error ? @tr("错误：{}", root.toast-message) : @tr("提示：{}", root.toast-message);
 
-            HorizontalLayout {
+            toast_layout := HorizontalLayout {
                 padding-top: 6px;
                 padding-bottom: 6px;
                 padding-left: 12px;
