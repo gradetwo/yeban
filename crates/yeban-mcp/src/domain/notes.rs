@@ -7994,7 +7994,7 @@ fn compile_inner(
                 derived_id_from_batch,
             } => {
                 let mut track = track.clone();
-                reject_master_name_alias(project, &track.name, None)?;
+                reject_master_name_alias(&project, &track.name, None)?;
                 if let Some(_batch_index) = derived_id_from_batch {
                     // Use a fresh random EntityId when trackId is omitted so deleting and
                     // recreating a track with the same name never resurrects an old trackId

@@ -5718,9 +5718,9 @@ fn plan_apply_preset(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         let declared = status["declaredSampleCount"].as_u64().unwrap_or(0);
         let present = status["presentSampleCount"].as_u64().unwrap_or(0);
         let parse_error = !status["parseError"].is_null();
-        if instrument_status.is_some() && (parse_error || (declared > 0 && present == 0)) {
+        if instrument_status.is_some() && (parse_error || (declared > 0 && present < declared)) {
             return Err(fault_json!(invalid_param, format!(
-                "预制 `{preset_id}` 的乐器样本不可用（present={present}, declared={declared}{}），拒绝创建可合并的采样器提案；先安装样本包再重试",
+                "预制 `{preset_id}` 的乐器样本不完整（present={present}, declared={declared}{}），拒绝创建可合并的采样器提案；先安装完整样本包再重试",
                 if parse_error {
                     ", SFZ 解析失败"
                 } else {
@@ -5737,7 +5737,7 @@ fn plan_apply_preset(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
                 "parseError": status["parseError"].clone(),
                 "proposalCreated": false,
                 "nextStep": {
-                    "action": "先安装该预制声明的样本包，再用 yeban_list_presets 复核 sampleStatus（present 必须大于 0）后重试 apply_preset",
+                    "action": "先安装该预制声明的完整样本包，再用 yeban_list_presets 复核 sampleStatus（presentSampleCount 必须等于 declaredSampleCount）后重试 apply_preset",
                     "tool": "yeban_list_presets",
                     "arguments": {"kind": "system"}
                 }));
