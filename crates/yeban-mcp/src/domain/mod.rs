@@ -9804,6 +9804,39 @@ fn proposal_warnings(
     warnings.extend(containment_overlap_no_crossfade_warnings(project, ops));
     warnings.extend(sampler_binding_warnings(project_path, ops));
     warnings.extend(same_name_clip_warnings(project, ops));
+    warnings.extend(routing_gain_shadow_warnings(project, ops));
+    warnings
+}
+
+/// `setRoutingGain` 写的静态边增益若被启用的 `SendGain` 自动化泳道覆盖，
+/// 渲染时静态值不会生效（ISS-MXWMKMAL-47B534）—— 响亮告警而不是静默遮蔽。
+fn routing_gain_shadow_warnings(project: &YebanProjectV1, ops: &[Op]) -> Vec<Value> {
+    let mut warnings = Vec::new();
+    walk_ops(ops, &mut |op| {
+        let Op::SetRoutingGain { edge_id, .. } = op else {
+            return;
+        };
+        for (track_id, track) in &project.tracks {
+            for (lane_id, lane) in &track.automation_lanes {
+                if !lane.read_enabled || lane.points.is_empty() {
+                    continue;
+                }
+                if let yeban_model::project::AutomationTarget::SendGain {
+                    edge_id: lane_edge, ..
+                } = lane.target
+                    && lane_edge == *edge_id
+                {
+                    warnings.push(serde_json::json!({
+                        "code": "routingGainShadowedByAutomation",
+                        "edgeId": edge_id.to_canonical_string(),
+                        "trackId": track_id.to_canonical_string(),
+                        "laneId": lane_id.to_canonical_string(),
+                        "hint": "该发送边存在启用的 SendGain 自动化泳道：渲染以泳道值为准，静态 gain_db 不会生效；请改写自动化点或关闭/清空该泳道",
+                    }));
+                }
+            }
+        }
+    });
     warnings
 }
 

@@ -369,9 +369,20 @@ fn read_only_gates_saving_but_not_the_two_sfz_tools() {
         readings[0].0, readings[1].0,
         "`yeban_load_sfz` 的读数不得随 read_only 变"
     );
+    let normalize_paths = |value: &Value| -> Value {
+        let mut normalized = value.clone();
+        if let Some(object) = normalized.as_object_mut() {
+            object.remove("path");
+            if let Some(request) = object.get_mut("request").and_then(Value::as_object_mut) {
+                request.remove("path");
+            }
+        }
+        normalized
+    };
     assert_eq!(
-        readings[0].1, readings[1].1,
-        "`yeban_render_sfz_wav` 的读数不得随 read_only 变"
+        normalize_paths(&readings[0].1),
+        normalize_paths(&readings[1].1),
+        "`yeban_render_sfz_wav` 的读数不得随 read_only 变（忽略各自的输出路径）"
     );
 }
 
@@ -380,7 +391,8 @@ fn read_only_gates_saving_but_not_the_two_sfz_tools() {
 fn the_embedded_dispatcher_matches_the_stdio_assembly_field_by_field() {
     let scratch = Scratch::new("compare");
     let sfz = fixture_sfz(&scratch);
-    let wav = scratch.join("compare.wav");
+    let wav_embedded = scratch.join("compare-embedded.wav");
+    let wav_stdio = scratch.join("compare-stdio.wav");
 
     let mut embedded = embedded(&scratch, false);
     let mut stdio = stdio_shaped(&scratch, INJECTED_NOW_MS, false);
@@ -417,7 +429,7 @@ fn the_embedded_dispatcher_matches_the_stdio_assembly_field_by_field() {
         json!({
             "instrumentId": instrument_id,
             "frames": 4_800,
-            "path": wav.display().to_string(),
+            "path": wav_embedded.display().to_string(),
             "note": 60,
         }),
     );
@@ -428,7 +440,7 @@ fn the_embedded_dispatcher_matches_the_stdio_assembly_field_by_field() {
         json!({
             "instrumentId": instrument_id,
             "frames": 4_800,
-            "path": wav.display().to_string(),
+            "path": wav_stdio.display().to_string(),
             "note": 60,
         }),
     );
@@ -470,9 +482,20 @@ fn the_embedded_dispatcher_matches_the_stdio_assembly_field_by_field() {
         embedded_load["data"], stdio_load["data"],
         "两条装配的 `yeban_load_sfz` 报文必须逐项相同"
     );
+    let normalize_paths = |value: &Value| -> Value {
+        let mut normalized = value.clone();
+        if let Some(object) = normalized.as_object_mut() {
+            object.remove("path");
+            if let Some(request) = object.get_mut("request").and_then(Value::as_object_mut) {
+                request.remove("path");
+            }
+        }
+        normalized
+    };
     assert_eq!(
-        embedded_render["data"], stdio_render["data"],
-        "两条装配的 `yeban_render_sfz_wav` 报文必须逐项相同"
+        normalize_paths(&embedded_render["data"]),
+        normalize_paths(&stdio_render["data"]),
+        "两条装配的 `yeban_render_sfz_wav` 报文必须逐项相同（忽略各自的输出路径）"
     );
     assert!(
         embedded_render["data"].get("renderedAtUnixMs").is_none(),

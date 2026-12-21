@@ -326,10 +326,15 @@ pub fn existing_target_files(
         track_ids: None,
         include_buses: false,
     };
-    stems::stem_target_paths(project, &request)
+    let mut targets: Vec<std::path::PathBuf> = stems::stem_target_paths(project, &request)
         .into_iter()
         .filter(|path| path.exists())
-        .collect()
+        .collect();
+    let manifest = out_dir.join(stems::STEMS_MANIFEST_FILE_NAME);
+    if manifest.exists() && !targets.contains(&manifest) {
+        targets.push(manifest);
+    }
+    targets
 }
 
 /// T-FIX-2005915：同名覆盖三态判定（纯函数判据）。

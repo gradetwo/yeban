@@ -39,7 +39,8 @@
         "unrecognisedEffectParam",
         "unroutedTracks",
         "unrecognisedInstrumentParam",
-        "noOp"
+        "noOp",
+        "routingGainShadowedByAutomation"
       ]
     },
     "ToolCall": {
