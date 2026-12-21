@@ -500,22 +500,26 @@ impl LockGuard {
 
 impl Drop for LockGuard {
     fn drop(&mut self) {
-        if let Some(file) = self.file.as_ref() {
+        if let Some(file) = self.file.take() {
             if self.mode.is_exclusive() {
-                if path_is_same_file(&self.path, file).unwrap_or(false) {
+                if path_is_same_file(&self.path, &file).unwrap_or(false) {
                     let _ = std::fs::remove_file(&self.path);
                 }
-            } else if platform::try_lock_exclusive(file).is_ok()
-                && file.metadata().is_ok_and(|meta| meta.len() == 0)
-                && path_is_same_file(&self.path, file).unwrap_or(false)
-            {
-                // SharedRead readers leave behind a 0-byte `.lock` file that would
-                // otherwise make the next ExclusiveWrite falsely report stale-lock takeover.
-                let _ = std::fs::remove_file(&self.path);
+                let _ = platform::release(&file);
+            } else {
+                // Windows 不允许在同一句柄上把已持有的共享锁直接升级为独占锁；
+                // 先释放共享锁，再独占试探是否只剩空文件可安全删除。
+                let _ = platform::release(&file);
+                if platform::try_lock_exclusive(&file).is_ok()
+                    && file.metadata().is_ok_and(|meta| meta.len() == 0)
+                    && path_is_same_file(&self.path, &file).unwrap_or(false)
+                {
+                    // SharedRead readers leave behind a 0-byte `.lock` file that would
+                    // otherwise make the next ExclusiveWrite falsely report stale-lock takeover.
+                    let _ = std::fs::remove_file(&self.path);
+                }
+                let _ = platform::release(&file);
             }
-        }
-        if let Some(file) = self.file.take() {
-            let _ = platform::release(&file);
             drop(file);
         }
     }
