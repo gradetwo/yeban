@@ -198,19 +198,29 @@ fn plan_inner(
     let knob_moved = old_value.to_bits() != value.to_bits();
     let mappings_changed = mappings != macro_parameter.mappings.as_slice();
     let recompute_start = knob_moved || mappings_changed;
+    let mut visited: std::collections::BTreeSet<(EntityId, usize)> =
+        std::collections::BTreeSet::new();
+    visited.insert((*track_id, macro_index));
+    // Track cross-macro value updates to emit after direct mappings (cycle-guarded, depth <= 8).
+    let mut pending_macros: Vec<(EntityId, usize, f32, f32, usize)> = Vec::new();
     for (mapping_index, mapping) in mappings.iter().enumerate() {
         let target: AutomationTarget = mapping.target;
         let baseline = target
             .static_value(project)
             .map_err(|error| from_model("宏级联基线", &error))?;
+        let target_track = project.tracks.get(&target.track_id());
+        let is_macro_target = matches!(target, AutomationTarget::Macro { .. });
+        let mut final_level = baseline + value * mapping.depth;
+        if is_macro_target {
+            final_level = final_level.clamp(0.0, 1.0);
+        }
         for (step, tick) in [0_u64, cascade_ticks].into_iter().enumerate() {
             let point_id = macro_cascade_point_id(*track_id, macro_index, mapping_index, step);
-            let old_point = track
-                .automation_lanes
-                .get(&target)
+            let old_point = target_track
+                .and_then(|t| t.automation_lanes.get(&target))
                 .and_then(|lane| lane.points.get(&point_id))
                 .copied();
-            let level = if step == 0 {
+            let raw_level = if step == 0 {
                 if recompute_start {
                     baseline + old_value * mapping.depth
                 } else {
@@ -218,6 +228,11 @@ fn plan_inner(
                 }
             } else {
                 baseline + value * mapping.depth
+            };
+            let level = if is_macro_target {
+                raw_level.clamp(0.0, 1.0)
+            } else {
+                raw_level
             };
             cascade_points.push(point_id);
             ops.push(Op::SetAutomationPoint {
@@ -232,6 +247,84 @@ fn plan_inner(
                 },
             });
         }
+        if let AutomationTarget::Macro {
+            track_id: dst_track,
+            macro_index: dst_idx,
+        } = target
+            && visited.insert((dst_track, dst_idx))
+        {
+            pending_macros.push((dst_track, dst_idx, baseline, final_level, 1));
+        }
+    }
+    // 修复 ISS-MXW3S3Z1-B58227：跨宏映射 Macro#A -> Macro#B 同步更新目标宏 value
+    // 并递归展开下游叶子级联点（带环检测与最大深度 8 护栏）。
+    const MAX_MACRO_CASCADE_DEPTH: usize = 8;
+    let mut queue = std::collections::VecDeque::from(pending_macros);
+    while let Some((dst_track_id, dst_macro_idx, dst_old, dst_new, depth)) = queue.pop_front() {
+        if depth > MAX_MACRO_CASCADE_DEPTH {
+            break;
+        }
+        let Some(dst_track) = project.tracks.get(&dst_track_id) else {
+            continue;
+        };
+        let Some(dst_mp) = dst_track.macros.get(dst_macro_idx) else {
+            continue;
+        };
+        ops.push(Op::SetMacro {
+            track_id: dst_track_id,
+            macro_index: dst_macro_idx,
+            old_val: dst_old,
+            new_val: dst_new,
+        });
+        for (sub_idx, sub_mapping) in dst_mp.mappings.iter().enumerate() {
+            let sub_target = sub_mapping.target;
+            let Ok(sub_base) = sub_target.static_value(project) else {
+                continue;
+            };
+            let sub_track = project.tracks.get(&sub_target.track_id());
+            let sub_is_macro = matches!(sub_target, AutomationTarget::Macro { .. });
+            let mut sub_final = sub_base + dst_new * sub_mapping.depth;
+            if sub_is_macro {
+                sub_final = sub_final.clamp(0.0, 1.0);
+            }
+            for (step, tick) in [0_u64, cascade_ticks].into_iter().enumerate() {
+                let point_id = macro_cascade_point_id(dst_track_id, dst_macro_idx, sub_idx, step);
+                let old_point = sub_track
+                    .and_then(|t| t.automation_lanes.get(&sub_target))
+                    .and_then(|lane| lane.points.get(&point_id))
+                    .copied();
+                let raw_val = if step == 0 {
+                    sub_base + dst_old * sub_mapping.depth
+                } else {
+                    sub_base + dst_new * sub_mapping.depth
+                };
+                let level = if sub_is_macro {
+                    raw_val.clamp(0.0, 1.0)
+                } else {
+                    raw_val
+                };
+                cascade_points.push(point_id);
+                ops.push(Op::SetAutomationPoint {
+                    target: sub_target,
+                    point_id,
+                    old_point,
+                    new_point: AutomationPoint {
+                        id: point_id,
+                        tick,
+                        value: level,
+                        curve: CurveType::SCurve,
+                    },
+                });
+            }
+            if let AutomationTarget::Macro {
+                track_id: next_track,
+                macro_index: next_idx,
+            } = sub_target
+                && visited.insert((next_track, next_idx))
+            {
+                queue.push_back((next_track, next_idx, sub_base, sub_final, depth + 1));
+            }
+        }
     }
 
     if rebind {
@@ -242,11 +335,11 @@ fn plan_inner(
             if reused {
                 continue;
             }
+            let old_target_track = project.tracks.get(&old_mapping.target.track_id());
             for step in [0_usize, 1] {
                 let point_id = macro_cascade_point_id(*track_id, macro_index, mapping_index, step);
-                let previous_point = track
-                    .automation_lanes
-                    .get(&old_mapping.target)
+                let previous_point = old_target_track
+                    .and_then(|t| t.automation_lanes.get(&old_mapping.target))
                     .and_then(|lane| lane.points.get(&point_id))
                     .copied();
                 if let Some(previous_point) = previous_point {

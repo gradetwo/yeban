@@ -420,6 +420,23 @@ impl RawEvent {
         }
     }
 
+    /// Note-end pitch-bend reset sorts after active curve points at the same tick
+    /// (`sub = 2 > 1`), preventing positive bends at `rel_tick == duration_ticks`
+    /// from sorting after the reset to 0 (`ISS-MXW129WN-B21288`).
+    #[inline]
+    const fn pitch_bend_reset(tick: u64, channel: u8, range_semitones: u8) -> Self {
+        let value = (-(i16::MIN as i32)) as u32;
+        Self {
+            tick,
+            order: Self::pack_order(2, channel as u32, 2, value),
+            kind: RawEventKind::PitchBend {
+                channel,
+                cents: 0,
+                range_semitones,
+            },
+        }
+    }
+
     #[inline]
     const fn bend_range(tick: u64, channel: u8, semitones: u8) -> Self {
         Self {
@@ -667,7 +684,7 @@ fn push_track_events<'a>(
                 ));
             }
             if last_cents != 0 {
-                events.push(RawEvent::pitch_bend(end, channel, 0, range_semitones));
+                events.push(RawEvent::pitch_bend_reset(end, channel, range_semitones));
             }
         }
         events.push(RawEvent::note_on(start, channel, note.pitch, note.velocity));
@@ -1407,6 +1424,8 @@ pub struct ParsedMidi {
     pub pitch_bends: Vec<ParsedPitchBend>,
     /// ⭐ ADR-0015 D1：全部 `B0` 控制器事件（**文件顺序**，⛔ 不筛选控制器号）。
     pub control_changes: Vec<ParsedControlChange>,
+    /// 携带非零释放力度（`NoteOff vel != 0`）的事件数；`NoteOn(vel=0)` 与 `NoteOff(vel=0)` 不计入损失（`ISS-MXWG8JFI-85053A`）。
+    pub note_off_velocity_count: usize,
 }
 
 /// 回读得到的一条 `B0` 控制器事件（⭐ ADR-0015 D1）。
@@ -1602,6 +1621,7 @@ pub fn parse_smf(bytes: &[u8]) -> Result<ParsedMidi, MidiError> {
     let mut lyrics = Vec::new();
     let mut non_utf8_lyrics = 0usize;
     let mut empty_lyrics = 0usize;
+    let mut note_off_velocity_count = 0usize;
     let mut markers = Vec::new();
     let mut track_names = Vec::new();
     let mut copyrights = Vec::new();
@@ -1662,7 +1682,10 @@ pub fn parse_smf(bytes: &[u8]) -> Result<ParsedMidi, MidiError> {
                                 open.push(channel, key, tick, vel);
                             }
                         }
-                        MidiMessage::NoteOff { key, .. } => {
+                        MidiMessage::NoteOff { key, vel } => {
+                            if vel.as_int() != 0 {
+                                note_off_velocity_count = note_off_velocity_count.saturating_add(1);
+                            }
                             if let Err(err) = close_note(
                                 &mut open,
                                 &mut notes,
@@ -1889,6 +1912,7 @@ pub fn parse_smf(bytes: &[u8]) -> Result<ParsedMidi, MidiError> {
         key_signatures,
         pitch_bends,
         control_changes,
+        note_off_velocity_count,
     })
 }
 

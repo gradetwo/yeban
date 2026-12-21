@@ -58,6 +58,10 @@ pub struct MidiExportArtifact {
     pub looping_placements: u64,
     /// Same-pitch overlapping note pairs whose durations may shift on SMF roundtrip.
     pub overlapping_same_pitch_notes: u64,
+    /// Audible empty MIDI tracks skipped because SMF track has no notes or CC lanes (`ISS-MXWG8K5W`).
+    pub empty_tracks_dropped: u64,
+    /// Non-empty MIDI clip names on exported tracks not representable in SMF (`ISS-MXWG8K5W`).
+    pub clip_names_dropped: u64,
     /// ⭐ T-FIX-2003159：**实际写进 SMF** 的 CC 事件条数（泳道 CC + RPN 弯音范围 CC，
     pub control_changes: usize,
     /// ⭐ T-FIX-2003159：写出的 CC 按控制器号的分布（`{7: 2, 10: 1}`；空 = 零 CC）。
@@ -135,6 +139,17 @@ impl MidiExportArtifact {
                 Value::from(self.overlapping_same_pitch_notes),
             );
         }
+        if self.empty_tracks_dropped > 0 {
+            unsupported.push(Value::from("emptyTracks"));
+            counts.insert(
+                "emptyTracks".to_owned(),
+                Value::from(self.empty_tracks_dropped),
+            );
+        }
+        if self.clip_names_dropped > 0 {
+            unsupported.push(Value::from("clipNames"));
+            counts.insert("clipNames".to_owned(), Value::from(self.clip_names_dropped));
+        }
         data["unsupported"] = Value::Array(unsupported);
         data["unsupportedCounts"] = Value::Object(counts);
         if self.drum_channel_overrides > 0 {
@@ -168,9 +183,42 @@ pub fn plan(project: &YebanProjectV1) -> Result<MidiExportArtifact, Fault> {
     let mut audio_tracks_dropped = 0_u64;
     let mut insert_devices_dropped = 0_u64;
     let mut looping_placements = 0_u64;
+    let mut empty_tracks_dropped = 0_u64;
+    let mut clip_names_dropped = 0_u64;
     for track in project.tracks.values() {
         if track.id == project.master_bus_track_id {
             continue;
+        }
+        if !track.mute && track.kind == yeban_model::TrackKind::Midi {
+            let has_midi_notes = track.clips.values().any(|p| {
+                !p.muted
+                    && project
+                        .clip_pool
+                        .get(&p.clip_id)
+                        .and_then(|c| c.content.notes())
+                        .is_some_and(|n| !n.is_empty())
+            });
+            let has_midi_cc = track.automation_lanes.values().any(|lane| {
+                lane.read_enabled
+                    && !lane.points.is_empty()
+                    && matches!(
+                        lane.target,
+                        yeban_model::project::AutomationTarget::MidiCc { .. }
+                    )
+            });
+            if !has_midi_notes && !has_midi_cc {
+                empty_tracks_dropped += 1;
+            } else {
+                for p in track.clips.values() {
+                    if !p.muted
+                        && let Some(entry) = project.clip_pool.get(&p.clip_id)
+                        && matches!(entry.content, yeban_model::ClipContent::Midi { .. })
+                        && !entry.name.trim().is_empty()
+                    {
+                        clip_names_dropped += 1;
+                    }
+                }
+            }
         }
         if !track.mute
             && track.clips.values().any(|p| {
@@ -243,7 +291,11 @@ pub fn plan(project: &YebanProjectV1) -> Result<MidiExportArtifact, Fault> {
         format: export.format,
         tracks: export.tracks.len(),
         notes: export.tracks.iter().map(|track| track.notes.len()).sum(),
-        tempos: export.tempos.len(),
+        tempos: export
+            .tempos
+            .iter()
+            .filter(|t| t.microseconds_per_quarter.is_some())
+            .count(),
         lyrics: export.lyric_events(),
         phoneme_notes: export.notes_with_phonemes(),
         drum_channel_overrides: export.drum_channel_overrides,
@@ -251,6 +303,8 @@ pub fn plan(project: &YebanProjectV1) -> Result<MidiExportArtifact, Fault> {
         insert_devices_dropped,
         looping_placements,
         overlapping_same_pitch_notes,
+        empty_tracks_dropped,
+        clip_names_dropped,
         control_changes: export.control_change_count(),
         control_changes_by_controller: export.control_change_distribution(),
         control_changes_skipped: skips.total,

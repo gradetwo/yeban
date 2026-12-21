@@ -6323,17 +6323,42 @@ fn expand_clip_level_op(
             strength_permille,
             swing_permille,
         } => {
-            let mut expanded = Vec::new();
-            for (note_id, note) in notes.iter() {
-                let snapped = quantize_tick_with_swing(
+            // 修复 ISS-MXW1IXI9-1917B2：同音高量化落到同一 tick 时确定性去重，
+            // 保留更早（其次更高力度、更小 note_id）的音符，删除重叠副本。
+            let mut targets: Vec<(EntityId, &MidiNote, u64)> = notes
+                .iter()
+                .map(|(note_id, note)| {
+                    let snapped = quantize_tick_with_swing(
+                        note.start_tick,
+                        *grid_ticks,
+                        *strength_permille,
+                        *swing_permille,
+                    );
+                    (*note_id, note, snapped)
+                })
+                .collect();
+            targets.sort_by_key(|(note_id, note, snapped)| {
+                (
+                    note.pitch,
+                    *snapped,
                     note.start_tick,
-                    *grid_ticks,
-                    *strength_permille,
-                    *swing_permille,
-                );
+                    std::cmp::Reverse(note.velocity),
+                    *note_id,
+                )
+            });
+            let mut seen: BTreeSet<(u8, u64)> = BTreeSet::new();
+            let mut expanded = Vec::new();
+            for (note_id, note, snapped) in targets {
+                if !seen.insert((note.pitch, snapped)) {
+                    expanded.push(NoteOp::Delete {
+                        note_id,
+                        clip_id: None,
+                    });
+                    continue;
+                }
                 if snapped != note.start_tick {
                     expanded.push(NoteOp::SetTiming {
-                        note_id: *note_id,
+                        note_id,
                         start_tick: snapped,
                         duration_ticks: note.duration_ticks,
                     });
@@ -6341,7 +6366,7 @@ fn expand_clip_level_op(
                 let scaled = quantize_micro_timing(note.micro_timing_ticks, *strength_permille);
                 if scaled != note.micro_timing_ticks {
                     expanded.push(NoteOp::SetNoteExpression {
-                        note_id: *note_id,
+                        note_id,
                         new_probability: note.probability,
                         new_ratchet: note.ratchet,
                         new_micro_timing_ticks: scaled,
@@ -6351,27 +6376,29 @@ fn expand_clip_level_op(
             expanded
         }
         NoteOp::InvertClip { axis_pitch } => {
-            let axis = match axis_pitch {
-                Some(axis) => *axis,
+            // 修复 ISS-MXWKY59Q-588E12：奇跨度默认轴直接保留 2*axis = lo + hi，
+            // 确保倒影为严格对合变换（invert(invert(x)) == x）。
+            let (axis_display, two_axis): (u8, i16) = match axis_pitch {
+                Some(axis) => (*axis, 2 * i16::from(*axis)),
                 None => {
                     let (mut lo, mut hi) = (u8::MAX, 0u8);
                     for note in notes.values() {
                         lo = lo.min(note.pitch);
                         hi = hi.max(note.pitch);
                     }
-                    lo.saturating_add(hi) / 2
+                    (lo.saturating_add(hi) / 2, i16::from(lo) + i16::from(hi))
                 }
             };
             let mut pairs = Vec::with_capacity(notes.len() * 2);
             for (note_id, note) in notes {
-                let mirrored = 2 * i16::from(axis) - i16::from(note.pitch);
+                let mirrored = two_axis - i16::from(note.pitch);
                 if !(0..=i16::from(MIDI_PITCH_MAX)).contains(&mirrored) {
                     return Err(fault_json!(out_of_range, format!(
-                            "倒影后音高越界: axis={axis} 把 {} 映到 {mirrored} (不在 0..={MIDI_PITCH_MAX})",
+                            "倒影后音高越界: axis={axis_display} 把 {} 映到 {mirrored} (不在 0..={MIDI_PITCH_MAX})",
                             note.pitch
                         ), "noteId": note_id.to_canonical_string(),
                             "pitch": note.pitch,
-                            "axisPitch": axis,
+                            "axisPitch": axis_display,
                             "mirroredPitch": mirrored,));
                 }
                 pairs.push(NoteOp::Delete {
@@ -6384,7 +6411,7 @@ fn expand_clip_level_op(
                     *cents = cents.saturating_neg();
                 }
                 if let Some(ref mut slide) = note.slide {
-                    let mirrored_target = 2 * i16::from(axis) - i16::from(slide.target_pitch);
+                    let mirrored_target = two_axis - i16::from(slide.target_pitch);
                     slide.target_pitch = mirrored_target.clamp(0, i16::from(MIDI_PITCH_MAX)) as u8;
                 }
                 pairs.push(NoteOp::Add {
@@ -6404,12 +6431,21 @@ fn expand_clip_level_op(
                     let mut out = Vec::with_capacity(notes.len() * 2);
                     for (note_id, note) in notes {
                         let new_start = lo + hi - note.start_tick - note.duration_ticks;
+                        let new_micro = note.micro_timing_ticks.map(i16::saturating_neg);
                         if note.pitch_bend_curve.is_empty() {
                             out.push(NoteOp::SetTiming {
                                 note_id: *note_id,
                                 start_tick: new_start,
                                 duration_ticks: note.duration_ticks,
                             });
+                            if new_micro != note.micro_timing_ticks {
+                                out.push(NoteOp::SetNoteExpression {
+                                    note_id: *note_id,
+                                    new_probability: note.probability,
+                                    new_ratchet: note.ratchet,
+                                    new_micro_timing_ticks: new_micro,
+                                });
+                            }
                         } else {
                             let mut reversed_curve: Vec<(u64, i16)> = note
                                 .pitch_bend_curve
@@ -6419,6 +6455,7 @@ fn expand_clip_level_op(
                             reversed_curve.sort_by_key(|&(t, _)| t);
                             let mut updated = note.clone();
                             updated.start_tick = new_start;
+                            updated.micro_timing_ticks = new_micro;
                             updated.pitch_bend_curve = reversed_curve;
                             out.push(NoteOp::Delete {
                                 note_id: *note_id,
@@ -6936,7 +6973,23 @@ fn compile_inner(
                     project
                         .track(target_track)
                         .map_err(|error| from_model("音轨查找", &error))?;
+                    let source_placement = project
+                        .tracks
+                        .get(target_track)
+                        .and_then(|t| t.clips.values().find(|p| p.clip_id == *clip_id))
+                        .or_else(|| {
+                            project
+                                .tracks
+                                .values()
+                                .flat_map(|t| t.clips.values())
+                                .find(|p| p.clip_id == *clip_id)
+                        });
                     let span = duration_ticks.unwrap_or_else(|| {
+                        if let Some(src) = source_placement
+                            && src.duration_ticks > 0
+                        {
+                            return src.duration_ticks;
+                        }
                         if let Some(midi_span) = source.content.notes().and_then(|notes| {
                             notes
                                 .values()
@@ -6945,20 +6998,41 @@ fn compile_inner(
                         }) {
                             return midi_span;
                         }
-                        // For audio clips, prefer an existing placement duration on this clip,
-                        // falling back to a single bar (4 beats) when unplaced.
-                        project
-                            .tracks
-                            .values()
-                            .flat_map(|t| t.clips.values())
-                            .find(|p| p.clip_id == *clip_id && p.duration_ticks > 0)
-                            .map(|p| p.duration_ticks)
-                            .unwrap_or_else(|| {
-                                let beats = f64::from(project.time_signature.numerator) * 4.0
-                                    / f64::from(project.time_signature.denominator.max(1));
-                                (beats * yeban_model::PPQ as f64).round().max(1.0) as u64
-                            })
+                        let beats = f64::from(project.time_signature.numerator) * 4.0
+                            / f64::from(project.time_signature.denominator.max(1));
+                        (beats * yeban_model::PPQ as f64).round().max(1.0) as u64
                     });
+                    let is_audio = matches!(source.content, ClipContent::Audio { .. });
+                    let (inherited_loop, inherited_muted, inherited_offset, inherited_source_start) =
+                        match source_placement {
+                            Some(src) => {
+                                let mut loop_cfg = src.loop_config.clone();
+                                if let Some(ref mut end) = loop_cfg.end_tick {
+                                    *end = (*end).min(span);
+                                }
+                                if loop_cfg.start_tick >= span {
+                                    loop_cfg = LoopConfig::default();
+                                }
+                                (
+                                    loop_cfg,
+                                    src.muted,
+                                    src.offset_samples,
+                                    src.source_start_samples,
+                                )
+                            }
+                            None => (LoopConfig::default(), false, None, None),
+                        };
+                    let (inherited_fade_in, inherited_fade_out) = if is_audio {
+                        match source_placement {
+                            Some(src) => (
+                                src.fade_in_ticks.map(|f| f.min(span)),
+                                src.fade_out_ticks.map(|f| f.min(span)),
+                            ),
+                            None => (None, None),
+                        }
+                    } else {
+                        (None, None)
+                    };
                     batch_ops.push(Op::AddClipPlacement {
                         track_id: *target_track,
                         placement: ClipPlacement {
@@ -6970,12 +7044,12 @@ fn compile_inner(
                             clip_id: new_id,
                             start_tick: *start,
                             duration_ticks: span,
-                            loop_config: LoopConfig::default(),
-                            muted: false,
-                            offset_samples: None,
-                            fade_in_ticks: None,
-                            fade_out_ticks: None,
-                            source_start_samples: None,
+                            loop_config: inherited_loop,
+                            muted: inherited_muted,
+                            offset_samples: inherited_offset,
+                            fade_in_ticks: inherited_fade_in,
+                            fade_out_ticks: inherited_fade_out,
+                            source_start_samples: inherited_source_start,
                         },
                     });
                 }
@@ -8361,6 +8435,104 @@ fn compile_inner(
                             cascade_ops.push(Op::RemoveAutomationLane {
                                 target: lane_target,
                                 previous_lane: lane.clone(),
+                            });
+                        }
+                    }
+                }
+                // 修复 ISS-MXW3S34X-2B74EE：删除被宏映射的设备时级联清理悬空映射并前移后续槽位。
+                for (macro_track_id, macro_track) in &project.tracks {
+                    for (macro_index, mp) in macro_track.macros.iter().enumerate() {
+                        let mut changed = false;
+                        let mut new_mappings = Vec::with_capacity(mp.mappings.len());
+                        for mapping in &mp.mappings {
+                            match mapping.target {
+                                yeban_model::project::AutomationTarget::DeviceParam {
+                                    track_id: t,
+                                    slot_index: s,
+                                    param_index,
+                                } if t == *rm_track => {
+                                    if s == *rm_slot {
+                                        changed = true;
+                                        continue;
+                                    }
+                                    let next_slot = if s > *rm_slot {
+                                        changed = true;
+                                        s - 1
+                                    } else {
+                                        s
+                                    };
+                                    new_mappings.push(yeban_model::project::MacroMapping {
+                                        target:
+                                            yeban_model::project::AutomationTarget::DeviceParam {
+                                                track_id: t,
+                                                slot_index: next_slot,
+                                                param_index,
+                                            },
+                                        depth: mapping.depth,
+                                    });
+                                }
+                                _ => new_mappings.push(mapping.clone()),
+                            }
+                        }
+                        if changed {
+                            cascade_ops.push(Op::SetMacroMappings {
+                                track_id: *macro_track_id,
+                                macro_index,
+                                old_mappings: mp.mappings.clone(),
+                                new_mappings,
+                            });
+                        }
+                    }
+                }
+            }
+            Op::MoveDevice {
+                track_id: mv_track,
+                from_slot,
+                to_slot,
+            } if from_slot != to_slot => {
+                // 修复 ISS-MXW3S1OM-3FF039：移动设备后同步重映射所有指向该轨槽位的宏目标。
+                for (macro_track_id, macro_track) in &project.tracks {
+                    for (macro_index, mp) in macro_track.macros.iter().enumerate() {
+                        let mut changed = false;
+                        let mut new_mappings = Vec::with_capacity(mp.mappings.len());
+                        for mapping in &mp.mappings {
+                            match mapping.target {
+                                yeban_model::project::AutomationTarget::DeviceParam {
+                                    track_id: t,
+                                    slot_index: s,
+                                    param_index,
+                                } if t == *mv_track => {
+                                    let next_slot = if s == *from_slot {
+                                        *to_slot
+                                    } else if *from_slot < s && s <= *to_slot {
+                                        s - 1
+                                    } else if *to_slot <= s && s < *from_slot {
+                                        s + 1
+                                    } else {
+                                        s
+                                    };
+                                    if next_slot != s {
+                                        changed = true;
+                                    }
+                                    new_mappings.push(yeban_model::project::MacroMapping {
+                                        target:
+                                            yeban_model::project::AutomationTarget::DeviceParam {
+                                                track_id: t,
+                                                slot_index: next_slot,
+                                                param_index,
+                                            },
+                                        depth: mapping.depth,
+                                    });
+                                }
+                                _ => new_mappings.push(mapping.clone()),
+                            }
+                        }
+                        if changed {
+                            cascade_ops.push(Op::SetMacroMappings {
+                                track_id: *macro_track_id,
+                                macro_index,
+                                old_mappings: mp.mappings.clone(),
+                                new_mappings,
                             });
                         }
                     }

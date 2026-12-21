@@ -2708,26 +2708,54 @@ impl<'a> Scopes<'_, 'a> {
     }
 
     #[inline]
-    fn get(&self, name: &'static str) -> Option<OpcodeValue<'a>> {
+    fn get_with_depth(&self, name: &'static str) -> Option<(usize, OpcodeValue<'a>)> {
         let bits = ScopeMask::exact_bits(name);
         if !self.combined_mask.may_contain_exact_bits(bits) {
             return None;
         }
-        for (map, mask) in [
+        for (depth, (map, mask)) in [
             (self.region, &self.region_mask),
             (self.group, &self.group_mask),
             (self.master, &self.master_mask),
             (self.global, &self.global_mask),
-        ] {
+        ]
+        .into_iter()
+        .enumerate()
+        {
             if mask.may_contain_exact_bits(bits)
                 && !map.is_empty()
                 && let Some(value) = map.get(name)
             {
                 self.note_consumed_static(name);
-                return Some(OpcodeValue::new(name, value.clone(), self.line));
+                return Some((depth, OpcodeValue::new(name, value.clone(), self.line)));
             }
         }
         None
+    }
+
+    #[inline]
+    fn get(&self, name: &'static str) -> Option<OpcodeValue<'a>> {
+        self.get_with_depth(name).map(|(_, v)| v)
+    }
+
+    /// Resolve `lokey`/`hikey`/`pitch_keycenter` respecting scope specificity:
+    /// a narrower-scope `key=` (e.g. `<region> key=60`) overrides a broader-scope
+    /// `lokey`/`hikey`/`pitch_keycenter` (e.g. `<master> lokey=0 hikey=127`)
+    /// (`ISS-MXVT1A0T-FCC5D0`).
+    #[inline]
+    fn get_key_bound(
+        &self,
+        name: &'static str,
+        key_with_depth: Option<&(usize, OpcodeValue<'a>)>,
+    ) -> Option<OpcodeValue<'a>> {
+        match (self.get_with_depth(name), key_with_depth) {
+            (Some((spec_depth, val)), Some((key_depth, _))) if *key_depth < spec_depth => {
+                let _ = val;
+                None
+            }
+            (Some((_, val)), _) => Some(val),
+            (None, _) => None,
+        }
     }
 
     /// 只在**一个指定作用域**里读 opcode（⛔ 不沿 `region → group → master → global`
@@ -3220,7 +3248,8 @@ pub(crate) fn build_region<'a>(
     };
     let amp_keycenter = read_i32(&scopes, "amp_keycenter", 0, 127, AMP_KEYCENTER_DEFAULT)?;
 
-    let key_value = scopes.get("key");
+    let key_with_depth = scopes.get_with_depth("key");
+    let key_value = key_with_depth.as_ref().map(|(_, v)| v.clone());
     let key = match &key_value {
         Some(value) => Some(value.as_note(-1, 127)?),
         None => None,
@@ -3229,15 +3258,15 @@ pub(crate) fn build_region<'a>(
     let derived = key
         .filter(|value| *value >= 0)
         .map(|value| shifted_key_value(value, note_shift));
-    let lokey = match scopes.get("lokey") {
+    let lokey = match scopes.get_key_bound("lokey", key_with_depth.as_ref()) {
         Some(value) => shifted_key_value(value.as_note(-1, 127)?, note_shift),
         None => derived.unwrap_or(0),
     };
-    let hikey = match scopes.get("hikey") {
+    let hikey = match scopes.get_key_bound("hikey", key_with_depth.as_ref()) {
         Some(value) => shifted_key_value(value.as_note(-1, 127)?, note_shift),
         None => derived.unwrap_or(127),
     };
-    let keycenter_value = scopes.get("pitch_keycenter");
+    let keycenter_value = scopes.get_key_bound("pitch_keycenter", key_with_depth.as_ref());
     let pitch_keycenter = match &keycenter_value {
         Some(value) => shifted_pitch_center(value.as_note(-127, 127)?, note_shift),
         None => derived.unwrap_or(60),
@@ -4123,7 +4152,8 @@ pub(crate) fn patch_region_from_template<'a>(
     }
 
     if key_group_dirty {
-        let key_value = scopes.get("key");
+        let key_with_depth = scopes.get_with_depth("key");
+        let key_value = key_with_depth.as_ref().map(|(_, v)| v.clone());
         let key = match &key_value {
             Some(value) => Some(value.as_note(-1, 127)?),
             None => None,
@@ -4132,15 +4162,15 @@ pub(crate) fn patch_region_from_template<'a>(
         let derived = key
             .filter(|value| *value >= 0)
             .map(|value| shifted_key_value(value, note_shift));
-        out.lokey = match scopes.get("lokey") {
+        out.lokey = match scopes.get_key_bound("lokey", key_with_depth.as_ref()) {
             Some(value) => shifted_key_value(value.as_note(-1, 127)?, note_shift),
             None => derived.unwrap_or(0),
         };
-        out.hikey = match scopes.get("hikey") {
+        out.hikey = match scopes.get_key_bound("hikey", key_with_depth.as_ref()) {
             Some(value) => shifted_key_value(value.as_note(-1, 127)?, note_shift),
             None => derived.unwrap_or(127),
         };
-        let keycenter_value = scopes.get("pitch_keycenter");
+        let keycenter_value = scopes.get_key_bound("pitch_keycenter", key_with_depth.as_ref());
         out.pitch_keycenter = match &keycenter_value {
             Some(value) => shifted_pitch_center(value.as_note(-127, 127)?, note_shift),
             None => derived.unwrap_or(60),

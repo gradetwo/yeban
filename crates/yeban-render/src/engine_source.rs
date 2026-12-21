@@ -178,7 +178,8 @@ impl EngineTimbre {
         })
     }
 
-    /// ⭐ `#274`：**武装入口** —— 投影快照，再把 `sfz_pending()` 里每条轨的样本摊平
+    /// ⭐ `#274`：**武装入口** —— 按离线口径（无 8192 单轨上限）并对齐 `engine_hz` 投影快照，
+    /// 再把 `sfz_pending()` 里每条轨的样本摊平（修复 `ISS-MXVVIP90-2384C5` 与 `ISS-MXW0JY6A-7041F7`）。
     pub fn from_project_armed<F>(
         project: &YebanProjectV1,
         engine_hz: f32,
@@ -187,13 +188,36 @@ impl EngineTimbre {
     where
         F: FnMut(EntityId, &str) -> ArmedSfzInput,
     {
-        let snapshot = EngineSnapshot::from_project_with_tempo(project, 1, &project.tempo())?;
+        let target_hz = engine_hz.round() as u32;
+        let effective_project: std::borrow::Cow<'_, YebanProjectV1> =
+            if project.audio_config.sample_rate.hz() != target_hz {
+                if let Ok(sr) = yeban_model::SampleRate::from_hz(target_hz) {
+                    let mut cloned = project.clone();
+                    cloned.audio_config.sample_rate = sr;
+                    std::borrow::Cow::Owned(cloned)
+                } else {
+                    std::borrow::Cow::Borrowed(project)
+                }
+            } else {
+                std::borrow::Cow::Borrowed(project)
+            };
+        let snapshot = EngineSnapshot::from_project_offline_with_tempo(
+            effective_project.as_ref(),
+            1,
+            &effective_project.tempo(),
+        )?;
         Self::from_snapshot_armed_with_veltrack(
             snapshot,
             engine_hz,
-            project.sfz_default_amp_veltrack(),
+            effective_project.sfz_default_amp_veltrack(),
             provider,
         )
+    }
+
+    /// 离线音符调度被安全上限丢弃的条数（正常为 0，`ISS-MXVVIP90-2384C5`）。
+    #[must_use]
+    pub fn note_schedule_drops(&self) -> u64 {
+        self.snapshot.note_schedule_drops()
     }
 
     /// 与 [`Self::from_project_armed`] 相同，但快照由调用方给（已有快照时省一次投影）。
@@ -218,14 +242,14 @@ impl EngineTimbre {
     where
         F: FnMut(EntityId, &str) -> ArmedSfzInput,
     {
-        let pending: Vec<(EntityId, String)> = snapshot
+        let pending: Vec<(EntityId, String, Option<i32>)> = snapshot
             .sfz_pending()
             .iter()
-            .map(|(track, entry)| (*track, entry.path().to_owned()))
+            .map(|(track, entry)| (*track, entry.path().to_owned(), entry.octave_override()))
             .collect();
         let mut snapshot = snapshot;
         let mut armed: BTreeMap<EntityId, ArmedSfzSummary> = BTreeMap::new();
-        for (track, raw_path) in pending {
+        for (track, raw_path, octave_override) in pending {
             let input = provider(track, &raw_path);
             let mut instrument = match input.sfz_text {
                 Some(text) => {
@@ -236,6 +260,9 @@ impl EngineTimbre {
                 }
                 None => load_sfz_instrument(&input.resolved_path)?,
             };
+            if octave_override.is_some() {
+                instrument.adapt_notation(&|_| None, octave_override);
+            }
             let veltrack_default_applied_regions = match default_amp_veltrack {
                 Some(veltrack) => instrument.apply_default_amp_veltrack(veltrack),
                 None => instrument.default_amp_veltrack_applied_regions(),

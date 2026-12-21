@@ -157,7 +157,10 @@ pub fn generate_drum_pattern_for_role(
     } else {
         0
     };
-    for source in std::iter::once(phrase).chain((fill_bars > 0).then_some(fill)) {
+    let single_bar_tail_fill = params.fill && params.bars == 1 && role != DrumLoopRole::FillPhrase;
+    for source in
+        std::iter::once(phrase).chain((fill_bars > 0 || single_bar_tail_fill).then_some(fill))
+    {
         let spb = usize::from(source.steps_per_bar.max(1));
         let expected_steps = source.bars as usize * spb;
         if expected_steps == 0
@@ -190,7 +193,7 @@ pub fn generate_drum_pattern_for_role(
             .collect()
     };
     let phrase_layer_gains = precompute_layer_gains(phrase);
-    let fill_layer_gains = if fill_bars > 0 {
+    let fill_layer_gains = if fill_bars > 0 || single_bar_tail_fill {
         precompute_layer_gains(fill)
     } else {
         Vec::new()
@@ -210,10 +213,30 @@ pub fn generate_drum_pattern_for_role(
             .min(step_ticks.saturating_sub(1));
         let source_steps = source.bars as usize * spb;
         let bar_start_tick = u64::from(bar_idx) * TICKS_PER_BAR;
+        let tail_fill_start_step = if single_bar_tail_fill {
+            (spb * 3) / 4
+        } else {
+            usize::MAX
+        };
+        let fill_spb = usize::from(fill.steps_per_bar.max(1));
+        let fill_total_steps = fill.bars as usize * fill_spb;
         for step_in_bar in 0..spb {
-            let source_step = local_bar as usize * spb + step_in_bar;
-            for (lane_idx, lane) in source.lanes.iter().enumerate() {
-                let step = lane.steps[source_step % source_steps];
+            let use_tail_fill = single_bar_tail_fill && step_in_bar >= tail_fill_start_step;
+            let (step_source, step_gains, source_step, src_total_steps) = if use_tail_fill {
+                let tail_pos = step_in_bar * fill_spb / spb.max(1);
+                let fill_step = fill_total_steps.saturating_sub(fill_spb) + tail_pos;
+                (fill, &fill_layer_gains, fill_step, fill_total_steps)
+            } else {
+                (
+                    source,
+                    layer_gains,
+                    local_bar as usize * spb + step_in_bar,
+                    source_steps,
+                )
+            };
+            for (lane_idx, lane) in step_source.lanes.iter().enumerate() {
+                let step = lane.steps[source_step % src_total_steps];
+                let layer_gains = step_gains;
                 let base_tick = bar_start_tick + step_in_bar as u64 * step_ticks;
                 let swing_delay = if step_in_bar % 2 == 1 { odd_delay } else { 0 };
                 if step.is_hit() {

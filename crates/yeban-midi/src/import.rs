@@ -1859,8 +1859,8 @@ fn count_losses(
             },
         },
         note_off_velocity_values: MidiLossCount {
-            read: notes,
-            dropped: notes,
+            read: parsed.note_off_velocity_count,
+            dropped: parsed.note_off_velocity_count,
         },
         aux_events,
         aux_reasons,
@@ -2419,6 +2419,12 @@ pub fn destination(
             track_id.to_canonical_string()
         ))
     })?;
+    if track_id == project.master_bus_track_id || track.kind != yeban_model::TrackKind::Midi {
+        return Err(MidiImportError::NoDestination(format!(
+            "track '{}' cannot be a MIDI import destination (must be a non-master MIDI track)",
+            track_id.to_canonical_string()
+        )));
+    }
     let clip_id = match options.clip_id {
         Some(explicit) => {
             if let Some(placement) = track
@@ -2607,6 +2613,7 @@ pub mod tests {
             key_signatures: Vec::new(),
             pitch_bends: Vec::new(),
             control_changes: Vec::new(),
+            note_off_velocity_count: 0,
             track_names: Vec::new(),
             copyrights: Vec::new(),
             texts: Vec::new(),
@@ -3808,10 +3815,10 @@ pub mod tests {
         assert_eq!(
             losses.note_off_velocity_values,
             MidiLossCount {
-                read: 2,
-                dropped: 2,
+                read: 0,
+                dropped: 0,
             },
-            "每颗音符一条关闭事件，释放力度没有字段 ⇒ 全丢"
+            "合成 fixture 的释放力度为 0，不再凭空捏造全丢"
         );
         assert_eq!(
             losses.aux_events.len(),
@@ -4555,6 +4562,7 @@ pub mod metadata_adoption_tests {
             key_signatures: Vec::new(),
             pitch_bends: Vec::new(),
             control_changes: Vec::new(),
+            note_off_velocity_count: 0,
             track_names: Vec::new(),
             copyrights: Vec::new(),
             texts: Vec::new(),
@@ -5699,6 +5707,7 @@ pub mod metadata_adoption_tests {
             key_signatures: Vec::new(),
             pitch_bends: Vec::new(),
             control_changes: Vec::new(),
+            note_off_velocity_count: 0,
             track_names: vec![
                 track_name(1, 0, Some("Lead Synth")),
                 track_name(2, 0, Some("Sub Bass")),
@@ -5826,6 +5835,7 @@ pub mod metadata_adoption_tests {
             key_signatures: Vec::new(),
             pitch_bends: Vec::new(),
             control_changes: Vec::new(),
+            note_off_velocity_count: 0,
             track_names: vec![
                 track_name(1, 0, Some("Lead Synth")),
                 track_name(2, 0, Some("Sub Bass")),
@@ -5903,6 +5913,7 @@ pub mod metadata_adoption_tests {
             key_signatures: Vec::new(),
             pitch_bends: Vec::new(),
             control_changes: Vec::new(),
+            note_off_velocity_count: 0,
             track_names: Vec::new(), // 无轨名元事件
             copyrights: Vec::new(),
             texts: Vec::new(),
@@ -5975,6 +5986,7 @@ pub mod metadata_adoption_tests {
             key_signatures: Vec::new(),
             pitch_bends: Vec::new(),
             control_changes: Vec::new(),
+            note_off_velocity_count: 0,
             track_names: vec![
                 text_meta(3, 0, Some("Lead")),
                 text_meta(5, 0, Some("")), // 空名 ⇒ 无效（D2）

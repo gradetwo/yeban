@@ -772,6 +772,25 @@ impl EngineSnapshot {
             tempo,
             &|_| None,
             None,
+            Some(MAX_NOTES_PER_TRACK),
+        )
+    }
+
+    /// **离线渲染**入口（`ISS-MXVVIP90-2384C5`）：不套用实时线程的 8192 单轨音符上限，
+    /// 避免 20,000+ 音符轨道被静默截断（仍受 `MAX_MATERIALIZED_NOTE_COPIES` 护栏约束）。
+    pub fn from_project_offline_with_tempo(
+        project: &YebanProjectV1,
+        revision: u64,
+        tempo: &TempoMap,
+    ) -> Result<Self, SnapshotError> {
+        Self::from_project_with_latencies_and_tempo_and_ir_and_unity(
+            project,
+            revision,
+            &LatencyTable::from_project_with_derived(project),
+            tempo,
+            &|_| None,
+            None,
+            None,
         )
     }
 
@@ -790,6 +809,7 @@ impl EngineSnapshot {
             tempo,
             &|_| None,
             (!unity_volume_tracks.is_empty()).then_some(unity_volume_tracks),
+            Some(MAX_NOTES_PER_TRACK),
         )
     }
 
@@ -807,6 +827,7 @@ impl EngineSnapshot {
             tempo,
             ir_resolver,
             None,
+            Some(MAX_NOTES_PER_TRACK),
         )
     }
 
@@ -817,6 +838,7 @@ impl EngineSnapshot {
         tempo: &TempoMap,
         ir_resolver: &dyn Fn(&str) -> Option<Vec<u8>>,
         unity_volume_tracks: Option<&std::collections::BTreeSet<EntityId>>,
+        max_notes_per_track: Option<usize>,
     ) -> Result<Self, SnapshotError> {
         let macro_overrides = compute_macro_overrides(project);
         let effective_routing: std::borrow::Cow<'_, RoutingGraph> =
@@ -911,7 +933,7 @@ impl EngineSnapshot {
             }
         }
         let block = project.audio_config.block_size.frames() as usize;
-        let (schedules, dropped) = project_schedules(project, tempo);
+        let (schedules, dropped) = project_schedules(project, tempo, max_notes_per_track);
         let audio_clips = project_audio_clips_with_tempo(project, tempo);
         let bar_grid = if project.time_signature_map.is_empty() {
             None
@@ -1562,8 +1584,15 @@ impl EngineSnapshot {
                 .get(&track_id)
                 .copied()
                 .unwrap_or(!track.mute);
-            let (schedule, dropped) =
-                project_single_track_schedule(next, track, &timebase, audible, sample_rate_f32);
+            let (schedule, dropped) = project_single_track_schedule(
+                next,
+                track,
+                &timebase,
+                audible,
+                sample_rate_f32,
+                Some(MAX_NOTES_PER_TRACK),
+                project_placement_end_tick(next),
+            );
             if let Some(groups) = updated.lane_chains.get(&track_id) {
                 updated
                     .lane_schedules
@@ -2058,7 +2087,7 @@ fn sustain_pedal_lane(track: &TrackV3) -> Option<AutomationLane> {
                 id,
                 tick,
                 value,
-                curve: CurveType::Linear,
+                curve: CurveType::Step,
             },
         );
     }
@@ -2076,24 +2105,50 @@ fn sustain_pedal_lane(track: &TrackV3) -> Option<AutomationLane> {
 }
 
 /// 预编译的延音踏板查询结构：每轨编译一次，逐音符 `O(log P)` 零分配查询。
+///
+/// 修复 `ISS-MXW12BNC-B0C81B`（首事件前默认为抬起 0.0，绝不向后钳位复活已结束音符）
+/// 与 `ISS-MXW12AUO-F870C6`（未抬起踏板保持至全工程/摆放/CC64 尾端）。
 struct CompiledSustainPedal {
-    compiled: yeban_model::CompiledAutomationLane,
-    knots: Vec<(u64, f32)>,
+    knots: Vec<(u64, f32, CurveType)>,
 }
 
 impl CompiledSustainPedal {
     fn from_lane(lane: &AutomationLane) -> Self {
-        let compiled = yeban_model::CompiledAutomationLane::from_lane(lane);
         let knots = lane
             .points_in_tick_order()
             .into_iter()
-            .map(|p| (p.tick, p.value))
+            .map(|p| (p.tick, p.value, p.curve))
             .collect();
-        Self { compiled, knots }
+        Self { knots }
     }
 
-    fn hold_end_tick(&self, note_end_tick: u64, track_end_tick: u64) -> u64 {
-        let Some(value) = self.compiled.value_at_binary(note_end_tick) else {
+    fn value_at(&self, tick: u64) -> Option<f32> {
+        // 首条 CC64 事件之前默认踏板未踩下（0.0），绝不向前回钳到 first_value。
+        if self.knots.is_empty() || tick < self.knots[0].0 {
+            return None;
+        }
+        let idx = self.knots.partition_point(|&(t, _, _)| t <= tick);
+        let (t0, v0, curve0) = self.knots[idx - 1];
+        if idx >= self.knots.len() || tick == t0 {
+            return Some(v0);
+        }
+        let (t1, v1, _) = self.knots[idx];
+        match curve0 {
+            CurveType::Step => Some(v0),
+            CurveType::Linear | CurveType::Exponential | CurveType::SCurve => {
+                let span = t1.saturating_sub(t0) as f64;
+                if span <= 0.0 {
+                    Some(v0)
+                } else {
+                    let frac = (tick.saturating_sub(t0) as f64 / span).clamp(0.0, 1.0);
+                    Some((f64::from(v0) + frac * f64::from(v1 - v0)) as f32)
+                }
+            }
+        }
+    }
+
+    fn hold_end_tick(&self, note_end_tick: u64, hold_ceiling_tick: u64) -> u64 {
+        let Some(value) = self.value_at(note_end_tick) else {
             return note_end_tick;
         };
         // 两档判定，与实时侧 `quantized >= 64` 及手册登记同一条：
@@ -2101,24 +2156,38 @@ impl CompiledSustainPedal {
         if value < SUSTAIN_PEDAL_ON_THRESHOLD || value.is_nan() {
             return note_end_tick;
         }
-        let first_after = self.knots.partition_point(|&(t, _)| t <= note_end_tick);
+        let first_after = self.knots.partition_point(|&(t, _, _)| t <= note_end_tick);
         let mut prev_tick = note_end_tick;
         let mut prev_val = value;
+        let mut prev_curve = if first_after > 0 {
+            self.knots[first_after - 1].2
+        } else {
+            CurveType::Step
+        };
         let mut release_tick: Option<u64> = None;
-        for &(tick1, value1) in &self.knots[first_after..] {
+        for &(tick1, value1, curve1) in &self.knots[first_after..] {
             if prev_val >= SUSTAIN_PEDAL_ON_THRESHOLD && value1 < SUSTAIN_PEDAL_ON_THRESHOLD {
-                let span = tick1.saturating_sub(prev_tick) as f64;
-                let frac =
-                    f64::from(prev_val - SUSTAIN_PEDAL_ON_THRESHOLD) / f64::from(prev_val - value1);
-                #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-                let crossing = (prev_tick as f64 + frac * span).round() as u64;
-                release_tick = Some(crossing);
+                release_tick = Some(match prev_curve {
+                    CurveType::Step => tick1,
+                    CurveType::Linear | CurveType::Exponential | CurveType::SCurve => {
+                        let span = tick1.saturating_sub(prev_tick) as f64;
+                        let frac = f64::from(prev_val - SUSTAIN_PEDAL_ON_THRESHOLD)
+                            / f64::from(prev_val - value1);
+                        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+                        {
+                            (prev_tick as f64 + frac * span).round() as u64
+                        }
+                    }
+                });
                 break;
             }
             prev_tick = tick1;
             prev_val = value1;
+            prev_curve = curve1;
         }
-        release_tick.unwrap_or(track_end_tick).max(note_end_tick)
+        let last_knot_tick = self.knots.last().map_or(0, |&(t, _, _)| t);
+        let ceiling = hold_ceiling_tick.max(last_knot_tick);
+        release_tick.unwrap_or(ceiling).max(note_end_tick)
     }
 }
 
@@ -2128,23 +2197,48 @@ pub fn pedal_hold_end_tick(lane: &AutomationLane, note_end_tick: u64, track_end_
     CompiledSustainPedal::from_lane(lane).hold_end_tick(note_end_tick, track_end_tick)
 }
 
+/// 全工程未静音摆放的最大尾端 tick（供永不释放的延音踏板兜底保持到曲末）。
+fn project_placement_end_tick(project: &YebanProjectV1) -> u64 {
+    project
+        .tracks
+        .values()
+        .flat_map(|track| track.clips.values())
+        .filter(|placement| !placement.muted)
+        .map(|placement| {
+            placement
+                .start_tick
+                .saturating_add(placement.duration_ticks)
+        })
+        .max()
+        .unwrap_or(0)
+}
+
 /// 把工程的 MIDI 摆放投影成"每轨一份已调度音符表"[ROAD-M2-005, ROAD-M2-006]。
 fn project_schedules(
     project: &YebanProjectV1,
     tempo: &TempoMap,
+    max_notes_per_track: Option<usize>,
 ) -> (BTreeMap<EntityId, NoteSchedule>, u64) {
     let sample_rate = project.audio_config.sample_rate.hz();
     #[allow(clippy::cast_precision_loss)]
     let sample_rate_f32 = sample_rate as f32;
     let timebase = crate::synth::TickTimebase::new(tempo, sample_rate);
     let audible_map = crate::routing::resolve_project_solo_audibility(project);
+    let project_end_tick = project_placement_end_tick(project);
     let mut schedules: BTreeMap<EntityId, NoteSchedule> = BTreeMap::new();
     let mut dropped = 0u64;
 
     for (id, track) in &project.tracks {
         let audible = audible_map.get(id).copied().unwrap_or(!track.mute);
-        let (schedule, track_dropped) =
-            project_single_track_schedule(project, track, &timebase, audible, sample_rate_f32);
+        let (schedule, track_dropped) = project_single_track_schedule(
+            project,
+            track,
+            &timebase,
+            audible,
+            sample_rate_f32,
+            max_notes_per_track,
+            project_end_tick,
+        );
         dropped = dropped.saturating_add(track_dropped);
         schedules.insert(*id, schedule);
     }
@@ -2159,7 +2253,10 @@ fn project_single_track_schedule(
     timebase: &crate::synth::TickTimebase<'_>,
     audible: bool,
     sample_rate_f32: f32,
+    max_notes_per_track: Option<usize>,
+    project_end_tick: u64,
 ) -> (NoteSchedule, u64) {
+    let note_cap = max_notes_per_track.unwrap_or(usize::MAX);
     let mut dropped = 0u64;
     let gain = if audible {
         crate::synth::track_gain(track.volume_db)
@@ -2182,8 +2279,7 @@ fn project_single_track_schedule(
         .filter_map(|entry| entry.content.notes())
         .map(BTreeMap::len)
         .sum();
-    let mut notes: Vec<ScheduledNote> =
-        Vec::with_capacity(estimated_notes.min(MAX_NOTES_PER_TRACK));
+    let mut notes: Vec<ScheduledNote> = Vec::with_capacity(estimated_notes.min(note_cap));
     let mut pitch_shapes: Vec<PitchShape> = Vec::new();
     let pedal_lane = sustain_pedal_lane(track).map(|lane| CompiledSustainPedal::from_lane(&lane));
     let track_end_tick = if pedal_lane.is_some() {
@@ -2191,24 +2287,14 @@ fn project_single_track_schedule(
             .clips
             .values()
             .filter(|placement| !placement.muted)
-            .filter_map(|placement| {
-                let entry = project.clip_pool.get(&placement.clip_id)?;
-                let ClipContent::Midi { notes: pool } = &entry.content else {
-                    return None;
-                };
-                let placement_start = placement.start_tick;
-                let placement_end = placement_start.saturating_add(placement.duration_ticks);
-                pool.values()
-                    .map(|note| {
-                        placement_start
-                            .saturating_add(note.start_tick)
-                            .saturating_add(note.duration_ticks)
-                            .min(placement_end)
-                    })
-                    .max()
+            .map(|placement| {
+                placement
+                    .start_tick
+                    .saturating_add(placement.duration_ticks)
             })
             .max()
             .unwrap_or(0)
+            .max(project_end_tick)
     } else {
         0
     };
@@ -2244,7 +2330,7 @@ fn project_single_track_schedule(
                 _ => NO_PITCH_SHAPE,
             };
 
-            let remaining = MAX_NOTES_PER_TRACK.saturating_sub(notes.len());
+            let remaining = note_cap.saturating_sub(notes.len());
             let note_hz = if note.pitch < 128 {
                 base_hz[usize::from(note.pitch)] * tune_ratio
             } else {
@@ -2300,7 +2386,7 @@ fn project_single_track_schedule(
                         )
                         .unwrap_or(u64::MAX);
                         let end_sample = start_sample.saturating_add(duration);
-                        if notes.len() >= MAX_NOTES_PER_TRACK {
+                        if notes.len() >= note_cap {
                             dropped = dropped.saturating_add(1);
                             continue;
                         }

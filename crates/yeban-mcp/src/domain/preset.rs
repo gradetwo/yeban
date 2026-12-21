@@ -2127,11 +2127,55 @@ pub fn build_apply_ops(
             });
         }
         if new_macros != track.macros {
-            ops.push(Op::SetTrackMacros {
+            let cascade_ticks = super::section_build::ticks_per_bar(project);
+            let mut macro_ops = vec![Op::SetTrackMacros {
                 track_id: *track_id,
                 old_macros: track.macros.clone(),
-                new_macros,
-            });
+                new_macros: new_macros.clone(),
+            }];
+            // 修复 ISS-MXW3S2FX-6AC114：预设落地非零宏值时同步展开级联自动化点，
+            // 使离线渲染立即生效（与手动调用 yeban_set_macro 同语义）。
+            for (macro_index, mp) in new_macros.iter().enumerate() {
+                if mp.value == 0.0 || mp.mappings.is_empty() {
+                    continue;
+                }
+                for (mapping_index, mapping) in mp.mappings.iter().enumerate() {
+                    let target = mapping.target;
+                    let Ok(baseline) = target.static_value(project) else {
+                        continue;
+                    };
+                    let mut target_val = baseline + mp.value * mapping.depth;
+                    if matches!(target, AutomationTarget::Macro { .. }) {
+                        target_val = target_val.clamp(0.0, 1.0);
+                    }
+                    let target_track = project.tracks.get(&target.track_id());
+                    for (step, tick) in [0_u64, cascade_ticks].into_iter().enumerate() {
+                        let point_id = yeban_model::ids::macro_cascade_point_id(
+                            *track_id,
+                            macro_index,
+                            mapping_index,
+                            step,
+                        );
+                        let old_point = target_track
+                            .and_then(|t| t.automation_lanes.get(&target))
+                            .and_then(|lane| lane.points.get(&point_id))
+                            .copied();
+                        let value = if step == 0 { baseline } else { target_val };
+                        macro_ops.push(Op::SetAutomationPoint {
+                            target,
+                            point_id,
+                            old_point,
+                            new_point: yeban_model::project::AutomationPoint {
+                                id: point_id,
+                                tick,
+                                value,
+                                curve: yeban_model::project::CurveType::SCurve,
+                            },
+                        });
+                    }
+                }
+            }
+            ops.extend(macro_ops);
         }
         applied.push("macros".to_owned());
     }

@@ -319,7 +319,6 @@ docs/ledger/handover-latest.md tests/export_dialog_modal_closure.rs:127
 docs/ledger/handover-latest.md tests/section_drum_style.rs:349
 docs/ledger/handover-latest.md tests/section_melody_range.rs:232
 docs/ledger/handover-latest.md trap_175.rs:147
-docs/ledger/handover-latest.md undo_session.rs:1687
 docs/ledger/handover-latest.md undo_wiring.rs:852
 docs/ledger/handover-latest.md yeban-midi/tests/smf_contract.rs:1602
 

@@ -1881,12 +1881,18 @@ impl DemandLoadFilter {
         let mut notes = Vec::new();
         let mut channels = BTreeSet::new();
         if let Some(track_v3) = project.tracks.get(&track) {
+            let octave_shift = track_v3
+                .sampler
+                .as_ref()
+                .and_then(|binding| binding.effective_octave_override())
+                .unwrap_or(0);
             for placement in track_v3.clips.values() {
                 if let Some(entry) = project.clip_pool.get(&placement.clip_id)
                     && let ClipContent::Midi { notes: midi_notes } = &entry.content
                 {
                     for note in midi_notes.values() {
-                        notes.push((note.pitch, note.velocity));
+                        let shifted = (i32::from(note.pitch) + octave_shift).clamp(0, 127) as u8;
+                        notes.push((shifted, note.velocity));
                         channels.insert(note.channel.map_or(1, |ch| ch.saturating_add(1).min(16)));
                     }
                 }
@@ -2884,6 +2890,8 @@ pub struct SfzWavArtifact {
     pub notes_silenced: u64,
     /// 是否有音符落在要求的循环区域上（本实现**不**展开循环 ⇒ 该音符只响一遍）。
     pub notes_looping: u64,
+    /// 本次渲染实际使用的样本预算上限（`ISS-MXVT1CDX-1553D9`）。
+    pub limits: SampleLimits,
     /// ⭐ 落在**内建静音**区域（`sample=*silence`）上的音符数（任务单 `#218`）。
     pub notes_using_builtin_silence: u64,
     /// 用**文件样本**发声的音符数。
@@ -2985,7 +2993,7 @@ impl SfzWavArtifact {
             "sampleSources": self.sample_sources,
             "sampleFailures": self.sample_failures,
             "sampleReadsTruncated": self.sample_reads_truncated,
-            "sampleTruncation": self.sample_truncation.to_value(SampleLimits::default()),
+            "sampleTruncation": self.sample_truncation.to_value(self.limits),
             "sampleFramesLoaded": self.sample_frames_loaded,
             "notesUsingFileSample": self.notes_using_file_sample,
             "notesUsingBuiltinSilence": self.notes_using_builtin_silence,
@@ -3038,7 +3046,7 @@ impl SfzWavArtifact {
             "sampleSources": self.sample_sources,
             "sampleFailures": self.sample_failures,
             "sampleReadsTruncated": self.sample_reads_truncated,
-            "sampleTruncation": self.sample_truncation.to_value(SampleLimits::default()),
+            "sampleTruncation": self.sample_truncation.to_value(self.limits),
             "sampleFramesLoaded": self.sample_frames_loaded,
             "notesUsingFileSample": self.notes_using_file_sample,
             "notesUsingBuiltinSilence": self.notes_using_builtin_silence,
@@ -3349,6 +3357,7 @@ pub(crate) fn no_source_render_fault(
 }
 
 /// 把工程里的音符经一份**已解析**的 SFZ 渲染成交织立体声浮点母带。
+#[allow(clippy::too_many_arguments)]
 pub fn render(
     instrument: &Instrument<'_>,
     notes: &[SfzNote],
@@ -3357,6 +3366,7 @@ pub fn render(
     sample_rate: u32,
     sfz_path: Option<&Path>,
     initial_cc: &BTreeMap<u8, u8>,
+    limits: SampleLimits,
 ) -> Result<SfzRenderOutcome, Fault> {
     if sample_rate == 0 {
         return Err(Fault::domain(CODE_RENDER, "输出采样率不得为 0"));
@@ -3385,7 +3395,7 @@ pub fn render(
             .trigger
             .responds_to(TriggerEvent::NoteOff { pedal_down: false })
     });
-    let mut cache = SampleCache::new();
+    let mut cache = SampleCache::with_limits(limits);
     let context = note_trigger_context(notes);
     let cuts = voice_end_frames(instrument, notes, &context, initial_cc, engine_hz);
     for (index, note) in notes.iter().enumerate() {

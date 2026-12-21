@@ -609,6 +609,8 @@ pub fn run_preflight(
                             || n == "compressor_enabled"
                             || n == "threshold_db"
                             || n.starts_with("gate_")
+                            || n.starts_with("deq_")
+                            || n.starts_with("dyn_eq_")
                     })
             });
             if !has_key_consumer {

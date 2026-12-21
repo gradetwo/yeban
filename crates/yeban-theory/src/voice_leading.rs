@@ -166,6 +166,25 @@ fn build_candidate_layer(
     if data.is_empty() {
         return Err(TheoryError::NoFeasibleVoicing);
     }
+    // 修复 ISS-MXVQ36YE-C68EF0：当存在覆盖所需音级（至少包含三/挂留/七音等特征音）的
+    // 完整声位时，过滤掉缺失特征音的纯五度/八度空壳声位，使 C/Cm/C7/Cmaj7/Csus4 可区分。
+    let distinct_pcs = pc_mask.count_ones() as usize;
+    let required_distinct = distinct_pcs.min(voice_count);
+    if required_distinct >= 3 {
+        let mut complete: Vec<u8> = Vec::new();
+        for chunk in data.chunks_exact(voice_count) {
+            let mut used = 0u16;
+            for &p in chunk {
+                used |= 1u16 << (p % 12);
+            }
+            if used.count_ones() as usize >= required_distinct {
+                complete.extend_from_slice(chunk);
+            }
+        }
+        if !complete.is_empty() {
+            data = complete;
+        }
+    }
     let count = data.len() / voice_count;
     let mut v0_offsets = [0usize; 129];
     let mut cur_v0 = 0usize;

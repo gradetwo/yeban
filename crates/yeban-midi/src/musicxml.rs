@@ -149,6 +149,7 @@ pub fn score_to_parsed_midi(score: &MusicXmlScore) -> ParsedMidi {
         key_signatures: Vec::new(),
         pitch_bends: Vec::new(),
         control_changes: Vec::new(),
+        note_off_velocity_count: 0,
     }
 }
 

@@ -254,6 +254,13 @@ impl UndoState {
         graph: &CommitGraph,
         project: &YebanProjectV1,
     ) -> Result<usize, UndoRefusal> {
+        // 修复 ISS-MXVQY2EE-769595：重开带匿名 fork 分支的 history.dag 时恢复活跃分支，
+        // 与 `UndoSession::open_with_graph_from_shared` 同口径，消除 cursorProjectMismatch。
+        if let Some(branch) = graph.active_branch.as_ref()
+            && graph.branches.contains_key(branch)
+        {
+            self.branch.clone_from(branch);
+        }
         // 沿第一父链收集 op（最新在前），与游标 skip 同序。
         let mut ops: Vec<&Op> = Vec::new();
         let mut cursor = Some(self.head(graph)?);

@@ -171,12 +171,23 @@ where
         true
     };
 
-    if let Some(track_id) = track_id_opt
-        && !project.tracks.contains_key(&track_id)
-    {
-        return Err(Fault::track_not_found_msg(format!(
-            "track '{track_id}' not found"
-        )));
+    if let Some(track_id) = track_id_opt {
+        let Some(track) = project.tracks.get(&track_id) else {
+            return Err(Fault::track_not_found_msg(format!(
+                "track '{track_id}' not found"
+            )));
+        };
+        if track_id == project.master_bus_track_id || track.kind != TrackKind::Midi {
+            return Err(fault_json!(
+                invalid_param,
+                format!(
+                    "track '{track_id}' cannot be a MIDI/MusicXML import destination (must be a non-master MIDI track)"
+                ),
+                "reason": "masterTrackNotMidiDestination",
+                "field": "trackId",
+                "trackId": track_id.to_canonical_string(),
+            ));
+        }
     }
 
     let resolved_track = match track_id_opt {

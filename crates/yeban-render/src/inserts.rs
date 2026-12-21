@@ -744,7 +744,8 @@ pub fn statically_compressing_nodes(tracks: &BTreeMap<EntityId, TrackV3>) -> BTr
     tracks
         .iter()
         .filter(|(_, track)| {
-            strip_source_params(track).is_some_and(|params| params.compressor_enabled)
+            strip_source_params(track)
+                .is_some_and(|params| params.compressor_enabled || !params.dyn_eq.is_bypassed())
                 || multiband_comp_source_params(track).is_some_and(|params| params.is_active())
                 || gate_source_params(track).is_some()
         })

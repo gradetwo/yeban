@@ -760,26 +760,52 @@ struct Material {
 }
 
 /// 工程里全部可用材料（按 `clip_pool` 的 `BTreeMap` 键序 = 确定序）。
+///
+/// 修复 `ISS-MXWJ4NGH-678DFE`：优先挑选至少有一个可闻未静音摆放或未摆放的片段，
+/// 仅当工程里不存在任何可闻/未摆放 MIDI 片段时才退回全静音片段。
 fn usable_materials(project: &YebanProjectV1) -> Vec<Material> {
-    project
-        .clip_pool
-        .values()
-        .filter_map(|entry| {
-            let notes = entry.content.notes()?;
-            if notes.is_empty() {
-                return None;
+    let mut preferred = Vec::new();
+    let mut muted_only = Vec::new();
+    for entry in project.clip_pool.values() {
+        let Some(notes) = entry.content.notes() else {
+            continue;
+        };
+        if notes.is_empty() {
+            continue;
+        }
+        let root = notes
+            .values()
+            .map(|note| note.pitch)
+            .min()
+            .expect("非空音符集必有最小音高");
+        let mat = Material {
+            id: entry.id,
+            root_pc: root % 12,
+        };
+        let mut saw_placement = false;
+        let mut saw_audible = false;
+        for track in project.tracks.values() {
+            let track_audible = project.track_is_audible(track.id);
+            for placement in track.clips.values() {
+                if placement.clip_id == entry.id {
+                    saw_placement = true;
+                    if !placement.muted && track_audible {
+                        saw_audible = true;
+                    }
+                }
             }
-            let root = notes
-                .values()
-                .map(|note| note.pitch)
-                .min()
-                .expect("非空音符集必有最小音高");
-            Some(Material {
-                id: entry.id,
-                root_pc: root % 12,
-            })
-        })
-        .collect()
+        }
+        if !saw_placement || saw_audible {
+            preferred.push(mat);
+        } else {
+            muted_only.push(mat);
+        }
+    }
+    if preferred.is_empty() {
+        muted_only
+    } else {
+        preferred
+    }
 }
 
 /// 声部连接的目标端点：主总线音轨。
@@ -1267,7 +1293,40 @@ fn theory_inputs(
     let theory_scale = match scale {
         Some(scale) => scale.theory_scale(),
         None => match (harmony_seed, project_key) {
-            (Some(seed), _) => rule
+            (Some(seed), Some(ks)) => {
+                // 修复 ISS-MXWJ4MIK-2EF565：带 harmonySeed 时仍尊重工程调号的明暗极性（大小调），
+                // 避免 D 小调工程被 pop/rock 的 typical_scales 刷成 "D major"。
+                let is_minor_kind = |k: ScaleKind| {
+                    matches!(
+                        k,
+                        ScaleKind::NaturalMinor
+                            | ScaleKind::Aeolian
+                            | ScaleKind::HarmonicMinor
+                            | ScaleKind::MelodicMinor
+                            | ScaleKind::Dorian
+                            | ScaleKind::Phrygian
+                            | ScaleKind::PentatonicMinor
+                            | ScaleKind::Blues
+                    )
+                };
+                let matching: Vec<TheoryScale> = (0..rule.typical_scales.len())
+                    .filter_map(|i| rule.scale_at(default_tonic, i).ok())
+                    .filter(|s| is_minor_kind(s.kind) == ks.is_minor)
+                    .collect();
+                if !matching.is_empty() {
+                    matching[(seed as usize) % matching.len()].clone()
+                } else {
+                    TheoryScale::new(
+                        default_tonic,
+                        if ks.is_minor {
+                            ScaleKind::NaturalMinor
+                        } else {
+                            ScaleKind::Major
+                        },
+                    )
+                }
+            }
+            (Some(seed), None) => rule
                 .scale_for(default_tonic, seed)
                 .map_err(|error| theory_invalid(style_preset, "scale_for", error))?,
             (None, Some(ks)) => TheoryScale::new(

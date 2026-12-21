@@ -1208,6 +1208,8 @@ pub enum Plan {
         request: Box<render::RenderRequest>,
         /// 启动时即可见的逐轨贡献成本。
         contributions: render_task::ContributionsPlan,
+        /// 是否允许覆盖已有目标文件（缺省 `false`）。
+        overwrite: bool,
     },
     /// `yeban_render_master_status`：按 `renderId` 读任务状态（只读）
     RenderMasterStatus {
@@ -2245,6 +2247,7 @@ impl Plan {
             Self::RenderMasterStart {
                 request,
                 contributions,
+                ..
             } => {
                 preview.insert("request".to_owned(), request.to_value());
                 preview.insert("wouldStartRenderTask".to_owned(), Value::from(true));
@@ -5565,6 +5568,7 @@ fn plan_generate_drum_pattern(domain: &Domain, call: &ToolCall) -> Result<Plan, 
         ""
     };
     let clip_id = ids::deterministic_id(&format!("drum-gen:clip:{label}"));
+    let note_count = notes.len();
     ops.push(Op::AddClip {
         clip: yeban_model::ClipPoolEntry {
             id: clip_id,
@@ -5594,8 +5598,7 @@ fn plan_generate_drum_pattern(domain: &Domain, call: &ToolCall) -> Result<Plan, 
         kinds::GENERATE_DRUM_PATTERN,
         format!("生成鼓型：{} → 音轨 {track_id}", preset.name),
         format!(
-            "generate_drum_pattern {style} loop={role_name} seed={seed} complexity={complexity} intensity={intensity} swing={swing_resolved} bars={bars} fill={fill} notes={}；{kit_note}；{fx_note}；{bus_note}；{lane_note}；{auto_note}{inaudible_note}",
-            generated.len(),
+            "generate_drum_pattern {style} loop={role_name} seed={seed} complexity={complexity} intensity={intensity} swing={swing_resolved} bars={bars} fill={fill} notes={note_count}；{kit_note}；{fx_note}；{bus_note}；{lane_note}；{auto_note}{inaudible_note}",
         ),
         ops,
         call,
@@ -6121,6 +6124,7 @@ fn plan_render_master_start(domain: &Domain, call: &ToolCall) -> Result<Plan, Fa
     Ok(Plan::RenderMasterStart {
         request: Box::new(request),
         contributions,
+        overwrite,
     })
 }
 
@@ -7567,6 +7571,7 @@ fn plan_render_sfz_wav(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> 
             request.sample_rate,
             Some(sfz_path.as_path()),
             &instrument.initial_cc,
+            instrument.limits,
         )
     })??;
     let loaded_sample_failure_count = if instrument.sample_sources.is_empty() {
@@ -7616,6 +7621,7 @@ fn plan_render_sfz_wav(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> 
             regions_used: outcome.regions_used,
             notes_silenced,
             notes_looping: outcome.notes_looping,
+            limits: instrument.limits,
             notes_using_builtin_silence: outcome.notes_using_builtin_silence,
             notes_using_file_sample: outcome.notes_using_file_sample,
             notes_using_sine_fallback: outcome.notes_using_sine_fallback,
@@ -8151,7 +8157,8 @@ fn apply_plan_model(domain: &mut Domain, plan: Plan) -> Result<ToolResponse, Fau
         Plan::RenderMasterStart {
             request,
             contributions,
-        } => apply_render_start(domain, *request, contributions),
+            overwrite,
+        } => apply_render_start(domain, *request, contributions, overwrite),
         Plan::RenderMasterStatus { render_id } => apply_render_status(domain, &render_id),
         Plan::Undo { steps, .. } => apply_undo(domain, steps),
         Plan::Redo { steps, .. } => apply_redo(domain, steps),
@@ -8444,6 +8451,7 @@ fn apply_render_start(
     domain: &mut Domain,
     request: render::RenderRequest,
     contributions: render_task::ContributionsPlan,
+    overwrite: bool,
 ) -> Result<ToolResponse, Fault> {
     let project = require_active(domain)?.clone();
     let project_path = domain
@@ -8471,6 +8479,7 @@ fn apply_render_start(
                         now_ms,
                         &assets,
                         &worker_task,
+                        overwrite,
                     )
                 })
             }));
@@ -8509,6 +8518,7 @@ fn perform_render_task(
     now_ms: u64,
     assets: &std::collections::BTreeMap<AssetHash, Vec<u8>>,
     task: &Arc<std::sync::Mutex<render_task::TaskState>>,
+    overwrite: bool,
 ) -> Result<Value, Fault> {
     render_task::lock(task).set_phase(render_task::Phase::Master);
     let mut artifact = render::build(project, project_path, request, now_ms, assets)?;
@@ -8531,7 +8541,7 @@ fn perform_render_task(
         )?);
     }
     render_task::lock(task).set_phase(render_task::Phase::Writing);
-    match apply_render(artifact, None)?.with_commit_model("none") {
+    match apply_render(artifact, None, overwrite)?.with_commit_model("none") {
         ToolResponse::Success { data } => Ok(data),
         ToolResponse::Failure { .. } => unreachable!("apply_render 只返回成功"),
     }
@@ -10126,7 +10136,9 @@ fn device_on_silent_track_warnings(project: &YebanProjectV1, ops: &[Op]) -> Vec<
             let existing_active = track
                 .devices
                 .iter()
-                .filter(|d| !d.bypassed && d.kind == DeviceKind::InternalInstrument)
+                .filter(|d| {
+                    d.id != device.id && !d.bypassed && d.kind == DeviceKind::InternalInstrument
+                })
                 .count();
             if existing_active > 0 {
                 warnings.push(serde_json::json!({

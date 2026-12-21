@@ -2020,7 +2020,12 @@ pub fn forced_saturation_tracks(
 #[must_use]
 pub fn switches_compressor(automation: &DeviceParamAutomation) -> bool {
     !automation.is_identity()
-        && automation.field() == Some(DeviceParamField::Strip(StripField::CompressorEnabled))
+        && matches!(
+            automation.field(),
+            Some(DeviceParamField::Strip(
+                StripField::CompressorEnabled | StripField::DynEqMaxCutDb
+            ))
+        )
 }
 
 /// ⭐ 逐件＋侧链期 4：把工程里每条带 `lane_chains` 的轨投影成

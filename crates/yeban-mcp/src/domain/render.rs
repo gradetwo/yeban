@@ -3491,6 +3491,7 @@ fn build_single_pass(
     let mut sampler_failure: Option<Fault> = None;
     let mut sampler_store = sfz::SampleStore::new();
     let mut timbre_project = project.clone();
+    timbre_project.audio_config.sample_rate = request.sample_rate;
     for node in &bus_source_nodes {
         if let Some(track) = timbre_project.tracks.get_mut(node) {
             track.volume_db = 0.0;
@@ -5922,9 +5923,20 @@ fn build_source(
                             }),
                         ));
                     }
+                    let placement_end = placement
+                        .start_tick
+                        .saturating_add(placement.duration_ticks);
                     copies_emitted = copies_emitted.saturating_add(batch.copies.len());
                     for (copy_start, copy_duration) in batch.copies {
-                        let step = (copy_duration / ratchet).max(1);
+                        if copy_start >= placement.duration_ticks {
+                            continue;
+                        }
+                        let effective_dur =
+                            copy_duration.min(placement.duration_ticks.saturating_sub(copy_start));
+                        if effective_dur == 0 {
+                            continue;
+                        }
+                        let step = (effective_dur / ratchet).max(1);
                         if ratchet > 1 {
                             notes_ratcheted = notes_ratcheted.saturating_add(1);
                             ratchet_pulses = ratchet_pulses.saturating_add(ratchet);
@@ -5951,7 +5963,8 @@ fn build_source(
                                 .start_tick
                                 .saturating_add(copy_start)
                                 .saturating_add(shifted_micro)
-                                .saturating_add(copy_duration),
+                                .saturating_add(effective_dur)
+                                .min(placement_end),
                         );
                     }
                 }
