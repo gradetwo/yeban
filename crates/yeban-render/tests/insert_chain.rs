@@ -2222,7 +2222,7 @@ fn multiband_comp_external_sidechain_low_only_ducks_bass_in_offline_render() {
     // 让 kick 不直出母带（-120 dB），只作为 bass 的外部侧链键信号，同时避免被图剪枝移除。
     for edge in routing.edges.values_mut() {
         if edge.source_node == kick_id && edge.destination_node == master_id {
-            edge.gain_db = Some(-120.0);
+            edge.gain_db = Some(-60.0);
         }
     }
     let mut tracks = BTreeMap::new();
@@ -2372,7 +2372,7 @@ fn gate_ducker_external_sidechain_ducks_pad_in_offline_render() {
     );
     for edge in routing.edges.values_mut() {
         if edge.source_node == key_id && edge.destination_node == master_id {
-            edge.gain_db = Some(-120.0);
+            edge.gain_db = Some(-60.0);
         }
     }
 
