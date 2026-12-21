@@ -23,7 +23,7 @@ pub const DEFAULT_SAMPLE_RATE: u32 = 48_000;
 pub const DEFAULT_CHANNELS: u16 = 2;
 
 /// 默认测试音频率（Hz）。
-pub const DEFAULT_TONE_HZ: f32 = 440.0;
+pub const DEFAULT_TONE_HZ: f64 = 440.0;
 
 /// 测试音的默认幅度（留足余量，⛔ 不削波）——与 app 侧同值。
 pub const TONE_AMPLITUDE: f32 = 0.5;
@@ -68,8 +68,8 @@ pub struct RecordRequest {
     pub capacity_frames: usize,
     /// 抽取批大小（帧/次）。
     pub drain_batch: usize,
-    /// 测试音频率（Hz）。
-    pub tone_hz: f32,
+    /// 测试音频率（Hz，保留 f64 精度；不再被收窄成 f32）。
+    pub tone_hz: f64,
 }
 
 /// 解析并**校验** `yeban_record_wav` 的实参（⛔ 不碰文件系统）。
@@ -213,9 +213,7 @@ pub fn validate(
                     "max": nyquist,
                 ));
             }
-            #[allow(clippy::cast_possible_truncation)]
-            let hz = raw_hz as f32;
-            hz
+            raw_hz
         }
     };
     Ok((
@@ -410,7 +408,8 @@ pub fn record(request: &RecordRequest) -> Result<RecordArtifact, Fault> {
     let mut drain = RecordDrain::new(receiver, SampleSink::default());
     let mut frame = vec![0.0_f32; channels];
     let mut phase = 0.0_f32;
-    let step = core::f32::consts::TAU * request.tone_hz / request.sample_rate as f32;
+    #[allow(clippy::cast_possible_truncation)]
+    let step = core::f32::consts::TAU * request.tone_hz as f32 / request.sample_rate as f32;
     let mut dropped_frames = 0u64;
     for index in 0..total_frames {
         let value = libm::sinf(phase) * TONE_AMPLITUDE;

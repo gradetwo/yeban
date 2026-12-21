@@ -8243,6 +8243,30 @@ fn compile_inner(
                     color: None,
                 });
                 let new_section = patch.apply_to(&base);
+                if !new_section.name.is_empty() && new_section.name.trim().is_empty() {
+                    return Err(fault_json!(
+                        invalid_param,
+                        "section.name must not be whitespace-only",
+                        "reason": "sectionNameBlank",
+                        "field": format!("{SECTION_PAYLOAD_FIELD}.name"),
+                    ));
+                }
+                if let Some(other) = project
+                    .sections
+                    .values()
+                    .find(|s| s.id != new_section.id && s.start_tick == new_section.start_tick)
+                {
+                    return Err(fault_json!(
+                        conflict,
+                        format!(
+                            "another section `{}` ({}) already starts at tick {}",
+                            other.name, other.id, new_section.start_tick
+                        ),
+                        "reason": "sectionStartTickConflict",
+                        "startTick": new_section.start_tick,
+                        "existingSectionId": other.id.to_canonical_string(),
+                    ));
+                }
                 if new_section.end_tick <= new_section.start_tick {
                     return Err(fault_json!(
                         invalid_param,
@@ -8609,10 +8633,33 @@ fn compile_inner(
             }
             compiled.push(cascade);
         }
-        if compiled_op.apply(&mut project).is_err() {
-            sim_ok = false;
+        // 同值写入（setTempo/setTimeSignature/setTempoPoint/setTimeSignaturePoint）
+        // 不产生历史提交、不消耗撤销步（ISS-MXW29MR9-CB8852）。
+        let unchanged = matches!(
+            &compiled_op,
+            Op::SetTempo { old_bpm, new_bpm } if old_bpm == new_bpm
+        ) || matches!(
+            &compiled_op,
+            Op::SetTimeSignature { old_time_signature, new_time_signature }
+                if old_time_signature == new_time_signature
+        ) || matches!(
+            &compiled_op,
+            Op::SetKeySignature { old_key_signature, new_key_signature }
+                if old_key_signature == new_key_signature
+        ) || matches!(
+            &compiled_op,
+            Op::SetTempoPoint { old_bpm, new_bpm, .. } if old_bpm == new_bpm
+        ) || matches!(
+            &compiled_op,
+            Op::SetTimeSignaturePoint { old_time_signature, new_time_signature, .. }
+                if old_time_signature == new_time_signature
+        );
+        if !unchanged {
+            if compiled_op.apply(&mut project).is_err() {
+                sim_ok = false;
+            }
+            compiled.push(compiled_op);
         }
-        compiled.push(compiled_op);
         index += 1;
     }
     Ok((compiled, sim_ok.then_some(project)))

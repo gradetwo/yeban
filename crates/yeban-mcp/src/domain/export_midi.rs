@@ -62,6 +62,8 @@ pub struct MidiExportArtifact {
     pub empty_tracks_dropped: u64,
     /// Non-empty MIDI clip names on exported tracks not representable in SMF (`ISS-MXWG8K5W`).
     pub clip_names_dropped: u64,
+    /// Automation lanes whose target has no SMF representation (SendGain/DeviceParam etc.).
+    pub automation_lanes_dropped: u64,
     /// ⭐ T-FIX-2003159：**实际写进 SMF** 的 CC 事件条数（泳道 CC + RPN 弯音范围 CC，
     pub control_changes: usize,
     /// ⭐ T-FIX-2003159：写出的 CC 按控制器号的分布（`{7: 2, 10: 1}`；空 = 零 CC）。
@@ -150,6 +152,13 @@ impl MidiExportArtifact {
             unsupported.push(Value::from("clipNames"));
             counts.insert("clipNames".to_owned(), Value::from(self.clip_names_dropped));
         }
+        if self.automation_lanes_dropped > 0 {
+            unsupported.push(Value::from("automationLanes"));
+            counts.insert(
+                "automationLanes".to_owned(),
+                Value::from(self.automation_lanes_dropped),
+            );
+        }
         data["unsupported"] = Value::Array(unsupported);
         data["unsupportedCounts"] = Value::Object(counts);
         if self.drum_channel_overrides > 0 {
@@ -185,6 +194,7 @@ pub fn plan(project: &YebanProjectV1) -> Result<MidiExportArtifact, Fault> {
     let mut looping_placements = 0_u64;
     let mut empty_tracks_dropped = 0_u64;
     let mut clip_names_dropped = 0_u64;
+    let mut automation_lanes_dropped = 0_u64;
     for track in project.tracks.values() {
         if track.id == project.master_bus_track_id {
             continue;
@@ -240,6 +250,20 @@ pub fn plan(project: &YebanProjectV1) -> Result<MidiExportArtifact, Fault> {
                         d.kind,
                         yeban_model::DeviceKind::InternalEffect
                             | yeban_model::DeviceKind::ExternalEffect
+                    )
+            })
+            .count() as u64;
+        automation_lanes_dropped += track
+            .automation_lanes
+            .values()
+            .filter(|lane| {
+                lane.read_enabled
+                    && !lane.points.is_empty()
+                    && !matches!(
+                        lane.target,
+                        yeban_model::project::AutomationTarget::TrackVolume { .. }
+                            | yeban_model::project::AutomationTarget::TrackPan { .. }
+                            | yeban_model::project::AutomationTarget::MidiCc { .. }
                     )
             })
             .count() as u64;
@@ -305,6 +329,7 @@ pub fn plan(project: &YebanProjectV1) -> Result<MidiExportArtifact, Fault> {
         overlapping_same_pitch_notes,
         empty_tracks_dropped,
         clip_names_dropped,
+        automation_lanes_dropped,
         control_changes: export.control_change_count(),
         control_changes_by_controller: export.control_change_distribution(),
         control_changes_skipped: skips.total,

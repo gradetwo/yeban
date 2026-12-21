@@ -4531,6 +4531,20 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             .collect();
         description.push_str(&format!("；自动加载默认预制：{}", names.join("、")));
     }
+    if compiled.is_empty() && !note_ops.is_empty() && placement.is_none() {
+        let data = serde_json::json!({
+            "applied": false,
+            "unchanged": true,
+            "opCount": 0,
+            "warnings": [{
+                "code": "noOp",
+                "message": "所有操作都与当前工程状态相同，未创建历史提交"
+            }],
+            "commitCount": domain.commit_count(),
+            "resolvedIds": Value::Object(resolved_ids),
+        });
+        return Ok(Plan::Query { data });
+    }
     let added_notes = added_note_receipts(&compiled);
     let receipt = ReceiptRequest {
         clip_id: needs_clip.then_some(clip_id),

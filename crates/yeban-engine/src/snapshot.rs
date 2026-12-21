@@ -10,9 +10,8 @@ use yeban_dsp::math::{db_to_gain, note_to_hz};
 use yeban_model::project::DEFAULT_BPM;
 use yeban_model::time_math::TempoMap;
 use yeban_model::{
-    AssetHash, AutomationLane, AutomationPoint, AutomationTarget, AutomationWriteMode, BlockSize,
-    ClipContent, CurveType, EntityId, LaneChainDef, MidiNote, ModelError, RoutingGraph, TrackKind,
-    TrackV3, YebanProjectV1,
+    AssetHash, AutomationLane, AutomationTarget, BlockSize, ClipContent, CurveType, EntityId,
+    LaneChainDef, MidiNote, ModelError, RoutingGraph, TrackKind, TrackV3, YebanProjectV1,
 };
 use yeban_sfz::modulation::tune_ratio_from_cents;
 
@@ -3345,6 +3344,7 @@ mod incremental_projection_tests {
 #[cfg(test)]
 mod sustain_pedal_tests {
     use super::*;
+    use yeban_model::{AutomationPoint, AutomationWriteMode};
 
     fn pedal_lane(points: &[(u64, f32)]) -> AutomationLane {
         let mut map = BTreeMap::new();

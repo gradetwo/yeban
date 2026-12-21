@@ -694,35 +694,42 @@ pub(crate) fn plan_with_cached_digest(
     let mut digest_after = None;
     let mut simulated_project: Option<YebanProjectV1> = None;
     let offline_support = if let Some(raw_point) = arguments.get("point") {
-        let (point_id, point) = parse_point(arguments, raw_point, &target_label, domain)?;
+        let (point_id, point) = parse_point(arguments, raw_point, &target_label, domain, lane)?;
         let old_point = lane.and_then(|lane| lane.points.get(&point_id)).copied();
-        let op = Op::SetAutomationPoint {
-            target,
-            point_id,
-            old_point,
-            new_point: point,
-        };
-        let mut simulated = project.clone();
-        op.apply(&mut simulated)
-            .map_err(|error| error::from_model("自动化点模拟", &error))?;
-        simulated
-            .validate()
-            .map_err(|error| error::from_model("自动化点校验", &error))?;
-        let after = AutomationReading::read_batch(&simulated, &target, &read_ticks)?;
-        values_after = Some(after);
-        digest_after = Some(digest_of(&simulated)?);
-        write = Some(AutomationWrite {
-            point_id,
-            tick: point.tick,
-            value: point.value,
-            curve: point.curve,
-            existed: old_point.is_some(),
-            old_value: old_point.map(|old| old.value),
-            op,
-        });
-        let support = offline_render_support(&simulated, &target);
-        simulated_project = Some(simulated);
-        support
+        if old_point == Some(point) {
+            // ISS-MXW38WUG-D88E6A：同值重写不产生变更、不消耗撤销步。
+            values_after = Some(values_before.clone());
+            digest_after = Some(digest_before.clone());
+            offline_render_support(project, &target)
+        } else {
+            let op = Op::SetAutomationPoint {
+                target,
+                point_id,
+                old_point,
+                new_point: point,
+            };
+            let mut simulated = project.clone();
+            op.apply(&mut simulated)
+                .map_err(|error| error::from_model("自动化点模拟", &error))?;
+            simulated
+                .validate()
+                .map_err(|error| error::from_model("自动化点校验", &error))?;
+            let after = AutomationReading::read_batch(&simulated, &target, &read_ticks)?;
+            values_after = Some(after);
+            digest_after = Some(digest_of(&simulated)?);
+            write = Some(AutomationWrite {
+                point_id,
+                tick: point.tick,
+                value: point.value,
+                curve: point.curve,
+                existed: old_point.is_some(),
+                old_value: old_point.map(|old| old.value),
+                op,
+            });
+            let support = offline_render_support(&simulated, &target);
+            simulated_project = Some(simulated);
+            support
+        }
     } else {
         offline_render_support(project, &target)
     };
@@ -916,11 +923,15 @@ fn parse_point_tick(arguments: &Map<String, Value>, raw: Option<&Value>) -> Resu
 }
 
 /// 解析 `point` 实参 → `(点身份, 模型点)`。
+///
+/// `existing_lane` 用于 ISS-MXW38XIT-01B623：省略 `curve` 时沿用该点原有曲线，
+/// 不再静默重置成 `Linear`。
 fn parse_point(
     arguments: &Map<String, Value>,
     raw: &Value,
     target_label: &str,
     domain: Option<(f32, f32)>,
+    existing_lane: Option<&AutomationLane>,
 ) -> Result<(EntityId, AutomationPoint), Fault> {
     let object = raw.as_object().ok_or_else(|| {
         Fault::invalid_param_msg(
@@ -953,7 +964,6 @@ fn parse_point(
                 "domainMax": max,),
         );
     }
-    let curve = parse_curve(object.get("curve"), "point")?;
     let point_id = match arguments.get("pointId") {
         Some(raw) => {
             let text = raw
@@ -962,6 +972,13 @@ fn parse_point(
             parse_entity("pointId", text)?
         }
         None => deterministic_id(&extension_pure::point_label(target_label, tick)),
+    };
+    let curve = if object.get("curve").is_some_and(|v| !v.is_null()) {
+        parse_curve(object.get("curve"), "point")?
+    } else {
+        existing_lane
+            .and_then(|lane| lane.points.get(&point_id))
+            .map_or(CurveType::Linear, |point| point.curve)
     };
     Ok((
         point_id,

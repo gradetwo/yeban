@@ -38,7 +38,8 @@
         "targetTrackInaudible",
         "unrecognisedEffectParam",
         "unroutedTracks",
-        "unrecognisedInstrumentParam"
+        "unrecognisedInstrumentParam",
+        "noOp"
       ]
     },
     "ToolCall": {
