@@ -359,12 +359,16 @@ pub const TRANSPORT_COUNT_IN_FIELD: &str = "countInBars";
 /// `setTransportConfig` 的**启动量化**字段名（`ops[].launchQuantization`，必填，枚举串）。
 pub const TRANSPORT_LAUNCH_FIELD: &str = "launchQuantization";
 
-/// 走带配置形态允许出现的**全部**键（判别键 `kind` ＋ 三个字段，字段全部必填）。
-pub const TRANSPORT_CONFIG_FIELDS: [&str; 4] = [
+/// `setTransportConfig` 的**节拍器音量**字段名（可选，0..=100 百分比；省略 = 保持工程现值）。
+pub const TRANSPORT_METRONOME_VOLUME_FIELD: &str = "metronomeVolume";
+
+/// 走带配置形态允许出现的**全部**键（判别键 `kind` ＋ 三个必填字段 + 可选音量）。
+pub const TRANSPORT_CONFIG_FIELDS: [&str; 5] = [
     "kind",
     TRANSPORT_METRONOME_FIELD,
     TRANSPORT_COUNT_IN_FIELD,
     TRANSPORT_LAUNCH_FIELD,
+    TRANSPORT_METRONOME_VOLUME_FIELD,
 ];
 
 /// 音轨开关形态的**规范新值**字段名（`ops[].value`，与读回键二选一，布尔）。
@@ -2279,8 +2283,10 @@ pub enum NoteOp {
     },
     /// ⚠ **目标不是音轨**：本形态不查顶层 `trackId`（与 `removeTrack` 同类，
     SetTransportConfig {
-        /// 目标态的三个字段。
+        /// 目标态的三个必填字段。
         new_config: TransportConfig,
+        /// 可选节拍器音量覆盖（0..=100；None = 保持工程现值）。
+        metronome_volume: Option<u8>,
     },
     /// 写一条**自动化泳道自己的属性**（[`Op::SetAutomationLane`] /
     SetLane {
@@ -3779,9 +3785,13 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                 new_time_signature,
             })
         }
-        SET_TRANSPORT_CONFIG_KIND => Ok(NoteOp::SetTransportConfig {
-            new_config: parse_transport_config(object)?,
-        }),
+        SET_TRANSPORT_CONFIG_KIND => {
+            let (new_config, metronome_volume) = parse_transport_config(object)?;
+            Ok(NoteOp::SetTransportConfig {
+                new_config,
+                metronome_volume,
+            })
+        }
         SET_AUTOMATION_LANE_KIND => Ok(NoteOp::SetLane {
             edit: parse_lane_edit(object)?,
         }),
@@ -5581,19 +5591,45 @@ fn read_count_in_bars(object: &Map<String, Value>) -> Result<u8, Fault> {
 /// 载荷只含开关 / 预备拍 / 量化三个字段；其余字段一律由 [`compile`]
 /// 从当前文档继承（见 `NoteOp::SetTransportConfig` 分支）：节拍器音量、
 /// punch 区间、cycle 区间与保存的播放头都不会因改这三个字段被静默清掉。
-fn parse_transport_config(object: &Map<String, Value>) -> Result<TransportConfig, Fault> {
+fn parse_transport_config(
+    object: &Map<String, Value>,
+) -> Result<(TransportConfig, Option<u8>), Fault> {
     reject_transport_config_fields(object)?;
-    Ok(TransportConfig {
-        metronome_enabled: read_required_bool(object, TRANSPORT_METRONOME_FIELD)?,
-        metronome_volume: yeban_model::project::METRONOME_VOLUME_DEFAULT,
-        count_in_bars: read_count_in_bars(object)?,
-        launch_quantization: read_required_launch_quantization(object, TRANSPORT_LAUNCH_FIELD)?,
-        punch_in_tick: None,
-        punch_out_tick: None,
-        cycle_start_tick: None,
-        cycle_end_tick: None,
-        playhead_ticks: None,
-    })
+    let metronome_volume = match object.get(TRANSPORT_METRONOME_VOLUME_FIELD) {
+        None => None,
+        Some(value) => {
+            let max = yeban_model::project::METRONOME_VOLUME_MAX;
+            let number = value
+                .as_u64()
+                .and_then(|raw| u8::try_from(raw).ok())
+                .filter(|raw| *raw <= max)
+                .ok_or_else(|| {
+                    fault_json!(invalid_param, format!(
+                            "`{TRANSPORT_METRONOME_VOLUME_FIELD}` 必须是 0..={max} 的整数百分比, 实际收到 {value}"
+                        ), "field": TRANSPORT_METRONOME_VOLUME_FIELD,
+                            "reason": "metronomeVolumeOutOfRange",
+                            "received": value,
+                            "min": 0,
+                            "max": max,)
+                })?;
+            Some(number)
+        }
+    };
+    Ok((
+        TransportConfig {
+            metronome_enabled: read_required_bool(object, TRANSPORT_METRONOME_FIELD)?,
+            metronome_volume: metronome_volume
+                .unwrap_or(yeban_model::project::METRONOME_VOLUME_DEFAULT),
+            count_in_bars: read_count_in_bars(object)?,
+            launch_quantization: read_required_launch_quantization(object, TRANSPORT_LAUNCH_FIELD)?,
+            punch_in_tick: None,
+            punch_out_tick: None,
+            cycle_start_tick: None,
+            cycle_end_tick: None,
+            playhead_ticks: None,
+        },
+        metronome_volume,
+    ))
 }
 
 /// 解析 `setAutomationLane` 的载荷对象（`ops[].lane`）。
@@ -7899,10 +7935,14 @@ fn compile_inner(
                     new_time_signature: *new_time_signature,
                 }
             }
-            NoteOp::SetTransportConfig { new_config } => Op::SetTransportConfig {
+            NoteOp::SetTransportConfig {
+                new_config,
+                metronome_volume,
+            } => Op::SetTransportConfig {
                 old_config: project.transport,
                 new_config: TransportConfig {
-                    metronome_volume: project.transport.metronome_volume,
+                    metronome_volume: metronome_volume
+                        .unwrap_or(project.transport.metronome_volume),
                     punch_in_tick: project.transport.punch_in_tick,
                     punch_out_tick: project.transport.punch_out_tick,
                     cycle_start_tick: project.transport.cycle_start_tick,
@@ -9941,6 +9981,36 @@ mod transport_config_tests {
             message.contains("0..=2"),
             "错误信息必须报出允许范围, 实际: {message}"
         );
+    }
+
+    #[test]
+    fn metronome_volume_is_optional_and_bounded() {
+        let mut project = yeban_model::samples::default_project();
+        project.transport.metronome_volume = 60;
+        let track_id = project.master_bus_track_id;
+        let with_volume = json!([{
+            "kind": SET_TRANSPORT_CONFIG_KIND,
+            "metronomeEnabled": true,
+            "countInBars": 1,
+            "launchQuantization": "Bar",
+            "metronomeVolume": 35
+        }]);
+        let ops = parse_ops(&with_volume).expect("metronomeVolume 35 合法");
+        let compiled = compile(&project, &track_id, &EntityId::default(), &ops).expect("编译成功");
+        let Op::SetTransportConfig { new_config, .. } = compiled[0] else {
+            panic!("必须是走带配置 op");
+        };
+        assert_eq!(new_config.metronome_volume, 35);
+        let out_of_range = json!([{
+            "kind": SET_TRANSPORT_CONFIG_KIND,
+            "metronomeEnabled": true,
+            "countInBars": 1,
+            "launchQuantization": "Bar",
+            "metronomeVolume": 101
+        }]);
+        let fault = parse_ops(&out_of_range).expect_err("101 必须被拒");
+        let (_, data) = domain_fault(&fault);
+        assert_eq!(data["reason"], json!("metronomeVolumeOutOfRange"));
     }
 
     #[test]

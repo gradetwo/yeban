@@ -975,11 +975,17 @@ pub fn ops_items() -> Value {
             ),
             op(
                 "setTransportConfig",
-                "整体替换走带配置（三个字段全部必填；节拍器音量不在载荷内，保持工程现值，改开关/预备拍/量化不会打回 100%）",
+                "改走带配置（开关 / 预备拍 / 启动量化必填；可选 metronomeVolume 0..=100，省略保持工程现值）",
                 &["kind", "metronomeEnabled", "countInBars", "launchQuantization"],
                 json!({
                     "kind": kind("setTransportConfig"),
                     "metronomeEnabled": { "type": "boolean" },
+                    "metronomeVolume": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": yeban_model::project::METRONOME_VOLUME_MAX,
+                        "description": "可选节拍器音量百分比 0..=100；省略 = 保持工程现值，越界 ⇒ `INVALID_PARAMETER_RANGE` / `metronomeVolumeOutOfRange`"
+                    },
                     "countInBars": {
                         "type": "integer",
                         "minimum": 0,

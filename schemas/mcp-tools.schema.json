@@ -5541,7 +5541,7 @@
                   },
                   {
                     "additionalProperties": false,
-                    "description": "整体替换走带配置（三个字段全部必填） ⭐ 顶层 `clipId`: **不读**（省略 = 占位；给了 = 接受但忽略，不解析、不查片段池）",
+                    "description": "改走带配置（开关 / 预备拍 / 启动量化必填；可选 metronomeVolume 0..=100，省略保持工程现值）",
                     "properties": {
                       "countInBars": {
                         "description": "预备小节数",
@@ -5569,6 +5569,12 @@
                       },
                       "metronomeEnabled": {
                         "type": "boolean"
+                      },
+                      "metronomeVolume": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 100,
+                        "description": "可选节拍器音量百分比 0..=100；省略 = 保持工程现值，越界 ⇒ `INVALID_PARAMETER_RANGE` / `metronomeVolumeOutOfRange`"
                       }
                     },
                     "required": [

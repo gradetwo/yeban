@@ -56,7 +56,7 @@
 | `setTrackPolarity` | `value`（boolean） | `trackId`（string，长度 26–26） | 拒绝 |
 | `setTrackDelay` | —（无） | `delayMs`（number）、`delaySamples`（integer，-4800–4800）、`trackId`（string，长度 26–26） | 拒绝 |
 | `setTrackTune` | `tuneCents`（number，-100–100） | `trackId`（string，长度 26–26） | 拒绝 |
-| `setTransportConfig` | `metronomeEnabled`（boolean）、`countInBars`（integer，0–255）、`launchQuantization`（string，枚举 `Off` / `Bar` / `TwoBars` / `FourBars` / `EightBars` / `HalfBeat` / `QuarterBeat` / `EighthBeat`） | —（无） | 拒绝 |
+| `setTransportConfig` | `metronomeEnabled`（boolean）、`countInBars`（integer，0–255）、`launchQuantization`（string，枚举 `Off` / `Bar` / `TwoBars` / `FourBars` / `EightBars` / `HalfBeat` / `QuarterBeat` / `EighthBeat`） | `metronomeVolume`（integer，0–100） | 拒绝 |
 | `setTempo` | `bpm`（number，20–999） | —（无） | 拒绝 |
 | `setClipPlacementDuration` | `trackId`（string，长度 26–26）、`placementId`（string，长度 26–26）、`durationTicks`（integer，≥1） | —（无） | 拒绝 |
 | `setClipPlacementFade` | `trackId`（string，长度 26–26）、`placementId`（string，长度 26–26）、`fadeInTicks`（integer\|null，≥1）、`fadeOutTicks`（integer\|null，≥1） | —（无） | 拒绝 |
