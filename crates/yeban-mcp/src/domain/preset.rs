@@ -2197,7 +2197,7 @@ pub fn build_apply_ops(
                                 id: point_id,
                                 tick,
                                 value,
-                                curve: yeban_model::project::CurveType::SCurve,
+                                curve: yeban_model::CurveType::SCurve,
                             },
                         });
                     }

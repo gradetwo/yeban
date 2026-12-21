@@ -7050,11 +7050,13 @@ fn compile_inner(
                         match source_placement {
                             Some(src) => {
                                 let mut loop_cfg = src.loop_config.clone();
-                                if let Some(ref mut end) = loop_cfg.end_tick {
-                                    *end = (*end).min(span);
-                                }
-                                if loop_cfg.start_tick >= span {
-                                    loop_cfg = LoopConfig::default();
+                                if loop_cfg.enabled {
+                                    loop_cfg.end_tick = loop_cfg.end_tick.min(span);
+                                    if loop_cfg.start_tick >= span
+                                        || loop_cfg.end_tick <= loop_cfg.start_tick
+                                    {
+                                        loop_cfg = LoopConfig::default();
+                                    }
                                 }
                                 (
                                     loop_cfg,

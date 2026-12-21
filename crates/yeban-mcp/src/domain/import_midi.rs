@@ -9,7 +9,7 @@ use yeban_midi::import::{
     import_target_is_empty, plan_midi_import,
 };
 use yeban_midi::midi::{MidiAuxEventKind, ParsedMidi, parse_smf};
-use yeban_model::project::YebanProjectV1;
+use yeban_model::project::{TrackKind, YebanProjectV1};
 use yeban_model::{ClipContent, EntityId, Op, OpOrigin};
 
 use crate::tools::ToolResponse;
