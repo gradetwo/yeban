@@ -574,12 +574,12 @@ fn project_view_sparse_direct(project: &YebanProjectV1, fields: &[String]) -> Re
                 out.insert("tracks".to_owned(), tracks_val);
             }
             "track_order" => {
-                let val = if project.track_order.is_empty() {
-                    Value::Null
-                } else {
-                    to_val(&project.track_order)?
-                };
-                out.insert("track_order".to_owned(), val);
+                // ISS-MXVXE74Q：显式 track_order 为空时显示顺序是 track 身份升序
+                // （display_track_ids），旧实现回 null 与错误 hint「用 query 看显示顺序」矛盾。
+                out.insert(
+                    "track_order".to_owned(),
+                    to_val(&project.display_track_ids())?,
+                );
             }
             "take_groups" => {
                 let val = if project.take_groups.is_empty() {

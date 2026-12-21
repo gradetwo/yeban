@@ -454,17 +454,17 @@ fn point_object() -> Value {
 fn section_object() -> Value {
     json!({
         "type": "object",
-        "description": "自包含的段落载荷（`create` 显式区分新建/更新；属性按合并语义施加）",
+        "description": "自包含的段落载荷（`create` 显式区分新建/更新；属性按合并语义施加）。`sectionId` 必须由调用方自备（26 字符 ULID），新建不会自动分配身份",
         "required": ["sectionId"],
         "properties": {
-            "sectionId": id("段落身份"),
+            "sectionId": id("段落身份（调用方自备 26 字符 ULID；新建不自动分配）"),
             "create": {
                 "type": "boolean",
-                "description": "true = 新建（`name` 必填），false/缺省 = 更新",
+                "description": "true = 新建（`name` 与非空 `endTick` 必填；`startTick` 省略按 0），false/缺省 = 更新",
             },
             "name": non_empty("段落名（`create:true` 时必填）"),
-            "startTick": uint("区间起点（tick）"),
-            "endTick": uint("区间终点（tick；模型要求 > startTick）"),
+            "startTick": uint("区间起点（tick；`create:true` 时省略按 0）"),
+            "endTick": uint("区间终点（tick；模型要求 > startTick；`create:true` 时必填，缺 ⇒ `sectionEndTickRequiredWhenCreating`）"),
             "color": {
                 "type": ["string", "null"],
                 "description": "非空字符串 = 覆盖；null = 清空",
@@ -478,10 +478,10 @@ fn section_object() -> Value {
 fn scene_object() -> Value {
     json!({
         "type": "object",
-        "description": "自包含的场景载荷（`create` 显式区分新建/更新；属性按合并语义施加）",
+        "description": "自包含的场景载荷（`create` 显式区分新建/更新；属性按合并语义施加）。`sceneId` 必须由调用方自备（26 字符 ULID），新建不会自动分配身份",
         "required": ["sceneId"],
         "properties": {
-            "sceneId": id("场景身份"),
+            "sceneId": id("场景身份（调用方自备 26 字符 ULID；新建不自动分配）"),
             "create": {
                 "type": "boolean",
                 "description": "true = 新建（`name` 必填），false/缺省 = 更新",

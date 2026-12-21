@@ -419,7 +419,7 @@ const FILTER: EffectGroup = EffectGroup {
             min: 0.0,
             max: 1.0,
             default: 0.0,
-            doc: "谐振量（0..=1 的旋钮值）",
+            doc: "谐振量（0..=1 的旋钮值；仅 `filter_slope=24` 四阶 Ladder 模式生效，`filter_slope=12` 二阶 Butterworth 无谐振反馈，仅改变截止）",
         },
         EffectParam {
             name: "drive",

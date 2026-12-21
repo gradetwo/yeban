@@ -10,9 +10,6 @@ use crate::ids::PPQ;
 use crate::project::{MAX_BPM, MIN_BPM, YebanProjectV1};
 use crate::{ModelError, Op};
 
-/// 单一速度与速度相对容差：间隔来自秒级时间戳，允许 1e-6 的相对抖动。
-const UNIFORM_REL_EPS: f64 = 1e-6;
-
 /// 由秒级浮点间隔算 BPM 时的定点化精度（微 BPM）。
 const BPM_SCALE: f64 = 1_000_000.0;
 
@@ -334,10 +331,24 @@ impl BeatImportProposal {
             bpms.push(bpm);
         }
 
-        let base = bpms[0];
-        let uniform = bpms
-            .iter()
-            .all(|bpm| (bpm - base).abs() <= UNIFORM_REL_EPS * base);
+        // ISS-MXX6SYRQ：毫秒精度时间戳的量化误差（0.5–1 ms）会让逐拍 BPM 抖动 ~0.2%，
+        // 旧 1e-6 相对容差把恒速文件误判成逐拍变速并写出一串速度点。这里：
+        // 以总跨度均值估计基准（而不是第一拍，避免首拍离群带偏全体），
+        // 容差取时间戳量化量级（1.5 ms）与 0.01% 时值中较大者。
+        let mean_interval = (times[times.len() - 1] - times[0]) / (times.len() - 1) as f64;
+        let base_raw = 60.0 / mean_interval;
+        let base = (base_raw * BPM_SCALE).round() / BPM_SCALE;
+        if !base.is_finite() || !(MIN_BPM..=MAX_BPM).contains(&base) {
+            return Err(BeatImportError::BpmOutOfRange {
+                index: 0,
+                bpm: base,
+            });
+        }
+        let tolerance_s = 0.0015_f64.max(mean_interval * 1e-4);
+        let uniform = (0..times.len() - 1).all(|index| {
+            let interval = times[index + 1] - times[index];
+            (interval - mean_interval).abs() <= tolerance_s
+        });
         let mut ops = vec![Op::SetTempo {
             old_bpm: project.bpm,
             new_bpm: base,
@@ -476,5 +487,37 @@ mod bom_and_metadata_tests {
         assert_eq!(plan_json.uniform_bpm, Some(120.0));
         assert!((plan_json.first_beat_offset_s - 2.0).abs() < 1e-9);
         assert_eq!(plan_json.declared_bpm, Some(60.0));
+    }
+}
+
+#[cfg(test)]
+mod uniform_jitter_tests {
+    use super::*;
+
+    #[test]
+    fn millisecond_jitter_constant_tempo_stays_uniform() {
+        let project = YebanProjectV1::default();
+        let interval = 60.0_f64 / 90.0;
+        let jitter_ms = [
+            0.0_f64, 0.4, -0.5, 0.3, -0.2, 0.5, -0.4, 0.1, 0.0, -0.3, 0.2,
+        ];
+        let mut csv = String::new();
+        for (index, jitter) in jitter_ms.iter().enumerate() {
+            let time = index as f64 * interval + jitter / 1000.0;
+            csv.push_str(&format!("{time:.6}\n"));
+        }
+        let plan = BeatImportProposal::plan_csv(&project, csv.as_bytes(), "jitter.csv").unwrap();
+        assert!(
+            plan.uniform_bpm.is_some(),
+            "90 BPM ±0.5ms jitter must stay uniform: uniform={:?} tempo_points={}",
+            plan.uniform_bpm,
+            plan.tempo_points.len()
+        );
+        assert!(
+            plan.tempo_points.is_empty(),
+            "uniform file must not emit per-beat tempo points: {:?}",
+            plan.tempo_points
+        );
+        assert!((plan.uniform_bpm.unwrap() - 90.0).abs() < 0.05);
     }
 }

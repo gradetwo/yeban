@@ -10241,7 +10241,7 @@ pub(super) fn audio_clip_duration_ticks_from_port(
     port: &UndoPort,
     clip_id: Option<&str>,
 ) -> Option<u64> {
-    let (asset, bpm) = port
+    let (asset, bpm, metadata_frames) = port
         .with_project(|project| {
             let asset =
                 match clip_id {
@@ -10259,12 +10259,20 @@ pub(super) fn audio_clip_duration_ticks_from_port(
                         }
                     })?,
                 };
-            Some((asset, project.bpm))
+            let metadata_frames = project
+                .assets
+                .get(&asset)
+                .and_then(|metadata| metadata.frames.zip(metadata.sample_rate));
+            Some((asset, project.bpm, metadata_frames))
         })
         .flatten()?;
-    let bytes = port.asset_bytes_shared(&asset)?;
-    let (frames, sample_rate) =
-        yeban_render::wav::probe_plain_wav_frames_from_bytes(&bytes).ok()?;
+    // ISS-MXX9C9YY：旧实现只探测 WAV 头，FLAC/OGG/MP3 等非 WAV 素材返回 None，
+    // 落点退回 `CLIP_CREATE_BARS` 固定 4 小节（120 BPM 下 15360 tick = 8 s），
+    // 4 s 的 FLAC 被拉成 8 s。这里优先用导入时已写入项目索引的实测帧数/采样率。
+    let probed = port
+        .asset_bytes_shared(&asset)
+        .and_then(|bytes| yeban_render::wav::probe_plain_wav_frames_from_bytes(&bytes).ok());
+    let (frames, sample_rate) = probed.or(metadata_frames)?;
     yeban_model::time_math::frames_to_ticks_ceil(frames, yeban_model::ids::PPQ, bpm, sample_rate)
 }
 

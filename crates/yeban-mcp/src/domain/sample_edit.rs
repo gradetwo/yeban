@@ -125,6 +125,37 @@ impl SampleEditPlan {
 }
 
 fn slice_value(plan: &SlicePlan, durability_warning: Option<&str>) -> Value {
+    // ISS-MXX2MG2I / ISS-MXX2MGMM：slice_audio 的变形是破坏性内容变换
+    // （stretch 重排/拉伸会抹掉音高细节，tape/shift 改音高或时值），回执必须逐项披露。
+    let transform_warning = match plan.transform {
+        SliceTransform::None => Value::Null,
+        SliceTransform::Stretch { rate } => serde_json::json!({
+            "code": "sliceTransformDestructive",
+            "severity": "warning",
+            "blocking": false,
+            "transform": format!("stretch:{rate}"),
+            "message": "stretch 会对每片做时域拉伸，可能破坏音高细节与瞬态；回执逐片写出的是变换后的内容，不是原片无损切分",
+        }),
+        SliceTransform::Tape { rate } => serde_json::json!({
+            "code": "sliceTransformResample",
+            "severity": "warning",
+            "blocking": false,
+            "transform": format!("tape:{rate}"),
+            "message": "tape 以变速变调方式重采样（音高与时值一起改变）",
+        }),
+        SliceTransform::Shift { cents } => serde_json::json!({
+            "code": "sliceTransformPitchShift",
+            "severity": "warning",
+            "blocking": false,
+            "transform": format!("shift:{cents}"),
+            "message": "shift 会对每片做音高移位（音色/共振峰随设置改变）",
+        }),
+    };
+    let warnings: Vec<Value> = if transform_warning.is_null() {
+        Vec::new()
+    } else {
+        vec![transform_warning]
+    };
     serde_json::json!({
         "input": plan.input.display().to_string(),
         "outDir": plan.out_dir.display().to_string(),
@@ -135,6 +166,7 @@ fn slice_value(plan: &SlicePlan, durability_warning: Option<&str>) -> Value {
         "droppedLeadingFrames": plan.dropped_leading_frames,
         "files": plan.files.iter().map(|file| file.name.clone()).collect::<Vec<_>>(),
         "durabilityWarning": durability_warning,
+        "warnings": warnings,
     })
 }
 

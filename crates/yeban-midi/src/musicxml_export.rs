@@ -259,6 +259,16 @@ pub fn project_to_export_score(
     project: &YebanProjectV1,
 ) -> (MusicXmlExportScore, BTreeMap<String, u64>) {
     let mut counts: BTreeMap<String, u64> = BTreeMap::new();
+    // ISS-MXVWSJ8H：映射层静默丢弃段落/场景、路由边（含发送）与设备链。
+    for _ in project.sections.values() {
+        count(&mut counts, "section-markers-not-exported");
+    }
+    for _ in project.scenes.values() {
+        count(&mut counts, "scene-markers-not-exported");
+    }
+    for _ in project.routing_graph.edges.values() {
+        count(&mut counts, "routing-edges-not-exported");
+    }
 
     let signature = project.time_signature;
     let mut tempos = vec![MidiTempo {
@@ -308,6 +318,13 @@ pub fn project_to_export_score(
         if track.kind == TrackKind::Audio {
             count(&mut counts, "audio-track-not-exported");
             continue;
+        }
+        if track.kind == TrackKind::AuxReturn {
+            count(&mut counts, "aux-track-not-exported");
+            continue;
+        }
+        for _ in &track.devices {
+            count(&mut counts, "insert-devices-not-exported");
         }
         if track.delay_samples.is_some_and(|delay| delay != 0) {
             count(&mut counts, "track-delay-not-exported");

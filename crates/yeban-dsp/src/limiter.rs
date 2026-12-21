@@ -478,10 +478,15 @@ impl<const W: usize> Limiter<W> {
             deque_len += 1;
             let peak = peak_deque[deque_head].1;
 
-            let engage_threshold = threshold.min(ceiling);
+            // ISS-MXXAK41V：压峰目标取阈值与天花板中较低者（schema 契约 `min(threshold, ceiling)`）。
+            // 旧实现只在 `threshold.min(ceiling)` 处触发，却恒按 `ceiling / peak` 求增益；
+            // 阈值低于天花板时（如默认 -1 dB vs -0.3 dB）目标增益被 `.min(1.0)` 掩成 1.0，
+            // 于是 `limiter_threshold_db` 改 -30/-20/-6 输出逐位相同——阈值形同虚设。
+            let engage_threshold = threshold;
+            let target_peak = threshold.min(ceiling);
             let target = if peak > engage_threshold {
                 engaged = true;
-                (ceiling / peak).min(1.0)
+                (target_peak / peak).min(1.0)
             } else {
                 1.0
             };
@@ -735,6 +740,48 @@ mod tests {
         assert!(
             measured_tp_lin <= ceiling_lin * 1.012, // <= +0.1 dB 容差（8× vs 4× 滤波器滚降差异）
             "4× 真峰值限制后 8× 真峰值表读数 {measured_tp_db:.2} dBTP 必须 ≤ -1.0 dBTP（+0.1 dB 容差）"
+        );
+    }
+}
+
+#[cfg(test)]
+mod threshold_effect_tests {
+    use super::{InsertLimiter, LimiterParams};
+
+    fn steady_peak(threshold_db: f32) -> f32 {
+        let params = LimiterParams {
+            threshold_db,
+            ceiling_db: -0.3,
+            release_ms: 80.0,
+            lookahead: 48.0,
+            true_peak: 0.0,
+        };
+        let mut limiter = InsertLimiter::with_config(params.config(48_000.0));
+        let frames = 2048;
+        let mut left = vec![0.8_f32; frames];
+        let mut right = left.clone();
+        limiter.process_stereo(&mut left, &mut right);
+        left[frames / 2..]
+            .iter()
+            .fold(0.0_f32, |acc, &v| acc.max(v.abs()))
+    }
+
+    #[test]
+    fn limiter_threshold_db_changes_peak_target() {
+        let at_minus_six = steady_peak(-6.0);
+        let at_minus_half = steady_peak(-0.5);
+        // -0.5 dB 阈值高于 0.8 峰值 ⇒ 不应压；-6 dB 阈值应把 0.8 压到约 0.501。
+        assert!(
+            (at_minus_half - 0.8).abs() < 0.01,
+            "阈值 -0.5 dB 不应压 0.8 峰值，实际 {at_minus_half:.4}"
+        );
+        assert!(
+            (at_minus_six - 0.501).abs() < 0.02,
+            "阈值 -6 dB 应把峰值压到约 0.501，实际 {at_minus_six:.4}"
+        );
+        assert!(
+            at_minus_six < at_minus_half * 0.8,
+            "阈值必须真实影响压峰：-6={at_minus_six:.4} -0.5={at_minus_half:.4}"
         );
     }
 }
