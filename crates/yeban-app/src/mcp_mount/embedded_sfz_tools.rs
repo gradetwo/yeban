@@ -294,7 +294,8 @@ fn read_only_gates_saving_but_not_the_two_sfz_tools() {
     let mut readings: Vec<(Value, Value)> = Vec::new();
 
     for read_only in [true, false] {
-        let wav = scratch.join(format!("read-only-{read_only}.wav"));
+        let wav_name = format!("read-only-{read_only}.wav");
+        let wav = scratch.join(&wav_name);
         let mut dispatcher = embedded(&scratch, read_only);
         let loaded = call_tool(
             &mut dispatcher,
