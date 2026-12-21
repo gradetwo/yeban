@@ -9954,6 +9954,126 @@ fn proposal_warnings(
     warnings.extend(sampler_binding_warnings(project_path, ops));
     warnings.extend(same_name_clip_warnings(project, ops));
     warnings.extend(routing_gain_shadow_warnings(project, ops));
+    warnings.extend(automation_lane_impact_warnings(project, ops));
+    warnings
+}
+
+/// 设备增删/移动或路由断开会移除/重排现有自动化泳道（ISS-MXX6BMSD / ISS-MXX4R366）：
+/// 逐条响亮告警，避免 owner 在未知情况下丢掉自动化或让泳道悄悄改指其他参数。
+fn automation_lane_impact_warnings(project: &YebanProjectV1, ops: &[Op]) -> Vec<Value> {
+    let mut warnings = Vec::new();
+    walk_ops(ops, &mut |op| match op {
+        Op::DisconnectRouting { edge_id, .. } => {
+            for (track_id, track) in &project.tracks {
+                for target in track.automation_lanes.keys() {
+                    if let yeban_model::project::AutomationTarget::SendGain {
+                        edge_id: lane_edge,
+                        ..
+                    } = target
+                        && lane_edge == edge_id
+                    {
+                        warnings.push(serde_json::json!({
+                            "code": "automationLaneAffected",
+                            "reason": "edgeDisconnected",
+                            "trackId": track_id.to_canonical_string(),
+                            "edgeId": edge_id.to_canonical_string(),
+                            "laneTarget": format!("{target:?}"),
+                            "hint": "断开该路由边会删除/失效其 SendGain 自动化泳道；重连不会恢复这条泳道，需要重新创建",
+                        }));
+                    }
+                }
+            }
+        }
+        Op::RemoveDevice {
+            track_id,
+            slot_index,
+            ..
+        } => {
+            if let Some(track) = project.tracks.get(track_id) {
+                for target in track.automation_lanes.keys() {
+                    if let yeban_model::project::AutomationTarget::DeviceParam {
+                        track_id: lane_track,
+                        slot_index: lane_slot,
+                        ..
+                    } = target
+                        && lane_track == track_id
+                        && lane_slot >= slot_index
+                    {
+                        warnings.push(serde_json::json!({
+                            "code": "automationLaneAffected",
+                            "reason": if lane_slot == slot_index { "targetDeviceRemoved" } else { "deviceSlotShifted" },
+                            "trackId": track_id.to_canonical_string(),
+                            "removedSlot": slot_index,
+                            "laneSlot": lane_slot,
+                            "laneTarget": format!("{target:?}"),
+                            "hint": "删除设备会移除命中同一槽位的 DeviceParam 泳道，并使其后槽位的自动化重新指向新槽位参数",
+                        }));
+                    }
+                }
+            }
+        }
+        Op::InsertDevice {
+            track_id,
+            slot_index,
+            ..
+        } => {
+            if let Some(track) = project.tracks.get(track_id) {
+                for target in track.automation_lanes.keys() {
+                    if let yeban_model::project::AutomationTarget::DeviceParam {
+                        track_id: lane_track,
+                        slot_index: lane_slot,
+                        ..
+                    } = target
+                        && lane_track == track_id
+                        && lane_slot >= slot_index
+                    {
+                        warnings.push(serde_json::json!({
+                            "code": "automationLaneAffected",
+                            "reason": "deviceSlotShifted",
+                            "trackId": track_id.to_canonical_string(),
+                            "insertedSlot": slot_index,
+                            "laneSlot": lane_slot,
+                            "laneTarget": format!("{target:?}"),
+                            "hint": "前置插入设备会改变其后槽位编号，现有 DeviceParam 自动化可能改指另一台设备/参数",
+                        }));
+                    }
+                }
+            }
+        }
+        Op::MoveDevice {
+            track_id,
+            from_slot,
+            to_slot,
+        } if from_slot != to_slot => {
+            if let Some(track) = project.tracks.get(track_id) {
+                let low = (*from_slot).min(*to_slot);
+                let high = (*from_slot).max(*to_slot);
+                for target in track.automation_lanes.keys() {
+                    if let yeban_model::project::AutomationTarget::DeviceParam {
+                        track_id: lane_track,
+                        slot_index: lane_slot,
+                        ..
+                    } = target
+                        && lane_track == track_id
+                        && *lane_slot >= low
+                        && *lane_slot <= high
+                    {
+                        warnings.push(serde_json::json!({
+                            "code": "automationLaneAffected",
+                            "reason": "deviceSlotShifted",
+                            "trackId": track_id.to_canonical_string(),
+                            "fromSlot": from_slot,
+                            "toSlot": to_slot,
+                            "laneSlot": lane_slot,
+                            "laneTarget": format!("{target:?}"),
+                            "hint": "移动设备会改变相关槽位编号，现有 DeviceParam 自动化可能改指另一台设备/参数",
+                        }));
+                    }
+                }
+            }
+        }
+        _ => {}
+    });
     warnings
 }
 

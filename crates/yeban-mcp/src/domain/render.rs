@@ -4336,6 +4336,17 @@ fn build_single_pass(
     } else {
         None
     };
+    let normalize_ignored_by_target_lufs_warning = if request.normalize
+        && request.target_lufs().is_some()
+    {
+        Some(serde_json::json!({
+            "code": "normalizeIgnoredByTargetLufs",
+            "message": "normalize=true 的峰值归一化先执行，但其结果随后被 targetLufs 目标响度级整体覆盖；最终增益以 targetLufs 为准",
+            "field": "normalize"
+        }))
+    } else {
+        None
+    };
     let peak_after = math::peak_of(&output.samples);
     let clipped_samples = math::clipped_sample_count(&output.samples);
     let true_peak_dbtp = true_peak_dbtp_of_cancellable(sample_rate, &output.samples, cancel);
@@ -4375,6 +4386,7 @@ fn build_single_pass(
     .chain(ir_fallback_warnings)
     .chain(lossy_headroom_warning)
     .chain(normalize_overrides_headroom_warning)
+    .chain(normalize_ignored_by_target_lufs_warning)
     .collect();
     let loudness = match request.target_lufs() {
         Some(target) => {
