@@ -1420,6 +1420,9 @@ pub struct ParsedMidi {
     pub empty_lyrics: usize,
     /// 全部 `FF 59` 调号事件（**文件顺序**）。
     pub key_signatures: Vec<ParsedKeySignature>,
+    /// `FF 59` 中 `mi` 字节非 0/1 的非法取值（去重升序；midly 会把任意非零值折叠成
+    /// `minor=true`，这里保留原始字节供导入侧响亮披露，`ISS-MXWLILJK-396C5E`）。
+    pub invalid_key_signature_minor: Vec<u8>,
     /// 全部 `E0` 弯音事件（**文件顺序**）。
     pub pitch_bends: Vec<ParsedPitchBend>,
     /// ⭐ ADR-0015 D1：全部 `B0` 控制器事件（**文件顺序**，⛔ 不筛选控制器号）。
@@ -1577,6 +1580,92 @@ pub fn track_chunks(bytes: &[u8]) -> Result<Vec<TrackChunk>, MidiError> {
         });
     }
     Ok(out)
+}
+
+/// 原始扫描 `MTrk` 流里的 `FF 59` 事件，收集 `mi` 字节不是 0/1 的非法值。
+///
+/// midly 把 `mi != 0` 一律解析成 `minor=true`，拿不到原始字节；这个轻量扫描只读
+/// 结构合法的文件（遇到任何歧义直接停止，不改变 midly 的权威解析结果）。
+fn scan_invalid_key_signature_minors(bytes: &[u8]) -> Vec<u8> {
+    let mut bad = Vec::new();
+    let Ok(chunks) = track_chunks(bytes) else {
+        return bad;
+    };
+    for chunk in chunks {
+        if &chunk.fourcc != b"MTrk" {
+            continue;
+        }
+        let data = &bytes[chunk.payload.clone()];
+        let mut pos = 0usize;
+        let mut running: Option<u8> = None;
+        while pos < data.len() {
+            let Some(_delta) = crate::vlq::decode(data, &mut pos) else {
+                break;
+            };
+            let Some(&first) = data.get(pos) else {
+                break;
+            };
+            let status = if first & 0x80 != 0 {
+                pos += 1;
+                if first < 0xF0 {
+                    running = Some(first);
+                } else {
+                    running = None;
+                }
+                first
+            } else if let Some(status) = running {
+                status
+            } else {
+                break;
+            };
+            match status {
+                0xFF => {
+                    let Some(&meta_type) = data.get(pos) else {
+                        break;
+                    };
+                    pos += 1;
+                    let Some(len) = crate::vlq::decode(data, &mut pos) else {
+                        break;
+                    };
+                    let len = len as usize;
+                    if pos + len > data.len() {
+                        break;
+                    }
+                    if meta_type == 0x59 && len >= 2 {
+                        let mi = data[pos + 1];
+                        if mi > 1 && !bad.contains(&mi) {
+                            bad.push(mi);
+                        }
+                    }
+                    pos += len;
+                }
+                0xF0 | 0xF7 => {
+                    let Some(len) = crate::vlq::decode(data, &mut pos) else {
+                        break;
+                    };
+                    let len = len as usize;
+                    if pos + len > data.len() {
+                        break;
+                    }
+                    pos += len;
+                }
+                0x80..=0xEF => {
+                    let data_len = match status & 0xF0 {
+                        0xC0 | 0xD0 => 1,
+                        _ => 2,
+                    };
+                    if pos + data_len > data.len() {
+                        break;
+                    }
+                    pos += data_len;
+                }
+                _ => break,
+            }
+        }
+    }
+    bad.sort_unstable();
+    bad.dedup();
+    bad
 }
 
 /// 解析 SMF 字节（流式 `midly::parse`，免去全文件 `Vec<TrackEvent>` 中间物化，保持完全一致的错误优先级）。
@@ -1910,6 +1999,7 @@ pub fn parse_smf(bytes: &[u8]) -> Result<ParsedMidi, MidiError> {
         non_utf8_lyrics,
         empty_lyrics,
         key_signatures,
+        invalid_key_signature_minor: scan_invalid_key_signature_minors(bytes),
         pitch_bends,
         control_changes,
         note_off_velocity_count,

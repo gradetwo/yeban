@@ -723,13 +723,29 @@ fn extract_output_paths(call: &ToolCall, value: &Value) -> Vec<PathBuf> {
     let Some(data) = value.get("data").and_then(Value::as_object) else {
         return paths;
     };
-    for key in ["path", "outputPath", "manifestPath", "outDir", "bundlePath"] {
-        if let Some(p) = data.get(key).and_then(Value::as_str)
-            && !p.is_empty()
-        {
-            paths.push(PathBuf::from(p));
+    fn collect_path_like(value: &Value, paths: &mut Vec<PathBuf>) {
+        match value {
+            Value::Object(map) => {
+                for (key, item) in map {
+                    let lower = key.to_ascii_lowercase();
+                    if (lower.ends_with("path") || lower.ends_with("dir") || lower == "outdir")
+                        && let Some(text) = item.as_str()
+                        && !text.is_empty()
+                    {
+                        paths.push(PathBuf::from(text));
+                    }
+                    collect_path_like(item, paths);
+                }
+            }
+            Value::Array(items) => {
+                for item in items {
+                    collect_path_like(item, paths);
+                }
+            }
+            _ => {}
         }
     }
+    collect_path_like(&Value::Object(data.clone()), &mut paths);
     for key in ["files", "stems"] {
         if let Some(items) = data.get(key).and_then(Value::as_array) {
             for item in items {

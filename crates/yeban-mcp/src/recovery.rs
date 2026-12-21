@@ -304,6 +304,24 @@ pub fn enrich_tool_value(mut value: Value, call: &ToolCall, domain: &Domain) -> 
         location(data, "sample");
     }
 
+    // ISS-MXWBRW80-35A771：一些工具把参数**值**（如相对路径）放进 data.path；若它
+    // 原样落成 data.field，nextStep「按 field 修正」就成了无效建议。对照本次实参
+    // 找出该值实际属于哪个参数名，并把 received 回填为该参数值。
+    if !data.contains_key("field")
+        && let Some(value) = data.get("path").and_then(Value::as_str).map(str::to_owned)
+    {
+        if let Some(field) = parameter_path_for_value(call, &value) {
+            data.insert("field".to_owned(), Value::from(field));
+            data.entry("received".to_owned())
+                .or_insert_with(|| Value::from(value));
+        } else if (is_filesystem_path(&value) || value.contains('/') || value.contains('\\'))
+            && call.tool.param("path").is_some()
+        {
+            data.insert("field".to_owned(), Value::from("path"));
+            data.entry("received".to_owned())
+                .or_insert_with(|| Value::from(value));
+        }
+    }
     let path = infer_path(&code, data, call);
     if !data.contains_key("path")
         && !data.contains_key("field")
@@ -463,6 +481,26 @@ pub fn normalize_error_data(data: &mut Map<String, Value>) {
         }
         _ => {}
     }
+}
+
+/// 在本次调用的实参里找一个等于 `value` 的字符串值，返回它的参数路径（如 `path`、
+/// `ops[0].trackId`）。用于把 `error.data.path` 里装着的参数值还原成参数名。
+fn parameter_path_for_value(call: &ToolCall, value: &str) -> Option<String> {
+    fn walk(prefix: &str, current: &Value, needle: &str) -> Option<String> {
+        match current {
+            Value::String(text) if text == needle => Some(prefix.to_owned()),
+            Value::Array(items) => items
+                .iter()
+                .enumerate()
+                .find_map(|(index, item)| walk(&format!("{prefix}[{index}]"), item, needle)),
+            Value::Object(map) => map
+                .iter()
+                .find_map(|(key, item)| walk(&format!("{prefix}.{key}"), item, needle)),
+            _ => None,
+        }
+    }
+    let root = Value::Object(call.arguments.clone());
+    walk("arguments", &root, value).map(|path| path.trim_start_matches("arguments.").to_owned())
 }
 
 /// 区分文件系统路径（如 `/tmp/a.wav`、`C:\a.wav`、`./out`）与参数路径（如 `ops[0].pitch`）。
@@ -1122,6 +1160,31 @@ fn next_step_for_domain_inner(
         }
         _ => {}
     }
+    if let Some("removeTrackTakesNoOtherOps" | "removeTrackIsNotPlacement") =
+        data.get("reason").and_then(Value::as_str)
+    {
+        let only_remove: Vec<Value> = call
+            .arguments
+            .get("ops")
+            .and_then(Value::as_array)
+            .map(|items| {
+                items
+                    .iter()
+                    .filter(|item| item.get("kind").and_then(Value::as_str) == Some("removeTrack"))
+                    .cloned()
+                    .collect()
+            })
+            .unwrap_or_default();
+        if !only_remove.is_empty() {
+            let mut arguments = Map::new();
+            arguments.insert("ops".to_owned(), Value::Array(only_remove));
+            return json!({
+                "tool": call.tool.name,
+                "arguments": Value::Object(arguments),
+                "action": "removeTrack 必须单独成一次调用：先按此 arguments 只提交 removeTrack；原批里其余 ops 另起一次调用提交，不要连 removeTrack 一起重放"
+            });
+        }
+    }
     if data.get("reason").and_then(Value::as_str) == Some("opsValidationFailed") {
         let mut template = minimal_arguments(call.tool, Some(&call.arguments), domain);
         template.insert("ops".to_owned(), placeholder_ops_argument());
@@ -1575,5 +1638,65 @@ mod oversized_tool_name_tests {
             err.message.len(),
             serialized.len()
         );
+    }
+}
+
+#[cfg(test)]
+mod error_data_regression_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn remove_track_conflict_next_step_extracts_only_remove_track_op() {
+        let tool = crate::tools::tool("yeban_edit_notes").expect("tool registered");
+        let arguments = json!({
+            "ops": [
+                {"kind": "removeTrack", "trackId": "01ARZ3NDEKTSV4RRFFQ69G5FAV"},
+                {"kind": "setTempo", "bpm": 90}
+            ]
+        })
+        .as_object()
+        .cloned()
+        .unwrap();
+        let call = ToolCall { tool, arguments };
+        let value = json!({
+            "status": "error",
+            "error": {
+                "code": "INVALID_PARAMETER_RANGE",
+                "message": "removeTrack must be alone",
+                "data": {"reason": "removeTrackTakesNoOtherOps"}
+            }
+        });
+        let enriched = enrich_tool_value(value, &call, &Domain::new());
+        let next_ops = enriched["error"]["data"]["nextStep"]["arguments"]["ops"]
+            .as_array()
+            .expect("nextStep.arguments.ops");
+        assert_eq!(next_ops.len(), 1, "{next_ops:?}");
+        assert_eq!(next_ops[0]["kind"], "removeTrack");
+        assert!(
+            enriched["error"]["data"]["nextStep"]["action"]
+                .as_str()
+                .is_some_and(|action| action.contains("单独")),
+            "{enriched}"
+        );
+    }
+
+    #[test]
+    fn error_path_holding_argument_value_maps_to_parameter_name() {
+        let tool = crate::tools::tool("yeban_render_master").expect("tool registered");
+        let arguments = json!({"path": "out.wav"}).as_object().cloned().unwrap();
+        let call = ToolCall { tool, arguments };
+        let value = json!({
+            "status": "error",
+            "error": {
+                "code": "CONFLICT",
+                "message": "target exists",
+                "data": {"reason": "exportTargetExists", "path": "out.wav"}
+            }
+        });
+        let enriched = enrich_tool_value(value, &call, &Domain::new());
+        let data = &enriched["error"]["data"];
+        assert_eq!(data["field"], "path", "{data}");
+        assert_eq!(data["received"], "out.wav", "{data}");
     }
 }

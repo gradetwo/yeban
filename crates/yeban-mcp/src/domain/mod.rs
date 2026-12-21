@@ -2904,7 +2904,7 @@ pub fn plan(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         "yeban_list_proposals" => plan_list_proposals(domain, call),
         "yeban_audition_proposal" => plan_audition_proposal(domain, call),
         "yeban_list_instruments" => plan_list_instruments(domain, call),
-        "yeban_list_presets" => plan_list_presets(call),
+        "yeban_list_presets" => plan_list_presets(domain, call),
         "yeban_apply_preset" => plan_apply_preset(domain, call),
         "yeban_save_preset" => plan_save_preset(domain, call),
         "yeban_preset_bypass" => plan_preset_bypass(domain, call),
@@ -3724,6 +3724,13 @@ fn plan_query(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let mut data = view::data(project, &query)?;
     if let Some(map) = data.as_object_mut() {
         map.insert("historyCommits".to_owned(), Value::from(history_commits));
+        map.insert("dirty".to_owned(), Value::from(domain.is_dirty()));
+        map.insert(
+            "activePath".to_owned(),
+            domain
+                .active_path()
+                .map_or(Value::Null, |path| Value::from(path.display().to_string())),
+        );
         map.insert(
             "unreferencedAssets".to_owned(),
             cleanup_assets::readout_value(&cleanup_assets::readout(domain)),
@@ -4186,6 +4193,24 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         resolved_ids.insert(key.clone(), value.clone());
     }
     let envelope_track = track_ref.map(|resolved| resolved.id);
+    if let Some(env_id) = envelope_track {
+        for (index, op) in note_ops.iter().enumerate() {
+            if let notes::NoteOp::SetTrackSampler {
+                track_id: Some(op_id),
+                ..
+            } = op
+                && *op_id != env_id
+            {
+                return Err(fault_json!(invalid_param,
+                    format!("ops[{index}].trackId ({op_id}) 与顶层 trackId ({env_id}) 不一致；两处同时出现必须指向同一条音轨"),
+                    "reason": "trackIdConflict",
+                    "field": format!("ops[{index}].trackId"),
+                    "opIndex": index,
+                    "expected": env_id.to_canonical_string(),
+                    "received": op_id.to_canonical_string(),));
+            }
+        }
+    }
     let placement_track = notes::placement_target_track(envelope_track.as_ref(), &call.arguments)?;
     let (track_id, clip_id) = if self_addressed_only {
         (EntityId::default(), EntityId::default())
@@ -5658,7 +5683,7 @@ fn plan_generate_drum_pattern(domain: &Domain, call: &ToolCall) -> Result<Plan, 
 }
 
 /// `yeban_list_presets`（只读；不要求活跃工程）。
-fn plan_list_presets(call: &ToolCall) -> Result<Plan, Fault> {
+fn plan_list_presets(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let kind = arg_str(call, "kind").unwrap_or("all");
     if !matches!(kind, "system" | "user" | "all") {
         return Err(Fault::invalid_param_msg(format!(
@@ -5667,7 +5692,7 @@ fn plan_list_presets(call: &ToolCall) -> Result<Plan, Fault> {
     }
     let instrument = arg_str(call, "instrument");
     Ok(Plan::Query {
-        data: preset::list_presets_json(kind, instrument),
+        data: preset::list_presets_json_with_embedded(kind, instrument, domain.embedded_presets()),
     })
 }
 
@@ -6323,7 +6348,7 @@ fn plan_query_engine_state(domain: &Domain, call: &ToolCall) -> Result<Plan, Fau
     };
     let since = arg_u64(call, "since")?;
     let undo_display = domain.undo_display();
-    let data = engine_state::snapshot(
+    let mut data = engine_state::snapshot(
         project,
         engine_state::SessionInputs {
             session: domain.session(),
@@ -6343,6 +6368,15 @@ fn plan_query_engine_state(domain: &Domain, call: &ToolCall) -> Result<Plan, Fau
             since,
         },
     )?;
+    if let Some(map) = data.as_object_mut() {
+        map.insert("dirty".to_owned(), Value::from(domain.is_dirty()));
+        map.insert(
+            "activePath".to_owned(),
+            domain
+                .active_path()
+                .map_or(Value::Null, |path| Value::from(path.display().to_string())),
+        );
+    }
     Ok(Plan::EngineState { data })
 }
 

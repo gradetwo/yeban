@@ -8812,26 +8812,32 @@ pub fn time_signature_commit_ops_for(
     if old_time_signature == new_time_signature && project.time_signature_map.is_empty() {
         return Err(TimeSignatureCommitError::SameValue);
     }
-    let new_grid = yeban_model::BarGrid::new(new_time_signature, &Default::default())
-        .ok_or(TimeSignatureCommitError::NoLanding)?;
-    let current_bar = new_grid.position_at(playhead).bar;
-    let change_tick = new_grid
+    // 走带在 0 处改拍号 = 改工程起始拍号；走带在非零位置改拍号 = 从**下一小节**
+    // 起插入拍号映射点，保留此前小节的旧拍号（ISS-MXWCMHU7-B66DED：旧实现同时改全局
+    // 拍号会把全工程从 tick 0 重排成单一新拍号）。
+    if playhead == 0 {
+        return Ok(vec![yeban_model::Op::SetTimeSignature {
+            old_time_signature,
+            new_time_signature,
+        }]);
+    }
+    let current_grid =
+        yeban_model::BarGrid::new(project.time_signature, &project.time_signature_map)
+            .ok_or(TimeSignatureCommitError::NoLanding)?;
+    let current_bar = current_grid.position_at(playhead).bar;
+    let change_tick = current_grid
         .bar_start_tick(current_bar.saturating_add(1))
         .filter(|tick| *tick > 0)
         .ok_or(TimeSignatureCommitError::NoLanding)?;
-    let mut ops = vec![yeban_model::Op::SetTimeSignature {
-        old_time_signature,
-        new_time_signature,
-    }];
     let old_point = project.time_signature_map.get(&change_tick).copied();
-    if old_point != Some(new_time_signature) {
-        ops.push(yeban_model::Op::SetTimeSignaturePoint {
-            tick: change_tick,
-            old_time_signature: old_point,
-            new_time_signature: Some(new_time_signature),
-        });
+    if old_point == Some(new_time_signature) {
+        return Err(TimeSignatureCommitError::SameValue);
     }
-    Ok(ops)
+    Ok(vec![yeban_model::Op::SetTimeSignaturePoint {
+        tick: change_tick,
+        old_time_signature: old_point,
+        new_time_signature: Some(new_time_signature),
+    }])
 }
 
 /// ⭐ 拍号敲入的**唯一**提交实现（`ui/transport_bar.slint` 的 `time-signature-commit`）。

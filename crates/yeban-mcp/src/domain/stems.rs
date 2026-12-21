@@ -424,6 +424,10 @@ impl StemRow {
             "container": self.artifact.container_name(),
             "sourceMute": self.source_mute,
             "sourceSolo": self.source_solo,
+            "peak": self.artifact.peak_after,
+            "peakDbfs": super::render_math::amplitude_dbfs(self.artifact.peak_after),
+            "truePeakDbtp": self.artifact.true_peak_dbtp,
+            "integratedLufs": self.artifact.loudness.measured_lufs,
             "pluginsExecuted": self.artifact.plugins_executed,
             "pluginsNotExecuted": self.artifact.plugins_not_executed,
         });
@@ -1445,14 +1449,31 @@ fn export_with_sink(
                 .tracks
                 .get(&track_id)
                 .expect("轨来自同一份 tracks 遍历");
-            if track.clips.is_empty() && track.sampler.is_none() {
+            let has_renderable_clip = track.clips.values().any(|placement| {
+                if placement.muted {
+                    return false;
+                }
+                project
+                    .clip_pool
+                    .get(&placement.clip_id)
+                    .is_some_and(|entry| match &entry.content {
+                        yeban_model::ClipContent::Midi { notes } => !notes.is_empty(),
+                        yeban_model::ClipContent::Audio { .. } => true,
+                    })
+            });
+            if track.sampler.is_none() && !has_renderable_clip {
+                let hint = (!track.clips.is_empty()).then(|| {
+                    "这条轨的摆放全部静音，或引用的片段没有音符/音频事件（空片段），\
+                     不产生任何可渲染源；先给片段写入内容或解除静音后再导出"
+                        .to_owned()
+                });
                 skipped.push((
                     order,
                     SkippedTrack {
                         track_id,
                         name: name.to_owned(),
                         reason: SkipReason::EmptyTrack,
-                        hint: None,
+                        hint,
                     },
                 ));
                 continue;

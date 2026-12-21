@@ -1352,6 +1352,36 @@ mod time_signature_commit_tests {
     }
 
     #[test]
+    fn nonzero_playhead_adds_a_meter_point_without_reordering_from_tick_zero() {
+        let project = project_4_4();
+        // 第二小节（4/4 的 bar 2 从 tick 3840 起）内改 3/4：全局拍号必须保持 4/4，
+        // 只在下一小节线（bar 3 = 7680）插入 3/4 映射点。
+        let ops = time_signature_commit_ops_for(&project, "3/4", 4000)
+            .expect("non-zero playhead must commit");
+        assert_eq!(
+            ops.len(),
+            1,
+            "only one meter point must be emitted: {ops:?}"
+        );
+        assert!(
+            !ops.iter()
+                .any(|op| matches!(op, yeban_model::Op::SetTimeSignature { .. })),
+            "global time signature must stay 4/4: {ops:?}"
+        );
+        assert!(
+            matches!(
+                ops[0],
+                yeban_model::Op::SetTimeSignaturePoint {
+                    tick: 7680,
+                    old_time_signature: None,
+                    new_time_signature: Some(ts),
+                } if ts.numerator == 3 && ts.denominator == 4
+            ),
+            "point must land on the next barline after the playhead: {ops:?}"
+        );
+    }
+
+    #[test]
     fn piano_roll_beat_ticks_follow_beats_per_bar() {
         let source = include_str!("../../ui/console/piano_roll.slint");
         assert!(

@@ -3035,7 +3035,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         spec_id: "MCP-TOOL-EXT-MOVE-TRACK",
         name: "yeban_move_track",
         category: ToolCategory::Edit,
-        summary: "移动音轨在显示顺序里的位置（`Op::MoveTrack` 的 MCP 出口；提案路径，`autoMerge` 可一次调用落 main）。`newIndex` 是显示顺序里的绝对位置（不含主总线）；`oldIndex` 由服务端从当前文档读，调用方不传。等于现位置即 `INVALID_PARAMETER_RANGE`（无操作不建提案），主总线即 `CONFLICT`，越界即 `INDEX_OUT_OF_BOUNDS`。",
+        summary: "移动音轨在显示顺序里的位置（`Op::MoveTrack` 的 MCP 出口；提案路径，`autoMerge` 可一次调用落 main）。`newIndex` 是显示顺序里的绝对位置（0..=显示轨数-1，不含主总线）；`oldIndex` 由服务端从当前文档读，调用方不传。等于现位置即 `INVALID_PARAMETER_RANGE`（无操作不建提案），主总线即 `CONFLICT`，越界即 `INDEX_OUT_OF_BOUNDS`。",
         scope: Scope::AppAdmin,
         side_effect: SideEffect::ProjectState,
         params: &[

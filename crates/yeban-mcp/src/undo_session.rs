@@ -782,17 +782,38 @@ fn plan_redo(
     Ok((head, steps))
 }
 
-/// 将要被撤销的 op 变体名（**只读**；顺序 = 处理顺序）。
+/// 把一个 op 的叶子变体名展开进 `out`：`Batch` 递归拆包，`ISS-MXW74QI9-72D866`
+/// 要求 undo/redo 回执能辨识实际被撤销/重做的操作而不是恒报 `Batch`。
+fn flatten_op_kinds(op: &Op, out: &mut Vec<&'static str>) {
+    match op {
+        Op::Batch { ops, .. } => {
+            for inner in ops {
+                flatten_op_kinds(inner, out);
+            }
+        }
+        other => out.push(other.name()),
+    }
+}
+
+fn flatten_stamped_op_kinds(ops: &[StampedOp]) -> Vec<&'static str> {
+    let mut kinds = Vec::new();
+    for stamped in ops {
+        flatten_op_kinds(&stamped.op, &mut kinds);
+    }
+    kinds
+}
+
+/// 将要被撤销的 op 变体名（**只读**；顺序 = 处理顺序；`Batch` 已拆包）。
 pub fn undo_op_kinds(
     graph: &CommitGraph,
     state: &UndoState,
     steps: usize,
 ) -> Result<Vec<&'static str>, UndoRefusal> {
     let (_, ops) = plan_undo_ops(graph, state, steps)?;
-    Ok(ops.iter().map(|stamped| stamped.op.name()).collect())
+    Ok(flatten_stamped_op_kinds(&ops))
 }
 
-/// 将要被重做的 op 变体名（**只读**；顺序 = 处理顺序）。
+/// 将要被重做的 op 变体名（**只读**；顺序 = 处理顺序；`Batch` 已拆包）。
 pub fn redo_op_kinds(
     graph: &CommitGraph,
     state: &UndoState,
@@ -806,7 +827,7 @@ pub fn redo_op_kinds(
             .ops_backwards_from(&head, index, 1)
             .map_err(model_refusal)?;
         match found.first() {
-            Some(stamped) => kinds.push(stamped.op.name()),
+            Some(stamped) => flatten_op_kinds(&stamped.op, &mut kinds),
             None => return Err(UndoRefusal::NoRedo),
         }
     }
@@ -847,7 +868,7 @@ pub fn undo(
     steps: usize,
 ) -> Result<UndoOutcome, UndoRefusal> {
     let (head, preview) = plan_undo_ops(graph, state, steps)?;
-    let op_kinds: Vec<&'static str> = preview.iter().map(|stamped| stamped.op.name()).collect();
+    let op_kinds: Vec<&'static str> = flatten_stamped_op_kinds(&preview);
     let planned = preview.len();
     let snapshot_project = (planned > 1).then(|| project.clone());
     let snapshot_state = state.clone();
@@ -1687,5 +1708,34 @@ mod tests {
         assert_eq!(reopened.state().undone(), 1);
         reopened.redo_steps(1).expect("redo after reopen");
         assert_eq!(reopened.state().undone(), 0);
+    }
+}
+
+#[cfg(test)]
+mod flattened_op_kinds_tests {
+    use super::*;
+    use yeban_model::Op;
+
+    #[test]
+    fn undo_and_redo_op_kinds_flatten_nested_batches() {
+        let op = Op::Batch {
+            ops: vec![
+                Op::SetTempo {
+                    old_bpm: 120.0,
+                    new_bpm: 90.0,
+                },
+                Op::Batch {
+                    ops: vec![Op::SetTitle {
+                        old_title: String::new(),
+                        new_title: "T".to_owned(),
+                    }],
+                    description: "nested".to_owned(),
+                },
+            ],
+            description: "outer".to_owned(),
+        };
+        let mut kinds = Vec::new();
+        flatten_op_kinds(&op, &mut kinds);
+        assert_eq!(kinds, vec!["SetTempo", "SetTitle"]);
     }
 }

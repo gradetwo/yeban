@@ -17,15 +17,19 @@
         "inertMidiCcLanes",
         "irFallbackSynthesized",
         "lossyHeadroomAttenuated",
+        "masterBusMuted",
+        "masterBusSoloIgnored",
         "masterFaderAboveUnity",
         "missingAsset",
         "missingAudioAssets",
         "multipleInternalInstruments",
+        "noOp",
         "normalizeOverridesHeadroom",
         "normalizeTruePeakUnverified",
         "parameterClamped",
         "peakAboveFullScale",
         "pluginsNotExecuted",
+        "routingGainShadowedByAutomation",
         "sameNameClipExists",
         "schemaValidationFailed",
         "sfzCcGatedSilence",
@@ -37,10 +41,8 @@
         "silentSources",
         "targetTrackInaudible",
         "unrecognisedEffectParam",
-        "unroutedTracks",
         "unrecognisedInstrumentParam",
-        "noOp",
-        "routingGainShadowedByAutomation"
+        "unroutedTracks"
       ]
     },
     "ToolCall": {
@@ -3072,7 +3074,7 @@
         "yeban_move_track": {
           "title": "yeban_move_track",
           "type": "object",
-          "description": "移动音轨在显示顺序里的位置（Op::MoveTrack 的 MCP 出口；提案路径，autoMerge 可一次调用落 main）。newIndex 是显示顺序里的绝对位置（0..显示轨数，不含主总线）；oldIndex 由服务端从当前文档读，调用方不传。等于现位置即 INVALID_PARAMETER_RANGE（无操作不建提案），主总线即 CONFLICT，越界即 INDEX_OUT_OF_BOUNDS。",
+          "description": "移动音轨在显示顺序里的位置（Op::MoveTrack 的 MCP 出口；提案路径，autoMerge 可一次调用落 main）。newIndex 是显示顺序里的绝对位置（0..=显示轨数-1，不含主总线）；oldIndex 由服务端从当前文档读，调用方不传。等于现位置即 INVALID_PARAMETER_RANGE（无操作不建提案），主总线即 CONFLICT，越界即 INDEX_OUT_OF_BOUNDS。",
           "properties": {
             "trackId": {
               "type": "string",
@@ -5753,7 +5755,7 @@
                   },
                   {
                     "additionalProperties": false,
-                    "description": "给一条音轨绑定采样器定义文件（`null` = 解绑）。⚠ 这是**模型里早就有、工具面此前不可达**的那条路（`Op::SetTrackSampler` ⇒ `TrackV3.sampler`）；`yeban_render_master` 会**真的**用它发声（与 app 的 `--track-sampler` 同一条音源） ⭐ 顶层 `clipId`: **不读**（省略 = 占位；给了 = 接受但忽略，不解析、不查片段池）",
+                    "description": "给一条音轨绑定采样器定义文件（`null` = 解绑）。⚠ 目标音轨可由本 op 的 `trackId` 或顶层 `trackId` 任一给出（两处同给必须指向同一条轨）；目标必须是 MIDI 轨。这是**模型里早就有、工具面此前不可达**的那条路（`Op::SetTrackSampler` ⇒ `TrackV3.sampler`）；`yeban_render_master` 会**真的**用它发声（与 app 的 `--track-sampler` 同一条音源） ⭐ 顶层 `clipId`: **不读**（省略 = 占位；给了 = 接受但忽略，不解析、不查片段池）",
                     "properties": {
                       "kind": {
                         "const": "setTrackSampler"
@@ -5809,7 +5811,7 @@
                         ]
                       },
                       "trackId": {
-                        "description": "目标音轨身份（26 字符 ULID）",
+                        "description": "可选目标音轨身份（省略 = 回退顶层 trackId；与顶层同给必须一致）",
                         "maxLength": 26,
                         "minLength": 26,
                         "type": "string"
@@ -5817,7 +5819,6 @@
                     },
                     "required": [
                       "kind",
-                      "trackId",
                       "sampler"
                     ],
                     "title": "setTrackSampler",

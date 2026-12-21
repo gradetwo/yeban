@@ -1079,11 +1079,11 @@ pub fn ops_items() -> Value {
             ),
             op(
                 "setTrackSampler",
-                "给一条音轨绑定采样器定义文件（`null` = 解绑）。这是**模型里早就有、工具面此前不可达**的那条路（`Op::SetTrackSampler` ⇒ `TrackV3.sampler`）；`yeban_render_master` 会**真的**用它发声（与 app 的 `--track-sampler` 同一条音源）",
-                &["kind", "trackId", "sampler"],
+                "给一条音轨绑定采样器定义文件（`null` = 解绑）。这是**模型里早就有、工具面此前不可达**的那条路（`Op::SetTrackSampler` ⇒ `TrackV3.sampler`）；`yeban_render_master` 会**真的**用它发声（与 app 的 `--track-sampler` 同一条音源）。目标音轨可由本 op 的 `trackId` 或顶层 `trackId` 任一给出（两处同给必须指向同一条轨）；目标必须是 MIDI 轨",
+                &["kind", "sampler"],
                 json!({
                     "kind": kind("setTrackSampler"),
-                    "trackId": id("目标音轨身份"),
+                    "trackId": id("可选目标音轨身份（省略 = 回退顶层 trackId；与顶层同给必须一致）"),
                     "sampler": sampler_binding_schema(),
                 }),
                 true,

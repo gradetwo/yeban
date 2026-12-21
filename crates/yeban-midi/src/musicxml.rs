@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use crate::midi::{
     DEFAULT_PPQ, MidiAuxEventCounts, MidiAuxEventKind, MidiFormat, MidiTempo, ParsedMidi,
-    ParsedNote,
+    ParsedNote, ParsedTrackName,
 };
 
 /// 解析时使用的**默认力度**（无任何 `<dynamics>` / `<sound dynamics>` 时的初值；
@@ -65,6 +65,8 @@ pub struct MusicXmlPart {
 /// 一次只读导入的结果。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MusicXmlScore {
+    /// 文件声明的作品标题（`<work><work-title>`，缺省回退 `<movement-title>`；都空 ⇒ `None`）。
+    pub work_title: Option<String>,
     /// 文件声明的 `divisions`（每四分音符的单位数）；文件未声明时为 **1**。
     pub divisions: u32,
     /// 输出 tick 的时间分度，恒为 [`DEFAULT_PPQ`]（960）。
@@ -129,15 +131,41 @@ pub fn score_to_parsed_midi(score: &MusicXmlScore) -> ParsedMidi {
             aux_events.record(MidiAuxEventKind::TimeSignature);
         }
     }
+    let mut texts = Vec::new();
+    if let Some(title) = score
+        .work_title
+        .as_deref()
+        .map(str::trim)
+        .filter(|title| !title.is_empty())
+    {
+        texts.push(ParsedTrackName {
+            track: 0,
+            tick: 0,
+            text: Some(title.to_owned()),
+        });
+        aux_events.record(MidiAuxEventKind::Text);
+    }
+    let mut track_names = Vec::new();
+    for part in &score.parts {
+        let name = part.name.trim();
+        if !name.is_empty() {
+            track_names.push(ParsedTrackName {
+                track: 0,
+                tick: 0,
+                text: Some(name.to_owned()),
+            });
+            aux_events.record(MidiAuxEventKind::TrackName);
+        }
+    }
     ParsedMidi {
         format: MidiFormat::SingleTrack,
         ppq: score.ppq,
         tracks: 1,
         aux_events,
         tempos: score.tempos.clone(),
-        track_names: Vec::new(),
+        track_names,
         copyrights: Vec::new(),
-        texts: Vec::new(),
+        texts,
         instrument_names: Vec::new(),
         program_names: Vec::new(),
         markers: Vec::new(),
@@ -147,6 +175,7 @@ pub fn score_to_parsed_midi(score: &MusicXmlScore) -> ParsedMidi {
         non_utf8_lyrics: 0,
         empty_lyrics: 0,
         key_signatures: Vec::new(),
+        invalid_key_signature_minor: Vec::new(),
         pitch_bends: Vec::new(),
         control_changes: Vec::new(),
         note_off_velocity_count: 0,
@@ -753,6 +782,7 @@ struct Parser<'a, const COLLECT_REPORT: bool> {
     pending_slice: Option<&'a str>,
     pending_buf: String,
     divisions: u32,
+    work_title: Option<String>,
     root_seen: bool,
     tempos: Vec<MidiTempo>,
     parts: Vec<MusicXmlPart>,
@@ -879,6 +909,7 @@ impl<'a, const COLLECT_REPORT: bool> Parser<'a, COLLECT_REPORT> {
             pending_slice: None,
             pending_buf: String::new(),
             divisions: 1,
+            work_title: None,
             root_seen: false,
             tempos: Vec::new(),
             parts: Vec::new(),
@@ -1019,6 +1050,7 @@ impl<'a, const COLLECT_REPORT: bool> Parser<'a, COLLECT_REPORT> {
         };
         Ok((
             MusicXmlScore {
+                work_title: self.work_title,
                 divisions: self.divisions,
                 ppq: DEFAULT_PPQ,
                 tempos: self.tempos,
@@ -1154,7 +1186,7 @@ impl<'a, const COLLECT_REPORT: bool> Parser<'a, COLLECT_REPORT> {
             "pitch" | "step" | "octave" | "duration" | "voice" | "staff" | "alter" | "rest"
             | "attributes" | "divisions" | "beats" | "beat-type" | "notations" | "display-step"
             | "display-octave" | "chromatic" | "octave-change" | "score-partwise" | "part-list"
-            | "part-name" => {}
+            | "part-name" | "work-title" | "movement-title" => {}
             _ => {
                 if let Some(velocity) = dynamic_mark_velocity(name) {
                     if self.in_dynamics {
@@ -1378,6 +1410,18 @@ impl<'a, const COLLECT_REPORT: bool> Parser<'a, COLLECT_REPORT> {
                 {
                     self.current_part_name = text.clone();
                     part.name = text;
+                }
+            }
+            "work-title" => {
+                let text = self.pending_str().trim();
+                if !text.is_empty() {
+                    self.work_title = Some(text.to_owned());
+                }
+            }
+            "movement-title" => {
+                let text = self.pending_str().trim();
+                if !text.is_empty() && self.work_title.is_none() {
+                    self.work_title = Some(text.to_owned());
                 }
             }
             _ => {}
@@ -1684,6 +1728,8 @@ fn is_text_element(name: &str) -> bool {
             | "beats"
             | "beat-type"
             | "part-name"
+            | "work-title"
+            | "movement-title"
             | "chromatic"
             | "octave-change"
     )

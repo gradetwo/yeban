@@ -355,12 +355,14 @@ const PROPOSAL_WARNING_CODES: [&str; 5] = [
 
 /// `data.warnings[].code` 的逐工具子集（母带）。七条来源 `clipping_warning` +
 /// ⭐ ADR 4148：`sidechainEdgeSkipped` —— 被渲染跳过的侧链边逐条点名（含原因线名）。
-const RENDER_WARNING_CODES: [&str; 14] = [
+const RENDER_WARNING_CODES: [&str; 16] = [
     "exportClipping",
     "exportEndMarkerNotFound",
     "exportTruePeak",
     "incompleteDrumNoteMap",
     "irFallbackSynthesized",
+    "masterBusMuted",
+    "masterBusSoloIgnored",
     "masterFaderAboveUnity",
     "missingAudioAssets",
     "normalizeTruePeakUnverified",
@@ -1883,8 +1885,17 @@ fn query_project() -> Value {
             "yeban_query_project 成功响应的 data",
             "`project` 是稀疏工程视图（`fields` 为空时给顶层摘要，`clip_pool` 只给摘要）；`entities[]` 是分页后的实体索引；`page` 给出 `limit` / `offset` / `total` / `returned` / `hasMore` / `limitClamped`。`historyCommits` 是工程提交历史条数。",
         ),
-        &["project", "entities", "page", "historyCommits"],
+        &[
+            "project",
+            "entities",
+            "page",
+            "historyCommits",
+            "dirty",
+            "activePath",
+        ],
         json!({
+            "dirty": {"type": "boolean"},
+            "activePath": {"type": ["string", "null"]},
             "project": {"type": "object"},
             "entities": {
                 "type": "array",
@@ -1923,8 +1934,17 @@ fn query_engine_state() -> Value {
             "yeban_query_engine_state 成功响应的 data",
             "三份状态各有唯一来源 (`stateSources` 逐条给出)。`track` 只在给了 `trackId` 时是对象, 缺省是 `null`; `sends` 同样只在点名音轨时出现。`readingsStream` 只在给了 `since` 时出现。`session.undoCursor` = 可撤销步数 = 已应用的 op 数 (与 `yeban_undo` 响应的 `before.undoable` 同一个数；`session.timecode` = 走带位置按工程拍号网格格式化的顶栏时间码，`session.branch` = 活跃分支真名（无分支时 `null` + `branchPresent: false`）)",
         ),
-        &["session", "engine", "track", "stateSources"],
+        &[
+            "session",
+            "engine",
+            "track",
+            "stateSources",
+            "dirty",
+            "activePath",
+        ],
         json!({
+            "dirty": {"type": "boolean"},
+            "activePath": {"type": ["string", "null"]},
             "session": {
                 "type": "object",
                 "required": [

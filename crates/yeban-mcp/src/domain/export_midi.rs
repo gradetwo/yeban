@@ -64,6 +64,14 @@ pub struct MidiExportArtifact {
     pub clip_names_dropped: u64,
     /// Automation lanes whose target has no SMF representation (SendGain/DeviceParam etc.).
     pub automation_lanes_dropped: u64,
+    /// Non-master tracks with a non-zero `tune_offset_cents` not representable in SMF.
+    pub track_tune_dropped: u64,
+    /// Non-master tracks with a non-zero `delay_samples` not representable in SMF.
+    pub track_delay_dropped: u64,
+    /// Master bus is muted (render is silent; SMF cannot encode master mute).
+    pub master_muted: bool,
+    /// Master bus solo flag is set (render ignores it; SMF cannot encode it).
+    pub master_soloed: bool,
     /// ⭐ T-FIX-2003159：**实际写进 SMF** 的 CC 事件条数（泳道 CC + RPN 弯音范围 CC，
     pub control_changes: usize,
     /// ⭐ T-FIX-2003159：写出的 CC 按控制器号的分布（`{7: 2, 10: 1}`；空 = 零 CC）。
@@ -159,6 +167,25 @@ impl MidiExportArtifact {
                 Value::from(self.automation_lanes_dropped),
             );
         }
+        if self.track_tune_dropped > 0 {
+            unsupported.push(Value::from("trackTune"));
+            counts.insert("trackTune".to_owned(), Value::from(self.track_tune_dropped));
+        }
+        if self.track_delay_dropped > 0 {
+            unsupported.push(Value::from("trackDelay"));
+            counts.insert(
+                "trackDelay".to_owned(),
+                Value::from(self.track_delay_dropped),
+            );
+        }
+        if self.master_muted {
+            unsupported.push(Value::from("masterMute"));
+            counts.insert("masterMute".to_owned(), Value::from(1));
+        }
+        if self.master_soloed {
+            unsupported.push(Value::from("masterSolo"));
+            counts.insert("masterSolo".to_owned(), Value::from(1));
+        }
         data["unsupported"] = Value::Array(unsupported);
         data["unsupportedCounts"] = Value::Object(counts);
         if self.drum_channel_overrides > 0 {
@@ -195,9 +222,17 @@ pub fn plan(project: &YebanProjectV1) -> Result<MidiExportArtifact, Fault> {
     let mut empty_tracks_dropped = 0_u64;
     let mut clip_names_dropped = 0_u64;
     let mut automation_lanes_dropped = 0_u64;
+    let mut track_tune_dropped = 0_u64;
+    let mut track_delay_dropped = 0_u64;
     for track in project.tracks.values() {
         if track.id == project.master_bus_track_id {
             continue;
+        }
+        if track.tune_offset_cents.is_some_and(|cents| cents != 0.0) {
+            track_tune_dropped += 1;
+        }
+        if track.delay_samples.is_some_and(|delay| delay != 0) {
+            track_delay_dropped += 1;
         }
         if !track.mute && track.kind == yeban_model::TrackKind::Midi {
             let has_midi_notes = track.clips.values().any(|p| {
@@ -330,6 +365,16 @@ pub fn plan(project: &YebanProjectV1) -> Result<MidiExportArtifact, Fault> {
         empty_tracks_dropped,
         clip_names_dropped,
         automation_lanes_dropped,
+        track_tune_dropped,
+        track_delay_dropped,
+        master_muted: project
+            .tracks
+            .get(&project.master_bus_track_id)
+            .is_some_and(|master| master.mute),
+        master_soloed: project
+            .tracks
+            .get(&project.master_bus_track_id)
+            .is_some_and(|master| master.solo),
         control_changes: export.control_change_count(),
         control_changes_by_controller: export.control_change_distribution(),
         control_changes_skipped: skips.total,

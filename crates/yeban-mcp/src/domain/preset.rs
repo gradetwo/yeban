@@ -1610,6 +1610,16 @@ fn sample_library_missing_state(factory_rows: &[Value]) -> Option<Value> {
 /// 列出预制（`yeban_list_presets` 的读数部分；不要求活跃工程）。
 #[must_use]
 pub fn list_presets_json(kind: &str, instrument: Option<&str>) -> Value {
+    list_presets_json_with_embedded(kind, instrument, &BTreeMap::new())
+}
+
+/// 带**工程内嵌用户预制**的列表（`ISS-MXW4CWRF-F8E56D`）：`yeban_list_presets` 必须能看到
+/// 随工程包嵌入的用户预制（打开工程后可 apply，但此前 list 里 user 为空）。
+pub fn list_presets_json_with_embedded(
+    kind: &str,
+    instrument: Option<&str>,
+    embedded: &BTreeMap<String, Preset>,
+) -> Value {
     let mut rows: Vec<Value> = Vec::new();
     let mut factory_rows: Vec<Value> = Vec::new();
     if kind == "system" || kind == "all" {
@@ -1675,6 +1685,31 @@ pub fn list_presets_json(kind: &str, instrument: Option<&str>) -> Value {
                 "draft": preset.draft,
                 "default": false,
                 "path": path.display().to_string(),
+                "macros": preset.macros.iter().map(|macro_parameter| macro_parameter.name.clone()).collect::<Vec<_>>(),
+                "sends": preset.sends,
+            }));
+        }
+    }
+    if kind == "user" || kind == "all" {
+        for preset in embedded.values() {
+            if let Some(want) = instrument
+                && preset.instrument != want
+            {
+                continue;
+            }
+            let sample_status = sample_status(&preset.instrument_sfz);
+            rows.push(serde_json::json!({
+                "id": preset.id,
+                "name": preset.name,
+                "kind": "user",
+                "source": "embedded",
+                "instrument": preset.instrument,
+                "instrumentSfz": preset.instrument_sfz,
+                "sampleStatus": sample_status,
+                "requiresSamplePack": requires_sample_pack(&sample_status),
+                "scope": if preset.scope == PresetScope::Track { "track" } else { "instrument" },
+                "draft": preset.draft,
+                "default": false,
                 "macros": preset.macros.iter().map(|macro_parameter| macro_parameter.name.clone()).collect::<Vec<_>>(),
                 "sends": preset.sends,
             }));

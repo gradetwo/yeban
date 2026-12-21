@@ -1007,6 +1007,17 @@ pub fn adopt_key_signature(
             reason: None,
         };
     }
+    if !parsed.invalid_key_signature_minor.is_empty() {
+        return ScalarAdoption {
+            op: None,
+            ops: Vec::new(),
+            dropped: read,
+            reason: Some(format!(
+                "key-signature-invalid-minor-byte: FF 59 minor byte must be 0 (major) or 1 (minor); found invalid byte(s) {:?}; project.key_signature untouched (ISS-MXWLILJK-396C5E)",
+                parsed.invalid_key_signature_minor
+            )),
+        };
+    }
     if let (1, Some(&(0, sharps_flats, is_minor))) = (effective.len(), effective.iter().next()) {
         let candidate = KeySignature {
             sharps_flats,
@@ -1255,18 +1266,38 @@ pub fn adopt_title(
     project: &YebanProjectV1,
     target_empty: bool,
 ) -> ScalarAdoption {
-    let candidate = if target_empty && project.title.is_empty() {
-        unique_conductor_text(&parsed.track_names, Some(DEFAULT_CONDUCTOR_NAME))
-            .or_else(|| unique_conductor_text(&parsed.texts, None))
-    } else {
-        None
-    };
-    let op = candidate.map(|new_title| Op::SetTitle {
-        old_title: project.title.clone(),
-        new_title,
-    });
+    // MusicXML `work-title` 走 texts（FF 01 同形）；它与 part-name 同时存在时必须优先，
+    // 否则单一 part-name 会被误当 conductor 轨名顶掉真正的作品标题。
+    let candidate = unique_conductor_text(&parsed.texts, None)
+        .or_else(|| unique_conductor_text(&parsed.track_names, Some(DEFAULT_CONDUCTOR_NAME)));
+    if let Some(new_title) = candidate {
+        if target_empty && project.title.is_empty() {
+            return ScalarAdoption {
+                op: Some(Op::SetTitle {
+                    old_title: project.title.clone(),
+                    new_title,
+                }),
+                ops: Vec::new(),
+                dropped: 0,
+                reason: None,
+            };
+        }
+        let blocker = if !target_empty {
+            "the project already has content"
+        } else {
+            "project.title is not empty"
+        };
+        return ScalarAdoption {
+            op: None,
+            ops: Vec::new(),
+            dropped: 1,
+            reason: Some(format!(
+                "title-not-adopted: candidate title {new_title:?} was not written to project.title because {blocker}"
+            )),
+        };
+    }
     ScalarAdoption {
-        op,
+        op: None,
         ops: Vec::new(),
         dropped: 0,
         reason: None,
@@ -2611,6 +2642,7 @@ pub mod tests {
             aux_events: MidiAuxEventCounts::default(),
             tempos: Vec::<MidiTempo>::new(),
             key_signatures: Vec::new(),
+            invalid_key_signature_minor: Vec::new(),
             pitch_bends: Vec::new(),
             control_changes: Vec::new(),
             note_off_velocity_count: 0,
@@ -4560,6 +4592,7 @@ pub mod metadata_adoption_tests {
             aux_events: crate::midi::MidiAuxEventCounts::default(),
             tempos: Vec::<MidiTempo>::new(),
             key_signatures: Vec::new(),
+            invalid_key_signature_minor: Vec::new(),
             pitch_bends: Vec::new(),
             control_changes: Vec::new(),
             note_off_velocity_count: 0,
@@ -5705,6 +5738,7 @@ pub mod metadata_adoption_tests {
             aux_events,
             tempos: Vec::new(),
             key_signatures: Vec::new(),
+            invalid_key_signature_minor: Vec::new(),
             pitch_bends: Vec::new(),
             control_changes: Vec::new(),
             note_off_velocity_count: 0,
@@ -5833,6 +5867,7 @@ pub mod metadata_adoption_tests {
             aux_events,
             tempos: Vec::new(),
             key_signatures: Vec::new(),
+            invalid_key_signature_minor: Vec::new(),
             pitch_bends: Vec::new(),
             control_changes: Vec::new(),
             note_off_velocity_count: 0,
@@ -5911,6 +5946,7 @@ pub mod metadata_adoption_tests {
             aux_events: crate::midi::MidiAuxEventCounts::default(),
             tempos: Vec::new(),
             key_signatures: Vec::new(),
+            invalid_key_signature_minor: Vec::new(),
             pitch_bends: Vec::new(),
             control_changes: Vec::new(),
             note_off_velocity_count: 0,
@@ -5984,6 +6020,7 @@ pub mod metadata_adoption_tests {
             aux_events,
             tempos: Vec::new(),
             key_signatures: Vec::new(),
+            invalid_key_signature_minor: Vec::new(),
             pitch_bends: Vec::new(),
             control_changes: Vec::new(),
             note_off_velocity_count: 0,
@@ -6779,5 +6816,124 @@ pub mod metadata_adoption_tests {
         };
         let (start, end) = model_note_span(&note, 960);
         assert_eq!(end - start, 1, "末端音符至少 1 tick：({start}, {end})");
+    }
+}
+
+#[cfg(test)]
+mod metadata_disclosure_regression_tests {
+    use super::*;
+    use crate::midi::{MidiAuxEventCounts, MidiFormat, ParsedKeySignature, ParsedTrackName};
+
+    fn empty_parsed() -> ParsedMidi {
+        ParsedMidi {
+            format: MidiFormat::SingleTrack,
+            ppq: 960,
+            tracks: 1,
+            aux_events: MidiAuxEventCounts::default(),
+            tempos: Vec::new(),
+            track_names: Vec::new(),
+            copyrights: Vec::new(),
+            texts: Vec::new(),
+            instrument_names: Vec::new(),
+            program_names: Vec::new(),
+            markers: Vec::new(),
+            end_tick: 0,
+            notes: Vec::new(),
+            lyrics: Vec::new(),
+            non_utf8_lyrics: 0,
+            empty_lyrics: 0,
+            key_signatures: Vec::new(),
+            invalid_key_signature_minor: Vec::new(),
+            pitch_bends: Vec::new(),
+            control_changes: Vec::new(),
+            note_off_velocity_count: 0,
+        }
+    }
+
+    #[test]
+    fn invalid_ff59_minor_byte_is_a_loud_key_signature_loss() {
+        let project = YebanProjectV1::default();
+        let mut parsed = empty_parsed();
+        parsed.aux_events.record(MidiAuxEventKind::KeySignature);
+        parsed.key_signatures = vec![ParsedKeySignature {
+            tick: 0,
+            sharps_flats: 0,
+            is_minor: true,
+        }];
+        parsed.invalid_key_signature_minor = vec![2];
+        let adoption = adopt_key_signature(&parsed, &project, true);
+        assert!(adoption.op.is_none(), "invalid mi byte must not be adopted");
+        assert_eq!(adoption.dropped, 1);
+        let reason = adoption.reason.expect("must disclose invalid mi byte");
+        assert!(reason.contains("invalid-minor-byte"), "{reason}");
+        assert!(reason.contains("[2]"), "{reason}");
+    }
+
+    #[test]
+    fn musicxml_work_title_and_part_name_are_mapped_into_parsed_midi() {
+        let xml = r#"<?xml version="1.0"?>
+<score-partwise>
+  <work><work-title>My Work</work-title></work>
+  <part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+  <part id="P1"><measure number="1">
+    <attributes><divisions>1</divisions></attributes>
+    <note><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration></note>
+  </measure></part>
+</score-partwise>"#;
+        let score = crate::musicxml::parse_musicxml(xml.as_bytes()).expect("parse musicxml");
+        assert_eq!(score.work_title.as_deref(), Some("My Work"));
+        assert_eq!(score.parts[0].name, "Piano");
+        let parsed = crate::musicxml::score_to_parsed_midi(&score);
+        assert!(
+            parsed
+                .texts
+                .iter()
+                .any(|event| event.text.as_deref() == Some("My Work")),
+            "work-title must reach parsed texts: {:?}",
+            parsed.texts
+        );
+        assert!(
+            parsed
+                .track_names
+                .iter()
+                .any(|event| event.text.as_deref() == Some("Piano")),
+            "part-name must reach parsed track_names: {:?}",
+            parsed.track_names
+        );
+        let project = YebanProjectV1 {
+            title: String::new(),
+            ..YebanProjectV1::default()
+        };
+        let adoption = adopt_title(&parsed, &project, true);
+        assert!(
+            matches!(adoption.op, Some(Op::SetTitle { new_title, .. }) if new_title == "My Work"),
+            "empty project must adopt work-title: {:?}",
+            adoption.reason
+        );
+    }
+
+    #[test]
+    fn blocked_title_adoption_is_disclosed_instead_of_silent() {
+        let project = YebanProjectV1 {
+            title: "Existing".to_owned(),
+            ..YebanProjectV1::default()
+        };
+        let mut parsed = empty_parsed();
+        parsed.texts = vec![ParsedTrackName {
+            track: 0,
+            tick: 0,
+            text: Some("New Title".to_owned()),
+        }];
+        let adoption = adopt_title(&parsed, &project, true);
+        assert!(adoption.op.is_none());
+        assert_eq!(adoption.dropped, 1);
+        assert!(
+            adoption
+                .reason
+                .as_deref()
+                .is_some_and(|reason| reason.starts_with("title-not-adopted")),
+            "{:?}",
+            adoption.reason
+        );
     }
 }

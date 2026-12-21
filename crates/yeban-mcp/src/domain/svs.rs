@@ -440,10 +440,26 @@ impl SvsClient {
         }
         let full_path = format!("{}{path}", self.target.prefix);
         let addr = format!("{}:{}", self.target.host, self.target.port);
-        let resolved: Vec<std::net::SocketAddr> = addr
-            .to_socket_addrs()
-            .map_err(|error| io_fault("解析服务地址", &error))?
-            .collect();
+        let host_is_localhost = self.target.host.eq_ignore_ascii_case("localhost")
+            || self.target.host.eq_ignore_ascii_case("localhost.");
+        let resolved: Vec<std::net::SocketAddr> = if host_is_localhost {
+            // ISS-MXWHPI69-97AC04：localhost 必须显式覆盖 IPv4 环回；某些解析器
+            // 只返回 ::1，纯 IPv4 本地服务会得到 connection refused。
+            let mut candidates = Vec::new();
+            for candidate in [
+                format!("127.0.0.1:{}", self.target.port),
+                format!("[::1]:{}", self.target.port),
+            ] {
+                if let Ok(addrs) = candidate.to_socket_addrs() {
+                    candidates.extend(addrs);
+                }
+            }
+            candidates
+        } else {
+            addr.to_socket_addrs()
+                .map_err(|error| io_fault("解析服务地址", &error))?
+                .collect()
+        };
         if resolved.is_empty() {
             return Err(
                 fault_json!(io_error, format!("SVS 服务地址解析不到任何地址: {addr}"), "reason": "serviceUnreachable"),

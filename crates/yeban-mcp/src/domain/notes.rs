@@ -2226,8 +2226,8 @@ pub enum NoteOp {
     },
     /// 给一条音轨**绑定采样器**（[`Op::SetTrackSampler`]，寻址到一条音轨）。
     SetTrackSampler {
-        /// 目标音轨。
-        track_id: EntityId,
+        /// 目标音轨（`None` = 回退到顶层 `trackId`；两处都缺 ⇒ 缺参错误）。
+        track_id: Option<EntityId>,
         /// 修改前的绑定（来自当前文档；`None` = 该轨本来不用采样器）。
         old_sampler: Option<SamplerBinding>,
         /// 修改后的绑定（`None` = 解绑）。
@@ -2617,7 +2617,10 @@ impl NoteOp {
                 | Self::SetClipPlacementLoop { .. }
                 | Self::SetTrackName { .. }
                 | Self::SetTrackColor { .. }
-                | Self::SetTrackSampler { .. }
+                | Self::SetTrackSampler {
+                    track_id: Some(_),
+                    ..
+                }
         )
     }
 
@@ -3442,7 +3445,7 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                 "unknownSetTrackSamplerField",
             )?;
             Ok(NoteOp::SetTrackSampler {
-                track_id: read_id(object, SET_TRACK_SAMPLER_TRACK_FIELD)?,
+                track_id: read_optional_id(object, SET_TRACK_SAMPLER_TRACK_FIELD)?,
                 old_sampler: None,
                 new_sampler: match object.get(SET_TRACK_SAMPLER_SAMPLER_FIELD) {
                     None => {
@@ -4994,11 +4997,22 @@ fn parse_device_param(item: &Value) -> Result<ParameterValue, Fault> {
 
 /// 读一个**可选**的非负整数（缺省 = 保留现值）。
 fn read_optional_index(value: &Value, field: &str) -> Result<u64, Fault> {
-    value.as_u64().ok_or_else(|| {
+    let number = value.as_u64().ok_or_else(|| {
         fault_json!(invalid_param, format!("`{SECTION_PAYLOAD_FIELD}.{field}` 必须是非负整数, 实际收到 {value}"), "field": format!("{SECTION_PAYLOAD_FIELD}.{field}"),
                 "reason": "sectionTickMustBeUnsignedInteger",
                 "received": value,)
-    })
+    })?;
+    let max = yeban_model::project::MAX_TIMELINE_TICK;
+    if number > max {
+        return Err(fault_json!(out_of_range, format!(
+                "`{SECTION_PAYLOAD_FIELD}.{field}` 越界: {number} 不在 0..={max}"
+            ), "field": format!("{SECTION_PAYLOAD_FIELD}.{field}"),
+                "reason": "sectionTickOutOfRange",
+                "received": number,
+                "min": 0,
+                "max": max,));
+    }
+    Ok(number)
 }
 
 /// 解析 `setSection` 载荷的四个属性覆盖（照 [`parse_scene_patch`] 的形状）。
@@ -7488,11 +7502,45 @@ fn compile_inner(
                 }
             }
             NoteOp::SetTrackSampler {
-                track_id,
+                track_id: op_track_id,
                 new_sampler,
                 ..
             } => {
-                let track = require_track(&project, track_id, "trackNotFound", "没有采样器可以绑")?;
+                let resolved_track_id = match op_track_id {
+                    Some(op_id) => {
+                        if *track_id != EntityId::default() && *track_id != *op_id {
+                            return Err(fault_json!(invalid_param,
+                                format!("setTrackSampler 的 ops[].trackId ({op_id}) 与顶层 trackId ({track_id}) 不一致；两处同时出现必须指向同一条音轨"),
+                                "reason": "trackIdConflict",
+                                "field": "ops[].trackId",
+                                "expected": track_id.to_canonical_string(),
+                                "received": op_id.to_canonical_string(),));
+                        }
+                        *op_id
+                    }
+                    None => *track_id,
+                };
+                if resolved_track_id == EntityId::default() {
+                    return Err(fault_json!(invalid_param,
+                        "setTrackSampler 需要目标音轨：给 ops[].trackId 或顶层 trackId",
+                        "reason": "trackIdRequired",
+                        "field": "trackId"));
+                }
+                let track = require_track(
+                    &project,
+                    resolved_track_id,
+                    "trackNotFound",
+                    "没有采样器可以绑",
+                )?;
+                if new_sampler.is_some() && track.kind != yeban_model::TrackKind::Midi {
+                    return Err(fault_json!(invalid_param,
+                        format!("setTrackSampler 只能绑定 MIDI 音轨；音轨 {resolved_track_id} 的类型是 {:?}，未做任何修改", track.kind),
+                        "reason": "samplerRequiresMidiTrack",
+                        "field": "sampler",
+                        "trackId": resolved_track_id.to_canonical_string(),
+                        "trackKind": format!("{:?}", track.kind),
+                        "hint": "采样器只对 MIDI / 乐器轨发声；音频轨与辅助/主总线轨没有采样器绑定"));
+                }
                 let new_sampler = new_sampler
                     .as_ref()
                     .map(|binding| yeban_model::SamplerBinding {
@@ -7503,7 +7551,7 @@ fn compile_inner(
                         ),
                     });
                 Op::SetTrackSampler {
-                    track_id: *track_id,
+                    track_id: resolved_track_id,
                     old_sampler: track.sampler.clone(),
                     new_sampler,
                 }
@@ -8235,6 +8283,14 @@ fn compile_inner(
                             "reason": "sectionNotFound",
                             "hint": "段落的身份由 `yeban_query_project` 的 `sections` \
                                      字段报出",));
+                }
+                if *create && patch.end_tick.is_none() {
+                    return Err(fault_json!(invalid_param,
+                        "新建段落（section.create: true）缺少必填的 section.endTick（须大于 section.startTick；startTick 省略时为 0）",
+                        "reason": "sectionEndTickRequiredWhenCreating",
+                        "missing": format!("{SECTION_PAYLOAD_FIELD}.{SECTION_END_FIELD}"),
+                        "field": format!("{SECTION_PAYLOAD_FIELD}.{SECTION_END_FIELD}"),
+                        "hint": "给 section.endTick（非负整数且 > startTick）；省略 startTick 时按 0 处理"));
                 }
                 let base = current.clone().unwrap_or(SectionV3 {
                     id: *section_id,
@@ -10036,6 +10092,65 @@ mod lane_write_mode_tests {
     fn unknown_or_alias_names_rejected() {
         for text in ["", "off", "OFF", "write", "Read", " Off", "Off "] {
             assert_eq!(parse_lane_write_mode(text), None, "{text:?}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod set_track_sampler_regression_tests {
+    use super::*;
+    use serde_json::json;
+    use yeban_model::project::{TrackKind, TrackV3};
+
+    fn project_with_track(kind: TrackKind) -> (YebanProjectV1, EntityId) {
+        let mut project = YebanProjectV1::default();
+        let track_id = EntityId::new();
+        project.tracks.insert(
+            track_id,
+            TrackV3 {
+                id: track_id,
+                name: "T".to_owned(),
+                kind,
+                ..TrackV3::default()
+            },
+        );
+        (project, track_id)
+    }
+
+    #[test]
+    fn sampler_binding_accepts_op_only_track_id_on_midi_track() {
+        let (project, track_id) = project_with_track(TrackKind::Midi);
+        let ops = parse_ops(&json!([{
+            "kind": "setTrackSampler",
+            "trackId": track_id.to_canonical_string(),
+            "sampler": "instrument.sfz"
+        }]))
+        .expect("parse ops");
+        let compiled = compile(&project, &EntityId::default(), &EntityId::default(), &ops)
+            .expect("op-only trackId must compile");
+        assert!(matches!(
+            compiled.as_slice(),
+            [Op::SetTrackSampler { track_id: id, .. }] if *id == track_id
+        ));
+    }
+
+    #[test]
+    fn sampler_binding_rejects_non_midi_track() {
+        for kind in [TrackKind::Audio, TrackKind::AuxReturn, TrackKind::Master] {
+            let (project, track_id) = project_with_track(kind);
+            let ops = parse_ops(&json!([{
+                "kind": "setTrackSampler",
+                "trackId": track_id.to_canonical_string(),
+                "sampler": "instrument.sfz"
+            }]))
+            .expect("parse ops");
+            let error = compile(&project, &EntityId::default(), &EntityId::default(), &ops)
+                .expect_err("non-MIDI track must be rejected");
+            let rendered = format!("{error:?}");
+            assert!(
+                rendered.contains("samplerRequiresMidiTrack"),
+                "kind={kind:?} error={rendered}"
+            );
         }
     }
 }

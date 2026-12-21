@@ -1319,6 +1319,76 @@ fn master_fader_warning(project: &YebanProjectV1) -> Option<Value> {
         "hint": hint,
     }))
 }
+/// 侧链边指向的目标轨若没有启用的 key 消费器件（压缩/门限/多段压/动态 EQ），
+/// 这条侧链不会改变声音：逐边响亮告警（ISS-MXWJ1249-58B720）。
+fn sidechain_missing_consumer_warnings(project: &YebanProjectV1) -> Vec<Value> {
+    let mut out = Vec::new();
+    for edge in project.routing_graph.edges.values() {
+        if edge.kind != yeban_model::project::RoutingKind::Sidechain {
+            continue;
+        }
+        let Some(dest) = project.tracks.get(&edge.destination_node) else {
+            continue;
+        };
+        let has_consumer = dest.devices.iter().any(|device| {
+            !device.bypassed
+                && device.params.iter().any(|param| {
+                    let name = param.name.to_ascii_lowercase();
+                    name.starts_with("mb_")
+                        || name == "compressor_enabled"
+                        || name == "threshold_db"
+                        || name.starts_with("gate_")
+                        || name.starts_with("deq_")
+                        || name.starts_with("dyn_eq_")
+                })
+        });
+        if has_consumer {
+            continue;
+        }
+        out.push(serde_json::json!({
+            "code": "sidechainMissingKeyConsumer",
+            "hint": format!(
+                "侧链边 {}（{} → {}）的目标轨 [{}] 没有启用的 key 消费器件（压缩/门限/多段压/动态 EQ）；DeEsser / Limiter / VocalRider 不消费外部 key，这条侧链不会改变声音",
+                edge.id.to_canonical_string(),
+                edge.source_node.to_canonical_string(),
+                edge.destination_node.to_canonical_string(),
+                dest.name,
+            ),
+        }));
+    }
+    out
+}
+
+/// 主总线静音预警：渲染输出为纯静音时必须响亮说明原因。
+fn master_mute_warning(project: &YebanProjectV1) -> Option<Value> {
+    let master = project.tracks.get(&project.master_bus_track_id)?;
+    if !master.mute {
+        return None;
+    }
+    Some(serde_json::json!({
+        "code": "masterBusMuted",
+        "severity": "warning",
+        "blocking": false,
+        "trackId": master.id.to_canonical_string(),
+        "hint": "主总线被静音（master.mute = true）：本次渲染输出是纯静音；请用 setTrackMute 把主总线解除静音后重试",
+    }))
+}
+
+/// 主总线独奏预警：主总线不是音源，独奏不改变源轨可闻性（不是静默 no-op 收据）。
+fn master_solo_warning(project: &YebanProjectV1) -> Option<Value> {
+    let master = project.tracks.get(&project.master_bus_track_id)?;
+    if !master.solo {
+        return None;
+    }
+    Some(serde_json::json!({
+        "code": "masterBusSoloIgnored",
+        "severity": "warning",
+        "blocking": false,
+        "trackId": master.id.to_canonical_string(),
+        "hint": "主总线是汇合节点，没有可独奏的音源：master.solo 不参与源轨可闻性计算，请改对具体音轨独奏或解除主总线独奏",
+    }))
+}
+
 /// # Errors
 fn parse_tick_argument(
     arguments: &Map<String, Value>,
@@ -2371,6 +2441,8 @@ pub struct TrackContribution {
     pub delta_rms_dbfs: Option<f64>,
     /// 母带样本差值的峰值（dBFS）；`null` = 一个 24-bit 样本都没变。
     pub delta_peak_dbfs: Option<f64>,
+    /// 差值为 `null` 时的原因（`muted` / `soloExcluded` / `emptyTrack` / `noAudibleEffect`）。
+    pub reason: Option<&'static str>,
 }
 
 impl TrackContribution {
@@ -2383,6 +2455,7 @@ impl TrackContribution {
             "alreadyMuted": self.already_muted,
             "deltaRmsDbfs": self.delta_rms_dbfs,
             "deltaPeakDbfs": self.delta_peak_dbfs,
+            "reason": self.reason,
         })
     }
 }
@@ -3108,12 +3181,16 @@ fn summarize_correction_devices(project: &YebanProjectV1, disabled: bool) -> Opt
                         }
                     }
                 }
+                let match_source = project
+                    .correction_device_match_source(dev.id, &dev.name)
+                    .unwrap_or("nameHeuristic");
                 devices.push(serde_json::json!({
                     "trackId": track.id.to_canonical_string(),
                     "trackName": track.name,
                     "deviceId": dev.id.to_canonical_string(),
                     "name": dev.name,
                     "bypassed": dev.bypassed || disabled,
+                    "matchedBy": match_source,
                     "maxBoostDb": (max_boost * 100.0).round() / 100.0,
                     "maxCutDb": (max_cut * 100.0).round() / 100.0,
                 }));
@@ -3237,6 +3314,12 @@ pub fn build_cancellable_with_progress(
         && let Some(Value::Object(ref mut obj)) = headroom_calibration
     {
         obj.insert("overriddenByNormalize".to_owned(), Value::from(true));
+    }
+    if auto_target_peak.is_some()
+        && request.target_lufs().is_some()
+        && let Some(Value::Object(ref mut obj)) = headroom_calibration
+    {
+        obj.insert("overriddenByTargetLufs".to_owned(), Value::from(true));
     }
     artifact.headroom_calibration = headroom_calibration;
     artifact.correction_devices = correction_summary;
@@ -4284,6 +4367,9 @@ fn build_single_pass(
     ))
     .chain(unrouted_warning)
     .chain(master_fader_warning(project))
+    .chain(master_mute_warning(project))
+    .chain(master_solo_warning(project))
+    .chain(sidechain_missing_consumer_warnings(project))
     .chain(sidechain_skips_warning(&sidechain_skips))
     .chain(export_end_warning)
     .chain(ir_fallback_warnings)
@@ -4568,6 +4654,7 @@ pub fn track_contributions_with_progress(
                 already_muted: true,
                 delta_rms_dbfs: None,
                 delta_peak_dbfs: None,
+                reason: Some("muted"),
             });
             tracks_processed = tracks_processed.saturating_add(1);
             continue;
@@ -4581,12 +4668,24 @@ pub fn track_contributions_with_progress(
         let muted = build(&muted_project, project_path, &basis, now_ms, assets)?;
         let muted_samples = decode_master_payload(&muted)?;
         let (delta_rms_dbfs, delta_peak_dbfs) = delta_levels(&reference, &muted_samples)?;
+        let reason = if delta_rms_dbfs.is_none() && delta_peak_dbfs.is_none() {
+            if track.clips.is_empty() && track.sampler.is_none() {
+                Some("emptyTrack")
+            } else if !project.track_is_audible(track_id) {
+                Some("soloExcluded")
+            } else {
+                Some("noAudibleEffect")
+            }
+        } else {
+            None
+        };
         rows.push(TrackContribution {
             track_id,
             name: track.name.clone(),
             already_muted: false,
             delta_rms_dbfs,
             delta_peak_dbfs,
+            reason,
         });
         tracks_processed = tracks_processed.saturating_add(1);
         extra_renders_completed = extra_renders_completed.saturating_add(1);

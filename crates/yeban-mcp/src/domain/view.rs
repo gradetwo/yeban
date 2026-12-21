@@ -8,7 +8,9 @@ use super::error::Fault;
 use crate::tools::ErrorCode;
 
 /// 允许的字段选择器（白名单；`snake_case` 与 `schemas/project.schema.json` 一致）。
-pub const SELECTORS: [&str; 37] = [
+pub const SELECTORS: [&str; 39] = [
+    "dirty",
+    "activePath",
     "id",
     "title",
     "author",
@@ -485,6 +487,9 @@ fn project_view_sparse_direct(project: &YebanProjectV1, fields: &[String]) -> Re
     let mut out = Map::with_capacity(fields.len());
     for selector in fields {
         match selector.as_str() {
+            "dirty" | "activePath" => {
+                // 会话态由 plan_query 统一插入（这里不读 project）。
+            }
             "id" => {
                 out.insert(
                     "id".to_owned(),

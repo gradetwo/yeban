@@ -421,9 +421,28 @@ impl YebanProjectV1 {
     /// 判断某台设备是否为补偿性设备（REQ-14：显式登记于 `correctionDevices` 或设备名含“校声”/“校正”）。
     #[must_use]
     pub fn is_correction_device(&self, device_id: EntityId, device_name: &str) -> bool {
+        let lower = device_name.to_ascii_lowercase();
         self.correction_device_ids().contains(&device_id)
             || device_name.contains("校声")
             || device_name.contains("校正")
+            || lower.contains("correction")
+            || lower.contains("calibration")
+    }
+
+    /// 校正判定来源（供报告显式披露启发式，避免同名设备静默漏判）。
+    #[must_use]
+    pub fn correction_device_match_source(
+        &self,
+        device_id: EntityId,
+        device_name: &str,
+    ) -> Option<&'static str> {
+        if self.correction_device_ids().contains(&device_id) {
+            Some("registered")
+        } else if self.is_correction_device(device_id, device_name) {
+            Some("nameHeuristic")
+        } else {
+            None
+        }
     }
 }
 
@@ -577,5 +596,31 @@ mod tests {
         assert_eq!(parsed.master_auto_headroom_peak_db(), Some(7.0));
         assert!(parsed.is_correction_device(corr_id, "EQ"));
         assert!(parsed.is_correction_device(EntityId::new(), "母带·校声"));
+    }
+}
+
+#[cfg(test)]
+mod correction_device_regression_tests {
+    use super::*;
+
+    #[test]
+    fn english_correction_names_and_match_source_are_explicit() {
+        let mut project = YebanProjectV1::default();
+        let id = EntityId::new();
+        assert!(project.is_correction_device(id, "Room Correction"));
+        assert!(project.is_correction_device(id, "Speaker Calibration"));
+        assert_eq!(
+            project.correction_device_match_source(id, "Room Correction"),
+            Some("nameHeuristic")
+        );
+        project.set_correction_device_ids(&[id]);
+        assert_eq!(
+            project.correction_device_match_source(id, "Anything"),
+            Some("registered")
+        );
+        assert_eq!(
+            project.correction_device_match_source(EntityId::new(), "EQ"),
+            None
+        );
     }
 }
