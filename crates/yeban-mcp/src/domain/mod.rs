@@ -9817,7 +9817,7 @@ fn routing_gain_shadow_warnings(project: &YebanProjectV1, ops: &[Op]) -> Vec<Val
             return;
         };
         for (track_id, track) in &project.tracks {
-            for (lane_id, lane) in &track.automation_lanes {
+            for lane in track.automation_lanes.values() {
                 if !lane.read_enabled || lane.points.is_empty() {
                     continue;
                 }
@@ -9830,7 +9830,7 @@ fn routing_gain_shadow_warnings(project: &YebanProjectV1, ops: &[Op]) -> Vec<Val
                         "code": "routingGainShadowedByAutomation",
                         "edgeId": edge_id.to_canonical_string(),
                         "trackId": track_id.to_canonical_string(),
-                        "laneId": lane_id.to_canonical_string(),
+                        "laneTarget": format!("{:?}", lane.target),
                         "hint": "该发送边存在启用的 SendGain 自动化泳道：渲染以泳道值为准，静态 gain_db 不会生效；请改写自动化点或关闭/清空该泳道",
                     }));
                 }
