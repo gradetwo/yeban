@@ -458,10 +458,8 @@ pub fn normalize_error_data(data: &mut Map<String, Value>) {
         (Some(field), None) => {
             data.insert("path".to_owned(), field);
         }
-        (None, Some(path)) => {
-            if !path.as_str().is_some_and(is_filesystem_path) {
-                data.insert("field".to_owned(), path);
-            }
+        (None, Some(path)) if !path.as_str().is_some_and(is_filesystem_path) => {
+            data.insert("field".to_owned(), path);
         }
         _ => {}
     }

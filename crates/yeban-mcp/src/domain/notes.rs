@@ -7049,7 +7049,7 @@ fn compile_inner(
                     let (inherited_loop, inherited_muted, inherited_offset, inherited_source_start) =
                         match source_placement {
                             Some(src) => {
-                                let mut loop_cfg = src.loop_config.clone();
+                                let mut loop_cfg = src.loop_config;
                                 if loop_cfg.enabled {
                                     loop_cfg.end_tick = loop_cfg.end_tick.min(span);
                                     if loop_cfg.start_tick >= span
@@ -8541,7 +8541,7 @@ fn compile_inner(
                                         depth: mapping.depth,
                                     });
                                 }
-                                _ => new_mappings.push(mapping.clone()),
+                                _ => new_mappings.push(*mapping),
                             }
                         }
                         if changed {
@@ -8594,7 +8594,7 @@ fn compile_inner(
                                         depth: mapping.depth,
                                     });
                                 }
-                                _ => new_mappings.push(mapping.clone()),
+                                _ => new_mappings.push(*mapping),
                             }
                         }
                         if changed {

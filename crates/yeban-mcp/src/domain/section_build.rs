@@ -1314,7 +1314,7 @@ fn theory_inputs(
                     .filter(|s| is_minor_kind(s.kind) == ks.is_minor)
                     .collect();
                 if !matching.is_empty() {
-                    matching[(seed as usize) % matching.len()].clone()
+                    matching[(seed as usize) % matching.len()]
                 } else {
                     TheoryScale::new(
                         default_tonic,

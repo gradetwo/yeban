@@ -105,6 +105,7 @@ pub struct CachedOutcome {
 }
 
 impl CachedOutcome {
+    #[allow(clippy::too_many_arguments)]
     fn from_response(
         http_status: u16,
         response: &Response,
