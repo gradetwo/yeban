@@ -68,7 +68,7 @@
 | `setDeviceBypassed` | `trackId`（string，长度 26–26）、`deviceId`（string，长度 26–26）、`bypassed`（boolean） | —（无） | 拒绝 |
 | `setDeviceName` | `trackId`（string，长度 26–26）、`deviceId`（string，长度 26–26）、`name`（string） | —（无） | 拒绝 |
 | `setClipName` | `clipId`（string，长度 26–26）、`name`（string） | —（无） | 拒绝 |
-| `setClipGain` | `clipId`（string，长度 26–26）、`gainDb`（number） | —（无） | 拒绝 |
+| `setClipGain` | `clipId`（string，长度 26–26）、`gainDb`（number，-96–24） | —（无） | 拒绝 |
 | `setTrackName` | `trackId`（string，长度 26–26）、`name`（string） | —（无） | 拒绝 |
 | `setAuthor` | `author`（string） | —（无） | 拒绝 |
 | `setTitle` | `title`（string，长度 0–200） | —（无） | 拒绝 |

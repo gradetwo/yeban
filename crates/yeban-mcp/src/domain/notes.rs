@@ -5800,6 +5800,16 @@ fn parse_lane_domain(value: &Value) -> Result<AutomationValueDomain, Fault> {
     })?;
     let min = read_number(object, "min")?;
     let max = read_number(object, "max")?;
+    if min > max {
+        return Err(fault_json!(
+            invalid_param,
+            format!("自动化取值域要求 min <= max，实际 min={min}, max={max}（不静默交换端点）"),
+            "field": format!("{SET_AUTOMATION_LANE_FIELD}.{LANE_DOMAIN_FIELD}"),
+            "reason": "domainMinGreaterThanMax",
+            "min": min,
+            "max": max,
+        ));
+    }
     AutomationValueDomain::new(min, max).map_err(|error| from_model("自动化取值域", &error))
 }
 

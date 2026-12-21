@@ -2693,16 +2693,23 @@ fn detect_envelope_deviation(deviation: &[f32], sections: &[String]) -> Vec<Anom
             continue;
         }
         let start = i;
-        let mut peak = deviation[i];
-        while i < deviation.len() && deviation[i] > ENVELOPE_DEVIATION_ALERT {
-            peak = peak.max(deviation[i]);
-            i += 1;
-        }
-        let end = i - 1;
         let section = sections
             .get(start)
             .cloned()
             .unwrap_or_else(|| "Untitled".to_string());
+        let mut peak = deviation[i];
+        // 异常分组不得跨段落边界：同一段连续过载到下一段时拆成两条，
+        // 否则会把后一段的峰值错误归因给前一段（ISS-MXVP5SE3）。
+        while i < deviation.len()
+            && deviation[i] > ENVELOPE_DEVIATION_ALERT
+            && sections
+                .get(i)
+                .is_none_or(|name| name.as_str() == section.as_str())
+        {
+            peak = peak.max(deviation[i]);
+            i += 1;
+        }
+        let end = i - 1;
         anomalies.push(Anomaly {
             bars: [(start as u32) + 1, (end as u32) + 1],
             anomaly_type: AnomalyType::EnvelopeDeviation,
@@ -2965,4 +2972,32 @@ fn detect_stereo_phase_and_dc(
         },
     ));
     anomalies
+}
+
+#[cfg(test)]
+mod envelope_section_boundary_tests {
+    use super::*;
+
+    #[test]
+    fn envelope_deviation_does_not_merge_across_sections() {
+        let deviation = vec![0.9, 0.95, 0.91];
+        let sections: Vec<String> = vec!["Verse", "Verse", "Chorus"]
+            .into_iter()
+            .map(str::to_owned)
+            .collect();
+        let anomalies = detect_envelope_deviation(&deviation, &sections);
+        assert_eq!(
+            anomalies.len(),
+            2,
+            "run must split at section boundary: {anomalies:?}"
+        );
+        assert_eq!(anomalies[0].bars, [1, 2]);
+        assert!(anomalies[0].description.contains("Verse"));
+        assert_eq!(anomalies[1].bars, [3, 3]);
+        assert!(
+            anomalies[1].description.contains("Chorus"),
+            "{}",
+            anomalies[1].description
+        );
+    }
 }

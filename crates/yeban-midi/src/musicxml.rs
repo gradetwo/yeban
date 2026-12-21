@@ -724,6 +724,7 @@ struct NoteBuilder {
     start_tick: u64,
     chord: bool,
     grace: bool,
+    cue: bool,
     duration: u64,
     voice: u16,
     staff: u16,
@@ -743,6 +744,7 @@ impl NoteBuilder {
             start_tick,
             chord: false,
             grace: false,
+            cue: false,
             duration: 0,
             voice: 1,
             staff: 1,
@@ -1118,6 +1120,11 @@ impl<'a, const COLLECT_REPORT: bool> Parser<'a, COLLECT_REPORT> {
                     note.grace = true;
                 }
             }
+            "cue" => {
+                if let Some(note) = self.note.as_mut() {
+                    note.cue = true;
+                }
+            }
             "unpitched" => {
                 if let Some(note) = self.note.as_mut() {
                     note.unpitched = true;
@@ -1458,6 +1465,15 @@ impl<'a, const COLLECT_REPORT: bool> Parser<'a, COLLECT_REPORT> {
             ticks_from_units(note.duration, self.divisions)?
         };
         if duration == 0 {
+            return Ok(());
+        }
+        // MusicXML cue 音符仅作提示、不参与实际演奏；跳过并披露，避免"计入 ignored
+        // 却以全力度发声"的披露/行为矛盾（ISS-MXXB4KXF）。
+        if note.cue {
+            self.count_unsupported("cue-note");
+            if !note.chord && !note.grace {
+                self.cursor = tick_add(self.cursor, duration)?;
+            }
             return Ok(());
         }
         let Some((step, alter, octave)) = note.pitch() else {

@@ -426,6 +426,24 @@ pub fn discard_for_project(project_path: &Path) -> Result<(), String> {
     discard(&draft_path(project_path))
 }
 
+/// 本次会话从草稿恢复出来的原始草稿路径（ISS-MXXDJ9VF）：保留到首次成功保存。
+static RECOVERED_DRAFT: std::sync::Mutex<Option<PathBuf>> = std::sync::Mutex::new(None);
+
+/// 记录一份已载入内存但仍需保留到首次成功保存的恢复草稿。
+pub fn remember_recovered_draft(path: &Path) {
+    if let Ok(mut slot) = RECOVERED_DRAFT.lock() {
+        *slot = Some(path.to_path_buf());
+    }
+}
+
+/// 首次成功保存后清理恢复草稿；没有恢复草稿时返回 `Ok(())`。
+pub fn discard_recovered_draft() -> Result<(), String> {
+    let Some(path) = RECOVERED_DRAFT.lock().ok().and_then(|mut slot| slot.take()) else {
+        return Ok(());
+    };
+    discard(&path)
+}
+
 /// 扫描工程目录下的草稿与残留临时文件，并按「完整/残缺/过期/本工程/别家」分类。
 #[must_use]
 pub fn sweep(dir: &Path, project_path: &Path) -> SweepReport {

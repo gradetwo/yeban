@@ -1529,7 +1529,7 @@ fn export_with_sink(
     // 超集（排队轨中后续被剔除的空轨/非源轨文件不会被写），多列安全、漏列拒绝。
     // 无确认清单（None）时既有目标一律冲突。确认通过后走暂存+原子提交。
     let conflicting_targets = existing_stem_targets(&stem_targets);
-    let unconfirmed_targets: Vec<PathBuf> = match confirmed_overwrite_targets {
+    let mut unconfirmed_targets: Vec<PathBuf> = match confirmed_overwrite_targets {
         Some(confirmed) => conflicting_targets
             .iter()
             .filter(|path| !confirmed.contains(path))
@@ -1537,6 +1537,14 @@ fn export_with_sink(
             .collect(),
         None => conflicting_targets,
     };
+    let manifest_path = request.out_dir.join(STEMS_MANIFEST_FILE_NAME);
+    enforce_windows_path_limit(&manifest_path, request)?;
+    // ISS-MXX4R3W4：wav 与 manifest 同时已存在时，冲突回执必须一并列出两者。
+    let manifest_conflict = manifest_path.symlink_metadata().is_ok()
+        && confirmed_overwrite_targets.is_none_or(|confirmed| !confirmed.contains(&manifest_path));
+    if manifest_conflict {
+        unconfirmed_targets.push(manifest_path.clone());
+    }
     if !unconfirmed_targets.is_empty() {
         let why = if confirmed_overwrite_targets.is_some() {
             "目标文件已存在且未在覆盖确认清单内"
@@ -1545,17 +1553,7 @@ fn export_with_sink(
         };
         return Err(collisions_fault(&unconfirmed_targets, why));
     }
-    let manifest_path = request.out_dir.join(STEMS_MANIFEST_FILE_NAME);
-    enforce_windows_path_limit(&manifest_path, request)?;
     store::guard_file_output(&manifest_path, Some(project_path), "json")?;
-    if confirmed_overwrite_targets.is_none_or(|confirmed| !confirmed.contains(&manifest_path))
-        && manifest_path.symlink_metadata().is_ok()
-    {
-        return Err(collisions_fault(
-            &[manifest_path],
-            "manifest file already exists",
-        ));
-    }
     let planned_ids = planned
         .iter()
         .map(|(track_id, _, _, _, _)| *track_id)
@@ -2329,7 +2327,18 @@ fn project_without_audition(project: &YebanProjectV1) -> YebanProjectV1 {
         track.solo_safe = false;
     }
     if let Some(master) = clone.tracks.get_mut(&clone.master_bus_track_id) {
+        // ISS-MXX9HSND：分轨排除了主总线设备链，也必须排除主总线推子/声像/
+        // 延迟/调律/自动化，否则对侧声道会被主总线 pan 或推子静默抹掉。
         master.devices.clear();
+        master.volume_db = 0.0;
+        master.pan = 0.0;
+        master.mute = false;
+        master.solo = false;
+        master.solo_safe = false;
+        master.delay_samples = None;
+        master.invert_polarity = None;
+        master.tune_offset_cents = None;
+        master.automation_lanes.clear();
     }
     clone
 }

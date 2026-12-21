@@ -61,6 +61,20 @@ pub fn referenced_asset_hashes(
             add(&hash, format!("embedded_samples:{path}"));
         }
     }
+    for (track_id, track) in &project.tracks {
+        for device in &track.devices {
+            if let Some(hash) = device
+                .ir_asset
+                .as_deref()
+                .and_then(|raw| AssetHash::parse(raw).ok())
+            {
+                add(
+                    &hash,
+                    format!("track:{track_id}/device:{}/irAsset", device.id),
+                );
+            }
+        }
+    }
 
     if let Some(graph) = history {
         for (commit_id, commit) in &graph.commits {
@@ -91,6 +105,24 @@ pub fn referenced_asset_hashes(
                             format!("history:{commit_id}/op{index}/SetAsset"),
                         );
                     }
+                    Op::SetDeviceIrAsset {
+                        old_ir_asset,
+                        new_ir_asset,
+                        ..
+                    } => {
+                        for (slot, value) in [("old", old_ir_asset), ("new", new_ir_asset)] {
+                            if let Some(hash) =
+                                value.as_deref().and_then(|raw| AssetHash::parse(raw).ok())
+                            {
+                                add(
+                                    &hash,
+                                    format!(
+                                        "history:{commit_id}/op{index}/SetDeviceIrAsset.{slot}"
+                                    ),
+                                );
+                            }
+                        }
+                    }
                     _ => {}
                 }
             }
@@ -115,6 +147,17 @@ fn referenced_asset_hash_set(
             refs.insert(hash);
         }
     }
+    for track in project.tracks.values() {
+        for device in &track.devices {
+            if let Some(hash) = device
+                .ir_asset
+                .as_deref()
+                .and_then(|raw| AssetHash::parse(raw).ok())
+            {
+                refs.insert(hash);
+            }
+        }
+    }
     if let Some(graph) = history {
         for commit in graph.commits.values() {
             for stamped in &commit.ops {
@@ -134,6 +177,19 @@ fn referenced_asset_hash_set(
                     }
                     Op::SetAsset { asset_hash, .. } => {
                         refs.insert(asset_hash.clone());
+                    }
+                    Op::SetDeviceIrAsset {
+                        old_ir_asset,
+                        new_ir_asset,
+                        ..
+                    } => {
+                        for value in [old_ir_asset, new_ir_asset] {
+                            if let Some(hash) =
+                                value.as_deref().and_then(|raw| AssetHash::parse(raw).ok())
+                            {
+                                refs.insert(hash);
+                            }
+                        }
                     }
                     _ => {}
                 }

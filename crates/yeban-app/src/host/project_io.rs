@@ -433,6 +433,11 @@ pub fn wire_save_with_engine(
                         "工程已保存，但{message}；下次启动会按主文件时间忽略这份草稿。"
                     ));
                 }
+                if let Err(message) = crate::autosave::discard_recovered_draft() {
+                    warnings.push(format!(
+                        "工程已保存，但恢复草稿清理失败：{message}；下次启动可能会再次提示该草稿。"
+                    ));
+                }
                 crate::settings::record_recent_project(path, saved_at);
             }
             SAVE_IN_FLIGHT.store(false, std::sync::atomic::Ordering::SeqCst);

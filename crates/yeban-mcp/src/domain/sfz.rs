@@ -2794,16 +2794,28 @@ pub fn validate(
                 "frames": frames,
                 "maxFrames": render::MAX_RENDER_FRAMES,));
     }
+    /// 输出采样率入口预算：避免微小输出帧数乘以无限大采样率造成 OOM。
+    const MIN_SAMPLE_RATE: u32 = 8_000;
+    const MAX_SAMPLE_RATE: u32 = yeban_model::SampleRate::Hz192000.hz();
     let sample_rate = match arguments.get("sampleRate") {
         None => DEFAULT_SAMPLE_RATE,
         Some(value) => value
             .as_u64()
             .and_then(|rate| u32::try_from(rate).ok())
-            .filter(|rate| *rate > 0)
+            .filter(|rate| (MIN_SAMPLE_RATE..=MAX_SAMPLE_RATE).contains(rate))
             .ok_or_else(|| {
-                Fault::domain(
+                Fault::domain_with_data(
                     CODE_RANGE,
-                    format!("`sampleRate` 必须是 > 0 的整数 (Hz), 实际收到 {value}"),
+                    format!(
+                        "`sampleRate` 必须是 {MIN_SAMPLE_RATE}..={MAX_SAMPLE_RATE} 的整数 (Hz), 实际收到 {value}"
+                    ),
+                    serde_json::json!({
+                        "reason": "sampleRateOutOfRange",
+                        "field": "sampleRate",
+                        "received": value,
+                        "min": MIN_SAMPLE_RATE,
+                        "max": MAX_SAMPLE_RATE,
+                    }),
                 )
             })?,
     };

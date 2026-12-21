@@ -181,7 +181,9 @@ pub fn describe(import: &MusicXmlImport) -> Value {
             "empty": import.lyric_counts.empty,
         },
         "losses": losses_val,
-        "lossTotal": import.losses.loss_total(),
+        "lossTotal": import.losses.loss_total()
+            + usize::try_from(import.ignored_elements.values().sum::<u64>()).unwrap_or(usize::MAX)
+            + usize::try_from(import.unsupported_elements.values().sum::<u64>()).unwrap_or(usize::MAX),
         "adoptedTempoBpm": import.adopted_tempo_bpm,
         "adoptedTimeSignature": import.adopted_time_signature.map(|(n, d)| json!({ "numerator": n, "denominator": d })),
         "adoptedTempoMap": import.adopted_tempo_map.as_ref().map(|m| {

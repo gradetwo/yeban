@@ -1168,7 +1168,9 @@ pub fn ops_items() -> Value {
                     "clipId": id("目标音频片段身份（必须存在且内容是 Audio）"),
                     "gainDb": {
                         "type": "number",
-                        "description": "新增益 (dB)；任意有限值（模型没有 dB 范围），收窄到 f32 后非有限则拒",
+                        "minimum": f64::from(yeban_model::project::CLIP_GAIN_MIN_DB),
+                        "maximum": f64::from(yeban_model::project::CLIP_GAIN_MAX_DB),
+                        "description": "新增益 (dB)：-96..=24（模型 `CLIP_GAIN_MIN_DB..=CLIP_GAIN_MAX_DB`）；越界 ⇒ `INVALID_PARAMETER_RANGE` / `gainOutOfRange`，收窄到 f32 后非有限同样拒绝",
                     },
                 }),
                 true,
@@ -1188,12 +1190,12 @@ pub fn ops_items() -> Value {
             ),
             op(
                 "setTrackName",
-                "改音轨显示名（身份 `trackId` 不变；空串 = 显式清空）",
+                "改音轨显示名（身份 `trackId` 不变；新名字必须非空、非纯空白且不含控制/零宽字符）",
                 &["kind", "trackId", "name"],
                 json!({
                     "kind": kind("setTrackName"),
                     "trackId": id("目标音轨身份"),
-                    "name": { "type": "string", "description": "新名字（可空串）" },
+                    "name": { "type": "string", "description": "新名字（非空、非纯空白、不含控制/零宽字符；空/空白/控制字符 ⇒ `INVALID_PARAMETER_RANGE` / `parameterMustBeNonEmpty`）" },
                 }),
                 true,
             ),

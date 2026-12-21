@@ -1177,6 +1177,34 @@ fn guard_file_output_inner(
 ) -> Result<(), Fault> {
     let resolved = resolve_target(output)?;
     guard_export_root(&resolved, output, sandbox_project_path)?;
+    // ISS-MXX60UTZ / ISS-MXX60U2C：先验目标类型（FIFO/设备/目录会阻塞写盘）
+    // 与悬空符号链接（resolve_target 的 lexical 回退会看不出其指向沙箱外）。
+    if let Ok(meta) = fs::symlink_metadata(output) {
+        if meta.file_type().is_symlink() && fs::metadata(output).is_err() {
+            return Err(fault_json!(
+                conflict,
+                format!("输出目标是悬空符号链接，拒绝写入：{}", output.display()),
+                "reason": "danglingSymlinkTarget",
+                "path": output.display().to_string(),
+            ));
+        }
+        if meta.is_dir() {
+            return Err(directory_fault(output));
+        }
+        if let Ok(followed) = fs::metadata(output)
+            && !followed.is_file()
+        {
+            return Err(fault_json!(
+                invalid_param,
+                format!(
+                    "输出目标不是普通文件（FIFO/设备/套接字等会阻塞写盘），拒绝导出：{}",
+                    output.display()
+                ),
+                "reason": "outputTargetNotRegularFile",
+                "path": output.display().to_string(),
+            ));
+        }
+    }
     if let Some(project) = project_path {
         if same_file(output, project)? || resolved == resolve_target(project)? {
             return Err(protected_fault(

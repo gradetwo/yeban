@@ -303,8 +303,8 @@ pub struct RecordArtifact {
     pub dropped: u64,
     /// 浮点峰值（量化之前）。
     pub peak: f32,
-    /// 样本来源文案（⛔ 不是声卡）。
-    pub source: &'static str,
+    /// 样本来源文案（⛔ 不是声卡；含本请求实际 toneHz，ISS-MXXD8HS3）。
+    pub source: String,
 }
 
 impl RecordArtifact {
@@ -452,7 +452,7 @@ pub fn record(request: &RecordRequest) -> Result<RecordArtifact, Fault> {
         pushed,
         dropped: dropped_frames,
         peak,
-        source: SOURCE_LABEL,
+        source: format!("in-memory-sine({}Hz)", request.tone_hz),
     })
 }
 

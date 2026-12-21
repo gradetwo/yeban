@@ -2106,7 +2106,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "sampleRate",
                 "integer",
                 false,
-                "输出采样率 (Hz); 缺省 48000",
+                "输出采样率 (Hz): 8000..=192000 的整数; 缺省 48000；越界/非整数 ⇒ `INVALID_PARAMETER_RANGE` (`reason:\"sampleRateOutOfRange\"`)",
             ),
             param(
                 "toneHz",

@@ -6029,8 +6029,10 @@
                         "type": "string"
                       },
                       "gainDb": {
-                        "description": "新增益 (dB)；任意有限值（模型没有 dB 范围），收窄到 f32 后非有限则拒",
-                        "type": "number"
+                        "description": "新增益 (dB)：-96..=24（模型 `CLIP_GAIN_MIN_DB..=CLIP_GAIN_MAX_DB`）；越界 ⇒ `INVALID_PARAMETER_RANGE` / `gainOutOfRange`，收窄到 f32 后非有限同样拒绝",
+                        "type": "number",
+                        "minimum": -96,
+                        "maximum": 24
                       },
                       "kind": {
                         "const": "setClipGain"
@@ -6049,13 +6051,13 @@
                   },
                   {
                     "additionalProperties": false,
-                    "description": "改音轨显示名（身份 `trackId` 不变；空串 = 显式清空） ⭐ 顶层 `clipId`: **不读**（省略 = 占位；给了 = 接受但忽略，不解析、不查片段池）",
+                    "description": "改音轨显示名（身份 `trackId` 不变；新名字必须非空、非纯空白且不含控制/零宽字符）",
                     "properties": {
                       "kind": {
                         "const": "setTrackName"
                       },
                       "name": {
-                        "description": "新名字（可空串）",
+                        "description": "新名字（非空、非纯空白、不含控制/零宽字符；空/空白/控制字符 ⇒ `INVALID_PARAMETER_RANGE` / `parameterMustBeNonEmpty`）",
                         "type": "string"
                       },
                       "trackId": {
@@ -7441,8 +7443,10 @@
               "type": "string"
             },
             "sampleRate": {
-              "description": "输出采样率 (Hz); ⭐ 缺省 = 工程采样率 (`audio_config.sample_rate`), 原样导出不必给、也不重采样; 显式给出且与工程不一致时由 rubato sinc 重采样 (ARCH-DSP-002); 非法值 (非正/非有限/超范围) 仍显式拒绝",
-              "type": "integer"
+              "description": "输出采样率 (Hz): 8000..=192000 的整数; 缺省 48000；越界/非整数 ⇒ `INVALID_PARAMETER_RANGE` (`reason:\"sampleRateOutOfRange\"`)",
+              "type": "integer",
+              "minimum": 8000,
+              "maximum": 192000
             },
             "startTick": {
               "description": "⭐ 部分渲染区间起点 (tick, ≥ 0, 左闭)。与 `endTick` 一起圈定区间: 真区间渲染 —— 计划只按区间帧数编译, 音源 seek 到起点再从该帧起渲 (成本 ≈ 一次区间渲染, ⛔ 不是先渲全程再切)。起点语义: 跨起点的音符由内置引擎音源预滚追补发声、与全程同段一致, 起点前已结束内容的尾音不带入; 内容全部源于区间内时产物与全程产物同区间切片逐字节相同 (TPDF 抖动同相位)。缺省 = 工程起点 (0); 只给一端时另一端取工程首/尾。回执 `data.renderRange` 回显请求的 tick 与实际帧区间; `peak` / `loudness` 等统计与 `targetLufs` 施加全部只算区间。负数 / 小数 / `startTick >= endTick` / 与 `contributions` 同给 ⇒ INVALID_PARAMETER_RANGE; 换算成帧后为空或超出工程总长 ⇒ RENDER_FAILED 且不落盘",

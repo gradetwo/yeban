@@ -3161,13 +3161,10 @@ pub fn wire_autosave_and_recovery(
                 let weak_cleanup = ui.as_weak();
                 let history_status = facts.history_status().to_owned();
                 let assets_status = facts.assets_status().to_owned();
+                // ISS-MXXDJ9VF：恢复后立即删除草稿会让首次保存前的再次崩溃彻底丢稿；
+                // 保留草稿到首次成功保存（由保存成功路径调用 discard_recovered_draft）。
+                crate::autosave::remember_recovered_draft(&path);
                 std::thread::spawn(move || {
-                    let cleanup = crate::autosave::discard(&path);
-                    let draft_state = match &cleanup {
-                        Ok(()) => "draft=consumed".to_owned(),
-                        Err(error) => format!("draft=cleanup-error:message={error}"),
-                    };
-                    let ok = cleanup.is_ok();
                     let _ = weak_cleanup.upgrade_in_event_loop(move |ui| {
                         let receipt = module_receipt(
                             "autosave-recovery",
@@ -3176,10 +3173,10 @@ pub fn wire_autosave_and_recovery(
                                 format!("path={}", path.display()),
                                 history_status,
                                 assets_status,
-                                draft_state,
+                                "draft=retained-until-save".to_owned(),
                             ],
                         );
-                        apply_module_receipt(&ui, &receipt, ok);
+                        apply_module_receipt(&ui, &receipt, true);
                     });
                 });
             });
