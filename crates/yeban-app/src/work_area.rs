@@ -189,7 +189,13 @@ pub fn reset_placement_in_work(
     let area = work
         .and_then(|work| client_area_from_work(work, frame))
         .and_then(|physical| {
-            let scale = effective_scale(ui_scale);
+            // 显式传入的缩放比优先（纯函数语义；macOS 上 effective_scale 读不到
+            // 主屏时固定回 1.0，会让启动拟合忽略调用方的 1.5 倍缩放）。
+            let scale = if ui_scale.is_finite() && ui_scale > 0.05 {
+                f64::from(ui_scale)
+            } else {
+                effective_scale(ui_scale)
+            };
             if !(scale.is_finite() && scale > 0.05) {
                 return None;
             }
