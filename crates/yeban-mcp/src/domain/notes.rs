@@ -5027,7 +5027,7 @@ fn reject_misspelled_effect_params(
 /// 内置合成器（InternalInstrument）引擎消费参数的合法值域。
 /// 返回 `(min, max, must_be_integer)`；引擎对这些参数做静默钳制/取整，
 /// 写入侧在此统一响亮拒绝，与 `cutoff_hz` 等已登记效果参数同口径。
-fn builtin_instrument_param_range(name: &str) -> Option<(f64, f64, bool)> {
+pub(crate) fn builtin_instrument_param_range(name: &str) -> Option<(f64, f64, bool)> {
     let lower = name.to_ascii_lowercase();
     let (min, max, integer) = match lower.as_str() {
         "cutoff_hz" | "cutoff" => (20.0, 20_000.0, false),

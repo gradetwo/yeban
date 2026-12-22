@@ -679,7 +679,12 @@ pub(crate) fn plan_with_cached_digest(
     let domain = lane
         .and_then(AutomationLane::effective_domain)
         .or_else(|| target.nominal_domain())
-        .map(|domain| (domain.min(), domain.max()));
+        .map(|domain| (domain.min(), domain.max()))
+        .or_else(|| {
+            resolved_param_name
+                .as_deref()
+                .and_then(device_param_value_domain)
+        });
 
     let read_ticks = parse_read_ticks(arguments)?;
     let values_before = AutomationReading::read_batch(project, &target, &read_ticks)?;
@@ -920,6 +925,14 @@ fn parse_point_tick(arguments: &Map<String, Value>, raw: Option<&Value>) -> Resu
         Value::Number(number.clone()),
         "nonIntegerTick",
     ))
+}
+
+/// DeviceParam 自动化的有效值域：优先取效果参数契约，其次内置合成器参数表。
+fn device_param_value_domain(name: &str) -> Option<(f32, f32)> {
+    if let Some((_, spec)) = crate::effect_params::recognise(name) {
+        return Some((spec.min as f32, spec.max as f32));
+    }
+    super::notes::builtin_instrument_param_range(name).map(|(min, max, _)| (min as f32, max as f32))
 }
 
 /// 解析 `point` 实参 → `(点身份, 模型点)`。
