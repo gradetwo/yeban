@@ -5596,6 +5596,12 @@ fn prepare_sampler_track(
     assets: &dyn AssetStore,
 ) -> Result<(ArmedSamplerTrack, Vec<ArmedSfzSample>, Option<String>), Fault> {
     let filter = sfz::DemandLoadFilter::from_project_track(project, track);
+    let external_shift = project
+        .tracks
+        .get(&track)
+        .and_then(|track| track.sampler.as_ref())
+        .and_then(yeban_model::SamplerBinding::effective_octave_override)
+        .unwrap_or(0);
     let sample_hz = render_sample_rate_hz;
     let (load, table, sfz_text) = if let Some(hash_text) = project.embedded_samples.get(raw) {
         let hash = AssetHash::parse(hash_text).map_err(|error| {
@@ -5638,6 +5644,7 @@ fn prepare_sampler_track(
             false,
             limits,
             Some(&filter),
+            external_shift,
         )
         .map_err(|fault| {
             let cause = fault.into_result().map_or_else(
@@ -5668,6 +5675,7 @@ fn prepare_sampler_track(
             &mut cache,
             Some(&filter),
             &BTreeMap::new(),
+            external_shift,
         )
         .map_err(|fault| {
             let cause = fault.into_result().map_or_else(

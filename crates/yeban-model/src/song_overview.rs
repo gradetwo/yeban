@@ -165,7 +165,8 @@ fn project_notes(project: &YebanProjectV1) -> Result<Vec<NoteEvent>, crate::erro
             let placement_start = i128::from(placement.start_tick);
             let placement_end = placement_start + i128::from(placement.duration_ticks);
             for note in pool.values() {
-                if !note.triggers(project.rng_seed) {
+                // 力度 0 的 MIDI 音符在引擎里是静音的，不得计入概览时长/密度。
+                if note.velocity == 0 || !note.triggers(project.rng_seed) {
                     continue;
                 }
                 let is_percussion = percussion_by_path || note.channel == Some(9);
@@ -307,4 +308,35 @@ fn project_markers(
         });
     }
     markers
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn zero_velocity_notes_are_excluded_from_overview_input() {
+        let mut project = crate::samples::project_with_notes(2);
+        let baseline = score_input_from_project(&project)
+            .expect("baseline")
+            .notes
+            .len();
+        for entry in project.clip_pool.values_mut() {
+            if let ClipContent::Midi { notes } = &mut entry.content
+                && let Some(note) = notes.values_mut().next()
+            {
+                note.velocity = 0;
+                break;
+            }
+        }
+        let score = score_input_from_project(&project).expect("zero-velocity projection");
+        assert!(
+            score.notes.iter().all(|note| note.velocity > 0),
+            "不可闻的零力度音符不得计入概览谱面"
+        );
+        assert!(
+            score.notes.len() < baseline,
+            "零力度音符必须从概览时长/密度里剔除"
+        );
+    }
 }

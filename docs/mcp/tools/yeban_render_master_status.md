@@ -3,7 +3,7 @@
 
 > 规范 ID：`MCP-TOOL-EXT-RENDER-MASTER-STATUS` · 作用域：`app:admin` · 副作用：`read-only` · 分发类别：查询类 · 幂等：是 · dryRun：支持
 
-按 `renderId` 查询异步母带渲染：`state` = `rendering` / `done` / `failed`，`phase` = `master` / `contributions` / `writing` / `done` / `failed`，并带 `phaseHistory`。`done` 时 `result` 与同步 `yeban_render_master` 的 `data` 同形（含 `path` / `sha256` / `masterDigest`）；`failed` 时 `reason` 带 `code` / `message` / `data` / `correctiveHint`。`contributions.enabled:true` 时带 `mode:"perTrackRerender"`、`extraRenders`、`tracksCompleted/tracksTotal`、`currentTrack` 与成本说明。未知 `renderId` ⇒ `ENTITY_NOT_FOUND` + `reason:"renderNotFound"` + `knownRenderIds`，⛔ 不静默等待。
+按 `renderId` 查询异步母带渲染：`state` = `rendering` / `done` / `failed`，`phase` = `master` / `contributions` / `writing` / `done` / `failed`，并带 `phaseHistory` 与真实 `progress`（`doneFrames` / `totalFrames` / `ratio` / `percent`）。`done` 时 `result` 与同步 `yeban_render_master` 的 `data` 同形（含 `path` / `sha256` / `masterDigest`）；`failed` 时 `reason` 带 `code` / `message` / `data` / `correctiveHint`。`contributions.enabled:true` 时带 `mode:"perTrackRerender"`、`extraRenders`、`tracksCompleted/tracksTotal`、`currentTrack` 与成本说明。未知 `renderId` ⇒ `ENTITY_NOT_FOUND` + `reason:"renderNotFound"` + `knownRenderIds`，⛔ 不静默等待。
 
 ## 参数
 

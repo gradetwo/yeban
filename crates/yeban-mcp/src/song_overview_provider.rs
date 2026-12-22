@@ -166,6 +166,7 @@ impl RealSongOverviewProvider {
             .iter()
             .filter_map(|(id, track)| track.sampler.as_ref().map(|sampler| (id, sampler)))
         {
+            let external_shift = binding.effective_octave_override().unwrap_or(0);
             let input = self.arm_track(
                 &binding.path,
                 project,
@@ -173,6 +174,7 @@ impl RealSongOverviewProvider {
                 &mut store,
                 project_dir.as_deref(),
                 &assets,
+                external_shift,
             )?;
             armed.insert(*track, input);
         }
@@ -188,11 +190,12 @@ impl RealSongOverviewProvider {
         store: &mut SampleStore,
         project_dir: Option<&Path>,
         assets: &BTreeMap<AssetHash, Vec<u8>>,
+        external_shift: i32,
     ) -> Result<ArmedSfzInput, Fault> {
         if project.embedded_samples.contains_key(raw) {
-            self.arm_embedded(raw, project, engine_hz, assets)
+            self.arm_embedded(raw, project, engine_hz, assets, external_shift)
         } else {
-            self.arm_disk(raw, engine_hz, store, project_dir)
+            self.arm_disk(raw, engine_hz, store, project_dir, external_shift)
         }
     }
 
@@ -203,6 +206,7 @@ impl RealSongOverviewProvider {
         engine_hz: f32,
         store: &mut SampleStore,
         project_dir: Option<&Path>,
+        external_shift: i32,
     ) -> Result<ArmedSfzInput, Fault> {
         let anchor = match project_dir {
             Some(dir) => dir.join("__active_project__.yeban"),
@@ -218,6 +222,7 @@ impl RealSongOverviewProvider {
             &mut cache,
             None,
             &BTreeMap::new(),
+            external_shift,
         )
         .map_err(|fault| {
             sampler_fault(
@@ -236,6 +241,7 @@ impl RealSongOverviewProvider {
         project: &YebanProjectV1,
         engine_hz: f32,
         assets: &BTreeMap<AssetHash, Vec<u8>>,
+        external_shift: i32,
     ) -> Result<ArmedSfzInput, Fault> {
         let hash_text = project
             .embedded_samples
@@ -283,6 +289,7 @@ impl RealSongOverviewProvider {
             false,
             UNLIMITED_SAMPLE_LIMITS,
             None,
+            external_shift,
         )
         .map_err(|fault| {
             sampler_fault(

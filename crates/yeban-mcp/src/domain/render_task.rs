@@ -140,6 +140,8 @@ pub struct TaskState {
     extra_renders_completed: usize,
     tracks_completed: usize,
     current_track: Option<String>,
+    progress_done_frames: u64,
+    progress_total_frames: u64,
     phase_history: Vec<PhaseStep>,
     result: Option<Value>,
     reason: Option<Value>,
@@ -159,6 +161,8 @@ impl TaskState {
             extra_renders_completed: 0,
             tracks_completed: 0,
             current_track: None,
+            progress_done_frames: 0,
+            progress_total_frames: 0,
             phase_history: vec![PhaseStep {
                 phase: Phase::Master.as_str(),
                 at_ms: now_ms,
@@ -195,6 +199,21 @@ impl TaskState {
         self.updated_at_ms = self.updated_at_ms.saturating_add(1);
     }
 
+    /// 逐块渲染进度（真实已渲染帧数 / 总帧数）。
+    pub fn set_progress(&mut self, done_frames: u64, total_frames: u64) {
+        let total = total_frames.max(self.progress_total_frames);
+        let done = if total > 0 {
+            done_frames.min(total)
+        } else {
+            done_frames
+        };
+        if done != self.progress_done_frames || total != self.progress_total_frames {
+            self.progress_done_frames = done;
+            self.progress_total_frames = total;
+            self.updated_at_ms = self.updated_at_ms.saturating_add(1);
+        }
+    }
+
     /// 标记完成，保存与同步渲染同形的 `data`。
     pub fn mark_done(&mut self, result: Value) {
         self.result = Some(result);
@@ -202,6 +221,9 @@ impl TaskState {
         self.extra_renders_completed = self.contributions.extra_renders;
         self.tracks_completed = self.contributions.tracks_total;
         self.current_track = None;
+        if self.progress_total_frames > 0 {
+            self.progress_done_frames = self.progress_total_frames;
+        }
         self.set_phase(Phase::Done);
     }
 
@@ -229,6 +251,22 @@ impl TaskState {
                 self.tracks_completed,
                 self.current_track.as_deref(),
             ),
+        );
+        let progress_ratio = if self.state == "done" {
+            1.0
+        } else if self.progress_total_frames > 0 {
+            (self.progress_done_frames as f64 / self.progress_total_frames as f64).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        data.insert(
+            "progress".to_owned(),
+            json!({
+                "doneFrames": self.progress_done_frames,
+                "totalFrames": self.progress_total_frames,
+                "ratio": progress_ratio,
+                "percent": progress_ratio * 100.0,
+            }),
         );
         data.insert(
             "phaseHistory".to_owned(),
@@ -355,4 +393,28 @@ pub fn spawn_failure_reason(message: &str) -> Value {
         "data": {"reason": "renderTaskSpawnFailed"},
         "correctiveHint": "检查服务端资源后重新调用 yeban_render_master_start。",
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn snapshot_exposes_real_render_progress() {
+        let plan = ContributionsPlan {
+            enabled: false,
+            extra_renders: 0,
+            tracks_total: 0,
+        };
+        let mut state = TaskState::new("r1".to_owned(), 10, plan);
+        state.set_progress(40, 100);
+        let snapshot = state.snapshot();
+        assert_eq!(snapshot["progress"]["doneFrames"], 40);
+        assert_eq!(snapshot["progress"]["totalFrames"], 100);
+        assert!((snapshot["progress"]["ratio"].as_f64().unwrap() - 0.4).abs() < 1e-9);
+        state.mark_done(json!({"ok": true}));
+        let done = state.snapshot();
+        assert_eq!(done["progress"]["doneFrames"], 100);
+        assert_eq!(done["progress"]["ratio"], 1.0);
+    }
 }

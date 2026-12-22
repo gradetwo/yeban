@@ -580,6 +580,22 @@ fn model_refusal(error: yeban_model::ModelError) -> UndoRefusal {
 fn op_is_applied(op: &Op, doc: &YebanProjectV1) -> bool {
     match op {
         Op::Batch { ops, .. } => ops.iter().all(|inner| op_is_applied(inner, doc)),
+        // 这几条的 `invert` 返回 Batch，而 Batch 在 `invert` 里跳过前置条件 ⇒
+        // 不能靠 `invert(doc).is_ok()` 判定，否则永远误判为“已应用”并拒绝重做。
+        Op::RemoveTrack { track_id, .. } => !doc.tracks.contains_key(track_id),
+        Op::MergeClipPlacements {
+            track_id,
+            old_placements,
+            new_placement,
+            new_clip,
+            ..
+        } => doc.tracks.get(track_id).is_some_and(|track| {
+            track.clips.contains_key(&new_placement.id)
+                && doc.clip_pool.contains_key(&new_clip.id)
+                && old_placements
+                    .iter()
+                    .all(|placement| !track.clips.contains_key(&placement.id))
+        }),
         other => other.invert(doc).is_ok(),
     }
 }
@@ -1437,6 +1453,60 @@ mod tests {
         .expect("reopen undone move");
         assert_eq!(reopened.state().undone(), 1);
         assert!(reopened.display().can_redo);
+    }
+
+    #[test]
+    fn remove_track_can_be_undone_and_redone() {
+        let project = yeban_model::samples::project_with_notes(4);
+        let mut session = UndoSession::open(
+            "remove-track-redo",
+            "yeban-app",
+            project.clone(),
+            1_700_000_000_000,
+        )
+        .expect("open session");
+        let track_id = *project
+            .tracks
+            .keys()
+            .find(|id| **id != project.master_bus_track_id)
+            .expect("non-master track");
+        let previous_track = project.tracks[&track_id].clone();
+        let previous_index = project
+            .display_track_ids()
+            .iter()
+            .position(|id| *id == track_id);
+        let previous_routing_node = project.routing_graph.nodes.contains(&track_id);
+        let previous_routing_edges: Vec<_> = project
+            .routing_graph
+            .edges
+            .values()
+            .filter(|edge| edge.source_node == track_id || edge.destination_node == track_id)
+            .copied()
+            .collect();
+        let previous_child_track_ids = project.child_track_ids(&track_id);
+        session
+            .commit(request(
+                "remove track",
+                vec![Op::RemoveTrack {
+                    track_id,
+                    previous_track,
+                    previous_index,
+                    previous_routing_node,
+                    previous_routing_edges,
+                    previous_child_track_ids,
+                }],
+            ))
+            .expect("commit remove track");
+        session.undo_steps(1).expect("undo remove track");
+        assert!(
+            session.project().tracks.contains_key(&track_id),
+            "undo 必须恢复被删音轨"
+        );
+        session.redo_steps(1).expect("redo remove track after undo");
+        assert!(
+            !session.project().tracks.contains_key(&track_id),
+            "redo 必须再次删除该音轨"
+        );
     }
 
     /// T-FIX-2019976 F1 登记例外：锚点缺失的旧历史 MoveNote 仍不可

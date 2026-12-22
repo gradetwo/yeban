@@ -7079,8 +7079,8 @@ fn directory_instrument_entry(path: &Path) -> Value {
             );
         }
     };
-    let instrument = match sfz::parse(&text) {
-        Ok(instrument) => instrument,
+    let (regions, declared_samples) = match sfz::sfz_instrument_census(&text, path) {
+        Ok(census) => census,
         Err(fault) => {
             let detail = match &fault {
                 Fault::Domain { message, .. } => message.clone(),
@@ -7091,11 +7091,7 @@ fn directory_instrument_entry(path: &Path) -> Value {
     };
     let mut declared: BTreeSet<PathBuf> = BTreeSet::new();
     let mut rejected: Vec<String> = Vec::new();
-    for region in instrument.regions() {
-        if region.is_builtin_silence() {
-            continue;
-        }
-        let sample = region.sample_path();
+    for sample in declared_samples {
         if sample.trim().is_empty() {
             continue;
         }
@@ -7115,7 +7111,7 @@ fn directory_instrument_entry(path: &Path) -> Value {
             missing.push(candidate.display().to_string());
         }
     }
-    entry["regions"] = Value::from(instrument.regions().len());
+    entry["regions"] = Value::from(regions);
     entry["declaredSampleCount"] = Value::from(declared.len());
     entry["presentSampleCount"] = Value::from(present);
     entry["missingSampleCount"] = Value::from(missing.len());
@@ -8790,7 +8786,19 @@ fn perform_render_task(
     overwrite: bool,
 ) -> Result<Value, Fault> {
     render_task::lock(task).set_phase(render_task::Phase::Master);
-    let mut artifact = render::build(project, project_path, request, now_ms, assets)?;
+    let progress_task = Arc::clone(task);
+    let on_progress = move |done_frames: u64, total_frames: u64| {
+        render_task::lock(&progress_task).set_progress(done_frames, total_frames);
+    };
+    let mut artifact = render::build_cancellable_with_progress(
+        project,
+        project_path,
+        request,
+        now_ms,
+        assets,
+        None,
+        Some(&on_progress),
+    )?;
     if request.contributions {
         render_task::lock(task).set_phase(render_task::Phase::Contributions);
         artifact.contributions = Some(render::track_contributions_with_progress(

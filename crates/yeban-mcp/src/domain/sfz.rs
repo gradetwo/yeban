@@ -21,7 +21,7 @@ use yeban_sfz::modulation::{
 };
 use yeban_sfz::parser::{
     IncludeHit, IncludeIssue, IncludeIssueKind, IncludeResolver, ParseLimits, SfzSource,
-    parse_sources, parse_text,
+    parse_sources, parse_sources_with_external_shift, parse_text, parse_text_with_external_shift,
 };
 use yeban_sfz::playback::{LoopWindow, RenderRates};
 
@@ -1383,9 +1383,18 @@ pub(crate) fn declared_sample_paths(sfz_path: &Path) -> Result<Vec<String>, Faul
             error.utf8_error().valid_up_to()
         ))
     })?;
-    let Some((sources, issues, _hits)) = resolve_include_sources(&text, sfz_path)? else {
-        let instrument = parse(&text)?;
-        return Ok(declared_paths_of(&instrument));
+    sfz_instrument_census(&text, sfz_path).map(|(_, declared)| declared)
+}
+
+/// 与 [`declared_sample_paths`] 同口径，但同时返回 **region 数**（目录普查与 load 真值一致：
+/// 展开 `#include`，不被缺失 include 静默截成 0）。
+pub(crate) fn sfz_instrument_census(
+    text: &str,
+    sfz_path: &Path,
+) -> Result<(usize, Vec<String>), Fault> {
+    let Some((sources, issues, _hits)) = resolve_include_sources(text, sfz_path)? else {
+        let instrument = parse(text)?;
+        return Ok((instrument.regions().len(), declared_paths_of(&instrument)));
     };
     // ISS-MXJE2719-F7B8F5：`#include` 目标缺失时**不再**退回「只解析根文本」——
     // 那条路会把被包含文件里声明的 region 全丢掉，返回空声明；`sample_status`
@@ -1395,8 +1404,8 @@ pub(crate) fn declared_sample_paths(sfz_path: &Path) -> Result<Vec<String>, Faul
     if let Some(fault) = missing_include_fault(&issues, sfz_path) {
         return Err(fault);
     }
-    let instrument = parse_expanded(&text, Some(&sources))?;
-    Ok(declared_paths_of(&instrument))
+    let instrument = parse_expanded(text, Some(&sources))?;
+    Ok((instrument.regions().len(), declared_paths_of(&instrument)))
 }
 
 /// 从已解析乐器取**声明样本路径**（去内建静音与空 `sample=`，保持解析顺序）。
@@ -1700,7 +1709,7 @@ pub fn load(
 ) -> Result<SfzLoad, Fault> {
     let mut cache = SampleCache::with_limits(limits);
     load_with(
-        path, sample_hz, assign_id, reused, &mut cache, None, initial_cc,
+        path, sample_hz, assign_id, reused, &mut cache, None, initial_cc, 0,
     )
     .map(|(load, _)| load)
 }
@@ -1888,18 +1897,14 @@ impl DemandLoadFilter {
         let mut notes = Vec::new();
         let mut channels = BTreeSet::new();
         if let Some(track_v3) = project.tracks.get(&track) {
-            let octave_shift = track_v3
-                .sampler
-                .as_ref()
-                .and_then(|binding| binding.effective_octave_override())
-                .unwrap_or(0);
+            // 音符按工程原始音高进入匹配：八度覆盖在 SFZ 解析期移的是 region 键位，
+            // 不是音符；这里再移音符会让带覆盖的轨过滤不到任何 region（样本被剪）。
             for placement in track_v3.clips.values() {
                 if let Some(entry) = project.clip_pool.get(&placement.clip_id)
                     && let ClipContent::Midi { notes: midi_notes } = &entry.content
                 {
                     for note in midi_notes.values() {
-                        let shifted = (i32::from(note.pitch) + octave_shift).clamp(0, 127) as u8;
-                        notes.push((shifted, note.velocity));
+                        notes.push((note.pitch, note.velocity));
                         channels.insert(note.channel.map_or(1, |ch| ch.saturating_add(1).min(16)));
                     }
                 }
@@ -2127,6 +2132,7 @@ pub fn load_with(
     cache: &mut dyn SampleReads,
     wanted: Option<&DemandLoadFilter>,
     initial_cc: &BTreeMap<u8, u8>,
+    external_shift: i32,
 ) -> Result<(SfzLoad, SampledProviderTable), Fault> {
     let document = read_sfz_document(path)?;
     load_with_resolved(
@@ -2141,6 +2147,7 @@ pub fn load_with(
         cache,
         wanted,
         initial_cc,
+        external_shift,
     )
 }
 
@@ -2158,6 +2165,7 @@ fn load_with_resolved(
     cache: &mut dyn SampleReads,
     wanted: Option<&DemandLoadFilter>,
     initial_cc: &BTreeMap<u8, u8>,
+    external_shift: i32,
 ) -> Result<(SfzLoad, SampledProviderTable), Fault> {
     let (
         regions,
@@ -2176,10 +2184,14 @@ fn load_with_resolved(
         cc_seed_defaults,
         parser_warnings,
     ) = {
+        let parse_limits = ParseLimits::default();
         let instrument = match resolution.as_ref() {
-            Some((sources, _, _)) => parse_expanded(&text, Some(sources.as_slice())),
-            None => parse_expanded(&text, None),
-        }?;
+            Some((sources, _, _)) => {
+                parse_sources_with_external_shift(sources.as_slice(), &parse_limits, external_shift)
+            }
+            None => parse_text_with_external_shift(&text, &parse_limits, external_shift),
+        }
+        .map_err(|error| sfz_fault(&error))?;
         let parser_warnings = instrument.warnings().to_vec();
         let wanted_owned;
         let wanted = match wanted {
@@ -2570,6 +2582,7 @@ pub(crate) fn load_with_embedded(
     reused: bool,
     limits: SampleLimits,
     wanted: Option<&DemandLoadFilter>,
+    external_shift: i32,
 ) -> Result<(SfzLoad, SampledProviderTable), Fault> {
     let file_name = Path::new(binding_path)
         .file_name()
@@ -2598,6 +2611,7 @@ pub(crate) fn load_with_embedded(
         &mut cache,
         wanted,
         &BTreeMap::new(),
+        external_shift,
     )
 }
 
@@ -2629,6 +2643,7 @@ pub(crate) fn triggered_sample_keys(
     sfz_disk_path: Option<&Path>,
     binding_path: &str,
     filter: &DemandLoadFilter,
+    external_shift: i32,
 ) -> Result<Option<BTreeSet<(String, String)>>, Fault> {
     let triggered = |instrument: &Instrument<'_>| {
         let filter = filter.with_cc_seeds(instrument.cc_defaults());
@@ -2656,12 +2671,14 @@ pub(crate) fn triggered_sample_keys(
             {
                 return Ok(None);
             }
-            let instrument = parse_expanded(
-                text,
-                resolution
-                    .as_ref()
-                    .map(|(sources, _, _)| sources.as_slice()),
-            )?;
+            let limits = ParseLimits::default();
+            let instrument = match resolution.as_ref() {
+                Some((sources, _, _)) => {
+                    parse_sources_with_external_shift(sources.as_slice(), &limits, external_shift)
+                }
+                None => parse_text_with_external_shift(text, &limits, external_shift),
+            }
+            .map_err(|error| sfz_fault(&error))?;
             Ok(Some(triggered(&instrument)))
         }
         None => {
@@ -2672,7 +2689,9 @@ pub(crate) fn triggered_sample_keys(
             if file_name.is_empty() || embedded_text_has_include(text, file_name)? {
                 return Ok(None);
             }
-            let instrument = parse(text)?;
+            let instrument =
+                parse_text_with_external_shift(text, &ParseLimits::default(), external_shift)
+                    .map_err(|error| sfz_fault(&error))?;
             Ok(Some(triggered(&instrument)))
         }
     }

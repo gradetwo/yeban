@@ -92,7 +92,13 @@ pub fn collect(
             }
         };
         let filter = DemandLoadFilter::from_project_track(project, *track_id);
-        let Some(triggered) = triggered_sample_keys(&text, disk_path.as_deref(), binding, &filter)?
+        let octave_shift = track
+            .sampler
+            .as_ref()
+            .and_then(yeban_model::SamplerBinding::effective_octave_override)
+            .unwrap_or(0);
+        let Some(triggered) =
+            triggered_sample_keys(&text, disk_path.as_deref(), binding, &filter, octave_shift)?
         else {
             continue;
         };

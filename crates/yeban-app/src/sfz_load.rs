@@ -339,7 +339,8 @@ pub struct SfzLoadReport {
     pub regions: usize,
     /// 探测读数（`probe_note = None` 时为 `None`）。
     pub probe: Option<SfzProbeReading>,
-    /// **探测那一步**的样本来源文案（恒为 [`SAMPLE_SOURCE`] —— `probe_note_energy` 不解析
+    /// 乐器样本来源文案：有文件样本时如实写 `sfz(file sample)`，无文件样本才写探测用的
+    /// [`SAMPLE_SOURCE`]（`probe_note_energy` 本身始终以内存正弦探针触发）。
     pub sample_source: String,
     /// 是否已经接到导出/录音的音源上：默认 `false`（本次装载**没有请求**导出/录音），
     pub wired_to_export: bool,
@@ -634,6 +635,13 @@ pub fn load_sfz_adapted(
     // ⭐ T-FIX-2016039：在已解析的乐器上跑轻量缺失样本探针（只判存在性、不解码
     // PCM），一次算好供摘要与面板行共用，不在两处各扫一遍。
     let missing_samples = missing_samples_light_from_samples(&light_samples, path, &resolver);
+    let sample_source = if light_samples.is_empty() {
+        SAMPLE_SOURCE.to_owned()
+    } else if missing_samples.is_empty() {
+        "sfz(file sample)".to_owned()
+    } else {
+        format!("sfz(file sample; missing={})", missing_samples.len())
+    };
     let probe = probe_note
         .map(|note| probe_note_energy(&instrument, note, engine_hz))
         .transpose()?;
@@ -643,7 +651,7 @@ pub fn load_sfz_adapted(
             bytes,
             regions: instrument.region_count(),
             probe,
-            sample_source: SAMPLE_SOURCE.to_owned(),
+            sample_source,
             wired_to_export: false,
             include_issues: instrument.include_issues().to_vec(),
             include_hits: instrument.include_hits().to_vec(),
