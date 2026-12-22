@@ -1529,14 +1529,9 @@ impl PortOpenProject {
             .with_project(|project| project.transport)
             .unwrap_or_default();
         sync_transport_range_views(ui, saved_transport, CycleSwitch::ForceOff);
-        if let (Some(start), Some(end)) = (
-            saved_transport.cycle_start_tick,
-            saved_transport.cycle_end_tick,
-        ) && start < end
-        {
-            ui.set_cycle_enabled(true);
-            ui.set_is_looping(true);
-        }
+        // ISS-MXX2M0RK：重新打开工程不自动开循环（与上面注释同一口径）；
+        // 旧实现仅凭保存的循环区间就强行 set_cycle_enabled(true)，导致已关闭的
+        // 循环保存重开被重置为开启。
         ui.set_roll_framed_scope("".into());
         let width = slint::ComponentHandle::window(ui).size().width as f32;
         ui.set_roll_scroll_x(scroll_x);

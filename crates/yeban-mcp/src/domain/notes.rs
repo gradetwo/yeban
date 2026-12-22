@@ -1032,14 +1032,20 @@ pub const SET_CLIP_AUDIO_EXTRAS_REVERSE_FIELD: &str = "reverse";
 pub const SET_CLIP_AUDIO_EXTRAS_PAN_FIELD: &str = "pan";
 /// 附加参数形态的**混响送量**字段（`ops[].sendDb`，可选数字，缺省 -60.0）。
 pub const SET_CLIP_AUDIO_EXTRAS_SEND_FIELD: &str = "sendDb";
+/// 附加参数形态的**弹性拉伸比**字段（`ops[].stretchRatio`，可选 0.25..=4.0，缺省保留原值）。
+pub const SET_CLIP_AUDIO_EXTRAS_STRETCH_FIELD: &str = "stretchRatio";
+/// 附加参数形态的**音高移动**字段（`ops[].pitchShiftCents`，可选 ±1200 音分，缺省保留原值）。
+pub const SET_CLIP_AUDIO_EXTRAS_PITCH_FIELD: &str = "pitchShiftCents";
 
 /// 附加参数形态允许出现的**全部**键。
-pub const SET_CLIP_AUDIO_EXTRAS_FIELDS: [&str; 5] = [
+pub const SET_CLIP_AUDIO_EXTRAS_FIELDS: [&str; 7] = [
     "kind",
     SET_CLIP_AUDIO_EXTRAS_CLIP_FIELD,
     SET_CLIP_AUDIO_EXTRAS_REVERSE_FIELD,
     SET_CLIP_AUDIO_EXTRAS_PAN_FIELD,
     SET_CLIP_AUDIO_EXTRAS_SEND_FIELD,
+    SET_CLIP_AUDIO_EXTRAS_STRETCH_FIELD,
+    SET_CLIP_AUDIO_EXTRAS_PITCH_FIELD,
 ];
 
 /// `ops[].kind` 的**设置卷积设备真实 IR 资产**形态名（写 [`Op::SetDeviceIrAsset`]）。
@@ -2162,7 +2168,7 @@ pub enum NoteOp {
         /// 修改后的增益 (dB)。
         new_gain_db: f32,
     },
-    /// 设置**音频片段混音附加参数**（反转 / 声像 / 混响送量）。
+    /// 设置**音频片段混音附加参数与弹性参数**（反转 / 声像 / 混响送量 / 拉伸比 / 音高移动）。
     SetClipAudioExtras {
         /// 目标片段身份。
         clip_id: EntityId,
@@ -2172,6 +2178,10 @@ pub enum NoteOp {
         new_pan: Option<f32>,
         /// 修改后的混响送量 dB（缺省保留当前值）。
         new_send_db: Option<f32>,
+        /// 修改后的弹性拉伸比（缺省保留当前值）。
+        new_stretch_ratio: Option<f32>,
+        /// 修改后的音高移动音分（缺省保留当前值）。
+        new_pitch_shift_cents: Option<f32>,
     },
     /// 设置卷积设备的真实 IR 资产哈希（[`Op::SetDeviceIrAsset`]）。
     SetDeviceIrAsset {
@@ -3603,11 +3613,70 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                     Some(n)
                 }
             };
+            let new_stretch_ratio = match object.get(SET_CLIP_AUDIO_EXTRAS_STRETCH_FIELD) {
+                None => None,
+                Some(v) => {
+                    #[allow(clippy::cast_possible_truncation)]
+                    let n = v.as_f64().ok_or_else(|| {
+                        Fault::invalid_param_msg(format!(
+                            "`{}` must be a number, got {v}",
+                            SET_CLIP_AUDIO_EXTRAS_STRETCH_FIELD
+                        ))
+                    })? as f32;
+                    let min = yeban_model::music::AUDIO_CLIP_STRETCH_MIN;
+                    let max = yeban_model::music::AUDIO_CLIP_STRETCH_MAX;
+                    if !n.is_finite() || !(min..=max).contains(&n) {
+                        return Err(fault_json!(
+                            invalid_param,
+                            format!(
+                                "`{}` must be a finite number in {min}..={max}, got {v}",
+                                SET_CLIP_AUDIO_EXTRAS_STRETCH_FIELD
+                            ),
+                            "reason": "stretchRatioOutOfRange",
+                            "field": SET_CLIP_AUDIO_EXTRAS_STRETCH_FIELD,
+                            "received": v,
+                            "min": min,
+                            "max": max,
+                        ));
+                    }
+                    Some(n)
+                }
+            };
+            let new_pitch_shift_cents = match object.get(SET_CLIP_AUDIO_EXTRAS_PITCH_FIELD) {
+                None => None,
+                Some(v) => {
+                    #[allow(clippy::cast_possible_truncation)]
+                    let n = v.as_f64().ok_or_else(|| {
+                        Fault::invalid_param_msg(format!(
+                            "`{}` must be a number, got {v}",
+                            SET_CLIP_AUDIO_EXTRAS_PITCH_FIELD
+                        ))
+                    })? as f32;
+                    let max = yeban_model::music::AUDIO_CLIP_PITCH_MAX_ABS_CENTS;
+                    if !n.is_finite() || n.abs() > max {
+                        return Err(fault_json!(
+                            invalid_param,
+                            format!(
+                                "`{}` must be a finite number of cents in -{max}..={max}, got {v}",
+                                SET_CLIP_AUDIO_EXTRAS_PITCH_FIELD
+                            ),
+                            "reason": "pitchShiftCentsOutOfRange",
+                            "field": SET_CLIP_AUDIO_EXTRAS_PITCH_FIELD,
+                            "received": v,
+                            "min": -max,
+                            "max": max,
+                        ));
+                    }
+                    Some(n)
+                }
+            };
             Ok(NoteOp::SetClipAudioExtras {
                 clip_id: read_id(object, SET_CLIP_AUDIO_EXTRAS_CLIP_FIELD)?,
                 new_reverse,
                 new_pan,
                 new_send_db,
+                new_stretch_ratio,
+                new_pitch_shift_cents,
             })
         }
         SET_DEVICE_IR_ASSET_KIND => {
@@ -7769,6 +7838,8 @@ fn compile_inner(
                 new_reverse,
                 new_pan,
                 new_send_db,
+                new_stretch_ratio,
+                new_pitch_shift_cents,
             } => {
                 let clip = project
                     .clip_pool
@@ -7778,14 +7849,16 @@ fn compile_inner(
                     reverse,
                     pan,
                     send_db,
+                    stretch_ratio,
+                    pitch_shift_cents,
                     ..
                 } = &clip.content
                 else {
                     return Err(Fault::clip_not_found_msg(format!(
-                        "片段 {clip_id} 不是音频片段, 没有混音附加参数可改"
+                        "片段 {clip_id} 不是音频片段, 没有混音附加参数或弹性参数可改"
                     )));
                 };
-                Op::SetClipAudioExtras {
+                let extras = Op::SetClipAudioExtras {
                     clip_id: *clip_id,
                     old_reverse: *reverse,
                     old_pan: *pan,
@@ -7793,6 +7866,24 @@ fn compile_inner(
                     new_reverse: new_reverse.unwrap_or(*reverse),
                     new_pan: new_pan.unwrap_or(*pan),
                     new_send_db: new_send_db.unwrap_or(*send_db),
+                };
+                if new_stretch_ratio.is_none() && new_pitch_shift_cents.is_none() {
+                    extras
+                } else {
+                    let transform = Op::SetClipAudioTransform {
+                        clip_id: *clip_id,
+                        old_stretch_ratio: *stretch_ratio,
+                        old_pitch_shift_cents: *pitch_shift_cents,
+                        new_stretch_ratio: new_stretch_ratio.unwrap_or(*stretch_ratio),
+                        new_pitch_shift_cents: new_pitch_shift_cents.unwrap_or(*pitch_shift_cents),
+                    };
+                    Op::Batch {
+                        ops: vec![transform, extras],
+                        description: format!(
+                            "setClipAudioExtras {} (transform + mix)",
+                            clip_id.to_canonical_string()
+                        ),
+                    }
                 }
             }
             NoteOp::SetDeviceIrAsset {
@@ -10266,5 +10357,53 @@ mod set_track_sampler_regression_tests {
                 "kind={kind:?} error={rendered}"
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod audio_extras_transform_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn stretch_and_pitch_are_accepted_and_bounded() {
+        let ops = json!([{
+            "kind": "setClipAudioExtras",
+            "clipId": "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+            "stretchRatio": 2.0,
+            "pitchShiftCents": -300.0
+        }]);
+        let parsed = parse_ops(&ops).expect("valid stretch/pitch must parse");
+        match &parsed[0] {
+            NoteOp::SetClipAudioExtras {
+                new_stretch_ratio,
+                new_pitch_shift_cents,
+                ..
+            } => {
+                assert_eq!(*new_stretch_ratio, Some(2.0));
+                assert_eq!(*new_pitch_shift_cents, Some(-300.0));
+            }
+            other => panic!("unexpected op: {other:?}"),
+        }
+        let bad_stretch = json!([{
+            "kind": "setClipAudioExtras",
+            "clipId": "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+            "stretchRatio": 8.0
+        }]);
+        let fault = parse_ops(&bad_stretch).expect_err("stretch > 4.0 must be rejected");
+        assert!(
+            format!("{fault:?}").contains("stretchRatioOutOfRange"),
+            "{fault:?}"
+        );
+        let bad_pitch = json!([{
+            "kind": "setClipAudioExtras",
+            "clipId": "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+            "pitchShiftCents": 1300.0
+        }]);
+        let fault = parse_ops(&bad_pitch).expect_err("pitch > 1200 must be rejected");
+        assert!(
+            format!("{fault:?}").contains("pitchShiftCentsOutOfRange"),
+            "{fault:?}"
+        );
     }
 }

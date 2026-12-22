@@ -1183,7 +1183,7 @@ pub fn ops_items() -> Value {
             ),
             op(
                 "setClipAudioExtras",
-                "改音频片段的混音附加参数：反转 / 声像 / 混响送量（目标 `clipId`，MIDI 片段会被拒；未给的可选字段保留原值）",
+                "改音频片段的混音附加参数与弹性参数：反转 / 声像 / 混响送量 / 弹性拉伸比 / 音高移动（目标 `clipId`，MIDI 片段会被拒；未给的可选字段保留原值）",
                 &["kind", "clipId"],
                 json!({
                     "kind": kind("setClipAudioExtras"),
@@ -1191,6 +1191,8 @@ pub fn ops_items() -> Value {
                     "reverse": { "type": "boolean", "description": "可选：true = 整段倒放；缺省保留原值" },
                     "pan": { "type": "number", "minimum": -1.0, "maximum": 1.0, "description": "可选：等功率声像 -1..1；缺省保留原值" },
                     "sendDb": { "type": "number", "maximum": 24.0, "description": "可选：混响送量 dB（<= -60 不送）；缺省保留原值" },
+                    "stretchRatio": { "type": "number", "minimum": 0.25, "maximum": 4.0, "description": "可选：弹性拉伸比（输出秒/输入秒，1.0 = 原速）；越界/非有限 ⇒ `INVALID_PARAMETER_RANGE` / `stretchRatioOutOfRange`；缺省保留原值" },
+                    "pitchShiftCents": { "type": "number", "minimum": -1200.0, "maximum": 1200.0, "description": "可选：音高移动（音分，与拉伸比独立）；越界/非有限 ⇒ `INVALID_PARAMETER_RANGE` / `pitchShiftCentsOutOfRange`；缺省保留原值" },
                 }),
                 true,
             ),

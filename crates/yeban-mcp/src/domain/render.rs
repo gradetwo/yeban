@@ -1359,6 +1359,20 @@ fn sidechain_missing_consumer_warnings(project: &YebanProjectV1) -> Vec<Value> {
     out
 }
 
+/// 自动化未落地预警：有可求值点但离线渲染器不消费的泳道，必须进 warnings。
+fn automation_unsupported_warning(report: &AutomationReport) -> Option<Value> {
+    if report.unsupported == 0 {
+        return None;
+    }
+    Some(serde_json::json!({
+        "code": "automationLanesNotApplied",
+        "severity": "warning",
+        "blocking": false,
+        "count": report.unsupported,
+        "hint": "有自动化泳道未被本次渲染消费（见 data.automation.tracks[].lanes[].supported=false / residualReason）；改目标参数或删掉该泳道后再渲染",
+    }))
+}
+
 /// 主总线静音预警：渲染输出为纯静音时必须响亮说明原因。
 fn master_mute_warning(project: &YebanProjectV1) -> Option<Value> {
     let master = project.tracks.get(&project.master_bus_track_id)?;
@@ -4387,6 +4401,7 @@ fn build_single_pass(
     .chain(lossy_headroom_warning)
     .chain(normalize_overrides_headroom_warning)
     .chain(normalize_ignored_by_target_lufs_warning)
+    .chain(automation_unsupported_warning(&automation))
     .collect();
     let loudness = match request.target_lufs() {
         Some(target) => {

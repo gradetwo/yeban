@@ -9,6 +9,7 @@
       "type": "string",
       "enum": [
         "automationLaneAffected",
+        "automationLanesNotApplied",
         "containmentOverlapNoCrossfade",
         "deviceOnSilentTrack",
         "exportClipping",

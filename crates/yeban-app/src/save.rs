@@ -650,9 +650,33 @@ fn save_archive_parts_file_with<B: AssetBytes>(
             path: path.to_path_buf(),
         });
     }
+    backup_existing_project_file(path);
     let report = write_file_atomically_with(path, cancel, |writer| prepared.write_to(writer))?;
     report_save_progress(progress, SAVE_DONE_PERCENT);
     Ok(report)
+}
+
+/// ISS-MXW1HV78：覆盖保存工程前把上一版复制为 `<工程>.bak`（64 字节以外的
+/// 误删/写坏可从这里恢复）。只在目标已存在且扩展名是 `.yeban` 时做；备份失败
+/// 不阻断本次保存，但如实写诊断日志。
+fn backup_existing_project_file(path: &Path) {
+    let is_project = path
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("yeban"));
+    if !is_project || !path.is_file() {
+        return;
+    }
+    let mut name = path.as_os_str().to_os_string();
+    name.push(".bak");
+    let backup = PathBuf::from(name);
+    if let Err(error) = std::fs::copy(path, &backup) {
+        eprintln!(
+            "backup copy failed (save still proceeded): target={} backup={} error={error}",
+            path.display(),
+            backup.display()
+        );
+    }
 }
 
 /// 取目标工程文件的**排他写**建议锁，随这次写入的生命周期持有
