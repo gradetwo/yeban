@@ -448,9 +448,8 @@ pub fn resolve_record_target(
     if let Some(track) = selected.filter(|id| audio.contains(id)) {
         return RecordTarget::Track(track);
     }
-    if audio.len() == 1 {
-        return RecordTarget::Track(audio[0]);
-    }
+    // ⛔ 不因工程里只有一条音频轨就自动把录音落上去：必须显式 Arm 或选中
+    // 这条轨，否则未准备录音时会静默起录并把 WAV 写进工程（ISS-MXY9YXO6）。
     RecordTarget::NoSelection
 }
 

@@ -6277,6 +6277,7 @@ impl RecordControl {
                             .tracks
                             .get(id)
                             .is_some_and(|track| track.kind == yeban_model::TrackKind::Audio)
+                        && project.track_is_audible(*id)
                 })
             })
         }) {

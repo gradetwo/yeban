@@ -170,7 +170,10 @@ pub fn to_logical(event: KeyEvent) -> Option<(LogicalKey, Modifiers)> {
     let mods = event.modifiers;
     let ctrl = mods.contains(KeyModifiers::CONTROL);
     let alt = mods.contains(KeyModifiers::ALT);
-    let shift = mods.contains(KeyModifiers::SHIFT);
+    // 终端把大写字母送成 Char('M')+SHIFT；提示键 M/S 是裸键动作，
+    // 不能因为大写被当成 Shift 组合而落到 PassThrough。
+    let shift = mods.contains(KeyModifiers::SHIFT)
+        && !matches!(event.code, KeyCode::Char(ch) if ch.is_ascii_uppercase());
     let modifiers = match (ctrl, alt, shift) {
         (false, false, false) => Modifiers::none(),
         (false, false, true) => Modifiers::shift(),

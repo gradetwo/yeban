@@ -6520,7 +6520,8 @@ pub(super) fn input_monitor_armed_from_current_port() -> bool {
             project
                 .tracks
                 .values()
-                .any(|track| track.kind == yeban_model::TrackKind::Audio && track.is_armed())
+                .filter(|track| track.kind == yeban_model::TrackKind::Audio && track.is_armed())
+                .any(|track| project.track_is_audible(track.id))
         })
         .unwrap_or(false)
     })
