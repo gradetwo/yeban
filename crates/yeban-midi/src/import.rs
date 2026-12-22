@@ -2107,7 +2107,11 @@ pub fn plan_midi_import(
                 node: project.master_bus_track_id,
             });
         }
-        for &partition in note_partitions.iter().skip(1) {
+        // ISS-MXY1XW4G：新拆出的轨必须按出现顺序追加到现有显示顺序末尾；
+        // 旧实现 index: None 让显示的 BTreeMap 身份序决定位置（新 ULID 可能
+        // 排在既有轨之前），拆分导入后原首轨被轮转到末尾。
+        let base_display_len = project.display_track_ids().len();
+        for (split_added, &partition) in note_partitions.iter().skip(1).enumerate() {
             let track_index = partition.track;
             let new_track_id = id_gen.next_id();
             let new_clip_id = id_gen.next_id();
@@ -2151,7 +2155,7 @@ pub fn plan_midi_import(
                     solo_safe: true,
                     ..TrackV3::default()
                 },
-                index: None,
+                index: Some(base_display_len + split_added),
             });
             ops.push(Op::AddRoutingNode { node: new_track_id });
             ops.push(Op::AddClip {
