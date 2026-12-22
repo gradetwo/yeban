@@ -838,6 +838,65 @@ fn json_f32(value: Option<f32>) -> Value {
     }
 }
 
+/// 音高（含弯音曲线/滑音终点）超过 Nyquist 时的折叠混叠预警。
+fn pitch_exceeds_nyquist_warning(project: &YebanProjectV1, sample_rate: u32) -> Option<Value> {
+    let nyquist = f64::from(sample_rate) * 0.5;
+    if nyquist <= 0.0 || !nyquist.is_finite() {
+        return None;
+    }
+    let mut count = 0usize;
+    let mut examples: Vec<Value> = Vec::new();
+    for (track_id, track) in &project.tracks {
+        for placement in track.clips.values() {
+            let Some(entry) = project.clip_pool.get(&placement.clip_id) else {
+                continue;
+            };
+            let Some(notes) = entry.content.notes() else {
+                continue;
+            };
+            for note in notes.values() {
+                let mut max_semitone = f64::from(note.pitch);
+                if let Some(slide) = note.slide.as_ref() {
+                    max_semitone = max_semitone.max(f64::from(slide.target_pitch));
+                }
+                let max_bend_cents = note
+                    .pitch_bend_curve
+                    .iter()
+                    .map(|(_, cents)| f64::from(*cents))
+                    .fold(0.0_f64, f64::max);
+                max_semitone += max_bend_cents / 100.0;
+                let frequency = 440.0 * libm::pow(2.0, (max_semitone - 69.0) / 12.0);
+                if frequency > nyquist {
+                    count += 1;
+                    if examples.len() < 3 {
+                        examples.push(serde_json::json!({
+                            "trackId": track_id.to_canonical_string(),
+                            "clipId": placement.clip_id.to_canonical_string(),
+                            "noteId": note.id.to_canonical_string(),
+                            "pitch": note.pitch,
+                            "maxBendCents": max_bend_cents,
+                            "frequencyHz": (frequency * 100.0).round() / 100.0,
+                        }));
+                    }
+                }
+            }
+        }
+    }
+    if count == 0 {
+        return None;
+    }
+    Some(serde_json::json!({
+        "code": "pitchExceedsNyquist",
+        "severity": "warning",
+        "blocking": false,
+        "count": count,
+        "sampleRate": sample_rate,
+        "nyquistHz": nyquist,
+        "examples": examples,
+        "hint": "音符基频（含弯音/滑音）超过采样率奈奎斯特频率，会在渲染中折叠成混叠；降低音高/弯音或提高采样率",
+    }))
+}
+
 /// ⭐ `#225`：削波 / 真峰值过载时**唯一**的那条预警（`data.warnings[]` 的一个元素，可寻址）。
 fn clipping_warning(
     clipped_samples: u64,
@@ -4579,6 +4638,7 @@ fn build_single_pass(
     .chain(normalize_overrides_headroom_warning)
     .chain(normalize_ignored_by_target_lufs_warning)
     .chain(automation_unsupported_warning(&automation))
+    .chain(pitch_exceeds_nyquist_warning(project, sample_rate))
     .collect();
     let loudness = match request.target_lufs() {
         Some(target) => {

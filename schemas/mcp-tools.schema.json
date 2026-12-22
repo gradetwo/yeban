@@ -32,6 +32,7 @@
         "normalizeTruePeakUnverified",
         "parameterClamped",
         "parameterShadowedByAutomation",
+        "pitchExceedsNyquist",
         "peakAboveFullScale",
         "pluginsNotExecuted",
         "routingGainShadowedByAutomation",

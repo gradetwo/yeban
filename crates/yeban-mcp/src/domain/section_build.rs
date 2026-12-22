@@ -765,7 +765,6 @@ struct Material {
 /// 仅当工程里不存在任何可闻/未摆放 MIDI 片段时才退回全静音片段。
 fn usable_materials(project: &YebanProjectV1) -> Vec<Material> {
     let mut preferred = Vec::new();
-    let mut muted_only = Vec::new();
     for entry in project.clip_pool.values() {
         let Some(notes) = entry.content.notes() else {
             continue;
@@ -797,15 +796,11 @@ fn usable_materials(project: &YebanProjectV1) -> Vec<Material> {
         }
         if !saw_placement || saw_audible {
             preferred.push(mat);
-        } else {
-            muted_only.push(mat);
         }
     }
-    if preferred.is_empty() {
-        muted_only
-    } else {
-        preferred
-    }
+    // 仅摆在静音摆放 / mute 轨上的片段不能当配器材料（否则生成出的声部也听不见
+    // 且提案语义误导）；没有可闻/未摆放材料时返回空，由调用方响亮报无材料。
+    preferred
 }
 
 /// 声部连接的目标端点：主总线音轨。

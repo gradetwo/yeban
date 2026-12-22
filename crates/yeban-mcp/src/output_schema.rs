@@ -355,7 +355,7 @@ const PROPOSAL_WARNING_CODES: [&str; 5] = [
 
 /// `data.warnings[].code` 的逐工具子集（母带）。七条来源 `clipping_warning` +
 /// ⭐ ADR 4148：`sidechainEdgeSkipped` —— 被渲染跳过的侧链边逐条点名（含原因线名）。
-const RENDER_WARNING_CODES: [&str; 17] = [
+const RENDER_WARNING_CODES: [&str; 18] = [
     "exportClipping",
     "exportEndMarkerNotFound",
     "exportTruePeak",
@@ -368,6 +368,7 @@ const RENDER_WARNING_CODES: [&str; 17] = [
     "missingAudioAssets",
     "normalizeTruePeakUnverified",
     "parameterClamped",
+    "pitchExceedsNyquist",
     "schemaValidationFailed",
     "sidechainEdgeSkipped",
     "sidechainMissingKeyConsumer",
