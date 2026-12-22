@@ -1702,6 +1702,10 @@ pub struct TrackV3 {
     /// 预制状态（这条轨当前用的预制、旁通与默认加载开关，设计稿 §2.6）。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub preset: Option<Box<crate::preset::TrackPresetState>>,
+    /// MIDI 导入携带的 Program Change 音色号（0..=127）；导出沿用，
+    /// 不再凭轨名关键词猜测改写。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub midi_program: Option<u8>,
     /// 设备链（有序）。
     pub devices: Vec<DeviceDefinition>,
     /// 逐件（per-lane）处理链组（按 GM 键组寻址，见 [`LaneChainDef`]）。
@@ -1737,6 +1741,7 @@ impl Default for TrackV3 {
             color: None,
             sampler: None,
             preset: None,
+            midi_program: None,
             devices: Vec::new(),
             lane_chains: Vec::new(),
             macros: Vec::new(),
@@ -1772,6 +1777,11 @@ impl TrackV3 {
         }
         if !(-1.0..=1.0).contains(&self.pan) {
             return Err(ModelError::PanOutOfRange { value: self.pan });
+        }
+        if let Some(program) = self.midi_program
+            && program > 127
+        {
+            return Err(ModelError::MidiProgramOutOfRange { value: program });
         }
         if let Some(delay) = self.delay_samples
             && !(-crate::music::PHASE_ALIGN_MAX_ABS_SAMPLES

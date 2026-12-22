@@ -16,7 +16,7 @@ use yeban_model::{
 pub const MODEL_PPQ: u64 = yeban_model::PPQ;
 
 /// ⭐ `#342` / `#350`：今天**有落点**的十类 aux 事件（弯音自 ADR-0014 D2 起有落点；
-pub const STORABLE_KINDS: [MidiAuxEventKind; 10] = [
+pub const STORABLE_KINDS: [MidiAuxEventKind; 11] = [
     MidiAuxEventKind::Tempo,
     MidiAuxEventKind::TimeSignature,
     MidiAuxEventKind::TrackName,
@@ -27,9 +27,10 @@ pub const STORABLE_KINDS: [MidiAuxEventKind; 10] = [
     MidiAuxEventKind::Copyright,
     MidiAuxEventKind::InstrumentName,
     MidiAuxEventKind::ProgramName,
+    MidiAuxEventKind::ProgramChange,
 ];
 
-/// 今天有落点的十类 aux 事件的稳定键名（与 [`STORABLE_KINDS`] 对应）。
+/// 今天有落点的十一类 aux 事件的稳定键名（与 [`STORABLE_KINDS`] 对应）。
 pub const STORABLE_KIND_KEYS: &[&str] = &[
     "tempo",
     "time-signature",
@@ -41,6 +42,7 @@ pub const STORABLE_KIND_KEYS: &[&str] = &[
     "copyright",
     "instrument-name",
     "program-name",
+    "program-change",
 ];
 
 /// ⭐ ADR-0015 D2：通道音量控制器号 → `AutomationTarget::TrackVolume`。
@@ -1652,7 +1654,8 @@ fn static_loss_reason(kind: MidiAuxEventKind) -> &'static str {
              MidiCc lanes)"
         }
         MidiAuxEventKind::ProgramChange => {
-            "TrackV3::sampler is a sampler file path, not a MIDI program number"
+            "TrackV3::midi_program preserves one program change per track/channel; \
+             extra or unattributed program changes are dropped"
         }
         MidiAuxEventKind::PitchBend => {
             "a pitch bend whose track and channel have zero or several sounding notes at its \
@@ -1858,6 +1861,7 @@ fn count_losses(
     instrument_names_attached: usize,
     program_names_attached: usize,
     track_names_attached: usize,
+    program_changes_attached: usize,
     distinct_channels: usize,
 ) -> MidiImportLosses {
     let (marker_dropped, marker_reason) = marker;
@@ -1881,6 +1885,8 @@ fn count_losses(
             (read.saturating_sub(instrument_names_attached), None)
         } else if kind == MidiAuxEventKind::ProgramName {
             (read.saturating_sub(program_names_attached), None)
+        } else if kind == MidiAuxEventKind::ProgramChange {
+            (read.saturating_sub(program_changes_attached), None)
         } else if kind == MidiAuxEventKind::TrackName {
             (
                 track_name.dropped.saturating_sub(track_names_attached),
@@ -1958,6 +1964,22 @@ fn split_track_name(parsed: &ParsedMidi, track_index: usize) -> (String, Option<
 /// 通道拆轨的轨名：保留 MTrk 名/乐器名/程序名回退结果，再补 1 基通道号。
 fn channel_labeled_name(base: &str, channel: u8) -> String {
     format!("{base} · Channel {}", u16::from(channel) + 1)
+}
+
+/// 某个导入分区携带的 Program Change 音色号（同轨同通道取最早一条）。
+fn partition_program(parsed: &ParsedMidi, partition: ImportPartition) -> Option<u8> {
+    parsed
+        .program_changes
+        .iter()
+        .filter(|change| {
+            change.track == partition.track
+                && match partition.channel {
+                    Some(channel) => change.channel == channel,
+                    None => true,
+                }
+        })
+        .min_by_key(|change| change.tick)
+        .map(|change| change.program)
 }
 
 /// ADR-0013 D3：某个 `MTrk` 上文本等于已采纳名字的事件条数（这些条目已落地）。
@@ -2102,6 +2124,21 @@ pub fn plan_midi_import(
         });
     let first_track = first_partition.track;
     track_destinations.insert(first_partition, (dest_track_id, dest_clip_id));
+    let first_partition_program = partition_program(parsed, first_partition);
+    let mut program_changes_attached = usize::from(first_partition_program.is_some());
+    if let Some(program) = first_partition_program {
+        let old_program = project
+            .tracks
+            .get(&dest_track_id)
+            .and_then(|track| track.midi_program);
+        if old_program != Some(program) {
+            ops.push(Op::SetTrackMidiProgram {
+                track_id: dest_track_id,
+                old_program,
+                new_program: Some(program),
+            });
+        }
+    }
 
     let dest_imported_end = if options.split_tracks {
         partition_ends
@@ -2179,6 +2216,10 @@ pub fn plan_midi_import(
             split_placement_durations.insert(new_clip_id, track_duration);
 
             let clip_name = track_name.clone();
+            let imported_program = partition_program(parsed, partition);
+            if imported_program.is_some() {
+                program_changes_attached += 1;
+            }
 
             ops.push(Op::AddTrack {
                 track: TrackV3 {
@@ -2186,6 +2227,7 @@ pub fn plan_midi_import(
                     name: track_name,
                     kind: TrackKind::Midi,
                     solo_safe: true,
+                    midi_program: imported_program,
                     ..TrackV3::default()
                 },
                 index: Some(base_display_len + split_added),
@@ -2448,6 +2490,7 @@ pub fn plan_midi_import(
         instrument_names_attached,
         program_names_attached,
         track_names_attached,
+        program_changes_attached,
         distinct_channels,
     );
     debug_assert!(
@@ -2695,6 +2738,7 @@ pub mod tests {
             invalid_key_signature_minor: Vec::new(),
             pitch_bends: Vec::new(),
             control_changes: Vec::new(),
+            program_changes: Vec::new(),
             note_off_velocity_count: 0,
             track_names: Vec::new(),
             copyrights: Vec::new(),
@@ -2858,8 +2902,8 @@ pub mod tests {
         // ⭐ [ARCH-EXT-002]：`Copyright` 自 7 项起加入（采纳进 `project.author`）；
         // ⭐ ADR-0013 D3：`InstrumentName` / `ProgramName` 自第 9、10 项起加入
         // （拆分新轨可采纳为 `TrackV3::name`）⇒ 共 10 项。
-        assert_eq!(STORABLE_KINDS.len(), 10);
-        assert_eq!(STORABLE_KIND_KEYS.len(), 10);
+        assert_eq!(STORABLE_KINDS.len(), 11);
+        assert_eq!(STORABLE_KIND_KEYS.len(), 11);
         for (kind, &key) in STORABLE_KINDS.iter().zip(STORABLE_KIND_KEYS) {
             assert_eq!(kind.key(), key);
         }
@@ -4696,6 +4740,7 @@ pub mod metadata_adoption_tests {
             invalid_key_signature_minor: Vec::new(),
             pitch_bends: Vec::new(),
             control_changes: Vec::new(),
+            program_changes: Vec::new(),
             note_off_velocity_count: 0,
             track_names: Vec::new(),
             copyrights: Vec::new(),
@@ -5842,6 +5887,7 @@ pub mod metadata_adoption_tests {
             invalid_key_signature_minor: Vec::new(),
             pitch_bends: Vec::new(),
             control_changes: Vec::new(),
+            program_changes: Vec::new(),
             note_off_velocity_count: 0,
             track_names: vec![
                 track_name(1, 0, Some("Lead Synth")),
@@ -5971,6 +6017,7 @@ pub mod metadata_adoption_tests {
             invalid_key_signature_minor: Vec::new(),
             pitch_bends: Vec::new(),
             control_changes: Vec::new(),
+            program_changes: Vec::new(),
             note_off_velocity_count: 0,
             track_names: vec![
                 track_name(1, 0, Some("Lead Synth")),
@@ -6050,6 +6097,7 @@ pub mod metadata_adoption_tests {
             invalid_key_signature_minor: Vec::new(),
             pitch_bends: Vec::new(),
             control_changes: Vec::new(),
+            program_changes: Vec::new(),
             note_off_velocity_count: 0,
             track_names: Vec::new(), // 无轨名元事件
             copyrights: Vec::new(),
@@ -6124,6 +6172,7 @@ pub mod metadata_adoption_tests {
             invalid_key_signature_minor: Vec::new(),
             pitch_bends: Vec::new(),
             control_changes: Vec::new(),
+            program_changes: Vec::new(),
             note_off_velocity_count: 0,
             track_names: vec![
                 text_meta(3, 0, Some("Lead")),
@@ -6947,6 +6996,7 @@ mod metadata_disclosure_regression_tests {
             invalid_key_signature_minor: Vec::new(),
             pitch_bends: Vec::new(),
             control_changes: Vec::new(),
+            program_changes: Vec::new(),
             note_off_velocity_count: 0,
         }
     }
@@ -7036,5 +7086,53 @@ mod metadata_disclosure_regression_tests {
             "{:?}",
             adoption.reason
         );
+    }
+}
+
+#[cfg(test)]
+mod program_change_roundtrip_tests {
+    use super::*;
+    use yeban_model::TrackKind;
+
+    #[test]
+    fn stored_program_change_survives_roundtrip_without_name_guess() {
+        for (name, program) in [("Lead Synth", 0u8), ("Bass DI", 33u8)] {
+            let mut project = yeban_model::samples::demo_project();
+            let master = project.master_bus_track_id;
+            let target = project
+                .tracks
+                .values_mut()
+                .find(|track| track.id != master && track.kind == TrackKind::Midi)
+                .expect("演示工程必须有 MIDI 轨");
+            target.name = name.to_owned();
+            target.midi_program = Some(program);
+            let export = crate::export::export_from_project(&project).expect("导出投影");
+            let bytes = export.to_smf_bytes().expect("SMF 编码");
+            let parsed = crate::midi::parse_smf(&bytes).expect("SMF 回读");
+            assert!(
+                parsed
+                    .program_changes
+                    .iter()
+                    .any(|change| change.program == program),
+                "{name}: 导出必须保留存储的 Program Change {program}，实际 {:?}",
+                parsed.program_changes
+            );
+            let mut dest = content_free_project();
+            let plan =
+                plan_midi_import(&dest, &parsed, &MidiImportOptions::default()).expect("导入规划");
+            let attached = plan.ops.iter().any(|op| match op {
+                Op::SetTrackMidiProgram {
+                    new_program: Some(value),
+                    ..
+                } => *value == program,
+                Op::AddTrack { track, .. } => track.midi_program == Some(program),
+                _ => false,
+            });
+            assert!(
+                attached,
+                "{name}: 导入必须把 Program Change {program} 写回轨道"
+            );
+            let _ = &mut dest;
+        }
     }
 }

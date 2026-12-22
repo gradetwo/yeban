@@ -807,6 +807,15 @@ pub enum Op {
         /// 修改后调律偏移（音分，必须有限且在
         new_tune_cents: f64,
     },
+    /// 设置音轨 **MIDI Program Change 音色号**（[`TrackV3::midi_program`]）。
+    SetTrackMidiProgram {
+        /// 目标音轨。
+        track_id: EntityId,
+        /// 修改前音色号（`None` = 未记录）。
+        old_program: Option<u8>,
+        /// 修改后音色号（0..=127，`None` 清除）。
+        new_program: Option<u8>,
+    },
     /// 设置音轨**极性反转**（[`TrackV3::invert_polarity`]）。
     SetTrackPolarity {
         /// 目标音轨。
@@ -1255,6 +1264,7 @@ impl Op {
             Self::SetTrackFrozen { .. } => "SetTrackFrozen",
             Self::SetTrackDelay { .. } => "SetTrackDelay",
             Self::SetTrackTune { .. } => "SetTrackTune",
+            Self::SetTrackMidiProgram { .. } => "SetTrackMidiProgram",
             Self::SetTrackPolarity { .. } => "SetTrackPolarity",
             Self::SetMacro { .. } => "SetMacro",
             Self::SetMacroMappings { .. } => "SetMacroMappings",
@@ -2504,6 +2514,19 @@ impl Op {
                 }
                 Ok(())
             }
+            Self::SetTrackMidiProgram {
+                track_id,
+                old_program,
+                new_program,
+            } => {
+                self.reject_if(doc.track(track_id)?.midi_program != *old_program)?;
+                if let Some(program) = new_program
+                    && *program > 127
+                {
+                    return Err(ModelError::MidiProgramOutOfRange { value: *program });
+                }
+                Ok(())
+            }
             Self::SetTrackPolarity {
                 track_id,
                 old_invert,
@@ -2798,6 +2821,9 @@ impl Op {
             }
             Self::AddPlaybackMarker { marker } => {
                 self.reject_if(doc.markers.iter().any(|m| m.id == marker.id))?;
+                if doc.markers.iter().any(|m| m.tick == marker.tick) {
+                    return Err(ModelError::PlaybackMarkerTickOccupied { tick: marker.tick });
+                }
                 Ok(())
             }
             Self::DeletePlaybackMarker { marker } => {
@@ -2929,6 +2955,7 @@ impl Op {
             | Self::SetTrackLaneChains { track_id, .. }
             | Self::SetTrackPreset { track_id, .. }
             | Self::SetTrackTune { track_id, .. }
+            | Self::SetTrackMidiProgram { track_id, .. }
             | Self::SetMacro { track_id, .. }
             | Self::SetMacroMappings { track_id, .. }
             | Self::SetTrackMacros { track_id, .. }
@@ -3797,6 +3824,15 @@ impl Op {
                 old_tune_cents: canonical_zero(*new_tune_cents),
                 new_tune_cents: canonical_zero(*old_tune_cents),
             },
+            Self::SetTrackMidiProgram {
+                track_id,
+                old_program,
+                new_program,
+            } => Self::SetTrackMidiProgram {
+                track_id: *track_id,
+                old_program: *new_program,
+                new_program: *old_program,
+            },
             Self::SetTrackPolarity {
                 track_id,
                 old_invert,
@@ -4573,6 +4609,14 @@ impl Op {
                 };
                 Ok(())
             }
+            Self::SetTrackMidiProgram {
+                track_id,
+                new_program,
+                ..
+            } => {
+                doc.track_mut(track_id)?.midi_program = *new_program;
+                Ok(())
+            }
             Self::SetTrackPolarity {
                 track_id,
                 new_invert,
@@ -5219,5 +5263,38 @@ mod frozen_guard_content_op_tests {
             op.apply(&mut doc)
                 .unwrap_or_else(|e| panic!("{name} on unfrozen track must pass, got {e:?}"));
         }
+    }
+}
+
+#[cfg(test)]
+mod playback_marker_tick_tests {
+    use super::*;
+
+    #[test]
+    fn adding_marker_on_occupied_tick_is_rejected() {
+        let mut project = YebanProjectV1::default();
+        let first = PlaybackMarker {
+            id: EntityId::new(),
+            tick: 960,
+            label: "A".to_owned(),
+        };
+        Op::AddPlaybackMarker {
+            marker: first.clone(),
+        }
+        .apply(&mut project)
+        .expect("首条标记");
+        let duplicate = PlaybackMarker {
+            id: EntityId::new(),
+            tick: 960,
+            label: "B".to_owned(),
+        };
+        let error = Op::AddPlaybackMarker { marker: duplicate }
+            .apply(&mut project)
+            .expect_err("同 tick 第二条标记必须拒绝，避免被最后一条遮盖");
+        assert!(matches!(
+            error,
+            ModelError::PlaybackMarkerTickOccupied { tick: 960 }
+        ));
+        assert_eq!(project.markers.len(), 1);
     }
 }

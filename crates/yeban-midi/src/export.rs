@@ -848,6 +848,7 @@ pub fn export_from_project(project: &YebanProjectV1) -> Result<MidiExport, MidiE
             .unwrap_or(fallback_channel);
         tracks.push(MidiExportTrack {
             name: track.name.clone(),
+            program: track.midi_program,
             channel,
             notes,
             control_changes: track_control_changes(track, channel),

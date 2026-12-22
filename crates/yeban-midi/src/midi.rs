@@ -28,6 +28,8 @@ pub struct ExportControlChange {
 pub struct MidiExportTrack {
     /// 轨道名（写进 `TrackName` meta; 空字符串则不写该 meta）。
     pub name: String,
+    /// 导入保留的 Program Change 音色号（`Some` 时按它写出，不按轨名猜）。
+    pub program: Option<u8>,
     /// MIDI 通道 0..=15。
     pub channel: u8,
     /// 音符（来自 `yeban_model::MidiNote`, 单一事实源）。
@@ -854,6 +856,8 @@ fn write_mtrk(
     name: &str,
     events: &[RawEvent],
     texts: &[&str],
+    program: Option<u8>,
+    infer_program_from_name: bool,
     out: &mut Vec<u8>,
 ) -> Result<(), MidiError> {
     out.extend_from_slice(b"MTrk");
@@ -867,9 +871,16 @@ fn write_mtrk(
         push_meta_bytes(0x03, name.as_bytes(), out)?;
         running_status = 0;
     }
-    if let Some(program) = gm_program_from_name(name) {
-        out.push(0x00);
-        push_meta_bytes(0x08, name.as_bytes(), out)?;
+    let (program, from_name) = match program {
+        Some(program) => (Some(program & 0x7F), false),
+        None if infer_program_from_name => (gm_program_from_name(name), true),
+        None => (None, false),
+    };
+    if let Some(program) = program {
+        if from_name {
+            out.push(0x00);
+            push_meta_bytes(0x08, name.as_bytes(), out)?;
+        }
         let status = 0xC0 | (lane_channel(events) & 0x0F);
         out.extend_from_slice(&[0x00, status, program & 0x7F]);
         running_status = status;
@@ -1068,21 +1079,36 @@ impl MidiExport {
                     Some(title) if !title.is_empty() => title,
                     _ => "Yeban Conductor",
                 };
-                write_mtrk(conductor_name, &tempo_events, &tempo_texts, &mut out)?;
+                write_mtrk(
+                    conductor_name,
+                    &tempo_events,
+                    &tempo_texts,
+                    None,
+                    false,
+                    &mut out,
+                )?;
                 let mut lane_events: Vec<RawEvent> = Vec::new();
                 let mut lane_texts: Vec<&str> = Vec::new();
                 for track in &self.tracks {
                     lane_events.clear();
                     lane_texts.clear();
                     push_track_events(track, &mut lane_events, &mut lane_texts, true)?;
-                    write_mtrk(&track.name, &lane_events, &lane_texts, &mut out)?;
+                    write_mtrk(
+                        &track.name,
+                        &lane_events,
+                        &lane_texts,
+                        track.program,
+                        track.program.is_none(),
+                        &mut out,
+                    )?;
                 }
             }
             MidiFormat::SingleTrack => {
-                let name = if self.tracks.len() == 1 {
-                    self.tracks[0].name.as_str()
+                let (name, program, infer_program) = if self.tracks.len() == 1 {
+                    let track = &self.tracks[0];
+                    (track.name.as_str(), track.program, track.program.is_none())
                 } else {
-                    ""
+                    ("", None, false)
                 };
                 let mut events = tempo_events;
                 let mut texts = tempo_texts;
@@ -1091,7 +1117,7 @@ impl MidiExport {
                 }
                 sort_events_stable(&mut events, &texts);
                 expand_bend_ranges(&mut events);
-                write_mtrk(name, &events, &texts, &mut out)?;
+                write_mtrk(name, &events, &texts, program, infer_program, &mut out)?;
             }
         }
 
@@ -1427,8 +1453,23 @@ pub struct ParsedMidi {
     pub pitch_bends: Vec<ParsedPitchBend>,
     /// ⭐ ADR-0015 D1：全部 `B0` 控制器事件（**文件顺序**，⛔ 不筛选控制器号）。
     pub control_changes: Vec<ParsedControlChange>,
+    /// 全部 `C0` 音色切换事件（**文件顺序**，供导入写入 `TrackV3::midi_program`）。
+    pub program_changes: Vec<ParsedProgramChange>,
     /// 携带非零释放力度（`NoteOff vel != 0`）的事件数；`NoteOn(vel=0)` 与 `NoteOff(vel=0)` 不计入损失（`ISS-MXWG8JFI-85053A`）。
     pub note_off_velocity_count: usize,
+}
+
+/// 回读得到的一条 `C0` 音色切换事件。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ParsedProgramChange {
+    /// 这条事件所在的 `MTrk` 下标（文件顺序，0 起）。
+    pub track: usize,
+    /// MIDI 通道（0..=15）。
+    pub channel: u8,
+    /// 这条事件在文件里的绝对 tick。
+    pub tick: u64,
+    /// 音色号（0..=127）。
+    pub program: u8,
 }
 
 /// 回读得到的一条 `B0` 控制器事件（⭐ ADR-0015 D1）。
@@ -1720,6 +1761,7 @@ pub fn parse_smf(bytes: &[u8]) -> Result<ParsedMidi, MidiError> {
     let mut key_signatures = Vec::new();
     let mut pitch_bends = Vec::new();
     let mut control_changes = Vec::new();
+    let mut program_changes = Vec::new();
     let mut end_tick = 0u64;
     let mut open = OpenNoteTable::new();
     let mut first_semantic_err: Option<MidiError> = None;
@@ -1801,8 +1843,14 @@ pub fn parse_smf(bytes: &[u8]) -> Result<ParsedMidi, MidiError> {
                             bend_ranges[usize::from(channel)]
                                 .on_controller(controller.as_int(), value.as_int());
                         }
-                        MidiMessage::ProgramChange { .. } => {
+                        MidiMessage::ProgramChange { program } => {
                             aux_events.record(MidiAuxEventKind::ProgramChange);
+                            program_changes.push(ParsedProgramChange {
+                                track: track_index,
+                                channel,
+                                tick,
+                                program: program.as_int(),
+                            });
                         }
                         MidiMessage::ChannelAftertouch { .. } => {
                             aux_events.record(MidiAuxEventKind::ChannelAftertouch);
@@ -2002,6 +2050,7 @@ pub fn parse_smf(bytes: &[u8]) -> Result<ParsedMidi, MidiError> {
         invalid_key_signature_minor: scan_invalid_key_signature_minors(bytes),
         pitch_bends,
         control_changes,
+        program_changes,
         note_off_velocity_count,
     })
 }
@@ -2107,6 +2156,7 @@ pub fn track_from_notes(
 ) -> MidiExportTrack {
     MidiExportTrack {
         name: name.into(),
+        program: None,
         channel,
         notes: notes.to_vec(),
         control_changes: Vec::new(),

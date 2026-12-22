@@ -873,6 +873,7 @@ pub fn demo_project() -> YebanProjectV1 {
                 color: track_colors[slot].map(str::to_owned),
                 sampler: None,
                 preset: None,
+                midi_program: None,
                 devices: demo_track_devices(slot),
                 lane_chains: Vec::new(),
                 macros: Vec::new(),

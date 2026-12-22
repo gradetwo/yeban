@@ -948,7 +948,10 @@ impl Domain {
             engine.lane_pdc_unarmed_groups = None;
             engine.lane_pdc_clamped_frames = None;
         }
-        let held_lock = active.lock.is_some() && !active.read_only;
+        let held_lock = !active.read_only
+            && active.lock.as_ref().is_some_and(|acquired| {
+                acquired.guard.mode().is_exclusive() && acquired.guard.owns_lock_file()
+            });
         Some((active.path, held_lock))
     }
 }

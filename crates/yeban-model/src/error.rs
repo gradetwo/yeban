@@ -52,6 +52,20 @@ pub enum ModelError {
         channel: u8,
     },
 
+    /// MIDI Program Change 音色号越界 (允许 0..=127)。
+    #[error("midi program {value} out of range 0..=127")]
+    MidiProgramOutOfRange {
+        /// 实际收到的音色号。
+        value: u8,
+    },
+
+    /// 同一 tick 已存在播放标记。
+    #[error("playback marker tick {tick} already occupied")]
+    PlaybackMarkerTickOccupied {
+        /// 已被占用的 tick。
+        tick: u64,
+    },
+
     /// 概率字段越界 (允许 0.0..=1.0，且必须有限)。
     #[error(
         "probability {value} out of range {:?}..={:?}",

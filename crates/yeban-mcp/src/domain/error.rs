@@ -220,6 +220,7 @@ pub fn code_for_model(error: &ModelError) -> ErrorCode {
         ModelError::PitchOutOfRange { .. }
         | ModelError::VelocityOutOfRange { .. }
         | ModelError::NoteChannelOutOfRange { .. }
+        | ModelError::MidiProgramOutOfRange { .. }
         | ModelError::ProbabilityOutOfRange { .. }
         | ModelError::RatchetOutOfRange { .. }
         | ModelError::MicroTimingOutOfRange { .. }
@@ -313,7 +314,8 @@ pub fn code_for_model(error: &ModelError) -> ErrorCode {
         | ModelError::RoutingEdgeDuplicate { .. }
         | ModelError::SidechainDestinationAlreadyKeyed { .. }
         | ModelError::SceneSlotTrackMismatch { .. }
-        | ModelError::AudioClipTransformOnLoopingPlacement { .. } => ErrorCode::Conflict,
+        | ModelError::AudioClipTransformOnLoopingPlacement { .. }
+        | ModelError::PlaybackMarkerTickOccupied { .. } => ErrorCode::Conflict,
     }
 }
 

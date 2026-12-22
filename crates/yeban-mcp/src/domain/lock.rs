@@ -491,6 +491,14 @@ impl LockGuard {
         self.file.as_ref()
     }
 
+    /// 锁文件路径当前是否仍指向本守卫打开的同一文件（被其它持有者替换时为 false）。
+    #[must_use]
+    pub fn owns_lock_file(&self) -> bool {
+        self.file
+            .as_ref()
+            .is_some_and(|file| path_is_same_file(&self.path, file).unwrap_or(false))
+    }
+
     /// 锁文件的**磁盘内容**（诊断用，best-effort）。
     #[must_use]
     pub fn lock_file_contents(&self) -> String {
@@ -833,6 +841,33 @@ mod tests {
             "next writer must not falsely report stale-lock takeover"
         );
         drop(writer);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn replaced_lock_file_is_not_owned() {
+        let dir =
+            std::env::temp_dir().join(format!("yeban-mcp-replaced-lock-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("mkdir");
+        let project = dir.join("song.yeban");
+        let guard = super::acquire(&project, super::LockMode::ExclusiveWrite)
+            .expect("acquire exclusive write");
+        assert!(guard.owns_lock_file());
+        std::fs::remove_file(guard.path()).expect("unlink old lock");
+        std::fs::write(guard.path(), b"other-holder").expect("replacement lock");
+        assert!(
+            !guard.owns_lock_file(),
+            "锁文件被其它持有者替换后不得宣称 owns/released"
+        );
+        let lock = super::lock_path(&project);
+        drop(guard);
+        assert_eq!(
+            std::fs::read(&lock).expect("replacement lock remains"),
+            b"other-holder",
+            "Drop 不得删除其它持有者替换后的锁文件"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
