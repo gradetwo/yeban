@@ -7453,6 +7453,8 @@ pub fn wire_plugin_panel(ui: &MainWindow, port: Option<Rc<UndoPort>>) -> PluginL
             ui.set_plugin_notice(PluginLoadText::Loading.text_in(current_language()).into());
             ui.set_plugin_loading(true);
             let jsfx_path = ui.get_plugin_jsfx_path().to_string();
+            let extra_roots =
+                crate::plugin_panel::parse_extra_scan_paths(&ui.get_plugin_scan_paths());
             let path = row.path.clone();
             let class_name = row.class_name.clone();
             let kind = row.kind.clone();
@@ -7460,17 +7462,22 @@ pub fn wire_plugin_panel(ui: &MainWindow, port: Option<Rc<UndoPort>>) -> PluginL
             let worker_weak = weak.clone();
             let handle = std::thread::spawn(move || {
                 let outcome = if jsfx_path.trim().is_empty() {
-                    match crate::plugin_panel::load_device(&path, Some(class_name.as_str()), &kind)
-                    {
+                    match crate::plugin_panel::load_device_with_extra_roots(
+                        &path,
+                        Some(class_name.as_str()),
+                        &kind,
+                        &extra_roots,
+                    ) {
                         Ok(device) => PluginLoadOutcome::Loaded(device),
                         Err(error) => PluginLoadOutcome::Failed(error),
                     }
                 } else {
-                    match crate::plugin_panel::load_device_with_jsfx(
+                    match crate::plugin_panel::load_device_with_jsfx_and_extra_roots(
                         &path,
                         Some(class_name.as_str()),
                         &kind,
                         &jsfx_path,
+                        &extra_roots,
                     ) {
                         Ok(device) => PluginLoadOutcome::Loaded(device),
                         Err(error) => PluginLoadOutcome::Failed(error),

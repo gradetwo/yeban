@@ -984,7 +984,8 @@ struct FastWavHeader<'a> {
     block_align: u16,
     pcm_format: PcmFormat,
     frames: u64,
-    data: &'a [u8],
+    /// 一个 RIFF 里可能出现多个 `data` chunk（拼接语义）：按文件顺序保存每段负载。
+    data: Vec<&'a [u8]>,
     tags: DecodeTags,
 }
 
@@ -1170,7 +1171,7 @@ fn parse_fast_wav_header(bytes: &[u8]) -> Option<FastWavHeader<'_>> {
     }
 
     let mut fmt_info: Option<(u16, u32, u16, u16, PcmFormat)> = None;
-    let mut data_slice: Option<&[u8]> = None;
+    let mut data_chunks: Vec<&[u8]> = Vec::new();
     let mut tags = DecodeTags::default();
     let mut offset = 12usize;
     let mut chunks_seen = 0u32;
@@ -1204,10 +1205,7 @@ fn parse_fast_wav_header(bytes: &[u8]) -> Option<FastWavHeader<'_>> {
             }
             fmt_info = Some(parse_fast_wav_fmt(payload)?);
         } else if tag == b"data" {
-            if data_slice.is_some() {
-                return None;
-            }
-            data_slice = Some(payload);
+            data_chunks.push(payload);
         } else if tag == b"smpl" {
             let take = payload.len().min(1024);
             if let Some((start, end)) = parse_smpl_loop(&payload[..take]) {
@@ -1227,12 +1225,21 @@ fn parse_fast_wav_header(bytes: &[u8]) -> Option<FastWavHeader<'_>> {
     }
 
     let (channels, sample_rate, bits_per_sample, block_align, pcm_format) = fmt_info?;
-    let data = data_slice?;
     let align = usize::from(block_align);
-    if data.is_empty() || !data.len().is_multiple_of(align) {
+    if align == 0 || data_chunks.is_empty() {
         return None;
     }
-    let frames = u64::try_from(data.len() / align).ok()?;
+    let mut total = 0usize;
+    for chunk in &data_chunks {
+        if !chunk.len().is_multiple_of(align) {
+            return None;
+        }
+        total = total.checked_add(chunk.len())?;
+    }
+    if total == 0 {
+        return None;
+    }
+    let frames = u64::try_from(total / align).ok()?;
     Some(FastWavHeader {
         channels,
         sample_rate,
@@ -1240,7 +1247,7 @@ fn parse_fast_wav_header(bytes: &[u8]) -> Option<FastWavHeader<'_>> {
         block_align,
         pcm_format,
         frames,
-        data,
+        data: data_chunks,
         tags,
     })
 }
@@ -1324,33 +1331,41 @@ fn try_decode_fast_wav_bytes(
     match header.pcm_format {
         PcmFormat::S16 => {
             const SCALE: f32 = 1.0 / 32_768.0;
-            let (chunks, _) = header.data.as_chunks::<2>();
-            samples.extend(
-                chunks
-                    .iter()
-                    .map(|&c| f32::from(i16::from_le_bytes(c)) * SCALE),
-            );
+            for data in &header.data {
+                let (chunks, _) = data.as_chunks::<2>();
+                samples.extend(
+                    chunks
+                        .iter()
+                        .map(|&c| f32::from(i16::from_le_bytes(c)) * SCALE),
+                );
+            }
         }
         PcmFormat::S24 => {
             const SCALE: f32 = 1.0 / 8_388_608.0;
-            let (chunks, _) = header.data.as_chunks::<3>();
-            samples.extend(chunks.iter().map(|&c| {
-                let s = i32::from_le_bytes([0, c[0], c[1], c[2]]) >> 8;
-                (s as f32) * SCALE
-            }));
+            for data in &header.data {
+                let (chunks, _) = data.as_chunks::<3>();
+                samples.extend(chunks.iter().map(|&c| {
+                    let s = i32::from_le_bytes([0, c[0], c[1], c[2]]) >> 8;
+                    (s as f32) * SCALE
+                }));
+            }
         }
         PcmFormat::S32 => {
             const SCALE: f32 = 1.0 / 2_147_483_648.0;
-            let (chunks, _) = header.data.as_chunks::<4>();
-            samples.extend(
-                chunks
-                    .iter()
-                    .map(|&c| (i32::from_le_bytes(c) as f32) * SCALE),
-            );
+            for data in &header.data {
+                let (chunks, _) = data.as_chunks::<4>();
+                samples.extend(
+                    chunks
+                        .iter()
+                        .map(|&c| (i32::from_le_bytes(c) as f32) * SCALE),
+                );
+            }
         }
         PcmFormat::F32 => {
-            let (chunks, _) = header.data.as_chunks::<4>();
-            samples.extend(chunks.iter().map(|&c| f32::from_le_bytes(c)));
+            for data in &header.data {
+                let (chunks, _) = data.as_chunks::<4>();
+                samples.extend(chunks.iter().map(|&c| f32::from_le_bytes(c)));
+            }
             if let Some(index) = first_non_finite_f32(&samples) {
                 let per_frame = u64::from(header.channels).max(1);
                 let offset = u64::try_from(index).unwrap_or(u64::MAX);
@@ -1420,72 +1435,65 @@ fn try_decode_fast_wav_mono_ch0(
     match header.pcm_format {
         PcmFormat::S16 => {
             const SCALE: f32 = 1.0 / 32_768.0;
-            match align {
-                2 => pcm.extend(
-                    header
-                        .data
-                        .as_chunks::<2>()
-                        .0
-                        .iter()
-                        .map(|&b| f32::from(i16::from_le_bytes(b)) * SCALE),
-                ),
-                4 => pcm.extend(
-                    header
-                        .data
-                        .as_chunks::<4>()
-                        .0
-                        .iter()
-                        .map(|&[b0, b1, ..]| f32::from(i16::from_le_bytes([b0, b1])) * SCALE),
-                ),
-                _ => pcm.extend(
-                    header
-                        .data
-                        .chunks_exact(align)
-                        .map(|frame| f32::from(i16::from_le_bytes([frame[0], frame[1]])) * SCALE),
-                ),
+            for data in &header.data {
+                match align {
+                    2 => pcm.extend(
+                        data.as_chunks::<2>()
+                            .0
+                            .iter()
+                            .map(|&b| f32::from(i16::from_le_bytes(b)) * SCALE),
+                    ),
+                    4 => pcm.extend(
+                        data.as_chunks::<4>()
+                            .0
+                            .iter()
+                            .map(|&[b0, b1, ..]| f32::from(i16::from_le_bytes([b0, b1])) * SCALE),
+                    ),
+                    _ => {
+                        pcm.extend(data.chunks_exact(align).map(|frame| {
+                            f32::from(i16::from_le_bytes([frame[0], frame[1]])) * SCALE
+                        }))
+                    }
+                }
             }
         }
         PcmFormat::S24 => {
             const SCALE: f32 = 1.0 / 8_388_608.0;
-            match align {
-                3 => pcm.extend(header.data.as_chunks::<3>().0.iter().map(|&[b0, b1, b2]| {
-                    let s = i32::from_le_bytes([0, b0, b1, b2]) >> 8;
-                    (s as f32) * SCALE
-                })),
-                6 => pcm.extend(
-                    header
-                        .data
-                        .as_chunks::<6>()
-                        .0
-                        .iter()
-                        .map(|&[b0, b1, b2, ..]| {
-                            let s = i32::from_le_bytes([0, b0, b1, b2]) >> 8;
-                            (s as f32) * SCALE
-                        }),
-                ),
-                _ => pcm.extend(header.data.chunks_exact(align).map(|frame| {
-                    let s = i32::from_le_bytes([0, frame[0], frame[1], frame[2]]) >> 8;
-                    (s as f32) * SCALE
-                })),
+            for data in &header.data {
+                match align {
+                    3 => pcm.extend(data.as_chunks::<3>().0.iter().map(|&[b0, b1, b2]| {
+                        let s = i32::from_le_bytes([0, b0, b1, b2]) >> 8;
+                        (s as f32) * SCALE
+                    })),
+                    6 => pcm.extend(data.as_chunks::<6>().0.iter().map(|&[b0, b1, b2, ..]| {
+                        let s = i32::from_le_bytes([0, b0, b1, b2]) >> 8;
+                        (s as f32) * SCALE
+                    })),
+                    _ => pcm.extend(data.chunks_exact(align).map(|frame| {
+                        let s = i32::from_le_bytes([0, frame[0], frame[1], frame[2]]) >> 8;
+                        (s as f32) * SCALE
+                    })),
+                }
             }
         }
         PcmFormat::S32 => {
             const SCALE: f32 = 1.0 / 2_147_483_648.0;
-            match align {
-                4 => pcm.extend(
-                    header
-                        .data
-                        .as_chunks::<4>()
-                        .0
-                        .iter()
-                        .map(|&b| (i32::from_le_bytes(b) as f32) * SCALE),
-                ),
-                8 => pcm.extend(header.data.as_chunks::<8>().0.iter().map(
-                    |&[b0, b1, b2, b3, ..]| (i32::from_le_bytes([b0, b1, b2, b3]) as f32) * SCALE,
-                )),
-                _ => pcm.extend(header.data.chunks_exact(align).map(|frame| {
-                    (i32::from_le_bytes([frame[0], frame[1], frame[2], frame[3]]) as f32) * SCALE
-                })),
+            for data in &header.data {
+                match align {
+                    4 => pcm.extend(
+                        data.as_chunks::<4>()
+                            .0
+                            .iter()
+                            .map(|&b| (i32::from_le_bytes(b) as f32) * SCALE),
+                    ),
+                    8 => pcm.extend(data.as_chunks::<8>().0.iter().map(|&[b0, b1, b2, b3, ..]| {
+                        (i32::from_le_bytes([b0, b1, b2, b3]) as f32) * SCALE
+                    })),
+                    _ => pcm.extend(data.chunks_exact(align).map(|frame| {
+                        (i32::from_le_bytes([frame[0], frame[1], frame[2], frame[3]]) as f32)
+                            * SCALE
+                    })),
+                }
             }
         }
         _ => return Ok(None),

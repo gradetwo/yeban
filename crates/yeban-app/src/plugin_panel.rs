@@ -834,9 +834,30 @@ fn scan_paths_with_blacklist(
     ScanReport::from_rows(rows, scope)
 }
 
+/// 解析 GUI「额外扫描目录」文本（多个用 `;` 分隔，忽略空项；与 `scan` 同一口径）。
+#[must_use]
+pub fn parse_extra_scan_paths(extra_paths: &str) -> Vec<std::path::PathBuf> {
+    extra_paths
+        .split(';')
+        .map(str::trim)
+        .filter(|piece| !piece.is_empty())
+        .map(std::path::PathBuf::from)
+        .collect()
+}
+
 /// 插件路径准入门：与 MCP `guard_plugin_path` 同一条 [`Host::validate_plugin_path`]。
 pub fn guard_plugin_path(path: &str) -> Result<(), String> {
     Host::validate_plugin_path(path)
+        .map(|_| ())
+        .map_err(|error| crate::trf!("插件路径校验失败，拒绝加载: {}", error))
+}
+
+/// 带 GUI 额外扫描目录的路径准入门：扫描能见到的额外目录同样可装载。
+pub fn guard_plugin_path_with_extra_roots(
+    path: &str,
+    extra_roots: &[PathBuf],
+) -> Result<(), String> {
+    Host::validate_plugin_path_with_extra_roots(path, extra_roots)
         .map(|_| ())
         .map_err(|error| crate::trf!("插件路径校验失败，拒绝加载: {}", error))
 }
@@ -944,11 +965,22 @@ pub fn load_device_with_jsfx(
     kind: &str,
     jsfx_path: &str,
 ) -> Result<DeviceDefinition, String> {
+    load_device_with_jsfx_and_extra_roots(path, class, kind, jsfx_path, &[])
+}
+
+/// 与 [`load_device_with_jsfx`] 相同，但允许 GUI 额外扫描目录中的插件通过路径门。
+pub fn load_device_with_jsfx_and_extra_roots(
+    path: &str,
+    class: Option<&str>,
+    kind: &str,
+    jsfx_path: &str,
+    extra_roots: &[PathBuf],
+) -> Result<DeviceDefinition, String> {
     let is_clap = is_clap_path(std::path::Path::new(path));
     if is_clap {
         guard_clap_path(path)?;
     } else {
-        guard_plugin_path(path)?;
+        guard_plugin_path_with_extra_roots(path, extra_roots)?;
     }
     if !is_clap {
         yeban_plugin_host::isolated::isolation_preflight()
@@ -1011,11 +1043,21 @@ pub fn load_device(
     class: Option<&str>,
     kind: &str,
 ) -> Result<DeviceDefinition, String> {
+    load_device_with_extra_roots(path, class, kind, &[])
+}
+
+/// 与 [`load_device`] 相同，但允许 GUI 额外扫描目录中的插件通过路径门。
+pub fn load_device_with_extra_roots(
+    path: &str,
+    class: Option<&str>,
+    kind: &str,
+    extra_roots: &[PathBuf],
+) -> Result<DeviceDefinition, String> {
     let is_clap = is_clap_path(std::path::Path::new(path));
     if is_clap {
         guard_clap_path(path)?;
     } else {
-        guard_plugin_path(path)?;
+        guard_plugin_path_with_extra_roots(path, extra_roots)?;
     }
     if !is_clap {
         yeban_plugin_host::isolated::isolation_preflight()

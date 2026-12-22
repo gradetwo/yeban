@@ -426,6 +426,26 @@ impl Host {
         }
     }
 
+    /// 与 [`Self::validate_plugin_path`] 同口径，但显式追加用户配置的额外扫描目录。
+    /// GUI 扫描面板能扫到的额外目录，加载门必须同样允许，否则会「扫出可用却点 Load 被拒」。
+    pub fn validate_plugin_path_with_extra_roots(
+        path: &str,
+        extra_roots: &[PathBuf],
+    ) -> Result<PathBuf, HostError> {
+        if path.starts_with(STUB_PREFIX) {
+            return Ok(PathBuf::from(path));
+        }
+        if is_clap_path(Path::new(path)) {
+            let mut roots = Self::clap_search_paths(&[]);
+            roots.extend(extra_roots.iter().cloned());
+            Self::validate_plugin_path_in_roots(path, &roots)
+        } else {
+            let mut roots = Self::vst3_search_paths(&[]);
+            roots.extend(extra_roots.iter().cloned());
+            Self::validate_plugin_path_in_roots(path, &roots)
+        }
+    }
+
     /// 规范根内包含判定（[`Self::validate_plugin_path`] 与
     fn canonical_roots_containing(canonical: &Path, roots: &[PathBuf]) -> Result<(), Vec<PathBuf>> {
         let mut canonical_roots: Vec<PathBuf> = Vec::new();

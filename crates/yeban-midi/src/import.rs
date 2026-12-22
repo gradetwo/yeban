@@ -2162,6 +2162,13 @@ pub fn plan_midi_import(
                 index: Some(base_display_len + split_added),
             });
             ops.push(Op::AddRoutingNode { node: new_track_id });
+            // 新增的拆分 MIDI 轨必须自带可发声的内置合成器，否则导入后整轨静音。
+            let new_device_id = id_gen.next_id();
+            ops.push(Op::InsertDevice {
+                track_id: new_track_id,
+                slot_index: 0,
+                device: yeban_model::builtin_instrument::builtin_instrument_device(new_device_id),
+            });
             ops.push(Op::AddClip {
                 clip: ClipPoolEntry {
                     id: new_clip_id,
