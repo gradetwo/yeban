@@ -361,10 +361,6 @@ fn default_metronome_volume() -> u8 {
     METRONOME_VOLUME_DEFAULT
 }
 
-fn is_default_metronome_volume(value: &u8) -> bool {
-    *value == METRONOME_VOLUME_DEFAULT
-}
-
 /// 通用播放标记点：时间轴上的命名位置，随工程持久化。
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct PlaybackMarker {
@@ -383,10 +379,7 @@ pub struct TransportConfig {
     /// 节拍器是否默认开启。
     pub metronome_enabled: bool,
     /// 节拍器音量（0..=100，百分比）。缺省 100 ⇒ 旧工程逐字节行为不变。
-    #[serde(
-        default = "default_metronome_volume",
-        skip_serializing_if = "is_default_metronome_volume"
-    )]
+    #[serde(default = "default_metronome_volume")]
     pub metronome_volume: u8,
     /// 录音前的预备小节数。
     pub count_in_bars: u8,

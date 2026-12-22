@@ -1712,12 +1712,7 @@ impl<const VOICES: usize> PolySynth<VOICES> {
                         match lfo_target {
                             LfoTarget::Pitch => {
                                 if voice.pitch_shape == NO_PITCH_SHAPE {
-                                    let pitch_depth_cents = if lfo_depth <= 1.0 {
-                                        lfo_depth * 100.0
-                                    } else {
-                                        lfo_depth
-                                    };
-                                    voice.apply_pitch(pitch_depth_cents * lfo_value, sample_rate);
+                                    voice.apply_pitch(lfo_depth * lfo_value, sample_rate);
                                 }
                             }
                             LfoTarget::Cutoff | LfoTarget::Amplitude => {}
@@ -1731,12 +1726,7 @@ impl<const VOICES: usize> PolySynth<VOICES> {
                     if local.is_multiple_of(PITCH_UPDATE_SAMPLES) {
                         let mut cents = probe(voice.pitch_shape, local);
                         if lfo_active && lfo_target == LfoTarget::Pitch {
-                            let pitch_depth_cents = if lfo_depth <= 1.0 {
-                                lfo_depth * 100.0
-                            } else {
-                                lfo_depth
-                            };
-                            cents += pitch_depth_cents * lfo_value;
+                            cents += lfo_depth * lfo_value;
                         }
                         voice.apply_pitch(cents, sample_rate);
                     }
@@ -1977,14 +1967,14 @@ mod hermite_polysynth_tests {
     }
 
     #[test]
-    fn normalized_lfo_pitch_depth_produces_audible_vibrato() {
+    fn lfo_pitch_depth_is_in_cents() {
         use super::*;
         let tables = PolySynthTables::from_recipes(&[crate::oscillator::HOLLOW]);
         let sr = 48_000u32;
         let params = PolySynthParams::new()
             .with_oscillators(OscSettings::new(0, 1.0, 0.0), OscSettings::off())
             .with_envelope(0.001, 0.01, 1.0, 0.05)
-            .with_lfo(LfoWave::Sine, 5.0, 0.05, LfoTarget::Pitch);
+            .with_lfo(LfoWave::Sine, 5.0, 5.0, LfoTarget::Pitch);
         let mut synth = PolySynth::<8>::new(sr);
         synth.set_params(params, &tables);
         synth.note_on(NoteEvent::new(0, 60_000, 440.0, 0.5), &tables);
@@ -1996,10 +1986,10 @@ mod hermite_polysynth_tests {
             let cur = synth.voices[0].osc1.inc;
             max_delta = max_delta.max(u64::from(cur.abs_diff(base_inc)));
         }
-        // 0.05 normalized -> 5 cents -> ~0.29% freq shift -> > 50_000 phase inc delta at 440Hz/48kHz
+        // 5 cents -> ~0.29% freq shift -> > 50_000 phase inc delta at 440Hz/48kHz
         assert!(
             max_delta > 50_000,
-            "lfo_depth=0.05 on Pitch must produce audible ~5 cent vibrato, got inc delta {max_delta}"
+            "lfo_depth=5 on Pitch must produce audible ~5 cent vibrato, got inc delta {max_delta}"
         );
     }
 }

@@ -3953,6 +3953,7 @@ fn propose_draft_impl(
             .map_err(|failure| error::from_model("提案结果校验", &failure))?;
     }
     let warnings = proposal_warnings(
+        project,
         &simulated,
         &ops,
         domain.active.as_ref().map(|active| active.path.as_path()),
@@ -10041,6 +10042,7 @@ fn sampler_binding_warnings(project_path: Option<&Path>, ops: &[Op]) -> Vec<Valu
 }
 
 fn proposal_warnings(
+    base_project: &YebanProjectV1,
     project: &YebanProjectV1,
     ops: &[Op],
     project_path: Option<&Path>,
@@ -10053,7 +10055,9 @@ fn proposal_warnings(
     warnings.extend(same_name_clip_warnings(project, ops));
     warnings.extend(routing_gain_shadow_warnings(project, ops));
     warnings.extend(parameter_shadow_warnings(project, ops));
-    warnings.extend(automation_lane_impact_warnings(project, ops));
+    // 设备/泳道影响必须拿**提案前**的工程判定：同一提案里新建的泳道
+    // 不应当被后续 op 误报为「既有自动化被改指/移除」。
+    warnings.extend(automation_lane_impact_warnings(base_project, ops));
     warnings
 }
 
@@ -10136,6 +10140,19 @@ fn automation_lane_impact_warnings(project: &YebanProjectV1, ops: &[Op]) -> Vec<
                             "hint": "前置插入设备会改变其后槽位编号，现有 DeviceParam 自动化可能改指另一台设备/参数",
                         }));
                     }
+                }
+            }
+        }
+        Op::RemoveTrack { track_id, .. } => {
+            if let Some(track) = project.tracks.get(track_id) {
+                for target in track.automation_lanes.keys() {
+                    warnings.push(serde_json::json!({
+                        "code": "automationLaneAffected",
+                        "reason": "trackRemoved",
+                        "trackId": track_id.to_canonical_string(),
+                        "laneTarget": format!("{target:?}"),
+                        "hint": "删除音轨会连同其全部自动化泳道一并移除；撤销可恢复",
+                    }));
                 }
             }
         }

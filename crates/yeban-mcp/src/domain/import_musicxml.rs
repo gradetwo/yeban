@@ -51,7 +51,7 @@ pub struct MusicXmlImport {
     pub target_duration_ticks: u64,
     /// 目标摆放容纳全部内容所需的最小时长（tick）。
     pub required_duration_ticks: u64,
-    /// 歌词读取、归属与丢弃计数（MusicXML 无歌词事件，恒为零）。
+    /// 歌词读取、归属与丢弃计数（取自 `<lyric><text>`；按 `attach_lyrics` 同口径）。
     pub lyric_counts: MidiLyricCounts,
     /// 音符与歌词以外的逐类丢失统计。
     pub losses: MidiImportLosses,

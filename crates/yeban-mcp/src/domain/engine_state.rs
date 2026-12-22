@@ -294,17 +294,17 @@ pub fn device_chain_value(track: &TrackV3) -> Value {
         let mut recognised_params: Vec<String> = Vec::new();
         let mut unrecognised_params: Vec<String> = Vec::new();
         let instrument = device.kind == DeviceKind::InternalInstrument;
-        let instrument_unknown = if instrument {
-            yeban_model::drums::unknown_kit_param_names(device)
-        } else {
-            Vec::new()
+        let instrument_param_recognised = |name: &str| {
+            let lower = name.to_ascii_lowercase();
+            yeban_model::builtin_instrument::is_consumed_instrument_param(&lower)
+                || yeban_model::drums::consumes_drum_param(&lower)
         };
         for param in &device.params {
             if instrument {
-                if instrument_unknown.iter().any(|name| name == &param.name) {
-                    unrecognised_params.push(param.name.clone());
-                } else {
+                if instrument_param_recognised(&param.name) {
                     recognised_params.push(param.name.clone());
+                } else {
+                    unrecognised_params.push(param.name.clone());
                 }
                 continue;
             }
@@ -326,7 +326,7 @@ pub fn device_chain_value(track: &TrackV3) -> Value {
             .map(|(param_index, param)| {
                 let recognised = effect_params::recognise(&param.name);
                 let recognised_here = if instrument {
-                    !instrument_unknown.iter().any(|name| name == &param.name)
+                    instrument_param_recognised(&param.name)
                 } else {
                     recognised.is_some()
                 };

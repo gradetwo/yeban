@@ -1952,3 +1952,37 @@ fn ticks_from_units(units: u64, divisions: u32) -> Result<u64, MusicXmlError> {
 fn tick_add(left: u64, right: u64) -> Result<u64, MusicXmlError> {
     left.checked_add(right).ok_or(MusicXmlError::TickOverflow)
 }
+
+#[cfg(test)]
+mod chord_ticks_tests {
+    use super::*;
+
+    #[test]
+    fn chord_note_keeps_base_tick_and_lyrics_are_collected() {
+        let xml = r#"<?xml version="1.0" encoding="UTF-8"?>
+<score-partwise version="4.0">
+  <part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+  <part id="P1">
+    <measure number="1">
+      <attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time></attributes>
+      <note><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration><voice>1</voice></note>
+      <note>
+        <pitch><step>E</step><octave>4</octave></pitch><duration>1</duration><voice>1</voice>
+        <lyric><text>la</text></lyric>
+      </note>
+      <note><chord/><pitch><step>G</step><octave>4</octave></pitch><duration>1</duration><voice>1</voice></note>
+    </measure>
+  </part>
+</score-partwise>"#;
+        let score = parse_musicxml(xml.as_bytes()).expect("parse");
+        let notes: Vec<(u8, u64, u64)> = score.parts[0]
+            .notes
+            .iter()
+            .map(|n| (n.key, n.start_tick, n.duration_ticks))
+            .collect();
+        assert_eq!(notes, vec![(60, 0, 960), (64, 960, 960), (67, 960, 960)]);
+        assert_eq!(score.lyrics.len(), 1);
+        assert_eq!(score.lyrics[0].tick, 960);
+        assert_eq!(score.lyrics[0].text, "la");
+    }
+}

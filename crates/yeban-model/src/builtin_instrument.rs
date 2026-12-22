@@ -32,7 +32,7 @@ pub const SYNTH_SOURCE_PARAM_NAMES: [&str; 8] = [
 ];
 
 /// 引擎合成器路径**真实求值**的参数名（镜像 `yeban-engine::synth` 的
-pub const CONSUMED_SYNTH_PARAM_NAMES: [&str; 24] = [
+pub const CONSUMED_SYNTH_PARAM_NAMES: [&str; 26] = [
     "cutoff_hz",
     "cutoff",
     "resonance",
@@ -57,6 +57,8 @@ pub const CONSUMED_SYNTH_PARAM_NAMES: [&str; 24] = [
     "filter_env_sustain",
     "filter_env_release_s",
     "filter_env_depth",
+    "glide_s",
+    "portamento_s",
 ];
 
 /// 模态乐器（`ModalVoice`）的设备名。
