@@ -3902,6 +3902,29 @@ fn propose_draft_impl(
         Some(digest) => digest,
         None => store::digest_of_project(project)?,
     };
+    let auto_merge = arg_bool(call, "autoMerge", false);
+    let merge_commit_message = arg_str(call, "mergeCommitMessage").map(str::to_owned);
+    if merge_commit_message.is_some() && !auto_merge {
+        return Err(fault_json!(
+            invalid_param,
+            "`mergeCommitMessage` 只随 `autoMerge: true` 生效；当前 autoMerge=false，拒绝把该参数静默丢弃",
+            "field": "mergeCommitMessage",
+            "reason": "mergeCommitMessageRequiresAutoMerge",
+            "received": merge_commit_message,
+            "hint": "要么同次调用给 `autoMerge: true`，要么去掉 `mergeCommitMessage` 改为稍后调 yeban_merge_proposal 时再给",
+        ));
+    }
+    if merge_commit_message
+        .as_deref()
+        .is_some_and(|value| value.trim().is_empty())
+    {
+        return Err(fault_json!(
+            invalid_param,
+            "`mergeCommitMessage` 必须是非空字符串",
+            "field": "mergeCommitMessage",
+            "reason": "parameterMustBeNonEmpty",
+        ));
+    }
     Ok(Plan::Propose {
         draft: Box::new(ProposalDraft {
             kind,
@@ -3913,8 +3936,8 @@ fn propose_draft_impl(
         }),
         include_ops: include_ops(call),
         warnings,
-        auto_merge: arg_bool(call, "autoMerge", false),
-        merge_commit_message: arg_str(call, "mergeCommitMessage").map(str::to_owned),
+        auto_merge,
+        merge_commit_message,
         sfz_load: None,
         sampler_warnings,
         param_echoes,
@@ -10632,7 +10655,10 @@ fn apply_merge(
         .active_project()
         .cloned()
         .ok_or_else(no_active_project)?;
-    let base_moved = domain.active_head() != Some(snapshot.base_commit);
+    // 撤销/重做把游标移离分支头时，活跃分支 head 仍是旧值；基线同样已经
+    // 不在提案创建时的提交上（否则会在 undo 后的状态上静默 fork）。
+    let base_moved =
+        domain.undo_display().undone > 0 || domain.active_head() != Some(snapshot.base_commit);
     let ops: Vec<Op> = snapshot
         .ops
         .iter()
