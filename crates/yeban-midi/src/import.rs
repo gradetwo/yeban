@@ -2271,6 +2271,12 @@ pub fn plan_midi_import(
                 }
             };
 
+        // 原始文件里 NoteOn 与 NoteOff 同 tick 的零时长音：模型容不下 0 tick 音符，
+        // 旧实现给它伪造 1 个文件 tick（480 PPQ 下放大成 2 个模型 tick）并让它可闻。
+        // 这里直接不生成 AddNote，同时保留在 `notes` 总数里 ⇒ 计入 clippedNotes。
+        if note.end_tick <= note.start_tick {
+            continue;
+        }
         let (start, end) = model_note_span(note, parsed.ppq);
         let duration = end.saturating_sub(start).max(1);
         let audible = if target_clip_id == dest_clip_id {

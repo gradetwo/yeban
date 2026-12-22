@@ -3242,6 +3242,143 @@ fn summarize_correction_devices(project: &YebanProjectV1, disabled: bool) -> Opt
     }))
 }
 
+/// 离线渲染用的**静态宏映射投影**（与实时快照 `compute_macro_overrides` 同公式）：
+/// 把每个宏的当前 `value` 沿 `mappings` 级联到叶子目标（音量/声相/发送增益/设备参数），
+/// 返回调整后的工程副本；工程没有任何非零宏映射时返回 `None`（零开销不改动）。
+fn static_macro_adjusted_project(project: &YebanProjectV1) -> Option<YebanProjectV1> {
+    let active = project.tracks.values().any(|track| {
+        track.macros.iter().any(|m| {
+            m.value.is_finite()
+                && m.value != 0.0
+                && m.mappings
+                    .iter()
+                    .any(|mapping| mapping.depth.is_finite() && mapping.depth != 0.0)
+        })
+    });
+    if !active {
+        return None;
+    }
+    let mut macro_values: std::collections::BTreeMap<(yeban_model::EntityId, usize), f32> =
+        std::collections::BTreeMap::new();
+    for (&track_id, track) in &project.tracks {
+        for (idx, m) in track.macros.iter().enumerate() {
+            if m.value.is_finite() {
+                macro_values.insert((track_id, idx), m.value);
+            }
+        }
+    }
+    for _pass in 0..8 {
+        let mut changed = false;
+        let mut next_values = macro_values.clone();
+        for (&src_track, track) in &project.tracks {
+            for (src_idx, m) in track.macros.iter().enumerate() {
+                let src_val = macro_values
+                    .get(&(src_track, src_idx))
+                    .copied()
+                    .unwrap_or(0.0);
+                if src_val == 0.0 || !src_val.is_finite() {
+                    continue;
+                }
+                for mapping in &m.mappings {
+                    if !mapping.depth.is_finite() || mapping.depth == 0.0 {
+                        continue;
+                    }
+                    if let yeban_model::AutomationTarget::Macro {
+                        track_id: dst_track,
+                        macro_index: dst_idx,
+                    } = mapping.target
+                    {
+                        if (dst_track, dst_idx) == (src_track, src_idx) {
+                            continue;
+                        }
+                        if let Some(base) = project
+                            .tracks
+                            .get(&dst_track)
+                            .and_then(|t| t.macros.get(dst_idx))
+                            .map(|dm| dm.value)
+                        {
+                            let updated = (base + src_val * mapping.depth).clamp(0.0, 1.0);
+                            let cur = next_values
+                                .get(&(dst_track, dst_idx))
+                                .copied()
+                                .unwrap_or(base);
+                            if (updated - cur).abs() > 1e-6 {
+                                next_values.insert((dst_track, dst_idx), updated);
+                                changed = true;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        macro_values = next_values;
+        if !changed {
+            break;
+        }
+    }
+    let clamp_gain = |value: f32| value.clamp(-96.0, 12.0);
+    let mut adjusted: Option<YebanProjectV1> = None;
+    for (&src_track, track) in &project.tracks {
+        for (src_idx, m) in track.macros.iter().enumerate() {
+            let val = macro_values
+                .get(&(src_track, src_idx))
+                .copied()
+                .unwrap_or(0.0);
+            if val == 0.0 || !val.is_finite() {
+                continue;
+            }
+            for mapping in &m.mappings {
+                if !mapping.depth.is_finite() || mapping.depth == 0.0 {
+                    continue;
+                }
+                let delta = val * mapping.depth;
+                if !delta.is_finite() {
+                    continue;
+                }
+                let project = adjusted.get_or_insert_with(|| project.clone());
+                match mapping.target {
+                    yeban_model::AutomationTarget::TrackVolume { track_id } => {
+                        if let Some(t) = project.tracks.get_mut(&track_id) {
+                            t.volume_db = clamp_gain(t.volume_db + delta);
+                        }
+                    }
+                    yeban_model::AutomationTarget::TrackPan { track_id } => {
+                        if let Some(t) = project.tracks.get_mut(&track_id) {
+                            t.pan = (t.pan + delta).clamp(-1.0, 1.0);
+                        }
+                    }
+                    yeban_model::AutomationTarget::SendGain { edge_id, .. } => {
+                        if let Some(edge) = project.routing_graph.edges.get_mut(&edge_id) {
+                            let current = edge.gain_db.unwrap_or(0.0);
+                            edge.gain_db = Some(clamp_gain(current + delta));
+                        }
+                    }
+                    yeban_model::AutomationTarget::DeviceParam {
+                        track_id,
+                        slot_index,
+                        param_index,
+                    } => {
+                        if let Some(param) = project
+                            .tracks
+                            .get_mut(&track_id)
+                            .and_then(|t| t.devices.get_mut(slot_index))
+                            .and_then(|d| d.params.get_mut(param_index))
+                        {
+                            let updated = param.value + delta;
+                            if updated.is_finite() {
+                                param.value = updated;
+                            }
+                        }
+                    }
+                    yeban_model::AutomationTarget::MidiCc { .. }
+                    | yeban_model::AutomationTarget::Macro { .. } => {}
+                }
+            }
+        }
+    }
+    adjusted
+}
+
 /// 执行可取消、带进度回调的主渲染流程（支持 REQ-08/11/12/14）。
 pub fn build_cancellable_with_progress(
     project: &YebanProjectV1,
@@ -3254,9 +3391,11 @@ pub fn build_cancellable_with_progress(
 ) -> Result<RenderArtifact, Fault> {
     // REQ-14: collect correction devices summary and optionally bypass them cleanly
     let correction_summary = summarize_correction_devices(project, request.disable_corrections);
+    let macro_adjusted = static_macro_adjusted_project(project);
+    let base_project = macro_adjusted.as_ref().unwrap_or(project);
     let owned_project;
     let active_project: &YebanProjectV1 = if request.disable_corrections {
-        let mut cloned = project.clone();
+        let mut cloned = base_project.clone();
         for track in cloned.tracks.values_mut() {
             for dev in &mut track.devices {
                 if project.is_correction_device(dev.id, &dev.name) {
@@ -3267,7 +3406,7 @@ pub fn build_cancellable_with_progress(
         owned_project = cloned;
         &owned_project
     } else {
-        project
+        base_project
     };
 
     // REQ-11: master input trim / auto-headroom calibration

@@ -3,8 +3,8 @@
 use std::collections::BTreeMap;
 
 use crate::midi::{
-    DEFAULT_PPQ, MidiAuxEventCounts, MidiAuxEventKind, MidiFormat, MidiTempo, ParsedMidi,
-    ParsedNote, ParsedTrackName,
+    DEFAULT_PPQ, MidiAuxEventCounts, MidiAuxEventKind, MidiFormat, MidiTempo, ParsedLyric,
+    ParsedMidi, ParsedNote, ParsedTrackName,
 };
 
 /// 解析时使用的**默认力度**（无任何 `<dynamics>` / `<sound dynamics>` 时的初值；
@@ -75,6 +75,8 @@ pub struct MusicXmlScore {
     pub tempos: Vec<MidiTempo>,
     /// 部件，按文件里 `<part>` 的出现顺序。
     pub parts: Vec<MusicXmlPart>,
+    /// `<lyric><text>` 收集到的歌词事件（按音符起点 tick；由导入管线归属到音节）。
+    pub lyrics: Vec<ParsedLyric>,
     /// 白名单**之外**的元素名 ⇒ 出现次数（出现即容错跳过，只登记）。
     pub ignored_elements: BTreeMap<String, u64>,
     /// **已知但本 MVP 未实现**的元素名 ⇒ 出现次数
@@ -171,7 +173,7 @@ pub fn score_to_parsed_midi(score: &MusicXmlScore) -> ParsedMidi {
         markers: Vec::new(),
         end_tick,
         notes,
-        lyrics: Vec::new(),
+        lyrics: score.lyrics.clone(),
         non_utf8_lyrics: 0,
         empty_lyrics: 0,
         key_signatures: Vec::new(),
@@ -812,6 +814,9 @@ struct Parser<'a, const COLLECT_REPORT: bool> {
     beats: Option<u8>,
     beat_type: Option<u32>,
     in_dynamics: bool,
+    in_lyric: bool,
+    direction_offset_units: Option<i64>,
+    lyrics: Vec<ParsedLyric>,
     current_velocity: u8,
     /// 跳过/未实现元素：直接借用源切片并记录惰性实例化后的小节下标，解析末尾统一转出。
     ignored: BTreeMap<&'a str, (u64, Vec<usize>)>,
@@ -933,6 +938,9 @@ impl<'a, const COLLECT_REPORT: bool> Parser<'a, COLLECT_REPORT> {
             beats: None,
             beat_type: None,
             in_dynamics: false,
+            in_lyric: false,
+            direction_offset_units: None,
+            lyrics: Vec::new(),
             current_velocity: MUSICXML_DEFAULT_VELOCITY,
             ignored: BTreeMap::new(),
             unsupported: BTreeMap::new(),
@@ -1057,6 +1065,7 @@ impl<'a, const COLLECT_REPORT: bool> Parser<'a, COLLECT_REPORT> {
                 ppq: DEFAULT_PPQ,
                 tempos: self.tempos,
                 parts: self.parts,
+                lyrics: self.lyrics,
                 ignored_elements,
                 unsupported_elements,
             },
@@ -1165,6 +1174,12 @@ impl<'a, const COLLECT_REPORT: bool> Parser<'a, COLLECT_REPORT> {
             "dynamics" => {
                 self.in_dynamics = true;
             }
+            "direction" => {
+                self.direction_offset_units = None;
+            }
+            "lyric" => {
+                self.in_lyric = true;
+            }
             "sound" => {
                 if attr_value(attrs, "pan").is_some() {
                     self.count_unsupported("sound-pan");
@@ -1185,8 +1200,19 @@ impl<'a, const COLLECT_REPORT: bool> Parser<'a, COLLECT_REPORT> {
                         });
                     }
                     let mpqn = (60_000_000.0 / bpm).round().clamp(1.0, 16_777_215.0) as u32;
+                    let tick = match self.direction_offset_units {
+                        Some(offset) if offset != 0 => {
+                            let delta = ticks_from_units(offset.unsigned_abs(), self.divisions)?;
+                            if offset > 0 {
+                                self.cursor.saturating_add(delta)
+                            } else {
+                                self.cursor.saturating_sub(delta)
+                            }
+                        }
+                        _ => self.cursor,
+                    };
                     self.push_tempo(MidiTempo {
-                        tick: self.cursor,
+                        tick,
                         microseconds_per_quarter: Some(mpqn),
                         numerator: None,
                         denominator_pow2: None,
@@ -1444,6 +1470,32 @@ impl<'a, const COLLECT_REPORT: bool> Parser<'a, COLLECT_REPORT> {
                 if !text.is_empty() {
                     self.work_title = Some(text.to_owned());
                 }
+            }
+            "text" => {
+                if self.in_lyric
+                    && let Some(note) = &self.note
+                {
+                    let text = self.pending_str().trim();
+                    if !text.is_empty() {
+                        self.lyrics.push(ParsedLyric {
+                            tick: note.start_tick,
+                            text: text.to_owned(),
+                        });
+                    }
+                }
+            }
+            "offset" => {
+                if let Ok(text) = self.pending_str().trim().parse::<i64>() {
+                    self.direction_offset_units = Some(text);
+                } else {
+                    self.count_unsupported("direction-offset");
+                }
+            }
+            "lyric" => {
+                self.in_lyric = false;
+            }
+            "direction" => {
+                self.direction_offset_units = None;
             }
             "movement-title" => {
                 let text = self.pending_str().trim();
@@ -1768,6 +1820,8 @@ fn is_text_element(name: &str) -> bool {
             | "movement-title"
             | "chromatic"
             | "octave-change"
+            | "text"
+            | "offset"
     )
 }
 

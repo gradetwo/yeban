@@ -5077,6 +5077,65 @@ fn validate_builtin_instrument_param(name: &str, value: f32) -> Result<(), Fault
             },))
 }
 
+/// 工程里任意命名空间是否已经占用该 EntityId（跨轨/片段/音符/设备/摆放/
+/// 段落/场景/标记/路由边/自动化点）。
+fn entity_id_used_in_any_namespace(project: &YebanProjectV1, id: EntityId) -> bool {
+    if project.id == id {
+        return true;
+    }
+    if project.tracks.contains_key(&id)
+        || project.clip_pool.contains_key(&id)
+        || project.sections.contains_key(&id)
+        || project.scenes.contains_key(&id)
+        || project.take_groups.contains_key(&id)
+        || project.routing_graph.edges.contains_key(&id)
+        || project.markers.iter().any(|marker| marker.id == id)
+    {
+        return true;
+    }
+    for entry in project.clip_pool.values() {
+        if let ClipContent::Midi { notes } = &entry.content
+            && notes.contains_key(&id)
+        {
+            return true;
+        }
+    }
+    for track in project.tracks.values() {
+        if track.devices.iter().any(|device| device.id == id) || track.clips.contains_key(&id) {
+            return true;
+        }
+        for chain in &track.lane_chains {
+            if chain.devices.iter().any(|device| device.id == id) {
+                return true;
+            }
+        }
+        for lane in track.automation_lanes.values() {
+            if lane.points.contains_key(&id) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+fn reject_cross_namespace_collision(
+    project: &YebanProjectV1,
+    id: EntityId,
+    field: &'static str,
+    kind: &'static str,
+) -> Result<(), Fault> {
+    if !entity_id_used_in_any_namespace(project, id) {
+        return Ok(());
+    }
+    Err(fault_json!(conflict, format!(
+            "身份 {id} 已被工程里别的实体占用（{kind} 必须全工程唯一）"
+        ), "reason": "entityIdCollision",
+            "field": field,
+            "entityKind": kind,
+            "entityId": id.to_canonical_string(),
+            "hint": "换一个未被任何轨/片段/音符/设备/摆放/段落/场景/路由边使用的 26 字符 ULID；省略身份让服务端派生"))
+}
+
 /// 解析 `device.params[]` 的一个元素。
 fn parse_device_param(item: &Value) -> Result<ParameterValue, Fault> {
     let object = item.as_object().ok_or_else(|| {
@@ -7081,11 +7140,14 @@ fn compile_inner(
         }
         let op = &queue[index];
         let compiled_op = match op {
-            NoteOp::Add { note } => Op::AddNote {
-                track_id: *track_id,
-                clip_id: *clip_id,
-                note: (**note).clone(),
-            },
+            NoteOp::Add { note } => {
+                reject_cross_namespace_collision(&project, note.id, "noteId", "note")?;
+                Op::AddNote {
+                    track_id: *track_id,
+                    clip_id: *clip_id,
+                    note: (**note).clone(),
+                }
+            }
             NoteOp::Delete {
                 note_id,
                 clip_id: op_clip_id,
@@ -7189,11 +7251,38 @@ fn compile_inner(
                             "reason": "clipAlreadyExists",),
                     );
                 }
+                reject_cross_namespace_collision(&project, new_id, "clipId", "clip")?;
+                let mut copied_content = source.content.clone();
+                if let ClipContent::Midi { notes } = &mut copied_content {
+                    let old_notes = std::mem::take(notes);
+                    let mut used: BTreeSet<EntityId> = old_notes.keys().copied().collect();
+                    for (old_id, mut note) in old_notes {
+                        let mut salt = 0_u64;
+                        let mut fresh = deterministic_id(&format!(
+                            "clip-copy-note:{}:{}:{salt}",
+                            new_id.to_canonical_string(),
+                            old_id.to_canonical_string()
+                        ));
+                        while entity_id_used_in_any_namespace(&project, fresh)
+                            || used.contains(&fresh)
+                        {
+                            salt = salt.saturating_add(1);
+                            fresh = deterministic_id(&format!(
+                                "clip-copy-note:{}:{}:{salt}",
+                                new_id.to_canonical_string(),
+                                old_id.to_canonical_string()
+                            ));
+                        }
+                        used.insert(fresh);
+                        note.id = fresh;
+                        notes.insert(fresh, note);
+                    }
+                }
                 let mut batch_ops = vec![Op::AddClip {
                     clip: ClipPoolEntry {
                         id: new_id,
                         name: resolved_name,
-                        content: source.content.clone(),
+                        content: copied_content,
                     },
                 }];
                 if let (Some(target_track), Some(start)) = (target_track_id, start_tick) {
@@ -8211,6 +8300,7 @@ fn compile_inner(
                                          `routing_graph.nodes` 报出",));
                     }
                 }
+                reject_cross_namespace_collision(&project, *edge_id, "edgeId", "routingEdge")?;
                 if project.routing_graph.edges.contains_key(edge_id) {
                     return Err(
                         fault_json!(conflict, format!("工程的 routing_graph.edges 里已经有身份 {edge_id} 的边"), "edgeId": edge_id.to_canonical_string(),
@@ -8285,6 +8375,7 @@ fn compile_inner(
                         track.id = EntityId::new();
                     }
                 }
+                reject_cross_namespace_collision(&project, track.id, "trackId", "track")?;
                 if project.tracks.contains_key(&track.id) {
                     return Err(
                         fault_json!(conflict, format!("工程的 tracks 里已经有身份 {} 的音轨", track.id), "trackId": track.id.to_canonical_string(),
@@ -8508,6 +8599,12 @@ fn compile_inner(
                                 "hint": "把 `create` 去掉就是一次普通更新; \
                                          要新建请换一个 `sectionId`",));
                     }
+                    reject_cross_namespace_collision(
+                        &project,
+                        *section_id,
+                        "sectionId",
+                        "section",
+                    )?;
                 } else if current.is_none() {
                     return Err(fault_json!(entity_not_found, format!(
                             "工程里没有身份 {section_id} 的段落, 没有段落可以更新 \
@@ -8570,6 +8667,31 @@ fn compile_inner(
                         "endTick": new_section.end_tick,
                     ));
                 }
+                if let Some(other) = project.sections.values().find(|s| {
+                    s.id != new_section.id
+                        && s.start_tick < new_section.end_tick
+                        && new_section.start_tick < s.end_tick
+                }) {
+                    return Err(fault_json!(
+                        conflict,
+                        format!(
+                            "section `{}` [{}..{}) overlaps existing section `{}` ({}) [{}..{})；段落区间不得重叠或嵌套",
+                            new_section.name,
+                            new_section.start_tick,
+                            new_section.end_tick,
+                            other.name,
+                            other.id,
+                            other.start_tick,
+                            other.end_tick
+                        ),
+                        "reason": "sectionOverlap",
+                        "startTick": new_section.start_tick,
+                        "endTick": new_section.end_tick,
+                        "existingSectionId": other.id.to_canonical_string(),
+                        "existingStartTick": other.start_tick,
+                        "existingEndTick": other.end_tick,
+                    ));
+                }
                 Op::SetSection {
                     section_id: *section_id,
                     old_section: current,
@@ -8591,6 +8713,7 @@ fn compile_inner(
                                 "reason": "sceneAlreadyExists",
                                 "hint": "把 `create` 去掉就是一次普通更新; 要新建请换一个 `sceneId`",));
                     }
+                    reject_cross_namespace_collision(&project, *scene_id, "sceneId", "scene")?;
                 } else if current.is_none() {
                     return Err(fault_json!(entity_not_found, format!(
                             "工程里没有身份 {scene_id} 的场景, 没有场景可以更新 \
@@ -8707,6 +8830,7 @@ fn compile_inner(
                         );
                     }
                 }
+                reject_cross_namespace_collision(&project, device.id, "deviceId", "device")?;
                 if let Some(existing) = track.devices.iter().position(|it| it.id == device.id) {
                     return Err(fault_json!(conflict, format!(
                             "音轨 {target} 的第 {existing} 槽已经有身份 {} 的设备",
@@ -9254,6 +9378,7 @@ pub fn compile_create(
                 "hint": "把 `create` 去掉就是一次普通编辑; 要新建请换一个 `clipId`",),
         );
     }
+    reject_cross_namespace_collision(project, *clip_id, "clipId", "clip")?;
     let mut notes: BTreeMap<EntityId, MidiNote> = BTreeMap::new();
     let mut metadata_ops = Vec::new();
     for op in ops {

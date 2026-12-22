@@ -830,6 +830,145 @@ fn range_from_detail(detail: &str) -> Option<(f64, f64)> {
     (min <= max).then_some((min, max))
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum ArgumentPathStep {
+    Key(String),
+    Index(usize),
+}
+
+fn parse_argument_path(field: &str) -> Option<Vec<ArgumentPathStep>> {
+    let field = field.strip_prefix("arguments.").unwrap_or(field);
+    if field.is_empty() {
+        return None;
+    }
+    let mut steps = Vec::new();
+    for segment in field.split('.') {
+        let mut rest = segment;
+        let name_len = rest.find('[').unwrap_or(rest.len());
+        let name = &rest[..name_len];
+        if !name.is_empty() {
+            steps.push(ArgumentPathStep::Key(name.to_owned()));
+        }
+        rest = &rest[name_len..];
+        while let Some(after) = rest.strip_prefix('[') {
+            let end = after.find(']')?;
+            let index: usize = after[..end].parse().ok()?;
+            steps.push(ArgumentPathStep::Index(index));
+            rest = &after[end + 1..];
+        }
+        if !rest.is_empty() {
+            return None;
+        }
+    }
+    (!steps.is_empty()).then_some(steps)
+}
+
+fn argument_path_get<'a>(root: &'a Value, steps: &[ArgumentPathStep]) -> Option<&'a Value> {
+    let mut current = root;
+    for step in steps {
+        current = match step {
+            ArgumentPathStep::Key(key) => current.as_object()?.get(key)?,
+            ArgumentPathStep::Index(index) => current.as_array()?.get(*index)?,
+        };
+    }
+    Some(current)
+}
+
+fn argument_path_set(root: &mut Value, steps: &[ArgumentPathStep], value: Value) -> bool {
+    let Some((last, parents)) = steps.split_last() else {
+        return false;
+    };
+    let mut current = root;
+    for step in parents {
+        let Some(next) = (match step {
+            ArgumentPathStep::Key(key) => current.as_object_mut().and_then(|map| map.get_mut(key)),
+            ArgumentPathStep::Index(index) => current
+                .as_array_mut()
+                .and_then(|items| items.get_mut(*index)),
+        }) else {
+            return false;
+        };
+        current = next;
+    }
+    match (last, current) {
+        (ArgumentPathStep::Key(key), Value::Object(map)) => {
+            if !map.contains_key(key) {
+                return false;
+            }
+            map.insert(key.clone(), value);
+            true
+        }
+        (ArgumentPathStep::Index(index), Value::Array(items)) => {
+            let Some(slot) = items.get_mut(*index) else {
+                return false;
+            };
+            *slot = value;
+            true
+        }
+        _ => false,
+    }
+}
+
+fn argument_path_remove(root: &mut Value, steps: &[ArgumentPathStep]) -> bool {
+    let Some((last, parents)) = steps.split_last() else {
+        return false;
+    };
+    let mut current = root;
+    for step in parents {
+        let Some(next) = (match step {
+            ArgumentPathStep::Key(key) => current.as_object_mut().and_then(|map| map.get_mut(key)),
+            ArgumentPathStep::Index(index) => current
+                .as_array_mut()
+                .and_then(|items| items.get_mut(*index)),
+        }) else {
+            return false;
+        };
+        current = next;
+    }
+    match (last, current) {
+        (ArgumentPathStep::Key(key), Value::Object(map)) => map.remove(key).is_some(),
+        (ArgumentPathStep::Index(index), Value::Array(items)) => {
+            if *index < items.len() {
+                items.remove(*index);
+                true
+            } else {
+                false
+            }
+        }
+        _ => false,
+    }
+}
+
+fn set_argument_field(template: &mut Map<String, Value>, field: &str, value: Value) -> bool {
+    let Some(steps) = parse_argument_path(field) else {
+        return false;
+    };
+    let mut root = Value::Object(std::mem::take(template));
+    let updated = argument_path_set(&mut root, &steps, value);
+    if let Value::Object(map) = root {
+        *template = map;
+    }
+    updated
+}
+
+fn remove_argument_field(template: &mut Map<String, Value>, field: &str) -> bool {
+    let Some(steps) = parse_argument_path(field) else {
+        return false;
+    };
+    let mut root = Value::Object(std::mem::take(template));
+    let updated = argument_path_remove(&mut root, &steps);
+    if let Value::Object(map) = root {
+        *template = map;
+    }
+    updated
+}
+
+fn argument_field_f64(template: &Map<String, Value>, field: &str) -> Option<f64> {
+    let steps = parse_argument_path(field)?;
+    let root = Value::Object(template.clone());
+    argument_path_get(&root, &steps)?.as_f64()
+}
+
 /// 净化 `nextStep.arguments`：绝不把刚被拒的坏值原样回带。
 fn sanitize_next_step_arguments(
     call: &ToolCall,
@@ -843,23 +982,75 @@ fn sanitize_next_step_arguments(
             template.remove("sample");
             Some("已移除与 create:true 冲突的 sample；按本模板新建空工程重试".to_owned())
         }
-        "invalidParameterRange" => {
-            let key = data
+        other if other != "createRequiresAddOps" => {
+            let field = data
                 .get("field")
                 .and_then(Value::as_str)
-                .or_else(|| first_backticked(detail))?;
-            let (min, max) = range_from_detail(detail)?;
-            let current = template.get(key).and_then(Value::as_f64).unwrap_or(min);
-            let fixed = current.clamp(min, max);
-            let value = if min.fract() == 0.0 && max.fract() == 0.0 && fixed.fract() == 0.0 {
-                json!(fixed as i64)
-            } else {
-                json!(fixed)
-            };
-            template.insert(key.to_owned(), value.clone());
-            Some(format!(
-                "已将 `{key}` 从越界值修正为 {value}（合法区间 {min}..={max}）；按本模板重试"
-            ))
+                .or_else(|| first_backticked(detail));
+            if let Some(field) = field {
+                // 枚举被拒：回填第一个合法候选（如 launchQuantization: Off）。
+                if let Some(value) = data
+                    .get("accepted")
+                    .and_then(Value::as_array)
+                    .or_else(|| data.get("allowed").and_then(Value::as_array))
+                    .and_then(|items| items.first())
+                    .cloned()
+                    && set_argument_field(template, field, value.clone())
+                {
+                    return Some(format!(
+                        "已将 `{field}` 替换为合法候选 {value}；按本模板重试"
+                    ));
+                }
+                // 数值越界：优先用错误数据里的 min/max，其次从 detail 解析。
+                let range = match (
+                    data.get("min").and_then(Value::as_f64),
+                    data.get("max").and_then(Value::as_f64),
+                ) {
+                    (Some(min), Some(max)) if min <= max => Some((min, max)),
+                    _ => range_from_detail(detail),
+                };
+                if let Some((min, max)) = range {
+                    let current = argument_field_f64(template, field).unwrap_or(min);
+                    let fixed = current.clamp(min, max);
+                    let value = if min.fract() == 0.0 && max.fract() == 0.0 && fixed.fract() == 0.0
+                    {
+                        json!(fixed as i64)
+                    } else {
+                        json!(fixed)
+                    };
+                    if set_argument_field(template, field, value.clone()) {
+                        return Some(format!(
+                            "已将 `{field}` 从越界值修正为 {value}（合法区间 {min}..={max}）；按本模板重试"
+                        ));
+                    }
+                }
+                // 其他参数级拒绝（如 masteringClipper.curve 非法值）：删掉坏值让默认值
+                // 生效，而不是把点号路径写成顶层非法参数或原样重放坏值。
+                if remove_argument_field(template, field) {
+                    return Some(format!(
+                        "已从模板移除被拒的 `{field}`（使用合法缺省值）；要自定该字段请按错误提示改为合法值后重试"
+                    ));
+                }
+            }
+            match reason {
+                "invalidParameterRange" => {
+                    let key = first_backticked(detail)?;
+                    let (min, max) = range_from_detail(detail)?;
+                    let current = template.get(key).and_then(Value::as_f64).unwrap_or(min);
+                    let fixed = current.clamp(min, max);
+                    let value = if min.fract() == 0.0 && max.fract() == 0.0 && fixed.fract() == 0.0
+                    {
+                        json!(fixed as i64)
+                    } else {
+                        json!(fixed)
+                    };
+                    template.insert(key.to_owned(), value.clone());
+                    Some(format!(
+                        "已将 `{key}` 从越界值修正为 {value}（合法区间 {min}..={max}）；按本模板重试"
+                    ))
+                }
+                _ => None,
+            }
         }
         "createRequiresAddOps" => {
             let allowed: Vec<String> = data
@@ -1583,6 +1774,9 @@ fn range_aware_default(spec: &ToolSpec, param: &crate::tools::ParamSpec) -> Valu
         ("yeban_propose_section", "bars") => Value::from(1),
         ("yeban_query_project", "limit") => Value::from(1),
         ("yeban_propose_section", "scale") => Value::from("C minor"),
+        ("yeban_ara_bind", "tempoBpm") => Value::from(120),
+        ("yeban_ara_bind", "loopIterations") => Value::from(1),
+        ("yeban_ara_render", "blockFrames") => Value::from(1024),
         _ => match param.json_type {
             "boolean" => Value::Bool(false),
             "integer" | "number" => Value::from(0),
