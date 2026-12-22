@@ -5283,6 +5283,26 @@ fn plan_generate_drum_pattern(domain: &Domain, call: &ToolCall) -> Result<Plan, 
         .as_ref()
         .and_then(yeban_model::builtin_instrument::default_synth_slot)
         .is_some();
+    if replacing_default_synth
+        && let Some(track) = existing_track.as_ref()
+        && track.clips.values().any(|placement| {
+            project
+                .clip_pool
+                .get(&placement.clip_id)
+                .and_then(|entry| entry.content.notes())
+                .is_some_and(|notes| !notes.is_empty())
+        })
+    {
+        return Err(fault_json!(
+            conflict,
+            format!(
+                "目标音轨 {track_id} 已有音符内容；把默认合成器替换为鼓组会改变这些既有音符的音色，已拒绝。请省略 trackId 新建鼓轨，或先清空该轨再生成"
+            ),
+            "reason": "targetTrackHasNotes",
+            "trackId": track_id.to_canonical_string(),
+            "hint": "去掉 `trackId` 让本工具新建一条鼓轨；或换一条空轨",
+        ));
+    }
     let mut kit_note = "轨上已有音源，沿用现有鼓组".to_owned();
     let mut kit_added_device = false;
     if !has_instrument || replacing_default_synth {

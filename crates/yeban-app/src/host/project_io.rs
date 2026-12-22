@@ -9434,6 +9434,11 @@ pub fn report_notice(ui: &MainWindow, text: &str, error: bool) {
     ui.set_module_status_succeeded(!error);
     ui.set_module_audio_placement_available(false);
     ui.set_module_audio_placement_clip("".into());
+    // 成功提示到达时，清掉上一次遗留的错误 toast（旧错误已不再代表当前结果）；
+    // 错误提示仍按既有规则覆盖/保留。
+    if !error && ui.get_toast_is_error() {
+        crate::toast::dismiss(ui);
+    }
     // 动作/详情重置在 toast::notify 的 Show 分支单点做（T-FIX-2019629）：
     // info 被未关闭错误挡下时不得误清可见错误 toast 的动作与详情。
     crate::toast::notify(ui, text, error);

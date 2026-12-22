@@ -2907,6 +2907,7 @@ export component MainWindow inherits Window {
                 dock-instrument-menu-open <=> root.dock-instrument-menu-open;
                 asset-pool-place(index) => { root.asset-pool-place(index); }
                 console-maximized: root.console-maximized;
+                request-focus-shortcut-layer => { root.focus-shortcut-layer(); }
                 piano-roll-grid-height-changed(h) => { root.piano-roll-grid-height = h; }
                 piano-roll-grid-width-changed(w) => { root.piano-roll-grid-width = w; }
                 send-gain-labels: root.send-gain-labels;

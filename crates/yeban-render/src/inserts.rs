@@ -111,6 +111,10 @@ pub struct InsertChain {
     force_vocal_shifter: bool,
     /// **编译期强制实例化激励器**（静态 `exc_mix = 0` 可由自动化拉起）。
     force_exciter: bool,
+    /// **编译期强制实例化噪声门**（静态参数可由自动化拉起）。
+    force_gate: bool,
+    /// **编译期强制实例化梳状滤波器**（静态参数可由自动化拉起）。
+    force_comb: bool,
     /// 按设备链声明顺序投影出的执行顺序。
     stage_order: [InsertStage; 20],
 }
@@ -158,6 +162,8 @@ impl InsertChain {
             force_vocal_rider: false,
             force_vocal_shifter: false,
             force_exciter: false,
+            force_gate: false,
+            force_comb: false,
             stage_order: CANONICAL_INSERT_STAGES,
         }
     }
@@ -221,6 +227,8 @@ impl InsertChain {
             force_vocal_rider: false,
             force_vocal_shifter: false,
             force_exciter: false,
+            force_gate: false,
+            force_comb: false,
             stage_order: p.stage_order,
         }
     }
@@ -470,6 +478,32 @@ impl InsertChain {
         self
     }
 
+    /// 置「强制实例化噪声门」位。
+    #[must_use]
+    pub const fn with_forced_gate(mut self, force: bool) -> Self {
+        self.force_gate = force;
+        self
+    }
+
+    /// 本链是否被强制实例化了噪声门。
+    #[must_use]
+    pub const fn is_forced_gate(&self) -> bool {
+        self.force_gate
+    }
+
+    /// 置「强制实例化梳状滤波器」位。
+    #[must_use]
+    pub const fn with_forced_comb(mut self, force: bool) -> Self {
+        self.force_comb = force;
+        self
+    }
+
+    /// 本链是否被强制实例化了梳状滤波器。
+    #[must_use]
+    pub const fn is_forced_comb(&self) -> bool {
+        self.force_comb
+    }
+
     /// 本链是否为空（没有任何**离线会执行**的器件）。
     #[must_use]
     pub fn is_empty(&self) -> bool {
@@ -646,6 +680,10 @@ pub struct ForcedInsertInstances {
     pub vocal_shifter: BTreeSet<EntityId>,
     /// 需要强制实例化激励器的轨道/总线。
     pub exciter: BTreeSet<EntityId>,
+    /// 需要强制实例化噪声门的轨道/总线。
+    pub gate: BTreeSet<EntityId>,
+    /// 需要强制实例化梳状滤波器的轨道/总线。
+    pub comb: BTreeSet<EntityId>,
 }
 
 impl ForcedInsertInstances {
@@ -669,6 +707,9 @@ impl ForcedInsertInstances {
             && self.deesser.is_empty()
             && self.vocal_rider.is_empty()
             && self.vocal_shifter.is_empty()
+            && self.exciter.is_empty()
+            && self.gate.is_empty()
+            && self.comb.is_empty()
     }
 }
 
@@ -713,7 +754,9 @@ pub fn project_inserts_with_forced_instances_and_ir(
                     .with_forced_deesser(forced.deesser.contains(&id))
                     .with_forced_vocal_rider(forced.vocal_rider.contains(&id))
                     .with_forced_vocal_shifter(forced.vocal_shifter.contains(&id))
-                    .with_forced_exciter(forced.exciter.contains(&id));
+                    .with_forced_exciter(forced.exciter.contains(&id))
+                    .with_forced_gate(forced.gate.contains(&id))
+                    .with_forced_comb(forced.comb.contains(&id));
             if chain.is_empty() {
                 None
             } else {
@@ -1373,6 +1416,36 @@ pub fn gate_source_params(track: &TrackV3) -> Option<NoiseGateParams> {
         .find_map(yeban_mix::gate_of)
 }
 
+/// 本轨噪声门来源设备槽位下标。
+#[must_use]
+pub fn gate_source_slot(track: &TrackV3) -> Option<usize> {
+    track.devices.iter().position(|device| {
+        !device.bypassed
+            && device.kind == DeviceKind::InternalEffect
+            && yeban_mix::gate_of(device).is_some()
+    })
+}
+
+/// 本轨反馈梳状滤波器来源参数。
+#[must_use]
+pub fn comb_source_params(track: &TrackV3) -> Option<CombParams> {
+    track
+        .devices
+        .iter()
+        .filter(|device| !device.bypassed && device.kind == DeviceKind::InternalEffect)
+        .find_map(yeban_mix::comb_of)
+}
+
+/// 本轨反馈梳状滤波器来源设备槽位下标。
+#[must_use]
+pub fn comb_source_slot(track: &TrackV3) -> Option<usize> {
+    track.devices.iter().position(|device| {
+        !device.bypassed
+            && device.kind == DeviceKind::InternalEffect
+            && yeban_mix::comb_of(device).is_some()
+    })
+}
+
 /// 本轨三段多段压缩来源参数（供自动化恒等判定使用）。
 #[must_use]
 pub fn multiband_comp_source_params(track: &TrackV3) -> Option<MultibandCompParams> {
@@ -1502,6 +1575,8 @@ pub(crate) struct InsertRuntime {
     clipper_params: Vec<ClipperParams>,
     /// 噪声门／扩展器／侧链闪避器状态。
     gate: Vec<NoiseGate>,
+    /// 噪声门当前参数（块边界自动化改这一份并 set_params）。
+    gate_params: Vec<NoiseGateParams>,
     /// 瞬态塑形状态；`None` = 不动（参数恒等且未强制，或本轨没有塑形）。
     transient: Vec<TransientShaper>,
     /// 瞬态塑形当前参数（块边界自动化改这一份；器件按块读它）。
@@ -1716,9 +1791,16 @@ impl InsertRuntime {
                 clipper_params.push(params);
             }
         }
-        let mut gate = Vec::with_capacity(chain.gate.len());
-        for &params in &chain.gate {
+        let mut gate = Vec::with_capacity(chain.gate.len().max(1));
+        let mut gate_params = Vec::with_capacity(chain.gate.len().max(1));
+        let gate_source: Vec<NoiseGateParams> = if chain.gate.is_empty() && chain.is_forced_gate() {
+            vec![NoiseGateParams::DEFAULT]
+        } else {
+            chain.gate.clone()
+        };
+        for params in gate_source {
             gate.push(NoiseGate::new(params, sample_rate_f32));
+            gate_params.push(params);
         }
         let mut sample_delay = Vec::new();
         let mut sample_delay_params = Vec::new();
@@ -1767,7 +1849,12 @@ impl InsertRuntime {
         }
         let mut comb = Vec::new();
         let mut comb_params = Vec::new();
-        for &params in &chain.comb {
+        let comb_source: Vec<CombParams> = if chain.comb.is_empty() && chain.is_forced_comb() {
+            vec![CombParams::default()]
+        } else {
+            chain.comb.clone()
+        };
+        for params in comb_source {
             let mut l = CombFilter::new();
             let mut r = CombFilter::new();
             l.prepare(sample_rate_f32);
@@ -1891,6 +1978,7 @@ impl InsertRuntime {
             clipper,
             clipper_params,
             gate,
+            gate_params,
             transient,
             transient_params,
             crusher,
@@ -2101,6 +2189,32 @@ impl InsertRuntime {
                     device.set_params(params);
                 }
             }
+            DeviceParamField::Gate(field) => {
+                if let Some((gate, params)) =
+                    self.gate.first_mut().zip(self.gate_params.first_mut())
+                {
+                    field.store(params, value);
+                    *params = params.sanitised();
+                    gate.set_params(*params);
+                }
+            }
+            DeviceParamField::Comb(field) => {
+                let sample_rate = self.sample_rate;
+                if let Some((pair, params)) =
+                    self.comb.first_mut().zip(self.comb_params.first_mut())
+                {
+                    field.store(params, value);
+                    *params = params.sanitised();
+                    if matches!(
+                        field,
+                        yeban_dsp::device_param::CombField::FreqHz
+                            | yeban_dsp::device_param::CombField::Resonance
+                    ) {
+                        pair[0].tune(sample_rate, params.freq_hz, params.resonance);
+                        pair[1].tune(sample_rate, params.freq_hz, params.resonance);
+                    }
+                }
+            }
             DeviceParamField::Delay(field) => {
                 if let Some(params) = self.delay_params.first_mut() {
                     match field {
@@ -2150,6 +2264,7 @@ impl InsertRuntime {
             limiter,
             clipper,
             gate,
+            gate_params: _,
             transient,
             transient_params,
             crusher,

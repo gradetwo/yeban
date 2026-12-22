@@ -1211,6 +1211,31 @@ pub const APPLIED_DEVICE_PARAM_NAMES: &[&str] = &[
     "sample_delay",
     "sample_delay_invert",
     "sample_delay_polarity_invert",
+    "gate_threshold_db",
+    "gate.threshold_db",
+    "gate_range_db",
+    "gate.range_db",
+    "gate_ratio",
+    "gate.ratio",
+    "gate_attack_s",
+    "gate.attack_s",
+    "gate_hold_s",
+    "gate.hold_s",
+    "gate_release_s",
+    "gate.release_s",
+    "gate_mode",
+    "gate.mode",
+    "gate_hpf_hz",
+    "gate.hpf_hz",
+    "gate_lpf_hz",
+    "gate.lpf_hz",
+    "gate_hysteresis_db",
+    "gate.hysteresis_db",
+    "comb_freq_hz",
+    "comb_freq",
+    "comb_feedback",
+    "comb_resonance",
+    "comb_mix",
 ];
 
 /// 名字是否是本切片会落点的设备参数（**大小写不敏感**，与静态投影的同一口径）。
@@ -1299,6 +1324,14 @@ fn static_insert_field_value(track: &TrackV3, field: DeviceParamField) -> Option
             let params = crate::inserts::exciter_source_params(track)?;
             Some(field.read(&params))
         }
+        DeviceParamField::Gate(field) => {
+            let params = crate::inserts::gate_source_params(track)?;
+            Some(field.sanitise(field.read(&params)))
+        }
+        DeviceParamField::Comb(field) => {
+            let params = crate::inserts::comb_source_params(track)?;
+            Some(field.sanitise(field.read(&params)))
+        }
     }
 }
 
@@ -1363,6 +1396,8 @@ fn applicable_device_param(
         DeviceParamFamily::Exciter => {
             crate::inserts::exciter_source_slot(track) == Some(slot_index)
         }
+        DeviceParamFamily::Gate => crate::inserts::gate_source_slot(track) == Some(slot_index),
+        DeviceParamFamily::Comb => crate::inserts::comb_source_slot(track) == Some(slot_index),
     };
     if !slot_is_source {
         return None;
@@ -1993,6 +2028,12 @@ pub fn forced_insert_instances(
                 }
                 DeviceParamFamily::Exciter => {
                     forced.exciter.insert(*track_id);
+                }
+                DeviceParamFamily::Gate => {
+                    forced.gate.insert(*track_id);
+                }
+                DeviceParamFamily::Comb => {
+                    forced.comb.insert(*track_id);
                 }
             }
         }

@@ -393,9 +393,11 @@ export component ArrangementViewport inherits Rectangle {
             root.track-rename(index, root.rename-draft);
         }
         root.rename-track-index = -1;
+        root.request-focus-shortcut-layer();
     }
     function cancel-track-rename() {
         root.rename-track-index = -1;
+        root.request-focus-shortcut-layer();
     }
     property <string> clip-context-clip-ulid: "";
     property <string> clip-context-label: "";
@@ -444,9 +446,11 @@ export component ArrangementViewport inherits Rectangle {
             root.clip-rename(clip_id, root.rename-clip-draft);
         }
         root.rename-clip-ulid = "";
+        root.request-focus-shortcut-layer();
     }
     function cancel-clip-rename() {
         root.rename-clip-ulid = "";
+        root.request-focus-shortcut-layer();
     }
     function activate-clip-context-item() {
         root.close-clip-context-menu();

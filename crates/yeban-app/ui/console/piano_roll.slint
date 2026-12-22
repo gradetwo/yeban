@@ -23,6 +23,7 @@ export component PianoRoll inherits Rectangle {
     callback note-drag-move(length, length);
     callback note-drag-release(length, length);
     callback note-drag-cancel();
+    callback focus-requested();
     callback velocity-set-value-requested(int, string);
     callback velocity-number-requested(string);
     callback humanize-requested();
@@ -901,6 +902,7 @@ export component PianoRoll inherits Rectangle {
                     context-menu-popup.show();
                 }
             } else if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
+                root.focus-requested();
                 root.pointer-additive = event.modifiers.shift
                     || event.modifiers.control
                     || event.modifiers.meta;

@@ -195,6 +195,7 @@ export component UnifiedLowerDock inherits Rectangle {
     callback velocity-number-requested(string);
     in-out property <string> velocity-number-text: "";
     callback console-maximize-toggle();
+    callback request-focus-shortcut-layer();
     callback scroll-requested(length);
     callback roll-seek-bar(string);
     callback roll-seek(length);
@@ -4224,6 +4225,7 @@ export component UnifiedLowerDock inherits Rectangle {
                 note-drag-move(x, y) => { root.note-drag-move(x, y); }
                 note-drag-release(x, y) => { root.note-drag-release(x, y); }
                 note-drag-cancel() => { root.note-drag-cancel(); }
+                focus-requested => { root.request-focus-shortcut-layer(); }
                 velocity-set-value-requested(index, value) => { root.velocity-set-value-requested(index, value); }
                 velocity-number-requested(text) => { root.velocity-number-requested(text); }
                 humanize-requested => { root.humanize-requested(); }

@@ -9408,10 +9408,12 @@ pub(super) fn apply_action(
         }
         Action::ShowView(View::Session) => {
             ui.set_arrangement_view(false);
+            ui.invoke_focus_shortcut_layer();
             true
         }
         Action::ShowView(View::Arrangement) => {
             ui.set_arrangement_view(true);
+            ui.invoke_focus_shortcut_layer();
             true
         }
         Action::SelectConsoleTab { index } => {
@@ -9764,13 +9766,44 @@ pub(super) fn apply_action(
                             return true;
                         }
                     }
-                    ui.set_cycle_enabled(false);
-                    ui.set_is_looping(false);
-                    report_notice(
+                    // 无选中片段时也能切换循环：按工程内容（至少一小节）给出合法
+                    // 默认区间并落盘，而不是把 C 键变成只报错的空操作。
+                    let (fallback_start, fallback_end) = undo
+                        .and_then(|port| {
+                            port.with_project(|project| {
+                                let bar =
+                                    yeban_model::bar_grid::bar_length_ticks(project.time_signature)
+                                        .unwrap_or(3_840);
+                                let mut end = bar;
+                                for track in project.tracks.values() {
+                                    for placement in track.clips.values() {
+                                        end = end.max(
+                                            placement
+                                                .start_tick
+                                                .saturating_add(placement.duration_ticks),
+                                        );
+                                    }
+                                }
+                                let end = if bar == 0 {
+                                    end
+                                } else {
+                                    end.div_ceil(bar).saturating_mul(bar)
+                                };
+                                Some((0_u64, end.max(bar)))
+                            })
+                        })
+                        .flatten()
+                        .unwrap_or((0, 3_840));
+                    devices_transport::apply_cycle_ticks(ui, fallback_start, fallback_end);
+                    devices_transport::persist_cycle_range(
                         ui,
-                        "尚未设置循环区间：请先选中片段再点循环（自动按选区设循环），或在时间轴标尺上拖动划定循环范围。",
-                        false,
+                        undo.map(|port| &**port),
+                        fallback_start,
+                        fallback_end,
+                        "set cycle range",
                     );
+                    ui.set_cycle_enabled(true);
+                    ui.set_is_looping(true);
                     return true;
                 }
             }

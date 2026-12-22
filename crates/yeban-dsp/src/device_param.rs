@@ -1815,6 +1815,10 @@ pub enum DeviceParamField {
     VocalShifter(VocalShifterField),
     /// 独立带通谐波激励器字段。
     Exciter(ExciterField),
+    /// 噪声门 / 扩展器 / 闪避器字段（审计 544 I1）。
+    Gate(GateField),
+    /// 反馈梳状滤波器字段。
+    Comb(CombField),
 }
 
 /// 强制实例化按**器件族**分开。
@@ -1856,6 +1860,10 @@ pub enum DeviceParamFamily {
     VocalShifter,
     /// 独立带通谐波激励器。
     Exciter,
+    /// 噪声门 / 扩展器 / 闪避器。
+    Gate,
+    /// 反馈梳状滤波器。
+    Comb,
 }
 
 impl DeviceParamField {
@@ -1933,6 +1941,8 @@ impl DeviceParamField {
             .or_else(|| VocalRiderField::from_name(name).map(Self::VocalRider))
             .or_else(|| VocalShifterField::from_name(name).map(Self::VocalShifter))
             .or_else(|| ExciterField::from_name(name).map(Self::Exciter))
+            .or_else(|| GateField::from_name(name).map(Self::Gate))
+            .or_else(|| CombField::from_name(name).map(Self::Comb))
     }
 
     /// 规范名。
@@ -1957,6 +1967,8 @@ impl DeviceParamField {
             Self::VocalRider(field) => field.canonical_name(),
             Self::VocalShifter(field) => field.canonical_name(),
             Self::Exciter(field) => field.canonical_name(),
+            Self::Gate(field) => field.canonical_name(),
+            Self::Comb(field) => field.canonical_name(),
         }
     }
 
@@ -1982,6 +1994,8 @@ impl DeviceParamField {
             Self::VocalRider(_) => DeviceParamFamily::VocalRider,
             Self::VocalShifter(_) => DeviceParamFamily::VocalShifter,
             Self::Exciter(_) => DeviceParamFamily::Exciter,
+            Self::Gate(_) => DeviceParamFamily::Gate,
+            Self::Comb(_) => DeviceParamFamily::Comb,
         }
     }
 
@@ -2018,6 +2032,8 @@ impl DeviceParamField {
             Self::VocalRider(field) => field.sanitise(value),
             Self::VocalShifter(field) => field.sanitise(value),
             Self::Exciter(field) => field.sanitise(value),
+            Self::Gate(field) => field.sanitise(value),
+            Self::Comb(field) => field.sanitise(value),
         }
     }
 }
@@ -2306,6 +2322,77 @@ impl GateField {
     #[must_use]
     pub fn sanitise(self, value: f32) -> f32 {
         let mut params = crate::gate::NoiseGateParams::DEFAULT;
+        self.store(&mut params, value);
+        self.read(&params.sanitised())
+    }
+}
+
+/// 反馈梳状滤波器（`comb`）的三旋钮字段映射。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum CombField {
+    /// 谐振基频（Hz）。`comb_freq_hz` / `comb_freq`。
+    FreqHz,
+    /// 反馈谐振度（0..=1）。`comb_feedback` / `comb_resonance`。
+    Resonance,
+    /// 干湿比（0..=1）。`comb_mix`。
+    Mix,
+}
+
+impl CombField {
+    /// 全部字段。
+    pub const ALL: &'static [Self] = &[Self::FreqHz, Self::Resonance, Self::Mix];
+
+    /// 拼写表（与 `yeban_mix::comb_of` 双认口径一致）。
+    pub const SPELLINGS: &'static [(&'static str, Self)] = &[
+        ("comb_freq_hz", Self::FreqHz),
+        ("comb_freq", Self::FreqHz),
+        ("comb_feedback", Self::Resonance),
+        ("comb_resonance", Self::Resonance),
+        ("comb_mix", Self::Mix),
+    ];
+
+    /// 名字 → 字段（大小写不敏感）。
+    #[must_use]
+    pub fn from_name(name: &str) -> Option<Self> {
+        static INDEX: OnceLock<SpellingIndex<CombField>> = OnceLock::new();
+        INDEX
+            .get_or_init(|| SpellingIndex::build(Self::SPELLINGS))
+            .lookup(name)
+    }
+
+    /// 规范名。
+    #[must_use]
+    pub const fn canonical_name(self) -> &'static str {
+        match self {
+            Self::FreqHz => "comb_freq_hz",
+            Self::Resonance => "comb_feedback",
+            Self::Mix => "comb_mix",
+        }
+    }
+
+    /// 读取字段值。
+    #[must_use]
+    pub fn read(self, params: &crate::comb::CombParams) -> f32 {
+        match self {
+            Self::FreqHz => params.freq_hz,
+            Self::Resonance => params.resonance,
+            Self::Mix => params.mix,
+        }
+    }
+
+    /// 写入原生绝对值（钳制在 `sanitise`）。
+    pub fn store(self, params: &mut crate::comb::CombParams, value: f32) {
+        match self {
+            Self::FreqHz => params.freq_hz = value,
+            Self::Resonance => params.resonance = value,
+            Self::Mix => params.mix = value,
+        }
+    }
+
+    /// 与器件同一份 `sanitised` 钳制。
+    #[must_use]
+    pub fn sanitise(self, value: f32) -> f32 {
+        let mut params = crate::comb::CombParams::default();
         self.store(&mut params, value);
         self.read(&params.sanitised())
     }
