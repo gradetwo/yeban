@@ -8725,6 +8725,7 @@ fn apply_render_start(
         .active_path()
         .ok_or_else(no_active_project)?
         .to_path_buf();
+    let output_path = request.output_path(&project_path)?;
     let sandbox_project_path = domain.export_sandbox_project_path().map(Path::to_path_buf);
     let now_ms = domain.now_ms();
     let assets = domain.asset_snapshot();
@@ -8766,6 +8767,7 @@ fn apply_render_start(
     }
     Ok(ToolResponse::success(serde_json::json!({
         "renderId": render_id,
+        "outputPath": output_path.display().to_string(),
         "state": "rendering",
         "phase": "master",
         "contributions": contributions_value,

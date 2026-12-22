@@ -631,10 +631,28 @@ impl Dispatcher {
                 cached.args_fingerprint == args_fingerprint
                     && cached.state_revision == self.domain.state_revision()
                     && cached.active_path == self.domain.active_path().map(Path::to_path_buf)
-                    && cached
-                        .output_paths
-                        .iter()
-                        .all(|p| std::fs::symlink_metadata(p).is_ok())
+                    && cached.output_paths.iter().all(|p| {
+                        if std::fs::symlink_metadata(p).is_ok() {
+                            return true;
+                        }
+                        // 异步渲染刚启动时产出文件尚未落盘：同键重放只要任务仍在
+                        // rendering 就应合并到同一 renderId，而不是再 spawn 第二作业。
+                        // 任务 done 后文件被删则不再放行（重放不报假成功）。
+                        if call.tool.name == "yeban_render_master_start"
+                            && let Some(render_id) = cached
+                                .result
+                                .as_ref()
+                                .and_then(|r| r.get("data"))
+                                .and_then(|d| d.get("renderId"))
+                                .and_then(Value::as_str)
+                            && let Some(task) = self.domain.render_tasks().get(render_id)
+                        {
+                            let snapshot = crate::domain::render_task::lock(&task).snapshot();
+                            return snapshot.get("state").and_then(Value::as_str)
+                                == Some("rendering");
+                        }
+                        false
+                    })
             });
             if valid_hit {
                 if let Some(cached) = self.idempotency.get(&key) {
