@@ -2,7 +2,6 @@
 
 use std::f64::consts::TAU;
 
-use yeban_model::EntityId;
 use yeban_model::music::MICRO_TIMING_MAX_ABS;
 
 /// splitmix64 的黄金常数（与 `yeban-model` / `yeban-theory` 同值）。
@@ -28,10 +27,15 @@ pub(crate) fn splitmix64_mix(seed: u64, salt: u64) -> u64 {
     )
 }
 
-/// 按轨派生有效种子（Wang 2026-11-11 定：每轨种子必须不一致）。
+/// 按**轨名**派生有效种子：轨内/轨间保持区分，同时跨工程（随机 ULID 不同）可复现。
 #[must_use]
-pub(crate) fn derive_track_seed(base_seed: u64, track_id: &EntityId) -> u64 {
-    yeban_model::clip_ops::derive_track_seed(base_seed, track_id)
+pub(crate) fn derive_track_seed(base_seed: u64, track_name: &str) -> u64 {
+    let mut hash = 0xcbf2_9ce4_8422_2325_u64;
+    for byte in track_name.as_bytes() {
+        hash ^= u64::from(*byte);
+        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    splitmix64_mix(base_seed, hash)
 }
 
 /// 抖动模型（`humanizeClip` 的 `model` 字段；缺省 `Uniform`）。

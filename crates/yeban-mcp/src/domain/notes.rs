@@ -1307,7 +1307,7 @@ pub const HUMANIZE_CLIP_FGN_WEIGHT_FIELD: &str = "fgnWeightPermille";
 
 /// `ops[].kind` 的**整片段力度塑形**形态名（批量力度：舒适区 / 重音 / 幽灵音 +
 pub const VELOCITY_SHAPE_CLIP_KIND: &str = "velocityShapeClip";
-/// `velocityShapeClip` 的**种子**字段名（必填，u64；同（种子，轨）= 同一份塑形）。
+/// `velocityShapeClip` 的**种子**字段名（必填，u64；同种子 = 同一份塑形，跨工程/轨可复现）。
 pub const VELOCITY_SHAPE_CLIP_SEED_FIELD: &str = "seed";
 /// `velocityShapeClip` 的**舒适区下限**字段名（可选，缺省 65）。
 pub const VELOCITY_SHAPE_CLIP_COMFORT_MIN_FIELD: &str = "comfortMin";
@@ -1351,7 +1351,7 @@ pub const ADD_NOTES_FIELDS: [&str; 2] = ["kind", ADD_NOTES_NOTES_FIELD];
 
 /// `ops[].kind` 的**整片段和弦错开**形态名（同 `start_tick` 的和弦组内各音按
 pub const CHORD_STAGGER_CLIP_KIND: &str = "chordStaggerClip";
-/// `chordStaggerClip` 的**种子**字段名（必填，u64；同（种子，轨）= 同一份错开）。
+/// `chordStaggerClip` 的**种子**字段名（必填，u64；同种子 = 同一份错开，跨工程/轨可复现）。
 pub const CHORD_STAGGER_CLIP_SEED_FIELD: &str = "seed";
 /// `chordStaggerClip` 的**每步标称错开量**字段名（必填，tick，1..=240）。
 pub const CHORD_STAGGER_CLIP_STAGGER_FIELD: &str = "staggerTicks";
@@ -6599,6 +6599,11 @@ fn expand_clip_level_op(
     clip_id: &EntityId,
     op: &NoteOp,
 ) -> Result<Option<Vec<NoteOp>>, Fault> {
+    let seed_track_name = project
+        .tracks
+        .get(track_id)
+        .map(|track| track.name.clone())
+        .unwrap_or_default();
     if let NoteOp::AddChord { notes } | NoteOp::AddNotes { notes } = op {
         return Ok(Some(
             notes
@@ -6803,7 +6808,7 @@ fn expand_clip_level_op(
             hurst_permille,
             fgn_weight_permille,
         } => {
-            let effective_seed = humanize::derive_track_seed(*seed, track_id);
+            let effective_seed = humanize::derive_track_seed(*seed, &seed_track_name);
             let mut pairs = Vec::with_capacity(notes.len() * 2);
             let push_pair = |pairs: &mut Vec<NoteOp>,
                              note_id: &EntityId,
@@ -6921,7 +6926,7 @@ fn expand_clip_level_op(
             strength_permille,
             jitter,
         } => {
-            let effective_seed = humanize::derive_track_seed(*seed, track_id);
+            let effective_seed = humanize::derive_track_seed(*seed, &seed_track_name);
             let mut ordered: Vec<(&EntityId, &MidiNote)> = notes.iter().collect();
             ordered.sort_by(|left, right| {
                 left.1
@@ -6957,7 +6962,7 @@ fn expand_clip_level_op(
             direction,
             jitter_ticks,
         } => {
-            let effective_seed = humanize::derive_track_seed(*seed, track_id);
+            let effective_seed = humanize::derive_track_seed(*seed, &seed_track_name);
             let mut ordered: Vec<(&EntityId, &MidiNote)> = notes.iter().collect();
             ordered.sort_by(|left, right| {
                 left.1
