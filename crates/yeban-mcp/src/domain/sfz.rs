@@ -1721,6 +1721,8 @@ pub struct SfzProbe {
     pub issues: Vec<SfzProbeIssue>,
     /// 解析器逐条降级/钳位告警（`Display` 文案）。
     pub parser_warnings: Vec<String>,
+    /// 全部可被音符触发的非静音 region 的合并键域 `(最低, 最高)`；无 region 为 `None`。
+    pub key_range: Option<(i32, i32)>,
 }
 
 /// 一条轻量探针失败。
@@ -1765,9 +1767,16 @@ pub fn probe_samples(path: &Path) -> Result<SfzProbe, Fault> {
         None => parse_expanded(&document.text, None),
     }?;
     let mut issues: BTreeMap<String, SfzProbeIssue> = BTreeMap::new();
+    let mut key_range: Option<(i32, i32)> = None;
     for region in instrument.regions() {
         if region.is_builtin_silence() {
             continue;
+        }
+        if region.trigger_by_note {
+            key_range = Some(match key_range {
+                Some((low, high)) => (low.min(region.lokey), high.max(region.hikey)),
+                None => (region.lokey, region.hikey),
+            });
         }
         let sample = region.sample_path();
         if sample.trim().is_empty() {
@@ -1801,6 +1810,7 @@ pub fn probe_samples(path: &Path) -> Result<SfzProbe, Fault> {
             .iter()
             .map(ToString::to_string)
             .collect(),
+        key_range,
     })
 }
 

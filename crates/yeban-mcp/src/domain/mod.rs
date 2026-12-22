@@ -9999,7 +9999,11 @@ fn instrument_param_warnings(ops: &[Op]) -> Vec<Value> {
     warnings
 }
 /// 本次提案的完整 `warnings[]`（`#175` 的未识别参数名 ＋ `#178` 的"设备落在静音轨上"）。
-fn sampler_binding_warnings(project_path: Option<&Path>, ops: &[Op]) -> Vec<Value> {
+fn sampler_binding_warnings(
+    project: &YebanProjectV1,
+    project_path: Option<&Path>,
+    ops: &[Op],
+) -> Vec<Value> {
     let mut out: Vec<Value> = Vec::new();
     walk_ops(ops, &mut |op| {
         let Op::SetTrackSampler {
@@ -10061,6 +10065,53 @@ fn sampler_binding_warnings(project_path: Option<&Path>, ops: &[Op]) -> Vec<Valu
                             "blocking": false,
                             "hint": "解析器对这份 SFZ 的某条声明做了降级/钳位；按 display 修正文件后重新绑定。⛔ 绑轨不会把解析器警告静默吞掉。",
                         }));
+                    }
+                    if let Some((low, high)) = probe.key_range {
+                        let shift = binding.effective_octave_override().unwrap_or(0);
+                        let (low, high) = (low.saturating_add(shift), high.saturating_add(shift));
+                        let mut pitches: Vec<u8> = Vec::new();
+                        if let Some(bound) = project.tracks.get(track_id) {
+                            for placement in bound.clips.values() {
+                                if let Some(entry) = project.clip_pool.get(&placement.clip_id)
+                                    && let yeban_model::ClipContent::Midi { notes } = &entry.content
+                                {
+                                    for note in notes.values() {
+                                        if note.velocity > 0 {
+                                            pitches.push(note.pitch);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        let all_out = !pitches.is_empty()
+                            && pitches.iter().all(|&pitch| {
+                                let pitch = i32::from(pitch);
+                                pitch < low || pitch > high
+                            });
+                        if all_out {
+                            let min_pitch = pitches.iter().copied().min().unwrap_or(0);
+                            let max_pitch = pitches.iter().copied().max().unwrap_or(0);
+                            out.push(serde_json::json!({
+                                "kind": "samplerBinding",
+                                "trackId": track,
+                                "binding": binding.path,
+                                "sample": Value::Null,
+                                "reason": "all_notes_out_of_key_range",
+                                "detail": format!(
+                                    "该轨 {} 个可闻音符（MIDI {}..{}）全部落在 SFZ 可触发键域 {}..{} 之外，播放/渲染将全静音",
+                                    pitches.len(),
+                                    min_pitch,
+                                    max_pitch,
+                                    low,
+                                    high
+                                ),
+                                "noteCount": pitches.len(),
+                                "noteRange": [min_pitch, max_pitch],
+                                "keyRange": [low, high],
+                                "blocking": false,
+                                "hint": "把音符移到键域内，或在采样器上设置八度覆盖 / 更换覆盖该音域的 SFZ。",
+                            }));
+                        }
                     }
                     let mut groups: BTreeMap<&'static str, Vec<String>> = BTreeMap::new();
                     for issue in probe.issues {
@@ -10129,7 +10180,7 @@ fn proposal_warnings(
     warnings.extend(instrument_param_warnings(ops));
     warnings.extend(device_on_silent_track_warnings(project, ops));
     warnings.extend(containment_overlap_no_crossfade_warnings(project, ops));
-    warnings.extend(sampler_binding_warnings(project_path, ops));
+    warnings.extend(sampler_binding_warnings(project, project_path, ops));
     warnings.extend(same_name_clip_warnings(project, ops));
     warnings.extend(routing_gain_shadow_warnings(project, ops));
     warnings.extend(parameter_shadow_warnings(project, ops));
