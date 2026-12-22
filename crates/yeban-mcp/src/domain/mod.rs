@@ -3222,6 +3222,15 @@ fn plan_open(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let create = arg_bool(call, "create", false);
     reject_create_and_sample(create, sample_arg)?;
     if create {
+        if arg_bool(call, "migrationDryRun", false) || arg_bool(call, "autoMigrate", false) {
+            return Err(fault_json!(
+                invalid_param,
+                "`create: true` 与 `migrationDryRun` / `autoMigrate` 相互矛盾：新建工程没有旧版迁移可做",
+                "reason": "migrationModeWithCreate",
+                "field": "migrationDryRun",
+                "hint": "新建工程去掉 migrationDryRun/autoMigrate；迁移旧工程去掉 create:true",
+            ));
+        }
         let path = path_arg
             .ok_or_else(|| Fault::invalid_param_msg("`create: true` 需要 `path` 字符串"))?;
         return plan_create(domain, path, read_only, call);
@@ -3363,6 +3372,58 @@ fn plan_create(
             }));
     }
     let seed = call.arguments.get("seed");
+    if let Some(seed) = seed
+        && !seed.is_null()
+    {
+        let object = seed.as_object().ok_or_else(|| {
+            fault_json!(
+                invalid_param,
+                "`seed` 必须是对象",
+                "field": "seed",
+                "reason": "seedMustBeObject",
+                "received": seed,
+            )
+        })?;
+        let unknown: Vec<&str> = object
+            .keys()
+            .map(String::as_str)
+            .filter(|key| !matches!(*key, "trackCount" | "clipName" | "notes" | "sampler"))
+            .collect();
+        if !unknown.is_empty() {
+            return Err(fault_json!(
+                invalid_param,
+                format!("`seed` 含未知子键: {}", unknown.join(", ")),
+                "field": "seed",
+                "reason": "unknownSeedField",
+                "unsupportedFields": unknown,
+                "supportedFields": ["trackCount", "clipName", "notes", "sampler"],
+            ));
+        }
+        if let Some(Value::Array(notes)) = object.get("notes") {
+            for (index, entry) in notes.iter().enumerate() {
+                let Some(note) = entry.as_object() else {
+                    continue;
+                };
+                let bad: Vec<&str> = note
+                    .keys()
+                    .map(String::as_str)
+                    .filter(|key| {
+                        !matches!(*key, "pitch" | "durationTicks" | "startTick" | "velocity")
+                    })
+                    .collect();
+                if !bad.is_empty() {
+                    return Err(fault_json!(
+                        invalid_param,
+                        format!("`seed.notes[{index}]` 含未知子键: {}", bad.join(", ")),
+                        "field": format!("seed.notes[{index}]"),
+                        "reason": "unknownSeedNoteField",
+                        "unsupportedFields": bad,
+                        "supportedFields": ["pitch", "durationTicks", "startTick", "velocity"],
+                    ));
+                }
+            }
+        }
+    }
     let config = project_create::parse_config(
         call.arguments.get("title"),
         call.arguments.get("bpm"),
