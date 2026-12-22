@@ -34,6 +34,60 @@ pub const fn suggested_fix_for_routing_mismatch(
     }
 }
 
+/// 迁移删除目的 Aux 总线时会随之丢弃的非默认状态字段名（逐项对账，⛔ 不静默丢）。
+fn destination_lost_state_fields(track: &crate::project::TrackV3) -> Vec<String> {
+    let mut fields = Vec::new();
+    if track.volume_db != 0.0 {
+        fields.push("volumeDb".to_owned());
+    }
+    if track.pan != 0.0 {
+        fields.push("pan".to_owned());
+    }
+    if track.mute {
+        fields.push("mute".to_owned());
+    }
+    if track.solo {
+        fields.push("solo".to_owned());
+    }
+    if track.solo_safe {
+        fields.push("soloSafe".to_owned());
+    }
+    if track.delay_samples.unwrap_or(0) != 0 {
+        fields.push("delaySamples".to_owned());
+    }
+    if track.invert_polarity.unwrap_or(false) {
+        fields.push("invertPolarity".to_owned());
+    }
+    if track.tune_offset_cents.unwrap_or(0.0) != 0.0 {
+        fields.push("tuneOffsetCents".to_owned());
+    }
+    if track.armed.unwrap_or(false) {
+        fields.push("armed".to_owned());
+    }
+    if track.frozen.unwrap_or(false) {
+        fields.push("frozen".to_owned());
+    }
+    if track.folder_id.is_some() {
+        fields.push("folderId".to_owned());
+    }
+    if track.color.is_some() {
+        fields.push("color".to_owned());
+    }
+    if !track.automation_lanes.is_empty() {
+        fields.push("automationLanes".to_owned());
+    }
+    if !track.macros.is_empty() {
+        fields.push("macros".to_owned());
+    }
+    if !track.lane_chains.is_empty() {
+        fields.push("laneChains".to_owned());
+    }
+    if !track.name.is_empty() {
+        fields.push("name".to_owned());
+    }
+    fields
+}
+
 /// 单条 `AuxReturn -> AuxReturn` `TrackToBus` 边的迁移步骤预览/记录。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -54,6 +108,9 @@ pub struct AuxChainMigrationStep {
     pub rewired_outgoing_edges: Vec<EntityId>,
     /// 目的总线在无其他入边后是否会被删除。
     pub destination_removed: bool,
+    /// 目的总线被删除时随之丢弃的非默认状态字段（含 name/volumeDb/pan/mute/solo/自动化等；空 = 无额外丢弃）。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub dropped_destination_state: Vec<String>,
 }
 
 /// `AuxReturn -> AuxReturn` 路由迁移预演计划（`dryRun`）。
@@ -156,6 +213,12 @@ impl YebanProjectV1 {
                 .collect();
             let appended_device_names: Vec<String> =
                 dst.devices.iter().map(|dev| dev.name.clone()).collect();
+            let destination_removed = !other_incoming;
+            let dropped_destination_state = if destination_removed {
+                destination_lost_state_fields(dst)
+            } else {
+                Vec::new()
+            };
             steps.push(AuxChainMigrationStep {
                 edge_id: edge.id,
                 source_id: src.id,
@@ -164,7 +227,8 @@ impl YebanProjectV1 {
                 destination_name: dst.name.clone(),
                 appended_device_names,
                 rewired_outgoing_edges,
-                destination_removed: !other_incoming,
+                destination_removed,
+                dropped_destination_state,
             });
         }
         AuxChainMigrationPlan {
@@ -267,6 +331,14 @@ impl YebanProjectV1 {
                 .values()
                 .any(|other| other.destination_node == dst_id);
             let destination_removed = !has_other_incoming && dst_id != self.master_bus_track_id;
+            let dropped_destination_state = if destination_removed {
+                self.tracks
+                    .get(&dst_id)
+                    .map(destination_lost_state_fields)
+                    .unwrap_or_default()
+            } else {
+                Vec::new()
+            };
             if destination_removed {
                 self.tracks.remove(&dst_id);
                 self.track_order.retain(|id| *id != dst_id);
@@ -284,6 +356,7 @@ impl YebanProjectV1 {
                 appended_device_names,
                 rewired_outgoing_edges,
                 destination_removed,
+                dropped_destination_state,
             });
         }
         report
