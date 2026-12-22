@@ -380,7 +380,7 @@ fn tour_steps() -> Vec<TourStep> {
         },
         TourStep {
             title: "走带栏：播放与速度",
-            body: "窗口最上方是走带栏：播放 / 暂停（空格键）、停止、回到开头、循环开关都在这里，速度（BPM）的显示与敲入也在这一行。现在就可以按一下空格，听听演示工程的声音。",
+            body: "窗口最上方是走带栏：播放 / 暂停（空格键）、停止、回到开头、循环开关都在这里，速度（BPM）的显示与敲入也在这一行。当前打开的是演示工程时，按一下空格即可试听；空工程需要先添加片段或导入音频后才会出声。",
             zone: 2,
             command: None,
             ensure_inspector: false,
@@ -510,8 +510,13 @@ pub fn onboarding_back(ui: &MainWindow) {
     }
 }
 
-/// 「跳过导览」：只关层，不落盘（下次启动还会自动弹）。
+/// 「跳过导览」：关层并落盘 dismissed（用户已明确拒绝本次引导，
+/// 下次启动不得再自动弹出）。
 pub fn onboarding_skip(ui: &MainWindow) {
+    update_state(ui, |state| {
+        state.onboarding_finished = false;
+        state.onboarding_dismissed = true;
+    });
     ui.set_onboarding_open(false);
 }
 

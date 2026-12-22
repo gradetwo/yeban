@@ -1710,6 +1710,8 @@ pub fn load(
 pub struct SfzProbe {
     /// 读不到的样本，按 `sample=` 原样字符串去重。
     pub issues: Vec<SfzProbeIssue>,
+    /// 解析器逐条降级/钳位告警（`Display` 文案）。
+    pub parser_warnings: Vec<String>,
 }
 
 /// 一条轻量探针失败。
@@ -1785,6 +1787,11 @@ pub fn probe_samples(path: &Path) -> Result<SfzProbe, Fault> {
     }
     Ok(SfzProbe {
         issues: issues.into_values().collect(),
+        parser_warnings: instrument
+            .warnings()
+            .iter()
+            .map(ToString::to_string)
+            .collect(),
     })
 }
 

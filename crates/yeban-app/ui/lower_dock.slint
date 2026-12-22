@@ -3293,10 +3293,10 @@ export component UnifiedLowerDock inherits Rectangle {
 
                                     Rectangle {
                                         x: 0;
-                                        y: parent.height - 48px;
+                                        y: parent.height - Math.max(0.0, Math.min(1.0, Math.max(root.master-meter-l, root.master-meter-r))) * parent.height;
                                         width: 6px;
-                                        height: 48px;
-                                        background: Theme.status-ok;
+                                        height: Math.max(0.0, Math.min(1.0, Math.max(root.master-meter-l, root.master-meter-r))) * parent.height;
+                                        background: root.master-meter-over ? Theme.status-alert : (Math.max(root.master-meter-l, root.master-meter-r) > 0.8 ? Theme.status-warn : Theme.status-ok);
                                         border-radius: 1px;
                                         border-width: Tokens.texture-physical ? 1px : 0px;
                                         border-color: Theme.status-ok.brighter(0.35);

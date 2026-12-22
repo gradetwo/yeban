@@ -10004,6 +10004,19 @@ fn sampler_binding_warnings(project_path: Option<&Path>, ops: &[Op]) -> Vec<Valu
                     "detail": format!("{error:?}"),
                 })),
                 Ok(probe) => {
+                    for warning in probe.parser_warnings {
+                        out.push(serde_json::json!({
+                            "kind": "samplerBinding",
+                            "trackId": track,
+                            "binding": binding.path,
+                            "code": "sfzParserWarning",
+                            "reason": "sfz_parser_warning",
+                            "detail": warning,
+                            "display": warning,
+                            "blocking": false,
+                            "hint": "解析器对这份 SFZ 的某条声明做了降级/钳位；按 display 修正文件后重新绑定。⛔ 绑轨不会把解析器警告静默吞掉。",
+                        }));
+                    }
                     let mut groups: BTreeMap<&'static str, Vec<String>> = BTreeMap::new();
                     for issue in probe.issues {
                         groups

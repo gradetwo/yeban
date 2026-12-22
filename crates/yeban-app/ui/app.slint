@@ -3616,7 +3616,7 @@ export component MainWindow inherits Window {
             x: max(12px, root.width - (root.toast-action-visible ? 574px : 454px));
             y: 54px;
             width: min(root.width - 24px, root.toast-action-visible ? 560px : 440px);
-            height: max(34px, toast_layout.preferred-height);
+            height: min(max(34px, root.height - 70px), max(34px, toast_layout.preferred-height));
             min-height: 34px;
             background: Tokens.bg-void;
             border-radius: 6px;
