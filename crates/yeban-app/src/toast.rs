@@ -1,7 +1,7 @@
 //! 单槽 toast 的唯一写入口（T-FIX-2019495 / 审计 T-AUDIT-20261213-221 B3）。
 //!
-//! 手册登记错误 toast「常驻不消失、必须手动点 ×」，但 `toast-message` 是单槽：
-//! info 级写入会直接覆盖未关闭的错误。这里把「谁能覆盖谁」收敛成一条判据
+//! 错误 toast 达到 10 秒后由 Slint 定时器自动 `dismiss-toast`（不再永久常驻），
+//! 但 `toast-message` 是单槽：info 级写入会直接覆盖未关闭的错误。这里把「谁能覆盖谁」收敛成一条判据
 //! （{@link decide}），所有写入点走 {@link notify}，被挡下的 info 不静默丢失：
 //! 记进待补显槽，错误关闭后由 Slint 侧 `dismiss-toast` 补显最新一条。
 

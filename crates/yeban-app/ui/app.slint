@@ -2211,6 +2211,14 @@ export component MainWindow inherits Window {
                 root.dismiss-toast();
             }
         }
+        Timer {
+            // 错误 toast 也不得永久常驻：10 秒后自动清槽（被挡下的 info 由 dismiss-toast 补显）。
+            interval: 10s;
+            running: root.toast-message != "" && root.toast-is-error;
+            triggered => {
+                root.dismiss-toast();
+            }
+        }
 
         VerticalLayout {
             padding: 0px;
