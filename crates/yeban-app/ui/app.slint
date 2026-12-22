@@ -1078,6 +1078,7 @@ export component MainWindow inherits Window {
     in-out property <[string]> routing-edge-kinds: [];
     in-out property <[string]> routing-destination-ids: [];
     in-out property <[string]> routing-destination-names: [];
+    in-out property <[string]> routing-destination-kinds: [];
     in-out property <string> routing-source-label: "";
     in-out property <string> routing-status: "";
     in-out property <bool> shaper-available: false;
@@ -3020,6 +3021,7 @@ export component MainWindow inherits Window {
                 routing-edge-kinds: root.routing-edge-kinds;
                 routing-destination-ids: root.routing-destination-ids;
                 routing-destination-names: root.routing-destination-names;
+                routing-destination-kinds: root.routing-destination-kinds;
                 routing-source-label: root.routing-source-label;
                 routing-status: root.routing-status;
                 macro-count: root.macro-names.length;

@@ -8,6 +8,7 @@ export component RoutingGraphView inherits Rectangle {
     in property <[string]> routing-edge-kinds: [];
     in property <[string]> routing-destination-ids: [];
     in property <[string]> routing-destination-names: [];
+    in property <[string]> routing-destination-kinds: [];
     in property <string> routing-source-label: "";
     in property <string> routing-status: "";
 
@@ -237,6 +238,7 @@ export component RoutingGraphView inherits Rectangle {
                     color: Tokens.skin-text-dim;
                 }
                 for dest-name[j] in routing-destination-names: TouchArea {
+                    visible: routing-edge-kinds[i] != "send" || routing-destination-kinds[j] == "aux";
                     accessible-role: button;
                     accessible-label: @tr("改到 {}", dest-name);
                     accessible-id: "routing-rewire-dest-" + j + "-button";

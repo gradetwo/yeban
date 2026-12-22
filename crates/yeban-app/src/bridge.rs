@@ -2489,6 +2489,8 @@ pub struct RoutingGraphProjection {
     pub edges: Vec<RoutingEdgeView>,
     /// 目标清单：全部 `AuxReturn` 轨 ＋ 主总线（`BTreeMap` 身份序）。
     pub destinations: Vec<(EntityId, String)>,
+    /// 与 `destinations` 同序的节点类型（`"aux"` / `"master"`）：发送边改线时只显示 `aux`。
+    pub destination_kinds: Vec<String>,
     /// 源标签：展示轨名（无展示轨时为空串，界面显示空态）。
     pub source_label: String,
 }
@@ -2539,11 +2541,22 @@ pub fn routing_graph_projection(
         .filter(|track| track.kind == TrackKind::AuxReturn || track.kind == TrackKind::Master)
         .map(|track| (track.id, track.name.clone()))
         .collect();
+    let destination_kinds: Vec<String> = destinations
+        .iter()
+        .map(
+            |(id, _)| match project.tracks.get(id).map(|track| track.kind) {
+                Some(TrackKind::AuxReturn) => "aux".to_owned(),
+                Some(TrackKind::Master) => "master".to_owned(),
+                _ => "unknown".to_owned(),
+            },
+        )
+        .collect();
     let source_label = track.map_or_else(String::new, |track| track.name.clone());
     RoutingGraphProjection {
         nodes,
         edges,
         destinations,
+        destination_kinds,
         source_label,
     }
 }
@@ -7179,6 +7192,8 @@ pub struct ViewState {
     pub routing_destination_ids: Vec<String>,
     /// 与 [`Self::routing_destination_ids`] 同索引集的显示名。
     pub routing_destination_names: Vec<String>,
+    /// 与 [`Self::routing_destination_ids`] 同索引集的节点类型码（`"aux"` / `"master"`）。
+    pub routing_destination_kinds: Vec<String>,
     /// 添加连接时的源：展示轨名；无展示轨时为空串（界面显示空态，禁止新建）。
     pub routing_source_label: String,
     /// 工程轨数（**含主总线**）的显示文本：`"共 {n} 条轨"`。
@@ -7519,6 +7534,7 @@ impl ViewState {
             nodes: routing_nodes,
             edges: routing_edges,
             destinations: routing_destinations,
+            destination_kinds: routing_destination_kinds,
             source_label: routing_source_label,
         } = routing_graph_projection(project, display);
         let (routing_destination_ids, routing_destination_names): (Vec<_>, Vec<_>) =
@@ -7722,6 +7738,7 @@ impl ViewState {
             routing_edges,
             routing_destination_ids,
             routing_destination_names,
+            routing_destination_kinds,
             routing_source_label,
             track_count_label: format!("共 {} 条轨", project.tracks.len()),
             track_create_available,

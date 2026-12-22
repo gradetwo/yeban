@@ -1840,6 +1840,11 @@ pub fn apply_view_domains(
             &view.routing_destination_names,
             |model| ui.set_routing_destination_names(model),
         );
+        write_strings_if_changed(
+            ui.get_routing_destination_kinds(),
+            &view.routing_destination_kinds,
+            |model| ui.set_routing_destination_kinds(model),
+        );
         set_str_if_changed(
             ui.get_routing_source_label(),
             &view.routing_source_label,
