@@ -357,13 +357,16 @@ export component PluginPanelDialog inherits Rectangle {
                 }
 
                 UiMonoText {
-                    height: 18px;
+                    // 扫描警告（缺失/无权限目录、探测降级、深度上限）不可被单行省略吞掉：
+                    // 按文本长度换行展开，完整展示状态行。
+                    height: root.scan-status == "" ? 18px : 96px;
                     text: root.scan-status;
                     color: Tokens.ink-2;
                     font-size: Tokens.font-size-xs;
-                    overflow: elide;
+                    wrap: word-wrap;
                     accessible-role: text;
                     accessible-id: "plugin-scan-status";
+                    accessible-label: root.scan-status;
                 }
 
                 HorizontalLayout {

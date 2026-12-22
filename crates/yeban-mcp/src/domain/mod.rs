@@ -9900,8 +9900,15 @@ fn walk_ops(ops: &[Op], visit: &mut impl FnMut(&Op)) {
 }
 
 /// 一批 `Op` 里"引擎不认、但又不是拼错"的设备参数名（进提案响应的 `warnings[]`）。
+///
+/// 响应体积必须有界（ISS-MXWPTMXX-C3F79D）：`knownParams` 是 300+ 名的全量列表，
+/// 逐条内嵌会让 1000 个未知参数膨胀到十几 MB。这里只在首条 warning 附带
+/// `knownParams`，并最多逐条展开 32 条（其余用一条汇总条目如实报 count）。
 fn effect_param_warnings(ops: &[Op]) -> Vec<Value> {
+    const MAX_EXPANDED_WARNINGS: usize = 32;
     let mut warnings = Vec::new();
+    let mut omitted = 0_u64;
+    let mut first = true;
     walk_ops(ops, &mut |op| {
         let Op::InsertDevice { device, .. } = op else {
             return;
@@ -9916,17 +9923,42 @@ fn effect_param_warnings(ops: &[Op]) -> Vec<Value> {
             if crate::effect_params::recognise(&param.name).is_some() {
                 continue;
             }
-            warnings.push(serde_json::json!({
+            if warnings.len() >= MAX_EXPANDED_WARNINGS {
+                omitted = omitted.saturating_add(1);
+                continue;
+            }
+            let hint = if first {
+                "引擎不认这个拼写: 参数会被存储但不生效; 读回见 yeban_query_engine_state 的 tracks[].inserts[].unrecognisedParams; 可用的拼写逐字见本条的 knownParams"
+            } else {
+                "引擎不认这个拼写: 参数会被存储但不生效; 可用的拼写逐字见同批首条 warning 的 knownParams"
+            };
+            let mut warning = serde_json::json!({
                 "code": "unrecognisedEffectParam",
                 "deviceName": device.name,
                 "paramName": param.name,
-                "knownParams": crate::effect_params::recognised_names(),
-                "hint": "引擎不认这个拼写: 参数会被存储但不生效; 读回见 \
-                         `yeban_query_engine_state` 的 tracks[].inserts[].unrecognisedParams; \
-                         可用的拼写逐字见本条的 knownParams",
-            }));
+                "hint": hint,
+            });
+            if first {
+                warning["knownParams"] = Value::Array(
+                    crate::effect_params::recognised_names()
+                        .into_iter()
+                        .map(Value::from)
+                        .collect(),
+                );
+                first = false;
+            }
+            warnings.push(warning);
         }
     });
+    if omitted > 0 {
+        warnings.push(serde_json::json!({
+            "code": "unrecognisedEffectParam",
+            "count": omitted,
+            "hint": format!(
+                "另有 {omitted} 个未识别的效果器参数未逐条展开（响应体积有上限）；它们仍会被存储但不生效，请修正拼写后重试"
+            ),
+        }));
+    }
     warnings
 }
 

@@ -87,11 +87,11 @@
           "target": {
             "DeviceParam": {
               "track_id": "00000000000000000000000000",
-              "slot_index": 2,
-              "param_index": 2
+              "slot_index": 1,
+              "param_index": 15
             }
           },
-          "depth": 0.25
+          "depth": 3.5
         }
       ]
     }
