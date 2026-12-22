@@ -2271,6 +2271,7 @@ fn project_single_track_schedule(
         .map(BTreeMap::len)
         .sum();
     let mut notes: Vec<ScheduledNote> = Vec::with_capacity(estimated_notes.min(note_cap));
+    let mut pedal_extended: Vec<bool> = Vec::with_capacity(estimated_notes.min(note_cap));
     let mut pitch_shapes: Vec<PitchShape> = Vec::new();
     let pedal_lane = sustain_pedal_compiled(track);
     let track_end_tick = if pedal_lane.is_some() {
@@ -2355,13 +2356,15 @@ fn project_single_track_schedule(
                         }
                         #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
                         let (start_tick, end_tick) = (start_tick as u64, end_tick as u64);
-                        let end_tick = if pulse + 1 == ratchet {
+                        let extended_end_tick = if pulse + 1 == ratchet {
                             pedal_lane.as_ref().map_or(end_tick, |lane| {
                                 lane.hold_end_tick(end_tick, track_end_tick)
                             })
                         } else {
                             end_tick
                         };
+                        let pedal_held = extended_end_tick > end_tick;
+                        let end_tick = extended_end_tick;
                         let (Some(start_sample), Some(end_sample)) =
                             (timebase.sample_at(start_tick), timebase.sample_at(end_tick))
                         else {
@@ -2404,6 +2407,7 @@ fn project_single_track_schedule(
                             )
                             .with_pitch_shape(pulse_pitch_shape),
                         );
+                        pedal_extended.push(pedal_held);
                     }
                 },
             );
@@ -2411,19 +2415,47 @@ fn project_single_track_schedule(
         }
     }
 
-    if notes.len() > 1
-        && !notes.windows(2).all(|w| {
-            (w[0].start_sample(), w[0].pitch(), w[0].end_sample())
-                <= (w[1].start_sample(), w[1].pitch(), w[1].end_sample())
+    let mut tagged: Vec<(ScheduledNote, bool)> = notes.into_iter().zip(pedal_extended).collect();
+    if tagged.len() > 1
+        && !tagged.windows(2).all(|w| {
+            (w[0].0.start_sample(), w[0].0.pitch(), w[0].0.end_sample())
+                <= (w[1].0.start_sample(), w[1].0.pitch(), w[1].0.end_sample())
         })
     {
-        notes.sort_by_key(|note| (note.start_sample(), note.pitch(), note.end_sample()));
+        tagged.sort_by_key(|(note, _)| (note.start_sample(), note.pitch(), note.end_sample()));
     }
+    let mut notes: Vec<ScheduledNote> = tagged.iter().map(|&(note, _)| note).collect();
+    let flags: Vec<bool> = tagged.iter().map(|&(_, flag)| flag).collect();
+    damp_pedal_retriggers(&mut notes, &flags);
     let schedule = NoteSchedule::from_sorted(notes)
         .with_track_gain(gain)
         .with_tune_cents(tune_cents)
         .with_pitch_shapes(pitch_shapes);
     (schedule, dropped)
+}
+
+/// 延音踏板下同音重触发：制音旧的踏板延长声部，避免 N 次重触发叠声失控。
+/// `notes` 必须已按 `(start_sample, pitch, end_sample)` 排序；`pedal_extended[i]`
+/// 表示第 i 个音符的终点曾被 CC64 踏板延长（原始 note-off 早于新触发）。
+fn damp_pedal_retriggers(notes: &mut [ScheduledNote], pedal_extended: &[bool]) {
+    let mut active_by_pitch: Vec<Vec<usize>> = vec![Vec::new(); 128];
+    for index in 0..notes.len() {
+        let start = notes[index].start_sample();
+        let pitch = usize::from(notes[index].pitch());
+        let Some(active) = active_by_pitch.get_mut(pitch) else {
+            continue;
+        };
+        active.retain(|&previous| notes[previous].end_sample() > start);
+        for &previous in active.iter() {
+            if pedal_extended.get(previous).copied().unwrap_or(false)
+                && notes[previous].start_sample() < start
+                && notes[previous].end_sample() > start
+            {
+                notes[previous].truncate_end_sample(start);
+            }
+        }
+        active.push(index);
+    }
 }
 
 /// ⭐ 把一个音符的**弯音曲线 ＋ 滑音**投影成 [`PitchShape`]（`#311b`，构造期一次）。
@@ -3453,5 +3485,29 @@ mod sustain_pedal_tests {
             inc2, full2,
             "unmute + solo round-trip must equal full snapshot"
         );
+    }
+
+    /// 延音踏板下同音重触发：旧踏板延长声部在新触发点被制音；正常重叠与非踏板重叠不受影响。
+    #[test]
+    fn pedal_same_pitch_retriggers_damp_previous_extended_voices() {
+        let note =
+            |start, end, pitch| ScheduledNote::new(start, end, pitch, 100, 440.0, 1.0, 48_000.0);
+        let mut notes = vec![
+            note(0, 4000, 60),
+            note(1000, 5000, 60),
+            note(1500, 2500, 64),
+            note(2000, 6000, 60),
+        ];
+        damp_pedal_retriggers(&mut notes, &[true, true, true, true]);
+        assert_eq!(notes[0].end_sample(), 1000);
+        assert_eq!(notes[1].end_sample(), 2000);
+        assert_eq!(notes[2].end_sample(), 2500);
+        assert_eq!(notes[3].end_sample(), 6000);
+
+        // 非踏板延长（真实重叠）不被裁剪。
+        let mut overlapping = vec![note(0, 4000, 62), note(1000, 2000, 62)];
+        damp_pedal_retriggers(&mut overlapping, &[false, false]);
+        assert_eq!(overlapping[0].end_sample(), 4000);
+        assert_eq!(overlapping[1].end_sample(), 2000);
     }
 }

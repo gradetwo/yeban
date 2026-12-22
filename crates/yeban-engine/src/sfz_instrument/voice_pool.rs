@@ -831,10 +831,14 @@ impl SfzVoicePool {
             0
         };
         if is_note_on {
+            let was_sustained = self.sustained[n];
             self.last_key = Some(note);
             self.key_on_frame[n] = start_sample;
             self.key_velocity[n] = velocity;
             self.sustained[n] = false;
+            if was_sustained {
+                self.damp_same_key_voices(note);
+            }
             // keyswitch 运行时状态（T-FIX-2016973）：按住位图 ＋ 到期帧；
             // keyswitch 域内按键更新奏法记录，立即对本次及后续触发生效。
             self.keys_down[n / 64] |= 1u64 << (note % 64);
@@ -1098,6 +1102,27 @@ impl SfzVoicePool {
                 }
             } else if self.voices[index].env_stage & ENV_RELEASING == 0 {
                 self.voices[index].end_sample = 0;
+            }
+        }
+    }
+
+    /// 延音踏板下同音重触发：把该键先前被踏板挂住的声部淡出/停掉，避免叠声失控。
+    fn damp_same_key_voices(&mut self, note: u8) {
+        for index in 0..SFZ_VOICES_PER_TRACK {
+            if self.voices[index].is_active() && self.voices[index].note() == note {
+                if self.steal_fade_frames > 0 {
+                    if !self.fade[index].is_fading() {
+                        self.fade[index] = FadeRamp::new(self.steal_fade_frames);
+                    }
+                } else {
+                    self.voices[index].silence();
+                    self.fade[index] = FadeRamp::NONE;
+                }
+            }
+            if self.pending_active[index] && self.pending[index].note() == note {
+                self.pending[index].silence();
+                self.pending_active[index] = false;
+                self.pending_delay_frames[index] = 0;
             }
         }
     }

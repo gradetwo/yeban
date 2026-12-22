@@ -925,6 +925,13 @@ impl ScheduledNote {
         self
     }
 
+    /// 把本音符终点收窄到 `end_sample`（`end_sample > start_sample` 由调用方保证）。
+    /// 用于延音踏板下同音重触发时制音旧声部（`crate::snapshot` 的投影期裁剪）。
+    pub(crate) fn truncate_end_sample(&mut self, end_sample: u64) {
+        debug_assert!(end_sample > self.start_sample);
+        self.end_sample = end_sample;
+    }
+
     /// ⭐ 本音符的音高形状下标（[`NO_PITCH_SHAPE`] = 无）。
     #[must_use]
     pub const fn pitch_shape(&self) -> u16 {
