@@ -68,6 +68,10 @@ pub struct MidiExportArtifact {
     pub track_tune_dropped: u64,
     /// Non-master tracks with a non-zero `delay_samples` not representable in SMF.
     pub track_delay_dropped: u64,
+    /// Non-master tracks with content excluded because `mute == true` (SMF has no mute).
+    pub muted_tracks_dropped: u64,
+    /// Non-master tracks with content excluded by another track's solo (SMF has no solo).
+    pub solo_excluded_tracks_dropped: u64,
     /// Master bus is muted (render is silent; SMF cannot encode master mute).
     pub master_muted: bool,
     /// Master bus solo flag is set (render ignores it; SMF cannot encode it).
@@ -180,6 +184,20 @@ impl MidiExportArtifact {
                 Value::from(self.track_delay_dropped),
             );
         }
+        if self.muted_tracks_dropped > 0 {
+            unsupported.push(Value::from("mutedTracks"));
+            counts.insert(
+                "mutedTracks".to_owned(),
+                Value::from(self.muted_tracks_dropped),
+            );
+        }
+        if self.solo_excluded_tracks_dropped > 0 {
+            unsupported.push(Value::from("soloExcludedTracks"));
+            counts.insert(
+                "soloExcludedTracks".to_owned(),
+                Value::from(self.solo_excluded_tracks_dropped),
+            );
+        }
         if self.master_muted {
             unsupported.push(Value::from("masterMute"));
             counts.insert("masterMute".to_owned(), Value::from(1));
@@ -233,10 +251,18 @@ pub fn plan(project: &YebanProjectV1) -> Result<MidiExportArtifact, Fault> {
     let mut automation_lanes_dropped = 0_u64;
     let mut track_tune_dropped = 0_u64;
     let mut track_delay_dropped = 0_u64;
+    let mut muted_tracks_dropped = 0_u64;
+    let mut solo_excluded_tracks_dropped = 0_u64;
     let mut duplicate_section_markers = 0_u64;
     for track in project.tracks.values() {
         if track.id == project.master_bus_track_id {
             continue;
+        }
+        let has_content = !track.clips.is_empty() || track.sampler.is_some();
+        if has_content && track.mute {
+            muted_tracks_dropped += 1;
+        } else if has_content && !project.track_is_audible(track.id) {
+            solo_excluded_tracks_dropped += 1;
         }
         if track.tune_offset_cents.is_some_and(|cents| cents != 0.0) {
             track_tune_dropped += 1;
@@ -388,6 +414,8 @@ pub fn plan(project: &YebanProjectV1) -> Result<MidiExportArtifact, Fault> {
         automation_lanes_dropped,
         track_tune_dropped,
         track_delay_dropped,
+        muted_tracks_dropped,
+        solo_excluded_tracks_dropped,
         master_muted: project
             .tracks
             .get(&project.master_bus_track_id)

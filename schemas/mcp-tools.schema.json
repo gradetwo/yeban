@@ -30,6 +30,7 @@
         "normalizeOverridesHeadroom",
         "normalizeTruePeakUnverified",
         "parameterClamped",
+        "parameterShadowedByAutomation",
         "peakAboveFullScale",
         "pluginsNotExecuted",
         "routingGainShadowedByAutomation",

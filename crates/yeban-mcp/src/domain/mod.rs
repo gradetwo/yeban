@@ -9954,6 +9954,7 @@ fn proposal_warnings(
     warnings.extend(sampler_binding_warnings(project_path, ops));
     warnings.extend(same_name_clip_warnings(project, ops));
     warnings.extend(routing_gain_shadow_warnings(project, ops));
+    warnings.extend(parameter_shadow_warnings(project, ops));
     warnings.extend(automation_lane_impact_warnings(project, ops));
     warnings
 }
@@ -10104,6 +10105,44 @@ fn routing_gain_shadow_warnings(project: &YebanProjectV1, ops: &[Op]) -> Vec<Val
                     }));
                 }
             }
+        }
+    });
+    warnings
+}
+
+/// ISS-MXXZN7CB：`setParam` 目标上存在启用的自动化泳道时静态值会被遮蔽，
+/// 渲染以泳道为准；旧实现 warnings=[]。逐条响亮告警。
+fn parameter_shadow_warnings(project: &YebanProjectV1, ops: &[Op]) -> Vec<Value> {
+    let mut warnings = Vec::new();
+    let mut seen: Vec<(
+        yeban_model::EntityId,
+        yeban_model::project::AutomationTarget,
+    )> = Vec::new();
+    walk_ops(ops, &mut |op| {
+        let Op::SetParam {
+            target, new_val, ..
+        } = op
+        else {
+            return;
+        };
+        for (track_id, track) in &project.tracks {
+            let Some(lane) = track.automation_lanes.get(target) else {
+                continue;
+            };
+            if !lane.read_enabled || lane.points.is_empty() {
+                continue;
+            }
+            if seen.contains(&(track_id.to_owned(), target.to_owned())) {
+                continue;
+            }
+            seen.push((track_id.to_owned(), target.to_owned()));
+            warnings.push(serde_json::json!({
+                "code": "parameterShadowedByAutomation",
+                "trackId": track_id.to_canonical_string(),
+                "laneTarget": format!("{target:?}"),
+                "staticValue": new_val,
+                "hint": "该参数存在启用的自动化泳道：渲染以泳道值为准，静态 setParam 值会被遮蔽；请改写自动化点、清空泳道或关闭 readEnabled",
+            }));
         }
     });
     warnings

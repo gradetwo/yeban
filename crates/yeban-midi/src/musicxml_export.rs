@@ -341,6 +341,9 @@ pub fn project_to_export_score(
                 count(&mut counts, "muted-placement-skipped");
                 continue;
             }
+            if placement.offset_samples.is_some_and(|offset| offset != 0) {
+                count(&mut counts, "placement-offset-not-exported");
+            }
             let Some(entry) = project.clip_pool.get(&placement.clip_id) else {
                 count(&mut counts, "missing-clip-pool-entry");
                 continue;
