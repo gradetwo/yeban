@@ -1505,6 +1505,9 @@ impl PortOpenProject {
         // （T-FIX-2016755：这里再加一次会得到 `open open <路径>`）。
         self.port
             .open_project_session(label, project, assets, &history_dag, now_ms())?;
+        // 冷重开带历史工程时工具栏撤销/重做按钮必须立刻反映新会话读数；
+        // 否则初始禁用、只剩 Ctrl+Z 可用（ISS-MXYE6IMU-708FCE）。
+        crate::host::apply_undo(ui, &self.port);
         crate::host::sync_audio_buffer_readout(ui, &self.port);
         self.port.replace_embedded_presets(embedded_presets);
         self.port.replace_proposals(proposals);

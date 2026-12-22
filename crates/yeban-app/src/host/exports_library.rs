@@ -10265,9 +10265,11 @@ pub fn apply_undo(ui: &MainWindow, port: &UndoPort) {
     set_val_if_changed(ui.get_undo_undone(), clamp(display.undone), |v| {
         ui.set_undo_undone(v)
     });
+    // “历史 N 条”摘要给当前可见（第一父链）提交数；图谱总数里含匿名分支，
+    // 与线性节点列表不一致（ISS-MXYE6HBR-B48F84）。
     set_val_if_changed(
         ui.get_undo_commit_count(),
-        clamp(display.commit_count),
+        clamp(display.first_parent_commits),
         |v| ui.set_undo_commit_count(v),
     );
     let branch_text = crate::i18n::branch_name_text(display.branch_label());
