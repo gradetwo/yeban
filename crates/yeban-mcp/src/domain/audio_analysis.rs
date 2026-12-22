@@ -601,18 +601,10 @@ pub fn run_preflight(
         if matches!(edge.kind, yeban_model::RoutingKind::Sidechain)
             && let Some(dest) = project.tracks.get(&edge.destination_node)
         {
-            let has_key_consumer = dest.devices.iter().any(|d| {
-                !d.bypassed
-                    && d.params.iter().any(|p| {
-                        let n = p.name.to_ascii_lowercase();
-                        n.starts_with("mb_")
-                            || n == "compressor_enabled"
-                            || n == "threshold_db"
-                            || n.starts_with("gate_")
-                            || n.starts_with("deq_")
-                            || n.starts_with("dyn_eq_")
-                    })
-            });
+            let has_key_consumer = dest
+                .devices
+                .iter()
+                .any(super::render::device_has_enabled_key_consumer);
             if !has_key_consumer {
                 warnings.push(json!({
                     "code": "sidechainMissingKeyConsumer",

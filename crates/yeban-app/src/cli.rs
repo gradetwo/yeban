@@ -3799,6 +3799,11 @@ pub enum CliError {
         /// 落盘 / 容器层的原样裁决。
         source: SaveError,
     },
+    /// `--save-as` 的目标已经存在（且不是当前打开的同一文件）⇒ 拒绝覆盖。
+    SaveAsTargetExists {
+        /// 已存在的目标路径。
+        path: PathBuf,
+    },
     /// `--save-as` **已提交**但目录项未确认持久化（T-FIX-324）。
     SaveCommittedNotDurable {
         /// 目标路径。
@@ -4016,7 +4021,9 @@ impl CliError {
             | Self::MidiIn { .. } => EXIT_OPEN,
             Self::MidiNotes { source } => source.exit_code(),
             Self::Usage(_) => EXIT_USAGE,
-            Self::Save { .. } | Self::SaveCommittedNotDurable { .. } => EXIT_SAVE,
+            Self::Save { .. }
+            | Self::SaveAsTargetExists { .. }
+            | Self::SaveCommittedNotDurable { .. } => EXIT_SAVE,
             Self::Record { .. } => EXIT_EXPORT,
             Self::Export { .. }
             | Self::ExportMidi { .. }
@@ -4049,6 +4056,11 @@ impl fmt::Display for CliError {
             Self::Save { path, source } => {
                 write!(formatter, "保存到 `{}` 失败: {source}", path.display())
             }
+            Self::SaveAsTargetExists { path } => write!(
+                formatter,
+                "另存为的目标已存在 `{}` ⇒ 拒绝覆盖（与 MCP saveAs 同口径；换一个新路径，或先打开它再保存）",
+                path.display()
+            ),
             Self::SaveCommittedNotDurable { path, detail, .. } => write!(
                 formatter,
                 "保存到 `{}` 已提交，但目录项未确认持久化: {detail} \
@@ -4244,6 +4256,7 @@ impl std::error::Error for CliError {
             Self::ExportLogic { source, .. } => Some(source),
             Self::Usage(_)
             | Self::Ui { .. }
+            | Self::SaveAsTargetExists { .. }
             | Self::SaveCommittedNotDurable { .. }
             | Self::ExportCommittedNotDurable { .. }
             | Self::HeadlessIdleNotBatch
@@ -6259,6 +6272,13 @@ pub fn run_batch(options: &Options) -> Result<Vec<String>, CliError> {
     }
 
     if let Some(path) = options.save_as.as_ref() {
+        let same_as_open = matches!(
+            &loaded.source,
+            ProjectSource::File { path: source, .. } if same_output_target(source, path)
+        );
+        if !same_as_open && path.symlink_metadata().is_ok() {
+            return Err(CliError::SaveAsTargetExists { path: path.clone() });
+        }
         let missing_embedded =
             refresh_embedded_samples_before_save(&mut loaded, path).map_err(|source| {
                 CliError::Save {

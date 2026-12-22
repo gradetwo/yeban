@@ -466,6 +466,7 @@ impl Dispatcher {
         }
         serde_json::json!({
             "protocolVersion": negotiated,
+            "instructions": "Yeban DAW MCP server. 先调 yeban_open_project 打开工程，再用 yeban_query_project 查看轨道/片段/设备；改动经 yeban_edit_notes / yeban_edit_automation 等生成提案，合并前可用 yeban_list_proposals 审阅。所有落盘/导出类工具在 overwrite 缺省时拒绝覆盖已存在目标。",
             "capabilities": { "tools": { "listChanged": false } },
             "serverInfo": {
                 "name": "yeban-mcp",
@@ -783,6 +784,10 @@ fn extract_output_paths(call: &ToolCall, value: &Value) -> Vec<PathBuf> {
             }
         }
     }
+    // 异步任务（如 `yeban_render_master_start`）的回执会带目标路径但文件在任务
+    // 完成前尚不存在；此时若把该路径登记为已落盘产物，重放前的存在性核验会
+    // 判定缓存失效并再次执行，导致同键并发起第二个后台任务写同一路径。
+    paths.retain(|path| path.symlink_metadata().is_ok());
     paths.sort();
     paths.dedup();
     paths

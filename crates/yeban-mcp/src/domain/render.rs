@@ -467,6 +467,7 @@ fn mastering_clipper_value(params: mastering::ClipperParams) -> Value {
         "kneeDb": params.knee_db,
         "mix": params.mix,
         "oversample": params.oversample,
+        "curve": params.curve,
     })
 }
 
@@ -1319,6 +1320,37 @@ fn master_fader_warning(project: &YebanProjectV1) -> Option<Value> {
         "hint": hint,
     }))
 }
+/// 设备是否真的消费外部侧链键（用于 sidechainMissingKeyConsumer 告警）。
+/// 明确被关闭的压缩器（`compressor_enabled` <= 0.5）不再算消费者：其阈值/比
+/// 值参数仍在设备参数表里，但运行态不会读键信号。
+pub(crate) fn device_has_enabled_key_consumer(device: &yeban_model::DeviceDefinition) -> bool {
+    if device.bypassed {
+        return false;
+    }
+    let mut compressor_flag: Option<bool> = None;
+    let mut threshold_only = false;
+    let mut other_consumer = false;
+    for param in &device.params {
+        let name = param.name.to_ascii_lowercase();
+        if name == "compressor_enabled" {
+            compressor_flag = Some(param.value >= 0.5);
+        } else if name == "threshold_db" {
+            threshold_only = true;
+        } else if name.starts_with("mb_")
+            || name.starts_with("gate_")
+            || name.starts_with("deq_")
+            || name.starts_with("dyn_eq_")
+        {
+            other_consumer = true;
+        }
+    }
+    match compressor_flag {
+        Some(true) => true,
+        Some(false) => other_consumer,
+        None => other_consumer || threshold_only,
+    }
+}
+
 /// 侧链边指向的目标轨若没有启用的 key 消费器件（压缩/门限/多段压/动态 EQ），
 /// 这条侧链不会改变声音：逐边响亮告警（ISS-MXWJ1249-58B720）。
 fn sidechain_missing_consumer_warnings(project: &YebanProjectV1) -> Vec<Value> {
@@ -1330,18 +1362,7 @@ fn sidechain_missing_consumer_warnings(project: &YebanProjectV1) -> Vec<Value> {
         let Some(dest) = project.tracks.get(&edge.destination_node) else {
             continue;
         };
-        let has_consumer = dest.devices.iter().any(|device| {
-            !device.bypassed
-                && device.params.iter().any(|param| {
-                    let name = param.name.to_ascii_lowercase();
-                    name.starts_with("mb_")
-                        || name == "compressor_enabled"
-                        || name == "threshold_db"
-                        || name.starts_with("gate_")
-                        || name.starts_with("deq_")
-                        || name.starts_with("dyn_eq_")
-                })
-        });
+        let has_consumer = dest.devices.iter().any(device_has_enabled_key_consumer);
         if has_consumer {
             continue;
         }
@@ -1626,9 +1647,9 @@ pub fn validate_with_sample_rate(
                     params.oversample
                 )));
             }
-            if !(0.0..=2.0).contains(&params.curve) {
+            if ![0.0, 1.0, 2.0].contains(&params.curve) {
                 return Err(Fault::invalid_param_msg(format!(
-                    "`masteringClipper.curve` 必须在 0..=2 之间 (0=soft_knee, 1=tanh, 2=tanh_knee), 实际收到 {}",
+                    "`masteringClipper.curve` 必须是 0 / 1 / 2 之一 (0=soft_knee, 1=tanh, 2=tanh_knee), 实际收到 {}",
                     params.curve
                 )));
             }
@@ -3362,6 +3383,10 @@ fn build_master_aligned_multi_pass(
     pass_request.target_true_peak_db_bits = None;
     pass_request.tolerance_lu_bits = None;
     pass_request.max_passes = None;
+    // 对齐循环每轮用 preGain 调整输入增益再测响度；若每轮还做峰值归一化，
+    // 归一化会把输出峰值重新拉回同一目标，preGain 的迭代变化被整体抵消，
+    // 目标响度永远无法逼近（同时 normalize 已声明被 targetLufs 覆盖）。
+    pass_request.normalize = false;
 
     let master_has_dynamics = project
         .tracks
@@ -3504,6 +3529,15 @@ fn build_master_aligned_multi_pass(
         "appliedPreGainDb": (pre_gain_db * 1000.0).round() / 1000.0,
         "passes": passes_json,
     }));
+    if !converged {
+        final_artifact.warnings.push(serde_json::json!({
+            "code": "masterAlignmentNotConverged",
+            "message": advice.clone().unwrap_or_else(|| format!("母带响度未能收敛到目标 {target_lufs:.2} LUFS")),
+            "reason": reason,
+            "targetLufs": target_lufs,
+            "toleranceLu": tol_lu,
+        }));
+    }
     Ok(final_artifact)
 }
 
@@ -4253,7 +4287,11 @@ fn build_single_pass(
     let mut normalize_applied = false;
     let mut normalize_note = None;
     let mut normalize_true_peak_trim_db = None;
-    if request.normalize {
+    // targetLufs 的母带预设在该函数输出后统一施加并整体改写增益；normalize
+    // 的峰值归一化结果会被覆盖（回执同样给出 normalizeIgnoredByTargetLufs），
+    // 因此这里不实际缩放，避免把多轮对齐的 preGain 进度抹平。
+    let normalize_active = request.normalize && request.target_lufs().is_none();
+    if normalize_active {
         if peak_before > 0.0 {
             let gain = math::normalize_gain(peak_before, NORMALIZE_TARGET);
             math::scale_in_place(&mut output.samples, gain);

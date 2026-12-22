@@ -355,12 +355,13 @@ const PROPOSAL_WARNING_CODES: [&str; 5] = [
 
 /// `data.warnings[].code` 的逐工具子集（母带）。七条来源 `clipping_warning` +
 /// ⭐ ADR 4148：`sidechainEdgeSkipped` —— 被渲染跳过的侧链边逐条点名（含原因线名）。
-const RENDER_WARNING_CODES: [&str; 16] = [
+const RENDER_WARNING_CODES: [&str; 17] = [
     "exportClipping",
     "exportEndMarkerNotFound",
     "exportTruePeak",
     "incompleteDrumNoteMap",
     "irFallbackSynthesized",
+    "masterAlignmentNotConverged",
     "masterBusMuted",
     "masterBusSoloIgnored",
     "masterFaderAboveUnity",
@@ -940,7 +941,7 @@ fn normalize_roster() -> Value {
     ])
 }
 
-/// C-1 遗留：`masteringClipper` 回显对象（5 键，全数字）。
+/// C-1 遗留：`masteringClipper` 回显对象（6 键，全数字）。
 #[must_use]
 fn mastering_clipper_roster() -> Value {
     nullable_roster(&[
@@ -949,6 +950,7 @@ fn mastering_clipper_roster() -> Value {
         ("kneeDb", json!({"type": "number"})),
         ("mix", json!({"type": "number"})),
         ("oversample", json!({"type": "number"})),
+        ("curve", json!({"type": "number"})),
     ])
 }
 

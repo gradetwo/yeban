@@ -1299,7 +1299,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         spec_id: "MCP-TOOL-006",
         name: "yeban_edit_notes",
         category: ToolCategory::Edit,
-        summary: "**本调用永远写入隔离提案分支，必须 `yeban_merge_proposal` 才落到 main**（缺省只建提案；`autoMerge:true` 时本次内合并）。易错点：效果器参数名拼错（编辑距离 ≤ 2）解析期 `INVALID_PARAMETER_RANGE`（`unknownEffectParam`，带最近邻建议）；更远的未知名字接受但不生效，逐条报 `data.warnings[]`。`insertDevice` 装到无可发声源轨时另报 `deviceOnSilentTrack`。内置音色走 `insertDevice` + `device.kind:\"InternalInstrument\"；鼓机五个 `*_note` 只写一部分 ⇒ `INVALID_PARAMETER_RANGE`（`incompleteDrumNoteMap`）。【G5 音色发现性（ADR-0027 D4）】波形下标：`osc1_wave`/`osc2_wave` 取 `ENGINE_WAVE_RECIPES` 下标，0=hollow、1=organ、2=vocal、3=metallic、4=glass。引擎消费名（`CONSUMED_INSTRUMENT_PARAMS`，37 个）：cutoff_hz、cutoff、resonance、res、drive、osc1_wave、osc2_wave、osc1_level、osc1_detune_cents、osc2_level、osc2_detune_cents、attack_s、decay_s、sustain、release_s、lfo_wave、lfo_rate_hz、lfo_depth、lfo_target、filter_env_attack_s、filter_env_decay_s、filter_env_sustain、filter_env_release_s、filter_env_depth；模态乐器（识别键 `modal_model`，0 弦 / 1 梁 / 2 膜 / 3 板）：modal_model、modal_excitation、modal_damping、modal_damping_slope、modal_stiffness、modal_mix、modal_aspect、modal_excitation_x、modal_excitation_y、modal_pickup_x、modal_pickup_y、modal_coupling、modal_coupling_ratio。鼓组键名（`consumes_drum_param`）：5 个必备 `*_note`（kick_note、snare_note、closed_hat_note、open_hat_note、clap_note）+ 9 个可选扩展键（rim_note、tom_low_note、tom_mid_note、tom_high_note、crash_note、ride_note、cowbell_note、shaker_note、bass808_note）与 kit 旋钮。非采样器轨上引擎已消费的音色参数编辑**不再**报 `deviceChainDsp`（采样器轨仍按 D3 注册；外部设备宿主例外见 ADR-0069/T-FIX-417）。",
+        summary: "**本调用永远写入隔离提案分支，必须 `yeban_merge_proposal` 才落到 main**（缺省只建提案；`autoMerge:true` 时本次内合并）。易错点：效果器参数名拼错（编辑距离 ≤ 2）解析期 `INVALID_PARAMETER_RANGE`（`unknownEffectParam`，带最近邻建议）；更远的未知名字接受但不生效，逐条报 `data.warnings[]`。`insertDevice` 装到无可发声源轨时另报 `deviceOnSilentTrack`。内置音色走 `insertDevice` + `device.kind:\"InternalInstrument\"；鼓机五个 `*_note` 只写一部分 ⇒ `INVALID_PARAMETER_RANGE`（`incompleteDrumNoteMap`）。【G5 音色发现性（ADR-0027 D4）】波形下标：`osc1_wave`/`osc2_wave` 取 `ENGINE_WAVE_RECIPES` 下标，0=hollow、1=organ、2=vocal、3=metallic、4=glass。引擎消费名（`CONSUMED_INSTRUMENT_PARAMS`，37 个）：cutoff_hz、cutoff、resonance、res、drive、osc1_wave、osc2_wave、osc1_level、osc1_detune_cents、osc2_level、osc2_detune_cents、attack_s、decay_s、sustain、release_s、lfo_wave、lfo_rate_hz、lfo_depth、lfo_target、filter_env_attack_s、filter_env_decay_s、filter_env_sustain、filter_env_release_s、filter_env_depth（写入校验：osc1/2_level 0..=1；osc1/2_detune_cents ±4800；osc1/2_wave 整数 0..=4；lfo_wave 整数 0..=3；lfo_rate_hz 0..=100；lfo_depth 0..=1200；lfo_target 整数 0=Pitch/1=Amplitude/2=Cutoff；包络时间 0..=60s；sustain 0..=1；filter_env_depth 0..=4 八度；越界/非整数枚举 ⇒ `deviceParamOutOfRange`）；模态乐器（识别键 `modal_model`，0 弦 / 1 梁 / 2 膜 / 3 板）：modal_model、modal_excitation、modal_damping、modal_damping_slope、modal_stiffness、modal_mix、modal_aspect、modal_excitation_x、modal_excitation_y、modal_pickup_x、modal_pickup_y、modal_coupling、modal_coupling_ratio。鼓组键名（`consumes_drum_param`）：5 个必备 `*_note`（kick_note、snare_note、closed_hat_note、open_hat_note、clap_note）+ 9 个可选扩展键（rim_note、tom_low_note、tom_mid_note、tom_high_note、crash_note、ride_note、cowbell_note、shaker_note、bass808_note）与 kit 旋钮。非采样器轨上引擎已消费的音色参数编辑**不再**报 `deviceChainDsp`（采样器轨仍按 D3 注册；外部设备宿主例外见 ADR-0069/T-FIX-417）。",
         scope: Scope::AppAdmin,
         side_effect: SideEffect::ProjectState,
         params: &[
@@ -4006,10 +4006,11 @@ pub fn tools_list(params: Option<&Value>) -> Result<Value, ToolsListError> {
         return Ok(Value::Object(result));
     }
     let explicit_page = cursor.is_some() || page_size.is_some();
-    let page_size = page_size.unwrap_or(TOOLS_LIST_PAGE_SIZE);
-    let offset = match cursor {
-        None => 0,
-        Some(text) => parse_tools_list_cursor(text, page_size)?,
+    let requested_page_size = page_size;
+    let default_page_size = page_size.unwrap_or(TOOLS_LIST_PAGE_SIZE);
+    let (offset, page_size) = match cursor {
+        None => (0, default_page_size),
+        Some(text) => parse_tools_list_cursor(text, requested_page_size, default_page_size)?,
     };
     let end = if explicit_page {
         (offset + page_size).min(TOOL_COUNT)
@@ -4023,33 +4024,71 @@ pub fn tools_list(params: Option<&Value>) -> Result<Value, ToolsListError> {
     );
     result.insert("total".to_owned(), Value::from(TOOL_COUNT));
     if end < TOOL_COUNT {
+        // 游标自包含偏移与页大小：标准 MCP 跟随方只回传 cursor，不会再带
+        // 上一页的 pageSize；只带偏移会让下一页被默认页大小拒绝或改页。
         result.insert(
             "nextCursor".to_owned(),
-            Value::from(format!("{TOOLS_LIST_CURSOR_PREFIX}{end}")),
+            Value::from(format!("{TOOLS_LIST_CURSOR_PREFIX}{end}:{page_size}")),
         );
     }
     Ok(Value::Object(result))
 }
 
-/// 解析 `tools/list` 的分页游标（T-FIX-832）：只接受服务端发出的 `nextCursor`
-fn parse_tools_list_cursor(cursor: &str, page_size: usize) -> Result<usize, ToolsListError> {
+/// 解析 `tools/list` 的分页游标（T-FIX-832）：只接受服务端发出的 `nextCursor`。
+///
+/// 现行游标形如 `tools-list:<offset>:<pageSize>`（自包含页大小）；旧式
+/// `tools-list:<offset>` 仅在调用方显式给了 pageSize 时按该页大小解释。
+fn parse_tools_list_cursor(
+    cursor: &str,
+    requested_page_size: Option<usize>,
+    default_page_size: usize,
+) -> Result<(usize, usize), ToolsListError> {
     let Some(rest) = cursor.strip_prefix(TOOLS_LIST_CURSOR_PREFIX) else {
         return Err(ToolsListError::InvalidCursor {
             cursor: cursor.to_owned(),
             reason: "应为服务端发出的 nextCursor",
         });
     };
-    let offset: usize = rest.parse().map_err(|_| ToolsListError::InvalidCursor {
-        cursor: cursor.to_owned(),
-        reason: "偏移必须是十进制整数",
-    })?;
+    let (offset_text, embedded_page_size) = match rest.split_once(':') {
+        Some((offset, size)) => {
+            let parsed: usize = size.parse().map_err(|_| ToolsListError::InvalidCursor {
+                cursor: cursor.to_owned(),
+                reason: "页大小必须是十进制整数",
+            })?;
+            if parsed == 0 || parsed > TOOL_COUNT {
+                return Err(ToolsListError::CursorOutOfBounds {
+                    cursor: cursor.to_owned(),
+                    page_size: parsed,
+                });
+            }
+            (offset, Some(parsed))
+        }
+        None => (rest, None),
+    };
+    let offset: usize = offset_text
+        .parse()
+        .map_err(|_| ToolsListError::InvalidCursor {
+            cursor: cursor.to_owned(),
+            reason: "偏移必须是十进制整数",
+        })?;
+    let page_size = match (embedded_page_size, requested_page_size) {
+        (Some(embedded), Some(requested)) if embedded != requested => {
+            return Err(ToolsListError::InvalidCursor {
+                cursor: cursor.to_owned(),
+                reason: "pageSize 与游标内嵌的页大小不一致",
+            });
+        }
+        (Some(embedded), _) => embedded,
+        (None, Some(requested)) => requested,
+        (None, None) => default_page_size,
+    };
     if offset >= TOOL_COUNT || !offset.is_multiple_of(page_size) {
         return Err(ToolsListError::CursorOutOfBounds {
             cursor: cursor.to_owned(),
             page_size,
         });
     }
-    Ok(offset)
+    Ok((offset, page_size))
 }
 
 impl ToolSpec {

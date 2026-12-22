@@ -19,6 +19,7 @@
         "inertMidiCcLanes",
         "irFallbackSynthesized",
         "lossyHeadroomAttenuated",
+        "masterAlignmentNotConverged",
         "masterBusMuted",
         "masterBusSoloIgnored",
         "masterFaderAboveUnity",

@@ -5024,6 +5024,59 @@ fn reject_misspelled_effect_params(
                      tracks[].inserts[].unrecognisedParams 里",))
 }
 
+/// 内置合成器（InternalInstrument）引擎消费参数的合法值域。
+/// 返回 `(min, max, must_be_integer)`；引擎对这些参数做静默钳制/取整，
+/// 写入侧在此统一响亮拒绝，与 `cutoff_hz` 等已登记效果参数同口径。
+fn builtin_instrument_param_range(name: &str) -> Option<(f64, f64, bool)> {
+    let lower = name.to_ascii_lowercase();
+    let (min, max, integer) = match lower.as_str() {
+        "cutoff_hz" | "cutoff" => (20.0, 20_000.0, false),
+        "resonance" | "res" => (0.0, 1.0, false),
+        "drive" => (0.0, 1.0, false),
+        "osc1_wave" | "osc2_wave" => (0.0, 4.0, true),
+        "osc1_level" | "osc2_level" => (0.0, 1.0, false),
+        "osc1_detune_cents" | "osc2_detune_cents" => (-4_800.0, 4_800.0, false),
+        "attack_s" | "decay_s" | "release_s" => (0.0, 60.0, false),
+        "sustain" => (0.0, 1.0, false),
+        "lfo_wave" => (0.0, 3.0, true),
+        "lfo_rate_hz" => (0.0, 100.0, false),
+        "lfo_depth" => (0.0, 1_200.0, false),
+        "lfo_target" => (0.0, 2.0, true),
+        "filter_env_attack_s" | "filter_env_decay_s" | "filter_env_release_s" => (0.0, 60.0, false),
+        "filter_env_sustain" => (0.0, 1.0, false),
+        "filter_env_depth" => (0.0, 4.0, false),
+        "glide_s" | "portamento_s" => (0.0, 10.0, false),
+        _ => return None,
+    };
+    Some((min, max, integer))
+}
+
+fn validate_builtin_instrument_param(name: &str, value: f32) -> Result<(), Fault> {
+    let Some((min, max, integer)) = builtin_instrument_param_range(name) else {
+        return Ok(());
+    };
+    let value_f64 = f64::from(value);
+    let valid =
+        value.is_finite() && (min..=max).contains(&value_f64) && (!integer || value.fract() == 0.0);
+    if valid {
+        return Ok(());
+    }
+    Err(fault_json!(invalid_param, format!(
+            "内置合成器参数 `{name}` 超出合法范围 {min}..={max}{}，实际收到 {value}",
+            if integer { "（必须是整数）" } else { "" }
+        ), "reason": "deviceParamOutOfRange",
+            "paramName": name,
+            "min": min,
+            "max": max,
+            "received": value_f64,
+            "integerOnly": integer,
+            "hint": if integer {
+                "该参数是枚举下标（整数）: osc1_wave/osc2_wave 0..=4; lfo_wave 0..=3 (0正弦,1三角,2方波,3锯齿); lfo_target 0..=2 (0 Pitch,1 Amplitude,2 Cutoff)"
+            } else {
+                "把值改到合法范围内再重试"
+            },))
+}
+
 /// 解析 `device.params[]` 的一个元素。
 fn parse_device_param(item: &Value) -> Result<ParameterValue, Fault> {
     let object = item.as_object().ok_or_else(|| {
@@ -5062,6 +5115,7 @@ fn parse_device_param(item: &Value) -> Result<ParameterValue, Fault> {
     } else {
         read_number(object, "value")?
     };
+    validate_builtin_instrument_param(&name, value)?;
     let unit = match object.get("unit") {
         None | Some(Value::Null) => None,
         Some(Value::String(text)) => Some(text.clone()),
@@ -7378,6 +7432,7 @@ fn compile_inner(
                                 ));
                             }
                         }
+                        validate_builtin_instrument_param(&resolved_param_name, *value)?;
                         if let Some(echoes) = param_echoes.as_deref_mut() {
                             let StaticLane::DeviceParam {
                                 slot_index: echo_slot,
@@ -7528,6 +7583,24 @@ fn compile_inner(
                             "reason": "clipPlacementNotFound",
                             "hint": clip_placement_not_found_hint(track, placement_id),)
                 })?;
+                if placement.loop_config.enabled
+                    && *new_duration_ticks > 0
+                    && placement.loop_config.end_tick > *new_duration_ticks
+                {
+                    return Err(fault_json!(
+                        invalid_param,
+                        format!(
+                            "新摆放时长 {} 小于已启用的循环终点 {}（循环区间必须落在摆放范围内；先改循环区间或关闭循环再缩短）",
+                            new_duration_ticks, placement.loop_config.end_tick
+                        ),
+                        "field": format!("{}.{}", SET_CLIP_PLACEMENT_DURATION_KIND, SET_CLIP_PLACEMENT_DURATION_DURATION_FIELD),
+                        "reason": "loopEndBeyondPlacement",
+                        "placementId": placement_id.to_canonical_string(),
+                        "loopEndTick": placement.loop_config.end_tick,
+                        "received": new_duration_ticks,
+                        "max": placement.duration_ticks
+                    ));
+                }
                 Op::SetClipPlacementDuration {
                     track_id: *track_id,
                     placement_id: *placement_id,
@@ -9612,6 +9685,20 @@ fn build_placement(
         None if loop_enabled => content_extent.unwrap_or(duration_ticks),
         None => 0,
     };
+    if loop_enabled && duration_ticks > 0 && loop_end_tick > duration_ticks {
+        return Err(fault_json!(
+            invalid_param,
+            format!(
+                "loopEndTick {} 超过摆放时长 {}（循环区间必须落在摆放范围内，否则超出的循环终点不会生效）",
+                loop_end_tick, duration_ticks
+            ),
+            "field": format!("{PLACEMENT_FIELD}.{LOOP_END_TICK_FIELD}"),
+            "reason": "loopEndBeyondPlacement",
+            "durationTicks": duration_ticks,
+            "received": loop_end_tick,
+            "max": duration_ticks
+        ));
+    }
     let placement_id = match object.get("placementId") {
         Some(value) => {
             let text = value.as_str().ok_or_else(|| {
