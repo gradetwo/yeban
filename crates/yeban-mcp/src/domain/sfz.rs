@@ -4416,7 +4416,8 @@ pub(super) fn voice_end_frames(
                 }
             }
             let policy = region.note_polyphony;
-            if !policy.is_unlimited() {
+            let unlimited_selfmask = policy.is_unlimited() && policy.self_mask;
+            if !policy.is_unlimited() || unlimited_selfmask {
                 let polyphony_group = region.group;
                 loop {
                     let mut candidates: Vec<usize> = active
@@ -4430,7 +4431,9 @@ pub(super) fn voice_end_frames(
                         })
                         .map(|(index, _)| index)
                         .collect();
-                    if candidates.len() < policy.limit as usize {
+                    if (unlimited_selfmask && candidates.is_empty())
+                        || (!unlimited_selfmask && candidates.len() < policy.limit as usize)
+                    {
                         break;
                     }
                     candidates.sort_by_key(|&voice| (active[voice].order, active[voice].note));

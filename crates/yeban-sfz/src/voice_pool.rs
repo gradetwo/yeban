@@ -322,9 +322,10 @@ impl VoicePool {
         handle: VoiceHandle,
         policy: NotePolyphony,
     ) -> Result<usize, SfzError> {
-        if policy.is_unlimited() {
+        if policy.is_unlimited() && !policy.self_mask {
             return Ok(0);
         }
+        let unlimited_selfmask = policy.is_unlimited();
         let (note, group, velocity, index) = {
             let slot = self.voice(handle).ok_or(SfzError::StaleVoiceHandle)?;
             (slot.note, slot.group, slot.velocity, handle.index as usize)
@@ -349,7 +350,7 @@ impl VoicePool {
                 }
             }
         }
-        if standing < limit {
+        if !unlimited_selfmask && standing < limit {
             return Ok(0);
         }
         let Some(mut victim) = first_victim.map(|(_, _, victim)| victim) else {
@@ -370,7 +371,7 @@ impl VoicePool {
             }
             standing -= 1;
             ended += 1;
-            if standing < limit {
+            if (!unlimited_selfmask && standing < limit) || (unlimited_selfmask && standing == 0) {
                 break;
             }
             let Some(next) = self.polyphony_victim(index, note, group, velocity, policy) else {

@@ -1136,12 +1136,19 @@ impl SfzVoicePool {
         group: u32,
         policy: NotePolyphony,
     ) {
-        if policy.is_unlimited() {
+        if policy.is_unlimited() && !policy.self_mask {
             return;
         }
+        let unlimited_selfmask = policy.is_unlimited();
         let limit = policy.limit as usize;
         let mut standing = self.standing_same_key(plan, note, group);
-        while standing >= limit {
+        loop {
+            if !unlimited_selfmask && standing < limit {
+                break;
+            }
+            if unlimited_selfmask && standing == 0 {
+                break;
+            }
             let Some(victim) = self.note_polyphony_victim(plan, note, velocity, group, policy)
             else {
                 break;
