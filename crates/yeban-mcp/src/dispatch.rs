@@ -595,6 +595,37 @@ impl Dispatcher {
         let cacheable_tool = !is_effectively_read_only(call, None);
         let args_fingerprint = canonical_args_fingerprint(call);
         if cacheable_tool && let Some(key) = scoped_idempotency_key(call) {
+            if let Some(cached) = self.idempotency.get(&key)
+                && cached.args_fingerprint != args_fingerprint
+            {
+                // ISS-MXY0H3ZW / ISS-MXY0H3B1 / ISS-MXY03NJA：同一个
+                // idempotencyKey 换了 arguments 时，旧实现把它当 stale 删掉后
+                // 静默执行新操作（cleanup confirm:false→true、move_track 二次
+                // 移动、export/render 二次写盘）。约定是「同键只绑定同一组实参」：
+                // 异参必须响亮冲突，且本次一位不动。
+                let raw_key = call.idempotency_key().unwrap_or_default().to_owned();
+                let data = serde_json::json!({
+                    "reason": "idempotencyKeyConflict",
+                    "tool": call.tool.name,
+                    "idempotencyKey": raw_key,
+                    "firstArgsFingerprint": cached.args_fingerprint.as_str(),
+                    "thisArgsFingerprint": args_fingerprint.as_str(),
+                    "hint": "同一 idempotencyKey 已用于另一组 arguments，本次未执行任何操作；要执行新操作请换一个新的 idempotencyKey，完全相同的重试才会回放首次结果",
+                    "nextStep": {
+                        "action": "换新的 idempotencyKey 重新发起这次调用；不要复用旧 key 改参数",
+                    },
+                });
+                let value = serde_json::json!({
+                    "status": "error",
+                    "error": {
+                        "code": "CONFLICT",
+                        "message": "idempotencyKey 冲突：同一 key 已绑定不同的 arguments，本次调用未执行（工程未改）；换新 key 再试",
+                        "data": data,
+                    },
+                });
+                let enriched = crate::recovery::enrich_tool_value(value, call, &self.domain);
+                return (200, Ok(wrap_mcp_call_result(enriched, call.tool.name)));
+            }
             let valid_hit = self.idempotency.get(&key).is_some_and(|cached| {
                 cached.args_fingerprint == args_fingerprint
                     && cached.state_revision == self.domain.state_revision()
@@ -667,11 +698,6 @@ fn scoped_idempotency_key(call: &ToolCall) -> Option<String> {
 /// 是否为只读调用（只读工具永不进幂等缓存，避免状态变更后返回陈旧快照）。
 fn is_effectively_read_only(call: &ToolCall, result: Option<&Value>) -> bool {
     if call.tool.side_effect == crate::tools::SideEffect::ReadOnly {
-        return true;
-    }
-    if call.tool.name == "yeban_cleanup_unused_assets"
-        && call.arguments.get("confirm").and_then(Value::as_bool) != Some(true)
-    {
         return true;
     }
     if let Some(value) = result {

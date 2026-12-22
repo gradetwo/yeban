@@ -38,7 +38,9 @@ pub struct MxlLimits {
 impl Default for MxlLimits {
     fn default() -> Self {
         Self {
-            max_entry_bytes: 64 * 1024 * 1024,
+            // ISS-MXXJ9LYG：与压缩输入 32 MiB 上限同口径；几十 KB 的解压炸弹不
+            // 应靠 64 MiB 上界放行到 40 MB 谱面（纯文本 34 MB 反被 read_bounded 拒）。
+            max_entry_bytes: 32 * 1024 * 1024,
             max_entries: 1024,
             max_name_bytes: 4096,
         }
