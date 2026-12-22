@@ -221,18 +221,6 @@ impl Degree {
         })
     }
 
-    /// 调内叠置三度的三和弦性质。
-    fn diatonic_quality(key: &Scale, degree: u8) -> RomanQuality {
-        match key.triad_quality(u16::from(degree - 1)) {
-            ChordKind::Major => RomanQuality::Major,
-            ChordKind::Minor => RomanQuality::Minor,
-            ChordKind::Diminished => RomanQuality::Diminished,
-            ChordKind::Augmented => RomanQuality::Augmented,
-            ChordKind::HalfDiminished7 => RomanQuality::HalfDiminished,
-            _ => RomanQuality::Major,
-        }
-    }
-
     /// 在给定调上求出具体和弦。
     #[must_use]
     pub fn to_chord(self, key: &Scale) -> Chord {
@@ -256,20 +244,9 @@ impl Degree {
         };
         let kind = if let Some(explicit) = self.suffix {
             explicit
-        } else if self.accidental == 0 {
-            let quality = Self::diatonic_quality(key, self.degree);
-            match (quality, self.quality) {
-                (RomanQuality::Major, _) => RomanQuality::Major,
-                (RomanQuality::Diminished, _) => RomanQuality::Diminished,
-                (RomanQuality::Augmented, _) => RomanQuality::Augmented,
-                (RomanQuality::Minor, RomanQuality::Major | RomanQuality::Augmented) => {
-                    RomanQuality::Major
-                }
-                (RomanQuality::Minor, _) => RomanQuality::Minor,
-                (RomanQuality::HalfDiminished, _) => RomanQuality::Diminished,
-            }
-            .triad_kind()
         } else {
+            // 罗马数字大小写就是显式性质（`i` = 小三和弦、`II` = 大三和弦）；
+            // 不得再被调内自然三和弦性质覆盖，否则 C 大调里 `i` 被静默当成 I。
             self.quality.triad_kind()
         };
         Chord {
