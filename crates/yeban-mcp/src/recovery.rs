@@ -1158,6 +1158,22 @@ fn next_step_for_domain_inner(
                 "action": "该提案已是终态（或不是 open），原样重放不会成功；先用 yeban_list_proposals 查看当前仍可操作的提案"
             });
         }
+        Some("exportTargetExists") => {
+            if call.tool.param("overwrite").is_some() {
+                let mut arguments = call.arguments.clone();
+                arguments.insert("overwrite".to_owned(), Value::Bool(true));
+                return json!({
+                    "tool": call.tool.name,
+                    "arguments": Value::Object(arguments),
+                    "action": "目标已存在：优先换一个空输出路径；若确认覆盖，按此模板带 overwrite:true 重试（不要再原样重放被拒调用）"
+                });
+            }
+            return json!({
+                "tool": "yeban_query_project",
+                "arguments": {},
+                "action": "目标已存在且本工具无 overwrite 参数：换一个新的输出路径后重试，不要原样重放"
+            });
+        }
         Some("no-history" | "no-redo") => {
             return json!({
                 "tool": "yeban_query_project",

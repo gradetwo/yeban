@@ -2311,9 +2311,10 @@ fn collisions_fault(paths: &[PathBuf], why: &str) -> Fault {
                 .iter()
                 .map(|path| path.display().to_string())
                 .collect::<Vec<_>>(),
+            "reason": "exportTargetExists",
             "count": paths.len(),
             "why": why,
-            "hint": "换一个空目录 (outDir), 或先移走这些文件",
+            "hint": "换一个空目录 (outDir), 或先移走这些文件；也可以显式 overwrite:true 覆盖",
         }),
     )
 }
