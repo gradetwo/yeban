@@ -1945,7 +1945,11 @@ pub fn plan_midi_import(
     parsed: &ParsedMidi,
     options: &MidiImportOptions,
 ) -> Result<MidiImportPlan, MidiImportError> {
-    if parsed.notes.is_empty() && parsed.control_changes.is_empty() {
+    let has_metadata_only_content = parsed.aux_events.total() > 0
+        || !parsed.lyrics.is_empty()
+        || !parsed.key_signatures.is_empty()
+        || !parsed.pitch_bends.is_empty();
+    if parsed.notes.is_empty() && parsed.control_changes.is_empty() && !has_metadata_only_content {
         return Err(MidiImportError::Empty(
             "解析出的音符与 CC 事件数均为 0".to_owned(),
         ));

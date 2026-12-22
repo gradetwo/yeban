@@ -792,7 +792,7 @@ impl<'r, 'e, 'a> PartWriter<'r, 'e, 'a> {
                         let bpm = 60_000_000.0 / f64::from(mpqn);
                         let _ = writeln!(
                             xml,
-                            "<direction><direction-type><words></words></direction-type><sound tempo=\"{bpm:.6}\"/></direction>"
+                            "<direction><direction-type><words>tempo</words></direction-type><sound tempo=\"{bpm:.9}\"/></direction>"
                         );
                         self.report.tempo_events += 1;
                     }
