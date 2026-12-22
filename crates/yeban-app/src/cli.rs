@@ -5576,7 +5576,7 @@ pub fn run_batch(options: &Options) -> Result<Vec<String>, CliError> {
         let report = if options.record_source.as_deref() == Some("tone") {
             crate::record_wav::record_test_tone(path, &record_options)
         } else {
-            crate::record_wav::record_project_under(
+            crate::record_wav::record_project_with_assets_under(
                 recorded_bound_project
                     .as_ref()
                     .unwrap_or(&loaded.archive.project),
@@ -5585,6 +5585,7 @@ pub fn run_batch(options: &Options) -> Result<Vec<String>, CliError> {
                 loaded_sfz
                     .clone()
                     .map(|(instrument, sfz_path)| (instrument, Some(sfz_path))),
+                &loaded.archive.assets,
                 project_dir.as_deref(),
             )
         }

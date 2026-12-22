@@ -2329,6 +2329,12 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "可选: `true` 时把 AuxReturn 总线也当成一等分轨导出（逐轨隔离渲染、取其在主总线上的实际贡献）；缺省 `false`：AuxReturn 总线不占序号、不出文件，在 `data.skippedTracks[]` 以 `auxReturnBus` 点名",
             ),
             param(
+                "sampleRate",
+                "integer",
+                false,
+                "可选输出采样率 (Hz): 44100 / 48000 / 88200 / 96000 / 192000；缺省 = 工程采样率。分轨与清单的 stemsBasis.sampleRate 同此口径",
+            ),
+            param(
                 "overwrite",
                 "boolean",
                 false,

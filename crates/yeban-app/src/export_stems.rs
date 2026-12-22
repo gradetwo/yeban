@@ -325,6 +325,7 @@ pub fn existing_target_files(
         out_dir: out_dir.to_path_buf(),
         track_ids: None,
         include_buses: false,
+        sample_rate: None,
     };
     let mut targets: Vec<std::path::PathBuf> = stems::stem_target_paths(project, &request)
         .into_iter()

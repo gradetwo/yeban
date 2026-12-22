@@ -1612,6 +1612,22 @@ pub fn record_project_under(
     )>,
     project_dir: Option<&Path>,
 ) -> Result<RecordReport, RecordError> {
+    record_project_with_assets_under(project, path, options, sfz, &[], project_dir)
+}
+
+/// 同 [`record_project_under`]，并注入工程归档里的资产字节（内嵌音频片段与
+/// 内嵌 SFZ 样本随录音一起渲染，与 `--export-wav` 同口径）。
+pub fn record_project_with_assets_under(
+    project: &yeban_model::YebanProjectV1,
+    path: &Path,
+    options: &RecordOptions,
+    sfz: Option<(
+        std::sync::Arc<yeban_engine::sfz_instrument::SfzInstrument>,
+        Option<PathBuf>,
+    )>,
+    assets: &[(yeban_model::AssetHash, Vec<u8>)],
+    project_dir: Option<&Path>,
+) -> Result<RecordReport, RecordError> {
     if options.seconds <= 0.0 {
         return Err(RecordError::Invalid("录制秒数必须大于 0".to_owned()));
     }
@@ -1636,7 +1652,7 @@ pub fn record_project_under(
         project,
         wav_options,
         sfz,
-        &[],
+        assets,
         project_dir,
     )
     .map_err(|error| RecordError::Render(error.to_string()))?;

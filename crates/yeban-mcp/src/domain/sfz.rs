@@ -3641,9 +3641,36 @@ fn region_pan_gains(pan_percent: f32) -> (f32, f32) {
     if !pan_percent.is_finite() || pan_percent == 0.0 {
         return (1.0, 1.0);
     }
+    // 与主总线绑定渲染的 SFZ 声部同一套"连续中心恒等"等功率声相律
+    // （`centered_pan_gains(pan, ConstantPowerMinus3dB)`）：pan=0 恒为 (1,1)，
+    // 离开中心时对侧声道按等功率衰减并相对中心归一化。旧实现直接用
+    // cos/sin 等功率，中心有 -3 dB 跳变且与主渲染路径电平不一致。
     let p = (pan_percent / 100.0).clamp(-1.0, 1.0);
-    let angle = (p + 1.0) * 0.5 * std::f32::consts::FRAC_PI_2;
-    (libm::cosf(angle).max(0.0), libm::sinf(angle).max(0.0))
+    let raw = |position: f32| {
+        let angle = (position + 1.0) * std::f32::consts::FRAC_PI_4;
+        (libm::cosf(angle).max(0.0), libm::sinf(angle).max(0.0))
+    };
+    let (l, r) = raw(p);
+    let (center_l, center_r) = raw(0.0);
+    if p > 0.0 {
+        (
+            if center_l > 0.0 {
+                (l / center_l).min(1.0)
+            } else {
+                l
+            },
+            1.0,
+        )
+    } else {
+        (
+            1.0,
+            if center_r > 0.0 {
+                (r / center_r).min(1.0)
+            } else {
+                r
+            },
+        )
+    }
 }
 
 pub(super) struct NoteWave {

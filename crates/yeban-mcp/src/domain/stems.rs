@@ -101,6 +101,8 @@ pub struct StemRequest {
     pub track_ids: Option<Vec<EntityId>>,
     /// 缺省不导 AuxReturn 总线（T-FIX-1932：它与单喂入源轨逐字节重复）；
     pub include_buses: bool,
+    /// 可选输出采样率；`None` = 工程采样率（`RenderRequest.sampleRate` 会重采样素材）。
+    pub sample_rate: Option<yeban_model::SampleRate>,
 }
 
 impl StemRequest {
@@ -117,7 +119,14 @@ impl StemRequest {
                 )
             }),
             "includeBuses": self.include_buses,
+            "sampleRate": self.sample_rate.map_or(Value::Null, |rate| Value::from(rate.hz())),
         })
+    }
+
+    /// 本次导出实际使用的采样率。
+    #[must_use]
+    pub fn effective_sample_rate(&self, project: &YebanProjectV1) -> yeban_model::SampleRate {
+        self.sample_rate.unwrap_or_else(|| project.sample_rate())
     }
 }
 
@@ -304,10 +313,40 @@ pub fn validate(arguments: &Map<String, Value>) -> Result<StemRequest, Fault> {
             ));
         }
     };
+    let sample_rate = match arguments.get("sampleRate") {
+        None | Some(Value::Null) => None,
+        Some(Value::Number(number)) => {
+            let hz = number
+                .as_u64()
+                .and_then(|raw| u32::try_from(raw).ok())
+                .unwrap_or(0);
+            let rate = yeban_model::SampleRate::from_hz(hz).map_err(|_| {
+                Fault::invalid_param(
+                    format!(
+                        "`sampleRate` 必须是受支持的采样率之一: 44100 / 48000 / 88200 / 96000 / 192000 Hz, 实际收到 {number}"
+                    ),
+                    json!({
+                        "field": "sampleRate",
+                        "reason": "sampleRateOutOfRange",
+                        "received": number,
+                        "supported": [44100, 48000, 88200, 96000, 192000],
+                    }),
+                )
+            })?;
+            Some(rate)
+        }
+        Some(other) => {
+            return Err(Fault::invalid_param(
+                "`sampleRate` 必须是整数 Hz",
+                json!({ "field": "sampleRate", "received": other }),
+            ));
+        }
+    };
     Ok(StemRequest {
         out_dir,
         track_ids,
         include_buses,
+        sample_rate,
     })
 }
 
@@ -1175,7 +1214,7 @@ pub fn export_streaming_with_progress_cancellable(
             Vec::new(),
             0,
             0,
-            project.sample_rate().hz(),
+            request.effective_sample_rate(project).hz(),
             missing,
             Vec::new(),
         ));
@@ -1391,7 +1430,12 @@ fn export_with_sink(
         track_total: 0,
     });
     let basis_project = project_without_audition(project);
-    let basis_request = stem_render_request(&basis_project, None, None);
+    let basis_request = stem_render_request(
+        &basis_project,
+        None,
+        None,
+        request.effective_sample_rate(project),
+    );
     let baseline_progress = |track_done: u64, track_total: u64| {
         emit_progress(&StemProgress {
             done: 0,
@@ -1421,7 +1465,7 @@ fn export_with_sink(
                 Vec::new(),
                 0,
                 0,
-                project.sample_rate().hz(),
+                request.effective_sample_rate(project).hz(),
                 missing_ids_for_cancel(project, request),
                 Vec::new(),
             ));
@@ -1568,7 +1612,7 @@ fn export_with_sink(
             skipped,
             1,
             basis.frames,
-            project.sample_rate().hz(),
+            request.effective_sample_rate(project).hz(),
             planned_ids,
             Vec::new(),
         ));
@@ -1686,7 +1730,12 @@ fn export_with_sink(
                     });
                 }
             }
-            let stem_request = stem_render_request(&stem_project, Some(basis.frames), Some(path));
+            let stem_request = stem_render_request(
+                &stem_project,
+                Some(basis.frames),
+                Some(path),
+                request.effective_sample_rate(project),
+            );
             let track_name = name;
             let track_progress = move |track_done: u64, track_total: u64| {
                 emit_progress(&StemProgress {
@@ -1729,7 +1778,7 @@ fn export_with_sink(
                 skipped,
                 renders,
                 basis.frames,
-                project.sample_rate().hz(),
+                request.effective_sample_rate(project).hz(),
                 planned_ids.clone(),
                 durability_warnings,
             ));
@@ -1751,7 +1800,7 @@ fn export_with_sink(
                 skipped,
                 renders,
                 basis.frames,
-                project.sample_rate().hz(),
+                request.effective_sample_rate(project).hz(),
                 planned_ids.clone(),
                 durability_warnings,
             ));
@@ -1815,7 +1864,7 @@ fn export_with_sink(
                         skipped,
                         renders,
                         basis.frames,
-                        project.sample_rate().hz(),
+                        request.effective_sample_rate(project).hz(),
                         planned_ids.clone(),
                         durability_warnings,
                     ));
@@ -1834,7 +1883,7 @@ fn export_with_sink(
                     skipped,
                     renders,
                     basis.frames,
-                    project.sample_rate().hz(),
+                    request.effective_sample_rate(project).hz(),
                     planned_ids.clone(),
                     durability_warnings,
                 ));
@@ -1884,7 +1933,7 @@ fn export_with_sink(
                             &skipped,
                             renders,
                             basis.frames,
-                            project.sample_rate().hz(),
+                            request.effective_sample_rate(project).hz(),
                             &remaining,
                             &durability_warnings,
                             &strip_warnings,
@@ -1896,7 +1945,7 @@ fn export_with_sink(
                             &remaining,
                             renders,
                             basis.frames,
-                            project.sample_rate().hz(),
+                            request.effective_sample_rate(project).hz(),
                             &fault,
                             &temp_path,
                             position + 1,
@@ -1942,7 +1991,7 @@ fn export_with_sink(
         skipped,
         renders,
         basis_frames: basis.frames,
-        sample_rate: project.sample_rate().hz(),
+        sample_rate: request.effective_sample_rate(project).hz(),
         streamed: sink.is_some(),
         durability_warnings,
         strip_warnings,
@@ -2349,10 +2398,12 @@ fn stem_render_request(
     project: &YebanProjectV1,
     frames: Option<u64>,
     path: Option<PathBuf>,
+    sample_rate: yeban_model::SampleRate,
 ) -> render::RenderRequest {
+    let _ = project;
     render::RenderRequest {
         format_index: 0,
-        sample_rate: project.sample_rate(),
+        sample_rate,
         normalize: false,
         frames,
         duration_seconds_bits: None,

@@ -7702,6 +7702,18 @@ fn plan_render_sfz_wav(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> 
         None
     };
     let sfz_path = instrument.path.clone();
+    // 与 `yeban_load_sfz` 的 ccCensus / 主渲染同一份「生效种子」：文件
+    // `<control> set_ccN` 缺省 ⊕ 用户显式 initialCc；旧实现只传用户映射，
+    // 导致 `*_oncc` 调制与门控在单渲路径忽略文件种子。
+    let effective_cc: std::collections::BTreeMap<u8, u8> = instrument
+        .cc_seed_defaults
+        .iter()
+        .filter_map(|(controller, value)| {
+            u8::try_from(*controller)
+                .ok()
+                .map(|controller| (controller, *value))
+        })
+        .collect();
     let outcome = instrument.with_instrument(|parsed| {
         sfz::render(
             parsed,
@@ -7710,7 +7722,7 @@ fn plan_render_sfz_wav(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> 
             request.frames,
             request.sample_rate,
             Some(sfz_path.as_path()),
-            &instrument.initial_cc,
+            &effective_cc,
             instrument.limits,
         )
     })??;
