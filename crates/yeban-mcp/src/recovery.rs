@@ -939,8 +939,56 @@ fn argument_path_remove(root: &mut Value, steps: &[ArgumentPathStep]) -> bool {
     }
 }
 
+fn find_argument_key_paths(value: &Value, key: &str, prefix: &str, out: &mut Vec<String>) {
+    match value {
+        Value::Object(map) => {
+            for (child_key, child) in map {
+                let path = if prefix.is_empty() {
+                    child_key.clone()
+                } else {
+                    format!("{prefix}.{child_key}")
+                };
+                if child_key == key {
+                    out.push(path.clone());
+                }
+                find_argument_key_paths(child, key, &path, out);
+            }
+        }
+        Value::Array(items) => {
+            for (index, child) in items.iter().enumerate() {
+                find_argument_key_paths(child, key, &format!("{prefix}[{index}]"), out);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// 解析错误 `field` 在模板里的实际路径：先按显式路径找，找不到时
+/// 递归定位嵌套同名字段（例如 `setTransportConfig` 的 `metronomeVolume`
+/// 实际位于 `ops[0].metronomeVolume`）。
+fn resolve_argument_field_path(template: &Map<String, Value>, field: &str) -> Option<String> {
+    let normalized = field.strip_prefix("arguments.").unwrap_or(field);
+    let root = Value::Object(template.clone());
+    if let Some(steps) = parse_argument_path(normalized)
+        && argument_path_get(&root, &steps).is_some()
+    {
+        return Some(normalized.to_owned());
+    }
+    let leaf = normalized
+        .split(['.', '['])
+        .filter(|part| !part.is_empty())
+        .last()
+        .unwrap_or(normalized)
+        .trim_end_matches(']');
+    let mut found = Vec::new();
+    find_argument_key_paths(&root, leaf, "", &mut found);
+    found.into_iter().next()
+}
+
 fn set_argument_field(template: &mut Map<String, Value>, field: &str, value: Value) -> bool {
-    let Some(steps) = parse_argument_path(field) else {
+    let resolved = resolve_argument_field_path(template, field)
+        .unwrap_or_else(|| field.strip_prefix("arguments.").unwrap_or(field).to_owned());
+    let Some(steps) = parse_argument_path(&resolved) else {
         return false;
     };
     let mut root = Value::Object(std::mem::take(template));
@@ -952,7 +1000,9 @@ fn set_argument_field(template: &mut Map<String, Value>, field: &str, value: Val
 }
 
 fn remove_argument_field(template: &mut Map<String, Value>, field: &str) -> bool {
-    let Some(steps) = parse_argument_path(field) else {
+    let resolved = resolve_argument_field_path(template, field)
+        .unwrap_or_else(|| field.strip_prefix("arguments.").unwrap_or(field).to_owned());
+    let Some(steps) = parse_argument_path(&resolved) else {
         return false;
     };
     let mut root = Value::Object(std::mem::take(template));
@@ -964,7 +1014,8 @@ fn remove_argument_field(template: &mut Map<String, Value>, field: &str) -> bool
 }
 
 fn argument_field_f64(template: &Map<String, Value>, field: &str) -> Option<f64> {
-    let steps = parse_argument_path(field)?;
+    let resolved = resolve_argument_field_path(template, field)?;
+    let steps = parse_argument_path(&resolved)?;
     let root = Value::Object(template.clone());
     argument_path_get(&root, &steps)?.as_f64()
 }
@@ -1036,7 +1087,7 @@ fn sanitize_next_step_arguments(
                 "invalidParameterRange" => {
                     let key = first_backticked(detail)?;
                     let (min, max) = range_from_detail(detail)?;
-                    let current = template.get(key).and_then(Value::as_f64).unwrap_or(min);
+                    let current = argument_field_f64(template, key).unwrap_or(min);
                     let fixed = current.clamp(min, max);
                     let value = if min.fract() == 0.0 && max.fract() == 0.0 && fixed.fract() == 0.0
                     {
@@ -1044,7 +1095,9 @@ fn sanitize_next_step_arguments(
                     } else {
                         json!(fixed)
                     };
-                    template.insert(key.to_owned(), value.clone());
+                    if !set_argument_field(template, key, value.clone()) {
+                        return None;
+                    }
                     Some(format!(
                         "已将 `{key}` 从越界值修正为 {value}（合法区间 {min}..={max}）；按本模板重试"
                     ))
@@ -1615,6 +1668,9 @@ fn corrected_with_value(call: &ToolCall, path: Option<&str>, value: Value) -> Ma
     let mut arguments = call.arguments.clone();
     arguments.remove(crate::tools::IDEMPOTENCY_KEY_PARAM);
     if let Some(path) = path {
+        if set_argument_field(&mut arguments, path, value.clone()) {
+            return arguments;
+        }
         let key = path
             .strip_prefix("arguments.")
             .unwrap_or(path)
