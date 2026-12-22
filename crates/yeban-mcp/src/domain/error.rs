@@ -315,7 +315,8 @@ pub fn code_for_model(error: &ModelError) -> ErrorCode {
         | ModelError::SidechainDestinationAlreadyKeyed { .. }
         | ModelError::SceneSlotTrackMismatch { .. }
         | ModelError::AudioClipTransformOnLoopingPlacement { .. }
-        | ModelError::PlaybackMarkerTickOccupied { .. } => ErrorCode::Conflict,
+        | ModelError::PlaybackMarkerTickOccupied { .. }
+        | ModelError::SectionOverlap { .. } => ErrorCode::Conflict,
     }
 }
 

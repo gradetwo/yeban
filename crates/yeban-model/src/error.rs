@@ -59,6 +59,15 @@ pub enum ModelError {
         value: u8,
     },
 
+    /// 段落区间与另一段落重叠。
+    #[error("section {section} overlaps existing section {existing}")]
+    SectionOverlap {
+        /// 新段落身份。
+        section: crate::ids::EntityId,
+        /// 重叠的既有段落身份。
+        existing: crate::ids::EntityId,
+    },
+
     /// 同一 tick 已存在播放标记。
     #[error("playback marker tick {tick} already occupied")]
     PlaybackMarkerTickOccupied {

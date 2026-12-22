@@ -2785,6 +2785,16 @@ impl Op {
                 self.reject_if(new_section.id != *section_id)?;
                 new_section.validate()?;
                 self.reject_if(doc.sections.get(section_id) != old_section.as_ref())?;
+                if let Some(existing) = doc.sections.values().find(|existing| {
+                    existing.id != *section_id
+                        && existing.start_tick < new_section.end_tick
+                        && new_section.start_tick < existing.end_tick
+                }) {
+                    return Err(ModelError::SectionOverlap {
+                        section: new_section.id,
+                        existing: existing.id,
+                    });
+                }
                 Ok(())
             }
             Self::RemoveSection {
@@ -5296,5 +5306,48 @@ mod playback_marker_tick_tests {
             ModelError::PlaybackMarkerTickOccupied { tick: 960 }
         ));
         assert_eq!(project.markers.len(), 1);
+    }
+}
+
+#[cfg(test)]
+mod section_overlap_tests {
+    use super::*;
+
+    #[test]
+    fn overlapping_sections_are_rejected() {
+        let mut project = YebanProjectV1::default();
+        let first_id = EntityId::new();
+        Op::SetSection {
+            section_id: first_id,
+            old_section: None,
+            new_section: crate::project::SectionV3 {
+                id: first_id,
+                name: "A".to_owned(),
+                start_tick: 0,
+                end_tick: 1920,
+                color: None,
+            },
+        }
+        .apply(&mut project)
+        .expect("first section");
+        let second_id = EntityId::new();
+        let error = Op::SetSection {
+            section_id: second_id,
+            old_section: None,
+            new_section: crate::project::SectionV3 {
+                id: second_id,
+                name: "B".to_owned(),
+                start_tick: 1440,
+                end_tick: 2880,
+                color: None,
+            },
+        }
+        .apply(&mut project)
+        .expect_err("overlapping section must be rejected");
+        assert!(matches!(
+            error,
+            ModelError::SectionOverlap { existing, .. } if existing == first_id
+        ));
+        assert_eq!(project.sections.len(), 1);
     }
 }
