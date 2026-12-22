@@ -928,7 +928,7 @@ impl Domain {
         Ok(())
     }
 
-    /// 释放当前工程（`yeban_close_project` 的落点）。
+    /// 释放当前工程（`yeban_close_project` 的落点）：返回 `(工程路径, 是否持有并释放了排他锁)`。
     fn release(&mut self) -> Option<(PathBuf, bool)> {
         let active = self.active.take()?;
         self.graph = undo_session::UndoGraph::default();
@@ -948,8 +948,8 @@ impl Domain {
             engine.lane_pdc_unarmed_groups = None;
             engine.lane_pdc_clamped_frames = None;
         }
-        let saved = !active.read_only;
-        Some((active.path, saved))
+        let held_lock = active.lock.is_some() && !active.read_only;
+        Some((active.path, held_lock))
     }
 }
 
@@ -9384,7 +9384,9 @@ fn apply_close(
     let ephemeral_sample_copy = domain.is_ephemeral_sample_copy();
     let was_read_only = domain.is_read_only();
     let lock_file = domain.lock_path().map(|lock| lock.display().to_string());
-    let released = domain.release().is_some();
+    let closed = domain.release();
+    let released = closed.is_some();
+    let released_lock = closed.is_some_and(|(_, lock)| lock);
     let mut temp_copy_removed = false;
     let mut temp_copy_cleanup_error = None;
     if ephemeral_sample_copy && released {
@@ -9398,7 +9400,7 @@ fn apply_close(
         "path": path.display().to_string(),
         "saveFirst": save_first,
         "saved": saved,
-        "releasedLock": released && !was_read_only,
+        "releasedLock": released_lock && !was_read_only,
         "releasedLockFile": lock_file,
         "commitCount": domain.commit_count(),
         "historyReleased": released,
