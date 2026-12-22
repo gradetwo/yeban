@@ -3603,6 +3603,7 @@ pub fn wire_aether_actions(
                     "clip-fade-in-bar" => clip_menu_fade(&ui, &port, ClipFadeMenu::InBar),
                     "clip-fade-out-bar" => clip_menu_fade(&ui, &port, ClipFadeMenu::OutBar),
                     "clip-fade-clear" => clip_menu_fade(&ui, &port, ClipFadeMenu::Clear),
+                    "clip-reverse" => super::roll_editing::clip_menu_toggle_reverse(&ui, &port),
                     "clip-normalize-peak" => clip_menu_normalize_peak(&ui, &port),
                     "place-audio-clip-new-track" => {
                         place_latest_audio_clip_on_new_track(&ui, &port)

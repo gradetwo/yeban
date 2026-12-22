@@ -2887,6 +2887,10 @@ impl ElementRegistry {
                 "编曲片段右键菜单：移除淡入淡出",
             ),
             (
+                "arrangement-clip-context-reverse",
+                "编曲片段右键菜单：反转片段（音频）",
+            ),
+            (
                 "arrangement-clip-context-normalize-peak",
                 "编曲片段右键菜单：峰值归一化（-1 dB）",
             ),

@@ -7722,6 +7722,80 @@ pub(super) fn commit_clip_gain(
 }
 
 /// 「峰值归一化（-1 dB）」：按片段峰值把增益调到 -1.0 dBFS，不改音频本体。
+pub(super) fn clip_menu_toggle_reverse(ui: &MainWindow, port: &Rc<UndoPort>) {
+    let resolved = port.with_project(|project| {
+        let selected = selected_clip_ulids_or_primary(ui);
+        let primary = match selected.first() {
+            Some(primary) => primary,
+            None => return Err("[编曲] 先选中一个音频片段".to_owned()),
+        };
+        let Some((_track_id, _placement_id, placement)) = clip_placement_for(project, primary)
+        else {
+            return Err("[编曲] 选中的片段已不在工程里".to_owned());
+        };
+        let Some(entry) = project.clip_pool.get(&placement.clip_id) else {
+            return Err("[编曲] 片段内容已不在内容池里".to_owned());
+        };
+        let yeban_model::project::ClipContent::Audio {
+            reverse,
+            pan,
+            send_db,
+            ..
+        } = &entry.content
+        else {
+            return Err("[编曲] 该片段是 MIDI，反转只对音频片段有效".to_owned());
+        };
+        Ok((placement.clip_id, *reverse, *pan, *send_db))
+    });
+    let Some(resolved) = resolved else {
+        super::project_io::refuse_module_action(
+            ui,
+            "clip-reverse",
+            "no-active-project",
+            "[编曲] 切换片段反转失败：没有打开的工程",
+        );
+        return;
+    };
+    let (clip_id, old_reverse, old_pan, old_send_db) = match resolved {
+        Ok(values) => values,
+        Err(message) => {
+            super::project_io::refuse_module_action(
+                ui,
+                "clip-reverse",
+                "clip-target-unusable",
+                &message,
+            );
+            return;
+        }
+    };
+    let op = yeban_model::ops::Op::SetClipAudioExtras {
+        clip_id,
+        old_reverse,
+        old_pan,
+        old_send_db,
+        new_reverse: !old_reverse,
+        new_pan: old_pan,
+        new_send_db: old_send_db,
+    };
+    if let Err(error) = port.commit_ops(now_ms(), "toggle clip reverse", vec![op]) {
+        super::project_io::refuse_module_action(
+            ui,
+            "clip-reverse",
+            "clip-reverse-apply",
+            &format!("[编曲] 切换片段反转失败：{error}"),
+        );
+        return;
+    }
+    refresh_undo_window(ui, port, true);
+    update_toast(
+        ui,
+        format!(
+            "[编曲] 已{}片段反转",
+            if old_reverse { "取消" } else { "启用" }
+        ),
+    );
+}
+
 pub(super) fn clip_menu_normalize_peak(ui: &MainWindow, port: &Rc<UndoPort>) {
     let Some(selected_res) = port.with_project(|project| selected_audio_clip(project, ui)) else {
         super::project_io::refuse_module_action(
