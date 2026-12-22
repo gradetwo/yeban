@@ -7103,23 +7103,36 @@ pub(super) fn plugin_set_rows(
     let zero_hint = crate::plugin_panel::zero_result_hint_in(&report.scope, lang);
     // T-FIX-2016392：存最近一次扫描汇总，供切语言时重算状态行。
     state.last_scan = Some(report.clone());
+    let previous = state
+        .selected
+        .and_then(|index| state.rows.get(index))
+        .map(|row| (row.path.clone(), row.class_id.clone()));
     let mut rows = report.rows;
     crate::plugin_panel::prioritize_failed_rows(&mut rows);
     let first_usable = rows.iter().position(|row| row.usable && !row.disabled);
     let row_count = rows.len();
     state.rows = rows;
-    state.selected = first_usable;
+    let selected = previous
+        .as_ref()
+        .and_then(|(path, class_id)| {
+            state
+                .rows
+                .iter()
+                .position(|row| row.path == *path && row.class_id == *class_id)
+        })
+        .or(first_usable);
+    state.selected = selected;
     ui.set_plugin_rows(ModelRc::new(VecModel::from(plugin_ui_rows(
         &state.rows,
         current_language(),
     ))));
-    ui.set_plugin_selected_row(first_usable.map_or(-1, |index| index as i32));
+    ui.set_plugin_selected_row(selected.map_or(-1, |index| index as i32));
     let status = match zero_hint {
         Some(hint) if row_count == 0 => format!("{status} {hint}"),
         _ => status,
     };
     ui.set_plugin_scan_status(status.into());
-    if let Some(index) = first_usable {
+    if let Some(index) = selected {
         ui.set_ara_plugin_path(state.rows[index].path.clone().into());
     }
 }
