@@ -275,11 +275,7 @@ fn plan_with_auto_destination(
     let existing_track = auto_track_for_empty_destination(project, options);
     let (auto_track, mut created_ops) = match existing_track {
         Some(track) => (track, Vec::new()),
-        None if project
-            .tracks
-            .keys()
-            .all(|id| *id == project.master_bus_track_id) =>
-        {
+        None if options.track_id.is_none() => {
             let track_id = EntityId::new();
             let mut ops = Vec::new();
             if !project
@@ -291,10 +287,11 @@ fn plan_with_auto_destination(
                     node: project.master_bus_track_id,
                 });
             }
+            let number = project.tracks.len();
             ops.push(Op::AddTrack {
                 track: TrackV3 {
                     id: track_id,
-                    name: "MIDI 1".to_owned(),
+                    name: format!("MIDI {number}"),
                     kind: TrackKind::Midi,
                     solo_safe: true,
                     ..TrackV3::default()
@@ -302,6 +299,11 @@ fn plan_with_auto_destination(
                 index: None,
             });
             ops.push(Op::AddRoutingNode { node: track_id });
+            ops.push(Op::InsertDevice {
+                track_id,
+                slot_index: 0,
+                device: yeban_model::builtin_instrument::builtin_instrument_device(EntityId::new()),
+            });
             ops.push(Op::ConnectRouting {
                 edge: RoutingEdge {
                     id: EntityId::new(),

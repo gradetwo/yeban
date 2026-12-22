@@ -870,10 +870,13 @@ thread_local! {
         const { std::cell::RefCell::new(None) };
 }
 
-/// T-FIX-2019863：保存成功后把活工程 title 同步为新 stem，返回同步后的
-/// 仅提交 `Op::SetTitle` 同步工程标题，返回新提交头与活会话引用（由调用方在 `mark_saved` 之后再刷新 UI）。
+/// T-FIX-2019863：保存成功后把活工程 title 同步为新 stem。
+///
+/// ⚠ 另存为的标题同步**不是编辑**：直接改内存工程 title，⛔ 不追加
+/// `Op::SetTitle` 历史步骤（否则「另存为同步工程标题」会在撤销树里成为伪历史，
+/// 保存后按 Ctrl+Z 把刚保存的工程标脏且界面无可见变化）。
 fn commit_pending_save_title_sync(
-    ui: &MainWindow,
+    _ui: &MainWindow,
     pending: PendingSaveTitleSync,
 ) -> Option<(yeban_model::EntityId, Rc<UndoPort>)> {
     let Some(live) = pending.live.as_ref() else {
@@ -884,24 +887,12 @@ fn commit_pending_save_title_sync(
     if old_title == pending.title {
         return live.display().head.map(|head| (head, Rc::clone(live)));
     }
-    let op = yeban_model::Op::SetTitle {
-        old_title,
-        new_title: pending.title.clone(),
-    };
-    match live.commit_ops(now_ms(), "另存为同步工程标题", vec![op]) {
-        Ok(head) => Some((head, Rc::clone(live))),
-        Err(error) => {
-            report_notice(
-                ui,
-                &format!(
-                    "工程已保存，但内部标题同步为「{}」被拒：{error}；导出默认名仍取旧标题",
-                    pending.title
-                ),
-                true,
-            );
-            None
-        }
+    if let Some(shared) = live.project_shared() {
+        shared.borrow_mut().title.clone_from(&pending.title);
+    } else {
+        pending.shared.borrow_mut().title.clone_from(&pending.title);
     }
+    live.display().head.map(|head| (head, Rc::clone(live)))
 }
 
 /// 提交头（供保存点记账）。有活会话时经 `Op::SetTitle` 提交——与重命名

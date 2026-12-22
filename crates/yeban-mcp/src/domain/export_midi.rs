@@ -280,7 +280,10 @@ pub fn plan(project: &YebanProjectV1) -> Result<MidiExportArtifact, Fault> {
         if track.delay_samples.is_some_and(|delay| delay != 0) {
             track_delay_dropped += 1;
         }
-        if !track.mute && track.kind == yeban_model::TrackKind::Midi {
+        if !track.mute
+            && project.track_is_audible(track.id)
+            && track.kind == yeban_model::TrackKind::Midi
+        {
             let has_midi_notes = track.clips.values().any(|p| {
                 !p.muted
                     && project

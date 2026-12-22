@@ -1125,7 +1125,21 @@ mod enabled {
             if let Some(ui) = weak.upgrade()
                 && let Some(target) = LearnTarget::from_index(index)
             {
-                learn_state.borrow_mut().learn.arm(&ui, target);
+                let mut state = learn_state.borrow_mut();
+                if state.active.is_none() {
+                    // 无 MIDI 输入设备/未连接时不得假装已开始学习（永远等不到 CC）。
+                    let message = if state.ports.is_empty() {
+                        crate::tr!("没有找到 MIDI 输入设备，无法开始 MIDI 学习；请先连接设备并刷新")
+                    } else {
+                        crate::tr!(
+                            "当前没有已连接的 MIDI 输入设备，无法开始 MIDI 学习；请先选择并连接设备"
+                        )
+                    };
+                    ui.set_midi_input_settings_status(message.clone().into());
+                    report_notice(&ui, &message, true);
+                    return;
+                }
+                state.learn.arm(&ui, target);
             }
         });
         let weak = ui.as_weak();

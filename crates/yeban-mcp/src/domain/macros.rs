@@ -160,6 +160,42 @@ impl MacroPlan {
     }
 }
 
+/// 跨宏目标的映射基线：目标宏的 `value` 可能已被先前的级联写高，
+/// 直接用 `static_value` 当基线会把旧级联量当成本底而单向锁存。
+/// 若该映射上一条物化点（step 1 = 旧基线 + 旧源值 × depth）存在，则反推出
+/// 目标宏自己的基线，源值回 0 时目标值/下游泳道/渲染都能回到基线。
+#[allow(clippy::too_many_arguments)]
+fn macro_mapping_baseline(
+    project: &YebanProjectV1,
+    target: AutomationTarget,
+    source_track: EntityId,
+    source_macro: usize,
+    mapping_index: usize,
+    old_source_value: f32,
+    depth: f32,
+    current: f32,
+) -> f32 {
+    if !matches!(target, AutomationTarget::Macro { .. }) {
+        return current;
+    }
+    let previous = project
+        .tracks
+        .get(&target.track_id())
+        .and_then(|track| track.automation_lanes.get(&target))
+        .and_then(|lane| {
+            lane.points.get(&macro_cascade_point_id(
+                source_track,
+                source_macro,
+                mapping_index,
+                1,
+            ))
+        });
+    match previous {
+        Some(point) => (point.value - old_source_value * depth).clamp(0.0, 1.0),
+        None => current,
+    }
+}
+
 fn plan_inner(
     project: &YebanProjectV1,
     track_id: &EntityId,
@@ -205,9 +241,19 @@ fn plan_inner(
     let mut pending_macros: Vec<(EntityId, usize, f32, f32, usize)> = Vec::new();
     for (mapping_index, mapping) in mappings.iter().enumerate() {
         let target: AutomationTarget = mapping.target;
-        let baseline = target
+        let target_current = target
             .static_value(project)
             .map_err(|error| from_model("宏级联基线", &error))?;
+        let baseline = macro_mapping_baseline(
+            project,
+            target,
+            *track_id,
+            macro_index,
+            mapping_index,
+            old_value,
+            mapping.depth,
+            target_current,
+        );
         let target_track = project.tracks.get(&target.track_id());
         let is_macro_target = matches!(target, AutomationTarget::Macro { .. });
         let mut final_level = baseline + value * mapping.depth;
@@ -253,7 +299,7 @@ fn plan_inner(
         } = target
             && visited.insert((dst_track, dst_idx))
         {
-            pending_macros.push((dst_track, dst_idx, baseline, final_level, 1));
+            pending_macros.push((dst_track, dst_idx, target_current, final_level, 1));
         }
     }
     // 修复 ISS-MXW3S3Z1-B58227：跨宏映射 Macro#A -> Macro#B 同步更新目标宏 value
@@ -278,9 +324,19 @@ fn plan_inner(
         });
         for (sub_idx, sub_mapping) in dst_mp.mappings.iter().enumerate() {
             let sub_target = sub_mapping.target;
-            let Ok(sub_base) = sub_target.static_value(project) else {
+            let Ok(sub_current) = sub_target.static_value(project) else {
                 continue;
             };
+            let sub_base = macro_mapping_baseline(
+                project,
+                sub_target,
+                dst_track_id,
+                dst_macro_idx,
+                sub_idx,
+                dst_old,
+                sub_mapping.depth,
+                sub_current,
+            );
             let sub_track = project.tracks.get(&sub_target.track_id());
             let sub_is_macro = matches!(sub_target, AutomationTarget::Macro { .. });
             let mut sub_final = sub_base + dst_new * sub_mapping.depth;
@@ -322,7 +378,7 @@ fn plan_inner(
             } = sub_target
                 && visited.insert((next_track, next_idx))
             {
-                queue.push_back((next_track, next_idx, sub_base, sub_final, depth + 1));
+                queue.push_back((next_track, next_idx, sub_current, sub_final, depth + 1));
             }
         }
     }
@@ -374,4 +430,73 @@ fn plan_inner(
         ops,
         simulated: Some(simulated),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use yeban_model::project::MacroParameter;
+
+    fn apply(plan: &MacroPlan, project: &mut YebanProjectV1) {
+        Op::Batch {
+            ops: plan.ops.clone(),
+            description: "test".to_owned(),
+        }
+        .apply(project)
+        .expect("apply macro plan");
+    }
+
+    #[test]
+    fn cross_macro_mapping_returns_to_baseline_when_source_returns_to_zero() {
+        let mut project = yeban_model::samples::filled_project();
+        let track_id = *project
+            .tracks
+            .keys()
+            .find(|id| **id != project.master_bus_track_id)
+            .expect("non-master track");
+        {
+            let track = project.tracks.get_mut(&track_id).expect("track");
+            let volume_target = AutomationTarget::TrackVolume { track_id };
+            track.macros = vec![
+                MacroParameter {
+                    name: "source".to_owned(),
+                    value: 0.0,
+                    mappings: vec![MacroMapping {
+                        target: AutomationTarget::Macro {
+                            track_id,
+                            macro_index: 1,
+                        },
+                        depth: 1.0,
+                    }],
+                },
+                MacroParameter {
+                    name: "target".to_owned(),
+                    value: 0.0,
+                    mappings: vec![MacroMapping {
+                        target: volume_target,
+                        depth: 12.0,
+                    }],
+                },
+            ];
+        }
+        let baseline_volume = project.tracks[&track_id].volume_db;
+        let up = plan(&project, &track_id, 0, 1.0).expect("source up");
+        apply(&up, &mut project);
+        assert_eq!(project.tracks[&track_id].macros[1].value, 1.0);
+        let down = plan(&project, &track_id, 0, 0.0).expect("source down");
+        apply(&down, &mut project);
+        assert_eq!(
+            project.tracks[&track_id].macros[1].value, 0.0,
+            "源回到 0 时跨宏目标值必须回到基线，不得单向锁存"
+        );
+        let target_lane = project.tracks[&track_id]
+            .automation_lanes
+            .get(&AutomationTarget::TrackVolume { track_id })
+            .expect("target lane");
+        let point_id = macro_cascade_point_id(track_id, 1, 0, 1);
+        assert_eq!(
+            target_lane.points[&point_id].value, baseline_volume,
+            "源回到 0 时下游泳道点也必须回到基线"
+        );
+    }
 }

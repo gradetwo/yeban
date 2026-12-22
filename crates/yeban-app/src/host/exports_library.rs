@@ -7699,23 +7699,22 @@ pub fn wire_module_actions_with_shared(
                 .as_str()
                 .parse::<yeban_model::EntityId>()
                 .ok();
+            // 无选中片段也必须先弹文件框：导入器会在空轨/空工程自动建落点与 MIDI 轨
+            //（ISS-MXY4GI7E-2AE7F6：此前在打开选择器前就拒绝，真人无法菜单导入）。
             let (selected_track, selected_clip) =
                 match resolve_score_import_target(port, selected_clip_raw) {
-                    ScoreImportTarget::Ready { track_id, clip_id } => (track_id, clip_id),
+                    ScoreImportTarget::Ready { track_id, clip_id } => {
+                        (Some(track_id), Some(clip_id))
+                    }
                     ScoreImportTarget::ProjectClosed => {
                         refuse_module_action(ui, action, NO_ACTIVE_PROJECT_CODE, no_project_msg);
                         return;
                     }
-                    ScoreImportTarget::NoMidiClip => {
-                        let msg =
-                            crate::tr!("未选中 MIDI 片段：先在编曲区选中一个 MIDI 片段，再导入。");
-                        refuse_module_action(ui, action, "no-midi-clip-selected", &msg);
-                        return;
-                    }
+                    ScoreImportTarget::NoMidiClip => (None, None),
                 };
             let import_options = crate::import_midi::MidiImportOptions {
-                track_id: Some(selected_track),
-                clip_id: Some(selected_clip),
+                track_id: selected_track,
+                clip_id: selected_clip,
                 ..Default::default()
             };
             let interactive = picker.can_prompt();
