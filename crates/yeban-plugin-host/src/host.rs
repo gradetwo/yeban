@@ -296,6 +296,28 @@ fn windows_common_dir(sub: &str) -> Option<PathBuf> {
 /// 隔离探针结果 → 描述符。`None` 表示探针在扫描中途变得不可用
 /// （文件被删 / spawn 失败：权限、资源耗尽），降级为带 `error` 的描述符，
 /// 与探针超时 / 崩溃的 `Some(error)` 形态一致，绝不 panic（T-FIX-2019682 F1）。
+/// 同一坏插件连续重扫的失败原因缓存：`(path, byte_len, mtime_nanos)` → 模块级失败描述。
+/// 探测可能在临界超时附近在「异常退出」与「探测超时」间抖动；缓存让同一文件
+/// 元数据不漂移，文件被替换/修复（size/mtime 变）后缓存自然失效。
+fn failed_scan_cache()
+-> &'static std::sync::Mutex<std::collections::HashMap<(String, u64, u128), PluginDescriptor>> {
+    static CACHE: std::sync::OnceLock<
+        std::sync::Mutex<std::collections::HashMap<(String, u64, u128), PluginDescriptor>>,
+    > = std::sync::OnceLock::new();
+    CACHE.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()))
+}
+
+fn scan_failure_key(path: &Path, path_string: &str) -> Option<(String, u64, u128)> {
+    let meta = std::fs::metadata(path).ok()?;
+    let mtime = meta
+        .modified()
+        .ok()
+        .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|duration| duration.as_nanos())
+        .unwrap_or(0);
+    Some((path_string.to_owned(), meta.len(), mtime))
+}
+
 fn descriptor_from_probe(
     path: String,
     result: Option<crate::probe::ProbeScanResult>,
@@ -585,8 +607,28 @@ impl Host {
             if isolated {
                 // 循环前 lookup 成功不保证此刻仍可 spawn（探针被删 / 资源耗尽）：
                 // None 降级为带 error 的描述符，不 panic（T-FIX-2019682 F1）。
+                if let Some(key) = scan_failure_key(&candidate, &path_string)
+                    && let Ok(cache) = failed_scan_cache().lock()
+                    && let Some(cached) = cache.get(&key)
+                {
+                    out.push(cached.clone());
+                    continue;
+                }
                 let result = crate::probe::spawn_scan(&candidate, crate::probe::probe_timeout());
-                out.push(descriptor_from_probe(path_string, result));
+                let had_probe_result = result.is_some();
+                let descriptor = descriptor_from_probe(path_string, result);
+                if had_probe_result
+                    && descriptor.error.is_some()
+                    && descriptor.classes.is_empty()
+                    && let Some(key) = scan_failure_key(&candidate, &descriptor.path)
+                    && let Ok(mut cache) = failed_scan_cache().lock()
+                {
+                    if cache.len() >= 512 {
+                        cache.clear();
+                    }
+                    cache.insert(key, descriptor.clone());
+                }
+                out.push(descriptor);
                 continue;
             }
             match Vst3Module::load(&path_string) {
