@@ -5136,6 +5136,39 @@ fn reject_cross_namespace_collision(
             "hint": "换一个未被任何轨/片段/音符/设备/摆放/段落/场景/路由边使用的 26 字符 ULID；省略身份让服务端派生"))
 }
 
+/// 离散档位类效果参数：中间值会被引擎静默量化/取整，写入侧拒绝而不是假装生效。
+fn validate_discrete_effect_param(name: &str, value: f32) -> Result<(), Fault> {
+    let Some((_, spec)) = crate::effect_params::recognise(name) else {
+        return Ok(());
+    };
+    let invalid = match spec.name {
+        "reverb_kind" => value.fract() != 0.0,
+        "filter_slope" | "strip_width_slope" => !matches!(value, 12.0 | 24.0),
+        "sample_delay_samples" => value.fract() != 0.0,
+        _ => false,
+    };
+    if !invalid {
+        return Ok(());
+    }
+    Err(fault_json!(
+        invalid_param,
+        format!(
+            "设备参数 `{}` 只接受离散档位值，实际收到 {value}（不做静默量化/取整）",
+            spec.name
+        ),
+        "field": "value",
+        "paramName": spec.name,
+        "received": f64::from(value),
+        "reason": "deviceParamOutOfRange",
+        "hint": match spec.name {
+            "reverb_kind" => "reverb_kind 只接受整数档位 0=Room / 1=Plate / 2=Hall / 3=Spring / 4=Fdn / 5=Shimmer",
+            "filter_slope" | "strip_width_slope" => "斜率只接受 12 或 24 (dB/oct)",
+            "sample_delay_samples" => "采样延迟必须是整数采样",
+            _ => "改用合法离散档位值",
+        },
+    ))
+}
+
 /// 解析 `device.params[]` 的一个元素。
 fn parse_device_param(item: &Value) -> Result<ParameterValue, Fault> {
     let object = item.as_object().ok_or_else(|| {
@@ -5175,6 +5208,7 @@ fn parse_device_param(item: &Value) -> Result<ParameterValue, Fault> {
         read_number(object, "value")?
     };
     validate_builtin_instrument_param(&name, value)?;
+    validate_discrete_effect_param(&name, value)?;
     let unit = match object.get("unit") {
         None | Some(Value::Null) => None,
         Some(Value::String(text)) => Some(text.clone()),
@@ -7522,6 +7556,7 @@ fn compile_inner(
                             }
                         }
                         validate_builtin_instrument_param(&resolved_param_name, *value)?;
+                        validate_discrete_effect_param(&resolved_param_name, *value)?;
                         if let Some(echoes) = param_echoes.as_deref_mut() {
                             let StaticLane::DeviceParam {
                                 slot_index: echo_slot,
