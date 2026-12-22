@@ -1158,6 +1158,37 @@ fn next_step_for_domain_inner(
                 "action": "该提案已是终态（或不是 open），原样重放不会成功；先用 yeban_list_proposals 查看当前仍可操作的提案"
             });
         }
+        Some("no-history" | "no-redo") => {
+            return json!({
+                "tool": "yeban_query_project",
+                "arguments": {},
+                "action": "当前没有可撤销/重做的历史：不要原样重放 yeban_undo / yeban_redo；先用 query_project 确认工程状态，或先执行一次可撤销编辑/撤销一步再试"
+            });
+        }
+        Some("alreadyFrozen") => {
+            let track_id = data
+                .get("trackId")
+                .or_else(|| call.arguments.get("trackId"))
+                .cloned()
+                .unwrap_or(Value::Null);
+            return json!({
+                "tool": "yeban_unfreeze_track",
+                "arguments": { "trackId": track_id },
+                "action": "该轨已冻结：先调用 yeban_unfreeze_track 解冻（或先合并冻结提案），不要再重放 yeban_freeze_track"
+            });
+        }
+        Some("notFrozen") => {
+            let track_id = data
+                .get("trackId")
+                .or_else(|| call.arguments.get("trackId"))
+                .cloned()
+                .unwrap_or(Value::Null);
+            return json!({
+                "tool": "yeban_freeze_track",
+                "arguments": { "trackId": track_id, "autoMerge": true },
+                "action": "该轨当前未冻结：先调用 yeban_freeze_track（autoMerge:true）或合并已有冻结提案，再解冻"
+            });
+        }
         _ => {}
     }
     if let Some("removeTrackTakesNoOtherOps" | "removeTrackIsNotPlacement") =

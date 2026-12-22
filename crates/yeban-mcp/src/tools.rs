@@ -3977,6 +3977,9 @@ pub fn tools_list(params: Option<&Value>) -> Result<Value, ToolsListError> {
                     }
                     page_size = Some(size);
                 }
+                // ISS-MXXSB78P：MCP 2024-11-05 的 params._meta（含 progressToken）
+                // 是协议保留字段；旧解析把它当未知参数拒 -32602。
+                "_meta" => {}
                 other => {
                     return Err(ToolsListError::UnknownParam {
                         other: other.to_owned(),
@@ -4356,10 +4359,12 @@ impl ToolCall {
             Some(Value::String(name)) => name.as_str(),
             _ => return Err(ToolCallError::MissingName),
         };
+        // ISS-MXXSB81E：MCP 2024-11-05 允许 tools/call 省略 arguments（= 空对象）；
+        // 契约旧版把它列为必填并拒 -32602，与无参工具（query/list）的标准调用冲突。
         let mut arguments = match object.get("arguments") {
             Some(Value::Object(arguments)) => arguments.clone(),
             Some(_) => return Err(ToolCallError::ArgumentsNotAnObject),
-            None => return Err(ToolCallError::MissingArguments),
+            None => Map::new(),
         };
         let Some(tool) = tool(name) else {
             return Err(ToolCallError::UnknownTool {

@@ -55,8 +55,7 @@
     "ToolCall": {
       "type": "object",
       "required": [
-        "name",
-        "arguments"
+        "name"
       ],
       "properties": {
         "name": {
@@ -126,7 +125,7 @@
         },
         "arguments": {
           "type": "object",
-          "description": "工具实参。本节的 `properties` 只声明**所有工具共有**的两个键（`dryRun` / `idempotencyKey`）；每个工具的**特有**实参由 `definitions.ToolCall.properties.name` 对应的注册表条目在 `tools/list` 的 `inputSchema` 里逐条派生（`crates/yeban-mcp/src/tools.rs` 的 `ToolSpec::input_schema`，`additionalProperties: false`）。扩展工具的实参**另有**本节下方的 `definitions.ExtensionToolArguments` 手写逐字段约束。**`yeban_render_master` 的 `targetLufs`**（响度目标, LUFS; 给了就按 ±0.5 LU 容差判定, 未达标报 `RENDER_FAILED`）就是前一条路径上的特有实参 —— 它**不是**公共键, 因此刻意不写在这里。**`yeban_propose_section` 的 `materialSource` / `progression`**（ADR-0016）、**`includeDrums` / `includeMelody`**（ADR-0017）、**`drumDensity`**（ADR-0028）与 **`voiceSubdivision`**（ADR-0033）及 **`voiceSubdivisions`**（ADR-0035，按声部名给值的覆盖表）与 **`onsetsPerBar`**（ADR-0036，鼓/旋律的每小节网格）同属该路径；**`yeban_edit_notes` 的 `create: true` + `placement` 组合**（ADR-0018）也同属该路径；它们的新增形状另在 `definitions.DocumentedToolArguments` 里登记（仅文档，不接线到 `allOf`）。",
+          "description": "工具实参。本节的 `properties` 只声明**所有工具共有**的两个键（`dryRun` / `idempotencyKey`）；每个工具的**特有**实参由 `definitions.ToolCall.properties.name` 对应的注册表条目在 `tools/list` 的 `inputSchema` 里逐条派生（`crates/yeban-mcp/src/tools.rs` 的 `ToolSpec::input_schema`，`additionalProperties: false`）。扩展工具的实参**另有**本节下方的 `definitions.ExtensionToolArguments` 手写逐字段约束。**`yeban_render_master` 的 `targetLufs`**（响度目标, LUFS; 给了就按 ±0.5 LU 容差判定, 未达标报 `RENDER_FAILED`）就是前一条路径上的特有实参 —— 它**不是**公共键, 因此刻意不写在这里。**`yeban_propose_section` 的 `materialSource` / `progression`**（ADR-0016）、**`includeDrums` / `includeMelody`**（ADR-0017）、**`drumDensity`**（ADR-0028）与 **`voiceSubdivision`**（ADR-0033）及 **`voiceSubdivisions`**（ADR-0035，按声部名给值的覆盖表）与 **`onsetsPerBar`**（ADR-0036，鼓/旋律的每小节网格）同属该路径；**`yeban_edit_notes` 的 `create: true` + `placement` 组合**（ADR-0018）也同属该路径；它们的新增形状另在 `definitions.DocumentedToolArguments` 里登记（仅文档，不接线到 `allOf`）。（可省略：省略等价于空对象 {}，符合 MCP 2024-11-05）",
           "properties": {
             "dryRun": {
               "type": "boolean",
