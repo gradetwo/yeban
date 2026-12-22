@@ -1,7 +1,7 @@
 //! 有损编码导出：**MP3** 与 **Ogg Vorbis**（T-FIX-2005108）。
 
 use rusty_mp3::{Error as Mp3Error, Mp3Encoder, Mp3EncoderConfig};
-use rusty_vorbis::{VorbisEncoder, VorbisEncoderConfig, quality01_from_vorbis_q};
+use rusty_vorbis::{VorbisEncoder, VorbisEncoderConfig};
 
 /// 有损格式的**规范名**（与 `yeban_render_master.format` 的合法值同一份字面量）。
 pub const LOSSY_FORMATS: [&str; 2] = ["mp3", "ogg"];
@@ -189,6 +189,17 @@ pub fn encode_mp3(
     Ok(bytes)
 }
 
+/// 公开 Vorbis `-q`（−1..=10）→ 编码器内部 psy/residue 质量（[0.8, 0.98]）。
+///
+/// `rusty_vorbis` 在内部质量低于约 0.8 时会系统性压低回放电平（默认 −q4 实测
+/// 低 1.3–1.9 dB）；把公开范围单调映射到 [0.8, 0.98]，保证同一母带导出 OGG
+/// 与其余无损格式电平一致（ISS-MXXM7LUK-DB220E）。
+#[must_use]
+pub fn ogg_quality01(quality: f32) -> f32 {
+    let normalized = ((f64::from(quality.clamp(-1.0, 10.0)) + 1.0) / 11.0) as f32;
+    0.8 + normalized.clamp(0.0, 1.0) * 0.18
+}
+
 /// 编码 Ogg Vorbis（含自研 Ogg 页封装）。
 pub fn encode_ogg_vorbis(
     interleaved: &[f32],
@@ -211,7 +222,7 @@ pub fn encode_ogg_vorbis(
     }
     let frames = safe_pcm.len() / usize::from(channels);
     let mut encoder = VorbisEncoder::new(VorbisEncoderConfig {
-        quality: quality01_from_vorbis_q(f64::from(settings.ogg_quality.clamp(-1.0, 10.0))),
+        quality: ogg_quality01(settings.ogg_quality),
         ..VorbisEncoderConfig::default()
     });
     let pad_frames = ogg_tail_padding_frames(frames);
@@ -277,7 +288,7 @@ fn encode_ogg_vorbis_mono(
     use rayon::prelude::*;
 
     let frames = interleaved.len();
-    let quality = quality01_from_vorbis_q(f64::from(settings.ogg_quality.clamp(-1.0, 10.0)));
+    let quality = ogg_quality01(settings.ogg_quality);
     let pad_frames = ogg_tail_padding_frames(frames);
     let mut padded = Vec::with_capacity(interleaved.len() + pad_frames);
     padded.extend_from_slice(interleaved);
@@ -718,6 +729,58 @@ fn the_ogg_round_trips_through_an_independent_decoder() {
         "解码帧数 {frames} 必须落在 {expected} ± {} 之内（实测多出的是补零尾巴）",
         2 * VORBIS_HOP
     );
+}
+
+#[test]
+fn ogg_round_trip_preserves_signal_level() {
+    let sample_rate = 48_000u32;
+    let frames = sample_rate as usize;
+    let make = |left: f32, right: f32| -> Vec<f32> {
+        (0..frames)
+            .flat_map(|index| {
+                let phase = 2.0 * std::f32::consts::PI * 440.0 * index as f32 / sample_rate as f32;
+                [phase.sin() * left, phase.sin() * right]
+            })
+            .collect()
+    };
+    let measure = |input: &[f32], quality: f32| -> f64 {
+        let settings = LossySettings {
+            ogg_quality: quality,
+            ..LossySettings::default()
+        };
+        let bytes = encode_ogg_vorbis(input, sample_rate, 2, settings).expect("Ogg 编码");
+        let mut reader = lewton::inside_ogg::OggStreamReader::new(std::io::Cursor::new(bytes))
+            .expect("lewton 必须能打开 Ogg 流");
+        let mut decoded: Vec<f32> = Vec::new();
+        while let Some(packet) = reader.read_dec_packet_itl().expect("lewton 解码") {
+            decoded.extend(packet.into_iter().map(|sample| f32::from(sample) / 32768.0));
+        }
+        let skip = 4096usize;
+        let mut sum_in = 0.0_f64;
+        let mut sum_out = 0.0_f64;
+        let mut count = 0usize;
+        for index in skip..input.len().min(decoded.len()) {
+            sum_in += f64::from(input[index]).powi(2);
+            sum_out += f64::from(decoded[index]).powi(2);
+            count += 1;
+        }
+        let rms_in = (sum_in / count as f64).sqrt();
+        let rms_out = (sum_out / count as f64).sqrt();
+        20.0 * (rms_out / rms_in).log10()
+    };
+    for (label, input) in [
+        ("unequal", make(0.5, 0.15)),
+        ("equal", make(0.5, 0.5)),
+        ("left", make(0.5, 0.0)),
+    ] {
+        for quality in [-1.0, 0.0, 4.0, 7.0, 10.0] {
+            let delta = measure(&input, quality);
+            assert!(
+                delta.abs() < 0.5,
+                "OGG 电平偏差 [{label} q={quality}] = {delta:+.3} dB 超出 0.5 dB"
+            );
+        }
+    }
 }
 
 #[test]

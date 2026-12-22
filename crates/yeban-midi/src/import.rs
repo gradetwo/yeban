@@ -335,35 +335,64 @@ impl MidiImportLosses {
     /// 损失摘要的**可见短句**（GUI 专用行的文本；唯一写者是
     #[must_use]
     pub fn loss_summary(&self, lyrics: MidiLyricCounts) -> String {
-        let classes = self
-            .aux_events
-            .values()
-            .filter(|count| count.dropped > 0)
-            .count();
-        let events = self.dropped_events();
         let lyric_loss = lyrics.loss_fragment();
+        if self.loss_total() == 0 && lyric_loss.is_empty() {
+            // 零丢失不制造「导入丢失」的假告警（ISS-MXY4GJD8）。
+            return String::new();
+        }
+        let dropped_kinds: Vec<String> = self
+            .aux_events
+            .iter()
+            .filter(|(_, count)| count.dropped > 0)
+            .map(|(kind, count)| format!("{}×{}", kind.key(), count.dropped))
+            .collect();
+        let classes = dropped_kinds.len();
+        let events = self.dropped_events();
+        // 少量类别时直接点名丢失项，便于定位；类别过多保持原有短句。
+        let detail = if classes > 0 && classes <= 4 {
+            format!("（{}）", dropped_kinds.join("、"))
+        } else {
+            String::new()
+        };
         let channels = self.note_channel_values.dropped;
         let velocities = self.note_off_velocity_values.dropped;
+        let channel_suffix = match (channels, velocities) {
+            (0, 0) => String::new(),
+            (0, v) => format!("；释放力度 {v}"),
+            (c, 0) => format!("；通道值 {c}"),
+            (c, v) => format!("；通道值 {c}、释放力度 {v}"),
+        };
+        let channel_slash = match (channels, velocities) {
+            (0, 0) => String::new(),
+            (c, v) => format!("；通道/力度{c}/{v}"),
+        };
+        let partitions = if self.track_partitions_dropped > 0 {
+            format!("轨分区×{}", self.track_partitions_dropped)
+        } else {
+            String::new()
+        };
         if lyric_loss.is_empty() {
             if events == 0 {
-                format!("⚠ 导入丢失：通道值 {channels}、释放力度 {velocities}")
-            } else {
-                format!(
-                    "⚠ 导入丢失：{classes} 类 / {events} 条；通道值 {channels}、释放力度 {velocities}"
-                )
+                let mut pieces = Vec::new();
+                if !partitions.is_empty() {
+                    pieces.push(partitions);
+                }
+                if channels > 0 || velocities > 0 {
+                    pieces.push(channel_suffix.trim_start_matches('；').to_owned());
+                }
+                return format!("⚠ 导入丢失：{}", pieces.join("；"));
             }
+            format!("⚠ 导入丢失：{classes} 类 / {events} 条{detail}{channel_suffix}")
         } else if lyrics.non_utf8 > 0 || lyrics.empty > 0 {
             if events == 0 {
                 format!("⚠ 导入丢失：{lyric_loss}")
             } else {
-                format!("⚠ 导入丢失：{classes} 类/{events} 条；{lyric_loss}")
+                format!("⚠ 导入丢失：{classes} 类/{events} 条{detail}；{lyric_loss}")
             }
         } else if events == 0 {
-            format!("⚠ 导入丢失：{lyric_loss}；通道/力度{channels}/{velocities}")
+            format!("⚠ 导入丢失：{lyric_loss}{channel_slash}")
         } else {
-            format!(
-                "⚠ 导入丢失：{classes} 类/{events} 条；{lyric_loss}；通道/力度{channels}/{velocities}"
-            )
+            format!("⚠ 导入丢失：{classes} 类/{events} 条{detail}；{lyric_loss}{channel_slash}")
         }
     }
 }
@@ -4141,6 +4170,57 @@ pub mod tests {
                 empty: 0,
             }),
             "⚠ 导入丢失：通道值 5、释放力度 5"
+        );
+    }
+
+    #[test]
+    fn loss_summary_is_empty_on_zero_loss_and_names_small_class_sets() {
+        let empty_lyrics = MidiLyricCounts {
+            read: 0,
+            attached: 0,
+            dropped: 0,
+            non_utf8: 0,
+            empty: 0,
+        };
+        let mut clean = MidiImportLosses {
+            format: MidiFormat::Parallel,
+            file_tracks: 2,
+            track_partitions_dropped: 0,
+            distinct_channels: 1,
+            note_channel_values: MidiLossCount {
+                read: 2,
+                dropped: 0,
+            },
+            note_off_velocity_values: MidiLossCount {
+                read: 0,
+                dropped: 0,
+            },
+            aux_events: BTreeMap::new(),
+            aux_reasons: BTreeMap::new(),
+        };
+        assert_eq!(
+            clean.loss_summary(empty_lyrics),
+            "",
+            "零丢失不应显示任何「导入丢失」告警"
+        );
+        clean.aux_events.insert(
+            MidiAuxEventKind::ProgramChange,
+            MidiLossCount {
+                read: 2,
+                dropped: 2,
+            },
+        );
+        clean.aux_events.insert(
+            MidiAuxEventKind::Text,
+            MidiLossCount {
+                read: 1,
+                dropped: 1,
+            },
+        );
+        assert_eq!(
+            clean.loss_summary(empty_lyrics),
+            "⚠ 导入丢失：2 类 / 3 条（program-change×2、text×1）",
+            "少量类别必须点名丢失项，且不夹带零损失的通道/力度"
         );
     }
 

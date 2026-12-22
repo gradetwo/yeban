@@ -78,6 +78,8 @@ pub struct MidiExportArtifact {
     pub master_soloed: bool,
     /// Sections sharing the same start tick (smf FF 06 marker dedupes to one).
     pub duplicate_section_markers: u64,
+    /// Scene markers (no SMF representation; reported in `unsupported`).
+    pub scene_markers_dropped: u64,
     /// ⭐ T-FIX-2003159：**实际写进 SMF** 的 CC 事件条数（泳道 CC + RPN 弯音范围 CC，
     pub control_changes: usize,
     /// ⭐ T-FIX-2003159：写出的 CC 按控制器号的分布（`{7: 2, 10: 1}`；空 = 零 CC）。
@@ -213,6 +215,13 @@ impl MidiExportArtifact {
                 Value::from(self.duplicate_section_markers),
             );
         }
+        if self.scene_markers_dropped > 0 {
+            unsupported.push(Value::from("sceneMarkers"));
+            counts.insert(
+                "sceneMarkers".to_owned(),
+                Value::from(self.scene_markers_dropped),
+            );
+        }
         data["unsupported"] = Value::Array(unsupported);
         data["unsupportedCounts"] = Value::Object(counts);
         if self.drum_channel_overrides > 0 {
@@ -254,6 +263,7 @@ pub fn plan(project: &YebanProjectV1) -> Result<MidiExportArtifact, Fault> {
     let mut muted_tracks_dropped = 0_u64;
     let mut solo_excluded_tracks_dropped = 0_u64;
     let mut duplicate_section_markers = 0_u64;
+    let scene_markers_dropped = project.scenes.len() as u64;
     for track in project.tracks.values() {
         if track.id == project.master_bus_track_id {
             continue;
@@ -425,6 +435,7 @@ pub fn plan(project: &YebanProjectV1) -> Result<MidiExportArtifact, Fault> {
             .get(&project.master_bus_track_id)
             .is_some_and(|master| master.solo),
         duplicate_section_markers,
+        scene_markers_dropped,
         control_changes: export.control_change_count(),
         control_changes_by_controller: export.control_change_distribution(),
         control_changes_skipped: skips.total,
