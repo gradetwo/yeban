@@ -113,11 +113,7 @@ pub fn import_midi_parsed(
                     let existing_track = auto_track_for_empty_destination(project, options);
                     let (auto_track, mut created_ops) = match existing_track {
                         Some(track) => (track, Vec::new()),
-                        None if project
-                            .tracks
-                            .keys()
-                            .all(|id| *id == project.master_bus_track_id) =>
-                        {
+                        None if options.track_id.is_none() => {
                             let track_id = EntityId::new();
                             let mut ops = Vec::new();
                             if !project
@@ -129,10 +125,11 @@ pub fn import_midi_parsed(
                                     node: project.master_bus_track_id,
                                 });
                             }
+                            let number = project.tracks.len();
                             ops.push(Op::AddTrack {
                                 track: yeban_model::TrackV3 {
                                     id: track_id,
-                                    name: "MIDI 1".to_owned(),
+                                    name: format!("MIDI {number}"),
                                     kind: yeban_model::TrackKind::Midi,
                                     solo_safe: true,
                                     ..yeban_model::TrackV3::default()
@@ -140,6 +137,13 @@ pub fn import_midi_parsed(
                                 index: None,
                             });
                             ops.push(Op::AddRoutingNode { node: track_id });
+                            ops.push(Op::InsertDevice {
+                                track_id,
+                                slot_index: 0,
+                                device: yeban_model::builtin_instrument::builtin_instrument_device(
+                                    EntityId::new(),
+                                ),
+                            });
                             ops.push(Op::ConnectRouting {
                                 edge: yeban_model::RoutingEdge {
                                     id: EntityId::new(),
