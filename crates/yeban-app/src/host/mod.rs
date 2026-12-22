@@ -2269,6 +2269,7 @@ pub use tracks_mixer::wire_automation_lane_drag;
 pub use tracks_mixer::wire_automation_lane_toggle_fold;
 pub use tracks_mixer::wire_automation_lane_toggle_read;
 pub use tracks_mixer::wire_autosave_and_recovery;
+pub use tracks_mixer::wire_autosave_and_recovery_with_runtime;
 pub use tracks_mixer::wire_clip_gain_apply;
 pub use tracks_mixer::wire_clip_launch;
 pub use tracks_mixer::wire_clip_rename;

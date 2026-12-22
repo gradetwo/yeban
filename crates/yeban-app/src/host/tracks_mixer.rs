@@ -3014,6 +3014,19 @@ pub fn wire_autosave_and_recovery(
     project_path: Option<std::path::PathBuf>,
     quanta: u64,
 ) {
+    wire_autosave_and_recovery_with_runtime(ui, port, project_path, quanta, None);
+}
+
+/// 同 [`wire_autosave_and_recovery`]，但让草稿恢复复用产品的打开运行时：
+/// 恢复后必须重跑 after（保存接线/会话共享工程/权威/走带），否则保存仍用旧
+/// 共享快照，把恢复出的新内容写丢。
+pub fn wire_autosave_and_recovery_with_runtime(
+    ui: &MainWindow,
+    port: &Rc<UndoPort>,
+    project_path: Option<std::path::PathBuf>,
+    quanta: u64,
+    open_runtime: Option<Rc<dyn super::project_io::OpenProjectRuntime>>,
+) {
     use std::cell::RefCell;
     use std::rc::Rc;
 
@@ -3062,10 +3075,16 @@ pub fn wire_autosave_and_recovery(
         thread_local! {
             static PENDING_RECOVERY_OPEN: RefCell<Option<(u64, Rc<UndoPort>, u64)>> =
                 const { RefCell::new(None) };
+            static PENDING_RECOVERY_RUNTIME: RefCell<
+                Option<(u64, Rc<dyn super::project_io::OpenProjectRuntime>)>,
+            > = const { RefCell::new(None) };
         }
         let gen_id = RECOVERY_OPEN_GEN.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
         PENDING_RECOVERY_OPEN.with(|slot| {
             *slot.borrow_mut() = Some((gen_id, Rc::clone(&port), quanta));
+        });
+        PENDING_RECOVERY_RUNTIME.with(|slot| {
+            *slot.borrow_mut() = open_runtime.as_ref().map(|runtime| (gen_id, Rc::clone(runtime)));
         });
         ui.set_recovery_prompt_open(false);
         report_notice(&ui, &format!("正在后台恢复草稿：{}…", path.display()), false);
@@ -3120,13 +3139,35 @@ pub fn wire_autosave_and_recovery(
                     after: Rc::new(|_, _, _| Ok(())),
                 };
                 let label = path.display().to_string();
-                let facts = match runtime.open_archive_runtime(
-                    &ui,
-                    &label,
-                    document.archive,
-                    path.parent(),
-                    Some(&path),
-                ) {
+                let facts = OpenArchiveFacts {
+                    history_restored: Some(!document.archive.history_dag.is_empty()),
+                    assets_included: Some(!document.archive.assets.is_empty()),
+                };
+                let product_runtime = PENDING_RECOVERY_RUNTIME.with(|slot| {
+                    slot.borrow_mut()
+                        .take()
+                        .and_then(|(id, runtime)| (id == gen_id).then_some(runtime))
+                });
+                let opened = if let Some(product_runtime) = product_runtime {
+                    product_runtime
+                        .open_archive(
+                            &ui,
+                            &label,
+                            document.archive,
+                            path.parent(),
+                            Some(&path),
+                        )
+                        .map(|()| facts)
+                } else {
+                    runtime.open_archive_runtime(
+                        &ui,
+                        &label,
+                        document.archive,
+                        path.parent(),
+                        Some(&path),
+                    )
+                };
+                let facts = match opened {
                     Ok(facts) => facts,
                     Err(message) => {
                         let remaining = recovery_paths_snapshot();

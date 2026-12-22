@@ -1132,6 +1132,8 @@ fn run_gui(
         Some(Rc::clone(&engine_handle)),
         Some(project_rc.clone()),
     );
+    let recovery_open_runtime: Rc<RefCell<Option<Rc<dyn host::OpenProjectRuntime>>>> =
+        Rc::new(RefCell::new(None));
     {
         let production_after = Rc::clone(&production);
         let make_after = |untitled: bool| -> host::OpenProjectAfter {
@@ -1235,6 +1237,7 @@ fn run_gui(
             quanta: 0,
             after,
         });
+        *recovery_open_runtime.borrow_mut() = Some(Rc::clone(&open_runtime));
         let _general_open_state = host::wire_open_project(
             &ui,
             Rc::new(yeban_app::file_picker::NativeFilePicker),
@@ -1381,7 +1384,13 @@ fn run_gui(
     timing.borrow_mut().mark("wired");
 
     let opened_explicit_project = project_path.is_some() || options.open.is_some();
-    host::wire_autosave_and_recovery(&ui, &undo_port, project_path, 0);
+    host::wire_autosave_and_recovery_with_runtime(
+        &ui,
+        &undo_port,
+        project_path,
+        0,
+        recovery_open_runtime.borrow().clone(),
+    );
 
     let _ = yeban_app::help::show_onboarding_for_launch(&ui, opened_explicit_project);
     let undo_display = undo_port.display();
