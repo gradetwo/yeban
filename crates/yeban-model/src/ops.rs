@@ -1877,6 +1877,7 @@ impl Op {
                 Ok(())
             }
             Self::AddTrack { track, index } => {
+                validate_display_name("track.name", &track.name)?;
                 track.validate()?;
                 if doc.tracks.contains_key(&track.id) {
                     return Err(ModelError::duplicate_entity_id(track.id));
@@ -1951,6 +1952,7 @@ impl Op {
                 Ok(())
             }
             Self::AddClip { clip } => {
+                validate_display_name("clip.name", &clip.name)?;
                 clip.content.validate()?;
                 if doc.clip_pool.contains_key(&clip.id) {
                     return Err(ModelError::duplicate_entity_id(clip.id));
@@ -2811,6 +2813,7 @@ impl Op {
                 old_section,
                 new_section,
             } => {
+                validate_display_name("section.name", &new_section.name)?;
                 self.reject_if(new_section.id != *section_id)?;
                 new_section.validate()?;
                 self.reject_if(doc.sections.get(section_id) != old_section.as_ref())?;
@@ -2842,6 +2845,7 @@ impl Op {
                 old_scene,
                 new_scene,
             } => {
+                validate_display_name("scene.name", &new_scene.name)?;
                 self.reject_if(new_scene.id != *scene_id)?;
                 new_scene.validate()?;
                 self.reject_if(doc.scenes.get(scene_id) != old_scene.as_ref())?;
@@ -5467,5 +5471,87 @@ mod display_name_tests {
         }
         assert_eq!(project.tracks[&track_id].name, "Track");
         assert_eq!(project.clip_pool[&clip_id].name, "Clip");
+    }
+
+    #[test]
+    fn creating_track_clip_section_or_scene_with_blank_name_is_rejected() {
+        let mut project = YebanProjectV1::default();
+        for bad in ["", " ", "x\u{200B}y"] {
+            let track_error = Op::AddTrack {
+                track: crate::project::TrackV3 {
+                    id: EntityId::new(),
+                    name: bad.to_owned(),
+                    ..crate::project::TrackV3::default()
+                },
+                index: None,
+            }
+            .apply(&mut project)
+            .expect_err("blank track creation name must be rejected");
+            assert!(matches!(
+                track_error,
+                ModelError::InvalidDisplayName {
+                    field: "track.name"
+                }
+            ));
+            let clip_error = Op::AddClip {
+                clip: crate::project::ClipPoolEntry {
+                    id: EntityId::new(),
+                    name: bad.to_owned(),
+                    content: crate::project::ClipContent::Midi {
+                        notes: std::collections::BTreeMap::new(),
+                    },
+                },
+            }
+            .apply(&mut project)
+            .expect_err("blank clip creation name must be rejected");
+            assert!(matches!(
+                clip_error,
+                ModelError::InvalidDisplayName { field: "clip.name" }
+            ));
+            let section_id = EntityId::new();
+            let section_error = Op::SetSection {
+                section_id,
+                old_section: None,
+                new_section: crate::project::SectionV3 {
+                    id: section_id,
+                    name: bad.to_owned(),
+                    start_tick: 0,
+                    end_tick: 960,
+                    color: None,
+                },
+            }
+            .apply(&mut project)
+            .expect_err("blank section name must be rejected");
+            assert!(matches!(
+                section_error,
+                ModelError::InvalidDisplayName {
+                    field: "section.name"
+                }
+            ));
+            let scene_id = EntityId::new();
+            let scene_error = Op::SetScene {
+                scene_id,
+                old_scene: None,
+                new_scene: crate::project::SceneV3 {
+                    id: scene_id,
+                    name: bad.to_owned(),
+                    tempo: None,
+                    color: None,
+                    slots: std::collections::BTreeMap::new(),
+                },
+            }
+            .apply(&mut project)
+            .expect_err("blank scene name must be rejected");
+            assert!(matches!(
+                scene_error,
+                ModelError::InvalidDisplayName {
+                    field: "scene.name"
+                }
+            ));
+        }
+        assert!(project.tracks.is_empty());
+        assert!(project.clip_pool.is_empty());
+        assert!(project.sections.is_empty());
+        assert!(project.scenes.is_empty());
     }
 }
