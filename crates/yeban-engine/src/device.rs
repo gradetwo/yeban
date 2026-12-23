@@ -1013,7 +1013,14 @@ fn output_device_info(
     device_info_with_fallback("输出", name, id, is_default, ranges, default_config)
 }
 
-/// [`enumerate_input_devices`] 的本体：只在后端线程上执行。
+/// [`enumerate_input_devices`] 的本体：只在后端线程上执行（Windows 走自研 WASAPI 枚举器）。
+#[cfg(windows)]
+fn enumerate_input_devices_here() -> Result<Vec<DeviceInfo>, DeviceError> {
+    wasapi_output::enumerate_inputs()
+}
+
+/// [`enumerate_input_devices`] 的本体：只在后端线程上执行（非 Windows 的 cpal 腿）。
+#[cfg(not(windows))]
 fn enumerate_input_devices_here() -> Result<Vec<DeviceInfo>, DeviceError> {
     let host = cpal::default_host();
     let default_id = host

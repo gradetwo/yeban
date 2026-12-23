@@ -9,7 +9,7 @@ use windows::Win32::Foundation::{CloseHandle, HANDLE, PROPERTYKEY, WAIT_OBJECT_0
 use windows::Win32::Media::Audio::{
     AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_EVENTCALLBACK, DEVICE_STATE_ACTIVE, IAudioClient,
     IAudioRenderClient, IMMDevice, IMMDeviceEnumerator, MMDeviceEnumerator, WAVEFORMATEX,
-    WAVEFORMATEXTENSIBLE, eConsole, eRender,
+    WAVEFORMATEXTENSIBLE, eCapture, eConsole, eRender,
 };
 use windows::Win32::System::Com::{
     CLSCTX_ALL, CoCreateInstance, CoTaskMemFree, STGM_READ, StructuredStorage::PropVariantClear,
@@ -422,6 +422,74 @@ pub(super) fn enumerate_outputs() -> Result<Vec<DeviceInfo>, DeviceError> {
             channels,
             sample_rate,
             sample_format: SampleFormat::F32,
+            supported,
+            degraded,
+        });
+    }
+    Ok(out)
+}
+
+/// 枚举全部**输入**端点（[`super::enumerate_input_devices`] 的 Windows 本体）。
+pub(super) fn enumerate_inputs() -> Result<Vec<DeviceInfo>, DeviceError> {
+    let enumerator = create_enumerator().map_err(backend)?;
+    let default_id = unsafe { enumerator.GetDefaultAudioEndpoint(eCapture, eConsole) }
+        .ok()
+        .and_then(|device| device_id(&device).map(|id| format!("wasapi:{id}")));
+    let collection = unsafe { enumerator.EnumAudioEndpoints(eCapture, DEVICE_STATE_ACTIVE) }
+        .map_err(|error| backend(WasapiError::from_windows("EnumAudioEndpoints", &error)))?;
+    let count = unsafe { collection.GetCount() }.map_err(|error| {
+        backend(WasapiError::from_windows(
+            "IMMDeviceCollection::GetCount",
+            &error,
+        ))
+    })?;
+    let mut out = Vec::with_capacity(count as usize);
+    for index in 0..count {
+        let Ok(device) = (unsafe { collection.Item(index) }) else {
+            continue;
+        };
+        let (name, id, mix) = describe_device(&device);
+        let is_default = id.is_some() && id == default_id;
+        let (channels, sample_rate, sample_format, supported, degraded) = match mix {
+            Ok(mix) => {
+                let sample_format = match mix.format {
+                    DeviceFormat::Float32 => SampleFormat::F32,
+                    DeviceFormat::Pcm16 => SampleFormat::I16,
+                    DeviceFormat::Pcm24Packed => SampleFormat::I24,
+                    DeviceFormat::Pcm24In32 | DeviceFormat::Pcm32 => SampleFormat::I32,
+                };
+                let range = SupportedStreamConfigRange::new(
+                    mix.channels,
+                    mix.sample_rate,
+                    mix.sample_rate,
+                    SupportedBufferSize::Unknown,
+                    sample_format,
+                );
+                (
+                    mix.channels,
+                    mix.sample_rate,
+                    sample_format,
+                    describe(&[range]),
+                    None,
+                )
+            }
+            Err(error) => (
+                0,
+                0,
+                SampleFormat::F32,
+                format!("unavailable: {error}"),
+                Some(format!(
+                    "默认输入配置不可读：{error}；支持范围也不可读，仅按名称/ID 列出"
+                )),
+            ),
+        };
+        out.push(DeviceInfo {
+            name,
+            is_default,
+            id: id.unwrap_or_default(),
+            channels,
+            sample_rate,
+            sample_format,
             supported,
             degraded,
         });
