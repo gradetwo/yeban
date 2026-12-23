@@ -261,7 +261,7 @@ pub fn project_audible_end_seconds(project: &YebanProjectV1) -> Option<f64> {
     let hz = project.sample_rate().hz();
     let frames = project.tempo().frames_at_tick(end_tick, PPQ, hz)?;
     #[allow(clippy::cast_precision_loss)]
-    let seconds = frames as f64 / f64::from(hz);
+    let seconds = frames as f64 / f64::from(hz) + yeban_model::project::AUTO_EXPORT_TAIL_SECONDS;
     if !seconds.is_finite() || seconds <= 0.0 {
         return None;
     }

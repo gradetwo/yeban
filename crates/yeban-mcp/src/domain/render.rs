@@ -1448,6 +1448,42 @@ fn plugins_not_executed_warning(labels: &[String]) -> Option<Value> {
     }))
 }
 
+/// 当前工程里生效的 solo 状态（轨 solo + 摆放 solo）。
+fn solo_state_lists(project: &YebanProjectV1) -> (Vec<String>, Vec<String>) {
+    let mut solo_tracks = Vec::new();
+    let mut solo_clips = Vec::new();
+    for (id, track) in &project.tracks {
+        if *id == project.master_bus_track_id {
+            continue;
+        }
+        if track.solo {
+            solo_tracks.push(id.to_canonical_string());
+        }
+        for (placement_id, placement) in &track.clips {
+            if placement.solo {
+                solo_clips.push(placement_id.to_canonical_string());
+            }
+        }
+    }
+    (solo_tracks, solo_clips)
+}
+
+/// solo 状态生效时的非阻断提示（避免试听残留 solo 静默污染导出）。
+fn solo_state_warning(project: &YebanProjectV1) -> Option<Value> {
+    let (solo_tracks, solo_clips) = solo_state_lists(project);
+    if solo_tracks.is_empty() && solo_clips.is_empty() {
+        return None;
+    }
+    Some(serde_json::json!({
+        "code": "soloStateActive",
+        "severity": "warning",
+        "blocking": false,
+        "soloTrackIds": solo_tracks,
+        "soloClipIds": solo_clips,
+        "hint": "本次渲染/导出时工程里存在 solo 状态：非独奏轨/摆放不会进入母带。若这是试听时留下的 solo，请先关闭再重新导出；⛔ 本工具不自动改工程状态。",
+    }))
+}
+
 /// ⭐ **鼓机未触发音符**预警：鼓机只响应键位映射里的音高，其余音符静默不出声。
 fn drum_untriggered_notes_warning(
     project: &YebanProjectV1,
@@ -2864,6 +2900,10 @@ pub struct RenderArtifact {
     pub sha256: String,
     /// 母带最终样本的 DC 偏移 / 相位兼容性实测读数。
     pub stereo_dc: StereoDcMetrics,
+    /// 渲染时生效的轨 solo 身份（文本，供导出回执核对试听残留）。
+    pub solo_track_ids: Vec<String>,
+    /// 渲染时生效的摆放 solo 身份（文本）。
+    pub solo_clip_ids: Vec<String>,
     /// 母带**样本**的位级 SHA-256（对每个 `f32` 的 IEEE-754 位型）。
     pub master_digest: String,
     /// 最长延迟关键路径（帧）[ARCH-PDC-001]。
@@ -3062,6 +3102,26 @@ impl RenderArtifact {
         map.insert(
             "monoSumRmsDb".to_owned(),
             Value::from((self.stereo_dc.mono_sum_rms_db * 1000.0).round() / 1000.0),
+        );
+        map.insert(
+            "soloTrackIds".to_owned(),
+            Value::Array(
+                self.solo_track_ids
+                    .iter()
+                    .cloned()
+                    .map(Value::from)
+                    .collect(),
+            ),
+        );
+        map.insert(
+            "soloClipIds".to_owned(),
+            Value::Array(
+                self.solo_clip_ids
+                    .iter()
+                    .cloned()
+                    .map(Value::from)
+                    .collect(),
+            ),
         );
         map.insert(
             "masterDigest".to_owned(),
@@ -4366,7 +4426,13 @@ fn build_single_pass(
             ),
         }
     } else {
-        (natural_last_note_frames, "auto.lastNote", false)
+        let tail_frames = (yeban_model::project::AUTO_EXPORT_TAIL_SECONDS * f64::from(sample_rate))
+            .round() as u64;
+        (
+            natural_last_note_frames.saturating_add(tail_frames),
+            "auto.lastNote",
+            true,
+        )
     };
     if frames == 0 {
         return Err(render_failed(
@@ -4912,6 +4978,7 @@ fn build_single_pass(
     ))
     .chain(drum_untriggered_notes_warning(project, &source_nodes))
     .chain(plugins_not_executed_warning(&plugins_not_executed))
+    .chain(solo_state_warning(project))
     .chain(unrouted_warning)
     .chain(master_fader_warning(project))
     .chain(master_mute_warning(project))
@@ -5067,6 +5134,8 @@ fn build_single_pass(
         payload_bytes,
         sha256: AssetHash::of_bytes(&bytes).as_str().to_owned(),
         stereo_dc,
+        solo_track_ids: solo_state_lists(project).0,
+        solo_clip_ids: solo_state_lists(project).1,
         master_digest: hex(&output.digest),
         longest_path_frames: output.longest_path_frames,
         bytes,
@@ -6582,16 +6651,12 @@ fn build_source(
                             }),
                         ));
                     }
-                    let placement_end = placement
-                        .start_tick
-                        .saturating_add(placement.duration_ticks);
                     copies_emitted = copies_emitted.saturating_add(batch.copies.len());
                     for (copy_start, copy_duration) in batch.copies {
                         if copy_start >= placement.duration_ticks {
                             continue;
                         }
-                        let effective_dur =
-                            copy_duration.min(placement.duration_ticks.saturating_sub(copy_start));
+                        let effective_dur = copy_duration;
                         if effective_dur == 0 {
                             continue;
                         }
@@ -6622,8 +6687,7 @@ fn build_source(
                                 .start_tick
                                 .saturating_add(copy_start)
                                 .saturating_add(shifted_micro)
-                                .saturating_add(effective_dur)
-                                .min(placement_end),
+                                .saturating_add(effective_dur),
                         );
                     }
                 }
@@ -7356,7 +7420,9 @@ mod dc_phase_metric_tests {
 
 #[cfg(test)]
 mod plugin_warning_tests {
-    use super::plugins_not_executed_warning;
+    use super::{plugins_not_executed_warning, solo_state_warning};
+    use yeban_model::project::{ClipPlacement, TrackKind, TrackV3};
+    use yeban_model::{EntityId, YebanProjectV1};
 
     #[test]
     fn unexecuted_plugins_emit_warning_and_empty_does_not() {
@@ -7366,5 +7432,35 @@ mod plugin_warning_tests {
                 .expect("未执行插件必须告警");
         assert_eq!(warning["code"], "pluginsNotExecuted");
         assert_eq!(warning["count"], 1);
+    }
+
+    #[test]
+    fn active_solo_state_is_reported_in_warning() {
+        let mut project = YebanProjectV1::default();
+        let track_id = EntityId::new();
+        let mut track = TrackV3 {
+            id: track_id,
+            name: "Solo".to_owned(),
+            kind: TrackKind::Midi,
+            solo: true,
+            ..TrackV3::default()
+        };
+        let placement_id = EntityId::new();
+        track.clips.insert(
+            placement_id,
+            ClipPlacement {
+                id: placement_id,
+                solo: true,
+                ..ClipPlacement::default()
+            },
+        );
+        project.tracks.insert(track_id, track);
+        let warning = solo_state_warning(&project).expect("solo 状态必须告警");
+        assert_eq!(warning["code"], "soloStateActive");
+        assert_eq!(warning["soloTrackIds"][0], track_id.to_canonical_string());
+        assert_eq!(
+            warning["soloClipIds"][0],
+            placement_id.to_canonical_string()
+        );
     }
 }

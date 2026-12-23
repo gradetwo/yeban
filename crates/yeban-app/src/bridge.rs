@@ -1485,9 +1485,21 @@ pub fn project_audible_end_tick(project: &YebanProjectV1) -> u64 {
         }
         for placement in track.clips.values() {
             if project.placement_is_audible(placement) {
-                let end = placement
+                let mut end = placement
                     .start_tick
                     .saturating_add(placement.duration_ticks);
+                if let Some(entry) = project.clip_pool.get(&placement.clip_id)
+                    && let Some(notes) = entry.content.notes()
+                    && placement.loop_repeat().is_none()
+                {
+                    for note in notes.values() {
+                        let note_end = placement
+                            .start_tick
+                            .saturating_add(note.start_tick)
+                            .saturating_add(note.duration_ticks);
+                        end = end.max(note_end);
+                    }
+                }
                 if end > max_end {
                     max_end = end;
                 }

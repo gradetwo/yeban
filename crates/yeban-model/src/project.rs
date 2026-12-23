@@ -35,6 +35,8 @@ pub const MAX_BPM: f64 = 999.0;
 
 /// 默认速度。
 pub const DEFAULT_BPM: f64 = 120.0;
+/// 默认全曲导出在最后一个可闻事件后额外保留的尾音/混响时长（秒）。
+pub const AUTO_EXPORT_TAIL_SECONDS: f64 = 2.0;
 
 /// 默认确定性随机种子（ASCII `YEBAN` 前缀，便于在十六进制转储里一眼认出）。
 pub const DEFAULT_RNG_SEED: u64 = 0x5945_4241_4E00_0001;

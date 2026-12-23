@@ -2346,11 +2346,11 @@ fn project_single_track_schedule(
                     for pulse in 0..ratchet {
                         #[allow(clippy::cast_possible_wrap)]
                         let raw_start = placement_start + offset + (pulse * step) as i128;
-                        let start_tick =
-                            raw_start.clamp(0, placement_end).min(i128::from(u64::MAX));
-                        let end_tick = (start_tick + i128::from(step))
-                            .min(placement_end)
-                            .min(i128::from(u64::MAX));
+                        if raw_start >= placement_end {
+                            continue;
+                        }
+                        let start_tick = raw_start.max(0).min(i128::from(u64::MAX));
+                        let end_tick = (start_tick + i128::from(step)).min(i128::from(u64::MAX));
                         if end_tick <= start_tick {
                             continue;
                         }

@@ -1277,22 +1277,32 @@ fn report_freeze_bake_skip(
             }
         }
     }
-    let reason = {
+    let (reason, baked) = {
         let host = engine.borrow();
-        host.frozen_bake_report()
-            .skipped
-            .iter()
-            .find(|skip| skip.track == track_id)
-            .map(|skip| skip.reason.clone())
+        let report = host.frozen_bake_report();
+        (
+            report
+                .skipped
+                .iter()
+                .find(|skip| skip.track == track_id)
+                .map(|skip| skip.reason.clone()),
+            report.baked.iter().any(|baked| baked.track == track_id),
+        )
     };
-    let Some(reason) = reason else {
+    if let Some(reason) = reason {
+        let label = port
+            .with_project(|project| freeze_track_label(project, track_id))
+            .unwrap_or_else(|| track_id.to_canonical_string());
+        report_freeze_bake_skip_named(ui, &label, reason);
+        return FreezeBakeActionOutcome::Skipped;
+    }
+    if baked {
         return FreezeBakeActionOutcome::Baked;
-    };
-    let label = port
-        .with_project(|project| freeze_track_label(project, track_id))
-        .unwrap_or_else(|| track_id.to_canonical_string());
-    report_freeze_bake_skip_named(ui, &label, reason);
-    FreezeBakeActionOutcome::Skipped
+    }
+    // 报告里既没写成功也没写跳过 ⇒ 烘焙还没落终态（例如后台仍在写 WAV）：
+    // 绝不能提前报“烘焙完成”；登记异步通知，等终态报告到达再报。
+    engine.borrow_mut().watch_deferred_freeze_bake(track_id);
+    FreezeBakeActionOutcome::Deferred
 }
 
 /// 把异步落终态的冻结烘焙通知（跳过或完成）投到 GUI。
