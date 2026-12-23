@@ -595,17 +595,13 @@ pub(super) fn render_branch(
         } else {
             share.track_scratch[..frames].fill(0.0);
         }
-        if pair_track {
-            share.params.apply_pair(
-                track,
-                &mut share.track_scratch[..frames],
-                &mut share.track_scratch_r[..frames],
-            );
-        } else {
-            share
-                .params
-                .apply(track, &mut share.track_scratch[..frames]);
-        }
+        let track_noise_scale = current.tracks().get(&track).map_or(0.0, |params| {
+            if current.is_track_audible(&track) {
+                crate::synth::track_gain(params.volume_db())
+            } else {
+                0.0
+            }
+        });
         if !process_bus_inserts
             && !frozen
             && process_insert_chain(
@@ -616,9 +612,21 @@ pub(super) fn render_branch(
                 &mut insert_detector_db,
                 routing_slot.and_then(|s| routing.key_route_at(s)),
                 pair_track,
+                track_noise_scale,
             )
         {
             insert_current_seen = true;
+        }
+        if pair_track {
+            share.params.apply_pair(
+                track,
+                &mut share.track_scratch[..frames],
+                &mut share.track_scratch_r[..frames],
+            );
+        } else {
+            share
+                .params
+                .apply(track, &mut share.track_scratch[..frames]);
         }
         if !process_bus_inserts && let Some(slot) = routing_slot.and_then(|s| routing.key_tap_at(s))
         {
@@ -1221,6 +1229,7 @@ pub(super) fn render_branch(
                             &mut insert_detector_db,
                             routing.key_route_at(index),
                             true, // ⭐ stage 15：总线插入链走立体声
+                            1.0,
                         ) {
                             insert_current_seen = true;
                         }
@@ -1416,6 +1425,7 @@ pub(super) fn render_branch(
             &mut insert_detector_db,
             routing.master_key_route(),
             true, // ⭐ stage 15：主总线插入链走立体声
+            1.0,
         ) {
             insert_current_seen = true;
         }

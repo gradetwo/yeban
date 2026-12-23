@@ -18,6 +18,7 @@ pub(super) fn process_insert_chain(
     detector_db: &mut f32,
     key_slot: Option<usize>,
     stereo: bool,
+    noise_scale: f32,
 ) -> bool {
     let frames = frames.min(DEFAULT_BLOCK_FRAMES);
     let mut seen = false;
@@ -71,28 +72,24 @@ pub(super) fn process_insert_chain(
                         continue;
                     }
                     let noise = &mut share.noise_pool[index];
+                    let (left, right) = share.reverb_scratch.split_at_mut(1);
+                    left[0][..frames].fill(0.0);
+                    right[0][..frames].fill(0.0);
+                    noise.process_in_place(
+                        &mut left[0][..frames],
+                        &mut right[0][..frames],
+                        params,
+                        share.insert_sample_rate,
+                    );
                     if stereo {
-                        let (left, right) = (
-                            &mut share.track_scratch[..frames],
-                            &mut share.track_scratch_r[..frames],
-                        );
-                        noise.process_in_place(left, right, params, share.insert_sample_rate);
-                    } else {
-                        share.reverb_scratch[0][..frames]
-                            .copy_from_slice(&share.track_scratch[..frames]);
-                        share.reverb_scratch[1][..frames]
-                            .copy_from_slice(&share.track_scratch[..frames]);
-                        let (left, right) = share.reverb_scratch.split_at_mut(1);
-                        noise.process_in_place(
-                            &mut left[0][..frames],
-                            &mut right[0][..frames],
-                            params,
-                            share.insert_sample_rate,
-                        );
                         for frame in 0..frames {
-                            share.track_scratch[frame] = (share.reverb_scratch[0][frame]
-                                + share.reverb_scratch[1][frame])
-                                * 0.5;
+                            share.track_scratch[frame] += left[0][frame] * noise_scale;
+                            share.track_scratch_r[frame] += right[0][frame] * noise_scale;
+                        }
+                    } else {
+                        for frame in 0..frames {
+                            share.track_scratch[frame] +=
+                                (left[0][frame] + right[0][frame]) * 0.5 * noise_scale;
                         }
                     }
                 }
