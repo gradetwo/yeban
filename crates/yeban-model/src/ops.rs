@@ -400,6 +400,17 @@ pub enum Op {
         /// 修改后的静音状态。
         new_muted: bool,
     },
+    /// 切换**摆放独奏**（[`ClipPlacement::solo`]）。
+    SetClipPlacementSolo {
+        /// 目标音轨（摆放的容器）。
+        track_id: EntityId,
+        /// 目标摆放身份（即 `clips` 的键）。
+        placement_id: EntityId,
+        /// 修改前的独奏状态。
+        old_solo: bool,
+        /// 修改后的独奏状态。
+        new_solo: bool,
+    },
     /// 设置摆放偏移（[`ClipPlacement::offset_samples`]，单位：采样）。
     SetClipPlacementOffset {
         /// 目标音轨（摆放的容器）。
@@ -1161,13 +1172,14 @@ impl Op {
             placement.validate()?;
             if placement.loop_config != LoopConfig::default()
                 || placement.muted
+                || placement.solo
                 || placement.fade_in_ticks.is_some()
                 || placement.fade_out_ticks.is_some()
                 || placement.offset_samples.is_some()
                 || placement.source_start_samples.is_some()
             {
                 return Err(ModelError::merge_placements_invalid(
-                    "merge only accepts plain MIDI placements (no loop/mute/fade/offset/source start)",
+                    "merge only accepts plain MIDI placements (no loop/mute/solo/fade/offset/source start)",
                 ));
             }
             if !doc.clip_pool.contains_key(&placement.clip_id) {
@@ -1236,6 +1248,7 @@ impl Op {
             Self::MoveClipPlacement { .. } => "MoveClipPlacement",
             Self::MoveClipPlacementToTrack { .. } => "MoveClipPlacementToTrack",
             Self::SetClipPlacementMuted { .. } => "SetClipPlacementMuted",
+            Self::SetClipPlacementSolo { .. } => "SetClipPlacementSolo",
             Self::SetClipPlacementOffset { .. } => "SetClipPlacementOffset",
             Self::SetClipPlacementSourceStart { .. } => "SetClipPlacementSourceStart",
             Self::SetClipPlacementLoop { .. } => "SetClipPlacementLoop",
@@ -1577,6 +1590,7 @@ impl Op {
                 }
                 if new_placement.loop_config != LoopConfig::default()
                     || new_placement.muted
+                    || new_placement.solo
                     || new_placement.fade_in_ticks.is_some()
                     || new_placement.fade_out_ticks.is_some()
                     || new_placement.offset_samples.is_some()
@@ -1745,6 +1759,20 @@ impl Op {
                     .get(placement_id)
                     .ok_or(ModelError::clip_placement_not_found(*placement_id))?;
                 self.reject_if(current.muted != *old_muted)?;
+                Ok(())
+            }
+            Self::SetClipPlacementSolo {
+                track_id,
+                placement_id,
+                old_solo,
+                ..
+            } => {
+                let track = doc.track(track_id)?;
+                let current = track
+                    .clips
+                    .get(placement_id)
+                    .ok_or(ModelError::clip_placement_not_found(*placement_id))?;
+                self.reject_if(current.solo != *old_solo)?;
                 Ok(())
             }
             Self::SetClipPlacementOffset {
@@ -2982,6 +3010,7 @@ impl Op {
             | Self::MoveClipPlacement { track_id, .. }
             | Self::SetClipPlacementDuration { track_id, .. }
             | Self::SetClipPlacementMuted { track_id, .. }
+            | Self::SetClipPlacementSolo { track_id, .. }
             | Self::SetClipPlacementOffset { track_id, .. }
             | Self::SetClipPlacementSourceStart { track_id, .. }
             | Self::SetClipPlacementLoop { track_id, .. }
@@ -3352,6 +3381,17 @@ impl Op {
                 placement_id: *placement_id,
                 old_muted: *new_muted,
                 new_muted: *old_muted,
+            },
+            Self::SetClipPlacementSolo {
+                track_id,
+                placement_id,
+                old_solo,
+                new_solo,
+            } => Self::SetClipPlacementSolo {
+                track_id: *track_id,
+                placement_id: *placement_id,
+                old_solo: *new_solo,
+                new_solo: *old_solo,
             },
             Self::SetClipPlacementOffset {
                 track_id,
@@ -4332,6 +4372,17 @@ impl Op {
             } => {
                 if let Some(placement) = doc.track_mut(track_id)?.clips.get_mut(placement_id) {
                     placement.muted = *new_muted;
+                }
+                Ok(())
+            }
+            Self::SetClipPlacementSolo {
+                track_id,
+                placement_id,
+                new_solo,
+                ..
+            } => {
+                if let Some(placement) = doc.track_mut(track_id)?.clips.get_mut(placement_id) {
+                    placement.solo = *new_solo;
                 }
                 Ok(())
             }
@@ -5553,5 +5604,70 @@ mod display_name_tests {
         assert!(project.clip_pool.is_empty());
         assert!(project.sections.is_empty());
         assert!(project.scenes.is_empty());
+    }
+}
+
+#[cfg(test)]
+mod clip_solo_tests {
+    use super::*;
+
+    #[test]
+    fn clip_solo_mutes_other_placements_and_can_be_toggled_back() {
+        let mut project = YebanProjectV1::default();
+        let track_id = EntityId::new();
+        Op::AddTrack {
+            track: crate::project::TrackV3 {
+                id: track_id,
+                name: "Track".to_owned(),
+                ..crate::project::TrackV3::default()
+            },
+            index: None,
+        }
+        .apply(&mut project)
+        .expect("add track");
+        let clip_id = EntityId::new();
+        Op::AddClip {
+            clip: crate::project::ClipPoolEntry {
+                id: clip_id,
+                name: "Clip".to_owned(),
+                content: crate::project::ClipContent::Midi {
+                    notes: std::collections::BTreeMap::new(),
+                },
+            },
+        }
+        .apply(&mut project)
+        .expect("add clip");
+        let mut placements = Vec::new();
+        for start in [0_u64, 960] {
+            let placement = ClipPlacement {
+                id: EntityId::new(),
+                clip_id,
+                start_tick: start,
+                ..ClipPlacement::default()
+            };
+            Op::AddClipPlacement {
+                track_id,
+                placement,
+            }
+            .apply(&mut project)
+            .expect("add placement");
+            placements.push(placement);
+        }
+        let solo = Op::SetClipPlacementSolo {
+            track_id,
+            placement_id: placements[0].id,
+            old_solo: false,
+            new_solo: true,
+        };
+        solo.apply(&mut project).expect("solo placement");
+        assert!(project.any_clip_solo());
+        let first = project.tracks[&track_id].clips[&placements[0].id];
+        let second = project.tracks[&track_id].clips[&placements[1].id];
+        assert!(project.placement_is_audible(&first));
+        assert!(!project.placement_is_audible(&second));
+        solo.apply_inverse(&mut project).expect("unsolo placement");
+        assert!(!project.any_clip_solo());
+        let second = project.tracks[&track_id].clips[&placements[1].id];
+        assert!(project.placement_is_audible(&second));
     }
 }

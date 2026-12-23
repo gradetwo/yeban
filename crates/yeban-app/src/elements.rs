@@ -2891,6 +2891,10 @@ impl ElementRegistry {
                 "编曲片段右键菜单：静音片段",
             ),
             (
+                "arrangement-clip-context-solo",
+                "编曲片段右键菜单：独奏片段",
+            ),
+            (
                 "arrangement-clip-context-reverse",
                 "编曲片段右键菜单：反转片段（音频）",
             ),

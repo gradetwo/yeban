@@ -700,6 +700,7 @@ fn migrate_bytes(
                 duration_ticks,
                 loop_config,
                 muted: spec.mute.contains(track_id),
+                solo: false,
                 offset_samples: None,
                 fade_in_ticks: None,
                 fade_out_ticks: None,

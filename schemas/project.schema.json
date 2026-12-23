@@ -1251,6 +1251,10 @@
                 "muted": {
                   "type": "boolean"
                 },
+                "solo": {
+                  "type": "boolean",
+                  "description": "摆放独奏；存在任意 solo=true 摆放时其余未独奏摆放不发声"
+                },
                 "offset_samples": {
                   "type": [
                     "integer",

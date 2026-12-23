@@ -467,6 +467,7 @@ pub fn build_with_clock(
                     duration_ticks: bar_ticks,
                     loop_config: LoopConfig::default(),
                     muted: false,
+                    solo: false,
                     offset_samples: None,
                     fade_in_ticks: None,
                     fade_out_ticks: None,

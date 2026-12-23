@@ -429,7 +429,7 @@ pub fn project_audio_clips_with_tempo(
         };
         let mut fade_entries: Vec<(EntityId, ClipFadeInterval)> = Vec::new();
         for placement in track.clips.values() {
-            if placement.muted {
+            if !project.placement_is_audible(placement) {
                 continue;
             }
             let Some(entry) = project.clip_pool.get(&placement.clip_id) else {
@@ -516,7 +516,7 @@ pub fn project_audio_clips_with_tempo(
         let mut placements = 0usize;
         let mut dropped_spans = 0usize;
         for placement in track.clips.values() {
-            if placement.muted {
+            if !project.placement_is_audible(placement) {
                 continue;
             }
             if project.take_groups.contains_key(&placement.id) {

@@ -38,6 +38,7 @@ fn placement(
         duration_ticks,
         loop_config,
         muted: false,
+        solo: false,
         offset_samples: None,
         fade_in_ticks: None,
         fade_out_ticks: None,

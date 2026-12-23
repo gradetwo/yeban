@@ -155,7 +155,7 @@ fn project_notes(project: &YebanProjectV1) -> Result<Vec<NoteEvent>, crate::erro
         }
         let percussion_by_path = track_is_percussion(track);
         for placement in track.clips.values() {
-            if placement.muted {
+            if !project.placement_is_audible(placement) {
                 continue;
             }
             let entry = some_or_continue!(project.clip_pool.get(&placement.clip_id));

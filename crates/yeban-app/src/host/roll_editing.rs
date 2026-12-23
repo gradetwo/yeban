@@ -583,6 +583,7 @@ pub(super) fn build_roll_note_insert_ops(
                 duration_ticks,
                 loop_config: yeban_model::project::LoopConfig::default(),
                 muted: false,
+                solo: false,
                 offset_samples: None,
                 fade_in_ticks: None,
                 fade_out_ticks: None,
@@ -640,6 +641,7 @@ pub(super) fn build_roll_note_insert_ops(
             duration_ticks,
             loop_config: yeban_model::project::LoopConfig::default(),
             muted: false,
+            solo: false,
             offset_samples: None,
             fade_in_ticks: None,
             fade_out_ticks: None,
@@ -4401,6 +4403,7 @@ pub fn duplicate_clip_placement_ops_for(
         duration_ticks: placement.duration_ticks,
         loop_config: placement.loop_config,
         muted: placement.muted,
+        solo: placement.solo,
         offset_samples: placement.offset_samples,
         fade_in_ticks: placement.fade_in_ticks,
         fade_out_ticks: placement.fade_out_ticks,
@@ -4540,6 +4543,7 @@ pub fn merge_clip_ops_for(
         duration_ticks: merged_duration,
         loop_config: yeban_model::project::LoopConfig::default(),
         muted: false,
+        solo: false,
         offset_samples: None,
         fade_in_ticks: None,
         fade_out_ticks: None,
@@ -4980,6 +4984,7 @@ mod clipboard_paste_asset_tests {
             duration_ticks: 960,
             loop_config: LoopConfig::default(),
             muted: false,
+            solo: false,
             offset_samples: None,
             fade_in_ticks: None,
             fade_out_ticks: None,
@@ -5202,6 +5207,7 @@ pub fn clipboard_paste_ops_for_entry(
         duration_ticks: base.duration_ticks,
         loop_config: base.loop_config,
         muted: false,
+        solo: false,
         offset_samples: base.offset_samples,
         fade_in_ticks: base.fade_in_ticks,
         fade_out_ticks: base.fade_out_ticks,
@@ -6067,6 +6073,7 @@ pub fn clip_split_ops_for(
         duration_ticks: right_duration,
         loop_config: placement.loop_config,
         muted: placement.muted,
+        solo: placement.solo,
         offset_samples: placement.offset_samples,
         fade_in_ticks: None,
         fade_out_ticks: placement
@@ -6159,6 +6166,66 @@ pub fn clip_mute_ops_for_many(
     }
     ops
 }
+/// 选中剪辑的身份 ⇒ 待提交的 `Op::SetClipPlacementSolo`（片段独奏的 op 构造点）。
+#[must_use]
+pub fn clip_solo_ops_for(
+    project: &yeban_model::YebanProjectV1,
+    selected_clip_ulid: &str,
+) -> Vec<yeban_model::ops::Op> {
+    let Some((track_id, placement_id, placement)) = clip_placement_for(project, selected_clip_ulid)
+    else {
+        return Vec::new();
+    };
+    vec![yeban_model::ops::Op::SetClipPlacementSolo {
+        track_id,
+        placement_id,
+        old_solo: placement.solo,
+        new_solo: !placement.solo,
+    }]
+}
+
+/// 选中集 ⇒ 待提交的 `Op::SetClipPlacementSolo` 批（多选独奏的 op 构造点）。
+#[must_use]
+pub fn clip_solo_ops_for_many(
+    project: &yeban_model::YebanProjectV1,
+    ulids: &[String],
+) -> Vec<yeban_model::ops::Op> {
+    let mut ops = Vec::new();
+    for ulid in ulids {
+        ops.extend(clip_solo_ops_for(project, ulid));
+    }
+    ops
+}
+
+/// 编曲片段右键「独奏片段」：对选中集逐个翻转 solo，一次原子提交、一步撤销。
+pub(super) fn toggle_selected_clip_solo(ui: &MainWindow, port: &Rc<UndoPort>) -> bool {
+    if !ui.get_arrangement_view() {
+        return false;
+    }
+    let selected = selected_clip_ulids_or_primary(ui);
+    if selected.is_empty() {
+        return false;
+    }
+    let ops = some_or_return!(
+        port.with_project(|project| clip_solo_ops_for_many(project, &selected)),
+        false
+    );
+    if ops.is_empty() {
+        report_notice(
+            ui,
+            "独奏片段没有生效：选中的剪辑不在工程里（陈旧选中），工程没有变化。",
+            true,
+        );
+        return false;
+    }
+    if port.commit_ops(now_ms(), "solo clip", ops).is_err() {
+        report_rejected(ui, "独奏片段");
+        return false;
+    }
+    refresh_undo_window(ui, port, true);
+    true
+}
+
 /// `Cmd/Ctrl+M` 落到**编曲视图选中的剪辑**上（`D-UI-16`）：一次原子提交、一步撤销。
 pub(super) fn toggle_selected_clip_mute(ui: &MainWindow, port: &Rc<UndoPort>) -> bool {
     if !ui.get_arrangement_view() {

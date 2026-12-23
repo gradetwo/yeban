@@ -7358,27 +7358,33 @@ fn compile_inner(
                         (beats * yeban_model::PPQ as f64).round().max(1.0) as u64
                     });
                     let is_audio = matches!(source.content, ClipContent::Audio { .. });
-                    let (inherited_loop, inherited_muted, inherited_offset, inherited_source_start) =
-                        match source_placement {
-                            Some(src) => {
-                                let mut loop_cfg = src.loop_config;
-                                if loop_cfg.enabled {
-                                    loop_cfg.end_tick = loop_cfg.end_tick.min(span);
-                                    if loop_cfg.start_tick >= span
-                                        || loop_cfg.end_tick <= loop_cfg.start_tick
-                                    {
-                                        loop_cfg = LoopConfig::default();
-                                    }
+                    let (
+                        inherited_loop,
+                        inherited_muted,
+                        inherited_solo,
+                        inherited_offset,
+                        inherited_source_start,
+                    ) = match source_placement {
+                        Some(src) => {
+                            let mut loop_cfg = src.loop_config;
+                            if loop_cfg.enabled {
+                                loop_cfg.end_tick = loop_cfg.end_tick.min(span);
+                                if loop_cfg.start_tick >= span
+                                    || loop_cfg.end_tick <= loop_cfg.start_tick
+                                {
+                                    loop_cfg = LoopConfig::default();
                                 }
-                                (
-                                    loop_cfg,
-                                    src.muted,
-                                    src.offset_samples,
-                                    src.source_start_samples,
-                                )
                             }
-                            None => (LoopConfig::default(), false, None, None),
-                        };
+                            (
+                                loop_cfg,
+                                src.muted,
+                                src.solo,
+                                src.offset_samples,
+                                src.source_start_samples,
+                            )
+                        }
+                        None => (LoopConfig::default(), false, false, None, None),
+                    };
                     let (inherited_fade_in, inherited_fade_out) = if is_audio {
                         match source_placement {
                             Some(src) => (
@@ -7403,6 +7409,7 @@ fn compile_inner(
                             duration_ticks: span,
                             loop_config: inherited_loop,
                             muted: inherited_muted,
+                            solo: inherited_solo,
                             offset_samples: inherited_offset,
                             fade_in_ticks: inherited_fade_in,
                             fade_out_ticks: inherited_fade_out,
@@ -9917,6 +9924,7 @@ fn build_placement(
             end_tick: loop_end_tick,
         },
         muted: read_optional_bool(object, "muted")?.unwrap_or(false),
+        solo: false,
         offset_samples: None,
         fade_in_ticks: read_optional_u64(object, FADE_IN_TICKS_FIELD)?,
         fade_out_ticks: read_optional_u64(object, FADE_OUT_TICKS_FIELD)?,

@@ -3673,6 +3673,9 @@ pub fn wire_aether_actions(
                     "clip-mute" => {
                         super::roll_editing::toggle_selected_clip_mute(&ui, &port);
                     }
+                    "clip-solo" => {
+                        super::roll_editing::toggle_selected_clip_solo(&ui, &port);
+                    }
                     "clip-split-playhead" => clip_menu_split(&ui, &port),
                     "clip-trim-start-playhead" => clip_menu_trim(&ui, &port, ClipTrimEdge::Start),
                     "clip-trim-end-playhead" => clip_menu_trim(&ui, &port, ClipTrimEdge::End),

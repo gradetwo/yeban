@@ -3229,7 +3229,7 @@ pub fn collect_notes(
             (track_gain, track_gain)
         };
         for placement in track.clips.values() {
-            if placement.muted {
+            if !project.placement_is_audible(placement) {
                 continue;
             }
             let Some(clip) = project.clip_pool.get(&placement.clip_id) else {

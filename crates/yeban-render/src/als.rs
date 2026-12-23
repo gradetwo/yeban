@@ -923,6 +923,13 @@ impl AlsBuilder {
             }
         }
 
+        if placement.solo {
+            self.loss(
+                placement_entity.clone(),
+                format!("{LOSS_UNMAPPED_PREFIX} 独奏摆放标记 solo=true 未导出（Live 的片段独奏元素形状未在仓库内核实）"),
+                false,
+            );
+        }
         if placement.muted {
             self.loss(
                 placement_entity.clone(),

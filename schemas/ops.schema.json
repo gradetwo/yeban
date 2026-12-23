@@ -322,6 +322,16 @@
         },
         {
           "required": [
+            "SetClipPlacementSolo"
+          ],
+          "properties": {
+            "SetClipPlacementSolo": {
+              "type": "object"
+            }
+          }
+        },
+        {
+          "required": [
             "SetClipPlacementOffset"
           ],
           "properties": {
@@ -802,6 +812,16 @@
         },
         {
           "required": [
+            "SetTrackMidiProgram"
+          ],
+          "properties": {
+            "SetTrackMidiProgram": {
+              "type": "object"
+            }
+          }
+        },
+        {
+          "required": [
             "SetTrackPolarity"
           ],
           "properties": {
@@ -826,6 +846,16 @@
           ],
           "properties": {
             "SetMacroMappings": {
+              "type": "object"
+            }
+          }
+        },
+        {
+          "required": [
+            "SetTrackMacros"
+          ],
+          "properties": {
+            "SetTrackMacros": {
               "type": "object"
             }
           }

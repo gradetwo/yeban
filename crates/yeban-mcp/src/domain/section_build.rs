@@ -788,7 +788,7 @@ fn usable_materials(project: &YebanProjectV1) -> Vec<Material> {
             for placement in track.clips.values() {
                 if placement.clip_id == entry.id {
                     saw_placement = true;
-                    if !placement.muted && track_audible {
+                    if project.placement_is_audible(placement) && track_audible {
                         saw_audible = true;
                     }
                 }
@@ -2665,6 +2665,7 @@ pub fn plan_with_options(
                 duration_ticks: span,
                 loop_config: LoopConfig::default(),
                 muted: false,
+                solo: false,
                 offset_samples: None,
                 fade_in_ticks: None,
                 fade_out_ticks: None,

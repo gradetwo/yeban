@@ -118,6 +118,7 @@ fn build_project(kit: &KitChoice, key: u8) -> (YebanProjectV1, EntityId) {
             duration_ticks: yeban_theory::TICKS_PER_BAR,
             loop_config: LoopConfig::default(),
             muted: false,
+            solo: false,
             offset_samples: None,
             fade_in_ticks: None,
             fade_out_ticks: None,

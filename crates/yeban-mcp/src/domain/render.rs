@@ -4000,7 +4000,7 @@ fn build_single_pass(
         empty_source_nodes
             .iter()
             .filter_map(|node| project.tracks.get(node))
-            .filter_map(audible_end_tick)
+            .filter_map(|track| audible_end_tick(project, track))
             .max()
             .unwrap_or(0),
     );
@@ -4012,7 +4012,7 @@ fn build_single_pass(
             continue;
         }
         if let Some(track) = project.tracks.get(&node)
-            && audible_end_tick(track).is_some()
+            && audible_end_tick(project, track).is_some()
         {
             note_unsupported(&mut unsupported, &mut counts, "busTrackClips");
         }
@@ -4021,7 +4021,7 @@ fn build_single_pass(
         .iter()
         .filter_map(|node| project.tracks.get(node))
         .flat_map(|track| track.clips.values())
-        .filter(|placement| !placement.muted)
+        .filter(|placement| project.placement_is_audible(placement))
         .map(|placement| placement.offset_samples.unwrap_or(0))
         .max()
         .unwrap_or(0)
@@ -5386,10 +5386,10 @@ fn frames_i64(value: u64) -> i64 {
 }
 
 /// 音轨上**可闻内容**的时间轴末端（没有内容时为 `None`）。
-fn audible_end_tick(track: &TrackV3) -> Option<u64> {
+fn audible_end_tick(project: &YebanProjectV1, track: &TrackV3) -> Option<u64> {
     let mut end: Option<u64> = None;
     for placement in track.clips.values() {
-        if placement.muted {
+        if !project.placement_is_audible(placement) {
             continue;
         }
         let candidate = placement
@@ -6139,7 +6139,7 @@ fn build_source(
     let mut copies_emitted: usize = 0;
     let mut fade_entries: Vec<(EntityId, ClipFadeInterval)> = Vec::new();
     for placement in track.clips.values() {
-        if placement.muted {
+        if !project.placement_is_audible(placement) {
             continue;
         }
         let Some(clip) = project.clip_pool.get(&placement.clip_id) else {
@@ -6243,7 +6243,7 @@ fn build_source(
     let mut audio_placements = 0u64;
     let mut end_tick = 0u64;
     for placement in track.clips.values() {
-        if placement.muted {
+        if !project.placement_is_audible(placement) {
             continue;
         }
         let clip = project.clip_pool.get(&placement.clip_id).ok_or_else(|| {

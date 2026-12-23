@@ -1217,6 +1217,9 @@ pub struct ClipPlacement {
     pub loop_config: LoopConfig,
     /// 是否静音。
     pub muted: bool,
+    /// 是否独奏（存在任意独奏摆放时，未独奏摆放全部不发声）。
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub solo: bool,
     /// 摆放偏移（单位：采样，有符号）。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub offset_samples: Option<i32>,
@@ -1240,6 +1243,7 @@ impl Default for ClipPlacement {
             duration_ticks: crate::ids::PPQ,
             loop_config: LoopConfig::default(),
             muted: false,
+            solo: false,
             offset_samples: None,
             fade_in_ticks: None,
             fade_out_ticks: None,
@@ -2673,6 +2677,20 @@ impl YebanProjectV1 {
             && (!self.any_solo_excluding_master()
                 || self.track_effective_solo(track_id)
                 || self.tracks.get(&track_id).is_some_and(|t| t.solo_safe))
+    }
+
+    /// 工程里是否有任意摆放处于独奏。
+    #[must_use]
+    pub fn any_clip_solo(&self) -> bool {
+        self.tracks
+            .values()
+            .any(|track| track.clips.values().any(|placement| placement.solo))
+    }
+
+    /// 一个摆放是否发声：自身未静音，且（无任何独奏摆放 或 自身独奏）。
+    #[must_use]
+    pub fn placement_is_audible(&self, placement: &ClipPlacement) -> bool {
+        !placement.muted && (!self.any_clip_solo() || placement.solo)
     }
 
     /// 把 `bpm` ＋ `tempo_map` 投影成播放/渲染用的时间基准（`#339`）。

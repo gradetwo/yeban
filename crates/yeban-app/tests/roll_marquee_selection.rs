@@ -68,6 +68,7 @@ fn blank_drag_marquee_selects_only_drawn_notes() {
                 duration_ticks: 20_000,
                 loop_config: LoopConfig::default(),
                 muted: false,
+                solo: false,
                 offset_samples: None,
                 fade_in_ticks: None,
                 fade_out_ticks: None,

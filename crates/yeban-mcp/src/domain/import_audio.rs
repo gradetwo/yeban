@@ -548,6 +548,7 @@ fn plan_placement(
         duration_ticks,
         loop_config: LoopConfig::default(),
         muted: parse_optional_bool("muted", muted_raw)?.unwrap_or(false),
+        solo: false,
         offset_samples: None,
         fade_in_ticks: None,
         fade_out_ticks: None,

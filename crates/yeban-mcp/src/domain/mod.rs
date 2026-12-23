@@ -5766,6 +5766,7 @@ fn plan_generate_drum_pattern(domain: &Domain, call: &ToolCall) -> Result<Plan, 
             duration_ticks: u64::from(bars) * bar_ticks,
             loop_config: yeban_model::LoopConfig::default(),
             muted: false,
+            solo: false,
             offset_samples: None,
             fade_in_ticks: None,
             fade_out_ticks: None,
@@ -8869,7 +8870,11 @@ fn main_branch_content_counts(domain: &Domain) -> Option<Value> {
     let mut notes = 0u64;
     let mut audio_clips = 0u64;
     for track in project.tracks.values() {
-        for placement in track.clips.values().filter(|placement| !placement.muted) {
+        for placement in track
+            .clips
+            .values()
+            .filter(|placement| project.placement_is_audible(placement))
+        {
             let clip = some_or_continue!(project.clip_pool.get(&placement.clip_id));
             match &clip.content {
                 ClipContent::Midi { notes: midi } => notes += midi.len() as u64,
@@ -10604,7 +10609,7 @@ fn containment_overlap_no_crossfade_warnings(project: &YebanProjectV1, ops: &[Op
         let mut entries: Vec<(EntityId, u64, u64, yeban_model::clip_fade::ClipFadeInterval)> =
             Vec::new();
         for placement in track.clips.values() {
-            if placement.muted {
+            if !project.placement_is_audible(placement) {
                 continue;
             }
             let entry = some_or_continue!(project.clip_pool.get(&placement.clip_id));
@@ -10838,7 +10843,7 @@ fn survey_track_playable(project: &YebanProjectV1, track: &TrackV3) -> TrackPlay
     };
     for placement in track.clips.values() {
         survey.placements += 1;
-        if placement.muted {
+        if !project.placement_is_audible(placement) {
             continue;
         }
         let Some(clip) = project.clip_pool.get(&placement.clip_id) else {

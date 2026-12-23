@@ -1494,7 +1494,7 @@ fn export_with_sink(
                 .get(&track_id)
                 .expect("轨来自同一份 tracks 遍历");
             let has_renderable_clip = track.clips.values().any(|placement| {
-                if placement.muted {
+                if !project.placement_is_audible(placement) {
                     return false;
                 }
                 project

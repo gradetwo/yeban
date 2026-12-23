@@ -1225,7 +1225,7 @@ fn is_plugin_track(track: &yeban_model::TrackV3) -> bool {
 /// 该轨是否有非静音的音频片段摆放。
 fn track_has_audio_clips(project: &YebanProjectV1, track: &yeban_model::TrackV3) -> bool {
     track.clips.values().any(|placement| {
-        !placement.muted
+        project.placement_is_audible(placement)
             && project
                 .clip_pool
                 .get(&placement.clip_id)
@@ -1242,7 +1242,7 @@ fn zero_frames_error(project: &YebanProjectV1, kept: &BTreeSet<EntityId>) -> Son
     for track in project.tracks.values() {
         for placement in track.clips.values() {
             placements = placements.saturating_add(1);
-            if placement.muted {
+            if !project.placement_is_audible(placement) {
                 continue;
             }
             audible_placements = audible_placements.saturating_add(1);
@@ -1282,7 +1282,7 @@ fn frames_for_project(
             continue;
         }
         for placement in track.clips.values() {
-            if placement.muted {
+            if !project.placement_is_audible(placement) {
                 continue;
             }
             let entry = some_or_continue!(project.clip_pool.get(&placement.clip_id));

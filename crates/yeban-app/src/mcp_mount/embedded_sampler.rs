@@ -520,6 +520,7 @@ fn single_track_sampler_project(pan: f32, sampler: &str) -> yeban_model::YebanPr
             duration_ticks: 960,
             loop_config: LoopConfig::default(),
             muted: false,
+            solo: false,
             offset_samples: None,
             fade_in_ticks: None,
             fade_out_ticks: None,

@@ -73,7 +73,7 @@ pub fn converged_lyric_lines(project: &YebanProjectV1) -> Result<Vec<LyricLine>,
         let mut placements: Vec<&crate::project::ClipPlacement> = track.clips.values().collect();
         placements.sort_by_key(|placement| (placement.start_tick, placement.id));
         for placement in placements {
-            if placement.muted {
+            if !project.placement_is_audible(placement) {
                 continue;
             }
             let entry = some_or_continue!(project.clip_pool.get(&placement.clip_id));

@@ -1128,6 +1128,7 @@ mod extension_gate_tests {
                 duration_ticks: 1920,
                 loop_config: LoopConfig::default(),
                 muted: false,
+                solo: false,
                 offset_samples: None,
                 fade_in_ticks: None,
                 fade_out_ticks: None,
@@ -1162,6 +1163,7 @@ mod extension_gate_tests {
                 duration_ticks: 9600, // extends past note end to preserve trailing empty measure
                 loop_config: LoopConfig::default(),
                 muted: false,
+                solo: false,
                 offset_samples: None,
                 fade_in_ticks: None,
                 fade_out_ticks: None,

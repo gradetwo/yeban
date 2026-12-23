@@ -2194,7 +2194,7 @@ fn project_placement_end_tick(project: &YebanProjectV1) -> u64 {
         .tracks
         .values()
         .flat_map(|track| track.clips.values())
-        .filter(|placement| !placement.muted)
+        .filter(|placement| project.placement_is_audible(placement))
         .map(|placement| {
             placement
                 .start_tick
@@ -2265,7 +2265,7 @@ fn project_single_track_schedule(
     let estimated_notes: usize = track
         .clips
         .values()
-        .filter(|placement| !placement.muted)
+        .filter(|placement| project.placement_is_audible(placement))
         .filter_map(|placement| project.clip_pool.get(&placement.clip_id))
         .filter_map(|entry| entry.content.notes())
         .map(BTreeMap::len)
@@ -2278,7 +2278,7 @@ fn project_single_track_schedule(
         track
             .clips
             .values()
-            .filter(|placement| !placement.muted)
+            .filter(|placement| project.placement_is_audible(placement))
             .map(|placement| {
                 placement
                     .start_tick
@@ -2292,7 +2292,7 @@ fn project_single_track_schedule(
     };
 
     for placement in track.clips.values() {
-        if placement.muted {
+        if !project.placement_is_audible(placement) {
             continue;
         }
         let Some(entry) = project.clip_pool.get(&placement.clip_id) else {

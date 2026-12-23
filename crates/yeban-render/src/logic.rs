@@ -3402,6 +3402,12 @@ impl LogicBuilder {
             }
         }
 
+        if placement.solo {
+            self.loss(
+                placement_entity.clone(),
+                format!("{LOSS_UNMAPPED_PREFIX} 独奏摆放标记 solo=true 没有 Logic 侧表示 ⇒ 不导出"),
+            );
+        }
         if placement.muted {
             self.loss(
                 placement_entity.clone(),
@@ -4011,6 +4017,7 @@ mod tests {
                 duration_ticks: 3_840,
                 loop_config: yeban_model::LoopConfig::default(),
                 muted: false,
+                solo: false,
                 offset_samples: None,
                 fade_in_ticks: None,
                 fade_out_ticks: None,
@@ -4058,6 +4065,7 @@ mod tests {
                 duration_ticks: 960,
                 loop_config: yeban_model::LoopConfig::default(),
                 muted: true,
+                solo: false,
                 offset_samples: None,
                 fade_in_ticks: None,
                 fade_out_ticks: None,
@@ -4153,6 +4161,7 @@ mod tests {
                     duration_ticks: 3_840,
                     loop_config: yeban_model::LoopConfig::default(),
                     muted: false,
+                    solo: false,
                     offset_samples: None,
                     fade_in_ticks: None,
                     fade_out_ticks: None,
@@ -7192,6 +7201,7 @@ mod tests {
                     duration_ticks: end.max(3_840),
                     loop_config: yeban_model::LoopConfig::default(),
                     muted: false,
+                    solo: false,
                     offset_samples: None,
                     fade_in_ticks: None,
                     fade_out_ticks: None,

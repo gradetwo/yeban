@@ -285,7 +285,7 @@ pub fn plan(project: &YebanProjectV1) -> Result<MidiExportArtifact, Fault> {
             && track.kind == yeban_model::TrackKind::Midi
         {
             let has_midi_notes = track.clips.values().any(|p| {
-                !p.muted
+                project.placement_is_audible(p)
                     && project
                         .clip_pool
                         .get(&p.clip_id)
@@ -304,7 +304,7 @@ pub fn plan(project: &YebanProjectV1) -> Result<MidiExportArtifact, Fault> {
                 empty_tracks_dropped += 1;
             } else {
                 for p in track.clips.values() {
-                    if !p.muted
+                    if project.placement_is_audible(p)
                         && let Some(entry) = project.clip_pool.get(&p.clip_id)
                         && matches!(entry.content, yeban_model::ClipContent::Midi { .. })
                         && !entry.name.trim().is_empty()
@@ -316,7 +316,7 @@ pub fn plan(project: &YebanProjectV1) -> Result<MidiExportArtifact, Fault> {
         }
         if !track.mute
             && track.clips.values().any(|p| {
-                !p.muted
+                project.placement_is_audible(p)
                     && matches!(
                         project.clip_pool.get(&p.clip_id).map(|c| &c.content),
                         Some(yeban_model::ClipContent::Audio { .. })
@@ -355,7 +355,7 @@ pub fn plan(project: &YebanProjectV1) -> Result<MidiExportArtifact, Fault> {
             .clips
             .values()
             .filter(|p| {
-                !p.muted
+                project.placement_is_audible(p)
                     && p.loop_config.enabled
                     && p.duration_ticks == 0
                     && matches!(

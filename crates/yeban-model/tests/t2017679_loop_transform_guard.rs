@@ -72,6 +72,7 @@ fn fixture() -> Fixture {
             duration_ticks: 1920,
             loop_config: LoopConfig::default(),
             muted: false,
+            solo: false,
             offset_samples: None,
             fade_in_ticks: None,
             fade_out_ticks: None,
