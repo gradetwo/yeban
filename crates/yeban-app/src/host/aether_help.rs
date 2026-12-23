@@ -1159,12 +1159,10 @@ pub(super) fn track_audibility_warning(
     track_id: yeban_model::EntityId,
 ) -> Option<&'static str> {
     let track = project.tracks.get(&track_id)?;
-    if track.mute {
+    if project.track_effective_mute(track_id) {
         return Some("当前轨道处于静音 (Mute)");
     }
-    let any_solo = project.any_solo_excluding_master();
-    let audible_map = yeban_engine::routing::resolve_project_solo_audibility(project);
-    if any_solo && !audible_map.get(&track_id).copied().unwrap_or(false) {
+    if !project.track_is_audible(track_id) {
         return Some("其它轨道正在 Solo，当前轨已静音");
     }
     if track.volume_db <= -60.0 {
