@@ -1156,24 +1156,24 @@ pub fn ops_items() -> Value {
             ),
             op(
                 "setDeviceName",
-                "改一台设备的显示名（身份 `deviceId` 不变）",
+                "改一台设备的显示名（身份 `deviceId` 不变；新名字必须非空、非纯空白且不含控制/零宽字符）",
                 &["kind", "trackId", "deviceId", "name"],
                 json!({
                     "kind": kind("setDeviceName"),
                     "trackId": id("设备所在的音轨身份"),
                     "deviceId": id("目标设备身份"),
-                    "name": { "type": "string", "description": "新显示名（可空串）" },
+                    "name": { "type": "string", "minLength": 1, "pattern": "\\S", "description": "新显示名（非空、非纯空白、不含控制/零宽字符；空/空白/控制字符 ⇒ `INVALID_PARAMETER_RANGE` / `parameterMustBeNonEmpty`）" },
                 }),
                 true,
             ),
             op(
                 "setClipName",
-                "改片段池条目的显示名（身份 `clipId` 不变）",
+                "改片段池条目的显示名（身份 `clipId` 不变；新名字必须非空、非纯空白且不含控制/零宽字符）",
                 &["kind", "clipId", "name"],
                 json!({
                     "kind": kind("setClipName"),
                     "clipId": id("目标片段身份"),
-                    "name": { "type": "string", "description": "新显示名（可空串）" },
+                    "name": { "type": "string", "minLength": 1, "pattern": "\\S", "description": "新显示名（非空、非纯空白、不含控制/零宽字符；空/空白/控制字符 ⇒ `INVALID_PARAMETER_RANGE` / `parameterMustBeNonEmpty`）" },
                 }),
                 true,
             ),
@@ -1215,7 +1215,7 @@ pub fn ops_items() -> Value {
                 json!({
                     "kind": kind("setTrackName"),
                     "trackId": id("目标音轨身份"),
-                    "name": { "type": "string", "description": "新名字（非空、非纯空白、不含控制/零宽字符；空/空白/控制字符 ⇒ `INVALID_PARAMETER_RANGE` / `parameterMustBeNonEmpty`）" },
+                    "name": { "type": "string", "minLength": 1, "pattern": "\\S", "description": "新名字（非空、非纯空白、不含控制/零宽字符；空/空白/控制字符 ⇒ `INVALID_PARAMETER_RANGE` / `parameterMustBeNonEmpty`）" },
                 }),
                 true,
             ),

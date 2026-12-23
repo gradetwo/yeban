@@ -2317,8 +2317,9 @@ impl Op {
                 track_id,
                 device_id,
                 old_name,
-                ..
+                new_name,
             } => {
+                validate_display_name("device.name", new_name)?;
                 let track = doc.track(track_id)?;
                 let index = track
                     .devices
@@ -2360,6 +2361,7 @@ impl Op {
                 slot_index,
                 device,
             } => {
+                validate_display_name("device.name", &device.name)?;
                 let track = doc.track(track_id)?;
                 if *slot_index > track.devices.len() {
                     return Err(ModelError::device_slot_out_of_range(
@@ -5482,6 +5484,18 @@ mod display_name_tests {
         }
         .apply(&mut project)
         .expect("add track");
+        let device_id = EntityId::new();
+        Op::InsertDevice {
+            track_id,
+            slot_index: 0,
+            device: crate::project::DeviceDefinition {
+                id: device_id,
+                name: "Device".to_owned(),
+                ..crate::project::DeviceDefinition::default()
+            },
+        }
+        .apply(&mut project)
+        .expect("insert device");
         let clip_id = EntityId::new();
         Op::AddClip {
             clip: crate::project::ClipPoolEntry {
@@ -5519,9 +5533,41 @@ mod display_name_tests {
                 clip_error,
                 ModelError::InvalidDisplayName { field: "clip.name" }
             ));
+            let device_error = Op::SetDeviceName {
+                track_id,
+                device_id,
+                old_name: "Device".to_owned(),
+                new_name: bad.to_owned(),
+            }
+            .apply(&mut project)
+            .expect_err("invalid device name must be rejected");
+            assert!(matches!(
+                device_error,
+                ModelError::InvalidDisplayName {
+                    field: "device.name"
+                }
+            ));
+            let insert_error = Op::InsertDevice {
+                track_id,
+                slot_index: 1,
+                device: crate::project::DeviceDefinition {
+                    id: EntityId::new(),
+                    name: bad.to_owned(),
+                    ..crate::project::DeviceDefinition::default()
+                },
+            }
+            .apply(&mut project)
+            .expect_err("invalid inserted device name must be rejected");
+            assert!(matches!(
+                insert_error,
+                ModelError::InvalidDisplayName {
+                    field: "device.name"
+                }
+            ));
         }
         assert_eq!(project.tracks[&track_id].name, "Track");
         assert_eq!(project.clip_pool[&clip_id].name, "Clip");
+        assert_eq!(project.tracks[&track_id].devices[0].name, "Device");
     }
 
     #[test]
