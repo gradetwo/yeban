@@ -357,6 +357,7 @@ fn encoder_boundaries_are_rejected_precisely() {
         tempos: Vec::new(),
         tracks: vec![MidiExportTrack {
             name: String::new(),
+            program: None,
             channel: 0,
             notes: vec![note(0, 60, 120)],
             control_changes: Vec::new(),
@@ -384,6 +385,7 @@ fn encoder_boundaries_are_rejected_precisely() {
     let too_far = MidiExport {
         tracks: vec![MidiExportTrack {
             name: String::new(),
+            program: None,
             channel: 0,
             notes: vec![note(beyond, 60, 120)],
             control_changes: Vec::new(),
@@ -403,6 +405,7 @@ fn encoder_boundaries_are_rejected_precisely() {
     let bad_channel = MidiExport {
         tracks: vec![MidiExportTrack {
             name: String::new(),
+            program: None,
             channel: 16,
             notes: vec![note(0, 60, 120)],
             control_changes: Vec::new(),
@@ -429,6 +432,7 @@ fn encoder_boundaries_are_rejected_precisely() {
         }],
         tracks: vec![MidiExportTrack {
             name: String::new(),
+            program: None,
             channel: 0,
             notes: vec![note(0, 60, 120)],
             control_changes: Vec::new(),
@@ -457,6 +461,7 @@ fn single_track_export(ppq: u16) -> MidiExport {
         tempos: Vec::new(),
         tracks: vec![MidiExportTrack {
             name: String::new(),
+            program: None,
             channel: 0,
             notes: vec![note(0, 60, 120)],
             control_changes: Vec::new(),
@@ -520,6 +525,7 @@ fn half_a_time_signature_is_rejected_instead_of_dropped() {
             }],
             tracks: vec![MidiExportTrack {
                 name: String::new(),
+                program: None,
                 channel: 0,
                 notes: vec![note(0, 60, 120)],
                 control_changes: Vec::new(),
@@ -554,6 +560,7 @@ fn half_a_time_signature_is_rejected_instead_of_dropped() {
         }],
         tracks: vec![MidiExportTrack {
             name: String::new(),
+            program: None,
             channel: 0,
             notes: vec![note(0, 60, 120)],
             control_changes: Vec::new(),
@@ -717,6 +724,7 @@ fn a_note_at_the_end_of_the_tick_axis_is_refused_not_wrapped() {
     let export = MidiExport {
         tracks: vec![MidiExportTrack {
             name: String::new(),
+            program: None,
             channel: 0,
             notes: vec![note(u64::MAX, 60, 120)],
             control_changes: Vec::new(),
@@ -789,6 +797,7 @@ fn format_zero_with_several_tracks_writes_no_track_name() {
         tracks: vec![
             MidiExportTrack {
                 name: "A".to_owned(),
+                program: None,
                 channel: 0,
                 notes: vec![note(0, 60, 120)],
                 control_changes: Vec::new(),
@@ -797,6 +806,7 @@ fn format_zero_with_several_tracks_writes_no_track_name() {
             },
             MidiExportTrack {
                 name: "B".to_owned(),
+                program: None,
                 channel: 1,
                 notes: vec![note(0, 64, 120)],
                 control_changes: Vec::new(),
@@ -816,6 +826,7 @@ fn format_zero_with_several_tracks_writes_no_track_name() {
     let one = MidiExport {
         tracks: vec![MidiExportTrack {
             name: "A".to_owned(),
+            program: None,
             channel: 0,
             notes: vec![note(0, 60, 120)],
             control_changes: Vec::new(),
@@ -837,6 +848,7 @@ fn pitch_127_is_accepted_and_128_is_rejected() {
     let highest = MidiExport {
         tracks: vec![MidiExportTrack {
             name: String::new(),
+            program: None,
             channel: 0,
             notes: vec![note(0, 127, 120)],
             control_changes: Vec::new(),
@@ -851,6 +863,7 @@ fn pitch_127_is_accepted_and_128_is_rejected() {
     let too_high = MidiExport {
         tracks: vec![MidiExportTrack {
             name: String::new(),
+            program: None,
             channel: 0,
             notes: vec![note(0, 128, 120)],
             control_changes: Vec::new(),
@@ -1002,6 +1015,7 @@ fn time_signature_meta_fields_round_trip_at_their_extremes() {
         ],
         tracks: vec![MidiExportTrack {
             name: String::new(),
+            program: None,
             channel: 0,
             notes: vec![note(0, 60, 120)],
             control_changes: Vec::new(),
@@ -1174,6 +1188,7 @@ fn a_minimal_export_is_pinned_byte_for_byte() {
         tempos: Vec::new(),
         tracks: vec![MidiExportTrack {
             name: String::new(),
+            program: None,
             channel: 0,
             notes: vec![note(0, 60, 480)],
             control_changes: Vec::new(),
