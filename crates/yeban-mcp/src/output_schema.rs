@@ -345,9 +345,10 @@ fn undo_display_schema() -> Value {
 }
 
 /// `data.warnings[].code` 的**逐工具子集**（提案族三个广播工具）。全名册的唯一权威是
-const PROPOSAL_WARNING_CODES: [&str; 5] = [
+const PROPOSAL_WARNING_CODES: [&str; 6] = [
     "containmentOverlapNoCrossfade",
     "deviceOnSilentTrack",
+    "orphanClipCreated",
     "sameNameClipExists",
     "unrecognisedEffectParam",
     "unrecognisedInstrumentParam",

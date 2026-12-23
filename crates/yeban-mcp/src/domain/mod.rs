@@ -10303,6 +10303,7 @@ fn proposal_warnings(
     warnings.extend(instrument_param_warnings(ops));
     warnings.extend(device_on_silent_track_warnings(project, ops));
     warnings.extend(external_device_binding_warnings(project, ops));
+    warnings.extend(orphan_created_clip_warnings(ops));
     warnings.extend(containment_overlap_no_crossfade_warnings(project, ops));
     warnings.extend(sampler_binding_warnings(project, project_path, ops));
     warnings.extend(same_name_clip_warnings(project, ops));
@@ -10314,6 +10315,30 @@ fn proposal_warnings(
     warnings.extend(automation_lane_impact_warnings(base_project, ops));
     warnings.extend(internal_instrument_automation_warnings(project, ops));
     warnings
+}
+
+/// 本次批里**只新建了片段池条目、没有任何摆放**的片段：明确告知调用方它不会发声。
+fn orphan_created_clip_warnings(ops: &[Op]) -> Vec<Value> {
+    let mut added: Vec<EntityId> = Vec::new();
+    let mut placed: std::collections::BTreeSet<EntityId> = std::collections::BTreeSet::new();
+    walk_ops(ops, &mut |op| match op {
+        Op::AddClip { clip } => added.push(clip.id),
+        Op::AddClipPlacement { placement, .. } => {
+            placed.insert(placement.clip_id);
+        }
+        _ => {}
+    });
+    added
+        .into_iter()
+        .filter(|id| !placed.contains(id))
+        .map(|clip_id| {
+            serde_json::json!({
+                "code": "orphanClipCreated",
+                "clipId": clip_id.to_canonical_string(),
+                "hint": "本批只新建了片段池条目、没有生成任何轨道摆放：它不会出现在时间线也不会发声；需要播放请同时给 placement 或另行摆放",
+            })
+        })
+        .collect()
 }
 
 /// 外部乐器/效果器必须带插件绑定才可能执行；未绑定插入或解绑后静默无声 ⇒ 响亮警告。
