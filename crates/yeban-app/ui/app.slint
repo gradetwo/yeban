@@ -4139,7 +4139,8 @@ export component MainWindow inherits Window {
             step-toggle(key, bar, step, on) => { root.drum-pattern-step-toggle(key, bar, step, on); }
         }
 
-        if root.plugin-panel-open : plugin-panel-dialog := PluginPanelDialog {
+        plugin-panel-dialog := PluginPanelDialog {
+            visible: root.plugin-panel-open;
             z: 9600;
             x: 0px;
             y: 0px;
@@ -4208,7 +4209,8 @@ export component MainWindow inherits Window {
             close => { root.template-chooser-open = false; }
         }
 
-        if root.preset-library-open : preset-library-dialog := PresetLibraryDialog {
+        preset-library-dialog := PresetLibraryDialog {
+            visible: root.preset-library-open;
             z: 9600;
             x: 0px;
             y: 0px;
@@ -4960,7 +4962,8 @@ export component MainWindow inherits Window {
             close => { root.about-open = false; }
         }
 
-        if root.help-shortcuts-open : help-shortcuts-dialog := ShortcutsDialog {
+        help-shortcuts-dialog := ShortcutsDialog {
+            visible: root.help-shortcuts-open;
             z: 9800;
             x: 0px;
             y: 0px;
