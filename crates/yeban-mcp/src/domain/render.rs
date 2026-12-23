@@ -847,7 +847,13 @@ fn pitch_exceeds_nyquist_warning(project: &YebanProjectV1, sample_rate: u32) -> 
     let mut count = 0usize;
     let mut examples: Vec<Value> = Vec::new();
     for (track_id, track) in &project.tracks {
+        if !project.track_is_audible(*track_id) {
+            continue;
+        }
         for placement in track.clips.values() {
+            if !project.placement_is_audible(placement) {
+                continue;
+            }
             let Some(entry) = project.clip_pool.get(&placement.clip_id) else {
                 continue;
             };
@@ -855,6 +861,9 @@ fn pitch_exceeds_nyquist_warning(project: &YebanProjectV1, sample_rate: u32) -> 
                 continue;
             };
             for note in notes.values() {
+                if note.velocity == 0 || !note.triggers(project.rng_seed) {
+                    continue;
+                }
                 let mut max_semitone = f64::from(note.pitch);
                 if let Some(slide) = note.slide.as_ref() {
                     max_semitone = max_semitone.max(f64::from(slide.target_pitch));
@@ -6853,3 +6862,70 @@ fn render_error(context: &str, error: &RenderError) -> Fault {
 /// 第 4/5 元是**变换前原始素材**的起点与长度（帧）；区间变换（P0）据此只变换
 /// 每条摆放实际引用的那段源区间，而非整段素材。相同区间+变换才共享缓存。
 type AudioTransformKey = (AssetHash, u32, u32, i64, i64, bool);
+
+#[cfg(test)]
+mod nyquist_warning_tests {
+    use super::pitch_exceeds_nyquist_warning;
+    use serde_json::Value;
+    use std::collections::BTreeMap;
+    use yeban_model::music::MidiNote;
+    use yeban_model::project::{ClipContent, ClipPlacement, ClipPoolEntry, TrackKind, TrackV3};
+    use yeban_model::{EntityId, YebanProjectV1};
+
+    fn fixture(muted: bool, velocity: u8, bend: i16) -> YebanProjectV1 {
+        let mut project = YebanProjectV1::default();
+        let track_id = EntityId::new();
+        let clip_id = EntityId::new();
+        let note_id = EntityId::new();
+        let mut note = MidiNote::new(note_id, 0, 127, 480);
+        note.velocity = velocity;
+        note.pitch_bend_curve = vec![(0, bend)];
+        let mut notes = BTreeMap::new();
+        notes.insert(note_id, note);
+        project.clip_pool.insert(
+            clip_id,
+            ClipPoolEntry {
+                id: clip_id,
+                name: "high".to_owned(),
+                content: ClipContent::Midi { notes },
+            },
+        );
+        let mut track = TrackV3 {
+            id: track_id,
+            name: "Lead".to_owned(),
+            kind: TrackKind::Midi,
+            mute: muted,
+            ..TrackV3::default()
+        };
+        let placement_id = EntityId::new();
+        track.clips.insert(
+            placement_id,
+            ClipPlacement {
+                id: placement_id,
+                clip_id,
+                start_tick: 0,
+                duration_ticks: 480,
+                ..ClipPlacement::default()
+            },
+        );
+        project.tracks.insert(track_id, track);
+        project
+    }
+
+    #[test]
+    fn inaudible_or_silent_notes_do_not_trigger_aliasing_warning() {
+        let audible = pitch_exceeds_nyquist_warning(&fixture(false, 96, 2400), 44_100);
+        assert!(
+            audible
+                .as_ref()
+                .and_then(|w| w.get("code"))
+                .is_some_and(|code| code == "pitchExceedsNyquist"),
+            "可闻高音+大弯音必须告警: {audible:?}"
+        );
+        let muted = pitch_exceeds_nyquist_warning(&fixture(true, 96, 2400), 44_100);
+        assert!(muted.is_none(), "静音轨不得触发混叠告警: {muted:?}");
+        let silent = pitch_exceeds_nyquist_warning(&fixture(false, 0, 2400), 44_100);
+        assert!(silent.is_none(), "零力度音符不得触发混叠告警: {silent:?}");
+        let _ = Value::Null;
+    }
+}
