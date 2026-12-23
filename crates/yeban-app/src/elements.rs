@@ -988,6 +988,8 @@ fn register_static_elements(registry: &mut ElementRegistry) {
                 ("preset-library-panel", Region, "原生预设库面板"),
                 ("preset-library-close-button", Button, "关闭原生预设库"),
                 ("preset-library-bypass-toggle", Button, "旁通当前轨预设"),
+                ("preset-library-search-input", TextInput, "预设搜索"),
+                ("preset-library-search-clear", Button, "清除预设搜索"),
                 ("preset-save-name-input", TextInput, "新预设名称"),
                 ("preset-save-button", Button, "另存当前轨为预设"),
                 ("preset-save-scope-track", Button, "整轨快照"),
@@ -3327,22 +3329,29 @@ mod tests {
         let entry = registry
             .get("export-wav-sample-rate-input")
             .expect("注册表必须登记导出采样率组合框");
+        // batch128 起对话框不再写死六档，而是 auto + 当前工程采样率，由宿主注入。
+        assert!(
+            options_line.contains("\"auto\""),
+            "对话框选项必须保留 auto: {options_line}"
+        );
+        let app = include_str!("../ui/app.slint");
+        assert!(
+            app.contains("sample-rate-options: root.export-wav-sample-rate-options;"),
+            "app.slint 必须把 export-wav-sample-rate-options 挂进导出对话框"
+        );
+        let host = include_str!("host/exports_library.rs");
+        assert!(
+            host.contains("std::iter::once(\"auto\".to_owned())")
+                && host.contains(".map(|(_, _, hz)| hz.to_string())"),
+            "宿主必须按 auto + 当前工程采样率注入选项"
+        );
         for option in ["auto", "44100", "48000", "88200", "96000", "192000"] {
-            assert!(
-                options_line.contains(&format!("\"{option}\"")),
-                "对话框选项缺 {option}: {options_line}"
-            );
             assert!(
                 entry.label.contains(option),
                 "注册表标签缺 {option}: {}",
                 entry.label
             );
         }
-        assert!(
-            entry.label.contains("88200") && entry.label.contains("192000"),
-            "旧标签漏掉的 88200 / 192000 必须补齐: {}",
-            entry.label
-        );
     }
 
     /// T-20 行为判据：演示注册表必须能完整构造（任一静态 ID 重复都会在
