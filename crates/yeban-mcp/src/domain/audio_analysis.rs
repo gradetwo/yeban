@@ -136,7 +136,7 @@ impl AudioAnalysis {
             "dcOffsetLeft": round3(self.dc_metrics.dc_left),
             "dcOffsetRight": round3(self.dc_metrics.dc_right),
             "dcOffsetDb": round3(lin_to_db(dc_abs)),
-            "stereoCorrelation": self.dc_metrics.correlation.map(|c| round3(c)),
+            "stereoCorrelation": self.dc_metrics.correlation.map(round3),
             "monoSumPeakDb": round3(self.dc_metrics.mono_sum_peak_db),
             "monoSumRmsDb": round3(self.dc_metrics.mono_sum_rms_db),
             "warnings": super::render::dc_phase_warnings(&self.dc_metrics),

@@ -10,6 +10,8 @@ use crate::insert::{CANONICAL_INSERT_STAGES, InsertStage};
 use super::{BranchShare, PDC_SLOTS, track_slot_range};
 
 /// 把 `share.track_scratch[..frames]` 里的**单声道**缓冲送过本轨已武装的插入链：
+// 实时路径把各读数传指针、不另建结构体；7 参数上限只是风格 lint。
+#[allow(clippy::too_many_arguments)]
 pub(super) fn process_insert_chain(
     share: &mut BranchShare<'_>,
     track: EntityId,

@@ -1124,10 +1124,15 @@ fn run_gui(
     );
     let input = Rc::new(RefCell::new(yeban_app::input::InputContext::new()));
     host::wire_input(&ui, Rc::clone(&input));
+    let initial_save_target = loaded
+        .source
+        .save_target()
+        .as_deref()
+        .and_then(|path| host::save_target_after_open(false, path));
     host::wire_save_with_engine(
         &ui,
         host::SaveStatus {
-            target: loaded.source.save_target(),
+            target: initial_save_target,
             project: project_rc.clone(),
         },
         Some(Rc::clone(&undo_port)),
@@ -1187,14 +1192,16 @@ fn run_gui(
                         Err("打开后端口里没有工程（当前工程一位没动）".to_owned())
                     );
                     *view_after.borrow_mut() = view.clone();
+                    // 从草稿/残留临时文件恢复出来的会话没有正式磁盘落点：
+                    // 不得把草稿路径当保存目标（否则 Ctrl+S 写回草稿，成功后
+                    // discard_recovered_draft 又把刚保存的文件删掉，恢复内容
+                    // 静默丢失）。与 `apply_opened_project_save_status` /
+                    // `retarget_autosave_target` 同口径置空，首次保存走另存为。
+                    let target = host::save_target_after_open(untitled, path);
                     host::wire_save_with_engine(
                         ui,
                         host::SaveStatus {
-                            target: if untitled {
-                                None
-                            } else {
-                                Some(path.to_path_buf())
-                            },
+                            target,
                             project: shared.clone(),
                         },
                         Some(Rc::clone(&port_after)),

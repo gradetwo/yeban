@@ -927,13 +927,9 @@ fn argument_path_remove(root: &mut Value, steps: &[ArgumentPathStep]) -> bool {
     }
     match (last, current) {
         (ArgumentPathStep::Key(key), Value::Object(map)) => map.remove(key).is_some(),
-        (ArgumentPathStep::Index(index), Value::Array(items)) => {
-            if *index < items.len() {
-                items.remove(*index);
-                true
-            } else {
-                false
-            }
+        (ArgumentPathStep::Index(index), Value::Array(items)) if *index < items.len() => {
+            items.remove(*index);
+            true
         }
         _ => false,
     }
@@ -976,8 +972,7 @@ fn resolve_argument_field_path(template: &Map<String, Value>, field: &str) -> Op
     }
     let leaf = normalized
         .split(['.', '['])
-        .filter(|part| !part.is_empty())
-        .last()
+        .rfind(|part| !part.is_empty())
         .unwrap_or(normalized)
         .trim_end_matches(']');
     let mut found = Vec::new();

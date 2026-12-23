@@ -2096,19 +2096,17 @@ pub fn detect_frequency_clash(
 
 /// 逐拍归属的小节下标（按拍号图边界；未覆盖的尾拍归最后一小节/0）。
 fn beat_to_bar_map(bar_bounds: &[(f32, f32)], total_beats: usize) -> Vec<usize> {
-    let mut map = vec![0usize; total_beats];
-    for beat in 0..total_beats {
-        let pos = beat as f32;
-        if let Some(index) = bar_bounds
-            .iter()
-            .position(|&(start, end)| pos >= start && pos < end)
-        {
-            map[beat] = index;
-        } else if let Some(index) = bar_bounds.len().checked_sub(1) {
-            map[beat] = index;
-        }
-    }
-    map
+    let last = bar_bounds.len().checked_sub(1);
+    (0..total_beats)
+        .map(|beat| {
+            let pos = beat as f32;
+            bar_bounds
+                .iter()
+                .position(|&(start, end)| pos >= start && pos < end)
+                .or(last)
+                .unwrap_or(0)
+        })
+        .collect()
 }
 
 /// 打架聚合（[`detect_frequency_clash`] 的后半）：逐拍频段能量 → 重叠度

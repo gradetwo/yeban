@@ -3708,10 +3708,8 @@ impl EngineHost {
         if plan != self.loop_plan {
             self.loop_plan = plan;
             self.loop_wrap_from = None;
-            crate::cli::emit(&[format!(
-                "transport-loop plan=enabled={} start={} end={}",
-                plan.enabled, plan.start_tick, plan.end_tick
-            )]);
+            // 这里每跳都在 UI 线程上跑：拖动循环端点时计划每个鼠标事件都变，
+            // 绝不向 stdout 打印（控制台/管道写满即阻塞 UI 线程 → 冻结）。
         }
     }
 

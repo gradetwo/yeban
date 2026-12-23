@@ -2134,6 +2134,7 @@ fn read_sfz_document(path: &Path) -> Result<SfzDocument, Fault> {
 }
 
 /// 与 [`load`] 在**同一次解析**里多产出一件东西：引擎摊平要的那张
+#[allow(clippy::too_many_arguments)]
 pub fn load_with(
     path: &Path,
     sample_hz: f32,

@@ -44,6 +44,7 @@ fn recent_row() -> StartupChooserRow {
         cover_tint: slint::Color::from_rgb_u8(0, 0, 0),
         cover_initial: String::new().into(),
         cover_error: String::new().into(),
+        backup_available: false,
         download_state: 0,
         download_progress: String::new().into(),
     }

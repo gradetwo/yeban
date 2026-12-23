@@ -68,16 +68,18 @@ pub fn resolve_clip(
     let by_name = match read_name(args, "clipName")? {
         None => None,
         Some(name) => {
-            if by_id.is_some() && !project.clip_pool.values().any(|entry| entry.name == name) {
+            if let Some(clip_id) = by_id
+                && !project.clip_pool.values().any(|entry| entry.name == name)
+            {
                 // 给了合法 clipId 时 clipName 只能是对同一片段的名称别名；
                 // 新名字是 `create: true` 的标签，不是现有片段寻址。旧实现
                 // 先按名查池报 CLIP_NOT_FOUND(clipNotFoundByName)，提示却让
                 // 调用方用 clipId 精确指名，与已给 clipId 的实参矛盾。
+                let clip_token = clip_id.to_canonical_string();
                 return Err(fault_json!(conflict, format!(
-                    "`clipName` (`{name}`) 在片段池里不存在，且本次已给 `clipId` ({})；`create: false` 时 clipName 只能引用与 clipId 相同的现有片段（新片段标签请配 `create: true`）",
-                    by_id.expect("by_id 已判空").to_canonical_string()
+                    "`clipName` (`{name}`) 在片段池里不存在，且本次已给 `clipId` ({clip_token})；`create: false` 时 clipName 只能引用与 clipId 相同的现有片段（新片段标签请配 `create: true`）"
                 ), "reason": "clipNameNotExistingWithClipId",
-                    "clipId": by_id.expect("by_id 已判空").to_canonical_string(),
+                    "clipId": clip_token,
                     "clipName": name,
                     "hint": "编辑现有片段时只给 `clipId`（要改名请用片段改名操作）；`create: true` 时 `clipName` 才是新片段标签",));
             }

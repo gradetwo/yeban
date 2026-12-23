@@ -299,11 +299,11 @@ fn windows_common_dir(sub: &str) -> Option<PathBuf> {
 /// 同一坏插件连续重扫的失败原因缓存：`(path, byte_len, mtime_nanos)` → 模块级失败描述。
 /// 探测可能在临界超时附近在「异常退出」与「探测超时」间抖动；缓存让同一文件
 /// 元数据不漂移，文件被替换/修复（size/mtime 变）后缓存自然失效。
-fn failed_scan_cache()
--> &'static std::sync::Mutex<std::collections::HashMap<(String, u64, u128), PluginDescriptor>> {
-    static CACHE: std::sync::OnceLock<
-        std::sync::Mutex<std::collections::HashMap<(String, u64, u128), PluginDescriptor>>,
-    > = std::sync::OnceLock::new();
+type ScanFailureCache =
+    std::sync::Mutex<std::collections::HashMap<(String, u64, u128), PluginDescriptor>>;
+
+fn failed_scan_cache() -> &'static ScanFailureCache {
+    static CACHE: std::sync::OnceLock<ScanFailureCache> = std::sync::OnceLock::new();
     CACHE.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()))
 }
 

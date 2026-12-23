@@ -1,3 +1,4 @@
+// @ui-declaration-guard: Slint 声明守卫：界面层焦点/IME/模态按键陷阱以源码声明形式钉住，不走控件树行为运行时。
 //! 回归判据：F2 重命名/面板输入提交后回到快捷键层必须清掉 IME 文本焦点，
 //! 否则宿主 Focus 停留 TextInput，Ctrl+S / Ctrl+Z 等全局命令被 ConsumedByIme 吞掉。
 
@@ -9,7 +10,7 @@ fn app_slint() -> String {
 }
 
 #[test]
-fn focus_shortcut_layer_clears_ime_text_focus() {
+fn declares_focus_shortcut_layer_clears_ime_text_focus() {
     let src = app_slint();
     let flat: String = src.split_whitespace().collect::<Vec<_>>().join(" ");
     assert!(
@@ -21,7 +22,7 @@ fn focus_shortcut_layer_clears_ime_text_focus() {
 }
 
 #[test]
-fn track_rename_commit_returns_focus_to_shortcut_layer() {
+fn declares_track_rename_commit_returns_focus_to_shortcut_layer() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/arrangement.slint");
     let src = std::fs::read_to_string(&path).expect("arrangement.slint");
     let flat: String = src.split_whitespace().collect::<Vec<_>>().join(" ");
@@ -33,7 +34,7 @@ fn track_rename_commit_returns_focus_to_shortcut_layer() {
 }
 
 #[test]
-fn modal_dialogs_trap_keyboard_focus_and_escape_closes() {
+fn declares_modal_dialogs_trap_keyboard_focus_and_escape_closes() {
     for relative in [
         "ui/dialogs/help_shortcuts.slint",
         "ui/dialogs/preset_library.slint",

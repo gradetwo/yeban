@@ -182,6 +182,8 @@ impl RealSongOverviewProvider {
     }
 
     /// 武装一条轨的 SFZ：内嵌腿与磁盘腿按绑定登记分流。
+    // 与 `sfz::load_with` 同一组加载参数，拆结构体反而要跨模块搬运。
+    #[allow(clippy::too_many_arguments)]
     fn arm_track(
         &self,
         raw: &str,

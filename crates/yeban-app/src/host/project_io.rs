@@ -974,6 +974,27 @@ mod save_failure_status_tests {
     }
 
     #[test]
+    fn recovery_session_paths_never_become_save_targets() {
+        use super::save_target_after_open;
+        use std::path::{Path, PathBuf};
+        assert_eq!(
+            save_target_after_open(false, Path::new("/tmp/song.yeban")),
+            Some(PathBuf::from("/tmp/song.yeban")),
+            "正式工程文件保留为保存落点"
+        );
+        assert_eq!(
+            save_target_after_open(true, Path::new("/tmp/song.yeban")),
+            None,
+            "未命名工程没有落点"
+        );
+        assert_eq!(
+            save_target_after_open(false, Path::new("/tmp/song.yeban.autosave")),
+            None,
+            "草稿恢复会话不得把 .autosave 当保存目标"
+        );
+    }
+
+    #[test]
     fn permission_denied_next_step_guides_to_writable_directory_in_nine_languages() {
         for lang in Language::ALL {
             let text = save_failure_status_text(
@@ -1099,6 +1120,22 @@ pub fn apply_opened_project_save_status(ui: &MainWindow, path: Option<&std::path
             ui.set_save_status("未保存（当前工程尚未保存到磁盘）".into());
             ui.set_save_succeeded(false);
         }
+    }
+}
+
+/// 打开 / 恢复之后的默认保存落点：未命名工程与从草稿、残留临时文件、
+/// 旧版 `.recover` 恢复出来的会话**没有正式磁盘落点**，不得把这些恢复
+/// 文件本身当保存目标（否则保存写回草稿，成功后清理恢复草稿又把刚写的
+/// 文件删掉，恢复内容静默丢失）。首次保存应走另存为对话框。
+#[must_use]
+pub fn save_target_after_open(
+    untitled: bool,
+    path: &std::path::Path,
+) -> Option<std::path::PathBuf> {
+    if untitled || crate::autosave::is_recovery_session_path(path) {
+        None
+    } else {
+        Some(path.to_path_buf())
     }
 }
 
@@ -7995,7 +8032,7 @@ pub fn wire_drop_import(ui: &MainWindow, port: &Rc<UndoPort>) {
             }
             let mut multi_audio_started = false;
             for path in paths {
-                if drop_import_kind(&path) == DropImportKind::Audio {
+                if drop_import_kind(path) == DropImportKind::Audio {
                     let active = ACTIVE_AUDIO_IMPORT.with(|slot| slot.borrow().is_some());
                     if active || multi_audio_started {
                         PENDING_DROP_AUDIO_QUEUE

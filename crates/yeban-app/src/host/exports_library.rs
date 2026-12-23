@@ -9919,8 +9919,8 @@ pub(super) fn apply_action(
                     return true;
                 }
             }
-            if !current {
-                if !loop_range_is_valid(start, end) {
+            if !current && !loop_range_is_valid(start, end) {
+                {
                     if !ui.get_selected_clip_ulid().is_empty()
                         || ui.get_selected_clip_ulids().row_count() > 0
                     {

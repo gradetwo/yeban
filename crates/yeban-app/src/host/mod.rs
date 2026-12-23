@@ -2451,6 +2451,7 @@ pub use project_io::report_stems_progress;
 pub use project_io::report_wav_progress;
 #[cfg(any(test, feature = "test-support"))]
 pub use project_io::reset_demo_cover_decode_count_for_test;
+pub use project_io::save_target_after_open;
 pub use project_io::seed_export_wav_path;
 pub use project_io::selected_track_entity;
 pub use project_io::stems_cancel_requested_message;

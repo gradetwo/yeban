@@ -43,6 +43,7 @@ fn downloaded_demo_row() -> StartupChooserRow {
         cover_tint: slint::Color::from_rgb_u8(106, 143, 184),
         cover_initial: "演".into(),
         cover_error: String::new().into(),
+        backup_available: false,
         download_state: DemoDownloadState::Downloaded.code(),
         download_progress: "已下载".into(),
     }
