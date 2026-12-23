@@ -7116,13 +7116,6 @@ pub(super) fn audio_import_outcome_receipt(
             };
             let asset_bytes = report.bytes.len();
             let asset_registered = port.insert_asset(report.asset.clone(), report.bytes);
-            // T-FIX-2019783 F4：导入成功即把片段摆到轨道上（含 2 s 全零这类
-            // 静默 WAV）——静默源留给「峰值归一化」响亮拒收，导入阶段不许
-            // 只登记素材、不建片段地静默收场。摆放失败由 place_pool_audio_clip
-            // 自己响亮报原因，这里把口径写进回执。
-            ui.set_module_audio_placement_clip(report.clip_id.to_canonical_string().into());
-            ui.set_module_audio_placement_available(true);
-            place_imported_audio_clip(ui, port, AudioPlacementMode::Auto);
             let import_message = format!(
                 "已导入并摆放到轨道：{}（{}）{}",
                 report.name,
@@ -7159,6 +7152,13 @@ pub(super) fn audio_import_outcome_receipt(
             refresh_undo_window(ui, port, true);
             let receipt = module_receipt("import-audio", &fields);
             apply_module_receipt(ui, &receipt, true);
+            // T-FIX-2019783 F4：导入成功即把片段摆到轨道上（含 2 s 全零这类
+            // 静默 WAV）——静默源留给「峰值归一化」响亮拒收，导入阶段不许
+            // 只登记素材、不建片段地静默收场。摆放失败由 place_pool_audio_clip
+            // 自己响亮报原因，这里把口径写进回执。
+            ui.set_module_audio_placement_clip(report.clip_id.to_canonical_string().into());
+            ui.set_module_audio_placement_available(true);
+            place_imported_audio_clip(ui, port, AudioPlacementMode::Auto);
             ui.set_module_audio_placement_clip(report.clip_id.to_canonical_string().into());
             ui.set_module_audio_placement_available(true);
             module_trace("import-audio", started, &receipt);
