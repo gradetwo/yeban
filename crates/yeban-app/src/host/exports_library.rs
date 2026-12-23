@@ -9763,9 +9763,65 @@ pub(super) fn apply_action(
         Action::ToggleCycle => {
             use slint::Model as _;
             let current = ui.get_cycle_enabled();
+            let start = u64::try_from(ui.get_cycle_start_ticks()).unwrap_or(0);
+            let end = u64::try_from(ui.get_cycle_end_ticks()).unwrap_or(0);
+            let selected: Vec<String> = ui
+                .get_selected_clip_ulids()
+                .iter()
+                .map(|id| id.to_string())
+                .collect();
+            let primary = ui.get_selected_clip_ulid().to_string();
+            let selection_span = undo
+                .and_then(|port| {
+                    port.with_project(|project| {
+                        let ids: Vec<yeban_model::EntityId> = if !selected.is_empty() {
+                            selected
+                                .iter()
+                                .filter_map(|id| id.parse::<yeban_model::EntityId>().ok())
+                                .collect()
+                        } else {
+                            primary
+                                .parse::<yeban_model::EntityId>()
+                                .ok()
+                                .into_iter()
+                                .collect()
+                        };
+                        if ids.is_empty() {
+                            return None;
+                        }
+                        let mut span: Option<(u64, u64)> = None;
+                        for track in project.tracks.values() {
+                            for id in &ids {
+                                if let Some(p) = track.clips.get(id) {
+                                    let clip_end = p.start_tick.saturating_add(p.duration_ticks);
+                                    span = Some(match span {
+                                        None => (p.start_tick, clip_end),
+                                        Some((s, e)) => (s.min(p.start_tick), e.max(clip_end)),
+                                    });
+                                }
+                            }
+                        }
+                        span
+                    })
+                })
+                .flatten();
+            // 已有循环区间时选中了另一片段：C 应改为按新选区更新区间（而不是
+            // 只翻转旧区间开关）；同一选区再按 C 才继续切换开/关。
+            if selection_span
+                .is_some_and(|(sel_start, sel_end)| sel_start != start || sel_end != end)
+                && let Some((sel_start, sel_end)) = selection_span
+                && loop_range_is_valid(sel_start, sel_end)
+            {
+                ui.invoke_set_loop_from_selection();
+                let new_start = u64::try_from(ui.get_cycle_start_ticks()).unwrap_or(0);
+                let new_end = u64::try_from(ui.get_cycle_end_ticks()).unwrap_or(0);
+                if loop_range_is_valid(new_start, new_end) {
+                    ui.set_cycle_enabled(true);
+                    ui.set_is_looping(true);
+                    return true;
+                }
+            }
             if !current {
-                let start = u64::try_from(ui.get_cycle_start_ticks()).unwrap_or(0);
-                let end = u64::try_from(ui.get_cycle_end_ticks()).unwrap_or(0);
                 if !loop_range_is_valid(start, end) {
                     if !ui.get_selected_clip_ulid().is_empty()
                         || ui.get_selected_clip_ulids().row_count() > 0
