@@ -2268,6 +2268,7 @@ pub fn build_apply_ops(
             }];
             // 修复 ISS-MXW3S2FX-6AC114：预设落地非零宏值时同步展开级联自动化点，
             // 使离线渲染立即生效（与手动调用 yeban_set_macro 同语义）。
+            let mut planned_points: BTreeSet<(AutomationTarget, EntityId)> = BTreeSet::new();
             for (macro_index, mp) in new_macros.iter().enumerate() {
                 if mp.value == 0.0 || mp.mappings.is_empty() {
                     continue;
@@ -2294,6 +2295,7 @@ pub fn build_apply_ops(
                             .and_then(|lane| lane.points.get(&point_id))
                             .copied();
                         let value = if step == 0 { baseline } else { target_val };
+                        planned_points.insert((target, point_id));
                         macro_ops.push(Op::SetAutomationPoint {
                             target,
                             point_id,
@@ -2305,6 +2307,40 @@ pub fn build_apply_ops(
                                 curve: yeban_model::CurveType::SCurve,
                             },
                         });
+                    }
+                }
+            }
+            // 重套预设：清理旧宏映射遗留的级联点（删映射 / 换目标 / 换宏值归零时
+            // 不能留下孤儿点继续压参数或悬空引用旧设备槽）。
+            let old_cascade_ids: BTreeSet<EntityId> = track
+                .macros
+                .iter()
+                .enumerate()
+                .flat_map(|(macro_index, mp)| {
+                    (0..mp.mappings.len()).flat_map(move |mapping_index| {
+                        [0_usize, 1].into_iter().map(move |step| {
+                            yeban_model::ids::macro_cascade_point_id(
+                                *track_id,
+                                macro_index,
+                                mapping_index,
+                                step,
+                            )
+                        })
+                    })
+                })
+                .collect();
+            if !old_cascade_ids.is_empty() {
+                for (target, lane) in &track.automation_lanes {
+                    for (point_id, point) in &lane.points {
+                        if old_cascade_ids.contains(point_id)
+                            && !planned_points.contains(&(*target, *point_id))
+                        {
+                            macro_ops.push(Op::RemoveAutomationPoint {
+                                target: *target,
+                                point_id: *point_id,
+                                previous_point: *point,
+                            });
+                        }
                     }
                 }
             }
