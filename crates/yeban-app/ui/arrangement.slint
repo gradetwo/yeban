@@ -4260,6 +4260,22 @@ export component ArrangementViewport inherits Rectangle {
             accessible-value-step: 1;
             accessible-value: root.playhead-timecode;
 
+            TouchArea {
+                x: -4px;
+                y: 0px;
+                width: 12px;
+                height: parent.height;
+                mouse-cursor: MouseCursor.pointer;
+                pointer-event(event) => {
+                    if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left)
+                        || (event.kind == PointerEventKind.move && self.pressed) {
+                        let content_x = self.absolute-position.x - root.absolute-position.x
+                            - root.timeline-origin-x + self.mouse-x;
+                        root.ruler-seek(content_x);
+                    }
+                }
+            }
+
             Rectangle {
                 x: 1px;
                 y: 0px;
