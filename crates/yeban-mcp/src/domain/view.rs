@@ -197,16 +197,38 @@ fn clip_pool_summary(project: &YebanProjectV1) -> Value {
             ),
             yeban_model::project::ClipContent::Audio { .. } => ("audio", 0, 0),
         };
-        out.insert(
-            id.to_canonical_string(),
-            serde_json::json!({
-                "id": id.to_canonical_string(),
-                "name": entry.name,
-                "kind": kind,
-                "noteCount": note_count,
-                "endTick": end_tick,
-            }),
-        );
+        let mut record = serde_json::json!({
+            "id": id.to_canonical_string(),
+            "name": entry.name,
+            "kind": kind,
+            "noteCount": note_count,
+            "endTick": end_tick,
+        });
+        if let yeban_model::project::ClipContent::Audio {
+            gain_db,
+            stretch_ratio,
+            pitch_shift_cents,
+            reverse,
+            pan,
+            send_db,
+            ..
+        } = &entry.content
+            && let Some(object) = record.as_object_mut()
+        {
+            object.insert("gainDb".to_owned(), Value::from(f64::from(*gain_db)));
+            object.insert(
+                "stretchRatio".to_owned(),
+                Value::from(f64::from(*stretch_ratio)),
+            );
+            object.insert(
+                "pitchShiftCents".to_owned(),
+                Value::from(f64::from(*pitch_shift_cents)),
+            );
+            object.insert("reverse".to_owned(), Value::from(*reverse));
+            object.insert("pan".to_owned(), Value::from(f64::from(*pan)));
+            object.insert("sendDb".to_owned(), Value::from(f64::from(*send_db)));
+        }
+        out.insert(id.to_canonical_string(), record);
     }
     Value::Object(out)
 }

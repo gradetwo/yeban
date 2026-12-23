@@ -1886,7 +1886,7 @@ fn query_project() -> Value {
     with_commit_model(finish(
         envelope(
             "yeban_query_project 成功响应的 data",
-            "`project` 是稀疏工程视图（`fields` 为空时给顶层摘要，`clip_pool` 只给摘要）；`entities[]` 是分页后的实体索引；`page` 给出 `limit` / `offset` / `total` / `returned` / `hasMore` / `limitClamped`。`historyCommits` 是工程提交历史条数。",
+            "`project` 是稀疏工程视图（`fields` 为空时给顶层摘要，`clip_pool` 只给摘要（音频片段摘要含 `gainDb`/`stretchRatio`/`pitchShiftCents`/`reverse`/`pan`/`sendDb` 回读））；`entities[]` 是分页后的实体索引；`page` 给出 `limit` / `offset` / `total` / `returned` / `hasMore` / `limitClamped`。`historyCommits` 是工程提交历史条数。",
         ),
         &[
             "project",
