@@ -796,7 +796,7 @@ pub fn is_internal_instrument_slug(slug: &str) -> bool {
 }
 
 /// 工厂预制的标识（内置零下载音源 + 已登记 SFZ 乐器多风格预制；与 `assets/presets/` 目录的对账判据在 yeban-mcp）。
-pub const FACTORY_PRESET_IDS: [&str; 230] = [
+pub const FACTORY_PRESET_IDS: [&str; 233] = [
     // 内置合成器（yeban-synth，零下载开箱即用）
     "sys:yeban-synth:warm-analog-pad",
     "sys:yeban-synth:hollow-lead",
@@ -1035,6 +1035,10 @@ pub const FACTORY_PRESET_IDS: [&str; 230] = [
     "sys:yeban-synth:shaker-percussion",
     "sys:yeban-synth:tambourine-jingle",
     "sys:yeban-synth:hand-clap-percussion",
+    // Batch 23 补缺：长号 / 英国管 / 木琴（零下载内置预制）
+    "sys:yeban-synth:trombone-warm",
+    "sys:yeban-synth:english-horn-warm",
+    "sys:yeban-modal:xylophone-bright",
 ];
 
 /// 某标识是不是工厂预制之一。

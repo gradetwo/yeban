@@ -42,7 +42,7 @@ fn embedded_declared_samples(instrument_sfz: &str) -> Option<&'static [String]> 
 }
 
 /// 工厂预制登记：标识 → 仓库 `assets/presets/` 里的 JSON（编译期内嵌；目录与登记的对账见判据 `factory_preset_registry_matches_assets_dir`）。
-const FACTORY_PRESETS: [(&str, &str); 230] = [
+const FACTORY_PRESETS: [(&str, &str); 233] = [
     // 18 件内置零下载音源（PolySynth x9 + Modal x5 + DrumMachine x4）
     (
         "sys:yeban-synth:warm-analog-pad",
@@ -967,6 +967,18 @@ const FACTORY_PRESETS: [(&str, &str); 230] = [
     (
         "sys:yeban-synth:hand-clap-percussion",
         include_str!("../../../../assets/presets/synth-hand-clap-percussion.json"),
+    ),
+    (
+        "sys:yeban-synth:trombone-warm",
+        include_str!("../../../../assets/presets/synth-trombone-warm.json"),
+    ),
+    (
+        "sys:yeban-synth:english-horn-warm",
+        include_str!("../../../../assets/presets/synth-english-horn-warm.json"),
+    ),
+    (
+        "sys:yeban-modal:xylophone-bright",
+        include_str!("../../../../assets/presets/modal-xylophone-bright.json"),
     ),
 ];
 
@@ -3413,7 +3425,7 @@ mod tests {
     #[test]
     fn all_factory_presets_parse_and_match_registry() {
         use std::collections::BTreeSet;
-        assert_eq!(FACTORY_PRESETS.len(), 230, "expected 230 factory presets");
+        assert_eq!(FACTORY_PRESETS.len(), 233, "expected 233 factory presets");
         let expected: BTreeSet<&str> = yeban_model::preset::FACTORY_PRESET_IDS
             .iter()
             .copied()
@@ -3474,8 +3486,8 @@ mod tests {
             }
         }
         assert_eq!(
-            internal_count, 153,
-            "expected 153 zero-download internal presets"
+            internal_count, 156,
+            "expected 156 zero-download internal presets"
         );
         assert_eq!(sfz_count, 77, "expected 77 SFZ presets");
         let actual: BTreeSet<&str> = seen.iter().map(|s| s.as_str()).collect();
