@@ -689,7 +689,11 @@ export component TransportHeaderBar inherits Rectangle {
     }
     public function enter-timecode-edit() {
         if (!root.timecode-editing) {
-            root.timecode-draft = root.timecode-text;
+            // 进入编辑即清空草稿：全选要等焦点落地后的 20ms 定时器，
+            // 这之前敲入的字符会拼到旧时间码后面（如 060.01.000 变成
+            // 001.01.060.01.000000 被拒绝，回车不跳转）。清空后无论敲多快
+            // 都是新值；Esc 仍作废草稿并回退权威读数。
+            root.timecode-draft = "";
             root.timecode-editing = true;
         }
     }
