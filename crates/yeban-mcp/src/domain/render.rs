@@ -1323,6 +1323,7 @@ fn unrouted_tracks_warning(project: &YebanProjectV1, probe_nodes: &[EntityId]) -
         .iter()
         .filter(|(track_id, track)| {
             **track_id != project.master_bus_track_id
+                && project.track_is_audible(**track_id)
                 && (!track.clips.is_empty() || track.sampler.is_some())
                 && !routed.contains(track_id)
         })
@@ -6927,5 +6928,41 @@ mod nyquist_warning_tests {
         let silent = pitch_exceeds_nyquist_warning(&fixture(false, 0, 2400), 44_100);
         assert!(silent.is_none(), "零力度音符不得触发混叠告警: {silent:?}");
         let _ = Value::Null;
+    }
+}
+
+#[cfg(test)]
+mod unrouted_warning_tests {
+    use super::unrouted_tracks_warning;
+    use yeban_model::project::{ClipPlacement, TrackKind, TrackV3};
+    use yeban_model::{EntityId, YebanProjectV1};
+
+    fn fixture(mute: bool) -> YebanProjectV1 {
+        let mut project = YebanProjectV1::default();
+        let track_id = EntityId::new();
+        let mut track = TrackV3 {
+            id: track_id,
+            name: "Unrouted".to_owned(),
+            kind: TrackKind::Midi,
+            mute,
+            ..TrackV3::default()
+        };
+        let placement_id = EntityId::new();
+        track.clips.insert(
+            placement_id,
+            ClipPlacement {
+                id: placement_id,
+                clip_id: EntityId::new(),
+                ..ClipPlacement::default()
+            },
+        );
+        project.tracks.insert(track_id, track);
+        project
+    }
+
+    #[test]
+    fn muted_unrouted_track_does_not_warn() {
+        assert!(unrouted_tracks_warning(&fixture(true), &[]).is_none());
+        assert!(unrouted_tracks_warning(&fixture(false), &[]).is_some());
     }
 }
