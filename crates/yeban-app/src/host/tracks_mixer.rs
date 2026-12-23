@@ -2969,6 +2969,18 @@ pub fn autosave_draft_tick(
         return DraftTick::SkippedUnchanged;
     }
     let revision = some_or_return!(revision, DraftTick::SkippedUnchanged);
+    // 干净（已保存且无新编辑）工程不得写出伪草稿：打开大工程后光标修订变化
+    // 不构成未保存内容；以 dirty_guard 的保存点判定为准，并同步 last_written
+    // 到当前保存点，后续真实编辑仍会触发写入。
+    if crate::dirty_guard::is_installed() {
+        let (display, graph) = port.display_and_graph();
+        let effective =
+            crate::dirty_guard::effective_undo_position(&graph, display.head, display.undone);
+        if !crate::dirty_guard::current_is_dirty_effective(effective) {
+            *last_written.borrow_mut() = Some(revision.clone());
+            return DraftTick::SkippedUnchanged;
+        }
+    }
     if !crate::autosave::draft_needs_write(last_written.borrow().as_deref(), &revision) {
         return DraftTick::SkippedUnchanged;
     }
