@@ -532,7 +532,7 @@ fn apply_punch_interval(
     let mut ops = Vec::new();
     if let Some(track) = project.tracks.get(&placed.track_id) {
         for (id, old) in track.clips.iter() {
-            if old.muted || old.duration_ticks == 0 {
+            if !project.placement_is_audible(old) || old.duration_ticks == 0 {
                 continue;
             }
             let old_end = old.start_tick.saturating_add(old.duration_ticks);
@@ -952,7 +952,9 @@ fn ensure_no_overlap(
             .into_iter()
             .flat_map(|track| track.clips.iter())
             .filter(|(id, _)| !ignored.contains(id))
-            .filter(|(_, existing)| !existing.muted && existing.duration_ticks > 0)
+            .filter(|(_, existing)| {
+                project.placement_is_audible(existing) && existing.duration_ticks > 0
+            })
             .filter(|(_, existing)| {
                 let existing_end = existing.start_tick.saturating_add(existing.duration_ticks);
                 existing.start_tick < end_tick && start_tick < existing_end
