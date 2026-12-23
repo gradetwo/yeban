@@ -5889,6 +5889,41 @@
                   },
                   {
                     "additionalProperties": false,
+                    "description": "切换一条摆放的独奏（存在任意独奏摆放时未独奏摆放不发声） ⭐ 顶层 `clipId`: **不读**（省略 = 占位；给了 = 接受但忽略，不解析、不查片段池）",
+                    "properties": {
+                      "kind": {
+                        "const": "setClipPlacementSolo"
+                      },
+                      "placementId": {
+                        "description": "摆放身份（26 字符 ULID）",
+                        "maxLength": 26,
+                        "minLength": 26,
+                        "type": "string"
+                      },
+                      "solo": {
+                        "type": "boolean"
+                      },
+                      "trackId": {
+                        "description": "摆放所在的音轨身份（26 字符 ULID）",
+                        "maxLength": 26,
+                        "minLength": 26,
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "trackId",
+                      "placementId",
+                      "solo"
+                    ],
+                    "title": "setClipPlacementSolo",
+                    "type": "object",
+                    "x-envelope": {
+                      "clipId": "ignored"
+                    }
+                  },
+                  {
+                    "additionalProperties": false,
                     "description": "整体替换一条摆放的循环配置（`LoopConfig` 三项全部必填；旧值由服务端从当前文档读，载荷只带新值） ⭐ 顶层 `clipId`: **不读**（省略 = 占位；给了 = 接受但忽略，不解析、不查片段池）",
                     "properties": {
                       "kind": {
@@ -7096,6 +7131,7 @@
                     "setDeviceName",
                     "setDeviceBypassed",
                     "setClipPlacementMuted",
+                    "setClipPlacementSolo",
                     "setClipPlacementLoop",
                     "setTrackColor",
                     "setTrackSampler",

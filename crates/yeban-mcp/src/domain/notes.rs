@@ -438,6 +438,7 @@ pub const OP_KINDS: &[&str] = &[
     SET_DEVICE_NAME_KIND,
     SET_DEVICE_BYPASSED_KIND,
     SET_CLIP_PLACEMENT_MUTED_KIND,
+    SET_CLIP_PLACEMENT_SOLO_KIND,
     SET_CLIP_PLACEMENT_LOOP_KIND,
     SET_TRACK_COLOR_KIND,
     SET_TRACK_SAMPLER_KIND,
@@ -1106,6 +1107,22 @@ pub const SET_CLIP_PLACEMENT_MUTED_FIELDS: [&str; 4] = [
     SET_CLIP_PLACEMENT_MUTED_TRACK_FIELD,
     SET_CLIP_PLACEMENT_MUTED_PLACEMENT_FIELD,
     SET_CLIP_PLACEMENT_MUTED_MUTED_FIELD,
+];
+
+/// `ops[].kind` 的**切换摆放独奏**形态名（写 [`Op::SetClipPlacementSolo`]）。
+pub const SET_CLIP_PLACEMENT_SOLO_KIND: &str = "setClipPlacementSolo";
+/// 切换摆放独奏形态的**目标音轨**字段名。
+pub const SET_CLIP_PLACEMENT_SOLO_TRACK_FIELD: &str = "trackId";
+/// 切换摆放独奏形态的**目标摆放**字段名。
+pub const SET_CLIP_PLACEMENT_SOLO_PLACEMENT_FIELD: &str = "placementId";
+/// 切换摆放独奏形态的**目标独奏态**字段名。
+pub const SET_CLIP_PLACEMENT_SOLO_SOLO_FIELD: &str = "solo";
+/// 切换摆放独奏形态允许出现的全部键。
+pub const SET_CLIP_PLACEMENT_SOLO_FIELDS: [&str; 4] = [
+    "kind",
+    SET_CLIP_PLACEMENT_SOLO_TRACK_FIELD,
+    SET_CLIP_PLACEMENT_SOLO_PLACEMENT_FIELD,
+    SET_CLIP_PLACEMENT_SOLO_SOLO_FIELD,
 ];
 
 /// `ops[].kind` 的**设置摆放循环**形态名（写 [`Op::SetClipPlacementLoop`]，`#336`）。
@@ -2258,6 +2275,17 @@ pub enum NoteOp {
         /// 修改后的静音状态。
         new_muted: bool,
     },
+    /// 切换**摆放独奏**（[`Op::SetClipPlacementSolo`]，寻址到一条音轨上的一个摆放）。
+    SetClipPlacementSolo {
+        /// 目标音轨（摆放的容器）。
+        track_id: EntityId,
+        /// 目标摆放身份。
+        placement_id: EntityId,
+        /// 修改前的独奏状态（来自当前文档）。
+        old_solo: bool,
+        /// 修改后的独奏状态。
+        new_solo: bool,
+    },
     /// **整体替换**一条摆放的循环配置（[`Op::SetClipPlacementLoop`]，`#336`）。
     SetClipPlacementLoop {
         /// 目标音轨（摆放的容器）。
@@ -2474,6 +2502,7 @@ impl NoteOp {
             Self::SetDeviceName { .. } => SET_DEVICE_NAME_KIND,
             Self::SetDeviceBypassed { .. } => SET_DEVICE_BYPASSED_KIND,
             Self::SetClipPlacementMuted { .. } => SET_CLIP_PLACEMENT_MUTED_KIND,
+            Self::SetClipPlacementSolo { .. } => SET_CLIP_PLACEMENT_SOLO_KIND,
             Self::SetClipPlacementLoop { .. } => SET_CLIP_PLACEMENT_LOOP_KIND,
             Self::SetTrackColor { .. } => SET_TRACK_COLOR_KIND,
             Self::SetTrackSampler { .. } => SET_TRACK_SAMPLER_KIND,
@@ -2630,6 +2659,7 @@ impl NoteOp {
                 | Self::SetClipPlacementOffset { .. }
                 | Self::SetClipPlacementFade { .. }
                 | Self::SetClipPlacementMuted { .. }
+                | Self::SetClipPlacementSolo { .. }
                 | Self::SetClipPlacementLoop { .. }
                 | Self::SetTrackName { .. }
                 | Self::SetTrackColor { .. }
@@ -3486,6 +3516,20 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                 placement_id: read_id(object, SET_CLIP_PLACEMENT_MUTED_PLACEMENT_FIELD)?,
                 old_muted: false,
                 new_muted: read_required_bool(object, SET_CLIP_PLACEMENT_MUTED_MUTED_FIELD)?,
+            })
+        }
+        SET_CLIP_PLACEMENT_SOLO_KIND => {
+            reject_unknown_keys(
+                object,
+                &SET_CLIP_PLACEMENT_SOLO_FIELDS,
+                SET_CLIP_PLACEMENT_SOLO_KIND,
+                "unknownSetClipPlacementSoloField",
+            )?;
+            Ok(NoteOp::SetClipPlacementSolo {
+                track_id: read_id(object, SET_CLIP_PLACEMENT_SOLO_TRACK_FIELD)?,
+                placement_id: read_id(object, SET_CLIP_PLACEMENT_SOLO_PLACEMENT_FIELD)?,
+                old_solo: false,
+                new_solo: read_required_bool(object, SET_CLIP_PLACEMENT_SOLO_SOLO_FIELD)?,
             })
         }
         SET_CLIP_PLACEMENT_LOOP_KIND => {
@@ -7904,6 +7948,31 @@ fn compile_inner(
                     placement_id: *placement_id,
                     old_muted: placement.muted,
                     new_muted: *new_muted,
+                }
+            }
+            NoteOp::SetClipPlacementSolo {
+                track_id,
+                placement_id,
+                new_solo,
+                ..
+            } => {
+                let track = require_track(
+                    &project,
+                    track_id,
+                    "placementTrackNotFound",
+                    "没有摆放可以切换独奏",
+                )?;
+                let placement = track.clips.get(placement_id).ok_or_else(|| {
+                    fault_json!(clip_not_found, format!("音轨 {track_id} 上没有身份 {placement_id} 的摆放"), "trackId": track_id.to_canonical_string(),
+                            "placementId": placement_id.to_canonical_string(),
+                            "reason": "clipPlacementNotFound",
+                            "hint": clip_placement_not_found_hint(track, placement_id),)
+                })?;
+                Op::SetClipPlacementSolo {
+                    track_id: *track_id,
+                    placement_id: *placement_id,
+                    old_solo: placement.solo,
+                    new_solo: *new_solo,
                 }
             }
             NoteOp::SetClipPlacementLoop {

@@ -24,7 +24,7 @@
 | `autoMerge` | `boolean` | 否 | `false`（摘自说明） | [ADR-0029]：缺省 false = 只建提案。true = 同次调用内背靠背执行既有 `yeban_merge_proposal` 合并，响应 = 提案回执 ⊕ 合并回执；第二步失败 ⇒ 提案保持 Open，错误 `data` 带 `proposalCreated:true` + `proposalId` + `proposalRemainsOpen:true` |
 | `mergeCommitMessage` | `string` | 否 | `同手动合并的既有缺省`（摘自说明） | [ADR-0029]: `autoMerge` 合并提交的信息, 只随 `autoMerge:true` 生效; 缺省同手动合并的既有缺省 `"merge proposal {id}"`；约束：≤2000 |
 
-## `ops[].kind` 分支（`ops.items.oneOf`，63 个）
+## `ops[].kind` 分支（`ops.items.oneOf`，64 个）
 
 > 源自 `schemas/mcp-tools.schema.json`（注册表源码只有顶层参数，逐 kind 形状在 Schema 里）。`kind` 取下列常量之一；未列出 ⇒ `INVALID_PARAMETER_RANGE`。「必填键」省略即缺字段 ⇒ `INVALID_PARAMETER_RANGE`；括号内为类型/值域。
 
@@ -64,12 +64,13 @@
 | `setTrackColor` | `trackId`（string，长度 26–26）、`color`（string\|null） | —（无） | 拒绝 |
 | `setTrackSampler` | `sampler`（string\|null\|object） | `trackId`（string，长度 26–26） | 拒绝 |
 | `setClipPlacementMuted` | `trackId`（string，长度 26–26）、`placementId`（string，长度 26–26）、`muted`（boolean） | —（无） | 拒绝 |
+| `setClipPlacementSolo` | `trackId`（string，长度 26–26）、`placementId`（string，长度 26–26）、`solo`（boolean） | —（无） | 拒绝 |
 | `setClipPlacementLoop` | `trackId`（string，长度 26–26）、`placementId`（string，长度 26–26）、`loopEnabled`（boolean）、`loopStartTick`（integer，≥0）、`loopEndTick`（integer，≥0） | —（无） | 拒绝 |
 | `setDeviceBypassed` | `trackId`（string，长度 26–26）、`deviceId`（string，长度 26–26）、`bypassed`（boolean） | —（无） | 拒绝 |
-| `setDeviceName` | `trackId`（string，长度 26–26）、`deviceId`（string，长度 26–26）、`name`（string） | —（无） | 拒绝 |
-| `setClipName` | `clipId`（string，长度 26–26）、`name`（string） | —（无） | 拒绝 |
+| `setDeviceName` | `trackId`（string，长度 26–26）、`deviceId`（string，长度 26–26）、`name`（string，长度 1–∞） | —（无） | 拒绝 |
+| `setClipName` | `clipId`（string，长度 26–26）、`name`（string，长度 1–∞） | —（无） | 拒绝 |
 | `setClipGain` | `clipId`（string，长度 26–26）、`gainDb`（number，-96–24） | —（无） | 拒绝 |
-| `setTrackName` | `trackId`（string，长度 26–26）、`name`（string） | —（无） | 拒绝 |
+| `setTrackName` | `trackId`（string，长度 26–26）、`name`（string，长度 1–∞） | —（无） | 拒绝 |
 | `setAuthor` | `author`（string） | —（无） | 拒绝 |
 | `setTitle` | `title`（string，长度 0–200） | —（无） | 拒绝 |
 | `setLyrics` | —（无） | `lines`（array）、`lrcText`（string） | 拒绝 |

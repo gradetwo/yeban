@@ -1107,6 +1107,18 @@ pub fn ops_items() -> Value {
                 true,
             ),
             op(
+                "setClipPlacementSolo",
+                "切换一条摆放的独奏（存在任意独奏摆放时未独奏摆放不发声）",
+                &["kind", "trackId", "placementId", "solo"],
+                json!({
+                    "kind": kind("setClipPlacementSolo"),
+                    "trackId": id("摆放所在的音轨身份"),
+                    "placementId": id("摆放身份"),
+                    "solo": { "type": "boolean" },
+                }),
+                true,
+            ),
+            op(
                 "setClipPlacementLoop",
                 "整体替换一条摆放的循环配置（`LoopConfig` 三项全部必填；旧值由服务端从当前文档读，载荷只带新值）",
                 &[
