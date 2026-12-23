@@ -4174,13 +4174,14 @@ pub(super) fn wire_transport_with_wiring(
         let ui = upgrade_ui!(monitor_ui);
         match toggle_input_monitor(&ui, Some(&monitor_engine)) {
             Ok(true) => {
-                update_toast(
+                report_notice(
                     &ui,
-                    crate::tr!("输入监听已开启：武装一条音频轨后即可听到输入（监听中）"),
+                    &crate::tr!("输入监听已开启：武装一条音频轨后即可听到输入（监听中）"),
+                    false,
                 );
             }
-            Ok(false) => update_toast(&ui, crate::tr!("输入监听已关闭")),
-            Err(error) => update_toast(&ui, crate::trf!("输入监听未接通：{}", error)),
+            Ok(false) => report_notice(&ui, &crate::tr!("输入监听已关闭"), false),
+            Err(error) => report_notice(&ui, &crate::trf!("输入监听未接通：{}", error), true),
         }
     });
 
