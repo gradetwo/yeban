@@ -78,6 +78,19 @@ component PanelInput inherits Rectangle {
         single-line: true;
         edited => { root.edited(input.text); }
     }
+    // 未聚焦时单行输入框对超长多根路径会滚到尾部而呈现视觉空白；用同色省略文本覆盖显示开头。
+    if !input.has-focus && root.text != "" : Text {
+        x: 4px;
+        y: 1px;
+        width: parent.width - 8px;
+        height: parent.height - 2px;
+        text: root.text;
+        font-family: Tokens.font-mono;
+        font-size: 10px;
+        color: Tokens.ink-0;
+        vertical-alignment: center;
+        overflow: elide;
+    }
 }
 
 export component PluginPanelDialog inherits Rectangle {
