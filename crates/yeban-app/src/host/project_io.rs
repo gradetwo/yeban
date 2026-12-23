@@ -10343,6 +10343,10 @@ pub(super) fn apply_module_receipt_with_alerts(
     ui.set_module_status(receipt.into());
     ui.set_module_status_text(humanize_module_receipt(receipt).into());
     ui.set_module_status_succeeded(ok);
+    // 成功回执到达后，旧错误 toast 已不代表当前结果：清掉错误态，避免旧红条常驻。
+    if ok && ui.get_toast_is_error() {
+        crate::toast::dismiss(ui);
+    }
     ui.set_module_clipping_warning(clipping_warning.into());
     ui.set_module_import_losses(import_losses.into());
     sync_sfz_load_details(ui, receipt);
