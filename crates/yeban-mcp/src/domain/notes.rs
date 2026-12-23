@@ -8712,6 +8712,7 @@ fn compile_inner(
                                  `{SECTION_CREATE_FIELD}: true` 不覆盖既有段落"
                             ), "sectionId": section_id.to_canonical_string(),
                                 "reason": "sectionAlreadyExists",
+                                "nextStep": {"action": "把该 op 改成不带 `create` 的更新，或换一个未占用的 `sectionId` 后重新提交；本次原样重放仍会被拒", "needsReplacement": true},
                                 "hint": "把 `create` 去掉就是一次普通更新; \
                                          要新建请换一个 `sectionId`",));
                     }
@@ -8727,6 +8728,7 @@ fn compile_inner(
                              (新建请给 `{SECTION_CREATE_FIELD}: true`)"
                         ), "sectionId": section_id.to_canonical_string(),
                             "reason": "sectionNotFound",
+                            "nextStep": {"action": "先用 yeban_query_project 查出真实 sectionId；要新建则改用新 id 并带 create:true 与 endTick，不要原样重放本次更新", "needsReplacement": true},
                             "hint": "段落的身份由 `yeban_query_project` 的 `sections` \
                                      字段报出",));
                 }
@@ -8736,6 +8738,7 @@ fn compile_inner(
                         "reason": "sectionEndTickRequiredWhenCreating",
                         "missing": format!("{SECTION_PAYLOAD_FIELD}.{SECTION_END_FIELD}"),
                         "field": format!("{SECTION_PAYLOAD_FIELD}.{SECTION_END_FIELD}"),
+                        "nextStep": {"action": "在 ops[].section 补上 endTick（非负整数且 > startTick；startTick 省略按 0）后重试；不要原样重放缺 endTick 的调用", "needsReplacement": true},
                         "hint": "给 section.endTick（非负整数且 > startTick）；省略 startTick 时按 0 处理"));
                 }
                 let base = current.clone().unwrap_or(SectionV3 {
@@ -8768,6 +8771,7 @@ fn compile_inner(
                         "reason": "sectionStartTickConflict",
                         "startTick": new_section.start_tick,
                         "existingSectionId": other.id.to_canonical_string(),
+                        "nextStep": {"action": "改 startTick 避开已有段落的起点（或更新已有段落而不是新建），再重试；不要原样重放冲突区间", "needsReplacement": true},
                     ));
                 }
                 if new_section.end_tick <= new_section.start_tick {
@@ -8781,6 +8785,7 @@ fn compile_inner(
                         "field": format!("{SECTION_PAYLOAD_FIELD}.{SECTION_END_FIELD}"),
                         "startTick": new_section.start_tick,
                         "endTick": new_section.end_tick,
+                        "nextStep": {"action": "把 endTick 改为严格大于 startTick 的整数后重试；不要原样重放非法区间", "needsReplacement": true},
                     ));
                 }
                 if let Some(other) = project.sections.values().find(|s| {
@@ -8806,6 +8811,7 @@ fn compile_inner(
                         "existingSectionId": other.id.to_canonical_string(),
                         "existingStartTick": other.start_tick,
                         "existingEndTick": other.end_tick,
+                        "nextStep": {"action": "调整本段 [startTick, endTick) 避开已有段落区间（不得重叠或嵌套）后重试；不要原样重放重叠请求", "needsReplacement": true},
                     ));
                 }
                 Op::SetSection {
@@ -8827,6 +8833,7 @@ fn compile_inner(
                                  不覆盖既有场景"
                             ), "sceneId": scene_id.to_canonical_string(),
                                 "reason": "sceneAlreadyExists",
+                                "nextStep": {"action": "把该 op 改成不带 `create` 的更新，或换一个未占用的 `sceneId` 后重新提交；不要原样重放", "needsReplacement": true},
                                 "hint": "把 `create` 去掉就是一次普通更新; 要新建请换一个 `sceneId`",));
                     }
                     reject_cross_namespace_collision(&project, *scene_id, "sceneId", "scene")?;
@@ -8836,6 +8843,7 @@ fn compile_inner(
                              (新建请给 `{SCENE_CREATE_FIELD}: true`)"
                         ), "sceneId": scene_id.to_canonical_string(),
                             "reason": "sceneNotFound",
+                            "nextStep": {"action": "先用 yeban_query_project 查出真实 sceneId；要新建则改用新 id 并带 create:true，不要原样重放本次更新", "needsReplacement": true},
                             "hint": "场景的身份由 `yeban_query_project` 的 `entities[]` 里 \
                                      `kind == \"scene\"` 的条目报出",));
                 }
