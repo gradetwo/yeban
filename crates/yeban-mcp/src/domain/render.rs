@@ -1315,6 +1315,124 @@ fn incomplete_drum_note_map_warning(
     }))
 }
 
+/// 立体声 DC 偏移 / 相位兼容性实测读数（母带与音频诊断共用同一份公式）。
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct StereoDcMetrics {
+    /// 左声道直流偏移（均值，线性幅度）。
+    pub dc_left: f64,
+    /// 右声道直流偏移（均值，线性幅度）。
+    pub dc_right: f64,
+    /// 左右声道去均值后的相关系数（`None` = 静音/无法计算）。
+    pub correlation: Option<f64>,
+    /// 折叠单声道 `(L+R)/2` 的样本峰值（dBFS）。
+    pub mono_sum_peak_db: f64,
+    /// 折叠单声道 `(L+R)/2` 的 RMS（dBFS）。
+    pub mono_sum_rms_db: f64,
+}
+
+fn linear_to_db(value: f64) -> f64 {
+    if value > 1.0e-12 {
+        20.0 * value.log10()
+    } else {
+        -120.0
+    }
+}
+
+fn stereo_dc_metrics_pairs(
+    frames: usize,
+    mut pair: impl FnMut(usize) -> (f32, f32),
+) -> StereoDcMetrics {
+    if frames == 0 {
+        return StereoDcMetrics {
+            dc_left: 0.0,
+            dc_right: 0.0,
+            correlation: None,
+            mono_sum_peak_db: -120.0,
+            mono_sum_rms_db: -120.0,
+        };
+    }
+    let mut sum_l = 0.0_f64;
+    let mut sum_r = 0.0_f64;
+    let mut sum_ll = 0.0_f64;
+    let mut sum_rr = 0.0_f64;
+    let mut sum_lr = 0.0_f64;
+    let mut mono_peak = 0.0_f64;
+    let mut mono_sq = 0.0_f64;
+    for index in 0..frames {
+        let (ls, rs) = pair(index);
+        let l = f64::from(ls);
+        let r = f64::from(rs);
+        sum_l += l;
+        sum_r += r;
+        sum_ll += l * l;
+        sum_rr += r * r;
+        sum_lr += l * r;
+        let mono = 0.5 * (l + r);
+        mono_peak = mono_peak.max(mono.abs());
+        mono_sq += mono * mono;
+    }
+    let n = frames as f64;
+    let mean_l = sum_l / n;
+    let mean_r = sum_r / n;
+    let var_l = (sum_ll / n - mean_l * mean_l).max(0.0);
+    let var_r = (sum_rr / n - mean_r * mean_r).max(0.0);
+    let cov = sum_lr / n - mean_l * mean_r;
+    let correlation = (var_l > 1.0e-18 && var_r > 1.0e-18)
+        .then(|| (cov / (var_l.sqrt() * var_r.sqrt())).clamp(-1.0, 1.0));
+    StereoDcMetrics {
+        dc_left: mean_l,
+        dc_right: mean_r,
+        correlation,
+        mono_sum_peak_db: linear_to_db(mono_peak),
+        mono_sum_rms_db: linear_to_db((mono_sq / n).sqrt()),
+    }
+}
+
+/// 由左右声道切片计算 DC/相位兼容性读数。
+pub(super) fn stereo_dc_metrics_from_lr(left: &[f32], right: &[f32]) -> StereoDcMetrics {
+    stereo_dc_metrics_pairs(left.len().min(right.len()), |index| {
+        (left[index], right[index])
+    })
+}
+
+/// 由交错立体声样本计算 DC/相位兼容性读数。
+pub(super) fn stereo_dc_metrics_interleaved(samples: &[f32]) -> StereoDcMetrics {
+    let frames = samples.len() / 2;
+    stereo_dc_metrics_pairs(frames, |index| (samples[index * 2], samples[index * 2 + 1]))
+}
+
+/// DC 偏移 / 立体声相位兼容性预警（非阻断；母带与音频诊断共用）。
+pub(super) fn dc_phase_warnings(metrics: &StereoDcMetrics) -> Vec<Value> {
+    let mut warnings = Vec::new();
+    let dc_abs = metrics.dc_left.abs().max(metrics.dc_right.abs());
+    if dc_abs >= 1.0e-3 {
+        warnings.push(serde_json::json!({
+            "code": "dcOffsetDetected",
+            "severity": "warning",
+            "blocking": false,
+            "dcOffsetLeft": (metrics.dc_left * 1_000_000.0).round() / 1_000_000.0,
+            "dcOffsetRight": (metrics.dc_right * 1_000_000.0).round() / 1_000_000.0,
+            "dcOffsetDb": ((linear_to_db(dc_abs) * 1000.0).round() / 1000.0),
+            "thresholdDb": -60.0,
+            "hint": "检测到明显直流偏移（|mean| >= -60 dBFS）：会占用动态余量、在单声道折叠/剪辑时产生偏移；请检查素材直流或加高通/去直流处理。⛔ 本工具不改任何样本。",
+        }));
+    }
+    if let Some(correlation) = metrics.correlation
+        && correlation <= -0.2
+    {
+        warnings.push(serde_json::json!({
+            "code": "stereoPhaseCancellation",
+            "severity": "warning",
+            "blocking": false,
+            "correlation": (correlation * 10000.0).round() / 10000.0,
+            "monoSumPeakDb": (metrics.mono_sum_peak_db * 1000.0).round() / 1000.0,
+            "monoSumRmsDb": (metrics.mono_sum_rms_db * 1000.0).round() / 1000.0,
+            "hint": "左右声道相关性为负（<= -0.2），折叠为单声道会部分/全部抵消；请检查反相开关、声像或素材相位。⛔ 本工具不改任何声道。",
+        }));
+    }
+    warnings
+}
+
 /// ⭐ **鼓机未触发音符**预警：鼓机只响应键位映射里的音高，其余音符静默不出声。
 fn drum_untriggered_notes_warning(
     project: &YebanProjectV1,
@@ -2729,6 +2847,8 @@ pub struct RenderArtifact {
     pub bytes: Vec<u8>,
     /// 整份文件的 SHA-256（十六进制）。
     pub sha256: String,
+    /// 母带最终样本的 DC 偏移 / 相位兼容性实测读数。
+    pub stereo_dc: StereoDcMetrics,
     /// 母带**样本**的位级 SHA-256（对每个 `f32` 的 IEEE-754 位型）。
     pub master_digest: String,
     /// 最长延迟关键路径（帧）[ARCH-PDC-001]。
@@ -2897,6 +3017,37 @@ impl RenderArtifact {
         map.insert("headerBytes".to_owned(), Value::from(self.header_bytes));
         map.insert("payloadBytes".to_owned(), Value::from(self.payload_bytes));
         map.insert("sha256".to_owned(), Value::from(self.sha256.clone()));
+        map.insert(
+            "dcOffsetLeft".to_owned(),
+            Value::from((self.stereo_dc.dc_left * 1_000_000.0).round() / 1_000_000.0),
+        );
+        map.insert(
+            "dcOffsetRight".to_owned(),
+            Value::from((self.stereo_dc.dc_right * 1_000_000.0).round() / 1_000_000.0),
+        );
+        let dc_abs = self
+            .stereo_dc
+            .dc_left
+            .abs()
+            .max(self.stereo_dc.dc_right.abs());
+        map.insert(
+            "dcOffsetDb".to_owned(),
+            Value::from((linear_to_db(dc_abs) * 1000.0).round() / 1000.0),
+        );
+        map.insert(
+            "stereoCorrelation".to_owned(),
+            self.stereo_dc.correlation.map_or(Value::Null, |corr| {
+                Value::from((corr * 10000.0).round() / 10000.0)
+            }),
+        );
+        map.insert(
+            "monoSumPeakDb".to_owned(),
+            Value::from((self.stereo_dc.mono_sum_peak_db * 1000.0).round() / 1000.0),
+        );
+        map.insert(
+            "monoSumRmsDb".to_owned(),
+            Value::from((self.stereo_dc.mono_sum_rms_db * 1000.0).round() / 1000.0),
+        );
         map.insert(
             "masterDigest".to_owned(),
             Value::from(self.master_digest.clone()),
@@ -4715,6 +4866,7 @@ fn build_single_pass(
         None
     };
     let peak_after = math::peak_of(&output.samples);
+    let stereo_dc = stereo_dc_metrics_interleaved(&output.samples);
     let clipped_samples = math::clipped_sample_count(&output.samples);
     let true_peak_dbtp = true_peak_dbtp_of_cancellable(sample_rate, &output.samples, cancel);
     // T-FIX-2016184：真峰值测量本身可达数秒，置位时按取消终局返回
@@ -4757,6 +4909,7 @@ fn build_single_pass(
     .chain(normalize_ignored_by_target_lufs_warning)
     .chain(automation_unsupported_warning(&automation))
     .chain(pitch_exceeds_nyquist_warning(project, sample_rate))
+    .chain(dc_phase_warnings(&stereo_dc))
     .collect();
     let loudness = match request.target_lufs() {
         Some(target) => {
@@ -4897,6 +5050,7 @@ fn build_single_pass(
         header_bytes,
         payload_bytes,
         sha256: AssetHash::of_bytes(&bytes).as_str().to_owned(),
+        stereo_dc,
         master_digest: hex(&output.digest),
         longest_path_frames: output.longest_path_frames,
         bytes,
@@ -7138,5 +7292,48 @@ mod drum_untriggered_notes_tests {
         let (mut project, track_id) = fixture(&[(60, 0)]);
         project.tracks.get_mut(&track_id).expect("track").mute = true;
         assert!(drum_untriggered_notes_warning(&project, &[track_id]).is_none());
+    }
+}
+
+#[cfg(test)]
+mod dc_phase_metric_tests {
+    use super::{dc_phase_warnings, stereo_dc_metrics_interleaved};
+
+    #[test]
+    fn anti_phase_stereo_warns_and_reports_correlation_minus_one() {
+        let mut samples = Vec::new();
+        for i in 0..480 {
+            let v = ((i as f32) * 0.05).sin();
+            samples.push(v);
+            samples.push(-v);
+        }
+        let metrics = stereo_dc_metrics_interleaved(&samples);
+        assert!(
+            metrics.correlation.is_some_and(|c| c < -0.9),
+            "反相左右声道相关系数应接近 -1: {:?}",
+            metrics.correlation
+        );
+        assert!(metrics.mono_sum_peak_db < -80.0, "反相折叠单声道应接近静音");
+        let warnings = dc_phase_warnings(&metrics);
+        assert!(
+            warnings
+                .iter()
+                .any(|w| w["code"] == "stereoPhaseCancellation"),
+            "反相立体声必须报 stereoPhaseCancellation: {warnings:?}"
+        );
+    }
+
+    #[test]
+    fn dc_offset_warns_and_reports_level() {
+        let samples = [0.25_f32, 0.25, 0.3, 0.2, 0.27, 0.23];
+        let metrics = stereo_dc_metrics_interleaved(&samples);
+        assert!(metrics.dc_left > 0.2 && metrics.dc_right > 0.2);
+        let warnings = dc_phase_warnings(&metrics);
+        assert!(
+            warnings.iter().any(|w| w["code"] == "dcOffsetDetected"),
+            "明显直流必须报 dcOffsetDetected: {warnings:?}"
+        );
+        let clean = stereo_dc_metrics_interleaved(&[0.0_f32, 0.0, 0.5, 0.5, -0.5, -0.5]);
+        assert!(dc_phase_warnings(&clean).is_empty(), "无 DC 同相应无声");
     }
 }

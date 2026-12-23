@@ -96,6 +96,8 @@ pub struct AudioAnalysis {
     pub crest_db: f64,
     /// 分频段能量占比与电平。
     pub bands: Vec<BandEnergy>,
+    /// 左右声道 DC 偏移 / 相位兼容性实测读数。
+    pub dc_metrics: super::render::StereoDcMetrics,
 }
 
 impl AudioAnalysis {
@@ -115,6 +117,11 @@ impl AudioAnalysis {
                 })
             })
             .collect();
+        let dc_abs = self
+            .dc_metrics
+            .dc_left
+            .abs()
+            .max(self.dc_metrics.dc_right.abs());
         json!({
             "durationSec": round3(self.duration_sec),
             "sampleRate": self.sample_rate,
@@ -126,6 +133,13 @@ impl AudioAnalysis {
             "truePeakDb": round3(self.true_peak_db),
             "crestDb": round3(self.crest_db),
             "bands": bands,
+            "dcOffsetLeft": round3(self.dc_metrics.dc_left),
+            "dcOffsetRight": round3(self.dc_metrics.dc_right),
+            "dcOffsetDb": round3(lin_to_db(dc_abs)),
+            "stereoCorrelation": self.dc_metrics.correlation.map(|c| round3(c)),
+            "monoSumPeakDb": round3(self.dc_metrics.mono_sum_peak_db),
+            "monoSumRmsDb": round3(self.dc_metrics.mono_sum_rms_db),
+            "warnings": super::render::dc_phase_warnings(&self.dc_metrics),
         })
     }
 }
@@ -361,6 +375,7 @@ pub fn analyze_stereo_buffers(
         });
     }
 
+    let dc_metrics = super::render::stereo_dc_metrics_from_lr(&left[..frames], &right[..frames]);
     AudioAnalysis {
         duration_sec,
         sample_rate,
@@ -372,6 +387,7 @@ pub fn analyze_stereo_buffers(
         true_peak_db,
         crest_db,
         bands,
+        dc_metrics,
     }
 }
 
