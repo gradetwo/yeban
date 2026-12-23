@@ -17,6 +17,7 @@
         "exportTruePeak",
         "incompleteDrumNoteMap",
         "inertMidiCcLanes",
+        "instrumentParamAutomationUnsupported",
         "irFallbackSynthesized",
         "lossyHeadroomAttenuated",
         "masterAlignmentNotConverged",

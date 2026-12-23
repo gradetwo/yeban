@@ -10187,6 +10187,50 @@ fn proposal_warnings(
     // 设备/泳道影响必须拿**提案前**的工程判定：同一提案里新建的泳道
     // 不应当被后续 op 误报为「既有自动化被改指/移除」。
     warnings.extend(automation_lane_impact_warnings(base_project, ops));
+    warnings.extend(internal_instrument_automation_warnings(project, ops));
+    warnings
+}
+
+/// 内置乐器设备参数的 `DeviceParam` 自动化目前不会在渲染/实时求值：明确警告而非静默接受。
+fn internal_instrument_automation_warnings(project: &YebanProjectV1, ops: &[Op]) -> Vec<Value> {
+    let mut warnings = Vec::new();
+    walk_ops(ops, &mut |op| {
+        let Op::SetAutomationLane { new_lane, .. } = op else {
+            return;
+        };
+        let yeban_model::AutomationTarget::DeviceParam {
+            track_id,
+            slot_index,
+            param_index,
+        } = new_lane.target
+        else {
+            return;
+        };
+        let Some(track) = project.tracks.get(&track_id) else {
+            return;
+        };
+        let Some(device) = track.devices.get(slot_index) else {
+            return;
+        };
+        if device.kind != yeban_model::DeviceKind::InternalInstrument {
+            return;
+        }
+        let param_name = device
+            .params
+            .get(param_index)
+            .map(|param| param.name.clone())
+            .unwrap_or_default();
+        warnings.push(serde_json::json!({
+            "code": "instrumentParamAutomationUnsupported",
+            "reason": "internalInstrumentAutomationNotRendered",
+            "trackId": track_id.to_canonical_string(),
+            "slotIndex": slot_index,
+            "paramIndex": param_index,
+            "paramName": param_name,
+            "message": "内置乐器参数的 DeviceParam 自动化在实时引擎与离线渲染中尚未求值；该泳道不会改变声音",
+            "hint": "改用静态设备参数或可自动化的效果器参数；渲染报告的 automation residualReason 也会标记该泳道未消费",
+        }));
+    });
     warnings
 }
 
