@@ -7362,7 +7362,23 @@ pub fn wire_plugin_panel(ui: &MainWindow, port: Option<Rc<UndoPort>>) -> PluginL
             let ui = try_upgrade_ui!(weak);
             let index = ok_or_return!(usize::try_from(index));
             let state_borrow = state.borrow();
-            let row = some_or_return!(state_borrow.rows.get(index));
+            let Some(row) = state_borrow.rows.get(index) else {
+                return;
+            };
+            if row.disabled || row.pending_rescan || !row.usable {
+                let reason = if row.disabled {
+                    crate::tr!("该插件已禁用，不能选中或装载；先点「启用」再重扫").to_owned()
+                } else if row.pending_rescan {
+                    crate::tr!("该插件仍在扫描中，请等待结果").to_owned()
+                } else {
+                    crate::trf!("该插件不可用，不能选中或装载：{}", row.state())
+                };
+                let path = row.path.clone();
+                drop(state_borrow);
+                ui.set_plugin_notice(crate::trf!("未切换选中插件（{}）：{}", path, reason).into());
+                ui.set_plugin_error(reason.into());
+                return;
+            }
             let path = row.path.clone();
             let title = row.title();
             drop(state_borrow);
