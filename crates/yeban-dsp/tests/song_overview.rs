@@ -1870,3 +1870,32 @@ fn diagnostics_phase_cancellation_and_dc_offset() {
         ov_dc.diagnostics()
     );
 }
+
+#[test]
+fn meter_changes_at_barline_produce_segmented_bars_and_times() {
+    let score = ScoreInput {
+        notes: vec![
+            note(0.0, 1.0, 60, 96, 1, false),
+            note(4.0, 1.0, 62, 96, 1, false),
+            note(7.0, 1.0, 64, 96, 1, false),
+            note(9.0, 1.0, 65, 96, 1, false),
+        ],
+        meter_changes: vec![(0.0, 4.0), (4.0, 3.0)],
+        ..ScoreInput::default()
+    };
+    let overview = analyze_song_overview(&score, None);
+    assert_eq!(
+        overview.song_meta.total_bars, 3,
+        "4/4 两拍段落 + 3/4 一段应为 3 小节"
+    );
+    assert_eq!(overview.bar_series.bar, vec![1, 2, 3]);
+    assert!((overview.bar_series.time_sec[0] - 0.0).abs() < 1e-4);
+    assert!(
+        (overview.bar_series.time_sec[1] - 2.0).abs() < 1e-3,
+        "beat 4 @120bpm = 2s"
+    );
+    assert!(
+        (overview.bar_series.time_sec[2] - 3.5).abs() < 1e-3,
+        "3/4 小节后 beat 7 = 3.5s"
+    );
+}

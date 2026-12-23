@@ -315,6 +315,8 @@ pub struct ScoreInput {
     /// 精确每小节四分音符拍数（如 5/8 = `2.5`、7/16 = `1.75`、3/8 = `1.5`、9/8 = `4.5`）。
     /// `None` 时回退到 `beats_per_bar as f32`。
     pub exact_beats_per_bar: Option<f32>,
+    /// 拍号变更点（拍位置, 每小节拍数）；空 = 全曲沿用 `beats_per_bar`。
+    pub meter_changes: Vec<(f32, f32)>,
     /// 调号主音的音高类别（0 = C，…，11 = B；超出范围时取模）。
     pub key_tonic_pc: u8,
     /// 是否小调（决定效价值色相的冷暖：小调为负、大调为正）。
@@ -330,6 +332,7 @@ impl Default for ScoreInput {
             tempo_map: Vec::new(),
             beats_per_bar: DEFAULT_BEATS_PER_BAR,
             exact_beats_per_bar: None,
+            meter_changes: Vec::new(),
             key_tonic_pc: 0,
             is_minor: false,
             markers: Vec::new(),
@@ -354,6 +357,88 @@ impl ScoreInput {
         self.exact_beats_per_bar
             .filter(|v| v.is_finite() && *v > 0.0)
             .unwrap_or_else(|| self.beats_per_bar() as f32)
+    }
+
+    /// 归一化拍号变更表：首项恒为拍 0，同一拍重复变更取最后一条。
+    fn normalized_meter_changes(&self) -> Vec<(f32, f32)> {
+        let mut changes: Vec<(f32, f32)> = self
+            .meter_changes
+            .iter()
+            .copied()
+            .filter(|(beat, bpb)| beat.is_finite() && *beat >= 0.0 && bpb.is_finite() && *bpb > 0.0)
+            .collect();
+        changes.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let mut merged: Vec<(f32, f32)> = Vec::new();
+        for (beat, bpb) in changes {
+            if let Some(last) = merged.last_mut()
+                && (last.0 - beat).abs() <= 1e-6
+            {
+                last.1 = bpb;
+                continue;
+            }
+            merged.push((beat, bpb));
+        }
+        match merged.first_mut() {
+            Some(first) if first.0.abs() <= 1e-6 => first.0 = 0.0,
+            _ => merged.insert(0, (0.0, self.beats_per_bar_f32())),
+        }
+        merged
+    }
+
+    /// 覆盖到 `max_beat` 为止的逐小节 `[start_beat, end_beat)` 边界。
+    #[must_use]
+    pub fn bar_bounds_until(&self, max_beat: f32) -> Vec<(f32, f32)> {
+        let mut bars = Vec::new();
+        if !max_beat.is_finite() || max_beat <= 1e-4 {
+            return bars;
+        }
+        let changes = self.normalized_meter_changes();
+        let mut start = 0.0_f32;
+        let mut index = 0usize;
+        while start < max_beat - 1e-4 {
+            while index + 1 < changes.len() && changes[index + 1].0 <= start + 1e-4 {
+                index += 1;
+            }
+            let bpb = changes[index].1;
+            let natural = start + bpb;
+            let end = match changes.get(index + 1) {
+                Some(&(next_beat, _)) if next_beat > start + 1e-4 && next_beat < natural => {
+                    next_beat
+                }
+                _ => natural,
+            };
+            let end = end.max(start + 1e-4);
+            bars.push((start, end));
+            start = end;
+        }
+        bars
+    }
+
+    /// 第 `bar_index` 小节的 `[start_beat, end_beat)`。
+    #[must_use]
+    pub fn bar_span_at(&self, bar_index: usize) -> (f32, f32) {
+        let changes = self.normalized_meter_changes();
+        let mut start = 0.0_f32;
+        let mut index = 0usize;
+        for step in 0..=bar_index {
+            while index + 1 < changes.len() && changes[index + 1].0 <= start + 1e-4 {
+                index += 1;
+            }
+            let bpb = changes[index].1;
+            let natural = start + bpb;
+            let end = match changes.get(index + 1) {
+                Some(&(next_beat, _)) if next_beat > start + 1e-4 && next_beat < natural => {
+                    next_beat
+                }
+                _ => natural,
+            };
+            let end = end.max(start + 1e-4);
+            if step == bar_index {
+                return (start, end);
+            }
+            start = end;
+        }
+        (start, start + self.beats_per_bar_f32())
     }
 }
 
@@ -1665,9 +1750,7 @@ pub struct BarHashPair {
 /// 一小节的谱面键（设计稿 §9.3 的 `score_bar_hash`，逐字按设计定义）：
 #[must_use]
 pub fn score_bar_hash(score: &ScoreInput, bar: usize) -> u64 {
-    let bpb = score.beats_per_bar();
-    let bar_start = bar as f32 * bpb as f32;
-    let bar_end = bar_start + bpb as f32;
+    let (bar_start, bar_end) = score.bar_span_at(bar);
     let mut hash = FNV_OFFSET_BASIS;
     let mut notes: Vec<&NoteEvent> = score
         .notes
@@ -1700,6 +1783,11 @@ pub fn score_bar_hash(score: &ScoreInput, bar: usize) -> u64 {
 fn tempo_digest(score: &ScoreInput) -> u64 {
     let mut hash = FNV_OFFSET_BASIS;
     hash = fnv_mix_u64(hash, u64::from(score.beats_per_bar()));
+    hash = fnv_mix_u64(hash, score.meter_changes.len() as u64);
+    for &(beat, bpb) in &score.meter_changes {
+        hash = fnv_mix_f32(hash, beat);
+        hash = fnv_mix_f32(hash, bpb);
+    }
     hash = fnv_mix_u64(hash, score.tempo_map.len() as u64);
     for change in &score.tempo_map {
         hash = fnv_mix_f32(hash, change.beat);
@@ -1711,16 +1799,12 @@ fn tempo_digest(score: &ScoreInput) -> u64 {
 /// 全曲每小节的双键哈希（设计稿 §9.3 的小节级双键哈希表）。
 #[must_use]
 pub fn bar_hashes(score: &ScoreInput, track_fingerprints: &BTreeMap<u32, u64>) -> Vec<BarHashPair> {
-    let bpb_f = score.beats_per_bar_f32();
     let score_end_beat = score
         .notes
         .iter()
         .fold(0.0f32, |max, note| max.max(note_end(note)));
-    let total_bars = if score_end_beat <= 0.0 {
-        0
-    } else {
-        ((score_end_beat / bpb_f) - 1e-4).ceil().max(1.0) as usize
-    };
+    let bounds = score.bar_bounds_until(score_end_beat);
+    let total_bars = bounds.len();
     if total_bars == 0 {
         return Vec::new();
     }
@@ -1732,12 +1816,7 @@ pub fn bar_hashes(score: &ScoreInput, track_fingerprints: &BTreeMap<u32, u64>) -
         if end <= 0.0 {
             continue;
         }
-        let first_bar = (note.start_beat / bpb_f).floor().max(0.0) as usize;
-        let last_bar_excl = (end / bpb_f).ceil().max(0.0) as usize;
-        let hi = last_bar_excl.min(total_bars);
-        for bar in first_bar..hi {
-            let bar_start = bar as f32 * bpb_f;
-            let bar_end = bar_start + bpb_f;
+        for (bar, &(bar_start, bar_end)) in bounds.iter().enumerate() {
             if note.start_beat < bar_end && end > bar_start {
                 bar_notes[bar].push(note);
                 bar_tracks[bar].insert(note.track);
@@ -1861,7 +1940,7 @@ pub fn detect_frequency_clash_cached(
     stems: &[StemInput<'_>],
     score: &ScoreInput,
     total_beats: usize,
-    beats_per_bar: u32,
+    _beats_per_bar: u32,
     stem_fingerprints: &[u64],
     cache: &mut StemBandCache,
 ) -> (FrequencyClashSummary, ClashCacheStats) {
@@ -1870,8 +1949,9 @@ pub fn detect_frequency_clash_cached(
         return (FrequencyClashSummary::default(), stats);
     }
     let tempo = TempoMap::from_score(score);
-    let bpb = beats_per_bar.max(1) as usize;
-    let total_bars = total_beats.div_ceil(bpb);
+    let bar_bounds = score.bar_bounds_until(total_beats as f32);
+    let total_bars = bar_bounds.len();
+    let bar_of_beat = beat_to_bar_map(&bar_bounds, total_beats);
     let fingerprints_by_track: BTreeMap<u32, u64> = BTreeMap::new();
     let hashes = bar_hashes(score, &fingerprints_by_track);
     let tempo_hash = tempo_digest(score);
@@ -1893,8 +1973,8 @@ pub fn detect_frequency_clash_cached(
             let mut missed_bars: Vec<(u32, u64, usize, usize)> = Vec::new();
             let mut missed_beats: Vec<usize> = Vec::new();
             for bar in 0..total_bars {
-                let beat_start = bar * bpb;
-                let beat_end = ((bar + 1) * bpb).min(total_beats);
+                let beat_start = (bar_bounds[bar].0.floor() as usize).min(total_beats);
+                let beat_end = (bar_bounds[bar].1.ceil() as usize).min(total_beats);
                 if beat_start >= beat_end {
                     continue;
                 }
@@ -1966,7 +2046,7 @@ pub fn detect_frequency_clash_cached(
     cache.computed_beats = cache
         .computed_beats
         .saturating_add(stats.computed_beats as u64);
-    (clash_from_per_stem(&per_stem, stems, beats_per_bar), stats)
+    (clash_from_per_stem(&per_stem, stems, &bar_of_beat), stats)
 }
 
 /// 分轨频率打架检测（设计稿 §8.2 追加，schema 1.2；Wang 2026-11-11 13:17 定：
@@ -1975,7 +2055,7 @@ pub fn detect_frequency_clash(
     stems: &[StemInput<'_>],
     score: &ScoreInput,
     total_beats: usize,
-    beats_per_bar: u32,
+    _beats_per_bar: u32,
 ) -> FrequencyClashSummary {
     if stems.len() < 2 || total_beats == 0 {
         return FrequencyClashSummary::default();
@@ -2009,17 +2089,35 @@ pub fn detect_frequency_clash(
             .map(|stem| band_energies_per_beat(Some(&stem.audio), &tempo, total_beats))
             .collect()
     };
-    clash_from_per_stem(&per_stem, stems, beats_per_bar)
+    let bar_bounds = score.bar_bounds_until(total_beats as f32);
+    let bar_of_beat = beat_to_bar_map(&bar_bounds, total_beats);
+    clash_from_per_stem(&per_stem, stems, &bar_of_beat)
+}
+
+/// 逐拍归属的小节下标（按拍号图边界；未覆盖的尾拍归最后一小节/0）。
+fn beat_to_bar_map(bar_bounds: &[(f32, f32)], total_beats: usize) -> Vec<usize> {
+    let mut map = vec![0usize; total_beats];
+    for beat in 0..total_beats {
+        let pos = beat as f32;
+        if let Some(index) = bar_bounds
+            .iter()
+            .position(|&(start, end)| pos >= start && pos < end)
+        {
+            map[beat] = index;
+        } else if let Some(index) = bar_bounds.len().checked_sub(1) {
+            map[beat] = index;
+        }
+    }
+    map
 }
 
 /// 打架聚合（[`detect_frequency_clash`] 的后半）：逐拍频段能量 → 重叠度
 fn clash_from_per_stem(
     per_stem: &[Vec<[f32; 8]>],
     stems: &[StemInput<'_>],
-    beats_per_bar: u32,
+    bar_of_beat: &[usize],
 ) -> FrequencyClashSummary {
     let total_beats = per_stem.first().map_or(0, Vec::len);
-    let bpb = beats_per_bar.max(1) as usize;
     let peaks: Vec<Vec<f32>> = per_stem
         .iter()
         .map(|bands| {
@@ -2056,7 +2154,7 @@ fn clash_from_per_stem(
             }
             let gap = top[0].1 - top[1].1;
             let overlap = overlap_from_gap_db(gap);
-            let bar = beat / bpb;
+            let bar = bar_of_beat.get(beat).copied().unwrap_or(0);
             let (a, b) = if top[0].0 < top[1].0 {
                 (top[0].0, top[1].0)
             } else {
@@ -2368,13 +2466,8 @@ fn analyze_impl(
     let audio_beats = audio.map_or(0.0, |a| tempo.sec_to_beat(a.duration_sec()));
     let max_beats_f = score_end_beat.max(audio_beats);
     let total_beats = max_beats_f.ceil().max(0.0) as usize;
-    let total_bars = if total_beats == 0 {
-        0
-    } else {
-        // Compute exact bar count using fractional bar length (e.g. 5/8 = 2.5 beats/bar)
-        // with a small epsilon so floating-point multiples don't create a phantom empty bar.
-        ((max_beats_f / bpb_f) - 1e-4).ceil().max(1.0) as usize
-    };
+    let bar_bounds = score.bar_bounds_until(max_beats_f);
+    let total_bars = bar_bounds.len();
 
     let duration_sec = audio.map_or_else(
         || tempo.beat_to_sec(score_end_beat),
@@ -2468,8 +2561,9 @@ fn analyze_impl(
 
     let mut boundaries: Vec<usize> = markers
         .iter()
-        .filter(|m| m.bar >= 1 && usize::try_from(m.bar - 1).is_ok())
-        .map(|m| ((m.bar - 1) as f32 * bpb_f).floor() as usize)
+        .filter_map(|m| m.bar.checked_sub(1))
+        .filter_map(|index| bar_bounds.get(index as usize))
+        .map(|&(start, _)| start.floor() as usize)
         .filter(|&b| b < total_beats)
         .collect();
     boundaries.sort_unstable();
@@ -2500,7 +2594,10 @@ fn analyze_impl(
     let mut bar_vel_count = vec![0u32; total_bars];
     for note in &prepared {
         if note.start_beat >= 0.0 {
-            let bar = (note.start_beat / bpb_f).floor() as usize;
+            let bar = bar_bounds
+                .iter()
+                .position(|&(start, end)| note.start_beat >= start && note.start_beat < end)
+                .unwrap_or(total_bars);
             if bar < total_bars {
                 bar_vel_sum[bar] += note.vel_norm;
                 bar_vel_count[bar] += 1;
@@ -2508,8 +2605,8 @@ fn analyze_impl(
         }
     }
     for bar in 0..total_bars {
-        let bar_start_f = bar as f32 * bpb_f;
-        let bar_end_f = ((bar + 1) as f32 * bpb_f).min(total_beats as f32);
+        let bar_start_f = bar_bounds[bar].0;
+        let bar_end_f = bar_bounds[bar].1.min(total_beats as f32);
         let bar_start_beat = (bar_start_f.floor() as usize).min(total_beats);
         let bar_end_beat = (bar_end_f.ceil() as usize)
             .max(bar_start_beat)
@@ -2536,7 +2633,7 @@ fn analyze_impl(
         let valence_base = if score.is_minor { -0.6 } else { 0.6 };
         let bar_start_sec = tempo.beat_to_sec(bar_start_beat as f32);
         let bar_end_sec = tempo.beat_to_sec(bar_end_beat as f32);
-        let bar_center_sec = tempo.beat_to_sec(bar_start_beat as f32 + bpb_f / 2.0);
+        let bar_center_sec = tempo.beat_to_sec((bar_bounds[bar].0 + bar_bounds[bar].1) / 2.0);
         let (_, short_term) = loudness.at(bar_center_sec);
         let lo_idx = loudness.times.partition_point(|&t| t < bar_start_sec);
         let hi_idx = loudness.times.partition_point(|&t| t < bar_end_sec);
@@ -2630,9 +2727,7 @@ fn analyze_impl(
             &series.score_dyn,
             &series.lufs_short,
         ));
-        anomalies.extend(detect_stereo_phase_and_dc(
-            audio_in, &tempo, total_bars, bpb_f,
-        ));
+        anomalies.extend(detect_stereo_phase_and_dc(audio_in, &tempo, &bar_bounds));
     }
     let repetition = analyze_repetition(&series);
     let (frequency_clash, clash_stats) = match clash_cache {
@@ -2849,23 +2944,23 @@ fn runs_to_anomalies(
 fn detect_stereo_phase_and_dc(
     audio: &AudioInput<'_>,
     tempo: &TempoMap,
-    total_bars: usize,
-    bpb_f: f32,
+    bar_bounds: &[(f32, f32)],
 ) -> Vec<Anomaly> {
     const AUDIBLE_ENERGY_FLOOR: f64 = 1e-6; // ≈ -60 dBFS 均方能量
     const NEGATIVE_CORR_THRESHOLD: f32 = 0.25; // 对应 correlation < -0.25
     const DC_OFFSET_THRESHOLD: f32 = 0.02; // ≈ -34 dBFS 直流偏置
 
+    let total_bars = bar_bounds.len();
     if total_bars < DIAGNOSTIC_MIN_BARS || audio.frames() == 0 {
         return Vec::new();
     }
     let total_frames = audio.frames();
     let sr = f64::from(audio.sample_rate);
-    let stats: Vec<(f32, f32)> = (0..total_bars)
-        .into_par_iter()
-        .map(|bar| {
-            let start_sec = f64::from(tempo.beat_to_sec(bar as f32 * bpb_f));
-            let end_sec = f64::from(tempo.beat_to_sec((bar + 1) as f32 * bpb_f));
+    let stats: Vec<(f32, f32)> = bar_bounds
+        .par_iter()
+        .map(|&(bar_start, bar_end)| {
+            let start_sec = f64::from(tempo.beat_to_sec(bar_start));
+            let end_sec = f64::from(tempo.beat_to_sec(bar_end));
             let start_frame = ((start_sec * sr).round() as usize).min(total_frames);
             let end_frame = ((end_sec * sr).round() as usize).min(total_frames);
             if end_frame <= start_frame {

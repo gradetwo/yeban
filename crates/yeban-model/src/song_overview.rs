@@ -5,7 +5,7 @@ use crate::music::MidiNote;
 use crate::project::{ClipContent, KeySignature, TrackV3, YebanProjectV1};
 use yeban_dsp::song_overview::{NoteEvent, ScoreInput, SectionMarker, TempoChange};
 
-/// 非空 `time_signature_map` 的总览已知缺口事实（不含界面文案）。
+/// `time_signature_map` 无法构造小节网格时的总览缺口事实（合法拍号图已由谱面输入逐段表达）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MeterGap {
     /// 拍号图存在但无法构造小节网格。
@@ -22,7 +22,7 @@ pub fn meter_gap_notice(project: &YebanProjectV1) -> Option<MeterGap> {
     } else if crate::BarGrid::new(project.time_signature, &project.time_signature_map).is_none() {
         Some(MeterGap::InvalidMap)
     } else {
-        Some(MeterGap::TopLevelMeter)
+        None
     }
 }
 
@@ -36,11 +36,21 @@ pub fn score_input_from_project(
         .then(|| crate::BarGrid::new(project.time_signature, &project.time_signature_map))
         .flatten();
     let (key_tonic_pc, is_minor) = key_tonic_pc(project.key_signature);
+    let mut meter_changes = vec![(0.0_f32, exact_beats_per_bar)];
+    for (tick, signature) in &project.time_signature_map {
+        if *tick > 0 {
+            meter_changes.push((
+                *tick as f32 / PPQ as f32,
+                exact_beats_for_signature(*signature),
+            ));
+        }
+    }
     Ok(ScoreInput {
         notes: project_notes(project)?,
         tempo_map: project_tempo_map(project),
         beats_per_bar,
         exact_beats_per_bar: Some(exact_beats_per_bar),
+        meter_changes,
         key_tonic_pc,
         is_minor,
         markers: if !project.time_signature_map.is_empty() && bar_grid.is_none() {
@@ -80,8 +90,12 @@ fn beats_per_bar(project: &YebanProjectV1) -> u32 {
 /// 精确每小节拍数（四分音符拍数）：`5/8 → 2.5`、`7/16 → 1.75`、`3/8 → 1.5`、`9/8 → 4.5`。
 #[must_use]
 fn exact_beats_per_bar(project: &YebanProjectV1) -> f32 {
-    let numerator = f32::from(project.time_signature.numerator);
-    let denominator = f32::from(project.time_signature.denominator);
+    exact_beats_for_signature(project.time_signature)
+}
+
+fn exact_beats_for_signature(signature: crate::project::TimeSignature) -> f32 {
+    let numerator = f32::from(signature.numerator);
+    let denominator = f32::from(signature.denominator);
     if denominator <= 0.0 || numerator <= 0.0 {
         return 4.0;
     }
@@ -337,6 +351,34 @@ mod tests {
         assert!(
             score.notes.len() < baseline,
             "零力度音符必须从概览时长/密度里剔除"
+        );
+    }
+
+    #[test]
+    fn time_signature_map_projects_meter_changes_for_overview() {
+        use crate::project::TimeSignature;
+        let mut project = crate::samples::project_with_notes(2);
+        project.time_signature = TimeSignature {
+            numerator: 4,
+            denominator: 4,
+        };
+        project.time_signature_map.clear();
+        project.time_signature_map.insert(
+            crate::ids::PPQ * 4,
+            TimeSignature {
+                numerator: 3,
+                denominator: 4,
+            },
+        );
+        let score = score_input_from_project(&project).expect("meter projection");
+        assert_eq!(
+            score.meter_changes,
+            vec![(0.0, 4.0), (4.0, 3.0)],
+            "拍号图必须进入谱面输入，才能驱动概览分段小节"
+        );
+        assert!(
+            meter_gap_notice(&project).is_none(),
+            "合法拍号图已支持，不应再报告 TopLevelMeter 缺口"
         );
     }
 }
