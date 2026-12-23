@@ -1187,7 +1187,7 @@ impl RowGeometry {
     /// 包头 / 车道矩形的可画高（逻辑像素）= 行槽高 − 上下留白。
     #[must_use]
     pub fn drawn_height(self) -> f32 {
-        self.stride - TRACK_ROW_GAP_PX
+        (self.stride - TRACK_ROW_GAP_PX).max(0.0)
     }
 
     /// 剪辑矩形的顶沿 y（逻辑像素）= 行顶沿 + 上下内缩。
@@ -1199,7 +1199,7 @@ impl RowGeometry {
     /// 剪辑矩形的可画高（逻辑像素）= 车道矩形高 − 上下内缩。
     #[must_use]
     pub fn clip_height(self) -> f32 {
-        self.drawn_height() - 2.0 * CLIP_ROW_INSET_PX
+        (self.drawn_height() - 2.0 * CLIP_ROW_INSET_PX).max(0.0)
     }
 }
 
@@ -1318,7 +1318,12 @@ pub fn track_rows_with_layout(
     let mut y = crate::automation::TRACK_LANE_TOP_PX;
     for id in project.display_track_ids() {
         let track = some_or_continue!(project.tracks.get(&id));
-        let height_px = layout.effective_px(&track.id.to_canonical_string());
+        let hidden = track_hidden_by_folder(project, track);
+        let height_px = if hidden {
+            0
+        } else {
+            layout.effective_px(&track.id.to_canonical_string())
+        };
         #[allow(clippy::cast_precision_loss)] // ≤ MAX_TRACK_HEIGHT_PX = 320 ≪ 2^24 ⇒ 精确
         let stride = height_px as f32;
         rows.push(RowGeometry {
