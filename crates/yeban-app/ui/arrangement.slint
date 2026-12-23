@@ -1956,8 +1956,9 @@ export component ArrangementViewport inherits Rectangle {
                                     spacing: 4px;
                                     padding-left: trk.folder_depth * 12px;
                                     if trk.has_children : Rectangle {
-                                        width: 14px;
-                                        height: 14px;
+                                        // 折叠 caret 命中区至少 18px，避免要求精确戳中 8px 字形。
+                                        width: 18px;
+                                        height: 18px;
                                         background: transparent;
                                         accessible-role: button;
                                         accessible-id: "track-" + idx + "-folder-toggle";
@@ -1968,7 +1969,7 @@ export component ArrangementViewport inherits Rectangle {
                                         Text {
                                             text: trk.folder_collapsed ? "▸" : "▾";
                                             font-family: Tokens.font-mono;
-                                            font-size: 11px;
+                                            font-size: 12px;
                                             color: Tokens.skin-text-body;
                                             horizontal-alignment: center;
                                             vertical-alignment: center;
@@ -3455,8 +3456,9 @@ export component ArrangementViewport inherits Rectangle {
                                     spacing: 4px;
                                     padding-left: trk.folder_depth * 12px;
                                     if trk.has_children : Rectangle {
-                                        width: 14px;
-                                        height: 14px;
+                                        // 折叠 caret 命中区至少 18px，避免要求精确戳中 8px 字形。
+                                        width: 18px;
+                                        height: 18px;
                                         background: transparent;
                                         accessible-role: button;
                                         accessible-id: "track-" + idx + "-folder-toggle";
@@ -3467,7 +3469,7 @@ export component ArrangementViewport inherits Rectangle {
                                         Text {
                                             text: trk.folder_collapsed ? "▸" : "▾";
                                             font-family: Tokens.font-mono;
-                                            font-size: 11px;
+                                            font-size: 12px;
                                             color: Tokens.skin-text-body;
                                             horizontal-alignment: center;
                                             vertical-alignment: center;

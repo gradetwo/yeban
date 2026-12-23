@@ -2357,6 +2357,7 @@ export component TransportHeaderBar inherits Rectangle {
                 marker-list-flick := Flickable {
                     width: parent.width;
                     height: parent.height;
+                    interactive: true;
                     content-width: self.width;
                     content-height: 8px + Math.max(root.marker-list.length, 1) * 27px;
 

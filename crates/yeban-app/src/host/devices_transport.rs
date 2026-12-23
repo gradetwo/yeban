@@ -5098,6 +5098,11 @@ impl RecordControl {
         };
         let cumulative_xrun = engine.engine_stats().map_or(0, |stats| stats.xrun_count);
         self.record_risk_last_xrun.set(cumulative_xrun);
+        // 刚开机/刚切设备的空闲期里，输出流可能已经出现过无关录音的启动抖动；
+        // 「录音前风险」只在本会话确实开始过播放或录音准备后才具参考意义，
+        // 否则全新配置首屏就会挂着红色欠载横幅并随空闲计数上涨。
+        let session_engaged = ui.get_is_playing() || ui.get_track_arms().iter().any(|armed| armed);
+        let cumulative_xrun = if session_engaged { cumulative_xrun } else { 0 };
         let rt_probe_failed = matches!(
             engine.device_rt_priority().map(|report| report.outcome),
             Some(yeban_engine::rt_priority::RtPriorityOutcome::Failed)
