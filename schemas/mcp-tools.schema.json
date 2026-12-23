@@ -12,6 +12,7 @@
         "automationLanesNotApplied",
         "containmentOverlapNoCrossfade",
         "deviceOnSilentTrack",
+        "drumNotesUnmapped",
         "exportClipping",
         "exportEndMarkerNotFound",
         "exportTruePeak",

@@ -1315,6 +1315,99 @@ fn incomplete_drum_note_map_warning(
     }))
 }
 
+/// ⭐ **鼓机未触发音符**预警：鼓机只响应键位映射里的音高，其余音符静默不出声。
+fn drum_untriggered_notes_warning(
+    project: &YebanProjectV1,
+    source_nodes: &[EntityId],
+) -> Option<Value> {
+    let mut tracks: Vec<Value> = Vec::new();
+    for node in source_nodes {
+        let Some(track) = project.tracks.get(node) else {
+            continue;
+        };
+        if !project.track_is_audible(*node) {
+            continue;
+        }
+        let mut mapped: Option<BTreeSet<u8>> = None;
+        for device in &track.devices {
+            if device.bypassed || device.kind != DeviceKind::InternalInstrument {
+                continue;
+            }
+            let mut core: [Option<u8>; yeban_model::drums::NOTE_SLOTS] =
+                [None; yeban_model::drums::NOTE_SLOTS];
+            let mut extras: [Option<u8>; yeban_model::drums::EXTRA_NOTE_SLOTS] =
+                [None; yeban_model::drums::EXTRA_NOTE_SLOTS];
+            let mut seen_note_param = false;
+            for param in &device.params {
+                let name = param.name.to_ascii_lowercase();
+                if let Some(index) = yeban_model::drums::note_slot(&name) {
+                    seen_note_param = true;
+                    core[index] = yeban_model::drums::note_from_f32(param.value);
+                } else if let Some(index) = yeban_model::drums::extra_note_slot(&name) {
+                    seen_note_param = true;
+                    extras[index] = yeban_model::drums::note_from_f32(param.value);
+                }
+            }
+            if !seen_note_param || core.iter().any(Option::is_none) {
+                continue;
+            }
+            let mut notes = BTreeSet::new();
+            for note in core.into_iter().flatten() {
+                notes.insert(note);
+            }
+            for note in extras.into_iter().flatten() {
+                notes.insert(note);
+            }
+            mapped = Some(notes);
+            break;
+        }
+        let Some(mapped) = mapped else {
+            continue;
+        };
+        let mut total = 0usize;
+        let mut pitches = BTreeSet::new();
+        for placement in track.clips.values() {
+            if !project.placement_is_audible(placement) {
+                continue;
+            }
+            let Some(entry) = project.clip_pool.get(&placement.clip_id) else {
+                continue;
+            };
+            let ClipContent::Midi { notes } = &entry.content else {
+                continue;
+            };
+            for note in notes.values() {
+                if !mapped.contains(&note.pitch) {
+                    total += 1;
+                    pitches.insert(note.pitch);
+                }
+            }
+        }
+        if total == 0 {
+            continue;
+        }
+        tracks.push(serde_json::json!({
+            "track": track.name,
+            "trackNode": node.to_canonical_string(),
+            "untriggeredNotes": total,
+            "unmappedPitches": pitches.into_iter().map(i64::from).collect::<Vec<_>>(),
+            "mappedPitches": mapped.into_iter().map(i64::from).collect::<Vec<_>>(),
+        }));
+    }
+    if tracks.is_empty() {
+        return None;
+    }
+    let count = tracks.len();
+    Some(serde_json::json!({
+        "code": "drumNotesUnmapped",
+        "severity": "warning",
+        "blocking": false,
+        "count": count,
+        "tracks": tracks,
+        "hint": "这些轨装了鼓机音源，但片段里有音符音高不在该鼓机的 key_*_note 键位映射里，                 因此不会触发任何鼓件、渲染/试听为静音是预期行为。请把音符移到 mappedPitches 里的                 音高，或移除鼓机设备改回复音合成器。⛔ 本工具不自动改任何音符或设备。",
+    }))
+}
+
 /// ⭐ **未入路由图音轨**预警（`data.warnings[]` 的一条来源）：排了内容、却不在
 fn unrouted_tracks_warning(project: &YebanProjectV1, probe_nodes: &[EntityId]) -> Option<Value> {
     let routed: BTreeSet<EntityId> = probe_nodes.iter().copied().collect();
@@ -4650,6 +4743,7 @@ fn build_single_pass(
         &project.tracks,
         &source_nodes,
     ))
+    .chain(drum_untriggered_notes_warning(project, &source_nodes))
     .chain(unrouted_warning)
     .chain(master_fader_warning(project))
     .chain(master_mute_warning(project))
@@ -6973,5 +7067,76 @@ mod unrouted_warning_tests {
             "全部摆放静音的轨不产生可闻内容，不得报未路由警告"
         );
         assert!(unrouted_tracks_warning(&fixture(false, false), &[]).is_some());
+    }
+}
+
+#[cfg(test)]
+mod drum_untriggered_notes_tests {
+    use super::drum_untriggered_notes_warning;
+    use std::collections::BTreeMap;
+    use yeban_model::project::{ClipContent, ClipPlacement, ClipPoolEntry, TrackKind, TrackV3};
+    use yeban_model::{EntityId, MidiNote, YebanProjectV1};
+
+    fn fixture(notes: &[(u8, u64)]) -> (YebanProjectV1, EntityId) {
+        let mut project = YebanProjectV1::default();
+        let track_id = EntityId::new();
+        let clip_id = EntityId::new();
+        let placement_id = EntityId::new();
+        let mut note_map = BTreeMap::new();
+        for (pitch, start) in notes {
+            let id = EntityId::new();
+            note_map.insert(id, MidiNote::new(id, *start, *pitch, 120));
+        }
+        project.clip_pool.insert(
+            clip_id,
+            ClipPoolEntry {
+                id: clip_id,
+                name: "Drums".to_owned(),
+                content: ClipContent::Midi { notes: note_map },
+            },
+        );
+        let mut track = TrackV3 {
+            id: track_id,
+            name: "Drum Track".to_owned(),
+            kind: TrackKind::Midi,
+            ..TrackV3::default()
+        };
+        track
+            .devices
+            .push(yeban_model::drums::default_drum_device(EntityId::new()));
+        track.clips.insert(
+            placement_id,
+            ClipPlacement {
+                id: placement_id,
+                clip_id,
+                duration_ticks: 960,
+                ..ClipPlacement::default()
+            },
+        );
+        project.tracks.insert(track_id, track);
+        (project, track_id)
+    }
+
+    #[test]
+    fn unmapped_note_pitches_warn_and_mapped_ones_do_not() {
+        let (project, track_id) = fixture(&[(36, 0), (60, 120)]);
+        let warning = drum_untriggered_notes_warning(&project, &[track_id])
+            .expect("C4 不是鼓机键位，必须告警");
+        assert_eq!(warning["code"], "drumNotesUnmapped");
+        assert_eq!(warning["tracks"][0]["untriggeredNotes"], 1);
+        assert_eq!(warning["tracks"][0]["unmappedPitches"][0], 60);
+
+        let (mapped_only, mapped_id) = fixture(&[(36, 0), (38, 480)]);
+        assert!(
+            drum_untriggered_notes_warning(&mapped_only, &[mapped_id]).is_none(),
+            "全部音符命中鼓机键位时不得误报"
+        );
+    }
+
+    #[test]
+    fn muted_track_does_not_warn_about_untriggered_notes() {
+        let (mut project, track_id) = fixture(&[(60, 0)]);
+        project.tracks.get_mut(&track_id).expect("track").mute = true;
+        assert!(drum_untriggered_notes_warning(&project, &[track_id]).is_none());
     }
 }

@@ -1,0 +1,33 @@
+//! 回归判据：F2 重命名/面板输入提交后回到快捷键层必须清掉 IME 文本焦点，
+//! 否则宿主 Focus 停留 TextInput，Ctrl+S / Ctrl+Z 等全局命令被 ConsumedByIme 吞掉。
+
+use std::path::Path;
+
+fn app_slint() -> String {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/app.slint");
+    std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("read {}: {e}", path.display()))
+}
+
+#[test]
+fn focus_shortcut_layer_clears_ime_text_focus() {
+    let src = app_slint();
+    let flat: String = src.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(
+        flat.contains(
+            "public function focus-shortcut-layer() { key-handler.focus(); if (ImeState.text-focused) { ImeState.text-focused = false; ImeState.composing = false; ImeState.focus-changed(false); } }"
+        ),
+        "focus-shortcut-layer 必须清掉 ImeState.text-focused 并通知宿主 focus-changed(false)"
+    );
+}
+
+#[test]
+fn track_rename_commit_returns_focus_to_shortcut_layer() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/arrangement.slint");
+    let src = std::fs::read_to_string(&path).expect("arrangement.slint");
+    let flat: String = src.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(
+        flat.contains("function commit-track-rename()")
+            && flat.contains("root.rename-track-index = -1; root.request-focus-shortcut-layer();"),
+        "提交轨道重命名后必须把焦点还给快捷键层"
+    );
+}

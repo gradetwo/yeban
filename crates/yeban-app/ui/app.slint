@@ -569,7 +569,14 @@ export component MainWindow inherits Window {
     public function focus-sidebar-search() { left-panel.focus-search(); }
     public function enter-transport-locate() { transport-bar.enter-timecode-edit(); }
     public function focus-undo-tree-trap() { undo-tree-dialog.focus-trap(); }
-    public function focus-shortcut-layer() { key-handler.focus(); }
+    public function focus-shortcut-layer() {
+        key-handler.focus();
+        if (ImeState.text-focused) {
+            ImeState.text-focused = false;
+            ImeState.composing = false;
+            ImeState.focus-changed(false);
+        }
+    }
     public function focus-humanize-dialog() { humanize-dialog.focus-first-field(); }
     public function focus-drum-gen-dialog() { drum-gen-dialog.focus-first-field(); }
     public function focus-export-wav-dialog() { export-wav-dialog.focus-first-field(); }
