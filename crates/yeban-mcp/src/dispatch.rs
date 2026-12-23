@@ -1,6 +1,7 @@
 //! 分发管线：解析 → 鉴权 → scope 检查 → 工具分发 → `dryRun` 短路 → 幂等去重 [MCP-TOOL-001..010]。
 
 use std::collections::BTreeMap;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -631,28 +632,14 @@ impl Dispatcher {
                 cached.args_fingerprint == args_fingerprint
                     && cached.state_revision == self.domain.state_revision()
                     && cached.active_path == self.domain.active_path().map(Path::to_path_buf)
-                    && cached.output_paths.iter().all(|p| {
-                        if std::fs::symlink_metadata(p).is_ok() {
-                            return true;
-                        }
-                        // 异步渲染刚启动时产出文件尚未落盘：同键重放只要任务仍在
-                        // rendering 就应合并到同一 renderId，而不是再 spawn 第二作业。
-                        // 任务 done 后文件被删则不再放行（重放不报假成功）。
-                        if call.tool.name == "yeban_render_master_start"
-                            && let Some(render_id) = cached
-                                .result
-                                .as_ref()
-                                .and_then(|r| r.get("data"))
-                                .and_then(|d| d.get("renderId"))
-                                .and_then(Value::as_str)
-                            && let Some(task) = self.domain.render_tasks().get(render_id)
-                        {
-                            let snapshot = crate::domain::render_task::lock(&task).snapshot();
-                            return snapshot.get("state").and_then(Value::as_str)
-                                == Some("rendering");
-                        }
-                        false
-                    })
+                    && if call.tool.name == "yeban_render_master_start" {
+                        render_start_replay_output_valid(cached, &self.domain)
+                    } else {
+                        cached
+                            .output_paths
+                            .iter()
+                            .all(|p| std::fs::symlink_metadata(p).is_ok())
+                    }
             });
             if valid_hit {
                 if let Some(cached) = self.idempotency.get(&key) {
@@ -809,6 +796,61 @@ fn extract_output_paths(call: &ToolCall, value: &Value) -> Vec<PathBuf> {
     paths.sort();
     paths.dedup();
     paths
+}
+
+/// 异步渲染启动回执的幂等重放有效性：任务仍在渲染 ⇒ 合并；已完成 ⇒ 产出文件
+/// 必须仍在盘上且内容哈希与完成回执一致；失败/任务缺失 ⇒ 不放行重放。
+fn render_start_replay_output_valid(cached: &CachedOutcome, domain: &Domain) -> bool {
+    let Some(render_id) = cached
+        .result
+        .as_ref()
+        .and_then(|r| r.get("data"))
+        .and_then(|d| d.get("renderId"))
+        .and_then(Value::as_str)
+    else {
+        return false;
+    };
+    let Some(task) = domain.render_tasks().get(render_id) else {
+        return false;
+    };
+    let snapshot = crate::domain::render_task::lock(&task).snapshot();
+    match snapshot.get("state").and_then(Value::as_str) {
+        Some("rendering") => true,
+        Some("done") => {
+            let Some(result) = snapshot.get("result") else {
+                return false;
+            };
+            output_result_file_matches(result)
+        }
+        _ => false,
+    }
+}
+
+/// 回执里的 `path` 与 `sha256` 必须同时对上盘上文件（没有 sha256 字段时只要求存在）。
+fn output_result_file_matches(result: &Value) -> bool {
+    let Some(path) = result.get("path").and_then(Value::as_str) else {
+        return false;
+    };
+    let path = Path::new(path);
+    if std::fs::symlink_metadata(path).is_err() {
+        return false;
+    }
+    let Some(expected) = result.get("sha256").and_then(Value::as_str) else {
+        return true;
+    };
+    let Ok(mut file) = std::fs::File::open(path) else {
+        return false;
+    };
+    let mut hasher = yeban_model::AssetHasher::new();
+    let mut buffer = [0_u8; 64 * 1024];
+    loop {
+        match file.read(&mut buffer) {
+            Ok(0) => break,
+            Ok(read) => hasher.update(&buffer[..read]),
+            Err(_) => return false,
+        }
+    }
+    hasher.finalize().as_str() == expected
 }
 
 /// 幂等重放的返回值：把缓存载荷包成"这就是重放"的形状。
@@ -1076,5 +1118,43 @@ pub fn http_status_for(error: &ErrorObject) -> u16 {
         jsonrpc::FORBIDDEN => 403,
         jsonrpc::NOT_IMPLEMENTED => 501,
         _ => 500,
+    }
+}
+
+#[cfg(test)]
+mod replay_output_hash_tests {
+    use super::output_result_file_matches;
+    use serde_json::json;
+
+    #[test]
+    fn completed_output_must_match_recorded_sha256() {
+        let dir = std::env::temp_dir().join(format!(
+            "yeban-replay-output-hash-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or_default()
+        ));
+        std::fs::create_dir_all(&dir).expect("mkdir");
+        let path = dir.join("master.wav");
+        std::fs::write(&path, b"original-bytes").expect("write");
+        let hash = yeban_model::AssetHash::of_bytes(b"original-bytes")
+            .as_str()
+            .to_owned();
+        let result = json!({"path": path.display().to_string(), "sha256": hash});
+        assert!(output_result_file_matches(&result), "原文件应通过哈希校验");
+
+        std::fs::write(&path, b"tampered-bytes").expect("overwrite");
+        assert!(
+            !output_result_file_matches(&result),
+            "盘上内容被改写后，同键重放不得假报成功"
+        );
+        std::fs::remove_file(&path).expect("remove");
+        assert!(
+            !output_result_file_matches(&result),
+            "产出被删后不得假报成功"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
