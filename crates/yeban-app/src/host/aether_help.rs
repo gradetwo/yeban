@@ -3468,6 +3468,8 @@ pub fn wire_aether_actions(
         }
     });
 
+    // 恢复上次会话的 MONO 开关到引擎监听路径（仅 UI 属性恢复不够）。
+    engine.borrow().set_monitor_mono(ui.get_control_room_mono());
     ui.on_control_room_toggle_dim({
         let w = weak.clone();
         let engine = Rc::clone(&engine);
