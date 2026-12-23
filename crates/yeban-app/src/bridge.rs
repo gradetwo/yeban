@@ -1654,6 +1654,8 @@ pub struct ClipView {
     pub lane: i32,
     /// 是否静音（`ClipPlacement::muted`）。
     pub muted: bool,
+    /// 当前是否可闻（轨与摆放均通过 mute/solo 门控）。
+    pub audible: bool,
     /// 音频片段的真实增益 (dB)，取自片段池条目 `ClipContent::Audio.gain_db`
     pub gain_db: Option<f32>,
     /// 音频片段在素材内的起始帧（`ClipPlacement::source_start_samples`，`None` ⇒ 0）。
@@ -7408,6 +7410,7 @@ impl ViewState {
             for placement in track.clips.values() {
                 clips.push(clip_view(
                     project,
+                    id,
                     placement,
                     index,
                     &track.name,
@@ -9029,7 +9032,7 @@ impl ViewState {
     pub fn audible_end_tick(&self) -> u64 {
         self.clips
             .iter()
-            .filter(|clip| !clip.muted)
+            .filter(|clip| clip.audible)
             .map(|clip| clip.end_tick)
             .max()
             .unwrap_or(0)
@@ -9674,6 +9677,7 @@ fn note_view(
 /// 投影一个剪辑摆放（`index` 由调用方在收集完成后统一编号）。
 fn clip_view(
     project: &YebanProjectV1,
+    track_id: EntityId,
     placement: &ClipPlacement,
     track_index: usize,
     track_name: &str,
@@ -9758,6 +9762,7 @@ fn clip_view(
         height,
         lane,
         muted: placement.muted,
+        audible: project.track_is_audible(track_id) && project.placement_is_audible(placement),
         gain_db,
         source_start_samples,
         source_frames,
