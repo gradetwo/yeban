@@ -302,9 +302,24 @@ pub fn wire_aether_callbacks(ui: &MainWindow) {
     ui.on_browser_item_load({
         let w = weak.clone();
         move |name| {
+            use slint::Model as _;
             let ui = try_upgrade_ui!(w);
             let lower = name.as_str().to_ascii_lowercase();
             let track_id = ui.get_selected_track_index().max(1);
+            // 素材池条目（tag = sample）：单击即把对应片段摆到当前轨，
+            // 不得把条目名回写搜索框（那会让用户误以为单击只是筛选）。
+            let is_sample = ui
+                .get_browser_items()
+                .iter()
+                .find(|row| row.name.as_str() == name.as_str())
+                .is_some_and(|row| row.tag.as_str() == "sample");
+            if is_sample {
+                let names = ui.get_asset_pool_names();
+                if let Some(index) = names.iter().position(|n| n.as_str() == name.as_str()) {
+                    ui.invoke_asset_pool_place(i32::try_from(index).unwrap_or(i32::MAX));
+                    return;
+                }
+            }
             if let Some(effect) = crate::bridge::BuiltinEffect::ALL
                 .iter()
                 .copied()
@@ -317,8 +332,6 @@ pub fn wire_aether_callbacks(ui: &MainWindow) {
                 ui.invoke_track_instrument_change(track_id, effect.fx_action_id().into());
                 return;
             }
-            ui.set_sidebar_search(name.clone());
-            ui.invoke_sidebar_search_changed(name.clone());
             if lower.contains("multiband") || name.as_str().contains("多段压缩") {
                 ui.invoke_track_instrument_change(track_id, "fx:multiband".into());
             } else if lower.contains("compressor")

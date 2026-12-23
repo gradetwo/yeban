@@ -528,10 +528,15 @@ mod enabled {
                         .filter(|name| {
                             ports.iter().filter(|entry| entry.as_str() == name).count() != 1
                         });
+                    let no_devices = crate::tr!("没有找到 MIDI 输入设备");
                     if ports.is_empty() && self.active.is_none() {
-                        ui.set_midi_input_settings_status(
-                            crate::tr!("没有找到 MIDI 输入设备").into(),
-                        );
+                        ui.set_midi_input_settings_status(no_devices.clone().into());
+                    } else if !ports.is_empty()
+                        && ui.get_midi_input_settings_status().as_str() == no_devices.as_str()
+                    {
+                        // 热插拔后列表已有端口：清掉上一轮的「没有找到 MIDI 输入设备」
+                        // 陈旧状态，避免列表显示新端口、状态行仍说找不到。
+                        ui.set_midi_input_settings_status(slint::SharedString::default());
                     }
                     self.ports = ports;
                     ui.set_midi_input_port_labels(ModelRc::new(VecModel::from(
