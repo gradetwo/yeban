@@ -1095,9 +1095,9 @@ fn save_as_into_a_read_only_directory_exits_four_and_keeps_the_old_file() {
     use std::os::unix::fs::PermissionsExt as _;
 
     let dir = scratch_dir("readonly");
-    let source = write_real_container(&dir, "source.yeban");
-    let target = dir.join("target.yeban");
-    std::fs::copy(&source, &target).expect("先放一个真容器当旧文件");
+    // 原地另存（--open target --save-as target）才走到原子替换失败路径；
+    // 若 --save-as 指向另一个已存在的文件，CLI 会先在「目标已存在」守卫拒绝。
+    let target = write_real_container(&dir, "target.yeban");
     let before = std::fs::read(&target).expect("读原文");
 
     let mut permissions = std::fs::metadata(&dir).expect("目录元数据").permissions();
@@ -1113,7 +1113,7 @@ fn save_as_into_a_read_only_directory_exits_four_and_keeps_the_old_file() {
     } else {
         let run = invoke(&[
             "--open",
-            source.to_str().expect("utf8"),
+            target.to_str().expect("utf8"),
             "--save-as",
             target.to_str().expect("utf8"),
         ]);
@@ -1139,14 +1139,8 @@ fn save_as_is_refused_while_the_project_lock_is_held() {
     let dir = scratch_dir("locked-save");
     let source = write_real_container(&dir, "src.yeban");
     let target = dir.join("locked.yeban");
-    let first = invoke(&[
-        "--open",
-        &source.display().to_string(),
-        "--save-as",
-        &target.display().to_string(),
-    ]);
-    assert_eq!(first.code, 0, "先放一个真容器: {first:?}");
-    let before = std::fs::read(&target).expect("读原文");
+    // 目标不存在，避免先被「另存为目标已存在」守卫拦下；这里要考的是锁守卫。
+    assert!(!target.exists());
 
     let guard = acquire(&target, LockMode::ExclusiveWrite).expect("取排他写建议锁");
     let refused = invoke(&[
@@ -1168,11 +1162,7 @@ fn save_as_is_refused_while_the_project_lock_is_held() {
         refused.stderr.contains(&target.display().to_string()),
         "拒绝必须点名企图写入的工程: {refused:?}"
     );
-    assert_eq!(
-        std::fs::read(&target).expect("旧文件仍在"),
-        before,
-        "被拒绝的保存绝不能碰旧文件"
-    );
+    assert!(!target.exists(), "被拒绝的保存绝不能写出目标文件");
     drop(guard);
 
     let after = invoke(&[
