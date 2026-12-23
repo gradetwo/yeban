@@ -910,6 +910,7 @@ impl Drop for ApplyingGuard<'_> {
 /// 钢琴卷帘右键菜单的人性化 / 量化对话框（`ui/dialogs/humanize_dialog.slint`）的接线。
 pub fn wire_humanize_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
     fn seed_humanize_fields(ui: &MainWindow, port: Option<&Rc<UndoPort>>) {
+        let loaded = crate::settings::load();
         if ui.get_humanize_time_jitter().trim().is_empty() {
             ui.set_humanize_time_jitter("10".into());
         }
@@ -922,10 +923,12 @@ pub fn wire_humanize_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
             ui.set_humanize_seed(seed.to_string().into());
         }
         if ui.get_quantize_swing().trim().is_empty() {
-            ui.set_quantize_swing("0".into());
+            let swing = loaded.quantize_swing.as_deref().unwrap_or("0");
+            ui.set_quantize_swing(swing.into());
         }
         if ui.get_humanize_strength().trim().is_empty() {
-            ui.set_humanize_strength("100".into());
+            let strength = loaded.humanize_strength.as_deref().unwrap_or("100");
+            ui.set_humanize_strength(strength.into());
         }
     }
     {
@@ -1089,6 +1092,10 @@ pub fn wire_humanize_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                     return;
                 }
             };
+            let _ = crate::settings::update(|settings| {
+                settings.quantize_swing = Some(swing_text.to_string());
+                settings.humanize_strength = Some(strength_text.to_string());
+            });
             let selected_clip = ui.get_selected_clip_ulid();
             let selected_note_ids = selected_note_ids_for_ops(&ui);
             let Some(ops_res) = port.with_project(|project| {

@@ -121,6 +121,8 @@ const SETTINGS_KNOWN_KEYS: &[&str] = &[
     "track_height_percent",
     "roll_ticks_per_pixel",
     "control_room_mono",
+    "quantize_swing",
+    "humanize_strength",
 ];
 
 /// 一条待展示的设置警告（T-FIX-299；T-FIX-432 改为结构化记账）。
@@ -515,6 +517,10 @@ pub struct Settings {
     pub roll_ticks_per_pixel: Option<i32>,
     /// 控制室 MONO 监听开关（本机视图态；`None` = 未存过）。
     pub control_room_mono: Option<bool>,
+    /// 量化摇摆文本（0..=100，本机对话框记忆；`None` = 未存过）。
+    pub quantize_swing: Option<String>,
+    /// 量化强度文本（0..=100，本机对话框记忆；`None` = 未存过）。
+    pub humanize_strength: Option<String>,
 }
 
 /// T-FIX-2005008：智能下载开关的启动判决（纯函数）。从未存过 ⇒ 默认开
@@ -1023,6 +1029,14 @@ pub fn load_from(path: &std::path::Path) -> Settings {
         control_room_mono: value
             .get("control_room_mono")
             .and_then(serde_json::Value::as_bool),
+        quantize_swing: value
+            .get("quantize_swing")
+            .and_then(serde_json::Value::as_str)
+            .map(str::to_owned),
+        humanize_strength: value
+            .get("humanize_strength")
+            .and_then(serde_json::Value::as_str)
+            .map(str::to_owned),
     }
 }
 
@@ -1972,6 +1986,12 @@ fn save_to_unlocked(path: &Path, settings: &Settings) -> io::Result<()> {
     }
     if let Some(mono) = settings.control_room_mono {
         object.insert("control_room_mono".to_owned(), serde_json::json!(mono));
+    }
+    if let Some(swing) = &settings.quantize_swing {
+        object.insert("quantize_swing".to_owned(), serde_json::json!(swing));
+    }
+    if let Some(strength) = &settings.humanize_strength {
+        object.insert("humanize_strength".to_owned(), serde_json::json!(strength));
     }
     if !settings.plugin_status.is_empty() {
         let items: Vec<serde_json::Value> = settings
