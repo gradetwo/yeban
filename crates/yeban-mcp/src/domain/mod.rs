@@ -6290,9 +6290,65 @@ fn include_ops(call: &ToolCall) -> bool {
     arg_bool(call, crate::tools::INCLUDE_OPS_PARAM, false)
 }
 
+/// 渲染/母带导出前的缺音频资产阻断：避免缺片段时仍写出“部分母带”冒充成功。
+fn ensure_render_audio_assets_present(
+    domain: &Domain,
+    project: &YebanProjectV1,
+) -> Result<(), Fault> {
+    let assets = domain.asset_snapshot();
+    let missing = store::missing_audio_assets(project, &assets);
+    if missing.is_empty() {
+        return Ok(());
+    }
+    let mut items = Vec::with_capacity(missing.len());
+    for hash in &missing {
+        for (track_id, track) in &project.tracks {
+            for (placement_id, placement) in &track.clips {
+                let matched = project
+                    .clip_pool
+                    .get(&placement.clip_id)
+                    .is_some_and(|entry| {
+                        matches!(
+                            &entry.content,
+                            ClipContent::Audio { asset, .. } if asset == hash
+                        )
+                    });
+                if matched {
+                    items.push(serde_json::json!({
+                        "hash": hash.as_str(),
+                        "trackId": track_id.to_canonical_string(),
+                        "clipId": placement.clip_id.to_canonical_string(),
+                        "placementId": placement_id.to_canonical_string(),
+                        "originalPath": project
+                            .assets
+                            .get(hash)
+                            .map(|meta| meta.original_path.clone())
+                            .unwrap_or_default(),
+                        "message": format!("audio clip references missing asset hash `{}`", hash.as_str()),
+                    }));
+                }
+            }
+        }
+    }
+    let hashes: Vec<String> = missing
+        .iter()
+        .map(|hash| hash.as_str().to_owned())
+        .collect();
+    Err(fault_json!(io_error, format!(
+            "工程含 {} 个缺失音频资产，拒绝渲染以免写出不完整母带: {hashes:?}",
+            missing.len()
+        ), "reason": "missingAudioAssetsBlocked",
+            "missingAudioAssets": items,
+            "missingAssets": hashes,
+            "rendered": false,
+            "hint": "先补齐/重链或重新导入缺失音频资产（缺资产列表见 missingAudioAssets），再重试渲染；本次未写出任何目标文件",
+            "nextStep": {"action": "补齐缺失音频资产后重试渲染；不要声称本次已渲染完整母带", "needsReplacement": true}))
+}
+
 /// `yeban_render_master`。
 fn plan_render_master(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let project = require_active(domain)?;
+    ensure_render_audio_assets_present(domain, project)?;
     let project_path = domain.active_path().ok_or_else(no_active_project)?;
     let request = render::validate_with_sample_rate(&call.arguments, Some(project.sample_rate()))?;
     let overwrite = arg_bool(call, "overwrite", false);
@@ -6329,6 +6385,7 @@ fn plan_render_master(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
 /// `yeban_render_master_start`：只校验参数并算出成本预告；**不渲染、不落盘**。
 fn plan_render_master_start(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let project = require_active(domain)?;
+    ensure_render_audio_assets_present(domain, project)?;
     let project_path = domain.active_path().ok_or_else(no_active_project)?;
     let request = render::validate_with_sample_rate(&call.arguments, Some(project.sample_rate()))?;
     let overwrite = arg_bool(call, "overwrite", false);
@@ -11798,5 +11855,47 @@ mod ara_bind_validation_order_tests {
             message.contains("ara-input.wav"),
             "WAV 解码错误必须点名缺失文件: {value}"
         );
+    }
+}
+
+#[cfg(test)]
+mod render_missing_assets_tests {
+    use super::ensure_render_audio_assets_present;
+    use std::collections::BTreeMap;
+    use yeban_model::project::{ClipContent, ClipPoolEntry};
+    use yeban_model::{AssetHash, EntityId, YebanProjectV1};
+
+    #[test]
+    fn render_is_blocked_when_audio_clip_asset_bytes_are_missing() {
+        let mut project = YebanProjectV1::default();
+        let id = EntityId::new();
+        project.clip_pool.insert(
+            id,
+            ClipPoolEntry {
+                id,
+                name: "missing".to_owned(),
+                content: ClipContent::Audio {
+                    asset: AssetHash::parse("aa".repeat(32)).expect("hash"),
+                    gain_db: 0.0,
+                    stretch_ratio: 1.0,
+                    pitch_shift_cents: 0.0,
+                    reverse: false,
+                    pan: 0.0,
+                    send_db: 0.0,
+                },
+            },
+        );
+        let _ = BTreeMap::<AssetHash, Vec<u8>>::new();
+        let domain = super::Domain::new();
+        let fault =
+            ensure_render_audio_assets_present(&domain, &project).expect_err("缺资产必须阻断渲染");
+        let rendered = fault
+            .into_result()
+            .expect("domain error")
+            .get("error")
+            .cloned()
+            .unwrap_or_default();
+        assert_eq!(rendered["data"]["reason"], "missingAudioAssetsBlocked");
+        assert_eq!(rendered["data"]["rendered"], false);
     }
 }
