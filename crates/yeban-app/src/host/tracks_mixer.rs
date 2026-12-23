@@ -303,6 +303,9 @@ pub fn set_track_height_percent(ui: &MainWindow, percent: u32) -> bool {
     }
     write_track_height_layout(ui, &layout);
     ui.set_zoom_v_fraction(zoom_v_fraction(percent));
+    let _ = crate::settings::update(|settings| {
+        settings.track_height_percent = i32::try_from(percent).ok();
+    });
     true
 }
 
@@ -347,6 +350,9 @@ pub fn set_roll_ticks_per_pixel(ui: &MainWindow, ticks_per_pixel: u64) -> bool {
     }
     ui.set_roll_ticks_per_pixel(value);
     ui.set_zoom_h_fraction(zoom_h_fraction(clamped, zoom_h_max_ticks_per_pixel(ui)));
+    let _ = crate::settings::update(|settings| {
+        settings.roll_ticks_per_pixel = Some(value);
+    });
     true
 }
 

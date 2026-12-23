@@ -118,6 +118,9 @@ const SETTINGS_KNOWN_KEYS: &[&str] = &[
     "plugin_status",
     "roll_grid_note",
     "roll_grid_mode",
+    "track_height_percent",
+    "roll_ticks_per_pixel",
+    "control_room_mono",
 ];
 
 /// 一条待展示的设置警告（T-FIX-299；T-FIX-432 改为结构化记账）。
@@ -506,6 +509,12 @@ pub struct Settings {
     pub roll_grid_note: Option<i32>,
     /// 钢琴卷帘网格修饰下标（缺省 = `0` = Straight）。
     pub roll_grid_mode: Option<i32>,
+    /// 轨道高度全局缩放百分比（本机视图态；`None` = 未存过）。
+    pub track_height_percent: Option<i32>,
+    /// 时间轴横向缩放 ticks/pixel（本机视图态；`None` = 未存过）。
+    pub roll_ticks_per_pixel: Option<i32>,
+    /// 控制室 MONO 监听开关（本机视图态；`None` = 未存过）。
+    pub control_room_mono: Option<bool>,
 }
 
 /// T-FIX-2005008：智能下载开关的启动判决（纯函数）。从未存过 ⇒ 默认开
@@ -1003,6 +1012,17 @@ pub fn load_from(path: &std::path::Path) -> Settings {
             .get("roll_grid_mode")
             .and_then(serde_json::Value::as_i64)
             .and_then(|v| i32::try_from(v).ok()),
+        track_height_percent: value
+            .get("track_height_percent")
+            .and_then(serde_json::Value::as_i64)
+            .and_then(|v| i32::try_from(v).ok()),
+        roll_ticks_per_pixel: value
+            .get("roll_ticks_per_pixel")
+            .and_then(serde_json::Value::as_i64)
+            .and_then(|v| i32::try_from(v).ok()),
+        control_room_mono: value
+            .get("control_room_mono")
+            .and_then(serde_json::Value::as_bool),
     }
 }
 
@@ -1937,6 +1957,21 @@ fn save_to_unlocked(path: &Path, settings: &Settings) -> io::Result<()> {
     }
     if let Some(mode) = settings.roll_grid_mode {
         object.insert("roll_grid_mode".to_owned(), serde_json::json!(mode));
+    }
+    if let Some(percent) = settings.track_height_percent {
+        object.insert(
+            "track_height_percent".to_owned(),
+            serde_json::json!(percent),
+        );
+    }
+    if let Some(ticks_per_pixel) = settings.roll_ticks_per_pixel {
+        object.insert(
+            "roll_ticks_per_pixel".to_owned(),
+            serde_json::json!(ticks_per_pixel),
+        );
+    }
+    if let Some(mono) = settings.control_room_mono {
+        object.insert("control_room_mono".to_owned(), serde_json::json!(mono));
     }
     if !settings.plugin_status.is_empty() {
         let items: Vec<serde_json::Value> = settings

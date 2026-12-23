@@ -982,6 +982,23 @@ pub fn wire_roll_grid(ui: &MainWindow) {
     if loaded.roll_grid_note.is_some() || loaded.roll_grid_mode.is_some() {
         apply_roll_grid_selection(ui, initial_note, initial_mode);
     }
+    if let Some(percent) = loaded
+        .track_height_percent
+        .and_then(|percent| u32::try_from(percent).ok())
+        .filter(|percent| *percent > 0)
+    {
+        super::tracks_mixer::set_track_height_percent(ui, percent);
+    }
+    if let Some(ticks_per_pixel) = loaded
+        .roll_ticks_per_pixel
+        .and_then(|ticks| u64::try_from(ticks).ok())
+        .filter(|ticks| *ticks > 0)
+    {
+        super::tracks_mixer::set_roll_ticks_per_pixel(ui, ticks_per_pixel);
+    }
+    if let Some(mono) = loaded.control_room_mono {
+        ui.set_control_room_mono(mono);
+    }
     let weak = ui.as_weak();
     ui.on_roll_grid_note_picked(move |note_index: i32| {
         let ui = upgrade_ui!(weak);

@@ -3484,6 +3484,9 @@ pub fn wire_aether_actions(
         move || {
             if let Some(ui) = w.upgrade() {
                 engine.borrow().set_monitor_mono(ui.get_control_room_mono());
+                let _ = crate::settings::update(|settings| {
+                    settings.control_room_mono = Some(ui.get_control_room_mono());
+                });
                 update_control_room_status(&ui, "MONO");
             }
         }
