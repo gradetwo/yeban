@@ -698,26 +698,31 @@ fn expand_to_beats(
         Vec::with_capacity(bar_series.len() * default_beats as usize);
     for row in bar_series {
         let bar_idx = row.bar.saturating_sub(1);
-        let (bar_start_tick, bar_beats) = if let Some(grid) = bar_grid {
+        let (bar_start_tick, ticks_per_beat, bar_beats) = if let Some(grid) = bar_grid {
             let start = grid
                 .bar_start_tick(bar_idx)
                 .unwrap_or(bar_idx * u64::from(default_beats) * ppq);
             let next = grid
                 .bar_start_tick(bar_idx + 1)
                 .unwrap_or(start + u64::from(default_beats) * ppq);
-            let beats = ((next.saturating_sub(start) + ppq / 2) / ppq).max(1) as u32;
-            (Some(start), beats)
+            let position = grid.position_at(start);
+            let ticks_per_beat = position.ticks_per_beat.max(1);
+            let beats = next.saturating_sub(start).div_ceil(ticks_per_beat).max(1) as u32;
+            (Some(start), ticks_per_beat, beats)
         } else {
             (
                 Some(bar_idx * u64::from(default_beats) * ppq),
+                ppq,
                 default_beats,
             )
         };
+        let beat_sec = beat_sec * (ticks_per_beat as f64 / ppq as f64);
         for beat in 1..=bar_beats {
             let mut beat_row = row.clone();
             beat_row.beat = Some(u64::from(beat));
             beat_row.time_sec = if let (Some(tm), Some(start_tick)) = (tempo_map, bar_start_tick) {
-                let tick = start_tick.saturating_add(u64::from(beat - 1).saturating_mul(ppq));
+                let tick =
+                    start_tick.saturating_add(u64::from(beat - 1).saturating_mul(ticks_per_beat));
                 tm.micros_at_tick(tick, ppq).map_or_else(
                     || row.time_sec + f64::from(beat - 1) * beat_sec,
                     |us| us as f64 / 1_000_000.0,
@@ -729,4 +734,39 @@ fn expand_to_beats(
         }
     }
     beat_series
+}
+
+#[cfg(test)]
+mod beat_expansion_tests {
+    use super::*;
+
+    #[test]
+    fn beat_rows_use_time_signature_beat_length_and_stay_monotonic() {
+        let mut project = yeban_model::samples::filled_project();
+        project.time_signature = yeban_model::TimeSignature {
+            numerator: 6,
+            denominator: 8,
+        };
+        project.time_signature_map.clear();
+        let overview = score_only_overview_with_resolution(&project, Resolution::Beat)
+            .expect("谱面总览应成功");
+        assert!(!overview.bar_series.is_empty(), "fixture 应产生小节/拍行");
+        let mut previous = None;
+        let mut first_bar_beats = 0usize;
+        for row in &overview.bar_series {
+            if let Some(previous_time) = previous {
+                assert!(
+                    row.time_sec > previous_time,
+                    "拍行时间必须严格递增: {:?} 之后出现 {}",
+                    previous_time,
+                    row.time_sec
+                );
+            }
+            previous = Some(row.time_sec);
+            if row.bar == 1 {
+                first_bar_beats += 1;
+            }
+        }
+        assert_eq!(first_bar_beats, 6, "6/8 小节应展开 6 个八分音符拍");
+    }
 }
