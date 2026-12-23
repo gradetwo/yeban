@@ -7362,7 +7362,10 @@ fn guard_plugin_path(path: &str) -> Result<(), Fault> {
         .map(|_| ())
         .map_err(|error| {
             fault_json!(invalid_param, format!("插件路径校验失败，拒绝加载: {error}"), "reason": "pluginPathNotAllowed",
-                    "pluginPath": path,)
+                    "field": "pluginPath",
+                    "received": path,
+                    "pluginPath": path,
+                    "hint": "插件路径须位于平台插件标准根或环境变量 YEBAN_VST3_PATHS/YEBAN_CLAP_PATHS 指定目录内；把该目录加入环境变量或换用根内插件后重试")
         })
 }
 
@@ -7446,9 +7449,10 @@ fn plan_ara_bind(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         },
     };
     let muted = arg_bool(call, "muted", false);
-    guard_plugin_path(plugin_path)?;
+    // 先完整解码 WAV，再校验插件路径：插件根限制不能掩盖坏 WAV 的解码诊断。
     let active_bytes: u64 = domain.ara_session_bytes.values().copied().sum();
     let (pcm, estimated_bytes) = ara::decode_wav_to_pcm(Path::new(wav_path), active_bytes)?;
+    guard_plugin_path(plugin_path)?;
     Ok(Plan::AraBind {
         plugin_path: plugin_path.to_owned(),
         plugin_id,
@@ -11758,5 +11762,41 @@ mod ara_bind_range_tests {
                 "nextStep 不得原样回放被拒值: {enriched}"
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod ara_bind_validation_order_tests {
+    use super::{Domain, execute};
+    use crate::tools::ToolCall;
+    use serde_json::json;
+
+    #[test]
+    fn bad_wav_is_diagnosed_before_plugin_root_rejection() {
+        let call = ToolCall {
+            tool: crate::tools::tool("yeban_ara_bind").expect("registered tool"),
+            arguments: json!({
+                "pluginPath": "/outside/plugin.vst3",
+                "wavPath": "/definitely/missing/ara-input.wav",
+            })
+            .as_object()
+            .cloned()
+            .unwrap_or_default(),
+        };
+        let mut domain = Domain::new();
+        let value = execute(&mut domain, &call).expect("domain error response");
+        assert_eq!(value["status"], "error", "{value}");
+        let reason = value["error"]["data"]["reason"]
+            .as_str()
+            .unwrap_or_default();
+        assert_ne!(
+            reason, "pluginPathNotAllowed",
+            "坏 WAV 不应被插件根限制掩盖: {value}"
+        );
+        let message = value["error"]["message"].as_str().unwrap_or_default();
+        assert!(
+            message.contains("ara-input.wav"),
+            "WAV 解码错误必须点名缺失文件: {value}"
+        );
     }
 }
