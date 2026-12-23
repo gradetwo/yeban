@@ -10183,6 +10183,7 @@ fn proposal_warnings(
     warnings.extend(sampler_binding_warnings(project, project_path, ops));
     warnings.extend(same_name_clip_warnings(project, ops));
     warnings.extend(routing_gain_shadow_warnings(project, ops));
+    warnings.extend(routing_parallel_path_warnings(project, ops));
     warnings.extend(parameter_shadow_warnings(project, ops));
     // 设备/泳道影响必须拿**提案前**的工程判定：同一提案里新建的泳道
     // 不应当被后续 op 误报为「既有自动化被改指/移除」。
@@ -10394,6 +10395,69 @@ fn routing_gain_shadow_warnings(project: &YebanProjectV1, ops: &[Op]) -> Vec<Val
                 }
             }
         }
+    });
+    warnings
+}
+
+/// `connectRouting` 若让同一源节点到主总线出现多条音频路径，渲染会把信号按各路径
+/// 增益分别相加（翻倍/三倍）—— 响亮告警而不是让用户以电平异常去猜。
+fn routing_parallel_path_warnings(project: &YebanProjectV1, ops: &[Op]) -> Vec<Value> {
+    fn count_paths(
+        graph: &yeban_model::RoutingGraph,
+        node: yeban_model::EntityId,
+        target: yeban_model::EntityId,
+        visited: &mut Vec<yeban_model::EntityId>,
+        limit: usize,
+    ) -> usize {
+        if node == target {
+            return 1;
+        }
+        if visited.contains(&node) || visited.len() >= limit {
+            return 0;
+        }
+        visited.push(node);
+        let mut count = 0usize;
+        for edge in graph.edges.values() {
+            if edge.kind == yeban_model::RoutingKind::Sidechain || edge.source_node != node {
+                continue;
+            }
+            count += count_paths(graph, edge.destination_node, target, visited, limit);
+            if count >= limit {
+                break;
+            }
+        }
+        visited.pop();
+        count
+    }
+
+    let master = project.master_bus_track_id;
+    let mut warnings = Vec::new();
+    let mut seen: Vec<yeban_model::EntityId> = Vec::new();
+    walk_ops(ops, &mut |op| {
+        let Op::ConnectRouting { edge } = op else {
+            return;
+        };
+        if edge.kind == yeban_model::RoutingKind::Sidechain || seen.contains(&edge.source_node) {
+            return;
+        }
+        let paths = count_paths(
+            &project.routing_graph,
+            edge.source_node,
+            master,
+            &mut Vec::new(),
+            4,
+        );
+        if paths < 2 {
+            return;
+        }
+        seen.push(edge.source_node);
+        warnings.push(serde_json::json!({
+            "code": "routingParallelPathsSum",
+            "sourceNode": edge.source_node.to_canonical_string(),
+            "destinationNode": master.to_canonical_string(),
+            "parallelPathCount": paths,
+            "hint": "该源节点到主总线存在多条有向音频路径（TrackToBus/SendToAux 并行），渲染会把同一信号按每条路径分别相加，电平可能翻倍/三倍；请断开旧路径或确认这就是所需叠加",
+        }));
     });
     warnings
 }

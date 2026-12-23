@@ -37,6 +37,7 @@
         "peakAboveFullScale",
         "pluginsNotExecuted",
         "routingGainShadowedByAutomation",
+        "routingParallelPathsSum",
         "sameNameClipExists",
         "schemaValidationFailed",
         "sfzCcGatedSilence",
