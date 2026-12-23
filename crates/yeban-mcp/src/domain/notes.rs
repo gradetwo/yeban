@@ -2667,6 +2667,10 @@ impl NoteOp {
                     track_id: Some(_),
                     ..
                 }
+                | Self::DuplicateClip {
+                    track_id: Some(_),
+                    ..
+                }
         )
     }
 
@@ -10768,6 +10772,38 @@ mod audio_extras_transform_tests {
         assert!(
             format!("{fault:?}").contains("pitchShiftCentsOutOfRange"),
             "{fault:?}"
+        );
+    }
+}
+
+#[cfg(test)]
+mod duplicate_clip_envelope_tests {
+    use super::NoteOp;
+    use yeban_model::EntityId;
+
+    #[test]
+    fn duplicate_clip_with_own_track_does_not_require_top_level_track() {
+        let op = NoteOp::DuplicateClip {
+            new_clip_id: None,
+            name: None,
+            track_id: Some(EntityId::new()),
+            start_tick: Some(0),
+            duration_ticks: None,
+        };
+        assert!(
+            !op.reads_envelope_track(),
+            "自带 ops[].trackId 的 duplicateClip 不应再要求顶层 trackId"
+        );
+        let pool_only = NoteOp::DuplicateClip {
+            new_clip_id: None,
+            name: None,
+            track_id: None,
+            start_tick: None,
+            duration_ticks: None,
+        };
+        assert!(
+            pool_only.reads_envelope_track(),
+            "无 trackId 时仅池复制无需顶层轨也应不受轨门控；当前返回 true 以保持既有约束"
         );
     }
 }
