@@ -923,11 +923,23 @@ pub fn track_latencies(
     tracks
         .iter()
         .map(|(id, track)| {
+            let hosted_effect_indices = crate::plugin_hosting::hosted_effect_indices(track);
+            let hosted_instrument = crate::plugin_hosting::hosted_instrument_index(track);
             let declared = track
                 .devices
                 .iter()
-                .filter(|device| !device.bypassed)
-                .fold(0u32, |accumulated, device| {
+                .enumerate()
+                .filter(|(_, device)| !device.bypassed)
+                .filter(|(index, device)| match device.kind {
+                    yeban_model::DeviceKind::ExternalInstrument => {
+                        hosted_instrument == Some(*index)
+                    }
+                    yeban_model::DeviceKind::ExternalEffect => {
+                        hosted_effect_indices.contains(index)
+                    }
+                    _ => true,
+                })
+                .fold(0u32, |accumulated, (_, device)| {
                     accumulated.saturating_add(device.latency_samples)
                 });
             let total = declared
@@ -2816,6 +2828,53 @@ mod bus_key_sidechain_warn_tests {
         assert!(
             !plan.edge_ids().contains(&node(201)),
             "sidechain edge must not become an audio summing edge"
+        );
+    }
+}
+
+#[cfg(test)]
+mod external_latency_tests {
+    use super::track_latencies;
+    use std::collections::BTreeMap;
+    use yeban_model::project::{DeviceDefinition, PluginBinding, TrackV3};
+    use yeban_model::{DeviceKind, EntityId, TrackKind};
+
+    #[test]
+    fn unhosted_external_latency_is_not_compensated_but_hosted_is() {
+        let track_id = EntityId::new();
+        let mut track = TrackV3 {
+            id: track_id,
+            name: "FX".to_owned(),
+            kind: TrackKind::Midi,
+            ..TrackV3::default()
+        };
+        track.devices.push(DeviceDefinition {
+            id: EntityId::new(),
+            name: "External FX".to_owned(),
+            kind: DeviceKind::ExternalEffect,
+            bypassed: false,
+            params: Vec::new(),
+            latency_samples: 128,
+            plugin: None,
+            ir_asset: None,
+        });
+        let mut tracks = BTreeMap::new();
+        tracks.insert(track_id, track.clone());
+        assert_eq!(
+            track_latencies(&tracks, 48_000).get(&track_id).copied(),
+            Some(0),
+            "未宿主外部效果器不执行音频，不得把声明延迟计入离线 PDC"
+        );
+        track.devices[0].plugin = Some(PluginBinding {
+            path: "stub:fx".to_owned(),
+            class: None,
+            state: Vec::new(),
+        });
+        tracks.insert(track_id, track);
+        assert_eq!(
+            track_latencies(&tracks, 48_000).get(&track_id).copied(),
+            Some(128),
+            "已宿主执行的外部效果器仍应补偿声明延迟"
         );
     }
 }

@@ -1433,6 +1433,21 @@ pub(super) fn dc_phase_warnings(metrics: &StereoDcMetrics) -> Vec<Value> {
     warnings
 }
 
+/// 未在离线渲染执行的外部插件预警（与冻结路径同一披露口径）。
+fn plugins_not_executed_warning(labels: &[String]) -> Option<Value> {
+    if labels.is_empty() {
+        return None;
+    }
+    Some(serde_json::json!({
+        "code": "pluginsNotExecuted",
+        "severity": "warning",
+        "blocking": false,
+        "count": labels.len(),
+        "pluginsNotExecuted": labels,
+        "hint": "这些外部插件没有在离线渲染中执行（未绑定/仅首台执行/总线外挂未宿主等）；                 未执行设备的 latencySamples 已从离线 PDC 排除，避免无声器件制造相位错位。                 需要插件声音请改用已宿主插件或内置设备；⛔ 本工具不自动改写工程。",
+    }))
+}
+
 /// ⭐ **鼓机未触发音符**预警：鼓机只响应键位映射里的音高，其余音符静默不出声。
 fn drum_untriggered_notes_warning(
     project: &YebanProjectV1,
@@ -4896,6 +4911,7 @@ fn build_single_pass(
         &source_nodes,
     ))
     .chain(drum_untriggered_notes_warning(project, &source_nodes))
+    .chain(plugins_not_executed_warning(&plugins_not_executed))
     .chain(unrouted_warning)
     .chain(master_fader_warning(project))
     .chain(master_mute_warning(project))
@@ -7335,5 +7351,20 @@ mod dc_phase_metric_tests {
         );
         let clean = stereo_dc_metrics_interleaved(&[0.0_f32, 0.0, 0.5, 0.5, -0.5, -0.5]);
         assert!(dc_phase_warnings(&clean).is_empty(), "无 DC 同相应无声");
+    }
+}
+
+#[cfg(test)]
+mod plugin_warning_tests {
+    use super::plugins_not_executed_warning;
+
+    #[test]
+    fn unexecuted_plugins_emit_warning_and_empty_does_not() {
+        assert!(plugins_not_executed_warning(&[]).is_none());
+        let warning =
+            plugins_not_executed_warning(&["FX: Ext [效果器] (未执行: 未绑定插件)".to_owned()])
+                .expect("未执行插件必须告警");
+        assert_eq!(warning["code"], "pluginsNotExecuted");
+        assert_eq!(warning["count"], 1);
     }
 }
