@@ -991,6 +991,7 @@ fn device_info_with_fallback(
     }
 }
 
+#[cfg_attr(windows, allow(dead_code))]
 fn input_device_info(
     name: String,
     id: String,
