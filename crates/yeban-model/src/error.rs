@@ -941,6 +941,13 @@ pub enum ModelError {
         /// 允许的最大长度。
         max: usize,
     },
+
+    /// 显示名称为空、纯空白或含控制/零宽字符。
+    #[error("{field} must not be empty, whitespace-only, or contain control/zero-width characters")]
+    InvalidDisplayName {
+        /// 出错的字段名。
+        field: &'static str,
+    },
 }
 
 impl ModelError {

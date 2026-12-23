@@ -292,6 +292,7 @@ pub fn code_for_model(error: &ModelError) -> ErrorCode {
         | ModelError::TimelineTickOutOfRange { .. }
         | ModelError::ClipLoopOutOfRange { .. }
         | ModelError::NoteTextTooLong { .. }
+        | ModelError::InvalidDisplayName { .. }
         | ModelError::TempoMapZeroTick { .. } => ErrorCode::InvalidParameterRange,
         ModelError::SchemaVersionTooNew { .. }
         | ModelError::SchemaVersionTooOld { .. }

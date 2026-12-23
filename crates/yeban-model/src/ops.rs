@@ -15,6 +15,27 @@ use crate::project::{
     validate_lane_chains,
 };
 
+/// 是否为控制字符或零宽/双向不可见格式字符。
+fn is_invisible_or_control(c: char) -> bool {
+    c.is_control()
+        || matches!(
+            c,
+            '\u{200B}'..='\u{200F}'
+                | '\u{202A}'..='\u{202E}'
+                | '\u{2060}'..='\u{2064}'
+                | '\u{2066}'..='\u{2069}'
+                | '\u{FEFF}'
+        )
+}
+
+/// 显示名不得为空、纯空白或含控制/零宽字符（与 MCP 工具面同一口径）。
+fn validate_display_name(field: &'static str, text: &str) -> Result<(), ModelError> {
+    if text.trim().is_empty() || text.chars().any(is_invisible_or_control) {
+        return Err(ModelError::InvalidDisplayName { field });
+    }
+    Ok(())
+}
+
 /// 操作来源 [ARCH-OPS-001]。
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub enum OpOrigin {
@@ -1937,12 +1958,15 @@ impl Op {
                 Ok(())
             }
             Self::SetClipName {
-                clip_id, old_name, ..
+                clip_id,
+                old_name,
+                new_name,
             } => {
                 let clip = doc
                     .clip_pool
                     .get(clip_id)
                     .ok_or(ModelError::clip_not_found(*clip_id))?;
+                validate_display_name("clip.name", new_name)?;
                 self.reject_if(clip.name != *old_name)?;
                 Ok(())
             }
@@ -2397,8 +2421,11 @@ impl Op {
                 Ok(())
             }
             Self::SetTrackName {
-                track_id, old_name, ..
+                track_id,
+                old_name,
+                new_name,
             } => {
+                validate_display_name("track.name", new_name)?;
                 self.reject_if(doc.track(track_id)?.name != *old_name)?;
                 Ok(())
             }
@@ -5379,5 +5406,66 @@ mod clip_loop_bounds_tests {
                 duration_ticks: 960
             })
         ));
+    }
+}
+
+#[cfg(test)]
+mod display_name_tests {
+    use super::*;
+
+    #[test]
+    fn track_and_clip_names_reject_blank_and_invisible_values() {
+        let mut project = YebanProjectV1::default();
+        let track_id = EntityId::new();
+        Op::AddTrack {
+            track: crate::project::TrackV3 {
+                id: track_id,
+                name: "Track".to_owned(),
+                ..crate::project::TrackV3::default()
+            },
+            index: None,
+        }
+        .apply(&mut project)
+        .expect("add track");
+        let clip_id = EntityId::new();
+        Op::AddClip {
+            clip: crate::project::ClipPoolEntry {
+                id: clip_id,
+                name: "Clip".to_owned(),
+                content: crate::project::ClipContent::Midi {
+                    notes: std::collections::BTreeMap::new(),
+                },
+            },
+        }
+        .apply(&mut project)
+        .expect("add clip");
+        for bad in ["", "   ", "ok\u{200B}bad"] {
+            let track_error = Op::SetTrackName {
+                track_id,
+                old_name: "Track".to_owned(),
+                new_name: bad.to_owned(),
+            }
+            .apply(&mut project)
+            .expect_err("invalid track name must be rejected");
+            assert!(matches!(
+                track_error,
+                ModelError::InvalidDisplayName {
+                    field: "track.name"
+                }
+            ));
+            let clip_error = Op::SetClipName {
+                clip_id,
+                old_name: "Clip".to_owned(),
+                new_name: bad.to_owned(),
+            }
+            .apply(&mut project)
+            .expect_err("invalid clip name must be rejected");
+            assert!(matches!(
+                clip_error,
+                ModelError::InvalidDisplayName { field: "clip.name" }
+            ));
+        }
+        assert_eq!(project.tracks[&track_id].name, "Track");
+        assert_eq!(project.clip_pool[&clip_id].name, "Clip");
     }
 }
