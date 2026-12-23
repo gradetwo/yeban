@@ -1636,6 +1636,7 @@ impl Op {
                 // 落入渲染静默跳过，按同一守卫在改动前拒绝。
                 let mut prospective = *current;
                 prospective.duration_ticks = *new_duration_ticks;
+                prospective.validate()?;
                 reject_transform_on_looping_placement(doc, &prospective)?;
                 Ok(())
             }
@@ -1787,6 +1788,7 @@ impl Op {
                 // 关循环、或终点不小于时值（无重复计划）的窗口不受影响。
                 let mut prospective = *current;
                 prospective.loop_config = *new_loop_config;
+                prospective.validate()?;
                 reject_transform_on_looping_placement(doc, &prospective)?;
                 Ok(())
             }
@@ -5349,5 +5351,33 @@ mod section_overlap_tests {
             ModelError::SectionOverlap { existing, .. } if existing == first_id
         ));
         assert_eq!(project.sections.len(), 1);
+    }
+}
+
+#[cfg(test)]
+mod clip_loop_bounds_tests {
+    use super::*;
+
+    #[test]
+    fn loop_end_beyond_placement_duration_is_rejected() {
+        let mut placement = ClipPlacement {
+            duration_ticks: 960,
+            ..ClipPlacement::default()
+        };
+        placement.loop_config = LoopConfig {
+            enabled: true,
+            start_tick: 0,
+            end_tick: 960,
+        };
+        placement.validate().expect("loop end == duration is valid");
+        placement.loop_config.end_tick = 1920;
+        assert!(matches!(
+            placement.validate(),
+            Err(ModelError::ClipLoopOutOfRange {
+                start_tick: 0,
+                end_tick: 1920,
+                duration_ticks: 960
+            })
+        ));
     }
 }

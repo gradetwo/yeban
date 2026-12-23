@@ -290,6 +290,7 @@ pub fn code_for_model(error: &ModelError) -> ErrorCode {
         | ModelError::CompRegionOverlap { .. }
         | ModelError::DeviceLatencyOutOfRange { .. }
         | ModelError::TimelineTickOutOfRange { .. }
+        | ModelError::ClipLoopOutOfRange { .. }
         | ModelError::NoteTextTooLong { .. }
         | ModelError::TempoMapZeroTick { .. } => ErrorCode::InvalidParameterRange,
         ModelError::SchemaVersionTooNew { .. }

@@ -1302,7 +1302,15 @@ impl ClipPlacement {
                 duration_ticks: self.duration_ticks,
             });
         }
-        self.loop_config.validate()
+        self.loop_config.validate()?;
+        if self.loop_config.enabled && self.loop_config.end_tick > self.duration_ticks {
+            return Err(ModelError::ClipLoopOutOfRange {
+                start_tick: self.loop_config.start_tick,
+                end_tick: self.loop_config.end_tick,
+                duration_ticks: self.duration_ticks,
+            });
+        }
+        Ok(())
     }
 }
 

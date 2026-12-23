@@ -59,6 +59,17 @@ pub enum ModelError {
         value: u8,
     },
 
+    /// 循环终点超过摆放时长（或起点落在摆放范围外）。
+    #[error("clip loop {start_tick}..{end_tick} ticks outside placement duration {duration_ticks}")]
+    ClipLoopOutOfRange {
+        /// 循环起点 tick。
+        start_tick: u64,
+        /// 循环终点 tick。
+        end_tick: u64,
+        /// 摆放时长 tick。
+        duration_ticks: u64,
+    },
+
     /// 段落区间与另一段落重叠。
     #[error("section {section} overlaps existing section {existing}")]
     SectionOverlap {
