@@ -410,6 +410,13 @@ pub fn stagger_micro_offsets(
             end += 1;
         }
         if end - index >= 2 {
+            // 组锚点固定为该和弦现有微时值的组内最小值：不随排序首音漂移，
+            // 同一 seed/参数重复应用保持幂等（再次计算仍得到同一锚点与偏移）。
+            let anchor = notes[index..end]
+                .iter()
+                .map(|note| i64::from(note.micro_timing_ticks.unwrap_or(0)))
+                .min()
+                .unwrap_or(0);
             let quarter = (params.stagger_ticks / 4) as i64;
             let step_delta = seeded_deviation(
                 seed,
@@ -430,11 +437,10 @@ pub fn stagger_micro_offsets(
             }
             let mut prev_total = 0i64;
             for (position, note_index) in order.iter().enumerate() {
-                let base = i64::from(notes[*note_index].micro_timing_ticks.unwrap_or(0));
                 let total = if position == 0 {
-                    base
+                    anchor
                 } else {
-                    let raw = base + position as i64 * step + jitter[*note_index - index];
+                    let raw = anchor + position as i64 * step + jitter[*note_index - index];
                     raw.max(prev_total + 1)
                 };
                 prev_total = total;
@@ -471,5 +477,47 @@ mod quantize_swing_tests {
         assert_eq!(quantize_tick_with_swing(0, 240, 1000, 1000), 0);
         // swing=500‰ ⇒ delay=60。
         assert_eq!(quantize_tick_with_swing(240, 240, 1000, 500), 300);
+    }
+}
+
+#[cfg(test)]
+mod chord_stagger_anchor_tests {
+    use super::*;
+    use crate::ids::EntityId;
+    use crate::music::MidiNote;
+
+    fn chord(micros: [i16; 3]) -> Vec<MidiNote> {
+        [60u8, 64, 67]
+            .into_iter()
+            .zip(micros)
+            .map(|(pitch, micro)| {
+                let mut note = MidiNote::new(EntityId::new(), 480, pitch, 240);
+                note.micro_timing_ticks = Some(micro);
+                note
+            })
+            .collect()
+    }
+
+    #[test]
+    fn chord_stagger_uses_group_min_anchor_and_is_idempotent() {
+        for direction in [StaggerDirection::Up, StaggerDirection::Down] {
+            let params = ChordStaggerParams {
+                stagger_ticks: 12,
+                direction,
+                jitter_ticks: 2,
+            };
+            let notes = chord([100, 0, 50]);
+            let refs: Vec<&MidiNote> = notes.iter().collect();
+            let first = stagger_micro_offsets(&refs, 42, &params);
+            assert_eq!(
+                first.iter().copied().min(),
+                Some(0),
+                "组锚点固定为现有微时值最小值，不随排序首音漂移: {first:?}"
+            );
+            let notes2 = chord([first[0], first[1], first[2]]);
+            let refs2: Vec<&MidiNote> = notes2.iter().collect();
+            let second = stagger_micro_offsets(&refs2, 42, &params);
+            assert_eq!(first, second, "同 seed/参数重复应用必须幂等: {direction:?}");
+        }
     }
 }
