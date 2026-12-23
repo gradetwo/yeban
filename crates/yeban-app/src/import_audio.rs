@@ -55,6 +55,8 @@ pub struct AudioImportFacts {
     pub bits_per_sample: u16,
     /// `true` = IEEE 浮点容器。
     pub is_float: bool,
+    /// 容器带标题/艺术家/循环点标签（当前工程模型不保存这些元数据 ⇒ 必须披露丢弃）。
+    pub has_container_metadata: bool,
 }
 
 /// 导入计划（提交之前的**全部**产物）。
@@ -107,7 +109,7 @@ impl AudioImportReport {
         let origin = origin_short_name(&self.origin);
         format!(
             "imported-audio: path={} name={} asset={} frames={} rate={} channels={} bits={} \
-             float={} asset_bytes={} clip={} created={} commit={} origin={origin}",
+             float={} metadataDropped={} asset_bytes={} clip={} created={} commit={} origin={origin}",
             self.path.display(),
             self.name,
             self.asset,
@@ -116,6 +118,7 @@ impl AudioImportReport {
             self.facts.channels,
             self.facts.bits_per_sample,
             self.facts.is_float,
+            self.facts.has_container_metadata,
             self.bytes.len(),
             self.clip_id.to_canonical_string(),
             self.created,
@@ -553,12 +556,16 @@ fn decode_audio_facts(path: &Path, bytes: &[u8]) -> Result<AudioImportFacts, Aud
             let bits_per_sample = d
                 .declared_bit_depth
                 .unwrap_or_else(|| d.pcm_format.bit_depth());
+            let tags = decoded.tags();
             Ok(AudioImportFacts {
                 frames: decoded.frame_count(),
                 sample_rate: d.sample_rate,
                 channels: d.channels,
                 bits_per_sample,
                 is_float: d.pcm_format.is_float(),
+                has_container_metadata: tags.title.is_some()
+                    || tags.artist.is_some()
+                    || tags.loop_points().is_some(),
             })
         }
         Err(primary_err) => {
@@ -575,6 +582,7 @@ fn decode_audio_facts(path: &Path, bytes: &[u8]) -> Result<AudioImportFacts, Aud
                     channels: format.channels,
                     bits_per_sample: format.bits_per_sample,
                     is_float: format.is_float,
+                    has_container_metadata: false,
                 });
             }
             Err(AudioImportError::Decode {

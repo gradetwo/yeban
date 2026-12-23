@@ -7103,9 +7103,14 @@ pub(super) fn audio_import_outcome_receipt(
             ui.set_module_audio_placement_available(true);
             place_imported_audio_clip(ui, port, AudioPlacementMode::Auto);
             let import_message = format!(
-                "已导入并摆放到轨道：{}（{}）",
+                "已导入并摆放到轨道：{}（{}）{}",
                 report.name,
-                report.path.display()
+                report.path.display(),
+                if report.facts.has_container_metadata {
+                    "；容器标题/艺术家/循环点元数据未导入（工程模型不保存这些标签）"
+                } else {
+                    ""
+                }
             );
             let fields = vec![
                 "outcome=ok".to_owned(),
@@ -7117,6 +7122,7 @@ pub(super) fn audio_import_outcome_receipt(
                 format!("channels={}", report.facts.channels),
                 format!("bits={}", report.facts.bits_per_sample),
                 format!("float={}", report.facts.is_float),
+                format!("metadata_dropped={}", report.facts.has_container_metadata),
                 format!("asset_bytes={asset_bytes}"),
                 format!("clip={}", report.clip_id.to_canonical_string()),
                 format!("created={}", report.created),
