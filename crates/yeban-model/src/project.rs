@@ -2788,6 +2788,8 @@ impl YebanProjectV1 {
         self.transport.validate()?;
         crate::lyrics::validate_lyrics(&self.lyrics)?;
 
+        self.validate_unique_entity_ids()?;
+
         if self.tracks.is_empty() {
             if !self.master_bus_track_id.is_nil() {
                 return Err(ModelError::track_not_found(self.master_bus_track_id));
@@ -2960,6 +2962,72 @@ impl YebanProjectV1 {
             }
         } else if !self.routing_graph.nodes.contains(&self.master_bus_track_id) {
             return Err(ModelError::routing_node_not_found(self.master_bus_track_id));
+        }
+        Ok(())
+    }
+
+    /// 全工程实体身份唯一：轨/片段/音符/摆放/设备/自动化点/段落/场景/标记/路由边/路由节点
+    /// 不得互相碰撞（路由节点允许与音轨同 id，因为它就是轨道路由图中的引用）。
+    fn validate_unique_entity_ids(&self) -> Result<(), ModelError> {
+        let mut seen: BTreeMap<EntityId, &'static str> = BTreeMap::new();
+        let mut record = |id: EntityId, kind: &'static str| -> Result<(), ModelError> {
+            if let Some(previous) = seen.get(&id) {
+                let compatible = matches!(
+                    (*previous, kind),
+                    ("track", "routingNode") | ("routingNode", "track")
+                );
+                if !compatible {
+                    return Err(ModelError::duplicate_entity_id(id));
+                }
+            } else {
+                seen.insert(id, kind);
+            }
+            Ok(())
+        };
+        if !self.id.is_nil() {
+            record(self.id, "project")?;
+        }
+        for track in self.tracks.values() {
+            record(track.id, "track")?;
+            for device in &track.devices {
+                record(device.id, "device")?;
+            }
+            for chain in &track.lane_chains {
+                for device in &chain.devices {
+                    record(device.id, "device")?;
+                }
+            }
+            for placement in track.clips.values() {
+                record(placement.id, "clipPlacement")?;
+            }
+            for lane in track.automation_lanes.values() {
+                for point in lane.points.values() {
+                    record(point.id, "automationPoint")?;
+                }
+            }
+        }
+        for entry in self.clip_pool.values() {
+            record(entry.id, "clip")?;
+            if let ClipContent::Midi { notes } = &entry.content {
+                for note in notes.values() {
+                    record(note.id, "note")?;
+                }
+            }
+        }
+        for section in self.sections.values() {
+            record(section.id, "section")?;
+        }
+        for scene in self.scenes.values() {
+            record(scene.id, "scene")?;
+        }
+        for marker in &self.markers {
+            record(marker.id, "marker")?;
+        }
+        for edge in self.routing_graph.edges.values() {
+            record(edge.id, "routingEdge")?;
+        }
+        for node in &self.routing_graph.nodes {
+            record(*node, "routingNode")?;
         }
         Ok(())
     }
@@ -3476,5 +3544,34 @@ mod transport_config_validation_tests {
         assert!(project.track_effective_solo(child_id));
         assert!(project.track_is_audible(child_id));
         assert!(!project.track_is_audible(other_id));
+    }
+}
+
+#[cfg(test)]
+mod entity_id_uniqueness_tests {
+    use super::*;
+
+    #[test]
+    fn project_validation_rejects_cross_namespace_id_collision() {
+        let mut project = YebanProjectV1::default();
+        let shared = EntityId::new();
+        project
+            .insert_track(TrackV3 {
+                id: shared,
+                name: "Shared".to_owned(),
+                ..TrackV3::default()
+            })
+            .expect("add track");
+        project
+            .insert_clip(ClipPoolEntry {
+                id: shared,
+                name: "Shared clip".to_owned(),
+                content: ClipContent::Midi {
+                    notes: BTreeMap::new(),
+                },
+            })
+            .expect("add clip");
+        let error = project.validate().expect_err("collision must be rejected");
+        assert!(matches!(error, ModelError::DuplicateEntityId { id } if id == shared));
     }
 }
