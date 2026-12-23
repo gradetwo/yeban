@@ -3094,7 +3094,7 @@
             },
             "newIndex": {
               "type": "integer",
-              "description": "移动后在显示顺序里的位置（0..显示轨数，不含主总线）"
+              "description": "移动后在显示顺序里的位置（0..=显示轨数-1，不含主总线；例如 3 条显示轨合法值是 0/1/2）"
             },
             "includeOps": {
               "type": "boolean",

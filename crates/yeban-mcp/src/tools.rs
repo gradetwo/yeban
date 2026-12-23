@@ -747,6 +747,15 @@ pub fn beat_grouping_items() -> Value {
     serde_json::json!({ "type": "integer", "minimum": 1 })
 }
 
+/// `yeban_ara_bind.loopIterations` 的 JSON Schema 范围（与宿主常量同源）。
+#[must_use]
+pub fn ara_loop_iterations_extra_schema() -> Value {
+    serde_json::json!({
+        "minimum": 1,
+        "maximum": yeban_plugin_host::ara::MAX_LOOP_ITERATIONS,
+    })
+}
+
 /// 正数参数的 JSON Schema 约束（`tempoBpm` 等：严格大于 0）。
 #[must_use]
 pub fn positive_number_extra_schema() -> Value {
@@ -2498,11 +2507,12 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "片段速度（BPM）；缺省 120；须为有限正数（> 0）",
                 positive_number_extra_schema,
             ),
-            param(
+            schema_param(
                 "loopIterations",
                 "integer",
                 false,
                 "循环迭代数；缺省 1；须 ≥ 1 且 ≤ 4096（上限与宿主 MAX_LOOP_ITERATIONS 同源）",
+                ara_loop_iterations_extra_schema,
             ),
             param(
                 "muted",
@@ -3076,7 +3086,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "newIndex",
                 "integer",
                 true,
-                "移动后在显示顺序里的位置（0..显示轨数，不含主总线）；等于现位置即 INVALID_PARAMETER_RANGE，越界即 INDEX_OUT_OF_BOUNDS",
+                "移动后在显示顺序里的位置（0..=显示轨数-1，不含主总线；例如 3 条显示轨合法值是 0/1/2）；等于现位置即 INVALID_PARAMETER_RANGE，越界即 INDEX_OUT_OF_BOUNDS",
             ),
             param(
                 INCLUDE_OPS_PARAM,
