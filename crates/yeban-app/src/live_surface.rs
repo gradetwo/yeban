@@ -588,8 +588,13 @@ impl LiveAdminSurface {
             }
             None => (self.project.clone(), false),
         };
-        save_source.transport.playhead_ticks =
-            Some(u64::try_from(self.window.get_playhead_ticks()).unwrap_or(0));
+        let playhead = u64::try_from(self.window.get_playhead_ticks()).unwrap_or(0);
+        let audible_end = crate::bridge::project_audible_end_tick(save_source);
+        save_source.transport.playhead_ticks = Some(if audible_end > 0 {
+            playhead.min(audible_end)
+        } else {
+            playhead
+        });
         let (saved, asset_count, embedded_count) = if let Some(port) = self.undo.as_ref() {
             let assets = port.assets();
             let asset_count = assets.len();

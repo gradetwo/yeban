@@ -320,7 +320,12 @@ pub fn wire_save_with_engine(
             // T-FIX-2019608：保存点指纹在 worker 里算（改 playhead 之前，
             // 与旧 UI 线程口径同值），完成回执在 UI 线程登记。
             let fingerprint = crate::undo::project_fingerprint(&worker_project).ok();
-            worker_project.transport.playhead_ticks = Some(playhead_ticks);
+            let audible_end = crate::bridge::project_audible_end_tick(&worker_project);
+            worker_project.transport.playhead_ticks = Some(if audible_end > 0 {
+                playhead_ticks.min(audible_end)
+            } else {
+                playhead_ticks
+            });
             // 插件活实例登记表是 UI 线程 thread-local；当前产品里恒空，
             // 这里保留保存前重抓的调用点，等编辑器真正登记活实例后再改
             // 成“UI 收集状态、worker 应用”的两段式。

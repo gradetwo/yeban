@@ -1480,11 +1480,11 @@ pub struct SelectionSummary {
 pub fn project_audible_end_tick(project: &YebanProjectV1) -> u64 {
     let mut max_end = 0u64;
     for (id, track) in &project.tracks {
-        if *id == project.master_bus_track_id {
+        if *id == project.master_bus_track_id || !project.track_is_audible(*id) {
             continue;
         }
         for placement in track.clips.values() {
-            if !placement.muted {
+            if project.placement_is_audible(placement) {
                 let end = placement
                     .start_tick
                     .saturating_add(placement.duration_ticks);
@@ -13180,5 +13180,61 @@ mod limiter_status_line_i18n_tests {
             param_index: 2,
         };
         assert_eq!(device_param_value_text(&freq), "1200 Hz");
+    }
+}
+
+#[cfg(test)]
+mod audible_end_solo_tests {
+    use super::project_audible_end_tick;
+    use yeban_model::project::{ClipPlacement, TrackKind, TrackV3};
+    use yeban_model::{EntityId, YebanProjectV1};
+
+    fn placement(start: u64, duration: u64, solo: bool) -> ClipPlacement {
+        ClipPlacement {
+            id: EntityId::new(),
+            clip_id: EntityId::new(),
+            start_tick: start,
+            duration_ticks: duration,
+            solo,
+            ..ClipPlacement::default()
+        }
+    }
+
+    #[test]
+    fn audible_end_ignores_solo_excluded_and_muted_tracks() {
+        let mut project = YebanProjectV1::default();
+        let solo_track = EntityId::new();
+        let mut track = TrackV3 {
+            id: solo_track,
+            name: "Solo".to_owned(),
+            kind: TrackKind::Midi,
+            ..TrackV3::default()
+        };
+        track
+            .clips
+            .insert(EntityId::new(), placement(0, 1_000, true));
+        track
+            .clips
+            .insert(EntityId::new(), placement(0, 2_000, false));
+        project.tracks.insert(solo_track, track);
+
+        let muted_track = EntityId::new();
+        let mut muted = TrackV3 {
+            id: muted_track,
+            name: "Muted".to_owned(),
+            kind: TrackKind::Midi,
+            mute: true,
+            ..TrackV3::default()
+        };
+        muted
+            .clips
+            .insert(EntityId::new(), placement(5_000, 3_000, false));
+        project.tracks.insert(muted_track, muted);
+
+        assert_eq!(
+            project_audible_end_tick(&project),
+            1_000,
+            "被独奏排除的摆放与静音轨不得算入可闻末端"
+        );
     }
 }
