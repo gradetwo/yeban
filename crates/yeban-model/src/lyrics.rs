@@ -248,6 +248,22 @@ pub enum LyricParseError {
         /// 行号（1 起）。
         line: usize,
     },
+    /// 带时间戳的歌词行正文为空（会被静默丢弃 ⇒ 改为响亮拒绝）。
+    #[error("第 {line} 行只有时间戳没有歌词文本: {text}")]
+    EmptyText {
+        /// 行号（1 起）。
+        line: usize,
+        /// 该行原文。
+        text: String,
+    },
+    /// 增强 LRC 行内逐字时间戳（`<mm:ss.xx>`）当前不支持，拒绝按字面保存。
+    #[error("第 {line} 行含增强 LRC 逐字时间戳（<mm:ss.xx>），当前不支持: {text}")]
+    EnhancedWordTimestamps {
+        /// 行号（1 起）。
+        line: usize,
+        /// 该行原文。
+        text: String,
+    },
 }
 
 /// `[mm:ss.cc]` ⇒ 秒数（严格口径：分任意位数字、秒恰好 2 位且 < 60、厘秒恰好 2 位）。
@@ -274,13 +290,56 @@ fn parse_lrc_timestamp(tag: &str) -> Option<f64> {
     total.is_finite().then_some(total)
 }
 
+/// 歌词正文里是否含增强 LRC 的逐字时间戳（`<mm:ss.xx>`）。
+fn lrc_has_enhanced_word_timestamp(text: &str) -> bool {
+    let mut rest = text;
+    while let Some(start) = rest.find('<') {
+        rest = &rest[start + 1..];
+        let Some(end) = rest.find('>') else {
+            return false;
+        };
+        if parse_lrc_timestamp(&rest[..end]).is_some() {
+            return true;
+        }
+        rest = &rest[end + 1..];
+    }
+    false
+}
+
+/// 先扫全文件的 `[offset:毫秒]`（标准 LRC 的 offset 作用于整首，且后出现的标签
+/// 不能只偏移其后的行）。
+fn parse_lrc_global_offset(text: &str) -> Result<i64, LyricParseError> {
+    let mut offset_ms = 0_i64;
+    for (index, raw) in text.lines().enumerate() {
+        let mut rest = raw.trim();
+        while let Some(stripped) = rest.strip_prefix('[') {
+            let Some(close) = stripped.find(']') else {
+                break;
+            };
+            let tag = &stripped[..close];
+            rest = stripped[close + 1..].trim_start();
+            if let Some(value) = tag.strip_prefix("offset:") {
+                offset_ms =
+                    value
+                        .trim()
+                        .parse::<i64>()
+                        .map_err(|_| LyricParseError::BadTimestamp {
+                            line: index + 1,
+                            text: raw.to_owned(),
+                        })?;
+            }
+        }
+    }
+    Ok(offset_ms)
+}
+
 /// LRC 文本 ⇒ 歌词时间轴（[`lyrics_to_lrc`] 的逆方向）。
 pub fn parse_lrc(
     text: &str,
     tempo: &TempoMap,
     sample_rate: u32,
 ) -> Result<Vec<LyricLine>, LyricParseError> {
-    let mut offset_ms: i64 = 0;
+    let offset_ms = parse_lrc_global_offset(text)?;
     let mut lines: Vec<LyricLine> = Vec::new();
     for (index, raw) in text.lines().enumerate() {
         let line_no = index + 1;
@@ -308,17 +367,8 @@ pub fn parse_lrc(
                     line: line_no,
                     text: raw.to_owned(),
                 });
-            } else if let Some((key, value)) = tag.split_once(':')
-                && key == "offset"
-            {
-                offset_ms =
-                    value
-                        .trim()
-                        .parse::<i64>()
-                        .map_err(|_| LyricParseError::BadTimestamp {
-                            line: line_no,
-                            text: raw.to_owned(),
-                        })?;
+            } else if tag.starts_with("offset:") {
+                // 已由 parse_lrc_global_offset 在解析歌词前统一读取。
             }
         }
         if !saw_tag {
@@ -332,7 +382,16 @@ pub fn parse_lrc(
         }
         let lyric = rest.trim();
         if lyric.is_empty() {
-            continue;
+            return Err(LyricParseError::EmptyText {
+                line: line_no,
+                text: raw.to_owned(),
+            });
+        }
+        if lrc_has_enhanced_word_timestamp(lyric) {
+            return Err(LyricParseError::EnhancedWordTimestamps {
+                line: line_no,
+                text: raw.to_owned(),
+            });
         }
         for seconds in stamps {
             #[allow(clippy::cast_precision_loss)]
@@ -360,4 +419,66 @@ pub fn parse_lrc(
     }
     lines.sort_by_key(|line| line.start_tick);
     Ok(lines)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::BTreeMap;
+
+    fn tempo() -> TempoMap {
+        TempoMap::new(120.0, BTreeMap::new())
+    }
+
+    #[test]
+    fn empty_timestamped_line_is_rejected_loudly() {
+        let error = parse_lrc("[00:01.00]\n[00:02.00]hello", &tempo(), 48_000)
+            .expect_err("带时间戳但没有文本的行不得静默丢弃");
+        assert!(
+            matches!(error, LyricParseError::EmptyText { line: 1, .. }),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn enhanced_word_timestamps_are_rejected_instead_of_stored_literally() {
+        let error = parse_lrc("[00:01.00]<00:01.50>hel<00:02.00>lo", &tempo(), 48_000)
+            .expect_err("增强 LRC 内联时间戳不得按字面存进歌词");
+        assert!(
+            matches!(
+                error,
+                LyricParseError::EnhancedWordTimestamps { line: 1, .. }
+            ),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn offset_applies_to_lines_before_the_offset_tag_too() {
+        let lines = parse_lrc(
+            "[00:01.00]first\n[00:02.00]second\n[offset:500]",
+            &tempo(),
+            48_000,
+        )
+        .expect("合法 LRC");
+        assert_eq!(lines.len(), 2);
+        assert!(
+            lines[0].start_tick > 0,
+            "positive offset must be applied globally, including earlier lines"
+        );
+        assert_eq!(
+            lines[0].start_tick, 2_880,
+            "1.5s @120bpm = 3 quarters = 2880 ticks"
+        );
+        assert_eq!(
+            lines[1].start_tick, 4_800,
+            "2.5s @120bpm = 5 quarters = 4800 ticks"
+        );
+    }
+
+    #[test]
+    fn offset_after_lines_no_longer_only_shifts_later_lines() {
+        let lines = parse_lrc("[offset:500]\n[00:01.00]only", &tempo(), 48_000).expect("合法 LRC");
+        assert_eq!(lines[0].start_tick, 2_880);
+    }
 }
