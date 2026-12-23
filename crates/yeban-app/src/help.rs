@@ -269,6 +269,7 @@ pub fn open_shortcuts(ui: &MainWindow) {
         .collect();
     ui.set_help_shortcut_rows(ModelRc::new(VecModel::from(rows)));
     ui.set_help_shortcuts_open(true);
+    ui.invoke_focus_help_shortcuts_dialog();
 }
 
 /// 关闭快捷键速查。

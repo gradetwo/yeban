@@ -1055,6 +1055,15 @@ jobs:
       - name: 失败摘要
         if: failure()
         run: |
+          # 把失败测试名以 annotation 暴露到公开的 job 页面（日志正文需登录才能看）。
+          if [ -f "$RUNNER_TEMP/gate.log" ]; then
+            grep -E '^== test 包|FAILED|panicked at|test result: FAILED' "$RUNNER_TEMP/gate.log" \
+              | tail -30 \
+              | sed 's/%/%25/g; s/\r/%0D/g' \
+              | while IFS= read -r line; do
+                  echo "::error title=workspace-test::$line"
+                done
+          fi
           {
             echo "### 工作区全量门禁未通过"
             echo '```text'

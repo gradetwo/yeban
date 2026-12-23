@@ -31,6 +31,8 @@ export component PresetLibraryDialog inherits Rectangle {
     accessible-id: "preset-library-dialog";
     accessible-label: @tr("原生预设库");
 
+    public function focus-modal() { focus-trap.focus(); }
+
     // 模态焦点陷阱：接管键盘并吞掉背景快捷键；Esc 关闭。
     focus-trap := FocusScope {
         x: 0px;

@@ -594,6 +594,9 @@ export component MainWindow inherits Window {
     public function focus-rename-project-dialog() { rename-project-dialog.focus-first-control(); }
     public function focus-project-info-dialog() { project-info-dialog.focus-first-control(); }
     public function focus-startup-chooser() { startup-chooser-dialog.focus-initial(); }
+    public function focus-help-shortcuts-dialog() { help-shortcuts-dialog.focus-modal(); }
+    public function focus-preset-library-dialog() { preset-library-dialog.focus-modal(); }
+    public function focus-plugin-panel-dialog() { plugin-panel-dialog.focus-modal(); }
     public function focus-sound-library-dialog() { sound-library-dialog.focus-first-control(); }
     public function focus-missing-sounds-dialog() { missing-sounds-dialog.focus-first-control(); }
     public function rebase-missing-sounds-focused-row-slot(slot: int) { missing-sounds-dialog.rebase-focused-row-slot(slot); }
@@ -4136,7 +4139,7 @@ export component MainWindow inherits Window {
             step-toggle(key, bar, step, on) => { root.drum-pattern-step-toggle(key, bar, step, on); }
         }
 
-        if root.plugin-panel-open : PluginPanelDialog {
+        if root.plugin-panel-open : plugin-panel-dialog := PluginPanelDialog {
             z: 9600;
             x: 0px;
             y: 0px;
@@ -4205,7 +4208,7 @@ export component MainWindow inherits Window {
             close => { root.template-chooser-open = false; }
         }
 
-        if root.preset-library-open : PresetLibraryDialog {
+        if root.preset-library-open : preset-library-dialog := PresetLibraryDialog {
             z: 9600;
             x: 0px;
             y: 0px;
@@ -4957,7 +4960,7 @@ export component MainWindow inherits Window {
             close => { root.about-open = false; }
         }
 
-        if root.help-shortcuts-open : ShortcutsDialog {
+        if root.help-shortcuts-open : help-shortcuts-dialog := ShortcutsDialog {
             z: 9800;
             x: 0px;
             y: 0px;

@@ -3286,6 +3286,7 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                 &search_query,
             );
             ui.set_preset_library_open(true);
+            ui.invoke_focus_preset_library_dialog();
         });
     }
 

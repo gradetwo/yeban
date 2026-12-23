@@ -7354,6 +7354,7 @@ pub fn wire_plugin_panel(ui: &MainWindow, port: Option<Rc<UndoPort>>) -> PluginL
             let ui = try_upgrade_ui!(weak);
             close_other_overlay_panels(&ui, OverlayPanel::PluginPanel);
             ui.set_plugin_panel_open(true);
+            ui.invoke_focus_plugin_panel_dialog();
             {
                 let rows = state.borrow().rows.clone();
                 ui.set_plugin_rows(ModelRc::new(VecModel::from(plugin_ui_rows(
