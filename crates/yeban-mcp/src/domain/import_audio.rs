@@ -66,6 +66,12 @@ pub struct DecodeFactsValue {
     pub declared_frames: Option<u64>,
     /// 声明时长与解出时长是否已对账通过。
     pub duration_reconciled: bool,
+    /// 容器标签里的标题（仅原样披露；未写入工程）。
+    pub container_title: Option<String>,
+    /// 容器标签里的艺术家（仅原样披露；未写入工程）。
+    pub container_artist: Option<String>,
+    /// 容器标签里的 loop 半开帧窗口（仅原样披露；未写入工程）。
+    pub container_loop_points: Option<(u64, u64)>,
 }
 
 impl DecodeFactsValue {
@@ -87,6 +93,9 @@ impl DecodeFactsValue {
             pcm_hash: asset.pcm_hash().as_str().to_owned(),
             declared_frames: asset.declared_frames(),
             duration_reconciled: asset.duration_is_reconciled(),
+            container_title: asset.title().map(str::to_owned),
+            container_artist: asset.artist().map(str::to_owned),
+            container_loop_points: asset.loop_points(),
         }
     }
 
@@ -103,6 +112,14 @@ impl DecodeFactsValue {
             "pcmHash": self.pcm_hash.clone(),
             "declaredFrames": self.declared_frames.map_or(Value::Null, Value::from),
             "durationReconciled": self.duration_reconciled,
+            "containerMetadata": {
+                "title": self.container_title.clone().map_or(Value::Null, Value::from),
+                "artist": self.container_artist.clone().map_or(Value::Null, Value::from),
+                "loopStartFrames": self.container_loop_points.map_or(Value::Null, |(start, _)| Value::from(start)),
+                "loopEndFrames": self.container_loop_points.map_or(Value::Null, |(_, end)| Value::from(end)),
+                "imported": false,
+                "note": "容器标题/艺术家/循环点仅作读数披露，当前工程模型不保存容器标签（不会写入片段名或资产索引）",
+            },
         })
     }
 }
@@ -169,6 +186,7 @@ impl AudioImport {
             "notes": notes(
                 self.bytes.is_some(),
                 self.placement.as_ref().map(|_| self.placement_created()),
+                &self.facts,
             ),
         }))
     }
@@ -210,7 +228,11 @@ pub fn budget_value() -> Value {
 }
 
 /// 如实登记的边界（不藏在错误码后面）。
-fn notes(registered_bytes: bool, placement_created: Option<bool>) -> Vec<&'static str> {
+fn notes(
+    registered_bytes: bool,
+    placement_created: Option<bool>,
+    facts: &DecodeFactsValue,
+) -> Vec<&'static str> {
     let mut notes = vec![
         "CAS 池的字节不是 Op 的载荷 (模型 Op 全集没有资产变体) ⇒ 撤销 clip_pool 条目不会回收池里的字节 (needs-2)",
         "工程 assets 索引 (许可/原路径/字节数) 由本工具在同一批里声明 (Op::SetAsset, old_asset=None = 创建) ⇒ 许可留痕 (MUST-GATE-014) 与片段一起落地、一起撤销; 撤销**不**回收 CAS 池里的字节 (needs-2 仍开着)",
@@ -229,6 +251,14 @@ fn notes(registered_bytes: bool, placement_created: Option<bool>) -> Vec<&'stati
         None => {
             notes.push("本次没有要求摆放 (未给 trackId) ⇒ 片段只在 clip_pool 里, 渲染不会遍历到它")
         }
+    }
+    if facts.container_title.is_some()
+        || facts.container_artist.is_some()
+        || facts.container_loop_points.is_some()
+    {
+        notes.push(
+            "容器元数据未导入：标题/艺术家/循环点只在 decoded.containerMetadata 里原样披露，工程模型与资产索引不保存这些标签",
+        );
     }
     notes
 }
