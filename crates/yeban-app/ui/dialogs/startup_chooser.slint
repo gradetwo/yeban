@@ -443,11 +443,11 @@ export component StartupChooserDialog inherits Rectangle {
             y: 68px + 88px;
             width: 168px;
             height: 40px;
-            // F3（2019582 残留）：演示是新用户主入口，常驻 accent 底/边与副题，
-            // 不与其它分类等权；选中时底色再加深一档。
-            background: Tokens.accent.mix(Tokens.bg-shell, root.category == 2 ? 0.28 : 0.16);
+            // 演示是新用户主入口：未选中只留淡 accent 底与副题，选中才加 accent 边框，
+            // 避免切到「最近打开」后两个导航项同时像被高亮。
+            background: Tokens.accent.mix(Tokens.bg-shell, root.category == 2 ? 0.28 : 0.06);
             border-radius: Tokens.radius-md;
-            border-width: 1px;
+            border-width: root.category == 2 ? 1px : 0px;
             border-color: Tokens.accent;
             accessible-role: button;
             accessible-id: "startup-nav-demos";

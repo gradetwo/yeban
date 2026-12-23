@@ -4458,7 +4458,8 @@ export component MainWindow inherits Window {
                 x: (parent.width - self.width) / 2;
                 y: (parent.height - self.height) / 2;
                 width: min(520px, parent.width - 40px);
-                height: min(480px, parent.height - 40px);
+                // 高度随候选数收缩：仅有 1 条草稿时不再留约 300px 空白把按钮压到底部。
+                height: max(240px, min(parent.height - 40px, 180px + root.recovery-paths.length * 48px));
                 background: Tokens.bg-panel;
                 border-radius: Tokens.radius-md;
                 border-width: 1px;
