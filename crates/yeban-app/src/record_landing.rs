@@ -700,7 +700,7 @@ pub fn land_recording_plan_at(
         })
         .collect();
     ensure_no_overlap(&project, &placements, &removed)?;
-    let mut ops = plan.ops;
+    let mut ops = plan.ops.clone();
     ops.extend(punch_removals);
     ensure_recording_asset_op(
         &mut ops,
@@ -709,12 +709,30 @@ pub fn land_recording_plan_at(
         &plan.path,
         plan.bytes.len(),
     );
-    for placed in &placements {
-        ops.push(Op::AddClipPlacement {
+    // 多轨同步录音：每条武装轨各自落独立片段身份（避免三轨共享同一条 clip 且同名，
+    // 让逐轨编辑/改名/删除不会串到别轨）；第一条沿用 plan.clip，其余克隆新身份。
+    let mut per_track_ops: Vec<Op> = Vec::new();
+    for (index, placed) in placements.iter_mut().enumerate() {
+        let mut placement = placed.placement;
+        if index > 0 {
+            let mut extra_clip = plan.clip.clone();
+            extra_clip.id = EntityId::new();
+            let track_name = project
+                .tracks
+                .get(&placed.track_id)
+                .map(|track| track.name.as_str())
+                .unwrap_or("Audio");
+            extra_clip.name = format!("{} ({track_name})", plan.clip.name);
+            placement.clip_id = extra_clip.id;
+            placed.placement = placement;
+            per_track_ops.push(Op::AddClip { clip: extra_clip });
+        }
+        per_track_ops.push(Op::AddClipPlacement {
             track_id: placed.track_id,
-            placement: placed.placement,
+            placement,
         });
     }
+    ops.extend(per_track_ops);
     let commit = if ops.is_empty() {
         None
     } else {
