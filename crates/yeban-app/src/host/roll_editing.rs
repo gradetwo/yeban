@@ -3583,7 +3583,7 @@ pub(super) fn region_fade_view(
     // 落在静音或 MIDI 摆放时不得称「自动交叉淡化已启用」，与 MIDI 片段
     // 重叠也不报交叉淡化。
     let audible_audio = |candidate: &yeban_model::project::ClipPlacement| {
-        !candidate.muted
+        project.placement_is_audible(candidate)
             && project
                 .clip_pool
                 .get(&candidate.clip_id)
@@ -6412,8 +6412,11 @@ pub fn clip_fade_containment_notices(
         }
         let mut entries: Vec<(EntityId, u64, u64, yeban_model::clip_fade::ClipFadeInterval)> =
             Vec::new();
+        if !project.track_is_audible(track_id) {
+            continue;
+        }
         for placement in track_ref.clips.values() {
-            if placement.muted {
+            if !project.placement_is_audible(placement) {
                 continue;
             }
             let entry = some_or_continue!(project.clip_pool.get(&placement.clip_id));
