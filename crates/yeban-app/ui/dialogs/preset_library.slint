@@ -11,10 +11,12 @@ export component PresetLibraryDialog inherits Rectangle {
     in property <string> sample-library-status: "";
     in property <bool> sample-library-downloading: false;
     in-out property <string> save-name: "";
+    in-out property <string> search-text: "";
     in-out property <string> save-scope: "track";
     in-out property <string> error: "";
 
     callback apply-preset(string);
+    callback search-changed(string);
     callback save-preset(string, string);
     callback delete-preset(string);
     callback rename-preset(string, string);
@@ -458,9 +460,81 @@ export component PresetLibraryDialog inherits Rectangle {
             accessible-id: "preset-library-list";
             accessible-label: @tr("预设列表");
 
+            Rectangle {
+                x: 8px;
+                y: 6px;
+                width: parent.width - 16px;
+                height: 28px;
+                background: Tokens.texture-physical ? Tokens.void-brush : Tokens.bg-void;
+                border-radius: Tokens.radius-sm;
+                border-width: 1px;
+                border-color: Tokens.line-strong;
+                Text {
+                    x: 10px;
+                    y: 0px;
+                    width: 36px;
+                    height: parent.height;
+                    text: @tr("检索");
+                    font-family: Tokens.font-ui;
+                    font-size: Tokens.font-size-xs;
+                    color: Tokens.ink-2;
+                    vertical-alignment: center;
+                }
+                preset_search_input := ImeAwareTextInput {
+                    x: 48px;
+                    y: 0px;
+                    width: parent.width - 80px;
+                    height: parent.height;
+                    text <=> root.search-text;
+                    single-line: true;
+                    font-family: Tokens.font-ui;
+                    font-size: Tokens.font-size-sm;
+                    color: Tokens.ink-1;
+                    vertical-alignment: center;
+                    accessible-role: text-input;
+                    accessible-id: "preset-library-search-input";
+                    accessible-label: @tr("检索");
+                    accessible-value: root.search-text;
+                    accessible-read-only: false;
+                    edited => { root.search-changed(self.text); }
+                }
+                if root.search-text != "" : Rectangle {
+                    x: parent.width - 28px;
+                    y: 5px;
+                    width: 18px;
+                    height: 18px;
+                    border-radius: 3px;
+                    background: preset_search_clear_touch.has-hover ? Tokens.line : transparent;
+                    accessible-role: button;
+                    accessible-id: "preset-library-search-clear";
+                    accessible-label: @tr("清除");
+                    accessible-action-default => {
+                        root.search-text = "";
+                        root.search-changed("");
+                    }
+                    Text {
+                        width: parent.width;
+                        height: parent.height;
+                        text: "×";
+                        font-family: Tokens.font-ui;
+                        font-size: Tokens.font-size-sm;
+                        color: Tokens.ink-1;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    preset_search_clear_touch := TouchArea {
+                        mouse-cursor: MouseCursor.pointer;
+                        clicked => {
+                            root.search-text = "";
+                            root.search-changed("");
+                        }
+                    }
+                }
+            }
+
             if root.rows.length == 0 : UiText {
                 x: Tokens.space-6;
-                y: Tokens.space-6;
+                y: 44px;
                 width: parent.width - 48px;
                 height: 24px;
                 text: root.sample-library-missing
@@ -472,9 +546,9 @@ export component PresetLibraryDialog inherits Rectangle {
 
             Flickable {
                 x: 0;
-                y: 0;
+                y: 38px;
                 width: parent.width;
-                height: parent.height;
+                height: parent.height - 38px;
                 content-width: self.width;
                 content-height: max(self.height, root.rows.length * 44px);
                 interactive: true;

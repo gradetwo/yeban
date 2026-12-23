@@ -3109,6 +3109,36 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
         ))
     }
 
+    fn filter_rows(
+        rows: &[crate::ui::PresetRowData],
+        query: &str,
+    ) -> Vec<crate::ui::PresetRowData> {
+        let needle = query.trim().to_lowercase();
+        if needle.is_empty() {
+            return rows.to_vec();
+        }
+        rows.iter()
+            .filter(|row| {
+                [
+                    row.name.as_str(),
+                    row.instrument.as_str(),
+                    row.detail.as_str(),
+                    row.kind.as_str(),
+                    row.id.as_str(),
+                ]
+                .iter()
+                .any(|field| field.to_lowercase().contains(&needle))
+            })
+            .cloned()
+            .collect()
+    }
+
+    fn publish_rows(ui: &MainWindow, rows: Vec<crate::ui::PresetRowData>) {
+        if !update_model_in_place(&ui.get_preset_rows(), &rows, |c, v| c == v, Clone::clone) {
+            ui.set_preset_rows(ModelRc::new(VecModel::from(rows)));
+        }
+    }
+
     fn refresh_current_track(ui: &MainWindow, port: Option<&Rc<UndoPort>>) {
         let Some(track_info) = port.and_then(|port| {
             port.with_project(|project| {
@@ -3153,6 +3183,8 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
         ui: &MainWindow,
         port: Option<&Rc<UndoPort>>,
         generation: &std::sync::Arc<std::sync::atomic::AtomicU64>,
+        all_rows: &std::sync::Arc<std::sync::Mutex<Vec<crate::ui::PresetRowData>>>,
+        search_query: &std::sync::Arc<std::sync::Mutex<String>>,
     ) {
         let embedded = match embedded_table(port) {
             Ok(table) => table,
@@ -3160,6 +3192,8 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
         };
         let generation_now = generation.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
         let generation_for_worker = std::sync::Arc::clone(generation);
+        let all_rows_worker = std::sync::Arc::clone(all_rows);
+        let query_worker = std::sync::Arc::clone(search_query);
         let weak = ui.as_weak();
         let spawn = std::thread::Builder::new()
             .name("preset-library-list".to_owned())
@@ -3183,18 +3217,21 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                             }
                             ui.set_preset_sample_library_missing(missing);
                             ui.set_preset_sample_library_message(message.into());
-                            if !update_model_in_place(
-                                &ui.get_preset_rows(),
-                                &rows,
-                                |c, v| c == v,
-                                Clone::clone,
-                            ) {
-                                ui.set_preset_rows(ModelRc::new(VecModel::from(rows)));
-                            }
+                            *all_rows_worker.lock().unwrap_or_else(|e| e.into_inner()) =
+                                rows.clone();
+                            let query = query_worker
+                                .lock()
+                                .unwrap_or_else(|e| e.into_inner())
+                                .clone();
+                            publish_rows(&ui, filter_rows(&rows, &query));
                         }
                         Err(message) => {
                             ui.set_preset_error(message.clone().into());
                             crate::toast::notify(&ui, format!("[预设] {message}"), false);
+                            all_rows_worker
+                                .lock()
+                                .unwrap_or_else(|e| e.into_inner())
+                                .clear();
                             ui.set_preset_rows(ModelRc::new(VecModel::from(Vec::new())));
                         }
                     }
@@ -3209,9 +3246,11 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
         ui: &MainWindow,
         port: Option<&Rc<UndoPort>>,
         generation: &std::sync::Arc<std::sync::atomic::AtomicU64>,
+        all_rows: &std::sync::Arc<std::sync::Mutex<Vec<crate::ui::PresetRowData>>>,
+        search_query: &std::sync::Arc<std::sync::Mutex<String>>,
     ) {
         refresh_current_track(ui, port);
-        refresh_rows_async(ui, port, generation);
+        refresh_rows_async(ui, port, generation, all_rows, search_query);
     }
 
     fn fail(ui: &MainWindow, message: String) {
@@ -3225,16 +3264,40 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
     }
 
     let generation = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
+    let all_rows: std::sync::Arc<std::sync::Mutex<Vec<crate::ui::PresetRowData>>> =
+        std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let search_query: std::sync::Arc<std::sync::Mutex<String>> =
+        std::sync::Arc::new(std::sync::Mutex::new(String::new()));
 
     {
         let weak = ui.as_weak();
         let port_open = port.clone();
         let generation = std::sync::Arc::clone(&generation);
+        let all_rows = std::sync::Arc::clone(&all_rows);
+        let search_query = std::sync::Arc::clone(&search_query);
         ui.on_open_preset_library(move || {
             let ui = upgrade_ui!(weak);
             ui.set_preset_error("".into());
-            refresh(&ui, port_open.as_ref(), &generation);
+            refresh(
+                &ui,
+                port_open.as_ref(),
+                &generation,
+                &all_rows,
+                &search_query,
+            );
             ui.set_preset_library_open(true);
+        });
+    }
+
+    {
+        let weak = ui.as_weak();
+        let all_rows = std::sync::Arc::clone(&all_rows);
+        let search_query = std::sync::Arc::clone(&search_query);
+        ui.on_preset_search_changed(move |query| {
+            let ui = upgrade_ui!(weak);
+            *search_query.lock().unwrap_or_else(|e| e.into_inner()) = query.to_string();
+            let rows = all_rows.lock().unwrap_or_else(|e| e.into_inner()).clone();
+            publish_rows(&ui, filter_rows(&rows, query.as_str()));
         });
     }
 
@@ -3249,6 +3312,8 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
         let weak = ui.as_weak();
         let port_apply = port.clone();
         let generation = std::sync::Arc::clone(&generation);
+        let all_rows_apply = std::sync::Arc::clone(&all_rows);
+        let search_apply = std::sync::Arc::clone(&search_query);
         ui.on_preset_apply(move |preset_id| {
             let ui = try_upgrade_ui!(weak);
             let Some(port) = port_apply.as_ref() else {
@@ -3263,6 +3328,8 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
             });
             let weak_bg = weak.clone();
             let generation_bg = std::sync::Arc::clone(&generation);
+            let all_rows_bg = std::sync::Arc::clone(&all_rows_apply);
+            let search_bg = std::sync::Arc::clone(&search_apply);
             let _ = std::thread::Builder::new()
                 .name("yeban-preset-apply".to_owned())
                 .spawn(move || {
@@ -3318,7 +3385,17 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                         ) {
                             return fail(&ui, format!("提交被拒：{refusal}"));
                         }
-                        refresh(&ui, Some(&port), &generation_bg);
+                        {
+                            let all_rows = std::sync::Arc::clone(&all_rows_bg);
+                            let search_query = std::sync::Arc::clone(&search_bg);
+                            refresh(
+                                &ui,
+                                Some(&port),
+                                &generation_bg,
+                                &all_rows,
+                                &search_query,
+                            );
+                        }
                         let mut message = crate::trf!("已应用「{}」到 {}", resolved.name, track_id);
                         if !sends_skipped.is_empty() {
                             message
@@ -3334,6 +3411,8 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
         let weak = ui.as_weak();
         let port_save = port.clone();
         let generation = std::sync::Arc::clone(&generation);
+        let all_rows_save = std::sync::Arc::clone(&all_rows);
+        let search_save = std::sync::Arc::clone(&search_query);
         ui.on_preset_save(move |name, _scope| {
             let ui = try_upgrade_ui!(weak);
             let Some(port) = port_save.as_ref() else {
@@ -3357,6 +3436,8 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
             let weak_bg = weak.clone();
             let embedded_for_refresh = embedded_table(Some(port)).unwrap_or_default();
             let generation_bg = std::sync::Arc::clone(&generation);
+            let all_rows_bg = std::sync::Arc::clone(&all_rows_save);
+            let search_bg = std::sync::Arc::clone(&search_save);
             std::thread::spawn(move || {
                 let write_res = preset::write_user_preset_file(&path, &preset)
                     .map_err(|error| fault_text(&error));
@@ -3375,14 +3456,9 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                             }
                             ui.set_preset_sample_library_missing(missing);
                             ui.set_preset_sample_library_message(message.into());
-                            if !update_model_in_place(
-                                &ui.get_preset_rows(),
-                                &rows,
-                                |c, v| c == v,
-                                Clone::clone,
-                            ) {
-                                ui.set_preset_rows(ModelRc::new(VecModel::from(rows)));
-                            }
+                            *all_rows_bg.lock().unwrap_or_else(|e| e.into_inner()) = rows.clone();
+                            let query = search_bg.lock().unwrap_or_else(|e| e.into_inner()).clone();
+                            publish_rows(&ui, filter_rows(&rows, &query));
                         }
                         succeed(
                             &ui,
@@ -3407,6 +3483,8 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
         let weak = ui.as_weak();
         let port_delete = port.clone();
         let generation = std::sync::Arc::clone(&generation);
+        let all_rows_delete = std::sync::Arc::clone(&all_rows);
+        let search_delete = std::sync::Arc::clone(&search_query);
         ui.on_preset_delete(move |preset_id| {
             let ui = try_upgrade_ui!(weak);
             let port = some_or_return!(port_delete.as_ref(), fail(&ui, "当前没有可提交的工程会话".to_owned()));
@@ -3445,6 +3523,8 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
             });
             let weak_bg = weak.clone();
             let generation_bg = std::sync::Arc::clone(&generation);
+            let all_rows_bg = std::sync::Arc::clone(&all_rows_delete);
+            let search_bg = std::sync::Arc::clone(&search_delete);
             let _ = std::thread::Builder::new()
                 .name("yeban-preset-delete".to_owned())
                 .spawn(move || {
@@ -3461,7 +3541,7 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                                 current_entries
                                     .retain(|(known, _)| Some(known.as_str()) != entry.as_deref());
                                 port.replace_embedded_presets(current_entries);
-                                refresh(&ui, Some(&port), &generation_bg);
+                                refresh(&ui, Some(&port), &generation_bg, &all_rows_bg, &search_bg);
                                 succeed(
                                     &ui,
                                     &format!(
@@ -3483,7 +3563,7 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                                 current_entries
                                     .retain(|(known, _)| Some(known.as_str()) != entry.as_deref());
                                 port.replace_embedded_presets(current_entries);
-                                refresh(&ui, Some(&port), &generation_bg);
+                                refresh(&ui, Some(&port), &generation_bg, &all_rows_bg, &search_bg);
                                 succeed(&ui, &format!("已删除工程内嵌预设 `{preset_id_str}`"));
                             }
                             Err(error) => fail(&ui, fault_text(&error)),
@@ -3497,6 +3577,8 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
         let weak = ui.as_weak();
         let port_rename = port.clone();
         let generation = std::sync::Arc::clone(&generation);
+        let all_rows_rename = std::sync::Arc::clone(&all_rows);
+        let search_rename = std::sync::Arc::clone(&search_query);
         ui.on_preset_rename(move |preset_id, name| {
             let ui = try_upgrade_ui!(weak);
             let port = some_or_return!(
@@ -3523,6 +3605,8 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
             });
             let weak_bg = weak.clone();
             let generation_bg = std::sync::Arc::clone(&generation);
+            let all_rows_bg = std::sync::Arc::clone(&all_rows_rename);
+            let search_bg = std::sync::Arc::clone(&search_rename);
             let _ = std::thread::Builder::new()
                 .name("yeban-preset-rename".to_owned())
                 .spawn(move || {
@@ -3573,7 +3657,7 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                                     }
                                 }
                                 port.replace_embedded_presets(current_entries);
-                                refresh(&ui, Some(&port), &generation_bg);
+                                refresh(&ui, Some(&port), &generation_bg, &all_rows_bg, &search_bg);
                                 succeed(
                                     &ui,
                                     &format!("已重命名为「{trimmed}」（{}）", path.display()),
@@ -3592,7 +3676,13 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                                         Ok(bytes) => {
                                             current_entries[index].1 = bytes;
                                             port.replace_embedded_presets(current_entries);
-                                            refresh(&ui, Some(&port), &generation_bg);
+                                            refresh(
+                                                &ui,
+                                                Some(&port),
+                                                &generation_bg,
+                                                &all_rows_bg,
+                                                &search_bg,
+                                            );
                                             succeed(
                                                 &ui,
                                                 &format!("已重命名工程内嵌预设为「{trimmed}」"),
@@ -3616,6 +3706,8 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
         let weak = ui.as_weak();
         let port_bypass = port.clone();
         let generation = std::sync::Arc::clone(&generation);
+        let all_rows_bypass = std::sync::Arc::clone(&all_rows);
+        let search_bypass = std::sync::Arc::clone(&search_query);
         ui.on_preset_bypass_toggle(move |bypassed| {
             let ui = try_upgrade_ui!(weak);
             let Some(port) = port_bypass.as_ref() else {
@@ -3643,7 +3735,13 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
             if let Err(refusal) = port.commit_ops(now_ms(), &message, ops) {
                 return fail(&ui, format!("提交被拒：{refusal}"));
             }
-            refresh(&ui, Some(port), &generation);
+            refresh(
+                &ui,
+                Some(port),
+                &generation,
+                &all_rows_bypass,
+                &search_bypass,
+            );
             let mut message = if bypassed {
                 format!("已旁通 {track_id} 的预设处理")
             } else {

@@ -1677,6 +1677,7 @@ export component MainWindow inherits Window {
     callback template-manage-rename(int, string);
     callback open-preset-library();
     callback preset-apply(string);
+    callback preset-search-changed(string);
     callback preset-save(string, string);
     callback preset-delete(string);
     callback preset-rename(string, string);
@@ -4223,6 +4224,7 @@ export component MainWindow inherits Window {
             sample-library-downloading: root.sample-library-downloading;
             download-sample-library => { root.sample-library-download(); }
             apply-preset(id) => { root.preset-apply(id); }
+            search-changed(q) => { root.preset-search-changed(q); }
             save-preset(name, scope) => { root.preset-save(name, scope); }
             delete-preset(id) => { root.preset-delete(id); }
             rename-preset(id, name) => { root.preset-rename(id, name); }
