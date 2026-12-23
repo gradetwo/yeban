@@ -4163,13 +4163,20 @@ pub(super) fn commit_mixer_fader_volume(
     };
     let id = ok_or_return!(track_id.parse::<yeban_model::EntityId>(), false);
     let automation_target = yeban_model::AutomationTarget::TrackVolume { track_id: id };
-    let mut ops = vec![yeban_model::Op::SetParam {
-        target: automation_target,
-        old_val: old_db,
-        new_val: new_db,
-    }];
+    let static_old_db = port
+        .with_project(|project| project.tracks.get(&id).map(|track| track.volume_db))
+        .flatten()
+        .unwrap_or(old_db);
+    let mut ops = Vec::new();
+    if static_old_db.to_bits() != new_db.to_bits() {
+        ops.push(yeban_model::Op::SetParam {
+            target: automation_target,
+            old_val: static_old_db,
+            new_val: new_db,
+        });
+    }
     let mut is_auto_record = false;
-    if matches!(target, MixerTarget::Track { .. }) && ui.get_playing() {
+    if matches!(target, MixerTarget::Track { .. }) {
         let tick = playhead_tick(ui);
         let auto_ops = port
             .with_project(|project| {
@@ -4199,6 +4206,9 @@ pub(super) fn commit_mixer_fader_volume(
             .flatten()
     {
         ops.push(lane_op);
+    }
+    if ops.is_empty() {
+        return true;
     }
     let pure_scalar = !is_auto_record && ops.len() == 1;
     let res = if is_auto_record {
@@ -4322,17 +4332,42 @@ pub fn wire_mixer_edit(ui: &MainWindow, port: &Rc<UndoPort>) {
                 return;
             };
             match mixer_track_state(&port, &track_id) {
-                Some(state) => begin_mixer_gesture(
-                    &ui,
-                    &gesture,
-                    MixerGesture::Fader {
-                        target: MixerTarget::Track { index, track_id },
-                        start_db: state.volume_db,
-                        start_y: pointer_y,
-                        last_db: state.volume_db,
-                        moved: false,
-                    },
-                ),
+                Some(state) => {
+                    let start_db = if ui.get_playing() {
+                        let tick = playhead_tick(&ui);
+                        track_id
+                            .parse::<yeban_model::EntityId>()
+                            .ok()
+                            .and_then(|id| {
+                                port.with_project(|project| {
+                                    project
+                                        .automation_value_at(
+                                            &yeban_model::AutomationTarget::TrackVolume {
+                                                track_id: id,
+                                            },
+                                            tick,
+                                        )
+                                        .ok()
+                                        .flatten()
+                                })
+                                .flatten()
+                            })
+                            .unwrap_or(state.volume_db)
+                    } else {
+                        state.volume_db
+                    };
+                    begin_mixer_gesture(
+                        &ui,
+                        &gesture,
+                        MixerGesture::Fader {
+                            target: MixerTarget::Track { index, track_id },
+                            start_db,
+                            start_y: pointer_y,
+                            last_db: start_db,
+                            moved: false,
+                        },
+                    )
+                }
                 None => {
                     end_mixer_gesture(&ui, &gesture);
                 }

@@ -3823,6 +3823,13 @@ pub fn wire_aether_actions(
                                     if let Ok(mut gate) = STEMS_OVERWRITE_GATE.lock() {
                                         gate.cancel();
                                     }
+                                    report_notice(
+                                        &ui,
+                                        &crate::tr!(
+                                            "分轨导出已取消：未选择输出目录，没有写出任何文件。若系统没有可用的文件夹对话框（Linux 缺少 xdg-desktop-portal 时常见），可在命令行用 --export-stems <目录> 导出；默认目录见导出分轨说明。"
+                                        ),
+                                        true,
+                                    );
                                     return;
                                 }
                             }

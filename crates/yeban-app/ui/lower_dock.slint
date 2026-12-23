@@ -3929,6 +3929,13 @@ export component UnifiedLowerDock inherits Rectangle {
                     accessible-role: region;
                     accessible-id: "mixer-eq-panel";
                     accessible-label: @tr("通道条参数编辑面（六段 EQ + 压缩 / 动态 EQ / 宽度）");
+                    // 先占位整块面板：拦截指针/悬停，避免穿透到下层推子与 Pan 悬停提示。
+                    TouchArea {
+                        x: 0px;
+                        y: 0px;
+                        width: parent.width;
+                        height: parent.height;
+                    }
                     Text {
                         x: 10px;
                         y: 4px;
@@ -4030,6 +4037,7 @@ export component UnifiedLowerDock inherits Rectangle {
                                             border-width: 1px;
                                             border-color: root.eq-connected(root.eq-open-track, band) ? Tokens.line : Theme.status-warn;
                                             band_gain := ImeAwareTextInput {
+                                                select-all-on-focus: true;
                                                 x: 4px; y: 2px; width: parent.width - 8px; height: parent.height - 4px;
                                                 text: root.eq-gain(root.eq-open-track, band);
                                                 single-line: true;
@@ -4052,6 +4060,7 @@ export component UnifiedLowerDock inherits Rectangle {
                                             border-width: 1px;
                                             border-color: root.eq-connected(root.eq-open-track, band) ? Tokens.line : Theme.status-warn;
                                             band_freq := ImeAwareTextInput {
+                                                select-all-on-focus: true;
                                                 x: 4px; y: 2px; width: parent.width - 8px; height: parent.height - 4px;
                                                 text: root.eq-freq(root.eq-open-track, band);
                                                 single-line: true;
@@ -4074,6 +4083,7 @@ export component UnifiedLowerDock inherits Rectangle {
                                             border-width: 1px;
                                             border-color: Tokens.line;
                                             band_q := ImeAwareTextInput {
+                                                select-all-on-focus: true;
                                                 x: 4px; y: 2px; width: parent.width - 8px; height: parent.height - 4px;
                                                 text: root.eq-q(root.eq-open-track, band);
                                                 single-line: true;
@@ -4134,6 +4144,7 @@ export component UnifiedLowerDock inherits Rectangle {
                                         border-width: 1px;
                                         border-color: Tokens.line;
                                         param_value := ImeAwareTextInput {
+                                            select-all-on-focus: true;
                                             x: 4px; y: 2px; width: parent.width - 8px; height: parent.height - 4px;
                                             text: root.track-strip-params[root.eq-open-track].values[param_index];
                                             single-line: true;

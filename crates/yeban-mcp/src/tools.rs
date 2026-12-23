@@ -94,7 +94,7 @@ pub const SPEC_ID_PREFIX: &str = "MCP-TOOL-";
 pub const STDIO_SESSION_SCOPE_NOTE: &str = "stdio 活跃工程每进程独立; 新会话先 yeban_open_project";
 
 /// `yeban_midi_input_probe` 的**构建前提标注**（T-FIX-1980）。
-pub const MIDI_INPUT_BUILD_FEATURE_NOTE: &str = "buildFeatureRequired: midi-input —— 未编译该 feature 的构建调用回结构化不可用 (errorKind: buildFeatureRequired), ⛔ 不是硬件冲突；官方默认档已含";
+pub const MIDI_INPUT_BUILD_FEATURE_NOTE: &str = "buildFeatureRequired: midi-input —— 未编译该 feature 的构建调用回结构化不可用 (errorKind: buildFeatureRequired), ⛔ 不是硬件冲突；yeban-app 默认档已含，独立 yeban-mcp 默认档不含";
 
 /// 契约里的错误码 [MCP-TOOL-001..010]。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -2228,7 +2228,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         spec_id: "MCP-TOOL-EXT-MIDI-INPUT",
         name: "yeban_midi_input_probe",
         category: ToolCategory::Query,
-        summary: "打开一个物理 MIDI 输入端口并收一段事件窗口（只读；官方 nightly/release 默认档已含 `midi-input`；未启用或无端口时如实报结构化不可用；独立构建需 `--features midi-input`）。端口只在事件窗口内持有，返回前关闭；不注册进会话 registry、不改工程、不落盘。",
+        summary: "打开一个物理 MIDI 输入端口并收一段事件窗口（只读；yeban-app 默认档已含 `midi-input`；独立 `yeban-mcp` 默认档**不含**该 feature，未启用时如实报结构化不可用（errorKind: buildFeatureRequired），需 `--features midi-input` 重新构建）。端口只在事件窗口内持有，返回前关闭；不注册进会话 registry、不改工程、不落盘。",
         scope: Scope::AppAdmin,
         side_effect: SideEffect::ReadOnly,
         params: &[

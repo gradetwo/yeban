@@ -29,6 +29,7 @@
         "masterFaderAboveUnity",
         "missingAsset",
         "missingAudioAssets",
+        "monoDownmix",
         "multipleInternalInstruments",
         "noOp",
         "normalizeIgnoredByTargetLufs",

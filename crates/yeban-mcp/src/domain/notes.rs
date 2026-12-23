@@ -6293,13 +6293,13 @@ fn read_channel(object: &Map<String, Value>) -> Result<Option<u8>, Fault> {
 }
 
 /// 单音符 `syllable` 字节上限（Batch 20 #30：拦截 100k 歌词炸弹）。
-const MAX_SYLLABLE_BYTES: usize = 128;
+const MAX_SYLLABLE_BYTES: usize = yeban_model::project::MAX_NOTE_SYLLABLE_BYTES;
 
 /// 单音符 `phonemes` 项数上限。
-const MAX_PHONEMES_LEN: usize = 32;
+const MAX_PHONEMES_LEN: usize = yeban_model::project::MAX_NOTE_PHONEMES;
 
 /// 单个音素字符串字节上限。
-const MAX_PHONEME_BYTES: usize = 64;
+const MAX_PHONEME_BYTES: usize = yeban_model::project::MAX_NOTE_PHONEME_BYTES;
 
 /// 读可选的 `note.syllable`（歌词音节，缺省 = `None`）。
 fn read_syllable(object: &Map<String, Value>) -> Result<Option<String>, Fault> {

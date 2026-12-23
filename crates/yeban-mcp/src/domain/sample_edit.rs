@@ -36,6 +36,10 @@ pub enum SampleEditPlan {
         sample_rate: u32,
         /// 精修收据读数。
         report: VocalPolishReport,
+        /// 输入原始声道数。
+        input_channels: usize,
+        /// 输入混缩/相位告警（非阻断）。
+        warnings: Vec<Value>,
     },
     /// `audio_to_midi`：已提取的音符（只读，不落盘）。
     Midi {
@@ -72,7 +76,17 @@ impl SampleEditPlan {
                 samples,
                 sample_rate,
                 report,
-            } => polish_value(input, out_path, samples.len(), *sample_rate, report),
+                input_channels,
+                warnings,
+            } => polish_value(
+                input,
+                out_path,
+                samples.len(),
+                *sample_rate,
+                report,
+                *input_channels,
+                warnings,
+            ),
             Self::Midi {
                 input,
                 bpm,
@@ -98,6 +112,8 @@ impl SampleEditPlan {
                 samples,
                 sample_rate,
                 report,
+                input_channels,
+                warnings,
             } => {
                 yeban_sample_edit::write_wav_mono(out_path, samples, *sample_rate)
                     .map_err(slicer_fault)?;
@@ -107,6 +123,8 @@ impl SampleEditPlan {
                     samples.len(),
                     *sample_rate,
                     report,
+                    *input_channels,
+                    warnings,
                 )))
             }
             Self::Midi {
@@ -176,15 +194,20 @@ fn polish_value(
     sample_count: usize,
     sample_rate: u32,
     report: &VocalPolishReport,
+    input_channels: usize,
+    warnings: &[Value],
 ) -> Value {
     serde_json::json!({
         "input": input.display().to_string(),
         "outPath": out_path.display().to_string(),
         "sampleRate": sample_rate,
         "samples": sample_count,
+        "inputChannels": input_channels,
+        "outputChannels": 1,
         "gatedSamples": report.gated_samples,
         "breathSpans": report.breath_spans,
         "eqAppliedBands": report.eq_applied_bands,
+        "warnings": warnings,
     })
 }
 
@@ -566,7 +589,23 @@ pub fn plan_polish_vocal(call: &ToolCall) -> Result<Plan, Fault> {
     let gaps = breath_gaps(call)?;
     let notes = refined_notes(call)?;
     let bands = note_eq_bands(call)?;
-    let (mono, sample_rate) = yeban_sample_edit::load_wav_mono(&input).map_err(slicer_fault)?;
+    let load_info = yeban_sample_edit::load_wav_mono_with_info(&input).map_err(slicer_fault)?;
+    let mono = load_info.mono;
+    let sample_rate = load_info.sample_rate;
+    let input_channels = load_info.channels;
+    let mut warnings = Vec::new();
+    if input_channels > 1 {
+        let phase_cancelled = load_info.diagnostic == "phaseCancelledStereo";
+        warnings.push(serde_json::json!({
+            "code": if phase_cancelled { "stereoPhaseCancellation" } else { "monoDownmix" },
+            "severity": "warning",
+            "blocking": false,
+            "inputChannels": input_channels,
+            "outputChannels": 1,
+            "diagnostic": load_info.diagnostic,
+            "hint": "polish_vocal 固定按单声道处理并输出单声道：多声道输入按 (L+R)/2 混缩，立体声信息不保留；反相输入会在混缩时抵消。需要保留立体声请改用其他处理链。",
+        }));
+    }
     let nyquist = sample_rate as f32 / 2.0;
     for band in &bands {
         let Some(note) = notes.get(band.note_index) else {
@@ -621,6 +660,8 @@ pub fn plan_polish_vocal(call: &ToolCall) -> Result<Plan, Fault> {
         samples,
         sample_rate,
         report,
+        input_channels,
+        warnings,
     })))
 }
 

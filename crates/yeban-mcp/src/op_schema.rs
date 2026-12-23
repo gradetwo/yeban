@@ -259,12 +259,17 @@ fn note_object() -> Value {
             "slide": slide_schema("滑音（可选，缺省 = 无滑音）。`durationTicks` 与 `targetPitch` **必填**（没有目标的滑音不是滑音）；未知键响亮拒绝"),
             "syllable": {
                 "type": "string",
-                "description": "歌词音节（可选，字符串）",
+                "maxLength": yeban_model::project::MAX_NOTE_SYLLABLE_BYTES,
+                "description": "歌词音节（可选，字符串；按 UTF-8 字节计数，上限 256 字节 = 模型 MAX_NOTE_SYLLABLE_BYTES；中文约 85 字）",
             },
             "phonemes": {
                 "type": "array",
-                "items": { "type": "string" },
-                "description": "音素序列（可选，字符串数组；缺省 = 空 = 无音素）",
+                "maxItems": yeban_model::project::MAX_NOTE_PHONEMES,
+                "items": {
+                    "type": "string",
+                    "maxLength": yeban_model::project::MAX_NOTE_PHONEME_BYTES,
+                },
+                "description": "音素序列（可选，字符串数组；缺省 = 空 = 无音素；最多 64 项，每项按 UTF-8 字节最多 64 字节）",
             },
         },
         "additionalProperties": false,

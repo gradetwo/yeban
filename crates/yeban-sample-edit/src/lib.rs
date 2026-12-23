@@ -661,10 +661,20 @@ pub fn load_wav_mono(path: &Path) -> Result<(Vec<f32>, u32), AudioSlicerError> {
     Ok((mixdown_mono(&channels), format.sample_rate))
 }
 
-/// 读取 WAV 并同时返回静音/立体声反相/弱信号诊断标签（仅供 `audio_to_midi` 空结果诊断）。
-pub fn load_wav_mono_with_diagnostic(
-    path: &Path,
-) -> Result<(Vec<f32>, u32, &'static str), AudioSlicerError> {
+/// 读取 WAV 后的单声道投影读数（声道数 + 诊断 + 样本）。
+pub struct WavMonoLoadInfo {
+    /// 混缩后的单声道样本。
+    pub mono: Vec<f32>,
+    /// 采样率（Hz）。
+    pub sample_rate: u32,
+    /// 输入文件的原始声道数。
+    pub channels: usize,
+    /// 静音/反相抵消/弱信号诊断标签。
+    pub diagnostic: &'static str,
+}
+
+/// 读取 WAV 并返回混缩单声道 + 声道数 + 诊断标签。
+pub fn load_wav_mono_with_info(path: &Path) -> Result<WavMonoLoadInfo, AudioSlicerError> {
     let metadata = std::fs::metadata(path).map_err(|error| AudioSlicerError::Read {
         path: path.to_path_buf(),
         reason: error.to_string(),
@@ -725,7 +735,20 @@ pub fn load_wav_mono_with_diagnostic(
     } else {
         "weakOrUnpitchedSignal"
     };
-    Ok((mono, format.sample_rate, diagnostic))
+    Ok(WavMonoLoadInfo {
+        mono,
+        sample_rate: format.sample_rate,
+        channels: channels.len(),
+        diagnostic,
+    })
+}
+
+/// 读取 WAV 并同时返回静音/立体声反相/弱信号诊断标签（仅供 `audio_to_midi` 空结果诊断）。
+pub fn load_wav_mono_with_diagnostic(
+    path: &Path,
+) -> Result<(Vec<f32>, u32, &'static str), AudioSlicerError> {
+    let info = load_wav_mono_with_info(path)?;
+    Ok((info.mono, info.sample_rate, info.diagnostic))
 }
 
 /// 单声道样本写成 32 位浮点 WAV（临时文件 → 改名；失败不留部分产物）。
