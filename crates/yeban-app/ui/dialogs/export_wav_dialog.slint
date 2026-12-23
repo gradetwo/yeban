@@ -29,7 +29,7 @@ export component ExportWavDialog inherits Rectangle {
     in-out property <int> progress: -1;
     property <bool> close-prompt: false;
     property <int> selector-expanded: 0;
-    out property <[string]> sample-rate-options: ["auto", "44100", "48000", "88200", "96000", "192000"];
+    in property <[string]> sample-rate-options: ["auto"];
     // FLAC 仅 16/24（与 Rust ExportContainer::supports_bit_depth 同口径）：
     // 切 FLAC 时不提供 32f，已选 32f 自动切回 24（可见切换，不静默降位深）。
     // T-FIX-2019878 B：容器显示名与 Rust ExportContainer::name() 同口径，

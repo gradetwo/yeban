@@ -6316,6 +6316,13 @@ pub fn wire_module_actions_with_shared(
                     )
                 })
             });
+            let sample_rate_options: Vec<slint::SharedString> = std::iter::once("auto".to_owned())
+                .chain(project_meta.as_ref().map(|(_, _, hz)| hz.to_string()))
+                .map(Into::into)
+                .collect();
+            ui.set_export_wav_sample_rate_options(slint::ModelRc::new(
+                slint::VecModel::from(sample_rate_options),
+            ));
             let default_target = {
                 let base = paths.borrow().export_wav.clone();
                 export_wav_default_target_for_current(

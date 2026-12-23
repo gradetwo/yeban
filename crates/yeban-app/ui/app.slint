@@ -807,6 +807,7 @@ export component MainWindow inherits Window {
     in-out property <bool> export-wav-seconds-auto: true;
     in-out property <bool> export-wav-bit-depth-auto: true;
     in-out property <string> export-wav-sample-rate: "auto";
+    in-out property <[string]> export-wav-sample-rate-options: ["auto"];
     in-out property <string> export-wav-seconds: "";
     in-out property <bool> export-wav-overwrite-prompt: false;
     in-out property <string> export-wav-overwrite-target: "";
@@ -3866,6 +3867,7 @@ export component MainWindow inherits Window {
             path <=> root.export-wav-path;
             path-auto <=> root.export-wav-path-auto;
             sample-rate <=> root.export-wav-sample-rate;
+            sample-rate-options: root.export-wav-sample-rate-options;
             bit-depth <=> root.export-wav-bit-depth;
             channels <=> root.export-wav-channels;
             bit-depth-auto <=> root.export-wav-bit-depth-auto;
