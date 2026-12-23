@@ -9724,7 +9724,7 @@ pub fn parse_placement(
             .map(|note| note.start_tick.saturating_add(note.duration_ticks))
             .max()
     });
-    Ok(Some(build_placement(
+    let placement = build_placement(
         object,
         track_id,
         track,
@@ -9732,7 +9732,16 @@ pub fn parse_placement(
         content_extent,
         entry.content.notes().is_some(),
         matches!(entry.content, ClipContent::Audio { .. }),
-    )?))
+    )?;
+    if !track.clips.contains_key(&placement.id) {
+        reject_cross_namespace_collision(
+            project,
+            placement.id,
+            "placement.placementId",
+            "clipPlacement",
+        )?;
+    }
+    Ok(Some(placement))
 }
 
 /// 解析 `create: true` 与 `placement` **同给**时的摆放（`ADR-0018` D1）。
@@ -9780,7 +9789,7 @@ pub fn parse_placement_for_create(
             _ => None,
         })
         .max();
-    build_placement(
+    let placement = build_placement(
         object,
         track_id,
         track,
@@ -9788,7 +9797,25 @@ pub fn parse_placement_for_create(
         content_extent,
         true,
         false,
-    )
+    )?;
+    if placement.id == *clip_id {
+        return Err(fault_json!(
+            conflict,
+            format!("新摆放身份 {} 不能与新片段身份相同（全工程实体身份必须唯一）", placement.id),
+            "reason": "entityIdCollision",
+            "field": "placement.placementId",
+            "entityKind": "clipPlacement",
+            "entityId": placement.id.to_canonical_string(),
+            "hint": "省略 placement.placementId 让服务端派生，或换一个未占用的 ULID",
+        ));
+    }
+    reject_cross_namespace_collision(
+        project,
+        placement.id,
+        "placement.placementId",
+        "clipPlacement",
+    )?;
+    Ok(placement)
 }
 
 /// `add` 形态的**共同构造器**：`parse_placement`（材料已在池里）与
