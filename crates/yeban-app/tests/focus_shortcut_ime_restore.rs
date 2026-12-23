@@ -1,17 +1,15 @@
 // @ui-declaration-guard: Slint 声明守卫：界面层焦点/IME/模态按键陷阱以源码声明形式钉住，不走控件树行为运行时。
+// declaration-guard: 同一文件的 Slint 源码声明守卫（焦点/IME/模态按键陷阱）
 //! 回归判据：F2 重命名/面板输入提交后回到快捷键层必须清掉 IME 文本焦点，
 //! 否则宿主 Focus 停留 TextInput，Ctrl+S / Ctrl+Z 等全局命令被 ConsumedByIme 吞掉。
 
 use std::path::Path;
 
-fn app_slint() -> String {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/app.slint");
-    std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("read {}: {e}", path.display()))
-}
-
 #[test]
 fn declares_focus_shortcut_layer_clears_ime_text_focus() {
-    let src = app_slint();
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/app.slint");
+    let src =
+        std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("read {}: {e}", path.display()));
     let flat: String = src.split_whitespace().collect::<Vec<_>>().join(" ");
     assert!(
         flat.contains(

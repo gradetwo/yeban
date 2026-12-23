@@ -95,7 +95,7 @@ CLI と MCP のビット深度/チャンネルについてさらに四点。CLI 
 
 GUI とコマンドラインの書き出しではメタデータタグを書かず、カバーアートも埋め込みません（例外は MCP Pcm24 のマスター書き出しで、wav/rf64/bw64 コンテナに BEXT チャンクを書きます。本章の BEXT フィールドの節を参照）。書き出しダイアログにタイトル・アーティスト・カバーの入力欄はありません：MP3 に ID3 タグはなく、OGG のコメントは空で、FLAC に Vorbis comment も PICTURE ブロックもなく、WAV に LIST/INFO チャンクもありません。書き出した MP3/FLAC がプレーヤーでタイトルなし・カバーなしに表示されるのは想定どおりの動作で、ファイル破損や隠れた設定ではありません。タグやカバーが必要な場合は、書き出し後に専用のタグ編集ツールで追加してください。
 
-実装の細部が二つあります：OGG comment header の vendor 文字列はエンコーダライブラリ名——ステレオもモノラルも \texttt{remade\_ffmpeg\_rs (rff-codec-vorbis)}——で、ユーザーコメント一覧は空です。FLAC の metadata block は STREAMINFO 一つだけ（最後のブロックとしてマーク）で、他の metadata block はありません。 ステレオ経路の vendor は \texttt{rusty\_vorbis} ライブラリが書き込み、モノラル経路は本リポジトリが明示的に書き込みます（\texttt{crates/yeban-render/src/lossy.rs:308}）。 あと二点：MP3 に ID3 タグはありませんが、エンコーダはファイル先頭に gapless Info ヘッダーフレームを書きます（エンコーダ遅延とパディングを記録し、プレーヤーが途切れなくつなげるため）。これは符号化パラメータであり、タイトルやアーティストのようなメタデータではありません。FLAC では STREAMINFO 内の MD5 署名フィールドが全ゼロで未設定（不明を意味する）ため、プレーヤーは音声データをこれと照合しません。
+実装の細部が二つあります：OGG comment header の vendor 文字列はエンコーダライブラリ名——ステレオもモノラルも \texttt{remade\_ffmpeg\_rs (rff-codec-vorbis)}——で、ユーザーコメント一覧は空です。FLAC の metadata block は STREAMINFO 一つだけ（最後のブロックとしてマーク）で、他の metadata block はありません。 ステレオ経路の vendor は \texttt{rusty\_vorbis} ライブラリが書き込み、モノラル経路は本リポジトリが明示的に書き込みます（\texttt{crates/yeban-render/src/lossy.rs:319}）。 あと二点：MP3 に ID3 タグはありませんが、エンコーダはファイル先頭に gapless Info ヘッダーフレームを書きます（エンコーダ遅延とパディングを記録し、プレーヤーが途切れなくつなげるため）。これは符号化パラメータであり、タイトルやアーティストのようなメタデータではありません。FLAC では STREAMINFO 内の MD5 署名フィールドが全ゼロで未設定（不明を意味する）ため、プレーヤーは音声データをこれと照合しません。
 \subsection{既定のファイル名・対応する拡張子の全体・書き出しメタデータ}
 
 \begin{itemize}

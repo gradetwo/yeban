@@ -320,7 +320,6 @@ docs/ledger/handover-latest.md tests/section_drum_style.rs:349
 docs/ledger/handover-latest.md tests/section_melody_range.rs:232
 docs/ledger/handover-latest.md trap_175.rs:147
 docs/ledger/handover-latest.md undo_wiring.rs:852
-docs/ledger/handover-latest.md yeban-midi/tests/smf_contract.rs:1602
 
 # docs/ledger/human-decisions.md
 docs/ledger/human-decisions.md crates/yeban-app/src/elements.rs:4208
@@ -612,7 +611,6 @@ docs/ledger/phase-status.md local_config.rs:812-815
 docs/ledger/phase-status.md local_config.rs:817
 docs/ledger/phase-status.md lock_advisory.rs:910
 docs/ledger/phase-status.md logic.rs:9546
-docs/ledger/phase-status.md macros.rs:385
 docs/ledger/phase-status.md mastering.rs:1106
 docs/ledger/phase-status.md math.rs:550
 docs/ledger/phase-status.md mcp-tools.schema.json:490
@@ -890,7 +888,6 @@ docs/ledger/theory-wiring-notes.md crates/yeban-theory/src/genre.rs:3049
 # docs/ledger/track-tune-notes.md
 docs/ledger/track-tune-notes.md domain/notes.rs:15991
 docs/ledger/track-tune-notes.md notes.rs:11708
-docs/ledger/track-tune-notes.md ops.rs:5386-5396
 
 # docs/ledger/transport-engine-notes.md
 docs/ledger/transport-engine-notes.md crates/yeban-engine/src/synth.rs:4325

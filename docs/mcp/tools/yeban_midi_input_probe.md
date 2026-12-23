@@ -3,7 +3,7 @@
 
 > 规范 ID：`MCP-TOOL-EXT-MIDI-INPUT` · 作用域：`app:admin` · 副作用：`read-only` · 分发类别：查询类 · 幂等：是 · dryRun：支持
 
-打开一个物理 MIDI 输入端口并收一段事件窗口（只读；官方 nightly/release 默认档已含 `midi-input`；未启用或无端口时如实报结构化不可用；独立构建需 `--features midi-input`）。端口只在事件窗口内持有，返回前关闭；不注册进会话 registry、不改工程、不落盘。
+打开一个物理 MIDI 输入端口并收一段事件窗口（只读；yeban-app 默认档已含 `midi-input`；独立 `yeban-mcp` 默认档**不含**该 feature，未启用时如实报结构化不可用（errorKind: buildFeatureRequired），需 `--features midi-input` 重新构建）。端口只在事件窗口内持有，返回前关闭；不注册进会话 registry、不改工程、不落盘。
 
 ## 参数
 

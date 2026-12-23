@@ -43,7 +43,7 @@
 | 4 | `crates/yeban-theory/src/genre.rs:3011` | `pub const fn all() -> &'static [GenreRule]` | 判据 ② 的全库遍历（MCP 生产路径不需要它；它让判据能独立复算） |
 | 5 | `crates/yeban-theory/src/genre.rs:157` | `pub fn primary_scale(&self, tonic: PitchClass) -> Result<Scale, TheoryError>` | `genre_voice_count`（`section_build.rs:533`）用固定参考主音 `PitchClass::C`（`REFERENCE_TONIC`）取该流派的音阶，用来把它的典型走向展开成真实和弦 |
 | 6 | `crates/yeban-theory/src/progression.rs:431` | `pub fn parse(text: &str) -> Result<Self, TheoryError>` | 同上：把 `GenreRule.typical_progressions` 的罗马数字文本解析成走向 |
-| 7 | `crates/yeban-theory/src/progression.rs:570` | `pub fn chords(&self, key: &Scale) -> Vec<Chord>` | 同上：走向 → 真实和弦序列 |
+| 7 | `crates/yeban-theory/src/progression.rs:428` | `pub fn chords(&self, key: &Scale) -> Vec<Chord>` | 同上：走向 → 真实和弦序列 |
 | 8 | `crates/yeban-theory/src/chord.rs:484` | `pub fn pitch_classes(&self) -> Vec<PitchClass>` | 同上：和弦 → 构成音数（三和弦 3 / 七和弦 4）⇒ **声部数** |
 | 9 | `crates/yeban-theory/src/scale.rs:209` | `pub fn parse(text: &str) -> Result<Self /*ScaleKind*/, TheoryError>` | `parse_scale`（`section_build.rs:751`）判调式：接受面（`minor` / `natural_minor` / `自然小调` / `aeolian` / …）与语义**都由 theory 决定** |
 | 10 | `crates/yeban-theory/src/scale.rs:159` | `pub const fn name(self) -> &'static str` | 公开调式名（`mode_names()`，`section_build.rs:334`）与 `Scale::canonical()` 的调式文本 |
