@@ -664,6 +664,15 @@ fn render_project_f32_with_plans_under_impl<B: AsRef<[u8]>>(
         project.bpm,
         &forced,
     );
+    let tempo = project.tempo();
+    let mut tempo_points = vec![(0_u64, tempo.base_bpm())];
+    if !tempo.is_constant() {
+        for (tick, bpm) in tempo.points() {
+            if let Some(frame) = tempo.frames_at_tick(tick, yeban_model::PPQ, options.sample_rate) {
+                tempo_points.push((frame, bpm));
+            }
+        }
+    }
     let mut plan = RenderPlan::compile_with_latencies_and_inserts_and_phase(
         &project.routing_graph,
         project.master_bus_track_id,
@@ -672,7 +681,8 @@ fn render_project_f32_with_plans_under_impl<B: AsRef<[u8]>>(
         &inserts,
         &project_phase_align(&project.tracks),
     )
-    .map_err(|error| WavExportError::Render(error.to_string()))?;
+    .map_err(|error| WavExportError::Render(error.to_string()))?
+    .with_tempo_points(tempo_points);
 
     let compressing = compressing_nodes_with_lanes(&project.tracks, &device_automations);
 

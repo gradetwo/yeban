@@ -457,6 +457,8 @@ pub struct InsertProjection {
     pub convolution: Vec<ConvolutionPlan>,
     /// 延迟参数列。
     pub delay: Vec<DelayParams>,
+    /// 与 `delay` 一一对应的延迟阶段参数（保留 sync 开关，供 tempo map 变化时重算）。
+    pub delay_stages: Vec<DelayStageParams>,
     /// 采样延迟（对齐）参数列。
     pub sample_delay: Vec<SampleDelayParams>,
     /// 限制器参数列。
@@ -501,6 +503,7 @@ impl Default for InsertProjection {
             reverb: Vec::new(),
             convolution: Vec::new(),
             delay: Vec::new(),
+            delay_stages: Vec::new(),
             sample_delay: Vec::new(),
             limiter: Vec::new(),
             clipper: Vec::new(),
@@ -701,6 +704,7 @@ impl InsertProjection {
             reverb: Vec::new(),
             convolution: Vec::new(),
             delay: Vec::new(),
+            delay_stages: Vec::new(),
             sample_delay: Vec::new(),
             limiter: Vec::new(),
             clipper: Vec::new(),
@@ -754,6 +758,7 @@ impl InsertProjection {
         let mut reverb = Vec::new();
         let mut convolution = Vec::new();
         let mut delay = Vec::new();
+        let mut delay_stages = Vec::new();
         let mut sample_delay = Vec::new();
         let mut limiter = Vec::new();
         let mut clipper = Vec::new();
@@ -815,9 +820,10 @@ impl InsertProjection {
                 }
             }
             if (mask & FAM_DELAY) != 0
-                && let Some(params) = delay_of(device, bpm)
+                && let Some(stage) = delay_projection(device)
             {
-                delay.push(params);
+                delay.push(delay_params_from_stage(&stage, bpm));
+                delay_stages.push(stage);
                 push_stage_unique(&mut stage_order, &mut stage_len, InsertStage::Delay);
             }
             if (mask & FAM_SAMPLE_DELAY) != 0
@@ -940,6 +946,7 @@ impl InsertProjection {
             vocal_rider,
             vocal_shifter,
             exciter,
+            delay_stages,
             stage_order: finalize_stage_order(stage_order, stage_len),
         }
     }

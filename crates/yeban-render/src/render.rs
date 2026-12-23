@@ -112,7 +112,7 @@ impl RenderOptions {
 }
 
 /// 传给样本源的一块上下文。
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct BlockContext {
     /// 块序号 (从 0 开始)。
     pub block_index: u64,
@@ -126,6 +126,8 @@ pub struct BlockContext {
     pub sample_rate: u32,
     /// 工程级确定性种子。
     pub seed: u64,
+    /// 当前块起点的工程 BPM（来自 tempo map；`0.0` = 未提供，保持投影期静态值）。
+    pub bpm: f64,
 }
 
 impl BlockContext {
@@ -134,6 +136,21 @@ impl BlockContext {
     pub const fn width(&self) -> usize {
         self.frames * self.channels
     }
+}
+
+/// 按绝对帧查速度点（空表返回 `0.0` 哨兵，调用方据此跳过重算）。
+fn bpm_at_frame(points: &[(u64, f64)], frame: u64) -> f64 {
+    let Some(&(_, mut bpm)) = points.first() else {
+        return 0.0;
+    };
+    for &(start, value) in points {
+        if start <= frame {
+            bpm = value;
+        } else {
+            break;
+        }
+    }
+    bpm
 }
 
 /// "每轨道样本源"的注入抽象。
@@ -784,6 +801,8 @@ pub struct RenderPlan {
     sidechain_skips: Vec<SidechainSkip>,
     /// 同层键的层内渲染序：层号 -> 该层全部槽位的渲染顺序（拓扑序，源在目的之前）。
     layer_key_orders: BTreeMap<usize, Vec<Vec<usize>>>,
+    /// 速度图投影（`(绝对帧, BPM)` 升序；空 = 未提供，保持投影期静态延迟）。
+    tempo_points: Vec<(u64, f64)>,
 }
 
 impl Debug for RenderPlan {
@@ -1285,7 +1304,15 @@ impl RenderPlan {
             lane_key_routes: BTreeMap::new(),
             sidechain_skips: Vec::new(),
             layer_key_orders: BTreeMap::new(),
+            tempo_points: Vec::new(),
         })
+    }
+
+    /// 附加**速度图投影**（按块边界重算同步延迟时间；空 = 保持投影期静态值）。
+    #[must_use]
+    pub fn with_tempo_points(mut self, points: Vec<(u64, f64)>) -> Self {
+        self.tempo_points = points;
+        self
     }
 
     /// 渲染选项。
@@ -1869,6 +1896,7 @@ impl RenderPlan {
         }
         let has_parallel_layer = max_parallel_layer_width > 1;
         let mut master_direct_stateless = false;
+        let tempo_points = self.tempo_points.clone();
 
         if thread_count <= 1 || !has_parallel_layer || has_lane_sends {
             let states = &mut self.states;
@@ -1891,6 +1919,7 @@ impl RenderPlan {
                     channels,
                     sample_rate: self.options.sample_rate,
                     seed: self.options.seed,
+                    bpm: bpm_at_frame(&tempo_points, first_frame),
                 };
                 let width = context.width();
 
@@ -2003,6 +2032,7 @@ impl RenderPlan {
                                             block_width,
                                             sample_rate,
                                             seed,
+                                            &tempo_points,
                                             cancel,
                                         );
                                         chunk_buffers[slot] = my_buf;
@@ -2045,6 +2075,7 @@ impl RenderPlan {
                                                 block_width,
                                                 sample_rate,
                                                 seed,
+                                                &tempo_points,
                                                 cancel,
                                             )
                                         },
@@ -2119,6 +2150,7 @@ impl RenderPlan {
                                         block_width,
                                         sample_rate,
                                         seed,
+                                        &tempo_points,
                                         cancel,
                                     )?;
                                 }
@@ -2144,6 +2176,7 @@ impl RenderPlan {
                                         block_width,
                                         sample_rate,
                                         seed,
+                                        &tempo_points,
                                         cancel,
                                     )
                                 })?;
@@ -2430,6 +2463,7 @@ fn render_node_chunk(
     block_width: usize,
     sample_rate: u32,
     seed: u64,
+    tempo_points: &[(u64, f64)],
     cancel: Option<&AtomicBool>,
 ) -> Result<(), RenderError> {
     for local_b in 0..chunk_len {
@@ -2449,6 +2483,7 @@ fn render_node_chunk(
             channels,
             sample_rate,
             seed,
+            bpm: bpm_at_frame(tempo_points, first_frame),
         };
         let width = context.width();
         let upstream_offset = local_b * block_width;
@@ -2532,6 +2567,10 @@ fn render_node_with_upstream(
         key_delay,
         output,
     } = state;
+
+    if let Some(ins) = inserts.as_mut() {
+        ins.retune_delay_sync(context.bpm);
+    }
 
     buffer[..width].fill(0.0);
     if let Some(source) = source.as_mut() {

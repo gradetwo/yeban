@@ -29,6 +29,21 @@ use super::{
     track_multiband_gr_db, track_slot_range,
 };
 
+fn tempo_bpm_at_frame(current: &crate::snapshot::EngineSnapshot, frame: u64) -> f64 {
+    let Some(points) = current.tempo_points() else {
+        return current.bpm();
+    };
+    let mut bpm = current.bpm();
+    for point in points {
+        if point.frame <= frame {
+            bpm = point.bpm_micro as f64 / 1_000_000.0;
+        } else {
+            break;
+        }
+    }
+    bpm
+}
+
 impl EngineRuntime {
     /// 渲染一个量子（**实时路径**：零分配、零锁、零 I/O）。
     pub(super) fn render_block(&mut self, frames: usize) {
@@ -1353,9 +1368,16 @@ impl EngineRuntime {
                 }
 
                 *armed_delay_slots = 0;
+                let sync_tempo_bpm = tempo_bpm_at_frame(current, transport.position_frames());
                 if current.sample_rate() == *armed_delay_sample_rate {
                     for (id, insert) in master_last(current) {
-                        for params in insert.delay().iter().copied() {
+                        for (index, params) in insert.delay().iter().copied().enumerate() {
+                            let params = insert.delay_stages().get(index).map_or(params, |stage| {
+                                yeban_dsp::device_param::delay_params_from_stage(
+                                    stage,
+                                    sync_tempo_bpm,
+                                )
+                            });
                             if *armed_delay_slots >= PDC_SLOTS && *id != master {
                                 *insert_delay_capacity_drops =
                                     insert_delay_capacity_drops.wrapping_add(1);
@@ -1684,6 +1706,16 @@ impl EngineRuntime {
                             if lane_delay_rate_ok {
                                 match insert.delay().first().copied() {
                                     Some(params) => {
+                                        let params =
+                                            insert.delay_stages().first().map_or(params, |stage| {
+                                                yeban_dsp::device_param::delay_params_from_stage(
+                                                    stage,
+                                                    tempo_bpm_at_frame(
+                                                        current,
+                                                        transport.position_frames(),
+                                                    ),
+                                                )
+                                            });
                                         if same_identity && armed_lane_delays[slot] {
                                             armed_lane_delay_params[slot] = params;
                                         } else {

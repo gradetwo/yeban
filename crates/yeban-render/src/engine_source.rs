@@ -587,6 +587,7 @@ impl AudioSource for EngineTrackSource {
                         channels: context.channels,
                         sample_rate: context.sample_rate,
                         seed: context.seed,
+                        bpm: context.bpm,
                     };
                     self.render_block(block, &mut scratch[..frames * channels])?;
                     position += frames as u64;

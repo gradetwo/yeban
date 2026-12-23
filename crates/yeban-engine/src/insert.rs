@@ -16,6 +16,7 @@ pub use yeban_dsp::convolution_reverb::{ConvolutionReverb, ConvolutionReverbPara
 pub use yeban_dsp::deesser::{DeEsser, DeEsserParams};
 pub use yeban_dsp::delay::Delay as DspDelay;
 pub use yeban_dsp::delay::{Delay, DelayParams};
+use yeban_dsp::device_param::DelayStageParams;
 pub use yeban_dsp::gate::{GateMode, NoiseGate, NoiseGateParams};
 pub use yeban_dsp::limiter::{InsertLimiter, LimiterParams};
 pub use yeban_dsp::modulation::{Modulation, ModulationKind, ModulationParams};
@@ -51,6 +52,8 @@ pub struct InsertParams {
     convolution: Vec<ConvolutionPlan>,
     /// 本轨的**乒乓延迟参数**（按设备链顺序；空 = 本轨**没有**延迟，实时侧那段跳过）。
     delay: Vec<DelayParams>,
+    /// 与 `delay` 一一对应的延迟阶段参数（保留 sync 开关，tempo map 变化时重算）。
+    delay_stages: Vec<DelayStageParams>,
     /// 本轨的**采样延迟参数**（按设备链顺序；空 = 本轨**没有**采样延迟，实时侧那段跳过）。
     sample_delay: Vec<SampleDelayParams>,
     /// 本轨的**调制效果参数**（合唱 / 镶边 / 颤音；按设备链顺序）。
@@ -101,6 +104,7 @@ impl InsertParams {
             reverb: Vec::new(),
             convolution: Vec::new(),
             delay: Vec::new(),
+            delay_stages: Vec::new(),
             sample_delay: Vec::new(),
             modulation: Vec::new(),
             clipper: Vec::new(),
@@ -153,6 +157,7 @@ impl InsertParams {
             reverb: p.reverb,
             convolution: p.convolution,
             delay: p.delay,
+            delay_stages: p.delay_stages,
             sample_delay: p.sample_delay,
             modulation: p.modulation,
             clipper: p.clipper,
@@ -200,6 +205,12 @@ impl InsertParams {
     #[must_use]
     pub fn delay(&self) -> &[DelayParams] {
         &self.delay
+    }
+
+    /// 与 [`Self::delay`] 一一对应的延迟阶段参数。
+    #[must_use]
+    pub fn delay_stages(&self) -> &[DelayStageParams] {
+        &self.delay_stages
     }
 
     /// 本轨的**采样延迟参数**（按设备链顺序；空 = 整段跳过）。

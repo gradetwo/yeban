@@ -47,6 +47,8 @@ pub struct InsertChain {
     convolution: Vec<ConvolutionPlan>,
     /// 乒乓延迟参数（音符同步已在投影期按工程 `bpm` 换算成 `time_s`）；
     delay: Vec<DelayParams>,
+    /// 与 `delay` 一一对应的延迟阶段参数（供块边界按 tempo map 重算 sync 时间）。
+    delay_stages: Vec<DelayStageParams>,
     /// 采样延迟参数（手动相位对齐第一层）；空 = 本轨没有采样延迟。
     sample_delay: Vec<SampleDelayParams>,
     /// 调制效果参数（合唱 / 镶边 / 颤音）；空 = 本轨没有调制效果。
@@ -129,6 +131,7 @@ impl InsertChain {
             reverb: Vec::new(),
             convolution: Vec::new(),
             delay: Vec::new(),
+            delay_stages: Vec::new(),
             sample_delay: Vec::new(),
             modulation: Vec::new(),
             limiter: Vec::new(),
@@ -194,6 +197,7 @@ impl InsertChain {
             reverb: p.reverb,
             convolution: p.convolution,
             delay: p.delay,
+            delay_stages: p.delay_stages,
             sample_delay: p.sample_delay,
             modulation: p.modulation,
             limiter: p.limiter,
@@ -1559,6 +1563,8 @@ pub(crate) struct InsertRuntime {
     delay: Vec<Delay>,
     /// 延迟当前参数（块边界自动化改这一份；`process` 按钳制后 `mix` 门控，
     delay_params: Vec<DelayParams>,
+    /// 与 `delay_params` 一一对应的投影阶段参数（tempo map 重算 sync 时间）。
+    delay_stages: Vec<DelayStageParams>,
     /// 采样延迟状态（手动相位对齐第一层）；`None` = 不动（恒等参数）。
     sample_delay: Vec<SampleDelay>,
     /// 采样延迟当前参数（块边界自动化改这一份；`process` 每块读它）。
@@ -1737,17 +1743,25 @@ impl InsertRuntime {
             .collect::<Vec<_>>();
         let mut delay = Vec::new();
         let mut delay_params = Vec::new();
+        let mut delay_stages = Vec::new();
         let delay_source: Vec<DelayParams> = if chain.delay.is_empty() && chain.is_forced_delay() {
             vec![DelayParams::default()]
         } else {
             chain.delay.clone()
         };
-        for params in delay_source {
+        let delay_stage_source: Vec<DelayStageParams> =
+            if chain.delay.is_empty() && chain.is_forced_delay() {
+                vec![DelayStageParams::default()]
+            } else {
+                chain.delay_stages.clone()
+            };
+        for (index, params) in delay_source.into_iter().enumerate() {
             let mut state = Delay::new();
             state.configure(sample_rate_f32);
             if DelayField::Mix.sanitise(params.mix) != 0.0 || chain.is_forced_delay() {
                 delay.push(state);
                 delay_params.push(params);
+                delay_stages.push(delay_stage_source.get(index).copied().unwrap_or_default());
             }
         }
         let modulation = chain
@@ -1970,6 +1984,7 @@ impl InsertRuntime {
             convolution,
             delay,
             delay_params,
+            delay_stages,
             sample_delay,
             sample_delay_params,
             modulation,
@@ -2005,6 +2020,23 @@ impl InsertRuntime {
         }
     }
 
+    /// 按当前工程 BPM（tempo map 块边界值）重算同步延迟的 `time_s`，保留其余运行参数。
+    pub(crate) fn retune_delay_sync(&mut self, bpm: f64) {
+        if !bpm.is_finite() || bpm <= 0.0 {
+            return;
+        }
+        for (params, stage) in self.delay_params.iter_mut().zip(self.delay_stages.iter()) {
+            if stage.sync_enabled {
+                params.time_s = yeban_dsp::device_param::delay_sync_time_s(
+                    bpm,
+                    stage.sync_num,
+                    stage.sync_den,
+                    stage.sync_dotted,
+                )
+                .clamp(0.001, yeban_dsp::delay::MAX_DELAY_SECONDS);
+            }
+        }
+    }
     /// 复位全部器件的时间状态（下一次 `execute` 与"刚编译"逐位等价）。
     pub(crate) fn reset(&mut self) {
         for strip in &mut self.strip {
@@ -2258,6 +2290,7 @@ impl InsertRuntime {
             convolution,
             delay,
             delay_params,
+            delay_stages: _,
             sample_delay,
             sample_delay_params,
             modulation,
@@ -2754,5 +2787,61 @@ mod vocal_rider_pdc_tests {
                 "{name} is_automatable 不符合预期"
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod delay_tempo_tests {
+    use super::*;
+    use yeban_model::EntityId;
+    use yeban_model::project::{DeviceKind, ParameterValue};
+
+    #[test]
+    fn retune_delay_sync_follows_bpm_changes() {
+        let device = DeviceDefinition {
+            id: EntityId::new(),
+            name: "Sync Delay".to_owned(),
+            kind: DeviceKind::InternalEffect,
+            bypassed: false,
+            params: vec![
+                ParameterValue {
+                    name: "delay_sync_enabled".to_owned(),
+                    value: 1.0,
+                    unit: None,
+                },
+                ParameterValue {
+                    name: "delay_sync_num".to_owned(),
+                    value: 1.0,
+                    unit: None,
+                },
+                ParameterValue {
+                    name: "delay_sync_den".to_owned(),
+                    value: 4.0,
+                    unit: None,
+                },
+                ParameterValue {
+                    name: "delay_sync_dotted".to_owned(),
+                    value: 0.0,
+                    unit: None,
+                },
+                ParameterValue {
+                    name: "delay_mix".to_owned(),
+                    value: 1.0,
+                    unit: None,
+                },
+            ],
+            plugin: None,
+            ir_asset: None,
+            latency_samples: 0,
+        };
+        let chain = InsertChain::from_devices(std::slice::from_ref(&device), 48_000, 120.0);
+        assert!((chain.delay()[0].time_s - 0.5).abs() < 0.001);
+        let mut runtime = InsertRuntime::new(&chain, 48_000, 128);
+        runtime.retune_delay_sync(60.0);
+        assert!(
+            (runtime.delay_params[0].time_s - 1.0).abs() < 0.001,
+            "60 BPM 四分音符同步延迟应为 1.0s，实际 {}",
+            runtime.delay_params[0].time_s
+        );
     }
 }

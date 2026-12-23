@@ -4311,6 +4311,15 @@ fn build_single_pass(
         &forced,
         &ir_resolver,
     );
+    let tempo = project.tempo();
+    let mut tempo_points = vec![(0_u64, tempo.base_bpm())];
+    if !tempo.is_constant() {
+        for (tick, bpm) in tempo.points() {
+            if let Some(frame) = tempo.frames_at_tick(tick, yeban_model::PPQ, sample_rate) {
+                tempo_points.push((frame, bpm));
+            }
+        }
+    }
     let mut plan = RenderPlan::compile_with_latencies_and_inserts_and_phase(
         &project.routing_graph,
         project.master_bus_track_id,
@@ -4319,7 +4328,8 @@ fn build_single_pass(
         &inserts,
         &project_phase_align(&project.tracks),
     )
-    .map_err(|error| render_error("渲染计划编译", &error))?;
+    .map_err(|error| render_error("渲染计划编译", &error))?
+    .with_tempo_points(tempo_points);
     for automation in send_gain_automations(project, sample_rate).into_values() {
         plan.attach_send_automation(automation);
     }
