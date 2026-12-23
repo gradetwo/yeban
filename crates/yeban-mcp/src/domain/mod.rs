@@ -6640,7 +6640,30 @@ fn plan_audition_proposal(domain: &Domain, call: &ToolCall) -> Result<Plan, Faul
     // Audition never writes to disk (wroteFile == false); drop any phantom output path.
     data.remove("path");
     let identical_to_main = domain.active_project().is_some_and(|cur| *cur == after);
+    let ignored_open: Vec<String> = domain
+        .proposal_ids()
+        .into_iter()
+        .filter(|other| *other != id)
+        .filter(|other| {
+            domain
+                .proposal(other)
+                .is_some_and(|record| record.status == ProposalStatus::Open)
+        })
+        .map(|other| other.to_canonical_string())
+        .collect();
     data.insert("audition".to_owned(), Value::from(true));
+    data.insert(
+        "auditionedProposalId".to_owned(),
+        Value::from(id.to_canonical_string()),
+    );
+    data.insert(
+        "ignoredOpenProposalIds".to_owned(),
+        Value::from(ignored_open.clone()),
+    );
+    data.insert(
+        "ignoredOpenProposalCount".to_owned(),
+        Value::from(ignored_open.len()),
+    );
     data.insert("dryRunOnly".to_owned(), Value::from(true));
     data.insert("projectChanged".to_owned(), Value::from(false));
     data.insert("wroteFile".to_owned(), Value::from(false));
@@ -6658,14 +6681,20 @@ fn plan_audition_proposal(domain: &Domain, call: &ToolCall) -> Result<Plan, Faul
         "wavBase64".to_owned(),
         Value::from(export_midi::base64_encode(&artifact.bytes)),
     );
-    data.insert(
-        "note".to_owned(),
-        Value::from(if identical_to_main {
-            "proposal produces no diff against main project; audition matches current main output."
-        } else {
-            "试听分支 = proposal_project_after 与真 merge 同一套模拟；回执只含前 seconds 秒，未写盘、未改提交图谱。"
-        }),
-    );
+    let mut note = if identical_to_main {
+        "proposal produces no diff against main project; audition matches current main output."
+            .to_owned()
+    } else {
+        "试听分支 = proposal_project_after 与真 merge 同一套模拟；回执只含前 seconds 秒，未写盘、未改提交图谱。".to_owned()
+    };
+    if !ignored_open.is_empty() {
+        note.push_str(&format!(
+            " ⚠ 另有 {} 个 open 提案未被纳入本次试听：{}（只试听 auditionedProposalId 一条，不叠加其它 pending）；要听叠加效果请先合并它们或逐条试听。",
+            ignored_open.len(),
+            ignored_open.join(", ")
+        ));
+    }
+    data.insert("note".to_owned(), Value::from(note));
     Ok(Plan::AuditionProposal {
         data: Value::Object(data),
     })
