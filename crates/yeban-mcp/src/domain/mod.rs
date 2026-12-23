@@ -10179,6 +10179,7 @@ fn proposal_warnings(
     let mut warnings = effect_param_warnings(ops);
     warnings.extend(instrument_param_warnings(ops));
     warnings.extend(device_on_silent_track_warnings(project, ops));
+    warnings.extend(external_device_binding_warnings(project, ops));
     warnings.extend(containment_overlap_no_crossfade_warnings(project, ops));
     warnings.extend(sampler_binding_warnings(project, project_path, ops));
     warnings.extend(same_name_clip_warnings(project, ops));
@@ -10189,6 +10190,57 @@ fn proposal_warnings(
     // 不应当被后续 op 误报为「既有自动化被改指/移除」。
     warnings.extend(automation_lane_impact_warnings(base_project, ops));
     warnings.extend(internal_instrument_automation_warnings(project, ops));
+    warnings
+}
+
+/// 外部乐器/效果器必须带插件绑定才可能执行；未绑定插入或解绑后静默无声 ⇒ 响亮警告。
+fn external_device_binding_warnings(project: &YebanProjectV1, ops: &[Op]) -> Vec<Value> {
+    let mut warnings = Vec::new();
+    walk_ops(ops, &mut |op| match op {
+        Op::InsertDevice {
+            track_id, device, ..
+        } if matches!(
+            device.kind,
+            yeban_model::DeviceKind::ExternalInstrument | yeban_model::DeviceKind::ExternalEffect
+        ) && device.plugin.is_none() =>
+        {
+            warnings.push(serde_json::json!({
+                "code": "externalDeviceUnbound",
+                "trackId": track_id.to_canonical_string(),
+                "deviceId": device.id.to_canonical_string(),
+                "deviceKind": format!("{:?}", device.kind),
+                "hint": "插入的外部插件设备没有 plugin 绑定，实时与离线渲染都不会执行；请用插件面板装载或补上插件绑定",
+            }));
+        }
+        Op::SetPluginBinding {
+            track_id,
+            device_id,
+            new_binding: None,
+            ..
+        } => {
+            let Some(device) = project
+                .tracks
+                .get(track_id)
+                .and_then(|track| track.devices.iter().find(|device| device.id == *device_id))
+            else {
+                return;
+            };
+            if matches!(
+                device.kind,
+                yeban_model::DeviceKind::ExternalInstrument
+                    | yeban_model::DeviceKind::ExternalEffect
+            ) {
+                warnings.push(serde_json::json!({
+                    "code": "externalDeviceUnbound",
+                    "trackId": track_id.to_canonical_string(),
+                    "deviceId": device_id.to_canonical_string(),
+                    "deviceKind": format!("{:?}", device.kind),
+                    "hint": "外部插件设备已解绑，实时与离线渲染都不会执行",
+                }));
+            }
+        }
+        _ => {}
+    });
     warnings
 }
 

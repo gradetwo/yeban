@@ -15,6 +15,7 @@
         "exportClipping",
         "exportEndMarkerNotFound",
         "exportTruePeak",
+        "externalDeviceUnbound",
         "incompleteDrumNoteMap",
         "inertMidiCcLanes",
         "instrumentParamAutomationUnsupported",
