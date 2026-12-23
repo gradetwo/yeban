@@ -3600,6 +3600,9 @@ pub fn wire_aether_actions(
                             report_clipboard(&ui, ClipboardVerb::Copy, ok);
                         }
                     }
+                    "clip-mute" => {
+                        super::roll_editing::toggle_selected_clip_mute(&ui, &port);
+                    }
                     "clip-split-playhead" => clip_menu_split(&ui, &port),
                     "clip-trim-start-playhead" => clip_menu_trim(&ui, &port, ClipTrimEdge::Start),
                     "clip-trim-end-playhead" => clip_menu_trim(&ui, &port, ClipTrimEdge::End),
