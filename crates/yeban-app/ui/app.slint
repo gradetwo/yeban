@@ -4574,7 +4574,7 @@ export component MainWindow inherits Window {
             creating: root.startup-creating;
             open-progress: root.startup-open-progress;
             open-status: root.startup-open-status;
-            open-notice: root.startup-open-notice;
+            open-notice <=> root.startup-open-notice;
             hidden-rows: root.startup-hidden-rows;
             scan-in-flight: root.startup-scan-in-flight;
             scan-warning: root.startup-scan-warning;

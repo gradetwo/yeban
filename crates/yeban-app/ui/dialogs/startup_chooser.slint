@@ -71,7 +71,7 @@ export component StartupChooserDialog inherits Rectangle {
     in property <bool> open-loading: false;
     in property <float> open-progress: 0.0;
     in property <string> open-status: "";
-    in property <string> open-notice: "";
+    in-out property <string> open-notice: "";
 
     out property <int> focused-control:
         startup-confirm-focus.has-focus ? 0
@@ -93,6 +93,8 @@ export component StartupChooserDialog inherits Rectangle {
             root.new-project();
         } else if (root.selected-entry >= 0) {
             root.entry-activated(root.selected-entry);
+        } else {
+            root.open-notice = @tr("请先选择一个工程条目，再点击打开");
         }
     }
 
