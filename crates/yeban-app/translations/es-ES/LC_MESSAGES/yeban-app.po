@@ -4903,6 +4903,9 @@ msgstr "Intervalo de bucle no válido: el tick final debe ser mayor que el inici
 msgid "[循环区间] 已按选区设置循环区间：{} - {} ticks。"
 msgstr "[Intervalo de bucle] Intervalo de bucle establecido desde la selección: {} - {} ticks."
 
+msgid "[循环区间] 已更新循环区间：{} - {} ticks。"
+msgstr "[Rango de bucle] Rango de bucle actualizado: {} - {} ticks."
+
 msgid "已移除插槽：{}（通道条上这一行消失，⌘Z 可撤销）"
 msgstr "Ranura eliminada: {} (esta fila desapareció de la tira de canal; ⌘Z para deshacer)"
 

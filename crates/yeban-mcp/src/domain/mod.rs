@@ -4357,17 +4357,12 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
                     "requiredByKinds": required_by,
                     "hint": "给顶层 `trackId` (26 字符 ULID)，或给每条 op 自带 `trackId`",));
         }
-        let track_id = if pool_only_remove && envelope_track.is_none() && placement_track.is_none()
-        {
-            EntityId::default()
-        } else {
-            envelope_track.or(placement_track).ok_or_else(|| {
-                Fault::invalid_param_msg(
-                    "缺少必填参数 `trackId` (或在 `placement.add.trackId` 里给出目标轨)".to_owned(),
-                )
-            })?
-        };
-
+        let explicit_track = envelope_track.or(placement_track);
+        if explicit_track.is_none() && creating {
+            return Err(Fault::invalid_param_msg(
+                "缺少必填参数 `trackId` (或在 `placement.add.trackId` 里给出目标轨)".to_owned(),
+            ));
+        }
         let clip_ref = if creating || !needs_clip {
             None
         } else {
@@ -4383,12 +4378,29 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             clip_ref.id
         } else if needs_clip {
             if creating && matches!(call.arguments.get("clipId"), None | Some(Value::Null)) {
-                notes::mint_create_clip_id(&track_id, &note_ops)
+                notes::mint_create_clip_id(&explicit_track.unwrap_or_default(), &note_ops)
             } else {
                 require_envelope_clip(call, &note_ops, placement_raw.is_some(), creating)?
             }
         } else {
             EntityId::default()
+        };
+        let track_id = if pool_only_remove && explicit_track.is_none() {
+            EntityId::default()
+        } else if let Some(track_id) = explicit_track {
+            track_id
+        } else if let Some(owner) = project.tracks.iter().find_map(|(id, track)| {
+            track
+                .clips
+                .values()
+                .any(|placement| placement.clip_id == clip_id)
+                .then_some(*id)
+        }) {
+            owner
+        } else {
+            return Err(Fault::invalid_param_msg(
+                "缺少必填参数 `trackId` (或在 `placement.add.trackId` 里给出目标轨)".to_owned(),
+            ));
         };
         (track_id, clip_id)
     };

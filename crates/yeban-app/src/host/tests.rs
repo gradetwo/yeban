@@ -248,6 +248,7 @@ pub(super) fn clipboard_cut_from_port(ui: &MainWindow, port: &Rc<UndoPort>) -> b
     if !ops.is_empty() && port.commit_ops(now_ms(), "cut clip", ops).is_ok() {
         apply_clip_selection(ui, &[], "");
         clear_region_card(ui);
+        refresh_undo_window(ui, port, true);
         report_clipboard(ui, ClipboardVerb::Cut, true);
         return true;
     }

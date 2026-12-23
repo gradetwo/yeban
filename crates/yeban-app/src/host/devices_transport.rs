@@ -8193,6 +8193,11 @@ pub fn wire_clip_scope(ui: &MainWindow, view: Rc<RefCell<ViewState>>, undo: Opti
             }
             apply_cycle_ticks(&ui, start, end);
             persist_cycle_range(&ui, port.as_deref(), start, end, "drag cycle range");
+            report_notice(
+                &ui,
+                &crate::trf!("[循环区间] 已更新循环区间：{} - {} ticks。", start, end),
+                false,
+            );
         }
     });
     ui.on_cycle_range_cancel({

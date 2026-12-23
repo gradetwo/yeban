@@ -2170,16 +2170,32 @@ pub fn wire_automation_lane_drag(ui: &MainWindow, port: &Rc<UndoPort>) {
                     &crate::tr!("自动化点未移动：落点与原点相同（吸附后），已保持原值。"),
                     false,
                 );
-            } else if port
-                .commit_ops_with_origin(
-                    now_ms(),
-                    yeban_model::OpOrigin::UserUi,
-                    "drag automation point",
-                    ops,
-                )
-                .is_err()
-            {
-                report_rejected(&ui, "自动化点拖动");
+            } else {
+                let notice = ops.iter().rev().find_map(|op| match op {
+                    yeban_model::Op::SetAutomationPoint {
+                        old_point,
+                        new_point,
+                        ..
+                    } => Some(super::project_io::automation_point_notice(
+                        new_point.tick,
+                        old_point.map_or(new_point.value, |point| point.value),
+                        new_point.value,
+                    )),
+                    _ => None,
+                });
+                if port
+                    .commit_ops_with_origin(
+                        now_ms(),
+                        yeban_model::OpOrigin::UserUi,
+                        "drag automation point",
+                        ops,
+                    )
+                    .is_err()
+                {
+                    report_rejected(&ui, "自动化点拖动");
+                } else if let Some(notice) = notice {
+                    report_notice(&ui, &notice, false);
+                }
             }
             refresh_undo_window(&ui, &port, true);
         }

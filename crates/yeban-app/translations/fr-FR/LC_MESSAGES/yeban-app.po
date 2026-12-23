@@ -4903,6 +4903,9 @@ msgstr "Plage de boucle invalide : le tick de fin doit être supérieur au tick 
 msgid "[循环区间] 已按选区设置循环区间：{} - {} ticks。"
 msgstr "[Plage de boucle] Plage de boucle définie depuis la sélection : {} - {} ticks."
 
+msgid "[循环区间] 已更新循环区间：{} - {} ticks。"
+msgstr "[Plage de boucle] Plage de boucle mise à jour : {} - {} ticks."
+
 msgid "已移除插槽：{}（通道条上这一行消失，⌘Z 可撤销）"
 msgstr "Emplacement supprimé : {} (cette ligne a disparu de la tranche de console ; ⌘Z pour annuler)"
 

@@ -153,6 +153,24 @@ export component PluginPanelDialog inherits Rectangle {
     accessible-id: "plugin-panel-dialog";
     accessible-label: @tr("插件与 ARA");
 
+    // 模态焦点陷阱：接管键盘并吞掉背景快捷键；Esc 关闭。
+    focus-trap := FocusScope {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+        focus-on-click: false;
+        focus-on-tab-navigation: false;
+        init => { self.focus(); }
+        key-pressed(event) => {
+            if (event.text == "\u{1b}") {
+                root.close();
+                accept;
+            } else {
+                reject;
+            }
+        }
+
     TouchArea {
         x: 0;
         y: 0;
@@ -871,5 +889,6 @@ export component PluginPanelDialog inherits Rectangle {
                 }
             }
         }
+    }
     }
 }

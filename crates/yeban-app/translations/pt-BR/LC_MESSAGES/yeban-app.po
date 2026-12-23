@@ -4903,6 +4903,9 @@ msgstr "Intervalo de loop inválido: o tick final deve ser maior que o inicial (
 msgid "[循环区间] 已按选区设置循环区间：{} - {} ticks。"
 msgstr "[Intervalo de loop] Intervalo de loop definido a partir da seleção: {} - {} ticks."
 
+msgid "[循环区间] 已更新循环区间：{} - {} ticks。"
+msgstr "[Intervalo de loop] Intervalo de loop atualizado: {} - {} ticks."
+
 msgid "已移除插槽：{}（通道条上这一行消失，⌘Z 可撤销）"
 msgstr "Slot removido: {} (esta linha sumiu da tira de canal; ⌘Z para desfazer)"
 

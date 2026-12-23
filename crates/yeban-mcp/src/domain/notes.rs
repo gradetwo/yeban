@@ -2744,7 +2744,18 @@ impl NoteOp {
         !(self.is_self_addressed()
             || self.addresses_own_track()
             || self.is_routing_level()
-            || matches!(self, Self::AddTrack { .. } | Self::RemoveClip))
+            || matches!(
+                self,
+                Self::AddTrack { .. }
+                    | Self::RemoveClip
+                    | Self::TransposeClip { .. }
+                    | Self::QuantizeClip { .. }
+                    | Self::InvertClip { .. }
+                    | Self::RetrogradeClip
+                    | Self::HumanizeClip { .. }
+                    | Self::VelocityShapeClip { .. }
+                    | Self::ChordStaggerClip { .. }
+            ))
     }
 
     /// 批内**读**顶层 `trackId` 的 kind（按出现顺序、去重）——
@@ -2929,11 +2940,30 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
             note_id: read_id(object, "noteId")?,
             clip_id: read_optional_id(object, "clipId")?,
         }),
-        "move" => Ok(NoteOp::Move {
-            note_id: read_id(object, "noteId")?,
-            delta_tick: read_i64(object, "deltaTick")?,
-            delta_pitch: read_i8(object, "deltaPitch")?,
-        }),
+        "move" => {
+            if !object.contains_key("deltaTick") && !object.contains_key("deltaPitch") {
+                return Err(fault_json!(invalid_param, format!(
+                        "`ops[{index}].move` 至少要给 `deltaTick` 或 `deltaPitch` 之一（缺的按 0）"
+                    ), "reason": "moveNeedsDelta", "field": format!("ops[{index}].deltaTick"),
+                    "opIndex": index,
+                    "hint": "只改音高写 deltaPitch，只改时间写 deltaTick；两个都缺则没有可执行的动作",));
+            }
+            let delta_tick = if object.contains_key("deltaTick") {
+                read_i64(object, "deltaTick")?
+            } else {
+                0
+            };
+            let delta_pitch = if object.contains_key("deltaPitch") {
+                read_i8(object, "deltaPitch")?
+            } else {
+                0
+            };
+            Ok(NoteOp::Move {
+                note_id: read_id(object, "noteId")?,
+                delta_tick,
+                delta_pitch,
+            })
+        }
         TRANSPOSE_CLIP_KIND => {
             reject_unknown_keys(
                 object,
@@ -10805,5 +10835,54 @@ mod duplicate_clip_envelope_tests {
             pool_only.reads_envelope_track(),
             "无 trackId 时仅池复制无需顶层轨也应不受轨门控；当前返回 true 以保持既有约束"
         );
+    }
+}
+
+#[cfg(test)]
+mod move_envelope_track_tests {
+    use super::{NoteOp, parse_ops};
+    use serde_json::json;
+
+    #[test]
+    fn move_accepts_single_delta_and_rejects_missing_both() {
+        let parsed = parse_ops(&json!([{
+            "kind": "move",
+            "noteId": "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+            "deltaPitch": 12
+        }]))
+        .expect("只改音高不应强制 deltaTick");
+        match &parsed[0] {
+            NoteOp::Move {
+                delta_tick,
+                delta_pitch,
+                ..
+            } => {
+                assert_eq!(*delta_tick, 0);
+                assert_eq!(*delta_pitch, 12);
+            }
+            other => panic!("unexpected op: {other:?}"),
+        }
+        let fault = parse_ops(&json!([{
+            "kind": "move",
+            "noteId": "01ARZ3NDEKTSV4RRFFQ69G5FAV"
+        }]))
+        .expect_err("deltaTick 与 deltaPitch 都缺必须拒绝");
+        assert!(
+            format!("{fault:?}").contains("moveNeedsDelta"),
+            "错误原因必须点名 moveNeedsDelta: {fault:?}"
+        );
+    }
+
+    #[test]
+    fn clip_level_ops_do_not_require_envelope_track() {
+        assert!(
+            !NoteOp::QuantizeClip {
+                grid_ticks: 240,
+                strength_permille: 1000,
+                swing_permille: 0,
+            }
+            .reads_envelope_track()
+        );
+        assert!(!NoteOp::TransposeClip { delta_pitch: 1 }.reads_envelope_track());
     }
 }

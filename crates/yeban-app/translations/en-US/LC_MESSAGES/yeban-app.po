@@ -4903,6 +4903,9 @@ msgstr "Invalid loop range: the end tick must be greater than the start tick ({}
 msgid "[循环区间] 已按选区设置循环区间：{} - {} ticks。"
 msgstr "[Loop Range] Loop range set from selection: {} - {} ticks."
 
+msgid "[循环区间] 已更新循环区间：{} - {} ticks。"
+msgstr "[Loop Range] Loop range updated: {} - {} ticks."
+
 msgid "已移除插槽：{}（通道条上这一行消失，⌘Z 可撤销）"
 msgstr "Removed slot: {} (this row disappeared from the channel strip; ⌘Z to undo)"
 

@@ -549,17 +549,17 @@ pub fn ops_items() -> Value {
             ),
             op(
                 "move",
-                "平移一个音符（`deltaTick` / `deltaPitch` 是增量）；多余键被静默忽略",
-                &["kind", "noteId", "deltaTick", "deltaPitch"],
+                "平移一个音符（`deltaTick` / `deltaPitch` 是增量，至少给一个，缺的按 0）；多余键被静默忽略",
+                &["kind", "noteId"],
                 json!({
                     "kind": kind("move"),
                     "noteId": id("要平移的音符身份"),
-                    "deltaTick": { "type": "integer", "description": "tick 增量（可为负）" },
+                    "deltaTick": { "type": "integer", "description": "tick 增量（可为负；省略按 0，与 deltaPitch 至少给一个）" },
                     "deltaPitch": {
                         "type": "integer",
                         "minimum": -128,
                         "maximum": 127,
-                        "description": "半音增量（i8）",
+                        "description": "半音增量（i8；省略按 0，与 deltaTick 至少给一个）",
                     },
                 }),
                 false,
@@ -1578,6 +1578,15 @@ fn publish_envelope_clip(items: &mut Value) {
             let Value::Object(map) = branch else {
                 continue;
             };
+            if kind == "move" {
+                map.insert(
+                    "anyOf".to_owned(),
+                    json!([
+                        { "required": ["deltaTick"] },
+                        { "required": ["deltaPitch"] },
+                    ]),
+                );
+            }
             let description = map
                 .get("description")
                 .and_then(Value::as_str)

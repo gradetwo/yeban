@@ -4903,6 +4903,9 @@ msgstr "Ungültiger Loop-Bereich: Der End-Tick muss größer als der Start-Tick 
 msgid "[循环区间] 已按选区设置循环区间：{} - {} ticks。"
 msgstr "[Loop-Bereich] Loop-Bereich aus Auswahl gesetzt: {} - {} Ticks."
 
+msgid "[循环区间] 已更新循环区间：{} - {} ticks。"
+msgstr "[Loop-Bereich] Loop-Bereich aktualisiert: {} - {} Ticks."
+
 msgid "已移除插槽：{}（通道条上这一行消失，⌘Z 可撤销）"
 msgstr "Slot entfernt: {} (diese Zeile ist aus dem Kanalzug verschwunden; ⌘Z zum Rückgängigmachen)"
 

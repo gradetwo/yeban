@@ -31,3 +31,25 @@ fn track_rename_commit_returns_focus_to_shortcut_layer() {
         "提交轨道重命名后必须把焦点还给快捷键层"
     );
 }
+
+#[test]
+fn modal_dialogs_trap_keyboard_focus_and_escape_closes() {
+    for relative in [
+        "ui/dialogs/help_shortcuts.slint",
+        "ui/dialogs/preset_library.slint",
+        "ui/dialogs/plugin_panel.slint",
+    ] {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(relative);
+        let src = std::fs::read_to_string(&path)
+            .unwrap_or_else(|e| panic!("read {}: {e}", path.display()));
+        let flat: String = src.split_whitespace().collect::<Vec<_>>().join(" ");
+        assert!(
+            flat.contains("focus-trap := FocusScope {")
+                && flat.contains("init => { self.focus(); }")
+                && flat.contains(
+                    "if (event.text == \"\\u{1b}\") { root.close(); accept; } else { reject; }"
+                ),
+            "{relative} 必须用 FocusScope 接管模态键盘焦点并在 Esc 时 close"
+        );
+    }
+}
