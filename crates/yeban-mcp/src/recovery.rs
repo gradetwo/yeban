@@ -1362,6 +1362,14 @@ fn next_step_for_domain_inner(
     accepted: &[Value],
     domain: &Domain,
 ) -> Value {
+    // 打开失败的路径/损坏原因各异，不能把被拒调用原样带回去重放；
+    // 给明确的可修正方向并标记 needsReplacement（不捏造假实参）。
+    if call.tool.name == "yeban_open_project" {
+        return json!({
+            "action": "按 error.data.detail 修正打开实参：确认 path 指向存在的工程文件；要在新路径新建空工程则改用未占用 path + create:true；损坏或不支持的容器先备份/换文件。不要原样重放本次被拒调用。",
+            "needsReplacement": true,
+        });
+    }
     let missing = data
         .get("missingField")
         .and_then(Value::as_str)
@@ -1995,5 +2003,42 @@ mod error_data_regression_tests {
         let data = &enriched["error"]["data"];
         assert_eq!(data["field"], "path", "{data}");
         assert_eq!(data["received"], "out.wav", "{data}");
+    }
+}
+
+#[cfg(test)]
+mod open_project_next_step_tests {
+    use super::enrich_tool_value;
+    use crate::domain::{Domain, execute};
+    use crate::tools::ToolCall;
+    use serde_json::{Value, json};
+
+    #[test]
+    fn failed_open_project_does_not_replay_missing_path() {
+        let missing = std::env::temp_dir().join(format!(
+            "yeban-open-missing-{}-{}.yeban",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or_default()
+        ));
+        let call = ToolCall {
+            tool: crate::tools::tool("yeban_open_project").expect("registered"),
+            arguments: json!({ "path": missing.display().to_string() })
+                .as_object()
+                .cloned()
+                .unwrap_or_default(),
+        };
+        let mut domain = Domain::new();
+        let value: Value = execute(&mut domain, &call).expect("domain error response");
+        assert_eq!(value["status"], "error", "{value}");
+        let enriched = enrich_tool_value(value, &call, &domain);
+        let next = &enriched["error"]["data"]["nextStep"];
+        assert_eq!(next["needsReplacement"], true, "{enriched}");
+        assert!(
+            next.get("arguments").is_none(),
+            "不得把不存在路径原样塞回 nextStep.arguments: {enriched}"
+        );
     }
 }
