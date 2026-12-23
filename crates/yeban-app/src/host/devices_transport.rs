@@ -3747,6 +3747,20 @@ pub fn apply_transport(ui: &MainWindow, reading: TransportReading) {
     if ui.get_is_playing() != running {
         ui.set_is_playing(running);
     }
+    // 新的播放一旦开始，上一轮“工程末自动停止”的回执已不再代表当前状态：
+    // 立即清掉，避免循环回绕/停止后底栏还滞留旧提示。
+    if running && !ui.get_module_status_text().is_empty() {
+        let stale_end = crate::tr!("已播放到工程结尾，自动停止（位置保留）");
+        if ui.get_module_status_text().as_str() == stale_end {
+            ui.set_module_status("".into());
+            ui.set_module_status_text("".into());
+            ui.set_module_status_succeeded(false);
+            if ui.get_toast_message().as_str() == stale_end {
+                crate::toast::dismiss(ui);
+                ui.set_show_floating_toast(false);
+            }
+        }
+    }
     let next_ticks = i32::try_from(reading.position_ticks).unwrap_or(i32::MAX);
     let ticks_changed = ui.get_playhead_ticks() != next_ticks;
     if ticks_changed {

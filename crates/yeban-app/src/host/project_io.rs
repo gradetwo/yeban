@@ -4907,6 +4907,7 @@ pub(super) fn apply_startup_category(
                 details_enabled: row.details_available,
                 entry_index: row.entry_index.map(|index| index as i32).unwrap_or(-1),
                 enabled: row.enabled,
+                backup_available: row.backup_available,
                 has_cover,
                 cover,
                 cover_tint: demo_cover_tint(&row.label),
@@ -6759,6 +6760,80 @@ pub(super) fn wire_startup_chooser_with_scan(
                 StartupOpenVia::Recent,
                 path,
             ) {}
+        });
+    }
+
+    {
+        let weak = ui.as_weak();
+        let data_restore = Rc::clone(&data);
+        let search_restore = Rc::clone(&search_query);
+        let open_load_restore = open_load.clone();
+        let open_pending_restore = Rc::clone(&open_pending);
+        ui.on_startup_recent_restore_backup(move |index| {
+            let ui = upgrade_ui!(weak);
+            let Ok(idx) = usize::try_from(index) else {
+                return;
+            };
+            let Some(entry) = data_restore.borrow().recent.get(idx).cloned() else {
+                return;
+            };
+            let backup = crate::save::project_backup_path(&entry.path);
+            if !backup.is_file() {
+                report_notice(
+                    &ui,
+                    &crate::trf!("从备份恢复失败：备份文件不存在 {}", backup.display()),
+                    true,
+                );
+                return;
+            }
+            if entry.path.exists() {
+                report_notice(
+                    &ui,
+                    &crate::trf!(
+                        "从备份恢复被拒绝：原工程文件已存在，未覆盖 {}",
+                        entry.path.display()
+                    ),
+                    true,
+                );
+                return;
+            }
+            if let Err(error) = std::fs::copy(&backup, &entry.path) {
+                report_notice(
+                    &ui,
+                    &crate::trf!(
+                        "从备份恢复失败：复制 {} → {} 出错：{}",
+                        backup.display(),
+                        entry.path.display(),
+                        error
+                    ),
+                    true,
+                );
+                return;
+            }
+            {
+                let mut data = data_restore.borrow_mut();
+                if let Some(row) = data.recent.get_mut(idx) {
+                    row.exists = true;
+                }
+            }
+            apply_startup_category(
+                &ui,
+                &data_restore.borrow(),
+                ui.get_startup_category(),
+                &search_restore.borrow(),
+            );
+            report_notice(
+                &ui,
+                &crate::trf!("已从备份恢复工程：{}", entry.path.display()),
+                false,
+            );
+            let _ = begin_startup_open(
+                &ui,
+                &open_load_restore,
+                &open_pending_restore,
+                StartupOpenVia::Recent,
+                entry.path,
+            );
         });
     }
 

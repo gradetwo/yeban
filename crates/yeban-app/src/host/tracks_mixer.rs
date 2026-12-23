@@ -2980,9 +2980,10 @@ pub fn autosave_draft_tick(
     }
     let revision = port.revision_key();
     if crate::autosave::save_generation() != last_generation.get() {
-        last_written.borrow_mut().clone_from(&revision);
+        // 保存代际抬升：只更新代际基线，不把"当前 revision"当成已写草稿
+        // （保存后立刻编辑时当前 revision 已含新改动，误记基线会永久跳过草稿）。
         last_generation.set(crate::autosave::save_generation());
-        return DraftTick::SkippedUnchanged;
+        *last_written.borrow_mut() = None;
     }
     let revision = some_or_return!(revision, DraftTick::SkippedUnchanged);
     // 干净（已保存且无新编辑）工程不得写出伪草稿：打开大工程后光标修订变化
@@ -3329,37 +3330,96 @@ pub fn wire_autosave_and_recovery_with_runtime(
         Rc::new(std::cell::RefCell::new(port.revision_key()));
     let last_generation = Rc::new(std::cell::Cell::new(crate::autosave::save_generation()));
     let heartbeat_written = Rc::clone(&last_written);
+    let interval_secs = interval.secs;
+    struct AutosaveWallState {
+        last_seen_rev: Option<String>,
+        last_edit_at: Option<std::time::Instant>,
+        streak_start: Option<std::time::Instant>,
+        last_attempt_at: Option<std::time::Instant>,
+        last_attempt_rev: Option<String>,
+    }
+    let wall_state = Rc::new(std::cell::RefCell::new(AutosaveWallState {
+        last_seen_rev: port.revision_key(),
+        last_edit_at: None,
+        streak_start: None,
+        last_attempt_at: None,
+        last_attempt_rev: None,
+    }));
     let timer = crate::ui_scheduler::UiTimer::default();
     timer.start(
         slint::TimerMode::Repeated,
-        std::time::Duration::from_secs(interval.secs),
+        std::time::Duration::from_millis(250),
         move || {
             let ui = try_upgrade_ui!(weak);
-            poll_autosave_events(&ui, &last_written);
-            if let DraftTick::Failed(message) =
-                autosave_draft_tick(&ui, &port, &last_written, &last_generation)
-            {
+            poll_autosave_events(&ui, &heartbeat_written);
+            let now = std::time::Instant::now();
+            let rev = port.revision_key();
+            let dirty = if crate::dirty_guard::is_installed() {
+                let (display, graph) = port.display_and_graph();
+                let effective = crate::dirty_guard::effective_undo_position(
+                    &graph,
+                    display.head,
+                    display.undone,
+                );
+                crate::dirty_guard::current_is_dirty_effective(effective)
+            } else {
+                rev.is_some() && last_written.borrow().as_deref() != rev.as_deref()
+            };
+            let mut state = wall_state.borrow_mut();
+            if !dirty {
+                state.last_seen_rev = rev;
+                state.last_edit_at = None;
+                state.streak_start = None;
+                state.last_attempt_rev = None;
+                return;
+            }
+            if state.last_seen_rev != rev {
+                state.last_seen_rev = rev.clone();
+                state.last_edit_at = Some(now);
+                if state.streak_start.is_none() {
+                    state.streak_start = Some(now);
+                }
+            }
+            let last_edit_at = state.last_edit_at.unwrap_or(now);
+            let streak_start = *state.streak_start.get_or_insert(now);
+            let interval_due =
+                now.duration_since(streak_start) >= std::time::Duration::from_secs(interval_secs);
+            let idle_due = now.duration_since(last_edit_at)
+                >= std::time::Duration::from_millis(2000)
+                && state.last_attempt_rev.as_ref() != rev.as_ref()
+                && state.last_attempt_at.is_none_or(|at| {
+                    now.duration_since(at) >= std::time::Duration::from_millis(500)
+                });
+            if !idle_due && !interval_due {
+                return;
+            }
+            drop(state);
+            let outcome = autosave_draft_tick(&ui, &port, &last_written, &last_generation);
+            if let DraftTick::Failed(message) = &outcome {
                 ui.set_module_status(slint::SharedString::from(crate::trf!(
                     "自动保存草稿失败: {}",
                     message
                 )));
                 ui.set_module_status_succeeded(false);
             }
+            let mut state = wall_state.borrow_mut();
+            state.last_attempt_at = Some(now);
+            match outcome {
+                DraftTick::Queued
+                | DraftTick::Written(_)
+                | DraftTick::SkippedUnchanged
+                | DraftTick::SkippedNoTarget
+                | DraftTick::DeferredRecoveryPending
+                | DraftTick::Failed(_) => {
+                    state.last_attempt_rev = rev;
+                    state.streak_start = Some(now);
+                }
+                DraftTick::SkippedInFlight | DraftTick::SkippedRecording => {}
+            }
         },
     );
     AUTOSAVE_TIMER.with(|slot| *slot.borrow_mut() = Some(timer));
-
-    let weak = ui.as_weak();
-    let events_timer = crate::ui_scheduler::UiTimer::default();
-    events_timer.start(
-        slint::TimerMode::Repeated,
-        std::time::Duration::from_millis(250),
-        move || {
-            let ui = try_upgrade_ui!(weak);
-            poll_autosave_events(&ui, &heartbeat_written);
-        },
-    );
-    AUTOSAVE_EVENTS_TIMER.with(|slot| *slot.borrow_mut() = Some(events_timer));
+    AUTOSAVE_EVENTS_TIMER.with(|slot| *slot.borrow_mut() = None);
 }
 
 /// 推子面的**像素行程**（逻辑像素，Batch 15 #23：由 88px 增至 150px 降低拖动过灵敏）。

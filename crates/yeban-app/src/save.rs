@@ -659,6 +659,12 @@ fn save_archive_parts_file_with<B: AssetBytes>(
 /// ISS-MXW1HV78：覆盖保存工程前把上一版复制为 `<工程>.bak`（64 字节以外的
 /// 误删/写坏可从这里恢复）。只在目标已存在且扩展名是 `.yeban` 时做；备份失败
 /// 不阻断本次保存，但如实写诊断日志。
+pub(crate) fn project_backup_path(path: &Path) -> PathBuf {
+    let mut name = path.as_os_str().to_os_string();
+    name.push(".bak");
+    PathBuf::from(name)
+}
+
 fn backup_existing_project_file(path: &Path) {
     let is_project = path
         .extension()
@@ -667,9 +673,7 @@ fn backup_existing_project_file(path: &Path) {
     if !is_project || !path.is_file() {
         return;
     }
-    let mut name = path.as_os_str().to_os_string();
-    name.push(".bak");
-    let backup = PathBuf::from(name);
+    let backup = project_backup_path(path);
     if let Err(error) = std::fs::copy(path, &backup) {
         eprintln!(
             "backup copy failed (save still proceeded): target={} backup={} error={error}",

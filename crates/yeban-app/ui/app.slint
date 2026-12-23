@@ -1654,6 +1654,7 @@ export component MainWindow inherits Window {
     callback startup-cycle-key(int);
     callback startup-entry-activated(int);
     callback startup-recent-relink(int);
+    callback startup-recent-restore-backup(int);
     callback startup-recent-remove(int);
     callback startup-new-project();
     callback startup-open-existing();
@@ -4611,6 +4612,7 @@ export component MainWindow inherits Window {
             cancel-open => { root.cancel-startup-open(); }
             entry-activated(i) => { root.startup-entry-activated(i); }
             recent-relink(i) => { root.startup-recent-relink(i); }
+            recent-restore-backup(i) => { root.startup-recent-restore-backup(i); }
             recent-remove(i) => { root.startup-recent-remove(i); }
             search-changed(q) => { root.startup-search-changed(q); }
             new-project => { root.startup-new-project(); }

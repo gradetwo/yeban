@@ -1007,6 +1007,24 @@ fn run_gui(
                             {
                                 last_view_mark.set(Some(mark));
                                 view_refreshed = true;
+                                // MCP `yeban_open_project` 切换工程：先同步保存状态/标题/落点，
+                                // 再刷新视图，避免窗口标题与状态栏滞留在上一工程。
+                                #[cfg(feature = "in-process-mcp")]
+                                {
+                                    let auth_path = port.authority_active_path();
+                                    if last_authority_path.borrow().as_deref()
+                                        != auth_path.as_deref()
+                                    {
+                                        host::apply_opened_project_save_status(
+                                            &ui_tick,
+                                            auth_path.as_deref(),
+                                        );
+                                        if let Some(path) = auth_path.as_deref() {
+                                            host::retarget_autosave_target(&ui_tick, path);
+                                        }
+                                        *last_authority_path.borrow_mut() = auth_path;
+                                    }
+                                }
                                 let _view_scope = yeban_app::ui_timing::TimingScope::new(
                                     "heartbeat-view-refresh",
                                 );
@@ -1015,18 +1033,6 @@ fn run_gui(
                                     &project,
                                     &mut view_tick.borrow_mut(),
                                 );
-                                #[cfg(feature = "in-process-mcp")]
-                                if let Some(auth_path) = port.authority_active_path()
-                                    && last_authority_path.borrow().as_deref()
-                                        != Some(auth_path.as_path())
-                                {
-                                    if auth_path.extension().and_then(|e| e.to_str())
-                                        == Some("yeban")
-                                    {
-                                        host::retarget_autosave_target(&ui_tick, &auth_path);
-                                    }
-                                    *last_authority_path.borrow_mut() = Some(auth_path);
-                                }
                                 #[cfg(feature = "in-process-mcp")]
                                 if let Some(overview) = song_overview_tick.borrow().as_ref() {
                                     yeban_app::song_overview::invalidate_song_overview_on_project_change(

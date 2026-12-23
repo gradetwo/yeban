@@ -1231,6 +1231,8 @@ pub struct ChooserRow {
     pub entry_index: Option<usize>,
     /// 条目是否可点（最近条目文件已不存在 ⇒ false；标题行恒 false）。
     pub enabled: bool,
+    /// 最近工程原文件已不存在、但同目录 `<工程>.bak` 备份存在 ⇒ 可一键恢复。
+    pub backup_available: bool,
     /// 封面图路径（只有文件型 demo 条目有；其余行一律 `None`）。
     pub cover: Option<PathBuf>,
     /// 封面加载失败的可读原因（卡片上的徽标用；成功 / 无封面时 `None`）。
@@ -1254,6 +1256,7 @@ fn header(kind: ChooserRowKind, label: String) -> ChooserRow {
         details_available: false,
         entry_index: None,
         enabled: false,
+        backup_available: false,
         cover: None,
         cover_error: None,
         download: None,
@@ -1326,6 +1329,8 @@ pub fn recent_rows_matching(
             details_available: false,
             entry_index: Some(index),
             enabled: entry.exists,
+            backup_available: !entry.exists
+                && crate::save::project_backup_path(&entry.path).is_file(),
             cover: None,
             cover_error: None,
             download: None,
@@ -1378,6 +1383,7 @@ pub fn demo_rows_matching_with_blocked(
             details_available: false,
             entry_index: None,
             enabled: false,
+            backup_available: false,
             cover: None,
             cover_error: None,
             download: None,
@@ -1398,6 +1404,7 @@ pub fn demo_rows_matching_with_blocked(
             details_available: false,
             entry_index: None,
             enabled: false,
+            backup_available: false,
             cover: None,
             cover_error: None,
             download: None,
@@ -1461,6 +1468,7 @@ fn demo_rows_matching_entries_lower(
             detail_rows,
             entry_index: Some(index),
             enabled: true,
+            backup_available: false,
             cover: match &entry.cover {
                 DemoCover::Ready(path) => Some(path.clone()),
                 _ => None,
@@ -1783,6 +1791,7 @@ pub fn template_rows_matching(
             details_available: false,
             entry_index: Some(index),
             enabled: entry.valid,
+            backup_available: false,
             cover: None,
             cover_error: None,
             download: None,
@@ -1816,6 +1825,7 @@ pub fn template_rows_matching_with_diagnostics(
             details_available: false,
             entry_index: None,
             enabled: false,
+            backup_available: false,
             cover: None,
             cover_error: None,
             download: None,
@@ -2175,5 +2185,40 @@ mod tests {
             first.id, second.id,
             "consecutive new blank projects must get distinct ULIDs"
         );
+    }
+
+    #[test]
+    fn missing_recent_project_reports_available_backup() {
+        let dir = std::env::temp_dir().join(format!(
+            "yeban-startup-backup-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ));
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let project = dir.join("song.yeban");
+        let backup = crate::save::project_backup_path(&project);
+        std::fs::write(&backup, b"backup").expect("write backup");
+        let mut entries = vec![RecentEntry {
+            name: "song".to_owned(),
+            path: project.clone(),
+            opened_at_unix_ms: 1_700_000_000_000,
+            exists: false,
+        }];
+        let rows = recent_rows(&entries, Language::ZhCn, 1_700_000_000_000);
+        assert!(
+            rows[0].backup_available,
+            "原文件缺失且 .bak 存在必须给出恢复入口"
+        );
+        entries[0].exists = true;
+        let rows = recent_rows(&entries, Language::ZhCn, 1_700_000_000_000);
+        assert!(!rows[0].backup_available, "原文件存在时不应提示从备份恢复");
+        std::fs::remove_file(&backup).expect("remove backup");
+        entries[0].exists = false;
+        let rows = recent_rows(&entries, Language::ZhCn, 1_700_000_000_000);
+        assert!(!rows[0].backup_available, "没有 .bak 时不得显示恢复按钮");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
