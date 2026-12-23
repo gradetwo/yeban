@@ -4466,7 +4466,7 @@ pub fn merge_clip_ops_for(
             if placement.clip_id != first_clip_id
                 || placement.start_tick != cursor
                 || placement.loop_config.enabled
-                || placement.muted
+                || !project.placement_is_audible(placement)
                 || placement.offset_samples.is_some()
                 || placement.fade_in_ticks.is_some()
                 || placement.fade_out_ticks.is_some()
@@ -4503,7 +4503,7 @@ pub fn merge_clip_ops_for(
         placement.validate().ok()?;
         if placement.start_tick != cursor
             || placement.loop_config.enabled
-            || placement.muted
+            || !project.placement_is_audible(placement)
             || placement.offset_samples.is_some()
             || placement.fade_in_ticks.is_some()
             || placement.fade_out_ticks.is_some()
@@ -4543,7 +4543,7 @@ pub fn merge_clip_ops_for(
         duration_ticks: merged_duration,
         loop_config: yeban_model::project::LoopConfig::default(),
         muted: false,
-        solo: false,
+        solo: selected[0].2.solo,
         offset_samples: None,
         fade_in_ticks: None,
         fade_out_ticks: None,
