@@ -1928,6 +1928,7 @@ export component MainWindow inherits Window {
                 MenuItem { title: (ThemeState.theme == YebanTheme.native ? "✓ " : "") + @tr("原生"); activated => { root.select-theme("native"); } }
             }
             MenuItem { title: @tr("恢复默认布局"); activated => { root.reset-window-layout(); } }
+            MenuItem { title: @tr("注册 .yeban 文件关联"); activated => { root.command-execute("file-register-association"); } }
             MenuSeparator {}
             MenuItem { title: @tr("音频..."); activated => { root.command-execute("open-audio-settings"); } }
             MenuItem { title: @tr("MIDI 输入..."); activated => { root.open-midi-input-settings(); } }

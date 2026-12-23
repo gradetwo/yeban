@@ -1657,6 +1657,66 @@ pub(super) fn dispatch_aether_audition(
     ui.set_module_status_succeeded(true);
 }
 
+/// Windows 下注册 `.yeban` 文件关联所需的 `(注册表键, 默认值)` 清单（键相对 HKCU\Software\Classes）。
+#[must_use]
+#[cfg_attr(not(windows), allow(dead_code))]
+fn file_association_reg_entries(exe: &std::path::Path) -> Vec<(String, String)> {
+    let exe_text = exe.display().to_string();
+    vec![
+        (
+            "HKCU\\Software\\Classes\\.yeban".to_owned(),
+            "Yeban.Project".to_owned(),
+        ),
+        (
+            "HKCU\\Software\\Classes\\Yeban.Project".to_owned(),
+            "Yeban Project".to_owned(),
+        ),
+        (
+            "HKCU\\Software\\Classes\\Yeban.Project\\DefaultIcon".to_owned(),
+            format!("\"{exe_text}\",0"),
+        ),
+        (
+            "HKCU\\Software\\Classes\\Yeban.Project\\shell\\open\\command".to_owned(),
+            format!("\"{exe_text}\" \"%1\""),
+        ),
+    ]
+}
+
+/// 便携版/设置菜单里的 `.yeban` 文件关联注册入口：只写当前用户 HKCU，无需管理员权限。
+fn register_yeban_file_association() -> Result<std::path::PathBuf, String> {
+    let exe = std::env::current_exe().map_err(|error| error.to_string())?;
+    #[cfg(windows)]
+    {
+        use std::process::Command;
+        for (key, value) in file_association_reg_entries(&exe) {
+            let status = Command::new("reg.exe")
+                .arg("add")
+                .arg(&key)
+                .arg("/ve")
+                .arg("/t")
+                .arg("REG_SZ")
+                .arg("/d")
+                .arg(&value)
+                .arg("/f")
+                .status()
+                .map_err(|error| crate::trf!("调用 reg.exe 失败：{}", error))?;
+            if !status.success() {
+                return Err(crate::trf!(
+                    "写入注册表 `{}` 失败（退出码 {:?}）",
+                    key,
+                    status.code()
+                ));
+            }
+        }
+        Ok(exe)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = exe;
+        Err(crate::tr!("当前平台不支持此入口；请在系统文件关联设置中把 .yeban 指向夜半").to_owned())
+    }
+}
+
 pub(super) fn dispatch_aether_command(ui: &MainWindow, cmd: &str, port: Option<&UndoPort>) {
     match cmd {
         "file-new" => ui.invoke_new_project(),
@@ -1675,6 +1735,16 @@ pub(super) fn dispatch_aether_command(ui: &MainWindow, cmd: &str, port: Option<&
             });
         }
         "file-save-as-template" => ui.invoke_save_as_template(),
+        "file-register-association" => match register_yeban_file_association() {
+            Ok(exe) => update_toast(
+                ui,
+                crate::trf!(
+                    "已注册 .yeban 文件关联：双击工程用 `{}` 打开",
+                    exe.display()
+                ),
+            ),
+            Err(reason) => update_toast(ui, crate::trf!("注册 .yeban 文件关联失败：{}", reason)),
+        },
         "file-rename-project" => ui.invoke_open_rename_project(),
         "file-project-info" => ui.invoke_open_project_info(),
         "open-export-wav" => {
@@ -8245,5 +8315,23 @@ mod send_or_log_tests {
         assert_eq!(rx.recv().expect("first message delivered"), 1);
         drop(rx);
         assert!(!send_or_log(&tx, 2, "test-channel"));
+    }
+}
+
+#[cfg(test)]
+mod file_association_tests {
+    use super::*;
+
+    #[test]
+    fn association_entries_point_to_current_executable() {
+        let exe = std::path::Path::new("C:\\Program Files\\Yeban\\yeban-app.exe");
+        let entries = file_association_reg_entries(exe);
+        assert_eq!(entries.len(), 4);
+        assert_eq!(entries[0].0, "HKCU\\Software\\Classes\\.yeban");
+        assert_eq!(entries[0].1, "Yeban.Project");
+        assert_eq!(
+            entries[3].1,
+            "\"C:\\Program Files\\Yeban\\yeban-app.exe\" \"%1\""
+        );
     }
 }
