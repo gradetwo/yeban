@@ -1324,7 +1324,11 @@ fn unrouted_tracks_warning(project: &YebanProjectV1, probe_nodes: &[EntityId]) -
         .filter(|(track_id, track)| {
             **track_id != project.master_bus_track_id
                 && project.track_is_audible(**track_id)
-                && (!track.clips.is_empty() || track.sampler.is_some())
+                && (track.sampler.is_some()
+                    || track
+                        .clips
+                        .values()
+                        .any(|placement| project.placement_is_audible(placement)))
                 && !routed.contains(track_id)
         })
         .collect();
@@ -6937,7 +6941,7 @@ mod unrouted_warning_tests {
     use yeban_model::project::{ClipPlacement, TrackKind, TrackV3};
     use yeban_model::{EntityId, YebanProjectV1};
 
-    fn fixture(mute: bool) -> YebanProjectV1 {
+    fn fixture(mute: bool, placement_muted: bool) -> YebanProjectV1 {
         let mut project = YebanProjectV1::default();
         let track_id = EntityId::new();
         let mut track = TrackV3 {
@@ -6953,6 +6957,7 @@ mod unrouted_warning_tests {
             ClipPlacement {
                 id: placement_id,
                 clip_id: EntityId::new(),
+                muted: placement_muted,
                 ..ClipPlacement::default()
             },
         );
@@ -6962,7 +6967,11 @@ mod unrouted_warning_tests {
 
     #[test]
     fn muted_unrouted_track_does_not_warn() {
-        assert!(unrouted_tracks_warning(&fixture(true), &[]).is_none());
-        assert!(unrouted_tracks_warning(&fixture(false), &[]).is_some());
+        assert!(unrouted_tracks_warning(&fixture(true, false), &[]).is_none());
+        assert!(
+            unrouted_tracks_warning(&fixture(false, true), &[]).is_none(),
+            "全部摆放静音的轨不产生可闻内容，不得报未路由警告"
+        );
+        assert!(unrouted_tracks_warning(&fixture(false, false), &[]).is_some());
     }
 }
