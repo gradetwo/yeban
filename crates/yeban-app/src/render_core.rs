@@ -481,9 +481,10 @@ pub(crate) fn should_apply_tail_fade(
     };
     let max_clip_offset = project
         .tracks
-        .values()
-        .flat_map(|track| track.clips.values())
-        .filter(|placement| !placement.muted)
+        .iter()
+        .filter(|(id, _)| **id != project.master_bus_track_id && project.track_is_audible(**id))
+        .flat_map(|(_, track)| track.clips.values())
+        .filter(|placement| project.placement_is_audible(placement))
         .map(|placement| placement.offset_samples.unwrap_or(0))
         .max()
         .unwrap_or(0)
@@ -1302,14 +1303,14 @@ fn count_unmatched_notes(
     prepared: &yeban_engine::sfz_instrument::PreparedSfz,
 ) -> (usize, Vec<u8>) {
     let track = some_or_return!(project.tracks.get(&track_id), (0, Vec::new()));
-    if track.mute {
+    if !project.track_is_audible(track_id) {
         return (0, Vec::new());
     }
     let cov = prepared.key_velocity_coverage();
     let mut count = 0usize;
     let mut pitch_mask = 0u128;
     for placement in track.clips.values() {
-        if placement.muted {
+        if !project.placement_is_audible(placement) {
             continue;
         }
         let entry = some_or_continue!(project.clip_pool.get(&placement.clip_id));
@@ -1340,13 +1341,13 @@ fn count_matched_notes(
     prepared: &yeban_engine::sfz_instrument::PreparedSfz,
 ) -> usize {
     let track = some_or_return!(project.tracks.get(&track_id), 0);
-    if track.mute {
+    if !project.track_is_audible(track_id) {
         return 0;
     }
     let cov = prepared.key_velocity_coverage();
     let mut count = 0usize;
     for placement in track.clips.values() {
-        if placement.muted {
+        if !project.placement_is_audible(placement) {
             continue;
         }
         let entry = some_or_continue!(project.clip_pool.get(&placement.clip_id));

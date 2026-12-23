@@ -1193,8 +1193,11 @@ pub(crate) fn track_notes_in_frames_checked(
     let mut notes = Vec::new();
     let tempo = project.tempo();
     if let Some(track) = project.tracks.get(&track_id) {
+        if !project.track_is_audible(track_id) {
+            return Ok(notes);
+        }
         for placement in track.clips.values() {
-            if placement.muted {
+            if !project.placement_is_audible(placement) {
                 continue;
             }
             let entry = some_or_continue!(project.clip_pool.get(&placement.clip_id));

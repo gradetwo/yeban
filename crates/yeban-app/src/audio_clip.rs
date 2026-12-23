@@ -177,7 +177,7 @@ pub(crate) fn resolve_track_clips<B: AsRef<[u8]>>(
     };
     let mut fade_entries: Vec<(EntityId, ClipFadeInterval)> = Vec::new();
     for placement in track.clips.values() {
-        if placement.muted {
+        if !project.placement_is_audible(placement) {
             continue;
         }
         let entry = some_or_continue!(project.clip_pool.get(&placement.clip_id));
@@ -272,7 +272,7 @@ pub(crate) fn resolve_track_clips<B: AsRef<[u8]>>(
         BTreeMap::new();
     let mut placements_total = 0u64;
     for placement in track.clips.values() {
-        if placement.muted {
+        if !project.placement_is_audible(placement) {
             continue;
         }
         if project.take_groups.contains_key(&placement.id) {
