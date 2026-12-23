@@ -286,7 +286,7 @@ fn track_has_audible_notes(
 ) -> Result<bool, MidiExportError> {
     let mut has_notes = false;
     for placement in placements.values() {
-        if placement.muted {
+        if !project.placement_is_audible(placement) {
             continue;
         }
         let entry = some_or_return!(
@@ -316,7 +316,7 @@ fn build_export_track_notes(
     let mut notes: Vec<MidiNote> = Vec::new();
     let mut bend_range_semitones: u8 = 2;
     for placement in placements.values() {
-        if placement.muted {
+        if !project.placement_is_audible(placement) {
             continue;
         }
         let entry = some_or_return!(

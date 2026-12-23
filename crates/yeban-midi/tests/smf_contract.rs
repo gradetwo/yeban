@@ -1553,3 +1553,105 @@ fn lyrics_do_not_change_the_bytes_of_projects_without_them() {
         "4 条 2 字节文本的歌词 ⇒ +24 字节"
     );
 }
+
+#[test]
+fn midi_export_honors_placement_solo_and_track_mute_solo() {
+    use yeban_model::project::{ClipContent, ClipPlacement, ClipPoolEntry};
+    use yeban_model::{LoopConfig, TrackKind, TrackV3};
+
+    fn add_track(
+        project: &mut yeban_model::project::YebanProjectV1,
+        name: &str,
+        pitch: u8,
+        mute: bool,
+        solo: bool,
+        placement_solo: bool,
+    ) -> EntityId {
+        let track_id = EntityId::new();
+        let clip_id = EntityId::new();
+        let mut notes = BTreeMap::new();
+        let note_id = EntityId::new();
+        notes.insert(note_id, note(0, pitch, 480));
+        project.clip_pool.insert(
+            clip_id,
+            ClipPoolEntry {
+                id: clip_id,
+                name: format!("{name}-clip"),
+                content: ClipContent::Midi { notes },
+            },
+        );
+        let mut track = TrackV3 {
+            id: track_id,
+            name: name.to_owned(),
+            kind: TrackKind::Midi,
+            mute,
+            solo,
+            ..TrackV3::default()
+        };
+        let placement_id = EntityId::new();
+        track.clips.insert(
+            placement_id,
+            ClipPlacement {
+                id: placement_id,
+                clip_id,
+                start_tick: 0,
+                duration_ticks: 480,
+                loop_config: LoopConfig::default(),
+                muted: false,
+                solo: placement_solo,
+                offset_samples: None,
+                fade_in_ticks: None,
+                fade_out_ticks: None,
+                source_start_samples: None,
+            },
+        );
+        project.tracks.insert(track_id, track);
+        track_id
+    }
+
+    let mut project = yeban_model::project::YebanProjectV1::default();
+    add_track(&mut project, "Muted", 60, true, false, false);
+    add_track(&mut project, "Excluded", 62, false, false, false);
+    let soloed = add_track(&mut project, "Soloed", 64, false, true, true);
+    let extra_clip = EntityId::new();
+    let mut extra_notes = BTreeMap::new();
+    let extra_note = EntityId::new();
+    extra_notes.insert(extra_note, note(0, 67, 480));
+    project.clip_pool.insert(
+        extra_clip,
+        ClipPoolEntry {
+            id: extra_clip,
+            name: "Soloed-extra".to_owned(),
+            content: ClipContent::Midi { notes: extra_notes },
+        },
+    );
+    let extra_placement = EntityId::new();
+    project
+        .tracks
+        .get_mut(&soloed)
+        .expect("soloed track")
+        .clips
+        .insert(
+            extra_placement,
+            ClipPlacement {
+                id: extra_placement,
+                clip_id: extra_clip,
+                start_tick: 0,
+                duration_ticks: 480,
+                loop_config: LoopConfig::default(),
+                muted: false,
+                solo: false,
+                offset_samples: None,
+                fade_in_ticks: None,
+                fade_out_ticks: None,
+                source_start_samples: None,
+            },
+        );
+
+    let export = yeban_midi::export::export_from_project(&project)
+        .expect("可闻轨仍存在，导出不得因静音/独奏过滤而失败");
+    assert_eq!(export.tracks.len(), 1, "只应导出可闻的独奏轨");
+    assert_eq!(export.tracks[0].name, "Soloed");
+    let pitches: Vec<u8> = export.tracks[0].notes.iter().map(|n| n.pitch).collect();
+    assert_eq!(pitches, vec![64], "非独奏摆放不得进入 MIDI 导出");
+}

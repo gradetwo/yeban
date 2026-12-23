@@ -54,7 +54,7 @@ fn count_sites_in_midi_source() -> Vec<String> {
 fn every_count_site_in_the_shared_mapping_is_registered() {
     let sites = count_sites_in_midi_source();
     assert!(
-        sites.len() >= 32,
+        sites.len() >= 33,
         "扫描到的计数键少于登记口径，判据本身失效: {sites:?}"
     );
     let mut registered: Vec<String> = UNSUPPORTED_KEYS
@@ -70,12 +70,12 @@ fn every_count_site_in_the_shared_mapping_is_registered() {
     );
     assert_eq!(
         registered.len(),
-        32,
-        "登记口径是 32 键（映射层 24 + 写出层 8）"
+        33,
+        "登记口径是 33 键（映射层 25 + 写出层 8）"
     );
     assert_eq!(
         unsupported_keys().len(),
-        32,
+        33,
         "unsupported_keys() 视图必须同长"
     );
 }

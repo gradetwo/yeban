@@ -323,6 +323,10 @@ pub fn project_to_export_score(
             count(&mut counts, "aux-track-not-exported");
             continue;
         }
+        if !project.track_is_audible(track.id) {
+            count(&mut counts, "inaudible-track-skipped");
+            continue;
+        }
         for _ in &track.devices {
             count(&mut counts, "insert-devices-not-exported");
         }
@@ -337,7 +341,7 @@ pub fn project_to_export_score(
 
         let mut notes: Vec<MusicXmlNote> = Vec::new();
         for placement in track.clips.values() {
-            if placement.muted {
+            if !project.placement_is_audible(placement) {
                 count(&mut counts, "muted-placement-skipped");
                 continue;
             }
@@ -1265,5 +1269,120 @@ mod extension_gate_tests {
         let m1 = parts_xml[0].matches("<measure ").count();
         let m2 = parts_xml[1].matches("<measure ").count();
         assert_eq!(m1, m2, "both parts must have equal measure counts");
+    }
+
+    #[test]
+    fn muted_soloed_tracks_and_solo_excluded_placements_are_skipped_and_counted() {
+        use yeban_model::music::MidiNote;
+        use yeban_model::project::{ClipContent, ClipPlacement, ClipPoolEntry};
+        use yeban_model::{EntityId, LoopConfig, TrackKind, TrackV3};
+
+        fn add_track(
+            project: &mut YebanProjectV1,
+            name: &str,
+            pitch: u8,
+            mute: bool,
+            solo: bool,
+            placement_solo: bool,
+        ) -> EntityId {
+            let track_id = EntityId::new();
+            let clip_id = EntityId::new();
+            let mut notes = BTreeMap::new();
+            let note_id = EntityId::new();
+            notes.insert(note_id, MidiNote::new(note_id, 0, pitch, 480));
+            project.clip_pool.insert(
+                clip_id,
+                ClipPoolEntry {
+                    id: clip_id,
+                    name: format!("{name}-clip"),
+                    content: ClipContent::Midi { notes },
+                },
+            );
+            let mut track = TrackV3 {
+                id: track_id,
+                name: name.to_owned(),
+                kind: TrackKind::Midi,
+                mute,
+                solo,
+                ..TrackV3::default()
+            };
+            let placement_id = EntityId::new();
+            track.clips.insert(
+                placement_id,
+                ClipPlacement {
+                    id: placement_id,
+                    clip_id,
+                    start_tick: 0,
+                    duration_ticks: 480,
+                    loop_config: LoopConfig::default(),
+                    muted: false,
+                    solo: placement_solo,
+                    offset_samples: None,
+                    fade_in_ticks: None,
+                    fade_out_ticks: None,
+                    source_start_samples: None,
+                },
+            );
+            project.tracks.insert(track_id, track);
+            track_id
+        }
+
+        let mut project = YebanProjectV1::default();
+        add_track(&mut project, "Muted", 60, true, false, false);
+        let excluded = add_track(&mut project, "Excluded", 62, false, false, false);
+        let soloed = add_track(&mut project, "Soloed", 64, false, true, true);
+        // 在独奏轨上再放一个非独奏摆放：任意摆放独奏存在时它不得发声。
+        let clip_id = EntityId::new();
+        let mut notes = BTreeMap::new();
+        let note_id = EntityId::new();
+        notes.insert(note_id, MidiNote::new(note_id, 0, 67, 480));
+        project.clip_pool.insert(
+            clip_id,
+            ClipPoolEntry {
+                id: clip_id,
+                name: "Soloed-extra-clip".to_owned(),
+                content: ClipContent::Midi { notes },
+            },
+        );
+        let extra_placement_id = EntityId::new();
+        project
+            .tracks
+            .get_mut(&soloed)
+            .expect("soloed track")
+            .clips
+            .insert(
+                extra_placement_id,
+                ClipPlacement {
+                    id: extra_placement_id,
+                    clip_id,
+                    start_tick: 0,
+                    duration_ticks: 480,
+                    loop_config: LoopConfig::default(),
+                    muted: false,
+                    solo: false,
+                    offset_samples: None,
+                    fade_in_ticks: None,
+                    fade_out_ticks: None,
+                    source_start_samples: None,
+                },
+            );
+        let _ = excluded;
+
+        let (score, skipped) = project_to_export_score(&project);
+        let names: Vec<&str> = score.parts.iter().map(|part| part.name.as_str()).collect();
+        assert_eq!(names, vec!["Soloed"], "只有可闻的独奏轨参与 MusicXML 导出");
+        let part = &score.parts[0];
+        assert_eq!(part.notes.len(), 1, "只保留独奏摆放的音符");
+        assert_eq!(part.notes[0].key, 64);
+        assert_eq!(
+            skipped.get("inaudible-track-skipped").copied(),
+            Some(2),
+            "静音轨和被其它轨独奏排除的轨都必须计数: {skipped:?}"
+        );
+        assert_eq!(
+            skipped.get("muted-placement-skipped").copied(),
+            Some(1),
+            "被独奏排除的非独奏摆放必须计数: {skipped:?}"
+        );
     }
 }
