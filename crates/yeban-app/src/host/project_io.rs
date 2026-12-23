@@ -7011,6 +7011,9 @@ pub(super) fn save_template_from_dialog(
 thread_local! {
     pub(super) static ACTIVE_AUDIO_IMPORT: std::cell::RefCell<Option<Rc<std::cell::RefCell<ActiveAudioImport>>>> =
         const { std::cell::RefCell::new(None) };
+    /// 多文件拖入时待串行导入的音频路径队列（每次只跑一个异步导入，避免后一个取消前一个）。
+    static PENDING_DROP_AUDIO_QUEUE: std::cell::RefCell<std::collections::VecDeque<std::path::PathBuf>> =
+        const { std::cell::RefCell::new(std::collections::VecDeque::new()) };
 }
 
 pub(super) struct ActiveAudioImport {
@@ -7027,6 +7030,7 @@ pub(super) struct ActiveAudioImport {
 
 /// 取消当前后台导入；`true` = 本来确实有一次在跑。
 pub fn cancel_active_audio_import(ui: &MainWindow) -> bool {
+    PENDING_DROP_AUDIO_QUEUE.with(|queue| queue.borrow_mut().clear());
     let live = some_or_return!(
         ACTIVE_AUDIO_IMPORT.with(|slot| slot.borrow().clone()),
         false
@@ -7195,6 +7199,10 @@ pub(super) fn poll_audio_import(
         }
     });
     audio_import_outcome_receipt(ui, port, &path, outcome, fingerprint.as_deref(), started);
+    // 多文件拖入：上一个音频导入完成后再启动下一个，避免并行互相取消。
+    if let Some(next) = PENDING_DROP_AUDIO_QUEUE.with(|queue| queue.borrow_mut().pop_front()) {
+        import_audio_path(ui, Rc::clone(port), &next);
+    }
 }
 
 /// ⭐ **运行期「导入音频」的唯一接线**：`.slint` 的 `import-audio` 回调（素材池面板
@@ -7910,7 +7918,17 @@ pub fn wire_drop_import(ui: &MainWindow, port: &Rc<UndoPort>) {
                 report_notice(&ui, drop_empty_paths_notice(current_language()), true);
                 return;
             }
+            let mut multi_audio_started = false;
             for path in paths {
+                if drop_import_kind(&path) == DropImportKind::Audio {
+                    let active = ACTIVE_AUDIO_IMPORT.with(|slot| slot.borrow().is_some());
+                    if active || multi_audio_started {
+                        PENDING_DROP_AUDIO_QUEUE
+                            .with(|queue| queue.borrow_mut().push_back(path.to_path_buf()));
+                        continue;
+                    }
+                    multi_audio_started = true;
+                }
                 drop_import_path(&ui, &port, path);
             }
         },
@@ -7961,6 +7979,7 @@ pub fn wire_import_audio(
                 .copied(),
         );
         let path = some_or_return!(picker.choose_open(&request));
+        PENDING_DROP_AUDIO_QUEUE.with(|queue| queue.borrow_mut().clear());
         import_audio_path(&ui, Rc::clone(&port_import), &path);
     });
     wire_cleanup_unused_assets(ui, &port);
