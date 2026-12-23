@@ -7396,27 +7396,55 @@ fn plan_ara_bind(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         arg_str(call, "wavPath").ok_or_else(|| Fault::invalid_param_msg("`wavPath` 是必填实参"))?;
     let tempo_bpm = match call.arguments.get("tempoBpm") {
         None => 120.0,
-        Some(Value::Number(number)) => number
-            .as_f64()
-            .ok_or_else(|| Fault::invalid_param_msg("`tempoBpm` 须为数字"))?,
-        Some(_) => {
-            return Err(Fault::invalid_param_msg("`tempoBpm` 须为数字"));
+        Some(Value::Number(number)) => {
+            let value = number.as_f64().unwrap_or(f64::NAN);
+            if !value.is_finite() || value <= 0.0 {
+                return Err(fault_json!(invalid_param, format!(
+                    "`tempoBpm` 须为有限正数（> 0，缺省 120），实际收到 {value}"
+                ), "field": "tempoBpm",
+                    "reason": "tempoBpmOutOfRange",
+                    "received": value,
+                    "expected": "finite number > 0",
+                    "accepted": [120.0],
+                    "hint": "把 `tempoBpm` 改为有限正数（例如 120）后重试"));
+            }
+            value
+        }
+        Some(other) => {
+            return Err(fault_json!(invalid_param, format!(
+                "`tempoBpm` 须为有限正数（> 0，缺省 120），实际收到 {other}"
+            ), "field": "tempoBpm",
+                "reason": "valueMustBeNumber",
+                "received": other,
+                "expected": "finite number > 0",
+                "accepted": [120.0],
+                "hint": "把 `tempoBpm` 改为有限正数（例如 120）后重试"));
         }
     };
-    if !tempo_bpm.is_finite() || tempo_bpm <= 0.0 {
-        return Err(Fault::invalid_param_msg("`tempoBpm` 须为有限正数"));
-    }
-    let loop_expected = format!("1..={}", yeban_plugin_host::ara::MAX_LOOP_ITERATIONS);
-    let loop_iterations =
-        arg_u64_in(&call.arguments, "loopIterations", 1, &loop_expected)?.unwrap_or(1);
-    let loop_iterations = usize::try_from(loop_iterations)
-        .map_err(|_| Fault::invalid_param_msg("`loopIterations` 超出范围"))?;
-    if loop_iterations > yeban_plugin_host::ara::MAX_LOOP_ITERATIONS {
-        return Err(Fault::invalid_param_msg(format!(
-            "`loopIterations` 须 ≤ {}（收到 {loop_iterations}）",
-            yeban_plugin_host::ara::MAX_LOOP_ITERATIONS
-        )));
-    }
+    let max_loop = yeban_plugin_host::ara::MAX_LOOP_ITERATIONS;
+    let loop_iterations = match call.arguments.get("loopIterations") {
+        None => 1usize,
+        Some(value) => match value.as_u64() {
+            Some(number) if number >= 1 && number <= max_loop as u64 => {
+                usize::try_from(number).map_err(|_| {
+                    fault_json!(invalid_param, "`loopIterations` 超出平台整数范围", "field": "loopIterations",
+                        "reason": "loopIterationsOutOfRange",
+                        "received": value)
+                })?
+            }
+            _ => {
+                return Err(fault_json!(invalid_param, format!(
+                    "`loopIterations` 须为 1..={max_loop} 的整数，实际收到 {value}"
+                ), "field": "loopIterations",
+                    "reason": "loopIterationsOutOfRange",
+                    "received": value,
+                    "min": 1,
+                    "max": max_loop,
+                    "expected": format!("integer in 1..={max_loop}"),
+                    "hint": "把 `loopIterations` 改为 1..=4096 内的整数后重试"));
+            }
+        },
+    };
     let muted = arg_bool(call, "muted", false);
     guard_plugin_path(plugin_path)?;
     let active_bytes: u64 = domain.ara_session_bytes.values().copied().sum();
@@ -11656,5 +11684,79 @@ mod import_beats_tests {
             &call("yeban_close_project", serde_json::json!({})),
         );
         let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(test)]
+mod ara_bind_range_tests {
+    use super::{Domain, execute};
+    use crate::tools::ToolCall;
+    use serde_json::{Value, json};
+
+    fn call(arguments: Value) -> ToolCall {
+        ToolCall {
+            tool: crate::tools::tool("yeban_ara_bind").expect("registered tool"),
+            arguments: arguments.as_object().cloned().unwrap_or_default(),
+        }
+    }
+
+    fn enriched_error(call: &ToolCall) -> Value {
+        let mut domain = Domain::new();
+        let value = execute(&mut domain, call).expect("domain error response");
+        assert_eq!(value["status"], "error", "{value}");
+        crate::recovery::enrich_tool_value(value, call, &domain)
+    }
+
+    #[test]
+    fn invalid_tempo_bpm_returns_structured_error_and_executable_replacement() {
+        for bad in [json!(-5.0), json!(0.0), json!("fast")] {
+            let call = call(json!({
+                "pluginPath": "/nonexistent/plugin.vst3",
+                "wavPath": "/nonexistent/take.wav",
+                "tempoBpm": bad,
+            }));
+            let enriched = enriched_error(&call);
+            let data = &enriched["error"]["data"];
+            assert_eq!(data["field"], "tempoBpm", "{enriched}");
+            assert_eq!(data["received"], bad, "{enriched}");
+            assert_eq!(
+                data["nextStep"]["arguments"]["tempoBpm"], 120.0,
+                "{enriched}"
+            );
+            assert_ne!(
+                data["nextStep"]["arguments"]["tempoBpm"], bad,
+                "nextStep 不得原样回放被拒值: {enriched}"
+            );
+        }
+    }
+
+    #[test]
+    fn out_of_range_loop_iterations_returns_structured_error_and_clamped_replacement() {
+        for (bad, fixed) in [
+            (json!(0), 1),
+            (json!(-2), 1),
+            (json!(4097), 4096),
+            (json!("many"), 1),
+        ] {
+            let call = call(json!({
+                "pluginPath": "/nonexistent/plugin.vst3",
+                "wavPath": "/nonexistent/take.wav",
+                "loopIterations": bad,
+            }));
+            let enriched = enriched_error(&call);
+            let data = &enriched["error"]["data"];
+            assert_eq!(data["field"], "loopIterations", "{enriched}");
+            assert_eq!(data["received"], bad, "{enriched}");
+            assert_eq!(data["min"], 1, "{enriched}");
+            assert_eq!(data["max"], 4096, "{enriched}");
+            assert_eq!(
+                data["nextStep"]["arguments"]["loopIterations"], fixed,
+                "{enriched}"
+            );
+            assert_ne!(
+                data["nextStep"]["arguments"]["loopIterations"], bad,
+                "nextStep 不得原样回放被拒值: {enriched}"
+            );
+        }
     }
 }

@@ -747,6 +747,12 @@ pub fn beat_grouping_items() -> Value {
     serde_json::json!({ "type": "integer", "minimum": 1 })
 }
 
+/// 正数参数的 JSON Schema 约束（`tempoBpm` 等：严格大于 0）。
+#[must_use]
+pub fn positive_number_extra_schema() -> Value {
+    serde_json::json!({ "exclusiveMinimum": 0 })
+}
+
 /// `beatGrouping` 的数组级约束广播（`ADR-0046` D5）：空表在任何拍号上都
 #[must_use]
 pub fn beat_grouping_extra_schema() -> Value {
@@ -2465,7 +2471,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "pluginPath",
                 "string",
                 true,
-                "插件路径：.vst3 包路径或散动态库路径；打不开 ⇒ `IO_ERROR`",
+                "插件路径：.vst3 包路径或散动态库路径；须位于平台插件标准根或环境变量 `YEBAN_VST3_PATHS`/`YEBAN_CLAP_PATHS` 指定的目录内（根外 ⇒ `pluginPathNotAllowed`）；打不开 ⇒ `IO_ERROR`",
                 None,
                 Some(1024),
             ),
@@ -2485,11 +2491,12 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 None,
                 Some(1024),
             ),
-            param(
+            schema_param(
                 "tempoBpm",
                 "number",
                 false,
-                "片段速度（BPM）；缺省 120；须大于 0",
+                "片段速度（BPM）；缺省 120；须为有限正数（> 0）",
+                positive_number_extra_schema,
             ),
             param(
                 "loopIterations",

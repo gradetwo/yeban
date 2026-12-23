@@ -11,10 +11,10 @@
 | :--- | :--- | ---: | :--- | :--- |
 | `dryRun` | `boolean` | 否 | `false`（摘自说明） | 只读模拟：只校验参数/领域合法性，不改状态 |
 | `idempotencyKey` | `string` | 否 | 空串=未提供 | 幂等键：同键重放回首次缓存（`replayed:true`）；空串=未提供；作用域=工具名+键；约束：≤256 |
-| `pluginPath` | `string` | 是 | —（说明未给） | 插件路径：.vst3 包路径或散动态库路径；打不开 ⇒ `IO_ERROR`；约束：≤1024 |
+| `pluginPath` | `string` | 是 | —（说明未给） | 插件路径：.vst3 包路径或散动态库路径；须位于平台插件标准根或环境变量 `YEBAN_VST3_PATHS`/`YEBAN_CLAP_PATHS` 指定的目录内（根外 ⇒ `pluginPathNotAllowed`）；打不开 ⇒ `IO_ERROR`；约束：≤1024 |
 | `pluginId` | `string` | 否 | —（说明未给） | ARA 类名；不给则取首个 ARA 类；指名类不存在或无同名 Audio Module 类 ⇒ `INVALID_PARAMETER_RANGE`；约束：≤256 |
 | `wavPath` | `string` | 是 | —（说明未给） | 片段 wav 路径；解码失败 ⇒ `IO_ERROR`；约束：≤1024 |
-| `tempoBpm` | `number` | 否 | `120`（摘自说明） | 片段速度（BPM）；缺省 120；须大于 0 |
+| `tempoBpm` | `number` | 否 | `120`（摘自说明） | 片段速度（BPM）；缺省 120；须为有限正数（> 0） |
 | `loopIterations` | `integer` | 否 | `1`（摘自说明） | 循环迭代数；缺省 1；须 ≥ 1 且 ≤ 4096（上限与宿主 MAX_LOOP_ITERATIONS 同源） |
 | `muted` | `boolean` | 否 | `false`（摘自说明） | 静音摆放；缺省 false；静音时不建 playback region |
 
