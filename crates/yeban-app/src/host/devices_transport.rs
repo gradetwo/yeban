@@ -3565,6 +3565,11 @@ impl ProductionLoop {
             report_notice(ui, notice, true);
         }
         apply_transport(ui, transport);
+        if let Some(project) = project
+            && !ui.get_bpm_field_editing()
+        {
+            apply_active_tempo_display(ui, active_tempo_bpm(project, transport.position_ticks));
+        }
         if transport_timed_out {
             let waited_ms = transport_waited.map_or(1_000, |waited| waited.as_millis());
             let message = crate::trf!(
@@ -8449,6 +8454,33 @@ pub(super) fn ruler_span_ticks_grid(bar_lines: usize, bar_grid: &yeban_model::Ba
         .unwrap_or(u64::MAX)
 }
 
+/// 当前播放头处的生效 BPM（速度图为空时用工程基准速度）。
+#[must_use]
+pub(super) fn active_tempo_bpm(project: &yeban_model::YebanProjectV1, tick: u64) -> f64 {
+    let effective = if project.tempo_map.is_empty() {
+        project.bpm
+    } else {
+        project.tempo().bpm_at_tick(tick)
+    };
+    if effective.is_finite() && effective > 0.0 {
+        effective
+    } else if project.bpm.is_finite() && project.bpm > 0.0 {
+        project.bpm
+    } else {
+        yeban_model::project::DEFAULT_BPM
+    }
+}
+
+/// 顶栏速度读数跟随当前播放头处的生效速度（编辑中不抢草稿）。
+fn apply_active_tempo_display(ui: &MainWindow, bpm: f64) {
+    let display = format!("{bpm:.2}");
+    set_str_if_changed(ui.get_bpm_display(), &display, |v| ui.set_bpm_display(v));
+    let millis = (bpm * 1000.0).round().max(0.0);
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let rounded = ((millis + 500.0) / 1000.0) as i32;
+    set_val_if_changed(ui.get_bpm_val(), rounded, |v| ui.set_bpm_val(v));
+}
+
 /// 走带定位的**唯一提交口**（标尺点击 / 无障碍步进 / 章节跳转共用）。
 pub(super) fn commit_seek(
     ui: &MainWindow,
@@ -9268,5 +9300,37 @@ mod record_key_blocked_tests {
                 "文案必须说明本次按键无效：{text}"
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod active_tempo_display_tests {
+    use super::active_tempo_bpm;
+    use yeban_model::YebanProjectV1;
+
+    #[test]
+    fn active_bpm_follows_tempo_map_at_playhead() {
+        let mut project = YebanProjectV1 {
+            bpm: 100.0,
+            ..YebanProjectV1::default()
+        };
+        project.tempo_map.insert(3_840, 140.0);
+        project.tempo_map.insert(7_680, 90.0);
+        assert_eq!(active_tempo_bpm(&project, 0), 100.0);
+        assert_eq!(active_tempo_bpm(&project, 3_839), 100.0);
+        assert_eq!(active_tempo_bpm(&project, 3_840), 140.0);
+        assert_eq!(active_tempo_bpm(&project, 7_680), 90.0);
+    }
+
+    #[test]
+    fn active_bpm_uses_base_when_map_empty_and_sanitises_invalid() {
+        let project = YebanProjectV1 {
+            bpm: 132.0,
+            ..YebanProjectV1::default()
+        };
+        assert_eq!(active_tempo_bpm(&project, 12_345), 132.0);
+        let mut bad = project.clone();
+        bad.bpm = f64::NAN;
+        assert_eq!(active_tempo_bpm(&bad, 0), yeban_model::project::DEFAULT_BPM);
     }
 }

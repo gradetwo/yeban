@@ -685,24 +685,18 @@ export component TransportHeaderBar inherits Rectangle {
         if (!root.bpm-editing) {
             root.bpm-draft = root.bpm-display;
             root.bpm-editing = true;
-            bpm-input.focus();
-            bpm-input.select-all();
         }
     }
     public function enter-timecode-edit() {
         if (!root.timecode-editing) {
             root.timecode-draft = root.timecode-text;
             root.timecode-editing = true;
-            timecode-input.focus();
-            timecode-input.select-all();
         }
     }
     public function enter-time-signature-edit() {
         if (!root.time-signature-editing) {
             root.time-signature-draft = root.time-signature-display;
             root.time-signature-editing = true;
-            time-signature-input.focus();
-            time-signature-input.select-all();
         }
     }
     public function enter-marker-rename-edit() {
@@ -1526,6 +1520,12 @@ export component TransportHeaderBar inherits Rectangle {
                                     }
                                     timecode-input := ImeAwareTextInput {
                                         visible: root.timecode-editing;
+                                        select-all-on-focus: true;
+                                        changed visible => {
+                                            if (self.visible) {
+                                                self.focus();
+                                            }
+                                        }
                                         width: 96px;
                                         horizontal-alignment: left;
                                         font-family: Tokens.font-mono;
@@ -1613,6 +1613,12 @@ export component TransportHeaderBar inherits Rectangle {
                             }
                             bpm-input := ImeAwareTextInput {
                                 visible: root.bpm-editing;
+                                select-all-on-focus: true;
+                                changed visible => {
+                                    if (self.visible) {
+                                        self.focus();
+                                    }
+                                }
                                 width: 54px;
                                 horizontal-alignment: left;
                                 font-family: Tokens.font-mono;
@@ -1678,6 +1684,12 @@ export component TransportHeaderBar inherits Rectangle {
                             }
                             time-signature-input := ImeAwareTextInput {
                                 visible: root.time-signature-editing;
+                                select-all-on-focus: true;
+                                changed visible => {
+                                    if (self.visible) {
+                                        self.focus();
+                                    }
+                                }
                                 width: 54px;
                                 horizontal-alignment: left;
                                 font-family: Tokens.font-mono;
