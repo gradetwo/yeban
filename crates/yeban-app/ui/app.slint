@@ -338,6 +338,15 @@ export component MainWindow inherits Window {
     /// 清空当前槽后，把错误态期间被挡下的最新一条 info 补显出来——不静默丢弃。
     public function dismiss-toast() {
         root.toast-message = "";
+        // 底栏模块回执与浮层 toast 是同一结果的两面：点 × 必须把回执条一起收起，
+        // 否则关闭浮层后底栏仍停着旧提示，看起来像关闭按钮无效。
+        root.module-status-text = "";
+        root.module-clipping-warning = "";
+        root.module-import-losses = "";
+        root.module-midi-in-status = "";
+        root.module-audio-placement-available = false;
+        root.module-audio-placement-clip = "";
+        root.module-receipt-open-folder-visible = false;
         // T-FIX-2019629：无待补显时也重置错误态，不留空消息+错误态残留
         // （有待补显回灌 info 时下方本就置 false）。
         root.toast-is-error = false;
@@ -1734,7 +1743,7 @@ export component MainWindow inherits Window {
             MenuItem { title: @tr("工程信息..."); activated => { root.command-execute("file-project-info"); } }
             MenuItem { title: @tr("原生预设库..."); activated => { root.open-preset-library(); } }
             MenuSeparator {}
-            MenuItem { title: @tr("导出音频 (WAV)..."); activated => { root.command-execute("open-export-wav"); } }
+            MenuItem { title: @tr("导出音频 (WAV/BW64/FLAC/MP3/OGG)..."); activated => { root.command-execute("open-export-wav"); } }
             MenuItem { title: @tr("导出分轨 (Stems)..."); activated => { root.command-execute("export-stems"); } }
             MenuItem { title: @tr("冻结/解冻当前轨"); activated => { root.command-execute("freeze-track"); } }
             MenuItem { title: @tr("人声去噪（噪声门）"); activated => { root.command-execute("audio:vocal-polish"); } }
@@ -3494,6 +3503,7 @@ export component MainWindow inherits Window {
 
                     TouchArea {
                         clicked => {
+                            root.module-status = "";
                             root.module-status-text = "";
                             root.module-clipping-warning = "";
                             root.module-import-losses = "";

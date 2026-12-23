@@ -11532,10 +11532,17 @@ pub fn automation_lane_drag_ops(
         return Vec::new();
     }
     let abs_x = (drop.0 + scroll_x_px).max(0.0);
-    let tick = snap_tick(
-        px_to_tick(abs_x as u32, ticks_per_pixel.max(1)).unwrap_or(0),
-        grid_ticks,
-    );
+    // 纯垂直拖动（横向未动）不得因落点吸附把既有 tick 改写：旧点不在网格上时
+    // 每次上下拖都会把 tick 拉到网格（如 2926 → 2880）。只有横向位移超过半像素
+    // 才按落点重新定位并吸附。
+    let tick = if (drop.0 - grab.0).abs() < 0.5 {
+        old.tick
+    } else {
+        snap_tick(
+            px_to_tick(abs_x as u32, ticks_per_pixel.max(1)).unwrap_or(0),
+            grid_ticks,
+        )
+    };
     let axis = crate::automation::AutomationAxis::new(domain_min, domain_max, height_px.max(1.0));
     let value = axis.value_at_y(drop.1);
     if tick == old.tick && (value - old.value).abs() < f32::EPSILON {
@@ -12503,6 +12510,55 @@ mod tests {
         let shown = filter_sidebar_content(&content, "");
         assert_eq!(shown.items.len(), 4);
         assert_eq!(shown.empty_reason, "");
+    }
+
+    #[test]
+    fn automation_vertical_drag_preserves_unsnapped_tick() {
+        let mut project = demo_project();
+        let mut selected = None;
+        for idx in 0..32 {
+            let Some((target, min, max)) = crate::automation::nth_lane_domain(&project, idx) else {
+                break;
+            };
+            if matches!(target, AutomationTarget::TrackVolume { .. }) && min < -8.0 && max > -8.0 {
+                selected = Some((idx, target, min, max));
+                break;
+            }
+        }
+        let (lane_idx, target, min, max) = selected.expect("demo 工程必须含音量泳道");
+        let track_id = target.track_id();
+        let track = project.tracks.get_mut(&track_id).expect("track");
+        let lane = track.automation_lanes.get_mut(&target).expect("lane");
+        let point_id = EntityId::new();
+        lane.points.clear();
+        lane.points.insert(
+            point_id,
+            yeban_model::AutomationPoint {
+                id: point_id,
+                tick: 2926,
+                value: -8.0,
+                curve: yeban_model::CurveType::Linear,
+            },
+        );
+        let height = 40.0;
+        let axis = crate::automation::AutomationAxis::new(min, max, height);
+        let x = 2926.0 / (DEFAULT_TICKS_PER_PIXEL as f32);
+        let grab = (x, axis.y_offset(-8.0));
+        let ops = automation_lane_drag_ops(
+            &project,
+            lane_idx,
+            grab,
+            (x, axis.y_offset(-12.0)),
+            0.0,
+            DEFAULT_TICKS_PER_PIXEL,
+            height,
+            240,
+        );
+        let Some(Op::SetAutomationPoint { new_point, .. }) = ops.first() else {
+            panic!("垂直拖动应产生一条改值 op: {ops:?}");
+        };
+        assert_eq!(new_point.tick, 2926, "纯垂直拖动不得改写既有 tick");
+        assert!(new_point.value < -8.0, "纵向值必须更新");
     }
 
     #[test]

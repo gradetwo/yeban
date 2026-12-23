@@ -6898,3 +6898,69 @@ msgstr "Vertical zoom: {0}% (drag to adjust track height)"
 
 msgid "重新定位"
 msgstr "Relocate"
+
+msgid "导出音频 (WAV/BW64/FLAC/MP3/OGG)..."
+msgstr "Export Audio (WAV/BW64/FLAC/MP3/OGG)..."
+
+msgid "从备份恢复"
+msgstr "Restore from backup"
+
+msgid "从备份恢复失败：备份文件不存在 {}"
+msgstr "Failed to restore from backup: backup file does not exist: {}"
+
+msgid "从备份恢复失败：复制 {} → {} 出错：{}"
+msgstr "Failed to restore from backup: error copying {} → {}: {}"
+
+msgid "从备份恢复被拒绝：原工程文件已存在，未覆盖 {}"
+msgstr "Restore from backup refused: original project file already exists, not overwriting {}"
+
+msgid "写入注册表 `{}` 失败（退出码 {:?}）"
+msgstr "Failed to write registry `{}` (exit code {:?})"
+
+msgid "分轨导出已取消：未选择输出目录，没有写出任何文件。若系统没有可用的文件夹对话框（Linux 缺少 xdg-desktop-portal 时常见），可在命令行用 --export-stems <目录> 导出；默认目录见导出分轨说明。"
+msgstr "Stem export cancelled: no output folder selected, no files were written. If the system has no usable folder dialog (common on Linux without xdg-desktop-portal), export from the command line with --export-stems <dir>; see the stem export help for the default folder."
+
+msgid "反转片段（音频）"
+msgstr "Reverse clip (audio)"
+
+msgid "已从备份恢复工程：{}"
+msgstr "Project restored from backup: {}"
+
+msgid "已注册 .yeban 文件关联：双击工程用 `{}` 打开"
+msgstr ".yeban file association registered: double-click a project to open it with `{}`"
+
+msgid "当前平台不支持此入口；请在系统文件关联设置中把 .yeban 指向夜半"
+msgstr "This platform does not support this entry; set .yeban to point to Yeban in the system file association settings"
+
+msgid "当前没有已连接的 MIDI 输入设备，无法开始 MIDI 学习；请先选择并连接设备"
+msgstr "No connected MIDI input device, cannot start MIDI learn; select and connect a device first"
+
+msgid "未切换选中插件（{}）：{}"
+msgstr "Did not switch selected plug-in ({}): {}"
+
+msgid "没有找到 MIDI 输入设备，无法开始 MIDI 学习；请先连接设备并刷新"
+msgstr "No MIDI input device found, cannot start MIDI learn; connect a device and refresh first"
+
+msgid "注册 .yeban 文件关联"
+msgstr "Register .yeban file association"
+
+msgid "注册 .yeban 文件关联失败：{}"
+msgstr "Failed to register .yeban file association: {}"
+
+msgid "独奏片段"
+msgstr "Solo clip"
+
+msgid "该插件不可用，不能选中或装载：{}"
+msgstr "This plug-in is unavailable and cannot be selected or loaded: {}"
+
+msgid "该插件仍在扫描中，请等待结果"
+msgstr "This plug-in is still being scanned; please wait for the result"
+
+msgid "该插件已禁用，不能选中或装载；先点「启用」再重扫"
+msgstr "This plug-in is disabled and cannot be selected or loaded; click \"Enable\" and rescan first"
+
+msgid "请先选择一个工程条目，再点击打开"
+msgstr "Select a project entry first, then click Open"
+
+msgid "调用 reg.exe 失败：{}"
+msgstr "Failed to call reg.exe: {}"

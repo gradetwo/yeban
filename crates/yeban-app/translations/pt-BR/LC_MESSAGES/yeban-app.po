@@ -6897,3 +6897,69 @@ msgstr "Zoom vertical: {0}% (arraste para ajustar a altura da faixa)"
 
 msgid "重新定位"
 msgstr "Realocar"
+
+msgid "导出音频 (WAV/BW64/FLAC/MP3/OGG)..."
+msgstr "Exportar áudio (WAV/BW64/FLAC/MP3/OGG)..."
+
+msgid "从备份恢复"
+msgstr "Restaurar do backup"
+
+msgid "从备份恢复失败：备份文件不存在 {}"
+msgstr "Falha ao restaurar do backup: o arquivo de backup não existe: {}"
+
+msgid "从备份恢复失败：复制 {} → {} 出错：{}"
+msgstr "Falha ao restaurar do backup: erro ao copiar {} → {}: {}"
+
+msgid "从备份恢复被拒绝：原工程文件已存在，未覆盖 {}"
+msgstr "Restauração do backup recusada: o arquivo de projeto original já existe; {} não foi sobrescrito"
+
+msgid "写入注册表 `{}` 失败（退出码 {:?}）"
+msgstr "Falha ao gravar o registro `{}` (código de saída {:?})"
+
+msgid "分轨导出已取消：未选择输出目录，没有写出任何文件。若系统没有可用的文件夹对话框（Linux 缺少 xdg-desktop-portal 时常见），可在命令行用 --export-stems <目录> 导出；默认目录见导出分轨说明。"
+msgstr "Exportação de stems cancelada: nenhuma pasta de saída selecionada, nenhum arquivo foi escrito. Se o sistema não tiver uma caixa de diálogo de pastas utilizável (comum no Linux sem xdg-desktop-portal), exporte pela linha de comando com --export-stems <diretório>; veja a ajuda de exportação de stems para a pasta padrão."
+
+msgid "反转片段（音频）"
+msgstr "Inverter clipe (áudio)"
+
+msgid "已从备份恢复工程：{}"
+msgstr "Projeto restaurado do backup: {}"
+
+msgid "已注册 .yeban 文件关联：双击工程用 `{}` 打开"
+msgstr "Associação de arquivos .yeban registrada: clique duas vezes em um projeto para abri-lo com `{}`"
+
+msgid "当前平台不支持此入口；请在系统文件关联设置中把 .yeban 指向夜半"
+msgstr "Esta plataforma não suporta esta opção; aponte .yeban para o Yeban nas configurações de associação de arquivos do sistema"
+
+msgid "当前没有已连接的 MIDI 输入设备，无法开始 MIDI 学习；请先选择并连接设备"
+msgstr "Nenhum dispositivo de entrada MIDI conectado; não é possível iniciar o aprendizado MIDI. Selecione e conecte um dispositivo primeiro"
+
+msgid "未切换选中插件（{}）：{}"
+msgstr "Não foi possível trocar o plug-in selecionado ({}): {}"
+
+msgid "没有找到 MIDI 输入设备，无法开始 MIDI 学习；请先连接设备并刷新"
+msgstr "Nenhum dispositivo de entrada MIDI encontrado; não é possível iniciar o aprendizado MIDI. Conecte um dispositivo e atualize primeiro"
+
+msgid "注册 .yeban 文件关联"
+msgstr "Registrar associação de arquivos .yeban"
+
+msgid "注册 .yeban 文件关联失败：{}"
+msgstr "Falha ao registrar a associação de arquivos .yeban: {}"
+
+msgid "独奏片段"
+msgstr "Solo do clipe"
+
+msgid "该插件不可用，不能选中或装载：{}"
+msgstr "Este plug-in não está disponível e não pode ser selecionado ou carregado: {}"
+
+msgid "该插件仍在扫描中，请等待结果"
+msgstr "Este plug-in ainda está sendo verificado; aguarde o resultado"
+
+msgid "该插件已禁用，不能选中或装载；先点「启用」再重扫"
+msgstr "Este plug-in está desativado e não pode ser selecionado ou carregado; clique em \"Ativar\" e verifique novamente"
+
+msgid "请先选择一个工程条目，再点击打开"
+msgstr "Selecione primeiro uma entrada de projeto e depois clique em Abrir"
+
+msgid "调用 reg.exe 失败：{}"
+msgstr "Falha ao chamar reg.exe: {}"
