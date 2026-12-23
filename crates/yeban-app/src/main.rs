@@ -575,15 +575,24 @@ fn run_gui(
             .borrow_mut()
             .mark_applied(EditMark::from_display(&undo_port.display()));
         engine.engine_handle().borrow_mut().stop();
-        if let Some(saved) = project_rc
-            .borrow()
+        let borrowed_project = project_rc.borrow();
+        let audible_end = yeban_app::bridge::project_audible_end_tick(&borrowed_project);
+        if let Some(saved) = borrowed_project
             .transport
             .playhead_ticks
             .filter(|tick| *tick > 0)
+            .map(|tick| {
+                if audible_end > 0 {
+                    tick.min(audible_end)
+                } else {
+                    tick
+                }
+            })
         {
             let engine_handle = engine.engine_handle();
             host::restore_startup_playhead(&ui, &mut engine_handle.borrow_mut(), Some(saved));
         }
+        drop(borrowed_project);
         engine.announce_audio_clip_skips(&ui, &project_rc.borrow());
     }
     type PendingStartupAudio = (

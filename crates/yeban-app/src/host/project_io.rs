@@ -1612,11 +1612,19 @@ impl PortOpenProject {
                                 .meters_mut()
                                 .adopt(rebuild.collector);
                             engine.borrow_mut().stop_nonblocking();
+                            let audible_end = crate::bridge::project_audible_end_tick(project);
                             let restored_reading = project
                                 .transport
                                 .playhead_ticks
                                 .filter(|tick| *tick > 0)
-                                .map(|saved| engine.borrow_mut().seek_nonblocking(saved));
+                                .map(|saved| {
+                                    let clamped = if audible_end > 0 {
+                                        saved.min(audible_end)
+                                    } else {
+                                        saved
+                                    };
+                                    engine.borrow_mut().seek_nonblocking(clamped)
+                                });
                             production
                                 .borrow_mut()
                                 .announce_audio_clip_skips(ui, project);
@@ -1630,8 +1638,12 @@ impl PortOpenProject {
                                 let config = apply_stored_sample_rate(apply_stored_buffer_size(
                                     yeban_engine::device::EngineConfig::from_project(project),
                                 ));
+                                let audible_end =
+                                    crate::bridge::project_audible_end_tick(project);
                                 let saved_tick =
-                                    project.transport.playhead_ticks.filter(|tick| *tick > 0);
+                                    project.transport.playhead_ticks.filter(|tick| *tick > 0).map(|tick| {
+                                        if audible_end > 0 { tick.min(audible_end) } else { tick }
+                                    });
                                 let next_gen = PROJECT_OPEN_AUDIO_GEN.with(|cell| {
                                     let g = cell.get().wrapping_add(1);
                                     cell.set(g);
