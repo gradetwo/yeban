@@ -903,6 +903,7 @@ fn plan_placements_without_overlap_check(
             frames: plan.facts.frames,
         })?;
     let mut placements = Vec::with_capacity(track_ids.len());
+    let inherit_clip_solo = project.any_clip_solo();
     for track_id in track_ids {
         placements.push(PlacedRecording {
             track_id,
@@ -913,7 +914,7 @@ fn plan_placements_without_overlap_check(
                 duration_ticks,
                 loop_config: LoopConfig::default(),
                 muted: false,
-                solo: false,
+                solo: inherit_clip_solo,
                 offset_samples: None,
                 fade_in_ticks: None,
                 fade_out_ticks: None,
