@@ -54,6 +54,8 @@ pub struct VocalShifterParams {
     pub output_db: f32,
     /// 干湿混合比（`0.0..=1.0`，默认 `1.0`）。
     pub mix: f32,
+    /// 输出硬上限（dBFS，`-24.0..=0.0`，默认 `0.0`）：干湿相加后按 ±ceiling 钳制，防止移调/共振峰推爆。
+    pub ceiling_db: f32,
 }
 
 impl VocalShifterParams {
@@ -66,6 +68,7 @@ impl VocalShifterParams {
         drive: 0.0,
         output_db: 0.0,
         mix: 1.0,
+        ceiling_db: 0.0,
     };
 
     /// 钳制所有字段到合法区间并过滤 NaN/Inf。
@@ -107,6 +110,7 @@ impl VocalShifterParams {
                 Self::DEFAULT.output_db,
             ),
             mix: clamp_or(self.mix, 0.0, 1.0, Self::DEFAULT.mix),
+            ceiling_db: clamp_or(self.ceiling_db, -24.0, 0.0, Self::DEFAULT.ceiling_db),
         }
     }
     /// 参数是否处于激活态（`mix > 0`）。
@@ -259,6 +263,7 @@ pub struct VocalShifter {
     air_prev_in_r: f32,
     air_prev_out_r: f32,
     output_gain: f32,
+    ceiling_gain: f32,
     drive_active: bool,
     drive_pre: f32,
     drive_bias: f32,
@@ -320,6 +325,7 @@ impl VocalShifter {
             air_prev_in_r: 0.0,
             air_prev_out_r: 0.0,
             output_gain: 1.0,
+            ceiling_gain: 1.0,
             drive_active: false,
             drive_pre: 1.0,
             drive_bias: 0.0,
@@ -365,6 +371,7 @@ impl VocalShifter {
         // 延迟指针相对写指针的推进速度：(1 - pitch_ratio) / grain_frames
         self.phase_inc = (1.0 - pitch_ratio) / self.grain_frames;
         self.output_gain = db_to_gain(p.output_db);
+        self.ceiling_gain = db_to_gain(p.ceiling_db);
         self.drive_active = p.drive > 1e-4;
         self.drive_pre = 1.0 + p.drive * 4.5;
         self.drive_bias = p.drive * 0.08;
@@ -541,9 +548,10 @@ impl VocalShifter {
         }
         let wet_gain = self.output_gain * mix;
         let dry = 1.0 - mix;
+        let ceiling = self.ceiling_gain;
         (
-            in_l * dry + self.apply_tube_drive(shaped_l) * wet_gain,
-            in_r * dry + self.apply_tube_drive(shaped_r) * wet_gain,
+            (in_l * dry + self.apply_tube_drive(shaped_l) * wet_gain).clamp(-ceiling, ceiling),
+            (in_r * dry + self.apply_tube_drive(shaped_r) * wet_gain).clamp(-ceiling, ceiling),
         )
     }
 
@@ -797,5 +805,30 @@ mod tests {
             max_err < 1.0e-4,
             "process_block orthogonal rotation diverged from process_stereo: max_err={max_err}"
         );
+    }
+    #[test]
+    fn vocal_shifter_ceiling_bounds_formant_and_output_gain() {
+        let sr = 48_000.0_f32;
+        let mut sh = VocalShifter::new(sr);
+        sh.set_params(VocalShifterParams {
+            pitch_st: 12.0,
+            formant_st: 12.0,
+            formant_link: 1.0,
+            drive: 1.0,
+            output_db: 12.0,
+            mix: 1.0,
+            ceiling_db: -6.0,
+            ..VocalShifterParams::DEFAULT
+        });
+        let ceiling = 10f32.powf(-6.0 / 20.0);
+        let mut peak = 0.0f32;
+        for i in 0..4096 {
+            let s = 0.6 * libm::sinf(core::f32::consts::TAU * 440.0 * i as f32 / sr);
+            let (l, r) = sh.process_stereo(s, s);
+            assert!(l.abs() <= ceiling + 1e-5, "left exceeded ceiling: {l}");
+            assert!(r.abs() <= ceiling + 1e-5, "right exceeded ceiling: {r}");
+            peak = peak.max(l.abs());
+        }
+        assert!(peak <= ceiling + 1e-5);
     }
 }

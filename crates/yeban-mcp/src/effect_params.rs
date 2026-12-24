@@ -2054,7 +2054,7 @@ const VOCAL_SHIFTER: EffectGroup = EffectGroup {
             min: -12.0,
             max: 12.0,
             default: 0.0,
-            doc: "共振峰偏移（半音，负值暗沉厚实，正值明亮空灵）。当前实现按共振峰支路增益旋钮落地，+5/+12 档可能推爆电平并削波",
+            doc: "共振峰偏移（半音，负值暗沉厚实，正值明亮空灵）。当前实现按共振峰支路增益旋钮落地，+5/+12 档可能推爆电平；输出由 vocal_shifter_ceiling_db 钳制（缺省 ±1.0）",
         },
         EffectParam {
             name: "vocal_shifter_formant_link",
@@ -2072,7 +2072,7 @@ const VOCAL_SHIFTER: EffectGroup = EffectGroup {
             min: 0.0,
             max: 1.0,
             default: 0.0,
-            doc: "模拟电子管饱和驱动（0..1）。当前实现是电平/增益旋钮而非严格单调的失真曲线，拉高后电平非单调且可能削波",
+            doc: "模拟电子管饱和驱动（0..1）。当前实现是电平/增益旋钮而非严格单调的失真曲线，拉高后电平非单调；输出由 vocal_shifter_ceiling_db 钳制（缺省 ±1.0）",
         },
         EffectParam {
             name: "vocal_shifter_output_db",
@@ -2091,6 +2091,15 @@ const VOCAL_SHIFTER: EffectGroup = EffectGroup {
             max: 1.0,
             default: 1.0,
             doc: "干湿混合比（0=干声 1=全湿，0.25~0.4 可直接铺底和声层）",
+        },
+        EffectParam {
+            name: "vocal_shifter_ceiling_db",
+            aliases: &["shifter_ceiling_db", "vocal_shifter_limit_db"],
+            unit: "dBFS",
+            min: -24.0,
+            max: 0.0,
+            default: 0.0,
+            doc: "输出硬上限（−24..=0 dBFS，缺省 0）：干湿相加后按 ±ceiling 钳制，防止 +12 半音共振峰/驱动/输出推爆削波；mix=0 保持透明旁通",
         },
     ],
 };

@@ -3061,6 +3061,8 @@ pub enum VocalShifterField {
     OutputDb,
     /// 干湿比（0..=1）。`vocal_shifter_mix` / `shifter_mix`。
     Mix,
+    /// 输出硬上限（dBFS，−24..=0）。`vocal_shifter_ceiling_db` / `shifter_ceiling_db`。
+    CeilingDb,
 }
 
 impl VocalShifterField {
@@ -3076,6 +3078,9 @@ impl VocalShifterField {
             "vocal_shifter_drive" | "shifter_drive" => Some(Self::Drive),
             "vocal_shifter_output_db" | "shifter_output_db" => Some(Self::OutputDb),
             "vocal_shifter_mix" | "shifter_mix" => Some(Self::Mix),
+            "vocal_shifter_ceiling_db" | "shifter_ceiling_db" | "vocal_shifter_limit_db" => {
+                Some(Self::CeilingDb)
+            }
             _ => None,
         }
     }
@@ -3093,6 +3098,7 @@ impl VocalShifterField {
             Self::Drive => params.drive = value,
             Self::OutputDb => params.output_db = value,
             Self::Mix => params.mix = value,
+            Self::CeilingDb => params.ceiling_db = value,
         }
     }
 
@@ -3107,6 +3113,7 @@ impl VocalShifterField {
             Self::Drive => "vocal_shifter_drive",
             Self::OutputDb => "vocal_shifter_output_db",
             Self::Mix => "vocal_shifter_mix",
+            Self::CeilingDb => "vocal_shifter_ceiling_db",
         }
     }
 
@@ -3121,6 +3128,7 @@ impl VocalShifterField {
             Self::Drive => params.drive,
             Self::OutputDb => params.output_db,
             Self::Mix => params.mix,
+            Self::CeilingDb => params.ceiling_db,
         }
     }
 

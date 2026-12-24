@@ -398,7 +398,7 @@ pub fn decode_vocal_rider_field(slot: u16) -> Option<yeban_dsp::device_param::Vo
     VOCAL_RIDER_DIRECT_FIELDS.get(usize::from(offset)).copied()
 }
 
-const VOCAL_SHIFTER_FIELDS: [yeban_dsp::device_param::VocalShifterField; 7] = {
+const VOCAL_SHIFTER_FIELDS: [yeban_dsp::device_param::VocalShifterField; 8] = {
     use yeban_dsp::device_param::VocalShifterField as F;
     [
         F::PitchSt,
@@ -408,6 +408,7 @@ const VOCAL_SHIFTER_FIELDS: [yeban_dsp::device_param::VocalShifterField; 7] = {
         F::Drive,
         F::OutputDb,
         F::Mix,
+        F::CeilingDb,
     ]
 };
 
