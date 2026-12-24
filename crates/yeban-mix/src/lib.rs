@@ -1456,11 +1456,11 @@ pub fn convolution_projection(device: &DeviceDefinition) -> Option<ConvolutionPa
                     len_s = value;
                     seen = true;
                 }
-                "conv_ir_lowpass_hz" | "conv_ir_lp_hz" => {
+                "conv_ir_lowpass_hz" | "conv_ir_lp_hz" | "conv_lp_hz" => {
                     lowpass_hz = value;
                     seen = true;
                 }
-                "conv_ir_highpass_hz" | "conv_ir_hp_hz" => {
+                "conv_ir_highpass_hz" | "conv_ir_hp_hz" | "conv_hp_hz" => {
                     highpass_hz = value;
                     seen = true;
                 }

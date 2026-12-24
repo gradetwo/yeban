@@ -10207,8 +10207,10 @@ fn effect_param_shadow_warnings(ops: &[Op]) -> Vec<Value> {
                 | "conv_ir_len"
                 | "conv_ir_lowpass_hz"
                 | "conv_ir_lp_hz"
+                | "conv_lp_hz"
                 | "conv_ir_highpass_hz"
                 | "conv_ir_hp_hz"
+                | "conv_hp_hz"
                 | "conv_ir_predelay_s" => {
                     conv_ignored.push(param.name.clone());
                 }

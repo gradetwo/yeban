@@ -812,7 +812,7 @@ const CONVOLUTION: EffectGroup = EffectGroup {
         },
         EffectParam {
             name: "conv_ir_lowpass_hz",
-            aliases: &["conv_ir_lp_hz"],
+            aliases: &["conv_ir_lp_hz", "conv_lp_hz"],
             unit: "Hz",
             min: 0.0,
             max: 24000.0,
@@ -821,7 +821,7 @@ const CONVOLUTION: EffectGroup = EffectGroup {
         },
         EffectParam {
             name: "conv_ir_highpass_hz",
-            aliases: &["conv_ir_hp_hz"],
+            aliases: &["conv_ir_hp_hz", "conv_hp_hz"],
             unit: "Hz",
             min: 0.0,
             max: 12000.0,

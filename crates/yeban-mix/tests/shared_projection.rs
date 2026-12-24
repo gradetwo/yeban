@@ -187,6 +187,50 @@ fn mix3_recipe_is_opt_in_and_old_devices_stay_bit_exact() {
 }
 
 #[test]
+fn conv_lp_hz_and_conv_hp_hz_aliases_project_identically_to_canonical_names() {
+    let canonical = project(&[
+        ("conv_wet", 0.2),
+        ("conv_dry", 1.0),
+        ("conv_ir_len_s", 0.25),
+        ("conv_ir_seed", 11.0),
+        ("conv_ir_decay_s", 0.11),
+        ("conv_ir_lowpass_hz", 3200.0),
+        ("conv_ir_highpass_hz", 250.0),
+    ]);
+    let alias = project(&[
+        ("conv_wet", 0.2),
+        ("conv_dry", 1.0),
+        ("conv_ir_len_s", 0.25),
+        ("conv_ir_seed", 11.0),
+        ("conv_ir_decay_s", 0.11),
+        ("conv_lp_hz", 3200.0),
+        ("conv_hp_hz", 250.0),
+    ]);
+    let a = canonical.convolution.first().expect("canonical conv");
+    let b = alias.convolution.first().expect("alias conv");
+    assert_eq!(
+        a.ir(),
+        b.ir(),
+        "conv_lp_hz 别名必须与 conv_ir_lowpass_hz 同效"
+    );
+    assert_ne!(
+        a.ir(),
+        project(&[
+            ("conv_wet", 0.2),
+            ("conv_dry", 1.0),
+            ("conv_ir_len_s", 0.25),
+            ("conv_ir_seed", 11.0),
+            ("conv_ir_decay_s", 0.11),
+        ])
+        .convolution
+        .first()
+        .unwrap()
+        .ir(),
+        "低通参数必须真的改变 IR"
+    );
+}
+
+#[test]
 fn real_ir_asset_overrides_synthetic_ir() {
     // 内联构造一段 16-bit mono WAV IR（0.25s，指数衰减噪声），无需外部文件。
     fn wav_ir(frames: usize, rate: u32) -> Vec<u8> {
