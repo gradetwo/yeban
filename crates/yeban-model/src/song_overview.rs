@@ -344,6 +344,7 @@ mod tests {
             }
         }
         let score = score_input_from_project(&project).expect("zero-velocity projection");
+        assert!(score.notes.len() >= 2, "至少保留两个音符才能排除整排被滤空");
         assert!(
             score.notes.iter().all(|note| note.velocity > 0),
             "不可闻的零力度音符不得计入概览谱面"

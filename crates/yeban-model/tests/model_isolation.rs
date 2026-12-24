@@ -34,11 +34,11 @@ use yeban_model::{EntityId, PPQ, YebanProjectV1};
 const FROZEN_PROJECT_JSON_SHA256: [(&str, &str); 2] = [
     (
         "project.default.json",
-        "83c2a5da9adca5857d9432304ea5bc3bc43eb5b192e7ad75aec8920cc1d35e74",
+        "c73dd53256f8b8ebcf77afb2f9321ffc7ba37a35943e02dea0f554e418c028da",
     ),
     (
         "project.filled.json",
-        "49ffa9265b5c1602c5187db4d80b458079ed1871eaf30273828eebc1fd3ccb66",
+        "12b5c3247c4195d438bbf1caac300fd57138d34948c0b51c0b2c2a7ad1166afa",
     ),
 ];
 
@@ -71,10 +71,10 @@ const FROZEN_PROJECT_TOP_LEVEL_KEYS: [&str; 23] = [
 
 /// 工程 JSON 的**递归键路径集合**（`a.b.*` 形式，已排序）的 SHA-256。
 const FROZEN_PROJECT_KEY_PATH_SHA256: &str =
-    "a54071f460e6325e7db3b1b690b38c8c52dd0bcddac511c3613930f8366ed6e4";
+    "c06884c3c8bfcc47776b1f2cc9e2891705739d983ee17322fc673f8386096145";
 
 /// 上面那个集合的元素个数（防止"哈希对了但集合空了"这类退化）。
-const FROZEN_PROJECT_KEY_PATH_COUNT: usize = 235;
+const FROZEN_PROJECT_KEY_PATH_COUNT: usize = 236;
 
 /// 本机配置 JSON 的键集合（冻结：加字段即红）。
 const FROZEN_LOCAL_CONFIG_KEYS: [&str; 4] = [
@@ -1670,6 +1670,15 @@ fn print_frozen_isolation_table() {
         "session type: {}",
         std::any::type_name::<SessionRuntimeState>()
     );
+    let asset = AssetHash::of_bytes(b"yeban-freeze-asset");
+    let zip = write_project_container_borrowed(
+        &filled_project(),
+        b"{\"commits\":[]}",
+        &[(&asset, b"yeban-freeze-asset")],
+    )
+    .expect("写容器");
+    println!("zip len = {}", zip.len());
+    println!("zip sha256 = {}", sha256_hex(&zip));
 }
 
 /// `AudioPortBinding::is_unbound` 的"一个端口都没绑定"必须**四个字段全空**才成立。
@@ -1953,8 +1962,8 @@ fn session_writers_do_not_rewrite_the_payload_they_are_given() {
 fn history_dag_and_container_zip_bytes_are_frozen() {
     const DAG_SHA256: &str = "8881cbd8aa5e491e8816abea073a37385c67891459278f05b1beb7bfa8448616";
     const DAG_LEN: usize = 970;
-    const ZIP_SHA256: &str = "41770bcee2db76ce48d23bcc4bd69d6842d8b126187cb132341bd1ad1738fd66";
-    const ZIP_LEN: usize = 5831;
+    const ZIP_SHA256: &str = "b7d280cd1ecbb92594740c533751d0262571865b17cab12a02e72a6b7a700c62";
+    const ZIP_LEN: usize = 5854;
 
     let id1 = EntityId::from_str("01J8ZQ00000000000000000001").expect("id1");
     let id2 = EntityId::from_str("01J8ZQ00000000000000000002").expect("id2");
