@@ -546,7 +546,7 @@ const COMB: EffectGroup = EffectGroup {
             min: 0.0,
             max: 1.0,
             default: 0.6,
-            doc: "反馈谐振度（0 = 无反馈，越接近 1 峰越尖）",
+            doc: "反馈谐振度（0 = 无反馈，越接近 1 峰越尖）。内部反馈上限 0.96 且带随谐振增大的阻尼（0.15+0.5×resonance），尾音会有限衰减而不会无限自激；没有单独的 damp/decay 参数",
         },
         EffectParam {
             name: "comb_mix",

@@ -776,6 +776,9 @@ mod enabled {
             let old = self.active.take();
             drop_connection_async(old);
             self.release_pending = true;
+            // 停用输入同时解除 MIDI 学习武装：否则第一次点击只停连接/取消学习之一，
+            // 武装仍然亮着，用户会误以为输入没停而再点一次。
+            self.learn.cancel(ui);
             ui.set_midi_input_active_port("".into());
             ui.set_midi_input_settings_status(crate::tr!("MIDI 输入已停用").into());
         }
@@ -1346,9 +1349,27 @@ mod enabled {
                 "accepted Note On is tracked for release"
             );
 
+            state
+                .borrow_mut()
+                .learn
+                .arm(&ui, crate::midi_learn::LearnTarget::SelectedTrackVolume);
+            assert_eq!(
+                ui.get_midi_learn_armed(),
+                0,
+                "learn should be armed before disabling"
+            );
             ui.invoke_disable_midi_input();
             state.borrow_mut().tick(&ui, &port, &engine);
             assert!(!state.borrow().held[60], "disabling releases held notes");
+            assert!(
+                state.borrow().active.is_none(),
+                "disabling must disconnect the active input port in one click"
+            );
+            assert_eq!(
+                ui.get_midi_learn_armed(),
+                -1,
+                "disabling MIDI input must also disarm MIDI learn in one click"
+            );
             assert!(persisted.borrow().is_none());
         }
 
