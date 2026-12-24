@@ -623,9 +623,24 @@ fn parse_optional_bool(field: &str, raw: Option<&Value>) -> Result<Option<bool>,
     })
 }
 
-/// 解码容器字节，并读回事实（**不**保留 PCM）。
+/// 编译进二进制的资产清单备份：发布包（Nightly）不一定随二进制携带 `assets/`，
+/// 而进程 cwd 也不是仓库根时运行时候选路径会全部落空。
+const EMBEDDED_LICENCE_MANIFEST: &str = include_str!("../../../../assets/samples/manifest.json");
+
+/// 读一个白名单清单（`licence_whitelist` 必填、非空、全字符串）。
+///
+/// 先读运行时资产根（允许现场修改清单立即生效），读不到或结构损坏时退回编译期
+/// 内嵌的同一份 `assets/samples/manifest.json`；两者都不可用时仍结构化拒绝。
 fn read_licence_whitelist() -> Result<Vec<String>, Fault> {
-    read_licence_whitelist_from(&licence_manifest_path())
+    let manifest = licence_manifest_path();
+    match read_licence_whitelist_from(&manifest) {
+        Ok(allowed) => Ok(allowed),
+        Err(file_err) => parse_licence_whitelist(
+            EMBEDDED_LICENCE_MANIFEST,
+            "<embedded assets/samples/manifest.json>",
+        )
+        .map_err(|_| file_err),
+    }
 }
 
 /// 资产清单的路径（`assets/samples/manifest.json`，由仓库根拼出）。
@@ -641,11 +656,12 @@ fn read_licence_whitelist_from(manifest: &std::path::Path) -> Result<Vec<String>
     let text = std::fs::read_to_string(manifest).map_err(|error| {
         whitelist_unavailable(&format!("读不到资产清单 {}: {error}", manifest.display()))
     })?;
-    let parsed: Value = serde_json::from_str(&text).map_err(|error| {
-        whitelist_unavailable(&format!(
-            "资产清单 {} 不是合法 JSON: {error}",
-            manifest.display()
-        ))
+    parse_licence_whitelist(&text, &manifest.display().to_string())
+}
+
+fn parse_licence_whitelist(text: &str, label: &str) -> Result<Vec<String>, Fault> {
+    let parsed: Value = serde_json::from_str(text).map_err(|error| {
+        whitelist_unavailable(&format!("资产清单 {} 不是合法 JSON: {error}", label))
     })?;
     let list = parsed
         .get("licence_whitelist")
@@ -653,7 +669,7 @@ fn read_licence_whitelist_from(manifest: &std::path::Path) -> Result<Vec<String>
         .ok_or_else(|| {
             whitelist_unavailable(&format!(
                 "资产清单 {} 里没有 `licence_whitelist` 数组",
-                manifest.display()
+                label
             ))
         })?;
     let mut out = Vec::with_capacity(list.len());
@@ -661,7 +677,7 @@ fn read_licence_whitelist_from(manifest: &std::path::Path) -> Result<Vec<String>
         let text = entry.as_str().ok_or_else(|| {
             whitelist_unavailable(&format!(
                 "资产清单 {} 的 `licence_whitelist` 里有非字符串项",
-                manifest.display()
+                label
             ))
         })?;
         out.push(text.to_owned());
@@ -669,7 +685,7 @@ fn read_licence_whitelist_from(manifest: &std::path::Path) -> Result<Vec<String>
     if out.is_empty() {
         return Err(whitelist_unavailable(&format!(
             "资产清单 {} 的 `licence_whitelist` 是空数组",
-            manifest.display()
+            label
         )));
     }
     Ok(out)
@@ -833,4 +849,20 @@ pub fn apply(domain: &mut super::Domain, import: &AudioImport) -> Result<ToolRes
         map.insert("commitCount".to_owned(), Value::from(domain.commit_count()));
     }
     Ok(ToolResponse::success(data))
+}
+
+#[cfg(test)]
+mod licence_whitelist_tests {
+    use super::*;
+
+    #[test]
+    fn embedded_manifest_keeps_import_whitelist_available_without_asset_tree() {
+        let allowed = parse_licence_whitelist(
+            EMBEDDED_LICENCE_MANIFEST,
+            "<embedded assets/samples/manifest.json>",
+        )
+        .expect("embedded manifest must parse");
+        assert!(allowed.iter().any(|entry| entry == "CC0-1.0"));
+        assert!(!allowed.iter().any(|entry| entry == "CC-BY-NC-4.0"));
+    }
 }

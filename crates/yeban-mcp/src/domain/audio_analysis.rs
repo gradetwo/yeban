@@ -428,6 +428,13 @@ pub fn compare_master_files(
                 "gainDb": round3(suggested),
                 "q": 0.9,
                 "reason": if suggested > 0.0 { "频段能量低于参考" } else { "频段能量高于参考" },
+                "applyDevice": "eq",
+                "applyParams": {
+                    "eq_mid_freq": round3(center_hz),
+                    "eq_mid_gain": round3(suggested),
+                    "eq_mid_q": 0.9,
+                },
+                "applyHint": "用 insertDevice 装一台 eq，再 setParam 写 applyParams 里的三个参数；多个频段建议用多台 EQ 或 EQ 的其它中频段，peq1_freq 这类名字不被接受",
             }));
         }
         let lin_energy = 10.0_f64.powf((tb.db + applied_gain_db) / 10.0);
@@ -469,6 +476,11 @@ pub fn compare_master_files(
         "predictedBandErrorSumPct": round3(predicted_error_sum_pct),
         "bands": band_diffs,
         "peqSuggestions": peq_suggestions,
+        "peqSuggestionModel": {
+            "gainCapDb": 3.0,
+            "note": "静态频段能量占比模型：±3 dB 保守钳制，误差预测只把增益当作该频段线性能量缩放，未模拟滤波器形状与频段重叠，预测误差仍可能较大",
+            "applyHint": "每条建议对应一台 eq 的 eq_mid_freq/eq_mid_gain/eq_mid_q；预测误差仍可能较大，应用后应重跑 compareMaster 复测",
+        },
     }))
 }
 

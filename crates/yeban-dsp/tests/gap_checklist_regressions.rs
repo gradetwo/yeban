@@ -293,15 +293,18 @@ fn gap9_tape_bandpass_exciter_adds_air_to_upper_mid_without_distorting_bass() {
     let dry_air = run(&sig_air, 0.0);
     let wet_air = run(&sig_air, 0.5);
 
+    // 干湿交叉淡化遵循 dry_trim = (1 - mix) * trim：mix=0.5 时纯干声的预期
+    // 贡献是 0.5 * dry。拿 wet 直接减 dry 会把「干声按 mix 衰减」误算成谐波。
+    let dry_scale = 0.5;
     let bass_diff = rms(&wet_bass[1024..]
         .iter()
         .zip(&dry_bass[1024..])
-        .map(|(&a, &b)| a - b)
+        .map(|(&a, &b)| a - b * dry_scale)
         .collect::<Vec<_>>());
     let air_diff = rms(&wet_air[1024..]
         .iter()
         .zip(&dry_air[1024..])
-        .map(|(&a, &b)| a - b)
+        .map(|(&a, &b)| a - b * dry_scale)
         .collect::<Vec<_>>());
     assert!(
         air_diff > bass_diff * 5.0 && air_diff > 0.02,

@@ -1147,12 +1147,9 @@ fn guard_export_root(
     let explicit_root = std::env::var_os(ENV_EXPORT_ROOT)
         .filter(|v| !v.is_empty())
         .map(PathBuf::from);
-    if explicit_root.is_some() {
-        return guard_export_root_with(resolved, output, explicit_root.as_deref());
+    if let Some(ref root) = explicit_root {
+        return guard_export_root_with(resolved, output, Some(root));
     }
-    let default_root = project_path
-        .and_then(|p| p.parent().map(Path::to_path_buf))
-        .or_else(|| std::env::current_dir().ok());
     let lexical = absolute_lexical(output)?;
     let raw_temp = std::env::temp_dir();
     let temp_root = resolve_target(&raw_temp).ok();
@@ -1166,7 +1163,37 @@ fn guard_export_root(
     {
         return Ok(());
     }
-    guard_export_root_with(resolved, output, default_root.as_deref())
+    // 未设 YEBAN_MCP_EXPORT_ROOT 时默认允许两个合法根：工程所在目录与进程 cwd。
+    // 旧实现只取工程目录，导致「工程在 A、从 B 启动/导出到 B」被拒而只能落到 /tmp。
+    let mut roots: Vec<PathBuf> = Vec::new();
+    if let Some(parent) = project_path.and_then(Path::parent) {
+        roots.push(parent.to_path_buf());
+    }
+    if let Ok(cwd) = std::env::current_dir() {
+        let same = roots
+            .iter()
+            .any(|root| match (resolve_target(root), resolve_target(&cwd)) {
+                (Ok(a), Ok(b)) => a == b,
+                _ => root == &cwd,
+            });
+        if !same {
+            roots.push(cwd);
+        }
+    }
+    if roots.is_empty() {
+        return Ok(());
+    }
+    guard_export_roots_with(resolved, output, &roots)
+}
+
+fn guard_export_roots_with(resolved: &Path, output: &Path, roots: &[PathBuf]) -> Result<(), Fault> {
+    for root in roots {
+        if guard_export_root_with(resolved, output, Some(root)).is_ok() {
+            return Ok(());
+        }
+    }
+    // 全部根都不包含目标时复用单根拒绝形状；优先指向工程根（若存在），否则 cwd。
+    guard_export_root_with(resolved, output, roots.first().map(PathBuf::as_path))
 }
 
 fn guard_file_output_inner(
@@ -1606,6 +1633,47 @@ mod export_sandbox_tests {
         let resolved_outside = resolve_target(&outside).expect("resolve outside");
         let err = guard_export_root_with(&resolved_outside, &outside, Some(&root))
             .expect_err("outside root must be rejected");
+        assert!(format!("{err:?}").contains("导出沙箱根目录"));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn guard_export_roots_accepts_either_project_dir_or_cwd() {
+        let dir = std::env::temp_dir().join(format!(
+            "yeban-mcp-export-roots-union-{}",
+            std::process::id()
+        ));
+        let project_dir = dir.join("project");
+        let cwd_dir = dir.join("cwd");
+        fs::create_dir_all(&project_dir).expect("mkdir project");
+        fs::create_dir_all(&cwd_dir).expect("mkdir cwd");
+
+        let in_cwd = cwd_dir.join("mix.wav");
+        let resolved_in_cwd = resolve_target(&in_cwd).expect("resolve cwd file");
+        guard_export_roots_with(
+            &resolved_in_cwd,
+            &in_cwd,
+            &[project_dir.clone(), cwd_dir.clone()],
+        )
+        .expect("cwd root must be accepted even when project lives elsewhere");
+
+        let in_project = project_dir.join("mix.wav");
+        let resolved_in_project = resolve_target(&in_project).expect("resolve project file");
+        guard_export_roots_with(
+            &resolved_in_project,
+            &in_project,
+            &[project_dir.clone(), cwd_dir.clone()],
+        )
+        .expect("project root must be accepted");
+
+        let outside = dir.join("elsewhere").join("mix.wav");
+        let resolved_outside = resolve_target(&outside).expect("resolve outside file");
+        let err = guard_export_roots_with(
+            &resolved_outside,
+            &outside,
+            &[project_dir.clone(), cwd_dir.clone()],
+        )
+        .expect_err("outside both roots must still be rejected");
         assert!(format!("{err:?}").contains("导出沙箱根目录"));
         let _ = fs::remove_dir_all(&dir);
     }

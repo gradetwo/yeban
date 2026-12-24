@@ -419,7 +419,7 @@ const FILTER: EffectGroup = EffectGroup {
             min: 0.0,
             max: 1.0,
             default: 0.0,
-            doc: "谐振量（0..=1 的旋钮值；仅 `filter_slope=24` 四阶 Ladder 模式生效，`filter_slope=12` 二阶 Butterworth 无谐振反馈，仅改变截止）",
+            doc: "谐振量（0..=1 的旋钮值；仅 `filter_slope=24` 四阶 Ladder 模式生效，`filter_slope=12` 二阶 Butterworth 无谐振反馈，仅改变截止）。Ladder 反馈会同时拉低通带电平且无自动补偿（实测 0.5 约 −9 dB、1.0 约 −14 dB），需要时用轨/片段增益补回",
         },
         EffectParam {
             name: "drive",
@@ -1127,7 +1127,7 @@ const LIMITER: EffectGroup = EffectGroup {
 const CLIPPER: EffectGroup = EffectGroup {
     id: "clipper",
     title: "软削波器",
-    summary: "软膝削波：膝以下线性、膝以上渐近 ceiling（永不越界），带过采样抗混叠。\
+    summary: "软膝削波：膝以下线性、膝以上渐近 ceiling（削波域严格不超过 ceiling；过采样重建后的观测峰值仍可能略高于 ceiling），带过采样抗混叠。\
               母带链位置在磁带饱和之后、限制器之前：先削 crest 降峰均比，限制器只兜底真峰值。",
     params: &[
         EffectParam {
@@ -1137,7 +1137,7 @@ const CLIPPER: EffectGroup = EffectGroup {
             min: 0.0,
             max: 24.0,
             default: 6.0,
-            doc: "输入驱动：把瞬态推过膝点的量，决定削多少 crest。默认 6 dB",
+            doc: "输入驱动：把瞬态推过膝点的量，决定削多少 crest。默认 6 dB；信号整体在膝点以下时不会削波，只是按驱动量线性放大（没有独立 trim/makeup 参数）",
         },
         EffectParam {
             name: "clipper_ceiling_db",
@@ -1193,7 +1193,7 @@ const CLIPPER: EffectGroup = EffectGroup {
 const SAMPLE_DELAY: EffectGroup = EffectGroup {
     id: "sampleDelay",
     title: "采样延迟",
-    summary: "采样级延迟（手动相位对齐；纯延迟、无反馈；`sample_delay_samples` 整数采样、`sample_delay_invert` 极性反转；`sample_delay_cyclic=1` 的循环块大小固定 128 采样）",
+    summary: "采样级延迟（手动相位对齐；纯延迟、无反馈；`sample_delay_samples` 整数采样、`sample_delay_invert` 极性反转；`sample_delay_cyclic=1` 的循环块大小固定 128 采样）。延迟量不进入离线 PDC 回执，多轨相位对齐请显式用轨/片段延迟补偿",
     params: &[
         EffectParam {
             name: "sample_delay_samples",
@@ -2073,7 +2073,7 @@ const EXCITER: EffectGroup = EffectGroup {
             min: 0.0,
             max: 1.0,
             default: 0.25,
-            doc: "偶次谐波不对称偏置（0 = 纯奇次，>0 引入偶次谐波；输出有 DC 阻断，但不对称本身仍会改变低频短窗均值）",
+            doc: "偶次谐波不对称偏置（0 = 纯奇次，>0 引入偶次谐波；输出有 DC 阻断，但不对称本身仍会改变低频短窗均值）。偶次分量相对基波可能很弱（低 asym/drive 下可达 −35 dB 以下），需要明显暖色请同时提高 asym 与 drive",
         },
         EffectParam {
             name: "exc_oversample",
@@ -2082,7 +2082,7 @@ const EXCITER: EffectGroup = EffectGroup {
             min: 0.0,
             max: 2.0,
             default: 1.0,
-            doc: "过采样档位（0 = 1x，1 = 2x，2 = 4x）",
+            doc: "过采样档位（0 = 1x，1 = 2x，2 = 4x）。高激励档下 1x 会有高频谐波折叠；过采样会引入额外抽取延迟且当前不进入 PDC",
         },
         EffectParam {
             name: "exc_out_lo_hz",
