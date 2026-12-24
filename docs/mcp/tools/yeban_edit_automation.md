@@ -23,7 +23,7 @@
 | `paramName` | `string` | 否 | —（说明未给） | DeviceParam: 按参数名寻址 (与 paramIndex 二选一或并存; 并存必须指向同一个参数, 不一致响亮拒绝; 名字不存在时报错并列出该设备可用名全集)。落盘目标仍是下标形态; 成功响应以 resolvedParamName 回显落点规范名；约束：≤200 |
 | `macroIndex` | `integer` | 否 | `0`（摘自说明） | Macro: 宏下标 (默认 0) |
 | `ticks` | `array` | 否 | —（说明未给） | 要读取自动化值的 tick 列表 (保持给定顺序; 最多 256 个) |
-| `point` | `object` | 否 | —（说明未给） | 要写入的一个点 {tick, value, curve?}; curve 只认 Linear \| Exponential \| Logarithmic \| SCurve (与模型 CurveType 同一份词汇表, 不接受别名), 省略时按 Linear; 不给 point = 只读调用 (一位都不改) |
+| `point` | `object` | 否 | —（说明未给） | 要写入的一个点 {tick, value, curve?}; curve 只认 Linear \| Exponential \| Logarithmic \| SCurve \| Hold \| Step (与模型 CurveType 同一份词汇表, 不接受别名；Hold 保持起点值到下一节点、Step 在起点立即跳到终点值), 省略时按 Linear; 不给 point = 只读调用 (一位都不改) |
 | `pointId` | `string` | 否 | `由`（摘自说明） | 点的显式 EntityId; 缺省由 (目标, tick) 确定性派生 (同一 tick 重复写 = 更新同一点) |
 
 ## 错误码

@@ -272,6 +272,8 @@ pub fn curve_name(curve: CurveType) -> &'static str {
         CurveType::Exponential => "Exponential",
         CurveType::Logarithmic => "Logarithmic",
         CurveType::SCurve => "SCurve",
+        CurveType::Hold => "Hold",
+        CurveType::Step => "Step",
     }
 }
 
@@ -293,6 +295,8 @@ pub(crate) fn parse_curve(raw: Option<&Value>, context: &str) -> Result<CurveTyp
         "Exponential" => CurveType::Exponential,
         "Logarithmic" => CurveType::Logarithmic,
         "SCurve" => CurveType::SCurve,
+        "Hold" => CurveType::Hold,
+        "Step" => CurveType::Step,
         other => {
             return Err(
                 fault_json!(invalid_param, format!("纯逻辑层的曲线名表与模型不同步: `{other}`"), "allowed": extension_pure::CURVE_NAMES),

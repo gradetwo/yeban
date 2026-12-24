@@ -11748,6 +11748,9 @@ pub fn cycle_automation_curve_ops(
         yeban_model::CurveType::Exponential => yeban_model::CurveType::Logarithmic,
         yeban_model::CurveType::Logarithmic => yeban_model::CurveType::SCurve,
         yeban_model::CurveType::SCurve => yeban_model::CurveType::Linear,
+        yeban_model::CurveType::Hold | yeban_model::CurveType::Step => {
+            yeban_model::CurveType::Linear
+        }
     };
     let new_point = AutomationPoint {
         id: existing.id,

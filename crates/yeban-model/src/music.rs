@@ -73,6 +73,10 @@ pub enum CurveType {
     Logarithmic,
     /// S 型（缓入缓出）插值。
     SCurve,
+    /// 保持：整段保持在起点值，到下一节点才跳变（零阶保持/阶梯尾）。
+    Hold,
+    /// 阶跃：在起点立即跳到终点值并保持（前向阶跃）。
+    Step,
 }
 
 impl CurveType {
@@ -85,6 +89,8 @@ impl CurveType {
             Self::Exponential => t * t,
             Self::Logarithmic => t * (2.0 - t),
             Self::SCurve => t * t * (3.0 - 2.0 * t),
+            Self::Hold => 0.0,
+            Self::Step => 1.0,
         }
     }
 }
@@ -636,4 +642,20 @@ pub(crate) const fn splitmix64(seed: u64) -> u64 {
     let z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
     let z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
     z ^ (z >> 31)
+}
+
+#[cfg(test)]
+mod curve_hold_step_tests {
+    use super::CurveType;
+
+    #[test]
+    fn hold_and_step_are_opposite_staircases() {
+        assert_eq!(CurveType::Linear.ease(0.5), 0.5);
+        assert_eq!(CurveType::Hold.ease(0.0), 0.0);
+        assert_eq!(CurveType::Hold.ease(0.5), 0.0);
+        assert_eq!(CurveType::Hold.ease(1.0), 0.0);
+        assert_eq!(CurveType::Step.ease(0.0), 1.0);
+        assert_eq!(CurveType::Step.ease(0.5), 1.0);
+        assert_eq!(CurveType::Step.ease(1.0), 1.0);
+    }
 }

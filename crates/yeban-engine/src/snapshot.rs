@@ -2124,7 +2124,9 @@ impl CompiledSustainPedal {
             CurveType::Linear
             | CurveType::Exponential
             | CurveType::Logarithmic
-            | CurveType::SCurve => {
+            | CurveType::SCurve
+            | CurveType::Hold
+            | CurveType::Step => {
                 let span = t1.saturating_sub(t0) as f64;
                 if span <= 0.0 {
                     Some(v0)

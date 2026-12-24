@@ -116,8 +116,15 @@ pub fn point_label(target_label: &str, tick: u64) -> String {
     format!("automation-point:{target_label}:{tick}")
 }
 
-/// `curve` 实参的规范名全集（`yeban_model::CurveType` 的四个变体，**逐字相同**）。
-pub const CURVE_NAMES: [&str; 4] = ["Linear", "Exponential", "Logarithmic", "SCurve"];
+/// `curve` 实参的规范名全集（`yeban_model::CurveType` 的变体，**逐字相同**）。
+pub const CURVE_NAMES: [&str; 6] = [
+    "Linear",
+    "Exponential",
+    "Logarithmic",
+    "SCurve",
+    "Hold",
+    "Step",
+];
 
 /// `curve` 实参 → 规范名；未知/别名写法返回 `None`。
 #[must_use]
