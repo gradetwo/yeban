@@ -470,6 +470,12 @@ fn process_channel(
     }
     if stage_count == 0 {
         curve.shape_slice(data);
+        if curve.mix >= 1.0 {
+            let limit = curve.ceiling * curve.trim_gain.abs();
+            for sample in data.iter_mut() {
+                *sample = sample.clamp(-limit, limit);
+            }
+        }
         return;
     }
     let n = data.len();
@@ -490,6 +496,14 @@ fn process_channel(
     }
     debug_assert_eq!(cur, n * 2);
     stages[0].downsample(&src[..cur], data, scratch);
+    if curve.mix >= 1.0 {
+        // 过采样插值/抽取滤波器的吉布斯振铃会让峰值重新越过 ceiling；
+        // 纯湿链在输出端按 ceiling×trim 硬封顶，保证 os1..os8 的 ceiling 承诺一致。
+        let limit = curve.ceiling * curve.trim_gain.abs();
+        for sample in data.iter_mut() {
+            *sample = sample.clamp(-limit, limit);
+        }
+    }
 }
 #[cfg(test)]
 mod tests {
@@ -609,5 +623,31 @@ mod trim_tests {
             ..flat
         };
         assert_eq!(clamped.sanitised().trim_db, 24.0);
+    }
+    #[test]
+    fn oversampled_wet_output_never_exceeds_ceiling_times_trim() {
+        let mut params = ClipperParams::DEFAULT;
+        params.drive_db = 18.0;
+        params.knee_db = 0.0;
+        params.mix = 1.0;
+        params.trim_db = 0.0;
+        let limit = 10f32.powf(params.ceiling_db / 20.0);
+        for stages in [1u32, 2, 3] {
+            params.oversample = match stages {
+                1 => 1.0,
+                2 => 2.0,
+                _ => 8.0,
+            };
+            let mut c = Clipper::new();
+            c.configure(48_000.0);
+            c.set_params(params);
+            let mut buf: Vec<f32> = (0..2048).map(|i| (i as f32 * 0.37).sin() * 1.7).collect();
+            c.process_mono(&mut buf);
+            let peak = buf.iter().fold(0.0f32, |m, v| m.max(v.abs()));
+            assert!(
+                peak <= limit + 1e-5,
+                "stage={stages} peak={peak} limit={limit}"
+            );
+        }
     }
 }
