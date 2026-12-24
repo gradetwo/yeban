@@ -249,7 +249,18 @@ impl AutomationLane {
     /// 本泳道的**有效取值域**：泳道显式声明的覆盖优先，否则取目标的固有值域。
     #[must_use]
     pub fn effective_domain(&self) -> Option<AutomationValueDomain> {
-        self.domain.or_else(|| self.target.nominal_domain())
+        let nominal = self.target.nominal_domain();
+        match (self.domain, nominal) {
+            (Some(custom), Some(nominal)) => {
+                // 自定义缩放域只能收窄，不得越过目标标称物理量程（否则自动化可把推子写到 +48 dB）。
+                Some(AutomationValueDomain::pinned(
+                    custom.min().clamp(nominal.min(), nominal.max()),
+                    custom.max().clamp(nominal.min(), nominal.max()),
+                ))
+            }
+            (Some(custom), None) => Some(custom),
+            (None, nominal) => nominal,
+        }
     }
 }
 
@@ -567,5 +578,21 @@ mod first_tick_winner_tests {
         let mut compiled = CompiledAutomationLane::from_lane(&lane);
         assert_eq!(compiled.value_at(0), Some(0.9));
         assert_eq!(compiled.value_at_binary(0), Some(0.9));
+    }
+    #[test]
+    fn custom_domain_can_narrow_but_never_exceed_nominal_gain_range() {
+        use crate::{AutomationValueDomain, NOMINAL_GAIN_MAX_DB, NOMINAL_GAIN_MIN_DB};
+        let track_id = "00000000000000000000000003"
+            .parse::<EntityId>()
+            .expect("track id");
+        let mut lane = AutomationLane::implicit(AutomationTarget::TrackVolume { track_id });
+        lane.domain = Some(AutomationValueDomain::new(-120.0, 48.0).expect("custom domain"));
+        let effective = lane.effective_domain().expect("effective domain");
+        assert_eq!(effective.min(), NOMINAL_GAIN_MIN_DB);
+        assert_eq!(effective.max(), NOMINAL_GAIN_MAX_DB);
+        lane.domain = Some(AutomationValueDomain::new(-20.0, 6.0).expect("narrow domain"));
+        let narrow = lane.effective_domain().expect("narrow effective domain");
+        assert_eq!(narrow.min(), -20.0);
+        assert_eq!(narrow.max(), 6.0);
     }
 }
