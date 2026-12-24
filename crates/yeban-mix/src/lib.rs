@@ -1872,7 +1872,8 @@ pub fn comb_of(device: &DeviceDefinition) -> Option<CombParams> {
     let mut resonance = None;
     let mut mix = None;
     for p in &device.params {
-        match p.name.as_str() {
+        let name = p.name.to_ascii_lowercase();
+        match name.as_str() {
             "comb_freq_hz" | "comb_freq" => freq_hz = Some(p.value),
             "comb_resonance" | "comb_feedback" => resonance = Some(p.value),
             "comb_mix" | "mix" => mix = Some(p.value),
@@ -2268,6 +2269,19 @@ mod gate_projection_tests {
                 .collect(),
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn comb_of_accepts_mixed_case_parameter_names() {
+        let device = gate_device(&[
+            ("COMB_FREQ_HZ", 440.0),
+            ("Comb_Feedback", 0.75),
+            ("comb_MIX", 0.6),
+        ]);
+        let params = comb_of(&device).expect("大小写混写的 comb 参数必须被识别");
+        assert!((params.freq_hz - 440.0).abs() < 1e-6);
+        assert!((params.resonance - 0.75).abs() < 1e-6);
+        assert!((params.mix - 0.6).abs() < 1e-6);
     }
 
     /// 裁决 3608 F-02：侧链滤波与迟滞三个参数必须真的投影进 `NoiseGateParams`，

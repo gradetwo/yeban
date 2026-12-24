@@ -492,7 +492,7 @@ impl TapeSaturation {
                 if hi_on {
                     self.exc_out_lp[channel].process_mono_in_place(&mut exc, 1);
                 }
-                *slot = trim * x + mix_trim * exc[0];
+                *slot = dry_trim * x + mix_trim * exc[0];
             }
             self.dc_x1[channel] = dc_x1;
             self.dc_y1[channel] = dc_y1;
@@ -605,6 +605,34 @@ mod tests {
     fn rms(buf: &[f32]) -> f32 {
         let sum: f32 = buf.iter().map(|&x| x * x).sum();
         libm::sqrtf(sum / buf.len().max(1) as f32)
+    }
+
+    #[test]
+    fn exciter_mode_respects_mix_dry_wet_balance() {
+        let mut tape = TapeSaturation::new();
+        tape.configure(SR);
+        tape.set_params(TapeParams {
+            drive: 0.2,
+            mix: 1.0,
+            hf_hz: TAPE_HF_MAX_HZ,
+            exciter_lo_hz: 3000.0,
+            exciter_hi_hz: 6000.0,
+            ..TapeParams::DEFAULT
+        });
+        let n = 4096;
+        let mut left: Vec<f32> = (0..n)
+            .map(|i| 0.1 * libm::sinf(core::f32::consts::TAU * 200.0 * i as f32 / SR))
+            .collect();
+        let mut right = left.clone();
+        let in_rms = rms(&left);
+        let mut upsampled = vec![0.0f32; n * 2];
+        let mut scratch = vec![0.0f32; OS_TAPS - 1 + n * 2];
+        tape.process(&mut left, &mut right, &mut upsampled, &mut scratch);
+        let out_rms = rms(&left[1024..]);
+        assert!(
+            out_rms < in_rms * 0.5,
+            "mix=1 的带通激励模式不应把 200Hz 干声原样叠加进来：in={in_rms} out={out_rms}"
+        );
     }
 
     #[test]

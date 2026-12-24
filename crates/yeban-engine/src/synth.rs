@@ -578,7 +578,8 @@ impl ToneParams {
         Self::bypass()
     }
 
-    /// 由投影出来的原始字段组装（`cutoff_hz` 缺失但写了 resonance/drive/filter_env 时用默认截止频率开启滤波器）。
+    /// 由投影出来的原始字段组装（`cutoff_hz` 缺失时：只有正的 resonance/filter_env_depth 才按 schema 缺省 20 kHz 武装滤波器；
+    /// 单独写 `resonance=0` / `filter_env_depth=0` 不再把缺省旁通暗改成 1 kHz 低通）。
     fn from_projection(tone: DeviceTone) -> Self {
         let base = match tone.cutoff_hz {
             Some(cutoff_hz) => Self::new(
@@ -586,11 +587,15 @@ impl ToneParams {
                 tone.resonance.unwrap_or(0.0),
                 tone.drive.unwrap_or(0.0),
             ),
-            None if tone.filter_env_depth.is_some() || tone.resonance.is_some() => Self::new(
-                1_000.0,
-                tone.resonance.unwrap_or(0.0),
-                tone.drive.unwrap_or(0.0),
-            ),
+            None if tone.filter_env_depth.unwrap_or(0.0) > 0.0
+                || tone.resonance.unwrap_or(0.0) > 0.0 =>
+            {
+                Self::new(
+                    TONE_BYPASS_CUTOFF_HZ,
+                    tone.resonance.unwrap_or(0.0),
+                    tone.drive.unwrap_or(0.0),
+                )
+            }
             None if tone.drive.is_some() => Self::new(
                 TONE_BYPASS_CUTOFF_HZ,
                 tone.resonance.unwrap_or(0.0),
@@ -4014,5 +4019,31 @@ pub fn track_gain_scale(
         track_gain(volume_db)
     } else {
         0.0
+    }
+}
+
+#[cfg(test)]
+mod arming_tests {
+    use super::*;
+
+    #[test]
+    fn zero_resonance_or_filter_env_does_not_arm_filter() {
+        let mut tone = DeviceTone::default();
+        tone.resonance = Some(0.0);
+        tone.filter_env_depth = Some(0.0);
+        let params = ToneParams::from_projection(tone);
+        assert!(
+            params.bypass,
+            "仅写 0 的 resonance/filter_env_depth 不应武装低通"
+        );
+    }
+
+    #[test]
+    fn positive_resonance_uses_schema_default_cutoff() {
+        let mut tone = DeviceTone::default();
+        tone.resonance = Some(0.3);
+        let params = ToneParams::from_projection(tone);
+        assert!(!params.bypass);
+        assert!((params.cutoff_hz - TONE_BYPASS_CUTOFF_HZ).abs() < f32::EPSILON);
     }
 }

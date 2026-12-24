@@ -882,7 +882,7 @@ impl Default for DelayStageParams {
             damp: 0.0,
             ping_pong: true,
             sync_enabled: false,
-            sync_num: 3.0,
+            sync_num: 1.0,
             sync_den: 8.0,
             sync_dotted: true,
         }

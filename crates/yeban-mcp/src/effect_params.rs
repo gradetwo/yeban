@@ -915,8 +915,8 @@ const DELAY: EffectGroup = EffectGroup {
             unit: "",
             min: 1.0,
             max: 16.0,
-            default: 3.0,
-            doc: "同步分子（拍数，取整后换算）",
+            default: 1.0,
+            doc: "同步分子（取整；和分母一起给出全音符比例，1/8 + 附点 = 标准 dotted-8th 0.75 拍）",
         },
         EffectParam {
             name: "delay_sync_den",
@@ -1011,7 +1011,8 @@ const TAPE: EffectGroup = EffectGroup {
             max: 8.0,
             default: 0.0,
             doc: "wow 深度（延迟峰值偏离毫秒数；含 25% 种子漂移分量。0 = 无调制，\
-                  与无调制段时逐位一致）",
+                  与无调制段时逐位一致）。音高偏移约 ±1200·log2(1 ± 2π·rate·depth/1000) 音分\
+                  （例如 0.5Hz/1ms ≈ ±5.4 音分）；`tape_mix` 只缩干湿比，不缩 wow/flutter 延迟调制",
         },
         EffectParam {
             name: "tape_flutter_rate_hz",
@@ -1029,7 +1030,9 @@ const TAPE: EffectGroup = EffectGroup {
             min: 0.0,
             max: 2.0,
             default: 0.0,
-            doc: "flutter 深度（延迟峰值偏离毫秒数；0 = 无调制）",
+            doc: "flutter 深度（延迟峰值偏离毫秒数；0 = 无调制）。音高偏移约\
+                  ±1200·log2(1 ± 2π·rate·depth/1000) 音分（6Hz/0.25ms ≈ ±16 音分，6Hz/2ms ≈ ±130 音分）；\
+                  `tape_mix` 不缩 flutter 深度",
         },
         EffectParam {
             name: "tape_seed",
@@ -1170,7 +1173,9 @@ const CLIPPER: EffectGroup = EffectGroup {
             min: 1.0,
             max: 8.0,
             default: 4.0,
-            doc: "过采样倍数（只认 1/2/4/8，器件吸附到最近档）：削波谐波在过采样域产生、抽取前滤除，不折回可听带",
+            doc: "过采样倍数（只认 1/2/4/8，器件吸附到最近档）：削波谐波在过采样域产生、抽取前滤除，不折回可听带。\
+                  含抗混叠 FIR 抽取延迟（约 130 采样 @48k，随倍数变化）且当前未做 PDC 补偿；\
+                  重建峰值可能略高于 ceiling（约 +0.3 dB），极端高频仍可能越过 -1 dB 天花板",
         },
         EffectParam {
             name: "clipper_curve",
