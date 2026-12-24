@@ -1188,7 +1188,7 @@ const CLIPPER: EffectGroup = EffectGroup {
 const SAMPLE_DELAY: EffectGroup = EffectGroup {
     id: "sampleDelay",
     title: "采样延迟",
-    summary: "采样级延迟（手动相位对齐；纯延迟、无反馈；`sample_delay_samples` 整数采样、`sample_delay_invert` 极性反转）",
+    summary: "采样级延迟（手动相位对齐；纯延迟、无反馈；`sample_delay_samples` 整数采样、`sample_delay_invert` 极性反转；`sample_delay_cyclic=1` 的循环块大小固定 128 采样）",
     params: &[
         EffectParam {
             name: "sample_delay_samples",
@@ -1197,7 +1197,7 @@ const SAMPLE_DELAY: EffectGroup = EffectGroup {
             min: 0.0,
             max: 48_000.0,
             default: 0.0,
-            doc: "延迟量（整数采样；小数四舍五入，超限由器件钳制到 0..=48000）",
+            doc: "延迟量（整数采样；小数四舍五入；MCP 写入越界拒绝，器件内部钳到 0..=48000）",
         },
         EffectParam {
             name: "sample_delay_invert",
@@ -1224,7 +1224,7 @@ const SAMPLE_DELAY: EffectGroup = EffectGroup {
             min: 0.0,
             max: 1.0,
             default: 0.0,
-            doc: "循环移位模式：0 = 标准延迟线，1 = 块内循环 roll（对齐 np.roll 语义）",
+            doc: "循环移位模式：0 = 标准延迟线，1 = 块内循环 roll（对齐 np.roll 语义；块大小固定 128 采样，因此有效移位 = samples mod 128，例如 48000 会变成 0 即无延迟）",
         },
     ],
 };

@@ -5175,6 +5175,21 @@ pub(crate) fn builtin_instrument_param_range(name: &str) -> Option<(f64, f64, bo
         "filter_env_sustain" => (0.0, 1.0, false),
         "filter_env_depth" => (0.0, 4.0, false),
         "glide_s" | "portamento_s" => (0.0, 10.0, false),
+        "kick_decay_s"
+        | "snare_tone_decay_s"
+        | "snare_noise_decay_s"
+        | "hihat_closed_decay_s"
+        | "hihat_open_decay_s"
+        | "clap_burst_decay_s"
+        | "clap_decay_s"
+        | "tom_decay_s"
+        | "rim_decay_s"
+        | "shaker_decay_s"
+        | "cowbell_decay_s"
+        | "crash_decay_s"
+        | "ride_decay_s"
+        | "bass808_decay_s" => (0.0001, 8.0, false),
+        "clap_burst_spacing_s" => (0.001, 0.2, false),
         _ if yeban_model::drums::note_slot(lower.as_str()).is_some()
             || yeban_model::drums::extra_note_slot(lower.as_str()).is_some() =>
         {

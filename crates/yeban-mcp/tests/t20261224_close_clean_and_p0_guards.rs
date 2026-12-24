@@ -276,6 +276,27 @@ fn drum_note_map_rejects_fractional_keys_and_collisions() {
         }
         other => panic!("expected drumNoteMapCollision, got {other:?}"),
     }
+    let long_decay = plan_error(
+        &domain,
+        "yeban_edit_notes",
+        json!({ "ops": [drum_device(json!([
+            {"name": "kick_note", "value": 36},
+            {"name": "snare_note", "value": 38},
+            {"name": "closed_hat_note", "value": 42},
+            {"name": "open_hat_note", "value": 46},
+            {"name": "clap_note", "value": 39},
+            {"name": "kick_decay_s", "value": 100}
+        ]))] }),
+    );
+    match long_decay {
+        Fault::Domain {
+            data: Some(data), ..
+        } => {
+            assert_eq!(data["reason"], json!("deviceParamOutOfRange"), "{data}");
+            assert_eq!(data["paramName"], json!("kick_decay_s"), "{data}");
+        }
+        other => panic!("expected deviceParamOutOfRange, got {other:?}"),
+    }
     let _ = run_tool(
         &mut domain,
         "yeban_close_project",
