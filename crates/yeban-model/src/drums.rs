@@ -307,6 +307,9 @@ pub fn apply_kit_knob(kit: &mut DrumKitParams, name: &str, value: f32) -> bool {
         "choke_group_ride" => kit.choke_groups[12] = value.clamp(0.0, 15.0) as u8,
         "choke_group_bass808" => kit.choke_groups[13] = value.clamp(0.0, 15.0) as u8,
         "master_level" => kit.master_level = value,
+        "master_ceiling_db" | "drum_master_ceiling_db" | "kit_output_ceiling_db" => {
+            kit.master_ceiling_db = value;
+        }
         _ => return false,
     }
     true

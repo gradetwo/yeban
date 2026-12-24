@@ -156,3 +156,25 @@ fn custom_choke_group_silences_previous_voice() {
         "expected choke group to silence crash tail (tail_c={tail_c}, tail_u={tail_u})"
     );
 }
+
+#[test]
+fn drum_master_ceiling_bounds_full_kit_sum() {
+    let sr = 48_000u32;
+    let mut drum = DrumMachine::<16>::new(sr);
+    let mut kit = DrumKitParams::DEFAULT;
+    kit.master_level = 1.0;
+    kit.master_ceiling_db = -6.0;
+    drum.set_params(kit);
+    for (i, voice) in DrumVoice::ALL.iter().copied().enumerate() {
+        drum.trigger(DrumHit::new(voice, (i as u64) * 24, 1.0));
+    }
+    let mut out = vec![0.0f32; 4800];
+    drum.render(0, &mut out);
+    let ceiling = 10f32.powf(-6.0 / 20.0);
+    let peak = out.iter().fold(0.0f32, |m, v| m.max(v.abs()));
+    assert!(
+        peak <= ceiling + 1e-5,
+        "drum output exceeded ceiling: peak={peak} ceiling={ceiling}"
+    );
+    assert!(peak > 0.1, "drum output unexpectedly silent");
+}

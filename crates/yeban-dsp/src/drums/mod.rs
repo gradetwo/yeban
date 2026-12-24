@@ -851,6 +851,8 @@ pub struct DrumKitParams {
     pub bass808: Bass808Params,
     /// 总线电平（`0..=1`）。默认 `1.0`。
     pub master_level: f32,
+    /// 总线输出硬上限（dBFS，`-24..=0`，默认 `0`）：各槽位求和并乘总线电平后按 ±ceiling 限幅。
+    pub master_ceiling_db: f32,
     /// 通用哑音组表（下标 = `DrumVoice` 判别值；`0` = 无额外哑音组，`1..=15` = 同组互切）。
     pub choke_groups: [u8; DrumVoice::ALL.len()],
 }
@@ -872,6 +874,7 @@ impl DrumKitParams {
         ride: RideParams::DEFAULT,
         bass808: Bass808Params::DEFAULT,
         master_level: 1.0,
+        master_ceiling_db: 0.0,
         choke_groups: [0; DrumVoice::ALL.len()],
     };
 
@@ -893,6 +896,7 @@ impl DrumKitParams {
             ride: self.ride.sanitised(),
             bass808: self.bass808.sanitised(),
             master_level: clamp_gain(self.master_level),
+            master_ceiling_db: sanitise_ceiling_db(self.master_ceiling_db),
             choke_groups: self.choke_groups.map(|g| g.min(15)),
         }
     }
@@ -983,6 +987,14 @@ fn clamp_spacing(value: f32) -> f32 {
 
 /// 增益钳制：`NaN` ⇒ `0`（静音，最保守）。
 #[must_use]
+fn sanitise_ceiling_db(value: f32) -> f32 {
+    if value.is_finite() {
+        value.clamp(-24.0, 0.0)
+    } else {
+        0.0
+    }
+}
+
 fn clamp_gain(value: f32) -> f32 {
     if value.is_finite() {
         value.clamp(0.0, 1.0)
@@ -1504,9 +1516,10 @@ impl<const SLOTS: usize> DrumMachine<SLOTS> {
                 }
             }
         }
-        if any_active && master != 1.0 {
+        if any_active {
+            let ceiling = libm::powf(10.0, self.params.master_ceiling_db / 20.0);
             for sample in out.iter_mut() {
-                *sample *= master;
+                *sample = (*sample * master).clamp(-ceiling, ceiling);
             }
         }
         self.sounding_slot_frames = self.sounding_slot_frames.saturating_add(sounding);
@@ -1571,12 +1584,13 @@ impl<const SLOTS: usize> DrumMachine<SLOTS> {
                 }
             }
         }
-        if any_active && master != 1.0 {
+        if any_active {
+            let ceiling = libm::powf(10.0, self.params.master_ceiling_db / 20.0);
             for sample in &mut left[..frames] {
-                *sample *= master;
+                *sample = (*sample * master).clamp(-ceiling, ceiling);
             }
             for sample in &mut right[..frames] {
-                *sample *= master;
+                *sample = (*sample * master).clamp(-ceiling, ceiling);
             }
         }
         self.sounding_slot_frames = self.sounding_slot_frames.saturating_add(sounding);
@@ -1622,6 +1636,10 @@ impl<const SLOTS: usize> DrumMachine<SLOTS> {
                     }
                 }
             }
+        }
+        let ceiling = libm::powf(10.0, self.params.master_ceiling_db / 20.0);
+        for sample in out.iter_mut() {
+            *sample = sample.clamp(-ceiling, ceiling);
         }
         self.sounding_slot_frames = self.sounding_slot_frames.saturating_add(sounding);
     }
@@ -1679,6 +1697,13 @@ impl<const SLOTS: usize> DrumMachine<SLOTS> {
                     }
                 }
             }
+        }
+        let ceiling = libm::powf(10.0, self.params.master_ceiling_db / 20.0);
+        for sample in &mut left[..frames] {
+            *sample = sample.clamp(-ceiling, ceiling);
+        }
+        for sample in &mut right[..frames] {
+            *sample = sample.clamp(-ceiling, ceiling);
         }
         self.sounding_slot_frames = self.sounding_slot_frames.saturating_add(sounding);
     }
