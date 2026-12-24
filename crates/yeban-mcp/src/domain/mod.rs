@@ -10194,6 +10194,8 @@ fn effect_param_shadow_warnings(ops: &[Op]) -> Vec<Value> {
         let mut conv_ignored: Vec<String> = Vec::new();
         let mut reverb_decay = 0.0_f32;
         let mut reverb_has_size = false;
+        let mut clipper_params = 0_usize;
+        let mut clipper_drive_explicit = false;
         for param in &device.params {
             match param.name.to_ascii_lowercase().as_str() {
                 "conv_ir_preset" => conv_preset = param.value,
@@ -10212,6 +10214,11 @@ fn effect_param_shadow_warnings(ops: &[Op]) -> Vec<Value> {
                 }
                 "reverb_size" => reverb_has_size = true,
                 "reverb_decay_s" | "reverb_decay" => reverb_decay = param.value,
+                "clipper_drive_db" => {
+                    clipper_drive_explicit = true;
+                    clipper_params += 1;
+                }
+                name if name.starts_with("clipper_") => clipper_params += 1,
                 _ => {}
             }
         }
@@ -10233,6 +10240,16 @@ fn effect_param_shadow_warnings(ops: &[Op]) -> Vec<Value> {
                 "winningParam": "reverb_decay_s",
                 "ignoredParams": ["reverb_size"],
                 "hint": "reverb_decay_s > 0 时混响衰减由 T60 覆盖，reverb_size 的旧公式不再生效；请二选一",
+            }));
+        }
+        if clipper_params > 0 && !clipper_drive_explicit {
+            warnings.push(serde_json::json!({
+                "code": "effectParamDefaultsArmed",
+                "deviceId": device.id.to_canonical_string(),
+                "deviceName": device.name,
+                "paramName": "clipper_drive_db",
+                "defaultValue": 6.0,
+                "hint": "只写了其它 clipper_* 参数但没写 clipper_drive_db：器件按缺省 +6 dB 驱动武装并开始削波；若只想调整膝点/过采样/天花板而不加驱动，请显式写 clipper_drive_db = 0",
             }));
         }
     });
@@ -12126,5 +12143,24 @@ mod effect_param_shadow_tests {
                 .contains("conv_ir_decay_s")
         );
         assert_eq!(wp[1]["winningParam"], "reverb_decay_s");
+        let clipper = DeviceDefinition {
+            id: yeban_model::EntityId::new(),
+            name: "Clipper".to_owned(),
+            kind: DeviceKind::InternalEffect,
+            params: vec![ParameterValue {
+                name: "clipper_ceiling_db".to_owned(),
+                value: -1.0,
+                unit: None,
+            }],
+            ..DeviceDefinition::default()
+        };
+        let cw = effect_param_shadow_warnings(&[Op::InsertDevice {
+            track_id: yeban_model::EntityId::new(),
+            slot_index: 0,
+            device: clipper,
+        }]);
+        assert_eq!(cw.len(), 1, "{cw:?}");
+        assert_eq!(cw[0]["code"], "effectParamDefaultsArmed");
+        assert_eq!(cw[0]["defaultValue"], 6.0);
     }
 }
