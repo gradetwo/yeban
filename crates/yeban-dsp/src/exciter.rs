@@ -35,6 +35,8 @@ pub struct ExciterParams {
     pub trim_db: f32,
     /// 右声道湿声微延迟（ms，0..=20，默认 0；用于哈斯效应立体声扩展）。
     pub r_delay_ms: f32,
+    /// 输出硬上限（dBFS，-24..=0，默认 0）：干湿相加后按 ±ceiling 限幅，防止高驱动推爆。
+    pub ceiling_db: f32,
 }
 
 impl ExciterParams {
@@ -50,6 +52,7 @@ impl ExciterParams {
         mix: 0.0,
         trim_db: 0.0,
         r_delay_ms: 0.0,
+        ceiling_db: 0.0,
     };
 
     /// 钳制到合法范围并保证带通上界高于下界。
@@ -84,6 +87,7 @@ impl ExciterParams {
             mix: clamp_finite(self.mix, 0.0, 1.0, 0.0),
             trim_db: clamp_finite(self.trim_db, -24.0, 24.0, 0.0),
             r_delay_ms: clamp_finite(self.r_delay_ms, 0.0, 20.0, 0.0),
+            ceiling_db: clamp_finite(self.ceiling_db, -24.0, 0.0, 0.0),
         }
     }
 
@@ -199,6 +203,7 @@ pub struct Exciter {
     bias: f32,
     bias_offset: f32,
     trim: f32,
+    ceiling: f32,
     dc_r: f32,
 }
 
@@ -230,6 +235,7 @@ impl Exciter {
             bias: 0.0,
             bias_offset: 0.0,
             trim: 1.0,
+            ceiling: 1.0,
             dc_r: libm::expf(-core::f32::consts::TAU * 15.0 / sr),
         };
         s.update_cached_coeffs();
@@ -263,6 +269,7 @@ impl Exciter {
         self.bias = self.params.asym * 0.5;
         self.bias_offset = libm::tanhf(self.bias);
         self.trim = libm::powf(10.0, self.params.trim_db * 0.05);
+        self.ceiling = libm::powf(10.0, self.params.ceiling_db * 0.05);
     }
 
     /// 读取当前参数。
@@ -344,6 +351,7 @@ impl Exciter {
         };
         let inv_os = 1.0 / (os_factor as f32);
         let trim = self.trim;
+        let ceiling = self.ceiling;
         let mix = self.params.mix;
         let dc_r = self.dc_r;
         let delay_samples = (self.params.r_delay_ms * 0.001 * self.sample_rate)
@@ -426,9 +434,9 @@ impl Exciter {
             }
             r_delay_pos = (r_delay_pos + 1) & DELAY_MASK;
 
-            // 6. 并行叠加（dry + mix * wet）
-            left[idx] = dry_l + wet_l * mix;
-            right[idx] = dry_r + wet_r * mix;
+            // 6. 并行叠加（dry + mix * wet）后按 ceiling 限幅
+            left[idx] = (dry_l + wet_l * mix).clamp(-ceiling, ceiling);
+            right[idx] = (dry_r + wet_r * mix).clamp(-ceiling, ceiling);
         }
 
         self.prev_in_l = prev_in_l;
@@ -476,6 +484,7 @@ mod tests {
             mix: 1.0,
             trim_db: 0.0,
             r_delay_ms: 0.0,
+            ceiling_db: 0.0,
         };
         let sanitised = params.sanitised();
         assert_eq!(sanitised.out_lo_hz, 0.0);
@@ -531,6 +540,7 @@ mod tests {
             mix: 1.0,
             trim_db: 0.0,
             r_delay_ms: 0.0,
+            ceiling_db: 0.0,
         });
         exc.process_stereo(&mut l, &mut r);
 
@@ -573,6 +583,7 @@ mod tests {
             mix: 1.0,
             trim_db: 0.0,
             r_delay_ms: 4.0, // 192 samples @ 48k
+            ceiling_db: 0.0,
         });
         exc.process_stereo(&mut l, &mut r);
 
@@ -583,5 +594,38 @@ mod tests {
             r_late > l_late * 5.0 && r_late > 0.1,
             "expected right delay energy > left late energy: r_late={r_late}, l_late={l_late}"
         );
+    }
+    #[test]
+    fn exciter_ceiling_bounds_high_drive_output() {
+        let mut e = Exciter::new(48_000.0);
+        let mut p = ExciterParams {
+            lo_hz: 1000.0,
+            hi_hz: 10_000.0,
+            drive_db: 36.0,
+            asym: 0.5,
+            oversample: 2,
+            out_lo_hz: 0.0,
+            out_hi_hz: 0.0,
+            mix: 1.0,
+            trim_db: 24.0,
+            r_delay_ms: 0.0,
+            ceiling_db: -6.0,
+        };
+        e.set_params(p);
+        let input: Vec<f32> = (0..2048).map(|i| (i as f32 * 0.13).sin() * 0.8).collect();
+        let mut l = input.clone();
+        let mut r = input.clone();
+        e.process_stereo(&mut l, &mut r);
+        let ceil = 10f32.powf(-6.0 / 20.0);
+        assert!(l.iter().chain(r.iter()).all(|v| v.abs() <= ceil + 1e-5));
+        assert!(l.iter().any(|v| v.abs() > ceil * 0.99));
+        p.ceiling_db = 0.0;
+        p.mix = 0.0;
+        e.reset();
+        e.set_params(p);
+        let mut l = input.clone();
+        let mut r = input.clone();
+        e.process_stereo(&mut l, &mut r);
+        assert!(l.iter().zip(&input).all(|(a, b)| (*a - *b).abs() < 1e-6));
     }
 }

@@ -377,6 +377,7 @@ impl RenderRequest {
                 mix: f32::from_bits(bits[3]),
                 oversample: f32::from_bits(bits[4]),
                 curve: f32::from_bits(bits[5]),
+                trim_db: 0.0,
             })
     }
 

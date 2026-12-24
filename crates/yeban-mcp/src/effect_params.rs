@@ -58,7 +58,7 @@ const CHANNEL_STRIP: EffectGroup = EffectGroup {
             min: -60.0,
             max: 36.0,
             default: 0.0,
-            doc: "输入增益（trim，链上第一级）",
+            doc: "输入增益（trim，链上第一级，−60..=+36 dB）；它与末级 output_gain_db 串联，两级可叠出 −120..=+72 dB，请留意削波",
         },
         EffectParam {
             name: "output_gain_db",
@@ -67,7 +67,7 @@ const CHANNEL_STRIP: EffectGroup = EffectGroup {
             min: -60.0,
             max: 36.0,
             default: 0.0,
-            doc: "输出增益（通道条末级，非推子，链上最后一级）",
+            doc: "输出增益（通道条末级，非推子，链上最后一级，−60..=+36 dB；与 input_gain_db 串联可叠到 +72 dB，过量会削波）",
         },
         EffectParam {
             name: "eq_enabled",
@@ -112,7 +112,7 @@ const CHANNEL_STRIP: EffectGroup = EffectGroup {
             min: -2.0,
             max: 2.0,
             default: 1.0,
-            doc: "立体声宽度（`#343`，M/S 缩放；1.0 = 原样，0.0 = 单声道，2.0 = 加倍，-1.0 = 侧声道反相并交换左右声道，-2.0 = 反相加倍）。纯单声道源（side=0）在数学上恒等不变，不会凭空制造立体声宽度",
+            doc: "立体声宽度（`#343`，M/S 缩放；1.0 = 原样，0.0 = 单声道，2.0 = 加倍，-1.0 = 侧声道反相并交换左右声道，-2.0 = 反相加倍）。纯单声道源（side=0）在数学上恒等不变，不会凭空制造立体声宽度；+2 档会把 side 提升约 +6 dB，可能让本来接近满幅的立体声素材削波，请观察 exportClipping",
         },
         EffectParam {
             name: "mono_below_hz",
@@ -217,8 +217,8 @@ const EQ: EffectGroup = EffectGroup {
             name: "eq_low_gain",
             aliases: &["low_gain"],
             unit: "dB",
-            min: -18.0,
-            max: 18.0,
+            min: -24.0,
+            max: 24.0,
             default: 0.0,
             doc: "低架增益",
         },
@@ -235,8 +235,8 @@ const EQ: EffectGroup = EffectGroup {
             name: "eq_mid_gain",
             aliases: &["mid_gain"],
             unit: "dB",
-            min: -18.0,
-            max: 18.0,
+            min: -24.0,
+            max: 24.0,
             default: 0.0,
             doc: "中频峰值增益",
         },
@@ -254,16 +254,16 @@ const EQ: EffectGroup = EffectGroup {
             aliases: &["mid_q"],
             unit: "Q",
             min: 0.3,
-            max: 6.0,
+            max: 24.0,
             default: 0.9,
-            doc: "中频品质因数（频带宽度）",
+            doc: "中频品质因数（频带宽度，0.3..=24；高 Q 可做窄带陷波）",
         },
         EffectParam {
             name: "eq_mid2_gain",
             aliases: &["mid2_gain"],
             unit: "dB",
-            min: -18.0,
-            max: 18.0,
+            min: -24.0,
+            max: 24.0,
             default: 0.0,
             doc: "第二中频增益（规范 §5.1 的 high-mid）",
         },
@@ -281,16 +281,16 @@ const EQ: EffectGroup = EffectGroup {
             aliases: &["mid2_q"],
             unit: "Q",
             min: 0.3,
-            max: 6.0,
+            max: 24.0,
             default: 0.9,
-            doc: "第二中频品质因数（频带宽度）",
+            doc: "第二中频品质因数（频带宽度，0.3..=24）",
         },
         EffectParam {
             name: "eq_high_gain",
             aliases: &["high_gain"],
             unit: "dB",
-            min: -18.0,
-            max: 18.0,
+            min: -24.0,
+            max: 24.0,
             default: 0.0,
             doc: "高架增益",
         },
@@ -307,8 +307,8 @@ const EQ: EffectGroup = EffectGroup {
             name: "eq_mid3_gain",
             aliases: &["mid3_gain"],
             unit: "dB",
-            min: -18.0,
-            max: 18.0,
+            min: -24.0,
+            max: 24.0,
             default: 0.0,
             doc: "第三中频增益（六段 EQ 第 5 段 `#346`；与 `eq_mid3_freq` / `eq_mid3_q` 同段）",
         },
@@ -326,16 +326,16 @@ const EQ: EffectGroup = EffectGroup {
             aliases: &["mid3_q"],
             unit: "Q",
             min: 0.3,
-            max: 12.0,
+            max: 24.0,
             default: 1.2,
-            doc: "第三中频品质因数（上界 12，比前两段更窄可调）",
+            doc: "第三中频品质因数（上界 24，可做窄带陷波）",
         },
         EffectParam {
             name: "eq_mid4_gain",
             aliases: &["mid4_gain"],
             unit: "dB",
-            min: -18.0,
-            max: 18.0,
+            min: -24.0,
+            max: 24.0,
             default: 0.0,
             doc: "第四中频增益（六段 EQ 第 6 段 `#346`）",
         },
@@ -353,9 +353,9 @@ const EQ: EffectGroup = EffectGroup {
             aliases: &["mid4_q"],
             unit: "Q",
             min: 0.3,
-            max: 12.0,
+            max: 24.0,
             default: 1.2,
-            doc: "第四中频品质因数",
+            doc: "第四中频品质因数（0.3..=24）",
         },
         EffectParam {
             name: "eq_low_ms",
@@ -1155,7 +1155,7 @@ const CLIPPER: EffectGroup = EffectGroup {
             min: 0.0,
             max: 24.0,
             default: 6.0,
-            doc: "输入驱动：把瞬态推过膝点的量，决定削多少 crest。默认 6 dB；信号整体在膝点以下时不会削波，只是按驱动量线性放大（没有独立 trim/makeup 参数）",
+            doc: "输入驱动：把瞬态推过膝点的量，决定削多少 crest。默认 6 dB；信号整体在膝点以下时不会削波，只是按驱动量线性放大（输出补偿用 clipper_trim_db）",
         },
         EffectParam {
             name: "clipper_ceiling_db",
@@ -1203,6 +1203,15 @@ const CLIPPER: EffectGroup = EffectGroup {
             max: 2.0,
             default: 0.0,
             doc: "削波曲线：0 = 指数软膝（缺省），1 = 全幅 tanh，2 = 膝点 tanh（膝点以下线性保峰值因子，以上 tanh 渐近至 ceiling）",
+        },
+        EffectParam {
+            name: "clipper_trim_db",
+            aliases: &["clipper_makeup_db"],
+            unit: "dB",
+            min: -24.0,
+            max: 24.0,
+            default: 0.0,
+            doc: "输出 trim / makeup 增益（-24..=24 dB，缺省 0）：在削波曲线与干湿混合之后统一缩放，用于补偿 drive 对安静信号的线性放大或恢复削波后的响度",
         },
     ],
 };
@@ -1294,7 +1303,7 @@ const CRUSHER: EffectGroup = EffectGroup {
             min: 4.0,
             max: 16.0,
             default: 16.0,
-            doc: "量化位数：16 接近透明，8 是经典采样器味，4 近乎方波化。注意缺省即 16-bit 量化武装（不是干声），低电平信号无 dither 会被量化湮灭",
+            doc: "量化位数：16 接近透明，8 是经典采样器味，4 近乎方波化。注意缺省即 16-bit 量化武装（不是干声）；缺省 dither=1 可防止低电平信号被量化归零",
         },
         EffectParam {
             name: "crush_down",
@@ -1312,7 +1321,43 @@ const CRUSHER: EffectGroup = EffectGroup {
             min: 0.0,
             max: 1.0,
             default: 0.0,
-            doc: "抗混叠量：0 = 原始混叠（镜像全留），1 = 分频前后各两级低通全开（暗而顺）；即使 crush_down=1 也会滤波，且无 makeup 补偿，RMS 会下降",
+            doc: "抗混叠量：0 = 原始混叠（镜像全留），1 = 分频前后各两级低通全开（暗而顺）；即使 crush_down=1 也会滤波；RMS 会下降，可用 crush_makeup_db 补偿",
+        },
+        EffectParam {
+            name: "crush_dither",
+            aliases: &[],
+            unit: "",
+            min: 0.0,
+            max: 1.0,
+            default: 1.0,
+            doc: "确定性 TPDF dither 量（0..=1，缺省 1）：在捕获量化前叠加 (u1-u2)*step*dither，防止低电平信号在低位深下被量化归零；零输入仍保持逐位零",
+        },
+        EffectParam {
+            name: "crush_makeup_db",
+            aliases: &["crush_trim_db", "crush_trim"],
+            unit: "dB",
+            min: -24.0,
+            max: 24.0,
+            default: 0.0,
+            doc: "湿声后级增益（−24..=24 dB，缺省 0）：正值抵消 aa 抗混叠与 down 采样保持的 RMS 下降，负值作 trim 衰减",
+        },
+        EffectParam {
+            name: "crush_mix",
+            aliases: &["crush_wet"],
+            unit: "",
+            min: 0.0,
+            max: 1.0,
+            default: 1.0,
+            doc: "干湿混合比（0=干声，1=全湿；量化/采样保持状态仍推进）",
+        },
+        EffectParam {
+            name: "crush_ceiling_db",
+            aliases: &["crush_ceiling"],
+            unit: "dBFS",
+            min: -24.0,
+            max: 0.0,
+            default: 0.0,
+            doc: "输出硬上限（−24..=0 dBFS，缺省 0）：混合后按 ±ceiling 限幅，防止 makeup 推爆或采样峰值超限",
         },
     ],
 };
@@ -1883,7 +1928,7 @@ const VOCAL_RIDER: EffectGroup = EffectGroup {
             min: -60.0,
             max: -18.0,
             default: -42.0,
-            doc: "静音/换气门控阈值（dBFS，低于此值推子平滑回 0 dB）",
+            doc: "静音/换气门控阈值（dBFS，低于此值推子平滑回 0 dB）：采用 6 dB 线性软膝（gate_db−3 dB 到 gate_db+3 dB 过渡，非硬开关）；目标稳态是 150 Hz–4.5 kHz 带通侧链 RMS 的近似值，带外窄带信号（如 220 Hz 纯音）稳态可有约 +0.7–1.5 dB 偏差",
         },
         EffectParam {
             name: "vocal_rider_speed_ms",
@@ -1992,6 +2037,195 @@ const VOCAL_SHIFTER: EffectGroup = EffectGroup {
             max: 1.0,
             default: 1.0,
             doc: "干湿混合比（0=干声 1=全湿，0.25~0.4 可直接铺底和声层）",
+        },
+    ],
+};
+
+/// 合唱（Chorus）：较长的基延迟、浅反馈、干湿混合。
+const CHORUS: EffectGroup = EffectGroup {
+    id: "chorus",
+    title: "合唱 (Chorus)",
+    summary: "立体声调制延迟合唱：LFO 速率/深度/基延迟/反馈/干湿/右声道相位六参",
+    params: &[
+        EffectParam {
+            name: "chorus_rate_hz",
+            aliases: &["chorus_rate"],
+            unit: "Hz",
+            min: 0.0,
+            max: 20.0,
+            default: 0.5,
+            doc: "LFO 速率（Hz，0..=20）",
+        },
+        EffectParam {
+            name: "chorus_depth_ms",
+            aliases: &["chorus_depth", "chorus_cents"],
+            unit: "ms",
+            min: 0.0,
+            max: 10.0,
+            default: 8.0,
+            doc: "调制深度（ms，0..=10）；别名 depth/cents 是历史陷阱，单位仍是 ms（不是音分）",
+        },
+        EffectParam {
+            name: "chorus_delay_ms",
+            aliases: &["chorus_delay"],
+            unit: "ms",
+            min: 0.0,
+            max: 30.0,
+            default: 15.0,
+            doc: "基延迟（ms，0..=30）",
+        },
+        EffectParam {
+            name: "chorus_feedback",
+            aliases: &["chorus_fb"],
+            unit: "",
+            min: -0.9,
+            max: 0.9,
+            default: 0.0,
+            doc: "反馈量（−0.9..=0.9，负值反相）",
+        },
+        EffectParam {
+            name: "chorus_mix",
+            aliases: &["chorus_wet"],
+            unit: "",
+            min: 0.0,
+            max: 1.0,
+            default: 0.4,
+            doc: "干湿混合比（0=干声，1=全湿）",
+        },
+        EffectParam {
+            name: "chorus_stereo_phase",
+            aliases: &["chorus_phase", "chorus_width"],
+            unit: "",
+            min: 0.0,
+            max: 1.0,
+            default: 0.5,
+            doc: "右声道 LFO 相对左声道的相位偏移（0..=1 个周期；别名 phase/width 同义，不是立体声宽度）",
+        },
+    ],
+};
+
+/// 镶边（Flanger）：短基延迟、较强反馈。
+const FLANGER: EffectGroup = EffectGroup {
+    id: "flanger",
+    title: "镶边 (Flanger)",
+    summary: "短基延迟高反馈的梳状调制效果，与合唱共用六参调制引擎",
+    params: &[
+        EffectParam {
+            name: "flanger_rate_hz",
+            aliases: &["flanger_rate"],
+            unit: "Hz",
+            min: 0.0,
+            max: 20.0,
+            default: 0.3,
+            doc: "LFO 速率（Hz，0..=20）",
+        },
+        EffectParam {
+            name: "flanger_depth_ms",
+            aliases: &["flanger_depth", "flanger_cents"],
+            unit: "ms",
+            min: 0.0,
+            max: 10.0,
+            default: 4.0,
+            doc: "调制深度（ms，0..=10）；别名 depth/cents 是历史陷阱，单位仍是 ms（不是音分）",
+        },
+        EffectParam {
+            name: "flanger_delay_ms",
+            aliases: &["flanger_delay"],
+            unit: "ms",
+            min: 0.0,
+            max: 30.0,
+            default: 1.0,
+            doc: "基延迟（ms，0..=30）",
+        },
+        EffectParam {
+            name: "flanger_feedback",
+            aliases: &["flanger_fb"],
+            unit: "",
+            min: -0.9,
+            max: 0.9,
+            default: 0.4,
+            doc: "反馈量（−0.9..=0.9，负值反相）",
+        },
+        EffectParam {
+            name: "flanger_mix",
+            aliases: &["flanger_wet"],
+            unit: "",
+            min: 0.0,
+            max: 1.0,
+            default: 0.5,
+            doc: "干湿混合比（0=干声，1=全湿）",
+        },
+        EffectParam {
+            name: "flanger_stereo_phase",
+            aliases: &["flanger_phase", "flanger_width"],
+            unit: "",
+            min: 0.0,
+            max: 1.0,
+            default: 0.0,
+            doc: "右声道 LFO 相对左声道的相位偏移（0..=1 个周期；别名 phase/width 同义，不是立体声宽度）",
+        },
+    ],
+};
+
+/// 颤音（Vibrato）：全湿、只调频率不混干声。
+const VIBRATO: EffectGroup = EffectGroup {
+    id: "vibrato",
+    title: "颤音 (Vibrato)",
+    summary: "全湿调制延迟颤音，与合唱/镶边共用六参调制引擎",
+    params: &[
+        EffectParam {
+            name: "vibrato_rate_hz",
+            aliases: &["vibrato_rate"],
+            unit: "Hz",
+            min: 0.0,
+            max: 20.0,
+            default: 5.0,
+            doc: "LFO 速率（Hz，0..=20）",
+        },
+        EffectParam {
+            name: "vibrato_depth_ms",
+            aliases: &["vibrato_depth", "vibrato_cents"],
+            unit: "ms",
+            min: 0.0,
+            max: 10.0,
+            default: 0.7,
+            doc: "调制深度（ms，0..=10）；别名 depth/cents 是历史陷阱，单位仍是 ms（不是音分）",
+        },
+        EffectParam {
+            name: "vibrato_delay_ms",
+            aliases: &["vibrato_delay"],
+            unit: "ms",
+            min: 0.0,
+            max: 30.0,
+            default: 3.0,
+            doc: "基延迟（ms，0..=30）",
+        },
+        EffectParam {
+            name: "vibrato_feedback",
+            aliases: &["vibrato_fb"],
+            unit: "",
+            min: -0.9,
+            max: 0.9,
+            default: 0.0,
+            doc: "反馈量（−0.9..=0.9，负值反相）",
+        },
+        EffectParam {
+            name: "vibrato_mix",
+            aliases: &["vibrato_wet"],
+            unit: "",
+            min: 0.0,
+            max: 1.0,
+            default: 1.0,
+            doc: "干湿混合比（0=干声，1=全湿；颤音缺省 1.0 = 只输出调制声）",
+        },
+        EffectParam {
+            name: "vibrato_stereo_phase",
+            aliases: &["vibrato_phase", "vibrato_width"],
+            unit: "",
+            min: 0.0,
+            max: 1.0,
+            default: 0.0,
+            doc: "右声道 LFO 相对左声道的相位偏移（0..=1 个周期；别名 phase/width 同义，不是立体声宽度）",
         },
     ],
 };
@@ -2143,9 +2377,9 @@ const EXCITER: EffectGroup = EffectGroup {
             aliases: &["exciter_trim_db"],
             unit: "dB",
             min: -24.0,
-            max: 12.0,
+            max: 24.0,
             default: 0.0,
-            doc: "湿声输出微调增益（dB）",
+            doc: "湿声输出微调增益（dB，−24..=24）",
         },
         EffectParam {
             name: "exc_r_delay_ms",
@@ -2156,11 +2390,20 @@ const EXCITER: EffectGroup = EffectGroup {
             default: 0.0,
             doc: "右声道湿声微延迟（ms，Haas 宽度增强，0 = 关闭）",
         },
+        EffectParam {
+            name: "exc_ceiling_db",
+            aliases: &["exciter_ceiling_db"],
+            unit: "dBFS",
+            min: -24.0,
+            max: 0.0,
+            default: 0.0,
+            doc: "输出硬上限（−24..=0 dBFS，缺省 0）：干湿相加后按 ±ceiling 限幅，防止高 drive/trim 组合 clipping",
+        },
     ],
 };
 
 /// 全部内置效果参数组（按展示顺序）。
-pub const EFFECT_GROUPS: [EffectGroup; 24] = [
+pub const EFFECT_GROUPS: [EffectGroup; 27] = [
     CHANNEL_STRIP,
     EQ,
     FILTER,
@@ -2183,6 +2426,9 @@ pub const EFFECT_GROUPS: [EffectGroup; 24] = [
     DEESSER,
     VOCAL_RIDER,
     VOCAL_SHIFTER,
+    CHORUS,
+    FLANGER,
+    VIBRATO,
     MICRO_PITCH,
     EXCITER,
 ];
@@ -2640,5 +2886,43 @@ mod gate_group_tests {
             "size doc 仍含过期区间: {}",
             size.doc
         );
+    }
+    #[test]
+    fn modulation_groups_expose_six_engine_params_and_aliases() {
+        for (id, prefix, delay_default) in [
+            ("chorus", "chorus_", 15.0),
+            ("flanger", "flanger_", 1.0),
+            ("vibrato", "vibrato_", 3.0),
+        ] {
+            let group = EFFECT_GROUPS
+                .iter()
+                .find(|group| group.id == id)
+                .unwrap_or_else(|| panic!("{id} 组必须存在"));
+            assert_eq!(group.params.len(), 6, "{id} 组参数数漂移");
+            let names: Vec<String> = group
+                .params
+                .iter()
+                .map(|param| format!("{}{}", prefix, param.name.strip_prefix(prefix).unwrap()))
+                .collect();
+            assert_eq!(
+                names,
+                vec![
+                    format!("{prefix}rate_hz"),
+                    format!("{prefix}depth_ms"),
+                    format!("{prefix}delay_ms"),
+                    format!("{prefix}feedback"),
+                    format!("{prefix}mix"),
+                    format!("{prefix}stereo_phase"),
+                ]
+            );
+            let delay = group.params[2];
+            assert_eq!(delay.default, delay_default);
+            for suffix in ["delay_ms", "phase", "width"] {
+                assert!(
+                    recognise(&format!("{prefix}{suffix}")).is_some(),
+                    "{prefix}{suffix} 必须可识别"
+                );
+            }
+        }
     }
 }

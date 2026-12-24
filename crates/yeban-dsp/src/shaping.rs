@@ -27,6 +27,15 @@ pub struct CrushParams {
     pub down: f32,
     /// 抗混叠量，0 = 原始（混叠），1 = 全开。
     pub aa: f32,
+    /// 确定性 TPDF dither 量（0..=1，缺省 1）：防止低电平信号在低位深下被量化归零。
+    /// 零输入仍保持逐位零；非零信号才叠加 `(u1-u2)*step*dither`。
+    pub dither: f32,
+    /// 湿声后级增益（dB，-24..=24，缺省 0），用于抵消 `aa` / `down` 的 RMS 下降或衰减输出。
+    pub makeup_db: f32,
+    /// 干湿混合比（0..=1，缺省 1）：0 = 干声，1 = 全湿（量化/降采样）。
+    pub mix: f32,
+    /// 输出硬上限（dBFS，-24..=0，缺省 0）：输出按 ±ceiling 限幅，防止被 makeup 推爆。
+    pub ceiling_db: f32,
 }
 
 impl CrushParams {
@@ -35,6 +44,10 @@ impl CrushParams {
         bits: 16.0,
         down: 1.0,
         aa: 0.0,
+        dither: 1.0,
+        makeup_db: 0.0,
+        mix: 1.0,
+        ceiling_db: 0.0,
     };
 
     /// 缺省参数。
@@ -62,6 +75,26 @@ impl CrushParams {
             } else {
                 0.0
             },
+            dither: if self.dither.is_finite() {
+                self.dither.clamp(0.0, 1.0)
+            } else {
+                1.0
+            },
+            makeup_db: if self.makeup_db.is_finite() {
+                self.makeup_db.clamp(-24.0, 24.0)
+            } else {
+                0.0
+            },
+            mix: if self.mix.is_finite() {
+                self.mix.clamp(0.0, 1.0)
+            } else {
+                1.0
+            },
+            ceiling_db: if self.ceiling_db.is_finite() {
+                self.ceiling_db.clamp(-24.0, 0.0)
+            } else {
+                0.0
+            },
         }
     }
 }
@@ -75,35 +108,35 @@ impl Default for CrushParams {
 /// shaping EQ 的控制量（一个块的有效值），全部以 dB / Hz 计。
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct EqParams {
-    /// 低架增益（dB），钳制到 ±18。
+    /// 低架增益（dB），钳制到 ±24。
     pub low_gain: f32,
     /// 低架转折频率（Hz），钳制到 20..1000。
     pub low_freq: f32,
-    /// 中频峰值增益（dB），钳制到 ±18。
+    /// 中频峰值增益（dB），钳制到 ±24。
     pub mid_gain: f32,
     /// 中频中心频率（Hz），钳制到 20..16000。
     pub mid_freq: f32,
-    /// 中频品质因数，钳制到 0.3..6。
+    /// 中频品质因数，钳制到 0.3..24。
     pub mid_q: f32,
-    /// 第二中频峰值增益（dB），钳制到 ±18（T-FIX-2005119：规范 §5.1 的 high-mid）。
+    /// 第二中频峰值增益（dB），钳制到 ±24（T-FIX-2005119：规范 §5.1 的 high-mid）。
     pub mid2_gain: f32,
     /// 第二中频中心频率（Hz），钳制到 20..16000。
     pub mid2_freq: f32,
-    /// 第二中频品质因数，钳制到 0.3..6。
+    /// 第二中频品质因数，钳制到 0.3..24。
     pub mid2_q: f32,
-    /// 第三中频峰值增益（dB），钳制到 ±18（6 段参量 EQ 扩展）。
+    /// 第三中频峰值增益（dB），钳制到 ±24（6 段参量 EQ 扩展）。
     pub mid3_gain: f32,
     /// 第三中频中心频率（Hz），钳制到 20..16000。
     pub mid3_freq: f32,
-    /// 第三中频品质因数，钳制到 0.3..12.0（支持窄带鼻音陷波）。
+    /// 第三中频品质因数，钳制到 0.3..24.0（支持窄带鼻音陷波）。
     pub mid3_q: f32,
-    /// 第四中频峰值增益（dB），钳制到 ±18（6 段参量 EQ 扩展）。
+    /// 第四中频峰值增益（dB），钳制到 ±24（6 段参量 EQ 扩展）。
     pub mid4_gain: f32,
     /// 第四中频中心频率（Hz），钳制到 20..16000。
     pub mid4_freq: f32,
-    /// 第四中频品质因数，钳制到 0.3..12.0（支持窄带鼻音陷波）。
+    /// 第四中频品质因数，钳制到 0.3..24.0（支持窄带鼻音陷波）。
     pub mid4_q: f32,
-    /// 高架增益（dB），钳制到 ±18。
+    /// 高架增益（dB），钳制到 ±24。
     pub high_gain: f32,
     /// 高架转折频率（Hz），钳制到 1000..16000。
     pub high_freq: f32,
@@ -160,41 +193,41 @@ impl EqParams {
         low.low_shelf(
             sr,
             clamp_or(self.low_freq, 20.0, 1000.0, 200.0),
-            clamp_or(self.low_gain, -18.0, 18.0, 0.0),
+            clamp_or(self.low_gain, -24.0, 24.0, 0.0),
         );
         let mut mid = Biquad::identity();
         mid.peaking(
             sr,
             clamp_or(self.mid_freq, 20.0, 16000.0, 1000.0),
-            clamp_or(self.mid_q, 0.3, 6.0, 0.9),
-            clamp_or(self.mid_gain, -18.0, 18.0, 0.0),
+            clamp_or(self.mid_q, 0.3, 24.0, 0.9),
+            clamp_or(self.mid_gain, -24.0, 24.0, 0.0),
         );
         let mut mid2 = Biquad::identity();
         mid2.peaking(
             sr,
             clamp_or(self.mid2_freq, 20.0, 16000.0, 3000.0),
-            clamp_or(self.mid2_q, 0.3, 6.0, 0.9),
-            clamp_or(self.mid2_gain, -18.0, 18.0, 0.0),
+            clamp_or(self.mid2_q, 0.3, 24.0, 0.9),
+            clamp_or(self.mid2_gain, -24.0, 24.0, 0.0),
         );
         let mut mid3 = Biquad::identity();
         mid3.peaking(
             sr,
             clamp_or(self.mid3_freq, 20.0, 16000.0, 500.0),
-            clamp_or(self.mid3_q, 0.3, 12.0, 1.2),
-            clamp_or(self.mid3_gain, -18.0, 18.0, 0.0),
+            clamp_or(self.mid3_q, 0.3, 24.0, 1.2),
+            clamp_or(self.mid3_gain, -24.0, 24.0, 0.0),
         );
         let mut mid4 = Biquad::identity();
         mid4.peaking(
             sr,
             clamp_or(self.mid4_freq, 20.0, 16000.0, 5000.0),
-            clamp_or(self.mid4_q, 0.3, 12.0, 1.2),
-            clamp_or(self.mid4_gain, -18.0, 18.0, 0.0),
+            clamp_or(self.mid4_q, 0.3, 24.0, 1.2),
+            clamp_or(self.mid4_gain, -24.0, 24.0, 0.0),
         );
         let mut high = Biquad::identity();
         high.high_shelf(
             sr,
             clamp_or(self.high_freq, 1000.0, 16000.0, 4000.0),
-            clamp_or(self.high_gain, -18.0, 18.0, 0.0),
+            clamp_or(self.high_gain, -24.0, 24.0, 0.0),
         );
         low.response_db(freq, sr)
             + mid.response_db(freq, sr)
@@ -222,6 +255,8 @@ pub struct BitCrusher {
     post: [[f32; 2]; 2],
     /// 当前保持样本内的位置，单位是输入样本。
     phase: f32,
+    /// 确定性 dither 的 xorshift 状态（同输入同复位 ⇒ 跨进程逐位一致）。
+    rng: u32,
     /// 缓存 `(bits, down, sr)` 对应的量化步长与抗混叠系数（免每块跑 3 次 `exp2`/`expf`）。
     cached_key: (u32, u32, u32),
     cached_step: f32,
@@ -239,6 +274,7 @@ impl BitCrusher {
             hold: [0.0; 2],
             post: [[0.0; 2]; 2],
             phase: MAX_DIVISOR,
+            rng: 0x9E37_79B9,
             cached_key: (0, 0, 0),
             cached_step: 0.0,
             cached_limit: 0.0,
@@ -250,6 +286,17 @@ impl BitCrusher {
     /// 复位到初始状态。
     pub fn reset(&mut self) {
         *self = Self::new();
+    }
+
+    /// 下一个确定性均匀随机数（0..1）。
+    #[inline]
+    fn next_dither_unit(&mut self) -> f32 {
+        let mut x = self.rng;
+        x ^= x << 13;
+        x ^= x >> 17;
+        x ^= x << 5;
+        self.rng = x;
+        ((x >> 8) as f32) * (1.0 / 16_777_216.0)
     }
 
     /// 渲染湿（被碾过）信号。干/湿交叉淡化是调用方的事，
@@ -321,6 +368,9 @@ impl BitCrusher {
         let limit = self.cached_limit;
         let pre_coeff = self.cached_pre_coeff;
         let post_coeff = self.cached_post_coeff;
+        let makeup = db_to_gain(params.makeup_db);
+        let mix = params.mix;
+        let ceiling = db_to_gain(params.ceiling_db);
         for i in 0..frames {
             let raw = [finite_or_zero(left[i]), finite_or_zero(right[i])];
             self.phase += 1.0;
@@ -339,7 +389,15 @@ impl BitCrusher {
                 );
                 let source = x + params.aa * (self.pre[channel][1] - x);
                 if capture {
-                    self.hold[channel] = quantise(source, step, limit);
+                    // TPDF dither：只在非零信号上叠加，零输入保持精确零（避免静音变噪）。
+                    let noise = if params.dither > 0.0 && source != 0.0 {
+                        let u1 = self.next_dither_unit();
+                        let u2 = self.next_dither_unit();
+                        (u1 - u2) * step * params.dither
+                    } else {
+                        0.0
+                    };
+                    self.hold[channel] = quantise(source + noise, step, limit);
                 }
                 self.post[channel][0] = flush_denormal(
                     self.post[channel][0]
@@ -349,11 +407,14 @@ impl BitCrusher {
                     self.post[channel][1]
                         + post_coeff * (self.post[channel][0] - self.post[channel][1]),
                 );
-                *slot =
-                    self.hold[channel] + params.aa * (self.post[channel][1] - self.hold[channel]);
+                *slot = (self.hold[channel]
+                    + params.aa * (self.post[channel][1] - self.hold[channel]))
+                    * makeup;
             }
-            left[i] = wet[0];
-            right[i] = wet[1];
+            let d0 = raw[0];
+            let d1 = raw[1];
+            left[i] = (d0 * (1.0 - mix) + wet[0] * mix).clamp(-ceiling, ceiling);
+            right[i] = (d1 * (1.0 - mix) + wet[1] * mix).clamp(-ceiling, ceiling);
         }
     }
 }
@@ -726,12 +787,12 @@ impl ShapingEq {
         {
             return;
         }
-        let low_gain = clamp_or(params.low_gain, -18.0, 18.0, 0.0);
-        let mid_gain = clamp_or(params.mid_gain, -18.0, 18.0, 0.0);
-        let mid2_gain = clamp_or(params.mid2_gain, -18.0, 18.0, 0.0);
-        let mid3_gain = clamp_or(params.mid3_gain, -18.0, 18.0, 0.0);
-        let mid4_gain = clamp_or(params.mid4_gain, -18.0, 18.0, 0.0);
-        let high_gain = clamp_or(params.high_gain, -18.0, 18.0, 0.0);
+        let low_gain = clamp_or(params.low_gain, -24.0, 24.0, 0.0);
+        let mid_gain = clamp_or(params.mid_gain, -24.0, 24.0, 0.0);
+        let mid2_gain = clamp_or(params.mid2_gain, -24.0, 24.0, 0.0);
+        let mid3_gain = clamp_or(params.mid3_gain, -24.0, 24.0, 0.0);
+        let mid4_gain = clamp_or(params.mid4_gain, -24.0, 24.0, 0.0);
+        let high_gain = clamp_or(params.high_gain, -24.0, 24.0, 0.0);
         let low_active = low_gain != 0.0 || !self.low.is_state_zero();
         let mid_active = mid_gain != 0.0 || !self.mid.is_state_zero();
         let mid2_active = mid2_gain != 0.0 || !self.mid2.is_state_zero();
@@ -768,7 +829,7 @@ impl ShapingEq {
         }
         if mid_active {
             let freq = clamp_or(params.mid_freq, 20.0, 16000.0, 1000.0);
-            let q = clamp_or(params.mid_q, 0.3, 6.0, 0.9);
+            let q = clamp_or(params.mid_q, 0.3, 24.0, 0.9);
             let key = [sr_bits, freq.to_bits(), q.to_bits(), mid_gain.to_bits()];
             if self.mid_key != key {
                 self.mid.peaking(sample_rate, freq, q, mid_gain);
@@ -778,7 +839,7 @@ impl ShapingEq {
         }
         if mid2_active {
             let freq = clamp_or(params.mid2_freq, 20.0, 16000.0, 3000.0);
-            let q = clamp_or(params.mid2_q, 0.3, 6.0, 0.9);
+            let q = clamp_or(params.mid2_q, 0.3, 24.0, 0.9);
             let key = [sr_bits, freq.to_bits(), q.to_bits(), mid2_gain.to_bits()];
             if self.mid2_key != key {
                 self.mid2.peaking(sample_rate, freq, q, mid2_gain);
@@ -788,7 +849,7 @@ impl ShapingEq {
         }
         if mid3_active {
             let freq = clamp_or(params.mid3_freq, 20.0, 16000.0, 500.0);
-            let q = clamp_or(params.mid3_q, 0.3, 12.0, 1.2);
+            let q = clamp_or(params.mid3_q, 0.3, 24.0, 1.2);
             let key = [sr_bits, freq.to_bits(), q.to_bits(), mid3_gain.to_bits()];
             if self.mid3_key != key {
                 self.mid3.peaking(sample_rate, freq, q, mid3_gain);
@@ -798,7 +859,7 @@ impl ShapingEq {
         }
         if mid4_active {
             let freq = clamp_or(params.mid4_freq, 20.0, 16000.0, 5000.0);
-            let q = clamp_or(params.mid4_q, 0.3, 12.0, 1.2);
+            let q = clamp_or(params.mid4_q, 0.3, 24.0, 1.2);
             let key = [sr_bits, freq.to_bits(), q.to_bits(), mid4_gain.to_bits()];
             if self.mid4_key != key {
                 self.mid4.peaking(sample_rate, freq, q, mid4_gain);
@@ -1200,6 +1261,7 @@ mod transient_shaper_tests {
             bits: 8.0,
             down: 4.0,
             aa: 1.0,
+            ..CrushParams::DEFAULT
         };
         let mut l = vec![0.5f32; 64];
         let mut r = vec![-0.5f32; 64];
@@ -1211,5 +1273,169 @@ mod transient_shaper_tests {
         assert_eq!(crusher.pre, [[0.0; 2]; 2]);
         assert_eq!(crusher.post, [[0.0; 2]; 2]);
         assert_eq!(crusher.hold, [0.0; 2]);
+    }
+}
+
+#[cfg(test)]
+mod dither_and_makeup_tests {
+    use super::*;
+
+    fn sine(amplitude: f32, frames: usize) -> Vec<f32> {
+        (0..frames)
+            .map(|i| amplitude * (core::f32::consts::TAU * 1_000.0 * i as f32 / 48_000.0).sin())
+            .collect()
+    }
+
+    /// `ISS-MY0OQXC5`：低位深 + 低电平信号在缺省 dither 下不再被量化湮灭；关掉 dither 时确实全零。
+    #[test]
+    fn crush_dither_prevents_low_level_quantisation_annihilation() {
+        let frames = 4_096;
+        let input = sine(0.03, frames);
+        let with_dither = CrushParams {
+            bits: 4.0,
+            down: 1.0,
+            aa: 0.0,
+            dither: 1.0,
+            ..CrushParams::DEFAULT
+        };
+        let without_dither = CrushParams {
+            dither: 0.0,
+            ..with_dither
+        };
+        let mut crusher = BitCrusher::new();
+        let mut l = input.clone();
+        let mut r = input.clone();
+        crusher.process_in_place(&mut l, &mut r, with_dither, 48_000.0);
+        let nonzero = l.iter().filter(|sample| **sample != 0.0).count();
+        assert!(nonzero > 100, "dither 后仍几乎全零: nonzero={nonzero}");
+        let rms = (l.iter().map(|s| s * s).sum::<f32>() / frames as f32).sqrt();
+        assert!(rms > 0.01, "dither 后 RMS 过低: {rms}");
+
+        let mut crusher_off = BitCrusher::new();
+        let mut l0 = input.clone();
+        let mut r0 = input;
+        crusher_off.process_in_place(&mut l0, &mut r0, without_dither, 48_000.0);
+        assert!(
+            l0.iter().all(|sample| *sample == 0.0),
+            "无 dither 应保持量化归零"
+        );
+    }
+
+    /// `ISS-MY0OQWRD`：makeup_db 必须真的补偿 `aa`/`down` 后的湿声 RMS。
+    #[test]
+    fn crush_makeup_db_compensates_aa_rms_loss() {
+        let frames = 8_192;
+        let input = sine(0.5, frames);
+        let params = CrushParams {
+            bits: 16.0,
+            down: 64.0,
+            aa: 1.0,
+            dither: 0.0,
+            ..CrushParams::DEFAULT
+        };
+        let run = |makeup_db: f32| {
+            let mut crusher = BitCrusher::new();
+            let mut l = input.clone();
+            let mut r = input.clone();
+            crusher.process_in_place(
+                &mut l,
+                &mut r,
+                CrushParams {
+                    makeup_db,
+                    ..params
+                },
+                48_000.0,
+            );
+            (l.iter().map(|s| s * s).sum::<f32>() / frames as f32).sqrt()
+        };
+        let dry = run(0.0);
+        let boosted = run(12.0);
+        assert!(dry > 0.0);
+        assert!(
+            boosted > dry * 3.0,
+            "12 dB makeup 应约 4x RMS: dry={dry} boosted={boosted}"
+        );
+    }
+}
+
+#[cfg(test)]
+mod eq_range_tests {
+    use super::*;
+
+    /// `ISS-MY0FOU6S`：EQ 增益与 Q 上限已扩到 ±24 dB / 24，真 notch 不再被旧 ±18 dB / Q6 钳住。
+    #[test]
+    fn eq_response_accepts_deep_notch_range_and_clamps_at_new_bounds() {
+        let notch = EqParams {
+            mid_gain: -30.0,
+            mid_q: 64.0,
+            ..EqParams::default()
+        };
+        let at_center = notch.response_db(1_000.0, 48_000.0);
+        assert!(
+            (at_center - (-24.0)).abs() < 0.05,
+            "1 kHz 中心应达到 -24 dB 钳制: {at_center}"
+        );
+        let near = EqParams {
+            mid_gain: -30.0,
+            mid_q: 24.0,
+            ..EqParams::default()
+        };
+        let off_center = near.response_db(2_000.0, 48_000.0);
+        assert!(
+            off_center > -3.0,
+            "高 Q 陷波应在相邻八度保持干净: {off_center}"
+        );
+        let shelf = EqParams {
+            low_gain: 30.0,
+            mid2_q: 18.0,
+            ..EqParams::default()
+        };
+        let low = shelf.response_db(50.0, 48_000.0);
+        assert!(
+            low > 23.0 && low <= 24.0,
+            "低架应钳到 +24 dB（低频渐近）: {low}"
+        );
+    }
+    #[test]
+    fn crush_mix_trim_and_ceiling_are_bounded() {
+        let input: Vec<f32> = (0..2048).map(|i| (i as f32 * 0.11).sin() * 1.8).collect();
+        let params = CrushParams {
+            bits: 8.0,
+            down: 6.0,
+            aa: 0.0,
+            dither: 0.0,
+            makeup_db: 0.0,
+            mix: 0.0,
+            ceiling_db: 0.0,
+        };
+        let mut crusher = BitCrusher::new();
+        let mut l = input.clone();
+        let mut r = input.clone();
+        crusher.process_in_place(&mut l, &mut r, params, 48_000.0);
+        for (out, &dry) in l.iter().zip(&input) {
+            assert!(
+                (out - dry.clamp(-1.0, 1.0)).abs() < 1e-6,
+                "mix=0 应输出干声（再经 ceiling）: {out} vs {dry}"
+            );
+        }
+        let params = CrushParams {
+            mix: 1.0,
+            makeup_db: 12.0,
+            ceiling_db: -6.0,
+            ..params
+        };
+        let mut l = input.clone();
+        let mut r = input.clone();
+        crusher.reset();
+        crusher.process_in_place(&mut l, &mut r, params, 48_000.0);
+        let ceiling = db_to_gain(-6.0);
+        assert!(
+            l.iter().all(|v| v.abs() <= ceiling + 1e-6),
+            "ceiling -6dB 应钳住输出"
+        );
+        assert!(
+            l.iter().any(|v| v.abs() > ceiling * 0.99),
+            "应确实推到 ceiling 附近"
+        );
     }
 }

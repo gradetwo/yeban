@@ -1470,6 +1470,8 @@ pub enum ClipperField {
     Oversample,
     /// 削波曲线（0 = 指数软膝，1 = 全幅 tanh，2 = 膝点 tanh）。`clipper_curve`。
     Curve,
+    /// 输出 trim / makeup（dB，−24..24）。`clipper_trim_db`。
+    TrimDb,
 }
 
 impl ClipperField {
@@ -1481,6 +1483,7 @@ impl ClipperField {
         Self::Mix,
         Self::Oversample,
         Self::Curve,
+        Self::TrimDb,
     ];
 
     /// **全部拼写** → 字段（`6` 条 = `6` 个字段）。
@@ -1491,6 +1494,8 @@ impl ClipperField {
         ("clipper_mix", Self::Mix),
         ("clipper_oversample", Self::Oversample),
         ("clipper_curve", Self::Curve),
+        ("clipper_trim_db", Self::TrimDb),
+        ("clipper_makeup_db", Self::TrimDb),
     ];
 
     /// 名字 → 字段（大小写不敏感）。
@@ -1512,6 +1517,7 @@ impl ClipperField {
             Self::Mix => "clipper_mix",
             Self::Oversample => "clipper_oversample",
             Self::Curve => "clipper_curve",
+            Self::TrimDb => "clipper_trim_db",
         }
     }
 
@@ -1531,6 +1537,7 @@ impl ClipperField {
             Self::Mix => params.mix,
             Self::Oversample => params.oversample,
             Self::Curve => params.curve,
+            Self::TrimDb => params.trim_db,
         }
     }
 
@@ -1543,6 +1550,7 @@ impl ClipperField {
             Self::Mix => params.mix = value,
             Self::Oversample => params.oversample = value,
             Self::Curve => params.curve = value,
+            Self::TrimDb => params.trim_db = value,
         }
     }
 
@@ -1633,17 +1641,39 @@ pub enum CrusherField {
     Down,
     /// 抗混叠量（0..1）。`crush_aa`。
     Aa,
+    /// 确定性 TPDF dither 量（0..1）。`crush_dither`。
+    Dither,
+    /// 湿声后级补偿增益（dB，-24..24）。`crush_makeup_db` / `crush_trim_db`。
+    MakeupDb,
+    /// 干湿混合比（0..1）。`crush_mix`。
+    Mix,
+    /// 输出硬上限（dBFS，-24..=0）。`crush_ceiling_db`。
+    CeilingDb,
 }
 
 impl CrusherField {
     /// 全部字段。
-    pub const ALL: &'static [Self] = &[Self::Bits, Self::Down, Self::Aa];
+    pub const ALL: &'static [Self] = &[
+        Self::Bits,
+        Self::Down,
+        Self::Aa,
+        Self::Dither,
+        Self::MakeupDb,
+        Self::Mix,
+        Self::CeilingDb,
+    ];
 
-    /// **全部拼写** → 字段（`3` 条 = `3` 个字段；⛔ 无别名，理由见类型文档）。
+    /// **全部拼写** → 字段。
     pub const SPELLINGS: &'static [(&'static str, Self)] = &[
         ("crush_bits", Self::Bits),
         ("crush_down", Self::Down),
         ("crush_aa", Self::Aa),
+        ("crush_dither", Self::Dither),
+        ("crush_makeup_db", Self::MakeupDb),
+        ("crush_trim_db", Self::MakeupDb),
+        ("crush_trim", Self::MakeupDb),
+        ("crush_mix", Self::Mix),
+        ("crush_ceiling_db", Self::CeilingDb),
     ];
 
     /// 名字 → 字段（大小写不敏感）。
@@ -1662,6 +1692,10 @@ impl CrusherField {
             Self::Bits => "crush_bits",
             Self::Down => "crush_down",
             Self::Aa => "crush_aa",
+            Self::Dither => "crush_dither",
+            Self::MakeupDb => "crush_makeup_db",
+            Self::Mix => "crush_mix",
+            Self::CeilingDb => "crush_ceiling_db",
         }
     }
 
@@ -1678,6 +1712,10 @@ impl CrusherField {
             Self::Bits => params.bits,
             Self::Down => params.down,
             Self::Aa => params.aa,
+            Self::Dither => params.dither,
+            Self::MakeupDb => params.makeup_db,
+            Self::Mix => params.mix,
+            Self::CeilingDb => params.ceiling_db,
         }
     }
 
@@ -1687,6 +1725,10 @@ impl CrusherField {
             Self::Bits => params.bits = value,
             Self::Down => params.down = value,
             Self::Aa => params.aa = value,
+            Self::Dither => params.dither = value,
+            Self::MakeupDb => params.makeup_db = value,
+            Self::Mix => params.mix = value,
+            Self::CeilingDb => params.ceiling_db = value,
         }
     }
 
@@ -3012,6 +3054,8 @@ pub enum ExciterField {
     TrimDb,
     /// 右声道微延迟（ms）。`exc_r_delay_ms`。
     RDelayMs,
+    /// 输出硬上限（dBFS，-24..=0）。`exc_ceiling_db`。
+    CeilingDb,
 }
 
 impl ExciterField {
@@ -3030,6 +3074,7 @@ impl ExciterField {
             "exc_mix" | "exciter_mix" => Some(Self::Mix),
             "exc_trim_db" | "exciter_trim_db" => Some(Self::TrimDb),
             "exc_r_delay_ms" | "exciter_r_delay_ms" => Some(Self::RDelayMs),
+            "exc_ceiling_db" | "exciter_ceiling_db" => Some(Self::CeilingDb),
             _ => None,
         }
     }
@@ -3050,6 +3095,7 @@ impl ExciterField {
             Self::Mix => params.mix = value,
             Self::TrimDb => params.trim_db = value,
             Self::RDelayMs => params.r_delay_ms = value,
+            Self::CeilingDb => params.ceiling_db = value,
         }
     }
 
@@ -3067,6 +3113,7 @@ impl ExciterField {
             Self::Mix => "exc_mix",
             Self::TrimDb => "exc_trim_db",
             Self::RDelayMs => "exc_r_delay_ms",
+            Self::CeilingDb => "exc_ceiling_db",
         }
     }
 
@@ -3084,6 +3131,7 @@ impl ExciterField {
             Self::Mix => params.mix,
             Self::TrimDb => params.trim_db,
             Self::RDelayMs => params.r_delay_ms,
+            Self::CeilingDb => params.ceiling_db,
         }
     }
 

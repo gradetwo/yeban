@@ -469,6 +469,7 @@ impl TapeSaturation {
         if self.params.exciter_active() {
             let lo_on = self.params.exciter_lo_hz > 0.0;
             let hi_on = self.params.exciter_hi_hz > 0.0;
+            let mut state = self.lp_state[channel];
             for slot in samples.iter_mut() {
                 let x = finite_or_zero(*slot);
                 let mut band = [x];
@@ -477,6 +478,11 @@ impl TapeSaturation {
                 }
                 if hi_on {
                     self.exc_in_lp[channel].process_mono_in_place(&mut band, 1);
+                }
+                if !bypass {
+                    let next = state + (band[0] - state) * coeff;
+                    state = flush_denormal(next);
+                    band[0] = state;
                 }
                 let mut y_sat = pade_tanh(g * (band[0] + asym)) * sat_scale - sat_offset;
                 if dc_block {
@@ -494,6 +500,7 @@ impl TapeSaturation {
                 }
                 *slot = dry_trim * x + mix_trim * exc[0];
             }
+            self.lp_state[channel] = state;
             self.dc_x1[channel] = dc_x1;
             self.dc_y1[channel] = dc_y1;
             return;
@@ -692,6 +699,44 @@ mod tests {
         assert!(
             gain_db > -1.2,
             "Hermite4 调制下 14 kHz 高频能量应基本保真，实测 {gain_db:.2} dB"
+        );
+    }
+    #[test]
+    fn exciter_mode_still_honours_hf_wet_lowpass() {
+        let mut bright = TapeSaturation::new();
+        let mut dark = TapeSaturation::new();
+        bright.configure(SR);
+        dark.configure(SR);
+        let mut p = TapeParams {
+            drive: 0.4,
+            mix: 1.0,
+            exciter_lo_hz: 1200.0,
+            exciter_hi_hz: 8000.0,
+            hf_hz: TAPE_HF_MAX_HZ,
+            ..TapeParams::DEFAULT
+        };
+        bright.set_params(p);
+        p.hf_hz = 2000.0;
+        dark.set_params(p);
+        let in_l: Vec<f32> = (0..4096)
+            .map(|i| (i as f32 * 2.0 * core::f32::consts::PI * 5000.0 / 48_000.0).sin() * 0.5)
+            .collect();
+        let mut bl = in_l.clone();
+        let mut dl = in_l.clone();
+        let mut r = vec![0.0f32; bl.len()];
+        let mut up = vec![0.0f32; bl.len() * 2];
+        let mut scratch = vec![0.0f32; 64 + bl.len() * 2];
+        bright.process(&mut bl, &mut r, &mut up, &mut scratch);
+        r.fill(0.0);
+        up.fill(0.0);
+        scratch.fill(0.0);
+        dark.process(&mut dl, &mut r, &mut up, &mut scratch);
+        let tail = 3000..4096;
+        let eb: f32 = tail.clone().map(|i| bl[i] * bl[i]).sum();
+        let ed: f32 = tail.map(|i| dl[i] * dl[i]).sum();
+        assert!(
+            ed < eb * 0.5,
+            "exciter 模式下 hf 低通应仍显著衰减 5k（至少 3 dB）：bright={eb}, dark={ed}"
         );
     }
 }

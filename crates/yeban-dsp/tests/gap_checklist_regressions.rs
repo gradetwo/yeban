@@ -155,6 +155,7 @@ fn gap5_clipper_tanh_curve_shapes_smoothly_and_differs_from_soft_knee() {
             mix: 1.0,
             oversample: 2.0,
             curve,
+            trim_db: 0.0,
         });
         let mut l = sig.clone();
         let mut r = sig.clone();
@@ -369,6 +370,7 @@ fn gap5_clipper_tanh_knee_preserves_linear_region_and_crest_factor() {
         mix: 1.0,
         oversample: 1.0,
         curve: ClipperParams::CURVE_TANH_KNEE,
+        trim_db: 0.0,
     };
     let params_full = ClipperParams {
         curve: ClipperParams::CURVE_TANH,

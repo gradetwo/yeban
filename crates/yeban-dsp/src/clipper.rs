@@ -21,6 +21,8 @@ pub struct ClipperParams {
     pub oversample: f32,
     /// 削波曲线：`0.0` = 指数软膝（缺省），`1.0` = 全幅 `tanh`（`ceiling * tanh(v / ceiling)`），`2.0` = 膝点 `tanh`（膝点以下线性、以上 `tanh` 渐近至 ceiling，保峰值因子）。
     pub curve: f32,
+    /// 输出 trim / makeup（dB，−24..=24，缺省 0）：干湿混合后统一补偿，不改变削波曲线本身。
+    pub trim_db: f32,
 }
 
 impl ClipperParams {
@@ -39,6 +41,7 @@ impl ClipperParams {
         mix: 1.0,
         oversample: 4.0,
         curve: Self::CURVE_SOFT_KNEE,
+        trim_db: 0.0,
     };
 
     /// 缺省参数。
@@ -81,6 +84,7 @@ impl ClipperParams {
             } else {
                 Self::CURVE_TANH_KNEE
             },
+            trim_db: finite_or(self.trim_db, Self::DEFAULT.trim_db, -24.0, 24.0),
         }
     }
 
@@ -143,7 +147,7 @@ pub fn clipper_shape_mixed(params: ClipperParams, x: f32) -> f32 {
     let params = params.sanitised();
     let x = finite_or_zero(x);
     let wet = clipper_shape(params, x);
-    (1.0 - params.mix) * x + params.mix * wet
+    ((1.0 - params.mix) * x + params.mix * wet) * db_to_gain(params.trim_db)
 }
 
 /// 软削波器（立体声；每声道一组过采样级联状态）。
@@ -293,6 +297,7 @@ struct ClipperCurve {
     width: f32,
     mix: f32,
     dry: f32,
+    trim_gain: f32,
     curve_mode: u8,
 }
 
@@ -311,6 +316,7 @@ impl ClipperCurve {
             width,
             mix: params.mix,
             dry: 1.0 - params.mix,
+            trim_gain: db_to_gain(params.trim_db),
             curve_mode: if params.curve >= 1.5 {
                 2
             } else if params.curve >= 0.5 {
@@ -323,6 +329,16 @@ impl ClipperCurve {
 
     #[inline]
     fn shape_slice(self, samples: &mut [f32]) {
+        self.shape_slice_raw(samples);
+        if self.trim_gain != 1.0 {
+            for slot in samples.iter_mut() {
+                *slot *= self.trim_gain;
+            }
+        }
+    }
+
+    #[inline]
+    fn shape_slice_raw(self, samples: &mut [f32]) {
         let drive_gain = self.drive_gain;
         let ceiling = self.ceiling;
         let knee_start = self.knee_start;
@@ -559,5 +575,39 @@ mod tests {
         for &s in &mono {
             assert_close(s, 0.8912509, 1e-5);
         }
+    }
+}
+
+#[cfg(test)]
+mod trim_tests {
+    use super::*;
+
+    /// `ISS-MY0PQGDH`：clipper_trim_db 必须在干湿混合后真实缩放输出，且与 drive 独立。
+    #[test]
+    fn clipper_trim_db_applies_post_mix_makeup_gain() {
+        let flat = ClipperParams {
+            drive_db: 0.0,
+            ceiling_db: 0.0,
+            knee_db: 0.0,
+            mix: 1.0,
+            oversample: 1.0,
+            curve: ClipperParams::CURVE_TANH_KNEE,
+            trim_db: 0.0,
+        };
+        let boosted = ClipperParams {
+            trim_db: 6.0,
+            ..flat
+        };
+        let base = clipper_shape_mixed(flat, 0.05);
+        let louder = clipper_shape_mixed(boosted, 0.05);
+        assert!(
+            (louder / base - 1.995_262_3).abs() < 1e-3,
+            "base={base} louder={louder}"
+        );
+        let clamped = ClipperParams {
+            trim_db: 100.0,
+            ..flat
+        };
+        assert_eq!(clamped.sanitised().trim_db, 24.0);
     }
 }
