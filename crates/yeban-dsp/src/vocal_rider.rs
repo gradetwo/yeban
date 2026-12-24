@@ -37,6 +37,8 @@ pub const MAX_OUTPUT_DB: f32 = 12.0;
 /// 自动人声电平骑乘器参数。
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct VocalRiderParams {
+    /// 器件总开关（`false` = 零延迟直通，等同旁通；默认 `true`）。
+    pub enabled: bool,
     /// 目标人声 RMS 电平（dBFS，`-36.0..=-6.0`，默认 `-18.0`）。
     pub target_db: f32,
     /// 最大自动提升量（dB，`0.0..=18.0`，默认 `9.0`）。
@@ -58,6 +60,7 @@ pub struct VocalRiderParams {
 impl VocalRiderParams {
     /// 出厂默认参数：`-18 dBFS` 目标、`±9 dB` 推子行程、`-42 dBFS` 呼吸门控、`80 ms` 速度、`10 ms` 前瞻。
     pub const DEFAULT: Self = Self {
+        enabled: true,
         target_db: -18.0,
         max_boost_db: 9.0,
         max_cut_db: 9.0,
@@ -75,6 +78,7 @@ impl VocalRiderParams {
             if v.is_finite() { v.clamp(lo, hi) } else { def }
         };
         Self {
+            enabled: self.enabled,
             target_db: clamp_or(
                 self.target_db,
                 MIN_TARGET_DB,
@@ -115,10 +119,10 @@ impl VocalRiderParams {
             mix: clamp_or(self.mix, 0.0, 1.0, Self::DEFAULT.mix),
         }
     }
-    /// 参数是否处于激活态（`mix > 0`）。
+    /// 参数是否处于激活态（`enabled` 且 `mix > 0`）。
     #[must_use]
     pub fn is_active(&self) -> bool {
-        self.mix > 1e-4
+        self.enabled && self.mix > 1e-4
     }
 }
 
@@ -132,6 +136,9 @@ impl VocalRiderParams {
             crate::DEFAULT_SAMPLE_RATE_F32
         };
         let p = self.sanitised();
+        if !p.enabled {
+            return 0;
+        }
         libm::roundf(sr * (p.lookahead_ms * 0.001)).max(0.0) as u32
     }
 }
@@ -236,10 +243,20 @@ impl VocalRider {
     /// 更新参数（零分配，可安全在音频线程调用）。
     pub fn set_params(&mut self, params: VocalRiderParams) {
         let p = params.sanitised();
+        let was_enabled = self.params.enabled;
         self.params = p;
         let cap = self.delay_l.len().saturating_sub(1);
-        let desired = libm::roundf(self.sample_rate * (p.lookahead_ms * 0.001)) as usize;
+        let desired = if p.enabled {
+            libm::roundf(self.sample_rate * (p.lookahead_ms * 0.001)) as usize
+        } else {
+            0
+        };
         self.lookahead_frames = desired.min(cap);
+        if was_enabled && !p.enabled {
+            self.delay_l.fill(0.0);
+            self.delay_r.fill(0.0);
+            self.ride_gain_db = 0.0;
+        }
 
         let release_s = (p.speed_ms * 0.001).max(0.005);
         let attack_s = (release_s * 0.45).max(0.003);
@@ -320,6 +337,9 @@ impl VocalRider {
     pub fn process_stereo(&mut self, left: f32, right: f32) -> (f32, f32) {
         let in_l = if left.is_finite() { left } else { 0.0 };
         let in_r = if right.is_finite() { right } else { 0.0 };
+        if !self.params.enabled {
+            return (in_l, in_r);
+        }
         self.advance_detector_stereo(in_l, in_r);
 
         // 5. 前瞻延迟线读取（2 的幂长度 + 位掩码，免逐样本整数取模）
@@ -438,6 +458,7 @@ mod tests {
         let sr = 48_000.0;
         let mut rider = VocalRider::new(sr);
         rider.set_params(VocalRiderParams {
+            enabled: true,
             target_db: -18.0,
             max_boost_db: 12.0,
             max_cut_db: 12.0,
@@ -560,6 +581,24 @@ mod tests {
         // step_frames == 0 应按文档约定回落到 16，与显式传入 16 结果一致
         let pts_default_step = rider.bake_volume_automation(&sig, &sig, 0, 0.25);
         assert_eq!(pts_default_step, pts);
+    }
+
+    #[test]
+    fn vocal_rider_disabled_is_zero_latency_and_transparent() {
+        let mut rider = VocalRider::new(48_000.0);
+        let params = VocalRiderParams {
+            enabled: false,
+            lookahead_ms: 10.0,
+            output_db: 6.0,
+            ..VocalRiderParams::DEFAULT
+        };
+        assert_eq!(params.latency_frames(48_000), 0);
+        rider.set_params(params);
+        assert_eq!(rider.latency_frames(), 0);
+        assert!(!rider.params.is_active());
+        let (l, r) = rider.process_stereo(0.42, -0.31);
+        assert_eq!(l, 0.42);
+        assert_eq!(r, -0.31);
     }
 
     #[test]

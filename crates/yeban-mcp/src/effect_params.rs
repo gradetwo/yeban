@@ -1832,6 +1832,15 @@ const VOCAL_RIDER: EffectGroup = EffectGroup {
     summary: "前瞻式自动人声推子骑乘：按目标电平平滑提拉低吟/气声、压住副歌嘶喊，带静音呼吸门控避免抬底噪",
     params: &[
         EffectParam {
+            name: "vocal_rider_enabled",
+            aliases: &["rider_enabled"],
+            unit: "",
+            min: 0.0,
+            max: 1.0,
+            default: 1.0,
+            doc: "器件总开关（1 = 开启，0 = 零延迟直通旁通；只接受 0/1）",
+        },
+        EffectParam {
             name: "vocal_rider_target_db",
             aliases: &["rider_target_db"],
             unit: "dBFS",

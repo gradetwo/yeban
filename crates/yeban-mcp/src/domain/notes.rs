@@ -5329,8 +5329,13 @@ fn validate_discrete_effect_param(name: &str, value: f32) -> Result<(), Fault> {
         "sample_delay_samples" => value.fract() != 0.0,
         "vocal_shifter_formant_link" => !matches!(value, 0.0 | 1.0),
         "gate_mode" => !matches!(value, 0.0 | 1.0 | 2.0),
-        "eq_enabled" | "filter_enabled" | "compressor_enabled" | "delay_sync_enabled"
-        | "delay_sync_dotted" => !matches!(value, 0.0 | 1.0),
+        "eq_enabled"
+        | "filter_enabled"
+        | "compressor_enabled"
+        | "delay_sync_enabled"
+        | "delay_sync_dotted"
+        | "vocal_rider_enabled"
+        | "rider_enabled" => !matches!(value, 0.0 | 1.0),
         "delay_sync_num" | "delay_sync_den" => value.fract() != 0.0,
         "eq_low_ms" | "eq_mid_ms" | "eq_mid2_ms" | "eq_mid3_ms" | "eq_mid4_ms" | "eq_high_ms" => {
             value.fract() != 0.0
@@ -5357,7 +5362,9 @@ fn validate_discrete_effect_param(name: &str, value: f32) -> Result<(), Fault> {
             "vocal_shifter_formant_link" => "共振峰联动只接受 0（独立）或 1（随音高联动），不要给中间小数",
             "gate_mode" => "gate_mode 只接受 0=Gate / 1=Expander / 2=Ducker，不要给小数档位",
             "eq_enabled" | "filter_enabled" | "compressor_enabled" | "delay_sync_enabled"
-            | "delay_sync_dotted" => "布尔开关只接受 0（关）或 1（开），不要给中间小数",
+            | "delay_sync_dotted" | "vocal_rider_enabled" | "rider_enabled" => {
+                "布尔开关只接受 0（关）或 1（开），不要给中间小数"
+            }
             "delay_sync_num" | "delay_sync_den" => "同步分子/分母必须是整数，小数不会被静默取整",
             "eq_low_ms" | "eq_mid_ms" | "eq_mid2_ms" | "eq_mid3_ms" | "eq_mid4_ms" | "eq_high_ms" => {
                 "EQ 中段切换只接受整数档位 0/1/2"

@@ -2788,6 +2788,8 @@ impl DeEsserField {
 /// 前瞻式自动人声电平骑乘器（`vocal_rider`）参数字段映射。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum VocalRiderField {
+    /// 器件总开关（0 = 零延迟直通，1 = 开启）。`vocal_rider_enabled` / `rider_enabled`。
+    Enabled,
     /// 目标电平（dBFS）。`vocal_rider_target_db` / `rider_target_db`。
     TargetDb,
     /// 最大自动提升量（dB）。`vocal_rider_max_boost_db` / `rider_max_boost_db`。
@@ -2812,6 +2814,7 @@ impl VocalRiderField {
     pub fn from_name(name: &str) -> Option<Self> {
         let lower = name.to_ascii_lowercase();
         match lower.as_str() {
+            "vocal_rider_enabled" | "rider_enabled" => Some(Self::Enabled),
             "vocal_rider_target_db" | "rider_target_db" => Some(Self::TargetDb),
             "vocal_rider_max_boost_db" | "rider_max_boost_db" => Some(Self::MaxBoostDb),
             "vocal_rider_max_cut_db" | "rider_max_cut_db" => Some(Self::MaxCutDb),
@@ -2830,6 +2833,7 @@ impl VocalRiderField {
             return;
         }
         match self {
+            Self::Enabled => params.enabled = value >= 0.5,
             Self::TargetDb => params.target_db = value,
             Self::MaxBoostDb => params.max_boost_db = value,
             Self::MaxCutDb => params.max_cut_db = value,
@@ -2845,6 +2849,7 @@ impl VocalRiderField {
     #[must_use]
     pub const fn canonical_name(self) -> &'static str {
         match self {
+            Self::Enabled => "vocal_rider_enabled",
             Self::TargetDb => "vocal_rider_target_db",
             Self::MaxBoostDb => "vocal_rider_max_boost_db",
             Self::MaxCutDb => "vocal_rider_max_cut_db",
@@ -2860,6 +2865,13 @@ impl VocalRiderField {
     #[must_use]
     pub const fn read(self, params: &crate::vocal_rider::VocalRiderParams) -> f32 {
         match self {
+            Self::Enabled => {
+                if params.enabled {
+                    1.0
+                } else {
+                    0.0
+                }
+            }
             Self::TargetDb => params.target_db,
             Self::MaxBoostDb => params.max_boost_db,
             Self::MaxCutDb => params.max_cut_db,
