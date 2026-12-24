@@ -535,10 +535,14 @@ fn a_looping_container_project_renders_n_times_over_stdio() {
             .map_or(Value::Null, |lead| lead["notes"].clone()),
         looping["unsupported"],
     );
+    // 自动导出会给两侧各补同一段尾音（AUTO_EXPORT_TAIL_SECONDS），
+    // 因此循环主体是 2 倍，但帧数不是裸 2 倍：loop + tail == 2 * plain。
+    let tail_frames = (yeban_model::project::AUTO_EXPORT_TAIL_SECONDS * 48_000.0).round() as u64;
+    let plain_frames = plain["frames"].as_u64().expect("frames");
     assert_eq!(
-        looping["frames"].as_u64().expect("frames"),
-        2 * plain["frames"].as_u64().expect("frames"),
-        "N=2 ⇒ 导出帧数必须是关循环的 2 倍"
+        looping["frames"].as_u64().expect("frames") + tail_frames,
+        2 * plain_frames,
+        "N=2 ⇒ 关掉自动尾音后的导出帧数必须是关循环主体（含尾音）的 2 倍"
     );
     let notes = |data: &Value| {
         data["sources"]
