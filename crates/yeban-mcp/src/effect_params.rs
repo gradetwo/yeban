@@ -166,7 +166,7 @@ const CHANNEL_STRIP: EffectGroup = EffectGroup {
             min: 0.0,
             max: 1.0,
             default: 0.0,
-            doc: "动态 EQ 向上动态：0.0 = 传统超阈衰减，1.0 = 超阈向上提升",
+            doc: "动态 EQ 向上动态：0.0 = 传统超阈衰减，1.0 = 超阈向上提升（≥0.5 为真，<0.5 为假，与 DeviceParam 一致）",
         },
         EffectParam {
             name: "strip_width_crossover_hz",

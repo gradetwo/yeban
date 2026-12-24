@@ -1217,7 +1217,8 @@ impl StripProjection {
                 self.deq_seen = true;
             }
             "deq_upward" | "dyn_eq_upward" => {
-                self.params.dyn_eq.upward = flag(value);
+                // 与 DeviceParam 同一 0.5 阈值；不再把 0.001 之类的任意正数当全开。
+                self.params.dyn_eq.upward = value >= 0.5;
                 self.deq_seen = true;
             }
             "deq_attack_ms" | "dyn_eq_attack_ms" => {
@@ -2700,5 +2701,20 @@ mod gate_projection_tests {
             (460..=485).contains(&last_tick),
             "末尾 tick 应与 0.5s 音乐时长对齐: {last_tick}"
         );
+    }
+}
+
+#[cfg(test)]
+mod deq_upward_threshold_tests {
+    use super::StripProjection;
+
+    #[test]
+    fn deq_upward_requires_at_least_half() {
+        let mut low = StripProjection::default();
+        low.apply("deq_upward", 0.001);
+        assert!(!low.params.dyn_eq.upward, "0.001 不得把 DEQ 向上动态全开");
+        let mut high = StripProjection::default();
+        high.apply("deq_upward", 0.5);
+        assert!(high.params.dyn_eq.upward);
     }
 }
