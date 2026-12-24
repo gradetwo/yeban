@@ -6738,14 +6738,11 @@ fn plan_audition_proposal(domain: &Domain, call: &ToolCall) -> Result<Plan, Faul
     data.insert("wroteFile".to_owned(), Value::from(false));
     data.insert("identicalToMain".to_owned(), Value::from(identical_to_main));
     data.insert("proposal".to_owned(), summary);
-    data.insert(
-        "audible".to_owned(),
-        Value::from(
-            data.get("truePeakDbtp")
-                .and_then(Value::as_f64)
-                .is_some_and(|peak| peak > -120.0),
-        ),
-    );
+    let audible = data
+        .get("truePeakDbtp")
+        .and_then(Value::as_f64)
+        .is_some_and(|peak| peak > -120.0);
+    data.insert("audible".to_owned(), Value::from(audible));
     data.insert(
         "wavBase64".to_owned(),
         Value::from(export_midi::base64_encode(&artifact.bytes)),
@@ -6762,6 +6759,61 @@ fn plan_audition_proposal(domain: &Domain, call: &ToolCall) -> Result<Plan, Faul
             ignored_open.len(),
             ignored_open.join(", ")
         ));
+    }
+    if !audible {
+        // 试听全静音（truePeakDbtp <= -120 或缺失）时必须响亮说明原因，不能只回
+        // `audible:false` 让调用方以为“工具坏了/鼓机没声”。已有具体告警（缺失素材、
+        // 鼓机键位不匹配、静音源、侧链等）时不重复塞泛化告警，只补一句试听说明。
+        let warnings = data
+            .get("warnings")
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default();
+        let has_specific = warnings.iter().any(|warning| {
+            warning
+                .get("code")
+                .and_then(Value::as_str)
+                .is_some_and(|code| {
+                    matches!(
+                        code,
+                        "silentSources"
+                            | "missingAudioAssets"
+                            | "incompleteDrumNoteMap"
+                            | "drumNotesUnmapped"
+                    )
+                })
+        });
+        if !has_specific {
+            let mut warnings = warnings;
+            warnings.push(serde_json::json!({
+                "code": "auditionSilent",
+                "severity": "warning",
+                "message": "本次试听渲染为全静音（truePeakDbtp <= -120 dBTP 或峰值不可测）。常见原因：提案只换音源/效果器但该轨还没有 MIDI 音符或音频片段，或音符不在鼓机键位映射内，或相关轨被静音/独奏门控。请给该轨写入能发声的内容或按 warnings 里的具体告警处理后重试。",
+            }));
+            data.insert("warnings".to_owned(), Value::Array(warnings.clone()));
+            if let Some(diagnostics) = data.get_mut("diagnostics")
+                && let Some(object) = diagnostics.as_object_mut()
+            {
+                object.insert("warnings".to_owned(), Value::Array(warnings.clone()));
+            }
+            if let Some(summary) = data.get_mut("summary")
+                && let Some(object) = summary.as_object_mut()
+            {
+                object.insert(
+                    "warnings".to_owned(),
+                    Value::Array(
+                        warnings
+                            .iter()
+                            .filter_map(|warning| warning.get("code").and_then(Value::as_str))
+                            .map(Value::from)
+                            .collect(),
+                    ),
+                );
+            }
+        }
+        note.push_str(
+            " ⚠ 试听结果为全静音：见 warnings（audible:false）；本回执不改工程，也不会自动补音符。",
+        );
     }
     data.insert("note".to_owned(), Value::from(note));
     Ok(Plan::AuditionProposal {

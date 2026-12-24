@@ -1710,7 +1710,9 @@ fn head_state_machine_full_table_is_measured_on_the_production_wiring() {
         "行 2：位置必须保留（停在中途）"
     );
     assert_eq!(commands_since(&harness, base), vec![TransportCommand::Stop]);
-    observe(&format!(
+    // 观察文件写盘可能超过 500ms 连按窗口：先记下文字，等行 4 按下后再落文件，
+    // 否则慢机上 `observe` 本身会把逻辑上的“连按第二次”拖成新的第一次。
+    let row2_detail = format!(
         "[logic-head] 行2 状态=播放中@{} ＋ Space ⇒ 状态={:?} 位置={} tick（== 停住前）命令={:?} \
          显示 playing={} 时间码={}",
         playing_at,
@@ -1719,7 +1721,7 @@ fn head_state_machine_full_table_is_measured_on_the_production_wiring() {
         commands_since(&harness, base),
         ui.get_playing(),
         ui.get_timecode(),
-    ));
+    );
 
     let base = harness.journal().len();
     assert!(press(&ui, " "), "`Space` 必须被消费");
@@ -1732,6 +1734,7 @@ fn head_state_machine_full_table_is_measured_on_the_production_wiring() {
         "行 4：已经停住 ⇒ 只需定位（`SeekTicks(0)`）"
     );
     assert_eq!(ui.get_timecode(), "001.01.000");
+    observe(&row2_detail);
     observe(&format!(
         "[logic-head] 行4 状态=停止@{} ＋ Space（连按第二次，500 ms 内）⇒ 状态={:?} 位置={} tick \
          命令={:?} 时间码={}",
