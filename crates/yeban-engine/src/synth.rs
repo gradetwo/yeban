@@ -4028,9 +4028,11 @@ mod arming_tests {
 
     #[test]
     fn zero_resonance_or_filter_env_does_not_arm_filter() {
-        let mut tone = DeviceTone::default();
-        tone.resonance = Some(0.0);
-        tone.filter_env_depth = Some(0.0);
+        let tone = DeviceTone {
+            resonance: Some(0.0),
+            filter_env_depth: Some(0.0),
+            ..DeviceTone::default()
+        };
         let params = ToneParams::from_projection(tone);
         assert!(
             params.bypass,
@@ -4040,8 +4042,10 @@ mod arming_tests {
 
     #[test]
     fn positive_resonance_uses_schema_default_cutoff() {
-        let mut tone = DeviceTone::default();
-        tone.resonance = Some(0.3);
+        let tone = DeviceTone {
+            resonance: Some(0.3),
+            ..DeviceTone::default()
+        };
         let params = ToneParams::from_projection(tone);
         assert!(!params.bypass);
         assert!((params.cutoff_hz - TONE_BYPASS_CUTOFF_HZ).abs() < f32::EPSILON);

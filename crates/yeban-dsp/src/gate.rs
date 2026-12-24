@@ -234,6 +234,11 @@ impl NoiseGate {
         let sr = sanitise_sample_rate(sample_rate);
         let initial_gain_db = match sanitised_params.mode {
             GateMode::Ducker => 0.0,
+            GateMode::Gate | GateMode::Expander
+                if sanitised_params.ratio <= 1.0 || sanitised_params.range_db >= 0.0 =>
+            {
+                0.0
+            }
             GateMode::Gate | GateMode::Expander => sanitised_params.range_db,
         };
         let mut gate = Self {
@@ -277,6 +282,11 @@ impl NoiseGate {
         self.hold_remaining_samples = 0;
         self.current_gain_db = match self.params.mode {
             GateMode::Ducker => 0.0,
+            GateMode::Gate | GateMode::Expander
+                if self.params.ratio <= 1.0 || self.params.range_db >= 0.0 =>
+            {
+                0.0
+            }
             GateMode::Gate | GateMode::Expander => self.params.range_db,
         };
         self.linear_gain = db_to_gain(self.current_gain_db);
@@ -425,9 +435,28 @@ impl NoiseGate {
         }
     }
 
+    /// Gate/Expander 的 ratio ≤ 1 或 range ≥ 0 是真正直通，不得从上一状态缓启动。
+    #[inline]
+    fn is_straight_through(&self) -> bool {
+        !matches!(self.params.mode, GateMode::Ducker)
+            && (self.params.ratio <= 1.0 || self.params.range_db >= 0.0)
+    }
+
+    #[inline]
+    fn reset_transparent_state(&mut self) {
+        self.current_gain_db = 0.0;
+        self.linear_gain = 1.0;
+        self.is_open = false;
+        self.hold_remaining_samples = 0;
+    }
+
     /// 核心逐样本推进：计算给定立体声键信号驱动下的增益。
     #[inline]
     pub fn process_gain_with_key(&mut self, key_left: f32, key_right: f32) -> f32 {
+        if self.is_straight_through() {
+            self.reset_transparent_state();
+            return 1.0;
+        }
         let mut kl = finite_or_zero(key_left);
         let mut kr = finite_or_zero(key_right);
 
@@ -860,6 +889,10 @@ impl NoiseGate {
         let frames = left.len().min(right.len());
         let left = &mut left[..frames];
         let right = &mut right[..frames];
+        if self.is_straight_through() {
+            self.reset_transparent_state();
+            return frames;
+        }
         if self.is_idle_silent()
             && left.iter().all(|&s| s.to_bits() == 0)
             && right.iter().all(|&s| s.to_bits() == 0)
@@ -1042,5 +1075,47 @@ mod expander_ratio_one_tests {
             d2 < d1 && d100 < d2,
             "Ducker ratio must scale attenuation: d1={d1} d2={d2} d100={d100}"
         );
+    }
+}
+
+#[cfg(test)]
+mod straight_through_tests {
+    use super::{GateMode, NoiseGate, NoiseGateParams};
+
+    #[test]
+    fn ratio_one_and_zero_range_never_ramp_from_previous_gain() {
+        let sr = 48_000.0_f32;
+        for (mode, ratio, range_db) in [
+            (GateMode::Gate, 1.0_f32, -80.0_f32),
+            (GateMode::Expander, 1.0, -80.0),
+            (GateMode::Gate, 4.0, 0.0),
+            (GateMode::Expander, 4.0, 0.0),
+        ] {
+            let mut gate = NoiseGate::new(
+                NoiseGateParams {
+                    mode,
+                    threshold_db: -20.0,
+                    range_db,
+                    ratio,
+                    attack_s: 0.001,
+                    release_s: 0.010,
+                    ..NoiseGateParams::DEFAULT
+                },
+                sr,
+            );
+            let src = vec![0.02_f32; 512];
+            let mut l = src.clone();
+            let mut r = src.clone();
+            gate.process_stereo(&mut l, &mut r);
+            let max_diff = l
+                .iter()
+                .zip(&src)
+                .map(|(a, b)| (a - b).abs())
+                .fold(0.0_f32, f32::max);
+            assert!(
+                max_diff < 1e-6,
+                "mode={mode:?} ratio={ratio} range={range_db} 直通不得改首块: max_diff={max_diff}"
+            );
+        }
     }
 }

@@ -1910,7 +1910,7 @@ const VOCAL_SHIFTER: EffectGroup = EffectGroup {
             min: -12.0,
             max: 12.0,
             default: 0.0,
-            doc: "音高偏移（半音，-12=低八度 +12=高八度）",
+            doc: "音高偏移（半音，-12=低八度 +12=高八度）。实时移调带来约 4.7–17 ms 起音延迟（随移调量变化）且当前未作 PDC 补偿；旁通后可能有拖尾",
         },
         EffectParam {
             name: "vocal_shifter_detune_cents",
@@ -1928,7 +1928,7 @@ const VOCAL_SHIFTER: EffectGroup = EffectGroup {
             min: -12.0,
             max: 12.0,
             default: 0.0,
-            doc: "共振峰偏移（半音，负值暗沉厚实，正值明亮空灵）",
+            doc: "共振峰偏移（半音，负值暗沉厚实，正值明亮空灵）。当前实现按共振峰支路增益旋钮落地，+5/+12 档可能推爆电平并削波",
         },
         EffectParam {
             name: "vocal_shifter_formant_link",
@@ -1946,7 +1946,7 @@ const VOCAL_SHIFTER: EffectGroup = EffectGroup {
             min: 0.0,
             max: 1.0,
             default: 0.0,
-            doc: "模拟电子管饱和驱动（0..1）",
+            doc: "模拟电子管饱和驱动（0..1）。当前实现是电平/增益旋钮而非严格单调的失真曲线，拉高后电平非单调且可能削波",
         },
         EffectParam {
             name: "vocal_shifter_output_db",
@@ -1977,7 +1977,7 @@ const MICRO_PITCH: EffectGroup = EffectGroup {
     params: &[
         EffectParam {
             name: "micropitch_rate_hz",
-            aliases: &[],
+            aliases: &["micropitch_rate"],
             unit: "Hz",
             min: 0.0,
             max: 20.0,
@@ -1986,7 +1986,7 @@ const MICRO_PITCH: EffectGroup = EffectGroup {
         },
         EffectParam {
             name: "micropitch_cents",
-            aliases: &[],
+            aliases: &["micropitch_depth", "micropitch_depth_ms"],
             unit: "cents",
             min: 0.0,
             max: 50.0,
@@ -1995,7 +1995,7 @@ const MICRO_PITCH: EffectGroup = EffectGroup {
         },
         EffectParam {
             name: "micropitch_delay_ms",
-            aliases: &[],
+            aliases: &["micropitch_delay"],
             unit: "ms",
             min: 0.0,
             max: 30.0,
@@ -2004,7 +2004,7 @@ const MICRO_PITCH: EffectGroup = EffectGroup {
         },
         EffectParam {
             name: "micropitch_feedback",
-            aliases: &[],
+            aliases: &["micropitch_fb"],
             unit: "",
             min: -0.9,
             max: 0.9,
@@ -2013,7 +2013,7 @@ const MICRO_PITCH: EffectGroup = EffectGroup {
         },
         EffectParam {
             name: "micropitch_mix",
-            aliases: &[],
+            aliases: &["micropitch_wet"],
             unit: "",
             min: 0.0,
             max: 1.0,
@@ -2022,7 +2022,7 @@ const MICRO_PITCH: EffectGroup = EffectGroup {
         },
         EffectParam {
             name: "micropitch_width",
-            aliases: &[],
+            aliases: &["micropitch_phase", "micropitch_stereo_phase"],
             unit: "",
             min: 0.0,
             max: 1.0,
