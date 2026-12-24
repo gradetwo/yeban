@@ -8241,46 +8241,33 @@ pub fn ruler_seek_tick(
     px: f32,
     ticks_per_pixel: u64,
     span_ticks: u64,
-    bar_length_ticks: u64,
+    _bar_length_ticks: u64,
 ) -> Option<u64> {
     if !px.is_finite() {
         return None;
     }
     let column = px.max(0.0) as u32;
     let tick = crate::bridge::px_to_tick(column, ticks_per_pixel.max(1)).unwrap_or(u64::MAX);
-    let snapped = crate::bridge::snap_tick(tick, bar_length_ticks);
-    Some(snapped.min(span_ticks))
+    Some(tick.min(span_ticks))
 }
 
-/// ⭐ T-FIX-1442：标尺点击吸附到**拍号图逐段算出的小节边界**。
+/// 标尺点击/拖动定位到**像素对应的精确 tick**（不再吸附整小节）。
+///
+/// `bar_ticks` 仍保留在签名里以兼容旧调用；拍号图只影响显示刻度，不把走带
+/// 定位粗糙成小节边界，否则 120 BPM 下鼠标只能按 2 秒步进、拍内位置不可达。
 #[must_use]
 pub fn ruler_seek_tick_on_grid(
     px: f32,
     ticks_per_pixel: u64,
     span_ticks: u64,
-    bar_ticks: &[u64],
+    _bar_ticks: &[u64],
 ) -> Option<u64> {
-    if !px.is_finite() || bar_ticks.is_empty() {
-        return px.is_finite().then_some(
-            crate::bridge::px_to_tick(px.max(0.0) as u32, ticks_per_pixel.max(1))
-                .unwrap_or(u64::MAX)
-                .min(span_ticks),
-        );
+    if !px.is_finite() {
+        return None;
     }
     let column = px.max(0.0) as u32;
     let tick = crate::bridge::px_to_tick(column, ticks_per_pixel.max(1)).unwrap_or(u64::MAX);
-    if tick >= span_ticks {
-        return Some(span_ticks);
-    }
-    let snapped = yeban_model::bar_grid::snap_to_bar(bar_ticks, tick);
-    if let Some(&last) = bar_ticks.last()
-        && tick > last
-        && span_ticks > last
-        && span_ticks - tick <= tick - last
-    {
-        return Some(span_ticks);
-    }
-    Some(snapped.min(span_ticks))
+    Some(tick.min(span_ticks))
 }
 
 /// 横向滚动后的标尺定位 tick（纯函数）：标尺带的局部 x ＋ 当前横向偏移。
@@ -9360,5 +9347,31 @@ mod active_tempo_display_tests {
         let mut bad = project.clone();
         bad.bpm = f64::NAN;
         assert_eq!(active_tempo_bpm(&bad, 0), yeban_model::project::DEFAULT_BPM);
+    }
+}
+
+#[cfg(test)]
+mod ruler_seek_fine_tests {
+    use super::{ruler_seek_tick, ruler_seek_tick_on_grid};
+
+    #[test]
+    fn ruler_seek_reaches_sub_beat_ticks_instead_of_snapping_to_bars() {
+        // 1 tick/px：x=1200 位于第 1 小节内（4/4 下小节长 3840 tick）。
+        let tick = ruler_seek_tick(1200.0, 1, 16_000, 3840).expect("finite seek");
+        assert_eq!(tick, 1200, "鼠标应落在精确 tick，而不是吸附到小节边界");
+        let on_grid =
+            ruler_seek_tick_on_grid(2400.0, 1, 16_000, &[0, 3840, 7680]).expect("finite seek");
+        assert_eq!(on_grid, 2400, "拍号图模式也必须能定位到拍内位置");
+    }
+
+    #[test]
+    fn ruler_seek_clamps_to_span_and_ignores_non_finite_x() {
+        assert_eq!(ruler_seek_tick(99_999.0, 1, 3840, 3840), Some(3840));
+        assert_eq!(
+            ruler_seek_tick_on_grid(99_999.0, 1, 3840, &[0, 3840]),
+            Some(3840)
+        );
+        assert_eq!(ruler_seek_tick(f32::NAN, 1, 3840, 3840), None);
+        assert_eq!(ruler_seek_tick_on_grid(f32::INFINITY, 1, 3840, &[0]), None);
     }
 }
