@@ -41,6 +41,14 @@ pub mod spec {
     pub const LISTEN: (f32, f32) = (0.0, 1.0);
     /// 监听开关缺省（关）。
     pub const LISTEN_DEFAULT: f32 = 0.0;
+    /// 检波起振时间（ms）。
+    pub const ATTACK_MS: (f32, f32) = (0.1, 50.0);
+    /// 起振缺省（ms）。
+    pub const ATTACK_MS_DEFAULT: f32 = 1.5;
+    /// 检波释放时间（ms）。
+    pub const RELEASE_MS: (f32, f32) = (5.0, 500.0);
+    /// 释放缺省（ms）。
+    pub const RELEASE_MS_DEFAULT: f32 = 45.0;
 }
 
 /// De-Esser 参数（`Copy`，离线与实时共享）。
@@ -60,6 +68,10 @@ pub struct DeEsserParams {
     pub listen: bool,
     /// 齿音带通 Q 值（0.5..=8.0，默认 1.4）。
     pub q: f32,
+    /// 检波起振时间（ms，0.1..=50，默认 1.5）。
+    pub attack_ms: f32,
+    /// 检波释放时间（ms，5..=500，默认 45）。
+    pub release_ms: f32,
 }
 
 impl DeEsserParams {
@@ -72,6 +84,8 @@ impl DeEsserParams {
         split_band: true,
         listen: false,
         q: spec::Q_DEFAULT,
+        attack_ms: spec::ATTACK_MS_DEFAULT,
+        release_ms: spec::RELEASE_MS_DEFAULT,
     };
 
     /// 一键插入种子（T-FIX-2019995）：契约缺省与 DSP 缺省统一到旁通
@@ -116,6 +130,18 @@ impl DeEsserParams {
             split_band: self.split_band,
             listen: self.listen,
             q: clamp_finite(self.q, spec::Q.0, spec::Q.1, spec::Q_DEFAULT),
+            attack_ms: clamp_finite(
+                self.attack_ms,
+                spec::ATTACK_MS.0,
+                spec::ATTACK_MS.1,
+                spec::ATTACK_MS_DEFAULT,
+            ),
+            release_ms: clamp_finite(
+                self.release_ms,
+                spec::RELEASE_MS.0,
+                spec::RELEASE_MS.1,
+                spec::RELEASE_MS_DEFAULT,
+            ),
         }
     }
 
@@ -227,8 +253,8 @@ impl DeEsser {
             last_q_bits: 0,
             env: 0.0,
             gain_smooth: 1.0,
-            atk: libm::expf(-1.0 / (0.0015 * sr).max(1.0)),
-            rel: libm::expf(-1.0 / (0.045 * sr).max(1.0)),
+            atk: libm::expf(-1.0 / ((spec::ATTACK_MS_DEFAULT * 0.001) * sr).max(1.0)),
+            rel: libm::expf(-1.0 / ((spec::RELEASE_MS_DEFAULT * 0.001) * sr).max(1.0)),
             g_coeff: libm::expf(-1.0 / (0.002 * sr).max(1.0)),
             slope: 0.0,
             thresh_lin: 1.0,
@@ -245,8 +271,9 @@ impl DeEsser {
         let sr = sanitise_sr(sample_rate);
         if sr.to_bits() != self.sample_rate.to_bits() {
             self.sample_rate = sr;
-            self.atk = libm::expf(-1.0 / (0.0015 * sr).max(1.0));
-            self.rel = libm::expf(-1.0 / (0.045 * sr).max(1.0));
+            let p = self.params;
+            self.atk = libm::expf(-1.0 / ((p.attack_ms * 0.001) * sr).max(1.0));
+            self.rel = libm::expf(-1.0 / ((p.release_ms * 0.001) * sr).max(1.0));
             self.g_coeff = libm::expf(-1.0 / (0.002 * sr).max(1.0));
             self.last_freq_bits = 0;
             self.last_q_bits = 0;
@@ -259,6 +286,13 @@ impl DeEsser {
         self.params = params.sanitised();
         self.update_gain_curve();
         self.update_filters();
+        self.update_ballistics();
+    }
+
+    fn update_ballistics(&mut self) {
+        let sr = self.sample_rate;
+        self.atk = libm::expf(-1.0 / ((self.params.attack_ms * 0.001) * sr).max(1.0));
+        self.rel = libm::expf(-1.0 / ((self.params.release_ms * 0.001) * sr).max(1.0));
     }
 
     fn update_gain_curve(&mut self) {
@@ -493,5 +527,48 @@ mod tests {
                 "env={env}: actual={actual}, expected={expected}"
             );
         }
+    }
+    #[test]
+    fn attack_and_release_ms_change_envelope_timing_and_clamp() {
+        let sr = 48_000.0_f32;
+        let mk = |attack_ms: f32, release_ms: f32| {
+            let mut ds = DeEsser::new(sr);
+            ds.set_params(DeEsserParams {
+                threshold_db: -30.0,
+                range_db: 12.0,
+                ratio: 6.0,
+                attack_ms,
+                release_ms,
+                ..DeEsserParams::DEFAULT
+            });
+            ds
+        };
+        let mut fast = mk(0.1, 20.0);
+        let mut slow = mk(40.0, 20.0);
+        assert!(
+            fast.atk < slow.atk,
+            "faster attack must yield smaller smoothing coeff"
+        );
+        let burst: Vec<f32> = (0..480)
+            .map(|i| 0.08 * libm::sinf(core::f32::consts::TAU * 7500.0 * i as f32 / sr))
+            .collect();
+        let mut fl = burst.clone();
+        let mut fr = burst.clone();
+        let mut sl = burst;
+        let mut sr_b = fr.clone();
+        fast.process_stereo(&mut fl, &mut fr);
+        slow.process_stereo(&mut sl, &mut sr_b);
+        assert!(
+            fast.gain_reduction_db() < slow.gain_reduction_db(),
+            "fast attack should detect and reduce more"
+        );
+        let clamped = DeEsserParams {
+            attack_ms: -1.0,
+            release_ms: 1000.0,
+            ..DeEsserParams::DEFAULT
+        }
+        .sanitised();
+        assert_eq!(clamped.attack_ms, spec::ATTACK_MS.0);
+        assert_eq!(clamped.release_ms, spec::RELEASE_MS.1);
     }
 }

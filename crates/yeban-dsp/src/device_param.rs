@@ -2901,6 +2901,10 @@ pub enum DeEsserField {
     Listen,
     /// 齿音带通 Q 值（0.5..=8.0）。`deesser_q`。
     Q,
+    /// 检波起振时间（ms）。`deesser_attack_ms` / `deesser_attack`。
+    AttackMs,
+    /// 检波释放时间（ms）。`deesser_release_ms` / `deesser_release`。
+    ReleaseMs,
 }
 
 impl DeEsserField {
@@ -2916,6 +2920,8 @@ impl DeEsserField {
             "deesser_split_band" | "deesser_split" => Some(Self::SplitBand),
             "deesser_listen" => Some(Self::Listen),
             "deesser_q" => Some(Self::Q),
+            "deesser_attack_ms" | "deesser_attack" => Some(Self::AttackMs),
+            "deesser_release_ms" | "deesser_release" => Some(Self::ReleaseMs),
             _ => None,
         }
     }
@@ -2933,6 +2939,8 @@ impl DeEsserField {
             Self::SplitBand => params.split_band = value >= 0.5,
             Self::Listen => params.listen = value >= 0.5,
             Self::Q => params.q = value,
+            Self::AttackMs => params.attack_ms = value,
+            Self::ReleaseMs => params.release_ms = value,
         }
     }
 
@@ -2947,6 +2955,8 @@ impl DeEsserField {
             Self::SplitBand => "deesser_split_band",
             Self::Listen => "deesser_listen",
             Self::Q => "deesser_q",
+            Self::AttackMs => "deesser_attack_ms",
+            Self::ReleaseMs => "deesser_release_ms",
         }
     }
 
@@ -2973,6 +2983,8 @@ impl DeEsserField {
                 }
             }
             Self::Q => params.q,
+            Self::AttackMs => params.attack_ms,
+            Self::ReleaseMs => params.release_ms,
         }
     }
 

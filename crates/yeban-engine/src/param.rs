@@ -347,7 +347,7 @@ pub fn decode_multiband_comp_field(
     MULTIBAND_COMP_FIELDS.get(usize::from(offset)).copied()
 }
 
-const DEESSER_FIELDS: [yeban_dsp::device_param::DeEsserField; 7] = {
+const DEESSER_FIELDS: [yeban_dsp::device_param::DeEsserField; 9] = {
     use yeban_dsp::device_param::DeEsserField as F;
     [
         F::FreqHz,
@@ -357,6 +357,8 @@ const DEESSER_FIELDS: [yeban_dsp::device_param::DeEsserField; 7] = {
         F::SplitBand,
         F::Listen,
         F::Q,
+        F::AttackMs,
+        F::ReleaseMs,
     ]
 };
 

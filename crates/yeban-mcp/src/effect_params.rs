@@ -1957,6 +1957,24 @@ const DEESSER: EffectGroup = EffectGroup {
             default: as_f64(deesser_spec::LISTEN_DEFAULT),
             doc: "侧链齿音监听开关（1=仅输出检测频带以便精准找频点）",
         },
+        EffectParam {
+            name: "deesser_attack_ms",
+            aliases: &["deesser_attack"],
+            unit: "ms",
+            min: as_f64(deesser_spec::ATTACK_MS.0),
+            max: as_f64(deesser_spec::ATTACK_MS.1),
+            default: as_f64(deesser_spec::ATTACK_MS_DEFAULT),
+            doc: "检波起振时间（ms，0.1..=50，缺省 1.5）：控制齿音包络跟上的快慢",
+        },
+        EffectParam {
+            name: "deesser_release_ms",
+            aliases: &["deesser_release"],
+            unit: "ms",
+            min: as_f64(deesser_spec::RELEASE_MS.0),
+            max: as_f64(deesser_spec::RELEASE_MS.1),
+            default: as_f64(deesser_spec::RELEASE_MS_DEFAULT),
+            doc: "检波释放时间（ms，5..=500，缺省 45）：控制齿音处理后增益恢复的快慢",
+        },
     ],
 };
 
@@ -2984,7 +3002,7 @@ mod gate_group_tests {
             );
         }
         // 两组参数数与期望表逐项对齐：契约增删参数而期望表未同步即红。
-        for (id, count) in [("multibandComp", 20), ("deesser", 7)] {
+        for (id, count) in [("multibandComp", 20), ("deesser", 9)] {
             let group = EFFECT_GROUPS
                 .iter()
                 .find(|group| group.id == id)

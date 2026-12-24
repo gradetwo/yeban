@@ -51,6 +51,7 @@ fn active_deesser_params() -> DeEsserParams {
         ratio: 6.0,
         split_band: true,
         listen: false,
+        ..DeEsserParams::DEFAULT
     }
 }
 

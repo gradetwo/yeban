@@ -40,7 +40,7 @@ SCHEMA = "schemas/mcp-tools.schema.json"
 
 # 2026-12-16 实测（活尖端 7b2679ff1；EQ 六段 22 条、通道条 15 条、总 203 条）。改动契约必须同步改这里，门禁据此点名差异。
 EXPECTED_GROUPS = 27
-EXPECTED_PARAMS = 249
+EXPECTED_PARAMS = 251
 EXPECTED_PER_GROUP = {
     "AMP_CAB": 10,
     "CHANNEL_STRIP": 21,
@@ -49,7 +49,7 @@ EXPECTED_PER_GROUP = {
     "COMB": 5,
     "CONVOLUTION": 13,
     "CRUSHER": 7,
-    "DEESSER": 7,
+    "DEESSER": 9,
     "DELAY": 11,
     "DYN_EQ": 7,
     "DYNAMICS": 7,
