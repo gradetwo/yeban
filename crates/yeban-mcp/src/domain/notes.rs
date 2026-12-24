@@ -8540,6 +8540,7 @@ fn compile_inner(
                                      26 字符 ULID",),
                     );
                 }
+                let add_index = Some(project.display_track_ids().len());
                 let master_id = project.master_bus_track_id;
                 let routing_kind = match track.kind {
                     TrackKind::Midi | TrackKind::Audio => Some(RoutingKind::TrackToBus),
@@ -8553,12 +8554,12 @@ fn compile_inner(
                 match wiring_kind {
                     None => Op::AddTrack {
                         track: track.clone(),
-                        index: None,
+                        index: add_index,
                     },
                     Some(kind) => {
                         let mut batch: Vec<Op> = vec![Op::AddTrack {
                             track: track.clone(),
-                            index: None,
+                            index: add_index,
                         }];
                         if !project.routing_graph.nodes.contains(&track.id) {
                             batch.push(Op::AddRoutingNode { node: track.id });
@@ -8589,7 +8590,7 @@ fn compile_inner(
                         if batch.len() == 1 {
                             Op::AddTrack {
                                 track: track.clone(),
-                                index: None,
+                                index: add_index,
                             }
                         } else {
                             Op::Batch {
@@ -9283,6 +9284,29 @@ pub fn reject_duplicate_lane_targets(track_id: &EntityId, ops: &[NoteOp]) -> Res
                     "lane": edit.spec.kind.as_str(),));
         }
         seen.push(target);
+    }
+    Ok(())
+}
+
+/// 拒绝**同一次调用里同一条摆放的淡入淡出被写两次**（`setClipPlacementFade`）。
+///
+/// 该形态是整条摆放的**整体替换**（未给的一侧按 `null` 清零），同批两条各自读的是调用前文档，
+/// 第二条必然把第一条写好的另一侧覆盖掉。要求调用方合并成一条完整设置。
+pub fn reject_duplicate_placement_fades(ops: &[NoteOp]) -> Result<(), Fault> {
+    let mut seen: Vec<EntityId> = Vec::new();
+    for op in ops {
+        let NoteOp::SetClipPlacementFade { placement_id, .. } = op else {
+            continue;
+        };
+        if seen.contains(placement_id) {
+            return Err(fault_json!(invalid_param, format!(
+                    "同一次调用里同一条摆放的淡入淡出被写了两次: {placement_id} \
+                     (该形态整体替换两侧淡值，后一条会静默清空前一条；请合并为一条 setClipPlacementFade 同时给 fadeInTicks 与 fadeOutTicks)"
+                ), "reason": "duplicatePlacementFade",
+                    "placementId": placement_id.to_canonical_string(),
+                    "hint": "同一条摆放请合并为一条 `setClipPlacementFade`，两侧淡值一起给（不要时显式给 null）",));
+        }
+        seen.push(*placement_id);
     }
     Ok(())
 }
@@ -10840,8 +10864,9 @@ mod duplicate_clip_envelope_tests {
 
 #[cfg(test)]
 mod move_envelope_track_tests {
-    use super::{NoteOp, parse_ops};
+    use super::{NoteOp, parse_ops, reject_duplicate_placement_fades};
     use serde_json::json;
+    use yeban_model::EntityId;
 
     #[test]
     fn move_accepts_single_delta_and_rejects_missing_both() {
@@ -10884,5 +10909,31 @@ mod move_envelope_track_tests {
             .reads_envelope_track()
         );
         assert!(!NoteOp::TransposeClip { delta_pitch: 1 }.reads_envelope_track());
+    }
+
+    #[test]
+    fn duplicate_placement_fades_in_one_batch_are_rejected() {
+        let id = EntityId::default();
+        let ops = vec![
+            NoteOp::SetClipPlacementFade {
+                track_id: id,
+                placement_id: id,
+                old_fade_in_ticks: None,
+                old_fade_out_ticks: None,
+                new_fade_in_ticks: Some(240),
+                new_fade_out_ticks: None,
+            },
+            NoteOp::SetClipPlacementFade {
+                track_id: id,
+                placement_id: id,
+                old_fade_in_ticks: None,
+                old_fade_out_ticks: None,
+                new_fade_in_ticks: None,
+                new_fade_out_ticks: Some(240),
+            },
+        ];
+        let fault =
+            reject_duplicate_placement_fades(&ops).expect_err("同批两条同摆放淡值设置必须拒绝");
+        assert!(format!("{fault:?}").contains("duplicatePlacementFade"));
     }
 }

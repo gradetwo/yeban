@@ -4494,6 +4494,7 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     } else {
         notes::reject_duplicate_lane_targets(&track_id, &note_ops)?;
         notes::reject_duplicate_scene_targets(&note_ops)?;
+        notes::reject_duplicate_placement_fades(&note_ops)?;
         let mut deleted_history_cache: Option<BTreeSet<(EntityId, EntityId)>> = None;
         let (compiled, echoes, sim) = notes::compile_with_param_echoes_and_sim(
             project,

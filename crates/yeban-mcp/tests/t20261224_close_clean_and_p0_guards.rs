@@ -148,3 +148,52 @@ fn export_diagnostics_align_master_without_match_reference_dir_is_rejected() {
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn bulk_add_track_keeps_request_order_in_track_order() {
+    let dir = scratch_dir("bulk-add-track");
+    let path = dir.join("bulk.yeban");
+    let mut domain = Domain::new();
+    let _ = run_tool(
+        &mut domain,
+        "yeban_open_project",
+        json!({ "path": path.to_string_lossy(), "create": true, "seed": { "trackCount": 0 } }),
+    );
+    let requested: Vec<String> = (1..=16).map(|i| format!("A{i:03}")).collect();
+    let ops: Vec<Value> = requested
+        .iter()
+        .map(|name| json!({ "kind": "addTrack", "name": name, "trackKind": "Midi" }))
+        .collect();
+    let _ = run_tool(
+        &mut domain,
+        "yeban_edit_notes",
+        json!({ "ops": ops, "autoMerge": true }),
+    );
+    let queried = run_tool(
+        &mut domain,
+        "yeban_query_project",
+        json!({ "fields": ["tracks", "track_order"], "limit": 1000 }),
+    );
+    let project = &queried["project"];
+    let tracks = project["tracks"].as_object().expect("tracks");
+    let order = project["track_order"]
+        .as_array()
+        .expect("track_order array");
+    let names: Vec<&str> = order
+        .iter()
+        .filter_map(|id| id.as_str())
+        .filter_map(|id| tracks.get(id))
+        .filter_map(|track| track["name"].as_str())
+        .collect();
+    assert_eq!(
+        names,
+        requested.iter().map(String::as_str).collect::<Vec<_>>(),
+        "批量 addTrack 的显示顺序必须与请求顺序一致"
+    );
+    let _ = run_tool(
+        &mut domain,
+        "yeban_close_project",
+        json!({ "saveFirst": false }),
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
