@@ -345,7 +345,7 @@ mod tests {
         }
         let score = score_input_from_project(&project).expect("zero-velocity projection");
         assert!(
-            score.notes.len() >= 1,
+            !score.notes.is_empty(),
             "零力度音符剔除后必须至少留下一个可闻音符"
         );
         assert!(
