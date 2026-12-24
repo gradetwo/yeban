@@ -234,6 +234,14 @@ pub enum StripField {
     MsMidGainDb,
     /// M/S 中频中心频率（Hz）。`ms_mid_freq_hz` / `ms_mid_freq`。
     MsMidFreqHz,
+    /// 立体声平衡（-1..=1，缺省 0）。`balance` / `stereo_balance` / `balance_lr`。
+    Balance,
+    /// 交换左右声道（0/1）。`swap_lr` / `swap_channels` / `channel_swap`。
+    SwapLr,
+    /// 左声道极性反转（0/1）。`invert_left` / `polarity_left` / `phase_invert_left`。
+    InvertLeft,
+    /// 右声道极性反转（0/1）。`invert_right` / `polarity_right` / `phase_invert_right`。
+    InvertRight,
 }
 
 impl StripField {
@@ -294,6 +302,10 @@ impl StripField {
         Self::MsSideGainDb,
         Self::MsMidGainDb,
         Self::MsMidFreqHz,
+        Self::Balance,
+        Self::SwapLr,
+        Self::InvertLeft,
+        Self::InvertRight,
     ];
 
     /// **全部拼写** → 字段（`67` 条；这是"哪个名字能落点"的**唯一**名字表）。
@@ -403,6 +415,18 @@ impl StripField {
         ("ms_mid_gain", Self::MsMidGainDb),
         ("ms_mid_freq_hz", Self::MsMidFreqHz),
         ("ms_mid_freq", Self::MsMidFreqHz),
+        ("balance", Self::Balance),
+        ("stereo_balance", Self::Balance),
+        ("balance_lr", Self::Balance),
+        ("swap_lr", Self::SwapLr),
+        ("swap_channels", Self::SwapLr),
+        ("channel_swap", Self::SwapLr),
+        ("invert_left", Self::InvertLeft),
+        ("polarity_left", Self::InvertLeft),
+        ("phase_invert_left", Self::InvertLeft),
+        ("invert_right", Self::InvertRight),
+        ("polarity_right", Self::InvertRight),
+        ("phase_invert_right", Self::InvertRight),
     ];
 
     /// 名字 → 字段（**大小写不敏感**，别名表与 `yeban_render::inserts::StripProjection::apply` 逐字同集）。
@@ -475,6 +499,10 @@ impl StripField {
             Self::MsSideGainDb => "ms_side_gain_db",
             Self::MsMidGainDb => "ms_mid_gain_db",
             Self::MsMidFreqHz => "ms_mid_freq_hz",
+            Self::Balance => "balance",
+            Self::SwapLr => "swap_lr",
+            Self::InvertLeft => "invert_left",
+            Self::InvertRight => "invert_right",
         }
     }
 
@@ -554,6 +582,28 @@ impl StripField {
             Self::MsSideGainDb => params.ms_side_gain_db,
             Self::MsMidGainDb => params.ms_mid_gain_db,
             Self::MsMidFreqHz => params.ms_mid_freq_hz,
+            Self::Balance => params.balance,
+            Self::SwapLr => {
+                if params.swap_lr {
+                    1.0
+                } else {
+                    0.0
+                }
+            }
+            Self::InvertLeft => {
+                if params.invert_left {
+                    1.0
+                } else {
+                    0.0
+                }
+            }
+            Self::InvertRight => {
+                if params.invert_right {
+                    1.0
+                } else {
+                    0.0
+                }
+            }
         }
     }
 
@@ -617,6 +667,10 @@ impl StripField {
             Self::MsSideGainDb => params.ms_side_gain_db = value,
             Self::MsMidGainDb => params.ms_mid_gain_db = value,
             Self::MsMidFreqHz => params.ms_mid_freq_hz = value,
+            Self::Balance => params.balance = value,
+            Self::SwapLr => params.swap_lr = value >= 0.5,
+            Self::InvertLeft => params.invert_left = value >= 0.5,
+            Self::InvertRight => params.invert_right = value >= 0.5,
         }
     }
 

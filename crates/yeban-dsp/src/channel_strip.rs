@@ -261,6 +261,14 @@ pub struct ChannelStripParams {
     pub mono_below_hz: f32,
     /// 输出增益（通道条末级，非界面推子；界面无读数，仅自动化/MCP 可写，dB）。
     pub output_gain_db: f32,
+    /// 立体声平衡（-1..=1，缺省 0 = 居中；正数衰减左声道，负数衰减右声道，线性定律）。
+    pub balance: f32,
+    /// 交换左右声道（0/1，缺省 0）。
+    pub swap_lr: bool,
+    /// 左声道极性反转（0/1，缺省 0）。
+    pub invert_left: bool,
+    /// 右声道极性反转（0/1，缺省 0）。
+    pub invert_right: bool,
 }
 
 impl ChannelStripParams {
@@ -314,6 +322,10 @@ impl ChannelStripParams {
         width_slope: 12.0,
         mono_below_hz: MONO_BELOW_BYPASS_HZ,
         output_gain_db: 0.0,
+        balance: 0.0,
+        swap_lr: false,
+        invert_left: false,
+        invert_right: false,
     };
 
     /// 返回把每个字段钳到合法域后的副本。**全定义**：任何输入（含 `NaN`/`∞`）都有返回值。
@@ -352,7 +364,29 @@ impl ChannelStripParams {
                 MONO_BELOW_BYPASS_HZ,
             ),
             output_gain_db: sanitise_gain_db(self.output_gain_db),
+            balance: clamp_or(self.balance, -1.0, 1.0, 0.0),
+            swap_lr: self.swap_lr,
+            invert_left: self.invert_left,
+            invert_right: self.invert_right,
         }
+    }
+}
+
+impl ChannelStripParams {
+    /// 输出平衡/极性阶段的逐声道乘子 `(left, right)`（交换声道在采样级完成）。
+    #[inline]
+    #[must_use]
+    pub const fn output_channel_gains(self) -> (f32, f32) {
+        let balance = self.balance;
+        let mut left = if balance > 0.0 { 1.0 - balance } else { 1.0 };
+        let mut right = if balance < 0.0 { 1.0 + balance } else { 1.0 };
+        if self.invert_left {
+            left = -left;
+        }
+        if self.invert_right {
+            right = -right;
+        }
+        (left, right)
     }
 }
 
@@ -1159,7 +1193,12 @@ impl ChannelStrip {
                 *slot += side;
             }
         }
-        let output_gain = self.output_gain;
+        let polarity_source = if self.params.swap_lr {
+            self.params.invert_right
+        } else {
+            self.params.invert_left
+        };
+        let output_gain = self.output_gain * if polarity_source { -1.0 } else { 1.0 };
         let mut out_peak = self.output_peak;
         let mut out_ms = self.output_mean_square;
         for slot in samples.iter_mut() {
@@ -1330,11 +1369,18 @@ impl ChannelStrip {
             }
         }
         let output_gain = self.output_gain;
+        let (channel_l, channel_r) = self.params.output_channel_gains();
+        let swap_lr = self.params.swap_lr;
         let mut out_peak = self.output_peak;
         let mut out_ms = self.output_mean_square;
         for (l_slot, r_slot) in left.iter_mut().zip(right.iter_mut()) {
-            let l = finite_or_zero(*l_slot * output_gain);
-            let r = finite_or_zero(*r_slot * output_gain);
+            let (in_l, in_r) = if swap_lr {
+                (*r_slot, *l_slot)
+            } else {
+                (*l_slot, *r_slot)
+            };
+            let l = finite_or_zero(in_l * output_gain * channel_l);
+            let r = finite_or_zero(in_r * output_gain * channel_r);
             let p = l.abs().max(r.abs());
             if p > out_peak {
                 out_peak = p;
@@ -1507,8 +1553,10 @@ impl ChannelStrip {
 
         let (l, r) = self.mono_make(l, r);
 
-        let l = l * self.output_gain;
-        let r = r * self.output_gain;
+        let (channel_l, channel_r) = self.params.output_channel_gains();
+        let (l, r) = if self.params.swap_lr { (r, l) } else { (l, r) };
+        let l = finite_or_zero(l * self.output_gain * channel_l);
+        let r = finite_or_zero(r * self.output_gain * channel_r);
 
         let l = finite_or_zero(l);
         let r = finite_or_zero(r);
@@ -2125,5 +2173,94 @@ mod dyn_eq_stereo_and_q_tests {
         }
         .sanitised();
         assert_eq!(nan.ms_side_gain_db, 0.0);
+    }
+    #[test]
+    fn balance_swap_and_polarity_are_applied_to_stereo_output() {
+        let sr = 48_000.0;
+        let base = ChannelStripParams {
+            eq_enabled: false,
+            filter_enabled: false,
+            compressor_enabled: false,
+            ..ChannelStripParams::DEFAULT
+        };
+        let run = |params: ChannelStripParams, l_in: f32, r_in: f32| -> (f32, f32) {
+            let mut strip = ChannelStrip::new(params, sr);
+            let mut l = [l_in];
+            let mut r = [r_in];
+            strip.process_stereo(&mut l, &mut r);
+            (l[0], r[0])
+        };
+        let (l, r) = run(
+            ChannelStripParams {
+                balance: 1.0,
+                ..base
+            },
+            0.5,
+            0.25,
+        );
+        assert!(
+            l.abs() < 1e-6 && (r - 0.25).abs() < 1e-6,
+            "balance +1: {l},{r}"
+        );
+        let (l, r) = run(
+            ChannelStripParams {
+                balance: -1.0,
+                ..base
+            },
+            0.5,
+            0.25,
+        );
+        assert!(
+            (l - 0.5).abs() < 1e-6 && r.abs() < 1e-6,
+            "balance -1: {l},{r}"
+        );
+        let (l, r) = run(
+            ChannelStripParams {
+                balance: 0.5,
+                ..base
+            },
+            0.8,
+            0.4,
+        );
+        assert!(
+            (l - 0.4).abs() < 1e-6 && (r - 0.4).abs() < 1e-6,
+            "balance +0.5: {l},{r}"
+        );
+        let (l, r) = run(
+            ChannelStripParams {
+                swap_lr: true,
+                ..base
+            },
+            0.5,
+            0.25,
+        );
+        assert!(
+            (l - 0.25).abs() < 1e-6 && (r - 0.5).abs() < 1e-6,
+            "swap: {l},{r}"
+        );
+        let (l, r) = run(
+            ChannelStripParams {
+                invert_right: true,
+                ..base
+            },
+            0.5,
+            0.25,
+        );
+        assert!(
+            (l - 0.5).abs() < 1e-6 && (r + 0.25).abs() < 1e-6,
+            "invert right: {l},{r}"
+        );
+        let (l, r) = run(
+            ChannelStripParams {
+                invert_left: true,
+                ..base
+            },
+            0.5,
+            0.25,
+        );
+        assert!(
+            (l + 0.5).abs() < 1e-6 && (r - 0.25).abs() < 1e-6,
+            "invert left: {l},{r}"
+        );
     }
 }

@@ -1243,6 +1243,14 @@ impl StripProjection {
             "strip_width_slope" | "width_slope" => {
                 self.params.width_slope = value;
             }
+            "balance" | "stereo_balance" | "balance_lr" => self.params.balance = value,
+            "swap_lr" | "swap_channels" | "channel_swap" => self.params.swap_lr = flag(value),
+            "invert_left" | "polarity_left" | "phase_invert_left" => {
+                self.params.invert_left = flag(value);
+            }
+            "invert_right" | "polarity_right" | "phase_invert_right" => {
+                self.params.invert_right = flag(value);
+            }
             _ => {}
         }
     }
@@ -2224,8 +2232,8 @@ mod tests {
     fn strip_param_names_agrees_with_strip_of() {
         assert_eq!(
             StripField::SPELLINGS.len(),
-            105,
-            "通道条识别名表应为 105 项"
+            117,
+            "通道条识别名表应为 117 项"
         );
         for (spelling, _) in StripField::SPELLINGS {
             let device = DeviceDefinition {
