@@ -2108,11 +2108,16 @@ fn apply_send_destination<'a>(ui: &MainWindow, view: &'a ViewState) -> (bool, &'
     });
 
     let mut selected = ui.get_send_aux_selected_id();
-    if selected.is_empty()
-        && let Some(first) = view.send_aux_ids.first()
-    {
-        selected = first.as_str().into();
-        ui.set_send_aux_selected_id(selected.clone());
+    if selected.is_empty() {
+        let auto = crate::bridge::preferred_send_aux_destination(
+            &view.send_aux_ids,
+            &view.send_aux_reasons,
+            selected.as_str(),
+        );
+        if !auto.is_empty() {
+            selected = auto.into();
+            ui.set_send_aux_selected_id(selected.clone());
+        }
     }
     let index = if selected.is_empty() {
         None
@@ -2126,11 +2131,12 @@ fn apply_send_destination<'a>(ui: &MainWindow, view: &'a ViewState) -> (bool, &'
             let reason = view.send_aux_reasons[index];
             (index as i32, reason.is_empty(), reason)
         }
-        None if selected.is_empty() => (
+        None if selected.is_empty() && view.send_aux_ids.is_empty() => (
             0,
             view.send_create_available,
             view.send_create_reason.as_str(),
         ),
+        None if selected.is_empty() => (-1, false, ""),
         None => (-1, false, crate::bridge::SEND_CREATE_INVALID_AUX_REASON),
     };
     ui.set_send_aux_index(index);

@@ -2790,6 +2790,19 @@ pub fn route_connect_ops(
     Ok(vec![Op::ConnectRouting { edge: new_edge }])
 }
 
+/// 自动选择发送目的地：未手选时优先挑第一个**尚未连接**的辅助返回；
+/// 若所有返回都已连接则返回空串（界面保持未选，不把已连接误报成一次失败的新建）。
+#[must_use]
+pub fn preferred_send_aux_destination(ids: &[String], reasons: &[&str], selected: &str) -> String {
+    if !selected.is_empty() {
+        return selected.to_owned();
+    }
+    ids.iter()
+        .zip(reasons.iter())
+        .find(|(_, reason)| reason.is_empty())
+        .map_or_else(String::new, |(id, _)| id.clone())
+}
+
 /// "新建发送"的可用性 ＋ 不可用时的**逐字**原因（[`ViewState`] 与宿主提交路径共用的
 #[must_use]
 pub fn send_create_availability(project: &YebanProjectV1) -> (bool, String) {
@@ -13308,6 +13321,33 @@ mod audible_end_solo_tests {
             project_audible_end_tick(&project),
             1_000,
             "被独奏排除的摆放与静音轨不得算入可闻末端"
+        );
+    }
+}
+
+#[cfg(test)]
+mod send_aux_auto_selection_tests {
+    use super::{SEND_CREATE_DUPLICATE_REASON, preferred_send_aux_destination};
+
+    #[test]
+    fn auto_select_skips_already_connected_aux_and_never_reports_false_duplicate() {
+        let ids = vec!["aux-1".to_owned(), "aux-2".to_owned()];
+        let reasons = ["", SEND_CREATE_DUPLICATE_REASON];
+        assert_eq!(
+            preferred_send_aux_destination(&ids, &reasons, ""),
+            "aux-1",
+            "首次成功新建发送后，自动选择必须跳过已连接返回并落到未连接返回"
+        );
+        let all_used = [SEND_CREATE_DUPLICATE_REASON, SEND_CREATE_DUPLICATE_REASON];
+        assert_eq!(
+            preferred_send_aux_destination(&ids, &all_used, ""),
+            "",
+            "全部返回都已连接时不得自动选中已连接项，否则会立刻显示重复误报"
+        );
+        assert_eq!(
+            preferred_send_aux_destination(&ids, &reasons, "aux-2"),
+            "aux-2",
+            "用户手选必须保留"
         );
     }
 }

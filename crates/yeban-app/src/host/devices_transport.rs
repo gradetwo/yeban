@@ -1299,6 +1299,10 @@ pub fn wire_send_strip(ui: &MainWindow, port: &Rc<UndoPort>) {
         };
         if port.commit_ops(now_ms(), "create send", ops).is_err() {
             report_rejected(&ui, "新建发送");
+        } else {
+            // 成功后清掉手选：视图刷新会自动改选下一个未连接返回；
+            // 若已全部连接则保持未选，避免刚成功就显示“该发送已存在”的误报。
+            ui.set_send_aux_selected_id(SharedString::default());
         }
         refresh_undo_window(&ui, &port, true);
     });
