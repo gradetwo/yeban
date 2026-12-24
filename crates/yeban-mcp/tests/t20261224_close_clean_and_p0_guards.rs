@@ -1,0 +1,150 @@
+//! 回归判据（2026-12-24 黑盒 P0-1）：
+//! - 零编辑 `yeban_close_project` 不得重写工程文件（字节/mtime 不变，saved=false）；
+//! - `yeban_import_audio` 拒绝 `.yeban` 工程容器而不是静默抽取内嵌 WAV；
+//! - `yeban_export_diagnostics` 单独给 `alignMasterToReference` 时响亮拒绝，不假成功。
+
+use std::path::PathBuf;
+
+use serde_json::{Value, json};
+use yeban_mcp::domain::error::Fault;
+use yeban_mcp::domain::{self, Domain};
+use yeban_mcp::tools::ToolCall;
+
+fn call(name: &str, args: Value) -> ToolCall {
+    ToolCall::from_params(Some(&json!({ "name": name, "arguments": args })))
+        .expect("parse ToolCall")
+}
+
+fn run_tool(domain: &mut Domain, name: &str, args: Value) -> Value {
+    let plan = domain::plan(domain, &call(name, args)).expect("plan tool");
+    let resp = domain::apply(domain, plan).expect("apply tool");
+    resp.to_value()["data"].clone()
+}
+
+fn plan_error(domain: &Domain, name: &str, args: Value) -> Fault {
+    domain::plan(domain, &call(name, args)).expect_err("必须响亮拒绝")
+}
+
+fn scratch_dir(tag: &str) -> PathBuf {
+    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../target/close-clean-scratch")
+        .join(format!("{tag}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("create scratch dir");
+    dir
+}
+
+#[test]
+fn clean_close_project_skips_rewriting_the_container() {
+    let dir = scratch_dir("clean-close");
+    let path = dir.join("clean.yeban");
+    let mut domain = Domain::new();
+    let opened = run_tool(
+        &mut domain,
+        "yeban_open_project",
+        json!({ "path": path.to_string_lossy(), "create": true, "seed": { "trackCount": 0 } }),
+    );
+    assert_eq!(opened["created"], json!(true));
+    std::thread::sleep(std::time::Duration::from_millis(80));
+    let before_bytes = std::fs::read(&path).expect("read project");
+    let before_mtime = std::fs::metadata(&path)
+        .expect("metadata")
+        .modified()
+        .expect("mtime");
+    let closed = run_tool(&mut domain, "yeban_close_project", json!({}));
+    let after_bytes = std::fs::read(&path).expect("read project after close");
+    let after_mtime = std::fs::metadata(&path)
+        .expect("metadata after close")
+        .modified()
+        .expect("mtime after close");
+    assert_eq!(
+        closed["saved"],
+        json!(false),
+        "零编辑关闭不得报已保存: {closed}"
+    );
+    assert_eq!(
+        closed["saveSkipped"],
+        json!(true),
+        "零编辑关闭必须声明跳过保存: {closed}"
+    );
+    assert_eq!(before_bytes, after_bytes, "零编辑关闭不得改动工程字节");
+    assert_eq!(before_mtime, after_mtime, "零编辑关闭不得刷新 mtime");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn import_audio_rejects_yeban_project_container() {
+    let dir = scratch_dir("import-container");
+    let path = dir.join("container.yeban");
+    let mut domain = Domain::new();
+    let _ = run_tool(
+        &mut domain,
+        "yeban_open_project",
+        json!({ "path": path.to_string_lossy(), "create": true, "seed": { "trackCount": 0 } }),
+    );
+    let err = plan_error(
+        &domain,
+        "yeban_import_audio",
+        json!({
+            "path": path.to_string_lossy(),
+            "name": "container",
+            "license": "CC0-1.0"
+        }),
+    );
+    match err {
+        Fault::Domain {
+            data: Some(data),
+            message,
+            ..
+        } => {
+            assert_eq!(data["reason"], json!("projectContainerNotAudio"), "{data}");
+            assert!(message.contains(".yeban"), "{message}");
+        }
+        other => panic!("期望结构化 projectContainerNotAudio 错误，实际 {other:?}"),
+    }
+    let _ = run_tool(
+        &mut domain,
+        "yeban_close_project",
+        json!({ "saveFirst": false }),
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn export_diagnostics_align_master_without_match_reference_dir_is_rejected() {
+    let dir = scratch_dir("align-alone");
+    let path = dir.join("align.yeban");
+    let ref_wav = dir.join("ref.wav");
+    let mut domain = Domain::new();
+    let _ = run_tool(
+        &mut domain,
+        "yeban_open_project",
+        json!({ "path": path.to_string_lossy(), "create": true, "seed": { "trackCount": 0 } }),
+    );
+    let err = plan_error(
+        &domain,
+        "yeban_export_diagnostics",
+        json!({ "alignMasterToReference": ref_wav.to_string_lossy() }),
+    );
+    match err {
+        Fault::Domain {
+            data: Some(data),
+            message,
+            ..
+        } => {
+            assert_eq!(
+                data["reason"],
+                json!("alignMasterRequiresMatchReferenceDir"),
+                "{data}"
+            );
+            assert!(message.contains("alignMasterToReference"), "{message}");
+        }
+        other => panic!("期望 alignMasterRequiresMatchReferenceDir，实际 {other:?}"),
+    }
+    let _ = run_tool(
+        &mut domain,
+        "yeban_close_project",
+        json!({ "saveFirst": false }),
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}

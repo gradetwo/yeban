@@ -3751,7 +3751,7 @@ fn plan_close(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let active = domain.active.as_ref().ok_or_else(no_active_project)?;
     let save_first = arg_bool(call, "saveFirst", true);
     let save = if save_first && !active.read_only {
-        let material = save_material(domain, true, false)?;
+        let material = save_material(domain, true, true)?;
         Some(Box::new(Plan::Save {
             path: active.path.clone(),
             save_as: false,
@@ -3759,7 +3759,7 @@ fn plan_close(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             bytes: material.bytes,
             digest: material.digest,
             force: false,
-            changed: true,
+            changed: material.changed,
             assets: material.assets,
             history_commits: material.history_commits,
             embedded: material.embedded,
@@ -5896,6 +5896,11 @@ fn plan_apply_preset(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         "应用预制 {preset_id} → 音轨 {track_id}（类别：{}）",
         plan.categories.join(", ")
     );
+    if preset.scope == yeban_model::preset::PresetScope::Track {
+        description.push_str(
+            "；整轨快照覆盖 sampler/strip/effects/sends/macros/mix，不含轨道色标、自动化泳道与片段摆放",
+        );
+    }
     if !plan.sends_skipped.is_empty() {
         description.push_str(&format!(
             "；跳过的发送（目标 Aux 不存在）：{}",
@@ -7020,6 +7025,17 @@ fn plan_export_diagnostics(domain: &Domain, call: &ToolCall) -> Result<Plan, Fau
             }),
             None => Ok(Plan::Query { data }),
         };
+    }
+    if let Some(align) = arg_str(call, "alignMasterToReference")
+        && !align.trim().is_empty()
+    {
+        return Err(fault_json!(
+            invalid_param,
+            "`alignMasterToReference` 必须与 `matchReferenceDir` 同给；单独传入不会生效，拒绝假成功",
+            "reason": "alignMasterRequiresMatchReferenceDir",
+            "field": "alignMasterToReference",
+            "hint": "同时给 `matchReferenceDir`（参考分轨目录）让分轨对照后执行母带对齐；或先用 yeban_render_master 的 targetLufs/targetTruePeakDbtp 做独立对齐",
+        ));
     }
     let export = diagnostics::plan(
         &call.arguments,
@@ -9650,6 +9666,7 @@ fn apply_close(
     discarded_dirty: bool,
 ) -> Result<ToolResponse, Fault> {
     let mut saved = false;
+    let mut save_skipped = false;
     if let Some(Plan::Save {
         path: save_path,
         bytes,
@@ -9665,26 +9682,31 @@ fn apply_close(
         ..
     }) = save.map(|boxed| *boxed)
     {
-        apply_save(
-            domain,
-            &save_path,
-            &bytes,
-            bytes_len,
-            digest,
-            force,
-            changed,
-            SaveEmbeds {
-                samples: embedded,
-                presets: EmbeddedPresetReceipt {
-                    count: embedded_preset_count,
-                    bytes: embedded_preset_bytes,
-                    included: include_user_presets,
+        if changed {
+            apply_save(
+                domain,
+                &save_path,
+                &bytes,
+                bytes_len,
+                digest,
+                force,
+                changed,
+                SaveEmbeds {
+                    samples: embedded,
+                    presets: EmbeddedPresetReceipt {
+                        count: embedded_preset_count,
+                        bytes: embedded_preset_bytes,
+                        included: include_user_presets,
+                    },
+                    proposals_digest,
+                    save_as: false,
                 },
-                proposals_digest,
-                save_as: false,
-            },
-        )?;
-        saved = true;
+            )?;
+            saved = true;
+        } else {
+            // 零编辑关闭：内存状态与磁盘一致，跳过整包重写（不刷新 mtime / 摘要）。
+            save_skipped = true;
+        }
     }
     let ephemeral_sample_copy = domain.is_ephemeral_sample_copy();
     let was_read_only = domain.is_read_only();
@@ -9705,6 +9727,7 @@ fn apply_close(
         "path": path.display().to_string(),
         "saveFirst": save_first,
         "saved": saved,
+        "saveSkipped": save_skipped,
         "releasedLock": released_lock && !was_read_only,
         "releasedLockFile": lock_file,
         "commitCount": domain.commit_count(),

@@ -990,7 +990,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "readOnly",
                 "boolean",
                 false,
-                "以只读方式打开 (不取写锁); 与 `sample` 同给 ⇒ `INVALID_PARAMETER_RANGE` (样本总是打开为可写副本)",
+                "以只读方式打开 (取共享读锁 SharedRead，不取排他写锁；与存活的排他写者互斥，冲突返回 PROJECT_LOCKED); 与 `sample` 同给 ⇒ `INVALID_PARAMETER_RANGE` (样本总是打开为可写副本)",
             ),
             param(
                 "autoMigrate",

@@ -2352,7 +2352,11 @@ pub fn build_apply_ops(
         // T-FIX-2017105：整轨快照捕获的推子/声像/静音/独奏必须真实恢复，
         // 不得捕获了却静默丢弃；旧文件只有 mute/solo 时只恢复写了的项。
         if let Some(mix) = preset.mix {
-            if let Some(fader_db) = mix.fader_db
+            // 乐器预制（Instrument scope，含全部工厂预制）里的 fader_db 只是快照缺省 0 dB；
+            // 应用到已有混音轨道时不得把用户推子抬回 0 dB（否则静默改响度并削波）。
+            // 只有整轨快照（Track scope）才恢复推子。
+            if preset.scope == PresetScope::Track
+                && let Some(fader_db) = mix.fader_db
                 && fader_db != track.volume_db
             {
                 ops.push(Op::SetParam {
@@ -3456,6 +3460,45 @@ mod tests {
         assert_eq!(track.pan, 0.5, "声像必须恢复");
         assert!(track.mute, "静音必须恢复");
         assert!(track.solo, "独奏必须恢复");
+    }
+
+    #[test]
+    fn instrument_preset_fader_default_does_not_raise_user_fader() {
+        let track_id = EntityId::new();
+        let mut project = project_with(track_id, Vec::new());
+        {
+            let track = project.track_mut(&track_id).unwrap();
+            track.volume_db = -25.0;
+            track.pan = 0.0;
+        }
+        let mut preset = preset(
+            "sys:test-instrument-preset",
+            "instrument-probe",
+            "internal",
+            PresetScope::Instrument,
+            Vec::new(),
+        );
+        preset.mix = Some(PresetMix {
+            fader_db: Some(0.0),
+            pan: Some(0.25),
+            mute: Some(false),
+            solo: Some(false),
+        });
+        let plan = build_apply_ops(&project, &track_id, &preset, &PRESET_CATEGORIES).unwrap();
+        apply_all(&mut project, &plan.ops);
+        let track = project.track(&track_id).unwrap();
+        assert_eq!(track.volume_db, -25.0, "乐器预制不得重置用户推子");
+        assert_eq!(track.pan, 0.25, "乐器预制仍可应用声像");
+        assert!(
+            !plan.ops.iter().any(|op| matches!(
+                op,
+                Op::SetParam {
+                    target: AutomationTarget::TrackVolume { .. },
+                    ..
+                }
+            )),
+            "不得产生改推子的 Op"
+        );
     }
 
     #[test]

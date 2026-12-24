@@ -334,6 +334,19 @@ pub fn plan(
         }
         ImportSource::DiskPath => {
             let text = path_arg.unwrap_or_default();
+            if std::path::Path::new(text)
+                .extension()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("yeban"))
+            {
+                return Err(fault_json!(
+                    invalid_param,
+                    format!("`path` 指向夜半工程容器而非音频文件：{text}；拒绝从 .yeban 容器里静默抽取内嵌 WAV"),
+                    "reason": "projectContainerNotAudio",
+                    "field": "path",
+                    "path": text,
+                    "hint": "先用 yeban_open_project 打开工程，再从资产池用 assetHash 导入；或给真正的 WAV/FLAC/OGG/MP3 文件",
+                ));
+            }
             let bytes =
                 super::store::read_bounded(std::path::Path::new(text), 512 * 1024 * 1024, text)?;
             let facts = decode_and_measure(&bytes, &format!("文件 {text}"))?;
