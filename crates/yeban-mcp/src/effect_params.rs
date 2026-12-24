@@ -916,7 +916,7 @@ const DELAY: EffectGroup = EffectGroup {
             min: 1.0,
             max: 16.0,
             default: 1.0,
-            doc: "同步分子（取整；和分母一起给出全音符比例，1/8 + 附点 = 标准 dotted-8th 0.75 拍）",
+            doc: "同步分子（整数 1..16，非整数被 MCP 响亮拒绝）；和分母给出全音符比例，换算时长 = 60/bpm×4×num/den×(附点?1.5:1) 秒；缺省 1/8 + 附点 = 标准 dotted-8th 0.75 拍",
         },
         EffectParam {
             name: "delay_sync_den",
@@ -925,7 +925,7 @@ const DELAY: EffectGroup = EffectGroup {
             min: 1.0,
             max: 16.0,
             default: 8.0,
-            doc: "同步分母（拍数，取整后换算）",
+            doc: "同步分母（整数 1..16，非整数被 MCP 响亮拒绝；缺省 8）",
         },
         EffectParam {
             name: "delay_sync_dotted",
@@ -1276,7 +1276,7 @@ const CRUSHER: EffectGroup = EffectGroup {
             min: 4.0,
             max: 16.0,
             default: 16.0,
-            doc: "量化位数：16 接近透明，8 是经典采样器味，4 近乎方波化",
+            doc: "量化位数：16 接近透明，8 是经典采样器味，4 近乎方波化。注意缺省即 16-bit 量化武装（不是干声），低电平信号无 dither 会被量化湮灭",
         },
         EffectParam {
             name: "crush_down",
@@ -1294,7 +1294,7 @@ const CRUSHER: EffectGroup = EffectGroup {
             min: 0.0,
             max: 1.0,
             default: 0.0,
-            doc: "抗混叠量：0 = 原始混叠（镜像全留），1 = 分频前后各两级低通全开（暗而顺）",
+            doc: "抗混叠量：0 = 原始混叠（镜像全留），1 = 分频前后各两级低通全开（暗而顺）；即使 crush_down=1 也会滤波，且无 makeup 补偿，RMS 会下降",
         },
     ],
 };
@@ -1303,7 +1303,7 @@ const CRUSHER: EffectGroup = EffectGroup {
 const NOISE: EffectGroup = EffectGroup {
     id: "noise",
     title: "噪声源",
-    summary: "插入链唯一的加性源：静音输入也产出底噪与爆裂声（黑胶表面层）。插入链位置在采样延迟之后、通道条之前（链头），噪声与节目一起被后续全部级处理；末级限制器仍在其后兜底峰值。随机流只由 noise_seed 决定，同种子同输出、双渲逐位一致。level 为 0 且爆裂声关时逐位恒等。",
+    summary: "插入链唯一的加性源：静音输入也产出底噪与爆裂声（黑胶表面层）。插入链位置在采样延迟之后、通道条之前（链头），噪声与节目一起被后续全部级处理；末级限制器仍在其后兜底峰值。随机流只由 noise_seed 决定，同种子同输出、双渲逐位一致。level 为 0 且爆裂声关时逐位恒等。当前没有区域/片段跟随与首尾淡入淡出参数，噪声在效果启用期间全程输出；noise_crackle_level 是随机事件量级，单个峰值可能超过该标称值。",
     params: &[
         EffectParam {
             name: "noise_level",
