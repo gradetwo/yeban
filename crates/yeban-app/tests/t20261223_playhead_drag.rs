@@ -22,7 +22,7 @@ fn arrangement_playhead_drag_seeks_timeline() {
     let seeks: Rc<RefCell<Vec<f32>>> = Rc::new(RefCell::new(Vec::new()));
     let seen = Rc::clone(&seeks);
     port.ui().on_ruler_seek(move |x| {
-        seen.borrow_mut().push(f32::from(x));
+        seen.borrow_mut().push(x);
     });
     port.window().request_redraw();
     let tree = port.refresh_tree(None).expect("控件树");
