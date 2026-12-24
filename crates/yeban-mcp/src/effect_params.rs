@@ -1303,7 +1303,7 @@ const CRUSHER: EffectGroup = EffectGroup {
 const NOISE: EffectGroup = EffectGroup {
     id: "noise",
     title: "噪声源",
-    summary: "插入链唯一的加性源：静音输入也产出底噪与爆裂声（黑胶表面层）。插入链位置在采样延迟之后、通道条之前（链头），噪声与节目一起被后续全部级处理；末级限制器仍在其后兜底峰值。随机流只由 noise_seed 决定，同种子同输出、双渲逐位一致。level 为 0 且爆裂声关时逐位恒等。当前没有区域/片段跟随与首尾淡入淡出参数，噪声在效果启用期间全程输出；noise_crackle_level 是随机事件量级，单个峰值可能超过该标称值。",
+    summary: "插入链唯一的加性源：静音输入也产出底噪与爆裂声（黑胶表面层）。插入链位置在采样延迟之后、通道条之前（链头），噪声与节目一起被后续全部级处理；末级限制器仍在其后兜底峰值。随机流只由 noise_seed 决定，同种子同输出、双渲逐位一致。level 为 0 且爆裂声关时逐位恒等。当前没有区域/片段跟随与首尾淡入淡出参数，噪声在效果启用期间全程输出；爆裂声累加器被限幅在 ±noise_crackle_level（叠加事件与连续底噪相加后总输出仍可能略高于该值）。",
     params: &[
         EffectParam {
             name: "noise_level",
@@ -1339,7 +1339,7 @@ const NOISE: EffectGroup = EffectGroup {
             min: 0.0,
             max: 1.0,
             default: 0.0,
-            doc: "爆裂声电平：单个事件的峰值量级；0 = 无爆裂声（密度再大也不响）",
+            doc: "爆裂声电平：爆裂声分量的硬上限（累加器钳制 ±该值；再叠加连续底噪后总输出可能略高）；0 = 无爆裂声",
         },
         EffectParam {
             name: "noise_seed",

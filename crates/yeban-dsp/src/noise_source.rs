@@ -208,6 +208,9 @@ impl NoiseSource {
                         1.0
                     };
                     self.crackle_l += params.crackle_level * amp * sign;
+                    self.crackle_l = self
+                        .crackle_l
+                        .clamp(-params.crackle_level, params.crackle_level);
                 }
                 if self.rng_r.next_unit() < event_p {
                     let amp = 0.35 + 0.65 * self.rng_r.next_unit();
@@ -217,8 +220,17 @@ impl NoiseSource {
                         1.0
                     };
                     self.crackle_r += params.crackle_level * amp * sign;
+                    self.crackle_r = self
+                        .crackle_r
+                        .clamp(-params.crackle_level, params.crackle_level);
                 }
             }
+            self.crackle_l = self
+                .crackle_l
+                .clamp(-params.crackle_level, params.crackle_level);
+            self.crackle_r = self
+                .crackle_r
+                .clamp(-params.crackle_level, params.crackle_level);
             *l += cont_l + self.crackle_l;
             *r += cont_r + self.crackle_r;
         }
@@ -291,5 +303,35 @@ mod stereo_and_denormal_tests {
         src.process_in_place(&mut l, &mut r, params, 48_000.0);
         assert_eq!(src.crackle_l, 0.0, "crackle_l 衰减后应精确归零而非次正规数");
         assert_eq!(src.crackle_r, 0.0, "crackle_r 衰减后应精确归零而非次正规数");
+    }
+}
+
+#[cfg(test)]
+mod crackle_ceiling_tests {
+    use super::{NoiseParams, NoiseSource};
+
+    #[test]
+    fn crackle_accumulator_never_exceeds_crackle_level() {
+        let params = NoiseParams {
+            level: 0.0,
+            color: 0.0,
+            crackle_density: 240.0,
+            crackle_level: 0.5,
+            seed: 7.0,
+        };
+        let n = 48_000;
+        let mut l = vec![0.0_f32; n];
+        let mut r = vec![0.0_f32; n];
+        NoiseSource::new(params).process_in_place(&mut l, &mut r, params, 48_000.0);
+        let peak_l = l.iter().map(|x| x.abs()).fold(0.0_f32, f32::max);
+        let peak_r = r.iter().map(|x| x.abs()).fold(0.0_f32, f32::max);
+        assert!(
+            peak_l <= 0.500_001,
+            "crackle 左声道峰值超出标称 level: {peak_l}"
+        );
+        assert!(
+            peak_r <= 0.500_001,
+            "crackle 右声道峰值超出标称 level: {peak_r}"
+        );
     }
 }
