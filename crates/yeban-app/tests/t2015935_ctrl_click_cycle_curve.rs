@@ -262,6 +262,8 @@ fn cycle_curve_ops_cycles_curve_types() {
             CurveType::Exponential => CurveType::Logarithmic,
             CurveType::Logarithmic => CurveType::SCurve,
             CurveType::SCurve => CurveType::Linear,
+            // 与生产 cycle_automation_curve_ops 一致：阶梯类曲线切回 Linear。
+            CurveType::Hold | CurveType::Step => CurveType::Linear,
         };
         let curve = project
             .tracks
