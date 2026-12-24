@@ -60,11 +60,12 @@ pub const VOCAL_SHIFTER_FIELD_SLOT_BASE: u16 = 0x1D00;
 /// 实时 MIDI CC 自动化槽位基址（`0x2000..0x2080`，对应 CC 0..=127）。
 pub const MIDI_CC_SLOT_BASE: u16 = 0x2000;
 
-const STRIP_FIELDS: [yeban_dsp::device_param::StripField; 39] = {
+const STRIP_FIELDS: [yeban_dsp::device_param::StripField; 40] = {
     use yeban_dsp::device_param::StripField as F;
     [
         F::InputGainDb,
         F::OutputGainDb,
+        F::CeilingDb,
         F::EqEnabled,
         F::FilterEnabled,
         F::EqLowGain,

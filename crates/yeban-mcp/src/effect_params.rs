@@ -67,7 +67,16 @@ const CHANNEL_STRIP: EffectGroup = EffectGroup {
             min: -60.0,
             max: 36.0,
             default: 0.0,
-            doc: "输出增益（通道条末级，非推子，链上最后一级，−60..=+36 dB；与 input_gain_db 串联可叠到 +72 dB，过量会削波）",
+            doc: "输出增益（通道条末级，非推子，−60..=+36 dB；与 input_gain_db 串联可叠到 +72 dB。注意它在通道条内部位于插入效果之前，并非整条插入链的最后一级；过量时用 strip_ceiling_db 兜底或降低增益）",
+        },
+        EffectParam {
+            name: "strip_ceiling_db",
+            aliases: &["channel_ceiling_db", "strip_limit_db"],
+            unit: "dBFS",
+            min: -24.0,
+            max: 0.0,
+            default: 0.0,
+            doc: "通道条输出硬上限（−24..=0 dBFS，默认 0 即 ±1.0 满幅钳制）：在 output_gain_db、balance 与极性/声道交换之后逐样本限幅，兜住 input/output 双 trim 叠加与宽度增益造成的削波；越界写入被 MCP 拒绝，器件内部钳制",
         },
         EffectParam {
             name: "eq_enabled",

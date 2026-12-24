@@ -261,6 +261,8 @@ pub struct ChannelStripParams {
     pub mono_below_hz: f32,
     /// 输出增益（通道条末级，非界面推子；界面无读数，仅自动化/MCP 可写，dB）。
     pub output_gain_db: f32,
+    /// 通道条输出硬上限（dBFS，-24..=0，默认 0）：在 output_gain_db/平衡/极性之后按 ±ceiling 限幅。
+    pub ceiling_db: f32,
     /// 立体声平衡（-1..=1，缺省 0 = 居中；正数衰减左声道，负数衰减右声道，线性定律）。
     pub balance: f32,
     /// 交换左右声道（0/1，缺省 0）。
@@ -322,6 +324,7 @@ impl ChannelStripParams {
         width_slope: 12.0,
         mono_below_hz: MONO_BELOW_BYPASS_HZ,
         output_gain_db: 0.0,
+        ceiling_db: 0.0,
         balance: 0.0,
         swap_lr: false,
         invert_left: false,
@@ -364,6 +367,7 @@ impl ChannelStripParams {
                 MONO_BELOW_BYPASS_HZ,
             ),
             output_gain_db: sanitise_gain_db(self.output_gain_db),
+            ceiling_db: clamp_or(self.ceiling_db, -24.0, 0.0, 0.0),
             balance: clamp_or(self.balance, -1.0, 1.0, 0.0),
             swap_lr: self.swap_lr,
             invert_left: self.invert_left,
@@ -405,6 +409,8 @@ pub struct ChannelStrip {
     input_gain: f32,
     /// 输出增益的线性值。
     output_gain: f32,
+    /// 输出硬上限的线性值（由 `ceiling_db` 换算）。
+    ceiling_gain: f32,
     side_gain: f32,
     /// ② 低切级状态（左右各一份，理由同 `filter_l`：biquad 的状态是逐声道递推）。
     hpf_l: Biquad,
@@ -791,6 +797,7 @@ impl ChannelStrip {
             input_gain: db_to_gain(params.input_gain_db),
             idle_silent: true,
             output_gain: db_to_gain(params.output_gain_db),
+            ceiling_gain: db_to_gain(params.ceiling_db),
             side_gain: db_to_gain(params.ms_side_gain_db),
             hpf_l,
             hpf_r,
@@ -838,6 +845,9 @@ impl ChannelStrip {
         }
         if params.output_gain_db != self.params.output_gain_db {
             self.output_gain = db_to_gain(params.output_gain_db);
+        }
+        if params.ceiling_db != self.params.ceiling_db {
+            self.ceiling_gain = db_to_gain(params.ceiling_db);
         }
         if params.ms_side_gain_db != self.params.ms_side_gain_db {
             self.side_gain = db_to_gain(params.ms_side_gain_db);
@@ -1202,7 +1212,8 @@ impl ChannelStrip {
         let mut out_peak = self.output_peak;
         let mut out_ms = self.output_mean_square;
         for slot in samples.iter_mut() {
-            let l = finite_or_zero(*slot * output_gain);
+            let l =
+                finite_or_zero(*slot * output_gain).clamp(-self.ceiling_gain, self.ceiling_gain);
             let p = l.abs();
             if p > out_peak {
                 out_peak = p;
@@ -1379,8 +1390,10 @@ impl ChannelStrip {
             } else {
                 (*l_slot, *r_slot)
             };
-            let l = finite_or_zero(in_l * output_gain * channel_l);
-            let r = finite_or_zero(in_r * output_gain * channel_r);
+            let l = finite_or_zero(in_l * output_gain * channel_l)
+                .clamp(-self.ceiling_gain, self.ceiling_gain);
+            let r = finite_or_zero(in_r * output_gain * channel_r)
+                .clamp(-self.ceiling_gain, self.ceiling_gain);
             let p = l.abs().max(r.abs());
             if p > out_peak {
                 out_peak = p;
@@ -1555,8 +1568,10 @@ impl ChannelStrip {
 
         let (channel_l, channel_r) = self.params.output_channel_gains();
         let (l, r) = if self.params.swap_lr { (r, l) } else { (l, r) };
-        let l = finite_or_zero(l * self.output_gain * channel_l);
-        let r = finite_or_zero(r * self.output_gain * channel_r);
+        let l = finite_or_zero(l * self.output_gain * channel_l)
+            .clamp(-self.ceiling_gain, self.ceiling_gain);
+        let r = finite_or_zero(r * self.output_gain * channel_r)
+            .clamp(-self.ceiling_gain, self.ceiling_gain);
 
         let l = finite_or_zero(l);
         let r = finite_or_zero(r);
@@ -2261,6 +2276,38 @@ mod dyn_eq_stereo_and_q_tests {
         assert!(
             (l + 0.5).abs() < 1e-6 && (r - 0.25).abs() < 1e-6,
             "invert left: {l},{r}"
+        );
+    }
+    #[test]
+    fn strip_ceiling_bounds_double_trim_and_width_gain() {
+        let params = ChannelStripParams {
+            input_gain_db: 36.0,
+            output_gain_db: 36.0,
+            ceiling_db: -6.0,
+            width: 2.0,
+            eq_enabled: false,
+            filter_enabled: false,
+            compressor_enabled: false,
+            ..ChannelStripParams::DEFAULT
+        };
+        let ceiling = 10f32.powf(-6.0 / 20.0);
+        let mut strip = ChannelStrip::new(params, 48_000.0);
+        let mut left = vec![0.5f32; 256];
+        let mut right = vec![0.25f32; 256];
+        strip.process_stereo(&mut left, &mut right);
+        let peak = left
+            .iter()
+            .chain(right.iter())
+            .fold(0.0f32, |m, v| m.max(v.abs()));
+        assert!(peak <= ceiling + 1e-5, "peak={peak} ceiling={ceiling}");
+        assert!(peak > 0.1, "expected signal to remain audible");
+        let mut mono_strip = ChannelStrip::new(params, 48_000.0);
+        let mut mono = vec![0.5f32; 256];
+        mono_strip.process_mono(&mut mono);
+        let mono_peak = mono.iter().fold(0.0f32, |m, v| m.max(v.abs()));
+        assert!(
+            mono_peak <= ceiling + 1e-5,
+            "mono peak={mono_peak} ceiling={ceiling}"
         );
     }
 }

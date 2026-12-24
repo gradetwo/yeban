@@ -123,6 +123,8 @@ pub enum StripField {
     InputGainDb,
     /// 输出增益（通道条末级，非界面推子；界面无读数，仅自动化/MCP 可写，dB）。
     OutputGainDb,
+    /// 通道条输出硬上限（dBFS，-24..=0，默认 0）。`strip_ceiling_db` / `channel_ceiling_db` / `strip_limit_db`。
+    CeilingDb,
     /// EQ 级开关。`eq_enabled`。
     EqEnabled,
     /// 滤波级开关。`filter_enabled`。
@@ -249,6 +251,7 @@ impl StripField {
     pub const ALL: &'static [Self] = &[
         Self::InputGainDb,
         Self::OutputGainDb,
+        Self::CeilingDb,
         Self::EqEnabled,
         Self::FilterEnabled,
         Self::EqLowGain,
@@ -316,6 +319,9 @@ impl StripField {
         ("output_gain_db", Self::OutputGainDb),
         ("output_gain", Self::OutputGainDb),
         ("fader_db", Self::OutputGainDb),
+        ("strip_ceiling_db", Self::CeilingDb),
+        ("channel_ceiling_db", Self::CeilingDb),
+        ("strip_limit_db", Self::CeilingDb),
         ("eq_enabled", Self::EqEnabled),
         ("filter_enabled", Self::FilterEnabled),
         ("eq_low_gain", Self::EqLowGain),
@@ -444,6 +450,7 @@ impl StripField {
         match self {
             Self::InputGainDb => "input_gain_db",
             Self::OutputGainDb => "output_gain_db",
+            Self::CeilingDb => "strip_ceiling_db",
             Self::EqEnabled => "eq_enabled",
             Self::FilterEnabled => "filter_enabled",
             Self::EqLowGain => "eq_low_gain",
@@ -521,6 +528,7 @@ impl StripField {
         match self {
             Self::InputGainDb => params.input_gain_db,
             Self::OutputGainDb => params.output_gain_db,
+            Self::CeilingDb => params.ceiling_db,
             Self::EqEnabled => f32::from(u8::from(params.eq_enabled)),
             Self::FilterEnabled => f32::from(u8::from(params.filter_enabled)),
             Self::EqLowGain => params.eq.low_gain,
@@ -612,6 +620,7 @@ impl StripField {
         match self {
             Self::InputGainDb => params.input_gain_db = value,
             Self::OutputGainDb => params.output_gain_db = value,
+            Self::CeilingDb => params.ceiling_db = value,
             Self::EqEnabled => params.eq_enabled = value != 0.0,
             Self::FilterEnabled => params.filter_enabled = value != 0.0,
             Self::EqLowGain => params.eq.low_gain = value,
