@@ -14,7 +14,7 @@ pub const TAPE_TRIM_MIN_DB: f32 = -24.0;
 /// `tape_trim_db` 的合法域（dB）。
 pub const TAPE_TRIM_MAX_DB: f32 = 24.0;
 /// `tape_hf_hz` 的合法域（Hz）。
-pub const TAPE_HF_MIN_HZ: f32 = 2000.0;
+pub const TAPE_HF_MIN_HZ: f32 = 500.0;
 /// `tape_hf_hz` 的合法域（Hz）；≥ 该值时湿路低通旁通（恒等）。
 pub const TAPE_HF_MAX_HZ: f32 = 20_000.0;
 /// `tape_asym` 的合法域（无量纲）。`0` ＝ 对称（纯奇次谐波）。

@@ -112,7 +112,7 @@ const CHANNEL_STRIP: EffectGroup = EffectGroup {
             min: 0.0,
             max: 2.0,
             default: 1.0,
-            doc: "立体声宽度（`#343`，M/S 缩放；1.0 = 原样，0.0 = 单声道，2.0 = 加倍）",
+            doc: "立体声宽度（`#343`，M/S 缩放；1.0 = 原样，0.0 = 单声道，2.0 = 加倍）。纯单声道源（side=0）在数学上恒等不变，不会凭空制造立体声宽度",
         },
         EffectParam {
             name: "mono_below_hz",
@@ -976,10 +976,10 @@ const TAPE: EffectGroup = EffectGroup {
             name: "tape_hf_hz",
             aliases: &["saturation_hf_hz"],
             unit: "Hz",
-            min: 2000.0,
+            min: 500.0,
             max: 20000.0,
             default: 20000.0,
-            doc: "湿路一阶低通截止频率（≥ 20000 时旁通）",
+            doc: "湿路一阶低通截止频率（500..=20000；≥ 20000 时旁通；低于 2000 可用于暗磁带，越界写入被 MCP 拒绝）",
         },
         EffectParam {
             name: "tape_asym",
@@ -2027,7 +2027,7 @@ const MICRO_PITCH: EffectGroup = EffectGroup {
             min: 0.0,
             max: 1.0,
             default: 1.0,
-            doc: "左右声道相位宽度（0..1 个周期）",
+            doc: "右声道 LFO 相位偏移（0..1 个周期），不是立体声宽度；width=0 时左右仍因反向 ±音分移调保持立体声差异",
         },
     ],
 };
@@ -2091,7 +2091,7 @@ const EXCITER: EffectGroup = EffectGroup {
             min: 0.0,
             max: 16_000.0,
             default: 0.0,
-            doc: "湿声输出高通频率（Hz，0 = 关闭）",
+            doc: "湿声输出高通频率（Hz，0 = 关闭；非零钳到 20..=18000，默认滤波开启时为 1200）",
         },
         EffectParam {
             name: "exc_out_hi_hz",
@@ -2100,7 +2100,7 @@ const EXCITER: EffectGroup = EffectGroup {
             min: 0.0,
             max: 20_000.0,
             default: 0.0,
-            doc: "湿声输出低通频率（Hz，0 = 关闭）",
+            doc: "湿声输出低通频率（Hz，0 = 关闭；非零下限为 out_lo×1.1，写 ≤ out_lo 会被钳到 out_lo×1.1）",
         },
         EffectParam {
             name: "exc_mix",
