@@ -1379,7 +1379,7 @@ const GATE: EffectGroup = EffectGroup {
             min: as_f64(gate_spec::RANGE_DB.0),
             max: as_f64(gate_spec::RANGE_DB.1),
             default: as_f64(gate_spec::RANGE_DB_DEFAULT),
-            doc: "最大衰减下限（dB）：关门时的最深增益衰减量",
+            doc: "最大衰减下限（dB）：Gate/Expander 关门时的最深增益衰减量；Ducker 模式实际衰减量 = range×(1−1/ratio)，ratio=1 时旁通、ratio 越大越接近 range 名义值",
         },
         EffectParam {
             name: "gate_ratio",
@@ -1388,7 +1388,7 @@ const GATE: EffectGroup = EffectGroup {
             min: as_f64(gate_spec::RATIO.0),
             max: as_f64(gate_spec::RATIO.1),
             default: as_f64(gate_spec::RATIO_DEFAULT),
-            doc: "关门/扩展斜率比率（1 = 不衰减，100 = 硬门限）",
+            doc: "关门/扩展斜率比率（1 = 不衰减，100 = 硬门限）；Ducker 模式用于缩放 range 衰减深度，非独立 amount 旋钮",
         },
         EffectParam {
             name: "gate_attack_s",

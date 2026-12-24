@@ -557,7 +557,9 @@ impl NoiseGate {
                 }
             }
             GateMode::Expander => {
-                if above_open {
+                // 与 Gate/Ducker 一样遵守 close 阈值：已开门后只要电平还在 threshold-hysteresis
+                // 之上就保持 0 dB，避免缓慢穿越阈值时在 0 与衰减之间来回抖。
+                if above_open || (self.is_open && above_close) {
                     self.is_open = true;
                     self.hold_remaining_samples = self.hold_samples;
                     0.0
@@ -1117,5 +1119,40 @@ mod straight_through_tests {
                 "mode={mode:?} ratio={ratio} range={range_db} 直通不得改首块: max_diff={max_diff}"
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod expander_hysteresis_tests {
+    use super::{GateMode, NoiseGate, NoiseGateParams};
+
+    #[test]
+    fn expander_stays_open_between_close_and_open_thresholds() {
+        let mut gate = NoiseGate::new(
+            NoiseGateParams {
+                mode: GateMode::Expander,
+                threshold_db: -20.0,
+                range_db: -60.0,
+                ratio: 2.0,
+                attack_s: 0.001,
+                release_s: 0.010,
+                hysteresis_db: 12.0,
+                ..NoiseGateParams::DEFAULT
+            },
+            48_000.0,
+        );
+        // 先跨过开门阈值（0.2 ≈ -14 dBFS）
+        for _ in 0..256 {
+            let _ = gate.process_gain_with_key(0.2, 0.2);
+        }
+        // 落在 -20 与 -32 dBFS 之间（0.08 ≈ -21.9 dBFS），应靠迟滞保持直通
+        let mut gain = 1.0_f32;
+        for _ in 0..48_000 {
+            gain = gate.process_gain_with_key(0.08, 0.08);
+        }
+        assert!(
+            gain > 0.99,
+            "Expander 迟滞区间内应保持直通，实际增益 {gain}"
+        );
     }
 }
