@@ -2656,6 +2656,7 @@ pub fn nest_strip(pairs: &[(String, f32)]) -> Value {
         "output_gain_db",
         "width",
         "mono_below_hz",
+        "ms_side_gain_db",
         "ms_mid_gain_db",
         "ms_mid_freq_hz",
     ] {

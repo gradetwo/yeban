@@ -10593,6 +10593,7 @@ pub const CHANNEL_STRIP_EXTRA_PARAMS: &[&str] = &[
     "deq_upward",
     "strip_width",
     "mono_below_hz",
+    "ms_side_gain_db",
     "ms_mid_gain_db",
     "ms_mid_freq_hz",
 ];

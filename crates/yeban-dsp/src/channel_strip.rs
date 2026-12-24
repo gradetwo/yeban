@@ -249,6 +249,8 @@ pub struct ChannelStripParams {
     pub width_crossover_hz: f32,
     /// 分频立体声宽度低通斜率（dB/oct，12 或 24；默认 12 = 单级二阶 Butterworth；24 = 两级级联，REQ-13）。
     pub width_slope: f32,
+    /// M/S 侧频增益（dB，全频段 side 线性缩放；`0` = 旁通，±18 dB 钳制）。
+    pub ms_side_gain_db: f32,
     /// ⭐ **M/S 中频增益**（`#346`，本仓新增）：只加在 **mid** 上的一个峰值均衡（dB）。
     pub ms_mid_gain_db: f32,
     /// M/S 中频峰值的中心频率（Hz）。钳到 `100..=12000`。
@@ -301,6 +303,7 @@ impl ChannelStripParams {
         compressor_enabled: true,
         compressor: CompressorParams::DEFAULT,
         dyn_eq: DynEqParams::DEFAULT,
+        ms_side_gain_db: 0.0,
         ms_mid_gain_db: 0.0,
         ms_mid_freq_hz: 2000.0,
         width: 1.0,
@@ -323,6 +326,7 @@ impl ChannelStripParams {
             compressor_enabled: self.compressor_enabled,
             compressor: self.compressor.sanitised(),
             dyn_eq: self.dyn_eq.sanitised(),
+            ms_side_gain_db: clamp_or(self.ms_side_gain_db, -18.0, 18.0, 0.0),
             ms_mid_gain_db: sanitise_gain_db(self.ms_mid_gain_db),
             ms_mid_freq_hz: clamp_or(
                 self.ms_mid_freq_hz,
@@ -363,6 +367,7 @@ pub struct ChannelStrip {
     input_gain: f32,
     /// 输出增益的线性值。
     output_gain: f32,
+    side_gain: f32,
     /// ② 低切级状态（左右各一份，理由同 `filter_l`：biquad 的状态是逐声道递推）。
     hpf_l: Biquad,
     /// ② 低切级状态，右声道。
@@ -718,6 +723,7 @@ impl ChannelStrip {
             input_gain: db_to_gain(params.input_gain_db),
             idle_silent: true,
             output_gain: db_to_gain(params.output_gain_db),
+            side_gain: db_to_gain(params.ms_side_gain_db),
             hpf_l,
             hpf_r,
             eq: ShapingEq::new(),
@@ -761,6 +767,9 @@ impl ChannelStrip {
         }
         if params.output_gain_db != self.params.output_gain_db {
             self.output_gain = db_to_gain(params.output_gain_db);
+        }
+        if params.ms_side_gain_db != self.params.ms_side_gain_db {
+            self.side_gain = db_to_gain(params.ms_side_gain_db);
         }
         if params.filter != self.params.filter {
             let (cutoff, resonance, drive) = (
@@ -1181,6 +1190,17 @@ impl ChannelStrip {
                 }
             }
         }
+        if self.side_gain != 1.0 {
+            let side_gain = self.side_gain;
+            for (l_slot, r_slot) in left[..n].iter_mut().zip(&mut right[..n]) {
+                let l = *l_slot;
+                let r = *r_slot;
+                let mid = 0.5 * (l + r);
+                let side = 0.5 * (l - r) * side_gain;
+                *l_slot = mid + side;
+                *r_slot = mid - side;
+            }
+        }
         if self.params.ms_mid_gain_db != 0.0 {
             let mut mid_buf = [0.0f32; EQ_CHUNK_FRAMES];
             let mut side_buf = [0.0f32; EQ_CHUNK_FRAMES];
@@ -1374,6 +1394,14 @@ impl ChannelStrip {
         } else {
             let mid = 0.5 * (l + r);
             let side = 0.5 * (l - r) * self.params.width;
+            (mid + side, mid - side)
+        };
+
+        let (l, r) = if self.side_gain == 1.0 {
+            (l, r)
+        } else {
+            let mid = 0.5 * (l + r);
+            let side = 0.5 * (l - r) * self.side_gain;
             (mid + side, mid - side)
         };
 
@@ -1848,5 +1876,63 @@ mod dyn_eq_stereo_and_q_tests {
                 "pink noise slope={slope} residual={e_err}"
             );
         }
+    }
+
+    #[test]
+    fn ms_side_gain_scales_only_side_and_sanitises_bounds() {
+        let sr = 48_000.0_f32;
+        let n = 512usize;
+        let l0: Vec<f32> = (0..n)
+            .map(|i| 0.4 * libm::sinf(2.0 * core::f32::consts::PI * 1000.0 * i as f32 / sr))
+            .collect();
+        let r0: Vec<f32> = (0..n)
+            .map(|i| 0.2 * libm::sinf(2.0 * core::f32::consts::PI * 700.0 * i as f32 / sr))
+            .collect();
+        let base_params = ChannelStripParams {
+            filter_enabled: false,
+            compressor_enabled: false,
+            ..ChannelStripParams::DEFAULT
+        };
+        let mut l_base = l0.clone();
+        let mut r_base = r0.clone();
+        ChannelStrip::new(base_params, sr).process_stereo(&mut l_base, &mut r_base);
+
+        let gain_db = 6.020_6_f32;
+        let gained_params = ChannelStripParams {
+            ms_side_gain_db: gain_db,
+            ..base_params
+        };
+        let mut l_gain = l0;
+        let mut r_gain = r0;
+        ChannelStrip::new(gained_params, sr).process_stereo(&mut l_gain, &mut r_gain);
+
+        let g = 10.0_f32.powf(gain_db / 20.0);
+        for i in 0..n {
+            let mid_base = 0.5 * (l_base[i] + r_base[i]);
+            let side_base = 0.5 * (l_base[i] - r_base[i]);
+            let mid_gain = 0.5 * (l_gain[i] + r_gain[i]);
+            let side_gain = 0.5 * (l_gain[i] - r_gain[i]);
+            assert!(
+                (mid_gain - mid_base).abs() < 1e-5,
+                "mid must stay unchanged at {i}"
+            );
+            assert!(
+                (side_gain - side_base * g).abs() < 1e-5,
+                "side must scale by dB gain at {i}"
+            );
+        }
+
+        let clamped = ChannelStripParams {
+            ms_side_gain_db: 99.0,
+            ..ChannelStripParams::DEFAULT
+        }
+        .sanitised();
+        assert_eq!(clamped.ms_side_gain_db, 18.0);
+        let nan = ChannelStripParams {
+            ms_side_gain_db: f32::NAN,
+            ..ChannelStripParams::DEFAULT
+        }
+        .sanitised();
+        assert_eq!(nan.ms_side_gain_db, 0.0);
     }
 }

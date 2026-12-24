@@ -1231,6 +1231,7 @@ impl StripProjection {
             }
             "strip_width" | "channel_width" => self.params.width = value,
             "mono_below_hz" | "mono_maker_hz" => self.params.mono_below_hz = value,
+            "ms_side_gain_db" | "ms_side_gain" => self.params.ms_side_gain_db = value,
             "ms_mid_gain_db" | "ms_mid_gain" => self.params.ms_mid_gain_db = value,
             "ms_mid_freq_hz" | "ms_mid_freq" => self.params.ms_mid_freq_hz = value,
             "strip_width_crossover_hz" | "width_crossover_hz" => {

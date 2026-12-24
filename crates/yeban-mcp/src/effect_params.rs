@@ -124,6 +124,15 @@ const CHANNEL_STRIP: EffectGroup = EffectGroup {
             doc: "mono-maker 转折频率（`#344`；≤ 0 = 旁通）。实现是二阶 side 高通而非 brickwall：转折处 side 约 -3 dB 且通带可能略有共振峰，不能当硬静音开关",
         },
         EffectParam {
+            name: "ms_side_gain_db",
+            aliases: &["ms_side_gain"],
+            unit: "dB",
+            min: -18.0,
+            max: 18.0,
+            default: 0.0,
+            doc: "M/S 侧频增益：全频段 side 线性缩放（0 = 旁通，+ 增强宽度，− 收窄；±18 dB 钳制）；与 width 叠加，负值可实现反相取宽的反向宽度",
+        },
+        EffectParam {
             name: "ms_mid_gain_db",
             aliases: &["ms_mid_gain"],
             unit: "dB",
