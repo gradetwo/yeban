@@ -934,7 +934,7 @@ const DELAY: EffectGroup = EffectGroup {
             min: 0.0,
             max: 1.0,
             default: 1.0,
-            doc: "附点开关（非零即真，时长 ×1.5；换算后超 2.0 s 钳制）",
+            doc: "附点开关（只接受 0/1；1 时长 ×1.5；换算后超 2.0 s 钳制；小数被 MCP 拒绝）",
         },
     ],
 };
