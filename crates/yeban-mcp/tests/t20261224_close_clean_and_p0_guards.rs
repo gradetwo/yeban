@@ -197,3 +197,89 @@ fn bulk_add_track_keeps_request_order_in_track_order() {
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn drum_note_map_rejects_fractional_keys_and_collisions() {
+    let dir = scratch_dir("drum-note-map");
+    let path = dir.join("drums.yeban");
+    let mut domain = Domain::new();
+    let _ = run_tool(
+        &mut domain,
+        "yeban_open_project",
+        json!({ "path": path.to_string_lossy(), "create": true, "seed": { "trackCount": 1 } }),
+    );
+    let queried = run_tool(
+        &mut domain,
+        "yeban_query_project",
+        json!({ "fields": ["tracks", "master_bus_track_id"], "limit": 1000 }),
+    );
+    let master = queried["project"]["master_bus_track_id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let track_id = queried["project"]["tracks"]
+        .as_object()
+        .unwrap()
+        .keys()
+        .find(|id| *id != &master)
+        .cloned()
+        .expect("seeded track");
+    let drum_device = |params: Value| {
+        json!({
+            "kind": "insertDevice",
+            "trackId": track_id,
+            "device": {
+                "deviceId": "01J8ZQ000000000000000000DR",
+                "name": "Drums",
+                "kind": "InternalInstrument",
+                "bypassed": false,
+                "latencySamples": 0,
+                "params": params,
+            }
+        })
+    };
+    let fractional = plan_error(
+        &domain,
+        "yeban_edit_notes",
+        json!({ "ops": [drum_device(json!([
+            {"name": "kick_note", "value": 36.5},
+            {"name": "snare_note", "value": 38},
+            {"name": "closed_hat_note", "value": 42},
+            {"name": "open_hat_note", "value": 46},
+            {"name": "clap_note", "value": 39}
+        ]))] }),
+    );
+    match fractional {
+        Fault::Domain {
+            data: Some(data), ..
+        } => {
+            assert_eq!(data["reason"], json!("deviceParamOutOfRange"), "{data}");
+        }
+        other => panic!("expected deviceParamOutOfRange, got {other:?}"),
+    }
+    let collision = plan_error(
+        &domain,
+        "yeban_edit_notes",
+        json!({ "ops": [drum_device(json!([
+            {"name": "kick_note", "value": 36},
+            {"name": "snare_note", "value": 36},
+            {"name": "closed_hat_note", "value": 42},
+            {"name": "open_hat_note", "value": 46},
+            {"name": "clap_note", "value": 39}
+        ]))] }),
+    );
+    match collision {
+        Fault::Domain {
+            data: Some(data), ..
+        } => {
+            assert_eq!(data["reason"], json!("drumNoteMapCollision"), "{data}");
+        }
+        other => panic!("expected drumNoteMapCollision, got {other:?}"),
+    }
+    let _ = run_tool(
+        &mut domain,
+        "yeban_close_project",
+        json!({ "saveFirst": false }),
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}

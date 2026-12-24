@@ -2283,7 +2283,7 @@ fn param_schema(group: &'static EffectGroup, param: &'static EffectParam) -> Val
         "type": "object",
         "title": format!("{} · {}", group.title, param.name),
         "description": format!(
-            "{}（{}）。值域 {}..={} {}（越界由引擎钳到端点，不报错）；缺省 {}。",
+            "{}（{}）。值域 {}..={} {}（MCP 写入越界会以 deviceParamOutOfRange 响亮拒绝；引擎内部数值另钳到端点）；缺省 {}。",
             param.doc, group.title, param.min, param.max, unit, param.default,
         ),
         "required": ["name", "value"],

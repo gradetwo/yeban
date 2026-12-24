@@ -5024,6 +5024,7 @@ fn parse_device(
         ir_asset: None,
     };
     reject_incomplete_drum_note_map(&device)?;
+    reject_drum_note_map_collision(&device.params, None)?;
     Ok((device, derive_device_id))
 }
 
@@ -5052,6 +5053,56 @@ fn reject_incomplete_drum_note_map(device: &DeviceDefinition) -> Result<(), Faul
             "hint": "五个键位名 kick_note / snare_note / closed_hat_note / open_hat_note / \
                      clap_note 必须全写且取值有限，缺哪个就在 missingNoteNames 里点名哪个；\
                      只写一部分会被本闸门拒绝，一个都不写则按普通复音合成器处理",))
+}
+
+fn drum_note_param_canonical_name(name: &str) -> Option<&'static str> {
+    let lower = name.to_ascii_lowercase();
+    if let Some(slot) = yeban_model::drums::note_slot(&lower) {
+        Some(yeban_model::drums::DRUM_NOTE_NAMES[slot])
+    } else {
+        yeban_model::drums::extra_note_slot(&lower)
+            .map(|slot| yeban_model::drums::DRUM_EXTRA_NOTE_NAMES[slot])
+    }
+}
+
+/// 鼓机键位映射撞键校验：两个不同键位名落到同一 MIDI 音符会静默丢掉一件。
+fn reject_drum_note_map_collision(
+    params: &[ParameterValue],
+    skip_index: Option<usize>,
+) -> Result<(), Fault> {
+    let mut used: std::collections::BTreeMap<u8, (&'static str, String)> =
+        std::collections::BTreeMap::new();
+    for (index, param) in params.iter().enumerate() {
+        if skip_index == Some(index) {
+            continue;
+        }
+        let Some(canonical) = drum_note_param_canonical_name(&param.name) else {
+            continue;
+        };
+        let note = yeban_model::drums::note_from_f32(param.value).ok_or_else(|| {
+            fault_json!(invalid_param, format!(
+                    "鼓机键位 `{}` 的值必须是 0..=127 的整数 MIDI 音符，实际收到 {}",
+                    param.name, param.value
+                ), "reason": "invalidDrumNoteKey",
+                    "paramName": param.name,
+                    "received": f64::from(param.value),)
+        })?;
+        if let Some((previous_name, previous_spelling)) = used.get(&note) {
+            return Err(fault_json!(invalid_param, format!(
+                    "鼓机键位撞键: `{}`（{}）与 `{}`（{}）都映射到 MIDI 音符 {}，会静默丢掉一件",
+                    previous_spelling, previous_name, param.name, canonical, note
+                ), "reason": "drumNoteMapCollision",
+                    "note": note,
+                    "params": [previous_name, canonical],
+                    "received": [
+                        serde_json::json!({ "name": previous_spelling, "canonical": previous_name, "note": note }),
+                        serde_json::json!({ "name": param.name, "canonical": canonical, "note": note }),
+                    ],
+                    "hint": "给每个鼓件分配不同的整数 MIDI 音符（0..=127），再重试插入；不要依赖覆盖顺序",));
+        }
+        used.insert(note, (canonical, param.name.clone()));
+    }
+    Ok(())
 }
 
 /// 拒绝"与某个已识别拼写只差一两个字符"的设备参数名（**#175 坑⑤**）。
@@ -5124,6 +5175,11 @@ pub(crate) fn builtin_instrument_param_range(name: &str) -> Option<(f64, f64, bo
         "filter_env_sustain" => (0.0, 1.0, false),
         "filter_env_depth" => (0.0, 4.0, false),
         "glide_s" | "portamento_s" => (0.0, 10.0, false),
+        _ if yeban_model::drums::note_slot(lower.as_str()).is_some()
+            || yeban_model::drums::extra_note_slot(lower.as_str()).is_some() =>
+        {
+            (0.0, 127.0, true)
+        }
         _ => return None,
     };
     Some((min, max, integer))
@@ -7647,6 +7703,21 @@ fn compile_inner(
                         }
                         validate_builtin_instrument_param(&resolved_param_name, *value)?;
                         validate_discrete_effect_param(&resolved_param_name, *value)?;
+                        if let StaticLane::DeviceParam {
+                            slot_index,
+                            param_index: Some(edit_index),
+                            ..
+                        } = &resolved_lane
+                            && let Ok(track) = project.track(&target_track)
+                            && let Some(device) = track.devices.get(*slot_index)
+                            && drum_note_param_canonical_name(&resolved_param_name).is_some()
+                        {
+                            let mut candidate = device.params.clone();
+                            if let Some(slot) = candidate.get_mut(*edit_index) {
+                                slot.value = *value;
+                            }
+                            reject_drum_note_map_collision(&candidate, None)?;
+                        }
                         if let Some(echoes) = param_echoes.as_deref_mut() {
                             let StaticLane::DeviceParam {
                                 slot_index: echo_slot,

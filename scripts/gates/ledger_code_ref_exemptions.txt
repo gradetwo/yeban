@@ -302,7 +302,6 @@ docs/ledger/handover-latest.md mcp/tests/lock_advisory.rs:724
 docs/ledger/handover-latest.md midi_round_trip.rs:32
 docs/ledger/handover-latest.md mod.rs:3804-3812
 docs/ledger/handover-latest.md mod.rs:4834-4836
-docs/ledger/handover-latest.md notes.rs:10999
 docs/ledger/handover-latest.md output_schema.rs:3094
 docs/ledger/handover-latest.md production_save_ui.rs:28
 docs/ledger/handover-latest.md record_device_wiring.rs:526

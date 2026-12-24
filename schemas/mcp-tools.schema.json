@@ -15,6 +15,7 @@
         "dcOffsetDetected",
         "deviceOnSilentTrack",
         "drumNotesUnmapped",
+        "effectParamShadowed",
         "exportClipping",
         "exportEndMarkerNotFound",
         "exportTruePeak",

@@ -10176,6 +10176,69 @@ fn effect_param_warnings(ops: &[Op]) -> Vec<Value> {
     warnings
 }
 
+/// 同一设备上互相覆盖的兄弟参数（例如 `conv_ir_preset` 选内置空间 IR 时其余卷积 IR 参数不参与合成，
+/// `reverb_decay_s` 非零时 `reverb_size` 被 T60 覆盖）。提案响应必须披露胜出者与被忽略项。
+fn effect_param_shadow_warnings(ops: &[Op]) -> Vec<Value> {
+    let mut warnings = Vec::new();
+    walk_ops(ops, &mut |op| {
+        let Op::InsertDevice { device, .. } = op else {
+            return;
+        };
+        if matches!(
+            device.kind,
+            DeviceKind::InternalInstrument | DeviceKind::ExternalInstrument
+        ) {
+            return;
+        }
+        let mut conv_preset = 0.0_f32;
+        let mut conv_ignored: Vec<String> = Vec::new();
+        let mut reverb_decay = 0.0_f32;
+        let mut reverb_has_size = false;
+        for param in &device.params {
+            match param.name.to_ascii_lowercase().as_str() {
+                "conv_ir_preset" => conv_preset = param.value,
+                "conv_ir_decay_s"
+                | "conv_ir_decay"
+                | "conv_ir_seed"
+                | "conv_ir_stereo"
+                | "conv_ir_len_s"
+                | "conv_ir_len"
+                | "conv_ir_lowpass_hz"
+                | "conv_ir_lp_hz"
+                | "conv_ir_highpass_hz"
+                | "conv_ir_hp_hz"
+                | "conv_ir_predelay_s" => {
+                    conv_ignored.push(param.name.clone());
+                }
+                "reverb_size" => reverb_has_size = true,
+                "reverb_decay_s" | "reverb_decay" => reverb_decay = param.value,
+                _ => {}
+            }
+        }
+        if conv_preset.is_finite() && conv_preset.round() >= 1.0 && !conv_ignored.is_empty() {
+            warnings.push(serde_json::json!({
+                "code": "effectParamShadowed",
+                "deviceId": device.id.to_canonical_string(),
+                "deviceName": device.name,
+                "winningParam": "conv_ir_preset",
+                "ignoredParams": conv_ignored,
+                "hint": "conv_ir_preset 1..=5 会直接选用内置空间 IR，其余 conv_ir_* 合成参数（decay/seed/stereo/len/lowpass/highpass/predelay）不再参与合成；请二选一，不要同时给",
+            }));
+        }
+        if reverb_has_size && reverb_decay.is_finite() && reverb_decay > 0.0 {
+            warnings.push(serde_json::json!({
+                "code": "effectParamShadowed",
+                "deviceId": device.id.to_canonical_string(),
+                "deviceName": device.name,
+                "winningParam": "reverb_decay_s",
+                "ignoredParams": ["reverb_size"],
+                "hint": "reverb_decay_s > 0 时混响衰减由 T60 覆盖，reverb_size 的旧公式不再生效；请二选一",
+            }));
+        }
+    });
+    warnings
+}
+
 /// T-FIX-746：乐器设备里**引擎不认**的参数名。
 fn instrument_param_warnings(ops: &[Op]) -> Vec<Value> {
     let mut warnings = Vec::new();
@@ -10388,6 +10451,7 @@ fn proposal_warnings(
     project_path: Option<&Path>,
 ) -> Vec<Value> {
     let mut warnings = effect_param_warnings(ops);
+    warnings.extend(effect_param_shadow_warnings(ops));
     warnings.extend(instrument_param_warnings(ops));
     warnings.extend(device_on_silent_track_warnings(project, ops));
     warnings.extend(external_device_binding_warnings(project, ops));
@@ -12010,5 +12074,57 @@ mod render_missing_assets_tests {
             .unwrap_or_default();
         assert_eq!(rendered["data"]["reason"], "missingAudioAssetsBlocked");
         assert_eq!(rendered["data"]["rendered"], false);
+    }
+}
+
+#[cfg(test)]
+mod effect_param_shadow_tests {
+    use super::effect_param_shadow_warnings;
+    use yeban_model::ops::Op;
+    use yeban_model::project::{DeviceDefinition, DeviceKind, ParameterValue};
+
+    #[test]
+    fn convolution_preset_and_reverb_decay_disclose_shadowed_siblings() {
+        let device = DeviceDefinition {
+            id: yeban_model::EntityId::new(),
+            name: "Convolution".to_owned(),
+            kind: DeviceKind::InternalEffect,
+            params: vec![
+                ParameterValue {
+                    name: "conv_ir_preset".to_owned(),
+                    value: 3.0,
+                    unit: None,
+                },
+                ParameterValue {
+                    name: "conv_ir_decay_s".to_owned(),
+                    value: 0.5,
+                    unit: None,
+                },
+                ParameterValue {
+                    name: "reverb_decay_s".to_owned(),
+                    value: 2.0,
+                    unit: None,
+                },
+                ParameterValue {
+                    name: "reverb_size".to_owned(),
+                    value: 0.8,
+                    unit: None,
+                },
+            ],
+            ..DeviceDefinition::default()
+        };
+        let wp = effect_param_shadow_warnings(&[Op::InsertDevice {
+            track_id: yeban_model::EntityId::new(),
+            slot_index: 0,
+            device,
+        }]);
+        assert_eq!(wp.len(), 2, "两类兄弟覆盖必须各报一条: {wp:?}");
+        assert!(wp.iter().all(|w| w["code"] == "effectParamShadowed"));
+        assert!(
+            wp[0]["ignoredParams"]
+                .to_string()
+                .contains("conv_ir_decay_s")
+        );
+        assert_eq!(wp[1]["winningParam"], "reverb_decay_s");
     }
 }
