@@ -444,7 +444,7 @@ const FILTER: EffectGroup = EffectGroup {
             min: 12.0,
             max: 24.0,
             default: 24.0,
-            doc: "通道条低通滚降斜率，两档：12 = 二阶 Butterworth，24 = 四阶 Ladder（缺省 24）；写入值 ≤18 归 12、>18 归 24（非有限值归 24）",
+            doc: "通道条低通滚降斜率，两档：12 = 二阶 Butterworth，24 = 四阶 Ladder（缺省 24）；写入值 ≤18 归 12、>18 归 24（非有限值归 24）。内置合成器（InternalInstrument）固定 24 dB/oct，不接受本参数，写入会响亮拒绝",
         },
     ],
 };

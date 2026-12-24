@@ -5000,6 +5000,9 @@ fn parse_device(
         parsed
     };
     reject_misspelled_effect_params(&name, &params)?;
+    if kind == DeviceKind::InternalInstrument {
+        reject_instrument_effect_only_params(&params)?;
+    }
     let derive_device_id = explicit_id.is_none();
     let id = explicit_id.unwrap_or_else(|| {
         derived_device_id(
@@ -5198,6 +5201,36 @@ pub(crate) fn builtin_instrument_param_range(name: &str) -> Option<(f64, f64, bo
         _ => return None,
     };
     Some((min, max, integer))
+}
+
+/// 内置合成器只消费 `CONSUMED_INSTRUMENT_PARAMS`；把通道条/效果器别名写进乐器会静默惰性，
+/// 在这里响亮拒绝并点名对应的乐器侧正确名。
+fn reject_instrument_effect_only_params(params: &[ParameterValue]) -> Result<(), Fault> {
+    for param in params {
+        let lower = param.name.to_ascii_lowercase();
+        let (reason, hint) = match lower.as_str() {
+            "filter_slope" | "lp_slope" => (
+                "instrumentFilterSlopeUnsupported",
+                "内置合成器只有固定四阶 24 dB/oct 低通，没有 filter_slope 档位；要 12 dB/oct 请用通道条低通或插入滤波器，乐器侧只支持 cutoff_hz/resonance/drive",
+            ),
+            "filter_resonance" => (
+                "instrumentParamAliasUnsupported",
+                "内置合成器只认 `resonance`（别名 `res`）；`filter_resonance` 只在通道条滤波器组生效，写进乐器会被引擎忽略",
+            ),
+            "filter_drive" => (
+                "instrumentParamAliasUnsupported",
+                "内置合成器只认 `drive`；`filter_drive` 只在通道条滤波器组生效，写进乐器会被引擎忽略",
+            ),
+            _ => continue,
+        };
+        return Err(fault_json!(invalid_param, format!(
+                "内置合成器参数 `{}` 不会被引擎消费（{}），已拒绝以免静默惰性",
+                param.name, reason
+            ), "reason": reason,
+                "paramName": param.name,
+                "hint": hint,));
+    }
+    Ok(())
 }
 
 fn validate_builtin_instrument_param(name: &str, value: f32) -> Result<(), Fault> {
@@ -7708,6 +7741,16 @@ fn compile_inner(
                             *param_index,
                             param_name.as_deref(),
                         )?;
+                        if let Ok(track) = project.track(&target_track)
+                            && let Some(device) = track.devices.get(*slot_index)
+                            && device.kind == DeviceKind::InternalInstrument
+                        {
+                            reject_instrument_effect_only_params(&[ParameterValue {
+                                name: resolved_param_name.clone(),
+                                value: *value,
+                                unit: None,
+                            }])?;
+                        }
                         if let Some((_, spec)) =
                             crate::effect_params::recognise(&resolved_param_name)
                         {
