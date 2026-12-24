@@ -121,7 +121,7 @@ const CHANNEL_STRIP: EffectGroup = EffectGroup {
             min: 0.0,
             max: 1000.0,
             default: 0.0,
-            doc: "mono-maker 转折频率（`#344`；≤ 0 = 旁通，该频率以下的 side 分量整段丢掉）",
+            doc: "mono-maker 转折频率（`#344`；≤ 0 = 旁通）。实现是二阶 side 高通而非 brickwall：转折处 side 约 -3 dB 且通带可能略有共振峰，不能当硬静音开关",
         },
         EffectParam {
             name: "ms_mid_gain_db",
@@ -808,7 +808,7 @@ const CONVOLUTION: EffectGroup = EffectGroup {
             min: 0.0,
             max: 24000.0,
             default: 0.0,
-            doc: "mix3 配方 IR 的二阶低通截止（0 = 不过滤；mix3 人声 = 800 + 6000*bright ≈ 4100）",
+            doc: "mix3 配方 IR 的二阶低通截止（0 = 不过滤；mix3 人声 = 800 + 6000*bright ≈ 4100）。IR 做 L2 能量归一化，调低此截止会把能量集中在低频并可能抬高湿声电平（并非变暗就变轻）",
         },
         EffectParam {
             name: "conv_ir_highpass_hz",
@@ -952,7 +952,7 @@ const TAPE: EffectGroup = EffectGroup {
             min: 0.0,
             max: 1.0,
             default: 0.0,
-            doc: "饱和驱动（曲线 `pade_tanh(g·x)/g`，`g = 1 + 9·drive`，小信号增益 ≈ 1）",
+            doc: "饱和驱动（曲线 `pade_tanh(g·x)/g`，`g = 1 + 9·drive`）；小信号斜率 ≈ 1 但大信号 RMS 会随驱动下降，没有自动补偿，需要时用 `tape_trim_db` 补回",
         },
         EffectParam {
             name: "tape_mix",
@@ -990,8 +990,8 @@ const TAPE: EffectGroup = EffectGroup {
             default: 0.0,
             doc: "曲线不对称量（0 = 对称 ⇒ 纯奇次谐波；> 0 产生偶次谐波，磁带「暖」的来源）。\
                   只在级建成时生效（`tape_drive > 0` 且 `tape_mix > 0`）；\
-                  只改谐波分布、不改小信号电平（已按工作点斜率归一化）；\
-                  极端驱动 + 不对称组合下归一化封顶 +18 dB（斜率下界 1/8），电平会掉，届时用 `tape_trim_db` 补",
+                  不保证电平不变：实际输出 RMS 会随不对称量明显升高并可能削波（归一化并不抵消 boost），\
+                  请同时降低 `tape_drive` 或用负 `tape_trim_db` 校准并观察 exportClipping",
         },
         EffectParam {
             name: "tape_wow_rate_hz",
@@ -2068,7 +2068,7 @@ const EXCITER: EffectGroup = EffectGroup {
             min: 0.0,
             max: 1.0,
             default: 0.25,
-            doc: "偶次谐波不对称偏置（0 = 纯奇次，>0 引入偶次谐波并经 DC 阻断）",
+            doc: "偶次谐波不对称偏置（0 = 纯奇次，>0 引入偶次谐波；输出有 DC 阻断，但不对称本身仍会改变低频短窗均值）",
         },
         EffectParam {
             name: "exc_oversample",
