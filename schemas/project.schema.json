@@ -1151,7 +1151,9 @@
                           "Linear",
                           "Exponential",
                           "Logarithmic",
-                          "SCurve"
+                          "SCurve",
+                          "Hold",
+                          "Step"
                         ]
                       }
                     }
@@ -1525,7 +1527,9 @@
                                         "Linear",
                                         "Exponential",
                                         "Logarithmic",
-                                        "SCurve"
+                                        "SCurve",
+                                        "Hold",
+                                        "Step"
                                       ]
                                     }
                                   }
