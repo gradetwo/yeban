@@ -488,6 +488,24 @@ impl ProjectAuthorityHandle {
             .host_domain_mut(|domain| domain.put_asset(bytes))
     }
 
+    /// 权威会话 CAS 池的一份拷贝（含 MCP `yeban_import_audio` 等刚写入的素材字节）。
+    ///
+    /// 宿主 UI 线程用它把权威侧导入的字节同步回 `UndoPort` 的会话池，避免「MCP 导入成功、
+    /// 界面却拿不到波形字节/保存时资产池缺件」。
+    #[must_use]
+    pub fn asset_pool_snapshot(&self) -> Vec<(AssetHash, Vec<u8>)> {
+        self.server.host_domain(|domain| {
+            domain
+                .asset_hashes()
+                .into_iter()
+                .filter_map(|hash| {
+                    let bytes = domain.asset(&hash)?.to_vec();
+                    Some((hash, bytes))
+                })
+                .collect()
+        })
+    }
+
     /// 若 MCP 已经将活跃工程切换到与启动锁不同的路径，则释放旧的启动 `.yeban.lock`。
     pub fn release_startup_lock_if_path_changed(&self, current_path: Option<&Path>) {
         let mut guard = self

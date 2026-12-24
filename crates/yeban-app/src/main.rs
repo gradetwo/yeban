@@ -1421,6 +1421,28 @@ fn run_gui(
         undo_display.undoable, undo_display.undone, undo_display.branch
     )]);
 
+    // 权威 CAS 池 → UndoPort 会话池同步：MCP 侧 `yeban_import_audio` 写入的素材字节必须
+    // 在 UI 线程可见（波形/播放/另存），不能等到重开工程才恢复。
+    #[cfg(feature = "in-process-mcp")]
+    let _authority_asset_sync = in_process_mcp.as_ref().map(|mount| {
+        let authority = mount.project_authority();
+        let port = Rc::clone(&undo_port);
+        let last_revision = std::cell::Cell::new(authority.apply_revision());
+        let timer = Rc::new(yeban_app::ui_scheduler::UiTimer::default());
+        timer.start(
+            slint::TimerMode::Repeated,
+            std::time::Duration::from_millis(150),
+            move || {
+                let revision = authority.apply_revision();
+                if revision != last_revision.get() {
+                    port.replace_assets(authority.asset_pool_snapshot());
+                    last_revision.set(revision);
+                }
+            },
+        );
+        timer
+    });
+
     #[cfg(feature = "in-process-mcp")]
     let _reprojection = match in_process_mcp.as_ref() {
         Some(mount) => {
