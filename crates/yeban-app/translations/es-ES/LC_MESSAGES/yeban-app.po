@@ -6913,8 +6913,8 @@ msgstr "Error al restaurar desde la copia de seguridad: error al copiar {} → {
 msgid "从备份恢复被拒绝：原工程文件已存在，未覆盖 {}"
 msgstr "Restauración desde copia de seguridad rechazada: el archivo de proyecto original ya existe, no se sobrescribe {}"
 
-msgid "写入注册表 `{}` 失败（退出码 {:?}）"
-msgstr "Error al escribir el registro `{}` (código de salida {:?})"
+msgid "写入注册表 `{}` 失败（退出码 {}）"
+msgstr "Error al escribir el registro `{}` (código de salida {})"
 
 msgid "分轨导出已取消：未选择输出目录，没有写出任何文件。若系统没有可用的文件夹对话框（Linux 缺少 xdg-desktop-portal 时常见），可在命令行用 --export-stems <目录> 导出；默认目录见导出分轨说明。"
 msgstr "Exportación de stems cancelada: no se seleccionó carpeta de salida, no se escribió ningún archivo. Si el sistema no tiene un diálogo de carpetas usable (común en Linux sin xdg-desktop-portal), exporta desde la línea de comandos con --export-stems <directorio>; consulta la ayuda de exportación de stems para la carpeta predeterminada."

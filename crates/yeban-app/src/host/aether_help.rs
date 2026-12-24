@@ -1724,9 +1724,11 @@ fn register_yeban_file_association() -> Result<std::path::PathBuf, String> {
                 .map_err(|error| crate::trf!("调用 reg.exe 失败：{}", error))?;
             if !status.success() {
                 return Err(crate::trf!(
-                    "写入注册表 `{}` 失败（退出码 {:?}）",
+                    "写入注册表 `{}` 失败（退出码 {}）",
                     key,
-                    status.code()
+                    status
+                        .code()
+                        .map_or_else(|| "unknown".to_owned(), |code| code.to_string())
                 ));
             }
         }
