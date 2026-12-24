@@ -1226,7 +1226,7 @@ const LIMITER: EffectGroup = EffectGroup {
 const CLIPPER: EffectGroup = EffectGroup {
     id: "clipper",
     title: "软削波器",
-    summary: "软膝削波：膝以下线性、膝以上渐近 ceiling（削波域严格不超过 ceiling；过采样重建后的观测峰值仍可能略高于 ceiling），带过采样抗混叠。\
+    summary: "软膝削波：膝以下线性、膝以上渐近 ceiling；纯湿（mix=1）链无论 os1/os2/os8 均在过采样重建后按 ceiling×trim 硬封顶（输出峰值严格不超过 ceiling），带过采样抗混叠与 trim 后级增益。过采样滤波引入的起音延迟（全湿采样级）不纳入离线 PDC 回执。\
               母带链位置在磁带饱和之后、限制器之前：先削 crest 降峰均比，限制器只兜底真峰值。",
     params: &[
         EffectParam {
@@ -2090,7 +2090,7 @@ const VOCAL_RIDER: EffectGroup = EffectGroup {
 const VOCAL_SHIFTER: EffectGroup = EffectGroup {
     id: "vocal_shifter",
     title: "实时共振峰移调器",
-    summary: "支持 ±12 半音实时移调与独立 ±12 半音共振峰塑形（含电子管驱动与干湿混合），可单槽铺底低八度暗嗓或高八度空灵气声",
+    summary: "支持 ±12 半音实时移调与独立 ±12 半音共振峰塑形（含电子管驱动与干湿混合），可单槽铺底低八度暗嗓或高八度空灵气声。粒度移调引入约 4.7–17 ms 起音延迟（随移调量变化）与短尾拖音，不纳入离线 PDC 回执；输出由 vocal_shifter_ceiling_db 硬封顶（缺省 ±1.0）",
     params: &[
         EffectParam {
             name: "vocal_shifter_pitch_st",
