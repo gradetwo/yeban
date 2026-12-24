@@ -1694,19 +1694,19 @@ fn sanitise_eq(params: EqParams) -> EqParams {
         low_gain: clamp_or(params.low_gain, -24.0, 24.0, 0.0),
         low_freq: clamp_or(params.low_freq, 20.0, 1000.0, 200.0),
         mid_gain: clamp_or(params.mid_gain, -24.0, 24.0, 0.0),
-        mid_freq: clamp_or(params.mid_freq, 20.0, 16000.0, 1000.0),
+        mid_freq: clamp_or(params.mid_freq, 20.0, 20000.0, 1000.0),
         mid_q: clamp_or(params.mid_q, 0.3, 24.0, 0.9),
         mid2_gain: clamp_or(params.mid2_gain, -24.0, 24.0, 0.0),
-        mid2_freq: clamp_or(params.mid2_freq, 20.0, 16000.0, 3000.0),
+        mid2_freq: clamp_or(params.mid2_freq, 20.0, 20000.0, 3000.0),
         mid2_q: clamp_or(params.mid2_q, 0.3, 24.0, 0.9),
         mid3_gain: clamp_or(params.mid3_gain, -24.0, 24.0, 0.0),
-        mid3_freq: clamp_or(params.mid3_freq, 20.0, 16000.0, 500.0),
+        mid3_freq: clamp_or(params.mid3_freq, 20.0, 20000.0, 500.0),
         mid3_q: clamp_or(params.mid3_q, 0.3, 24.0, 1.2),
         mid4_gain: clamp_or(params.mid4_gain, -24.0, 24.0, 0.0),
-        mid4_freq: clamp_or(params.mid4_freq, 20.0, 16000.0, 5000.0),
+        mid4_freq: clamp_or(params.mid4_freq, 20.0, 20000.0, 5000.0),
         mid4_q: clamp_or(params.mid4_q, 0.3, 24.0, 1.2),
         high_gain: clamp_or(params.high_gain, -24.0, 24.0, 0.0),
-        high_freq: clamp_or(params.high_freq, 1000.0, 16000.0, 4000.0),
+        high_freq: clamp_or(params.high_freq, 1000.0, 20000.0, 4000.0),
         low_ms: params.low_ms.min(2),
         mid_ms: params.mid_ms.min(2),
         mid2_ms: params.mid2_ms.min(2),
@@ -2309,5 +2309,25 @@ mod dyn_eq_stereo_and_q_tests {
             mono_peak <= ceiling + 1e-5,
             "mono peak={mono_peak} ceiling={ceiling}"
         );
+    }
+    #[test]
+    fn eq_bands_accept_full_20khz_audio_range() {
+        let params = ChannelStripParams {
+            eq: crate::shaping::EqParams {
+                mid_freq: 20_000.0,
+                mid2_freq: 19_000.0,
+                mid3_freq: 18_000.0,
+                mid4_freq: 17_000.0,
+                high_freq: 20_000.0,
+                ..ChannelStripParams::DEFAULT.eq
+            },
+            ..ChannelStripParams::DEFAULT
+        }
+        .sanitised();
+        assert_eq!(params.eq.mid_freq, 20_000.0);
+        assert_eq!(params.eq.mid2_freq, 19_000.0);
+        assert_eq!(params.eq.mid3_freq, 18_000.0);
+        assert_eq!(params.eq.mid4_freq, 17_000.0);
+        assert_eq!(params.eq.high_freq, 20_000.0);
     }
 }
