@@ -334,7 +334,7 @@ impl ChannelStripParams {
                 Self::MS_MID_MAX_HZ,
                 2000.0,
             ),
-            width: clamp_or(self.width, 0.0, 2.0, 1.0),
+            width: clamp_or(self.width, -2.0, 2.0, 1.0),
             width_crossover_hz: clamp_or(self.width_crossover_hz, 0.0, 2000.0, 0.0),
             width_slope: if self.width_slope.is_finite() && self.width_slope >= 18.0 {
                 24.0
@@ -387,8 +387,9 @@ pub struct ChannelStrip {
     deq_last_cut: f32,
     /// ④⁗ **M/S 中频**的峰值滤波器（`#346`）：只作用在 side/mid 分解后的 mid 上。
     ms_mid: Biquad,
-    /// ④⁗ mono-maker 的 **side 高通**（`#344`）：二阶，状态是左右声道**共用的那一条**
+    /// ④⁗ mono-maker 的 **side 高通**（`#344`）：四阶 Butterworth（两级二阶串联），状态左右共用。
     side_hp: Biquad,
+    side_hp2: Biquad,
     /// 分频宽度用的 **side 低通**（二阶 Butterworth）：保留低频 side 不被 `width` 缩放。
     side_width_lp: Biquad,
     side_width_lp2: Biquad,
@@ -449,12 +450,18 @@ fn configure_ms_mid(bq: &mut Biquad, sample_rate: f32, params: ChannelStripParam
     }
 }
 
-/// 把 mono-maker 的 side 高通配到转折频率（旁通时置为单位变换）。
-fn configure_mono_maker(bq: &mut Biquad, sample_rate: f32, mono_below_hz: f32) {
+/// 四阶 Butterworth 两节品质因数（低 Q + 高 Q 串联）；转折处合计 -3 dB、斜率 24 dB/oct。
+const MONO_MAKER_Q1: f32 = 0.541_196_1;
+const MONO_MAKER_Q2: f32 = 1.306_563;
+
+/// 把 mono-maker 的 side 高通配到转折频率（旁通时两节均置为单位变换）。
+fn configure_mono_maker(bq: &mut Biquad, bq2: &mut Biquad, sample_rate: f32, mono_below_hz: f32) {
     if mono_below_hz <= MONO_BELOW_BYPASS_HZ {
         *bq = Biquad::identity();
+        *bq2 = Biquad::identity();
     } else {
-        bq.highpass(sample_rate, mono_below_hz, HpfParams::Q);
+        bq.highpass(sample_rate, mono_below_hz, MONO_MAKER_Q1);
+        bq2.highpass(sample_rate, mono_below_hz, MONO_MAKER_Q2);
     }
 }
 
@@ -533,6 +540,7 @@ impl ChannelStrip {
         let mid = 0.5 * (l + r);
         let mut side = [0.5 * (l - r)];
         self.side_hp.process_mono_in_place(&mut side, 1);
+        self.side_hp2.process_mono_in_place(&mut side, 1);
         (mid + side[0], mid - side[0])
     }
 
@@ -710,7 +718,13 @@ impl ChannelStrip {
         let mut deq_l = Biquad::identity();
         configure_deq_peak(&mut deq_l, sample_rate, params.dyn_eq, 0.0);
         let mut side_hp = Biquad::identity();
-        configure_mono_maker(&mut side_hp, sample_rate, params.mono_below_hz);
+        let mut side_hp2 = Biquad::identity();
+        configure_mono_maker(
+            &mut side_hp,
+            &mut side_hp2,
+            sample_rate,
+            params.mono_below_hz,
+        );
         let mut side_width_lp = Biquad::identity();
         let mut side_width_lp2 = Biquad::identity();
         configure_width_split(&mut side_width_lp, sample_rate, params.width_crossover_hz);
@@ -739,6 +753,7 @@ impl ChannelStrip {
             deq_last_cut: 0.0,
             ms_mid,
             side_hp,
+            side_hp2,
             side_width_lp,
             side_width_lp2,
             filter_l,
@@ -800,7 +815,12 @@ impl ChannelStrip {
             self.deq_env = 0.0;
         }
         if params.mono_below_hz != self.params.mono_below_hz {
-            configure_mono_maker(&mut self.side_hp, self.sample_rate, params.mono_below_hz);
+            configure_mono_maker(
+                &mut self.side_hp,
+                &mut self.side_hp2,
+                self.sample_rate,
+                params.mono_below_hz,
+            );
         }
         if params.width_crossover_hz != self.params.width_crossover_hz
             || params.width_slope != self.params.width_slope
@@ -867,7 +887,12 @@ impl ChannelStrip {
         self.deq_release =
             libm::expf(-1.0 / ((self.params.dyn_eq.release_ms * 0.001) * sample_rate).max(1.0));
         self.deq_last_cut = 0.0;
-        configure_mono_maker(&mut self.side_hp, sample_rate, self.params.mono_below_hz);
+        configure_mono_maker(
+            &mut self.side_hp,
+            &mut self.side_hp2,
+            sample_rate,
+            self.params.mono_below_hz,
+        );
         configure_width_split(
             &mut self.side_width_lp,
             sample_rate,
@@ -890,6 +915,7 @@ impl ChannelStrip {
         self.deq_l.clear_state();
         self.deq_env = 0.0;
         self.side_hp.clear_state();
+        self.side_hp2.clear_state();
         self.side_width_lp.clear_state();
         self.side_width_lp2.clear_state();
         self.ms_mid.clear_state();
@@ -918,7 +944,8 @@ impl ChannelStrip {
                 }))
             && (!self.params.compressor_enabled || self.compressor.is_idle_silent())
             && (self.params.ms_mid_gain_db == 0.0 || self.ms_mid.is_state_zero())
-            && (self.params.mono_below_hz == 0.0 || self.side_hp.is_state_zero())
+            && (self.params.mono_below_hz == 0.0
+                || (self.side_hp.is_state_zero() && self.side_hp2.is_state_zero()))
             && (self.params.width_crossover_hz == 0.0
                 || self.params.width == 1.0
                 || (self.side_width_lp.is_state_zero() && self.side_width_lp2.is_state_zero()))
@@ -1080,6 +1107,7 @@ impl ChannelStrip {
         if self.params.mono_below_hz > MONO_BELOW_BYPASS_HZ {
             let mut side_buf = [0.0f32; EQ_CHUNK_FRAMES];
             self.side_hp.process_mono_in_place(&mut side_buf, n);
+            self.side_hp2.process_mono_in_place(&mut side_buf, n);
             for (slot, &side) in samples.iter_mut().zip(&side_buf[..n]) {
                 *slot += side;
             }
@@ -1234,6 +1262,7 @@ impl ChannelStrip {
                 *side = 0.5 * (l - r);
             }
             self.side_hp.process_mono_in_place(&mut side_buf, n);
+            self.side_hp2.process_mono_in_place(&mut side_buf, n);
             for ((l, r), (&m, &side)) in left[..n]
                 .iter_mut()
                 .zip(&mut right[..n])
@@ -1876,6 +1905,60 @@ mod dyn_eq_stereo_and_q_tests {
                 "pink noise slope={slope} residual={e_err}"
             );
         }
+    }
+
+    #[test]
+    fn mono_maker_fourth_order_has_steeper_side_slope() {
+        let sr = 48_000.0_f32;
+        let n = 4096usize;
+        let run = |freq: f32| -> f32 {
+            let side: Vec<f32> = (0..n)
+                .map(|i| 0.5 * libm::sinf(2.0 * core::f32::consts::PI * freq * i as f32 / sr))
+                .collect();
+            let mut l = side.clone();
+            let mut r: Vec<f32> = side.iter().map(|v| -v).collect();
+            let params = ChannelStripParams {
+                filter_enabled: false,
+                compressor_enabled: false,
+                mono_below_hz: 1000.0,
+                ..ChannelStripParams::DEFAULT
+            };
+            ChannelStrip::new(params, sr).process_stereo(&mut l, &mut r);
+            let side_out: Vec<f32> = l.iter().zip(&r).map(|(&a, &b)| 0.5 * (a - b)).collect();
+            let rms = (side_out[2048..].iter().map(|v| v * v).sum::<f32>() / 2048.0).sqrt();
+            rms / (0.5 / 2.0_f32.sqrt())
+        };
+        let at_cutoff = run(1000.0);
+        let below = run(500.0);
+        assert!(
+            (at_cutoff - 0.707).abs() < 0.08,
+            "1 kHz 应约 -3 dB，实际 {at_cutoff}"
+        );
+        assert!(below < 0.2, "半频 500 Hz 四阶应深度衰减，实际 {below}");
+    }
+
+    #[test]
+    fn negative_width_inverts_side_and_swaps_channels() {
+        let sr = 48_000.0_f32;
+        let mut l = vec![0.6_f32; 256];
+        let mut r = vec![-0.2_f32; 256];
+        let params = ChannelStripParams {
+            filter_enabled: false,
+            compressor_enabled: false,
+            width: -1.0,
+            ..ChannelStripParams::DEFAULT
+        };
+        ChannelStrip::new(params, sr).process_stereo(&mut l, &mut r);
+        for i in 64..256 {
+            assert!((l[i] + 0.2).abs() < 1e-5, "width=-1 应交换左右声道: {i}");
+            assert!((r[i] - 0.6).abs() < 1e-5, "width=-1 应交换左右声道: {i}");
+        }
+        let clamped = ChannelStripParams {
+            width: -9.0,
+            ..ChannelStripParams::DEFAULT
+        }
+        .sanitised();
+        assert_eq!(clamped.width, -2.0);
     }
 
     #[test]

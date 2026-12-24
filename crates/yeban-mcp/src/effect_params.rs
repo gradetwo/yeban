@@ -109,10 +109,10 @@ const CHANNEL_STRIP: EffectGroup = EffectGroup {
             name: "strip_width",
             aliases: &["channel_width"],
             unit: "",
-            min: 0.0,
+            min: -2.0,
             max: 2.0,
             default: 1.0,
-            doc: "立体声宽度（`#343`，M/S 缩放；1.0 = 原样，0.0 = 单声道，2.0 = 加倍）。纯单声道源（side=0）在数学上恒等不变，不会凭空制造立体声宽度",
+            doc: "立体声宽度（`#343`，M/S 缩放；1.0 = 原样，0.0 = 单声道，2.0 = 加倍，-1.0 = 侧声道反相并交换左右声道，-2.0 = 反相加倍）。纯单声道源（side=0）在数学上恒等不变，不会凭空制造立体声宽度",
         },
         EffectParam {
             name: "mono_below_hz",
@@ -121,7 +121,7 @@ const CHANNEL_STRIP: EffectGroup = EffectGroup {
             min: 0.0,
             max: 1000.0,
             default: 0.0,
-            doc: "mono-maker 转折频率（`#344`；≤ 0 = 旁通）。实现是二阶 side 高通而非 brickwall：转折处 side 约 -3 dB 且通带可能略有共振峰，不能当硬静音开关",
+            doc: "mono-maker 转折频率（`#344`；≤ 0 = 旁通）。实现是四阶 Butterworth side 高通（24 dB/oct，转折处约 -3 dB），不是 brickwall；低于转折一个八度处约 -24 dB，仍非硬静音开关",
         },
         EffectParam {
             name: "ms_side_gain_db",

@@ -456,20 +456,15 @@ pub fn project_audio_clips_with_tempo(
                 base_end.saturating_sub(start),
                 transform.stretch_ratio,
             ));
+            // 显式 fade 时长与摆放同在时间轴 tick / 输出帧域，不随素材 stretch_ratio 放大。
             let fade_in_frames = placement
                 .fade_in_ticks
                 .and_then(|ticks| timebase.sample_at(placement.start_tick.saturating_add(ticks)))
-                .map_or(0, |frame| {
-                    scale_frames(frame.saturating_sub(start), transform.stretch_ratio)
-                        .min(end - start)
-                });
+                .map_or(0, |frame| frame.saturating_sub(start).min(end - start));
             let fade_out_frames = placement
                 .fade_out_ticks
                 .and_then(|ticks| timebase.sample_at(base_end_tick.saturating_sub(ticks)))
-                .map_or(0, |frame| {
-                    scale_frames(base_end.saturating_sub(frame), transform.stretch_ratio)
-                        .min(end - start)
-                });
+                .map_or(0, |frame| base_end.saturating_sub(frame).min(end - start));
             let offset = i64::from(placement.offset_samples.unwrap_or(0));
             let shift = |frame: u64| -> u64 {
                 u64::try_from(
@@ -1083,5 +1078,68 @@ mod p0_interval_transform_tests {
             ea > 0.0 && eb > ea * 3.0,
             "第二段（源值更大）能量应显著高于第一段: ea={ea} eb={eb}"
         );
+    }
+}
+
+#[cfg(test)]
+mod placement_fade_domain_tests {
+    use super::*;
+    use yeban_model::{
+        AssetHash, ClipContent, ClipPlacement, ClipPoolEntry, EntityId, TrackV3, YebanProjectV1,
+    };
+
+    #[test]
+    fn explicit_fades_stay_in_timeline_domain_under_stretch() {
+        let mut project = YebanProjectV1::default();
+        let track_id = EntityId::new();
+        project.tracks.insert(
+            track_id,
+            TrackV3 {
+                id: track_id,
+                name: "Audio".to_owned(),
+                ..TrackV3::default()
+            },
+        );
+        let clip_id = EntityId::new();
+        project.clip_pool.insert(
+            clip_id,
+            ClipPoolEntry {
+                id: clip_id,
+                name: "clip".to_owned(),
+                content: ClipContent::Audio {
+                    asset: AssetHash::of_bytes(b"fade-domain"),
+                    gain_db: 0.0,
+                    stretch_ratio: 2.0,
+                    pitch_shift_cents: 0.0,
+                    reverse: false,
+                    pan: 0.0,
+                    send_db: -60.0,
+                },
+            },
+        );
+        let placement_id = EntityId::new();
+        let placement = ClipPlacement {
+            id: placement_id,
+            clip_id,
+            start_tick: 0,
+            duration_ticks: 960,
+            fade_in_ticks: Some(480),
+            fade_out_ticks: Some(480),
+            ..ClipPlacement::default()
+        };
+        project
+            .tracks
+            .get_mut(&track_id)
+            .expect("track")
+            .clips
+            .insert(placement_id, placement);
+        let schedules = project_audio_clips(&project);
+        let span = &schedules.get(&track_id).expect("track schedule").spans()[0];
+        let window = span.fade_window().expect("explicit fade window");
+        // 120 BPM / 48 kHz: 960 ticks（一拍）= 24000 帧；stretch=2 后摆放长 48000 帧；
+        // fade 480 ticks 仍应是 12000 输出帧，而不是被 stretch 放大到 24000。
+        assert_eq!(span.end - span.start, 48_000);
+        assert_eq!(window.fade_in_end - window.fade_in_start, 12_000);
+        assert_eq!(window.fade_out_end - window.fade_out_start, 12_000);
     }
 }

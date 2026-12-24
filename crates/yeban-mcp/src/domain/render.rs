@@ -6536,23 +6536,14 @@ fn build_source(
                 sample_rate,
             ))
         });
-        let fade_in_frames = u64::try_from(scale_clip_frames(
-            i64::try_from(fade_in_frames).unwrap_or(i64::MAX),
-            transform.stretch_ratio,
-        ))
-        .unwrap_or(u64::MAX)
-        .min(u64::try_from(end - start).unwrap_or(0));
+        // fade tick 与 placement 同在时间轴输出域，不随资产 stretch_ratio 缩放。
+        let fade_in_frames = fade_in_frames.min(u64::try_from(end - start).unwrap_or(0));
         let fade_out_frames = placement.fade_out_ticks.map_or(0, |ticks| {
             math::frames_at_tick(end_tick, PPQ, &tempo, sample_rate).saturating_sub(
                 math::frames_at_tick(end_tick.saturating_sub(ticks), PPQ, &tempo, sample_rate),
             )
         });
-        let fade_out_frames = u64::try_from(scale_clip_frames(
-            i64::try_from(fade_out_frames).unwrap_or(i64::MAX),
-            transform.stretch_ratio,
-        ))
-        .unwrap_or(u64::MAX)
-        .min(u64::try_from(end - start).unwrap_or(0));
+        let fade_out_frames = fade_out_frames.min(u64::try_from(end - start).unwrap_or(0));
         fade_entries.push((
             placement.id,
             ClipFadeInterval {

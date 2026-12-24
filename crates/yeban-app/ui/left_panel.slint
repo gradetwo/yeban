@@ -1060,6 +1060,7 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                         { id: "fx:reverb",      label: @tr("+ 插入 空间混响 Reverb") },
                         { id: "fx:compressor",  label: @tr("+ 插入 动态压缩 Compressor") },
                         { id: "fx:delay",       label: @tr("+ 插入 乒乓延迟 Delay") },
+                        { id: "fx:gate",        label: @tr("+ 插入 噪声门 Noise Gate") },
                     ] : PresetQuickRow {
                         preset-id: opt.id; label: opt.label; effect: true;
                         preview => { root.track-instrument-preview(root.selected-track-id, opt.id); }

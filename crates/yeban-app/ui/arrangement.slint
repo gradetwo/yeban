@@ -4399,6 +4399,7 @@ export component ArrangementViewport inherits Rectangle {
                     { id: "fx:reverb", label: @tr("效果槽 • 插入 空间混响 Reverb") },
                     { id: "fx:compressor", label: @tr("效果槽 • 插入 动态压缩 Compressor") },
                     { id: "fx:delay", label: @tr("效果槽 • 插入 乒乓延迟 Delay") },
+                    { id: "fx:gate", label: @tr("效果槽 • 插入 噪声门 Noise Gate") },
                 ] : Rectangle {
                     height: 28px;
                     border-radius: 4px;
@@ -4683,6 +4684,11 @@ export component ArrangementViewport inherits Rectangle {
                     a11y-id: "arrangement-track-context-instrument-delay";
                     label: @tr("效果槽 • 插入 乒乓延迟 Delay");
                     activate => { root.activate-track-context-item("instrument", "fx:delay"); }
+                }
+                TrackContextMenuItem {
+                    a11y-id: "arrangement-track-context-instrument-gate";
+                    label: @tr("效果槽 • 插入 噪声门 Noise Gate");
+                    activate => { root.activate-track-context-item("instrument", "fx:gate"); }
                 }
             }
         }

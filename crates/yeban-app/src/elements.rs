@@ -2840,6 +2840,10 @@ impl ElementRegistry {
                 "arrangement-track-context-instrument-delay",
                 "编曲轨道头右键菜单：插入乒乓延迟 Delay",
             ),
+            (
+                "arrangement-track-context-instrument-gate",
+                "编曲轨道头右键菜单：插入噪声门 Noise Gate",
+            ),
         ] {
             registry.add(id, ElementKind::Button, "arrangement.slint", label, false);
         }

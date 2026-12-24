@@ -1852,6 +1852,7 @@ export component MainWindow inherits Window {
             MenuItem { title: @tr("给当前轨插入 空间混响 Reverb"); activated => { root.command-execute("insert-reverb"); } }
             MenuItem { title: @tr("给当前轨插入 动态压缩 Compressor"); activated => { root.command-execute("insert-compressor"); } }
             MenuItem { title: @tr("给当前轨插入 乒乓延迟 Delay"); activated => { root.command-execute("insert-delay"); } }
+            MenuItem { title: @tr("给当前轨插入 噪声门 Noise Gate"); activated => { root.command-execute("insert-gate"); } }
             MenuSeparator {}
             MenuItem { title: @tr("均分所有轨道高度"); activated => { root.command-execute("normalize-heights"); } }
             MenuSeparator {}

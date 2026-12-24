@@ -829,6 +829,7 @@ pub(super) fn instrument_display_label(inst: &str) -> String {
         "fx:reverb" => "Reverb".to_owned(),
         "fx:compressor" | "fx:comp" => "Compressor".to_owned(),
         "fx:delay" => "Delay".to_owned(),
+        "fx:gate" => "Noise Gate".to_owned(),
         "sfz:default" => "SFZ 采样库...".to_owned(),
         _ => inst
             .strip_prefix("sfz:")
@@ -1879,6 +1880,10 @@ pub(super) fn dispatch_aether_command(ui: &MainWindow, cmd: &str, port: Option<&
         "insert-compressor" => {
             let id = ui.get_selected_track_index().max(1);
             ui.invoke_track_instrument_change(id, "fx:compressor".into());
+        }
+        "insert-gate" => {
+            let id = ui.get_selected_track_index().max(1);
+            ui.invoke_track_instrument_change(id, "fx:gate".into());
         }
         "normalize-heights" | "track-equal-heights" => ui.invoke_normalize_track_heights(),
         "track-toggle-headers-side" => {
@@ -3492,6 +3497,7 @@ pub fn wire_aether_actions(
                         | "fx:compressor"
                         | "fx:comp"
                         | "fx:delay"
+                        | "fx:gate"
                         | "sfz:default"
                 )
                 || inst_str.starts_with("sfz:");
