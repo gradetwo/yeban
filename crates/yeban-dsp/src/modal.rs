@@ -106,7 +106,7 @@ pub fn plate_ratio(m: u32, n: u32, aspect: f32) -> f32 {
 pub fn modal_ratio(index: usize, model: ModalModel, params: &ModalParams) -> f32 {
     let k = (index + 1) as u32;
     match model {
-        ModalModel::String => string_ratio(k, params.stiffness),
+        ModalModel::String => string_ratio(k, params.stiffness) / string_ratio(1, params.stiffness),
         ModalModel::Beam => beam_ratio(k, params.mix),
         ModalModel::Membrane => {
             let (m, n) = two_d_index(index);
@@ -827,7 +827,11 @@ impl ModalVoice {
             .coupling_ratio
             .clamp(COUPLING_RATIO_MIN, COUPLING_RATIO_MAX);
         self.coupling = params.coupling.clamp(0.0, COUPLING_MAX);
-        let (f_plus, f_minus) = coupled_eigenfrequencies(f0, f0 * ratio, self.coupling);
+        let (f_plus, f_minus) = if self.coupling == 0.0 {
+            (f0, f0)
+        } else {
+            coupled_eigenfrequencies(f0, f0 * ratio, self.coupling)
+        };
         self.resonator = ModalResonator::configure(sample_rate, f_plus, model, params);
         let v = f32::from(velocity.clamp(1, 127)) / 127.0;
         self.resonator.set_excitation_gain(v);
@@ -1445,5 +1449,41 @@ mod tests {
             tail_db > -30.0,
             "modal tail 20-100ms must remain audible (> -30 dBFS), got {tail_db:.2} dBFS"
         );
+    }
+    #[test]
+    fn modal_stiffness_preserves_fundamental_pitch_and_ratio_is_inert_without_coupling() {
+        for stiffness in [0.0f32, 0.0005, 0.2, 0.5] {
+            let params = ModalParams {
+                stiffness,
+                ..ModalParams::default()
+            };
+            let fundamental = modal_ratio(0, ModalModel::String, &params);
+            assert!(
+                (fundamental - 1.0).abs() < 1e-6,
+                "stiffness={stiffness} shifted f0 to ratio {fundamental}"
+            );
+        }
+        let params = ModalParams {
+            stiffness: 0.2,
+            ..ModalParams::default()
+        };
+        assert!(
+            modal_ratio(1, ModalModel::String, &params) > 2.0,
+            "stiffness must still stretch upper partials"
+        );
+        let centers: Vec<(f32, f32)> = [0.5f32, 1.0, 1.5, 3.0]
+            .into_iter()
+            .map(|ratio| {
+                let rendered = render_voice(ModalModel::String, 0.0, ratio, 8192);
+                peak_in(&rendered, 400.0, 480.0)
+            })
+            .collect();
+        let reference = centers[1].0;
+        for (ratio, (peak_hz, _)) in [0.5f32, 1.0, 1.5, 3.0].into_iter().zip(centers) {
+            assert!(
+                (peak_hz - reference).abs() < 3.0,
+                "coupling=0 ratio={ratio} changed f0 peak from {reference} to {peak_hz}"
+            );
+        }
     }
 }
