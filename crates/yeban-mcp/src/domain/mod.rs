@@ -9638,6 +9638,23 @@ fn apply_save(
 }
 
 /// `yeban_save_preset` 的施加：把 `plan` 里已校验的预制写进用户库。
+/// 各 `scope` 的快照**不捕获**内容（回执逐项披露，不把“整轨快照”误当成完整工程副本）。
+#[must_use]
+pub fn preset_snapshot_omissions(
+    scope: yeban_model::preset::PresetScope,
+) -> &'static [&'static str] {
+    match scope {
+        yeban_model::preset::PresetScope::Track => &[
+            "trackColor",
+            "automationLanes",
+            "clipPlacements",
+            "folderId",
+        ],
+        yeban_model::preset::PresetScope::Instrument => &[],
+    }
+}
+
+/// `yeban_save_preset` 的施加：把 `plan` 里已校验的预制写进用户库。
 fn apply_save_preset(
     preset: &Preset,
     path: &Path,
@@ -9645,16 +9662,30 @@ fn apply_save_preset(
     track_id: &EntityId,
 ) -> Result<ToolResponse, Fault> {
     preset::write_user_preset_file(path, preset)?;
+    let scope = if preset.scope == yeban_model::preset::PresetScope::Track {
+        "track"
+    } else {
+        "instrument"
+    };
+    let omissions = preset_snapshot_omissions(preset.scope);
     Ok(ToolResponse::success(serde_json::json!({
         "saved": true,
         "id": preset.id,
         "name": preset.name,
         "instrument": preset.instrument,
-        "scope": if preset.scope == yeban_model::preset::PresetScope::Track { "track" } else { "instrument" },
+        "scope": scope,
         "path": path.display().to_string(),
         "overwritten": overwritten,
         "trackId": track_id.to_canonical_string(),
-        "note": "已写用户预制库；不改工程。要进工程包须保存工程（导出缺省带出用户预制）。",
+        "notCaptured": omissions,
+        "note": if omissions.is_empty() {
+            "已写用户预制库；不改工程。要进工程包须保存工程（导出缺省带出用户预制）。".to_owned()
+        } else {
+            format!(
+                "已写用户预制库；不改工程。scope=track 是处理/混音快照（设备链、发送、推子、声像、静音/独奏、宏），未捕获 {}；需要这些内容请另存工程或模板。",
+                omissions.join(" / ")
+            )
+        },
     })))
 }
 

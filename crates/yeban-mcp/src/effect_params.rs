@@ -187,6 +187,15 @@ const CHANNEL_STRIP: EffectGroup = EffectGroup {
             doc: "分频立体声宽度转折频率（0 = 全频段 M/S 宽度；>0 时按 S_lo + (S_raw - S_lo) * width 仅对高于该频率的 side 应用 strip_width，位于压缩器之后、M/S 与输出增益之前；width=1 时旁通）",
         },
         EffectParam {
+            name: "strip_width_bass_mono",
+            aliases: &["width_bass_mono"],
+            unit: "",
+            min: 0.0,
+            max: 1.0,
+            default: 0.0,
+            doc: "分频宽度低频单声道化量（0..=1）：仅 `strip_width_crossover_hz > 0` 时生效，位于转折频率以下的 side 乘以 `1 - 值`，而高于转折的 side 仍按 `strip_width` 展宽。`1` 即 bass-mono + wide-highs 组合；缺省 0 保持旧行为",
+        },
+        EffectParam {
             name: "strip_width_slope",
             aliases: &["width_slope"],
             unit: "dB/oct",

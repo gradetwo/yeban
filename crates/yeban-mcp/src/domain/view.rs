@@ -8,7 +8,7 @@ use super::error::Fault;
 use crate::tools::ErrorCode;
 
 /// 允许的字段选择器（白名单；`snake_case` 与 `schemas/project.schema.json` 一致）。
-pub const SELECTORS: [&str; 42] = [
+pub const SELECTORS: [&str; 44] = [
     "dirty",
     "activePath",
     "pendingProposals",
@@ -23,7 +23,9 @@ pub const SELECTORS: [&str; 42] = [
     "master_bus_track_id",
     "time_signature",
     "tempo_map",
+    "tempo_map_points",
     "time_signature_map",
+    "time_signature_map_points",
     "key_signature",
     "audio_config",
     "transport",
@@ -311,6 +313,31 @@ struct ProjectViewShallow<'a> {
 fn serialize_view<T: serde::Serialize + ?Sized>(value: &T, label: &str) -> Result<Value, Fault> {
     serde_json::to_value(value).map_err(|error| Fault::io_msg(format!("{label}: {error}")))
 }
+/// `tempo_map` 的**数值 tick 升序**读数（JSON 对象的键序由序列化器按字符串排，不能当顺序用）。
+#[must_use]
+pub fn tempo_map_points_value(map: &std::collections::BTreeMap<u64, f64>) -> Value {
+    Value::Array(
+        map.iter()
+            .map(|(tick, bpm)| serde_json::json!({ "tick": tick, "bpm": bpm }))
+            .collect(),
+    )
+}
+
+/// `time_signature_map` 的**数值 tick 升序**读数（与 `tempo_map_points` 同口径）。
+#[must_use]
+pub fn time_signature_map_points_value(
+    map: &std::collections::BTreeMap<u64, yeban_model::TimeSignature>,
+) -> Value {
+    Value::Array(
+        map.iter()
+            .filter_map(|(tick, signature)| {
+                serde_json::to_value(signature)
+                    .ok()
+                    .map(|value| serde_json::json!({ "tick": tick, "timeSignature": value }))
+            })
+            .collect(),
+    )
+}
 
 /// 稀疏视图：`fields` 为空时是工程的**稀疏顶层视图**（`clip_pool` 只给摘要）；
 /// `fields` 非空且全部属于白名单 [`SELECTORS`] 时，直接按需序列化被选字段，跳过无关大对象与全池音符扫描。
@@ -397,6 +424,14 @@ pub fn project_view(project: &YebanProjectV1, fields: &[String]) -> Result<Value
         ),
     );
     object.insert("clip_pool".to_owned(), clip_pool_summary(project));
+    object.insert(
+        "tempo_map_points".to_owned(),
+        tempo_map_points_value(&project.tempo_map),
+    );
+    object.insert(
+        "time_signature_map_points".to_owned(),
+        time_signature_map_points_value(&project.time_signature_map),
+    );
     add_placement_id_aliases(&mut object);
     if fields.is_empty() {
         return Ok(Value::Object(object));
@@ -566,10 +601,22 @@ fn project_view_sparse_direct(project: &YebanProjectV1, fields: &[String]) -> Re
             "tempo_map" => {
                 out.insert("tempo_map".to_owned(), to_val(&project.tempo_map)?);
             }
+            "tempo_map_points" => {
+                out.insert(
+                    "tempo_map_points".to_owned(),
+                    tempo_map_points_value(&project.tempo_map),
+                );
+            }
             "time_signature_map" => {
                 out.insert(
                     "time_signature_map".to_owned(),
                     to_val(&project.time_signature_map)?,
+                );
+            }
+            "time_signature_map_points" => {
+                out.insert(
+                    "time_signature_map_points".to_owned(),
+                    time_signature_map_points_value(&project.time_signature_map),
                 );
             }
             "key_signature" => {
@@ -923,5 +970,27 @@ mod selector_tests {
         let data = project_view(&project, &query.fields).expect("sparse view");
         assert!(data.get("tracks").is_some());
         assert!(data.get("clip_pool").is_some());
+    }
+
+    /// `ISS-MY0GY51W`：`tempo_map` 的 JSON 对象键序是字符串字典序，排序读数必须走数值 tick 升序数组。
+    #[test]
+    fn tempo_map_points_are_numerically_sorted_and_available_via_selector() {
+        let mut project = YebanProjectV1::default();
+        project.tempo_map.insert(10_080, 90.0);
+        project.tempo_map.insert(1_440, 120.0);
+        project.tempo_map.insert(2_880, 140.0);
+        let points = super::tempo_map_points_value(&project.tempo_map);
+        let ticks: Vec<u64> = points
+            .as_array()
+            .expect("points array")
+            .iter()
+            .map(|point| point["tick"].as_u64().expect("numeric tick"))
+            .collect();
+        assert_eq!(ticks, vec![1_440, 2_880, 10_080]);
+        let query = parse(json!({"fields": ["tempo_map_points"]}).as_object().unwrap())
+            .expect("tempo_map_points selector must be accepted");
+        let data = project_view(&project, &query.fields).expect("sparse view");
+        assert_eq!(data["tempo_map_points"].as_array().unwrap().len(), 3);
+        assert_eq!(data["tempo_map_points"][0]["tick"], 1_440);
     }
 }

@@ -1231,6 +1231,9 @@ impl StripProjection {
             }
             "strip_width" | "channel_width" => self.params.width = value,
             "mono_below_hz" | "mono_maker_hz" => self.params.mono_below_hz = value,
+            "strip_width_bass_mono" | "width_bass_mono" => {
+                self.params.width_bass_mono = value;
+            }
             "ms_side_gain_db" | "ms_side_gain" => self.params.ms_side_gain_db = value,
             "ms_mid_gain_db" | "ms_mid_gain" => self.params.ms_mid_gain_db = value,
             "ms_mid_freq_hz" | "ms_mid_freq" => self.params.ms_mid_freq_hz = value,
@@ -2213,8 +2216,8 @@ mod tests {
     fn strip_param_names_agrees_with_strip_of() {
         assert_eq!(
             StripField::SPELLINGS.len(),
-            101,
-            "通道条识别名表应为 101 项"
+            105,
+            "通道条识别名表应为 105 项"
         );
         for (spelling, _) in StripField::SPELLINGS {
             let device = DeviceDefinition {

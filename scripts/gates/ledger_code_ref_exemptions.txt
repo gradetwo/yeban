@@ -423,7 +423,6 @@ docs/ledger/op-origin-mcp-notes.md automation.rs:1322
 docs/ledger/op-origin-mcp-notes.md crates/yeban-mcp/src/domain/extension_audit.rs:525
 docs/ledger/op-origin-mcp-notes.md crates/yeban-mcp/tests/extension_tools.rs:1293
 docs/ledger/op-origin-mcp-notes.md crates/yeban-mcp/tests/extension_tools.rs:1299
-docs/ledger/op-origin-mcp-notes.md domain/automation.rs:1322
 docs/ledger/op-origin-mcp-notes.md domain/import_audio.rs:1067
 docs/ledger/op-origin-mcp-notes.md domain/import_musicxml.rs:633
 docs/ledger/op-origin-mcp-notes.md extension_audit.rs:727

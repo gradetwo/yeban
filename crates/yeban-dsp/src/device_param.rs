@@ -225,6 +225,9 @@ pub enum StripField {
     WidthSlope,
     /// mono-maker 的转折频率（Hz，`0` = 旁通）。`mono_below_hz` / `mono_maker_hz`。
     MonoBelowHz,
+    /// 分频宽度低频 side 衰减（0..=1，`1` = 低频全单声道、高频仍按 width 展宽）。
+    /// `strip_width_bass_mono` / `width_bass_mono`。
+    WidthBassMono,
     /// M/S 侧频增益（dB，`0` = 旁通）。`ms_side_gain_db` / `ms_side_gain`。
     MsSideGainDb,
     /// M/S 中频增益（dB，`0` = 旁通）。`ms_mid_gain_db` / `ms_mid_gain`。
@@ -392,6 +395,8 @@ impl StripField {
         ("dyn_eq_attack_ms", Self::DynEqAttackMs),
         ("deq_release_ms", Self::DynEqReleaseMs),
         ("dyn_eq_release_ms", Self::DynEqReleaseMs),
+        ("strip_width_bass_mono", Self::WidthBassMono),
+        ("width_bass_mono", Self::WidthBassMono),
         ("ms_side_gain_db", Self::MsSideGainDb),
         ("ms_side_gain", Self::MsSideGainDb),
         ("ms_mid_gain_db", Self::MsMidGainDb),
@@ -466,6 +471,7 @@ impl StripField {
             Self::WidthCrossoverHz => "strip_width_crossover_hz",
             Self::WidthSlope => "strip_width_slope",
             Self::MonoBelowHz => "mono_below_hz",
+            Self::WidthBassMono => "strip_width_bass_mono",
             Self::MsSideGainDb => "ms_side_gain_db",
             Self::MsMidGainDb => "ms_mid_gain_db",
             Self::MsMidFreqHz => "ms_mid_freq_hz",
@@ -544,6 +550,7 @@ impl StripField {
             Self::WidthCrossoverHz => params.width_crossover_hz,
             Self::WidthSlope => params.width_slope,
             Self::MonoBelowHz => params.mono_below_hz,
+            Self::WidthBassMono => params.width_bass_mono,
             Self::MsSideGainDb => params.ms_side_gain_db,
             Self::MsMidGainDb => params.ms_mid_gain_db,
             Self::MsMidFreqHz => params.ms_mid_freq_hz,
@@ -606,6 +613,7 @@ impl StripField {
             Self::WidthCrossoverHz => params.width_crossover_hz = value,
             Self::WidthSlope => params.width_slope = value,
             Self::MonoBelowHz => params.mono_below_hz = value,
+            Self::WidthBassMono => params.width_bass_mono = value,
             Self::MsSideGainDb => params.ms_side_gain_db = value,
             Self::MsMidGainDb => params.ms_mid_gain_db = value,
             Self::MsMidFreqHz => params.ms_mid_freq_hz = value,

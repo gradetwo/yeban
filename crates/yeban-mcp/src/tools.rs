@@ -2794,7 +2794,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         spec_id: "MCP-TOOL-EXT-SAVE-PRESET",
         name: "yeban_save_preset",
         category: ToolCategory::Edit,
-        summary: "把当前轨状态另存为一份用户预制：从轨上的 `Preset:` 设备收通道条与四件、从 `SendToAux` 边收发送、取轨宏数组，写进用户预制库，标识 `user:<ulid>`。不改工程、不动提交图谱；要进工程包须保存工程。名重复 ⇒ `CONFLICT`（`overwrite:true` 才覆盖）。单份超 64 KiB ⇒ 拒绝保存。轨未绑定已知乐器 ⇒ `INVALID_PARAMETER_RANGE`。",
+        summary: "把当前轨状态另存为一份用户预制：从轨上的 `Preset:` 设备收通道条与四件、从 `SendToAux` 边收发送、取轨宏数组，写进用户预制库，标识 `user:<ulid>`。不改工程、不动提交图谱；要进工程包须保存工程。`scope: \"track\"` 是处理/混音快照（设备链、发送、推子、声像、静音/独奏、宏），**不捕获**轨道颜色、自动化泳道、片段摆放与文件夹归属，回执 `notCaptured` 会逐项披露。名重复 ⇒ `CONFLICT`（`overwrite:true` 才覆盖）。单份超 64 KiB ⇒ 拒绝保存。轨未绑定已知乐器 ⇒ `INVALID_PARAMETER_RANGE`。",
         scope: Scope::AppAdmin,
         side_effect: SideEffect::Disk,
         params: &[
@@ -2816,7 +2816,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "scope",
                 "string",
                 false,
-                "`instrument`（乐器调优，缺省）| `track`（整轨快照，另记 mute/solo）；其它值 ⇒ `INVALID_PARAMETER_RANGE`",
+                "`instrument`（乐器调优，缺省）| `track`（整轨处理/混音快照：设备链、发送、推子、声像、静音/独奏、宏；不含轨道颜色、自动化、片段、文件夹）；其它值 ⇒ `INVALID_PARAMETER_RANGE`",
             ),
             param(
                 "overwrite",

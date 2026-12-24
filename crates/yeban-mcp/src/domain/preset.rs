@@ -2656,13 +2656,18 @@ pub fn nest_strip(pairs: &[(String, f32)]) -> Value {
         "output_gain_db",
         "width",
         "mono_below_hz",
+        "strip_width_bass_mono",
         "ms_side_gain_db",
         "ms_mid_gain_db",
         "ms_mid_freq_hz",
     ] {
-        if let Some(value) = get(key) {
-            let out_key = if key == "width" { "width" } else { key };
-            strip.insert(out_key.to_owned(), Value::from(value));
+        let found = get(key).or_else(|| {
+            (key == "strip_width_bass_mono")
+                .then(|| get("width_bass_mono"))
+                .flatten()
+        });
+        if let Some(value) = found {
+            strip.insert(key.to_owned(), Value::from(value));
         }
     }
     if let Some(value) = get("strip_width") {
@@ -3974,5 +3979,26 @@ mod category_validation_tests {
             format!("{error:?}").contains("不能为空"),
             "error must explain non-empty requirement: {error:?}"
         );
+    }
+}
+
+#[cfg(test)]
+mod snapshot_omissions_tests {
+    use crate::domain::preset_snapshot_omissions;
+    use yeban_model::preset::PresetScope;
+
+    /// `ISS-MY0BVYPV`：scope=track 的回执必须逐项披露未捕获的轨道颜色/自动化/片段/文件夹。
+    #[test]
+    fn track_scope_lists_uncaptured_state_and_instrument_scope_is_empty() {
+        assert_eq!(
+            preset_snapshot_omissions(PresetScope::Track),
+            &[
+                "trackColor",
+                "automationLanes",
+                "clipPlacements",
+                "folderId"
+            ]
+        );
+        assert!(preset_snapshot_omissions(PresetScope::Instrument).is_empty());
     }
 }

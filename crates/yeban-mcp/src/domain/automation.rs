@@ -449,6 +449,22 @@ fn device_param_names(device: &DeviceDefinition) -> Vec<String> {
         .collect()
 }
 
+/// 参数名寻址是否命中：除大小写不敏感的字面相等外，也接受 `DeviceParamField` 同一字段的
+/// 规范名/别名互认（例如设备存 `vocal_rider_mix`，自动化传 `rider_mix` 或反之）。
+/// 只在两边都能解析到同一个字段落点时视为同名，避免把不同器件族的同名别名混为一谈。
+fn device_param_name_matches(stored: &str, requested: &str) -> bool {
+    if stored.eq_ignore_ascii_case(requested) {
+        return true;
+    }
+    let (Some((stored_group, stored_param)), Some((requested_group, requested_param))) = (
+        crate::effect_params::recognise(stored),
+        crate::effect_params::recognise(requested),
+    ) else {
+        return false;
+    };
+    stored_group.id == requested_group.id && stored_param.name == requested_param.name
+}
+
 /// `0..N-1` 形式的合法区间文本；`count == 0` 时给 `无`（空集合没有合法下标）。
 fn valid_range_text(count: usize) -> String {
     if count == 0 {
@@ -524,7 +540,7 @@ pub fn resolve_device_param_address(
         names
             .iter()
             .enumerate()
-            .filter(|(_, stored)| stored.eq_ignore_ascii_case(name))
+            .filter(|(_, stored)| device_param_name_matches(stored, name))
             .map(|(index, _)| index)
             .collect()
     });
@@ -572,7 +588,7 @@ pub fn resolve_device_param_address(
             let at_index = names
                 .get(index)
                 .ok_or_else(|| param_index_out_of_range(&track_text, slot_index, index, &names))?;
-            if at_index.eq_ignore_ascii_case(name) {
+            if device_param_name_matches(at_index, name) {
                 return Ok((index, at_index.clone()));
             }
             if name_matches.is_empty() {
@@ -1308,5 +1324,24 @@ mod midi_cc_channel_tests {
             target,
             AutomationTarget::MidiCc { channel: None, .. }
         ));
+    }
+}
+
+#[cfg(test)]
+mod device_param_alias_tests {
+    use super::device_param_name_matches;
+
+    /// `ISS-MY0LGH8F`：设备里存规范名时，自动化按别名寻址必须命中同一字段；不同字段不得误配。
+    #[test]
+    fn vocal_rider_canonical_and_alias_names_resolve_as_same_param() {
+        assert!(device_param_name_matches("vocal_rider_mix", "rider_mix"));
+        assert!(device_param_name_matches("rider_mix", "vocal_rider_mix"));
+        assert!(device_param_name_matches("VOCAL_RIDER_MIX", "Rider_Mix"));
+        assert!(device_param_name_matches("delay_feedback", "delay_fb"));
+        assert!(!device_param_name_matches(
+            "vocal_rider_mix",
+            "vocal_rider_target_db"
+        ));
+        assert!(!device_param_name_matches("vocal_rider_mix", "delay_mix"));
     }
 }

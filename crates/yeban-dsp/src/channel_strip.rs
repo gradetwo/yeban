@@ -247,6 +247,8 @@ pub struct ChannelStripParams {
     pub width: f32,
     /// 分频立体声宽度转折频率（Hz，0..=2000；`0` = 全频段 M/S 宽度，>0 时仅高于该频率的 side 应用 `width` 缩放）。
     pub width_crossover_hz: f32,
+    /// 分频点以下 side 的衰减量（0..=1，默认 0；1 = 低频 side 完全静音实现 bass-mono，高频仍按 `width` 展宽）。
+    pub width_bass_mono: f32,
     /// 分频立体声宽度低通斜率（dB/oct，12 或 24；默认 12 = 单级二阶 Butterworth；24 = 两级级联，REQ-13）。
     pub width_slope: f32,
     /// M/S 侧频增益（dB，全频段 side 线性缩放；`0` = 旁通，±18 dB 钳制）。
@@ -308,6 +310,7 @@ impl ChannelStripParams {
         ms_mid_freq_hz: 2000.0,
         width: 1.0,
         width_crossover_hz: 0.0,
+        width_bass_mono: 0.0,
         width_slope: 12.0,
         mono_below_hz: MONO_BELOW_BYPASS_HZ,
         output_gain_db: 0.0,
@@ -336,6 +339,7 @@ impl ChannelStripParams {
             ),
             width: clamp_or(self.width, -2.0, 2.0, 1.0),
             width_crossover_hz: clamp_or(self.width_crossover_hz, 0.0, 2000.0, 0.0),
+            width_bass_mono: clamp_or(self.width_bass_mono, 0.0, 1.0, 0.0),
             width_slope: if self.width_slope.is_finite() && self.width_slope >= 18.0 {
                 24.0
             } else {
@@ -393,6 +397,9 @@ pub struct ChannelStrip {
     /// 分频宽度用的 **side 低通**（二阶 Butterworth）：保留低频 side 不被 `width` 缩放。
     side_width_lp: Biquad,
     side_width_lp2: Biquad,
+    /// 分频宽度的高频 side 高通（仅 `width_bass_mono > 0` 时启用，避免用 raw-lowpass 的相位残差漏低频）。
+    side_width_hp: Biquad,
+    side_width_hp2: Biquad,
     /// ③ 级状态，**左**声道（24 dB/oct Ladder）。
     filter_l: LadderFilter,
     /// ③ 级状态，**右**声道（24 dB/oct Ladder）。
@@ -476,6 +483,15 @@ fn configure_width_split(bq: &mut Biquad, sample_rate: f32, crossover_hz: f32) {
         *bq = Biquad::identity();
     } else {
         bq.lowpass(sample_rate, crossover_hz, HpfParams::Q);
+    }
+}
+
+/// 分频宽度的 side 高通（与低通同截止/Q；bass-mono 需要真正衰减低频而不是 raw - lowpass）。
+fn configure_width_split_hp(bq: &mut Biquad, sample_rate: f32, crossover_hz: f32) {
+    if crossover_hz <= 0.0 {
+        *bq = Biquad::identity();
+    } else {
+        bq.highpass(sample_rate, crossover_hz, HpfParams::Q);
     }
 }
 
@@ -727,9 +743,13 @@ impl ChannelStrip {
         );
         let mut side_width_lp = Biquad::identity();
         let mut side_width_lp2 = Biquad::identity();
+        let mut side_width_hp = Biquad::identity();
+        let mut side_width_hp2 = Biquad::identity();
         configure_width_split(&mut side_width_lp, sample_rate, params.width_crossover_hz);
+        configure_width_split_hp(&mut side_width_hp, sample_rate, params.width_crossover_hz);
         if params.width_slope >= 18.0 {
             configure_width_split(&mut side_width_lp2, sample_rate, params.width_crossover_hz);
+            configure_width_split_hp(&mut side_width_hp2, sample_rate, params.width_crossover_hz);
         }
         let mut ms_mid = Biquad::identity();
         configure_ms_mid(&mut ms_mid, sample_rate, params);
@@ -756,6 +776,8 @@ impl ChannelStrip {
             side_hp2,
             side_width_lp,
             side_width_lp2,
+            side_width_hp,
+            side_width_hp2,
             filter_l,
             filter_r,
             filter_lp12_l,
@@ -830,9 +852,19 @@ impl ChannelStrip {
                 self.sample_rate,
                 params.width_crossover_hz,
             );
+            configure_width_split_hp(
+                &mut self.side_width_hp,
+                self.sample_rate,
+                params.width_crossover_hz,
+            );
             if params.width_slope >= 18.0 {
                 configure_width_split(
                     &mut self.side_width_lp2,
+                    self.sample_rate,
+                    params.width_crossover_hz,
+                );
+                configure_width_split_hp(
+                    &mut self.side_width_hp2,
                     self.sample_rate,
                     params.width_crossover_hz,
                 );
@@ -898,6 +930,16 @@ impl ChannelStrip {
             sample_rate,
             self.params.width_crossover_hz,
         );
+        configure_width_split_hp(
+            &mut self.side_width_hp,
+            sample_rate,
+            self.params.width_crossover_hz,
+        );
+        configure_width_split_hp(
+            &mut self.side_width_hp2,
+            sample_rate,
+            self.params.width_crossover_hz,
+        );
         configure_ms_mid(&mut self.ms_mid, sample_rate, self.params);
     }
 
@@ -918,6 +960,8 @@ impl ChannelStrip {
         self.side_hp2.clear_state();
         self.side_width_lp.clear_state();
         self.side_width_lp2.clear_state();
+        self.side_width_hp.clear_state();
+        self.side_width_hp2.clear_state();
         self.ms_mid.clear_state();
         self.input_peak = 0.0;
         self.input_mean_square = 0.0;
@@ -948,7 +992,10 @@ impl ChannelStrip {
                 || (self.side_hp.is_state_zero() && self.side_hp2.is_state_zero()))
             && (self.params.width_crossover_hz == 0.0
                 || self.params.width == 1.0
-                || (self.side_width_lp.is_state_zero() && self.side_width_lp2.is_state_zero()))
+                || (self.side_width_lp.is_state_zero()
+                    && self.side_width_lp2.is_state_zero()
+                    && self.side_width_hp.is_state_zero()
+                    && self.side_width_hp2.is_state_zero()))
     }
 
     /// 当前参数（已钳制后的副本）。
@@ -1180,10 +1227,12 @@ impl ChannelStrip {
             }
         }
         let width = self.params.width;
-        if width != 1.0 {
+        let bass_mono = self.params.width_bass_mono;
+        if width != 1.0 || (bass_mono != 0.0 && self.params.width_crossover_hz > 0.0) {
             if self.params.width_crossover_hz > 0.0 {
                 let mut side_lo = [0.0f32; EQ_CHUNK_FRAMES];
                 let mut side_raw = [0.0f32; EQ_CHUNK_FRAMES];
+                let mut side_hi = [0.0f32; EQ_CHUNK_FRAMES];
                 for ((&l, &r), (sr_slot, sl_slot)) in left[..n]
                     .iter()
                     .zip(&right[..n])
@@ -1197,13 +1246,21 @@ impl ChannelStrip {
                 if self.params.width_slope >= 18.0 {
                     self.side_width_lp2.process_mono_in_place(&mut side_lo, n);
                 }
-                for ((l_slot, r_slot), (&s_raw, &s_lo)) in left[..n]
+                if bass_mono > 0.0 {
+                    side_hi[..n].copy_from_slice(&side_raw[..n]);
+                    self.side_width_hp.process_mono_in_place(&mut side_hi, n);
+                    if self.params.width_slope >= 18.0 {
+                        self.side_width_hp2.process_mono_in_place(&mut side_hi, n);
+                    }
+                }
+                for ((l_slot, r_slot), ((&s_raw, &s_lo), &s_hi)) in left[..n]
                     .iter_mut()
                     .zip(&mut right[..n])
-                    .zip(side_raw[..n].iter().zip(&side_lo[..n]))
+                    .zip(side_raw[..n].iter().zip(&side_lo[..n]).zip(&side_hi[..n]))
                 {
                     let mid = 0.5 * (*l_slot + *r_slot);
-                    let side = s_lo + (s_raw - s_lo) * width;
+                    let high = if bass_mono > 0.0 { s_hi } else { s_raw - s_lo };
+                    let side = s_lo * (1.0 - bass_mono) + high * width;
                     *l_slot = mid + side;
                     *r_slot = mid - side;
                 }
@@ -1408,7 +1465,9 @@ impl ChannelStrip {
             (l, r)
         };
 
-        let (l, r) = if self.params.width == 1.0 {
+        let split_identity = self.params.width == 1.0
+            && (self.params.width_bass_mono == 0.0 || self.params.width_crossover_hz <= 0.0);
+        let (l, r) = if split_identity {
             (l, r)
         } else if self.params.width_crossover_hz > 0.0 {
             let mid = 0.5 * (l + r);
@@ -1418,7 +1477,17 @@ impl ChannelStrip {
             if self.params.width_slope >= 18.0 {
                 self.side_width_lp2.process_mono_in_place(&mut s_lo, 1);
             }
-            let side = s_lo[0] + (s_raw - s_lo[0]) * self.params.width;
+            let high = if self.params.width_bass_mono > 0.0 {
+                let mut h = [s_raw];
+                self.side_width_hp.process_mono_in_place(&mut h, 1);
+                if self.params.width_slope >= 18.0 {
+                    self.side_width_hp2.process_mono_in_place(&mut h, 1);
+                }
+                h[0]
+            } else {
+                s_raw - s_lo[0]
+            };
+            let side = s_lo[0] * (1.0 - self.params.width_bass_mono) + high * self.params.width;
             (mid + side, mid - side)
         } else {
             let mid = 0.5 * (l + r);
@@ -1905,6 +1974,45 @@ mod dyn_eq_stereo_and_q_tests {
                 "pink noise slope={slope} residual={e_err}"
             );
         }
+    }
+
+    #[test]
+    fn width_bass_mono_collapses_low_side_and_widens_high_side() {
+        let sr = 48_000.0_f32;
+        let n = 4096usize;
+        let render_side = |freq: f32| -> f32 {
+            let side: Vec<f32> = (0..n)
+                .map(|i| 0.5 * libm::sinf(2.0 * core::f32::consts::PI * freq * i as f32 / sr))
+                .collect();
+            let mut l = side.clone();
+            let mut r: Vec<f32> = side.iter().map(|v| -v).collect();
+            let params = ChannelStripParams {
+                eq_enabled: false,
+                filter_enabled: false,
+                compressor_enabled: false,
+                width: 2.0,
+                width_crossover_hz: 500.0,
+                width_bass_mono: 1.0,
+                ..ChannelStripParams::DEFAULT
+            };
+            ChannelStrip::new(params, sr).process_stereo(&mut l, &mut r);
+            let side_out: Vec<f32> = l.iter().zip(&r).map(|(&a, &b)| 0.5 * (a - b)).collect();
+            (side_out[2048..].iter().map(|v| v * v).sum::<f32>() / 2048.0).sqrt()
+        };
+        let input_rms = 0.5 / 2.0_f32.sqrt();
+        let low = render_side(80.0) / input_rms;
+        let high = render_side(4000.0) / input_rms;
+        assert!(
+            low < 0.08,
+            "80 Hz side 应被 bass-mono 压掉: low={low} high={high}"
+        );
+        assert!(high > 1.5, "4 kHz side 应按 width=2 展宽: {high}");
+        let clamped = ChannelStripParams {
+            width_bass_mono: 4.0,
+            ..ChannelStripParams::DEFAULT
+        }
+        .sanitised();
+        assert_eq!(clamped.width_bass_mono, 1.0);
     }
 
     #[test]
