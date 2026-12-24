@@ -1932,7 +1932,7 @@ const VOCAL_SHIFTER: EffectGroup = EffectGroup {
             min: 0.0,
             max: 1.0,
             default: 0.0,
-            doc: "共振峰联动（0=独立/自动保共振峰，1=随音高联动）",
+            doc: "共振峰联动开关（只接受 0 或 1：0=独立/自动保共振峰，1=随音高联动；中间值会被响亮拒绝，不再静默按 0.5 阈值当布尔）",
         },
         EffectParam {
             name: "vocal_shifter_drive",

@@ -57,13 +57,22 @@ impl ExciterParams {
     pub fn sanitised(self) -> Self {
         let lo = clamp_finite(self.lo_hz, 20.0, 18_000.0, 1000.0);
         let hi = clamp_finite(self.hi_hz, (lo * 1.1).max(100.0), 20_000.0, 10_000.0);
-        let out_lo = clamp_finite(self.out_lo_hz, 20.0, 18_000.0, 1200.0);
-        let out_hi = clamp_finite(
-            self.out_hi_hz,
-            (out_lo * 1.1).max(100.0),
-            20_000.0,
-            16_000.0,
-        );
+        // 显式 0 = 关闭该侧输出滤波（MCP 契约如此承诺）；非零才钳到可用频带。
+        let out_lo = if self.out_lo_hz == 0.0 {
+            0.0
+        } else {
+            clamp_finite(self.out_lo_hz, 20.0, 18_000.0, 1200.0)
+        };
+        let out_hi = if self.out_hi_hz == 0.0 {
+            0.0
+        } else {
+            clamp_finite(
+                self.out_hi_hz,
+                (out_lo * 1.1).max(100.0),
+                20_000.0,
+                16_000.0,
+            )
+        };
         Self {
             lo_hz: lo,
             hi_hz: hi,
@@ -297,13 +306,21 @@ impl Exciter {
         }
         let olo_bits = self.params.out_lo_hz.to_bits();
         if olo_bits != self.last_out_lo_bits {
-            self.out_hp
-                .highpass(self.sample_rate, self.params.out_lo_hz);
+            if self.params.out_lo_hz > 0.0 {
+                self.out_hp
+                    .highpass(self.sample_rate, self.params.out_lo_hz);
+            } else {
+                self.out_hp = Bq2::identity();
+            }
             self.last_out_lo_bits = olo_bits;
         }
         let ohi_bits = self.params.out_hi_hz.to_bits();
         if ohi_bits != self.last_out_hi_bits {
-            self.out_lp.lowpass(self.sample_rate, self.params.out_hi_hz);
+            if self.params.out_hi_hz > 0.0 {
+                self.out_lp.lowpass(self.sample_rate, self.params.out_hi_hz);
+            } else {
+                self.out_lp = Bq2::identity();
+            }
             self.last_out_hi_bits = ohi_bits;
         }
     }
@@ -445,6 +462,39 @@ fn clamp_finite(value: f32, lo: f32, hi: f32, fallback: f32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn zero_output_filters_disable_hpf_and_lpf() {
+        let params = ExciterParams {
+            lo_hz: 20.0,
+            hi_hz: 20_000.0,
+            drive_db: 0.0,
+            asym: 0.0,
+            oversample: 0,
+            out_lo_hz: 0.0,
+            out_hi_hz: 0.0,
+            mix: 1.0,
+            trim_db: 0.0,
+            r_delay_ms: 0.0,
+        };
+        let sanitised = params.sanitised();
+        assert_eq!(sanitised.out_lo_hz, 0.0);
+        assert_eq!(sanitised.out_hi_hz, 0.0);
+        let sr = 48_000.0_f32;
+        let n = 4096usize;
+        let mut l: Vec<f32> = (0..n)
+            .map(|i| 0.1 * libm::sinf(core::f32::consts::TAU * 100.0 * (i as f32) / sr))
+            .collect();
+        let mut r = l.clone();
+        let mut exc = Exciter::new(sr);
+        exc.set_params(params);
+        exc.process_stereo(&mut l, &mut r);
+        let rms = (l.iter().map(|v| v * v).sum::<f32>() / n as f32).sqrt();
+        assert!(
+            rms > 0.05,
+            "0 = 关闭输出滤波后 100Hz 干声必须直通, 实测 rms={rms}"
+        );
+    }
 
     #[test]
     fn default_mix_zero_is_exact_bypass() {

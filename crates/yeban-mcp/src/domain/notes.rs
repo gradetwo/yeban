@@ -5294,6 +5294,7 @@ fn validate_discrete_effect_param(name: &str, value: f32) -> Result<(), Fault> {
         "reverb_kind" => value.fract() != 0.0,
         "filter_slope" | "strip_width_slope" => !matches!(value, 12.0 | 24.0),
         "sample_delay_samples" => value.fract() != 0.0,
+        "vocal_shifter_formant_link" => !matches!(value, 0.0 | 1.0),
         _ => false,
     };
     if !invalid {
@@ -5313,6 +5314,7 @@ fn validate_discrete_effect_param(name: &str, value: f32) -> Result<(), Fault> {
             "reverb_kind" => "reverb_kind 只接受整数档位 0=Room / 1=Plate / 2=Hall / 3=Spring / 4=Fdn / 5=Shimmer",
             "filter_slope" | "strip_width_slope" => "斜率只接受 12 或 24 (dB/oct)",
             "sample_delay_samples" => "采样延迟必须是整数采样",
+            "vocal_shifter_formant_link" => "共振峰联动只接受 0（独立）或 1（随音高联动），不要给中间小数",
             _ => "改用合法离散档位值",
         },
     ))
