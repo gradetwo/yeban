@@ -70,6 +70,8 @@ pub struct AmpCabParams {
     pub output_db: f32,
     /// 干湿比（0.0..=1.0，默认 1.0）。
     pub mix: f32,
+    /// 输出硬上限（dBFS，−24..=0，默认 0）：干湿相加后按 ±ceiling 限幅。
+    pub ceiling_db: f32,
 }
 
 impl AmpCabParams {
@@ -84,6 +86,7 @@ impl AmpCabParams {
         cab_model: CabModel::Bypass,
         output_db: 0.0,
         mix: 1.0,
+        ceiling_db: 0.0,
     };
 
     /// 钳制到合法范围。
@@ -99,6 +102,7 @@ impl AmpCabParams {
             cab_model: self.cab_model,
             output_db: clamp_finite(self.output_db, -24.0, 12.0, 0.0),
             mix: clamp_finite(self.mix, 0.0, 1.0, 1.0),
+            ceiling_db: clamp_finite(self.ceiling_db, -24.0, 0.0, 0.0),
         }
     }
 
@@ -113,7 +117,8 @@ impl AmpCabParams {
                 || s.mid_db != 0.0
                 || s.treble_db != 0.0
                 || s.presence_db != 0.0
-                || s.output_db != 0.0)
+                || s.output_db != 0.0
+                || s.ceiling_db != 0.0)
     }
 }
 
@@ -336,6 +341,7 @@ pub struct AmpCab {
     prev_r: f32,
     sag_env: f32,
     out_gain: f32,
+    ceiling_gain: f32,
     sag_rel: f32,
     dc_a: f32,
     bias_offset_1: f32,
@@ -367,6 +373,7 @@ impl AmpCab {
             prev_r: 0.0,
             sag_env: 0.0,
             out_gain: libm::powf(10.0, AmpCabParams::DEFAULT.output_db / 20.0),
+            ceiling_gain: libm::powf(10.0, AmpCabParams::DEFAULT.ceiling_db / 20.0),
             sag_rel: libm::expf(-1.0 / (0.065 * sr).max(1.0)),
             dc_a: libm::expf(-core::f32::consts::TAU * 35.0 / sr),
             bias_offset_1: libm::tanhf(0.12 * 1.05),
@@ -394,6 +401,7 @@ impl AmpCab {
     pub fn set_params(&mut self, params: AmpCabParams) {
         self.params = params.sanitised();
         self.out_gain = libm::powf(10.0, self.params.output_db / 20.0);
+        self.ceiling_gain = libm::powf(10.0, self.params.ceiling_db / 20.0);
         if !self.custom_ir && self.params.cab_model != self.last_cab {
             self.cab_ir = bake_cab_ir(self.params.cab_model, self.sample_rate);
             self.last_cab = self.params.cab_model;
@@ -503,6 +511,7 @@ impl AmpCab {
         let mix = self.params.mix;
         let dry = 1.0 - mix;
         let wet_gain = self.out_gain * mix;
+        let ceiling = self.ceiling_gain;
         let sag_scale = self.params.sag * 1.4;
         let sag_rel = self.sag_rel;
         let one_minus_sag_rel = 1.0 - sag_rel;
@@ -592,8 +601,8 @@ impl AmpCab {
                 tr = acc_r;
             }
 
-            *l_slot = in_l * dry + tl * wet_gain;
-            *r_slot = in_r * dry + tr * wet_gain;
+            *l_slot = (in_l * dry + tl * wet_gain).clamp(-ceiling, ceiling);
+            *r_slot = (in_r * dry + tr * wet_gain).clamp(-ceiling, ceiling);
         }
 
         self.sag_env = sag_env;
@@ -711,5 +720,36 @@ mod tests {
         amp.process_stereo(&mut l2, &mut r2);
         assert!((l2[0] - 1.0).abs() < 1e-6);
         assert!(l2[1].abs() < 1e-6);
+    }
+    #[test]
+    fn amp_ceiling_bounds_high_drive_and_mix_zero_is_dry() {
+        let sr = 48_000.0_f32;
+        let input: Vec<f32> = (0..2048)
+            .map(|i| libm::sinf(core::f32::consts::TAU * 440.0 * i as f32 / sr) * 0.8)
+            .collect();
+        let mut amp = AmpCab::new(sr);
+        amp.set_params(AmpCabParams {
+            drive: 1.0,
+            output_db: 12.0,
+            ceiling_db: -6.0,
+            cab_model: CabModel::British4x12,
+            ..AmpCabParams::DEFAULT
+        });
+        let mut l = input.clone();
+        let mut r = input.clone();
+        amp.process_stereo(&mut l, &mut r);
+        let ceil = 10f32.powf(-6.0 / 20.0);
+        assert!(l.iter().chain(r.iter()).all(|v| v.abs() <= ceil + 1e-5));
+        let mut amp2 = AmpCab::new(sr);
+        amp2.set_params(AmpCabParams {
+            drive: 1.0,
+            output_db: 12.0,
+            mix: 0.0,
+            ..AmpCabParams::DEFAULT
+        });
+        let mut l2 = input.clone();
+        let mut r2 = input.clone();
+        amp2.process_stereo(&mut l2, &mut r2);
+        assert!(l2.iter().zip(&input).all(|(a, b)| (*a - *b).abs() < 1e-5));
     }
 }

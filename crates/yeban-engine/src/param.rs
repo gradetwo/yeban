@@ -272,7 +272,7 @@ pub fn decode_clipper_field(slot: u16) -> Option<yeban_dsp::device_param::Clippe
     CLIPPER_FIELDS.get(usize::from(offset)).copied()
 }
 
-const AMP_CAB_FIELDS: [yeban_dsp::device_param::AmpCabField; 9] = {
+const AMP_CAB_FIELDS: [yeban_dsp::device_param::AmpCabField; 10] = {
     use yeban_dsp::device_param::AmpCabField as F;
     [
         F::Drive,
@@ -284,6 +284,7 @@ const AMP_CAB_FIELDS: [yeban_dsp::device_param::AmpCabField; 9] = {
         F::CabModel,
         F::OutputDb,
         F::Mix,
+        F::CeilingDb,
     ]
 };
 

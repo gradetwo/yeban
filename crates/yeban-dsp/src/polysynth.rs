@@ -32,7 +32,8 @@ pub const MAX_FILTER_ENV_DEPTH_OCTAVES: f32 = 4.0;
 pub enum LfoTarget {
     /// 音高：`cents = lfo_depth × LFO 值`，经 [`OscState::bend_to`] 改相位增量。
     Pitch,
-    /// 振幅：逐样本乘数 `1 + lfo_depth × LFO 值`（钳到 `>= 0`）。
+    /// 振幅：单极性衰减律 `1 − lfo_depth × (1 − LFO 值) / 2`（`0..=1`，缺省 `lfo_depth=0` 为 1）：
+    /// 只在 `[1−depth, 1]` 内压幅，不产生任何增益抬升；`depth=1` 时谷值完全静音。
     Amplitude,
     /// 截止频率：`cutoff × 2^(lfo_depth × LFO 值)`，经声部滤波器重配置。
     Cutoff,
@@ -820,7 +821,11 @@ fn oscillator_sample(tables: &PolySynthTables, voice: &PolyVoice, osc2_on: bool)
             tables.samples(voice.osc2.table, voice.osc2.level),
             voice.osc2.phase,
         ) * voice.osc2.gain;
-        first + second
+        // 双振荡器并联时按总电平归一化（总和 ≤ 1 保持原比例）：避免缺省双全幅叠加后
+        // 单音就突破 ±1.0，同时在 osc2_level=0.5 时保持有效的混合比例。
+        let total_gain = voice.osc1.gain + voice.osc2.gain;
+        let normalise = if total_gain > 1.0 { total_gain } else { 1.0 };
+        (first + second) / normalise
     } else {
         first
     }
@@ -1369,7 +1374,9 @@ impl<const VOICES: usize> PolySynth<VOICES> {
                     let mut retired = false;
                     if osc2_on {
                         let t2 = tables.samples(voice.osc2.table, voice.osc2.level);
-                        let g2 = voice.osc2.gain;
+                        let normalise = (g1 + voice.osc2.gain).max(1.0);
+                        let g1 = g1 / normalise;
+                        let g2 = voice.osc2.gain / normalise;
                         let inc2 = voice.osc2.inc;
                         let mut ph2 = voice.osc2.phase;
                         if sustain_hold {
@@ -1615,7 +1622,7 @@ impl<const VOICES: usize> PolySynth<VOICES> {
                 if frame_sounds {
                     lfo_value = self.lfo.process(lfo_wave, lfo_rate, sample_rate);
                     if lfo_amp_active {
-                        lfo_amp = (1.0 + lfo_depth.min(1.0) * lfo_value).max(0.0);
+                        lfo_amp = 1.0 - lfo_depth.min(1.0) * (1.0 - lfo_value) * 0.5;
                     }
                 }
             }
@@ -1990,6 +1997,76 @@ mod hermite_polysynth_tests {
         assert!(
             max_delta > 50_000,
             "lfo_depth=5 on Pitch must produce audible ~5 cent vibrato, got inc delta {max_delta}"
+        );
+    }
+    #[test]
+    fn lfo_amplitude_depth_is_attenuation_only_and_never_boosts() {
+        use super::*;
+        let tables = PolySynthTables::from_recipes(&[crate::oscillator::HOLLOW]);
+        let sr = 48_000u32;
+        let mk_params = |depth: f32| {
+            PolySynthParams::new()
+                .with_oscillators(OscSettings::new(0, 1.0, 0.0), OscSettings::off())
+                .with_envelope(0.001, 0.01, 1.0, 0.05)
+                .with_lfo(LfoWave::Sine, 5.0, depth, LfoTarget::Amplitude)
+        };
+        let mut dry = PolySynth::<8>::new(sr);
+        dry.set_params(mk_params(0.0), &tables);
+        dry.note_on(NoteEvent::new(0, 60_000, 440.0, 0.5), &tables);
+        let mut wet = PolySynth::<8>::new(sr);
+        wet.set_params(mk_params(1.0), &tables);
+        wet.note_on(NoteEvent::new(0, 60_000, 440.0, 0.5), &tables);
+        let mut dbuf = [0.0_f32; 256];
+        let mut wbuf = [0.0_f32; 256];
+        let mut dry_peak = 0.0f32;
+        let mut wet_peak = 0.0f32;
+        let mut wet_min_window = f32::MAX;
+        for b in 0..80 {
+            dry.render(&tables, b * 256, &mut dbuf);
+            wet.render(&tables, b * 256, &mut wbuf);
+            for (d, w) in dbuf.iter().zip(wbuf.iter()) {
+                dry_peak = dry_peak.max(d.abs());
+                wet_peak = wet_peak.max(w.abs());
+                wet_min_window = wet_min_window.min(w.abs());
+            }
+        }
+        assert!(
+            wet_peak <= dry_peak + 1e-5,
+            "amplitude LFO boosted peak: dry={dry_peak} wet={wet_peak}"
+        );
+        assert!(
+            wet_peak < dry_peak,
+            "depth=1 should attenuate at least part of the cycle"
+        );
+        let _ = wet_min_window;
+    }
+    #[test]
+    fn dual_oscillator_sum_is_normalised_to_unity_headroom() {
+        use super::*;
+        let tables = PolySynthTables::from_recipes(&[crate::oscillator::HOLLOW]);
+        let sr = 48_000u32;
+        let render_peak = |second: OscSettings| {
+            let params = PolySynthParams::new()
+                .with_oscillators(OscSettings::new(0, 1.0, 0.0), second)
+                .with_envelope(0.001, 0.01, 1.0, 0.05);
+            let mut synth = PolySynth::<8>::new(sr);
+            synth.set_params(params, &tables);
+            synth.note_on(NoteEvent::new(0, 60_000, 440.0, 0.5), &tables);
+            let mut buf = [0.0_f32; 256];
+            let mut peak = 0.0f32;
+            for b in 0..20 {
+                synth.render(&tables, b * 256, &mut buf);
+                for v in buf {
+                    peak = peak.max(v.abs());
+                }
+            }
+            peak
+        };
+        let single = render_peak(OscSettings::off());
+        let dual = render_peak(OscSettings::new(1, 0.5, 0.0));
+        assert!(
+            dual <= single * 1.02 + 1e-4,
+            "dual peak {dual} exceeded single {single}"
         );
     }
 }

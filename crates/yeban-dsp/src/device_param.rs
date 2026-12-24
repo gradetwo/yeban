@@ -1328,9 +1328,7 @@ impl TapeField {
         ("tape_seed", Self::Seed),
         ("saturation_seed", Self::Seed),
         ("tape_exciter_lo_hz", Self::ExciterLoHz),
-        ("exciter_lo_hz", Self::ExciterLoHz),
         ("tape_exciter_hi_hz", Self::ExciterHiHz),
-        ("exciter_hi_hz", Self::ExciterHiHz),
     ];
 
     /// 名字 → 字段（大小写不敏感）。
@@ -2569,6 +2567,8 @@ pub enum AmpCabField {
     OutputDb,
     /// 干湿比（0..=1）。`amp_mix`。
     Mix,
+    /// 输出硬上限（dBFS，−24..=0）。`amp_ceiling_db` / `cab_ceiling_db`。
+    CeilingDb,
 }
 
 impl AmpCabField {
@@ -2586,6 +2586,7 @@ impl AmpCabField {
             "amp_cab_model" | "cab_model" => Some(Self::CabModel),
             "amp_output_db" | "amp_output" => Some(Self::OutputDb),
             "amp_mix" => Some(Self::Mix),
+            "amp_ceiling_db" | "cab_ceiling_db" => Some(Self::CeilingDb),
             _ => None,
         }
     }
@@ -2605,6 +2606,7 @@ impl AmpCabField {
             Self::CabModel => params.cab_model = crate::amp_cab::CabModel::from_f32(value),
             Self::OutputDb => params.output_db = value,
             Self::Mix => params.mix = value,
+            Self::CeilingDb => params.ceiling_db = value,
         }
     }
 
@@ -2621,6 +2623,7 @@ impl AmpCabField {
             Self::CabModel => "amp_cab_model",
             Self::OutputDb => "amp_output_db",
             Self::Mix => "amp_mix",
+            Self::CeilingDb => "amp_ceiling_db",
         }
     }
 
@@ -2637,6 +2640,7 @@ impl AmpCabField {
             Self::CabModel => (params.cab_model as u8) as f32,
             Self::OutputDb => params.output_db,
             Self::Mix => params.mix,
+            Self::CeilingDb => params.ceiling_db,
         }
     }
 
