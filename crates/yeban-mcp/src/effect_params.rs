@@ -575,6 +575,24 @@ const COMB: EffectGroup = EffectGroup {
             default: 0.5,
             doc: "干湿比（0 = 直通，1 = 全梳状）",
         },
+        EffectParam {
+            name: "comb_output_db",
+            aliases: &["comb_trim_db", "comb_makeup_db", "comb_wet_gain_db"],
+            unit: "dB",
+            min: -24.0,
+            max: 24.0,
+            default: 0.0,
+            doc: "最终输出增益（−24..=24 dB，缺省 0）：干湿混合后统一微调；反馈回路不经过它",
+        },
+        EffectParam {
+            name: "comb_ceiling_db",
+            aliases: &["comb_limit_db"],
+            unit: "dBFS",
+            min: -24.0,
+            max: 0.0,
+            default: 0.0,
+            doc: "输出硬上限（−24..=0 dBFS，缺省 0）：防止高 resonance/mix 梳状共振推爆；不改变反馈回路稳定性",
+        },
     ],
 };
 
@@ -871,7 +889,7 @@ const CONVOLUTION: EffectGroup = EffectGroup {
 const DELAY: EffectGroup = EffectGroup {
     id: "delay",
     title: "乒乓延迟",
-    summary: "插入式乒乓延迟（链尾、卷积之后；`delay_mix = 0` 时整级不建）",
+    summary: "插入式乒乓延迟（链尾、卷积之后；`delay_mix = 0` 时整级不建）；湿声可经 delay_output_db 微调、整体输出经 delay_ceiling_db 限幅",
     params: &[
         EffectParam {
             name: "delay_time_s",
@@ -953,6 +971,24 @@ const DELAY: EffectGroup = EffectGroup {
             max: 1.0,
             default: 1.0,
             doc: "附点开关（只接受 0/1；1 时长 ×1.5；换算后超 2.0 s 钳制；小数被 MCP 拒绝）",
+        },
+        EffectParam {
+            name: "delay_output_db",
+            aliases: &["delay_trim_db", "delay_wet_gain_db"],
+            unit: "dB",
+            min: -24.0,
+            max: 24.0,
+            default: 0.0,
+            doc: "湿声输出增益（−24..=24 dB，缺省 0）：只缩放叠入的延迟湿声，不改变干声；反馈回路不经过它",
+        },
+        EffectParam {
+            name: "delay_ceiling_db",
+            aliases: &["delay_limit_db"],
+            unit: "dBFS",
+            min: -24.0,
+            max: 0.0,
+            default: 0.0,
+            doc: "输出硬上限（−24..=0 dBFS，缺省 0）：干声与湿声相加后按 ±ceiling 限幅，防止高 mix/feedback 推爆",
         },
     ],
 };
@@ -1966,6 +2002,15 @@ const VOCAL_RIDER: EffectGroup = EffectGroup {
             default: 1.0,
             doc: "干湿混合比（0=旁通 1=全湿）",
         },
+        EffectParam {
+            name: "vocal_rider_ceiling_db",
+            aliases: &["rider_ceiling_db"],
+            unit: "dBFS",
+            min: -24.0,
+            max: 0.0,
+            default: 0.0,
+            doc: "输出硬上限（−24..=0 dBFS，缺省 0）：推子/输出微调之后按 ±ceiling 限幅，防止高目标电平或 output_db 推爆；mix=0 时保持透明旁通",
+        },
     ],
 };
 
@@ -2101,6 +2146,24 @@ const CHORUS: EffectGroup = EffectGroup {
             default: 0.5,
             doc: "右声道 LFO 相对左声道的相位偏移（0..=1 个周期；别名 phase/width 同义，不是立体声宽度）",
         },
+        EffectParam {
+            name: "chorus_output_db",
+            aliases: &["chorus_trim_db", "chorus_wet_gain_db"],
+            unit: "dB",
+            min: -24.0,
+            max: 24.0,
+            default: 0.0,
+            doc: "最终输出增益（−24..=24 dB，缺省 0）：干湿混合后统一微调；反馈回路不经过它",
+        },
+        EffectParam {
+            name: "chorus_ceiling_db",
+            aliases: &["chorus_limit_db"],
+            unit: "dBFS",
+            min: -24.0,
+            max: 0.0,
+            default: 0.0,
+            doc: "输出硬上限（−24..=0 dBFS，缺省 0）：防止高 feedback/mix 组合造成输出削波",
+        },
     ],
 };
 
@@ -2163,6 +2226,24 @@ const FLANGER: EffectGroup = EffectGroup {
             max: 1.0,
             default: 0.0,
             doc: "右声道 LFO 相对左声道的相位偏移（0..=1 个周期；别名 phase/width 同义，不是立体声宽度）",
+        },
+        EffectParam {
+            name: "flanger_output_db",
+            aliases: &["flanger_trim_db", "flanger_wet_gain_db"],
+            unit: "dB",
+            min: -24.0,
+            max: 24.0,
+            default: 0.0,
+            doc: "最终输出增益（−24..=24 dB，缺省 0）：干湿混合后统一微调；反馈回路不经过它",
+        },
+        EffectParam {
+            name: "flanger_ceiling_db",
+            aliases: &["flanger_limit_db"],
+            unit: "dBFS",
+            min: -24.0,
+            max: 0.0,
+            default: 0.0,
+            doc: "输出硬上限（−24..=0 dBFS，缺省 0）：防止高 feedback/mix 组合造成输出削波",
         },
     ],
 };
@@ -2227,6 +2308,24 @@ const VIBRATO: EffectGroup = EffectGroup {
             default: 0.0,
             doc: "右声道 LFO 相对左声道的相位偏移（0..=1 个周期；别名 phase/width 同义，不是立体声宽度）",
         },
+        EffectParam {
+            name: "vibrato_output_db",
+            aliases: &["vibrato_trim_db", "vibrato_wet_gain_db"],
+            unit: "dB",
+            min: -24.0,
+            max: 24.0,
+            default: 0.0,
+            doc: "最终输出增益（−24..=24 dB，缺省 0）：干湿混合后统一微调；反馈回路不经过它",
+        },
+        EffectParam {
+            name: "vibrato_ceiling_db",
+            aliases: &["vibrato_limit_db"],
+            unit: "dBFS",
+            min: -24.0,
+            max: 0.0,
+            default: 0.0,
+            doc: "输出硬上限（−24..=0 dBFS，缺省 0）：防止高 feedback/mix 组合造成输出削波",
+        },
     ],
 };
 
@@ -2289,6 +2388,24 @@ const MICRO_PITCH: EffectGroup = EffectGroup {
             max: 1.0,
             default: 1.0,
             doc: "右声道 LFO 相位偏移（0..1 个周期），不是立体声宽度；width=0 时左右仍因反向 ±音分移调保持立体声差异",
+        },
+        EffectParam {
+            name: "micropitch_output_db",
+            aliases: &["micropitch_trim_db", "micropitch_wet_gain_db"],
+            unit: "dB",
+            min: -24.0,
+            max: 24.0,
+            default: 0.0,
+            doc: "最终输出增益（−24..=24 dB，缺省 0）：干湿混合后微调，可补偿 mix=1/高 feedback 带来的响度上升",
+        },
+        EffectParam {
+            name: "micropitch_ceiling_db",
+            aliases: &["micropitch_limit_db"],
+            unit: "dBFS",
+            min: -24.0,
+            max: 0.0,
+            default: 0.0,
+            doc: "输出硬上限（−24..=0 dBFS，缺省 0）：防止高 mix/feedback 输出削波",
         },
     ],
 };
@@ -2898,7 +3015,7 @@ mod gate_group_tests {
                 .iter()
                 .find(|group| group.id == id)
                 .unwrap_or_else(|| panic!("{id} 组必须存在"));
-            assert_eq!(group.params.len(), 6, "{id} 组参数数漂移");
+            assert_eq!(group.params.len(), 8, "{id} 组参数数漂移");
             let names: Vec<String> = group
                 .params
                 .iter()
@@ -2913,11 +3030,13 @@ mod gate_group_tests {
                     format!("{prefix}feedback"),
                     format!("{prefix}mix"),
                     format!("{prefix}stereo_phase"),
+                    format!("{prefix}output_db"),
+                    format!("{prefix}ceiling_db"),
                 ]
             );
             let delay = group.params[2];
             assert_eq!(delay.default, delay_default);
-            for suffix in ["delay_ms", "phase", "width"] {
+            for suffix in ["delay_ms", "phase", "width", "output_db", "ceiling_db"] {
                 assert!(
                     recognise(&format!("{prefix}{suffix}")).is_some(),
                     "{prefix}{suffix} 必须可识别"

@@ -2255,6 +2255,8 @@ impl InsertRuntime {
                         DelayField::Mix => params.mix = value,
                         DelayField::Damp => params.damp = value,
                         DelayField::PingPong => params.ping_pong = value != 0.0,
+                        DelayField::OutputDb => params.output_db = value,
+                        DelayField::CeilingDb => params.ceiling_db = value,
                         // 同步四字段不可自动化（`DelayField::is_automatable`），
                         // 泳道在 `applicable_device_param` 已被拒，此臂不可达；
                         // 保留穷尽匹配防新增字段静默漏处理。
@@ -2436,8 +2438,18 @@ impl InsertRuntime {
                 }
                 InsertStage::Comb => {
                     for (pair, params) in comb.iter_mut().zip(comb_params.iter()) {
-                        pair[0].process_in_place_mix(&mut left[..frames], params.mix);
-                        pair[1].process_in_place_mix(&mut right[..frames], params.mix);
+                        pair[0].process_in_place_mix(
+                            &mut left[..frames],
+                            params.mix,
+                            params.output_db,
+                            params.ceiling_db,
+                        );
+                        pair[1].process_in_place_mix(
+                            &mut right[..frames],
+                            params.mix,
+                            params.output_db,
+                            params.ceiling_db,
+                        );
                     }
                 }
                 InsertStage::Clipper => {

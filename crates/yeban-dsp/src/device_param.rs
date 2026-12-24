@@ -887,6 +887,10 @@ pub struct DelayStageParams {
     pub sync_den: f32,
     /// 附点（×1.5）。
     pub sync_dotted: bool,
+    /// 湿声输出增益（dB，−24..=24）。
+    pub output_db: f32,
+    /// 输出硬上限（dBFS，−24..=0）。
+    pub ceiling_db: f32,
 }
 
 impl Default for DelayStageParams {
@@ -901,6 +905,8 @@ impl Default for DelayStageParams {
             sync_num: 1.0,
             sync_den: 8.0,
             sync_dotted: true,
+            output_db: 0.0,
+            ceiling_db: 0.0,
         }
     }
 }
@@ -926,6 +932,10 @@ pub enum DelayField {
     SyncDen,
     /// 附点开关。`delay_sync_dotted`。
     SyncDotted,
+    /// 湿声输出增益（dB，−24..=24）。`delay_output_db` / `delay_trim_db` / `delay_wet_gain_db`。
+    OutputDb,
+    /// 输出硬上限（dBFS，−24..=0）。`delay_ceiling_db` / `delay_limit_db`。
+    CeilingDb,
 }
 
 impl DelayField {
@@ -940,6 +950,8 @@ impl DelayField {
         Self::SyncNum,
         Self::SyncDen,
         Self::SyncDotted,
+        Self::OutputDb,
+        Self::CeilingDb,
     ];
 
     /// **全部拼写** → 字段（`15` 条 = `9` 个字段）。
@@ -959,6 +971,11 @@ impl DelayField {
         ("delay_sync_num", Self::SyncNum),
         ("delay_sync_den", Self::SyncDen),
         ("delay_sync_dotted", Self::SyncDotted),
+        ("delay_output_db", Self::OutputDb),
+        ("delay_trim_db", Self::OutputDb),
+        ("delay_wet_gain_db", Self::OutputDb),
+        ("delay_ceiling_db", Self::CeilingDb),
+        ("delay_limit_db", Self::CeilingDb),
     ];
 
     /// 名字 → 字段（大小写不敏感）。
@@ -983,6 +1000,8 @@ impl DelayField {
             Self::SyncNum => "delay_sync_num",
             Self::SyncDen => "delay_sync_den",
             Self::SyncDotted => "delay_sync_dotted",
+            Self::OutputDb => "delay_output_db",
+            Self::CeilingDb => "delay_ceiling_db",
         }
     }
 
@@ -1001,7 +1020,13 @@ impl DelayField {
     pub const fn is_automatable(self) -> bool {
         matches!(
             self,
-            Self::TimeS | Self::Feedback | Self::Mix | Self::Damp | Self::PingPong
+            Self::TimeS
+                | Self::Feedback
+                | Self::Mix
+                | Self::Damp
+                | Self::PingPong
+                | Self::OutputDb
+                | Self::CeilingDb
         )
     }
 
@@ -1018,6 +1043,8 @@ impl DelayField {
             Self::SyncNum => params.sync_num,
             Self::SyncDen => params.sync_den,
             Self::SyncDotted => f32::from(u8::from(params.sync_dotted)),
+            Self::OutputDb => params.output_db,
+            Self::CeilingDb => params.ceiling_db,
         }
     }
 
@@ -1033,6 +1060,8 @@ impl DelayField {
             Self::SyncNum => params.sync_num = value,
             Self::SyncDen => params.sync_den = value,
             Self::SyncDotted => params.sync_dotted = value != 0.0,
+            Self::OutputDb => params.output_db = value,
+            Self::CeilingDb => params.ceiling_db = value,
         }
     }
 
@@ -1076,6 +1105,20 @@ impl DelayField {
                     value.clamp(1.0, 16.0)
                 } else {
                     8.0
+                }
+            }
+            Self::OutputDb => {
+                if value.is_finite() {
+                    value.clamp(-24.0, 24.0)
+                } else {
+                    0.0
+                }
+            }
+            Self::CeilingDb => {
+                if value.is_finite() {
+                    value.clamp(-24.0, 0.0)
+                } else {
+                    0.0
                 }
             }
         }
@@ -1206,6 +1249,8 @@ pub fn delay_params_from_stage(stage: &DelayStageParams, bpm: f64) -> DelayParam
         mix: stage.mix,
         damp: stage.damp,
         ping_pong: stage.ping_pong,
+        output_db: stage.output_db,
+        ceiling_db: stage.ceiling_db,
     };
     if stage.sync_enabled && bpm.is_finite() && bpm > 0.0 {
         params.time_s = delay_sync_time_s(bpm, stage.sync_num, stage.sync_den, stage.sync_dotted)
@@ -2111,6 +2156,10 @@ pub enum ModulationField {
     Mix,
     /// 右声道 LFO 相位偏移（周期数）。
     StereoPhase,
+    /// 输出增益（dB，−24..=24）。`<prefix>output_db` / `<prefix>trim_db`。
+    OutputDb,
+    /// 输出硬上限（dBFS，−24..=0）。`<prefix>ceiling_db` / `<prefix>limit_db`。
+    CeilingDb,
 }
 
 impl ModulationField {
@@ -2157,6 +2206,15 @@ impl ModulationField {
             || suffix.eq_ignore_ascii_case("width")
         {
             Self::StereoPhase
+        } else if suffix.eq_ignore_ascii_case("output_db")
+            || suffix.eq_ignore_ascii_case("trim_db")
+            || suffix.eq_ignore_ascii_case("wet_gain_db")
+        {
+            Self::OutputDb
+        } else if suffix.eq_ignore_ascii_case("ceiling_db")
+            || suffix.eq_ignore_ascii_case("limit_db")
+        {
+            Self::CeilingDb
         } else {
             return None;
         };
@@ -2173,24 +2231,32 @@ impl ModulationField {
             (ModulationKind::Chorus, Self::Feedback) => "chorus_feedback",
             (ModulationKind::Chorus, Self::Mix) => "chorus_mix",
             (ModulationKind::Chorus, Self::StereoPhase) => "chorus_stereo_phase",
+            (ModulationKind::Chorus, Self::OutputDb) => "chorus_output_db",
+            (ModulationKind::Chorus, Self::CeilingDb) => "chorus_ceiling_db",
             (ModulationKind::Flanger, Self::RateHz) => "flanger_rate_hz",
             (ModulationKind::Flanger, Self::DepthMs) => "flanger_depth_ms",
             (ModulationKind::Flanger, Self::DelayMs) => "flanger_delay_ms",
             (ModulationKind::Flanger, Self::Feedback) => "flanger_feedback",
             (ModulationKind::Flanger, Self::Mix) => "flanger_mix",
             (ModulationKind::Flanger, Self::StereoPhase) => "flanger_stereo_phase",
+            (ModulationKind::Flanger, Self::OutputDb) => "flanger_output_db",
+            (ModulationKind::Flanger, Self::CeilingDb) => "flanger_ceiling_db",
             (ModulationKind::Vibrato, Self::RateHz) => "vibrato_rate_hz",
             (ModulationKind::Vibrato, Self::DepthMs) => "vibrato_depth_ms",
             (ModulationKind::Vibrato, Self::DelayMs) => "vibrato_delay_ms",
             (ModulationKind::Vibrato, Self::Feedback) => "vibrato_feedback",
             (ModulationKind::Vibrato, Self::Mix) => "vibrato_mix",
             (ModulationKind::Vibrato, Self::StereoPhase) => "vibrato_stereo_phase",
+            (ModulationKind::Vibrato, Self::OutputDb) => "vibrato_output_db",
+            (ModulationKind::Vibrato, Self::CeilingDb) => "vibrato_ceiling_db",
             (ModulationKind::MicroPitch, Self::RateHz) => "micropitch_rate_hz",
             (ModulationKind::MicroPitch, Self::DepthMs) => "micropitch_cents",
             (ModulationKind::MicroPitch, Self::DelayMs) => "micropitch_delay_ms",
             (ModulationKind::MicroPitch, Self::Feedback) => "micropitch_feedback",
             (ModulationKind::MicroPitch, Self::Mix) => "micropitch_mix",
             (ModulationKind::MicroPitch, Self::StereoPhase) => "micropitch_width",
+            (ModulationKind::MicroPitch, Self::OutputDb) => "micropitch_output_db",
+            (ModulationKind::MicroPitch, Self::CeilingDb) => "micropitch_ceiling_db",
         }
     }
 
@@ -2204,6 +2270,8 @@ impl ModulationField {
             Self::Feedback => params.feedback,
             Self::Mix => params.mix,
             Self::StereoPhase => params.stereo_phase,
+            Self::OutputDb => params.output_db,
+            Self::CeilingDb => params.ceiling_db,
         }
     }
 
@@ -2224,6 +2292,8 @@ impl ModulationField {
             Self::Feedback => params.feedback = value,
             Self::Mix => params.mix = value,
             Self::StereoPhase => params.stereo_phase = value,
+            Self::OutputDb => params.output_db = value,
+            Self::CeilingDb => params.ceiling_db = value,
         }
     }
 }
@@ -2394,11 +2464,21 @@ pub enum CombField {
     Resonance,
     /// 干湿比（0..=1）。`comb_mix`。
     Mix,
+    /// 输出增益（dB，−24..=24）。`comb_output_db` / `comb_trim_db` / `comb_makeup_db`。
+    OutputDb,
+    /// 输出硬上限（dBFS，−24..=0）。`comb_ceiling_db` / `comb_limit_db`。
+    CeilingDb,
 }
 
 impl CombField {
     /// 全部字段。
-    pub const ALL: &'static [Self] = &[Self::FreqHz, Self::Resonance, Self::Mix];
+    pub const ALL: &'static [Self] = &[
+        Self::FreqHz,
+        Self::Resonance,
+        Self::Mix,
+        Self::OutputDb,
+        Self::CeilingDb,
+    ];
 
     /// 拼写表（与 `yeban_mix::comb_of` 双认口径一致）。
     pub const SPELLINGS: &'static [(&'static str, Self)] = &[
@@ -2407,6 +2487,12 @@ impl CombField {
         ("comb_feedback", Self::Resonance),
         ("comb_resonance", Self::Resonance),
         ("comb_mix", Self::Mix),
+        ("comb_output_db", Self::OutputDb),
+        ("comb_trim_db", Self::OutputDb),
+        ("comb_makeup_db", Self::OutputDb),
+        ("comb_wet_gain_db", Self::OutputDb),
+        ("comb_ceiling_db", Self::CeilingDb),
+        ("comb_limit_db", Self::CeilingDb),
     ];
 
     /// 名字 → 字段（大小写不敏感）。
@@ -2425,6 +2511,8 @@ impl CombField {
             Self::FreqHz => "comb_freq_hz",
             Self::Resonance => "comb_feedback",
             Self::Mix => "comb_mix",
+            Self::OutputDb => "comb_output_db",
+            Self::CeilingDb => "comb_ceiling_db",
         }
     }
 
@@ -2435,6 +2523,8 @@ impl CombField {
             Self::FreqHz => params.freq_hz,
             Self::Resonance => params.resonance,
             Self::Mix => params.mix,
+            Self::OutputDb => params.output_db,
+            Self::CeilingDb => params.ceiling_db,
         }
     }
 
@@ -2444,6 +2534,8 @@ impl CombField {
             Self::FreqHz => params.freq_hz = value,
             Self::Resonance => params.resonance = value,
             Self::Mix => params.mix = value,
+            Self::OutputDb => params.output_db = value,
+            Self::CeilingDb => params.ceiling_db = value,
         }
     }
 
@@ -2856,6 +2948,8 @@ pub enum VocalRiderField {
     OutputDb,
     /// 干湿比（0..=1）。`vocal_rider_mix` / `rider_mix`。
     Mix,
+    /// 输出硬上限（dBFS，−24..=0）。`vocal_rider_ceiling_db` / `rider_ceiling_db`。
+    CeilingDb,
 }
 
 impl VocalRiderField {
@@ -2873,6 +2967,7 @@ impl VocalRiderField {
             "vocal_rider_lookahead_ms" | "rider_lookahead_ms" => Some(Self::LookaheadMs),
             "vocal_rider_output_db" | "rider_output_db" => Some(Self::OutputDb),
             "vocal_rider_mix" | "rider_mix" => Some(Self::Mix),
+            "vocal_rider_ceiling_db" | "rider_ceiling_db" => Some(Self::CeilingDb),
             _ => None,
         }
     }
@@ -2892,6 +2987,7 @@ impl VocalRiderField {
             Self::LookaheadMs => params.lookahead_ms = value,
             Self::OutputDb => params.output_db = value,
             Self::Mix => params.mix = value,
+            Self::CeilingDb => params.ceiling_db = value,
         }
     }
 
@@ -2908,6 +3004,7 @@ impl VocalRiderField {
             Self::LookaheadMs => "vocal_rider_lookahead_ms",
             Self::OutputDb => "vocal_rider_output_db",
             Self::Mix => "vocal_rider_mix",
+            Self::CeilingDb => "vocal_rider_ceiling_db",
         }
     }
 
@@ -2930,6 +3027,7 @@ impl VocalRiderField {
             Self::LookaheadMs => params.lookahead_ms,
             Self::OutputDb => params.output_db,
             Self::Mix => params.mix,
+            Self::CeilingDb => params.ceiling_db,
         }
     }
 

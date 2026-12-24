@@ -21,6 +21,10 @@ pub struct CombParams {
     pub resonance: f32,
     /// 干湿比（`0.0..=1.0`，`0.0` 为直通）。
     pub mix: f32,
+    /// 最终输出增益（dB，−24..=24，缺省 0）：干湿混合后统一微调。
+    pub output_db: f32,
+    /// 输出硬上限（dBFS，−24..=0，缺省 0）：干湿混合后按 ±ceiling 限幅。
+    pub ceiling_db: f32,
 }
 
 impl Default for CombParams {
@@ -29,6 +33,8 @@ impl Default for CombParams {
             freq_hz: 220.0,
             resonance: 0.6,
             mix: 0.5,
+            output_db: 0.0,
+            ceiling_db: 0.0,
         }
     }
 }
@@ -50,6 +56,16 @@ impl CombParams {
             },
             mix: if self.mix.is_finite() {
                 self.mix.clamp(0.0, 1.0)
+            } else {
+                0.0
+            },
+            output_db: if self.output_db.is_finite() {
+                self.output_db.clamp(-24.0, 24.0)
+            } else {
+                0.0
+            },
+            ceiling_db: if self.ceiling_db.is_finite() {
+                self.ceiling_db.clamp(-24.0, 0.0)
             } else {
                 0.0
             },
@@ -256,12 +272,30 @@ impl CombFilter {
 
     /// 原地干湿混合处理单声道块（零分配，供 RT/Offline 插入链复用）。
     #[inline]
-    pub fn process_in_place_mix(&mut self, samples: &mut [f32], mix: f32) {
+    pub fn process_in_place_mix(
+        &mut self,
+        samples: &mut [f32],
+        mix: f32,
+        output_db: f32,
+        ceiling_db: f32,
+    ) {
         if !self.is_prepared() || samples.is_empty() || mix <= 1e-6 {
             return;
         }
         let mix = mix.clamp(0.0, 1.0);
         let dry = 1.0 - mix;
+        let output_db = if output_db.is_finite() {
+            output_db.clamp(-24.0, 24.0)
+        } else {
+            0.0
+        };
+        let ceiling_db = if ceiling_db.is_finite() {
+            ceiling_db.clamp(-24.0, 0.0)
+        } else {
+            0.0
+        };
+        let out_gain = libm::powf(10.0, output_db * 0.05);
+        let ceiling = libm::powf(10.0, ceiling_db * 0.05);
         if self.idle_silent {
             if samples.iter().all(|&s| s.to_bits() == 0) {
                 let cap = self.buf.len();
@@ -314,7 +348,7 @@ impl CombFilter {
             if read >= capacity {
                 read = 0;
             }
-            *slot = sample * dry + delayed * mix;
+            *slot = ((sample * dry + delayed * mix) * out_gain).clamp(-ceiling, ceiling);
         }
         self.damp_state = damp_state;
         self.dc = dc;
@@ -364,7 +398,7 @@ mod fractional_tests {
             rng = rng.wrapping_mul(1664525).wrapping_add(1013904223);
             *s = (rng >> 9) as f32 / (1u32 << 23) as f32 * 2.0 - 1.0;
         }
-        comb.process_in_place_mix(&mut buf, 1.0);
+        comb.process_in_place_mix(&mut buf, 1.0, 0.0, 0.0);
 
         // 找尾部基频共振峰值最强的频率（扫 1980..2110 Hz，步长 2 Hz）
         let tail = &buf[96..600];
@@ -389,5 +423,30 @@ mod fractional_tests {
             (best_hz - target_hz).abs() < 15.0,
             "分数延迟梳状滤波器音高应接近 {target_hz} Hz，实际峰值 {best_hz} Hz"
         );
+    }
+    #[test]
+    fn comb_output_db_trims_and_ceiling_bounds_feedback() {
+        let sr = 48_000.0_f32;
+        let run = |output_db: f32, ceiling_db: f32, resonance: f32| {
+            let mut c = CombFilter::new();
+            c.prepare(sr);
+            c.tune(sr, 440.0, resonance);
+            let mut buf: Vec<f32> = (0..4096)
+                .map(|i| (i as f32 * core::f32::consts::TAU * 440.0 / sr).sin() * 0.7)
+                .collect();
+            c.process_in_place_mix(&mut buf, 0.8, output_db, ceiling_db);
+            let peak = buf[2000..].iter().fold(0.0f32, |a, &v| a.max(v.abs()));
+            (buf, peak)
+        };
+        let (_, base) = run(0.0, 0.0, 0.4);
+        let (_, trimmed) = run(-6.0, 0.0, 0.4);
+        let ratio = trimmed / base;
+        assert!(
+            (ratio - 0.501).abs() < 0.05,
+            "comb output_db=-6 应约 0.5x: {ratio}"
+        );
+        let (buf, _) = run(0.0, -12.0, 0.96);
+        let ceil = 10f32.powf(-12.0 / 20.0);
+        assert!(buf.iter().all(|v| v.abs() <= ceil + 1e-5));
     }
 }

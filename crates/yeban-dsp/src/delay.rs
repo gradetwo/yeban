@@ -30,6 +30,10 @@ pub struct DelayParams {
     pub damp: f32,
     /// 交叉馈送两个声道，让回声左右交替。
     pub ping_pong: bool,
+    /// 湿声输出增益（dB，−24..=24，缺省 0）：只作用于延迟湿声，用于压低/抬升回声。
+    pub output_db: f32,
+    /// 输出硬上限（dBFS，−24..=0，缺省 0）：干声 + 湿声混合后按 ±ceiling 限幅。
+    pub ceiling_db: f32,
 }
 
 impl DelayParams {
@@ -43,6 +47,8 @@ impl DelayParams {
             mix: 0.0,
             damp: 0.0,
             ping_pong: true,
+            output_db: 0.0,
+            ceiling_db: 0.0,
         }
     }
 }
@@ -207,6 +213,18 @@ impl Delay {
         } else {
             0.0
         };
+        let output_db = if params.output_db.is_finite() {
+            params.output_db.clamp(-24.0, 24.0)
+        } else {
+            0.0
+        };
+        let wet_gain = libm::powf(10.0, output_db * 0.05);
+        let ceiling_db = if params.ceiling_db.is_finite() {
+            params.ceiling_db.clamp(-24.0, 0.0)
+        } else {
+            0.0
+        };
+        let ceiling = libm::powf(10.0, ceiling_db * 0.05);
         let damp_coeff = 1.0 - damp * (1.0 - DAMP_MIN);
 
         let [line_l, line_r] = &mut self.lines;
@@ -260,8 +278,8 @@ impl Delay {
                     line_r[index] = flush_denormal(wr);
                 }
 
-                *dry_l = input_l + delayed_l * mix;
-                *dry_r = input_r + delayed_r * mix;
+                *dry_l = (input_l + delayed_l * mix * wet_gain).clamp(-ceiling, ceiling);
+                *dry_r = (input_r + delayed_r * mix * wet_gain).clamp(-ceiling, ceiling);
 
                 index += 1;
                 if index == len {
@@ -328,8 +346,8 @@ impl Delay {
                 line_r[index] = flush_denormal(wr);
             }
 
-            *dry_l = input_l + delayed_l * mix;
-            *dry_r = input_r + delayed_r * mix;
+            *dry_l = (input_l + delayed_l * mix * wet_gain).clamp(-ceiling, ceiling);
+            *dry_r = (input_r + delayed_r * mix * wet_gain).clamp(-ceiling, ceiling);
 
             index += 1;
             if index == len {
@@ -425,6 +443,8 @@ mod tests {
                     mix: 1.0,
                     damp: 0.0,
                     ping_pong: false,
+                    output_db: 0.0,
+                    ceiling_db: 0.0,
                 },
                 &mut l,
                 &mut r,
@@ -468,6 +488,8 @@ mod tests {
                 mix: 1.0,
                 damp: 0.0,
                 ping_pong: false,
+                output_db: 0.0,
+                ceiling_db: 0.0,
             },
             &mut l,
             &mut r,
@@ -482,5 +504,47 @@ mod tests {
             rms4 > 0.19,
             "10 kHz 经 4 次半样本分数延迟反馈后仍应保持高保真，实际 rms4={rms4:.4}"
         );
+    }
+    #[test]
+    fn delay_output_db_trims_wet_and_ceiling_bounds_sum() {
+        let sr = 48_000.0_f32;
+        let frames = 2000usize;
+        let run = |params: DelayParams| {
+            let mut l = vec![0.0f32; frames];
+            let mut r = vec![0.0f32; frames];
+            l[0] = 0.9;
+            r[0] = 0.9;
+            let mut delay = Delay::new();
+            delay.configure(sr);
+            delay.process(params, &mut l, &mut r);
+            let wet_peak = l[600..900].iter().fold(0.0f32, |a, &v| a.max(v.abs()));
+            (l, r, wet_peak)
+        };
+        let base = DelayParams {
+            time_s: 0.0125, // 600 samples
+            feedback: 0.0,
+            mix: 1.0,
+            damp: 0.0,
+            ping_pong: false,
+            output_db: 0.0,
+            ceiling_db: 0.0,
+        };
+        let (_, _, peak_base) = run(base);
+        let (_, _, peak_minus6) = run(DelayParams {
+            output_db: -6.0,
+            ..base
+        });
+        assert!(peak_base > 0.5, "基准回声应可闻: {peak_base}");
+        let ratio = peak_minus6 / peak_base;
+        assert!(
+            (ratio - 0.501).abs() < 0.03,
+            "output_db=-6 应约 0.5x 湿声: ratio={ratio}"
+        );
+        let ceil = 10f32.powf(-12.0 / 20.0);
+        let (l, r, _) = run(DelayParams {
+            ceiling_db: -12.0,
+            ..base
+        });
+        assert!(l.iter().chain(r.iter()).all(|v| v.abs() <= ceil + 1e-5));
     }
 }

@@ -369,7 +369,7 @@ pub fn decode_deesser_field(slot: u16) -> Option<yeban_dsp::device_param::DeEsse
     DEESSER_FIELDS.get(usize::from(offset)).copied()
 }
 
-const VOCAL_RIDER_DIRECT_FIELDS: [yeban_dsp::device_param::VocalRiderField; 7] = {
+const VOCAL_RIDER_DIRECT_FIELDS: [yeban_dsp::device_param::VocalRiderField; 8] = {
     use yeban_dsp::device_param::VocalRiderField as F;
     [
         F::TargetDb,
@@ -379,6 +379,7 @@ const VOCAL_RIDER_DIRECT_FIELDS: [yeban_dsp::device_param::VocalRiderField; 7] =
         F::SpeedMs,
         F::OutputDb,
         F::Mix,
+        F::CeilingDb,
     ]
 };
 

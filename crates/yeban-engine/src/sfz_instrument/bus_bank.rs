@@ -102,6 +102,8 @@ impl BusProcessor {
                     mix: 1.0,
                     damp: damp_norm.clamp(0.0, 1.0),
                     ping_pong: false,
+                    output_db: defaults.output_db,
+                    ceiling_db: defaults.ceiling_db,
                 };
                 (
                     Self::Delay(delay, params),

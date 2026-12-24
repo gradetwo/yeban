@@ -56,6 +56,10 @@ pub struct ModulationParams {
     pub mix: f32,
     /// 右声道 LFO 相对左声道的相位偏移（0..=1 个周期）。
     pub stereo_phase: f32,
+    /// 输出增益（dB，−24..=24，缺省 0）：最终干湿混合后的电平微调。
+    pub output_db: f32,
+    /// 输出硬上限（dBFS，−24..=0，缺省 0）：最终输出按 ±ceiling 限幅。
+    pub ceiling_db: f32,
 }
 
 impl ModulationParams {
@@ -71,6 +75,8 @@ impl ModulationParams {
                 feedback: 0.0,
                 mix: 0.4,
                 stereo_phase: 0.5,
+                output_db: 0.0,
+                ceiling_db: 0.0,
             },
             ModulationKind::Flanger => Self {
                 kind,
@@ -80,6 +86,8 @@ impl ModulationParams {
                 feedback: 0.4,
                 mix: 0.5,
                 stereo_phase: 0.0,
+                output_db: 0.0,
+                ceiling_db: 0.0,
             },
             ModulationKind::Vibrato => Self {
                 kind,
@@ -89,6 +97,8 @@ impl ModulationParams {
                 feedback: 0.0,
                 mix: 1.0,
                 stereo_phase: 0.0,
+                output_db: 0.0,
+                ceiling_db: 0.0,
             },
             ModulationKind::MicroPitch => Self {
                 kind,
@@ -98,6 +108,8 @@ impl ModulationParams {
                 feedback: 0.0,
                 mix: 0.35,
                 stereo_phase: 1.0,
+                output_db: 0.0,
+                ceiling_db: 0.0,
             },
         }
     }
@@ -117,7 +129,19 @@ impl ModulationParams {
             feedback: sanitise(self.feedback, -0.9, 0.9),
             mix: sanitise(self.mix, 0.0, 1.0),
             stereo_phase: sanitise(self.stereo_phase, 0.0, 1.0),
+            output_db: sanitise(self.output_db, -24.0, 24.0),
+            ceiling_db: sanitise(self.ceiling_db, -24.0, 0.0),
         }
+    }
+
+    /// 最终输出增益与硬上限线性值（`output_db` / `ceiling_db`）。
+    #[must_use]
+    pub fn output_gain_and_ceiling(self) -> (f32, f32) {
+        let s = self.sanitised();
+        (
+            libm::powf(10.0, s.output_db * 0.05),
+            libm::powf(10.0, s.ceiling_db * 0.05),
+        )
     }
 
     /// 本件是否会产生可听变化（`mix = 0` 时器件不推进）。
@@ -287,6 +311,7 @@ impl Modulation {
         let feedback = self.params.feedback;
         let mix = self.params.mix;
         let dry = 1.0 - mix;
+        let (out_gain, ceiling) = self.params.output_gain_and_ceiling();
         let (mut sin_p, mut cos_p) = libm::sincos(f64::from(phase));
         let (sin_inc, cos_inc) = libm::sincos(f64::from(inc));
         let max = (MAX_DELAY_SAMPLES - 3) as f32;
@@ -297,7 +322,7 @@ impl Modulation {
             let fb = input + wet * feedback;
             self.left[write] = flush_denormal(fb);
             write = (write + 1) & (MAX_DELAY_SAMPLES - 1);
-            *sample = input * dry + wet * mix;
+            *sample = ((input * dry + wet * mix) * out_gain).clamp(-ceiling, ceiling);
             let next_sin = sin_p * cos_inc + cos_p * sin_inc;
             let next_cos = cos_p * cos_inc - sin_p * sin_inc;
             sin_p = next_sin;
@@ -340,6 +365,7 @@ impl Modulation {
         let feedback = self.params.feedback;
         let mix = self.params.mix;
         let dry = 1.0 - mix;
+        let (out_gain, ceiling) = self.params.output_gain_and_ceiling();
         let right_offset = self.params.stereo_phase * core::f32::consts::TAU;
         let (mut sin_p, mut cos_p) = libm::sincos(f64::from(phase));
         let (sin_inc, cos_inc) = libm::sincos(f64::from(inc));
@@ -358,8 +384,8 @@ impl Modulation {
             self.left[write] = flush_denormal(fb_l);
             self.right[write] = flush_denormal(fb_r);
             write = (write + 1) & (MAX_DELAY_SAMPLES - 1);
-            *l_slot = in_l * dry + wet_l * mix;
-            *r_slot = in_r * dry + wet_r * mix;
+            *l_slot = ((in_l * dry + wet_l * mix) * out_gain).clamp(-ceiling, ceiling);
+            *r_slot = ((in_r * dry + wet_r * mix) * out_gain).clamp(-ceiling, ceiling);
             let next_sin = sin_p * cos_inc + cos_p * sin_inc;
             let next_cos = cos_p * cos_inc - sin_p * sin_inc;
             sin_p = next_sin;
@@ -397,6 +423,7 @@ impl Modulation {
         let one_minus_hpf_a = 1.0 - hpf_a;
         let mix = self.params.mix;
         let dry = 1.0 - mix;
+        let (out_gain, ceiling) = self.params.output_gain_and_ceiling();
         let fb = self.params.feedback.clamp(-0.5, 0.5);
 
         let mut write = self.write;
@@ -470,8 +497,8 @@ impl Modulation {
             self.right[write] = flush_denormal(in_r + wet_r * fb);
             write = (write + 1) & (MAX_DELAY_SAMPLES - 1);
 
-            *l_slot = in_l * dry + wet_l * mix;
-            *r_slot = in_r * dry + wet_r * mix;
+            *l_slot = ((in_l * dry + wet_l * mix) * out_gain).clamp(-ceiling, ceiling);
+            *r_slot = ((in_r * dry + wet_r * mix) * out_gain).clamp(-ceiling, ceiling);
 
             ph_l += inc_l;
             if ph_l >= 1.0 {
@@ -581,6 +608,8 @@ mod hermite_tests {
             feedback: 0.0,
             mix: 1.0,
             stereo_phase: 0.0,
+            output_db: 0.0,
+            ceiling_db: 0.0,
         });
         let n = 4096;
         let mut buf: Vec<f32> = (0..n)
@@ -684,6 +713,43 @@ mod hermite_tests {
         assert!(
             diff_rms > 1e-3,
             "micropitch_rate_hz must visibly modulate output (diff_rms={diff_rms})"
+        );
+    }
+    #[test]
+    fn modulation_output_db_trims_and_ceiling_bounds_feedback() {
+        let sr = 48_000.0_f32;
+        let run = |output_db: f32, ceiling_db: f32, feedback: f32| {
+            let mut m = Modulation::new(sr);
+            m.set_params(ModulationParams {
+                kind: ModulationKind::Chorus,
+                rate_hz: 0.0,
+                depth_ms: 0.0,
+                delay_ms: 5.0,
+                feedback,
+                mix: 1.0,
+                stereo_phase: 0.0,
+                output_db,
+                ceiling_db,
+            });
+            let mut l: Vec<f32> = (0..4800).map(|i| (i as f32 * 0.09).sin() * 0.5).collect();
+            let mut r = l.clone();
+            m.process_stereo(&mut l, &mut r);
+            let peak = l[2400..].iter().fold(0.0f32, |a, &v| a.max(v.abs()));
+            (l, r, peak)
+        };
+        let (_, _, base) = run(0.0, 0.0, 0.0);
+        let (_, _, trimmed) = run(-6.0, 0.0, 0.0);
+        assert!(base > 0.3, "基准合唱输出应可闻: {base}");
+        let ratio = trimmed / base;
+        assert!(
+            (ratio - 0.501).abs() < 0.04,
+            "output_db=-6 应约 0.5x: ratio={ratio}"
+        );
+        let (l, r, _) = run(0.0, -12.0, 0.9);
+        let ceil = 10f32.powf(-12.0 / 20.0);
+        assert!(
+            l.iter().chain(r.iter()).all(|v| v.abs() <= ceil + 1e-5),
+            "ceiling=-12 应钳住高反馈合唱输出"
         );
     }
 }

@@ -55,6 +55,8 @@ pub struct VocalRiderParams {
     pub output_db: f32,
     /// 干湿混合比（`0.0..=1.0`，默认 `1.0`）。
     pub mix: f32,
+    /// 输出硬上限（dBFS，−24..=0，默认 0）：开启且 mix>0 时按 ±ceiling 限幅。
+    pub ceiling_db: f32,
 }
 
 impl VocalRiderParams {
@@ -69,6 +71,7 @@ impl VocalRiderParams {
         lookahead_ms: 10.0,
         output_db: 0.0,
         mix: 1.0,
+        ceiling_db: 0.0,
     };
 
     /// 钳制所有字段到合法区间并过滤 NaN/Inf。
@@ -117,6 +120,7 @@ impl VocalRiderParams {
                 Self::DEFAULT.output_db,
             ),
             mix: clamp_or(self.mix, 0.0, 1.0, Self::DEFAULT.mix),
+            ceiling_db: clamp_or(self.ceiling_db, -24.0, 0.0, Self::DEFAULT.ceiling_db),
         }
     }
     /// 参数是否处于激活态（`enabled` 且 `mix > 0`）。
@@ -174,6 +178,7 @@ pub struct VocalRider {
     attack_coeff: f32,
     release_coeff: f32,
     output_gain: f32,
+    ceiling_gain: f32,
     /// `gate_db - 3 dB` 对应的功率下界守卫：`rms_sq <= gate_lo_sq_guard` 时 `activity == 0`，跳过 `log2f`。
     gate_lo_sq_guard: f32,
 }
@@ -208,6 +213,7 @@ impl VocalRider {
             attack_coeff: 0.0,
             release_coeff: 0.0,
             output_gain: 1.0,
+            ceiling_gain: 1.0,
             gate_lo_sq_guard: 0.0,
         };
         s.recompute_fixed_coeffs();
@@ -263,6 +269,7 @@ impl VocalRider {
         self.attack_coeff = 1.0 - libm::expf(-1.0 / (attack_s * self.sample_rate));
         self.release_coeff = 1.0 - libm::expf(-1.0 / (release_s * self.sample_rate));
         self.output_gain = db_to_gain(p.output_db);
+        self.ceiling_gain = db_to_gain(p.ceiling_db);
         let gate_lo_lin = db_to_gain(p.gate_db - 3.0) * (1.0 - 1.0e-5);
         self.gate_lo_sq_guard = gate_lo_lin * gate_lo_lin;
     }
@@ -354,17 +361,20 @@ impl VocalRider {
 
         // 6. 应用骑乘增益 + 输出微调 + 干湿混合（全干或推子归零时免 exp2f）
         let mix = self.params.mix;
-        let effective_gain = if mix == 0.0 {
-            1.0
+        if mix == 0.0 {
+            return (dry_l, dry_r);
+        }
+        let gain = if self.ride_gain_db == 0.0 {
+            self.output_gain
         } else {
-            let gain = if self.ride_gain_db == 0.0 {
-                self.output_gain
-            } else {
-                db_to_gain(self.ride_gain_db) * self.output_gain
-            };
-            (1.0 - mix) + gain * mix
+            db_to_gain(self.ride_gain_db) * self.output_gain
         };
-        (dry_l * effective_gain, dry_r * effective_gain)
+        let effective_gain = (1.0 - mix) + gain * mix;
+        let ceil = self.ceiling_gain;
+        (
+            (dry_l * effective_gain).clamp(-ceil, ceil),
+            (dry_r * effective_gain).clamp(-ceil, ceil),
+        )
     }
 
     /// 就地处理立体声块（零分配）。
@@ -467,6 +477,7 @@ mod tests {
             lookahead_ms: 10.0,
             output_db: 0.0,
             mix: 1.0,
+            ceiling_db: 0.0,
         });
         assert_eq!(rider.latency_frames(), 480);
         assert_eq!(rider.params().latency_frames(48_000), 480);
@@ -613,5 +624,38 @@ mod tests {
         let (l, r) = rider.process_stereo(0.42, -0.31);
         assert_eq!(l, 0.42);
         assert_eq!(r, -0.31);
+    }
+    #[test]
+    fn vocal_rider_ceiling_bounds_boosted_target() {
+        let sr = 48_000.0;
+        let run = |ceiling_db: f32| {
+            let mut rider = VocalRider::new(sr);
+            rider.set_params(VocalRiderParams {
+                target_db: -6.0,
+                max_boost_db: 18.0,
+                max_cut_db: 9.0,
+                output_db: 12.0,
+                ceiling_db,
+                ..VocalRiderParams::DEFAULT
+            });
+            let mut peak = 0.0f32;
+            for i in 0..24_000 {
+                let s = 0.08 * libm::sinf(core::f32::consts::TAU * 1000.0 * i as f32 / sr);
+                let (l, r) = rider.process_stereo(s, s);
+                peak = peak.max(l.abs()).max(r.abs());
+            }
+            peak
+        };
+        let unlimited = run(0.0);
+        assert!(
+            unlimited <= 1.0 + 1e-5,
+            "默认 0 dBFS ceiling 应钳住推爆: {unlimited}"
+        );
+        let ceil = 10f32.powf(-12.0 / 20.0);
+        let limited = run(-12.0);
+        assert!(
+            limited <= ceil + 1e-5,
+            "ceiling -12 应钳到 -12 dBFS: {limited}"
+        );
     }
 }

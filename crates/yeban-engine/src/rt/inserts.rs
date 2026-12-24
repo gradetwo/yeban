@@ -328,10 +328,19 @@ pub(super) fn process_insert_chain(
                         continue;
                     }
                     let [comb_l, comb_r] = &mut share.comb_pool[index];
-                    comb_l.process_in_place_mix(&mut share.track_scratch[..frames], params.mix);
+                    comb_l.process_in_place_mix(
+                        &mut share.track_scratch[..frames],
+                        params.mix,
+                        params.output_db,
+                        params.ceiling_db,
+                    );
                     if stereo {
-                        comb_r
-                            .process_in_place_mix(&mut share.track_scratch_r[..frames], params.mix);
+                        comb_r.process_in_place_mix(
+                            &mut share.track_scratch_r[..frames],
+                            params.mix,
+                            params.output_db,
+                            params.ceiling_db,
+                        );
                     }
                 }
             }
@@ -851,9 +860,18 @@ pub(super) fn process_lane_insert_chain(
                     let params = share.armed_lane_comb_params[slot].sanitised();
                     if !params.is_identity() {
                         let [comb_l, comb_r] = &mut share.lane_comb_pool[slot];
-                        comb_l.process_in_place_mix(&mut share.lane_scratch[..frames], params.mix);
-                        comb_r
-                            .process_in_place_mix(&mut share.lane_scratch_r[..frames], params.mix);
+                        comb_l.process_in_place_mix(
+                            &mut share.lane_scratch[..frames],
+                            params.mix,
+                            params.output_db,
+                            params.ceiling_db,
+                        );
+                        comb_r.process_in_place_mix(
+                            &mut share.lane_scratch_r[..frames],
+                            params.mix,
+                            params.output_db,
+                            params.ceiling_db,
+                        );
                     }
                 }
             }

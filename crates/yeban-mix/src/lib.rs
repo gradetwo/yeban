@@ -1876,12 +1876,18 @@ pub fn comb_of(device: &DeviceDefinition) -> Option<CombParams> {
     let mut freq_hz = None;
     let mut resonance = None;
     let mut mix = None;
+    let mut output_db = None;
+    let mut ceiling_db = None;
     for p in &device.params {
         let name = p.name.to_ascii_lowercase();
         match name.as_str() {
             "comb_freq_hz" | "comb_freq" => freq_hz = Some(p.value),
             "comb_resonance" | "comb_feedback" => resonance = Some(p.value),
             "comb_mix" | "mix" => mix = Some(p.value),
+            "comb_output_db" | "comb_trim_db" | "comb_makeup_db" | "comb_wet_gain_db" => {
+                output_db = Some(p.value);
+            }
+            "comb_ceiling_db" | "comb_limit_db" => ceiling_db = Some(p.value),
             _ => {}
         }
     }
@@ -1894,6 +1900,8 @@ pub fn comb_of(device: &DeviceDefinition) -> Option<CombParams> {
             freq_hz: freq_hz.unwrap_or(defaults.freq_hz),
             resonance: resonance.unwrap_or(defaults.resonance),
             mix: mix.unwrap_or(defaults.mix),
+            output_db: output_db.unwrap_or(defaults.output_db),
+            ceiling_db: ceiling_db.unwrap_or(defaults.ceiling_db),
         }
         .sanitised(),
     )
