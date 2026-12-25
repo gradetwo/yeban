@@ -432,11 +432,14 @@ pub(super) fn enumerate_outputs() -> Result<Vec<DeviceInfo>, DeviceError> {
 /// 枚举全部**输入**端点（[`super::enumerate_input_devices`] 的 Windows 本体）。
 pub(super) fn enumerate_inputs() -> Result<Vec<DeviceInfo>, DeviceError> {
     let enumerator = create_enumerator().map_err(backend)?;
+    // SAFETY: 只读枚举器；返回的设备接口由 windows crate 管引用计数。
     let default_id = unsafe { enumerator.GetDefaultAudioEndpoint(eCapture, eConsole) }
         .ok()
         .and_then(|device| device_id(&device).map(|id| format!("wasapi:{id}")));
+    // SAFETY: 只读枚举器；返回的集合接口由 windows crate 管引用计数。
     let collection = unsafe { enumerator.EnumAudioEndpoints(eCapture, DEVICE_STATE_ACTIVE) }
         .map_err(|error| backend(WasapiError::from_windows("EnumAudioEndpoints", &error)))?;
+    // SAFETY: 只读集合查询；接口由 windows crate 管引用计数。
     let count = unsafe { collection.GetCount() }.map_err(|error| {
         backend(WasapiError::from_windows(
             "IMMDeviceCollection::GetCount",
@@ -445,6 +448,7 @@ pub(super) fn enumerate_inputs() -> Result<Vec<DeviceInfo>, DeviceError> {
     })?;
     let mut out = Vec::with_capacity(count as usize);
     for index in 0..count {
+        // SAFETY: `index < GetCount()`，这是集合契约要求的合法下标。
         let Ok(device) = (unsafe { collection.Item(index) }) else {
             continue;
         };
