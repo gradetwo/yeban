@@ -9,7 +9,7 @@ pub const CLIPPER_CHUNK_FRAMES: usize = 1024;
 /// 削波器参数（用户域：dB / 比值 / 倍数）。
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ClipperParams {
-    /// 输入驱动（dB，0..=24）。缺省 6 dB：典型母带削 crest 的中点量级。
+    /// 输入驱动（dB，0..=24）。缺省 0 dB（仅按 ceiling 限幅）；母带 `masteringClipper` 的缺省驱动另为 +6 dB。
     pub drive_db: f32,
     /// 削波渐近线（dBFS，−6..=0）。缺省 −1 dB，与 limiter 天花板对齐。
     pub ceiling_db: f32,
@@ -35,7 +35,7 @@ impl ClipperParams {
 
     /// 缺省参数。
     pub const DEFAULT: Self = Self {
-        drive_db: 6.0,
+        drive_db: 0.0,
         ceiling_db: -1.0,
         knee_db: 3.0,
         mix: 1.0,
@@ -512,9 +512,12 @@ mod tests {
 
     #[test]
     fn shape_mixed_matches_default_curve() {
-        // DEFAULT: drive 6 dB, ceiling -1 dB, knee 3 dB, mix 1.
+        // Explicit +6 dB drive curve: ceiling -1 dB, knee 3 dB, mix 1.
         // Expected values computed independently in f64 (see PREMISE.md).
-        let p = ClipperParams::DEFAULT;
+        let p = ClipperParams {
+            drive_db: 6.0,
+            ..ClipperParams::DEFAULT
+        };
         let cases: &[(f32, f32)] = &[
             (0.0, 0.0),
             (0.05, 0.0997631),
@@ -649,5 +652,21 @@ mod trim_tests {
                 "stage={stages} peak={peak} limit={limit}"
             );
         }
+    }
+    #[test]
+    fn default_clipper_does_not_add_implicit_drive_when_only_ceiling_is_set() {
+        let mut params = ClipperParams::DEFAULT;
+        params.ceiling_db = -3.0;
+        let mut c = Clipper::new();
+        c.configure(48_000.0);
+        c.set_params(params);
+        let mut buf = vec![0.1f32; 256];
+        c.process_mono(&mut buf);
+        // 0.1 远低于 -3 dBFS 膝点，若默认带 +6 dB 驱动会被放大到约 0.2。
+        assert!(
+            (buf[128] - 0.1).abs() < 1e-3,
+            "unexpected gain: {}",
+            buf[128]
+        );
     }
 }

@@ -1235,8 +1235,8 @@ const CLIPPER: EffectGroup = EffectGroup {
             unit: "dB",
             min: 0.0,
             max: 24.0,
-            default: 6.0,
-            doc: "输入驱动：把瞬态推过膝点的量，决定削多少 crest。默认 6 dB；信号整体在膝点以下时不会削波，只是按驱动量线性放大（输出补偿用 clipper_trim_db）",
+            default: 0.0,
+            doc: "输入驱动：把瞬态推过膝点的量，决定削多少 crest。默认 0 dB（0 dB 即仅按 ceiling 限幅，不再因单写 ceiling/knee/oversample 而静默加 +6 dB 驱动）；信号整体在膝点以下时不会削波，只是按驱动量线性放大（输出补偿用 clipper_trim_db）",
         },
         EffectParam {
             name: "clipper_ceiling_db",

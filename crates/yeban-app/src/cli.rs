@@ -3540,7 +3540,12 @@ fn set_once_seconds(
 fn parse_mastering_clipper(value: &str) -> Result<ClipperParams, ParseError> {
     let invalid =
         |reason: String| ParseError::MasteringClipperInvalid(format!("{value}（{reason}）"));
-    let mut params = ClipperParams::DEFAULT;
+    // masteringClipper 的契约缺省 drive 仍是 +6 dB（tools/schema 文档）；只有
+    // 插入式设备参数契约的缺省 drive 改为 0 dB。
+    let mut params = ClipperParams {
+        drive_db: 6.0,
+        ..ClipperParams::DEFAULT
+    };
     let mut seen: Vec<&str> = Vec::new();
     for pair in value.split(',') {
         let pair = pair.trim();

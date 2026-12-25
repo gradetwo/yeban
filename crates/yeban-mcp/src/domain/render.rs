@@ -1939,7 +1939,10 @@ pub fn validate_with_sample_rate(
                     "`masteringClipper` 是响度目标施加级的削波段, 必须与 `targetLufs` 同给 (没给目标时没有施加级)",
                 ));
             }
-            let mut params = mastering::ClipperParams::DEFAULT;
+            let mut params = mastering::ClipperParams {
+                drive_db: 6.0,
+                ..mastering::ClipperParams::DEFAULT
+            };
             for (key, value) in fields {
                 let number = match value {
                     Value::Number(raw) => raw.as_f64().map_or(f32::NAN, |v| v as f32),
