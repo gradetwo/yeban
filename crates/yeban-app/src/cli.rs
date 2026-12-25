@@ -6032,6 +6032,7 @@ pub fn run_batch(options: &Options) -> Result<Vec<String>, CliError> {
             threshold_db: options
                 .slice_threshold_db
                 .unwrap_or(crate::audio_slicer::DEFAULT_THRESHOLD_DB),
+            ..crate::audio_slicer::SliceOptions::default()
         };
         let report = crate::audio_slicer::slice_audio_file(input, out_dir, &slice_options)
             .map_err(|error| {

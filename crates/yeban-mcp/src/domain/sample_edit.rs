@@ -338,6 +338,24 @@ pub fn plan_slice_audio(call: &ToolCall) -> Result<Plan, Fault> {
     if let Some(threshold_db) = optional_number(call, "thresholdDb")? {
         options.threshold_db = threshold_db as f32;
     }
+    if let Some(mode) = arg_optional_string(call, "mode")? {
+        options.mode = yeban_sample_edit::SliceMode::parse(mode).map_err(|reason| {
+            fault_json!(invalid_param, reason, "reason": "invalidSliceMode",
+                "parameter": "mode",
+                "expected": "onsets | stripSilence | trimSilence")
+        })?;
+    }
+    if let Some(min_silence_ms) = optional_number(call, "minSilenceMs")? {
+        if min_silence_ms < 0.0 {
+            return Err(
+                fault_json!(invalid_param, format!("`minSilenceMs` must be non-negative, got {min_silence_ms}"), "reason": "parameterOutOfRange",
+                    "parameter": "minSilenceMs",
+                    "expected": ">= 0",
+                    "received": min_silence_ms),
+            );
+        }
+        options.min_silence_ms = min_silence_ms as f32;
+    }
     let plan = yeban_sample_edit::plan_slice_audio_file(&input, &out_dir, &options)
         .map_err(slicer_fault)?;
     super::store::guard_directory_output(&out_dir, None)?;
@@ -702,10 +720,27 @@ pub fn plan_polish_vocal(call: &ToolCall) -> Result<Plan, Fault> {
             ));
         }
     }
-    let (samples, report) = yeban_sample_edit::polish_vocal_mono(
+    let denoise = if let Some(strength) = optional_number(call, "denoiseStrength")? {
+        if !(0.0..=1.0).contains(&strength) {
+            return Err(
+                fault_json!(invalid_param, format!("`denoiseStrength` must be in 0..=1, got {strength}"), "reason": "parameterOutOfRange",
+                    "parameter": "denoiseStrength",
+                    "expected": "0..=1",
+                    "received": strength),
+            );
+        }
+        Some(yeban_sample_edit::SpectralDenoiseConfig {
+            strength: strength as f32,
+            ..yeban_sample_edit::SpectralDenoiseConfig::default()
+        })
+    } else {
+        None
+    };
+    let (samples, report) = yeban_sample_edit::polish_vocal_mono_with_denoise(
         &mono,
         sample_rate,
         gate_params,
+        denoise,
         &gaps,
         &notes,
         &bands,

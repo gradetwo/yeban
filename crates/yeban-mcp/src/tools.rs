@@ -3721,6 +3721,20 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 false,
                 "onset 检测绝对底线（dBFS，缺省 -50；给了 cuts 时不参与）",
             ),
+            bounded_param(
+                "mode",
+                "string",
+                false,
+                "onsets | stripSilence | trimSilence (default onsets)",
+                None,
+                Some(32),
+            ),
+            param(
+                "minSilenceMs",
+                "number",
+                false,
+                "Min silence ms for strip/trim (default 120)",
+            ),
             param(
                 "overwrite",
                 "boolean",
@@ -3763,6 +3777,12 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "number",
                 false,
                 "噪声门开门阈值（dBFS，-80..=0，缺省 -40；其余门参数取器件缺省）",
+            ),
+            param(
+                "denoiseStrength",
+                "number",
+                false,
+                "Spectral denoise strength 0..=1 (optional)",
             ),
             array_param(
                 "breathGaps",

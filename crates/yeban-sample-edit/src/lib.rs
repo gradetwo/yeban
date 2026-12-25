@@ -16,6 +16,8 @@ use yeban_render::dither::PcmBuffer;
 use yeban_render::rf64::PcmFormat;
 use yeban_render::wav::{read_plain_wav, write_plain_wav};
 
+/// STFT spectral denoise config.
+pub use yeban_dsp::denoise::SpectralDenoiseConfig;
 /// 人声精修的参数类型（自 `yeban-dsp` 再导出：调用方——尤其 MCP——
 /// 只依赖本 crate 即可构造，不直达 `yeban-dsp`）。
 pub use yeban_dsp::gate::NoiseGateParams;
@@ -196,6 +198,32 @@ impl SliceTransform {
     }
 }
 
+/// Slice boundary detection mode.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SliceMode {
+    /// Onset-based transient slicing (default).
+    #[default]
+    Onsets,
+    /// Split into active regions separated by silence.
+    StripSilence,
+    /// Trim leading and trailing silence into a single span.
+    TrimSilence,
+}
+
+impl SliceMode {
+    /// Parse a slice mode string (`onsets` | `stripSilence` | `trimSilence`).
+    pub fn parse(spec: &str) -> Result<Self, String> {
+        match spec {
+            "onsets" => Ok(Self::Onsets),
+            "stripSilence" => Ok(Self::StripSilence),
+            "trimSilence" => Ok(Self::TrimSilence),
+            _ => Err(format!(
+                "unknown slice mode `{spec}` (expected onsets | stripSilence | trimSilence)"
+            )),
+        }
+    }
+}
+
 /// `--slice-audio` 的选项（CLI 解析后拼出；缺省见各字段）。
 #[derive(Clone, Debug, PartialEq)]
 pub struct SliceOptions {
@@ -209,6 +237,10 @@ pub struct SliceOptions {
     pub min_gap_ms: f32,
     /// onset 检测的绝对底线（dBFS，缺省 −50）。
     pub threshold_db: f32,
+    /// Boundary detection mode when `cuts` is omitted (default `Onsets`).
+    pub mode: SliceMode,
+    /// Minimum silence duration (ms) for `stripSilence` / `trimSilence` (default 120).
+    pub min_silence_ms: f32,
 }
 
 impl Default for SliceOptions {
@@ -219,6 +251,8 @@ impl Default for SliceOptions {
             cuts: None,
             min_gap_ms: DEFAULT_MIN_GAP_MS,
             threshold_db: DEFAULT_THRESHOLD_DB,
+            mode: SliceMode::Onsets,
+            min_silence_ms: 120.0,
         }
     }
 }
@@ -459,26 +493,65 @@ pub fn plan_slice_audio_file(
     }
     let sample_rate = format.sample_rate;
 
-    let (boundaries, dropped_leading_frames) = if let Some(cuts) = &options.cuts {
-        (explicit_boundaries(cuts, frames, sample_rate)?, 0u64)
+    let (spans, dropped_leading_frames) = if let Some(cuts) = &options.cuts {
+        let bounds = explicit_boundaries(cuts, frames, sample_rate)?;
+        let spans: Vec<(usize, usize)> = bounds.windows(2).map(|w| (w[0], w[1])).collect();
+        (spans, 0u64)
     } else {
         let mono = mixdown_mono(&channels);
-        let onset_options = OnsetOptions {
-            min_gap_ms: options.min_gap_ms,
-            floor_db: options.threshold_db,
-            ..OnsetOptions::default()
-        };
-        let onsets = detect_onsets(&mono, sample_rate, &onset_options);
-        if onsets.is_empty() {
-            (vec![0, frames], 0u64)
-        } else {
-            let dropped = u64::try_from(onsets.first().copied().unwrap_or(0)).unwrap_or(u64::MAX);
-            let mut boundaries = onsets;
-            boundaries.push(frames);
-            (boundaries, dropped)
+        match options.mode {
+            SliceMode::Onsets => {
+                let onset_options = OnsetOptions {
+                    min_gap_ms: options.min_gap_ms,
+                    floor_db: options.threshold_db,
+                    ..OnsetOptions::default()
+                };
+                let onsets = detect_onsets(&mono, sample_rate, &onset_options);
+                if onsets.is_empty() {
+                    (vec![(0, frames)], 0u64)
+                } else {
+                    let dropped =
+                        u64::try_from(onsets.first().copied().unwrap_or(0)).unwrap_or(u64::MAX);
+                    let mut boundaries = onsets;
+                    boundaries.push(frames);
+                    let spans: Vec<(usize, usize)> =
+                        boundaries.windows(2).map(|w| (w[0], w[1])).collect();
+                    (spans, dropped)
+                }
+            }
+            SliceMode::StripSilence => {
+                let silence_opts = yeban_dsp::silence::SilenceOptions {
+                    threshold_db: options.threshold_db,
+                    min_silence_ms: options.min_silence_ms,
+                    ..yeban_dsp::silence::SilenceOptions::default()
+                };
+                let regions =
+                    yeban_dsp::silence::detect_active_regions(&mono, sample_rate, &silence_opts);
+                if regions.is_empty() {
+                    (vec![(0, frames)], 0u64)
+                } else {
+                    let dropped = u64::try_from(regions[0].start).unwrap_or(u64::MAX);
+                    let spans = regions.into_iter().map(|r| (r.start, r.end)).collect();
+                    (spans, dropped)
+                }
+            }
+            SliceMode::TrimSilence => {
+                let silence_opts = yeban_dsp::silence::SilenceOptions {
+                    threshold_db: options.threshold_db,
+                    min_silence_ms: options.min_silence_ms,
+                    ..yeban_dsp::silence::SilenceOptions::default()
+                };
+                match yeban_dsp::silence::trim_silence_bounds(&mono, sample_rate, &silence_opts) {
+                    Some(region) => {
+                        let dropped = u64::try_from(region.start).unwrap_or(u64::MAX);
+                        (vec![(region.start, region.end)], dropped)
+                    }
+                    None => (vec![(0, frames)], 0u64),
+                }
+            }
         }
     };
-    let slices = boundaries.len() - 1;
+    let slices = spans.len();
     if options.base_key as usize + slices - 1 > 127 {
         return Err(AudioSlicerError::BaseKeyOverflow {
             base_key: options.base_key,
@@ -489,13 +562,8 @@ pub fn plan_slice_audio_file(
     let stem = input.file_stem().map_or("slice".to_string(), |stem| {
         stem.to_string_lossy().into_owned()
     });
-    let files = build_slice_files(
-        &boundaries,
-        &channels,
-        sample_rate,
-        options.transform,
-        &stem,
-    )?;
+    let files =
+        build_slice_files_from_spans(&spans, &channels, sample_rate, options.transform, &stem)?;
 
     let mut sfz = String::new();
     let _ = writeln!(
@@ -601,6 +669,7 @@ pub fn write_slice_plan(plan: &SlicePlan) -> Result<SliceReport, AudioSlicerErro
 }
 
 /// 算全部切片（每片：变形 → 淡入淡出 → 交错样本），不写盘。
+#[allow(dead_code)]
 fn build_slice_files(
     boundaries: &[usize],
     channels: &[Vec<f32>],
@@ -608,9 +677,19 @@ fn build_slice_files(
     transform: SliceTransform,
     stem: &str,
 ) -> Result<Vec<SliceFile>, AudioSlicerError> {
+    let spans: Vec<(usize, usize)> = boundaries.windows(2).map(|w| (w[0], w[1])).collect();
+    build_slice_files_from_spans(&spans, channels, sample_rate, transform, stem)
+}
+
+fn build_slice_files_from_spans(
+    spans: &[(usize, usize)],
+    channels: &[Vec<f32>],
+    sample_rate: u32,
+    transform: SliceTransform,
+    stem: &str,
+) -> Result<Vec<SliceFile>, AudioSlicerError> {
     let mut files = Vec::new();
-    for (index, window) in boundaries.windows(2).enumerate() {
-        let (start, end) = (window[0], window[1]);
+    for (index, &(start, end)) in spans.iter().enumerate() {
         let mut transformed: Vec<Vec<f32>> = Vec::new();
         for channel in channels {
             let piece = transform_slice(&channel[start..end], sample_rate, transform)?;
@@ -1077,7 +1156,7 @@ pub struct VocalPolishReport {
     pub eq_applied_bands: usize,
 }
 
-/// 对单声道人声缓冲依次执行噪声门清理、气口检测与逐音符 EQ 渲染。
+/// 对单声道人声缓冲依次执行可选谱减降噪、噪声门清理、气口检测与逐音符 EQ 渲染。
 pub fn polish_vocal_mono(
     input: &[f32],
     sample_rate: u32,
@@ -1086,7 +1165,33 @@ pub fn polish_vocal_mono(
     notes: &[yeban_dsp::vocal_refine::RefinedNote],
     note_eq_bands: &[yeban_dsp::vocal_per_note_eq::NoteEqBand],
 ) -> (Vec<f32>, VocalPolishReport) {
-    let mut gated = input.to_vec();
+    polish_vocal_mono_with_denoise(
+        input,
+        sample_rate,
+        gate_params,
+        None,
+        breath_gaps_s,
+        notes,
+        note_eq_bands,
+    )
+}
+
+/// Apply optional STFT spectral denoising, noise gate, breath detection, and per-note EQ.
+pub fn polish_vocal_mono_with_denoise(
+    input: &[f32],
+    sample_rate: u32,
+    gate_params: yeban_dsp::gate::NoiseGateParams,
+    denoise: Option<SpectralDenoiseConfig>,
+    breath_gaps_s: &[(f64, f64)],
+    notes: &[yeban_dsp::vocal_refine::RefinedNote],
+    note_eq_bands: &[yeban_dsp::vocal_per_note_eq::NoteEqBand],
+) -> (Vec<f32>, VocalPolishReport) {
+    let mut gated = match denoise {
+        Some(cfg) if cfg.strength > 0.0 => {
+            yeban_dsp::denoise::spectral_denoise_mono(input, sample_rate, &cfg)
+        }
+        _ => input.to_vec(),
+    };
     let mut gate = yeban_dsp::gate::NoiseGate::new(gate_params, sample_rate as f32);
     for sample in &mut gated {
         let gain = gate.process_gain(*sample, *sample);

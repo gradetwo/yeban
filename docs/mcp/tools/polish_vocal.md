@@ -14,6 +14,7 @@
 | `path` | `string` | 是 | —（说明未给） | 源 WAV 磁盘路径（256 MiB 门；多声道混单声道处理）；约束：≤1024 |
 | `outPath` | `string` | 是 | —（说明未给） | 输出 WAV 路径（父目录会创建；临时文件 + 改名落盘）；约束：≤1024 |
 | `gateThresholdDb` | `number` | 否 | `-40`（摘自说明） | 噪声门开门阈值（dBFS，-80..=0，缺省 -40；其余门参数取器件缺省） |
+| `denoiseStrength` | `number` | 否 | —（说明未给） | Spectral denoise strength 0..=1 (optional) |
 | `breathGaps` | `array` | 否 | `空`（摘自说明） | 气口/呼吸候选区间 [[startS, endS], ...]（秒；缺省空 = 只做门 + EQ） |
 | `notes` | `array` | 否 | `空`（摘自说明） | 逐音符精修读数 [{preS, vopS, offS, anchored, confidence, f0MedianHz, hnrDb}]（秒/Hz；缺省空） |
 | `noteEqBands` | `array` | 否 | `空`（摘自说明） | 逐音符 EQ 条目 [{noteIndex, centerHz, gainDb, q}]（noteIndex 指 notes 下标；缺省空） |
