@@ -183,6 +183,8 @@ pub struct Modulation {
     mp_inc_l: f32,
     mp_inc_r: f32,
     mp_hpf_a: f32,
+    out_gain: f32,
+    ceiling: f32,
     idle_silent: bool,
 }
 
@@ -209,6 +211,8 @@ impl Modulation {
             mp_inc_l: 0.0,
             mp_inc_r: 0.0,
             mp_hpf_a: 0.0,
+            out_gain: 1.0,
+            ceiling: 1.0,
             idle_silent: true,
         };
         s.update_micropitch_coeffs();
@@ -239,9 +243,25 @@ impl Modulation {
     pub fn set_params(&mut self, params: ModulationParams) {
         let next = params.sanitised();
         let depth_changed = next.depth_ms != self.params.depth_ms;
+        let out_changed = next.output_db.to_bits() != self.params.output_db.to_bits();
+        let ceil_changed = next.ceiling_db.to_bits() != self.params.ceiling_db.to_bits();
         self.params = next;
         if depth_changed {
             self.update_micropitch_coeffs();
+        }
+        if out_changed {
+            self.out_gain = if next.output_db == 0.0 {
+                1.0
+            } else {
+                libm::powf(10.0, next.output_db * 0.05)
+            };
+        }
+        if ceil_changed {
+            self.ceiling = if next.ceiling_db == 0.0 {
+                1.0
+            } else {
+                libm::powf(10.0, next.ceiling_db * 0.05)
+            };
         }
     }
 
@@ -311,7 +331,8 @@ impl Modulation {
         let feedback = self.params.feedback;
         let mix = self.params.mix;
         let dry = 1.0 - mix;
-        let (out_gain, ceiling) = self.params.output_gain_and_ceiling();
+        let out_gain = self.out_gain;
+        let ceiling = self.ceiling;
         let (mut sin_p, mut cos_p) = libm::sincos(f64::from(phase));
         let (sin_inc, cos_inc) = libm::sincos(f64::from(inc));
         let max = (MAX_DELAY_SAMPLES - 3) as f32;
@@ -365,7 +386,8 @@ impl Modulation {
         let feedback = self.params.feedback;
         let mix = self.params.mix;
         let dry = 1.0 - mix;
-        let (out_gain, ceiling) = self.params.output_gain_and_ceiling();
+        let out_gain = self.out_gain;
+        let ceiling = self.ceiling;
         let right_offset = self.params.stereo_phase * core::f32::consts::TAU;
         let (mut sin_p, mut cos_p) = libm::sincos(f64::from(phase));
         let (sin_inc, cos_inc) = libm::sincos(f64::from(inc));
@@ -423,7 +445,8 @@ impl Modulation {
         let one_minus_hpf_a = 1.0 - hpf_a;
         let mix = self.params.mix;
         let dry = 1.0 - mix;
-        let (out_gain, ceiling) = self.params.output_gain_and_ceiling();
+        let out_gain = self.out_gain;
+        let ceiling = self.ceiling;
         let fb = self.params.feedback.clamp(-0.5, 0.5);
 
         let mut write = self.write;

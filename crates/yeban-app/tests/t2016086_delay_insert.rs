@@ -47,7 +47,11 @@ fn delay_builtin_device_has_all_delay_params_and_audible_mix() {
         .iter()
         .find(|group| group.id == "delay")
         .expect("契约须有 delay 分组");
-    assert_eq!(group.params.len(), 11, "delay 分组应有 11 个参数（含 delay_output_db / delay_ceiling_db）");
+    assert_eq!(
+        group.params.len(),
+        11,
+        "delay 分组应有 11 个参数（含 delay_output_db / delay_ceiling_db）"
+    );
     for spec in group.params {
         let param = device
             .params

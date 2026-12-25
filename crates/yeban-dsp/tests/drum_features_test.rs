@@ -178,3 +178,31 @@ fn drum_master_ceiling_bounds_full_kit_sum() {
     );
     assert!(peak > 0.1, "drum output unexpectedly silent");
 }
+
+#[test]
+fn drum_additive_ceiling_does_not_clip_existing_bus_signal() {
+    let sr = 48_000u32;
+    let mut drum = DrumMachine::<16>::new(sr);
+    let mut kit = DrumKitParams::DEFAULT;
+    kit.master_ceiling_db = -12.0;
+    drum.set_params(kit);
+    // 鼓机静音时，同轨已有音频必须原封不动，不被鼓机 ceiling 误削。
+    let mut left = vec![0.9_f32; 512];
+    let mut right = vec![-0.85_f32; 512];
+    drum.render_stereo_additive(0, &mut left, &mut right);
+    assert!(left.iter().all(|&v| (v - 0.9).abs() < 1e-6));
+    assert!(right.iter().all(|&v| (v + 0.85).abs() < 1e-6));
+    // 鼓机发声时，自身贡献受 ceiling 限制，叠加后仍保留已有信号。
+    drum.trigger(DrumHit::new(DrumVoice::Kick, 0, 1.0));
+    let mut mono = vec![0.8_f32; 512];
+    drum.render_additive(0, &mut mono);
+    let ceil = 10f32.powf(-12.0 / 20.0);
+    assert!(
+        mono.iter().all(|&v| (v - 0.8).abs() <= ceil + 1e-5),
+        "鼓机增量贡献不得超出 master_ceiling_db"
+    );
+    assert!(
+        mono.iter().any(|&v| v > 0.8 + 0.05),
+        "已有 0.8 信号不应被鼓机 ceiling 压低"
+    );
+}

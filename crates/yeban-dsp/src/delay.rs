@@ -76,6 +76,10 @@ pub struct Delay {
     ready: bool,
     /// 延迟线与阻尼态全零且尚未收到非零输入：全零块可直接跳过逐样本插值与滤波。
     idle_silent: bool,
+    cached_output_db_bits: u32,
+    cached_wet_gain: f32,
+    cached_ceiling_db_bits: u32,
+    cached_ceiling: f32,
 }
 
 impl Delay {
@@ -93,6 +97,10 @@ impl Delay {
             sample_rate: crate::DEFAULT_SAMPLE_RATE_F32,
             ready: false,
             idle_silent: true,
+            cached_output_db_bits: 0.0_f32.to_bits(),
+            cached_wet_gain: 1.0,
+            cached_ceiling_db_bits: 0.0_f32.to_bits(),
+            cached_ceiling: 1.0,
         }
     }
 
@@ -218,13 +226,31 @@ impl Delay {
         } else {
             0.0
         };
-        let wet_gain = libm::powf(10.0, output_db * 0.05);
+        let out_bits = output_db.to_bits();
+        if out_bits != self.cached_output_db_bits {
+            self.cached_output_db_bits = out_bits;
+            self.cached_wet_gain = if output_db == 0.0 {
+                1.0
+            } else {
+                libm::powf(10.0, output_db * 0.05)
+            };
+        }
         let ceiling_db = if params.ceiling_db.is_finite() {
             params.ceiling_db.clamp(-24.0, 0.0)
         } else {
             0.0
         };
-        let ceiling = libm::powf(10.0, ceiling_db * 0.05);
+        let ceil_bits = ceiling_db.to_bits();
+        if ceil_bits != self.cached_ceiling_db_bits {
+            self.cached_ceiling_db_bits = ceil_bits;
+            self.cached_ceiling = if ceiling_db == 0.0 {
+                1.0
+            } else {
+                libm::powf(10.0, ceiling_db * 0.05)
+            };
+        }
+        let wet_gain = self.cached_wet_gain;
+        let ceiling = self.cached_ceiling;
         let damp_coeff = 1.0 - damp * (1.0 - DAMP_MIN);
 
         let [line_l, line_r] = &mut self.lines;

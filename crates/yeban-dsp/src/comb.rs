@@ -96,6 +96,10 @@ pub struct CombFilter {
     feedback: f32,
     dc: f32,
     idle_silent: bool,
+    cached_output_db_bits: u32,
+    cached_out_gain: f32,
+    cached_ceiling_db_bits: u32,
+    cached_ceiling: f32,
 }
 
 impl CombFilter {
@@ -112,6 +116,10 @@ impl CombFilter {
             feedback: 0.7,
             dc: 0.0,
             idle_silent: true,
+            cached_output_db_bits: 0.0_f32.to_bits(),
+            cached_out_gain: 1.0,
+            cached_ceiling_db_bits: 0.0_f32.to_bits(),
+            cached_ceiling: 1.0,
         }
     }
 
@@ -289,13 +297,31 @@ impl CombFilter {
         } else {
             0.0
         };
+        let out_bits = output_db.to_bits();
+        if out_bits != self.cached_output_db_bits {
+            self.cached_output_db_bits = out_bits;
+            self.cached_out_gain = if output_db == 0.0 {
+                1.0
+            } else {
+                libm::powf(10.0, output_db * 0.05)
+            };
+        }
         let ceiling_db = if ceiling_db.is_finite() {
             ceiling_db.clamp(-24.0, 0.0)
         } else {
             0.0
         };
-        let out_gain = libm::powf(10.0, output_db * 0.05);
-        let ceiling = libm::powf(10.0, ceiling_db * 0.05);
+        let ceil_bits = ceiling_db.to_bits();
+        if ceil_bits != self.cached_ceiling_db_bits {
+            self.cached_ceiling_db_bits = ceil_bits;
+            self.cached_ceiling = if ceiling_db == 0.0 {
+                1.0
+            } else {
+                libm::powf(10.0, ceiling_db * 0.05)
+            };
+        }
+        let out_gain = self.cached_out_gain;
+        let ceiling = self.cached_ceiling;
         if self.idle_silent {
             if samples.iter().all(|&s| s.to_bits() == 0) {
                 let cap = self.buf.len();

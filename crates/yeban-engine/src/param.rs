@@ -60,51 +60,8 @@ pub const VOCAL_SHIFTER_FIELD_SLOT_BASE: u16 = 0x1D00;
 /// 实时 MIDI CC 自动化槽位基址（`0x2000..0x2080`，对应 CC 0..=127）。
 pub const MIDI_CC_SLOT_BASE: u16 = 0x2000;
 
-const STRIP_FIELDS: [yeban_dsp::device_param::StripField; 40] = {
-    use yeban_dsp::device_param::StripField as F;
-    [
-        F::InputGainDb,
-        F::OutputGainDb,
-        F::CeilingDb,
-        F::EqEnabled,
-        F::FilterEnabled,
-        F::EqLowGain,
-        F::EqLowFreq,
-        F::EqMidGain,
-        F::EqMidFreq,
-        F::EqMidQ,
-        F::EqMid2Gain,
-        F::EqMid2Freq,
-        F::EqMid2Q,
-        F::EqHighGain,
-        F::EqHighFreq,
-        F::CutoffHz,
-        F::Resonance,
-        F::Drive,
-        F::CompressorEnabled,
-        F::ThresholdDb,
-        F::Ratio,
-        F::KneeDb,
-        F::DetectorS,
-        F::AttackS,
-        F::ReleaseS,
-        F::MakeupDb,
-        F::HpfHz,
-        F::DynEqFreq,
-        F::DynEqThresholdDb,
-        F::DynEqMaxCutDb,
-        F::DynEqQ,
-        F::DynEqRatio,
-        F::Width,
-        F::MonoBelowHz,
-        F::MsMidGainDb,
-        F::MsMidFreqHz,
-        F::Balance,
-        F::SwapLr,
-        F::InvertLeft,
-        F::InvertRight,
-    ]
-};
+const STRIP_FIELDS: &[yeban_dsp::device_param::StripField] =
+    yeban_dsp::device_param::StripField::ALL;
 
 const REVERB_FIELDS: [yeban_dsp::device_param::ReverbField; 6] = {
     use yeban_dsp::device_param::ReverbField as F;
@@ -848,6 +805,22 @@ pub const fn decode_gate_field(slot: u16) -> Option<GateField> {
 #[cfg(test)]
 mod gate_field_tests {
     use super::*;
+
+    #[test]
+    fn strip_field_encode_decode_covers_all_fields() {
+        for &field in yeban_dsp::device_param::StripField::ALL {
+            let slot = encode_strip_field(field);
+            if field == yeban_dsp::device_param::StripField::OutputGainDb {
+                assert_eq!(slot, STRIP_OUTPUT_GAIN_SLOT);
+                continue;
+            }
+            assert_eq!(
+                decode_strip_field(slot),
+                Some(field),
+                "StripField::{field:?} 必须能往返编解码，不得退化为 slot 0"
+            );
+        }
+    }
 
     #[test]
     fn gate_field_encode_decode_roundtrip() {

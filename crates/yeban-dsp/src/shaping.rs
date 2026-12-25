@@ -114,31 +114,31 @@ pub struct EqParams {
     pub low_freq: f32,
     /// 中频峰值增益（dB），钳制到 ±24。
     pub mid_gain: f32,
-    /// 中频中心频率（Hz），钳制到 20..16000。
+    /// 中频中心频率（Hz），钳制到 20..20000。
     pub mid_freq: f32,
     /// 中频品质因数，钳制到 0.3..24。
     pub mid_q: f32,
     /// 第二中频峰值增益（dB），钳制到 ±24（T-FIX-2005119：规范 §5.1 的 high-mid）。
     pub mid2_gain: f32,
-    /// 第二中频中心频率（Hz），钳制到 20..16000。
+    /// 第二中频中心频率（Hz），钳制到 20..20000。
     pub mid2_freq: f32,
     /// 第二中频品质因数，钳制到 0.3..24。
     pub mid2_q: f32,
     /// 第三中频峰值增益（dB），钳制到 ±24（6 段参量 EQ 扩展）。
     pub mid3_gain: f32,
-    /// 第三中频中心频率（Hz），钳制到 20..16000。
+    /// 第三中频中心频率（Hz），钳制到 20..20000。
     pub mid3_freq: f32,
     /// 第三中频品质因数，钳制到 0.3..24.0（支持窄带鼻音陷波）。
     pub mid3_q: f32,
     /// 第四中频峰值增益（dB），钳制到 ±24（6 段参量 EQ 扩展）。
     pub mid4_gain: f32,
-    /// 第四中频中心频率（Hz），钳制到 20..16000。
+    /// 第四中频中心频率（Hz），钳制到 20..20000。
     pub mid4_freq: f32,
     /// 第四中频品质因数，钳制到 0.3..24.0（支持窄带鼻音陷波）。
     pub mid4_q: f32,
     /// 高架增益（dB），钳制到 ±24。
     pub high_gain: f32,
-    /// 高架转折频率（Hz），钳制到 1000..16000。
+    /// 高架转折频率（Hz），钳制到 1000..20000。
     pub high_freq: f32,
     /// 低架声场路由：`0` = Stereo（默认），`1` = Mid，`2` = Side。
     pub low_ms: u8,
@@ -198,35 +198,35 @@ impl EqParams {
         let mut mid = Biquad::identity();
         mid.peaking(
             sr,
-            clamp_or(self.mid_freq, 20.0, 16000.0, 1000.0),
+            clamp_or(self.mid_freq, 20.0, 20000.0, 1000.0),
             clamp_or(self.mid_q, 0.3, 24.0, 0.9),
             clamp_or(self.mid_gain, -24.0, 24.0, 0.0),
         );
         let mut mid2 = Biquad::identity();
         mid2.peaking(
             sr,
-            clamp_or(self.mid2_freq, 20.0, 16000.0, 3000.0),
+            clamp_or(self.mid2_freq, 20.0, 20000.0, 3000.0),
             clamp_or(self.mid2_q, 0.3, 24.0, 0.9),
             clamp_or(self.mid2_gain, -24.0, 24.0, 0.0),
         );
         let mut mid3 = Biquad::identity();
         mid3.peaking(
             sr,
-            clamp_or(self.mid3_freq, 20.0, 16000.0, 500.0),
+            clamp_or(self.mid3_freq, 20.0, 20000.0, 500.0),
             clamp_or(self.mid3_q, 0.3, 24.0, 1.2),
             clamp_or(self.mid3_gain, -24.0, 24.0, 0.0),
         );
         let mut mid4 = Biquad::identity();
         mid4.peaking(
             sr,
-            clamp_or(self.mid4_freq, 20.0, 16000.0, 5000.0),
+            clamp_or(self.mid4_freq, 20.0, 20000.0, 5000.0),
             clamp_or(self.mid4_q, 0.3, 24.0, 1.2),
             clamp_or(self.mid4_gain, -24.0, 24.0, 0.0),
         );
         let mut high = Biquad::identity();
         high.high_shelf(
             sr,
-            clamp_or(self.high_freq, 1000.0, 16000.0, 4000.0),
+            clamp_or(self.high_freq, 1000.0, 20000.0, 4000.0),
             clamp_or(self.high_gain, -24.0, 24.0, 0.0),
         );
         low.response_db(freq, sr)
@@ -263,6 +263,10 @@ pub struct BitCrusher {
     cached_limit: f32,
     cached_pre_coeff: f32,
     cached_post_coeff: f32,
+    cached_makeup_bits: u32,
+    cached_makeup: f32,
+    cached_ceiling_bits: u32,
+    cached_ceiling: f32,
 }
 
 impl BitCrusher {
@@ -280,6 +284,10 @@ impl BitCrusher {
             cached_limit: 0.0,
             cached_pre_coeff: 0.0,
             cached_post_coeff: 0.0,
+            cached_makeup_bits: 0.0_f32.to_bits(),
+            cached_makeup: 1.0,
+            cached_ceiling_bits: 0.0_f32.to_bits(),
+            cached_ceiling: 1.0,
         }
     }
 
@@ -368,9 +376,27 @@ impl BitCrusher {
         let limit = self.cached_limit;
         let pre_coeff = self.cached_pre_coeff;
         let post_coeff = self.cached_post_coeff;
-        let makeup = db_to_gain(params.makeup_db);
+        let makeup_bits = params.makeup_db.to_bits();
+        if makeup_bits != self.cached_makeup_bits {
+            self.cached_makeup_bits = makeup_bits;
+            self.cached_makeup = if params.makeup_db == 0.0 {
+                1.0
+            } else {
+                db_to_gain(params.makeup_db)
+            };
+        }
+        let ceiling_bits = params.ceiling_db.to_bits();
+        if ceiling_bits != self.cached_ceiling_bits {
+            self.cached_ceiling_bits = ceiling_bits;
+            self.cached_ceiling = if params.ceiling_db == 0.0 {
+                1.0
+            } else {
+                db_to_gain(params.ceiling_db)
+            };
+        }
+        let makeup = self.cached_makeup;
         let mix = params.mix;
-        let ceiling = db_to_gain(params.ceiling_db);
+        let ceiling = self.cached_ceiling;
         for i in 0..frames {
             let raw = [finite_or_zero(left[i]), finite_or_zero(right[i])];
             self.phase += 1.0;
@@ -828,7 +854,7 @@ impl ShapingEq {
             process_biquad_ms(&mut self.low, left, right, frames, params.low_ms);
         }
         if mid_active {
-            let freq = clamp_or(params.mid_freq, 20.0, 16000.0, 1000.0);
+            let freq = clamp_or(params.mid_freq, 20.0, 20000.0, 1000.0);
             let q = clamp_or(params.mid_q, 0.3, 24.0, 0.9);
             let key = [sr_bits, freq.to_bits(), q.to_bits(), mid_gain.to_bits()];
             if self.mid_key != key {
@@ -838,7 +864,7 @@ impl ShapingEq {
             process_biquad_ms(&mut self.mid, left, right, frames, params.mid_ms);
         }
         if mid2_active {
-            let freq = clamp_or(params.mid2_freq, 20.0, 16000.0, 3000.0);
+            let freq = clamp_or(params.mid2_freq, 20.0, 20000.0, 3000.0);
             let q = clamp_or(params.mid2_q, 0.3, 24.0, 0.9);
             let key = [sr_bits, freq.to_bits(), q.to_bits(), mid2_gain.to_bits()];
             if self.mid2_key != key {
@@ -848,7 +874,7 @@ impl ShapingEq {
             process_biquad_ms(&mut self.mid2, left, right, frames, params.mid2_ms);
         }
         if mid3_active {
-            let freq = clamp_or(params.mid3_freq, 20.0, 16000.0, 500.0);
+            let freq = clamp_or(params.mid3_freq, 20.0, 20000.0, 500.0);
             let q = clamp_or(params.mid3_q, 0.3, 24.0, 1.2);
             let key = [sr_bits, freq.to_bits(), q.to_bits(), mid3_gain.to_bits()];
             if self.mid3_key != key {
@@ -858,7 +884,7 @@ impl ShapingEq {
             process_biquad_ms(&mut self.mid3, left, right, frames, params.mid3_ms);
         }
         if mid4_active {
-            let freq = clamp_or(params.mid4_freq, 20.0, 16000.0, 5000.0);
+            let freq = clamp_or(params.mid4_freq, 20.0, 20000.0, 5000.0);
             let q = clamp_or(params.mid4_q, 0.3, 24.0, 1.2);
             let key = [sr_bits, freq.to_bits(), q.to_bits(), mid4_gain.to_bits()];
             if self.mid4_key != key {
@@ -868,7 +894,7 @@ impl ShapingEq {
             process_biquad_ms(&mut self.mid4, left, right, frames, params.mid4_ms);
         }
         if high_active {
-            let freq = clamp_or(params.high_freq, 1000.0, 16000.0, 4000.0);
+            let freq = clamp_or(params.high_freq, 1000.0, 20000.0, 4000.0);
             let key = [sr_bits, freq.to_bits(), high_gain.to_bits()];
             if self.high_key != key {
                 self.high.high_shelf(sample_rate, freq, high_gain);
@@ -1394,6 +1420,36 @@ mod eq_range_tests {
         assert!(
             low > 23.0 && low <= 24.0,
             "低架应钳到 +24 dB（低频渐近）: {low}"
+        );
+    }
+
+    #[test]
+    fn eq_bands_honor_20khz_in_response_and_processing() {
+        let params = EqParams {
+            mid_freq: 19_000.0,
+            mid_gain: 12.0,
+            mid_q: 6.0,
+            ..EqParams::default()
+        };
+        let at_19k = params.response_db(19_000.0, 48_000.0);
+        let at_16k = params.response_db(16_000.0, 48_000.0);
+        assert!(
+            (at_19k - 12.0).abs() < 0.2 && at_19k > at_16k + 4.0,
+            "19 kHz 峰值必须落在 19 kHz 而非被钳死在 16 kHz: at_19k={at_19k}, at_16k={at_16k}"
+        );
+        let mut eq = ShapingEq::new();
+        let n = 1024;
+        let mut l: Vec<f32> = (0..n)
+            .map(|i| 0.1 * libm::sinf(core::f32::consts::TAU * 19_000.0 * i as f32 / 48_000.0))
+            .collect();
+        let mut r = l.clone();
+        let in_rms = (l[256..].iter().map(|v| v * v).sum::<f32>() / (n - 256) as f32).sqrt();
+        eq.process_in_place(&mut l, &mut r, params, 48_000.0);
+        let out_rms = (l[256..].iter().map(|v| v * v).sum::<f32>() / (n - 256) as f32).sqrt();
+        assert!(
+            out_rms / in_rms > 3.2,
+            "ShapingEq 必须在 19 kHz 给出约 +12 dB (~4x) 增益: ratio={}",
+            out_rms / in_rms
         );
     }
     #[test]

@@ -228,6 +228,8 @@ pub struct DeEsser {
     split_bp: Bq,
     last_freq_bits: u32,
     last_q_bits: u32,
+    last_attack_bits: u32,
+    last_release_bits: u32,
     env: f32,
     gain_smooth: f32,
     atk: f32,
@@ -251,6 +253,8 @@ impl DeEsser {
             split_bp: Bq::identity(),
             last_freq_bits: 0,
             last_q_bits: 0,
+            last_attack_bits: spec::ATTACK_MS_DEFAULT.to_bits(),
+            last_release_bits: spec::RELEASE_MS_DEFAULT.to_bits(),
             env: 0.0,
             gain_smooth: 1.0,
             atk: libm::expf(-1.0 / ((spec::ATTACK_MS_DEFAULT * 0.001) * sr).max(1.0)),
@@ -274,6 +278,8 @@ impl DeEsser {
             let p = self.params;
             self.atk = libm::expf(-1.0 / ((p.attack_ms * 0.001) * sr).max(1.0));
             self.rel = libm::expf(-1.0 / ((p.release_ms * 0.001) * sr).max(1.0));
+            self.last_attack_bits = p.attack_ms.to_bits();
+            self.last_release_bits = p.release_ms.to_bits();
             self.g_coeff = libm::expf(-1.0 / (0.002 * sr).max(1.0));
             self.last_freq_bits = 0;
             self.last_q_bits = 0;
@@ -291,8 +297,16 @@ impl DeEsser {
 
     fn update_ballistics(&mut self) {
         let sr = self.sample_rate;
-        self.atk = libm::expf(-1.0 / ((self.params.attack_ms * 0.001) * sr).max(1.0));
-        self.rel = libm::expf(-1.0 / ((self.params.release_ms * 0.001) * sr).max(1.0));
+        let atk_bits = self.params.attack_ms.to_bits();
+        if atk_bits != self.last_attack_bits {
+            self.last_attack_bits = atk_bits;
+            self.atk = libm::expf(-1.0 / ((self.params.attack_ms * 0.001) * sr).max(1.0));
+        }
+        let rel_bits = self.params.release_ms.to_bits();
+        if rel_bits != self.last_release_bits {
+            self.last_release_bits = rel_bits;
+            self.rel = libm::expf(-1.0 / ((self.params.release_ms * 0.001) * sr).max(1.0));
+        }
     }
 
     fn update_gain_curve(&mut self) {

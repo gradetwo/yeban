@@ -914,6 +914,7 @@ impl ChannelStrip {
                 );
             } else {
                 self.side_width_lp2 = Biquad::identity();
+                self.side_width_hp2 = Biquad::identity();
             }
         }
         if params.ms_mid_gain_db != self.params.ms_mid_gain_db
@@ -979,11 +980,21 @@ impl ChannelStrip {
             sample_rate,
             self.params.width_crossover_hz,
         );
-        configure_width_split_hp(
-            &mut self.side_width_hp2,
-            sample_rate,
-            self.params.width_crossover_hz,
-        );
+        if self.params.width_slope >= 18.0 {
+            configure_width_split(
+                &mut self.side_width_lp2,
+                sample_rate,
+                self.params.width_crossover_hz,
+            );
+            configure_width_split_hp(
+                &mut self.side_width_hp2,
+                sample_rate,
+                self.params.width_crossover_hz,
+            );
+        } else {
+            self.side_width_lp2 = Biquad::identity();
+            self.side_width_hp2 = Biquad::identity();
+        }
         configure_ms_mid(&mut self.ms_mid, sample_rate, self.params);
     }
 
@@ -1035,7 +1046,7 @@ impl ChannelStrip {
             && (self.params.mono_below_hz == 0.0
                 || (self.side_hp.is_state_zero() && self.side_hp2.is_state_zero()))
             && (self.params.width_crossover_hz == 0.0
-                || self.params.width == 1.0
+                || (self.params.width == 1.0 && self.params.width_bass_mono == 0.0)
                 || (self.side_width_lp.is_state_zero()
                     && self.side_width_lp2.is_state_zero()
                     && self.side_width_hp.is_state_zero()
@@ -1572,9 +1583,6 @@ impl ChannelStrip {
             .clamp(-self.ceiling_gain, self.ceiling_gain);
         let r = finite_or_zero(r * self.output_gain * channel_r)
             .clamp(-self.ceiling_gain, self.ceiling_gain);
-
-        let l = finite_or_zero(l);
-        let r = finite_or_zero(r);
 
         let peak = l.abs().max(r.abs());
         if peak > self.output_peak {

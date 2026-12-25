@@ -1247,12 +1247,12 @@ impl StripProjection {
                 self.params.ceiling_db = value;
             }
             "balance" | "stereo_balance" | "balance_lr" => self.params.balance = value,
-            "swap_lr" | "swap_channels" | "channel_swap" => self.params.swap_lr = flag(value),
+            "swap_lr" | "swap_channels" | "channel_swap" => self.params.swap_lr = value >= 0.5,
             "invert_left" | "polarity_left" | "phase_invert_left" => {
-                self.params.invert_left = flag(value);
+                self.params.invert_left = value >= 0.5;
             }
             "invert_right" | "polarity_right" | "phase_invert_right" => {
-                self.params.invert_right = flag(value);
+                self.params.invert_right = value >= 0.5;
             }
             _ => {}
         }
