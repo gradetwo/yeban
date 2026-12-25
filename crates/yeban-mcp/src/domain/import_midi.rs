@@ -301,10 +301,7 @@ where
                 source_lane: None,
                 dest_lane: None,
             };
-            project_clone
-                .routing_graph
-                .edges
-                .insert(new_edge_id, edge);
+            project_clone.routing_graph.edges.insert(new_edge_id, edge);
             auto_ops.push(Op::AddTrack {
                 track: yeban_model::TrackV3 {
                     devices: Vec::new(),

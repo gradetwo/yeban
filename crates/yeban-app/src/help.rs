@@ -514,7 +514,7 @@ pub fn onboarding_back(ui: &MainWindow) {
 /// 「跳过导览」：关层并落盘 dismissed（用户已明确拒绝本次引导，
 /// 下次启动不得再自动弹出）。
 pub fn onboarding_skip(ui: &MainWindow) {
-    update_state(ui, |state| {
+    update_state_sync(ui, |state| {
         state.onboarding_finished = false;
         state.onboarding_dismissed = true;
     });
@@ -523,7 +523,7 @@ pub fn onboarding_skip(ui: &MainWindow) {
 
 /// 「不再显示」：落盘 dismissed 并关层。
 pub fn onboarding_dismiss_forever(ui: &MainWindow) {
-    update_state(ui, |state| {
+    update_state_sync(ui, |state| {
         state.onboarding_finished = false;
         state.onboarding_dismissed = true;
     });
@@ -598,6 +598,13 @@ fn update_state(_ui: &MainWindow, edit: impl FnOnce(&mut HelpState)) {
     edit(&mut state);
     remember_session_state(&state);
     help_state::save_async(&state);
+}
+
+fn update_state_sync(_ui: &MainWindow, edit: impl FnOnce(&mut HelpState)) {
+    let mut state = load_session_state();
+    edit(&mut state);
+    remember_session_state(&state);
+    let _ = help_state::save(&state);
 }
 
 /// 打开教学课程抽屉：刷新课程列表与（若有）进行中课程的当前步。

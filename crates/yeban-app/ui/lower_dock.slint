@@ -1475,6 +1475,42 @@ export component UnifiedLowerDock inherits Rectangle {
                             }
                         }
 
+                        HorizontalLayout {
+                            spacing: 6px;
+                            Rectangle {
+                                height: 24px;
+                                horizontal-stretch: 1;
+                                border-radius: 3px;
+                                background: empty_add_comp.has-hover ? Tokens.line : Tokens.bg-lane2;
+                                border-width: 1px;
+                                border-color: Tokens.line-strong;
+                                HorizontalLayout {
+                                    alignment: center;
+                                    Text { text: @tr("+ 压缩器 Comp"); font-family: Tokens.font-ui; font-size: 9.5px; font-weight: 700; color: Tokens.skin-text-body; vertical-alignment: center; }
+                                }
+                                empty_add_comp := TouchArea {
+                                    mouse-cursor: MouseCursor.pointer;
+                                    clicked => { root.track-instrument-change(root.selected-track-id, "fx:compressor"); }
+                                }
+                            }
+                            Rectangle {
+                                height: 24px;
+                                horizontal-stretch: 1;
+                                border-radius: 3px;
+                                background: empty_add_gate.has-hover ? Tokens.line : Tokens.bg-lane2;
+                                border-width: 1px;
+                                border-color: Tokens.line-strong;
+                                HorizontalLayout {
+                                    alignment: center;
+                                    Text { text: @tr("+ 噪声门 Gate"); font-family: Tokens.font-ui; font-size: 9.5px; font-weight: 700; color: Tokens.skin-text-body; vertical-alignment: center; }
+                                }
+                                empty_add_gate := TouchArea {
+                                    mouse-cursor: MouseCursor.pointer;
+                                    clicked => { root.track-instrument-change(root.selected-track-id, "fx:gate"); }
+                                }
+                            }
+                        }
+
                         Rectangle {
                             height: 24px;
                             border-radius: 3px;
@@ -2352,6 +2388,7 @@ export component UnifiedLowerDock inherits Rectangle {
                                         accessible-label: @tr("轨道 {} 输入增益 (trim)", trk.name);
                                         accepted => {
                                             root.mixer-trim-set(trk.id - 1, self.text);
+                                            root.request-focus-shortcut-layer();
                                         }
                                     }
 

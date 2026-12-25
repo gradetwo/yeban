@@ -34,6 +34,7 @@ export component StatusBar inherits Rectangle {
         text: root.selection;
         color: Tokens.ink-1;
         font-size: Tokens.font-size-xs;
+        overflow: elide;
         accessible-role: text;
         accessible-id: "status-bar-selection";
         accessible-label: @tr("选区信息");
@@ -127,6 +128,7 @@ export component StatusBar inherits Rectangle {
         color: Tokens.ink-2;
         font-size: Tokens.font-size-xs;
         horizontal-alignment: right;
+        overflow: elide;
         accessible-role: text;
         accessible-id: "status-bar-device";
         accessible-label: @tr("音频配置与性能目标");

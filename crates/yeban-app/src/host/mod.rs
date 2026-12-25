@@ -1063,11 +1063,23 @@ fn inject_display_device_rack(
         ui.set_device_params(model)
     });
     let extra_params = crate::bridge::device_extra_params_for_rows(devices);
-    let extra_models: Vec<ModelRc<crate::ui::DeviceExtraParamView>> = extra_params
-        .into_iter()
-        .map(|row| ModelRc::new(VecModel::from(row)))
-        .collect();
-    ui.set_device_extra_params(ModelRc::new(VecModel::from(extra_models)));
+    let existing_extra = ui.get_device_extra_params();
+    let unchanged = existing_extra.row_count() == extra_params.len()
+        && extra_params.iter().enumerate().all(|(row_idx, row)| {
+            existing_extra.row_data(row_idx).is_some_and(|cur| {
+                cur.row_count() == row.len()
+                    && row.iter().enumerate().all(|(col_idx, item)| {
+                        cur.row_data(col_idx).is_some_and(|prev| prev == *item)
+                    })
+            })
+        });
+    if !unchanged {
+        let extra_models: Vec<ModelRc<crate::ui::DeviceExtraParamView>> = extra_params
+            .into_iter()
+            .map(|row| ModelRc::new(VecModel::from(row)))
+            .collect();
+        ui.set_device_extra_params(ModelRc::new(VecModel::from(extra_models)));
+    }
     let eq_gain = eq.map_or(0.0, |eq| eq.value_db);
     set_val_if_changed(ui.get_device_eq_available(), eq.is_some(), |v| {
         ui.set_device_eq_available(v)

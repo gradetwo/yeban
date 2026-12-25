@@ -509,6 +509,7 @@ pub struct MeterRuntime {
     ui_gen: u64,
     /// 上一次已写进界面的 `(ui_gen, tracks.len(), stale)` 签名。
     last_applied_sig: Option<(u64, usize, bool)>,
+    last_ui_apply_at: Option<std::time::Instant>,
 }
 
 impl Default for MeterRuntime {
@@ -534,6 +535,7 @@ impl MeterRuntime {
             master_true_peak_hold_dbtp: None,
             ui_gen: 1,
             last_applied_sig: None,
+            last_ui_apply_at: None,
         }
     }
 
@@ -558,6 +560,7 @@ impl MeterRuntime {
         self.master_true_peak_hold_dbtp = None;
         self.ui_gen = self.ui_gen.wrapping_add(1);
         self.last_applied_sig = None;
+        self.last_ui_apply_at = None;
     }
 
     /// 是否有引擎在供电平。
@@ -716,14 +719,32 @@ impl MeterRuntime {
         self.ui_gen
     }
 
-    /// 判断本次快照是否需要重新刷进 Slint UI（无新帧且轨道数/过期态未变时跳过）。
+    /// Decide whether the current snapshot should be pushed into Slint UI:
+    /// skip idle frames, and throttle steady-state updates to ~30 Hz (33 ms)
+    /// while immediately delivering track-count / stale transitions (P3-3).
     #[must_use]
     pub fn needs_ui_apply(&self, tracks_len: usize, stale: bool) -> bool {
-        self.last_applied_sig != Some((self.ui_gen, tracks_len, stale))
+        let Some((prev_gen, prev_len, prev_stale)) = self.last_applied_sig else {
+            return true;
+        };
+        if prev_gen == self.ui_gen && prev_len == tracks_len && prev_stale == stale {
+            return false;
+        }
+        if prev_len != tracks_len || prev_stale != stale {
+            return true;
+        }
+        #[cfg(not(test))]
+        if let Some(last) = self.last_ui_apply_at
+            && last.elapsed() < std::time::Duration::from_millis(33)
+        {
+            return false;
+        }
+        true
     }
 
     /// 记录本次快照已刷进 Slint UI。
     pub fn mark_ui_applied(&mut self, tracks_len: usize, stale: bool) {
         self.last_applied_sig = Some((self.ui_gen, tracks_len, stale));
+        self.last_ui_apply_at = Some(std::time::Instant::now());
     }
 }

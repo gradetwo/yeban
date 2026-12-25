@@ -11570,10 +11570,9 @@ pub fn automation_lane_drag_ops(
         return Vec::new();
     }
     let abs_x = (drop.0 + scroll_x_px).max(0.0);
-    // 纯垂直拖动（横向未动）不得因落点吸附把既有 tick 改写：旧点不在网格上时
-    // 每次上下拖都会把 tick 拉到网格（如 2926 → 2880）。只有横向位移超过半像素
-    // 才按落点重新定位并吸附。
-    let tick = if (drop.0 - grab.0).abs() < 0.5 {
+    // Pure vertical drag should not snap an existing off-grid tick; require >= 4px
+    // horizontal motion before repositioning the point on the time axis (P3-3).
+    let tick = if (drop.0 - grab.0).abs() < 4.0 {
         old.tick
     } else {
         snap_tick(

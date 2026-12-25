@@ -4578,6 +4578,7 @@ export component ArrangementViewport inherits Rectangle {
                         accepted => {
                             root.close-clip-context-menu();
                             root.clip-gain-apply(root.clip-context-clip-ulid, root.clip-gain-draft);
+                            root.request-focus-shortcut-layer();
                         }
                     }
                 }

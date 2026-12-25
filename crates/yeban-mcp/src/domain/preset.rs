@@ -1650,6 +1650,19 @@ pub fn list_presets_json_with_embedded(
     instrument: Option<&str>,
     embedded: &BTreeMap<String, Preset>,
 ) -> Value {
+    list_presets_json_filtered(kind, instrument, embedded, false, None, None, 0)
+}
+
+/// Filtered/paginated/compact variant of [`list_presets_json_with_embedded`] (P3-2).
+pub fn list_presets_json_filtered(
+    kind: &str,
+    instrument: Option<&str>,
+    embedded: &BTreeMap<String, Preset>,
+    compact: bool,
+    query: Option<&str>,
+    limit: Option<usize>,
+    offset: usize,
+) -> Value {
     let mut rows: Vec<Value> = Vec::new();
     let mut factory_rows: Vec<Value> = Vec::new();
     if kind == "system" || kind == "all" {
@@ -1745,12 +1758,39 @@ pub fn list_presets_json_with_embedded(
             }));
         }
     }
+    if let Some(q) = query.map(str::trim).filter(|q| !q.is_empty()) {
+        let q_lower = q.to_ascii_lowercase();
+        rows.retain(|row| {
+            ["id", "name", "instrument"].iter().any(|field| {
+                row[*field]
+                    .as_str()
+                    .is_some_and(|s| s.to_ascii_lowercase().contains(&q_lower))
+            })
+        });
+    }
+    let total = rows.len();
+    let start = offset.min(total);
+    let end = limit.map_or(total, |lim| start.saturating_add(lim).min(total));
+    let mut page: Vec<Value> = rows.drain(start..end).collect();
+    if compact {
+        for row in &mut page {
+            if let Some(obj) = row.as_object_mut() {
+                obj.remove("sends");
+                obj.remove("macros");
+                obj.remove("sampleStatus");
+            }
+        }
+    }
+    let has_more = end < total;
     let user_library_dir = match user_preset_library_dir() {
         Ok(dir) => dir,
         Err(message) => {
             return serde_json::json!({
-                "presets": rows,
-                "count": rows.len(),
+                "presets": page,
+                "count": page.len(),
+                "total": total,
+                "offset": start,
+                "hasMore": has_more,
                 "skipped": skipped,
                 "userLibraryDir": format!("无法定位用户预制库: {message}"),
                 "exists": false,
@@ -1761,8 +1801,11 @@ pub fn list_presets_json_with_embedded(
     let user_library_dir_exists = user_library_dir.exists();
     let user_library_dir = user_library_dir.display().to_string();
     serde_json::json!({
-        "presets": rows,
-        "count": rows.len(),
+        "presets": page,
+        "count": page.len(),
+        "total": total,
+        "offset": start,
+        "hasMore": has_more,
         "skipped": skipped,
         "userLibraryDir": user_library_dir,
         "exists": user_library_dir_exists,

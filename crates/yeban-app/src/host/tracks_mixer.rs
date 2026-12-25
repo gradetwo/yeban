@@ -1910,7 +1910,11 @@ pub fn wire_automation_lane_click(ui: &MainWindow, port: &Rc<UndoPort>) {
                         false,
                     );
                 }
-                refresh_undo_window(&ui, &port, true);
+                refresh_undo_window_domains(
+                    &ui,
+                    &port,
+                    Some(ProjectionDirtyDomains::TIMELINE_AUTOMATION),
+                );
             }
         }
     );
@@ -1984,7 +1988,11 @@ pub fn wire_automation_lane_add_point(ui: &MainWindow, port: &Rc<UndoPort>) {
                 {
                     report_rejected(&ui, "自动化点新增");
                 }
-                refresh_undo_window(&ui, &port, true);
+                refresh_undo_window_domains(
+                    &ui,
+                    &port,
+                    Some(ProjectionDirtyDomains::TIMELINE_AUTOMATION),
+                );
             }
         }
     );
@@ -2157,7 +2165,11 @@ pub fn wire_automation_lane_drag(ui: &MainWindow, port: &Rc<UndoPort>) {
                     ),
                     true,
                 );
-                refresh_undo_window(&ui, &port, true);
+                refresh_undo_window_domains(
+                    &ui,
+                    &port,
+                    Some(ProjectionDirtyDomains::TIMELINE_AUTOMATION),
+                );
                 return;
             }
             if ops.is_empty() {

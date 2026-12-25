@@ -13,6 +13,10 @@
 | `idempotencyKey` | `string` | 否 | 空串=未提供 | 幂等键：同键重放回首次缓存（`replayed:true`）；空串=未提供；作用域=工具名+键；约束：≤256 |
 | `kind` | `string` | 否 | ``all``（摘自说明） | `system` \| `user` \| `all`（缺省 `all`）；其它值 ⇒ `INVALID_PARAMETER_RANGE` |
 | `instrument` | `string` | 否 | —（说明未给） | 乐器 slug 过滤（如 `salamander-grand`）；不给则不过滤；约束：≤200 |
+| `compact` | `boolean` | 否 | —（说明未给） | Return compact rows omitting sends/macros/sampleStatus (default false) |
+| `query` | `string` | 否 | —（说明未给） | Case-insensitive substring filter on id, name, or instrument；约束：≤200 |
+| `limit` | `integer` | 否 | —（说明未给） | Maximum number of presets to return (1..=500)；约束：≤500；≥1 |
+| `offset` | `integer` | 否 | —（说明未给） | Number of matched presets to skip (default 0)；约束：≤Some(100_000) |
 
 ## 错误码
 

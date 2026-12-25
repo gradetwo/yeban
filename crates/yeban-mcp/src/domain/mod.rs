@@ -5346,6 +5346,7 @@ fn plan_generate_drum_pattern(domain: &Domain, call: &ToolCall) -> Result<Plan, 
         ));
     }
     let mut kit_note = "轨上已有音源，沿用现有鼓组".to_owned();
+    let mut kit_warnings: Vec<Value> = Vec::new();
     let mut kit_added_device = false;
     if !has_instrument || replacing_default_synth {
         if replacing_default_synth {
@@ -5433,6 +5434,16 @@ fn plan_generate_drum_pattern(domain: &Domain, call: &ToolCall) -> Result<Plan, 
                             note_octave_override: None,
                         }),
                     });
+                } else {
+                    kit_warnings.push(serde_json::json!({
+                        "code": "sfzSamplesUnreadable",
+                        "severity": "warning",
+                        "blocking": false,
+                        "style": style,
+                        "sfzPath": sfz_path,
+                        "fallback": "synthDrumKit",
+                        "hint": "Hybrid drum SFZ layer is missing or unreadable; falling back to the built-in synth drum kit only.",
+                    }));
                 }
                 kit_added_device = true;
                 ops.push(Op::InsertDevice {
@@ -5826,7 +5837,13 @@ fn plan_generate_drum_pattern(domain: &Domain, call: &ToolCall) -> Result<Plan, 
         ops,
         call,
     )?;
-    if let Plan::Propose { clip_receipt, .. } = &mut drafted {
+    if let Plan::Propose {
+        clip_receipt,
+        warnings,
+        ..
+    } = &mut drafted
+    {
+        warnings.extend(kit_warnings);
         let mut receipt = serde_json::json!({
             "trackId": track_id.to_canonical_string(),
             "trackCreated": requested_track.is_none(),
@@ -5889,8 +5906,35 @@ fn plan_list_presets(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             ));
         }
     }
+    let compact = arg_bool(call, "compact", false);
+    let query = arg_str(call, "query");
+    let offset = arg_u64(call, "offset")?
+        .map(|v| usize::try_from(v).unwrap_or(usize::MAX))
+        .unwrap_or(0);
+    let limit = match arg_u64(call, "limit")? {
+        None => None,
+        Some(n) if (1..=500).contains(&n) => Some(n as usize),
+        Some(n) => {
+            return Err(fault_json!(
+                invalid_param,
+                format!("`limit` must be in 1..=500, got {n}"),
+                "reason": "limitOutOfRange",
+                "field": "limit",
+                "min": 1,
+                "max": 500,
+            ));
+        }
+    };
     Ok(Plan::Query {
-        data: preset::list_presets_json_with_embedded(kind, instrument, domain.embedded_presets()),
+        data: preset::list_presets_json_filtered(
+            kind,
+            instrument,
+            domain.embedded_presets(),
+            compact,
+            query,
+            limit,
+            offset,
+        ),
     })
 }
 
