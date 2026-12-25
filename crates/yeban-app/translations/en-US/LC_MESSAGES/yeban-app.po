@@ -6973,3 +6973,78 @@ msgstr "Effect Slot • Insert Noise Gate"
 
 msgid "+ 插入 噪声门 Noise Gate"
 msgstr "+ Insert Noise Gate"
+
+msgid "+ 压缩器 Comp"
+msgstr "+ Compressor"
+
+msgid "+ 噪声门 Gate"
+msgstr "+ Noise Gate"
+
+msgid "+ 添加音轨"
+msgstr "+ Add Track"
+
+msgid "SC: 无"
+msgstr "SC: None"
+
+msgid "从备份 (.bak) 恢复..."
+msgstr "Restore from Backup (.bak)..."
+
+msgid "从备份恢复失败：{}"
+msgstr "Failed to restore from backup: {}"
+
+msgid "侧链键源：{}"
+msgstr "Sidechain key: {}"
+
+msgid "压缩比：{}"
+msgstr "Ratio: {}"
+
+msgid "已恢复未保存草稿（请立即保存）"
+msgstr "Recovered unsaved draft (please save now)"
+
+msgid "已移调 {:+} 半音"
+msgstr "Transposed {:+} semitones"
+
+msgid "当前工程尚未保存到磁盘，没有 .bak 备份可恢复"
+msgstr "Project has not been saved to disk yet; no .bak backup to restore"
+
+msgid "未找到备份文件：{}"
+msgstr "Backup file not found: {}"
+
+msgid "添加音轨"
+msgstr "Add Track"
+
+msgid "空工程：添加音轨或导入 MIDI 开始创作"
+msgstr "Empty project: add a track or import MIDI to start"
+
+msgid "自动保存失败"
+msgstr "Autosave failed"
+
+msgid "自动保存状态"
+msgstr "Autosave status"
+
+msgid "草稿已自动保存"
+msgstr "Draft autosaved"
+
+msgid "请先选中要移调的音符"
+msgstr "Select notes to transpose first"
+
+msgid "选中音符升八度"
+msgstr "Transpose selected notes up an octave"
+
+msgid "选中音符升半音"
+msgstr "Transpose selected notes up a semitone"
+
+msgid "选中音符降八度"
+msgstr "Transpose selected notes down an octave"
+
+msgid "选中音符降半音"
+msgstr "Transpose selected notes down a semitone"
+
+msgid "预检 · {} · 真峰值 {} · 响度 {}"
+msgstr "Preflight · {} · True Peak {} · Loudness {}"
+
+msgid "预检 · {} · 真峰值 {} · 响度 {} · 超过 -0.1 dBTP，导出时将自动启用限制器"
+msgstr "Preflight · {} · True Peak {} · Loudness {} · Exceeds -0.1 dBTP; limiter will engage on export"
+
+msgid "预检实测 · 真峰值 {} · 响度 {} · LRA {}"
+msgstr "Preflight measured · True Peak {} · Loudness {} · LRA {}"

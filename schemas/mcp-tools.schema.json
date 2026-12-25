@@ -3217,11 +3217,16 @@
             "trackIndex": {
               "description": "要移动的音轨在显示顺序里的位置（源轨，与 `newIndex` 同一标尺，不含主总线；与 `trackId` / `trackName` 三选一或并存；并存必须指向同一条轨，不一致响亮拒绝；越界响亮拒绝）。成功响应以 `resolvedIds.trackId` 回显解析出的身份",
               "type": "integer"
+            },
+            "moves": {
+              "type": "array",
+              "description": "Batch sequential moves: array of `{trackId|trackName|trackIndex, newIndex}`. Mutually exclusive with single-track fields and `trackOrder`."
+            },
+            "trackOrder": {
+              "type": "array",
+              "description": "Full target display order: array of non-master track IDs/names. Mutually exclusive with single-track fields and `moves`."
             }
-          },
-          "required": [
-            "newIndex"
-          ]
+          }
         },
         "compare_song_snapshots": {
           "title": "compare_song_snapshots",
