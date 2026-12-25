@@ -63,15 +63,15 @@ pub(super) fn lane_choke_split(
         return false;
     }
     for trigger in prepared.regions() {
-        let off_by = trigger.off_by();
-        if off_by == 0 {
+        let group = trigger.group();
+        if group == 0 {
             continue;
         }
         let trigger_set = assignment_set(trigger.key_mask());
         if trigger_set == 0 {
             continue;
         }
-        let victim_mask = prepared.choke_victim_key_mask(off_by);
+        let victim_mask = prepared.choke_victim_key_mask(group);
         let victim_set = assignment_set(victim_mask);
         if victim_set != 0 && (trigger_set | victim_set).count_ones() > 1 {
             return true;

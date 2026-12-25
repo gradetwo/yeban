@@ -71,6 +71,12 @@ pub struct RenderOptions {
     pub start_frame: u64,
     /// 采样率 (Hz)。
     pub sample_rate: u32,
+    /// 额外尾音延展帧数（加在 `frames` 之后，避免截断混响/释放尾音）[P0-3]。
+    pub tail_frames: u64,
+    /// 区间渲染静默预滚帧数（仅 `start_frame > 0` 时生效，预热有状态效果器）[P0-3]。
+    pub pre_roll_frames: u64,
+    /// 是否自动补偿 `longest_path_frames` 输出起音延迟（多渲染并裁去前导延迟帧）[P1-10]。
+    pub compensate_output_latency: bool,
 }
 
 impl Default for RenderOptions {
@@ -84,6 +90,9 @@ impl Default for RenderOptions {
             frames: 0,
             start_frame: 0,
             sample_rate: yeban_model::DEFAULT_SAMPLE_RATE_HZ,
+            tail_frames: 0,
+            pre_roll_frames: 0,
+            compensate_output_latency: false,
         }
     }
 }
@@ -100,6 +109,9 @@ impl RenderOptions {
             frames,
             start_frame: 0,
             sample_rate,
+            tail_frames: 0,
+            pre_roll_frames: 0,
+            compensate_output_latency: false,
         }
     }
 
@@ -342,6 +354,14 @@ pub struct InsertMeterReading {
     pub current_reduction_db: f32,
     /// 检波器看到的输入电平（dBFS，**声相之前**；见 `inserts` 模块头 §1.1）。
     pub detector_level_db: f32,
+    /// 独立限制器最大衰减（dB，`≥ 0`）[P1-7]。
+    pub limiter_max_reduction_db: f32,
+    /// 噪声门最大衰减（dB，`≥ 0`）[P1-7]。
+    pub gate_max_reduction_db: f32,
+    /// 齿音消除器最大衰减（dB，`≥ 0`）[P1-7]。
+    pub deesser_max_reduction_db: f32,
+    /// 三段多段压缩最大衰减（dB，`≥ 0`，低/中/高）[P1-7]。
+    pub multiband_max_reduction_db: [f32; 3],
 }
 
 /// 一条入边在固定归约顺序里的位置。
@@ -1678,6 +1698,10 @@ impl RenderPlan {
                     max_reduction_db: meter.max_reduction_db,
                     current_reduction_db: meter.current_reduction_db,
                     detector_level_db: meter.detector_level_db,
+                    limiter_max_reduction_db: meter.limiter_max_reduction_db,
+                    gate_max_reduction_db: meter.gate_max_reduction_db,
+                    deesser_max_reduction_db: meter.deesser_max_reduction_db,
+                    multiband_max_reduction_db: meter.multiband_max_reduction_db,
                 })
             })
             .collect()
@@ -1847,15 +1871,28 @@ impl RenderPlan {
             }
         }
 
+        let output_frames = total_frames.saturating_add(self.options.tail_frames);
+        let trim_frames = if self.options.compensate_output_latency {
+            u64::from(self.longest_path_frames)
+        } else {
+            0
+        };
+        let render_frames = output_frames.saturating_add(trim_frames);
         let start_frame = self.options.start_frame;
-        if start_frame > 0 {
+        let pre_roll_frames = if start_frame > 0 {
+            self.options.pre_roll_frames.min(start_frame)
+        } else {
+            0
+        };
+        let roll_start = start_frame.saturating_sub(pre_roll_frames);
+        if roll_start > 0 {
             for state in &mut self.states {
                 if let Some(source) = &mut state.source {
                     source
-                        .seek_to(start_frame)
+                        .seek_to(roll_start)
                         .map_err(|message| RenderError::Source {
                             node: state.node,
-                            message: format!("区间渲染定位到帧 {start_frame} 失败: {message}"),
+                            message: format!("区间渲染定位到帧 {roll_start} 失败: {message}"),
                         })?;
                 }
             }
@@ -1881,10 +1918,9 @@ impl RenderPlan {
                 .max(1),
             Some(n) => n.min(max_parallel_layer_width).max(1),
         };
-        let blocks = total_frames.div_ceil(block_size as u64);
-        let mut samples = vec![0.0f32; (total_frames as usize) * channels];
+        let mut samples = vec![0.0f32; (output_frames as usize) * channels];
         if let Some(progress) = progress {
-            progress(0, total_frames);
+            progress(0, output_frames);
         }
 
         let mut lane_send_taps_by_slot: BTreeMap<usize, Vec<u8>> = BTreeMap::new();
@@ -1910,6 +1946,74 @@ impl RenderPlan {
         let mut master_direct_stateless = false;
         let tempo_points = self.tempo_points.clone();
 
+        // P0-3: Silent pre-roll to warm up reverbs, delays, compressors, PDC lines & sidechain keys.
+        if pre_roll_frames > 0 {
+            let states = &mut self.states;
+            let layers = &self.layers;
+            let layer_key_orders = &self.layer_key_orders;
+            let mut roll_off = 0u64;
+            let mut roll_block_idx = 0u64;
+            while roll_off < pre_roll_frames {
+                if cancel.is_some_and(|token| token.load(Ordering::Relaxed)) {
+                    return Err(RenderError::Cancelled);
+                }
+                let first_frame = roll_start + roll_off;
+                let frames = ((pre_roll_frames - roll_off) as usize).min(block_size);
+                let context = BlockContext {
+                    block_index: roll_block_idx,
+                    first_frame,
+                    frames,
+                    channels,
+                    sample_rate: self.options.sample_rate,
+                    seed: self.options.seed,
+                    bpm: bpm_at_frame(&tempo_points, first_frame),
+                };
+                let width = context.width();
+                for (layer, &(start, end)) in layers.iter().enumerate() {
+                    if let Some(waves) = layer_key_orders.get(&layer) {
+                        for wave in waves {
+                            for &slot in wave {
+                                let node_id = states[slot].node;
+                                let mut state =
+                                    std::mem::replace(&mut states[slot], detached_state(node_id));
+                                let rendered = render_node(&mut state, &*states, context, width);
+                                states[slot] = state;
+                                rendered?;
+                            }
+                        }
+                        continue;
+                    }
+                    let (done, current) = states.split_at_mut(start);
+                    let done: &[NodeState] = done;
+                    let current = &mut current[..end - start];
+                    for state in current {
+                        render_node(state, done, context, width)?;
+                    }
+                }
+                roll_off += frames as u64;
+                roll_block_idx += 1;
+            }
+            for state in states.iter_mut() {
+                state.pre_insert_peak = 0.0;
+            }
+        }
+
+        let blocks = render_frames.div_ceil(block_size as u64);
+        let copy_trimmed_block = |dst: &mut [f32], src: &[f32], first_rel: u64, frames: usize| {
+            let block_end = first_rel + frames as u64;
+            let trim_end = trim_frames.saturating_add(output_frames);
+            if block_end <= trim_frames || first_rel >= trim_end {
+                return;
+            }
+            let keep_start = first_rel.max(trim_frames);
+            let keep_end = block_end.min(trim_end);
+            let src_start = ((keep_start - first_rel) as usize) * channels;
+            let src_end = ((keep_end - first_rel) as usize) * channels;
+            let dst_start = ((keep_start - trim_frames) as usize) * channels;
+            let dst_end = ((keep_end - trim_frames) as usize) * channels;
+            dst[dst_start..dst_end].copy_from_slice(&src[src_start..src_end]);
+        };
+
         if thread_count <= 1 || !has_parallel_layer || has_lane_sends {
             let states = &mut self.states;
             let layers = &self.layers;
@@ -1921,9 +2025,9 @@ impl RenderPlan {
                 if cancel.is_some_and(|token| token.load(Ordering::Relaxed)) {
                     return Err(RenderError::Cancelled);
                 }
-                let first_frame = start_frame + block_index * block_size as u64;
-                let frames =
-                    ((total_frames - block_index * block_size as u64) as usize).min(block_size);
+                let first_rel = block_index * block_size as u64;
+                let first_frame = start_frame + first_rel;
+                let frames = ((render_frames - first_rel) as usize).min(block_size);
                 let context = BlockContext {
                     block_index,
                     first_frame,
@@ -1958,13 +2062,13 @@ impl RenderPlan {
                 }
 
                 let master = &states[master_slot].buffer[..width];
-                let offset = (block_index as usize) * block_size * channels;
-                samples[offset..offset + width].copy_from_slice(master);
+                copy_trimmed_block(&mut samples, master, first_rel, frames);
                 if let Some(progress) = progress {
-                    progress(
-                        ((block_index + 1) * block_size as u64).min(total_frames),
-                        total_frames,
-                    );
+                    let done_out = first_rel
+                        .saturating_add(frames as u64)
+                        .saturating_sub(trim_frames)
+                        .min(output_frames);
+                    progress(done_out, output_frames);
                 }
             }
         } else {
@@ -1974,12 +2078,13 @@ impl RenderPlan {
                 .clamp(1, 256)
                 .min(usize::try_from(blocks).unwrap_or(usize::MAX))
                 .max(1);
-            master_direct_stateless = self.layers.iter().enumerate().any(|(layer, &(s, e))| {
-                e - s == 1
-                    && s == self.master_slot
-                    && !self.layer_key_orders.contains_key(&layer)
-                    && is_stateless_block_mixer(&self.states[self.master_slot])
-            });
+            master_direct_stateless = trim_frames == 0
+                && self.layers.iter().enumerate().any(|(layer, &(s, e))| {
+                    e - s == 1
+                        && s == self.master_slot
+                        && !self.layer_key_orders.contains_key(&layer)
+                        && is_stateless_block_mixer(&self.states[self.master_slot])
+                });
             let mut chunk_buffers: Vec<Vec<f32>> = self
                 .states
                 .iter()
@@ -2037,7 +2142,7 @@ impl RenderPlan {
                                             &chunk_key_buffers,
                                             chunk_start,
                                             chunk_len,
-                                            total_frames,
+                                            render_frames,
                                             start_frame,
                                             block_size,
                                             channels,
@@ -2080,7 +2185,7 @@ impl RenderPlan {
                                                 done_keys,
                                                 chunk_start,
                                                 chunk_len,
-                                                total_frames,
+                                                render_frames,
                                                 start_frame,
                                                 block_size,
                                                 channels,
@@ -2121,7 +2226,7 @@ impl RenderPlan {
                                         &mut samples[dst_start..dst_end],
                                         done_bufs,
                                         chunk_start,
-                                        total_frames,
+                                        render_frames,
                                         block_size,
                                         channels,
                                         block_width,
@@ -2134,7 +2239,7 @@ impl RenderPlan {
                                         &mut current_bufs[0][..dst_end],
                                         done_bufs,
                                         chunk_start,
-                                        total_frames,
+                                        render_frames,
                                         block_size,
                                         channels,
                                         block_width,
@@ -2155,7 +2260,7 @@ impl RenderPlan {
                                         done_keys,
                                         chunk_start,
                                         chunk_len,
-                                        total_frames,
+                                        render_frames,
                                         start_frame,
                                         block_size,
                                         channels,
@@ -2181,7 +2286,7 @@ impl RenderPlan {
                                         done_keys,
                                         chunk_start,
                                         chunk_len,
-                                        total_frames,
+                                        render_frames,
                                         start_frame,
                                         block_size,
                                         channels,
@@ -2199,22 +2304,24 @@ impl RenderPlan {
                         let master_buf = &chunk_buffers[master_slot];
                         for local_b in 0..chunk_len {
                             let block_index = chunk_start + local_b as u64;
-                            let frames = ((total_frames - block_index * block_size as u64)
-                                as usize)
-                                .min(block_size);
+                            let first_rel = block_index * block_size as u64;
+                            let frames = ((render_frames - first_rel) as usize).min(block_size);
                             let width = frames * channels;
                             let src_offset = local_b * block_width;
-                            let dst_offset = (block_index as usize) * block_width;
-                            samples[dst_offset..dst_offset + width]
-                                .copy_from_slice(&master_buf[src_offset..src_offset + width]);
+                            copy_trimmed_block(
+                                &mut samples,
+                                &master_buf[src_offset..src_offset + width],
+                                first_rel,
+                                frames,
+                            );
                         }
                     }
                     chunk_start += chunk_len as u64;
                     if let Some(progress) = progress {
-                        progress(
-                            (chunk_start * block_size as u64).min(total_frames),
-                            total_frames,
-                        );
+                        let done_out = (chunk_start * block_size as u64)
+                            .saturating_sub(trim_frames)
+                            .min(output_frames);
+                        progress(done_out, output_frames);
                     }
                 }
                 Ok(())
@@ -2229,7 +2336,7 @@ impl RenderPlan {
         let digest = RenderOutput::digest_of(&samples);
         Ok(RenderOutput {
             samples,
-            frames: total_frames,
+            frames: output_frames,
             channels,
             blocks,
             longest_path_frames: self.longest_path_frames,

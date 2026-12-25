@@ -2155,6 +2155,7 @@ fn render_master() -> Value {
     if let Value::Object(map) = &mut schema
         && let Some(Value::Object(properties)) = map.get_mut("properties")
     {
+        properties.insert("latency".to_owned(), json!({ "type": "object" }));
         properties.insert(
             "summary".to_owned(),
             json!({

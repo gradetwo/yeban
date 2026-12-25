@@ -1,7 +1,7 @@
 //! 母带软削波器（Clipper）：软膝削波 + 过采样抗混叠。
 
 use crate::math::{db_to_gain, finite_or_zero};
-use crate::oversample::Oversampler2x;
+use crate::oversample::{OS_LATENCY, Oversampler2x};
 
 /// 分块帧数（`process` 内部按此分块，缓冲在 `configure` 按它分配）。
 pub const CLIPPER_CHUNK_FRAMES: usize = 1024;
@@ -97,6 +97,22 @@ impl ClipperParams {
             4 => 2,
             _ => 3,
         }
+    }
+
+    /// 过采样抗混叠滤波器往返引入的群延迟（帧；`mix == 0` 或 1× 恒为 0）[P1-10]。
+    #[must_use]
+    pub fn latency_frames(self) -> u32 {
+        let params = self.sanitised();
+        if params.is_identity() {
+            return 0;
+        }
+        let stages = params.oversample_stages();
+        if stages == 0 {
+            return 0;
+        }
+        let denom = 1u32 << stages;
+        let numerator = 2 * OS_LATENCY as u32 * (denom - 1);
+        (numerator + denom / 2) / denom
     }
 
     /// 本参数是否**恒等**（`mix == 0` ⇒ 全干直通，运行态不建器件）。
@@ -225,6 +241,12 @@ impl Clipper {
     #[must_use]
     pub fn is_active(&self) -> bool {
         self.params.mix > 0.0
+    }
+
+    /// 当前配置引入的过采样延迟（帧）[P1-10]。
+    #[must_use]
+    pub fn latency_samples(&self) -> usize {
+        self.params.latency_frames() as usize
     }
 
     /// 清空全部时间状态（过采样历史），不碰参数。

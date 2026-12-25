@@ -325,6 +325,10 @@ pub struct RenderRequest {
     pub auto_headroom_peak_db_bits: Option<u32>,
     /// REQ-14：是否旁通全部补偿/校声设备（默认 false）。
     pub disable_corrections: bool,
+    /// P0-3: Extra tail extension in seconds (`0.0..=30.0`, f64 bits).
+    pub tail_seconds_bits: Option<u64>,
+    /// P0-3: Silent pre-roll duration in seconds (`0.0..=10.0`, f64 bits; defaults to `2.0` when `startTick > 0`).
+    pub pre_roll_seconds_bits: Option<u64>,
 }
 
 impl RenderRequest {
@@ -416,6 +420,8 @@ impl RenderRequest {
             "framesSource": self.frames_source(),
             "startTick": self.start_tick,
             "endTick": self.end_tick,
+            "tailSeconds": self.tail_seconds_bits.map(f64::from_bits),
+            "preRollSeconds": self.pre_roll_seconds_bits.map(f64::from_bits),
             "targetLufs": self.target_lufs(),
             "masteringClipper": self.mastering_clipper().map(mastering_clipper_value),
             "targetToleranceLu": if self.target_lufs_bits.is_some() {
@@ -2233,6 +2239,40 @@ pub fn validate_with_sample_rate(
             )));
         }
     };
+    let tail_seconds_bits = match arguments.get("tailSeconds") {
+        None | Some(Value::Null) => None,
+        Some(Value::Number(n)) => {
+            let v = n.as_f64().unwrap_or(f64::NAN);
+            if !v.is_finite() || !(0.0..=30.0).contains(&v) {
+                return Err(Fault::invalid_param_msg(format!(
+                    "`tailSeconds` must be a finite number in 0..=30, got {v}"
+                )));
+            }
+            Some(v.to_bits())
+        }
+        Some(other) => {
+            return Err(Fault::invalid_param_msg(format!(
+                "`tailSeconds` must be a number, got {other}"
+            )));
+        }
+    };
+    let pre_roll_seconds_bits = match arguments.get("preRollSeconds") {
+        None | Some(Value::Null) => None,
+        Some(Value::Number(n)) => {
+            let v = n.as_f64().unwrap_or(f64::NAN);
+            if !v.is_finite() || !(0.0..=10.0).contains(&v) {
+                return Err(Fault::invalid_param_msg(format!(
+                    "`preRollSeconds` must be a finite number in 0..=10, got {v}"
+                )));
+            }
+            Some(v.to_bits())
+        }
+        Some(other) => {
+            return Err(Fault::invalid_param_msg(format!(
+                "`preRollSeconds` must be a number, got {other}"
+            )));
+        }
+    };
     let sample_limits = sfz::parse_sample_limits(arguments)?;
     let adm = parse_adm_metadata(arguments.get("adm"), format)?;
     Ok(RenderRequest {
@@ -2256,6 +2296,8 @@ pub fn validate_with_sample_rate(
         max_passes,
         auto_headroom_peak_db_bits,
         disable_corrections,
+        tail_seconds_bits,
+        pre_roll_seconds_bits,
     })
 }
 
@@ -3155,9 +3197,23 @@ impl RenderArtifact {
             "longestPathFrames".to_owned(),
             Value::from(self.longest_path_frames),
         );
+        let sample_rate_hz = self.sample_rate.max(1);
+        let longest_path_ms =
+            ((f64::from(self.longest_path_frames) * 1000.0 / f64::from(sample_rate_hz)) * 1000.0)
+                .round()
+                / 1000.0;
+        map.insert(
+            "latency".to_owned(),
+            serde_json::json!({
+                "longestPathFrames": self.longest_path_frames,
+                "longestPathMs": longest_path_ms,
+                "onsetTrimmedFrames": self.longest_path_frames,
+                "compensated": true,
+            }),
+        );
         map.insert(
             "latencySource".to_owned(),
-            Value::from("DeviceDefinition::latency_samples (track_latencies)"),
+            Value::from("track_latencies (declared + derived DSP latency, onset compensated)"),
         );
         map.insert("nodeCount".to_owned(), Value::from(self.node_count));
         map.insert(
@@ -4484,12 +4540,28 @@ fn build_single_pass(
         registry.insert(node, boxed);
     }
     let render_range = resolve_render_range(request, &project.tempo(), sample_rate, frames)?;
-    let options = RenderOptions::l1(
-        render_range.map_or(frames, |range| range.frames()),
-        MASTER_CHANNELS,
-        sample_rate,
-        project.rng_seed,
-    );
+    let tail_frames = request
+        .tail_seconds_bits
+        .map(f64::from_bits)
+        .map_or(0, |secs| (secs * f64::from(sample_rate)).round() as u64);
+    let pre_roll_frames = match render_range {
+        Some(range) if range.start_frame > 0 => {
+            let secs = request.pre_roll_seconds_bits.map_or(2.0, f64::from_bits);
+            (secs * f64::from(sample_rate)).round() as u64
+        }
+        _ => 0,
+    };
+    let options = RenderOptions {
+        tail_frames,
+        pre_roll_frames,
+        compensate_output_latency: true,
+        ..RenderOptions::l1(
+            render_range.map_or(frames, |range| range.frames()),
+            MASTER_CHANNELS,
+            sample_rate,
+            project.rng_seed,
+        )
+    };
     let options = match render_range {
         Some(range) => RenderOptions {
             start_frame: range.start_frame,
@@ -4796,14 +4868,20 @@ fn build_single_pass(
         .into_iter()
         .map(|m| {
             let track_name = project.tracks.get(&m.node).map_or("", |t| t.name.as_str());
+            let round2 = |v: f32| (v * 100.0).round() / 100.0;
+            let mb = m.multiband_max_reduction_db;
             serde_json::json!({
                 "trackId": m.node.to_canonical_string(),
                 "trackName": track_name,
                 "stripFrames": m.strip_frames,
                 "gainReductions": m.gain_reductions,
-                "maxReductionDb": (m.max_reduction_db * 100.0).round() / 100.0,
-                "currentReductionDb": (m.current_reduction_db * 100.0).round() / 100.0,
-                "detectorLevelDb": (m.detector_level_db * 100.0).round() / 100.0,
+                "maxReductionDb": round2(m.max_reduction_db),
+                "currentReductionDb": round2(m.current_reduction_db),
+                "detectorLevelDb": round2(m.detector_level_db),
+                "limiterMaxReductionDb": round2(m.limiter_max_reduction_db),
+                "gateMaxReductionDb": round2(m.gate_max_reduction_db),
+                "deesserMaxReductionDb": round2(m.deesser_max_reduction_db),
+                "multibandMaxReductionDb": [round2(mb[0]), round2(mb[1]), round2(mb[2])],
             })
         })
         .collect();
@@ -5280,6 +5358,8 @@ pub fn track_contributions_with_progress(
         max_passes: None,
         auto_headroom_peak_db_bits: None,
         disable_corrections: false,
+        tail_seconds_bits: None,
+        pre_roll_seconds_bits: None,
     };
     let baseline = build(project, project_path, &basis, now_ms, assets)?;
     let reference = decode_master_payload(&baseline)?;

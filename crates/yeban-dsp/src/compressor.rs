@@ -57,6 +57,10 @@ pub struct CompressorParams {
     /// 侧链检波路径一阶高通截止频率（Hz）。`0.0` = 关闭（默认）；`> 0` 钳制到 `20..=300 Hz`，
     /// 仅过滤检波路径以消除底鼓/超低频引发的总线抽吸（pumping），不影响主音频路径。
     pub sidechain_hpf_hz: f32,
+    /// 增益保持时长（秒，`0.0..=1.0`，默认 `0.0`）：在进入释放前保持当前压降电平 [P1-7]。
+    pub hold_s: f32,
+    /// 自动补偿增益开关（默认 `false`）：开启时按阈值与比率叠加静态补偿增益 [P1-7]。
+    pub auto_makeup: bool,
 }
 
 impl CompressorParams {
@@ -71,6 +75,8 @@ impl CompressorParams {
         makeup_db: 0.0,
         mix: 1.0,
         sidechain_hpf_hz: 0.0,
+        hold_s: 0.0,
+        auto_makeup: false,
     };
 
     /// 返回把每个字段钳到合法域后的副本。**全定义**：任何输入（含 `NaN`/`∞`）都有返回值。
@@ -95,6 +101,24 @@ impl CompressorParams {
             } else {
                 0.0
             },
+            hold_s: if self.hold_s.is_finite() && self.hold_s > 0.0 {
+                self.hold_s.clamp(0.0, 1.0)
+            } else {
+                0.0
+            },
+            auto_makeup: self.auto_makeup,
+        }
+    }
+
+    /// 有效 makeup 增益（dB）：含 `auto_makeup` 静态补偿（`auto_makeup == false` 时恒等于 `makeup_db`）。
+    #[must_use]
+    pub fn effective_makeup_db(self) -> f32 {
+        let p = self.sanitised();
+        if p.auto_makeup && p.ratio > 1.0 {
+            let auto_db = (-p.threshold_db * (1.0 - 1.0 / p.ratio) * 0.5).clamp(0.0, 24.0);
+            (p.makeup_db + auto_db).clamp(-MAX_MAKEUP_DB, MAX_MAKEUP_DB)
+        } else {
+            p.makeup_db
         }
     }
 }
@@ -249,8 +273,12 @@ pub struct Compressor {
     gain_lin: f32,
     /// 全程出现过的**最小**线性增益（`≤ 1`）。`max_reduction_db` 由它派生：
     min_gain_lin: f32,
-    /// makeup 的线性增益，由 `params.makeup_db` 派生（构造期算好）。
+    /// makeup 的线性增益，由 `params.effective_makeup_db()` 派生（构造期算好）。
     makeup_gain: f32,
+    /// 保持期目标样本数（由 `params.hold_s` 派生）。
+    hold_samples: u32,
+    /// 当前剩余保持样本数（进入释放前递减）。
+    hold_samples_left: u32,
     /// 全程出现过的最大增益衰减（dB，`≥ 0`）＝ `-gain_to_db(min_gain_lin)`。
     max_reduction_db: f32,
     /// 被压过的样本数（`gain_lin < 1` 的样本）。
@@ -292,7 +320,9 @@ impl Compressor {
             knee_quad_coeff,
             gain_lin: 1.0,
             min_gain_lin: 1.0,
-            makeup_gain: db_to_gain(params.makeup_db),
+            makeup_gain: db_to_gain(params.effective_makeup_db()),
+            hold_samples: libm::roundf(params.hold_s * sample_rate).max(0.0) as u32,
+            hold_samples_left: 0,
             max_reduction_db: 0.0,
             reductions: 0,
             processed: 0,
@@ -329,8 +359,18 @@ impl Compressor {
             let knee_low_db = next.threshold_db - self.half_knee;
             self.knee_low_power = libm::powf(10.0, knee_low_db / 10.0) * 0.999;
         }
-        if next.makeup_db != prev.makeup_db {
-            self.makeup_gain = db_to_gain(next.makeup_db);
+        if next.makeup_db != prev.makeup_db
+            || next.auto_makeup != prev.auto_makeup
+            || (next.auto_makeup
+                && (next.threshold_db != prev.threshold_db || next.ratio != prev.ratio))
+        {
+            self.makeup_gain = db_to_gain(next.effective_makeup_db());
+        }
+        if next.hold_s != prev.hold_s {
+            self.hold_samples = libm::roundf(next.hold_s * self.sample_rate).max(0.0) as u32;
+            if self.hold_samples == 0 {
+                self.hold_samples_left = 0;
+            }
         }
         if next.sidechain_hpf_hz != prev.sidechain_hpf_hz {
             self.sc_hpf_coeff = sidechain_hpf_coeff(next.sidechain_hpf_hz, self.sample_rate);
@@ -350,6 +390,7 @@ impl Compressor {
         self.alpha_attack = one_pole_alpha(self.params.attack_s, self.sample_rate);
         self.alpha_release = one_pole_alpha(self.params.release_s, self.sample_rate);
         self.sc_hpf_coeff = sidechain_hpf_coeff(self.params.sidechain_hpf_hz, self.sample_rate);
+        self.hold_samples = libm::roundf(self.params.hold_s * self.sample_rate).max(0.0) as u32;
     }
 
     /// 检波功率已归底且增益回归单位（静音输入下输出与内部状态均不再变化）。
@@ -372,6 +413,7 @@ impl Compressor {
         self.mean_square = 0.0;
         self.gain_lin = 1.0;
         self.min_gain_lin = 1.0;
+        self.hold_samples_left = 0;
         self.max_reduction_db = 0.0;
         self.reductions = 0;
         self.processed = 0;
@@ -511,7 +553,11 @@ impl Compressor {
             )
         };
         let alpha_gain = if target_gain < self.gain_lin {
+            self.hold_samples_left = self.hold_samples;
             self.alpha_attack
+        } else if self.hold_samples_left > 0 {
+            self.hold_samples_left -= 1;
+            0.0
         } else {
             self.alpha_release
         };
@@ -590,6 +636,8 @@ impl Compressor {
         let alpha_detector = self.alpha_detector;
         let alpha_attack = self.alpha_attack;
         let alpha_release = self.alpha_release;
+        let hold_samples = self.hold_samples;
+        let mut hold_samples_left = self.hold_samples_left;
         let knee_low_power = self.knee_low_power;
         let makeup_gain = self.makeup_gain;
         let mix = self.params.mix;
@@ -671,7 +719,11 @@ impl Compressor {
                     )
                 };
                 let alpha_gain = if target_gain < gain_lin {
+                    hold_samples_left = hold_samples;
                     alpha_attack
+                } else if hold_samples_left > 0 {
+                    hold_samples_left -= 1;
+                    0.0
                 } else {
                     alpha_release
                 };
@@ -705,6 +757,7 @@ impl Compressor {
         self.sc_hpf_y1_r = sc_y1_r;
         self.mean_square = mean_square;
         self.gain_lin = gain_lin;
+        self.hold_samples_left = hold_samples_left;
         if min_gain_lin < prev_min_gain_lin {
             self.min_gain_lin = min_gain_lin;
             self.max_reduction_db = -crate::math::gain_to_db(min_gain_lin);
@@ -730,6 +783,8 @@ impl Compressor {
         let alpha_detector = self.alpha_detector;
         let alpha_attack = self.alpha_attack;
         let alpha_release = self.alpha_release;
+        let hold_samples = self.hold_samples;
+        let mut hold_samples_left = self.hold_samples_left;
         let knee_low_power = self.knee_low_power;
         let makeup_gain = self.makeup_gain;
         let mix = self.params.mix;
@@ -778,7 +833,11 @@ impl Compressor {
                 )
             };
             let alpha_gain = if target_gain < gain_lin {
+                hold_samples_left = hold_samples;
                 alpha_attack
+            } else if hold_samples_left > 0 {
+                hold_samples_left -= 1;
+                0.0
             } else {
                 alpha_release
             };
@@ -811,6 +870,7 @@ impl Compressor {
         self.sc_hpf_y1_r = sc_y1_r;
         self.mean_square = mean_square;
         self.gain_lin = gain_lin;
+        self.hold_samples_left = hold_samples_left;
         if min_gain_lin < prev_min_gain_lin {
             self.min_gain_lin = min_gain_lin;
             self.max_reduction_db = -crate::math::gain_to_db(min_gain_lin);
@@ -846,6 +906,8 @@ impl Compressor {
         let alpha_detector = self.alpha_detector;
         let alpha_attack = self.alpha_attack;
         let alpha_release = self.alpha_release;
+        let hold_samples = self.hold_samples;
+        let mut hold_samples_left = self.hold_samples_left;
         let knee_low_power = self.knee_low_power;
         let makeup_gain = self.makeup_gain;
         let mut mean_square = self.mean_square;
@@ -886,7 +948,11 @@ impl Compressor {
                 )
             };
             let alpha_gain = if target_gain < gain_lin {
+                hold_samples_left = hold_samples;
                 alpha_attack
+            } else if hold_samples_left > 0 {
+                hold_samples_left -= 1;
+                0.0
             } else {
                 alpha_release
             };
@@ -918,6 +984,7 @@ impl Compressor {
         self.sc_hpf_y1_r = sc_y1_r;
         self.mean_square = mean_square;
         self.gain_lin = gain_lin;
+        self.hold_samples_left = hold_samples_left;
         if min_gain_lin < prev_min_gain_lin {
             self.min_gain_lin = min_gain_lin;
             self.max_reduction_db = -crate::math::gain_to_db(min_gain_lin);
@@ -949,6 +1016,8 @@ impl Compressor {
         let alpha_detector = self.alpha_detector;
         let alpha_attack = self.alpha_attack;
         let alpha_release = self.alpha_release;
+        let hold_samples = self.hold_samples;
+        let mut hold_samples_left = self.hold_samples_left;
         let knee_low_power = self.knee_low_power;
         let makeup_gain = self.makeup_gain;
         let mut mean_square = self.mean_square;
@@ -985,7 +1054,11 @@ impl Compressor {
                 )
             };
             let alpha_gain = if target_gain < gain_lin {
+                hold_samples_left = hold_samples;
                 alpha_attack
+            } else if hold_samples_left > 0 {
+                hold_samples_left -= 1;
+                0.0
             } else {
                 alpha_release
             };
@@ -1014,6 +1087,7 @@ impl Compressor {
         self.sc_hpf_y1_l = sc_y1_l;
         self.mean_square = mean_square;
         self.gain_lin = gain_lin;
+        self.hold_samples_left = hold_samples_left;
         if min_gain_lin < prev_min_gain_lin {
             self.min_gain_lin = min_gain_lin;
             self.max_reduction_db = -crate::math::gain_to_db(min_gain_lin);

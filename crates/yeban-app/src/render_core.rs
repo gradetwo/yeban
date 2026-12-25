@@ -653,6 +653,7 @@ fn render_project_f32_with_plans_under_impl<B: AsRef<[u8]>>(
         channels: options.channels,
         seed: options.seed,
         threads: options.threads,
+        compensate_output_latency: true,
         ..RenderOptions::default()
     };
 

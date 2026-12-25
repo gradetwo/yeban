@@ -898,6 +898,18 @@ const RENDER_MASTER_PARAMS: &[ParamSpec] = &[
         "部分渲染区间终点 (tick, ≥ 0, 右开)。语义与校验见 `startTick`; 缺省 = 本次全程渲染的末端",
     ),
     param(
+        "tailSeconds",
+        "number",
+        false,
+        "额外尾音延展时长 (秒, 0..=30)。加在主渲染时长之后，避免截断混响/延迟/释放尾音 [P0-3]",
+    ),
+    param(
+        "preRollSeconds",
+        "number",
+        false,
+        "区间渲染静默预滚时长 (秒, 0..=10)。仅 `startTick > 0` 时生效，预热有状态效果器（缺省 2.0 s；传 0 关闭）[P0-3]",
+    ),
+    param(
         "contributions",
         "boolean",
         false,

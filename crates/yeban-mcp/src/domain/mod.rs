@@ -10548,6 +10548,32 @@ fn sampler_binding_warnings(
                             "hint": "解析器对这份 SFZ 的某条声明做了降级/钳位；按 display 修正文件后重新绑定。⛔ 绑轨不会把解析器警告静默吞掉。",
                         }));
                     }
+                    if probe.cc_census.silent_regions > 0 {
+                        let has_matching_lane = project.tracks.get(track_id).is_some_and(|bound| {
+                            bound.automation_lanes.keys().any(|target| {
+                                matches!(
+                                    target,
+                                    yeban_model::AutomationTarget::MidiCc { controller, .. }
+                                        if probe.cc_census.cc_numbers.contains(controller)
+                                )
+                            })
+                        });
+                        if !has_matching_lane {
+                            out.push(serde_json::json!({
+                                "kind": "samplerBinding",
+                                "trackId": track,
+                                "binding": binding.path,
+                                "code": "sfzCcGatedSilence",
+                                "reason": "sfz_cc_gated_silence",
+                                "count": probe.cc_census.silent_regions,
+                                "byGate": probe.cc_census.gate_silent_regions,
+                                "byAmplitude": probe.cc_census.amplitude_silent_regions,
+                                "ccNumbers": probe.cc_census.cc_numbers,
+                                "blocking": false,
+                                "hint": "Track has no matching MidiCc lane; CC-gated SFZ regions stay silent at default CC 0.",
+                            }));
+                        }
+                    }
                     if let Some((low, high)) = probe.key_range {
                         let shift = binding.effective_octave_override().unwrap_or(0);
                         let (low, high) = (low.saturating_add(shift), high.saturating_add(shift));
