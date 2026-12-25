@@ -2370,6 +2370,7 @@ export component TransportHeaderBar inherits Rectangle {
                         y: 0px;
                         width: marker-list-flick.width;
                         padding: 4px;
+                        padding-right: root.marker-list.length > 8 ? 10px : 4px;
                         spacing: 0px;
 
                         if root.marker-list.length == 0 : Text {
@@ -2411,6 +2412,26 @@ export component TransportHeaderBar inherits Rectangle {
                                 }
                             }
                         }
+                    }
+                }
+                if root.marker-list.length > 8 : Rectangle {
+                    x: parent.width - 6px;
+                    y: 4px;
+                    width: 4px;
+                    height: parent.height - 8px;
+                    border-radius: 2px;
+                    background: Tokens.bg-lane2;
+                    Rectangle {
+                        property <length> track-h: parent.height;
+                        property <length> max-content: Math.max(1px, marker-list-flick.content-height);
+                        property <length> thumb-h: Math.max(18px, self.track-h * (marker-list-flick.height / self.max-content));
+                        property <length> scroll-range: Math.max(1px, self.max-content - marker-list-flick.height);
+                        x: 0px;
+                        y: Math.max(0px, Math.min(self.track-h - self.thumb-h, (-marker-list-flick.content-y / self.scroll-range) * (self.track-h - self.thumb-h)));
+                        width: 4px;
+                        height: self.thumb-h;
+                        border-radius: 2px;
+                        background: Tokens.line-strong;
                     }
                 }
             }

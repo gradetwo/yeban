@@ -21,6 +21,7 @@ export component UnifiedLowerDock inherits Rectangle {
     in property <[float]> track-pan-values: [];
     in property <float> master-pan-value: 0.0;
     in property <[float]> track-meter-levels: [];
+    in property <[float]> track-meter-peak-holds: [];
     in property <[string]> track-meter-peaks: [];
     in property <[bool]> track-meter-overs: [];
     in property <float> master-meter-l: 0.0;
@@ -217,6 +218,13 @@ export component UnifiedLowerDock inherits Rectangle {
     callback piano-key-pressed(int);
     callback piano-key-released(int);
     callback piano-roll-octave-shift(int);
+    callback piano-roll-transpose(int);
+    in property <bool> sidechain-available: false;
+    in property <string> sidechain-key-label: "";
+    in property <bool> compressor-available: false;
+    in property <string> compressor-info: "";
+    callback sidechain-cycle();
+    callback compressor-cycle-ratio();
     callback piano-roll-wheel(length, length, bool, bool);
 
     in-out property <[string]> note-ulids;
@@ -2019,6 +2027,70 @@ export component UnifiedLowerDock inherits Rectangle {
                                     }
                                 }
 
+                                if dev_name == "Compressor" : HorizontalLayout {
+                                    spacing: 4px;
+                                    alignment: start;
+                                    Rectangle {
+                                        height: 20px;
+                                        horizontal-stretch: 1;
+                                        background: sc_cycle_touch.has-hover ? Tokens.bg-raised : Tokens.bg-shell;
+                                        border-radius: 3px;
+                                        border-width: 1px;
+                                        border-color: root.sidechain-available ? Tokens.accent.with-alpha(0.65) : Tokens.line;
+                                        opacity: root.sidechain-available ? 1.0 : 0.6;
+                                        accessible-role: button;
+                                        accessible-id: "device-" + idx + "-sidechain-cycle";
+                                        accessible-label: @tr("侧链键源：{}", root.sidechain-key-label);
+                                        accessible-action-default => { if (root.sidechain-available) { root.sidechain-cycle(); } }
+                                        Text {
+                                            x: 4px;
+                                            width: parent.width - 8px;
+                                            height: parent.height;
+                                            text: root.sidechain-key-label == "" ? @tr("SC: 无") : root.sidechain-key-label;
+                                            font-family: Tokens.font-mono;
+                                            font-size: 9px;
+                                            color: Tokens.skin-text-body;
+                                            vertical-alignment: center;
+                                            overflow: elide;
+                                        }
+                                        sc_cycle_touch := TouchArea {
+                                            enabled: root.sidechain-available;
+                                            mouse-cursor: root.sidechain-available ? MouseCursor.pointer : MouseCursor.default;
+                                            clicked => { root.sidechain-cycle(); }
+                                        }
+                                    }
+                                    Rectangle {
+                                        height: 20px;
+                                        width: 58px;
+                                        background: comp_ratio_touch.has-hover ? Tokens.bg-raised : Tokens.bg-shell;
+                                        border-radius: 3px;
+                                        border-width: 1px;
+                                        border-color: Tokens.line;
+                                        opacity: root.compressor-available ? 1.0 : 0.6;
+                                        accessible-role: button;
+                                        accessible-id: "device-" + idx + "-comp-ratio";
+                                        accessible-label: @tr("压缩比：{}", root.compressor-info);
+                                        accessible-action-default => { if (root.compressor-available) { root.compressor-cycle-ratio(); } }
+                                        Text {
+                                            x: 4px;
+                                            width: parent.width - 8px;
+                                            height: parent.height;
+                                            text: root.compressor-info == "" ? "--" : root.compressor-info;
+                                            font-family: Tokens.font-mono;
+                                            font-size: 8.5px;
+                                            color: Tokens.skin-text-body;
+                                            horizontal-alignment: center;
+                                            vertical-alignment: center;
+                                            overflow: elide;
+                                        }
+                                        comp_ratio_touch := TouchArea {
+                                            enabled: root.compressor-available;
+                                            mouse-cursor: root.compressor-available ? MouseCursor.pointer : MouseCursor.default;
+                                            clicked => { root.compressor-cycle-ratio(); }
+                                        }
+                                    }
+                                }
+
                                 HorizontalLayout {
                                     alignment: end;
                                     Rectangle {
@@ -2998,6 +3070,13 @@ export component UnifiedLowerDock inherits Rectangle {
                                         border-radius: 1px;
                                         border-width: Tokens.texture-physical ? 1px : 0px;
                                         border-color: meter-color.brighter(0.35);
+                                    }
+                                    if root.track-meter-peak-holds.length > tidx && root.track-meter-peak-holds[tidx] > 0.005 : Rectangle {
+                                        x: 0;
+                                        y: Math.max(0px, Math.min(parent.height - 2px, parent.height * (1.0 - root.track-meter-peak-holds[tidx])));
+                                        width: parent.width;
+                                        height: 2px;
+                                        background: root.track-meter-peak-holds[tidx] > 0.8 ? Theme.status-warn : Theme.status-ok;
                                     }
                                     // #22：顶端锁存削波 LED（停播电平归零后仍保持常亮红帽，点击清零）
                                     if root.track-meter-overs.length > tidx && root.track-meter-overs[tidx] : Rectangle {
@@ -4001,8 +4080,8 @@ export component UnifiedLowerDock inherits Rectangle {
                             accessible-role: button;
                             accessible-id: "mixer-eq-close";
                             accessible-label: @tr("关闭通道条编辑面");
-                            accessible-action-default => { root.eq-open-track = -1; }
-                            clicked => { root.eq-open-track = -1; }
+                            accessible-action-default => { root.eq-open-track = -1; root.request-focus-shortcut-layer(); }
+                            clicked => { root.eq-open-track = -1; root.request-focus-shortcut-layer(); }
                         }
                     }
                     Text {
@@ -4085,6 +4164,21 @@ export component UnifiedLowerDock inherits Rectangle {
                                                 accessible-role: text-input;
                                                 accessible-id: "mixer-eq-band-" + band + "-gain";
                                                 accessible-label: @tr("通道 EQ 第 {} 段增益（dB）", band + 1);
+                                                accepted => {
+                                                    if (root.mixer-eq-band-apply(root.eq-open-track, band, band_gain.text, band_freq.text, band_q.text)) {
+                                                        root.eq-open-track = -1;
+                                                    }
+                                                    root.request-focus-shortcut-layer();
+                                                }
+                                                key-pressed(e) => {
+                                                    if (e.text == Key.Escape) {
+                                                        root.eq-open-track = -1;
+                                                        root.request-focus-shortcut-layer();
+                                                        accept
+                                                    } else {
+                                                        reject
+                                                    }
+                                                }
                                             }
                                         }
                                     }
@@ -4108,6 +4202,21 @@ export component UnifiedLowerDock inherits Rectangle {
                                                 accessible-role: text-input;
                                                 accessible-id: "mixer-eq-band-" + band + "-freq";
                                                 accessible-label: @tr("通道 EQ 第 {} 段频率（Hz）", band + 1);
+                                                accepted => {
+                                                    if (root.mixer-eq-band-apply(root.eq-open-track, band, band_gain.text, band_freq.text, band_q.text)) {
+                                                        root.eq-open-track = -1;
+                                                    }
+                                                    root.request-focus-shortcut-layer();
+                                                }
+                                                key-pressed(e) => {
+                                                    if (e.text == Key.Escape) {
+                                                        root.eq-open-track = -1;
+                                                        root.request-focus-shortcut-layer();
+                                                        accept
+                                                    } else {
+                                                        reject
+                                                    }
+                                                }
                                             }
                                         }
                                     }
@@ -4132,6 +4241,21 @@ export component UnifiedLowerDock inherits Rectangle {
                                                 accessible-role: text-input;
                                                 accessible-id: "mixer-eq-band-" + band + "-q";
                                                 accessible-label: @tr("通道 EQ 第 {} 段 Q", band + 1);
+                                                accepted => {
+                                                    if (root.mixer-eq-band-apply(root.eq-open-track, band, band_gain.text, band_freq.text, band_q.text)) {
+                                                        root.eq-open-track = -1;
+                                                    }
+                                                    root.request-focus-shortcut-layer();
+                                                }
+                                                key-pressed(e) => {
+                                                    if (e.text == Key.Escape) {
+                                                        root.eq-open-track = -1;
+                                                        root.request-focus-shortcut-layer();
+                                                        accept
+                                                    } else {
+                                                        reject
+                                                    }
+                                                }
                                             }
                                             Text { visible: !(band > 0 && band < 5); width: parent.width; height: parent.height; text: "-"; color: Tokens.skin-text-dim; font-size: 9px; horizontal-alignment: center; vertical-alignment: center; }
                                         }
@@ -4157,8 +4281,8 @@ export component UnifiedLowerDock inherits Rectangle {
                                             accessible-role: button;
                                             accessible-id: "mixer-eq-band-" + band + "-apply";
                                             accessible-label: @tr("应用通道 EQ 第 {} 段", band + 1);
-                                            accessible-action-default => { if (root.mixer-eq-band-apply(root.eq-open-track, band, band_gain.text, band_freq.text, band_q.text)) { root.eq-open-track = -1; } }
-                                            clicked => { if (root.mixer-eq-band-apply(root.eq-open-track, band, band_gain.text, band_freq.text, band_q.text)) { root.eq-open-track = -1; } }
+                                            accessible-action-default => { if (root.mixer-eq-band-apply(root.eq-open-track, band, band_gain.text, band_freq.text, band_q.text)) { root.eq-open-track = -1; } root.request-focus-shortcut-layer(); }
+                                            clicked => { if (root.mixer-eq-band-apply(root.eq-open-track, band, band_gain.text, band_freq.text, band_q.text)) { root.eq-open-track = -1; } root.request-focus-shortcut-layer(); }
                                         }
                                     }
                                 }
@@ -4191,6 +4315,19 @@ export component UnifiedLowerDock inherits Rectangle {
                                             accessible-role: text-input;
                                             accessible-id: "mixer-strip-param-" + param_index + "-value";
                                             accessible-label: @tr("通道条参数 {} 的值", param_name);
+                                            accepted => {
+                                                root.strip-param-apply(root.eq-open-track, param_index, param_value.text);
+                                                root.request-focus-shortcut-layer();
+                                            }
+                                            key-pressed(e) => {
+                                                if (e.text == Key.Escape) {
+                                                    root.eq-open-track = -1;
+                                                    root.request-focus-shortcut-layer();
+                                                    accept
+                                                } else {
+                                                    reject
+                                                }
+                                            }
                                         }
                                     }
                                     Text { width: 92px; text: root.track-strip-params[root.eq-open-track].ranges[param_index]; color: Tokens.skin-text-dim; font-size: 8px; vertical-alignment: center; overflow: elide; }
@@ -4207,8 +4344,8 @@ export component UnifiedLowerDock inherits Rectangle {
                                             accessible-role: button;
                                             accessible-id: "mixer-strip-param-" + param_index + "-apply";
                                             accessible-label: @tr("写入通道条参数 {}", param_name);
-                                            accessible-action-default => { root.strip-param-apply(root.eq-open-track, param_index, param_value.text); }
-                                            clicked => { root.strip-param-apply(root.eq-open-track, param_index, param_value.text); }
+                                            accessible-action-default => { root.strip-param-apply(root.eq-open-track, param_index, param_value.text); root.request-focus-shortcut-layer(); }
+                                            clicked => { root.strip-param-apply(root.eq-open-track, param_index, param_value.text); root.request-focus-shortcut-layer(); }
                                         }
                                     }
                                 }
@@ -4285,6 +4422,7 @@ export component UnifiedLowerDock inherits Rectangle {
                 piano-key-pressed(lane) => { root.piano-key-pressed(lane); }
                 piano-key-released(lane) => { root.piano-key-released(lane); }
                 pitch-range-shift(delta) => { root.piano-roll-octave-shift(delta); }
+                transpose-requested(delta) => { root.piano-roll-transpose(delta); }
                 roll-wheel(dx, dy, shift, alt) => { root.piano-roll-wheel(dx, dy, shift, alt); }
                 roll-zoom-step(axis, zoom_in) => { root.roll-zoom-step(axis, zoom_in); }
                 roll-zoom-reset => { root.roll-zoom-reset(); }

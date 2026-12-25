@@ -255,6 +255,7 @@ export component ArrangementViewport inherits Rectangle {
     callback toggle-solo-safe(int);
     callback toggle-arm(int);
     callback add-track();
+    callback import-midi();
     callback audition-chord(string);
     callback ruler-seek(length);
     callback section-seek(int);
@@ -321,6 +322,7 @@ export component ArrangementViewport inherits Rectangle {
     property <int> track-context-track-index: 0;
     property <bool> track-context-armed: false;
     property <int> rename-track-index: -1;
+    property <int> rename-track-id: -1;
     property <string> rename-draft: "";
     out property <int> focused-track-header-index: -1;
     in property <int> track-rename-request-serial: 0;
@@ -360,6 +362,7 @@ export component ArrangementViewport inherits Rectangle {
         let index = root.track-context-track-index;
         if index >= 0 && index < root.tracks.length {
             root.rename-track-index = index;
+            root.rename-track-id = root.tracks[index].id;
             root.rename-draft = root.tracks[index].name;
         }
     }
@@ -389,15 +392,17 @@ export component ArrangementViewport inherits Rectangle {
     function commit-track-rename() {
         let index = root.rename-track-index;
         if index >= 0 && index < root.tracks.length
-            && root.tracks[index].id == root.selected-track-id
+            && root.tracks[index].id == root.rename-track-id
             && root.rename-draft != "" {
             root.track-rename(index, root.rename-draft);
         }
         root.rename-track-index = -1;
+        root.rename-track-id = -1;
         root.request-focus-shortcut-layer();
     }
     function cancel-track-rename() {
         root.rename-track-index = -1;
+        root.rename-track-id = -1;
         root.request-focus-shortcut-layer();
     }
     property <string> clip-context-clip-ulid: "";
@@ -1270,6 +1275,15 @@ export component ArrangementViewport inherits Rectangle {
                                             tip-offset-y: 22px;
                                         }
                                     }
+                                    Text {
+                                        width: 28px;
+                                        text: Math.round(root.zoom-h-fraction * 100) + "%";
+                                        font-family: Tokens.font-mono;
+                                        font-size: 9px;
+                                        color: Tokens.ink-2;
+                                        vertical-alignment: center;
+                                        horizontal-alignment: right;
+                                    }
                                     Rectangle {
                                         width: 1px;
                                         height: 16px;
@@ -1365,6 +1379,15 @@ export component ArrangementViewport inherits Rectangle {
                                             is-visible: vt-slider-touch.has-hover;
                                             tip-offset-y: 22px;
                                         }
+                                    }
+                                    Text {
+                                        width: 28px;
+                                        text: Math.round(root.zoom-v-fraction * 100) + "%";
+                                        font-family: Tokens.font-mono;
+                                        font-size: 9px;
+                                        color: Tokens.ink-2;
+                                        vertical-alignment: center;
+                                        horizontal-alignment: right;
                                     }
                                 }
                             }
@@ -1844,6 +1867,90 @@ export component ArrangementViewport inherits Rectangle {
                     }
                     scroll-event(event) => {
                         root.handle-arr-scroll(event.delta-x, event.delta-y, event.modifiers.shift, event.modifiers.alt, true, self.absolute-position.x, self.absolute-position.y)
+                    }
+                }
+
+                if root.tracks.length == 0 : Rectangle {
+                    x: Math.max(16px, (parent.width - 360px) / 2);
+                    y: 48px;
+                    width: Math.min(360px, Math.max(200px, parent.width - 32px));
+                    height: 92px;
+                    background: Tokens.bg-panel;
+                    border-radius: Tokens.radius-md;
+                    border-width: 1px;
+                    border-color: Tokens.line;
+                    accessible-role: groupbox;
+                    accessible-id: "arrangement-empty-banner";
+                    accessible-label: @tr("空工程：添加音轨或导入 MIDI 开始创作");
+
+                    VerticalLayout {
+                        padding: 12px;
+                        spacing: 10px;
+                        alignment: center;
+
+                        Text {
+                            text: @tr("空工程：添加音轨或导入 MIDI 开始创作");
+                            font-family: Tokens.font-ui;
+                            font-size: 12px;
+                            color: Tokens.skin-text-body;
+                            horizontal-alignment: center;
+                            overflow: elide;
+                        }
+                        HorizontalLayout {
+                            alignment: center;
+                            spacing: 8px;
+
+                            Rectangle {
+                                width: 108px;
+                                height: 26px;
+                                background: Tokens.accent.with-alpha(0.22);
+                                border-radius: Tokens.radius-sm;
+                                border-width: 1px;
+                                border-color: Tokens.accent;
+                                accessible-role: button;
+                                accessible-id: "arrangement-empty-add-track";
+                                accessible-label: @tr("添加音轨");
+                                accessible-action-default => { root.add-track(); }
+                                Text {
+                                    width: parent.width;
+                                    height: parent.height;
+                                    text: @tr("+ 添加音轨");
+                                    font-size: 11px;
+                                    color: Tokens.skin-text-strong;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                                TouchArea {
+                                    mouse-cursor: MouseCursor.pointer;
+                                    clicked => { root.add-track(); }
+                                }
+                            }
+                            Rectangle {
+                                width: 108px;
+                                height: 26px;
+                                background: Tokens.bg-raised;
+                                border-radius: Tokens.radius-sm;
+                                border-width: 1px;
+                                border-color: Tokens.line;
+                                accessible-role: button;
+                                accessible-id: "arrangement-empty-import-midi";
+                                accessible-label: @tr("导入 MIDI");
+                                accessible-action-default => { root.import-midi(); }
+                                Text {
+                                    width: parent.width;
+                                    height: parent.height;
+                                    text: @tr("导入 MIDI");
+                                    font-size: 11px;
+                                    color: Tokens.skin-text-body;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                                TouchArea {
+                                    mouse-cursor: MouseCursor.pointer;
+                                    clicked => { root.import-midi(); }
+                                }
+                            }
+                        }
                     }
                 }
 

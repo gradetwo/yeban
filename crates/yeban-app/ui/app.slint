@@ -534,6 +534,7 @@ export component MainWindow inherits Window {
     in-out property <[string]> track-meter-peaks: [];
     in-out property <[string]> track-meter-rmss: [];
     in-out property <[float]> track-meter-levels: [];
+    in-out property <[float]> track-meter-peak-holds: [];
     in-out property <bool> meter-stale: false;
     in-out property <[bool]> track-meter-overs: [];
     in-out property <string> master-name: "Master";
@@ -1605,6 +1606,7 @@ export component MainWindow inherits Window {
     callback piano-key-pressed(int);
     callback piano-key-released(int);
     callback piano-roll-octave-shift(int);
+    callback piano-roll-transpose(int);
     callback piano-roll-wheel(length, length, bool, bool);
     callback record-wav();
     callback redo-step();
@@ -2717,6 +2719,7 @@ export component MainWindow inherits Window {
                     toggle-solo-safe(t-id) => { root.track-solo-safe-toggle(t-id); }
                     toggle-arm(t-id) => { root.track-toggle-arm(t-id); }
                     add-track() => { root.track-add-requested(); }
+                    import-midi() => { root.import-midi(); }
                     request-focus-shortcut-layer() => { root.focus-shortcut-layer(); }
                     drop-files(data) => { root.drop-files(data); }
                     audition-chord(name) => { root.chord-audition(name); }
@@ -2964,6 +2967,13 @@ export component MainWindow inherits Window {
                 track-pan-values: root.track-pan-values;
                 master-pan-value: root.master-pan-value;
                 track-meter-levels: root.track-meter-levels;
+                track-meter-peak-holds: root.track-meter-peak-holds;
+                sidechain-available: root.sidechain-available;
+                sidechain-key-label: root.sidechain-key-label;
+                compressor-available: root.compressor-available;
+                compressor-info: root.compressor-info;
+                sidechain-cycle() => { root.sidechain-cycle(); }
+                compressor-cycle-ratio() => { root.compressor-cycle-ratio(); }
                 track-meter-overs: root.track-meter-overs;
                 track-meter-peaks: root.track-meter-peaks;
                 master-meter-peak: root.master-meter-peak;
@@ -3157,6 +3167,7 @@ export component MainWindow inherits Window {
                 piano-key-pressed(lane) => { root.piano-key-pressed(lane); }
                 piano-key-released(lane) => { root.piano-key-released(lane); }
                 piano-roll-octave-shift(delta) => { root.piano-roll-octave-shift(delta); }
+                piano-roll-transpose(delta) => { root.piano-roll-transpose(delta); }
                 piano-roll-wheel(dx, dy, shift, alt) => { root.piano-roll-wheel(dx, dy, shift, alt); }
             }
 

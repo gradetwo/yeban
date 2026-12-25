@@ -32,6 +32,7 @@ export component PianoRoll inherits Rectangle {
     callback piano-key-pressed(int);
     callback piano-key-released(int);
     callback pitch-range-shift(int);
+    callback transpose-requested(int);
     in property <int> base-midi-pitch: 60;
     in property <string> pitch-range-label: "C4 – Eb5";
     in property <string> note-drag-ulid: "";
@@ -254,7 +255,7 @@ export component PianoRoll inherits Rectangle {
     UiMonoText {
         x: 432px;
         y: Tokens.space-2;
-        width: max(0px, parent.width - 432px - 230px);
+        width: max(0px, parent.width - 432px - 362px);
         height: 20px;
         text: root.edit-status-shown ? root.edit-status : @tr("吸附 {} · PPQ 960 · {}", root.snap-enabled ? root.grid-label : "OFF", root.pitch-range-label);
         color: Tokens.ink-2;
@@ -267,12 +268,69 @@ export component PianoRoll inherits Rectangle {
     }
 
     HorizontalLayout {
-        x: parent.width - 222px;
+        x: parent.width - 354px;
         y: Tokens.space-2;
-        width: 214px;
+        width: 346px;
         height: 20px;
         spacing: 4px;
         z: 1;
+
+        Rectangle {
+            width: 28px;
+            height: 20px;
+            background: tr_do_touch.has-hover ? (Tokens.texture-physical ? Tokens.raised-brush : Tokens.bg-raised) : (Tokens.texture-physical ? Tokens.panel-alt-brush : Tokens.bg-panel-alt);
+            border-radius: Tokens.radius-sm;
+            border-width: 1px;
+            border-color: Tokens.line;
+            accessible-role: button;
+            accessible-id: "piano-roll-transpose-down-oct";
+            accessible-label: @tr("选中音符降八度");
+            accessible-action-default => { root.transpose-requested(-12); }
+            UiMonoText { width: parent.width; height: parent.height; text: "-12"; color: Tokens.ink-1; font-size: Tokens.font-size-xs; horizontal-alignment: center; vertical-alignment: center; }
+            tr_do_touch := TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { root.transpose-requested(-12); } }
+        }
+        Rectangle {
+            width: 28px;
+            height: 20px;
+            background: tr_ds_touch.has-hover ? (Tokens.texture-physical ? Tokens.raised-brush : Tokens.bg-raised) : (Tokens.texture-physical ? Tokens.panel-alt-brush : Tokens.bg-panel-alt);
+            border-radius: Tokens.radius-sm;
+            border-width: 1px;
+            border-color: Tokens.line;
+            accessible-role: button;
+            accessible-id: "piano-roll-transpose-down-semi";
+            accessible-label: @tr("选中音符降半音");
+            accessible-action-default => { root.transpose-requested(-1); }
+            UiMonoText { width: parent.width; height: parent.height; text: "-1"; color: Tokens.ink-1; font-size: Tokens.font-size-xs; horizontal-alignment: center; vertical-alignment: center; }
+            tr_ds_touch := TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { root.transpose-requested(-1); } }
+        }
+        Rectangle {
+            width: 28px;
+            height: 20px;
+            background: tr_us_touch.has-hover ? (Tokens.texture-physical ? Tokens.raised-brush : Tokens.bg-raised) : (Tokens.texture-physical ? Tokens.panel-alt-brush : Tokens.bg-panel-alt);
+            border-radius: Tokens.radius-sm;
+            border-width: 1px;
+            border-color: Tokens.line;
+            accessible-role: button;
+            accessible-id: "piano-roll-transpose-up-semi";
+            accessible-label: @tr("选中音符升半音");
+            accessible-action-default => { root.transpose-requested(1); }
+            UiMonoText { width: parent.width; height: parent.height; text: "+1"; color: Tokens.ink-1; font-size: Tokens.font-size-xs; horizontal-alignment: center; vertical-alignment: center; }
+            tr_us_touch := TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { root.transpose-requested(1); } }
+        }
+        Rectangle {
+            width: 28px;
+            height: 20px;
+            background: tr_uo_touch.has-hover ? (Tokens.texture-physical ? Tokens.raised-brush : Tokens.bg-raised) : (Tokens.texture-physical ? Tokens.panel-alt-brush : Tokens.bg-panel-alt);
+            border-radius: Tokens.radius-sm;
+            border-width: 1px;
+            border-color: Tokens.line;
+            accessible-role: button;
+            accessible-id: "piano-roll-transpose-up-oct";
+            accessible-label: @tr("选中音符升八度");
+            accessible-action-default => { root.transpose-requested(12); }
+            UiMonoText { width: parent.width; height: parent.height; text: "+12"; color: Tokens.ink-1; font-size: Tokens.font-size-xs; horizontal-alignment: center; vertical-alignment: center; }
+            tr_uo_touch := TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { root.transpose-requested(12); } }
+        }
 
         Rectangle {
             width: Math.max(30px, oct_down_label.preferred-width + 6px);

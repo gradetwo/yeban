@@ -34,6 +34,8 @@ pub struct ChannelMeter {
     pub true_peak_dbtp: f32,
     /// 峰值柱高（0.0–1.0，过载只能顶格），由 [`peak_fraction`] 从 `peak_dbfs` 得到。
     pub level: f32,
+    /// Per-track peak-hold bar fraction (0.0–1.0, 1.5s hold + smooth decay).
+    pub peak_hold_level: f32,
     /// 本帧是否过载（`peak_dbfs > 0.0`）。`MeterRuntime::snapshot` 会把它**锁存**
     pub over: bool,
     /// 左声道柱高（0.0–1.0），来自帧的 `peak_l`。
@@ -64,6 +66,7 @@ impl ChannelMeter {
             short_term_lufs: f32::NEG_INFINITY,
             true_peak_dbtp: f32::NEG_INFINITY,
             level: 0.0,
+            peak_hold_level: 0.0,
             level_l: 0.0,
             level_r: 0.0,
             over: false,
@@ -93,6 +96,7 @@ impl ChannelMeter {
                 frame.peak_dbfs()
             },
             level: peak_fraction(peak_dbfs),
+            peak_hold_level: peak_fraction(peak_dbfs),
             level_l: amplitude_fraction(frame.peak_l),
             level_r: amplitude_fraction(frame.peak_r),
             over: peak_dbfs > 0.0,
@@ -152,6 +156,15 @@ impl MeterSnapshot {
     #[must_use]
     pub fn levels(&self) -> Vec<f32> {
         self.tracks.iter().map(|track| track.level).collect()
+    }
+
+    /// Per-track peak-hold bar fractions (0.0–1.0).
+    #[must_use]
+    pub fn peak_hold_levels(&self) -> Vec<f32> {
+        self.tracks
+            .iter()
+            .map(|track| track.peak_hold_level)
+            .collect()
     }
 
     /// 主控峰值文本（无主总线时为下限文本；stale 时为 `"--"`）。
@@ -497,6 +510,8 @@ pub struct MeterRuntime {
     length_mismatch_reported: bool,
     /// 过载**锁存**集合（仅记录实际过载过的节点，静音/空闲期保持为空以免 60Hz 无谓递增 `ui_gen`）。
     over_latched: std::collections::BTreeSet<String>,
+    /// Per-track peak-hold `(level, peak_instant)` (1.5s hold then smooth decay).
+    track_peak_holds: std::collections::BTreeMap<String, (f32, std::time::Instant)>,
     /// 已解析的轨道 ULID 缓存，避免 60Hz `snapshot` 每帧对每条轨重复解析 Crockford Base32。
     parsed_ids: std::collections::BTreeMap<String, yeban_model::EntityId>,
     /// 主总线门限积分响度累积器（T-FIX-2003941）。
@@ -529,6 +544,7 @@ impl MeterRuntime {
             stale_ticks: 0,
             length_mismatch_reported: false,
             over_latched: std::collections::BTreeSet::new(),
+            track_peak_holds: std::collections::BTreeMap::new(),
             parsed_ids: std::collections::BTreeMap::new(),
             master_integrated: IntegratedLoudnessAccumulator::new(),
             master_last_quantum: None,
@@ -558,6 +574,7 @@ impl MeterRuntime {
         self.master_integrated.reset();
         self.master_last_quantum = None;
         self.master_true_peak_hold_dbtp = None;
+        self.track_peak_holds.clear();
         self.ui_gen = self.ui_gen.wrapping_add(1);
         self.last_applied_sig = None;
         self.last_ui_apply_at = None;
@@ -677,6 +694,35 @@ impl MeterRuntime {
             {
                 meter.over = true;
             }
+            let now = std::time::Instant::now();
+            let hold = match self.track_peak_holds.get(&meter.node_id).copied() {
+                Some((prev_level, _prev_at)) if meter.level >= prev_level => {
+                    self.track_peak_holds
+                        .insert(meter.node_id.clone(), (meter.level, now));
+                    meter.level
+                }
+                Some((prev_level, prev_at)) => {
+                    let elapsed = now.duration_since(prev_at).as_secs_f32();
+                    let decayed = if elapsed <= 1.5 {
+                        prev_level
+                    } else {
+                        (prev_level - (elapsed - 1.5) * 0.25).max(meter.level)
+                    };
+                    if decayed <= 0.001 && meter.level <= 0.001 {
+                        self.track_peak_holds.remove(&meter.node_id);
+                        0.0
+                    } else {
+                        decayed
+                    }
+                }
+                None if meter.level > 0.001 => {
+                    self.track_peak_holds
+                        .insert(meter.node_id.clone(), (meter.level, now));
+                    meter.level
+                }
+                None => 0.0,
+            };
+            meter.peak_hold_level = hold;
         }
         if let Some(master) = &shot.master
             && let Some(q) = master.quantum
@@ -701,9 +747,11 @@ impl MeterRuntime {
     /// 清空过载锁存与控制室积分/真峰值保持（下一次 [`snapshot`](Self::snapshot) 从"当下"重新开始；
     pub fn clear_over_latches(&mut self) {
         let had_latches = !self.over_latched.is_empty()
+            || !self.track_peak_holds.is_empty()
             || self.master_true_peak_hold_dbtp.is_some()
             || self.master_integrated.has_blocks();
         self.over_latched.clear();
+        self.track_peak_holds.clear();
         self.master_integrated.reset();
         self.master_last_quantum = self.board.latest_quantum();
         self.master_true_peak_hold_dbtp = None;

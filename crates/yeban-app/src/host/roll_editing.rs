@@ -8642,6 +8642,40 @@ pub(super) fn install_roll_scroll(
         }
     });
 
+    ui.on_piano_roll_transpose({
+        let weak = weak.clone();
+        let port = port.clone();
+        move |delta: i32| {
+            let ui = upgrade_ui!(weak);
+            let Some(port) = port.as_ref() else {
+                return;
+            };
+            let selected = selected_note_ulids(&ui);
+            if selected.is_empty() {
+                ui.set_roll_edit_status(crate::tr!("请先选中要移调的音符").into());
+                return;
+            }
+            let Ok(semitones) = i8::try_from(delta.clamp(-48, 48)) else {
+                return;
+            };
+            let Some(ops) = port
+                .with_project(|project| nudge_ops_for(project, &selected, 0, semitones))
+                .filter(|ops| !ops.is_empty())
+            else {
+                return;
+            };
+            if let Err(err) = port.commit_ops(
+                yeban_model::project::now_unix_ms(),
+                &format!("transpose notes {semitones:+} st"),
+                ops,
+            ) {
+                ui.set_roll_edit_status(format!("transpose failed: {err}").into());
+            } else {
+                ui.set_roll_edit_status(crate::trf!("已移调 {:+} 半音", semitones).into());
+            }
+        }
+    });
+
     let pitch_scroll_accum = Rc::new(std::cell::Cell::new(0.0_f32));
     ui.on_piano_roll_wheel({
         let weak = weak.clone();

@@ -369,6 +369,9 @@ fn register_static_elements(registry: &mut ElementRegistry) {
                 ("arrangement-add-track-top-button", Button, "添加新轨道（顶部）"),
                 ("arrangement-add-track-bottom-button", Button, "添加新轨道（底部）"),
                 ("arrangement-empty-drop-zone", Button, "双击以新增轨道"),
+                ("arrangement-empty-banner", GroupBox, "空工程：添加音轨或导入 MIDI 开始创作"),
+                ("arrangement-empty-add-track", Button, "添加音轨"),
+                ("arrangement-empty-import-midi", Button, "导入 MIDI"),
                 ("arrangement-zoom-h-out-button", Button, "横向缩小（- / Cmd/Ctrl+- 或 Shift+Alt+滚轮）"),
                 ("arrangement-zoom-h-slider", Slider, "横向缩放"),
                 ("arrangement-zoom-h-in-button", Button, "横向放大（= / Cmd/Ctrl+= 或 Shift+Alt+滚轮）"),
@@ -493,6 +496,10 @@ fn register_static_elements(registry: &mut ElementRegistry) {
                 ("piano-roll-velocity-lane", Region, "力度泳道"),
                 ("piano-roll-velocity-number", TextInput, "力度数值输入"),
                 ("pitch-range-down", Button, "音域下移一个八度"),
+                ("piano-roll-transpose-down-oct", Button, "选中音符降八度"),
+                ("piano-roll-transpose-down-semi", Button, "选中音符降半音"),
+                ("piano-roll-transpose-up-semi", Button, "选中音符升半音"),
+                ("piano-roll-transpose-up-oct", Button, "选中音符升八度"),
                 ("pitch-range-up", Button, "音域上移一个八度"),
                 ("piano-roll-context-menu-humanize", Button, "卷帘右键菜单：人性化…"),
                 ("piano-roll-context-menu-quantize", Button, "卷帘右键菜单：量化…"),
@@ -2099,6 +2106,20 @@ impl ElementRegistry {
                 ElementKind::Button,
                 "lower_dock.slint",
                 &format!("移除设备 {}", row.name),
+                false,
+            );
+            registry.add(
+                &format!("device-{device_index}-sidechain-cycle"),
+                ElementKind::Button,
+                "lower_dock.slint",
+                &format!("侧链键源 {}", row.name),
+                false,
+            );
+            registry.add(
+                &format!("device-{device_index}-comp-ratio"),
+                ElementKind::Button,
+                "lower_dock.slint",
+                &format!("压缩比 {}", row.name),
                 false,
             );
         }

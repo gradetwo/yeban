@@ -2296,6 +2296,14 @@ pub fn apply_meters(ui: &MainWindow, snapshot: &MeterSnapshot) {
     ) {
         ui.set_track_meter_levels(lengths(&snapshot.levels()));
     }
+    if !update_model_in_place(
+        &ui.get_track_meter_peak_holds(),
+        &snapshot.tracks,
+        |c, t| c.to_bits() == t.peak_hold_level.to_bits(),
+        |t| t.peak_hold_level,
+    ) {
+        ui.set_track_meter_peak_holds(lengths(&snapshot.peak_hold_levels()));
+    }
     if ui.get_meter_stale() != stale {
         ui.set_meter_stale(stale);
     }

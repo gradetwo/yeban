@@ -4450,6 +4450,39 @@ pub fn wire_drum_gen_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                     .as_ref()
                     .map(|t| t.name.clone())
                     .unwrap_or_else(|| default_target_name.clone());
+                let kit_warning = match yeban_theory::kit_setup(preset) {
+                    yeban_theory::DrumKitSetup::AcousticSfz { sfz_path }
+                    | yeban_theory::DrumKitSetup::Hybrid { sfz_path, .. } => {
+                        #[cfg(feature = "in-process-mcp")]
+                        {
+                            let status = yeban_mcp::domain::preset::sample_status(&sfz_path);
+                            let declared = status["declaredSampleCount"].as_u64().unwrap_or(0);
+                            let present = status["presentSampleCount"].as_u64().unwrap_or(0);
+                            let parse_error = !status["parseError"].is_null();
+                            if parse_error || (declared > 0 && present == 0) {
+                                Some(format!(
+                                    "SFZ drum kit `{sfz_path}` has missing/unreadable samples (present={present}, declared={declared}); download the pack from Sound Library"
+                                ))
+                            } else {
+                                None
+                            }
+                        }
+                        #[cfg(not(feature = "in-process-mcp"))]
+                        {
+                            match crate::bridge::acoustic_kit_sample_status(preset) {
+                                crate::bridge::AcousticKitSampleStatus::Ready { .. }
+                                | crate::bridge::AcousticKitSampleStatus::NotAcoustic => None,
+                                other => Some(format!(
+                                    "SFZ drum kit `{sfz_path}` has missing/unreadable samples ({other:?}); download the pack from Sound Library"
+                                )),
+                            }
+                        }
+                    }
+                    yeban_theory::DrumKitSetup::SynthDevice { .. } => None,
+                };
+                if let Some(msg) = kit_warning {
+                    ui.set_drum_gen_error(msg.into());
+                }
                 let ops = crate::bridge::drum_gen_ops_for_role(
                     project,
                     preset,
