@@ -1440,6 +1440,46 @@ pub(super) fn dc_phase_warnings(metrics: &StereoDcMetrics) -> Vec<Value> {
     warnings
 }
 
+/// Non-blocking warning when an audible non-master track in `StereoBalance` mode
+/// is panned hard left or hard right (`|pan| >= 0.9`), which discards the opposite channel.
+fn stereo_balance_hard_pan_warning(
+    project: &YebanProjectV1,
+    source_nodes: &[EntityId],
+) -> Option<Value> {
+    let any_solo = project.tracks.values().any(|t| t.solo);
+    let tracks: Vec<Value> = source_nodes
+        .iter()
+        .filter(|id| **id != project.master_bus_track_id)
+        .filter_map(|id| {
+            let track = project.tracks.get(id)?;
+            let audible = !track.mute && (!any_solo || track.solo || track.solo_safe);
+            if audible
+                && matches!(track.pan_mode, yeban_model::PanMode::StereoBalance)
+                && track.pan.is_finite()
+                && track.pan.abs() >= 0.9
+            {
+                Some(serde_json::json!({
+                    "trackId": track.id.to_canonical_string(),
+                    "name": track.name,
+                    "pan": track.pan,
+                }))
+            } else {
+                None
+            }
+        })
+        .collect();
+    if tracks.is_empty() {
+        return None;
+    }
+    Some(serde_json::json!({
+        "code": "stereoBalanceHardPan",
+        "severity": "warning",
+        "blocking": false,
+        "tracks": tracks,
+        "hint": "One or more audible tracks use StereoBalance with |pan| >= 0.9, which attenuates the opposite channel. Switch pan_mode to TruePan to fold stereo content instead.",
+    }))
+}
+
 /// 未在离线渲染执行的外部插件预警（与冻结路径同一披露口径）。
 fn plugins_not_executed_warning(labels: &[String]) -> Option<Value> {
     if labels.is_empty() {
@@ -3718,11 +3758,26 @@ fn static_macro_adjusted_project(project: &YebanProjectV1) -> Option<YebanProjec
     if !active {
         return None;
     }
+    let mut automated_macros: std::collections::BTreeSet<(yeban_model::EntityId, usize)> =
+        std::collections::BTreeSet::new();
+    for track in project.tracks.values() {
+        for (target, lane) in &track.automation_lanes {
+            if lane.read_enabled
+                && !lane.points.is_empty()
+                && let yeban_model::AutomationTarget::Macro {
+                    track_id,
+                    macro_index,
+                } = *target
+            {
+                automated_macros.insert((track_id, macro_index));
+            }
+        }
+    }
     let mut macro_values: std::collections::BTreeMap<(yeban_model::EntityId, usize), f32> =
         std::collections::BTreeMap::new();
     for (&track_id, track) in &project.tracks {
         for (idx, m) in track.macros.iter().enumerate() {
-            if m.value.is_finite() {
+            if m.value.is_finite() && !automated_macros.contains(&(track_id, idx)) {
                 macro_values.insert((track_id, idx), m.value);
             }
         }
@@ -3780,6 +3835,9 @@ fn static_macro_adjusted_project(project: &YebanProjectV1) -> Option<YebanProjec
     let mut adjusted: Option<YebanProjectV1> = None;
     for (&src_track, track) in &project.tracks {
         for (src_idx, m) in track.macros.iter().enumerate() {
+            if automated_macros.contains(&(src_track, src_idx)) {
+                continue;
+            }
             let val = macro_values
                 .get(&(src_track, src_idx))
                 .copied()
@@ -3824,8 +3882,17 @@ fn static_macro_adjusted_project(project: &YebanProjectV1) -> Option<YebanProjec
                             .and_then(|t| t.devices.get_mut(slot_index))
                             .and_then(|d| d.params.get_mut(param_index))
                         {
-                            let updated = param.value + delta;
+                            let mut updated = param.value + delta;
                             if updated.is_finite() {
+                                let domain = crate::effect_params::recognise(&param.name)
+                                    .map(|(_, s)| (s.min as f32, s.max as f32))
+                                    .or_else(|| {
+                                        super::notes::builtin_instrument_param_range(&param.name)
+                                            .map(|(min, max, _)| (min as f32, max as f32))
+                                    });
+                                if let Some((min, max)) = domain {
+                                    updated = updated.clamp(min, max);
+                                }
                                 param.value = updated;
                             }
                         }
@@ -4803,7 +4870,9 @@ fn build_single_pass(
         } else {
             0.0
         };
-        stage = stage.with_pan(static_pan, pan_gains);
+        stage = stage
+            .with_pan(static_pan, pan_gains)
+            .with_pan_mode(track.pan_mode);
         if !pan_automation.is_identity() {
             stage = stage.with_pan_automation(pan_automation, pan_gains);
         }
@@ -4819,7 +4888,9 @@ fn build_single_pass(
         };
         plan.attach_output_stage(
             master.id,
-            OutputStage::new().with_pan(static_pan, pan_gains),
+            OutputStage::new()
+                .with_pan(static_pan, pan_gains)
+                .with_pan_mode(master.pan_mode),
         );
         if !automation.is_identity() {
             master_pan_automation = Some(automation);
@@ -5099,6 +5170,7 @@ fn build_single_pass(
     .chain(automation_unsupported_warning(&automation))
     .chain(pitch_exceeds_nyquist_warning(project, sample_rate))
     .chain(dc_phase_warnings(&stereo_dc))
+    .chain(stereo_balance_hard_pan_warning(project, &source_nodes))
     .collect();
     let loudness = match request.target_lufs() {
         Some(target) => {
@@ -6814,9 +6886,16 @@ fn build_source(
                     continue;
                 };
                 let gain = db_to_linear(combined_db);
-                // 与 CLI/引擎一致走连续中心恒等规则，pan != 0 时两侧逐位相同。
+                // 与 CLI/引擎一致走连续中心恒等规则，pan != 0 时两侧逐位相同；
+                // 并叠加音频片段自身 pan（P1-1：pan == 0 时乘 (1,1) 逐位透明）。
+                let clip_pan = clip
+                    .content
+                    .audio_mix()
+                    .map_or(0.0, |m| m.pan)
+                    .clamp(-1.0, 1.0);
+                let (clip_l, clip_r) = centered_pan_gains(clip_pan, pan_gains);
                 let (left, right) = centered_pan_gains(source_pan, pan_gains);
-                let (gain_l, gain_r) = (gain * left, gain * right);
+                let (gain_l, gain_r) = (gain * left * clip_l, gain * right * clip_r);
                 let Some(prepared) =
                     resolve_asset(asset, project, assets, sample_rate, cache, asset_reports)?
                 else {

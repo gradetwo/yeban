@@ -200,6 +200,22 @@
         {
           "name": "filter_env_depth",
           "value": 2.25
+        },
+        {
+          "name": "fm_amount",
+          "value": 1.8
+        },
+        {
+          "name": "fm_ratio",
+          "value": 4.0
+        },
+        {
+          "name": "vel_to_cutoff",
+          "value": 0.8
+        },
+        {
+          "name": "key_track",
+          "value": 0.35
         }
       ],
       "latency_samples": 0

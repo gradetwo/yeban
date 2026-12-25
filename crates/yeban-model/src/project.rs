@@ -1572,6 +1572,27 @@ pub const LANE_CHAIN_GAIN_DB_MIN: f32 = -60.0;
 /// 逐件链增益的合法值域上限（dB）：逐件相对电平的抬升上限，
 pub const LANE_CHAIN_GAIN_DB_MAX: f32 = 24.0;
 
+/// 音轨声相模式（P1-5）：默认 `StereoBalance`（逐声道衰减）；`TruePan` 用 2×2 矩阵折叠对侧声道，
+/// 硬左/硬右时立体声内容不会完全消失。
+#[derive(
+    Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash,
+)]
+pub enum PanMode {
+    /// 传统立体声平衡：硬左只留左声道乘 1、右声道乘 0。
+    #[default]
+    StereoBalance,
+    /// 真声相（2×2 折叠矩阵）：对侧声道按比例折入目标声道，保持双单声道不削波。
+    TruePan,
+}
+
+impl PanMode {
+    /// 是否为缺省值（供 serde `skip_serializing_if` 使用）。
+    #[must_use]
+    pub const fn is_default(&self) -> bool {
+        matches!(self, Self::StereoBalance)
+    }
+}
+
 /// 逐件（per-lane）处理链：按 GM 键组寻址的一条独立设备链。
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct LaneChainDef {
@@ -1587,6 +1608,12 @@ pub struct LaneChainDef {
     /// 本组增益覆盖（dB；`None` = 不覆盖，组信号以原电平通过）。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gain_db: Option<f32>,
+    /// 本组静音（缺省 `false`）。
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub mute: bool,
+    /// 本组独奏（缺省 `false`）。
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub solo: bool,
 }
 
 /// 校验一组逐件链的规范化形态（组数上限、组内升序非空、组间不重叠、
@@ -1680,6 +1707,9 @@ pub struct TrackV3 {
     pub volume_db: f32,
     /// 声相 -1.0..=1.0。
     pub pan: f32,
+    /// 声相模式（缺省 `StereoBalance`，序列化时省略）。
+    #[serde(default, skip_serializing_if = "PanMode::is_default")]
+    pub pan_mode: PanMode,
     /// 静音。
     pub mute: bool,
     /// 独奏。
@@ -1742,6 +1772,7 @@ impl Default for TrackV3 {
             kind: TrackKind::default(),
             volume_db: 0.0,
             pan: 0.0,
+            pan_mode: PanMode::StereoBalance,
             mute: false,
             solo: false,
             solo_safe: false,

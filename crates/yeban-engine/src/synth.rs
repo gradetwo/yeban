@@ -261,6 +261,10 @@ struct DeviceTone {
     filter_env_release_s: Option<f32>,
     filter_env_depth: Option<f32>,
     glide_s: Option<f32>,
+    fm_amount: Option<f32>,
+    fm_ratio: Option<f32>,
+    vel_to_cutoff: Option<f32>,
+    key_track: Option<f32>,
     /// 模态乐器（`modal_model` 是识别键，其余是旋钮）。
     modal_model: Option<f32>,
     modal_excitation: Option<f32>,
@@ -303,6 +307,10 @@ impl DeviceTone {
             || self.filter_env_release_s.is_some()
             || self.filter_env_depth.is_some()
             || self.glide_s.is_some()
+            || self.fm_amount.is_some()
+            || self.fm_ratio.is_some()
+            || self.vel_to_cutoff.is_some()
+            || self.key_track.is_some()
             || self.modal_model.is_some()
     }
 }
@@ -334,6 +342,10 @@ pub struct ToneParams {
     filter_env_release_s: f32,
     filter_env_depth: f32,
     glide_s: f32,
+    fm_amount: f32,
+    fm_ratio: f32,
+    vel_to_cutoff: f32,
+    key_track: f32,
     /// 模态乐器：`Some` ⇒ 本轨由 [`ModalVoicePool`] 发声，PolySynth 只保留其
     modal: Option<ModalTone>,
 }
@@ -367,6 +379,10 @@ impl ToneParams {
             filter_env_release_s: TONE_DEFAULT_FILTER_ENV_RELEASE_S,
             filter_env_depth: TONE_DEFAULT_FILTER_ENV_DEPTH,
             glide_s: 0.0,
+            fm_amount: 0.0,
+            fm_ratio: 2.0,
+            vel_to_cutoff: 0.0,
+            key_track: 0.0,
             modal: None,
         }
     }
@@ -411,6 +427,10 @@ impl ToneParams {
             filter_env_release_s: TONE_DEFAULT_FILTER_ENV_RELEASE_S,
             filter_env_depth: TONE_DEFAULT_FILTER_ENV_DEPTH,
             glide_s: 0.0,
+            fm_amount: 0.0,
+            fm_ratio: 2.0,
+            vel_to_cutoff: 0.0,
+            key_track: 0.0,
             modal: None,
         }
     }
@@ -552,6 +572,10 @@ impl ToneParams {
                     "filter_env_release_s" => tone.filter_env_release_s = Some(param.value),
                     "filter_env_depth" => tone.filter_env_depth = Some(param.value),
                     "glide_s" | "portamento_s" => tone.glide_s = Some(param.value),
+                    "fm_amount" => tone.fm_amount = Some(param.value),
+                    "fm_ratio" => tone.fm_ratio = Some(param.value),
+                    "vel_to_cutoff" => tone.vel_to_cutoff = Some(param.value),
+                    "key_track" => tone.key_track = Some(param.value),
                     "modal_model" => tone.modal_model = Some(param.value),
                     "modal_excitation" => tone.modal_excitation = Some(param.value),
                     "modal_damping" => tone.modal_damping = Some(param.value),
@@ -638,6 +662,11 @@ impl ToneParams {
                 .unwrap_or(TONE_DEFAULT_FILTER_ENV_DEPTH),
         )
         .with_glide(tone.glide_s.unwrap_or(0.0))
+        .with_fm(tone.fm_amount.unwrap_or(0.0), tone.fm_ratio.unwrap_or(2.0))
+        .with_filter_tracking(
+            tone.vel_to_cutoff.unwrap_or(0.0),
+            tone.key_track.unwrap_or(0.0),
+        )
     }
 
     /// 挂上模态乐器投影（构造期；`modal_model` 是识别键 ⇒ PolySynth 旁通）。
@@ -814,6 +843,38 @@ impl ToneParams {
         self.glide_s
     }
 
+    /// 设置 2-op FM 调制深度与频率比。
+    #[must_use]
+    pub fn with_fm(mut self, fm_amount: f32, fm_ratio: f32) -> Self {
+        self.fm_amount = if fm_amount.is_finite() && fm_amount > 0.0 {
+            fm_amount.clamp(0.0, 8.0)
+        } else {
+            0.0
+        };
+        self.fm_ratio = if fm_ratio.is_finite() && fm_ratio > 0.0 {
+            fm_ratio.clamp(0.5, 16.0)
+        } else {
+            2.0
+        };
+        self
+    }
+
+    /// 设置力度到截止频率（八度）与键位追踪（0..=1）。
+    #[must_use]
+    pub fn with_filter_tracking(mut self, vel_to_cutoff: f32, key_track: f32) -> Self {
+        self.vel_to_cutoff = if vel_to_cutoff.is_finite() && vel_to_cutoff > 0.0 {
+            vel_to_cutoff.clamp(0.0, 4.0)
+        } else {
+            0.0
+        };
+        self.key_track = if key_track.is_finite() && key_track > 0.0 {
+            key_track.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        self
+    }
+
     /// 在给定采样率下武装一个滤波器（**构造期**：含 `tan`，超越函数类）。
     #[must_use]
     pub fn filter(&self, sample_rate: f32) -> LadderFilter {
@@ -851,6 +912,8 @@ impl ToneParams {
                 self.filter_env_depth,
             )
             .with_glide(self.glide_s)
+            .with_fm(self.fm_amount, self.fm_ratio)
+            .with_filter_tracking(self.vel_to_cutoff, self.key_track)
     }
 }
 
@@ -3948,7 +4011,7 @@ pub fn track_is_audible(mute: bool, solo: bool, solo_safe: bool, any_solo: bool)
 }
 
 /// ⭐ G5（审计 2026-10-27）：[`ToneParams::from_devices`] **真的消费**的
-pub const CONSUMED_INSTRUMENT_PARAMS: [&str; 39] = [
+pub const CONSUMED_INSTRUMENT_PARAMS: [&str; 43] = [
     "cutoff_hz",
     "cutoff",
     "resonance",
@@ -3975,6 +4038,10 @@ pub const CONSUMED_INSTRUMENT_PARAMS: [&str; 39] = [
     "filter_env_depth",
     "glide_s",
     "portamento_s",
+    "fm_amount",
+    "fm_ratio",
+    "vel_to_cutoff",
+    "key_track",
     "modal_model",
     "modal_excitation",
     "modal_damping",

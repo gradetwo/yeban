@@ -94,6 +94,30 @@ where
     }
 }
 
+/// True-pan / dual-pan 2×2 folding matrix (P1-5).
+///
+/// Unlike stereo balance (which drops the opposite channel at hard pan), this
+/// folds the opposite channel into the target side while keeping dual-mono
+/// `(1, 1)` unity-normalized so hard panning never clips by +6 dB.
+/// `pan == 0.0` (or non-finite) returns `(l, r)` bit-for-bit unchanged.
+#[inline]
+#[must_use]
+pub fn apply_true_pan(l: f32, r: f32, pan: f32) -> (f32, f32) {
+    if !pan.is_finite() || pan == 0.0 {
+        return (l, r);
+    }
+    let p = pan.clamp(-1.0, 1.0);
+    if p < 0.0 {
+        let s = -p;
+        let half = 0.5 * s;
+        (l * (1.0 - half) + r * half, r * (1.0 - s))
+    } else {
+        let s = p;
+        let half = 0.5 * s;
+        (l * (1.0 - s), r * (1.0 - half) + l * half)
+    }
+}
+
 /// 带线性区的软限幅：`|x| <= KNEE` 时**逐位透明**，之上平滑压缩，绝不越过 ±1。
 #[inline]
 #[must_use]

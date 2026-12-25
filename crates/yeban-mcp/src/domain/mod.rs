@@ -5579,6 +5579,8 @@ fn plan_generate_drum_pattern(domain: &Domain, call: &ToolCall) -> Result<Plan, 
                         .collect(),
                     pan: chain.pan,
                     gain_db: chain.gain_db,
+                    mute: false,
+                    solo: false,
                 })
                 .collect();
             let groups: Vec<String> = lane_chains
@@ -10030,7 +10032,7 @@ fn next_step_for_preview(auto_merge: bool) -> Value {
         })
     } else {
         serde_json::json!({
-            "tool": "yeban_merge_proposal",
+            "action": "dryRun preview created no proposal; re-run the same tool with dryRun: false to create a proposal, then call yeban_merge_proposal",
         })
     }
 }

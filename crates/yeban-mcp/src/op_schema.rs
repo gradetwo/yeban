@@ -191,7 +191,7 @@ fn slide_schema(description: &str) -> Value {
             "curve": {
                 "type": "string",
                 "enum": CURVE_NAMES,
-                "description": "曲线形状（可选，缺省 Linear）；只接受这四个规范名，别名/小写拼写一律拒绝",
+                "description": "Curve shape (optional, defaults to Linear). Accepts only the 6 canonical names: Linear, Exponential, Logarithmic, SCurve, Hold, Step; aliases and lowercase spellings are rejected.",
             },
         },
         "additionalProperties": false,

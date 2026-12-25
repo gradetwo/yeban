@@ -534,6 +534,10 @@ pub struct OutputStage {
     pan_left: f32,
     /// 右声道声相增益。
     pan_right: f32,
+    /// 声相模式（缺省 `StereoBalance`）。
+    pan_mode: yeban_model::PanMode,
+    /// 原始静态声相位置（仅 `TruePan` 路径使用）。
+    pan_value: f32,
     /// 本节点的 `TrackPan` 自动化（总线轨；`None` = 没有可求值泳道）。
     pan_automation: Option<TrackPanAutomation>,
     /// 声相曲线（与 `pan_automation` 同时存在；`None` 表示没有泳道）。
@@ -556,6 +560,8 @@ impl OutputStage {
             gain_automation: None,
             pan_left: 1.0,
             pan_right: 1.0,
+            pan_mode: yeban_model::PanMode::StereoBalance,
+            pan_value: 0.0,
             pan_automation: None,
             pan_curve: None,
         }
@@ -584,6 +590,18 @@ impl OutputStage {
         let (left, right) = centered_pan_gains(pan, curve);
         self.pan_left = left;
         self.pan_right = right;
+        self.pan_value = if pan.is_finite() {
+            pan.clamp(-1.0, 1.0)
+        } else {
+            0.0
+        };
+        self
+    }
+
+    /// 设置声相模式（`StereoBalance` 缺省 / `TruePan` 2×2 折叠矩阵）。
+    #[must_use]
+    pub const fn with_pan_mode(mut self, mode: yeban_model::PanMode) -> Self {
+        self.pan_mode = mode;
         self
     }
 
@@ -635,7 +653,29 @@ impl OutputStage {
                 }
             }
         }
-        if self.pan_left != 1.0 || self.pan_right != 1.0 {
+        if matches!(self.pan_mode, yeban_model::PanMode::TruePan)
+            && self.pan_value != 0.0
+            && channels >= 2
+        {
+            if channels == 2 {
+                for [l, r] in out[..frames * 2].as_chunks_mut::<2>().0 {
+                    let (nl, nr) = yeban_dsp::math::apply_true_pan(*l, *r, self.pan_value);
+                    *l = nl;
+                    *r = nr;
+                }
+            } else {
+                for frame in 0..frames {
+                    let base = frame * channels;
+                    let (nl, nr) =
+                        yeban_dsp::math::apply_true_pan(out[base], out[base + 1], self.pan_value);
+                    out[base] = nl;
+                    out[base + 1] = nr;
+                    for channel in 2..channels {
+                        out[base + channel] = 0.0;
+                    }
+                }
+            }
+        } else if self.pan_left != 1.0 || self.pan_right != 1.0 {
             if channels == 2 {
                 for [l, r] in out[..frames * 2].as_chunks_mut::<2>().0 {
                     *l *= self.pan_left;
@@ -657,7 +697,14 @@ impl OutputStage {
         if let Some(automation) = self.pan_automation.as_mut()
             && let Some(curve) = self.pan_curve.as_ref()
         {
-            automation.apply_pan_block(out, first_frame, frames, channels, |pan| curve.gains(pan));
+            automation.apply_pan_block_with_mode(
+                out,
+                first_frame,
+                frames,
+                channels,
+                self.pan_mode,
+                |pan| curve.gains(pan),
+            );
         }
     }
 }

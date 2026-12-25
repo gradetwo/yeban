@@ -59,6 +59,7 @@
         "sidechainMissingKeyConsumer",
         "silentSources",
         "soloStateActive",
+        "stereoBalanceHardPan",
         "stereoPhaseCancellation",
         "sliceTransformDestructive",
         "sliceTransformPitchShift",

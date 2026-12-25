@@ -328,9 +328,17 @@ impl Modulation {
         let mut phase = self.phase;
         let delay = self.delay_frames();
         let depth = self.depth_frames();
-        let feedback = self.params.feedback;
-        let mix = self.params.mix;
-        let dry = 1.0 - mix;
+        let kind = self.params.kind;
+        let feedback = match kind {
+            ModulationKind::Vibrato => 0.0,
+            ModulationKind::Chorus => self.params.feedback.clamp(-0.35, 0.35),
+            ModulationKind::Flanger | ModulationKind::MicroPitch => self.params.feedback,
+        };
+        let (dry, mix) = if matches!(kind, ModulationKind::Vibrato) && self.params.mix >= 0.99 {
+            (0.0, 1.0)
+        } else {
+            (1.0 - self.params.mix, self.params.mix)
+        };
         let out_gain = self.out_gain;
         let ceiling = self.ceiling;
         let (mut sin_p, mut cos_p) = libm::sincos(f64::from(phase));
@@ -338,7 +346,21 @@ impl Modulation {
         let max = (MAX_DELAY_SAMPLES - 3) as f32;
         let mut write = self.write;
         for sample in buffer.iter_mut() {
-            let wet = read_with_sin(&self.left, write, sin_p as f32, delay, depth, max);
+            let wet = match kind {
+                ModulationKind::Chorus => {
+                    let tap_a = read_with_sin(&self.left, write, sin_p as f32, delay, depth, max);
+                    let tap_b =
+                        read_with_sin(&self.left, write, cos_p as f32, delay, depth * 0.85, max);
+                    0.5 * (tap_a + tap_b)
+                }
+                ModulationKind::Flanger => {
+                    let tri = triangle_lfo(phase);
+                    read_with_sin(&self.left, write, tri, delay, depth, max)
+                }
+                ModulationKind::Vibrato | ModulationKind::MicroPitch => {
+                    read_with_sin(&self.left, write, sin_p as f32, delay, depth, max)
+                }
+            };
             let input = *sample;
             let fb = input + wet * feedback;
             self.left[write] = flush_denormal(fb);
@@ -383,9 +405,17 @@ impl Modulation {
         let mut phase = self.phase;
         let delay = self.delay_frames();
         let depth = self.depth_frames();
-        let feedback = self.params.feedback;
-        let mix = self.params.mix;
-        let dry = 1.0 - mix;
+        let kind = self.params.kind;
+        let feedback = match kind {
+            ModulationKind::Vibrato => 0.0,
+            ModulationKind::Chorus => self.params.feedback.clamp(-0.35, 0.35),
+            ModulationKind::Flanger | ModulationKind::MicroPitch => self.params.feedback,
+        };
+        let (dry, mix) = if matches!(kind, ModulationKind::Vibrato) && self.params.mix >= 0.99 {
+            (0.0, 1.0)
+        } else {
+            (1.0 - self.params.mix, self.params.mix)
+        };
         let out_gain = self.out_gain;
         let ceiling = self.ceiling;
         let right_offset = self.params.stereo_phase * core::f32::consts::TAU;
@@ -396,9 +426,30 @@ impl Modulation {
         let mut write = self.write;
         for (l_slot, r_slot) in left[..frames].iter_mut().zip(&mut right[..frames]) {
             let sin_l = sin_p as f32;
+            let cos_l = cos_p as f32;
             let sin_r = (sin_p * cos_off + cos_p * sin_off) as f32;
-            let wet_l = read_with_sin(&self.left, write, sin_l, delay, depth, max);
-            let wet_r = read_with_sin(&self.right, write, sin_r, delay, depth, max);
+            let cos_r = (cos_p * cos_off - sin_p * sin_off) as f32;
+            let (wet_l, wet_r) = match kind {
+                ModulationKind::Chorus => {
+                    let l_a = read_with_sin(&self.left, write, sin_l, delay, depth, max);
+                    let l_b = read_with_sin(&self.left, write, cos_l, delay, depth * 0.85, max);
+                    let r_a = read_with_sin(&self.right, write, sin_r, delay, depth, max);
+                    let r_b = read_with_sin(&self.right, write, -cos_r, delay, depth * 0.85, max);
+                    (0.5 * (l_a + l_b), 0.5 * (r_a + r_b))
+                }
+                ModulationKind::Flanger => {
+                    let tri_l = triangle_lfo(phase);
+                    let tri_r = triangle_lfo(advance(phase, right_offset));
+                    (
+                        read_with_sin(&self.left, write, tri_l, delay, depth, max),
+                        read_with_sin(&self.right, write, tri_r, delay, depth, max),
+                    )
+                }
+                ModulationKind::Vibrato | ModulationKind::MicroPitch => (
+                    read_with_sin(&self.left, write, sin_l, delay, depth, max),
+                    read_with_sin(&self.right, write, sin_r, delay, depth, max),
+                ),
+            };
             let in_l = *l_slot;
             let in_r = *r_slot;
             let fb_l = in_l + wet_l * feedback;
@@ -599,6 +650,18 @@ fn read_with_sin(
 ) -> f32 {
     let frames = (delay + depth * sin_val).clamp(2.0, max);
     read_hermite(line, write, frames)
+}
+
+#[inline]
+fn triangle_lfo(phase: f32) -> f32 {
+    let u = phase * (1.0 / core::f32::consts::TAU);
+    if u < 0.25 {
+        4.0 * u
+    } else if u < 0.75 {
+        2.0 - 4.0 * u
+    } else {
+        4.0 * u - 4.0
+    }
 }
 
 fn advance(phase: f32, inc: f32) -> f32 {

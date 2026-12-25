@@ -1060,15 +1060,33 @@ pub(super) fn render_branch(
                                 .min(dst_l.len())
                                 .min(dst_r.len());
                             let base_gain = bus_output.gate() * bus_output.gain();
-                            let scale_l = base_gain * bus_output.pan_left();
-                            let scale_r = base_gain * bus_output.pan_right();
-                            if scale_l == 0.0 && scale_r == 0.0 {
+                            if base_gain == 0.0 {
                                 dst_l[..n].fill(0.0);
                                 dst_r[..n].fill(0.0);
-                            } else {
+                            } else if matches!(bus_output.pan_mode(), yeban_model::PanMode::TruePan)
+                                && bus_output.pan() != 0.0
+                            {
+                                let pan = bus_output.pan();
                                 for frame in 0..n {
-                                    dst_l[frame] = bus_left[frame] * scale_l;
-                                    dst_r[frame] = bus_right[frame] * scale_r;
+                                    let (nl, nr) = yeban_dsp::math::apply_true_pan(
+                                        bus_left[frame],
+                                        bus_right[frame],
+                                        pan,
+                                    );
+                                    dst_l[frame] = nl * base_gain;
+                                    dst_r[frame] = nr * base_gain;
+                                }
+                            } else {
+                                let scale_l = base_gain * bus_output.pan_left();
+                                let scale_r = base_gain * bus_output.pan_right();
+                                if scale_l == 0.0 && scale_r == 0.0 {
+                                    dst_l[..n].fill(0.0);
+                                    dst_r[..n].fill(0.0);
+                                } else {
+                                    for frame in 0..n {
+                                        dst_l[frame] = bus_left[frame] * scale_l;
+                                        dst_r[frame] = bus_right[frame] * scale_r;
+                                    }
                                 }
                             }
                         }
@@ -1294,15 +1312,33 @@ pub(super) fn render_branch(
                                 .min(first[0].len())
                                 .min(second[0].len());
                             let base_gain = bus_output.gate() * bus_output.gain();
-                            let scale_l = base_gain * bus_output.pan_left();
-                            let scale_r = base_gain * bus_output.pan_right();
-                            if scale_l == 0.0 && scale_r == 0.0 {
+                            if base_gain == 0.0 {
                                 first[0][..frames].fill(0.0);
                                 second[0][..frames].fill(0.0);
-                            } else {
+                            } else if matches!(bus_output.pan_mode(), yeban_model::PanMode::TruePan)
+                                && bus_output.pan() != 0.0
+                            {
+                                let pan = bus_output.pan();
                                 for frame in 0..frames {
-                                    first[0][frame] = bus_left[frame] * scale_l;
-                                    second[0][frame] = bus_right[frame] * scale_r;
+                                    let (nl, nr) = yeban_dsp::math::apply_true_pan(
+                                        bus_left[frame],
+                                        bus_right[frame],
+                                        pan,
+                                    );
+                                    first[0][frame] = nl * base_gain;
+                                    second[0][frame] = nr * base_gain;
+                                }
+                            } else {
+                                let scale_l = base_gain * bus_output.pan_left();
+                                let scale_r = base_gain * bus_output.pan_right();
+                                if scale_l == 0.0 && scale_r == 0.0 {
+                                    first[0][..frames].fill(0.0);
+                                    second[0][..frames].fill(0.0);
+                                } else {
+                                    for frame in 0..frames {
+                                        first[0][frame] = bus_left[frame] * scale_l;
+                                        second[0][frame] = bus_right[frame] * scale_r;
+                                    }
                                 }
                             }
                         }

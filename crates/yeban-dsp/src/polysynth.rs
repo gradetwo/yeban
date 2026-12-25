@@ -167,6 +167,14 @@ pub struct PolySynthParams {
     filter_env_depth: f32,
     /// 滑音 / Portamento 时间常数（秒，`0.0..=2.0`；`0.0` = 关闭，零开销）。
     glide_s: f32,
+    /// FM 相位调制深度（rad，`0.0..=8.0`；`0.0` = 关闭，零开销）。
+    fm_amount: f32,
+    /// FM 调制器频率比（相对载波基频，`0.5..=16.0`；缺省 `2.0`）。
+    fm_ratio: f32,
+    /// 力度 → 滤波器截止频率调制深度（八度，`0.0..=4.0`；`0.0` = 关闭）。
+    vel_to_cutoff: f32,
+    /// 键位追踪 → 滤波器截止频率系数（`0.0..=1.0`，围绕中央 C；`0.0` = 关闭）。
+    key_track: f32,
 }
 
 impl PolySynthParams {
@@ -194,6 +202,10 @@ impl PolySynthParams {
             filter_env_release_s: 0.0,
             filter_env_depth: 0.0,
             glide_s: 0.0,
+            fm_amount: 0.0,
+            fm_ratio: 2.0,
+            vel_to_cutoff: 0.0,
+            key_track: 0.0,
         }
     }
 
@@ -336,6 +348,62 @@ impl PolySynthParams {
     #[must_use]
     pub const fn glide_s(&self) -> f32 {
         self.glide_s
+    }
+
+    /// 设置 2-op FM 相位调制深度（rad，`0.0..=8.0`）与调制器频率比（`0.5..=16.0`）。
+    #[must_use]
+    pub fn with_fm(mut self, fm_amount: f32, fm_ratio: f32) -> Self {
+        self.fm_amount = if fm_amount.is_finite() && fm_amount > 0.0 {
+            fm_amount.clamp(0.0, 8.0)
+        } else {
+            0.0
+        };
+        self.fm_ratio = if fm_ratio.is_finite() && fm_ratio > 0.0 {
+            fm_ratio.clamp(0.5, 16.0)
+        } else {
+            2.0
+        };
+        self
+    }
+
+    /// FM 调制深度（rad）。
+    #[must_use]
+    pub const fn fm_amount(&self) -> f32 {
+        self.fm_amount
+    }
+
+    /// FM 调制器频率比。
+    #[must_use]
+    pub const fn fm_ratio(&self) -> f32 {
+        self.fm_ratio
+    }
+
+    /// 设置力度到截止频率（八度，`0.0..=4.0`）与键位追踪（`0.0..=1.0`）。
+    #[must_use]
+    pub fn with_filter_tracking(mut self, vel_to_cutoff: f32, key_track: f32) -> Self {
+        self.vel_to_cutoff = if vel_to_cutoff.is_finite() && vel_to_cutoff > 0.0 {
+            vel_to_cutoff.clamp(0.0, 4.0)
+        } else {
+            0.0
+        };
+        self.key_track = if key_track.is_finite() && key_track > 0.0 {
+            key_track.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        self
+    }
+
+    /// 力度到截止频率系数（八度）。
+    #[must_use]
+    pub const fn vel_to_cutoff(&self) -> f32 {
+        self.vel_to_cutoff
+    }
+
+    /// 键位追踪系数（0..=1）。
+    #[must_use]
+    pub const fn key_track(&self) -> f32 {
+        self.key_track
     }
 
     /// 振荡器 1 的设置。
@@ -705,6 +773,10 @@ struct PendingNote {
     filter_env: Adsr,
     /// 初始滑音偏移（音分；`0.0` 表示无滑音）。
     glide_cents: f32,
+    /// FM 调制器相位增量（rad/sample）。
+    mod_inc: f32,
+    /// 本声部经力度与键位追踪修正后的基准截止频率（Hz）。
+    base_cutoff_hz: f32,
 }
 
 /// 一个声部的全部状态。
@@ -740,6 +812,12 @@ struct PolyVoice {
     channel: u8,
     /// 当前剩余滑音偏移（音分；向 `0.0` 指数收敛）。
     glide_cents: f32,
+    /// FM 调制器当前相位（rad）。
+    mod_phase: f32,
+    /// FM 调制器相位增量（rad/sample）。
+    mod_inc: f32,
+    /// 本声部经力度与键位追踪修正后的基准截止频率（Hz）。
+    base_cutoff_hz: f32,
 }
 
 impl PolyVoice {
@@ -761,14 +839,23 @@ impl PolyVoice {
         pitch_shape: NO_PITCH_SHAPE,
         channel: 0,
         glide_cents: 0.0,
+        mod_phase: 0.0,
+        mod_inc: 0.0,
+        base_cutoff_hz: TONE_BYPASS_CUTOFF_HZ,
     };
 
-    /// 推进两条在用的振荡器支路的相位。
+    /// 推进两条在用的振荡器支路与可选 FM 调制器的相位。
     #[inline]
     fn advance(&mut self, osc2_on: bool) {
         self.osc1.phase = self.osc1.phase.wrapping_add(self.osc1.inc);
         if osc2_on {
             self.osc2.phase = self.osc2.phase.wrapping_add(self.osc2.inc);
+        }
+        if self.mod_inc != 0.0 {
+            self.mod_phase += self.mod_inc;
+            if self.mod_phase >= core::f32::consts::TAU {
+                self.mod_phase -= core::f32::consts::TAU;
+            }
         }
     }
 
@@ -823,6 +910,35 @@ fn oscillator_sample(tables: &PolySynthTables, voice: &PolyVoice, osc2_on: bool)
         ) * voice.osc2.gain;
         // 双振荡器并联时按总电平归一化（总和 ≤ 1 保持原比例）：避免缺省双全幅叠加后
         // 单音就突破 ±1.0，同时在 osc2_level=0.5 时保持有效的混合比例。
+        let total_gain = voice.osc1.gain + voice.osc2.gain;
+        let normalise = if total_gain > 1.0 { total_gain } else { 1.0 };
+        (first + second) / normalise
+    } else {
+        first
+    }
+}
+
+/// 本帧振荡器输出：`fm_amount == 0.0` 时零开销委托 [`oscillator_sample`]；
+/// `fm_amount > 0.0` 时以 `osc1` 为载波做 2-op 相位调制（仅用 `libm::sinf`）。
+#[inline]
+#[must_use]
+fn voice_osc_sample(
+    tables: &PolySynthTables,
+    voice: &PolyVoice,
+    osc2_on: bool,
+    fm_amount: f32,
+) -> f32 {
+    if fm_amount <= 0.0 {
+        return oscillator_sample(tables, voice, osc2_on);
+    }
+    let carrier_phase = voice.osc1.phase as f32 * (core::f32::consts::TAU * INV_PHASE_ONE_F32);
+    let mod_sig = libm::sinf(voice.mod_phase);
+    let first = libm::sinf(carrier_phase + fm_amount * mod_sig) * voice.osc1.gain;
+    if osc2_on {
+        let second = interpolate(
+            tables.samples(voice.osc2.table, voice.osc2.level),
+            voice.osc2.phase,
+        ) * voice.osc2.gain;
         let total_gain = voice.osc1.gain + voice.osc2.gain;
         let normalise = if total_gain > 1.0 { total_gain } else { 1.0 };
         (first + second) / normalise
@@ -1216,6 +1332,28 @@ impl<const VOICES: usize> PolySynth<VOICES> {
         if note.freq_hz.is_finite() && note.freq_hz > 0.0 {
             self.last_note_freq_hz = Some(note.freq_hz);
         }
+        let mod_inc = if self.params.fm_amount > 0.0
+            && note.freq_hz.is_finite()
+            && note.freq_hz > 0.0
+            && self.sample_rate > 0.0
+        {
+            (note.freq_hz * self.params.fm_ratio * core::f32::consts::TAU / self.sample_rate)
+                .clamp(0.0, core::f32::consts::PI)
+        } else {
+            0.0
+        };
+        let base_cutoff_hz = if self.params.vel_to_cutoff == 0.0 && self.params.key_track == 0.0 {
+            self.params.cutoff_hz
+        } else {
+            let vel_oct = self.params.vel_to_cutoff * note.gain.clamp(0.0, 1.0);
+            let key_oct =
+                if self.params.key_track > 0.0 && note.freq_hz.is_finite() && note.freq_hz > 0.0 {
+                    self.params.key_track * libm::log2f((note.freq_hz / 261.6256).max(0.0625))
+                } else {
+                    0.0
+                };
+            (self.params.cutoff_hz * exp2(vel_oct + key_oct)).clamp(20.0, self.sample_rate * 0.45)
+        };
         let pending = PendingNote {
             start_sample: note.start_sample,
             channel: note.channel,
@@ -1227,6 +1365,8 @@ impl<const VOICES: usize> PolySynth<VOICES> {
             env: self.env_for(),
             filter_env: self.filter_env_for(),
             glide_cents,
+            mod_inc,
+            base_cutoff_hz,
         };
 
         if let Some(index) = self.voices.iter().position(|voice| !voice.active) {
@@ -1309,6 +1449,9 @@ impl<const VOICES: usize> PolySynth<VOICES> {
         let lfo_cutoff_base = self.params.cutoff_hz;
         let lfo_resonance = self.params.resonance;
         let lfo_drive = self.params.drive;
+        let fm_amount = self.params.fm_amount;
+        let fm_active = fm_amount > 0.0;
+        let has_filter_tracking = self.params.vel_to_cutoff > 0.0 || self.params.key_track > 0.0;
         let filter_env_active = self.params.filter_env_depth > 0.0 && !filter_bypass;
         let filter_env_depth = self
             .params
@@ -1357,7 +1500,7 @@ impl<const VOICES: usize> PolySynth<VOICES> {
                 let voice = &mut self.voices[idx];
                 let first_frame = voice.start_sample.saturating_sub(position) as usize;
                 let has_pitch = pitch.is_some() && voice.pitch_shape != NO_PITCH_SHAPE;
-                if voice.fade_remaining == 0 && !filter_env_active && !has_pitch {
+                if voice.fade_remaining == 0 && !filter_env_active && !has_pitch && !fm_active {
                     let t1 = tables.samples(voice.osc1.table, voice.osc1.level);
                     let g1 = voice.osc1.gain;
                     let inc1 = voice.osc1.inc;
@@ -1544,6 +1687,18 @@ impl<const VOICES: usize> PolySynth<VOICES> {
                                 voice.env = pending.env;
                                 voice.filter_env = pending.filter_env;
                                 voice.freq_hz = pending.freq_hz;
+                                voice.mod_phase = 0.0;
+                                voice.mod_inc = pending.mod_inc;
+                                voice.base_cutoff_hz = pending.base_cutoff_hz;
+                                if !filter_bypass && pending.base_cutoff_hz != self.params.cutoff_hz
+                                {
+                                    voice.filter.configure(
+                                        sample_rate,
+                                        pending.base_cutoff_hz,
+                                        lfo_resonance,
+                                        lfo_drive,
+                                    );
+                                }
                                 if voice.pending_released {
                                     voice.env.gate_off();
                                     voice.filter_env.gate_off();
@@ -1551,8 +1706,9 @@ impl<const VOICES: usize> PolySynth<VOICES> {
                                 voice.pending_released = false;
                             }
                         } else {
-                            let mut sample =
-                                oscillator_sample(tables, voice, osc2_on) * envelope * voice.gain;
+                            let mut sample = voice_osc_sample(tables, voice, osc2_on, fm_amount)
+                                * envelope
+                                * voice.gain;
                             if !filter_bypass {
                                 sample = voice.filter.process(sample);
                             }
@@ -1572,8 +1728,8 @@ impl<const VOICES: usize> PolySynth<VOICES> {
                             let fe_bits = filter_env_value.to_bits();
                             if fe_bits != last_filter_env_bits {
                                 last_filter_env_bits = fe_bits;
-                                let cutoff =
-                                    lfo_cutoff_base * exp2(filter_env_depth * filter_env_value);
+                                let cutoff = voice.base_cutoff_hz
+                                    * exp2(filter_env_depth * filter_env_value);
                                 voice.filter.configure(
                                     sample_rate,
                                     cutoff,
@@ -1598,7 +1754,7 @@ impl<const VOICES: usize> PolySynth<VOICES> {
                         break;
                     }
                     let mut sample =
-                        oscillator_sample(tables, voice, osc2_on) * envelope * voice.gain;
+                        voice_osc_sample(tables, voice, osc2_on, fm_amount) * envelope * voice.gain;
                     if !filter_bypass {
                         sample = voice.filter.process(sample);
                     }
@@ -1633,6 +1789,7 @@ impl<const VOICES: usize> PolySynth<VOICES> {
                 && lfo_active
                 && lfo_target == LfoTarget::Cutoff
                 && !filter_env_active
+                && !has_filter_tracking
             {
                 let cutoff = lfo_cutoff_base * exp2(lfo_depth.min(4.0) * lfo_value);
                 let mut template = self.filter_template;
@@ -1665,6 +1822,17 @@ impl<const VOICES: usize> PolySynth<VOICES> {
                             voice.env = pending.env;
                             voice.filter_env = pending.filter_env;
                             voice.freq_hz = pending.freq_hz;
+                            voice.mod_phase = 0.0;
+                            voice.mod_inc = pending.mod_inc;
+                            voice.base_cutoff_hz = pending.base_cutoff_hz;
+                            if !filter_bypass && pending.base_cutoff_hz != self.params.cutoff_hz {
+                                voice.filter.configure(
+                                    sample_rate,
+                                    pending.base_cutoff_hz,
+                                    lfo_resonance,
+                                    lfo_drive,
+                                );
+                            }
                             if voice.pending_released {
                                 voice.env.gate_off();
                                 voice.filter_env.gate_off();
@@ -1672,8 +1840,9 @@ impl<const VOICES: usize> PolySynth<VOICES> {
                             voice.pending_released = false;
                         }
                     } else {
-                        let mut sample =
-                            oscillator_sample(tables, voice, osc2_on) * envelope * voice.gain;
+                        let mut sample = voice_osc_sample(tables, voice, osc2_on, fm_amount)
+                            * envelope
+                            * voice.gain;
                         if lfo_amp_active {
                             sample *= lfo_amp;
                         }
@@ -1709,7 +1878,7 @@ impl<const VOICES: usize> PolySynth<VOICES> {
                             cutoff_touched = true;
                         }
                         if cutoff_touched {
-                            let cutoff = lfo_cutoff_base * exp2(cutoff_octaves);
+                            let cutoff = voice.base_cutoff_hz * exp2(cutoff_octaves);
                             voice
                                 .filter
                                 .configure(sample_rate, cutoff, lfo_resonance, lfo_drive);
@@ -1743,7 +1912,8 @@ impl<const VOICES: usize> PolySynth<VOICES> {
                     *voice = PolyVoice::IDLE;
                     continue;
                 }
-                let mut sample = oscillator_sample(tables, voice, osc2_on) * envelope * voice.gain;
+                let mut sample =
+                    voice_osc_sample(tables, voice, osc2_on, fm_amount) * envelope * voice.gain;
                 if lfo_amp_active {
                     sample *= lfo_amp;
                 }
@@ -1816,7 +1986,18 @@ impl<const VOICES: usize> PolySynth<VOICES> {
             pitch_shape,
             channel: pending.channel,
             glide_cents: pending.glide_cents,
+            mod_phase: 0.0,
+            mod_inc: pending.mod_inc,
+            base_cutoff_hz: pending.base_cutoff_hz,
         };
+        if !self.params.filter_bypass && voice.base_cutoff_hz != self.params.cutoff_hz {
+            voice.filter.configure(
+                self.sample_rate,
+                voice.base_cutoff_hz,
+                self.params.resonance,
+                self.params.drive,
+            );
+        }
         if voice.glide_cents != 0.0 {
             voice.apply_pitch(voice.glide_cents, self.sample_rate);
         }

@@ -101,6 +101,8 @@ fn lane_sidechain_conflict_is_judged_per_destination_group() {
             devices: Vec::new(),
             pan: None,
             gain_db: None,
+            mute: false,
+            solo: false,
         },
         LaneChainDef {
             keys: vec![42],
@@ -108,6 +110,8 @@ fn lane_sidechain_conflict_is_judged_per_destination_group() {
             devices: Vec::new(),
             pan: None,
             gain_db: None,
+            mute: false,
+            solo: false,
         },
     ];
 

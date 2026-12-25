@@ -752,6 +752,8 @@ pub fn phase_align_project() -> YebanProjectV1 {
         devices: Vec::new(),
         pan: Some(-0.25),
         gain_db: Some(-6.0),
+        mute: false,
+        solo: false,
     }];
     if let Some((_, placement)) = lead.clips.iter_mut().next() {
         placement.offset_samples = Some(-240);
@@ -862,6 +864,7 @@ pub fn demo_project() -> YebanProjectV1 {
                 kind: track_kinds[slot],
                 volume_db: track_volumes[slot],
                 pan: 0.0,
+                pan_mode: crate::PanMode::StereoBalance,
                 mute: false,
                 solo: false,
                 solo_safe: false,

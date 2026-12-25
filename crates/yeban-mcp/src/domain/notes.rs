@@ -3666,10 +3666,19 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                             "`{SET_CLIP_AUDIO_EXTRAS_PAN_FIELD}` 必须是数字, 实际收到 {v}"
                         ))
                     })? as f32;
-                    if !n.is_finite() {
-                        return Err(Fault::invalid_param_msg(format!(
-                            "`{SET_CLIP_AUDIO_EXTRAS_PAN_FIELD}` 必须是有限数"
-                        )));
+                    if !n.is_finite() || !(-1.0..=1.0).contains(&n) {
+                        return Err(Fault::out_of_range(
+                            format!(
+                                "`{SET_CLIP_AUDIO_EXTRAS_PAN_FIELD}` must be finite and within -1.0..=1.0, got {n}"
+                            ),
+                            serde_json::json!({
+                                "field": SET_CLIP_AUDIO_EXTRAS_PAN_FIELD,
+                                "value": n,
+                                "min": -1.0,
+                                "max": 1.0,
+                                "reason": "panOutOfRange",
+                            }),
+                        ));
                     }
                     Some(n)
                 }
@@ -3683,10 +3692,19 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                             "`{SET_CLIP_AUDIO_EXTRAS_SEND_FIELD}` 必须是数字, 实际收到 {v}"
                         ))
                     })? as f32;
-                    if !n.is_finite() {
-                        return Err(Fault::invalid_param_msg(format!(
-                            "`{SET_CLIP_AUDIO_EXTRAS_SEND_FIELD}` 必须是有限数"
-                        )));
+                    if !n.is_finite() || !(-60.0..=24.0).contains(&n) {
+                        return Err(Fault::out_of_range(
+                            format!(
+                                "`{SET_CLIP_AUDIO_EXTRAS_SEND_FIELD}` must be finite and within -60.0..=24.0, got {n}"
+                            ),
+                            serde_json::json!({
+                                "field": SET_CLIP_AUDIO_EXTRAS_SEND_FIELD,
+                                "value": n,
+                                "min": -60.0,
+                                "max": 24.0,
+                                "reason": "sendDbOutOfRange",
+                            }),
+                        ));
                     }
                     Some(n)
                 }
@@ -5045,9 +5063,10 @@ fn parse_device(
             parsed
         }
     };
-    reject_misspelled_effect_params(&name, &params)?;
     if kind == DeviceKind::InternalInstrument {
         reject_instrument_effect_only_params(&params)?;
+    } else {
+        reject_misspelled_effect_params(&name, &params)?;
     }
     let derive_device_id = explicit_id.is_none();
     let id = explicit_id.unwrap_or_else(|| {
@@ -5224,6 +5243,10 @@ pub(crate) fn builtin_instrument_param_range(name: &str) -> Option<(f64, f64, bo
         "filter_env_sustain" => (0.0, 1.0, false),
         "filter_env_depth" => (0.0, 4.0, false),
         "glide_s" | "portamento_s" => (0.0, 10.0, false),
+        "fm_amount" => (0.0, 8.0, false),
+        "fm_ratio" => (0.5, 16.0, false),
+        "vel_to_cutoff" => (0.0, 4.0, false),
+        "key_track" => (0.0, 1.0, false),
         "kick_decay_s"
         | "snare_tone_decay_s"
         | "snare_noise_decay_s"
@@ -5379,9 +5402,9 @@ fn validate_discrete_effect_param(name: &str, value: f32) -> Result<(), Fault> {
         | "filter_enabled"
         | "compressor_enabled"
         | "delay_sync_enabled"
-        | "delay_sync_dotted"
         | "vocal_rider_enabled"
         | "rider_enabled" => !matches!(value, 0.0 | 1.0),
+        "delay_sync_dotted" => !matches!(value, 0.0 | 1.0 | 2.0 | 3.0),
         "delay_sync_num" | "delay_sync_den" => value.fract() != 0.0,
         "eq_low_ms" | "eq_mid_ms" | "eq_mid2_ms" | "eq_mid3_ms" | "eq_mid4_ms" | "eq_high_ms" => {
             value.fract() != 0.0
@@ -5408,8 +5431,11 @@ fn validate_discrete_effect_param(name: &str, value: f32) -> Result<(), Fault> {
             "vocal_shifter_formant_link" => "共振峰联动只接受 0（独立）或 1（随音高联动），不要给中间小数",
             "gate_mode" => "gate_mode 只接受 0=Gate / 1=Expander / 2=Ducker，不要给小数档位",
             "eq_enabled" | "filter_enabled" | "compressor_enabled" | "delay_sync_enabled"
-            | "delay_sync_dotted" | "vocal_rider_enabled" | "rider_enabled" => {
+            | "vocal_rider_enabled" | "rider_enabled" => {
                 "布尔开关只接受 0（关）或 1（开），不要给中间小数"
+            }
+            "delay_sync_dotted" => {
+                "delay_sync_dotted accepts 0 (straight x1.0), 1 (dotted x1.5), 2 (double-dotted x1.75), or 3 (triplet x2/3)"
             }
             "delay_sync_num" | "delay_sync_den" => "同步分子/分母必须是整数，小数不会被静默取整",
             "eq_low_ms" | "eq_mid_ms" | "eq_mid2_ms" | "eq_mid3_ms" | "eq_mid4_ms" | "eq_high_ms" => {

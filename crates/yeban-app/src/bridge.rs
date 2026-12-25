@@ -5122,6 +5122,8 @@ pub fn drum_gen_ops_for_role(
                     devices: drum_lane_devices(chain),
                     pan: chain.pan,
                     gain_db: chain.gain_db,
+                    mute: false,
+                    solo: false,
                 })
                 .collect();
             ops.push(Op::SetTrackLaneChains {
