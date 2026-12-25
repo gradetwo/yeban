@@ -302,6 +302,14 @@ def mut_hardcoded_english_ui(stage, bk):
                 '\nText { text: "Teeth Probe Label"; }\n', bk)
 
 
+def mut_device_param_wiring_host_dropped(stage, bk):
+    sub_once(stage, "crates/yeban-app/src/engine_host.rs", "encode_comb_field(field)", "/* dropped */ 0", bk)
+
+
+def mut_device_param_wiring_rt_dropped(stage, bk):
+    sub_once(stage, "crates/yeban-engine/src/rt/block.rs", "decode_limiter_field(target.slot)", "None::<yeban_dsp::device_param::LimiterField>", bk)
+
+
 #: 守卫文件 → 它的变异规格 [(规格名, 算子)]
 MUTANTS: dict[str, list[tuple[str, object]]] = {
     "check_legal_files_unchanged.py": [
@@ -334,6 +342,10 @@ MUTANTS: dict[str, list[tuple[str, object]]] = {
     ],
     "check_hardcoded_english_ui.py": [
         ("注入一处硬编码英文文案", mut_hardcoded_english_ui),
+    ],
+    "check_device_param_wiring.py": [
+        ("engine_host 漏接 CombField 编码", mut_device_param_wiring_host_dropped),
+        ("rt/block 漏接 LimiterField 解码", mut_device_param_wiring_rt_dropped),
     ],
 }
 

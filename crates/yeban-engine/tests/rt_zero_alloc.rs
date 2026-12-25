@@ -4092,6 +4092,43 @@ fn six_studio_plugins_rt_callback_allocates_nothing() {
         &[("exc_drive_db", 8.0), ("exc_asym", 0.35), ("exc_mix", 0.3)],
         None,
     ));
+    fx_devices.push(make_dev(
+        "Limiter",
+        &[("limiter_threshold_db", -6.0), ("limiter_ceiling_db", -1.0)],
+        None,
+    ));
+    fx_devices.push(make_dev(
+        "Transient",
+        &[("transient_attack", 0.3), ("transient_sustain", -0.2)],
+        None,
+    ));
+    fx_devices.push(make_dev(
+        "BitCrusher",
+        &[
+            ("crush_bits", 10.0),
+            ("crush_down", 2.0),
+            ("crush_mix", 0.3),
+        ],
+        None,
+    ));
+    fx_devices.push(make_dev(
+        "Noise",
+        &[
+            ("noise_level", 0.05),
+            ("noise_color", 0.5),
+            ("noise_seed", 42.0),
+        ],
+        None,
+    ));
+    fx_devices.push(make_dev(
+        "Comb",
+        &[
+            ("comb_freq_hz", 220.0),
+            ("comb_feedback", 0.4),
+            ("comb_mix", 0.25),
+        ],
+        None,
+    ));
 
     let snapshot = EngineSnapshot::from_project(&project, 1).expect("六插件快照应成功");
     let slot = SnapshotSlot::new(snapshot);
@@ -4163,6 +4200,48 @@ fn six_studio_plugins_rt_callback_allocates_nothing() {
                 ),
             ),
             value: 0.45,
+        },
+        EngineEvent::SetParam {
+            target: ParamAddress::new(
+                fx_track,
+                yeban_engine::param::encode_limiter_field(
+                    yeban_dsp::device_param::LimiterField::ThresholdDb,
+                )
+                .expect("ThresholdDb 应可实时自动化"),
+            ),
+            value: -8.0,
+        },
+        EngineEvent::SetParam {
+            target: ParamAddress::new(
+                fx_track,
+                yeban_engine::param::encode_transient_field(
+                    yeban_dsp::device_param::TransientField::Attack,
+                ),
+            ),
+            value: 0.5,
+        },
+        EngineEvent::SetParam {
+            target: ParamAddress::new(
+                fx_track,
+                yeban_engine::param::encode_crusher_field(
+                    yeban_dsp::device_param::CrusherField::Mix,
+                ),
+            ),
+            value: 0.4,
+        },
+        EngineEvent::SetParam {
+            target: ParamAddress::new(
+                fx_track,
+                yeban_engine::param::encode_noise_field(yeban_dsp::device_param::NoiseField::Seed),
+            ),
+            value: 123.0,
+        },
+        EngineEvent::SetParam {
+            target: ParamAddress::new(
+                fx_track,
+                yeban_engine::param::encode_comb_field(yeban_dsp::device_param::CombField::FreqHz),
+            ),
+            value: 330.0,
         },
     ];
     let _ = sender.publish(&live_events);
