@@ -531,7 +531,6 @@ impl InsertChain {
             && self.vocal_rider.is_empty()
             && self.vocal_shifter.is_empty()
             && self.exciter.is_empty()
-            && self.exciter.is_empty()
     }
 
     /// 本链的**静态投影**是否会执行**压缩级**（读数用；⛔ 不是生产判据）。

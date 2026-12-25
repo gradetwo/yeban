@@ -472,6 +472,12 @@ impl EngineRuntime {
                                     yeban_dsp::device_param::DelayField::PingPong => {
                                         p.ping_pong = clean >= 0.5;
                                     }
+                                    yeban_dsp::device_param::DelayField::OutputDb => {
+                                        p.output_db = clean;
+                                    }
+                                    yeban_dsp::device_param::DelayField::CeilingDb => {
+                                        p.ceiling_db = clean;
+                                    }
                                     _ => {}
                                 }
                             }

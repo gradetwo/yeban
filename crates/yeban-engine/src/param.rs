@@ -63,22 +63,40 @@ pub const MIDI_CC_SLOT_BASE: u16 = 0x2000;
 const STRIP_FIELDS: &[yeban_dsp::device_param::StripField] =
     yeban_dsp::device_param::StripField::ALL;
 
-const REVERB_FIELDS: [yeban_dsp::device_param::ReverbField; 6] = {
+const REVERB_FIELDS: [yeban_dsp::device_param::ReverbField; 9] = {
     use yeban_dsp::device_param::ReverbField as F;
-    [F::Size, F::Damp, F::Wet, F::Predelay, F::Kind, F::Decay]
+    [
+        F::Size,
+        F::Damp,
+        F::Wet,
+        F::Predelay,
+        F::Kind,
+        F::Decay,
+        F::Duck,
+        F::GateS,
+        F::Shimmer,
+    ]
 };
 
-const CONV_FIELDS: [yeban_dsp::device_param::ConvolutionField; 4] = {
+const CONV_FIELDS: [yeban_dsp::device_param::ConvolutionField; 5] = {
     use yeban_dsp::device_param::ConvolutionField as F;
-    [F::PreDelay, F::Dry, F::Wet, F::IrGainDb]
+    [F::PreDelay, F::Dry, F::Wet, F::IrGainDb, F::WetTrimDb]
 };
 
-const DELAY_DIRECT_FIELDS: [yeban_dsp::device_param::DelayField; 5] = {
+const DELAY_DIRECT_FIELDS: [yeban_dsp::device_param::DelayField; 7] = {
     use yeban_dsp::device_param::DelayField as F;
-    [F::TimeS, F::Feedback, F::Mix, F::Damp, F::PingPong]
+    [
+        F::TimeS,
+        F::Feedback,
+        F::Mix,
+        F::Damp,
+        F::PingPong,
+        F::OutputDb,
+        F::CeilingDb,
+    ]
 };
 
-const MOD_FIELDS: [yeban_dsp::device_param::ModulationField; 6] = {
+const MOD_FIELDS: [yeban_dsp::device_param::ModulationField; 8] = {
     use yeban_dsp::device_param::ModulationField as F;
     [
         F::RateHz,
@@ -87,6 +105,8 @@ const MOD_FIELDS: [yeban_dsp::device_param::ModulationField; 6] = {
         F::Feedback,
         F::Mix,
         F::StereoPhase,
+        F::OutputDb,
+        F::CeilingDb,
     ]
 };
 
@@ -95,7 +115,7 @@ const SAMPLE_DELAY_FIELDS: [yeban_dsp::device_param::SampleDelayField; 4] = {
     [F::Samples, F::Invert, F::FracSamples, F::Cyclic]
 };
 
-const TAPE_FIELDS: [yeban_dsp::device_param::TapeField; 10] = {
+const TAPE_FIELDS: [yeban_dsp::device_param::TapeField; 12] = {
     use yeban_dsp::device_param::TapeField as F;
     [
         F::Drive,
@@ -108,6 +128,8 @@ const TAPE_FIELDS: [yeban_dsp::device_param::TapeField; 10] = {
         F::FlutterRateHz,
         F::FlutterDepthMs,
         F::Seed,
+        F::ExciterLoHz,
+        F::ExciterHiHz,
     ]
 };
 
@@ -215,9 +237,17 @@ pub fn decode_tape_field(slot: u16) -> Option<yeban_dsp::device_param::TapeField
     TAPE_FIELDS.get(usize::from(offset)).copied()
 }
 
-const CLIPPER_FIELDS: [yeban_dsp::device_param::ClipperField; 5] = {
+const CLIPPER_FIELDS: [yeban_dsp::device_param::ClipperField; 7] = {
     use yeban_dsp::device_param::ClipperField as F;
-    [F::DriveDb, F::CeilingDb, F::KneeDb, F::Mix, F::Oversample]
+    [
+        F::DriveDb,
+        F::CeilingDb,
+        F::KneeDb,
+        F::Mix,
+        F::Oversample,
+        F::Curve,
+        F::TrimDb,
+    ]
 };
 
 /// 将削波器字段编码为实时参数槽位号。
@@ -264,7 +294,7 @@ pub fn decode_amp_cab_field(slot: u16) -> Option<yeban_dsp::device_param::AmpCab
     AMP_CAB_FIELDS.get(usize::from(offset)).copied()
 }
 
-const MULTIBAND_COMP_FIELDS: [yeban_dsp::device_param::MultibandCompField; 16] = {
+const MULTIBAND_COMP_FIELDS: [yeban_dsp::device_param::MultibandCompField; 20] = {
     use yeban_dsp::device_param::MultibandCompField as F;
     [
         F::LowCrossoverHz,
@@ -283,6 +313,10 @@ const MULTIBAND_COMP_FIELDS: [yeban_dsp::device_param::MultibandCompField; 16] =
         F::Mix,
         F::SoloBand,
         F::SidechainLowOnly,
+        F::SidechainBandMask,
+        F::SidechainBandLoHz,
+        F::SidechainBandHiHz,
+        F::SidechainDuckDb,
     ]
 };
 
@@ -334,7 +368,7 @@ pub fn decode_deesser_field(slot: u16) -> Option<yeban_dsp::device_param::DeEsse
     DEESSER_FIELDS.get(usize::from(offset)).copied()
 }
 
-const VOCAL_RIDER_DIRECT_FIELDS: [yeban_dsp::device_param::VocalRiderField; 8] = {
+const VOCAL_RIDER_DIRECT_FIELDS: [yeban_dsp::device_param::VocalRiderField; 9] = {
     use yeban_dsp::device_param::VocalRiderField as F;
     [
         F::TargetDb,
@@ -345,6 +379,7 @@ const VOCAL_RIDER_DIRECT_FIELDS: [yeban_dsp::device_param::VocalRiderField; 8] =
         F::OutputDb,
         F::Mix,
         F::CeilingDb,
+        F::Enabled,
     ]
 };
 
@@ -866,6 +901,29 @@ mod gate_field_tests {
         assert!((params.lpf_hz - 9000.0).abs() < 1e-5);
         assert!((params.hysteresis_db - 3.0).abs() < 1e-5);
         assert_eq!(params.mode, yeban_dsp::gate::GateMode::Ducker);
+    }
+
+    #[test]
+    fn extended_effect_fields_encode_decode_roundtrip() {
+        for f in REVERB_FIELDS {
+            assert_eq!(decode_reverb_field(encode_reverb_field(f)), Some(f));
+        }
+        for f in CONV_FIELDS {
+            assert_eq!(decode_conv_field(encode_conv_field(f)), Some(f));
+        }
+        for f in DELAY_DIRECT_FIELDS {
+            let slot = encode_delay_field(f).expect("direct Delay field");
+            assert_eq!(decode_delay_field(slot), Some(f));
+        }
+        for f in MOD_FIELDS {
+            assert_eq!(decode_mod_field(encode_mod_field(f)), Some(f));
+        }
+        for f in TAPE_FIELDS {
+            assert_eq!(decode_tape_field(encode_tape_field(f)), Some(f));
+        }
+        for f in CLIPPER_FIELDS {
+            assert_eq!(decode_clipper_field(encode_clipper_field(f)), Some(f));
+        }
     }
 
     #[test]
