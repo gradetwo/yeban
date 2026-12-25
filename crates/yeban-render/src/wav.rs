@@ -316,13 +316,13 @@ pub fn preflight_wav_target(target: WavWriteTarget<'_>) -> Result<(), WavPublish
             || meta.is_dir()
             || std::fs::metadata(path).is_ok_and(|m| !m.is_file());
         if non_regular {
-            return Err(WavPublishError::Write(WavError::Io(std::io::Error::new(
-                std::io::ErrorKind::InvalidInput,
-                format!(
-                    "output target is not a regular file (FIFO/device/socket/dir/dangling symlink): {}",
-                    path.display()
-                ),
-            ))));
+            return Err(WavPublishError::Write(WavError::Io {
+                path: path.to_path_buf(),
+                action: "preflight output target",
+                detail:
+                    "output target is not a regular file (FIFO/device/socket/dir/dangling symlink)"
+                        .to_owned(),
+            }));
         }
     }
     let temp_path = temporary_sibling(path)?;

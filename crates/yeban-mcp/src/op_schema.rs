@@ -18,7 +18,6 @@ use crate::domain::notes::{
     PLACEMENT_SOURCE_START_FIELDS, PLACEMENT_TARGET_TRACK_FIELD, SOURCE_START_SAMPLES_FIELD,
     TRACK_KINDS,
 };
-use crate::effect_params;
 use crate::tools::ToolSpec;
 
 /// `timeSignature` 实参形状：与 `yeban_open_project` 同一份单定义
@@ -276,93 +275,53 @@ fn note_object() -> Value {
     })
 }
 
-/// `device` 对象（`parse_device` 的字段全集；`params.items` 是效果器参数契约）。
-fn modal_param_schema_branches() -> Vec<Value> {
-    yeban_model::builtin_instrument::BUILTIN_MODAL_PARAMS
-        .iter()
-        .map(|(name, default, _unit)| {
-            let (min, max, doc) = match *name {
-                "modal_model" => (0.0, 3.0, "模态模型：0 弦 / 1 梁 / 2 膜 / 3 板"),
-                "modal_excitation" => (0.0, 1.0, "激励：0 噪声 burst / 1 木槌"),
-                "modal_damping" => (0.000_1, 1.0, "阻尼（越界由引擎钳到端点）"),
-                "modal_damping_slope" => (0.0, 10.0, "阻尼斜率"),
-                "modal_stiffness" => (0.0, 1.0, "刚度"),
-                "modal_mix" => (0.0, 1.0, "双共振器混合"),
-                "modal_aspect" => (0.1, 10.0, "膜/板长宽比"),
-                "modal_excitation_x" => (0.0, 1.0, "激励点 X"),
-                "modal_excitation_y" => (0.0, 1.0, "激励点 Y"),
-                "modal_pickup_x" => (0.0, 1.0, "拾取点 X"),
-                "modal_pickup_y" => (0.0, 1.0, "拾取点 Y"),
-                "modal_coupling" => (0.0, 0.2, "双共振器耦合"),
-                "modal_coupling_ratio" => (0.25, 4.0, "耦合频率比"),
-                _ => (0.0, 0.0, "未知模态旋钮"),
-            };
-            json!({
-                "type": "object",
-                "title": format!("模态乐器 · {name}"),
-                "description": format!("{doc}；值域 {min}..={max}；无量纲"),
-                "required": ["name", "value"],
-                "properties": {
-                    "name": {"enum": [name]},
-                    "value": {
-                        "type": "number",
-                        "minimum": min,
-                        "maximum": max,
-                        "default": default,
-                        "description": doc,
-                    },
-                    "unit": {"type": ["string", "null"], "description": "可选注记单位（引擎不读）"},
-                },
-                "additionalProperties": false,
-            })
-        })
-        .collect()
-}
-
-/// `device.params.items` 的 `oneOf`：效果参数 ∪ 模态乐器参数。
-fn device_param_schema_branches() -> Value {
-    let mut branches = effect_params::param_schema_branches()
-        .as_array()
-        .cloned()
-        .unwrap_or_default();
-    branches.extend(modal_param_schema_branches());
-    Value::Array(branches)
+/// `device.params.items` 的紧凑通用 schema（完整 252+13 参数字典由
+/// `yeban_list_instruments(includeEffectParams: true)` 提供，避免 `tools/list` 膨胀 230+ KB）。
+fn device_param_compact_item() -> Value {
+    json!({
+        "type": "object",
+        "description": "Device parameter {name, value, unit?}; query yeban_list_instruments(includeEffectParams: true) for the full parameter catalog.",
+        "required": ["name", "value"],
+        "properties": {
+            "name": { "type": "string", "minLength": 1 },
+            "value": { "type": "number" },
+            "unit": { "type": ["string", "null"] },
+        },
+        "additionalProperties": false,
+    })
 }
 
 fn device_object() -> Value {
     json!({
         "type": "object",
-        "description": "设备定义。`kind:\"InternalEffect\"` + `bypassed:false` 武装内置效果器；`kind:\"InternalInstrument\"` + `params` 写 `modal_model`（0 弦 / 1 梁 / 2 膜 / 3 板）即成为**模态乐器**，其余 12 个 `modal_*` 旋钮见 items。已识别名字大小写不敏感；拼错的 `name`（与已识别拼写编辑距离 ≤ 2）被**响亮拒绝**（`unknownEffectParam`，带最近邻建议）；更远的未识别名字仍被存储但**不生效**，并在 `warnings[]` 与 `inserts[].unrecognisedParams` 里出现",
+        "description": "Example: {\"name\":\"EQ\",\"kind\":\"InternalEffect\",\"bypassed\":false,\"params\":[{\"name\":\"eq_low_gain\",\"value\":3.0}]}. Set kind:\"InternalInstrument\" with modal_model for modal synth.",
         "required": [
             "name",
             "kind",
-            "bypassed",
-            "params",
         ],
         "properties": {
-            "deviceId": id("设备身份（设备链上唯一）；省略时由服务端按目标轨 / 器件 / 批内序号确定性派生，并在响应的 insertedDeviceIds 回显实际值"),
-            "name": non_empty("设备显示名"),
+            "deviceId": id("Optional ULID; deterministically derived when omitted."),
+            "name": non_empty("Device display name"),
             "kind": {
                 "type": "string",
                 "enum": DEVICE_KINDS,
-                "description": "设备类型（模型 serde 的变体名）",
+                "description": "Device kind",
             },
             "bypassed": {
                 "type": "boolean",
-                "description": "旁通开关；旁通设备不计入 PDC、也不武装效果器",
+                "default": false,
+                "description": "Bypass switch (defaults to false)",
             },
             "latencySamples": {
                 "type": "integer",
                 "minimum": 0,
                 "maximum": u64::from(yeban_model::project::MAX_DEVICE_LATENCY_SAMPLES),
-                "description": "外部/用户器件延迟（样本，是这类器件 PDC 的唯一事实源）；内置器件的固定延迟由引擎离线推导（见 ADR-0078），在此声明会重复计入。省略按 0 处理并回显 0，显式给出按 0..=96000 校验",
+                "description": "External device latency in samples (0..=96000, default 0)",
             },
             "params": {
                 "type": "array",
-                "description": "效果器参数。每个元素 {name, value, unit?}；`name` 的已识别拼写、单位、值域与缺省值见 items（0 个元素 = 不武装）。拼错的 `name` 在写入时被拒（编辑距离 ≤ 2，带最近邻）；其余的未知名字被存储但不生效、并在 `warnings[]` / `unrecognisedParams` 里可见",
-                "items": {
-                    "oneOf": device_param_schema_branches(),
-                },
+                "description": "Effect/instrument params (defaults to []); use yeban_list_instruments(includeEffectParams: true) for valid names.",
+                "items": device_param_compact_item(),
             },
         },
         "additionalProperties": false,
@@ -1575,11 +1534,6 @@ fn publish_envelope_clip(items: &mut Value) {
                 continue;
             };
             let required = ENVELOPE_CLIP_KINDS.contains(&kind.as_str());
-            let note = if required {
-                "顶层 `clipId`: **必需**（本 kind 读它；缺 ⇒ `INVALID_PARAMETER_RANGE` / `clipIdRequired`）"
-            } else {
-                "顶层 `clipId`: **不读**（省略 = 占位；给了 = 接受但忽略，不解析、不查片段池）"
-            };
             let Value::Object(map) = branch else {
                 continue;
             };
@@ -1592,11 +1546,6 @@ fn publish_envelope_clip(items: &mut Value) {
                     ]),
                 );
             }
-            let description = map
-                .get("description")
-                .and_then(Value::as_str)
-                .map_or_else(String::new, |text| format!("{text} {note}"));
-            map.insert("description".to_owned(), Value::from(description));
             map.insert(
                 "x-envelope".to_owned(),
                 json!({ "clipId": if required { "required" } else { "ignored" } }),

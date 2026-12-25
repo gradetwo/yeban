@@ -142,6 +142,8 @@ pub struct TaskState {
     current_track: Option<String>,
     progress_done_frames: u64,
     progress_total_frames: u64,
+    started_instant: std::time::Instant,
+    estimated_poll_ms: u64,
     phase_history: Vec<PhaseStep>,
     result: Option<Value>,
     reason: Option<Value>,
@@ -151,6 +153,17 @@ impl TaskState {
     /// 新建一个 `rendering` 任务。
     #[must_use]
     pub fn new(render_id: String, now_ms: u64, contributions: ContributionsPlan) -> Self {
+        Self::new_with_poll(render_id, now_ms, contributions, 150)
+    }
+
+    /// 新建一个带自适应初始轮询建议（`estimated_poll_ms`）的 `rendering` 任务。
+    #[must_use]
+    pub fn new_with_poll(
+        render_id: String,
+        now_ms: u64,
+        contributions: ContributionsPlan,
+        estimated_poll_ms: u64,
+    ) -> Self {
         Self {
             render_id,
             state: "rendering",
@@ -163,6 +176,8 @@ impl TaskState {
             current_track: None,
             progress_done_frames: 0,
             progress_total_frames: 0,
+            started_instant: std::time::Instant::now(),
+            estimated_poll_ms: estimated_poll_ms.clamp(50, 1000),
             phase_history: vec![PhaseStep {
                 phase: Phase::Master.as_str(),
                 at_ms: now_ms,
@@ -170,6 +185,32 @@ impl TaskState {
             result: None,
             reason: None,
         }
+    }
+
+    /// 自适应轮询间隔（ms）：短渲染 / 接近完成返回 50 ms，长渲染按 ETA 收敛到 50..=1000 ms。
+    #[must_use]
+    pub fn adaptive_poll_after_ms(&self) -> u64 {
+        if self.state != "rendering" {
+            return 0;
+        }
+        if self.phase == Phase::Writing {
+            return 50;
+        }
+        if self.progress_total_frames > 0 && self.progress_done_frames > 0 {
+            let ratio = self.progress_done_frames as f64 / self.progress_total_frames as f64;
+            if ratio >= 0.85 {
+                return 50;
+            }
+            let elapsed_ms = self.started_instant.elapsed().as_millis() as f64;
+            if elapsed_ms > 0.0 {
+                let remaining =
+                    self.progress_total_frames
+                        .saturating_sub(self.progress_done_frames) as f64;
+                let eta_ms = elapsed_ms * (remaining / self.progress_done_frames as f64);
+                return ((eta_ms * 0.5).round() as u64).clamp(50, 1000);
+            }
+        }
+        self.estimated_poll_ms.clamp(50, 1000)
     }
 
     /// 切换到新阶段（同阶段重复调用不追加历史）。
@@ -287,6 +328,12 @@ impl TaskState {
             "statusTool".to_owned(),
             Value::from("yeban_render_master_status"),
         );
+        if self.state == "rendering" {
+            data.insert(
+                "pollAfterMs".to_owned(),
+                Value::from(self.adaptive_poll_after_ms()),
+            );
+        }
         Value::Object(data)
     }
 }

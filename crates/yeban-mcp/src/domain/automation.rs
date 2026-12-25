@@ -138,8 +138,10 @@ pub struct AutomationEdit {
     pub read_ticks: Vec<u64>,
     /// 写入前的读数。
     pub values_before: Vec<AutomationReading>,
-    /// 将要写入的点（`None` = 这是一次只读调用）。
+    /// 将要写入的点（`None` = 只读调用或批量调用）。
     pub write: Option<AutomationWrite>,
+    /// 本次批量写入的点（单点调用长度 = 1，只读 = 空）。
+    pub writes: Vec<AutomationWrite>,
     /// 写入后的读数（只读规划在克隆体上算出来的**预测**）。
     pub values_after: Option<Vec<AutomationReading>>,
     /// 写入前的工程内容摘要。
@@ -157,19 +159,16 @@ pub struct AutomationEdit {
 }
 
 impl AutomationEdit {
-    /// 是否**只读**（没有 `point` 实参 ⇒ 一位都不改）。
+    /// 是否**只读**（没有 `point`/`points` 实参 ⇒ 一位都不改）。
     #[must_use]
-    pub const fn is_read_only(&self) -> bool {
-        self.write.is_none()
+    pub fn is_read_only(&self) -> bool {
+        self.writes.is_empty()
     }
 
-    /// 将要施加的 op 清单（0 或 1 条）。
+    /// 将要施加的 op 清单。
     #[must_use]
     pub fn ops(&self) -> Vec<Op> {
-        self.write
-            .as_ref()
-            .map(|write| vec![write.op.clone()])
-            .unwrap_or_default()
+        self.writes.iter().map(|w| w.op.clone()).collect()
     }
 
     /// 响应的 `data`（`dryRun` 预览与真做**共用这一个函数**，因此不可能漂移）。
@@ -218,6 +217,21 @@ impl AutomationEdit {
                 "op": write.op.name(),
             })
         });
+        let written_points: Vec<Value> = self
+            .writes
+            .iter()
+            .map(|w| {
+                serde_json::json!({
+                    "pointId": w.point_id.to_canonical_string(),
+                    "tick": w.tick,
+                    "value": w.value,
+                    "curve": curve_name(w.curve),
+                    "existed": w.existed,
+                    "oldValue": w.old_value.map_or(Value::Null, Value::from),
+                    "op": w.op.name(),
+                })
+            })
+            .collect();
 
         let mut data = serde_json::json!({
             "trackId": self.track_id.to_canonical_string(),
@@ -238,6 +252,8 @@ impl AutomationEdit {
                 "entry": extension_pure::AUTOMATION_ENTRY,
             },
             "written": written.map_or(Value::Null, Value::from),
+            "writtenCount": written_points.len(),
+            "writtenPoints": written_points,
             "valuesAfter": self.values_after.as_ref().map_or(Value::Null, |values| {
                 Value::Array(values.iter().map(|reading| reading.to_value()).collect())
             }),
@@ -255,9 +271,11 @@ impl AutomationEdit {
         if let Value::Object(map) = &mut data {
             map.insert(
                 "nextStep".to_owned(),
-                self.write
-                    .as_ref()
-                    .map_or(Value::Null, |_| super::next_step_after_landed()),
+                if self.writes.is_empty() {
+                    Value::Null
+                } else {
+                    super::next_step_after_landed()
+                },
             );
         }
         Ok(data)
@@ -720,10 +738,116 @@ pub(crate) fn plan_with_cached_digest(
     };
 
     let mut write = None;
+    let mut writes: Vec<AutomationWrite> = Vec::new();
     let mut values_after = None;
     let mut digest_after = None;
     let mut simulated_project: Option<YebanProjectV1> = None;
-    let offline_support = if let Some(raw_point) = arguments.get("point") {
+    let has_point = arguments.get("point").is_some();
+    let has_points = arguments.get("points").is_some();
+    if has_point && has_points {
+        return Err(fault_json!(
+            invalid_param,
+            "`point` and `points` are mutually exclusive; pass only one",
+            "reason": "pointAndPointsMutuallyExclusive",
+            "field": "points",
+        ));
+    }
+    let offline_support = if let Some(raw_points) = arguments.get("points") {
+        let items = raw_points.as_array().ok_or_else(|| {
+            fault_json!(
+                invalid_param,
+                "`points` must be a non-empty array of {tick, value, curve?, pointId?}",
+                "reason": "pointsMustBeArray",
+                "field": "points",
+            )
+        })?;
+        if items.is_empty() || items.len() > 10_000 {
+            return Err(fault_json!(
+                invalid_param,
+                format!("`points` length {} must be in 1..=10000", items.len()),
+                "reason": "pointsCountOutOfRange",
+                "field": "points",
+                "min": 1,
+                "max": 10_000,
+                "received": items.len(),
+            ));
+        }
+        let mut simulated = project.clone();
+        for (idx, raw_item) in items.iter().enumerate() {
+            let item_args = match raw_item.as_object().and_then(|o| o.get("pointId")) {
+                Some(pid) => {
+                    let mut m = Map::new();
+                    m.insert("pointId".to_owned(), pid.clone());
+                    m
+                }
+                None => Map::new(),
+            };
+            let current_lane = simulated.automation_lane(&target);
+            let (point_id, point) =
+                parse_point(&item_args, raw_item, &target_label, domain, current_lane).map_err(
+                    |err| match err {
+                        Fault::Domain {
+                            code,
+                            message,
+                            data,
+                        } => Fault::Domain {
+                            code,
+                            message: format!("points[{idx}]: {message}"),
+                            data,
+                        },
+                        other => other,
+                    },
+                )?;
+            let old_point = current_lane.and_then(|l| l.points.get(&point_id)).copied();
+            if old_point == Some(point) {
+                continue;
+            }
+            let op = Op::SetAutomationPoint {
+                target,
+                point_id,
+                old_point,
+                new_point: point,
+            };
+            op.apply(&mut simulated)
+                .map_err(|error| error::from_model("automation batch point simulate", &error))?;
+            writes.push(AutomationWrite {
+                point_id,
+                tick: point.tick,
+                value: point.value,
+                curve: point.curve,
+                existed: old_point.is_some(),
+                old_value: old_point.map(|old| old.value),
+                op,
+            });
+        }
+        if writes.is_empty() {
+            values_after = Some(values_before.clone());
+            digest_after = Some(digest_before.clone());
+            offline_render_support(project, &target)
+        } else {
+            // Validate only the affected lane instead of re-validating 10k untouched MIDI notes.
+            if let Some(sim_lane) = simulated.automation_lane(&target) {
+                sim_lane
+                    .validate()
+                    .map_err(|error| error::from_model("automation lane validate", &error))?;
+            }
+            let after = AutomationReading::read_batch(&simulated, &target, &read_ticks)?;
+            values_after = Some(after);
+            let is_dry_run = arguments
+                .get("dryRun")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
+            if is_dry_run {
+                digest_after = Some(digest_of(&simulated)?);
+            }
+            if writes.len() == 1 {
+                write = writes.first().cloned();
+            }
+            let support = offline_render_support(&simulated, &target);
+            simulated_project = Some(simulated);
+            support
+        }
+    } else if let Some(raw_point) = arguments.get("point") {
         let (point_id, point) = parse_point(arguments, raw_point, &target_label, domain, lane)?;
         let old_point = lane.and_then(|lane| lane.points.get(&point_id)).copied();
         if old_point == Some(point) {
@@ -741,13 +865,21 @@ pub(crate) fn plan_with_cached_digest(
             let mut simulated = project.clone();
             op.apply(&mut simulated)
                 .map_err(|error| error::from_model("自动化点模拟", &error))?;
-            simulated
-                .validate()
-                .map_err(|error| error::from_model("自动化点校验", &error))?;
+            if let Some(sim_lane) = simulated.automation_lane(&target) {
+                sim_lane
+                    .validate()
+                    .map_err(|error| error::from_model("自动化点校验", &error))?;
+            }
             let after = AutomationReading::read_batch(&simulated, &target, &read_ticks)?;
             values_after = Some(after);
-            digest_after = Some(digest_of(&simulated)?);
-            write = Some(AutomationWrite {
+            let is_dry_run = arguments
+                .get("dryRun")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
+            if is_dry_run {
+                digest_after = Some(digest_of(&simulated)?);
+            }
+            let w = AutomationWrite {
                 point_id,
                 tick: point.tick,
                 value: point.value,
@@ -755,7 +887,9 @@ pub(crate) fn plan_with_cached_digest(
                 existed: old_point.is_some(),
                 old_value: old_point.map(|old| old.value),
                 op,
-            });
+            };
+            write = Some(w.clone());
+            writes.push(w);
             let support = offline_render_support(&simulated, &target);
             simulated_project = Some(simulated);
             support
@@ -793,6 +927,7 @@ pub(crate) fn plan_with_cached_digest(
         read_ticks,
         values_before,
         write,
+        writes,
         values_after,
         digest_before,
         digest_after,
@@ -1047,8 +1182,23 @@ pub fn apply(
     domain: &mut super::Domain,
     edit: &AutomationEdit,
 ) -> Result<crate::tools::ToolResponse, Fault> {
-    if let Some(write) = &edit.write {
+    let mut committed_digest: Option<String> = None;
+    if !edit.writes.is_empty() {
         let now_ms = domain.now_ms();
+        let ops: Vec<Op> = edit.writes.iter().map(|w| w.op.clone()).collect();
+        let message = if edit.writes.len() == 1 {
+            let write = &edit.writes[0];
+            format!(
+                "edit_automation {} tick {} = {}",
+                edit.target_label, write.tick, write.value
+            )
+        } else {
+            format!(
+                "edit_automation {} batch {} points",
+                edit.target_label,
+                edit.writes.len()
+            )
+        };
         let commit = {
             let super::Domain {
                 active,
@@ -1067,26 +1217,26 @@ pub fn apply(
                     origin: OpOrigin::McpEdit {
                         agent_name: super::AGENT_NAME.to_owned(),
                     },
-                    message: format!(
-                        "edit_automation {} tick {} = {}",
-                        edit.target_label, write.tick, write.value
-                    ),
-                    ops: vec![write.op.clone()],
+                    message,
+                    ops,
                 },
             )
             .map_err(super::undo_refusal_to_fault)?
         };
-        // 经 `Domain::project_digest()` 计算并回填 `active.cached_digest`，供后续连续编辑 O(1) 复用。
+        // Compute the post-commit digest ONCE and cache it in `active.cached_digest`.
         let actual = domain
             .project_digest()
             .ok_or_else(super::no_active_project)?;
-        if edit.digest_after.as_deref() != Some(actual.as_str()) {
+        if let Some(predicted_digest) = edit.digest_after.as_deref()
+            && predicted_digest != actual.as_str()
+        {
             return Err(
-                fault_json!(conflict, "自动化写入后的工程摘要与只读规划的预测不一致 (预览会撒谎)", "predicted": edit.digest_after.clone(),
+                fault_json!(conflict, "自动化写入后的工程摘要与只读规划的预测不一致 (预览会撒谎)", "predicted": predicted_digest,
                     "actual": actual,
                     "commit": commit.to_canonical_string(),),
             );
         }
+        committed_digest = Some(actual);
         if let Some(predicted) = &edit.values_after {
             let project = domain
                 .active_project()
@@ -1104,7 +1254,10 @@ pub fn apply(
     }
     let mut data = edit.data()?;
     if let Value::Object(map) = &mut data {
-        map.insert("applied".to_owned(), Value::from(edit.write.is_some()));
+        if let Some(digest) = committed_digest {
+            map.insert("projectDigestAfter".to_owned(), Value::from(digest));
+        }
+        map.insert("applied".to_owned(), Value::from(!edit.writes.is_empty()));
         map.insert("commitCount".to_owned(), Value::from(domain.commit_count()));
     }
     Ok(crate::tools::ToolResponse::success(data))

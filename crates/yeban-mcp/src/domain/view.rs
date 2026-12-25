@@ -93,6 +93,14 @@ pub struct Query {
     pub fields: Vec<String>,
     /// 调用方给的 `limit` 是否被夹紧。
     pub limit_clamped: bool,
+    /// Optional clip filter for `clip_pool.full`.
+    pub clip_id: Option<String>,
+    /// Optional per-clip note page limit for `clip_pool.full`.
+    pub note_limit: Option<u64>,
+    /// Optional per-clip note page offset for `clip_pool.full`.
+    pub note_offset: u64,
+    /// Compact columnar note encoding (`[start, dur, pitch, vel, id]`).
+    pub compact: bool,
 }
 
 impl Default for Query {
@@ -102,6 +110,10 @@ impl Default for Query {
             offset: 0,
             fields: Vec::new(),
             limit_clamped: false,
+            clip_id: None,
+            note_limit: None,
+            note_offset: 0,
+            compact: false,
         }
     }
 }
@@ -122,6 +134,20 @@ pub fn parse(arguments: &Map<String, Value>) -> Result<Query, Fault> {
     }
     if let Some(value) = arguments.get("fields") {
         query.fields = parse_fields(value)?;
+    }
+    if let Some(clip_id) = arguments.get("clipId").and_then(Value::as_str)
+        && !clip_id.trim().is_empty()
+    {
+        query.clip_id = Some(clip_id.trim().to_owned());
+    }
+    if let Some(note_limit) = read_u64(arguments, "noteLimit")? {
+        query.note_limit = Some(note_limit.max(1));
+    }
+    if let Some(note_offset) = read_u64(arguments, "noteOffset")? {
+        query.note_offset = note_offset;
+    }
+    if let Some(compact) = arguments.get("compact").and_then(Value::as_bool) {
+        query.compact = compact;
     }
     Ok(query)
 }
@@ -235,7 +261,89 @@ fn clip_pool_summary(project: &YebanProjectV1) -> Value {
     Value::Object(out)
 }
 
-/// 返回 `data`：`{project, entities, page}`。
+/// Filtered, paginated, and optionally compact view of `project.clip_pool`.
+fn clip_pool_full_filtered(
+    project: &YebanProjectV1,
+    query: &Query,
+) -> Result<(Value, Option<Value>), Fault> {
+    let mut out = Map::new();
+    let mut total_notes = 0usize;
+    let mut returned_notes = 0usize;
+    let mut has_more = false;
+    let offset = usize::try_from(query.note_offset).unwrap_or(usize::MAX);
+    let limit = query
+        .note_limit
+        .map(|l| usize::try_from(l).unwrap_or(usize::MAX));
+    for (id, entry) in &project.clip_pool {
+        let id_str = id.to_canonical_string();
+        if let Some(filter) = query.clip_id.as_deref()
+            && id_str != filter
+        {
+            continue;
+        }
+        match &entry.content {
+            yeban_model::project::ClipContent::Midi { notes } => {
+                let clip_total = notes.len();
+                total_notes += clip_total;
+                let start = offset.min(clip_total);
+                let end = limit.map_or(clip_total, |l| start.saturating_add(l).min(clip_total));
+                if end < clip_total {
+                    has_more = true;
+                }
+                returned_notes += end.saturating_sub(start);
+                let slice = notes.iter().skip(start).take(end.saturating_sub(start));
+                let encoded_notes = if query.compact {
+                    Value::Array(
+                        slice
+                            .map(|(nid, n)| {
+                                serde_json::json!([
+                                    n.start_tick,
+                                    n.duration_ticks,
+                                    n.pitch,
+                                    n.velocity,
+                                    nid.to_canonical_string(),
+                                ])
+                            })
+                            .collect(),
+                    )
+                } else {
+                    let mut nmap = Map::new();
+                    for (nid, n) in slice {
+                        nmap.insert(nid.to_canonical_string(), serialize_view(n, ERR_POOL)?);
+                    }
+                    Value::Object(nmap)
+                };
+                out.insert(
+                    id_str.clone(),
+                    serde_json::json!({
+                        "id": id_str,
+                        "name": entry.name,
+                        "content": {
+                            "type": "Midi",
+                            "format": if query.compact { "compact" } else { "full" },
+                            "totalNotes": clip_total,
+                            "notes": encoded_notes,
+                        },
+                    }),
+                );
+            }
+            _ => {
+                out.insert(id_str, serialize_view(entry, ERR_POOL)?);
+            }
+        }
+    }
+    let page = limit.map(|l| {
+        serde_json::json!({
+            "total": total_notes,
+            "offset": offset,
+            "limit": l,
+            "returned": returned_notes,
+            "hasMore": has_more,
+            "compact": query.compact,
+        })
+    });
+    Ok((Value::Object(out), page))
+}
 pub fn data(project: &YebanProjectV1, query: &Query) -> Result<Value, Fault> {
     let total = project.tracks.len()
         + project.sections.len()
@@ -249,7 +357,21 @@ pub fn data(project: &YebanProjectV1, query: &Query) -> Result<Value, Fault> {
     let page = entity_index_page(project, start, end);
 
     let mut root = Map::new();
-    root.insert("project".to_owned(), project_view(project, &query.fields)?);
+    let mut project_val = project_view(project, &query.fields)?;
+    if query.fields.iter().any(|f| f == "clip_pool.full")
+        && (query.clip_id.is_some()
+            || query.note_limit.is_some()
+            || query.note_offset > 0
+            || query.compact)
+        && let Some(obj) = project_val.as_object_mut()
+    {
+        let (filtered_pool, notes_page) = clip_pool_full_filtered(project, query)?;
+        obj.insert("clip_pool".to_owned(), filtered_pool);
+        if let Some(page) = notes_page {
+            root.insert("notesPage".to_owned(), page);
+        }
+    }
+    root.insert("project".to_owned(), project_val);
     root.insert("entities".to_owned(), Value::Array(page));
     root.insert(
         "page".to_owned(),

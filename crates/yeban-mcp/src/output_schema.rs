@@ -1702,6 +1702,8 @@ fn edit_automation() -> Value {
                 }
             },
             "written": automation_written(),
+            "writtenCount": {"type": "integer"},
+            "writtenPoints": {"type": "array", "items": {"type": "object"}},
             "valuesAfter": {
                 "type": ["array", "null"],
                 "items": automation_reading_items()

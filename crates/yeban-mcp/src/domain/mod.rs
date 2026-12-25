@@ -1263,10 +1263,12 @@ pub enum Plan {
         /// 已经组装好的清单（`proposals` / `openCount` / `totalCount` / `mergeTool` / `note`）。
         data: Value,
     },
-    /// `yeban_audition_proposal`（**只读**）：对未合并提案做 dryRun 试听渲染。
+    /// `yeban_audition_proposal`：对未合并提案做 dryRun 试听渲染（可选落盘，免 base64 膨胀）。
     AuditionProposal {
-        /// 已经组装好的试听回执（renderer / sha256 / frames / truePeakDbtp / wavBase64）。
+        /// 已经组装好的试听回执（renderer / sha256 / frames / truePeakDbtp / 可选 wavBase64）。
         data: Value,
+        /// 可选落盘目标 `(path, wav_bytes, overwrite)`。
+        output: Option<(PathBuf, Vec<u8>, bool)>,
     },
     /// `yeban_list_instruments`（**只读**，审计 `N13`）：会话 SFZ registry 的枚举。
     ListInstruments {
@@ -6729,7 +6731,53 @@ fn plan_audition_proposal(domain: &Domain, call: &ToolCall) -> Result<Plan, Faul
                 "reason": "secondsOutOfRange",),
         );
     }
+    let output_path_arg = match call.arguments.get("outputPath") {
+        None | Some(Value::Null) => None,
+        Some(Value::String(s)) => {
+            let trimmed = s.trim();
+            if trimmed.is_empty() {
+                return Err(fault_json!(
+                    invalid_param,
+                    "outputPath must be a non-empty string",
+                    "field": "outputPath",
+                    "reason": "emptyOutputPath",
+                ));
+            }
+            Some(PathBuf::from(trimmed))
+        }
+        Some(other) => {
+            return Err(fault_json!(
+                invalid_param,
+                format!("outputPath must be a string, got {other}"),
+                "field": "outputPath",
+                "reason": "invalidOutputPath",
+            ));
+        }
+    };
+    let overwrite = arg_bool(call, "overwrite", false);
     let project_path = domain.active_path().ok_or_else(no_active_project)?;
+    let sandbox_path = domain.export_sandbox_project_path();
+    let guarded_output = if let Some(raw_out) = output_path_arg {
+        let out_path = if raw_out.is_absolute() {
+            raw_out
+        } else {
+            project_path
+                .parent()
+                .map_or_else(|| raw_out.clone(), |dir| dir.join(&raw_out))
+        };
+        store::guard_file_output_with_sandbox(
+            &out_path,
+            Some(project_path),
+            sandbox_path,
+            render::RenderFormat::Wav,
+        )?;
+        if !overwrite {
+            store::ensure_export_target_absent(&out_path)?;
+        }
+        Some(out_path)
+    } else {
+        None
+    };
     let after = proposal_project_after(domain, proposal_id)?.ok_or_else(|| {
         fault_json!(conflict, format!("提案 {id} 模拟合并后与当前工程逐字节相同，没有可试听的第二分支"), "proposalId": id.to_canonical_string(),
                 "reason": "auditionNoDifference",)
@@ -6738,13 +6786,20 @@ fn plan_audition_proposal(domain: &Domain, call: &ToolCall) -> Result<Plan, Faul
     arguments.insert("format".to_owned(), Value::from("wav"));
     arguments.insert("durationSeconds".to_owned(), Value::from(seconds));
     let request = render::validate_with_sample_rate(&arguments, Some(after.sample_rate()))?;
-    let sandbox_path = domain.export_sandbox_project_path();
     let artifact = store::with_sandbox_project_path(sandbox_path, || {
         render::build(&after, project_path, &request, domain.now_ms(), domain)
     })?;
     let mut data = artifact.details();
-    // Audition never writes to disk (wroteFile == false); drop any phantom output path.
-    data.remove("path");
+    if let Some(ref out_path) = guarded_output {
+        data.insert(
+            "path".to_owned(),
+            Value::from(out_path.display().to_string()),
+        );
+        data.insert("bytes".to_owned(), Value::from(artifact.bytes.len()));
+    } else {
+        // Audition without outputPath never writes to disk; drop any phantom output path.
+        data.remove("path");
+    }
     let identical_to_main = domain.active_project().is_some_and(|cur| *cur == after);
     let ignored_open: Vec<String> = domain
         .proposal_ids()
@@ -6780,10 +6835,14 @@ fn plan_audition_proposal(domain: &Domain, call: &ToolCall) -> Result<Plan, Faul
         .and_then(Value::as_f64)
         .is_some_and(|peak| peak > -120.0);
     data.insert("audible".to_owned(), Value::from(audible));
-    data.insert(
-        "wavBase64".to_owned(),
-        Value::from(export_midi::base64_encode(&artifact.bytes)),
-    );
+    if guarded_output.is_none() {
+        data.insert(
+            "wavBase64".to_owned(),
+            Value::from(export_midi::base64_encode(&artifact.bytes)),
+        );
+    } else {
+        data.insert("wavBase64Omitted".to_owned(), Value::from("writtenToDisk"));
+    }
     let mut note = if identical_to_main {
         "proposal produces no diff against main project; audition matches current main output."
             .to_owned()
@@ -6853,8 +6912,10 @@ fn plan_audition_proposal(domain: &Domain, call: &ToolCall) -> Result<Plan, Faul
         );
     }
     data.insert("note".to_owned(), Value::from(note));
+    let output = guarded_output.map(|path| (path, artifact.bytes, overwrite));
     Ok(Plan::AuditionProposal {
         data: Value::Object(data),
+        output,
     })
 }
 
@@ -8670,7 +8731,21 @@ fn apply_plan_model(domain: &mut Domain, plan: Plan) -> Result<ToolResponse, Fau
             Ok(ToolResponse::success(data))
         }
         Plan::ListProposals { data } => Ok(ToolResponse::success(data)),
-        Plan::AuditionProposal { data } => Ok(ToolResponse::success(data)),
+        Plan::AuditionProposal { data, output } => {
+            if let Some((path, bytes, overwrite)) = output {
+                if !overwrite {
+                    store::ensure_export_target_absent(&path)?;
+                }
+                let mut data = data;
+                if let Some(obj) = data.as_object_mut() {
+                    obj.insert("wroteFile".to_owned(), Value::from(true));
+                    obj.insert("dryRunOnly".to_owned(), Value::from(false));
+                }
+                apply_export_artifact(&path, &bytes, data)
+            } else {
+                Ok(ToolResponse::success(data))
+            }
+        }
         Plan::ListInstruments { data } => Ok(ToolResponse::success(data)),
         Plan::SavePreset {
             preset,
@@ -8968,7 +9043,17 @@ fn apply_render_start(
     let render_id = EntityId::new().to_canonical_string();
     let request_value = request.to_value();
     let contributions_value = contributions.to_value(0, 0, None);
-    let state = render_task::TaskState::new(render_id.clone(), now_ms, contributions);
+    let est_audio_secs = request.duration_seconds().unwrap_or(16.0).clamp(0.5, 600.0);
+    let extra_mult = 1.0 + contributions.extra_renders as f64;
+    let track_mult = 1.0 + (project.tracks.len() as f64 / 32.0);
+    let est_wall_ms = (est_audio_secs * extra_mult * track_mult / 20.0) * 1000.0;
+    let initial_poll_ms = ((est_wall_ms * 0.6).round() as u64).clamp(50, 1000);
+    let state = render_task::TaskState::new_with_poll(
+        render_id.clone(),
+        now_ms,
+        contributions,
+        initial_poll_ms,
+    );
     let task = domain.render_tasks.insert(state);
     let worker_task = Arc::clone(&task);
     let spawned = std::thread::Builder::new()
@@ -9009,7 +9094,7 @@ fn apply_render_start(
         "contributions": contributions_value,
         "request": request_value,
         "statusTool": "yeban_render_master_status",
-        "pollAfterMs": 1000,
+        "pollAfterMs": initial_poll_ms,
         "note": "The render runs in the background. Query yeban_render_master_status with this \
                  renderId; never infer completion from a client timeout.",
     })))
@@ -11575,7 +11660,7 @@ fn apply_merge(
     let branch = domain.active_branch().to_owned();
     let detail = domain
         .proposal(&proposal_id)
-        .map(Proposal::detail)
+        .map(Proposal::summary)
         .unwrap_or(Value::Null);
     let (persisted, next_step) = merge_persistence_receipt(domain);
     Ok(ToolResponse::success(serde_json::json!({
@@ -11632,7 +11717,7 @@ fn apply_reject(
     }
     let detail = domain
         .proposal(&proposal_id)
-        .map(Proposal::detail)
+        .map(Proposal::summary)
         .unwrap_or(Value::Null);
     Ok(ToolResponse::success(serde_json::json!({
         "rejected": true,

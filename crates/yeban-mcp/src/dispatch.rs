@@ -703,6 +703,9 @@ fn scoped_idempotency_key(call: &ToolCall) -> Option<String> {
 
 /// 是否为只读调用（只读工具永不进幂等缓存，避免状态变更后返回陈旧快照）。
 fn is_effectively_read_only(call: &ToolCall, result: Option<&Value>) -> bool {
+    if call.tool.name == "yeban_audition_proposal" && call.arguments.contains_key("outputPath") {
+        return false;
+    }
     if call.tool.side_effect == crate::tools::SideEffect::ReadOnly {
         return true;
     }
@@ -748,7 +751,9 @@ fn extract_output_paths(call: &ToolCall, value: &Value) -> Vec<PathBuf> {
     let mut paths = Vec::new();
     let is_disk_tool = call.tool.side_effect == crate::tools::SideEffect::Disk
         || call.tool.name == "yeban_open_project"
-        || call.tool.name == "yeban_save_project";
+        || call.tool.name == "yeban_save_project"
+        || (call.tool.name == "yeban_audition_proposal"
+            && call.arguments.contains_key("outputPath"));
     if !is_disk_tool {
         return paths;
     }
@@ -962,12 +967,13 @@ fn wrap_mcp_call_result(value: Value, tool_name: &str) -> Value {
         map.insert("data".to_owned(), data);
     }
     if !is_error {
-        let structured = if carries_full_data(tool_name) {
-            value
-                .get("data")
-                .filter(|data| data.is_object())
-                .cloned()
-                .unwrap_or_else(|| Value::Object(facts.clone()))
+        // Avoid duplicating huge `data` payloads (e.g. 20k-note clip_pool / full project)
+        // inside `structuredContent`; mirror full `data` only when compact (<= 16 KiB).
+        let structured = if carries_full_data(tool_name)
+            && let Some(data) = value.get("data").filter(|data| data.is_object())
+            && serde_json::to_vec(data).is_ok_and(|bytes| bytes.len() <= 16 * 1024)
+        {
+            data.clone()
         } else {
             Value::Object(facts.clone())
         };

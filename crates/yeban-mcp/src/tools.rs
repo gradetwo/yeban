@@ -1109,6 +1109,30 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         params: &[
             param("limit", "integer", false, "分页大小"),
             param("offset", "integer", false, "分页偏移"),
+            param(
+                "clipId",
+                "string",
+                false,
+                "Optional clip ULID filter for clip_pool.full.",
+            ),
+            param(
+                "noteLimit",
+                "integer",
+                false,
+                "Max notes returned per clip in clip_pool.full (pagination).",
+            ),
+            param(
+                "noteOffset",
+                "integer",
+                false,
+                "Note offset per clip in clip_pool.full (pagination, default 0).",
+            ),
+            param(
+                "compact",
+                "boolean",
+                false,
+                "When true, encodes clip_pool.full notes as compact arrays [start_tick, duration_ticks, pitch, velocity, id] to minimize payload size.",
+            ),
             array_param(
                 "fields",
                 false,
@@ -1654,8 +1678,31 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "point",
                 "object",
                 false,
-                "要写入的一个点 {tick, value, curve?}; curve 只认 Linear | Exponential | Logarithmic | SCurve | Hold | Step (与模型 CurveType 同一份词汇表, 不接受别名；Hold 保持起点值到下一节点、Step 在起点立即跳到终点值), 省略时按 Linear; 不给 point = 只读调用 (一位都不改)",
+                "要写入的一个点 {tick, value, curve?}; curve 只认 Linear | Exponential | Logarithmic | SCurve | Hold | Step (与模型 CurveType 同一份词汇表, 不接受别名；Hold 保持起点值到下一节点、Step 在起点立即跳到终点值), 省略时按 Linear; 不给 point / points = 只读调用 (一位都不改)",
                 ToolSpec::automation_point_schema,
+            ),
+            schema_param(
+                "points",
+                "array",
+                false,
+                "Batch array of automation points [{tick, value, curve?, pointId?}, ...]; mutually exclusive with point. Committed atomically as one commit.",
+                || {
+                    serde_json::json!({
+                        "type": "array",
+                        "minItems": 1,
+                        "maxItems": 10000,
+                        "items": {
+                            "type": "object",
+                            "required": ["tick", "value"],
+                            "properties": {
+                                "tick": { "type": "integer", "minimum": 0 },
+                                "value": { "type": "number" },
+                                "curve": { "type": "string", "enum": ["Linear", "Exponential", "Logarithmic", "SCurve", "Hold", "Step"] },
+                                "pointId": { "type": "string" }
+                            }
+                        }
+                    })
+                },
             ),
             param(
                 "pointId",
@@ -2284,6 +2331,20 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 false,
                 "试听片段秒数（0 < seconds <= 30）；缺省 10。走渲染器的 durationSeconds，从 0 tick 起算",
             ),
+            bounded_param(
+                "outputPath",
+                "string",
+                false,
+                "Optional WAV output path; when given, writes the audition WAV to disk and omits wavBase64 (receipt < 10 KB).",
+                None,
+                Some(1024),
+            ),
+            param(
+                "overwrite",
+                "boolean",
+                false,
+                "When outputPath is given, whether to overwrite an existing file (default false).",
+            ),
         ],
         errors: &[
             ErrorCode::NoActiveProject,
@@ -2291,6 +2352,8 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
             ErrorCode::InvalidParameterRange,
             ErrorCode::Conflict,
             ErrorCode::RenderFailed,
+            ErrorCode::IoError,
+            ErrorCode::DiskFull,
         ],
     },
     ToolSpec {
@@ -3882,11 +3945,6 @@ pub fn catalog() -> Value {
             );
             if let Some(Value::Array(tools)) = map.get_mut("tools") {
                 for tool in tools {
-                    for key in ["inputSchema", "outputSchema"] {
-                        if let Some(schema) = tool.get_mut(key) {
-                            compact_catalog_descriptions(schema);
-                        }
-                    }
                     if tool.get("name").and_then(Value::as_str) == Some("yeban_edit_notes")
                         && let Some(items) = tool
                             .get_mut("inputSchema")
@@ -3895,6 +3953,11 @@ pub fn catalog() -> Value {
                             .and_then(|ops| ops.get_mut("items"))
                     {
                         *items = crate::op_schema::ops_items();
+                    }
+                    for key in ["inputSchema", "outputSchema"] {
+                        if let Some(schema) = tool.get_mut(key) {
+                            compact_catalog_descriptions(schema);
+                        }
                     }
                 }
             }
@@ -4269,16 +4332,13 @@ impl ToolSpec {
                 property.extend(map);
             }
             let canonical_property = Value::Object(property);
-            properties.insert(spec.name.to_owned(), canonical_property.clone());
+            properties.insert(spec.name.to_owned(), canonical_property);
             for alias in spec.aliases {
-                let mut alias_property =
-                    canonical_property.as_object().cloned().unwrap_or_default();
+                let mut alias_property = Map::new();
+                alias_property.insert("type".to_owned(), Value::from(spec.json_type));
                 alias_property.insert(
                     "description".to_owned(),
-                    Value::from(format!(
-                        "兼容别名，等价于 `{}`；同给且值不同 ⇒ 解析期响亮拒绝",
-                        spec.name
-                    )),
+                    Value::from(format!("Alias of `{}`.", spec.name)),
                 );
                 properties.insert((*alias).to_owned(), Value::Object(alias_property));
             }

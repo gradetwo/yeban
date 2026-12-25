@@ -4193,9 +4193,23 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                 patch,
             })
         }
-        other => Err(
-            fault_json!(invalid_param, format!("未知 `kind`: `{other}`"), "supportedKinds": OP_KINDS),
-        ),
+        other => {
+            let hint = match other {
+                "setTrackVolume" | "setTrackGain" | "setVolume" => {
+                    "use kind \"setParam\" with lane \"TrackVolume\" and value in dB (e.g. {\"kind\":\"setParam\",\"trackId\":\"<ULID>\",\"lane\":\"TrackVolume\",\"value\":-6.0})"
+                }
+                "setTrackPan" | "setPan" => {
+                    "use kind \"setParam\" with lane \"TrackPan\" and value in -1.0..=1.0 (e.g. {\"kind\":\"setParam\",\"trackId\":\"<ULID>\",\"lane\":\"TrackPan\",\"value\":0.0})"
+                }
+                _ => "check supportedKinds",
+            };
+            Err(fault_json!(
+                invalid_param,
+                format!("unknown `kind`: `{other}` ({hint})"),
+                "supportedKinds": OP_KINDS,
+                "hint": hint,
+            ))
+        }
     }
 }
 
@@ -4937,9 +4951,25 @@ fn parse_device(
         None => return Err(missing("device.name", "非空字符串")),
     };
     let kind = {
-        let raw = payload
-            .get("kind")
-            .ok_or_else(|| missing("device.kind", "设备类型字符串"))?;
+        let raw = payload.get("kind").ok_or_else(|| {
+            fault_json!(
+                invalid_param,
+                "missing required field `device.kind`",
+                "field": "device.kind",
+                "reason": "missingDeviceKind",
+                "supportedDeviceKinds": DEVICE_KINDS,
+                "example": serde_json::json!({
+                    "kind": "insertDevice",
+                    "trackId": "<ULID>",
+                    "device": {
+                        "name": "EQ",
+                        "kind": "InternalEffect",
+                        "bypassed": false,
+                        "params": [{"name": "eq_low_gain", "value": 3.0}]
+                    }
+                }),
+            )
+        })?;
         let text = raw.as_str().ok_or_else(|| {
             Fault::invalid_param_msg(format!("`device.kind` 必须是字符串, 实际收到 {raw}"))
         })?;
@@ -4949,21 +4979,31 @@ fn parse_device(
             "ExternalInstrument" => DeviceKind::ExternalInstrument,
             "ExternalEffect" => DeviceKind::ExternalEffect,
             other => {
-                return Err(
-                    fault_json!(invalid_param, format!("未知 `device.kind`: `{other}`"), "reason": "unknownDeviceKind",
-                        "supportedDeviceKinds": DEVICE_KINDS,),
-                );
+                return Err(fault_json!(
+                    invalid_param,
+                    format!("unknown `device.kind`: `{other}`"),
+                    "reason": "unknownDeviceKind",
+                    "supportedDeviceKinds": DEVICE_KINDS,
+                    "example": serde_json::json!({
+                        "kind": "insertDevice",
+                        "trackId": "<ULID>",
+                        "device": {
+                            "name": "EQ",
+                            "kind": "InternalEffect",
+                            "bypassed": false,
+                            "params": [{"name": "eq_low_gain", "value": 3.0}]
+                        }
+                    }),
+                ));
             }
         }
     };
-    let bypassed = payload.get("bypassed").map_or_else(
-        || Err(missing("device.bypassed", "布尔值")),
-        |raw| {
-            raw.as_bool().ok_or_else(|| {
-                Fault::invalid_param_msg(format!("`device.bypassed` 必须是布尔值, 实际收到 {raw}"))
-            })
-        },
-    )?;
+    let bypassed = match payload.get("bypassed") {
+        None => false,
+        Some(raw) => raw.as_bool().ok_or_else(|| {
+            Fault::invalid_param_msg(format!("`device.bypassed` must be a boolean, got {raw}"))
+        })?,
+    };
     let latency_samples = match payload.get("latencySamples") {
         None => 0_u32,
         Some(raw) => {
@@ -4986,18 +5026,24 @@ fn parse_device(
             number as u32
         }
     };
-    let params = {
-        let raw = payload
-            .get("params")
-            .ok_or_else(|| missing("device.params", "数组"))?;
-        let items = raw.as_array().ok_or_else(|| {
-            Fault::invalid_param_msg(format!("`device.params` 必须是数组, 实际收到 {raw}"))
-        })?;
-        let mut parsed = Vec::with_capacity(items.len());
-        for item in items {
-            parsed.push(parse_device_param(item)?);
+    let params = match payload.get("params") {
+        None => Vec::new(),
+        Some(raw) => {
+            let items = raw.as_array().ok_or_else(|| {
+                fault_json!(
+                    invalid_param,
+                    format!("`device.params` must be an array of {{name, value, unit?}}, got {raw}"),
+                    "field": "device.params",
+                    "reason": "deviceParamsMustBeArray",
+                    "example": serde_json::json!([{"name": "eq_low_gain", "value": 3.0}]),
+                )
+            })?;
+            let mut parsed = Vec::with_capacity(items.len());
+            for item in items {
+                parsed.push(parse_device_param(item)?);
+            }
+            parsed
         }
-        parsed
     };
     reject_misspelled_effect_params(&name, &params)?;
     if kind == DeviceKind::InternalInstrument {

@@ -1839,7 +1839,7 @@
             },
             "point": {
               "type": "object",
-              "description": "要写入的一个点 {tick, value, curve?}; curve 只认 Linear | Exponential | Logarithmic | SCurve (与模型 CurveType 同一份词汇表, 不接受别名), 省略时按 Linear; 不给 point = 只读调用 (一位都不改)",
+              "description": "要写入的一个点 {tick, value, curve?}; curve 只认 Linear | Exponential | Logarithmic | SCurve | Hold | Step (与模型 CurveType 同一份词汇表, 不接受别名), 省略时按 Linear; 不给 point / points = 只读调用 (一位都不改)",
               "properties": {
                 "tick": {
                   "type": "integer",
@@ -1855,7 +1855,9 @@
                     "Linear",
                     "Exponential",
                     "Logarithmic",
-                    "SCurve"
+                    "SCurve",
+                    "Hold",
+                    "Step"
                   ]
                 }
               },
@@ -1863,6 +1865,42 @@
                 "tick",
                 "value"
               ]
+            },
+            "points": {
+              "type": "array",
+              "description": "Batch array of automation points [{tick, value, curve?, pointId?}, ...]; mutually exclusive with point. Committed atomically as one commit.",
+              "minItems": 1,
+              "maxItems": 10000,
+              "items": {
+                "type": "object",
+                "required": [
+                  "tick",
+                  "value"
+                ],
+                "properties": {
+                  "tick": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "value": {
+                    "type": "number"
+                  },
+                  "curve": {
+                    "type": "string",
+                    "enum": [
+                      "Linear",
+                      "Exponential",
+                      "Logarithmic",
+                      "SCurve",
+                      "Hold",
+                      "Step"
+                    ]
+                  },
+                  "pointId": {
+                    "type": "string"
+                  }
+                }
+              }
             },
             "pointId": {
               "type": "string",
@@ -2362,6 +2400,16 @@
             "seconds": {
               "type": "number",
               "description": "试听片段秒数（0 < seconds <= 30）；缺省 10。走渲染器的 durationSeconds，从 0 tick 起算"
+            },
+            "outputPath": {
+              "type": "string",
+              "maxLength": 1024,
+              "description": "Optional WAV output path; writes audition WAV to disk and omits wavBase64 (receipt < 10 KB)."
+            },
+            "overwrite": {
+              "type": "boolean",
+              "default": false,
+              "description": "When outputPath is given, whether to overwrite an existing file (default false)."
             },
             "dryRun": {
               "type": "boolean",
@@ -3999,6 +4047,25 @@
             "offset": {
               "description": "分页偏移",
               "type": "integer"
+            },
+            "clipId": {
+              "description": "Optional clip ULID filter for clip_pool.full.",
+              "type": "string"
+            },
+            "noteLimit": {
+              "description": "Max notes returned per clip in clip_pool.full (pagination).",
+              "minimum": 1,
+              "type": "integer"
+            },
+            "noteOffset": {
+              "description": "Note offset per clip in clip_pool.full (pagination, default 0).",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "compact": {
+              "description": "When true, encodes clip_pool.full notes as compact arrays [start_tick, duration_ticks, pitch, velocity, id].",
+              "default": false,
+              "type": "boolean"
             }
           },
           "type": "object",
