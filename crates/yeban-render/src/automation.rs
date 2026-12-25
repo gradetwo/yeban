@@ -400,7 +400,7 @@ impl TrackGainAutomation {
         }
     }
 
-    /// 本目标在 `tick` 处的**有效 dB**：目标泳道（若有）＋ 宏级联偏移。
+    /// 本目标在 `tick` 处的**有效 dB**：目标泳道（若有）＋ 宏级联偏移，钳位到合法范围。
     fn composed_db_at(&mut self, tick: u64) -> Option<f32> {
         let lane_value = match self.compiled_lane.value_at(tick) {
             Some(value) if value.is_finite() => Some(value),
@@ -412,7 +412,9 @@ impl TrackGainAutomation {
             None if self.macro_cascade.has_sources() => self.static_db + offset,
             None => return None,
         };
-        value.is_finite().then_some(value)
+        value
+            .is_finite()
+            .then_some(value.clamp(-96.0, yeban_model::NOMINAL_GAIN_MAX_DB))
     }
 
     /// 复位到“全新构造”的状态（同一个计划连续执行时调用）。
@@ -2201,7 +2203,8 @@ fn automation_ratio(automation_db: f32, static_gain: f32) -> f32 {
     if !automation_db.is_finite() || static_gain <= 0.0 {
         return 1.0;
     }
-    let ratio = db_to_linear(automation_db) / static_gain;
+    let clamped_db = automation_db.clamp(-96.0, yeban_model::NOMINAL_GAIN_MAX_DB);
+    let ratio = db_to_linear(clamped_db) / static_gain;
     if ratio.is_finite() { ratio } else { 1.0 }
 }
 

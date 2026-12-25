@@ -158,10 +158,29 @@ impl AudioImport {
     /// 响应的 `data`（`dryRun` 预览与真做**共用这一个函数**）。
     pub fn data(&self) -> Result<Value, Fault> {
         let (asset, gain_db) = self.asset_ref()?;
+        let mut warnings = Vec::new();
+        if self.placement.is_none() {
+            warnings.push(serde_json::json!({
+                "code": "importPoolOnly",
+                "severity": "warning",
+                "blocking": false,
+                "clipId": self.clip.id.to_canonical_string(),
+                "message": "audio clip was imported into clip_pool only (no trackId given); it will not be audible until placed on a track",
+            }));
+        } else if self.unchanged() {
+            warnings.push(serde_json::json!({
+                "code": "noOp",
+                "severity": "warning",
+                "blocking": false,
+                "clipId": self.clip.id.to_canonical_string(),
+                "message": "identical audio clip and placement already exist; no project change was applied",
+            }));
+        }
         Ok(serde_json::json!({
             "imported": true,
             "created": self.clip_created(),
             "unchanged": self.unchanged(),
+            "warnings": warnings,
             "clip": {
                 "clipId": self.clip.id.to_canonical_string(),
                 "name": self.clip.name.clone(),

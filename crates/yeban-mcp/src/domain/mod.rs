@@ -3654,9 +3654,13 @@ fn save_material(
     let proposals_digest = proposals
         .as_deref()
         .map_or_else(|| store::digest_of(&[]), store::digest_of);
+    let has_new_embedded = collected
+        .added
+        .keys()
+        .any(|h| !active.assets.contains_key(h));
     let changed = digest != active.saved_digest
         || proposals_digest != active.saved_proposals_digest
-        || !collected.added.is_empty()
+        || has_new_embedded
         || !collected.pruned.is_empty();
 
     let embedded = preset::collect_embedded_presets(
@@ -5990,6 +5994,27 @@ fn plan_apply_preset(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             ),
         });
     }
+    if (plan.fader_changed.is_some() || plan.pan_changed.is_some())
+        && let Plan::Propose { warnings, .. } = &mut drafted
+    {
+        let mut details = Vec::new();
+        if let Some((old_db, new_db)) = plan.fader_changed {
+            details.push(format!("faderDb: {old_db:.2} -> {new_db:.2}"));
+        }
+        if let Some((old_pan, new_pan)) = plan.pan_changed {
+            details.push(format!("pan: {old_pan:.2} -> {new_pan:.2}"));
+        }
+        warnings.push(serde_json::json!({
+            "code": "presetMixOverwritten",
+            "severity": "warning",
+            "blocking": false,
+            "trackId": track_id.to_canonical_string(),
+            "presetId": preset_id,
+            "faderChanged": plan.fader_changed.map(|(o, n)| serde_json::json!({ "oldDb": o, "newDb": n })),
+            "panChanged": plan.pan_changed.map(|(o, n)| serde_json::json!({ "oldPan": o, "newPan": n })),
+            "message": format!("track-scope preset `{preset_id}` overwrote mix settings ({})", details.join(", ")),
+        }));
+    }
     if let Plan::Propose { sfz_load, .. } = &mut drafted {
         *sfz_load = seed_load;
     }
@@ -6370,8 +6395,11 @@ fn plan_render_master(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let project_path = domain.active_path().ok_or_else(no_active_project)?;
     let request = render::validate_with_sample_rate(&call.arguments, Some(project.sample_rate()))?;
     let overwrite = arg_bool(call, "overwrite", false);
+    let out_path = request.output_path(project_path)?;
+    // Always guard target path (placeholder / sandbox / FIFO / dangling symlink)
+    // synchronously before spawning the background render worker, even when overwrite=true.
+    store::guard_file_output(&out_path, Some(project_path), request.format())?;
     if !overwrite {
-        let out_path = request.output_path(project_path)?;
         store::ensure_export_target_absent(&out_path)?;
     }
     let sandbox_path = domain.export_sandbox_project_path();
@@ -6407,8 +6435,11 @@ fn plan_render_master_start(domain: &Domain, call: &ToolCall) -> Result<Plan, Fa
     let project_path = domain.active_path().ok_or_else(no_active_project)?;
     let request = render::validate_with_sample_rate(&call.arguments, Some(project.sample_rate()))?;
     let overwrite = arg_bool(call, "overwrite", false);
+    let out_path = request.output_path(project_path)?;
+    // Always guard target path (placeholder / sandbox / FIFO / dangling symlink)
+    // synchronously before spawning the background render worker, even when overwrite=true.
+    store::guard_file_output(&out_path, Some(project_path), request.format())?;
     if !overwrite {
-        let out_path = request.output_path(project_path)?;
         store::ensure_export_target_absent(&out_path)?;
     }
     let contributions = render_task::ContributionsPlan::for_project(project, &request);
@@ -8646,7 +8677,13 @@ fn apply_plan_model(domain: &mut Domain, plan: Plan) -> Result<ToolResponse, Fau
             path,
             overwritten,
             track_id,
-        } => apply_save_preset(&preset, &path, overwritten, &track_id),
+        } => apply_save_preset(
+            domain.active.as_ref().map(|a| &a.project),
+            &preset,
+            &path,
+            overwritten,
+            &track_id,
+        ),
         Plan::ImportAudio { import } => import_audio::apply(domain, &import),
         Plan::SvsSubmit { data } => Ok(ToolResponse::success(data)),
         Plan::SvsJob { data } => Ok(ToolResponse::success(data)),
@@ -9656,6 +9693,7 @@ pub fn preset_snapshot_omissions(
 
 /// `yeban_save_preset` 的施加：把 `plan` 里已校验的预制写进用户库。
 fn apply_save_preset(
+    project: Option<&YebanProjectV1>,
     preset: &Preset,
     path: &Path,
     overwritten: bool,
@@ -9668,6 +9706,37 @@ fn apply_save_preset(
         "instrument"
     };
     let omissions = preset_snapshot_omissions(preset.scope);
+    let mut warnings = Vec::new();
+    if preset.scope == yeban_model::preset::PresetScope::Track {
+        let mut present_omitted: Vec<String> = Vec::new();
+        if let Some(track) = project.and_then(|p| p.track(track_id).ok()) {
+            if track.color.is_some() {
+                present_omitted.push("trackColor".to_owned());
+            }
+            if !track.automation_lanes.is_empty() {
+                present_omitted.push(format!("automationLanes({})", track.automation_lanes.len()));
+            }
+            if !track.clips.is_empty() {
+                present_omitted.push(format!("clipPlacements({})", track.clips.len()));
+            }
+            if track.folder_id.is_some() {
+                present_omitted.push("folderId".to_owned());
+            }
+        }
+        if !present_omitted.is_empty() {
+            warnings.push(serde_json::json!({
+                "code": "presetFieldsOmitted",
+                "severity": "warning",
+                "blocking": false,
+                "trackId": track_id.to_canonical_string(),
+                "omittedFields": present_omitted,
+                "message": format!(
+                    "track preset snapshot omitted non-empty track state: {}",
+                    present_omitted.join(", ")
+                ),
+            }));
+        }
+    }
     Ok(ToolResponse::success(serde_json::json!({
         "saved": true,
         "id": preset.id,
@@ -9678,6 +9747,7 @@ fn apply_save_preset(
         "overwritten": overwritten,
         "trackId": track_id.to_canonical_string(),
         "notCaptured": omissions,
+        "warnings": warnings,
         "note": if omissions.is_empty() {
             "已写用户预制库；不改工程。要进工程包须保存工程（导出缺省带出用户预制）。".to_owned()
         } else {
@@ -10499,7 +10569,79 @@ fn proposal_warnings(
     // 不应当被后续 op 误报为「既有自动化被改指/移除」。
     warnings.extend(automation_lane_impact_warnings(base_project, ops));
     warnings.extend(internal_instrument_automation_warnings(project, ops));
+    warnings.extend(high_gain_headroom_warnings(project, ops));
     warnings
+}
+
+/// Detect excessive cumulative positive static gain boosts (> +6 dB) on audible
+/// tracks touched by the proposal so clipping risks are surfaced before render.
+fn high_gain_headroom_warnings(project: &YebanProjectV1, ops: &[Op]) -> Vec<Value> {
+    let mut touched_tracks: std::collections::BTreeSet<EntityId> =
+        std::collections::BTreeSet::new();
+    walk_ops(ops, &mut |op| match op {
+        Op::InsertDevice { track_id, .. }
+        | Op::SetTrackPreset { track_id, .. }
+        | Op::SetDeviceBypassed { track_id, .. } => {
+            touched_tracks.insert(*track_id);
+        }
+        Op::SetParam { target, .. } => {
+            touched_tracks.insert(target.track_id());
+        }
+        _ => {}
+    });
+    let mut out = Vec::new();
+    for tid in touched_tracks {
+        let Some(track) = project.tracks.get(&tid) else {
+            continue;
+        };
+        if !project.track_is_audible(tid) {
+            continue;
+        }
+        let mut device_boost_db = 0.0_f64;
+        for dev in &track.devices {
+            if dev.bypassed {
+                continue;
+            }
+            for param in &dev.params {
+                if matches!(
+                    param.name.to_ascii_lowercase().as_str(),
+                    "input_gain_db"
+                        | "output_gain_db"
+                        | "strip_input_gain_db"
+                        | "strip_output_gain_db"
+                        | "trim_db"
+                        | "output_db"
+                        | "exciter_trim_db"
+                        | "comb_output_db"
+                        | "delay_output_db"
+                        | "makeup_db"
+                ) && param.value.is_finite()
+                    && param.value > 0.0
+                {
+                    device_boost_db += f64::from(param.value);
+                }
+            }
+        }
+        let fader_boost_db = f64::from(track.volume_db.max(0.0));
+        let total_boost_db = fader_boost_db + device_boost_db;
+        if total_boost_db > 6.0 {
+            out.push(serde_json::json!({
+                "code": "highGainHeadroomRisk",
+                "severity": "warning",
+                "blocking": false,
+                "trackId": tid.to_canonical_string(),
+                "trackName": track.name,
+                "totalPositiveBoostDb": (total_boost_db * 100.0).round() / 100.0,
+                "faderDb": track.volume_db,
+                "devicePositiveBoostDb": (device_boost_db * 100.0).round() / 100.0,
+                "message": format!(
+                    "audible track `{}` has +{:.1} dB cumulative positive gain boost (fader {:+.1} dB, devices +{:.1} dB); internal device ceilings may hard-clip or master may clip",
+                    track.name, total_boost_db, track.volume_db, device_boost_db
+                ),
+            }));
+        }
+    }
+    out
 }
 
 /// 本次批里**只新建了片段池条目、没有任何摆放**的片段：明确告知调用方它不会发声。

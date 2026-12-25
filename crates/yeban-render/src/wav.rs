@@ -310,8 +310,23 @@ impl core::error::Error for WavPublishError {
 /// 这是给调用方做早拒绝的入口；[`write_plain_wav_to_target`] 自己也会在
 /// 创建临时文件前调用同一份判据（防止绕过预检的调用方）。
 pub fn preflight_wav_target(target: WavWriteTarget<'_>) -> Result<(), WavPublishError> {
-    let temp_path = temporary_sibling(target.path())?;
-    check_wav_target_path(target.path(), &temp_path)
+    let path = target.path();
+    if let Ok(meta) = std::fs::symlink_metadata(path) {
+        let non_regular = (meta.file_type().is_symlink() && std::fs::metadata(path).is_err())
+            || meta.is_dir()
+            || std::fs::metadata(path).is_ok_and(|m| !m.is_file());
+        if non_regular {
+            return Err(WavPublishError::Write(WavError::Io(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                format!(
+                    "output target is not a regular file (FIFO/device/socket/dir/dangling symlink): {}",
+                    path.display()
+                ),
+            ))));
+        }
+    }
+    let temp_path = temporary_sibling(path)?;
+    check_wav_target_path(path, &temp_path)
 }
 
 /// 普通 WAV 的容器计划：预估文件大小超过 RIFF 上限时自动升级 RF64

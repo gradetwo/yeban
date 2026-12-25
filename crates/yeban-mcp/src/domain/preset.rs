@@ -1829,6 +1829,10 @@ pub struct ApplyPlan {
     pub sends_skipped: Vec<String>,
     /// 实际动了的类别。
     pub categories: Vec<String>,
+    /// 推子被预设改写前后的 `(old_db, new_db)`。
+    pub fader_changed: Option<(f32, f32)>,
+    /// 声像被预设改写前后的 `(old_pan, new_pan)`。
+    pub pan_changed: Option<(f32, f32)>,
 }
 
 /// 给一条轨拍一张**应用前**快照：处理参数（通道条 / 四件 / 发送 / 宏）＋
@@ -2348,17 +2352,20 @@ pub fn build_apply_ops(
         }
         applied.push("macros".to_owned());
     }
+    let mut fader_changed: Option<(f32, f32)> = None;
+    let mut pan_changed: Option<(f32, f32)> = None;
     if categories.contains(&"mix") {
         // T-FIX-2017105：整轨快照捕获的推子/声像/静音/独奏必须真实恢复，
         // 不得捕获了却静默丢弃；旧文件只有 mute/solo 时只恢复写了的项。
         if let Some(mix) = preset.mix {
             // 乐器预制（Instrument scope，含全部工厂预制）里的 fader_db 只是快照缺省 0 dB；
             // 应用到已有混音轨道时不得把用户推子抬回 0 dB（否则静默改响度并削波）。
-            // 只有整轨快照（Track scope）才恢复推子。
+            // 只有整轨快照（Track scope）才恢复推子与声像。
             if preset.scope == PresetScope::Track
                 && let Some(fader_db) = mix.fader_db
                 && fader_db != track.volume_db
             {
+                fader_changed = Some((track.volume_db, fader_db));
                 ops.push(Op::SetParam {
                     target: AutomationTarget::TrackVolume {
                         track_id: *track_id,
@@ -2367,9 +2374,11 @@ pub fn build_apply_ops(
                     new_val: fader_db,
                 });
             }
-            if let Some(pan) = mix.pan
+            if preset.scope == PresetScope::Track
+                && let Some(pan) = mix.pan
                 && pan != track.pan
             {
+                pan_changed = Some((track.pan, pan));
                 ops.push(Op::SetParam {
                     target: AutomationTarget::TrackPan {
                         track_id: *track_id,
@@ -2446,6 +2455,8 @@ pub fn build_apply_ops(
         ops,
         sends_skipped,
         categories: applied,
+        fader_changed,
+        pan_changed,
     })
 }
 

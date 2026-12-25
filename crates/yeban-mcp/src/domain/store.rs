@@ -460,6 +460,23 @@ pub fn load_project(path: &Path) -> Result<LoadedProject, Fault> {
 
 /// 以流式上限读入文件原始字节（保留 [`std::io::ErrorKind`] 供调用方分类错误）。
 pub(crate) fn read_bounded_io(path: &Path, max_bytes: u64) -> std::io::Result<Vec<u8>> {
+    // Reject FIFOs, device nodes, sockets, and directories before `open()` so
+    // non-regular inputs never block forever on open/read.
+    let meta = fs::symlink_metadata(path)?;
+    if meta.file_type().is_symlink() {
+        let followed = fs::metadata(path)?;
+        if !followed.is_file() {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                format!("input path is not a regular file: {}", path.display()),
+            ));
+        }
+    } else if !meta.is_file() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            format!("input path is not a regular file: {}", path.display()),
+        ));
+    }
     let file = fs::File::open(path)?;
     let mut bytes = Vec::new();
     let mut limited = std::io::Read::take(file, max_bytes.saturating_add(1));
@@ -1202,36 +1219,11 @@ fn guard_file_output_inner(
     sandbox_project_path: Option<&Path>,
     expected_extensions: Option<&[&str]>,
 ) -> Result<(), Fault> {
+    guard_file_output_inner_preamble(output)?;
     let resolved = resolve_target(output)?;
     guard_export_root(&resolved, output, sandbox_project_path)?;
-    // ISS-MXX60UTZ / ISS-MXX60U2C：先验目标类型（FIFO/设备/目录会阻塞写盘）
-    // 与悬空符号链接（resolve_target 的 lexical 回退会看不出其指向沙箱外）。
-    if let Ok(meta) = fs::symlink_metadata(output) {
-        if meta.file_type().is_symlink() && fs::metadata(output).is_err() {
-            return Err(fault_json!(
-                conflict,
-                format!("输出目标是悬空符号链接，拒绝写入：{}", output.display()),
-                "reason": "danglingSymlinkTarget",
-                "path": output.display().to_string(),
-            ));
-        }
-        if meta.is_dir() {
-            return Err(directory_fault(output));
-        }
-        if let Ok(followed) = fs::metadata(output)
-            && !followed.is_file()
-        {
-            return Err(fault_json!(
-                invalid_param,
-                format!(
-                    "输出目标不是普通文件（FIFO/设备/套接字等会阻塞写盘），拒绝导出：{}",
-                    output.display()
-                ),
-                "reason": "outputTargetNotRegularFile",
-                "path": output.display().to_string(),
-            ));
-        }
-    }
+    // ISS-MXX60UTZ / ISS-MXX60U2C: reject dangling symlinks, dirs, and non-regular files upfront.
+    reject_non_regular_output_target(output)?;
     if let Some(project) = project_path {
         if same_file(output, project)? || resolved == resolve_target(project)? {
             return Err(protected_fault(
@@ -1285,12 +1277,9 @@ fn guard_file_output_inner(
 
 /// 新建/另存工程：必须是 `.yeban` 文件，且不能是目录或受保护硬链接别名。
 pub(crate) fn guard_project_output(output: &Path) -> Result<(), Fault> {
+    reject_placeholder_output_path(output)?;
     let resolved = resolve_target(output)?;
-    if let Ok(metadata) = fs::metadata(output)
-        && metadata.is_dir()
-    {
-        return Err(directory_fault(output));
-    }
+    reject_non_regular_output_target(output)?;
     if is_lock_name(output) || is_lock_name(&resolved) {
         return Err(protected_fault(
             output,
@@ -1306,7 +1295,56 @@ pub(crate) fn guard_project_output(output: &Path) -> Result<(), Fault> {
     Ok(())
 }
 
-/// 生成目录产物（分轨 `outDir` / 诊断包目录）：本身不能是文件、工程或锁文件。
+/// Reject template placeholder paths such as `<output.wav>` or `{master.wav}`.
+fn reject_placeholder_output_path(output: &Path) -> Result<(), Fault> {
+    let raw = output.to_string_lossy();
+    let has_angle = raw.find('<').is_some_and(|i| raw[i + 1..].contains('>'));
+    let has_brace = raw.find('{').is_some_and(|i| raw[i + 1..].contains('}'));
+    if has_angle || has_brace {
+        return Err(fault_json!(
+            invalid_param,
+            format!("output path contains a template placeholder and was rejected: {raw}"),
+            "reason": "placeholderOutputPath",
+            "path": raw.into_owned(),
+        ));
+    }
+    Ok(())
+}
+
+/// Reject dangling symlinks, directories, and non-regular files (FIFO/device/socket).
+fn reject_non_regular_output_target(output: &Path) -> Result<(), Fault> {
+    if let Ok(meta) = fs::symlink_metadata(output) {
+        if meta.file_type().is_symlink() && fs::metadata(output).is_err() {
+            return Err(fault_json!(
+                conflict,
+                format!("output target is a dangling symlink, refusing write: {}", output.display()),
+                "reason": "danglingSymlinkTarget",
+                "path": output.display().to_string(),
+            ));
+        }
+        if meta.is_dir() {
+            return Err(directory_fault(output));
+        }
+        if let Ok(followed) = fs::metadata(output)
+            && !followed.is_file()
+        {
+            return Err(fault_json!(
+                invalid_param,
+                format!(
+                    "output target is not a regular file (FIFO/device/socket would block write), refusing export: {}",
+                    output.display()
+                ),
+                "reason": "outputTargetNotRegularFile",
+                "path": output.display().to_string(),
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn guard_file_output_inner_preamble(output: &Path) -> Result<(), Fault> {
+    reject_placeholder_output_path(output)
+}
 pub(crate) fn guard_directory_output(
     output: &Path,
     project_path: Option<&Path>,

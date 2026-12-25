@@ -1216,14 +1216,34 @@ pub fn is_placeholder(value: &str) -> bool {
 }
 
 fn is_placeholder_inner(inner: &str) -> bool {
-    if inner.is_empty()
-        || !inner
-            .chars()
-            .all(|c| c.is_ascii_lowercase() || c == ' ' || c == '-' || c == '_')
+    let normalized = inner.trim().to_ascii_lowercase();
+    if normalized.is_empty() {
+        return false;
+    }
+    let stem = [
+        ".wav",
+        ".flac",
+        ".mp3",
+        ".ogg",
+        ".mid",
+        ".midi",
+        ".musicxml",
+        ".xml",
+        ".mxl",
+        ".yeban",
+        ".json",
+    ]
+    .iter()
+    .find_map(|ext| normalized.strip_suffix(ext))
+    .unwrap_or(&normalized);
+    if stem.is_empty()
+        || !stem.chars().all(|c| {
+            c.is_ascii_lowercase() || c.is_ascii_digit() || c == ' ' || c == '-' || c == '_'
+        })
     {
         return false;
     }
-    if inner.contains(' ') {
+    if stem.contains(' ') {
         return true;
     }
     const SINGLE_WORDS: &[&str] = &[
@@ -1235,6 +1255,11 @@ fn is_placeholder_inner(inner: &str) -> bool {
         "path",
         "file",
         "dir",
+        "output",
+        "out",
+        "master",
+        "dest",
+        "target",
         "id",
         "uuid",
         "ulid",
@@ -1272,6 +1297,11 @@ fn is_placeholder_inner(inner: &str) -> bool {
         "path",
         "dir",
         "file",
+        "output",
+        "out",
+        "master",
+        "dest",
+        "target",
         "name",
         "here",
         "ulid",
@@ -1283,12 +1313,12 @@ fn is_placeholder_inner(inner: &str) -> bool {
         "value",
         "key",
     ];
-    if inner.contains('-') || inner.contains('_') {
-        return inner
+    if stem.contains('-') || stem.contains('_') {
+        return stem
             .split(['-', '_'])
             .any(|part| COMPOUND_PARTS.contains(&part));
     }
-    SINGLE_WORDS.contains(&inner)
+    SINGLE_WORDS.contains(&stem)
 }
 
 /// 从任意字符串里取出第一个占位符 token（如路径 `/tmp/x/<replace>` → `<replace>`）。

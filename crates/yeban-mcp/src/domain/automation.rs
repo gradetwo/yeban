@@ -696,15 +696,20 @@ pub(crate) fn plan_with_cached_digest(
 
     let lane: Option<&AutomationLane> = project.automation_lane(&target);
     let unit = serde_name(&target.nominal_unit());
-    let domain = lane
+    let param_domain = resolved_param_name
+        .as_deref()
+        .and_then(device_param_value_domain);
+    let lane_domain = lane
         .and_then(AutomationLane::effective_domain)
         .or_else(|| target.nominal_domain())
-        .map(|domain| (domain.min(), domain.max()))
-        .or_else(|| {
-            resolved_param_name
-                .as_deref()
-                .and_then(device_param_value_domain)
-        });
+        .map(|domain| (domain.min(), domain.max()));
+    // Intersect custom lane domains with DSP parameter bounds so a custom lane
+    // domain can only narrow, never widen, hardware/DSP contract bounds.
+    let domain = match (lane_domain, param_domain) {
+        (Some((l_min, l_max)), Some((p_min, p_max))) => Some((l_min.max(p_min), l_max.min(p_max))),
+        (Some(d), None) | (None, Some(d)) => Some(d),
+        (None, None) => None,
+    };
 
     let read_ticks = parse_read_ticks(arguments)?;
     let values_before = AutomationReading::read_batch(project, &target, &read_ticks)?;

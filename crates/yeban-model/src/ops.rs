@@ -2998,15 +2998,34 @@ impl Op {
         }
 
         match self {
-            Self::AddNote { track_id, .. }
-            | Self::DeleteNote { track_id, .. }
-            | Self::MoveNote { track_id, .. }
-            | Self::ModifyNoteVelocity { track_id, .. }
-            | Self::SetNoteTiming { track_id, .. }
-            | Self::SetNoteExpression { track_id, .. }
-            | Self::SetNotePitchShape { track_id, .. }
-            | Self::SetNotePitchBendPoint { track_id, .. }
-            | Self::AddClipPlacement { track_id, .. }
+            Self::AddNote {
+                track_id, clip_id, ..
+            }
+            | Self::DeleteNote {
+                track_id, clip_id, ..
+            }
+            | Self::MoveNote {
+                track_id, clip_id, ..
+            }
+            | Self::ModifyNoteVelocity {
+                track_id, clip_id, ..
+            }
+            | Self::SetNoteTiming {
+                track_id, clip_id, ..
+            }
+            | Self::SetNoteExpression {
+                track_id, clip_id, ..
+            }
+            | Self::SetNotePitchShape {
+                track_id, clip_id, ..
+            }
+            | Self::SetNotePitchBendPoint {
+                track_id, clip_id, ..
+            } => {
+                reject_if_frozen(doc, *track_id, self.name())?;
+                reject_if_clip_on_frozen_track(doc, *clip_id, self.name())
+            }
+            Self::AddClipPlacement { track_id, .. }
             | Self::RemoveClipPlacement { track_id, .. }
             | Self::MergeClipPlacements { track_id, .. }
             | Self::MoveClipPlacement { track_id, .. }

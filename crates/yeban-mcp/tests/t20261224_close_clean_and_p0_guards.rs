@@ -304,3 +304,146 @@ fn drum_note_map_rejects_fractional_keys_and_collisions() {
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn render_master_rejects_placeholder_output_paths() {
+    let dir = scratch_dir("placeholder-output");
+    let path = dir.join("proj.yeban");
+    let mut domain = Domain::new();
+    let _ = run_tool(
+        &mut domain,
+        "yeban_open_project",
+        json!({ "path": path.to_string_lossy(), "create": true, "seed": { "trackCount": 0 } }),
+    );
+    for bad in ["<output.wav>", "<master.wav>", "{output.wav}"] {
+        let bad_path = dir.join(bad);
+        let _ = plan_error(
+            &domain,
+            "yeban_render_master",
+            json!({ "outputPath": bad_path.to_string_lossy() }),
+        );
+        assert!(
+            !bad_path.exists(),
+            "placeholder output path must never be created: {bad}"
+        );
+    }
+    let _ = run_tool(
+        &mut domain,
+        "yeban_close_project",
+        json!({ "saveFirst": false }),
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn frozen_track_note_op_rejects_unfrozen_track_id_spoof() {
+    use yeban_model::ops::Op;
+    use yeban_model::{EntityId, MidiNote};
+
+    let dir = scratch_dir("frozen-note-bypass");
+    let path = dir.join("frozen.yeban");
+    let mut domain = Domain::new();
+    let _ = run_tool(
+        &mut domain,
+        "yeban_open_project",
+        json!({ "path": path.to_string_lossy(), "create": true, "seed": { "trackCount": 1 } }),
+    );
+    let queried = run_tool(
+        &mut domain,
+        "yeban_query_project",
+        json!({ "fields": ["tracks", "master_bus_track_id"], "limit": 1000 }),
+    );
+    let master_id: EntityId = queried["project"]["master_bus_track_id"]
+        .as_str()
+        .unwrap()
+        .parse()
+        .unwrap();
+    let tracks = queried["project"]["tracks"].as_object().unwrap();
+    let (track_id_str, track_val) = tracks
+        .iter()
+        .find(|(id, _)| id.as_str() != master_id.to_canonical_string())
+        .unwrap();
+    let track_id: EntityId = track_id_str.parse().unwrap();
+    let clip_id: EntityId = track_val["clips"]
+        .as_object()
+        .unwrap()
+        .values()
+        .next()
+        .unwrap()["clip_id"]
+        .as_str()
+        .unwrap()
+        .parse()
+        .unwrap();
+
+    let mut proj = domain.active_project().unwrap().clone();
+    proj.tracks.get_mut(&track_id).unwrap().frozen = Some(true);
+    let spoof = Op::AddNote {
+        track_id: master_id,
+        clip_id,
+        note: MidiNote::new(0, 480, 60, 100).unwrap(),
+    };
+    let err = spoof.apply(&mut proj).expect_err("must reject frozen clip");
+    assert!(
+        format!("{err}").to_ascii_lowercase().contains("frozen"),
+        "expected frozen error, got: {err}"
+    );
+    let _ = run_tool(
+        &mut domain,
+        "yeban_close_project",
+        json!({ "saveFirst": false }),
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn high_gain_proposal_emits_headroom_warning() {
+    let dir = scratch_dir("high-gain-warning");
+    let path = dir.join("gain.yeban");
+    let mut domain = Domain::new();
+    let _ = run_tool(
+        &mut domain,
+        "yeban_open_project",
+        json!({ "path": path.to_string_lossy(), "create": true, "seed": { "trackCount": 1 } }),
+    );
+    let queried = run_tool(
+        &mut domain,
+        "yeban_query_project",
+        json!({ "fields": ["tracks", "master_bus_track_id"], "limit": 1000 }),
+    );
+    let master = queried["project"]["master_bus_track_id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let track_id = queried["project"]["tracks"]
+        .as_object()
+        .unwrap()
+        .keys()
+        .find(|id| *id != &master)
+        .cloned()
+        .unwrap();
+    let edited = run_tool(
+        &mut domain,
+        "yeban_edit_notes",
+        json!({
+            "ops": [{
+                "kind": "setParam",
+                "trackId": track_id,
+                "lane": "TrackVolume",
+                "value": 12.0
+            }]
+        }),
+    );
+    let warnings = edited["warnings"].as_array().expect("warnings array");
+    assert!(
+        warnings
+            .iter()
+            .any(|w| w["code"] == json!("highGainHeadroomRisk")),
+        "expected highGainHeadroomRisk warning, got: {warnings:?}"
+    );
+    let _ = run_tool(
+        &mut domain,
+        "yeban_close_project",
+        json!({ "saveFirst": false }),
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}

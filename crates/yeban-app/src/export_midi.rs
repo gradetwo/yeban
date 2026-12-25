@@ -113,6 +113,23 @@ pub fn export_project_to_file_with_policy(
 ) -> Result<MidiExportReport, MidiExportError> {
     let path = prepare_midi_output_path(path.as_ref())?;
     let path = path.as_path();
+    if let Ok(meta) = std::fs::symlink_metadata(path) {
+        let non_regular = (meta.file_type().is_symlink() && std::fs::metadata(path).is_err())
+            || meta.is_dir()
+            || std::fs::metadata(path).is_ok_and(|m| !m.is_file());
+        if non_regular {
+            return Err(MidiExportError::Save(crate::save::SaveError::Write {
+                path: path.to_path_buf(),
+                source: std::io::Error::new(
+                    std::io::ErrorKind::InvalidInput,
+                    format!(
+                        "output target is not a regular file (FIFO/device/socket/dir/dangling symlink): {}",
+                        path.display()
+                    ),
+                ),
+            }));
+        }
+    }
     let existed = path.exists();
     if existed && !overwrite {
         return Err(MidiExportError::TargetExists {

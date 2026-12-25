@@ -1036,7 +1036,8 @@ export component ArrangementViewport inherits Rectangle {
                                 }
                             }
 
-                            if root.is-looping && root.cycle-end-px > root.cycle-start-px : Rectangle {
+                            Rectangle {
+                                visible: root.is-looping && (root.cycle-end-px > root.cycle-start-px || start_grip.dragging);
                                 x: root.cycle-start-px - root.scroll-x - 5px;
                                 y: 0px;
                                 width: 10px;
@@ -1068,7 +1069,8 @@ export component ArrangementViewport inherits Rectangle {
                                     }
                                 }
                             }
-                            if root.is-looping && root.cycle-end-px > root.cycle-start-px : Rectangle {
+                            Rectangle {
+                                visible: root.is-looping && (root.cycle-end-px > root.cycle-start-px || end_grip.dragging);
                                 x: root.cycle-end-px - root.scroll-x - 5px;
                                 y: 0px;
                                 width: 10px;

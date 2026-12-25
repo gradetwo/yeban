@@ -342,10 +342,21 @@ pub fn plan_slice_audio(call: &ToolCall) -> Result<Plan, Fault> {
         .map_err(slicer_fault)?;
     super::store::guard_directory_output(&out_dir, None)?;
     let overwrite = super::arg_bool(call, "overwrite", false);
-    if !overwrite {
-        for file in &plan.files {
-            let target = plan.out_dir.join(&file.name);
-            if target.symlink_metadata().is_ok() {
+    for file in &plan.files {
+        let target = plan.out_dir.join(&file.name);
+        if let Ok(meta) = target.symlink_metadata() {
+            let is_non_regular = (meta.file_type().is_symlink() && target.metadata().is_err())
+                || meta.is_dir()
+                || target.metadata().is_ok_and(|m| !m.is_file());
+            if is_non_regular {
+                return Err(fault_json!(
+                    invalid_param,
+                    format!("output target is not a regular file (FIFO/device/socket/dir/dangling symlink): {}", target.display()),
+                    "reason": "outputTargetNotRegularFile",
+                    "path": target.display().to_string(),
+                ));
+            }
+            if !overwrite {
                 return Err(fault_json!(
                     conflict,
                     format!("output target already exists, refusing to overwrite: {}", target.display()),
@@ -354,7 +365,20 @@ pub fn plan_slice_audio(call: &ToolCall) -> Result<Plan, Fault> {
                 ));
             }
         }
-        if plan.sfz_path.symlink_metadata().is_ok() {
+    }
+    if let Ok(meta) = plan.sfz_path.symlink_metadata() {
+        let is_non_regular = (meta.file_type().is_symlink() && plan.sfz_path.metadata().is_err())
+            || meta.is_dir()
+            || plan.sfz_path.metadata().is_ok_and(|m| !m.is_file());
+        if is_non_regular {
+            return Err(fault_json!(
+                invalid_param,
+                format!("output target is not a regular file (FIFO/device/socket/dir/dangling symlink): {}", plan.sfz_path.display()),
+                "reason": "outputTargetNotRegularFile",
+                "path": plan.sfz_path.display().to_string(),
+            ));
+        }
+        if !overwrite {
             return Err(fault_json!(
                 conflict,
                 format!("output target already exists, refusing to overwrite: {}", plan.sfz_path.display()),
@@ -566,13 +590,26 @@ pub fn plan_polish_vocal(call: &ToolCall) -> Result<Plan, Fault> {
     let input = require_path(call, "path")?;
     let out_path = require_path(call, "outPath")?;
     let overwrite = super::arg_bool(call, "overwrite", false);
-    if !overwrite && out_path.symlink_metadata().is_ok() {
-        return Err(fault_json!(
-            conflict,
-            format!("output target already exists, refusing to overwrite: {}", out_path.display()),
-            "reason": "exportTargetExists",
-            "path": out_path.display().to_string(),
-        ));
+    if let Ok(meta) = out_path.symlink_metadata() {
+        let is_non_regular = (meta.file_type().is_symlink() && out_path.metadata().is_err())
+            || meta.is_dir()
+            || out_path.metadata().is_ok_and(|m| !m.is_file());
+        if is_non_regular {
+            return Err(fault_json!(
+                invalid_param,
+                format!("output target is not a regular file (FIFO/device/socket/dir/dangling symlink): {}", out_path.display()),
+                "reason": "outputTargetNotRegularFile",
+                "path": out_path.display().to_string(),
+            ));
+        }
+        if !overwrite {
+            return Err(fault_json!(
+                conflict,
+                format!("output target already exists, refusing to overwrite: {}", out_path.display()),
+                "reason": "exportTargetExists",
+                "path": out_path.display().to_string(),
+            ));
+        }
     }
     let mut gate_params = NoiseGateParams::default();
     if let Some(threshold_db) = optional_number(call, "gateThresholdDb")? {

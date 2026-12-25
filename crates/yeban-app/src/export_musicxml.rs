@@ -19,7 +19,32 @@ pub fn export_project_musicxml(project: &YebanProjectV1) -> Result<MusicXmlExpor
     Ok(export)
 }
 
-/// 工程 → `.musicxml` 文件（UTF-8）。
+/// Reject dangling symlinks, directories, and non-regular files (FIFO/device/socket)
+/// so write/rename never hangs or corrupts special files.
+fn reject_non_regular_target(path: &Path) -> Result<(), String> {
+    if let Ok(meta) = std::fs::symlink_metadata(path) {
+        if meta.file_type().is_symlink() && std::fs::metadata(path).is_err() {
+            return Err(format!(
+                "output target is a dangling symlink: {}",
+                path.display()
+            ));
+        }
+        if meta.is_dir() {
+            return Err(format!("output target is a directory: {}", path.display()));
+        }
+        if let Ok(followed) = std::fs::metadata(path)
+            && !followed.is_file()
+        {
+            return Err(format!(
+                "output target is not a regular file (FIFO/device/socket): {}",
+                path.display()
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// 工程 → `.musicxml` 文件（UTF-8，原子写盘）。
 pub fn write_project_musicxml(
     project: &YebanProjectV1,
     path: &Path,
@@ -27,9 +52,10 @@ pub fn write_project_musicxml(
     if let Some(rejection) = musicxml_export_extension_rejection(path) {
         return Err(rejection);
     }
+    reject_non_regular_target(path)?;
     let export = export_project_musicxml(project)?;
-    std::fs::write(path, export.xml.as_bytes())
-        .map_err(|error| format!("写入 `{}` 失败: {error}", path.display()))?;
+    crate::save::write_file_atomically(export.xml.as_bytes(), path)
+        .map_err(|error| format!("failed to write `{}`: {error}", path.display()))?;
     Ok(export)
 }
 

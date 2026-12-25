@@ -104,7 +104,9 @@ pub fn collect(
         };
         let sfz_hash = AssetHash::of_bytes(text.as_bytes());
         map.insert(binding.to_owned(), sfz_hash.as_str().to_owned());
-        added.insert(sfz_hash, text.as_bytes().to_vec());
+        if !assets.contains_key(&sfz_hash) {
+            added.insert(sfz_hash, text.as_bytes().to_vec());
+        }
         for (raw, key) in triggered {
             let Some(bytes) = resolve_sample_bytes(
                 project_path,
@@ -125,7 +127,9 @@ pub fn collect(
             };
             let hash = AssetHash::of_bytes(&bytes);
             map.insert(key, hash.as_str().to_owned());
-            added.insert(hash, bytes);
+            if !assets.contains_key(&hash) {
+                added.insert(hash, bytes);
+            }
         }
     }
     // REQ-02: 卷积混响外置 IR 文件（.wav/.aif/.aiff，<= 16 MiB）随工程内嵌至 CAS
@@ -146,13 +150,17 @@ pub fn collect(
             {
                 let hash = AssetHash::of_bytes(&bytes);
                 map.insert(spec.to_owned(), hash.as_str().to_owned());
-                added.insert(hash, bytes);
+                if !assets.contains_key(&hash) {
+                    added.insert(hash, bytes);
+                }
                 continue;
             }
             if let Some(bytes) = embedded_bytes(project, assets, spec) {
                 let hash = AssetHash::of_bytes(&bytes);
                 map.insert(spec.to_owned(), hash.as_str().to_owned());
-                added.insert(hash, bytes);
+                if !assets.contains_key(&hash) {
+                    added.insert(hash, bytes);
+                }
                 continue;
             }
             missing.push(MissingSample {

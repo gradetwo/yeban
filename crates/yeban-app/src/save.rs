@@ -753,6 +753,23 @@ where
             source: Box::new(source),
         }
     })?;
+    if let Ok(meta) = std::fs::symlink_metadata(&path) {
+        let non_regular = (meta.file_type().is_symlink() && std::fs::metadata(&path).is_err())
+            || meta.is_dir()
+            || std::fs::metadata(&path).is_ok_and(|m| !m.is_file());
+        if non_regular {
+            return Err(SaveError::Write {
+                path: path.clone(),
+                source: std::io::Error::new(
+                    std::io::ErrorKind::InvalidInput,
+                    format!(
+                        "output target is not a regular file (FIFO/device/socket/dir/dangling symlink): {}",
+                        path.display()
+                    ),
+                ),
+            });
+        }
+    }
     let file_name = file_name_of(&path)?;
 
     let temp_name = format!(

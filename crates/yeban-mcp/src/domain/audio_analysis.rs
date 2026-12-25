@@ -1156,6 +1156,12 @@ pub fn match_reference_directory_v2(
             && delta_db_opt.is_some()
             && let Some(target_track) = updated_project.tracks.get_mut(&track.id)
         {
+            if target_track.is_frozen() {
+                return Err(Fault::conflict_msg(format!(
+                    "track `{}` is frozen; unfreeze it before running reference gain calibration",
+                    target_track.name
+                )));
+            }
             if let Some((dev_idx, dev_id, _)) = existing_cal {
                 if let Some(dev) = target_track.devices.get_mut(dev_idx) {
                     if let Some(param) = dev.params.iter_mut().find(|p| {
@@ -1348,6 +1354,12 @@ pub fn calibrate_reverb_wet_dry(
             && let Some(track) = updated_project.tracks.get_mut(&tid)
             && let Some(dev) = track.devices.iter_mut().find(|d| d.id == did)
         {
+            if track.is_frozen() {
+                return Err(Fault::conflict_msg(format!(
+                    "track `{}` is frozen; unfreeze it before calibrating reverb wet/dry trim",
+                    track.name
+                )));
+            }
             if let Some(param) = dev.params.iter_mut().find(|p| {
                 matches!(
                     p.name.to_ascii_lowercase().as_str(),
