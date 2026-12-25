@@ -2,7 +2,7 @@
 //!
 //! 活尖端 feb462db3。判据：
 //! 1. `builtin_effect_device(BuiltinEffect::Delay)` 给出名 `"Delay"` 的内置效果器，
-//!    含全部 9 个 `delay_*` 契约参数，且 `delay_mix` 为一键插入可听缺省 0.3，
+//!    含全部 11 个 `delay_*` 契约参数，且 `delay_mix` 为一键插入可听缺省 0.3，
 //!    全部参数值落在契约 min/max 内；
 //! 2. `device_insert_ops` 对展示轨产出单条 `Op::InsertDevice`（追加到链尾）；
 //! 3. 该设备经 `InsertChain::from_devices` 投影后延迟级非空（参数接通渲染链）；
@@ -47,7 +47,7 @@ fn delay_builtin_device_has_all_delay_params_and_audible_mix() {
         .iter()
         .find(|group| group.id == "delay")
         .expect("契约须有 delay 分组");
-    assert_eq!(group.params.len(), 9, "delay 分组应有 9 个参数");
+    assert_eq!(group.params.len(), 11, "delay 分组应有 11 个参数（含 delay_output_db / delay_ceiling_db）");
     for spec in group.params {
         let param = device
             .params
