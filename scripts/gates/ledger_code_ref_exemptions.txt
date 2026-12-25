@@ -128,11 +128,9 @@ docs/ledger/app-zimmer-ui-notes.md sidebar_search.rs:287-291
 docs/ledger/app-zimmer-ui-notes.md src/host.rs:9164
 docs/ledger/app-zimmer-ui-notes.md src/input.rs:1418
 docs/ledger/app-zimmer-ui-notes.md src/main.rs:90
-docs/ledger/app-zimmer-ui-notes.md status_bar.slint:127-129
 docs/ledger/app-zimmer-ui-notes.md tests/clip_mute_toggle.rs:346
 docs/ledger/app-zimmer-ui-notes.md tests/d_ui_11_serve_header_gestures.rs:412
 docs/ledger/app-zimmer-ui-notes.md tests/mixer_keyboard_switch.rs:146
-docs/ledger/app-zimmer-ui-notes.md ui/status_bar.slint:131
 docs/ledger/app-zimmer-ui-notes.md ui/transport.slint:673
 docs/ledger/app-zimmer-ui-notes.md ui/transport.slint:711
 docs/ledger/app-zimmer-ui-notes.md widgets/cupertino/button.slint:155
@@ -229,7 +227,6 @@ docs/ledger/engine-mix-notes.md crates/yeban-app/tests/live_ui_mcp.rs:1980
 docs/ledger/engine-mix-notes.md crates/yeban-app/tests/live_ui_mcp.rs:892
 docs/ledger/engine-mix-notes.md limiter.rs:891
 docs/ledger/engine-mix-notes.md live_ui_mcp.rs:892
-docs/ledger/engine-mix-notes.md mixer.rs:908
 
 # docs/ledger/engine-rt-notes.md
 docs/ledger/engine-rt-notes.md check_docs_links.py:40-51
@@ -242,7 +239,6 @@ docs/ledger/engine-rt-notes.md run-gates.sh:34
 docs/ledger/engine-sound-notes.md lib.rs:304
 docs/ledger/engine-sound-notes.md ring.rs:572
 docs/ledger/engine-sound-notes.md rt.rs:9394
-docs/ledger/engine-sound-notes.md synth.rs:4119
 
 # docs/ledger/feature-alignment.md
 docs/ledger/feature-alignment.md commit.rs:1442
@@ -488,7 +484,6 @@ docs/ledger/phase-status.md container_store.rs:438
 docs/ledger/phase-status.md crates/yeban-app/src/mcp_mount/embedded_digest.rs:1795
 docs/ledger/phase-status.md crates/yeban-app/src/midi_notes.rs:1195
 docs/ledger/phase-status.md crates/yeban-app/src/test_port_adapter.rs:3035
-docs/ledger/phase-status.md crates/yeban-model/src/ops.rs:5880
 docs/ledger/phase-status.md crates/yeban-vst/src/lib.rs:4
 docs/ledger/phase-status.md device_param_automation_export.rs:1082-1088
 docs/ledger/phase-status.md device_rack_narrow_window.rs:414
@@ -652,12 +647,10 @@ docs/ledger/phase-status.md modulation.rs:518-520
 docs/ledger/phase-status.md modulation.rs:636
 docs/ledger/phase-status.md modulation.rs:972
 docs/ledger/phase-status.md new_project_registration.rs:122
-docs/ledger/phase-status.md notes.rs:11158
 docs/ledger/phase-status.md notes.rs:13098
 docs/ledger/phase-status.md notes.rs:14747
 docs/ledger/phase-status.md op_reachability.rs:136-153
 docs/ledger/phase-status.md ops.rs:11131
-docs/ledger/phase-status.md ops.rs:5888
 docs/ledger/phase-status.md oscillator.rs:758
 docs/ledger/phase-status.md out/app.rs:22576
 docs/ledger/phase-status.md pdc.rs:383

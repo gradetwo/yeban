@@ -396,13 +396,13 @@ export component ArrangementViewport inherits Rectangle {
             && root.rename-draft != "" {
             root.track-rename(index, root.rename-draft);
         }
-        root.rename-track-index = -1;
         root.rename-track-id = -1;
+        root.rename-track-index = -1;
         root.request-focus-shortcut-layer();
     }
     function cancel-track-rename() {
-        root.rename-track-index = -1;
         root.rename-track-id = -1;
+        root.rename-track-index = -1;
         root.request-focus-shortcut-layer();
     }
     property <string> clip-context-clip-ulid: "";

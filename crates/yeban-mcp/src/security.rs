@@ -1054,7 +1054,11 @@ impl TokenFileLock {
                     let _ = file.write_all(std::process::id().to_string().as_bytes());
                     return Ok(Self { lock_path });
                 }
-                Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => {
+                Err(err)
+                    if err.kind() == std::io::ErrorKind::AlreadyExists
+                        || (cfg!(windows)
+                            && err.kind() == std::io::ErrorKind::PermissionDenied) =>
+                {
                     if let Ok(meta) = fs::metadata(&lock_path)
                         && let Ok(modified) = meta.modified()
                         && std::time::SystemTime::now()
