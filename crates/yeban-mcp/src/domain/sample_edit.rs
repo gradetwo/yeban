@@ -345,10 +345,8 @@ pub fn plan_slice_audio(call: &ToolCall) -> Result<Plan, Fault> {
     for file in &plan.files {
         let target = plan.out_dir.join(&file.name);
         if let Ok(meta) = target.symlink_metadata() {
-            let is_non_regular = (meta.file_type().is_symlink() && target.metadata().is_err())
-                || meta.is_dir()
-                || target.metadata().is_ok_and(|m| !m.is_file());
-            if is_non_regular {
+            let is_special_or_dir = meta.is_dir() || target.metadata().is_ok_and(|m| !m.is_file());
+            if is_special_or_dir {
                 return Err(fault_json!(
                     invalid_param,
                     format!("output target is not a regular file (FIFO/device/socket/dir/dangling symlink): {}", target.display()),
@@ -364,13 +362,20 @@ pub fn plan_slice_audio(call: &ToolCall) -> Result<Plan, Fault> {
                     "path": target.display().to_string(),
                 ));
             }
+            if meta.file_type().is_symlink() && target.metadata().is_err() {
+                return Err(fault_json!(
+                    invalid_param,
+                    format!("output target is not a regular file (FIFO/device/socket/dir/dangling symlink): {}", target.display()),
+                    "reason": "outputTargetNotRegularFile",
+                    "path": target.display().to_string(),
+                ));
+            }
         }
     }
     if let Ok(meta) = plan.sfz_path.symlink_metadata() {
-        let is_non_regular = (meta.file_type().is_symlink() && plan.sfz_path.metadata().is_err())
-            || meta.is_dir()
-            || plan.sfz_path.metadata().is_ok_and(|m| !m.is_file());
-        if is_non_regular {
+        let is_special_or_dir =
+            meta.is_dir() || plan.sfz_path.metadata().is_ok_and(|m| !m.is_file());
+        if is_special_or_dir {
             return Err(fault_json!(
                 invalid_param,
                 format!("output target is not a regular file (FIFO/device/socket/dir/dangling symlink): {}", plan.sfz_path.display()),
@@ -383,6 +388,14 @@ pub fn plan_slice_audio(call: &ToolCall) -> Result<Plan, Fault> {
                 conflict,
                 format!("output target already exists, refusing to overwrite: {}", plan.sfz_path.display()),
                 "reason": "exportTargetExists",
+                "path": plan.sfz_path.display().to_string(),
+            ));
+        }
+        if meta.file_type().is_symlink() && plan.sfz_path.metadata().is_err() {
+            return Err(fault_json!(
+                invalid_param,
+                format!("output target is not a regular file (FIFO/device/socket/dir/dangling symlink): {}", plan.sfz_path.display()),
+                "reason": "outputTargetNotRegularFile",
                 "path": plan.sfz_path.display().to_string(),
             ));
         }
@@ -591,10 +604,8 @@ pub fn plan_polish_vocal(call: &ToolCall) -> Result<Plan, Fault> {
     let out_path = require_path(call, "outPath")?;
     let overwrite = super::arg_bool(call, "overwrite", false);
     if let Ok(meta) = out_path.symlink_metadata() {
-        let is_non_regular = (meta.file_type().is_symlink() && out_path.metadata().is_err())
-            || meta.is_dir()
-            || out_path.metadata().is_ok_and(|m| !m.is_file());
-        if is_non_regular {
+        let is_special_or_dir = meta.is_dir() || out_path.metadata().is_ok_and(|m| !m.is_file());
+        if is_special_or_dir {
             return Err(fault_json!(
                 invalid_param,
                 format!("output target is not a regular file (FIFO/device/socket/dir/dangling symlink): {}", out_path.display()),
@@ -607,6 +618,14 @@ pub fn plan_polish_vocal(call: &ToolCall) -> Result<Plan, Fault> {
                 conflict,
                 format!("output target already exists, refusing to overwrite: {}", out_path.display()),
                 "reason": "exportTargetExists",
+                "path": out_path.display().to_string(),
+            ));
+        }
+        if meta.file_type().is_symlink() && out_path.metadata().is_err() {
+            return Err(fault_json!(
+                invalid_param,
+                format!("output target is not a regular file (FIFO/device/socket/dir/dangling symlink): {}", out_path.display()),
+                "reason": "outputTargetNotRegularFile",
                 "path": out_path.display().to_string(),
             ));
         }

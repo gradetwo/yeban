@@ -2360,7 +2360,7 @@ pub fn build_apply_ops(
         if let Some(mix) = preset.mix {
             // 乐器预制（Instrument scope，含全部工厂预制）里的 fader_db 只是快照缺省 0 dB；
             // 应用到已有混音轨道时不得把用户推子抬回 0 dB（否则静默改响度并削波）。
-            // 只有整轨快照（Track scope）才恢复推子与声像。
+            // 只有整轨快照（Track scope）才恢复推子。
             if preset.scope == PresetScope::Track
                 && let Some(fader_db) = mix.fader_db
                 && fader_db != track.volume_db
@@ -2374,8 +2374,7 @@ pub fn build_apply_ops(
                     new_val: fader_db,
                 });
             }
-            if preset.scope == PresetScope::Track
-                && let Some(pan) = mix.pan
+            if let Some(pan) = mix.pan
                 && pan != track.pan
             {
                 pan_changed = Some((track.pan, pan));

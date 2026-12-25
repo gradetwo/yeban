@@ -59,18 +59,29 @@ impl AutomationReading {
         target: &AutomationTarget,
         ticks: &[u64],
     ) -> Result<Vec<Self>, Fault> {
+        Self::read_batch_with_lane(project, project.automation_lane(target), target, ticks)
+    }
+
+    fn read_batch_with_lane(
+        project: &YebanProjectV1,
+        lane: Option<&AutomationLane>,
+        target: &AutomationTarget,
+        ticks: &[u64],
+    ) -> Result<Vec<Self>, Fault> {
         if ticks.is_empty() {
             return Ok(Vec::new());
         }
-        let automation_values = project
-            .automation_values_at(target, ticks)
+        target
+            .validate_against(project)
             .map_err(|error| error::from_model("自动化求值", &error))?;
+        let read_enabled = lane.is_some_and(|lane| lane.read_enabled);
+        let automation_values = match lane {
+            Some(lane) if lane.read_enabled => lane.values_at(ticks),
+            _ => vec![None; ticks.len()],
+        };
         let static_value = target
             .static_value(project)
             .map_err(|error| error::from_model("静态值读取", &error))?;
-        let read_enabled = project
-            .automation_lane(target)
-            .is_some_and(|lane| lane.read_enabled);
         let mut out = Vec::with_capacity(ticks.len());
         for (&tick, automation_value) in ticks.iter().zip(automation_values) {
             let (effective_value, source) = match automation_value {
@@ -741,7 +752,7 @@ pub(crate) fn plan_with_cached_digest(
     let mut writes: Vec<AutomationWrite> = Vec::new();
     let mut values_after = None;
     let mut digest_after = None;
-    let mut simulated_project: Option<YebanProjectV1> = None;
+    let mut simulated_lane: Option<AutomationLane> = None;
     let has_point = arguments.get("point").is_some();
     let has_points = arguments.get("points").is_some();
     if has_point && has_points {
@@ -772,7 +783,11 @@ pub(crate) fn plan_with_cached_digest(
                 "received": items.len(),
             ));
         }
-        let mut simulated = project.clone();
+        // Clone only the single target lane instead of the entire project (10k+ untouched notes).
+        let mut sim_lane = lane
+            .cloned()
+            .unwrap_or_else(|| AutomationLane::implicit(target));
+        let mut lane_exists_in_sim = lane.is_some();
         for (idx, raw_item) in items.iter().enumerate() {
             let item_args = match raw_item.as_object().and_then(|o| o.get("pointId")) {
                 Some(pid) => {
@@ -782,7 +797,11 @@ pub(crate) fn plan_with_cached_digest(
                 }
                 None => Map::new(),
             };
-            let current_lane = simulated.automation_lane(&target);
+            let current_lane = if lane_exists_in_sim {
+                Some(&sim_lane)
+            } else {
+                None
+            };
             let (point_id, point) =
                 parse_point(&item_args, raw_item, &target_label, domain, current_lane).map_err(
                     |err| match err {
@@ -802,14 +821,17 @@ pub(crate) fn plan_with_cached_digest(
             if old_point == Some(point) {
                 continue;
             }
+            point
+                .validate()
+                .map_err(|error| error::from_model("automation point validate", &error))?;
             let op = Op::SetAutomationPoint {
                 target,
                 point_id,
                 old_point,
                 new_point: point,
             };
-            op.apply(&mut simulated)
-                .map_err(|error| error::from_model("automation batch point simulate", &error))?;
+            sim_lane.points.insert(point_id, point);
+            lane_exists_in_sim = true;
             writes.push(AutomationWrite {
                 point_id,
                 tick: point.tick,
@@ -823,28 +845,45 @@ pub(crate) fn plan_with_cached_digest(
         if writes.is_empty() {
             values_after = Some(values_before.clone());
             digest_after = Some(digest_before.clone());
-            offline_render_support(project, &target)
+            offline_render_support_with_lane(project, lane, &target)
         } else {
-            // Validate only the affected lane instead of re-validating 10k untouched MIDI notes.
-            if let Some(sim_lane) = simulated.automation_lane(&target) {
-                sim_lane
-                    .validate()
-                    .map_err(|error| error::from_model("automation lane validate", &error))?;
+            if project
+                .track(&track_id)
+                .is_ok_and(|track| track.is_frozen())
+            {
+                writes[0]
+                    .op
+                    .apply(&mut project.clone())
+                    .map_err(|error| error::from_model("automation point simulate", &error))?;
             }
-            let after = AutomationReading::read_batch(&simulated, &target, &read_ticks)?;
+            // Validate only the affected lane instead of re-validating 10k untouched MIDI notes.
+            sim_lane
+                .validate()
+                .map_err(|error| error::from_model("automation lane validate", &error))?;
+            let after = AutomationReading::read_batch_with_lane(
+                project,
+                Some(&sim_lane),
+                &target,
+                &read_ticks,
+            )?;
             values_after = Some(after);
             let is_dry_run = arguments
                 .get("dryRun")
                 .and_then(Value::as_bool)
                 .unwrap_or(false);
             if is_dry_run {
+                let mut simulated = project.clone();
+                for w in &writes {
+                    w.op.apply(&mut simulated)
+                        .map_err(|error| error::from_model("automation batch simulate", &error))?;
+                }
                 digest_after = Some(digest_of(&simulated)?);
             }
             if writes.len() == 1 {
                 write = writes.first().cloned();
             }
-            let support = offline_render_support(&simulated, &target);
-            simulated_project = Some(simulated);
+            let support = offline_render_support_with_lane(project, Some(&sim_lane), &target);
+            simulated_lane = Some(sim_lane);
             support
         }
     } else if let Some(raw_point) = arguments.get("point") {
@@ -854,29 +893,46 @@ pub(crate) fn plan_with_cached_digest(
             // ISS-MXW38WUG-D88E6A：同值重写不产生变更、不消耗撤销步。
             values_after = Some(values_before.clone());
             digest_after = Some(digest_before.clone());
-            offline_render_support(project, &target)
+            offline_render_support_with_lane(project, lane, &target)
         } else {
+            point
+                .validate()
+                .map_err(|error| error::from_model("automation point validate", &error))?;
             let op = Op::SetAutomationPoint {
                 target,
                 point_id,
                 old_point,
                 new_point: point,
             };
-            let mut simulated = project.clone();
-            op.apply(&mut simulated)
-                .map_err(|error| error::from_model("自动化点模拟", &error))?;
-            if let Some(sim_lane) = simulated.automation_lane(&target) {
-                sim_lane
-                    .validate()
-                    .map_err(|error| error::from_model("自动化点校验", &error))?;
+            if project
+                .track(&track_id)
+                .is_ok_and(|track| track.is_frozen())
+            {
+                op.apply(&mut project.clone())
+                    .map_err(|error| error::from_model("automation point simulate", &error))?;
             }
-            let after = AutomationReading::read_batch(&simulated, &target, &read_ticks)?;
+            let mut sim_lane = lane
+                .cloned()
+                .unwrap_or_else(|| AutomationLane::implicit(target));
+            sim_lane.points.insert(point_id, point);
+            sim_lane
+                .validate()
+                .map_err(|error| error::from_model("automation lane validate", &error))?;
+            let after = AutomationReading::read_batch_with_lane(
+                project,
+                Some(&sim_lane),
+                &target,
+                &read_ticks,
+            )?;
             values_after = Some(after);
             let is_dry_run = arguments
                 .get("dryRun")
                 .and_then(Value::as_bool)
                 .unwrap_or(false);
             if is_dry_run {
+                let mut simulated = project.clone();
+                op.apply(&mut simulated)
+                    .map_err(|error| error::from_model("automation point simulate", &error))?;
                 digest_after = Some(digest_of(&simulated)?);
             }
             let w = AutomationWrite {
@@ -890,17 +946,16 @@ pub(crate) fn plan_with_cached_digest(
             };
             write = Some(w.clone());
             writes.push(w);
-            let support = offline_render_support(&simulated, &target);
-            simulated_project = Some(simulated);
+            let support = offline_render_support_with_lane(project, Some(&sim_lane), &target);
+            simulated_lane = Some(sim_lane);
             support
         }
     } else {
-        offline_render_support(project, &target)
+        offline_render_support_with_lane(project, lane, &target)
     };
     let (applied_in_offline_render, residual_reason, offline_render_error) = offline_support;
 
-    let response_project = simulated_project.as_ref().unwrap_or(project);
-    let response_lane: Option<&AutomationLane> = response_project.automation_lane(&target);
+    let response_lane: Option<&AutomationLane> = simulated_lane.as_ref().or(lane);
     let points = response_lane
         .map(AutomationLane::points_in_tick_order)
         .unwrap_or_default();
@@ -939,14 +994,13 @@ pub(crate) fn plan_with_cached_digest(
 }
 
 /// `(applied, residual, probe_error)` —— 写侧读数的**唯一**计算处。
-fn offline_render_support(
+fn offline_render_support_with_lane(
     project: &YebanProjectV1,
+    lane: Option<&AutomationLane>,
     target: &AutomationTarget,
 ) -> (bool, Option<LaneResidual>, Option<String>) {
     let status = super::render::offline_lane_status(project, target);
-    let evaluable = project
-        .automation_lane(target)
-        .is_some_and(|lane| lane.read_enabled && !lane.points.is_empty());
+    let evaluable = lane.is_some_and(|lane| lane.read_enabled && !lane.points.is_empty());
     (evaluable && status.supported, status.residual, status.error)
 }
 

@@ -758,8 +758,9 @@ where
             || meta.is_dir()
             || std::fs::metadata(&path).is_ok_and(|m| !m.is_file());
         if non_regular {
-            return Err(SaveError::Write {
+            return Err(SaveError::Io {
                 path: path.clone(),
+                action: Cow::Borrowed("validate output target"),
                 source: std::io::Error::new(
                     std::io::ErrorKind::InvalidInput,
                     format!(

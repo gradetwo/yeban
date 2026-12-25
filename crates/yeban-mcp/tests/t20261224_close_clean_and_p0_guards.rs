@@ -320,7 +320,7 @@ fn render_master_rejects_placeholder_output_paths() {
         let _ = plan_error(
             &domain,
             "yeban_render_master",
-            json!({ "outputPath": bad_path.to_string_lossy() }),
+            json!({ "path": bad_path.to_string_lossy(), "format": "wav" }),
         );
         assert!(
             !bad_path.exists(),
@@ -380,7 +380,7 @@ fn frozen_track_note_op_rejects_unfrozen_track_id_spoof() {
     let spoof = Op::AddNote {
         track_id: master_id,
         clip_id,
-        note: MidiNote::new(0, 480, 60, 100).unwrap(),
+        note: MidiNote::new(EntityId::new(), 0, 60, 480),
     };
     let err = spoof.apply(&mut proj).expect_err("must reject frozen clip");
     assert!(

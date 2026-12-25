@@ -325,6 +325,7 @@ pub fn existing_target_files(
         out_dir: out_dir.to_path_buf(),
         track_ids: None,
         include_buses: false,
+        include_muted: false,
         sample_rate: None,
     };
     let mut targets: Vec<std::path::PathBuf> = stems::stem_target_paths(project, &request)
@@ -578,6 +579,7 @@ pub fn export_stems_with_progress_cancellable<B: AsRef<[u8]>>(
             stems::SkipReason::NotASourceNode => "notASourceNode",
             stems::SkipReason::EmptyTrack => "emptyTrack",
             stems::SkipReason::AuxReturnBus => "auxReturnBus",
+            stems::SkipReason::MutedTrack => "mutedTrack",
         };
         skipped_out.push(SkippedLine {
             track_id: skipped.track_id.to_canonical_string(),

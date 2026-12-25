@@ -118,8 +118,9 @@ pub fn export_project_to_file_with_policy(
             || meta.is_dir()
             || std::fs::metadata(path).is_ok_and(|m| !m.is_file());
         if non_regular {
-            return Err(MidiExportError::Save(crate::save::SaveError::Write {
+            return Err(MidiExportError::Save(crate::save::SaveError::Io {
                 path: path.to_path_buf(),
+                action: std::borrow::Cow::Borrowed("validate output target"),
                 source: std::io::Error::new(
                     std::io::ErrorKind::InvalidInput,
                     format!(

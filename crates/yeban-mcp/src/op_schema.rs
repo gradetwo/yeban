@@ -468,12 +468,15 @@ fn scene_object() -> Value {
 #[must_use]
 pub fn ops_items() -> Value {
     let mut items = json!({
+        "$defs": {
+            "Note": note_object(),
+        },
         "oneOf": [
             op(
                 "add",
                 "在目标片段里插入一个音符。操作对象上的多余键被**静默忽略**；`note` 里的未知键会被响亮拒绝",
                 &["kind", "note"],
-                json!({ "kind": kind("add"), "note": note_object() }),
+                json!({ "kind": kind("add"), "note": { "$ref": "#/$defs/Note" } }),
                 false,
             ),
             op(
@@ -483,7 +486,7 @@ pub fn ops_items() -> Value {
                 json!({ "kind": kind(ADD_CHORD_KIND), "notes": {
                     "type": "array",
                     "minItems": 1,
-                    "items": note_object(),
+                    "items": { "$ref": "#/$defs/Note" },
                     "description": "和弦内各音（与 `add` 的 `note` 同一形状；起点必须相同）",
                 } }),
                 true,
@@ -495,7 +498,7 @@ pub fn ops_items() -> Value {
                 json!({ "kind": kind(ADD_NOTES_KIND), "notes": {
                     "type": "array",
                     "minItems": 1,
-                    "items": note_object(),
+                    "items": { "$ref": "#/$defs/Note" },
                     "description": "本批音符（与 `add` 的 `note` 同一形状；起点各自独立）",
                 } }),
                 true,

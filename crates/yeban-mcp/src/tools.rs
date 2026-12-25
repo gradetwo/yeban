@@ -3914,7 +3914,7 @@ fn compact_tool_description(text: &str, budget: usize) -> String {
 }
 
 /// MCP `tools/list` 的结果：`{"tools":[…]}`（顺序 = 规范顺序，逐字节稳定）。
-fn compact_catalog_descriptions(value: &mut Value) {
+fn compact_input_schema(value: &mut Value, depth: usize) {
     const KEEP: [&str; 6] = [
         "顶层 `clipId`",
         "整片段",
@@ -3925,19 +3925,61 @@ fn compact_catalog_descriptions(value: &mut Value) {
     ];
     match value {
         Value::Object(map) => {
-            if let Some(Value::String(text)) = map.get_mut("description")
+            if depth >= 4 {
+                let keep_desc =
+                    map.get("description")
+                        .and_then(Value::as_str)
+                        .is_some_and(|text| {
+                            text.contains("顶层 `clipId`") || text.contains("未合并提案随工程")
+                        });
+                if !keep_desc {
+                    map.remove("description");
+                }
+            } else if let Some(Value::String(text)) = map.get_mut("description")
                 && !KEEP.iter().any(|marker| text.contains(marker))
-                && text.chars().count() > 125
+                && text.chars().count() > 48
             {
-                *text = format!("{}…", text.chars().take(125).collect::<String>());
+                *text = format!("{}…", text.chars().take(48).collect::<String>());
             }
             for child in map.values_mut() {
-                compact_catalog_descriptions(child);
+                compact_input_schema(child, depth + 1);
             }
         }
         Value::Array(items) => {
             for item in items {
-                compact_catalog_descriptions(item);
+                compact_input_schema(item, depth + 1);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn compact_output_schema(value: &mut Value, depth: usize) {
+    match value {
+        Value::Object(map) => {
+            map.remove("title");
+            let keep_desc = map
+                .get("description")
+                .and_then(Value::as_str)
+                .is_some_and(|text| text.contains("未合并提案随工程"));
+            if !keep_desc {
+                map.remove("description");
+            }
+            if map.get("additionalProperties") == Some(&Value::Bool(false)) {
+                map.remove("additionalProperties");
+            }
+            if depth >= 2 && map.contains_key("type") {
+                for key in ["properties", "required", "oneOf", "anyOf", "allOf"] {
+                    map.remove(key);
+                }
+            }
+            for child in map.values_mut() {
+                compact_output_schema(child, depth + 1);
+            }
+        }
+        Value::Array(items) => {
+            for item in items {
+                compact_output_schema(item, depth + 1);
             }
         }
         _ => {}
@@ -3966,10 +4008,11 @@ pub fn catalog() -> Value {
                     {
                         *items = crate::op_schema::ops_items();
                     }
-                    for key in ["inputSchema", "outputSchema"] {
-                        if let Some(schema) = tool.get_mut(key) {
-                            compact_catalog_descriptions(schema);
-                        }
+                    if let Some(schema) = tool.get_mut("inputSchema") {
+                        compact_input_schema(schema, 0);
+                    }
+                    if let Some(schema) = tool.get_mut("outputSchema") {
+                        compact_output_schema(schema, 0);
                     }
                 }
             }

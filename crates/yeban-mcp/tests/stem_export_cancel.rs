@@ -27,6 +27,7 @@ fn export(
         out_dir: out_dir.to_path_buf(),
         track_ids: None,
         include_buses: false,
+        include_muted: false,
         sample_rate: None,
     };
     let started = Instant::now();
