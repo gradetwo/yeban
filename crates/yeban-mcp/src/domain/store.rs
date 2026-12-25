@@ -937,6 +937,17 @@ pub fn write_project_atomic_with_details(path: &Path, bytes: &[u8]) -> Result<At
         |name| name.to_string_lossy().into_owned(),
     );
 
+    // Rotate `.bak` .. `.bak.(N-1)` before overwriting an existing `.yeban` file
+    // so MCP saves keep the same backup history as GUI saves.
+    if let Err(error) = yeban_model::container::backup::rotate_project_backups(
+        path,
+        yeban_model::container::backup::DEFAULT_BACKUP_GENERATIONS,
+    ) {
+        eprintln!(
+            "mcp backup rotation failed (save still proceeded): target={} error={error}",
+            path.display()
+        );
+    }
     let outcome = write_then_replace(&temp, path, bytes);
     if outcome.is_err() {
         let _ = fs::remove_file(&temp);

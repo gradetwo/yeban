@@ -75,6 +75,7 @@ pub mod loop_plan;
 pub mod lyrics;
 pub mod migration;
 pub mod music;
+pub mod note_ops;
 pub mod note_plan;
 pub mod ops;
 pub mod path_limits;

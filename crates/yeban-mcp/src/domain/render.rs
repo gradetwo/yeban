@@ -7133,6 +7133,134 @@ fn build_source(
                 }
             }
             ClipContent::Audio { asset, gain_db, .. } => {
+                // Parity with yeban-app/src/audio_clip.rs: when a placement belongs to a take group,
+                // render the active comped segments instead of only the host placement's clip_id.
+                if project.take_groups.contains_key(&placement.id) {
+                    let placement_start_frames =
+                        math::frames_at_tick(placement.start_tick, PPQ, &tempo, sample_rate);
+                    let source_start_raw =
+                        i64::try_from(placement.source_start_samples.unwrap_or(0))
+                            .unwrap_or(i64::MAX)
+                            .max(0);
+                    let fade_window = fade_by_placement.get(&placement.id).map(Arc::clone);
+                    let track_db = if bus_source { 0.0 } else { track.volume_db };
+                    let (left, right) = centered_pan_gains(source_pan, pan_gains);
+                    for segment in project.rendered_placement_segments(placement) {
+                        let Some(seg_clip) = project.clip_pool.get(&segment.clip_id) else {
+                            continue;
+                        };
+                        let ClipContent::Audio {
+                            asset: seg_asset,
+                            gain_db: seg_gain_db,
+                            ..
+                        } = &seg_clip.content
+                        else {
+                            continue;
+                        };
+                        let Some(combined_db) =
+                            clip_math::combined_gain_db(*seg_gain_db, track_db, audible)
+                        else {
+                            clips_gated = clips_gated.saturating_add(1);
+                            continue;
+                        };
+                        let seg_gain = db_to_linear(combined_db);
+                        let clip_pan = seg_clip
+                            .content
+                            .audio_mix()
+                            .map_or(0.0, |m| m.pan)
+                            .clamp(-1.0, 1.0);
+                        let (clip_l, clip_r) = centered_pan_gains(clip_pan, pan_gains);
+                        let (gain_l, gain_r) =
+                            (seg_gain * left * clip_l, seg_gain * right * clip_r);
+                        let Some(prepared) = resolve_asset(
+                            seg_asset,
+                            project,
+                            assets,
+                            sample_rate,
+                            cache,
+                            asset_reports,
+                        )?
+                        else {
+                            clips_unrendered = clips_unrendered.saturating_add(1);
+                            missing_audio_assets.push(MissingAudioAsset {
+                                node: track.id,
+                                track: track.name.clone(),
+                                hash: seg_asset.as_str().to_owned(),
+                                clip_id: segment.clip_id,
+                                placement_id: placement.id,
+                                original_path: project
+                                    .assets
+                                    .get(seg_asset)
+                                    .map(|m| m.original_path.clone())
+                                    .unwrap_or_default(),
+                            });
+                            continue;
+                        };
+                        let seg_start_frames =
+                            math::frames_at_tick(segment.start_tick, PPQ, &tempo, sample_rate);
+                        let seg_end_frames =
+                            math::frames_at_tick(segment.end_tick, PPQ, &tempo, sample_rate);
+                        let seg_len = seg_end_frames.saturating_sub(seg_start_frames);
+                        if seg_len == 0 {
+                            continue;
+                        }
+                        let seg_source_offset = source_start_raw.saturating_add(frames_i64(
+                            seg_start_frames.saturating_sub(placement_start_frames),
+                        ));
+                        let transform = seg_clip.content.audio_transform().unwrap_or_default();
+                        let raw_region_len = if transform.stretch_ratio == 1.0 {
+                            frames_i64(seg_len)
+                        } else {
+                            let v = (seg_len as f64 / f64::from(transform.stretch_ratio)).ceil();
+                            if !v.is_finite() || v <= 0.0 {
+                                1
+                            } else {
+                                v as i64
+                            }
+                        }
+                        .max(1);
+                        let key = (
+                            seg_asset.clone(),
+                            transform.stretch_ratio.to_bits(),
+                            transform.pitch_shift_cents.to_bits(),
+                            seg_source_offset,
+                            raw_region_len,
+                            transform.reverse,
+                        );
+                        let transformed = match transform_cache.get(&key) {
+                            Some(a) => Arc::clone(a),
+                            None => {
+                                let t = transformed_prepared(
+                                    &prepared,
+                                    transform,
+                                    sample_rate,
+                                    usize::try_from(seg_source_offset).unwrap_or(usize::MAX),
+                                    usize::try_from(raw_region_len).unwrap_or(usize::MAX),
+                                )?;
+                                transform_cache.insert(key.clone(), Arc::clone(&t));
+                                t
+                            }
+                        };
+                        let src_off = if transform.is_identity() {
+                            seg_source_offset
+                        } else {
+                            0
+                        };
+                        let entry = per_asset
+                            .entry(key)
+                            .or_insert_with(|| (Arc::clone(&transformed), Vec::new()));
+                        entry.1.push(ClipSpan {
+                            start: shift(frames_i64(seg_start_frames)),
+                            end: shift(frames_i64(seg_end_frames)),
+                            source_offset: src_off,
+                            gain_l,
+                            gain_r,
+                            fade_window: fade_window.clone(),
+                        });
+                    }
+                    audio_placements = audio_placements.saturating_add(1);
+                    continue;
+                }
                 let transform = clip.content.audio_transform().unwrap_or_default();
                 if !transform.is_identity() && placement.loop_repeat().is_some() {
                     return Err(render_failed(

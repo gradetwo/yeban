@@ -1,9 +1,13 @@
 //! `.yeban` 归档容器（规范 §5.3 / `ARCH-SEC-003`）—— 标准 ZIP 子集 + 两条 MUST 防御。
 
+pub mod backup;
 mod crc32;
 mod path;
 mod zip;
 
+pub use backup::{
+    DEFAULT_BACKUP_GENERATIONS, backup_path_for, list_project_backups, rotate_project_backups,
+};
 pub use path::{MAX_ENTRY_NAME_BYTES, normalize_entry_name};
 
 use std::collections::BTreeMap;

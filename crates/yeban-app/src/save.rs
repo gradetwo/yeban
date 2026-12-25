@@ -666,19 +666,13 @@ pub(crate) fn project_backup_path(path: &Path) -> PathBuf {
 }
 
 fn backup_existing_project_file(path: &Path) {
-    let is_project = path
-        .extension()
-        .and_then(|ext| ext.to_str())
-        .is_some_and(|ext| ext.eq_ignore_ascii_case("yeban"));
-    if !is_project || !path.is_file() {
-        return;
-    }
-    let backup = project_backup_path(path);
-    if let Err(error) = std::fs::copy(path, &backup) {
+    if let Err(error) = yeban_model::container::backup::rotate_project_backups(
+        path,
+        yeban_model::container::backup::DEFAULT_BACKUP_GENERATIONS,
+    ) {
         eprintln!(
-            "backup copy failed (save still proceeded): target={} backup={} error={error}",
+            "backup rotation failed (save still proceeded): target={} error={error}",
             path.display(),
-            backup.display()
         );
     }
 }

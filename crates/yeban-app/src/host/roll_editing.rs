@@ -1113,38 +1113,7 @@ pub fn split_ops_for(
     let Some((clip_id, track_id, _velocity)) = note_identity_for(project, note_id) else {
         return Vec::new();
     };
-    let note = ok_or_return!(project.note(&clip_id, &note_id), Vec::new());
-    let start = note.start_tick;
-    let end = some_or_return!(start.checked_add(note.duration_ticks), Vec::new());
-    if split_tick <= start || split_tick >= end {
-        return Vec::new();
-    }
-    let mut left = note.clone();
-    left.id = yeban_model::EntityId::new();
-    left.start_tick = start;
-    left.duration_ticks = split_tick - start;
-    let mut right = note.clone();
-    right.id = yeban_model::EntityId::new();
-    right.start_tick = split_tick;
-    right.duration_ticks = end - split_tick;
-    vec![
-        yeban_model::ops::Op::DeleteNote {
-            track_id,
-            clip_id,
-            note_id,
-            previous_note: note.clone(),
-        },
-        yeban_model::ops::Op::AddNote {
-            track_id,
-            clip_id,
-            note: left,
-        },
-        yeban_model::ops::Op::AddNote {
-            track_id,
-            clip_id,
-            note: right,
-        },
-    ]
+    yeban_model::note_ops::split_note_ops(project, track_id, clip_id, note_id, split_tick)
 }
 
 /// `[UI-NOTE-003]` 把"选中的音符身份"解析成待提交的 **`Op::AddNote` 副本集合**（纯函数, 有判据）。

@@ -1949,6 +1949,18 @@ pub enum NoteOp {
     },
     /// **整片段逆行**：音符起点在 [minStart, maxEnd] 区间内首尾镜像
     RetrogradeClip,
+    /// Split a single MIDI note at `split_tick` (lyrics stay on left half; bends partition).
+    SplitNote {
+        /// Target note ID.
+        note_id: EntityId,
+        /// Absolute split tick (must be strictly inside the note).
+        split_tick: u64,
+    },
+    /// Merge 2+ same-pitch MIDI notes in the top-level clip into one note.
+    MergeNotes {
+        /// Distinct note IDs to merge.
+        note_ids: Vec<EntityId>,
+    },
     /// **整片段人性化**：对每个音符施加**确定性**微时值与力度抖动
     HumanizeClip {
         /// 抖动种子（同（种子，轨）⇒ 同一份抖动）。
@@ -2472,6 +2484,8 @@ impl NoteOp {
             Self::QuantizeClip { .. } => QUANTIZE_CLIP_KIND,
             Self::InvertClip { .. } => INVERT_CLIP_KIND,
             Self::RetrogradeClip => RETROGRADE_CLIP_KIND,
+            Self::SplitNote { .. } => "splitNote",
+            Self::MergeNotes { .. } => "mergeNotes",
             Self::HumanizeClip { .. } => HUMANIZE_CLIP_KIND,
             Self::VelocityShapeClip { .. } => VELOCITY_SHAPE_CLIP_KIND,
             Self::ChordStaggerClip { .. } => CHORD_STAGGER_CLIP_KIND,
@@ -2550,6 +2564,8 @@ impl NoteOp {
                 | Self::QuantizeClip { .. }
                 | Self::InvertClip { .. }
                 | Self::RetrogradeClip
+                | Self::SplitNote { .. }
+                | Self::MergeNotes { .. }
                 | Self::HumanizeClip { .. }
                 | Self::VelocityShapeClip { .. }
                 | Self::ChordStaggerClip { .. }
@@ -2708,6 +2724,8 @@ impl NoteOp {
                 | Self::QuantizeClip { .. }
                 | Self::InvertClip { .. }
                 | Self::RetrogradeClip
+                | Self::SplitNote { .. }
+                | Self::MergeNotes { .. }
                 | Self::HumanizeClip { .. }
                 | Self::VelocityShapeClip { .. }
                 | Self::ChordStaggerClip { .. }
@@ -2752,6 +2770,8 @@ impl NoteOp {
                     | Self::QuantizeClip { .. }
                     | Self::InvertClip { .. }
                     | Self::RetrogradeClip
+                    | Self::SplitNote { .. }
+                    | Self::MergeNotes { .. }
                     | Self::HumanizeClip { .. }
                     | Self::VelocityShapeClip { .. }
                     | Self::ChordStaggerClip { .. }
@@ -3112,6 +3132,51 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                 "unknownRetrogradeClipField",
             )?;
             Ok(NoteOp::RetrogradeClip)
+        }
+        "splitNote" => {
+            reject_unknown_keys(
+                object,
+                &["kind", "noteId", "splitTick"],
+                "splitNote",
+                "unknownSplitNoteField",
+            )?;
+            let note_id = read_id(object, "noteId")?;
+            let split_tick = object
+                .get("splitTick")
+                .and_then(Value::as_u64)
+                .ok_or_else(|| {
+                    Fault::invalid_param_msg("`splitTick` must be a non-negative integer")
+                })?;
+            Ok(NoteOp::SplitNote {
+                note_id,
+                split_tick,
+            })
+        }
+        "mergeNotes" => {
+            reject_unknown_keys(
+                object,
+                &["kind", "noteIds"],
+                "mergeNotes",
+                "unknownMergeNotesField",
+            )?;
+            let Some(Value::Array(items)) = object.get("noteIds") else {
+                return Err(Fault::invalid_param_msg(
+                    "`noteIds` must be an array of ULIDs",
+                ));
+            };
+            let mut note_ids = Vec::with_capacity(items.len());
+            for item in items {
+                let Some(text) = item.as_str() else {
+                    return Err(Fault::invalid_param_msg(
+                        "`noteIds` entries must be strings",
+                    ));
+                };
+                note_ids
+                    .push(text.parse::<EntityId>().map_err(|_| {
+                        Fault::invalid_param_msg(format!("invalid noteId: {text}"))
+                    })?);
+            }
+            Ok(NoteOp::MergeNotes { note_ids })
         }
         HUMANIZE_CLIP_KIND => {
             reject_unknown_keys(
@@ -6953,12 +7018,67 @@ fn expand_clip_level_op(
                 .collect(),
         ));
     }
+    if let NoteOp::SplitNote {
+        note_id,
+        split_tick,
+    } = op
+    {
+        let model_ops = yeban_model::note_ops::split_note_ops(
+            project,
+            *track_id,
+            *clip_id,
+            *note_id,
+            *split_tick,
+        );
+        if model_ops.is_empty() {
+            return Err(Fault::invalid_param_msg(
+                "splitNote requires an existing note and splitTick strictly inside its span",
+            ));
+        }
+        return Ok(Some(
+            model_ops
+                .into_iter()
+                .filter_map(|mop| match mop {
+                    Op::DeleteNote { note_id, .. } => Some(NoteOp::Delete {
+                        note_id,
+                        clip_id: None,
+                    }),
+                    Op::AddNote { note, .. } => Some(NoteOp::Add {
+                        note: Box::new(note),
+                    }),
+                    _ => None,
+                })
+                .collect(),
+        ));
+    }
+    if let NoteOp::MergeNotes { note_ids } = op {
+        let model_ops =
+            yeban_model::note_ops::merge_notes_ops(project, *track_id, *clip_id, note_ids)
+                .map_err(Fault::invalid_param_msg)?;
+        return Ok(Some(
+            model_ops
+                .into_iter()
+                .filter_map(|mop| match mop {
+                    Op::DeleteNote { note_id, .. } => Some(NoteOp::Delete {
+                        note_id,
+                        clip_id: None,
+                    }),
+                    Op::AddNote { note, .. } => Some(NoteOp::Add {
+                        note: Box::new(note),
+                    }),
+                    _ => None,
+                })
+                .collect(),
+        ));
+    }
     let needs_notes = matches!(
         op,
         NoteOp::TransposeClip { .. }
             | NoteOp::QuantizeClip { .. }
             | NoteOp::InvertClip { .. }
             | NoteOp::RetrogradeClip
+            | NoteOp::SplitNote { .. }
+            | NoteOp::MergeNotes { .. }
             | NoteOp::HumanizeClip { .. }
             | NoteOp::VelocityShapeClip { .. }
             | NoteOp::ChordStaggerClip { .. }
@@ -7596,6 +7716,8 @@ fn compile_inner(
             | NoteOp::QuantizeClip { .. }
             | NoteOp::InvertClip { .. }
             | NoteOp::RetrogradeClip
+            | NoteOp::SplitNote { .. }
+            | NoteOp::MergeNotes { .. }
             | NoteOp::HumanizeClip { .. }
             | NoteOp::VelocityShapeClip { .. }
             | NoteOp::ChordStaggerClip { .. }

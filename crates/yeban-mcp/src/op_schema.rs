@@ -714,6 +714,27 @@ pub fn ops_items() -> Value {
                 true,
             ),
             op(
+                "splitNote",
+                "Split note at splitTick (lyrics kept on left half).",
+                &["kind", "noteId", "splitTick"],
+                json!({
+                    "kind": kind("splitNote"),
+                    "noteId": id("Note ID"),
+                    "splitTick": { "type": "integer", "minimum": 0 },
+                }),
+                true,
+            ),
+            op(
+                "mergeNotes",
+                "Merge 2+ same-pitch notes in top-level clip.",
+                &["kind", "noteIds"],
+                json!({
+                    "kind": kind("mergeNotes"),
+                    "noteIds": { "type": "array", "items": { "type": "string" } },
+                }),
+                true,
+            ),
+            op(
                 "humanizeClip",
                 "整片段人性化: 对顶层 `clipId` 那条 MIDI 片段里**每个**音符加确定性的微时值 (±`timeJitterTicks`) 与力度 (±`velocityJitter`) 抖动。有效种子按轨派生: 同 (`seed`, 轨) ⇒ 永远同一份\"手感\" (跨进程稳定; 一步撤销), 不同轨抖动序列也不同。`model = \"structured\"` 时走结构化抖动 v2 (高斯分布 + 自回归平滑 + 相邻音阻尼)",
                 &["kind", "seed"],
