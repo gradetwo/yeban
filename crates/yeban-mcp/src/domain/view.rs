@@ -309,7 +309,10 @@ fn clip_pool_full_filtered(
                 } else {
                     let mut nmap = Map::new();
                     for (nid, n) in slice {
-                        nmap.insert(nid.to_canonical_string(), serialize_view(n, ERR_POOL)?);
+                        nmap.insert(
+                            nid.to_canonical_string(),
+                            serialize_view(n, "serialize clip_pool note failed")?,
+                        );
                     }
                     Value::Object(nmap)
                 };
@@ -328,7 +331,10 @@ fn clip_pool_full_filtered(
                 );
             }
             _ => {
-                out.insert(id_str, serialize_view(entry, ERR_POOL)?);
+                out.insert(
+                    id_str,
+                    serialize_view(entry, "serialize clip_pool entry failed")?,
+                );
             }
         }
     }

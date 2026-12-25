@@ -6,7 +6,7 @@ use yeban_engine::level::dbfs;
 use yeban_model::project::SampleRate;
 use yeban_model::{EntityId, PPQ, YebanProjectV1};
 use yeban_render::dither::{BitDepth, PcmBuffer, quantize};
-use yeban_render::lossy::{self as lossy_encoder, LossySettings};
+use yeban_render::lossy::LossySettings;
 use yeban_render::mastering::{
     ClipperParams, ExportPreset, GainBound, LOUDNESS_TARGET_TOLERANCE_LU, NormalizeOutcome,
 };
@@ -1864,14 +1864,13 @@ pub fn export_wav_with_sfz_file_and_assets_to_target_range_cancellable_with_adm<
         && options.channels <= 2
         && options.frames > 0
     {
-        let progress_total = options.frames.saturating_mul(100) / 85;
         let progress_cb;
         let progress_cb_ref: Option<&(dyn Fn(u64, u64) + Send + Sync)> = match progress {
             Some(sink) => {
                 progress_cb = move |processed: u64, total: u64| {
-                    let scaled = processed.min(total);
-                    let denom = total.max(1).saturating_mul(100) / 85;
-                    sink.report(scaled, denom.max(progress_total));
+                    let denom = total.max(1);
+                    let permille = u128::from(processed.min(denom)) * 750 / u128::from(denom);
+                    sink.report(permille as u64, 1000);
                 };
                 Some(&progress_cb)
             }
@@ -1918,10 +1917,7 @@ pub fn export_wav_with_sfz_file_and_assets_to_target_range_cancellable_with_adm<
             None
         };
         if let Some(sink) = progress {
-            sink.report(
-                progress_total.saturating_mul(88) / 100,
-                progress_total.max(1),
-            );
+            sink.report(800, 1000);
         }
         let (preflight_tp, preflight_lufs, preflight_lra) = measure_master_metrics(
             &rendered.samples[..requested_samples.min(rendered.samples.len())],
@@ -1962,10 +1958,7 @@ pub fn export_wav_with_sfz_file_and_assets_to_target_range_cancellable_with_adm<
             return Err(WavExportError::Cancelled);
         }
         if let Some(sink) = progress {
-            sink.report(
-                progress_total.saturating_mul(94) / 100,
-                progress_total.max(1),
-            );
+            sink.report(850, 1000);
         }
         let clipped_samples = clipped_sample_count(&rendered.samples);
         (
@@ -2076,7 +2069,7 @@ pub fn export_wav_with_sfz_file_and_assets_to_target_range_cancellable_with_adm<
         matches!(target, WavWriteTarget::Replace(_)) && path.symlink_metadata().is_ok();
     let adm = load_adm_metadata(adm_dir)?;
     let (bytes, bits, durability_warning, streamed_sha256) =
-        write_interleaved_wav_to_target_with_adm(
+        write_interleaved_wav_to_target_with_adm_cancellable(
             target,
             &samples,
             u16::try_from(options.channels).unwrap_or(u16::MAX),
@@ -2085,10 +2078,12 @@ pub fn export_wav_with_sfz_file_and_assets_to_target_range_cancellable_with_adm<
             options.bit_depth,
             planned_container,
             adm.as_ref(),
+            cancel.as_deref(),
+            progress,
+            preflight_true_peak_dbtp,
         )?;
     if let Some(sink) = progress {
-        let total = sink.total().max(1);
-        sink.report(total, total);
+        sink.report(1000, 1000);
     }
     let (digest, digest_kind) = match streamed_sha256 {
         Some(raw) => (hex_digest(&raw), "file-sha256"),
@@ -2285,7 +2280,41 @@ fn write_interleaved_wav_to_target_with_adm(
     container: ExportContainer,
     adm: Option<&AdmMetadata>,
 ) -> Result<WavWriteOutcome, WavExportError> {
+    write_interleaved_wav_to_target_with_adm_cancellable(
+        target,
+        samples,
+        channels,
+        sample_rate,
+        seed,
+        bit_depth,
+        container,
+        adm,
+        None,
+        None,
+        None,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn write_interleaved_wav_to_target_with_adm_cancellable(
+    target: WavWriteTarget<'_>,
+    samples: &[f32],
+    channels: u16,
+    sample_rate: u32,
+    seed: u64,
+    bit_depth: BitDepth,
+    container: ExportContainer,
+    adm: Option<&AdmMetadata>,
+    cancel: Option<&std::sync::atomic::AtomicBool>,
+    progress: Option<&WavRenderProgress>,
+    known_true_peak_dbtp: Option<f32>,
+) -> Result<WavWriteOutcome, WavExportError> {
+    use sha2::Digest;
+    let is_cancelled = || cancel.is_some_and(|c| c.load(std::sync::atomic::Ordering::Acquire));
     ensure_bit_depth_supported(container, bit_depth)?;
+    if is_cancelled() {
+        return Err(WavExportError::Cancelled);
+    }
     if container.is_lossy() {
         if let Some(_metadata) = adm {
             return Err(WavExportError::Write(
@@ -2294,23 +2323,50 @@ fn write_interleaved_wav_to_target_with_adm(
                     .to_owned(),
             ));
         }
-        let codec = match container {
-            ExportContainer::Mp3 => "mp3",
-            _ => "ogg",
+        let enc_cb = |done: u64, total: u64| {
+            if let Some(sink) = progress {
+                let permille =
+                    850 + (u128::from(done.min(total)) * 130 / u128::from(total.max(1))) as u64;
+                sink.report(permille.min(980), 1000);
+            }
         };
-        let encoded = lossy_encoder::encode(
-            codec,
-            samples,
-            sample_rate,
-            channels.max(1),
-            LossySettings::default(),
-        )
-        .map_err(|error| WavExportError::Write(format!("{codec} 编码失败: {error}")))?;
+        let encoded = match container {
+            ExportContainer::Mp3 => yeban_render::lossy::encode_mp3_cancellable(
+                samples,
+                sample_rate,
+                channels.max(1),
+                LossySettings::default(),
+                known_true_peak_dbtp,
+                cancel,
+                Some(&enc_cb),
+            ),
+            _ => yeban_render::lossy::encode_ogg_vorbis_cancellable(
+                samples,
+                sample_rate,
+                channels.max(1),
+                LossySettings::default(),
+                known_true_peak_dbtp,
+                cancel,
+                Some(&enc_cb),
+            ),
+        }
+        .map_err(|error| match error {
+            yeban_render::lossy::LossyError::Cancelled => WavExportError::Cancelled,
+            other => WavExportError::Write(format!("lossy encode failed: {other}")),
+        })?;
+        // Re-check cancel before publishing to disk so a cancelled export never lands a file.
+        if is_cancelled() {
+            return Err(WavExportError::Cancelled);
+        }
+        let raw_sha: [u8; 32] = sha2::Sha256::digest(&encoded).into();
         let durability = write_lossy_to_target(target, &encoded)?;
-        let bytes = std::fs::metadata(target.path())
-            .map_err(|error| WavExportError::Io(error.to_string()))?
-            .len();
-        return Ok((bytes, 32, durability.warning().map(str::to_owned), None));
+        let bytes = encoded.len() as u64;
+        return Ok((
+            bytes,
+            32,
+            durability.warning().map(str::to_owned),
+            Some(raw_sha),
+        ));
     }
     if adm.is_some() && container != ExportContainer::Bw64 {
         return Err(WavExportError::Write(
@@ -2319,27 +2375,51 @@ fn write_interleaved_wav_to_target_with_adm(
     }
     // T-FIX-2016544（裁决 3621 F-03）：回执位深必须是**实际写出**的位深，
     // FLAC 走自己的量化器，同时跳过无用的整曲 `quantize()` PCM 缓冲分配。
-    let (written_bits, durability, streamed_sha256) = match container {
+    let (written_bits, durability, streamed_sha256, known_bytes) = match container {
         ExportContainer::Flac => {
-            let (flac_bytes, bits) = match bit_depth {
-                BitDepth::Int24 => (
-                    yeban_render::flac::encode_flac_pcm24(samples, sample_rate, channels),
-                    24u16,
-                ),
-                BitDepth::Int16 => (
-                    yeban_render::flac::encode_flac_pcm16(samples, sample_rate, channels),
-                    16u16,
-                ),
+            let bits_u8 = match bit_depth {
+                BitDepth::Int24 => 24u8,
+                BitDepth::Int16 => 16u8,
                 BitDepth::Float32 => unreachable!("32f + FLAC 已在入口被响亮拒绝"),
             };
-            let flac_bytes =
-                flac_bytes.map_err(|error| WavExportError::Write(error.to_string()))?;
-            (bits, write_lossy_to_target(target, &flac_bytes)?, None)
+            let enc_cb = |done: u64, total: u64| {
+                if let Some(sink) = progress {
+                    let permille =
+                        850 + (u128::from(done.min(total)) * 130 / u128::from(total.max(1))) as u64;
+                    sink.report(permille.min(980), 1000);
+                }
+            };
+            let flac_bytes = yeban_render::flac::encode_flac_f32_cancellable(
+                samples,
+                sample_rate,
+                channels,
+                bits_u8,
+                cancel,
+                Some(&enc_cb),
+            )
+            .map_err(|error| match error {
+                yeban_render::flac::FlacError::Cancelled => WavExportError::Cancelled,
+                other => WavExportError::Write(other.to_string()),
+            })?;
+            if is_cancelled() {
+                return Err(WavExportError::Cancelled);
+            }
+            let raw_sha: [u8; 32] = sha2::Sha256::digest(&flac_bytes).into();
+            let len = flac_bytes.len() as u64;
+            (
+                u16::from(bits_u8),
+                write_lossy_to_target(target, &flac_bytes)?,
+                Some(raw_sha),
+                Some(len),
+            )
         }
         ExportContainer::Wav | ExportContainer::Bw64 => {
             let mut rng =
                 DeterministicDitherRng::new(u32::try_from(seed & u64::from(u32::MAX)).unwrap_or(1));
             let buffer = quantize(samples, bit_depth, &mut rng);
+            if is_cancelled() {
+                return Err(WavExportError::Cancelled);
+            }
             let format = format_of(&buffer, channels.max(1), sample_rate);
             let (durability, sha256) = match container {
                 ExportContainer::Wav => yeban_render::wav::write_plain_wav_to_target_with_sha256(
@@ -2354,15 +2434,18 @@ fn write_interleaved_wav_to_target_with_adm(
                     unreachable!("外层 match 已把容器收敛为 Wav/Bw64，Flac/Mp3/Ogg 不会进入此分支")
                 }
             };
-            (format.bits_per_sample, durability, sha256)
+            (format.bits_per_sample, durability, sha256, None)
         }
         ExportContainer::Mp3 | ExportContainer::Ogg => {
             unreachable!("有损编码分支已在量化之前返回")
         }
     };
-    let bytes = std::fs::metadata(target.path())
-        .map_err(|error| WavExportError::Io(error.to_string()))?
-        .len();
+    let bytes = match known_bytes {
+        Some(len) => len,
+        None => std::fs::metadata(target.path())
+            .map_err(|error| WavExportError::Io(error.to_string()))?
+            .len(),
+    };
     Ok((
         bytes,
         written_bits,

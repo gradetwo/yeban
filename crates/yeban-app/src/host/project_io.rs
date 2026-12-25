@@ -10516,8 +10516,12 @@ pub(super) fn apply_module_receipt_with_alerts(
 /// SFZ 装载详情只从已有 `module-status` 回执解析（T-FIX-2005131）।
 pub(super) fn sync_sfz_load_details(ui: &MainWindow, receipt: &str) {
     let Some(details) = crate::sfz_load_details::from_receipt(receipt) else {
-        ui.set_sfz_load_details_available(false);
-        ui.set_sfz_load_details_rows(ModelRc::new(VecModel::from(Vec::new())));
+        if ui.get_sfz_load_details_available() {
+            ui.set_sfz_load_details_available(false);
+        }
+        if ui.get_sfz_load_details_rows().row_count() > 0 {
+            ui.set_sfz_load_details_rows(ModelRc::new(VecModel::from(Vec::new())));
+        }
         return;
     };
     let rows: Vec<UiSfzLoadDetailRow> = details

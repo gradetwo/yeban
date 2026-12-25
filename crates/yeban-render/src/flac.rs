@@ -24,6 +24,8 @@ pub enum FlacError {
         /// Minimum required frame count (16).
         min_frames: usize,
     },
+    /// Cooperative cancellation requested during FLAC encoding.
+    Cancelled,
 }
 
 impl core::fmt::Display for FlacError {
@@ -43,6 +45,7 @@ impl core::fmt::Display for FlacError {
                     "FLAC input has {frames} frames, below RFC 9639 minimum block size {min_frames}"
                 )
             }
+            Self::Cancelled => write!(f, "FLAC encode cancelled"),
         }
     }
 }
@@ -325,19 +328,45 @@ fn encode_flac_f32(
     channels: u16,
     bits_per_sample: u8,
 ) -> Result<Vec<u8>, FlacError> {
+    encode_flac_f32_cancellable(
+        interleaved,
+        sample_rate,
+        channels,
+        bits_per_sample,
+        None,
+        None,
+    )
+}
+
+/// Cancellable, progress-reporting FLAC encoder (PCM 16/24-bit).
+pub fn encode_flac_f32_cancellable(
+    interleaved: &[f32],
+    sample_rate: u32,
+    channels: u16,
+    bits_per_sample: u8,
+    cancel: Option<&std::sync::atomic::AtomicBool>,
+    on_progress: Option<&(dyn Fn(u64, u64) + Sync)>,
+) -> Result<Vec<u8>, FlacError> {
     let ch = usize::from(channels);
     let total_frames_usize = interleaved.len() / ch;
     let total_frames = total_frames_usize as u64;
     let bytes_per_sample = usize::from(bits_per_sample) / 8;
     let num_frames = total_frames_usize.div_ceil(BLOCK_SIZE);
+    if cancel.is_some_and(|c| c.load(std::sync::atomic::Ordering::Acquire)) {
+        return Err(FlacError::Cancelled);
+    }
     let quantized = quantize_interleaved_for_flac(interleaved, ch, bits_per_sample);
 
     if num_frames >= PARALLEL_FRAME_THRESHOLD {
-        let frames: Vec<Vec<u8>> = (0..num_frames)
+        let done_frames = std::sync::atomic::AtomicU64::new(0);
+        let frames: Result<Vec<Vec<u8>>, FlacError> = (0..num_frames)
             .into_par_iter()
             .map_init(
                 || FrameScratch::new(ch),
                 |scratch, frame_idx| {
+                    if cancel.is_some_and(|c| c.load(std::sync::atomic::Ordering::Acquire)) {
+                        return Err(FlacError::Cancelled);
+                    }
                     let offset_frames = frame_idx * BLOCK_SIZE;
                     let block_frames = (total_frames_usize - offset_frames).min(BLOCK_SIZE);
                     let block_slice =
@@ -354,10 +383,17 @@ fn encode_flac_f32(
                         frame_idx as u64,
                         scratch,
                     );
-                    frame_out
+                    if let Some(cb) = on_progress {
+                        let d = done_frames
+                            .fetch_add(block_frames as u64, std::sync::atomic::Ordering::Relaxed)
+                            + block_frames as u64;
+                        cb(d.min(total_frames), total_frames.max(1));
+                    }
+                    Ok(frame_out)
                 },
             )
             .collect();
+        let frames = frames?;
 
         let total_bytes = 42 + frames.iter().map(Vec::len).sum::<usize>();
         let mut out = Vec::with_capacity(total_bytes);
@@ -385,6 +421,9 @@ fn encode_flac_f32(
     );
     let mut scratch = FrameScratch::new(ch);
     for frame_idx in 0..num_frames {
+        if cancel.is_some_and(|c| c.load(std::sync::atomic::Ordering::Acquire)) {
+            return Err(FlacError::Cancelled);
+        }
         let offset_frames = frame_idx * BLOCK_SIZE;
         let block_frames = (total_frames_usize - offset_frames).min(BLOCK_SIZE);
         let block_slice = &quantized[offset_frames * ch..(offset_frames + block_frames) * ch];
@@ -398,6 +437,10 @@ fn encode_flac_f32(
             frame_idx as u64,
             &mut scratch,
         );
+        if let Some(cb) = on_progress {
+            let done = ((frame_idx + 1) * BLOCK_SIZE).min(total_frames_usize) as u64;
+            cb(done, total_frames.max(1));
+        }
     }
 
     Ok(out)

@@ -947,6 +947,15 @@ impl CommitGraph {
     /// 按当前上限裁剪最老提交；返回本次裁剪的提交数。
     ///
     /// 上限是**软上限**（T-FIX-2020093）：分支头本身与被多个分支头
+    /// Remove a resolved branch head (e.g. merged/rejected proposal branch).
+    /// Refuses to remove the active branch. Returns `true` if removed.
+    pub fn remove_branch(&mut self, name: &str) -> bool {
+        if self.active_branch.as_deref() == Some(name) {
+            return false;
+        }
+        self.branches.remove(name).is_some()
+    }
+
     /// 共同钉住的共享祖先永不裁剪；可裁候选不足以凑齐超额时，
     /// 提交总数如实超过上限，不为凑数裁掉受保护提交或新登记的头。
     pub fn prune_to_limit(&mut self) -> usize {
@@ -954,35 +963,60 @@ impl CommitGraph {
         if max == 0 || self.commits.len() <= max {
             return 0;
         }
+        // Snapshot-aligned hysteresis: when `max >= SNAPSHOT_INTERVAL` (e.g. 1024),
+        // wait until `max + SNAPSHOT_INTERVAL` (1280) and prune 256 commits at once so
+        // linear depths shift by an exact multiple of 256, keeping `(depth - 1) % 256`
+        // invariant and avoiding 4x full canonical-JSON SHA-256 re-hashing on every commit.
+        let interval = SNAPSHOT_INTERVAL as usize;
+        if max >= interval && self.commits.len() < max.saturating_add(interval) {
+            return 0;
+        }
         let excess = self.commits.len() - max;
-        let heads: Vec<EntityId> = self.branches.values().map(|branch| branch.head).collect();
-        let mut pinned_by: BTreeMap<EntityId, usize> = BTreeMap::new();
-        for head in &heads {
-            let mut stack = vec![*head];
-            let mut seen: BTreeSet<EntityId> = BTreeSet::new();
-            while let Some(id) = stack.pop() {
-                if !seen.insert(id) {
-                    continue;
-                }
-                *pinned_by.entry(id).or_insert(0) += 1;
-                if let Some(commit) = self.commits.get(&id) {
-                    stack.extend(commit.parents.iter().copied());
+        let to_prune: Vec<EntityId> = if self.branches.len() <= 1 {
+            // Single-branch fast path: skip O(B * N) multi-head DFS and pin-count map.
+            let active_head = self.branches.values().next().map(|b| b.head);
+            let mut candidates: Vec<(u64, EntityId)> = self
+                .commits
+                .keys()
+                .filter(|id| Some(**id) != active_head)
+                .filter_map(|id| self.depths.get(id).map(|depth| (*depth, *id)))
+                .collect();
+            candidates.sort_unstable();
+            candidates
+                .into_iter()
+                .take(excess)
+                .map(|(_, id)| id)
+                .collect()
+        } else {
+            let heads: Vec<EntityId> = self.branches.values().map(|branch| branch.head).collect();
+            let head_set: BTreeSet<EntityId> = heads.iter().copied().collect();
+            let mut pinned_by: BTreeMap<EntityId, usize> = BTreeMap::new();
+            for head in &heads {
+                let mut stack = vec![*head];
+                let mut seen: BTreeSet<EntityId> = BTreeSet::new();
+                while let Some(id) = stack.pop() {
+                    if !seen.insert(id) {
+                        continue;
+                    }
+                    *pinned_by.entry(id).or_insert(0) += 1;
+                    if let Some(commit) = self.commits.get(&id) {
+                        stack.extend(commit.parents.iter().copied());
+                    }
                 }
             }
-        }
-        let head_set: BTreeSet<EntityId> = heads.iter().copied().collect();
-        let mut candidates: Vec<(u64, EntityId)> = self
-            .commits
-            .keys()
-            .filter(|id| !head_set.contains(id) && pinned_by.get(id).copied().unwrap_or(0) <= 1)
-            .filter_map(|id| self.depths.get(id).map(|depth| (*depth, *id)))
-            .collect();
-        candidates.sort();
-        let to_prune: Vec<EntityId> = candidates
-            .into_iter()
-            .take(excess)
-            .map(|(_, id)| id)
-            .collect();
+            let mut candidates: Vec<(u64, EntityId)> = self
+                .commits
+                .keys()
+                .filter(|id| !head_set.contains(id) && pinned_by.get(id).copied().unwrap_or(0) <= 1)
+                .filter_map(|id| self.depths.get(id).map(|depth| (*depth, *id)))
+                .collect();
+            candidates.sort_unstable();
+            candidates
+                .into_iter()
+                .take(excess)
+                .map(|(_, id)| id)
+                .collect()
+        };
         if to_prune.is_empty() {
             return 0;
         }

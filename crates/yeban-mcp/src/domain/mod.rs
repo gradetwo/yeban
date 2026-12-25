@@ -2364,7 +2364,7 @@ impl Plan {
             }
             Self::ListProposals { data }
             | Self::ListInstruments { data }
-            | Self::AuditionProposal { data } => {
+            | Self::AuditionProposal { data, .. } => {
                 if let Value::Object(fields) = data.clone() {
                     preview.extend(fields);
                 }
@@ -6765,12 +6765,7 @@ fn plan_audition_proposal(domain: &Domain, call: &ToolCall) -> Result<Plan, Faul
                 .parent()
                 .map_or_else(|| raw_out.clone(), |dir| dir.join(&raw_out))
         };
-        store::guard_file_output_with_sandbox(
-            &out_path,
-            Some(project_path),
-            sandbox_path,
-            render::RenderFormat::Wav,
-        )?;
+        store::guard_file_output_with_sandbox(&out_path, Some(project_path), sandbox_path, "wav")?;
         if !overwrite {
             store::ensure_export_target_absent(&out_path)?;
         }
@@ -9044,7 +9039,7 @@ fn apply_render_start(
     let request_value = request.to_value();
     let contributions_value = contributions.to_value(0, 0, None);
     let est_audio_secs = request.duration_seconds().unwrap_or(16.0).clamp(0.5, 600.0);
-    let extra_mult = 1.0 + contributions.extra_renders as f64;
+    let extra_mult = 1.0 + contributions.extra_renders() as f64;
     let track_mult = 1.0 + (project.tracks.len() as f64 / 32.0);
     let est_wall_ms = (est_audio_secs * extra_mult * track_mult / 20.0) * 1000.0;
     let initial_poll_ms = ((est_wall_ms * 0.6).round() as u64).clamp(50, 1000);
@@ -9110,7 +9105,11 @@ fn perform_render_task(
     task: &Arc<std::sync::Mutex<render_task::TaskState>>,
     overwrite: bool,
 ) -> Result<Value, Fault> {
-    render_task::lock(task).set_phase(render_task::Phase::Master);
+    let cancel_token = {
+        let mut guard = render_task::lock(task);
+        guard.set_phase(render_task::Phase::Master);
+        guard.cancel_token()
+    };
     let progress_task = Arc::clone(task);
     let on_progress = move |done_frames: u64, total_frames: u64| {
         render_task::lock(&progress_task).set_progress(done_frames, total_frames);
@@ -9121,7 +9120,7 @@ fn perform_render_task(
         request,
         now_ms,
         assets,
-        None,
+        Some(&cancel_token),
         Some(&on_progress),
     )?;
     if request.contributions {
@@ -11657,6 +11656,9 @@ fn apply_merge(
         record.resolved_at = Some(now_ms);
         record.resolution = Some(commit_message.to_owned());
     }
+    // Release the resolved proposal branch head so it never pins the entire DAG
+    // and defeats CommitGraph::prune_to_limit() past 1024 commits.
+    domain.graph.make_mut().remove_branch(&snapshot.branch);
     let branch = domain.active_branch().to_owned();
     let detail = domain
         .proposal(&proposal_id)
@@ -11715,6 +11717,7 @@ fn apply_reject(
         record.resolved_at = Some(now_ms);
         record.resolution = Some(reason.to_owned());
     }
+    domain.graph.make_mut().remove_branch(&snapshot.branch);
     let detail = domain
         .proposal(&proposal_id)
         .map(Proposal::summary)

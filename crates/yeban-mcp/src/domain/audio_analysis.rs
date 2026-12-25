@@ -1352,7 +1352,6 @@ pub fn calibrate_reverb_wet_dry(
             && let Ok(tid) = track_id_str.parse::<yeban_model::EntityId>()
             && let Ok(did) = dev_id.parse::<yeban_model::EntityId>()
             && let Some(track) = updated_project.tracks.get_mut(&tid)
-            && let Some(dev) = track.devices.iter_mut().find(|d| d.id == did)
         {
             if track.is_frozen() {
                 return Err(Fault::conflict_msg(format!(
@@ -1360,23 +1359,25 @@ pub fn calibrate_reverb_wet_dry(
                     track.name
                 )));
             }
-            if let Some(param) = dev.params.iter_mut().find(|p| {
-                matches!(
-                    p.name.to_ascii_lowercase().as_str(),
-                    "conv_wet_trim_db" | "wet_trim_db" | "ir_wet_trim_db"
-                )
-            }) {
-                param.value = suggested_trim_db as f32;
-            } else {
-                dev.params.push(yeban_model::ParameterValue {
-                    name: "conv_wet_trim_db".to_owned(),
-                    value: suggested_trim_db as f32,
-                    unit: Some("dB".to_owned()),
-                });
+            if let Some(dev) = track.devices.iter_mut().find(|d| d.id == did) {
+                if let Some(param) = dev.params.iter_mut().find(|p| {
+                    matches!(
+                        p.name.to_ascii_lowercase().as_str(),
+                        "conv_wet_trim_db" | "wet_trim_db" | "ir_wet_trim_db"
+                    )
+                }) {
+                    param.value = suggested_trim_db as f32;
+                } else {
+                    dev.params.push(yeban_model::ParameterValue {
+                        name: "conv_wet_trim_db".to_owned(),
+                        value: suggested_trim_db as f32,
+                        unit: Some("dB".to_owned()),
+                    });
+                }
+                applied = true;
+                written = true;
+                any_written = true;
             }
-            applied = true;
-            written = true;
-            any_written = true;
         }
 
         rows.push(json!({

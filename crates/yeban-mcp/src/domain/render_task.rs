@@ -144,6 +144,7 @@ pub struct TaskState {
     progress_total_frames: u64,
     started_instant: std::time::Instant,
     estimated_poll_ms: u64,
+    cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
     phase_history: Vec<PhaseStep>,
     result: Option<Value>,
     reason: Option<Value>,
@@ -178,6 +179,7 @@ impl TaskState {
             progress_total_frames: 0,
             started_instant: std::time::Instant::now(),
             estimated_poll_ms: estimated_poll_ms.clamp(50, 1000),
+            cancel: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
             phase_history: vec![PhaseStep {
                 phase: Phase::Master.as_str(),
                 at_ms: now_ms,
@@ -185,6 +187,18 @@ impl TaskState {
             result: None,
             reason: None,
         }
+    }
+
+    /// Cooperative cancellation flag passed into the background render worker.
+    #[must_use]
+    pub fn cancel_token(&self) -> std::sync::Arc<std::sync::atomic::AtomicBool> {
+        std::sync::Arc::clone(&self.cancel)
+    }
+
+    /// Signal cooperative cancellation for this render task.
+    pub fn request_cancel(&self) {
+        self.cancel
+            .store(true, std::sync::atomic::Ordering::Release);
     }
 
     /// 自适应轮询间隔（ms）：短渲染 / 接近完成返回 50 ms，长渲染按 ETA 收敛到 50..=1000 ms。

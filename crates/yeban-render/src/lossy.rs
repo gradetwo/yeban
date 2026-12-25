@@ -34,6 +34,8 @@ pub enum LossyError {
     EmptyInput,
     /// 编码器内部失败（保留原始错误文本，⛔ 不吞掉）。
     Encoder(String),
+    /// Cooperative cancellation requested during lossy encoding.
+    Cancelled,
 }
 
 impl std::fmt::Display for LossyError {
@@ -52,6 +54,7 @@ impl std::fmt::Display for LossyError {
             }
             Self::EmptyInput => write!(f, "有损导出不接受空输入（0 帧）"),
             Self::Encoder(message) => write!(f, "编码器失败：{message}"),
+            Self::Cancelled => write!(f, "lossy encode cancelled"),
         }
     }
 }
@@ -144,8 +147,28 @@ pub fn headroom_gain_for_lossy(interleaved: &[f32], channels: u16) -> f32 {
 }
 
 /// 若输入信号真峰值超过 −1.0 dBTP，则按统一线性比例衰减至安全裕度；未超限时零拷贝直通。
-fn apply_lossy_headroom<'a>(interleaved: &'a [f32], channels: u16) -> std::borrow::Cow<'a, [f32]> {
-    let scale = headroom_gain_for_lossy(interleaved, channels);
+/// When `known_true_peak_dbtp` is supplied (already measured during mastering),
+/// skips the redundant full-buffer true-peak scan.
+fn apply_lossy_headroom_with_peak<'a>(
+    interleaved: &'a [f32],
+    channels: u16,
+    known_true_peak_dbtp: Option<f32>,
+) -> std::borrow::Cow<'a, [f32]> {
+    let scale = match known_true_peak_dbtp {
+        Some(peak_dbtp) if peak_dbtp.is_finite() => {
+            if peak_dbtp <= -1.0 {
+                1.0
+            } else {
+                let peak_lin = libm::powf(10.0, peak_dbtp / 20.0);
+                if peak_lin > 0.0 {
+                    (LOSSY_HEADROOM_CEILING_LIN / peak_lin).min(1.0)
+                } else {
+                    1.0
+                }
+            }
+        }
+        _ => headroom_gain_for_lossy(interleaved, channels),
+    };
     if scale >= 1.0 {
         return std::borrow::Cow::Borrowed(interleaved);
     }
@@ -159,6 +182,27 @@ pub fn encode_mp3(
     channels: u16,
     settings: LossySettings,
 ) -> Result<Vec<u8>, LossyError> {
+    encode_mp3_cancellable(
+        interleaved,
+        sample_rate,
+        channels,
+        settings,
+        None,
+        None,
+        None,
+    )
+}
+
+/// Cancellable, progress-reporting MP3 encoder that optionally reuses a precomputed true peak.
+pub fn encode_mp3_cancellable(
+    interleaved: &[f32],
+    sample_rate: u32,
+    channels: u16,
+    settings: LossySettings,
+    known_true_peak_dbtp: Option<f32>,
+    cancel: Option<&std::sync::atomic::AtomicBool>,
+    on_progress: Option<&(dyn Fn(u64, u64) + Sync)>,
+) -> Result<Vec<u8>, LossyError> {
     check_input(interleaved, channels)?;
     if !mp3_supports_rate(sample_rate) {
         return Err(LossyError::UnsupportedSampleRate {
@@ -166,17 +210,36 @@ pub fn encode_mp3(
             sample_rate,
         });
     }
-    let safe_pcm = apply_lossy_headroom(interleaved, channels);
+    if cancel.is_some_and(|c| c.load(std::sync::atomic::Ordering::Acquire)) {
+        return Err(LossyError::Cancelled);
+    }
+    let safe_pcm = apply_lossy_headroom_with_peak(interleaved, channels, known_true_peak_dbtp);
+    let ch = usize::from(channels).max(1);
+    let total_frames = (safe_pcm.len() / ch) as u64;
+    let chunk_samples = 4096usize * ch;
     let mut encoder = Mp3Encoder::new(Mp3EncoderConfig {
         bitrate_kbps: settings.mp3_bitrate_kbps,
         vbr_quality: None,
     });
-    encoder
-        .push_pcm_f32(&safe_pcm, channels, sample_rate)
-        .map_err(encoder_error)?;
+    let mut done_frames = 0u64;
+    for chunk in safe_pcm.chunks(chunk_samples) {
+        if cancel.is_some_and(|c| c.load(std::sync::atomic::Ordering::Acquire)) {
+            return Err(LossyError::Cancelled);
+        }
+        encoder
+            .push_pcm_f32(chunk, channels, sample_rate)
+            .map_err(encoder_error)?;
+        done_frames = done_frames.saturating_add((chunk.len() / ch) as u64);
+        if let Some(cb) = on_progress {
+            cb(done_frames.min(total_frames), total_frames.max(1));
+        }
+    }
     encoder.finish();
     let mut bytes = Vec::new();
     loop {
+        if cancel.is_some_and(|c| c.load(std::sync::atomic::Ordering::Acquire)) {
+            return Err(LossyError::Cancelled);
+        }
         match encoder.next_packet() {
             Ok(packet) => bytes.extend_from_slice(&packet),
             Err(Mp3Error::Eof | Mp3Error::Again) => break,
@@ -207,6 +270,27 @@ pub fn encode_ogg_vorbis(
     channels: u16,
     settings: LossySettings,
 ) -> Result<Vec<u8>, LossyError> {
+    encode_ogg_vorbis_cancellable(
+        interleaved,
+        sample_rate,
+        channels,
+        settings,
+        None,
+        None,
+        None,
+    )
+}
+
+/// Cancellable, progress-reporting Ogg Vorbis encoder that optionally reuses a precomputed true peak.
+pub fn encode_ogg_vorbis_cancellable(
+    interleaved: &[f32],
+    sample_rate: u32,
+    channels: u16,
+    settings: LossySettings,
+    known_true_peak_dbtp: Option<f32>,
+    cancel: Option<&std::sync::atomic::AtomicBool>,
+    on_progress: Option<&(dyn Fn(u64, u64) + Sync)>,
+) -> Result<Vec<u8>, LossyError> {
     check_input(interleaved, channels)?;
     if sample_rate == 0 {
         return Err(LossyError::UnsupportedSampleRate {
@@ -214,30 +298,46 @@ pub fn encode_ogg_vorbis(
             sample_rate,
         });
     }
-    let safe_pcm = apply_lossy_headroom(interleaved, channels);
+    if cancel.is_some_and(|c| c.load(std::sync::atomic::Ordering::Acquire)) {
+        return Err(LossyError::Cancelled);
+    }
+    let safe_pcm = apply_lossy_headroom_with_peak(interleaved, channels, known_true_peak_dbtp);
     if channels == 1 {
         // rusty_vorbis::VorbisEncoder 只内置立体声 setup，单声道走
         // encode_ogg_vorbis_mono（T-FIX-2016292）。
         return encode_ogg_vorbis_mono(&safe_pcm, sample_rate, settings);
     }
-    let frames = safe_pcm.len() / usize::from(channels);
+    let ch = usize::from(channels).max(1);
+    let frames = safe_pcm.len() / ch;
     let mut encoder = VorbisEncoder::new(VorbisEncoderConfig {
         quality: ogg_quality01(settings.ogg_quality),
         ..VorbisEncoderConfig::default()
     });
     let pad_frames = ogg_tail_padding_frames(frames);
-    let mut padded = Vec::with_capacity(safe_pcm.len() + pad_frames * usize::from(channels));
+    let mut padded = Vec::with_capacity(safe_pcm.len() + pad_frames * ch);
     padded.extend_from_slice(&safe_pcm);
-    padded.extend(std::iter::repeat_n(
-        0.0f32,
-        pad_frames * usize::from(channels),
-    ));
-    encoder
-        .push_pcm_f32(&padded, channels, sample_rate)
-        .map_err(encoder_error)?;
+    padded.extend(std::iter::repeat_n(0.0f32, pad_frames * ch));
+    let total_frames = (padded.len() / ch) as u64;
+    let chunk_samples = 4096usize * ch;
+    let mut done_frames = 0u64;
+    for chunk in padded.chunks(chunk_samples) {
+        if cancel.is_some_and(|c| c.load(std::sync::atomic::Ordering::Acquire)) {
+            return Err(LossyError::Cancelled);
+        }
+        encoder
+            .push_pcm_f32(chunk, channels, sample_rate)
+            .map_err(encoder_error)?;
+        done_frames = done_frames.saturating_add((chunk.len() / ch) as u64);
+        if let Some(cb) = on_progress {
+            cb(done_frames.min(total_frames), total_frames.max(1));
+        }
+    }
     encoder.finish();
     let mut packets = Vec::new();
     loop {
+        if cancel.is_some_and(|c| c.load(std::sync::atomic::Ordering::Acquire)) {
+            return Err(LossyError::Cancelled);
+        }
         match encoder.next_packet() {
             Ok(packet) => packets.push(packet),
             Err(rusty_vorbis::Error::Eof) => break,
