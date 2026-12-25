@@ -11,10 +11,12 @@ use crate::metronome::render_quantum as render_metronome_quantum;
 use crate::param::{
     MASTER_PAN_LEFT_SLOT, MASTER_PAN_RIGHT_SLOT, SEND_GAIN_SLOT, SEND_SLOTS,
     STRIP_OUTPUT_GAIN_SLOT, TRACK_PAN_LEFT_SLOT, TRACK_PAN_RIGHT_SLOT, decode_amp_cab_field,
-    decode_clipper_field, decode_conv_field, decode_deesser_field, decode_delay_field,
-    decode_exciter_field, decode_gate_field, decode_midi_cc, decode_mod_field,
-    decode_multiband_comp_field, decode_reverb_field, decode_sample_delay_field,
-    decode_strip_field, decode_tape_field, decode_vocal_rider_field, decode_vocal_shifter_field,
+    decode_clipper_field, decode_comb_field, decode_conv_field, decode_crusher_field,
+    decode_deesser_field, decode_delay_field, decode_exciter_field, decode_gate_field,
+    decode_limiter_field, decode_midi_cc, decode_mod_field, decode_multiband_comp_field,
+    decode_noise_field, decode_reverb_field, decode_sample_delay_field, decode_strip_field,
+    decode_tape_field, decode_transient_field, decode_vocal_rider_field,
+    decode_vocal_shifter_field,
 };
 use crate::ring::{EngineEvent, TransportCommand};
 use crate::rt_probe::{self, RtDiagEvent};
@@ -125,6 +127,7 @@ impl EngineRuntime {
             limiter_pool,
             armed_limiters,
             armed_limiter_slots,
+            armed_limiter_params,
             transient_pool,
             armed_transients,
             armed_transient_slots,
@@ -622,6 +625,83 @@ impl EngineRuntime {
                                 let mut p = exciter_pool[idx].params();
                                 field.store(&mut p, value);
                                 exciter_pool[idx].set_params(p);
+                            }
+                        }
+                    }
+                } else if let Some(field) = decode_limiter_field(target.slot) {
+                    if value.is_finite() {
+                        let sr =
+                            current_snapshot.map_or(48_000.0, |snap| snap.sample_rate() as f32);
+                        for idx in
+                            track_slot_range(&armed_limiters[..*armed_limiter_slots], target.entity)
+                        {
+                            if armed_limiters[idx].1 {
+                                field.store(&mut armed_limiter_params[idx], value);
+                                limiter_pool[idx].configure(armed_limiter_params[idx].config(sr));
+                            }
+                        }
+                    }
+                } else if let Some(field) = decode_transient_field(target.slot) {
+                    if value.is_finite() {
+                        for idx in track_slot_range(
+                            &armed_transients[..*armed_transient_slots],
+                            target.entity,
+                        ) {
+                            if armed_transients[idx].1 {
+                                field.store(&mut armed_transient_params[idx], value);
+                            }
+                        }
+                    }
+                } else if let Some(field) = decode_crusher_field(target.slot) {
+                    if value.is_finite() {
+                        for idx in
+                            track_slot_range(&armed_crushers[..*armed_crusher_slots], target.entity)
+                        {
+                            if armed_crushers[idx].1 {
+                                field.store(&mut armed_crusher_params[idx], value);
+                            }
+                        }
+                    }
+                } else if let Some(field) = decode_noise_field(target.slot) {
+                    if value.is_finite() {
+                        for idx in
+                            track_slot_range(&armed_noises[..*armed_noise_slots], target.entity)
+                        {
+                            if armed_noises[idx].1 {
+                                field.store(&mut armed_noise_params[idx], value);
+                                if field == yeban_dsp::device_param::NoiseField::Seed {
+                                    noise_pool[idx].reseed(armed_noise_params[idx].seed_u32());
+                                }
+                            }
+                        }
+                    }
+                } else if let Some(field) = decode_comb_field(target.slot) {
+                    if value.is_finite() {
+                        let sr =
+                            current_snapshot.map_or(48_000.0, |snap| snap.sample_rate() as f32);
+                        for idx in
+                            track_slot_range(&armed_combs[..*armed_comb_slots], target.entity)
+                        {
+                            if armed_combs[idx].1 {
+                                field.store(&mut armed_comb_params[idx], value);
+                                let sanitised = armed_comb_params[idx].sanitised();
+                                armed_comb_params[idx] = sanitised;
+                                if matches!(
+                                    field,
+                                    yeban_dsp::device_param::CombField::FreqHz
+                                        | yeban_dsp::device_param::CombField::Resonance
+                                ) {
+                                    comb_pool[idx][0].tune(
+                                        sr,
+                                        sanitised.freq_hz,
+                                        sanitised.resonance,
+                                    );
+                                    comb_pool[idx][1].tune(
+                                        sr,
+                                        sanitised.freq_hz,
+                                        sanitised.resonance,
+                                    );
+                                }
                             }
                         }
                     }
@@ -1329,6 +1409,7 @@ impl EngineRuntime {
                             limiter_pool[slot].reset();
                         }
                         limiter_pool[slot].configure(params.config(snap_rate_f32));
+                        armed_limiter_params[slot] = params;
                         armed_limiters[slot] = (*id, true);
                         *armed_limiter_slots += 1;
                     }

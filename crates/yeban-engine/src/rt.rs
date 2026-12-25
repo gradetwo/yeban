@@ -18,9 +18,9 @@ use crate::input_monitor::{
 };
 use crate::insert::{
     AmpCab, BitCrusher, ChannelStrip, Clipper, CombFilter, CombParams, ConvolutionReverb,
-    CrushParams, DeEsser, Delay, DelayParams, Exciter, InsertLimiter, InsertStage, Modulation,
-    MultibandComp, NoiseGate, NoiseParams, NoiseSource, Reverb, SampleDelay, TapeSaturation,
-    TransientParams, TransientShaper, VocalRider, VocalShifter,
+    CrushParams, DeEsser, Delay, DelayParams, Exciter, InsertLimiter, InsertStage, LimiterParams,
+    Modulation, MultibandComp, NoiseGate, NoiseParams, NoiseSource, Reverb, SampleDelay,
+    TapeSaturation, TransientParams, TransientShaper, VocalRider, VocalShifter,
 };
 use crate::meter::{MeterBank, MeterFrame, MeterPublisher, SCRATCH_METERS};
 use crate::metronome::MetronomeVoice;
@@ -821,6 +821,7 @@ pub struct EngineRuntime {
     limiter_pool: Box<[InsertLimiter]>,
     armed_limiters: Box<[(EntityId, bool)]>,
     armed_limiter_slots: usize,
+    armed_limiter_params: Box<[LimiterParams]>,
     /// 瞬态塑形器预分配池。
     transient_pool: Box<[TransientShaper]>,
     armed_transients: Box<[(EntityId, bool)]>,
