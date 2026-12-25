@@ -51,9 +51,9 @@ def builtin_effects():
 
 def main():
     variants, display = builtin_effects()
-    if len(variants) != 20:
+    if len(variants) != 23:
         FAIL.append(f"bridge.rs BuiltinEffect has {len(variants)} variants, "
-                    "manual pin is 20; update ch07 and this guard together")
+                    "manual pin is 23; update ch07 and this guard together")
     mix = read("crates/yeban-mix/src/lib.rs")
     stages = re.search(
         r"CANONICAL_INSERT_STAGES: \[InsertStage; (\d+)\] = \[(.*?)\];",
@@ -64,9 +64,9 @@ def main():
                     f"lists {len(stage_names)}, manual pin is 20")
     groups = re.search(r"EFFECT_GROUPS: \[EffectGroup; (\d+)\]",
                        read("crates/yeban-mcp/src/effect_params.rs"))
-    if int(groups.group(1)) != 24:
+    if int(groups.group(1)) != 27:
         FAIL.append(f"EFFECT_GROUPS declares {groups.group(1)}, "
-                    "manual pin is 24")
+                    "manual pin is 27")
     for lang in LANGS:
         tex = read(f"docs/manual-latex/user-guide/{lang}/chapters/"
                    "ch07-mixer-overview.tex")
@@ -85,8 +85,8 @@ def main():
         for f in FAIL:
             print(" -", f)
         return 1
-    print("PASS: nine ch07 guides register 20 BuiltinEffect variants, "
-          "24 effect groups and the 20-stage order")
+    print("PASS: nine ch07 guides register 23 BuiltinEffect variants, "
+          "27 effect groups and the 20-stage order")
     return 0
 
 

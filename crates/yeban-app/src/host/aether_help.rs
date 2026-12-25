@@ -2898,6 +2898,36 @@ pub fn wire_aether_actions(
                     );
                     return;
                 }
+                "fx:chorus" => {
+                    select_aether_track_for_action(&ui, id);
+                    insert_builtin_device(
+                        &ui,
+                        &port,
+                        crate::bridge::BuiltinEffect::Chorus,
+                        DeviceTarget::DisplayTrack,
+                    );
+                    return;
+                }
+                "fx:flanger" => {
+                    select_aether_track_for_action(&ui, id);
+                    insert_builtin_device(
+                        &ui,
+                        &port,
+                        crate::bridge::BuiltinEffect::Flanger,
+                        DeviceTarget::DisplayTrack,
+                    );
+                    return;
+                }
+                "fx:vibrato" => {
+                    select_aether_track_for_action(&ui, id);
+                    insert_builtin_device(
+                        &ui,
+                        &port,
+                        crate::bridge::BuiltinEffect::Vibrato,
+                        DeviceTarget::DisplayTrack,
+                    );
+                    return;
+                }
                 "fx:micro-pitch" | "fx:micro_pitch" | "fx:micropitch" => {
                     select_aether_track_for_action(&ui, id);
                     insert_builtin_device(

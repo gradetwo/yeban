@@ -3607,6 +3607,12 @@ pub enum BuiltinEffect {
     MultibandComp,
     /// 专属齿音消除器（契约分组 `deesser`）。
     DeEsser,
+    /// 立体声调制合唱（契约分组 `chorus`）。
+    Chorus,
+    /// 梳状调制镶边（契约分组 `flanger`）。
+    Flanger,
+    /// 全湿调制颤音（契约分组 `vibrato`）。
+    Vibrato,
     /// 立体声微移调人声加厚器（契约分组 `microPitch`）。
     MicroPitch,
     /// 前瞻式自动人声电平骑乘（契约分组 `vocal_rider`）。
@@ -3650,7 +3656,7 @@ pub const RACK_INSERT_EXEMPT_GROUPS: [(&str, &str); 4] = [
 
 impl BuiltinEffect {
     /// 全部一键插入变体（判据与入口面对账的唯一清单，T-FIX-2019759）。
-    pub const ALL: [Self; 20] = [
+    pub const ALL: [Self; 23] = [
         Self::Eq,
         Self::Reverb,
         Self::Compressor,
@@ -3664,6 +3670,9 @@ impl BuiltinEffect {
         Self::AmpCab,
         Self::MultibandComp,
         Self::DeEsser,
+        Self::Chorus,
+        Self::Flanger,
+        Self::Vibrato,
         Self::MicroPitch,
         Self::VocalRider,
         Self::VocalShifter,
@@ -3690,6 +3699,9 @@ impl BuiltinEffect {
             Self::AmpCab => "ampCab",
             Self::MultibandComp => "multibandComp",
             Self::DeEsser => "deesser",
+            Self::Chorus => "chorus",
+            Self::Flanger => "flanger",
+            Self::Vibrato => "vibrato",
             Self::MicroPitch => "microPitch",
             Self::VocalRider => "vocal_rider",
             Self::VocalShifter => "vocal_shifter",
@@ -3717,6 +3729,9 @@ impl BuiltinEffect {
             Self::AmpCab => "Amp & Cab",
             Self::MultibandComp => "Multiband Compressor",
             Self::DeEsser => "De-Esser",
+            Self::Chorus => "Chorus",
+            Self::Flanger => "Flanger",
+            Self::Vibrato => "Vibrato",
             Self::MicroPitch => "Micro-Pitch Doubler",
             Self::VocalRider => "Vocal Rider",
             Self::VocalShifter => "Vocal Shifter",
@@ -3744,6 +3759,9 @@ impl BuiltinEffect {
             Self::AmpCab => "fx:amp-cab",
             Self::MultibandComp => "fx:multiband",
             Self::DeEsser => "fx:deesser",
+            Self::Chorus => "fx:chorus",
+            Self::Flanger => "fx:flanger",
+            Self::Vibrato => "fx:vibrato",
             Self::MicroPitch => "fx:micro-pitch",
             Self::VocalRider => "fx:vocal-rider",
             Self::VocalShifter => "fx:vocal-shifter",
@@ -3771,6 +3789,9 @@ impl BuiltinEffect {
             Self::AmpCab => "内置吉他箱头与箱体模拟（Amp & Cab）",
             Self::MultibandComp => "内置三段多段压缩器（Multiband Compressor）",
             Self::DeEsser => "内置齿音消除器（De-Esser）",
+            Self::Chorus => "内置立体声调制合唱（Chorus）",
+            Self::Flanger => "内置梳状调制镶边（Flanger）",
+            Self::Vibrato => "内置全湿调制颤音（Vibrato）",
             Self::MicroPitch => "内置立体声微移调加厚（Micro-Pitch）",
             Self::VocalRider => "内置自动人声电平骑乘（Vocal Rider）",
             Self::VocalShifter => "内置共振峰移调塑形器（Vocal Shifter）",
