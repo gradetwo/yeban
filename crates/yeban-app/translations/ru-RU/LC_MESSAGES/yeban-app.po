@@ -6964,3 +6964,12 @@ msgstr "Сначала выберите элемент проекта, зате�
 
 msgid "调用 reg.exe 失败：{}"
 msgstr "Не удалось вызвать reg.exe: {}"
+
+msgid "给当前轨插入 噪声门 Noise Gate"
+msgstr "Вставить noise gate на текущую дорожку"
+
+msgid "效果槽 • 插入 噪声门 Noise Gate"
+msgstr "Слот эффекта • Вставить noise gate"
+
+msgid "+ 插入 噪声门 Noise Gate"
+msgstr "+ Вставить noise gate"

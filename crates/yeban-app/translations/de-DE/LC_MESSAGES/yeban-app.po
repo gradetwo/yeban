@@ -6963,3 +6963,12 @@ msgstr "Wählen Sie zuerst einen Projekteintrag aus und klicken Sie dann auf Öf
 
 msgid "调用 reg.exe 失败：{}"
 msgstr "Aufruf von reg.exe fehlgeschlagen: {}"
+
+msgid "给当前轨插入 噪声门 Noise Gate"
+msgstr "Noise Gate auf der aktuellen Spur einfügen"
+
+msgid "效果槽 • 插入 噪声门 Noise Gate"
+msgstr "Effektslot • Noise Gate einfügen"
+
+msgid "+ 插入 噪声门 Noise Gate"
+msgstr "+ Noise Gate einfügen"

@@ -6964,3 +6964,12 @@ msgstr "Select a project entry first, then click Open"
 
 msgid "调用 reg.exe 失败：{}"
 msgstr "Failed to call reg.exe: {}"
+
+msgid "给当前轨插入 噪声门 Noise Gate"
+msgstr "Insert Noise Gate on Current Track"
+
+msgid "效果槽 • 插入 噪声门 Noise Gate"
+msgstr "Effect Slot • Insert Noise Gate"
+
+msgid "+ 插入 噪声门 Noise Gate"
+msgstr "+ Insert Noise Gate"
