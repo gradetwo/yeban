@@ -209,6 +209,11 @@ jobs:
       - name: 项目 schema 词表对账 (模型枚举 == project.schema.json 的 enum 名册)
         run: python3 scripts/guards/check_project_schema_vocabularies.py
 
+      # 全部 `*Field` 设备参数枚举在 param.rs / rt/block.rs / engine_host.rs 的三端实时自动化接线对账。
+      # ⚠ 同样必须逐条直调（§22.6）：只把文件丢进 scripts/guards/ 不进 CI。
+      - name: 设备参数实时自动化接线对账 (device_param 枚举 == engine/app 三端全覆盖)
+        run: python3 scripts/guards/check_device_param_wiring.py
+
       # s37：守卫光"进 CI 且对好输入绿"只证了半条 —— 另一半是**对坏输入会红**。
       # 这条把"手工试一次"变成常驻规格（台账 §22.34）。⚠ 同样必须逐条直调（§22.6）。
       - name: 守卫牙齿自检 (每枚 check_*.py 对故意做坏的输入必须报红)

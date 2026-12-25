@@ -59,6 +59,16 @@ pub const VOCAL_RIDER_FIELD_SLOT_BASE: u16 = 0x1C00;
 pub const VOCAL_SHIFTER_FIELD_SLOT_BASE: u16 = 0x1D00;
 /// 带通谐波激励器字段自动化槽位基址（`0x1E00..0x1E10`）。
 pub const EXCITER_FIELD_SLOT_BASE: u16 = 0x1E00;
+/// 限幅器（`InsertLimiter`）实时参数槽位起始号（`0x1F00..0x1F10`）。
+pub const LIMITER_FIELD_SLOT_BASE: u16 = 0x1F00;
+/// 瞬态塑形器（`TransientShaper`）实时参数槽位起始号（`0x1F10..0x1F20`）。
+pub const TRANSIENT_FIELD_SLOT_BASE: u16 = 0x1F10;
+/// 位深/降采样粉碎器（`BitCrusher`）实时参数槽位起始号（`0x1F20..0x1F30`）。
+pub const CRUSHER_FIELD_SLOT_BASE: u16 = 0x1F20;
+/// 模拟底噪/黑胶爆裂（`NoiseSource`）实时参数槽位起始号（`0x1F30..0x1F40`）。
+pub const NOISE_FIELD_SLOT_BASE: u16 = 0x1F30;
+/// 梳状谐振器（`CombResonator`）实时参数槽位起始号（`0x1F40..0x1F50`）。
+pub const COMB_FIELD_SLOT_BASE: u16 = 0x1F40;
 /// 实时 MIDI CC 自动化槽位基址（`0x2000..0x2080`，对应 CC 0..=127）。
 pub const MIDI_CC_SLOT_BASE: u16 = 0x2000;
 
@@ -459,6 +469,118 @@ pub fn encode_exciter_field(field: yeban_dsp::device_param::ExciterField) -> u16
 pub fn decode_exciter_field(slot: u16) -> Option<yeban_dsp::device_param::ExciterField> {
     let offset = slot.checked_sub(EXCITER_FIELD_SLOT_BASE)?;
     EXCITER_FIELDS.get(usize::from(offset)).copied()
+}
+
+const LIMITER_DIRECT_FIELDS: [yeban_dsp::device_param::LimiterField; 4] = {
+    use yeban_dsp::device_param::LimiterField as F;
+    [F::ThresholdDb, F::CeilingDb, F::ReleaseMs, F::TruePeak]
+};
+
+/// 将限幅器字段编码为实时参数槽位号（`Lookahead` 影响 PDC 延迟，不开放实时直写）。
+#[must_use]
+pub fn encode_limiter_field(field: yeban_dsp::device_param::LimiterField) -> Option<u16> {
+    let idx = LIMITER_DIRECT_FIELDS.iter().position(|&f| f == field)?;
+    Some(LIMITER_FIELD_SLOT_BASE + (idx as u16))
+}
+
+/// 从槽位号解码限幅器直接字段。
+#[must_use]
+pub fn decode_limiter_field(slot: u16) -> Option<yeban_dsp::device_param::LimiterField> {
+    let offset = slot.checked_sub(LIMITER_FIELD_SLOT_BASE)?;
+    LIMITER_DIRECT_FIELDS.get(usize::from(offset)).copied()
+}
+
+const TRANSIENT_FIELDS: [yeban_dsp::device_param::TransientField; 2] = {
+    use yeban_dsp::device_param::TransientField as F;
+    [F::Attack, F::Sustain]
+};
+
+/// 将瞬态塑形器字段编码为实时参数槽位号。
+#[must_use]
+pub fn encode_transient_field(field: yeban_dsp::device_param::TransientField) -> u16 {
+    let idx = TRANSIENT_FIELDS
+        .iter()
+        .position(|&f| f == field)
+        .unwrap_or(0);
+    TRANSIENT_FIELD_SLOT_BASE + (idx as u16)
+}
+
+/// 从槽位号解码瞬态塑形器字段。
+#[must_use]
+pub fn decode_transient_field(slot: u16) -> Option<yeban_dsp::device_param::TransientField> {
+    let offset = slot.checked_sub(TRANSIENT_FIELD_SLOT_BASE)?;
+    TRANSIENT_FIELDS.get(usize::from(offset)).copied()
+}
+
+const CRUSHER_FIELDS: [yeban_dsp::device_param::CrusherField; 7] = {
+    use yeban_dsp::device_param::CrusherField as F;
+    [
+        F::Bits,
+        F::Down,
+        F::Aa,
+        F::Dither,
+        F::MakeupDb,
+        F::Mix,
+        F::CeilingDb,
+    ]
+};
+
+/// 将位深/降采样粉碎器字段编码为实时参数槽位号。
+#[must_use]
+pub fn encode_crusher_field(field: yeban_dsp::device_param::CrusherField) -> u16 {
+    let idx = CRUSHER_FIELDS.iter().position(|&f| f == field).unwrap_or(0);
+    CRUSHER_FIELD_SLOT_BASE + (idx as u16)
+}
+
+/// 从槽位号解码位深/降采样粉碎器字段。
+#[must_use]
+pub fn decode_crusher_field(slot: u16) -> Option<yeban_dsp::device_param::CrusherField> {
+    let offset = slot.checked_sub(CRUSHER_FIELD_SLOT_BASE)?;
+    CRUSHER_FIELDS.get(usize::from(offset)).copied()
+}
+
+const NOISE_FIELDS: [yeban_dsp::device_param::NoiseField; 5] = {
+    use yeban_dsp::device_param::NoiseField as F;
+    [
+        F::Level,
+        F::Color,
+        F::CrackleDensity,
+        F::CrackleLevel,
+        F::Seed,
+    ]
+};
+
+/// 将模拟底噪/黑胶爆裂字段编码为实时参数槽位号。
+#[must_use]
+pub fn encode_noise_field(field: yeban_dsp::device_param::NoiseField) -> u16 {
+    let idx = NOISE_FIELDS.iter().position(|&f| f == field).unwrap_or(0);
+    NOISE_FIELD_SLOT_BASE + (idx as u16)
+}
+
+/// 从槽位号解码模拟底噪/黑胶爆裂字段。
+#[must_use]
+pub fn decode_noise_field(slot: u16) -> Option<yeban_dsp::device_param::NoiseField> {
+    let offset = slot.checked_sub(NOISE_FIELD_SLOT_BASE)?;
+    NOISE_FIELDS.get(usize::from(offset)).copied()
+}
+
+const COMB_FIELDS: [yeban_dsp::device_param::CombField; 5] = {
+    use yeban_dsp::device_param::CombField as F;
+    [F::FreqHz, F::Resonance, F::Mix, F::OutputDb, F::CeilingDb]
+};
+
+/// 将梳状谐振器字段编码为实时参数槽位号。
+#[must_use]
+pub fn encode_comb_field(field: yeban_dsp::device_param::CombField) -> u16 {
+    let idx = COMB_FIELDS.iter().position(|&f| f == field).unwrap_or(0);
+    COMB_FIELD_SLOT_BASE + (idx as u16)
+}
+
+/// 从槽位号解码梳状谐振器字段。
+#[must_use]
+pub fn decode_comb_field(slot: u16) -> Option<yeban_dsp::device_param::CombField> {
+    let offset = slot.checked_sub(COMB_FIELD_SLOT_BASE)?;
+    COMB_FIELDS.get(usize::from(offset)).copied()
 }
 
 /// 将 MIDI CC（`0..=127`）编码为实时参数槽位号。
@@ -960,6 +1082,42 @@ mod gate_field_tests {
         for f in EXCITER_FIELDS {
             assert_eq!(decode_exciter_field(encode_exciter_field(f)), Some(f));
         }
+    }
+
+    #[test]
+    fn limiter_transient_crusher_noise_comb_field_roundtrip() {
+        use yeban_dsp::device_param::{
+            CombField, CrusherField, LimiterField, NoiseField, TransientField,
+        };
+        assert_eq!(encode_limiter_field(LimiterField::Lookahead), None);
+        for &f in LimiterField::ALL {
+            if f == LimiterField::Lookahead {
+                continue;
+            }
+            let slot = encode_limiter_field(f).expect("direct limiter field");
+            assert_eq!(decode_limiter_field(slot), Some(f));
+        }
+        assert_eq!(decode_limiter_field(LIMITER_FIELD_SLOT_BASE + 9), None);
+
+        for &f in TransientField::ALL {
+            assert_eq!(decode_transient_field(encode_transient_field(f)), Some(f));
+        }
+        assert_eq!(decode_transient_field(TRANSIENT_FIELD_SLOT_BASE + 9), None);
+
+        for &f in CrusherField::ALL {
+            assert_eq!(decode_crusher_field(encode_crusher_field(f)), Some(f));
+        }
+        assert_eq!(decode_crusher_field(CRUSHER_FIELD_SLOT_BASE + 9), None);
+
+        for &f in NoiseField::ALL {
+            assert_eq!(decode_noise_field(encode_noise_field(f)), Some(f));
+        }
+        assert_eq!(decode_noise_field(NOISE_FIELD_SLOT_BASE + 9), None);
+
+        for &f in CombField::ALL {
+            assert_eq!(decode_comb_field(encode_comb_field(f)), Some(f));
+        }
+        assert_eq!(decode_comb_field(COMB_FIELD_SLOT_BASE + 9), None);
     }
 
     #[test]

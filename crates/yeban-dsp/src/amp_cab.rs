@@ -312,9 +312,9 @@ fn bake_cab_ir(model: CabModel, sr: f32) -> [f32; CAB_IR_TAPS] {
 fn tube_stage(x: f32, bias: f32, bias_offset: f32) -> f32 {
     let shifted = x + bias;
     let shaped = if shifted >= 0.0 {
-        libm::tanhf(shifted * 1.05)
+        crate::math::fast_tanh_pade76(shifted * 1.05)
     } else {
-        libm::tanhf(shifted * 1.35) * 0.92
+        crate::math::fast_tanh_pade76(shifted * 1.35) * 0.92
     };
     shaped - bias_offset
 }
@@ -376,8 +376,8 @@ impl AmpCab {
             ceiling_gain: libm::powf(10.0, AmpCabParams::DEFAULT.ceiling_db / 20.0),
             sag_rel: libm::expf(-1.0 / (0.065 * sr).max(1.0)),
             dc_a: libm::expf(-core::f32::consts::TAU * 35.0 / sr),
-            bias_offset_1: libm::tanhf(0.12 * 1.05),
-            bias_offset_2: libm::tanhf(-0.08 * 1.05),
+            bias_offset_1: crate::math::fast_tanh_pade76(0.12 * 1.05),
+            bias_offset_2: crate::math::fast_tanh_pade76(-0.08 * 1.05),
         }
     }
 

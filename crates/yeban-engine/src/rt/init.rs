@@ -620,6 +620,10 @@ impl EngineRuntime {
                 vec![(EntityId::default(), false); INSERT_SLOTS].into_boxed_slice()
             );
             put!(armed_limiter_slots, 0);
+            put!(
+                armed_limiter_params,
+                vec![LimiterParams::default(); INSERT_SLOTS].into_boxed_slice()
+            );
             put!(transient_pool, transient_pool);
             put!(
                 armed_transients,

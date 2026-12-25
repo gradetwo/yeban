@@ -175,6 +175,9 @@ pub struct VocalRider {
     rms_sq: f32,
     /// 推子平滑状态（dB）。
     ride_gain_db: f32,
+    /// 上一次 `db_to_gain(ride_gain_db)` 缓存，避免稳态/钳位时逐样本 `exp2f`。
+    last_ride_gain_db_bits: u32,
+    last_ride_gain_lin: f32,
     attack_coeff: f32,
     release_coeff: f32,
     output_gain: f32,
@@ -210,6 +213,8 @@ impl VocalRider {
             rms_alpha: 0.0,
             rms_sq: 0.0,
             ride_gain_db: 0.0,
+            last_ride_gain_db_bits: 0.0f32.to_bits(),
+            last_ride_gain_lin: 1.0,
             attack_coeff: 0.0,
             release_coeff: 0.0,
             output_gain: 1.0,
@@ -302,6 +307,8 @@ impl VocalRider {
         self.sc_lp_state = 0.0;
         self.rms_sq = 0.0;
         self.ride_gain_db = 0.0;
+        self.last_ride_gain_db_bits = 0.0f32.to_bits();
+        self.last_ride_gain_lin = 1.0;
     }
 
     /// 仅推进侧链检波与推子包络（供 `process_stereo` 与离线 `bake_volume_automation` 共用）。
@@ -367,7 +374,12 @@ impl VocalRider {
         let gain = if self.ride_gain_db == 0.0 {
             self.output_gain
         } else {
-            db_to_gain(self.ride_gain_db) * self.output_gain
+            let bits = self.ride_gain_db.to_bits();
+            if bits != self.last_ride_gain_db_bits {
+                self.last_ride_gain_db_bits = bits;
+                self.last_ride_gain_lin = db_to_gain(self.ride_gain_db);
+            }
+            self.last_ride_gain_lin * self.output_gain
         };
         let effective_gain = (1.0 - mix) + gain * mix;
         let ceil = self.ceiling_gain;

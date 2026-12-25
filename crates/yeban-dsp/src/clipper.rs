@@ -135,7 +135,7 @@ pub fn clipper_shape(params: ClipperParams, x: f32) -> f32 {
     let v = finite_or_zero(x) * db_to_gain(params.drive_db);
     let ceiling = db_to_gain(params.ceiling_db);
     if params.curve >= 0.5 && params.curve < 1.5 {
-        return ceiling * libm::tanhf(v / ceiling);
+        return ceiling * crate::math::fast_tanh_pade76(v / ceiling);
     }
     let a = v.abs();
     if a <= 0.0 {
@@ -150,7 +150,7 @@ pub fn clipper_shape(params: ClipperParams, x: f32) -> f32 {
     }
     let width = ceiling - knee_start;
     let shaped = if params.curve >= 1.5 {
-        knee_start + width * libm::tanhf((a - knee_start) / width)
+        knee_start + width * crate::math::fast_tanh_pade76((a - knee_start) / width)
     } else {
         knee_start + width * (1.0 - libm::expf(-(a - knee_start) / width))
     };
@@ -371,7 +371,7 @@ impl ClipperCurve {
             let inv_ceiling = 1.0 / ceiling;
             for slot in samples.iter_mut() {
                 let x = finite_or_zero(*slot);
-                let wet = ceiling * libm::tanhf(x * drive_gain * inv_ceiling);
+                let wet = ceiling * crate::math::fast_tanh_pade76(x * drive_gain * inv_ceiling);
                 *slot = dry * x + mix * wet;
             }
             return;
@@ -400,7 +400,8 @@ impl ClipperCurve {
                     } else if a <= knee_start {
                         v
                     } else {
-                        let shaped = knee_start + width * libm::tanhf((a - knee_start) * inv_width);
+                        let shaped = knee_start
+                            + width * crate::math::fast_tanh_pade76((a - knee_start) * inv_width);
                         shaped.copysign(v)
                     };
                     *slot = dry * x + mix * wet;
