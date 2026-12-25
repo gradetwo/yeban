@@ -17,6 +17,7 @@ pub use yeban_dsp::deesser::{DeEsser, DeEsserParams};
 pub use yeban_dsp::delay::Delay as DspDelay;
 pub use yeban_dsp::delay::{Delay, DelayParams};
 use yeban_dsp::device_param::DelayStageParams;
+pub use yeban_dsp::exciter::{Exciter, ExciterParams};
 pub use yeban_dsp::gate::{GateMode, NoiseGate, NoiseGateParams};
 pub use yeban_dsp::limiter::{InsertLimiter, LimiterParams};
 pub use yeban_dsp::modulation::{Modulation, ModulationKind, ModulationParams};
@@ -80,6 +81,7 @@ pub struct InsertParams {
     multiband_comp: Vec<MultibandCompParams>,
     /// 本轨的**专属齿音消除器参数**（按设备链顺序）。
     deesser: Vec<DeEsserParams>,
+    exciter: Vec<ExciterParams>,
     /// 本轨的**前瞻式自动人声电平骑乘器参数**（按设备链顺序）。
     vocal_rider: Vec<VocalRiderParams>,
     /// 本轨的**实时共振峰移调器参数**（按设备链顺序）。
@@ -118,6 +120,7 @@ impl InsertParams {
             amp_cab_ir: Vec::new(),
             multiband_comp: Vec::new(),
             deesser: Vec::new(),
+            exciter: Vec::new(),
             vocal_rider: Vec::new(),
             vocal_shifter: Vec::new(),
             stage_order: CANONICAL_INSERT_STAGES,
@@ -171,6 +174,7 @@ impl InsertParams {
             amp_cab_ir: p.amp_cab_ir,
             multiband_comp: p.multiband_comp,
             deesser: p.deesser,
+            exciter: p.exciter,
             vocal_rider: p.vocal_rider,
             vocal_shifter: p.vocal_shifter,
             stage_order: p.stage_order,
@@ -291,6 +295,12 @@ impl InsertParams {
         &self.deesser
     }
 
+    /// 取出全部未旁路且生效的带通谐波激励器参数（按链上顺序）。
+    #[must_use]
+    pub fn exciter(&self) -> &[ExciterParams] {
+        &self.exciter
+    }
+
     /// 本轨的**前瞻式自动人声电平骑乘器参数**（按设备链顺序；空 = 整段跳过）。
     #[must_use]
     pub fn vocal_rider(&self) -> &[VocalRiderParams] {
@@ -335,6 +345,7 @@ impl InsertParams {
             && self.amp_cab.is_empty()
             && self.multiband_comp.is_empty()
             && self.deesser.is_empty()
+            && self.exciter.is_empty()
             && self.vocal_rider.is_empty()
             && self.vocal_shifter.is_empty()
     }

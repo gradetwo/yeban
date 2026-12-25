@@ -4087,6 +4087,11 @@ fn six_studio_plugins_rt_callback_allocates_nothing() {
         ],
         None,
     ));
+    fx_devices.push(make_dev(
+        "Exciter",
+        &[("exc_drive_db", 8.0), ("exc_asym", 0.35), ("exc_mix", 0.3)],
+        None,
+    ));
 
     let snapshot = EngineSnapshot::from_project(&project, 1).expect("六插件快照应成功");
     let slot = SnapshotSlot::new(snapshot);
@@ -4149,6 +4154,15 @@ fn six_studio_plugins_rt_callback_allocates_nothing() {
                 ),
             ),
             value: 0.4,
+        },
+        EngineEvent::SetParam {
+            target: ParamAddress::new(
+                fx_track,
+                yeban_engine::param::encode_exciter_field(
+                    yeban_dsp::device_param::ExciterField::Mix,
+                ),
+            ),
+            value: 0.45,
         },
     ];
     let _ = sender.publish(&live_events);

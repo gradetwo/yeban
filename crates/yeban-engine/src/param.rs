@@ -57,6 +57,8 @@ pub const DEESSER_FIELD_SLOT_BASE: u16 = 0x1B00;
 pub const VOCAL_RIDER_FIELD_SLOT_BASE: u16 = 0x1C00;
 /// 人声移调与共振峰字段自动化槽位基址（`0x1D00..0x1D10`）。
 pub const VOCAL_SHIFTER_FIELD_SLOT_BASE: u16 = 0x1D00;
+/// 带通谐波激励器字段自动化槽位基址（`0x1E00..0x1E10`）。
+pub const EXCITER_FIELD_SLOT_BASE: u16 = 0x1E00;
 /// 实时 MIDI CC 自动化槽位基址（`0x2000..0x2080`，对应 CC 0..=127）。
 pub const MIDI_CC_SLOT_BASE: u16 = 0x2000;
 
@@ -426,6 +428,37 @@ pub fn encode_vocal_shifter_field(field: yeban_dsp::device_param::VocalShifterFi
 pub fn decode_vocal_shifter_field(slot: u16) -> Option<yeban_dsp::device_param::VocalShifterField> {
     let offset = slot.checked_sub(VOCAL_SHIFTER_FIELD_SLOT_BASE)?;
     VOCAL_SHIFTER_FIELDS.get(usize::from(offset)).copied()
+}
+
+const EXCITER_FIELDS: [yeban_dsp::device_param::ExciterField; 11] = {
+    use yeban_dsp::device_param::ExciterField as F;
+    [
+        F::LoHz,
+        F::HiHz,
+        F::DriveDb,
+        F::Asym,
+        F::Oversample,
+        F::OutLoHz,
+        F::OutHiHz,
+        F::Mix,
+        F::TrimDb,
+        F::RDelayMs,
+        F::CeilingDb,
+    ]
+};
+
+/// 将带通谐波激励器字段编码为实时参数槽位号。
+#[must_use]
+pub fn encode_exciter_field(field: yeban_dsp::device_param::ExciterField) -> u16 {
+    let idx = EXCITER_FIELDS.iter().position(|&f| f == field).unwrap_or(0);
+    EXCITER_FIELD_SLOT_BASE + (idx as u16)
+}
+
+/// 从槽位号解码带通谐波激励器字段。
+#[must_use]
+pub fn decode_exciter_field(slot: u16) -> Option<yeban_dsp::device_param::ExciterField> {
+    let offset = slot.checked_sub(EXCITER_FIELD_SLOT_BASE)?;
+    EXCITER_FIELDS.get(usize::from(offset)).copied()
 }
 
 /// 将 MIDI CC（`0..=127`）编码为实时参数槽位号。
@@ -923,6 +956,9 @@ mod gate_field_tests {
         }
         for f in CLIPPER_FIELDS {
             assert_eq!(decode_clipper_field(encode_clipper_field(f)), Some(f));
+        }
+        for f in EXCITER_FIELDS {
+            assert_eq!(decode_exciter_field(encode_exciter_field(f)), Some(f));
         }
     }
 

@@ -13,9 +13,10 @@ use crate::graph::{CompensationBank, EdgeBank, PhaseBank};
 use crate::input_monitor::{InputMonitorControls, InputMonitorHandoverStats};
 use crate::insert::{
     AmpCab, BitCrusher, CANONICAL_INSERT_STAGES, Clipper, CombFilter, CombParams,
-    ConvolutionReverb, CrushParams, DeEsser, Delay, DelayParams, InsertLimiter, LimiterParams,
-    Modulation, MultibandComp, NoiseGate, NoiseGateParams, NoiseParams, NoiseSource, Reverb,
-    SampleDelay, TapeSaturation, TransientParams, TransientShaper, VocalRider, VocalShifter,
+    ConvolutionReverb, CrushParams, DeEsser, Delay, DelayParams, Exciter, InsertLimiter,
+    LimiterParams, Modulation, MultibandComp, NoiseGate, NoiseGateParams, NoiseParams, NoiseSource,
+    Reverb, SampleDelay, TapeSaturation, TransientParams, TransientShaper, VocalRider,
+    VocalShifter,
 };
 use crate::meter::{MeterBank, MeterFrame, MeterPublisher, SCRATCH_METERS};
 use crate::metronome::MetronomeVoice;
@@ -143,6 +144,10 @@ impl EngineRuntime {
             .into_boxed_slice();
         let deesser_pool = (0..INSERT_SLOTS)
             .map(|_| DeEsser::new(armed_reverb_sample_rate as f32))
+            .collect::<Vec<_>>()
+            .into_boxed_slice();
+        let exciter_pool = (0..INSERT_SLOTS)
+            .map(|_| Exciter::new(armed_reverb_sample_rate as f32))
             .collect::<Vec<_>>()
             .into_boxed_slice();
         let max_pool_sr = armed_reverb_sample_rate.max(192_000) as f32;
@@ -293,6 +298,10 @@ impl EngineRuntime {
             .into_boxed_slice();
         let lane_deesser_pool = (0..LANE_INSERT_SLOTS)
             .map(|_| DeEsser::new(armed_reverb_sample_rate as f32))
+            .collect::<Vec<_>>()
+            .into_boxed_slice();
+        let lane_exciter_pool = (0..LANE_INSERT_SLOTS)
+            .map(|_| Exciter::new(armed_reverb_sample_rate as f32))
             .collect::<Vec<_>>()
             .into_boxed_slice();
         let lane_vocal_rider_pool = (0..LANE_INSERT_SLOTS)
@@ -581,6 +590,12 @@ impl EngineRuntime {
                 vec![(EntityId::default(), false); INSERT_SLOTS].into_boxed_slice()
             );
             put!(armed_deesser_slots, 0);
+            put!(exciter_pool, exciter_pool);
+            put!(
+                armed_exciters,
+                vec![(EntityId::default(), false); INSERT_SLOTS].into_boxed_slice()
+            );
+            put!(armed_exciter_slots, 0);
             put!(vocal_rider_pool, vocal_rider_pool);
             put!(
                 armed_vocal_riders,
@@ -773,6 +788,11 @@ impl EngineRuntime {
             put!(lane_deesser_pool, lane_deesser_pool);
             put!(
                 armed_lane_deessers,
+                vec![false; LANE_INSERT_SLOTS].into_boxed_slice()
+            );
+            put!(lane_exciter_pool, lane_exciter_pool);
+            put!(
+                armed_lane_exciters,
                 vec![false; LANE_INSERT_SLOTS].into_boxed_slice()
             );
             put!(lane_vocal_rider_pool, lane_vocal_rider_pool);

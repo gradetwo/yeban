@@ -18,7 +18,7 @@ use crate::input_monitor::{
 };
 use crate::insert::{
     AmpCab, BitCrusher, ChannelStrip, Clipper, CombFilter, CombParams, ConvolutionReverb,
-    CrushParams, DeEsser, Delay, DelayParams, InsertLimiter, InsertStage, Modulation,
+    CrushParams, DeEsser, Delay, DelayParams, Exciter, InsertLimiter, InsertStage, Modulation,
     MultibandComp, NoiseGate, NoiseParams, NoiseSource, Reverb, SampleDelay, TapeSaturation,
     TransientParams, TransientShaper, VocalRider, VocalShifter,
 };
@@ -140,6 +140,7 @@ fn has_armed_insert_devices(share: &BranchShare<'_>, node: &EntityId) -> bool {
     let amp_cabs = &share.armed_amp_cabs[..*share.armed_amp_cab_slots];
     let multibands = &share.armed_multibands[..*share.armed_multiband_slots];
     let deessers = &share.armed_deessers[..*share.armed_deesser_slots];
+    let exciters = &share.armed_exciters[..*share.armed_exciter_slots];
     let vocal_riders = &share.armed_vocal_riders[..*share.armed_vocal_rider_slots];
     let vocal_shifters = &share.armed_vocal_shifters[..*share.armed_vocal_shifter_slots];
     let delays = &share.armed_delays[..*share.armed_delay_slots];
@@ -170,6 +171,9 @@ fn has_armed_insert_devices(share: &BranchShare<'_>, node: &EntityId) -> bool {
             .iter()
             .any(|(_, armed)| *armed)
         || deessers[track_slot_range(deessers, track)]
+            .iter()
+            .any(|(_, armed)| *armed)
+        || exciters[track_slot_range(exciters, track)]
             .iter()
             .any(|(_, armed)| *armed)
         || vocal_riders[track_slot_range(vocal_riders, track)]
@@ -221,6 +225,7 @@ fn is_strip_only_insert(share: &BranchShare<'_>, node: &EntityId) -> bool {
     let amp_cabs = &share.armed_amp_cabs[..*share.armed_amp_cab_slots];
     let multibands = &share.armed_multibands[..*share.armed_multiband_slots];
     let deessers = &share.armed_deessers[..*share.armed_deesser_slots];
+    let exciters = &share.armed_exciters[..*share.armed_exciter_slots];
     let vocal_riders = &share.armed_vocal_riders[..*share.armed_vocal_rider_slots];
     let vocal_shifters = &share.armed_vocal_shifters[..*share.armed_vocal_shifter_slots];
     let delays = &share.armed_delays[..*share.armed_delay_slots];
@@ -254,6 +259,9 @@ fn is_strip_only_insert(share: &BranchShare<'_>, node: &EntityId) -> bool {
             .iter()
             .any(|(_, armed)| *armed)
         || deessers[track_slot_range(deessers, track)]
+            .iter()
+            .any(|(_, armed)| *armed)
+        || exciters[track_slot_range(exciters, track)]
             .iter()
             .any(|(_, armed)| *armed)
         || vocal_riders[track_slot_range(vocal_riders, track)]
@@ -361,6 +369,9 @@ struct BranchShare<'a> {
     deesser_pool: &'a mut [DeEsser],
     armed_deessers: &'a mut [(EntityId, bool)],
     armed_deesser_slots: &'a mut usize,
+    exciter_pool: &'a mut [Exciter],
+    armed_exciters: &'a mut [(EntityId, bool)],
+    armed_exciter_slots: &'a mut usize,
     vocal_rider_pool: &'a mut [VocalRider],
     armed_vocal_riders: &'a mut [(EntityId, bool)],
     armed_vocal_rider_slots: &'a mut usize,
@@ -482,6 +493,8 @@ struct BranchShare<'a> {
     armed_lane_multibands: &'a mut [bool],
     lane_deesser_pool: &'a mut [DeEsser],
     armed_lane_deessers: &'a mut [bool],
+    lane_exciter_pool: &'a mut [Exciter],
+    armed_lane_exciters: &'a mut [bool],
     lane_vocal_rider_pool: &'a mut [VocalRider],
     armed_lane_vocal_riders: &'a mut [bool],
     lane_vocal_shifter_pool: &'a mut [VocalShifter],
@@ -789,6 +802,9 @@ pub struct EngineRuntime {
     deesser_pool: Box<[DeEsser]>,
     armed_deessers: Box<[(EntityId, bool)]>,
     armed_deesser_slots: usize,
+    exciter_pool: Box<[Exciter]>,
+    armed_exciters: Box<[(EntityId, bool)]>,
+    armed_exciter_slots: usize,
     vocal_rider_pool: Box<[VocalRider]>,
     armed_vocal_riders: Box<[(EntityId, bool)]>,
     armed_vocal_rider_slots: usize,
@@ -955,6 +971,8 @@ pub struct EngineRuntime {
     armed_lane_multibands: Box<[bool]>,
     lane_deesser_pool: Box<[DeEsser]>,
     armed_lane_deessers: Box<[bool]>,
+    lane_exciter_pool: Box<[Exciter]>,
+    armed_lane_exciters: Box<[bool]>,
     lane_vocal_rider_pool: Box<[VocalRider]>,
     armed_lane_vocal_riders: Box<[bool]>,
     lane_vocal_shifter_pool: Box<[VocalShifter]>,

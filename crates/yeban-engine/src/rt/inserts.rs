@@ -421,7 +421,30 @@ pub(super) fn process_insert_chain(
                     }
                 }
             }
-            InsertStage::Exciter => {}
+            InsertStage::Exciter => {
+                for index in
+                    track_slot_range(&share.armed_exciters[..*share.armed_exciter_slots], track)
+                {
+                    if !share.armed_exciters[index].1 {
+                        continue;
+                    }
+                    let exc = &mut share.exciter_pool[index];
+                    if !exc.params().is_active() {
+                        continue;
+                    }
+                    if stereo {
+                        let (left, right) = (
+                            &mut share.track_scratch[..frames],
+                            &mut share.track_scratch_r[..frames],
+                        );
+                        exc.process_stereo(left, right);
+                    } else {
+                        let right = &mut share.reverb_scratch[0][..frames];
+                        right.copy_from_slice(&share.track_scratch[..frames]);
+                        exc.process_stereo(&mut share.track_scratch[..frames], right);
+                    }
+                }
+            }
             InsertStage::VocalShifter => {
                 for index in track_slot_range(
                     &share.armed_vocal_shifters[..*share.armed_vocal_shifter_slots],
@@ -943,7 +966,23 @@ pub(super) fn process_lane_insert_chain(
                     }
                 }
             }
-            InsertStage::Exciter => {}
+            InsertStage::Exciter => {
+                if share
+                    .armed_lane_exciters
+                    .get(slot)
+                    .copied()
+                    .unwrap_or(false)
+                {
+                    let exc = &mut share.lane_exciter_pool[slot];
+                    if exc.params().is_active() {
+                        let (left, right) = (
+                            &mut share.lane_scratch[..frames],
+                            &mut share.lane_scratch_r[..frames],
+                        );
+                        exc.process_stereo(left, right);
+                    }
+                }
+            }
             InsertStage::VocalShifter => {
                 if share
                     .armed_lane_vocal_shifters

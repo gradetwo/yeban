@@ -12,9 +12,9 @@ use crate::param::{
     MASTER_PAN_LEFT_SLOT, MASTER_PAN_RIGHT_SLOT, SEND_GAIN_SLOT, SEND_SLOTS,
     STRIP_OUTPUT_GAIN_SLOT, TRACK_PAN_LEFT_SLOT, TRACK_PAN_RIGHT_SLOT, decode_amp_cab_field,
     decode_clipper_field, decode_conv_field, decode_deesser_field, decode_delay_field,
-    decode_gate_field, decode_midi_cc, decode_mod_field, decode_multiband_comp_field,
-    decode_reverb_field, decode_sample_delay_field, decode_strip_field, decode_tape_field,
-    decode_vocal_rider_field, decode_vocal_shifter_field,
+    decode_exciter_field, decode_gate_field, decode_midi_cc, decode_mod_field,
+    decode_multiband_comp_field, decode_reverb_field, decode_sample_delay_field,
+    decode_strip_field, decode_tape_field, decode_vocal_rider_field, decode_vocal_shifter_field,
 };
 use crate::ring::{EngineEvent, TransportCommand};
 use crate::rt_probe::{self, RtDiagEvent};
@@ -110,6 +110,9 @@ impl EngineRuntime {
             deesser_pool,
             armed_deessers,
             armed_deesser_slots,
+            exciter_pool,
+            armed_exciters,
+            armed_exciter_slots,
             vocal_rider_pool,
             armed_vocal_riders,
             armed_vocal_rider_slots,
@@ -197,6 +200,8 @@ impl EngineRuntime {
             armed_lane_multibands,
             lane_deesser_pool,
             armed_lane_deessers,
+            lane_exciter_pool,
+            armed_lane_exciters,
             lane_vocal_rider_pool,
             armed_lane_vocal_riders,
             lane_vocal_shifter_pool,
@@ -605,6 +610,18 @@ impl EngineRuntime {
                                 let mut p = vocal_shifter_pool[idx].params();
                                 field.store(&mut p, value);
                                 vocal_shifter_pool[idx].set_params(p);
+                            }
+                        }
+                    }
+                } else if let Some(field) = decode_exciter_field(target.slot) {
+                    if value.is_finite() {
+                        for idx in
+                            track_slot_range(&armed_exciters[..*armed_exciter_slots], target.entity)
+                        {
+                            if armed_exciters[idx].1 {
+                                let mut p = exciter_pool[idx].params();
+                                field.store(&mut p, value);
+                                exciter_pool[idx].set_params(p);
                             }
                         }
                     }
@@ -1216,6 +1233,27 @@ impl EngineRuntime {
                 for slot in *armed_deesser_slots..prev_deesser_slots {
                     armed_deessers[slot].1 = false;
                 }
+                let prev_exciter_slots = *armed_exciter_slots;
+                *armed_exciter_slots = 0;
+                for (id, insert) in master_last(current) {
+                    for params in insert.exciter().iter().copied() {
+                        if *armed_exciter_slots >= PDC_SLOTS && *id != master {
+                            continue;
+                        }
+                        let slot = *armed_exciter_slots;
+                        let (existing, was_armed) = armed_exciters[slot];
+                        if existing != *id || !was_armed || tape_rate_changed {
+                            exciter_pool[slot].set_sample_rate(snap_rate_f32);
+                            exciter_pool[slot].reset();
+                        }
+                        exciter_pool[slot].set_params(params);
+                        armed_exciters[slot] = (*id, true);
+                        *armed_exciter_slots += 1;
+                    }
+                }
+                for slot in *armed_exciter_slots..prev_exciter_slots {
+                    armed_exciters[slot].1 = false;
+                }
                 let prev_vocal_rider_slots = *armed_vocal_rider_slots;
                 *armed_vocal_rider_slots = 0;
                 for (id, insert) in master_last(current) {
@@ -1478,7 +1516,10 @@ impl EngineRuntime {
                                 [track_slot_range(&armed_deessers[..*armed_deesser_slots], track)]
                             .iter()
                             .any(|(_, a)| *a),
-                            InsertStage::Exciter => false,
+                            InsertStage::Exciter => armed_exciters
+                                [track_slot_range(&armed_exciters[..*armed_exciter_slots], track)]
+                            .iter()
+                            .any(|(_, a)| *a),
                             InsertStage::VocalShifter => armed_vocal_shifters[track_slot_range(
                                 &armed_vocal_shifters[..*armed_vocal_shifter_slots],
                                 track,
@@ -1580,6 +1621,7 @@ impl EngineRuntime {
                                 insert.amp_cab().len(),
                                 insert.multiband_comp().len(),
                                 insert.deesser().len(),
+                                insert.exciter().len(),
                                 insert.vocal_rider().len(),
                                 insert.vocal_shifter().len(),
                             ] {
@@ -1824,6 +1866,22 @@ impl EngineRuntime {
                                     armed_lane_deessers[slot] = false;
                                 }
                             }
+                            match insert.exciter().first().copied() {
+                                Some(params) => {
+                                    if !same_identity
+                                        || !armed_lane_exciters[slot]
+                                        || tape_rate_changed
+                                    {
+                                        lane_exciter_pool[slot].set_sample_rate(sample_rate);
+                                        lane_exciter_pool[slot].reset();
+                                    }
+                                    lane_exciter_pool[slot].set_params(params);
+                                    armed_lane_exciters[slot] = true;
+                                }
+                                None => {
+                                    armed_lane_exciters[slot] = false;
+                                }
+                            }
                             match insert.vocal_rider().first().copied() {
                                 Some(params) => {
                                     if !same_identity
@@ -1968,7 +2026,7 @@ impl EngineRuntime {
                                     InsertStage::DeEsser => armed_lane_deessers[slot],
                                     InsertStage::VocalRider => armed_lane_vocal_riders[slot],
                                     InsertStage::VocalShifter => armed_lane_vocal_shifters[slot],
-                                    InsertStage::Exciter => false,
+                                    InsertStage::Exciter => armed_lane_exciters[slot],
                                 };
                                 if armed {
                                     active_stages[usize::from(active_len)] = stage;
@@ -2163,6 +2221,9 @@ impl EngineRuntime {
                     deesser_pool: &mut *deesser_pool,
                     armed_deessers: &mut *armed_deessers,
                     armed_deesser_slots: &mut *armed_deesser_slots,
+                    exciter_pool: &mut *exciter_pool,
+                    armed_exciters: &mut *armed_exciters,
+                    armed_exciter_slots: &mut *armed_exciter_slots,
                     vocal_rider_pool: &mut *vocal_rider_pool,
                     armed_vocal_riders: &mut *armed_vocal_riders,
                     armed_vocal_rider_slots: &mut *armed_vocal_rider_slots,
@@ -2268,6 +2329,8 @@ impl EngineRuntime {
                     armed_lane_multibands: &mut *armed_lane_multibands,
                     lane_deesser_pool: &mut *lane_deesser_pool,
                     armed_lane_deessers: &mut *armed_lane_deessers,
+                    lane_exciter_pool: &mut *lane_exciter_pool,
+                    armed_lane_exciters: &mut *armed_lane_exciters,
                     lane_vocal_rider_pool: &mut *lane_vocal_rider_pool,
                     armed_lane_vocal_riders: &mut *armed_lane_vocal_riders,
                     lane_vocal_shifter_pool: &mut *lane_vocal_shifter_pool,
