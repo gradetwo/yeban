@@ -7,7 +7,7 @@
 //! - 纯 `libm` 数学、零堆分配、实时安全。
 //! - 默认 `mix = 0.0` 为完全透明直通。
 
-use crate::math::flush_denormal;
+use crate::math::{fast_tanh_pade76, flush_denormal};
 
 /// 右声道微延迟环形缓冲最大采样数（4096 覆盖 192 kHz 下 20 ms = 3840 采样）。
 const MAX_DELAY_SAMPLES: usize = 4096;
@@ -267,7 +267,7 @@ impl Exciter {
     fn update_cached_coeffs(&mut self) {
         self.drive = libm::powf(10.0, self.params.drive_db * 0.05);
         self.bias = self.params.asym * 0.5;
-        self.bias_offset = libm::tanhf(self.bias);
+        self.bias_offset = fast_tanh_pade76(self.bias);
         self.trim = libm::powf(10.0, self.params.trim_db * 0.05);
         self.ceiling = libm::powf(10.0, self.params.ceiling_db * 0.05);
     }
@@ -390,8 +390,8 @@ impl Exciter {
             // 2. 1x/2x/4x 过采样非对称 tanh 谐波发生器（bias_offset 提至均化后仅减一次）
             let (sh_l, sh_r) = if os_factor == 1 {
                 (
-                    libm::tanhf(bp_l * drive + bias) - bias_offset,
-                    libm::tanhf(bp_r * drive + bias) - bias_offset,
+                    fast_tanh_pade76(bp_l * drive + bias) - bias_offset,
+                    fast_tanh_pade76(bp_r * drive + bias) - bias_offset,
                 )
             } else {
                 let mut acc_l = 0.0_f32;
@@ -402,8 +402,8 @@ impl Exciter {
                     let s = step as f32;
                     let il = prev_in_l + step_l * s;
                     let ir = prev_in_r + step_r * s;
-                    acc_l += libm::tanhf(il * drive + bias);
-                    acc_r += libm::tanhf(ir * drive + bias);
+                    acc_l += fast_tanh_pade76(il * drive + bias);
+                    acc_r += fast_tanh_pade76(ir * drive + bias);
                 }
                 (acc_l * inv_os - bias_offset, acc_r * inv_os - bias_offset)
             };
@@ -627,5 +627,53 @@ mod tests {
         let mut r = input.clone();
         e.process_stereo(&mut l, &mut r);
         assert!(l.iter().zip(&input).all(|(a, b)| (*a - *b).abs() < 1e-6));
+    }
+
+    #[test]
+    fn fast_tanh_pade76_matches_libm_within_80db_and_is_monotonic() {
+        let mut prev = -2.0_f32;
+        let mut max_err = 0.0_f32;
+        for i in -20_000..=20_000 {
+            let x = (i as f32) * 0.001;
+            let approx = crate::math::fast_tanh_pade76(x);
+            let exact = libm::tanhf(x);
+            let err = (approx - exact).abs();
+            if err > max_err {
+                max_err = err;
+            }
+            assert!(
+                approx >= prev - 1e-6,
+                "monotonicity violated at x={x}: {approx} < {prev}"
+            );
+            assert!(
+                (approx + crate::math::fast_tanh_pade76(-x)).abs() <= 1e-6,
+                "odd symmetry violated at x={x}"
+            );
+            prev = approx;
+        }
+        assert!(
+            max_err < 1.0e-4,
+            "fast_tanh_pade76 max error {max_err} exceeded 1e-4 (-80 dB)"
+        );
+        assert_eq!(crate::math::fast_tanh_pade76(f32::NAN), 0.0);
+        assert_eq!(crate::math::fast_tanh_pade76(f32::INFINITY), 1.0);
+        assert_eq!(crate::math::fast_tanh_pade76(f32::NEG_INFINITY), -1.0);
+    }
+
+    #[test]
+    fn exciter_asymmetric_silence_stays_exact_zero() {
+        let mut exc = Exciter::new(48_000.0);
+        exc.set_params(ExciterParams {
+            drive_db: 18.0,
+            asym: 0.8,
+            oversample: 2,
+            mix: 1.0,
+            ..ExciterParams::DEFAULT
+        });
+        let mut l = vec![0.0_f32; 512];
+        let mut r = vec![0.0_f32; 512];
+        exc.process_stereo(&mut l, &mut r);
+        assert!(l.iter().all(|&s| s == 0.0));
+        assert!(r.iter().all(|&s| s == 0.0));
     }
 }

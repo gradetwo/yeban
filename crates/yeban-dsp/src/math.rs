@@ -143,6 +143,21 @@ pub fn pade_saturate(x: f32) -> f32 {
     pade_tanh(x)
 }
 
+/// `[7/6]` 阶 Padé 有理逼近的 `tanh`：全实数域严格单调、奇对称、零超越函数调用，
+/// 最大误差 `< 1e-4`（约 -80.4 dB），在 `±4.971787` 处连续衔接 `±1.0`。
+#[inline]
+#[must_use]
+pub fn fast_tanh_pade76(x: f32) -> f32 {
+    if !x.is_finite() {
+        return if x.is_nan() { 0.0 } else { x.signum() };
+    }
+    let xc = x.clamp(-4.971_787, 4.971_787);
+    let x2 = xc * xc;
+    let num = xc * (135_135.0 + x2 * (17_325.0 + x2 * (378.0 + x2)));
+    let den = 135_135.0 + x2 * (62_370.0 + x2 * (3_150.0 + 28.0 * x2));
+    (num / den).clamp(-1.0, 1.0)
+}
+
 /// [`pade_tanh`] 的导数：`d/dx [ x(27 + x²) / (27 + 9x²) ] = 9(x² − 9)² / (27 + 9x²)²`。
 #[inline]
 #[must_use]
