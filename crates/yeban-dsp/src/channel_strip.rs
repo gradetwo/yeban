@@ -427,6 +427,8 @@ pub struct ChannelStrip {
     /// ④ 动态 EQ 预计算起音/释音单样本衰减系数（避免每块调用两次 `libm::expf`）。
     deq_attack: f32,
     deq_release: f32,
+    /// ④ 动态 EQ 阈值的线性预计算值：带通峰值不超过该阈值时直接返回 0 dB，跳过 `log10f`。
+    deq_thresh_lin: f32,
     /// ④ 上一次写入 `deq_l` 的衰减量（dB），未变化时跳过 `configure_deq_peak` 三角/幂计算。
     deq_last_cut: f32,
     /// ④⁗ **M/S 中频**的峰值滤波器（`#346`）：只作用在 side/mid 分解后的 mid 上。
@@ -662,7 +664,7 @@ impl ChannelStrip {
         }
         self.deq_env = if env.is_finite() { env } else { 0.0 };
 
-        if peak <= 1.0e-9 {
+        if peak <= self.deq_thresh_lin.max(1.0e-9) {
             return 0.0;
         }
         let level_db = 20.0 * libm::log10f(peak);
@@ -689,7 +691,7 @@ impl ChannelStrip {
         }
         self.deq_env = if env.is_finite() { env } else { 0.0 };
 
-        if peak <= 1.0e-9 {
+        if peak <= self.deq_thresh_lin.max(1.0e-9) {
             return 0.0;
         }
         let level_db = 20.0 * libm::log10f(peak);
@@ -811,6 +813,7 @@ impl ChannelStrip {
             deq_release: libm::expf(
                 -1.0 / ((params.dyn_eq.release_ms * 0.001) * sample_rate).max(1.0),
             ),
+            deq_thresh_lin: db_to_gain(params.dyn_eq.threshold_db),
             deq_last_cut: 0.0,
             ms_mid,
             side_hp,
@@ -876,6 +879,17 @@ impl ChannelStrip {
         {
             configure_deq_detector(&mut self.deq_det, self.sample_rate, params.dyn_eq);
             self.deq_last_cut = f32::NAN;
+        }
+        if params.dyn_eq.attack_ms != self.params.dyn_eq.attack_ms {
+            self.deq_attack =
+                libm::expf(-1.0 / ((params.dyn_eq.attack_ms * 0.001) * self.sample_rate).max(1.0));
+        }
+        if params.dyn_eq.release_ms != self.params.dyn_eq.release_ms {
+            self.deq_release =
+                libm::expf(-1.0 / ((params.dyn_eq.release_ms * 0.001) * self.sample_rate).max(1.0));
+        }
+        if params.dyn_eq.threshold_db != self.params.dyn_eq.threshold_db {
+            self.deq_thresh_lin = db_to_gain(params.dyn_eq.threshold_db);
         }
         if params.dyn_eq.is_bypassed() {
             self.deq_env = 0.0;
@@ -963,6 +977,7 @@ impl ChannelStrip {
             libm::expf(-1.0 / ((self.params.dyn_eq.attack_ms * 0.001) * sample_rate).max(1.0));
         self.deq_release =
             libm::expf(-1.0 / ((self.params.dyn_eq.release_ms * 0.001) * sample_rate).max(1.0));
+        self.deq_thresh_lin = db_to_gain(self.params.dyn_eq.threshold_db);
         self.deq_last_cut = 0.0;
         configure_mono_maker(
             &mut self.side_hp,
