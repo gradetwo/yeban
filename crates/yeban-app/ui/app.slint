@@ -1198,6 +1198,7 @@ export component MainWindow inherits Window {
     // 只翻 audio-output-silent 一处，格文本即时跟随，不再等下一次 publish。
     in property <string> status-device: root.audio-output-silent ? @tr("无音频输出设备 · 播放静音") : root.status-device-config;
     in-out property <string> status-selection: @tr("选区 无");
+    in-out property <string> status-chord: "";
     in-out property <bool> mcp-connected: false;
     in-out property <bool> mcp-writable: false;
     in-out property <string> mcp-endpoint: "";
@@ -3622,6 +3623,7 @@ export component MainWindow inherits Window {
 
             StatusBar {
                 selection: root.status-selection;
+                chord: root.status-chord != "" ? root.status-chord : @tr("无");
                 device: root.status-device;
                 save-status: root.save-status;
                 autosave-status: root.autosave-status;

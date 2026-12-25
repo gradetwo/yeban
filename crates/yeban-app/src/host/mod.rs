@@ -1219,6 +1219,9 @@ pub fn apply_view_domains(
         );
         let scale_label = key_signature_label(view.key_signature, current_language());
         set_str_if_changed(ui.get_scale_text(), &scale_label, |v| ui.set_scale_text(v));
+        set_str_if_changed(ui.get_status_chord(), &view.status_chord, |v| {
+            ui.set_status_chord(v)
+        });
         set_str_if_changed(
             ui.get_scale_key_token(),
             &scale_key_token(view.key_signature),

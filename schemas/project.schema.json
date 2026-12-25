@@ -1766,6 +1766,126 @@
           }
         }
       }
+    },
+    "chords": {
+      "type": "array",
+      "description": "Chord annotation markers sorted by (tick, id). Empty array is omitted (skip_serializing_if) for byte-identical legacy projects.",
+      "items": {
+        "type": "object",
+        "required": ["id", "tick", "duration_ticks", "symbol"],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$"
+          },
+          "tick": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "duration_ticks": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "symbol": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "mod_routes": {
+      "type": "array",
+      "description": "General modulation routes (Lfo / RandomSnh / EnvFollower) targeting AutomationTarget. Empty array is omitted (skip_serializing_if) for byte-identical legacy projects.",
+      "items": {
+        "type": "object",
+        "required": ["id", "source", "target", "depth"],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$"
+          },
+          "source": {
+            "type": "object",
+            "oneOf": [
+              {
+                "required": ["Lfo"],
+                "properties": {
+                  "Lfo": {
+                    "type": "object",
+                    "required": ["waveform", "rate_hz", "phase"],
+                    "properties": {
+                      "waveform": {
+                        "type": "string",
+                        "enum": ["Sine", "Triangle", "Saw", "Square"]
+                      },
+                      "rate_hz": {
+                        "type": "number",
+                        "exclusiveMinimum": 0
+                      },
+                      "phase": {
+                        "type": "number"
+                      }
+                    }
+                  }
+                }
+              },
+              {
+                "required": ["RandomSnh"],
+                "properties": {
+                  "RandomSnh": {
+                    "type": "object",
+                    "required": ["rate_hz", "seed"],
+                    "properties": {
+                      "rate_hz": {
+                        "type": "number",
+                        "exclusiveMinimum": 0
+                      },
+                      "seed": {
+                        "type": "integer",
+                        "minimum": 0
+                      }
+                    }
+                  }
+                }
+              },
+              {
+                "required": ["EnvFollower"],
+                "properties": {
+                  "EnvFollower": {
+                    "type": "object",
+                    "required": ["source_track_id", "attack_ms", "release_ms"],
+                    "properties": {
+                      "source_track_id": {
+                        "type": "string",
+                        "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$"
+                      },
+                      "attack_ms": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "release_ms": {
+                        "type": "number",
+                        "minimum": 0
+                      }
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          "target": {
+            "type": "object"
+          },
+          "depth": {
+            "type": "number"
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        }
+      }
     }
   }
 }

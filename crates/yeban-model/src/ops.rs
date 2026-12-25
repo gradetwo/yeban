@@ -8,11 +8,11 @@ use crate::music::{MidiNote, SlideConfig};
 use crate::preset::TrackPresetState;
 use crate::project::TrackKind;
 use crate::project::{
-    AssetMetadata, AutomationLane, AutomationPoint, AutomationTarget, ClipContent, ClipPlacement,
-    ClipPoolEntry, DeviceDefinition, KeySignature, LaneChainDef, LoopConfig, MAX_BPM, MIN_BPM,
-    PlaybackMarker, PluginBinding, ProjectAudioConfig, RoutingEdge, SamplerBinding, SceneV3,
-    SectionV3, TakeGroup, TimeSignature, TrackV3, TransportConfig, YebanProjectV1,
-    validate_lane_chains,
+    AssetMetadata, AutomationLane, AutomationPoint, AutomationTarget, ChordMarker, ClipContent,
+    ClipPlacement, ClipPoolEntry, DeviceDefinition, KeySignature, LaneChainDef, LoopConfig,
+    MAX_BPM, MIN_BPM, ModRoute, ModSource, PlaybackMarker, PluginBinding, ProjectAudioConfig,
+    RoutingEdge, SamplerBinding, SceneV3, SectionV3, TakeGroup, TimeSignature, TrackV3,
+    TransportConfig, YebanProjectV1, validate_lane_chains,
 };
 
 /// 是否为控制字符或零宽/双向不可见格式字符。
@@ -984,6 +984,29 @@ pub enum Op {
         /// 修改后的显示名。
         new_label: String,
     },
+    /// Replace the project's chord marker timeline.
+    SetChords {
+        /// Previous chord markers.
+        old_chords: Vec<ChordMarker>,
+        /// New chord markers (stored sorted by `(tick, id)`).
+        new_chords: Vec<ChordMarker>,
+    },
+    /// Insert or update a general modulation route.
+    SetModRoute {
+        /// Target route identity (must match `new_route.id`).
+        route_id: EntityId,
+        /// Previous route definition (`None` when inserting).
+        old_route: Option<ModRoute>,
+        /// New route definition.
+        new_route: ModRoute,
+    },
+    /// Remove a general modulation route.
+    RemoveModRoute {
+        /// Target route identity.
+        route_id: EntityId,
+        /// Previous route definition for exact undo.
+        old_route: ModRoute,
+    },
     /// 原子批处理：整体成功或整体不生效。
     Batch {
         /// 子操作（按顺序应用）。
@@ -1324,6 +1347,9 @@ impl Op {
             Self::AddPlaybackMarker { .. } => "AddPlaybackMarker",
             Self::DeletePlaybackMarker { .. } => "DeletePlaybackMarker",
             Self::RenamePlaybackMarker { .. } => "RenamePlaybackMarker",
+            Self::SetChords { .. } => "SetChords",
+            Self::SetModRoute { .. } => "SetModRoute",
+            Self::RemoveModRoute { .. } => "RemoveModRoute",
             Self::Batch { .. } => "Batch",
         }
     }
@@ -2933,6 +2959,93 @@ impl Op {
                 self.reject_if(current.label != *old_label)?;
                 Ok(())
             }
+            Self::SetChords {
+                old_chords,
+                new_chords,
+            } => {
+                self.reject_if(doc.chords != *old_chords)?;
+                for chord in new_chords {
+                    if chord.symbol.trim().is_empty() {
+                        return Err(ModelError::InvalidDisplayName {
+                            field: "chords.symbol",
+                        });
+                    }
+                }
+                Ok(())
+            }
+            Self::SetModRoute {
+                route_id,
+                old_route,
+                new_route,
+            } => {
+                if new_route.id != *route_id {
+                    return Err(ModelError::InvalidDisplayName {
+                        field: "mod_route.id",
+                    });
+                }
+                if !new_route.depth.is_finite() {
+                    return Err(ModelError::non_finite(
+                        "mod_route.depth",
+                        f64::from(new_route.depth),
+                    ));
+                }
+                match &new_route.source {
+                    ModSource::Lfo { rate_hz, phase, .. } => {
+                        if !rate_hz.is_finite() || *rate_hz <= 0.0 {
+                            return Err(ModelError::non_finite(
+                                "mod_route.source.rate_hz",
+                                f64::from(*rate_hz),
+                            ));
+                        }
+                        if !phase.is_finite() {
+                            return Err(ModelError::non_finite(
+                                "mod_route.source.phase",
+                                f64::from(*phase),
+                            ));
+                        }
+                    }
+                    ModSource::RandomSnh { rate_hz, .. } => {
+                        if !rate_hz.is_finite() || *rate_hz <= 0.0 {
+                            return Err(ModelError::non_finite(
+                                "mod_route.source.rate_hz",
+                                f64::from(*rate_hz),
+                            ));
+                        }
+                    }
+                    ModSource::EnvFollower {
+                        attack_ms,
+                        release_ms,
+                        ..
+                    } => {
+                        if !attack_ms.is_finite() || *attack_ms < 0.0 {
+                            return Err(ModelError::non_finite(
+                                "mod_route.source.attack_ms",
+                                f64::from(*attack_ms),
+                            ));
+                        }
+                        if !release_ms.is_finite() || *release_ms < 0.0 {
+                            return Err(ModelError::non_finite(
+                                "mod_route.source.release_ms",
+                                f64::from(*release_ms),
+                            ));
+                        }
+                    }
+                }
+                let current = doc.mod_routes.iter().find(|r| r.id == *route_id);
+                self.reject_if(current != old_route.as_ref())?;
+                Ok(())
+            }
+            Self::RemoveModRoute {
+                route_id,
+                old_route,
+            } => {
+                let current = some_or_return!(
+                    doc.mod_routes.iter().find(|r| r.id == *route_id),
+                    Err(ModelError::op_state_mismatch(self.name()))
+                );
+                self.reject_if(current != old_route)?;
+                Ok(())
+            }
             Self::SetDeviceIrAsset { new_ir_asset, .. } => {
                 // IR 引用支持：64 位小写 SHA-256 资产哈希、内置 `ir:<slug>`、或外置 `.wav/.aif/.aiff` 路径（禁止 NUL 与 `..` 越界）；None = 回退合成 IR。
                 if let Some(spec) = new_ir_asset {
@@ -4116,6 +4229,36 @@ impl Op {
                 old_label: new_label.clone(),
                 new_label: old_label.clone(),
             },
+            Self::SetChords {
+                old_chords,
+                new_chords,
+            } => Self::SetChords {
+                old_chords: new_chords.clone(),
+                new_chords: old_chords.clone(),
+            },
+            Self::SetModRoute {
+                route_id,
+                old_route,
+                new_route,
+            } => match old_route {
+                Some(prev) => Self::SetModRoute {
+                    route_id: *route_id,
+                    old_route: Some(new_route.clone()),
+                    new_route: prev.clone(),
+                },
+                None => Self::RemoveModRoute {
+                    route_id: *route_id,
+                    old_route: new_route.clone(),
+                },
+            },
+            Self::RemoveModRoute {
+                route_id,
+                old_route,
+            } => Self::SetModRoute {
+                route_id: *route_id,
+                old_route: None,
+                new_route: old_route.clone(),
+            },
             Self::Batch { ops, description } => {
                 let mut inverted = Vec::with_capacity(ops.len());
                 for op in ops.iter().rev() {
@@ -4978,6 +5121,28 @@ impl Op {
                     Err(ModelError::op_state_mismatch(self.name()))
                 );
                 marker.label = new_label.clone();
+                Ok(())
+            }
+            Self::SetChords { new_chords, .. } => {
+                let mut sorted = new_chords.clone();
+                sorted.sort_by_key(|c| (c.tick, c.id));
+                doc.chords = sorted;
+                Ok(())
+            }
+            Self::SetModRoute {
+                route_id,
+                new_route,
+                ..
+            } => {
+                if let Some(slot) = doc.mod_routes.iter_mut().find(|r| r.id == *route_id) {
+                    *slot = new_route.clone();
+                } else {
+                    doc.mod_routes.push(new_route.clone());
+                }
+                Ok(())
+            }
+            Self::RemoveModRoute { route_id, .. } => {
+                doc.mod_routes.retain(|r| r.id != *route_id);
                 Ok(())
             }
             Self::Batch { ops, .. } => {

@@ -982,6 +982,36 @@
         },
         {
           "required": [
+            "SetChords"
+          ],
+          "properties": {
+            "SetChords": {
+              "type": "object"
+            }
+          }
+        },
+        {
+          "required": [
+            "SetModRoute"
+          ],
+          "properties": {
+            "SetModRoute": {
+              "type": "object"
+            }
+          }
+        },
+        {
+          "required": [
+            "RemoveModRoute"
+          ],
+          "properties": {
+            "RemoveModRoute": {
+              "type": "object"
+            }
+          }
+        },
+        {
+          "required": [
             "Batch"
           ],
           "properties": {

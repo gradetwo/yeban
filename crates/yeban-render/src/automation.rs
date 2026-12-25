@@ -8,7 +8,10 @@ use yeban_engine::sfz_instrument::CcSeedTable;
 use yeban_model::automation::CompiledAutomationLane;
 use yeban_model::ids::macro_cascade_point_id;
 use yeban_model::time_math::TempoMap;
-use yeban_model::{AutomationLane, AutomationTarget, EntityId, PPQ, TrackV3, YebanProjectV1};
+use yeban_model::{
+    AutomationLane, AutomationTarget, EntityId, ModRoute, ModSource, ModWaveform, PPQ, TrackV3,
+    YebanProjectV1,
+};
 
 use crate::inserts::{
     DeviceParamFamily, DeviceParamField, ForcedInsertInstances, StripField,
@@ -256,6 +259,169 @@ pub fn macro_cascade_reaches(project: &YebanProjectV1, target: &AutomationTarget
     MacroCascade::for_target(project, target).has_sources()
 }
 
+/// Deterministic SplitMix64 mapping `(seed, step)` to `[-1.0, 1.0]`.
+fn random_snh_value(seed: u64, step: u64) -> f32 {
+    let mut z = seed ^ step.wrapping_add(0x9e37_79b9_7f4a_7c15);
+    z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+    z ^= z >> 31;
+    let unit = ((z >> 40) as f32) / ((1u32 << 24) as f32);
+    unit * 2.0 - 1.0
+}
+
+/// Evaluate a [`ModSource`] at `time_s` seconds (L1 deterministic via `libm`).
+///
+/// For `EnvFollower`, stateless point queries return `0.0`; use
+/// [`eval_env_follower_samples`] for offline audio envelope extraction.
+#[must_use]
+pub fn eval_mod_source_at(source: &ModSource, time_s: f64) -> f32 {
+    let t = if time_s.is_finite() {
+        time_s.max(0.0)
+    } else {
+        0.0
+    };
+    match source {
+        ModSource::Lfo {
+            waveform,
+            rate_hz,
+            phase,
+        } => {
+            if !rate_hz.is_finite() || *rate_hz <= 0.0 || !phase.is_finite() {
+                return 0.0;
+            }
+            let p = (t * f64::from(*rate_hz) + f64::from(*phase)).rem_euclid(1.0);
+            match waveform {
+                ModWaveform::Sine => libm::sin(2.0 * core::f64::consts::PI * p) as f32,
+                ModWaveform::Triangle => (4.0 * (p - 0.5).abs() - 1.0) as f32,
+                ModWaveform::Saw => (2.0 * p - 1.0) as f32,
+                ModWaveform::Square => {
+                    if p < 0.5 {
+                        1.0
+                    } else {
+                        -1.0
+                    }
+                }
+            }
+        }
+        ModSource::RandomSnh { rate_hz, seed } => {
+            if !rate_hz.is_finite() || *rate_hz <= 0.0 {
+                return 0.0;
+            }
+            let step = (t * f64::from(*rate_hz)).floor().max(0.0) as u64;
+            random_snh_value(*seed, step)
+        }
+        ModSource::EnvFollower { .. } => 0.0,
+    }
+}
+
+/// Extract a deterministic peak envelope (`0.0..`) from a mono audio buffer.
+#[must_use]
+pub fn eval_env_follower_samples(
+    samples: &[f32],
+    sample_rate: u32,
+    attack_ms: f32,
+    release_ms: f32,
+) -> Vec<f32> {
+    if samples.is_empty() || sample_rate == 0 {
+        return Vec::new();
+    }
+    let sr = sample_rate as f32;
+    let coeff = |ms: f32| -> f32 {
+        if !ms.is_finite() || ms <= 0.0 {
+            0.0
+        } else {
+            libm::expf(-1000.0 / (ms * sr))
+        }
+    };
+    let atk = coeff(attack_ms);
+    let rel = coeff(release_ms);
+    let mut env = 0.0f32;
+    let mut out = Vec::with_capacity(samples.len());
+    for &s in samples {
+        let level = if s.is_finite() { s.abs() } else { 0.0 };
+        let c = if level > env { atk } else { rel };
+        env = c * env + (1.0 - c) * level;
+        out.push(env);
+    }
+    out
+}
+
+/// Collection of enabled [`ModRoute`] sources feeding a single [`AutomationTarget`].
+#[derive(Clone, Debug, Default)]
+pub struct ModRouteCascade {
+    routes: Vec<ModRoute>,
+}
+
+impl ModRouteCascade {
+    /// Index all enabled finite modulation routes in `project` by target.
+    #[must_use]
+    pub fn index_for_project(project: &YebanProjectV1) -> BTreeMap<AutomationTarget, Self> {
+        let mut by_target: BTreeMap<AutomationTarget, Self> = BTreeMap::new();
+        for route in &project.mod_routes {
+            if !route.enabled || !route.depth.is_finite() || route.depth == 0.0 {
+                continue;
+            }
+            by_target
+                .entry(route.target)
+                .or_default()
+                .routes
+                .push(route.clone());
+        }
+        by_target
+    }
+
+    /// Collect all enabled routes targeting `target`.
+    #[must_use]
+    pub fn for_target(project: &YebanProjectV1, target: &AutomationTarget) -> Self {
+        let routes = project
+            .mod_routes
+            .iter()
+            .filter(|r| r.enabled && r.depth.is_finite() && r.depth != 0.0 && &r.target == target)
+            .cloned()
+            .collect();
+        Self { routes }
+    }
+
+    /// True when no active modulation routes target this parameter.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.routes.is_empty()
+    }
+
+    /// True when at least one active modulation route exists.
+    #[must_use]
+    pub fn has_sources(&self) -> bool {
+        !self.routes.is_empty()
+    }
+
+    /// Summed modulation offset in target units at `time_s` seconds.
+    #[must_use]
+    pub fn offset_at(&self, time_s: f64) -> f32 {
+        let mut offset = 0.0f32;
+        for route in &self.routes {
+            let v = eval_mod_source_at(&route.source, time_s);
+            if v.is_finite() {
+                offset += route.depth * v;
+            }
+        }
+        offset
+    }
+}
+
+/// Evaluate the summed modulation offset for `target` at project `tick`.
+#[must_use]
+pub fn mod_route_offset_at(project: &YebanProjectV1, target: &AutomationTarget, tick: u64) -> f32 {
+    let cascade = ModRouteCascade::for_target(project, target);
+    if cascade.is_empty() {
+        return 0.0;
+    }
+    let time_s = project
+        .tempo()
+        .micros_at_tick(tick, PPQ)
+        .map_or(0.0, |us| us as f64 / 1_000_000.0);
+    cascade.offset_at(time_s)
+}
+
 /// 目标在 `tick` 处的宏级联偏移（目标单位）与是否有宏级联（任务单 T-FIX-2012325）。
 #[must_use]
 pub fn macro_cascade_offset_at(
@@ -290,6 +456,8 @@ pub struct TrackGainAutomation {
     points: usize,
     /// 映射到本目标的宏级联（`#297`；空 = 没有 `Macro` 泳道映射到它）。
     macro_cascade: MacroCascade,
+    /// Active modulation routes targeting this parameter.
+    mod_cascade: ModRouteCascade,
     /// 已被求值的块数（读数用）。
     blocks: u64,
     /// 最近一次块级曲线值（dB）。
@@ -364,9 +532,12 @@ impl TrackGainAutomation {
                 (target_exists, lane.points.len(), identity)
             }
         };
-        let identity = !target_exists || (lane_identity && macro_cascade.is_zero());
-        let evaluable = target_exists && (evaluable || macro_cascade.has_sources());
-        let points = points + macro_cascade.points();
+        let mod_cascade = ModRouteCascade::for_target(project, &target);
+        let identity =
+            !target_exists || (lane_identity && macro_cascade.is_zero() && mod_cascade.is_empty());
+        let evaluable = target_exists
+            && (evaluable || macro_cascade.has_sources() || mod_cascade.has_sources());
+        let points = points + macro_cascade.points() + mod_cascade.routes.len();
         let compiled_lane = CompiledAutomationLane::from_project(project, &target);
         #[allow(clippy::cast_precision_loss)]
         let smoother = ParamSmoother::with_default_time(sample_rate as f32);
@@ -381,6 +552,7 @@ impl TrackGainAutomation {
             evaluable,
             points,
             macro_cascade,
+            mod_cascade,
             blocks: 0,
             last_db: None,
             last_target: 1.0,
@@ -407,9 +579,21 @@ impl TrackGainAutomation {
             _ => None,
         };
         let offset = self.macro_cascade.offset_at(tick);
+        let mod_offset = if self.mod_cascade.is_empty() {
+            0.0
+        } else {
+            let time_s = self
+                .tempo
+                .micros_at_tick(tick, PPQ)
+                .map_or(0.0, |us| us as f64 / 1_000_000.0);
+            self.mod_cascade.offset_at(time_s)
+        };
+        let total_offset = offset + mod_offset;
         let value = match lane_value {
-            Some(value) => value + offset,
-            None if self.macro_cascade.has_sources() => self.static_db + offset,
+            Some(value) => value + total_offset,
+            None if self.macro_cascade.has_sources() || self.mod_cascade.has_sources() => {
+                self.static_db + total_offset
+            }
             None => return None,
         };
         value
@@ -803,6 +987,8 @@ pub struct TrackPanAutomation {
     points: usize,
     /// 映射到本目标的宏级联（`#297`；空 = 没有 `Macro` 泳道映射到它）。
     macro_cascade: MacroCascade,
+    /// Active modulation routes targeting this parameter.
+    mod_cascade: ModRouteCascade,
     /// 已被求值的块数（读数用）。
     blocks: u64,
     /// 最近一次块级曲线值（声相位置）。
@@ -852,9 +1038,10 @@ impl TrackPanAutomation {
                 (true, lane.points.len(), identity)
             }
         };
-        let identity = lane_identity && macro_cascade.is_zero();
-        let evaluable = evaluable || macro_cascade.has_sources();
-        let points = points + macro_cascade.points();
+        let mod_cascade = ModRouteCascade::for_target(project, &target);
+        let identity = lane_identity && macro_cascade.is_zero() && mod_cascade.is_empty();
+        let evaluable = evaluable || macro_cascade.has_sources() || mod_cascade.has_sources();
+        let points = points + macro_cascade.points() + mod_cascade.routes.len();
         let compiled_lane = CompiledAutomationLane::from_project(project, &target);
         #[allow(clippy::cast_precision_loss)]
         let smoother = ParamSmoother::with_default_time(sample_rate as f32);
@@ -868,6 +1055,7 @@ impl TrackPanAutomation {
             evaluable,
             points,
             macro_cascade,
+            mod_cascade,
             blocks: 0,
             last_pan: None,
         };
@@ -892,15 +1080,26 @@ impl TrackPanAutomation {
             _ => None,
         };
         let offset = self.macro_cascade.offset_at(tick);
+        let mod_offset = if self.mod_cascade.is_empty() {
+            0.0
+        } else {
+            let time_s = self
+                .tempo
+                .micros_at_tick(tick, PPQ)
+                .map_or(0.0, |us| us as f64 / 1_000_000.0);
+            self.mod_cascade.offset_at(time_s)
+        };
+        let total_offset = offset + mod_offset;
+        let has_mod = self.macro_cascade.has_sources() || self.mod_cascade.has_sources();
         let value = match lane_value {
-            Some(value) => value + offset,
-            None if self.macro_cascade.has_sources() => self.static_pan + offset,
+            Some(value) => value + total_offset,
+            None if has_mod => self.static_pan + total_offset,
             None => return None,
         };
         if !value.is_finite() {
             return None;
         }
-        if self.macro_cascade.has_sources() {
+        if has_mod {
             Some(value.clamp(-1.0, 1.0))
         } else {
             Some(value)
@@ -2498,5 +2697,53 @@ mod macro_cascade_chain_tests {
 
         let mapped = macro_mapped_targets(&project);
         assert!(mapped.contains(&vol_target));
+    }
+
+    #[test]
+    fn mod_sources_and_track_gain_modulation_are_deterministic() {
+        let lfo = ModSource::Lfo {
+            waveform: ModWaveform::Sine,
+            rate_hz: 1.0,
+            phase: 0.0,
+        };
+        assert!(eval_mod_source_at(&lfo, 0.0).abs() < 1e-5);
+        assert!((eval_mod_source_at(&lfo, 0.25) - 1.0).abs() < 1e-5);
+        assert!((eval_mod_source_at(&lfo, 0.75) - (-1.0)).abs() < 1e-5);
+
+        let snh = ModSource::RandomSnh {
+            rate_hz: 2.0,
+            seed: 42,
+        };
+        let v0 = eval_mod_source_at(&snh, 0.1);
+        let v1 = eval_mod_source_at(&snh, 0.4);
+        assert_eq!(v0, v1, "RandomSnh must hold within the same step");
+        assert!((-1.0..=1.0).contains(&v0));
+
+        let env = eval_env_follower_samples(&[0.0, 1.0, 1.0, 0.0, 0.0], 1000, 1.0, 10.0);
+        assert_eq!(env.len(), 5);
+        assert!(env[1] > env[0] && env[2] > env[1]);
+        assert!(env[4] < env[2]);
+
+        let mut project = yeban_model::samples::default_project();
+        let track_id = EntityId::new();
+        let track = TrackV3 {
+            id: track_id,
+            volume_db: 0.0,
+            ..TrackV3::default()
+        };
+        project.tracks.insert(track_id, track);
+        let target = AutomationTarget::TrackVolume { track_id };
+        project.mod_routes.push(ModRoute {
+            id: EntityId::new(),
+            source: lfo,
+            target,
+            depth: -6.0,
+            enabled: true,
+        });
+        let mut auto = TrackGainAutomation::new(&project, track_id, 48_000);
+        assert!(!auto.is_identity());
+        // At 120 BPM, tick 480 = 0.25s -> sin(2*pi*0.25) = 1.0 -> -6.0 dB.
+        let db = auto.composed_db_at(480).expect("modulated db");
+        assert!((db - (-6.0)).abs() < 1e-4, "got {db}");
     }
 }

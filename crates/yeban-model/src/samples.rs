@@ -461,6 +461,8 @@ pub fn filled_project() -> YebanProjectV1 {
         )]),
         embedded_samples: BTreeMap::new(),
         lyrics: Vec::new(),
+        chords: Vec::new(),
+        mod_routes: Vec::new(),
         unknown_fields: BTreeMap::new(),
     }
 }

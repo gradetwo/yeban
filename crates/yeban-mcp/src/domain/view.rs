@@ -436,6 +436,10 @@ struct ProjectViewShallow<'a> {
     embedded_samples: &'a std::collections::BTreeMap<String, String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     lyrics: &'a Vec<yeban_model::lyrics::LyricLine>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    chords: &'a Vec<yeban_model::project::ChordMarker>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    mod_routes: &'a Vec<yeban_model::project::ModRoute>,
     #[serde(flatten, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     unknown_fields: &'a std::collections::BTreeMap<String, Value>,
 }
@@ -506,6 +510,8 @@ pub fn project_view(project: &YebanProjectV1, fields: &[String]) -> Result<Value
         assets,
         embedded_samples,
         lyrics,
+        chords,
+        mod_routes,
         unknown_fields,
     } = project;
     let shallow = ProjectViewShallow {
@@ -537,6 +543,8 @@ pub fn project_view(project: &YebanProjectV1, fields: &[String]) -> Result<Value
         assets,
         embedded_samples,
         lyrics,
+        chords,
+        mod_routes,
         unknown_fields,
     };
     let mut object = match serialize_view(&shallow, "序列化工程视图失败")? {

@@ -375,6 +375,82 @@ pub struct PlaybackMarker {
     pub label: String,
 }
 
+/// Chord annotation marker persisted on the project timeline.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct ChordMarker {
+    /// Stable ULID identity.
+    pub id: EntityId,
+    /// Start position in 960-PPQ ticks.
+    pub tick: u64,
+    /// Span duration in 960-PPQ ticks.
+    pub duration_ticks: u64,
+    /// Chord symbol text (e.g. `"Cmaj7"`, `"Am"`).
+    pub symbol: String,
+}
+
+/// Oscillator waveform for LFO modulation sources.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ModWaveform {
+    /// Sine wave.
+    Sine,
+    /// Triangle wave.
+    Triangle,
+    /// Sawtooth wave.
+    Saw,
+    /// Square wave.
+    Square,
+}
+
+/// Modulation source for general parameter modulation routing.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub enum ModSource {
+    /// Periodic low-frequency oscillator (`rate_hz > 0`, `phase` in cycles).
+    Lfo {
+        /// Waveform shape.
+        waveform: ModWaveform,
+        /// Frequency in Hz.
+        rate_hz: f32,
+        /// Phase offset in cycles (`0.0..1.0`).
+        phase: f32,
+    },
+    /// Deterministic stepped random sample-and-hold generator.
+    RandomSnh {
+        /// Update rate in Hz.
+        rate_hz: f32,
+        /// Deterministic hash seed.
+        seed: u64,
+    },
+    /// Audio envelope follower driven by a source track.
+    EnvFollower {
+        /// Track whose audio energy feeds the follower.
+        source_track_id: EntityId,
+        /// Attack time in milliseconds.
+        attack_ms: f32,
+        /// Release time in milliseconds.
+        release_ms: f32,
+    },
+}
+
+fn default_mod_enabled() -> bool {
+    true
+}
+
+/// General modulation route connecting a [`ModSource`] to an [`AutomationTarget`].
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct ModRoute {
+    /// Stable ULID identity.
+    pub id: EntityId,
+    /// Modulation signal generator.
+    pub source: ModSource,
+    /// Destination parameter target.
+    pub target: AutomationTarget,
+    /// Modulation depth in target units (finite).
+    pub depth: f32,
+    /// Whether this route is active.
+    #[serde(default = "default_mod_enabled")]
+    pub enabled: bool,
+}
+
 /// 走带/录音配置 [ARCH-TR-001]。
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TransportConfig {
@@ -2583,6 +2659,12 @@ pub struct YebanProjectV1 {
     /// 歌词时间轴：按 `start_tick` 严格升序的一行词（[`crate::lyrics::LyricLine`]）。
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub lyrics: Vec<crate::lyrics::LyricLine>,
+    /// Chord annotation markers sorted by `(tick, id)`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub chords: Vec<ChordMarker>,
+    /// General modulation routes (LFO / RandomSnh / EnvFollower).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub mod_routes: Vec<ModRoute>,
     /// 同 `schema_version` 的未知顶层字段（来自未升 schema 的更新写入器 / 手改文件）。
     #[serde(flatten, skip_serializing_if = "BTreeMap::is_empty")]
     pub unknown_fields: BTreeMap<String, serde_json::Value>,
@@ -2660,6 +2742,8 @@ impl Default for YebanProjectV1 {
             assets: BTreeMap::new(),
             embedded_samples: BTreeMap::new(),
             lyrics: Vec::new(),
+            chords: Vec::new(),
+            mod_routes: Vec::new(),
             unknown_fields: BTreeMap::new(),
         }
     }

@@ -685,6 +685,10 @@ struct ProjectWithWriterVersion<'a> {
     embedded_samples: &'a std::collections::BTreeMap<String, String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     lyrics: &'a Vec<crate::lyrics::LyricLine>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    chords: &'a Vec<crate::project::ChordMarker>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    mod_routes: &'a Vec<crate::project::ModRoute>,
     #[serde(flatten, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     unknown_fields: &'a std::collections::BTreeMap<String, serde_json::Value>,
 }
@@ -733,6 +737,8 @@ pub fn serialize_project_with_writer_version(
         assets,
         embedded_samples,
         lyrics,
+        chords,
+        mod_routes,
         unknown_fields,
     } = project;
     let wrapped = ProjectWithWriterVersion {
@@ -765,6 +771,8 @@ pub fn serialize_project_with_writer_version(
         assets,
         embedded_samples,
         lyrics,
+        chords,
+        mod_routes,
         unknown_fields,
     };
     serde_json::to_writer(&mut json, &wrapped).map_err(|error| {

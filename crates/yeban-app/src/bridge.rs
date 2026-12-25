@@ -7133,6 +7133,8 @@ pub struct ViewState {
     pub bpm: f64,
     /// 工程调式（`YebanProjectV1::key_signature`）：走带栏读数的唯一事实源。
     pub key_signature: Option<yeban_model::KeySignature>,
+    /// Current detected or annotated chord symbol for the status bar (`""` = none).
+    pub status_chord: String,
     /// 速度显示文本（`{:.2}`，与 `.slint` 的 `bpm-display` 对齐）。
     pub bpm_display: String,
     /// 速度的整数千分之一（给需要整数的判据 / 无障碍值用，避免界面层碰浮点）。
@@ -7739,12 +7741,17 @@ impl ViewState {
         }
         let (clip_x_order, clip_block_max_right, clip_block_prefix_max) =
             build_clip_x_index(&clips);
+        let status_chord = project_chord_label_at(
+            project,
+            project.transport.playhead_ticks.unwrap_or(cursor_tick),
+        );
 
         Ok(Self {
             project_id: project.id.to_canonical_string(),
             title: project.title.clone(),
             bpm: project.bpm,
             key_signature: project.key_signature,
+            status_chord,
             bpm_display: format!("{:.2}", project.bpm),
             bpm_millis: bpm_millis(project.bpm),
             count_in_bars: project.transport.count_in_bars,
@@ -13400,5 +13407,97 @@ mod send_aux_auto_selection_tests {
             "aux-2",
             "用户手选必须保留"
         );
+    }
+}
+
+/// Detect a chord symbol from MIDI pitches using `yeban_theory::Chord::from_voicing`.
+#[must_use]
+pub fn detect_chord_label_from_pitches(pitches: &[u8]) -> String {
+    let mut voicing: Vec<yeban_theory::Pitch> = pitches
+        .iter()
+        .filter_map(|&p| yeban_theory::Pitch::new(i32::from(p)).ok())
+        .collect();
+    if voicing.len() < 2 {
+        return String::new();
+    }
+    voicing.sort_by_key(|p| p.value());
+    voicing.dedup();
+    if voicing.len() < 2 {
+        return String::new();
+    }
+    yeban_theory::Chord::from_voicing(&voicing)
+        .map(|c| c.symbol())
+        .unwrap_or_default()
+}
+
+/// Resolve the status-bar chord symbol at `tick` (annotated marker first, then live MIDI).
+#[must_use]
+pub fn project_chord_label_at(project: &YebanProjectV1, tick: u64) -> String {
+    if let Some(marker) = project
+        .chords
+        .iter()
+        .find(|m| m.tick <= tick && tick < m.tick.saturating_add(m.duration_ticks))
+    {
+        return marker.symbol.clone();
+    }
+    let mut active_pitches: Vec<u8> = Vec::new();
+    for track in project.tracks.values() {
+        if track.mute {
+            continue;
+        }
+        for placement in track.clips.values() {
+            if placement.muted {
+                continue;
+            }
+            if tick < placement.start_tick
+                || tick
+                    >= placement
+                        .start_tick
+                        .saturating_add(placement.duration_ticks)
+            {
+                continue;
+            }
+            let Some(entry) = project.clip_pool.get(&placement.clip_id) else {
+                continue;
+            };
+            let yeban_model::ClipContent::Midi { notes, .. } = &entry.content else {
+                continue;
+            };
+            let local_tick = tick.saturating_sub(placement.start_tick);
+            for note in notes.values() {
+                if note.start_tick <= local_tick
+                    && local_tick < note.start_tick.saturating_add(note.duration_ticks)
+                {
+                    active_pitches.push(note.pitch);
+                }
+            }
+        }
+    }
+    detect_chord_label_from_pitches(&active_pitches)
+}
+
+#[cfg(test)]
+mod chord_detection_tests {
+    use super::*;
+
+    #[test]
+    fn detects_c_major_and_returns_empty_for_sparse_input() {
+        assert_eq!(detect_chord_label_from_pitches(&[]), "");
+        assert_eq!(detect_chord_label_from_pitches(&[60]), "");
+        assert_eq!(detect_chord_label_from_pitches(&[60, 64, 67]), "C");
+    }
+
+    #[test]
+    fn marker_takes_precedence_over_empty_notes() {
+        let mut project = yeban_model::YebanProjectV1::default();
+        assert_eq!(project_chord_label_at(&project, 0), "");
+        project.chords.push(yeban_model::ChordMarker {
+            id: yeban_model::EntityId::new(),
+            tick: 0,
+            duration_ticks: 960,
+            symbol: "Cmaj7".to_owned(),
+        });
+        assert_eq!(project_chord_label_at(&project, 480), "Cmaj7");
+        assert_eq!(project_chord_label_at(&project, 960), "");
     }
 }
