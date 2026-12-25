@@ -453,6 +453,7 @@ impl<const W: usize> Limiter<W> {
         let [ring_l, ring_r] = &mut self.ring;
         let peak_deque = &mut self.peak_deque;
 
+        let mut min_gain = 1.0_f32;
         for (l_slot, r_slot) in left.iter_mut().zip(right.iter_mut()) {
             let input_l = nan_to_zero(*l_slot);
             let input_r = nan_to_zero(*r_slot);
@@ -498,12 +499,11 @@ impl<const W: usize> Limiter<W> {
             deque_len += 1;
             let peak = peak_deque[deque_head].1;
 
-            // ISS-MXXAK41V：压峰目标取阈值与天花板中较低者（schema 契约 `min(threshold, ceiling)`）。
-            // 旧实现只在 `threshold.min(ceiling)` 处触发，却恒按 `ceiling / peak` 求增益；
-            // 阈值低于天花板时（如默认 -1 dB vs -0.3 dB）目标增益被 `.min(1.0)` 掩成 1.0，
-            // 于是 `limiter_threshold_db` 改 -30/-20/-6 输出逐位相同——阈值形同虚设。
-            let engage_threshold = threshold;
+            // P1-7: Engage lookahead reduction whenever peak exceeds min(threshold, ceiling)
+            // so ceiling < threshold triggers gain reduction cleanly rather than falling into
+            // clipping with reductions == 0.
             let target_peak = threshold.min(ceiling);
+            let engage_threshold = target_peak;
             let target = if peak > engage_threshold {
                 engaged = true;
                 (target_peak / peak).min(1.0)
@@ -519,6 +519,9 @@ impl<const W: usize> Limiter<W> {
 
             if gain < 1.0 {
                 reductions = reductions.saturating_add(1);
+                if gain < min_gain {
+                    min_gain = gain;
+                }
             }
             *l_slot = soft_knee(sample_l * gain, knee_start, knee_top);
             *r_slot = soft_knee(sample_r * gain, knee_start, knee_top);
@@ -552,8 +555,8 @@ impl<const W: usize> Limiter<W> {
         self.engaged = engaged;
         self.reductions = reductions;
         self.history = [hist_l, hist_r];
-        if gain < 0.9999 {
-            let gr_db = (-20.0 * libm::log10f(gain.clamp(1.0e-6, 1.0))).max(0.0);
+        if min_gain < 0.9999 {
+            let gr_db = (-20.0 * libm::log10f(min_gain.clamp(1.0e-6, 1.0))).max(0.0);
             if gr_db > self.max_reduction_db {
                 self.max_reduction_db = gr_db;
             }

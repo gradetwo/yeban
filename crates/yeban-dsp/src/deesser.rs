@@ -232,6 +232,7 @@ pub struct DeEsser {
     last_release_bits: u32,
     env: f32,
     gain_smooth: f32,
+    max_reduction_db: f32,
     atk: f32,
     rel: f32,
     g_coeff: f32,
@@ -257,6 +258,7 @@ impl DeEsser {
             last_release_bits: spec::RELEASE_MS_DEFAULT.to_bits(),
             env: 0.0,
             gain_smooth: 1.0,
+            max_reduction_db: 0.0,
             atk: libm::expf(-1.0 / ((spec::ATTACK_MS_DEFAULT * 0.001) * sr).max(1.0)),
             rel: libm::expf(-1.0 / ((spec::RELEASE_MS_DEFAULT * 0.001) * sr).max(1.0)),
             g_coeff: libm::expf(-1.0 / (0.002 * sr).max(1.0)),
@@ -335,12 +337,19 @@ impl DeEsser {
         (20.0 * libm::log10f(self.gain_smooth.clamp(1.0e-6, 1.0))).min(0.0)
     }
 
+    /// 全程最大齿音衰减量（dB，非负数 `>= 0.0`，与其他动态处理器统一符号口径）[P1-7]。
+    #[must_use]
+    pub const fn max_reduction_db(&self) -> f32 {
+        self.max_reduction_db
+    }
+
     /// 清空滤波与包络状态。
     pub fn reset(&mut self) {
         self.det_bp.reset();
         self.split_bp.reset();
         self.env = 0.0;
         self.gain_smooth = 1.0;
+        self.max_reduction_db = 0.0;
     }
 
     fn update_filters(&mut self) {
@@ -386,6 +395,7 @@ impl DeEsser {
 
         let mut env = self.env;
         let mut g_smooth = self.gain_smooth;
+        let mut min_g_smooth = 1.0_f32;
         let g_coeff = self.g_coeff;
 
         for (l_slot, r_slot) in left[..frames].iter_mut().zip(&mut right[..frames]) {
@@ -406,6 +416,9 @@ impl DeEsser {
                 1.0
             };
             g_smooth = g_coeff * g_smooth + (1.0 - g_coeff) * target_gain;
+            if g_smooth < min_g_smooth {
+                min_g_smooth = g_smooth;
+            }
 
             if split {
                 let (sl, sr_s) = self.split_bp.tick_stereo(l, r);
@@ -419,6 +432,12 @@ impl DeEsser {
         }
         self.env = env;
         self.gain_smooth = g_smooth;
+        if min_g_smooth < 0.9999 {
+            let gr_db = (-20.0 * libm::log10f(min_g_smooth.clamp(1.0e-6, 1.0))).max(0.0);
+            if gr_db > self.max_reduction_db {
+                self.max_reduction_db = gr_db;
+            }
+        }
     }
 
     /// 原地处理单声道块。

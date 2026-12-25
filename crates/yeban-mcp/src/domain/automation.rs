@@ -808,12 +808,35 @@ pub(crate) fn plan_with_cached_digest(
                         Fault::Domain {
                             code,
                             message,
-                            data,
-                        } => Fault::Domain {
-                            code,
-                            message: format!("points[{idx}]: {message}"),
-                            data,
-                        },
+                            mut data,
+                        } => {
+                            if let Some(obj) = data.as_mut().and_then(Value::as_object_mut)
+                                && obj.get("field").and_then(Value::as_str) == Some("point.tick")
+                                && let Some(next_args) = obj
+                                    .get_mut("nextStep")
+                                    .and_then(Value::as_object_mut)
+                                    .and_then(|ns| ns.get_mut("arguments"))
+                            {
+                                let mut template = arguments.clone();
+                                if let Some(pts) =
+                                    template.get_mut("points").and_then(Value::as_array_mut)
+                                {
+                                    for item in pts.iter_mut() {
+                                        if let Some(pt) = item.as_object_mut()
+                                            && pt.get("tick").and_then(Value::as_u64).is_none()
+                                        {
+                                            pt.insert("tick".to_owned(), Value::from(0));
+                                        }
+                                    }
+                                }
+                                *next_args = Value::Object(template);
+                            }
+                            Fault::Domain {
+                                code,
+                                message: format!("points[{idx}]: {message}"),
+                                data,
+                            }
+                        }
                         other => other,
                     },
                 )?;
@@ -1038,6 +1061,16 @@ fn tick_fault(
     let mut template = arguments.clone();
     if let Some(point) = template.get_mut("point").and_then(Value::as_object_mut) {
         point.insert("tick".to_owned(), Value::from(0));
+    }
+    if let Some(points) = template.get_mut("points").and_then(Value::as_array_mut) {
+        for item in points.iter_mut() {
+            if let Some(obj) = item.as_object_mut() {
+                let valid = obj.get("tick").and_then(Value::as_u64).is_some();
+                if !valid {
+                    obj.insert("tick".to_owned(), Value::from(0));
+                }
+            }
+        }
     }
     fault_json!(invalid_param, message, "field": "point.tick",
     "reason": reason,

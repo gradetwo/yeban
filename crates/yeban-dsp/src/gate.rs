@@ -202,6 +202,7 @@ pub struct NoiseGate {
 
     current_gain_db: f32,
     linear_gain: f32,
+    max_reduction_db: f32,
 
     alpha_attack: f32,
     alpha_release: f32,
@@ -252,6 +253,7 @@ impl NoiseGate {
             hold_remaining_samples: 0,
             current_gain_db: initial_gain_db,
             linear_gain: db_to_gain(initial_gain_db),
+            max_reduction_db: 0.0,
             alpha_attack: 0.0,
             alpha_release: 0.0,
             alpha_det_peak: 0.0,
@@ -290,6 +292,7 @@ impl NoiseGate {
             GateMode::Gate | GateMode::Expander => self.params.range_db,
         };
         self.linear_gain = db_to_gain(self.current_gain_db);
+        self.max_reduction_db = 0.0;
     }
 
     /// 更新参数（未变化时直接返回；只重算受影响字段，免掉每次 `set_params` 的 4× `expf` + 4× `powf`）。
@@ -375,6 +378,12 @@ impl NoiseGate {
     #[must_use]
     pub fn reduction_db(&self) -> f32 {
         (-self.current_gain_db).max(0.0)
+    }
+
+    /// 全程最大衰减量 (dB，非负数，供离线/实时动态表头读数使用) [P1-7]。
+    #[must_use]
+    pub const fn max_reduction_db(&self) -> f32 {
+        self.max_reduction_db
     }
 
     /// 当前门是否处于开启态。
@@ -634,6 +643,10 @@ impl NoiseGate {
                 db_to_gain(self.current_gain_db)
             };
         }
+        let reduction = (-self.current_gain_db).max(0.0);
+        if reduction > self.max_reduction_db {
+            self.max_reduction_db = reduction;
+        }
         self.linear_gain
     }
 
@@ -714,6 +727,7 @@ impl NoiseGate {
         let mut hold_remaining_samples = self.hold_remaining_samples;
         let mut current_gain_db = self.current_gain_db;
         let mut linear_gain = self.linear_gain;
+        let mut min_gain_db = current_gain_db;
 
         for (l_slot, r_slot) in left.iter_mut().zip(right.iter_mut()) {
             let in_l = finite_or_zero(*l_slot);
@@ -874,6 +888,9 @@ impl NoiseGate {
                     db_to_gain(current_gain_db)
                 };
             }
+            if current_gain_db < min_gain_db {
+                min_gain_db = current_gain_db;
+            }
             *l_slot = in_l * linear_gain;
             *r_slot = in_r * linear_gain;
         }
@@ -884,6 +901,10 @@ impl NoiseGate {
         self.hold_remaining_samples = hold_remaining_samples;
         self.current_gain_db = current_gain_db;
         self.linear_gain = linear_gain;
+        let block_max_reduction = (-min_gain_db).max(0.0);
+        if block_max_reduction > self.max_reduction_db {
+            self.max_reduction_db = block_max_reduction;
+        }
     }
 
     /// 原地处理立体声块。

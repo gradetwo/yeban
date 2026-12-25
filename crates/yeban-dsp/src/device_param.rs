@@ -950,8 +950,8 @@ pub struct DelayStageParams {
     pub sync_num: f32,
     /// 同步分母。
     pub sync_den: f32,
-    /// 附点（×1.5）。
-    pub sync_dotted: bool,
+    /// 附点/连音模式：0=直拍(×1.0)，1=附点(×1.5)，2=复附点(×1.75)，3=三连音(×2/3)。
+    pub sync_dotted: u8,
     /// 湿声输出增益（dB，−24..=24）。
     pub output_db: f32,
     /// 输出硬上限（dBFS，−24..=0）。
@@ -969,7 +969,7 @@ impl Default for DelayStageParams {
             sync_enabled: false,
             sync_num: 1.0,
             sync_den: 8.0,
-            sync_dotted: true,
+            sync_dotted: 1,
             output_db: 0.0,
             ceiling_db: 0.0,
         }
@@ -1073,7 +1073,7 @@ impl DelayField {
     /// 本字段是否是**开关**（读作 `1.0` / `0.0`，写时非零即真）。
     #[must_use]
     pub const fn is_flag(self) -> bool {
-        matches!(self, Self::PingPong | Self::SyncEnabled | Self::SyncDotted)
+        matches!(self, Self::PingPong | Self::SyncEnabled)
     }
 
     /// 本字段能否作 `DeviceParam` **自动化**落点（唯一判定，`T-FIX-2016882`）。
@@ -1107,7 +1107,7 @@ impl DelayField {
             Self::SyncEnabled => f32::from(u8::from(params.sync_enabled)),
             Self::SyncNum => params.sync_num,
             Self::SyncDen => params.sync_den,
-            Self::SyncDotted => f32::from(u8::from(params.sync_dotted)),
+            Self::SyncDotted => f32::from(params.sync_dotted),
             Self::OutputDb => params.output_db,
             Self::CeilingDb => params.ceiling_db,
         }
@@ -1124,7 +1124,13 @@ impl DelayField {
             Self::SyncEnabled => params.sync_enabled = value != 0.0,
             Self::SyncNum => params.sync_num = value,
             Self::SyncDen => params.sync_den = value,
-            Self::SyncDotted => params.sync_dotted = value != 0.0,
+            Self::SyncDotted => {
+                params.sync_dotted = if value.is_finite() {
+                    value.round().clamp(0.0, 3.0) as u8
+                } else {
+                    1
+                };
+            }
             Self::OutputDb => params.output_db = value,
             Self::CeilingDb => params.ceiling_db = value,
         }
@@ -1155,8 +1161,13 @@ impl DelayField {
                     0.0
                 }
             }
-            Self::PingPong | Self::SyncEnabled | Self::SyncDotted => {
-                f32::from(u8::from(value != 0.0))
+            Self::PingPong | Self::SyncEnabled => f32::from(u8::from(value != 0.0)),
+            Self::SyncDotted => {
+                if value.is_finite() {
+                    value.round().clamp(0.0, 3.0)
+                } else {
+                    1.0
+                }
             }
             Self::SyncNum => {
                 if value.is_finite() {
@@ -1296,12 +1307,20 @@ impl SampleDelayField {
     }
 }
 
-/// 音符同步换算（投影期、控制线程做）：`time_s = 60/bpm × 4 × num/den × (附点 ? 1.5 : 1)`。
+/// 音符同步换算（投影期、控制线程做）：`time_s = 60/bpm × 4 × num/den × factor(mode)`。
+/// `dotted_mode`: `0` = straight (1.0), `1` = dotted (1.5), `2` = double-dotted (1.75), `3` = triplet (2/3).
 #[must_use]
-pub fn delay_sync_time_s(bpm: f64, num: f32, den: f32, dotted: bool) -> f32 {
+pub fn delay_sync_time_s(bpm: f64, num: f32, den: f32, dotted_mode: u8) -> f32 {
     let num = num.clamp(1.0, 16.0).round();
     let den = den.clamp(1.0, 16.0).round();
-    let quarters = 4.0 * (f64::from(num) / f64::from(den)) * if dotted { 1.5 } else { 1.0 };
+    let factor = match dotted_mode {
+        0 => 1.0,
+        1 => 1.5,
+        2 => 1.75,
+        3 => 2.0 / 3.0,
+        _ => 1.5,
+    };
+    let quarters = 4.0 * (f64::from(num) / f64::from(den)) * factor;
     ((60.0 / bpm) * quarters) as f32
 }
 
@@ -1781,7 +1800,9 @@ impl CrusherField {
         ("crush_trim_db", Self::MakeupDb),
         ("crush_trim", Self::MakeupDb),
         ("crush_mix", Self::Mix),
+        ("crush_wet", Self::Mix),
         ("crush_ceiling_db", Self::CeilingDb),
+        ("crush_ceiling", Self::CeilingDb),
     ];
 
     /// 名字 → 字段（大小写不敏感）。
@@ -2651,7 +2672,7 @@ impl AmpCabField {
             "amp_cab_model" | "cab_model" => Some(Self::CabModel),
             "amp_output_db" | "amp_output" => Some(Self::OutputDb),
             "amp_mix" => Some(Self::Mix),
-            "amp_ceiling_db" | "cab_ceiling_db" => Some(Self::CeilingDb),
+            "amp_ceiling_db" | "cab_ceiling_db" | "amp_limit_db" => Some(Self::CeilingDb),
             _ => None,
         }
     }

@@ -711,6 +711,15 @@ const DYN_EQ: EffectGroup = EffectGroup {
             default: 160.0,
             doc: "动态 EQ 释音时间（5..=2000 ms，默认 160 ms）",
         },
+        EffectParam {
+            name: "deq_upward",
+            aliases: &["dyn_eq_upward"],
+            unit: "",
+            min: 0.0,
+            max: 1.0,
+            default: 0.0,
+            doc: "Dynamic EQ upward boost switch (0 = cut, 1 = upward boost)",
+        },
     ],
 };
 
@@ -1013,9 +1022,9 @@ const DELAY: EffectGroup = EffectGroup {
             aliases: &[],
             unit: "",
             min: 0.0,
-            max: 1.0,
+            max: 3.0,
             default: 1.0,
-            doc: "附点开关（只接受 0/1；1 时长 ×1.5；换算后超 2.0 s 钳制；小数被 MCP 拒绝）",
+            doc: "Subdivision mode: 0=straight (x1.0), 1=dotted (x1.5, default), 2=double-dotted (x1.75), 3=triplet (x2/3); clamped to 2.0 s",
         },
         EffectParam {
             name: "delay_output_db",
@@ -1609,7 +1618,7 @@ const AMP_CAB: EffectGroup = EffectGroup {
     params: &[
         EffectParam {
             name: "amp_drive",
-            aliases: &[],
+            aliases: &["amp_gain"],
             unit: "",
             min: 0.0,
             max: 1.0,
@@ -1712,7 +1721,7 @@ const MULTIBAND_COMP: EffectGroup = EffectGroup {
     params: &[
         EffectParam {
             name: "mb_low_xover_hz",
-            aliases: &[],
+            aliases: &["mb_low_hz", "mb_low_crossover_hz"],
             unit: "Hz",
             min: as_f64(multiband_spec::LOW_XOVER_HZ.0),
             max: as_f64(multiband_spec::LOW_XOVER_HZ.1),
@@ -1721,7 +1730,7 @@ const MULTIBAND_COMP: EffectGroup = EffectGroup {
         },
         EffectParam {
             name: "mb_high_xover_hz",
-            aliases: &[],
+            aliases: &["mb_high_hz", "mb_high_crossover_hz"],
             unit: "Hz",
             min: as_f64(multiband_spec::HIGH_XOVER_HZ.0),
             max: as_f64(multiband_spec::HIGH_XOVER_HZ.1),
@@ -1730,7 +1739,7 @@ const MULTIBAND_COMP: EffectGroup = EffectGroup {
         },
         EffectParam {
             name: "mb_low_thresh_db",
-            aliases: &[],
+            aliases: &["mb_low_threshold_db"],
             unit: "dB",
             min: as_f64(multiband_spec::THRESHOLD_DB.0),
             max: as_f64(multiband_spec::THRESHOLD_DB.1),
@@ -1748,7 +1757,7 @@ const MULTIBAND_COMP: EffectGroup = EffectGroup {
         },
         EffectParam {
             name: "mb_low_makeup_db",
-            aliases: &[],
+            aliases: &["mb_low_gain_db"],
             unit: "dB",
             min: as_f64(multiband_spec::MAKEUP_DB.0),
             max: as_f64(multiband_spec::MAKEUP_DB.1),
@@ -1757,7 +1766,7 @@ const MULTIBAND_COMP: EffectGroup = EffectGroup {
         },
         EffectParam {
             name: "mb_mid_thresh_db",
-            aliases: &[],
+            aliases: &["mb_mid_threshold_db"],
             unit: "dB",
             min: as_f64(multiband_spec::THRESHOLD_DB.0),
             max: as_f64(multiband_spec::THRESHOLD_DB.1),
@@ -1775,7 +1784,7 @@ const MULTIBAND_COMP: EffectGroup = EffectGroup {
         },
         EffectParam {
             name: "mb_mid_makeup_db",
-            aliases: &[],
+            aliases: &["mb_mid_gain_db"],
             unit: "dB",
             min: as_f64(multiband_spec::MAKEUP_DB.0),
             max: as_f64(multiband_spec::MAKEUP_DB.1),
@@ -1784,7 +1793,7 @@ const MULTIBAND_COMP: EffectGroup = EffectGroup {
         },
         EffectParam {
             name: "mb_high_thresh_db",
-            aliases: &[],
+            aliases: &["mb_high_threshold_db"],
             unit: "dB",
             min: as_f64(multiband_spec::THRESHOLD_DB.0),
             max: as_f64(multiband_spec::THRESHOLD_DB.1),
@@ -1802,7 +1811,7 @@ const MULTIBAND_COMP: EffectGroup = EffectGroup {
         },
         EffectParam {
             name: "mb_high_makeup_db",
-            aliases: &[],
+            aliases: &["mb_high_gain_db"],
             unit: "dB",
             min: as_f64(multiband_spec::MAKEUP_DB.0),
             max: as_f64(multiband_spec::MAKEUP_DB.1),
@@ -2418,7 +2427,7 @@ const MICRO_PITCH: EffectGroup = EffectGroup {
     params: &[
         EffectParam {
             name: "micropitch_rate_hz",
-            aliases: &["micropitch_rate"],
+            aliases: &["micropitch_rate", "micro_pitch_rate_hz", "micro_pitch_rate"],
             unit: "Hz",
             min: 0.0,
             max: 20.0,
@@ -2427,7 +2436,13 @@ const MICRO_PITCH: EffectGroup = EffectGroup {
         },
         EffectParam {
             name: "micropitch_cents",
-            aliases: &["micropitch_depth", "micropitch_depth_ms"],
+            aliases: &[
+                "micropitch_depth",
+                "micropitch_depth_ms",
+                "micro_pitch_cents",
+                "micro_pitch_depth",
+                "micro_pitch_depth_ms",
+            ],
             unit: "cents",
             min: 0.0,
             max: 50.0,
@@ -2436,7 +2451,11 @@ const MICRO_PITCH: EffectGroup = EffectGroup {
         },
         EffectParam {
             name: "micropitch_delay_ms",
-            aliases: &["micropitch_delay"],
+            aliases: &[
+                "micropitch_delay",
+                "micro_pitch_delay_ms",
+                "micro_pitch_delay",
+            ],
             unit: "ms",
             min: 0.0,
             max: 30.0,
@@ -2445,7 +2464,7 @@ const MICRO_PITCH: EffectGroup = EffectGroup {
         },
         EffectParam {
             name: "micropitch_feedback",
-            aliases: &["micropitch_fb"],
+            aliases: &["micropitch_fb", "micro_pitch_feedback", "micro_pitch_fb"],
             unit: "",
             min: -0.9,
             max: 0.9,
@@ -2454,7 +2473,7 @@ const MICRO_PITCH: EffectGroup = EffectGroup {
         },
         EffectParam {
             name: "micropitch_mix",
-            aliases: &["micropitch_wet"],
+            aliases: &["micropitch_wet", "micro_pitch_mix", "micro_pitch_wet"],
             unit: "",
             min: 0.0,
             max: 1.0,
@@ -2463,7 +2482,13 @@ const MICRO_PITCH: EffectGroup = EffectGroup {
         },
         EffectParam {
             name: "micropitch_width",
-            aliases: &["micropitch_phase", "micropitch_stereo_phase"],
+            aliases: &[
+                "micropitch_phase",
+                "micropitch_stereo_phase",
+                "micro_pitch_width",
+                "micro_pitch_phase",
+                "micro_pitch_stereo_phase",
+            ],
             unit: "",
             min: 0.0,
             max: 1.0,
@@ -2472,7 +2497,13 @@ const MICRO_PITCH: EffectGroup = EffectGroup {
         },
         EffectParam {
             name: "micropitch_output_db",
-            aliases: &["micropitch_trim_db", "micropitch_wet_gain_db"],
+            aliases: &[
+                "micropitch_trim_db",
+                "micropitch_wet_gain_db",
+                "micro_pitch_output_db",
+                "micro_pitch_trim_db",
+                "micro_pitch_wet_gain_db",
+            ],
             unit: "dB",
             min: -24.0,
             max: 24.0,
@@ -2481,7 +2512,11 @@ const MICRO_PITCH: EffectGroup = EffectGroup {
         },
         EffectParam {
             name: "micropitch_ceiling_db",
-            aliases: &["micropitch_limit_db"],
+            aliases: &[
+                "micropitch_limit_db",
+                "micro_pitch_ceiling_db",
+                "micro_pitch_limit_db",
+            ],
             unit: "dBFS",
             min: -24.0,
             max: 0.0,

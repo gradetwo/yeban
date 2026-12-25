@@ -1723,6 +1723,8 @@ pub struct SfzProbe {
     pub parser_warnings: Vec<String>,
     /// 全部可被音符触发的非静音 region 的合并键域 `(最低, 最高)`；无 region 为 `None`。
     pub key_range: Option<(i32, i32)>,
+    /// CC 门控在乐器初值（`<control> set_ccN`，未声明者为 `0`）下的静音统计 [P1-12]。
+    pub cc_census: CcGateCensus,
 }
 
 /// 一条轻量探针失败。
@@ -1803,6 +1805,7 @@ pub fn probe_samples(path: &Path) -> Result<SfzProbe, Fault> {
             });
         }
     }
+    let cc_census = cc_gate_census(&instrument);
     Ok(SfzProbe {
         issues: issues.into_values().collect(),
         parser_warnings: instrument
@@ -1811,6 +1814,7 @@ pub fn probe_samples(path: &Path) -> Result<SfzProbe, Fault> {
             .map(ToString::to_string)
             .collect(),
         key_range,
+        cc_census,
     })
 }
 
@@ -4090,12 +4094,17 @@ fn loop_expanded_pcm(
     span: usize,
     rate: f32,
 ) -> Vec<f32> {
-    let window = some_or_return!(window, slice.to_vec());
-    let loop_start = usize::try_from(u64::from(window.start).saturating_sub(from)).unwrap_or(0);
-    let loop_end = usize::try_from(u64::from(window.end).saturating_sub(from)).unwrap_or(0);
-    let body_start = loop_start.min(slice.len());
-    let body_end = loop_end.min(slice.len());
-    if body_end <= body_start + 1 {
+    // Match yeban-engine's reduce_loop_window(): when loop_end == 0 (window == None),
+    // loop across the whole sample slice rather than silently skipping loop expansion [P1-12].
+    let (body_start, body_end) = match window {
+        Some(window) => {
+            let ls = usize::try_from(u64::from(window.start).saturating_sub(from)).unwrap_or(0);
+            let le = usize::try_from(u64::from(window.end).saturating_sub(from)).unwrap_or(0);
+            (ls.min(slice.len()), le.min(slice.len()))
+        }
+        None => (0, slice.len()),
+    };
+    if body_end <= body_start {
         return slice.to_vec();
     }
     let wanted = (span as f32 * rate.max(0.0)).ceil() as usize + 2;

@@ -963,11 +963,84 @@ impl TrackPanAutomation {
     ) where
         F: Fn(f32) -> (f32, f32),
     {
+        self.apply_pan_block_with_mode(
+            out,
+            first_frame,
+            frames,
+            channels,
+            yeban_model::PanMode::StereoBalance,
+            curve,
+        );
+    }
+
+    /// 同 [`Self::apply_pan_block`]，并按 [`yeban_model::PanMode`] 切换立体声平衡 / TruePan 2×2 折叠。
+    pub fn apply_pan_block_with_mode<F>(
+        &mut self,
+        out: &mut [f32],
+        first_frame: u64,
+        frames: usize,
+        channels: usize,
+        pan_mode: yeban_model::PanMode,
+        curve: F,
+    ) where
+        F: Fn(f32) -> (f32, f32),
+    {
         if self.identity || channels == 0 {
             return;
         }
         let frames = frames.min(out.len() / channels);
         if frames == 0 {
+            return;
+        }
+        if matches!(pan_mode, yeban_model::PanMode::TruePan) && channels >= 2 {
+            let mut offset = 0usize;
+            while offset < frames {
+                let chunk = (frames - offset).min(AUTOMATION_BLOCK_SIZE);
+                let block_first = first_frame.saturating_add(offset as u64);
+                self.begin_block(block_first);
+                let block = &mut out[offset * channels..(offset + chunk) * channels];
+                if self.smoother.is_settled() {
+                    let pan = self.smoother.value();
+                    if pan != 0.0 {
+                        if channels == 2 {
+                            for pair in block.as_chunks_mut::<2>().0 {
+                                let (nl, nr) =
+                                    yeban_dsp::math::apply_true_pan(pair[0], pair[1], pan);
+                                pair[0] = nl;
+                                pair[1] = nr;
+                            }
+                        } else {
+                            for frame in block.chunks_exact_mut(channels) {
+                                let (nl, nr) =
+                                    yeban_dsp::math::apply_true_pan(frame[0], frame[1], pan);
+                                frame[0] = nl;
+                                frame[1] = nr;
+                                if let Some(extra) = frame.get_mut(2..) {
+                                    extra.fill(0.0);
+                                }
+                            }
+                        }
+                    }
+                } else if channels == 2 {
+                    for pair in block.as_chunks_mut::<2>().0 {
+                        let pan = self.smoother.process();
+                        let (nl, nr) = yeban_dsp::math::apply_true_pan(pair[0], pair[1], pan);
+                        pair[0] = nl;
+                        pair[1] = nr;
+                    }
+                } else {
+                    for frame in block.chunks_exact_mut(channels) {
+                        let pan = self.smoother.process();
+                        let (nl, nr) = yeban_dsp::math::apply_true_pan(frame[0], frame[1], pan);
+                        frame[0] = nl;
+                        frame[1] = nr;
+                        if let Some(extra) = frame.get_mut(2..) {
+                            extra.fill(0.0);
+                        }
+                    }
+                }
+                offset += chunk;
+            }
             return;
         }
         let mut offset = 0usize;

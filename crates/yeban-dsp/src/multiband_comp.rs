@@ -445,6 +445,7 @@ pub struct MultibandComp {
     last_hi_bits: u32,
     env: [f32; 3],
     band_gr_db: [f32; 3],
+    max_band_reduction_db: [f32; 3],
     sc_hp: Bq2,
     sc_lp: Bq2,
     last_sc_lo_bits: u32,
@@ -471,6 +472,7 @@ impl MultibandComp {
             last_hi_bits: 0,
             env: [0.0; 3],
             band_gr_db: [0.0; 3],
+            max_band_reduction_db: [0.0; 3],
             sc_hp: Bq2::identity(),
             sc_lp: Bq2::identity(),
             last_sc_lo_bits: 0,
@@ -540,6 +542,20 @@ impl MultibandComp {
         self.band_gr_db
     }
 
+    /// 三段全程最大衰减量（dB，非负数 `>= 0.0`，索引 `0=低 / 1=中 / 2=高`）[P1-7]。
+    #[must_use]
+    pub const fn max_band_reduction_db(&self) -> [f32; 3] {
+        self.max_band_reduction_db
+    }
+
+    /// 三段中的最大增益衰减量（dB，非负数 `>= 0.0`）[P1-7]。
+    #[must_use]
+    pub fn max_reduction_db(&self) -> f32 {
+        self.max_band_reduction_db[0]
+            .max(self.max_band_reduction_db[1])
+            .max(self.max_band_reduction_db[2])
+    }
+
     /// 最小相位 LR4 分频无前瞻缓冲，恒返回 `0` 帧延迟。
     #[must_use]
     pub const fn latency_frames(&self) -> usize {
@@ -553,6 +569,7 @@ impl MultibandComp {
         self.lo_allpass.reset();
         self.env = [0.0; 3];
         self.band_gr_db = [0.0; 3];
+        self.max_band_reduction_db = [0.0; 3];
         self.sc_hp.reset();
         self.sc_lp.reset();
     }
@@ -719,6 +736,7 @@ impl MultibandComp {
         let use_sc_lp = HAS_KEY && self.params.sidechain_band_hi_hz < 19_999.5;
         let mut env = self.env;
         let mut band_gr_db = self.band_gr_db;
+        let mut max_band_gr = self.max_band_reduction_db;
 
         for idx in 0..frames {
             let raw_l = left[idx];
@@ -791,6 +809,10 @@ impl MultibandComp {
                     (0.0, makeup[b])
                 };
                 band_gr_db[b] = gr_db;
+                let gr_pos = (-gr_db).max(0.0);
+                if gr_pos > max_band_gr[b] {
+                    max_band_gr[b] = gr_pos;
+                }
                 if band_included[b] {
                     sum_l += bl * g;
                     sum_r += br * g;
@@ -802,6 +824,7 @@ impl MultibandComp {
 
         self.env = env;
         self.band_gr_db = band_gr_db;
+        self.max_band_reduction_db = max_band_gr;
     }
 
     /// 原地处理单声道块。

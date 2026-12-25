@@ -1674,16 +1674,20 @@ impl PreparedRegion {
     }
 
     /// **零分配、零锁、零 I/O**：≤ [`CC_GATE_CAP`] 条定长数组读 ＋ 每条一次整数区间测试。
+    /// 当轨道没有 `MidiCc` 通道自动化时（`cc == None`），按 SFZ 默认 CC 值 `0` 判定，
+    /// 与 `yeban_render_sfz_wav` 保持同一语义 [P1-12]。
     #[must_use]
     pub fn cc_gates_ok(&self, cc: Option<&dyn Fn(u8) -> u8>) -> bool {
         if self.cc_gate_count == 0 {
             return true;
         }
-        let probe = some_or_return!(cc, false);
         let active = &self.cc_gates[..usize::from(self.cc_gate_count)];
-        active
-            .iter()
-            .all(|gate| (gate.lo..=gate.hi).contains(&probe(gate.cc)))
+        match cc {
+            Some(probe) => active
+                .iter()
+                .all(|gate| (gate.lo..=gate.hi).contains(&probe(gate.cc))),
+            None => active.iter().all(|gate| (gate.lo..=gate.hi).contains(&0)),
+        }
     }
 
     /// ⭐ **keyswitch 门控**（T-FIX-2016973）是否成立：判定唯一实现在
@@ -2695,8 +2699,9 @@ impl RegionKeyIndex {
             if !region.cc_trigger_gates().is_empty() {
                 cc_indices.push(idx_u16);
             }
-            if region.group() != 0 {
-                let entry = groups.entry(region.group()).or_insert([0; 2]);
+            // SFZ spec: a region with `group = G` chokes active voices whose `off_by = G`.
+            if region.off_by() != 0 {
+                let entry = groups.entry(region.off_by()).or_insert([0; 2]);
                 entry[0] |= km[0];
                 entry[1] |= km[1];
             }

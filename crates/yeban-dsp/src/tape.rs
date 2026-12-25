@@ -262,10 +262,13 @@ impl TapeSaturation {
         self.params
     }
 
-    /// 本级是否执行：`drive > 0` 且 `mix > 0`（读的是已 `sanitised` 的值）。
+    /// 本级是否执行：饱和驱动、非对称谐波、带通激励、wow/flutter 调制或电平补偿任一武装。
     #[must_use]
     pub fn is_active(&self) -> bool {
-        self.params.drive > 0.0 && self.params.mix > 0.0
+        (self.params.drive > 0.0 || self.params.asym > 0.0 || self.params.exciter_active())
+            && self.params.mix > 0.0
+            || self.modulation_active()
+            || self.params.trim_db != 0.0
     }
 
     /// 本级执行时引入的处理延迟（帧），恒为 [`OS_LATENCY`] [ARCH-PDC-001]。

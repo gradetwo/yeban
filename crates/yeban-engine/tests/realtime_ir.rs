@@ -502,6 +502,8 @@ fn lane_group_key_armed_includes_multiband_comp_and_gate() {
         }],
         pan: None,
         gain_db: None,
+        mute: false,
+        solo: false,
     };
     let mb_group = LaneGroupParams::from_chain(&mb_chain, 48_000, 120.0);
     assert!(
@@ -535,6 +537,8 @@ fn lane_group_key_armed_includes_multiband_comp_and_gate() {
         }],
         pan: None,
         gain_db: None,
+        mute: false,
+        solo: false,
     };
     let gate_group = LaneGroupParams::from_chain(&gate_chain, 48_000, 120.0);
     assert!(

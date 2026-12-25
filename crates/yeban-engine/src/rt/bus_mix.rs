@@ -335,6 +335,20 @@ pub(super) fn pan_bus(block: &mut AudioBlock<DEFAULT_BLOCK_FRAMES>, pan_left: f3
     }
 }
 
+/// True-pan 2×2 folding matrix variant of [`pan_bus`] (P1-5).
+#[allow(dead_code)]
+pub(super) fn pan_bus_true(block: &mut AudioBlock<DEFAULT_BLOCK_FRAMES>, pan: f32) {
+    if !pan.is_finite() || pan == 0.0 {
+        return;
+    }
+    let (left, right) = block.stereo_mut();
+    for (l, r) in left.iter_mut().zip(right.iter_mut()) {
+        let (nl, nr) = yeban_dsp::math::apply_true_pan(*l, *r, pan);
+        *l = nl;
+        *r = nr;
+    }
+}
+
 /// ⭐ 主总线**输出级声相的自动化版**（T-FIX-537）：逐帧平滑值，替换静态声相。
 pub(super) fn pan_bus_smoothed(
     block: &mut AudioBlock<DEFAULT_BLOCK_FRAMES>,

@@ -1585,6 +1585,8 @@ fn unified_derived_pdc_includes_track_and_lane_tape_latency() {
             devices: vec![lane_tape],
             pan: None,
             gain_db: None,
+            mute: false,
+            solo: false,
         });
 
     let derived = yeban_engine::graph::LatencyTable::from_project_with_derived(&project);
@@ -1645,6 +1647,8 @@ fn realtime_lane_pdc_aligns_unprocessed_lane_to_tape_lane() {
             devices: vec![],
             pan: None,
             gain_db: None,
+            mute: false,
+            solo: false,
         });
     let (dry_out, _) = render_project_with_workers(&base_project, 0, 4);
     let dry_onset = dry_out
@@ -1691,6 +1695,8 @@ fn realtime_lane_pdc_aligns_unprocessed_lane_to_tape_lane() {
                 devices: vec![lane_tape],
                 pan: None,
                 gain_db: None,
+                mute: false,
+                solo: false,
             },
         );
     let (aligned_out, _) = render_project_with_workers(&aligned_project, 0, 4);
@@ -1740,6 +1746,8 @@ fn realtime_lane_insert_chain_supports_clipper_gate_limiter_transient_crusher_an
             devices: vec![],
             pan: None,
             gain_db: None,
+            mute: false,
+            solo: false,
         });
     let (dry_out, _) = render_project_with_workers(&dry_project, 0, 16);
     let dry_peak = dry_out.iter().fold(0.0f32, |m, &s| m.max(s.abs()));

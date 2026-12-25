@@ -1743,6 +1743,28 @@ impl<'a> Parser<'a> {
                 ),
             });
         }
+        if region.loop_end > 0 && region.loop_start >= region.loop_end {
+            warnings.push(Warning::EmptyRange {
+                line,
+                region: region_number,
+                detail: format!(
+                    "loop range: loop_start={} >= loop_end={}",
+                    region.loop_start, region.loop_end
+                ),
+            });
+        }
+        for gate in &region.cc_gates {
+            if gate.lo > gate.hi {
+                warnings.push(Warning::EmptyRange {
+                    line,
+                    region: region_number,
+                    detail: format!(
+                        "cc{} range: locc{}={} > hicc{}={}",
+                        gate.cc, gate.cc, gate.lo, gate.cc, gate.hi
+                    ),
+                });
+            }
+        }
         warnings
     }
 

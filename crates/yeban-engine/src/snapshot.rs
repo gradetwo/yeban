@@ -111,6 +111,7 @@ pub struct TrackParams {
     kind: TrackKind,
     volume_db: f32,
     pan: f32,
+    pan_mode: yeban_model::PanMode,
     mute: bool,
     solo: bool,
     solo_safe: bool,
@@ -134,6 +135,7 @@ impl TrackParams {
             kind: track.kind,
             volume_db: track.volume_db,
             pan: track.pan,
+            pan_mode: track.pan_mode,
             mute: track.mute,
             solo: track.solo,
             solo_safe: track.solo_safe,
@@ -162,6 +164,12 @@ impl TrackParams {
     #[must_use]
     pub const fn pan(&self) -> f32 {
         self.pan
+    }
+
+    /// 声相模式（缺省 `StereoBalance`）。
+    #[must_use]
+    pub const fn pan_mode(&self) -> yeban_model::PanMode {
+        self.pan_mode
     }
 
     /// 静音。
@@ -236,6 +244,10 @@ pub struct BusOutputStage {
     pan_left: f32,
     /// 右声道声相增益（构造期 [`centered_pan_gains`]）。
     pan_right: f32,
+    /// 原始声相位置（仅 `TruePan` 使用）。
+    pan: f32,
+    /// 声相模式。
+    pan_mode: yeban_model::PanMode,
 }
 
 impl BusOutputStage {
@@ -247,6 +259,8 @@ impl BusOutputStage {
             gain: 1.0,
             pan_left: 1.0,
             pan_right: 1.0,
+            pan: 0.0,
+            pan_mode: yeban_model::PanMode::StereoBalance,
         }
     }
 
@@ -265,6 +279,8 @@ impl BusOutputStage {
             gain,
             pan_left,
             pan_right,
+            pan: params.pan(),
+            pan_mode: params.pan_mode(),
         }
     }
 
@@ -308,6 +324,18 @@ impl BusOutputStage {
     #[must_use]
     pub const fn pan_right(&self) -> f32 {
         self.pan_right
+    }
+
+    /// 原始声相位置（仅 `TruePan` 路径使用）。
+    #[must_use]
+    pub const fn pan(&self) -> f32 {
+        self.pan
+    }
+
+    /// 声相模式（缺省 `StereoBalance`）。
+    #[must_use]
+    pub const fn pan_mode(&self) -> yeban_model::PanMode {
+        self.pan_mode
     }
 }
 
@@ -3064,10 +3092,25 @@ fn compute_macro_overrides(project: &YebanProjectV1) -> MacroOverrides {
         return out;
     }
 
+    let mut automated_macros: std::collections::BTreeSet<(EntityId, usize)> =
+        std::collections::BTreeSet::new();
+    for track in project.tracks.values() {
+        for (target, lane) in &track.automation_lanes {
+            if lane.read_enabled
+                && !lane.points.is_empty()
+                && let yeban_model::AutomationTarget::Macro {
+                    track_id,
+                    macro_index,
+                } = *target
+            {
+                automated_macros.insert((track_id, macro_index));
+            }
+        }
+    }
     let mut macro_values: BTreeMap<(EntityId, usize), f32> = BTreeMap::new();
     for (&track_id, track) in &project.tracks {
         for (idx, m) in track.macros.iter().enumerate() {
-            if m.value.is_finite() {
+            if m.value.is_finite() && !automated_macros.contains(&(track_id, idx)) {
                 macro_values.insert((track_id, idx), m.value);
             }
         }
@@ -3124,6 +3167,9 @@ fn compute_macro_overrides(project: &YebanProjectV1) -> MacroOverrides {
 
     for (&src_track, track) in &project.tracks {
         for (src_idx, m) in track.macros.iter().enumerate() {
+            if automated_macros.contains(&(src_track, src_idx)) {
+                continue;
+            }
             let val = macro_values
                 .get(&(src_track, src_idx))
                 .copied()

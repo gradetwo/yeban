@@ -50,6 +50,16 @@ pub struct EngineReadings {
     pub lane_pdc_unarmed_groups: Option<u64>,
     /// 逐件（lane）PDC 被单槽容量钳掉的补齐帧数（累计；正常恒为 0）。
     pub lane_pdc_clamped_frames: Option<u64>,
+    /// 限制器累计压降帧数（实时镜像）[P1-7]。
+    pub limiter_gain_reductions: Option<u64>,
+    /// 限制器最大压降（dB，`>= 0`，实时镜像）[P1-7]。
+    pub limiter_max_reduction_db: Option<f32>,
+    /// 插入动态级累计压降帧数（实时镜像）[P1-7]。
+    pub insert_gain_reductions: Option<u64>,
+    /// 插入动态级最大压降（dB，`>= 0`，实时镜像）[P1-7]。
+    pub insert_max_reduction_db: Option<f32>,
+    /// 插入动态级当前压降（dB，`>= 0`，实时镜像）[P1-7]。
+    pub insert_current_reduction_db: Option<f32>,
 }
 
 /// ⭐ **stage 29**：宿主读到的 **PDC 读数**（`PerformanceLedger` 里与补偿有关的格）。
@@ -113,6 +123,11 @@ impl Default for EngineReadings {
             pdc_edge_clamped_frames: None,
             lane_pdc_unarmed_groups: None,
             lane_pdc_clamped_frames: None,
+            limiter_gain_reductions: None,
+            limiter_max_reduction_db: None,
+            insert_gain_reductions: None,
+            insert_max_reduction_db: None,
+            insert_current_reduction_db: None,
         }
     }
 }
@@ -224,6 +239,11 @@ pub fn engine_value(
         "pdcEdgeClampedFrames": pdc_edge_clamped_frames,
         "lanePdcUnarmedGroups": lane_pdc_unarmed_groups,
         "lanePdcClampedFrames": lane_pdc_clamped_frames,
+        "limiterGainReductions": mirror.and_then(|readings| readings.limiter_gain_reductions),
+        "limiterMaxReductionDb": mirror.and_then(|readings| readings.limiter_max_reduction_db),
+        "insertGainReductions": mirror.and_then(|readings| readings.insert_gain_reductions),
+        "insertMaxReductionDb": mirror.and_then(|readings| readings.insert_max_reduction_db),
+        "insertCurrentReductionDb": mirror.and_then(|readings| readings.insert_current_reduction_db),
         "pdcSource": if pdc.is_some() { "hostPerformanceLedger" } else { "unavailable" },
         "mirrorSampleRate": mirror_rate,
         "sampleRateMatchesMirror": matches,
@@ -287,6 +307,12 @@ pub fn readings_stream_value(
 /// 一条设备链的 JSON 形态（`slotIndex` 就是链上的位置，`ARCH-PDC-001` 的延迟逐台可见）。
 #[must_use]
 pub fn device_chain_value(track: &TrackV3) -> Value {
+    device_chain_value_at_rate(track, yeban_model::DEFAULT_SAMPLE_RATE_HZ)
+}
+
+/// 同 [`device_chain_value`]，按给定采样率计算内置效果器的推导延迟 [P1-10]。
+#[must_use]
+pub fn device_chain_value_at_rate(track: &TrackV3, sample_rate: u32) -> Value {
     let mut devices: Vec<Value> = Vec::with_capacity(track.devices.len());
     let mut inserts: Vec<Value> = Vec::with_capacity(track.devices.len());
     for (slot_index, device) in track.devices.iter().enumerate() {
@@ -341,13 +367,23 @@ pub fn device_chain_value(track: &TrackV3) -> Value {
                 })
             })
             .collect();
+        let effective_latency = if device.bypassed {
+            0
+        } else {
+            yeban_render::inserts::devices_derived_latency_frames(
+                std::slice::from_ref(device),
+                sample_rate,
+            )
+        };
         devices.push(serde_json::json!({
             "slotIndex": slot_index,
             "deviceId": device.id.to_canonical_string(),
             "name": device.name.clone(),
             "kind": enum_name(&device.kind),
             "bypassed": device.bypassed,
-            "latencySamples": device.latency_samples,
+            "latencySamples": effective_latency,
+            "declaredLatencySamples": device.latency_samples,
+            "effectiveLatencySamples": effective_latency,
             "paramCount": device.params.len(),
             "params": params,
             "active": active,
@@ -367,11 +403,10 @@ pub fn device_chain_value(track: &TrackV3) -> Value {
             "unrecognisedParams": unrecognised_params,
         }));
     }
-    let total_latency: u64 = track
-        .devices
-        .iter()
-        .map(|device| u64::from(device.latency_samples))
-        .fold(0_u64, u64::saturating_add);
+    let total_latency = u64::from(yeban_render::inserts::devices_derived_latency_frames(
+        &track.devices,
+        sample_rate,
+    ));
     serde_json::json!({
         "id": track.id.to_canonical_string(),
         "name": track.name.clone(),
@@ -482,12 +517,10 @@ pub fn snapshot(
     data.insert(
         "track".to_owned(),
         track.map_or(Value::Null, |track| {
-            let mut value = device_chain_value(track);
+            let sr = project.audio_config.sample_rate.hz();
+            let mut value = device_chain_value_at_rate(track, sr);
             if let Value::Object(fields) = &mut value {
-                let latencies = yeban_render::render::track_latencies(
-                    &project.tracks,
-                    project.audio_config.sample_rate.hz(),
-                );
+                let latencies = yeban_render::render::track_latencies(&project.tracks, sr);
                 let derived = u64::from(latencies.get(&track.id).copied().unwrap_or(0));
                 fields.insert("totalLatencySamples".to_owned(), Value::from(derived));
                 fields.insert(

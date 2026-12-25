@@ -17,7 +17,7 @@ use yeban_dsp::limiter::{InsertLimiter, LimiterParams};
 use yeban_dsp::modulation::{Modulation, ModulationParams};
 use yeban_dsp::multiband_comp::{MultibandComp, MultibandCompParams};
 use yeban_dsp::noise_source::{NoiseParams, NoiseSource};
-use yeban_dsp::oversample::{OS_LATENCY, OS_TAPS};
+use yeban_dsp::oversample::OS_TAPS;
 use yeban_dsp::reverb::{Reverb, ReverbParams};
 use yeban_dsp::sample_delay::{SampleDelay, SampleDelayParams};
 use yeban_dsp::shaping::{BitCrusher, CrushParams, EqParams, TransientParams, TransientShaper};
@@ -116,7 +116,10 @@ pub struct InsertChain {
     /// **编译期强制实例化噪声门**（静态参数可由自动化拉起）。
     force_gate: bool,
     /// **编译期强制实例化梳状滤波器**（静态参数可由自动化拉起）。
+    /// **编译期强制实例化梳状滤波器**。
     force_comb: bool,
+    /// **编译期强制实例化调制效果**（静态 `mix = 0` 可由自动化拉起）[P1-9]。
+    force_modulation: bool,
     /// 按设备链声明顺序投影出的执行顺序。
     stage_order: [InsertStage; 20],
 }
@@ -167,6 +170,7 @@ impl InsertChain {
             force_exciter: false,
             force_gate: false,
             force_comb: false,
+            force_modulation: false,
             stage_order: CANONICAL_INSERT_STAGES,
         }
     }
@@ -233,6 +237,7 @@ impl InsertChain {
             force_exciter: false,
             force_gate: false,
             force_comb: false,
+            force_modulation: false,
             stage_order: p.stage_order,
         }
     }
@@ -508,6 +513,19 @@ impl InsertChain {
         self.force_comb
     }
 
+    /// 置「强制实例化调制效果」位 [P1-9]。
+    #[must_use]
+    pub const fn with_forced_modulation(mut self, force: bool) -> Self {
+        self.force_modulation = force;
+        self
+    }
+
+    /// 本链是否被强制实例化了调制效果 [P1-9]。
+    #[must_use]
+    pub const fn is_forced_modulation(&self) -> bool {
+        self.force_modulation
+    }
+
     /// 本链是否为空（没有任何**离线会执行**的器件）。
     #[must_use]
     pub fn is_empty(&self) -> bool {
@@ -759,7 +777,8 @@ pub fn project_inserts_with_forced_instances_and_ir(
                     .with_forced_vocal_shifter(forced.vocal_shifter.contains(&id))
                     .with_forced_exciter(forced.exciter.contains(&id))
                     .with_forced_gate(forced.gate.contains(&id))
-                    .with_forced_comb(forced.comb.contains(&id));
+                    .with_forced_comb(forced.comb.contains(&id))
+                    .with_forced_modulation(forced.modulation.contains(&id));
             if chain.is_empty() {
                 None
             } else {
@@ -1044,21 +1063,6 @@ pub fn tape_latency_frames(track: &TrackV3, sample_rate: u32) -> u32 {
     total
 }
 
-/// 本轨软削波引入的**离线推导延迟**（帧）[ADR-0078]。
-fn clipper_latency_frames_for(params: ClipperParams) -> u32 {
-    let params = params.sanitised();
-    if params.is_identity() {
-        return 0;
-    }
-    let stages = params.oversample_stages();
-    if stages == 0 {
-        return 0;
-    }
-    let denom = 1u32 << stages;
-    let numerator = 2 * OS_LATENCY as u32 * (denom - 1);
-    (numerator + denom / 2) / denom
-}
-
 /// 本轨软削波引入的**离线推导延迟**（帧）——**全部**削波设备的过采样往返之和。
 #[must_use]
 pub fn clipper_latency_frames(track: &TrackV3) -> u32 {
@@ -1067,7 +1071,7 @@ pub fn clipper_latency_frames(track: &TrackV3) -> u32 {
         .iter()
         .filter(|device| !device.bypassed && device.kind == DeviceKind::InternalEffect)
         .filter_map(clipper_of)
-        .map(clipper_latency_frames_for)
+        .map(ClipperParams::latency_frames)
         .fold(0u32, u32::saturating_add)
 }
 
@@ -1117,7 +1121,7 @@ pub fn devices_derived_latency_frames(devices: &[DeviceDefinition], sample_rate:
             }
         }
         if let Some(params) = clipper_of(device) {
-            total = total.saturating_add(clipper_latency_frames_for(params));
+            total = total.saturating_add(params.latency_frames());
         }
         if let Some(params) = yeban_mix::vocal_rider_of(device) {
             total = total.saturating_add(params.latency_frames(sample_rate));
@@ -1642,6 +1646,14 @@ pub(crate) struct StripMeter {
     pub(crate) current_reduction_db: f32,
     /// 检波器看到的电平（dBFS）。
     pub(crate) detector_level_db: f32,
+    /// 独立限制器最大衰减（dB，`≥ 0`）[P1-7]。
+    pub(crate) limiter_max_reduction_db: f32,
+    /// 噪声门最大衰减（dB，`≥ 0`）[P1-7]。
+    pub(crate) gate_max_reduction_db: f32,
+    /// 齿音消除器最大衰减（dB，`≥ 0`）[P1-7]。
+    pub(crate) deesser_max_reduction_db: f32,
+    /// 三段多段压缩最大衰减（dB，`≥ 0`，低/中/高）[P1-7]。
+    pub(crate) multiband_max_reduction_db: [f32; 3],
 }
 
 /// 单个卷积混响运行态的干/湿能量读数快照（REQ-12，crate 内部传递用）。
@@ -1670,15 +1682,44 @@ impl InsertRuntime {
             .collect()
     }
 
-    /// 通道条的动态级读数；`None` = 本轨没有通道条运行态。
+    /// 动态处理器读数；`None` = 本轨没有通道条或任何动态处理器运行态 [P1-7]。
     pub(crate) fn strip_meter(&self) -> Option<StripMeter> {
-        let strip = self.strip.first()?;
+        let strip = self.strip.first();
+        let limiter_max_reduction_db = self
+            .limiter
+            .iter()
+            .fold(0.0_f32, |acc, l| acc.max(l.max_reduction_db()));
+        let gate_max_reduction_db = self
+            .gate
+            .iter()
+            .fold(0.0_f32, |acc, g| acc.max(g.max_reduction_db()));
+        let deesser_max_reduction_db = self
+            .deesser
+            .iter()
+            .fold(0.0_f32, |acc, d| acc.max(d.max_reduction_db()));
+        let multiband_max_reduction_db =
+            self.multiband_comp.iter().fold([0.0_f32; 3], |acc, mb| {
+                let b = mb.max_band_reduction_db();
+                [acc[0].max(b[0]), acc[1].max(b[1]), acc[2].max(b[2])]
+            });
+        if strip.is_none()
+            && self.limiter.is_empty()
+            && self.gate.is_empty()
+            && self.deesser.is_empty()
+            && self.multiband_comp.is_empty()
+        {
+            return None;
+        }
         Some(StripMeter {
-            strip_frames: strip.processed_frames(),
-            gain_reductions: strip.gain_reduction_count(),
-            max_reduction_db: strip.max_gain_reduction_db(),
-            current_reduction_db: strip.current_gain_reduction_db(),
-            detector_level_db: strip.detector_level_db(),
+            strip_frames: strip.map_or(0, ChannelStrip::processed_frames),
+            gain_reductions: strip.map_or(0, ChannelStrip::gain_reduction_count),
+            max_reduction_db: strip.map_or(0.0, ChannelStrip::max_gain_reduction_db),
+            current_reduction_db: strip.map_or(0.0, ChannelStrip::current_gain_reduction_db),
+            detector_level_db: strip.map_or(-120.0, ChannelStrip::detector_level_db),
+            limiter_max_reduction_db,
+            gate_max_reduction_db,
+            deesser_max_reduction_db,
+            multiband_max_reduction_db,
         })
     }
 
@@ -1767,7 +1808,7 @@ impl InsertRuntime {
             .modulation
             .iter()
             .filter_map(|&params| {
-                if !params.is_active() {
+                if !params.is_active() && !chain.is_forced_modulation() {
                     return None;
                 }
                 let mut state = Modulation::new(sample_rate_f32);

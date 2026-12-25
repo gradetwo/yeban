@@ -933,8 +933,10 @@ impl SfzVoicePool {
             if !region.keyswitch_gate().previous_ok(previous_note) {
                 continue;
             }
-            if region.off_by != 0 {
-                self.stop_off_by_victims(plan, region.off_by, active_before);
+            // SFZ spec (matching standalone yeban_render_sfz_wav): triggering a region with
+            // `group = G` chokes active voices whose `off_by == G`, including `one_shot` voices.
+            if region.group != 0 {
+                self.stop_off_by_victims(plan, region.group, active_before);
             }
             let sample = some_or_continue!(plan.sample(region.sample_index));
             let pcm_len = sample.frames();
@@ -1059,15 +1061,15 @@ impl SfzVoicePool {
         )
     }
 
-    /// ⭐ **`off_by` 关断**（任务单 `#94`）：把 `active_before` 里那些"其区域的
-    fn stop_off_by_victims(&mut self, plan: &PreparedSfz, off_by: u32, active_before: u16) {
+    /// SFZ `group`/`off_by` choke: stop active voices whose `off_by == group` (including `one_shot`).
+    fn stop_off_by_victims(&mut self, plan: &PreparedSfz, group: u32, active_before: u16) {
         for index in 0..SFZ_VOICES_PER_TRACK {
             if active_before & (1u16 << index) == 0 || !self.voices[index].is_active() {
                 continue;
             }
             let region_index = usize::from(self.voices[index].region_index);
             let victim_region = some_or_continue!(plan.regions().get(region_index));
-            if victim_region.group() != off_by || victim_region.ignores_note_off() {
+            if victim_region.off_by() != group {
                 continue;
             }
             if victim_region.off_mode() == OffMode::Time {

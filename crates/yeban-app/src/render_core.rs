@@ -653,6 +653,7 @@ fn render_project_f32_with_plans_under_impl<B: AsRef<[u8]>>(
         channels: options.channels,
         seed: options.seed,
         threads: options.threads,
+        compensate_output_latency: true,
         ..RenderOptions::default()
     };
 
@@ -722,7 +723,9 @@ fn render_project_f32_with_plans_under_impl<B: AsRef<[u8]>>(
         }
         let bus_pan = all_pan_automations.get(&node).filter(|a| !a.is_identity());
         let static_pan = if bus_pan.is_some() { 0.0 } else { track.pan };
-        stage = stage.with_pan(static_pan, |pan| pan_gains(pan, pan_law));
+        stage = stage
+            .with_pan(static_pan, |pan| pan_gains(pan, pan_law))
+            .with_pan_mode(track.pan_mode);
         if let Some(automation) = bus_pan.cloned() {
             stage = stage.with_pan_automation(automation, move |pan| pan_gains(pan, pan_law));
         }
