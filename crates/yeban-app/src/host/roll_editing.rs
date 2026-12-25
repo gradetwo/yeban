@@ -10430,10 +10430,12 @@ pub(super) fn audio_clip_duration_ticks_from_port(
     // ISS-MXX9C9YY：旧实现只探测 WAV 头，FLAC/OGG/MP3 等非 WAV 素材返回 None，
     // 落点退回 `CLIP_CREATE_BARS` 固定 4 小节（120 BPM 下 15360 tick = 8 s），
     // 4 s 的 FLAC 被拉成 8 s。这里优先用导入时已写入项目索引的实测帧数/采样率。
-    let probed = port
-        .asset_bytes_shared(&asset)
-        .and_then(|bytes| yeban_render::wav::probe_plain_wav_frames_from_bytes(&bytes).ok());
-    let (frames, sample_rate) = probed.or(metadata_frames)?;
+    // Prefer decoded metadata_frames (from yeban-decode, which supports FLAC/OGG/MP3
+    // and multi-data-chunk WAVs) before falling back to the single-chunk WAV header probe.
+    let (frames, sample_rate) = metadata_frames.or_else(|| {
+        port.asset_bytes_shared(&asset)
+            .and_then(|bytes| yeban_render::wav::probe_plain_wav_frames_from_bytes(&bytes).ok())
+    })?;
     yeban_model::time_math::frames_to_ticks_ceil(frames, yeban_model::ids::PPQ, bpm, sample_rate)
 }
 

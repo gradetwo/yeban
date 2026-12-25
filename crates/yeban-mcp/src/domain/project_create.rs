@@ -48,6 +48,8 @@ pub struct CreateConfig {
     pub note_overrides: Vec<(Option<u64>, Option<u8>)>,
     /// 种子采样器：SFZ 路径（可选；缺省不绑）。有值 ⇒ **只绑第一条种子轨**（Track 1），
     pub sampler: Option<String>,
+    /// Whether created seed tracks start muted (`seed.muted`, default `false`).
+    pub muted: bool,
 }
 
 impl Default for CreateConfig {
@@ -61,6 +63,7 @@ impl Default for CreateConfig {
             notes: DEFAULT_SEED_NOTES.to_vec(),
             note_overrides: Vec::new(),
             sampler: None,
+            muted: false,
         }
     }
 }
@@ -385,6 +388,7 @@ pub fn build_with_clock(
                 name: format!("Track {}", index + 1),
                 kind: TrackKind::Midi,
                 volume_db: seed_volume_db,
+                mute: config.muted,
                 ..TrackV3::default()
             },
             index: None,

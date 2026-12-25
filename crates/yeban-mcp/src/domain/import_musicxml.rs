@@ -91,7 +91,7 @@ pub fn plan(
             format_label: "MusicXML",
             clip_id_prefix: "import-musicxml-clip",
             default_clip_name: "Imported MusicXML",
-            allow_split_tracks: false,
+            allow_split_tracks: true,
         },
         |path, bytes| {
             let is_mxl = path
@@ -182,6 +182,7 @@ pub fn describe(import: &MusicXmlImport) -> Value {
         },
         "losses": losses_val,
         "lossTotal": import.losses.loss_total()
+            + import.lyric_counts.dropped
             + usize::try_from(import.ignored_elements.values().sum::<u64>()).unwrap_or(usize::MAX)
             + usize::try_from(import.unsupported_elements.values().sum::<u64>()).unwrap_or(usize::MAX),
         "adoptedTempoBpm": import.adopted_tempo_bpm,

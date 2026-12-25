@@ -2132,7 +2132,7 @@
         "yeban_import_musicxml": {
           "title": "yeban_import_musicxml",
           "type": "object",
-          "description": "MCP-TOOL-EXT-IMPORT-MUSICXML — 导入磁盘上的 MusicXML (.musicxml) 或压缩 (.mxl) 文件到指定的空 MIDI 片段，采纳速度/拍号并上报非音符损失。部件不分轨（全部音符合成单轨）。歌词五桶在 data.lyricCounts：恒为零（MusicXML 无歌词事件）。",
+          "description": "MCP-TOOL-EXT-IMPORT-MUSICXML — 导入磁盘上的 MusicXML (.musicxml) 或压缩 (.mxl) 文件到指定空 MIDI 片段，采纳速度/拍号/歌词并上报非音符损失。支持 splitTracks（默认 true）将多部件拆分为独立轨道。",
           "properties": {
             "path": {
               "maxLength": 1024,
@@ -2146,6 +2146,11 @@
             "clipId": {
               "type": "string",
               "description": "可选的目标片段 EntityId (26 字符 ULID)；缺省取目标音轨上的第一个 **MIDI** 摆放（音频摆放跳过）；该摆放的片段必须是空的 MIDI 片段（音频片段 ⇒ 拒绝，非空 MIDI ⇒ CONFLICT）。"
+            },
+            "splitTracks": {
+              "type": "boolean",
+              "default": true,
+              "description": "Whether to split multi-part MusicXML scores into separate MIDI tracks (default true)."
             },
             "dryRun": {
               "type": "boolean",
@@ -2464,6 +2469,11 @@
               "type": "boolean",
               "default": false,
               "description": "可选：`true` 时把 AuxReturn 总线也当成一等分轨导出（逐轨隔离渲染、取其在主总线上的实际贡献）；缺省 `false`：AuxReturn 总线不占序号、不出文件，在 `data.skippedTracks[]` 以 `auxReturnBus` 点名。"
+            },
+            "includeMuted": {
+              "type": "boolean",
+              "default": false,
+              "description": "Whether to export muted tracks (default false: skip with reason mutedTrack in skippedTracks[])."
             },
             "dryRun": {
               "type": "boolean",

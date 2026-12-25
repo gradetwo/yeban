@@ -2084,6 +2084,12 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 false,
                 "可选的目标片段 EntityId (26 字符 ULID)；缺省取目标音轨上的第一个 **MIDI** 摆放（音频摆放跳过）；显式指定 `clipId` 时：音频片段 ⇒ 拒绝，非空 MIDI ⇒ CONFLICT；缺省时若默认目标非空则自动新建空片段（T-FIX-364），不报 CONFLICT",
             ),
+            param(
+                "splitTracks",
+                "boolean",
+                false,
+                "Whether to split multi-part MusicXML scores into separate MIDI tracks (default true).",
+            ),
         ],
         errors: &[
             ErrorCode::NoActiveProject,
@@ -2405,6 +2411,12 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "boolean",
                 false,
                 "可选: `true` 时把 AuxReturn 总线也当成一等分轨导出（逐轨隔离渲染、取其在主总线上的实际贡献）；缺省 `false`：AuxReturn 总线不占序号、不出文件，在 `data.skippedTracks[]` 以 `auxReturnBus` 点名",
+            ),
+            param(
+                "includeMuted",
+                "boolean",
+                false,
+                "Whether to export muted tracks (default false: skip with SkipReason::MutedTrack in skippedTracks[]).",
             ),
             param(
                 "sampleRate",

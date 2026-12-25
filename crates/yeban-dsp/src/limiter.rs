@@ -228,6 +228,8 @@ pub struct Limiter<const W: usize = LOOKAHEAD_SAMPLES> {
     engaged: bool,
     /// 累计**被压过**的样本数（增益 < 1.0 时输出的那些样本）。
     reductions: u64,
+    /// Peak gain reduction observed since construction/reset (non-negative dB).
+    max_reduction_db: f32,
 }
 
 impl Limiter<LOOKAHEAD_SAMPLES> {
@@ -257,6 +259,7 @@ impl<const W: usize> Limiter<W> {
             history: [[0.0; TRUE_PEAK_4X_TAPS]; 2],
             engaged: false,
             reductions: 0,
+            max_reduction_db: 0.0,
         }
     }
 
@@ -301,6 +304,7 @@ impl<const W: usize> Limiter<W> {
         self.history = [[0.0; TRUE_PEAK_4X_TAPS]; 2];
         self.engaged = false;
         self.reductions = 0;
+        self.max_reduction_db = 0.0;
     }
 
     /// 前瞻延迟（帧）。它就是"输出相对输入后移多少帧"。
@@ -337,6 +341,22 @@ impl<const W: usize> Limiter<W> {
     #[must_use]
     pub const fn reduction_count(&self) -> u64 {
         self.reductions
+    }
+
+    /// Current gain reduction in non-negative dB.
+    #[must_use]
+    pub fn current_reduction_db(&self) -> f32 {
+        if self.gain >= 0.9999 {
+            0.0
+        } else {
+            (-20.0 * libm::log10f(self.gain.clamp(1.0e-6, 1.0))).max(0.0)
+        }
+    }
+
+    /// Maximum gain reduction observed since creation/reset in non-negative dB.
+    #[must_use]
+    pub const fn max_reduction_db(&self) -> f32 {
+        self.max_reduction_db
     }
 
     /// 覆盖阈值（**判据/离线对账用**；产物路径不调用）。
@@ -532,6 +552,12 @@ impl<const W: usize> Limiter<W> {
         self.engaged = engaged;
         self.reductions = reductions;
         self.history = [hist_l, hist_r];
+        if gain < 0.9999 {
+            let gr_db = (-20.0 * libm::log10f(gain.clamp(1.0e-6, 1.0))).max(0.0);
+            if gr_db > self.max_reduction_db {
+                self.max_reduction_db = gr_db;
+            }
+        }
     }
 }
 

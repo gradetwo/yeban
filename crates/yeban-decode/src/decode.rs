@@ -1125,7 +1125,10 @@ fn try_probe_fast_wav_prefix(
                 return Ok(None);
             }
             data_bytes = Some(size);
-            if fmt_info.is_some() {
+            // If more RIFF chunks follow this `data` chunk, keep scanning (or bail to
+            // full parser) so dual-`data`-chunk WAVs are never truncated to chunk 1.
+            let next_after = body_end.saturating_add(size & 1);
+            if fmt_info.is_some() && next_after >= riff_end {
                 break;
             }
         }

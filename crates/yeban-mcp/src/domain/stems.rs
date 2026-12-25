@@ -101,6 +101,8 @@ pub struct StemRequest {
     pub track_ids: Option<Vec<EntityId>>,
     /// 缺省不导 AuxReturn 总线（T-FIX-1932：它与单喂入源轨逐字节重复）；
     pub include_buses: bool,
+    /// Whether to include muted tracks (default `false`: skip with `SkipReason::MutedTrack`).
+    pub include_muted: bool,
     /// 可选输出采样率；`None` = 工程采样率（`RenderRequest.sampleRate` 会重采样素材）。
     pub sample_rate: Option<yeban_model::SampleRate>,
 }
@@ -119,6 +121,7 @@ impl StemRequest {
                 )
             }),
             "includeBuses": self.include_buses,
+            "includeMuted": self.include_muted,
             "sampleRate": self.sample_rate.map_or(Value::Null, |rate| Value::from(rate.hz())),
         })
     }
@@ -182,6 +185,18 @@ pub fn stem_queue(
                     track_id,
                     name: track.name.clone(),
                     reason: SkipReason::AuxReturnBus,
+                    hint: None,
+                },
+            ));
+            continue;
+        }
+        if !request.include_muted && track.mute {
+            skipped.push((
+                order,
+                SkippedTrack {
+                    track_id,
+                    name: track.name.clone(),
+                    reason: SkipReason::MutedTrack,
                     hint: None,
                 },
             ));
@@ -313,6 +328,16 @@ pub fn validate(arguments: &Map<String, Value>) -> Result<StemRequest, Fault> {
             ));
         }
     };
+    let include_muted = match arguments.get("includeMuted") {
+        None | Some(Value::Null) => false,
+        Some(Value::Bool(flag)) => *flag,
+        Some(other) => {
+            return Err(Fault::invalid_param(
+                "`includeMuted` must be a boolean",
+                json!({ "field": "includeMuted", "received": other }),
+            ));
+        }
+    };
     let sample_rate = match arguments.get("sampleRate") {
         None | Some(Value::Null) => None,
         Some(Value::Number(number)) => {
@@ -346,6 +371,7 @@ pub fn validate(arguments: &Map<String, Value>) -> Result<StemRequest, Fault> {
         out_dir,
         track_ids,
         include_buses,
+        include_muted,
         sample_rate,
     })
 }
@@ -361,6 +387,8 @@ pub enum SkipReason {
     AuxReturnBus,
     /// 该轨**没有 clip、也没有绑采样器** ⇒ 它确定输出静音，弹出来会是一个
     EmptyTrack,
+    /// Track is muted and `includeMuted` is false (default).
+    MutedTrack,
 }
 
 /// 一条**被登记但不出文件**的轨（D4：⛔ 不静默丢轨）。
@@ -401,6 +429,12 @@ impl SkippedTrack {
                 "trackId": track_id,
                 "name": self.name,
                 "reason": "emptyTrack",
+            }),
+            SkipReason::MutedTrack => json!({
+                "trackId": track_id,
+                "name": self.name,
+                "reason": "mutedTrack",
+                "hint": "track is muted; pass includeMuted: true to export muted stems",
             }),
         };
         if let Some(hint) = &self.hint {

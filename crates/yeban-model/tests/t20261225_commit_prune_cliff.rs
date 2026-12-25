@@ -28,14 +28,15 @@ fn merged_proposals_prune_cleanly_without_1024_cliff() {
             .create_branch(&proposal_branch, &main_head)
             .expect("create proposal branch");
         let prop_commit = graph
-            .append(
+            .append(CommitDraft::new(
+                EntityId::new(),
                 &proposal_branch,
-                CommitDraft::new(EntityId::new(), &proposal_branch, "ai", "proposal"),
-            )
+                "ai",
+                "proposal",
+            ))
             .expect("append proposal");
         main_head = graph
             .append_merge(
-                "main",
                 CommitDraft::new(EntityId::new(), "main", "u", "merge"),
                 &[prop_commit],
             )

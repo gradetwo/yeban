@@ -1476,7 +1476,12 @@ fn parse_lenient_layout(bytes: &[u8]) -> Result<LenientLayout, WavError> {
                 container_bits,
                 f,
             ));
-        } else if id == b"data" && data.is_none() {
+        } else if id == b"data" {
+            if data.is_some() {
+                return Err(lenient_error(
+                    "WAV contains multiple `data` chunks; use yeban-decode for multi-data concatenation",
+                ));
+            }
             data = Some((body, size));
         }
         pos = body + size + (size & 1);

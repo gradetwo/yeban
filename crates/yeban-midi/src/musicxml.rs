@@ -110,10 +110,10 @@ impl MusicXmlScore {
 #[must_use]
 pub fn score_to_parsed_midi(score: &MusicXmlScore) -> ParsedMidi {
     let mut notes: Vec<ParsedNote> = Vec::with_capacity(score.note_count());
-    for part in &score.parts {
+    for (part_idx, part) in score.parts.iter().enumerate() {
         for note in &part.notes {
             notes.push(ParsedNote {
-                track: 0,
+                track: part_idx,
                 channel: 0,
                 key: note.key,
                 velocity: note.velocity,
@@ -122,7 +122,15 @@ pub fn score_to_parsed_midi(score: &MusicXmlScore) -> ParsedMidi {
             });
         }
     }
-    notes.sort_by_key(|note| (note.start_tick, note.channel, note.key, note.velocity));
+    notes.sort_by_key(|note| {
+        (
+            note.track,
+            note.start_tick,
+            note.channel,
+            note.key,
+            note.velocity,
+        )
+    });
     let end_tick = notes.iter().map(|note| note.end_tick).max().unwrap_or(0);
     let mut aux_events = MidiAuxEventCounts::default();
     for record in &score.tempos {
@@ -148,21 +156,26 @@ pub fn score_to_parsed_midi(score: &MusicXmlScore) -> ParsedMidi {
         aux_events.record(MidiAuxEventKind::Text);
     }
     let mut track_names = Vec::new();
-    for part in &score.parts {
+    for (part_idx, part) in score.parts.iter().enumerate() {
         let name = part.name.trim();
         if !name.is_empty() {
             track_names.push(ParsedTrackName {
-                track: 0,
+                track: part_idx,
                 tick: 0,
                 text: Some(name.to_owned()),
             });
             aux_events.record(MidiAuxEventKind::TrackName);
         }
     }
+    let part_count = score.parts.len().max(1);
     ParsedMidi {
-        format: MidiFormat::SingleTrack,
+        format: if part_count > 1 {
+            MidiFormat::MultiTrack
+        } else {
+            MidiFormat::SingleTrack
+        },
         ppq: score.ppq,
-        tracks: 1,
+        tracks: part_count,
         aux_events,
         tempos: score.tempos.clone(),
         track_names,
@@ -1232,6 +1245,11 @@ impl<'a, const COLLECT_REPORT: bool> Parser<'a, COLLECT_REPORT> {
                     self.count_unsupported("transpose-double");
                 } else {
                     self.count_ignored("double");
+                }
+            }
+            "text" => {
+                if !self.in_lyric {
+                    self.count_ignored("text");
                 }
             }
             "diatonic" => {

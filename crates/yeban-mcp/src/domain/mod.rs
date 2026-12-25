@@ -3392,7 +3392,12 @@ fn plan_create(
         let unknown: Vec<&str> = object
             .keys()
             .map(String::as_str)
-            .filter(|key| !matches!(*key, "trackCount" | "clipName" | "notes" | "sampler"))
+            .filter(|key| {
+                !matches!(
+                    *key,
+                    "trackCount" | "clipName" | "notes" | "sampler" | "muted" | "enabled"
+                )
+            })
             .collect();
         if !unknown.is_empty() {
             return Err(fault_json!(
@@ -3401,7 +3406,7 @@ fn plan_create(
                 "field": "seed",
                 "reason": "unknownSeedField",
                 "unsupportedFields": unknown,
-                "supportedFields": ["trackCount", "clipName", "notes", "sampler"],
+                "supportedFields": ["trackCount", "clipName", "notes", "sampler", "muted", "enabled"],
             ));
         }
         if let Some(Value::Array(notes)) = object.get("notes") {
@@ -3429,7 +3434,7 @@ fn plan_create(
             }
         }
     }
-    let config = project_create::parse_config(
+    let mut config = project_create::parse_config(
         call.arguments.get("title"),
         call.arguments.get("bpm"),
         call.arguments.get(project_create::TIME_SIGNATURE_PARAM),
@@ -3438,6 +3443,21 @@ fn plan_create(
         seed.and_then(|seed| seed.get("notes")),
         seed.and_then(|seed| seed.get("sampler")),
     )?;
+    if let Some(enabled) = seed.and_then(|s| s.get("enabled")) {
+        let flag = enabled
+            .as_bool()
+            .ok_or_else(|| Fault::invalid_param_msg("`seed.enabled` must be a boolean"))?;
+        if !flag {
+            config.track_count = 0;
+            config.notes.clear();
+            config.note_overrides.clear();
+        }
+    }
+    if let Some(muted) = seed.and_then(|s| s.get("muted")) {
+        config.muted = muted
+            .as_bool()
+            .ok_or_else(|| Fault::invalid_param_msg("`seed.muted` must be a boolean"))?;
+    }
     let mut created = project_create::build(&config, &path)?;
     let preset_start = created.ops.len();
     let _loaded = preset::auto_load_default_presets(
@@ -9376,6 +9396,7 @@ fn apply_record_wav(artifact: &record_wav::RecordArtifact) -> Result<ToolRespons
 /// `yeban_export_stems`（⭐ `ADR-0030`）：一次调用把每条源节点轨弹成一个 32-bit float WAV。
 fn plan_export_stems(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let project = require_active(domain)?;
+    ensure_render_audio_assets_present(domain, project)?;
     let project_path = domain.active_path().ok_or_else(no_active_project)?;
     let request = stems::validate(&call.arguments)?;
     let overwrite = arg_bool(call, "overwrite", false);

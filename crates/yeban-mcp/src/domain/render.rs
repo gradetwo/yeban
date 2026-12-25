@@ -3008,6 +3008,8 @@ pub struct RenderArtifact {
     pub sfz_default_veltrack_applied_regions: usize,
     /// REQ-02 / REQ-12: 卷积混响 IR 来源、参数湿干比与实测湿干能量比。
     pub ir_sources: Vec<Value>,
+    /// Dynamics gain-reduction meter readings from active ChannelStrip/Compressor nodes.
+    pub dynamics_meters: Vec<Value>,
     /// REQ-13: 采样延迟设备模式回显（integer / fractional / cyclic）。
     pub sample_delay_devices: Vec<Value>,
     /// REQ-08：多轮母带响度/真峰值自动对齐回执（仅显式请求多轮对齐时出现）。
@@ -3348,6 +3350,12 @@ impl RenderArtifact {
             map.insert(
                 "irSources".to_owned(),
                 Value::Array(self.ir_sources.clone()),
+            );
+        }
+        if !self.dynamics_meters.is_empty() {
+            map.insert(
+                "dynamicsMeters".to_owned(),
+                Value::Array(self.dynamics_meters.clone()),
             );
         }
         if !self.sample_delay_devices.is_empty() {
@@ -4783,6 +4791,22 @@ fn build_single_pass(
         apply_tail_fade(&mut output.samples, MASTER_CHANNELS, sample_rate);
     }
     output.digest = RenderOutput::digest_of(&output.samples);
+    let dynamics_meters: Vec<Value> = plan
+        .insert_meter_readings()
+        .into_iter()
+        .map(|m| {
+            let track_name = project.tracks.get(&m.node).map_or("", |t| t.name.as_str());
+            serde_json::json!({
+                "trackId": m.node.to_canonical_string(),
+                "trackName": track_name,
+                "stripFrames": m.strip_frames,
+                "gainReductions": m.gain_reductions,
+                "maxReductionDb": (m.max_reduction_db * 100.0).round() / 100.0,
+                "currentReductionDb": (m.current_reduction_db * 100.0).round() / 100.0,
+                "detectorLevelDb": (m.detector_level_db * 100.0).round() / 100.0,
+            })
+        })
+        .collect();
     for reading in plan.convolution_energy_readings() {
         if let Some(&idx) = ir_slot_index.get(&(reading.node, reading.slot_index))
             && let Some(obj) = ir_sources.get_mut(idx).and_then(Value::as_object_mut)
@@ -5196,6 +5220,7 @@ fn build_single_pass(
             .map(|summary| summary.veltrack_default_applied_regions)
             .sum(),
         ir_sources,
+        dynamics_meters,
         sample_delay_devices,
         master_alignment: None,
         headroom_calibration: None,
