@@ -2153,6 +2153,12 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 false,
                 "用户初始 CC (控制器号 → 值, 如 `{\"1\": 64}`): 与文件 `<control> set_ccN` 并入同一张 CC 种子表 (用户值覆盖文件值), 装载时播种。控制器号与值合法域均为 0..=127, 越界响亮拒绝、⛔ 不钳位。给了它时 `data.ccGateCensus` 按生效种子算, 响应回显 `data.initialCc`",
             ),
+            param(
+                "lazy",
+                "boolean",
+                false,
+                "When true, parse SFZ and validate metadata/CC census without eagerly decoding sample PCM frames (default false).",
+            ),
         ],
         errors: &[ErrorCode::IoError, ErrorCode::InvalidParameterRange],
     },
@@ -3202,8 +3208,20 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
             param(
                 "newIndex",
                 "integer",
-                true,
-                "移动后在显示顺序里的位置（0..=显示轨数-1，不含主总线；例如 3 条显示轨合法值是 0/1/2）；等于现位置即 INVALID_PARAMETER_RANGE，越界即 INDEX_OUT_OF_BOUNDS",
+                false,
+                "移动后在显示顺序里的位置（0..=显示轨数-1，不含主总线；单轨移动时必填，与 `moves`/`trackOrder` 互斥）",
+            ),
+            param(
+                "moves",
+                "array",
+                false,
+                "Batch sequential moves: array of `{trackId|trackName|trackIndex, newIndex}`. Mutually exclusive with single-track fields and `trackOrder`. Committed in one proposal/undo step.",
+            ),
+            param(
+                "trackOrder",
+                "array",
+                false,
+                "Full target display order: array of track IDs/names (non-master tracks, exact permutation). Mutually exclusive with single-track fields and `moves`. Committed in one proposal/undo step.",
             ),
             param(
                 INCLUDE_OPS_PARAM,

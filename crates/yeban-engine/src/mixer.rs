@@ -171,6 +171,42 @@ impl MonitorBus {
     }
 }
 
+/// Solo routing mode for the control room and cue/headphone bus.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[repr(u8)]
+pub enum SoloMode {
+    /// Solo-in-place (default legacy behavior: mutes un-soloed tracks on the main mix).
+    #[default]
+    Sip = 0,
+    /// Pre-fader listen: taps soloed track(s) pre-fader into the cue/PFL bus without muting main.
+    Pfl = 1,
+    /// After-fader listen: taps soloed track(s) post-fader/post-pan into the cue/AFL bus.
+    Afl = 2,
+}
+
+impl SoloMode {
+    /// Parse a UI/control-plane mode name.
+    #[must_use]
+    pub fn from_name(name: &str) -> Option<Self> {
+        match name {
+            "sip" | "SIP" => Some(Self::Sip),
+            "pfl" | "PFL" => Some(Self::Pfl),
+            "afl" | "AFL" => Some(Self::Afl),
+            _ => None,
+        }
+    }
+
+    /// Canonical lowercase mode name.
+    #[must_use]
+    pub fn as_name(self) -> &'static str {
+        match self {
+            Self::Sip => "sip",
+            Self::Pfl => "pfl",
+            Self::Afl => "afl",
+        }
+    }
+}
+
 /// 控制室监听开关（DIM / MONO / SIDE）与监听总线 A/B 的**跨线程共享态**。
 pub struct MonitorControls {
     dim: AtomicBool,
@@ -181,6 +217,12 @@ pub struct MonitorControls {
     bus_b_gain: AtomicU32,
     bus_a_mute: AtomicBool,
     bus_b_mute: AtomicBool,
+    monitor_level: AtomicU32,
+    solo_mode: AtomicU8,
+    cue_gain: AtomicU32,
+    cue_mute: AtomicBool,
+    talkback_active: AtomicBool,
+    talkback_dim: AtomicBool,
 }
 
 impl Default for MonitorControls {
@@ -195,6 +237,12 @@ impl Default for MonitorControls {
             bus_b_gain: AtomicU32::new(1.0f32.to_bits()),
             bus_a_mute: AtomicBool::new(false),
             bus_b_mute: AtomicBool::new(false),
+            monitor_level: AtomicU32::new(1.0f32.to_bits()),
+            solo_mode: AtomicU8::new(SoloMode::Sip as u8),
+            cue_gain: AtomicU32::new(1.0f32.to_bits()),
+            cue_mute: AtomicBool::new(false),
+            talkback_active: AtomicBool::new(false),
+            talkback_dim: AtomicBool::new(true),
         }
     }
 }
@@ -234,6 +282,12 @@ impl MonitorControls {
         self.set_bus_gain(MonitorBus::B, other.bus_gain(MonitorBus::B));
         self.set_bus_mute(MonitorBus::A, other.bus_mute(MonitorBus::A));
         self.set_bus_mute(MonitorBus::B, other.bus_mute(MonitorBus::B));
+        self.set_monitor_level(other.monitor_level());
+        self.set_solo_mode(other.solo_mode());
+        self.set_cue_gain(other.cue_gain());
+        self.set_cue_mute(other.cue_mute());
+        self.set_talkback_active(other.talkback_active());
+        self.set_talkback_dim(other.talkback_dim());
     }
 
     /// 选中监听总线（MON A / MON B 回调的落点）。
@@ -321,6 +375,99 @@ impl MonitorControls {
     #[must_use]
     pub fn side(&self) -> bool {
         self.side.load(Ordering::Relaxed)
+    }
+
+    /// Set master control-room monitor level (linear gain, clamped >= 0).
+    pub fn set_monitor_level(&self, gain: f32) {
+        let g = if gain.is_finite() && gain >= 0.0 {
+            gain
+        } else {
+            0.0
+        };
+        self.monitor_level.store(g.to_bits(), Ordering::Relaxed);
+    }
+
+    /// Master control-room monitor level (linear gain).
+    #[must_use]
+    pub fn monitor_level(&self) -> f32 {
+        f32::from_bits(self.monitor_level.load(Ordering::Relaxed))
+    }
+
+    /// Set solo routing mode (`Sip`, `Pfl`, or `Afl`).
+    pub fn set_solo_mode(&self, mode: SoloMode) {
+        self.solo_mode.store(mode as u8, Ordering::Relaxed);
+    }
+
+    /// Current solo routing mode.
+    #[must_use]
+    pub fn solo_mode(&self) -> SoloMode {
+        match self.solo_mode.load(Ordering::Relaxed) {
+            1 => SoloMode::Pfl,
+            2 => SoloMode::Afl,
+            _ => SoloMode::Sip,
+        }
+    }
+
+    /// Set cue/headphone bus linear gain.
+    pub fn set_cue_gain(&self, gain: f32) {
+        let g = if gain.is_finite() && gain >= 0.0 {
+            gain
+        } else {
+            0.0
+        };
+        self.cue_gain.store(g.to_bits(), Ordering::Relaxed);
+    }
+
+    /// Current cue/headphone bus linear gain.
+    #[must_use]
+    pub fn cue_gain(&self) -> f32 {
+        f32::from_bits(self.cue_gain.load(Ordering::Relaxed))
+    }
+
+    /// Mute or unmute the cue/headphone bus.
+    pub fn set_cue_mute(&self, mute: bool) {
+        self.cue_mute.store(mute, Ordering::Relaxed);
+    }
+
+    /// Whether the cue/headphone bus is muted.
+    #[must_use]
+    pub fn cue_mute(&self) -> bool {
+        self.cue_mute.load(Ordering::Relaxed)
+    }
+
+    /// Engage or disengage talkback.
+    pub fn set_talkback_active(&self, active: bool) {
+        self.talkback_active.store(active, Ordering::Relaxed);
+    }
+
+    /// Whether talkback is currently active.
+    #[must_use]
+    pub fn talkback_active(&self) -> bool {
+        self.talkback_active.load(Ordering::Relaxed)
+    }
+
+    /// Control whether engaging talkback auto-dims the control room.
+    pub fn set_talkback_dim(&self, auto_dim: bool) {
+        self.talkback_dim.store(auto_dim, Ordering::Relaxed);
+    }
+
+    /// Whether talkback auto-dims the control room.
+    #[must_use]
+    pub fn talkback_dim(&self) -> bool {
+        self.talkback_dim.load(Ordering::Relaxed)
+    }
+
+    /// Atomic snapshot of cue & talkback state for the RT thread.
+    #[must_use]
+    pub fn snapshot_cue(&self) -> (SoloMode, f32, bool, bool, bool, f32) {
+        (
+            self.solo_mode(),
+            self.cue_gain(),
+            self.cue_mute(),
+            self.talkback_active(),
+            self.talkback_dim(),
+            self.monitor_level(),
+        )
     }
 }
 
@@ -482,6 +629,7 @@ pub struct MonitorSmoothers {
     dim_gain: yeban_dsp::smoothing::ParamSmoother,
     mono_mix: yeban_dsp::smoothing::ParamSmoother,
     side_mix: yeban_dsp::smoothing::ParamSmoother,
+    cue_gain: yeban_dsp::smoothing::ParamSmoother,
 }
 
 impl MonitorSmoothers {
@@ -493,6 +641,8 @@ impl MonitorSmoothers {
         bus_gain.snap_to(1.0);
         let mut dim_gain = ParamSmoother::with_default_time(sample_rate);
         dim_gain.snap_to(1.0);
+        let mut cue_gain = ParamSmoother::with_default_time(sample_rate);
+        cue_gain.snap_to(1.0);
         Self {
             initialized: false,
             input_gain: ParamSmoother::with_default_time(sample_rate),
@@ -501,6 +651,38 @@ impl MonitorSmoothers {
             dim_gain,
             mono_mix: ParamSmoother::with_default_time(sample_rate),
             side_mix: ParamSmoother::with_default_time(sample_rate),
+            cue_gain,
+        }
+    }
+
+    /// Click-free smoothed gain & mute for the cue/headphone bus (zero heap allocation).
+    pub fn apply_cue(&mut self, left: &mut [f32], right: &mut [f32], gain: f32, mute: bool) {
+        let target = if mute { 0.0 } else { gain };
+        if !self.initialized {
+            self.cue_gain.snap_to(target);
+        } else {
+            self.cue_gain.set_target(target);
+        }
+        let n = left.len().min(right.len());
+        if self.cue_gain.is_settled() {
+            let g = self.cue_gain.value();
+            if g == 0.0 {
+                left[..n].fill(0.0);
+                right[..n].fill(0.0);
+            } else if g != 1.0 {
+                for s in &mut left[..n] {
+                    *s *= g;
+                }
+                for s in &mut right[..n] {
+                    *s *= g;
+                }
+            }
+            return;
+        }
+        for (l, r) in left[..n].iter_mut().zip(&mut right[..n]) {
+            let g = self.cue_gain.process();
+            *l *= g;
+            *r *= g;
         }
     }
 
@@ -740,5 +922,52 @@ mod pan_and_monitor_tests {
                 pair[1]
             );
         }
+    }
+
+    #[test]
+    fn monitor_controls_cue_pfl_afl_talkback_copy_and_smooth() {
+        let src = MonitorControls::new();
+        assert_eq!(src.solo_mode(), SoloMode::Sip);
+        assert_eq!(src.monitor_level(), 1.0);
+        assert_eq!(src.cue_gain(), 1.0);
+        assert!(!src.cue_mute());
+        assert!(!src.talkback_active());
+        assert!(src.talkback_dim());
+
+        src.set_solo_mode(SoloMode::Pfl);
+        src.set_monitor_level(0.75);
+        src.set_cue_gain(0.5);
+        src.set_cue_mute(true);
+        src.set_talkback_active(true);
+        src.set_talkback_dim(false);
+
+        let dst = MonitorControls::new();
+        dst.copy_from(&src);
+        assert_eq!(
+            dst.snapshot_cue(),
+            (SoloMode::Pfl, 0.5, true, true, false, 0.75)
+        );
+        assert_eq!(SoloMode::from_name("afl"), Some(SoloMode::Afl));
+        assert_eq!(SoloMode::Afl.as_name(), "afl");
+
+        let mut sm = MonitorSmoothers::new(48_000.0);
+        let mut l = [1.0_f32; 64];
+        let mut r = [1.0_f32; 64];
+        sm.apply_cue(&mut l, &mut r, 0.5, false);
+        assert_eq!(l[0], 0.5);
+        sm.apply(
+            &mut l,
+            &mut r,
+            MonitorBus::A,
+            1.0,
+            false,
+            false,
+            false,
+            false,
+        );
+        let mut l2 = [1.0_f32; 64];
+        let mut r2 = [1.0_f32; 64];
+        sm.apply_cue(&mut l2, &mut r2, 0.5, true);
+        assert!(l2[0] > 0.45 && l2[63] < l2[0]);
     }
 }

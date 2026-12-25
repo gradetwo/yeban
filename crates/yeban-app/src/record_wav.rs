@@ -1721,9 +1721,50 @@ pub fn record_project_with_assets_under(
     })
 }
 
+/// Per-track hardware channel slice used when de-interleaving a multi-channel
+/// capture stream into distinct per-track WAV files.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ChannelRoute {
+    /// Destination track identity.
+    pub track_id: yeban_model::EntityId,
+    /// 0-based starting hardware input channel index.
+    pub start_ch: u16,
+    /// Number of channels to extract (`1` = mono, `2` = stereo pair).
+    pub width: u16,
+}
+
+/// Extract a single route's interleaved samples from a multi-channel hardware block.
+/// Out-of-range hardware channels are zero-filled so sample alignment stays exact.
+#[must_use]
+pub fn deinterleave_block_for_route(
+    interleaved: &[f32],
+    src_channels: usize,
+    route: &ChannelRoute,
+) -> Vec<f32> {
+    if src_channels == 0 || route.width == 0 {
+        return Vec::new();
+    }
+    let frames = interleaved.len() / src_channels;
+    let start = usize::from(route.start_ch);
+    let width = usize::from(route.width);
+    let mut out = Vec::with_capacity(frames.saturating_mul(width));
+    for frame in 0..frames {
+        let base = frame * src_channels;
+        for ch in 0..width {
+            let src_idx = start + ch;
+            out.push(if src_idx < src_channels {
+                interleaved[base + src_idx]
+            } else {
+                0.0
+            });
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod unique_take_path_tests {
-    use super::unique_record_take_path;
+    use super::{ChannelRoute, deinterleave_block_for_route, unique_record_take_path};
 
     #[test]
     fn unique_record_take_path_returns_distinct_absent_paths() {
@@ -1735,5 +1776,38 @@ mod unique_take_path_tests {
         assert!(second.symlink_metadata().is_err());
         assert_eq!(first.extension().and_then(|e| e.to_str()), Some("wav"));
         assert_eq!(second.extension().and_then(|e| e.to_str()), Some("wav"));
+    }
+
+    #[test]
+    fn deinterleave_block_extracts_mono_and_stereo_pairs_aligned() {
+        // 2 frames × 4 channels: [ch0, ch1, ch2, ch3]
+        let buf = [1.0, 2.0, 3.0, 4.0, 10.0, 20.0, 30.0, 40.0];
+        let mono_ch2 = ChannelRoute {
+            track_id: yeban_model::EntityId::new(),
+            start_ch: 2,
+            width: 1,
+        };
+        assert_eq!(
+            deinterleave_block_for_route(&buf, 4, &mono_ch2),
+            vec![3.0, 30.0]
+        );
+        let stereo_2_3 = ChannelRoute {
+            track_id: yeban_model::EntityId::new(),
+            start_ch: 2,
+            width: 2,
+        };
+        assert_eq!(
+            deinterleave_block_for_route(&buf, 4, &stereo_2_3),
+            vec![3.0, 4.0, 30.0, 40.0]
+        );
+        let oob = ChannelRoute {
+            track_id: yeban_model::EntityId::new(),
+            start_ch: 3,
+            width: 2,
+        };
+        assert_eq!(
+            deinterleave_block_for_route(&buf, 4, &oob),
+            vec![4.0, 0.0, 40.0, 0.0]
+        );
     }
 }

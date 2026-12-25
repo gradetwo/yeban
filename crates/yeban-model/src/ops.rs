@@ -830,6 +830,15 @@ pub enum Op {
         /// 修改后延时（采样，必须在
         new_delay_samples: i32,
     },
+    /// Set per-track hardware input routing for multi-track recording.
+    SetTrackInputRouting {
+        /// Target track.
+        track_id: EntityId,
+        /// Previous routing (`None` = legacy full-device mix).
+        old_input_channels: Option<crate::project::TrackInputRouting>,
+        /// New routing (`None` = clear back to legacy full-device mix).
+        new_input_channels: Option<crate::project::TrackInputRouting>,
+    },
     /// 设置音轨**调律偏移**（[`TrackV3::tune_offset_cents`]）。
     SetTrackTune {
         /// 目标音轨。
@@ -1297,6 +1306,7 @@ impl Op {
             Self::SetTrackArmed { .. } => "SetTrackArmed",
             Self::SetTrackFrozen { .. } => "SetTrackFrozen",
             Self::SetTrackDelay { .. } => "SetTrackDelay",
+            Self::SetTrackInputRouting { .. } => "SetTrackInputRouting",
             Self::SetTrackTune { .. } => "SetTrackTune",
             Self::SetTrackMidiProgram { .. } => "SetTrackMidiProgram",
             Self::SetTrackPolarity { .. } => "SetTrackPolarity",
@@ -2552,6 +2562,14 @@ impl Op {
                         value: *new_delay_samples,
                     });
                 }
+                Ok(())
+            }
+            Self::SetTrackInputRouting {
+                track_id,
+                old_input_channels,
+                ..
+            } => {
+                self.reject_if(doc.track(track_id)?.input_channels != *old_input_channels)?;
                 Ok(())
             }
             Self::SetTrackTune {
@@ -3919,6 +3937,15 @@ impl Op {
                 old_delay_samples: *new_delay_samples,
                 new_delay_samples: *old_delay_samples,
             },
+            Self::SetTrackInputRouting {
+                track_id,
+                old_input_channels,
+                new_input_channels,
+            } => Self::SetTrackInputRouting {
+                track_id: *track_id,
+                old_input_channels: *new_input_channels,
+                new_input_channels: *old_input_channels,
+            },
             Self::SetTrackTune {
                 track_id,
                 old_tune_cents,
@@ -4709,6 +4736,14 @@ impl Op {
                 } else {
                     Some(*new_delay_samples)
                 };
+                Ok(())
+            }
+            Self::SetTrackInputRouting {
+                track_id,
+                new_input_channels,
+                ..
+            } => {
+                doc.track_mut(track_id)?.input_channels = *new_input_channels;
                 Ok(())
             }
             Self::SetTrackTune {

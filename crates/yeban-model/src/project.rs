@@ -1694,6 +1694,22 @@ pub fn validate_lane_chains(chains: &[LaneChainDef]) -> Result<(), ModelError> {
     Ok(())
 }
 
+/// Per-track hardware input routing for simultaneous multi-track recording.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(tag = "mode", rename_all = "camelCase")]
+pub enum TrackInputRouting {
+    /// Capture a single hardware input channel (0-based).
+    Mono {
+        /// 0-based hardware channel index.
+        channel: u16,
+    },
+    /// Capture a contiguous stereo pair `(start_channel, start_channel + 1)`.
+    StereoPair {
+        /// 0-based starting hardware channel index.
+        start_channel: u16,
+    },
+}
+
 /// 音轨 [MODEL-AST-002]。
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct TrackV3 {
@@ -1728,6 +1744,9 @@ pub struct TrackV3 {
     /// 录音就绪（arm，T-FIX-2005076）。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub armed: Option<bool>,
+    /// Per-track hardware input routing for simultaneous multi-track recording.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub input_channels: Option<TrackInputRouting>,
     /// 轨道冻结（T-FIX-2005087，冻结 S1 模型地基）。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub frozen: Option<bool>,
@@ -1780,6 +1799,7 @@ impl Default for TrackV3 {
             invert_polarity: None,
             tune_offset_cents: None,
             armed: None,
+            input_channels: None,
             frozen: None,
             folder_id: None,
             folder_collapsed: None,

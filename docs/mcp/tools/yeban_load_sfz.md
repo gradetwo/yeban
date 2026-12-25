@@ -16,6 +16,7 @@
 | `maxSampleFiles` | `integer` | 否 | `1024,`（摘自说明） | 本次装载最多读多少个**不同**样本文件 (去重后); 缺省 1024, `0` = 不限。真实大库一件乐器就有上百份不同样本, 缺省太小会把音区/力度层砍掉 —— 采样器轨没有正弦回退, 砍掉的音区就是数字静音。截断响亮报告 (`sampleTruncation` 记账 + `sfzSampleBudgetTruncated` 警告 + 逐条 `sampleFailures`), 预算在响应 `sampleLimits` 回显 |
 | `maxSampleFrames` | `integer` | 否 | `134217728,`（摘自说明） | 本次装载最多读入多少帧 (所有文件合计, 按**解码后**规模算); 缺省 134217728, `0` = 不限。旧缺省 8000000 帧只够 181 s 单声道, 而 VSCO-2-CE 的 FHornSus 一件就要 1266 万帧 ⇒ 读数 `regions=29 samples=17 silent=12`。缺省于 2026-11-18 升到 2^27 (= 256 MiB 单文件门以 16-bit 单声道计的帧数), 任何过单文件门的文件必过本门, 本门只约束同轨多文件合计 |
 | `initialCc` | `object` | 否 | —（说明未给） | 用户初始 CC (控制器号 → 值, 如 `{"1": 64}`): 与文件 `<control> set_ccN` 并入同一张 CC 种子表 (用户值覆盖文件值), 装载时播种。控制器号与值合法域均为 0..=127, 越界响亮拒绝、⛔ 不钳位。给了它时 `data.ccGateCensus` 按生效种子算, 响应回显 `data.initialCc` |
+| `lazy` | `boolean` | 否 | —（说明未给） | When true, parse SFZ and validate metadata/CC census without eagerly decoding sample PCM frames (default false). |
 
 ## 错误码
 

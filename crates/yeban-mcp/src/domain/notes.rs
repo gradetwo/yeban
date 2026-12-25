@@ -2825,8 +2825,15 @@ pub fn parse_ops(value: &Value) -> Result<Vec<NoteOp>, Fault> {
     let mut parsed = Vec::with_capacity(items.len());
     let mut failures: Vec<(usize, Fault)> = Vec::new();
     for (index, item) in items.iter().enumerate() {
-        match parse_one(item, index) {
-            Ok(op) => parsed.push(op),
+        match expand_batch_note_op(item, index) {
+            Ok(expanded) => {
+                for single in expanded {
+                    match parse_one(&single, index) {
+                        Ok(op) => parsed.push(op),
+                        Err(fault) => failures.push((index, fault)),
+                    }
+                }
+            }
             Err(fault) => failures.push((index, fault)),
         }
     }
@@ -2837,6 +2844,61 @@ pub fn parse_ops(value: &Value) -> Result<Vec<NoteOp>, Fault> {
         return Err(failures.pop().expect("刚检查过长度").1);
     }
     Err(ops_validation_failed(failures))
+}
+
+/// Expand batch `trackIds` (on `setTrackMute`/`setTrackSolo`) or `placementIds`
+/// (on `setClipPlacementFade`/`Muted`/`Solo`) into individual op objects before
+/// normal validation so all existing checks and duplicate guards apply uniformly.
+fn expand_batch_note_op(item: &Value, index: usize) -> Result<Vec<Value>, Fault> {
+    let Some(obj) = item.as_object() else {
+        return Ok(vec![item.clone()]);
+    };
+    let kind = obj.get("kind").and_then(Value::as_str).unwrap_or("");
+    let (batch_key, single_key) = match kind {
+        SET_TRACK_MUTE_KIND | SET_TRACK_SOLO_KIND if obj.contains_key("trackIds") => {
+            ("trackIds", "trackId")
+        }
+        SET_CLIP_PLACEMENT_FADE_KIND
+        | SET_CLIP_PLACEMENT_MUTED_KIND
+        | SET_CLIP_PLACEMENT_SOLO_KIND
+            if obj.contains_key("placementIds") =>
+        {
+            ("placementIds", "placementId")
+        }
+        _ => return Ok(vec![item.clone()]),
+    };
+    if obj.contains_key(single_key) {
+        return Err(Fault::invalid_param_msg(format!(
+            "`ops[{index}]`: `{batch_key}` and `{single_key}` are mutually exclusive"
+        )));
+    }
+    let Some(Value::Array(ids)) = obj.get(batch_key) else {
+        return Err(Fault::invalid_param_msg(format!(
+            "`ops[{index}].{batch_key}` must be a non-empty array of ULID strings"
+        )));
+    };
+    if ids.is_empty() {
+        return Err(Fault::invalid_param_msg(format!(
+            "`ops[{index}].{batch_key}` must not be empty"
+        )));
+    }
+    let mut seen = BTreeSet::new();
+    let mut out = Vec::with_capacity(ids.len());
+    for id_val in ids {
+        let Some(id_str) = id_val.as_str() else {
+            return Err(Fault::invalid_param_msg(format!(
+                "`ops[{index}].{batch_key}` entries must be strings"
+            )));
+        };
+        if !seen.insert(id_str.to_owned()) {
+            continue;
+        }
+        let mut cloned = obj.clone();
+        cloned.remove(batch_key);
+        cloned.insert(single_key.to_owned(), Value::from(id_str));
+        out.push(Value::Object(cloned));
+    }
+    Ok(out)
 }
 
 /// 把多条 `ops[i]` 失败合成一个**可一次修正**的载荷。

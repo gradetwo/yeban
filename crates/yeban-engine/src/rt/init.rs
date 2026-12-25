@@ -419,6 +419,8 @@ impl EngineRuntime {
             put!(scratch_meters, [MeterFrame::default(); SCRATCH_METERS]);
             put!(track_scratch, [0.0; DEFAULT_BLOCK_FRAMES]);
             put!(track_scratch_r, [0.0; DEFAULT_BLOCK_FRAMES]);
+            put!(cue_scratch_l, [0.0; DEFAULT_BLOCK_FRAMES]);
+            put!(cue_scratch_r, [0.0; DEFAULT_BLOCK_FRAMES]);
             put!(rt_pool, crate::rt_pool::RtSubgraphPool::auto());
             put!(
                 parallel_scratch_l,

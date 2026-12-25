@@ -4852,6 +4852,169 @@ fn move_track_target_out_of_bounds(
 
 fn plan_move_track(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let project = require_active(domain)?;
+    let has_moves = call.arguments.contains_key("moves");
+    let has_order = call.arguments.contains_key("trackOrder");
+    let has_single = call.arguments.contains_key("trackId")
+        || call.arguments.contains_key("trackName")
+        || call.arguments.contains_key("trackIndex")
+        || call.arguments.contains_key("newIndex");
+
+    if usize::from(has_moves) + usize::from(has_order) + usize::from(has_single) > 1
+        && (has_moves || has_order)
+    {
+        return Err(Fault::invalid_param_msg(
+            "`moves`, `trackOrder`, and single-track move fields are mutually exclusive",
+        ));
+    }
+
+    if has_moves {
+        let Some(Value::Array(items)) = call.arguments.get("moves") else {
+            return Err(Fault::invalid_param_msg(
+                "`moves` must be a non-empty array",
+            ));
+        };
+        if items.is_empty() {
+            return Err(Fault::invalid_param_msg("`moves` must not be empty"));
+        }
+        let mut working = project.display_track_ids();
+        let mut ops = Vec::with_capacity(items.len());
+        for (idx, item) in items.iter().enumerate() {
+            let Some(obj) = item.as_object() else {
+                return Err(Fault::invalid_param_msg(format!(
+                    "`moves[{idx}]` must be an object"
+                )));
+            };
+            let track_ref = name_refs::resolve_track_required(project, obj)?;
+            let track_id = track_ref.id;
+            let new_index = match obj.get("newIndex").and_then(Value::as_u64) {
+                Some(n) => usize::try_from(n).map_err(|_| {
+                    Fault::invalid_param_msg(format!("`moves[{idx}].newIndex` exceeds usize"))
+                })?,
+                None => {
+                    return Err(Fault::invalid_param_msg(format!(
+                        "`moves[{idx}].newIndex` is required (non-negative integer)"
+                    )));
+                }
+            };
+            let Some(old_index) = working.iter().position(|id| id == &track_id) else {
+                return Err(fault_json!(
+                    conflict,
+                    format!("track {track_id} is the master bus and cannot be moved"),
+                    "trackId": track_id.to_canonical_string(),
+                    "reason": "masterBusTrackCannotBeMoved",
+                ));
+            };
+            if new_index >= working.len() {
+                return Err(move_track_target_out_of_bounds(
+                    &track_id.to_canonical_string(),
+                    old_index,
+                    new_index,
+                    working.len(),
+                ));
+            }
+            if new_index == old_index {
+                continue;
+            }
+            let moved = working.remove(old_index);
+            working.insert(new_index, moved);
+            ops.push(Op::MoveTrack {
+                track_id,
+                old_index,
+                new_index,
+            });
+        }
+        if ops.is_empty() {
+            return Err(Fault::invalid_param_msg(
+                "all requested moves leave tracks at their current indices",
+            ));
+        }
+        let count = ops.len();
+        return propose_draft(
+            domain,
+            project,
+            kinds::MOVE_TRACK,
+            format!("batch move {count} track(s)"),
+            format!("batch_move_tracks count={count}"),
+            ops,
+            call,
+        );
+    }
+
+    if has_order {
+        let Some(Value::Array(items)) = call.arguments.get("trackOrder") else {
+            return Err(Fault::invalid_param_msg("`trackOrder` must be an array"));
+        };
+        let mut working = project.display_track_ids();
+        if items.len() != working.len() {
+            return Err(Fault::invalid_param_msg(format!(
+                "`trackOrder` must contain exactly {} non-master tracks (got {})",
+                working.len(),
+                items.len()
+            )));
+        }
+        let mut target_order = Vec::with_capacity(items.len());
+        let mut seen = BTreeSet::new();
+        for (idx, item) in items.iter().enumerate() {
+            let Some(text) = item.as_str() else {
+                return Err(Fault::invalid_param_msg(format!(
+                    "`trackOrder[{idx}]` must be a track ID or name string"
+                )));
+            };
+            let mut single_args = Map::new();
+            if text.parse::<EntityId>().is_ok() {
+                single_args.insert("trackId".to_owned(), Value::from(text));
+            } else {
+                single_args.insert("trackName".to_owned(), Value::from(text));
+            }
+            let track_ref = name_refs::resolve_track_required(project, &single_args)?;
+            if !working.contains(&track_ref.id) {
+                return Err(fault_json!(
+                    conflict,
+                    format!("track {} is the master bus and cannot be reordered", track_ref.id),
+                    "trackId": track_ref.id.to_canonical_string(),
+                    "reason": "masterBusTrackCannotBeMoved",
+                ));
+            }
+            if !seen.insert(track_ref.id) {
+                return Err(Fault::invalid_param_msg(format!(
+                    "duplicate track `{text}` in `trackOrder`"
+                )));
+            }
+            target_order.push(track_ref.id);
+        }
+        let mut ops = Vec::new();
+        for (new_index, target_id) in target_order.into_iter().enumerate() {
+            let old_index = working
+                .iter()
+                .position(|id| id == &target_id)
+                .expect("validated permutation");
+            if old_index != new_index {
+                let moved = working.remove(old_index);
+                working.insert(new_index, moved);
+                ops.push(Op::MoveTrack {
+                    track_id: target_id,
+                    old_index,
+                    new_index,
+                });
+            }
+        }
+        if ops.is_empty() {
+            return Err(Fault::invalid_param_msg(
+                "tracks are already in the requested `trackOrder`",
+            ));
+        }
+        let count = ops.len();
+        return propose_draft(
+            domain,
+            project,
+            kinds::MOVE_TRACK,
+            format!("reorder {count} track move(s)"),
+            format!("reorder_tracks count={count}"),
+            ops,
+            call,
+        );
+    }
+
     let track_ref = name_refs::resolve_track_required(project, &call.arguments)?;
     let track_id = track_ref.id;
     let new_index = arg_u64(call, "newIndex")?
@@ -8096,12 +8259,24 @@ fn plan_sfz_registration(
     })?;
     let digest = AssetHash::of_bytes(&bytes).as_str().to_owned();
     let existing = domain.sfz_instrument_by_digest(&digest);
+    let lazy = arguments
+        .get("lazy")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
     let load = match existing {
         Some(instrument) => {
             let mut record = instrument.clone();
             record.reused = true;
             record
         }
+        None if lazy => sfz::load_lazy(
+            &path,
+            sample_hz,
+            domain.sfz_next_id(),
+            false,
+            limits,
+            initial_cc,
+        )?,
         None => sfz::load(
             &path,
             sample_hz,
@@ -11838,7 +12013,49 @@ pub fn execute(domain: &mut Domain, call: &ToolCall) -> Result<Value, ErrorObjec
 
 /// `dryRun` 的领域侧：**只读**差异预览载荷。
 pub fn preview(domain: &Domain, call: &ToolCall) -> Result<Value, Fault> {
+    if call.tool.name == "yeban_export_stems" {
+        return preview_export_stems_fast(domain, call);
+    }
     plan(domain, call).and_then(|planned| planned.describe(domain))
+}
+
+/// Fast non-rendering `dryRun` preview for `yeban_export_stems` (avoids N+1 PCM renders).
+fn preview_export_stems_fast(domain: &Domain, call: &ToolCall) -> Result<Value, Fault> {
+    let project = require_active(domain)?;
+    let request = stems::validate(&call.arguments)?;
+    let (queue, skipped) = stems::stem_queue(project, &request);
+    let paths = stems::stem_target_paths(project, &request);
+    let planned_stems: Vec<Value> = queue
+        .iter()
+        .zip(paths.iter())
+        .map(|(entry, path)| {
+            serde_json::json!({
+                "index": entry.index,
+                "trackId": entry.track_id.to_canonical_string(),
+                "trackName": entry.name,
+                "path": path.display().to_string(),
+            })
+        })
+        .collect();
+    let skipped_tracks: Vec<Value> = skipped
+        .into_iter()
+        .map(|(_, item)| {
+            serde_json::json!({
+                "trackId": item.track_id.to_canonical_string(),
+                "name": item.name,
+                "reason": format!("{:?}", item.reason),
+            })
+        })
+        .collect();
+    Ok(serde_json::json!({
+        "dryRun": true,
+        "tool": call.tool.name,
+        "outDir": request.out_dir.display().to_string(),
+        "stemCount": planned_stems.len(),
+        "stems": planned_stems,
+        "skippedTracks": skipped_tracks,
+        "renderSkipped": true,
+    }))
 }
 
 impl render::AssetStore for Domain {

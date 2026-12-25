@@ -628,6 +628,9 @@ pub struct EngineRuntime {
     track_scratch: [f32; DEFAULT_BLOCK_FRAMES],
     /// ⭐ **右声道暂存**（stage 4）：只在"干净轨 ＋ 有源侧声相"时使用 —— 那次渲染
     track_scratch_r: [f32; DEFAULT_BLOCK_FRAMES],
+    /// Pre-allocated stereo cue/headphone scratch buffers (zero RT heap allocation).
+    cue_scratch_l: [f32; DEFAULT_BLOCK_FRAMES],
+    cue_scratch_r: [f32; DEFAULT_BLOCK_FRAMES],
     /// 实时多核并行子图调度池（构造期拉起工作线程，实时量子内零堆分配）。
     rt_pool: crate::rt_pool::RtSubgraphPool,
     /// 多核并行轨道渲染的预分配左声道暂存池（最多 `MAX_PARALLEL_TRACK_JOBS` 条轨）。
@@ -1141,13 +1144,27 @@ impl EngineRuntime {
                 }
                 let (bus, bus_gain, bus_mute) = self.monitor.snapshot_bus();
                 let (dim, mono, side) = self.monitor.snapshot();
+                let (_solo_mode, cue_gain, cue_mute, talkback_active, talkback_dim, monitor_level) =
+                    self.monitor.snapshot_cue();
+                if channels >= 4 {
+                    self.cue_scratch_l[..n].copy_from_slice(&left[..n]);
+                    self.cue_scratch_r[..n].copy_from_slice(&right[..n]);
+                    self.monitor_smoothers.apply_cue(
+                        &mut self.cue_scratch_l[..n],
+                        &mut self.cue_scratch_r[..n],
+                        cue_gain,
+                        cue_mute,
+                    );
+                }
+                let effective_dim = dim || (talkback_active && talkback_dim);
+                let effective_bus_gain = bus_gain * monitor_level;
                 self.monitor_smoothers.apply(
                     &mut left[..n],
                     &mut right[..n],
                     bus,
-                    bus_gain,
+                    effective_bus_gain,
                     bus_mute,
-                    dim,
+                    effective_dim,
                     mono,
                     side,
                 );
@@ -1172,7 +1189,13 @@ impl EngineRuntime {
                 for frame in 0..frames {
                     let base = (offset + frame) * channels;
                     for channel in 0..channels {
-                        let sample = self.block.get(channel, frame).unwrap_or(0.0);
+                        let sample = if channels >= 4 && !self.monitor_bypass && channel == 2 {
+                            self.cue_scratch_l[frame]
+                        } else if channels >= 4 && !self.monitor_bypass && channel == 3 {
+                            self.cue_scratch_r[frame]
+                        } else {
+                            self.block.get(channel, frame).unwrap_or(0.0)
+                        };
                         output[base + channel] = sample;
                     }
                 }

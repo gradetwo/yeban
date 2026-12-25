@@ -802,6 +802,16 @@
         },
         {
           "required": [
+            "SetTrackInputRouting"
+          ],
+          "properties": {
+            "SetTrackInputRouting": {
+              "type": "object"
+            }
+          }
+        },
+        {
+          "required": [
             "SetTrackTune"
           ],
           "properties": {

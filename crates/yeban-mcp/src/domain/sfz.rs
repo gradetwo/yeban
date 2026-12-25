@@ -1714,6 +1714,30 @@ pub fn load(
     .map(|(load, _)| load)
 }
 
+/// Parse and validate an SFZ instrument without eagerly decoding sample PCM frames.
+pub fn load_lazy(
+    path: &Path,
+    sample_hz: f32,
+    assign_id: u64,
+    reused: bool,
+    limits: SampleLimits,
+    initial_cc: &BTreeMap<u8, u8>,
+) -> Result<SfzLoad, Fault> {
+    let mut cache = SampleCache::with_limits(limits);
+    let none_filter = DemandLoadFilter::none();
+    load_with(
+        path,
+        sample_hz,
+        assign_id,
+        reused,
+        &mut cache,
+        Some(&none_filter),
+        initial_cc,
+        0,
+    )
+    .map(|(load, _)| load)
+}
+
 /// 绑定预检的轻量探针：只读 SFZ 文本、样本路径与文件头，不解码样本帧。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SfzProbe {
@@ -1905,6 +1929,17 @@ pub struct DemandLoadFilter {
 }
 
 impl DemandLoadFilter {
+    /// Empty filter that matches no regions (used by `lazy: true` SFZ loads).
+    #[must_use]
+    pub fn none() -> Self {
+        Self {
+            notes: Vec::new(),
+            channels: BTreeSet::new(),
+            total_notes: 0,
+            cc_reachable: BTreeMap::new(),
+        }
+    }
+
     /// 从真实工程与本轨身份构造判定器。
     #[must_use]
     pub fn from_project_track(project: &YebanProjectV1, track: EntityId) -> Self {

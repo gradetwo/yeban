@@ -105,6 +105,19 @@ fn track_flag_op(
             "description": "目标态（规范键；不做真假值强转）",
         },
     });
+    if matches!(kind_name, "setTrackMute" | "setTrackSolo") {
+        properties
+            .as_object_mut()
+            .expect("properties 必须是对象")
+            .insert(
+                "trackIds".to_owned(),
+                json!({
+                    "type": "array",
+                    "items": { "type": "string" },
+                    "description": "Batch target track IDs (mutually exclusive with `trackId`).",
+                }),
+            );
+    }
     properties
         .as_object_mut()
         .expect("properties 必须是对象")
@@ -1018,11 +1031,16 @@ pub fn ops_items() -> Value {
             op(
                 "setClipPlacementFade",
                 "整体替换一条已有音频摆放的淡入/淡出（两个值都必须给，`null` = 该端不淡；保留 placementId，只适用于音频片段）",
-                &["kind", "trackId", "placementId", "fadeInTicks", "fadeOutTicks"],
+                &["kind", "trackId", "fadeInTicks", "fadeOutTicks"],
                 json!({
                     "kind": kind("setClipPlacementFade"),
                     "trackId": id("摆放所在的音轨身份"),
-                    "placementId": id("摆放身份"),
+                    "placementId": id("摆放身份（单条；与 `placementIds` 互斥）"),
+                    "placementIds": {
+                        "type": "array",
+                        "items": { "type": "string" },
+                        "description": "Batch placement IDs (mutually exclusive with `placementId`).",
+                    },
                     "fadeInTicks": {
                         "type": ["integer", "null"],
                         "minimum": 0,
@@ -1064,11 +1082,16 @@ pub fn ops_items() -> Value {
             op(
                 "setClipPlacementMuted",
                 "切换一条摆放的静音",
-                &["kind", "trackId", "placementId", "muted"],
+                &["kind", "trackId", "muted"],
                 json!({
                     "kind": kind("setClipPlacementMuted"),
                     "trackId": id("摆放所在的音轨身份"),
-                    "placementId": id("摆放身份"),
+                    "placementId": id("摆放身份（单条；与 `placementIds` 互斥）"),
+                    "placementIds": {
+                        "type": "array",
+                        "items": { "type": "string" },
+                        "description": "Batch placement IDs (mutually exclusive with `placementId`).",
+                    },
                     "muted": { "type": "boolean" },
                 }),
                 true,
@@ -1076,11 +1099,16 @@ pub fn ops_items() -> Value {
             op(
                 "setClipPlacementSolo",
                 "切换一条摆放的独奏（存在任意独奏摆放时未独奏摆放不发声）",
-                &["kind", "trackId", "placementId", "solo"],
+                &["kind", "trackId", "solo"],
                 json!({
                     "kind": kind("setClipPlacementSolo"),
                     "trackId": id("摆放所在的音轨身份"),
-                    "placementId": id("摆放身份"),
+                    "placementId": id("摆放身份（单条；与 `placementIds` 互斥）"),
+                    "placementIds": {
+                        "type": "array",
+                        "items": { "type": "string" },
+                        "description": "Batch placement IDs (mutually exclusive with `placementId`).",
+                    },
                     "solo": { "type": "boolean" },
                 }),
                 true,

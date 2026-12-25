@@ -605,9 +605,37 @@ pub fn plan_song_overview(domain: &Domain, call: &ToolCall) -> Result<super::Pla
         );
     }
     let (overview, provider_label, cache_hit) = if score_only {
-        let overview = crate::song_overview_provider::score_only_overview_with_resolution(
-            project, resolution,
-        )?;
+        let request = SongOverviewRequest {
+            resolution,
+            profile,
+            expected_levels,
+        };
+        let fast_key = domain
+            .project_digest()
+            .map(|project_digest| FastOverviewLookupKey {
+                project_digest,
+                sample_rate_hz: project.audio_config.sample_rate.hz(),
+                profile: request.profile,
+                expected_levels: request.expected_levels.clone(),
+                provider: "score-only".to_owned(),
+                resolution: request.resolution,
+            });
+        let (overview, _internal_hit) = {
+            let mut cache = domain
+                .song_overview_cache()
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            cache.get_or_compute_with_fast_key(
+                fast_key,
+                || overview_cache_key(project, &request, "score-only"),
+                || {
+                    crate::song_overview_provider::score_only_overview_with_resolution(
+                        project, resolution,
+                    )
+                },
+            )?
+        };
+        // Preserve documented contract (`cacheHit: false` on scoreOnly) while reusing cached overview.
         (overview, "score-only", false)
     } else {
         let provider = domain.song_overview_provider().ok_or_else(|| {

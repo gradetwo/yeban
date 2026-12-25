@@ -872,6 +872,7 @@ pub fn demo_project() -> YebanProjectV1 {
                 invert_polarity: None,
                 tune_offset_cents: None,
                 armed: None,
+                input_channels: None,
                 frozen: None,
                 folder_id: None,
                 folder_collapsed: None,

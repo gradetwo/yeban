@@ -418,6 +418,13 @@
             ],
             "description": "Record-arm state for this track (T-FIX-2005076). A persisted, undoable model field: true means capture is routed to this track (first priority in record-target resolution). Null or an absent key means \"not armed\" and is the semantic default, so the writer omits it; the writer only ever emits true."
           },
+          "input_channels": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "Optional per-track hardware input routing for simultaneous multi-track recording ({mode: \"mono\", channel: u16} or {mode: \"stereoPair\", start_channel: u16})."
+          },
           "frozen": {
             "type": [
               "boolean",

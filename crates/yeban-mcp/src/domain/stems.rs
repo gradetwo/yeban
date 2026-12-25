@@ -1423,6 +1423,7 @@ fn export_with_sink(
     progress: &mut (dyn FnMut(&StemProgress) + Send),
     confirmed_overwrite_targets: Option<&[PathBuf]>,
 ) -> Result<StemBatch, Fault> {
+    let has_progress_sink = sink.is_some();
     store::guard_directory_output(&request.out_dir, Some(project_path))?;
     enforce_windows_path_limit(&request.out_dir, request)?;
     if let Some(ids) = &request.track_ids {
@@ -1710,9 +1711,12 @@ fn export_with_sink(
     let max_workers = std::thread::available_parallelism()
         .map_or(1, std::num::NonZeroUsize::get)
         .clamp(1, 4)
-        // T-FIX-2016751：少量轨时按轨序串行，UI 能稳定显示“第 n/N 条”
-        // 与轨内百分比；大批量仍保留有界并行。
-        .min(if total <= 8 { 1 } else { 4 });
+        // T-FIX-2016751: keep serial order only when a GUI progress sink is driving line-by-line UI.
+        .min(if total <= 8 && has_progress_sink {
+            1
+        } else {
+            4
+        });
     let render_single_stem =
         |position: usize, track_id: EntityId, name: String, path: PathBuf, kind: &StemKind| {
             let mut stem_project = project_without_audition(project);
