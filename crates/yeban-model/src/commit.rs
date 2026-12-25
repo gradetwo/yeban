@@ -953,7 +953,13 @@ impl CommitGraph {
         if self.active_branch.as_deref() == Some(name) {
             return false;
         }
-        self.branches.remove(name).is_some()
+        let removed = self.branches.remove(name).is_some();
+        if removed {
+            // Re-run pruning now that this head no longer pins ancestors (otherwise the
+            // next proposal cycle would immediately create another branch before pruning).
+            self.prune_to_limit();
+        }
+        removed
     }
 
     /// 共同钉住的共享祖先永不裁剪；可裁候选不足以凑齐超额时，

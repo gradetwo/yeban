@@ -170,7 +170,7 @@ pub fn score_to_parsed_midi(score: &MusicXmlScore) -> ParsedMidi {
     let part_count = score.parts.len().max(1);
     ParsedMidi {
         format: if part_count > 1 {
-            MidiFormat::MultiTrack
+            MidiFormat::Parallel
         } else {
             MidiFormat::SingleTrack
         },

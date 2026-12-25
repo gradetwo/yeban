@@ -350,6 +350,8 @@ fn clip_pool_full_filtered(
     });
     Ok((Value::Object(out), page))
 }
+
+/// 返回 `data`：`{project, entities, page}`。
 pub fn data(project: &YebanProjectV1, query: &Query) -> Result<Value, Fault> {
     let total = project.tracks.len()
         + project.sections.len()

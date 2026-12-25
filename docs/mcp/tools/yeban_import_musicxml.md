@@ -14,6 +14,7 @@
 | `path` | `string` | 是 | —（说明未给） | 源 MusicXML (.musicxml) 或压缩 (.mxl) 文件磁盘路径；约束：≤1024 |
 | `trackId` | `string` | 否 | `由`（摘自说明） | 可选的目标音轨 EntityId (26 字符 ULID)；缺省由 destination 选择第一条**带 MIDI 片段**的非 master 音轨（与 app CLI 的 --import-musicxml 同一条规则；音频片段不会成为目标） |
 | `clipId` | `string` | 否 | `取目标音轨上的第一个`（摘自说明） | 可选的目标片段 EntityId (26 字符 ULID)；缺省取目标音轨上的第一个 **MIDI** 摆放（音频摆放跳过）；显式指定 `clipId` 时：音频片段 ⇒ 拒绝，非空 MIDI ⇒ CONFLICT；缺省时若默认目标非空则自动新建空片段（T-FIX-364），不报 CONFLICT |
+| `splitTracks` | `boolean` | 否 | —（说明未给） | Whether to split multi-part MusicXML scores into separate MIDI tracks (default true). |
 
 ## 错误码
 

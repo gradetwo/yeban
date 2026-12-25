@@ -14,6 +14,7 @@
 | `outDir` | `string` | 是 | —（说明未给） | 分轨落盘的目录。不存在时在**写盘时**创建 (`validate` 只读不建, `dryRun` 不创建); 已存在但不是目录 ⇒ `INVALID_PARAMETER_RANGE` 带 `notADirectory`；约束：≤1024 |
 | `trackIds` | `array` | 否 | `=`（摘自说明） | 可选: 只导这些轨 (26 字符 ULID 数组, 顺序无关, 重复会被去重)。缺省 = 工程里每一条能出信号的轨（源节点轨 + 有内容且能到主总线的总线/分组/Aux 轨；主总线/空轨/无通路轨不在缺省集合）。点名**不改变**帧数基线 (公共帧数仍来自整工程基线渲染) ⇒ 子集与全集的每条 stem 逐字节相同; 未知身份 ⇒ `TRACK_NOT_FOUND` 带 `unknownTrackIds` |
 | `includeBuses` | `boolean` | 否 | ``false`：AuxReturn`（摘自说明） | 可选: `true` 时把 AuxReturn 总线也当成一等分轨导出（逐轨隔离渲染、取其在主总线上的实际贡献）；缺省 `false`：AuxReturn 总线不占序号、不出文件，在 `data.skippedTracks[]` 以 `auxReturnBus` 点名 |
+| `includeMuted` | `boolean` | 否 | —（说明未给） | Whether to export muted tracks (default false: skip with SkipReason::MutedTrack in skippedTracks[]). |
 | `sampleRate` | `integer` | 否 | `=`（摘自说明） | 可选输出采样率 (Hz): 44100 / 48000 / 88200 / 96000 / 192000；缺省 = 工程采样率。分轨与清单的 stemsBasis.sampleRate 同此口径 |
 | `overwrite` | `boolean` | 否 | —（说明未给） | Whether to overwrite existing stem files and manifest (default false: refuse with CONFLICT) |
 

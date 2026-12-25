@@ -13,6 +13,10 @@
 | `idempotencyKey` | `string` | 否 | 空串=未提供 | 幂等键：同键重放回首次缓存（`replayed:true`）；空串=未提供；作用域=工具名+键；约束：≤256 |
 | `limit` | `integer` | 否 | —（说明未给） | 分页大小 |
 | `offset` | `integer` | 否 | —（说明未给） | 分页偏移 |
+| `clipId` | `string` | 否 | —（说明未给） | Optional clip ULID filter for clip_pool.full. |
+| `noteLimit` | `integer` | 否 | —（说明未给） | Max notes returned per clip in clip_pool.full (pagination). |
+| `noteOffset` | `integer` | 否 | —（说明未给） | Note offset per clip in clip_pool.full (pagination, default 0). |
+| `compact` | `boolean` | 否 | —（说明未给） | When true, encodes clip_pool.full notes as compact arrays [start_tick, duration_ticks, pitch, velocity, id] to minimize payload size. |
 | `fields` | `array` | 否 | `=`（摘自说明） | 字段选择器 (稀疏视图): 元素必须**恰好**是 `items.enum` 里的一个名字 (白名单 = 解析器的 `SELECTORS`; 不在里面 ⇒ `INVALID_FIELD_SELECTOR`, 带 `availableSelectors`)。去重、保序; 缺省 = 稀疏顶层视图 (`clip_pool` 只给摘要（音频片段摘要含 `gainDb`/`stretchRatio`/`pitchShiftCents`/`reverse`/`pan`/`sendDb` 回读）; 全量音符需显式 `clip_pool.full`) |
 
 ## 错误码

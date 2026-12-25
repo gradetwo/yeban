@@ -13,6 +13,8 @@
 | `idempotencyKey` | `string` | 否 | 空串=未提供 | 幂等键：同键重放回首次缓存（`replayed:true`）；空串=未提供；作用域=工具名+键；约束：≤256 |
 | `proposalId` | `string` | 是 | —（说明未给） | 未合并提案的 26 字符 ULID（与 yeban_list_proposals 的 proposals[].proposalId 同形）；不存在/已合并/已拒绝 ⇒ PROPOSAL_NOT_FOUND 或 CONFLICT |
 | `seconds` | `number` | 否 | `10`（摘自说明） | 试听片段秒数（0 < seconds <= 30）；缺省 10。走渲染器的 durationSeconds，从 0 tick 起算 |
+| `outputPath` | `string` | 否 | —（说明未给） | Optional WAV output path; when given, writes the audition WAV to disk and omits wavBase64 (receipt < 10 KB).；约束：≤1024 |
+| `overwrite` | `boolean` | 否 | —（说明未给） | When outputPath is given, whether to overwrite an existing file (default false). |
 
 ## 错误码
 
@@ -23,6 +25,8 @@
 - `INVALID_PARAMETER_RANGE`
 - `CONFLICT`
 - `RENDER_FAILED`
+- `IO_ERROR`
+- `DISK_FULL`
 
 ## 许可清单
 

@@ -34,10 +34,10 @@ ERROR_TOKEN = re.compile(
 I18N_MACRO = re.compile(r"\b(?:tr|trf|etr)!")
 
 # 基线（T-FIX-2019225 第一批修复后读数）：只许降不许升。
-BASELINE_TOTAL = 983  # lowered 985->983: pin current count (restores guard-teeth check)
+BASELINE_TOTAL = 974  # lowered 983->974: pin Wave 1 gain (restores guard-teeth check)
 BASELINE_BY_CRATE = {
-    "yeban-app": 285,
-    "yeban-mcp": 314,
+    "yeban-app": 283,
+    "yeban-mcp": 307,
     "yeban-render": 101,
     "yeban-plugin-host": 89,
     "yeban-tui": 57,
