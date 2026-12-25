@@ -1969,6 +1969,34 @@ pub fn apply_view_domains(
             |lane| lane.track_index as i32,
             |model| ui.set_automation_lane_track_indexes(model),
         );
+        {
+            // Group automation lane indices by track once per projection so arrangement.slint
+            // avoids O(tracks * lanes) inner loops while preserving z-order and element IDs.
+            let mut by_track: Vec<Vec<i32>> = vec![Vec::new(); view.tracks.len()];
+            for (lane_index, lane) in view.automation_lanes.iter().enumerate() {
+                if let Some(bucket) = by_track.get_mut(lane.track_index) {
+                    bucket.push(lane_index as i32);
+                }
+            }
+            let current = ui.get_automation_lane_indices_by_track();
+            let same = current.row_count() == by_track.len()
+                && by_track.iter().enumerate().all(|(ti, want)| {
+                    current.row_data(ti).is_some_and(|have| {
+                        have.row_count() == want.len()
+                            && want
+                                .iter()
+                                .enumerate()
+                                .all(|(li, &idx)| have.row_data(li) == Some(idx))
+                    })
+                });
+            if !same {
+                let outer: Vec<ModelRc<i32>> = by_track
+                    .into_iter()
+                    .map(|row| ModelRc::new(VecModel::from(row)))
+                    .collect();
+                ui.set_automation_lane_indices_by_track(ModelRc::new(VecModel::from(outer)));
+            }
+        }
         let automation_lang = current_language();
         write_strings_if_changed(
             ui.get_automation_lane_labels(),
@@ -2438,6 +2466,7 @@ pub use project_io::export_wav_default_target;
 pub use project_io::export_wav_default_target_for_current;
 pub use project_io::import_audio_path;
 pub use project_io::install_drop_open_runtime;
+pub use project_io::install_drop_open_state;
 pub use project_io::live_note_target_of;
 pub use project_io::live_track_of;
 pub use project_io::midi_export_in_progress_message;

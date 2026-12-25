@@ -663,6 +663,7 @@ export component MainWindow inherits Window {
     in-out property <[bool]> automation-lane-read-enabled: [];
     in-out property <[string]> automation-lane-target-keys: [];
     in-out property <[int]> automation-lane-track-indexes: [];
+    in-out property <[[int]]> automation-lane-indices-by-track: [];
     in-out property <bool> automation-visible: true;
     in-out property <[length]> bar-positions: [];
     in-out property <int> bar-start-index: 0;
@@ -2646,6 +2647,7 @@ export component MainWindow inherits Window {
                     automation-visible: root.automation-visible;
                     automation-lane-target-keys: root.automation-lane-target-keys;
                     automation-lane-track-indexes: root.automation-lane-track-indexes;
+                    automation-lane-indices-by-track: root.automation-lane-indices-by-track;
                     automation-lane-labels: root.automation-lane-labels;
                     automation-lane-axis-labels: root.automation-lane-axis-labels;
                     automation-lane-band-ys: root.automation-lane-band-ys;

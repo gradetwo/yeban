@@ -156,6 +156,7 @@ export component ArrangementViewport inherits Rectangle {
     in property <bool> automation-visible: true;
     in property <[string]> automation-lane-target-keys: [];
     in property <[int]> automation-lane-track-indexes: [];
+    in property <[[int]]> automation-lane-indices-by-track: [];
     in property <[string]> automation-lane-labels: [];
     in property <[string]> automation-lane-axis-labels: [];
     in property <[length]> automation-lane-band-ys: [];
@@ -2458,9 +2459,8 @@ export component ArrangementViewport inherits Rectangle {
                                 tip-offset-y: 26px;
                             }
 
-                            for _lane[lane_index] in root.automation-lane-target-keys : Rectangle {
-                                visible: root.automation-visible
-                                    && root.automation-lane-track-indexes[lane_index] == idx;
+                            for lane_index in root.automation-lane-indices-by-track[idx] : Rectangle {
+                                visible: root.automation-visible;
                                 x: 0px;
                                 y: root.automation-lane-band-ys[lane_index] - root.track-ys[idx];
                                 width: parent.width;
@@ -3178,9 +3178,8 @@ export component ArrangementViewport inherits Rectangle {
                                 }
                             }
 
-                            for _lane[lane_index] in root.automation-lane-target-keys : Rectangle {
-                                visible: root.automation-visible
-                                    && root.automation-lane-track-indexes[lane_index] == idx;
+                            for lane_index in root.automation-lane-indices-by-track[idx] : Rectangle {
+                                visible: root.automation-visible;
                                 x: 0px;
                                 y: root.automation-lane-band-ys[lane_index] - root.track-ys[idx];
                                 width: parent.width;

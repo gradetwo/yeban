@@ -1807,6 +1807,206 @@ pub fn export_wav_with_sfz_file_and_assets_to_target_range_cancellable(
     )
 }
 
+/// Bounded 1-entry cache for pre-fade, pre-limiter rendered PCM shared between
+/// the export dialog's live preflight measurement and consecutive multi-format
+/// exports (WAV / FLAC / MP3 / OGG). Max entry size: 128 MiB.
+const GUI_PCM_CACHE_MAX_BYTES: usize = 128 * 1024 * 1024;
+
+static GUI_PCM_CACHE: std::sync::Mutex<Option<(String, crate::render_core::RenderProjectOutput)>> =
+    std::sync::Mutex::new(None);
+
+/// Clear the cached pre-fade GUI export PCM entry.
+pub fn clear_gui_pcm_cache() {
+    if let Ok(mut slot) = GUI_PCM_CACHE.lock() {
+        *slot = None;
+    }
+}
+
+/// Read-only pre-export measurement computed from the exact render path.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ExportPreflightMetrics {
+    /// True peak (dBTP; 16x oversampled) after optional tail fade.
+    pub true_peak_dbtp: Option<f32>,
+    /// Integrated loudness (LUFS; BS.1770).
+    pub integrated_lufs: Option<f32>,
+    /// Loudness range (LU).
+    pub loudness_range_lu: Option<f32>,
+    /// Whether `auto_limiter_if_hot` would engage the master bus limiter.
+    pub auto_limiter_would_engage: bool,
+    /// Whether the underlying PCM was served from [`GUI_PCM_CACHE`].
+    pub cache_hit: bool,
+}
+
+fn gui_pcm_cache_key<B: AsRef<[u8]>>(
+    project: &YebanProjectV1,
+    options: WavExportOptions,
+    sfz: Option<&(
+        std::sync::Arc<yeban_engine::sfz_instrument::SfzInstrument>,
+        Option<PathBuf>,
+    )>,
+    assets: &[(yeban_model::AssetHash, B)],
+    project_dir: Option<&Path>,
+    start_frame: u64,
+) -> Option<String> {
+    let project_json = serde_json::to_vec(project).ok()?;
+    let project_hash = yeban_model::AssetHash::of_bytes(&project_json);
+    let mut meta = String::with_capacity(256);
+    use std::fmt::Write as _;
+    let _ = write!(
+        meta,
+        "p={}|sf={}|f={}|sr={}|ch={}|sd={}|eng={}|th={:?}|dir={}|sfz={:?}:{:x}|na={}",
+        project_hash.as_str(),
+        start_frame,
+        options.frames,
+        options.sample_rate,
+        options.channels,
+        options.seed,
+        options.use_engine_source,
+        options.threads,
+        project_dir.map_or("", |p| p.to_str().unwrap_or("")),
+        sfz.and_then(|(_, p)| p.as_ref().and_then(|pb| pb.to_str())),
+        sfz.map_or(0usize, |(arc, _)| std::sync::Arc::as_ptr(arc) as usize),
+        assets.len(),
+    );
+    for (hash, bytes) in assets {
+        let _ = write!(meta, "|{}:{}", hash.as_str(), bytes.as_ref().len());
+    }
+    Some(
+        yeban_model::AssetHash::of_bytes(meta.as_bytes())
+            .as_str()
+            .to_owned(),
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn load_or_render_pre_limiter_pcm<B: AsRef<[u8]>>(
+    project: &YebanProjectV1,
+    options: WavExportOptions,
+    sfz: Option<(
+        std::sync::Arc<yeban_engine::sfz_instrument::SfzInstrument>,
+        Option<PathBuf>,
+    )>,
+    assets: &[(yeban_model::AssetHash, B)],
+    project_dir: Option<&Path>,
+    start_frame: u64,
+    cancel: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
+    progress_cb_ref: Option<&(dyn Fn(u64, u64) + Send + Sync)>,
+) -> Result<(crate::render_core::RenderProjectOutput, bool), WavExportError> {
+    let key = gui_pcm_cache_key(
+        project,
+        options,
+        sfz.as_ref(),
+        assets,
+        project_dir,
+        start_frame,
+    );
+    if let Some(ref k) = key
+        && let Ok(slot) = GUI_PCM_CACHE.lock()
+        && let Some((cached_key, cached_out)) = slot.as_ref()
+        && cached_key == k
+    {
+        return Ok((cached_out.clone(), true));
+    }
+    let rendered = crate::render_core::render_project_f32_for_auto_limiter_check(
+        project,
+        options,
+        sfz,
+        assets,
+        project_dir,
+        start_frame,
+        cancel,
+        progress_cb_ref,
+    )?;
+    let byte_len = rendered
+        .samples
+        .len()
+        .saturating_mul(std::mem::size_of::<f32>());
+    if let Some(k) = key
+        && byte_len <= GUI_PCM_CACHE_MAX_BYTES
+        && let Ok(mut slot) = GUI_PCM_CACHE.lock()
+    {
+        *slot = Some((k, rendered.clone()));
+    }
+    Ok((rendered, false))
+}
+
+/// Measure True Peak, LUFS, and LRA for the pending export range using the same
+/// pre-limiter render path as [`export_wav_with_sfz_file_and_assets_to_target_range_cancellable_with_adm`],
+/// populating [`GUI_PCM_CACHE`] so the subsequent export reuses the rendered PCM.
+#[allow(clippy::too_many_arguments)]
+pub fn preflight_export_metrics<B: AsRef<[u8]>>(
+    project: &YebanProjectV1,
+    options: WavExportOptions,
+    sfz: Option<(
+        std::sync::Arc<yeban_engine::sfz_instrument::SfzInstrument>,
+        Option<PathBuf>,
+    )>,
+    assets: &[(yeban_model::AssetHash, B)],
+    project_dir: Option<&Path>,
+    start_frame: u64,
+    cancel: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
+) -> Result<ExportPreflightMetrics, WavExportError> {
+    if options.frames == 0 {
+        return Err(WavExportError::Empty(
+            "cannot preflight a zero-frame export range".to_owned(),
+        ));
+    }
+    let project_rate = project.sample_rate().hz();
+    if options.sample_rate != project_rate {
+        return Err(WavExportError::SampleRateMismatch {
+            requested: options.sample_rate,
+            project: project_rate,
+        });
+    }
+    let (mut rendered, cache_hit) = load_or_render_pre_limiter_pcm(
+        project,
+        options,
+        sfz,
+        assets,
+        project_dir,
+        start_frame,
+        cancel.clone(),
+        None,
+    )?;
+    if wav_export_cancelled(cancel.as_ref()) {
+        return Err(WavExportError::Cancelled);
+    }
+    let channels = options.channels.max(1);
+    let requested_samples = usize::try_from(options.frames)
+        .unwrap_or(0)
+        .saturating_mul(channels);
+    let needs_tail_fade = crate::render_core::should_apply_tail_fade(
+        project,
+        start_frame,
+        options.frames,
+        options.sample_rate,
+    );
+    if needs_tail_fade && requested_samples <= rendered.samples.len() {
+        yeban_render::render::apply_tail_fade(
+            &mut rendered.samples[..requested_samples],
+            channels,
+            options.sample_rate,
+        );
+    }
+    let (true_peak_dbtp, integrated_lufs, loudness_range_lu) = measure_master_metrics(
+        &rendered.samples[..requested_samples.min(rendered.samples.len())],
+        channels,
+        options.sample_rate,
+    );
+    if wav_export_cancelled(cancel.as_ref()) {
+        return Err(WavExportError::Cancelled);
+    }
+    let auto_limiter_would_engage =
+        true_peak_dbtp.is_some_and(|peak| peak > GUI_LOOP_CLIP_GUARD_DBTP);
+    Ok(ExportPreflightMetrics {
+        true_peak_dbtp,
+        integrated_lufs,
+        loudness_range_lu,
+        auto_limiter_would_engage,
+        cache_hit,
+    })
+}
+
 /// 与 [`export_wav_with_sfz_file_and_assets_under_range_cancellable`] 相同，但落盘
 #[allow(clippy::too_many_arguments)]
 pub fn export_wav_with_sfz_file_and_assets_to_target_range_cancellable_with_adm<B: AsRef<[u8]>>(
@@ -1876,7 +2076,7 @@ pub fn export_wav_with_sfz_file_and_assets_to_target_range_cancellable_with_adm<
             }
             None => None,
         };
-        let mut rendered = crate::render_core::render_project_f32_for_auto_limiter_check(
+        let (mut rendered, cache_hit) = load_or_render_pre_limiter_pcm(
             project,
             options,
             sfz,
@@ -1886,6 +2086,9 @@ pub fn export_wav_with_sfz_file_and_assets_to_target_range_cancellable_with_adm<
             cancel.clone(),
             progress_cb_ref,
         )?;
+        if cache_hit && let Some(sink) = progress {
+            sink.report(750, 1000);
+        }
         if wav_export_cancelled(cancel.as_ref()) {
             return Err(WavExportError::Cancelled);
         }
@@ -2784,5 +2987,29 @@ mod tests {
             WavExportError::Cancelled.code(),
             crate::export_failure_code::UNMAPPED_EXPORT_CODE
         );
+    }
+
+    #[test]
+    fn preflight_export_metrics_populates_and_reuses_gui_pcm_cache() {
+        use super::{WavExportOptions, clear_gui_pcm_cache, preflight_export_metrics};
+        clear_gui_pcm_cache();
+        let project = yeban_model::samples::default_project();
+        let options = WavExportOptions::resolve(&project, None, None, Some(0.25), None);
+        let empty_assets: &[(yeban_model::AssetHash, &[u8])] = &[];
+
+        let first = preflight_export_metrics(&project, options, None, empty_assets, None, 0, None)
+            .expect("first preflight should succeed");
+        assert!(!first.cache_hit, "cold preflight must render");
+
+        let second = preflight_export_metrics(&project, options, None, empty_assets, None, 0, None)
+            .expect("second preflight should hit cache");
+        assert!(second.cache_hit, "repeat preflight must hit GUI PCM cache");
+        assert_eq!(first.true_peak_dbtp, second.true_peak_dbtp);
+        assert_eq!(first.integrated_lufs, second.integrated_lufs);
+        assert_eq!(
+            first.auto_limiter_would_engage,
+            second.auto_limiter_would_engage
+        );
+        clear_gui_pcm_cache();
     }
 }

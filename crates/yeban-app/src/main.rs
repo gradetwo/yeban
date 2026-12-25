@@ -1269,6 +1269,7 @@ fn run_gui(
         );
         // T-FIX-2019100：三平台统一 —— Slint 拖入的 .yeban 走与 macOS 原生拖放相同的打开入口。
         host::install_drop_open_runtime(Rc::clone(&open_runtime));
+        host::install_drop_open_state(_general_open_state.clone());
         #[cfg(any(target_os = "macos", target_os = "windows"))]
         {
             if let Err(error) = yeban_app::native_drop::schedule_install(&ui, Rc::clone(&undo_port))

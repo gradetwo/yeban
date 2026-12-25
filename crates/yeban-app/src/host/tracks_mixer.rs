@@ -1155,6 +1155,34 @@ fn commit_arrangement_scroll(ui: &MainWindow, port: &UndoPort, next: f32) {
     apply_scroll_view(ui, &view, width, next.max(0.0));
 }
 
+/// 纵向滚动只更新片段窗口（跳过标尺与钢琴卷帘重算，避免 T-FIX-2017683 拖慢纵向滚动）。
+fn commit_arrangement_scroll_y(ui: &MainWindow, port: &UndoPort) {
+    let width = slint::ComponentHandle::window(ui).size().width as f32;
+    let zoom = ui.get_roll_ticks_per_pixel() as f32;
+    let key = port.revision_key();
+    let view = match cached_scroll_projection(ui, &key, width, zoom) {
+        Some(view) => view,
+        None => {
+            let fresh = some_or_return!(
+                port.with_project(|project| project_with_view_state(project, ui).ok())
+                    .flatten()
+            );
+            let view = Rc::new(fresh);
+            SCROLL_PROJECTION_CACHE.with(|cache| {
+                *cache.borrow_mut() = Some(CachedScrollProjection {
+                    window: ui.as_weak(),
+                    key,
+                    width,
+                    zoom,
+                    view: Rc::clone(&view),
+                });
+            });
+            view
+        }
+    };
+    super::aether_help::publish_timeline_blocks_window(ui, &view, width, ui.get_roll_scroll_x());
+}
+
 /// 把编曲视图的横向滚动接到宿主（滚轮与滚动条共用）。
 ///
 /// T-FIX-2016823：缓存未命中时不在输入回调里同步全量投影——
@@ -1271,7 +1299,7 @@ pub fn wire_arrangement_scroll_y(ui: &MainWindow, port: &Rc<UndoPort>) {
                 SCROLL_Y_TIMER.with(|slot| *slot.borrow_mut() = None);
                 if let Some(ui) = weak.upgrade() {
                     LAST_COMMITTED_Y.with(|last| last.set(Some(ui.get_arrangement_scroll_y())));
-                    commit_arrangement_scroll(&ui, &port, ui.get_roll_scroll_x());
+                    commit_arrangement_scroll_y(&ui, &port);
                 }
             },
         );

@@ -88,6 +88,35 @@ pub(super) static WAV_EXPORT_CANCEL: std::sync::Mutex<
     Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
 > = std::sync::Mutex::new(None);
 
+/// Generation counter and cancellation token for async export-dialog preflight.
+static EXPORT_PREFLIGHT_GEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+static EXPORT_PREFLIGHT_CANCEL: std::sync::Mutex<
+    Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
+> = std::sync::Mutex::new(None);
+
+fn cancel_export_preflight() {
+    EXPORT_PREFLIGHT_GEN.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    if let Ok(mut slot) = EXPORT_PREFLIGHT_CANCEL.lock()
+        && let Some(token) = slot.take()
+    {
+        token.store(true, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
+fn begin_export_preflight() -> (u64, std::sync::Arc<std::sync::atomic::AtomicBool>) {
+    cancel_export_preflight();
+    let generation = EXPORT_PREFLIGHT_GEN.load(std::sync::atomic::Ordering::SeqCst);
+    let token = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    if let Ok(mut slot) = EXPORT_PREFLIGHT_CANCEL.lock() {
+        *slot = Some(std::sync::Arc::clone(&token));
+    }
+    (generation, token)
+}
+
+fn export_preflight_is_current(generation: u64) -> bool {
+    EXPORT_PREFLIGHT_GEN.load(std::sync::atomic::Ordering::SeqCst) == generation
+}
+
 /// T-FIX-2003920：MIDI 导出的**在途**标志（与 `WAV_EXPORT_IN_FLIGHT` 同款口径）。
 pub(super) static MIDI_EXPORT_IN_FLIGHT: std::sync::atomic::AtomicBool =
     std::sync::atomic::AtomicBool::new(false);
@@ -6403,6 +6432,7 @@ pub fn wire_module_actions_with_shared(
         let weak = ui.as_weak();
         let paths = Rc::clone(&paths);
         let port_for_seed = port.clone();
+        let sfz_for_preflight = Rc::clone(&loaded_sfz);
         ui.on_open_export_wav(move || {
             let ui = upgrade_ui!(weak);
             close_other_overlay_panels(&ui, OverlayPanel::ExportWav);
@@ -6516,8 +6546,8 @@ pub fn wire_module_actions_with_shared(
                     .unwrap_or(0)
                 })
                 .unwrap_or(0);
-            let preflight_msg = if let Some(msg) = rate_warning {
-                msg
+            let preflight_msg = if let Some(msg) = rate_warning.as_deref() {
+                msg.to_owned()
             } else if missing_assets > 0 {
                 format!(
                     "预检 · 警告：检测到 {missing_assets} 个缺失音频素材（导出将包含静音或失败），请先核查素材池"
@@ -6540,9 +6570,117 @@ pub fn wire_module_actions_with_shared(
             }
             ui.set_export_wav_open(true);
             ui.invoke_focus_export_wav_dialog();
+            // P0-3: asynchronously preflight the pending export range using the exact
+            // render path (also warms GUI_PCM_CACHE so pressing Export reuses PCM).
+            if rate_warning.is_none()
+                && !wav_export_in_flight()
+                && let Some(port) = port_for_seed.as_ref()
+                && let Some(project) = port.project_snapshot_arc()
+                && let Ok((sample_rate, bit_depth, seconds, channels)) = parse_wav_export_options(&ui)
+            {
+                let export_sample_rate_hz =
+                    sample_rate.unwrap_or_else(|| project.sample_rate()).hz();
+                if let Ok(range) = resolve_export_range(&ui, &project, export_sample_rate_hz) {
+                    let auto_range_duration =
+                        range.mode != ExportRangeMode::Full && ui.get_export_wav_seconds_auto();
+                    let seconds_override = if auto_range_duration {
+                        None
+                    } else if range.mode == ExportRangeMode::Full && seconds.is_none() {
+                        crate::export_wav::project_audible_end_seconds(&project)
+                            .map(|secs| secs as f32)
+                    } else {
+                        seconds
+                    };
+                    let frames_override = auto_range_duration.then_some(range.frames);
+                    let mut wav_options = crate::export_wav::WavExportOptions::resolve(
+                        &project,
+                        sample_rate,
+                        bit_depth,
+                        seconds_override,
+                        frames_override,
+                    );
+                    wav_options.channels = channels.unwrap_or(2);
+                    if wav_options.frames > 0 && wav_options.channels <= 2 {
+                        let assets_shared = port.assets_for_save_shared();
+                        let sfz = sfz_for_preflight
+                            .borrow()
+                            .clone()
+                            .map(|(instrument, path)| (instrument, Some(path)));
+                        let (generation, cancel) = begin_export_preflight();
+                        let weak_pf = weak.clone();
+                        let range_label = range.label.clone();
+                        let limiter_explicit_off = ui.get_export_wav_limiter_explicit_off();
+                        let limiter_requested = ui.get_export_wav_limiter();
+                        std::thread::spawn(move || {
+                            let assets_refs: Vec<_> = assets_shared
+                                .iter()
+                                .map(|(hash, bytes)| (hash.clone(), bytes.as_slice()))
+                                .collect();
+                            let Ok(metrics) = crate::export_wav::preflight_export_metrics(
+                                &project,
+                                wav_options,
+                                sfz,
+                                &assets_refs,
+                                None,
+                                range.start_frame,
+                                Some(cancel),
+                            ) else {
+                                return;
+                            };
+                            let _ = weak_pf.upgrade_in_event_loop(move |ui| {
+                                if !export_preflight_is_current(generation)
+                                    || !ui.get_export_wav_open()
+                                    || wav_export_in_flight()
+                                {
+                                    return;
+                                }
+                                let tp_text = metrics.true_peak_dbtp.map_or_else(
+                                    || "--".to_owned(),
+                                    |v| format!("{v:.2} dBTP"),
+                                );
+                                let lufs_text = metrics.integrated_lufs.map_or_else(
+                                    || "--".to_owned(),
+                                    |v| format!("{v:.2} LUFS"),
+                                );
+                                let lra_text = metrics.loudness_range_lu.map_or_else(
+                                    || "--".to_owned(),
+                                    |v| format!("{v:.2} LU"),
+                                );
+                                let preflight_line = if metrics.auto_limiter_would_engage
+                                    && !limiter_explicit_off
+                                    && !limiter_requested
+                                {
+                                    crate::trf!(
+                                        "预检 · {} · 真峰值 {} · 响度 {} · 超过 -0.1 dBTP，导出时将自动启用限制器",
+                                        range_label,
+                                        tp_text,
+                                        lufs_text
+                                    )
+                                } else {
+                                    crate::trf!(
+                                        "预检 · {} · 真峰值 {} · 响度 {}",
+                                        range_label,
+                                        tp_text,
+                                        lufs_text
+                                    )
+                                };
+                                let meas_line = crate::trf!(
+                                    "预检实测 · 真峰值 {} · 响度 {} · LRA {}",
+                                    tp_text,
+                                    lufs_text,
+                                    lra_text
+                                );
+                                ui.set_export_wav_preflight(preflight_line.into());
+                                ui.set_export_wav_measurement(meas_line.into());
+                            });
+                        });
+                    }
+                }
+            }
         });
     }
     on_ui!(ui, on_close_export_wav, as_weak weak, move || {
+        cancel_export_preflight();
         let ui = upgrade_ui!(weak);
         let was_open = ui.get_export_wav_open();
         ui.set_export_wav_open(false);
@@ -6995,6 +7133,7 @@ pub fn wire_module_actions_with_shared(
                 return;
             }
             let assets_shared = port.assets_for_save_shared();
+            cancel_export_preflight();
             report_wav_progress(&ui, &target);
             let wav_progress =
                 std::sync::Arc::new(crate::export_wav::WavRenderProgress::new());

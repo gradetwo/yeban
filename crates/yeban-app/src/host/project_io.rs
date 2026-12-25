@@ -3521,7 +3521,7 @@ fn begin_open_project_path_at(
             }
         }
     }
-    if !open_state.begin(path.clone(), save_first) {
+    if !spawn_open_project_worker(ui, open_state, path, save_first) {
         let receipt = module_receipt(
             "open-project",
             &module_error_fields(
@@ -3530,7 +3530,19 @@ fn begin_open_project_path_at(
             ),
         );
         finish_module_receipt(ui, &receipt, false, "open-project", started);
-        return;
+    }
+}
+
+/// Spawn the shared asynchronous project-open worker (stepwise read + prewarm + drain).
+/// Returns `false` if another open is already in flight.
+fn spawn_open_project_worker(
+    ui: &MainWindow,
+    open_state: &OpenProjectLoadState,
+    path: std::path::PathBuf,
+    save_first: bool,
+) -> bool {
+    if !open_state.begin(path.clone(), save_first) {
+        return false;
     }
     ui.set_open_project_loading(true);
     ui.set_open_project_progress(0.0);
@@ -3619,6 +3631,7 @@ fn begin_open_project_path_at(
         });
     });
     open_state.set_worker(handle);
+    true
 }
 
 /// ⭐ **一份"新建工程"的归档**（任务单 `#129`）= 模型侧的规范空工程 + 空图谱 + 空资产池。
@@ -7442,6 +7455,12 @@ thread_local! {
     static DROP_OPEN_RUNTIME: std::cell::RefCell<Option<std::rc::Rc<dyn OpenProjectRuntime>>> =
         const { std::cell::RefCell::new(None) };
 
+    /// Optional async loader state wired by `main.rs`; cleared whenever
+    /// `install_drop_open_runtime` replaces the runtime so unit tests using
+    /// `FakeOpenRuntime` remain synchronous.
+    static DROP_OPEN_STATE: std::cell::RefCell<Option<OpenProjectLoadState>> =
+        const { std::cell::RefCell::new(None) };
+
     /// 第二个进程转来的工程路径。只在“当前工程有未保存改动”时暂存：
     /// 用户选“保存并打开/放弃并打开”后由同一个打开入口消费，选“取消”则清掉。
     static FORWARDED_OPEN_PATH: std::cell::RefCell<Option<std::path::PathBuf>> =
@@ -7537,6 +7556,17 @@ fn install_forwarded_open_handler(handler: ForwardedOpenHandler) {
 /// 装入拖入工程用的运行时；重复装入以最后一次为准（换工程后仍指向同一打开入口）。
 pub fn install_drop_open_runtime(runtime: std::rc::Rc<dyn OpenProjectRuntime>) {
     DROP_OPEN_RUNTIME.with(|slot| *slot.borrow_mut() = Some(runtime));
+    DROP_OPEN_STATE.with(|slot| *slot.borrow_mut() = None);
+}
+
+/// Wire the production async open-project state so dropped `.yeban` files load
+/// off the UI thread with progress, cancellation, and asset prewarming.
+pub fn install_drop_open_state(state: OpenProjectLoadState) {
+    DROP_OPEN_STATE.with(|slot| *slot.borrow_mut() = Some(state));
+}
+
+fn drop_open_state() -> Option<OpenProjectLoadState> {
+    DROP_OPEN_STATE.with(|slot| slot.borrow().clone())
 }
 
 fn drop_open_runtime() -> Option<std::rc::Rc<dyn OpenProjectRuntime>> {
@@ -7554,6 +7584,26 @@ pub fn open_dropped_project(ui: &MainWindow, path: &std::path::Path) -> bool {
         );
         return false;
     };
+    if let Some(open_state) = drop_open_state() {
+        let started = std::time::Instant::now();
+        if !spawn_open_project_worker(ui, &open_state, path.to_path_buf(), false) {
+            let receipt = module_receipt(
+                "open-project",
+                &module_error_fields(
+                    "busy",
+                    &crate::tr!("已有工程正在打开（⛔ 不并发、⛔ 不排队），请等它完成或取消"),
+                ),
+            );
+            finish_module_receipt(ui, &receipt, false, "open-project", started);
+            return false;
+        }
+        report_notice(
+            ui,
+            &format!("正在打开拖入的工程：{}", path.display()),
+            false,
+        );
+        return true;
+    }
     let started = std::time::Instant::now();
     let result = runtime.open_runtime(ui, path);
     match &result {

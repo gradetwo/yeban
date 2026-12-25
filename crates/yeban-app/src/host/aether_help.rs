@@ -2651,6 +2651,11 @@ fn first_missing_sample(
 )> {
     let track_id = track_id_at(ui, index)?;
     let binding = authoritative_sampler(port, &track_id)??;
+    if let Some((first, total)) =
+        crate::bridge::cached_first_missing_sample(&binding.path, binding.note_octave_override)
+    {
+        return Some((binding, first, total));
+    }
     let resolved =
         crate::sfz_load::resolve_sampler_path(&binding.path, crate::sfz_load::SfzRoots::none())
             .ok()?;

@@ -5937,6 +5937,9 @@ struct SamplerDisplay {
     report_issue: bool,
     /// ⭐ T-FIX-2016790：本轨是否有缺失样本（面板据此显示修复入口）。
     has_missing_samples: bool,
+    /// Cached first missing sample & total count to avoid re-running `load_sfz_adapted` on UI thread.
+    first_missing_sample: Option<crate::sfz_load::MissingSample>,
+    missing_sample_count: usize,
 }
 
 #[derive(Clone)]
@@ -5967,6 +5970,25 @@ pub fn invalidate_sampler_display_cache() {
     if let Ok(mut cache) = SAMPLER_DISPLAY_CACHE.lock() {
         cache.retain(|_, entry| entry.failed_at.is_none());
     }
+}
+
+/// Return the cached first missing sample and total missing count for a sampler path
+/// without re-reading or parsing the SFZ file on the UI thread.
+#[must_use]
+pub fn cached_first_missing_sample(
+    path: &str,
+    octave_override: Option<i32>,
+) -> Option<(crate::sfz_load::MissingSample, usize)> {
+    let key = (path.to_owned(), octave_override);
+    let cache = SAMPLER_DISPLAY_CACHE.lock().ok()?;
+    let entry = cache.get(&key)?;
+    if entry.failed_at.is_some() {
+        return None;
+    }
+    Some((
+        entry.display.first_missing_sample.clone()?,
+        entry.display.missing_sample_count,
+    ))
 }
 
 /// ⭐ 一次性批量产出全部采样器显示 5 列，避免 `apply_view` 每轨重复 5 次加锁与拷贝。
@@ -6108,6 +6130,8 @@ fn sampler_display_for_key(path: &str, octave_override: Option<i32>) -> SamplerD
         report_lines,
         report_issue,
         has_missing_samples: !report.missing_samples.is_empty(),
+        missing_sample_count: report.missing_samples.len(),
+        first_missing_sample: report.missing_samples.first().cloned(),
     };
     if let Ok(mut cache) = SAMPLER_DISPLAY_CACHE.lock() {
         cache.insert(

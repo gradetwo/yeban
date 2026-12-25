@@ -2262,13 +2262,14 @@ export component UnifiedLowerDock inherits Rectangle {
                 }
             }
 
-            if root.active-tab == "stacked" || root.active-tab == "mixer" : Rectangle {
+            if root.active-tab == "stacked" || root.active-tab == "mixer" : mixer_panel := Rectangle {
                 horizontal-stretch: root.active-tab == "stacked" ? 2 : 1;
                 min-width: root.active-tab == "stacked" ? 400px : 560px;
                 background: Tokens.texture-physical ? Tokens.shell-brush : Theme.bg-surface;
                 border-radius: Theme.radius;
                 border-width: 1px;
                 border-color: Theme.border-subtle;
+                clip: true;
 
                 HorizontalLayout {
                     alignment: start;
@@ -2276,6 +2277,7 @@ export component UnifiedLowerDock inherits Rectangle {
                     spacing: 6px;
 
                     for trk[tidx] in root.tracks : Rectangle {
+                        visible: trk.visible && (mixer_panel.width <= 0px || (6px + tidx * 88px) < mixer_panel.width);
                         width: 82px;
                         vertical-stretch: 1;
                         accessible-role: groupbox;

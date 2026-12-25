@@ -4207,6 +4207,130 @@ fn build_master_aligned_multi_pass(
     Ok(final_artifact)
 }
 
+/// Bounded 2-entry pre-lossy master PCM cache shared across consecutive format
+/// exports (WAV / FLAC / MP3 / OGG) of the exact same project and render params.
+const MASTER_PCM_CACHE_MAX_ENTRIES: usize = 2;
+const MASTER_PCM_CACHE_MAX_BYTES: usize = 128 * 1024 * 1024;
+
+#[derive(Clone)]
+struct PreLossyMasterRender {
+    output: RenderOutput,
+    nodes_len: usize,
+    source_nodes: Vec<EntityId>,
+    empty_source_nodes: Vec<EntityId>,
+    sidechain_edges_in_routing_graph: usize,
+    sidechain_edges_summed_as_ordinary_audio: usize,
+    sidechain_edges_declared_without_key_input: usize,
+    sidechain_lane_edges_evaluated: usize,
+    lane_chains_declared: usize,
+    lane_chains_applied_total: usize,
+    unrouted_warning: Option<Value>,
+    unsupported: BTreeSet<&'static str>,
+    counts: BTreeMap<&'static str, u64>,
+    automation: AutomationReport,
+    asset_reports: BTreeMap<AssetHash, AudioAssetReport>,
+    plugins_executed: Vec<String>,
+    plugins_not_executed: Vec<String>,
+    duration_source: &'static str,
+    export_end_warning: Option<Value>,
+    ir_fallback_warnings: Vec<Value>,
+    render_range: Option<RenderRange>,
+    sidechain_skips: Vec<SidechainSkip>,
+    dynamics_meters: Vec<Value>,
+    ir_sources: Vec<Value>,
+    sample_delay_devices: Vec<Value>,
+    reports: Vec<SourceReport>,
+    pre_master_peak: f32,
+    pre_master_peak_db: Option<f32>,
+    peak_before: f32,
+    normalize_applied: bool,
+    normalize_note: Option<&'static str>,
+    normalize_true_peak_trim_db: Option<f32>,
+    loudness_outcome: Option<mastering::NormalizeOutcome>,
+    sfz_default_veltrack_applied_regions: usize,
+}
+
+static MASTER_PCM_CACHE: std::sync::Mutex<
+    std::collections::VecDeque<(String, PreLossyMasterRender)>,
+> = std::sync::Mutex::new(std::collections::VecDeque::new());
+
+/// Clear the cached pre-lossy master PCM entries (used by cache tests).
+#[allow(dead_code)]
+pub fn clear_master_pcm_cache() {
+    if let Ok(mut cache) = MASTER_PCM_CACHE.lock() {
+        cache.clear();
+    }
+}
+
+fn master_pcm_cache_key(
+    project: &YebanProjectV1,
+    project_path: &Path,
+    request: &RenderRequest,
+    assets: &dyn AssetStore,
+    extra_master_gain_db: f64,
+) -> Option<String> {
+    let project_bytes = store::serialize_project(project).ok()?;
+    let project_digest = store::digest_of(project_bytes.as_bytes());
+    let mut key = String::with_capacity(512);
+    use std::fmt::Write as _;
+    let _ = write!(
+        key,
+        "p={project_digest}|sr={}|f={:?}|dur={:?}|st={:?}|et={:?}|norm={}|lufs={:?}|clip={:?}|ttp={:?}|tol={:?}|mp={:?}|ah={:?}|dc={}|tail={:?}|pre={:?}|th={:?}|eg={}|sl={:?}",
+        request.sample_rate.hz(),
+        request.frames,
+        request.duration_seconds_bits,
+        request.start_tick,
+        request.end_tick,
+        request.normalize,
+        request.target_lufs_bits,
+        request.mastering_clipper_bits,
+        request.target_true_peak_db_bits,
+        request.tolerance_lu_bits,
+        request.max_passes,
+        request.auto_headroom_peak_db_bits,
+        request.disable_corrections,
+        request.tail_seconds_bits,
+        request.pre_roll_seconds_bits,
+        request.threads,
+        extra_master_gain_db.to_bits(),
+        request.sample_limits,
+    );
+    // Fingerprint referenced audio assets by hash and byte length.
+    let mut seen_assets = BTreeSet::new();
+    for entry in project.clip_pool.values() {
+        if let ClipContent::Audio { asset, .. } = &entry.content
+            && seen_assets.insert(asset.as_str().to_owned())
+        {
+            let len = assets.asset(asset).map_or(0usize, |b| b.len());
+            let _ = write!(key, "|a={}:{len}", asset.as_str());
+        }
+    }
+    // Fingerprint any external SFZ/IR disk files referenced by tracks so edits invalidate cache.
+    let project_dir = project_path.parent();
+    for track in project.tracks.values() {
+        if let Some(sampler) = &track.sampler {
+            let p = Path::new(&sampler.path);
+            let resolved = if p.is_absolute() {
+                p.to_path_buf()
+            } else if let Some(dir) = project_dir {
+                dir.join(p)
+            } else {
+                p.to_path_buf()
+            };
+            let stamp = std::fs::metadata(&resolved).ok().map(|m| {
+                let mt = m
+                    .modified()
+                    .ok()
+                    .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                    .map_or(0u128, |d| d.as_nanos());
+                (m.len(), mt)
+            });
+            let _ = write!(key, "|sfz={}:{stamp:?}", sampler.path);
+        }
+    }
+    Some(store::digest_of(key.as_bytes()))
+}
+
 #[allow(clippy::too_many_arguments)]
 fn build_single_pass(
     project: &YebanProjectV1,
@@ -4218,9 +4342,68 @@ fn build_single_pass(
     progress: Option<&(dyn Fn(u64, u64) + Send + Sync)>,
     extra_master_gain_db: f64,
 ) -> Result<RenderArtifact, Fault> {
-    let sample_rate = request.sample_rate.hz();
     let path = request.output_path(project_path)?;
     store::guard_file_output(&path, Some(project_path), request.format())?;
+    if cancel.is_some_and(|token| token.load(Ordering::Relaxed)) {
+        return Err(Fault::render_cancelled());
+    }
+    let cache_key =
+        master_pcm_cache_key(project, project_path, request, assets, extra_master_gain_db);
+    let cached_hit = cache_key.as_ref().and_then(|k| {
+        MASTER_PCM_CACHE.lock().ok().and_then(|mut cache| {
+            let pos = cache.iter().position(|(ck, _)| ck == k)?;
+            let entry = cache.remove(pos)?;
+            let cloned = entry.1.clone();
+            cache.push_back(entry);
+            Some(cloned)
+        })
+    });
+    let pre = match cached_hit {
+        Some(hit) => hit,
+        None => {
+            let fresh = build_pre_lossy_master_render(
+                project,
+                project_path,
+                request,
+                assets,
+                cancel,
+                progress,
+                extra_master_gain_db,
+            )?;
+            let byte_len = fresh
+                .output
+                .samples
+                .len()
+                .saturating_mul(std::mem::size_of::<f32>());
+            if let Some(k) = cache_key
+                && byte_len <= MASTER_PCM_CACHE_MAX_BYTES
+                && let Ok(mut cache) = MASTER_PCM_CACHE.lock()
+            {
+                if let Some(pos) = cache.iter().position(|(ck, _)| ck == &k) {
+                    cache.remove(pos);
+                }
+                while cache.len() >= MASTER_PCM_CACHE_MAX_ENTRIES {
+                    cache.pop_front();
+                }
+                cache.push_back((k, fresh.clone()));
+            }
+            fresh
+        }
+    };
+    finish_single_pass_after_lossy(project, path, request, now_ms, cancel, pre)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn build_pre_lossy_master_render(
+    project: &YebanProjectV1,
+    project_path: &Path,
+    request: &RenderRequest,
+    assets: &dyn AssetStore,
+    cancel: Option<&AtomicBool>,
+    progress: Option<&(dyn Fn(u64, u64) + Send + Sync)>,
+    extra_master_gain_db: f64,
+) -> Result<PreLossyMasterRender, Fault> {
+    let sample_rate = request.sample_rate.hz();
     let latencies = track_latencies(&project.tracks, sample_rate);
     let probe = probe_subgraph(project, sample_rate)
         .map_err(|error| render_error("渲染计划探针编译", &error))?;
@@ -5081,6 +5264,96 @@ fn build_single_pass(
             output.digest = RenderOutput::digest_of(&output.samples);
         }
     }
+    let sfz_default_veltrack_applied_regions = project
+        .tracks
+        .keys()
+        .filter_map(|track_id| timbre.armed_sfz(*track_id))
+        .map(|summary| summary.veltrack_default_applied_regions)
+        .sum();
+    Ok(PreLossyMasterRender {
+        output,
+        nodes_len: nodes.len(),
+        source_nodes,
+        empty_source_nodes,
+        sidechain_edges_in_routing_graph,
+        sidechain_edges_summed_as_ordinary_audio,
+        sidechain_edges_declared_without_key_input,
+        sidechain_lane_edges_evaluated,
+        lane_chains_declared,
+        lane_chains_applied_total,
+        unrouted_warning,
+        unsupported,
+        counts,
+        automation,
+        asset_reports,
+        plugins_executed,
+        plugins_not_executed,
+        duration_source,
+        export_end_warning,
+        ir_fallback_warnings,
+        render_range,
+        sidechain_skips,
+        dynamics_meters,
+        ir_sources,
+        sample_delay_devices,
+        reports,
+        pre_master_peak,
+        pre_master_peak_db,
+        peak_before,
+        normalize_applied,
+        normalize_note,
+        normalize_true_peak_trim_db,
+        loudness_outcome,
+        sfz_default_veltrack_applied_regions,
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+fn finish_single_pass_after_lossy(
+    project: &YebanProjectV1,
+    path: PathBuf,
+    request: &RenderRequest,
+    now_ms: u64,
+    cancel: Option<&AtomicBool>,
+    pre: PreLossyMasterRender,
+) -> Result<RenderArtifact, Fault> {
+    let sample_rate = request.sample_rate.hz();
+    let PreLossyMasterRender {
+        mut output,
+        nodes_len,
+        source_nodes,
+        empty_source_nodes,
+        sidechain_edges_in_routing_graph,
+        sidechain_edges_summed_as_ordinary_audio,
+        sidechain_edges_declared_without_key_input,
+        sidechain_lane_edges_evaluated,
+        lane_chains_declared,
+        lane_chains_applied_total,
+        unrouted_warning,
+        unsupported,
+        counts,
+        automation,
+        asset_reports,
+        plugins_executed,
+        plugins_not_executed,
+        duration_source,
+        export_end_warning,
+        ir_fallback_warnings,
+        render_range,
+        sidechain_skips,
+        dynamics_meters,
+        ir_sources,
+        sample_delay_devices,
+        reports,
+        pre_master_peak,
+        pre_master_peak_db,
+        peak_before,
+        normalize_applied,
+        normalize_note,
+        normalize_true_peak_trim_db,
+        loudness_outcome,
+        sfz_default_veltrack_applied_regions,
+    } = pre;
     // Apply lossy headroom attenuation BEFORE receipt measurement so clippedSamples,
     // truePeakDbtp, and integratedLufs reflect the encoded MP3/OGG PCM rather than pre-attenuated samples.
     let mut lossy_headroom_warning: Option<Value> = None;
@@ -5317,7 +5590,7 @@ fn build_single_pass(
         master_digest: hex(&output.digest),
         longest_path_frames: output.longest_path_frames,
         bytes,
-        node_count: nodes.len(),
+        node_count: nodes_len,
         source_nodes,
         empty_source_nodes,
         sources: reports,
@@ -5363,12 +5636,7 @@ fn build_single_pass(
         duration_source,
         sfz_default_amp_veltrack: project.sfz_default_amp_veltrack().unwrap_or(100.0),
         sfz_default_veltrack_configured: project.sfz_default_amp_veltrack().is_some(),
-        sfz_default_veltrack_applied_regions: project
-            .tracks
-            .keys()
-            .filter_map(|track_id| timbre.armed_sfz(*track_id))
-            .map(|summary| summary.veltrack_default_applied_regions)
-            .sum(),
+        sfz_default_veltrack_applied_regions,
         ir_sources,
         dynamics_meters,
         sample_delay_devices,
