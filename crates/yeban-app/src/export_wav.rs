@@ -1848,6 +1848,11 @@ fn gui_pcm_cache_key<B: AsRef<[u8]>>(
     project_dir: Option<&Path>,
     start_frame: u64,
 ) -> Option<String> {
+    // Bypass cache when any track references an external SFZ sampler whose
+    // nested `sample=` / `#include` / `default_path=` files may change on disk.
+    if project.tracks.values().any(|t| t.sampler.is_some()) {
+        return None;
+    }
     let project_json = serde_json::to_vec(project).ok()?;
     let project_hash = yeban_model::AssetHash::of_bytes(&project_json);
     let mut meta = String::with_capacity(256);

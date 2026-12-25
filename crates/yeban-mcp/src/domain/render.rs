@@ -4264,11 +4264,16 @@ pub fn clear_master_pcm_cache() {
 
 fn master_pcm_cache_key(
     project: &YebanProjectV1,
-    project_path: &Path,
+    _project_path: &Path,
     request: &RenderRequest,
     assets: &dyn AssetStore,
     extra_master_gain_db: f64,
 ) -> Option<String> {
+    // Bypass cache when any track references an external SFZ sampler whose
+    // nested `sample=` / `#include` / `default_path=` files may change on disk.
+    if project.tracks.values().any(|t| t.sampler.is_some()) {
+        return None;
+    }
     let project_bytes = store::serialize_project(project).ok()?;
     let project_digest = store::digest_of(project_bytes.as_bytes());
     let mut key = String::with_capacity(512);
@@ -4303,29 +4308,6 @@ fn master_pcm_cache_key(
         {
             let len = assets.asset(asset).map_or(0usize, |b| b.len());
             let _ = write!(key, "|a={}:{len}", asset.as_str());
-        }
-    }
-    // Fingerprint any external SFZ/IR disk files referenced by tracks so edits invalidate cache.
-    let project_dir = project_path.parent();
-    for track in project.tracks.values() {
-        if let Some(sampler) = &track.sampler {
-            let p = Path::new(&sampler.path);
-            let resolved = if p.is_absolute() {
-                p.to_path_buf()
-            } else if let Some(dir) = project_dir {
-                dir.join(p)
-            } else {
-                p.to_path_buf()
-            };
-            let stamp = std::fs::metadata(&resolved).ok().map(|m| {
-                let mt = m
-                    .modified()
-                    .ok()
-                    .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-                    .map_or(0u128, |d| d.as_nanos());
-                (m.len(), mt)
-            });
-            let _ = write!(key, "|sfz={}:{stamp:?}", sampler.path);
         }
     }
     Some(store::digest_of(key.as_bytes()))
