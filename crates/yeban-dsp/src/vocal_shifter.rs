@@ -376,7 +376,7 @@ impl VocalShifter {
         self.drive_pre = 1.0 + p.drive * 4.5;
         self.drive_bias = p.drive * 0.08;
         self.drive_bias_tanh = if self.drive_active {
-            libm::tanhf(self.drive_bias)
+            crate::math::fast_tanh_pade76(self.drive_bias)
         } else {
             0.0
         };
@@ -445,7 +445,8 @@ impl VocalShifter {
         if !self.drive_active {
             return x;
         }
-        let shaped = libm::tanhf(x * self.drive_pre + self.drive_bias) - self.drive_bias_tanh;
+        let shaped = crate::math::fast_tanh_pade76(x * self.drive_pre + self.drive_bias)
+            - self.drive_bias_tanh;
         shaped * self.drive_inv_comp
     }
 

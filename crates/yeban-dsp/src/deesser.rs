@@ -400,7 +400,7 @@ impl DeEsser {
                 if env >= range_ceiling_lin {
                     min_gain
                 } else {
-                    libm::powf(thresh_lin / env, slope).max(min_gain)
+                    libm::exp2f(slope * libm::log2f(thresh_lin / env)).max(min_gain)
                 }
             } else {
                 1.0

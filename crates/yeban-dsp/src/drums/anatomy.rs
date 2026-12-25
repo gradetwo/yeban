@@ -675,7 +675,7 @@ impl AnatomyVoice {
         let bus_shaper_enabled = effective_grit > 0.05;
         let bus_shaper_k = (effective_grit * 0.4 * 25.0).max(0.01);
         let bus_shaper_norm = if bus_shaper_k > 0.0 {
-            1.0 / libm::tanhf(bus_shaper_k)
+            1.0 / crate::math::fast_tanh_pade76(bus_shaper_k)
         } else {
             1.0
         };
@@ -943,11 +943,11 @@ impl AnatomyVoice {
         }
         if self.coef.bus_shaper_enabled {
             let k = self.coef.bus_shaper_k;
-            mix = libm::tanhf(k * mix) * self.coef.bus_shaper_norm;
+            mix = crate::math::fast_tanh_pade76(k * mix) * self.coef.bus_shaper_norm;
         } else if mix.abs() > 0.85 {
             // 当 grit <= 0.05 旁通失真器时，避免四层叠峰（如 somatic-808-gravity）直接冲破 0 dBFS。
             let excess = (mix.abs() - 0.85) / 0.15;
-            mix = mix.signum() * (0.85 + 0.15 * libm::tanhf(excess));
+            mix = mix.signum() * (0.85 + 0.15 * crate::math::fast_tanh_pade76(excess));
         }
         self.expected_next_frame = frame.saturating_add(1);
         mix * fade
