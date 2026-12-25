@@ -9575,14 +9575,18 @@ pub fn reject_remove_clip_conflicts(ops: &[NoteOp], placement_present: bool) -> 
     Ok(())
 }
 
-/// 拒绝**音轨实体级形态**（`removeTrack`）与另外几路混用。
+/// 拒绝**音轨实体级形态**（`removeTrack`）与其它非 `removeTrack` 操作混用；
+/// 允许全部都是 `removeTrack` 的多轨批量删除（重复 `trackId` 响亮拒绝）。
 pub fn reject_remove_track_conflicts(ops: &[NoteOp], placement_present: bool) -> Result<(), Fault> {
     let removed = ops.iter().find_map(|op| match op {
         NoteOp::RemoveTrack { track_id } => Some(*track_id),
         _ => None,
     });
     let track_id = some_or_return!(removed, Ok(()));
-    if ops.len() > 1 {
+    let all_remove = ops
+        .iter()
+        .all(|op| matches!(op, NoteOp::RemoveTrack { .. }));
+    if !all_remove {
         return Err(
             fault_json!(invalid_param, "`removeTrack` 只能**单独**出现: 同一次调用不能既取走一条音轨、又对它\
              (或对别的东西) 做别的编辑", "reason": "removeTrackTakesNoOtherOps",
@@ -9591,6 +9595,19 @@ pub fn reject_remove_track_conflicts(ops: &[NoteOp], placement_present: bool) ->
                 "hint": "取走音轨请单独一次调用; 要先把这条轨上的摆放/泳道清掉, 也请各自\
                          单独成一次调用 (批内每条的撤销载荷都从调用前的文档读)",),
         );
+    }
+    let mut seen = std::collections::BTreeSet::new();
+    for op in ops {
+        if let NoteOp::RemoveTrack { track_id: tid } = op
+            && !seen.insert(*tid)
+        {
+            return Err(fault_json!(
+                invalid_param,
+                format!("duplicate `removeTrack` for trackId {}", tid.to_canonical_string()),
+                "reason": "duplicateRemoveTrack",
+                "trackId": tid.to_canonical_string(),
+            ));
+        }
     }
     if placement_present {
         return Err(

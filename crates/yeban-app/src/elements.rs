@@ -265,6 +265,7 @@ fn register_static_elements(registry: &mut ElementRegistry) {
                 ("status-bar-selection", Text, "选区信息"),
                 ("status-bar-chord", Text, "和弦识别（当前版本无读数）"),
                 ("status-bar-save-status", Text, "最近一次保存工程的结果"),
+                ("status-bar-autosave", Text, "自动保存状态"),
                 ("status-bar-device", Text, "音频配置与性能目标"),
             ],
         ),

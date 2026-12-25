@@ -6492,14 +6492,40 @@ pub fn wire_module_actions_with_shared(
                     _ => None,
                 }
             });
-            ui.set_export_wav_preflight(
-                rate_warning
-                    .unwrap_or_else(|| {
-                        "预检 · 导出前测量本次范围真峰值；超过 -0.1 dBTP 时自动启用限制器"
-                            .to_owned()
+            let missing_assets = port_for_seed
+                .as_ref()
+                .map(|port| {
+                    let pool = port.assets_for_save_shared();
+                    let present: std::collections::BTreeSet<&yeban_model::AssetHash> =
+                        pool.iter().map(|(hash, _)| hash).collect();
+                    port.with_project(|project| {
+                        project
+                            .clip_pool
+                            .values()
+                            .filter_map(|entry| match &entry.content {
+                                yeban_model::ClipContent::Audio { asset, .. }
+                                    if !present.contains(asset) =>
+                                {
+                                    Some(asset.clone())
+                                }
+                                _ => None,
+                            })
+                            .collect::<std::collections::BTreeSet<_>>()
+                            .len()
                     })
-                    .into(),
-            );
+                    .unwrap_or(0)
+                })
+                .unwrap_or(0);
+            let preflight_msg = if let Some(msg) = rate_warning {
+                msg
+            } else if missing_assets > 0 {
+                format!(
+                    "预检 · 警告：检测到 {missing_assets} 个缺失音频素材（导出将包含静音或失败），请先核查素材池"
+                )
+            } else {
+                "预检 · 导出前测量本次范围真峰值；超过 -0.1 dBTP 时自动启用限制器".to_owned()
+            };
+            ui.set_export_wav_preflight(preflight_msg.into());
             ui.set_export_wav_result("".into());
             ui.set_export_wav_has_output(false);
             ui.set_export_wav_measurement(
@@ -6719,7 +6745,7 @@ pub fn wire_module_actions_with_shared(
                 module_trace("export-wav", started, &receipt);
                 return;
             };
-            let Some(project) = port.try_project() else {
+            let Some(project) = port.project_snapshot_arc() else {
                 let reason = "控制面已关闭当前工程（`yeban_close_project`）⇒ 没有可导出的工程读数";
                 let receipt = module_receipt(
                     "export-wav",
@@ -7422,7 +7448,7 @@ pub fn wire_module_actions_with_shared(
                 module_trace("export-midi", started, ui.get_module_status().as_str());
                 return;
             }
-            let Some(project) = port.try_project() else {
+            let Some(project) = port.project_snapshot_arc() else {
                 MIDI_EXPORT_IN_FLIGHT.store(false, std::sync::atomic::Ordering::SeqCst);
                 let receipt = module_receipt(
                     "export-midi",
@@ -7519,7 +7545,7 @@ pub fn wire_module_actions_with_shared(
                 finish_module_receipt(&ui, &receipt, false, "export-als", started);
                 return;
             };
-            let Some(project) = port.try_project() else {
+            let Some(project) = port.project_snapshot_arc() else {
                 let receipt = module_receipt(
                     "export-als",
                     &module_error_fields(
@@ -7639,7 +7665,7 @@ pub fn wire_module_actions_with_shared(
                 finish_module_receipt(&ui, &receipt, false, "export-logic", started);
                 return;
             };
-            let Some(project) = port.try_project() else {
+            let Some(project) = port.project_snapshot_arc() else {
                 let receipt = module_receipt(
                     "export-logic",
                     &module_error_fields(

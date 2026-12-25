@@ -2455,10 +2455,6 @@ impl EngineRuntime {
                 *clip_launch_end_frame = None;
             }
 
-            if *armed_metronome_enabled && let Some(plan) = current.metronome() {
-                render_metronome_quantum(metronome, plan, transport, block, frames);
-            }
-
             if *armed_master_pan_armed {
                 pan_bus_smoothed(block, &mut *armed_master_pan_l, &mut *armed_master_pan_r);
                 *master_pan_automation_frames =
@@ -2478,6 +2474,12 @@ impl EngineRuntime {
 
             let (master_left, master_right) = block.stereo_mut();
             params.apply_master(master_left, master_right);
+
+            // Mix metronome click post-master fader/FX so click stays audible and clean
+            // even when master gain is lowered or master processing is heavy (P0-5).
+            if *armed_metronome_enabled && let Some(plan) = current.metronome() {
+                render_metronome_quantum(metronome, plan, transport, block, frames);
+            }
 
             if running {
                 let tempo_points = current_snapshot

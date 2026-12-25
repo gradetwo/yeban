@@ -1102,11 +1102,13 @@ pub fn apply_opened_project_save_status(ui: &MainWindow, path: Option<&std::path
     ui.set_project_title_explicit(false);
     match path {
         Some(path) => {
-            ui.set_save_status(format!("已打开：{}", path.display()).into());
-            ui.set_save_succeeded(true);
             if crate::autosave::is_recovery_session_path(path) {
+                ui.set_save_status(crate::tr!("已恢复未保存草稿（请立即保存）").into());
+                ui.set_save_succeeded(false);
                 crate::autosave::set_current_target(None);
             } else {
+                ui.set_save_status(format!("已打开：{}", path.display()).into());
+                ui.set_save_succeeded(true);
                 crate::autosave::set_current_target(Some(path.to_path_buf()));
             }
             // T-FIX-2019868：打开路径同样走唯一规则（显式标记刚作废 ⇒
@@ -1544,17 +1546,22 @@ impl PortOpenProject {
         crate::host::sync_audio_buffer_readout(ui, &self.port);
         self.port.replace_embedded_presets(embedded_presets);
         self.port.replace_proposals(proposals);
-        let (opened_display, opened_graph) = self.port.display_and_graph();
-        let opened_effective = crate::dirty_guard::effective_undo_position(
-            &opened_graph,
-            opened_display.head,
-            opened_display.undone,
-        );
-        crate::dirty_guard::mark_saved_at(opened_display.head, opened_effective);
-        if let Some(snapshot) = self.port.project_snapshot_arc() {
-            remember_saved_project(snapshot);
+        let is_recovery = source_path
+            .as_deref()
+            .is_some_and(crate::autosave::is_recovery_session_path);
+        if !is_recovery {
+            let (opened_display, opened_graph) = self.port.display_and_graph();
+            let opened_effective = crate::dirty_guard::effective_undo_position(
+                &opened_graph,
+                opened_display.head,
+                opened_display.undone,
+            );
+            crate::dirty_guard::mark_saved_at(opened_display.head, opened_effective);
+            if let Some(snapshot) = self.port.project_snapshot_arc() {
+                remember_saved_project(snapshot);
+            }
+            crate::dirty_guard::mark_saved_fingerprint(self.port.fingerprint());
         }
-        crate::dirty_guard::mark_saved_fingerprint(self.port.fingerprint());
         apply_opened_project_save_status(ui, source_path.as_deref());
         reset_plugin_panel_for_project_switch(ui);
         reset_session_view_state_for_project_switch(ui);

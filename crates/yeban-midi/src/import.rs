@@ -2161,6 +2161,7 @@ pub fn plan_midi_import(
         ops.push(op);
     }
     let mut split_placement_durations: BTreeMap<EntityId, u64> = BTreeMap::new();
+    let mut new_clip_op_indices: BTreeMap<EntityId, usize> = BTreeMap::new();
 
     let mut instrument_names_attached = 0usize;
     let mut program_names_attached = 0usize;
@@ -2240,6 +2241,7 @@ pub fn plan_midi_import(
                 slot_index: 0,
                 device: yeban_model::builtin_instrument::builtin_instrument_device(new_device_id),
             });
+            new_clip_op_indices.insert(new_clip_id, ops.len());
             ops.push(Op::AddClip {
                 clip: ClipPoolEntry {
                     id: new_clip_id,
@@ -2392,11 +2394,18 @@ pub fn plan_midi_import(
                 .expect("peek() just matched Some for this note")
                 .1;
         }
-        ops.push(Op::AddNote {
-            track_id: target_track_id,
-            clip_id: target_clip_id,
-            note: model_note,
-        });
+        if let Some(&clip_op_idx) = new_clip_op_indices.get(&target_clip_id)
+            && let Op::AddClip { clip } = &mut ops[clip_op_idx]
+            && let ClipContent::Midi { notes } = &mut clip.content
+        {
+            notes.insert(model_note.id, model_note);
+        } else {
+            ops.push(Op::AddNote {
+                track_id: target_track_id,
+                clip_id: target_clip_id,
+                note: model_note,
+            });
+        }
     }
     let notes = parsed.notes.len();
 

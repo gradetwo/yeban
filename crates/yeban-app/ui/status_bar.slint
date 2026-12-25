@@ -10,6 +10,7 @@ export component StatusBar inherits Rectangle {
     in property <string> device: "—";
     in property <string> save-status: "";
     in property <bool> save-succeeded: false;
+    in property <string> autosave-status: "";
 
     property <length> tip-width: max(0px, min(480px, root.width - 612px));
     property <length> marquee-hint-x: 344px + root.tip-width + 8px;
@@ -84,6 +85,22 @@ export component StatusBar inherits Rectangle {
         accessible-id: "status-bar-save-status";
         accessible-label: @tr("最近一次保存工程的结果");
         accessible-value: root.save-status;
+    }
+
+    if root.autosave-status != "" : UiText {
+        x: max(344px, root.width - 428px);
+        y: 0;
+        width: 152px;
+        height: parent.height;
+        text: root.autosave-status;
+        color: Tokens.ink-2;
+        font-size: Tokens.font-size-xs;
+        horizontal-alignment: right;
+        overflow: elide;
+        accessible-role: text;
+        accessible-id: "status-bar-autosave";
+        accessible-label: @tr("自动保存状态");
+        accessible-value: root.autosave-status;
     }
 
     if root.marquee-hint-visible && root.marquee-hint-width >= 120px : UiText {

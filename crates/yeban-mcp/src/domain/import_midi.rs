@@ -194,41 +194,140 @@ where
         Some(explicit) => Some(explicit),
         None => project
             .tracks
-            .keys()
-            .find(|id| **id != project.master_bus_track_id)
-            .copied(),
+            .iter()
+            .find(|(id, track)| {
+                **id != project.master_bus_track_id
+                    && track.kind == TrackKind::Midi
+                    && track.clips.is_empty()
+            })
+            .map(|(id, _)| *id)
+            .or_else(|| {
+                project
+                    .tracks
+                    .iter()
+                    .find(|(id, track)| {
+                        **id != project.master_bus_track_id
+                            && track.kind == TrackKind::Midi
+                            && track.clips.values().all(|p| {
+                                project.clip_pool.get(&p.clip_id).is_some_and(|e| {
+                                    matches!(&e.content, ClipContent::Midi { notes } if notes.is_empty())
+                                })
+                            })
+                    })
+                    .map(|(id, _)| *id)
+            }),
     };
     let mut auto_ops: Vec<Op> = Vec::new();
     let mut patched: Option<YebanProjectV1> = None;
     let mut auto_placement: Option<(EntityId, EntityId, EntityId)> = None;
     let mut auto_clip_id: Option<EntityId> = None;
-    let auto_track: Option<EntityId> = if clip_id_opt.is_some() {
-        None
-    } else if let Some(track) = resolved_track
-        && project
-            .tracks
-            .get(&track)
-            .is_some_and(|track| track.clips.is_empty())
-    {
-        Some(track)
-    } else {
-        destination(
-            project,
-            &MidiImportOptions {
-                track_id: track_id_opt,
-                clip_id: None,
-                split_tracks,
-            },
-        )
-        .ok()
-        .filter(|(_, default_clip)| {
-            project.clip_pool.get(default_clip).is_some_and(
-                |entry| matches!(&entry.content, ClipContent::Midi { notes } if !notes.is_empty()),
+    let mut auto_track: Option<EntityId> = None;
+    if clip_id_opt.is_none() {
+        let target_track = if let Some(track) = resolved_track
+            && project
+                .tracks
+                .get(&track)
+                .is_some_and(|t| t.kind == TrackKind::Midi && t.clips.is_empty())
+        {
+            Some(track)
+        } else if track_id_opt.is_some() {
+            destination(
+                project,
+                &MidiImportOptions {
+                    track_id: track_id_opt,
+                    clip_id: None,
+                    split_tracks,
+                },
             )
-        })
-        .map(|(default_track, _)| default_track)
-    };
+            .ok()
+            .filter(|(_, default_clip)| {
+                project.clip_pool.get(default_clip).is_some_and(
+                    |entry| matches!(&entry.content, ClipContent::Midi { notes } if !notes.is_empty()),
+                )
+            })
+            .map(|(default_track, _)| default_track)
+        } else if resolved_track.is_none() {
+            // No empty MIDI track exists: create a fresh MIDI track instead of
+            // hijacking a populated track or routing to an audio/bus track (P1-11).
+            let mut project_clone = project.clone();
+            let track_label = path.file_stem().map_or_else(
+                || cfg.default_clip_name.to_owned(),
+                |stem| stem.to_string_lossy().into_owned(),
+            );
+            let mut new_track_id = deterministic_id(&format!(
+                "{}:track:{}",
+                cfg.clip_id_prefix,
+                path.to_string_lossy()
+            ));
+            let mut tsfx = 2u32;
+            while project_clone.tracks.contains_key(&new_track_id) {
+                new_track_id = deterministic_id(&format!(
+                    "{}:track:{}:{}",
+                    cfg.clip_id_prefix,
+                    path.to_string_lossy(),
+                    tsfx
+                ));
+                tsfx += 1;
+            }
+            let new_dev_id = deterministic_id(&format!(
+                "{}:inst:{}",
+                cfg.clip_id_prefix,
+                new_track_id.to_canonical_string()
+            ));
+            let new_edge_id = deterministic_id(&format!(
+                "{}:edge:{}",
+                cfg.clip_id_prefix,
+                new_track_id.to_canonical_string()
+            ));
+            let inst_device =
+                yeban_model::builtin_instrument::builtin_instrument_device(new_dev_id);
+            let new_track = yeban_model::TrackV3 {
+                id: new_track_id,
+                name: track_label,
+                kind: TrackKind::Midi,
+                solo_safe: true,
+                devices: vec![inst_device.clone()],
+                ..yeban_model::TrackV3::default()
+            };
+            let display_index = project_clone.display_track_ids().len();
+            project_clone.tracks.insert(new_track_id, new_track.clone());
+            project_clone.routing_graph.nodes.push(new_track_id);
+            let edge = yeban_model::RoutingEdge {
+                id: new_edge_id,
+                source_node: new_track_id,
+                destination_node: project_clone.master_bus_track_id,
+                kind: yeban_model::RoutingKind::TrackToBus,
+                gain_db: None,
+                source_lane: None,
+                dest_lane: None,
+            };
+            project_clone
+                .routing_graph
+                .edges
+                .insert(new_edge_id, edge);
+            auto_ops.push(Op::AddTrack {
+                track: yeban_model::TrackV3 {
+                    devices: Vec::new(),
+                    ..new_track
+                },
+                index: Some(display_index),
+            });
+            auto_ops.push(Op::AddRoutingNode { node: new_track_id });
+            auto_ops.push(Op::InsertDevice {
+                track_id: new_track_id,
+                slot_index: 0,
+                device: inst_device,
+            });
+            auto_ops.push(Op::ConnectRouting { edge });
+            patched = Some(project_clone);
+            Some(new_track_id)
+        } else {
+            None
+        };
+        auto_track = target_track;
+    }
     if let Some(auto_track) = auto_track {
+        let base_project = patched.as_ref().unwrap_or(project);
         let mut clip_id = deterministic_id(&format!(
             "{}:{}:{}",
             cfg.clip_id_prefix,
@@ -236,7 +335,7 @@ where
             path.to_string_lossy()
         ));
         let mut suffix = 2u32;
-        while project.clip_pool.contains_key(&clip_id) {
+        while base_project.clip_pool.contains_key(&clip_id) {
             clip_id = deterministic_id(&format!(
                 "{}:{}:{}:{}",
                 cfg.clip_id_prefix,
@@ -261,12 +360,11 @@ where
                 notes: std::collections::BTreeMap::new(),
             },
         };
-        let mut project_clone = project.clone();
+        let project_clone = patched.get_or_insert_with(|| project.clone());
         project_clone.clip_pool.insert(clip_id, entry.clone());
         auto_ops.push(Op::AddClip { clip: entry });
         auto_clip_id = Some(clip_id);
         auto_placement = Some((auto_track, clip_id, placement_id));
-        patched = Some(project_clone);
     }
     let project_view: &YebanProjectV1 = patched.as_ref().unwrap_or(project);
 
@@ -384,7 +482,37 @@ where
     .map_err(|err| map_import_error_for(cfg.format_label, err))?;
 
     if !auto_ops.is_empty() {
-        auto_ops.append(&mut plan.ops);
+        // Fold AddNote ops targeting our freshly created `auto_clip_id` straight into its
+        // `Op::AddClip` so large single-track MIDI imports stay well below MAX_COMMIT_OPS.
+        if let Some(fresh_clip) = auto_clip_id
+            && let Some(clip_op_pos) = auto_ops
+                .iter()
+                .position(|op| matches!(op, Op::AddClip { clip } if clip.id == fresh_clip))
+        {
+            let mut remainder = Vec::with_capacity(plan.ops.len());
+            let mut bulk_notes = std::collections::BTreeMap::new();
+            for op in plan.ops.drain(..) {
+                match op {
+                    Op::AddNote {
+                        clip_id: note_clip,
+                        note,
+                        ..
+                    } if note_clip == fresh_clip => {
+                        bulk_notes.insert(note.id, note);
+                    }
+                    other => remainder.push(other),
+                }
+            }
+            if !bulk_notes.is_empty()
+                && let Op::AddClip { clip } = &mut auto_ops[clip_op_pos]
+                && let ClipContent::Midi { notes } = &mut clip.content
+            {
+                notes.extend(bulk_notes);
+            }
+            auto_ops.append(&mut remainder);
+        } else {
+            auto_ops.append(&mut plan.ops);
+        }
         plan.ops = auto_ops;
     }
 

@@ -2747,20 +2747,42 @@ pub(super) fn spawn_recovery_scan_after_open_failure(
     spawn_recovery_scan_mode(ui, project_path, false, true);
 }
 
+static RECOVERY_SCAN_IN_FLIGHT: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+struct RecoveryScanFlightGuard;
+impl Drop for RecoveryScanFlightGuard {
+    fn drop(&mut self) {
+        RECOVERY_SCAN_IN_FLIGHT.store(false, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
 fn spawn_recovery_scan_mode(
     ui: &MainWindow,
     project_path: &std::path::Path,
     log_retarget: bool,
     main_unopenable: bool,
 ) {
+    if RECOVERY_SCAN_IN_FLIGHT
+        .compare_exchange(
+            false,
+            true,
+            std::sync::atomic::Ordering::SeqCst,
+            std::sync::atomic::Ordering::SeqCst,
+        )
+        .is_err()
+    {
+        return;
+    }
     let generation = RECOVERY_SCAN_GEN.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
     let open_save_gen = crate::autosave::save_generation();
     let path_owned = project_path.to_path_buf();
     let language = current_language();
     let weak = ui.as_weak();
-    let _ = std::thread::Builder::new()
+    let spawned = std::thread::Builder::new()
         .name("yeban-recovery-scan".to_owned())
         .spawn(move || {
+            let _flight_guard = RecoveryScanFlightGuard;
             let outcome = scan_recovery_on_disk_mode(&path_owned, language, main_unopenable);
             let _ = weak.upgrade_in_event_loop(move |ui| {
                 if RECOVERY_SCAN_GEN.load(std::sync::atomic::Ordering::SeqCst) != generation {
@@ -2782,6 +2804,9 @@ fn spawn_recovery_scan_mode(
                 }
             });
         });
+    if spawned.is_err() {
+        RECOVERY_SCAN_IN_FLIGHT.store(false, std::sync::atomic::Ordering::SeqCst);
+    }
 }
 
 /// ⭐ T-FIX-2003156：当前工程换了 ⇒ 两套自动保存的落点与恢复面板一起跟着换。
@@ -2837,6 +2862,7 @@ pub fn poll_autosave_events(
                     continue;
                 }
                 last_written.borrow_mut().replace(revision);
+                ui.set_autosave_status(crate::tr!("草稿已自动保存").into());
                 // T-FIX-2016176：草稿写完是例行家务，不写模块回执（同上：
                 // outcome=saved 会被渲染成“上一步操作没做成 · saved”并清详情）。
             }
@@ -2865,6 +2891,7 @@ pub fn poll_autosave_events(
                     message
                 )));
                 ui.set_module_status_succeeded(false);
+                ui.set_autosave_status(crate::tr!("自动保存失败").into());
             }
         }
     }
@@ -3225,14 +3252,12 @@ pub fn wire_autosave_and_recovery_with_runtime(
                 publish_recovery_paths(&ui, &remaining);
                 ui.set_recovery_prompt_open(!remaining.is_empty());
                 if port.has_project() {
-                    let (rec_display, rec_graph) = port.display_and_graph();
-                    let rec_eff = crate::dirty_guard::effective_undo_position(
-                        &rec_graph,
-                        rec_display.head,
-                        rec_display.undone,
+                    // Recovered drafts have NOT been saved to the project file yet:
+                    // keep dirty guard unsaved so closing prompts to save.
+                    ui.set_save_succeeded(false);
+                    ui.set_save_status(
+                        crate::tr!("已恢复未保存草稿（请立即保存）").into(),
                     );
-                    crate::dirty_guard::mark_saved_at(rec_display.head, rec_eff);
-                    crate::dirty_guard::mark_saved_fingerprint(port.fingerprint());
                 }
                 let weak_cleanup = ui.as_weak();
                 let history_status = facts.history_status().to_owned();
@@ -3401,6 +3426,7 @@ pub fn wire_autosave_and_recovery_with_runtime(
                     message
                 )));
                 ui.set_module_status_succeeded(false);
+                ui.set_autosave_status(crate::tr!("自动保存失败").into());
             }
             let mut state = wall_state.borrow_mut();
             state.last_attempt_at = Some(now);
@@ -6599,12 +6625,16 @@ pub fn input_monitor_probe_open_count() -> u32 {
 }
 
 /// 打开本机输入设备作为常驻电平表的源。与录音/面板测试流同一个
-pub(super) fn open_input_monitor_probe()
--> Result<Box<dyn crate::record_wav::InputSource + Send>, String> {
+pub(super) fn open_input_monitor_probe(
+    monitor_tap: Option<std::sync::Arc<crate::record_device::InputMonitorTap>>,
+) -> Result<Box<dyn crate::record_wav::InputSource + Send>, String> {
     let stored = crate::settings::load();
-    let factory = crate::record_device::DeviceInputFactory::with_device_name(
+    let mut factory = crate::record_device::DeviceInputFactory::with_device_name(
         stored.audio_input_device.clone(),
     );
+    if let Some(tap) = monitor_tap {
+        factory = factory.with_monitor_tap(tap);
+    }
     <crate::record_device::DeviceInputFactory as crate::record_device::InputSourceFactory>::open(
         &factory,
         &crate::record_wav::RecordOptions::default(),
@@ -6835,7 +6865,8 @@ pub fn toggle_input_monitor(
     }
     let outcome = if enabled {
         INPUT_MONITOR_PROBE_OPENS.with(|count| count.set(count.get().saturating_add(1)));
-        let opened = open_input_monitor_probe();
+        let tap = engine.and_then(|e| e.borrow().input_monitor_tap());
+        let opened = open_input_monitor_probe(tap);
         let old_probe = {
             let mut state = runtime.borrow_mut();
             match opened {
@@ -6963,10 +6994,11 @@ pub fn wire_input_monitor(
                 engine.borrow().set_input_monitor_device_lost(false);
             }
             let weak_done = weak.clone();
+            let tap_retry = engine.as_ref().and_then(|e| e.borrow().input_monitor_tap());
             let spawn_res = std::thread::Builder::new()
                 .name("yeban-input-monitor-retry".to_owned())
                 .spawn(move || {
-                    let result = open_input_monitor_probe();
+                    let result = open_input_monitor_probe(tap_retry);
                     let _ = weak_done.upgrade_in_event_loop(move |ui| {
                         let Some(runtime_done) = INPUT_MONITOR_RUNTIME
                             .with(|slot| slot.borrow().as_ref().map(Rc::clone))

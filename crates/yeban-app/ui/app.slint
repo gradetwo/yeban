@@ -1034,6 +1034,7 @@ export component MainWindow inherits Window {
     in-out property <string> sample-library-status: "";
     in-out property <bool> sample-library-downloading: false;
     in-out property <string> save-status: "";
+    in-out property <string> autosave-status: "";
     in-out property <bool> save-succeeded: false;
     // T-FIX-2019631：保存 worker 在飞时回执行亮取消入口；取消受理后置灰。
     in-out property <bool> save-in-flight: false;
@@ -1740,6 +1741,7 @@ export component MainWindow inherits Window {
             MenuItem { title: @tr("新建空白工程 ({0}+N)", ShortcutText.modifier); activated => { root.command-execute("file-new"); } }
             MenuItem { title: @tr("从模板新建..."); activated => { root.command-execute("file-new-from-template"); } }
             MenuItem { title: @tr("打开 / 恢复工程... ({0}+O)", ShortcutText.modifier); activated => { root.command-execute("file-open"); } }
+            MenuItem { title: @tr("从备份 (.bak) 恢复..."); activated => { root.command-execute("file-restore-backup"); } }
             MenuItem { title: @tr("保存工程 ({0}+S)", ShortcutText.modifier); activated => { root.command-execute("file-save"); } }
             MenuItem { title: @tr("另存为 ({0}+Shift+S)", ShortcutText.modifier); activated => { root.command-execute("file-save-as"); } }
             MenuItem { title: @tr("另存为模板..."); activated => { root.command-execute("file-save-as-template"); } }
@@ -3609,6 +3611,7 @@ export component MainWindow inherits Window {
                 selection: root.status-selection;
                 device: root.status-device;
                 save-status: root.save-status;
+                autosave-status: root.autosave-status;
                 save-succeeded: root.save-succeeded;
                 marquee-hint-visible: root.arrangement-view;
             }
