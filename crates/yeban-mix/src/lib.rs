@@ -2247,8 +2247,8 @@ mod tests {
     fn strip_param_names_agrees_with_strip_of() {
         assert_eq!(
             StripField::SPELLINGS.len(),
-            120,
-            "通道条识别名表应为 120 项"
+            126,
+            "通道条识别名表应为 126 项"
         );
         for (spelling, _) in StripField::SPELLINGS {
             let device = DeviceDefinition {
