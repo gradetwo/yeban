@@ -241,8 +241,8 @@ fn insert_device_defaults_and_audition_output_path() {
         "expected audition outputPath receipt < 10 KB, got {receipt_bytes} bytes"
     );
 
-    // Unknown kind `setTrackVolume` points directly at setParam + TrackVolume.
-    let err = domain::plan(
+    // Alias `setTrackVolume` maps cleanly to `setParam` + `TrackVolume`.
+    let plan = domain::plan(
         &domain,
         &call(
             "yeban_edit_notes",
@@ -252,10 +252,10 @@ fn insert_device_defaults_and_audition_output_path() {
             }),
         ),
     )
-    .expect_err("setTrackVolume should guide caller to setParam");
+    .expect("setTrackVolume alias should plan cleanly");
     assert!(
-        format!("{err:?}").contains("TrackVolume"),
-        "expected TrackVolume hint, got {err:?}"
+        format!("{plan:?}").contains("TrackVolume") && format!("{plan:?}").contains("-6.0"),
+        "expected TrackVolume -6.0 op, got {plan:?}"
     );
 
     let _ = run_tool(

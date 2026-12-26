@@ -3549,16 +3549,21 @@ mod tests {
         apply_all(&mut project, &plan.ops);
         let track = project.track(&track_id).unwrap();
         assert_eq!(track.volume_db, -25.0, "乐器预制不得重置用户推子");
-        assert_eq!(track.pan, 0.25, "乐器预制仍可应用声像");
+        assert_eq!(
+            track.pan, 0.0,
+            "乐器预制不得覆盖用户声像（仅 Track scope 恢复混音条参数）"
+        );
         assert!(
             !plan.ops.iter().any(|op| matches!(
                 op,
                 Op::SetParam {
-                    target: AutomationTarget::TrackVolume { .. },
+                    target: AutomationTarget::TrackVolume { .. }
+                        | AutomationTarget::TrackPan { .. },
                     ..
-                }
+                } | Op::SetTrackMute { .. }
+                    | Op::SetTrackSolo { .. }
             )),
-            "不得产生改推子的 Op"
+            "乐器预制不得产生改推子/声像/静音/独奏的 Op"
         );
     }
 
@@ -3734,10 +3739,14 @@ mod tests {
             "instrument-only apply must not insert Preset: FX devices"
         );
 
-        // 2) Full apply + bypass must restore pre-preset pan
+        // 2) Full apply of an Instrument-scope preset preserves pre-preset pan; bypass keeps it
         let full = build_apply_ops(&project, &track_id, &pad, &PRESET_CATEGORIES).unwrap();
         apply_all(&mut project, &full.ops);
-        assert_eq!(project.track(&track_id).unwrap().pan, 0.0);
+        assert_eq!(
+            project.track(&track_id).unwrap().pan,
+            -0.25,
+            "instrument preset must preserve track pan"
+        );
         let (bypass_ops, _) =
             build_bypass_ops(&project, &track_id, true, &BTreeMap::new()).unwrap();
         apply_all(&mut project, &bypass_ops);

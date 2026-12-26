@@ -11114,7 +11114,7 @@ mod t2019924_clip_fade_containment_tests {
         assert_eq!(
             host.matches(concat!(
                 "report_clip_fade_containment",
-                "_notices(&ui, &port, &selected)"
+                "_notices(&ui, &port, &primary)"
             ))
             .count(),
             2,

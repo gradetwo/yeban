@@ -631,7 +631,7 @@ export component PresetLibraryDialog inherits Rectangle {
                         border-width: 1px;
                         border-color: Tokens.line-strong;
                         accessible-role: button;
-                        accessible-id: "preset-preview-" + row-index;
+                        accessible-id: "preset-library-preview-" + row-index;
                         accessible-label: row.name + @tr(" 试听");
                         accessible-action-default => { root.preview-preset(row.id); }
 
