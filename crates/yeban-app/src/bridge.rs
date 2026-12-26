@@ -13423,8 +13423,6 @@ mod send_aux_auto_selection_tests {
 
 /// Detect a chord symbol from MIDI pitches using `yeban_theory::Chord::from_voicing`.
 #[must_use]
-/// 将轨道的硬件输入通道路由格式化为紧凑 UI 标签。
-#[must_use]
 /// 调制矩阵面板行视图。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ModRouteRowView {
@@ -13512,7 +13510,7 @@ pub fn project_mod_route_rows(project: &YebanProjectV1) -> Vec<ModRouteRowView> 
 /// 从工程 `chords` 投影和弦轨道编辑器行。
 #[must_use]
 pub fn project_chord_rows(project: &YebanProjectV1) -> Vec<ChordRowView> {
-    let ppq = u64::from(yeban_model::time_math::PPQ).max(1);
+    let ppq = yeban_model::PPQ.max(1);
     let beats_per_bar = u64::from(project.time_signature.numerator.max(1));
     let ticks_per_bar = ppq.saturating_mul(beats_per_bar).max(1);
     project
@@ -13536,7 +13534,7 @@ pub fn project_chord_rows(project: &YebanProjectV1) -> Vec<ChordRowView> {
 /// 自动识别和弦进行并合并相邻相同和弦。
 #[must_use]
 pub fn detect_chords_from_midi_project(project: &YebanProjectV1) -> Vec<yeban_model::ChordMarker> {
-    let ppq = u64::from(yeban_model::time_math::PPQ).max(1);
+    let ppq = yeban_model::PPQ.max(1);
     let beats_per_bar = u64::from(project.time_signature.numerator.max(1));
     let bar_ticks = ppq.saturating_mul(beats_per_bar).max(1);
 
@@ -13621,13 +13619,17 @@ pub fn detect_chords_from_midi_project(project: &YebanProjectV1) -> Vec<yeban_mo
     out
 }
 
-pub fn format_track_input_routing(routing: Option<yeban_model::TrackInputRouting>) -> String {
+/// 将轨道的硬件输入通道路由格式化为紧凑 UI 标签。
+#[must_use]
+pub fn format_track_input_routing(
+    routing: Option<yeban_model::project::TrackInputRouting>,
+) -> String {
     match routing {
         None => crate::tr!("默认"),
-        Some(yeban_model::TrackInputRouting::Mono { channel }) => {
+        Some(yeban_model::project::TrackInputRouting::Mono { channel }) => {
             crate::trf!("单 {}", channel.saturating_add(1))
         }
-        Some(yeban_model::TrackInputRouting::StereoPair { start_channel }) => {
+        Some(yeban_model::project::TrackInputRouting::StereoPair { start_channel }) => {
             crate::trf!(
                 "双 {}-{}",
                 start_channel.saturating_add(1),

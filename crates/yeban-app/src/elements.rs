@@ -691,8 +691,6 @@ fn register_static_elements(registry: &mut ElementRegistry) {
         ),
         (
             "dialogs/macro_panel.slint",
-    "dialogs/mod_panel.slint",
-    "dialogs/chord_panel.slint",
             false,
             &[
                 ("macro-panel", Region, "宏面板"),
@@ -2360,8 +2358,6 @@ impl ElementRegistry {
             "macro-panel-title",
             ElementKind::Text,
             "dialogs/macro_panel.slint",
-            "dialogs/mod_panel.slint",
-            "dialogs/chord_panel.slint",
             &format!("宏面板，{}", view.device_track_label),
             false,
         );
@@ -2370,8 +2366,6 @@ impl ElementRegistry {
                 &format!("macro-{macro_index}-row"),
                 ElementKind::ListItem,
                 "dialogs/macro_panel.slint",
-                "dialogs/mod_panel.slint",
-                "dialogs/chord_panel.slint",
                 &row.label(),
                 false,
             );
@@ -2379,8 +2373,6 @@ impl ElementRegistry {
                 &format!("macro-{macro_index}-name"),
                 ElementKind::Text,
                 "dialogs/macro_panel.slint",
-                "dialogs/mod_panel.slint",
-                "dialogs/chord_panel.slint",
                 &row.name,
                 false,
             );
@@ -2388,8 +2380,6 @@ impl ElementRegistry {
                 &format!("macro-{macro_index}-value"),
                 ElementKind::Text,
                 "dialogs/macro_panel.slint",
-                "dialogs/mod_panel.slint",
-                "dialogs/chord_panel.slint",
                 &row.value_display,
                 false,
             );
@@ -2397,8 +2387,6 @@ impl ElementRegistry {
                 &format!("macro-{macro_index}-slider"),
                 ElementKind::Slider,
                 "dialogs/macro_panel.slint",
-                "dialogs/mod_panel.slint",
-                "dialogs/chord_panel.slint",
                 &format!("{} 位置", row.name),
                 false,
             );
@@ -2407,8 +2395,6 @@ impl ElementRegistry {
                 &format!("macro-{macro_index}-mappings"),
                 ElementKind::Text,
                 "dialogs/macro_panel.slint",
-                "dialogs/mod_panel.slint",
-                "dialogs/chord_panel.slint",
                 if summary.is_empty() {
                     "无映射"
                 } else {
@@ -2420,8 +2406,6 @@ impl ElementRegistry {
                 &format!("macro-{macro_index}-mappings-edit"),
                 ElementKind::Button,
                 "dialogs/macro_panel.slint",
-                "dialogs/mod_panel.slint",
-                "dialogs/chord_panel.slint",
                 "编辑映射",
                 false,
             );
@@ -2432,8 +2416,6 @@ impl ElementRegistry {
                 &format!("macro-mapping-{mapping_index}-target"),
                 ElementKind::Button,
                 "dialogs/macro_panel.slint",
-                "dialogs/mod_panel.slint",
-                "dialogs/chord_panel.slint",
                 "改绑映射目标",
                 false,
             );
@@ -2441,8 +2423,6 @@ impl ElementRegistry {
                 &format!("macro-mapping-{mapping_index}-depth"),
                 ElementKind::Text,
                 "dialogs/macro_panel.slint",
-                "dialogs/mod_panel.slint",
-                "dialogs/chord_panel.slint",
                 "映射深度",
                 false,
             );
@@ -2450,8 +2430,6 @@ impl ElementRegistry {
                 &format!("macro-mapping-{mapping_index}-remove"),
                 ElementKind::Button,
                 "dialogs/macro_panel.slint",
-                "dialogs/mod_panel.slint",
-                "dialogs/chord_panel.slint",
                 "删除映射",
                 false,
             );
@@ -2461,8 +2439,6 @@ impl ElementRegistry {
                 &format!("macro-mapping-target-{target_index}"),
                 ElementKind::Button,
                 "dialogs/macro_panel.slint",
-                "dialogs/mod_panel.slint",
-                "dialogs/chord_panel.slint",
                 "选择映射目标",
                 false,
             );

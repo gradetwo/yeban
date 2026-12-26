@@ -10,9 +10,8 @@ use slint::ComponentHandle as _;
 use yeban_dsp::denoise::{SpectralDenoiseConfig, spectral_denoise_mono};
 use yeban_dsp::silence::{SilenceOptions, detect_active_regions, trim_silence_bounds};
 use yeban_dsp::stem_sep::{StemSeparationConfig, separate_stems_stereo};
-use yeban_model::time_math::seconds_to_ticks;
 use yeban_model::{
-    AssetHash, ClipContent, ClipPlacement, ClipPoolEntry, EntityId, Op, TrackKind, TrackV3,
+    AssetHash, ClipContent, ClipPlacement, ClipPoolEntry, EntityId, Op, PPQ, TrackKind, TrackV3,
     YebanProjectV1,
 };
 
@@ -124,16 +123,23 @@ pub fn plan_silence_clip_ops(
     let mut ops = vec![Op::RemoveClipPlacement {
         track_id,
         placement_id,
-        old_placement: placement.clone(),
+        previous_placement: placement.clone(),
     }];
     for region in regions {
         if region.end <= region.start {
             continue;
         }
-        let start_s = region.start as f64 / f64::from(sample_rate);
-        let end_s = region.end as f64 / f64::from(sample_rate);
-        let start_offset_ticks = seconds_to_ticks(start_s, &tempo);
-        let end_offset_ticks = seconds_to_ticks(end_s, &tempo).max(start_offset_ticks + 1);
+        let start_micros = (region.start as f64 / f64::from(sample_rate) * 1_000_000.0)
+            .round()
+            .max(0.0) as u64;
+        let end_micros = (region.end as f64 / f64::from(sample_rate) * 1_000_000.0)
+            .round()
+            .max(0.0) as u64;
+        let start_offset_ticks = tempo.ticks_at_micros(start_micros, PPQ).unwrap_or(0);
+        let end_offset_ticks = tempo
+            .ticks_at_micros(end_micros, PPQ)
+            .unwrap_or(start_offset_ticks + 1)
+            .max(start_offset_ticks + 1);
         let new_duration = end_offset_ticks.saturating_sub(start_offset_ticks).max(1);
         let new_placement = ClipPlacement {
             id: EntityId::new(),
@@ -146,16 +152,12 @@ pub fn plan_silence_clip_ops(
                     .unwrap_or(0)
                     .saturating_add(region.start as u64),
             ),
-            gain_db: placement.gain_db,
+            loop_config: placement.loop_config.clone(),
+            muted: placement.muted,
+            solo: placement.solo,
+            offset_samples: placement.offset_samples,
             fade_in_ticks: placement.fade_in_ticks,
             fade_out_ticks: placement.fade_out_ticks,
-            muted: placement.muted,
-            reversed: placement.reversed,
-            offset_samples: placement.offset_samples,
-            pitch_shift_semitones: placement.pitch_shift_semitones,
-            stretch_ratio: placement.stretch_ratio,
-            loop_count: None,
-            take_group_id: None,
         };
         ops.push(Op::AddClipPlacement {
             track_id,
@@ -176,14 +178,12 @@ struct SelectedAudioClipInfo {
     asset_hash: AssetHash,
     start_tick: u64,
     duration_ticks: u64,
-    sample_rate: u32,
 }
 
 fn find_selected_audio_clip(ui: &MainWindow, port: &UndoPort) -> Option<SelectedAudioClipInfo> {
     let selected_clip_ulid = ui.get_selected_clip_ulid().to_string();
     let selected_track_idx = ui.get_selected_track_index().saturating_sub(1);
     port.with_project(|project| {
-        let sr = project.audio_config.sample_rate.hz();
         if let Ok(target_pid) = selected_clip_ulid.parse::<EntityId>() {
             for (tid, track) in &project.tracks {
                 if let Some(placement) = track.clips.get(&target_pid)
@@ -197,7 +197,6 @@ fn find_selected_audio_clip(ui: &MainWindow, port: &UndoPort) -> Option<Selected
                         asset_hash: asset.clone(),
                         start_tick: placement.start_tick,
                         duration_ticks: placement.duration_ticks,
-                        sample_rate: sr,
                     });
                 }
             }
@@ -223,7 +222,6 @@ fn find_selected_audio_clip(ui: &MainWindow, port: &UndoPort) -> Option<Selected
                     asset_hash: asset.clone(),
                     start_tick: placement.start_tick,
                     duration_ticks: placement.duration_ticks,
-                    sample_rate: sr,
                 });
             }
         }
@@ -239,19 +237,16 @@ const fn target_pid_ref(id: &EntityId) -> &EntityId {
 fn decode_stereo_and_mono(raw: &[u8]) -> Result<(Vec<f32>, Vec<f32>, Vec<f32>, u32), String> {
     let decoded = yeban_decode::decode_bytes(raw, &yeban_decode::DecodeOptions::default())
         .map_err(|e| crate::trf!("解码音频失败: {}", e))?;
-    let sr = decoded.sample_rate.max(1);
-    let ch = usize::from(decoded.channels.max(1));
-    let frames = decoded.samples.len() / ch;
+    let sr = decoded.sample_rate().max(1);
+    let ch = usize::from(decoded.channels().max(1));
+    let samples = decoded.samples();
+    let frames = samples.len() / ch;
     let mut left = Vec::with_capacity(frames);
     let mut right = Vec::with_capacity(frames);
     let mut mono = Vec::with_capacity(frames);
     for frame in 0..frames {
-        let l = decoded.samples[frame * ch];
-        let r = if ch >= 2 {
-            decoded.samples[frame * ch + 1]
-        } else {
-            l
-        };
+        let l = samples[frame * ch];
+        let r = if ch >= 2 { samples[frame * ch + 1] } else { l };
         left.push(l);
         right.push(r);
         mono.push(0.5 * (l + r));
@@ -288,7 +283,6 @@ pub(super) fn dispatch_audio_spectral_denoise(ui: &MainWindow, port: &Rc<UndoPor
                 match result {
                     Ok(wav_bytes) => {
                         let hash = AssetHash::of_bytes(&wav_bytes);
-                        let duration_samples = wav_bytes.len().saturating_sub(44) / 8;
                         port.insert_asset(hash.clone(), wav_bytes);
                         let new_clip_id = EntityId::new();
                         let new_placement = ClipPlacement {
@@ -306,9 +300,12 @@ pub(super) fn dispatch_audio_spectral_denoise(ui: &MainWindow, port: &Rc<UndoPor
                                     name: crate::trf!("{}（降噪）", info.clip_name),
                                     content: ClipContent::Audio {
                                         asset: hash,
-                                        duration_samples: duration_samples as u64,
-                                        sample_rate: info.sample_rate,
-                                        channels: 2,
+                                        gain_db: 0.0,
+                                        stretch_ratio: 1.0,
+                                        pitch_shift_cents: 0.0,
+                                        reverse: false,
+                                        pan: 0.0,
+                                        send_db: -60.0,
                                     },
                                 },
                             },
@@ -441,7 +438,7 @@ pub(super) fn dispatch_audio_separate_stems(ui: &MainWindow, port: &Rc<UndoPort>
                 match result {
                     Ok(stems) => {
                         let mut ops = Vec::with_capacity(12);
-                        for (stem_name, wav_bytes, frames, sr) in stems {
+                        for (stem_name, wav_bytes, _frames, _sr) in stems {
                             let hash = AssetHash::of_bytes(&wav_bytes);
                             port.insert_asset(hash.clone(), wav_bytes);
                             let track_id = EntityId::new();
@@ -452,16 +449,19 @@ pub(super) fn dispatch_audio_separate_stems(ui: &MainWindow, port: &Rc<UndoPort>
                                 kind: TrackKind::Audio,
                                 ..TrackV3::default()
                             };
-                            ops.push(Op::AddTrack { track });
+                            ops.push(Op::AddTrack { track, index: None });
                             ops.push(Op::AddClip {
                                 clip: ClipPoolEntry {
                                     id: clip_id,
                                     name: crate::trf!("{} - {}", info.clip_name, stem_name),
                                     content: ClipContent::Audio {
                                         asset: hash,
-                                        duration_samples: frames,
-                                        sample_rate: sr,
-                                        channels: 2,
+                                        gain_db: 0.0,
+                                        stretch_ratio: 1.0,
+                                        pitch_shift_cents: 0.0,
+                                        reverse: false,
+                                        pan: 0.0,
+                                        send_db: -60.0,
                                     },
                                 },
                             });

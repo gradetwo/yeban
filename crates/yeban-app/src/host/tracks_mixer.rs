@@ -8323,9 +8323,9 @@ pub(super) fn wire_mixer_polarity_toggle(
 
 /// 循环切换音频轨的硬件输入通道路由（`Op::SetTrackInputRouting`）。
 pub(super) fn cycle_track_input_routing_value(
-    current: Option<yeban_model::TrackInputRouting>,
-) -> Option<yeban_model::TrackInputRouting> {
-    use yeban_model::TrackInputRouting;
+    current: Option<yeban_model::project::TrackInputRouting>,
+) -> Option<yeban_model::project::TrackInputRouting> {
+    use yeban_model::project::TrackInputRouting;
     match current {
         None => Some(TrackInputRouting::StereoPair { start_channel: 0 }),
         Some(TrackInputRouting::StereoPair { start_channel: 0 }) => {
@@ -8359,19 +8359,22 @@ pub(super) fn wire_mixer_input_routing(
             report_rejected(&ui, "切换硬件输入通道");
             return;
         };
-        let Some(op) = port.with_project(|project| {
-            let track = project.tracks.get(&track_id)?;
-            if track.kind != yeban_model::TrackKind::Audio {
-                return None;
-            }
-            let old_input_channels = track.input_channels;
-            let new_input_channels = cycle_track_input_routing_value(old_input_channels);
-            Some(yeban_model::Op::SetTrackInputRouting {
-                track_id,
-                old_input_channels,
-                new_input_channels,
+        let Some(op) = port
+            .with_project(|project| {
+                let track = project.tracks.get(&track_id)?;
+                if track.kind != yeban_model::TrackKind::Audio {
+                    return None;
+                }
+                let old_input_channels = track.input_channels;
+                let new_input_channels = cycle_track_input_routing_value(old_input_channels);
+                Some(yeban_model::Op::SetTrackInputRouting {
+                    track_id,
+                    old_input_channels,
+                    new_input_channels,
+                })
             })
-        }) else {
+            .flatten()
+        else {
             report_rejected(&ui, "切换硬件输入通道");
             return;
         };
@@ -8385,7 +8388,7 @@ pub(super) fn wire_mixer_input_routing(
         refresh_undo_window_domains(
             &ui,
             &port,
-            Some(crate::bridge::ProjectionDirtyDomains::TRACKS_MIXER),
+            Some(super::ProjectionDirtyDomains::TRACKS_MIXER),
         );
     });
 }

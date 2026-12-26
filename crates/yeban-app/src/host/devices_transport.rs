@@ -1651,7 +1651,7 @@ pub fn wire_mod_panel(ui: &MainWindow, port: &Rc<UndoPort>) {
                 refresh_undo_window_domains(
                     &ui,
                     &port,
-                    Some(crate::bridge::ProjectionDirtyDomains::DEVICES_ROUTING),
+                    Some(super::ProjectionDirtyDomains::DEVICES_ROUTING),
                 );
             } else {
                 report_rejected(&ui, "添加调制路由");
@@ -1688,7 +1688,7 @@ pub fn wire_mod_panel(ui: &MainWindow, port: &Rc<UndoPort>) {
                 refresh_undo_window_domains(
                     &ui,
                     &port,
-                    Some(crate::bridge::ProjectionDirtyDomains::DEVICES_ROUTING),
+                    Some(super::ProjectionDirtyDomains::DEVICES_ROUTING),
                 );
             }
         }
@@ -1727,7 +1727,7 @@ pub fn wire_mod_panel(ui: &MainWindow, port: &Rc<UndoPort>) {
                 refresh_undo_window_domains(
                     &ui,
                     &port,
-                    Some(crate::bridge::ProjectionDirtyDomains::DEVICES_ROUTING),
+                    Some(super::ProjectionDirtyDomains::DEVICES_ROUTING),
                 );
             }
         }
@@ -1759,7 +1759,7 @@ pub fn wire_mod_panel(ui: &MainWindow, port: &Rc<UndoPort>) {
                 refresh_undo_window_domains(
                     &ui,
                     &port,
-                    Some(crate::bridge::ProjectionDirtyDomains::DEVICES_ROUTING),
+                    Some(super::ProjectionDirtyDomains::DEVICES_ROUTING),
                 );
             }
         }
@@ -1782,7 +1782,7 @@ pub fn wire_chord_panel(ui: &MainWindow, port: &Rc<UndoPort>) {
             let tick = u64::try_from(ui.get_playhead_ticks().max(0)).unwrap_or(0);
             let dur_ticks = u64::try_from(beats.max(1))
                 .unwrap_or(4)
-                .saturating_mul(u64::from(yeban_model::time_math::PPQ));
+                .saturating_mul(yeban_model::PPQ);
             let op_opt = port.with_project(|project| {
                 let old_chords = project.chords.clone();
                 let mut new_chords = old_chords.clone();

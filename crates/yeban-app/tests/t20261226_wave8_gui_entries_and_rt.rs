@@ -13,9 +13,10 @@ use yeban_app::record_wav::{ChannelRoute, deinterleave_block_for_route};
 use yeban_dsp::denoise::SpectralDenoiseConfig;
 use yeban_dsp::stem_sep::{StemSeparationConfig, separate_stems_stereo};
 use yeban_model::music::MidiNote;
+use yeban_model::project::TrackInputRouting;
 use yeban_model::{
     AutomationTarget, ChordMarker, ClipContent, ClipPlacement, ClipPoolEntry, EntityId, ModRoute,
-    ModSource, ModWaveform, Op, TrackInputRouting, TrackKind, TrackV3, YebanProjectV1,
+    ModSource, ModWaveform, Op, TrackKind, TrackV3, YebanProjectV1,
 };
 
 fn make_midi_chord_project() -> (YebanProjectV1, EntityId) {
@@ -174,9 +175,12 @@ fn audio_tools_silence_denoise_and_stem_sep_helpers_work() {
             name: "Audio".to_string(),
             content: ClipContent::Audio {
                 asset: yeban_model::AssetHash::of_bytes(b"stub"),
-                duration_samples: mono.len() as u64,
-                sample_rate: sr,
-                channels: 1,
+                gain_db: 0.0,
+                stretch_ratio: 1.0,
+                pitch_shift_cents: 0.0,
+                reverse: false,
+                pan: 0.0,
+                send_db: -60.0,
             },
         },
     );

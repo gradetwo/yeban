@@ -1750,19 +1750,19 @@ pub struct ChannelRoute {
 }
 
 impl ChannelRoute {
-    /// Convert a model-level [`yeban_model::TrackInputRouting`] into a capture [`ChannelRoute`].
+    /// Convert a model-level [`yeban_model::project::TrackInputRouting`] into a capture [`ChannelRoute`].
     #[must_use]
     pub const fn from_track_routing(
         track_id: yeban_model::EntityId,
-        routing: yeban_model::TrackInputRouting,
+        routing: yeban_model::project::TrackInputRouting,
     ) -> Self {
         match routing {
-            yeban_model::TrackInputRouting::Mono { channel } => Self {
+            yeban_model::project::TrackInputRouting::Mono { channel } => Self {
                 track_id,
                 start_ch: channel,
                 width: 1,
             },
-            yeban_model::TrackInputRouting::StereoPair { start_channel } => Self {
+            yeban_model::project::TrackInputRouting::StereoPair { start_channel } => Self {
                 track_id,
                 start_ch: start_channel,
                 width: 2,
