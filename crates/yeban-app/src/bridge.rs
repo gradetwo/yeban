@@ -13421,24 +13421,31 @@ mod send_aux_auto_selection_tests {
     }
 }
 
-/// Detect a chord symbol from MIDI pitches using `yeban_theory::Chord::from_voicing`.
-#[must_use]
 /// 调制矩阵面板行视图。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ModRouteRowView {
+    /// 调制路由规范 ID。
     pub id: String,
+    /// 调制源显示文本。
     pub source_label: String,
+    /// 调制目标显示文本。
     pub target_label: String,
+    /// 调制深度显示文本。
     pub depth_label: String,
+    /// 是否启用。
     pub enabled: bool,
 }
 
 /// 和弦轨道面板行视图。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ChordRowView {
+    /// 和弦标记规范 ID。
     pub id: String,
+    /// 和弦记号（如 `Cmaj7`）。
     pub symbol: String,
+    /// 位置文本（`小节:拍`）。
     pub position_label: String,
+    /// 时值文本（拍数）。
     pub duration_label: String,
 }
 
@@ -13639,6 +13646,8 @@ pub fn format_track_input_routing(
     }
 }
 
+/// Detect a chord symbol from MIDI pitches using `yeban_theory::Chord::from_voicing`.
+#[must_use]
 pub fn detect_chord_label_from_pitches(pitches: &[u8]) -> String {
     let mut voicing: Vec<yeban_theory::Pitch> = pitches
         .iter()
