@@ -35,11 +35,11 @@ fn build_two_track_smf(track1_notes: usize) -> Vec<u8> {
 
     // Track 0: 4 quarter notes.
     let mut t0 = Vec::new();
-    for _ in 0..4 {
-        t0.extend_from_slice(&[0x00, 0x90, 60, 100]);
+    for i in 0..4 {
+        push_vlq(&mut t0, if i == 0 { 0 } else { 240 });
+        t0.extend_from_slice(&[0x90, 60, 100]);
         push_vlq(&mut t0, 240);
         t0.extend_from_slice(&[0x80, 60, 0]);
-        push_vlq(&mut t0, 240);
     }
     t0.extend_from_slice(&[0x00, 0xFF, 0x2F, 0x00]);
     smf.extend_from_slice(b"MTrk");
