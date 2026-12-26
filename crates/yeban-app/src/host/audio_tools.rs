@@ -123,7 +123,7 @@ pub fn plan_silence_clip_ops(
     let mut ops = vec![Op::RemoveClipPlacement {
         track_id,
         placement_id,
-        previous_placement: placement.clone(),
+        previous_placement: *placement,
     }];
     for region in regions {
         if region.end <= region.start {
@@ -152,7 +152,7 @@ pub fn plan_silence_clip_ops(
                     .unwrap_or(0)
                     .saturating_add(region.start as u64),
             ),
-            loop_config: placement.loop_config.clone(),
+            loop_config: placement.loop_config,
             muted: placement.muted,
             solo: placement.solo,
             offset_samples: placement.offset_samples,
@@ -234,7 +234,10 @@ const fn target_pid_ref(id: &EntityId) -> &EntityId {
     id
 }
 
-fn decode_stereo_and_mono(raw: &[u8]) -> Result<(Vec<f32>, Vec<f32>, Vec<f32>, u32), String> {
+type DecodedStereoMono = (Vec<f32>, Vec<f32>, Vec<f32>, u32);
+type StemWavEntry = (String, Vec<u8>, u64, u32);
+
+fn decode_stereo_and_mono(raw: &[u8]) -> Result<DecodedStereoMono, String> {
     let decoded = yeban_decode::decode_bytes(raw, &yeban_decode::DecodeOptions::default())
         .map_err(|e| crate::trf!("解码音频失败: {}", e))?;
     let sr = decoded.sample_rate().max(1);
@@ -413,7 +416,7 @@ pub(super) fn dispatch_audio_separate_stems(ui: &MainWindow, port: &Rc<UndoPort>
     let _ = std::thread::Builder::new()
         .name("yeban-stem-sep".to_owned())
         .spawn(move || {
-            let result = (|| -> Result<Vec<(String, Vec<u8>, u64, u32)>, String> {
+            let result = (|| -> Result<Vec<StemWavEntry>, String> {
                 let (left, right, _, sr) = decode_stereo_and_mono(&raw_bytes)?;
                 let stems =
                     separate_stems_stereo(&left, &right, sr, &StemSeparationConfig::default());
