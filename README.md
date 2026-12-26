@@ -82,10 +82,6 @@ Download official demo projects from the startup chooser after installation. To 
 
 macOS, Linux and Windows are all fully tested. The UI layer is still being refined.
 
-### Windows console encoding
-
-Yeban's command-line output is UTF-8. The default Windows console code page can render it as mojibake, so run `chcp 65001` in the console first to switch the code page to UTF-8 before running Yeban commands.
-
 ## Build from source
 
 You need Rust 1.100.1 (pinned by [`rust-toolchain.toml`](rust-toolchain.toml); `rustup` installs it automatically), a C++ compiler, and `libclang` (the vendored `signalsmith-stretch` dependency generates C++ bindings with `bindgen`).

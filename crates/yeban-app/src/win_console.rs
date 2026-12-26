@@ -4,10 +4,31 @@
 //! `windows_subsystem = "windows"`），从资源管理器启动时不会再分配同 pid 的
 //! 控制台窗口，任务栏也不会出现「应用 + 控制台」双预览。命令行子命令仍要能
 //! 把 stdout/stderr 交回调用它的终端：这里在解析参数前尝试附着父进程控制台，
-//! 并且只在原句柄为空/无效时重定向，避免破坏调用方已有的管道与文件重定向。
+//! 并且只在原句柄为空/无效时重定向，避免破坏调用方已有的管道与文件重定向；
+//! 同时直接调用 `SetConsoleOutputCP(65001)` 与 `SetConsoleCP(65001)` 接管
+//! UTF-8 控制台代码页，用户无需再手动执行 `chcp 65001`。
 //!
 //! 没有父控制台（双击 exe）时 `AttachConsole` 与 `CONOUT$` 都会失败，函数静默
 //! 返回，GUI 路径不受影响。
+
+/// Windows UTF-8 控制台代码页（`CP_UTF8 = 65001`）。
+#[cfg(windows)]
+pub const CP_UTF8: u32 = 65001;
+
+/// 将当前进程关联的 Windows 控制台输入/输出代码页切换为 UTF-8（65001）。
+///
+/// 未附着控制台时 Win32 API 返回 0，静默忽略、不影响 GUI 路径。
+#[cfg(windows)]
+pub fn enable_utf8_console() {
+    use windows_sys::Win32::System::Console::{SetConsoleCP, SetConsoleOutputCP};
+
+    // SAFETY: `SetConsoleOutputCP` / `SetConsoleCP` 仅设置当前进程关联控制台的
+    // 输入/输出代码页为固定常量 `CP_UTF8`（65001），不涉及指针或内存所有权。
+    unsafe {
+        let _ = SetConsoleOutputCP(CP_UTF8);
+        let _ = SetConsoleCP(CP_UTF8);
+    }
+}
 
 #[cfg(windows)]
 pub fn attach_parent_console() {
@@ -70,4 +91,5 @@ pub fn attach_parent_console() {
             }
         }
     }
+    enable_utf8_console();
 }

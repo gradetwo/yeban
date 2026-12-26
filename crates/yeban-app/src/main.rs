@@ -61,8 +61,11 @@ fn main() -> ExitCode {
     }
     // 有参数才可能是 CLI 子命令；GUI 双击（无参数）不碰控制台。
     #[cfg(windows)]
-    if !raw_args.is_empty() {
-        win_console::attach_parent_console();
+    {
+        if !raw_args.is_empty() {
+            win_console::attach_parent_console();
+        }
+        win_console::enable_utf8_console();
     }
     let (args, raw_paths) = cli::normalize_os_args(&raw_args);
 

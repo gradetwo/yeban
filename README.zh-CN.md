@@ -79,10 +79,6 @@
 
 macOS、Linux 与 Windows 均有完整测试。UI 层面还在完善。
 
-### Windows 控制台编码
-
-夜半的命令行输出是 UTF-8。Windows 控制台的缺省代码页会把这些输出显示为乱码，运行夜半命令前先在控制台里执行 `chcp 65001`，把代码页切换到 UTF-8。
-
 ## 从源码构建
 
 需要 Rust 1.100.1（由 [`rust-toolchain.toml`](rust-toolchain.toml) 钉死，`rustup` 会自动安装）、C++ 编译器与 `libclang`（`yeban-dsp` 构建时用 `bindgen` 生成绑定）。
