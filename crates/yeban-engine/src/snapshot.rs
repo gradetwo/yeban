@@ -1635,20 +1635,25 @@ impl EngineSnapshot {
                 .get(track_id)
                 .copied()
                 .unwrap_or(!next_track.mute);
+            let sched_gain = if !next_track.mute {
+                crate::synth::track_gain(next_track.volume_db)
+            } else {
+                0.0
+            };
             let new_gain = if audible {
                 crate::synth::track_gain(next_track.volume_db)
             } else {
                 0.0
             };
             if let Some(sched) = self.schedules.get_mut(track_id)
-                && sched.track_gain().to_bits() != new_gain.to_bits()
+                && sched.track_gain().to_bits() != sched_gain.to_bits()
             {
-                sched.set_track_gain(new_gain);
+                sched.set_track_gain(sched_gain);
             }
             if let Some(parts) = self.lane_schedules.get_mut(track_id) {
                 for part in parts {
-                    if part.track_gain().to_bits() != new_gain.to_bits() {
-                        part.set_track_gain(new_gain);
+                    if part.track_gain().to_bits() != sched_gain.to_bits() {
+                        part.set_track_gain(sched_gain);
                     }
                 }
             }
