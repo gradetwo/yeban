@@ -8,6 +8,11 @@ export component ControlRoomMeters inherits Rectangle {
     in-out property <bool> is-dim: false;
     in-out property <bool> is-mono: false;
     in-out property <bool> is-side: false;
+    in-out property <string> solo-mode: "sip";
+    in-out property <float> cue-gain: 1.0;
+    in-out property <bool> cue-mute: false;
+    in-out property <bool> talkback-active: false;
+    in-out property <bool> talkback-dim: true;
     in-out property <float> master-meter-l: 0.68;
     in-out property <float> master-meter-r: 0.64;
     in-out property <bool> master-meter-over: false;
@@ -17,6 +22,11 @@ export component ControlRoomMeters inherits Rectangle {
     callback toggle-dim();
     callback toggle-mono();
     callback toggle-side();
+    callback set-solo-mode(string);
+    callback set-cue-gain(float);
+    callback toggle-cue-mute();
+    callback toggle-talkback();
+    callback toggle-talkback-dim();
     callback execute-action(string);
 
     width: root.panel-width;
@@ -330,6 +340,233 @@ export component ControlRoomMeters inherits Rectangle {
                             text: @tr("SIDE 仅监听立体声差信号 (S=L-R)");
                             is-visible: side_touch.has-hover;
                             y: 26px;
+                        }
+                    }
+                }
+            }
+
+            // Solo Mode: SIP / PFL / AFL
+            HorizontalLayout {
+                spacing: 4px;
+                height: 20px;
+                Rectangle {
+                    horizontal-stretch: 1;
+                    border-radius: 3px;
+                    border-width: 1px;
+                    border-color: root.solo-mode == "sip" ? Tokens.accent : Theme.border-subtle;
+                    background: root.solo-mode == "sip" ? Tokens.accent.with-alpha(0.22) : Tokens.bg-lane2;
+                    accessible-role: button;
+                    accessible-id: "control-room-solo-sip";
+                    accessible-label: @tr("独奏模式 SIP（原地独奏）");
+                    Text {
+                        text: @tr("SIP");
+                        font-family: Tokens.font-mono;
+                        font-size: 9px;
+                        color: root.solo-mode == "sip" ? Tokens.accent : Tokens.skin-text-body;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    TouchArea {
+                        mouse-cursor: MouseCursor.pointer;
+                        clicked => {
+                            root.solo-mode = "sip";
+                            root.set-solo-mode("sip");
+                        }
+                    }
+                }
+                Rectangle {
+                    horizontal-stretch: 1;
+                    border-radius: 3px;
+                    border-width: 1px;
+                    border-color: root.solo-mode == "pfl" ? Theme.status-warning : Theme.border-subtle;
+                    background: root.solo-mode == "pfl" ? Theme.status-warning.with-alpha(0.22) : Tokens.bg-lane2;
+                    accessible-role: button;
+                    accessible-id: "control-room-solo-pfl";
+                    accessible-label: @tr("独奏模式 PFL（推子前监听至 Cue）");
+                    Text {
+                        text: @tr("PFL");
+                        font-family: Tokens.font-mono;
+                        font-size: 9px;
+                        color: root.solo-mode == "pfl" ? Theme.status-warning : Tokens.skin-text-body;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    TouchArea {
+                        mouse-cursor: MouseCursor.pointer;
+                        clicked => {
+                            root.solo-mode = "pfl";
+                            root.set-solo-mode("pfl");
+                        }
+                    }
+                }
+                Rectangle {
+                    horizontal-stretch: 1;
+                    border-radius: 3px;
+                    border-width: 1px;
+                    border-color: root.solo-mode == "afl" ? Theme.status-success : Theme.border-subtle;
+                    background: root.solo-mode == "afl" ? Theme.status-success.with-alpha(0.22) : Tokens.bg-lane2;
+                    accessible-role: button;
+                    accessible-id: "control-room-solo-afl";
+                    accessible-label: @tr("独奏模式 AFL（推子后监听至 Cue）");
+                    Text {
+                        text: @tr("AFL");
+                        font-family: Tokens.font-mono;
+                        font-size: 9px;
+                        color: root.solo-mode == "afl" ? Theme.status-success : Tokens.skin-text-body;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    TouchArea {
+                        mouse-cursor: MouseCursor.pointer;
+                        clicked => {
+                            root.solo-mode = "afl";
+                            root.set-solo-mode("afl");
+                        }
+                    }
+                }
+            }
+
+            // Cue / Headphone bus mute + gain
+            HorizontalLayout {
+                spacing: 4px;
+                height: 20px;
+                Rectangle {
+                    width: 44px;
+                    border-radius: 3px;
+                    border-width: 1px;
+                    border-color: root.cue-mute ? Theme.status-alert : Theme.border-subtle;
+                    background: root.cue-mute ? Theme.status-alert.with-alpha(0.22) : Tokens.bg-lane2;
+                    accessible-role: button;
+                    accessible-id: "control-room-cue-mute";
+                    accessible-label: @tr("Cue 耳机监听静音开关");
+                    Text {
+                        text: @tr("CUE");
+                        font-family: Tokens.font-mono;
+                        font-size: 9px;
+                        color: root.cue-mute ? Theme.status-alert : Tokens.skin-text-body;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    TouchArea {
+                        mouse-cursor: MouseCursor.pointer;
+                        clicked => {
+                            root.cue-mute = !root.cue-mute;
+                            root.toggle-cue-mute();
+                        }
+                    }
+                }
+                Rectangle {
+                    width: 20px;
+                    border-radius: 3px;
+                    border-width: 1px;
+                    border-color: Theme.border-subtle;
+                    background: Tokens.bg-lane2;
+                    accessible-role: button;
+                    accessible-id: "control-room-cue-down";
+                    accessible-label: @tr("降低 Cue 耳机监听电平");
+                    Text {
+                        text: "-";
+                        font-family: Tokens.font-mono;
+                        font-size: 10px;
+                        color: Tokens.skin-text-body;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    TouchArea {
+                        mouse-cursor: MouseCursor.pointer;
+                        clicked => {
+                            root.cue-gain = Math.max(0.0, Math.round((root.cue-gain - 0.1) * 10.0) / 10.0);
+                            root.set-cue-gain(root.cue-gain);
+                        }
+                    }
+                }
+                Text {
+                    horizontal-stretch: 1;
+                    text: Math.round(root.cue-gain * 100.0) + "%";
+                    font-family: Tokens.font-mono;
+                    font-size: 9.5px;
+                    color: root.cue-mute ? Tokens.text-dim : Tokens.skin-text-body;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                Rectangle {
+                    width: 20px;
+                    border-radius: 3px;
+                    border-width: 1px;
+                    border-color: Theme.border-subtle;
+                    background: Tokens.bg-lane2;
+                    accessible-role: button;
+                    accessible-id: "control-room-cue-up";
+                    accessible-label: @tr("提高 Cue 耳机监听电平");
+                    Text {
+                        text: "+";
+                        font-family: Tokens.font-mono;
+                        font-size: 10px;
+                        color: Tokens.skin-text-body;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    TouchArea {
+                        mouse-cursor: MouseCursor.pointer;
+                        clicked => {
+                            root.cue-gain = Math.min(2.0, Math.round((root.cue-gain + 0.1) * 10.0) / 10.0);
+                            root.set-cue-gain(root.cue-gain);
+                        }
+                    }
+                }
+            }
+
+            // Talkback & Auto-Dim
+            HorizontalLayout {
+                spacing: 4px;
+                height: 20px;
+                Rectangle {
+                    horizontal-stretch: 1;
+                    border-radius: 3px;
+                    border-width: 1px;
+                    border-color: root.talkback-active ? Theme.status-warning : Theme.border-subtle;
+                    background: root.talkback-active ? Theme.status-warning.with-alpha(0.24) : Tokens.bg-lane2;
+                    accessible-role: button;
+                    accessible-id: "control-room-talkback";
+                    accessible-label: @tr("对讲麦克风开关");
+                    Text {
+                        text: @tr("对讲");
+                        font-family: Tokens.font-sans;
+                        font-size: 10px;
+                        color: root.talkback-active ? Theme.status-warning : Tokens.skin-text-body;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    TouchArea {
+                        mouse-cursor: MouseCursor.pointer;
+                        clicked => {
+                            root.talkback-active = !root.talkback-active;
+                            root.toggle-talkback();
+                        }
+                    }
+                }
+                Rectangle {
+                    horizontal-stretch: 1;
+                    border-radius: 3px;
+                    border-width: 1px;
+                    border-color: root.talkback-dim ? Tokens.accent : Theme.border-subtle;
+                    background: root.talkback-dim ? Tokens.accent.with-alpha(0.18) : Tokens.bg-lane2;
+                    accessible-role: button;
+                    accessible-id: "control-room-talkback-dim";
+                    accessible-label: @tr("对讲时自动压低主监听");
+                    Text {
+                        text: @tr("自动压低");
+                        font-family: Tokens.font-sans;
+                        font-size: 10px;
+                        color: root.talkback-dim ? Tokens.accent : Tokens.skin-text-body;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    TouchArea {
+                        mouse-cursor: MouseCursor.pointer;
+                        clicked => {
+                            root.talkback-dim = !root.talkback-dim;
+                            root.toggle-talkback-dim();
                         }
                     }
                 }

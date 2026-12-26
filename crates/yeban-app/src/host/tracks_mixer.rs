@@ -5121,6 +5121,7 @@ pub fn wire_mixer_edit(ui: &MainWindow, port: &Rc<UndoPort>) {
     wire_mixer_switch(ui, port, &weak, MixerSwitch::Solo);
     wire_track_solo_safe(ui, port, &weak);
     wire_mixer_polarity_toggle(ui, port, &weak);
+    wire_mixer_input_routing(ui, port, &weak);
     wire_mixer_master_switch(ui, port, &weak, MixerSwitch::Mute);
     wire_mixer_master_switch(ui, port, &weak, MixerSwitch::Solo);
 
@@ -8317,6 +8318,75 @@ pub(super) fn wire_mixer_polarity_toggle(
         } else {
             refresh_undo_window(&ui, &port, true);
         }
+    });
+}
+
+/// 循环切换音频轨的硬件输入通道路由（`Op::SetTrackInputRouting`）。
+pub(super) fn cycle_track_input_routing_value(
+    current: Option<yeban_model::TrackInputRouting>,
+) -> Option<yeban_model::TrackInputRouting> {
+    use yeban_model::TrackInputRouting;
+    match current {
+        None => Some(TrackInputRouting::StereoPair { start_channel: 0 }),
+        Some(TrackInputRouting::StereoPair { start_channel: 0 }) => {
+            Some(TrackInputRouting::Mono { channel: 0 })
+        }
+        Some(TrackInputRouting::Mono { channel: 0 }) => {
+            Some(TrackInputRouting::Mono { channel: 1 })
+        }
+        Some(TrackInputRouting::Mono { channel: 1 }) => {
+            Some(TrackInputRouting::StereoPair { start_channel: 2 })
+        }
+        Some(_) => None,
+    }
+}
+
+pub(super) fn wire_mixer_input_routing(
+    ui: &MainWindow,
+    port: &Rc<UndoPort>,
+    weak: &slint::Weak<MainWindow>,
+) {
+    let weak = weak.clone();
+    let port = Rc::clone(port);
+    ui.on_track_cycle_input_routing(move |track_num: i32| {
+        let ui = upgrade_ui!(weak);
+        let index = track_num.saturating_sub(1);
+        let Some(track_id_str) = track_id_at(&ui, index) else {
+            report_rejected(&ui, "切换硬件输入通道");
+            return;
+        };
+        let Ok(track_id) = track_id_str.parse::<yeban_model::EntityId>() else {
+            report_rejected(&ui, "切换硬件输入通道");
+            return;
+        };
+        let Some(op) = port.with_project(|project| {
+            let track = project.tracks.get(&track_id)?;
+            if track.kind != yeban_model::TrackKind::Audio {
+                return None;
+            }
+            let old_input_channels = track.input_channels;
+            let new_input_channels = cycle_track_input_routing_value(old_input_channels);
+            Some(yeban_model::Op::SetTrackInputRouting {
+                track_id,
+                old_input_channels,
+                new_input_channels,
+            })
+        }) else {
+            report_rejected(&ui, "切换硬件输入通道");
+            return;
+        };
+        if port
+            .commit_ops(now_ms(), "set track input routing", vec![op])
+            .is_err()
+        {
+            report_rejected(&ui, "切换硬件输入通道");
+            return;
+        }
+        refresh_undo_window_domains(
+            &ui,
+            &port,
+            Some(crate::bridge::ProjectionDirtyDomains::TRACKS_MIXER),
+        );
     });
 }
 

@@ -3543,6 +3543,7 @@ fn judgement_body() -> ExitCode {
     prepared_sfz_volume_callback_path_allocates_nothing();
     prepared_sfz_gain_callback_path_allocates_nothing();
     six_studio_plugins_rt_callback_allocates_nothing();
+    scenario_pfl_afl_and_mod_routes(&mut report);
     probe_teeth(&mut report, &witness);
     thread_attribution(&mut report, &witness);
     stats_read_path(&mut report);
@@ -3550,6 +3551,64 @@ fn judgement_body() -> ExitCode {
     let _ = std::fs::remove_file(&witness.path);
 
     report.finish()
+}
+
+fn scenario_pfl_afl_and_mod_routes(report: &mut Report) {
+    let mut project = filled_project();
+    let track_ids: Vec<_> = project
+        .tracks
+        .iter()
+        .filter(|(id, _)| **id != project.master_bus_track_id)
+        .map(|(id, _)| *id)
+        .collect();
+    if let Some(&first_track) = track_ids.first() {
+        if let Some(tr) = project.tracks.get_mut(&first_track) {
+            tr.solo = true;
+        }
+        project.mod_routes.push(yeban_model::ModRoute {
+            id: yeban_model::EntityId::new(),
+            source: yeban_model::ModSource::Lfo {
+                waveform: yeban_model::ModWaveform::Sine,
+                rate_hz: 2.0,
+                phase: 0.0,
+            },
+            target: yeban_model::AutomationTarget::TrackVolume {
+                track_id: first_track,
+            },
+            depth: -6.0,
+            enabled: true,
+        });
+        project.mod_routes.push(yeban_model::ModRoute {
+            id: yeban_model::EntityId::new(),
+            source: yeban_model::ModSource::EnvFollower {
+                source_track_id: first_track,
+                attack_ms: 5.0,
+                release_ms: 50.0,
+            },
+            target: yeban_model::AutomationTarget::TrackPan {
+                track_id: first_track,
+            },
+            depth: 0.5,
+            enabled: true,
+        });
+    }
+    let mut rig = Rig::new(&project, 1, 4096);
+    rig.runtime
+        .monitor_controls()
+        .set_solo_mode(yeban_engine::mixer::SoloMode::Pfl);
+    rig.preheat();
+
+    let mut scenario = Scenario::new("PFL/AFL与实时调制路由");
+    scenario.absorb(128, &rig.pump(128));
+    rig.runtime
+        .monitor_controls()
+        .set_solo_mode(yeban_engine::mixer::SoloMode::Afl);
+    scenario.absorb(128, &rig.pump(128));
+    report.scenario(
+        "PFL/MOD",
+        "[ARCH-RT-001] PFL/AFL Cue 路由 + LFO/EnvFollower 实时调制 256 量子：四元组全 0",
+        &scenario,
+    );
 }
 
 /// ⭐ SFZ 摊平后的**回调路径**零分配场景。

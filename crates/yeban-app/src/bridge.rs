@@ -1403,6 +1403,8 @@ pub struct TrackView {
     pub visible: bool,
     /// 录音就绪（`TrackV3::is_armed()`，T-FIX-2005076）。
     pub armed: bool,
+    /// 硬件输入通道路由显示文本（`TrackV3::input_channels`）。
+    pub input_routing_label: String,
     /// ⭐ SFZ 采样器绑定的**路径原文**（`TrackV3::sampler`，`#76` 的模型字段）。
     pub sampler_path: Option<String>,
     /// ⭐ 阶段 2：采样器绑定的**手动八度覆盖**（`SamplerBinding::effective_octave_override`
@@ -7257,6 +7259,10 @@ pub struct ViewState {
     pub sends: Vec<SendRowView>,
     /// 当前展示轨（与设备机架 / 发送条**同一条轨**）的宏逐条投影 `TrackV3::macros`
     pub macros: Vec<MacroRowView>,
+    /// 工程级实时调制路由投影（调制矩阵面板）。
+    pub mod_routes: Vec<ModRouteRowView>,
+    /// 工程级和弦标记投影（和弦轨道编辑器）。
+    pub chord_rows: Vec<ChordRowView>,
     /// 全部 `AuxReturn` 轨的规范身份文本（T-FIX-2003388，`BTreeMap` 身份序）——
     pub send_aux_ids: Vec<String>,
     /// 全部 `AuxReturn` 轨的显示名（与 [`Self::send_aux_ids`] 同索引集，重名各占一条）。
@@ -7745,6 +7751,8 @@ impl ViewState {
             project,
             project.transport.playhead_ticks.unwrap_or(cursor_tick),
         );
+        let mod_routes = project_mod_route_rows(project);
+        let chord_rows = project_chord_rows(project);
 
         Ok(Self {
             project_id: project.id.to_canonical_string(),
@@ -7819,6 +7827,8 @@ impl ViewState {
             sample_library_root,
             sends,
             macros,
+            mod_routes,
+            chord_rows,
             send_aux_ids,
             send_aux_names,
             send_aux_reasons,
@@ -9562,6 +9572,7 @@ fn track_view(
         folder_collapsed: track.folder_collapsed.unwrap_or(false),
         visible: !track_hidden_by_folder(project, track),
         armed: track.is_armed(),
+        input_routing_label: format_track_input_routing(track.input_channels),
         sampler_path: track.sampler.as_ref().map(|binding| binding.path.clone()),
         sampler_octave_override: track
             .sampler
@@ -13412,6 +13423,220 @@ mod send_aux_auto_selection_tests {
 
 /// Detect a chord symbol from MIDI pitches using `yeban_theory::Chord::from_voicing`.
 #[must_use]
+/// 将轨道的硬件输入通道路由格式化为紧凑 UI 标签。
+#[must_use]
+/// 调制矩阵面板行视图。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ModRouteRowView {
+    pub id: String,
+    pub source_label: String,
+    pub target_label: String,
+    pub depth_label: String,
+    pub enabled: bool,
+}
+
+/// 和弦轨道面板行视图。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ChordRowView {
+    pub id: String,
+    pub symbol: String,
+    pub position_label: String,
+    pub duration_label: String,
+}
+
+/// 从工程 `mod_routes` 投影调制矩阵面板行。
+#[must_use]
+pub fn project_mod_route_rows(project: &YebanProjectV1) -> Vec<ModRouteRowView> {
+    project
+        .mod_routes
+        .iter()
+        .map(|route| {
+            let source_label = match &route.source {
+                yeban_model::ModSource::Lfo {
+                    waveform, rate_hz, ..
+                } => {
+                    let wf = match waveform {
+                        yeban_model::ModWaveform::Sine => crate::tr!("正弦"),
+                        yeban_model::ModWaveform::Triangle => crate::tr!("三角"),
+                        yeban_model::ModWaveform::Saw => crate::tr!("锯齿"),
+                        yeban_model::ModWaveform::Square => crate::tr!("方波"),
+                    };
+                    crate::trf!("LFO {} {} Hz", wf, format!("{rate_hz:.1}"))
+                }
+                yeban_model::ModSource::RandomSnh { rate_hz, .. } => {
+                    crate::trf!("随机保持 {} Hz", format!("{rate_hz:.1}"))
+                }
+                yeban_model::ModSource::EnvFollower {
+                    source_track_id, ..
+                } => {
+                    let tname = project
+                        .tracks
+                        .get(source_track_id)
+                        .map_or("?", |t| t.name.as_str());
+                    crate::trf!("包络 ({})", tname)
+                }
+            };
+            let (target_label, unit) = match route.target {
+                yeban_model::AutomationTarget::TrackVolume { track_id } => {
+                    let tname = project
+                        .tracks
+                        .get(&track_id)
+                        .map_or("?", |t| t.name.as_str());
+                    (crate::trf!("{} · 音量", tname), "dB")
+                }
+                yeban_model::AutomationTarget::TrackPan { track_id } => {
+                    let tname = project
+                        .tracks
+                        .get(&track_id)
+                        .map_or("?", |t| t.name.as_str());
+                    (crate::trf!("{} · 声像", tname), "")
+                }
+                _ => (crate::tr!("其他目标"), ""),
+            };
+            let depth_label = if unit.is_empty() {
+                format!("{:+.2}", route.depth)
+            } else {
+                format!("{:+.1} {unit}", route.depth)
+            };
+            ModRouteRowView {
+                id: route.id.to_canonical_string(),
+                source_label,
+                target_label,
+                depth_label,
+                enabled: route.enabled,
+            }
+        })
+        .collect()
+}
+
+/// 从工程 `chords` 投影和弦轨道编辑器行。
+#[must_use]
+pub fn project_chord_rows(project: &YebanProjectV1) -> Vec<ChordRowView> {
+    let ppq = u64::from(yeban_model::time_math::PPQ).max(1);
+    let beats_per_bar = u64::from(project.time_signature.numerator.max(1));
+    let ticks_per_bar = ppq.saturating_mul(beats_per_bar).max(1);
+    project
+        .chords
+        .iter()
+        .map(|chord| {
+            let bar = chord.tick / ticks_per_bar + 1;
+            let beat = (chord.tick % ticks_per_bar) / ppq + 1;
+            let beats = chord.duration_ticks as f64 / ppq as f64;
+            ChordRowView {
+                id: chord.id.to_canonical_string(),
+                symbol: chord.symbol.clone(),
+                position_label: format!("{bar}:{beat}"),
+                duration_label: crate::trf!("{} 拍", format!("{beats:.1}")),
+            }
+        })
+        .collect()
+}
+
+/// 按小节扫描工程内所有未静音 MIDI 音符，使用 `yeban_theory::Chord::from_voicing`
+/// 自动识别和弦进行并合并相邻相同和弦。
+#[must_use]
+pub fn detect_chords_from_midi_project(project: &YebanProjectV1) -> Vec<yeban_model::ChordMarker> {
+    let ppq = u64::from(yeban_model::time_math::PPQ).max(1);
+    let beats_per_bar = u64::from(project.time_signature.numerator.max(1));
+    let bar_ticks = ppq.saturating_mul(beats_per_bar).max(1);
+
+    let mut max_end = 0u64;
+    for track in project.tracks.values() {
+        if track.mute {
+            continue;
+        }
+        for placement in track.clips.values() {
+            if placement.muted {
+                continue;
+            }
+            if project
+                .clip_pool
+                .get(&placement.clip_id)
+                .is_some_and(|e| matches!(e.content, ClipContent::Midi { .. }))
+            {
+                max_end = max_end.max(
+                    placement
+                        .start_tick
+                        .saturating_add(placement.duration_ticks),
+                );
+            }
+        }
+    }
+    if max_end == 0 {
+        return Vec::new();
+    }
+
+    let num_bars = max_end.div_ceil(bar_ticks).min(512);
+    let mut out: Vec<yeban_model::ChordMarker> = Vec::new();
+    for bar_idx in 0..num_bars {
+        let bar_start = bar_idx * bar_ticks;
+        let bar_end = bar_start + bar_ticks;
+        let mut pitches: Vec<u8> = Vec::new();
+        for track in project.tracks.values() {
+            if track.mute {
+                continue;
+            }
+            for placement in track.clips.values() {
+                if placement.muted {
+                    continue;
+                }
+                let p_end = placement
+                    .start_tick
+                    .saturating_add(placement.duration_ticks);
+                if p_end <= bar_start || placement.start_tick >= bar_end {
+                    continue;
+                }
+                let Some(entry) = project.clip_pool.get(&placement.clip_id) else {
+                    continue;
+                };
+                if let ClipContent::Midi { notes } = &entry.content {
+                    for note in notes.values() {
+                        let n_start = placement.start_tick.saturating_add(note.start_tick);
+                        let n_end = n_start.saturating_add(note.duration_ticks);
+                        if n_end > bar_start && n_start < bar_end {
+                            pitches.push(note.pitch);
+                        }
+                    }
+                }
+            }
+        }
+        let symbol = detect_chord_label_from_pitches(&pitches);
+        if symbol.is_empty() {
+            continue;
+        }
+        if let Some(last) = out.last_mut()
+            && last.symbol == symbol
+            && last.tick.saturating_add(last.duration_ticks) == bar_start
+        {
+            last.duration_ticks = last.duration_ticks.saturating_add(bar_ticks);
+        } else {
+            out.push(yeban_model::ChordMarker {
+                id: EntityId::new(),
+                tick: bar_start,
+                duration_ticks: bar_ticks,
+                symbol,
+            });
+        }
+    }
+    out
+}
+
+pub fn format_track_input_routing(routing: Option<yeban_model::TrackInputRouting>) -> String {
+    match routing {
+        None => crate::tr!("默认"),
+        Some(yeban_model::TrackInputRouting::Mono { channel }) => {
+            crate::trf!("单 {}", channel.saturating_add(1))
+        }
+        Some(yeban_model::TrackInputRouting::StereoPair { start_channel }) => {
+            crate::trf!(
+                "双 {}-{}",
+                start_channel.saturating_add(1),
+                start_channel.saturating_add(2)
+            )
+        }
+    }
+}
+
 pub fn detect_chord_label_from_pitches(pitches: &[u8]) -> String {
     let mut voicing: Vec<yeban_theory::Pitch> = pitches
         .iter()

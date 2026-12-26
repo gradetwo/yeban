@@ -87,6 +87,12 @@ export component UnifiedLowerDock inherits Rectangle {
     in property <int> macro-count: 0;
     in-out property <bool> macro-panel-open: false;
     callback open-macro-panel();
+    in property <int> mod-route-count: 0;
+    in-out property <bool> mod-panel-open: false;
+    callback open-mod-panel();
+    in property <int> chord-count: 0;
+    in-out property <bool> chord-panel-open: false;
+    callback open-chord-panel();
     in-out property <bool> plugin-panel-open: false;
     callback open-plugin-panel();
     in property <[string]> asset-pool-names: [];
@@ -159,6 +165,7 @@ export component UnifiedLowerDock inherits Rectangle {
     callback toggle-track-solo(int);
     callback toggle-track-arm(int);
     callback toggle-track-polarity(int);
+    callback cycle-track-input-routing(int);
     callback track-volume-change(int, float);
     callback track-pan-change(int, float);
     callback track-instrument-change(int, string);
@@ -522,6 +529,64 @@ export component UnifiedLowerDock inherits Rectangle {
                                 clicked => { root.open-macro-panel(); }
                             }
                             TooltipBubble { text: @tr("宏面板：宏位置与级联去向"); is-visible: dock-macro-btn.has-hover; tip-offset-y: 26px; }
+                        }
+
+                        Rectangle {
+                            height: 22px;
+                            border-radius: 3px;
+                            background: root.mod-panel-open ? Tokens.accent.with-alpha(0.22) : (dock-mod-btn.has-hover ? Tokens.line : Tokens.bg-lane2);
+                            border-width: 1px;
+                            border-color: root.mod-panel-open ? Tokens.accent : Tokens.line;
+                            HorizontalLayout {
+                                padding-left: 6px;
+                                padding-right: 6px;
+                                Text {
+                                    text: @tr("调制 ({})", root.mod-route-count);
+                                    font-family: Tokens.font-ui;
+                                    font-size: 9.5px;
+                                    font-weight: 600;
+                                    color: root.mod-panel-open ? Tokens.accent : Tokens.skin-text-body;
+                                    vertical-alignment: center;
+                                }
+                            }
+                            accessible-role: button;
+                            accessible-id: "mod-panel-open-button";
+                            accessible-label: @tr("调制矩阵面板，{} 条路由", root.mod-route-count);
+                            accessible-action-default => { root.open-mod-panel(); }
+                            dock-mod-btn := TouchArea {
+                                mouse-cursor: MouseCursor.pointer;
+                                clicked => { root.open-mod-panel(); }
+                            }
+                            TooltipBubble { text: @tr("调制矩阵：LFO / 随机保持 / 包络跟随"); is-visible: dock-mod-btn.has-hover; tip-offset-y: 26px; }
+                        }
+
+                        Rectangle {
+                            height: 22px;
+                            border-radius: 3px;
+                            background: root.chord-panel-open ? Tokens.accent.with-alpha(0.22) : (dock-chord-btn.has-hover ? Tokens.line : Tokens.bg-lane2);
+                            border-width: 1px;
+                            border-color: root.chord-panel-open ? Tokens.accent : Tokens.line;
+                            HorizontalLayout {
+                                padding-left: 6px;
+                                padding-right: 6px;
+                                Text {
+                                    text: @tr("和弦 ({})", root.chord-count);
+                                    font-family: Tokens.font-ui;
+                                    font-size: 9.5px;
+                                    font-weight: 600;
+                                    color: root.chord-panel-open ? Tokens.accent : Tokens.skin-text-body;
+                                    vertical-alignment: center;
+                                }
+                            }
+                            accessible-role: button;
+                            accessible-id: "chord-panel-open-button";
+                            accessible-label: @tr("和弦轨道编辑器，{} 个标记", root.chord-count);
+                            accessible-action-default => { root.open-chord-panel(); }
+                            dock-chord-btn := TouchArea {
+                                mouse-cursor: MouseCursor.pointer;
+                                clicked => { root.open-chord-panel(); }
+                            }
+                            TooltipBubble { text: @tr("和弦轨道编辑器：手动标记与 MIDI 自动识别"); is-visible: dock-chord-btn.has-hover; tip-offset-y: 26px; }
                         }
 
                         Rectangle {
@@ -2810,6 +2875,34 @@ export component UnifiedLowerDock inherits Rectangle {
                                             clicked => { root.toggle-track-arm(trk.id); }
                                         }
                                         TooltipBubble { text: @tr("录音准备此轨道"); is-visible: r_touch.has-hover; tip-offset-y: -22px; }
+                                    }
+                                }
+                                if trk.kind == "AUDIO" : Rectangle {
+                                    height: 16px;
+                                    border-radius: Tokens.radius-soft;
+                                    background: in_rt_touch.has-hover ? Tokens.accent.with-alpha(0.2) : Tokens.skin-inset;
+                                    border-width: 1px;
+                                    border-color: in_rt_touch.has-hover ? Tokens.accent : Tokens.line;
+                                    accessible-role: button;
+                                    accessible-id: "track-" + (trk.id - 1) + "-mixer-input-routing";
+                                    accessible-label: @tr("轨道 {} 硬件输入通道：{}（点击切换）", trk.name, trk.input_routing);
+                                    Text {
+                                        text: trk.input_routing;
+                                        font-family: Tokens.font-mono;
+                                        font-size: 8.5px;
+                                        color: Tokens.skin-text-body;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                        overflow: elide;
+                                    }
+                                    in_rt_touch := TouchArea {
+                                        mouse-cursor: MouseCursor.pointer;
+                                        clicked => { root.cycle-track-input-routing(trk.id); }
+                                    }
+                                    TooltipBubble {
+                                        text: @tr("点击循环切换录音硬件输入通道");
+                                        is-visible: in_rt_touch.has-hover;
+                                        tip-offset-y: -22px;
                                     }
                                 }
                                 Rectangle {

@@ -1,0 +1,494 @@
+//! 音频片段 GUI 工具箱：频谱降噪（P3-1 #3）、静音剪切/首尾裁剪（P3-1 #4）
+//! 与纯 Rust 零权重 4 轨 Stem 分离（P3-1 #2）。
+
+use std::collections::BTreeMap;
+use std::io::Cursor;
+use std::rc::{Rc, Weak};
+use std::sync::atomic::{AtomicU64, Ordering};
+
+use slint::ComponentHandle as _;
+use yeban_dsp::denoise::{SpectralDenoiseConfig, spectral_denoise_mono};
+use yeban_dsp::silence::{SilenceOptions, detect_active_regions, trim_silence_bounds};
+use yeban_dsp::stem_sep::{StemSeparationConfig, separate_stems_stereo};
+use yeban_model::time_math::seconds_to_ticks;
+use yeban_model::{
+    AssetHash, ClipContent, ClipPlacement, ClipPoolEntry, EntityId, Op, TrackKind, TrackV3,
+    YebanProjectV1,
+};
+
+use super::{MainWindow, UndoPort, now_ms, refresh_undo_window, report_notice};
+
+static AUDIO_TOOL_JOB_SEQ: AtomicU64 = AtomicU64::new(1);
+
+thread_local! {
+    static AUDIO_TOOL_PORTS: std::cell::RefCell<BTreeMap<u64, Weak<UndoPort>>> =
+        const { std::cell::RefCell::new(BTreeMap::new()) };
+}
+
+fn next_job_id(port: &Rc<UndoPort>) -> u64 {
+    let id = AUDIO_TOOL_JOB_SEQ.fetch_add(1, Ordering::Relaxed);
+    AUDIO_TOOL_PORTS.with(|map| {
+        map.borrow_mut().insert(id, Rc::downgrade(port));
+    });
+    id
+}
+
+fn take_job_port(id: u64) -> Option<Rc<UndoPort>> {
+    AUDIO_TOOL_PORTS.with(|map| map.borrow_mut().remove(&id)?.upgrade())
+}
+
+/// 将立体声 PCM 编码为 32-bit float WAV 字节流。
+pub fn encode_pcm_to_wav_bytes(
+    left: &[f32],
+    right: &[f32],
+    sample_rate: u32,
+) -> Result<Vec<u8>, String> {
+    let frames = left.len().min(right.len());
+    let mut bytes = Vec::with_capacity(frames.saturating_mul(8) + 64);
+    let spec = hound::WavSpec {
+        channels: 2,
+        sample_rate: sample_rate.max(1),
+        bits_per_sample: 32,
+        sample_format: hound::SampleFormat::Float,
+    };
+    {
+        let mut cursor = Cursor::new(&mut bytes);
+        let mut writer = hound::WavWriter::new(&mut cursor, spec)
+            .map_err(|e| crate::trf!("创建 WAV 编码器失败: {}", e))?;
+        for i in 0..frames {
+            writer
+                .write_sample(left[i])
+                .map_err(|e| crate::trf!("写入左声道样本失败: {}", e))?;
+            writer
+                .write_sample(right[i])
+                .map_err(|e| crate::trf!("写入右声道样本失败: {}", e))?;
+        }
+        writer
+            .finalize()
+            .map_err(|e| crate::trf!("收尾 WAV 失败: {}", e))?;
+    }
+    Ok(bytes)
+}
+
+/// 对立体声 PCM 执行 STFT 频谱降噪（L/R 独立处理）。
+#[must_use]
+pub fn denoise_stereo_pcm(
+    left: &[f32],
+    right: &[f32],
+    sample_rate: u32,
+    cfg: &SpectralDenoiseConfig,
+) -> (Vec<f32>, Vec<f32>) {
+    let out_l = spectral_denoise_mono(left, sample_rate, cfg);
+    let out_r = spectral_denoise_mono(right, sample_rate, cfg);
+    (out_l, out_r)
+}
+
+/// 纯函数：根据检测到的有效区间无损规划 `Op::RemoveClipPlacement` + `Op::AddClipPlacement`。
+///
+/// `trim_only == true` 时只裁掉首尾静音（保留单个有效片段）；
+/// `trim_only == false` 时按静音间隔拆分为多个连续摆放。
+pub fn plan_silence_clip_ops(
+    project: &YebanProjectV1,
+    track_id: EntityId,
+    placement_id: EntityId,
+    mono_samples: &[f32],
+    sample_rate: u32,
+    trim_only: bool,
+) -> Result<Vec<Op>, String> {
+    let track = project
+        .tracks
+        .get(&track_id)
+        .ok_or_else(|| crate::tr!("找不到目标轨道"))?;
+    let placement = track
+        .clips
+        .get(&placement_id)
+        .ok_or_else(|| crate::tr!("找不到目标音频片段摆放"))?;
+    if sample_rate == 0 || mono_samples.is_empty() {
+        return Err(crate::tr!("音频样本为空或采样率无效"));
+    }
+
+    let opts = SilenceOptions::default();
+    let regions = if trim_only {
+        match trim_silence_bounds(mono_samples, sample_rate, &opts) {
+            Some(r) => vec![r],
+            None => Vec::new(),
+        }
+    } else {
+        detect_active_regions(mono_samples, sample_rate, &opts)
+    };
+    if regions.is_empty() {
+        return Err(crate::tr!("未检测到高于静音阈值的有效音频区间"));
+    }
+
+    let tempo = project.tempo();
+    let mut ops = vec![Op::RemoveClipPlacement {
+        track_id,
+        placement_id,
+        old_placement: placement.clone(),
+    }];
+    for region in regions {
+        if region.end <= region.start {
+            continue;
+        }
+        let start_s = region.start as f64 / f64::from(sample_rate);
+        let end_s = region.end as f64 / f64::from(sample_rate);
+        let start_offset_ticks = seconds_to_ticks(start_s, &tempo);
+        let end_offset_ticks = seconds_to_ticks(end_s, &tempo).max(start_offset_ticks + 1);
+        let new_duration = end_offset_ticks.saturating_sub(start_offset_ticks).max(1);
+        let new_placement = ClipPlacement {
+            id: EntityId::new(),
+            clip_id: placement.clip_id,
+            start_tick: placement.start_tick.saturating_add(start_offset_ticks),
+            duration_ticks: new_duration,
+            source_start_samples: Some(
+                placement
+                    .source_start_samples
+                    .unwrap_or(0)
+                    .saturating_add(region.start as u64),
+            ),
+            gain_db: placement.gain_db,
+            fade_in_ticks: placement.fade_in_ticks,
+            fade_out_ticks: placement.fade_out_ticks,
+            muted: placement.muted,
+            reversed: placement.reversed,
+            offset_samples: placement.offset_samples,
+            pitch_shift_semitones: placement.pitch_shift_semitones,
+            stretch_ratio: placement.stretch_ratio,
+            loop_count: None,
+            take_group_id: None,
+        };
+        ops.push(Op::AddClipPlacement {
+            track_id,
+            placement: new_placement,
+        });
+    }
+    if ops.len() <= 1 {
+        return Err(crate::tr!("未能生成有效片段"));
+    }
+    Ok(ops)
+}
+
+#[derive(Clone)]
+struct SelectedAudioClipInfo {
+    track_id: EntityId,
+    placement_id: EntityId,
+    clip_name: String,
+    asset_hash: AssetHash,
+    start_tick: u64,
+    duration_ticks: u64,
+    sample_rate: u32,
+}
+
+fn find_selected_audio_clip(ui: &MainWindow, port: &UndoPort) -> Option<SelectedAudioClipInfo> {
+    let selected_clip_ulid = ui.get_selected_clip_ulid().to_string();
+    let selected_track_idx = ui.get_selected_track_index().saturating_sub(1);
+    port.with_project(|project| {
+        let sr = project.audio_config.sample_rate.hz();
+        if let Ok(target_pid) = selected_clip_ulid.parse::<EntityId>() {
+            for (tid, track) in &project.tracks {
+                if let Some(placement) = track.clips.get(&target_pid)
+                    && let Some(entry) = project.clip_pool.get(&placement.clip_id)
+                    && let ClipContent::Audio { asset, .. } = &entry.content
+                {
+                    return Some(SelectedAudioClipInfo {
+                        track_id: *tid,
+                        placement_id: *target_pid_ref(&target_pid),
+                        clip_name: entry.name.clone(),
+                        asset_hash: asset.clone(),
+                        start_tick: placement.start_tick,
+                        duration_ticks: placement.duration_ticks,
+                        sample_rate: sr,
+                    });
+                }
+            }
+        }
+        let ids = project.display_track_ids();
+        let tid = ids
+            .get(usize::try_from(selected_track_idx).unwrap_or(0))
+            .copied()
+            .or_else(|| {
+                ids.iter()
+                    .copied()
+                    .find(|id| project.tracks.get(id).is_some_and(|t| !t.clips.is_empty()))
+            })?;
+        let track = project.tracks.get(&tid)?;
+        for (pid, placement) in &track.clips {
+            if let Some(entry) = project.clip_pool.get(&placement.clip_id)
+                && let ClipContent::Audio { asset, .. } = &entry.content
+            {
+                return Some(SelectedAudioClipInfo {
+                    track_id: tid,
+                    placement_id: *pid,
+                    clip_name: entry.name.clone(),
+                    asset_hash: asset.clone(),
+                    start_tick: placement.start_tick,
+                    duration_ticks: placement.duration_ticks,
+                    sample_rate: sr,
+                });
+            }
+        }
+        None
+    })
+    .flatten()
+}
+
+const fn target_pid_ref(id: &EntityId) -> &EntityId {
+    id
+}
+
+fn decode_stereo_and_mono(raw: &[u8]) -> Result<(Vec<f32>, Vec<f32>, Vec<f32>, u32), String> {
+    let decoded = yeban_decode::decode_bytes(raw, &yeban_decode::DecodeOptions::default())
+        .map_err(|e| crate::trf!("解码音频失败: {}", e))?;
+    let sr = decoded.sample_rate.max(1);
+    let ch = usize::from(decoded.channels.max(1));
+    let frames = decoded.samples.len() / ch;
+    let mut left = Vec::with_capacity(frames);
+    let mut right = Vec::with_capacity(frames);
+    let mut mono = Vec::with_capacity(frames);
+    for frame in 0..frames {
+        let l = decoded.samples[frame * ch];
+        let r = if ch >= 2 {
+            decoded.samples[frame * ch + 1]
+        } else {
+            l
+        };
+        left.push(l);
+        right.push(r);
+        mono.push(0.5 * (l + r));
+    }
+    Ok((left, right, mono, sr))
+}
+
+/// P3-1 #3: 频谱降噪（STFT Wiener 抑制）——异步后台执行，无损生成新音频片段。
+pub(super) fn dispatch_audio_spectral_denoise(ui: &MainWindow, port: &Rc<UndoPort>) {
+    let Some(info) = find_selected_audio_clip(ui, port) else {
+        report_notice(ui, &crate::tr!("请先选中包含音频片段的轨道或片段"), true);
+        return;
+    };
+    let Some(raw_bytes) = port.asset_bytes_shared(&info.asset_hash) else {
+        report_notice(ui, &crate::tr!("未在资产池中找到音频字节，无法降噪"), true);
+        return;
+    };
+    let job_id = next_job_id(port);
+    let weak_ui = ui.as_weak();
+    report_notice(ui, &crate::tr!("正在执行频谱降噪…"), false);
+    let _ = std::thread::Builder::new()
+        .name("yeban-spectral-denoise".to_owned())
+        .spawn(move || {
+            let result = (|| -> Result<Vec<u8>, String> {
+                let (left, right, _, sr) = decode_stereo_and_mono(&raw_bytes)?;
+                let (den_l, den_r) =
+                    denoise_stereo_pcm(&left, &right, sr, &SpectralDenoiseConfig::default());
+                encode_pcm_to_wav_bytes(&den_l, &den_r, sr)
+            })();
+            let _ = weak_ui.upgrade_in_event_loop(move |ui| {
+                let Some(port) = take_job_port(job_id) else {
+                    return;
+                };
+                match result {
+                    Ok(wav_bytes) => {
+                        let hash = AssetHash::of_bytes(&wav_bytes);
+                        let duration_samples = wav_bytes.len().saturating_sub(44) / 8;
+                        port.insert_asset(hash.clone(), wav_bytes);
+                        let new_clip_id = EntityId::new();
+                        let new_placement = ClipPlacement {
+                            id: EntityId::new(),
+                            clip_id: new_clip_id,
+                            start_tick: info.start_tick,
+                            duration_ticks: info.duration_ticks.max(1),
+                            source_start_samples: Some(0),
+                            ..ClipPlacement::default()
+                        };
+                        let ops = vec![
+                            Op::AddClip {
+                                clip: ClipPoolEntry {
+                                    id: new_clip_id,
+                                    name: crate::trf!("{}（降噪）", info.clip_name),
+                                    content: ClipContent::Audio {
+                                        asset: hash,
+                                        duration_samples: duration_samples as u64,
+                                        sample_rate: info.sample_rate,
+                                        channels: 2,
+                                    },
+                                },
+                            },
+                            Op::AddClipPlacement {
+                                track_id: info.track_id,
+                                placement: new_placement,
+                            },
+                        ];
+                        if port
+                            .commit_ops(now_ms(), "spectral denoise clip", ops)
+                            .is_ok()
+                        {
+                            refresh_undo_window(&ui, &port, true);
+                            report_notice(&ui, &crate::tr!("频谱降噪完成，已生成新片段"), false);
+                        } else {
+                            report_notice(&ui, &crate::tr!("频谱降噪结果提交失败"), true);
+                        }
+                    }
+                    Err(msg) => report_notice(&ui, &msg, true),
+                }
+            });
+        });
+}
+
+/// P3-1 #4: 静音剪切 / 首尾静音裁剪 —— 无损调整片段摆放，可撤销。
+pub(super) fn dispatch_audio_silence_edit(ui: &MainWindow, port: &Rc<UndoPort>, trim_only: bool) {
+    let Some(info) = find_selected_audio_clip(ui, port) else {
+        report_notice(ui, &crate::tr!("请先选中包含音频片段的轨道或片段"), true);
+        return;
+    };
+    let Some(raw_bytes) = port.asset_bytes_shared(&info.asset_hash) else {
+        report_notice(ui, &crate::tr!("未在资产池中找到音频字节"), true);
+        return;
+    };
+    let job_id = next_job_id(port);
+    let weak_ui = ui.as_weak();
+    let label = if trim_only {
+        crate::tr!("正在裁剪首尾静音…")
+    } else {
+        crate::tr!("正在按静音拆分片段…")
+    };
+    report_notice(ui, &label, false);
+    let _ = std::thread::Builder::new()
+        .name("yeban-silence-edit".to_owned())
+        .spawn(move || {
+            let result = decode_stereo_and_mono(&raw_bytes).map(|(_, _, mono, sr)| (mono, sr));
+            let _ = weak_ui.upgrade_in_event_loop(move |ui| {
+                let Some(port) = take_job_port(job_id) else {
+                    return;
+                };
+                match result {
+                    Ok((mono, sr)) => {
+                        let ops_res = port.with_project(|project| {
+                            plan_silence_clip_ops(
+                                project,
+                                info.track_id,
+                                info.placement_id,
+                                &mono,
+                                sr,
+                                trim_only,
+                            )
+                        });
+                        match ops_res {
+                            Some(Ok(ops)) => {
+                                let count = ops.len().saturating_sub(1);
+                                let history_label = if trim_only {
+                                    "trim silence"
+                                } else {
+                                    "strip silence"
+                                };
+                                if port.commit_ops(now_ms(), history_label, ops).is_ok() {
+                                    refresh_undo_window(&ui, &port, true);
+                                    report_notice(
+                                        &ui,
+                                        &crate::trf!("静音处理完成，保留 {} 个有效片段", count),
+                                        false,
+                                    );
+                                } else {
+                                    report_notice(&ui, &crate::tr!("静音处理提交失败"), true);
+                                }
+                            }
+                            Some(Err(msg)) => report_notice(&ui, &msg, true),
+                            None => report_notice(&ui, &crate::tr!("无法读取工程状态"), true),
+                        }
+                    }
+                    Err(msg) => report_notice(&ui, &msg, true),
+                }
+            });
+        });
+}
+
+/// P3-1 #2: 纯 Rust 零权重 4 轨 Stem 分离（STFT HPSS + Mid/Side + 低频分频）。
+pub(super) fn dispatch_audio_separate_stems(ui: &MainWindow, port: &Rc<UndoPort>) {
+    let Some(info) = find_selected_audio_clip(ui, port) else {
+        report_notice(ui, &crate::tr!("请先选中包含音频片段的轨道或片段"), true);
+        return;
+    };
+    let Some(raw_bytes) = port.asset_bytes_shared(&info.asset_hash) else {
+        report_notice(ui, &crate::tr!("未在资产池中找到音频字节，无法分离"), true);
+        return;
+    };
+    let job_id = next_job_id(port);
+    let weak_ui = ui.as_weak();
+    report_notice(ui, &crate::tr!("正在执行 4 轨 Stem 分离…"), false);
+    let _ = std::thread::Builder::new()
+        .name("yeban-stem-sep".to_owned())
+        .spawn(move || {
+            let result = (|| -> Result<Vec<(String, Vec<u8>, u64, u32)>, String> {
+                let (left, right, _, sr) = decode_stereo_and_mono(&raw_bytes)?;
+                let stems =
+                    separate_stems_stereo(&left, &right, sr, &StemSeparationConfig::default());
+                let items = [
+                    (crate::tr!("鼓组"), stems.drums),
+                    (crate::tr!("贝斯"), stems.bass),
+                    (crate::tr!("人声"), stems.vocals),
+                    (crate::tr!("其他"), stems.other),
+                ];
+                let mut out = Vec::with_capacity(4);
+                for (stem_name, (sl, sr_ch)) in items {
+                    let frames = sl.len().min(sr_ch.len()) as u64;
+                    let wav = encode_pcm_to_wav_bytes(&sl, &sr_ch, sr)?;
+                    out.push((stem_name, wav, frames, sr));
+                }
+                Ok(out)
+            })();
+            let _ = weak_ui.upgrade_in_event_loop(move |ui| {
+                let Some(port) = take_job_port(job_id) else {
+                    return;
+                };
+                match result {
+                    Ok(stems) => {
+                        let mut ops = Vec::with_capacity(12);
+                        for (stem_name, wav_bytes, frames, sr) in stems {
+                            let hash = AssetHash::of_bytes(&wav_bytes);
+                            port.insert_asset(hash.clone(), wav_bytes);
+                            let track_id = EntityId::new();
+                            let clip_id = EntityId::new();
+                            let track = TrackV3 {
+                                id: track_id,
+                                name: crate::trf!("{} - {}", info.clip_name, stem_name),
+                                kind: TrackKind::Audio,
+                                ..TrackV3::default()
+                            };
+                            ops.push(Op::AddTrack { track });
+                            ops.push(Op::AddClip {
+                                clip: ClipPoolEntry {
+                                    id: clip_id,
+                                    name: crate::trf!("{} - {}", info.clip_name, stem_name),
+                                    content: ClipContent::Audio {
+                                        asset: hash,
+                                        duration_samples: frames,
+                                        sample_rate: sr,
+                                        channels: 2,
+                                    },
+                                },
+                            });
+                            ops.push(Op::AddClipPlacement {
+                                track_id,
+                                placement: ClipPlacement {
+                                    id: EntityId::new(),
+                                    clip_id,
+                                    start_tick: info.start_tick,
+                                    duration_ticks: info.duration_ticks.max(1),
+                                    source_start_samples: Some(0),
+                                    ..ClipPlacement::default()
+                                },
+                            });
+                        }
+                        if port
+                            .commit_ops(now_ms(), "separate audio stems", ops)
+                            .is_ok()
+                        {
+                            refresh_undo_window(&ui, &port, true);
+                            report_notice(&ui, &crate::tr!("已分离并新建 4 条 Stem 轨道"), false);
+                        } else {
+                            report_notice(&ui, &crate::tr!("Stem 分离结果提交失败"), true);
+                        }
+                    }
+                    Err(msg) => report_notice(&ui, &msg, true),
+                }
+            });
+        });
+}

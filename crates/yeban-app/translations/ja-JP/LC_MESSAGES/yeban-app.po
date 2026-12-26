@@ -7047,3 +7047,372 @@ msgstr "プリフライト · {} · トゥルーピーク {} · ラウドネス 
 
 msgid "预检实测 · 真峰值 {} · 响度 {} · LRA {}"
 msgstr "プリフライト実測 · トゥルーピーク {} · ラウドネス {} · LRA {}"
+
+msgid "+ 添加调制路由（当前轨道）"
+msgstr "+ モジュレーションルートを追加（現在のトラック）"
+
+msgid "AFL"
+msgstr "AFL"
+
+msgid "CUE"
+msgstr "CUE"
+
+msgid "Cue 耳机监听静音开关"
+msgstr "Cue ヘッドホンモニターミュート切替"
+
+msgid "LFO {} {} Hz"
+msgstr "LFO {} {} Hz"
+
+msgid "PFL"
+msgstr "PFL"
+
+msgid "SIP"
+msgstr "SIP"
+
+msgid "Stem 分离结果提交失败"
+msgstr "ステム分離結果のコミットに失敗しました"
+
+msgid "{} - {}"
+msgstr "{} - {}"
+
+msgid "{} · 声像"
+msgstr "{} · パン"
+
+msgid "{} · 音量"
+msgstr "{} · 音量"
+
+msgid "{} 拍"
+msgstr "{} 拍"
+
+msgid "{}（降噪）"
+msgstr "{}（ノイズ除去）"
+
+msgid "三角"
+msgstr "三角波"
+
+msgid "人声"
+msgstr "ボーカル"
+
+msgid "从 MIDI 自动识别"
+msgstr "MIDI から自動検出"
+
+msgid "从 MIDI 音符自动识别和弦"
+msgstr "MIDI ノートからコードを自動検出"
+
+msgid "关闭和弦轨道编辑器"
+msgstr "コードトラックエディタを閉じる"
+
+msgid "关闭调制矩阵面板"
+msgstr "モジュレーションマトリクスを閉じる"
+
+msgid "其他"
+msgstr "その他"
+
+msgid "其他目标"
+msgstr "その他のターゲット"
+
+msgid "写入右声道样本失败: {}"
+msgstr "右チャンネルサンプルの書き込みに失敗: {}"
+
+msgid "写入左声道样本失败: {}"
+msgstr "左チャンネルサンプルの書き込みに失敗: {}"
+
+msgid "减小该路由深度"
+msgstr "このルートの深さを下げる"
+
+msgid "减小调制深度"
+msgstr "モジュレーション深さを下げる"
+
+msgid "分离 4 轨 Stem"
+msgstr "4 ステムに分離"
+
+msgid "分离 4 轨 Stem（鼓/贝斯/人声/其他）"
+msgstr "4 ステム分離（ドラム/ベース/ボーカル/その他）"
+
+msgid "切换和弦时值（拍数）"
+msgstr "コードの長さ（拍数）を切替"
+
+msgid "切换调制源类型"
+msgstr "モジュレーションソース種別を切替"
+
+msgid "切换调制目标参数"
+msgstr "モジュレーションターゲットを切替"
+
+msgid "创建 WAV 编码器失败: {}"
+msgstr "WAV エンコーダの作成に失敗: {}"
+
+msgid "删"
+msgstr "削除"
+
+msgid "删除和弦 {}"
+msgstr "コード {} を削除"
+
+msgid "删除该调制路由"
+msgstr "このモジュレーションルートを削除"
+
+msgid "包络 ({})"
+msgstr "エンベロープ ({})"
+
+msgid "单 {}"
+msgstr "モノ {}"
+
+msgid "双 {}-{}"
+msgstr "ステレオ {}-{}"
+
+msgid "启用调制路由"
+msgstr "モジュレーションルートを有効化"
+
+msgid "和弦 ({})"
+msgstr "コード ({})"
+
+msgid "和弦记号不能为空"
+msgstr "コード記号は空にできません"
+
+msgid "和弦记号输入"
+msgstr "コード記号入力"
+
+msgid "和弦轨道 ({})"
+msgstr "コードトラック ({})"
+
+msgid "和弦轨道编辑器"
+msgstr "コードトラックエディタ"
+
+msgid "和弦轨道编辑器..."
+msgstr "コードトラックエディタ..."
+
+msgid "和弦轨道编辑器，{} 个标记"
+msgstr "コードトラックエディタ、{} 個のマーカー"
+
+msgid "和弦轨道编辑器：手动标记与 MIDI 自动识别"
+msgstr "コードトラックエディタ：手動マーカーと MIDI 自動検出"
+
+msgid "在播放头添加和弦"
+msgstr "再生ヘッド位置にコードを追加"
+
+msgid "增大该路由深度"
+msgstr "このルートの深さを上げる"
+
+msgid "增大调制深度"
+msgstr "モジュレーション深さを上げる"
+
+msgid "对讲"
+msgstr "トークバック"
+
+msgid "对讲时自动压低主监听"
+msgstr "トークバック時にメインモニターを自動減衰"
+
+msgid "对讲麦克风开关"
+msgstr "トークバックマイク切替"
+
+msgid "尚无和弦标记；可手动添加或从 MIDI 自动识别"
+msgstr "コードマーカーがありません。手動追加または MIDI から自動検出できます"
+
+msgid "已分离并新建 4 条 Stem 轨道"
+msgstr "4 本のステムトラックに分離・作成しました"
+
+msgid "已自动识别 {} 个和弦标记"
+msgstr "{} 個のコードマーカーを自動検出しました"
+
+msgid "当前工程没有调制路由，点击上方按钮添加"
+msgstr "モジュレーションルートがありません。上のボタンで追加してください"
+
+msgid "快速添加和弦 {}"
+msgstr "コード {} をクイック追加"
+
+msgid "找不到目标轨道"
+msgstr "対象トラックが見つかりません"
+
+msgid "找不到目标音频片段摆放"
+msgstr "対象のオーディオクリップ配置が見つかりません"
+
+msgid "提高 Cue 耳机监听电平"
+msgstr "Cue ヘッドホン音量を上げる"
+
+msgid "提高调制速率"
+msgstr "モジュレーションレートを上げる"
+
+msgid "收尾 WAV 失败: {}"
+msgstr "WAV のファイナライズに失敗: {}"
+
+msgid "方波"
+msgstr "矩形波"
+
+msgid "无法读取工程状态"
+msgstr "プロジェクト状態を読み取れません"
+
+msgid "未在 MIDI 轨道中检测到可识别和弦"
+msgstr "MIDI トラックに認識可能なコードが見つかりませんでした"
+
+msgid "未在资产池中找到音频字节"
+msgstr "アセットプールに音声データが見つかりません"
+
+msgid "未在资产池中找到音频字节，无法分离"
+msgstr "音声データが見つからないため分離できません"
+
+msgid "未在资产池中找到音频字节，无法降噪"
+msgstr "音声データが見つからないためノイズ除去できません"
+
+msgid "未检测到高于静音阈值的有效音频区间"
+msgstr "無音しきい値を超える有効な音声区間が見つかりませんでした"
+
+msgid "未能生成有效片段"
+msgstr "有効なクリップを生成できませんでした"
+
+msgid "正在执行 4 轨 Stem 分离…"
+msgstr "4 ステムに分離中…"
+
+msgid "正在执行频谱降噪…"
+msgstr "スペクトルノイズ除去を実行中…"
+
+msgid "正在按静音拆分片段…"
+msgstr "無音部分でクリップを分割中…"
+
+msgid "正在裁剪首尾静音…"
+msgstr "先頭・末尾の無音をトリム中…"
+
+msgid "正弦"
+msgstr "正弦波"
+
+msgid "深度 {}"
+msgstr "深さ {}"
+
+msgid "深度 {} dB"
+msgstr "深さ {} dB"
+
+msgid "添加"
+msgstr "追加"
+
+msgid "添加调制路由到当前轨道"
+msgstr "現在のトラックにモジュレーションルートを追加"
+
+msgid "清空"
+msgstr "クリア"
+
+msgid "清空全部和弦标记"
+msgstr "すべてのコードマーカーを消去"
+
+msgid "源: LFO 三角"
+msgstr "ソース: LFO 三角波"
+
+msgid "源: LFO 方波"
+msgstr "ソース: LFO 矩形波"
+
+msgid "源: LFO 正弦"
+msgstr "ソース: LFO 正弦波"
+
+msgid "源: LFO 锯齿"
+msgstr "ソース: LFO ノコギリ波"
+
+msgid "源: 包络跟随"
+msgstr "ソース: エンベロープフォロワー"
+
+msgid "源: 随机采样保持"
+msgstr "ソース: ランダム S&H"
+
+msgid "点击循环切换录音硬件输入通道"
+msgstr "クリックして録音ハードウェア入力を切替"
+
+msgid "独奏模式 AFL（推子后监听至 Cue）"
+msgstr "ソロモード AFL（フェーダー後を Cue へ）"
+
+msgid "独奏模式 PFL（推子前监听至 Cue）"
+msgstr "ソロモード PFL（フェーダー前を Cue へ）"
+
+msgid "独奏模式 SIP（原地独奏）"
+msgstr "ソロモード SIP（インプレイス・ソロ）"
+
+msgid "目标: 轨道声像"
+msgstr "ターゲット: トラックパン"
+
+msgid "目标: 轨道音量"
+msgstr "ターゲット: トラック音量"
+
+msgid "禁用调制路由"
+msgstr "モジュレーションルートを無効化"
+
+msgid "自动压低"
+msgstr "自動減衰"
+
+msgid "解码音频失败: {}"
+msgstr "音声のデコードに失敗: {}"
+
+msgid "请先选中包含音频片段的轨道或片段"
+msgstr "先にオーディオクリップを含むトラックまたはクリップを選択してください"
+
+msgid "调制 ({})"
+msgstr "変調 ({})"
+
+msgid "调制 ({}) · {}"
+msgstr "変調 ({}) · {}"
+
+msgid "调制矩阵面板"
+msgstr "モジュレーションマトリクス"
+
+msgid "调制矩阵面板..."
+msgstr "モジュレーションマトリクス..."
+
+msgid "调制矩阵面板，{}"
+msgstr "モジュレーションマトリクス、{}"
+
+msgid "调制矩阵面板，{} 条路由"
+msgstr "モジュレーションマトリクス、{} ルート"
+
+msgid "调制矩阵：LFO / 随机保持 / 包络跟随"
+msgstr "モジュレーションマトリクス：LFO / ランダム S&H / エンベロープ"
+
+msgid "贝斯"
+msgstr "ベース"
+
+msgid "跳转"
+msgstr "移動"
+
+msgid "跳转到和弦 {}"
+msgstr "コード {} へ移動"
+
+msgid "轨道 {} 硬件输入通道：{}（点击切换）"
+msgstr "トラック {} ハードウェア入力：{}（クリックで切替）"
+
+msgid "速率 {} Hz"
+msgstr "レート {} Hz"
+
+msgid "锯齿"
+msgstr "ノコギリ波"
+
+msgid "降低 Cue 耳机监听电平"
+msgstr "Cue ヘッドホン音量を下げる"
+
+msgid "降低调制速率"
+msgstr "モジュレーションレートを下げる"
+
+msgid "随机保持 {} Hz"
+msgstr "ランダム S&H {} Hz"
+
+msgid "静音剪切（拆分有效片段）"
+msgstr "無音カット（有効クリップに分割）"
+
+msgid "静音处理完成，保留 {} 个有效片段"
+msgstr "無音処理が完了しました（有効クリップ {} 個）"
+
+msgid "静音处理提交失败"
+msgstr "無音処理のコミットに失敗しました"
+
+msgid "音频样本为空或采样率无效"
+msgstr "音声サンプルが空かサンプルレートが無効です"
+
+msgid "频谱降噪"
+msgstr "スペクトルノイズ除去"
+
+msgid "频谱降噪完成，已生成新片段"
+msgstr "スペクトルノイズ除去が完了し新クリップを作成しました"
+
+msgid "频谱降噪结果提交失败"
+msgstr "スペクトルノイズ除去結果のコミットに失敗しました"
+
+msgid "频谱降噪（选中音频片段）"
+msgstr "スペクトルノイズ除去（選択中のオーディオ）"
+
+msgid "首尾静音裁剪"
+msgstr "先頭・末尾の無音をトリム"
+
+msgid "鼓组"
+msgstr "ドラム"

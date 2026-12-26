@@ -691,6 +691,8 @@ fn register_static_elements(registry: &mut ElementRegistry) {
         ),
         (
             "dialogs/macro_panel.slint",
+    "dialogs/mod_panel.slint",
+    "dialogs/chord_panel.slint",
             false,
             &[
                 ("macro-panel", Region, "宏面板"),
@@ -704,6 +706,36 @@ fn register_static_elements(registry: &mut ElementRegistry) {
                 ("macro-mapping-status", Text, "映射编辑状态"),
                 ("macro-mapping-picker-title", Text, "选择映射目标"),
                 ("macro-mapping-picker-empty", Text, "没有可映射的目标"),
+            ],
+        ),
+        (
+            "dialogs/mod_panel.slint",
+            false,
+            &[
+                ("mod-panel", Region, "调制矩阵面板"),
+                ("mod-panel-title", Text, "调制矩阵面板"),
+                ("mod-panel-close", Button, "关闭调制矩阵面板"),
+                ("mod-panel-source-cycle", Button, "切换调制源类型"),
+                ("mod-panel-target-cycle", Button, "切换调制目标参数"),
+                ("mod-panel-rate-down", Button, "降低调制速率"),
+                ("mod-panel-rate-up", Button, "提高调制速率"),
+                ("mod-panel-depth-down", Button, "减小调制深度"),
+                ("mod-panel-depth-up", Button, "增大调制深度"),
+                ("mod-panel-add-route", Button, "添加调制路由到当前轨道"),
+            ],
+        ),
+        (
+            "dialogs/chord_panel.slint",
+            false,
+            &[
+                ("chord-panel", Region, "和弦轨道编辑器"),
+                ("chord-panel-title", Text, "和弦轨道编辑器"),
+                ("chord-panel-close", Button, "关闭和弦轨道编辑器"),
+                ("chord-panel-symbol-input", TextInput, "和弦记号输入"),
+                ("chord-panel-duration-cycle", Button, "切换和弦时值（拍数）"),
+                ("chord-panel-add", Button, "在播放头添加和弦"),
+                ("chord-panel-auto-detect", Button, "从 MIDI 音符自动识别和弦"),
+                ("chord-panel-clear", Button, "清空全部和弦标记"),
             ],
         ),
         (
@@ -1075,6 +1107,66 @@ impl ElementRegistry {
                 ElementKind::Button,
                 "lower_dock.slint",
                 "宏面板",
+            ),
+            (
+                "mod-panel-open-button",
+                ElementKind::Button,
+                "lower_dock.slint",
+                "调制矩阵面板",
+            ),
+            (
+                "chord-panel-open-button",
+                ElementKind::Button,
+                "lower_dock.slint",
+                "和弦轨道编辑器",
+            ),
+            (
+                "control-room-solo-sip",
+                ElementKind::Button,
+                "control_room.slint",
+                "独奏模式 SIP（原地独奏）",
+            ),
+            (
+                "control-room-solo-pfl",
+                ElementKind::Button,
+                "control_room.slint",
+                "独奏模式 PFL（推子前监听至 Cue）",
+            ),
+            (
+                "control-room-solo-afl",
+                ElementKind::Button,
+                "control_room.slint",
+                "独奏模式 AFL（推子后监听至 Cue）",
+            ),
+            (
+                "control-room-cue-mute",
+                ElementKind::Button,
+                "control_room.slint",
+                "Cue 耳机监听静音开关",
+            ),
+            (
+                "control-room-cue-down",
+                ElementKind::Button,
+                "control_room.slint",
+                "降低 Cue 耳机监听电平",
+            ),
+            (
+                "control-room-cue-up",
+                ElementKind::Button,
+                "control_room.slint",
+                "提高 Cue 耳机监听电平",
+            ),
+            (
+                "control-room-talkback",
+                ElementKind::Button,
+                "control_room.slint",
+                "对讲麦克风开关",
+            ),
+            (
+                "control-room-talkback-dim",
+                ElementKind::Button,
+                "control_room.slint",
+                "对讲时自动压低主监听",
             ),
             (
                 "send-strip",
@@ -1748,6 +1840,13 @@ impl ElementRegistry {
                 false,
             );
             registry.add(
+                &format!("track-{track_index}-mixer-input-routing"),
+                ElementKind::Button,
+                "lower_dock.slint",
+                &format!("轨道 {} 硬件输入通道 (调音台)", track.name),
+                false,
+            );
+            registry.add(
                 &format!("track-{track_index}-mixer-color-swatch"),
                 ElementKind::Image,
                 "console/mixer_console.slint",
@@ -2261,6 +2360,8 @@ impl ElementRegistry {
             "macro-panel-title",
             ElementKind::Text,
             "dialogs/macro_panel.slint",
+            "dialogs/mod_panel.slint",
+            "dialogs/chord_panel.slint",
             &format!("宏面板，{}", view.device_track_label),
             false,
         );
@@ -2269,6 +2370,8 @@ impl ElementRegistry {
                 &format!("macro-{macro_index}-row"),
                 ElementKind::ListItem,
                 "dialogs/macro_panel.slint",
+                "dialogs/mod_panel.slint",
+                "dialogs/chord_panel.slint",
                 &row.label(),
                 false,
             );
@@ -2276,6 +2379,8 @@ impl ElementRegistry {
                 &format!("macro-{macro_index}-name"),
                 ElementKind::Text,
                 "dialogs/macro_panel.slint",
+                "dialogs/mod_panel.slint",
+                "dialogs/chord_panel.slint",
                 &row.name,
                 false,
             );
@@ -2283,6 +2388,8 @@ impl ElementRegistry {
                 &format!("macro-{macro_index}-value"),
                 ElementKind::Text,
                 "dialogs/macro_panel.slint",
+                "dialogs/mod_panel.slint",
+                "dialogs/chord_panel.slint",
                 &row.value_display,
                 false,
             );
@@ -2290,6 +2397,8 @@ impl ElementRegistry {
                 &format!("macro-{macro_index}-slider"),
                 ElementKind::Slider,
                 "dialogs/macro_panel.slint",
+                "dialogs/mod_panel.slint",
+                "dialogs/chord_panel.slint",
                 &format!("{} 位置", row.name),
                 false,
             );
@@ -2298,6 +2407,8 @@ impl ElementRegistry {
                 &format!("macro-{macro_index}-mappings"),
                 ElementKind::Text,
                 "dialogs/macro_panel.slint",
+                "dialogs/mod_panel.slint",
+                "dialogs/chord_panel.slint",
                 if summary.is_empty() {
                     "无映射"
                 } else {
@@ -2309,6 +2420,8 @@ impl ElementRegistry {
                 &format!("macro-{macro_index}-mappings-edit"),
                 ElementKind::Button,
                 "dialogs/macro_panel.slint",
+                "dialogs/mod_panel.slint",
+                "dialogs/chord_panel.slint",
                 "编辑映射",
                 false,
             );
@@ -2319,6 +2432,8 @@ impl ElementRegistry {
                 &format!("macro-mapping-{mapping_index}-target"),
                 ElementKind::Button,
                 "dialogs/macro_panel.slint",
+                "dialogs/mod_panel.slint",
+                "dialogs/chord_panel.slint",
                 "改绑映射目标",
                 false,
             );
@@ -2326,6 +2441,8 @@ impl ElementRegistry {
                 &format!("macro-mapping-{mapping_index}-depth"),
                 ElementKind::Text,
                 "dialogs/macro_panel.slint",
+                "dialogs/mod_panel.slint",
+                "dialogs/chord_panel.slint",
                 "映射深度",
                 false,
             );
@@ -2333,6 +2450,8 @@ impl ElementRegistry {
                 &format!("macro-mapping-{mapping_index}-remove"),
                 ElementKind::Button,
                 "dialogs/macro_panel.slint",
+                "dialogs/mod_panel.slint",
+                "dialogs/chord_panel.slint",
                 "删除映射",
                 false,
             );
@@ -2342,6 +2461,8 @@ impl ElementRegistry {
                 &format!("macro-mapping-target-{target_index}"),
                 ElementKind::Button,
                 "dialogs/macro_panel.slint",
+                "dialogs/mod_panel.slint",
+                "dialogs/chord_panel.slint",
                 "选择映射目标",
                 false,
             );
@@ -2934,6 +3055,22 @@ impl ElementRegistry {
                 "arrangement-clip-context-gain-apply",
                 "编曲片段右键菜单：应用片段增益",
             ),
+            (
+                "arrangement-clip-context-spectral-denoise",
+                "编曲片段右键菜单：频谱降噪",
+            ),
+            (
+                "arrangement-clip-context-strip-silence",
+                "编曲片段右键菜单：静音剪切（拆分有效片段）",
+            ),
+            (
+                "arrangement-clip-context-trim-silence",
+                "编曲片段右键菜单：首尾静音裁剪",
+            ),
+            (
+                "arrangement-clip-context-separate-stems",
+                "编曲片段右键菜单：分离 4 轨 Stem",
+            ),
         ] {
             registry.add(id, ElementKind::Button, "arrangement.slint", label, false);
         }
@@ -3143,7 +3280,7 @@ pub const PROPOSAL_HOST_PROPERTY_NAMES: [(&str, &str); 9] = [
 ];
 
 /// ADR-0001 D2 的 UI 文件清单。多一个/少一个都必须在这里显式改, 否则测试变红 ——
-pub const SLINT_MANIFEST: [&str; 57] = [
+pub const SLINT_MANIFEST: [&str; 59] = [
     "app.slint",
     "transport.slint",
     "status_bar.slint",
@@ -3173,6 +3310,8 @@ pub const SLINT_MANIFEST: [&str; 57] = [
     "dialogs/midi_output_settings_dialog.slint",
     "dialogs/confirm_dialog_button.slint",
     "dialogs/macro_panel.slint",
+    "dialogs/mod_panel.slint",
+    "dialogs/chord_panel.slint",
     "dialogs/mcp_status_panel.slint",
     "dialogs/save_as_template.slint",
     "dialogs/template_chooser.slint",
@@ -3658,17 +3797,24 @@ mod t2019390_tests {
     /// "{}" 是 row-id 转发属性本身 (调用点字面量另行对账);
     /// "{}piano-roll-velocity-number" / "{}velocity-{}-bar" 的前缀
     /// 是 velocity-a11y-prefix (活实例为空串, legacy- 只在死实例化)。
-    const TEMPLATE_UNREGISTERED_EXEMPT: [&str; 24] = [
+    const TEMPLATE_UNREGISTERED_EXEMPT: [&str; 31] = [
         "{}",
         "{}piano-roll-velocity-number",
         "{}velocity-{}-bar",
         "ara-session-row-{}",
+        "chord-item-{}-delete",
+        "chord-item-{}-jump",
+        "chord-panel-preset-{}",
         "drum-pattern-step-number-{}",
         "drum-step-{}-{}",
         "marker-list-row-{}",
         "midi-input-port-{}",
         "midi-learn-binding-{}",
         "midi-output-port-{}",
+        "mod-route-{}-delete",
+        "mod-route-{}-depth-down",
+        "mod-route-{}-depth-up",
+        "mod-route-{}-toggle",
         "musical-pr-proposal-{}-item",
         "musical-pr-proposal-{}-ops",
         "plugin-row-{}",

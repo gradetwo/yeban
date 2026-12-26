@@ -50,6 +50,8 @@ pub struct RecordOptions {
     pub drain_batch: usize,
     /// 测试音频率（Hz）。
     pub tone_hz: f32,
+    /// 可选的单轨硬件输入通道路由（`None` = 保留源设备全通道交错）。
+    pub input_route: Option<ChannelRoute>,
 }
 
 impl Default for RecordOptions {
@@ -61,6 +63,7 @@ impl Default for RecordOptions {
             capacity_frames: 48_000,
             drain_batch: 4096,
             tone_hz: TEST_TONE_HZ,
+            input_route: None,
         }
     }
 }
@@ -1028,7 +1031,9 @@ impl Recorder {
                 "循环 take 跨度必须大于 0 帧".to_owned(),
             ));
         }
-        let channels = source.channels().max(1);
+        let src_channels = source.channels().max(1);
+        let input_route = options.input_route;
+        let channels = input_route.map(|r| r.width.max(1)).unwrap_or(src_channels);
         let (sender, receiver) = record_channel(options.capacity_frames, channels);
         if let Ok(mut slot) = self.input_failure.lock() {
             *slot = None;
@@ -1042,7 +1047,7 @@ impl Recorder {
         let stop_worker = std::sync::Arc::clone(&stop);
         let batch = options.drain_batch.max(1);
         let block_frames = batch;
-        let mut block = vec![0.0_f32; block_frames.saturating_mul(usize::from(channels))];
+        let mut block = vec![0.0_f32; block_frames.saturating_mul(usize::from(src_channels))];
         let pulled = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
         let pulled_worker = std::sync::Arc::clone(&pulled);
         self.last_pulled = std::sync::Arc::clone(&pulled);
@@ -1204,11 +1209,22 @@ wall-ms={} frames={}",
                             frames_to_push =
                                 frames_to_push.min(usize::try_from(remaining).unwrap_or(0));
                         }
-                        let skip_samples = block_offset.saturating_mul(usize::from(channels));
-                        let samples = frames_to_push.saturating_mul(usize::from(channels));
+                        let skip_samples = block_offset.saturating_mul(usize::from(src_channels));
+                        let samples = frames_to_push.saturating_mul(usize::from(src_channels));
+                        let routed_buf;
+                        let slice_to_push = if let Some(route) = input_route {
+                            routed_buf = deinterleave_block_for_route(
+                                &block[skip_samples..skip_samples + samples],
+                                usize::from(src_channels),
+                                &route,
+                            );
+                            routed_buf.as_slice()
+                        } else {
+                            &block[skip_samples..skip_samples + samples]
+                        };
                         let accepted = yeban_engine::record::push_input_block(
                             &mut sender,
-                            &block[skip_samples..skip_samples + samples],
+                            slice_to_push,
                             channels,
                         );
                         pushed_worker
@@ -1731,6 +1747,28 @@ pub struct ChannelRoute {
     pub start_ch: u16,
     /// Number of channels to extract (`1` = mono, `2` = stereo pair).
     pub width: u16,
+}
+
+impl ChannelRoute {
+    /// Convert a model-level [`yeban_model::TrackInputRouting`] into a capture [`ChannelRoute`].
+    #[must_use]
+    pub const fn from_track_routing(
+        track_id: yeban_model::EntityId,
+        routing: yeban_model::TrackInputRouting,
+    ) -> Self {
+        match routing {
+            yeban_model::TrackInputRouting::Mono { channel } => Self {
+                track_id,
+                start_ch: channel,
+                width: 1,
+            },
+            yeban_model::TrackInputRouting::StereoPair { start_channel } => Self {
+                track_id,
+                start_ch: start_channel,
+                width: 2,
+            },
+        }
+    }
 }
 
 /// Extract a single route's interleaved samples from a multi-channel hardware block.

@@ -1,0 +1,377 @@
+import { Tokens, UiText, UiMonoText, UiTitleText } from "../tokens.slint";
+
+export component ModPanel inherits Rectangle {
+    in property <string> track-label: "";
+    in property <[string]> route-ids: [];
+    in property <[string]> route-sources: [];
+    in property <[string]> route-targets: [];
+    in property <[string]> route-depths: [];
+    in property <[bool]> route-enabled: [];
+
+    in-out property <int> draft-source-kind: 0; // 0..3 LFO Sine/Tri/Saw/Square, 4 RandomSnh, 5 EnvFollower
+    in-out property <int> draft-target-kind: 0; // 0 TrackVolume, 1 TrackPan
+    in-out property <float> draft-rate-hz: 1.0;
+    in-out property <float> draft-depth: -6.0;
+
+    callback cycle-source();
+    callback cycle-target();
+    callback adjust-rate(float);
+    callback adjust-depth(float);
+    callback add-route();
+    callback toggle-route(string);
+    callback adjust-route-depth(string, float);
+    callback remove-route(string);
+    callback close();
+
+    background: Tokens.texture-physical ? Tokens.panel-brush : Tokens.bg-panel;
+    border-width: 1px;
+    border-color: Tokens.line-strong;
+    clip: true;
+
+    accessible-role: region;
+    accessible-id: "mod-panel";
+    accessible-label: @tr("调制矩阵面板");
+    accessible-value: "" + root.route-ids.length;
+
+    Rectangle {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: 36px;
+        background: Tokens.texture-physical ? Tokens.panel-alt-brush : Tokens.bg-panel-alt;
+
+        UiTitleText {
+            x: Tokens.space-6;
+            y: 0;
+            width: parent.width - 64px;
+            height: parent.height;
+            text: @tr("调制 ({}) · {}", root.route-ids.length, root.track-label);
+            color: Tokens.gold-bright;
+            font-size: Tokens.font-size-lg;
+            overflow: elide;
+            accessible-role: text;
+            accessible-id: "mod-panel-title";
+            accessible-label: @tr("调制矩阵面板，{}", root.track-label);
+        }
+
+        Rectangle {
+            x: parent.width - 28px;
+            y: 8px;
+            width: 20px;
+            height: 20px;
+            background: Tokens.texture-physical ? Tokens.void-brush : Tokens.bg-void;
+            border-radius: Tokens.radius-sm;
+            border-width: 1px;
+            border-color: Tokens.line;
+            accessible-role: button;
+            accessible-id: "mod-panel-close";
+            accessible-label: @tr("关闭调制矩阵面板");
+            accessible-action-default => { root.close(); }
+
+            UiText {
+                x: 0;
+                y: 0;
+                width: parent.width;
+                height: parent.height;
+                text: "×";
+                color: Tokens.ink-1;
+                font-size: Tokens.font-size-md;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+
+            TouchArea {
+                mouse-cursor: MouseCursor.pointer;
+                clicked => { root.close(); }
+            }
+        }
+    }
+
+    VerticalLayout {
+        x: Tokens.space-6;
+        y: 44px;
+        width: parent.width - Tokens.space-6 * 2;
+        height: parent.height - 52px;
+        spacing: 8px;
+
+        // Quick-add controls
+        Rectangle {
+            height: 92px;
+            border-radius: Tokens.radius-sm;
+            border-width: 1px;
+            border-color: Tokens.line;
+            background: Tokens.bg-lane2;
+
+            VerticalLayout {
+                padding: 8px;
+                spacing: 6px;
+
+                HorizontalLayout {
+                    spacing: 6px;
+                    height: 22px;
+
+                    Rectangle {
+                        horizontal-stretch: 1;
+                        border-radius: 3px;
+                        border-width: 1px;
+                        border-color: Tokens.line;
+                        background: Tokens.bg-panel;
+                        accessible-role: button;
+                        accessible-id: "mod-panel-source-cycle";
+                        accessible-label: @tr("切换调制源类型");
+                        accessible-action-default => { root.cycle-source(); }
+                        UiText {
+                            text: root.draft-source-kind == 0 ? @tr("源: LFO 正弦")
+                                : (root.draft-source-kind == 1 ? @tr("源: LFO 三角")
+                                : (root.draft-source-kind == 2 ? @tr("源: LFO 锯齿")
+                                : (root.draft-source-kind == 3 ? @tr("源: LFO 方波")
+                                : (root.draft-source-kind == 4 ? @tr("源: 随机采样保持")
+                                : @tr("源: 包络跟随")))));
+                            font-size: Tokens.font-size-xs;
+                            color: Tokens.ink-1;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        TouchArea {
+                            mouse-cursor: MouseCursor.pointer;
+                            clicked => { root.cycle-source(); }
+                        }
+                    }
+
+                    Rectangle {
+                        horizontal-stretch: 1;
+                        border-radius: 3px;
+                        border-width: 1px;
+                        border-color: Tokens.line;
+                        background: Tokens.bg-panel;
+                        accessible-role: button;
+                        accessible-id: "mod-panel-target-cycle";
+                        accessible-label: @tr("切换调制目标参数");
+                        accessible-action-default => { root.cycle-target(); }
+                        UiText {
+                            text: root.draft-target-kind == 0 ? @tr("目标: 轨道音量") : @tr("目标: 轨道声像");
+                            font-size: Tokens.font-size-xs;
+                            color: Tokens.ink-1;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        TouchArea {
+                            mouse-cursor: MouseCursor.pointer;
+                            clicked => { root.cycle-target(); }
+                        }
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 6px;
+                    height: 22px;
+
+                    UiMonoText {
+                        text: @tr("速率 {} Hz", Math.round(root.draft-rate-hz * 10.0) / 10.0);
+                        font-size: Tokens.font-size-xs;
+                        color: Tokens.ink-2;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                    }
+                    Rectangle {
+                        width: 22px;
+                        border-radius: 3px;
+                        border-width: 1px;
+                        border-color: Tokens.line;
+                        background: Tokens.bg-panel;
+                        accessible-role: button;
+                        accessible-id: "mod-panel-rate-down";
+                        accessible-label: @tr("降低调制速率");
+                        accessible-action-default => { root.adjust-rate(-0.5); }
+                        UiMonoText { text: "-"; horizontal-alignment: center; vertical-alignment: center; color: Tokens.ink-1; }
+                        TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { root.adjust-rate(-0.5); } }
+                    }
+                    Rectangle {
+                        width: 22px;
+                        border-radius: 3px;
+                        border-width: 1px;
+                        border-color: Tokens.line;
+                        background: Tokens.bg-panel;
+                        accessible-role: button;
+                        accessible-id: "mod-panel-rate-up";
+                        accessible-label: @tr("提高调制速率");
+                        accessible-action-default => { root.adjust-rate(0.5); }
+                        UiMonoText { text: "+"; horizontal-alignment: center; vertical-alignment: center; color: Tokens.ink-1; }
+                        TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { root.adjust-rate(0.5); } }
+                    }
+
+                    UiMonoText {
+                        text: root.draft-target-kind == 0
+                            ? @tr("深度 {} dB", Math.round(root.draft-depth * 10.0) / 10.0)
+                            : @tr("深度 {}", Math.round(root.draft-depth * 100.0) / 100.0);
+                        font-size: Tokens.font-size-xs;
+                        color: Tokens.ink-2;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                    }
+                    Rectangle {
+                        width: 22px;
+                        border-radius: 3px;
+                        border-width: 1px;
+                        border-color: Tokens.line;
+                        background: Tokens.bg-panel;
+                        accessible-role: button;
+                        accessible-id: "mod-panel-depth-down";
+                        accessible-label: @tr("减小调制深度");
+                        accessible-action-default => { root.adjust-depth(root.draft-target-kind == 0 ? -3.0 : -0.25); }
+                        UiMonoText { text: "-"; horizontal-alignment: center; vertical-alignment: center; color: Tokens.ink-1; }
+                        TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { root.adjust-depth(root.draft-target-kind == 0 ? -3.0 : -0.25); } }
+                    }
+                    Rectangle {
+                        width: 22px;
+                        border-radius: 3px;
+                        border-width: 1px;
+                        border-color: Tokens.line;
+                        background: Tokens.bg-panel;
+                        accessible-role: button;
+                        accessible-id: "mod-panel-depth-up";
+                        accessible-label: @tr("增大调制深度");
+                        accessible-action-default => { root.adjust-depth(root.draft-target-kind == 0 ? 3.0 : 0.25); }
+                        UiMonoText { text: "+"; horizontal-alignment: center; vertical-alignment: center; color: Tokens.ink-1; }
+                        TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { root.adjust-depth(root.draft-target-kind == 0 ? 3.0 : 0.25); } }
+                    }
+                }
+
+                Rectangle {
+                    height: 24px;
+                    border-radius: 3px;
+                    border-width: 1px;
+                    border-color: Tokens.accent;
+                    background: Tokens.accent.with-alpha(0.2);
+                    accessible-role: button;
+                    accessible-id: "mod-panel-add-route";
+                    accessible-label: @tr("添加调制路由到当前轨道");
+                    accessible-action-default => { root.add-route(); }
+                    UiText {
+                        text: @tr("+ 添加调制路由（当前轨道）");
+                        font-size: Tokens.font-size-xs;
+                        color: Tokens.accent;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    TouchArea {
+                        mouse-cursor: MouseCursor.pointer;
+                        clicked => { root.add-route(); }
+                    }
+                }
+            }
+        }
+
+        if root.route-ids.length == 0 : UiMonoText {
+            text: @tr("当前工程没有调制路由，点击上方按钮添加");
+            font-size: Tokens.font-size-xs;
+            color: Tokens.ink-2;
+            horizontal-alignment: center;
+        }
+
+        Flickable {
+            vertical-stretch: 1;
+            viewport-height: route-col.preferred-height;
+
+            route-col := VerticalLayout {
+                width: parent.width;
+                spacing: 6px;
+
+                for rid[idx] in root.route-ids : Rectangle {
+                    height: 50px;
+                    border-radius: Tokens.radius-sm;
+                    border-width: 1px;
+                    border-color: root.route-enabled[idx] ? Tokens.line-strong : Tokens.line;
+                    background: root.route-enabled[idx] ? Tokens.bg-lane2 : Tokens.bg-void;
+
+                    VerticalLayout {
+                        padding: 6px;
+                        spacing: 4px;
+
+                        HorizontalLayout {
+                            spacing: 6px;
+                            UiText {
+                                text: root.route-sources[idx];
+                                font-size: Tokens.font-size-xs;
+                                color: Tokens.ink-1;
+                                overflow: elide;
+                                horizontal-stretch: 1;
+                            }
+                            UiMonoText {
+                                text: root.route-depths[idx];
+                                font-size: Tokens.font-size-xs;
+                                color: Tokens.accent;
+                            }
+                        }
+
+                        HorizontalLayout {
+                            spacing: 4px;
+                            height: 18px;
+                            UiText {
+                                text: root.route-targets[idx];
+                                font-size: Tokens.font-size-xs;
+                                color: Tokens.ink-2;
+                                overflow: elide;
+                                horizontal-stretch: 1;
+                            }
+                            Rectangle {
+                                width: 34px;
+                                border-radius: 3px;
+                                border-width: 1px;
+                                border-color: root.route-enabled[idx] ? Tokens.accent : Tokens.line;
+                                background: root.route-enabled[idx] ? Tokens.accent.with-alpha(0.2) : Tokens.bg-panel;
+                                accessible-role: button;
+                                accessible-id: "mod-route-" + idx + "-toggle";
+                                accessible-label: root.route-enabled[idx] ? @tr("禁用调制路由") : @tr("启用调制路由");
+                                UiText {
+                                    text: root.route-enabled[idx] ? @tr("开") : @tr("关");
+                                    font-size: Tokens.font-size-xs;
+                                    color: root.route-enabled[idx] ? Tokens.accent : Tokens.ink-2;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                                TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { root.toggle-route(rid); } }
+                            }
+                            Rectangle {
+                                width: 18px;
+                                border-radius: 3px;
+                                border-width: 1px;
+                                border-color: Tokens.line;
+                                background: Tokens.bg-panel;
+                                accessible-role: button;
+                                accessible-id: "mod-route-" + idx + "-depth-down";
+                                accessible-label: @tr("减小该路由深度");
+                                UiMonoText { text: "-"; horizontal-alignment: center; vertical-alignment: center; color: Tokens.ink-1; }
+                                TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { root.adjust-route-depth(rid, -1.0); } }
+                            }
+                            Rectangle {
+                                width: 18px;
+                                border-radius: 3px;
+                                border-width: 1px;
+                                border-color: Tokens.line;
+                                background: Tokens.bg-panel;
+                                accessible-role: button;
+                                accessible-id: "mod-route-" + idx + "-depth-up";
+                                accessible-label: @tr("增大该路由深度");
+                                UiMonoText { text: "+"; horizontal-alignment: center; vertical-alignment: center; color: Tokens.ink-1; }
+                                TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { root.adjust-route-depth(rid, 1.0); } }
+                            }
+                            Rectangle {
+                                width: 28px;
+                                border-radius: 3px;
+                                border-width: 1px;
+                                border-color: Tokens.line;
+                                background: Tokens.bg-panel;
+                                accessible-role: button;
+                                accessible-id: "mod-route-" + idx + "-delete";
+                                accessible-label: @tr("删除该调制路由");
+                                UiText { text: @tr("删"); font-size: Tokens.font-size-xs; color: Tokens.ink-2; horizontal-alignment: center; vertical-alignment: center; }
+                                TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { root.remove-route(rid); } }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

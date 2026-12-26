@@ -1,0 +1,320 @@
+import { Tokens, UiText, UiMonoText, UiTitleText, ImeAwareTextInput } from "../tokens.slint";
+
+export component ChordPanel inherits Rectangle {
+    in property <[string]> chord-ids: [];
+    in property <[string]> chord-symbols: [];
+    in property <[string]> chord-positions: [];
+    in property <[string]> chord-durations: [];
+
+    in-out property <string> draft-symbol: "C";
+    in-out property <int> draft-duration-beats: 4;
+
+    callback add-chord(string, int);
+    callback auto-detect();
+    callback clear-all();
+    callback jump-chord(string);
+    callback delete-chord(string);
+    callback request-focus-shortcut-layer();
+    callback close();
+
+    background: Tokens.texture-physical ? Tokens.panel-brush : Tokens.bg-panel;
+    border-width: 1px;
+    border-color: Tokens.line-strong;
+    clip: true;
+
+    accessible-role: region;
+    accessible-id: "chord-panel";
+    accessible-label: @tr("和弦轨道编辑器");
+    accessible-value: "" + root.chord-ids.length;
+
+    Rectangle {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: 36px;
+        background: Tokens.texture-physical ? Tokens.panel-alt-brush : Tokens.bg-panel-alt;
+
+        UiTitleText {
+            x: Tokens.space-6;
+            y: 0;
+            width: parent.width - 64px;
+            height: parent.height;
+            text: @tr("和弦轨道 ({})", root.chord-ids.length);
+            color: Tokens.gold-bright;
+            font-size: Tokens.font-size-lg;
+            overflow: elide;
+            accessible-role: text;
+            accessible-id: "chord-panel-title";
+            accessible-label: @tr("和弦轨道编辑器");
+        }
+
+        Rectangle {
+            x: parent.width - 28px;
+            y: 8px;
+            width: 20px;
+            height: 20px;
+            background: Tokens.texture-physical ? Tokens.void-brush : Tokens.bg-void;
+            border-radius: Tokens.radius-sm;
+            border-width: 1px;
+            border-color: Tokens.line;
+            accessible-role: button;
+            accessible-id: "chord-panel-close";
+            accessible-label: @tr("关闭和弦轨道编辑器");
+            accessible-action-default => { root.close(); }
+
+            UiText {
+                x: 0;
+                y: 0;
+                width: parent.width;
+                height: parent.height;
+                text: "×";
+                color: Tokens.ink-1;
+                font-size: Tokens.font-size-md;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+
+            TouchArea {
+                mouse-cursor: MouseCursor.pointer;
+                clicked => { root.close(); }
+            }
+        }
+    }
+
+    VerticalLayout {
+        x: Tokens.space-6;
+        y: 44px;
+        width: parent.width - Tokens.space-6 * 2;
+        height: parent.height - 52px;
+        spacing: 8px;
+
+        // Add row
+        HorizontalLayout {
+            spacing: 6px;
+            height: 26px;
+
+            ImeAwareTextInput {
+                accessible-id: "chord-panel-symbol-input";
+                accessible-role: text-input;
+                accessible-label: @tr("和弦记号输入");
+                accessible-value: root.draft-symbol;
+                accessible-read-only: false;
+                horizontal-stretch: 1;
+                text <=> root.draft-symbol;
+                font-size: Tokens.font-size-xs;
+                accepted => {
+                    root.add-chord(root.draft-symbol, root.draft-duration-beats);
+                    root.request-focus-shortcut-layer();
+                }
+            }
+
+            Rectangle {
+                width: 48px;
+                border-radius: 3px;
+                border-width: 1px;
+                border-color: Tokens.line;
+                background: Tokens.bg-lane2;
+                accessible-role: button;
+                accessible-id: "chord-panel-duration-cycle";
+                accessible-label: @tr("切换和弦时值（拍数）");
+                accessible-action-default => {
+                    root.draft-duration-beats = root.draft-duration-beats == 2 ? 4 : (root.draft-duration-beats == 4 ? 8 : 2);
+                }
+                UiMonoText {
+                    text: @tr("{} 拍", root.draft-duration-beats);
+                    font-size: Tokens.font-size-xs;
+                    color: Tokens.ink-1;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                TouchArea {
+                    mouse-cursor: MouseCursor.pointer;
+                    clicked => {
+                        root.draft-duration-beats = root.draft-duration-beats == 2 ? 4 : (root.draft-duration-beats == 4 ? 8 : 2);
+                    }
+                }
+            }
+
+            Rectangle {
+                width: 56px;
+                border-radius: 3px;
+                border-width: 1px;
+                border-color: Tokens.accent;
+                background: Tokens.accent.with-alpha(0.2);
+                accessible-role: button;
+                accessible-id: "chord-panel-add";
+                accessible-label: @tr("在播放头添加和弦");
+                accessible-action-default => {
+                    root.add-chord(root.draft-symbol, root.draft-duration-beats);
+                }
+                UiText {
+                    text: @tr("添加");
+                    font-size: Tokens.font-size-xs;
+                    color: Tokens.accent;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                TouchArea {
+                    mouse-cursor: MouseCursor.pointer;
+                    clicked => {
+                        root.add-chord(root.draft-symbol, root.draft-duration-beats);
+                    }
+                }
+            }
+        }
+
+        // Quick preset buttons
+        HorizontalLayout {
+            spacing: 4px;
+            height: 22px;
+            for sym[pidx] in ["C", "Am", "F", "G", "Dm7", "G7"] : Rectangle {
+                horizontal-stretch: 1;
+                border-radius: 3px;
+                border-width: 1px;
+                border-color: Tokens.line;
+                background: Tokens.bg-lane2;
+                accessible-role: button;
+                accessible-id: "chord-panel-preset-" + pidx;
+                accessible-label: @tr("快速添加和弦 {}", sym);
+                UiMonoText {
+                    text: sym;
+                    font-size: Tokens.font-size-xs;
+                    color: Tokens.ink-1;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                TouchArea {
+                    mouse-cursor: MouseCursor.pointer;
+                    clicked => {
+                        root.draft-symbol = sym;
+                        root.add-chord(sym, root.draft-duration-beats);
+                    }
+                }
+            }
+        }
+
+        // Auto-detect & Clear row
+        HorizontalLayout {
+            spacing: 6px;
+            height: 24px;
+            Rectangle {
+                horizontal-stretch: 1;
+                border-radius: 3px;
+                border-width: 1px;
+                border-color: Tokens.accent;
+                background: Tokens.accent.with-alpha(0.14);
+                accessible-role: button;
+                accessible-id: "chord-panel-auto-detect";
+                accessible-label: @tr("从 MIDI 音符自动识别和弦");
+                accessible-action-default => { root.auto-detect(); }
+                UiText {
+                    text: @tr("从 MIDI 自动识别");
+                    font-size: Tokens.font-size-xs;
+                    color: Tokens.accent;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { root.auto-detect(); } }
+            }
+            Rectangle {
+                width: 68px;
+                border-radius: 3px;
+                border-width: 1px;
+                border-color: Tokens.line;
+                background: Tokens.bg-lane2;
+                accessible-role: button;
+                accessible-id: "chord-panel-clear";
+                accessible-label: @tr("清空全部和弦标记");
+                accessible-action-default => { root.clear-all(); }
+                UiText {
+                    text: @tr("清空");
+                    font-size: Tokens.font-size-xs;
+                    color: Tokens.ink-2;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { root.clear-all(); } }
+            }
+        }
+
+        if root.chord-ids.length == 0 : UiMonoText {
+            text: @tr("尚无和弦标记；可手动添加或从 MIDI 自动识别");
+            font-size: Tokens.font-size-xs;
+            color: Tokens.ink-2;
+            horizontal-alignment: center;
+        }
+
+        Flickable {
+            vertical-stretch: 1;
+            viewport-height: chord-col.preferred-height;
+
+            chord-col := VerticalLayout {
+                width: parent.width;
+                spacing: 4px;
+
+                for cid[idx] in root.chord-ids : Rectangle {
+                    height: 30px;
+                    border-radius: Tokens.radius-sm;
+                    border-width: 1px;
+                    border-color: Tokens.line;
+                    background: Tokens.bg-lane2;
+
+                    HorizontalLayout {
+                        padding-left: 6px;
+                        padding-right: 6px;
+                        spacing: 6px;
+                        alignment: center;
+
+                        UiMonoText {
+                            text: root.chord-positions[idx];
+                            font-size: Tokens.font-size-xs;
+                            color: Tokens.ink-2;
+                            width: 44px;
+                            vertical-alignment: center;
+                        }
+                        UiMonoText {
+                            text: root.chord-symbols[idx];
+                            font-size: Tokens.font-size-sm;
+                            color: Tokens.gold-bright;
+                            horizontal-stretch: 1;
+                            vertical-alignment: center;
+                        }
+                        UiMonoText {
+                            text: root.chord-durations[idx];
+                            font-size: Tokens.font-size-xs;
+                            color: Tokens.ink-2;
+                            width: 44px;
+                            vertical-alignment: center;
+                        }
+                        Rectangle {
+                            width: 34px;
+                            height: 20px;
+                            border-radius: 3px;
+                            border-width: 1px;
+                            border-color: Tokens.line;
+                            background: Tokens.bg-panel;
+                            accessible-role: button;
+                            accessible-id: "chord-item-" + idx + "-jump";
+                            accessible-label: @tr("跳转到和弦 {}", root.chord-symbols[idx]);
+                            UiText { text: @tr("跳转"); font-size: Tokens.font-size-xs; color: Tokens.ink-1; horizontal-alignment: center; vertical-alignment: center; }
+                            TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { root.jump-chord(cid); } }
+                        }
+                        Rectangle {
+                            width: 28px;
+                            height: 20px;
+                            border-radius: 3px;
+                            border-width: 1px;
+                            border-color: Tokens.line;
+                            background: Tokens.bg-panel;
+                            accessible-role: button;
+                            accessible-id: "chord-item-" + idx + "-delete";
+                            accessible-label: @tr("删除和弦 {}", root.chord-symbols[idx]);
+                            UiText { text: @tr("删"); font-size: Tokens.font-size-xs; color: Tokens.ink-2; horizontal-alignment: center; vertical-alignment: center; }
+                            TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { root.delete-chord(cid); } }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

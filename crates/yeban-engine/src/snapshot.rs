@@ -11,7 +11,8 @@ use yeban_model::project::DEFAULT_BPM;
 use yeban_model::time_math::TempoMap;
 use yeban_model::{
     AssetHash, AutomationLane, AutomationTarget, BlockSize, ClipContent, CurveType, EntityId,
-    LaneChainDef, MidiNote, ModelError, RoutingGraph, TrackKind, TrackV3, YebanProjectV1,
+    LaneChainDef, MidiNote, ModSource, ModWaveform, ModelError, RoutingGraph, TrackKind, TrackV3,
+    YebanProjectV1,
 };
 use yeban_sfz::modulation::tune_ratio_from_cents;
 
@@ -635,6 +636,154 @@ pub enum FrozenAudioError {
     },
 }
 
+/// 实时调制源（零堆分配、`Copy`；包络跟随系数已在控制线程预计算）。
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum RtModSource {
+    /// 低频振荡器。
+    Lfo {
+        /// 波形类型。
+        waveform: ModWaveform,
+        /// 振荡频率（Hz）。
+        rate_hz: f32,
+        /// 初始归一化相位（0..1）。
+        phase: f32,
+    },
+    /// 确定性随机采样保持。
+    RandomSnh {
+        /// 保持刷新速率（Hz）。
+        rate_hz: f32,
+        /// 随机种子。
+        seed: u64,
+    },
+    /// 轨级包络跟随器（一阶峰值检波）。
+    EnvFollower {
+        /// 源轨道标识。
+        source_track_id: EntityId,
+        /// 预计算的起音系数。
+        attack_coeff: f32,
+        /// 预计算的释放系数。
+        release_coeff: f32,
+    },
+}
+
+/// 实时调制目标（当前覆盖轨/主总线音量与声像，零堆分配、`Copy`）。
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum RtModTarget {
+    /// 轨道或主总线音量（dB 偏移）。
+    TrackVolume {
+        /// 目标轨道标识。
+        track_id: EntityId,
+        /// 静态推子 dB 值。
+        static_db: f32,
+        /// 静态推子线性增益。
+        static_gain: f32,
+    },
+    /// 轨道或主总线声像（归一化偏移）。
+    TrackPan {
+        /// 目标轨道标识。
+        track_id: EntityId,
+        /// 静态声像位置（-1..1）。
+        static_pan: f32,
+    },
+}
+
+/// 预编译的实时调制路由条目。
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CompiledModRoute {
+    /// 调制源。
+    pub source: RtModSource,
+    /// 调制目标。
+    pub target: RtModTarget,
+    /// 调制深度（目标单位）。
+    pub depth: f32,
+}
+
+fn compile_env_coeff(ms: f32, sample_rate: u32) -> f32 {
+    if !ms.is_finite() || ms <= 0.0 || sample_rate == 0 {
+        0.0
+    } else {
+        libm::expf(-1000.0 / (ms * sample_rate as f32))
+    }
+}
+
+fn compile_mod_routes(project: &YebanProjectV1, sample_rate: u32) -> Arc<[CompiledModRoute]> {
+    let mut compiled = Vec::new();
+    for route in &project.mod_routes {
+        if !route.enabled || !route.depth.is_finite() || route.depth == 0.0 {
+            continue;
+        }
+        let source = match &route.source {
+            ModSource::Lfo {
+                waveform,
+                rate_hz,
+                phase,
+            } => {
+                if !rate_hz.is_finite() || *rate_hz <= 0.0 || !phase.is_finite() {
+                    continue;
+                }
+                RtModSource::Lfo {
+                    waveform: *waveform,
+                    rate_hz: *rate_hz,
+                    phase: *phase,
+                }
+            }
+            ModSource::RandomSnh { rate_hz, seed } => {
+                if !rate_hz.is_finite() || *rate_hz <= 0.0 {
+                    continue;
+                }
+                RtModSource::RandomSnh {
+                    rate_hz: *rate_hz,
+                    seed: *seed,
+                }
+            }
+            ModSource::EnvFollower {
+                source_track_id,
+                attack_ms,
+                release_ms,
+            } => {
+                if !project.tracks.contains_key(source_track_id) {
+                    continue;
+                }
+                RtModSource::EnvFollower {
+                    source_track_id: *source_track_id,
+                    attack_coeff: compile_env_coeff(*attack_ms, sample_rate),
+                    release_coeff: compile_env_coeff(*release_ms, sample_rate),
+                }
+            }
+        };
+        let target = match route.target {
+            AutomationTarget::TrackVolume { track_id } => {
+                let Some(track) = project.tracks.get(&track_id) else {
+                    continue;
+                };
+                let static_db = track.volume_db;
+                let static_gain = crate::synth::track_gain(static_db);
+                RtModTarget::TrackVolume {
+                    track_id,
+                    static_db,
+                    static_gain,
+                }
+            }
+            AutomationTarget::TrackPan { track_id } => {
+                let Some(track) = project.tracks.get(&track_id) else {
+                    continue;
+                };
+                RtModTarget::TrackPan {
+                    track_id,
+                    static_pan: track.pan,
+                }
+            }
+            _ => continue,
+        };
+        compiled.push(CompiledModRoute {
+            source,
+            target,
+            depth: route.depth,
+        });
+    }
+    Arc::from(compiled)
+}
+
 /// 不可变引擎快照：音频线程在每个渲染量子边界读取的唯一权威运行态
 #[derive(Clone, Debug, PartialEq)]
 pub struct EngineSnapshot {
@@ -705,6 +854,8 @@ pub struct EngineSnapshot {
     lane_chains: BTreeMap<EntityId, Vec<LaneGroupParams>>,
     /// ⭐ 与 [`Self::lane_chains`] 同轨同序的**分调度表**：每轨
     lane_schedules: BTreeMap<EntityId, Vec<NoteSchedule>>,
+    /// 预编译的实时调制路由（控制线程编译，音频线程零分配只读）。
+    mod_routes: Arc<[CompiledModRoute]>,
 }
 
 impl EngineSnapshot {
@@ -970,6 +1121,7 @@ impl EngineSnapshot {
                     .ok_or(SnapshotError::InvalidMeterGrid)?;
             Some(Arc::new(grid))
         };
+        let mod_routes = compile_mod_routes(project, project.audio_config.sample_rate.hz());
         Self::from_parts(
             revision,
             project.audio_config.sample_rate.hz(),
@@ -982,6 +1134,7 @@ impl EngineSnapshot {
         )
         .map(|snapshot| {
             snapshot
+                .with_mod_routes(mod_routes)
                 .with_macro_midi_cc(macro_overrides.midi_cc)
                 .with_lane_chains(lane_chains, routing_graph)
                 .with_schedules(schedules, dropped)
@@ -1075,7 +1228,21 @@ impl EngineSnapshot {
             frozen_audio: BTreeMap::new(),
             lane_chains: BTreeMap::new(),
             lane_schedules: BTreeMap::new(),
+            mod_routes: Arc::from([]),
         })
+    }
+
+    /// 附上预编译的实时调制路由（构造期允许分配）。
+    #[must_use]
+    pub fn with_mod_routes(mut self, mod_routes: Arc<[CompiledModRoute]>) -> Self {
+        self.mod_routes = mod_routes;
+        self
+    }
+
+    /// 预编译的实时调制路由列表。
+    #[must_use]
+    pub fn mod_routes(&self) -> &[CompiledModRoute] {
+        &self.mod_routes
     }
 
     /// 附上音符调度表（构造期**允许分配**：这一步在控制线程上）。
@@ -1530,6 +1697,7 @@ impl EngineSnapshot {
             || prev.transport != next.transport
             || prev.assets != next.assets
             || prev.embedded_samples != next.embedded_samples
+            || prev.mod_routes != next.mod_routes
             || prev.tracks.len() != next.tracks.len()
         {
             return None;
@@ -1606,11 +1774,7 @@ impl EngineSnapshot {
         let sample_rate_f32 = self.sample_rate as f32;
         for track_id in dirty_tracks {
             let track = next.tracks.get(&track_id)?;
-            let audible = updated
-                .audible_tracks
-                .get(&track_id)
-                .copied()
-                .unwrap_or(!track.mute);
+            let audible = !track.mute;
             let (schedule, dropped) = project_single_track_schedule(
                 next,
                 track,
@@ -2250,7 +2414,11 @@ fn project_schedules(
     let mut dropped = 0u64;
 
     for (id, track) in &project.tracks {
-        let audible = audible_map.get(id).copied().unwrap_or(!track.mute);
+        // Keep unmuted tracks' scheduled notes at their fader level so switching
+        // monitor solo mode (SIP <-> PFL <-> AFL) at runtime works without rebuild.
+        // SIP gating is enforced per-block in `rt::render` via `is_track_audible`.
+        let audible = !track.mute;
+        let _ = audible_map.get(id);
         let (schedule, track_dropped) = project_single_track_schedule(
             project,
             track,

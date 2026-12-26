@@ -1542,6 +1542,378 @@ pub(super) fn preview_macro_value(ui: &MainWindow, macro_index: usize, value: f3
     }
 }
 
+/// 调制矩阵面板的写入面（`Op::SetModRoute` / `Op::RemoveModRoute`）。
+pub fn wire_mod_panel(ui: &MainWindow, port: &Rc<UndoPort>) {
+    let weak = ui.as_weak();
+    ui.on_mod_panel_cycle_source({
+        let weak = weak.clone();
+        move || {
+            if let Some(ui) = weak.upgrade() {
+                ui.set_mod_draft_source_kind((ui.get_mod_draft_source_kind() + 1) % 6);
+            }
+        }
+    });
+    ui.on_mod_panel_cycle_target({
+        let weak = weak.clone();
+        move || {
+            if let Some(ui) = weak.clone().upgrade() {
+                let next = (ui.get_mod_draft_target_kind() + 1) % 2;
+                ui.set_mod_draft_target_kind(next);
+                ui.set_mod_draft_depth(if next == 0 { -6.0 } else { 0.5 });
+            }
+        }
+    });
+    ui.on_mod_panel_adjust_rate({
+        let weak = weak.clone();
+        move |delta: f32| {
+            if let Some(ui) = weak.upgrade() {
+                let next = (ui.get_mod_draft_rate_hz() + delta).clamp(0.1, 20.0);
+                ui.set_mod_draft_rate_hz((next * 10.0).round() / 10.0);
+            }
+        }
+    });
+    ui.on_mod_panel_adjust_depth({
+        let weak = weak.clone();
+        move |delta: f32| {
+            if let Some(ui) = weak.upgrade() {
+                let (lo, hi) = if ui.get_mod_draft_target_kind() == 0 {
+                    (-48.0, 24.0)
+                } else {
+                    (-1.0, 1.0)
+                };
+                let next = (ui.get_mod_draft_depth() + delta).clamp(lo, hi);
+                ui.set_mod_draft_depth((next * 100.0).round() / 100.0);
+            }
+        }
+    });
+    ui.on_mod_panel_add_route({
+        let weak = weak.clone();
+        let port = Rc::clone(port);
+        move || {
+            let ui = upgrade_ui!(weak);
+            let source_kind = ui.get_mod_draft_source_kind();
+            let target_kind = ui.get_mod_draft_target_kind();
+            let rate_hz = ui.get_mod_draft_rate_hz().clamp(0.1, 20.0);
+            let depth = ui.get_mod_draft_depth();
+            let op_opt = port.with_project(|project| {
+                let track = display_track(&ui, project)?;
+                let source = match source_kind {
+                    0 => yeban_model::ModSource::Lfo {
+                        waveform: yeban_model::ModWaveform::Sine,
+                        rate_hz,
+                        phase: 0.0,
+                    },
+                    1 => yeban_model::ModSource::Lfo {
+                        waveform: yeban_model::ModWaveform::Triangle,
+                        rate_hz,
+                        phase: 0.0,
+                    },
+                    2 => yeban_model::ModSource::Lfo {
+                        waveform: yeban_model::ModWaveform::Saw,
+                        rate_hz,
+                        phase: 0.0,
+                    },
+                    3 => yeban_model::ModSource::Lfo {
+                        waveform: yeban_model::ModWaveform::Square,
+                        rate_hz,
+                        phase: 0.0,
+                    },
+                    4 => yeban_model::ModSource::RandomSnh { rate_hz, seed: 1 },
+                    _ => yeban_model::ModSource::EnvFollower {
+                        source_track_id: track.id,
+                        attack_ms: 10.0,
+                        release_ms: 120.0,
+                    },
+                };
+                let target = if target_kind == 0 {
+                    yeban_model::AutomationTarget::TrackVolume { track_id: track.id }
+                } else {
+                    yeban_model::AutomationTarget::TrackPan { track_id: track.id }
+                };
+                let route_id = yeban_model::EntityId::new();
+                Some(yeban_model::Op::SetModRoute {
+                    route_id,
+                    old_route: None,
+                    new_route: yeban_model::ModRoute {
+                        id: route_id,
+                        source,
+                        target,
+                        depth: if depth.abs() < 1e-4 { -6.0 } else { depth },
+                        enabled: true,
+                    },
+                })
+            });
+            if let Some(Some(op)) = op_opt
+                && port
+                    .commit_ops(now_ms(), "add modulation route", vec![op])
+                    .is_ok()
+            {
+                refresh_undo_window_domains(
+                    &ui,
+                    &port,
+                    Some(crate::bridge::ProjectionDirtyDomains::DEVICES_ROUTING),
+                );
+            } else {
+                report_rejected(&ui, "添加调制路由");
+            }
+        }
+    });
+    ui.on_mod_panel_toggle_route({
+        let weak = weak.clone();
+        let port = Rc::clone(port);
+        move |rid_str| {
+            let ui = upgrade_ui!(weak);
+            let Ok(route_id) = rid_str.as_str().parse::<yeban_model::EntityId>() else {
+                return;
+            };
+            let op_opt = port.with_project(|project| {
+                let old_route = project
+                    .mod_routes
+                    .iter()
+                    .find(|r| r.id == route_id)?
+                    .clone();
+                let mut new_route = old_route.clone();
+                new_route.enabled = !old_route.enabled;
+                Some(yeban_model::Op::SetModRoute {
+                    route_id,
+                    old_route: Some(old_route),
+                    new_route,
+                })
+            });
+            if let Some(Some(op)) = op_opt
+                && port
+                    .commit_ops(now_ms(), "toggle modulation route", vec![op])
+                    .is_ok()
+            {
+                refresh_undo_window_domains(
+                    &ui,
+                    &port,
+                    Some(crate::bridge::ProjectionDirtyDomains::DEVICES_ROUTING),
+                );
+            }
+        }
+    });
+    ui.on_mod_panel_adjust_route_depth({
+        let weak = weak.clone();
+        let port = Rc::clone(port);
+        move |rid_str, dir: f32| {
+            let ui = upgrade_ui!(weak);
+            let Ok(route_id) = rid_str.as_str().parse::<yeban_model::EntityId>() else {
+                return;
+            };
+            let op_opt = port.with_project(|project| {
+                let old_route = project
+                    .mod_routes
+                    .iter()
+                    .find(|r| r.id == route_id)?
+                    .clone();
+                let mut new_route = old_route.clone();
+                let (step, lo, hi) = match old_route.target {
+                    yeban_model::AutomationTarget::TrackPan { .. } => (0.1, -1.0, 1.0),
+                    _ => (1.0, -48.0, 24.0),
+                };
+                new_route.depth = (old_route.depth + dir * step).clamp(lo, hi);
+                Some(yeban_model::Op::SetModRoute {
+                    route_id,
+                    old_route: Some(old_route),
+                    new_route,
+                })
+            });
+            if let Some(Some(op)) = op_opt
+                && port
+                    .commit_ops(now_ms(), "adjust modulation depth", vec![op])
+                    .is_ok()
+            {
+                refresh_undo_window_domains(
+                    &ui,
+                    &port,
+                    Some(crate::bridge::ProjectionDirtyDomains::DEVICES_ROUTING),
+                );
+            }
+        }
+    });
+    ui.on_mod_panel_remove_route({
+        let weak = weak.clone();
+        let port = Rc::clone(port);
+        move |rid_str| {
+            let ui = upgrade_ui!(weak);
+            let Ok(route_id) = rid_str.as_str().parse::<yeban_model::EntityId>() else {
+                return;
+            };
+            let op_opt = port.with_project(|project| {
+                let old_route = project
+                    .mod_routes
+                    .iter()
+                    .find(|r| r.id == route_id)?
+                    .clone();
+                Some(yeban_model::Op::RemoveModRoute {
+                    route_id,
+                    old_route,
+                })
+            });
+            if let Some(Some(op)) = op_opt
+                && port
+                    .commit_ops(now_ms(), "remove modulation route", vec![op])
+                    .is_ok()
+            {
+                refresh_undo_window_domains(
+                    &ui,
+                    &port,
+                    Some(crate::bridge::ProjectionDirtyDomains::DEVICES_ROUTING),
+                );
+            }
+        }
+    });
+}
+
+/// 和弦轨道编辑器的写入面（`Op::SetChords` + MIDI 自动识别）。
+pub fn wire_chord_panel(ui: &MainWindow, port: &Rc<UndoPort>) {
+    let weak = ui.as_weak();
+    ui.on_chord_panel_add({
+        let weak = weak.clone();
+        let port = Rc::clone(port);
+        move |sym_str, beats: i32| {
+            let ui = upgrade_ui!(weak);
+            let symbol = sym_str.trim().to_string();
+            if symbol.is_empty() {
+                report_notice(&ui, &crate::tr!("和弦记号不能为空"), true);
+                return;
+            }
+            let tick = u64::try_from(ui.get_playhead_ticks().max(0)).unwrap_or(0);
+            let dur_ticks = u64::try_from(beats.max(1))
+                .unwrap_or(4)
+                .saturating_mul(u64::from(yeban_model::time_math::PPQ));
+            let op_opt = port.with_project(|project| {
+                let old_chords = project.chords.clone();
+                let mut new_chords = old_chords.clone();
+                new_chords.push(yeban_model::ChordMarker {
+                    id: yeban_model::EntityId::new(),
+                    tick,
+                    duration_ticks: dur_ticks,
+                    symbol: symbol.clone(),
+                });
+                yeban_model::Op::SetChords {
+                    old_chords,
+                    new_chords,
+                }
+            });
+            if let Some(op) = op_opt
+                && port
+                    .commit_ops(now_ms(), "add chord marker", vec![op])
+                    .is_ok()
+            {
+                refresh_undo_window(&ui, &port, true);
+            } else {
+                report_rejected(&ui, "添加和弦标记");
+            }
+        }
+    });
+    ui.on_chord_panel_auto_detect({
+        let weak = weak.clone();
+        let port = Rc::clone(port);
+        move || {
+            let ui = upgrade_ui!(weak);
+            let res = port.with_project(|project| {
+                let detected = crate::bridge::detect_chords_from_midi_project(project);
+                if detected.is_empty() {
+                    return None;
+                }
+                let count = detected.len();
+                Some((
+                    count,
+                    yeban_model::Op::SetChords {
+                        old_chords: project.chords.clone(),
+                        new_chords: detected,
+                    },
+                ))
+            });
+            match res {
+                Some(Some((count, op))) => {
+                    if port
+                        .commit_ops(now_ms(), "auto detect chords", vec![op])
+                        .is_ok()
+                    {
+                        refresh_undo_window(&ui, &port, true);
+                        report_notice(&ui, &crate::trf!("已自动识别 {} 个和弦标记", count), false);
+                    } else {
+                        report_rejected(&ui, "自动识别和弦");
+                    }
+                }
+                _ => report_notice(&ui, &crate::tr!("未在 MIDI 轨道中检测到可识别和弦"), true),
+            }
+        }
+    });
+    ui.on_chord_panel_clear({
+        let weak = weak.clone();
+        let port = Rc::clone(port);
+        move || {
+            let ui = upgrade_ui!(weak);
+            let op_opt = port.with_project(|project| {
+                if project.chords.is_empty() {
+                    return None;
+                }
+                Some(yeban_model::Op::SetChords {
+                    old_chords: project.chords.clone(),
+                    new_chords: Vec::new(),
+                })
+            });
+            if let Some(Some(op)) = op_opt
+                && port
+                    .commit_ops(now_ms(), "clear chord markers", vec![op])
+                    .is_ok()
+            {
+                refresh_undo_window(&ui, &port, true);
+            }
+        }
+    });
+    ui.on_chord_panel_delete({
+        let weak = weak.clone();
+        let port = Rc::clone(port);
+        move |cid_str| {
+            let ui = upgrade_ui!(weak);
+            let Ok(cid) = cid_str.as_str().parse::<yeban_model::EntityId>() else {
+                return;
+            };
+            let op_opt = port.with_project(|project| {
+                let old_chords = project.chords.clone();
+                let new_chords: Vec<_> =
+                    old_chords.iter().filter(|c| c.id != cid).cloned().collect();
+                if new_chords.len() == old_chords.len() {
+                    return None;
+                }
+                Some(yeban_model::Op::SetChords {
+                    old_chords,
+                    new_chords,
+                })
+            });
+            if let Some(Some(op)) = op_opt
+                && port
+                    .commit_ops(now_ms(), "delete chord marker", vec![op])
+                    .is_ok()
+            {
+                refresh_undo_window(&ui, &port, true);
+            }
+        }
+    });
+    ui.on_chord_panel_jump({
+        let weak = weak.clone();
+        let port = Rc::clone(port);
+        move |cid_str| {
+            let ui = upgrade_ui!(weak);
+            let Ok(cid) = cid_str.as_str().parse::<yeban_model::EntityId>() else {
+                return;
+            };
+            if let Some(Some((tick, symbol))) = port.with_project(|project| {
+                let c = project.chords.iter().find(|c| c.id == cid)?;
+                Some((c.tick, c.symbol.clone()))
+            }) {
+                ui.set_playhead_ticks(i32::try_from(tick).unwrap_or(i32::MAX));
+                ui.set_status_chord(symbol.into());
+            }
+        }
+    });
+}
+
 /// 宏面板的**写入面**：一个滑块手势 = **恰好一次** [`UndoPort::commit_ops`]
 pub fn wire_macro_panel(ui: &MainWindow, port: &Rc<UndoPort>) {
     let weak = ui.as_weak();
@@ -3577,10 +3949,15 @@ impl ProductionLoop {
             report_notice(ui, notice, true);
         }
         apply_transport(ui, transport);
-        if let Some(project) = project
-            && !ui.get_bpm_field_editing()
-        {
-            apply_active_tempo_display(ui, active_tempo_bpm(project, transport.position_ticks));
+        if let Some(project) = project {
+            if !ui.get_bpm_field_editing() {
+                apply_active_tempo_display(ui, active_tempo_bpm(project, transport.position_ticks));
+            }
+            let live_chord =
+                crate::bridge::project_chord_label_at(project, transport.position_ticks);
+            if ui.get_status_chord().as_str() != live_chord.as_str() {
+                ui.set_status_chord(live_chord.into());
+            }
         }
         if transport_timed_out {
             let waited_ms = transport_waited.map_or(1_000, |waited| waited.as_millis());
@@ -5440,6 +5817,13 @@ impl RecordControl {
                 }
                 let take_path = self.take_path_for_new_take();
                 *self.last_take_path.borrow_mut() = take_path.clone();
+                if let crate::record_landing::RecordTarget::Track(track_id) = target {
+                    options.input_route = project_guard
+                        .as_deref()
+                        .and_then(|p| p.tracks.get(&track_id))
+                        .and_then(|t| t.input_channels)
+                        .map(|r| crate::record_wav::ChannelRoute::from_track_routing(track_id, r));
+                }
                 RecordToggle::Started(
                     recorder.start_gated_with_factory(
                         &take_path,

@@ -24,15 +24,16 @@ use crate::insert::{
 };
 use crate::meter::{MeterBank, MeterFrame, MeterPublisher, SCRATCH_METERS};
 use crate::metronome::MetronomeVoice;
-use crate::mixer::{BusLimiter, MonitorControls, MonitorSmoothers, PanLaw};
+use crate::mixer::{BusLimiter, MonitorControls, MonitorSmoothers, PanLaw, SoloMode};
 use crate::param::{ParamTable, SEND_SLOTS};
 use crate::record::RecordReceiver;
 use crate::ring::{EngineEvent, EventReceiver, SCRATCH_EVENTS};
 use crate::routing::RouteTarget;
-use crate::snapshot::{EngineSnapshot, SnapshotReader};
+use crate::snapshot::{EngineSnapshot, RtModSource, SnapshotReader};
 use crate::stats_mirror::EngineStatsMirror;
 use crate::synth::SynthEngine;
 use crate::transport::{Transport, TransportMirror};
+use yeban_model::ModWaveform;
 
 const _: () = crate::block::assert_supported_frames::<DEFAULT_BLOCK_FRAMES>();
 const _: () = assert!(SCRATCH_EVENTS >= DEFAULT_BLOCK_FRAMES);
@@ -51,6 +52,62 @@ pub const LANE_INSERT_SLOTS: usize = 64;
 
 /// ⭐ **lane 键抽头池槽位**（期 5）：一个槽位 = 一个 `(轨, 源组)` 的立体声
 pub const LANE_KEY_TAP_SLOTS: usize = 128;
+
+/// 实时调制路由最大槽位数（零堆分配预分配上限）。
+pub const MAX_MOD_ROUTES: usize = 64;
+
+/// 确定性 SplitMix64，与 `yeban-render::automation::random_snh_value` 逐位一致。
+#[inline]
+fn rt_random_snh_value(seed: u64, step: u64) -> f32 {
+    let mut z = seed ^ step.wrapping_add(0x9e37_79b9_7f4a_7c15);
+    z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+    z ^= z >> 31;
+    let unit = ((z >> 40) as f32) / ((1u32 << 24) as f32);
+    unit * 2.0 - 1.0
+}
+
+/// 零分配、`libm` L1 确定性的实时调制源求值器（与 `yeban-render` 同源）。
+#[inline]
+pub(super) fn eval_rt_mod_source(source: RtModSource, time_s: f64, env_state: f32) -> f32 {
+    let t = if time_s.is_finite() {
+        time_s.max(0.0)
+    } else {
+        0.0
+    };
+    match source {
+        RtModSource::Lfo {
+            waveform,
+            rate_hz,
+            phase,
+        } => {
+            if !rate_hz.is_finite() || rate_hz <= 0.0 || !phase.is_finite() {
+                return 0.0;
+            }
+            let p = (t * f64::from(rate_hz) + f64::from(phase)).rem_euclid(1.0);
+            match waveform {
+                ModWaveform::Sine => libm::sin(2.0 * core::f64::consts::PI * p) as f32,
+                ModWaveform::Triangle => (4.0 * (p - 0.5).abs() - 1.0) as f32,
+                ModWaveform::Saw => (2.0 * p - 1.0) as f32,
+                ModWaveform::Square => {
+                    if p < 0.5 {
+                        1.0
+                    } else {
+                        -1.0
+                    }
+                }
+            }
+        }
+        RtModSource::RandomSnh { rate_hz, seed } => {
+            if !rate_hz.is_finite() || rate_hz <= 0.0 {
+                return 0.0;
+            }
+            let step = (t * f64::from(rate_hz)).floor().max(0.0) as u64;
+            rt_random_snh_value(seed, step)
+        }
+        RtModSource::EnvFollower { .. } => env_state,
+    }
+}
 
 /// 每条 PDC 延迟线的**最大补偿延迟**（采样点）。
 pub const MAX_PDC_DELAY_FRAMES: usize = 8192;
@@ -567,6 +624,14 @@ struct BranchShare<'a> {
     bus_insert_frames: &'a mut u64,
     meter_capacity_drops: &'a mut u64,
     pan_gains: &'a [(EntityId, f32, f32)],
+    solo_mode: SoloMode,
+    cue_scratch_l: &'a mut [f32; DEFAULT_BLOCK_FRAMES],
+    cue_scratch_r: &'a mut [f32; DEFAULT_BLOCK_FRAMES],
+    cue_has_solo_tap: &'a mut bool,
+    mod_env_states: &'a mut [f32],
+    mod_gain_smoothers: &'a mut [ParamSmoother],
+    mod_gain_active: &'a mut [bool],
+    mod_pan_active: &'a mut [bool],
 }
 
 /// 渲染驱动：音频回调持有的全部可变状态。
@@ -631,6 +696,24 @@ pub struct EngineRuntime {
     /// Pre-allocated stereo cue/headphone scratch buffers (zero RT heap allocation).
     cue_scratch_l: [f32; DEFAULT_BLOCK_FRAMES],
     cue_scratch_r: [f32; DEFAULT_BLOCK_FRAMES],
+    /// 上一次同步增益门时使用的独奏监听模式（切换 SIP/PFL/AFL 时立即刷新）。
+    last_solo_mode: SoloMode,
+    /// 本量子 Cue 总线是否已写入至少一条 PFL/AFL 独奏抽头。
+    cue_has_solo_tap: bool,
+    /// 实时调制路由的包络跟随状态（零堆分配预分配）。
+    mod_env_states: Box<[f32]>,
+    /// 实时调制路由的逐轨音量比例平滑器。
+    mod_gain_smoothers: Box<[ParamSmoother]>,
+    /// 实时调制路由当前是否正在调制对应轨音量。
+    mod_gain_active: Box<[bool]>,
+    /// 实时调制路由当前是否正在调制对应轨声像。
+    mod_pan_active: Box<[bool]>,
+    /// 主总线调制路由的音量比例平滑器。
+    mod_master_gain: ParamSmoother,
+    /// 主总线当前是否有激活的音量调制路由。
+    mod_master_gain_active: bool,
+    /// 主总线当前是否有激活的声像调制路由。
+    mod_master_pan_active: bool,
     /// 实时多核并行子图调度池（构造期拉起工作线程，实时量子内零堆分配）。
     rt_pool: crate::rt_pool::RtSubgraphPool,
     /// 多核并行轨道渲染的预分配左声道暂存池（最多 `MAX_PARALLEL_TRACK_JOBS` 条轨）。
@@ -1144,11 +1227,13 @@ impl EngineRuntime {
                 }
                 let (bus, bus_gain, bus_mute) = self.monitor.snapshot_bus();
                 let (dim, mono, side) = self.monitor.snapshot();
-                let (_solo_mode, cue_gain, cue_mute, talkback_active, talkback_dim, monitor_level) =
+                let (solo_mode, cue_gain, cue_mute, talkback_active, talkback_dim, monitor_level) =
                     self.monitor.snapshot_cue();
                 if channels >= 4 {
-                    self.cue_scratch_l[..n].copy_from_slice(&left[..n]);
-                    self.cue_scratch_r[..n].copy_from_slice(&right[..n]);
+                    if solo_mode == SoloMode::Sip || !self.cue_has_solo_tap {
+                        self.cue_scratch_l[..n].copy_from_slice(&left[..n]);
+                        self.cue_scratch_r[..n].copy_from_slice(&right[..n]);
+                    }
                     self.monitor_smoothers.apply_cue(
                         &mut self.cue_scratch_l[..n],
                         &mut self.cue_scratch_r[..n],

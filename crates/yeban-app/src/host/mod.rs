@@ -1888,6 +1888,60 @@ pub fn apply_view_domains(
             &view.macro_mapping_summaries(),
             |model| ui.set_macro_mapping_summaries(model),
         );
+        write_str_col_if_changed(
+            ui.get_mod_route_ids(),
+            &view.mod_routes,
+            |row| row.id.as_str(),
+            |model| ui.set_mod_route_ids(model),
+        );
+        write_str_col_if_changed(
+            ui.get_mod_route_sources(),
+            &view.mod_routes,
+            |row| row.source_label.as_str(),
+            |model| ui.set_mod_route_sources(model),
+        );
+        write_str_col_if_changed(
+            ui.get_mod_route_targets(),
+            &view.mod_routes,
+            |row| row.target_label.as_str(),
+            |model| ui.set_mod_route_targets(model),
+        );
+        write_str_col_if_changed(
+            ui.get_mod_route_depths(),
+            &view.mod_routes,
+            |row| row.depth_label.as_str(),
+            |model| ui.set_mod_route_depths(model),
+        );
+        write_val_col_if_changed(
+            ui.get_mod_route_enabled(),
+            &view.mod_routes,
+            |row| row.enabled,
+            |model| ui.set_mod_route_enabled(model),
+        );
+        write_str_col_if_changed(
+            ui.get_chord_item_ids(),
+            &view.chord_rows,
+            |row| row.id.as_str(),
+            |model| ui.set_chord_item_ids(model),
+        );
+        write_str_col_if_changed(
+            ui.get_chord_item_symbols(),
+            &view.chord_rows,
+            |row| row.symbol.as_str(),
+            |model| ui.set_chord_item_symbols(model),
+        );
+        write_str_col_if_changed(
+            ui.get_chord_item_positions(),
+            &view.chord_rows,
+            |row| row.position_label.as_str(),
+            |model| ui.set_chord_item_positions(model),
+        );
+        write_str_col_if_changed(
+            ui.get_chord_item_durations(),
+            &view.chord_rows,
+            |row| row.duration_label.as_str(),
+            |model| ui.set_chord_item_durations(model),
+        );
         set_str_if_changed(ui.get_routing_count_label(), &view.track_count_label, |v| {
             ui.set_routing_count_label(v)
         });
@@ -2791,6 +2845,8 @@ pub use roll_editing::wire_tool_select;
 pub use roll_editing::wire_undo;
 #[allow(unused_imports)]
 use roll_editing::*;
+mod audio_tools;
+pub use audio_tools::{denoise_stereo_pcm, encode_pcm_to_wav_bytes, plan_silence_clip_ops};
 mod aether_help;
 #[cfg(debug_assertions)]
 pub use aether_help::AraBindCallbackProbe;

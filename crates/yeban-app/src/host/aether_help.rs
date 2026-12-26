@@ -2542,6 +2542,8 @@ pub fn wire_edit_surfaces(ui: &MainWindow, port: &Rc<UndoPort>) {
     wire_send_strip(ui, port);
     wire_routing_graph(ui, port);
     wire_macro_panel(ui, port);
+    wire_mod_panel(ui, port);
+    wire_chord_panel(ui, port);
     wire_bpm_commit(ui, port);
     wire_time_signature_commit(ui, port);
     wire_track_strip(ui, port);
@@ -3760,6 +3762,65 @@ pub fn wire_aether_actions(
             }
         }
     });
+    ui.on_control_room_set_solo_mode({
+        let w = weak.clone();
+        let engine = Rc::clone(&engine);
+        move |mode_str| {
+            if let Some(ui) = w.upgrade() {
+                let mode = yeban_engine::mixer::SoloMode::from_name(mode_str.as_str())
+                    .unwrap_or(yeban_engine::mixer::SoloMode::Sip);
+                engine.borrow().set_solo_mode(mode);
+                ui.set_control_room_solo_mode(mode.as_name().into());
+                update_control_room_status(&ui, mode.as_name());
+            }
+        }
+    });
+    ui.on_control_room_set_cue_gain({
+        let w = weak.clone();
+        let engine = Rc::clone(&engine);
+        move |gain| {
+            if let Some(ui) = w.upgrade() {
+                let clamped = gain.clamp(0.0, 2.0);
+                engine.borrow().set_cue_gain(clamped);
+                ui.set_control_room_cue_gain(clamped);
+                update_control_room_status(&ui, "CUE");
+            }
+        }
+    });
+    ui.on_control_room_toggle_cue_mute({
+        let w = weak.clone();
+        let engine = Rc::clone(&engine);
+        move || {
+            if let Some(ui) = w.upgrade() {
+                engine.borrow().set_cue_mute(ui.get_control_room_cue_mute());
+                update_control_room_status(&ui, "CUE-MUTE");
+            }
+        }
+    });
+    ui.on_control_room_toggle_talkback({
+        let w = weak.clone();
+        let engine = Rc::clone(&engine);
+        move || {
+            if let Some(ui) = w.upgrade() {
+                engine
+                    .borrow()
+                    .set_talkback_active(ui.get_control_room_talkback());
+                update_control_room_status(&ui, "TALKBACK");
+            }
+        }
+    });
+    ui.on_control_room_toggle_talkback_dim({
+        let w = weak.clone();
+        let engine = Rc::clone(&engine);
+        move || {
+            if let Some(ui) = w.upgrade() {
+                engine
+                    .borrow()
+                    .set_talkback_dim(ui.get_control_room_talkback_dim());
+                update_control_room_status(&ui, "TB-DIM");
+            }
+        }
+    });
 
     ui.on_piano_note_create({
         let w = weak.clone();
@@ -4384,6 +4445,36 @@ pub fn wire_aether_actions(
                                 crate::toast::notify(&ui, format!("[退出] 事件循环未退出：{err}"), false);
                             }
                         }
+                    }
+                    "open-mod-panel" => {
+                        ui.set_mod_panel_open(!ui.get_mod_panel_open());
+                    }
+                    "open-chord-panel" => {
+                        ui.set_chord_panel_open(!ui.get_chord_panel_open());
+                    }
+                    "audio:vocal-polish" => {
+                        ui.invoke_track_instrument_change(
+                            ui.get_selected_track_index(),
+                            "audio:vocal-polish".into(),
+                        );
+                    }
+                    "audio:to-midi" => {
+                        ui.invoke_track_instrument_change(
+                            ui.get_selected_track_index(),
+                            "audio:to-midi".into(),
+                        );
+                    }
+                    "audio:spectral-denoise" => {
+                        super::audio_tools::dispatch_audio_spectral_denoise(&ui, &port);
+                    }
+                    "audio:strip-silence" => {
+                        super::audio_tools::dispatch_audio_silence_edit(&ui, &port, false);
+                    }
+                    "audio:trim-silence" => {
+                        super::audio_tools::dispatch_audio_silence_edit(&ui, &port, true);
+                    }
+                    "audio:separate-stems" => {
+                        super::audio_tools::dispatch_audio_separate_stems(&ui, &port);
                     }
                     "help-manual" => crate::help::open_manual(&ui),
                     "help-about" => crate::help::open_about(&ui),
@@ -5459,6 +5550,7 @@ pub(super) fn view_to_tracks(view: &ViewState) -> Vec<TrackData> {
                 folder_collapsed: trk.folder_collapsed,
                 visible: trk.visible,
                 armed: trk.armed,
+                input_routing: SharedString::from(trk.input_routing_label.as_str()),
                 insert1: trk
                     .devices
                     .first()

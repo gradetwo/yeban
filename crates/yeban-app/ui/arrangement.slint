@@ -4572,9 +4572,15 @@ export component ArrangementViewport inherits Rectangle {
             border-radius: Tokens.radius-sm;
             clip: true;
 
-            VerticalLayout {
-                padding: 4px;
-                spacing: 0px;
+            Flickable {
+                width: parent.width;
+                height: parent.height;
+                viewport-height: clip_ctx_col.preferred-height;
+
+                clip_ctx_col := VerticalLayout {
+                    width: parent.width;
+                    padding: 4px;
+                    spacing: 0px;
 
                 TrackContextMenuItem {
                     a11y-id: "arrangement-clip-context-rename";
@@ -4696,7 +4702,40 @@ export component ArrangementViewport inherits Rectangle {
                         root.clip-gain-apply(root.clip-context-clip-ulid, root.clip-gain-draft);
                     }
                 }
+                TrackContextMenuItem {
+                    a11y-id: "arrangement-clip-context-spectral-denoise";
+                    label: @tr("频谱降噪");
+                    activate => {
+                        root.close-clip-context-menu();
+                        root.execute-action("audio:spectral-denoise");
+                    }
+                }
+                TrackContextMenuItem {
+                    a11y-id: "arrangement-clip-context-strip-silence";
+                    label: @tr("静音剪切（拆分有效片段）");
+                    activate => {
+                        root.close-clip-context-menu();
+                        root.execute-action("audio:strip-silence");
+                    }
+                }
+                TrackContextMenuItem {
+                    a11y-id: "arrangement-clip-context-trim-silence";
+                    label: @tr("首尾静音裁剪");
+                    activate => {
+                        root.close-clip-context-menu();
+                        root.execute-action("audio:trim-silence");
+                    }
+                }
+                TrackContextMenuItem {
+                    a11y-id: "arrangement-clip-context-separate-stems";
+                    label: @tr("分离 4 轨 Stem");
+                    activate => {
+                        root.close-clip-context-menu();
+                        root.execute-action("audio:separate-stems");
+                    }
+                }
 
+                }
             }
         }
     }

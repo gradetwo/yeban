@@ -7047,3 +7047,372 @@ msgstr "Pré-contrôle · {} · Vrai pic {} · Sonie {} · Dépasse -0.1 dBTP ; 
 
 msgid "预检实测 · 真峰值 {} · 响度 {} · LRA {}"
 msgstr "Mesure pré-contrôle · Vrai pic {} · Sonie {} · LRA {}"
+
+msgid "+ 添加调制路由（当前轨道）"
+msgstr "+ Ajouter une route de modulation (piste actuelle)"
+
+msgid "AFL"
+msgstr "AFL"
+
+msgid "CUE"
+msgstr "CUE"
+
+msgid "Cue 耳机监听静音开关"
+msgstr "Muet du retour casque Cue"
+
+msgid "LFO {} {} Hz"
+msgstr "LFO {} {} Hz"
+
+msgid "PFL"
+msgstr "PFL"
+
+msgid "SIP"
+msgstr "SIP"
+
+msgid "Stem 分离结果提交失败"
+msgstr "Échec de la validation de la séparation de stems"
+
+msgid "{} - {}"
+msgstr "{} - {}"
+
+msgid "{} · 声像"
+msgstr "{} · Panoramique"
+
+msgid "{} · 音量"
+msgstr "{} · Volume"
+
+msgid "{} 拍"
+msgstr "{} temps"
+
+msgid "{}（降噪）"
+msgstr "{} (débruité)"
+
+msgid "三角"
+msgstr "Triangle"
+
+msgid "人声"
+msgstr "Voix"
+
+msgid "从 MIDI 自动识别"
+msgstr "Détecter depuis MIDI"
+
+msgid "从 MIDI 音符自动识别和弦"
+msgstr "Détecter les accords automatiquement depuis les notes MIDI"
+
+msgid "关闭和弦轨道编辑器"
+msgstr "Fermer l'éditeur de piste d'accords"
+
+msgid "关闭调制矩阵面板"
+msgstr "Fermer la matrice de modulation"
+
+msgid "其他"
+msgstr "Autres"
+
+msgid "其他目标"
+msgstr "Autre cible"
+
+msgid "写入右声道样本失败: {}"
+msgstr "Échec d'écriture du canal droit : {}"
+
+msgid "写入左声道样本失败: {}"
+msgstr "Échec d'écriture du canal gauche : {}"
+
+msgid "减小该路由深度"
+msgstr "Réduire la profondeur de cette route"
+
+msgid "减小调制深度"
+msgstr "Réduire la profondeur de modulation"
+
+msgid "分离 4 轨 Stem"
+msgstr "Séparer en 4 stems"
+
+msgid "分离 4 轨 Stem（鼓/贝斯/人声/其他）"
+msgstr "Séparer 4 stems (Batterie/Basse/Voix/Autres)"
+
+msgid "切换和弦时值（拍数）"
+msgstr "Changer la durée de l'accord (temps)"
+
+msgid "切换调制源类型"
+msgstr "Changer la source de modulation"
+
+msgid "切换调制目标参数"
+msgstr "Changer la cible de modulation"
+
+msgid "创建 WAV 编码器失败: {}"
+msgstr "Échec de création de l'encodeur WAV : {}"
+
+msgid "删"
+msgstr "Sup"
+
+msgid "删除和弦 {}"
+msgstr "Supprimer l'accord {}"
+
+msgid "删除该调制路由"
+msgstr "Supprimer cette route de modulation"
+
+msgid "包络 ({})"
+msgstr "Enveloppe ({})"
+
+msgid "单 {}"
+msgstr "Mono {}"
+
+msgid "双 {}-{}"
+msgstr "Stéréo {}-{}"
+
+msgid "启用调制路由"
+msgstr "Activer la route de modulation"
+
+msgid "和弦 ({})"
+msgstr "Accords ({})"
+
+msgid "和弦记号不能为空"
+msgstr "Le symbole d'accord ne peut pas être vide"
+
+msgid "和弦记号输入"
+msgstr "Saisie du symbole d'accord"
+
+msgid "和弦轨道 ({})"
+msgstr "Piste d'accords ({})"
+
+msgid "和弦轨道编辑器"
+msgstr "Éditeur de piste d'accords"
+
+msgid "和弦轨道编辑器..."
+msgstr "Éditeur de piste d'accords..."
+
+msgid "和弦轨道编辑器，{} 个标记"
+msgstr "Éditeur de piste d'accords, {} marqueurs"
+
+msgid "和弦轨道编辑器：手动标记与 MIDI 自动识别"
+msgstr "Éditeur de piste d'accords : marqueurs manuels et détection MIDI"
+
+msgid "在播放头添加和弦"
+msgstr "Ajouter un accord à la tête de lecture"
+
+msgid "增大该路由深度"
+msgstr "Augmenter la profondeur de cette route"
+
+msgid "增大调制深度"
+msgstr "Augmenter la profondeur de modulation"
+
+msgid "对讲"
+msgstr "Talkback"
+
+msgid "对讲时自动压低主监听"
+msgstr "Atténuer le monitoring principal pendant le talkback"
+
+msgid "对讲麦克风开关"
+msgstr "Activer/désactiver le micro talkback"
+
+msgid "尚无和弦标记；可手动添加或从 MIDI 自动识别"
+msgstr "Aucun accord ; ajoutez manuellement ou détectez depuis MIDI"
+
+msgid "已分离并新建 4 条 Stem 轨道"
+msgstr "Séparé en 4 nouvelles pistes stem"
+
+msgid "已自动识别 {} 个和弦标记"
+msgstr "{} marqueurs d'accords détectés automatiquement"
+
+msgid "当前工程没有调制路由，点击上方按钮添加"
+msgstr "Aucune route de modulation ; cliquez ci-dessus pour ajouter"
+
+msgid "快速添加和弦 {}"
+msgstr "Ajout rapide de l'accord {}"
+
+msgid "找不到目标轨道"
+msgstr "Piste cible introuvable"
+
+msgid "找不到目标音频片段摆放"
+msgstr "Placement du clip audio cible introuvable"
+
+msgid "提高 Cue 耳机监听电平"
+msgstr "Augmenter le niveau casque Cue"
+
+msgid "提高调制速率"
+msgstr "Augmenter la fréquence de modulation"
+
+msgid "收尾 WAV 失败: {}"
+msgstr "Échec de finalisation du WAV : {}"
+
+msgid "方波"
+msgstr "Carrée"
+
+msgid "无法读取工程状态"
+msgstr "Impossible de lire l'état du projet"
+
+msgid "未在 MIDI 轨道中检测到可识别和弦"
+msgstr "Aucun accord reconnaissable détecté dans les pistes MIDI"
+
+msgid "未在资产池中找到音频字节"
+msgstr "Données audio introuvables dans la banque"
+
+msgid "未在资产池中找到音频字节，无法分离"
+msgstr "Données audio introuvables, séparation impossible"
+
+msgid "未在资产池中找到音频字节，无法降噪"
+msgstr "Données audio introuvables, débruitage impossible"
+
+msgid "未检测到高于静音阈值的有效音频区间"
+msgstr "Aucune région audio active au-dessus du seuil de silence"
+
+msgid "未能生成有效片段"
+msgstr "Impossible de créer des clips valides"
+
+msgid "正在执行 4 轨 Stem 分离…"
+msgstr "Séparation en 4 stems…"
+
+msgid "正在执行频谱降噪…"
+msgstr "Débruitage spectral en cours…"
+
+msgid "正在按静音拆分片段…"
+msgstr "Découpage selon les silences…"
+
+msgid "正在裁剪首尾静音…"
+msgstr "Rognage des silences de début/fin…"
+
+msgid "正弦"
+msgstr "Sinus"
+
+msgid "深度 {}"
+msgstr "Profondeur {}"
+
+msgid "深度 {} dB"
+msgstr "Profondeur {} dB"
+
+msgid "添加"
+msgstr "Ajouter"
+
+msgid "添加调制路由到当前轨道"
+msgstr "Ajouter une route de modulation à la piste actuelle"
+
+msgid "清空"
+msgstr "Effacer"
+
+msgid "清空全部和弦标记"
+msgstr "Effacer tous les marqueurs d'accords"
+
+msgid "源: LFO 三角"
+msgstr "Source : LFO Triangle"
+
+msgid "源: LFO 方波"
+msgstr "Source : LFO Carrée"
+
+msgid "源: LFO 正弦"
+msgstr "Source : LFO Sinus"
+
+msgid "源: LFO 锯齿"
+msgstr "Source : LFO Scie"
+
+msgid "源: 包络跟随"
+msgstr "Source : Suiveur d'enveloppe"
+
+msgid "源: 随机采样保持"
+msgstr "Source : Aléatoire S&H"
+
+msgid "点击循环切换录音硬件输入通道"
+msgstr "Cliquer pour changer le canal d'entrée d'enregistrement"
+
+msgid "独奏模式 AFL（推子后监听至 Cue）"
+msgstr "Mode solo AFL (écoute post-fader sur Cue)"
+
+msgid "独奏模式 PFL（推子前监听至 Cue）"
+msgstr "Mode solo PFL (écoute pré-fader sur Cue)"
+
+msgid "独奏模式 SIP（原地独奏）"
+msgstr "Mode solo SIP (Solo-In-Place)"
+
+msgid "目标: 轨道声像"
+msgstr "Cible : Panoramique"
+
+msgid "目标: 轨道音量"
+msgstr "Cible : Volume"
+
+msgid "禁用调制路由"
+msgstr "Désactiver la route de modulation"
+
+msgid "自动压低"
+msgstr "Auto-Dim"
+
+msgid "解码音频失败: {}"
+msgstr "Échec du décodage audio : {}"
+
+msgid "请先选中包含音频片段的轨道或片段"
+msgstr "Veuillez d'abord sélectionner une piste ou un clip audio"
+
+msgid "调制 ({})"
+msgstr "Mod ({})"
+
+msgid "调制 ({}) · {}"
+msgstr "Modulation ({}) · {}"
+
+msgid "调制矩阵面板"
+msgstr "Matrice de modulation"
+
+msgid "调制矩阵面板..."
+msgstr "Matrice de modulation..."
+
+msgid "调制矩阵面板，{}"
+msgstr "Matrice de modulation, {}"
+
+msgid "调制矩阵面板，{} 条路由"
+msgstr "Matrice de modulation, {} routes"
+
+msgid "调制矩阵：LFO / 随机保持 / 包络跟随"
+msgstr "Matrice de modulation : LFO / Aléatoire S&H / Enveloppe"
+
+msgid "贝斯"
+msgstr "Basse"
+
+msgid "跳转"
+msgstr "Aller"
+
+msgid "跳转到和弦 {}"
+msgstr "Aller à l'accord {}"
+
+msgid "轨道 {} 硬件输入通道：{}（点击切换）"
+msgstr "Piste {} entrée matérielle : {} (cliquer pour changer)"
+
+msgid "速率 {} Hz"
+msgstr "Taux {} Hz"
+
+msgid "锯齿"
+msgstr "Scie"
+
+msgid "降低 Cue 耳机监听电平"
+msgstr "Réduire le niveau casque Cue"
+
+msgid "降低调制速率"
+msgstr "Réduire la fréquence de modulation"
+
+msgid "随机保持 {} Hz"
+msgstr "Aléatoire S&H {} Hz"
+
+msgid "静音剪切（拆分有效片段）"
+msgstr "Supprimer les silences (découper en clips)"
+
+msgid "静音处理完成，保留 {} 个有效片段"
+msgstr "Traitement des silences terminé, {} clips conservés"
+
+msgid "静音处理提交失败"
+msgstr "Échec de validation du traitement des silences"
+
+msgid "音频样本为空或采样率无效"
+msgstr "Échantillons vides ou fréquence invalide"
+
+msgid "频谱降噪"
+msgstr "Débruitage spectral"
+
+msgid "频谱降噪完成，已生成新片段"
+msgstr "Débruitage spectral terminé, nouveau clip créé"
+
+msgid "频谱降噪结果提交失败"
+msgstr "Échec de validation du débruitage spectral"
+
+msgid "频谱降噪（选中音频片段）"
+msgstr "Débruitage spectral (clip audio sélectionné)"
+
+msgid "首尾静音裁剪"
+msgstr "Rogner les silences de début/fin"
+
+msgid "鼓组"
+msgstr "Batterie"

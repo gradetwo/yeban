@@ -20,7 +20,7 @@ use yeban_engine::insert::strip_source_index;
 use yeban_engine::level::db_to_gain;
 use yeban_engine::meter::{DEFAULT_METER_CAPACITY, MeterCollector, meter_channel};
 use yeban_engine::metronome::MetronomePlan;
-use yeban_engine::mixer::{MonitorBus, MonitorControls, PanLaw, centered_pan_gains};
+use yeban_engine::mixer::{MonitorBus, MonitorControls, PanLaw, SoloMode, centered_pan_gains};
 use yeban_engine::param::{
     GateField, MASTER_GAIN_SLOT, MASTER_PAN_LEFT_SLOT, MASTER_PAN_RIGHT_SLOT, PARAM_SLOTS,
     SEND_GAIN_SLOT, SEND_SLOTS, STRIP_OUTPUT_GAIN_SLOT, TRACK_GAIN_SLOT, TRACK_PAN_LEFT_SLOT,
@@ -4245,6 +4245,72 @@ impl EngineHost {
     #[must_use]
     pub fn monitor_bus_mute(&self, bus: MonitorBus) -> bool {
         self.monitor_controls.bus_mute(bus)
+    }
+
+    /// 设定独奏监听模式（SIP / PFL / AFL）。
+    pub fn set_solo_mode(&self, mode: SoloMode) {
+        self.monitor_controls.set_solo_mode(mode);
+    }
+
+    /// 当前独奏监听模式。
+    #[must_use]
+    pub fn solo_mode(&self) -> SoloMode {
+        self.monitor_controls.solo_mode()
+    }
+
+    /// 设定 Cue/耳机总线增益（线性）。
+    pub fn set_cue_gain(&self, gain: f32) {
+        self.monitor_controls.set_cue_gain(gain);
+    }
+
+    /// 当前 Cue/耳机总线增益（线性）。
+    #[must_use]
+    pub fn cue_gain(&self) -> f32 {
+        self.monitor_controls.cue_gain()
+    }
+
+    /// 设定 Cue/耳机总线静音。
+    pub fn set_cue_mute(&self, mute: bool) {
+        self.monitor_controls.set_cue_mute(mute);
+    }
+
+    /// 当前 Cue/耳机总线是否静音。
+    #[must_use]
+    pub fn cue_mute(&self) -> bool {
+        self.monitor_controls.cue_mute()
+    }
+
+    /// 设定对讲（Talkback）开关。
+    pub fn set_talkback_active(&self, active: bool) {
+        self.monitor_controls.set_talkback_active(active);
+    }
+
+    /// 当前对讲（Talkback）是否激活。
+    #[must_use]
+    pub fn talkback_active(&self) -> bool {
+        self.monitor_controls.talkback_active()
+    }
+
+    /// 设定对讲时是否自动压低主监听（DIM）。
+    pub fn set_talkback_dim(&self, dim: bool) {
+        self.monitor_controls.set_talkback_dim(dim);
+    }
+
+    /// 当前对讲自动压低（DIM）开关。
+    #[must_use]
+    pub fn talkback_dim(&self) -> bool {
+        self.monitor_controls.talkback_dim()
+    }
+
+    /// 设定主监听总电平（线性）。
+    pub fn set_monitor_level(&self, level: f32) {
+        self.monitor_controls.set_monitor_level(level);
+    }
+
+    /// 当前主监听总电平（线性）。
+    #[must_use]
+    pub fn monitor_level(&self) -> f32 {
+        self.monitor_controls.monitor_level()
     }
 
     /// 输入监听开关的共享句柄（T-FIX-2005372；与 `EngineRuntime` 里那一份是

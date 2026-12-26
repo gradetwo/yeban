@@ -421,6 +421,39 @@ impl EngineRuntime {
             put!(track_scratch_r, [0.0; DEFAULT_BLOCK_FRAMES]);
             put!(cue_scratch_l, [0.0; DEFAULT_BLOCK_FRAMES]);
             put!(cue_scratch_r, [0.0; DEFAULT_BLOCK_FRAMES]);
+            put!(last_solo_mode, crate::mixer::SoloMode::Sip);
+            put!(cue_has_solo_tap, false);
+            put!(
+                mod_env_states,
+                vec![0.0f32; super::MAX_MOD_ROUTES].into_boxed_slice()
+            );
+            put!(
+                mod_gain_smoothers,
+                (0..MAX_TRACK_SLOTS)
+                    .map(|_| {
+                        let mut s =
+                            ParamSmoother::with_default_time(yeban_dsp::DEFAULT_SAMPLE_RATE_F32);
+                        s.snap_to(1.0);
+                        s
+                    })
+                    .collect::<Vec<_>>()
+                    .into_boxed_slice()
+            );
+            put!(
+                mod_gain_active,
+                vec![false; MAX_TRACK_SLOTS].into_boxed_slice()
+            );
+            put!(
+                mod_pan_active,
+                vec![false; MAX_TRACK_SLOTS].into_boxed_slice()
+            );
+            put!(mod_master_gain, {
+                let mut s = ParamSmoother::with_default_time(yeban_dsp::DEFAULT_SAMPLE_RATE_F32);
+                s.snap_to(1.0);
+                s
+            });
+            put!(mod_master_gain_active, false);
+            put!(mod_master_pan_active, false);
             put!(rt_pool, crate::rt_pool::RtSubgraphPool::auto());
             put!(
                 parallel_scratch_l,

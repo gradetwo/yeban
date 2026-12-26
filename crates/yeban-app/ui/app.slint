@@ -15,6 +15,8 @@ import { StatusBar } from "status_bar.slint";
 import { InputMonitorBar } from "input_monitor_bar.slint";
 import { MusicalPrDrawer } from "dialogs/musical_pr_drawer.slint";
 import { MacroPanel } from "dialogs/macro_panel.slint";
+import { ModPanel } from "dialogs/mod_panel.slint";
+import { ChordPanel } from "dialogs/chord_panel.slint";
 import { McpStatusPanel } from "dialogs/mcp_status_panel.slint";
 import { ExportWavDialog } from "dialogs/export_wav_dialog.slint";
 import { AudioSettingsDialog } from "dialogs/audio_settings_dialog.slint";
@@ -318,6 +320,11 @@ export component MainWindow inherits Window {
     in-out property <bool> control-room-dim: false;
     in-out property <bool> control-room-mono: false;
     in-out property <bool> control-room-side: false;
+    in-out property <string> control-room-solo-mode: "sip";
+    in-out property <float> control-room-cue-gain: 1.0;
+    in-out property <bool> control-room-cue-mute: false;
+    in-out property <bool> control-room-talkback: false;
+    in-out property <bool> control-room-talkback-dim: true;
 
     open-asset-pool => { root.show-lower-dock = true; root.apply-dock-tab("mixer"); }
 
@@ -393,6 +400,12 @@ export component MainWindow inherits Window {
     callback control-room-toggle-dim();
     callback control-room-toggle-mono();
     callback control-room-toggle-side();
+    callback control-room-set-solo-mode(string);
+    callback control-room-set-cue-gain(float);
+    callback control-room-toggle-cue-mute();
+    callback control-room-toggle-talkback();
+    callback control-room-toggle-talkback-dim();
+    callback track-cycle-input-routing(int);
     callback hot-swap-buffer-size(int);
     callback next-buffer-samples(int) -> int;
     callback trigger-shortcut(string, KeyEvent) -> bool;
@@ -946,6 +959,35 @@ export component MainWindow inherits Window {
     in-out property <[string]> macro-mapping-target-labels: [];
     in-out property <[string]> macro-mapping-target-keys: [];
     in-out property <string> macro-mapping-status: "";
+    in-out property <bool> mod-panel-open: false;
+    in-out property <[string]> mod-route-ids: [];
+    in-out property <[string]> mod-route-sources: [];
+    in-out property <[string]> mod-route-targets: [];
+    in-out property <[string]> mod-route-depths: [];
+    in-out property <[bool]> mod-route-enabled: [];
+    in-out property <int> mod-draft-source-kind: 0;
+    in-out property <int> mod-draft-target-kind: 0;
+    in-out property <float> mod-draft-rate-hz: 1.0;
+    in-out property <float> mod-draft-depth: -6.0;
+    callback mod-panel-cycle-source();
+    callback mod-panel-cycle-target();
+    callback mod-panel-adjust-rate(float);
+    callback mod-panel-adjust-depth(float);
+    callback mod-panel-add-route();
+    callback mod-panel-toggle-route(string);
+    callback mod-panel-adjust-route-depth(string, float);
+    callback mod-panel-remove-route(string);
+
+    in-out property <bool> chord-panel-open: false;
+    in-out property <[string]> chord-item-ids: [];
+    in-out property <[string]> chord-item-symbols: [];
+    in-out property <[string]> chord-item-positions: [];
+    in-out property <[string]> chord-item-durations: [];
+    callback chord-panel-add(string, int);
+    callback chord-panel-auto-detect();
+    callback chord-panel-clear();
+    callback chord-panel-delete(string);
+    callback chord-panel-jump(string);
     in-out property <bool> metronome-on: false;
     in-out property <int> metronome-volume: 100;
     in-out property <bool> scroll-in-play: false;
@@ -1757,6 +1799,10 @@ export component MainWindow inherits Window {
             MenuItem { title: @tr("导出分轨 (Stems)..."); activated => { root.command-execute("export-stems"); } }
             MenuItem { title: @tr("冻结/解冻当前轨"); activated => { root.command-execute("freeze-track"); } }
             MenuItem { title: @tr("人声去噪（噪声门）"); activated => { root.command-execute("audio:vocal-polish"); } }
+            MenuItem { title: @tr("频谱降噪（选中音频片段）"); activated => { root.command-execute("audio:spectral-denoise"); } }
+            MenuItem { title: @tr("静音剪切（拆分有效片段）"); activated => { root.command-execute("audio:strip-silence"); } }
+            MenuItem { title: @tr("首尾静音裁剪"); activated => { root.command-execute("audio:trim-silence"); } }
+            MenuItem { title: @tr("分离 4 轨 Stem（鼓/贝斯/人声/其他）"); activated => { root.command-execute("audio:separate-stems"); } }
             MenuItem { title: @tr("音频转 MIDI 片段"); activated => { root.command-execute("audio:to-midi"); } }
             MenuItem { title: @tr("导出 MIDI 文件..."); activated => { root.command-execute("export-midi"); } }
             if root.experimental-als-export-available: MenuItem {
@@ -1841,6 +1887,8 @@ export component MainWindow inherits Window {
             MenuItem { title: @tr("鼓机生成 (Drums)..."); activated => { root.command-execute("open-drum-gen"); } }
             MenuItem { title: @tr("鼓机步进网格 (Pattern)..."); activated => { root.command-execute("open-drum-pattern"); } }
             MenuItem { title: @tr("音高校正 (OTCP)..."); activated => { root.command-execute("open-otcp"); } }
+            MenuItem { title: @tr("调制矩阵面板..."); activated => { root.command-execute("open-mod-panel"); } }
+            MenuItem { title: @tr("和弦轨道编辑器..."); activated => { root.command-execute("open-chord-panel"); } }
             MenuSeparator {}
             MenuItem { title: @tr("AI 编曲提案抽屉 (Musical PR)... ({0}+Alt+A)", ShortcutText.modifier); activated => { root.command-execute("toggle-musical-pr"); } }
         }
@@ -2178,6 +2226,14 @@ export component MainWindow inherits Window {
                     if (root.ai-drawer-open) { root.toggle-ai-drawer(); return accept; }
                     if (root.macro-panel-open) {
                         root.macro-panel-open = false;
+                        return accept;
+                    }
+                    if (root.mod-panel-open) {
+                        root.mod-panel-open = false;
+                        return accept;
+                    }
+                    if (root.chord-panel-open) {
+                        root.chord-panel-open = false;
                         return accept;
                     }
                     if (root.mcp-panel-open) { root.mcp-panel-open = false; return accept; }
@@ -2847,11 +2903,21 @@ export component MainWindow inherits Window {
                     is-dim <=> root.control-room-dim;
                     is-mono <=> root.control-room-mono;
                     is-side <=> root.control-room-side;
+                    solo-mode <=> root.control-room-solo-mode;
+                    cue-gain <=> root.control-room-cue-gain;
+                    cue-mute <=> root.control-room-cue-mute;
+                    talkback-active <=> root.control-room-talkback;
+                    talkback-dim <=> root.control-room-talkback-dim;
 
                     switch-monitor(name) => { root.monitor-switch(name); }
                     toggle-dim() => { root.control-room-toggle-dim(); }
                     toggle-mono() => { root.control-room-toggle-mono(); }
                     toggle-side() => { root.control-room-toggle-side(); }
+                    set-solo-mode(mode) => { root.control-room-set-solo-mode(mode); }
+                    set-cue-gain(g) => { root.control-room-set-cue-gain(g); }
+                    toggle-cue-mute() => { root.control-room-toggle-cue-mute(); }
+                    toggle-talkback() => { root.control-room-toggle-talkback(); }
+                    toggle-talkback-dim() => { root.control-room-toggle-talkback-dim(); }
                     execute-action(id) => { root.command-execute(id); }
                 }
             }
@@ -3074,9 +3140,15 @@ export component MainWindow inherits Window {
                 routing-status: root.routing-status;
                 macro-count: root.macro-names.length;
                 macro-panel-open: root.macro-panel-open;
+                mod-route-count: root.mod-route-ids.length;
+                mod-panel-open: root.mod-panel-open;
+                chord-count: root.chord-item-ids.length;
+                chord-panel-open: root.chord-panel-open;
                 plugin-panel-open: root.plugin-panel-open;
 
                 open-macro-panel => { root.macro-panel-open = true; }
+                open-mod-panel => { root.mod-panel-open = true; }
+                open-chord-panel => { root.chord-panel-open = true; }
                 open-plugin-panel => { root.open-plugin-panel(); }
 
                 device-bypass-toggle(id) => { root.device-bypass-toggle(id); }
@@ -3110,6 +3182,7 @@ export component MainWindow inherits Window {
                 toggle-track-solo(t-id) => { root.track-toggle-solo(t-id); }
                 toggle-track-arm(t-id) => { root.track-toggle-arm(t-id); }
                 toggle-track-polarity(t-id) => { root.track-toggle-polarity(t-id); }
+                cycle-track-input-routing(t-id) => { root.track-cycle-input-routing(t-id); }
                 track-volume-change(t-id, vol) => { root.track-volume-changed(t-id, vol); }
                 track-pan-change(t-id, p) => { root.track-pan-changed(t-id, p); }
                 track-instrument-change(t-id, inst) => { root.track-instrument-change(t-id, inst); }
@@ -4954,6 +5027,52 @@ export component MainWindow inherits Window {
             macro-mapping-target(key) => { root.macro-mapping-target(key); }
             macro-mapping-close => { root.macro-mapping-close(); }
             close => { root.macro-panel-open = false; }
+        }
+
+        if root.mod-panel-open : mod_panel := ModPanel {
+            z: 9510;
+            x: root.width - 404px;
+            y: 52px;
+            width: 392px;
+            height: Math.max(240px, root.height - key-handler.absolute-position.y - 92px);
+            track-label: root.device-track-label;
+            route-ids: root.mod-route-ids;
+            route-sources: root.mod-route-sources;
+            route-targets: root.mod-route-targets;
+            route-depths: root.mod-route-depths;
+            route-enabled: root.mod-route-enabled;
+            draft-source-kind <=> root.mod-draft-source-kind;
+            draft-target-kind <=> root.mod-draft-target-kind;
+            draft-rate-hz <=> root.mod-draft-rate-hz;
+            draft-depth <=> root.mod-draft-depth;
+            cycle-source() => { root.mod-panel-cycle-source(); }
+            cycle-target() => { root.mod-panel-cycle-target(); }
+            adjust-rate(d) => { root.mod-panel-adjust-rate(d); }
+            adjust-depth(d) => { root.mod-panel-adjust-depth(d); }
+            add-route() => { root.mod-panel-add-route(); }
+            toggle-route(rid) => { root.mod-panel-toggle-route(rid); }
+            adjust-route-depth(rid, dir) => { root.mod-panel-adjust-route-depth(rid, dir); }
+            remove-route(rid) => { root.mod-panel-remove-route(rid); }
+            close => { root.mod-panel-open = false; }
+        }
+
+        if root.chord-panel-open : chord_panel := ChordPanel {
+            z: 9520;
+            x: root.width - 404px;
+            y: 52px;
+            width: 392px;
+            height: Math.max(240px, root.height - key-handler.absolute-position.y - 92px);
+            chord-ids: root.chord-item-ids;
+            chord-symbols: root.chord-item-symbols;
+            chord-positions: root.chord-item-positions;
+            chord-durations: root.chord-item-durations;
+            add-chord(sym, beats) => { root.chord-panel-add(sym, beats); }
+            auto-detect() => { root.chord-panel-auto-detect(); }
+            clear-all() => { root.chord-panel-clear(); }
+            jump-chord(cid) => { root.chord-panel-jump(cid); }
+            delete-chord(cid) => { root.chord-panel-delete(cid); }
+            request-focus-shortcut-layer() => { root.focus-shortcut-layer(); }
+            close => { root.chord-panel-open = false; }
         }
 
         if root.help-manual-open : ManualDialog {

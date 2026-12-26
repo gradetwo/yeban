@@ -67,6 +67,18 @@ impl EngineRuntime {
             scratch_meters,
             track_scratch,
             track_scratch_r,
+            monitor,
+            cue_scratch_l,
+            cue_scratch_r,
+            last_solo_mode,
+            cue_has_solo_tap,
+            mod_env_states,
+            mod_gain_smoothers,
+            mod_gain_active,
+            mod_pan_active,
+            mod_master_gain,
+            mod_master_gain_active,
+            mod_master_pan_active,
             rt_pool,
             parallel_scratch_l,
             parallel_scratch_r,
@@ -318,6 +330,11 @@ impl EngineRuntime {
             ..
         } = self;
 
+        let solo_mode = monitor.solo_mode();
+        cue_scratch_l[..frames].fill(0.0);
+        cue_scratch_r[..frames].fill(0.0);
+        *cue_has_solo_tap = false;
+
         let current_snapshot = snapshot.begin_block();
         let mut early_armed = false;
         if !synth.has_armed_tracks()
@@ -331,8 +348,12 @@ impl EngineRuntime {
                 current.drums().iter().filter(|(id, _)| **id != master),
             );
             synth.align_cursors(cursor_schedules(current, master));
-            synth.set_track_gain_scales(current);
+            synth.set_track_gain_scales_with_mode(current, solo_mode);
+            *last_solo_mode = solo_mode;
             synth.arm_lane_from_snapshot(current);
+            if solo_mode != crate::mixer::SoloMode::Sip {
+                synth.set_group_gain_scales_with_mode(current, solo_mode);
+            }
             early_armed = true;
         }
 
@@ -882,6 +903,7 @@ impl EngineRuntime {
             }
 
             let revision = current.revision();
+            let solo_mode_changed = *last_solo_mode != solo_mode;
             if *armed_revision != Some(revision) {
                 let quanta_per_second = current.sample_rate() as f32 / DEFAULT_BLOCK_FRAMES as f32;
                 bank.set_quanta_per_second(quanta_per_second);
@@ -889,6 +911,14 @@ impl EngineRuntime {
                 self.armed_quanta_per_second = Some(quanta_per_second);
                 self.armed_sample_rate = current.sample_rate();
                 *armed_revision = Some(revision);
+                let mod_sr = current.sample_rate() as f32;
+                for smoother in mod_gain_smoothers.iter_mut() {
+                    smoother.set_sample_rate(mod_sr);
+                }
+                mod_master_gain.set_sample_rate(mod_sr);
+                if current.mod_routes().is_empty() {
+                    mod_env_states.fill(0.0);
+                }
 
                 control_change.retain_tracks(|id| current.tracks().contains_key(&id));
                 for (&track_id, plan) in current.sfz() {
@@ -913,8 +943,12 @@ impl EngineRuntime {
                         current.drums().iter().filter(|(id, _)| **id != master),
                     );
                     synth.align_cursors(cursor_schedules(current, master));
-                    synth.set_track_gain_scales(current);
+                    synth.set_track_gain_scales_with_mode(current, solo_mode);
+                    *last_solo_mode = solo_mode;
                     synth.arm_lane_from_snapshot(current);
+                    if solo_mode != crate::mixer::SoloMode::Sip {
+                        synth.set_group_gain_scales_with_mode(current, solo_mode);
+                    }
                 }
                 transport.arm_with_tempo(
                     current.sample_rate(),
@@ -2202,6 +2236,11 @@ impl EngineRuntime {
                     }
                 }
             }
+            if solo_mode_changed {
+                synth.set_track_gain_scales_with_mode(current, solo_mode);
+                synth.set_group_gain_scales_with_mode(current, solo_mode);
+                *last_solo_mode = solo_mode;
+            }
 
             let running = transport.is_playing();
             {
@@ -2384,6 +2423,14 @@ impl EngineRuntime {
                     bus_insert_frames: &mut *bus_insert_frames,
                     meter_capacity_drops: &mut *meter_capacity_drops,
                     pan_gains: &armed_pan_gains[..pan_slots],
+                    solo_mode,
+                    cue_scratch_l: &mut *cue_scratch_l,
+                    cue_scratch_r: &mut *cue_scratch_r,
+                    cue_has_solo_tap: &mut *cue_has_solo_tap,
+                    mod_env_states: &mut *mod_env_states,
+                    mod_gain_smoothers: &mut *mod_gain_smoothers,
+                    mod_gain_active: &mut *mod_gain_active,
+                    mod_pan_active: &mut *mod_pan_active,
                     key_taps: &mut *key_taps,
                     key_taps_r: &mut *key_taps_r,
                     key_tap_filled: &mut key_tap_filled[..],
@@ -2536,6 +2583,51 @@ impl EngineRuntime {
                 *clip_launch_end_frame = None;
             }
 
+            let master_routes = current.mod_routes();
+            let mut master_vol_offset = 0.0f32;
+            let mut master_pan_offset = 0.0f32;
+            let mut master_vol_mod: Option<(f32, f32)> = None;
+            let mut master_pan_mod: Option<f32> = None;
+            if !master_routes.is_empty() {
+                let time_s = (block_start_frame as f64) / f64::from(current.sample_rate().max(1));
+                for (route_idx, route) in
+                    master_routes.iter().take(super::MAX_MOD_ROUTES).enumerate()
+                {
+                    let val =
+                        super::eval_rt_mod_source(route.source, time_s, mod_env_states[route_idx]);
+                    match route.target {
+                        crate::snapshot::RtModTarget::TrackVolume {
+                            track_id,
+                            static_db,
+                            static_gain,
+                        } if track_id == master => {
+                            master_vol_offset += route.depth * val;
+                            master_vol_mod = Some((static_db, static_gain));
+                        }
+                        crate::snapshot::RtModTarget::TrackPan {
+                            track_id,
+                            static_pan,
+                        } if track_id == master => {
+                            master_pan_offset += route.depth * val;
+                            master_pan_mod = Some(static_pan);
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            if let Some(static_pan) = master_pan_mod {
+                let mod_pan = (static_pan + master_pan_offset).clamp(-1.0, 1.0);
+                let (gl, gr) = crate::mixer::centered_pan_gains(mod_pan, current.pan_law());
+                armed_master_pan_l.set_target(gl);
+                armed_master_pan_r.set_target(gr);
+                *armed_master_pan_armed = true;
+                *mod_master_pan_active = true;
+            } else if *mod_master_pan_active {
+                armed_master_pan_l.set_target(*armed_master_pan_left);
+                armed_master_pan_r.set_target(*armed_master_pan_right);
+                *mod_master_pan_active = false;
+            }
+
             if *armed_master_pan_armed {
                 pan_bus_smoothed(block, &mut *armed_master_pan_l, &mut *armed_master_pan_r);
                 *master_pan_automation_frames =
@@ -2555,6 +2647,33 @@ impl EngineRuntime {
 
             let (master_left, master_right) = block.stereo_mut();
             params.apply_master(master_left, master_right);
+
+            if let Some((static_db, static_gain)) = master_vol_mod {
+                let mod_db =
+                    (static_db + master_vol_offset).clamp(-96.0, yeban_model::NOMINAL_GAIN_MAX_DB);
+                let ratio = if static_gain > 1e-6 {
+                    crate::synth::track_gain(mod_db) / static_gain
+                } else {
+                    1.0
+                };
+                mod_master_gain.set_target(ratio);
+                *mod_master_gain_active = true;
+                for frame in 0..frames {
+                    let g = mod_master_gain.process();
+                    master_left[frame] *= g;
+                    master_right[frame] *= g;
+                }
+            } else if *mod_master_gain_active {
+                mod_master_gain.set_target(1.0);
+                for frame in 0..frames {
+                    let g = mod_master_gain.process();
+                    master_left[frame] *= g;
+                    master_right[frame] *= g;
+                }
+                if mod_master_gain.is_settled() {
+                    *mod_master_gain_active = false;
+                }
+            }
 
             // Mix metronome click post-master fader/FX so click stays audible and clean
             // even when master gain is lowered or master processing is heavy (P0-5).

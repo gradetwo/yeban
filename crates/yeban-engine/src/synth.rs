@@ -2101,9 +2101,22 @@ impl SynthEngine {
 
     /// ⭐ 把每条轨"与力度无关"的增益门投影进槽位（**快照边界**调用，遵循 SIP 路由可闻性）。
     pub fn set_track_gain_scales(&mut self, snapshot: &EngineSnapshot) {
+        self.set_track_gain_scales_with_mode(snapshot, crate::mixer::SoloMode::Sip);
+    }
+
+    /// 按指定独奏监听模式（SIP / PFL / AFL）投影每条轨的主输出增益门。
+    pub fn set_track_gain_scales_with_mode(
+        &mut self,
+        snapshot: &EngineSnapshot,
+        solo_mode: crate::mixer::SoloMode,
+    ) {
         for slot in &mut self.slots[..self.assigned_len] {
             slot.gain_scale = snapshot.tracks().get(&slot.id).map_or(0.0, |params| {
-                if snapshot.is_track_audible(&slot.id) {
+                let audible = match solo_mode {
+                    crate::mixer::SoloMode::Sip => snapshot.is_track_audible(&slot.id),
+                    crate::mixer::SoloMode::Pfl | crate::mixer::SoloMode::Afl => !params.is_muted(),
+                };
+                if audible {
                     track_gain(params.volume_db())
                 } else {
                     0.0
@@ -2114,12 +2127,25 @@ impl SynthEngine {
 
     /// ⭐ 组槽的增益门（期 5）：与 [`Self::set_track_gain_scales`] 同一算子，
     pub fn set_group_gain_scales(&mut self, snapshot: &EngineSnapshot) {
+        self.set_group_gain_scales_with_mode(snapshot, crate::mixer::SoloMode::Sip);
+    }
+
+    /// 按指定独奏监听模式（SIP / PFL / AFL）投影组槽的主输出增益门。
+    pub fn set_group_gain_scales_with_mode(
+        &mut self,
+        snapshot: &EngineSnapshot,
+        solo_mode: crate::mixer::SoloMode,
+    ) {
         if self.group_assigned_len == 0 {
             return;
         }
         for slot in &mut self.group_slots[..self.group_assigned_len] {
             slot.gain_scale = snapshot.tracks().get(&slot.id).map_or(0.0, |params| {
-                if snapshot.is_track_audible(&slot.id) {
+                let audible = match solo_mode {
+                    crate::mixer::SoloMode::Sip => snapshot.is_track_audible(&slot.id),
+                    crate::mixer::SoloMode::Pfl | crate::mixer::SoloMode::Afl => !params.is_muted(),
+                };
+                if audible {
                     track_gain(params.volume_db())
                 } else {
                     0.0

@@ -409,9 +409,18 @@ pub(super) fn render_branch(
         let external_instrument = current.external_instrument_for(&track);
         let pair_track =
             stereo_track || lane_active || clip_stereo || frozen || external_instrument.is_some();
+        let track_params = current.tracks().get(&track);
+        let track_audible = match share.solo_mode {
+            crate::mixer::SoloMode::Sip => current.is_track_audible(&track),
+            crate::mixer::SoloMode::Pfl | crate::mixer::SoloMode::Afl => {
+                track_params.is_some_and(|p| !p.is_muted())
+            }
+        };
+        let track_is_solo_tap = share.solo_mode != crate::mixer::SoloMode::Sip
+            && track_params.is_some_and(|p| p.is_soloed() && !p.is_muted());
 
         if let Some(bake) = frozen_bake {
-            if running && current.is_track_audible(&track) {
+            if running && track_audible {
                 let (left, right) = bake.slice(block_start_frame, frames);
                 share.track_scratch[..left.len()].copy_from_slice(left);
                 share.track_scratch[left.len()..frames].fill(0.0);
@@ -424,7 +433,7 @@ pub(super) fn render_branch(
         } else if let Some(ext_inst) = external_instrument {
             share.track_scratch[..frames].fill(0.0);
             share.track_scratch_r[..frames].fill(0.0);
-            if running && current.is_track_audible(&track) {
+            if running && track_audible {
                 const MAX_EXT_MIDI_EVENTS: usize = 256;
                 let mut midi_events = [crate::external::ExternalMidiEvent {
                     sample_offset: 0,
@@ -595,8 +604,14 @@ pub(super) fn render_branch(
         } else {
             share.track_scratch[..frames].fill(0.0);
         }
-        let track_noise_scale = current.tracks().get(&track).map_or(0.0, |params| {
-            if current.is_track_audible(&track) {
+        if !track_audible {
+            share.track_scratch[..frames].fill(0.0);
+            if pair_track {
+                share.track_scratch_r[..frames].fill(0.0);
+            }
+        }
+        let track_noise_scale = track_params.map_or(0.0, |params| {
+            if track_audible {
                 crate::synth::track_gain(params.volume_db())
             } else {
                 0.0
@@ -617,6 +632,27 @@ pub(super) fn render_branch(
         {
             insert_current_seen = true;
         }
+        if process_master_chain
+            && track_is_solo_tap
+            && share.solo_mode == crate::mixer::SoloMode::Pfl
+        {
+            let inv = if track_noise_scale > 1e-6 {
+                1.0 / track_noise_scale
+            } else {
+                1.0
+            };
+            for i in 0..frames {
+                let l = share.track_scratch[i] * inv;
+                let r = if pair_track {
+                    share.track_scratch_r[i] * inv
+                } else {
+                    l
+                };
+                share.cue_scratch_l[i] += l;
+                share.cue_scratch_r[i] += r;
+            }
+            *share.cue_has_solo_tap = true;
+        }
         if pair_track {
             share.params.apply_pair(
                 track,
@@ -627,6 +663,100 @@ pub(super) fn render_branch(
             share
                 .params
                 .apply(track, &mut share.track_scratch[..frames]);
+        }
+        let mod_routes = current.mod_routes();
+        let mod_route_limit = mod_routes
+            .len()
+            .min(super::MAX_MOD_ROUTES)
+            .min(share.mod_env_states.len());
+        let mut mod_vol_offset = 0.0f32;
+        let mut mod_pan_offset = 0.0f32;
+        let mut mod_vol_target: Option<(f32, f32)> = None;
+        let mut mod_pan_target: Option<f32> = None;
+        if mod_route_limit > 0 {
+            let time_s = (block_start_frame as f64) / f64::from(current.sample_rate().max(1));
+            for (route_idx, route) in mod_routes[..mod_route_limit].iter().enumerate() {
+                let val = super::eval_rt_mod_source(
+                    route.source,
+                    time_s,
+                    share.mod_env_states[route_idx],
+                );
+                match route.target {
+                    crate::snapshot::RtModTarget::TrackVolume {
+                        track_id,
+                        static_db,
+                        static_gain,
+                    } if track_id == track => {
+                        mod_vol_offset += route.depth * val;
+                        mod_vol_target = Some((static_db, static_gain));
+                    }
+                    crate::snapshot::RtModTarget::TrackPan {
+                        track_id,
+                        static_pan,
+                    } if track_id == track => {
+                        mod_pan_offset += route.depth * val;
+                        mod_pan_target = Some(static_pan);
+                    }
+                    _ => {}
+                }
+            }
+            if process_master_chain {
+                for (route_idx, route) in mod_routes[..mod_route_limit].iter().enumerate() {
+                    if let crate::snapshot::RtModSource::EnvFollower {
+                        source_track_id,
+                        attack_coeff,
+                        release_coeff,
+                    } = route.source
+                        && source_track_id == track
+                    {
+                        let mut env = share.mod_env_states[route_idx];
+                        for i in 0..frames {
+                            let s = if pair_track {
+                                share.track_scratch[i]
+                                    .abs()
+                                    .max(share.track_scratch_r[i].abs())
+                            } else {
+                                share.track_scratch[i].abs()
+                            };
+                            let c = if s > env { attack_coeff } else { release_coeff };
+                            env = c * env + (1.0 - c) * s;
+                        }
+                        share.mod_env_states[route_idx] = env;
+                    }
+                }
+            }
+        }
+        if current_ordinal < share.mod_gain_smoothers.len() {
+            if let Some((static_db, static_gain)) = mod_vol_target {
+                let mod_db =
+                    (static_db + mod_vol_offset).clamp(-96.0, yeban_model::NOMINAL_GAIN_MAX_DB);
+                let ratio = if static_gain > 1e-6 {
+                    crate::synth::track_gain(mod_db) / static_gain
+                } else {
+                    1.0
+                };
+                share.mod_gain_smoothers[current_ordinal].set_target(ratio);
+                share.mod_gain_active[current_ordinal] = true;
+                for i in 0..frames {
+                    let g = share.mod_gain_smoothers[current_ordinal].process();
+                    share.track_scratch[i] *= g;
+                    if pair_track {
+                        share.track_scratch_r[i] *= g;
+                    }
+                }
+            } else if share.mod_gain_active[current_ordinal] {
+                share.mod_gain_smoothers[current_ordinal].set_target(1.0);
+                for i in 0..frames {
+                    let g = share.mod_gain_smoothers[current_ordinal].process();
+                    share.track_scratch[i] *= g;
+                    if pair_track {
+                        share.track_scratch_r[i] *= g;
+                    }
+                }
+                if share.mod_gain_smoothers[current_ordinal].is_settled() {
+                    share.mod_gain_active[current_ordinal] = false;
+                }
+            }
         }
         if !process_bus_inserts && let Some(slot) = routing_slot.and_then(|s| routing.key_tap_at(s))
         {
@@ -699,6 +829,50 @@ pub(super) fn render_branch(
                 .iter()
                 .position(|(id, _, _)| *id == track)
         };
+        if let Some(idx) = pan_index {
+            if let Some(static_pan) = mod_pan_target {
+                let mod_pan = (static_pan + mod_pan_offset).clamp(-1.0, 1.0);
+                let (gl, gr) = crate::mixer::centered_pan_gains(mod_pan, current.pan_law());
+                share.armed_pan_l[idx].set_target(gl);
+                share.armed_pan_r[idx].set_target(gr);
+                share.armed_pan_armed[idx] = true;
+                if current_ordinal < share.mod_pan_active.len() {
+                    share.mod_pan_active[current_ordinal] = true;
+                }
+            } else if current_ordinal < share.mod_pan_active.len()
+                && share.mod_pan_active[current_ordinal]
+            {
+                share.armed_pan_l[idx].set_target(share.pan_gains[idx].1);
+                share.armed_pan_r[idx].set_target(share.pan_gains[idx].2);
+                share.mod_pan_active[current_ordinal] = false;
+            }
+        }
+        if process_master_chain
+            && track_is_solo_tap
+            && share.solo_mode == crate::mixer::SoloMode::Afl
+        {
+            let (afl_l, afl_r) = pan_index.map_or((1.0f32, 1.0f32), |idx| {
+                if share.armed_pan_armed[idx] {
+                    (
+                        share.armed_pan_l[idx].value(),
+                        share.armed_pan_r[idx].value(),
+                    )
+                } else {
+                    (share.pan_gains[idx].1, share.pan_gains[idx].2)
+                }
+            });
+            for i in 0..frames {
+                let l = share.track_scratch[i] * afl_l;
+                let r = (if pair_track {
+                    share.track_scratch_r[i]
+                } else {
+                    share.track_scratch[i]
+                }) * afl_r;
+                share.cue_scratch_l[i] += l;
+                share.cue_scratch_r[i] += r;
+            }
+            *share.cue_has_solo_tap = true;
+        }
         let single_unit_to_master = routes.is_empty()
             || (routes.len() == 1
                 && routes[0].destination() == master

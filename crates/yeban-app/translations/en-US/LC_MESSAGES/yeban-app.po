@@ -7048,3 +7048,372 @@ msgstr "Preflight · {} · True Peak {} · Loudness {} · Exceeds -0.1 dBTP; lim
 
 msgid "预检实测 · 真峰值 {} · 响度 {} · LRA {}"
 msgstr "Preflight measured · True Peak {} · Loudness {} · LRA {}"
+
+msgid "+ 添加调制路由（当前轨道）"
+msgstr "+ Add modulation route (current track)"
+
+msgid "AFL"
+msgstr "AFL"
+
+msgid "CUE"
+msgstr "CUE"
+
+msgid "Cue 耳机监听静音开关"
+msgstr "Cue headphone monitor mute toggle"
+
+msgid "LFO {} {} Hz"
+msgstr "LFO {} {} Hz"
+
+msgid "PFL"
+msgstr "PFL"
+
+msgid "SIP"
+msgstr "SIP"
+
+msgid "Stem 分离结果提交失败"
+msgstr "Failed to commit stem separation result"
+
+msgid "{} - {}"
+msgstr "{} - {}"
+
+msgid "{} · 声像"
+msgstr "{} · Pan"
+
+msgid "{} · 音量"
+msgstr "{} · Volume"
+
+msgid "{} 拍"
+msgstr "{} beats"
+
+msgid "{}（降噪）"
+msgstr "{} (denoised)"
+
+msgid "三角"
+msgstr "Triangle"
+
+msgid "人声"
+msgstr "Vocals"
+
+msgid "从 MIDI 自动识别"
+msgstr "Auto-detect from MIDI"
+
+msgid "从 MIDI 音符自动识别和弦"
+msgstr "Auto-detect chords from MIDI notes"
+
+msgid "关闭和弦轨道编辑器"
+msgstr "Close chord track editor"
+
+msgid "关闭调制矩阵面板"
+msgstr "Close modulation matrix panel"
+
+msgid "其他"
+msgstr "Other"
+
+msgid "其他目标"
+msgstr "Other target"
+
+msgid "写入右声道样本失败: {}"
+msgstr "Failed to write right channel sample: {}"
+
+msgid "写入左声道样本失败: {}"
+msgstr "Failed to write left channel sample: {}"
+
+msgid "减小该路由深度"
+msgstr "Decrease depth of this route"
+
+msgid "减小调制深度"
+msgstr "Decrease modulation depth"
+
+msgid "分离 4 轨 Stem"
+msgstr "Separate into 4 stems"
+
+msgid "分离 4 轨 Stem（鼓/贝斯/人声/其他）"
+msgstr "Separate 4 stems (Drums/Bass/Vocals/Other)"
+
+msgid "切换和弦时值（拍数）"
+msgstr "Cycle chord duration (beats)"
+
+msgid "切换调制源类型"
+msgstr "Cycle modulation source type"
+
+msgid "切换调制目标参数"
+msgstr "Cycle modulation target parameter"
+
+msgid "创建 WAV 编码器失败: {}"
+msgstr "Failed to create WAV encoder: {}"
+
+msgid "删"
+msgstr "Del"
+
+msgid "删除和弦 {}"
+msgstr "Delete chord {}"
+
+msgid "删除该调制路由"
+msgstr "Delete this modulation route"
+
+msgid "包络 ({})"
+msgstr "Env ({})"
+
+msgid "单 {}"
+msgstr "Mono {}"
+
+msgid "双 {}-{}"
+msgstr "Stereo {}-{}"
+
+msgid "启用调制路由"
+msgstr "Enable modulation route"
+
+msgid "和弦 ({})"
+msgstr "Chords ({})"
+
+msgid "和弦记号不能为空"
+msgstr "Chord symbol cannot be empty"
+
+msgid "和弦记号输入"
+msgstr "Chord symbol input"
+
+msgid "和弦轨道 ({})"
+msgstr "Chord Track ({})"
+
+msgid "和弦轨道编辑器"
+msgstr "Chord Track Editor"
+
+msgid "和弦轨道编辑器..."
+msgstr "Chord Track Editor..."
+
+msgid "和弦轨道编辑器，{} 个标记"
+msgstr "Chord Track Editor, {} markers"
+
+msgid "和弦轨道编辑器：手动标记与 MIDI 自动识别"
+msgstr "Chord Track Editor: manual markers and MIDI auto-detection"
+
+msgid "在播放头添加和弦"
+msgstr "Add chord at playhead"
+
+msgid "增大该路由深度"
+msgstr "Increase depth of this route"
+
+msgid "增大调制深度"
+msgstr "Increase modulation depth"
+
+msgid "对讲"
+msgstr "Talkback"
+
+msgid "对讲时自动压低主监听"
+msgstr "Auto-dim main monitor during talkback"
+
+msgid "对讲麦克风开关"
+msgstr "Talkback microphone toggle"
+
+msgid "尚无和弦标记；可手动添加或从 MIDI 自动识别"
+msgstr "No chord markers yet; add manually or auto-detect from MIDI"
+
+msgid "已分离并新建 4 条 Stem 轨道"
+msgstr "Separated into 4 new stem tracks"
+
+msgid "已自动识别 {} 个和弦标记"
+msgstr "Auto-detected {} chord markers"
+
+msgid "当前工程没有调制路由，点击上方按钮添加"
+msgstr "No modulation routes in project; click above to add"
+
+msgid "快速添加和弦 {}"
+msgstr "Quick-add chord {}"
+
+msgid "找不到目标轨道"
+msgstr "Target track not found"
+
+msgid "找不到目标音频片段摆放"
+msgstr "Target audio clip placement not found"
+
+msgid "提高 Cue 耳机监听电平"
+msgstr "Increase Cue headphone level"
+
+msgid "提高调制速率"
+msgstr "Increase modulation rate"
+
+msgid "收尾 WAV 失败: {}"
+msgstr "Failed to finalize WAV: {}"
+
+msgid "方波"
+msgstr "Square"
+
+msgid "无法读取工程状态"
+msgstr "Unable to read project state"
+
+msgid "未在 MIDI 轨道中检测到可识别和弦"
+msgstr "No recognizable chords detected in MIDI tracks"
+
+msgid "未在资产池中找到音频字节"
+msgstr "Audio bytes not found in asset pool"
+
+msgid "未在资产池中找到音频字节，无法分离"
+msgstr "Audio bytes not found, cannot separate stems"
+
+msgid "未在资产池中找到音频字节，无法降噪"
+msgstr "Audio bytes not found, cannot denoise"
+
+msgid "未检测到高于静音阈值的有效音频区间"
+msgstr "No active audio region above silence threshold"
+
+msgid "未能生成有效片段"
+msgstr "Failed to create any active clips"
+
+msgid "正在执行 4 轨 Stem 分离…"
+msgstr "Separating into 4 stems…"
+
+msgid "正在执行频谱降噪…"
+msgstr "Running spectral denoise…"
+
+msgid "正在按静音拆分片段…"
+msgstr "Stripping silence into clips…"
+
+msgid "正在裁剪首尾静音…"
+msgstr "Trimming leading/trailing silence…"
+
+msgid "正弦"
+msgstr "Sine"
+
+msgid "深度 {}"
+msgstr "Depth {}"
+
+msgid "深度 {} dB"
+msgstr "Depth {} dB"
+
+msgid "添加"
+msgstr "Add"
+
+msgid "添加调制路由到当前轨道"
+msgstr "Add modulation route to current track"
+
+msgid "清空"
+msgstr "Clear"
+
+msgid "清空全部和弦标记"
+msgstr "Clear all chord markers"
+
+msgid "源: LFO 三角"
+msgstr "Source: LFO Triangle"
+
+msgid "源: LFO 方波"
+msgstr "Source: LFO Square"
+
+msgid "源: LFO 正弦"
+msgstr "Source: LFO Sine"
+
+msgid "源: LFO 锯齿"
+msgstr "Source: LFO Saw"
+
+msgid "源: 包络跟随"
+msgstr "Source: Env Follower"
+
+msgid "源: 随机采样保持"
+msgstr "Source: Random S&H"
+
+msgid "点击循环切换录音硬件输入通道"
+msgstr "Click to cycle recording hardware input channel"
+
+msgid "独奏模式 AFL（推子后监听至 Cue）"
+msgstr "Solo mode AFL (After-Fader Listen to Cue)"
+
+msgid "独奏模式 PFL（推子前监听至 Cue）"
+msgstr "Solo mode PFL (Pre-Fader Listen to Cue)"
+
+msgid "独奏模式 SIP（原地独奏）"
+msgstr "Solo mode SIP (Solo-In-Place)"
+
+msgid "目标: 轨道声像"
+msgstr "Target: Track Pan"
+
+msgid "目标: 轨道音量"
+msgstr "Target: Track Volume"
+
+msgid "禁用调制路由"
+msgstr "Disable modulation route"
+
+msgid "自动压低"
+msgstr "Auto-Dim"
+
+msgid "解码音频失败: {}"
+msgstr "Failed to decode audio: {}"
+
+msgid "请先选中包含音频片段的轨道或片段"
+msgstr "Please select a track or clip containing audio first"
+
+msgid "调制 ({})"
+msgstr "Mod ({})"
+
+msgid "调制 ({}) · {}"
+msgstr "Mod ({}) · {}"
+
+msgid "调制矩阵面板"
+msgstr "Modulation Matrix"
+
+msgid "调制矩阵面板..."
+msgstr "Modulation Matrix..."
+
+msgid "调制矩阵面板，{}"
+msgstr "Modulation Matrix, {}"
+
+msgid "调制矩阵面板，{} 条路由"
+msgstr "Modulation Matrix, {} routes"
+
+msgid "调制矩阵：LFO / 随机保持 / 包络跟随"
+msgstr "Modulation matrix: LFO / Random S&H / Env Follower"
+
+msgid "贝斯"
+msgstr "Bass"
+
+msgid "跳转"
+msgstr "Jump"
+
+msgid "跳转到和弦 {}"
+msgstr "Jump to chord {}"
+
+msgid "轨道 {} 硬件输入通道：{}（点击切换）"
+msgstr "Track {} hardware input: {} (click to cycle)"
+
+msgid "速率 {} Hz"
+msgstr "Rate {} Hz"
+
+msgid "锯齿"
+msgstr "Saw"
+
+msgid "降低 Cue 耳机监听电平"
+msgstr "Decrease Cue headphone level"
+
+msgid "降低调制速率"
+msgstr "Decrease modulation rate"
+
+msgid "随机保持 {} Hz"
+msgstr "Random S&H {} Hz"
+
+msgid "静音剪切（拆分有效片段）"
+msgstr "Strip silence (split active clips)"
+
+msgid "静音处理完成，保留 {} 个有效片段"
+msgstr "Silence edit complete, {} active clips kept"
+
+msgid "静音处理提交失败"
+msgstr "Failed to commit silence edit"
+
+msgid "音频样本为空或采样率无效"
+msgstr "Audio samples are empty or sample rate is invalid"
+
+msgid "频谱降噪"
+msgstr "Spectral Denoise"
+
+msgid "频谱降噪完成，已生成新片段"
+msgstr "Spectral denoise complete, new clip created"
+
+msgid "频谱降噪结果提交失败"
+msgstr "Failed to commit spectral denoise result"
+
+msgid "频谱降噪（选中音频片段）"
+msgstr "Spectral Denoise (selected audio clip)"
+
+msgid "首尾静音裁剪"
+msgstr "Trim leading/trailing silence"
+
+msgid "鼓组"
+msgstr "Drums"
