@@ -529,6 +529,65 @@ pub fn builtin_template_archive(path: &Path) -> Option<yeban_model::container::P
     let mut project = yeban_model::samples::default_project();
     project.title = title.to_owned();
     project.bpm = bpm;
+    let master_id = project.master_bus_track_id;
+    let track_id = yeban_model::EntityId::new();
+    let clip_id = yeban_model::EntityId::new();
+    let mut notes = BTreeMap::new();
+    for (i, pitch) in [60u8, 64, 67, 72].into_iter().enumerate() {
+        let nid = yeban_model::EntityId::new();
+        notes.insert(
+            nid,
+            yeban_model::MidiNote {
+                id: nid,
+                start_tick: (i as u64) * yeban_model::PPQ,
+                duration_ticks: yeban_model::PPQ,
+                pitch,
+                velocity: 96,
+                ..yeban_model::MidiNote::default()
+            },
+        );
+    }
+    project.clip_pool.insert(
+        clip_id,
+        yeban_model::ClipPoolEntry {
+            id: clip_id,
+            name: "Starter Motif".to_owned(),
+            content: yeban_model::ClipContent::Midi { notes },
+        },
+    );
+    let mut track = yeban_model::TrackV3 {
+        id: track_id,
+        name: "Track 1".to_owned(),
+        kind: yeban_model::TrackKind::Midi,
+        volume_db: -6.0,
+        ..yeban_model::TrackV3::default()
+    };
+    let placement_id = yeban_model::EntityId::new();
+    track.clips.insert(
+        placement_id,
+        yeban_model::ClipPlacement {
+            id: placement_id,
+            clip_id,
+            start_tick: 0,
+            duration_ticks: yeban_model::PPQ * 4,
+            ..yeban_model::ClipPlacement::default()
+        },
+    );
+    project.tracks.insert(track_id, track);
+    let edge_id = yeban_model::EntityId::new();
+    project.routing_graph.nodes.push(track_id);
+    project.routing_graph.edges.insert(
+        edge_id,
+        yeban_model::RoutingEdge {
+            id: edge_id,
+            source_node: track_id,
+            destination_node: master_id,
+            kind: yeban_model::RoutingKind::TrackToBus,
+            gain_db: None,
+            source_lane: None,
+            dest_lane: None,
+        },
+    );
     Some(yeban_model::container::ProjectArchive {
         project,
         history_dag: Vec::new(),
