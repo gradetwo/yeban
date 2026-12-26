@@ -4648,12 +4648,34 @@ pub mod tests {
         );
 
         let mut by_channel: BTreeMap<Option<u8>, BTreeSet<EntityId>> = BTreeMap::new();
+        let mut clip_owner: BTreeMap<EntityId, EntityId> = BTreeMap::new();
         for op in &plan.ops {
-            if let Op::AddNote { track_id, note, .. } = op {
-                by_channel
-                    .entry(note.channel)
-                    .or_default()
-                    .insert(*track_id);
+            if let Op::AddClipPlacement {
+                track_id,
+                placement,
+            } = op
+            {
+                clip_owner.insert(placement.clip_id, *track_id);
+            }
+        }
+        for op in &plan.ops {
+            match op {
+                Op::AddNote { track_id, note, .. } => {
+                    by_channel
+                        .entry(note.channel)
+                        .or_default()
+                        .insert(*track_id);
+                }
+                Op::AddClip { clip } => {
+                    if let ClipContent::Midi { notes } = &clip.content
+                        && let Some(&track_id) = clip_owner.get(&clip.id)
+                    {
+                        for note in notes.values() {
+                            by_channel.entry(note.channel).or_default().insert(track_id);
+                        }
+                    }
+                }
+                _ => {}
             }
         }
         assert_eq!(
@@ -5989,18 +6011,31 @@ pub mod metadata_adoption_tests {
             assert_eq!(*clip_id, dest_clip);
         }
 
-        let bass_note_op = plan
-            .ops
-            .iter()
-            .find(|op| matches!(op, Op::AddNote { note, .. } if note.pitch == 36))
-            .expect("Bass 音符操作必须存在");
-        if let Op::AddNote {
-            track_id, clip_id, ..
-        } = bass_note_op
-        {
-            assert_eq!(Some(*track_id), new_track_id);
-            assert_eq!(Some(*clip_id), new_clip_id);
-        }
+        let bass_in_add_note = plan.ops.iter().find_map(|op| match op {
+            Op::AddNote {
+                track_id,
+                clip_id,
+                note,
+            } if note.pitch == 36 => Some((*track_id, *clip_id)),
+            _ => None,
+        });
+        let bass_in_add_clip = plan.ops.iter().find_map(|op| match op {
+            Op::AddClip { clip } => {
+                if let ClipContent::Midi { notes } = &clip.content
+                    && notes.values().any(|n| n.pitch == 36)
+                {
+                    new_track_id.map(|tid| (tid, clip.id))
+                } else {
+                    None
+                }
+            }
+            _ => None,
+        });
+        let (bass_track, bass_clip) = bass_in_add_note
+            .or(bass_in_add_clip)
+            .expect("Bass note must exist in Op::AddNote or embedded in Op::AddClip");
+        assert_eq!(Some(bass_track), new_track_id);
+        assert_eq!(Some(bass_clip), new_clip_id);
 
         assert_eq!(plan.notes, 2);
         assert_eq!(plan.losses.track_partitions_dropped, 0);
