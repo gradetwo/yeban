@@ -197,3 +197,73 @@ fn host_and_vst3_module_reject_missing_and_corrupt_paths_without_panicking() {
     assert!(Vst3Module::load(corrupt_so.to_str().expect("utf8 path")).is_err());
     let _ = std::fs::remove_dir_all(&tmp_dir);
 }
+
+#[cfg(unix)]
+#[test]
+fn realtime_host_subprocess_audio_roundtrip_and_crash_isolation() {
+    use std::time::Duration;
+    use yeban_plugin_host::{DEFAULT_SLOTS, RealtimeBlock, RealtimeHost};
+
+    // Point isolation probe at the freshly compiled yeban-plugin-probe binary.
+    // SAFETY: integration test runs in its own test binary and sets an absolute binary path.
+    unsafe {
+        std::env::set_var(
+            "YEBAN_PLUGIN_PROBE_BIN",
+            env!("CARGO_BIN_EXE_yeban-plugin-probe"),
+        );
+    }
+
+    // 1. Healthy out-of-process gain stub: shared-memory audio round-trip succeeds.
+    let mut gain_host =
+        RealtimeHost::spawn_stub("gain", 64, DEFAULT_SLOTS).expect("spawn isolated gain stub");
+    gain_host
+        .activate(48_000.0, 64)
+        .expect("activate isolated gain stub");
+    assert!(gain_host.is_active());
+
+    let in_l = vec![0.5f32; 64];
+    let in_r = vec![-0.25f32; 64];
+    let mut out_l = vec![0.0f32; 64];
+    let mut out_r = vec![0.0f32; 64];
+
+    // First block is transport-latency priming (Underrun), subsequent blocks return Ok.
+    let mut got_ok = false;
+    for _ in 0..20 {
+        match gain_host.process_audio(&in_l, &in_r, &mut out_l, &mut out_r) {
+            RealtimeBlock::Ok => {
+                assert!((out_l[0] - 0.5).abs() < 1e-5);
+                assert!((out_r[0] + 0.25).abs() < 1e-5);
+                got_ok = true;
+                break;
+            }
+            RealtimeBlock::Underrun => std::thread::sleep(Duration::from_millis(5)),
+            RealtimeBlock::Fault(fault) => panic!("healthy gain stub faulted: {fault:?}"),
+        }
+    }
+    assert!(got_ok, "expected healthy isolated subprocess to return Ok");
+
+    // 2. Crashing out-of-process stub: host survives and surfaces Fault::Crashed.
+    let mut crash_host =
+        RealtimeHost::spawn_stub("crash", 64, DEFAULT_SLOTS).expect("spawn isolated crash stub");
+    let _ = crash_host.activate(48_000.0, 64);
+    let mut saw_fault = None;
+    for _ in 0..40 {
+        match crash_host.process_audio(&in_l, &in_r, &mut out_l, &mut out_r) {
+            RealtimeBlock::Fault(fault) => {
+                saw_fault = Some(fault);
+                break;
+            }
+            RealtimeBlock::Ok | RealtimeBlock::Underrun => {
+                std::thread::sleep(Duration::from_millis(10));
+            }
+        }
+    }
+    assert!(
+        matches!(
+            saw_fault,
+            Some(RealtimeFault::Crashed | RealtimeFault::WorkerError)
+        ),
+        "expected isolated crash fault, got {saw_fault:?}"
+    );
+    assert!(crash_host.fault_report().is_some());
+}

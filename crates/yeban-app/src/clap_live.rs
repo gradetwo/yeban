@@ -2,15 +2,23 @@
 
 use std::path::Path;
 
+use yeban_engine::block::DEFAULT_BLOCK_FRAMES;
 use yeban_engine::external::{ExternalEffect, ExternalEffectError};
 use yeban_model::project::YebanProjectV1;
 use yeban_plugin_host::clap::{ClapInstance, ClapModule};
+use yeban_plugin_host::realtime::{DEFAULT_SLOTS, RealtimeBlock, RealtimeFault, RealtimeHost};
 use yeban_plugin_host::{PluginInstance, PluginKind};
 
-/// `ClapInstance` 的实时适配器（音频线程只调 `process_audio_in_place`）。
+/// 实时回调中的 CLAP 隔离效果器适配器：通过共享内存环与独立子进程通信，
+/// 插件崩溃/超时/故障时立即自动旁通该轨，保护主进程与工程不崩溃。
 struct ClapLiveEffect {
     name: String,
-    instance: ClapInstance,
+    host: RealtimeHost,
+    in_l: Vec<f32>,
+    in_r: Vec<f32>,
+    out_l: Vec<f32>,
+    out_r: Vec<f32>,
+    faulted: bool,
 }
 
 impl ExternalEffect for ClapLiveEffect {
@@ -21,19 +29,50 @@ impl ExternalEffect for ClapLiveEffect {
     #[allow(clippy::result_large_err)]
     fn process(
         &mut self,
-        _frames: usize,
+        frames: usize,
         left: &mut [f32],
         right: &mut [f32],
     ) -> Result<(), ExternalEffectError> {
-        self.instance
-            .process_audio_in_place(left, right)
-            .map_err(|error| {
-                ExternalEffectError::from_display(
+        let frames = frames.min(DEFAULT_BLOCK_FRAMES);
+        if frames == 0 || frames > self.in_l.len() || frames > left.len() || frames > right.len() {
+            return Ok(());
+        }
+        if self.faulted {
+            return Ok(());
+        }
+        self.in_l[..frames].copy_from_slice(&left[..frames]);
+        self.in_r[..frames].copy_from_slice(&right[..frames]);
+        match self.host.process_audio(
+            &self.in_l[..frames],
+            &self.in_r[..frames],
+            &mut self.out_l[..frames],
+            &mut self.out_r[..frames],
+        ) {
+            RealtimeBlock::Ok => {
+                left[..frames].copy_from_slice(&self.out_l[..frames]);
+                right[..frames].copy_from_slice(&self.out_r[..frames]);
+                Ok(())
+            }
+            RealtimeBlock::Underrun => {
+                left[..frames].fill(0.0);
+                right[..frames].fill(0.0);
+                Ok(())
+            }
+            RealtimeBlock::Fault(fault) => {
+                self.faulted = true;
+                let kind = match fault {
+                    RealtimeFault::Crashed => "CLAP isolated plugin crashed (auto-bypassed)",
+                    RealtimeFault::TimedOut => "CLAP isolated plugin timed out (auto-bypassed)",
+                    RealtimeFault::WorkerError | RealtimeFault::Protocol => {
+                        "CLAP isolated plugin faulted (auto-bypassed)"
+                    }
+                };
+                Err(ExternalEffectError::new(
                     yeban_engine::external::EXTERNAL_EFFECT_PROCESS_FAILED,
-                    "CLAP 实时处理失败",
-                    &error,
-                )
-            })
+                    kind,
+                ))
+            }
+        }
     }
 }
 
@@ -149,25 +188,39 @@ pub fn first_clap_effect_spec(project: &YebanProjectV1) -> Option<ClapEffectSpec
     })
 }
 
-/// 在后台线程执行 CLAP 动态库加载、实例化与激活，返回可复用的 [`LiveClap`]。
+/// 在后台线程启动 CLAP 独立子进程隔离宿主并激活，返回可复用的 [`LiveClap`]。
 pub fn load_clap_effect(spec: &ClapEffectSpec, sample_rate: u32) -> Result<LiveClap, String> {
     if !Path::new(&spec.path).is_file() {
         return Err(format!("CLAP 插件路径不存在：{}", spec.path));
     }
-    let module = ClapModule::load(&spec.path)
-        .map_err(|error| format!("CLAP 模块装载失败（{}）：{error}", spec.path))?;
-    let mut instance = ClapInstance::open(&module, spec.class.as_deref(), PluginKind::Effect)
-        .map_err(|error| format!("CLAP 插件实例化失败（{}）：{error}", spec.path))?;
-    instance
-        .activate(
-            f64::from(sample_rate),
-            yeban_engine::block::DEFAULT_BLOCK_FRAMES,
+    let mut host = RealtimeHost::spawn(
+        &spec.path,
+        spec.class.as_deref(),
+        PluginKind::Effect,
+        DEFAULT_BLOCK_FRAMES,
+        DEFAULT_SLOTS,
+    )
+    .map_err(|error| format!("CLAP 隔离宿主启动失败（{}）：{error}", spec.path))?;
+    host.activate(f64::from(sample_rate), DEFAULT_BLOCK_FRAMES)
+        .map_err(|error| format!("CLAP 隔离宿主激活失败（{}）：{error}", spec.path))?;
+    let name = format!(
+        "CLAP {}",
+        Path::new(&spec.path).file_name().map_or_else(
+            || spec.path.clone(),
+            |name| name.to_string_lossy().into_owned(),
         )
-        .map_err(|error| format!("CLAP 插件激活失败（{}）：{error}", spec.path))?;
-    let name = instance.name().to_owned();
+    );
     let slot = std::sync::Arc::new(yeban_engine::external::ExternalEffectSlot::new(
         spec.track,
-        Box::new(ClapLiveEffect { name, instance }),
+        Box::new(ClapLiveEffect {
+            name,
+            host,
+            in_l: vec![0.0; DEFAULT_BLOCK_FRAMES],
+            in_r: vec![0.0; DEFAULT_BLOCK_FRAMES],
+            out_l: vec![0.0; DEFAULT_BLOCK_FRAMES],
+            out_r: vec![0.0; DEFAULT_BLOCK_FRAMES],
+            faulted: false,
+        }),
         spec.bypassed,
     ));
     Ok((spec.key.clone(), slot))
