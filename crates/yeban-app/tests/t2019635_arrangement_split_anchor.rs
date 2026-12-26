@@ -74,8 +74,8 @@ fn every_splitter_anchors_on_pointer_down() {
             "{name} 不得再把累计增量叠到当前宽度上"
         );
         assert!(
-            block.contains("Math.min(320px, Math.max(180px,"),
-            "{name} 的钳位范围（180..320）不得改动"
+            block.contains("Math.min(320px, Math.max(208px,"),
+            "{name} 的钳位范围（208..320，避免裁切 201px 底部混音条）不得改动"
         );
         assert!(
             block.contains("root.headers-width = 240px;"),
