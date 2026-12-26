@@ -471,9 +471,9 @@ impl UndoPort {
     pub fn try_insert_asset(&self, asset: AssetHash, bytes: Vec<u8>) -> Result<bool, String> {
         #[cfg(feature = "in-process-mcp")]
         if let UndoBackend::Authority(authority) = &*self.session.borrow() {
-            authority
-                .put_asset(bytes.clone())
-                .map_err(|error| crate::trf!("权威会话登记资产 {} 失败：{}", asset, error))?;
+            authority.put_asset(bytes.clone()).map_err(|error| {
+                crate::trf!("权威会话登记资产 {} 失败：{}", asset, format!("{error:?}"))
+            })?;
         }
         let mut pool = self.assets.borrow_mut();
         match pool.binary_search_by(|(hash, _)| hash.cmp(&asset)) {

@@ -5609,7 +5609,7 @@ pub(super) fn waveform_peaks_for(clip: &crate::bridge::ClipView) -> Vec<f32> {
     )
 }
 
-type WaveformModelKey = (String, usize, Option<u64>, Option<u64>);
+type WaveformModelKey = (String, usize, u64, u64);
 
 thread_local! {
     static WAVEFORM_MODEL_CACHE: std::cell::RefCell<std::collections::HashMap<WaveformModelKey, ModelRc<f32>>> =

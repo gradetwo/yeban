@@ -16,7 +16,10 @@
 | `clipId` | `string` | 否 | —（说明未给） | Optional clip ULID filter for clip_pool.full. |
 | `noteLimit` | `integer` | 否 | —（说明未给） | Max notes returned per clip in clip_pool.full (pagination). |
 | `noteOffset` | `integer` | 否 | —（说明未给） | Note offset per clip in clip_pool.full (pagination, default 0). |
-| `compact` | `boolean` | 否 | —（说明未给） | When true, encodes clip_pool.full notes as compact arrays [start_tick, duration_ticks, pitch, velocity, id] to minimize payload size. |
+| `compact` | `boolean` | 否 | —（说明未给） | When true, encodes clip_pool.full notes as compact arrays [start_tick, duration_ticks, pitch, velocity, id] (or 4-tuples when omitNoteIds is true) to minimize payload size. |
+| `clipOffset` | `integer` | 否 | —（说明未给） | Clip offset for clip_pool.full pagination (default 0). |
+| `clipLimit` | `integer` | 否 | —（说明未给） | Max clips returned in clip_pool.full (pagination). |
+| `omitNoteIds` | `boolean` | 否 | —（说明未给） | When true with compact:true, omits note ULIDs to emit 4-tuples [start_tick, duration_ticks, pitch, velocity]. |
 | `fields` | `array` | 否 | `=`（摘自说明） | 字段选择器 (稀疏视图): 元素必须**恰好**是 `items.enum` 里的一个名字 (白名单 = 解析器的 `SELECTORS`; 不在里面 ⇒ `INVALID_FIELD_SELECTOR`, 带 `availableSelectors`)。去重、保序; 缺省 = 稀疏顶层视图 (`clip_pool` 只给摘要（音频片段摘要含 `gainDb`/`stretchRatio`/`pitchShiftCents`/`reverse`/`pan`/`sendDb` 回读）; 全量音符需显式 `clip_pool.full`) |
 
 ## 错误码

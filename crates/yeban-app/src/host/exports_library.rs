@@ -3460,7 +3460,7 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
             let ui = try_upgrade_ui!(weak);
             let raw_embedded = port_preview
                 .as_ref()
-                .map_or_else(Vec::new, UndoPort::embedded_presets);
+                .map_or_else(Vec::new, |p| p.embedded_presets());
             let preset_id_str = preset_id.to_string();
             let weak_bg = weak.clone();
             let _ = std::thread::Builder::new()

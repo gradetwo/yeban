@@ -1929,7 +1929,7 @@ pub fn wire_chord_panel(ui: &MainWindow, port: &Rc<UndoPort>) {
                 if let Some(existing) = new_lines.iter_mut().find(|l| l.start_tick == tick) {
                     existing.text = text.clone();
                 } else {
-                    new_lines.push(yeban_model::LyricLine {
+                    new_lines.push(yeban_model::lyrics::LyricLine {
                         start_tick: tick,
                         text: text.clone(),
                     });

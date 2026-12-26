@@ -584,10 +584,11 @@ pub fn builtin_template_archive(path: &Path) -> Option<yeban_model::container::P
     }
     Some(yeban_model::container::ProjectArchive {
         project,
-        ops: Vec::new(),
+        history_dag: Vec::new(),
+        proposals: None,
         assets: Vec::new(),
         embedded_presets: Vec::new(),
-        proposals: None,
+        load_notes: Vec::new(),
     })
 }
 
