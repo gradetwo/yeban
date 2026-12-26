@@ -526,9 +526,11 @@ pub fn builtin_template_archive(path: &Path) -> Option<yeban_model::container::P
     let &(_, _, _, title, bpm) = BUILTIN_FALLBACK_TEMPLATES
         .iter()
         .find(|&&(uri, _, _, _, _)| uri == key)?;
-    let mut project = yeban_model::YebanProjectV1::default();
-    project.title = title.to_owned();
-    project.bpm = bpm;
+    let mut project = yeban_model::YebanProjectV1 {
+        title: title.to_owned(),
+        bpm,
+        ..yeban_model::YebanProjectV1::default()
+    };
     let master_id = project.master_bus_track_id;
     let track_id = yeban_model::EntityId::new();
     let clip_id = yeban_model::EntityId::new();
@@ -573,15 +575,15 @@ pub fn builtin_template_archive(path: &Path) -> Option<yeban_model::container::P
         },
     );
     project.tracks.insert(track_id, track);
-    if !project.tracks.contains_key(&master_id) {
-        let master = yeban_model::TrackV3 {
+    project
+        .tracks
+        .entry(master_id)
+        .or_insert_with(|| yeban_model::TrackV3 {
             id: master_id,
             name: "Master".to_owned(),
             kind: yeban_model::TrackKind::Master,
             ..yeban_model::TrackV3::default()
-        };
-        project.tracks.insert(master_id, master);
-    }
+        });
     Some(yeban_model::container::ProjectArchive {
         project,
         history_dag: Vec::new(),

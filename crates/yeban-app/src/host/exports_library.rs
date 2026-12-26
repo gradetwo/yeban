@@ -3457,7 +3457,7 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
         let weak = ui.as_weak();
         let port_preview = port.clone();
         ui.on_preset_preview(move |preset_id| {
-            let ui = try_upgrade_ui!(weak);
+            let _ui = try_upgrade_ui!(weak);
             let raw_embedded = port_preview
                 .as_ref()
                 .map_or_else(Vec::new, |p| p.embedded_presets());
