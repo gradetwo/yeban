@@ -81,6 +81,7 @@ pub mod ops;
 pub mod path_limits;
 pub mod preset;
 pub mod project;
+pub mod sample_pak;
 pub mod sampler_path;
 pub mod samples;
 pub mod session;
@@ -96,7 +97,8 @@ pub use commit::{
 };
 pub use container::{
     ContainerArchive, ContainerEntry, ContainerError, ContainerLimits, DOCUMENT_FORMAT,
-    ProjectArchive, TEMP_INFIX, VersionTooNewKind,
+    ProjectArchive, ProjectStorageMode, TEMP_INFIX, VersionTooNewKind, resolve_lightweight_assets,
+    write_project_container_borrowed_with_mode, write_project_container_with_mode,
 };
 pub use error::ModelError;
 pub use history_label::{HistoryLabel, history_label_for_message, history_label_keys};

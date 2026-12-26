@@ -825,6 +825,15 @@ pub fn install_pack_archive_with(
 }
 
 /// [`install_pack_archive`] 的解包 + 落位段（失败时临时区由调用方清）。
+/// 检查文件头 8 字节是否为只读分块采样包（`YBPAK001`）。
+fn is_sample_pak_file(path: &Path) -> bool {
+    let Ok(mut file) = fs::File::open(path) else {
+        return false;
+    };
+    let mut magic = [0u8; 8];
+    file.read_exact(&mut magic).is_ok() && magic == yeban_model::sample_pak::SAMPLE_PAK_MAGIC
+}
+
 fn extract_and_place(
     pack: &CatalogPack,
     archive_path: &Path,
@@ -832,6 +841,80 @@ fn extract_and_place(
     roots: &SoundRoots,
     on_progress: &mut dyn FnMut(InstallProgress),
 ) -> Result<InstalledLibrary, SoundError> {
+    if is_sample_pak_file(archive_path) {
+        let pak_file = fs::File::open(archive_path)
+            .map_err(|err| SoundError::Io(crate::trf!("打开归档失败：{}", err)))?;
+        let mut reader = yeban_model::sample_pak::SamplePakReader::open(pak_file)
+            .map_err(|err| SoundError::BadArchive(format!("invalid .ybpak archive: {err}")))?;
+        let chunks_total = reader.index().chunks.len();
+        on_progress(InstallProgress::Extracting {
+            entries_done: 0,
+            entries_total: chunks_total.max(1),
+        });
+        for chunk_idx in 0..chunks_total {
+            reader.verify_chunk(chunk_idx).map_err(|err| {
+                SoundError::BadArchive(format!("ybpak chunk verification failed: {err}"))
+            })?;
+            on_progress(InstallProgress::Extracting {
+                entries_done: chunk_idx + 1,
+                entries_total: chunks_total.max(1),
+            });
+        }
+        let pak_dest = staging.join(format!("{}.ybpak", pack.id));
+        fs::copy(archive_path, &pak_dest)
+            .map_err(|err| SoundError::Io(format!("copy ybpak to staging failed: {err}")))?;
+        let idx = reader.index();
+        let marker = serde_json::json!({
+            "id": pack.id,
+            "name": pack.name,
+            "version": pack.version,
+            "sha256": pack.sha256,
+            "format": "ybpak",
+            "category": idx.category,
+            "uniqueBlobs": idx.unique_blobs,
+            "entries": idx.entries.len(),
+            "chunks": idx.chunks.len(),
+        });
+        fs::write(staging.join(PACK_MARKER_FILE), marker.to_string())
+            .map_err(|err| SoundError::Io(crate::trf!("写包标记失败：{}", err)))?;
+        let dest = roots.library_root.join(&pack.id);
+        let staging_root = staging.parent().unwrap_or(&roots.library_root);
+        let backup = staging_root.join(format!("{}.backup-{}", pack.id, STAGING_DIR_NAME));
+        if backup.exists() {
+            fs::remove_dir_all(&backup)
+                .map_err(|err| SoundError::Io(crate::trf!("清理旧备份 {} 失败：{}", err)))?;
+        }
+        let had_old = dest.exists();
+        if had_old {
+            fs::rename(&dest, &backup)
+                .map_err(|err| SoundError::Io(crate::trf!("备份旧目录 {} 失败：{}", err)))?;
+        }
+        if let Err(err) = fs::rename(staging, &dest) {
+            if had_old {
+                let _ = fs::rename(&backup, &dest);
+            }
+            return Err(SoundError::Io(format!(
+                "install ybpak {} failed (rolled back): {err}",
+                dest.display()
+            )));
+        }
+        if had_old && fs::remove_dir_all(&backup).is_err() {
+            crate::etr!(
+                "yeban-app: 安装 {}：旧备份 {} 清理失败，将在下次安装时重试",
+                pack.id,
+                backup.display()
+            );
+        }
+        let size = dir_size_report(&dest);
+        return Ok(InstalledLibrary {
+            id: format!("{USER_ID_PREFIX}{}", pack.id),
+            name: pack.name.clone(),
+            size_bytes: size.size_bytes,
+            scan_errors: size.errors,
+            location: dest,
+            deletable: true,
+        });
+    }
     let file = fs::File::open(archive_path)
         .map_err(|err| SoundError::Io(crate::trf!("打开归档失败：{}", err)))?;
     let mut archive = zip::ZipArchive::new(file)

@@ -553,6 +553,14 @@ pub enum ContainerError {
         /// 对实际字节算出的摘要。
         actual: String,
     },
+    /// 轻量工程中引用的官方工厂采样无法还原。
+    #[error("factory asset `{factory_ref}` unavailable: {detail}")]
+    FactoryAssetUnavailable {
+        /// 工厂采样引用（`pack_id/relative_path`）。
+        factory_ref: String,
+        /// 失败原因。
+        detail: String,
+    },
     /// 序列化工程文档失败。
     #[error("failed to serialize the project document: {detail}")]
     ContainerSerialization {
@@ -620,6 +628,91 @@ pub fn write_project_container_borrowed(
     assets: &[(&AssetHash, &[u8])],
 ) -> Result<Vec<u8>, ContainerError> {
     write_project_container_with_presets_borrowed(project, history_dag, assets, &[])
+}
+
+/// `.yeban` 工程容器资产存储模式。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ProjectStorageMode {
+    /// 完整自包含模式：所有引用资产按 SHA-256 去重内嵌进 `assets/{sha256}`。
+    #[default]
+    Full,
+    /// 轻量工程模式：官方工厂采样（`AssetMetadata::is_factory_asset()`）仅保留
+    /// `project.json` 中的工厂相对 ID 与 SHA-256 哈希，不内嵌其原始二进制；
+    /// 用户自定义/切片音频仍按 SHA-256 CAS 去重内嵌。
+    Lightweight,
+}
+
+/// 按指定存储模式写出 `.yeban` 工程容器（自动完成 SHA-256 去重，轻量模式跳过工厂采样字节）。
+pub fn write_project_container_with_mode(
+    project: &YebanProjectV1,
+    history_dag: &[u8],
+    assets: &BTreeMap<AssetHash, Vec<u8>>,
+    mode: ProjectStorageMode,
+) -> Result<Vec<u8>, ContainerError> {
+    let borrowed: Vec<(&AssetHash, &[u8])> = assets
+        .iter()
+        .map(|(hash, data)| (hash, data.as_slice()))
+        .collect();
+    write_project_container_borrowed_with_mode(project, history_dag, &borrowed, mode)
+}
+
+/// 按指定存储模式写出 `.yeban` 工程容器（借用资产切片版，按 SHA-256 去重）。
+pub fn write_project_container_borrowed_with_mode(
+    project: &YebanProjectV1,
+    history_dag: &[u8],
+    assets: &[(&AssetHash, &[u8])],
+    mode: ProjectStorageMode,
+) -> Result<Vec<u8>, ContainerError> {
+    let mut dedup: BTreeMap<&AssetHash, &[u8]> = BTreeMap::new();
+    for &(hash, data) in assets {
+        if mode == ProjectStorageMode::Lightweight
+            && project
+                .assets
+                .get(hash)
+                .is_some_and(crate::project::AssetMetadata::is_factory_asset)
+        {
+            continue;
+        }
+        dedup.entry(hash).or_insert(data);
+    }
+    let filtered: Vec<(&AssetHash, &[u8])> = dedup.into_iter().collect();
+    write_project_container_with_presets_borrowed(project, history_dag, &filtered, &[])
+}
+
+/// 还原轻量工程中未内嵌的官方工厂采样：按 `factory://<pack_id>/<relative_path>`
+/// 从外部解析器（例如 [`crate::sample_pak::SamplePakReader`]）按需加载，并强制校验 SHA-256。
+pub fn resolve_lightweight_assets<F>(
+    project: &YebanProjectV1,
+    embedded_assets: &BTreeMap<AssetHash, Vec<u8>>,
+    mut resolve_factory: F,
+) -> Result<BTreeMap<AssetHash, Vec<u8>>, ContainerError>
+where
+    F: FnMut(&str, &str) -> Result<Vec<u8>, String>,
+{
+    let mut resolved = embedded_assets.clone();
+    for (hash, meta) in &project.assets {
+        if resolved.contains_key(hash) {
+            continue;
+        }
+        let Some((pack_id, rel_path)) = meta.factory_ref() else {
+            continue;
+        };
+        let bytes = resolve_factory(pack_id, rel_path).map_err(|detail| {
+            ContainerError::FactoryAssetUnavailable {
+                factory_ref: format!("{pack_id}/{rel_path}"),
+                detail,
+            }
+        })?;
+        let actual = AssetHash::of_bytes(&bytes);
+        if &actual != hash {
+            return Err(ContainerError::AssetHashMismatch {
+                declared: hash.to_string(),
+                actual: actual.to_string(),
+            });
+        }
+        resolved.insert(hash.clone(), bytes);
+    }
+    Ok(resolved)
 }
 
 /// 按 §5.3 布局写出工程容器，另加内嵌用户预制（设计稿 §5）。

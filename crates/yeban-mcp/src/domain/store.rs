@@ -229,7 +229,8 @@ pub const fn container_rejection(error: &ContainerError) -> ContainerRejection {
         | E::SchemaRejected { .. }
         | E::VersionTooNew { .. }
         | E::RoutingCycle { .. }
-        | E::AuxMigrationRequired { .. } => ContainerRejection::Layout,
+        | E::AuxMigrationRequired { .. }
+        | E::FactoryAssetUnavailable { .. } => ContainerRejection::Layout,
     }
 }
 

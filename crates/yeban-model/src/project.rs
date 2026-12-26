@@ -2589,6 +2589,35 @@ pub struct AssetMetadata {
     pub sample_rate: Option<u32>,
 }
 
+/// 官方工厂采样库相对引用前缀（轻量工程模式下用于标识可按需还原的官方采样）。
+pub const FACTORY_REF_PREFIX: &str = "factory://";
+
+impl AssetMetadata {
+    /// 构造官方工厂采样引用路径（`"factory://<pack_id>/<relative_path>"`）。
+    #[must_use]
+    pub fn format_factory_ref(pack_id: &str, relative_path: &str) -> String {
+        let rel = relative_path.trim_start_matches('/');
+        format!("{FACTORY_REF_PREFIX}{pack_id}/{rel}")
+    }
+
+    /// 若本资产属于官方工厂采样库引用，解析出 `(pack_id, relative_path)`。
+    #[must_use]
+    pub fn factory_ref(&self) -> Option<(&str, &str)> {
+        let rest = self.original_path.strip_prefix(FACTORY_REF_PREFIX)?;
+        let (pack_id, rel) = rest.split_once('/')?;
+        if pack_id.is_empty() || rel.is_empty() {
+            return None;
+        }
+        Some((pack_id, rel))
+    }
+
+    /// 本资产是否为官方工厂采样库引用（轻量工程模式下可省略二进制内嵌）。
+    #[must_use]
+    pub fn is_factory_asset(&self) -> bool {
+        self.factory_ref().is_some()
+    }
+}
+
 /// 顶层工程文档：唯一权威持久化结构 [MODEL-AST-002]。
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct YebanProjectV1 {
