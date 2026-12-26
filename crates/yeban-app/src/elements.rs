@@ -3802,7 +3802,7 @@ mod t2019390_tests {
     /// "{}" 是 row-id 转发属性本身 (调用点字面量另行对账);
     /// "{}piano-roll-velocity-number" / "{}velocity-{}-bar" 的前缀
     /// 是 velocity-a11y-prefix (活实例为空串, legacy- 只在死实例化)。
-    const TEMPLATE_UNREGISTERED_EXEMPT: [&str; 31] = [
+    const TEMPLATE_UNREGISTERED_EXEMPT: [&str; 35] = [
         "{}",
         "{}piano-roll-velocity-number",
         "{}velocity-{}-bar",
