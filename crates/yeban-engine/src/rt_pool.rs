@@ -44,8 +44,10 @@ pub struct RtPoolStats {
 type TrampolineFn = unsafe fn(*const (), usize);
 
 struct SharedState {
-    /// 单调递增的波次纪元；音频线程写完任务指针与计数后递增它。
+    /// 单调递增的波次纪元；偶数 = 波次关闭/空闲，奇数 = 波次开放/可认领。
     epoch: AtomicU64,
+    /// 当前仍在执行某开放波次（可能访问 `job_fn`/`job_ctx`/`next_item`）的工作线程数。
+    active_workers: AtomicUsize,
     /// 下一个待认领的任务下标（`0..task_count`）。
     next_item: AtomicUsize,
     /// 本波次尚未完成的任务数（归零即波次屏障完成）。
@@ -107,6 +109,7 @@ impl RtSubgraphPool {
         let parked: Vec<AtomicBool> = (0..count).map(|_| AtomicBool::new(false)).collect();
         let shared = Arc::new(SharedState {
             epoch: AtomicU64::new(0),
+            active_workers: AtomicUsize::new(0),
             next_item: AtomicUsize::new(0),
             remaining: AtomicUsize::new(0),
             task_count: AtomicUsize::new(0),
@@ -273,7 +276,22 @@ impl RtSubgraphPool {
             }
         }
 
-        // 屏障已达，清空作用域指针后再退出。
+        // 屏障已达：先关闭当前波次（epoch 变为偶数），再等待所有已进入的工作线程彻底退出本波次作用域，
+        // 避免被抢占的旧波次工人醒来后继续用旧 task_count 认领下一波次的任务造成越界或 UAF。
+        self.shared.epoch.fetch_add(1, Ordering::SeqCst);
+        let mut drain_spins = 0_u32;
+        while self.shared.active_workers.load(Ordering::SeqCst) != 0 {
+            if drain_spins < BARRIER_SPIN_BEFORE_YIELD {
+                drain_spins += 1;
+                core::hint::spin_loop();
+            } else {
+                self.shared.barrier_yields.fetch_add(1, Ordering::Relaxed);
+                thread::yield_now();
+                drain_spins = 0;
+            }
+        }
+
+        // 所有工作线程均已离开波次，安全清空作用域指针后再退出。
         self.shared
             .job_fn
             .store(core::ptr::null_mut(), Ordering::Release);
@@ -286,7 +304,8 @@ impl RtSubgraphPool {
 impl Drop for RtSubgraphPool {
     fn drop(&mut self) {
         self.shared.shutdown.store(true, Ordering::SeqCst);
-        self.shared.epoch.fetch_add(1, Ordering::SeqCst);
+        // +2 保持 epoch 奇偶不变（避免停机唤醒意外伪造成开放波次）。
+        self.shared.epoch.fetch_add(2, Ordering::SeqCst);
         for (i, thread_handle) in self.worker_threads.iter().enumerate() {
             self.shared.parked[i].store(false, Ordering::SeqCst);
             thread_handle.unpark();
@@ -362,6 +381,24 @@ fn worker_loop(worker_id: usize, shared: Arc<SharedState>) {
         }
 
         seen_epoch = current_epoch;
+        // 偶数纪元表示波次已关闭或空闲，绝不得读取跳板指针或认领任务。
+        if current_epoch & 1 == 0 {
+            continue;
+        }
+
+        struct ActiveGuard<'a>(&'a AtomicUsize);
+        impl Drop for ActiveGuard<'_> {
+            fn drop(&mut self) {
+                self.0.fetch_sub(1, Ordering::SeqCst);
+            }
+        }
+        shared.active_workers.fetch_add(1, Ordering::SeqCst);
+        let _active_guard = ActiveGuard(&shared.active_workers);
+        // SeqCst 双检：若主线程在我们置位前已关闭该波次，则立即退出而不触碰跳板/上下文。
+        if shared.epoch.load(Ordering::SeqCst) != current_epoch {
+            continue;
+        }
+
         let task_count = shared.task_count.load(Ordering::Acquire);
         let fn_raw = shared.job_fn.load(Ordering::Acquire);
         let ctx_raw = shared.job_ctx.load(Ordering::Acquire);
@@ -369,16 +406,19 @@ fn worker_loop(worker_id: usize, shared: Arc<SharedState>) {
             continue;
         }
 
-        // SAFETY: `fn_raw` 由 `execute_wave` 写入且在 `remaining` 归零前保持有效；
-        // `TrampolineFn` 与 `*mut ()` 同宽，来自 `trampoline::<F> as TrampolineFn`。
+        // SAFETY: `_active_guard` 已登记且确认 `epoch == current_epoch`（奇数开放态），
+        // `execute_wave` 在关闭波次并等待 `active_workers == 0` 之前不会释放 `ctx_raw` 或改写跳板。
         let trampoline: TrampolineFn = unsafe { core::mem::transmute(fn_raw) };
 
         loop {
+            if shared.epoch.load(Ordering::Acquire) != current_epoch {
+                break;
+            }
             let index = shared.next_item.fetch_add(1, Ordering::AcqRel);
             if index >= task_count {
                 break;
             }
-            // SAFETY: `index < task_count`，且当前波次尚未释放 `ctx_raw`（我们在 `remaining.fetch_sub(1)` 之前调用）。
+            // SAFETY: `index < task_count`，且 `_active_guard` 阻止波次上下文失效。
             unsafe {
                 trampoline(ctx_raw.cast_const(), index);
             }
@@ -459,5 +499,32 @@ mod tests {
             inner_sum.load(Ordering::Relaxed),
             (1 + 2 + 3 + 4) * (1 + 2 + 3)
         );
+    }
+
+    #[test]
+    fn alternating_wave_sizes_never_pass_out_of_bounds_index() {
+        let pool = RtSubgraphPool::new(4);
+        let sizes = [8usize, 2, 16, 2, 5, 2];
+        for round in 0..500usize {
+            let n = sizes[round % sizes.len()];
+            let slots: Vec<AtomicUsize> = (0..n).map(|_| AtomicUsize::new(0)).collect();
+            let slice = &slots[..];
+            pool.execute_wave(n, |idx| {
+                assert!(
+                    idx < slice.len(),
+                    "round {round}: worker received idx={idx} >= len={}",
+                    slice.len()
+                );
+                let prev = slice[idx].fetch_add(1, Ordering::Relaxed);
+                assert_eq!(prev, 0, "round {round}: slot {idx} executed twice");
+            });
+            for (i, cell) in slice.iter().enumerate() {
+                assert_eq!(
+                    cell.load(Ordering::Relaxed),
+                    1,
+                    "round {round}: slot {i} was not executed exactly once"
+                );
+            }
+        }
     }
 }

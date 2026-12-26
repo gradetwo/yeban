@@ -934,6 +934,8 @@ fn build_project(
         assets: project_assets,
         embedded_samples: BTreeMap::new(),
         lyrics: Vec::new(),
+        chords: Vec::new(),
+        mod_routes: Vec::new(),
         unknown_fields: BTreeMap::new(),
     };
     Ok(BuiltProject {
