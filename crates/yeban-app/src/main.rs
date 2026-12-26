@@ -179,6 +179,8 @@ fn main() -> ExitCode {
     }
 
     let stored_settings = yeban_app::settings::load();
+    // Kick off library scan on a background thread so cold startup never blocks first paint.
+    yeban_app::bridge::prewarm_library_cache_async();
     let debug_enabled = yeban_app::settings::resolve_debug_output(
         options.debug,
         options.log_file.is_some(),

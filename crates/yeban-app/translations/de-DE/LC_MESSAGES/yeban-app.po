@@ -7416,3 +7416,159 @@ msgstr "Anfangs- und Endstille trimmen"
 
 msgid "鼓组"
 msgstr "Drums"
+
+msgid " 试听"
+msgstr " Vorhören"
+
+msgid "+ 复制为新 Take"
+msgstr "+ Als Take duplizieren"
+
+msgid "{} 字节"
+msgstr "{} Bytes"
+
+msgid "⚠ 采样点未钳位但真峰值过载（inter-sample peak）：truePeakDbtp = {} dBTP / headroomDb = {} dB；建议把母带增益减 {} dB"
+msgstr "⚠ Keine geclippten Samples, aber True Peak über 0 dBTP: truePeakDbtp = {} dBTP / headroomDb = {} dB; Master-Gain um {} dB senken"
+
+msgid "从历史备份恢复"
+msgstr "Aus Backup-Verlauf wiederherstellen"
+
+msgid "关闭历史备份对话框"
+msgstr "Backup-Wiederherstellung schließen"
+
+msgid "关闭多录音条面板"
+msgstr "Takes-Panel schließen"
+
+msgid "删除歌词 {}"
+msgstr "Liedtext {} löschen"
+
+msgid "卷帘横向缩放百分比"
+msgstr "Pianorollen-Zoom horizontal (%)"
+
+msgid "历史备份列表"
+msgstr "Backup-Liste"
+
+msgid "和弦"
+msgstr "Akkorde"
+
+msgid "在播放头添加歌词"
+msgstr "Liedtext am Abspielkopf hinzufügen"
+
+msgid "复制当前 Take 新增候选"
+msgstr "Aktiven Take als Kandidaten duplizieren"
+
+msgid "多录音条 · {}"
+msgstr "Takes · {}"
+
+msgid "多录音条与 Comp 选段"
+msgstr "Takes & Comping"
+
+msgid "多录音条与编排选段"
+msgstr "Takes & Comping"
+
+msgid "多录音条与编排选段..."
+msgstr "Takes & Comping..."
+
+msgid "多录音条面板"
+msgstr "Takes-Panel"
+
+msgid "导出音频 (WAV/FLAC/MP3/OGG)..."
+msgstr "Audio exportieren (WAV/FLAC/MP3/OGG)..."
+
+msgid "尚无歌词；在播放头处输入一行歌词并点击添加"
+msgstr "Noch kein Liedtext; am Abspielkopf eingeben und Hinzufügen klicken"
+
+msgid "当前"
+msgstr "Aktiv"
+
+msgid "当前选中片段尚未建立多录音条组；点击「+ 复制为新 Take」开始编排"
+msgstr "Keine Take-Gruppe vorhanden; »+ Als Take duplizieren« klicken"
+
+msgid "恢复"
+msgstr "Wiederherstellen"
+
+msgid "恢复历史备份 (.bak – .bak.4)"
+msgstr "Backup wiederherstellen (.bak – .bak.4)"
+
+msgid "恢复备份 {}"
+msgstr "Backup {} wiederherstellen"
+
+msgid "无法读取大小"
+msgstr "Größe nicht lesbar"
+
+msgid "未建组（点击上方按钮复制新增候选 Take）"
+msgstr "Noch keine Gruppe (oben zum Duplizieren klicken)"
+
+msgid "未找到可用的历史备份文件"
+msgstr "Keine Backups gefunden"
+
+msgid "权威会话登记资产 {} 失败：{}"
+msgstr "Asset {} konnte in der Autoritätssitzung nicht registriert werden: {}"
+
+msgid "歌词"
+msgstr "Liedtext"
+
+msgid "歌词 ({})"
+msgstr "Liedtext ({})"
+
+msgid "歌词内容不能为空"
+msgstr "Liedtext darf nicht leer sein"
+
+msgid "歌词输入"
+msgstr "Liedtext-Eingabe"
+
+msgid "清空全部歌词"
+msgstr "Gesamten Liedtext löschen"
+
+msgid "清除 Comp ({})"
+msgstr "Comp löschen ({})"
+
+msgid "清除 Comp 选段区间"
+msgstr "Comp-Bereiche löschen"
+
+msgid "激活录音条 {}"
+msgstr "Take {} aktivieren"
+
+msgid "解散多录音条组"
+msgstr "Take-Gruppe auflösen"
+
+msgid "解散组"
+msgstr "Auflösen"
+
+msgid "请先选中一条片段"
+msgstr "Zuerst einen Clip auswählen"
+
+msgid "跳转到歌词 {}"
+msgstr "Zu Liedtext {} springen"
+
+msgid "预听（未修改工程）：「{}」 · {} · {} 个设备{}"
+msgstr "Vorschau (unverändert): »{}« · {} · {} Geräte{}"
+
+msgid "预检 · {} · 限制器后真峰值 {}（限制器前 {}）· 响度 {}"
+msgstr "Vorabprüfung · {} · TP nach Limiter {} (vor {}) · Lautheit {}"
+
+msgid "预检 · {} · 限制器后真峰值 {}（限制器前 {}）· 响度 {} · 已按自动限制器预估"
+msgstr "Vorabprüfung · {} · TP nach Limiter {} (vor {}) · Lautheit {} · Auto-Limiter geschätzt"
+
+msgid "预检实测（含限制器）· 真峰值 {} · 响度 {} · LRA {}"
+msgstr "Vorabmessung (mit Limiter) · True Peak {} · Lautheit {} · LRA {}"
+
+msgid "鼓组 SFZ「{}」存在缺失或不可读采样（{}），请在音源管理中下载采样包"
+msgstr "Drum-Kit SFZ »{}« hat fehlende/unlesbare Samples ({}); Paket in der Sound-Bibliothek laden"
+
+msgid "鼓组 SFZ「{}」存在缺失或不可读采样（可用 {}/{}），请在音源管理中下载采样包"
+msgstr "Drum-Kit SFZ »{}« hat fehlende/unlesbare Samples (verfügbar {}/{}); Paket laden"
+
+msgid "（采样 {}/{}）"
+msgstr " (Samples {}/{})"
+
+msgid "（采样缺失 {}/{}）"
+msgstr " (fehlende Samples {}/{})"
+
+msgid "；声像 {} → {}"
+msgstr "; Panorama {} → {}"
+
+msgid "；推子 {} → {} dB"
+msgstr "; Fader {} → {} dB"
+
+msgid "；未保存字段：{}"
+msgstr "; ausgelassene Felder: {}"

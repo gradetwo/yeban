@@ -1934,6 +1934,30 @@ fn query_project() -> Value {
                     "limitClamped": {"type": "boolean"}
                 }
             },
+            "notesPage": {
+                "type": "object",
+                "required": ["total", "offset", "returned", "hasMore", "compact", "omitNoteIds"],
+                "properties": {
+                    "total": {"type": "integer"},
+                    "offset": {"type": "integer"},
+                    "limit": {"type": ["integer", "null"]},
+                    "returned": {"type": "integer"},
+                    "hasMore": {"type": "boolean"},
+                    "compact": {"type": "boolean"},
+                    "omitNoteIds": {"type": "boolean"}
+                }
+            },
+            "clipsPage": {
+                "type": "object",
+                "required": ["total", "offset", "returned", "hasMore"],
+                "properties": {
+                    "total": {"type": "integer"},
+                    "offset": {"type": "integer"},
+                    "limit": {"type": ["integer", "null"]},
+                    "returned": {"type": "integer"},
+                    "hasMore": {"type": "boolean"}
+                }
+            },
             "historyCommits": {"type": "integer"}
         }),
     ))

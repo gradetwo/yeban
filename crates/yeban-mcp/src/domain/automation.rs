@@ -280,6 +280,24 @@ impl AutomationEdit {
             },
         });
         if let Value::Object(map) = &mut data {
+            if !self.applied_in_offline_render {
+                let reason = self
+                    .residual_reason
+                    .map_or("notApplied", LaneResidual::as_str);
+                map.insert(
+                    "warnings".to_owned(),
+                    serde_json::json!([{
+                        "code": "automationLanesNotApplied",
+                        "severity": "warning",
+                        "blocking": false,
+                        "reason": reason,
+                        "message": format!(
+                            "automation lane `{}` is not applied in offline render (reason: {reason})",
+                            self.target_label
+                        ),
+                    }]),
+                );
+            }
             map.insert(
                 "nextStep".to_owned(),
                 if self.writes.is_empty() {

@@ -1464,7 +1464,6 @@ pub const APPLIED_DEVICE_PARAM_NAMES: &[&str] = &[
     "limiter_threshold_db",
     "limiter_ceiling_db",
     "limiter_release_ms",
-    "limiter_lookahead",
     "limiter_true_peak",
     "clipper_drive_db",
     "clipper_ceiling_db",

@@ -1754,16 +1754,28 @@ pub(super) fn dispatch_aether_command(ui: &MainWindow, cmd: &str, port: Option<&
                 );
                 return;
             };
-            let mut bak = current.as_os_str().to_os_string();
-            bak.push(".bak");
-            let bak_path = std::path::PathBuf::from(bak);
-            if !bak_path.is_file() {
-                update_toast(ui, crate::trf!("未找到备份文件：{}", bak_path.display()));
+            let backups = yeban_model::container::backup::list_project_backups(&current, 5);
+            if backups.is_empty() {
+                update_toast(ui, crate::trf!("未找到备份文件：{}", current.display()));
                 return;
             }
-            if !super::project_io::open_dropped_project(ui, &bak_path) {
-                update_toast(ui, crate::trf!("从备份恢复失败：{}", bak_path.display()));
+            let mut paths = Vec::with_capacity(backups.len());
+            let mut labels = Vec::with_capacity(backups.len());
+            let mut meta = Vec::with_capacity(backups.len());
+            for bp in &backups {
+                paths.push(SharedString::from(bp.display().to_string()));
+                let file_name = bp.file_name().and_then(|n| n.to_str()).unwrap_or("backup");
+                labels.push(SharedString::from(file_name));
+                let size_text = std::fs::metadata(bp)
+                    .map(|m| crate::trf!("{} 字节", m.len()))
+                    .unwrap_or_else(|_| crate::tr!("无法读取大小"));
+                meta.push(SharedString::from(size_text));
             }
+            ui.set_backup_restore_project_path(current.display().to_string().into());
+            ui.set_backup_restore_paths(ModelRc::new(VecModel::from(paths)));
+            ui.set_backup_restore_labels(ModelRc::new(VecModel::from(labels)));
+            ui.set_backup_restore_meta(ModelRc::new(VecModel::from(meta)));
+            ui.set_backup_restore_open(true);
         }
         "file-save" => ui.invoke_save_project(),
         "file-save-as" => {
@@ -2544,6 +2556,8 @@ pub fn wire_edit_surfaces(ui: &MainWindow, port: &Rc<UndoPort>) {
     wire_macro_panel(ui, port);
     wire_mod_panel(ui, port);
     wire_chord_panel(ui, port);
+    wire_takes_panel(ui, port);
+    wire_backup_restore(ui);
     wire_bpm_commit(ui, port);
     wire_time_signature_commit(ui, port);
     wire_track_strip(ui, port);
@@ -4452,6 +4466,10 @@ pub fn wire_aether_actions(
                     "open-chord-panel" => {
                         ui.set_chord_panel_open(!ui.get_chord_panel_open());
                     }
+                    "open-takes-panel" => {
+                        sync_takes_panel(&ui, &port);
+                        ui.set_takes_panel_open(true);
+                    }
                     "audio:vocal-polish" => {
                         ui.invoke_track_instrument_change(
                             ui.get_selected_track_index(),
@@ -5203,7 +5221,7 @@ pub fn wire_aether_actions(
         let port = Rc::clone(&port);
         move || {
             let ui = try_upgrade_ui!(w);
-            ui.set_track_height_percent(100);
+            let _ = set_track_height_percent(&ui, 100);
             ui.set_track_height_override_ids(ModelRc::new(VecModel::from(
                 Vec::<SharedString>::new(),
             )));
@@ -5577,6 +5595,7 @@ pub(super) fn waveform_bins_for_width(width_px: f32) -> usize {
 }
 
 /// 一个片段的峰值数组（非音频 / 无哈希 / 未分析 ⇒ 空）。
+#[allow(dead_code)]
 pub(super) fn waveform_peaks_for(clip: &crate::bridge::ClipView) -> Vec<f32> {
     if clip.content != "audio" {
         return Vec::new();
@@ -5588,6 +5607,49 @@ pub(super) fn waveform_peaks_for(clip: &crate::bridge::ClipView) -> Vec<f32> {
         clip.source_start_samples,
         clip.source_frames,
     )
+}
+
+type WaveformModelKey = (String, usize, Option<u64>, Option<u64>);
+
+thread_local! {
+    static WAVEFORM_MODEL_CACHE: std::cell::RefCell<std::collections::HashMap<WaveformModelKey, ModelRc<f32>>> =
+        std::cell::RefCell::new(std::collections::HashMap::new());
+}
+
+fn waveform_peak_model_for(clip: &crate::bridge::ClipView) -> ModelRc<f32> {
+    if clip.content != "audio" {
+        return ModelRc::default();
+    }
+    let hash = some_or_return!(clip.asset_hash.as_deref(), ModelRc::default());
+    let bins = waveform_bins_for_width(clip.width);
+    let key = (
+        hash.to_owned(),
+        bins,
+        clip.source_start_samples,
+        clip.source_frames,
+    );
+    if let Some(hit) = WAVEFORM_MODEL_CACHE.with(|cache| cache.borrow().get(&key).cloned()) {
+        return hit;
+    }
+    let peaks = crate::waveform_cache::peaks_for_span(
+        hash,
+        bins,
+        clip.source_start_samples,
+        clip.source_frames,
+    );
+    let model = if peaks.is_empty() {
+        ModelRc::default()
+    } else {
+        ModelRc::new(VecModel::from(peaks))
+    };
+    WAVEFORM_MODEL_CACHE.with(|cache| {
+        let mut map = cache.borrow_mut();
+        if map.len() >= 256 {
+            map.clear();
+        }
+        map.insert(key, model.clone());
+    });
+    model
 }
 
 pub(super) fn timeline_block_data(
@@ -5611,12 +5673,7 @@ pub(super) fn timeline_block_data(
     } else {
         i32::try_from(clip.note_count).unwrap_or(i32::MAX)
     };
-    let peaks = waveform_peaks_for(clip);
-    let waveform_peaks = if peaks.is_empty() {
-        ModelRc::default()
-    } else {
-        ModelRc::new(VecModel::from(peaks))
-    };
+    let waveform_peaks = waveform_peak_model_for(clip);
     TimelineBlockData {
         index: i32::try_from(index).unwrap_or(i32::MAX),
         track_id,

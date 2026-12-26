@@ -529,12 +529,26 @@ export component PianoRoll inherits Rectangle {
         }
 
         HorizontalLayout {
-            x: parent.width - 150px;
+            x: parent.width - 196px;
             y: 2px;
-            width: 148px;
+            width: 194px;
             height: 14px;
             spacing: 2px;
             z: 1;
+
+            UiMonoText {
+                width: 42px;
+                height: 14px;
+                text: "" + Math.round(30.0 / Math.max(1.0, root.ticks-per-pixel) * 100.0) + "%";
+                color: Tokens.ink-2;
+                font-size: 8px;
+                horizontal-alignment: right;
+                vertical-alignment: center;
+                accessible-role: text;
+                accessible-id: "piano-roll-zoom-percent";
+                accessible-label: @tr("卷帘横向缩放百分比");
+                accessible-value: "" + Math.round(30.0 / Math.max(1.0, root.ticks-per-pixel) * 100.0) + "%";
+            }
 
             Rectangle {
                 width: 28px;

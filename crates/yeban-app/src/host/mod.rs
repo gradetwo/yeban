@@ -1614,12 +1614,33 @@ pub fn apply_view_domains(
         write_slice_if_changed(ui.get_device_params(), &view.device_params(), |model| {
             ui.set_device_params(model)
         });
-        let extra_models: Vec<ModelRc<crate::ui::DeviceExtraParamView>> =
-            crate::bridge::device_extra_params_for_rows(&view.devices)
+        let extra_rows = crate::bridge::device_extra_params_for_rows(&view.devices);
+        let current_extra = ui.get_device_extra_params();
+        let mut extra_changed = slint::Model::row_count(&current_extra) != extra_rows.len();
+        if !extra_changed {
+            for (idx, row) in extra_rows.iter().enumerate() {
+                let Some(cur_row) = slint::Model::row_data(&current_extra, idx) else {
+                    extra_changed = true;
+                    break;
+                };
+                if slint::Model::row_count(&cur_row) != row.len()
+                    || row
+                        .iter()
+                        .enumerate()
+                        .any(|(j, item)| slint::Model::row_data(&cur_row, j).as_ref() != Some(item))
+                {
+                    extra_changed = true;
+                    break;
+                }
+            }
+        }
+        if extra_changed {
+            let extra_models: Vec<ModelRc<crate::ui::DeviceExtraParamView>> = extra_rows
                 .into_iter()
                 .map(|row| ModelRc::new(VecModel::from(row)))
                 .collect();
-        ui.set_device_extra_params(ModelRc::new(VecModel::from(extra_models)));
+            ui.set_device_extra_params(ModelRc::new(VecModel::from(extra_models)));
+        }
         set_str_if_changed(
             ui.get_master_device_label(),
             &view.master_device_label,

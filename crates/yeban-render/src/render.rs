@@ -2536,6 +2536,7 @@ fn is_stateless_block_mixer(state: &NodeState) -> bool {
             .pan_automation
             .as_ref()
             .is_none_or(TrackPanAutomation::is_identity)
+        && state.output.pan_mode == yeban_model::PanMode::StereoBalance
 }
 
 #[allow(clippy::too_many_arguments)]

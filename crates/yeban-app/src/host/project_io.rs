@@ -4228,24 +4228,39 @@ pub fn wire_project_templates(
             let lang = current_language();
             let weak_done = weak.clone();
             std::thread::spawn(move || {
-                let loaded = crate::open::open_project_document_file(
-                    &path,
-                    &crate::open::ProjectOpenOptions {
-                        strict_missing_assets: true,
-                        strict_preset_references: true,
-                        ..Default::default()
-                    },
-                )
-                .map_err(|error| crate::open::open_failure_message_in(&path, &error, lang))
-                .map(|document| {
+                let loaded = if let Some(archive) =
+                    crate::templates::builtin_template_archive(&path)
+                {
                     let prewarmed = EngineHost::prewarm_project_assets(
-                        &document.archive.project,
-                        &document.archive.assets,
-                        path.parent(),
+                        &archive.project,
+                        &archive.assets,
+                        None,
                         &|| TEMPLATE_OPEN_GEN.load(std::sync::atomic::Ordering::SeqCst) != gen_id,
                     );
-                    (document, prewarmed)
-                });
+                    Ok((archive, prewarmed, true))
+                } else {
+                    crate::open::open_project_document_file(
+                        &path,
+                        &crate::open::ProjectOpenOptions {
+                            strict_missing_assets: true,
+                            strict_preset_references: true,
+                            ..Default::default()
+                        },
+                    )
+                    .map_err(|error| crate::open::open_failure_message_in(&path, &error, lang))
+                    .map(|document| {
+                        let prewarmed = EngineHost::prewarm_project_assets(
+                            &document.archive.project,
+                            &document.archive.assets,
+                            path.parent(),
+                            &|| {
+                                TEMPLATE_OPEN_GEN.load(std::sync::atomic::Ordering::SeqCst)
+                                    != gen_id
+                            },
+                        );
+                        (document.archive, prewarmed, false)
+                    })
+                };
                 let _ = weak_done.upgrade_in_event_loop(move |ui| {
                     if TEMPLATE_OPEN_GEN.load(std::sync::atomic::Ordering::SeqCst) != gen_id {
                         return;
@@ -4257,13 +4272,14 @@ pub fn wire_project_templates(
                     };
                     let label = path.display().to_string();
                     let open_result = match loaded {
-                        Ok((document, prewarmed)) => {
+                        Ok((archive, prewarmed, is_builtin)) => {
                             runtime.install_prewarmed_assets(prewarmed);
+                            let base_dir = if is_builtin { None } else { path.parent() };
                             runtime.open_archive(
                                 &ui,
                                 &label,
-                                document.archive,
-                                path.parent(),
+                                archive,
+                                base_dir,
                                 // T-FIX-2019840：文件菜单模板与启动选择器同口径，
                                 // 未命名副本落点为空，不覆写模板文件。
                                 StartupOpenVia::Template.save_source_path(&path),
@@ -7247,7 +7263,21 @@ pub(super) fn audio_import_outcome_receipt(
                 }
             };
             let asset_bytes = report.bytes.len();
-            let asset_registered = port.insert_asset(report.asset.clone(), report.bytes);
+            let asset_registered = match port.try_insert_asset(report.asset.clone(), report.bytes) {
+                Ok(inserted) => inserted,
+                Err(error) => {
+                    let fields = vec![
+                        "outcome=error".to_owned(),
+                        format!("path={}", report.path.display()),
+                        format!("asset={}", report.asset),
+                        "reason=asset_register_failed".to_owned(),
+                        format!("message=\"{}\"", error.replace('"', "\\\"")),
+                    ];
+                    let receipt = module_receipt("import-audio", &fields);
+                    finish_module_receipt(ui, &receipt, false, "import-audio", started);
+                    return;
+                }
+            };
             // Place before publishing the final receipt so a refused placement
             // (e.g. frozen track) is reported honestly instead of claiming success.
             ui.set_module_audio_placement_clip(report.clip_id.to_canonical_string().into());

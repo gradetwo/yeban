@@ -1,0 +1,183 @@
+import { Tokens, UiText, UiMonoText, UiTitleText } from "../tokens.slint";
+
+export component BackupRestoreDialog inherits Rectangle {
+    in property <string> project-path: "";
+    in property <[string]> backup-paths: [];
+    in property <[string]> backup-labels: [];
+    in property <[string]> backup-meta: [];
+
+    callback restore-backup(int);
+    callback close();
+
+    background: Tokens.mask-black.with-alpha(0.65);
+    clip: true;
+
+    accessible-role: region;
+    accessible-id: "backup-restore-dialog";
+    accessible-label: @tr("从历史备份恢复");
+
+    focus-trap := FocusScope {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+        focus-on-click: false;
+        init => { self.focus(); }
+        key-pressed(event) => {
+            if (event.text == "\u{1b}") {
+                root.close();
+                accept
+            } else {
+                reject
+            }
+        }
+
+        TouchArea {
+            x: 0px;
+            y: 0px;
+            width: parent.width;
+            height: parent.height;
+        }
+
+        Rectangle {
+            width: Math.max(Tokens.modal-inset, Math.min(600px, root.width - Tokens.modal-inset * 2));
+            height: Math.max(Tokens.modal-inset, Math.min(420px, root.height - Tokens.modal-inset * 2));
+            x: Math.max(Tokens.modal-inset, (root.width - self.width) / 2);
+            y: Math.max(Tokens.modal-inset, (root.height - self.height) / 2);
+            background: Tokens.texture-physical ? Tokens.panel-brush : Tokens.bg-panel;
+            border-radius: Tokens.radius-lg;
+            border-width: 1px;
+            border-color: Tokens.gold-deep;
+            clip: true;
+
+            accessible-role: region;
+            accessible-id: "backup-restore-panel";
+            accessible-label: @tr("历史备份列表");
+
+            UiTitleText {
+                x: Tokens.space-6;
+                y: Tokens.space-4;
+                width: parent.width - 72px;
+                height: 24px;
+                text: @tr("恢复历史备份 (.bak – .bak.4)");
+                color: Tokens.gold-bright;
+                font-size: Tokens.font-size-xl;
+                overflow: elide;
+            }
+
+            Rectangle {
+                x: parent.width - 36px;
+                y: Tokens.space-4;
+                width: 24px;
+                height: 24px;
+                border-radius: Tokens.radius-sm;
+                background: Tokens.texture-physical ? Tokens.void-brush : Tokens.bg-void;
+                accessible-role: button;
+                accessible-id: "backup-restore-close";
+                accessible-label: @tr("关闭历史备份对话框");
+                accessible-action-default => { root.close(); }
+
+                UiText {
+                    x: 0; y: 0; width: parent.width; height: parent.height;
+                    text: "×";
+                    color: Tokens.ink-1;
+                    font-size: Tokens.font-size-xl;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                TouchArea {
+                    mouse-cursor: MouseCursor.pointer;
+                    clicked => { root.close(); }
+                }
+            }
+
+            VerticalLayout {
+                x: Tokens.space-6;
+                y: 48px;
+                width: parent.width - Tokens.space-6 * 2;
+                height: parent.height - 64px;
+                spacing: 8px;
+
+                UiMonoText {
+                    text: root.project-path;
+                    color: Tokens.ink-2;
+                    font-size: Tokens.font-size-xs;
+                    overflow: elide;
+                }
+
+                if root.backup-paths.length == 0 : UiText {
+                    text: @tr("未找到可用的历史备份文件");
+                    color: Tokens.ink-2;
+                    font-size: Tokens.font-size-sm;
+                }
+
+                Flickable {
+                    vertical-stretch: 1;
+                    content-height: bak-list.preferred-height;
+
+                    bak-list := VerticalLayout {
+                        width: parent.width;
+                        spacing: 6px;
+
+                        for bp[idx] in root.backup-paths : Rectangle {
+                            height: 46px;
+                            border-radius: Tokens.radius-sm;
+                            border-width: 1px;
+                            border-color: Tokens.line;
+                            background: Tokens.bg-lane2;
+
+                            HorizontalLayout {
+                                padding-left: 10px;
+                                padding-right: 10px;
+                                spacing: 8px;
+                                alignment: center;
+
+                                VerticalLayout {
+                                    horizontal-stretch: 1;
+                                    alignment: center;
+                                    spacing: 2px;
+                                    UiText {
+                                        text: root.backup-labels[idx];
+                                        color: Tokens.ink-1;
+                                        font-size: Tokens.font-size-sm;
+                                        overflow: elide;
+                                    }
+                                    UiMonoText {
+                                        text: root.backup-meta[idx];
+                                        color: Tokens.ink-2;
+                                        font-size: Tokens.font-size-xs;
+                                        overflow: elide;
+                                    }
+                                }
+
+                                Rectangle {
+                                    width: 72px;
+                                    height: 26px;
+                                    border-radius: Tokens.radius-sm;
+                                    border-width: 1px;
+                                    border-color: Tokens.gold;
+                                    background: Tokens.gold-deep;
+                                    accessible-role: button;
+                                    accessible-id: "backup-restore-row-" + idx;
+                                    accessible-label: @tr("恢复备份 {}", root.backup-labels[idx]);
+                                    accessible-action-default => { root.restore-backup(idx); }
+                                    UiText {
+                                        text: @tr("恢复");
+                                        color: Tokens.gold-bright;
+                                        font-size: Tokens.font-size-xs;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                    }
+                                    TouchArea {
+                                        mouse-cursor: MouseCursor.pointer;
+                                        clicked => { root.restore-backup(idx); }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

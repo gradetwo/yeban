@@ -1912,6 +1912,413 @@ pub fn wire_chord_panel(ui: &MainWindow, port: &Rc<UndoPort>) {
             }
         }
     });
+    ui.on_chord_panel_add_lyric({
+        let weak = weak.clone();
+        let port = Rc::clone(port);
+        move |text_raw| {
+            let ui = upgrade_ui!(weak);
+            let text = text_raw.trim().to_string();
+            if text.is_empty() {
+                report_notice(&ui, &crate::tr!("歌词内容不能为空"), true);
+                return;
+            }
+            let tick = u64::try_from(ui.get_playhead_ticks().max(0)).unwrap_or(0);
+            let op_opt = port.with_project(|project| {
+                let old_lines = project.lyrics.clone();
+                let mut new_lines = old_lines.clone();
+                if let Some(existing) = new_lines.iter_mut().find(|l| l.start_tick == tick) {
+                    existing.text = text.clone();
+                } else {
+                    new_lines.push(yeban_model::LyricLine {
+                        start_tick: tick,
+                        text: text.clone(),
+                    });
+                    new_lines.sort_by_key(|l| l.start_tick);
+                }
+                yeban_model::Op::SetLyrics {
+                    old_lines,
+                    new_lines,
+                }
+            });
+            if let Some(op) = op_opt
+                && port
+                    .commit_ops(now_ms(), "add lyric line", vec![op])
+                    .is_ok()
+            {
+                sync_lyric_rows(&ui, &port);
+                refresh_undo_window(&ui, &port, true);
+            } else {
+                report_rejected(&ui, "添加歌词");
+            }
+        }
+    });
+    ui.on_chord_panel_jump_lyric({
+        let weak = weak.clone();
+        move |lid_str| {
+            let ui = upgrade_ui!(weak);
+            if let Ok(tick) = lid_str.as_str().parse::<u64>() {
+                ui.set_playhead_ticks(i32::try_from(tick).unwrap_or(i32::MAX));
+            }
+        }
+    });
+    ui.on_chord_panel_delete_lyric({
+        let weak = weak.clone();
+        let port = Rc::clone(port);
+        move |lid_str| {
+            let ui = upgrade_ui!(weak);
+            let Ok(tick) = lid_str.as_str().parse::<u64>() else {
+                return;
+            };
+            let op_opt = port.with_project(|project| {
+                let old_lines = project.lyrics.clone();
+                let new_lines: Vec<_> = old_lines
+                    .iter()
+                    .filter(|l| l.start_tick != tick)
+                    .cloned()
+                    .collect();
+                if new_lines.len() == old_lines.len() {
+                    return None;
+                }
+                Some(yeban_model::Op::SetLyrics {
+                    old_lines,
+                    new_lines,
+                })
+            });
+            if let Some(Some(op)) = op_opt
+                && port
+                    .commit_ops(now_ms(), "delete lyric line", vec![op])
+                    .is_ok()
+            {
+                sync_lyric_rows(&ui, &port);
+                refresh_undo_window(&ui, &port, true);
+            }
+        }
+    });
+    ui.on_chord_panel_clear_lyrics({
+        let weak = weak.clone();
+        let port = Rc::clone(port);
+        move || {
+            let ui = upgrade_ui!(weak);
+            let op_opt = port.with_project(|project| {
+                if project.lyrics.is_empty() {
+                    return None;
+                }
+                Some(yeban_model::Op::SetLyrics {
+                    old_lines: project.lyrics.clone(),
+                    new_lines: Vec::new(),
+                })
+            });
+            if let Some(Some(op)) = op_opt
+                && port.commit_ops(now_ms(), "clear lyrics", vec![op]).is_ok()
+            {
+                sync_lyric_rows(&ui, &port);
+                refresh_undo_window(&ui, &port, true);
+            }
+        }
+    });
+    sync_lyric_rows(ui, port);
+}
+
+/// Syncs `project.lyrics` rows into `chord_panel`'s lyrics tab.
+pub fn sync_lyric_rows(ui: &MainWindow, port: &UndoPort) {
+    let rows = port
+        .with_project(|project| {
+            let mut ids = Vec::with_capacity(project.lyrics.len());
+            let mut texts = Vec::with_capacity(project.lyrics.len());
+            let mut positions = Vec::with_capacity(project.lyrics.len());
+            for line in &project.lyrics {
+                let bar = line.start_tick / (yeban_model::PPQ * 4) + 1;
+                let beat = (line.start_tick / yeban_model::PPQ) % 4 + 1;
+                ids.push(SharedString::from(line.start_tick.to_string()));
+                texts.push(SharedString::from(line.text.as_str()));
+                positions.push(SharedString::from(format!("{bar}.{beat}")));
+            }
+            (ids, texts, positions)
+        })
+        .unwrap_or_default();
+    ui.set_lyric_item_ids(ModelRc::new(VecModel::from(rows.0)));
+    ui.set_lyric_item_texts(ModelRc::new(VecModel::from(rows.1)));
+    ui.set_lyric_item_positions(ModelRc::new(VecModel::from(rows.2)));
+}
+
+/// Syncs the selected clip placement's `TakeGroup` into `takes_panel.slint`.
+pub fn sync_takes_panel(ui: &MainWindow, port: &UndoPort) {
+    let raw = ui.get_selected_clip_ulid().to_string();
+    let placement_id = raw.parse::<yeban_model::EntityId>().ok();
+    let data = port.with_project(|project| {
+        let pid = placement_id?;
+        let (_, placement) = project
+            .tracks
+            .values()
+            .find_map(|t| t.clips.get(&pid).map(|p| (t.id, p)))?;
+        let clip_name = project
+            .clip_pool
+            .get(&placement.clip_id)
+            .map_or_else(String::new, |c| c.name.clone());
+        if let Some(group) = project.take_groups.get(&pid) {
+            let ids: Vec<SharedString> = group
+                .takes
+                .iter()
+                .map(|id| SharedString::from(id.to_canonical_string()))
+                .collect();
+            let labels: Vec<SharedString> = group
+                .takes
+                .iter()
+                .map(|id| {
+                    project.clip_pool.get(id).map_or_else(
+                        || SharedString::from("Take"),
+                        |c| SharedString::from(c.name.as_str()),
+                    )
+                })
+                .collect();
+            Some((
+                clip_name,
+                ids,
+                labels,
+                i32::try_from(group.active_take).unwrap_or(0),
+                i32::try_from(group.comp_regions.len()).unwrap_or(0),
+                String::new(),
+            ))
+        } else {
+            Some((
+                clip_name,
+                Vec::new(),
+                Vec::new(),
+                0,
+                0,
+                crate::tr!("未建组（点击上方按钮复制新增候选 Take）"),
+            ))
+        }
+    });
+    match data {
+        Some(Some((name, ids, labels, active, comp_count, status))) => {
+            ui.set_takes_clip_name(name.into());
+            ui.set_takes_ids(ModelRc::new(VecModel::from(ids)));
+            ui.set_takes_labels(ModelRc::new(VecModel::from(labels)));
+            ui.set_takes_active_index(active);
+            ui.set_takes_comp_count(comp_count);
+            ui.set_takes_status_text(status.into());
+        }
+        _ => {
+            ui.set_takes_clip_name("".into());
+            ui.set_takes_ids(ModelRc::default());
+            ui.set_takes_labels(ModelRc::default());
+            ui.set_takes_active_index(0);
+            ui.set_takes_comp_count(0);
+            ui.set_takes_status_text(crate::tr!("请先选中一条片段").into());
+        }
+    }
+}
+
+/// Wires `takes_panel.slint` callbacks to `Op::SetClipTakes`.
+pub fn wire_takes_panel(ui: &MainWindow, port: &Rc<UndoPort>) {
+    let weak = ui.as_weak();
+    ui.on_takes_panel_select({
+        let weak = weak.clone();
+        let port = Rc::clone(port);
+        move |idx: i32| {
+            let ui = upgrade_ui!(weak);
+            let Ok(pid) = ui
+                .get_selected_clip_ulid()
+                .as_str()
+                .parse::<yeban_model::EntityId>()
+            else {
+                return;
+            };
+            let take_idx = u32::try_from(idx.max(0)).unwrap_or(0);
+            let op_opt = port.with_project(|project| {
+                let (track_id, placement) = project
+                    .tracks
+                    .values()
+                    .find_map(|t| t.clips.get(&pid).map(|p| (t.id, *p)))?;
+                let old_group = project.take_groups.get(&pid)?.clone();
+                let new_clip_id = old_group.clip_of(take_idx)?;
+                let mut new_group = old_group.clone();
+                new_group.active_take = take_idx;
+                Some(yeban_model::Op::SetClipTakes {
+                    track_id,
+                    placement_id: pid,
+                    old_clip_id: placement.clip_id,
+                    new_clip_id,
+                    old_group: Some(old_group),
+                    new_group: Some(new_group),
+                })
+            });
+            if let Some(Some(op)) = op_opt
+                && port
+                    .commit_ops(now_ms(), "switch active take", vec![op])
+                    .is_ok()
+            {
+                sync_takes_panel(&ui, &port);
+                refresh_undo_window(&ui, &port, true);
+            }
+        }
+    });
+    ui.on_takes_panel_duplicate({
+        let weak = weak.clone();
+        let port = Rc::clone(port);
+        move || {
+            let ui = upgrade_ui!(weak);
+            let Ok(pid) = ui
+                .get_selected_clip_ulid()
+                .as_str()
+                .parse::<yeban_model::EntityId>()
+            else {
+                ui.set_takes_status_text(crate::tr!("请先选中一条片段").into());
+                return;
+            };
+            let ops_opt = port.with_project(|project| {
+                let (track_id, placement) = project
+                    .tracks
+                    .values()
+                    .find_map(|t| t.clips.get(&pid).map(|p| (t.id, *p)))?;
+                let source = project.clip_pool.get(&placement.clip_id)?;
+                let new_clip_id = yeban_model::EntityId::new();
+                let existing = project.take_groups.get(&pid).cloned();
+                let next_num = existing.as_ref().map_or(2, |g| g.takes.len() + 1);
+                let new_clip = yeban_model::ClipPoolEntry {
+                    id: new_clip_id,
+                    name: format!("{} (Take {next_num})", source.name),
+                    content: source.content.clone(),
+                };
+                let (old_group, new_group) = match existing {
+                    Some(g) => {
+                        let mut next = g.clone();
+                        next.takes.push(new_clip_id);
+                        next.active_take = u32::try_from(next.takes.len() - 1).unwrap_or(0);
+                        (Some(g), next)
+                    }
+                    None => (
+                        None,
+                        yeban_model::TakeGroup {
+                            id: pid,
+                            takes: vec![placement.clip_id, new_clip_id],
+                            active_take: 1,
+                            comp_regions: Vec::new(),
+                        },
+                    ),
+                };
+                Some(vec![
+                    yeban_model::Op::AddClip { clip: new_clip },
+                    yeban_model::Op::SetClipTakes {
+                        track_id,
+                        placement_id: pid,
+                        old_clip_id: placement.clip_id,
+                        new_clip_id,
+                        old_group,
+                        new_group: Some(new_group),
+                    },
+                ])
+            });
+            if let Some(Some(ops)) = ops_opt
+                && port.commit_ops(now_ms(), "duplicate take", ops).is_ok()
+            {
+                sync_takes_panel(&ui, &port);
+                refresh_undo_window(&ui, &port, true);
+            } else {
+                report_rejected(&ui, "复制 Take");
+            }
+        }
+    });
+    ui.on_takes_panel_clear_comp({
+        let weak = weak.clone();
+        let port = Rc::clone(port);
+        move || {
+            let ui = upgrade_ui!(weak);
+            let Ok(pid) = ui
+                .get_selected_clip_ulid()
+                .as_str()
+                .parse::<yeban_model::EntityId>()
+            else {
+                return;
+            };
+            let op_opt = port.with_project(|project| {
+                let (track_id, placement) = project
+                    .tracks
+                    .values()
+                    .find_map(|t| t.clips.get(&pid).map(|p| (t.id, *p)))?;
+                let old_group = project.take_groups.get(&pid)?.clone();
+                if old_group.comp_regions.is_empty() {
+                    return None;
+                }
+                let mut new_group = old_group.clone();
+                new_group.comp_regions.clear();
+                Some(yeban_model::Op::SetClipTakes {
+                    track_id,
+                    placement_id: pid,
+                    old_clip_id: placement.clip_id,
+                    new_clip_id: placement.clip_id,
+                    old_group: Some(old_group),
+                    new_group: Some(new_group),
+                })
+            });
+            if let Some(Some(op)) = op_opt
+                && port
+                    .commit_ops(now_ms(), "clear comp regions", vec![op])
+                    .is_ok()
+            {
+                sync_takes_panel(&ui, &port);
+                refresh_undo_window(&ui, &port, true);
+            }
+        }
+    });
+    ui.on_takes_panel_dissolve({
+        let weak = weak.clone();
+        let port = Rc::clone(port);
+        move || {
+            let ui = upgrade_ui!(weak);
+            let Ok(pid) = ui
+                .get_selected_clip_ulid()
+                .as_str()
+                .parse::<yeban_model::EntityId>()
+            else {
+                return;
+            };
+            let op_opt = port.with_project(|project| {
+                let (track_id, placement) = project
+                    .tracks
+                    .values()
+                    .find_map(|t| t.clips.get(&pid).map(|p| (t.id, *p)))?;
+                let old_group = project.take_groups.get(&pid)?.clone();
+                Some(yeban_model::Op::SetClipTakes {
+                    track_id,
+                    placement_id: pid,
+                    old_clip_id: placement.clip_id,
+                    new_clip_id: placement.clip_id,
+                    old_group: Some(old_group),
+                    new_group: None,
+                })
+            });
+            if let Some(Some(op)) = op_opt
+                && port
+                    .commit_ops(now_ms(), "dissolve take group", vec![op])
+                    .is_ok()
+            {
+                sync_takes_panel(&ui, &port);
+                refresh_undo_window(&ui, &port, true);
+            }
+        }
+    });
+}
+
+/// Wires `backup_restore_dialog.slint` row restore selection.
+pub fn wire_backup_restore(ui: &MainWindow) {
+    let weak = ui.as_weak();
+    ui.on_backup_restore_select(move |idx: i32| {
+        let ui = upgrade_ui!(weak);
+        let paths = ui.get_backup_restore_paths();
+        let Ok(row_idx) = usize::try_from(idx) else {
+            return;
+        };
+        let Some(selected) = slint::Model::row_data(&paths, row_idx) else {
+            return;
+        };
+        let path = std::path::PathBuf::from(selected.as_str());
+        ui.set_backup_restore_open(false);
+        if !super::project_io::open_dropped_project(&ui, &path) {
+            update_toast(&ui, crate::trf!("从备份恢复失败：{}", path.display()));
+        }
+    });
 }
 
 /// 宏面板的**写入面**：一个滑块手势 = **恰好一次** [`UndoPort::commit_ops`]
@@ -8207,6 +8614,7 @@ pub fn wire_marker_actions(
                 .is_ok()
             {
                 refresh_undo_window(&ui, port, true);
+                ui.invoke_focus_shortcut_layer();
             } else {
                 report_marker_rejected(&ui, crate::tr!("重命名标记"));
             }

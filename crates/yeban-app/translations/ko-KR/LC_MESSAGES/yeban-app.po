@@ -7416,3 +7416,159 @@ msgstr "앞뒤 무음 자르기"
 
 msgid "鼓组"
 msgstr "드럼"
+
+msgid " 试听"
+msgstr " 미리 듣기"
+
+msgid "+ 复制为新 Take"
+msgstr "+ 새 테이크로 복제"
+
+msgid "{} 字节"
+msgstr "{} 바이트"
+
+msgid "⚠ 采样点未钳位但真峰值过载（inter-sample peak）：truePeakDbtp = {} dBTP / headroomDb = {} dB；建议把母带增益减 {} dB"
+msgstr "⚠ 클리핑된 샘플은 없으나 트루 피크가 0 dBTP를 초과했습니다: truePeakDbtp = {} dBTP / headroomDb = {} dB; 마스터 게인을 {} dB 낮추세요"
+
+msgid "从历史备份恢复"
+msgstr "백업 기록에서 복원"
+
+msgid "关闭历史备份对话框"
+msgstr "백업 복원 창 닫기"
+
+msgid "关闭多录音条面板"
+msgstr "테이크 패널 닫기"
+
+msgid "删除歌词 {}"
+msgstr "가사 {} 삭제"
+
+msgid "卷帘横向缩放百分比"
+msgstr "피아노 롤 가로 확대/축소 비율"
+
+msgid "历史备份列表"
+msgstr "백업 목록"
+
+msgid "和弦"
+msgstr "코드"
+
+msgid "在播放头添加歌词"
+msgstr "재생 헤드에 가사 추가"
+
+msgid "复制当前 Take 新增候选"
+msgstr "현재 테이크를 복제하여 추가"
+
+msgid "多录音条 · {}"
+msgstr "테이크 · {}"
+
+msgid "多录音条与 Comp 选段"
+msgstr "테이크 및 컴핑"
+
+msgid "多录音条与编排选段"
+msgstr "테이크 및 컴핑"
+
+msgid "多录音条与编排选段..."
+msgstr "테이크 및 컴핑..."
+
+msgid "多录音条面板"
+msgstr "테이크 패널"
+
+msgid "导出音频 (WAV/FLAC/MP3/OGG)..."
+msgstr "오디오 내보내기 (WAV/FLAC/MP3/OGG)..."
+
+msgid "尚无歌词；在播放头处输入一行歌词并点击添加"
+msgstr "가사가 없습니다. 재생 헤드 위치에서 입력 후 추가를 누르세요"
+
+msgid "当前"
+msgstr "현재"
+
+msgid "当前选中片段尚未建立多录音条组；点击「+ 复制为新 Take」开始编排"
+msgstr "이 클립에 테이크 그룹이 없습니다. '+ 새 테이크로 복제'로 시작하세요"
+
+msgid "恢复"
+msgstr "복원"
+
+msgid "恢复历史备份 (.bak – .bak.4)"
+msgstr "백업 복원 (.bak – .bak.4)"
+
+msgid "恢复备份 {}"
+msgstr "백업 {} 복원"
+
+msgid "无法读取大小"
+msgstr "크기 읽기 실패"
+
+msgid "未建组（点击上方按钮复制新增候选 Take）"
+msgstr "그룹 없음 (위 버튼으로 후보 테이크 복제)"
+
+msgid "未找到可用的历史备份文件"
+msgstr "사용 가능한 백업 파일이 없습니다"
+
+msgid "权威会话登记资产 {} 失败：{}"
+msgstr "권위 세션에 에셋 {} 등록 실패: {}"
+
+msgid "歌词"
+msgstr "가사"
+
+msgid "歌词 ({})"
+msgstr "가사 ({})"
+
+msgid "歌词内容不能为空"
+msgstr "가사를 입력하세요"
+
+msgid "歌词输入"
+msgstr "가사 입력"
+
+msgid "清空全部歌词"
+msgstr "모든 가사 지우기"
+
+msgid "清除 Comp ({})"
+msgstr "Comp 지우기 ({})"
+
+msgid "清除 Comp 选段区间"
+msgstr "Comp 구간 지우기"
+
+msgid "激活录音条 {}"
+msgstr "테이크 {} 활성화"
+
+msgid "解散多录音条组"
+msgstr "테이크 그룹 해제"
+
+msgid "解散组"
+msgstr "해제"
+
+msgid "请先选中一条片段"
+msgstr "먼저 클립을 선택하세요"
+
+msgid "跳转到歌词 {}"
+msgstr "가사 {}로 이동"
+
+msgid "预听（未修改工程）：「{}」 · {} · {} 个设备{}"
+msgstr "미리 듣기 (프로젝트 변경 없음): \"{}\" · {} · 장치 {}개{}"
+
+msgid "预检 · {} · 限制器后真峰值 {}（限制器前 {}）· 响度 {}"
+msgstr "사전 검사 · {} · 리미터 후 TP {} (전 {}) · 라우드니스 {}"
+
+msgid "预检 · {} · 限制器后真峰值 {}（限制器前 {}）· 响度 {} · 已按自动限制器预估"
+msgstr "사전 검사 · {} · 리미터 후 TP {} (전 {}) · 라우드니스 {} · 자동 리미터 반영"
+
+msgid "预检实测（含限制器）· 真峰值 {} · 响度 {} · LRA {}"
+msgstr "사전 실측(리미터 포함) · 트루 피크 {} · 라우드니스 {} · LRA {}"
+
+msgid "鼓组 SFZ「{}」存在缺失或不可读采样（{}），请在音源管理中下载采样包"
+msgstr "드럼 SFZ \"{}\"에 누락되거나 읽을 수 없는 샘플이 있습니다 ({}). 사운드 라이브러리에서 다운로드하세요"
+
+msgid "鼓组 SFZ「{}」存在缺失或不可读采样（可用 {}/{}），请在音源管理中下载采样包"
+msgstr "드럼 SFZ \"{}\"에 누락되거나 읽을 수 없는 샘플이 있습니다 (사용 가능 {}/{}). 사운드 라이브러리에서 다운로드하세요"
+
+msgid "（采样 {}/{}）"
+msgstr " (샘플 {}/{})"
+
+msgid "（采样缺失 {}/{}）"
+msgstr " (샘플 누락 {}/{})"
+
+msgid "；声像 {} → {}"
+msgstr "; 팬 {} → {}"
+
+msgid "；推子 {} → {} dB"
+msgstr "; 페이더 {} → {} dB"
+
+msgid "；未保存字段：{}"
+msgstr "; 제외된 필드: {}"

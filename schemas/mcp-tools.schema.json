@@ -3952,7 +3952,7 @@
               "type": "string"
             },
             "seed": {
-              "description": "`create:true` 时的内容对象: `{trackCount?: 0..=8, clipName?: string, notes?: [{pitch: 0..=127, durationTicks: >=1, startTick?: >=0, velocity?: 1..=127}], sampler?: string}`；未知子键/未知音符键一律 `INVALID_PARAMETER_RANGE`（`unknownSeedField` / `unknownSeedNoteField`）。`sampler` 是 SFZ 路径，只绑到第一条种子轨；缺省不绑。缺省 = 1 条 MIDI 轨 + 4 个种子音符 + 一小节摆放 (因此新建的工程立即可 `render_master`, 且 `propose_section` 有 MIDI 材料可用)",
+              "description": "`create:true` 时的内容对象: `{trackCount?: 0..=8, clipName?: string, notes?: [{pitch: 0..=127, durationTicks: >=1, startTick?: >=0, velocity?: 1..=127}], sampler?: string, muted?: boolean, enabled?: boolean}`；未知子键/未知音符键一律 `INVALID_PARAMETER_RANGE`（`unknownSeedField` / `unknownSeedNoteField`）。`muted: true` 静音种子轨，`enabled: false` 关闭种子片段/轨；`sampler` 是 SFZ 路径，只绑到第一条种子轨；缺省不绑。缺省 = 1 条 MIDI 轨 + 4 个种子音符 + 一小节摆放 (因此新建的工程立即可 `render_master`, 且 `propose_section` 有 MIDI 材料可用)",
               "type": "object"
             },
             "timeSignature": {
@@ -4112,7 +4112,22 @@
               "type": "integer"
             },
             "compact": {
-              "description": "When true, encodes clip_pool.full notes as compact arrays [start_tick, duration_ticks, pitch, velocity, id].",
+              "description": "When true, encodes clip_pool.full notes as compact arrays [start_tick, duration_ticks, pitch, velocity, id] (or 4-tuples when omitNoteIds is true).",
+              "default": false,
+              "type": "boolean"
+            },
+            "clipOffset": {
+              "description": "Clip offset for clip_pool.full pagination (default 0).",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "clipLimit": {
+              "description": "Max clips returned in clip_pool.full (pagination).",
+              "minimum": 1,
+              "type": "integer"
+            },
+            "omitNoteIds": {
+              "description": "When true with compact:true, omits note ULIDs to emit 4-tuples [start_tick, duration_ticks, pitch, velocity].",
               "default": false,
               "type": "boolean"
             }

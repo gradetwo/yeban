@@ -474,6 +474,123 @@ where
     });
 }
 
+/// Built-in programmatic starter template definitions used when the on-disk
+/// factory template root is missing (diagnostic is still emitted).
+const BUILTIN_FALLBACK_TEMPLATES: &[(&str, &str, &str, &str, f64)] = &[
+    (
+        "builtin://pop-120.yeban",
+        "流行",
+        "通用",
+        "流行起步 120 BPM",
+        120.0,
+    ),
+    (
+        "builtin://lofi-85.yeban",
+        "嘻哈",
+        "Lo-Fi",
+        "Lo-Fi 起步 85 BPM",
+        85.0,
+    ),
+    (
+        "builtin://edm-128.yeban",
+        "电子",
+        "House",
+        "电子舞曲起步 128 BPM",
+        128.0,
+    ),
+];
+
+/// Returns 3 embedded starter templates for installations missing `roots.factory`.
+#[must_use]
+pub fn builtin_fallback_entries() -> Vec<TemplateEntry> {
+    BUILTIN_FALLBACK_TEMPLATES
+        .iter()
+        .map(|&(uri, style, substyle, name, _bpm)| TemplateEntry {
+            source: TemplateSource::Factory,
+            style: style.to_owned(),
+            substyle: substyle.to_owned(),
+            name: name.to_owned(),
+            name_i18n: BTreeMap::new(),
+            path: PathBuf::from(uri),
+            valid: true,
+            invalid_reason: None,
+        })
+        .collect()
+}
+
+/// Builds a valid in-memory [`yeban_model::container::ProjectArchive`] for a
+/// `builtin://` fallback starter template path.
+#[must_use]
+pub fn builtin_template_archive(path: &Path) -> Option<yeban_model::container::ProjectArchive> {
+    let key = path.to_str()?;
+    let &(_, _, _, title, bpm) = BUILTIN_FALLBACK_TEMPLATES
+        .iter()
+        .find(|&&(uri, _, _, _, _)| uri == key)?;
+    let mut project = yeban_model::YebanProjectV1::default();
+    project.title = title.to_owned();
+    project.bpm = bpm;
+    let master_id = project.master_bus_track_id;
+    let track_id = yeban_model::EntityId::new();
+    let clip_id = yeban_model::EntityId::new();
+    let mut notes = BTreeMap::new();
+    for (i, pitch) in [60u8, 64, 67, 72].into_iter().enumerate() {
+        let nid = yeban_model::EntityId::new();
+        notes.insert(
+            nid,
+            yeban_model::MidiNote {
+                start_tick: (i as u64) * yeban_model::PPQ,
+                duration_ticks: yeban_model::PPQ,
+                pitch,
+                velocity: 96,
+                ..yeban_model::MidiNote::default()
+            },
+        );
+    }
+    project.clip_pool.insert(
+        clip_id,
+        yeban_model::ClipPoolEntry {
+            id: clip_id,
+            name: "Starter Motif".to_owned(),
+            content: yeban_model::ClipContent::Midi { notes },
+        },
+    );
+    let mut track = yeban_model::TrackV3 {
+        id: track_id,
+        name: "Track 1".to_owned(),
+        kind: yeban_model::TrackKind::Midi,
+        volume_db: -6.0,
+        ..yeban_model::TrackV3::default()
+    };
+    let placement_id = yeban_model::EntityId::new();
+    track.clips.insert(
+        placement_id,
+        yeban_model::ClipPlacement {
+            id: placement_id,
+            clip_id,
+            start_tick: 0,
+            duration_ticks: yeban_model::PPQ * 4,
+            ..yeban_model::ClipPlacement::default()
+        },
+    );
+    project.tracks.insert(track_id, track);
+    if !project.tracks.contains_key(&master_id) {
+        let master = yeban_model::TrackV3 {
+            id: master_id,
+            name: "Master".to_owned(),
+            kind: yeban_model::TrackKind::Master,
+            ..yeban_model::TrackV3::default()
+        };
+        project.tracks.insert(master_id, master);
+    }
+    Some(yeban_model::container::ProjectArchive {
+        project,
+        ops: Vec::new(),
+        assets: Vec::new(),
+        embedded_presets: Vec::new(),
+        proposals: None,
+    })
+}
+
 /// 扫描两个根目录，返回全部模板**和被跳过的诊断**。
 pub fn list_templates(roots: &TemplateRoots) -> TemplateListing {
     let mut listing = TemplateListing::default();
@@ -489,6 +606,9 @@ pub fn list_templates(roots: &TemplateRoots) -> TemplateListing {
         &mut listing.entries,
         &mut listing.diagnostics,
     );
+    if !roots.factory.exists() {
+        listing.entries.extend(builtin_fallback_entries());
+    }
     list_templates_in(
         &roots.user,
         TemplateSource::User,

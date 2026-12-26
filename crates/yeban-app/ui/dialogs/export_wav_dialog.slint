@@ -24,7 +24,9 @@ export component ExportWavDialog inherits Rectangle {
     /// 收起态坐标逐行不变。
     property <length> adm-row-shift: root.advanced-open ? 24px : -20px;
     property <length> below-row-shift: root.advanced-open ? 44px : 0px;
-    property <length> measurement-row-shift: root.advanced-open ? 44px : -24px;
+    // Keep measurement/preflight/result rows cleanly below seconds input (y308..332)
+    // and limiter switch (y296..320) in both collapsed and expanded modes.
+    property <length> measurement-row-shift: root.below-row-shift;
     in-out property <bool> exporting: false;
     in-out property <int> progress: -1;
     property <bool> close-prompt: false;
@@ -46,6 +48,7 @@ export component ExportWavDialog inherits Rectangle {
     callback close();
     callback cancel();
     callback seconds-edited();
+    callback limiter-toggled();
     callback confirm-overwrite();
     callback cancel-overwrite();
     in-out property <string> range-mode: "full";
@@ -1067,8 +1070,11 @@ export component ExportWavDialog inherits Rectangle {
                 accessible-label: @tr("主总线限制器（仅本次导出）");
                 accessible-checkable: true;
                 accessible-checked: root.limiter;
-                accessible-action-default => { root.limiter = !root.limiter;
-                            root.limiter-explicit-off = !root.limiter; }
+                accessible-action-default => {
+                    root.limiter = !root.limiter;
+                    root.limiter-explicit-off = !root.limiter;
+                    root.limiter-toggled();
+                }
 
                 export-wav-limiter-focus := FocusScope {
                     x: 0;
@@ -1080,6 +1086,7 @@ export component ExportWavDialog inherits Rectangle {
                         if (event.text == Key.Return || event.text == Key.Space) {
                             root.limiter = !root.limiter;
                             root.limiter-explicit-off = !root.limiter;
+                            root.limiter-toggled();
                             accept
                         } else {
                             reject
@@ -1105,8 +1112,11 @@ export component ExportWavDialog inherits Rectangle {
                     mouse-cursor: MouseCursor.pointer;
                     width: parent.width;
                     height: parent.height;
-                    clicked => { root.limiter = !root.limiter;
-                            root.limiter-explicit-off = !root.limiter; }
+                    clicked => {
+                        root.limiter = !root.limiter;
+                        root.limiter-explicit-off = !root.limiter;
+                        root.limiter-toggled();
+                    }
                 }
             }
 

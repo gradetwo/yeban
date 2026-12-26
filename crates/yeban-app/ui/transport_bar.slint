@@ -740,6 +740,7 @@ export component TransportHeaderBar inherits Rectangle {
     callback marker-jump-prev();
     callback marker-delete();
     callback marker-rename(string);
+    callback request-focus-shortcut-layer();
     in property <[MarkerListItem]> marker-list;
     callback marker-jump-to(string);
     callback set-metronome-volume(int);
@@ -1415,11 +1416,13 @@ export component TransportHeaderBar inherits Rectangle {
                                     root.marker-rename(root.marker-rename-draft);
                                 }
                                 root.marker-rename-editing = false;
+                                root.request-focus-shortcut-layer();
                             }
                             key-pressed(event) => {
                                 if (event.text == Key.Escape) {
                                     root.marker-rename-draft = "";
                                     root.marker-rename-editing = false;
+                                    root.request-focus-shortcut-layer();
                                     accept;
                                 } else {
                                     reject;
@@ -1880,11 +1883,11 @@ export component TransportHeaderBar inherits Rectangle {
                 border-color: Tokens.line;
                 accessible-role: button;
                 accessible-id: "workspace-export-wav-button";
-                accessible-label: @tr("导出音频 (WAV)...");
+                accessible-label: @tr("导出音频 (WAV/FLAC/MP3/OGG)...");
                 accessible-action-default => { root.open-export-wav(); }
                 Text { text: "WAV"; font-family: Tokens.font-mono; font-size: 9px; color: Tokens.accent; horizontal-alignment: center; vertical-alignment: center; }
                 export_wav_touch := TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { root.open-export-wav(); } }
-                TooltipBubble { text: @tr("导出音频 (WAV)..."); is-visible: export_wav_touch.has-hover; }
+                TooltipBubble { text: @tr("导出音频 (WAV/FLAC/MP3/OGG)..."); is-visible: export_wav_touch.has-hover; }
             }
             if !root.compact : Rectangle {
                 width: 32px;
@@ -2153,6 +2156,7 @@ export component TransportHeaderBar inherits Rectangle {
                                             if (root.marker-rename-draft != "") { root.marker-rename(root.marker-rename-draft); }
                                             root.marker-rename-editing = false;
                                             overflow-popup.close();
+                                            root.request-focus-shortcut-layer();
                                         }
                                     }
                                 }

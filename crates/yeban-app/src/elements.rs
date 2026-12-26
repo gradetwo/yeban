@@ -734,6 +734,32 @@ fn register_static_elements(registry: &mut ElementRegistry) {
                 ("chord-panel-add", Button, "在播放头添加和弦"),
                 ("chord-panel-auto-detect", Button, "从 MIDI 音符自动识别和弦"),
                 ("chord-panel-clear", Button, "清空全部和弦标记"),
+                ("chord-panel-tab-chords", Tab, "和弦"),
+                ("chord-panel-tab-lyrics", Tab, "歌词"),
+                ("lyric-panel-input", TextInput, "歌词输入"),
+                ("lyric-panel-add", Button, "在播放头添加歌词"),
+                ("lyric-panel-clear", Button, "清空全部歌词"),
+            ],
+        ),
+        (
+            "dialogs/takes_panel.slint",
+            false,
+            &[
+                ("takes-panel-dialog", Region, "多录音条与编排选段"),
+                ("takes-panel", Region, "多录音条面板"),
+                ("takes-panel-close", Button, "关闭多录音条面板"),
+                ("takes-panel-add-copy", Button, "复制当前 Take 新增候选"),
+                ("takes-panel-clear-comp", Button, "清除 Comp 选段区间"),
+                ("takes-panel-dissolve", Button, "解散多录音条组"),
+            ],
+        ),
+        (
+            "dialogs/backup_restore_dialog.slint",
+            false,
+            &[
+                ("backup-restore-dialog", Region, "从历史备份恢复"),
+                ("backup-restore-panel", Region, "历史备份列表"),
+                ("backup-restore-close", Button, "关闭历史备份对话框"),
             ],
         ),
         (
@@ -1658,6 +1684,7 @@ impl ElementRegistry {
             ("piano-roll-zoom-v-out", "卷帘纵向缩小"),
             ("piano-roll-zoom-v-in", "卷帘纵向放大"),
             ("piano-roll-zoom-reset", "卷帘缩放复位 1:1"),
+            ("piano-roll-zoom-percent", "卷帘横向缩放百分比"),
         ] {
             registry.add(
                 id,
@@ -3256,7 +3283,7 @@ pub const PROPOSAL_HOST_PROPERTY_NAMES: [(&str, &str); 9] = [
 ];
 
 /// ADR-0001 D2 的 UI 文件清单。多一个/少一个都必须在这里显式改, 否则测试变红 ——
-pub const SLINT_MANIFEST: [&str; 59] = [
+pub const SLINT_MANIFEST: [&str; 61] = [
     "app.slint",
     "transport.slint",
     "status_bar.slint",
@@ -3288,6 +3315,8 @@ pub const SLINT_MANIFEST: [&str; 59] = [
     "dialogs/macro_panel.slint",
     "dialogs/mod_panel.slint",
     "dialogs/chord_panel.slint",
+    "dialogs/takes_panel.slint",
+    "dialogs/backup_restore_dialog.slint",
     "dialogs/mcp_status_panel.slint",
     "dialogs/save_as_template.slint",
     "dialogs/template_chooser.slint",
@@ -3791,6 +3820,10 @@ mod t2019390_tests {
         "mod-route-{}-depth-down",
         "mod-route-{}-depth-up",
         "mod-route-{}-toggle",
+        "lyric-item-{}-delete",
+        "lyric-item-{}-jump",
+        "take-item-{}-activate",
+        "backup-restore-row-{}",
         "musical-pr-proposal-{}-item",
         "musical-pr-proposal-{}-ops",
         "plugin-row-{}",

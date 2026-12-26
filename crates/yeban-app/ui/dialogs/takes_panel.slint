@@ -1,0 +1,262 @@
+import { Tokens, UiText, UiMonoText, UiTitleText } from "../tokens.slint";
+
+export component TakesPanelDialog inherits Rectangle {
+    in property <string> clip-name: "";
+    in property <[string]> take-ids: [];
+    in property <[string]> take-labels: [];
+    in property <int> active-take: 0;
+    in property <int> comp-region-count: 0;
+    in property <string> status-text: "";
+
+    callback select-take(int);
+    callback duplicate-active-take();
+    callback clear-comp-regions();
+    callback dissolve-group();
+    callback close();
+
+    background: Tokens.mask-black.with-alpha(0.65);
+    clip: true;
+
+    accessible-role: region;
+    accessible-id: "takes-panel-dialog";
+    accessible-label: @tr("多录音条与编排选段");
+
+    focus-trap := FocusScope {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+        focus-on-click: false;
+        init => { self.focus(); }
+        key-pressed(event) => {
+            if (event.text == "\u{1b}") {
+                root.close();
+                accept
+            } else {
+                reject
+            }
+        }
+
+        TouchArea {
+            x: 0px;
+            y: 0px;
+            width: parent.width;
+            height: parent.height;
+        }
+
+        Rectangle {
+            width: Math.max(Tokens.modal-inset, Math.min(560px, root.width - Tokens.modal-inset * 2));
+            height: Math.max(Tokens.modal-inset, Math.min(440px, root.height - Tokens.modal-inset * 2));
+            x: Math.max(Tokens.modal-inset, (root.width - self.width) / 2);
+            y: Math.max(Tokens.modal-inset, (root.height - self.height) / 2);
+            background: Tokens.texture-physical ? Tokens.panel-brush : Tokens.bg-panel;
+            border-radius: Tokens.radius-lg;
+            border-width: 1px;
+            border-color: Tokens.gold-deep;
+            clip: true;
+
+            accessible-role: region;
+            accessible-id: "takes-panel";
+            accessible-label: @tr("多录音条面板");
+
+            UiTitleText {
+                x: Tokens.space-6;
+                y: Tokens.space-4;
+                width: parent.width - 72px;
+                height: 24px;
+                text: root.clip-name == ""
+                    ? @tr("多录音条与 Comp 选段")
+                    : @tr("多录音条 · {}", root.clip-name);
+                color: Tokens.gold-bright;
+                font-size: Tokens.font-size-xl;
+                overflow: elide;
+            }
+
+            Rectangle {
+                x: parent.width - 36px;
+                y: Tokens.space-4;
+                width: 24px;
+                height: 24px;
+                border-radius: Tokens.radius-sm;
+                background: Tokens.texture-physical ? Tokens.void-brush : Tokens.bg-void;
+                accessible-role: button;
+                accessible-id: "takes-panel-close";
+                accessible-label: @tr("关闭多录音条面板");
+                accessible-action-default => { root.close(); }
+
+                UiText {
+                    x: 0; y: 0; width: parent.width; height: parent.height;
+                    text: "×";
+                    color: Tokens.ink-1;
+                    font-size: Tokens.font-size-xl;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                TouchArea {
+                    mouse-cursor: MouseCursor.pointer;
+                    clicked => { root.close(); }
+                }
+            }
+
+            VerticalLayout {
+                x: Tokens.space-6;
+                y: 48px;
+                width: parent.width - Tokens.space-6 * 2;
+                height: parent.height - 64px;
+                spacing: 8px;
+
+                HorizontalLayout {
+                    height: 26px;
+                    spacing: 8px;
+
+                    Rectangle {
+                        horizontal-stretch: 1;
+                        border-radius: Tokens.radius-sm;
+                        border-width: 1px;
+                        border-color: Tokens.accent;
+                        background: Tokens.accent.with-alpha(0.16);
+                        accessible-role: button;
+                        accessible-id: "takes-panel-add-copy";
+                        accessible-label: @tr("复制当前 Take 新增候选");
+                        accessible-action-default => { root.duplicate-active-take(); }
+                        UiText {
+                            text: @tr("+ 复制为新 Take");
+                            color: Tokens.accent;
+                            font-size: Tokens.font-size-xs;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        TouchArea {
+                            mouse-cursor: MouseCursor.pointer;
+                            clicked => { root.duplicate-active-take(); }
+                        }
+                    }
+
+                    Rectangle {
+                        width: 112px;
+                        border-radius: Tokens.radius-sm;
+                        border-width: 1px;
+                        border-color: Tokens.line;
+                        background: Tokens.bg-lane2;
+                        accessible-role: button;
+                        accessible-id: "takes-panel-clear-comp";
+                        accessible-label: @tr("清除 Comp 选段区间");
+                        accessible-action-default => { root.clear-comp-regions(); }
+                        UiText {
+                            text: @tr("清除 Comp ({})", root.comp-region-count);
+                            color: Tokens.ink-1;
+                            font-size: Tokens.font-size-xs;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        TouchArea {
+                            mouse-cursor: MouseCursor.pointer;
+                            clicked => { root.clear-comp-regions(); }
+                        }
+                    }
+
+                    Rectangle {
+                        width: 84px;
+                        border-radius: Tokens.radius-sm;
+                        border-width: 1px;
+                        border-color: Tokens.line;
+                        background: Tokens.bg-lane2;
+                        accessible-role: button;
+                        accessible-id: "takes-panel-dissolve";
+                        accessible-label: @tr("解散多录音条组");
+                        accessible-action-default => { root.dissolve-group(); }
+                        UiText {
+                            text: @tr("解散组");
+                            color: Tokens.ink-2;
+                            font-size: Tokens.font-size-xs;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        TouchArea {
+                            mouse-cursor: MouseCursor.pointer;
+                            clicked => { root.dissolve-group(); }
+                        }
+                    }
+                }
+
+                if root.status-text != "" : UiText {
+                    text: root.status-text;
+                    color: Tokens.gold;
+                    font-size: Tokens.font-size-xs;
+                    overflow: elide;
+                }
+
+                if root.take-ids.length == 0 : UiMonoText {
+                    text: @tr("当前选中片段尚未建立多录音条组；点击「+ 复制为新 Take」开始编排");
+                    color: Tokens.ink-2;
+                    font-size: Tokens.font-size-xs;
+                    wrap: word-wrap;
+                }
+
+                Flickable {
+                    vertical-stretch: 1;
+                    content-height: take-list.preferred-height;
+
+                    take-list := VerticalLayout {
+                        width: parent.width;
+                        spacing: 4px;
+
+                        for tid[idx] in root.take-ids : Rectangle {
+                            height: 34px;
+                            border-radius: Tokens.radius-sm;
+                            border-width: 1px;
+                            border-color: idx == root.active-take ? Tokens.gold : Tokens.line;
+                            background: idx == root.active-take ? Tokens.gold-deep.with-alpha(0.35) : Tokens.bg-lane2;
+
+                            HorizontalLayout {
+                                padding-left: 8px;
+                                padding-right: 8px;
+                                spacing: 8px;
+                                alignment: center;
+
+                                UiMonoText {
+                                    text: "#" + (idx + 1);
+                                    color: idx == root.active-take ? Tokens.gold-bright : Tokens.ink-2;
+                                    font-size: Tokens.font-size-xs;
+                                    width: 28px;
+                                    vertical-alignment: center;
+                                }
+                                UiText {
+                                    text: root.take-labels[idx];
+                                    color: Tokens.ink-1;
+                                    font-size: Tokens.font-size-sm;
+                                    horizontal-stretch: 1;
+                                    overflow: elide;
+                                    vertical-alignment: center;
+                                }
+                                Rectangle {
+                                    width: 72px;
+                                    height: 22px;
+                                    border-radius: Tokens.radius-sm;
+                                    border-width: 1px;
+                                    border-color: idx == root.active-take ? Tokens.gold : Tokens.line;
+                                    background: idx == root.active-take ? Tokens.gold-deep : Tokens.bg-panel;
+                                    accessible-role: button;
+                                    accessible-id: "take-item-" + idx + "-activate";
+                                    accessible-label: @tr("激活录音条 {}", idx + 1);
+                                    accessible-action-default => { root.select-take(idx); }
+                                    UiText {
+                                        text: idx == root.active-take ? @tr("当前") : @tr("切换");
+                                        color: idx == root.active-take ? Tokens.gold-bright : Tokens.ink-1;
+                                        font-size: Tokens.font-size-xs;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                    }
+                                    TouchArea {
+                                        mouse-cursor: MouseCursor.pointer;
+                                        clicked => { root.select-take(idx); }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

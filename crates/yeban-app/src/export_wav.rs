@@ -528,10 +528,28 @@ impl WavExportReport {
         )
     }
 
-    /// ⭐ `#226`：**削波提示行**（恰好一行；`clipped_samples == 0` ⇒ `None`）。
+    /// ⭐ `#226`：**削波 / 真峰值过载提示行**（采样点未削波但 `true_peak_dbtp > 0.0` 时也报样本间峰值风险）。
     #[must_use]
     pub fn clipping_note(&self) -> Option<String> {
         if self.clipped_samples == 0 {
+            if let Some(tp) = self.true_peak_dbtp
+                && tp > 0.0
+            {
+                let headroom = self
+                    .headroom_db
+                    .map_or_else(|| "null".to_owned(), |value| format!("{value:.6}"));
+                let suggested = if self.suggested_trim_db.abs() > 0.0 {
+                    self.suggested_trim_db.abs()
+                } else {
+                    (tp * 2.0).ceil() / 2.0
+                };
+                return Some(crate::trf!(
+                    "⚠ 采样点未钳位但真峰值过载（inter-sample peak）：truePeakDbtp = {} dBTP / headroomDb = {} dB；建议把母带增益减 {} dB",
+                    format!("{tp:.2}"),
+                    headroom,
+                    format!("{suggested:.1}")
+                ));
+            }
             return None;
         }
         let true_peak = self
@@ -1809,8 +1827,8 @@ pub fn export_wav_with_sfz_file_and_assets_to_target_range_cancellable(
 
 /// Bounded 1-entry cache for pre-fade, pre-limiter rendered PCM shared between
 /// the export dialog's live preflight measurement and consecutive multi-format
-/// exports (WAV / FLAC / MP3 / OGG). Max entry size: 128 MiB.
-const GUI_PCM_CACHE_MAX_BYTES: usize = 128 * 1024 * 1024;
+/// exports (WAV / FLAC / MP3 / OGG) and CLI exports. Max entry size: 256 MiB.
+const GUI_PCM_CACHE_MAX_BYTES: usize = 256 * 1024 * 1024;
 
 static GUI_PCM_CACHE: std::sync::Mutex<Option<(String, crate::render_core::RenderProjectOutput)>> =
     std::sync::Mutex::new(None);
@@ -1825,16 +1843,109 @@ pub fn clear_gui_pcm_cache() {
 /// Read-only pre-export measurement computed from the exact render path.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ExportPreflightMetrics {
-    /// True peak (dBTP; 16x oversampled) after optional tail fade.
+    /// True peak (dBTP; 16x oversampled) after optional limiter and tail fade.
     pub true_peak_dbtp: Option<f32>,
+    /// Pre-limiter true peak (dBTP; 16x oversampled) before limiter engagement.
+    pub pre_limiter_true_peak_dbtp: Option<f32>,
     /// Integrated loudness (LUFS; BS.1770).
     pub integrated_lufs: Option<f32>,
     /// Loudness range (LU).
     pub loudness_range_lu: Option<f32>,
     /// Whether `auto_limiter_if_hot` would engage the master bus limiter.
     pub auto_limiter_would_engage: bool,
+    /// Whether the returned metrics reflect a limiter-processed preview.
+    pub limiter_engaged: bool,
     /// Whether the underlying PCM was served from [`GUI_PCM_CACHE`].
     pub cache_hit: bool,
+}
+
+fn sfz_dependency_fingerprint(
+    project: &YebanProjectV1,
+    project_dir: Option<&Path>,
+) -> Option<String> {
+    use std::collections::BTreeSet;
+    let mut visited = BTreeSet::new();
+    let mut pending = Vec::new();
+    for track in project.tracks.values() {
+        let Some(sampler) = track.sampler.as_ref() else {
+            continue;
+        };
+        let raw = Path::new(&sampler.path);
+        let resolved = if raw.is_absolute() {
+            raw.to_path_buf()
+        } else if let Some(dir) = project_dir {
+            dir.join(raw)
+        } else {
+            raw.to_path_buf()
+        };
+        if visited.insert(resolved.clone()) {
+            pending.push(resolved);
+        }
+    }
+    if pending.is_empty() {
+        return Some(String::new());
+    }
+    const MAX_SFZ_DEP_FILES: usize = 256;
+    let mut entries = Vec::new();
+    while let Some(path) = pending.pop() {
+        if entries.len() >= MAX_SFZ_DEP_FILES {
+            return None;
+        }
+        let meta = std::fs::metadata(&path).ok()?;
+        let mtime = meta
+            .modified()
+            .ok()
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .map_or(0u128, |d| d.as_nanos());
+        entries.push(format!("{}:{}:{mtime}", path.display(), meta.len()));
+        if path
+            .extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(|e| e.eq_ignore_ascii_case("sfz"))
+            && meta.len() <= 2 * 1024 * 1024
+        {
+            let text = std::fs::read_to_string(&path).ok()?;
+            let sfz_dir = path.parent().unwrap_or_else(|| Path::new(""));
+            let mut default_path = String::new();
+            for raw_line in text.lines() {
+                let line = raw_line.split("//").next().unwrap_or("").trim();
+                if let Some(rest) = line.strip_prefix("#include") {
+                    let inc = rest.trim().trim_matches('"').trim_matches('\'');
+                    if !inc.is_empty() {
+                        let inc_path = sfz_dir.join(inc.replace('\\', "/"));
+                        if visited.insert(inc_path.clone()) {
+                            pending.push(inc_path);
+                        }
+                    }
+                    continue;
+                }
+                if let Some(idx) = line.find("default_path=") {
+                    let tail = &line[idx + "default_path=".len()..];
+                    let val = tail.split_whitespace().next().unwrap_or("");
+                    default_path = val.replace('\\', "/");
+                }
+                if let Some(idx) = line.find("sample=") {
+                    let tail = &line[idx + "sample=".len()..];
+                    let val = tail.split_whitespace().next().unwrap_or("");
+                    if !val.is_empty() && !val.starts_with('*') {
+                        let normalized = val.replace('\\', "/");
+                        let sample_path = if Path::new(&normalized).is_absolute() {
+                            PathBuf::from(normalized)
+                        } else if default_path.is_empty() {
+                            sfz_dir.join(normalized)
+                        } else {
+                            sfz_dir.join(&default_path).join(normalized)
+                        };
+                        if visited.insert(sample_path.clone()) {
+                            pending.push(sample_path);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    entries.sort();
+    Some(entries.join(";"))
 }
 
 fn gui_pcm_cache_key<B: AsRef<[u8]>>(
@@ -1848,18 +1959,14 @@ fn gui_pcm_cache_key<B: AsRef<[u8]>>(
     project_dir: Option<&Path>,
     start_frame: u64,
 ) -> Option<String> {
-    // Bypass cache when any track references an external SFZ sampler whose
-    // nested `sample=` / `#include` / `default_path=` files may change on disk.
-    if project.tracks.values().any(|t| t.sampler.is_some()) {
-        return None;
-    }
+    let sfz_fp = sfz_dependency_fingerprint(project, project_dir)?;
     let project_json = serde_json::to_vec(project).ok()?;
     let project_hash = yeban_model::AssetHash::of_bytes(&project_json);
     let mut meta = String::with_capacity(256);
     use std::fmt::Write as _;
     let _ = write!(
         meta,
-        "p={}|sf={}|f={}|sr={}|ch={}|sd={}|eng={}|th={:?}|dir={}|sfz={:?}:{:x}|na={}",
+        "p={}|sfzfp={sfz_fp}|sf={}|f={}|sr={}|ch={}|sd={}|eng={}|th={:?}|dir={}|sfz={:?}:{:x}|na={}",
         project_hash.as_str(),
         start_frame,
         options.frames,
@@ -1951,6 +2058,36 @@ pub fn preflight_export_metrics<B: AsRef<[u8]>>(
     start_frame: u64,
     cancel: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
 ) -> Result<ExportPreflightMetrics, WavExportError> {
+    preflight_export_metrics_with_limiter(
+        project,
+        options,
+        sfz,
+        assets,
+        project_dir,
+        start_frame,
+        false,
+        cancel,
+    )
+}
+
+/// Like [`preflight_export_metrics`], but when `options.limiter` is enabled or
+/// `auto_limiter_if_hot` triggers above [`GUI_LOOP_CLIP_GUARD_DBTP`], runs the
+/// master bus limiter on a local copy (keeping [`GUI_PCM_CACHE`] clean pre-limiter)
+/// so the reported true peak / LUFS / LRA match the actual exported file.
+#[allow(clippy::too_many_arguments)]
+pub fn preflight_export_metrics_with_limiter<B: AsRef<[u8]>>(
+    project: &YebanProjectV1,
+    options: WavExportOptions,
+    sfz: Option<(
+        std::sync::Arc<yeban_engine::sfz_instrument::SfzInstrument>,
+        Option<PathBuf>,
+    )>,
+    assets: &[(yeban_model::AssetHash, B)],
+    project_dir: Option<&Path>,
+    start_frame: u64,
+    auto_limiter_if_hot: bool,
+    cancel: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
+) -> Result<ExportPreflightMetrics, WavExportError> {
     if options.frames == 0 {
         return Err(WavExportError::Empty(
             "cannot preflight a zero-frame export range".to_owned(),
@@ -1963,7 +2100,7 @@ pub fn preflight_export_metrics<B: AsRef<[u8]>>(
             project: project_rate,
         });
     }
-    let (mut rendered, cache_hit) = load_or_render_pre_limiter_pcm(
+    let (rendered, cache_hit) = load_or_render_pre_limiter_pcm(
         project,
         options,
         sfz,
@@ -1986,28 +2123,40 @@ pub fn preflight_export_metrics<B: AsRef<[u8]>>(
         options.frames,
         options.sample_rate,
     );
-    if needs_tail_fade && requested_samples <= rendered.samples.len() {
-        yeban_render::render::apply_tail_fade(
-            &mut rendered.samples[..requested_samples],
-            channels,
-            options.sample_rate,
-        );
+    let mut pre_samples =
+        rendered.samples[..requested_samples.min(rendered.samples.len())].to_vec();
+    if needs_tail_fade && pre_samples.len() == requested_samples {
+        yeban_render::render::apply_tail_fade(&mut pre_samples, channels, options.sample_rate);
     }
-    let (true_peak_dbtp, integrated_lufs, loudness_range_lu) = measure_master_metrics(
-        &rendered.samples[..requested_samples.min(rendered.samples.len())],
-        channels,
-        options.sample_rate,
-    );
+    let (pre_tp, pre_lufs, pre_lra) =
+        measure_master_metrics(&pre_samples, channels, options.sample_rate);
     if wav_export_cancelled(cancel.as_ref()) {
         return Err(WavExportError::Cancelled);
     }
-    let auto_limiter_would_engage =
-        true_peak_dbtp.is_some_and(|peak| peak > GUI_LOOP_CLIP_GUARD_DBTP);
+    let auto_limiter_would_engage = pre_tp.is_some_and(|peak| peak > GUI_LOOP_CLIP_GUARD_DBTP);
+    let should_limit = options.limiter || (auto_limiter_if_hot && auto_limiter_would_engage);
+    let (true_peak_dbtp, integrated_lufs, loudness_range_lu, limiter_engaged) = if should_limit {
+        let mut limited = rendered.samples.clone();
+        crate::render_core::apply_bus_limiter_in_place(&mut limited, channels, options.frames)?;
+        if needs_tail_fade {
+            yeban_render::render::apply_tail_fade(&mut limited, channels, options.sample_rate);
+        }
+        let (post_tp, post_lufs, post_lra) =
+            measure_master_metrics(&limited, channels, options.sample_rate);
+        if wav_export_cancelled(cancel.as_ref()) {
+            return Err(WavExportError::Cancelled);
+        }
+        (post_tp, post_lufs, post_lra, true)
+    } else {
+        (pre_tp, pre_lufs, pre_lra, false)
+    };
     Ok(ExportPreflightMetrics {
         true_peak_dbtp,
+        pre_limiter_true_peak_dbtp: pre_tp,
         integrated_lufs,
         loudness_range_lu,
         auto_limiter_would_engage,
+        limiter_engaged,
         cache_hit,
     })
 }
@@ -2060,12 +2209,10 @@ pub fn export_wav_with_sfz_file_and_assets_to_target_range_cancellable_with_adm<
             project: project_rate,
         });
     }
-    // Batch 16 #19：GUI 默认 `auto_limiter_if_hot && !options.limiter && loudness.is_none()` 时，
-    // 单通预留 +33 帧前瞻直接渲染一次，在内存中完成真峰值预检并在过热时就地施加母线限制器，
-    // 消除整曲二次重渲染（2× 提速 + 消除 99% 尾段进度停顿，100% 逐位一致）。
-    let (attempt, preflight_true_peak_dbtp, auto_limiter_engaged) = if auto_limiter_if_hot
-        && !options.limiter
-        && options.loudness.is_none()
+    // Route all stereo/mono non-loudness exports (GUI auto-limiter, manual limiter,
+    // auto-limiter-off, and CLI `--export-wav`) through `GUI_PCM_CACHE` so toggling
+    // limiter or exporting multiple formats reuses pre-limiter PCM without re-rendering.
+    let (attempt, preflight_true_peak_dbtp, auto_limiter_engaged) = if options.loudness.is_none()
         && options.channels <= 2
         && options.frames > 0
     {
@@ -2107,39 +2254,7 @@ pub fn export_wav_with_sfz_file_and_assets_to_target_range_cancellable_with_adm<
             options.frames,
             options.sample_rate,
         );
-        // 仅备份末尾 5 ms（~240 帧 = ~1.9 KB）以便预检热混音时原样恢复再进限制器。
-        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-        let fade_samples = (((f64::from(options.sample_rate) * 0.005).round() as usize).max(1))
-            .min(usize::try_from(options.frames).unwrap_or(0))
-            .saturating_mul(channels);
-        let tail_start = requested_samples.saturating_sub(fade_samples);
-        let tail_backup = if needs_tail_fade && requested_samples <= rendered.samples.len() {
-            let backup = rendered.samples[tail_start..requested_samples].to_vec();
-            yeban_render::render::apply_tail_fade(
-                &mut rendered.samples[..requested_samples],
-                channels,
-                options.sample_rate,
-            );
-            Some(backup)
-        } else {
-            None
-        };
-        if let Some(sink) = progress {
-            sink.report(800, 1000);
-        }
-        let (preflight_tp, preflight_lufs, preflight_lra) = measure_master_metrics(
-            &rendered.samples[..requested_samples.min(rendered.samples.len())],
-            channels,
-            options.sample_rate,
-        );
-        if wav_export_cancelled(cancel.as_ref()) {
-            return Err(WavExportError::Cancelled);
-        }
-        let hot = preflight_tp.is_some_and(|peak| peak > GUI_LOOP_CLIP_GUARD_DBTP);
-        let (final_tp, final_lufs, final_lra) = if hot {
-            if let Some(backup) = tail_backup {
-                rendered.samples[tail_start..requested_samples].copy_from_slice(&backup);
-            }
+        let (preflight_tp, hot, final_tp, final_lufs, final_lra) = if options.limiter {
             rendered.limiter_reductions = crate::render_core::apply_bus_limiter_in_place(
                 &mut rendered.samples,
                 channels,
@@ -2153,14 +2268,81 @@ pub fn export_wav_with_sfz_file_and_assets_to_target_range_cancellable_with_adm<
                     options.sample_rate,
                 );
             }
-            options.limiter = true;
-            measure_master_metrics(&rendered.samples, channels, options.sample_rate)
+            let (tp, lufs, lra) =
+                measure_master_metrics(&rendered.samples, channels, options.sample_rate);
+            (tp, false, tp, lufs, lra)
+        } else if auto_limiter_if_hot {
+            // 仅备份末尾 5 ms（~240 帧 = ~1.9 KB）以便预检热混音时原样恢复再进限制器。
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            let fade_samples = (((f64::from(options.sample_rate) * 0.005).round() as usize).max(1))
+                .min(usize::try_from(options.frames).unwrap_or(0))
+                .saturating_mul(channels);
+            let tail_start = requested_samples.saturating_sub(fade_samples);
+            let tail_backup = if needs_tail_fade && requested_samples <= rendered.samples.len() {
+                let backup = rendered.samples[tail_start..requested_samples].to_vec();
+                yeban_render::render::apply_tail_fade(
+                    &mut rendered.samples[..requested_samples],
+                    channels,
+                    options.sample_rate,
+                );
+                Some(backup)
+            } else {
+                None
+            };
+            if let Some(sink) = progress {
+                sink.report(800, 1000);
+            }
+            let (preflight_tp, preflight_lufs, preflight_lra) = measure_master_metrics(
+                &rendered.samples[..requested_samples.min(rendered.samples.len())],
+                channels,
+                options.sample_rate,
+            );
+            if wav_export_cancelled(cancel.as_ref()) {
+                return Err(WavExportError::Cancelled);
+            }
+            let hot = preflight_tp.is_some_and(|peak| peak > GUI_LOOP_CLIP_GUARD_DBTP);
+            let (final_tp, final_lufs, final_lra) = if hot {
+                if let Some(backup) = tail_backup {
+                    rendered.samples[tail_start..requested_samples].copy_from_slice(&backup);
+                }
+                rendered.limiter_reductions = crate::render_core::apply_bus_limiter_in_place(
+                    &mut rendered.samples,
+                    channels,
+                    options.frames,
+                )?;
+                rendered.frames = options.frames;
+                if needs_tail_fade {
+                    yeban_render::render::apply_tail_fade(
+                        &mut rendered.samples,
+                        channels,
+                        options.sample_rate,
+                    );
+                }
+                options.limiter = true;
+                measure_master_metrics(&rendered.samples, channels, options.sample_rate)
+            } else {
+                rendered
+                    .samples
+                    .truncate(requested_samples.min(rendered.samples.len()));
+                rendered.frames = options.frames;
+                (preflight_tp, preflight_lufs, preflight_lra)
+            };
+            (preflight_tp, hot, final_tp, final_lufs, final_lra)
         } else {
             rendered
                 .samples
                 .truncate(requested_samples.min(rendered.samples.len()));
             rendered.frames = options.frames;
-            (preflight_tp, preflight_lufs, preflight_lra)
+            if needs_tail_fade {
+                yeban_render::render::apply_tail_fade(
+                    &mut rendered.samples,
+                    channels,
+                    options.sample_rate,
+                );
+            }
+            let (tp, lufs, lra) =
+                measure_master_metrics(&rendered.samples, channels, options.sample_rate);
+            (tp, false, tp, lufs, lra)
         };
         if wav_export_cancelled(cancel.as_ref()) {
             return Err(WavExportError::Cancelled);

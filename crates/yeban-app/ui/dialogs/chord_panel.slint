@@ -6,6 +6,12 @@ export component ChordPanel inherits Rectangle {
     in property <[string]> chord-positions: [];
     in property <[string]> chord-durations: [];
 
+    in-out property <int> active-tab: 0;
+    in property <[string]> lyric-ids: [];
+    in property <[string]> lyric-texts: [];
+    in property <[string]> lyric-positions: [];
+    in-out property <string> draft-lyric: "";
+
     in-out property <string> draft-symbol: "C";
     in-out property <int> draft-duration-beats: 4;
 
@@ -14,6 +20,10 @@ export component ChordPanel inherits Rectangle {
     callback clear-all();
     callback jump-chord(string);
     callback delete-chord(string);
+    callback add-lyric(string);
+    callback jump-lyric(string);
+    callback delete-lyric(string);
+    callback clear-lyrics();
     callback request-focus-shortcut-layer();
     callback close();
 
@@ -87,6 +97,202 @@ export component ChordPanel inherits Rectangle {
         width: parent.width - Tokens.space-6 * 2;
         height: parent.height - 52px;
         spacing: 8px;
+
+        // Tab switcher: 和弦 | 歌词
+        HorizontalLayout {
+            height: 24px;
+            spacing: 4px;
+            Rectangle {
+                horizontal-stretch: 1;
+                border-radius: 3px;
+                border-width: 1px;
+                border-color: root.active-tab == 0 ? Tokens.gold : Tokens.line;
+                background: root.active-tab == 0 ? Tokens.gold-deep.with-alpha(0.45) : Tokens.bg-lane2;
+                accessible-role: tab;
+                accessible-id: "chord-panel-tab-chords";
+                accessible-label: @tr("和弦");
+                accessible-action-default => { root.active-tab = 0; }
+                UiText {
+                    text: @tr("和弦 ({})", root.chord-ids.length);
+                    font-size: Tokens.font-size-xs;
+                    color: root.active-tab == 0 ? Tokens.gold-bright : Tokens.ink-2;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { root.active-tab = 0; } }
+            }
+            Rectangle {
+                horizontal-stretch: 1;
+                border-radius: 3px;
+                border-width: 1px;
+                border-color: root.active-tab == 1 ? Tokens.gold : Tokens.line;
+                background: root.active-tab == 1 ? Tokens.gold-deep.with-alpha(0.45) : Tokens.bg-lane2;
+                accessible-role: tab;
+                accessible-id: "chord-panel-tab-lyrics";
+                accessible-label: @tr("歌词");
+                accessible-action-default => { root.active-tab = 1; }
+                UiText {
+                    text: @tr("歌词 ({})", root.lyric-ids.length);
+                    font-size: Tokens.font-size-xs;
+                    color: root.active-tab == 1 ? Tokens.gold-bright : Tokens.ink-2;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { root.active-tab = 1; } }
+            }
+        }
+
+        if root.active-tab == 1 : VerticalLayout {
+            vertical-stretch: 1;
+            spacing: 8px;
+
+            HorizontalLayout {
+                spacing: 6px;
+                height: 26px;
+                ImeAwareTextInput {
+                    accessible-id: "lyric-panel-input";
+                    accessible-role: text-input;
+                    accessible-label: @tr("歌词输入");
+                    accessible-value: root.draft-lyric;
+                    accessible-read-only: false;
+                    horizontal-stretch: 1;
+                    text <=> root.draft-lyric;
+                    font-size: Tokens.font-size-xs;
+                    accepted => {
+                        if (root.draft-lyric != "") {
+                            root.add-lyric(root.draft-lyric);
+                            root.draft-lyric = "";
+                        }
+                        root.request-focus-shortcut-layer();
+                    }
+                }
+                Rectangle {
+                    width: 56px;
+                    border-radius: 3px;
+                    border-width: 1px;
+                    border-color: Tokens.accent;
+                    background: Tokens.accent.with-alpha(0.2);
+                    accessible-role: button;
+                    accessible-id: "lyric-panel-add";
+                    accessible-label: @tr("在播放头添加歌词");
+                    accessible-action-default => {
+                        if (root.draft-lyric != "") {
+                            root.add-lyric(root.draft-lyric);
+                            root.draft-lyric = "";
+                        }
+                    }
+                    UiText {
+                        text: @tr("添加");
+                        font-size: Tokens.font-size-xs;
+                        color: Tokens.accent;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    TouchArea {
+                        mouse-cursor: MouseCursor.pointer;
+                        clicked => {
+                            if (root.draft-lyric != "") {
+                                root.add-lyric(root.draft-lyric);
+                                root.draft-lyric = "";
+                            }
+                        }
+                    }
+                }
+                Rectangle {
+                    width: 52px;
+                    border-radius: 3px;
+                    border-width: 1px;
+                    border-color: Tokens.line;
+                    background: Tokens.bg-lane2;
+                    accessible-role: button;
+                    accessible-id: "lyric-panel-clear";
+                    accessible-label: @tr("清空全部歌词");
+                    accessible-action-default => { root.clear-lyrics(); }
+                    UiText {
+                        text: @tr("清空");
+                        font-size: Tokens.font-size-xs;
+                        color: Tokens.ink-2;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { root.clear-lyrics(); } }
+                }
+            }
+
+            if root.lyric-ids.length == 0 : UiMonoText {
+                text: @tr("尚无歌词；在播放头处输入一行歌词并点击添加");
+                font-size: Tokens.font-size-xs;
+                color: Tokens.ink-2;
+                horizontal-alignment: center;
+            }
+
+            Flickable {
+                vertical-stretch: 1;
+                content-height: lyric-col.preferred-height;
+                lyric-col := VerticalLayout {
+                    width: parent.width;
+                    spacing: 4px;
+                    for lid[idx] in root.lyric-ids : Rectangle {
+                        height: 30px;
+                        border-radius: Tokens.radius-sm;
+                        border-width: 1px;
+                        border-color: Tokens.line;
+                        background: Tokens.bg-lane2;
+                        HorizontalLayout {
+                            padding-left: 6px;
+                            padding-right: 6px;
+                            spacing: 6px;
+                            alignment: center;
+                            UiMonoText {
+                                text: root.lyric-positions[idx];
+                                font-size: Tokens.font-size-xs;
+                                color: Tokens.ink-2;
+                                width: 44px;
+                                vertical-alignment: center;
+                            }
+                            UiText {
+                                text: root.lyric-texts[idx];
+                                font-size: Tokens.font-size-sm;
+                                color: Tokens.ink-1;
+                                horizontal-stretch: 1;
+                                overflow: elide;
+                                vertical-alignment: center;
+                            }
+                            Rectangle {
+                                width: 34px;
+                                height: 20px;
+                                border-radius: 3px;
+                                border-width: 1px;
+                                border-color: Tokens.line;
+                                background: Tokens.bg-panel;
+                                accessible-role: button;
+                                accessible-id: "lyric-item-" + idx + "-jump";
+                                accessible-label: @tr("跳转到歌词 {}", root.lyric-texts[idx]);
+                                UiText { text: @tr("跳转"); font-size: Tokens.font-size-xs; color: Tokens.ink-1; horizontal-alignment: center; vertical-alignment: center; }
+                                TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { root.jump-lyric(lid); } }
+                            }
+                            Rectangle {
+                                width: 28px;
+                                height: 20px;
+                                border-radius: 3px;
+                                border-width: 1px;
+                                border-color: Tokens.line;
+                                background: Tokens.bg-panel;
+                                accessible-role: button;
+                                accessible-id: "lyric-item-" + idx + "-delete";
+                                accessible-label: @tr("删除歌词 {}", root.lyric-texts[idx]);
+                                UiText { text: @tr("删"); font-size: Tokens.font-size-xs; color: Tokens.ink-2; horizontal-alignment: center; vertical-alignment: center; }
+                                TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { root.delete-lyric(lid); } }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if root.active-tab == 0 : VerticalLayout {
+            vertical-stretch: 1;
+            spacing: 8px;
 
         // Add row
         HorizontalLayout {
@@ -315,6 +521,7 @@ export component ChordPanel inherits Rectangle {
                     }
                 }
             }
+        }
         }
     }
 }

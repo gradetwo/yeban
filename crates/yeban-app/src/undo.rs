@@ -466,18 +466,32 @@ impl UndoPort {
         });
     }
 
-    /// 内容寻址登记一份资产字节：同哈希已在池里 ⇒ ⛔ 不重复登记，返回 `false`。
-    pub fn insert_asset(&self, asset: AssetHash, bytes: Vec<u8>) -> bool {
+    /// 内容寻址登记一份资产字节：同哈希已在池里 ⇒ 不重复登记，返回 `Ok(false)`。
+    /// 若进程内权威会话 `put_asset` 失败，直接返回 `Err` 且不写入本地池（避免 150 ms 同步后静默丢失）。
+    pub fn try_insert_asset(&self, asset: AssetHash, bytes: Vec<u8>) -> Result<bool, String> {
         #[cfg(feature = "in-process-mcp")]
         if let UndoBackend::Authority(authority) = &*self.session.borrow() {
-            let _ = authority.put_asset(bytes.clone());
+            authority
+                .put_asset(bytes.clone())
+                .map_err(|error| crate::trf!("权威会话登记资产 {} 失败：{}", asset, error))?;
         }
         let mut pool = self.assets.borrow_mut();
         match pool.binary_search_by(|(hash, _)| hash.cmp(&asset)) {
-            Ok(_) => false,
+            Ok(_) => Ok(false),
             Err(index) => {
                 pool.insert(index, (asset, Arc::new(bytes)));
-                true
+                Ok(true)
+            }
+        }
+    }
+
+    /// 内容寻址登记一份资产字节：同哈希已在池里或权威写入失败 ⇒ 返回 `false`（失败原因写入 stderr）。
+    pub fn insert_asset(&self, asset: AssetHash, bytes: Vec<u8>) -> bool {
+        match self.try_insert_asset(asset, bytes) {
+            Ok(inserted) => inserted,
+            Err(message) => {
+                eprintln!("yeban-app: {message}");
+                false
             }
         }
     }

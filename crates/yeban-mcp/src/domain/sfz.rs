@@ -3243,6 +3243,48 @@ pub fn count_project_midi_notes(project: &YebanProjectV1) -> u64 {
     total
 }
 
+/// Track pan law gains matching `yeban_engine::mixer::pan_gains` bit-for-bit.
+#[must_use]
+fn pan_gains_for_law(pan: f32, law: yeban_model::PanLaw) -> (f32, f32) {
+    let clamped = if pan.is_finite() {
+        pan.clamp(-1.0, 1.0)
+    } else {
+        0.0
+    };
+    if clamped == 0.0 {
+        return match law {
+            yeban_model::PanLaw::ConstantPowerMinus3dB => (
+                core::f32::consts::FRAC_1_SQRT_2,
+                core::f32::consts::FRAC_1_SQRT_2,
+            ),
+            yeban_model::PanLaw::Linear | yeban_model::PanLaw::ConstantPowerMinus6dB => (0.5, 0.5),
+            yeban_model::PanLaw::ConstantPowerMinus4_5dB => (0.595_662_1, 0.595_662_1),
+        };
+    }
+    let angle = (clamped + 1.0) * core::f32::consts::FRAC_PI_4;
+    match law {
+        yeban_model::PanLaw::ConstantPowerMinus3dB => {
+            let (s, c) = libm::sincosf(angle);
+            (c, s)
+        }
+        yeban_model::PanLaw::Linear => {
+            let p = (clamped + 1.0) * 0.5;
+            (1.0 - p, p)
+        }
+        yeban_model::PanLaw::ConstantPowerMinus4_5dB => {
+            let (s, c) = libm::sincosf(angle);
+            (
+                libm::powf(c.max(0.0), 1.494_867_7),
+                libm::powf(s.max(0.0), 1.494_867_7),
+            )
+        }
+        yeban_model::PanLaw::ConstantPowerMinus6dB => {
+            let (s, c) = libm::sincosf(angle);
+            (c * c, s * s)
+        }
+    }
+}
+
 /// 从活跃工程收集 MIDI 音符（**与 `render_master` 同一份格点公式**）。
 #[must_use]
 pub fn collect_notes(
@@ -3255,6 +3297,7 @@ pub fn collect_notes(
     let mut silenced = 0u64;
     let any_solo = project.any_solo_excluding_master();
     let tempo = project.tempo();
+    let pan_law = project.audio_config.pan_law;
     for track in project.tracks.values() {
         let audible = !track.mute && (!any_solo || track.solo || track.solo_safe);
         let track_gain = if audible {
@@ -3263,7 +3306,7 @@ pub fn collect_notes(
             0.0
         };
         let (gain_l, gain_r) = if track.pan.is_finite() && track.pan != 0.0 {
-            let (left, right) = render::pan_gains(track.pan);
+            let (left, right) = pan_gains_for_law(track.pan, pan_law);
             (track_gain * left, track_gain * right)
         } else {
             (track_gain, track_gain)
@@ -3288,9 +3331,21 @@ pub fn collect_notes(
                 {
                     continue;
                 }
+                if placement.duration_ticks > 0 && note.start_tick >= placement.duration_ticks {
+                    continue;
+                }
+                let clipped_dur = if placement.duration_ticks > 0 {
+                    note.duration_ticks
+                        .min(placement.duration_ticks - note.start_tick)
+                } else {
+                    note.duration_ticks
+                };
+                if clipped_dur == 0 {
+                    continue;
+                }
                 let micro = i64::from(note.micro_timing_ticks.unwrap_or(0));
                 let ratchet = u64::from(note.ratchet.unwrap_or(1).clamp(1, 16));
-                let step = (note.duration_ticks / ratchet).max(1);
+                let step = (clipped_dur / ratchet).max(1);
                 let base_tick = placement.start_tick.saturating_add(note.start_tick);
                 for pulse in 0..ratchet {
                     let (start, end) = math::note_frame_span_with_tempo(
@@ -4002,6 +4057,7 @@ pub(super) fn note_wave_at_with_cuts(
             })
         };
         let mut layer = vec![0.0_f32; span];
+        let mut layer_r: Option<Vec<f32>> = None;
         let (mut layer_written, _layer_kind) = if builtin_silence {
             saw_silence = true;
             (span, NoteSampleKind::BuiltinSilence)
@@ -4010,41 +4066,49 @@ pub(super) fn note_wave_at_with_cuts(
             let file_rate = region
                 .playback_rate(note.pitch, RenderRates::new(reading.sample_hz, engine_hz))
                 * tune_ratio;
-            let mono_storage: Vec<f32>;
-            let sample_pcm: &[f32] = if reading.channels > 1 {
-                mono_storage = reading
+            let prepare_channel = |pcm: &[f32]| -> Vec<f32> {
+                let (from, to) = sample_span_bounds(region, pcm.len(), rand);
+                let source: Vec<f32> = if spec.loops() {
+                    loop_expanded_pcm(
+                        &pcm[from..to],
+                        spec.loop_window,
+                        from as u64,
+                        span,
+                        file_rate,
+                    )
+                } else {
+                    pcm[from..to].to_vec()
+                };
+                if spec.direction == PlayDirection::Reverse {
+                    let mut reversed = source;
+                    reversed.reverse();
+                    reversed
+                } else {
+                    source
+                }
+            };
+            let written_l = if reading.channels > 1 {
+                let stride = usize::from(reading.channels);
+                let left_raw: Vec<f32> = reading.pcm.iter().step_by(stride).copied().collect();
+                let right_raw: Vec<f32> = reading
                     .pcm
                     .iter()
-                    .step_by(usize::from(reading.channels))
+                    .skip(1)
+                    .step_by(stride)
                     .copied()
                     .collect();
-                &mono_storage
+                let pcm_l = prepare_channel(&left_raw);
+                let pcm_r = prepare_channel(&right_raw);
+                let wl = render_pcm_into(&pcm_l, file_rate, gain, &mut layer);
+                let mut right_buf = vec![0.0_f32; span];
+                let wr = render_pcm_into(&pcm_r, file_rate, gain, &mut right_buf);
+                layer_r = Some(right_buf);
+                wl.max(wr)
             } else {
-                &reading.pcm
+                let pcm = prepare_channel(&reading.pcm);
+                render_pcm_into(&pcm, file_rate, gain, &mut layer)
             };
-            let (from, to) = sample_span_bounds(region, sample_pcm.len(), rand);
-            let source: Vec<f32> = if spec.loops() {
-                loop_expanded_pcm(
-                    &sample_pcm[from..to],
-                    spec.loop_window,
-                    from as u64,
-                    span,
-                    file_rate,
-                )
-            } else {
-                sample_pcm[from..to].to_vec()
-            };
-            let pcm = if spec.direction == PlayDirection::Reverse {
-                let mut reversed = source;
-                reversed.reverse();
-                reversed
-            } else {
-                source
-            };
-            (
-                render_pcm_into(&pcm, file_rate, gain, &mut layer),
-                NoteSampleKind::FileSample,
-            )
+            (written_l, NoteSampleKind::FileSample)
         } else {
             saw_sine_fallback = true;
             let want = note.frames.saturating_add(NOTE_FADE_FRAMES).max(1);
@@ -4060,6 +4124,11 @@ pub(super) fn note_wave_at_with_cuts(
             for (sample_index, value) in layer.iter_mut().enumerate().take(layer_written) {
                 *value *= curve.level(sample_index as u32, len);
             }
+            if let Some(right_buf) = layer_r.as_mut() {
+                for (sample_index, value) in right_buf.iter_mut().enumerate().take(layer_written) {
+                    *value *= curve.level(sample_index as u32, len);
+                }
+            }
         }
         if let Some(&(_, end, fade)) = layer_cuts.iter().find(|(region, _, _)| *region == index) {
             let relative =
@@ -4073,11 +4142,20 @@ pub(super) fn note_wave_at_with_cuts(
                         *value *= remaining as f32 / fade_frames as f32;
                     }
                 }
+                if let Some(right_buf) = layer_r.as_mut() {
+                    for (sample_index, value) in right_buf.iter_mut().enumerate().take(limit) {
+                        let remaining = limit - sample_index;
+                        if remaining < fade_frames {
+                            *value *= remaining as f32 / fade_frames as f32;
+                        }
+                    }
+                }
                 layer_written = limit;
             }
         }
         let (pan_l, pan_r) = region_pan_gains(spec.pan);
-        if (pan_l, pan_r) == (1.0, 1.0) {
+        let right_layer_opt = layer_r.as_deref();
+        if (pan_l, pan_r) == (1.0, 1.0) && right_layer_opt.is_none() {
             for (sample_index, value) in layer.iter().enumerate().take(layer_written) {
                 mono[sample_index] += value;
             }
@@ -4087,11 +4165,14 @@ pub(super) fn note_wave_at_with_cuts(
                 }
             }
         } else {
-            panned_layers += 1;
+            if (pan_l, pan_r) != (1.0, 1.0) {
+                panned_layers += 1;
+            }
+            let right_src = right_layer_opt.unwrap_or(&layer);
             let right = mono_r.get_or_insert_with(|| mono.clone());
-            for (sample_index, value) in layer.iter().enumerate().take(layer_written) {
-                mono[sample_index] += value * pan_l;
-                right[sample_index] += value * pan_r;
+            for sample_index in 0..layer_written {
+                mono[sample_index] += layer[sample_index] * pan_l;
+                right[sample_index] += right_src[sample_index] * pan_r;
             }
         }
         written = written.max(layer_written);

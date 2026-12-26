@@ -17,6 +17,8 @@ import { MusicalPrDrawer } from "dialogs/musical_pr_drawer.slint";
 import { MacroPanel } from "dialogs/macro_panel.slint";
 import { ModPanel } from "dialogs/mod_panel.slint";
 import { ChordPanel } from "dialogs/chord_panel.slint";
+import { TakesPanelDialog } from "dialogs/takes_panel.slint";
+import { BackupRestoreDialog } from "dialogs/backup_restore_dialog.slint";
 import { McpStatusPanel } from "dialogs/mcp_status_panel.slint";
 import { ExportWavDialog } from "dialogs/export_wav_dialog.slint";
 import { AudioSettingsDialog } from "dialogs/audio_settings_dialog.slint";
@@ -983,11 +985,39 @@ export component MainWindow inherits Window {
     in-out property <[string]> chord-item-symbols: [];
     in-out property <[string]> chord-item-positions: [];
     in-out property <[string]> chord-item-durations: [];
+    in-out property <[string]> lyric-item-ids: [];
+    in-out property <[string]> lyric-item-texts: [];
+    in-out property <[string]> lyric-item-positions: [];
     callback chord-panel-add(string, int);
     callback chord-panel-auto-detect();
     callback chord-panel-clear();
     callback chord-panel-delete(string);
     callback chord-panel-jump(string);
+    callback chord-panel-add-lyric(string);
+    callback chord-panel-jump-lyric(string);
+    callback chord-panel-delete-lyric(string);
+    callback chord-panel-clear-lyrics();
+
+    in-out property <bool> takes-panel-open: false;
+    in-out property <string> takes-clip-name: "";
+    in-out property <[string]> takes-ids: [];
+    in-out property <[string]> takes-labels: [];
+    in-out property <int> takes-active-index: 0;
+    in-out property <int> takes-comp-count: 0;
+    in-out property <string> takes-status-text: "";
+    callback takes-panel-select(int);
+    callback takes-panel-duplicate();
+    callback takes-panel-clear-comp();
+    callback takes-panel-dissolve();
+
+    in-out property <bool> backup-restore-open: false;
+    in-out property <string> backup-restore-project-path: "";
+    in-out property <[string]> backup-restore-paths: [];
+    in-out property <[string]> backup-restore-labels: [];
+    in-out property <[string]> backup-restore-meta: [];
+    callback backup-restore-select(int);
+
+    callback preset-preview(string);
     in-out property <bool> metronome-on: false;
     in-out property <int> metronome-volume: 100;
     in-out property <bool> scroll-in-play: false;
@@ -1458,6 +1488,7 @@ export component MainWindow inherits Window {
     callback export-logic();
     callback export-wav();
     callback export-wav-seconds-edited();
+    callback export-wav-limiter-toggled();
     callback select-export-range(string);
     callback select-export-channels(string);
     callback open-export-output-directory();
@@ -1889,6 +1920,7 @@ export component MainWindow inherits Window {
             MenuItem { title: @tr("音高校正 (OTCP)..."); activated => { root.command-execute("open-otcp"); } }
             MenuItem { title: @tr("调制矩阵面板..."); activated => { root.command-execute("open-mod-panel"); } }
             MenuItem { title: @tr("和弦轨道编辑器..."); activated => { root.command-execute("open-chord-panel"); } }
+            MenuItem { title: @tr("多录音条与编排选段..."); activated => { root.command-execute("open-takes-panel"); } }
             MenuSeparator {}
             MenuItem { title: @tr("AI 编曲提案抽屉 (Musical PR)... ({0}+Alt+A)", ShortcutText.modifier); activated => { root.command-execute("toggle-musical-pr"); } }
         }
@@ -2035,7 +2067,11 @@ export component MainWindow inherits Window {
                     || root.missing-sounds-open || root.template-save-open
                     || root.rename-project-open || root.project-info-open
                     || root.humanize-open || root.drum-gen-open
-                    || root.startup-chooser-open)
+                    || root.startup-chooser-open || root.preset-library-open
+                    || root.chord-panel-open || root.mod-panel-open
+                    || root.otcp-open || root.phase-align-open
+                    || root.mcp-panel-open || root.template-chooser-open
+                    || root.takes-panel-open || root.backup-restore-open)
                 && !event.modifiers.control && !event.modifiers.alt && !event.modifiers.meta
                 && (event.text == "\u{9}" || event.text == "\u{19}"
                     || event.text == " " || event.text == Key.Space
@@ -2071,7 +2107,11 @@ export component MainWindow inherits Window {
                     || root.missing-sounds-open || root.template-save-open
                     || root.rename-project-open || root.project-info-open
                     || root.humanize-open || root.drum-gen-open
-                    || root.startup-chooser-open)
+                    || root.startup-chooser-open || root.preset-library-open
+                    || root.chord-panel-open || root.mod-panel-open
+                    || root.otcp-open || root.phase-align-open
+                    || root.mcp-panel-open || root.template-chooser-open
+                    || root.takes-panel-open || root.backup-restore-open)
                 && (event.modifiers.control || event.modifiers.meta)
                 && !event.modifiers.alt
                 && (event.text == "z" || event.text == "Z" || event.text == "\u{1a}"
@@ -2236,6 +2276,14 @@ export component MainWindow inherits Window {
                         root.chord-panel-open = false;
                         return accept;
                     }
+                    if (root.takes-panel-open) {
+                        root.takes-panel-open = false;
+                        return accept;
+                    }
+                    if (root.backup-restore-open) {
+                        root.backup-restore-open = false;
+                        return accept;
+                    }
                     if (root.mcp-panel-open) { root.mcp-panel-open = false; return accept; }
                     if (root.template-chooser-open) {
                         root.template-chooser-open = false;
@@ -2372,6 +2420,7 @@ export component MainWindow inherits Window {
                 set-punch-in() => { root.set-punch-in(); }
                 set-punch-out() => { root.set-punch-out(); }
                 clear-punch() => { root.clear-punch(); }
+                request-focus-shortcut-layer() => { root.focus-shortcut-layer(); }
                 cycle-count-in => { root.command-execute("transport-count-in"); }
                 toggle-input-monitor => { root.command-execute("transport-input-monitor"); }
                 midi-entry => { root.command-execute("midi-quickstart"); }
@@ -4004,6 +4053,7 @@ export component MainWindow inherits Window {
             seconds-auto <=> root.export-wav-seconds-auto;
             run => { root.export-wav(); }
             seconds-edited => { root.export-wav-seconds-edited(); }
+            limiter-toggled => { root.export-wav-limiter-toggled(); }
             close => { root.close-export-wav(); }
             cancel => { root.cancel-export-wav(); }
             overwrite-prompt <=> root.export-wav-overwrite-prompt;
@@ -4321,6 +4371,7 @@ export component MainWindow inherits Window {
             sample-library-downloading: root.sample-library-downloading;
             download-sample-library => { root.sample-library-download(); }
             apply-preset(id) => { root.preset-apply(id); }
+            preview-preset(id) => { root.preset-preview(id); }
             search-changed(q) => { root.preset-search-changed(q); }
             save-preset(name, scope) => { root.preset-save(name, scope); }
             delete-preset(id) => { root.preset-delete(id); }
@@ -5066,13 +5117,53 @@ export component MainWindow inherits Window {
             chord-symbols: root.chord-item-symbols;
             chord-positions: root.chord-item-positions;
             chord-durations: root.chord-item-durations;
+            lyric-ids: root.lyric-item-ids;
+            lyric-texts: root.lyric-item-texts;
+            lyric-positions: root.lyric-item-positions;
             add-chord(sym, beats) => { root.chord-panel-add(sym, beats); }
             auto-detect() => { root.chord-panel-auto-detect(); }
             clear-all() => { root.chord-panel-clear(); }
             jump-chord(cid) => { root.chord-panel-jump(cid); }
             delete-chord(cid) => { root.chord-panel-delete(cid); }
+            add-lyric(text) => { root.chord-panel-add-lyric(text); }
+            jump-lyric(lid) => { root.chord-panel-jump-lyric(lid); }
+            delete-lyric(lid) => { root.chord-panel-delete-lyric(lid); }
+            clear-lyrics() => { root.chord-panel-clear-lyrics(); }
             request-focus-shortcut-layer() => { root.focus-shortcut-layer(); }
             close => { root.chord-panel-open = false; }
+        }
+
+        if root.takes-panel-open : takes_panel := TakesPanelDialog {
+            z: 9610;
+            x: 0px;
+            y: 0px;
+            width: root.width;
+            height: Math.max(240px, root.height - key-handler.absolute-position.y);
+            clip-name: root.takes-clip-name;
+            take-ids: root.takes-ids;
+            take-labels: root.takes-labels;
+            active-take: root.takes-active-index;
+            comp-region-count: root.takes-comp-count;
+            status-text: root.takes-status-text;
+            select-take(i) => { root.takes-panel-select(i); }
+            duplicate-active-take() => { root.takes-panel-duplicate(); }
+            clear-comp-regions() => { root.takes-panel-clear-comp(); }
+            dissolve-group() => { root.takes-panel-dissolve(); }
+            close => { root.takes-panel-open = false; }
+        }
+
+        if root.backup-restore-open : backup_restore_dialog := BackupRestoreDialog {
+            z: 9620;
+            x: 0px;
+            y: 0px;
+            width: root.width;
+            height: Math.max(240px, root.height - key-handler.absolute-position.y);
+            project-path: root.backup-restore-project-path;
+            backup-paths: root.backup-restore-paths;
+            backup-labels: root.backup-restore-labels;
+            backup-meta: root.backup-restore-meta;
+            restore-backup(i) => { root.backup-restore-select(i); }
+            close => { root.backup-restore-open = false; }
         }
 
         if root.help-manual-open : ManualDialog {

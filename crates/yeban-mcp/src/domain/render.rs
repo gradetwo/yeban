@@ -4262,25 +4262,107 @@ pub fn clear_master_pcm_cache() {
     }
 }
 
+fn sfz_dependency_fingerprint(project: &YebanProjectV1, project_path: &Path) -> Option<String> {
+    let base_dir = project_path.parent().filter(|p| !p.as_os_str().is_empty());
+    let mut visited = BTreeSet::new();
+    let mut pending = Vec::new();
+    for track in project.tracks.values() {
+        let Some(sampler) = track.sampler.as_ref() else {
+            continue;
+        };
+        let raw = Path::new(&sampler.path);
+        let resolved = if raw.is_absolute() {
+            raw.to_path_buf()
+        } else if let Some(dir) = base_dir {
+            dir.join(raw)
+        } else {
+            raw.to_path_buf()
+        };
+        if visited.insert(resolved.clone()) {
+            pending.push(resolved);
+        }
+    }
+    if pending.is_empty() {
+        return Some(String::new());
+    }
+    const MAX_SFZ_DEP_FILES: usize = 256;
+    let mut entries = Vec::new();
+    while let Some(path) = pending.pop() {
+        if entries.len() >= MAX_SFZ_DEP_FILES {
+            return None;
+        }
+        let meta = std::fs::metadata(&path).ok()?;
+        let mtime = meta
+            .modified()
+            .ok()
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .map_or(0u128, |d| d.as_nanos());
+        entries.push(format!("{}:{}:{mtime}", path.display(), meta.len()));
+        if path
+            .extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(|e| e.eq_ignore_ascii_case("sfz"))
+            && meta.len() <= 2 * 1024 * 1024
+        {
+            let text = std::fs::read_to_string(&path).ok()?;
+            let sfz_dir = path.parent().unwrap_or_else(|| Path::new(""));
+            let mut default_path = String::new();
+            for raw_line in text.lines() {
+                let line = raw_line.split("//").next().unwrap_or("").trim();
+                if let Some(rest) = line.strip_prefix("#include") {
+                    let inc = rest.trim().trim_matches('"').trim_matches('\'');
+                    if !inc.is_empty() {
+                        let inc_path = sfz_dir.join(inc.replace('\\', "/"));
+                        if visited.insert(inc_path.clone()) {
+                            pending.push(inc_path);
+                        }
+                    }
+                    continue;
+                }
+                if let Some(idx) = line.find("default_path=") {
+                    let tail = &line[idx + "default_path=".len()..];
+                    let val = tail.split_whitespace().next().unwrap_or("");
+                    default_path = val.replace('\\', "/");
+                }
+                if let Some(idx) = line.find("sample=") {
+                    let tail = &line[idx + "sample=".len()..];
+                    let val = tail.split_whitespace().next().unwrap_or("");
+                    if !val.is_empty() && !val.starts_with('*') {
+                        let normalized = val.replace('\\', "/");
+                        let sample_path = if Path::new(&normalized).is_absolute() {
+                            PathBuf::from(normalized)
+                        } else if default_path.is_empty() {
+                            sfz_dir.join(normalized)
+                        } else {
+                            sfz_dir.join(&default_path).join(normalized)
+                        };
+                        if visited.insert(sample_path.clone()) {
+                            pending.push(sample_path);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    entries.sort();
+    Some(entries.join(";"))
+}
+
 fn master_pcm_cache_key(
     project: &YebanProjectV1,
-    _project_path: &Path,
+    project_path: &Path,
     request: &RenderRequest,
     assets: &dyn AssetStore,
     extra_master_gain_db: f64,
 ) -> Option<String> {
-    // Bypass cache when any track references an external SFZ sampler whose
-    // nested `sample=` / `#include` / `default_path=` files may change on disk.
-    if project.tracks.values().any(|t| t.sampler.is_some()) {
-        return None;
-    }
+    let sfz_fp = sfz_dependency_fingerprint(project, project_path)?;
     let project_bytes = store::serialize_project(project).ok()?;
     let project_digest = store::digest_of(project_bytes.as_bytes());
     let mut key = String::with_capacity(512);
     use std::fmt::Write as _;
     let _ = write!(
         key,
-        "p={project_digest}|sr={}|f={:?}|dur={:?}|st={:?}|et={:?}|norm={}|lufs={:?}|clip={:?}|ttp={:?}|tol={:?}|mp={:?}|ah={:?}|dc={}|tail={:?}|pre={:?}|th={:?}|eg={}|sl={:?}",
+        "p={project_digest}|sfzfp={sfz_fp}|sr={}|f={:?}|dur={:?}|st={:?}|et={:?}|norm={}|lufs={:?}|clip={:?}|ttp={:?}|tol={:?}|mp={:?}|ah={:?}|dc={}|tail={:?}|pre={:?}|th={:?}|eg={}|sl={:?}",
         request.sample_rate.hz(),
         request.frames,
         request.duration_seconds_bits,

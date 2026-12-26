@@ -1192,6 +1192,18 @@ impl StripProjection {
                 self.params.compressor.sidechain_hpf_hz = value;
                 self.compressor_seen = true;
             }
+            "comp_hold_s" | "compressor_hold_s" => {
+                self.params.compressor.hold_s = value;
+                self.compressor_seen = true;
+            }
+            "comp_auto_makeup" | "compressor_auto_makeup" => {
+                self.params.compressor.auto_makeup = value >= 0.5;
+                self.compressor_seen = true;
+            }
+            "comp_lookahead_ms" | "compressor_lookahead_ms" => {
+                self.params.compressor.lookahead_ms = value;
+                self.compressor_seen = true;
+            }
             "hpf_hz" | "high_pass_hz" => {
                 self.params.hpf.freq_hz = value;
                 self.hpf_seen = true;

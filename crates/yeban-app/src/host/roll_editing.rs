@@ -6649,11 +6649,15 @@ pub fn wire_clip_fade(ui: &MainWindow, port: &Rc<UndoPort>) {
                     return;
                 }
             };
-            let selected = ui.get_selected_clip_ulid().to_string();
+            let selected = selected_clip_ulids_or_primary(&ui);
+            let Some(primary) = selected.first().cloned() else {
+                eprintln!("[yeban-app] fade 步进：没有选中片段");
+                return;
+            };
             let Some(ops_res) = port.with_project(|project| {
                 let ticks =
-                    clip_fade_step_ticks(project, selected.as_str(), side, i64::from(delta_ticks))?;
-                clip_fade_ops_for_many(project, std::slice::from_ref(&selected), side, ticks)
+                    clip_fade_step_ticks(project, primary.as_str(), side, i64::from(delta_ticks))?;
+                clip_fade_ops_for_many(project, &selected, side, ticks)
             }) else {
                 eprintln!("[yeban-app] fade 步进：权威会话此刻没有活跃工程");
                 return;
@@ -6673,7 +6677,7 @@ pub fn wire_clip_fade(ui: &MainWindow, port: &Rc<UndoPort>) {
             }
             refresh_undo_window(&ui, &port, true);
             if committed {
-                report_clip_fade_containment_notices(&ui, &port, &selected);
+                report_clip_fade_containment_notices(&ui, &port, &primary);
             }
         }
     );
@@ -6692,10 +6696,14 @@ pub fn wire_clip_fade(ui: &MainWindow, port: &Rc<UndoPort>) {
                     return;
                 }
             };
-            let selected = ui.get_selected_clip_ulid().to_string();
-            let Some(ops_res) = port.with_project(|project| {
-                clip_fade_ops_for_many(project, std::slice::from_ref(&selected), side, None)
-            }) else {
+            let selected = selected_clip_ulids_or_primary(&ui);
+            let Some(primary) = selected.first().cloned() else {
+                eprintln!("[yeban-app] fade 清除：没有选中片段");
+                return;
+            };
+            let Some(ops_res) =
+                port.with_project(|project| clip_fade_ops_for_many(project, &selected, side, None))
+            else {
                 eprintln!("[yeban-app] fade 清除：权威会话此刻没有活跃工程");
                 return;
             };
@@ -6714,7 +6722,7 @@ pub fn wire_clip_fade(ui: &MainWindow, port: &Rc<UndoPort>) {
             }
             refresh_undo_window(&ui, &port, true);
             if committed {
-                report_clip_fade_containment_notices(&ui, &port, &selected);
+                report_clip_fade_containment_notices(&ui, &port, &primary);
             }
         }
     );
@@ -7646,51 +7654,57 @@ pub(super) fn clip_menu_fade(ui: &MainWindow, port: &Rc<UndoPort>, menu: ClipFad
             placement.fade_in_ticks,
             placement.fade_out_ticks,
         )?;
-        Ok(clip_fade_ops_for(
-            project,
-            &selected[0],
-            new_fade_in,
-            new_fade_out,
-        ))
+        let (side, ticks) = match menu {
+            ClipFadeMenu::InBeat | ClipFadeMenu::InBar => (ClipFadeSide::In, new_fade_in),
+            ClipFadeMenu::OutBeat | ClipFadeMenu::OutBar => (ClipFadeSide::Out, new_fade_out),
+            ClipFadeMenu::Clear => {
+                let mut clear_ops =
+                    clip_fade_ops_for_many(project, &selected, ClipFadeSide::In, None)?;
+                clear_ops.extend(clip_fade_ops_for_many(
+                    project,
+                    &selected,
+                    ClipFadeSide::Out,
+                    None,
+                )?);
+                return Ok(clear_ops);
+            }
+        };
+        clip_fade_ops_for_many(project, &selected, side, ticks)
     }) else {
         update_toast(ui, "[编曲] 设置淡化失败：没有打开的工程");
         return;
     };
-    let ops_res = match planned {
+    let ops = match planned {
         Ok(res) => res,
         Err(message) => {
             update_toast(ui, message);
             return;
         }
     };
-    match ops_res {
-        Err(refusal) => update_toast(ui, clip_edit_refusal_message(refusal, "设置淡化")),
-        Ok(ops) if ops.is_empty() => {
-            update_toast(
-                ui,
-                match menu {
-                    ClipFadeMenu::Clear => "[编曲] 该片段本来就没有淡化",
-                    _ => "[编曲] 淡值未变",
-                },
-            );
+    if ops.is_empty() {
+        update_toast(
+            ui,
+            match menu {
+                ClipFadeMenu::Clear => "[编曲] 选中片段本来就没有淡化",
+                _ => "[编曲] 淡值未变",
+            },
+        );
+    } else {
+        if port.commit_ops(now_ms(), "set clip fade", ops).is_err() {
+            report_rejected(ui, "设置淡化");
+            return;
         }
-        Ok(ops) => {
-            if port.commit_ops(now_ms(), "set clip fade", ops).is_err() {
-                report_rejected(ui, "设置淡化");
-                return;
-            }
-            refresh_undo_window(ui, port, true);
-            update_toast(
-                ui,
-                match menu {
-                    ClipFadeMenu::InBeat | ClipFadeMenu::InBar => "[编曲] 已设置片段淡入",
-                    ClipFadeMenu::OutBeat | ClipFadeMenu::OutBar => "[编曲] 已设置片段淡出",
-                    ClipFadeMenu::Clear => "[编曲] 已移除片段淡化",
-                },
-            );
-            // T-FIX-2019924：包含式硬切提示在成功回执之后呈现，不被覆盖。
-            report_clip_fade_containment_notices(ui, port, &selected[0]);
-        }
+        refresh_undo_window(ui, port, true);
+        update_toast(
+            ui,
+            match menu {
+                ClipFadeMenu::InBeat | ClipFadeMenu::InBar => "[编曲] 已设置选中片段淡入",
+                ClipFadeMenu::OutBeat | ClipFadeMenu::OutBar => "[编曲] 已设置选中片段淡出",
+                ClipFadeMenu::Clear => "[编曲] 已移除选中片段淡化",
+            },
+        );
+        // T-FIX-2019924：包含式硬切提示在成功回执之后呈现，不被覆盖。
+        report_clip_fade_containment_notices(ui, port, &selected[0]);
     }
 }
 

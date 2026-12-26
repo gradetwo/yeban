@@ -1323,6 +1323,12 @@ pub fn wire_arrangement_hscroll(ui: &MainWindow, port: &Rc<UndoPort>) {
     });
 }
 
+thread_local! {
+    static LAST_SELECT_VIEW: std::cell::RefCell<
+        Option<(std::sync::Arc<yeban_model::YebanProjectV1>, ViewState)>,
+    > = const { std::cell::RefCell::new(None) };
+}
+
 /// ⭐ 任务单 `#192`：轨道头点击 → **选中那条轨**（唯一写点），然后重投影。
 pub fn wire_track_select(ui: &MainWindow, port: &Rc<UndoPort>) {
     let weak = ui.as_weak();
@@ -1355,6 +1361,30 @@ pub fn wire_track_select(ui: &MainWindow, port: &Rc<UndoPort>) {
         if same_track && !index_changed && !had_selection {
             return;
         }
+        let snapshot_arc = port.project_snapshot_arc();
+        if let Some(ref project) = snapshot_arc {
+            let mut cached = LAST_SELECT_VIEW.with(|c| c.borrow_mut().take());
+            if let Some((ref prev_arc, ref mut view)) = cached
+                && std::sync::Arc::ptr_eq(prev_arc, project)
+                && view.refresh_selection_in_place(project, Some(track_id.as_str()))
+            {
+                let _ = roll_focus_on_track(&ui, project, track_id.as_str());
+                let width =
+                    viewport_width_or_fallback(&ui, crate::scene::DEMO_VIEWPORT_WIDTH as f32);
+                let scroll_x = ui.get_roll_scroll_x();
+                apply_view_domains(
+                    &ui,
+                    view,
+                    width,
+                    scroll_x,
+                    ProjectionDirtyDomains::TRACKS_MIXER
+                        .union(ProjectionDirtyDomains::DEVICES_ROUTING),
+                );
+                publish_status_bar(&ui, view);
+                LAST_SELECT_VIEW.with(|c| *c.borrow_mut() = cached);
+                return;
+            }
+        }
         let Some(projected) = port.with_project(|project| {
             let res = project_with_view_state(project, &ui);
             if res.is_ok() {
@@ -1381,6 +1411,9 @@ pub fn wire_track_select(ui: &MainWindow, port: &Rc<UndoPort>) {
                         .union(ProjectionDirtyDomains::TIMELINE_AUTOMATION),
                 );
                 publish_status_bar(&ui, &view);
+                if let Some(arc) = snapshot_arc {
+                    LAST_SELECT_VIEW.with(|c| *c.borrow_mut() = Some((arc, view)));
+                }
             }
             Err(error) => {
                 eprintln!("[yeban-app] 选轨后重新投影失败: {error}");

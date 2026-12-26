@@ -35,6 +35,24 @@ pub const MIN_SIDECHAIN_HPF_HZ: f32 = 20.0;
 /// 侧链高通滤波器截止频率上界（Hz）。覆盖总线/鼓组/母带去低频抽吸的常用频段。
 pub const MAX_SIDECHAIN_HPF_HZ: f32 = 300.0;
 
+/// 压缩器前瞻缓冲时长上界（毫秒）。
+pub const MAX_LOOKAHEAD_MS: f32 = 5.0;
+
+/// 固定前瞻循环缓冲长度（2 的幂，48 kHz 下 240 帧 = 5.0 ms 精确无截断，零堆分配）。
+const MAX_LOOKAHEAD_FRAMES: usize = 256;
+const LOOKAHEAD_MASK: usize = MAX_LOOKAHEAD_FRAMES - 1;
+
+#[inline]
+#[must_use]
+fn lookahead_frames_for(lookahead_ms: f32, sample_rate: f32) -> usize {
+    if !lookahead_ms.is_finite() || lookahead_ms <= 0.0 {
+        return 0;
+    }
+    let ms = lookahead_ms.clamp(0.0, MAX_LOOKAHEAD_MS);
+    let sr = sanitise_sample_rate(sample_rate);
+    (libm::roundf(ms * 0.001 * sr).max(0.0) as usize).min(MAX_LOOKAHEAD_FRAMES - 1)
+}
+
 /// 压缩器参数。
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CompressorParams {
@@ -61,6 +79,8 @@ pub struct CompressorParams {
     pub hold_s: f32,
     /// 自动补偿增益开关（默认 `false`）：开启时按阈值与比率叠加静态补偿增益 [P1-7]。
     pub auto_makeup: bool,
+    /// 零分配前瞻缓冲时长（毫秒，`0.0..=5.0`，默认 `0.0`）。
+    pub lookahead_ms: f32,
 }
 
 impl CompressorParams {
@@ -77,6 +97,7 @@ impl CompressorParams {
         sidechain_hpf_hz: 0.0,
         hold_s: 0.0,
         auto_makeup: false,
+        lookahead_ms: 0.0,
     };
 
     /// 返回把每个字段钳到合法域后的副本。**全定义**：任何输入（含 `NaN`/`∞`）都有返回值。
@@ -107,6 +128,11 @@ impl CompressorParams {
                 0.0
             },
             auto_makeup: self.auto_makeup,
+            lookahead_ms: if self.lookahead_ms.is_finite() && self.lookahead_ms > 0.0 {
+                self.lookahead_ms.clamp(0.0, MAX_LOOKAHEAD_MS)
+            } else {
+                0.0
+            },
         }
     }
 
@@ -279,6 +305,13 @@ pub struct Compressor {
     hold_samples: u32,
     /// 当前剩余保持样本数（进入释放前递减）。
     hold_samples_left: u32,
+    /// 前瞻延迟线左/右声道（固定大小，零分配、`Copy`）。
+    lookahead_l: [f32; MAX_LOOKAHEAD_FRAMES],
+    lookahead_r: [f32; MAX_LOOKAHEAD_FRAMES],
+    /// 当前前瞻帧数（`0` = 旁路直通）。
+    lookahead_frames: usize,
+    /// 循环缓冲写指针。
+    lookahead_pos: usize,
     /// 全程出现过的最大增益衰减（dB，`≥ 0`）＝ `-gain_to_db(min_gain_lin)`。
     max_reduction_db: f32,
     /// 被压过的样本数（`gain_lin < 1` 的样本）。
@@ -323,6 +356,10 @@ impl Compressor {
             makeup_gain: db_to_gain(params.effective_makeup_db()),
             hold_samples: libm::roundf(params.hold_s * sample_rate).max(0.0) as u32,
             hold_samples_left: 0,
+            lookahead_l: [0.0; MAX_LOOKAHEAD_FRAMES],
+            lookahead_r: [0.0; MAX_LOOKAHEAD_FRAMES],
+            lookahead_frames: lookahead_frames_for(params.lookahead_ms, sample_rate),
+            lookahead_pos: 0,
             max_reduction_db: 0.0,
             reductions: 0,
             processed: 0,
@@ -372,6 +409,17 @@ impl Compressor {
                 self.hold_samples_left = 0;
             }
         }
+        if next.lookahead_ms != prev.lookahead_ms {
+            let next_frames = lookahead_frames_for(next.lookahead_ms, self.sample_rate);
+            if next_frames != self.lookahead_frames {
+                self.lookahead_frames = next_frames;
+                if next_frames == 0 {
+                    self.lookahead_l.fill(0.0);
+                    self.lookahead_r.fill(0.0);
+                    self.lookahead_pos = 0;
+                }
+            }
+        }
         if next.sidechain_hpf_hz != prev.sidechain_hpf_hz {
             self.sc_hpf_coeff = sidechain_hpf_coeff(next.sidechain_hpf_hz, self.sample_rate);
             if next.sidechain_hpf_hz == 0.0 || prev.sidechain_hpf_hz == 0.0 {
@@ -391,12 +439,14 @@ impl Compressor {
         self.alpha_release = one_pole_alpha(self.params.release_s, self.sample_rate);
         self.sc_hpf_coeff = sidechain_hpf_coeff(self.params.sidechain_hpf_hz, self.sample_rate);
         self.hold_samples = libm::roundf(self.params.hold_s * self.sample_rate).max(0.0) as u32;
+        self.lookahead_frames = lookahead_frames_for(self.params.lookahead_ms, self.sample_rate);
     }
 
     /// 检波功率已归底且增益回归单位（静音输入下输出与内部状态均不再变化）。
     #[inline]
     pub(crate) fn is_idle_silent(&self) -> bool {
-        self.mean_square <= POWER_FLOOR
+        self.lookahead_frames == 0
+            && self.mean_square <= POWER_FLOOR
             && self.gain_lin == 1.0
             && self.sc_hpf_x1_l == 0.0
             && self.sc_hpf_y1_l == 0.0
@@ -414,6 +464,9 @@ impl Compressor {
         self.gain_lin = 1.0;
         self.min_gain_lin = 1.0;
         self.hold_samples_left = 0;
+        self.lookahead_l.fill(0.0);
+        self.lookahead_r.fill(0.0);
+        self.lookahead_pos = 0;
         self.max_reduction_db = 0.0;
         self.reductions = 0;
         self.processed = 0;
@@ -431,10 +484,10 @@ impl Compressor {
         self.sample_rate
     }
 
-    /// **延迟 = 0 样本**。本器件没有前视缓冲与延迟线，因此不进 PDC 表。
+    /// 前瞻缓冲引入的延迟（样本数；`lookahead_ms == 0` 时为 `0`）。
     #[must_use]
     pub const fn latency_samples(&self) -> usize {
-        0
+        self.lookahead_frames
     }
 
     /// 光滑后的输入均方估计（线性功率，`≥ 0`）。它是本器件唯一的弹道状态。
@@ -654,7 +707,9 @@ impl Compressor {
         let mut reductions = self.reductions;
         let mut processed = self.processed;
 
-        if !ratio_active && gain_lin == 1.0 {
+        let lookahead_frames = self.lookahead_frames;
+        let mut lookahead_pos = self.lookahead_pos;
+        if !ratio_active && gain_lin == 1.0 && lookahead_frames == 0 {
             let n = left.len().min(right.len());
             for (&l_raw, &r_raw) in left[..n].iter().zip(right[..n].iter()) {
                 let mut l = finite_or_zero(l_raw);
@@ -746,11 +801,23 @@ impl Compressor {
                 }
                 processed = processed.saturating_add(1);
                 let gain = _dry_mix + mix * (gain_lin * makeup_gain);
-                *l_slot *= gain;
-                *r_slot *= gain;
+                if lookahead_frames > 0 {
+                    let read_pos = lookahead_pos.wrapping_sub(lookahead_frames) & LOOKAHEAD_MASK;
+                    let dl = self.lookahead_l[read_pos];
+                    let dr = self.lookahead_r[read_pos];
+                    self.lookahead_l[lookahead_pos] = *l_slot;
+                    self.lookahead_r[lookahead_pos] = *r_slot;
+                    lookahead_pos = (lookahead_pos + 1) & LOOKAHEAD_MASK;
+                    *l_slot = dl * gain;
+                    *r_slot = dr * gain;
+                } else {
+                    *l_slot *= gain;
+                    *r_slot *= gain;
+                }
             }
         }
 
+        self.lookahead_pos = lookahead_pos;
         self.sc_hpf_x1_l = sc_x1_l;
         self.sc_hpf_y1_l = sc_y1_l;
         self.sc_hpf_x1_r = sc_x1_r;
@@ -801,6 +868,8 @@ impl Compressor {
         let mut reductions = self.reductions;
         let mut processed = self.processed;
 
+        let mut lookahead_pos = self.lookahead_pos;
+        let lookahead_frames = self.lookahead_frames;
         for (((l_slot, r_slot), &kl_raw), &kr_raw) in left
             .iter_mut()
             .zip(right.iter_mut())
@@ -860,10 +929,22 @@ impl Compressor {
             }
             processed = processed.saturating_add(1);
             let gain = _dry_mix + mix * (gain_lin * makeup_gain);
-            *l_slot *= gain;
-            *r_slot *= gain;
+            if lookahead_frames > 0 {
+                let read_pos = lookahead_pos.wrapping_sub(lookahead_frames) & LOOKAHEAD_MASK;
+                let dl = self.lookahead_l[read_pos];
+                let dr = self.lookahead_r[read_pos];
+                self.lookahead_l[lookahead_pos] = *l_slot;
+                self.lookahead_r[lookahead_pos] = *r_slot;
+                lookahead_pos = (lookahead_pos + 1) & LOOKAHEAD_MASK;
+                *l_slot = dl * gain;
+                *r_slot = dr * gain;
+            } else {
+                *l_slot *= gain;
+                *r_slot *= gain;
+            }
         }
 
+        self.lookahead_pos = lookahead_pos;
         self.sc_hpf_x1_l = sc_x1_l;
         self.sc_hpf_y1_l = sc_y1_l;
         self.sc_hpf_x1_r = sc_x1_r;
@@ -882,7 +963,8 @@ impl Compressor {
     /// 原地处理一个立体声块（两个切片必须等长）。
     pub fn process_stereo(&mut self, left: &mut [f32], right: &mut [f32]) -> usize {
         let frames = left.len().min(right.len());
-        if self.mean_square == 0.0
+        if self.lookahead_frames == 0
+            && self.mean_square == 0.0
             && self.gain_lin == 1.0
             && self.sc_hpf_x1_l == 0.0
             && self.sc_hpf_y1_l == 0.0
@@ -921,6 +1003,8 @@ impl Compressor {
         let mut sc_y1_r = self.sc_hpf_y1_r;
         let mut reductions = self.reductions;
 
+        let lookahead_frames = self.lookahead_frames;
+        let mut lookahead_pos = self.lookahead_pos;
         for (l_slot, r_slot) in left[..frames].iter_mut().zip(&mut right[..frames]) {
             let mut l = finite_or_zero(*l_slot);
             let mut r = finite_or_zero(*r_slot);
@@ -974,10 +1058,22 @@ impl Compressor {
                 reductions = reductions.saturating_add(1);
             }
             let gain = gain_lin * makeup_gain;
-            *l_slot = output_sample(*l_slot, gain);
-            *r_slot = output_sample(*r_slot, gain);
+            if lookahead_frames > 0 {
+                let read_pos = lookahead_pos.wrapping_sub(lookahead_frames) & LOOKAHEAD_MASK;
+                let dl = self.lookahead_l[read_pos];
+                let dr = self.lookahead_r[read_pos];
+                self.lookahead_l[lookahead_pos] = *l_slot;
+                self.lookahead_r[lookahead_pos] = *r_slot;
+                lookahead_pos = (lookahead_pos + 1) & LOOKAHEAD_MASK;
+                *l_slot = output_sample(dl, gain);
+                *r_slot = output_sample(dr, gain);
+            } else {
+                *l_slot = output_sample(*l_slot, gain);
+                *r_slot = output_sample(*r_slot, gain);
+            }
         }
 
+        self.lookahead_pos = lookahead_pos;
         self.sc_hpf_x1_l = sc_x1_l;
         self.sc_hpf_y1_l = sc_y1_l;
         self.sc_hpf_x1_r = sc_x1_r;
@@ -998,7 +1094,8 @@ impl Compressor {
 
     /// 原地处理一个**单声道**块。
     pub fn process_mono(&mut self, samples: &mut [f32]) -> usize {
-        if self.mean_square == 0.0
+        if self.lookahead_frames == 0
+            && self.mean_square == 0.0
             && self.gain_lin == 1.0
             && self.sc_hpf_x1_l == 0.0
             && self.sc_hpf_y1_l == 0.0
@@ -1029,6 +1126,8 @@ impl Compressor {
         let mut sc_y1_l = self.sc_hpf_y1_l;
         let mut reductions = self.reductions;
 
+        let lookahead_frames = self.lookahead_frames;
+        let mut lookahead_pos = self.lookahead_pos;
         for sample in samples.iter_mut() {
             let mut s = finite_or_zero(*sample);
             if sc_hpf_coeff > 0.0 {
@@ -1080,9 +1179,18 @@ impl Compressor {
                 reductions = reductions.saturating_add(1);
             }
             let gain = gain_lin * makeup_gain;
-            *sample = output_sample(*sample, gain);
+            if lookahead_frames > 0 {
+                let read_pos = lookahead_pos.wrapping_sub(lookahead_frames) & LOOKAHEAD_MASK;
+                let ds = self.lookahead_l[read_pos];
+                self.lookahead_l[lookahead_pos] = *sample;
+                lookahead_pos = (lookahead_pos + 1) & LOOKAHEAD_MASK;
+                *sample = output_sample(ds, gain);
+            } else {
+                *sample = output_sample(*sample, gain);
+            }
         }
 
+        self.lookahead_pos = lookahead_pos;
         self.sc_hpf_x1_l = sc_x1_l;
         self.sc_hpf_y1_l = sc_y1_l;
         self.mean_square = mean_square;

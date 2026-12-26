@@ -3408,6 +3408,8 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                                 Err(message) => return fail(&ui, message),
                             };
                         let sends_skipped = plan.sends_skipped;
+                        let fader_changed = plan.fader_changed;
+                        let pan_changed = plan.pan_changed;
                         if let Err(refusal) = port.commit_ops(
                             now_ms(),
                             &format!("apply preset {} to {track_id}", resolved.name),
@@ -3431,7 +3433,75 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                             message
                                 .push_str(&crate::trf!("；跳过发送：{}", sends_skipped.join(", ")));
                         }
+                        if let Some((old_db, new_db)) = fader_changed {
+                            message.push_str(&crate::trf!(
+                                "；推子 {} → {} dB",
+                                format!("{old_db:.1}"),
+                                format!("{new_db:.1}")
+                            ));
+                        }
+                        if let Some((old_pan, new_pan)) = pan_changed {
+                            message.push_str(&crate::trf!(
+                                "；声像 {} → {}",
+                                format!("{old_pan:.2}"),
+                                format!("{new_pan:.2}")
+                            ));
+                        }
                         succeed(&ui, &message);
+                    });
+                });
+        });
+    }
+
+    {
+        let weak = ui.as_weak();
+        let port_preview = port.clone();
+        ui.on_preset_preview(move |preset_id| {
+            let ui = try_upgrade_ui!(weak);
+            let raw_embedded = port_preview
+                .as_ref()
+                .map_or_else(Vec::new, UndoPort::embedded_presets);
+            let preset_id_str = preset_id.to_string();
+            let weak_bg = weak.clone();
+            let _ = std::thread::Builder::new()
+                .name("yeban-preset-preview".to_owned())
+                .spawn(move || {
+                    let info = (|| -> Result<String, String> {
+                        let embedded = if raw_embedded.is_empty() {
+                            BTreeMap::new()
+                        } else {
+                            preset::parse_embedded_presets(&raw_embedded)
+                                .map_err(|error| fault_text(&error))?
+                        };
+                        let resolved = preset::resolve_preset(&embedded, &preset_id_str)
+                            .map_err(|error| fault_text(&error))?;
+                        let scope_label = match resolved.scope {
+                            yeban_model::preset::PresetScope::Track => "track",
+                            yeban_model::preset::PresetScope::Instrument => "instrument",
+                        };
+                        let sfz_note = if resolved.instrument_sfz.trim().is_empty() {
+                            String::new()
+                        } else {
+                            let status = preset::sample_status(&resolved.instrument_sfz);
+                            let declared = status["declaredSampleCount"].as_u64().unwrap_or(0);
+                            let present = status["presentSampleCount"].as_u64().unwrap_or(0);
+                            if declared > 0 && present == 0 {
+                                crate::trf!("（采样缺失 {}/{}）", present, declared)
+                            } else {
+                                crate::trf!("（采样 {}/{}）", present, declared)
+                            }
+                        };
+                        Ok(crate::trf!(
+                            "预听（未修改工程）：「{}」 · {} · {} 个设备{}",
+                            resolved.name,
+                            scope_label,
+                            resolved.devices.len(),
+                            sfz_note
+                        ))
+                    })();
+                    let _ = weak_bg.upgrade_in_event_loop(move |ui| match info {
+                        Ok(msg) => succeed(&ui, &msg),
+                        Err(msg) => fail(&ui, msg),
                     });
                 });
         });
@@ -3449,13 +3519,31 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                 fail(&ui, "当前没有可提交的工程会话".to_owned());
                 return;
             };
-            let (preset, path, overwritten) =
+            let (preset, path, overwritten, omitted_fields) =
                 match with_project_and_track(&ui, Some(port), |project, track_id| {
                     let scope = project
                         .track(&track_id)
                         .map(preset_scope_for_track)
                         .unwrap_or_default();
+                    let mut omitted = Vec::new();
+                    if scope == yeban_model::preset::PresetScope::Track
+                        && let Ok(track) = project.track(&track_id)
+                    {
+                        if track.color.is_some() {
+                            omitted.push("color".to_owned());
+                        }
+                        if !track.automation_lanes.is_empty() {
+                            omitted.push(format!("automation({})", track.automation_lanes.len()));
+                        }
+                        if !track.clips.is_empty() {
+                            omitted.push(format!("clips({})", track.clips.len()));
+                        }
+                        if track.folder_id.is_some() {
+                            omitted.push("folder".to_owned());
+                        }
+                    }
                     preset::build_save_preset(project, &track_id, name.as_str(), scope, false)
+                        .map(|(preset, path, overwritten)| (preset, path, overwritten, omitted))
                         .map_err(|error| fault_text(&error))
                 }) {
                     Ok(saved) => saved,
@@ -3490,18 +3578,22 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                             let query = search_bg.lock().unwrap_or_else(|e| e.into_inner()).clone();
                             publish_rows(&ui, filter_rows(&rows, &query));
                         }
-                        succeed(
-                            &ui,
-                            &format!(
-                                "已另存「{}」到用户库{}",
-                                preset_name,
-                                if overwritten {
-                                    "（覆盖同名）"
-                                } else {
-                                    ""
-                                }
-                            ),
+                        let mut saved_msg = format!(
+                            "已另存「{}」到用户库{}",
+                            preset_name,
+                            if overwritten {
+                                "（覆盖同名）"
+                            } else {
+                                ""
+                            }
                         );
+                        if !omitted_fields.is_empty() {
+                            saved_msg.push_str(&crate::trf!(
+                                "；未保存字段：{}",
+                                omitted_fields.join(", ")
+                            ));
+                        }
+                        succeed(&ui, &saved_msg);
                     }
                     Err(message) => fail(&ui, message),
                 });
@@ -4455,33 +4547,39 @@ pub fn wire_drum_gen_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                     | yeban_theory::DrumKitSetup::Hybrid { sfz_path, .. } => {
                         #[cfg(feature = "in-process-mcp")]
                         {
-                            let status = yeban_mcp::domain::preset::sample_status(&sfz_path);
-                            let declared = status["declaredSampleCount"].as_u64().unwrap_or(0);
-                            let present = status["presentSampleCount"].as_u64().unwrap_or(0);
-                            let parse_error = !status["parseError"].is_null();
-                            if parse_error || (declared > 0 && present == 0) {
-                                Some(format!(
-                                    "SFZ drum kit `{sfz_path}` has missing/unreadable samples (present={present}, declared={declared}); download the pack from Sound Library"
-                                ))
-                            } else {
-                                None
-                            }
+                        let status = yeban_mcp::domain::preset::sample_status(&sfz_path);
+                        let declared = status["declaredSampleCount"].as_u64().unwrap_or(0);
+                        let present = status["presentSampleCount"].as_u64().unwrap_or(0);
+                        let parse_error = !status["parseError"].is_null();
+                        if parse_error || (declared > 0 && present == 0) {
+                            Some(crate::trf!(
+                                "鼓组 SFZ「{}」存在缺失或不可读采样（可用 {}/{}），请在音源管理中下载采样包",
+                                sfz_path,
+                                present,
+                                declared
+                            ))
+                        } else {
+                            None
+                        }
                         }
                         #[cfg(not(feature = "in-process-mcp"))]
                         {
                             match crate::bridge::acoustic_kit_sample_status(preset) {
                                 crate::bridge::AcousticKitSampleStatus::Ready { .. }
                                 | crate::bridge::AcousticKitSampleStatus::NotAcoustic => None,
-                                other => Some(format!(
-                                    "SFZ drum kit `{sfz_path}` has missing/unreadable samples ({other:?}); download the pack from Sound Library"
+                                other => Some(crate::trf!(
+                                    "鼓组 SFZ「{}」存在缺失或不可读采样（{}），请在音源管理中下载采样包",
+                                    sfz_path,
+                                    format!("{other:?}")
                                 )),
                             }
                         }
                     }
                     yeban_theory::DrumKitSetup::SynthDevice { .. } => None,
                 };
-                if let Some(msg) = kit_warning {
-                    ui.set_drum_gen_error(msg.into());
+                let has_kit_warning = kit_warning.is_some();
+                if let Some(ref msg) = kit_warning {
+                    ui.set_drum_gen_error(msg.as_str().into());
                 }
                 let ops = crate::bridge::drum_gen_ops_for_role(
                     project,
@@ -4504,12 +4602,12 @@ pub fn wire_drum_gen_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                     )
                     .map_err(|reason| format!("预听草稿状态已变，未生成新 loop：{reason}"))?,
                 };
-                Ok::<_, String>((ops, cleanup, project.bpm, target_name))
+                Ok::<_, String>((ops, cleanup, project.bpm, target_name, has_kit_warning))
             }) else {
                 ui.set_drum_gen_error("没有活跃工程".into());
                 return;
             };
-            let (ops, cleanup, project_bpm, target_name) = match planned {
+            let (ops, cleanup, project_bpm, target_name, has_kit_warning) = match planned {
                 Ok(v) => v,
                 Err(msg) => {
                     ui.set_drum_gen_error(msg.into());
@@ -4527,7 +4625,9 @@ pub fn wire_drum_gen_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                 return;
             }
             *draft_for_apply.borrow_mut() = next_draft;
-            ui.set_drum_gen_error("".into());
+            if !has_kit_warning {
+                ui.set_drum_gen_error("".into());
+            }
             let receipt = crate::bridge::drum_gen_receipt_text(
                 preset,
                 role,
@@ -6445,6 +6545,149 @@ fn resolve_score_import_target(
     }
 }
 
+fn schedule_export_preflight(
+    weak: &slint::Weak<MainWindow>,
+    ui: &MainWindow,
+    port: Option<&Rc<UndoPort>>,
+    loaded_sfz: &LoadedSfz,
+) {
+    if wav_export_in_flight() {
+        return;
+    }
+    let Some(port) = port else {
+        return;
+    };
+    let Some(project) = port.project_snapshot_arc() else {
+        return;
+    };
+    let Ok((sample_rate, bit_depth, seconds, channels)) = parse_wav_export_options(ui) else {
+        return;
+    };
+    let project_hz = project.sample_rate().hz();
+    let export_sample_rate_hz = sample_rate.unwrap_or_else(|| project.sample_rate()).hz();
+    if export_sample_rate_hz != project_hz {
+        return;
+    }
+    let Ok(range) = resolve_export_range(ui, &project, export_sample_rate_hz) else {
+        return;
+    };
+    let auto_range_duration =
+        range.mode != ExportRangeMode::Full && ui.get_export_wav_seconds_auto();
+    let seconds_override = if auto_range_duration {
+        None
+    } else if range.mode == ExportRangeMode::Full && seconds.is_none() {
+        crate::export_wav::project_audible_end_seconds(&project).map(|secs| secs as f32)
+    } else {
+        seconds
+    };
+    let frames_override = auto_range_duration.then_some(range.frames);
+    let mut wav_options = crate::export_wav::WavExportOptions::resolve(
+        &project,
+        sample_rate,
+        bit_depth,
+        seconds_override,
+        frames_override,
+    );
+    wav_options.channels = channels.unwrap_or(2);
+    let limiter_explicit_off = ui.get_export_wav_limiter_explicit_off();
+    let limiter_requested = ui.get_export_wav_limiter();
+    wav_options.limiter = limiter_requested;
+    let auto_limiter_if_hot = !limiter_explicit_off && !limiter_requested;
+    if wav_options.frames == 0 || wav_options.channels > 2 {
+        return;
+    }
+    let assets_shared = port.assets_for_save_shared();
+    let sfz = loaded_sfz
+        .borrow()
+        .clone()
+        .map(|(instrument, path)| (instrument, Some(path)));
+    let (generation, cancel) = begin_export_preflight();
+    let weak_pf = weak.clone();
+    let range_label = range.label;
+    std::thread::spawn(move || {
+        let assets_refs: Vec<_> = assets_shared
+            .iter()
+            .map(|(hash, bytes)| (hash.clone(), bytes.as_slice()))
+            .collect();
+        let Ok(metrics) = crate::export_wav::preflight_export_metrics_with_limiter(
+            &project,
+            wav_options,
+            sfz,
+            &assets_refs,
+            None,
+            range.start_frame,
+            auto_limiter_if_hot,
+            Some(cancel),
+        ) else {
+            return;
+        };
+        let _ = weak_pf.upgrade_in_event_loop(move |ui| {
+            if !export_preflight_is_current(generation)
+                || !ui.get_export_wav_open()
+                || wav_export_in_flight()
+            {
+                return;
+            }
+            let tp_text = metrics
+                .true_peak_dbtp
+                .map_or_else(|| "--".to_owned(), |v| format!("{v:.2} dBTP"));
+            let pre_tp_text = metrics
+                .pre_limiter_true_peak_dbtp
+                .map_or_else(|| "--".to_owned(), |v| format!("{v:.2} dBTP"));
+            let lufs_text = metrics
+                .integrated_lufs
+                .map_or_else(|| "--".to_owned(), |v| format!("{v:.2} LUFS"));
+            let lra_text = metrics
+                .loudness_range_lu
+                .map_or_else(|| "--".to_owned(), |v| format!("{v:.2} LU"));
+            let preflight_line = if metrics.auto_limiter_would_engage
+                && !limiter_explicit_off
+                && !limiter_requested
+            {
+                crate::trf!(
+                    "预检 · {} · 限制器后真峰值 {}（限制器前 {}）· 响度 {} · 已按自动限制器预估",
+                    range_label,
+                    tp_text,
+                    pre_tp_text,
+                    lufs_text
+                )
+            } else if metrics.limiter_engaged {
+                crate::trf!(
+                    "预检 · {} · 限制器后真峰值 {}（限制器前 {}）· 响度 {}",
+                    range_label,
+                    tp_text,
+                    pre_tp_text,
+                    lufs_text
+                )
+            } else {
+                crate::trf!(
+                    "预检 · {} · 真峰值 {} · 响度 {}",
+                    range_label,
+                    tp_text,
+                    lufs_text
+                )
+            };
+            let meas_line = if metrics.limiter_engaged {
+                crate::trf!(
+                    "预检实测（含限制器）· 真峰值 {} · 响度 {} · LRA {}",
+                    tp_text,
+                    lufs_text,
+                    lra_text
+                )
+            } else {
+                crate::trf!(
+                    "预检实测 · 真峰值 {} · 响度 {} · LRA {}",
+                    tp_text,
+                    lufs_text,
+                    lra_text
+                )
+            };
+            ui.set_export_wav_preflight(preflight_line.into());
+            ui.set_export_wav_measurement(meas_line.into());
+        });
+    });
+}
+
 /// 与 [`wire_module_actions_with_capture`] 相同，但 `paths` 是**可更新**的共享状态。
 pub fn wire_module_actions_with_shared(
     ui: &MainWindow,
@@ -6605,110 +6848,8 @@ pub fn wire_module_actions_with_shared(
             ui.invoke_focus_export_wav_dialog();
             // P0-3: asynchronously preflight the pending export range using the exact
             // render path (also warms GUI_PCM_CACHE so pressing Export reuses PCM).
-            if rate_warning.is_none()
-                && !wav_export_in_flight()
-                && let Some(port) = port_for_seed.as_ref()
-                && let Some(project) = port.project_snapshot_arc()
-                && let Ok((sample_rate, bit_depth, seconds, channels)) = parse_wav_export_options(&ui)
-            {
-                let export_sample_rate_hz =
-                    sample_rate.unwrap_or_else(|| project.sample_rate()).hz();
-                if let Ok(range) = resolve_export_range(&ui, &project, export_sample_rate_hz) {
-                    let auto_range_duration =
-                        range.mode != ExportRangeMode::Full && ui.get_export_wav_seconds_auto();
-                    let seconds_override = if auto_range_duration {
-                        None
-                    } else if range.mode == ExportRangeMode::Full && seconds.is_none() {
-                        crate::export_wav::project_audible_end_seconds(&project)
-                            .map(|secs| secs as f32)
-                    } else {
-                        seconds
-                    };
-                    let frames_override = auto_range_duration.then_some(range.frames);
-                    let mut wav_options = crate::export_wav::WavExportOptions::resolve(
-                        &project,
-                        sample_rate,
-                        bit_depth,
-                        seconds_override,
-                        frames_override,
-                    );
-                    wav_options.channels = channels.unwrap_or(2);
-                    if wav_options.frames > 0 && wav_options.channels <= 2 {
-                        let assets_shared = port.assets_for_save_shared();
-                        let sfz = sfz_for_preflight
-                            .borrow()
-                            .clone()
-                            .map(|(instrument, path)| (instrument, Some(path)));
-                        let (generation, cancel) = begin_export_preflight();
-                        let weak_pf = weak.clone();
-                        let range_label = range.label.clone();
-                        let limiter_explicit_off = ui.get_export_wav_limiter_explicit_off();
-                        let limiter_requested = ui.get_export_wav_limiter();
-                        std::thread::spawn(move || {
-                            let assets_refs: Vec<_> = assets_shared
-                                .iter()
-                                .map(|(hash, bytes)| (hash.clone(), bytes.as_slice()))
-                                .collect();
-                            let Ok(metrics) = crate::export_wav::preflight_export_metrics(
-                                &project,
-                                wav_options,
-                                sfz,
-                                &assets_refs,
-                                None,
-                                range.start_frame,
-                                Some(cancel),
-                            ) else {
-                                return;
-                            };
-                            let _ = weak_pf.upgrade_in_event_loop(move |ui| {
-                                if !export_preflight_is_current(generation)
-                                    || !ui.get_export_wav_open()
-                                    || wav_export_in_flight()
-                                {
-                                    return;
-                                }
-                                let tp_text = metrics.true_peak_dbtp.map_or_else(
-                                    || "--".to_owned(),
-                                    |v| format!("{v:.2} dBTP"),
-                                );
-                                let lufs_text = metrics.integrated_lufs.map_or_else(
-                                    || "--".to_owned(),
-                                    |v| format!("{v:.2} LUFS"),
-                                );
-                                let lra_text = metrics.loudness_range_lu.map_or_else(
-                                    || "--".to_owned(),
-                                    |v| format!("{v:.2} LU"),
-                                );
-                                let preflight_line = if metrics.auto_limiter_would_engage
-                                    && !limiter_explicit_off
-                                    && !limiter_requested
-                                {
-                                    crate::trf!(
-                                        "预检 · {} · 真峰值 {} · 响度 {} · 超过 -0.1 dBTP，导出时将自动启用限制器",
-                                        range_label,
-                                        tp_text,
-                                        lufs_text
-                                    )
-                                } else {
-                                    crate::trf!(
-                                        "预检 · {} · 真峰值 {} · 响度 {}",
-                                        range_label,
-                                        tp_text,
-                                        lufs_text
-                                    )
-                                };
-                                let meas_line = crate::trf!(
-                                    "预检实测 · 真峰值 {} · 响度 {} · LRA {}",
-                                    tp_text,
-                                    lufs_text,
-                                    lra_text
-                                );
-                                ui.set_export_wav_preflight(preflight_line.into());
-                                ui.set_export_wav_measurement(meas_line.into());
-                            });
-                        });
-                    }
-                }
+            if rate_warning.is_none() {
+                schedule_export_preflight(&weak, &ui, port_for_seed.as_ref(), &sfz_for_preflight);
             }
         });
     }
@@ -6771,6 +6912,7 @@ pub fn wire_module_actions_with_shared(
     {
         let weak = ui.as_weak();
         let port = port.clone();
+        let sfz_for_preflight = Rc::clone(&loaded_sfz);
         ui.on_select_export_range(move |requested: SharedString| {
             let ui = upgrade_ui!(weak);
             let Some(port) = port.as_ref() else {
@@ -6783,35 +6925,56 @@ pub fn wire_module_actions_with_shared(
                 report_notice(&ui, "当前没有可导出工程 ⇒ 无法选择循环 / 选中范围", true);
                 return;
             };
-            if let Err(reason) = range_res {
-                ui.set_export_wav_range_readout(reason.as_str().into());
-                report_notice(&ui, &reason, true);
+            match range_res {
+                Ok(()) => schedule_export_preflight(&weak, &ui, Some(port), &sfz_for_preflight),
+                Err(reason) => {
+                    ui.set_export_wav_range_readout(reason.as_str().into());
+                    report_notice(&ui, &reason, true);
+                }
             }
         });
     }
     {
         let weak = ui.as_weak();
         let port = port.clone();
+        let sfz_for_preflight = Rc::clone(&loaded_sfz);
         ui.on_export_wav_seconds_edited(move || {
             let ui = upgrade_ui!(weak);
             let Some(port) = port.as_ref() else {
                 return;
             };
             port.with_project(|project| refresh_export_range_controls(&ui, project));
+            schedule_export_preflight(&weak, &ui, Some(port), &sfz_for_preflight);
         });
     }
-    on_ui!(ui, on_select_export_channels, as_weak weak, move |requested: SharedString| {
-        let ui = upgrade_ui!(weak);
-        match parse_wav_export_channels_text(requested.as_str()) {
-            Ok(Some(channels)) => {
-                ui.set_export_wav_channels(channels.to_string().into());
+    {
+        let weak = ui.as_weak();
+        let port = port.clone();
+        let sfz_for_preflight = Rc::clone(&loaded_sfz);
+        ui.on_select_export_channels(move |requested: SharedString| {
+            let ui = upgrade_ui!(weak);
+            match parse_wav_export_channels_text(requested.as_str()) {
+                Ok(Some(channels)) => {
+                    ui.set_export_wav_channels(channels.to_string().into());
+                    schedule_export_preflight(&weak, &ui, port.as_ref(), &sfz_for_preflight);
+                }
+                Ok(None) => {
+                    ui.set_export_wav_channels("2".into());
+                    schedule_export_preflight(&weak, &ui, port.as_ref(), &sfz_for_preflight);
+                }
+                Err(reason) => report_notice(&ui, &reason, true),
             }
-            Ok(None) => {
-                ui.set_export_wav_channels("2".into());
-            }
-            Err(reason) => report_notice(&ui, &reason, true),
-        }
-    });
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let port = port.clone();
+        let sfz_for_preflight = Rc::clone(&loaded_sfz);
+        ui.on_export_wav_limiter_toggled(move || {
+            let ui = upgrade_ui!(weak);
+            schedule_export_preflight(&weak, &ui, port.as_ref(), &sfz_for_preflight);
+        });
+    }
     {
         let weak = ui.as_weak();
         let last_output = std::sync::Arc::clone(&last_output);

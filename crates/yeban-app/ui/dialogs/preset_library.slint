@@ -16,6 +16,7 @@ export component PresetLibraryDialog inherits Rectangle {
     in-out property <string> error: "";
 
     callback apply-preset(string);
+    callback preview-preset(string);
     callback search-changed(string);
     callback save-preset(string, string);
     callback delete-preset(string);
@@ -618,6 +619,40 @@ export component PresetLibraryDialog inherits Rectangle {
                         color: Tokens.ink-2;
                         font-size: Tokens.font-size-xs;
                         overflow: elide;
+                    }
+
+                    Rectangle {
+                        x: parent.width - 158px;
+                        y: 10px;
+                        width: 44px;
+                        height: 24px;
+                        background: Tokens.texture-physical ? Tokens.raised-brush : Tokens.bg-raised;
+                        border-radius: Tokens.radius-sm;
+                        border-width: 1px;
+                        border-color: Tokens.line-strong;
+                        accessible-role: button;
+                        accessible-id: "preset-preview-" + row-index;
+                        accessible-label: row.name + @tr(" 试听");
+                        accessible-action-default => { root.preview-preset(row.id); }
+
+                        UiText {
+                            x: 0;
+                            y: 0;
+                            width: parent.width;
+                            height: parent.height;
+                            text: @tr("试听");
+                            color: Tokens.ink-1;
+                            font-size: Tokens.font-size-xs;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+
+                        TouchArea {
+                            mouse-cursor: MouseCursor.pointer;
+                            width: parent.width;
+                            height: parent.height;
+                            clicked => { root.preview-preset(row.id); }
+                        }
                     }
 
                     Rectangle {

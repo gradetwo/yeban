@@ -7416,3 +7416,159 @@ msgstr "先頭・末尾の無音をトリム"
 
 msgid "鼓组"
 msgstr "ドラム"
+
+msgid " 试听"
+msgstr " 試聴"
+
+msgid "+ 复制为新 Take"
+msgstr "+ 新規テイクとして複製"
+
+msgid "{} 字节"
+msgstr "{} バイト"
+
+msgid "⚠ 采样点未钳位但真峰值过载（inter-sample peak）：truePeakDbtp = {} dBTP / headroomDb = {} dB；建议把母带增益减 {} dB"
+msgstr "⚠ サンプルクリップはありませんがトゥルーピークが 0 dBTP を超えています：truePeakDbtp = {} dBTP / headroomDb = {} dB；マスターゲインを {} dB 下げることを推奨"
+
+msgid "从历史备份恢复"
+msgstr "バックアップ履歴から復元"
+
+msgid "关闭历史备份对话框"
+msgstr "バックアップ復元ダイアログを閉じる"
+
+msgid "关闭多录音条面板"
+msgstr "テイクパネルを閉じる"
+
+msgid "删除歌词 {}"
+msgstr "歌詞 {} を削除"
+
+msgid "卷帘横向缩放百分比"
+msgstr "ピアノロール横ズーム率"
+
+msgid "历史备份列表"
+msgstr "バックアップ一覧"
+
+msgid "和弦"
+msgstr "コード"
+
+msgid "在播放头添加歌词"
+msgstr "再生ヘッドに歌詞を追加"
+
+msgid "复制当前 Take 新增候选"
+msgstr "現在のテイクを複製して候補追加"
+
+msgid "多录音条 · {}"
+msgstr "テイク · {}"
+
+msgid "多录音条与 Comp 选段"
+msgstr "テイクとコンピング"
+
+msgid "多录音条与编排选段"
+msgstr "テイクとコンピング"
+
+msgid "多录音条与编排选段..."
+msgstr "テイクとコンピング..."
+
+msgid "多录音条面板"
+msgstr "テイクパネル"
+
+msgid "导出音频 (WAV/FLAC/MP3/OGG)..."
+msgstr "オーディオ書き出し (WAV/FLAC/MP3/OGG)..."
+
+msgid "尚无歌词；在播放头处输入一行歌词并点击添加"
+msgstr "歌詞がまだありません。再生ヘッド位置で入力して追加を押してください"
+
+msgid "当前"
+msgstr "現在"
+
+msgid "当前选中片段尚未建立多录音条组；点击「+ 复制为新 Take」开始编排"
+msgstr "このクリップにはまだテイクグループがありません。「+ 新規テイクとして複製」から開始できます"
+
+msgid "恢复"
+msgstr "復元"
+
+msgid "恢复历史备份 (.bak – .bak.4)"
+msgstr "バックアップ復元 (.bak – .bak.4)"
+
+msgid "恢复备份 {}"
+msgstr "バックアップ {} を復元"
+
+msgid "无法读取大小"
+msgstr "サイズを取得できません"
+
+msgid "未建组（点击上方按钮复制新增候选 Take）"
+msgstr "グループ未作成（上のボタンで候補テイクを複製）"
+
+msgid "未找到可用的历史备份文件"
+msgstr "利用可能なバックアップが見つかりません"
+
+msgid "权威会话登记资产 {} 失败：{}"
+msgstr "権威セッションでアセット {} の登録に失敗しました：{}"
+
+msgid "歌词"
+msgstr "歌詞"
+
+msgid "歌词 ({})"
+msgstr "歌詞 ({})"
+
+msgid "歌词内容不能为空"
+msgstr "歌詞を入力してください"
+
+msgid "歌词输入"
+msgstr "歌詞入力"
+
+msgid "清空全部歌词"
+msgstr "すべての歌詞を消去"
+
+msgid "清除 Comp ({})"
+msgstr "Comp を消去 ({})"
+
+msgid "清除 Comp 选段区间"
+msgstr "Comp 区間を消去"
+
+msgid "激活录音条 {}"
+msgstr "テイク {} を有効化"
+
+msgid "解散多录音条组"
+msgstr "テイクグループを解散"
+
+msgid "解散组"
+msgstr "解散"
+
+msgid "请先选中一条片段"
+msgstr "先にクリップを選択してください"
+
+msgid "跳转到歌词 {}"
+msgstr "歌詞 {} へジャンプ"
+
+msgid "预听（未修改工程）：「{}」 · {} · {} 个设备{}"
+msgstr "試聴（プロジェクト未変更）：「{}」・{}・{} デバイス{}"
+
+msgid "预检 · {} · 限制器后真峰值 {}（限制器前 {}）· 响度 {}"
+msgstr "事前検査 · {} · リミッター後 TP {}（前 {}）・ラウドネス {}"
+
+msgid "预检 · {} · 限制器后真峰值 {}（限制器前 {}）· 响度 {} · 已按自动限制器预估"
+msgstr "事前検査 · {} · リミッター後 TP {}（前 {}）・ラウドネス {}・自動リミッター見込み"
+
+msgid "预检实测（含限制器）· 真峰值 {} · 响度 {} · LRA {}"
+msgstr "事前実測（リミッター有）· TP {} · ラウドネス {} · LRA {}"
+
+msgid "鼓组 SFZ「{}」存在缺失或不可读采样（{}），请在音源管理中下载采样包"
+msgstr "ドラム SFZ「{}」に欠損または読込不可のサンプルがあります（{}）。音源管理でダウンロードしてください"
+
+msgid "鼓组 SFZ「{}」存在缺失或不可读采样（可用 {}/{}），请在音源管理中下载采样包"
+msgstr "ドラム SFZ「{}」に欠損または読込不可のサンプルがあります（利用可能 {}/{}）。音源管理でダウンロードしてください"
+
+msgid "（采样 {}/{}）"
+msgstr "（サンプル {}/{}）"
+
+msgid "（采样缺失 {}/{}）"
+msgstr "（サンプル欠損 {}/{}）"
+
+msgid "；声像 {} → {}"
+msgstr "；パン {} → {}"
+
+msgid "；推子 {} → {} dB"
+msgstr "；フェーダー {} → {} dB"
+
+msgid "；未保存字段：{}"
+msgstr "；未保存項目：{}"

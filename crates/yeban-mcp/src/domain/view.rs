@@ -99,8 +99,14 @@ pub struct Query {
     pub note_limit: Option<u64>,
     /// Optional per-clip note page offset for `clip_pool.full`.
     pub note_offset: u64,
-    /// Compact columnar note encoding (`[start, dur, pitch, vel, id]`).
+    /// Compact columnar note encoding (`[start, dur, pitch, vel, id]` or 4-tuple when `omit_note_ids`).
     pub compact: bool,
+    /// Optional clip offset for `clip_pool.full`.
+    pub clip_offset: u64,
+    /// Optional clip page limit for `clip_pool.full`.
+    pub clip_limit: Option<u64>,
+    /// When `compact: true`, omit note ULIDs (`[start, dur, pitch, vel]`).
+    pub omit_note_ids: bool,
 }
 
 impl Default for Query {
@@ -114,6 +120,9 @@ impl Default for Query {
             note_limit: None,
             note_offset: 0,
             compact: false,
+            clip_offset: 0,
+            clip_limit: None,
+            omit_note_ids: false,
         }
     }
 }
@@ -148,6 +157,15 @@ pub fn parse(arguments: &Map<String, Value>) -> Result<Query, Fault> {
     }
     if let Some(compact) = arguments.get("compact").and_then(Value::as_bool) {
         query.compact = compact;
+    }
+    if let Some(clip_offset) = read_u64(arguments, "clipOffset")? {
+        query.clip_offset = clip_offset;
+    }
+    if let Some(clip_limit) = read_u64(arguments, "clipLimit")? {
+        query.clip_limit = Some(clip_limit.max(1));
+    }
+    if let Some(omit_note_ids) = arguments.get("omitNoteIds").and_then(Value::as_bool) {
+        query.omit_note_ids = omit_note_ids;
     }
     Ok(query)
 }
@@ -265,22 +283,38 @@ fn clip_pool_summary(project: &YebanProjectV1) -> Value {
 fn clip_pool_full_filtered(
     project: &YebanProjectV1,
     query: &Query,
-) -> Result<(Value, Option<Value>), Fault> {
+) -> Result<(Value, Option<Value>, Option<Value>), Fault> {
     let mut out = Map::new();
     let mut total_notes = 0usize;
     let mut returned_notes = 0usize;
-    let mut has_more = false;
+    let mut has_more_notes = false;
     let offset = usize::try_from(query.note_offset).unwrap_or(usize::MAX);
     let limit = query
         .note_limit
         .map(|l| usize::try_from(l).unwrap_or(usize::MAX));
-    for (id, entry) in &project.clip_pool {
+    let clip_offset = usize::try_from(query.clip_offset).unwrap_or(usize::MAX);
+    let clip_limit = query
+        .clip_limit
+        .map(|l| usize::try_from(l).unwrap_or(usize::MAX));
+    let matching_clips: Vec<_> = project
+        .clip_pool
+        .iter()
+        .filter(|(id, _)| {
+            query
+                .clip_id
+                .as_deref()
+                .is_none_or(|filter| id.to_canonical_string() == filter)
+        })
+        .collect();
+    let total_clips = matching_clips.len();
+    let clip_start = clip_offset.min(total_clips);
+    let clip_end = clip_limit.map_or(total_clips, |l| {
+        clip_start.saturating_add(l).min(total_clips)
+    });
+    let returned_clips = clip_end.saturating_sub(clip_start);
+    let has_more_clips = clip_end < total_clips;
+    for (id, entry) in &matching_clips[clip_start..clip_end] {
         let id_str = id.to_canonical_string();
-        if let Some(filter) = query.clip_id.as_deref()
-            && id_str != filter
-        {
-            continue;
-        }
         match &entry.content {
             yeban_model::project::ClipContent::Midi { notes } => {
                 let clip_total = notes.len();
@@ -288,7 +322,7 @@ fn clip_pool_full_filtered(
                 let start = offset.min(clip_total);
                 let end = limit.map_or(clip_total, |l| start.saturating_add(l).min(clip_total));
                 if end < clip_total {
-                    has_more = true;
+                    has_more_notes = true;
                 }
                 returned_notes += end.saturating_sub(start);
                 let slice = notes.iter().skip(start).take(end.saturating_sub(start));
@@ -296,13 +330,22 @@ fn clip_pool_full_filtered(
                     Value::Array(
                         slice
                             .map(|(nid, n)| {
-                                serde_json::json!([
-                                    n.start_tick,
-                                    n.duration_ticks,
-                                    n.pitch,
-                                    n.velocity,
-                                    nid.to_canonical_string(),
-                                ])
+                                if query.omit_note_ids {
+                                    serde_json::json!([
+                                        n.start_tick,
+                                        n.duration_ticks,
+                                        n.pitch,
+                                        n.velocity,
+                                    ])
+                                } else {
+                                    serde_json::json!([
+                                        n.start_tick,
+                                        n.duration_ticks,
+                                        n.pitch,
+                                        n.velocity,
+                                        nid.to_canonical_string(),
+                                    ])
+                                }
                             })
                             .collect(),
                     )
@@ -323,7 +366,11 @@ fn clip_pool_full_filtered(
                         "name": entry.name,
                         "content": {
                             "type": "Midi",
-                            "format": if query.compact { "compact" } else { "full" },
+                            "format": if query.compact {
+                                if query.omit_note_ids { "compact4" } else { "compact" }
+                            } else {
+                                "full"
+                            },
                             "totalNotes": clip_total,
                             "notes": encoded_notes,
                         },
@@ -338,17 +385,30 @@ fn clip_pool_full_filtered(
             }
         }
     }
-    let page = limit.map(|l| {
+    let notes_page =
+        (limit.is_some() || query.note_offset > 0 || query.compact || query.omit_note_ids).then(
+            || {
+                serde_json::json!({
+                    "total": total_notes,
+                    "offset": offset,
+                    "limit": limit,
+                    "returned": returned_notes,
+                    "hasMore": has_more_notes,
+                    "compact": query.compact,
+                    "omitNoteIds": query.omit_note_ids,
+                })
+            },
+        );
+    let clips_page = (clip_limit.is_some() || query.clip_offset > 0).then(|| {
         serde_json::json!({
-            "total": total_notes,
-            "offset": offset,
-            "limit": l,
-            "returned": returned_notes,
-            "hasMore": has_more,
-            "compact": query.compact,
+            "total": total_clips,
+            "offset": clip_start,
+            "limit": clip_limit,
+            "returned": returned_clips,
+            "hasMore": has_more_clips,
         })
     });
-    Ok((Value::Object(out), page))
+    Ok((Value::Object(out), notes_page, clips_page))
 }
 
 /// 返回 `data`：`{project, entities, page}`。
@@ -365,18 +425,34 @@ pub fn data(project: &YebanProjectV1, query: &Query) -> Result<Value, Fault> {
     let page = entity_index_page(project, start, end);
 
     let mut root = Map::new();
-    let mut project_val = project_view(project, &query.fields)?;
-    if query.fields.iter().any(|f| f == "clip_pool.full")
+    let filter_clip_pool = query.fields.iter().any(|f| f == "clip_pool.full")
         && (query.clip_id.is_some()
             || query.note_limit.is_some()
             || query.note_offset > 0
-            || query.compact)
-        && let Some(obj) = project_val.as_object_mut()
-    {
-        let (filtered_pool, notes_page) = clip_pool_full_filtered(project, query)?;
+            || query.clip_limit.is_some()
+            || query.clip_offset > 0
+            || query.compact
+            || query.omit_note_ids);
+    let mut project_val = if filter_clip_pool {
+        // Avoid serializing the entire unfiltered clip_pool before overwriting it.
+        let without_full: Vec<String> = query
+            .fields
+            .iter()
+            .filter(|f| f.as_str() != "clip_pool.full")
+            .cloned()
+            .collect();
+        project_view(project, &without_full)?
+    } else {
+        project_view(project, &query.fields)?
+    };
+    if filter_clip_pool && let Some(obj) = project_val.as_object_mut() {
+        let (filtered_pool, notes_page, clips_page) = clip_pool_full_filtered(project, query)?;
         obj.insert("clip_pool".to_owned(), filtered_pool);
         if let Some(page) = notes_page {
             root.insert("notesPage".to_owned(), page);
+        }
+        if let Some(page) = clips_page {
+            root.insert("clipsPage".to_owned(), page);
         }
     }
     root.insert("project".to_owned(), project_val);

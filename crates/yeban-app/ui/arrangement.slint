@@ -786,7 +786,7 @@ export component ArrangementViewport inherits Rectangle {
                         moved => {
                             if self.dragging {
                                 let delta = self.mouse-x - self.pressed-x;
-                                root.headers-width = Math.min(320px, Math.max(180px, root.headers-split-start-width + delta));
+                                root.headers-width = Math.min(320px, Math.max(208px, root.headers-split-start-width + delta));
                             }
                         }
                         double-clicked => {
@@ -1638,7 +1638,7 @@ export component ArrangementViewport inherits Rectangle {
                         moved => {
                             if self.dragging {
                                 let delta = self.mouse-x - self.pressed-x;
-                                root.headers-width = Math.min(320px, Math.max(180px, root.headers-split-start-width - delta));
+                                root.headers-width = Math.min(320px, Math.max(208px, root.headers-split-start-width - delta));
                             }
                         }
                         double-clicked => {
@@ -2129,6 +2129,7 @@ export component ArrangementViewport inherits Rectangle {
                                         color: trk.id == root.selected-track-id ? Tokens.skin-text-strong : Tokens.skin-text-body;
                                         overflow: elide;
                                         vertical-alignment: center;
+                                        min-width: 72px;
                                         horizontal-stretch: 1;
                                     }
                                     Rectangle {
@@ -2136,7 +2137,7 @@ export component ArrangementViewport inherits Rectangle {
                                         border-radius: 2px;
                                         border-width: 1px;
                                         border-color: badge-left-touch.has-hover ? Tokens.accent : Tokens.skin-hairline;
-                                        max-width: 140px;
+                                        max-width: 96px;
                                         HorizontalLayout {
                                             padding-left: 4px;
                                             padding-right: 4px;
@@ -2487,7 +2488,7 @@ export component ArrangementViewport inherits Rectangle {
                                 moved => {
                                     if self.dragging {
                                         let delta = self.mouse-x - self.pressed-x;
-                                        root.headers-width = Math.min(320px, Math.max(180px, root.headers-split-start-width + delta));
+                                        root.headers-width = Math.min(320px, Math.max(208px, root.headers-split-start-width + delta));
                                     }
                                 }
                                 double-clicked => {
@@ -3452,7 +3453,7 @@ export component ArrangementViewport inherits Rectangle {
                                 moved => {
                                     if self.dragging {
                                         let delta = self.mouse-x - self.pressed-x;
-                                        root.headers-width = Math.min(320px, Math.max(180px, root.headers-split-start-width - delta));
+                                        root.headers-width = Math.min(320px, Math.max(208px, root.headers-split-start-width - delta));
                                     }
                                 }
                                 double-clicked => {
@@ -4059,7 +4060,7 @@ export component ArrangementViewport inherits Rectangle {
                                 moved => {
                                     if self.dragging {
                                         let delta = self.mouse-x - self.pressed-x;
-                                        root.headers-width = Math.min(320px, Math.max(180px, root.headers-split-start-width + delta));
+                                        root.headers-width = Math.min(320px, Math.max(208px, root.headers-split-start-width + delta));
                                     }
                                 }
                                 double-clicked => {
@@ -4129,7 +4130,7 @@ export component ArrangementViewport inherits Rectangle {
                                 moved => {
                                     if self.dragging {
                                         let delta = self.mouse-x - self.pressed-x;
-                                        root.headers-width = Math.min(320px, Math.max(180px, root.headers-split-start-width - delta));
+                                        root.headers-width = Math.min(320px, Math.max(208px, root.headers-split-start-width - delta));
                                     }
                                 }
                                 double-clicked => {

@@ -199,6 +199,12 @@ pub enum StripField {
     CompMix,
     /// 压缩器侧链高通截止频率（Hz，`0` 旁路，`20..=300`）。`sidechain_hpf_hz` / `comp_sc_hpf_hz`。
     CompSidechainHpfHz,
+    /// 压缩器增益保持时长（秒，`0.0..=1.0`）。`comp_hold_s` / `compressor_hold_s`。
+    CompHoldS,
+    /// 压缩器自动补偿增益开关（`0.0` = 关，`1.0` = 开）。`comp_auto_makeup` / `compressor_auto_makeup`。
+    CompAutoMakeup,
+    /// 压缩器前瞻缓冲时长（ms，`0.0..=5.0`）。`comp_lookahead_ms` / `compressor_lookahead_ms`。
+    CompLookaheadMs,
     /// 低切转折频率（Hz，`<= 0` 旁通）。`hpf_hz` / `high_pass_hz`。
     HpfHz,
     /// 动态 EQ 的中心频率（Hz）。`deq_freq` / `dyn_eq_freq`。
@@ -289,6 +295,9 @@ impl StripField {
         Self::MakeupDb,
         Self::CompMix,
         Self::CompSidechainHpfHz,
+        Self::CompHoldS,
+        Self::CompAutoMakeup,
+        Self::CompLookaheadMs,
         Self::HpfHz,
         Self::DynEqFreq,
         Self::DynEqThresholdDb,
@@ -387,6 +396,12 @@ impl StripField {
         ("compressor_mix", Self::CompMix),
         ("sidechain_hpf_hz", Self::CompSidechainHpfHz),
         ("comp_sc_hpf_hz", Self::CompSidechainHpfHz),
+        ("comp_hold_s", Self::CompHoldS),
+        ("compressor_hold_s", Self::CompHoldS),
+        ("comp_auto_makeup", Self::CompAutoMakeup),
+        ("compressor_auto_makeup", Self::CompAutoMakeup),
+        ("comp_lookahead_ms", Self::CompLookaheadMs),
+        ("compressor_lookahead_ms", Self::CompLookaheadMs),
         ("hpf_hz", Self::HpfHz),
         ("high_pass_hz", Self::HpfHz),
         ("deq_freq", Self::DynEqFreq),
@@ -490,6 +505,9 @@ impl StripField {
             Self::MakeupDb => "makeup_db",
             Self::CompMix => "comp_mix",
             Self::CompSidechainHpfHz => "sidechain_hpf_hz",
+            Self::CompHoldS => "comp_hold_s",
+            Self::CompAutoMakeup => "comp_auto_makeup",
+            Self::CompLookaheadMs => "comp_lookahead_ms",
             Self::HpfHz => "hpf_hz",
             Self::DynEqFreq => "deq_freq",
             Self::DynEqThresholdDb => "deq_threshold_db",
@@ -520,7 +538,7 @@ impl StripField {
     pub const fn is_flag(self) -> bool {
         matches!(
             self,
-            Self::EqEnabled | Self::FilterEnabled | Self::CompressorEnabled
+            Self::EqEnabled | Self::FilterEnabled | Self::CompressorEnabled | Self::CompAutoMakeup
         )
     }
 
@@ -568,6 +586,9 @@ impl StripField {
             Self::MakeupDb => params.compressor.makeup_db,
             Self::CompMix => params.compressor.mix,
             Self::CompSidechainHpfHz => params.compressor.sidechain_hpf_hz,
+            Self::CompHoldS => params.compressor.hold_s,
+            Self::CompAutoMakeup => f32::from(u8::from(params.compressor.auto_makeup)),
+            Self::CompLookaheadMs => params.compressor.lookahead_ms,
             Self::HpfHz => params.hpf.freq_hz,
             Self::DynEqFreq => params.dyn_eq.freq_hz,
             Self::DynEqThresholdDb => params.dyn_eq.threshold_db,
@@ -660,6 +681,9 @@ impl StripField {
             Self::MakeupDb => params.compressor.makeup_db = value,
             Self::CompMix => params.compressor.mix = value,
             Self::CompSidechainHpfHz => params.compressor.sidechain_hpf_hz = value,
+            Self::CompHoldS => params.compressor.hold_s = value,
+            Self::CompAutoMakeup => params.compressor.auto_makeup = value >= 0.5,
+            Self::CompLookaheadMs => params.compressor.lookahead_ms = value,
             Self::HpfHz => params.hpf.freq_hz = value,
             Self::DynEqFreq => params.dyn_eq.freq_hz = value,
             Self::DynEqThresholdDb => params.dyn_eq.threshold_db = value,
@@ -2192,6 +2216,7 @@ impl DeviceParamField {
     pub const fn is_automatable(self) -> bool {
         match self {
             Self::Delay(field) => field.is_automatable(),
+            Self::Limiter(LimiterField::Lookahead) => false,
             Self::VocalRider(VocalRiderField::LookaheadMs) => false,
             _ => true,
         }

@@ -2401,51 +2401,53 @@ pub fn build_apply_ops(
         // T-FIX-2017105：整轨快照捕获的推子/声像/静音/独奏必须真实恢复，
         // 不得捕获了却静默丢弃；旧文件只有 mute/solo 时只恢复写了的项。
         if let Some(mix) = preset.mix {
-            // 乐器预制（Instrument scope，含全部工厂预制）里的 fader_db 只是快照缺省 0 dB；
-            // 应用到已有混音轨道时不得把用户推子抬回 0 dB（否则静默改响度并削波）。
-            // 只有整轨快照（Track scope）才恢复推子。
-            if preset.scope == PresetScope::Track
-                && let Some(fader_db) = mix.fader_db
-                && fader_db != track.volume_db
-            {
-                fader_changed = Some((track.volume_db, fader_db));
-                ops.push(Op::SetParam {
-                    target: AutomationTarget::TrackVolume {
+            // 乐器预制（Instrument scope，含全部工厂预制）里的 fader_db/pan/mute/solo
+            // 只是快照缺省值（0 dB / pan 0.0 / 未静音 / 未独奏）；应用到已有混音轨道时
+            // 不得静默改写用户的声像、推子、静音或独奏状态。
+            // 只有整轨快照（Track scope）才恢复混音条参数。
+            if preset.scope == PresetScope::Track {
+                if let Some(fader_db) = mix.fader_db
+                    && fader_db != track.volume_db
+                {
+                    fader_changed = Some((track.volume_db, fader_db));
+                    ops.push(Op::SetParam {
+                        target: AutomationTarget::TrackVolume {
+                            track_id: *track_id,
+                        },
+                        old_val: track.volume_db,
+                        new_val: fader_db,
+                    });
+                }
+                if let Some(pan) = mix.pan
+                    && pan != track.pan
+                {
+                    pan_changed = Some((track.pan, pan));
+                    ops.push(Op::SetParam {
+                        target: AutomationTarget::TrackPan {
+                            track_id: *track_id,
+                        },
+                        old_val: track.pan,
+                        new_val: pan,
+                    });
+                }
+                if let Some(mute) = mix.mute
+                    && mute != track.mute
+                {
+                    ops.push(Op::SetTrackMute {
                         track_id: *track_id,
-                    },
-                    old_val: track.volume_db,
-                    new_val: fader_db,
-                });
-            }
-            if let Some(pan) = mix.pan
-                && pan != track.pan
-            {
-                pan_changed = Some((track.pan, pan));
-                ops.push(Op::SetParam {
-                    target: AutomationTarget::TrackPan {
+                        old_mute: track.mute,
+                        new_mute: mute,
+                    });
+                }
+                if let Some(solo) = mix.solo
+                    && solo != track.solo
+                {
+                    ops.push(Op::SetTrackSolo {
                         track_id: *track_id,
-                    },
-                    old_val: track.pan,
-                    new_val: pan,
-                });
-            }
-            if let Some(mute) = mix.mute
-                && mute != track.mute
-            {
-                ops.push(Op::SetTrackMute {
-                    track_id: *track_id,
-                    old_mute: track.mute,
-                    new_mute: mute,
-                });
-            }
-            if let Some(solo) = mix.solo
-                && solo != track.solo
-            {
-                ops.push(Op::SetTrackSolo {
-                    track_id: *track_id,
-                    old_solo: track.solo,
-                    new_solo: solo,
-                });
+                        old_solo: track.solo,
+                        new_solo: solo,
+                    });
+                }
             }
         }
         applied.push("mix".to_owned());

@@ -5867,15 +5867,18 @@ pub enum AcousticKitSampleStatus {
 pub fn acoustic_kit_sample_inventory(
     preset: &yeban_theory::DrumStylePreset,
 ) -> Result<crate::sfz_load::SampleFileInventory, String> {
-    let yeban_theory::DrumKitSetup::AcousticSfz { sfz_path } = yeban_theory::kit_setup(preset)
-    else {
-        return Err(crate::tr!("电子合成鼓组不依赖 SFZ 采样"));
+    let sfz_path = match yeban_theory::kit_setup(preset) {
+        yeban_theory::DrumKitSetup::AcousticSfz { sfz_path }
+        | yeban_theory::DrumKitSetup::Hybrid { sfz_path, .. } => sfz_path,
+        yeban_theory::DrumKitSetup::SynthDevice { .. } => {
+            return Err(crate::tr!("电子合成鼓组不依赖 SFZ 采样"));
+        }
     };
     let resolved =
         crate::sfz_load::resolve_sampler_path(&sfz_path, crate::sfz_load::SfzRoots::none())
             .map_err(|error| crate::trf!("采样库 SFZ 路径解析失败（{}）：{}", sfz_path, error))?;
     crate::sfz_load::sample_file_inventory(&resolved)
-        .map_err(|error| crate::trf!("鼓组 SFZ 读不出来（{}）：{}", error))
+        .map_err(|error| crate::trf!("鼓组 SFZ 读不出来（{}）：{}", sfz_path, error))
 }
 
 /// 把 [`acoustic_kit_sample_inventory`] 折成界面/回执用的三档状态。
@@ -6554,6 +6557,24 @@ fn with_library_cache<R>(f: impl FnOnce(&LibraryCacheEntry) -> R) -> R {
         entry,
     });
     out
+}
+
+/// Spawn a one-shot background thread to warm the sample library cache without
+/// blocking cold startup before first paint.
+pub fn prewarm_library_cache_async() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    static PREWARM_STARTED: AtomicBool = AtomicBool::new(false);
+    if PREWARM_STARTED
+        .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+        .is_err()
+    {
+        return;
+    }
+    let _ = std::thread::Builder::new()
+        .name("yeban-lib-cache-prewarm".to_owned())
+        .spawn(|| {
+            let _ = with_library_cache(|entry| entry.names.len());
+        });
 }
 
 /// 当前采样库中可装乐器的有序清单（命中缓存时避免重复扫描目录与解析清单）。
@@ -7867,6 +7888,99 @@ impl ViewState {
 
     /// P3 按域增量刷新心跳投影副本：当轨道拓扑、剪辑/段落数量、缩放与拍号图未变时，
     /// 原地仅刷新走带标量、`content_end_tick`、轨道/主总线混音视图与自动化泳道，
+    /// Fast selection-only refresh: updates all track-dependent `DEVICES_ROUTING`
+    /// fields (rack, EQ curve, dynamics, sidechain, instrument, sends) without
+    /// rebuilding clips, notes, session slots, or asset pool.
+    pub fn refresh_selection_in_place(
+        &mut self,
+        project: &YebanProjectV1,
+        selected: Option<&str>,
+    ) -> bool {
+        let display_ids = project.display_track_ids();
+        let topology_ok = self.project_id.parse::<EntityId>().ok() == Some(project.id)
+            && self.tracks.len() == display_ids.len()
+            && self
+                .tracks
+                .iter()
+                .zip(display_ids.iter())
+                .all(|(tv, id)| tv.id.parse::<EntityId>().ok() == Some(*id));
+        if !topology_ok {
+            return false;
+        }
+        let display = selected
+            .and_then(|s| s.parse::<EntityId>().ok())
+            .and_then(|tid| project.track(&tid).ok());
+        let (device_track_label, devices, eq_low_gain) = device_rack_projection(display);
+        let eq_device = display.and_then(channel_eq_device);
+        let (eq_params, eq_cutoff) = extract_eq_params_from_device(eq_device);
+        let (eq_curve_svg, eq_curve_fill_svg, eq_curve_info) =
+            eq_curve_projection_from_params(eq_device.is_some(), &eq_params, eq_cutoff);
+        let (sidechain_key_state, sidechain_available) = project_sidechain_key(project, display);
+        let (compressor_info, compressor_available) = project_compressor_info(project, display);
+        let compressor_curve_svg = project_compressor_curve(project, display);
+        let (limiter_info, limiter_available) = project_limiter_info(project, display);
+        let (shaper_info, shaper_available) = project_shaper_info(project, display);
+        let (device_insert_available, device_insert_reason) =
+            device_insert_availability_on(display);
+        let (clip_create_available, clip_create_reason) = clip_create_availability_on(display);
+        let (instrument_install_available, instrument_install_reason) =
+            instrument_install_availability_on(display);
+        let instrument_label = instrument_label(display);
+        let (sends, send_create_available, send_create_reason) =
+            send_strip_projection(project, display);
+        let aux_candidates = send_aux_candidates(project);
+        let sending_to: BTreeSet<_> = sends.iter().map(|send| send.destination_id).collect();
+        let send_aux_reasons = aux_candidates
+            .iter()
+            .map(|(id, _)| {
+                if display.is_none() {
+                    SEND_CREATE_NO_TRACK_REASON
+                } else if sending_to.contains(id) {
+                    SEND_CREATE_DUPLICATE_REASON
+                } else {
+                    ""
+                }
+            })
+            .collect();
+        let (send_aux_ids, send_aux_names): (Vec<_>, Vec<_>) = aux_candidates
+            .into_iter()
+            .map(|(id, name)| (id.to_canonical_string(), name))
+            .unzip();
+
+        self.selected_track = display.map(|t| t.id.to_canonical_string());
+        self.device_track_label = device_track_label;
+        self.devices = devices;
+        self.eq_low_gain = eq_low_gain;
+        self.eq_curve_svg = eq_curve_svg;
+        self.eq_curve_fill_svg = eq_curve_fill_svg;
+        self.eq_curve_info = eq_curve_info;
+        self.eq_curve_params = eq_device.map(|_| eq_params);
+        self.eq_curve_cutoff = eq_cutoff;
+        self.sidechain_key_state = sidechain_key_state;
+        self.sidechain_available = sidechain_available;
+        self.compressor_info = compressor_info;
+        self.compressor_curve_svg = compressor_curve_svg;
+        self.compressor_available = compressor_available;
+        self.limiter_info = limiter_info;
+        self.limiter_available = limiter_available;
+        self.shaper_info = shaper_info;
+        self.shaper_available = shaper_available;
+        self.device_insert_available = device_insert_available;
+        self.device_insert_reason = device_insert_reason;
+        self.clip_create_available = clip_create_available;
+        self.clip_create_reason = clip_create_reason;
+        self.instrument_label = instrument_label;
+        self.instrument_install_available = instrument_install_available;
+        self.instrument_install_reason = instrument_install_reason;
+        self.sends = sends;
+        self.send_aux_ids = send_aux_ids;
+        self.send_aux_names = send_aux_names;
+        self.send_aux_reasons = send_aux_reasons;
+        self.send_create_available = send_create_available;
+        self.send_create_reason = send_create_reason;
+        true
+    }
+
     /// 跳过全量重建 `notes` / `clips` / `session_slots` / `asset_pool` / SVG 曲线与音色库扫描；
     /// 拓扑或缩放变化时自动回退到全量重建，保持与全量投影完全等价。
     pub fn refresh_heartbeat_domains_in_place(
@@ -10650,6 +10764,9 @@ pub const CHANNEL_STRIP_EXTRA_PARAMS: &[&str] = &[
     "makeup_db",
     "comp_mix",
     "sidechain_hpf_hz",
+    "comp_hold_s",
+    "comp_auto_makeup",
+    "comp_lookahead_ms",
     "deq_freq",
     "deq_threshold_db",
     "deq_cut_db",

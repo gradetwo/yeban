@@ -1053,7 +1053,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "seed",
                 "object",
                 false,
-                "`create:true` 种子内容对象: `{trackCount?: 0..=8, clipName?: string, notes?: [{pitch: 0..=127, durationTicks: >=1, startTick?: >=0, velocity?: 1..=127}], sampler?: string}`；未知子键/未知音符键一律拒绝（`unknownSeedField` / `unknownSeedNoteField`）。`trackCount: 0` 只建 Master 轨与路由节点（空工程；不建种子轨、Motif 片段与摆放；`renderReady=false`）；`trackCount: 0` 时给 `sampler` 响亮拒绝（无种子轨可绑）。`trackCount: N` 给每条新建 MIDI 轨各配独立种子片段+摆放（显式 `notes: []` 时只建轨道，`data.seed.seedClips` 为空数组）；`sampler` 是 SFZ 路径，**只绑第一条种子轨**（Track 1；trackCount>1 时其余轨不绑，不静默全绑）；缺省不绑。缺省 = MIDI 轨 `Track 1`（−12 dB）+ 四音 `Motif` + 一小节摆放（立即可渲染）。计数：`trackCount` 只数非 Master 轨；query 的 `project` 保留原始 `tracks` 并另给 `nonMasterTrackCount`",
+                "`create:true` 种子内容对象: `{trackCount?: 0..=8, clipName?: string, notes?: [{pitch: 0..=127, durationTicks: >=1, startTick?: >=0, velocity?: 1..=127}], sampler?: string, muted?: boolean, enabled?: boolean}`；未知子键/未知音符键一律拒绝（`unknownSeedField` / `unknownSeedNoteField`）。`trackCount: 0` 只建 Master 轨与路由节点（空工程；不建种子轨、Motif 片段与摆放；`renderReady=false`）；`trackCount: 0` 时给 `sampler` 响亮拒绝（无种子轨可绑）。`trackCount: N` 给每条新建 MIDI 轨各配独立种子片段+摆放（显式 `notes: []` 时只建轨道，`data.seed.seedClips` 为空数组）；`muted: true` 静音种子轨，`enabled: false` 关闭种子片段/轨；`sampler` 是 SFZ 路径，**只绑第一条种子轨**（Track 1；trackCount>1 时其余轨不绑，不静默全绑）；缺省不绑。缺省 = MIDI 轨 `Track 1`（−12 dB）+ 四音 `Motif` + 一小节摆放（立即可渲染）。计数：`trackCount` 只数非 Master 轨；query 的 `project` 保留原始 `tracks` 并另给 `nonMasterTrackCount`",
             ),
         ],
         errors: &[
@@ -1143,7 +1143,25 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "compact",
                 "boolean",
                 false,
-                "When true, encodes clip_pool.full notes as compact arrays [start_tick, duration_ticks, pitch, velocity, id] to minimize payload size.",
+                "When true, encodes clip_pool.full notes as compact arrays [start_tick, duration_ticks, pitch, velocity, id] (or 4-tuples when omitNoteIds is true) to minimize payload size.",
+            ),
+            param(
+                "clipOffset",
+                "integer",
+                false,
+                "Clip offset for clip_pool.full pagination (default 0).",
+            ),
+            param(
+                "clipLimit",
+                "integer",
+                false,
+                "Max clips returned in clip_pool.full (pagination).",
+            ),
+            param(
+                "omitNoteIds",
+                "boolean",
+                false,
+                "When true with compact:true, omits note ULIDs to emit 4-tuples [start_tick, duration_ticks, pitch, velocity].",
             ),
             array_param(
                 "fields",

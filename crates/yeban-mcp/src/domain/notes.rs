@@ -4338,23 +4338,42 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                 patch,
             })
         }
-        other => {
-            let hint = match other {
-                "setTrackVolume" | "setTrackGain" | "setVolume" => {
-                    "use kind \"setParam\" with lane \"TrackVolume\" and value in dB (e.g. {\"kind\":\"setParam\",\"trackId\":\"<ULID>\",\"lane\":\"TrackVolume\",\"value\":-6.0})"
-                }
-                "setTrackPan" | "setPan" => {
-                    "use kind \"setParam\" with lane \"TrackPan\" and value in -1.0..=1.0 (e.g. {\"kind\":\"setParam\",\"trackId\":\"<ULID>\",\"lane\":\"TrackPan\",\"value\":0.0})"
-                }
-                _ => "check supportedKinds",
+        "setTrackVolume" | "setTrackGain" | "setVolume" => {
+            let value = if object.contains_key(SET_PARAM_VALUE_FIELD) {
+                read_number(object, SET_PARAM_VALUE_FIELD)?
+            } else if object.contains_key("volumeDb") {
+                read_number(object, "volumeDb")?
+            } else if object.contains_key("gainDb") {
+                read_number(object, "gainDb")?
+            } else {
+                read_number(object, SET_PARAM_VALUE_FIELD)?
             };
-            Err(fault_json!(
-                invalid_param,
-                format!("unknown `kind`: `{other}` ({hint})"),
-                "supportedKinds": OP_KINDS,
-                "hint": hint,
-            ))
+            Ok(NoteOp::SetParam {
+                lane: StaticLane::TrackVolume,
+                value,
+                track_id: read_optional_id(object, SET_PARAM_TRACK_FIELD)?,
+            })
         }
+        "setTrackPan" | "setPan" => {
+            let value = if object.contains_key(SET_PARAM_VALUE_FIELD) {
+                read_number(object, SET_PARAM_VALUE_FIELD)?
+            } else if object.contains_key("pan") {
+                read_number(object, "pan")?
+            } else {
+                read_number(object, SET_PARAM_VALUE_FIELD)?
+            };
+            Ok(NoteOp::SetParam {
+                lane: StaticLane::TrackPan,
+                value,
+                track_id: read_optional_id(object, SET_PARAM_TRACK_FIELD)?,
+            })
+        }
+        other => Err(fault_json!(
+            invalid_param,
+            format!("unknown `kind`: `{other}` (check supportedKinds)"),
+            "supportedKinds": OP_KINDS,
+            "hint": "check supportedKinds",
+        )),
     }
 }
 

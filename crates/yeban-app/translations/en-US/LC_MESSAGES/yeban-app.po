@@ -7417,3 +7417,159 @@ msgstr "Trim leading/trailing silence"
 
 msgid "鼓组"
 msgstr "Drums"
+
+msgid " 试听"
+msgstr " Preview"
+
+msgid "+ 复制为新 Take"
+msgstr "+ Duplicate as Take"
+
+msgid "{} 字节"
+msgstr "{} bytes"
+
+msgid "⚠ 采样点未钳位但真峰值过载（inter-sample peak）：truePeakDbtp = {} dBTP / headroomDb = {} dB；建议把母带增益减 {} dB"
+msgstr "⚠ No clipped samples, but true peak exceeds 0 dBTP (inter-sample peak): truePeakDbtp = {} dBTP / headroomDb = {} dB; consider lowering master gain by {} dB"
+
+msgid "从历史备份恢复"
+msgstr "Restore from Backup History"
+
+msgid "关闭历史备份对话框"
+msgstr "Close backup restore dialog"
+
+msgid "关闭多录音条面板"
+msgstr "Close takes panel"
+
+msgid "删除歌词 {}"
+msgstr "Delete lyric {}"
+
+msgid "卷帘横向缩放百分比"
+msgstr "Piano roll horizontal zoom percent"
+
+msgid "历史备份列表"
+msgstr "Backup history list"
+
+msgid "和弦"
+msgstr "Chords"
+
+msgid "在播放头添加歌词"
+msgstr "Add lyric at playhead"
+
+msgid "复制当前 Take 新增候选"
+msgstr "Duplicate active take as new candidate"
+
+msgid "多录音条 · {}"
+msgstr "Takes · {}"
+
+msgid "多录音条与 Comp 选段"
+msgstr "Takes & Comping"
+
+msgid "多录音条与编排选段"
+msgstr "Takes & Comping"
+
+msgid "多录音条与编排选段..."
+msgstr "Takes & Comping..."
+
+msgid "多录音条面板"
+msgstr "Takes panel"
+
+msgid "导出音频 (WAV/FLAC/MP3/OGG)..."
+msgstr "Export Audio (WAV/FLAC/MP3/OGG)..."
+
+msgid "尚无歌词；在播放头处输入一行歌词并点击添加"
+msgstr "No lyrics yet; type a line at the playhead and click Add"
+
+msgid "当前"
+msgstr "Active"
+
+msgid "当前选中片段尚未建立多录音条组；点击「+ 复制为新 Take」开始编排"
+msgstr "No take group on this clip yet; click '+ Duplicate as Take' to start comping"
+
+msgid "恢复"
+msgstr "Restore"
+
+msgid "恢复历史备份 (.bak – .bak.4)"
+msgstr "Restore Backup (.bak – .bak.4)"
+
+msgid "恢复备份 {}"
+msgstr "Restore backup {}"
+
+msgid "无法读取大小"
+msgstr "Size unavailable"
+
+msgid "未建组（点击上方按钮复制新增候选 Take）"
+msgstr "No group yet (click above to duplicate a take)"
+
+msgid "未找到可用的历史备份文件"
+msgstr "No backup files found"
+
+msgid "权威会话登记资产 {} 失败：{}"
+msgstr "Authority session failed to register asset {}: {}"
+
+msgid "歌词"
+msgstr "Lyrics"
+
+msgid "歌词 ({})"
+msgstr "Lyrics ({})"
+
+msgid "歌词内容不能为空"
+msgstr "Lyric text cannot be empty"
+
+msgid "歌词输入"
+msgstr "Lyric input"
+
+msgid "清空全部歌词"
+msgstr "Clear all lyrics"
+
+msgid "清除 Comp ({})"
+msgstr "Clear Comp ({})"
+
+msgid "清除 Comp 选段区间"
+msgstr "Clear comp regions"
+
+msgid "激活录音条 {}"
+msgstr "Activate take {}"
+
+msgid "解散多录音条组"
+msgstr "Dissolve take group"
+
+msgid "解散组"
+msgstr "Dissolve"
+
+msgid "请先选中一条片段"
+msgstr "Select a clip first"
+
+msgid "跳转到歌词 {}"
+msgstr "Jump to lyric {}"
+
+msgid "预听（未修改工程）：「{}」 · {} · {} 个设备{}"
+msgstr "Preview (no project changes): \"{}\" · {} · {} devices{}"
+
+msgid "预检 · {} · 限制器后真峰值 {}（限制器前 {}）· 响度 {}"
+msgstr "Preflight · {} · post-limiter TP {} (pre {}) · loudness {}"
+
+msgid "预检 · {} · 限制器后真峰值 {}（限制器前 {}）· 响度 {} · 已按自动限制器预估"
+msgstr "Preflight · {} · post-limiter TP {} (pre {}) · loudness {} · auto-limiter estimated"
+
+msgid "预检实测（含限制器）· 真峰值 {} · 响度 {} · LRA {}"
+msgstr "Preflight (limited) · True Peak {} · Loudness {} · LRA {}"
+
+msgid "鼓组 SFZ「{}」存在缺失或不可读采样（{}），请在音源管理中下载采样包"
+msgstr "Drum kit SFZ \"{}\" has missing/unreadable samples ({}); download the pack in Sound Library"
+
+msgid "鼓组 SFZ「{}」存在缺失或不可读采样（可用 {}/{}），请在音源管理中下载采样包"
+msgstr "Drum kit SFZ \"{}\" has missing/unreadable samples (available {}/{}); download the pack in Sound Library"
+
+msgid "（采样 {}/{}）"
+msgstr " (samples {}/{})"
+
+msgid "（采样缺失 {}/{}）"
+msgstr " (missing samples {}/{})"
+
+msgid "；声像 {} → {}"
+msgstr "; pan {} → {}"
+
+msgid "；推子 {} → {} dB"
+msgstr "; fader {} → {} dB"
+
+msgid "；未保存字段：{}"
+msgstr "; omitted fields: {}"
