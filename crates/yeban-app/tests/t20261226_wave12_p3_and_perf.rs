@@ -84,7 +84,10 @@ fn missing_factory_template_root_keeps_diagnostic_and_provides_builtin_starters(
         let archive = builtin_template_archive(&entry.path)
             .expect("builtin template path must materialize in memory");
         assert!(archive.project.tracks.len() >= 2);
-        assert!(archive.project.validate().is_ok());
+        archive
+            .project
+            .validate()
+            .unwrap_or_else(|e| panic!("builtin template invalid: {e:?}"));
     }
     assert!(builtin_template_archive(Path::new("nonexistent.yeban")).is_none());
 }
@@ -92,7 +95,7 @@ fn missing_factory_template_root_keeps_diagnostic_and_provides_builtin_starters(
 #[test]
 fn preflight_export_metrics_with_limiter_reuses_cache() {
     clear_gui_pcm_cache();
-    let project = YebanProjectV1::default();
+    let project = yeban_model::samples::default_project();
     let options = WavExportOptions::resolve(&project, None, None, Some(0.1), None);
     let empty_assets: &[(yeban_model::AssetHash, &[u8])] = &[];
     let first = preflight_export_metrics_with_limiter(

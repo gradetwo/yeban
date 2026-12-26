@@ -526,64 +526,9 @@ pub fn builtin_template_archive(path: &Path) -> Option<yeban_model::container::P
     let &(_, _, _, title, bpm) = BUILTIN_FALLBACK_TEMPLATES
         .iter()
         .find(|&&(uri, _, _, _, _)| uri == key)?;
-    let mut project = yeban_model::YebanProjectV1 {
-        title: title.to_owned(),
-        bpm,
-        ..yeban_model::YebanProjectV1::default()
-    };
-    let master_id = project.master_bus_track_id;
-    let track_id = yeban_model::EntityId::new();
-    let clip_id = yeban_model::EntityId::new();
-    let mut notes = BTreeMap::new();
-    for (i, pitch) in [60u8, 64, 67, 72].into_iter().enumerate() {
-        let nid = yeban_model::EntityId::new();
-        notes.insert(
-            nid,
-            yeban_model::MidiNote {
-                start_tick: (i as u64) * yeban_model::PPQ,
-                duration_ticks: yeban_model::PPQ,
-                pitch,
-                velocity: 96,
-                ..yeban_model::MidiNote::default()
-            },
-        );
-    }
-    project.clip_pool.insert(
-        clip_id,
-        yeban_model::ClipPoolEntry {
-            id: clip_id,
-            name: "Starter Motif".to_owned(),
-            content: yeban_model::ClipContent::Midi { notes },
-        },
-    );
-    let mut track = yeban_model::TrackV3 {
-        id: track_id,
-        name: "Track 1".to_owned(),
-        kind: yeban_model::TrackKind::Midi,
-        volume_db: -6.0,
-        ..yeban_model::TrackV3::default()
-    };
-    let placement_id = yeban_model::EntityId::new();
-    track.clips.insert(
-        placement_id,
-        yeban_model::ClipPlacement {
-            id: placement_id,
-            clip_id,
-            start_tick: 0,
-            duration_ticks: yeban_model::PPQ * 4,
-            ..yeban_model::ClipPlacement::default()
-        },
-    );
-    project.tracks.insert(track_id, track);
-    project
-        .tracks
-        .entry(master_id)
-        .or_insert_with(|| yeban_model::TrackV3 {
-            id: master_id,
-            name: "Master".to_owned(),
-            kind: yeban_model::TrackKind::Master,
-            ..yeban_model::TrackV3::default()
-        });
+    let mut project = yeban_model::samples::default_project();
+    project.title = title.to_owned();
+    project.bpm = bpm;
     Some(yeban_model::container::ProjectArchive {
         project,
         history_dag: Vec::new(),
