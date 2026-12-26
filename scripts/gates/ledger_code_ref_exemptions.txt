@@ -317,7 +317,6 @@ docs/ledger/handover-latest.md trap_175.rs:147
 docs/ledger/handover-latest.md undo_wiring.rs:852
 
 # docs/ledger/human-decisions.md
-docs/ledger/human-decisions.md crates/yeban-app/src/elements.rs:4208
 docs/ledger/human-decisions.md crates/yeban-app/tests/perf_draw_budget.rs:31
 docs/ledger/human-decisions.md meter.rs:1729
 docs/ledger/human-decisions.md tests/render_master.rs:10379

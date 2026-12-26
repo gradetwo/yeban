@@ -378,8 +378,8 @@ export component ControlRoomMeters inherits Rectangle {
                     horizontal-stretch: 1;
                     border-radius: 3px;
                     border-width: 1px;
-                    border-color: root.solo-mode == "pfl" ? Theme.status-warning : Theme.border-subtle;
-                    background: root.solo-mode == "pfl" ? Theme.status-warning.with-alpha(0.22) : Tokens.bg-lane2;
+                    border-color: root.solo-mode == "pfl" ? Theme.status-warn : Theme.border-subtle;
+                    background: root.solo-mode == "pfl" ? Theme.status-warn.with-alpha(0.22) : Tokens.bg-lane2;
                     accessible-role: button;
                     accessible-id: "control-room-solo-pfl";
                     accessible-label: @tr("独奏模式 PFL（推子前监听至 Cue）");
@@ -387,7 +387,7 @@ export component ControlRoomMeters inherits Rectangle {
                         text: @tr("PFL");
                         font-family: Tokens.font-mono;
                         font-size: 9px;
-                        color: root.solo-mode == "pfl" ? Theme.status-warning : Tokens.skin-text-body;
+                        color: root.solo-mode == "pfl" ? Theme.status-warn : Tokens.skin-text-body;
                         horizontal-alignment: center;
                         vertical-alignment: center;
                     }
@@ -403,8 +403,8 @@ export component ControlRoomMeters inherits Rectangle {
                     horizontal-stretch: 1;
                     border-radius: 3px;
                     border-width: 1px;
-                    border-color: root.solo-mode == "afl" ? Theme.status-success : Theme.border-subtle;
-                    background: root.solo-mode == "afl" ? Theme.status-success.with-alpha(0.22) : Tokens.bg-lane2;
+                    border-color: root.solo-mode == "afl" ? Theme.status-ok : Theme.border-subtle;
+                    background: root.solo-mode == "afl" ? Theme.status-ok.with-alpha(0.22) : Tokens.bg-lane2;
                     accessible-role: button;
                     accessible-id: "control-room-solo-afl";
                     accessible-label: @tr("独奏模式 AFL（推子后监听至 Cue）");
@@ -412,7 +412,7 @@ export component ControlRoomMeters inherits Rectangle {
                         text: @tr("AFL");
                         font-family: Tokens.font-mono;
                         font-size: 9px;
-                        color: root.solo-mode == "afl" ? Theme.status-success : Tokens.skin-text-body;
+                        color: root.solo-mode == "afl" ? Theme.status-ok : Tokens.skin-text-body;
                         horizontal-alignment: center;
                         vertical-alignment: center;
                     }
@@ -485,7 +485,7 @@ export component ControlRoomMeters inherits Rectangle {
                     text: Math.round(root.cue-gain * 100.0) + "%";
                     font-family: Tokens.font-mono;
                     font-size: 9.5px;
-                    color: root.cue-mute ? Tokens.text-dim : Tokens.skin-text-body;
+                    color: root.cue-mute ? Tokens.skin-text-dim : Tokens.skin-text-body;
                     horizontal-alignment: center;
                     vertical-alignment: center;
                 }
@@ -524,16 +524,16 @@ export component ControlRoomMeters inherits Rectangle {
                     horizontal-stretch: 1;
                     border-radius: 3px;
                     border-width: 1px;
-                    border-color: root.talkback-active ? Theme.status-warning : Theme.border-subtle;
-                    background: root.talkback-active ? Theme.status-warning.with-alpha(0.24) : Tokens.bg-lane2;
+                    border-color: root.talkback-active ? Theme.status-warn : Theme.border-subtle;
+                    background: root.talkback-active ? Theme.status-warn.with-alpha(0.24) : Tokens.bg-lane2;
                     accessible-role: button;
                     accessible-id: "control-room-talkback";
                     accessible-label: @tr("对讲麦克风开关");
                     Text {
                         text: @tr("对讲");
-                        font-family: Tokens.font-sans;
+                        font-family: Tokens.font-ui;
                         font-size: 10px;
-                        color: root.talkback-active ? Theme.status-warning : Tokens.skin-text-body;
+                        color: root.talkback-active ? Theme.status-warn : Tokens.skin-text-body;
                         horizontal-alignment: center;
                         vertical-alignment: center;
                     }
@@ -556,7 +556,7 @@ export component ControlRoomMeters inherits Rectangle {
                     accessible-label: @tr("对讲时自动压低主监听");
                     Text {
                         text: @tr("自动压低");
-                        font-family: Tokens.font-sans;
+                        font-family: Tokens.font-ui;
                         font-size: 10px;
                         color: root.talkback-dim ? Tokens.accent : Tokens.skin-text-body;
                         horizontal-alignment: center;
