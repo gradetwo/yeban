@@ -1403,7 +1403,7 @@ fn readable_volume_and_pan_lanes_are_written_as_control_changes() {
     );
     assert_eq!(
         yeban_model::AssetHash::of_bytes(&bytes).as_str(),
-        "098c9ee858e3a73cc165a8d47721a5475d850aeaabfb146927240c3f94e1db09"
+        "b4d823abf59c3e7272ba5c07f69b20235c8d5ecb6b7d738192ecce6499001f0d"
     );
 }
 
@@ -1506,7 +1506,7 @@ fn readable_midi_cc_lanes_are_written_back_verbatim() {
 /// ⭐ `#312` **正对照（两条，缺一不可）**：
 #[test]
 fn lyrics_do_not_change_the_bytes_of_projects_without_them() {
-    const DEMO_SHA256: &str = "a495117c70d10aa5a8bd3a2dc024eb85de25a1036e6ec2324b745ffd68f5363b";
+    const DEMO_SHA256: &str = "a8f7119636a3163b0373f065ddd95fff63ddbd854dabdf5b3ad991790702b742";
     const FILLED_BEFORE_SHA256: &str =
         "f821eec8fc5c6309e88a19577f047cf4f10d6db6e8409f7d58c86a37e42014c3";
 

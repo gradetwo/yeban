@@ -489,7 +489,7 @@ mod tests {
 
     #[test]
     fn realtime_callback_has_no_allocation_lock_or_blocking_io() {
-        let source = include_str!("vst3_live.rs");
+        let source = include_str!("vst3_live.rs").replace("\r\n", "\n");
         let start = source.find("    fn process(").expect("process 入口");
         let end = source[start..].find("\n    }\n").expect("process 结束") + start + 6;
         let body = &source[start..end];
