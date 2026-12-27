@@ -6194,6 +6194,14 @@ pub(super) fn publish_record_risk_warning(
     }
 }
 
+type ExtraTrackPlans = std::collections::BTreeMap<
+    yeban_model::EntityId,
+    Vec<(
+        std::path::PathBuf,
+        Result<crate::record_landing::RecordingPlan, crate::record_landing::RecordLandingError>,
+    )>,
+>;
+
 impl RecordControl {
     /// ⭐ T-FIX-2003599：**起录这一刻**读当前工程的采样率。
     pub(super) fn current_project_sample_rate(
@@ -7033,16 +7041,8 @@ impl RecordControl {
                     .spawn(move || {
                         if per_track_paths.len() > 1 {
                             let mut main_track_plans = Vec::with_capacity(per_track_paths.len());
-                            let mut extra_track_plans: std::collections::BTreeMap<
-                                yeban_model::EntityId,
-                                Vec<(
-                                    std::path::PathBuf,
-                                    Result<
-                                        crate::record_landing::RecordingPlan,
-                                        crate::record_landing::RecordLandingError,
-                                    >,
-                                )>,
-                            > = std::collections::BTreeMap::new();
+                            let mut extra_track_plans: ExtraTrackPlans =
+                                std::collections::BTreeMap::new();
                             let mut first_err: Option<crate::record_landing::RecordLandingError> =
                                 None;
                             for (track_id, paths) in per_track_paths {
@@ -7233,16 +7233,7 @@ impl RecordControl {
         base_warning: Option<String>,
         first_err: Option<crate::record_landing::RecordLandingError>,
         main_track_plans: Vec<(yeban_model::EntityId, crate::record_landing::RecordingPlan)>,
-        mut extra_track_plans: std::collections::BTreeMap<
-            yeban_model::EntityId,
-            Vec<(
-                std::path::PathBuf,
-                Result<
-                    crate::record_landing::RecordingPlan,
-                    crate::record_landing::RecordLandingError,
-                >,
-            )>,
-        >,
+        mut extra_track_plans: ExtraTrackPlans,
     ) {
         let mut landing_report: Option<String> = first_err.map(|e| e.to_string());
         let mut landing_success: Option<String> = None;

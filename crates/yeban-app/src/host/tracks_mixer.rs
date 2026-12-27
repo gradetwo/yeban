@@ -1483,7 +1483,7 @@ fn multi_selected_track_ids(ui: &MainWindow) -> Vec<yeban_model::EntityId> {
 
 fn wire_multi_track_selection(ui: &MainWindow, port: &Rc<UndoPort>) {
     let weak = ui.as_weak();
-    on_ui!(ui, on_track_select_toggle, weak, port, move |index: i32| {
+    on_ui!(ui, on_track_select_toggle, weak, move |index: i32| {
         let ui = upgrade_ui!(weak);
         let mut next: Vec<i32> =
             MULTI_SELECTED_TRACKS.with(|slot| slot.borrow().iter().copied().collect());
@@ -1503,7 +1503,7 @@ fn wire_multi_track_selection(ui: &MainWindow, port: &Rc<UndoPort>) {
             ui.set_selected_track_index(index + 1);
         }
     });
-    on_ui!(ui, on_track_select_range, weak, port, move |index: i32| {
+    on_ui!(ui, on_track_select_range, weak, move |index: i32| {
         let ui = upgrade_ui!(weak);
         let anchor = (ui.get_selected_track_index() - 1).max(0);
         let (lo, hi) = if anchor <= index {

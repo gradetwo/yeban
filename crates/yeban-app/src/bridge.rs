@@ -91,10 +91,9 @@ fn with_looped_demo_bed(mut project: YebanProjectV1, bars: u64) -> YebanProjectV
     // Distribute sections evenly across the looped playback span and loop secondary
     // audio placements so Intro/Verse/Chorus/Outro stay musically populated end-to-end.
     let section_count = project.sections.len() as u64;
-    if section_count > 0 {
+    if let Some(span) = target_end.checked_div(section_count) {
         let mut sorted_ids: Vec<EntityId> = project.sections.keys().copied().collect();
         sorted_ids.sort_by_key(|id| project.sections[id].start_tick);
-        let span = target_end / section_count;
         for (idx, sec_id) in sorted_ids.into_iter().enumerate() {
             if let Some(sec) = project.sections.get_mut(&sec_id) {
                 let start = span.saturating_mul(idx as u64);
