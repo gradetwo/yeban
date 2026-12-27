@@ -5,9 +5,11 @@
 #   ① 五个平台（2 linux + 2 macOS + 1 Windows x86_64）。偃师是四平台矩阵；夜半
 #      release.yml 的 plan job 不再拦任何一腿：linux 两腿：x86_64 原生 + aarch64
 #      原生（runner 用 gates-manual 的 arm 档已在用的 ubuntu-24.04-arm）。macOS 两腿
-#      （Wang 2026-11-01 确认）：aarch64 原生（ci.yml 的 macos 腿已在 macos-latest
-#      上编 yeban-app，有证据）+ x86_64 在 macos-15 上交叉编（--target，新增腿，由
-#      本 nightly 腿自己证明）。Windows 腿（Wang 2026-11-01 确认）：原生
+#      macOS 两腿（Wang 2026-11-01 确认；2026-12-28 合并到单台 macos-latest 顺序执行）：
+#      两台并发 macos-15 会触发 GitHub 托管 arm64 runner 队列 15 分钟抢占取消
+#      （runs 51984489902 / 52039344865 / 52139017903 / 52141502003），故改为单台
+#      macos-latest（与 ci.yml macos 腿同标签）先编 aarch64-apple-darwin 并打包上传，
+#      再顺序交叉编 x86_64-apple-darwin 并打包上传，macOS 槽位需求从 2 降至 1。Windows 腿（Wang 2026-11-01 确认）：原生
 #      windows-latest，ci.yml 的 windows 腿已编 yeban-app，有证据；libclang 用 ci.yml
 #      同款 pwsh 发现逻辑（复用镜像 LLVM，否则 choco 装）。Windows ARM 不在内（须
 #      付费大 runner，Wang 没开口就不加）。
@@ -126,9 +128,9 @@ jobs:
   build:
     name: build (${{ matrix.target }})
     runs-on: ${{ matrix.runner }}
-    # 与 release.yml 的 build 腿同为 150：冷编 yeban-app（含 Slint 等重依赖；sccache 命中时快，冷轮仍按冷编留量）
-    # 不是 60 分钟能稳过的量，超时只会让 nightly 无故断供。
-    timeout-minutes: 150
+    # 与 release.yml 的 build 腿原同为 150；2026-12-28 macOS 改为单台顺序编
+    # aarch64 + x86_64 两目标（防双 macos-15 并发排队取消），故抬至 210 分钟留足冷编余量。
+    timeout-minutes: 210
     strategy:
       # 一腿红不掐另一腿：两腿的证据都要留下（尤其 arm64 是新增腿）。
       fail-fast: false
@@ -146,15 +148,12 @@ jobs:
             cargo_flag: ""
             bindir: target/release
             exe: ""
-          - runner: macos-15
+          # 2026-12-28：macOS 合并为单台 macos-latest，顺序产 aarch64 与 x86_64 两个 artifact，
+          # 避免双 macos-15 并发排队触发 GitHub 15m runner 获取失败。
+          - runner: macos-latest
             target: aarch64-apple-darwin
             cargo_flag: ""
             bindir: target/release
-            exe: ""
-          - runner: macos-15
-            target: x86_64-apple-darwin
-            cargo_flag: "--target x86_64-apple-darwin"
-            bindir: target/x86_64-apple-darwin/release
             exe: ""
           - runner: windows-latest
             target: x86_64-pc-windows-msvc
@@ -231,13 +230,6 @@ jobs:
           if (-not $found) { Write-Error 'libclang.dll 未找到 ⇒ bindgen 会失败'; exit 1 }
           "LIBCLANG_PATH=$found" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           Write-Host "LIBCLANG_PATH=$found"
-
-      - name: 交叉目标 std（只给 x86_64-apple-darwin 腿）
-        if: matrix.target == 'x86_64-apple-darwin'
-        shell: bash
-        run: |
-          set -euo pipefail
-          rustup target add x86_64-apple-darwin
 
       - name: python3 垫片（只给 Windows 腿；Git Bash 未必有 python3）
         if: runner.os == 'Windows'
@@ -601,18 +593,17 @@ jobs:
             echo "✓ Ubuntu 22.04 (glibc 2.35) 冒烟全过 ✓"
           '
 
-      - name: 释放 macOS 打包前磁盘空间（清理已不再使用的 target/ 与 Cargo 缓存）
+      - name: 释放 macOS 打包前磁盘空间（保留 cargo registry 供第二段 x86_64 复用）
         if: runner.os == 'macOS'
         shell: bash
         run: |
           set -euo pipefail
           # stage/ 与 dist/*.tar.gz 已生成并通过冒烟，target/ 在后续 DMG 打包中不再使用；
-          # x86_64-apple-darwin 交叉编会同时保留宿主与目标产物，极易在 macos-15 上把磁盘撑满导致 hdiutil create ENOSPC。
+          # 保留 registry 缓存避免紧接着的 x86_64-apple-darwin 第二段重复下载 crate。
           echo "--- 清理前磁盘空间 ---"
           df -h . /tmp || true
           du -sh target "${CARGO_HOME:-$HOME/.cargo}/registry" 2>/dev/null || true
           rm -rf target
-          rm -rf "${CARGO_HOME:-$HOME/.cargo}/registry/cache" "${CARGO_HOME:-$HOME/.cargo}/registry/src"
           echo "--- 清理后磁盘空间 ---"
           df -h . /tmp || true
 
@@ -688,6 +679,223 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: yeban-nightly-${{ matrix.target }}
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 14
+
+      # -----------------------------------------------------------------------
+      # macOS 第二段：在同一台 macos-latest 节点顺序交叉编 x86_64-apple-darwin，
+      # 产物独立上传为 yeban-nightly-x86_64-apple-darwin（publish 仍验齐 5 份）。
+      # -----------------------------------------------------------------------
+      - name: x86_64-apple-darwin 交叉构建（默认 feature 专用）
+        if: matrix.target == 'aarch64-apple-darwin'
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf dist stage
+          rustup target add x86_64-apple-darwin
+          cargo build --release --locked --target x86_64-apple-darwin -p yeban-app -p yeban-mcp -p yeban-tui
+          cargo build --release --locked --target x86_64-apple-darwin -p yeban-plugin-host --bin yeban-plugin-probe
+          ls -l target/x86_64-apple-darwin/release/yeban-app \
+                target/x86_64-apple-darwin/release/yeban-mcp \
+                target/x86_64-apple-darwin/release/yeban-tui \
+                target/x86_64-apple-darwin/release/yeban-plugin-probe
+
+      - name: x86_64-apple-darwin 打包 + sha256
+        if: matrix.target == 'aarch64-apple-darwin'
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="$(python3 - <<'PY'
+          import pathlib, re
+          text = pathlib.Path("Cargo.toml").read_text(encoding="utf-8")
+          try:
+              import tomllib
+              print(tomllib.loads(text)["workspace"]["package"]["version"])
+          except ModuleNotFoundError:
+              in_ws_pkg = False
+              for line in text.splitlines():
+                  s = line.strip()
+                  if s.startswith("["):
+                      in_ws_pkg = (s == "[workspace.package]")
+                  elif in_ws_pkg:
+                      m = re.match(r'^version\s*=\s*"([^"]+)"', s)
+                      if m:
+                          print(m.group(1))
+                          raise SystemExit(0)
+              raise SystemExit(3)
+          PY
+          )"
+          TARGET="x86_64-apple-darwin"
+          SHORT_SHA="$(printf '%s' "${GITHUB_SHA}" | cut -c1-7)"
+          NAME="yeban-${VERSION}-${TARGET}-g${SHORT_SHA}"
+          mkdir -p dist "stage/$NAME"
+          install -m 0755 "target/$TARGET/release/yeban-app" "stage/$NAME/yeban-app"
+          install -m 0755 "target/$TARGET/release/yeban-mcp" "stage/$NAME/yeban-mcp"
+          install -m 0755 "target/$TARGET/release/yeban-tui" "stage/$NAME/yeban-tui"
+          install -m 0755 "target/$TARGET/release/yeban-plugin-probe" "stage/$NAME/yeban-plugin-probe"
+          install -m 0644 LICENSE "stage/$NAME/LICENSE"
+          mkdir -p "stage/$NAME/assets/samples"
+          install -m 0644 assets/samples/manifest.json "stage/$NAME/assets/samples/manifest.json"
+          test -s "stage/$NAME/assets/samples/manifest.json"
+          mkdir -p "stage/$NAME/scripts/dev"
+          install -m 0755 scripts/dev/fetch-samples.py "stage/$NAME/scripts/dev/fetch-samples.py"
+          test -s "stage/$NAME/scripts/dev/fetch-samples.py"
+          mkdir -p "stage/$NAME/assets/demo-covers"
+          cp -a assets/demo-covers/. "stage/$NAME/assets/demo-covers/"
+          test -f "stage/$NAME/assets/demo-covers/雨声太吵.png"
+          test -f "stage/$NAME/assets/demo-covers/失语.jpg"
+          {
+            printf '夜半 (Yeban) nightly %s\n' "${YEBAN_BUILD_VERSION:-$VERSION}"
+            printf 'binary version (yeban-app --version): %s\n' "${YEBAN_BUILD_VERSION:-$VERSION}"
+            printf 'target: %s\n' "$TARGET"
+            printf 'source commit: %s\n' "${GITHUB_SHA}"
+            printf 'source commit (short): %s\n' "${SHORT_SHA}"
+            printf 'rustc: %s\n' "$(rustc --version)"
+            printf 'built at (SOURCE_DATE_EPOCH=%s): %s\n' "$SOURCE_DATE_EPOCH" "$(python3 -c 'import datetime, os; print(datetime.datetime.fromtimestamp(int(os.environ["SOURCE_DATE_EPOCH"]), datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))')"
+            printf 'features: 默认档 —— in-process-mcp 已编译 (2026-11-12 裁决默认开, ADR-0072); ui-mcp-http 未编译 (MUST-GATE-009, 默认 feature 不含); experimental-als-export / experimental-logic-export 未编译\n'
+            printf 'ui-mcp-http: 未编译 —— 本包用默认 feature；`--enable-ui-mcp-http` 会以退出码 2 点名该 feature；`--help` 同标 [构建状态: 未编译]\n'
+            printf 'midi-input: yeban-app 默认编译（官方 nightly/release 默认档，T-FIX-2005101），支持 --midi-in 与 Settings MIDI 输入设备选择\n'
+            printf 'sha256(yeban-app): %s\n' "$(python3 -c "import hashlib; print(hashlib.sha256(open('stage/$NAME/yeban-app','rb').read()).hexdigest())")"
+            printf 'sha256(yeban-mcp): %s\n' "$(python3 -c "import hashlib; print(hashlib.sha256(open('stage/$NAME/yeban-mcp','rb').read()).hexdigest())")"
+            printf 'sha256(yeban-plugin-probe): %s\n' "$(python3 -c "import hashlib; print(hashlib.sha256(open('stage/$NAME/yeban-plugin-probe','rb').read()).hexdigest())")"
+            printf 'sha256(yeban-tui): %s\n' "$(python3 -c "import hashlib; print(hashlib.sha256(open('stage/$NAME/yeban-tui','rb').read()).hexdigest())")"
+          } > "stage/$NAME/BUILD-INFO.txt"
+          test -s "stage/$NAME/BUILD-INFO.txt"
+          test -x "stage/$NAME/yeban-plugin-probe"
+          grep -q '^sha256(yeban-plugin-probe): ' "stage/$NAME/BUILD-INFO.txt"
+          test -x "stage/$NAME/yeban-tui"
+          grep -q '^sha256(yeban-tui): ' "stage/$NAME/BUILD-INFO.txt"
+          tar --format=pax -czf "dist/$NAME.tar.gz" -C stage "$NAME"
+          ( cd dist && python3 -c "import hashlib; print(hashlib.sha256(open('$NAME.tar.gz','rb').read()).hexdigest() + '  $NAME.tar.gz')" > "$NAME.tar.gz.sha256" )
+          SHA="$(cut -d' ' -f1 < "dist/$NAME.tar.gz.sha256")"
+          {
+            echo "### nightly 归档 (x86_64-apple-darwin)"
+            echo ""
+            echo '| 文件 | 字节 (wc -c) | sha256 |'
+            echo '| :--- | ---: | :--- |'
+            printf '| `%s.tar.gz` | %s | `%s` |\n' "$NAME" "$(wc -c < "dist/$NAME.tar.gz" | tr -d ' ')" "$SHA"
+          } 2>&1 | tee /tmp/nightly-pack-x86.txt
+          cat /tmp/nightly-pack-x86.txt >> "$GITHUB_STEP_SUMMARY"
+
+      - name: x86_64-apple-darwin 校验归档 + 冒烟
+        if: matrix.target == 'aarch64-apple-darwin'
+        shell: bash
+        run: |
+          set -euo pipefail
+          ls -la dist
+          test -n "$(ls dist/*.tar.gz 2>/dev/null)"
+          test -f dist/*.tar.gz.sha256
+          ( cd dist && python3 - <<'PY'
+          import glob, hashlib
+          for f in glob.glob('*.sha256'):
+              want, name = open(f).read().strip().split(None, 1)
+              got = hashlib.sha256(open(name.strip(), 'rb').read()).hexdigest()
+              assert got == want, f"{name}: {got} != {want}"
+          print("sha256 自验通过")
+          PY
+          )
+          for f in dist/*.tar.gz; do
+            tar -tzf "$f" >/dev/null
+          done
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+          tar -xzf dist/*.tar.gz -C "$work"
+          root=$(find "$work" -maxdepth 1 -type d -name 'yeban-*' | head -1)
+          test -n "$root"
+          test -x "$root/yeban-app"
+          test -x "$root/yeban-mcp"
+          test -x "$root/yeban-plugin-probe"
+          test -x "$root/yeban-tui"
+          python3 - "$root" <<'PY'
+          import hashlib, pathlib, sys
+          root = pathlib.Path(sys.argv[1])
+          info = (root / "BUILD-INFO.txt").read_text(encoding="utf-8").splitlines()
+          declared = [line.split(":", 1)[1].strip() for line in info if line.startswith("sha256(yeban-plugin-probe):")]
+          assert len(declared) == 1
+          actual = hashlib.sha256((root / "yeban-plugin-probe").read_bytes()).hexdigest()
+          assert actual == declared[0], f"探针哈希不一致: {actual} != {declared[0]}"
+          print("✓ x86_64 探针在包内且哈希与 BUILD-INFO 一致")
+          PY
+          python3 - "$root/yeban-tui" <<'PY'
+          import subprocess, sys
+          out = subprocess.run([sys.argv[1], "--help"], capture_output=True, text=True, timeout=30)
+          assert out.returncode == 0, f"yeban-tui --help 退出码 {out.returncode}"
+          assert "yeban-tui" in out.stdout, "yeban-tui --help 输出不含 yeban-tui"
+          print("✓ x86_64 yeban-tui 在包内且 --help 可跑")
+          PY
+          BIN_LINE="$(python3 -c "import subprocess, sys; print(subprocess.run(sys.argv[1:], capture_output=True, text=True, timeout=30).stdout.strip())" "$root/yeban-app" --version)"
+          echo "--- 包内 yeban-app (x86_64) --version ---"
+          echo "$BIN_LINE"
+          : "${YEBAN_BUILD_VERSION:?构建标识步骤没有导出 YEBAN_BUILD_VERSION}"
+          case "$BIN_LINE" in
+            "yeban-app $YEBAN_BUILD_VERSION") ;;
+            *)
+              echo "::error::x86_64 包内二进制的自报版本 '$BIN_LINE' 与构建标识 'yeban-app $YEBAN_BUILD_VERSION' 不一致"
+              exit 1
+              ;;
+          esac
+          echo "✓ x86_64 冒烟通过：yeban-app --version == $YEBAN_BUILD_VERSION ✓"
+
+      - name: 释放 macOS x86_64 打包前磁盘空间
+        if: matrix.target == 'aarch64-apple-darwin'
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "--- 清理前磁盘空间 ---"
+          df -h . /tmp || true
+          du -sh target "${CARGO_HOME:-$HOME/.cargo}/registry" 2>/dev/null || true
+          rm -rf target
+          rm -rf "${CARGO_HOME:-$HOME/.cargo}/registry/cache" "${CARGO_HOME:-$HOME/.cargo}/registry/src"
+          echo "--- 清理后磁盘空间 ---"
+          df -h . /tmp || true
+
+      - name: x86_64-apple-darwin 安装包 (DMG)
+        if: matrix.target == 'aarch64-apple-darwin'
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="$(python3 - <<'PY'
+          import pathlib, re
+          text = pathlib.Path("Cargo.toml").read_text(encoding="utf-8")
+          try:
+              import tomllib
+              print(tomllib.loads(text)["workspace"]["package"]["version"])
+          except ModuleNotFoundError:
+              in_ws_pkg = False
+              for line in text.splitlines():
+                  s = line.strip()
+                  if s.startswith("["):
+                      in_ws_pkg = (s == "[workspace.package]")
+                  elif in_ws_pkg:
+                      m = re.match(r'^version\s*=\s*"([^"]+)"', s)
+                      if m:
+                          print(m.group(1))
+                          raise SystemExit(0)
+              raise SystemExit(3)
+          PY
+          )"
+          SHORT_SHA="$(printf '%s' "${GITHUB_SHA}" | cut -c1-7)"
+          NAME="yeban-${VERSION}-x86_64-apple-darwin-g${SHORT_SHA}"
+          YEBAN_PKG_SKIP_RUN=1 bash scripts/dev/package-macos-dmg.sh "stage/$NAME" "x86_64-apple-darwin" dist
+          ls -l dist
+          {
+            echo "### nightly 安装包 (x86_64-apple-darwin)"
+            echo ""
+            echo '| 文件 | 字节 (wc -c) | sha256 |'
+            echo '| :--- | ---: | :--- |'
+            for f in dist/*.dmg; do
+              [ -e "$f" ] || continue
+              printf '| `%s` | %s | `%s` |\n' "$(basename "$f")" "$(wc -c < "$f" | tr -d ' ')" "$(cut -d' ' -f1 < "$f.sha256")"
+            done
+          } 2>&1 | tee /tmp/nightly-installer-x86.txt
+          cat /tmp/nightly-installer-x86.txt >> "$GITHUB_STEP_SUMMARY"
+
+      - name: 上传 x86_64-apple-darwin 归档与安装包
+        if: matrix.target == 'aarch64-apple-darwin'
+        uses: actions/upload-artifact@v4
+        with:
+          name: yeban-nightly-x86_64-apple-darwin
           path: dist/*
           if-no-files-found: error
           retention-days: 14
