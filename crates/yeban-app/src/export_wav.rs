@@ -2784,6 +2784,7 @@ pub fn ensure_bit_depth_supported(
 }
 
 /// Write outcome metadata returned by [`write_interleaved_wav_to_target_with_adm_cancellable`].
+#[derive(Debug)]
 struct WavWriteOutcome {
     bytes: u64,
     bits: u16,
