@@ -4594,7 +4594,7 @@ export component UnifiedLowerDock inherits Rectangle {
                     height: 20px;
                     vertical-alignment: center;
                 }
-                for preset in [
+                for preset[idx] in [
                     { id: "synth:hollow", label: @tr("合成器 • 柔和主音 (Hollow Lead)") },
                     { id: "synth:organ", label: @tr("合成器 • 风琴键音 (Warm Organ)") },
                     { id: "synth:vocal", label: @tr("合成器 • 人声铺底 (Choir Pad)") },
@@ -4612,7 +4612,7 @@ export component UnifiedLowerDock inherits Rectangle {
                     border-radius: 4px;
                     background: dock-inst-opt.has-hover ? Tokens.accent.with-alpha(0.22) : transparent;
                     accessible-role: button;
-                    accessible-id: "dock-insert-option-" + preset.id;
+                    accessible-id: "dock-insert-option-" + idx;
                     accessible-label: preset.label;
                     accessible-action-default => {
                         root.dock-instrument-menu-open = false;
