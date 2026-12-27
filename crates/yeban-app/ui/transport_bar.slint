@@ -717,7 +717,7 @@ export component TransportHeaderBar inherits Rectangle {
     // balance spacer, the export/freeze buttons and launch quantization
     // fold into the overflow menu and warning labels are capped+elided.
     private property <bool> compact: root.width < 1600px;
-    private property <length> warning-label-cap: root.compact ? 160px : 240px;
+    private property <length> warning-label-cap: root.compact ? 120px : 240px;
     in property <bool> hide-brand: false;
     in property <int> punch-in-ticks: -1;
     in property <int> punch-out-ticks: -1;

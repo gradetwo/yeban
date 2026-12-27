@@ -97,11 +97,11 @@ def main() -> int:
     if n_rows == 0:
         problems.append("菜单列里数不到任何 preset 行 ⇒ 本判据失效，需更新")
         n_rows = 0
-    # 行高：`for preset in [...] : Rectangle {` 后的第一个 height。
+    # 行高：`for preset[idx] in [...] : Rectangle {`（或无索引写法）后的第一个 height。
     row_h = None
-    for_idx = col.find("for preset in [")
-    if for_idx >= 0:
-        m = re.search(r"height:\s*(\d+)px;", col[for_idx:])
+    m_for = re.search(r"for preset(?:\[[^\]]+\])? in \[", col)
+    if m_for is not None:
+        m = re.search(r"height:\s*(\d+)px;", col[m_for.start() :])
         if m is not None:
             row_h = int(m.group(1))
     if row_h is None:

@@ -68,7 +68,7 @@ fn compact_tier_folds_spacer_exports_and_quantization() {
 fn warning_labels_are_capped_and_elided() {
     let source = read("ui/transport_bar.slint");
     assert!(
-        source.contains("property <length> warning-label-cap: root.compact ? 120px : 160px"),
+        source.contains("property <length> warning-label-cap: root.compact ? 120px : 240px"),
         "one shared cap definition for variable-width warning labels"
     );
     assert_eq!(
