@@ -872,7 +872,7 @@ fn measure_master_metrics_cancellable(
     )
 }
 
-#[cfg_attr(not(test), allow(dead_code))]
+#[allow(dead_code)]
 #[must_use]
 fn measure_master_metrics(
     samples: &[f32],
