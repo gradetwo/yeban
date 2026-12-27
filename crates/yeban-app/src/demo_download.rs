@@ -1347,7 +1347,7 @@ mod tests {
         let (error, message) = request_failure(ureq::Error::HostNotFound, 0);
         assert_eq!(error, DownloadError::Network);
         assert!(message.contains("无法连接 demo 服务器"), "{message}");
-        assert!(message.contains("请检查网络后重试"), "{message}");
+        assert!(message.contains("请检查网络后点击重试"), "{message}");
         assert!(!message.contains("证书"), "{message}");
 
         let (error, message) = request_failure(ureq::Error::StatusCode(503), 0);

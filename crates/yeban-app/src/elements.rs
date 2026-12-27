@@ -329,6 +329,7 @@ fn register_static_elements(registry: &mut ElementRegistry) {
                 ("dock-insert-eq-button", Button, "给当前聚焦轨道插入 EQ"),
                 ("dock-insert-reverb-button", Button, "给当前聚焦轨道插入混响"),
                 ("dock-insert-delay-button", Button, "给当前聚焦轨道插入延迟"),
+                ("dock-insert-gate-button", Button, "给当前聚焦轨道插入噪声门"),
                 ("plugin-panel-open-button", Button, "插件与 ARA：扫描 / 装载 / 绑定 / 查询 / 渲染"),
                 ("plugin-panel-empty-open-button", Button, "空设备链的 + 插件入口"),
             ],
@@ -434,6 +435,10 @@ fn register_static_elements(registry: &mut ElementRegistry) {
             true,
             &[
                 ("arrangement-playhead", Slider, "走带光标"),
+                ("arrangement-multi-track-bar", Region, "多轨批量操作栏"),
+                ("batch-tracks-mute", Button, "批量静音选中轨道"),
+                ("batch-tracks-solo", Button, "批量独奏选中轨道"),
+                ("batch-tracks-delete", Button, "批量删除选中轨道"),
                 ("track-reorder-insertion-line", Image, "轨道插入位置"),
                 ("clip-drag-target-line", Image, "片段目标轨道"),
             ],
@@ -969,6 +974,9 @@ fn register_static_elements(registry: &mut ElementRegistry) {
                 ("startup-demo-sound-cancel-button", Button, "取消演示工程音源下载"),
                 ("startup-demo-sound-retry-button", Button, "重试演示工程音源下载"),
                 ("startup-demo-sound-manual-button", Button, "手动选择音源（打开工程并进入救援页）"),
+                ("startup-quick-builtin-demo", Button, "打开内置演示"),
+                ("startup-quick-browse-demos", Button, "浏览演示包"),
+                ("startup-demos-open-builtin", Button, "立即打开内置演示工程"),
             ],
         ),
         (
@@ -2236,6 +2244,13 @@ impl ElementRegistry {
                 ElementKind::Button,
                 "lower_dock.slint",
                 &format!("移除设备 {}", row.name),
+                false,
+            );
+            registry.add(
+                &format!("device-{device_index}-open-editor"),
+                ElementKind::Button,
+                "lower_dock.slint",
+                &format!("打开设备原生界面 {}", row.name),
                 false,
             );
             registry.add(
@@ -3808,7 +3823,7 @@ mod t2019390_tests {
     /// "{}" 是 row-id 转发属性本身 (调用点字面量另行对账);
     /// "{}piano-roll-velocity-number" / "{}velocity-{}-bar" 的前缀
     /// 是 velocity-a11y-prefix (活实例为空串, legacy- 只在死实例化)。
-    const TEMPLATE_UNREGISTERED_EXEMPT: [&str; 37] = [
+    const TEMPLATE_UNREGISTERED_EXEMPT: [&str; 39] = [
         "{}",
         "{}piano-roll-velocity-number",
         "{}velocity-{}-bar",
@@ -3816,6 +3831,7 @@ mod t2019390_tests {
         "chord-item-{}-delete",
         "chord-item-{}-jump",
         "chord-panel-preset-{}",
+        "comp-region-{}-remove",
         "dock-insert-option-{}",
         "drum-pattern-step-number-{}",
         "drum-step-{}-{}",
@@ -3830,6 +3846,7 @@ mod t2019390_tests {
         "lyric-item-{}-delete",
         "lyric-item-{}-jump",
         "take-item-{}-activate",
+        "take-item-{}-comp",
         "backup-restore-row-{}",
         "musical-pr-proposal-{}-item",
         "musical-pr-proposal-{}-ops",
