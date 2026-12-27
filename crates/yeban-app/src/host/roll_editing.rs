@@ -8659,8 +8659,8 @@ pub(super) fn install_roll_scroll(
                 ui.set_roll_edit_status(format!("transpose failed: {err}").into());
             } else {
                 ui.set_roll_edit_status(crate::trf!("已移调 {:+} 半音", semitones).into());
-                let width = ui.get_arrangement_width().max(1.0);
-                let scroll = ui.get_scroll_x().max(0.0);
+                let width = slint::ComponentHandle::window(&ui).size().width as f32;
+                let scroll = ui.get_roll_scroll_x();
                 reproject_roll(&ui, port, width, scroll);
                 refresh_undo_window(&ui, port, true);
             }

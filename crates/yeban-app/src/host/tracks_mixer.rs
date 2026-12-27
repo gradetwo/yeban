@@ -3780,16 +3780,20 @@ pub(super) fn apply_track_pan_mirror(ui: &MainWindow, pans: &[f32]) {
         let Some(mut row) = tracks.row_data(index) else {
             continue;
         };
-        if row.pan.to_bits() == pan.to_bits() {
+        let prev_pan = pan_values_vec
+            .and_then(|vec| vec.row_data(index))
+            .unwrap_or(f32::NAN);
+        if prev_pan.to_bits() == pan.to_bits() {
             continue;
         }
-        row.pan = pan;
+        let pan_label = crate::bridge::pan_display(pan_millis_of(pan));
+        row.pan = pan_label.as_str().into();
         tracks.set_row_data(index, row);
         if let Some(vec) = pan_values_vec {
             vec.set_row_data(index, pan);
         }
         if let Some(vec) = pans_vec {
-            vec.set_row_data(index, crate::bridge::pan_display(pan_millis_of(pan)).into());
+            vec.set_row_data(index, pan_label.into());
         }
     }
 }

@@ -4133,7 +4133,7 @@ impl EngineHost {
                                 .and_then(|id| p.tracks.get(&id))
                                 .map(|t| t.pan)
                         })
-                        .unwrap_or(track.pan);
+                        .unwrap_or(track.pan_millis as f32 / 1000.0);
                     if !has_pan {
                         return base_pan;
                     }

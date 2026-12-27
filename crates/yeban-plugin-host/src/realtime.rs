@@ -179,6 +179,7 @@ unsafe extern "C" {
 }
 
 #[cfg(windows)]
+#[link(name = "kernel32")]
 unsafe extern "system" {
     fn CreateFileW(
         name: *const u16,
@@ -224,7 +225,8 @@ fn map_file_windows(
     const PAGE_READWRITE: u32 = 0x04;
     const FILE_MAP_WRITE: u32 = 0x0002;
     const FILE_MAP_READ: u32 = 0x0004;
-    const INVALID_HANDLE_VALUE: *mut std::ffi::c_void = -1isize as *mut std::ffi::c_void;
+    const INVALID_HANDLE_VALUE: *mut std::ffi::c_void =
+        std::ptr::without_provenance_mut::<std::ffi::c_void>(usize::MAX);
 
     let wide: Vec<u16> = path
         .as_os_str()
@@ -250,7 +252,9 @@ fn map_file_windows(
             "打开实时共享内存文件失败（Win32 错误 {code}）"
         )));
     }
+    #[allow(clippy::cast_possible_truncation)]
     let max_high = ((bytes as u64) >> 32) as u32;
+    #[allow(clippy::cast_possible_truncation)]
     let max_low = bytes as u32;
     // SAFETY: file_handle is a valid open file handle; bytes matches validated file size.
     let map_handle = unsafe {

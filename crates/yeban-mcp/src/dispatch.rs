@@ -858,25 +858,24 @@ fn output_result_file_matches(result: &Value) -> bool {
     hasher.finalize().as_str() == expected
 }
 
-/// 幂等重放返回值：保持与首次响应完全一致的 `CallToolResult` 形状，并注入 `"replayed": true`。
+/// 幂等重放的返回值：恢复契约 `ReplayedToolResponse` 信封，并保留 MCP 顶层 `content`/`structuredContent`。
 fn replay_value(cached: &CachedOutcome, id: Id) -> Value {
-    if let Some(mut result) = cached.result.clone()
-        && let Some(map) = result.as_object_mut()
-    {
-        map.insert("replayed".to_owned(), Value::from(true));
-        if let Some(data) = map.get_mut("data").and_then(Value::as_object_mut) {
-            data.insert("replayed".to_owned(), Value::from(true));
-        }
-        if let Some(sc) = map
-            .get_mut("structuredContent")
-            .and_then(Value::as_object_mut)
-        {
-            sc.insert("replayed".to_owned(), Value::from(true));
-        }
-        return result;
-    }
     let replayed = cached.to_response(id);
     let mut map = Map::new();
+    if let Some(result) = cached.result.as_ref() {
+        if let Some(content) = result.get("content") {
+            map.insert("content".to_owned(), content.clone());
+        }
+        if let Some(sc) = result.get("structuredContent") {
+            map.insert("structuredContent".to_owned(), sc.clone());
+        }
+        if result.get("isError").and_then(Value::as_bool) == Some(true) {
+            map.insert("isError".to_owned(), Value::from(true));
+        }
+        if result.get("status").and_then(Value::as_str) == Some("error") {
+            map.insert("status".to_owned(), Value::from("error"));
+        }
+    }
     map.insert("replayed".to_owned(), Value::from(true));
     map.insert("response".to_owned(), replayed.to_value());
     Value::Object(map)
