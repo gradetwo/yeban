@@ -536,6 +536,22 @@ pub fn snapshot(
     }
     data.insert("gainStaging".to_owned(), gain_staging_value(project));
     data.insert(
+        "cueMonitor".to_owned(),
+        serde_json::json!({
+            "soloMode": "sip",
+            "supportedModes": ["sip", "pfl", "afl"],
+            "cueOutputRule": "ch 3-4 when outputChannels >= 4; optional ch 1-2 foldback via Control Room Cue->Main toggle",
+            "armedInputRoutings": project.tracks.iter()
+                .filter(|(id, t)| **id != project.master_bus_track_id && t.is_armed())
+                .map(|(id, t)| serde_json::json!({
+                    "trackId": id.to_canonical_string(),
+                    "name": t.name,
+                    "inputChannels": t.input_channels,
+                }))
+                .collect::<Vec<_>>(),
+        }),
+    );
+    data.insert(
         "stateSources".to_owned(),
         serde_json::json!({
             "playhead": "yeban_model::SessionRuntimeState",
@@ -545,6 +561,7 @@ pub fn snapshot(
             "inserts": "project.tracks[].devices (recognised against crate::effect_params)",
             "sends": "project.routing_graph.edges where kind == SendToAux",
             "gainStaging": "static pre-render calculation from track.volume_db, audio clip gain_db, and enabled TrackVolume automation",
+            "cueMonitor": "Control Room Cue/PFL/AFL bus policy + armed track inputChannels from project.tracks",
             "undoCursor": "undo_session::UndoState::display().undoable (applied op count; same value as yeban_undo before.undoable) [#177]",
             "timecode": "BarGrid::timecode_at(session.playhead_ticks) — 与顶栏同一口径 (T-FIX-2005299)",
             "branch": "undo_session::UndoDisplay.branch — 无分支时为 null (T-FIX-2005299)",
@@ -588,6 +605,7 @@ fn gain_staging_value(project: &YebanProjectV1) -> Value {
         let max_clip_gain_db = track
             .clips
             .values()
+            .filter(|placement| !placement.muted)
             .filter_map(|placement| project.clip_pool.get(&placement.clip_id))
             .filter_map(|clip| match &clip.content {
                 yeban_model::ClipContent::Audio { gain_db, .. } if gain_db.is_finite() => {
@@ -596,6 +614,31 @@ fn gain_staging_value(project: &YebanProjectV1) -> Value {
                 _ => None,
             })
             .fold(0.0_f32, f32::max);
+        let mut device_positive_boost_db = 0.0_f32;
+        for dev in &track.devices {
+            if dev.bypassed {
+                continue;
+            }
+            for param in &dev.params {
+                if matches!(
+                    param.name.to_ascii_lowercase().as_str(),
+                    "input_gain_db"
+                        | "output_gain_db"
+                        | "strip_input_gain_db"
+                        | "strip_output_gain_db"
+                        | "trim_db"
+                        | "output_db"
+                        | "exciter_trim_db"
+                        | "comb_output_db"
+                        | "delay_output_db"
+                        | "makeup_db"
+                ) && param.value.is_finite()
+                    && param.value > 0.0
+                {
+                    device_positive_boost_db += param.value;
+                }
+            }
+        }
         let max_auto_db: Option<f32> = track
             .automation_lanes
             .values()
@@ -610,8 +653,9 @@ fn gain_staging_value(project: &YebanProjectV1) -> Value {
             .map(|pt| pt.value)
             .filter(|v| v.is_finite())
             .reduce(f32::max);
-        let effective_peak_gain_db =
-            track.volume_db.max(max_auto_db.unwrap_or(track.volume_db)) + max_clip_gain_db;
+        let effective_peak_gain_db = track.volume_db.max(max_auto_db.unwrap_or(track.volume_db))
+            + max_clip_gain_db
+            + device_positive_boost_db;
         let headroom_risk = effective_peak_gain_db > 6.0 && !track.mute;
         if headroom_risk {
             any_headroom_risk = true;
@@ -623,6 +667,7 @@ fn gain_staging_value(project: &YebanProjectV1) -> Value {
             "mute": track.mute,
             "solo": track.solo,
             "maxClipGainDb": max_clip_gain_db,
+            "devicePositiveBoostDb": device_positive_boost_db,
             "maxAutomatedVolumeDb": max_auto_db,
             "effectivePeakGainDb": effective_peak_gain_db,
             "headroomRisk": headroom_risk,

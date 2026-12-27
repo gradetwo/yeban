@@ -1211,29 +1211,47 @@ impl EngineRuntime {
                 .process_in_place(&mut left[..n], &mut right[..n]);
             if !self.monitor_bypass {
                 let (mon_enabled, mon_armed, mon_gain, mon_lost) = self.input_monitor.snapshot();
+                let (solo_mode, cue_gain, cue_mute, talkback_active, talkback_dim, monitor_level) =
+                    self.monitor.snapshot_cue();
+                let cue_on_main = self.monitor.cue_audition_on_main();
+                let mut tb_l = [0.0_f32; DEFAULT_BLOCK_FRAMES];
+                let mut tb_r = [0.0_f32; DEFAULT_BLOCK_FRAMES];
+                let mut have_input_buf = false;
                 if let Some(receiver) = self.input_monitor_receiver.as_mut() {
-                    if mon_enabled && mon_armed && !mon_lost {
+                    let want_main = mon_enabled && mon_armed && !mon_lost;
+                    let want_cue_tb = talkback_active && !mon_lost;
+                    if want_main || want_cue_tb {
                         let smoother = self.monitor_smoothers.input_gain_smoother(mon_gain);
                         let _ = drain_input_monitor_smoothed(
                             receiver,
-                            &mut left[..n],
-                            &mut right[..n],
+                            &mut tb_l[..n],
+                            &mut tb_r[..n],
                             n,
                             smoother,
                         );
+                        have_input_buf = true;
+                        if want_main {
+                            for i in 0..n {
+                                left[i] += tb_l[i];
+                                right[i] += tb_r[i];
+                            }
+                        }
                     } else {
                         let _ = discard_input_monitor(receiver);
                     }
                 }
                 let (bus, bus_gain, bus_mute) = self.monitor.snapshot_bus();
                 let (dim, mono, side) = self.monitor.snapshot();
-                let (solo_mode, cue_gain, cue_mute, talkback_active, talkback_dim, monitor_level) =
-                    self.monitor.snapshot_cue();
-                let cue_on_main = self.monitor.cue_audition_on_main();
                 if channels >= 4 || (channels == 2 && cue_on_main) {
                     if solo_mode == SoloMode::Sip || !self.cue_has_solo_tap {
                         self.cue_scratch_l[..n].copy_from_slice(&left[..n]);
                         self.cue_scratch_r[..n].copy_from_slice(&right[..n]);
+                    }
+                    if talkback_active && have_input_buf {
+                        for i in 0..n {
+                            self.cue_scratch_l[i] += tb_l[i];
+                            self.cue_scratch_r[i] += tb_r[i];
+                        }
                     }
                     self.monitor_smoothers.apply_cue(
                         &mut self.cue_scratch_l[..n],

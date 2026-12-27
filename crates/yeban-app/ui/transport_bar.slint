@@ -1215,6 +1215,19 @@ export component TransportHeaderBar inherits Rectangle {
                             color: Tokens.skin-text-strong;
                             font-size: 11px;
                         }
+                        gap_warning_touch := TouchArea {
+                            x: 0;
+                            y: 0;
+                            width: parent.width;
+                            height: parent.height;
+                            mouse-cursor: MouseCursor.pointer;
+                            clicked => { root.open-audio-settings(); }
+                        }
+                        TooltipBubble {
+                            text: @tr("录音缺口：{} 段，共 {} ms（最大 {} ms，占 {}%）", root.record-gap-count, root.record-gap-total-ms, root.record-gap-max-ms, root.record-gap-ratio) + "（" + @tr("点击打开音频设置诊断缓冲") + "）";
+                            is-visible: gap_warning_touch.has-hover;
+                            tip-offset-y: 26px;
+                        }
                     }
 
                     // ⭐ T-FIX-2015994：录音前风险提示（文本已由 host.rs 用 trf! 译好）。

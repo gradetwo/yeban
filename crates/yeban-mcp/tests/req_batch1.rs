@@ -216,6 +216,7 @@ fn req02_external_ir_embeds_into_cas_and_missing_ir_warns() {
             name: "reverb_mix".to_owned(),
             value: 0.5,
             unit: None,
+            param_id: None,
         }],
         latency_samples: 0,
         plugin: None,

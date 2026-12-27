@@ -151,6 +151,66 @@ pub type Vst3EffectScan = (
     Vec<u8>,
 );
 
+fn live_vst3_effect_shm_map() -> &'static std::sync::Mutex<
+    std::collections::BTreeMap<yeban_model::EntityId, yeban_plugin_host::realtime::SharedRealtime>,
+> {
+    static MAP: std::sync::OnceLock<
+        std::sync::Mutex<
+            std::collections::BTreeMap<
+                yeban_model::EntityId,
+                yeban_plugin_host::realtime::SharedRealtime,
+            >,
+        >,
+    > = std::sync::OnceLock::new();
+    MAP.get_or_init(|| std::sync::Mutex::new(std::collections::BTreeMap::new()))
+}
+
+fn register_live_vst3_effect_shm(
+    device_id: yeban_model::EntityId,
+    shm: yeban_plugin_host::realtime::SharedRealtime,
+) {
+    if let Ok(mut map) = live_vst3_effect_shm_map().lock() {
+        map.insert(device_id, shm);
+    }
+}
+
+/// Push a live parameter update directly into an active isolated VST3 effect's
+/// lock-free shared-memory ring (zero teardown, zero mutex on RT thread).
+#[must_use]
+pub fn set_live_vst3_effect_param(
+    device_id: yeban_model::EntityId,
+    param_id: u32,
+    normalized: f64,
+) -> bool {
+    let shm = live_vst3_effect_shm_map()
+        .lock()
+        .ok()
+        .and_then(|map| map.get(&device_id).cloned());
+    shm.is_some_and(|s| s.push_param_update(param_id, normalized))
+}
+
+/// Replay saved `device.params` onto every currently registered live VST3 effect.
+pub fn sync_live_vst3_params_from_project(project: &YebanProjectV1) {
+    for track in project.tracks.values() {
+        for device in &track.devices {
+            if !matches!(device.kind, yeban_model::DeviceKind::ExternalEffect) {
+                continue;
+            }
+            for param in &device.params {
+                if let Some(pid) = param.param_id
+                    && param.value.is_finite()
+                {
+                    let _ = set_live_vst3_effect_param(
+                        device.id,
+                        pid,
+                        f64::from(param.value.clamp(0.0, 1.0)),
+                    );
+                }
+            }
+        }
+    }
+}
+
 /// 扫描工程里**全部**非旁通的 `.vst3` 效果器（按轨、按设备顺序，供多槽位实时宿主使用）。
 #[must_use]
 pub fn all_vst3_effects(project: &YebanProjectV1) -> Vec<Vst3EffectScan> {
@@ -292,6 +352,7 @@ pub fn load_vst3_effect(spec: &Vst3EffectSpec, sample_rate: u32) -> Result<LiveV
         f64::from(sample_rate),
     )
     .map_err(|error| format!("VST3 实时宿主启动失败（{}）：{error}", spec.path))?;
+    register_live_vst3_effect_shm(spec.device_id, host.shared());
     let latency = host.latency().total_samples;
     let monitor = Arc::new(Vst3LiveMonitor::default());
     let effect = Vst3LiveEffect {
@@ -347,7 +408,7 @@ pub fn arm_first_vst3_effect(
     Ok((snapshot, Some((key, slot, monitor, latency))))
 }
 
-#[cfg(all(test, unix))]
+#[cfg(all(test, any(unix, windows)))]
 mod tests {
     use super::*;
 

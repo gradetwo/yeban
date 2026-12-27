@@ -327,6 +327,7 @@ export component MainWindow inherits Window {
     in-out property <bool> control-room-cue-mute: false;
     in-out property <bool> control-room-talkback: false;
     in-out property <bool> control-room-talkback-dim: true;
+    in-out property <bool> control-room-cue-on-main: false;
 
     open-asset-pool => { root.show-lower-dock = true; root.apply-dock-tab("mixer"); }
 
@@ -407,6 +408,7 @@ export component MainWindow inherits Window {
     callback control-room-toggle-cue-mute();
     callback control-room-toggle-talkback();
     callback control-room-toggle-talkback-dim();
+    callback control-room-toggle-cue-on-main();
     callback track-cycle-input-routing(int);
     callback hot-swap-buffer-size(int);
     callback next-buffer-samples(int) -> int;
@@ -1004,8 +1006,11 @@ export component MainWindow inherits Window {
     in-out property <[string]> takes-labels: [];
     in-out property <int> takes-active-index: 0;
     in-out property <int> takes-comp-count: 0;
+    in-out property <[string]> takes-comp-labels: [];
     in-out property <string> takes-status-text: "";
     callback takes-panel-select(int);
+    callback takes-panel-comp-at-playhead(int);
+    callback takes-panel-remove-comp(int);
     callback takes-panel-duplicate();
     callback takes-panel-clear-comp();
     callback takes-panel-dissolve();
@@ -1477,6 +1482,7 @@ export component MainWindow inherits Window {
     callback device-insert-reverb();
     callback device-insert-delay();
     callback device-remove(string);
+    callback device-open-editor(string);
     callback insert-remove(int);
     callback device-move(string, int);
     callback master-device-move(string, int);
@@ -1796,6 +1802,13 @@ export component MainWindow inherits Window {
     callback track-reorder-release(int);
     callback track-reorder-step(int, int);
     callback track-select(int);
+    callback track-select-toggle(int);
+    callback track-select-range(int);
+    callback batch-selected-tracks-mute();
+    callback batch-selected-tracks-solo();
+    callback batch-selected-tracks-delete();
+    in-out property <[bool]> track-multi-selected: [];
+    in-out property <int> multi-selected-track-count: 0;
     callback undo-node-selected(int);
     callback undo-switch-branch(string);
     callback undo-step();
@@ -2793,6 +2806,13 @@ export component MainWindow inherits Window {
                         root.track-selected(t-id);
                     }
                     track-select(idx) => { root.track-select(idx); }
+                    track-select-toggle(idx) => { root.track-select-toggle(idx); }
+                    track-select-range(idx) => { root.track-select-range(idx); }
+                    track-multi-selected: root.track-multi-selected;
+                    multi-selected-track-count: root.multi-selected-track-count;
+                    batch-selected-tracks-mute() => { root.batch-selected-tracks-mute(); }
+                    batch-selected-tracks-solo() => { root.batch-selected-tracks-solo(); }
+                    batch-selected-tracks-delete() => { root.batch-selected-tracks-delete(); }
                     track-header-focus-changed(index) => {
                         root.arrangement-focused-track-header = index;
                         root.track-header-keyboard-focus(index);
@@ -2957,6 +2977,7 @@ export component MainWindow inherits Window {
                     cue-mute <=> root.control-room-cue-mute;
                     talkback-active <=> root.control-room-talkback;
                     talkback-dim <=> root.control-room-talkback-dim;
+                    cue-on-main <=> root.control-room-cue-on-main;
 
                     switch-monitor(name) => { root.monitor-switch(name); }
                     toggle-dim() => { root.control-room-toggle-dim(); }
@@ -2967,6 +2988,7 @@ export component MainWindow inherits Window {
                     toggle-cue-mute() => { root.control-room-toggle-cue-mute(); }
                     toggle-talkback() => { root.control-room-toggle-talkback(); }
                     toggle-talkback-dim() => { root.control-room-toggle-talkback-dim(); }
+                    toggle-cue-on-main() => { root.control-room-toggle-cue-on-main(); }
                     execute-action(id) => { root.command-execute(id); }
                 }
             }
@@ -3202,6 +3224,7 @@ export component MainWindow inherits Window {
 
                 device-bypass-toggle(id) => { root.device-bypass-toggle(id); }
                 device-remove(id) => { root.device-remove(id); }
+                device-open-editor(id) => { root.device-open-editor(id); }
                 device-param-commit(device, param, value) => {
                     root.device-param-changed(device, param, value);
                 }
@@ -5144,8 +5167,11 @@ export component MainWindow inherits Window {
             take-labels: root.takes-labels;
             active-take: root.takes-active-index;
             comp-region-count: root.takes-comp-count;
+            comp-region-labels: root.takes-comp-labels;
             status-text: root.takes-status-text;
             select-take(i) => { root.takes-panel-select(i); }
+            comp-take-at-playhead(i) => { root.takes-panel-comp-at-playhead(i); }
+            remove-comp-region(i) => { root.takes-panel-remove-comp(i); }
             duplicate-active-take() => { root.takes-panel-duplicate(); }
             clear-comp-regions() => { root.takes-panel-clear-comp(); }
             dissolve-group() => { root.takes-panel-dissolve(); }

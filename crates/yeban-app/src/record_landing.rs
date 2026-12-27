@@ -758,6 +758,157 @@ pub fn land_recording_plan_at(
     })
 }
 
+/// Multi-track recording landing: each armed track gets its OWN distinct
+/// `RecordingPlan` (distinct WAV bytes, distinct `AssetHash`, distinct clip &
+/// placement) committed in a single atomic undo batch.
+#[allow(clippy::too_many_arguments)]
+pub fn land_multitrack_recording_plans_at(
+    port: &crate::undo::UndoPort,
+    track_plans: Vec<(EntityId, RecordingPlan)>,
+    now_ms: u64,
+    start_tick: u64,
+) -> Result<RecordedClip, RecordLandingError> {
+    let project = port.try_project().ok_or(RecordLandingError::NoProject)?;
+    if track_plans.is_empty() {
+        return Err(RecordLandingError::NoAudioTrack);
+    }
+    let mut frozen = Vec::new();
+    for (track_id, plan) in &track_plans {
+        if plan.facts.frames == 0 {
+            return Err(RecordLandingError::EmptyRecording {
+                path: plan.path.clone(),
+            });
+        }
+        let Some(track) = project.tracks.get(track_id) else {
+            return Err(RecordLandingError::TargetTrack { track: *track_id });
+        };
+        if track.kind != TrackKind::Audio || *track_id == project.master_bus_track_id {
+            return Err(RecordLandingError::TargetTrack { track: *track_id });
+        }
+        if track.is_frozen() {
+            frozen.push(*track_id);
+        }
+    }
+    if !frozen.is_empty() {
+        return Err(RecordLandingError::FrozenTargetTracks { tracks: frozen });
+    }
+    let punch_active = project.transport.punch_out_tick.is_some();
+    let mut ops: Vec<Op> = Vec::new();
+    let mut punch_removals: Vec<Op> = Vec::new();
+    let mut placements: Vec<PlacedRecording> = Vec::with_capacity(track_plans.len());
+    let mut assets_to_insert: Vec<(AssetHash, Vec<u8>)> = Vec::with_capacity(track_plans.len());
+    let mut seen_assets = std::collections::BTreeSet::<AssetHash>::new();
+    let mut first_meta: Option<(
+        PathBuf,
+        AssetHash,
+        usize,
+        EntityId,
+        String,
+        RecordedWavFacts,
+    )> = None;
+
+    for (track_id, plan) in track_plans {
+        let mut single_placements = if punch_active {
+            plan_placements_without_overlap_check(
+                &project,
+                &plan,
+                start_tick,
+                RecordTarget::Track(track_id),
+            )?
+        } else {
+            plan_placements(&project, &plan, start_tick, RecordTarget::Track(track_id))?
+        };
+        let Some(mut placed) = single_placements.pop() else {
+            continue;
+        };
+        punch_removals.extend(apply_punch_interval(&project, &plan, &mut placed)?);
+        if seen_assets.insert(plan.asset.clone()) {
+            let mut plan_ops = plan.ops.clone();
+            ensure_recording_asset_op(
+                &mut plan_ops,
+                &project,
+                &plan.asset,
+                &plan.path,
+                plan.bytes.len(),
+            );
+            // Push asset op if not already queued; always push distinct clip op.
+            for op in plan_ops {
+                match &op {
+                    Op::AddClip { .. } => {}
+                    _ => ops.push(op),
+                }
+            }
+            assets_to_insert.push((plan.asset.clone(), plan.bytes));
+        }
+        let mut clip = plan.clip.clone();
+        let track_name = project
+            .tracks
+            .get(&track_id)
+            .map(|track| track.name.as_str())
+            .unwrap_or("Audio");
+        clip.name = format!("{} ({track_name})", plan.clip.name);
+        placed.placement.clip_id = clip.id;
+        ops.push(Op::AddClip { clip: clip.clone() });
+        ops.push(Op::AddClipPlacement {
+            track_id,
+            placement: placed.placement,
+        });
+        if first_meta.is_none() {
+            first_meta = Some((
+                plan.path,
+                plan.asset,
+                assets_to_insert.last().map_or(0, |(_, b)| b.len()),
+                clip.id,
+                clip.name,
+                plan.facts,
+            ));
+        }
+        placements.push(placed);
+    }
+
+    let removed: std::collections::BTreeSet<EntityId> = punch_removals
+        .iter()
+        .filter_map(|op| match op {
+            Op::RemoveClipPlacement { placement_id, .. } => Some(*placement_id),
+            _ => None,
+        })
+        .collect();
+    ensure_no_overlap(&project, &placements, &removed)?;
+    let mut final_ops = punch_removals;
+    final_ops.extend(ops);
+    let commit = if final_ops.is_empty() {
+        None
+    } else {
+        Some(
+            port.commit_ops_with_origin(
+                now_ms,
+                OpOrigin::UserUi,
+                "record multitrack audio clips",
+                final_ops,
+            )
+            .map_err(|refusal| RecordLandingError::Refused(refusal.to_string()))?,
+        )
+    };
+    for (hash, bytes) in assets_to_insert {
+        port.insert_asset(hash, bytes);
+    }
+    let (path, asset, asset_bytes, clip_id, clip_name, facts) =
+        first_meta.ok_or(RecordLandingError::NoAudioTrack)?;
+    let placement = placements.first().cloned();
+    Ok(RecordedClip {
+        path,
+        asset,
+        asset_bytes,
+        clip_id,
+        clip_name,
+        facts,
+        placement,
+        placements,
+        committed: commit.is_some(),
+        commit,
+    })
+}
+
 /// ⭐ **T-FIX-2005294：把一段循环录制的额外遍挂到已落地的摆放上当 take**。
 pub fn land_recording_as_take(
     port: &crate::undo::UndoPort,

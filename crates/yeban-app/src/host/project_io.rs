@@ -1579,6 +1579,10 @@ impl PortOpenProject {
         let width = slint::ComponentHandle::window(ui).size().width as f32;
         ui.set_roll_scroll_x(scroll_x);
         apply_view(ui, &view, width, scroll_x);
+        let cache_key = self.port.revision_key();
+        let zoom = ui.get_roll_ticks_per_pixel() as f32;
+        let view_rc = std::rc::Rc::new(view.clone());
+        seed_scroll_projection_cache(ui, cache_key, width, zoom, view_rc);
         if let Some(missing_specs) = self
             .port
             .with_project(crate::missing_sounds::extract_sampler_tracks)
@@ -10354,7 +10358,9 @@ pub fn demo_download_in_progress_status(
 ) -> (String, String) {
     use crate::startup_chooser::DemoDownloadState;
     let progress = DemoDownloadState::Downloading { received, total }.progress_text();
-    let human = format!("正在下载演示工程「{title}」：{progress}（可点下方「取消」停止下载）");
+    let human = format!(
+        "正在下载演示工程「{title}」：{progress}（可在「演示工程」页选中当前条目后点「取消」停止下载）"
+    );
     let field_title = title.replace(':', "_").replace('"', "'");
     let total_field = total.map_or_else(|| "unknown".to_owned(), |bytes| bytes.to_string());
     let receipt = module_receipt(
@@ -11396,14 +11402,23 @@ pub(super) fn export_result_line(
     let lra = report
         .loudness_range_lu
         .map_or_else(|| "未测出".to_owned(), |value| format!("{value:.1} LU"));
-    format!(
-        "结果：{}\n范围：{range_text} · 真峰值 {peak} · 积分响度 {lufs} · LRA {lra}\n参数：{} Hz · {} bit · {} 声道 · {} 帧（{actual_seconds:.3} 秒）",
+    let format_desc = match report.container {
+        "MP3" => "MP3 (有损 CBR 192 kbps)".to_owned(),
+        "OGG" => "OGG Vorbis (有损 q4.0)".to_owned(),
+        _ => format!("{} bit", report.bits),
+    };
+    let mut text = format!(
+        "结果：{}\n范围：{range_text} · 真峰值 {peak} · 积分响度 {lufs} · LRA {lra}\n参数：{} Hz · {format_desc} · {} 声道 · {} 帧（{actual_seconds:.3} 秒）",
         path.display(),
         report.sample_rate,
-        report.bits,
         report.channels,
         report.frames,
-    )
+    );
+    if let Some(lossy_note) = report.lossy_note() {
+        text.push('\n');
+        text.push_str(&lossy_note);
+    }
+    text
 }
 
 /// `YEBAN_UI_MODULE_TRACE=1` 时把每一步的墙钟读数打到 stderr。

@@ -14,7 +14,10 @@ const FACTORY_ID: &[u8] = b"clap.plugin-factory\0";
 const AUDIO_PORTS_ID: &[u8] = b"clap.audio-ports\0";
 const STATE_ID: &[u8] = b"clap.state\0";
 const LATENCY_ID: &[u8] = b"clap.latency\0";
+const PARAMS_ID: &[u8] = b"clap.params\0";
 const NAME_SIZE: usize = 256;
+const PATH_SIZE: usize = 1024;
+const EVENT_PARAM_VALUE: u16 = 5;
 const INVALID_ID: u32 = u32::MAX;
 
 #[repr(C)]
@@ -123,6 +126,12 @@ struct InputEvents {
 }
 
 #[repr(C)]
+struct OutputEvents {
+    ctx: *mut c_void,
+    try_push: Option<unsafe extern "C" fn(*const OutputEvents, *const EventHeader) -> bool>,
+}
+
+#[repr(C)]
 #[derive(Clone, Copy)]
 struct EventMidi {
     header: EventHeader,
@@ -176,6 +185,43 @@ struct AudioPorts {
 #[repr(C)]
 struct Latency {
     get: Option<unsafe extern "C" fn(*const Plugin) -> u32>,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct ClapParamInfo {
+    id: u32,
+    flags: u32,
+    cookie: *mut c_void,
+    name: [c_char; NAME_SIZE],
+    module: [c_char; PATH_SIZE],
+    min_value: f64,
+    max_value: f64,
+    default_value: f64,
+}
+
+#[repr(C)]
+struct ClapParams {
+    count: Option<unsafe extern "C" fn(*const Plugin) -> u32>,
+    get_info: Option<unsafe extern "C" fn(*const Plugin, u32, *mut ClapParamInfo) -> bool>,
+    get_value: Option<unsafe extern "C" fn(*const Plugin, u32, *mut f64) -> bool>,
+    value_to_text: Option<unsafe extern "C" fn(*const Plugin, u32, f64, *mut c_char, u32) -> bool>,
+    text_to_value:
+        Option<unsafe extern "C" fn(*const Plugin, u32, *const c_char, *mut f64) -> bool>,
+    flush: Option<unsafe extern "C" fn(*const Plugin, *const InputEvents, *const OutputEvents)>,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct EventParamValue {
+    header: EventHeader,
+    param_id: u32,
+    cookie: *mut c_void,
+    note_id: i32,
+    port_index: i16,
+    channel: i16,
+    key: i16,
+    value: f64,
 }
 
 #[repr(C)]
@@ -971,15 +1017,208 @@ impl PluginInstance for ClapInstance {
     }
 
     fn parameters(&mut self) -> Result<Vec<ParamInfo>, HostError> {
-        Ok(Vec::new())
+        let ext = self.extension(PARAMS_ID) as *const ClapParams;
+        if ext.is_null() {
+            return Ok(Vec::new());
+        }
+        // SAFETY: `ext` is returned by the plugin for `clap.params` while `self.plugin` is alive.
+        let (Some(count_fn), Some(info_fn)) = (unsafe { ((*ext).count, (*ext).get_info) }) else {
+            return Ok(Vec::new());
+        };
+        // SAFETY: `self.plugin` is valid and initialized.
+        let count = unsafe { count_fn(self.plugin) };
+        let mut out = Vec::with_capacity(count.min(256) as usize);
+        for index in 0..count {
+            let mut raw = ClapParamInfo {
+                id: 0,
+                flags: 0,
+                cookie: ptr::null_mut(),
+                name: [0; NAME_SIZE],
+                module: [0; PATH_SIZE],
+                min_value: 0.0,
+                max_value: 1.0,
+                default_value: 0.0,
+            };
+            // SAFETY: `raw` is a properly aligned writable buffer on the stack matching CLAP ABI.
+            if !unsafe { info_fn(self.plugin, index, &mut raw) } {
+                continue;
+            }
+            // SAFETY: `raw.name` is fixed-size NUL-terminated buffer; read bounded slice safely.
+            let title = {
+                let bytes = raw
+                    .name
+                    .iter()
+                    .take_while(|&&c| c != 0)
+                    .map(|&c| c as u8)
+                    .collect::<Vec<_>>();
+                String::from_utf8_lossy(&bytes).into_owned()
+            };
+            let span = (raw.max_value - raw.min_value).max(f64::EPSILON);
+            let default_normalized = if raw.max_value > raw.min_value {
+                ((raw.default_value - raw.min_value) / span).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+            out.push(ParamInfo {
+                id: raw.id,
+                title: title.clone(),
+                short_title: title,
+                units: String::new(),
+                step_count: 0,
+                default_normalized,
+                flags: raw.flags as i32,
+            });
+        }
+        Ok(out)
     }
-    fn parameter_value(&mut self, _id: u32) -> Option<f64> {
-        None
+
+    fn parameter_value(&mut self, id: u32) -> Option<f64> {
+        let ext = self.extension(PARAMS_ID) as *const ClapParams;
+        if ext.is_null() {
+            return None;
+        }
+        // SAFETY: `ext` is a valid `clap.params` table for `self.plugin`.
+        let (Some(info_fn), Some(count_fn), Some(get_val_fn)) =
+            (unsafe { ((*ext).get_info, (*ext).count, (*ext).get_value) })
+        else {
+            return None;
+        };
+        let mut val = 0.0_f64;
+        // SAFETY: `val` is a valid writable `f64`.
+        if !unsafe { get_val_fn(self.plugin, id, &mut val) } {
+            return None;
+        }
+        // Normalize using parameter's declared [min, max] if found.
+        // SAFETY: `self.plugin` is initialized.
+        let count = unsafe { count_fn(self.plugin) };
+        for index in 0..count {
+            let mut raw = ClapParamInfo {
+                id: 0,
+                flags: 0,
+                cookie: ptr::null_mut(),
+                name: [0; NAME_SIZE],
+                module: [0; PATH_SIZE],
+                min_value: 0.0,
+                max_value: 1.0,
+                default_value: 0.0,
+            };
+            // SAFETY: `raw` is properly sized & aligned.
+            if unsafe { info_fn(self.plugin, index, &mut raw) } && raw.id == id {
+                let span = raw.max_value - raw.min_value;
+                return Some(if span > 0.0 && span.is_finite() {
+                    ((val - raw.min_value) / span).clamp(0.0, 1.0)
+                } else {
+                    val.clamp(0.0, 1.0)
+                });
+            }
+        }
+        Some(val.clamp(0.0, 1.0))
     }
-    fn set_parameter(&mut self, _id: u32, _value: f64) -> Result<(), HostError> {
-        Err(HostError::Other(
-            "CLAP 一期参数扩展未接：GUI 先只装载/执行".to_owned(),
-        ))
+
+    fn set_parameter(&mut self, id: u32, value: f64) -> Result<(), HostError> {
+        if !value.is_finite() {
+            return Err(HostError::Other(format!(
+                "non-finite CLAP parameter value for id {id}"
+            )));
+        }
+        let ext = self.extension(PARAMS_ID) as *const ClapParams;
+        if ext.is_null() {
+            return Err(HostError::InterfaceMissing("clap.params"));
+        }
+        // SAFETY: `ext` is valid for `self.plugin`.
+        let (Some(count_fn), Some(info_fn), Some(flush_fn)) =
+            (unsafe { ((*ext).count, (*ext).get_info, (*ext).flush) })
+        else {
+            return Err(HostError::InterfaceMissing("clap.params"));
+        };
+        let norm = value.clamp(0.0, 1.0);
+        let mut target_val = norm;
+        let mut cookie: *mut c_void = ptr::null_mut();
+        // SAFETY: `self.plugin` is initialized.
+        let count = unsafe { count_fn(self.plugin) };
+        let mut found = false;
+        for index in 0..count {
+            let mut raw = ClapParamInfo {
+                id: 0,
+                flags: 0,
+                cookie: ptr::null_mut(),
+                name: [0; NAME_SIZE],
+                module: [0; PATH_SIZE],
+                min_value: 0.0,
+                max_value: 1.0,
+                default_value: 0.0,
+            };
+            // SAFETY: `raw` is properly sized & aligned.
+            if unsafe { info_fn(self.plugin, index, &mut raw) } && raw.id == id {
+                let span = raw.max_value - raw.min_value;
+                target_val = if span > 0.0 && span.is_finite() {
+                    raw.min_value + norm * span
+                } else {
+                    norm
+                };
+                cookie = raw.cookie;
+                found = true;
+                break;
+            }
+        }
+        if !found {
+            return Err(HostError::Other(format!(
+                "CLAP parameter id {id} not found"
+            )));
+        }
+        let ev = EventParamValue {
+            header: EventHeader {
+                size: std::mem::size_of::<EventParamValue>() as u32,
+                time: 0,
+                space_id: 0,
+                event_type: EVENT_PARAM_VALUE,
+                flags: 0,
+            },
+            param_id: id,
+            cookie,
+            note_id: -1,
+            port_index: -1,
+            channel: -1,
+            key: -1,
+            value: target_val,
+        };
+        let ev_ptr = (&ev as *const EventParamValue).cast::<EventHeader>();
+        let mut event_slice = [ev_ptr];
+        unsafe extern "C" fn param_events_size(list: *const InputEvents) -> u32 {
+            if list.is_null() {
+                return 0;
+            }
+            // SAFETY: `ctx` points to `[ *const EventHeader; 1 ]` live for `flush`.
+            1
+        }
+        unsafe extern "C" fn param_events_get(
+            list: *const InputEvents,
+            index: u32,
+        ) -> *const EventHeader {
+            if list.is_null() || index != 0 {
+                return ptr::null();
+            }
+            // SAFETY: `ctx` points to `[ *const EventHeader; 1 ]` live for `flush`.
+            unsafe { *((*list).ctx as *const *const EventHeader) }
+        }
+        unsafe extern "C" fn ignore_try_push(
+            _list: *const OutputEvents,
+            _event: *const EventHeader,
+        ) -> bool {
+            true
+        }
+        let in_events = InputEvents {
+            ctx: event_slice.as_mut_ptr().cast::<c_void>(),
+            size: Some(param_events_size),
+            get: Some(param_events_get),
+        };
+        let out_events = OutputEvents {
+            ctx: ptr::null_mut(),
+            try_push: Some(ignore_try_push),
+        };
+        // SAFETY: `in_events`/`out_events` remain valid on stack for the duration of `flush`.
+        unsafe { flush_fn(self.plugin, &in_events, &out_events) };
+        Ok(())
     }
 
     fn save_state(&mut self) -> Result<PluginState, HostError> {

@@ -4510,6 +4510,18 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
             })
         }
         "setTrackVolume" | "setTrackGain" | "setVolume" => {
+            reject_unknown_keys(
+                object,
+                &[
+                    "kind",
+                    SET_PARAM_VALUE_FIELD,
+                    "volumeDb",
+                    "gainDb",
+                    SET_PARAM_TRACK_FIELD,
+                ],
+                "setTrackVolume",
+                "unknownSetTrackVolumeField",
+            )?;
             let value = if object.contains_key(SET_PARAM_VALUE_FIELD) {
                 read_number(object, SET_PARAM_VALUE_FIELD)?
             } else if object.contains_key("volumeDb") {
@@ -4526,6 +4538,12 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
             })
         }
         "setTrackPan" | "setPan" => {
+            reject_unknown_keys(
+                object,
+                &["kind", SET_PARAM_VALUE_FIELD, "pan", SET_PARAM_TRACK_FIELD],
+                "setTrackPan",
+                "unknownSetTrackPanField",
+            )?;
             let value = if object.contains_key(SET_PARAM_VALUE_FIELD) {
                 read_number(object, SET_PARAM_VALUE_FIELD)?
             } else if object.contains_key("pan") {
@@ -5490,52 +5508,52 @@ fn reject_drum_note_map_collision(
     Ok(())
 }
 
-/// 拒绝"与某个已识别拼写只差一两个字符"的设备参数名（**#175 坑⑤**）。
+/// Reject ANY unrecognised parameter name on built-in `InternalEffect` devices
+/// at parse time (with Levenshtein + token-overlap suggestions and vocabulary hint).
 fn reject_misspelled_effect_params(
     device_name: &str,
     params: &[ParameterValue],
 ) -> Result<(), Fault> {
-    let mut misspelled: Vec<(&str, Vec<crate::effect_params::SimilarSpelling>)> = Vec::new();
+    let mut unrecognised: Vec<(&str, Vec<crate::effect_params::SimilarSpelling>)> = Vec::new();
     for param in params {
         if crate::effect_params::recognise(&param.name).is_some() {
             continue;
         }
         let similar = crate::effect_params::similar_spellings(&param.name);
-        if !similar.is_empty() {
-            misspelled.push((param.name.as_str(), similar));
-        }
+        unrecognised.push((param.name.as_str(), similar));
     }
-    if misspelled.is_empty() {
+    if unrecognised.is_empty() {
         return Ok(());
     }
-    let requested: Vec<&str> = misspelled.iter().map(|(name, _)| *name).collect();
-    let advice: Vec<String> = misspelled
+    let requested: Vec<&str> = unrecognised.iter().map(|(name, _)| *name).collect();
+    let advice: Vec<String> = unrecognised
         .iter()
-        .map(|(name, similar)| {
-            let best = similar[0];
-            format!(
-                "你是指 `{}`？（你写的是 `{name}`，编辑距离 {}）",
+        .filter_map(|(name, similar)| {
+            let best = similar.first()?;
+            Some(format!(
+                "did you mean `{}` for `{name}` (distance {})",
                 best.canonical, best.distance
-            )
+            ))
         })
         .collect();
-    let suggestions: Vec<Value> = misspelled
+    let suggestions: Vec<Value> = unrecognised
         .iter()
         .flat_map(|(name, similar)| similar.iter().map(move |spelling| spelling.to_value(name)))
         .collect();
+    let advice_clause = if advice.is_empty() {
+        String::new()
+    } else {
+        format!(" Suggestions: {}.", advice.join("; "))
+    };
     Err(fault_json!(invalid_param, format!(
-            "`device.params` 里有引擎不认的**拼错**名字（设备 `{device_name}`）: {}。{} \
-             引擎不认的拼写写进设备也**不会生效**, 因此本次调用响亮失败 (⛔ 不再静默通过)。\
-             全部可用拼写见 `tools/list` 的 `insertDevice.device.params.items`。",
+            "`device.params` contains unrecognised effect parameter name(s) on device `{device_name}`: {}.{advice_clause} \
+             Call `yeban_list_instruments(includeEffectParams: true)` to discover the canonical parameter vocabulary.",
             requested.join(", "),
-            advice.join("; "),
         ), "reason": "unknownEffectParam",
             "deviceName": device_name,
             "unrecognisedParams": requested,
             "suggestions": suggestions,
-            "hint": "拼写与某个已识别名字的编辑距离 <= 2 ⇒ 写入侧直接拒绝并给出最近邻; \
-                     距离更远的未知名字仍然接受, 但会出现在提案响应的 warnings[] 与读回的 \
-                     tracks[].inserts[].unrecognisedParams 里",))
+            "hint": "Call `yeban_list_instruments(includeEffectParams: true)` (optionally filtered by `effectGroup`) for all valid parameter names, units, and ranges.",))
 }
 
 /// 内置合成器（InternalInstrument）引擎消费参数的合法值域。
@@ -5850,7 +5868,12 @@ fn parse_device_param(item: &Value) -> Result<ParameterValue, Fault> {
             )));
         }
     };
-    Ok(ParameterValue { name, value, unit })
+    Ok(ParameterValue {
+        name,
+        value,
+        unit,
+        param_id: None,
+    })
 }
 
 /// 读一个**可选**的非负整数（缺省 = 保留现值）。
@@ -8296,6 +8319,7 @@ fn compile_inner_tracked(
                                 name: resolved_param_name.clone(),
                                 value: *value,
                                 unit: None,
+                                param_id: None,
                             }])?;
                         }
                         if let Some((_, spec)) =

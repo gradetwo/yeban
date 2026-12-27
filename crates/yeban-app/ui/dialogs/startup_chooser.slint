@@ -1121,6 +1121,92 @@ export component StartupChooserDialog inherits Rectangle {
                     }
                 }
             }
+
+            Rectangle {
+                x: 0;
+                y: parent.height - 56px;
+                width: parent.width;
+                height: 52px;
+                background: Tokens.texture-physical ? Tokens.panel-brush : Tokens.bg-panel;
+                border-radius: Tokens.radius-md;
+                border-width: 1px;
+                border-color: Tokens.accent.mix(Tokens.line, 0.45);
+
+                UiText {
+                    x: 12px;
+                    y: 8px;
+                    width: parent.width - 280px;
+                    height: 18px;
+                    text: @tr("先听演示工程？");
+                    color: Tokens.ink-0;
+                    font-size: Tokens.font-size-md;
+                    overflow: elide;
+                }
+                UiText {
+                    x: 12px;
+                    y: 28px;
+                    width: parent.width - 280px;
+                    height: 16px;
+                    text: @tr("一键打开离线内置演示（6 轨示例），或浏览官方在线演示包");
+                    color: Tokens.ink-2;
+                    font-size: Tokens.font-size-xs;
+                    overflow: elide;
+                }
+                Rectangle {
+                    x: parent.width - 258px;
+                    y: 12px;
+                    width: 126px;
+                    height: 28px;
+                    background: Tokens.accent.mix(Tokens.bg-shell, 0.25);
+                    border-radius: Tokens.radius-sm;
+                    border-width: 1px;
+                    border-color: Tokens.accent;
+                    accessible-role: button;
+                    accessible-id: "startup-quick-builtin-demo";
+                    accessible-label: @tr("打开内置演示");
+                    accessible-action-default => { root.cancel(); }
+                    UiText {
+                        width: parent.width;
+                        height: parent.height;
+                        text: @tr("打开内置演示");
+                        color: Tokens.ink-0;
+                        font-size: Tokens.font-size-xs;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    TouchArea {
+                        mouse-cursor: MouseCursor.pointer;
+                        clicked => { root.cancel(); }
+                    }
+                }
+                Rectangle {
+                    x: parent.width - 124px;
+                    y: 12px;
+                    width: 112px;
+                    height: 28px;
+                    background: Tokens.bg-raised;
+                    border-radius: Tokens.radius-sm;
+                    border-width: 1px;
+                    border-color: Tokens.line-strong;
+                    accessible-role: button;
+                    accessible-id: "startup-quick-browse-demos";
+                    accessible-label: @tr("浏览演示包");
+                    accessible-action-default => { root.category-selected(2); }
+                    UiText {
+                        width: parent.width;
+                        height: parent.height;
+                        text: @tr("浏览演示包");
+                        color: Tokens.ink-1;
+                        font-size: Tokens.font-size-xs;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    TouchArea {
+                        mouse-cursor: MouseCursor.pointer;
+                        clicked => { root.category-selected(2); }
+                    }
+                }
+            }
         }
 
         if root.category != 0 : Rectangle {
@@ -1520,6 +1606,34 @@ export component StartupChooserDialog inherits Rectangle {
                                 root.focus-control(0);
                             }
                         }
+                    }
+                }
+
+                Rectangle {
+                    x: parent.width - 168px;
+                    y: 6px;
+                    width: 156px;
+                    height: 24px;
+                    background: Tokens.accent.mix(Tokens.bg-shell, 0.22);
+                    border-radius: Tokens.radius-sm;
+                    border-width: 1px;
+                    border-color: Tokens.accent;
+                    accessible-role: button;
+                    accessible-id: "startup-demos-open-builtin";
+                    accessible-label: @tr("立即打开内置演示工程");
+                    accessible-action-default => { root.cancel(); }
+                    UiText {
+                        width: parent.width;
+                        height: parent.height;
+                        text: @tr("立即打开内置演示");
+                        color: Tokens.ink-0;
+                        font-size: Tokens.font-size-xs;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    TouchArea {
+                        mouse-cursor: MouseCursor.pointer;
+                        clicked => { root.cancel(); }
                     }
                 }
             }

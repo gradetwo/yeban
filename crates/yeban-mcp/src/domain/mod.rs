@@ -5450,6 +5450,7 @@ fn plan_generate_drum_pattern(domain: &Domain, call: &ToolCall) -> Result<Plan, 
                                         name,
                                         value,
                                         unit: None,
+                                        param_id: None,
                                     })
                                     .collect(),
                                 latency_samples: 0,
@@ -5504,6 +5505,7 @@ fn plan_generate_drum_pattern(domain: &Domain, call: &ToolCall) -> Result<Plan, 
                                         name,
                                         value,
                                         unit: None,
+                                        param_id: None,
                                     })
                                     .collect(),
                                 latency_samples: 0,
@@ -5659,6 +5661,7 @@ fn plan_generate_drum_pattern(domain: &Domain, call: &ToolCall) -> Result<Plan, 
                                 name: name.clone(),
                                 value: *value,
                                 unit: None,
+                                param_id: None,
                             })
                             .collect(),
                         latency_samples: 0,
@@ -5721,6 +5724,7 @@ fn plan_generate_drum_pattern(domain: &Domain, call: &ToolCall) -> Result<Plan, 
                                 name: name.clone(),
                                 value: *value,
                                 unit: None,
+                                param_id: None,
                             })
                             .collect(),
                         latency_samples: 0,
@@ -5799,6 +5803,7 @@ fn plan_generate_drum_pattern(domain: &Domain, call: &ToolCall) -> Result<Plan, 
                                 name,
                                 value,
                                 unit: None,
+                                param_id: None,
                             })
                             .collect(),
                         latency_samples: 0,
@@ -5842,6 +5847,7 @@ fn plan_generate_drum_pattern(domain: &Domain, call: &ToolCall) -> Result<Plan, 
                                     name,
                                     value,
                                     unit: None,
+                                    param_id: None,
                                 })
                                 .collect(),
                             latency_samples: 0,
@@ -9920,6 +9926,16 @@ fn apply_open(domain: &mut Domain, request: OpenRequest) -> Result<ToolResponse,
     });
     if let Some(sample) = sample {
         data["sample"] = Value::from(sample);
+        if let Some(active) = domain.active_project() {
+            let empty_tracks: Vec<Value> = active
+                .tracks
+                .iter()
+                .filter(|(id, track)| **id != active.master_bus_track_id && track.clips.is_empty())
+                .map(|(_, track)| Value::from(track.name.clone()))
+                .collect();
+            data["emptyTrackCount"] = Value::from(empty_tracks.len());
+            data["emptyTrackNames"] = Value::Array(empty_tracks);
+        }
     }
     if ephemeral_sample_copy {
         data["ephemeralSampleCopy"] = Value::from(true);
@@ -11132,6 +11148,9 @@ fn overlapping_notes_warnings(project: &YebanProjectV1, ops: &[Op]) -> Vec<Value
         Op::AddClip { clip } => {
             touched_clips.insert(clip.id);
         }
+        Op::SetClipGain { clip_id, .. } => {
+            touched_clips.insert(*clip_id);
+        }
         _ => {}
     });
     let mut out = Vec::new();
@@ -11194,6 +11213,9 @@ fn high_gain_headroom_warnings(project: &YebanProjectV1, ops: &[Op]) -> Vec<Valu
         }
         Op::AddClip { clip } => {
             touched_clips.insert(clip.id);
+        }
+        Op::SetClipGain { clip_id, .. } => {
+            touched_clips.insert(*clip_id);
         }
         _ => {}
     });
@@ -12994,21 +13016,25 @@ mod effect_param_shadow_tests {
                     name: "conv_ir_preset".to_owned(),
                     value: 3.0,
                     unit: None,
+                    param_id: None,
                 },
                 ParameterValue {
                     name: "conv_ir_decay_s".to_owned(),
                     value: 0.5,
                     unit: None,
+                    param_id: None,
                 },
                 ParameterValue {
                     name: "reverb_decay_s".to_owned(),
                     value: 2.0,
                     unit: None,
+                    param_id: None,
                 },
                 ParameterValue {
                     name: "reverb_size".to_owned(),
                     value: 0.8,
                     unit: None,
+                    param_id: None,
                 },
             ],
             ..DeviceDefinition::default()
@@ -13034,6 +13060,7 @@ mod effect_param_shadow_tests {
                 name: "clipper_ceiling_db".to_owned(),
                 value: -1.0,
                 unit: None,
+                param_id: None,
             }],
             ..DeviceDefinition::default()
         };

@@ -325,6 +325,8 @@ pub struct RenderRequest {
     pub auto_headroom_peak_db_bits: Option<u32>,
     /// REQ-14：是否旁通全部补偿/校声设备（默认 false）。
     pub disable_corrections: bool,
+    /// Optional hot-mix limiter matching GUI default policy (default false: explicit-only).
+    pub auto_limiter: bool,
     /// P0-3: Extra tail extension in seconds (`0.0..=30.0`, f64 bits).
     pub tail_seconds_bits: Option<u64>,
     /// P0-3: Silent pre-roll duration in seconds (`0.0..=10.0`, f64 bits; defaults to `2.0` when `startTick > 0`).
@@ -445,6 +447,12 @@ impl RenderRequest {
             "contributions": self.contributions,
             "threads": self.threads,
             "sampleLimits": self.sample_limits.to_value(),
+            "autoLimiter": self.auto_limiter,
+            "limiterPolicy": if self.auto_limiter {
+                "auto-if-hot"
+            } else {
+                "explicit-only"
+            },
         })
     }
 
@@ -2279,6 +2287,15 @@ pub fn validate_with_sample_rate(
             )));
         }
     };
+    let auto_limiter = match arguments.get("autoLimiter") {
+        None | Some(Value::Null) => false,
+        Some(Value::Bool(flag)) => *flag,
+        Some(other) => {
+            return Err(Fault::invalid_param_msg(format!(
+                "`autoLimiter` must be a boolean, got {other}"
+            )));
+        }
+    };
     let tail_seconds_bits = match arguments.get("tailSeconds") {
         None | Some(Value::Null) => None,
         Some(Value::Number(n)) => {
@@ -2336,6 +2353,7 @@ pub fn validate_with_sample_rate(
         max_passes,
         auto_headroom_peak_db_bits,
         disable_corrections,
+        auto_limiter,
         tail_seconds_bits,
         pre_roll_seconds_bits,
     })
@@ -5430,6 +5448,25 @@ fn finish_single_pass_after_lossy(
         loudness_outcome,
         sfz_default_veltrack_applied_regions,
     } = pre;
+    // Optional GUI-parity hot-mix limiter (-0.1 dBTP) when caller sets `autoLimiter: true`.
+    if request.auto_limiter && request.target_lufs().is_none() {
+        let ceiling_db = -0.1_f32;
+        let peak = output
+            .samples
+            .iter()
+            .fold(0.0_f32, |acc, &s| acc.max(s.abs()));
+        let peak_db = if peak > 0.0 && peak.is_finite() {
+            20.0 * libm::log10f(peak)
+        } else {
+            f32::NEG_INFINITY
+        };
+        if peak_db > ceiling_db {
+            let ceiling_lin = libm::powf(10.0, ceiling_db / 20.0);
+            let gain = (ceiling_lin / peak).clamp(0.0, 1.0);
+            math::scale_in_place(&mut output.samples, gain);
+            output.digest = RenderOutput::digest_of(&output.samples);
+        }
+    }
     // Apply lossy headroom attenuation BEFORE receipt measurement so clippedSamples,
     // truePeakDbtp, and integratedLufs reflect the encoded MP3/OGG PCM rather than pre-attenuated samples.
     let mut lossy_headroom_warning: Option<Value> = None;
@@ -5774,6 +5811,7 @@ pub fn track_contributions_with_progress(
         max_passes: None,
         auto_headroom_peak_db_bits: None,
         disable_corrections: false,
+        auto_limiter: false,
         tail_seconds_bits: None,
         pre_roll_seconds_bits: None,
     };

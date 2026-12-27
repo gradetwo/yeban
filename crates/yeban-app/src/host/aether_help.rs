@@ -341,6 +341,8 @@ pub fn wire_aether_callbacks(ui: &MainWindow) {
                 ui.invoke_track_instrument_change(track_id, "fx:compressor".into());
             } else if lower.contains("limiter") || name.as_str().contains("限制") {
                 ui.invoke_track_instrument_change(track_id, "fx:limiter".into());
+            } else if lower.contains("gate") || name.as_str().contains("噪声门") {
+                ui.invoke_track_instrument_change(track_id, "fx:gate".into());
             } else if lower.contains("pro-q")
                 || lower.contains("eq")
                 || name.as_str().contains("均衡")
@@ -2661,6 +2663,29 @@ pub fn commit_device_param(
         report_rejected(ui, "设备参数");
         return false;
     }
+    // Forward live parameter updates to isolated external plugin subprocesses (lock-free SHM).
+    let ext_target = port.with_project(|project| {
+        let track = project.tracks.get(&track_id)?;
+        let dev = track.devices.get(slot_index)?;
+        if matches!(dev.kind, yeban_model::DeviceKind::ExternalEffect) {
+            let pid = dev.params.get(param_index)?.param_id?;
+            let is_clap = dev
+                .plugin
+                .as_ref()
+                .is_some_and(|p| p.path.to_ascii_lowercase().ends_with(".clap"));
+            Some((dev.id, pid, is_clap))
+        } else {
+            None
+        }
+    });
+    if let Some(Some((device_id, param_id, is_clap))) = ext_target {
+        let norm = f64::from(value.clamp(0.0, 1.0));
+        if is_clap {
+            let _ = crate::clap_live::set_live_clap_effect_param(device_id, param_id, norm);
+        } else {
+            let _ = crate::vst3_live::set_live_vst3_effect_param(device_id, param_id, norm);
+        }
+    }
     refresh_undo_window(ui, port, false);
     refresh_display_device_rack(ui, port);
     true
@@ -3819,6 +3844,10 @@ pub fn wire_aether_actions(
                     .unwrap_or(yeban_engine::mixer::SoloMode::Sip);
                 engine.borrow().set_solo_mode(mode);
                 ui.set_control_room_solo_mode(mode.as_name().into());
+                ui.set_control_room_cue_on_main(!matches!(
+                    mode,
+                    yeban_engine::mixer::SoloMode::Sip
+                ));
                 update_control_room_status(&ui, mode.as_name());
             }
         }
@@ -3866,6 +3895,18 @@ pub fn wire_aether_actions(
                     .borrow()
                     .set_talkback_dim(ui.get_control_room_talkback_dim());
                 update_control_room_status(&ui, "TB-DIM");
+            }
+        }
+    });
+    ui.on_control_room_toggle_cue_on_main({
+        let w = weak.clone();
+        let engine = Rc::clone(&engine);
+        move || {
+            if let Some(ui) = w.upgrade() {
+                engine
+                    .borrow()
+                    .set_cue_audition_on_main(ui.get_control_room_cue_on_main());
+                update_control_room_status(&ui, "CUE-MAIN");
             }
         }
     });
@@ -5863,7 +5904,14 @@ pub(super) fn publish_timeline_blocks_window(
         && outer.row_count() == by_track.len()
     {
         for (track_index, next_row) in by_track.into_iter().enumerate() {
-            let updated_in_place = outer.row_data(track_index).is_some_and(|existing_row| {
+            let existing = outer.row_data(track_index);
+            if let Some(ref existing_row) = existing
+                && existing_row.row_count() == 0
+                && next_row.is_empty()
+            {
+                continue;
+            }
+            let updated_in_place = existing.is_some_and(|existing_row| {
                 update_model_in_place(&existing_row, &next_row, timeline_block_equal, Clone::clone)
             });
             if !updated_in_place {

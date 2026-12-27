@@ -7611,3 +7611,129 @@ msgstr "Outil de sélection : double-cliquez pour dessiner une note, ou appuyez 
 
 msgid "鼓组 SFZ「{}」存在不可读采样（{}），请在音源管理中下载采样包"
 msgstr "Le SFZ de batterie « {} » contient des échantillons illisibles ({}) ; veuillez télécharger le pack d’échantillons dans la bibliothèque sonore."
+
+msgid "CLAP 插件「{}」原生窗口接入中；当前可在设备卡旋钮实时调参"
+msgstr "L'éditeur natif pour le plugin CLAP « {} » arrive bientôt ; réglez les paramètres en direct sur la carte."
+
+msgid "Cue 试听路由至主输出（双声道声卡折返）"
+msgstr "Router l'écoute Cue vers la sortie principale (stéréo 2 canaux)"
+
+msgid "Cue→主输出：关"
+msgstr "Cue→Main : Arrêt"
+
+msgid "Cue→主输出：开"
+msgstr "Cue→Main : Marche"
+
+msgid "[编曲] 片段增益已设为 {} dB（⚠ 轨道累计增益 +{} dB，超过 +6 dB 削波风险）"
+msgstr "[Arrangement] Gain du clip réglé à {} dB (⚠ gain cumulé de piste +{} dB > +6 dB)"
+
+msgid "一键打开离线内置演示（6 轨示例），或浏览官方在线演示包"
+msgstr "Ouvrez la démo intégrée hors ligne (6 pistes) en un clic ou parcourez les packs officiels"
+
+msgid "为当前聚焦轨道插入噪声门 Noise Gate"
+msgstr "Insérer un Noise Gate sur la piste active"
+
+msgid "为当前轨插入噪声门 Noise Gate"
+msgstr "Insérer un Noise Gate sur la piste courante"
+
+msgid "从播放头起 Comp 选用 Take {}"
+msgstr "Utiliser la prise {} à partir de la tête de lecture"
+
+msgid "先听演示工程？"
+msgstr "Écouter d'abord un projet de démonstration ?"
+
+msgid "内置设备参数已在当前设备卡直接调节，无独立原生窗口"
+msgstr "Les paramètres intégrés se règlent directement sur cette carte (sans fenêtre native séparée)"
+
+msgid "删除第 {} 个 Comp 选段"
+msgstr "Supprimer la région de comp {}"
+
+msgid "噪声门"
+msgstr "Gate"
+
+msgid "多录音条组目前仅支持音频片段"
+msgstr "Les groupes de prises ne prennent actuellement en charge que les clips audio"
+
+msgid "多轨批量操作栏"
+msgstr "Barre d'actions par lot multipiste"
+
+msgid "已打开「{}」原生编辑器窗口"
+msgstr "Fenêtre native de l'éditeur ouverte pour « {} »"
+
+msgid "已置顶「{}」原生编辑器窗口"
+msgstr "Fenêtre native de l'éditeur mise au premier plan pour « {} »"
+
+msgid "已选 {} 轨"
+msgstr "{} pistes sélectionnées"
+
+msgid "当前 Comp 编排选段 ({})"
+msgstr "Régions de comp ({})"
+
+msgid "当前平台暂不支持嵌入「{}」原生编辑器窗口；可直接使用设备卡参数旋钮实时调参"
+msgstr "L'intégration native de « {} » n'est pas encore prise en charge sur cette plateforme ; utilisez les boutons de la carte"
+
+msgid "录音已落：{} 轨独立分轨资产（{}），起点 {} tick；{}。"
+msgstr "Enregistrement enregistré : {} pistes avec fichiers distincts ({}), début {} ticks ; {}."
+
+msgid "循环片段暂不支持多录音条组，请先关闭循环"
+msgstr "Les clips en boucle ne prennent pas en charge les groupes de prises ; désactivez la boucle"
+
+msgid "打开内置演示"
+msgstr "Ouvrir la démo intégrée"
+
+msgid "打开外部插件原生编辑器窗口"
+msgstr "Ouvrir la fenêtre native du plugin externe"
+
+msgid "打开插件界面"
+msgstr "Ouvrir l'interface du plugin"
+
+msgid "打开设备原生界面 {}"
+msgstr "Ouvrir l'interface native de {}"
+
+msgid "批量删除选中轨道"
+msgstr "Supprimer les pistes sélectionnées"
+
+msgid "批量独奏选中轨道"
+msgstr "Basculer le solo des pistes sélectionnées"
+
+msgid "批量静音选中轨道"
+msgstr "Basculer le mute des pistes sélectionnées"
+
+msgid "插件「{}」未提供可用原生界面：{}"
+msgstr "Le plugin « {} » n'a pas fourni d'interface native utilisable : {}"
+
+msgid "无头模式无法打开外部插件「{}」的原生窗口"
+msgstr "Impossible d'ouvrir la fenêtre native de « {} » en mode headless"
+
+msgid "暂无音符 · 双击网格或按 2 切换铅笔工具画音符（点击左侧琴键试听）"
+msgstr "Aucune note · Double-cliquez sur la grille ou appuyez sur 2 (Crayon) pour dessiner (touches à gauche pour écouter)"
+
+msgid "浏览演示包"
+msgstr "Parcourir les démos"
+
+msgid "立即打开内置演示"
+msgstr "Ouvrir démo intégrée"
+
+msgid "立即打开内置演示工程"
+msgstr "Ouvrir immédiatement le projet de démo intégré"
+
+msgid "设备身份不是合法的 ULID 文本"
+msgstr "L'identifiant du périphérique n'est pas un ULID valide"
+
+msgid "请求失败：TLS 证书校验未通过，已下载 {} 字节{}；若在企业代理或自定义 CA 环境，请先确认代理设置无误、且自定义 CA 已加入系统信任，再点击重试或切换其他工程。"
+msgstr "Échec de la requête : échec de vérification du certificat TLS ({} octets téléchargés{}). Vérifiez le proxy ou l'AC personnalisée puis cliquez sur Réessayer ou changez de projet."
+
+msgid "选中音符升八度 (+12 半音)"
+msgstr "Transposer les notes sélectionnées +1 octave (+12 demi-tons)"
+
+msgid "选中音符升半音 (+1 半音)"
+msgstr "Transposer les notes sélectionnées +1 demi-ton"
+
+msgid "选中音符降八度 (-12 半音)"
+msgstr "Transposer les notes sélectionnées -1 octave (-12 demi-tons)"
+
+msgid "选中音符降半音 (-1 半音)"
+msgstr "Transposer les notes sélectionnées -1 demi-ton"
+
+msgid "选段至此"
+msgstr "Comp ici"

@@ -1415,6 +1415,8 @@ pub struct Vst3Instance {
     sample_size: i32,
     /// 累计已处理采样帧，供 `ProcessContext` 上报连续播放时间（防止依赖上下文的 VST3 静音）。
     project_time_samples: i64,
+    /// Queued live parameter updates (sent via `IParameterChanges` on next process call).
+    pending_param_changes: Vec<(u32, f64)>,
     scratch: AudioScratch,
 }
 
@@ -1604,6 +1606,7 @@ impl Vst3Instance {
                 max_block: 0,
                 sample_size: SAMPLE_32,
                 project_time_samples: 0,
+                pending_param_changes: Vec::new(),
                 scratch: AudioScratch::default(),
             }),
             Err(error) => {
@@ -2155,20 +2158,36 @@ impl PluginInstance for Vst3Instance {
     }
 
     fn set_parameter(&mut self, id: u32, value: f64) -> Result<(), HostError> {
-        if self.active {
-            return Err(HostError::SetParameterWhileActive);
+        let clamped = value.clamp(0.0, 1.0);
+        if !clamped.is_finite() {
+            return Err(HostError::Other(format!(
+                "non-finite parameter value for id {id}"
+            )));
         }
-        let Some(ctrl) = self.controller else {
+        if let Some(ctrl) = self.controller {
+            // SAFETY: `ctrl` is this instance's valid controller pointer.
+            unsafe {
+                let vtbl = vtbl::<EditControllerVtbl>(ctrl);
+                let code = (vtbl.set_param_normalized)(ctrl, id, clamped);
+                if !self.active {
+                    check("setParamNormalized", code)?;
+                }
+            }
+        } else if !self.active {
             return Err(HostError::InterfaceMissing("IEditController"));
-        };
-        // SAFETY: `ctrl` 是本实例的控制器指针。
-        unsafe {
-            let vtbl = vtbl::<EditControllerVtbl>(ctrl);
-            check(
-                "setParamNormalized",
-                (vtbl.set_param_normalized)(ctrl, id, value),
-            )
         }
+        if self.active {
+            if let Some(slot) = self
+                .pending_param_changes
+                .iter_mut()
+                .find(|(existing_id, _)| *existing_id == id)
+            {
+                slot.1 = clamped;
+            } else {
+                self.pending_param_changes.push((id, clamped));
+            }
+        }
+        Ok(())
     }
 
     fn save_state(&mut self) -> Result<PluginState, HostError> {
@@ -2339,6 +2358,27 @@ impl PluginInstance for Vst3Instance {
                     existing.points.sort_by_key(|p| p.sample_offset);
                 } else {
                     bend_queues.push(cc_queue);
+                }
+            }
+            bend_queues.sort_by_key(|q| q.param_id);
+        }
+        if !self.pending_param_changes.is_empty() {
+            let pending = std::mem::take(&mut self.pending_param_changes);
+            for (param_id, value) in pending {
+                if let Some(existing) = bend_queues.iter_mut().find(|q| q.param_id == param_id) {
+                    existing.points.push(ParamPoint {
+                        sample_offset: 0,
+                        value,
+                    });
+                    existing.points.sort_by_key(|p| p.sample_offset);
+                } else {
+                    bend_queues.push(ParamQueueData {
+                        param_id,
+                        points: vec![ParamPoint {
+                            sample_offset: 0,
+                            value,
+                        }],
+                    });
                 }
             }
             bend_queues.sort_by_key(|q| q.param_id);
@@ -2538,7 +2578,28 @@ impl PluginInstance for Vst3Instance {
                 _ => None,
             })
             .collect();
-        let bend_queues = self.bend_param_queues(&bends, frames);
+        let mut bend_queues = self.bend_param_queues(&bends, frames);
+        if !self.pending_param_changes.is_empty() {
+            let pending = std::mem::take(&mut self.pending_param_changes);
+            for (param_id, value) in pending {
+                if let Some(existing) = bend_queues.iter_mut().find(|q| q.param_id == param_id) {
+                    existing.points.push(ParamPoint {
+                        sample_offset: 0,
+                        value,
+                    });
+                    existing.points.sort_by_key(|p| p.sample_offset);
+                } else {
+                    bend_queues.push(ParamQueueData {
+                        param_id,
+                        points: vec![ParamPoint {
+                            sample_offset: 0,
+                            value,
+                        }],
+                    });
+                }
+            }
+            bend_queues.sort_by_key(|q| q.param_id);
+        }
         match self.sample_size {
             SAMPLE_32 => {
                 // 输入指针：VST3 契约里输入与输出片分离时插件 ⛔ 不得写输入；

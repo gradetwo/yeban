@@ -489,8 +489,7 @@ impl WavExportReport {
             "Ogg Vorbis, quality 4.0"
         };
         Some(format!(
-            "⚠ 有损编码（{settings}）：交付物不是母带 —— 抖动 / 位深 / BWF 与 ADM 元数据都不适用；\
-             要母带请导出 wav / rf64 / bw64"
+            "⚠ 有损编码（{settings}）：实测真峰值/响度为编码前 PCM 读数（编码前按 -1.0 dBTP 留余量），有损解码后峰值可能略有变化；抖动/位深/BWF/ADM 不适用，母带请导出 wav/rf64/bw64"
         ))
     }
 
@@ -2533,7 +2532,7 @@ pub fn export_wav_with_sfz_file_and_assets_to_target_range_cancellable_with_adm<
             adm.as_ref(),
             cancel.as_deref(),
             progress,
-            preflight_true_peak_dbtp,
+            true_peak_dbtp.or(preflight_true_peak_dbtp),
         )?;
     if let Some(sink) = progress {
         sink.report(1000, 1000);

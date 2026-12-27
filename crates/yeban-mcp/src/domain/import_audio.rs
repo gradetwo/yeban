@@ -176,6 +176,18 @@ impl AudioImport {
                 "message": "identical audio clip and placement already exist; no project change was applied",
             }));
         }
+        if gain_db > 6.0 {
+            warnings.push(serde_json::json!({
+                "code": "highGainHeadroomRisk",
+                "severity": "warning",
+                "blocking": false,
+                "clipId": self.clip.id.to_canonical_string(),
+                "clipGainMaxDb": gain_db,
+                "message": format!(
+                    "imported audio clip has gainDb +{gain_db:.1} dB (> +6.0 dB headroom risk); verify master peak before export"
+                ),
+            }));
+        }
         Ok(serde_json::json!({
             "imported": true,
             "created": self.clip_created(),

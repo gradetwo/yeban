@@ -851,6 +851,7 @@ mod tests {
                 name: "trim_db".to_owned(),
                 value: 1.0,
                 unit: None,
+                param_id: None,
             }],
             ..Default::default()
         });
@@ -862,11 +863,13 @@ mod tests {
                     name: "eq_low_gain".to_owned(),
                     value: 2.0,
                     unit: None,
+                    param_id: None,
                 },
                 ParameterValue {
                     name: "threshold_db".to_owned(),
                     value: -12.0,
                     unit: None,
+                    param_id: None,
                 },
             ],
             ..Default::default()

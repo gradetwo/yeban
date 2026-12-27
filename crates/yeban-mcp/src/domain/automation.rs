@@ -288,23 +288,44 @@ impl AutomationEdit {
             },
         });
         if let Value::Object(map) = &mut data {
+            let mut warnings: Vec<Value> = Vec::new();
             if !self.applied_in_offline_render {
                 let reason = self
                     .residual_reason
                     .map_or("notApplied", LaneResidual::as_str);
-                map.insert(
-                    "warnings".to_owned(),
-                    serde_json::json!([{
-                        "code": "automationLanesNotApplied",
-                        "severity": "warning",
-                        "blocking": false,
-                        "reason": reason,
-                        "message": format!(
-                            "automation lane `{}` is not applied in offline render (reason: {reason})",
-                            self.target_label
-                        ),
-                    }]),
-                );
+                warnings.push(serde_json::json!({
+                    "code": "automationLanesNotApplied",
+                    "severity": "warning",
+                    "blocking": false,
+                    "reason": reason,
+                    "message": format!(
+                        "automation lane `{}` is not applied in offline render (reason: {reason})",
+                        self.target_label
+                    ),
+                }));
+            }
+            if matches!(self.target, AutomationTarget::TrackVolume { .. })
+                && let Some(max_db) = self
+                    .writes
+                    .iter()
+                    .map(|w| w.value)
+                    .filter(|v| v.is_finite())
+                    .reduce(f32::max)
+                && max_db > 6.0
+            {
+                warnings.push(serde_json::json!({
+                    "code": "highGainHeadroomRisk",
+                    "severity": "warning",
+                    "blocking": false,
+                    "trackId": self.track_id.to_canonical_string(),
+                    "automationVolumeMaxDb": max_db,
+                    "message": format!(
+                        "TrackVolume automation writes +{max_db:.1} dB (> +6.0 dB headroom risk); verify master peak before export"
+                    ),
+                }));
+            }
+            if !warnings.is_empty() {
+                map.insert("warnings".to_owned(), Value::Array(warnings));
             }
             map.insert(
                 "nextStep".to_owned(),

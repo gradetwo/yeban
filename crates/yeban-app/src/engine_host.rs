@@ -2137,6 +2137,7 @@ impl EngineHost {
                 out.clap_live.push(live);
             }
         }
+        crate::clap_live::sync_live_clap_params_from_project(project);
         for spec in crate::clap_live::all_clap_instrument_specs(project) {
             if is_cancelled() {
                 break;
@@ -2155,6 +2156,7 @@ impl EngineHost {
                 }
             }
         }
+        crate::vst3_live::sync_live_vst3_params_from_project(project);
         for spec in crate::vst3_live::all_vst3_instrument_specs(project) {
             if is_cancelled() {
                 break;
@@ -4356,6 +4358,17 @@ impl EngineHost {
         self.monitor_controls.set_solo_mode(mode);
         self.monitor_controls
             .set_cue_audition_on_main(!matches!(mode, SoloMode::Sip));
+    }
+
+    /// Manually toggle whether Cue/PFL/AFL folds back onto stereo Main output (ch 1-2).
+    pub fn set_cue_audition_on_main(&self, enabled: bool) {
+        self.monitor_controls.set_cue_audition_on_main(enabled);
+    }
+
+    /// Whether Cue/PFL/AFL currently folds back onto stereo Main output (ch 1-2).
+    #[must_use]
+    pub fn cue_audition_on_main(&self) -> bool {
+        self.monitor_controls.cue_audition_on_main()
     }
 
     /// 当前独奏监听模式。

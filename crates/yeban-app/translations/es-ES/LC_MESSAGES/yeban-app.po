@@ -1201,7 +1201,7 @@ msgid "{}工具"
 msgstr "Herramienta {}"
 
 msgid "卷帘吸附"
-msgstr "Snap del piano roll"
+msgstr "Ajuste del piano roll"
 
 msgid "卷帘吸附与音域状态"
 msgstr "Estado de ajuste y rango del Piano Roll"
@@ -3781,10 +3781,10 @@ msgid "结论"
 msgstr "Veredicto"
 
 msgid "编排层吸附开关"
-msgstr "Snap de arreglo"
+msgstr "Ajuste de arreglo"
 
 msgid "编排层吸附： 开时剪辑按所选网格拖动，关时自由拖动"
-msgstr "Snap: los clips siguen la rejilla si está activo, libres si no"
+msgstr "Ajuste: los clips siguen la rejilla si está activo, libres si no"
 
 msgid "编排层网格精度"
 msgstr "Tamaño de rejilla"
@@ -7611,3 +7611,129 @@ msgstr "Herramienta de selección: haz doble clic para dibujar una nota o pulsa 
 
 msgid "鼓组 SFZ「{}」存在不可读采样（{}），请在音源管理中下载采样包"
 msgstr "El SFZ de batería «{}» tiene muestras ilegibles ({}); descarga el paquete de muestras en la Biblioteca de sonidos."
+
+msgid "CLAP 插件「{}」原生窗口接入中；当前可在设备卡旋钮实时调参"
+msgstr "El editor nativo para el plugin CLAP «{}» está en desarrollo; ajusta los parámetros en vivo en la tarjeta."
+
+msgid "Cue 试听路由至主输出（双声道声卡折返）"
+msgstr "Enrutar escucha Cue a la salida principal (2 canales)"
+
+msgid "Cue→主输出：关"
+msgstr "Cue→Main: No"
+
+msgid "Cue→主输出：开"
+msgstr "Cue→Main: Sí"
+
+msgid "[编曲] 片段增益已设为 {} dB（⚠ 轨道累计增益 +{} dB，超过 +6 dB 削波风险）"
+msgstr "[Arreglo] Ganancia del clip en {} dB (⚠ ganancia acumulada de pista +{} dB supera +6 dB)"
+
+msgid "一键打开离线内置演示（6 轨示例），或浏览官方在线演示包"
+msgstr "Abre la demo integrada sin conexión (6 pistas) en un clic o explora los paquetes oficiales"
+
+msgid "为当前聚焦轨道插入噪声门 Noise Gate"
+msgstr "Insertar puerta de ruido (Noise Gate) en la pista enfocada"
+
+msgid "为当前轨插入噪声门 Noise Gate"
+msgstr "Insertar Noise Gate en la pista actual"
+
+msgid "从播放头起 Comp 选用 Take {}"
+msgstr "Asignar Take {} desde el cabezal"
+
+msgid "先听演示工程？"
+msgstr "¿Quieres escuchar un proyecto demo primero?"
+
+msgid "内置设备参数已在当前设备卡直接调节，无独立原生窗口"
+msgstr "Los parámetros internos se editan directamente en esta tarjeta (sin ventana nativa aparte)"
+
+msgid "删除第 {} 个 Comp 选段"
+msgstr "Eliminar región de comp {}"
+
+msgid "噪声门"
+msgstr "Puerta"
+
+msgid "多录音条组目前仅支持音频片段"
+msgstr "Los grupos de tomas solo admiten clips de audio por ahora"
+
+msgid "多轨批量操作栏"
+msgstr "Barra de acciones por lotes para pistas"
+
+msgid "已打开「{}」原生编辑器窗口"
+msgstr "Ventana nativa del editor abierta para «{}»"
+
+msgid "已置顶「{}」原生编辑器窗口"
+msgstr "Ventana nativa del editor enfocada para «{}»"
+
+msgid "已选 {} 轨"
+msgstr "{} pistas seleccionadas"
+
+msgid "当前 Comp 编排选段 ({})"
+msgstr "Regiones de comp ({})"
+
+msgid "当前平台暂不支持嵌入「{}」原生编辑器窗口；可直接使用设备卡参数旋钮实时调参"
+msgstr "La incrustación nativa de «{}» aún no está disponible en esta plataforma; usa las perillas de la tarjeta"
+
+msgid "录音已落：{} 轨独立分轨资产（{}），起点 {} tick；{}。"
+msgstr "Grabación guardada: {} pistas con activos separados ({}), inicio {} ticks; {}."
+
+msgid "循环片段暂不支持多录音条组，请先关闭循环"
+msgstr "Los clips en bucle no admiten grupos de tomas; desactiva el bucle primero"
+
+msgid "打开内置演示"
+msgstr "Abrir demo integrada"
+
+msgid "打开外部插件原生编辑器窗口"
+msgstr "Abrir ventana nativa del plugin externo"
+
+msgid "打开插件界面"
+msgstr "Abrir interfaz del plugin"
+
+msgid "打开设备原生界面 {}"
+msgstr "Abrir interfaz nativa de {}"
+
+msgid "批量删除选中轨道"
+msgstr "Eliminar pistas seleccionadas"
+
+msgid "批量独奏选中轨道"
+msgstr "Alternar solo en pistas seleccionadas"
+
+msgid "批量静音选中轨道"
+msgstr "Alternar silencio en pistas seleccionadas"
+
+msgid "插件「{}」未提供可用原生界面：{}"
+msgstr "El plugin «{}» no proporcionó una interfaz nativa utilizable: {}"
+
+msgid "无头模式无法打开外部插件「{}」的原生窗口"
+msgstr "No se puede abrir la ventana nativa de «{}» en modo headless"
+
+msgid "暂无音符 · 双击网格或按 2 切换铅笔工具画音符（点击左侧琴键试听）"
+msgstr "Sin notas · Doble clic en la rejilla o pulsa 2 (Lápiz) para dibujar (teclas a la izquierda para escuchar)"
+
+msgid "浏览演示包"
+msgstr "Ver demos"
+
+msgid "立即打开内置演示"
+msgstr "Abrir demo integrada"
+
+msgid "立即打开内置演示工程"
+msgstr "Abrir proyecto demo integrado inmediatamente"
+
+msgid "设备身份不是合法的 ULID 文本"
+msgstr "El ID del dispositivo no es un ULID válido"
+
+msgid "请求失败：TLS 证书校验未通过，已下载 {} 字节{}；若在企业代理或自定义 CA 环境，请先确认代理设置无误、且自定义 CA 已加入系统信任，再点击重试或切换其他工程。"
+msgstr "Solicitud fallida: error de verificación del certificado TLS ({} bytes descargados{}). Revisa el proxy o CA personalizada y pulsa Reintentar o cambia de proyecto."
+
+msgid "选中音符升八度 (+12 半音)"
+msgstr "Transponer notas seleccionadas +1 octava (+12 semitonos)"
+
+msgid "选中音符升半音 (+1 半音)"
+msgstr "Transponer notas seleccionadas +1 semitono"
+
+msgid "选中音符降八度 (-12 半音)"
+msgstr "Transponer notas seleccionadas -1 octava (-12 semitonos)"
+
+msgid "选中音符降半音 (-1 半音)"
+msgstr "Transponer notas seleccionadas -1 semitono"
+
+msgid "选段至此"
+msgstr "Comp aquí"

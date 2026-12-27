@@ -6,9 +6,12 @@ export component TakesPanelDialog inherits Rectangle {
     in property <[string]> take-labels: [];
     in property <int> active-take: 0;
     in property <int> comp-region-count: 0;
+    in property <[string]> comp-region-labels: [];
     in property <string> status-text: "";
 
     callback select-take(int);
+    callback comp-take-at-playhead(int);
+    callback remove-comp-region(int);
     callback duplicate-active-take();
     callback clear-comp-regions();
     callback dissolve-group();
@@ -230,6 +233,29 @@ export component TakesPanelDialog inherits Rectangle {
                                     vertical-alignment: center;
                                 }
                                 Rectangle {
+                                    width: 68px;
+                                    height: 22px;
+                                    border-radius: Tokens.radius-sm;
+                                    border-width: 1px;
+                                    border-color: Tokens.accent;
+                                    background: Tokens.accent.with-alpha(0.14);
+                                    accessible-role: button;
+                                    accessible-id: "take-item-" + idx + "-comp";
+                                    accessible-label: @tr("从播放头起 Comp 选用 Take {}", idx + 1);
+                                    accessible-action-default => { root.comp-take-at-playhead(idx); }
+                                    UiText {
+                                        text: @tr("选段至此");
+                                        color: Tokens.accent;
+                                        font-size: Tokens.font-size-xs;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                    }
+                                    TouchArea {
+                                        mouse-cursor: MouseCursor.pointer;
+                                        clicked => { root.comp-take-at-playhead(idx); }
+                                    }
+                                }
+                                Rectangle {
                                     width: 72px;
                                     height: 22px;
                                     border-radius: Tokens.radius-sm;
@@ -250,6 +276,65 @@ export component TakesPanelDialog inherits Rectangle {
                                     TouchArea {
                                         mouse-cursor: MouseCursor.pointer;
                                         clicked => { root.select-take(idx); }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if root.comp-region-labels.length > 0 : Rectangle {
+                    height: Math.min(92px, 24px + root.comp-region-labels.length * 22px);
+                    border-radius: Tokens.radius-sm;
+                    border-width: 1px;
+                    border-color: Tokens.line;
+                    background: Tokens.bg-lane2;
+                    VerticalLayout {
+                        padding: 6px;
+                        spacing: 3px;
+                        UiText {
+                            text: @tr("当前 Comp 编排选段 ({})", root.comp-region-labels.length);
+                            color: Tokens.ink-1;
+                            font-size: Tokens.font-size-xs;
+                        }
+                        Flickable {
+                            vertical-stretch: 1;
+                            content-height: comp-list.preferred-height;
+                            comp-list := VerticalLayout {
+                                spacing: 2px;
+                                for lbl[ridx] in root.comp-region-labels : HorizontalLayout {
+                                    height: 20px;
+                                    spacing: 6px;
+                                    UiMonoText {
+                                        text: lbl;
+                                        color: Tokens.ink-1;
+                                        font-size: Tokens.font-size-xs;
+                                        horizontal-stretch: 1;
+                                        overflow: elide;
+                                        vertical-alignment: center;
+                                    }
+                                    Rectangle {
+                                        width: 20px;
+                                        height: 18px;
+                                        border-radius: 3px;
+                                        border-width: 1px;
+                                        border-color: Tokens.line;
+                                        background: Tokens.bg-panel;
+                                        accessible-role: button;
+                                        accessible-id: "comp-region-" + ridx + "-remove";
+                                        accessible-label: @tr("删除第 {} 个 Comp 选段", ridx + 1);
+                                        accessible-action-default => { root.remove-comp-region(ridx); }
+                                        UiText {
+                                            text: "×";
+                                            color: Tokens.ink-2;
+                                            font-size: Tokens.font-size-xs;
+                                            horizontal-alignment: center;
+                                            vertical-alignment: center;
+                                        }
+                                        TouchArea {
+                                            mouse-cursor: MouseCursor.pointer;
+                                            clicked => { root.remove-comp-region(ridx); }
+                                        }
                                     }
                                 }
                             }

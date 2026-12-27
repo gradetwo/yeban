@@ -550,6 +550,10 @@ pub struct ParameterValue {
     /// 物理单位（如 `dB` / `Hz` / `%`）。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unit: Option<String>,
+    /// Optional host-native parameter ID (VST3 `ParamID` / CLAP `clap_id`) so
+    /// external plugin parameter tweaks map reliably in live and offline hosts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub param_id: Option<u32>,
 }
 
 impl ParameterValue {

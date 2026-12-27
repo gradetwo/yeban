@@ -136,6 +136,16 @@ impl PluginEditor {
         &self.parent
     }
 
+    /// Show the native plugin editor window non-modally on the macOS main thread.
+    #[cfg(target_os = "macos")]
+    pub fn show(&self) {
+        if let Some(mtm) = MainThreadMarker::new() {
+            let app = NSApplication::sharedApplication(mtm);
+            app.activate();
+        }
+        self.window.makeKeyAndOrderFront(None);
+    }
+
     /// 以模态窗口运行编辑器，直到用户关闭它（真实用户入口）。
     #[cfg(target_os = "macos")]
     pub fn run_modal(&self) {

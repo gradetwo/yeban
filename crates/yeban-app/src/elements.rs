@@ -1193,6 +1193,12 @@ impl ElementRegistry {
                 "对讲时自动压低主监听",
             ),
             (
+                "control-room-cue-on-main",
+                ElementKind::Button,
+                "control_room.slint",
+                "Cue 试听路由至主输出（双声道声卡折返）",
+            ),
+            (
                 "send-strip",
                 ElementKind::Region,
                 "lower_dock.slint",

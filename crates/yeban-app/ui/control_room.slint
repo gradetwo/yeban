@@ -13,6 +13,7 @@ export component ControlRoomMeters inherits Rectangle {
     in-out property <bool> cue-mute: false;
     in-out property <bool> talkback-active: false;
     in-out property <bool> talkback-dim: true;
+    in-out property <bool> cue-on-main: false;
     in-out property <float> master-meter-l: 0.68;
     in-out property <float> master-meter-r: 0.64;
     in-out property <bool> master-meter-over: false;
@@ -27,6 +28,7 @@ export component ControlRoomMeters inherits Rectangle {
     callback toggle-cue-mute();
     callback toggle-talkback();
     callback toggle-talkback-dim();
+    callback toggle-cue-on-main();
     callback execute-action(string);
 
     width: root.panel-width;
@@ -77,6 +79,26 @@ export component ControlRoomMeters inherits Rectangle {
                                 if root.is-side {
                                     root.is-side = false;
                                     root.toggle-side();
+                                }
+                                if root.solo-mode != "sip" {
+                                    root.solo-mode = "sip";
+                                    root.set-solo-mode("sip");
+                                }
+                                if root.cue-mute {
+                                    root.cue-mute = false;
+                                    root.toggle-cue-mute();
+                                }
+                                if root.cue-gain != 1.0 {
+                                    root.cue-gain = 1.0;
+                                    root.set-cue-gain(1.0);
+                                }
+                                if root.talkback-active {
+                                    root.talkback-active = false;
+                                    root.toggle-talkback();
+                                }
+                                if root.cue-on-main {
+                                    root.cue-on-main = false;
+                                    root.toggle-cue-on-main();
                                 }
                                 root.execute-action("master-reset-fader");
                             }
@@ -568,6 +590,33 @@ export component ControlRoomMeters inherits Rectangle {
                             root.talkback-dim = !root.talkback-dim;
                             root.toggle-talkback-dim();
                         }
+                    }
+                }
+            }
+
+            // Explicit Cue -> Main foldback toggle (for 2ch interfaces)
+            Rectangle {
+                height: 20px;
+                border-radius: 3px;
+                border-width: 1px;
+                border-color: root.cue-on-main ? Theme.status-warn : Theme.border-subtle;
+                background: root.cue-on-main ? Theme.status-warn.with-alpha(0.20) : Tokens.bg-lane2;
+                accessible-role: button;
+                accessible-id: "control-room-cue-on-main";
+                accessible-label: @tr("Cue 试听路由至主输出（双声道声卡折返）");
+                Text {
+                    text: root.cue-on-main ? @tr("Cue→主输出：开") : @tr("Cue→主输出：关");
+                    font-family: Tokens.font-ui;
+                    font-size: 9.5px;
+                    color: root.cue-on-main ? Theme.status-warn : Tokens.skin-text-body;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                TouchArea {
+                    mouse-cursor: MouseCursor.pointer;
+                    clicked => {
+                        root.cue-on-main = !root.cue-on-main;
+                        root.toggle-cue-on-main();
                     }
                 }
             }

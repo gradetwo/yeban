@@ -145,6 +145,7 @@ pub fn builtin_modal_device(id: EntityId) -> DeviceDefinition {
                 name: (*name).to_owned(),
                 value: *value,
                 unit: unit.map(str::to_owned),
+                param_id: None,
             })
             .collect(),
         latency_samples: 0,
@@ -181,6 +182,7 @@ pub fn builtin_instrument_device(id: EntityId) -> DeviceDefinition {
                 name: (*name).to_owned(),
                 value: *value,
                 unit: unit.map(str::to_owned),
+                param_id: None,
             })
             .collect(),
         latency_samples: 0,

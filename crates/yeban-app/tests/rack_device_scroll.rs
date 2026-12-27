@@ -41,6 +41,7 @@ fn effect_device(id: &str, name: &str, param_name: &str, value: f32) -> DeviceDe
             name: param_name.to_owned(),
             value,
             unit: None,
+            param_id: None,
         }],
         latency_samples: 0,
         plugin: None,

@@ -84,6 +84,7 @@ fn build_project(kit: &KitChoice, key: u8) -> (YebanProjectV1, EntityId) {
                         name: name.clone(),
                         value: *value,
                         unit: None,
+                        param_id: None,
                     })
                     .collect(),
                 latency_samples: 0,

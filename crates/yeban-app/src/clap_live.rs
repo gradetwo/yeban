@@ -76,6 +76,66 @@ impl ExternalEffect for ClapLiveEffect {
     }
 }
 
+fn live_clap_effect_shm_map() -> &'static std::sync::Mutex<
+    std::collections::BTreeMap<yeban_model::EntityId, yeban_plugin_host::realtime::SharedRealtime>,
+> {
+    static MAP: std::sync::OnceLock<
+        std::sync::Mutex<
+            std::collections::BTreeMap<
+                yeban_model::EntityId,
+                yeban_plugin_host::realtime::SharedRealtime,
+            >,
+        >,
+    > = std::sync::OnceLock::new();
+    MAP.get_or_init(|| std::sync::Mutex::new(std::collections::BTreeMap::new()))
+}
+
+fn register_live_clap_effect_shm(
+    device_id: yeban_model::EntityId,
+    shm: yeban_plugin_host::realtime::SharedRealtime,
+) {
+    if let Ok(mut map) = live_clap_effect_shm_map().lock() {
+        map.insert(device_id, shm);
+    }
+}
+
+/// Push a live parameter update directly into an active isolated CLAP effect's
+/// lock-free shared-memory ring (zero teardown, zero mutex on RT thread).
+#[must_use]
+pub fn set_live_clap_effect_param(
+    device_id: yeban_model::EntityId,
+    param_id: u32,
+    normalized: f64,
+) -> bool {
+    let shm = live_clap_effect_shm_map()
+        .lock()
+        .ok()
+        .and_then(|map| map.get(&device_id).cloned());
+    shm.is_some_and(|s| s.push_param_update(param_id, normalized))
+}
+
+/// Replay saved `device.params` onto every currently registered live CLAP effect.
+pub fn sync_live_clap_params_from_project(project: &YebanProjectV1) {
+    for track in project.tracks.values() {
+        for device in &track.devices {
+            if !matches!(device.kind, yeban_model::DeviceKind::ExternalEffect) {
+                continue;
+            }
+            for param in &device.params {
+                if let Some(pid) = param.param_id
+                    && param.value.is_finite()
+                {
+                    let _ = set_live_clap_effect_param(
+                        device.id,
+                        pid,
+                        f64::from(param.value.clamp(0.0, 1.0)),
+                    );
+                }
+            }
+        }
+    }
+}
+
 /// 扫描工程里**全部**可实时执行的 CLAP 效果器（按轨、按设备顺序，供多槽位实时宿主使用）。
 #[must_use]
 pub fn all_clap_effects(
@@ -193,16 +253,19 @@ pub fn load_clap_effect(spec: &ClapEffectSpec, sample_rate: u32) -> Result<LiveC
     if !Path::new(&spec.path).is_file() {
         return Err(format!("CLAP 插件路径不存在：{}", spec.path));
     }
-    let mut host = RealtimeHost::spawn(
+    let mut host = RealtimeHost::spawn_with_state_and_rate(
         &spec.path,
         spec.class.as_deref(),
         PluginKind::Effect,
         DEFAULT_BLOCK_FRAMES,
         DEFAULT_SLOTS,
+        None,
+        f64::from(sample_rate),
     )
     .map_err(|error| format!("CLAP 隔离宿主启动失败（{}）：{error}", spec.path))?;
     host.activate(f64::from(sample_rate), DEFAULT_BLOCK_FRAMES)
         .map_err(|error| format!("CLAP 隔离宿主激活失败（{}）：{error}", spec.path))?;
+    register_live_clap_effect_shm(spec.device_id, host.shared());
     let name = format!(
         "CLAP {}",
         Path::new(&spec.path).file_name().map_or_else(

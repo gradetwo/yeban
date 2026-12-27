@@ -1089,6 +1089,7 @@ fn project_view_sparse_direct(project: &YebanProjectV1, fields: &[String]) -> Re
                     record.insert("pan".to_owned(), Value::from(f64::from(track.pan)));
                     record.insert("frozen".to_owned(), Value::from(track.is_frozen()));
                     record.insert("armed".to_owned(), Value::from(track.is_armed()));
+                    record.insert("inputChannels".to_owned(), to_val(&track.input_channels)?);
                     record.insert("delay_samples".to_owned(), to_val(&track.delay_samples)?);
                     record.insert(
                         "tune_offset_cents".to_owned(),

@@ -128,6 +128,7 @@ pub fn default_drum_device(id: crate::EntityId) -> DeviceDefinition {
                 name: (*name).to_owned(),
                 value: *value,
                 unit: None,
+                param_id: None,
             })
             .collect(),
         latency_samples: 0,

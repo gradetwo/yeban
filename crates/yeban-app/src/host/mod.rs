@@ -346,16 +346,20 @@ pub fn apply_scroll_view(ui: &MainWindow, view: &ViewState, viewport_width: f32,
         }
     }
     let left = scroll_x.max(0.0);
-    let indices = view.visible_note_indices_scoped_with_base_and_clips_boxed(
-        scroll_x,
-        roll_viewport_width,
-        effective_scope,
-        allowed_clips.as_ref(),
-        Some(pitch_range),
-        roll_base,
-        ui.get_piano_roll_grid_height(),
-        crate::bridge::NOTE_BLOCK_HEIGHT_PX,
-    );
+    let indices = if !ui.get_show_lower_dock() || ui.get_console_tab() != 0 {
+        Vec::new()
+    } else {
+        view.visible_note_indices_scoped_with_base_and_clips_boxed(
+            scroll_x,
+            roll_viewport_width,
+            effective_scope,
+            allowed_clips.as_ref(),
+            Some(pitch_range),
+            roll_base,
+            ui.get_piano_roll_grid_height(),
+            crate::bridge::NOTE_BLOCK_HEIGHT_PX,
+        )
+    };
     let single_selected_ulid: Option<slint::SharedString> = {
         use slint::Model as _;
         let selected_model = ui.get_selected_ulids();

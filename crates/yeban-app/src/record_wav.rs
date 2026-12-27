@@ -36,7 +36,7 @@ const INPUT_STALL_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(
 const INPUT_STALL_TIMEOUT: std::time::Duration = std::time::Duration::from_millis(250);
 
 /// 录制参数。
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct RecordOptions {
     /// 录制秒数。
     pub seconds: f32,
@@ -52,6 +52,10 @@ pub struct RecordOptions {
     pub tone_hz: f32,
     /// 可选的单轨硬件输入通道路由（`None` = 保留源设备全通道交错）。
     pub input_route: Option<ChannelRoute>,
+    /// Multi-track per-track hardware channel routes. When `len() > 1`, capture
+    /// records the raw interleaved device stream and `land_sink` splits each
+    /// take into distinct per-track WAV files (one per armed track).
+    pub track_routes: Vec<ChannelRoute>,
 }
 
 impl Default for RecordOptions {
@@ -64,6 +68,7 @@ impl Default for RecordOptions {
             drain_batch: 4096,
             tone_hz: TEST_TONE_HZ,
             input_route: None,
+            track_routes: Vec::new(),
         }
     }
 }
@@ -99,6 +104,9 @@ pub struct RecordReport {
 
     /// ⭐ **T-FIX-2005294：循环录制的多遍 take**（第 2 遍起，按时间顺序）。
     pub additional_takes: Vec<RecordReport>,
+    /// Per-track split WAV paths when recording multiple armed tracks with
+    /// distinct channel routes (`track_id -> [main_take, take_2, ...]`).
+    pub per_track_paths: std::collections::BTreeMap<yeban_model::EntityId, Vec<PathBuf>>,
 }
 
 /// ⭐ **T-FIX-759：输入源的后端健康读数**。
@@ -653,6 +661,7 @@ pub fn record_test_tone(path: &Path, options: &RecordOptions) -> Result<RecordRe
         backend: InputBackendHealth::default(),
         capture: CaptureHealth::default(),
         additional_takes: Vec::new(),
+        per_track_paths: std::collections::BTreeMap::new(),
     })
 }
 
@@ -1032,7 +1041,12 @@ impl Recorder {
             ));
         }
         let src_channels = source.channels().max(1);
-        let input_route = options.input_route;
+        let multi_route = options.track_routes.len() > 1;
+        let input_route = if multi_route {
+            None
+        } else {
+            options.input_route
+        };
         let channels = input_route.map(|r| r.width.max(1)).unwrap_or(src_channels);
         let (sender, receiver) = record_channel(options.capacity_frames, channels);
         if let Ok(mut slot) = self.input_failure.lock() {
@@ -1274,7 +1288,7 @@ wall-ms={} frames={}",
             stop,
             worker: Some(worker),
             path: path.to_path_buf(),
-            options: *options,
+            options: options.clone(),
             channels,
             source_label,
             start_tick,
@@ -1379,13 +1393,35 @@ impl RecordLanding {
 }
 
 /// 后台线程主体：量化整段 sink ＋ 一次落盘 ＋ 读文件大小，组装报告（T-FIX-430 从 `stop` 搬来）。
-fn write_take_wav(
+fn per_track_take_path(base_path: &Path, track_id: yeban_model::EntityId) -> PathBuf {
+    let parent = base_path.parent().unwrap_or_else(|| Path::new("."));
+    let stem = base_path
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("take");
+    let ext = base_path
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("wav");
+    let short_id = track_id.to_canonical_string();
+    let suffix = short_id
+        .get(short_id.len().saturating_sub(8)..)
+        .unwrap_or(short_id.as_str());
+    parent.join(format!("{stem}-trk-{suffix}.{ext}"))
+}
+
+fn write_take_wav_routed(
     path: &std::path::Path,
-    channels: u16,
+    src_channels: u16,
+    route: Option<&ChannelRoute>,
     sample_rate: u32,
     take: &mut TakeSpool,
 ) -> Result<(), RecordError> {
-    use std::io::{BufWriter, Read as _};
+    use std::io::{BufWriter, Read as _, Seek as _, SeekFrom};
+    take.file
+        .seek(SeekFrom::Start(0))
+        .map_err(|error| RecordError::Io(error.to_string()))?;
+    let out_channels = route.map_or(src_channels, |r| r.width.max(1));
     let file_name = path
         .file_name()
         .ok_or_else(|| RecordError::Io("录音目标路径没有文件名".to_owned()))?;
@@ -1405,7 +1441,7 @@ fn write_take_wav(
         .open(&temp_path)
         .map_err(|error| RecordError::Io(error.to_string()))?;
     let spec = hound::WavSpec {
-        channels,
+        channels: out_channels,
         sample_rate,
         bits_per_sample: 24,
         sample_format: hound::SampleFormat::Int,
@@ -1414,7 +1450,12 @@ fn write_take_wav(
         let mut writer = hound::WavWriter::new(BufWriter::new(file), spec)
             .map_err(|error| RecordError::Write(error.to_string()))?;
         let mut rng = DeterministicDitherRng::new(1);
-        let mut bytes = vec![0_u8; 1 << 20];
+        let src_ch = usize::from(src_channels.max(1));
+        let frame_bytes = src_ch.saturating_mul(4);
+        let chunk_frames = (1 << 16) / src_ch.max(1);
+        let mut bytes = vec![0_u8; chunk_frames.max(1).saturating_mul(frame_bytes)];
+        let mut carry = Vec::<u8>::new();
+        let mut samples_buf = Vec::<f32>::new();
         loop {
             let read = take
                 .file
@@ -1423,13 +1464,31 @@ fn write_take_wav(
             if read == 0 {
                 break;
             }
-            let whole = read - read % 4;
-            let (chunks, _) = bytes[..whole].as_chunks::<4>();
+            carry.extend_from_slice(&bytes[..read]);
+            let whole_bytes = carry.len() - carry.len() % frame_bytes;
+            if whole_bytes == 0 {
+                continue;
+            }
+            samples_buf.clear();
+            samples_buf.reserve(whole_bytes / 4);
+            let (chunks, _) = carry[..whole_bytes].as_chunks::<4>();
             for chunk in chunks {
-                let sample = f32::from_le_bytes(*chunk);
-                writer
-                    .write_sample(quantize_i24(sample, &mut rng))
-                    .map_err(|error| RecordError::Write(error.to_string()))?;
+                samples_buf.push(f32::from_le_bytes(*chunk));
+            }
+            carry.drain(..whole_bytes);
+            if let Some(route) = route {
+                let routed = deinterleave_block_for_route(&samples_buf, src_ch, route);
+                for sample in routed {
+                    writer
+                        .write_sample(quantize_i24(sample, &mut rng))
+                        .map_err(|error| RecordError::Write(error.to_string()))?;
+                }
+            } else {
+                for &sample in &samples_buf {
+                    writer
+                        .write_sample(quantize_i24(sample, &mut rng))
+                        .map_err(|error| RecordError::Write(error.to_string()))?;
+                }
             }
         }
         writer
@@ -1461,20 +1520,51 @@ fn land_sink(
     capture: CaptureHealth,
 ) -> Result<RecordReport, RecordError> {
     let mut reports: Vec<RecordReport> = Vec::with_capacity(sinks.len());
+    let mut per_track_paths: std::collections::BTreeMap<yeban_model::EntityId, Vec<PathBuf>> =
+        std::collections::BTreeMap::new();
+    let multi_routes = if session.options.track_routes.len() > 1 {
+        Some(session.options.track_routes.as_slice())
+    } else {
+        None
+    };
     for sink in sinks.into_iter() {
         let frames = sink.frames;
         if frames == 0 {
             continue;
         }
         let take_index = reports.len();
-        let path = RecordGate::take_path(&session.path, take_index);
+        let base_path = RecordGate::take_path(&session.path, take_index);
         let mut sink = sink;
-        write_take_wav(
-            &path,
-            session.channels,
-            session.options.sample_rate,
-            &mut sink,
-        )?;
+        let path = if let Some(routes) = multi_routes {
+            let mut first_path: Option<PathBuf> = None;
+            for route in routes {
+                let track_path = per_track_take_path(&base_path, route.track_id);
+                write_take_wav_routed(
+                    &track_path,
+                    session.channels,
+                    Some(route),
+                    session.options.sample_rate,
+                    &mut sink,
+                )?;
+                per_track_paths
+                    .entry(route.track_id)
+                    .or_default()
+                    .push(track_path.clone());
+                if first_path.is_none() {
+                    first_path = Some(track_path);
+                }
+            }
+            first_path.unwrap_or(base_path)
+        } else {
+            write_take_wav_routed(
+                &base_path,
+                session.channels,
+                None,
+                session.options.sample_rate,
+                &mut sink,
+            )?;
+            base_path
+        };
         let bytes = std::fs::metadata(&path)
             .map_err(|error| RecordError::Io(error.to_string()))?
             .len();
@@ -1497,6 +1587,7 @@ fn land_sink(
             backend,
             capture: capture.clone(),
             additional_takes: Vec::new(),
+            per_track_paths: std::collections::BTreeMap::new(),
         });
     }
     let mut reports_iter = reports.into_iter();
@@ -1523,9 +1614,11 @@ fn land_sink(
             backend,
             capture,
             additional_takes: Vec::new(),
+            per_track_paths: std::collections::BTreeMap::new(),
         });
     };
     main.additional_takes = reports_iter.collect();
+    main.per_track_paths = per_track_paths;
     Ok(main)
 }
 
@@ -1601,6 +1694,7 @@ where
         backend: InputBackendHealth::default(),
         capture: CaptureHealth::default(),
         additional_takes: Vec::new(),
+        per_track_paths: std::collections::BTreeMap::new(),
     })
 }
 
@@ -1734,6 +1828,7 @@ pub fn record_project_with_assets_under(
         backend: InputBackendHealth::default(),
         capture: CaptureHealth::default(),
         additional_takes: Vec::new(),
+        per_track_paths: std::collections::BTreeMap::new(),
     })
 }
 
@@ -1847,5 +1942,48 @@ mod unique_take_path_tests {
             deinterleave_block_for_route(&buf, 4, &oob),
             vec![4.0, 0.0, 40.0, 0.0]
         );
+    }
+
+    #[test]
+    fn write_take_wav_routed_splits_channels_per_track() {
+        let dir =
+            std::env::temp_dir().join(format!("yeban-multitrack-split-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let mut spool = super::TakeSpool::new().expect("spool");
+        // 4 frames × 4 channels: ch0=0.25, ch1=-0.25, ch2=0.5, ch3=-0.5
+        let mut samples = Vec::new();
+        for _ in 0..4 {
+            samples.extend_from_slice(&[0.25_f32, -0.25_f32, 0.5_f32, -0.5_f32]);
+        }
+        spool.write_samples(&samples).expect("push");
+        spool.frames = 4;
+        let base = dir.join("take.wav");
+        let t1 = yeban_model::EntityId::new();
+        let t2 = yeban_model::EntityId::new();
+        let r1 = ChannelRoute {
+            track_id: t1,
+            start_ch: 0,
+            width: 1,
+        };
+        let r2 = ChannelRoute {
+            track_id: t2,
+            start_ch: 2,
+            width: 2,
+        };
+        let p1 = super::per_track_take_path(&base, t1);
+        let p2 = super::per_track_take_path(&base, t2);
+        super::write_take_wav_routed(&p1, 4, Some(&r1), 48_000, &mut spool).expect("write t1");
+        super::write_take_wav_routed(&p2, 4, Some(&r2), 48_000, &mut spool).expect("write t2");
+        let w1 = hound::WavReader::open(&p1).expect("read p1");
+        assert_eq!(w1.spec().channels, 1);
+        let s1: Vec<i32> = w1.into_samples::<i32>().map(|s| s.unwrap()).collect();
+        assert_eq!(s1.len(), 4);
+        assert!(s1[0] > 0);
+        let w2 = hound::WavReader::open(&p2).expect("read p2");
+        assert_eq!(w2.spec().channels, 2);
+        let s2: Vec<i32> = w2.into_samples::<i32>().map(|s| s.unwrap()).collect();
+        assert_eq!(s2.len(), 8);
+        assert!(s2[0] > 0 && s2[1] < 0);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -231,6 +231,154 @@ pub fn wire_device_rack(ui: &MainWindow, port: &Rc<UndoPort>) -> InstrumentProbe
         }
     );
 
+    on_ui!(
+        ui,
+        on_device_open_editor,
+        weak,
+        port,
+        move |device_id: SharedString| {
+            let ui = upgrade_ui!(weak);
+            let Ok(device_id) = device_id.parse::<yeban_model::EntityId>() else {
+                report_rejected_with_reason(
+                    &ui,
+                    &crate::tr!("打开插件界面"),
+                    &crate::tr!("设备身份不是合法的 ULID 文本"),
+                );
+                return;
+            };
+            let found = port.with_project(|project| {
+                project.tracks.iter().find_map(|(track_id, track)| {
+                    track
+                        .devices
+                        .iter()
+                        .find(|dev| dev.id == device_id)
+                        .map(|dev| (*track_id, dev.name.clone(), dev.plugin.clone()))
+                })
+            });
+            let Some(Some((_track_id, dev_name, Some(binding)))) = found else {
+                report_notice(
+                    &ui,
+                    &crate::tr!("内置设备参数已在当前设备卡直接调节，无独立原生窗口"),
+                    false,
+                );
+                return;
+            };
+            if std::env::var_os("YEBAN_HEADLESS").is_some() {
+                report_notice(
+                    &ui,
+                    &crate::trf!("无头模式无法打开外部插件「{}」的原生窗口", dev_name),
+                    false,
+                );
+                return;
+            }
+            #[cfg(target_os = "macos")]
+            {
+                use yeban_plugin_host::{PluginInstance as _, Vst3Instance, Vst3Module};
+                thread_local! {
+                    static OPEN_PLUGIN_EDITORS: std::cell::RefCell<
+                        std::collections::BTreeMap<
+                            yeban_model::EntityId,
+                            (yeban_plugin_host::editor::PluginEditor, Vst3Instance),
+                        >,
+                    > = const { std::cell::RefCell::new(std::collections::BTreeMap::new()) };
+                }
+                let already_open = OPEN_PLUGIN_EDITORS.with(|slot| {
+                    let map = slot.borrow();
+                    if let Some((editor, _)) = map.get(&device_id) {
+                        editor.show();
+                        true
+                    } else {
+                        false
+                    }
+                });
+                if already_open {
+                    report_notice(
+                        &ui,
+                        &crate::trf!("已置顶「{}」原生编辑器窗口", dev_name),
+                        false,
+                    );
+                    return;
+                }
+                let is_clap = binding.path.to_ascii_lowercase().ends_with(".clap");
+                if is_clap {
+                    report_notice(
+                        &ui,
+                        &crate::trf!(
+                            "CLAP 插件「{}」原生窗口接入中；当前可在设备卡旋钮实时调参",
+                            dev_name
+                        ),
+                        false,
+                    );
+                    return;
+                }
+                let path = std::path::Path::new(&binding.path);
+                let binary = if path.is_dir() {
+                    let stem = path
+                        .file_stem()
+                        .map(|s| s.to_string_lossy().into_owned())
+                        .unwrap_or_default();
+                    path.join("Contents/MacOS").join(stem)
+                } else {
+                    path.to_path_buf()
+                };
+                let open_res = (|| -> Result<(yeban_plugin_host::editor::PluginEditor, Vst3Instance), String> {
+                    let module = Vst3Module::load(&binary.to_string_lossy())
+                        .map_err(|e| e.to_string())?;
+                    let classes = module.classes().map_err(|e| e.to_string())?;
+                    let class = binding
+                        .class
+                        .as_deref()
+                        .and_then(|want| classes.iter().find(|c| c.name == want))
+                        .or_else(|| classes.first())
+                        .ok_or_else(|| "plugin factory exported no usable class".to_owned())?;
+                    let mut instance =
+                        Vst3Instance::open(&module, &class.id, &class.name)
+                            .map_err(|e| e.to_string())?;
+                    if !binding.state.is_empty()
+                        && let Ok(state) =
+                            yeban_plugin_host::types::PluginState::decode(&binding.state)
+                    {
+                        let _ = instance.restore_state(&state);
+                    }
+                    let editor = instance.open_editor().map_err(|e| e.to_string())?;
+                    Ok((editor, instance))
+                })();
+                match open_res {
+                    Ok((editor, instance)) => {
+                        editor.show();
+                        OPEN_PLUGIN_EDITORS.with(|slot| {
+                            slot.borrow_mut().insert(device_id, (editor, instance));
+                        });
+                        report_notice(
+                            &ui,
+                            &crate::trf!("已打开「{}」原生编辑器窗口", dev_name),
+                            false,
+                        );
+                    }
+                    Err(err) => {
+                        report_notice(
+                            &ui,
+                            &crate::trf!("插件「{}」未提供可用原生界面：{}", dev_name, err),
+                            true,
+                        );
+                    }
+                }
+            }
+            #[cfg(not(target_os = "macos"))]
+            {
+                let _ = binding;
+                report_notice(
+                    &ui,
+                    &crate::trf!(
+                        "当前平台暂不支持嵌入「{}」原生编辑器窗口；可直接使用设备卡参数旋钮实时调参",
+                        dev_name
+                    ),
+                    false,
+                );
+            }
+        }
+    );
+
     on_ui!(ui, on_insert_remove, weak, port, move |slot_index: i32| {
         let ui = upgrade_ui!(weak);
         if !port.has_project() {
@@ -2071,12 +2219,27 @@ pub fn sync_takes_panel(ui: &MainWindow, port: &UndoPort) {
                     )
                 })
                 .collect();
+            let comp_labels: Vec<SharedString> = group
+                .comp_regions
+                .iter()
+                .enumerate()
+                .map(|(idx, r)| {
+                    SharedString::from(format!(
+                        "#{} · {}–{} tick → Take {}",
+                        idx + 1,
+                        r.start_tick,
+                        r.end_tick,
+                        r.take + 1
+                    ))
+                })
+                .collect();
             Some((
                 clip_name,
                 ids,
                 labels,
                 i32::try_from(group.active_take).unwrap_or(0),
                 i32::try_from(group.comp_regions.len()).unwrap_or(0),
+                comp_labels,
                 String::new(),
             ))
         } else {
@@ -2086,17 +2249,19 @@ pub fn sync_takes_panel(ui: &MainWindow, port: &UndoPort) {
                 Vec::new(),
                 0,
                 0,
+                Vec::new(),
                 crate::tr!("未建组（点击上方按钮复制新增候选 Take）"),
             ))
         }
     });
     match data {
-        Some(Some((name, ids, labels, active, comp_count, status))) => {
+        Some(Some((name, ids, labels, active, comp_count, comp_labels, status))) => {
             ui.set_takes_clip_name(name.into());
             ui.set_takes_ids(ModelRc::new(VecModel::from(ids)));
             ui.set_takes_labels(ModelRc::new(VecModel::from(labels)));
             ui.set_takes_active_index(active);
             ui.set_takes_comp_count(comp_count);
+            ui.set_takes_comp_labels(ModelRc::new(VecModel::from(comp_labels)));
             ui.set_takes_status_text(status.into());
         }
         _ => {
@@ -2105,6 +2270,7 @@ pub fn sync_takes_panel(ui: &MainWindow, port: &UndoPort) {
             ui.set_takes_labels(ModelRc::default());
             ui.set_takes_active_index(0);
             ui.set_takes_comp_count(0);
+            ui.set_takes_comp_labels(ModelRc::default());
             ui.set_takes_status_text(crate::tr!("请先选中一条片段").into());
         }
     }
@@ -2167,6 +2333,24 @@ pub fn wire_takes_panel(ui: &MainWindow, port: &Rc<UndoPort>) {
                 ui.set_takes_status_text(crate::tr!("请先选中一条片段").into());
                 return;
             };
+            let precheck = port.with_project(|project| {
+                let (_, placement) = project
+                    .tracks
+                    .values()
+                    .find_map(|t| t.clips.get(&pid).map(|p| (t.id, *p)))?;
+                let source = project.clip_pool.get(&placement.clip_id)?;
+                if !matches!(source.content, yeban_model::ClipContent::Audio { .. }) {
+                    return Some(Err(crate::tr!("多录音条组目前仅支持音频片段")));
+                }
+                if placement.loop_repeat().is_some() {
+                    return Some(Err(crate::tr!("循环片段暂不支持多录音条组，请先关闭循环")));
+                }
+                Some(Ok(()))
+            });
+            if let Some(Some(Err(msg))) = precheck {
+                ui.set_takes_status_text(msg.into());
+                return;
+            }
             let ops_opt = port.with_project(|project| {
                 let (track_id, placement) = project
                     .tracks
@@ -2217,6 +2401,133 @@ pub fn wire_takes_panel(ui: &MainWindow, port: &Rc<UndoPort>) {
                 refresh_undo_window(&ui, &port, true);
             } else {
                 report_rejected(&ui, "复制 Take");
+            }
+        }
+    });
+    ui.on_takes_panel_comp_at_playhead({
+        let weak = weak.clone();
+        let port = Rc::clone(port);
+        move |idx: i32| {
+            let ui = upgrade_ui!(weak);
+            let Ok(pid) = ui
+                .get_selected_clip_ulid()
+                .as_str()
+                .parse::<yeban_model::EntityId>()
+            else {
+                return;
+            };
+            let take_idx = u32::try_from(idx.max(0)).unwrap_or(0);
+            let playhead_ticks = ui.get_playhead_ticks().max(0) as u64;
+            let op_opt = port.with_project(|project| {
+                let (track_id, placement) = project
+                    .tracks
+                    .values()
+                    .find_map(|t| t.clips.get(&pid).map(|p| (t.id, *p)))?;
+                let old_group = project.take_groups.get(&pid)?.clone();
+                if take_idx as usize >= old_group.takes.len() {
+                    return None;
+                }
+                let clip_len = placement.duration_ticks;
+                if clip_len == 0 {
+                    return None;
+                }
+                let split = if playhead_ticks > placement.start_tick
+                    && playhead_ticks < placement.start_tick.saturating_add(clip_len)
+                {
+                    playhead_ticks - placement.start_tick
+                } else {
+                    clip_len / 2
+                };
+                let mut next_regions: Vec<yeban_model::project::CompRegion> = Vec::new();
+                if old_group.comp_regions.is_empty() && split > 0 {
+                    next_regions.push(yeban_model::project::CompRegion {
+                        start_tick: 0,
+                        end_tick: split,
+                        take: old_group.active_take,
+                    });
+                } else {
+                    for r in &old_group.comp_regions {
+                        if r.end_tick <= split {
+                            next_regions.push(*r);
+                        } else if r.start_tick < split {
+                            next_regions.push(yeban_model::project::CompRegion {
+                                start_tick: r.start_tick,
+                                end_tick: split,
+                                take: r.take,
+                            });
+                        }
+                    }
+                }
+                if split < clip_len {
+                    next_regions.push(yeban_model::project::CompRegion {
+                        start_tick: split,
+                        end_tick: clip_len,
+                        take: take_idx,
+                    });
+                }
+                let mut new_group = old_group.clone();
+                new_group.comp_regions = next_regions;
+                Some(yeban_model::Op::SetClipTakes {
+                    track_id,
+                    placement_id: pid,
+                    old_clip_id: placement.clip_id,
+                    new_clip_id: placement.clip_id,
+                    old_group: Some(old_group),
+                    new_group: Some(new_group),
+                })
+            });
+            if let Some(Some(op)) = op_opt
+                && port
+                    .commit_ops(now_ms(), "add comp region at playhead", vec![op])
+                    .is_ok()
+            {
+                sync_takes_panel(&ui, &port);
+                refresh_undo_window(&ui, &port, true);
+            }
+        }
+    });
+    ui.on_takes_panel_remove_comp({
+        let weak = weak.clone();
+        let port = Rc::clone(port);
+        move |region_idx: i32| {
+            let ui = upgrade_ui!(weak);
+            let Ok(pid) = ui
+                .get_selected_clip_ulid()
+                .as_str()
+                .parse::<yeban_model::EntityId>()
+            else {
+                return;
+            };
+            let Ok(idx) = usize::try_from(region_idx) else {
+                return;
+            };
+            let op_opt = port.with_project(|project| {
+                let (track_id, placement) = project
+                    .tracks
+                    .values()
+                    .find_map(|t| t.clips.get(&pid).map(|p| (t.id, *p)))?;
+                let old_group = project.take_groups.get(&pid)?.clone();
+                if idx >= old_group.comp_regions.len() {
+                    return None;
+                }
+                let mut new_group = old_group.clone();
+                new_group.comp_regions.remove(idx);
+                Some(yeban_model::Op::SetClipTakes {
+                    track_id,
+                    placement_id: pid,
+                    old_clip_id: placement.clip_id,
+                    new_clip_id: placement.clip_id,
+                    old_group: Some(old_group),
+                    new_group: Some(new_group),
+                })
+            });
+            if let Some(Some(op)) = op_opt
+                && port
+                    .commit_ops(now_ms(), "remove comp region", vec![op])
+                    .is_ok()
+            {
+                sync_takes_panel(&ui, &port);
+                refresh_undo_window(&ui, &port, true);
             }
         }
     });
@@ -6349,12 +6660,46 @@ impl RecordControl {
                 }
                 let take_path = self.take_path_for_new_take();
                 *self.last_take_path.borrow_mut() = take_path.clone();
-                if let crate::record_landing::RecordTarget::Track(track_id) = target {
-                    options.input_route = project_guard
-                        .as_deref()
-                        .and_then(|p| p.tracks.get(&track_id))
-                        .and_then(|t| t.input_channels)
-                        .map(|r| crate::record_wav::ChannelRoute::from_track_routing(track_id, r));
+                match &target {
+                    crate::record_landing::RecordTarget::Track(track_id) => {
+                        let routing = project_guard
+                            .as_deref()
+                            .and_then(|p| p.tracks.get(track_id))
+                            .and_then(|t| t.input_channels);
+                        options.input_route = routing.map(|r| {
+                            crate::record_wav::ChannelRoute::from_track_routing(*track_id, r)
+                        });
+                        options.track_routes.clear();
+                        if let Some(r) = options.input_route {
+                            let needed = r.start_ch.saturating_add(r.width).max(2);
+                            options.channels = options.channels.max(needed);
+                        }
+                    }
+                    crate::record_landing::RecordTarget::Tracks(ids) if ids.len() > 1 => {
+                        options.input_route = None;
+                        let mut routes = Vec::with_capacity(ids.len());
+                        let mut max_end_ch = 2u16;
+                        for track_id in ids {
+                            let routing = project_guard
+                                .as_deref()
+                                .and_then(|p| p.tracks.get(track_id))
+                                .and_then(|t| t.input_channels)
+                                .unwrap_or(yeban_model::project::TrackInputRouting::StereoPair {
+                                    start_channel: 0,
+                                });
+                            let route = crate::record_wav::ChannelRoute::from_track_routing(
+                                *track_id, routing,
+                            );
+                            max_end_ch = max_end_ch.max(route.start_ch.saturating_add(route.width));
+                            routes.push(route);
+                        }
+                        options.channels = options.channels.max(max_end_ch);
+                        options.track_routes = routes;
+                    }
+                    _ => {
+                        options.input_route = None;
+                        options.track_routes.clear();
+                    }
                 }
                 RecordToggle::Started(
                     recorder.start_gated_with_factory(
@@ -6661,6 +7006,7 @@ impl RecordControl {
                     .iter()
                     .map(|take| take.path.clone())
                     .collect();
+                let per_track_paths = report.per_track_paths.clone();
                 let base_warning = backend_report.or(gap_report).or(clip_skip_report);
                 if let Some(ui) = self.ui.upgrade() {
                     ui.set_recording(false);
@@ -6685,6 +7031,70 @@ impl RecordControl {
                 let spawned = std::thread::Builder::new()
                     .name("yeban-record-land".to_owned())
                     .spawn(move || {
+                        if per_track_paths.len() > 1 {
+                            let mut main_track_plans = Vec::with_capacity(per_track_paths.len());
+                            let mut extra_track_plans: std::collections::BTreeMap<
+                                yeban_model::EntityId,
+                                Vec<(
+                                    std::path::PathBuf,
+                                    Result<
+                                        crate::record_landing::RecordingPlan,
+                                        crate::record_landing::RecordLandingError,
+                                    >,
+                                )>,
+                            > = std::collections::BTreeMap::new();
+                            let mut first_err: Option<crate::record_landing::RecordLandingError> =
+                                None;
+                            for (track_id, paths) in per_track_paths {
+                                let mut iter = paths.into_iter();
+                                if let Some(track_main_path) = iter.next() {
+                                    match crate::record_landing::plan_recording(
+                                        &track_main_path,
+                                        &project,
+                                    )
+                                    .map_err(crate::record_landing::RecordLandingError::from)
+                                    {
+                                        Ok(plan) => main_track_plans.push((track_id, plan)),
+                                        Err(err) => {
+                                            if first_err.is_none() {
+                                                first_err = Some(err);
+                                            }
+                                        }
+                                    }
+                                }
+                                let extras = iter
+                                    .map(|path| {
+                                        let res =
+                                            crate::record_landing::plan_recording(&path, &project)
+                                                .map_err(
+                                                    crate::record_landing::RecordLandingError::from,
+                                                );
+                                        (path, res)
+                                    })
+                                    .collect::<Vec<_>>();
+                                if !extras.is_empty() {
+                                    extra_track_plans.insert(track_id, extras);
+                                }
+                            }
+                            let _ = ui_weak.upgrade_in_event_loop(move |ui| {
+                                let control_weak = PENDING_RECORD_LAND_CONTROLS
+                                    .with(|map| map.borrow_mut().remove(&job_id));
+                                let Some(control) = control_weak.and_then(|weak| weak.upgrade())
+                                else {
+                                    return;
+                                };
+                                control.finish_landed_multitrack_recording(
+                                    &ui,
+                                    start_tick,
+                                    compensation,
+                                    base_warning,
+                                    first_err,
+                                    main_track_plans,
+                                    extra_track_plans,
+                                );
+                            });
+                            return;
+                        }
                         let main_plan = crate::record_landing::plan_recording(&main_path, &project)
                             .map_err(crate::record_landing::RecordLandingError::from);
                         // 每遍额外 take 只读盘、解码、算哈希一次（多轨共享），避免 M×K 重复读盘。
@@ -6811,6 +7221,128 @@ impl RecordControl {
                 .or(empty_report)
                 .or_else(|| record_landing_warning(None, capture));
             self.outcome.report(&ui, outcome_error);
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn finish_landed_multitrack_recording(
+        &self,
+        ui: &MainWindow,
+        start_tick: u64,
+        compensation: Option<TakeCompensation>,
+        base_warning: Option<String>,
+        first_err: Option<crate::record_landing::RecordLandingError>,
+        main_track_plans: Vec<(yeban_model::EntityId, crate::record_landing::RecordingPlan)>,
+        mut extra_track_plans: std::collections::BTreeMap<
+            yeban_model::EntityId,
+            Vec<(
+                std::path::PathBuf,
+                Result<
+                    crate::record_landing::RecordingPlan,
+                    crate::record_landing::RecordLandingError,
+                >,
+            )>,
+        >,
+    ) {
+        let mut landing_report: Option<String> = first_err.map(|e| e.to_string());
+        let mut landing_success: Option<String> = None;
+        let mut landed_in_project = false;
+        if let Some(port) = self.undo.as_ref()
+            && !main_track_plans.is_empty()
+        {
+            match crate::record_landing::land_multitrack_recording_plans_at(
+                port,
+                main_track_plans,
+                now_ms(),
+                start_tick,
+            ) {
+                Ok(landed) => {
+                    landed_in_project = true;
+                    eprintln!("[yeban-app] {}", landed.summary());
+                    let track_names = port
+                        .with_project(|project| {
+                            landed
+                                .placements
+                                .iter()
+                                .map(|placed| {
+                                    project.tracks.get(&placed.track_id).map_or_else(
+                                        || placed.track_id.to_canonical_string(),
+                                        |track| track.name.clone(),
+                                    )
+                                })
+                                .collect::<Vec<_>>()
+                        })
+                        .unwrap_or_default();
+                    let landed_start_tick = landed
+                        .placements
+                        .first()
+                        .map(|placed| placed.placement.start_tick)
+                        .unwrap_or(0);
+                    let latency_note = match compensation {
+                        Some(comp) => match comp.latency_samples {
+                            None => crate::tr!("输入延迟未测量（未补偿）"),
+                            Some(samples) => crate::trf!(
+                                "输入延迟 {} 采样，落点提前 {} tick",
+                                samples,
+                                comp.applied_ticks
+                            ),
+                        },
+                        None => crate::tr!("输入延迟读数缺失（旧路，未补偿）"),
+                    };
+                    for placed in &landed.placements {
+                        if let Some(extras) = extra_track_plans.remove(&placed.track_id) {
+                            for (extra_path, plan_res) in extras {
+                                if let Ok(mut plan) = plan_res {
+                                    let mut slot = Some(std::mem::take(&mut plan.bytes));
+                                    if let Err(err) =
+                                        crate::record_landing::land_recording_plan_as_take(
+                                            port,
+                                            &plan,
+                                            &mut slot,
+                                            now_ms(),
+                                            placed.track_id,
+                                            placed.placement.id,
+                                        )
+                                    {
+                                        eprintln!(
+                                            "[yeban-app] multi-track take attach failed ({}): {err}",
+                                            extra_path.display()
+                                        );
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    landing_success = Some(crate::trf!(
+                        "录音已落：{} 轨独立分轨资产（{}），起点 {} tick；{}。",
+                        landed.placements.len(),
+                        track_names.join(&crate::tr!("、")),
+                        landed_start_tick,
+                        latency_note
+                    ));
+                }
+                Err(error) => {
+                    landing_report = Some(error.to_string());
+                }
+            }
+        }
+        if landed_in_project
+            && let Some(port) = self.undo.as_ref()
+            && let Some(project) = port.try_project()
+        {
+            refresh_undo_window(ui, port, true);
+            if let Some(engine) = &self.engine
+                && let Ok(mut engine) = engine.try_borrow_mut()
+            {
+                let _ = engine.load_project_assets(&project, port.asset_store());
+            }
+        }
+        let combined_warning = record_landing_warning(landing_report, base_warning);
+        if let Some(warning) = combined_warning {
+            self.outcome.report(ui, Some(warning));
+        } else if let Some(success) = landing_success {
+            self.outcome.report(ui, None);
+            report_notice(ui, &success, false);
         }
     }
 

@@ -2457,6 +2457,7 @@ fn stem_render_request(
         max_passes: None,
         auto_headroom_peak_db_bits: None,
         disable_corrections: false,
+        auto_limiter: false,
         tail_seconds_bits: None,
         pre_roll_seconds_bits: None,
     }

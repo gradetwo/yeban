@@ -602,7 +602,7 @@ fn certificate_or_proxy_failure(received: u64) -> (DownloadError, String) {
     (
         DownloadError::CertificateOrProxy,
         crate::trf!(
-            "请求失败：TLS 证书校验未通过，已下载 {} 字节{}；若在企业代理或自定义 CA 环境，请先确认代理设置无误、且自定义 CA 已加入系统信任，再重试，或取消下载稍后再试。",
+            "请求失败：TLS 证书校验未通过，已下载 {} 字节{}；若在企业代理或自定义 CA 环境，请先确认代理设置无误、且自定义 CA 已加入系统信任，再点击重试或切换其他工程。",
             received,
             kept
         ),
@@ -620,7 +620,7 @@ fn request_failure(error: ureq::Error, received: u64) -> (DownloadError, String)
             return (
                 DownloadError::Network,
                 format!(
-                    "请求失败：demo 服务器返回 HTTP {code}，已下载 {received} 字节{}；请稍后重试，或取消下载稍后再试。",
+                    "请求失败：demo 服务器返回 HTTP {code}，已下载 {received} 字节{}；请点击重试，或稍后再试／切换其他工程。",
                     kept_hint(received)
                 ),
             );
@@ -648,7 +648,7 @@ fn network_failure_message(prefix: &str, kind: &str, received: u64) -> (Download
     (
         DownloadError::Network,
         format!(
-            "{prefix}：{kind}，已下载 {received} 字节{}；请检查网络后重试，或取消下载稍后再试。",
+            "{prefix}：{kind}，已下载 {received} 字节{}；请检查网络后点击重试，或切换其他工程。",
             kept_hint(received)
         ),
     )
@@ -928,7 +928,7 @@ where
         return Err((
             DownloadError::Network,
             format!(
-                "下载不完整：已下载 {received} / {total} 字节，断点已保留，重试将续传；请检查网络后重试，或取消下载稍后再试。"
+                "下载不完整：已下载 {received} / {total} 字节，断点已保留，重试将续传；请检查网络后点击重试，或切换其他工程。"
             ),
         ));
     }
@@ -947,7 +947,7 @@ where
         return Err((
             DownloadError::Corrupt,
             format!(
-                "下载内容不是合法的{}，请重试；如果反复失败，请取消下载后重新打开演示。",
+                "下载内容不是合法的{}，请点击重试；如果反复失败，请切换其他演示或内置示例工程。",
                 expected_kind.label()
             ),
         ));

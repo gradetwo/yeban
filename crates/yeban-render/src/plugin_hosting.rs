@@ -147,12 +147,37 @@ pub fn restore_binding_state(
         .map_err(|error| format!("插件状态恢复失败，拒绝按默认状态渲染: {error}"))
 }
 
+fn apply_device_params(
+    instance: &mut dyn PluginInstance,
+    params: &[yeban_model::project::ParameterValue],
+) {
+    if params.is_empty() {
+        return;
+    }
+    let catalog = instance.parameters().unwrap_or_default();
+    for param in params {
+        if !param.value.is_finite() {
+            continue;
+        }
+        let resolved_id = param.param_id.or_else(|| {
+            catalog
+                .iter()
+                .find(|info| info.title == param.name || info.short_title == param.name)
+                .map(|info| info.id)
+        });
+        if let Some(id) = resolved_id {
+            let _ = instance.set_parameter(id, f64::from(param.value.clamp(0.0, 1.0)));
+        }
+    }
+}
+
 /// 加载一条已装载乐器绑定的实例（路径白名单 → `Host::load` → 状态恢复）。
 pub fn load_hosted_instrument(
     track: &TrackV3,
     index: usize,
 ) -> Result<Box<dyn PluginInstance>, String> {
-    let binding = track.devices[index]
+    let device = &track.devices[index];
+    let binding = device
         .plugin
         .as_ref()
         .expect("hosted_instrument_index 只指向带绑定的设备");
@@ -160,6 +185,7 @@ pub fn load_hosted_instrument(
     let mut instance = load_isolated(&binding.path, binding.class.as_deref())
         .map_err(|error| format!("插件装载失败（进程外隔离，未回退进程内）: {error}"))?;
     restore_binding_state(instance.as_mut(), binding)?;
+    apply_device_params(instance.as_mut(), &device.params);
     Ok(instance)
 }
 
@@ -168,7 +194,8 @@ pub fn load_hosted_effect(
     track: &TrackV3,
     index: usize,
 ) -> Result<Box<dyn PluginInstance>, String> {
-    let binding = track.devices[index]
+    let device = &track.devices[index];
+    let binding = device
         .plugin
         .as_ref()
         .expect("hosted_effect_index 只指向带绑定的设备");
@@ -177,5 +204,6 @@ pub fn load_hosted_effect(
     let mut instance = load_effect_isolated(&binding.path, binding.class.as_deref())
         .map_err(|error| format!("效果器装载失败（进程外隔离，未回退进程内）: {error}"))?;
     restore_binding_state(instance.as_mut(), binding)?;
+    apply_device_params(instance.as_mut(), &device.params);
     Ok(instance)
 }

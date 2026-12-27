@@ -107,6 +107,7 @@ export component UnifiedLowerDock inherits Rectangle {
     callback device-bypass-toggle(string);
     callback device-bypass-all();
     callback device-remove(string);
+    callback device-open-editor(string);
     callback device-param-commit(string, string, float);
     callback device-move(string, int);
     callback master-device-move(string, int);
@@ -732,6 +733,37 @@ export component UnifiedLowerDock inherits Rectangle {
                                 mouse-cursor: MouseCursor.pointer;
                                 clicked => { root.execute-action("insert-delay"); }
                             }
+                            TooltipBubble { text: @tr("为当前轨插入乒乓延迟 Delay"); is-visible: dock-delay-btn.has-hover; tip-offset-y: 26px; }
+                        }
+
+                        Rectangle {
+                            height: 22px;
+                            border-radius: 3px;
+                            background: dock-gate-btn.has-hover ? Tokens.line : Tokens.bg-lane2;
+                            border-width: 1px;
+                            border-color: Tokens.line;
+                            HorizontalLayout {
+                                padding-left: 6px;
+                                padding-right: 6px;
+                                Text {
+                                    text: @tr("噪声门");
+                                    font-family: Tokens.font-ui;
+                                    font-size: 9.5px;
+                                    font-weight: 600;
+                                    color: Tokens.skin-text-body;
+                                    vertical-alignment: center;
+                                }
+                            }
+                            accessible-role: button;
+                            accessible-id: "dock-insert-gate-button";
+                            accessible-label: @tr("为当前聚焦轨道插入噪声门 Noise Gate");
+                            accessible-action-default => { root.execute-action("insert-gate"); }
+                            dock-gate-btn := TouchArea {
+                                mouse-cursor: MouseCursor.pointer;
+                                clicked => { root.execute-action("insert-gate"); }
+                            }
+                            TooltipBubble { text: @tr("为当前轨插入噪声门 Noise Gate"); is-visible: dock-gate-btn.has-hover; tip-offset-y: 26px; }
+                        }
                             TooltipBubble { text: @tr("为当前轨插入乒乓延迟 Delay"); is-visible: dock-delay-btn.has-hover; tip-offset-y: 26px; }
                         }
 
@@ -1749,6 +1781,32 @@ export component UnifiedLowerDock inherits Rectangle {
 
                                     HorizontalLayout {
                                         spacing: 4px;
+                                        Rectangle {
+                                            width: 24px;
+                                            height: 16px;
+                                            border-radius: 3px;
+                                            background: dev_ui_touch.has-hover ? Tokens.accent.with-alpha(0.24) : Tokens.bg-lane2;
+                                            border-width: 1px;
+                                            border-color: dev_ui_touch.has-hover ? Tokens.accent : Tokens.line;
+                                            accessible-role: button;
+                                            accessible-id: "device-" + idx + "-open-editor";
+                                            accessible-label: @tr("打开设备原生界面 {}", dev_name);
+                                            accessible-action-default => { root.device-open-editor(root.device-ids[idx]); }
+                                            Text {
+                                                text: "UI";
+                                                font-family: Tokens.font-mono;
+                                                font-size: 9px;
+                                                font-weight: 700;
+                                                color: dev_ui_touch.has-hover ? Tokens.skin-text-strong : Tokens.skin-text-body;
+                                                horizontal-alignment: center;
+                                                vertical-alignment: center;
+                                            }
+                                            dev_ui_touch := TouchArea {
+                                                mouse-cursor: MouseCursor.pointer;
+                                                clicked => { root.device-open-editor(root.device-ids[idx]); }
+                                            }
+                                            TooltipBubble { text: @tr("打开外部插件原生编辑器窗口"); is-visible: dev_ui_touch.has-hover; tip-offset-y: 20px; }
+                                        }
                                         Rectangle {
                                             width: 16px;
                                             height: 16px;

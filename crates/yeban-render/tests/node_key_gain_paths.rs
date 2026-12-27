@@ -53,6 +53,7 @@ fn param(name: &str, value: f32) -> ParameterValue {
         name: name.to_owned(),
         value,
         unit: None,
+        param_id: None,
     }
 }
 

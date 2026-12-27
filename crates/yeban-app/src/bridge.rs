@@ -88,12 +88,59 @@ fn with_looped_demo_bed(mut project: YebanProjectV1, bars: u64) -> YebanProjectV
         end_tick: loop_end,
     };
     placement.duration_ticks = target_end.saturating_sub(start_tick);
-    if let Some(last_section) = project
-        .sections
-        .values_mut()
-        .max_by_key(|section| section.end_tick)
-    {
-        last_section.end_tick = last_section.end_tick.max(target_end);
+    // Distribute sections evenly across the looped playback span and loop secondary
+    // audio placements so Intro/Verse/Chorus/Outro stay musically populated end-to-end.
+    let section_count = project.sections.len() as u64;
+    if section_count > 0 {
+        let mut sorted_ids: Vec<EntityId> = project.sections.keys().copied().collect();
+        sorted_ids.sort_by_key(|id| project.sections[id].start_tick);
+        let span = target_end / section_count;
+        for (idx, sec_id) in sorted_ids.into_iter().enumerate() {
+            if let Some(sec) = project.sections.get_mut(&sec_id) {
+                let start = span.saturating_mul(idx as u64);
+                sec.start_tick = start;
+                sec.end_tick = if idx as u64 + 1 == section_count {
+                    target_end
+                } else {
+                    start.saturating_add(span)
+                };
+            }
+        }
+    }
+    let audio_loop_targets: Vec<(EntityId, EntityId)> = project
+        .tracks
+        .iter()
+        .flat_map(|(tid, track)| {
+            track
+                .clips
+                .iter()
+                .filter(|(pid, _)| !(*tid == track_id && **pid == placement_id))
+                .filter(|(_, pl)| {
+                    project
+                        .clip_pool
+                        .get(&pl.clip_id)
+                        .is_some_and(|c| matches!(c.content, ClipContent::Audio { .. }))
+                })
+                .map(|(pid, _)| (*tid, *pid))
+        })
+        .collect();
+    for (tid, pid) in audio_loop_targets {
+        if let Some(pl) = project
+            .tracks
+            .get_mut(&tid)
+            .and_then(|t| t.clips.get_mut(&pid))
+        {
+            let natural = pl.duration_ticks.max(bar_ticks / 4);
+            let remaining = target_end.saturating_sub(pl.start_tick);
+            if remaining > natural {
+                pl.loop_config = LoopConfig {
+                    enabled: true,
+                    start_tick: 0,
+                    end_tick: natural,
+                };
+                pl.duration_ticks = remaining;
+            }
+        }
     }
     project
 }
@@ -3151,6 +3198,7 @@ pub fn instrument_preset_ops(
                 name: pname.to_owned(),
                 value,
                 unit: unit.map(str::to_owned),
+                param_id: None,
             })
             .collect(),
         latency_samples: 0,
@@ -4224,6 +4272,7 @@ pub fn builtin_effect_device(effect: BuiltinEffect) -> Option<DeviceDefinition> 
                 } else {
                     Some(spec.unit.to_owned())
                 },
+                param_id: None,
             }
         })
         .collect();
@@ -4857,6 +4906,7 @@ pub fn drum_gen_ops_for_role(
                                         name,
                                         value,
                                         unit: None,
+                                        param_id: None,
                                     })
                                     .collect(),
                                 latency_samples: 0,
@@ -4905,6 +4955,7 @@ pub fn drum_gen_ops_for_role(
                                         name,
                                         value,
                                         unit: None,
+                                        param_id: None,
                                     })
                                     .collect(),
                                 latency_samples: 0,
@@ -5023,6 +5074,7 @@ pub fn drum_gen_ops_for_role(
                                 name: name.clone(),
                                 value: *value,
                                 unit: None,
+                                param_id: None,
                             })
                             .collect(),
                         latency_samples: 0,
@@ -5066,6 +5118,7 @@ pub fn drum_gen_ops_for_role(
                                 name: name.clone(),
                                 value: *value,
                                 unit: None,
+                                param_id: None,
                             })
                             .collect(),
                         latency_samples: 0,
@@ -5494,6 +5547,7 @@ fn drum_spec_device(spec: yeban_theory::DrumFxDeviceSpec) -> DeviceDefinition {
                 name,
                 value,
                 unit: None,
+                param_id: None,
             })
             .collect(),
         latency_samples: 0,
@@ -12394,6 +12448,7 @@ mod tests {
                     name: name.to_owned(),
                     value: 0.0,
                     unit: None,
+                    param_id: None,
                 })
                 .collect(),
             ..device

@@ -970,6 +970,12 @@ const RENDER_MASTER_PARAMS: &[ParamSpec] = &[
         "REQ-14：是否旁通全部标注为补偿/校声角色的设备（默认 false）。为 true 时渲染与手工删除这些补偿设备逐采样一致，用于 A/B 对照",
     ),
     param(
+        "autoLimiter",
+        "boolean",
+        false,
+        "Optional hot-mix limiter matching GUI default policy (default false: explicit-only). When true and targetLufs is unset, peaks above -0.1 dBTP are transparently limited to -0.1 dBTP before encoding; receipts report limiterPolicy.",
+    ),
+    param(
         "overwrite",
         "boolean",
         false,

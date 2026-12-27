@@ -2610,11 +2610,13 @@ mod vocal_rider_pdc_tests {
                     name: "vocal_rider_lookahead_ms".to_owned(),
                     value: 10.0,
                     unit: Some("ms".to_owned()),
+                    param_id: None,
                 },
                 ParameterValue {
                     name: "vocal_rider_mix".to_owned(),
                     value: 1.0,
                     unit: None,
+                    param_id: None,
                 },
             ],
             plugin: None,
@@ -2642,11 +2644,13 @@ mod vocal_rider_pdc_tests {
             name: "vocal_shifter_pitch_st".to_owned(),
             value: -12.0,
             unit: None,
+            param_id: None,
         });
         dev.params.push(yeban_model::ParameterValue {
             name: "vocal_shifter_mix".to_owned(),
             value: 0.45,
             unit: None,
+            param_id: None,
         });
         track.devices.push(dev);
         assert_eq!(vocal_shifter_latency_frames(&track, 48_000), 770);
@@ -2666,11 +2670,13 @@ mod vocal_rider_pdc_tests {
             name: "amp_drive".to_owned(),
             value: 0.5,
             unit: None,
+            param_id: None,
         });
         dev_bypass.params.push(yeban_model::ParameterValue {
             name: "amp_cab_model".to_owned(),
             value: 0.0,
             unit: None,
+            param_id: None,
         });
 
         let mut dev_ir = dev_bypass.clone();
@@ -2724,6 +2730,7 @@ mod vocal_rider_pdc_tests {
                 name: name.to_owned(),
                 value,
                 unit: None,
+                param_id: None,
             });
         }
 
@@ -2766,11 +2773,13 @@ mod vocal_rider_pdc_tests {
                     name: "vocal_shifter_pitch_st".to_owned(),
                     value: 12.0,
                     unit: None,
+                    param_id: None,
                 },
                 ParameterValue {
                     name: "vocal_shifter_mix".to_owned(),
                     value: 0.0,
                     unit: None,
+                    param_id: None,
                 },
             ],
             plugin: None,
@@ -2860,26 +2869,31 @@ mod delay_tempo_tests {
                     name: "delay_sync_enabled".to_owned(),
                     value: 1.0,
                     unit: None,
+                    param_id: None,
                 },
                 ParameterValue {
                     name: "delay_sync_num".to_owned(),
                     value: 1.0,
                     unit: None,
+                    param_id: None,
                 },
                 ParameterValue {
                     name: "delay_sync_den".to_owned(),
                     value: 4.0,
                     unit: None,
+                    param_id: None,
                 },
                 ParameterValue {
                     name: "delay_sync_dotted".to_owned(),
                     value: 0.0,
                     unit: None,
+                    param_id: None,
                 },
                 ParameterValue {
                     name: "delay_mix".to_owned(),
                     value: 1.0,
                     unit: None,
+                    param_id: None,
                 },
             ],
             plugin: None,

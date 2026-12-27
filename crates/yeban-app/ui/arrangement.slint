@@ -250,6 +250,13 @@ export component ArrangementViewport inherits Rectangle {
 
     callback select-track(int);
     callback track-select(int);
+    callback track-select-toggle(int);
+    callback track-select-range(int);
+    callback batch-selected-tracks-mute();
+    callback batch-selected-tracks-solo();
+    callback batch-selected-tracks-delete();
+    in property <[bool]> track-multi-selected: [];
+    in property <int> multi-selected-track-count: 0;
     callback toggle-mute(int);
     callback toggle-solo(int);
     callback toggle-solo-safe(int);
@@ -609,7 +616,7 @@ export component ArrangementViewport inherits Rectangle {
                                 }
                             }
                             Rectangle {
-                                width: 30px;
+                                width: Math.max(36px, snap_lbl.preferred-width + 12px);
                                 height: 18px;
                                 border-radius: 3px;
                                 background: root.arr-snap-enabled ? Tokens.accent.with-alpha(0.28) : (arr-snap-touch.has-hover ? Tokens.bg-panel-alt : transparent);
@@ -619,7 +626,7 @@ export component ArrangementViewport inherits Rectangle {
                                 accessible-checkable: true;
                                 accessible-checked: root.arr-snap-enabled;
                                 accessible-action-default => { root.arr-snap-enabled = !root.arr-snap-enabled; }
-                                Text {
+                                snap_lbl := Text {
                                     text: @tr("吸附");
                                     font-family: Tokens.font-ui;
                                     font-size: 8.5px;
@@ -1738,6 +1745,68 @@ export component ArrangementViewport inherits Rectangle {
             clip: true;
             background: Tokens.texture-physical ? transparent : Tokens.bg-lane;
 
+            if root.multi-selected-track-count > 1 : Rectangle {
+                z: 40;
+                x: Math.max(8px, (parent.width - 310px) / 2);
+                y: parent.height - 38px;
+                width: 310px;
+                height: 30px;
+                border-radius: Tokens.radius-md;
+                background: Tokens.bg-panel.with-alpha(0.95);
+                border-width: 1px;
+                border-color: Tokens.accent;
+                accessible-role: region;
+                accessible-id: "arrangement-multi-track-bar";
+                accessible-label: @tr("多轨批量操作栏");
+                HorizontalLayout {
+                    padding-left: 10px;
+                    padding-right: 8px;
+                    spacing: 6px;
+                    alignment: center;
+                    Text {
+                        text: @tr("已选 {} 轨", root.multi-selected-track-count);
+                        font-family: Tokens.font-ui;
+                        font-size: 10.5px;
+                        color: Tokens.ink-0;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                    }
+                    Rectangle {
+                        width: 48px; height: 20px; border-radius: 3px;
+                        border-width: 1px; border-color: Tokens.line;
+                        background: Tokens.bg-lane2;
+                        accessible-role: button;
+                        accessible-id: "batch-tracks-mute";
+                        accessible-label: @tr("批量静音选中轨道");
+                        accessible-action-default => { root.batch-selected-tracks-mute(); }
+                        Text { text: @tr("静音"); font-size: 10px; color: Tokens.ink-1; horizontal-alignment: center; vertical-alignment: center; }
+                        TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { root.batch-selected-tracks-mute(); } }
+                    }
+                    Rectangle {
+                        width: 48px; height: 20px; border-radius: 3px;
+                        border-width: 1px; border-color: Tokens.line;
+                        background: Tokens.bg-lane2;
+                        accessible-role: button;
+                        accessible-id: "batch-tracks-solo";
+                        accessible-label: @tr("批量独奏选中轨道");
+                        accessible-action-default => { root.batch-selected-tracks-solo(); }
+                        Text { text: @tr("独奏"); font-size: 10px; color: Tokens.ink-1; horizontal-alignment: center; vertical-alignment: center; }
+                        TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { root.batch-selected-tracks-solo(); } }
+                    }
+                    Rectangle {
+                        width: 48px; height: 20px; border-radius: 3px;
+                        border-width: 1px; border-color: Tokens.record-red.with-alpha(0.6);
+                        background: Tokens.record-red.with-alpha(0.18);
+                        accessible-role: button;
+                        accessible-id: "batch-tracks-delete";
+                        accessible-label: @tr("批量删除选中轨道");
+                        accessible-action-default => { root.batch-selected-tracks-delete(); }
+                        Text { text: @tr("删除"); font-size: 10px; color: Tokens.ink-0; horizontal-alignment: center; vertical-alignment: center; }
+                        TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { root.batch-selected-tracks-delete(); } }
+                    }
+                }
+            }
+
             arr_tracks_flickable := Flickable {
                 width: parent.width;
                 height: root.content-px > root.timeline-width + 1px ? parent.height - 8px : parent.height;
@@ -1843,12 +1912,11 @@ export component ArrangementViewport inherits Rectangle {
                             }
                         }
 
-                        for _sel[idx] in root.tracks : Rectangle {
-                            visible: _sel.id == root.selected-track-id;
+                        if root.selected-track-id > 0 && root.selected-track-id - 1 < root.track-ys.length && root.selected-track-id - 1 < root.track-heights.length : Rectangle {
                             x: 0px;
-                            y: root.track-ys[idx];
+                            y: root.track-ys[root.selected-track-id - 1];
                             width: parent.width;
-                            height: root.track-heights[idx];
+                            height: root.track-heights[root.selected-track-id - 1];
                             background: Tokens.accent.with-alpha(0.06);
                         }
                     }
@@ -2026,7 +2094,13 @@ export component ArrangementViewport inherits Rectangle {
                                     } else if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
                                         self.dragging = true;
                                         root.request-focus-shortcut-layer();
-                                        root.track-select(idx);
+                                        if event.modifiers.shift {
+                                            root.track-select-range(idx);
+                                        } else if event.modifiers.control || event.modifiers.meta {
+                                            root.track-select-toggle(idx);
+                                        } else {
+                                            root.track-select(idx);
+                                        }
                                         if self.mouse-y < self.height - 6px {
                                             root.track-reorder-grab(idx, root.track-ys[idx] + self.mouse-y);
                                         } else {
@@ -3524,7 +3598,13 @@ export component ArrangementViewport inherits Rectangle {
                                     } else if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
                                         self.dragging = true;
                                         root.request-focus-shortcut-layer();
-                                        root.track-select(idx);
+                                        if event.modifiers.shift {
+                                            root.track-select-range(idx);
+                                        } else if event.modifiers.control || event.modifiers.meta {
+                                            root.track-select-toggle(idx);
+                                        } else {
+                                            root.track-select(idx);
+                                        }
                                         if self.mouse-y < self.height - 6px {
                                             root.track-reorder-grab(idx, root.track-ys[idx] + self.mouse-y);
                                         } else {

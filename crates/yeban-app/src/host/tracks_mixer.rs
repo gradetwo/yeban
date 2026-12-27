@@ -1104,6 +1104,27 @@ thread_local! {
     static SCROLL_DEFER_PENDING: Cell<bool> = const { Cell::new(false) };
 }
 
+/// Seed the shared scroll projection cache right after project open so the
+/// first horizontal/vertical scroll on a large (118-track) project never
+/// triggers a synchronous full `ViewState` rebuild.
+pub(super) fn seed_scroll_projection_cache(
+    ui: &MainWindow,
+    key: Option<String>,
+    width: f32,
+    zoom: f32,
+    view: Rc<ViewState>,
+) {
+    SCROLL_PROJECTION_CACHE.with(|cache| {
+        *cache.borrow_mut() = Some(CachedScrollProjection {
+            window: ui.as_weak(),
+            key,
+            width,
+            zoom,
+            view,
+        });
+    });
+}
+
 fn cached_scroll_projection(
     ui: &MainWindow,
     key: &Option<String>,
@@ -1335,6 +1356,7 @@ pub fn wire_track_select(ui: &MainWindow, port: &Rc<UndoPort>) {
     on_ui!(ui, on_track_select, weak, port, move |index| {
         let _input_latency = crate::ui_latency::InputResponseGuard::start("track-select");
         let ui = upgrade_ui!(weak);
+        set_multi_selected_tracks(&ui, &[index]);
         let track_id = some_or_return!(track_id_at(&ui, index));
         let had_selection = ui.get_selected_note_count() > 0
             || !ui.get_selected_clip_ulid().is_empty()
@@ -1380,6 +1402,10 @@ pub fn wire_track_select(ui: &MainWindow, port: &Rc<UndoPort>) {
                     ProjectionDirtyDomains::TRACKS_MIXER
                         .union(ProjectionDirtyDomains::DEVICES_ROUTING),
                 );
+                if had_selection {
+                    refresh_timeline_block_selected(&ui);
+                }
+                sync_selected_track_has_automation(&ui, port);
                 publish_status_bar(&ui, view);
                 LAST_SELECT_VIEW.with(|c| *c.borrow_mut() = cached);
                 return;
@@ -1418,6 +1444,170 @@ pub fn wire_track_select(ui: &MainWindow, port: &Rc<UndoPort>) {
             Err(error) => {
                 eprintln!("[yeban-app] 选轨后重新投影失败: {error}");
             }
+        }
+    });
+    wire_multi_track_selection(ui, port);
+}
+
+thread_local! {
+    static MULTI_SELECTED_TRACKS: RefCell<std::collections::BTreeSet<i32>> =
+        const { RefCell::new(std::collections::BTreeSet::new()) };
+}
+
+fn set_multi_selected_tracks(ui: &MainWindow, indices: &[i32]) {
+    let track_count = slint::Model::row_count(&ui.get_tracks());
+    let mut set = std::collections::BTreeSet::new();
+    for &idx in indices {
+        if idx >= 0 && (idx as usize) < track_count {
+            set.insert(idx);
+        }
+    }
+    let flags: Vec<bool> = (0..track_count)
+        .map(|i| set.contains(&(i as i32)))
+        .collect();
+    let count = i32::try_from(set.len()).unwrap_or(i32::MAX);
+    MULTI_SELECTED_TRACKS.with(|slot| *slot.borrow_mut() = set);
+    ui.set_track_multi_selected(slint::ModelRc::new(slint::VecModel::from(flags)));
+    ui.set_multi_selected_track_count(count);
+}
+
+fn multi_selected_track_ids(ui: &MainWindow) -> Vec<yeban_model::EntityId> {
+    let indices: Vec<i32> =
+        MULTI_SELECTED_TRACKS.with(|slot| slot.borrow().iter().copied().collect());
+    indices
+        .into_iter()
+        .filter_map(|idx| track_id_at(ui, idx))
+        .filter_map(|s| s.parse::<yeban_model::EntityId>().ok())
+        .collect()
+}
+
+fn wire_multi_track_selection(ui: &MainWindow, port: &Rc<UndoPort>) {
+    let weak = ui.as_weak();
+    on_ui!(ui, on_track_select_toggle, weak, port, move |index: i32| {
+        let ui = upgrade_ui!(weak);
+        let mut next: Vec<i32> =
+            MULTI_SELECTED_TRACKS.with(|slot| slot.borrow().iter().copied().collect());
+        if next.is_empty() && ui.get_selected_track_index() > 0 {
+            next.push(ui.get_selected_track_index() - 1);
+        }
+        if let Some(pos) = next.iter().position(|&i| i == index) {
+            if next.len() > 1 {
+                next.remove(pos);
+            }
+        } else {
+            next.push(index);
+        }
+        set_multi_selected_tracks(&ui, &next);
+        if let Some(tid) = track_id_at(&ui, index) {
+            ui.set_selected_track_id(tid.into());
+            ui.set_selected_track_index(index + 1);
+        }
+    });
+    on_ui!(ui, on_track_select_range, weak, port, move |index: i32| {
+        let ui = upgrade_ui!(weak);
+        let anchor = (ui.get_selected_track_index() - 1).max(0);
+        let (lo, hi) = if anchor <= index {
+            (anchor, index)
+        } else {
+            (index, anchor)
+        };
+        let range: Vec<i32> = (lo..=hi).collect();
+        set_multi_selected_tracks(&ui, &range);
+        if let Some(tid) = track_id_at(&ui, index) {
+            ui.set_selected_track_id(tid.into());
+            ui.set_selected_track_index(index + 1);
+        }
+    });
+    on_ui!(ui, on_batch_selected_tracks_mute, weak, port, move || {
+        let ui = upgrade_ui!(weak);
+        let ids = multi_selected_track_ids(&ui);
+        if ids.is_empty() {
+            return;
+        }
+        let ops_opt = port.with_project(|project| {
+            let targets: Vec<(yeban_model::EntityId, bool)> = ids
+                .iter()
+                .filter(|id| **id != project.master_bus_track_id)
+                .filter_map(|id| project.tracks.get(id).map(|t| (*id, t.mute)))
+                .collect();
+            let target_mute = targets.iter().any(|(_, m)| !*m);
+            targets
+                .into_iter()
+                .filter(|(_, old)| *old != target_mute)
+                .map(|(track_id, old_mute)| yeban_model::Op::SetTrackMute {
+                    track_id,
+                    old_mute,
+                    new_mute: target_mute,
+                })
+                .collect::<Vec<_>>()
+        });
+        if let Some(ops) = ops_opt
+            && !ops.is_empty()
+            && port
+                .commit_ops(now_ms(), "batch mute selected tracks", ops)
+                .is_ok()
+        {
+            refresh_undo_window(&ui, &port, true);
+        }
+    });
+    on_ui!(ui, on_batch_selected_tracks_solo, weak, port, move || {
+        let ui = upgrade_ui!(weak);
+        let ids = multi_selected_track_ids(&ui);
+        if ids.is_empty() {
+            return;
+        }
+        let ops_opt = port.with_project(|project| {
+            let targets: Vec<(yeban_model::EntityId, bool)> = ids
+                .iter()
+                .filter(|id| **id != project.master_bus_track_id)
+                .filter_map(|id| project.tracks.get(id).map(|t| (*id, t.solo)))
+                .collect();
+            let target_solo = targets.iter().any(|(_, s)| !*s);
+            targets
+                .into_iter()
+                .filter(|(_, old)| *old != target_solo)
+                .map(|(track_id, old_solo)| yeban_model::Op::SetTrackSolo {
+                    track_id,
+                    old_solo,
+                    new_solo: target_solo,
+                })
+                .collect::<Vec<_>>()
+        });
+        if let Some(ops) = ops_opt
+            && !ops.is_empty()
+            && port
+                .commit_ops(now_ms(), "batch solo selected tracks", ops)
+                .is_ok()
+        {
+            refresh_undo_window(&ui, &port, true);
+        }
+    });
+    on_ui!(ui, on_batch_selected_tracks_delete, weak, port, move || {
+        let ui = upgrade_ui!(weak);
+        let ids = multi_selected_track_ids(&ui);
+        if ids.is_empty() {
+            return;
+        }
+        let ops_opt = port.with_project(|project| {
+            let mut ops = Vec::new();
+            for id in &ids {
+                if *id == project.master_bus_track_id {
+                    continue;
+                }
+                if let Ok(track_ops) = crate::bridge::track_remove_ops(project, *id) {
+                    ops.extend(track_ops);
+                }
+            }
+            ops
+        });
+        if let Some(ops) = ops_opt
+            && !ops.is_empty()
+            && port
+                .commit_ops(now_ms(), "batch delete selected tracks", ops)
+                .is_ok()
+        {
+            set_multi_selected_tracks(&ui, &[]);
+            refresh_undo_window(&ui, &port, true);
         }
     });
 }

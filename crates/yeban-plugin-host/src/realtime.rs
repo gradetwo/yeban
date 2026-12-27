@@ -22,7 +22,12 @@ pub const DEFAULT_TIMEOUT: Duration = Duration::from_millis(100);
 /// 看门狗超时覆盖环境变量（毫秒）。
 pub const RT_TIMEOUT_ENV: &str = "YEBAN_RT_PLUGIN_TIMEOUT_MS";
 
-const HEADER_BYTES: usize = 64;
+const PARAM_RING_CAPACITY: usize = 64;
+const PARAM_SLOT_BYTES: usize = 16;
+const OFF_PARAM_HEAD: usize = 64;
+const OFF_PARAM_TAIL: usize = 68;
+const OFF_PARAM_RING: usize = 80;
+const HEADER_BYTES: usize = OFF_PARAM_RING + PARAM_RING_CAPACITY * PARAM_SLOT_BYTES; // 1104 (16B aligned)
 const SLOT_HEADER_BYTES: usize = 64;
 const MAGIC: u32 = 0x5942_5254; // "YBRT"
 const STATE_RUNNING: u32 = 1;
@@ -638,6 +643,60 @@ impl SharedRealtime {
         self.atomic_u32(OFF_UNDERRUNS)
             .fetch_add(1, Ordering::Relaxed);
     }
+
+    /// Parent thread: enqueue a live parameter update into the lock-free SPSC
+    /// ring in shared memory. Returns `false` if the ring is full or value is non-finite.
+    pub fn push_param_update(&self, param_id: u32, normalized: f64) -> bool {
+        if !normalized.is_finite() {
+            return false;
+        }
+        let head = self.atomic_u32(OFF_PARAM_HEAD).load(Ordering::Relaxed);
+        let tail = self.atomic_u32(OFF_PARAM_TAIL).load(Ordering::Acquire);
+        if head.wrapping_sub(tail) >= PARAM_RING_CAPACITY as u32 {
+            return false;
+        }
+        let idx = (head as usize) % PARAM_RING_CAPACITY;
+        let slot_off = OFF_PARAM_RING + idx * PARAM_SLOT_BYTES;
+        // SAFETY: `slot_off` is 16-byte aligned and strictly inside `HEADER_BYTES`
+        // (`OFF_PARAM_RING + 64 * 16 == HEADER_BYTES`). Single-producer parent
+        // owns `head` slot until `head` is published with Release below.
+        unsafe {
+            let base = self.map.ptr.add(slot_off);
+            std::ptr::write(base.cast::<u32>(), param_id);
+            std::ptr::write(base.add(4).cast::<u32>(), 0);
+            std::ptr::write(
+                base.add(8).cast::<u64>(),
+                normalized.clamp(0.0, 1.0).to_bits(),
+            );
+        }
+        self.atomic_u32(OFF_PARAM_HEAD)
+            .store(head.wrapping_add(1), Ordering::Release);
+        true
+    }
+
+    /// Child worker thread: pop one queued live parameter update if available.
+    pub fn pop_param_update(&self) -> Option<(u32, f64)> {
+        let tail = self.atomic_u32(OFF_PARAM_TAIL).load(Ordering::Relaxed);
+        let head = self.atomic_u32(OFF_PARAM_HEAD).load(Ordering::Acquire);
+        if tail == head {
+            return None;
+        }
+        let idx = (tail as usize) % PARAM_RING_CAPACITY;
+        let slot_off = OFF_PARAM_RING + idx * PARAM_SLOT_BYTES;
+        // SAFETY: `slot_off` is 16-byte aligned inside `HEADER_BYTES`. Parent
+        // published this slot with Release before advancing `head`.
+        let (param_id, bits) = unsafe {
+            let base = self.map.ptr.add(slot_off);
+            (
+                std::ptr::read(base.cast::<u32>()),
+                std::ptr::read(base.add(8).cast::<u64>()),
+            )
+        };
+        self.atomic_u32(OFF_PARAM_TAIL)
+            .store(tail.wrapping_add(1), Ordering::Release);
+        let val = f64::from_bits(bits);
+        val.is_finite().then_some((param_id, val))
+    }
 }
 
 fn shm_dir() -> PathBuf {
@@ -713,6 +772,7 @@ pub struct RealtimeHost {
     shm: SharedRealtime,
     name: String,
     active: bool,
+    sample_rate: f64,
     _stdin: Arc<Mutex<Option<ChildStdin>>>,
     watchdog: Option<std::thread::JoinHandle<()>>,
     child_gone: Arc<AtomicBool>,
@@ -925,6 +985,7 @@ impl RealtimeHost {
                     ProbeMode::Stub { scenario } => format!("stub:rt-{scenario}"),
                 },
                 active: true,
+                sample_rate,
                 _stdin: Arc::new(Mutex::new(Some(stdin))),
                 watchdog: Some(watchdog),
                 child_gone,
@@ -935,9 +996,10 @@ impl RealtimeHost {
 
     /// 回调外：确认激活参数。⛔ 不重建子进程，也不改采样率。
     pub fn activate(&mut self, sample_rate: f64, max_block: usize) -> Result<(), HostError> {
-        if (sample_rate - 48_000.0).abs() > f64::EPSILON {
+        if (sample_rate - self.sample_rate).abs() > f64::EPSILON {
             return Err(HostError::IsolationUnavailable(format!(
-                "实时宿主采样率已在 spawn 固定为 48000 Hz，拒绝改成 {sample_rate}（需重建实例）"
+                "实时宿主采样率已在 spawn 固定为 {} Hz，拒绝改成 {sample_rate}（需重建实例）",
+                self.sample_rate
             )));
         }
         if max_block != self.shm.frames() {
@@ -963,6 +1025,19 @@ impl RealtimeHost {
     /// 显示名。
     pub fn name(&self) -> &str {
         &self.name
+    }
+
+    /// Lock-free live parameter update sent to the isolated worker subprocess.
+    /// Zero allocations, zero mutexes; drained before the next `process_audio`.
+    pub fn set_parameter(&self, param_id: u32, normalized: f64) -> bool {
+        self.shm.push_param_update(param_id, normalized)
+    }
+
+    /// Clone the shared-memory handle so the control thread can push live
+    /// parameter updates lock-free without touching the audio callback.
+    #[must_use]
+    pub fn shared(&self) -> SharedRealtime {
+        self.shm.clone()
     }
 
     /// ⭐ 实时音频回调入口：**不分配、不加锁、不做 I/O、不等待**。
@@ -1235,6 +1310,9 @@ pub fn run_realtime_worker(
                 std::thread::sleep(Duration::from_millis(ms));
             }
             let started = Instant::now();
+            while let Some((param_id, value)) = shm.pop_param_update() {
+                let _ = plugin.set_parameter(param_id, value);
+            }
             // SAFETY: 本槽已是 FILLED；子进程独占输出片，写完才发布 DONE。
             let result = unsafe {
                 let (in_l, in_r, out_l, out_r) = shm.filled_planes(slot, frames);

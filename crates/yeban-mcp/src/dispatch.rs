@@ -483,6 +483,99 @@ impl Dispatcher {
         }
     }
 
+    /// MCP `resources/list` response exposing onboarding guide & demo catalog
+    /// without altering `TOOL_COUNT = 60`.
+    fn resources_list_result() -> Value {
+        serde_json::json!({
+            "resources": [
+                {
+                    "uri": "yeban://onboarding",
+                    "name": "Yeban First-Run Onboarding Guide",
+                    "description": "Quick-start workflow for opening built-in demo or creating projects, inspecting tracks, proposing edits, and persisting temp demo copies.",
+                    "mimeType": "text/markdown"
+                },
+                {
+                    "uri": "yeban://demos/catalog",
+                    "name": "Yeban Demo Projects Catalog",
+                    "description": "Structured catalog of built-in sample projects (demo/filled/empty) and locally cached demo packs in YEBAN_DEMOS_DIR / YEBAN_DEMOS_CACHE.",
+                    "mimeType": "application/json"
+                }
+            ]
+        })
+    }
+
+    fn resources_read_result(params: Option<&Value>) -> Result<Value, String> {
+        let uri = params
+            .and_then(|v| v.get("uri"))
+            .and_then(Value::as_str)
+            .ok_or_else(|| "missing required `uri` string parameter".to_owned())?;
+        match uri {
+            "yeban://onboarding" => Ok(serde_json::json!({
+                "contents": [{
+                    "uri": uri,
+                    "mimeType": "text/markdown",
+                    "text": "# Yeban DAW Quick Start\n\n1. Open the built-in demo: `yeban_open_project({\"sample\":\"demo\"})` (temporary copy — call `yeban_save_project({\"path\":\"/abs/song.yeban\"})` to persist).\n2. Inspect structure: `yeban_query_project({\"fields\":[\"tracks.mix\",\"clip_pool.usage\"]})` (note: demo tracks 4–6 are empty starter tracks).\n3. Discover valid effect parameters: `yeban_list_instruments({\"includeEffectParams\":true})`.\n4. Edit notes/automation: `yeban_edit_notes` / `yeban_edit_automation` (supports `trackId`/`trackName`/`trackIndex`).\n5. Preview & export: `get_song_overview({})` (fast score-only by default), then `yeban_render_master({\"format\":\"wav\",\"autoLimiter\":true})`.\n"
+                }]
+            })),
+            "yeban://demos/catalog" => {
+                let mut local_demos = Vec::new();
+                for env_name in ["YEBAN_DEMOS_DIR", "YEBAN_DEMOS_CACHE"] {
+                    if let Some(dir) = std::env::var_os(env_name) {
+                        let path = std::path::PathBuf::from(dir);
+                        if let Ok(entries) = std::fs::read_dir(&path) {
+                            for entry in entries.flatten() {
+                                let ep = entry.path();
+                                if ep.extension().and_then(|e| e.to_str()) == Some("yeban") {
+                                    local_demos.push(serde_json::json!({
+                                        "sourceEnv": env_name,
+                                        "name": ep.file_stem().and_then(|s| s.to_str()).unwrap_or("demo"),
+                                        "path": ep.display().to_string(),
+                                        "cached": true,
+                                    }));
+                                }
+                            }
+                        }
+                    }
+                }
+                let catalog = serde_json::json!({
+                    "builtinSamples": [
+                        {
+                            "sample": "demo",
+                            "aliases": ["default"],
+                            "title": "Yeban Built-in Demo (6 tracks, 4 sections, 0..9600 ticks)",
+                            "populatedTracks": 3,
+                            "emptyTracks": 3,
+                            "temporaryCopy": true,
+                            "openWith": { "tool": "yeban_open_project", "arguments": { "sample": "demo" } }
+                        },
+                        {
+                            "sample": "filled",
+                            "title": "Filled Multi-Track Reference Project",
+                            "temporaryCopy": true,
+                            "openWith": { "tool": "yeban_open_project", "arguments": { "sample": "filled" } }
+                        },
+                        {
+                            "sample": "empty",
+                            "title": "Empty Project (Master bus only)",
+                            "temporaryCopy": true,
+                            "openWith": { "tool": "yeban_open_project", "arguments": { "sample": "empty" } }
+                        }
+                    ],
+                    "localDemoPacks": local_demos,
+                    "downloadNote": "Official remote demo packs are managed in the GUI Startup Chooser (Demo Projects tab)."
+                });
+                Ok(serde_json::json!({
+                    "contents": [{
+                        "uri": uri,
+                        "mimeType": "application/json",
+                        "text": serde_json::to_string_pretty(&catalog).unwrap_or_else(|_| "{}".to_owned()),
+                    }]
+                }))
+            }
+            other => Err(format!("unknown resource URI: {other}")),
+        }
+    }
+
     /// `[ROAD-M4-002]` MCP 握手响应：协议版本 + 能力 + 服务器自述。
     fn initialize_result(request: &Request) -> Value {
         let requested = request
@@ -505,7 +598,10 @@ impl Dispatcher {
         serde_json::json!({
             "protocolVersion": negotiated,
             "instructions": "Yeban DAW MCP server. 先调 yeban_open_project 打开工程（首次体验可传 sample=\"demo\" 创建示例工程；示例临时副本关闭即删，持久化请调 yeban_save_project(path=...) 另存为正式 .yeban 文件），再用 yeban_query_project 查看轨道/片段/设备；改动经 yeban_edit_notes / yeban_edit_automation 等生成提案，合并前可用 yeban_list_proposals 审阅。所有落盘/导出类工具在 overwrite 缺省时拒绝覆盖已存在目标。",
-            "capabilities": { "tools": { "listChanged": false } },
+            "capabilities": {
+                "tools": { "listChanged": false },
+                "resources": { "subscribe": false, "listChanged": false },
+            },
             "serverInfo": {
                 "name": "yeban-mcp",
                 "version": env!("CARGO_PKG_VERSION"),
@@ -555,6 +651,28 @@ impl Dispatcher {
                     return denied(&denial);
                 }
                 (200, Ok(serde_json::json!({})))
+            }
+            "resources/list" => {
+                if let Err(denial) =
+                    authenticate(&self.expected_token, context.credential, context.channel)
+                {
+                    return denied(&denial);
+                }
+                (200, Ok(Self::resources_list_result()))
+            }
+            "resources/read" => {
+                if let Err(denial) =
+                    authenticate(&self.expected_token, context.credential, context.channel)
+                {
+                    return denied(&denial);
+                }
+                match Self::resources_read_result(request.params.as_ref()) {
+                    Ok(result) => (200, Ok(result)),
+                    Err(detail) => {
+                        let error = ErrorObject::invalid_params(detail);
+                        (http_status_for(&error), Err(error))
+                    }
+                }
             }
             METHOD_NOTIFICATIONS_INITIALIZED => {
                 if let Err(denial) =

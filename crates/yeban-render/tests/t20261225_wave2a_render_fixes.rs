@@ -76,6 +76,7 @@ fn effect(name: &str, params: &[(&str, f32)]) -> DeviceDefinition {
                 name: (*n).to_owned(),
                 value: *v,
                 unit: None,
+                param_id: None,
             })
             .collect(),
         latency_samples: 0,

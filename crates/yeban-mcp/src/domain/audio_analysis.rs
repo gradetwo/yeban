@@ -1176,6 +1176,7 @@ pub fn match_reference_directory_v2(
                             name: "output_gain_db".to_owned(),
                             value: suggested_gain_db as f32,
                             unit: Some("dB".to_owned()),
+                            param_id: None,
                         });
                     }
                     device_id_str = Some(dev_id.to_canonical_string());
@@ -1194,6 +1195,7 @@ pub fn match_reference_directory_v2(
                         name: "output_gain_db".to_owned(),
                         value: suggested_gain_db as f32,
                         unit: Some("dB".to_owned()),
+                        param_id: None,
                     }],
                     latency_samples: 0,
                     plugin: None,
@@ -1372,6 +1374,7 @@ pub fn calibrate_reverb_wet_dry(
                         name: "conv_wet_trim_db".to_owned(),
                         value: suggested_trim_db as f32,
                         unit: Some("dB".to_owned()),
+                        param_id: None,
                     });
                 }
                 applied = true;

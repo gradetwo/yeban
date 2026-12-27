@@ -1976,6 +1976,7 @@ fn preset_device(
                 name,
                 value,
                 unit: None,
+                param_id: None,
             })
             .collect(),
         latency_samples: 0,
@@ -3218,6 +3219,7 @@ mod tests {
                     name: (*name).to_owned(),
                     value: *value,
                     unit: None,
+                    param_id: None,
                 })
                 .collect(),
             latency_samples: 0,

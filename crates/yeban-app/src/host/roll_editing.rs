@@ -747,7 +747,7 @@ pub(super) fn sync_roll_target_selection(
         || inserted.clip_created
         || (!current_clip_trimmed.is_empty() && !current_clip_belongs_to_target)
     {
-        ui.set_selected_clip_ulid(placement_id_str.into());
+        apply_clip_selection(ui, &[placement_id_str], Some(placement_id_str.as_str()));
     }
 }
 
@@ -1919,9 +1919,9 @@ pub(super) fn install_roll_click(
                             roll_row_for_pitch(&ui, pitch),
                         );
                     } else if !double_click && hit.is_none() {
-                        ui.set_roll_edit_status(
-                            crate::tr!("选择工具：双击画音符，或按 2 切换铅笔工具").into(),
-                        );
+                        let hint = crate::tr!("选择工具：双击画音符，或按 2 切换铅笔工具");
+                        ui.set_roll_edit_status(hint.clone().into());
+                        update_toast(&ui, hint);
                     } else if double_click
                         && hit.is_none()
                         && let Some(port) = port.as_ref()
@@ -3969,7 +3969,10 @@ pub(super) fn reset_session_view_state_for_project_switch(ui: &MainWindow) {
     ui.set_cycle_range_readout_width(48.0);
     ui.set_selected_clip_ulid("".into());
     ui.set_selected_clip_ulids(ModelRc::new(VecModel::from(Vec::<SharedString>::new())));
+    ui.set_selected_ulids(ModelRc::new(VecModel::from(Vec::<SharedString>::new())));
     ui.set_selected_note_count(0);
+    ui.set_selected_track_has_automation(false);
+    refresh_timeline_block_selected(ui);
     clear_region_card(ui);
 }
 
@@ -7979,10 +7982,49 @@ pub(super) fn clip_menu_set_gain(
         return;
     };
     if commit_clip_gain(ui, port, clip_id, old_gain_db, new_gain_db, "设置增益") {
-        update_toast(
-            ui,
-            format!("[编曲] 片段增益已设为 {new_gain_db:+.2} dB（原 {old_gain_db:+.2} dB）"),
-        );
+        let headroom_warn = port
+            .with_project(|project| {
+                project.tracks.iter().find_map(|(tid, track)| {
+                    if *tid == project.master_bus_track_id
+                        || !track
+                            .clips
+                            .values()
+                            .any(|pl| !pl.muted && pl.clip_id == clip_id)
+                    {
+                        return None;
+                    }
+                    let auto_max = track
+                        .automation_lanes
+                        .get(&yeban_model::AutomationTarget::TrackVolume { track_id: *tid })
+                        .filter(|l| l.read_enabled)
+                        .flat_map(|l| l.points.values())
+                        .map(|p| p.value)
+                        .filter(|v| v.is_finite())
+                        .reduce(f32::max);
+                    let total = track
+                        .volume_db
+                        .max(auto_max.unwrap_or(track.volume_db))
+                        .max(0.0)
+                        + new_gain_db.max(0.0);
+                    (total > 6.0).then_some(total)
+                })
+            })
+            .flatten();
+        if let Some(total) = headroom_warn {
+            update_toast(
+                ui,
+                crate::trf!(
+                    "[编曲] 片段增益已设为 {} dB（⚠ 轨道累计增益 +{} dB，超过 +6 dB 削波风险）",
+                    format!("{new_gain_db:+.2}"),
+                    format!("{total:.1}")
+                ),
+            );
+        } else {
+            update_toast(
+                ui,
+                format!("[编曲] 片段增益已设为 {new_gain_db:+.2} dB（原 {old_gain_db:+.2} dB）"),
+            );
+        }
     }
 }
 

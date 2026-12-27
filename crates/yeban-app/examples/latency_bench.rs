@@ -449,6 +449,7 @@ fn project_with_64_tracks() -> yeban_model::YebanProjectV1 {
                     name: "cutoff".to_owned(),
                     value: cutoff,
                     unit: Some("Hz".to_owned()),
+                    param_id: None,
                 }],
                 latency_samples: u32::from(slot) * 16,
                 plugin: None,

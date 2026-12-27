@@ -2785,6 +2785,44 @@ pub fn similar_spellings(name: &str) -> Vec<SimilarSpelling> {
             .cmp(&right.distance)
             .then_with(|| left.spelling.cmp(right.spelling))
     });
+    if found.is_empty() {
+        // Fallback: match shared prefix/tokens (e.g. `reverb_mix` -> `reverb_wet`,
+        // `compressor_ratio` -> `comp_ratio`) so parse-time rejections give useful hints.
+        let lower = name.to_ascii_lowercase();
+        let req_tokens: Vec<&str> = lower.split('_').filter(|t| t.len() >= 2).collect();
+        if !req_tokens.is_empty() {
+            for group in &EFFECT_GROUPS {
+                for param in group.params {
+                    let p_lower = param.name.to_ascii_lowercase();
+                    let p_tokens: Vec<&str> = p_lower.split('_').filter(|t| t.len() >= 2).collect();
+                    let shared = req_tokens
+                        .iter()
+                        .filter(|rt| {
+                            p_tokens.iter().any(|pt| {
+                                pt == *rt
+                                    || (rt.len() >= 4 && pt.len() >= 3 && rt.starts_with(pt))
+                                    || (pt.len() >= 4 && rt.len() >= 3 && pt.starts_with(*rt))
+                            })
+                        })
+                        .count();
+                    if shared > 0 {
+                        found.push(SimilarSpelling {
+                            spelling: param.name,
+                            canonical: param.name,
+                            group: group.id,
+                            distance: edit_distance(name, param.name),
+                        });
+                    }
+                }
+            }
+            found.sort_unstable_by(|left, right| {
+                left.distance
+                    .cmp(&right.distance)
+                    .then_with(|| left.spelling.cmp(right.spelling))
+            });
+            found.truncate(5);
+        }
+    }
     found
 }
 

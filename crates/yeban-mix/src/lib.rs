@@ -2103,86 +2103,103 @@ mod tests {
                     name: "eq_enabled".into(),
                     value: 1.0,
                     unit: None,
+                    param_id: None,
                 },
                 ParameterValue {
                     name: "eq_mid3_gain".into(),
                     value: 9.5,
                     unit: None,
+                    param_id: None,
                 },
                 ParameterValue {
                     name: "eq_mid3_freq".into(),
                     value: 800.0,
                     unit: None,
+                    param_id: None,
                 },
                 ParameterValue {
                     name: "eq_mid3_q".into(),
                     value: 2.2,
                     unit: None,
+                    param_id: None,
                 },
                 ParameterValue {
                     name: "eq_mid4_gain".into(),
                     value: -4.5,
                     unit: None,
+                    param_id: None,
                 },
                 ParameterValue {
                     name: "eq_mid4_freq".into(),
                     value: 6500.0,
                     unit: None,
+                    param_id: None,
                 },
                 ParameterValue {
                     name: "eq_mid4_q".into(),
                     value: 3.1,
                     unit: None,
+                    param_id: None,
                 },
                 ParameterValue {
                     name: "eq_low_ms".into(),
                     value: 1.0,
                     unit: None,
+                    param_id: None,
                 },
                 ParameterValue {
                     name: "eq_mid_ms".into(),
                     value: 2.0,
                     unit: None,
+                    param_id: None,
                 },
                 ParameterValue {
                     name: "eq_mid2_ms".into(),
                     value: 1.0,
                     unit: None,
+                    param_id: None,
                 },
                 ParameterValue {
                     name: "eq_mid3_ms".into(),
                     value: 2.0,
                     unit: None,
+                    param_id: None,
                 },
                 ParameterValue {
                     name: "eq_mid4_ms".into(),
                     value: 1.0,
                     unit: None,
+                    param_id: None,
                 },
                 ParameterValue {
                     name: "eq_high_ms".into(),
                     value: 2.0,
                     unit: None,
+                    param_id: None,
                 },
                 ParameterValue {
                     name: "filter_enabled".into(),
                     value: 1.0,
                     unit: None,
+                    param_id: None,
                 },
                 ParameterValue {
                     name: "filter_slope".into(),
                     value: 12.0,
                     unit: None,
+                    param_id: None,
                 },
                 ParameterValue {
                     name: "strip_width".into(),
                     value: 1.6,
                     unit: None,
+                    param_id: None,
                 },
                 ParameterValue {
                     name: "strip_width_crossover_hz".into(),
                     value: 450.0,
                     unit: None,
+                    param_id: None,
                 },
             ],
             ..Default::default()
@@ -2215,11 +2232,13 @@ mod tests {
                     name: "compressor_mix".into(),
                     value: 0.25,
                     unit: None,
+                    param_id: None,
                 },
                 ParameterValue {
                     name: "comp_sc_hpf_hz".into(),
                     value: 120.0,
                     unit: None,
+                    param_id: None,
                 },
             ],
             ..Default::default()
@@ -2257,6 +2276,7 @@ mod tests {
                     name: (*spelling).to_owned(),
                     value: 3.5,
                     unit: None,
+                    param_id: None,
                 }],
                 ..Default::default()
             };
@@ -2274,6 +2294,7 @@ mod tests {
                     name: name.to_owned(),
                     value: 3.5,
                     unit: None,
+                    param_id: None,
                 }],
                 ..Default::default()
             };
@@ -2301,6 +2322,7 @@ mod gate_projection_tests {
                     name: (*name).to_owned(),
                     value: *value,
                     unit: None,
+                    param_id: None,
                 })
                 .collect(),
             ..Default::default()
@@ -2665,6 +2687,7 @@ mod gate_projection_tests {
             name: "amp_drive".to_owned(),
             value: 0.65,
             unit: None,
+            param_id: None,
         });
 
         let mut conv_dev = DeviceDefinition {
@@ -2676,6 +2699,7 @@ mod gate_projection_tests {
             name: "conv_wet".to_owned(),
             value: 0.35,
             unit: None,
+            param_id: None,
         });
 
         let proj = InsertProjection::from_devices(&[amp_dev, conv_dev], 48_000, 120.0);

@@ -42,6 +42,7 @@ fn strip_device(name: &str, params: &[(&str, f32)]) -> DeviceDefinition {
                 name: (*param).to_owned(),
                 value: *value,
                 unit: None,
+                param_id: None,
             })
             .collect(),
         ..DeviceDefinition::default()

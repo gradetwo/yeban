@@ -144,11 +144,13 @@ pub fn filled_project() -> YebanProjectV1 {
                 name: "cutoff".to_owned(),
                 value: 1200.0,
                 unit: Some("Hz".to_owned()),
+                param_id: None,
             },
             ParameterValue {
                 name: "resonance".to_owned(),
                 value: 0.35,
                 unit: Some("%".to_owned()),
+                param_id: None,
             },
         ],
         latency_samples: 32,
@@ -936,19 +938,21 @@ pub fn demo_project() -> YebanProjectV1 {
     }
 
     let mut sections: BTreeMap<EntityId, SectionV3> = BTreeMap::new();
+    // Align the 4 demo sections to the actual clip span (0..9600 ticks, 5.0 s at 120 BPM)
+    // so there is zero silent tail beyond music end (ISS-MXVNF6OS-EBE311).
     for (slot, name) in ["Intro", "Verse", "Chorus", "Outro"]
         .into_iter()
         .enumerate()
     {
         let id = demo_id(["S1", "S2", "S3", "S4"][slot]);
-        let start = 7680 * u64::try_from(slot).unwrap_or(0);
+        let start = 2400 * u64::try_from(slot).unwrap_or(0);
         sections.insert(
             id,
             SectionV3 {
                 id,
                 name: name.to_owned(),
                 start_tick: start,
-                end_tick: start + 7680,
+                end_tick: start + 2400,
                 color: if slot == 0 {
                     Some("#22AA88".to_owned())
                 } else {
@@ -1175,6 +1179,7 @@ pub fn demo_track_devices(slot: usize) -> Vec<crate::project::DeviceDefinition> 
             name: "cutoff".to_owned(),
             value: 1200.0,
             unit: Some("Hz".to_owned()),
+            param_id: None,
         }],
         latency_samples: 0,
         plugin: None,

@@ -174,11 +174,13 @@ pub fn tuned_project(notes: &[NoteSpec], mix: MixSpec) -> Fixture {
                     name: "cutoff_hz".to_owned(),
                     value: cutoff_hz,
                     unit: Some("Hz".to_owned()),
+                    param_id: None,
                 },
                 ParameterValue {
                     name: "resonance".to_owned(),
                     value: mix.resonance,
                     unit: None,
+                    param_id: None,
                 },
             ],
             latency_samples: 0,
