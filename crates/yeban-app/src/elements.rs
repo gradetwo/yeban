@@ -112,7 +112,7 @@ fn register_static_elements(registry: &mut ElementRegistry) {
                 ("transport-play-button", Button, "播放 / 暂停 (Space)"),
                 ("transport-stop-button", Button, "停止 (回到起始点)"),
                 ("transport-undo-button", Button, "撤销上一步 (Cmd/Ctrl+Z)"),
-                ("transport-redo-button", Button, "重做 (Cmd/Ctrl+Shift+Z / Ctrl+Y)"),
+                ("transport-redo-button", Button, "重做 (Cmd/Ctrl+Shift+Z)"),
                 ("transport-record-button", Button, "录音"),
                 ("marker-list-button", Button, "标记列表"),
                 ("transport-record-count-in-status", Text, "预备拍剩余"),
