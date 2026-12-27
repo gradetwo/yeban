@@ -1765,6 +1765,20 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 false,
                 "要展开设备链的音轨 EntityId; 缺省只报引擎与会话读数",
             ),
+            bounded_param(
+                "trackName",
+                "string",
+                false,
+                "Target track name (alternative to trackId / trackIndex)",
+                None,
+                Some(200),
+            ),
+            param(
+                "trackIndex",
+                "integer",
+                false,
+                "Target track 0-based index (alternative to trackId / trackName)",
+            ),
             param(
                 "since",
                 "integer",
@@ -2942,8 +2956,22 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
             param(
                 "trackId",
                 "string",
-                true,
-                "来源音轨 EntityId（26 字符 ULID）",
+                false,
+                "来源音轨 EntityId（26 字符 ULID）（与 `trackName` / `trackIndex` 三选一或并存）",
+            ),
+            bounded_param(
+                "trackName",
+                "string",
+                false,
+                "Target track name (alternative to trackId / trackIndex)",
+                None,
+                Some(200),
+            ),
+            param(
+                "trackIndex",
+                "integer",
+                false,
+                "Target track 0-based index (alternative to trackId / trackName)",
             ),
             bounded_param(
                 "name",
@@ -2985,8 +3013,22 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
             param(
                 "trackId",
                 "string",
-                true,
-                "目标音轨 EntityId（26 字符 ULID）",
+                false,
+                "目标音轨 EntityId（26 字符 ULID）（与 `trackName` / `trackIndex` 三选一或并存）",
+            ),
+            bounded_param(
+                "trackName",
+                "string",
+                false,
+                "Target track name (alternative to trackId / trackIndex)",
+                None,
+                Some(200),
+            ),
+            param(
+                "trackIndex",
+                "integer",
+                false,
+                "Target track 0-based index (alternative to trackId / trackName)",
             ),
             param(
                 "bypassed",
@@ -3384,6 +3426,20 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 false,
                 "目标音轨 EntityId（26 字符 ULID）；缺省 = 新建一条鼓轨（含到主总线的路由）；音轨不存在 ⇒ TRACK_NOT_FOUND",
             ),
+            bounded_param(
+                "trackName",
+                "string",
+                false,
+                "Target track name (alternative to trackId / trackIndex)",
+                None,
+                Some(200),
+            ),
+            param(
+                "trackIndex",
+                "integer",
+                false,
+                "Target track 0-based index (alternative to trackId / trackName)",
+            ),
             param(
                 "complexity",
                 "integer",
@@ -3552,8 +3608,22 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
             param(
                 "trackId",
                 "string",
-                true,
-                "要冻结的音轨 EntityId（26 字符 ULID）；不存在 ⇒ TRACK_NOT_FOUND",
+                false,
+                "要冻结的音轨 EntityId（26 字符 ULID）；不存在 ⇒ TRACK_NOT_FOUND（与 `trackName` / `trackIndex` 三选一或并存）",
+            ),
+            bounded_param(
+                "trackName",
+                "string",
+                false,
+                "Target track name (alternative to trackId / trackIndex)",
+                None,
+                Some(200),
+            ),
+            param(
+                "trackIndex",
+                "integer",
+                false,
+                "Target track 0-based index (alternative to trackId / trackName)",
             ),
             param(
                 INCLUDE_OPS_PARAM,
@@ -3593,8 +3663,22 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
             param(
                 "trackId",
                 "string",
-                true,
-                "要解冻的音轨 EntityId（26 字符 ULID）；不存在 ⇒ TRACK_NOT_FOUND",
+                false,
+                "要解冻的音轨 EntityId（26 字符 ULID）；不存在 ⇒ TRACK_NOT_FOUND（与 `trackName` / `trackIndex` 三选一或并存）",
+            ),
+            bounded_param(
+                "trackName",
+                "string",
+                false,
+                "Target track name (alternative to trackId / trackIndex)",
+                None,
+                Some(200),
+            ),
+            param(
+                "trackIndex",
+                "integer",
+                false,
+                "Target track 0-based index (alternative to trackId / trackName)",
             ),
             param(
                 INCLUDE_OPS_PARAM,

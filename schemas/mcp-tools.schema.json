@@ -1953,6 +1953,16 @@
             "idempotencyKey": {
               "type": "string",
               "maxLength": 256
+            },
+            "trackName": {
+              "description": "按音轨名寻址（与 `trackId` / `trackIndex` 三选一或并存；并存必须指向同一条轨，不一致响亮拒绝；名字不存在时响亮报错；同名多条轨时响亮报错并给候选，不猜；空字符串响亮拒绝）。",
+              "maxLength": 200,
+              "type": "string"
+            },
+            "trackIndex": {
+              "description": "按显示位置寻址（`display_track_ids` 里的位置，不含主总线；与 `trackId` / `trackName` 三选一或并存；并存必须指向同一条轨，不一致响亮拒绝；越界响亮拒绝）。",
+              "minimum": 0,
+              "type": "integer"
             }
           }
         },
@@ -2935,10 +2945,19 @@
             "idempotencyKey": {
               "type": "string",
               "maxLength": 256
+            },
+            "trackName": {
+              "description": "按音轨名寻址（与 `trackId` / `trackIndex` 三选一或并存；并存必须指向同一条轨，不一致响亮拒绝；名字不存在时响亮报错；同名多条轨时响亮报错并给候选，不猜；空字符串响亮拒绝）。",
+              "maxLength": 200,
+              "type": "string"
+            },
+            "trackIndex": {
+              "description": "按显示位置寻址（`display_track_ids` 里的位置，不含主总线；与 `trackId` / `trackName` 三选一或并存；并存必须指向同一条轨，不一致响亮拒绝；越界响亮拒绝）。",
+              "minimum": 0,
+              "type": "integer"
             }
           },
           "required": [
-            "trackId",
             "name"
           ]
         },
@@ -2975,10 +2994,19 @@
             "idempotencyKey": {
               "type": "string",
               "maxLength": 256
+            },
+            "trackName": {
+              "description": "按音轨名寻址（与 `trackId` / `trackIndex` 三选一或并存；并存必须指向同一条轨，不一致响亮拒绝；名字不存在时响亮报错；同名多条轨时响亮报错并给候选，不猜；空字符串响亮拒绝）。",
+              "maxLength": 200,
+              "type": "string"
+            },
+            "trackIndex": {
+              "description": "按显示位置寻址（`display_track_ids` 里的位置，不含主总线；与 `trackId` / `trackName` 三选一或并存；并存必须指向同一条轨，不一致响亮拒绝；越界响亮拒绝）。",
+              "minimum": 0,
+              "type": "integer"
             }
           },
           "required": [
-            "trackId",
             "bypassed"
           ]
         },
@@ -3381,6 +3409,16 @@
             "idempotencyKey": {
               "type": "string",
               "maxLength": 256
+            },
+            "trackName": {
+              "description": "按音轨名寻址（与 `trackId` / `trackIndex` 三选一或并存；并存必须指向同一条轨，不一致响亮拒绝；名字不存在时响亮报错；同名多条轨时响亮报错并给候选，不猜；空字符串响亮拒绝）。",
+              "maxLength": 200,
+              "type": "string"
+            },
+            "trackIndex": {
+              "description": "按显示位置寻址（`display_track_ids` 里的位置，不含主总线；与 `trackId` / `trackName` 三选一或并存；并存必须指向同一条轨，不一致响亮拒绝；越界响亮拒绝）。",
+              "minimum": 0,
+              "type": "integer"
             }
           },
           "required": [
@@ -3601,11 +3639,18 @@
             "idempotencyKey": {
               "type": "string",
               "maxLength": 256
+            },
+            "trackName": {
+              "description": "按音轨名寻址（与 `trackId` / `trackIndex` 三选一或并存；并存必须指向同一条轨，不一致响亮拒绝；名字不存在时响亮报错；同名多条轨时响亮报错并给候选，不猜；空字符串响亮拒绝）。",
+              "maxLength": 200,
+              "type": "string"
+            },
+            "trackIndex": {
+              "description": "按显示位置寻址（`display_track_ids` 里的位置，不含主总线；与 `trackId` / `trackName` 三选一或并存；并存必须指向同一条轨，不一致响亮拒绝；越界响亮拒绝）。",
+              "minimum": 0,
+              "type": "integer"
             }
-          },
-          "required": [
-            "trackId"
-          ]
+          }
         },
         "yeban_unfreeze_track": {
           "title": "yeban_unfreeze_track",
@@ -3637,11 +3682,18 @@
             "idempotencyKey": {
               "type": "string",
               "maxLength": 256
+            },
+            "trackName": {
+              "description": "按音轨名寻址（与 `trackId` / `trackIndex` 三选一或并存；并存必须指向同一条轨，不一致响亮拒绝；名字不存在时响亮报错；同名多条轨时响亮报错并给候选，不猜；空字符串响亮拒绝）。",
+              "maxLength": 200,
+              "type": "string"
+            },
+            "trackIndex": {
+              "description": "按显示位置寻址（`display_track_ids` 里的位置，不含主总线；与 `trackId` / `trackName` 三选一或并存；并存必须指向同一条轨，不一致响亮拒绝；越界响亮拒绝）。",
+              "minimum": 0,
+              "type": "integer"
             }
-          },
-          "required": [
-            "trackId"
-          ]
+          }
         },
         "yeban_cleanup_unused_assets": {
           "title": "yeban_cleanup_unused_assets",

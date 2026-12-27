@@ -12,6 +12,8 @@
 | `dryRun` | `boolean` | 否 | `false`（摘自说明） | 只读模拟：只校验参数/领域合法性，不改状态 |
 | `idempotencyKey` | `string` | 否 | 空串=未提供 | 幂等键：同键重放回首次缓存（`replayed:true`）；空串=未提供；作用域=工具名+键；约束：≤256 |
 | `trackId` | `string` | 否 | `只报引擎与会话读数`（摘自说明） | 要展开设备链的音轨 EntityId; 缺省只报引擎与会话读数 |
+| `trackName` | `string` | 否 | —（说明未给） | Target track name (alternative to trackId / trackIndex)；约束：≤200 |
+| `trackIndex` | `integer` | 否 | —（说明未给） | Target track 0-based index (alternative to trackId / trackName) |
 | `since` | `integer` | 否 | `=`（摘自说明） | 读数游标: 只回传修订号大于它的引擎读数 (缺省 = 不带增量段; 取上一次响应的 engine.readingsRevision) |
 
 ## 错误码

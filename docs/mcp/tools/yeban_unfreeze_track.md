@@ -11,7 +11,9 @@
 | :--- | :--- | ---: | :--- | :--- |
 | `dryRun` | `boolean` | 否 | `false`（摘自说明） | 只读模拟：只校验参数/领域合法性，不改状态 |
 | `idempotencyKey` | `string` | 否 | 空串=未提供 | 幂等键：同键重放回首次缓存（`replayed:true`）；空串=未提供；作用域=工具名+键；约束：≤256 |
-| `trackId` | `string` | 是 | —（说明未给） | 要解冻的音轨 EntityId（26 字符 ULID）；不存在 ⇒ TRACK_NOT_FOUND |
+| `trackId` | `string` | 否 | —（说明未给） | 要解冻的音轨 EntityId（26 字符 ULID）；不存在 ⇒ TRACK_NOT_FOUND（与 `trackName` / `trackIndex` 三选一或并存） |
+| `trackName` | `string` | 否 | —（说明未给） | Target track name (alternative to trackId / trackIndex)；约束：≤200 |
+| `trackIndex` | `integer` | 否 | —（说明未给） | Target track 0-based index (alternative to trackId / trackName) |
 | `includeOps` | `boolean` | 否 | `false`（摘自说明） | 是否回传完整 op 载荷（审查用途），缺省 false |
 | `autoMerge` | `boolean` | 否 | `false`（摘自说明） | 缺省 false = 只建提案；true = 同次调用合并落工程 |
 | `mergeCommitMessage` | `string` | 否 | —（说明未给） | `autoMerge:true` 时的合并提交信息；约束：≤2000 |

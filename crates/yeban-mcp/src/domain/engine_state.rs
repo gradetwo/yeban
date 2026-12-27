@@ -534,6 +534,7 @@ pub fn snapshot(
     if track_id.is_some() {
         data.insert("sends".to_owned(), send_edges_value(project, None));
     }
+    data.insert("gainStaging".to_owned(), gain_staging_value(project));
     data.insert(
         "stateSources".to_owned(),
         serde_json::json!({
@@ -543,6 +544,7 @@ pub fn snapshot(
             "devices": "project.tracks[].devices",
             "inserts": "project.tracks[].devices (recognised against crate::effect_params)",
             "sends": "project.routing_graph.edges where kind == SendToAux",
+            "gainStaging": "static pre-render calculation from track.volume_db, audio clip gain_db, and enabled TrackVolume automation",
             "undoCursor": "undo_session::UndoState::display().undoable (applied op count; same value as yeban_undo before.undoable) [#177]",
             "timecode": "BarGrid::timecode_at(session.playhead_ticks) — 与顶栏同一口径 (T-FIX-2005299)",
             "branch": "undo_session::UndoDisplay.branch — 无分支时为 null (T-FIX-2005299)",
@@ -567,4 +569,68 @@ fn enum_name<T: serde::Serialize>(value: &T) -> Value {
 #[must_use]
 pub fn needs_project() -> Fault {
     Fault::no_active_project("当前没有活跃工程")
+}
+
+/// Static pre-render gain staging across all non-master tracks (volume, audio clip gain, and
+/// enabled `TrackVolume` automation peak).
+#[must_use]
+fn gain_staging_value(project: &YebanProjectV1) -> Value {
+    let master_volume_db = project
+        .tracks
+        .get(&project.master_bus_track_id)
+        .map_or(0.0, |t| t.volume_db);
+    let mut tracks = Vec::new();
+    let mut any_headroom_risk = master_volume_db > 0.0;
+    for (track_id, track) in &project.tracks {
+        if *track_id == project.master_bus_track_id {
+            continue;
+        }
+        let max_clip_gain_db = track
+            .clips
+            .values()
+            .filter_map(|placement| project.clip_pool.get(&placement.clip_id))
+            .filter_map(|clip| match &clip.content {
+                yeban_model::ClipContent::Audio { gain_db, .. } if gain_db.is_finite() => {
+                    Some(*gain_db)
+                }
+                _ => None,
+            })
+            .fold(0.0_f32, f32::max);
+        let max_auto_db: Option<f32> = track
+            .automation_lanes
+            .values()
+            .filter(|lane| {
+                lane.read_enabled
+                    && matches!(
+                        lane.target,
+                        yeban_model::AutomationTarget::TrackVolume { .. }
+                    )
+            })
+            .flat_map(|lane| lane.points.values())
+            .map(|pt| pt.value)
+            .filter(|v| v.is_finite())
+            .reduce(f32::max);
+        let effective_peak_gain_db =
+            track.volume_db.max(max_auto_db.unwrap_or(track.volume_db)) + max_clip_gain_db;
+        let headroom_risk = effective_peak_gain_db > 6.0 && !track.mute;
+        if headroom_risk {
+            any_headroom_risk = true;
+        }
+        tracks.push(serde_json::json!({
+            "trackId": track_id.to_canonical_string(),
+            "name": track.name.clone(),
+            "volumeDb": track.volume_db,
+            "mute": track.mute,
+            "solo": track.solo,
+            "maxClipGainDb": max_clip_gain_db,
+            "maxAutomatedVolumeDb": max_auto_db,
+            "effectivePeakGainDb": effective_peak_gain_db,
+            "headroomRisk": headroom_risk,
+        }));
+    }
+    serde_json::json!({
+        "masterVolumeDb": master_volume_db,
+        "anyHeadroomRisk": any_headroom_risk,
+        "tracks": tracks,
+    })
 }

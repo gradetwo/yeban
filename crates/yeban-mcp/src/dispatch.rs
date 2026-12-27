@@ -318,13 +318,50 @@ impl Dispatcher {
     }
 
     /// 插入一条幂等结果，并在必要时按 LRU 淘汰到两条上限内（T-FIX-25）。
-    fn insert_idempotent(&mut self, key: String, outcome: CachedOutcome) {
+    fn insert_idempotent_persisted(
+        &mut self,
+        key: String,
+        outcome: CachedOutcome,
+        digest_before: Option<String>,
+    ) {
+        let persist_snapshot = outcome.result.clone();
+        let persist_meta = (
+            key.clone(),
+            outcome.http_status,
+            outcome.args_fingerprint.clone(),
+            outcome.output_paths.clone(),
+        );
         self.insert_idempotent_with_limits(
             key,
             outcome,
             MAX_IDEMPOTENCY_ENTRIES,
             MAX_IDEMPOTENCY_BYTES,
         );
+        if let Some(result) = persist_snapshot
+            && let Some(active_path) = self.domain.active_path().map(Path::to_path_buf)
+            && active_path.is_file()
+            && let Some(project_digest_after) = self.domain.project_digest()
+        {
+            let (pkey, http_status, args_fingerprint, output_paths) = persist_meta;
+            let project_digest_before =
+                digest_before.unwrap_or_else(|| project_digest_after.clone());
+            let file_fingerprint = file_content_fingerprint(&active_path).unwrap_or_default();
+            persist_idempotency_entry(
+                &active_path,
+                pkey,
+                PersistedOutcome {
+                    http_status,
+                    result,
+                    args_fingerprint,
+                    project_digest: project_digest_after.clone(),
+                    project_digest_before,
+                    project_digest_after,
+                    file_fingerprint,
+                    output_paths,
+                    seq: self.idempotency_seq,
+                },
+            );
+        }
     }
 
     /// [`Self::insert_idempotent`] 的可注入上限内核：测试用小上限钉住淘汰边界，
@@ -597,6 +634,41 @@ impl Dispatcher {
         let cacheable_tool = !is_effectively_read_only(call, None);
         let args_fingerprint = canonical_args_fingerprint(call);
         if cacheable_tool && let Some(key) = scoped_idempotency_key(call) {
+            // Hydrate from disk-backed sidecar journal on in-memory miss so retries
+            // survive dispatcher/process restarts for on-disk projects.
+            if !self.idempotency.contains_key(&key)
+                && let Some(active_path) = self.domain.active_path().map(Path::to_path_buf)
+                && active_path.is_file()
+                && let Some(persisted) = load_idempotency_entry(&active_path, &key)
+            {
+                let current_digest = self.domain.project_digest();
+                let current_file_fp = file_content_fingerprint(&active_path);
+                let digest_matches = current_digest.as_deref().is_some_and(|d| {
+                    d == persisted.project_digest_after
+                        || d == persisted.project_digest_before
+                        || d == persisted.project_digest
+                }) || (!persisted.file_fingerprint.is_empty()
+                    && current_file_fp.as_deref() == Some(persisted.file_fingerprint.as_str()));
+                if persisted.args_fingerprint != args_fingerprint || digest_matches {
+                    let fake_response = Response::success(request.response_id(), persisted.result);
+                    let hydrated = CachedOutcome::from_response(
+                        persisted.http_status,
+                        &fake_response,
+                        persisted.seq,
+                        key.len(),
+                        self.domain.state_revision(),
+                        Some(active_path),
+                        persisted.args_fingerprint,
+                        persisted.output_paths,
+                    );
+                    self.insert_idempotent_with_limits(
+                        key.clone(),
+                        hydrated,
+                        MAX_IDEMPOTENCY_ENTRIES,
+                        MAX_IDEMPOTENCY_BYTES,
+                    );
+                }
+            }
             if let Some(cached) = self.idempotency.get(&key)
                 && cached.args_fingerprint != args_fingerprint
             {
@@ -654,6 +726,11 @@ impl Dispatcher {
                 self.idempotency_bytes = self.idempotency_bytes.saturating_sub(stale.bytes);
             }
         }
+        let digest_before = if cacheable_tool && scoped_idempotency_key(call).is_some() {
+            self.domain.project_digest()
+        } else {
+            None
+        };
         let payload = match domain::execute(&mut self.domain, call) {
             Ok(value) => Ok(wrap_mcp_call_result(
                 crate::recovery::enrich_tool_value(value, call, &self.domain),
@@ -689,9 +766,132 @@ impl Dispatcher {
                 args_fingerprint,
                 output_paths,
             );
-            self.insert_idempotent(key, outcome);
+            self.insert_idempotent_persisted(key, outcome, digest_before);
         }
         (status, payload)
+    }
+}
+
+const MAX_PERSISTED_IDEMPOTENCY_ENTRIES: usize = 64;
+const MAX_PERSISTED_IDEMPOTENCY_BYTES: usize = 256 * 1024;
+
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+struct PersistedOutcome {
+    http_status: u16,
+    result: Value,
+    args_fingerprint: String,
+    project_digest: String,
+    #[serde(default)]
+    project_digest_before: String,
+    #[serde(default)]
+    project_digest_after: String,
+    #[serde(default)]
+    file_fingerprint: String,
+    output_paths: Vec<PathBuf>,
+    seq: u64,
+}
+
+fn file_content_fingerprint(path: &Path) -> Option<String> {
+    let mut file = std::fs::File::open(path).ok()?;
+    let mut hasher = yeban_model::AssetHasher::new();
+    let mut buf = [0_u8; 64 * 1024];
+    loop {
+        match file.read(&mut buf) {
+            Ok(0) => break,
+            Ok(n) => hasher.update(&buf[..n]),
+            Err(_) => return None,
+        }
+    }
+    Some(hasher.finalize().as_str().to_owned())
+}
+
+#[derive(Debug, Default, serde::Serialize, serde::Deserialize)]
+struct PersistedJournal {
+    entries: BTreeMap<String, PersistedOutcome>,
+}
+
+fn idempotency_journal_path(active_path: &Path) -> PathBuf {
+    let canonical = active_path
+        .canonicalize()
+        .unwrap_or_else(|_| active_path.to_path_buf());
+    let key = canonical.to_string_lossy();
+    let hash = yeban_model::AssetHash::of_bytes(key.as_bytes());
+    std::env::temp_dir()
+        .join("yeban-mcp-idempotency")
+        .join(format!("{}.json", hash.as_str()))
+}
+
+fn load_idempotency_entry(active_path: &Path, key: &str) -> Option<PersistedOutcome> {
+    let path = idempotency_journal_path(active_path);
+    let raw = std::fs::read_to_string(path).ok()?;
+    let journal: PersistedJournal = serde_json::from_str(&raw).ok()?;
+    journal.entries.get(key).cloned()
+}
+
+fn persist_idempotency_entry(active_path: &Path, key: String, entry: PersistedOutcome) {
+    let path = idempotency_journal_path(active_path);
+    let Some(dir) = path.parent() else {
+        return;
+    };
+    if std::fs::create_dir_all(dir).is_err() {
+        return;
+    }
+    let mut journal: PersistedJournal = std::fs::read_to_string(&path)
+        .ok()
+        .and_then(|raw| serde_json::from_str(&raw).ok())
+        .unwrap_or_default();
+    let next_seq = journal
+        .entries
+        .values()
+        .map(|e| e.seq)
+        .max()
+        .unwrap_or(0)
+        .saturating_add(1)
+        .max(entry.seq);
+    let mut entry = entry;
+    entry.seq = next_seq;
+    journal.entries.insert(key, entry);
+
+    let mut serialized = loop {
+        while journal.entries.len() > MAX_PERSISTED_IDEMPOTENCY_ENTRIES {
+            let Some(oldest) = journal
+                .entries
+                .iter()
+                .min_by_key(|(_, v)| v.seq)
+                .map(|(k, _)| k.clone())
+            else {
+                break;
+            };
+            journal.entries.remove(&oldest);
+        }
+        let Ok(bytes) = serde_json::to_vec(&journal) else {
+            return;
+        };
+        if bytes.len() <= MAX_PERSISTED_IDEMPOTENCY_BYTES || journal.entries.len() <= 1 {
+            break bytes;
+        }
+        let Some(oldest) = journal
+            .entries
+            .iter()
+            .min_by_key(|(_, v)| v.seq)
+            .map(|(k, _)| k.clone())
+        else {
+            break bytes;
+        };
+        journal.entries.remove(&oldest);
+    };
+    if serialized.len() > MAX_PERSISTED_IDEMPOTENCY_BYTES {
+        serialized.clear();
+        return;
+    }
+    let tmp = dir.join(format!(
+        ".tmp.{}.{}.{}",
+        std::process::id(),
+        next_seq,
+        path.file_name().and_then(|n| n.to_str()).unwrap_or("j")
+    ));
+    if std::fs::write(&tmp, &serialized).is_ok() {
+        let _ = std::fs::rename(&tmp, &path);
     }
 }
 

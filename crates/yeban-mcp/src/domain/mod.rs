@@ -3874,6 +3874,48 @@ struct ReceiptRequest {
     placement: Option<(EntityId, EntityId)>,
     /// 本次调用新加的音符（T-FIX-831：批量加音的折算 tick 在回执回显 ——
     added_notes: Vec<Value>,
+    /// Number of compiled note-level ops affecting notes in this call.
+    affected_note_count: usize,
+    /// Deleted note IDs from `Op::DeleteNote` (capped at 50 entries in receipt).
+    deleted_note_ids: Vec<String>,
+}
+
+/// Counts compiled note-level ops (recursing into `Op::Batch`) and collects deleted note IDs.
+fn note_mutation_receipts(compiled: &[Op]) -> (usize, Vec<String>) {
+    fn visit(op: &Op, affected: &mut usize, deleted: &mut Vec<String>) {
+        match op {
+            Op::AddNote { .. }
+            | Op::MoveNote { .. }
+            | Op::ModifyNoteVelocity { .. }
+            | Op::SetNoteTiming { .. }
+            | Op::SetNoteExpression { .. }
+            | Op::SetNotePitchShape { .. }
+            | Op::SetNotePitchBendPoint { .. } => {
+                *affected += 1;
+            }
+            Op::AddClip { clip } => {
+                if let Some(notes) = clip.content.notes() {
+                    *affected += notes.len();
+                }
+            }
+            Op::DeleteNote { note_id, .. } => {
+                *affected += 1;
+                deleted.push(note_id.to_canonical_string());
+            }
+            Op::Batch { ops, .. } => {
+                for inner in ops {
+                    visit(inner, affected, deleted);
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut affected = 0usize;
+    let mut deleted = Vec::new();
+    for op in compiled {
+        visit(op, &mut affected, &mut deleted);
+    }
+    (affected, deleted)
 }
 
 /// 从**已编译**的 `Op` 里取本次新加音符的回执（T-FIX-831）。
@@ -3978,6 +4020,24 @@ fn build_clip_receipt(project: &YebanProjectV1, request: ReceiptRequest) -> Valu
         );
     } else {
         receipt.insert("addedNotes".to_owned(), Value::Array(request.added_notes));
+    }
+    const MAX_DELETED_NOTE_IDS: usize = 50;
+    receipt.insert(
+        "affectedNoteCount".to_owned(),
+        Value::from(request.affected_note_count),
+    );
+    receipt.insert(
+        "deletedNoteCount".to_owned(),
+        Value::from(request.deleted_note_ids.len()),
+    );
+    if !request.deleted_note_ids.is_empty() {
+        let ids: Vec<Value> = request
+            .deleted_note_ids
+            .into_iter()
+            .take(MAX_DELETED_NOTE_IDS)
+            .map(Value::String)
+            .collect();
+        receipt.insert("deletedNoteIds".to_owned(), Value::Array(ids));
     }
     Value::Object(receipt)
 }
@@ -4503,6 +4563,7 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             format!("新建 MIDI 片段: {clip_name} ({note_count} 个音符)")
         };
         let added_notes = added_note_receipts(&compiled);
+        let (affected_note_count, deleted_note_ids) = note_mutation_receipts(&compiled);
         let mut plan = propose_draft_with_receipt_and_sim(
             domain,
             project,
@@ -4515,6 +4576,8 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
                 clip_id: Some(clip_id),
                 placement: placed_placement_id.map(|id| (track_id, id)),
                 added_notes,
+                affected_note_count,
+                deleted_note_ids,
             },
             Some(simulated),
         )?;
@@ -4768,6 +4831,7 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         return Ok(Plan::Query { data });
     }
     let added_notes = added_note_receipts(&compiled);
+    let (affected_note_count, deleted_note_ids) = note_mutation_receipts(&compiled);
     let receipt = ReceiptRequest {
         clip_id: needs_clip.then_some(clip_id),
         placement: match &placement {
@@ -4778,6 +4842,8 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             _ => None,
         },
         added_notes,
+        affected_note_count,
+        deleted_note_ids,
     };
     let mut plan = propose_draft_with_receipt_and_sim(
         domain,
@@ -5305,11 +5371,7 @@ fn plan_generate_drum_pattern(domain: &Domain, call: &ToolCall) -> Result<Plan, 
         )));
     }
 
-    let requested_track = if call.arguments.get("trackId").is_some() {
-        Some(arg_id(call, "trackId")?)
-    } else {
-        None
-    };
+    let requested_track = name_refs::resolve_track(project, &call.arguments)?.map(|r| r.id);
     let mut label = format!(
         "{}:{style}:{seed}:{complexity}:{intensity}:{swing_resolved}:{bars}:{fill}:{start_tick}",
         requested_track.map_or_else(|| "new".to_owned(), |id| id.to_canonical_string()),
@@ -6297,7 +6359,7 @@ fn plan_apply_preset(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
 /// `yeban_save_preset`（写用户库，不改工程；`plan` 只构造校验好的预制，`apply`
 fn plan_save_preset(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let project = require_active(domain)?;
-    let track_id = arg_id(call, "trackId")?;
+    let track_id = name_refs::resolve_track_required(project, &call.arguments)?.id;
     let name =
         arg_str(call, "name").ok_or_else(|| Fault::invalid_param_msg("`name` 必须是字符串"))?;
     let scope = match arg_str(call, "scope").unwrap_or("instrument") {
@@ -6343,7 +6405,7 @@ fn plan_save_preset(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
 /// `yeban_preset_bypass`（提案路径；`autoMerge: true` 可一次调用落 main）。
 fn plan_preset_bypass(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let project = require_active(domain)?;
-    let track_id = arg_id(call, "trackId")?;
+    let track_id = name_refs::resolve_track_required(project, &call.arguments)?.id;
     let bypassed = call
         .arguments
         .get("bypassed")
@@ -6410,7 +6472,7 @@ fn plan_preset_bypass(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
 /// `yeban_freeze_track`（冻结 S4）：冻结走既有烘焙渲染旁路，只提交一等状态
 fn plan_freeze_track(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let project = require_active(domain)?;
-    let track_id = arg_id(call, "trackId")?;
+    let track_id = name_refs::resolve_track_required(project, &call.arguments)?.id;
     let track = project
         .track(&track_id)
         .map_err(|error| error::from_model("音轨查找", &error))?;
@@ -6484,7 +6546,7 @@ fn unfreeze_not_frozen_fault(track_id: yeban_model::EntityId) -> Fault {
 /// `yeban_unfreeze_track`（冻结 S4）：解冻恢复实时渲染，`frozen` 落盘归一回 `None`。
 fn plan_unfreeze_track(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let project = require_active(domain)?;
-    let track_id = arg_id(call, "trackId")?;
+    let track_id = name_refs::resolve_track_required(project, &call.arguments)?.id;
     let track = project
         .track(&track_id)
         .map_err(|error| error::from_model("音轨查找", &error))?;
@@ -6885,10 +6947,7 @@ fn plan_edit_automation(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault>
 /// `yeban_query_engine_state` [ADR-0001 **D46** 第 2 类能力]（**只读**）。
 fn plan_query_engine_state(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let project = require_active(domain)?;
-    let track_id = match call.arguments.get("trackId") {
-        Some(_) => Some(arg_id(call, "trackId")?),
-        None => None,
-    };
+    let track_id = name_refs::resolve_track(project, &call.arguments)?.map(|r| r.id);
     let since = arg_u64(call, "since")?;
     let undo_display = domain.undo_display();
     let mut data = engine_state::snapshot(

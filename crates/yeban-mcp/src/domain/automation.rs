@@ -836,26 +836,34 @@ pub(crate) fn plan_with_cached_digest(
                             message,
                             mut data,
                         } => {
-                            if let Some(obj) = data.as_mut().and_then(Value::as_object_mut)
-                                && obj.get("field").and_then(Value::as_str) == Some("point.tick")
-                                && let Some(next_args) = obj
-                                    .get_mut("nextStep")
-                                    .and_then(Value::as_object_mut)
-                                    .and_then(|ns| ns.get_mut("arguments"))
-                            {
-                                let mut template = arguments.clone();
-                                if let Some(pts) =
-                                    template.get_mut("points").and_then(Value::as_array_mut)
+                            if !matches!(data, Some(Value::Object(_))) {
+                                data = Some(Value::Object(serde_json::Map::new()));
+                            }
+                            if let Some(Value::Object(obj)) = data.as_mut() {
+                                obj.entry("opIndex".to_owned())
+                                    .or_insert_with(|| Value::from(idx));
+                                obj.entry("pointIndex".to_owned())
+                                    .or_insert_with(|| Value::from(idx));
+                                if obj.get("field").and_then(Value::as_str) == Some("point.tick")
+                                    && let Some(next_args) = obj
+                                        .get_mut("nextStep")
+                                        .and_then(Value::as_object_mut)
+                                        .and_then(|ns| ns.get_mut("arguments"))
                                 {
-                                    for item in pts.iter_mut() {
-                                        if let Some(pt) = item.as_object_mut()
-                                            && pt.get("tick").and_then(Value::as_u64).is_none()
-                                        {
-                                            pt.insert("tick".to_owned(), Value::from(0));
+                                    let mut template = arguments.clone();
+                                    if let Some(pts) =
+                                        template.get_mut("points").and_then(Value::as_array_mut)
+                                    {
+                                        for item in pts.iter_mut() {
+                                            if let Some(pt) = item.as_object_mut()
+                                                && pt.get("tick").and_then(Value::as_u64).is_none()
+                                            {
+                                                pt.insert("tick".to_owned(), Value::from(0));
+                                            }
                                         }
                                     }
+                                    *next_args = Value::Object(template);
                                 }
-                                *next_args = Value::Object(template);
                             }
                             Fault::Domain {
                                 code,

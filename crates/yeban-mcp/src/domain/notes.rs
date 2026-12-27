@@ -1252,8 +1252,136 @@ pub const TRANSPOSE_CLIP_KIND: &str = "transposeClip";
 /// 整片段移调形态的**半音增量**字段名（`ops[].deltaPitch`，**必填**，整数）。
 pub const TRANSPOSE_CLIP_DELTA_FIELD: &str = "deltaPitch";
 
-/// 整片段移调形态允许出现的**全部**键（判别键 + 半音增量）。
-pub const TRANSPOSE_CLIP_FIELDS: [&str; 2] = ["kind", TRANSPOSE_CLIP_DELTA_FIELD];
+/// Optional selection filter accepted by clip-level MIDI transform ops.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct NoteSelectionFilter {
+    /// If `Some`, only notes whose `id` is in this set are transformed.
+    pub note_ids: Option<BTreeSet<EntityId>>,
+    /// If `Some`, only notes with `start_tick >= start_tick` are transformed.
+    pub start_tick: Option<u64>,
+    /// If `Some`, only notes with `start_tick < end_tick` are transformed.
+    pub end_tick: Option<u64>,
+}
+
+impl NoteSelectionFilter {
+    fn is_empty(&self) -> bool {
+        self.note_ids.is_none() && self.start_tick.is_none() && self.end_tick.is_none()
+    }
+
+    fn matches(&self, note: &MidiNote) -> bool {
+        if let Some(ids) = &self.note_ids
+            && !ids.contains(&note.id)
+        {
+            return false;
+        }
+        if let Some(start) = self.start_tick
+            && note.start_tick < start
+        {
+            return false;
+        }
+        if let Some(end) = self.end_tick
+            && note.start_tick >= end
+        {
+            return false;
+        }
+        true
+    }
+}
+
+/// Optional note selection filter fields shared by clip-level transforms.
+pub const SELECTION_NOTE_IDS_FIELD: &str = "noteIds";
+/// Optional inclusive start tick filter for clip-level transforms.
+pub const SELECTION_START_TICK_FIELD: &str = "startTick";
+/// Optional exclusive end tick filter for clip-level transforms.
+pub const SELECTION_END_TICK_FIELD: &str = "endTick";
+
+/// Parse optional `noteIds` / `startTick` / `endTick` selection filter fields.
+fn parse_selection_filter(object: &Map<String, Value>) -> Result<NoteSelectionFilter, Fault> {
+    let note_ids = match object.get(SELECTION_NOTE_IDS_FIELD) {
+        None | Some(Value::Null) => None,
+        Some(Value::Array(items)) => {
+            let mut set = BTreeSet::new();
+            for item in items {
+                let text = item.as_str().ok_or_else(|| {
+                    Fault::invalid_param_msg("`noteIds` entries must be ULID strings")
+                })?;
+                let id = text
+                    .parse::<EntityId>()
+                    .map_err(|_| Fault::invalid_param_msg(format!("invalid noteId: {text}")))?;
+                set.insert(id);
+            }
+            Some(set)
+        }
+        Some(_) => {
+            return Err(Fault::invalid_param_msg(
+                "`noteIds` must be an array of ULID strings",
+            ));
+        }
+    };
+    let start_tick = read_optional_u64(object, SELECTION_START_TICK_FIELD)?;
+    let end_tick = read_optional_u64(object, SELECTION_END_TICK_FIELD)?;
+    if let (Some(start), Some(end)) = (start_tick, end_tick)
+        && start >= end
+    {
+        return Err(Fault::invalid_param_msg(format!(
+            "`{SELECTION_START_TICK_FIELD}` ({start}) must be less than `{SELECTION_END_TICK_FIELD}` ({end})"
+        )));
+    }
+    Ok(NoteSelectionFilter {
+        note_ids,
+        start_tick,
+        end_tick,
+    })
+}
+
+/// Filter a clip's note map according to `selection` (borrowing all notes when empty).
+fn filtered_clip_notes(
+    notes: &BTreeMap<EntityId, MidiNote>,
+    selection: &NoteSelectionFilter,
+) -> BTreeMap<EntityId, MidiNote> {
+    if selection.is_empty() {
+        return notes.clone();
+    }
+    notes
+        .iter()
+        .filter(|(_, note)| selection.matches(note))
+        .map(|(id, note)| (*id, note.clone()))
+        .collect()
+}
+
+/// Attach `opIndex` to a `Fault::Domain` error payload without clobbering existing fields.
+fn attach_op_index(fault: Fault, op_index: usize) -> Fault {
+    match fault {
+        Fault::Domain {
+            code,
+            message,
+            mut data,
+        } => {
+            if !matches!(data, Some(Value::Object(_))) {
+                data = Some(Value::Object(Map::new()));
+            }
+            if let Some(Value::Object(obj)) = data.as_mut() {
+                obj.entry("opIndex".to_owned())
+                    .or_insert_with(|| Value::from(op_index));
+            }
+            Fault::Domain {
+                code,
+                message,
+                data,
+            }
+        }
+        other => other,
+    }
+}
+
+/// 整片段移调形态允许出现的**全部**键（判别键 + 半音增量 + 可选选区）。
+pub const TRANSPOSE_CLIP_FIELDS: [&str; 5] = [
+    "kind",
+    TRANSPOSE_CLIP_DELTA_FIELD,
+    SELECTION_NOTE_IDS_FIELD,
+    SELECTION_START_TICK_FIELD,
+    SELECTION_END_TICK_FIELD,
+];
 
 /// `ops[].kind` 的**整片段量化**形态名（与 [`TRANSPOSE_CLIP_KIND`] 同一先例：
 pub const QUANTIZE_CLIP_KIND: &str = "quantizeClip";
@@ -1266,11 +1394,14 @@ pub const QUANTIZE_CLIP_STRENGTH_FIELD: &str = "strengthPermille";
 /// ⛔ 鼓机摇摆的 500 = 直拍）。
 pub const QUANTIZE_CLIP_SWING_FIELD: &str = "swingPermille";
 /// `quantizeClip` 允许出现的全部键。
-pub const QUANTIZE_CLIP_FIELDS: [&str; 4] = [
+pub const QUANTIZE_CLIP_FIELDS: [&str; 7] = [
     "kind",
     QUANTIZE_CLIP_GRID_FIELD,
     QUANTIZE_CLIP_STRENGTH_FIELD,
     QUANTIZE_CLIP_SWING_FIELD,
+    SELECTION_NOTE_IDS_FIELD,
+    SELECTION_START_TICK_FIELD,
+    SELECTION_END_TICK_FIELD,
 ];
 
 /// `ops[].kind` 的**整片段倒影**形态名（音高绕轴镜像：p → 2·axis − p；
@@ -1278,12 +1409,23 @@ pub const INVERT_CLIP_KIND: &str = "invertClip";
 /// `invertClip` 的**镜像轴音高**字段名（可选，0..=127；缺省 = 片段音域中点）。
 pub const INVERT_CLIP_AXIS_FIELD: &str = "axisPitch";
 /// `invertClip` 允许出现的全部键。
-pub const INVERT_CLIP_FIELDS: [&str; 2] = ["kind", INVERT_CLIP_AXIS_FIELD];
+pub const INVERT_CLIP_FIELDS: [&str; 5] = [
+    "kind",
+    INVERT_CLIP_AXIS_FIELD,
+    SELECTION_NOTE_IDS_FIELD,
+    SELECTION_START_TICK_FIELD,
+    SELECTION_END_TICK_FIELD,
+];
 
 /// `ops[].kind` 的**整片段逆行**形态名（音符时序首尾翻转，时值不变；
 pub const RETROGRADE_CLIP_KIND: &str = "retrogradeClip";
-/// `retrogradeClip` 允许出现的全部键（只有判别键本身）。
-pub const RETROGRADE_CLIP_FIELDS: [&str; 1] = ["kind"];
+/// `retrogradeClip` 允许出现的全部键（判别键 + 可选选区）。
+pub const RETROGRADE_CLIP_FIELDS: [&str; 4] = [
+    "kind",
+    SELECTION_NOTE_IDS_FIELD,
+    SELECTION_START_TICK_FIELD,
+    SELECTION_END_TICK_FIELD,
+];
 
 /// `ops[].kind` 的**整片段人性化**形态名（确定性抖动：微时值 + 力度；
 pub const HUMANIZE_CLIP_KIND: &str = "humanizeClip";
@@ -1294,7 +1436,7 @@ pub const HUMANIZE_CLIP_TIME_FIELD: &str = "timeJitterTicks";
 /// `humanizeClip` 的**力度抖动幅度**字段名（**可选，缺省 0**，±n；结果裁进 1..=127）。
 pub const HUMANIZE_CLIP_VELOCITY_FIELD: &str = "velocityJitter";
 /// `humanizeClip` 允许出现的全部键。
-pub const HUMANIZE_CLIP_FIELDS: [&str; 11] = [
+pub const HUMANIZE_CLIP_FIELDS: [&str; 14] = [
     "kind",
     HUMANIZE_CLIP_SEED_FIELD,
     HUMANIZE_CLIP_TIME_FIELD,
@@ -1306,6 +1448,9 @@ pub const HUMANIZE_CLIP_FIELDS: [&str; 11] = [
     HUMANIZE_CLIP_HMM_STAY_FIELD,
     HUMANIZE_CLIP_HURST_FIELD,
     HUMANIZE_CLIP_FGN_WEIGHT_FIELD,
+    SELECTION_NOTE_IDS_FIELD,
+    SELECTION_START_TICK_FIELD,
+    SELECTION_END_TICK_FIELD,
 ];
 /// `humanizeClip` 的**抖动模型**字段名（可选，`"uniform"` / `"structured"`；
 pub const HUMANIZE_CLIP_MODEL_FIELD: &str = "model";
@@ -1341,7 +1486,7 @@ pub const VELOCITY_SHAPE_CLIP_STRENGTH_FIELD: &str = "strengthPermille";
 /// `velocityShapeClip` 的**带内抖动幅度**字段名（可选，±n；缺省 = 3）。
 pub const VELOCITY_SHAPE_CLIP_JITTER_FIELD: &str = "jitter";
 /// `velocityShapeClip` 允许出现的全部键。
-pub const VELOCITY_SHAPE_CLIP_FIELDS: [&str; 9] = [
+pub const VELOCITY_SHAPE_CLIP_FIELDS: [&str; 12] = [
     "kind",
     VELOCITY_SHAPE_CLIP_SEED_FIELD,
     VELOCITY_SHAPE_CLIP_COMFORT_MIN_FIELD,
@@ -1351,6 +1496,9 @@ pub const VELOCITY_SHAPE_CLIP_FIELDS: [&str; 9] = [
     VELOCITY_SHAPE_CLIP_GHOST_MAX_FIELD,
     VELOCITY_SHAPE_CLIP_STRENGTH_FIELD,
     VELOCITY_SHAPE_CLIP_JITTER_FIELD,
+    SELECTION_NOTE_IDS_FIELD,
+    SELECTION_START_TICK_FIELD,
+    SELECTION_END_TICK_FIELD,
 ];
 
 /// `ops[].kind` 的**和弦**形态名（一次写一个和弦：同组音符共享起点，
@@ -1931,6 +2079,8 @@ pub enum NoteOp {
     TransposeClip {
         /// 半音增量（`i8` 全值域；幅度上界就是类型本身，⛔ 另设常量）。
         delta_pitch: i8,
+        /// Optional selection filter (empty = whole clip).
+        selection: NoteSelectionFilter,
     },
     /// **整片段量化**：把顶层 `clipId` 片段里每个音符的起点吸到最近的
     QuantizeClip {
@@ -1941,14 +2091,21 @@ pub enum NoteOp {
         /// 摇摆千分比 `0..=1000`（`0` = 直拍；奇数格线后移
         /// `grid_ticks * swing_permille / 2000`）。
         swing_permille: u16,
+        /// Optional selection filter (empty = whole clip).
+        selection: NoteSelectionFilter,
     },
     /// **整片段倒影**：每个音符的音高绕轴镜像（`p → 2·axis − p`）。
     InvertClip {
         /// 镜像轴音高 `0..=127`；`None` = 片段音域中点（min+max)/2。
         axis_pitch: Option<u8>,
+        /// Optional selection filter (empty = whole clip).
+        selection: NoteSelectionFilter,
     },
     /// **整片段逆行**：音符起点在 [minStart, maxEnd] 区间内首尾镜像
-    RetrogradeClip,
+    RetrogradeClip {
+        /// Optional selection filter (empty = whole clip).
+        selection: NoteSelectionFilter,
+    },
     /// Split a single MIDI note at `split_tick` (lyrics stay on left half; bends partition).
     SplitNote {
         /// Target note ID.
@@ -1983,6 +2140,8 @@ pub enum NoteOp {
         hurst_permille: Option<u16>,
         /// fGn 混合权重 w 千分比（0..=1000；`None` = 500，0 = 关掉第四层；
         fgn_weight_permille: Option<u16>,
+        /// Optional selection filter (empty = whole clip).
+        selection: NoteSelectionFilter,
     },
     /// **整片段力度塑形**（ROI #2：批量力度 + 和弦声部加权）：
     VelocityShapeClip {
@@ -2002,6 +2161,8 @@ pub enum NoteOp {
         strength_permille: u16,
         /// 带内抖动幅度 ±n（缺省 3；seed 驱动、沿 tick 序阻尼）。
         jitter: u8,
+        /// Optional selection filter (empty = whole clip).
+        selection: NoteSelectionFilter,
     },
     /// **整片段和弦错开**（ROI #4）：同 `start_tick` 的和弦组内各音按方向
     ChordStaggerClip {
@@ -2483,7 +2644,7 @@ impl NoteOp {
             Self::TransposeClip { .. } => TRANSPOSE_CLIP_KIND,
             Self::QuantizeClip { .. } => QUANTIZE_CLIP_KIND,
             Self::InvertClip { .. } => INVERT_CLIP_KIND,
-            Self::RetrogradeClip => RETROGRADE_CLIP_KIND,
+            Self::RetrogradeClip { .. } => RETROGRADE_CLIP_KIND,
             Self::SplitNote { .. } => "splitNote",
             Self::MergeNotes { .. } => "mergeNotes",
             Self::HumanizeClip { .. } => HUMANIZE_CLIP_KIND,
@@ -2563,7 +2724,7 @@ impl NoteOp {
                 | Self::TransposeClip { .. }
                 | Self::QuantizeClip { .. }
                 | Self::InvertClip { .. }
-                | Self::RetrogradeClip
+                | Self::RetrogradeClip { .. }
                 | Self::SplitNote { .. }
                 | Self::MergeNotes { .. }
                 | Self::HumanizeClip { .. }
@@ -2723,7 +2884,7 @@ impl NoteOp {
                 | Self::TransposeClip { .. }
                 | Self::QuantizeClip { .. }
                 | Self::InvertClip { .. }
-                | Self::RetrogradeClip
+                | Self::RetrogradeClip { .. }
                 | Self::SplitNote { .. }
                 | Self::MergeNotes { .. }
                 | Self::HumanizeClip { .. }
@@ -2769,7 +2930,7 @@ impl NoteOp {
                     | Self::TransposeClip { .. }
                     | Self::QuantizeClip { .. }
                     | Self::InvertClip { .. }
-                    | Self::RetrogradeClip
+                    | Self::RetrogradeClip { .. }
                     | Self::SplitNote { .. }
                     | Self::MergeNotes { .. }
                     | Self::HumanizeClip { .. }
@@ -2861,7 +3022,8 @@ pub fn parse_ops(value: &Value) -> Result<Vec<NoteOp>, Fault> {
         return Ok(parsed);
     }
     if failures.len() == 1 {
-        return Err(failures.pop().expect("刚检查过长度").1);
+        let (idx, fault) = failures.pop().expect("刚检查过长度");
+        return Err(attach_op_index(fault, idx));
     }
     Err(ops_validation_failed(failures))
 }
@@ -3055,6 +3217,7 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
             )?;
             Ok(NoteOp::TransposeClip {
                 delta_pitch: read_i8(object, TRANSPOSE_CLIP_DELTA_FIELD)?,
+                selection: parse_selection_filter(object)?,
             })
         }
         QUANTIZE_CLIP_KIND => {
@@ -3099,6 +3262,7 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                 grid_ticks,
                 strength_permille: strength,
                 swing_permille: swing,
+                selection: parse_selection_filter(object)?,
             })
         }
         INVERT_CLIP_KIND => {
@@ -3122,7 +3286,10 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                             "max": MIDI_PITCH_MAX,));
                 }
             };
-            Ok(NoteOp::InvertClip { axis_pitch })
+            Ok(NoteOp::InvertClip {
+                axis_pitch,
+                selection: parse_selection_filter(object)?,
+            })
         }
         RETROGRADE_CLIP_KIND => {
             reject_unknown_keys(
@@ -3131,7 +3298,9 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                 RETROGRADE_CLIP_KIND,
                 "unknownRetrogradeClipField",
             )?;
-            Ok(NoteOp::RetrogradeClip)
+            Ok(NoteOp::RetrogradeClip {
+                selection: parse_selection_filter(object)?,
+            })
         }
         "splitNote" => {
             reject_unknown_keys(
@@ -3235,6 +3404,7 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                 hmm_stay_permille,
                 hurst_permille,
                 fgn_weight_permille,
+                selection: parse_selection_filter(object)?,
             })
         }
         VELOCITY_SHAPE_CLIP_KIND => {
@@ -3310,6 +3480,7 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                 ghost_max: params.ghost_max,
                 strength_permille: params.strength_permille,
                 jitter: params.jitter,
+                selection: parse_selection_filter(object)?,
             })
         }
         CHORD_STAGGER_CLIP_KIND => {
@@ -7133,7 +7304,7 @@ fn expand_clip_level_op(
         NoteOp::TransposeClip { .. }
             | NoteOp::QuantizeClip { .. }
             | NoteOp::InvertClip { .. }
-            | NoteOp::RetrogradeClip
+            | NoteOp::RetrogradeClip { .. }
             | NoteOp::SplitNote { .. }
             | NoteOp::MergeNotes { .. }
             | NoteOp::HumanizeClip { .. }
@@ -7151,22 +7322,30 @@ fn expand_clip_level_op(
             Fault::clip_not_found_msg(format!("片段 {clip_id} 不是 MIDI 片段, 没有音符集合"))
         })?;
     let expanded: Vec<NoteOp> = match op {
-        NoteOp::TransposeClip { delta_pitch } => notes
-            .keys()
-            .map(|note_id| NoteOp::Move {
-                note_id: *note_id,
-                delta_tick: 0,
-                delta_pitch: *delta_pitch,
-            })
-            .collect(),
+        NoteOp::TransposeClip {
+            delta_pitch,
+            selection,
+        } => {
+            let scoped = filtered_clip_notes(notes, selection);
+            scoped
+                .keys()
+                .map(|note_id| NoteOp::Move {
+                    note_id: *note_id,
+                    delta_tick: 0,
+                    delta_pitch: *delta_pitch,
+                })
+                .collect()
+        }
         NoteOp::QuantizeClip {
             grid_ticks,
             strength_permille,
             swing_permille,
+            selection,
         } => {
             // 修复 ISS-MXW1IXI9-1917B2：同音高量化落到同一 tick 时确定性去重，
             // 保留更早（其次更高力度、更小 note_id）的音符，删除重叠副本。
-            let mut targets: Vec<(EntityId, &MidiNote, u64)> = notes
+            let scoped = filtered_clip_notes(notes, selection);
+            let mut targets: Vec<(EntityId, &MidiNote, u64)> = scoped
                 .iter()
                 .map(|(note_id, note)| {
                     let snapped = quantize_tick_with_swing(
@@ -7216,22 +7395,26 @@ fn expand_clip_level_op(
             }
             expanded
         }
-        NoteOp::InvertClip { axis_pitch } => {
+        NoteOp::InvertClip {
+            axis_pitch,
+            selection,
+        } => {
+            let scoped = filtered_clip_notes(notes, selection);
             // 修复 ISS-MXWKY59Q-588E12：奇跨度默认轴直接保留 2*axis = lo + hi，
             // 确保倒影为严格对合变换（invert(invert(x)) == x）。
             let (axis_display, two_axis): (u8, i16) = match axis_pitch {
                 Some(axis) => (*axis, 2 * i16::from(*axis)),
                 None => {
                     let (mut lo, mut hi) = (u8::MAX, 0u8);
-                    for note in notes.values() {
+                    for note in scoped.values() {
                         lo = lo.min(note.pitch);
                         hi = hi.max(note.pitch);
                     }
                     (lo.saturating_add(hi) / 2, i16::from(lo) + i16::from(hi))
                 }
             };
-            let mut pairs = Vec::with_capacity(notes.len() * 2);
-            for (note_id, note) in notes {
+            let mut pairs = Vec::with_capacity(scoped.len() * 2);
+            for (note_id, note) in &scoped {
                 let mirrored = two_axis - i16::from(note.pitch);
                 if !(0..=i16::from(MIDI_PITCH_MAX)).contains(&mirrored) {
                     return Err(fault_json!(out_of_range, format!(
@@ -7261,16 +7444,17 @@ fn expand_clip_level_op(
             }
             pairs
         }
-        NoteOp::RetrogradeClip => {
-            let span_start = notes.values().map(|note| note.start_tick).min();
-            let span_end = notes
+        NoteOp::RetrogradeClip { selection } => {
+            let scoped = filtered_clip_notes(notes, selection);
+            let span_start = scoped.values().map(|note| note.start_tick).min();
+            let span_end = scoped
                 .values()
                 .map(|note| note.start_tick + note.duration_ticks)
                 .max();
             match (span_start, span_end) {
                 (Some(lo), Some(hi)) => {
-                    let mut out = Vec::with_capacity(notes.len() * 2);
-                    for (note_id, note) in notes {
+                    let mut out = Vec::with_capacity(scoped.len() * 2);
+                    for (note_id, note) in &scoped {
                         let new_start = lo + hi - note.start_tick - note.duration_ticks;
                         let new_micro = note.micro_timing_ticks.map(i16::saturating_neg);
                         if note.pitch_bend_curve.is_empty() {
@@ -7323,9 +7507,11 @@ fn expand_clip_level_op(
             hmm_stay_permille,
             hurst_permille,
             fgn_weight_permille,
+            selection,
         } => {
+            let scoped = filtered_clip_notes(notes, selection);
             let effective_seed = humanize::derive_track_seed(*seed, &seed_track_name);
-            let mut pairs = Vec::with_capacity(notes.len() * 2);
+            let mut pairs = Vec::with_capacity(scoped.len() * 2);
             let push_pair = |pairs: &mut Vec<NoteOp>,
                              note_id: &EntityId,
                              note: &MidiNote,
@@ -7344,7 +7530,7 @@ fn expand_clip_level_op(
             };
             match model {
                 HumanizeModel::Uniform => {
-                    for (index, (note_id, note)) in notes.iter().enumerate() {
+                    for (index, (note_id, note)) in scoped.iter().enumerate() {
                         let jitter = |channel: u64| -> i64 {
                             let mut x = effective_seed
                                 .wrapping_add(0x9E37_79B9_7F4A_7C15)
@@ -7382,7 +7568,7 @@ fn expand_clip_level_op(
                     }
                 }
                 HumanizeModel::Structured => {
-                    let mut ordered: Vec<(&EntityId, &MidiNote)> = notes.iter().collect();
+                    let mut ordered: Vec<(&EntityId, &MidiNote)> = scoped.iter().collect();
                     ordered.sort_by(|left, right| {
                         left.1
                             .start_tick
@@ -7441,9 +7627,11 @@ fn expand_clip_level_op(
             ghost_max,
             strength_permille,
             jitter,
+            selection,
         } => {
+            let scoped = filtered_clip_notes(notes, selection);
             let effective_seed = humanize::derive_track_seed(*seed, &seed_track_name);
-            let mut ordered: Vec<(&EntityId, &MidiNote)> = notes.iter().collect();
+            let mut ordered: Vec<(&EntityId, &MidiNote)> = scoped.iter().collect();
             ordered.sort_by(|left, right| {
                 left.1
                     .start_tick
@@ -7648,8 +7836,30 @@ fn compile_inner(
     track_id: &EntityId,
     clip_id: &EntityId,
     ops: &[NoteOp],
+    param_echoes: Option<&mut Vec<ParamEcho>>,
+    is_deleted_in_history: impl FnMut(&EntityId, &EntityId) -> bool,
+) -> Result<(Vec<Op>, Option<YebanProjectV1>), Fault> {
+    let mut current_op_index: usize = 0;
+    compile_inner_tracked(
+        project,
+        track_id,
+        clip_id,
+        ops,
+        param_echoes,
+        is_deleted_in_history,
+        &mut current_op_index,
+    )
+    .map_err(|fault| attach_op_index(fault, current_op_index))
+}
+
+fn compile_inner_tracked(
+    project: &YebanProjectV1,
+    track_id: &EntityId,
+    clip_id: &EntityId,
+    ops: &[NoteOp],
     mut param_echoes: Option<&mut Vec<ParamEcho>>,
     mut is_deleted_in_history: impl FnMut(&EntityId, &EntityId) -> bool,
+    current_op_index: &mut usize,
 ) -> Result<(Vec<Op>, Option<YebanProjectV1>), Fault> {
     let self_addressed_only = NoteOp::all_ops_address_their_own_track(ops);
     let reads_clip = NoteOp::envelope_clip_required(ops);
@@ -7686,12 +7896,20 @@ fn compile_inner(
     let mut sim_ok = true;
     let mut used_ids: Option<std::collections::HashSet<EntityId>> = None;
     let mut queue: Vec<NoteOp> = ops.to_vec();
+    let mut queue_indices: Vec<usize> = (0..ops.len()).collect();
     let mut batch_deleted: BTreeSet<(EntityId, EntityId)> = BTreeSet::new();
     let mut auto_wired_add_track_nodes: Vec<EntityId> = Vec::new();
     let mut index = 0usize;
     while index < queue.len() {
+        *current_op_index = queue_indices[index];
         if let Some(expanded) = expand_clip_level_op(&project, track_id, clip_id, &queue[index])? {
+            let parent_idx = queue_indices[index];
+            let expanded_len = expanded.len();
             let _ = queue.splice(index..index + 1, expanded);
+            let _ = queue_indices.splice(
+                index..index + 1,
+                std::iter::repeat_n(parent_idx, expanded_len),
+            );
             continue;
         }
         let op = &queue[index];
@@ -7777,7 +7995,7 @@ fn compile_inner(
             NoteOp::TransposeClip { .. }
             | NoteOp::QuantizeClip { .. }
             | NoteOp::InvertClip { .. }
-            | NoteOp::RetrogradeClip
+            | NoteOp::RetrogradeClip { .. }
             | NoteOp::SplitNote { .. }
             | NoteOp::MergeNotes { .. }
             | NoteOp::HumanizeClip { .. }
@@ -11392,10 +11610,17 @@ mod move_envelope_track_tests {
                 grid_ticks: 240,
                 strength_permille: 1000,
                 swing_permille: 0,
+                selection: super::NoteSelectionFilter::default(),
             }
             .reads_envelope_track()
         );
-        assert!(!NoteOp::TransposeClip { delta_pitch: 1 }.reads_envelope_track());
+        assert!(
+            !NoteOp::TransposeClip {
+                delta_pitch: 1,
+                selection: super::NoteSelectionFilter::default(),
+            }
+            .reads_envelope_track()
+        );
     }
 
     #[test]

@@ -14,6 +14,8 @@
 | `style` | `string` | 是 | —（说明未给） | 风格预置 id（出厂 54 个：trap/drill/phonk/lofi/boombap/afro-house/guofeng-pop/kpop/house/techno/edm/pop/rock/jazz/funk/city-pop/rnb/hiphop/pluggnb/amapiano/melodic-techno/rage/tech-house/speed-garage/bedroom-pop/anison/jersey-club/baile-funk/reggaeton/afrobeats/drum-and-bass/dubstep/future-bass/hyperpop/mandopop-ballad/indie-rock/synthwave/emo-trap/uk-garage/jungle/trance/hard-techno/neo-soul/g-funk/dream-pop/slap-house/nu-disco/bossa-nova/vinahouse/chinese-slow-shake/vocaloid-rock/three-step/march/orchestral-percussion）；不存在 ⇒ STYLE_NOT_FOUND |
 | `loop` | `string` | 否 | `main_a`（摘自说明） | 乐句角色（缺省 main_a）：intro 引子、main_a 主循环甲、main_b 主循环乙、sparse 简版、busy 繁版、breakdown 间奏、drop 高潮、fill_phrase 过门乐句 |
 | `trackId` | `string` | 否 | `=`（摘自说明） | 目标音轨 EntityId（26 字符 ULID）；缺省 = 新建一条鼓轨（含到主总线的路由）；音轨不存在 ⇒ TRACK_NOT_FOUND |
+| `trackName` | `string` | 否 | —（说明未给） | Target track name (alternative to trackId / trackIndex)；约束：≤200 |
+| `trackIndex` | `integer` | 否 | —（说明未给） | Target track 0-based index (alternative to trackId / trackName) |
 | `complexity` | `integer` | 否 | `50`（摘自说明） | 复杂度 0..=100（缺省 50）：<34 只出核心层、34..=66 加标准层、>=67 全层 + 军鼓鬼音（种子驱动）；越界 ⇒ INVALID_PARAMETER_RANGE |
 | `intensity` | `integer` | 否 | `80`（摘自说明） | 强度 0..=100（缺省 80）：力度缩放（100 = 预置原力度，0 = 压到 55%）；越界 ⇒ INVALID_PARAMETER_RANGE |
 | `swingPermille` | `integer` | 否 | `=`（摘自说明） | 摇摆千分比 500..=1000（500 = 平直）；缺省 = 风格预置定值；越界 ⇒ INVALID_PARAMETER_RANGE |

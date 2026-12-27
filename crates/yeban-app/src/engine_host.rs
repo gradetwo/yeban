@@ -4354,6 +4354,8 @@ impl EngineHost {
     /// 设定独奏监听模式（SIP / PFL / AFL）。
     pub fn set_solo_mode(&self, mode: SoloMode) {
         self.monitor_controls.set_solo_mode(mode);
+        self.monitor_controls
+            .set_cue_audition_on_main(!matches!(mode, SoloMode::Sip));
     }
 
     /// 当前独奏监听模式。
