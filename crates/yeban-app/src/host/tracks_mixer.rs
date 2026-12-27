@@ -1910,10 +1910,12 @@ pub fn wire_track_rename(ui: &MainWindow, port: &Rc<UndoPort>) {
         let Some(Some(old_name)) =
             port.with_project(|project| project.tracks.get(&id).map(|track| track.name.clone()))
         else {
+            ui.invoke_focus_shortcut_layer();
             return;
         };
         let new_name = new_name.to_string();
         if old_name == new_name {
+            ui.invoke_focus_shortcut_layer();
             return;
         }
         let op = yeban_model::ops::Op::SetTrackName {
@@ -1923,9 +1925,11 @@ pub fn wire_track_rename(ui: &MainWindow, port: &Rc<UndoPort>) {
         };
         if port.commit_ops(now_ms(), "rename track", vec![op]).is_err() {
             report_rejected(&ui, "轨道重命名");
+            ui.invoke_focus_shortcut_layer();
             return;
         }
         refresh_undo_window(&ui, &port, true);
+        ui.invoke_focus_shortcut_layer();
     });
 }
 
@@ -1986,10 +1990,12 @@ pub fn wire_clip_rename(ui: &MainWindow, port: &Rc<UndoPort>) {
                 let entry = project.clip_pool.get(&clip_id)?;
                 Some((clip_id, entry.name.clone()))
             }) else {
+                ui.invoke_focus_shortcut_layer();
                 return;
             };
             let new_name = new_name.to_string();
             if old_name == new_name {
+                ui.invoke_focus_shortcut_layer();
                 return;
             }
             let op = yeban_model::ops::Op::SetClipName {
@@ -1999,9 +2005,11 @@ pub fn wire_clip_rename(ui: &MainWindow, port: &Rc<UndoPort>) {
             };
             if port.commit_ops(now_ms(), "rename clip", vec![op]).is_err() {
                 report_rejected(&ui, "片段重命名");
+                ui.invoke_focus_shortcut_layer();
                 return;
             }
             refresh_undo_window(&ui, &port, true);
+            ui.invoke_focus_shortcut_layer();
         },
     );
 }

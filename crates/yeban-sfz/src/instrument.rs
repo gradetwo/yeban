@@ -3462,7 +3462,7 @@ pub(crate) fn build_region<'a>(
     let amplfo = read_v1_lfo(&scopes, "amplfo", -10.0, 10.0, line, &mut warnings)?;
     let fillfo = read_v1_lfo(&scopes, "fillfo", -1200.0, 1200.0, line, &mut warnings)?;
     let pitchlfo = read_v1_lfo(&scopes, "pitchlfo", -1200.0, 1200.0, line, &mut warnings)?;
-    let lfos = read_generic_lfos(&scopes, line)?;
+    let lfos = read_generic_lfos(&scopes, line, &mut warnings)?;
     let bend_up = read_i32(
         &scopes,
         "bend_up",
@@ -5635,6 +5635,24 @@ fn read_v1_lfo(
     let ranged = |suffix: &'static str, min: f32, max: f32| {
         read_lfo_float(scopes, v1_lfo_name(prefix, suffix), min, max, 0.0)
     };
+    let depth_chanaft = ranged("depthchanaft", depth_min, depth_max)?;
+    let depth_polyaft = ranged("depthpolyaft", depth_min, depth_max)?;
+    let freq_chanaft = ranged("freqchanaft", -200.0, 200.0)?;
+    let freq_polyaft = ranged("freqpolyaft", -200.0, 200.0)?;
+    for (suffix, val) in [
+        ("depthchanaft", depth_chanaft),
+        ("depthpolyaft", depth_polyaft),
+        ("freqchanaft", freq_chanaft),
+        ("freqpolyaft", freq_polyaft),
+    ] {
+        if val != 0.0 {
+            warnings.push(Warning::UnsupportedOpcode {
+                line,
+                name: format!("{prefix}_{suffix}"),
+                feature: "SFZ v1 LFO aftertouch modulation is parsed but not applied",
+            });
+        }
+    }
     Ok(V1Lfo {
         delay: ranged("delay", 0.0, 100.0)?,
         fade: ranged("fade", 0.0, 100.0)?,
@@ -5644,10 +5662,10 @@ fn read_v1_lfo(
             scopes, prefix, "depth", depth_min, depth_max, line, warnings,
         )?,
         freq_cc: read_v1_lfo_cc(scopes, prefix, "freq", -200.0, 200.0, line, warnings)?,
-        depth_chanaft: ranged("depthchanaft", depth_min, depth_max)?,
-        depth_polyaft: ranged("depthpolyaft", depth_min, depth_max)?,
-        freq_chanaft: ranged("freqchanaft", -200.0, 200.0)?,
-        freq_polyaft: ranged("freqpolyaft", -200.0, 200.0)?,
+        depth_chanaft,
+        depth_polyaft,
+        freq_chanaft,
+        freq_polyaft,
     })
 }
 
@@ -5665,7 +5683,11 @@ fn parse_generic_lfo_name(name: &str) -> Option<(u32, &str)> {
 }
 
 /// ⭐ 归约全部可分配 LFO（`lfoN_*`；SFZ LFO 片，审计 C22）。
-fn read_generic_lfos(scopes: &Scopes<'_, '_>, line: usize) -> Result<Vec<GenericLfo>, SfzError> {
+fn read_generic_lfos(
+    scopes: &Scopes<'_, '_>,
+    line: usize,
+    warnings: &mut Vec<Warning>,
+) -> Result<Vec<GenericLfo>, SfzError> {
     if !scopes.combined_mask.has_generic_lfo() {
         return Ok(Vec::new());
     }
@@ -5818,6 +5840,11 @@ fn read_generic_lfos(scopes: &Scopes<'_, '_>, line: usize) -> Result<Vec<Generic
                             max: i64::from(u32::MAX),
                         });
                     }
+                    warnings.push(Warning::UnsupportedOpcode {
+                        line,
+                        name: name.to_string(),
+                        feature: "SFZ v2 generic LFO step count (lfoN_steps) is parsed but not applied",
+                    });
                 }
                 _ => {}
             }

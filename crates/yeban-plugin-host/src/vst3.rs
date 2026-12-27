@@ -59,7 +59,7 @@ fn check(method: &'static str, code: i32) -> Result<(), HostError> {
     }
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
 /// T-FIX-1943：调用 `IEditController::createView`（虚表最后一槽）取编辑器视图。
 pub(crate) fn controller_create_view(
     controller: *mut c_void,
@@ -1466,22 +1466,22 @@ pub(crate) fn is_non_component_class(category: &str) -> bool {
 }
 
 impl Vst3Instance {
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
     /// T-FIX-1943：暴露控制器裸指针给同 crate 的 GUI 编辑器桥接。
     pub(crate) fn controller_ptr(&self) -> Option<*mut c_void> {
         self.controller
     }
 
-    /// T-FIX-1943：打开这个插件实例的 GUI 编辑器（macOS 一期）。
-    #[cfg(target_os = "macos")]
+    /// Open the native GUI editor for this VST3 plugin instance (macOS, Windows, Linux).
+    #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
     pub fn open_editor(&mut self) -> Result<crate::editor::PluginEditor, HostError> {
         crate::editor::open_editor(self.controller_ptr())
     }
-    /// 非 macOS 一期不支持 GUI 编辑器：⛔ 响亮报错，不静默降级。
-    #[cfg(not(target_os = "macos"))]
+    /// Platforms outside macOS/Windows/Linux do not support embedded native plugin editors.
+    #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
     pub fn open_editor(&mut self) -> Result<(), HostError> {
         Err(HostError::Other(
-            "VST3 插件 GUI 编辑器一期只实现 macOS；本平台未实现（不静默）".to_owned(),
+            "VST3 native GUI editor is only implemented on macOS, Windows, and Linux".to_owned(),
         ))
     }
     /// 打开一个类并初始化到“可探针”状态（⛔ 不激活：激活要采样率，渲染时才定）。

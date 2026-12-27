@@ -15,6 +15,7 @@ const AUDIO_PORTS_ID: &[u8] = b"clap.audio-ports\0";
 const STATE_ID: &[u8] = b"clap.state\0";
 const LATENCY_ID: &[u8] = b"clap.latency\0";
 const PARAMS_ID: &[u8] = b"clap.params\0";
+const GUI_ID: &[u8] = b"clap.gui\0";
 const NAME_SIZE: usize = 256;
 const PATH_SIZE: usize = 1024;
 const EVENT_PARAM_VALUE: u16 = 5;
@@ -73,7 +74,7 @@ struct Host {
 }
 
 #[repr(C)]
-struct Plugin {
+pub(crate) struct Plugin {
     desc: *const Descriptor,
     plugin_data: *mut c_void,
     init: Option<unsafe extern "C" fn(*const Plugin) -> bool>,
@@ -296,7 +297,94 @@ unsafe extern "C" fn events_get(list: *const InputEvents, index: u32) -> *const 
             unsafe { &event.header }
         })
 }
-unsafe extern "C" fn host_extension(_h: *const Host, _id: *const c_char) -> *const c_void {
+/// Clean-room CLAP 1.2 `clap_gui_resize_hints`.
+#[repr(C)]
+#[derive(Debug, Clone, Copy, Default)]
+#[allow(dead_code)]
+pub(crate) struct ClapGuiResizeHints {
+    pub can_resize_horizontally: bool,
+    pub can_resize_vertically: bool,
+    pub preserve_aspect_ratio: bool,
+    pub aspect_ratio_width: u32,
+    pub aspect_ratio_height: u32,
+}
+
+/// Clean-room CLAP 1.2 `clap_window` specific handle union.
+#[repr(C)]
+#[derive(Clone, Copy)]
+#[allow(dead_code)]
+pub(crate) union ClapWindowHandle {
+    pub cocoa: *mut c_void,
+    pub x11: std::ffi::c_ulong,
+    pub win32: *mut c_void,
+    pub ptr: *mut c_void,
+}
+
+/// Clean-room CLAP 1.2 `clap_window`.
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub(crate) struct ClapWindow {
+    pub api: *const c_char,
+    pub specific: ClapWindowHandle,
+}
+
+/// Clean-room CLAP 1.2 `clap_plugin_gui` extension vtable (15 slots in spec order).
+#[repr(C)]
+pub(crate) struct ClapPluginGui {
+    pub is_api_supported: Option<unsafe extern "C" fn(*const Plugin, *const c_char, bool) -> bool>,
+    pub get_preferred_api:
+        Option<unsafe extern "C" fn(*const Plugin, *mut *const c_char, *mut bool) -> bool>,
+    pub create: Option<unsafe extern "C" fn(*const Plugin, *const c_char, bool) -> bool>,
+    pub destroy: Option<unsafe extern "C" fn(*const Plugin)>,
+    pub set_scale: Option<unsafe extern "C" fn(*const Plugin, f64) -> bool>,
+    pub get_size: Option<unsafe extern "C" fn(*const Plugin, *mut u32, *mut u32) -> bool>,
+    pub can_resize: Option<unsafe extern "C" fn(*const Plugin) -> bool>,
+    pub get_resize_hints:
+        Option<unsafe extern "C" fn(*const Plugin, *mut ClapGuiResizeHints) -> bool>,
+    pub adjust_size: Option<unsafe extern "C" fn(*const Plugin, *mut u32, *mut u32) -> bool>,
+    pub set_size: Option<unsafe extern "C" fn(*const Plugin, u32, u32) -> bool>,
+    pub set_parent: Option<unsafe extern "C" fn(*const Plugin, *const ClapWindow) -> bool>,
+    pub set_transient: Option<unsafe extern "C" fn(*const Plugin, *const ClapWindow) -> bool>,
+    pub suggest_title: Option<unsafe extern "C" fn(*const Plugin, *const c_char)>,
+    pub show: Option<unsafe extern "C" fn(*const Plugin) -> bool>,
+    pub hide: Option<unsafe extern "C" fn(*const Plugin) -> bool>,
+}
+
+/// Clean-room CLAP 1.2 `clap_host_gui` extension vtable.
+#[repr(C)]
+struct ClapHostGui {
+    resize_hints_changed: Option<unsafe extern "C" fn(*const Host)>,
+    request_resize: Option<unsafe extern "C" fn(*const Host, u32, u32) -> bool>,
+    request_show: Option<unsafe extern "C" fn(*const Host) -> bool>,
+    request_hide: Option<unsafe extern "C" fn(*const Host) -> bool>,
+    closed: Option<unsafe extern "C" fn(*const Host, bool)>,
+}
+
+unsafe extern "C" fn host_gui_noop(_h: *const Host) {}
+unsafe extern "C" fn host_gui_request_resize(_h: *const Host, _w: u32, _ht: u32) -> bool {
+    false
+}
+unsafe extern "C" fn host_gui_request_bool(_h: *const Host) -> bool {
+    true
+}
+unsafe extern "C" fn host_gui_closed(_h: *const Host, _was_destroyed: bool) {}
+
+static HOST_GUI_EXT: ClapHostGui = ClapHostGui {
+    resize_hints_changed: Some(host_gui_noop),
+    request_resize: Some(host_gui_request_resize),
+    request_show: Some(host_gui_request_bool),
+    request_hide: Some(host_gui_request_bool),
+    closed: Some(host_gui_closed),
+};
+
+unsafe extern "C" fn host_extension(_h: *const Host, id: *const c_char) -> *const c_void {
+    if !id.is_null() {
+        // SAFETY: CLAP passes a valid NUL-terminated extension ID string.
+        let bytes = unsafe { CStr::from_ptr(id) }.to_bytes_with_nul();
+        if bytes == GUI_ID {
+            return (&HOST_GUI_EXT as *const ClapHostGui).cast();
+        }
+    }
     ptr::null()
 }
 unsafe extern "C" fn host_noop(_h: *const Host) {}
@@ -549,11 +637,24 @@ unsafe impl Send for ClapInstance {}
 unsafe impl Sync for ClapInstance {}
 
 impl ClapInstance {
-    /// 按类名／plugin-id／Tuid 十六进制指名；不指名取首个目标 kind。
+    /// Open a CLAP plugin by name / plugin-id / Tuid hex; picks the first class of `want_kind` when omitted.
     pub fn open(
         module: &ClapModule,
         plugin_id: Option<&str>,
         want_kind: PluginKind,
+    ) -> Result<Self, HostError> {
+        Self::open_inner(module, plugin_id, Some(want_kind))
+    }
+
+    /// Open a CLAP plugin of any kind (instrument or effect), matching `plugin_id` if provided.
+    pub fn open_any(module: &ClapModule, plugin_id: Option<&str>) -> Result<Self, HostError> {
+        Self::open_inner(module, plugin_id, None)
+    }
+
+    fn open_inner(
+        module: &ClapModule,
+        plugin_id: Option<&str>,
+        want_kind: Option<PluginKind>,
     ) -> Result<Self, HostError> {
         // SAFETY: CLAP C ABI 指针来自已校验的 entry/factory 或本实例持有效句柄；长度与对齐由调用方按 CLAP 契约保证。
         let factory = unsafe { &*module.factory_ptr() };
@@ -591,20 +692,29 @@ impl ClapInstance {
                         || want.eq_ignore_ascii_case(&crate::types::tuid_hex(&id_tuid(&id)))
                 }
             };
-            if matched && (plugin_id.is_some() || kind == want_kind) {
+            let kind_ok = match want_kind {
+                Some(want) => plugin_id.is_some() || kind == want,
+                None => true,
+            };
+            if matched && kind_ok {
                 chosen = Some((name, id, kind));
                 break;
             }
         }
         let (name, desc_id, kind) = chosen.ok_or_else(|| match want_kind {
-            PluginKind::Instrument => {
+            Some(PluginKind::Instrument) => {
                 HostError::NotAnInstrument("CLAP 模块没有乐器插件类".to_owned())
             }
-            PluginKind::Effect => HostError::NotAnEffect("CLAP 模块没有效果器插件类".to_owned()),
-            PluginKind::Unknown => HostError::Other("CLAP load 不接受 Unknown".to_owned()),
+            Some(PluginKind::Effect) => {
+                HostError::NotAnEffect("CLAP 模块没有效果器插件类".to_owned())
+            }
+            Some(PluginKind::Unknown) => HostError::Other("CLAP load 不接受 Unknown".to_owned()),
+            None => HostError::Other("CLAP module contains no matching plugin class".to_owned()),
         })?;
-        if kind != want_kind {
-            return Err(match want_kind {
+        if let Some(want) = want_kind
+            && kind != want
+        {
+            return Err(match want {
                 PluginKind::Instrument => {
                     HostError::NotAnInstrument(format!("CLAP 类 `{name}` 的 features 不是乐器"))
                 }
@@ -896,6 +1006,24 @@ impl ClapInstance {
             )));
         }
         self.run(events, out_l.len(), None, false, out_l, out_r)
+    }
+
+    /// Open the native GUI editor for this CLAP plugin instance (macOS, Windows, Linux).
+    #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
+    pub fn open_editor(&mut self) -> Result<crate::editor::PluginEditor, HostError> {
+        let gui = self.extension(GUI_ID);
+        if gui.is_null() {
+            return Err(HostError::InterfaceMissing("clap.gui"));
+        }
+        crate::editor::open_clap_editor(self.plugin.cast(), gui)
+    }
+
+    /// Platforms outside macOS/Windows/Linux do not support embedded CLAP editors.
+    #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
+    pub fn open_editor(&mut self) -> Result<(), HostError> {
+        Err(HostError::Other(
+            "CLAP native GUI editor is only implemented on macOS, Windows, and Linux".to_owned(),
+        ))
     }
 }
 
@@ -1466,5 +1594,31 @@ mod tests {
         assert_eq!(instance.latency_samples(), 0);
         instance.deactivate();
         assert_eq!(instance.latency_samples(), 0);
+    }
+
+    #[test]
+    fn host_gui_extension_is_exposed_for_clap_gui_id() {
+        let ext =
+            // SAFETY: Valid NUL-terminated static extension ID string.
+            unsafe { host_extension(ptr::null(), GUI_ID.as_ptr().cast()) };
+        assert!(!ext.is_null(), "host must expose clap.gui extension");
+        let unknown =
+            // SAFETY: Valid NUL-terminated static extension ID string.
+            unsafe { host_extension(ptr::null(), c"clap.nonexistent".as_ptr()) };
+        assert!(unknown.is_null());
+    }
+
+    #[test]
+    fn missing_clap_gui_extension_returns_interface_missing() {
+        let state = StubState {
+            reported_latency: 0,
+            has_latency_extension: false,
+        };
+        let (_plugin, mut instance) = stub_instance(&state);
+        let err = instance
+            .open_editor()
+            .err()
+            .expect("stub without clap.gui must fail loudly");
+        assert!(matches!(err, HostError::InterfaceMissing("clap.gui")));
     }
 }

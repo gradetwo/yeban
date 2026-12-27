@@ -154,9 +154,21 @@ fn quantize_interleaved_for_flac(
     interleaved: &[f32],
     channels: usize,
     bits_per_sample: u8,
-) -> Vec<i32> {
-    if interleaved.iter().all(|&s| s == 0.0) {
-        return vec![0_i32; interleaved.len()];
+    cancel: Option<&std::sync::atomic::AtomicBool>,
+) -> Result<Vec<i32>, FlacError> {
+    // Check cancellation periodically while scanning for digital silence.
+    let mut all_zero = true;
+    for chunk in interleaved.chunks(4096) {
+        if cancel.is_some_and(|c| c.load(std::sync::atomic::Ordering::Acquire)) {
+            return Err(FlacError::Cancelled);
+        }
+        if chunk.iter().any(|&s| s != 0.0) {
+            all_zero = false;
+            break;
+        }
+    }
+    if all_zero {
+        return Ok(vec![0_i32; interleaved.len()]);
     }
     let depth = if bits_per_sample == 16 {
         crate::dither::BitDepth::Int16
@@ -164,11 +176,18 @@ fn quantize_interleaved_for_flac(
         crate::dither::BitDepth::Int24
     };
     let mut rng = crate::rng::DeterministicDitherRng::new(FLAC_DITHER_SEED);
-    match crate::dither::quantize_shaped_interleaved(interleaved, channels, depth, &mut rng) {
-        crate::dither::PcmBuffer::Int16(v) => v.into_iter().map(i32::from).collect(),
-        crate::dither::PcmBuffer::Int24(v) => v,
-        crate::dither::PcmBuffer::Float32(_) => unreachable!("FLAC 仅支持 16/24-bit 整数 PCM"),
+    if cancel.is_some_and(|c| c.load(std::sync::atomic::Ordering::Acquire)) {
+        return Err(FlacError::Cancelled);
     }
+    Ok(
+        match crate::dither::quantize_shaped_interleaved(interleaved, channels, depth, &mut rng) {
+            crate::dither::PcmBuffer::Int16(v) => v.into_iter().map(i32::from).collect(),
+            crate::dither::PcmBuffer::Int24(v) => v,
+            crate::dither::PcmBuffer::Float32(_) => {
+                unreachable!("FLAC 仅支持 16/24-bit 整数 PCM")
+            }
+        },
+    )
 }
 
 /// 把交错 `f32`（`[-1.0, 1.0]`）无损编码为 16-bit PCM 的标准 FLAC 字节流。
@@ -355,7 +374,7 @@ pub fn encode_flac_f32_cancellable(
     if cancel.is_some_and(|c| c.load(std::sync::atomic::Ordering::Acquire)) {
         return Err(FlacError::Cancelled);
     }
-    let quantized = quantize_interleaved_for_flac(interleaved, ch, bits_per_sample);
+    let quantized = quantize_interleaved_for_flac(interleaved, ch, bits_per_sample, cancel)?;
 
     if num_frames >= PARALLEL_FRAME_THRESHOLD {
         let done_frames = std::sync::atomic::AtomicU64::new(0);

@@ -483,13 +483,14 @@ export component PianoRoll inherits Rectangle {
         }
 
         UiMonoText {
-            x: 2px;
+            x: 0;
             y: 0;
-            width: 44px;
+            width: 48px;
             height: parent.height;
             text: root.meter-label;
             color: Tokens.ink-2;
             font-size: 9px;
+            horizontal-alignment: center;
             vertical-alignment: center;
             accessible-role: text;
             accessible-id: "piano-roll-meter-label";
@@ -497,40 +498,52 @@ export component PianoRoll inherits Rectangle {
             accessible-value: root.meter-label;
         }
 
-        for bar_i in root.bar-count : Rectangle {
-            x: 48px + bar_i * root.bar-px - root.bar-phase;
+        Rectangle {
+            x: 48px;
             y: 0;
-            width: max(0px, root.bar-px);
+            width: max(0px, parent.width - 48px - 198px);
             height: parent.height;
-            background: transparent;
-            visible: (48px + bar_i * root.bar-px - root.bar-phase + root.bar-px) > 48px
-                && (48px + bar_i * root.bar-px - root.bar-phase) < (parent.width - 198px);
+            background: Tokens.bg-panel-alt;
+            clip: true;
 
-            Rectangle {
-                x: 0;
+            for bar_i in root.bar-count : Rectangle {
+                property <int> bar-label-stride: root.bar-px < 24px ? 4 : (root.bar-px < 44px ? 2 : 1);
+                property <int> bar-number: root.bar-start-index + bar_i + 1;
+                x: bar_i * root.bar-px - root.bar-phase;
                 y: 0;
-                width: 1px;
+                width: max(0px, root.bar-px);
                 height: parent.height;
-                background: Tokens.grid-bar;
-            }
-            UiMonoText {
-                x: 3px;
-                y: 0;
-                width: max(0px, parent.width - 6px);
-                height: parent.height;
-                text: "" + (root.bar-start-index + bar_i + 1);
-                color: Tokens.ink-1;
-                font-size: 9px;
-                vertical-alignment: center;
-                overflow: elide;
-            }
-            for beat_i in root.beats-per-bar : Rectangle {
-                visible: beat_i > 0;
-                x: beat_i * root.beat-px;
-                y: 11px;
-                width: 1px;
-                height: parent.height - 11px;
-                background: Tokens.bg-lane2.with-alpha(0.85);
+                background: transparent;
+                visible: (bar_i * root.bar-px - root.bar-phase + root.bar-px) > 0px
+                    && (bar_i * root.bar-px - root.bar-phase) < parent.width;
+
+                Rectangle {
+                    x: 0;
+                    y: 0;
+                    width: 1px;
+                    height: parent.height;
+                    background: Tokens.grid-bar;
+                }
+                UiMonoText {
+                    visible: Math.mod(bar_i, bar-label-stride) == 0;
+                    x: 3px;
+                    y: 0;
+                    width: max(0px, parent.width - 6px);
+                    height: parent.height;
+                    text: "" + bar-number;
+                    color: Tokens.ink-1;
+                    font-size: 9px;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+                for beat_i in root.beats-per-bar : Rectangle {
+                    visible: beat_i > 0 && root.bar-px >= 28px;
+                    x: beat_i * root.beat-px;
+                    y: 11px;
+                    width: 1px;
+                    height: parent.height - 11px;
+                    background: Tokens.bg-lane2.with-alpha(0.85);
+                }
             }
         }
 
@@ -1150,22 +1163,51 @@ export component PianoRoll inherits Rectangle {
     if root.note-ulids.length == 0 : Rectangle {
         x: 68px;
         y: Math.max(40px, (parent.height - 32px) / 2);
-        width: Math.min(parent.width - 84px, 460px);
-        height: 28px;
+        width: Math.min(parent.width - 84px, 520px);
+        height: 30px;
         border-radius: Tokens.radius-sm;
-        background: Tokens.bg-panel.with-alpha(0.88);
+        background: Tokens.bg-panel.with-alpha(0.92);
         border-width: 1px;
         border-color: Tokens.line;
-        UiText {
-            x: 10px;
-            y: 0;
-            width: parent.width - 20px;
-            height: parent.height;
-            text: @tr("暂无音符 · 双击网格或按 2 切换铅笔工具画音符（点击左侧琴键试听）");
-            color: Tokens.ink-1;
-            font-size: Tokens.font-size-xs;
-            vertical-alignment: center;
-            overflow: elide;
+        HorizontalLayout {
+            padding-left: 10px;
+            padding-right: 6px;
+            spacing: 8px;
+            alignment: space-between;
+            UiText {
+                text: @tr("暂无音符 · 双击网格或按 2 切换铅笔工具画音符");
+                color: Tokens.ink-1;
+                font-size: Tokens.font-size-xs;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+                overflow: elide;
+            }
+            Rectangle {
+                width: Math.max(76px, empty_cta_label.preferred-width + 12px);
+                height: 20px;
+                y: (parent.height - self.height) / 2;
+                border-radius: Tokens.radius-sm;
+                background: empty_cta_touch.has-hover ? Tokens.accent : Tokens.gold-deep;
+                border-width: 1px;
+                border-color: Tokens.gold;
+                accessible-role: button;
+                accessible-id: "piano-roll-empty-quickstart";
+                accessible-label: @tr("切换铅笔工具画音符");
+                accessible-action-default => { root.tool-selected(2); }
+                empty_cta_label := UiText {
+                    width: parent.width;
+                    height: parent.height;
+                    text: @tr("开始画音符");
+                    color: Tokens.bg-void;
+                    font-size: Tokens.font-size-xs;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                empty_cta_touch := TouchArea {
+                    mouse-cursor: MouseCursor.pointer;
+                    clicked => { root.tool-selected(2); }
+                }
+            }
         }
     }
 

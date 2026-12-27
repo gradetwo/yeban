@@ -913,8 +913,9 @@ pub fn recompute_cc_metadata(
     Ok((cc_seed_defaults, cc_census))
 }
 
-/// Dependency-free RBJ biquad filter for `yeban_render_sfz_wav` preview parity
-/// with `yeban-engine`'s `VoiceFilter` (no `yeban-dsp` dependency in `yeban-mcp`).
+/// Dependency-free `VoiceFilter`-equivalent filter for `yeban_render_sfz_wav`
+/// preview parity with `yeban-engine`'s `yeban-dsp::voice_filter::VoiceFilter`
+/// (no `yeban-dsp` dependency in `yeban-mcp`).
 fn apply_preview_filter(
     fil_type: yeban_sfz::instrument::FilterType,
     cutoff_hz: f32,
@@ -923,7 +924,7 @@ fn apply_preview_filter(
     sample_rate: f32,
     samples: &mut [f32],
 ) {
-    use std::f32::consts::PI;
+    use std::f32::consts::{FRAC_1_SQRT_2, PI, SQRT_2, TAU};
     use yeban_sfz::instrument::FilterType;
     if samples.is_empty()
         || !cutoff_hz.is_finite()
@@ -932,99 +933,184 @@ fn apply_preview_filter(
     {
         return;
     }
-    let fc = cutoff_hz.clamp(20.0, sample_rate * 0.49);
-    let w0 = 2.0 * PI * fc / sample_rate;
+    let fc = cutoff_hz.clamp(1.0, sample_rate * 0.495);
+    let db = if resonance_db.is_finite() {
+        resonance_db.clamp(0.0, 40.0)
+    } else {
+        0.0
+    };
+    let gain = if gain_db.is_finite() {
+        gain_db.clamp(-96.0, 96.0)
+    } else {
+        0.0
+    };
+    let stages: usize = match fil_type {
+        FilterType::Lowpass4p | FilterType::Highpass4p => 2,
+        FilterType::Lowpass6p | FilterType::Highpass6p => 3,
+        _ => 1,
+    };
+    let q = if db == 0.0 {
+        1.0
+    } else {
+        10.0_f32.powf(db / (stages as f32) / 20.0)
+    };
+    let run_section = |buf: &mut [f32], b0: f32, b1: f32, b2: f32, a0: f32, a1: f32, a2: f32| {
+        if !a0.is_finite() || a0 == 0.0 {
+            return;
+        }
+        let inv_a0 = 1.0 / a0;
+        let (nb0, nb1, nb2, na1, na2) = (
+            b0 * inv_a0,
+            b1 * inv_a0,
+            b2 * inv_a0,
+            a1 * inv_a0,
+            a2 * inv_a0,
+        );
+        let (mut z1, mut z2) = (0.0_f32, 0.0_f32);
+        for x in buf.iter_mut() {
+            let inp = if x.is_finite() { *x } else { 0.0 };
+            let y = nb0 * inp + z1;
+            let y = if y.is_finite() { y } else { 0.0 };
+            z1 = nb1 * inp - na1 * y + z2;
+            z2 = nb2 * inp - na2 * y;
+            *x = y;
+        }
+    };
+
+    if matches!(fil_type, FilterType::Pink) {
+        // Paul Kellet 3-pole parallel pink noise filter (matching `VoiceFilterKind::Pink`).
+        let poles = [
+            (0.997_65_f32, 0.099_046_f32),
+            (0.963_f32, 0.296_516_f32),
+            (0.57_f32, 1.052_691_f32),
+        ];
+        let mut s = [0.0_f32; 3];
+        for x in samples.iter_mut() {
+            let inp = if x.is_finite() { *x } else { 0.0 };
+            let mut sum = 0.0_f32;
+            for (slot, &(pa, pb)) in s.iter_mut().zip(&poles) {
+                let y = pb * inp + pa * *slot;
+                *slot = if y.is_finite() { y } else { 0.0 };
+                sum += *slot;
+            }
+            *x = sum;
+        }
+        return;
+    }
+
+    let w0 = TAU * (fc / sample_rate);
     let (sin_w0, cos_w0) = (w0.sin(), w0.cos());
-    let q = (10.0_f32.powf(resonance_db.clamp(0.0, 24.0) / 20.0) * std::f32::consts::FRAC_1_SQRT_2)
-        .max(0.5);
-    let alpha = sin_w0 / (2.0 * q);
-    let a_lin = 10.0_f32.powf(gain_db.clamp(-24.0, 24.0) / 40.0);
-    let (stages, b0, b1, b2, a0, a1, a2) = match fil_type {
-        FilterType::Lowpass1p | FilterType::Lowpass2p | FilterType::Lpf2pSv => (
-            1,
-            (1.0 - cos_w0) * 0.5,
-            1.0 - cos_w0,
-            (1.0 - cos_w0) * 0.5,
-            1.0 + alpha,
-            -2.0 * cos_w0,
-            1.0 - alpha,
-        ),
-        FilterType::Lowpass4p => (
-            2,
-            (1.0 - cos_w0) * 0.5,
-            1.0 - cos_w0,
-            (1.0 - cos_w0) * 0.5,
-            1.0 + alpha,
-            -2.0 * cos_w0,
-            1.0 - alpha,
-        ),
-        FilterType::Lowpass6p => (
-            3,
-            (1.0 - cos_w0) * 0.5,
-            1.0 - cos_w0,
-            (1.0 - cos_w0) * 0.5,
-            1.0 + alpha,
-            -2.0 * cos_w0,
-            1.0 - alpha,
-        ),
-        FilterType::Highpass1p | FilterType::Highpass2p | FilterType::Hpf2pSv => (
-            1,
-            (1.0 + cos_w0) * 0.5,
-            -(1.0 + cos_w0),
-            (1.0 + cos_w0) * 0.5,
-            1.0 + alpha,
-            -2.0 * cos_w0,
-            1.0 - alpha,
-        ),
-        FilterType::Highpass4p => (
-            2,
-            (1.0 + cos_w0) * 0.5,
-            -(1.0 + cos_w0),
-            (1.0 + cos_w0) * 0.5,
-            1.0 + alpha,
-            -2.0 * cos_w0,
-            1.0 - alpha,
-        ),
-        FilterType::Highpass6p => (
-            3,
-            (1.0 + cos_w0) * 0.5,
-            -(1.0 + cos_w0),
-            (1.0 + cos_w0) * 0.5,
-            1.0 + alpha,
-            -2.0 * cos_w0,
-            1.0 - alpha,
-        ),
-        FilterType::Bandpass2p | FilterType::Bpf1p | FilterType::Bpf2pSv => (
-            1,
-            alpha,
-            0.0,
-            -alpha,
-            1.0 + alpha,
-            -2.0 * cos_w0,
-            1.0 - alpha,
-        ),
-        FilterType::Bandreject2p | FilterType::Brf1p | FilterType::Brf2pSv => (
-            1,
-            1.0,
-            -2.0 * cos_w0,
-            1.0,
-            1.0 + alpha,
-            -2.0 * cos_w0,
-            1.0 - alpha,
-        ),
-        FilterType::Peak2p | FilterType::Peaking => (
-            1,
-            1.0 + alpha * a_lin,
-            -2.0 * cos_w0,
-            1.0 - alpha * a_lin,
-            1.0 + alpha / a_lin,
-            -2.0 * cos_w0,
-            1.0 - alpha / a_lin,
-        ),
+    let alpha_for = |qv: f32| sin_w0 / (2.0 * qv.max(0.05));
+    let (b0, b1, b2, a0, a1, a2) = match fil_type {
+        FilterType::Lowpass1p => {
+            let p = (-TAU * fc / sample_rate).exp();
+            (1.0 - p, 0.0, 0.0, 1.0, -p, 0.0)
+        }
+        FilterType::Highpass1p => {
+            let p = (-TAU * fc / sample_rate).exp();
+            (p, -p, 0.0, 1.0, -p, 0.0)
+        }
+        FilterType::Allpass1p => {
+            let t = (PI * fc / sample_rate).tan();
+            let a = (t - 1.0) / (t + 1.0);
+            (a, 1.0, 0.0, 1.0, a, 0.0)
+        }
+        FilterType::Lowpass2p | FilterType::Lowpass4p | FilterType::Lowpass6p => {
+            let alpha = alpha_for(q);
+            (
+                (1.0 - cos_w0) * 0.5,
+                1.0 - cos_w0,
+                (1.0 - cos_w0) * 0.5,
+                1.0 + alpha,
+                -2.0 * cos_w0,
+                1.0 - alpha,
+            )
+        }
+        FilterType::Highpass2p | FilterType::Highpass4p | FilterType::Highpass6p => {
+            let alpha = alpha_for(q);
+            (
+                (1.0 + cos_w0) * 0.5,
+                -(1.0 + cos_w0),
+                (1.0 + cos_w0) * 0.5,
+                1.0 + alpha,
+                -2.0 * cos_w0,
+                1.0 - alpha,
+            )
+        }
+        FilterType::Bandpass2p => {
+            let alpha = alpha_for(q);
+            (alpha, 0.0, -alpha, 1.0 + alpha, -2.0 * cos_w0, 1.0 - alpha)
+        }
+        FilterType::Bpf1p => {
+            let alpha = alpha_for(FRAC_1_SQRT_2);
+            (alpha, 0.0, -alpha, 1.0 + alpha, -2.0 * cos_w0, 1.0 - alpha)
+        }
+        FilterType::Bandreject2p => {
+            let alpha = alpha_for(q);
+            (
+                1.0,
+                -2.0 * cos_w0,
+                1.0,
+                1.0 + alpha,
+                -2.0 * cos_w0,
+                1.0 - alpha,
+            )
+        }
+        FilterType::Brf1p => {
+            let alpha = alpha_for(FRAC_1_SQRT_2);
+            (
+                1.0,
+                -2.0 * cos_w0,
+                1.0,
+                1.0 + alpha,
+                -2.0 * cos_w0,
+                1.0 - alpha,
+            )
+        }
+        FilterType::Lpf2pSv | FilterType::Hpf2pSv | FilterType::Bpf2pSv | FilterType::Brf2pSv => {
+            let g = (PI * fc / sample_rate).tan();
+            let k = 1.0 / q.max(0.05);
+            let d0 = 1.0 + k * g + g * g;
+            let d1 = 2.0 * (g * g - 1.0);
+            let d2 = 1.0 - k * g + g * g;
+            let (nb0, nb1, nb2) = match fil_type {
+                FilterType::Lpf2pSv => (g * g, 2.0 * g * g, g * g),
+                FilterType::Hpf2pSv => (1.0, -2.0, 1.0),
+                FilterType::Bpf2pSv => (g, 0.0, -g),
+                _ => (1.0 + g * g, d1, 1.0 + g * g),
+            };
+            (nb0, nb1, nb2, d0, d1, d2)
+        }
+        FilterType::Peak2p => {
+            // Match `VoiceFilterKind::Peak2p`: uses `resonance_db` with fixed Q = 1.0.
+            let a_lin = 10.0_f32.powf(db / 40.0);
+            let alpha = alpha_for(1.0);
+            (
+                1.0 + alpha * a_lin,
+                -2.0 * cos_w0,
+                1.0 - alpha * a_lin,
+                1.0 + alpha / a_lin,
+                -2.0 * cos_w0,
+                1.0 - alpha / a_lin,
+            )
+        }
+        FilterType::Peaking => {
+            let a_lin = 10.0_f32.powf(gain / 40.0);
+            let alpha = alpha_for(q);
+            (
+                1.0 + alpha * a_lin,
+                -2.0 * cos_w0,
+                1.0 - alpha * a_lin,
+                1.0 + alpha / a_lin,
+                -2.0 * cos_w0,
+                1.0 - alpha / a_lin,
+            )
+        }
         FilterType::LowShelf => {
+            let a_lin = 10.0_f32.powf(gain / 40.0);
+            let alpha = sin_w0 * 0.5 * SQRT_2;
             let sq = 2.0 * a_lin.sqrt() * alpha;
             (
-                1,
                 a_lin * ((a_lin + 1.0) - (a_lin - 1.0) * cos_w0 + sq),
                 2.0 * a_lin * ((a_lin - 1.0) - (a_lin + 1.0) * cos_w0),
                 a_lin * ((a_lin + 1.0) - (a_lin - 1.0) * cos_w0 - sq),
@@ -1034,9 +1120,10 @@ fn apply_preview_filter(
             )
         }
         FilterType::HighShelf => {
+            let a_lin = 10.0_f32.powf(gain / 40.0);
+            let alpha = sin_w0 * 0.5 * SQRT_2;
             let sq = 2.0 * a_lin.sqrt() * alpha;
             (
-                1,
                 a_lin * ((a_lin + 1.0) + (a_lin - 1.0) * cos_w0 + sq),
                 -2.0 * a_lin * ((a_lin - 1.0) + (a_lin + 1.0) * cos_w0),
                 a_lin * ((a_lin + 1.0) + (a_lin - 1.0) * cos_w0 - sq),
@@ -1045,25 +1132,60 @@ fn apply_preview_filter(
                 (a_lin + 1.0) - (a_lin - 1.0) * cos_w0 - sq,
             )
         }
-        FilterType::Allpass1p | FilterType::Comb | FilterType::Pink => return,
-    };
-    let inv_a0 = 1.0 / a0;
-    let (nb0, nb1, nb2, na1, na2) = (
-        b0 * inv_a0,
-        b1 * inv_a0,
-        b2 * inv_a0,
-        a1 * inv_a0,
-        a2 * inv_a0,
-    );
-    for _ in 0..stages {
-        let (mut z1, mut z2) = (0.0_f32, 0.0_f32);
-        for x in samples.iter_mut() {
-            let inp = *x;
-            let y = nb0 * inp + z1;
-            z1 = nb1 * inp - na1 * y + z2;
-            z2 = nb2 * inp - na2 * y;
-            *x = y;
+        FilterType::Comb => {
+            // Match `VoiceFilterKind::Comb`: bandpass resonator at `q * 4.0`.
+            let alpha = alpha_for(q * 4.0);
+            (alpha, 0.0, -alpha, 1.0 + alpha, -2.0 * cos_w0, 1.0 - alpha)
         }
+        FilterType::Pink => unreachable!("Pink handled above"),
+    };
+    for _ in 0..stages {
+        run_section(samples, b0, b1, b2, a0, a1, a2);
+    }
+}
+
+/// Collect SFZ opcodes present on a region that standalone `yeban_render_sfz_wav` preview does not execute.
+fn collect_preview_unapplied_opcodes(
+    region: &Region<'_>,
+    out: &mut std::collections::BTreeSet<&'static str>,
+) {
+    if region.delay > 0.0 {
+        out.insert("delay");
+    }
+    if !region.delay_ccs.is_empty() {
+        out.insert("delay_ccN");
+    }
+    let ks = region.keyswitch_gate();
+    if ks.sw_last.is_some()
+        || ks.sw_down.is_some()
+        || ks.sw_up.is_some()
+        || ks.sw_previous.is_some()
+    {
+        out.insert("sw_last/sw_down/sw_up/sw_previous");
+    }
+    if !region.lfos.is_empty() {
+        out.insert("lfoN_*");
+    }
+    if region.fillfo.depth != 0.0 || !region.fillfo.depth_cc.is_empty() {
+        out.insert("fillfo_*");
+    }
+    if region.fileg != yeban_sfz::eg::EgDef::EMPTY {
+        out.insert("fileg_*");
+    }
+    if region.pitcheg != yeban_sfz::eg::EgDef::EMPTY {
+        out.insert("pitcheg_*");
+    }
+    if region.amplfo.depth != 0.0 || !region.amplfo.depth_cc.is_empty() {
+        out.insert("amplfo_*");
+    }
+    if region.pitchlfo.depth != 0.0 || !region.pitchlfo.depth_cc.is_empty() {
+        out.insert("pitchlfo_*");
+    }
+    if region.eq.iter().any(|b| b.gain_db != 0.0) {
+        out.insert("eqN_*");
+    }
+    if !region.var_mods.is_empty() {
+        out.insert("varNN_*");
     }
 }
 
@@ -3190,6 +3312,8 @@ pub struct SfzWavArtifact {
     pub notes_with_pan: u64,
     /// Notes whose matched region uses `pitcheg` / `amplfo` / `pitchlfo` (not applied in standalone preview).
     pub notes_with_eg_or_lfo: u64,
+    /// Unapplied opcode families detected across matched regions during standalone preview rendering.
+    pub preview_unapplied_opcodes: Vec<&'static str>,
     /// ⭐ 活跃工程 MIDI 片段里的**原始音符数**（⛔ 未过 `note` 音高过滤、未过概率门）。
     pub notes_in_project: u64,
     /// ⭐ 排程里**真的落在输出窗口内**（`start_frame < frames`）的音符数。
@@ -3384,6 +3508,25 @@ impl SfzWavArtifact {
                         "hint": hint,
                     }),
                 );
+            }
+        }
+        if !self.preview_unapplied_opcodes.is_empty()
+            && let Some(obj) = data.as_object_mut()
+        {
+            let warning = serde_json::json!({
+                "code": "sfzPreviewUnappliedOpcodes",
+                "opcodes": self.preview_unapplied_opcodes,
+                "message": format!(
+                    "Standalone SFZ preview did not apply these opcodes on matched regions (full project render applies them): {}",
+                    self.preview_unapplied_opcodes.join(", ")
+                ),
+            });
+            if let Some(arr) = obj
+                .entry("warnings".to_string())
+                .or_insert_with(|| serde_json::json!([]))
+                .as_array_mut()
+            {
+                arr.push(warning);
             }
         }
         data
@@ -3632,6 +3775,8 @@ pub struct SfzRenderOutcome {
     pub notes_with_pan: u64,
     /// Notes whose matched region uses `pitcheg` / `amplfo` / `pitchlfo` (not applied in standalone preview).
     pub notes_with_eg_or_lfo: u64,
+    /// Unapplied opcode families detected across matched regions during standalone preview rendering.
+    pub preview_unapplied_opcodes: Vec<&'static str>,
 }
 
 /// 是否必须拒绝一次“全静音且没有任何真实/正弦声源”的 SFZ 试听渲染。
@@ -3713,6 +3858,7 @@ pub fn render(
     let mut notes_with_multiple_regions = 0u64;
     let mut notes_with_pan = 0u64;
     let mut notes_with_eg_or_lfo = 0u64;
+    let mut preview_unapplied_opcodes = std::collections::BTreeSet::<&'static str>::new();
     let release_regions = instrument.regions().iter().any(|region| {
         region
             .trigger
@@ -3765,34 +3911,50 @@ pub fn render(
             notes_unmatched = notes_unmatched.saturating_add(1);
             continue;
         };
-        regions_used.insert(wave.region_index);
+        for &ri in &wave.region_indices {
+            regions_used.insert(ri);
+        }
         if wave.layered {
             notes_with_multiple_regions = notes_with_multiple_regions.saturating_add(1);
         }
         if wave.panned_layers > 0 {
             notes_with_pan = notes_with_pan.saturating_add(1);
         }
-        if let Some(region) = instrument.regions().get(wave.region_index) {
-            if wave.amplitude_unresolved > 0 {
-                notes_with_amplitude = notes_with_amplitude.saturating_add(1);
+        if wave.amplitude_unresolved > 0 {
+            notes_with_amplitude = notes_with_amplitude.saturating_add(1);
+        }
+        let mut hit_tune_cc = false;
+        let mut hit_volume_cc = false;
+        let mut hit_sample_span = false;
+        let mut hit_eg_or_lfo = false;
+        for &ri in &wave.region_indices {
+            if let Some(region) = instrument.regions().get(ri) {
+                hit_tune_cc |= region_declares_cc_target(region, ModTarget::Tune);
+                hit_volume_cc |= region_declares_cc_target(region, ModTarget::Volume);
+                hit_sample_span |= region_declares_sample_span(region);
+                hit_eg_or_lfo |= region.pitcheg != yeban_sfz::eg::EgDef::EMPTY
+                    || region.amplfo.depth != 0.0
+                    || !region.amplfo.depth_cc.is_empty()
+                    || region.pitchlfo.depth != 0.0
+                    || !region.pitchlfo.depth_cc.is_empty()
+                    || !region.lfos.is_empty()
+                    || region.fillfo.depth != 0.0
+                    || !region.fillfo.depth_cc.is_empty()
+                    || region.fileg != yeban_sfz::eg::EgDef::EMPTY;
+                collect_preview_unapplied_opcodes(region, &mut preview_unapplied_opcodes);
             }
-            if region_declares_cc_target(region, ModTarget::Tune) {
-                notes_with_tune_cc = notes_with_tune_cc.saturating_add(1);
-            }
-            if region_declares_cc_target(region, ModTarget::Volume) {
-                notes_with_volume_cc = notes_with_volume_cc.saturating_add(1);
-            }
-            if region_declares_sample_span(region) {
-                notes_with_sample_span = notes_with_sample_span.saturating_add(1);
-            }
-            if region.pitcheg != yeban_sfz::eg::EgDef::EMPTY
-                || region.amplfo.depth != 0.0
-                || !region.amplfo.depth_cc.is_empty()
-                || region.pitchlfo.depth != 0.0
-                || !region.pitchlfo.depth_cc.is_empty()
-            {
-                notes_with_eg_or_lfo = notes_with_eg_or_lfo.saturating_add(1);
-            }
+        }
+        if hit_tune_cc {
+            notes_with_tune_cc = notes_with_tune_cc.saturating_add(1);
+        }
+        if hit_volume_cc {
+            notes_with_volume_cc = notes_with_volume_cc.saturating_add(1);
+        }
+        if hit_sample_span {
+            notes_with_sample_span = notes_with_sample_span.saturating_add(1);
+        }
+        if hit_eg_or_lfo {
+            notes_with_eg_or_lfo = notes_with_eg_or_lfo.saturating_add(1);
         }
         if wave.looping {
             notes_looping = notes_looping.saturating_add(1);
@@ -3928,6 +4090,7 @@ pub fn render(
         notes_with_multiple_regions,
         notes_with_pan,
         notes_with_eg_or_lfo,
+        preview_unapplied_opcodes: preview_unapplied_opcodes.into_iter().collect(),
     };
     if let Some(fault) = no_source_render_fault(&outcome, 0) {
         return Err(fault);
@@ -3993,8 +4156,11 @@ pub(super) struct NoteWave {
     pub panned_layers: usize,
     /// 实际写入的帧数（读到样本末尾就停）。
     pub written: usize,
-    /// 命中的区域下标。
+    /// 命中的区域下标（首个匹配层）。
+    #[allow(dead_code)]
     pub region_index: usize,
+    /// All matched region indices (layers 1..N) for accurate overlapping-region auditing.
+    pub region_indices: Vec<usize>,
     /// 该区域是否要求循环（本实现**不**展开循环，只响一遍）。
     pub looping: bool,
     /// ⭐ `#273`：**多于一条**区域命中这个音符（引擎叠加全部，本渲染器只取第一条）。
@@ -4172,6 +4338,7 @@ pub(super) fn note_wave_at_with_cuts(
     let mut panned_layers = 0usize;
     let mut written = 0usize;
     let mut region_index = 0usize;
+    let mut region_indices: Vec<usize> = Vec::new();
     let mut regions_hit = 0usize;
     let mut looping = false;
     let mut amplitude_unresolved = 0usize;
@@ -4194,6 +4361,7 @@ pub(super) fn note_wave_at_with_cuts(
         if regions_hit == 0 {
             region_index = index;
         }
+        region_indices.push(index);
         regions_hit += 1;
         let spec = region.playback_spec(note.pitch, note.velocity, rates);
         let (amplitude_value, unresolved) = instrument.amplitude_value_with_cc(region, &cc_probe);
@@ -4310,8 +4478,8 @@ pub(super) fn note_wave_at_with_cuts(
                 }
             }
         }
-        // Apply static SFZ stage-1 and stage-2 voice filters (matching project render).
-        if let Some(hz) = yeban_sfz::playback::filter_cutoff_hz(
+        // Apply static SFZ stage-1 and stage-2 voice filters including initialCc modulation offsets.
+        if let Some(base_hz) = yeban_sfz::playback::filter_cutoff_hz(
             region.cutoff,
             region.fil_keytrack,
             region.fil_keycenter,
@@ -4319,10 +4487,17 @@ pub(super) fn note_wave_at_with_cuts(
             note.pitch,
             note.velocity,
         ) {
+            let hz = yeban_sfz::modulation::cutoff_hz_with_baked(base_hz, &baked, Some(&cc_probe));
+            let (res, _) = yeban_sfz::modulation::cc_value_with_baked(
+                region.resonance,
+                ModTarget::Resonance,
+                &baked,
+                &cc_probe,
+            );
             apply_preview_filter(
                 region.fil_type,
                 hz,
-                region.resonance,
+                res,
                 region.fil_gain,
                 engine_hz,
                 &mut layer[..layer_written],
@@ -4331,14 +4506,14 @@ pub(super) fn note_wave_at_with_cuts(
                 apply_preview_filter(
                     region.fil_type,
                     hz,
-                    region.resonance,
+                    res,
                     region.fil_gain,
                     engine_hz,
                     &mut right_buf[..layer_written],
                 );
             }
         }
-        if let Some(hz) = yeban_sfz::playback::filter_cutoff2_hz(
+        if let Some(base_hz) = yeban_sfz::playback::filter_cutoff2_hz(
             region.cutoff2,
             region.fil2_keytrack,
             region.fil2_keycenter,
@@ -4346,10 +4521,17 @@ pub(super) fn note_wave_at_with_cuts(
             note.pitch,
             note.velocity,
         ) {
+            let hz = yeban_sfz::modulation::cutoff2_hz_with_baked(base_hz, &baked, Some(&cc_probe));
+            let (res, _) = yeban_sfz::modulation::cc_value_with_baked(
+                region.resonance2,
+                ModTarget::Resonance2,
+                &baked,
+                &cc_probe,
+            );
             apply_preview_filter(
                 region.fil2_type,
                 hz,
-                region.resonance2,
+                res,
                 region.fil2_gain,
                 engine_hz,
                 &mut layer[..layer_written],
@@ -4358,7 +4540,7 @@ pub(super) fn note_wave_at_with_cuts(
                 apply_preview_filter(
                     region.fil2_type,
                     hz,
-                    region.resonance2,
+                    res,
                     region.fil2_gain,
                     engine_hz,
                     &mut right_buf[..layer_written],
@@ -4429,6 +4611,7 @@ pub(super) fn note_wave_at_with_cuts(
         panned_layers,
         written,
         region_index,
+        region_indices,
         looping,
         layered: regions_hit > 1,
         kind,
@@ -4759,13 +4942,12 @@ pub(super) fn voice_end_frames(
         let note = &notes[index];
         let start = note.start_frame;
         active.retain(|voice| voice.end > start);
-        let existing = active.len();
         for &region_index in &selected[index] {
             let region = some_or_continue!(instrument.regions().get(region_index));
             if region.group != 0 {
                 let group = region.group;
-                for voice in active.iter_mut().take(existing) {
-                    if voice.off_by == group {
+                for voice in active.iter_mut() {
+                    if voice.note != index && voice.off_by == group {
                         voice.end = start;
                         record_layer_cut(
                             &mut cuts[voice.note],
@@ -4777,24 +4959,21 @@ pub(super) fn voice_end_frames(
                 }
             }
             let policy = region.note_polyphony;
-            let unlimited_selfmask = policy.is_unlimited() && policy.self_mask;
-            if !policy.is_unlimited() || unlimited_selfmask {
+            if !policy.is_unlimited() {
                 let polyphony_group = region.group;
                 loop {
                     let mut candidates: Vec<usize> = active
                         .iter()
                         .enumerate()
-                        .filter(|(slot, voice)| {
-                            *slot < existing
+                        .filter(|(_, voice)| {
+                            voice.note != index
                                 && voice.key == note.pitch
                                 && voice.group == polyphony_group
                                 && (!policy.self_mask || voice.velocity <= note.velocity)
                         })
-                        .map(|(index, _)| index)
+                        .map(|(slot, _)| slot)
                         .collect();
-                    if (unlimited_selfmask && candidates.is_empty())
-                        || (!unlimited_selfmask && candidates.len() < policy.limit as usize)
-                    {
+                    if candidates.len() < policy.limit as usize {
                         break;
                     }
                     candidates.sort_by_key(|&voice| (active[voice].order, active[voice].note));

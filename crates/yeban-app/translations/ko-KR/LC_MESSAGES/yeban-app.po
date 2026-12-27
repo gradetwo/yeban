@@ -7737,3 +7737,39 @@ msgstr "선택 음표 반음 내리기 (-1 반음)"
 
 msgid "选段至此"
 msgstr "여기로 컴핑"
+
+msgid "暂无音符 · 双击网格或按 2 切换铅笔工具画音符"
+msgstr "노트 없음 · 격자를 더블 클릭하거나 2를 눌러 연필 도구"
+
+msgid "切换铅笔工具画音符"
+msgstr "연필 도구로 전환하여 노트 그리기"
+
+msgid "开始画音符"
+msgstr "노트 그리기"
+
+msgid "演示工程下载进度"
+msgstr "데모 프로젝트 다운로드 진행률"
+
+msgid "更换音色 ▾"
+msgstr "음색 변경 ▾"
+
+msgid "音色 ▾"
+msgstr "음색 ▾"
+
+msgid "1: 选音色 ▾"
+msgstr "1: 음색 ▾"
+
+msgid "更多操作"
+msgstr "더 많은 작업"
+
+msgid "导出音频..."
+msgstr "오디오 내보내기..."
+
+msgid "入点 (IN)"
+msgstr "펀치 인 (IN)"
+
+msgid "出点 (OUT)"
+msgstr "펀치 아웃 (OUT)"
+
+msgid "MIDI 编辑器"
+msgstr "MIDI 편집기"

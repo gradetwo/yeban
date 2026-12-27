@@ -27,6 +27,7 @@ export component MixerConsole inherits Rectangle {
     in property <string> selected-track-id: "";
     callback track-select(int);
     callback track-rename(int, string);
+    callback request-focus-shortcut-layer();
 
     in property <[string]> asset-pool-names: [];
     in property <[string]> asset-pool-kinds: [];
@@ -458,6 +459,15 @@ export component MixerConsole inherits Rectangle {
                 accessible-label: @tr("轨道 {} 输入增益 (trim)", track_name);
                 accepted => {
                     root.mixer-trim-set(track_index, self.text);
+                    root.request-focus-shortcut-layer();
+                }
+                key-pressed(event) => {
+                    if (event.text == Key.Escape) {
+                        root.request-focus-shortcut-layer();
+                        accept;
+                    } else {
+                        reject;
+                    }
                 }
             }
 
@@ -512,6 +522,15 @@ export component MixerConsole inherits Rectangle {
                 accessible-label: @tr("轨道 {} SFZ 采样器路径", track_name);
                 accepted => {
                     root.mixer-sampler-set(track_index, self.text);
+                    root.request-focus-shortcut-layer();
+                }
+                key-pressed(event) => {
+                    if (event.text == Key.Escape) {
+                        root.request-focus-shortcut-layer();
+                        accept;
+                    } else {
+                        reject;
+                    }
                 }
             }
 

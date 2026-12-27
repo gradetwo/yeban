@@ -207,6 +207,10 @@ pub enum DownloadEvent {
         received: u64,
         /// 总字节数（None = 服务端没给 Content-Length）。
         total: Option<u64>,
+        /// 当前估算速率（字节/秒；尚未采样 ⇒ `None`）。
+        bytes_per_sec: Option<u64>,
+        /// 预计剩余秒数（总量未知或速率为 0 ⇒ `None`）。
+        eta_secs: Option<u64>,
     },
     /// 完成：正式路径（已完成校验与改名）。
     Finished(PathBuf),
@@ -860,6 +864,9 @@ where
     let mut buffer = [0u8; 64 * 1024];
     let stall_limit = std::time::Duration::from_secs(DEMO_READ_TIMEOUT_SECS);
     let mut last_progress = std::time::Instant::now();
+    let started_at = std::time::Instant::now();
+    let start_received = received;
+    let mut smoothed_bps: f64 = 0.0;
     loop {
         if cancel.is_cancelled() {
             drop(file);
@@ -909,7 +916,28 @@ where
         })?;
         hasher.update(&buffer[..read]);
         received += read as u64;
-        notify(DownloadEvent::Progress { received, total });
+        let elapsed_secs = started_at.elapsed().as_secs_f64();
+        let (bytes_per_sec, eta_secs) = if elapsed_secs >= 0.15 {
+            let inst_bps = received.saturating_sub(start_received) as f64 / elapsed_secs;
+            smoothed_bps = if smoothed_bps <= 0.0 {
+                inst_bps
+            } else {
+                smoothed_bps * 0.7 + inst_bps * 0.3
+            };
+            let bps = (smoothed_bps.max(0.0)) as u64;
+            let eta = total
+                .filter(|t| *t >= received && bps > 0)
+                .map(|t| (t - received) / bps);
+            ((bps > 0).then_some(bps), eta)
+        } else {
+            (None, None)
+        };
+        notify(DownloadEvent::Progress {
+            received,
+            total,
+            bytes_per_sec,
+            eta_secs,
+        });
     }
     file.flush().map_err(|error| {
         log_raw_error("flush 失败", &error);

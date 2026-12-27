@@ -7737,3 +7737,39 @@ msgstr "Transponer notas seleccionadas -1 semitono"
 
 msgid "选段至此"
 msgstr "Comp aquí"
+
+msgid "暂无音符 · 双击网格或按 2 切换铅笔工具画音符"
+msgstr "Sin notas aún · Doble clic en la cuadrícula o pulsa 2 para Lápiz"
+
+msgid "切换铅笔工具画音符"
+msgstr "Cambiar a la herramienta Lápiz para dibujar notas"
+
+msgid "开始画音符"
+msgstr "Dibujar notas"
+
+msgid "演示工程下载进度"
+msgstr "Progreso de descarga del proyecto de demostración"
+
+msgid "更换音色 ▾"
+msgstr "Cambiar sonido ▾"
+
+msgid "音色 ▾"
+msgstr "Sonido ▾"
+
+msgid "1: 选音色 ▾"
+msgstr "1: Sonido ▾"
+
+msgid "更多操作"
+msgstr "Más acciones"
+
+msgid "导出音频..."
+msgstr "Exportar audio..."
+
+msgid "入点 (IN)"
+msgstr "Entrada (IN)"
+
+msgid "出点 (OUT)"
+msgstr "Salida (OUT)"
+
+msgid "MIDI 编辑器"
+msgstr "Editor MIDI"

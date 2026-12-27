@@ -108,6 +108,10 @@ pub enum DemoDownloadState {
         received: u64,
         /// 总字节数（`None` = 服务端没给 Content-Length）。
         total: Option<u64>,
+        /// 当前估算速率（字节/秒；尚未采样 ⇒ `None`）。
+        bytes_per_sec: Option<u64>,
+        /// 预计剩余秒数（总量未知或速率为 0 ⇒ `None`）。
+        eta_secs: Option<u64>,
     },
     /// 失败：人读原因，可重试。
     Failed(String),
@@ -145,21 +149,49 @@ impl DemoDownloadState {
     #[must_use]
     pub fn progress_text(&self) -> String {
         match self {
-            Self::Downloading { received, total } => match total {
-                Some(total) if *total > 0 => {
-                    let pct = ((*received as f64 / *total as f64) * 100.0).clamp(0.0, 100.0);
-                    format!(
-                        "{pct:.1}% · {} / {}",
-                        human_bytes(*received),
-                        human_bytes(*total)
-                    )
+            Self::Downloading {
+                received,
+                total,
+                bytes_per_sec,
+                eta_secs,
+            } => {
+                let mut text = match total {
+                    Some(total) if *total > 0 => {
+                        let pct = ((*received as f64 / *total as f64) * 100.0).clamp(0.0, 100.0);
+                        format!(
+                            "{pct:.1}% · {} / {}",
+                            human_bytes(*received),
+                            human_bytes(*total)
+                        )
+                    }
+                    Some(total) => format!("{} / {}", human_bytes(*received), human_bytes(*total)),
+                    None => format!("{} / 总量未知", human_bytes(*received)),
+                };
+                if let Some(rate) = bytes_per_sec.filter(|r| *r > 0) {
+                    text.push_str(&format!(" · {}/s", human_bytes(rate)));
                 }
-                Some(total) => format!("{} / {}", human_bytes(*received), human_bytes(*total)),
-                None => format!("{} / 总量未知", human_bytes(*received)),
-            },
+                if let Some(eta) = eta_secs {
+                    text.push_str(&format!(" · ETA {:02}:{:02}", eta / 60, eta % 60));
+                }
+                text
+            }
             Self::Failed(message) => message.clone(),
             Self::NotDownloaded => "未下载".to_owned(),
             Self::Downloaded => "已下载".to_owned(),
+        }
+    }
+
+    /// 0.0..=1.0 download fraction for visual progress bars (`0.0` when unknown).
+    #[must_use]
+    pub fn fraction(&self) -> f32 {
+        match self {
+            Self::Downloading {
+                received,
+                total: Some(total),
+                ..
+            } if *total > 0 => (*received as f64 / *total as f64).clamp(0.0, 1.0) as f32,
+            Self::Downloaded => 1.0,
+            _ => 0.0,
         }
     }
 }

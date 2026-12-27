@@ -1944,7 +1944,8 @@ fn query_project() -> Value {
                     "returned": {"type": "integer"},
                     "hasMore": {"type": "boolean"},
                     "compact": {"type": "boolean"},
-                    "omitNoteIds": {"type": "boolean"}
+                    "omitNoteIds": {"type": "boolean"},
+                    "nextNoteAfterId": {"type": ["string", "null"]}
                 }
             },
             "clipsPage": {
@@ -1955,9 +1956,11 @@ fn query_project() -> Value {
                     "offset": {"type": "integer"},
                     "limit": {"type": ["integer", "null"]},
                     "returned": {"type": "integer"},
-                    "hasMore": {"type": "boolean"}
+                    "hasMore": {"type": "boolean"},
+                    "nextClipAfterId": {"type": ["string", "null"]}
                 }
             },
+            "snapshotRevision": {"type": "integer"},
             "historyCommits": {"type": "integer"}
         }),
     ))

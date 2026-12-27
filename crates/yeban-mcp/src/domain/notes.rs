@@ -4608,12 +4608,9 @@ fn parse_note_batch(
         })?;
         notes.push(parse_note(note_object)?);
     }
+    let mut seen_notes = std::collections::HashSet::<(u64, u8, u64)>::with_capacity(notes.len());
     for (index, note) in notes.iter().enumerate() {
-        if notes[..index].iter().any(|other| {
-            other.start_tick == note.start_tick
-                && other.pitch == note.pitch
-                && other.duration_ticks == note.duration_ticks
-        }) {
+        if !seen_notes.insert((note.start_tick, note.pitch, note.duration_ticks)) {
             return Err(fault_json!(invalid_param, format!(
                     "`{kind}` 的 `{field}[{index}]` 与同批另一音符的 \
                      (startTick, pitch, durationTicks) 完全相同，会派生出同一个音符身份"
@@ -5565,7 +5562,7 @@ pub(crate) fn builtin_instrument_param_range(name: &str) -> Option<(f64, f64, bo
         "cutoff_hz" | "cutoff" => (20.0, 20_000.0, false),
         "resonance" | "res" => (0.0, 1.0, false),
         "drive" => (0.0, 1.0, false),
-        "osc1_wave" | "osc2_wave" => (0.0, 4.0, true),
+        "osc1_wave" | "osc2_wave" => (0.0, 8.0, true),
         "osc1_level" | "osc2_level" => (0.0, 1.0, false),
         "osc1_detune_cents" | "osc2_detune_cents" => (-4_800.0, 4_800.0, false),
         "attack_s" | "decay_s" | "release_s" => (0.0, 60.0, false),
@@ -5657,7 +5654,7 @@ fn validate_builtin_instrument_param(name: &str, value: f32) -> Result<(), Fault
             "received": value_f64,
             "integerOnly": integer,
             "hint": if integer {
-                "该参数是枚举下标（整数）: osc1_wave/osc2_wave 0..=4; lfo_wave 0..=3 (0正弦,1三角,2方波,3锯齿); lfo_target 0..=2 (0 Pitch,1 Amplitude,2 Cutoff)"
+                "该参数是枚举下标（整数）: osc1_wave/osc2_wave 0..=8 (0 hollow,1 organ,2 vocal,3 metallic,4 glass,5 sine,6 saw,7 square,8 triangle); lfo_wave 0..=3 (0正弦,1三角,2方波,3锯齿); lfo_target 0..=2 (0 Pitch,1 Amplitude,2 Cutoff)"
             } else {
                 "把值改到合法范围内再重试"
             },))
@@ -8058,7 +8055,9 @@ fn compile_inner_tracked(
                 let mut copied_content = source.content.clone();
                 if let ClipContent::Midi { notes } = &mut copied_content {
                     let old_notes = std::mem::take(notes);
-                    let mut used: BTreeSet<EntityId> = old_notes.keys().copied().collect();
+                    let mut used: std::collections::HashSet<EntityId> =
+                        collect_all_entity_ids(&project).into_iter().collect();
+                    used.extend(old_notes.keys().copied());
                     for (old_id, mut note) in old_notes {
                         let mut salt = 0_u64;
                         let mut fresh = deterministic_id(&format!(
@@ -8066,9 +8065,7 @@ fn compile_inner_tracked(
                             new_id.to_canonical_string(),
                             old_id.to_canonical_string()
                         ));
-                        while entity_id_used_in_any_namespace(&project, fresh)
-                            || used.contains(&fresh)
-                        {
+                        while used.contains(&fresh) {
                             salt = salt.saturating_add(1);
                             fresh = deterministic_id(&format!(
                                 "clip-copy-note:{}:{}:{salt}",

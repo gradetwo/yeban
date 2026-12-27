@@ -17,10 +17,13 @@ pub use ara::{
     AraClip, AraClipKind, AraFactoryInfo, AraNote, AraPlacement, AraRenderedAudio,
     AraRestoreOutcome, AraSession, PcmData, inspect_ara_factory,
 };
-#[cfg(target_os = "macos")]
-pub use editor::{PluginEditor, ViewRect, open_editor};
+#[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
+pub use editor::{PluginEditor, ViewRect, open_clap_editor, open_editor};
 pub use error::HostError;
-pub use host::{Host, ReadErrorKind, ScanScope, UnreadableDir, is_clap_path, plugin_path_key};
+pub use host::{
+    Host, ReadErrorKind, ScanScope, UnreadableDir, is_clap_path, plugin_path_key,
+    resolve_bundle_binary, resolve_clap_binary,
+};
 pub use probe::{ProbeGap, probe_binary_lookup};
 pub use realtime::{
     DEFAULT_SLOTS, RT_TIMEOUT_ENV, RealtimeBlock, RealtimeCounters, RealtimeFault,

@@ -1169,6 +1169,17 @@ export component TransportHeaderBar inherits Rectangle {
                             color: Tokens.accent;
                             font-size: 11px;
                         }
+                        count_in_status_touch := TouchArea {
+                            x: 0;
+                            y: 0;
+                            width: parent.width;
+                            height: parent.height;
+                        }
+                        TooltipBubble {
+                            text: @tr("预备拍剩余 {} 秒", root.record-count-in-seconds);
+                            is-visible: count_in_status_touch.has-hover;
+                            tip-offset-y: 26px;
+                        }
                     }
 
                     if root.is-recording && !root.is-playing && !root.record-count-in-visible : Rectangle {
@@ -1191,6 +1202,17 @@ export component TransportHeaderBar inherits Rectangle {
                             text: @tr("走带停止 · 录音落点固定");
                             color: Tokens.skin-text-strong;
                             font-size: 11px;
+                        }
+                        fixed_start_touch := TouchArea {
+                            x: 0;
+                            y: 0;
+                            width: parent.width;
+                            height: parent.height;
+                        }
+                        TooltipBubble {
+                            text: fixed_start_label.text;
+                            is-visible: fixed_start_touch.has-hover;
+                            tip-offset-y: 26px;
                         }
                     }
 
@@ -1245,6 +1267,7 @@ export component TransportHeaderBar inherits Rectangle {
                         accessible-role: text;
                         accessible-id: "transport-record-risk-warning";
                         accessible-label: root.record-risk-warning-text;
+                        accessible-action-default => { root.open-audio-settings(); }
                         risk_warning_label := Text {
                             x: 8px;
                             y: 0;
@@ -1402,10 +1425,10 @@ export component TransportHeaderBar inherits Rectangle {
                             accessible-role: button;
                             accessible-id: "marker-rename";
                             accessible-label: @tr("重命名标记");
-                            width: 30px; height: 24px;
+                            width: Math.max(38px, marker_rename_label.preferred-width + 10px); height: 24px;
                             accessible-action-default => { root.enter-marker-rename-edit(); }
                             clicked => { root.enter-marker-rename-edit(); }
-                            Rectangle { background: Tokens.bg-lane2; border-radius: 3px; Text { text: @tr("改名"); font-size: 10px; } }
+                            Rectangle { background: Tokens.bg-lane2; border-radius: 3px; marker_rename_label := Text { text: @tr("改名"); font-size: 10px; horizontal-alignment: center; vertical-alignment: center; } }
                         }
                         ImeAwareTextInput {
                             visible: root.marker-rename-editing;
@@ -1449,7 +1472,7 @@ export component TransportHeaderBar inherits Rectangle {
                             }
                         }
                         TouchArea {
-                            width: 56px; height: 24px;
+                            width: Math.max(62px, marker_list_label.preferred-width + 12px); height: 24px;
                             accessible-role: button;
                             accessible-id: "marker-list-button";
                             accessible-label: @tr("标记列表");
@@ -1460,7 +1483,7 @@ export component TransportHeaderBar inherits Rectangle {
                                 width: parent.width; height: parent.height;
                                 border-radius: 3px;
                                 background: Tokens.bg-lane2;
-                                Text {
+                                marker_list_label := Text {
                                     width: parent.width; height: parent.height;
                                     text: @tr("标记列表");
                                     font-size: 10px;
@@ -1566,11 +1589,13 @@ export component TransportHeaderBar inherits Rectangle {
                                         accepted => {
                                             root.timecode-commit(root.timecode-draft);
                                             root.timecode-editing = false;
+                                            root.request-focus-shortcut-layer();
                                         }
                                         key-pressed(event) => {
                                             if (event.text == Key.Escape) {
                                                 root.timecode-draft = root.timecode-text; // 作废草稿，回退权威读数
                                                 root.timecode-editing = false;
+                                                root.request-focus-shortcut-layer();
                                                 accept;
                                             } else {
                                                 reject;
@@ -1613,15 +1638,13 @@ export component TransportHeaderBar inherits Rectangle {
                                     vertical-alignment: center;
                                 }
                                 Text {
+                                    visible: false;
+                                    width: 0px;
+                                    height: 0px;
                                     text: @tr("{}", root.bpm-val);
                                     accessible-role: text;
                                     accessible-id: "transport-bpm-integer";
                                     accessible-label: @tr("{}", root.bpm-val);
-                                    font-family: Tokens.font-mono;
-                                    font-size: 9px;
-                                    color: Theme.track-drum;
-                                    font-weight: 700;
-                                    vertical-alignment: center;
                                 }
                             }
                             Text {
@@ -1659,11 +1682,13 @@ export component TransportHeaderBar inherits Rectangle {
                                 accepted => {
                                     root.bpm-commit(root.bpm-draft);
                                     root.bpm-editing = false;
+                                    root.request-focus-shortcut-layer();
                                 }
                                 key-pressed(event) => {
                                     if (event.text == Key.Escape) {
                                         root.bpm-draft = root.bpm-display; // 作废草稿，回退读数
                                         root.bpm-editing = false;
+                                        root.request-focus-shortcut-layer();
                                         accept;
                                     } else {
                                         reject;
@@ -1730,11 +1755,13 @@ export component TransportHeaderBar inherits Rectangle {
                                 accepted => {
                                     root.time-signature-commit(root.time-signature-draft);
                                     root.time-signature-editing = false;
+                                    root.request-focus-shortcut-layer();
                                 }
                                 key-pressed(event) => {
                                     if (event.text == Key.Escape) {
                                         root.time-signature-draft = root.time-signature-display;
                                         root.time-signature-editing = false;
+                                        root.request-focus-shortcut-layer();
                                         accept;
                                     } else {
                                         reject;
@@ -1924,7 +1951,7 @@ export component TransportHeaderBar inherits Rectangle {
                 TooltipBubble { text: @tr("导出 MIDI 文件..."); is-visible: export_midi_touch.has-hover; }
             }
             if !root.compact : Rectangle {
-                width: 32px;
+                width: Math.max(40px, stems_btn_label.preferred-width + 10px);
                 height: 28px;
                 background: Tokens.texture-physical ? Tokens.shell-brush : Tokens.bg-lane2;
                 border-radius: Theme.radius;
@@ -1937,7 +1964,7 @@ export component TransportHeaderBar inherits Rectangle {
                 accessible-label: root.export-stems-exporting ? @tr("取消分轨导出") : @tr("导出分轨 (Stems)...");
                 // T-FIX-2016184：取消受理后按钮置灰——重复点击不再发取消指令。
                 accessible-action-default => { if (root.export-stems-exporting) { if (!root.export-stems-cancelling) { root.cancel-stems-export(); } } else { root.export-stems(); } }
-                Text { text: root.export-stems-exporting ? @tr("停止") : "STEM"; font-family: Tokens.font-mono; font-size: 8px; color: Tokens.accent; horizontal-alignment: center; vertical-alignment: center; }
+                stems_btn_label := Text { text: root.export-stems-exporting ? @tr("停止") : "STEM"; font-family: Tokens.font-mono; font-size: 8px; color: Tokens.accent; horizontal-alignment: center; vertical-alignment: center; }
                 export_stems_touch := TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { if (root.export-stems-exporting) { if (!root.export-stems-cancelling) { root.cancel-stems-export(); } } else { root.export-stems(); } } }
                 TooltipBubble { text: root.export-stems-exporting ? @tr("取消分轨导出") : @tr("导出分轨 (Stems)..."); is-visible: export_stems_touch.has-hover; }
             }
@@ -2046,7 +2073,7 @@ export component TransportHeaderBar inherits Rectangle {
                 border-color: Tokens.line;
                 accessible-role: button;
                 accessible-id: "transport-redo-button";
-                accessible-label: @tr("重做 ({0}+Shift+Z / Ctrl+Y)", ShortcutText.modifier);
+                accessible-label: @tr("重做 ({0}+Shift+Z)", ShortcutText.modifier);
                 accessible-enabled: root.undo-can-redo;
                 accessible-action-default => { root.redo-step(); }
                 Text {
@@ -2062,7 +2089,7 @@ export component TransportHeaderBar inherits Rectangle {
                     mouse-cursor: MouseCursor.pointer;
                     clicked => { root.redo-step(); }
                 }
-                TooltipBubble { text: @tr("重做 ({0}+Shift+Z / Ctrl+Y)", ShortcutText.modifier); is-visible: redo_touch.has-hover; }
+                TooltipBubble { text: @tr("重做 ({0}+Shift+Z)", ShortcutText.modifier); is-visible: redo_touch.has-hover; }
             }
 
             Rectangle {
@@ -2074,7 +2101,7 @@ export component TransportHeaderBar inherits Rectangle {
                 border-color: Tokens.line;
                 accessible-role: button;
                 accessible-id: "transport-overflow-button";
-                accessible-label: "⋯";
+                accessible-label: @tr("更多操作");
                 accessible-action-default => { overflow-popup.show(); }
 
                 Text {
@@ -2135,17 +2162,17 @@ export component TransportHeaderBar inherits Rectangle {
                                     }
                                 }
                             }
-                            OverflowActionRow { row-id: "transport-overflow-export-wav-row"; label: @tr("导出音频 (WAV)..."); activated => { overflow-popup.close(); root.open-export-wav(); } }
+                            OverflowActionRow { row-id: "transport-overflow-export-wav-row"; label: @tr("导出音频..."); activated => { overflow-popup.close(); root.open-export-wav(); } }
                             OverflowActionRow { row-id: "transport-overflow-export-midi-row"; label: @tr("导出 MIDI 文件..."); activated => { overflow-popup.close(); root.export-midi(); } }
                             OverflowActionRow { row-id: "transport-overflow-export-stems-row"; label: root.export-stems-exporting ? @tr("取消分轨导出") : @tr("导出分轨 (Stems)..."); activated => { overflow-popup.close(); if (root.export-stems-exporting) { if (!root.export-stems-cancelling) { root.cancel-stems-export(); } } else { root.export-stems(); } } }
                             OverflowActionRow { row-id: "transport-overflow-freeze-row"; label: @tr("冻结/解冻当前轨"); activated => { overflow-popup.close(); root.freeze-track(); } }
                             OverflowActionRow { row-id: "transport-overflow-quantization-row"; label: @tr("启动量化") + "：" + root.launch-quantization-label; activated => { root.set-launch-quantization(root.launch-quantization + 1 >= root.quantization-options.length ? 0 : root.launch-quantization + 1); } }
                             OverflowActionRow { row-id: "transport-overflow-count-in-row"; label: root.count-in-bars == 0 ? @tr("预备拍：关") : @tr("预备拍：{} 小节", root.count-in-bars); activated => { root.cycle-count-in(); } }
                             OverflowActionRow { row-id: "transport-overflow-input-monitor-row"; label: @tr("监听"); activated => { root.toggle-input-monitor(); } }
-                            OverflowActionRow { row-id: "transport-overflow-punch-in-row"; label: "IN"; activated => { root.set-punch-in(); } }
-                            OverflowActionRow { row-id: "transport-overflow-punch-out-row"; label: "OUT"; activated => { root.set-punch-out(); } }
+                            OverflowActionRow { row-id: "transport-overflow-punch-in-row"; label: @tr("入点 (IN)"); activated => { root.set-punch-in(); } }
+                            OverflowActionRow { row-id: "transport-overflow-punch-out-row"; label: @tr("出点 (OUT)"); activated => { root.set-punch-out(); } }
                             OverflowActionRow { row-id: "transport-overflow-punch-clear-row"; label: @tr("清除 Punch 打点"); activated => { root.clear-punch(); } }
-                            OverflowActionRow { row-id: "transport-overflow-midi-entry-row"; label: "MIDI"; activated => { root.midi-entry(); overflow-popup.close(); } }
+                            OverflowActionRow { row-id: "transport-overflow-midi-entry-row"; label: @tr("MIDI 编辑器"); activated => { root.midi-entry(); overflow-popup.close(); } }
                             OverflowActionRow { row-id: "transport-overflow-set-loop-row"; label: @tr("按选区设循环"); activated => { root.set-loop-from-selection(); } }
                             OverflowActionRow { row-id: "transport-overflow-metronome-row"; label: root.metronome-on ? @tr("节拍器开关：开 ({0}+Alt+N)", ShortcutText.modifier) : @tr("节拍器开关：关 ({0}+Alt+N)", ShortcutText.modifier); activated => { root.toggle-metronome(); } }
                             OverflowActionRow { row-id: "transport-overflow-marker-add-row"; label: @tr("添加标记"); activated => { root.marker-add(); } }

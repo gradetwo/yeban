@@ -3826,6 +3826,31 @@ fn plan_query(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let history_commits = domain.commit_count();
     let mut data = view::data(project, &query)?;
     if let Some(map) = data.as_object_mut() {
+        let rev = domain.state_revision();
+        map.insert("snapshotRevision".to_owned(), Value::from(rev));
+        if let Some(expected_rev) = query.snapshot_revision
+            && expected_rev != rev
+            && (query.note_offset > 0
+                || query.clip_offset > 0
+                || query.note_after_id.is_some()
+                || query.clip_after_id.is_some())
+        {
+            let warn = serde_json::json!({
+                "code": "paginationSnapshotChanged",
+                "expectedRevision": expected_rev,
+                "actualRevision": rev,
+                "message": format!(
+                    "Project mutated during pagination (expected snapshotRevision={expected_rev}, actual={rev}); re-read from page 1 or use noteAfterId/clipAfterId cursors"
+                ),
+            });
+            if let Some(arr) = map
+                .entry("warnings".to_owned())
+                .or_insert_with(|| serde_json::json!([]))
+                .as_array_mut()
+            {
+                arr.push(warn);
+            }
+        }
         map.insert("historyCommits".to_owned(), Value::from(history_commits));
         map.insert("dirty".to_owned(), Value::from(domain.is_dirty()));
         map.insert(
@@ -4002,9 +4027,11 @@ fn build_clip_receipt(project: &YebanProjectV1, request: ReceiptRequest) -> Valu
     receipt.insert("addedNoteCount".to_owned(), Value::from(total_added));
     if total_added > MAX_FULL_ADDED_NOTES {
         receipt.insert("addedNotesTruncated".to_owned(), Value::from(true));
+        receipt.insert("addedNoteIdsTruncated".to_owned(), Value::from(true));
         let ids: Vec<Value> = request
             .added_notes
             .iter()
+            .take(MAX_FULL_ADDED_NOTES)
             .filter_map(|v| v.get("noteId").cloned())
             .collect();
         receipt.insert("addedNoteIds".to_owned(), Value::Array(ids));
@@ -8535,6 +8562,7 @@ fn plan_render_sfz_wav(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> 
             notes_with_multiple_regions: outcome.notes_with_multiple_regions,
             notes_with_pan: outcome.notes_with_pan,
             notes_with_eg_or_lfo: outcome.notes_with_eg_or_lfo,
+            preview_unapplied_opcodes: outcome.preview_unapplied_opcodes,
             notes_in_project,
             notes_in_window,
             empty_schedule_reason,
@@ -10604,7 +10632,15 @@ pub(crate) fn apply_propose(
                 Some(clip_id) => serde_json::json!({
                     "tool": "yeban_edit_notes",
                     "action": "orphan clip created with no placement (will render silence); place it on a track first",
-                    "clipId": clip_id,
+                    "arguments": {
+                        "ops": [{
+                            "kind": "placeClip",
+                            "clipId": clip_id,
+                            "trackId": "<replace>",
+                            "startTick": 0
+                        }]
+                    },
+                    "needsReplacement": true,
                 }),
                 None => next_step_after_landed(),
             };
@@ -12161,10 +12197,6 @@ fn apply_merge(
         ));
     }
     let now_ms = domain.now_ms();
-    let current = domain
-        .active_project()
-        .cloned()
-        .ok_or_else(no_active_project)?;
     // 撤销/重做把游标移离分支头时，活跃分支 head 仍是旧值；基线同样已经
     // 不在提案创建时的提交上（否则会在 undo 后的状态上静默 fork）。
     let base_moved =
@@ -12174,17 +12206,22 @@ fn apply_merge(
         .iter()
         .map(|stamped| stamped.op.clone())
         .collect();
-    let mut probe = current;
-    merge_batch(snapshot, commit_message)
-        .apply(&mut probe)
-        .map_err(|failure| {
-            fault_json!(conflict, format!("提案无法合并到当前工程: {failure}"), "proposalId": proposal_id.to_canonical_string(),
-                    "model": format!("{failure:?}"),
-                    "baseCommitMoved": base_moved,)
-        })?;
-    probe
-        .validate()
-        .map_err(|failure| error::from_model("合并结果校验", &failure))?;
+    if base_moved {
+        let mut probe = domain
+            .active_project()
+            .cloned()
+            .ok_or_else(no_active_project)?;
+        merge_batch(snapshot, commit_message)
+            .apply(&mut probe)
+            .map_err(|failure| {
+                fault_json!(conflict, format!("提案无法合并到当前工程: {failure}"), "proposalId": proposal_id.to_canonical_string(),
+                        "model": format!("{failure:?}"),
+                        "baseCommitMoved": base_moved,)
+            })?;
+        probe
+            .validate()
+            .map_err(|failure| error::from_model("合并结果校验", &failure))?;
+    }
 
     undo_session::check_batch_size(ops.len()).map_err(undo_refusal_to_fault)?;
     let merge_commit = {

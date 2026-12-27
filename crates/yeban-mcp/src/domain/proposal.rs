@@ -121,20 +121,28 @@ impl Proposal {
                 .map_or(Value::Null, |text| Value::from(text.clone())),
         );
         map.insert("opCount".to_owned(), Value::from(self.ops.len()));
+        // Deduplicate opKinds (unique kinds in first-seen order) to avoid inflating large note batches.
+        let mut unique_kinds: Vec<&'static str> = Vec::new();
+        for stamped in &self.ops {
+            let name = stamped.op.name();
+            if !unique_kinds.contains(&name) {
+                unique_kinds.push(name);
+            }
+        }
         map.insert(
             "opKinds".to_owned(),
-            Value::Array(
-                self.ops
-                    .iter()
-                    .map(|stamped| Value::from(stamped.op.name()))
-                    .collect(),
-            ),
+            Value::Array(unique_kinds.into_iter().map(Value::from).collect()),
         );
+        const MAX_OP_SUMMARY: usize = 64;
+        if self.ops.len() > MAX_OP_SUMMARY {
+            map.insert("opSummaryTruncated".to_owned(), Value::Bool(true));
+        }
         map.insert(
             "opSummary".to_owned(),
             Value::Array(
                 self.ops
                     .iter()
+                    .take(MAX_OP_SUMMARY)
                     .map(|stamped| Self::summarize_op(&stamped.op))
                     .collect(),
             ),
@@ -142,41 +150,131 @@ impl Proposal {
         Value::Object(map)
     }
 
-    /// 单条 op 的**紧凑摘要**（op 名 + 目标的标量字段，不含 notes/ops 等大载荷）。
-    /// 让 `yeban_list_proposals` 的条目可区分（ISS-MXVRBBZU）。
+    /// Direct compact op summary without full `serde_json::to_value(op)` serialization.
     fn summarize_op(op: &Op) -> Value {
         let mut map = Map::new();
         map.insert("op".to_owned(), Value::from(op.name()));
-        let Ok(Value::Object(fields)) = serde_json::to_value(op) else {
-            return Value::Object(map);
-        };
-        for (key, value) in fields {
-            let keep = matches!(
-                key.as_str(),
-                "track_id"
-                    | "clip_id"
-                    | "placement_id"
-                    | "device_id"
-                    | "section_id"
-                    | "scene_id"
-                    | "note_id"
-                    | "edge_id"
-                    | "node_id"
-                    | "lane"
-                    | "value"
-                    | "bpm"
-                    | "tick"
-                    | "muted"
-            ) || key.starts_with("new_")
-                || key.starts_with("target");
-            if keep
-                && matches!(
-                    value,
-                    Value::String(_) | Value::Number(_) | Value::Bool(_) | Value::Null
-                )
-            {
-                map.insert(key, value);
+        match op {
+            Op::AddNote {
+                track_id,
+                clip_id,
+                note,
+            } => {
+                map.insert(
+                    "track_id".to_owned(),
+                    Value::from(track_id.to_canonical_string()),
+                );
+                map.insert(
+                    "clip_id".to_owned(),
+                    Value::from(clip_id.to_canonical_string()),
+                );
+                map.insert(
+                    "note_id".to_owned(),
+                    Value::from(note.id.to_canonical_string()),
+                );
             }
+            Op::DeleteNote {
+                clip_id, note_id, ..
+            } => {
+                map.insert(
+                    "clip_id".to_owned(),
+                    Value::from(clip_id.to_canonical_string()),
+                );
+                map.insert(
+                    "note_id".to_owned(),
+                    Value::from(note_id.to_canonical_string()),
+                );
+            }
+            Op::SetNoteTiming {
+                clip_id, note_id, ..
+            }
+            | Op::SetNoteExpression {
+                clip_id, note_id, ..
+            } => {
+                map.insert(
+                    "clip_id".to_owned(),
+                    Value::from(clip_id.to_canonical_string()),
+                );
+                map.insert(
+                    "note_id".to_owned(),
+                    Value::from(note_id.to_canonical_string()),
+                );
+            }
+            Op::AddClip { clip } => {
+                map.insert(
+                    "clip_id".to_owned(),
+                    Value::from(clip.id.to_canonical_string()),
+                );
+            }
+            Op::AddClipPlacement {
+                track_id,
+                placement,
+            } => {
+                map.insert(
+                    "track_id".to_owned(),
+                    Value::from(track_id.to_canonical_string()),
+                );
+                map.insert(
+                    "clip_id".to_owned(),
+                    Value::from(placement.clip_id.to_canonical_string()),
+                );
+                map.insert(
+                    "placement_id".to_owned(),
+                    Value::from(placement.id.to_canonical_string()),
+                );
+            }
+            Op::RemoveClipPlacement {
+                track_id,
+                placement_id,
+                ..
+            } => {
+                map.insert(
+                    "track_id".to_owned(),
+                    Value::from(track_id.to_canonical_string()),
+                );
+                map.insert(
+                    "placement_id".to_owned(),
+                    Value::from(placement_id.to_canonical_string()),
+                );
+            }
+            Op::AddTrack { track, .. } => {
+                map.insert(
+                    "track_id".to_owned(),
+                    Value::from(track.id.to_canonical_string()),
+                );
+            }
+            Op::RemoveTrack { track_id, .. }
+            | Op::SetTrackName { track_id, .. }
+            | Op::SetTrackMute { track_id, .. }
+            | Op::SetTrackSolo { track_id, .. } => {
+                map.insert(
+                    "track_id".to_owned(),
+                    Value::from(track_id.to_canonical_string()),
+                );
+            }
+            Op::InsertDevice {
+                track_id, device, ..
+            } => {
+                map.insert(
+                    "track_id".to_owned(),
+                    Value::from(track_id.to_canonical_string()),
+                );
+                map.insert(
+                    "device_id".to_owned(),
+                    Value::from(device.id.to_canonical_string()),
+                );
+            }
+            Op::SetAutomationPoint {
+                target, new_point, ..
+            } => {
+                map.insert("tick".to_owned(), Value::from(new_point.tick));
+                map.insert("value".to_owned(), Value::from(new_point.value));
+                let _ = target;
+            }
+            Op::SetTempo { new_bpm, .. } => {
+                map.insert("bpm".to_owned(), Value::from(*new_bpm));
+            }
+            _ => {}
         }
         Value::Object(map)
     }

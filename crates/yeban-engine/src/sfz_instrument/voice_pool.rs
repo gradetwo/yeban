@@ -989,7 +989,7 @@ impl SfzVoicePool {
                 region.note_polyphony(),
                 active_before,
             );
-            self.enforce_polyphony(plan, region.group(), region.polyphony());
+            self.enforce_polyphony(plan, region.group(), region.polyphony(), active_before);
             match self.voices.iter().position(|voice| !voice.active) {
                 Some(index) => {
                     self.order_counter = self.order_counter.wrapping_add(1);
@@ -1221,14 +1221,23 @@ impl SfzVoicePool {
     }
 
     /// ⭐ **`polyphony` 施加**（T-FIX-2003149；SFZ v2 的 group 级跨音高复音硬上限）。
-    fn enforce_polyphony(&mut self, plan: &PreparedSfz, group: u32, policy: Polyphony) {
+    ///
+    /// Respects `active_before` so sibling overlapping layers spawned by the same note-on
+    /// never steal one another.
+    fn enforce_polyphony(
+        &mut self,
+        plan: &PreparedSfz,
+        group: u32,
+        policy: Polyphony,
+        active_before: u16,
+    ) {
         if policy.is_unlimited() {
             return;
         }
         let limit = policy.limit as usize;
-        let mut standing = self.standing_in_group(plan, group);
+        let mut standing = self.standing_in_group(plan, group, active_before);
         while standing >= limit {
-            let Some(victim) = self.polyphony_victim(plan, group) else {
+            let Some(victim) = self.polyphony_victim(plan, group, active_before) else {
                 break;
             };
             if self.steal_fade_frames > 0 {
@@ -1242,10 +1251,11 @@ impl SfzVoicePool {
     }
 
     /// 同一 polyphony group 的**在场声部数**（只数未淡出的 `active`、⛔ 不分音高、⛔ 不含 `retiring`
-    fn standing_in_group(&self, plan: &PreparedSfz, group: u32) -> usize {
+    fn standing_in_group(&self, plan: &PreparedSfz, group: u32, active_before: u16) -> usize {
         (0..SFZ_VOICES_PER_TRACK)
             .filter(|index| {
-                self.voices[*index].is_active()
+                (active_before & (1u16 << *index)) != 0
+                    && self.voices[*index].is_active()
                     && !self.fade[*index].is_fading()
                     && self.voice_group(plan, *index) == Some(group)
             })
@@ -1253,11 +1263,17 @@ impl SfzVoicePool {
     }
 
     /// `polyphony` 的让位对象：同一 group 的在场声部里，排序键
-    fn polyphony_victim(&self, plan: &PreparedSfz, group: u32) -> Option<usize> {
+    fn polyphony_victim(
+        &self,
+        plan: &PreparedSfz,
+        group: u32,
+        active_before: u16,
+    ) -> Option<usize> {
         let mut best: Option<(u8, u64, usize)> = None;
         for index in 0..SFZ_VOICES_PER_TRACK {
             let voice = self.voices[index];
-            if !voice.is_active()
+            if (active_before & (1u16 << index)) == 0
+                || !voice.is_active()
                 || self.fade[index].is_fading()
                 || self.voice_group(plan, index) != Some(group)
             {

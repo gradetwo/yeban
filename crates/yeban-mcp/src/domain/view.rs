@@ -107,6 +107,12 @@ pub struct Query {
     pub clip_limit: Option<u64>,
     /// When `compact: true`, omit note ULIDs (`[start, dur, pitch, vel]`).
     pub omit_note_ids: bool,
+    /// Optional keyset cursor ULID for `clip_pool.full` notes (strictly after this ID).
+    pub note_after_id: Option<yeban_model::EntityId>,
+    /// Optional keyset cursor ULID for `clip_pool.full` clips (strictly after this ID).
+    pub clip_after_id: Option<yeban_model::EntityId>,
+    /// Optional expected `stateRevision` for detecting mid-pagination mutations.
+    pub snapshot_revision: Option<u64>,
 }
 
 impl Default for Query {
@@ -123,6 +129,9 @@ impl Default for Query {
             clip_offset: 0,
             clip_limit: None,
             omit_note_ids: false,
+            note_after_id: None,
+            clip_after_id: None,
+            snapshot_revision: None,
         }
     }
 }
@@ -190,6 +199,27 @@ pub fn parse(arguments: &Map<String, Value>) -> Result<Query, Fault> {
     }
     if let Some(omit_note_ids) = arguments.get("omitNoteIds").and_then(Value::as_bool) {
         query.omit_note_ids = omit_note_ids;
+    }
+    if let Some(raw) = arguments.get("noteAfterId") {
+        let s = raw.as_str().ok_or_else(|| {
+            fault_json!(invalid_param, "`noteAfterId` must be a 26-char ULID string", "field": "noteAfterId")
+        })?;
+        let id = s.trim().parse::<yeban_model::EntityId>().map_err(|_| {
+            fault_json!(invalid_param, format!("`noteAfterId` `{s}` is not a valid ULID"), "field": "noteAfterId")
+        })?;
+        query.note_after_id = Some(id);
+    }
+    if let Some(raw) = arguments.get("clipAfterId") {
+        let s = raw.as_str().ok_or_else(|| {
+            fault_json!(invalid_param, "`clipAfterId` must be a 26-char ULID string", "field": "clipAfterId")
+        })?;
+        let id = s.trim().parse::<yeban_model::EntityId>().map_err(|_| {
+            fault_json!(invalid_param, format!("`clipAfterId` `{s}` is not a valid ULID"), "field": "clipAfterId")
+        })?;
+        query.clip_after_id = Some(id);
+    }
+    if let Some(rev) = read_u64(arguments, "snapshotRevision")? {
+        query.snapshot_revision = Some(rev);
     }
     Ok(query)
 }
@@ -326,36 +356,79 @@ fn clip_pool_full_filtered(
         .clip_limit
         .map(|l| usize::try_from(l).unwrap_or(usize::MAX))
         .or_else(|| default_cap_applied.then_some(DEFAULT_CLIP_LIMIT));
-    let matching_clips: Vec<_> = project
-        .clip_pool
-        .iter()
-        .filter(|(id, _)| {
-            query
-                .clip_id
-                .as_deref()
-                .is_none_or(|filter| id.to_canonical_string() == filter)
-        })
-        .collect();
-    let total_clips = matching_clips.len();
-    let clip_start = clip_offset.min(total_clips);
-    let clip_end = clip_limit.map_or(total_clips, |l| {
-        clip_start.saturating_add(l).min(total_clips)
+    let matching_clips: Vec<_> = match query.clip_after_id {
+        Some(after) => project
+            .clip_pool
+            .range((std::ops::Bound::Excluded(after), std::ops::Bound::Unbounded))
+            .filter(|(id, _)| {
+                query
+                    .clip_id
+                    .as_deref()
+                    .is_none_or(|filter| id.to_canonical_string() == filter)
+            })
+            .collect(),
+        None => project
+            .clip_pool
+            .iter()
+            .filter(|(id, _)| {
+                query
+                    .clip_id
+                    .as_deref()
+                    .is_none_or(|filter| id.to_canonical_string() == filter)
+            })
+            .collect(),
+    };
+    let total_clips = if query.clip_after_id.is_some() {
+        project
+            .clip_pool
+            .iter()
+            .filter(|(id, _)| {
+                query
+                    .clip_id
+                    .as_deref()
+                    .is_none_or(|filter| id.to_canonical_string() == filter)
+            })
+            .count()
+    } else {
+        matching_clips.len()
+    };
+    let clip_start = if query.clip_after_id.is_some() {
+        0
+    } else {
+        clip_offset.min(matching_clips.len())
+    };
+    let clip_end = clip_limit.map_or(matching_clips.len(), |l| {
+        clip_start.saturating_add(l).min(matching_clips.len())
     });
     let returned_clips = clip_end.saturating_sub(clip_start);
-    let has_more_clips = clip_end < total_clips;
+    let has_more_clips = clip_end < matching_clips.len();
+    let next_clip_after_id = (has_more_clips && returned_clips > 0)
+        .then(|| matching_clips[clip_end - 1].0.to_canonical_string());
+    let mut next_note_after_id: Option<String> = None;
     for (id, entry) in &matching_clips[clip_start..clip_end] {
         let id_str = id.to_canonical_string();
         match &entry.content {
             yeban_model::project::ClipContent::Midi { notes } => {
                 let clip_total = notes.len();
                 total_notes += clip_total;
-                let start = offset.min(clip_total);
-                let end = limit.map_or(clip_total, |l| start.saturating_add(l).min(clip_total));
-                if end < clip_total {
+                let items: Vec<_> = match query.note_after_id {
+                    Some(after) => notes
+                        .range((std::ops::Bound::Excluded(after), std::ops::Bound::Unbounded))
+                        .collect(),
+                    None => {
+                        let start = offset.min(clip_total);
+                        notes.iter().skip(start).collect()
+                    }
+                };
+                let take_len = limit.map_or(items.len(), |l| l.min(items.len()));
+                if take_len < items.len() {
                     has_more_notes = true;
+                    if take_len > 0 && next_note_after_id.is_none() {
+                        next_note_after_id = Some(items[take_len - 1].0.to_canonical_string());
+                    }
                 }
-                returned_notes += end.saturating_sub(start);
-                let slice = notes.iter().skip(start).take(end.saturating_sub(start));
+                returned_notes += take_len;
+                let slice = items.into_iter().take(take_len);
                 let encoded_notes = if query.compact {
                     Value::Array(
                         slice
@@ -439,22 +512,28 @@ fn clip_pool_full_filtered(
             }
         }
     }
-    let notes_page =
-        (limit.is_some() || query.note_offset > 0 || query.compact || query.omit_note_ids).then(
-            || {
-                serde_json::json!({
-                    "total": total_notes,
-                    "offset": offset,
-                    "limit": limit,
-                    "returned": returned_notes,
-                    "hasMore": has_more_notes,
-                    "compact": query.compact,
-                    "omitNoteIds": query.omit_note_ids,
-                    "defaultCapApplied": default_cap_applied,
-                })
-            },
-        );
-    let clips_page = (clip_limit.is_some() || query.clip_offset > 0).then(|| {
+    let notes_page = (limit.is_some()
+        || query.note_offset > 0
+        || query.note_after_id.is_some()
+        || query.compact
+        || query.omit_note_ids)
+        .then(|| {
+            serde_json::json!({
+                "total": total_notes,
+                "offset": offset,
+                "limit": limit,
+                "returned": returned_notes,
+                "hasMore": has_more_notes,
+                "compact": query.compact,
+                "omitNoteIds": query.omit_note_ids,
+                "defaultCapApplied": default_cap_applied,
+                "nextNoteAfterId": next_note_after_id,
+            })
+        });
+    let clips_page = (clip_limit.is_some()
+        || query.clip_offset > 0
+        || query.clip_after_id.is_some())
+    .then(|| {
         serde_json::json!({
             "total": total_clips,
             "offset": clip_start,
@@ -462,6 +541,7 @@ fn clip_pool_full_filtered(
             "returned": returned_clips,
             "hasMore": has_more_clips,
             "defaultCapApplied": default_cap_applied,
+            "nextClipAfterId": next_clip_after_id,
         })
     });
     Ok((Value::Object(out), notes_page, clips_page))

@@ -153,7 +153,11 @@ fn apply_lossy_headroom_with_peak<'a>(
     interleaved: &'a [f32],
     channels: u16,
     known_true_peak_dbtp: Option<f32>,
-) -> std::borrow::Cow<'a, [f32]> {
+    cancel: Option<&std::sync::atomic::AtomicBool>,
+) -> Result<std::borrow::Cow<'a, [f32]>, LossyError> {
+    if cancel.is_some_and(|c| c.load(std::sync::atomic::Ordering::Acquire)) {
+        return Err(LossyError::Cancelled);
+    }
     let scale = match known_true_peak_dbtp {
         Some(peak_dbtp) if peak_dbtp.is_finite() => {
             if peak_dbtp <= -1.0 {
@@ -170,9 +174,16 @@ fn apply_lossy_headroom_with_peak<'a>(
         _ => headroom_gain_for_lossy(interleaved, channels),
     };
     if scale >= 1.0 {
-        return std::borrow::Cow::Borrowed(interleaved);
+        return Ok(std::borrow::Cow::Borrowed(interleaved));
     }
-    std::borrow::Cow::Owned(interleaved.iter().map(|&s| s * scale).collect())
+    let mut scaled = Vec::with_capacity(interleaved.len());
+    for chunk in interleaved.chunks(16_384) {
+        if cancel.is_some_and(|c| c.load(std::sync::atomic::Ordering::Acquire)) {
+            return Err(LossyError::Cancelled);
+        }
+        scaled.extend(chunk.iter().map(|&s| s * scale));
+    }
+    Ok(std::borrow::Cow::Owned(scaled))
 }
 
 /// 编码 MP3（CBR，带 gapless Info 标签）。
@@ -213,7 +224,8 @@ pub fn encode_mp3_cancellable(
     if cancel.is_some_and(|c| c.load(std::sync::atomic::Ordering::Acquire)) {
         return Err(LossyError::Cancelled);
     }
-    let safe_pcm = apply_lossy_headroom_with_peak(interleaved, channels, known_true_peak_dbtp);
+    let safe_pcm =
+        apply_lossy_headroom_with_peak(interleaved, channels, known_true_peak_dbtp, cancel)?;
     let ch = usize::from(channels).max(1);
     let total_frames = (safe_pcm.len() / ch) as u64;
     let chunk_samples = 4096usize * ch;
@@ -301,11 +313,12 @@ pub fn encode_ogg_vorbis_cancellable(
     if cancel.is_some_and(|c| c.load(std::sync::atomic::Ordering::Acquire)) {
         return Err(LossyError::Cancelled);
     }
-    let safe_pcm = apply_lossy_headroom_with_peak(interleaved, channels, known_true_peak_dbtp);
+    let safe_pcm =
+        apply_lossy_headroom_with_peak(interleaved, channels, known_true_peak_dbtp, cancel)?;
     if channels == 1 {
         // rusty_vorbis::VorbisEncoder 只内置立体声 setup，单声道走
         // encode_ogg_vorbis_mono（T-FIX-2016292）。
-        return encode_ogg_vorbis_mono(&safe_pcm, sample_rate, settings);
+        return encode_ogg_vorbis_mono(&safe_pcm, sample_rate, settings, cancel, on_progress);
     }
     let ch = usize::from(channels).max(1);
     let frames = safe_pcm.len() / ch;
@@ -350,13 +363,14 @@ pub fn encode_ogg_vorbis_cancellable(
             packets.len()
         )));
     }
-    Ok(mux_ogg(
+    mux_ogg(
         &packets[0].data,
         &packets[1].data,
         &packets[2].data,
         &packets[3..],
         frames as i64,
-    ))
+        cancel,
+    )
 }
 
 /// 单声道 Vorbis setup 包（q4，见 `setup_q4_mono.bin`）。
@@ -384,9 +398,15 @@ fn encode_ogg_vorbis_mono(
     interleaved: &[f32],
     sample_rate: u32,
     settings: LossySettings,
+    cancel: Option<&std::sync::atomic::AtomicBool>,
+    on_progress: Option<&(dyn Fn(u64, u64) + Sync)>,
 ) -> Result<Vec<u8>, LossyError> {
     use rayon::prelude::*;
+    use std::sync::atomic::{AtomicU64, Ordering};
 
+    if cancel.is_some_and(|c| c.load(Ordering::Acquire)) {
+        return Err(LossyError::Cancelled);
+    }
     let frames = interleaved.len();
     let quality = ogg_quality01(settings.ogg_quality);
     let pad_frames = ogg_tail_padding_frames(frames);
@@ -402,6 +422,8 @@ fn encode_ogg_vorbis_mono(
     };
     let has_tail = num_full * HOP < padded.len();
     let total_audio_packets = num_full + usize::from(has_tail);
+    let total_u64 = (total_audio_packets as u64).max(1);
+    let done_counter = AtomicU64::new(0);
 
     let mut packets = Vec::with_capacity(3 + total_audio_packets);
     packets.push(rusty_vorbis::EncodedPacket {
@@ -438,6 +460,9 @@ fn encode_ogg_vorbis_mono(
                     )
                 },
                 |(setup_res, block_buf), packet_idx| {
+                    if cancel.is_some_and(|c| c.load(Ordering::Acquire)) {
+                        return Err(LossyError::Cancelled);
+                    }
                     let setup = setup_res.as_ref().map_err(Clone::clone)?;
                     let pos = packet_idx * HOP;
                     block_buf[0].clear();
@@ -454,6 +479,12 @@ fn encode_ogg_vorbis_mono(
                         quality,
                     )
                     .map_err(encoder_error)?;
+                    let done = done_counter
+                        .fetch_add(1, Ordering::Relaxed)
+                        .saturating_add(1);
+                    if let Some(cb) = on_progress {
+                        cb(done.min(total_u64), total_u64);
+                    }
                     Ok(rusty_vorbis::EncodedPacket {
                         data,
                         pts: ((packet_idx + 1) * HOP) as i64,
@@ -467,6 +498,9 @@ fn encode_ogg_vorbis_mono(
         let setup = rusty_vorbis::setup::parse_setup(SETUP_Q4_MONO, 1).map_err(encoder_error)?;
         let mut block_buf = [Vec::with_capacity(N)];
         for packet_idx in 0..total_audio_packets {
+            if cancel.is_some_and(|c| c.load(Ordering::Acquire)) {
+                return Err(LossyError::Cancelled);
+            }
             let pos = packet_idx * HOP;
             block_buf[0].clear();
             if pos + N <= padded.len() {
@@ -487,6 +521,10 @@ fn encode_ogg_vorbis_mono(
                 pts: ((packet_idx + 1) * HOP) as i64,
                 duration: HOP as i64,
             });
+            let done = (packet_idx as u64).saturating_add(1);
+            if let Some(cb) = on_progress {
+                cb(done.min(total_u64), total_u64);
+            }
         }
     }
 
@@ -496,13 +534,14 @@ fn encode_ogg_vorbis_mono(
             packets.len()
         )));
     }
-    Ok(mux_ogg(
+    mux_ogg(
         &packets[0].data,
         &packets[1].data,
         &packets[2].data,
         &packets[3..],
         frames as i64,
-    ))
+        cancel,
+    )
 }
 
 /// Ogg 尾部补零的帧数（见模块文档）。恒为 `OGG_TAIL_PADDING_HOPS × HOP`。
@@ -675,13 +714,17 @@ fn mux_ogg(
     setup: &[u8],
     audio: &[rusty_vorbis::EncodedPacket],
     total_frames: i64,
-) -> Vec<u8> {
+    cancel: Option<&std::sync::atomic::AtomicBool>,
+) -> Result<Vec<u8>, LossyError> {
+    if cancel.is_some_and(|c| c.load(std::sync::atomic::Ordering::Acquire)) {
+        return Err(LossyError::Cancelled);
+    }
     let mut out = Vec::new();
     write_page(&mut out, OGG_SERIAL, 0, OGG_FLAG_BOS, 0, &[ident]);
     write_page(&mut out, OGG_SERIAL, 1, 0, 0, &[comment, setup]);
     if audio.is_empty() {
         write_page(&mut out, OGG_SERIAL, 2, OGG_FLAG_EOS, 0, &[]);
-        return out;
+        return Ok(out);
     }
     let mut sequence = 2u32;
     let mut page_packets: Vec<&[u8]> = Vec::new();
@@ -690,6 +733,9 @@ fn mux_ogg(
         page_packets.push(audio[index].data.as_slice());
         index += 1;
         if page_packets.len() == OGG_PACKETS_PER_PAGE || index == audio.len() {
+            if cancel.is_some_and(|c| c.load(std::sync::atomic::Ordering::Acquire)) {
+                return Err(LossyError::Cancelled);
+            }
             let last = index == audio.len();
             let granule = audio[index - 1].pts.min(total_frames);
             let page_granule = if last { total_frames } else { granule };
@@ -706,7 +752,7 @@ fn mux_ogg(
             page_packets.clear();
         }
     }
-    out
+    Ok(out)
 }
 
 #[cfg(test)]

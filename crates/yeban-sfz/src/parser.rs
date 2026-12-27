@@ -1673,14 +1673,14 @@ impl<'a> Parser<'a> {
         if name.contains("_smoothcc") || name.contains("_stepcc") {
             return Some("SFZ v2/ARIA CC smoothing/stepping");
         }
-        if let Some(rest) = name.strip_prefix("lfo")
-            && rest.len() >= 6
-            && rest.as_bytes()[0].is_ascii_digit()
-            && rest.as_bytes()[1].is_ascii_digit()
-            && rest.as_bytes()[2] == b'_'
-            && rest[3..].starts_with("pan")
-        {
-            return Some("SFZ v2 generic LFO pan modulation");
+        if let Some(rest) = name.strip_prefix("lfo") {
+            let digits = rest.bytes().take_while(|b| b.is_ascii_digit()).count();
+            if digits > 0
+                && rest.as_bytes().get(digits) == Some(&b'_')
+                && rest[digits + 1..].starts_with("pan")
+            {
+                return Some("SFZ v2 generic LFO pan modulation");
+            }
         }
         if let Some(rest) = name.strip_prefix("eq")
             && rest.contains("_bw_oncc")

@@ -7737,3 +7737,39 @@ msgstr "Ausgewählte Noten einen Halbton tiefer (-1 Halbton)"
 
 msgid "选段至此"
 msgstr "Ab hier"
+
+msgid "暂无音符 · 双击网格或按 2 切换铅笔工具画音符"
+msgstr "Noch keine Noten · Doppelklick ins Raster oder 2 für Stiftwerkzeug"
+
+msgid "切换铅笔工具画音符"
+msgstr "Zum Stiftwerkzeug wechseln, um Noten zu zeichnen"
+
+msgid "开始画音符"
+msgstr "Noten zeichnen"
+
+msgid "演示工程下载进度"
+msgstr "Download-Fortschritt des Demoprojekts"
+
+msgid "更换音色 ▾"
+msgstr "Klang ändern ▾"
+
+msgid "音色 ▾"
+msgstr "Klang ▾"
+
+msgid "1: 选音色 ▾"
+msgstr "1: Klang ▾"
+
+msgid "更多操作"
+msgstr "Weitere Aktionen"
+
+msgid "导出音频..."
+msgstr "Audio exportieren..."
+
+msgid "入点 (IN)"
+msgstr "Punch-In (IN)"
+
+msgid "出点 (OUT)"
+msgstr "Punch-Out (OUT)"
+
+msgid "MIDI 编辑器"
+msgstr "MIDI-Editor"

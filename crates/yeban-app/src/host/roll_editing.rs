@@ -7270,6 +7270,13 @@ pub(super) fn begin_clip_drag(
     ui.invoke_focus_shortcut_layer();
     let group_len = CLIP_DRAG_GROUP.with(|cell| cell.borrow().len());
     ui.set_clip_drag_is_group(group_len > 1);
+    let current_sel = selected_clip_ulids_or_primary(ui);
+    if !current_sel.iter().any(|id| id == clip_ulid) {
+        let one = vec![clip_ulid.to_owned()];
+        port.with_project(|project| {
+            apply_clip_selection_with_region(ui, &one, clip_ulid, Some(project));
+        });
+    }
     ui.set_clip_drag_ulid(clip_ulid.into());
     ui.set_clip_drag_origin_x(x);
     ui.set_clip_drag_origin_y(y);

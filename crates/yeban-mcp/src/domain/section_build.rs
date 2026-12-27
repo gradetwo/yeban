@@ -2861,12 +2861,17 @@ fn summarize_into(
     }
 }
 
-/// T-FIX-1737：`opKinds` 的拆包版——Batch 用内部 op 的 kind 代替。
+/// T-FIX-1737: deduplicated `opKinds` across Batch inner ops (first-seen order).
 fn collect_kinds(ops: &[Op], out: &mut Vec<Value>) {
     for op in ops {
         match op {
             Op::Batch { ops: inner, .. } => collect_kinds(inner, out),
-            other => out.push(Value::from(other.name())),
+            other => {
+                let name = other.name();
+                if !out.iter().any(|v| v.as_str() == Some(name)) {
+                    out.push(Value::from(name));
+                }
+            }
         }
     }
 }

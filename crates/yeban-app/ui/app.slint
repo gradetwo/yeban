@@ -1254,6 +1254,7 @@ export component MainWindow inherits Window {
     in property <[string]> startup-warnings: [];
     in property <int> startup-demo-download-state: 0;
     in property <string> startup-demo-download-progress: "";
+    in property <float> startup-demo-download-fraction: 0.0;
     in property <string> startup-demo-download-title: "";
     in-out property <bool> startup-demo-confirm-open: false;
     in property <int> startup-demo-confirm-index: -1;
@@ -4759,6 +4760,7 @@ export component MainWindow inherits Window {
             warnings: root.startup-warnings;
             demo-download-state: root.startup-demo-download-state;
             demo-download-progress: root.startup-demo-download-progress;
+            demo-download-fraction: root.startup-demo-download-fraction;
             demo-download-title: root.startup-demo-download-title;
             demo-confirm-open: root.startup-demo-confirm-open;
             demo-confirm-index: root.startup-demo-confirm-index;
@@ -5287,10 +5289,10 @@ export component MainWindow inherits Window {
 
             if (Theme.show-tooltips && Theme.has-hover-tip && Theme.hover-tip != "") : Rectangle {
                 z: 10000;
-                width: tip-layout.min-width;
-                height: 22px;
+                width: Math.min(Math.min(420px, root.width - 24px), Math.max(48px, tip-layout.preferred-width));
+                height: Math.max(22px, tip-layout.preferred-height);
                 x: Math.max(8px, Math.min(root.width - self.width - 8px, Theme.hover-tip-x - self.width / 2));
-                y: (Theme.hover-tip-y + Theme.hover-tip-target-h + 34px > root.height) ?
+                y: (Theme.hover-tip-y + Theme.hover-tip-target-h + self.height + 12px > root.height) ?
                     Math.max(6px, Theme.hover-tip-y - self.height - 6px) :
                     (Theme.hover-tip-y + Theme.hover-tip-target-h + 6px);
                 background: Tokens.bg-void.with-alpha(0.97);
@@ -5301,6 +5303,8 @@ export component MainWindow inherits Window {
                 tip-layout := HorizontalLayout {
                     padding-left: 8px;
                     padding-right: 8px;
+                    padding-top: 3px;
+                    padding-bottom: 3px;
                     spacing: 6px;
                     alignment: center;
 
@@ -5319,6 +5323,8 @@ export component MainWindow inherits Window {
                         font-weight: 600;
                         color: Tokens.skin-text-strong;
                         vertical-alignment: TextVerticalAlignment.center;
+                        wrap: word-wrap;
+                        max-width: Math.max(24px, Math.min(420px, root.width - 24px) - 30px);
                     }
                 }
             }

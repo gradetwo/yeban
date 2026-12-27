@@ -1067,6 +1067,16 @@ impl GatedLoudness {
         sample_rate: f32,
         interleaved: &[f32],
     ) -> Option<StereoLoudnessScan> {
+        Self::scan_interleaved_stereo_with_integrated_cancellable(sample_rate, interleaved, None)
+    }
+
+    /// Same as [`Self::scan_interleaved_stereo_with_integrated`], checking `cancel` every block.
+    #[must_use]
+    pub fn scan_interleaved_stereo_with_integrated_cancellable(
+        sample_rate: f32,
+        interleaved: &[f32],
+        cancel: Option<&core::sync::atomic::AtomicBool>,
+    ) -> Option<StereoLoudnessScan> {
         let mut meter = Self::for_sample_rate(sample_rate)?;
         let step = sample_rate.round() as usize;
         if step == 0 {
@@ -1115,6 +1125,9 @@ impl GatedLoudness {
         let mut short_terms = Vec::with_capacity(frames / step + 1);
         let mut start = 0usize;
         while start + step <= frames {
+            if cancel.is_some_and(|c| c.load(core::sync::atomic::Ordering::Relaxed)) {
+                return None;
+            }
             let end = start + step;
             meter.add_interleaved_stereo_with_hop_observer(
                 &interleaved[start * 2..end * 2],
@@ -1122,6 +1135,9 @@ impl GatedLoudness {
             );
             short_terms.push(meter.short_term_lufs());
             start = end;
+        }
+        if cancel.is_some_and(|c| c.load(core::sync::atomic::Ordering::Relaxed)) {
+            return None;
         }
         if start < frames {
             meter.add_interleaved_stereo_with_hop_observer(

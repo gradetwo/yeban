@@ -51,6 +51,7 @@ fn clipping_note_reports_inter_sample_peak_without_clipped_samples() {
         plugins_not_executed: Vec::new(),
         render_empty: false,
         overwritten: false,
+        lossy_decoded: None,
     };
     let note = report
         .clipping_note()

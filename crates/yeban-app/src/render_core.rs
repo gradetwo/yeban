@@ -499,6 +499,16 @@ pub(crate) fn apply_bus_limiter_in_place(
     channels: usize,
     requested_frames: u64,
 ) -> Result<u64, WavExportError> {
+    apply_bus_limiter_in_place_cancellable(samples, channels, requested_frames, None)
+}
+
+/// Cancellable variant of [`apply_bus_limiter_in_place`] checking `cancel` every 4096 frames.
+pub(crate) fn apply_bus_limiter_in_place_cancellable(
+    samples: &mut Vec<f32>,
+    channels: usize,
+    requested_frames: u64,
+    cancel: Option<&std::sync::atomic::AtomicBool>,
+) -> Result<u64, WavExportError> {
     let channels = channels.max(1);
     if channels > 2 {
         return Err(WavExportError::Render(format!(
@@ -515,7 +525,15 @@ pub(crate) fn apply_bus_limiter_in_place(
     }
     let mut limiter = BusLimiter::new();
     if channels == 1 {
-        limiter.process_mono(samples);
+        let mut offset = 0usize;
+        while offset < total {
+            if cancel.is_some_and(|c| c.load(std::sync::atomic::Ordering::Acquire)) {
+                return Err(WavExportError::Cancelled);
+            }
+            let end = (offset + 4096).min(total);
+            limiter.process_mono(&mut samples[offset..end]);
+            offset = end;
+        }
         samples.copy_within(extra..extra + requested, 0);
         samples.truncate(requested);
     } else {
@@ -525,6 +543,11 @@ pub(crate) fn apply_bus_limiter_in_place(
         let (pairs, _) = samples.as_chunks_mut::<2>();
         let mut offset = 0usize;
         while offset < total {
+            if (offset & 4095) == 0
+                && cancel.is_some_and(|c| c.load(std::sync::atomic::Ordering::Acquire))
+            {
+                return Err(WavExportError::Cancelled);
+            }
             let frames = (total - offset).min(128);
             for (i, pair) in pairs[offset..offset + frames].iter().enumerate() {
                 left_chunk[i] = pair[0];

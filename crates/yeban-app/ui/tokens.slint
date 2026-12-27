@@ -732,7 +732,7 @@ export component TooltipBubble inherits Rectangle {
             Theme.hover-tip-y = self.absolute-position.y;
             Theme.hover-tip-target-h = self.height > 0px ? self.height : 24px;
             Theme.has-hover-tip = true;
-        } else if (Theme.hover-tip == root.text && Theme.hover-tip-y == self.absolute-position.y) {
+        } else if (Theme.hover-tip == root.text) {
             Theme.hover-tip = "";
             Theme.has-hover-tip = false;
         }
@@ -746,10 +746,8 @@ export component TooltipBubble inherits Rectangle {
             Theme.hover-tip-target-h = self.height > 0px ? self.height : 24px;
             Theme.has-hover-tip = true;
         } else if (root.is-visible && root.text == "") {
-            if (Theme.hover-tip-y == self.absolute-position.y) {
-                Theme.hover-tip = "";
-                Theme.has-hover-tip = false;
-            }
+            Theme.hover-tip = "";
+            Theme.has-hover-tip = false;
         }
     }
 }

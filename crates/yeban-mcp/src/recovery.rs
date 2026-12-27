@@ -85,35 +85,54 @@ pub fn tool_call_error(
             location(&mut data, "params.name");
             let echoed = truncate_echo(name, MAX_ECHO_CHARS);
             data.insert("received".to_owned(), Value::from(echoed.as_ref()));
-            let names = tool_names();
-            let candidates = nearest(name, &names, MAX_CANDIDATES);
-            data.insert(
-                "candidates".to_owned(),
-                Value::Array(
+            // Check explicit natural-synonym table before Levenshtein so e.g. `yeban_remove_track`
+            // never misdirects to `yeban_move_track`.
+            if let Some((canonical, args, action)) = natural_tool_synonym(name) {
+                data.insert("candidates".to_owned(), json!([canonical]));
+                data.insert(
+                    "expected".to_owned(),
+                    Value::from("one of the registered yeban_* tool names"),
+                );
+                data.insert(
+                    "nextStep".to_owned(),
+                    mark_placeholders(json!({
+                        "action": action,
+                        "tool": canonical,
+                        "arguments": args,
+                        "needsReplacement": true
+                    })),
+                );
+            } else {
+                let names = tool_names();
+                let candidates = nearest(name, &names, MAX_CANDIDATES);
+                data.insert(
+                    "candidates".to_owned(),
+                    Value::Array(
+                        candidates
+                            .iter()
+                            .map(|candidate| Value::from(*candidate))
+                            .collect(),
+                    ),
+                );
+                data.insert(
+                    "expected".to_owned(),
+                    Value::from("one of the registered yeban_* tool names"),
+                );
+                data.insert(
+                    "nextStep".to_owned(),
                     candidates
-                        .iter()
-                        .map(|candidate| Value::from(*candidate))
-                        .collect(),
-                ),
-            );
-            data.insert(
-                "expected".to_owned(),
-                Value::from("one of the registered yeban_* tool names"),
-            );
-            data.insert(
-                "nextStep".to_owned(),
-                candidates
-                    .first()
-                    .filter(|candidate| edit_distance(name, candidate) <= 2)
-                    .map_or_else(list_tools_next_step, |candidate| {
-                        json!({
-                            "action": "用最近邻工具重试；参数先按该工具的 inputSchema 补齐",
-                            "tool": candidate,
-                            "arguments": {},
-                            "needsReplacement": true
-                        })
-                    }),
-            );
+                        .first()
+                        .filter(|candidate| edit_distance(name, candidate) <= 2)
+                        .map_or_else(list_tools_next_step, |candidate| {
+                            json!({
+                                "action": "retry with the nearest registered tool after filling its required inputSchema arguments",
+                                "tool": candidate,
+                                "arguments": {},
+                                "needsReplacement": true
+                            })
+                        }),
+                );
+            }
         }
         ToolCallError::MissingParam { name } => {
             reason(&mut data, "missingParam");
@@ -1099,12 +1118,55 @@ fn sanitize_next_step_arguments(
                         ));
                     }
                 }
-                // 其他参数级拒绝（如 masteringClipper.curve 非法值）：删掉坏值让默认值
-                // 生效，而不是把点号路径写成顶层非法参数或原样重放坏值。
-                if remove_argument_field(template, field) {
+                // For other parameter rejections, only strip optional fields; never drop required keys.
+                let is_required_top = !field.contains('.')
+                    && !field.contains('[')
+                    && call.tool.param(field).is_some_and(|p| p.required);
+                if is_required_top {
+                    let placeholder_val = call
+                        .tool
+                        .param(field)
+                        .map(|p| range_aware_default(call.tool, p))
+                        .unwrap_or_else(|| Value::from("<replace>"));
+                    template.insert(field.to_owned(), placeholder_val);
                     return Some(format!(
-                        "已从模板移除被拒的 `{field}`（使用合法缺省值）；要自定该字段请按错误提示改为合法值后重试"
+                        "replaced invalid required `{field}` with a placeholder; fill a valid value before retrying"
                     ));
+                }
+                if !field.contains('.')
+                    && !field.contains('[')
+                    && remove_argument_field(template, field)
+                {
+                    return Some(format!(
+                        "removed rejected optional `{field}` (default applies); supply a valid value to customize it"
+                    ));
+                }
+                if field.contains('.') || field.contains('[') {
+                    if let Some(p) = field.rsplit('.').next()
+                        && matches!(
+                            p,
+                            "tick" | "value" | "bpm" | "durationTicks" | "pitch" | "velocity"
+                        )
+                    {
+                        let replacement = match p {
+                            "tick" => json!(0),
+                            "bpm" => json!(120),
+                            "durationTicks" => json!(480),
+                            "pitch" => json!(60),
+                            "velocity" => json!(100),
+                            _ => json!(0),
+                        };
+                        if set_argument_field(template, field, replacement.clone()) {
+                            return Some(format!(
+                                "replaced invalid nested `{field}` with placeholder {replacement}; review and adjust before retrying"
+                            ));
+                        }
+                    }
+                    if remove_argument_field(template, field) {
+                        return Some(format!(
+                            "removed rejected nested `{field}`; supply a valid value before retrying"
+                        ));
+                    }
                 }
             }
             match reason {
@@ -1441,13 +1503,14 @@ fn next_step_for_domain_inner(
         });
     if let Some((field, expected)) = missing {
         let template = minimal_arguments(call.tool, Some(&call.arguments), domain);
-        return json!({
+        return mark_placeholders(json!({
             "tool": call.tool.name,
             "arguments": template,
+            "needsReplacement": true,
             "action": format!(
-                "在 `ops` 元素中手补缺失键 `{field}`（期望 {expected}）后重试；不要原样重放本次模板"
+                "fill missing required key `{field}` (expected {expected}) inside `ops` before retrying; do not replay verbatim"
             )
-        });
+        }));
     }
     match data.get("reason").and_then(Value::as_str) {
         Some("engineUnavailable") => {
@@ -1488,28 +1551,47 @@ fn next_step_for_domain_inner(
             });
         }
         Some("alreadyFrozen") => {
-            let track_id = data
+            let mut args = Map::new();
+            if let Some(tid) = data
                 .get("trackId")
                 .or_else(|| call.arguments.get("trackId"))
                 .cloned()
-                .unwrap_or(Value::Null);
-            return json!({
+            {
+                args.insert("trackId".to_owned(), tid);
+            } else if let Some(tname) = call.arguments.get("trackName").cloned() {
+                args.insert("trackName".to_owned(), tname);
+            } else if let Some(tidx) = call.arguments.get("trackIndex").cloned() {
+                args.insert("trackIndex".to_owned(), tidx);
+            } else {
+                args.insert("trackId".to_owned(), Value::from("<replace>"));
+            }
+            return mark_placeholders(json!({
                 "tool": "yeban_unfreeze_track",
-                "arguments": { "trackId": track_id },
-                "action": "该轨已冻结：先调用 yeban_unfreeze_track 解冻（或先合并冻结提案），不要再重放 yeban_freeze_track"
-            });
+                "arguments": Value::Object(args),
+                "action": "track is already frozen; call yeban_unfreeze_track first instead of replaying yeban_freeze_track"
+            }));
         }
         Some("notFrozen") => {
-            let track_id = data
+            let mut args = Map::new();
+            if let Some(tid) = data
                 .get("trackId")
                 .or_else(|| call.arguments.get("trackId"))
                 .cloned()
-                .unwrap_or(Value::Null);
-            return json!({
+            {
+                args.insert("trackId".to_owned(), tid);
+            } else if let Some(tname) = call.arguments.get("trackName").cloned() {
+                args.insert("trackName".to_owned(), tname);
+            } else if let Some(tidx) = call.arguments.get("trackIndex").cloned() {
+                args.insert("trackIndex".to_owned(), tidx);
+            } else {
+                args.insert("trackId".to_owned(), Value::from("<replace>"));
+            }
+            args.insert("autoMerge".to_owned(), Value::Bool(true));
+            return mark_placeholders(json!({
                 "tool": "yeban_freeze_track",
-                "arguments": { "trackId": track_id, "autoMerge": true },
-                "action": "该轨当前未冻结：先调用 yeban_freeze_track（autoMerge:true）或合并已有冻结提案，再解冻"
-            });
+                "arguments": Value::Object(args),
+                "action": "track is not frozen; call yeban_freeze_track (autoMerge:true) first"
+            }));
         }
         _ => {}
     }
@@ -1646,20 +1728,26 @@ fn next_step_for_domain_inner(
         ),
         _ => {
             let mut template = minimal_arguments(call.tool, Some(&call.arguments), domain);
-            let action = sanitize_next_step_arguments(call, data, &mut template)
+            let sanitized = sanitize_next_step_arguments(call, data, &mut template);
+            let needs_replacement = sanitized.is_none();
+            let action = sanitized
                 .or_else(|| {
                     data.get("hint")
                         .and_then(Value::as_str)
                         .map(ToOwned::to_owned)
                 })
                 .unwrap_or_else(|| {
-                    "按 error.data 的 reason/field/received/expected 修正后重试".to_owned()
+                    "fix the argument identified by error.data before retrying; do not replay verbatim".to_owned()
                 });
-            json!({
+            let mut step = json!({
                 "tool": call.tool.name,
                 "arguments": Value::Object(template),
                 "action": action
-            })
+            });
+            if needs_replacement && let Some(obj) = step.as_object_mut() {
+                obj.insert("needsReplacement".to_owned(), Value::Bool(true));
+            }
+            mark_placeholders(step)
         }
     }
 }
@@ -1688,13 +1776,25 @@ fn next_step_for_template(
     template: Map<String, Value>,
     dropped: Option<&str>,
 ) -> Value {
-    let spec = some_or_return!(spec, next_step_with_arguments(tool_name, template));
+    let Some(spec) = spec else {
+        return mark_placeholders(next_step_with_arguments(tool_name, template));
+    };
     if let Some(name) = dropped {
-        return next_step_with_action(tool_name, template, omitted_param_note(spec, name));
+        let mut step = next_step_with_action(tool_name, template, omitted_param_note(spec, name));
+        if let Some(obj) = step.as_object_mut() {
+            obj.insert("needsReplacement".to_owned(), Value::Bool(true));
+        }
+        return mark_placeholders(step);
     }
     match omitted_required(spec, &template) {
-        Some(note) => next_step_with_action(tool_name, template, note),
-        None => next_step_with_arguments(tool_name, template),
+        Some(note) => {
+            let mut step = next_step_with_action(tool_name, template, note);
+            if let Some(obj) = step.as_object_mut() {
+                obj.insert("needsReplacement".to_owned(), Value::Bool(true));
+            }
+            mark_placeholders(step)
+        }
+        None => mark_placeholders(next_step_with_arguments(tool_name, template)),
     }
 }
 
@@ -1733,13 +1833,11 @@ fn corrected_with_value(call: &ToolCall, path: Option<&str>, value: Value) -> Ma
         if set_argument_field(&mut arguments, path, value.clone()) {
             return arguments;
         }
-        let key = path
-            .strip_prefix("arguments.")
-            .unwrap_or(path)
-            .rsplit('.')
-            .next()
-            .unwrap_or(path);
-        arguments.insert(key.to_owned(), value);
+        let trimmed = path.strip_prefix("arguments.").unwrap_or(path);
+        // Only insert top-level keys directly; never flatten a nested path leaf into an unknown top-level arg.
+        if !trimmed.contains('.') && !trimmed.contains('[') {
+            arguments.insert(trimmed.to_owned(), value);
+        }
     }
     arguments
 }
@@ -1771,9 +1869,11 @@ fn corrected_length_argument(
     domain: &Domain,
 ) -> Map<String, Value> {
     let mut template = minimal_arguments(spec, arguments, domain);
+    // Use valid Crockford Base32 `'0'` so 26-char ULID length placeholders remain syntactically valid.
+    let fill = if min == Some(26) { "0" } else { "a" };
     template.insert(
         name.to_owned(),
-        Value::from("x".repeat(min.unwrap_or(1).max(1))),
+        Value::from(fill.repeat(min.unwrap_or(1).max(1))),
     );
     template
 }
@@ -1812,7 +1912,12 @@ fn minimal_arguments(
     let mut template = Map::new();
     if let Some(arguments) = arguments {
         for (key, value) in arguments {
-            if key != crate::tools::IDEMPOTENCY_KEY_PARAM && spec.param(key).is_some() {
+            let known = spec.param(key).is_some()
+                || spec
+                    .all_params()
+                    .into_iter()
+                    .any(|p| p.aliases.contains(&key.as_str()));
+            if key != crate::tools::IDEMPOTENCY_KEY_PARAM && known {
                 template.insert(key.clone(), value.clone());
             }
         }
@@ -1889,6 +1994,63 @@ fn placeholder(spec: &ToolSpec, param: &crate::tools::ParamSpec, domain: &Domain
     Some(range_aware_default(spec, param))
 }
 
+/// Explicit natural-name synonym table checked before Levenshtein matching.
+fn natural_tool_synonym(name: &str) -> Option<(&'static str, Value, &'static str)> {
+    match name {
+        "yeban_create_track" | "yeban_add_track" | "create_track" | "add_track" => Some((
+            "yeban_edit_notes",
+            json!({"ops": [{"kind": "addTrack", "track": {"name": "Track 1", "kind": "Midi"}}]}),
+            "use yeban_edit_notes with op kind `addTrack`",
+        )),
+        "yeban_remove_track" | "yeban_delete_track" | "remove_track" | "delete_track" => Some((
+            "yeban_edit_notes",
+            json!({"ops": [{"kind": "removeTrack", "trackId": "<replace>"}]}),
+            "use yeban_edit_notes with op kind `removeTrack`",
+        )),
+        "yeban_mute_track" | "mute_track" => Some((
+            "yeban_edit_notes",
+            json!({"ops": [{"kind": "setTrackMute", "trackId": "<replace>", "muted": true}]}),
+            "use yeban_edit_notes with op kind `setTrackMute`",
+        )),
+        "yeban_solo_track" | "solo_track" => Some((
+            "yeban_edit_notes",
+            json!({"ops": [{"kind": "setTrackSolo", "trackId": "<replace>", "solo": true}]}),
+            "use yeban_edit_notes with op kind `setTrackSolo`",
+        )),
+        "yeban_add_notes" | "add_notes" => Some((
+            "yeban_edit_notes",
+            json!({"clipId": "<replace>", "ops": [{"kind": "addNotes", "notes": [{"pitch": 60, "startTick": 0, "durationTicks": 480, "velocity": 100}]}]}),
+            "use yeban_edit_notes with op kind `addNotes`",
+        )),
+        "yeban_set_tempo" | "yeban_set_bpm" | "set_tempo" | "set_bpm" => Some((
+            "yeban_edit_notes",
+            json!({"ops": [{"kind": "setTempo", "bpm": 120}]}),
+            "use yeban_edit_notes with op kind `setTempo`",
+        )),
+        "yeban_get_project" | "yeban_list_tracks" | "get_project" | "list_tracks" => Some((
+            "yeban_query_project",
+            json!({"fields": ["tracks"]}),
+            "use yeban_query_project to read project state and tracks",
+        )),
+        "yeban_create_project" | "yeban_new_project" | "create_project" | "new_project" => Some((
+            "yeban_open_project",
+            json!({"path": "<replace>", "create": true}),
+            "use yeban_open_project with create:true",
+        )),
+        "yeban_export_wav" | "yeban_render_wav" | "export_wav" | "render_wav" => Some((
+            "yeban_render_master",
+            json!({"path": "<replace>", "format": "wav"}),
+            "use yeban_render_master to export WAV/BW64/FLAC/MP3/OGG",
+        )),
+        "yeban_load_preset" | "load_preset" => Some((
+            "yeban_apply_preset",
+            json!({"presetId": "<replace>", "trackId": "<replace>"}),
+            "use yeban_apply_preset to apply a preset",
+        )),
+        _ => None,
+    }
+}
+
 /// 有真实范围/格式的参数：模板填充值必须落在领域校验内（T-FIX-1102）。
 fn range_aware_default(spec: &ToolSpec, param: &crate::tools::ParamSpec) -> Value {
     match (spec.name, param.name) {
@@ -1898,6 +2060,12 @@ fn range_aware_default(spec: &ToolSpec, param: &crate::tools::ParamSpec) -> Valu
         ("yeban_ara_bind", "tempoBpm") => Value::from(120),
         ("yeban_ara_bind", "loopIterations") => Value::from(1),
         ("yeban_ara_render", "blockFrames") => Value::from(1024),
+        (_, "bpm" | "tempoBpm") => Value::from(120),
+        (_, "durationTicks") => Value::from(480),
+        (_, "noteLimit" | "clipLimit" | "steps" | "bars") => Value::from(1),
+        (_, "frames") => Value::from(4096),
+        (_, "sampleRate") => Value::from(48_000),
+        (_, "velocity") => Value::from(100),
         _ => match param.json_type {
             "boolean" => Value::Bool(false),
             "integer" | "number" => Value::from(0),

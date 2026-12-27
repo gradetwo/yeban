@@ -5,7 +5,9 @@ use yeban_dsp::envelope::AdsrStage;
 use yeban_dsp::filter::LadderFilter;
 use yeban_dsp::math::db_to_gain;
 use yeban_dsp::modal::{ModalExcitation, ModalModel, ModalParams, ModalVoice};
-use yeban_dsp::oscillator::{GLASS, HOLLOW, LfoWave, METALLIC, ORGAN, VOCAL};
+use yeban_dsp::oscillator::{
+    GLASS, HOLLOW, LfoWave, METALLIC, ORGAN, SAW, SINE, SQUARE, TRIANGLE, VOCAL,
+};
 pub use yeban_dsp::polysynth::NO_PITCH_SHAPE;
 use yeban_dsp::polysynth::{
     LfoTarget, NoteEvent, PolySynth, PolySynthParams, PolySynthTables, phase_increment,
@@ -135,13 +137,17 @@ fn tone_lfo_depth_or_default(value: f32) -> f32 {
     }
 }
 
-/// 引擎**波形库**的配方顺序（契约，不是实现细节）。
-const ENGINE_WAVE_RECIPES: [(&str, yeban_dsp::oscillator::WaveRecipe); 5] = [
+/// 引擎**波形库**的配方顺序（契约，不是实现细节；0..=4 不可重排，5..=8 追加标准减法波形）。
+const ENGINE_WAVE_RECIPES: [(&str, yeban_dsp::oscillator::WaveRecipe); 9] = [
     ("hollow", HOLLOW),
     ("organ", ORGAN),
     ("vocal", VOCAL),
     ("metallic", METALLIC),
     ("glass", GLASS),
+    ("sine", SINE),
+    ("saw", SAW),
+    ("square", SQUARE),
+    ("triangle", TRIANGLE),
 ];
 
 /// `osc1_wave` / `osc2_wave` 的 `f32` 取值 → 波表下标（`u8`）。

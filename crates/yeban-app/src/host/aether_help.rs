@@ -281,12 +281,22 @@ pub fn wire_aether_callbacks(ui: &MainWindow) {
     ui.on_piano_note_select({
         let w = weak.clone();
         move |id| {
+            use slint::Model as _;
             let ui = try_upgrade_ui!(w);
-            let count = ui.get_note_ulids().row_count();
+            let ulids = ui.get_note_ulids();
+            let count = ulids.row_count();
             let selected: Vec<bool> = (1..=count).map(|n| n as i32 == id).collect();
-            let hits = selected.iter().filter(|v| **v).count();
+            let chosen_ulids: Vec<slint::SharedString> = ulids
+                .iter()
+                .enumerate()
+                .filter_map(|(i, u)| selected.get(i).copied().filter(|v| *v).map(|_| u))
+                .collect();
+            let hits = chosen_ulids.len();
             ui.set_note_selected(ModelRc::new(VecModel::from(selected)));
             ui.set_selected_note_count(hits as i32);
+            ui.set_selected_ulids(ModelRc::new(VecModel::from(chosen_ulids)));
+            ui.set_selected_clip_ulid("".into());
+            ui.set_last_edit_surface("roll".into());
         }
     });
 

@@ -1169,6 +1169,24 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 false,
                 "When true with compact:true, omits note ULIDs to emit 4-tuples [start_tick, duration_ticks, pitch, velocity].",
             ),
+            param(
+                "noteAfterId",
+                "string",
+                false,
+                "Keyset cursor ULID for clip_pool.full notes; returns notes strictly after this ID.",
+            ),
+            param(
+                "clipAfterId",
+                "string",
+                false,
+                "Keyset cursor ULID for clip_pool.full clips; returns clips strictly after this ID.",
+            ),
+            param(
+                "snapshotRevision",
+                "integer",
+                false,
+                "Expected stateRevision from an earlier page; emits paginationSnapshotChanged if state changed.",
+            ),
             array_param(
                 "fields",
                 false,
@@ -1724,20 +1742,23 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "Batch array of automation points [{tick, value, curve?, pointId?}, ...]; mutually exclusive with point. Committed atomically as one commit.",
                 || {
                     serde_json::json!({
-                        "type": "array",
-                        "minItems": 1,
-                        "maxItems": 10000,
-                        "items": {
-                            "type": "object",
-                            "required": ["tick", "value"],
-                            "properties": {
-                                "tick": { "type": "integer", "minimum": 0 },
-                                "value": { "type": "number" },
-                                "curve": { "type": "string", "enum": ["Linear", "Exponential", "Logarithmic", "SCurve", "Hold", "Step"] },
-                                "pointId": { "type": "string" }
+                            "type": "array",
+                            "minItems": 1,
+                            "maxItems": 10000,
+                            "items": {
+                                "type": "object",
+                                "required": ["tick", "value"],
+                                "properties": {
+                                    "tick": { "type": "integer", "minimum": 0 },
+                                    "value": {
+                        "type": "number",
+                        "description": "dB[-60,24]|Pan[-1,1]|Macro[0,1]|CC[0,127]"
+                    },
+                                    "curve": { "type": "string", "enum": ["Linear", "Exponential", "Logarithmic", "SCurve", "Hold", "Step"] },
+                                    "pointId": { "type": "string" }
+                                }
                             }
-                        }
-                    })
+                        })
                 },
             ),
             param(
@@ -4103,31 +4124,37 @@ fn compact_tool_description(text: &str, budget: usize) -> String {
 
 /// MCP `tools/list` 的结果：`{"tools":[…]}`（顺序 = 规范顺序，逐字节稳定）。
 fn compact_input_schema(value: &mut Value, depth: usize) {
-    const KEEP: [&str; 6] = [
+    const KEEP: [&str; 7] = [
         "顶层 `clipId`",
         "整片段",
         "每个",
         "展开",
         "半音",
         "未合并提案随工程容器落盘",
+        "dB[-60,24]",
     ];
     match value {
         Value::Object(map) => {
             if depth >= 4 {
+                map.remove("title");
+                map.remove("x-envelope");
+                if map.get("additionalProperties") == Some(&Value::Bool(false)) {
+                    map.remove("additionalProperties");
+                }
                 let keep_desc =
                     map.get("description")
                         .and_then(Value::as_str)
                         .is_some_and(|text| {
-                            text.contains("顶层 `clipId`") || text.contains("未合并提案随工程")
+                            text.contains("未合并提案随工程") || text.contains("dB[-60,24]")
                         });
                 if !keep_desc {
                     map.remove("description");
                 }
             } else if let Some(Value::String(text)) = map.get_mut("description")
                 && !KEEP.iter().any(|marker| text.contains(marker))
-                && text.chars().count() > 48
+                && text.chars().count() > 32
             {
-                *text = format!("{}…", text.chars().take(48).collect::<String>());
+                *text = format!("{}…", text.chars().take(32).collect::<String>());
             }
             for child in map.values_mut() {
                 compact_input_schema(child, depth + 1);
@@ -4156,8 +4183,16 @@ fn compact_output_schema(value: &mut Value, depth: usize) {
             if map.get("additionalProperties") == Some(&Value::Bool(false)) {
                 map.remove("additionalProperties");
             }
-            if depth >= 2 && map.contains_key("type") {
-                for key in ["properties", "required", "oneOf", "anyOf", "allOf"] {
+            if depth >= 1 && map.contains_key("type") {
+                for key in [
+                    "properties",
+                    "required",
+                    "oneOf",
+                    "anyOf",
+                    "allOf",
+                    "minimum",
+                    "maximum",
+                ] {
                     map.remove(key);
                 }
             }
@@ -4187,14 +4222,25 @@ pub fn catalog() -> Value {
             );
             if let Some(Value::Array(tools)) = map.get_mut("tools") {
                 for tool in tools {
-                    if tool.get("name").and_then(Value::as_str) == Some("yeban_edit_notes")
-                        && let Some(items) = tool
-                            .get_mut("inputSchema")
-                            .and_then(|schema| schema.get_mut("properties"))
-                            .and_then(|props| props.get_mut("ops"))
-                            .and_then(|ops| ops.get_mut("items"))
+                    if let Some(Value::String(desc)) = tool.get_mut("description")
+                        && let Some(stripped) = desc.strip_suffix(TOOL_DESCRIPTION_SUFFIX)
                     {
-                        *items = crate::op_schema::ops_items();
+                        *desc = stripped.to_owned();
+                    }
+                    if let Some(props) = tool
+                        .get_mut("inputSchema")
+                        .and_then(|schema| schema.get_mut("properties"))
+                        .and_then(Value::as_object_mut)
+                    {
+                        for common in [DRY_RUN_PARAM, IDEMPOTENCY_KEY_PARAM] {
+                            if let Some(Value::Object(obj)) = props.get_mut(common) {
+                                obj.remove("description");
+                            }
+                        }
+                    }
+                    if let Some(Value::Object(obj)) = tool.get_mut("annotations") {
+                        obj.remove("dryRunSupported");
+                        obj.remove("idempotent");
                     }
                     if let Some(schema) = tool.get_mut("inputSchema") {
                         compact_input_schema(schema, 0);
@@ -4477,7 +4523,10 @@ impl ToolSpec {
                     "minimum": 0_u64,
                     "maximum": u64::MAX,
                 },
-                "value": { "type": "number" },
+                "value": {
+                    "type": "number",
+                    "description": "dB[-60,24]|Pan[-1,1]|Macro[0,1]|CC[0,127]"
+                },
                 "curve": {
                     "type": "string",
                     "enum": crate::domain::extension_pure::CURVE_NAMES,
@@ -4731,7 +4780,25 @@ impl ToolCall {
             Some(_) => return Err(ToolCallError::ArgumentsNotAnObject),
             None => Map::new(),
         };
-        let Some(tool) = tool(name) else {
+        // Transparently resolve `yeban_`-prefixed aliases for the 7 canonical non-prefixed tools
+        // while keeping TOOL_COUNT == 60 unchanged.
+        let resolved_tool = tool(name).or_else(|| {
+            name.strip_prefix("yeban_").and_then(|bare| {
+                matches!(
+                    bare,
+                    "get_song_overview"
+                        | "compare_song_snapshots"
+                        | "synthesize_singing"
+                        | "svs_job"
+                        | "slice_audio"
+                        | "polish_vocal"
+                        | "audio_to_midi"
+                )
+                .then(|| tool(bare))
+                .flatten()
+            })
+        });
+        let Some(tool) = resolved_tool else {
             return Err(ToolCallError::UnknownTool {
                 name: name.to_owned(),
             });

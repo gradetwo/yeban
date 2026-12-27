@@ -7737,3 +7737,39 @@ msgstr "選択音符を半音下げる（-1 半音）"
 
 msgid "选段至此"
 msgstr "ここから"
+
+msgid "暂无音符 · 双击网格或按 2 切换铅笔工具画音符"
+msgstr "ノートなし · グリッドをダブルクリックまたは 2 キーで鉛筆ツール"
+
+msgid "切换铅笔工具画音符"
+msgstr "鉛筆ツールに切り替えてノートを描く"
+
+msgid "开始画音符"
+msgstr "ノートを描く"
+
+msgid "演示工程下载进度"
+msgstr "デモプロジェクトのダウンロード進捗"
+
+msgid "更换音色 ▾"
+msgstr "音色を変更 ▾"
+
+msgid "音色 ▾"
+msgstr "音色 ▾"
+
+msgid "1: 选音色 ▾"
+msgstr "1: 音色 ▾"
+
+msgid "更多操作"
+msgstr "その他の操作"
+
+msgid "导出音频..."
+msgstr "オーディオを書き出し..."
+
+msgid "入点 (IN)"
+msgstr "パンチイン (IN)"
+
+msgid "出点 (OUT)"
+msgstr "パンチアウト (OUT)"
+
+msgid "MIDI 编辑器"
+msgstr "MIDI エディタ"

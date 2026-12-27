@@ -570,9 +570,40 @@ pub fn load_sfz_adapted(
     engine_hz: f32,
     override_shift: Option<i32>,
 ) -> Result<(SfzLoadReport, SfzInstrument), SfzLoadError> {
+    load_sfz_adapted_cancellable(path, probe_note, engine_hz, override_shift, None, None)
+}
+
+/// Cancellable, progress-reporting variant of [`load_sfz_adapted`].
+pub fn load_sfz_adapted_cancellable(
+    path: &Path,
+    probe_note: Option<u8>,
+    engine_hz: f32,
+    override_shift: Option<i32>,
+    generation: Option<&SfzLoadGeneration>,
+    on_progress: Option<&dyn Fn(SfzLoadProgress)>,
+) -> Result<(SfzLoadReport, SfzInstrument), SfzLoadError> {
+    let check_cancelled = || -> Result<(), SfzLoadError> {
+        if generation.is_some_and(SfzLoadGeneration::is_cancelled) {
+            Err(SfzLoadError::Cancelled(path.display().to_string()))
+        } else {
+            Ok(())
+        }
+    };
+    check_cancelled()?;
+    if let Some(cb) = on_progress {
+        cb(SfzLoadProgress {
+            decoded: 0,
+            total: 1,
+            current_file: path
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default(),
+        });
+    }
     read_probe::note_sfz_text_read();
     let text = std::fs::read_to_string(path)
         .map_err(|error| SfzLoadError::Read(format!("读 `{}` 失败: {error}", path.display())))?;
+    check_cancelled()?;
     let bytes = u64::try_from(text.len()).unwrap_or(u64::MAX);
     let limits = ParseLimits::default();
     let base_dir = match path.parent() {
@@ -587,6 +618,7 @@ pub fn load_sfz_adapted(
         _ => SfzInstrument::load(text, &limits),
     }
     .map_err(|error| SfzLoadError::Parse(error.to_string()))?;
+    check_cancelled()?;
     // ⭐ T-FIX-2016037：0 region 的 SFZ 不能发声——解析器照单全收（无 region、无告警），
     // 装载报告随之显示“无装载告警”，用户直到播放才发现无声。默认不能静默：在权威加载层
     // 直接拒绝，全部调用方（GUI 装载报告、load-sfz、CLI、解码）共用这一裁决；纯
@@ -598,9 +630,29 @@ pub fn load_sfz_adapted(
     }
     let resolver = SamplePathResolver::new(path);
     let root_cache = std::cell::RefCell::new(BTreeMap::<PathBuf, Option<i32>>::new());
+    let smpl_cancelled = std::cell::Cell::new(false);
+    let smpl_checked = std::cell::Cell::new(0usize);
+    let total_regions = instrument.region_count().max(1);
     let adaptation = instrument
         .adapt_notation(
             &|sample_path| {
+                if smpl_cancelled.get() || generation.is_some_and(SfzLoadGeneration::is_cancelled) {
+                    smpl_cancelled.set(true);
+                    return None;
+                }
+                let idx = smpl_checked.get().saturating_add(1);
+                smpl_checked.set(idx);
+                if let Some(cb) = on_progress {
+                    let name = Path::new(sample_path)
+                        .file_name()
+                        .map(|n| n.to_string_lossy().into_owned())
+                        .unwrap_or_default();
+                    cb(SfzLoadProgress {
+                        decoded: idx.min(total_regions),
+                        total: total_regions,
+                        current_file: name,
+                    });
+                }
                 let resolved = ok_or_return!(resolver.resolve(Path::new(sample_path)), None);
                 if !is_wav_suffix(&resolved) {
                     return None;
@@ -615,6 +667,10 @@ pub fn load_sfz_adapted(
             override_shift,
         )
         .map_err(|error| SfzLoadError::Parse(error.to_string()))?;
+    if smpl_cancelled.get() {
+        return Err(SfzLoadError::Cancelled(path.display().to_string()));
+    }
+    check_cancelled()?;
     let (declared_shifts, light_samples): (Vec<(usize, i32)>, Vec<String>) = instrument
         .with_instrument(|parsed| {
             let shifts = parsed.declared_note_shifts().collect();
@@ -632,9 +688,11 @@ pub fn load_sfz_adapted(
     let key_range = instrument
         .key_range()
         .map_err(|error| SfzLoadError::Parse(error.to_string()))?;
+    check_cancelled()?;
     // ⭐ T-FIX-2016039：在已解析的乐器上跑轻量缺失样本探针（只判存在性、不解码
     // PCM），一次算好供摘要与面板行共用，不在两处各扫一遍。
     let missing_samples = missing_samples_light_from_samples(&light_samples, path, &resolver);
+    check_cancelled()?;
     let sample_source = if light_samples.is_empty() {
         SAMPLE_SOURCE.to_owned()
     } else if missing_samples.is_empty() {

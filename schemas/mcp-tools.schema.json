@@ -41,6 +41,7 @@
         "normalizeTruePeakUnverified",
         "orphanClipCreated",
         "overlappingNotes",
+        "paginationSnapshotChanged",
         "parameterClamped",
         "parameterShadowedByAutomation",
         "pitchExceedsNyquist",
@@ -54,6 +55,7 @@
         "schemaValidationFailed",
         "sfzCcGatedSilence",
         "sfzParserWarning",
+        "sfzPreviewUnappliedOpcodes",
         "sfzSampleBudgetTruncated",
         "sfzSamplesUnreadable",
         "sidechainEdgeSkipped",
@@ -4189,6 +4191,19 @@
               "description": "When true with compact:true, omits note ULIDs to emit 4-tuples [start_tick, duration_ticks, pitch, velocity].",
               "default": false,
               "type": "boolean"
+            },
+            "noteAfterId": {
+              "description": "Keyset cursor ULID for clip_pool.full notes; returns notes strictly after this ID.",
+              "type": "string"
+            },
+            "clipAfterId": {
+              "description": "Keyset cursor ULID for clip_pool.full clips; returns clips strictly after this ID.",
+              "type": "string"
+            },
+            "snapshotRevision": {
+              "description": "Expected stateRevision from an earlier page; emits paginationSnapshotChanged if state changed.",
+              "minimum": 0,
+              "type": "integer"
             }
           },
           "type": "object",

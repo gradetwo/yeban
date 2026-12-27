@@ -271,14 +271,24 @@ pub fn wire_device_rack(ui: &MainWindow, port: &Rc<UndoPort>) -> InstrumentProbe
                 );
                 return;
             }
-            #[cfg(target_os = "macos")]
+            #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
             {
-                use yeban_plugin_host::{PluginInstance as _, Vst3Instance, Vst3Module};
+                use yeban_plugin_host::clap::{ClapInstance, ClapModule};
+                use yeban_plugin_host::{
+                    PluginInstance as _, Vst3Instance, Vst3Module, resolve_bundle_binary,
+                    resolve_clap_binary,
+                };
+                enum OpenPluginInstance {
+                    #[allow(dead_code)]
+                    Vst3(Vst3Instance),
+                    #[allow(dead_code)]
+                    Clap(ClapInstance),
+                }
                 thread_local! {
                     static OPEN_PLUGIN_EDITORS: std::cell::RefCell<
                         std::collections::BTreeMap<
                             yeban_model::EntityId,
-                            (yeban_plugin_host::editor::PluginEditor, Vst3Instance),
+                            (yeban_plugin_host::editor::PluginEditor, OpenPluginInstance),
                         >,
                     > = const { std::cell::RefCell::new(std::collections::BTreeMap::new()) };
                 }
@@ -299,29 +309,32 @@ pub fn wire_device_rack(ui: &MainWindow, port: &Rc<UndoPort>) -> InstrumentProbe
                     );
                     return;
                 }
-                let is_clap = binding.path.to_ascii_lowercase().ends_with(".clap");
-                if is_clap {
-                    report_notice(
-                        &ui,
-                        &crate::trf!(
-                            "CLAP 插件「{}」原生窗口接入中；当前可在设备卡旋钮实时调参",
-                            dev_name
-                        ),
-                        false,
-                    );
-                    return;
-                }
                 let path = std::path::Path::new(&binding.path);
-                let binary = if path.is_dir() {
-                    let stem = path
-                        .file_stem()
-                        .map(|s| s.to_string_lossy().into_owned())
-                        .unwrap_or_default();
-                    path.join("Contents/MacOS").join(stem)
-                } else {
-                    path.to_path_buf()
-                };
-                let open_res = (|| -> Result<(yeban_plugin_host::editor::PluginEditor, Vst3Instance), String> {
+                let is_clap = yeban_plugin_host::is_clap_path(path);
+                let open_res = (|| -> Result<
+                    (yeban_plugin_host::editor::PluginEditor, OpenPluginInstance),
+                    String,
+                > {
+                    if is_clap {
+                        let binary = resolve_clap_binary(path)
+                            .ok_or_else(|| "CLAP bundle has no binary for this platform".to_owned())?;
+                        let module = ClapModule::load(&binary.to_string_lossy())
+                            .map_err(|e| e.to_string())?;
+                        let mut instance =
+                            ClapInstance::open_any(&module, binding.class.as_deref())
+                                .map_err(|e| e.to_string())?;
+                        if !binding.state.is_empty()
+                            && let Ok(state) =
+                                yeban_plugin_host::types::PluginState::decode(&binding.state)
+                        {
+                            let _ = instance.restore_state(&state);
+                        }
+                        let editor = instance.open_editor().map_err(|e| e.to_string())?;
+                        return Ok((editor, OpenPluginInstance::Clap(instance)));
+                    }
+                    let binary = resolve_bundle_binary(path)
+                        .or_else(|| path.is_file().then(|| path.to_path_buf()))
+                        .ok_or_else(|| "VST3 bundle has no binary for this platform".to_owned())?;
                     let module = Vst3Module::load(&binary.to_string_lossy())
                         .map_err(|e| e.to_string())?;
                     let classes = module.classes().map_err(|e| e.to_string())?;
@@ -331,9 +344,8 @@ pub fn wire_device_rack(ui: &MainWindow, port: &Rc<UndoPort>) -> InstrumentProbe
                         .and_then(|want| classes.iter().find(|c| c.name == want))
                         .or_else(|| classes.first())
                         .ok_or_else(|| "plugin factory exported no usable class".to_owned())?;
-                    let mut instance =
-                        Vst3Instance::open(&module, &class.id, &class.name)
-                            .map_err(|e| e.to_string())?;
+                    let mut instance = Vst3Instance::open(&module, &class.id, &class.name)
+                        .map_err(|e| e.to_string())?;
                     if !binding.state.is_empty()
                         && let Ok(state) =
                             yeban_plugin_host::types::PluginState::decode(&binding.state)
@@ -341,7 +353,7 @@ pub fn wire_device_rack(ui: &MainWindow, port: &Rc<UndoPort>) -> InstrumentProbe
                         let _ = instance.restore_state(&state);
                     }
                     let editor = instance.open_editor().map_err(|e| e.to_string())?;
-                    Ok((editor, instance))
+                    Ok((editor, OpenPluginInstance::Vst3(instance)))
                 })();
                 match open_res {
                     Ok((editor, instance)) => {
@@ -364,7 +376,7 @@ pub fn wire_device_rack(ui: &MainWindow, port: &Rc<UndoPort>) -> InstrumentProbe
                     }
                 }
             }
-            #[cfg(not(target_os = "macos"))]
+            #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
             {
                 let _ = binding;
                 report_notice(
@@ -8823,6 +8835,22 @@ pub fn apply_clip_selection_with_region(
     clear_note_selection_for_scope_change(ui);
     refresh_timeline_block_selected(ui);
     if let Some(project) = project {
+        if !primary.is_empty()
+            && let Some(owner_track) = project.tracks.iter().find_map(|(tid, track)| {
+                track
+                    .clips
+                    .keys()
+                    .any(|pid| pid.to_canonical_string() == primary)
+                    .then_some(*tid)
+            })
+        {
+            let owner_str = owner_track.to_canonical_string();
+            if let Some(pos) = project.tracks.keys().position(|tid| *tid == owner_track) {
+                ui.set_selected_track_id(owner_str.into());
+                ui.set_selected_track_index((pos + 1) as i32);
+            }
+        }
+        sync_selected_track_has_automation(ui, project);
         if primary.is_empty() {
             clear_region_card(ui);
         } else if selected.len() > 1 {

@@ -7609,11 +7609,26 @@ pub fn wire_module_actions_with_shared(
                                 &durability_clause,
                                 &landed,
                             );
-                            let measurement = export_measurement_line(
-                                report.true_peak_dbtp,
-                                report.integrated_lufs,
-                                report.loudness_range_lu,
-                            );
+                            let measurement = if let Some(decoded) = report.lossy_decoded {
+                                let base = export_measurement_line(
+                                    decoded.true_peak_dbtp.or(report.true_peak_dbtp),
+                                    decoded.integrated_lufs.or(report.integrated_lufs),
+                                    decoded.loudness_range_lu.or(report.loudness_range_lu),
+                                );
+                                match (decoded.peak_delta_db, decoded.lufs_delta_lu) {
+                                    (Some(dp), Some(dl)) => {
+                                        format!("{base}（解码后 Δ{dp:+.2} dB / Δ{dl:+.2} LU）")
+                                    }
+                                    (Some(dp), None) => format!("{base}（解码后 Δ{dp:+.2} dB）"),
+                                    _ => format!("{base}（解码实测）"),
+                                }
+                            } else {
+                                export_measurement_line(
+                                    report.true_peak_dbtp,
+                                    report.integrated_lufs,
+                                    report.loudness_range_lu,
+                                )
+                            };
                             let result_line =
                                 export_result_line(&target_for_result, &range_for_result, &report);
                             let preflight_line = if auto_limiter_engaged {
@@ -8457,11 +8472,23 @@ pub fn wire_module_actions_with_shared(
                     }
                 };
                 let (loaded, receipt, ok, sample_warning, cancelled) = 'load: {
-                    match crate::sfz_load::load_sfz_with_instrument(
+                    match crate::sfz_load::load_sfz_adapted_cancellable(
                         &source,
                         Some(crate::sfz_load::DEFAULT_PROBE_NOTE),
                         48_000.0,
+                        None,
+                        Some(&generation),
+                        Some(&on_progress),
                     ) {
+                        Err(crate::sfz_load::SfzLoadError::Cancelled(_)) => {
+                            break 'load (
+                                None,
+                                cancelled_load_sfz_receipt(&source),
+                                false,
+                                None,
+                                true,
+                            );
+                        }
                         Ok((report, instrument)) => {
                             // 解析阶段也可能被取消：解码开始前再看一眼代际，
                             // 不让已取消的装载继续烧掉几十秒解码。

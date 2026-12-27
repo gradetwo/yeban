@@ -7738,3 +7738,39 @@ msgstr "Transpose selected notes down a semitone (-1 semitone)"
 
 msgid "选段至此"
 msgstr "Comp Here"
+
+msgid "暂无音符 · 双击网格或按 2 切换铅笔工具画音符"
+msgstr "No notes yet · Double-click grid or press 2 for Pencil tool"
+
+msgid "切换铅笔工具画音符"
+msgstr "Switch to Pencil tool to draw notes"
+
+msgid "开始画音符"
+msgstr "Draw Notes"
+
+msgid "演示工程下载进度"
+msgstr "Demo project download progress"
+
+msgid "更换音色 ▾"
+msgstr "Change Sound ▾"
+
+msgid "音色 ▾"
+msgstr "Sound ▾"
+
+msgid "1: 选音色 ▾"
+msgstr "1: Sound ▾"
+
+msgid "更多操作"
+msgstr "More actions"
+
+msgid "导出音频..."
+msgstr "Export Audio..."
+
+msgid "入点 (IN)"
+msgstr "Punch In (IN)"
+
+msgid "出点 (OUT)"
+msgstr "Punch Out (OUT)"
+
+msgid "MIDI 编辑器"
+msgstr "MIDI Editor"

@@ -4908,6 +4908,9 @@ pub(super) fn apply_demo_download_panel(
             .map_or_else(String::new, |state| state.progress_text())
             .into(),
     );
+    ui.set_startup_demo_download_fraction(
+        download.map_or(0.0, crate::startup_chooser::DemoDownloadState::fraction),
+    );
     ui.set_startup_demo_download_title(
         entry
             .map_or_else(String::new, |entry| entry.title.clone())
@@ -5078,9 +5081,20 @@ pub(super) fn apply_demo_download_event(
         .map_or_else(String::new, |entry| entry.title.clone());
     let mut finished_size = None;
     let (state, terminal_fields): (DemoDownloadState, Option<Vec<String>>) = match incoming.event {
-        DownloadEvent::Progress { received, total } => {
-            (DemoDownloadState::Downloading { received, total }, None)
-        }
+        DownloadEvent::Progress {
+            received,
+            total,
+            bytes_per_sec,
+            eta_secs,
+        } => (
+            DemoDownloadState::Downloading {
+                received,
+                total,
+                bytes_per_sec,
+                eta_secs,
+            },
+            None,
+        ),
         DownloadEvent::Finished(path) => {
             finished_size = std::fs::metadata(&path).ok().map(|metadata| metadata.len());
             (
@@ -5117,7 +5131,9 @@ pub(super) fn apply_demo_download_event(
         }
     };
     let progress = match &state {
-        DemoDownloadState::Downloading { received, total } => Some((*received, *total)),
+        DemoDownloadState::Downloading {
+            received, total, ..
+        } => Some((*received, *total)),
         _ => None,
     };
     {
@@ -6353,6 +6369,8 @@ pub(super) fn wire_startup_chooser_with_scan(
                     entry.download = Some(crate::startup_chooser::DemoDownloadState::Downloading {
                         received: existing_bytes,
                         total: Some(spec.size_bytes),
+                        bytes_per_sec: None,
+                        eta_secs: None,
                     });
                 }
             }
@@ -6386,8 +6404,11 @@ pub(super) fn wire_startup_chooser_with_scan(
                     &worker_target,
                     &worker_cancel,
                     |event| {
-                        if let crate::demo_download::DownloadEvent::Progress { received, total } =
-                            event
+                        if let crate::demo_download::DownloadEvent::Progress {
+                            received,
+                            total,
+                            ..
+                        } = event
                         {
                             // Throttle GUI row-model rebuilds (200ms or 512 KiB delta, or
                             // completion) without delaying core download_to progress callbacks.
@@ -10357,7 +10378,13 @@ pub fn demo_download_in_progress_status(
     total: Option<u64>,
 ) -> (String, String) {
     use crate::startup_chooser::DemoDownloadState;
-    let progress = DemoDownloadState::Downloading { received, total }.progress_text();
+    let progress = DemoDownloadState::Downloading {
+        received,
+        total,
+        bytes_per_sec: None,
+        eta_secs: None,
+    }
+    .progress_text();
     let human = format!(
         "正在下载演示工程「{title}」：{progress}（可在「演示工程」页选中当前条目后点「取消」停止下载）"
     );

@@ -449,6 +449,11 @@ fn run_gui(
         _frame_interval_fallback = Some(yeban_app::ui_timing::install_frame_interval_fallback());
         eprintln!("[ui-timing] degraded frame interval fallback sampling started");
     }
+    // Paint the initial window shell immediately (<50 ms first feedback) before
+    // running synchronous engine/asset/template initialization.
+    if let Err(error) = slint::ComponentHandle::show(&ui) {
+        eprintln!("[startup-timing] early ui.show() unavailable: {error}");
+    }
 
     let stored_theme = stored_settings.theme;
     let startup_theme = yeban_app::settings::resolve_startup_theme(

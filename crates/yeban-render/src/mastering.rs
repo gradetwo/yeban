@@ -752,7 +752,11 @@ pub fn measure_master_interleaved_cancellable_at(
     }
     let phases = oversampling.phases();
     let (scan, true_peak) = rayon::join(
-        || GatedLoudness::scan_interleaved_stereo_with_integrated(rate, samples),
+        || {
+            GatedLoudness::scan_interleaved_stereo_with_integrated_cancellable(
+                rate, samples, cancel,
+            )
+        },
         || measure_interleaved_true_peak_linear(samples, phases, cancel),
     );
     let scan = scan?;

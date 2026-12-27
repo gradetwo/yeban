@@ -959,8 +959,9 @@ pub fn is_clap_path(path: &Path) -> bool {
     has_extension_ignore_case(path, "clap")
 }
 
-/// CLAP 包内平台动态库解析：macOS `Contents/MacOS/*`；单文件直接用。
-fn resolve_clap_binary(bundle: &Path) -> Option<PathBuf> {
+/// Resolve the platform dynamic library inside a `.clap` bundle or return the file itself.
+#[must_use]
+pub fn resolve_clap_binary(bundle: &Path) -> Option<PathBuf> {
     if bundle.is_file() {
         return Some(bundle.to_path_buf());
     }
@@ -975,6 +976,24 @@ fn resolve_clap_binary(bundle: &Path) -> Option<PathBuf> {
                 .collect();
             files.sort();
             return files.into_iter().next();
+        }
+    }
+    #[cfg(any(target_os = "windows", target_os = "linux"))]
+    {
+        let subdirs = bundle_subdirs_for(std::env::consts::OS, std::env::consts::ARCH);
+        for subdir_rel in subdirs {
+            let dir = bundle.join(subdir_rel);
+            if let Ok(entries) = std::fs::read_dir(dir) {
+                let mut files: Vec<PathBuf> = entries
+                    .flatten()
+                    .map(|entry| entry.path())
+                    .filter(|path| path.is_file())
+                    .collect();
+                files.sort();
+                if let Some(found) = files.into_iter().next() {
+                    return Some(found);
+                }
+            }
         }
     }
     let _ = bundle;
@@ -1119,8 +1138,9 @@ fn resolve_bundle_binary_in(bundle: &Path, subdirs: &[&str]) -> Option<PathBuf> 
     None
 }
 
-/// `.vst3` 包内平台动态库解析（支持 Linux `x86_64`/`aarch64`/`i386`、
-fn resolve_bundle_binary(bundle: &Path) -> Option<PathBuf> {
+/// Resolve the platform dynamic library inside a `.vst3` bundle (Linux, macOS, Windows).
+#[must_use]
+pub fn resolve_bundle_binary(bundle: &Path) -> Option<PathBuf> {
     let subdirs = bundle_subdirs_for(std::env::consts::OS, std::env::consts::ARCH);
     resolve_bundle_binary_in(bundle, subdirs)
 }

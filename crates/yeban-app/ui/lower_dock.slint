@@ -600,7 +600,7 @@ export component UnifiedLowerDock inherits Rectangle {
                                 padding-left: 6px;
                                 padding-right: 6px;
                                 Text {
-                                    text: @tr("音色 [v]");
+                                    text: @tr("音色 ▾");
                                     font-family: Tokens.font-ui;
                                     font-size: 9.5px;
                                     font-weight: 600;
@@ -1380,7 +1380,7 @@ export component UnifiedLowerDock inherits Rectangle {
                 }
                 Rectangle {
                     visible: !root.sample-library-installed || root.sample-library-downloading;
-                    width: (!root.sample-library-installed || root.sample-library-downloading) ? 360px : 0px;
+                    width: (!root.sample-library-installed || root.sample-library-downloading) ? 224px : 0px;
                     background: Tokens.texture-physical ? Tokens.shell-brush : Theme.bg-surface;
                     border-radius: Theme.radius;
                     border-width: 1px;
@@ -2518,7 +2518,7 @@ export component UnifiedLowerDock inherits Rectangle {
                                         horizontal-alignment: end;
                                         font-family: Tokens.font-mono;
                                         font-size: 8px;
-                                        font-weight: 400;
+                                        font-weight: 600;
                                         color: Tokens.skin-text-strong;
                                         vertical-alignment: center;
                                         overflow: elide;
@@ -2633,7 +2633,7 @@ export component UnifiedLowerDock inherits Rectangle {
                                     padding-left: 4px;
                                     padding-right: 4px;
                                     Text {
-                                        text: trk.insert1 != "" ? trk.insert1 : @tr("1: 选音色 [v]");
+                                        text: trk.insert1 != "" ? trk.insert1 : @tr("1: 选音色 ▾");
                                         font-family: Tokens.font-ui;
                                         font-size: 8.5px;
                                         color: insert1_touch.has-hover ? Tokens.skin-text-strong : Tokens.skin-text-body;

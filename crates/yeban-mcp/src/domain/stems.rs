@@ -999,6 +999,7 @@ fn stems_basis_value(renders: usize, basis_frames: u64, sample_rate: u32) -> Val
 }
 
 /// 一条分轨的隔离方式（渲染克隆上"只留谁可闻"的判据来源）。
+#[derive(Clone)]
 enum StemKind {
     /// 源节点轨：静音其余源节点后取主总线输出（既有 D3 路径）。
     Source,
@@ -1470,6 +1471,7 @@ fn export_with_sink(
         None,
         None,
         request.effective_sample_rate(project),
+        None,
     );
     let baseline_progress = |track_done: u64, track_total: u64| {
         emit_progress(&StemProgress {
@@ -1714,97 +1716,145 @@ fn export_with_sink(
         .map_or(1, std::num::NonZeroUsize::get)
         .clamp(1, 8)
         .min(total.max(1));
-    let render_single_stem =
-        |position: usize, track_id: EntityId, name: String, path: PathBuf, kind: &StemKind| {
-            let mut stem_project = project_without_audition(project);
-            match kind {
-                StemKind::Source => {
-                    for &node in &source_nodes {
-                        if node == track_id {
-                            continue;
-                        }
-                        if let Some(track) = stem_project.tracks.get_mut(&node) {
-                            track.mute = true;
-                        }
+    let inner_threads = (max_workers > 1).then_some(1);
+    let completed_stems = std::sync::atomic::AtomicUsize::new(0);
+    let worker_frames: Vec<(std::sync::atomic::AtomicU64, std::sync::atomic::AtomicU64)> = (0
+        ..max_workers)
+        .map(|_| {
+            (
+                std::sync::atomic::AtomicU64::new(0),
+                std::sync::atomic::AtomicU64::new(0),
+            )
+        })
+        .collect();
+    let progress_hwm = std::sync::Mutex::new((0usize, 0u64));
+    let report_monotonic_progress =
+        |worker_idx: usize, current: Option<String>, track_done: u64, track_total: u64| {
+            if let Some((slot_done, slot_total)) = worker_frames.get(worker_idx) {
+                slot_done.store(track_done, std::sync::atomic::Ordering::Relaxed);
+                slot_total.store(track_total, std::sync::atomic::Ordering::Relaxed);
+            }
+            let done = completed_stems
+                .load(std::sync::atomic::Ordering::Relaxed)
+                .min(total);
+            let active_done = worker_frames
+                .iter()
+                .map(|(d, _)| d.load(std::sync::atomic::Ordering::Relaxed))
+                .max()
+                .unwrap_or(0);
+            let active_total = worker_frames
+                .iter()
+                .map(|(_, t)| t.load(std::sync::atomic::Ordering::Relaxed))
+                .max()
+                .unwrap_or(0);
+            let mut hwm = progress_hwm.lock().unwrap_or_else(|e| e.into_inner());
+            let (mono_done, mono_track_done) = if done > hwm.0 {
+                hwm.0 = done;
+                hwm.1 = 0;
+                (done, 0)
+            } else {
+                let best_track = active_done.max(hwm.1);
+                hwm.1 = best_track;
+                (hwm.0, best_track)
+            };
+            // Keep the high-water-mark lock across `emit_progress` so concurrent
+            // workers can never deliver an older progress snapshot after a newer one.
+            emit_progress(&StemProgress {
+                done: mono_done,
+                total,
+                current,
+                track_done: mono_track_done,
+                track_total: active_total.max(mono_track_done),
+            });
+            drop(hwm);
+        };
+    let render_single_stem = |worker_idx: usize,
+                              _position: usize,
+                              track_id: EntityId,
+                              name: String,
+                              path: PathBuf,
+                              kind: &StemKind| {
+        let mut stem_project = project_without_audition(project);
+        match kind {
+            StemKind::Source => {
+                for &node in &source_nodes {
+                    if node == track_id {
+                        continue;
                     }
-                }
-                StemKind::Bus {
-                    ancestors,
-                    descendants,
-                } => {
-                    for &node in &source_nodes {
-                        if ancestors.contains(&node) {
-                            continue;
-                        }
-                        if let Some(track) = stem_project.tracks.get_mut(&node) {
-                            track.mute = true;
-                        }
+                    if let Some(track) = stem_project.tracks.get_mut(&node) {
+                        track.mute = true;
                     }
-                    for &node in &content_bus_nodes {
-                        if ancestors.contains(&node) {
-                            continue;
-                        }
-                        if let Some(track) = stem_project.tracks.get_mut(&node) {
-                            track.clips.clear();
-                            track.sampler = None;
-                        }
-                    }
-                    let flow: BTreeSet<EntityId> = ancestors.union(descendants).copied().collect();
-                    stem_project.routing_graph.edges.retain(|_, edge| {
-                        if edge.kind == RoutingKind::Sidechain {
-                            return true;
-                        }
-                        let (source, destination) = (edge.source_node, edge.destination_node);
-                        if !flow.contains(&source) || !flow.contains(&destination) {
-                            return false;
-                        }
-                        !(ancestors.contains(&source)
-                            && descendants.contains(&destination)
-                            && source != track_id
-                            && destination != track_id)
-                    });
                 }
             }
-            let stem_request = stem_render_request(
-                &stem_project,
-                Some(basis.frames),
-                Some(path),
-                request.effective_sample_rate(project),
-            );
-            let track_name = name;
-            let track_progress = move |track_done: u64, track_total: u64| {
-                emit_progress(&StemProgress {
-                    done: position,
-                    total,
-                    current: Some(track_name.clone()),
-                    track_done,
-                    track_total,
+            StemKind::Bus {
+                ancestors,
+                descendants,
+            } => {
+                for &node in &source_nodes {
+                    if ancestors.contains(&node) {
+                        continue;
+                    }
+                    if let Some(track) = stem_project.tracks.get_mut(&node) {
+                        track.mute = true;
+                    }
+                }
+                for &node in &content_bus_nodes {
+                    if ancestors.contains(&node) {
+                        continue;
+                    }
+                    if let Some(track) = stem_project.tracks.get_mut(&node) {
+                        track.clips.clear();
+                        track.sampler = None;
+                    }
+                }
+                let flow: BTreeSet<EntityId> = ancestors.union(descendants).copied().collect();
+                stem_project.routing_graph.edges.retain(|_, edge| {
+                    if edge.kind == RoutingKind::Sidechain {
+                        return true;
+                    }
+                    let (source, destination) = (edge.source_node, edge.destination_node);
+                    if !flow.contains(&source) || !flow.contains(&destination) {
+                        return false;
+                    }
+                    !(ancestors.contains(&source)
+                        && descendants.contains(&destination)
+                        && source != track_id
+                        && destination != track_id)
                 });
-            };
-            render::build_cancellable_with_progress(
-                &stem_project,
-                project_path,
-                &stem_request,
-                now_ms,
-                &scoped_assets,
-                cancel,
-                Some(&track_progress),
-            )
+            }
+        }
+        let stem_request = stem_render_request(
+            &stem_project,
+            Some(basis.frames),
+            Some(path),
+            request.effective_sample_rate(project),
+            inner_threads,
+        );
+        let track_name = name;
+        let track_progress = move |track_done: u64, track_total: u64| {
+            report_monotonic_progress(
+                worker_idx,
+                Some(track_name.clone()),
+                track_done,
+                track_total,
+            );
         };
-    let mut planned_iter = planned.into_iter().enumerate();
-    loop {
-        let mut wave: Vec<(usize, EntityId, String, String, PathBuf, StemKind)> =
-            Vec::with_capacity(max_workers);
-        for _ in 0..max_workers {
-            let Some((position, (track_id, name, file_name, path, kind))) = planned_iter.next()
-            else {
-                break;
-            };
-            wave.push((position, track_id, name, file_name, path, kind));
+        let result = render::build_cancellable_with_progress(
+            &stem_project,
+            project_path,
+            &stem_request,
+            now_ms,
+            &scoped_assets,
+            cancel,
+            Some(&track_progress),
+        );
+        if let Some((slot_done, slot_total)) = worker_frames.get(worker_idx) {
+            slot_done.store(0, std::sync::atomic::Ordering::Relaxed);
+            slot_total.store(0, std::sync::atomic::Ordering::Relaxed);
         }
-        if wave.is_empty() {
-            break;
-        }
+        result
+    };
+    let all_results: BTreeMap<usize, WaveStemResult> = if !planned.is_empty() {
         if is_cancelled(cancel) {
             discard_staged_temps(&staged);
             return Ok(cancelled_batch(
@@ -1818,77 +1868,108 @@ fn export_with_sink(
                 durability_warnings,
             ));
         }
-        let wave_start = wave[0].0;
-        // T-FIX-2015912：波次渲染开始前先报首条轨的“正在渲”，并复检取消令牌。
-        emit_progress(&StemProgress {
-            done: wave_start,
-            total,
-            current: Some(wave[0].2.clone()),
-            track_done: 0,
-            track_total: 0,
-        });
-        if is_cancelled(cancel) {
-            discard_staged_temps(&staged);
-            return Ok(cancelled_batch(
-                request,
-                Vec::new(),
-                skipped,
-                renders,
-                basis.frames,
-                request.effective_sample_rate(project).hz(),
-                planned_ids.clone(),
-                durability_warnings,
-            ));
-        }
-        let wave_results: Vec<WaveStemResult> = if wave.len() == 1 {
-            let (position, track_id, name, file_name, path, kind) =
-                wave.into_iter().next().expect("non-empty wave");
-            let rendered = render_single_stem(position, track_id, name.clone(), path, &kind);
-            vec![(position, track_id, name, file_name, rendered)]
+        report_monotonic_progress(0, Some(planned[0].1.clone()), 0, 0);
+        if max_workers == 1 || planned.len() == 1 {
+            let mut ordered = BTreeMap::new();
+            for (position, (track_id, name, file_name, path, kind)) in
+                planned.into_iter().enumerate()
+            {
+                if is_cancelled(cancel) {
+                    discard_staged_temps(&staged);
+                    return Ok(cancelled_batch(
+                        request,
+                        Vec::new(),
+                        skipped,
+                        renders,
+                        basis.frames,
+                        request.effective_sample_rate(project).hz(),
+                        planned_ids.clone(),
+                        durability_warnings,
+                    ));
+                }
+                let rendered = render_single_stem(0, position, track_id, name.clone(), path, &kind);
+                let is_ok = rendered.is_ok();
+                ordered.insert(position, (position, track_id, name, file_name, rendered));
+                if is_ok {
+                    completed_stems.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                }
+            }
+            ordered
         } else {
+            let next_idx = std::sync::atomic::AtomicUsize::new(0);
+            let abort = std::sync::atomic::AtomicBool::new(false);
+            let results: std::sync::Mutex<BTreeMap<usize, WaveStemResult>> =
+                std::sync::Mutex::new(BTreeMap::new());
+            let planned_ref = &planned;
             let render_ref = &render_single_stem;
+            let completed_ref = &completed_stems;
+            let report_ref = &report_monotonic_progress;
             std::thread::scope(|scope| {
-                // 元数据在 spawn 前留一份：worker panic 时 join 拿不到返回值，
-                // 靠这份元数据把失败映射回对应轨的 render fault（T-FIX-2019682 F4）。
-                let handles: Vec<_> = wave
-                    .into_iter()
-                    .map(|(position, track_id, name, file_name, path, kind)| {
-                        let meta = (position, track_id, name.clone(), file_name.clone());
-                        let handle = scope.spawn(move || {
-                            let rendered =
-                                render_ref(position, track_id, name.clone(), path, &kind);
-                            (position, track_id, name, file_name, rendered)
-                        });
-                        (meta, handle)
+                let handles: Vec<_> = (0..max_workers)
+                    .map(|worker_idx| {
+                        let next_idx = &next_idx;
+                        let abort = &abort;
+                        let results = &results;
+                        scope.spawn(move || {
+                            loop {
+                                if is_cancelled(cancel)
+                                    || abort.load(std::sync::atomic::Ordering::Acquire)
+                                {
+                                    break;
+                                }
+                                let position =
+                                    next_idx.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                                let Some((track_id, name, file_name, path, kind)) =
+                                    planned_ref.get(position).cloned()
+                                else {
+                                    break;
+                                };
+                                let meta_name = name.clone();
+                                let meta_file = file_name.clone();
+                                let outcome =
+                                    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                                        render_ref(
+                                            worker_idx, position, track_id, name, path, &kind,
+                                        )
+                                    }));
+                                let rendered = match outcome {
+                                    Ok(r) => r,
+                                    Err(_) => {
+                                        abort.store(true, std::sync::atomic::Ordering::Release);
+                                        Err(stem_worker_panicked_fault(track_id, &meta_name))
+                                    }
+                                };
+                                if let Err(ref fault) = rendered
+                                    && !fault.is_render_cancelled()
+                                {
+                                    abort.store(true, std::sync::atomic::Ordering::Release);
+                                }
+                                let is_ok = rendered.is_ok();
+                                results.lock().unwrap_or_else(|e| e.into_inner()).insert(
+                                    position,
+                                    (position, track_id, meta_name.clone(), meta_file, rendered),
+                                );
+                                if is_ok {
+                                    completed_ref
+                                        .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                                    report_ref(worker_idx, Some(meta_name), 0, 0);
+                                }
+                            }
+                        })
                     })
                     .collect();
-                handles
-                    .into_iter()
-                    .map(
-                        |((position, track_id, name, file_name), handle)| match handle.join() {
-                            Ok(result) => result,
-                            Err(_) => (
-                                position,
-                                track_id,
-                                name.clone(),
-                                file_name,
-                                Err(stem_worker_panicked_fault(track_id, &name)),
-                            ),
-                        },
-                    )
-                    .collect()
-            })
-        };
+                for handle in handles {
+                    let _ = handle.join();
+                }
+            });
+            results.into_inner().unwrap_or_else(|e| e.into_inner())
+        }
+    } else {
+        BTreeMap::new()
+    };
+    let wave_results: Vec<WaveStemResult> = all_results.into_values().collect();
+    if true {
         for (position, track_id, name, file_name, rendered) in wave_results {
-            if position > wave_start {
-                emit_progress(&StemProgress {
-                    done: position,
-                    total,
-                    current: Some(name.clone()),
-                    track_done: 0,
-                    track_total: 0,
-                });
-            }
             let artifact = match rendered {
                 Ok(artifact) => artifact,
                 Err(fault) if fault.is_render_cancelled() => {
@@ -1991,13 +2072,7 @@ fn export_with_sink(
                 }
                 row.artifact.bytes = Vec::new();
             }
-            emit_progress(&StemProgress {
-                done: position + 1,
-                total,
-                current: Some(row.name.clone()),
-                track_done: 0,
-                track_total: 0,
-            });
+            report_monotonic_progress(0, Some(row.name.clone()), 0, 0);
             stems.push(row);
         }
     }
@@ -2434,6 +2509,7 @@ fn stem_render_request(
     frames: Option<u64>,
     path: Option<PathBuf>,
     sample_rate: yeban_model::SampleRate,
+    threads: Option<usize>,
 ) -> render::RenderRequest {
     let _ = project;
     render::RenderRequest {
@@ -2446,7 +2522,7 @@ fn stem_render_request(
         mastering_clipper_bits: None,
         path,
         contributions: false,
-        threads: None,
+        threads,
         sample_format: render::SampleFormat::Float32,
         sample_limits: render::SampleLimits::default(),
         start_tick: None,

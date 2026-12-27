@@ -395,6 +395,23 @@ pub struct WavExportReport {
     pub render_empty: bool,
     /// Whether a replace-mode export found an existing target before writing.
     pub overwritten: bool,
+    /// Post-encode decoded metrics for lossy exports (MP3 / OGG) compared against pre-encode PCM.
+    pub lossy_decoded: Option<LossyDecodedMetrics>,
+}
+
+/// True-peak and loudness measured after decoding an encoded lossy output (MP3 / OGG).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct LossyDecodedMetrics {
+    /// Decoded true peak in dBTP (`None` if decode/measure failed).
+    pub true_peak_dbtp: Option<f32>,
+    /// Decoded integrated loudness in LUFS (`None` if decode/measure failed).
+    pub integrated_lufs: Option<f32>,
+    /// Decoded loudness range in LU (`None` if decode/measure failed).
+    pub loudness_range_lu: Option<f32>,
+    /// Difference `decoded_true_peak_dbtp - pre_encode_true_peak_dbtp` (dB).
+    pub peak_delta_db: Option<f32>,
+    /// Difference `decoded_integrated_lufs - pre_encode_integrated_lufs` (LU).
+    pub lufs_delta_lu: Option<f32>,
 }
 
 /// ⭐ 响度归一化报告：用户给的目标／上限 ＋ 落盘文件的实测值 ＋ 谁定下了增益。
@@ -488,6 +505,23 @@ impl WavExportReport {
         } else {
             "Ogg Vorbis, quality 4.0"
         };
+        if let Some(decoded) = self.lossy_decoded {
+            let tp = decoded
+                .true_peak_dbtp
+                .map_or_else(|| "未测出".to_owned(), |v| format!("{v:+.2} dBTP"));
+            let tp_delta = decoded
+                .peak_delta_db
+                .map_or_else(String::new, |d| format!(" (Δ{d:+.2} dB)"));
+            let lufs = decoded
+                .integrated_lufs
+                .map_or_else(|| "未测出".to_owned(), |v| format!("{v:+.2} LUFS"));
+            let lufs_delta = decoded
+                .lufs_delta_lu
+                .map_or_else(String::new, |d| format!(" (Δ{d:+.2} LU)"));
+            return Some(format!(
+                "⚠ 有损编码（{settings}）：解码实测真峰值 {tp}{tp_delta} · 积分响度 {lufs}{lufs_delta}（编码前按 -1.0 dBTP 留余量）；抖动/位深/BWF/ADM 不适用，母带请导出 wav/rf64/bw64"
+            ));
+        }
         Some(format!(
             "⚠ 有损编码（{settings}）：实测真峰值/响度为编码前 PCM 读数（编码前按 -1.0 dBTP 留余量），有损解码后峰值可能略有变化；抖动/位深/BWF/ADM 不适用，母带请导出 wav/rf64/bw64"
         ))
@@ -1609,17 +1643,21 @@ pub fn export_wav_with_sfz_file_and_assets_to_target(
     let overwritten =
         matches!(target, WavWriteTarget::Replace(_)) && path.symlink_metadata().is_ok();
     let adm: Option<AdmMetadata> = None;
-    let (bytes, bits, durability_warning, streamed_sha256) =
-        write_interleaved_wav_to_target_with_adm(
-            target,
-            &samples,
-            u16::try_from(options.channels).unwrap_or(u16::MAX),
-            options.sample_rate,
-            options.seed,
-            options.bit_depth,
-            planned_container,
-            adm.as_ref(),
-        )?;
+    let written = write_interleaved_wav_to_target_with_adm(
+        target,
+        &samples,
+        u16::try_from(options.channels).unwrap_or(u16::MAX),
+        options.sample_rate,
+        options.seed,
+        options.bit_depth,
+        planned_container,
+        adm.as_ref(),
+    )?;
+    let bytes = written.bytes;
+    let bits = written.bits;
+    let durability_warning = written.durability_warning;
+    let streamed_sha256 = written.sha256;
+    let lossy_decoded = with_lossy_deltas(written.lossy_decoded, true_peak_dbtp, integrated_lufs);
     let (digest, digest_kind) = match streamed_sha256 {
         Some(raw) => (hex_digest(&raw), "file-sha256"),
         None => match file_sha256_hex(path) {
@@ -1669,7 +1707,26 @@ pub fn export_wav_with_sfz_file_and_assets_to_target(
         plugins_not_executed: rendered.plugins_not_executed,
         render_empty: rendered.render_empty,
         overwritten,
+        lossy_decoded,
     })
+}
+
+/// Computes post-encode minus pre-encode deltas on decoded lossy metrics.
+fn with_lossy_deltas(
+    metrics: Option<LossyDecodedMetrics>,
+    pre_true_peak_dbtp: Option<f32>,
+    pre_integrated_lufs: Option<f32>,
+) -> Option<LossyDecodedMetrics> {
+    let mut m = metrics?;
+    m.peak_delta_db = match (m.true_peak_dbtp, pre_true_peak_dbtp) {
+        (Some(post), Some(pre)) if post.is_finite() && pre.is_finite() => Some(post - pre),
+        _ => None,
+    };
+    m.lufs_delta_lu = match (m.integrated_lufs, pre_integrated_lufs) {
+        (Some(post), Some(pre)) if post.is_finite() && pre.is_finite() => Some(post - pre),
+        _ => None,
+    };
+    Some(m)
 }
 
 /// GUI 导出前预检的削波阈值（真峰值，dBTP）。
@@ -2303,11 +2360,13 @@ pub fn export_wav_with_sfz_file_and_assets_to_target_range_cancellable_with_adm<
             options.sample_rate,
         );
         let (preflight_tp, hot, final_tp, final_lufs, final_lra) = if options.limiter {
-            rendered.limiter_reductions = crate::render_core::apply_bus_limiter_in_place(
-                &mut rendered.samples,
-                channels,
-                options.frames,
-            )?;
+            rendered.limiter_reductions =
+                crate::render_core::apply_bus_limiter_in_place_cancellable(
+                    &mut rendered.samples,
+                    channels,
+                    options.frames,
+                    cancel.as_deref(),
+                )?;
             rendered.frames = options.frames;
             if needs_tail_fade {
                 yeban_render::render::apply_tail_fade(
@@ -2358,11 +2417,13 @@ pub fn export_wav_with_sfz_file_and_assets_to_target_range_cancellable_with_adm<
                 if let Some(backup) = tail_backup {
                     rendered.samples[tail_start..requested_samples].copy_from_slice(&backup);
                 }
-                rendered.limiter_reductions = crate::render_core::apply_bus_limiter_in_place(
-                    &mut rendered.samples,
-                    channels,
-                    options.frames,
-                )?;
+                rendered.limiter_reductions =
+                    crate::render_core::apply_bus_limiter_in_place_cancellable(
+                        &mut rendered.samples,
+                        channels,
+                        options.frames,
+                        cancel.as_deref(),
+                    )?;
                 rendered.frames = options.frames;
                 if needs_tail_fade {
                     yeban_render::render::apply_tail_fade(
@@ -2520,20 +2581,24 @@ pub fn export_wav_with_sfz_file_and_assets_to_target_range_cancellable_with_adm<
     let overwritten =
         matches!(target, WavWriteTarget::Replace(_)) && path.symlink_metadata().is_ok();
     let adm = load_adm_metadata(adm_dir)?;
-    let (bytes, bits, durability_warning, streamed_sha256) =
-        write_interleaved_wav_to_target_with_adm_cancellable(
-            target,
-            &samples,
-            u16::try_from(options.channels).unwrap_or(u16::MAX),
-            options.sample_rate,
-            options.seed,
-            options.bit_depth,
-            planned_container,
-            adm.as_ref(),
-            cancel.as_deref(),
-            progress,
-            true_peak_dbtp.or(preflight_true_peak_dbtp),
-        )?;
+    let written = write_interleaved_wav_to_target_with_adm_cancellable(
+        target,
+        &samples,
+        u16::try_from(options.channels).unwrap_or(u16::MAX),
+        options.sample_rate,
+        options.seed,
+        options.bit_depth,
+        planned_container,
+        adm.as_ref(),
+        cancel.as_deref(),
+        progress,
+        true_peak_dbtp.or(preflight_true_peak_dbtp),
+    )?;
+    let bytes = written.bytes;
+    let bits = written.bits;
+    let durability_warning = written.durability_warning;
+    let streamed_sha256 = written.sha256;
+    let lossy_decoded = with_lossy_deltas(written.lossy_decoded, true_peak_dbtp, integrated_lufs);
     if let Some(sink) = progress {
         sink.report(1000, 1000);
     }
@@ -2586,6 +2651,7 @@ pub fn export_wav_with_sfz_file_and_assets_to_target_range_cancellable_with_adm<
         plugins_not_executed,
         render_empty,
         overwritten,
+        lossy_decoded,
     };
     Ok(WavExportExecution {
         report,
@@ -2685,7 +2751,7 @@ fn write_interleaved_wav_to_target(
     seed: u64,
     bit_depth: BitDepth,
 ) -> Result<(u64, u16, Option<String>), WavExportError> {
-    let (bytes, bits, warn, _sha) = write_interleaved_wav_to_target_with_adm(
+    let written = write_interleaved_wav_to_target_with_adm(
         target,
         samples,
         channels,
@@ -2695,7 +2761,7 @@ fn write_interleaved_wav_to_target(
         ExportContainer::Wav,
         None,
     )?;
-    Ok((bytes, bits, warn))
+    Ok((written.bytes, written.bits, written.durability_warning))
 }
 
 /// `T-FIX-2016544`（裁决 3621 F-03）：位深 × 容器组合的**响亮拒绝门**。
@@ -2717,8 +2783,14 @@ pub fn ensure_bit_depth_supported(
     Ok(())
 }
 
-/// 写盘回执四元组：字节数、实际位深、持久化告警、可选在线 SHA-256。
-type WavWriteOutcome = (u64, u16, Option<String>, Option<[u8; 32]>);
+/// Write outcome metadata returned by [`write_interleaved_wav_to_target_with_adm_cancellable`].
+struct WavWriteOutcome {
+    bytes: u64,
+    bits: u16,
+    durability_warning: Option<String>,
+    sha256: Option<[u8; 32]>,
+    lossy_decoded: Option<LossyDecodedMetrics>,
+}
 
 /// 与 [`write_interleaved_wav_to_target`] 同一份量化器/抖动；`Bw64` 走
 #[allow(clippy::too_many_arguments)]
@@ -2761,7 +2833,6 @@ fn write_interleaved_wav_to_target_with_adm_cancellable(
     progress: Option<&WavRenderProgress>,
     known_true_peak_dbtp: Option<f32>,
 ) -> Result<WavWriteOutcome, WavExportError> {
-    use sha2::Digest;
     let is_cancelled = || cancel.is_some_and(|c| c.load(std::sync::atomic::Ordering::Acquire));
     ensure_bit_depth_supported(container, bit_depth)?;
     if is_cancelled() {
@@ -2810,15 +2881,37 @@ fn write_interleaved_wav_to_target_with_adm_cancellable(
         if is_cancelled() {
             return Err(WavExportError::Cancelled);
         }
-        let raw_sha: [u8; 32] = sha2::Sha256::digest(&encoded).into();
-        let durability = write_lossy_to_target(target, &encoded)?;
+        let (durability, raw_sha) = write_lossy_to_target(target, &encoded, cancel)?;
+        let lossy_decoded = if !is_cancelled() {
+            yeban_decode::decode_bytes(&encoded, &yeban_decode::DecodeOptions::default())
+                .ok()
+                .map(|decoded| {
+                    let ch = usize::from(decoded.channels()).max(1);
+                    let (tp, lufs, lra) = measure_master_metrics_cancellable(
+                        decoded.samples(),
+                        ch,
+                        decoded.sample_rate(),
+                        cancel,
+                    );
+                    LossyDecodedMetrics {
+                        true_peak_dbtp: tp,
+                        integrated_lufs: lufs,
+                        loudness_range_lu: lra,
+                        peak_delta_db: None,
+                        lufs_delta_lu: None,
+                    }
+                })
+        } else {
+            None
+        };
         let bytes = encoded.len() as u64;
-        return Ok((
+        return Ok(WavWriteOutcome {
             bytes,
-            32,
-            durability.warning().map(str::to_owned),
-            Some(raw_sha),
-        ));
+            bits: 32,
+            durability_warning: durability.warning().map(str::to_owned),
+            sha256: Some(raw_sha),
+            lossy_decoded,
+        });
     }
     if adm.is_some() && container != ExportContainer::Bw64 {
         return Err(WavExportError::Write(
@@ -2856,14 +2949,9 @@ fn write_interleaved_wav_to_target_with_adm_cancellable(
             if is_cancelled() {
                 return Err(WavExportError::Cancelled);
             }
-            let raw_sha: [u8; 32] = sha2::Sha256::digest(&flac_bytes).into();
+            let (durability, raw_sha) = write_lossy_to_target(target, &flac_bytes, cancel)?;
             let len = flac_bytes.len() as u64;
-            (
-                u16::from(bits_u8),
-                write_lossy_to_target(target, &flac_bytes)?,
-                Some(raw_sha),
-                Some(len),
-            )
+            (u16::from(bits_u8), durability, Some(raw_sha), Some(len))
         }
         ExportContainer::Wav | ExportContainer::Bw64 => {
             let mut rng =
@@ -2879,7 +2967,15 @@ fn write_interleaved_wav_to_target_with_adm_cancellable(
                 )
                 .map_err(map_wav_publish_error)?,
                 ExportContainer::Bw64 => (
-                    write_bw64_to_target(target, &format, &buffer, samples.len(), channels, adm)?,
+                    write_bw64_to_target(
+                        target,
+                        &format,
+                        &buffer,
+                        samples.len(),
+                        channels,
+                        adm,
+                        cancel,
+                    )?,
                     None,
                 ),
                 _ => {
@@ -2898,20 +2994,27 @@ fn write_interleaved_wav_to_target_with_adm_cancellable(
             .map_err(|error| WavExportError::Io(error.to_string()))?
             .len(),
     };
-    Ok((
+    Ok(WavWriteOutcome {
         bytes,
-        written_bits,
-        durability.warning().map(str::to_owned),
-        streamed_sha256,
-    ))
+        bits: written_bits,
+        durability_warning: durability.warning().map(str::to_owned),
+        sha256: streamed_sha256,
+        lossy_decoded: None,
+    })
 }
 
-/// 写有损编码（MP3 / OGG）：临时同目录文件 → `sync_all` → 发布（与 BW64 同一条范式）。
+/// 写有损编码（MP3 / OGG / FLAC）：256 KiB 分块边算 SHA-256 边写临时同目录文件 → `sync_all` → 发布。
 fn write_lossy_to_target(
     target: WavWriteTarget<'_>,
     encoded: &[u8],
-) -> Result<WavDurability, WavExportError> {
+    cancel: Option<&std::sync::atomic::AtomicBool>,
+) -> Result<(WavDurability, [u8; 32]), WavExportError> {
+    use sha2::Digest;
     use std::io::Write as _;
+    let is_cancelled = || cancel.is_some_and(|c| c.load(std::sync::atomic::Ordering::Acquire));
+    if is_cancelled() {
+        return Err(WavExportError::Cancelled);
+    }
     let path = target.path().to_path_buf();
     let nanos = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -2923,6 +3026,7 @@ fn write_lossy_to_target(
         std::process::id(),
         nanos
     ));
+    let mut hasher = sha2::Sha256::new();
     let outcome = (|| -> Result<(), WavExportError> {
         let file = std::fs::OpenOptions::new()
             .write(true)
@@ -2930,17 +3034,32 @@ fn write_lossy_to_target(
             .open(&temp)
             .map_err(|error| WavExportError::Write(format!("创建临时编码文件失败: {error}")))?;
         let mut writer = std::io::BufWriter::new(file);
-        writer
-            .write_all(encoded)
-            .map_err(|error| WavExportError::Write(format!("写编码文件失败: {error}")))?;
+        for chunk in encoded.chunks(256 * 1024) {
+            if is_cancelled() {
+                return Err(WavExportError::Cancelled);
+            }
+            hasher.update(chunk);
+            writer
+                .write_all(chunk)
+                .map_err(|error| WavExportError::Write(format!("写编码文件失败: {error}")))?;
+        }
+        if is_cancelled() {
+            return Err(WavExportError::Cancelled);
+        }
         writer
             .flush()
             .map_err(|error| WavExportError::Write(format!("刷编码文件失败: {error}")))?;
+        if is_cancelled() {
+            return Err(WavExportError::Cancelled);
+        }
         writer
             .into_inner()
             .map_err(|error| WavExportError::Write(format!("收尾编码文件失败: {error}")))?
             .sync_all()
             .map_err(|error| WavExportError::Write(format!("同步编码文件失败: {error}")))?;
+        if is_cancelled() {
+            return Err(WavExportError::Cancelled);
+        }
         match target {
             WavWriteTarget::Replace(_) => {
                 std::fs::rename(&temp, &path)
@@ -2966,7 +3085,7 @@ fn write_lossy_to_target(
         let _ = std::fs::remove_file(&temp);
     }
     outcome?;
-    Ok(WavDurability::Durable)
+    Ok((WavDurability::Durable, hasher.finalize().into()))
 }
 
 /// 写 BW64：临时同目录文件 → `sync_all` → rename（与普通 WAV 的发布顺序一致）。
@@ -2977,10 +3096,18 @@ fn write_bw64_to_target(
     samples_len: usize,
     channels: u16,
     adm: Option<&AdmMetadata>,
+    cancel: Option<&std::sync::atomic::AtomicBool>,
 ) -> Result<WavDurability, WavExportError> {
     use std::io::Write as _;
+    let is_cancelled = || cancel.is_some_and(|c| c.load(std::sync::atomic::Ordering::Acquire));
+    if is_cancelled() {
+        return Err(WavExportError::Cancelled);
+    }
     let path = target.path().to_path_buf();
     let payload = buffer.to_le_bytes();
+    if is_cancelled() {
+        return Err(WavExportError::Cancelled);
+    }
     let frames = u64::try_from(samples_len / usize::from(channels.max(1))).unwrap_or(0);
     let plan = ContainerPlan::for_payload_with_adm(
         ContainerKind::Bw64,
@@ -3009,6 +3136,9 @@ fn write_bw64_to_target(
         let mut writer = std::io::BufWriter::new(file);
         write_container(&mut writer, &plan, &payload)
             .map_err(|error| WavExportError::Write(format!("写 BW64 失败: {error}")))?;
+        if is_cancelled() {
+            return Err(WavExportError::Cancelled);
+        }
         writer
             .flush()
             .map_err(|error| WavExportError::Write(format!("刷 BW64 失败: {error}")))?;
@@ -3017,6 +3147,9 @@ fn write_bw64_to_target(
             .map_err(|error| WavExportError::Write(format!("收尾 BW64 失败: {error}")))?
             .sync_all()
             .map_err(|error| WavExportError::Write(format!("同步 BW64 失败: {error}")))?;
+        if is_cancelled() {
+            return Err(WavExportError::Cancelled);
+        }
         std::fs::rename(&temp, &path)
             .map_err(|error| WavExportError::Write(format!("发布 BW64 失败: {error}")))?;
         Ok(())
@@ -3071,7 +3204,7 @@ mod t2016544_tests {
         let samples = [0.25_f32, -0.5, 0.75, -1.0].repeat(8);
         for (depth, expected) in [(BitDepth::Int16, 16_u16), (BitDepth::Int24, 24)] {
             let path = dir.join(format!("master-{expected}.flac"));
-            let (bytes, bits, _warning, _sha) = write_interleaved_wav_to_target_with_adm(
+            let written = write_interleaved_wav_to_target_with_adm(
                 WavWriteTarget::CreateNew(&path),
                 &samples,
                 2,
@@ -3082,8 +3215,8 @@ mod t2016544_tests {
                 None,
             )
             .expect("16/24 位 FLAC 必须成功");
-            assert!(bytes > 0);
-            assert_eq!(bits, expected, "回执位深必须是实际写出的位深");
+            assert!(written.bytes > 0);
+            assert_eq!(written.bits, expected, "回执位深必须是实际写出的位深");
         }
         assert!(ensure_bit_depth_supported(ExportContainer::Wav, BitDepth::Float32).is_ok());
         assert!(ensure_bit_depth_supported(ExportContainer::Bw64, BitDepth::Float32).is_ok());

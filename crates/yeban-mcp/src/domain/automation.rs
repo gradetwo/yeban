@@ -849,52 +849,86 @@ pub(crate) fn plan_with_cached_digest(
             } else {
                 None
             };
-            let (point_id, point) =
-                parse_point(&item_args, raw_item, &target_label, domain, current_lane).map_err(
-                    |err| match err {
-                        Fault::Domain {
-                            code,
-                            message,
-                            mut data,
-                        } => {
-                            if !matches!(data, Some(Value::Object(_))) {
-                                data = Some(Value::Object(serde_json::Map::new()));
-                            }
-                            if let Some(Value::Object(obj)) = data.as_mut() {
-                                obj.entry("opIndex".to_owned())
-                                    .or_insert_with(|| Value::from(idx));
-                                obj.entry("pointIndex".to_owned())
-                                    .or_insert_with(|| Value::from(idx));
-                                if obj.get("field").and_then(Value::as_str) == Some("point.tick")
-                                    && let Some(next_args) = obj
-                                        .get_mut("nextStep")
-                                        .and_then(Value::as_object_mut)
-                                        .and_then(|ns| ns.get_mut("arguments"))
-                                {
-                                    let mut template = arguments.clone();
-                                    if let Some(pts) =
-                                        template.get_mut("points").and_then(Value::as_array_mut)
-                                    {
-                                        for item in pts.iter_mut() {
-                                            if let Some(pt) = item.as_object_mut()
-                                                && pt.get("tick").and_then(Value::as_u64).is_none()
+            let (point_id, point) = parse_point(
+                &item_args,
+                raw_item,
+                &target_label,
+                domain,
+                &unit,
+                lane_kind,
+                current_lane,
+            )
+            .map_err(|err| match err {
+                Fault::Domain {
+                    code,
+                    message,
+                    mut data,
+                } => {
+                    if !matches!(data, Some(Value::Object(_))) {
+                        data = Some(Value::Object(serde_json::Map::new()));
+                    }
+                    if let Some(Value::Object(obj)) = data.as_mut() {
+                        obj.entry("opIndex".to_owned())
+                            .or_insert_with(|| Value::from(idx));
+                        obj.entry("pointIndex".to_owned())
+                            .or_insert_with(|| Value::from(idx));
+                        if obj.get("field").and_then(Value::as_str) == Some("point.value") {
+                            obj.insert(
+                                "field".to_owned(),
+                                Value::from(format!("points[{idx}].value")),
+                            );
+                        } else if obj.get("field").and_then(Value::as_str) == Some("point.tick") {
+                            obj.insert(
+                                "field".to_owned(),
+                                Value::from(format!("points[{idx}].tick")),
+                            );
+                        }
+                        if let Some(next_args) = obj
+                            .get_mut("nextStep")
+                            .and_then(Value::as_object_mut)
+                            .and_then(|ns| ns.get_mut("arguments"))
+                        {
+                            let mut template = arguments.clone();
+                            if let Some(pts) =
+                                template.get_mut("points").and_then(Value::as_array_mut)
+                            {
+                                for item in pts.iter_mut() {
+                                    if let Some(pt) = item.as_object_mut() {
+                                        if pt.get("tick").and_then(Value::as_u64).is_none() {
+                                            pt.insert("tick".to_owned(), Value::from(0));
+                                        }
+                                        if let Some((min, max)) = domain {
+                                            let cur = pt
+                                                .get("value")
+                                                .and_then(Value::as_f64)
+                                                .unwrap_or(f64::from(min));
+                                            if !cur.is_finite()
+                                                || cur < f64::from(min)
+                                                || cur > f64::from(max)
                                             {
-                                                pt.insert("tick".to_owned(), Value::from(0));
+                                                pt.insert(
+                                                    "value".to_owned(),
+                                                    Value::from(f64::from(
+                                                        cur.clamp(f64::from(min), f64::from(max))
+                                                            as f32,
+                                                    )),
+                                                );
                                             }
                                         }
                                     }
-                                    *next_args = Value::Object(template);
                                 }
                             }
-                            Fault::Domain {
-                                code,
-                                message: format!("points[{idx}]: {message}"),
-                                data,
-                            }
+                            *next_args = Value::Object(template);
                         }
-                        other => other,
-                    },
-                )?;
+                    }
+                    Fault::Domain {
+                        code,
+                        message: format!("points[{idx}]: {message}"),
+                        data,
+                    }
+                }
+                other => other,
+            })?;
             let old_point = current_lane.and_then(|l| l.points.get(&point_id)).copied();
             if old_point == Some(point) {
                 continue;
@@ -965,7 +999,15 @@ pub(crate) fn plan_with_cached_digest(
             support
         }
     } else if let Some(raw_point) = arguments.get("point") {
-        let (point_id, point) = parse_point(arguments, raw_point, &target_label, domain, lane)?;
+        let (point_id, point) = parse_point(
+            arguments,
+            raw_point,
+            &target_label,
+            domain,
+            &unit,
+            lane_kind,
+            lane,
+        )?;
         let old_point = lane.and_then(|lane| lane.points.get(&point_id)).copied();
         if old_point == Some(point) {
             // ISS-MXW38WUG-D88E6A：同值重写不产生变更、不消耗撤销步。
@@ -1246,27 +1288,61 @@ fn parse_point(
     raw: &Value,
     target_label: &str,
     domain: Option<(f32, f32)>,
+    unit: &str,
+    lane_kind: LaneKind,
     existing_lane: Option<&AutomationLane>,
 ) -> Result<(EntityId, AutomationPoint), Fault> {
+    let lane_name = format!("{lane_kind:?}");
     let object = raw.as_object().ok_or_else(|| {
         Fault::invalid_param_msg(
             "`point` 必须是对象, 形如 {\"tick\": 0, \"value\": -6.0, \"curve\": \"Linear\"}",
         )
     })?;
     let tick = parse_point_tick(arguments, object.get("tick"))?;
-    let value = object.get("value").and_then(Value::as_f64).ok_or_else(
-        || fault_json!(invalid_param, "`point.value` 必须是数字", "field": "point.value"),
-    )?;
+    let value = object.get("value").and_then(Value::as_f64).ok_or_else(|| {
+        let mut data = serde_json::json!({
+            "field": "point.value",
+            "lane": lane_name,
+            "unit": unit,
+        });
+        if let Some((min, max)) = domain
+            && let Some(obj) = data.as_object_mut()
+        {
+            obj.insert("min".to_owned(), Value::from(min));
+            obj.insert("max".to_owned(), Value::from(max));
+            obj.insert(
+                "validRange".to_owned(),
+                serde_json::json!({ "min": min, "max": max }),
+            );
+        }
+        Fault::invalid_param(
+            format!("`point.value` must be a finite number (lane={lane_name}, unit={unit})"),
+            data,
+        )
+    })?;
     #[allow(clippy::cast_possible_truncation)]
     let value = value as f32;
     if !value.is_finite() {
+        let mut data = serde_json::json!({
+            "field": "point.value",
+            "value": value,
+            "reason": "nonFiniteValue",
+            "lane": lane_name,
+            "unit": unit,
+        });
+        if let Some((min, max)) = domain
+            && let Some(obj) = data.as_object_mut()
+        {
+            obj.insert("min".to_owned(), Value::from(min));
+            obj.insert("max".to_owned(), Value::from(max));
+            obj.insert(
+                "validRange".to_owned(),
+                serde_json::json!({ "min": min, "max": max }),
+            );
+        }
         return Err(Fault::out_of_range(
-            format!("`point.value` 必须有限, 实际 {value}"),
-            serde_json::json!({
-                "field": "point.value",
-                "value": value,
-                "reason": "nonFiniteValue",
-            }),
+            format!("`point.value` must be finite (lane={lane_name}, unit={unit}), got {value}"),
+            data,
         ));
     }
     if let Some((min, max)) = domain
@@ -1274,8 +1350,10 @@ fn parse_point(
     {
         return Err(fault_json!(
             out_of_range,
-            format!("`point.value` {value} 越出本泳道的有效取值域 [{min}, {max}]"),
+            format!("`point.value` {value} out of range [{min}, {max}] (lane={lane_name}, unit={unit})"),
             "field": "point.value",
+            "lane": lane_name,
+            "unit": unit,
             "value": value,
             "min": min,
             "max": max,

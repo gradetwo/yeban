@@ -114,7 +114,7 @@ export component ExportWavDialog inherits Rectangle {
 
         Rectangle {
             width: Math.max(Tokens.modal-inset, Math.min(560px, root.width - Tokens.modal-inset * 2));
-            height: Math.max(Tokens.modal-inset, Math.min(root.advanced-open ? 604px : 560px, root.height - Tokens.modal-inset * 2));
+            height: Math.max(Tokens.modal-inset, Math.min(root.advanced-open ? 624px : 580px, root.height - Tokens.modal-inset * 2));
             x: Math.max(Tokens.modal-inset, (root.width - self.width) / 2);
             y: Math.max(Tokens.modal-inset, (root.height - self.height) / 2);
             background: Tokens.texture-physical ? Tokens.panel-brush : Tokens.bg-panel;
@@ -225,7 +225,7 @@ export component ExportWavDialog inherits Rectangle {
                 width: parent.width;
                 height: Math.max(0px, parent.height - 102px);
                 content-width: self.width;
-                content-height: root.advanced-open ? 516px : 472px;
+                content-height: root.advanced-open ? 536px : 492px;
 
             UiText {
                 x: Tokens.space-6;
@@ -1171,7 +1171,7 @@ export component ExportWavDialog inherits Rectangle {
                 x: Tokens.space-6;
                 y: 394px + root.measurement-row-shift;
                 width: parent.width - 48px;
-                height: 64px;
+                height: 84px;
                 clip: true;
                 accessible-role: text;
                 accessible-id: "export-wav-result";
@@ -1464,6 +1464,7 @@ export component ExportWavDialog inherits Rectangle {
                     color: Tokens.gold-bright;
                     font-size: Tokens.font-size-xs;
                     horizontal-alignment: center;
+                    vertical-alignment: center;
                 }
 
                 TouchArea {
