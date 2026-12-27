@@ -3,7 +3,7 @@
 > 由 `python3 scripts/gates/license_inventory.py` 从 `cargo metadata --locked` 生成。
 > CI 用 `--check` 对账：加依赖/升版本后忘记重新生成，这一项会变红。
 
-- `Cargo.lock` SHA-256（前 16 位）: `29d661474b39f597`
+- `Cargo.lock` SHA-256（前 16 位）: `7587dad74587d47b`
 - 外部依赖包数: **747**（不含 31 个 workspace 成员；vendored 路径依赖按外部包计入）
 - 许可来源: 各包 `Cargo.toml` 的 `license` 字段（SPDX 表达式，未经人工改写）
 
@@ -227,7 +227,7 @@
 | `fastrand` | `2.5.0` | `Apache-2.0 OR MIT` | 传递 | — |
 | `fdeflate` | `0.3.7` | `MIT OR Apache-2.0` | 传递 | — |
 | `femtovg` | `0.27.0` | `MIT OR Apache-2.0` | 传递 | — |
-| `field-offset` | `0.3.6` | `MIT OR Apache-2.0` | 传递 | — |
+| `field-offset` | `0.3.8` | `MIT OR Apache-2.0` | 传递 | — |
 | `filetime` | `0.2.29` | `MIT/Apache-2.0` | 传递 | — |
 | `find-msvc-tools` | `0.1.14` | `MIT OR Apache-2.0` | 传递 | — |
 | `fixed_decimal` | `0.7.2` | `Unicode-3.0` | 传递 | — |
