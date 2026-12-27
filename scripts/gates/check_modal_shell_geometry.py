@@ -69,7 +69,9 @@ DESIGN = [
     # T-FIX-2019951：高级展开时采样率行以下整组跟随展开差 44px 下移（声道标签
     # 原固定 y192 压进采样率输入 180..204），结果行底边 486 -> 530，旧 cap 560
     # 会让底部操作栏（顶边 504）盖住结果行 26px；小视口仍由收缩保护，上调上限。
-    ("dialogs/export_wav_dialog.slint", 560, 604),
+    # Wave 26 (P1-5): result box 64 -> 84px so decoded lossy metrics and deltas fit without
+    # clipping; panel height cap 604 -> 624px (collapsed 560 -> 580px), still clamped to viewport.
+    ("dialogs/export_wav_dialog.slint", 560, 624),
     ("dialogs/phase_align_dialog.slint", 560, 330),
     # T-FIX-2005451：此前未登记，裸居中 + 固定 960px 宽在窄工作区被裁；
     # 纳入契约后按同一套收缩 / 夹取公式验收。

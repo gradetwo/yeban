@@ -2457,9 +2457,7 @@ export component StartupChooserDialog inherits Rectangle {
                 accessible-role: progress-indicator;
                 accessible-id: "demo-download-fraction";
                 accessible-label: @tr("演示工程下载进度");
-                accessible-value-minimum: 0.0;
-                accessible-value-maximum: 1.0;
-                accessible-value-now: root.demo-download-fraction;
+                accessible-value: "" + Math.round(root.demo-download-fraction * 100.0) + "%";
             }
 
             UiText {
