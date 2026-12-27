@@ -7573,3 +7573,42 @@ msgstr "; fader {} → {} dB"
 
 msgid "；未保存字段：{}"
 msgstr "; omitted fields: {}"
+
+msgid "{} 字节 · {}"
+msgstr "{} bytes · {}"
+
+msgid "从备份恢复失败：{} → {} ({})"
+msgstr "Failed to restore from backup: {} → {} ({})"
+
+msgid "从备份恢复失败：备份文件已损坏 {} ({})"
+msgstr "Failed to restore from backup: backup file is corrupted {} ({})"
+
+msgid "从备份恢复失败：无法保存损坏原文件 {} ({})"
+msgstr "Failed to restore from backup: could not preserve corrupted original file {} ({})"
+
+msgid "从备份恢复被拒绝：原工程文件已存在且完好，未覆盖 {}"
+msgstr "Backup restore refused: original project file already exists and is intact; did not overwrite {}"
+
+msgid "备份文件损坏，无法恢复：{} ({})"
+msgstr "Backup file is corrupted and cannot be restored: {} ({})"
+
+msgid "已从备份 {} 恢复至 {}"
+msgstr "Restored from backup {} to {}"
+
+msgid "当前会话是从草稿恢复的：后续编辑会继续自动保存到草稿，正式落盘请「保存」或「另存为」"
+msgstr "This session was recovered from a draft: subsequent edits will keep autosaving to the draft. Use Save or Save As to write to the project file."
+
+msgid "无法备份原工程文件：{} ({})"
+msgstr "Could not back up original project file: {} ({})"
+
+msgid "无法推导主工程路径：{}"
+msgstr "Could not determine main project path: {}"
+
+msgid "这首 demo 正在下载，进度与取消在底部下载条；完成会自动打开工程"
+msgstr "This demo is downloading. Track progress or cancel in the bottom download bar; the project will open automatically when finished."
+
+msgid "选择工具：双击画音符，或按 2 切换铅笔工具"
+msgstr "Select tool: double-click to draw a note, or press 2 for the pencil tool"
+
+msgid "鼓组 SFZ「{}」存在不可读采样（{}），请在音源管理中下载采样包"
+msgstr "Drum SFZ \"{}\" has unreadable samples ({}); please download the sample pack in Sound Library."

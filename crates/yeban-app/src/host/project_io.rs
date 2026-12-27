@@ -2535,6 +2535,23 @@ pub(super) fn finish_open_switch(
     report_pending_settings_warnings(ui);
 }
 
+thread_local! {
+    static LAST_FAILED_OPEN_PATH: std::cell::RefCell<Option<std::path::PathBuf>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// Returns the path of the most recent failed project open (for backup restore
+/// when `current_target()` is `None` or still pointing at a previous project).
+#[must_use]
+pub fn last_failed_open_path() -> Option<std::path::PathBuf> {
+    LAST_FAILED_OPEN_PATH.with(|slot| slot.borrow().clone())
+}
+
+/// Records a failed project open path (or clears it with `None`).
+pub fn record_failed_open_path(path: Option<std::path::PathBuf>) {
+    LAST_FAILED_OPEN_PATH.with(|slot| *slot.borrow_mut() = path);
+}
+
 /// T-FIX-2019646：切换结果 → 回执三元组（成功记最近工程；失败走既有
 /// `module_error_fields` 响亮回执，界面已换语义不变）。
 pub(super) fn open_switch_receipt(
@@ -2545,6 +2562,7 @@ pub(super) fn open_switch_receipt(
 ) -> (String, bool, bool) {
     match result {
         Ok(()) => {
+            record_failed_open_path(None);
             crate::settings::record_recent_project_async(path, yeban_model::project::now_unix_ms());
             (
                 module_receipt(
@@ -2561,6 +2579,9 @@ pub(super) fn open_switch_receipt(
             )
         }
         Err(message) => {
+            if !crate::autosave::is_backup_path(path) {
+                record_failed_open_path(Some(path.to_path_buf()));
+            }
             let swapped = open_project_error_left_ui_swapped(&message);
             (
                 module_receipt(
@@ -6638,11 +6659,14 @@ pub(super) fn wire_startup_chooser_with_scan(
                             return;
                         }
                         crate::startup_chooser::DemoOpenGate::Downloading => {
-                            fail(
-                                &ui,
-                                "demo-downloading",
-                                "这首 demo 正在下载，进度与取消在底部下载条；完成会自动打开工程",
+                            let msg = "这首 demo 正在下载，进度与取消在底部下载条；完成会自动打开工程";
+                            ui.set_startup_open_notice(
+                                crate::tr!(
+                                    "这首 demo 正在下载，进度与取消在底部下载条；完成会自动打开工程"
+                                )
+                                .into(),
                             );
+                            fail(&ui, "demo-downloading", msg);
                             return;
                         }
                         crate::startup_chooser::DemoOpenGate::Open => {}
@@ -6850,21 +6874,62 @@ pub(super) fn wire_startup_chooser_with_scan(
             let Some(entry) = data_restore.borrow().recent.get(idx).cloned() else {
                 return;
             };
-            let backup = crate::save::project_backup_path(&entry.path);
-            if !backup.is_file() {
+            let backups = yeban_model::container::backup::list_project_backups(&entry.path, 5);
+            let Some(backup) = backups.first().cloned() else {
+                let expected = crate::save::project_backup_path(&entry.path);
                 report_notice(
                     &ui,
-                    &crate::trf!("从备份恢复失败：备份文件不存在 {}", backup.display()),
+                    &crate::trf!("从备份恢复失败：备份文件不存在 {}", expected.display()),
                     true,
                 );
                 return;
-            }
+            };
             if entry.path.exists() {
+                let main_readable = crate::open::open_project_document_file(
+                    &entry.path,
+                    &crate::open::ProjectOpenOptions::default(),
+                )
+                .is_ok();
+                if main_readable {
+                    report_notice(
+                        &ui,
+                        &crate::trf!(
+                            "从备份恢复被拒绝：原工程文件已存在且完好，未覆盖 {}",
+                            entry.path.display()
+                        ),
+                        true,
+                    );
+                    return;
+                }
+                let mut quarantine = entry.path.with_extension("yeban.corrupt");
+                let mut suffix = 1u32;
+                while quarantine.exists() {
+                    quarantine = entry.path.with_extension(format!("yeban.corrupt.{suffix}"));
+                    suffix += 1;
+                }
+                if let Err(err) = std::fs::copy(&entry.path, &quarantine) {
+                    report_notice(
+                        &ui,
+                        &crate::trf!(
+                            "从备份恢复失败：无法保存损坏原文件 {} ({})",
+                            entry.path.display(),
+                            err
+                        ),
+                        true,
+                    );
+                    return;
+                }
+            }
+            if let Err(err) = crate::open::open_project_document_file(
+                &backup,
+                &crate::open::ProjectOpenOptions::default(),
+            ) {
                 report_notice(
                     &ui,
                     &crate::trf!(
-                        "从备份恢复被拒绝：原工程文件已存在，未覆盖 {}",
-                        entry.path.display()
+                        "从备份恢复失败：备份文件已损坏 {} ({})",
+                        backup.display(),
+                        err
                     ),
                     true,
                 );
@@ -10289,7 +10354,7 @@ pub fn demo_download_in_progress_status(
 ) -> (String, String) {
     use crate::startup_chooser::DemoDownloadState;
     let progress = DemoDownloadState::Downloading { received, total }.progress_text();
-    let human = format!("正在下载演示工程「{title}」：{progress}（回到演示分类选中该条目可取消）");
+    let human = format!("正在下载演示工程「{title}」：{progress}（可点下方「取消」停止下载）");
     let field_title = title.replace(':', "_").replace('"', "'");
     let total_field = total.map_or_else(|| "unknown".to_owned(), |bytes| bytes.to_string());
     let receipt = module_receipt(

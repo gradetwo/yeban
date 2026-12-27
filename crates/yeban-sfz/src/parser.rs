@@ -1670,6 +1670,26 @@ impl<'a> Parser<'a> {
         if name == "bend_smooth" {
             return Some("ARIA pitch-bend smoothing");
         }
+        if name.contains("_smoothcc") || name.contains("_stepcc") {
+            return Some("SFZ v2/ARIA CC smoothing/stepping");
+        }
+        if let Some(rest) = name.strip_prefix("lfo")
+            && rest.len() >= 6
+            && rest.as_bytes()[0].is_ascii_digit()
+            && rest.as_bytes()[1].is_ascii_digit()
+            && rest.as_bytes()[2] == b'_'
+            && rest[3..].starts_with("pan")
+        {
+            return Some("SFZ v2 generic LFO pan modulation");
+        }
+        if let Some(rest) = name.strip_prefix("eq")
+            && rest.contains("_bw_oncc")
+        {
+            return Some("SFZ v2 EQ bandwidth CC modulation");
+        }
+        if name.starts_with("ampeg_") && name.ends_with("_shape") {
+            return Some("SFZ v2 ampeg envelope curve shape");
+        }
         None
     }
 
@@ -1910,11 +1930,11 @@ impl<'a> Parser<'a> {
             }
             None => self.warn(Warning::RegionWithoutSample { line }),
         }
-        if built_region
-            && (!used_fast_path
-                || self.group_unknown_dirty
-                || self.master_unknown_dirty
-                || self.global_unknown_dirty)
+        if !built_region
+            || !used_fast_path
+            || self.group_unknown_dirty
+            || self.master_unknown_dirty
+            || self.global_unknown_dirty
         {
             self.scan_unknown_opcodes(line, false);
         }

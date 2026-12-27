@@ -355,7 +355,7 @@ impl Modulation {
                 }
                 ModulationKind::Flanger => {
                     let tri = triangle_lfo(phase);
-                    read_with_sin(&self.left, write, tri, delay, depth, max)
+                    read_with_sin(&self.left, write, 0.5 + 0.5 * tri, delay, depth, max)
                 }
                 ModulationKind::Vibrato | ModulationKind::MicroPitch => {
                     read_with_sin(&self.left, write, sin_p as f32, delay, depth, max)
@@ -441,8 +441,8 @@ impl Modulation {
                     let tri_l = triangle_lfo(phase);
                     let tri_r = triangle_lfo(advance(phase, right_offset));
                     (
-                        read_with_sin(&self.left, write, tri_l, delay, depth, max),
-                        read_with_sin(&self.right, write, tri_r, delay, depth, max),
+                        read_with_sin(&self.left, write, 0.5 + 0.5 * tri_l, delay, depth, max),
+                        read_with_sin(&self.right, write, 0.5 + 0.5 * tri_r, delay, depth, max),
                     )
                 }
                 ModulationKind::Vibrato | ModulationKind::MicroPitch => (
@@ -836,6 +836,57 @@ mod hermite_tests {
         assert!(
             l.iter().chain(r.iter()).all(|v| v.abs() <= ceil + 1e-5),
             "ceiling=-12 应钳住高反馈合唱输出"
+        );
+    }
+
+    #[test]
+    fn chorus_flanger_vibrato_produce_distinct_signatures() {
+        let sr = 48_000.0_f32;
+        let n = 4800;
+        let input: Vec<f32> = (0..n)
+            .map(|i| {
+                let t = i as f32 / sr;
+                0.35 * (t * core::f32::consts::TAU * 220.0).sin()
+                    + 0.25 * (t * core::f32::consts::TAU * 660.0).sin()
+            })
+            .collect();
+        let render = |kind: ModulationKind| -> (Vec<f32>, Vec<f32>) {
+            let mut m = Modulation::new(sr);
+            m.set_params(ModulationParams::for_kind(kind));
+            let mut l = input.clone();
+            let mut r = input.clone();
+            m.process_stereo(&mut l, &mut r);
+            (l, r)
+        };
+        let rms_diff = |a: &[f32], b: &[f32]| -> f32 {
+            (a.iter()
+                .zip(b.iter())
+                .map(|(x, y)| (x - y) * (x - y))
+                .sum::<f32>()
+                / a.len() as f32)
+                .sqrt()
+        };
+        let (cl, cr) = render(ModulationKind::Chorus);
+        let (fl, fr) = render(ModulationKind::Flanger);
+        let (vl, _) = render(ModulationKind::Vibrato);
+
+        let chorus_side = rms_diff(&cl, &cr);
+        let cf_diff = rms_diff(&cl, &fl);
+        let cv_diff = rms_diff(&cl, &vl);
+        let fv_diff = rms_diff(&fl, &vl);
+        let flanger_side = rms_diff(&fl, &fr);
+
+        assert!(
+            chorus_side > 0.02,
+            "Chorus must produce stereo decorrelation (side={chorus_side})"
+        );
+        assert!(
+            flanger_side < 1e-4,
+            "Default Flanger has stereo_phase=0 (side={flanger_side})"
+        );
+        assert!(
+            cf_diff > 0.05 && cv_diff > 0.05 && fv_diff > 0.05,
+            "Chorus/Flanger/Vibrato must differ audibly (cf={cf_diff}, cv={cv_diff}, fv={fv_diff})"
         );
     }
 }

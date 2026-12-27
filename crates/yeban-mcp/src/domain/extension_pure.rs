@@ -94,7 +94,8 @@ pub fn target_label(
     channel: Option<u64>,
 ) -> String {
     match kind {
-        LaneKind::TrackVolume | LaneKind::TrackPan => track_id.to_string(),
+        LaneKind::TrackVolume => track_id.to_string(),
+        LaneKind::TrackPan => format!("{track_id}:pan"),
         LaneKind::SendGain => format!("{track_id}->{}", edge_id.unwrap_or("")),
         LaneKind::DeviceParam => format!("{track_id}#{slot_index}:{param_index}"),
         LaneKind::Macro => format!("{track_id}@{macro_index}"),

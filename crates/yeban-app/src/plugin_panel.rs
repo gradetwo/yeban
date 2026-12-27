@@ -1021,12 +1021,25 @@ pub fn load_device_with_jsfx_and_extra_roots(
         .map_err(|error| crate::trf!("ysfx 状态回读失败（注入未落盘）: {}", error))?
         .encode();
     let instance_name = instance.name().to_owned();
+    let params = instance
+        .parameters()
+        .map(|list| {
+            list.into_iter()
+                .take(64)
+                .map(|p| yeban_model::project::ParameterValue {
+                    name: p.title,
+                    value: (p.default_normalized as f32).clamp(0.0, 1.0),
+                    unit: (!p.units.is_empty()).then_some(p.units),
+                })
+                .collect()
+        })
+        .unwrap_or_default();
     Ok(DeviceDefinition {
         id: EntityId::new(),
         name: instance_name.clone(),
         kind: device_kind,
         bypassed: false,
-        params: Vec::new(),
+        params,
         latency_samples: instance.latency_samples(),
         plugin: Some(PluginBinding {
             path: path.to_owned(),
@@ -1089,12 +1102,25 @@ pub fn load_device_with_extra_roots(
             )
         })?
         .encode();
+    let params = instance
+        .parameters()
+        .map(|list| {
+            list.into_iter()
+                .take(64)
+                .map(|p| yeban_model::project::ParameterValue {
+                    name: p.title,
+                    value: (p.default_normalized as f32).clamp(0.0, 1.0),
+                    unit: (!p.units.is_empty()).then_some(p.units),
+                })
+                .collect()
+        })
+        .unwrap_or_default();
     Ok(DeviceDefinition {
         id: EntityId::new(),
         name: instance_name.clone(),
         kind: device_kind,
         bypassed: false,
-        params: Vec::new(),
+        params,
         latency_samples: instance.latency_samples(),
         plugin: Some(PluginBinding {
             path: path.to_owned(),

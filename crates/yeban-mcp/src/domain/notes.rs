@@ -5515,6 +5515,44 @@ fn entity_id_used_in_any_namespace(project: &YebanProjectV1, id: EntityId) -> bo
     false
 }
 
+fn collect_all_entity_ids(project: &YebanProjectV1) -> std::collections::HashSet<EntityId> {
+    let mut ids = std::collections::HashSet::with_capacity(
+        project.tracks.len() * 4 + project.clip_pool.len() * 16 + 32,
+    );
+    if !project.id.is_nil() {
+        ids.insert(project.id);
+    }
+    ids.extend(project.tracks.keys().copied());
+    ids.extend(project.sections.keys().copied());
+    ids.extend(project.scenes.keys().copied());
+    ids.extend(project.clip_pool.keys().copied());
+    ids.extend(project.routing_graph.edges.keys().copied());
+    ids.extend(project.routing_graph.nodes.iter().copied());
+    for marker in &project.markers {
+        ids.insert(marker.id);
+    }
+    for entry in project.clip_pool.values() {
+        if let ClipContent::Midi { notes } = &entry.content {
+            ids.extend(notes.keys().copied());
+        }
+    }
+    for track in project.tracks.values() {
+        ids.extend(track.clips.keys().copied());
+        for device in &track.devices {
+            ids.insert(device.id);
+        }
+        for chain in &track.lane_chains {
+            for device in &chain.devices {
+                ids.insert(device.id);
+            }
+        }
+        for lane in track.automation_lanes.values() {
+            ids.extend(lane.points.keys().copied());
+        }
+    }
+    ids
+}
+
 fn reject_cross_namespace_collision(
     project: &YebanProjectV1,
     id: EntityId,
@@ -7646,6 +7684,7 @@ fn compile_inner(
     let mut compiled = Vec::with_capacity(ops.len());
     let mut project = project.clone();
     let mut sim_ok = true;
+    let mut used_ids: Option<std::collections::HashSet<EntityId>> = None;
     let mut queue: Vec<NoteOp> = ops.to_vec();
     let mut batch_deleted: BTreeSet<(EntityId, EntityId)> = BTreeSet::new();
     let mut auto_wired_add_track_nodes: Vec<EntityId> = Vec::new();
@@ -7658,7 +7697,11 @@ fn compile_inner(
         let op = &queue[index];
         let compiled_op = match op {
             NoteOp::Add { note } => {
-                reject_cross_namespace_collision(&project, note.id, "noteId", "note")?;
+                // O(1) cached project-wide ID set instead of O(N) full scan per note.
+                let ids = used_ids.get_or_insert_with(|| collect_all_entity_ids(&project));
+                if !ids.insert(note.id) {
+                    reject_cross_namespace_collision(&project, note.id, "noteId", "note")?;
+                }
                 Op::AddNote {
                     track_id: *track_id,
                     clip_id: *clip_id,

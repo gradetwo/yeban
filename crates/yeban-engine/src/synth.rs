@@ -612,10 +612,19 @@ impl ToneParams {
                 tone.drive.unwrap_or(0.0),
             ),
             None if tone.filter_env_depth.unwrap_or(0.0) > 0.0
-                || tone.resonance.unwrap_or(0.0) > 0.0 =>
+                || tone.resonance.unwrap_or(0.0) > 0.0
+                || tone.vel_to_cutoff.unwrap_or(0.0) > 0.0
+                || tone.key_track.unwrap_or(0.0) > 0.0 =>
             {
+                let default_cutoff = if tone.vel_to_cutoff.unwrap_or(0.0) > 0.0
+                    || tone.key_track.unwrap_or(0.0) > 0.0
+                {
+                    2_000.0
+                } else {
+                    TONE_BYPASS_CUTOFF_HZ
+                };
                 Self::new(
-                    TONE_BYPASS_CUTOFF_HZ,
+                    default_cutoff,
                     tone.resonance.unwrap_or(0.0),
                     tone.drive.unwrap_or(0.0),
                 )

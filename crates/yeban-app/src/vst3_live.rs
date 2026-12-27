@@ -274,11 +274,6 @@ pub fn load_vst3_effect(spec: &Vst3EffectSpec, sample_rate: u32) -> Result<LiveV
     if !plugin_path.is_file() && !plugin_path.is_dir() {
         return Err(format!("VST3 插件路径不存在：{}", spec.path));
     }
-    if sample_rate != 48_000 {
-        return Err(format!(
-            "VST3 实时宿主固定 48000 Hz，工程采样率 {sample_rate} Hz 不能装载；工程采样率只能新建时选定，请新建 48 kHz 工程装载，或改用离线渲染"
-        ));
-    }
     let state = if spec.state_bytes.is_empty() {
         None
     } else {
@@ -287,13 +282,14 @@ pub fn load_vst3_effect(spec: &Vst3EffectSpec, sample_rate: u32) -> Result<LiveV
                 .map_err(|error| format!("VST3 插件状态解码失败（{}）：{error}", spec.path))?,
         )
     };
-    let host = RealtimeHost::spawn_with_state(
+    let host = RealtimeHost::spawn_with_state_and_rate(
         &spec.path,
         spec.class.as_deref(),
         PluginKind::Effect,
         DEFAULT_BLOCK_FRAMES,
         DEFAULT_SLOTS,
         state.as_ref(),
+        f64::from(sample_rate),
     )
     .map_err(|error| format!("VST3 实时宿主启动失败（{}）：{error}", spec.path))?;
     let latency = host.latency().total_samples;

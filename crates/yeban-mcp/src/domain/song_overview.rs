@@ -598,7 +598,7 @@ pub fn plan_song_overview(domain: &Domain, call: &ToolCall) -> Result<super::Pla
     };
     let expected_levels = arg_expected_levels(call)?;
     let include_png_path = arg_bool(call, "include_png_path", false);
-    let score_only = arg_bool(call, "scoreOnly", false);
+    let score_only = arg_bool(call, "scoreOnly", true);
     if format == OverviewFormat::Html && include_png_path {
         return Err(
             fault_json!(invalid_param, "`include_png_path` 只对 `format: \"json\"` 生效：HTML 报告没有 `pngPath` 槽位", "reason": "includePngPathRequiresJson",),

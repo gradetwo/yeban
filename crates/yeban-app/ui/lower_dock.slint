@@ -778,7 +778,7 @@ export component UnifiedLowerDock inherits Rectangle {
                                 font-family: Tokens.font-ui;
                                 font-size: 10px;
                                 font-weight: 600;
-                                color: root.selected-track-color;
+                                color: Tokens.skin-text-strong;
                                 vertical-alignment: center;
                             }
                         }
@@ -1349,7 +1349,8 @@ export component UnifiedLowerDock inherits Rectangle {
                     }
                 }
                 Rectangle {
-                    width: 360px;
+                    visible: !root.sample-library-installed || root.sample-library-downloading;
+                    width: (!root.sample-library-installed || root.sample-library-downloading) ? 360px : 0px;
                     background: Tokens.texture-physical ? Tokens.shell-brush : Theme.bg-surface;
                     border-radius: Theme.radius;
                     border-width: 1px;
@@ -2462,7 +2463,7 @@ export component UnifiedLowerDock inherits Rectangle {
                                         font-family: Tokens.font-mono;
                                         font-size: 8px;
                                         font-weight: 400;
-                                        color: trk.color;
+                                        color: Tokens.skin-text-strong;
                                         vertical-alignment: center;
                                         overflow: elide;
                                     }
@@ -3202,7 +3203,7 @@ export component UnifiedLowerDock inherits Rectangle {
                                             font-family: Tokens.font-mono;
                                             font-size: 9px;
                                             font-weight: 400;
-                                            color: trk.color;
+                                            color: Tokens.skin-text-strong;
                                             vertical-alignment: center;
                                         }
                                     }
@@ -4610,6 +4611,16 @@ export component UnifiedLowerDock inherits Rectangle {
                     height: 28px;
                     border-radius: 4px;
                     background: dock-inst-opt.has-hover ? Tokens.accent.with-alpha(0.22) : transparent;
+                    accessible-role: button;
+                    accessible-id: "dock-insert-option-" + preset.id;
+                    accessible-label: preset.label;
+                    accessible-action-default => {
+                        root.dock-instrument-menu-open = false;
+                        root.track-instrument-change(
+                            root.dock-instrument-target-id > 0 ? root.dock-instrument-target-id : root.selected-track-id,
+                            preset.id
+                        );
+                    }
                     HorizontalLayout {
                         padding-left: 8px;
                         padding-right: 8px;

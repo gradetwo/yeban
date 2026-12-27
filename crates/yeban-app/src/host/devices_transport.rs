@@ -2302,6 +2302,10 @@ pub fn wire_takes_panel(ui: &MainWindow, port: &Rc<UndoPort>) {
 }
 
 /// Wires `backup_restore_dialog.slint` row restore selection.
+///
+/// Restores the selected `.bak` / `.bak.<n>` file back to the main `.yeban`
+/// project path (quarantining any corrupt main file first) so that subsequent
+/// saves write to the main project rather than overwriting the backup itself.
 pub fn wire_backup_restore(ui: &MainWindow) {
     let weak = ui.as_weak();
     ui.on_backup_restore_select(move |idx: i32| {
@@ -2313,10 +2317,81 @@ pub fn wire_backup_restore(ui: &MainWindow) {
         let Some(selected) = slint::Model::row_data(&paths, row_idx) else {
             return;
         };
-        let path = std::path::PathBuf::from(selected.as_str());
+        let backup_path = std::path::PathBuf::from(selected.as_str());
         ui.set_backup_restore_open(false);
-        if !super::project_io::open_dropped_project(&ui, &path) {
-            update_toast(&ui, crate::trf!("从备份恢复失败：{}", path.display()));
+        let target_path = {
+            let explicit = ui.get_backup_restore_project_path();
+            let p = std::path::PathBuf::from(explicit.as_str());
+            if !explicit.is_empty() && !crate::autosave::is_backup_path(&p) {
+                p
+            } else if let Some(derived) = crate::autosave::project_path_from_backup(&backup_path) {
+                derived
+            } else {
+                update_toast(
+                    &ui,
+                    crate::trf!("无法推导主工程路径：{}", backup_path.display()),
+                );
+                return;
+            }
+        };
+        if let Err(err) = crate::open::open_project_document_file(
+            &backup_path,
+            &crate::open::ProjectOpenOptions::default(),
+        ) {
+            update_toast(
+                &ui,
+                crate::trf!(
+                    "备份文件损坏，无法恢复：{} ({})",
+                    backup_path.display(),
+                    err
+                ),
+            );
+            return;
+        }
+        if target_path.exists() {
+            let mut quarantine = target_path.with_extension("yeban.corrupt");
+            let mut suffix = 1u32;
+            while quarantine.exists() {
+                quarantine = target_path.with_extension(format!("yeban.corrupt.{suffix}"));
+                suffix += 1;
+            }
+            if let Err(err) = std::fs::copy(&target_path, &quarantine) {
+                update_toast(
+                    &ui,
+                    crate::trf!("无法备份原工程文件：{} ({})", target_path.display(), err),
+                );
+                return;
+            }
+        }
+        if let Err(err) = std::fs::copy(&backup_path, &target_path) {
+            update_toast(
+                &ui,
+                crate::trf!(
+                    "从备份恢复失败：{} → {} ({})",
+                    backup_path.display(),
+                    target_path.display(),
+                    err
+                ),
+            );
+            return;
+        }
+        if !super::project_io::open_dropped_project(&ui, &target_path) {
+            update_toast(
+                &ui,
+                crate::trf!("从备份恢复失败：{}", target_path.display()),
+            );
+        } else {
+            update_toast(
+                &ui,
+                crate::trf!(
+                    "已从备份 {} 恢复至 {}",
+                    backup_path
+                        .file_name()
+                        .and_then(|n| n.to_str())
+                        .unwrap_or("backup"),
+                    target_path.display()
+                ),
+            );
         }
     });
 }
@@ -4286,14 +4361,43 @@ impl ProductionLoop {
         } else {
             None
         };
+        let running_changed = running_now != self.fader_running;
         let fader_values = if !ui.get_mixer_drag_active()
             && !view.automation_lanes.is_empty()
-            && (position_changed || running_now != self.fader_running)
+            && (position_changed || running_changed)
         {
             self.fader_running = running_now;
             engine.track_volume_mirror_at_with_project(
                 view,
                 project,
+                transport.position_ticks,
+                running_now,
+            )
+        } else {
+            None
+        };
+        let pan_values = if !ui.get_mixer_drag_active()
+            && !view.automation_lanes.is_empty()
+            && (position_changed || running_changed)
+        {
+            engine.track_pan_mirror_at_with_project(
+                view,
+                project,
+                transport.position_ticks,
+                running_now,
+            )
+        } else {
+            None
+        };
+        let device_param_updates = if !ui.get_mixer_drag_active()
+            && !view.automation_lanes.is_empty()
+            && running_now
+            && position_changed
+        {
+            let sel_track = ui.get_selected_track_id();
+            engine.device_param_mirror_at(
+                project,
+                sel_track.as_str(),
                 transport.position_ticks,
                 running_now,
             )
@@ -4392,6 +4496,12 @@ impl ProductionLoop {
         }
         if let Some(values) = fader_values {
             apply_track_volume_mirror(ui, &values);
+        }
+        if let Some(pans) = pan_values {
+            apply_track_pan_mirror(ui, &pans);
+        }
+        if let Some(updates) = device_param_updates {
+            apply_device_param_mirror(ui, &updates);
         }
         if let Some(at_tick) = end_stop_at {
             emit_module_receipt(
@@ -4829,8 +4939,23 @@ pub(super) fn wire_transport_with_wiring(
     let toggle_head = Rc::clone(&head_stop);
     ui.on_toggle_play(move || {
         let _input_latency = crate::ui_latency::InputResponseGuard::start("transport-play");
-        if toggle.try_borrow().is_ok() {
-            stop_transport_recording();
+        let stopped_recording = if toggle.try_borrow().is_ok() {
+            stop_transport_recording()
+        } else {
+            false
+        };
+        if stopped_recording {
+            if let Ok(mut engine) = toggle.try_borrow_mut() {
+                let reading = engine.stop_nonblocking();
+                toggle_head.set(Some(std::time::Instant::now()));
+                let dispatch = engine.last_transport_dispatch();
+                drop(engine);
+                if let Some(ui) = toggle_ui.upgrade() {
+                    apply_transport(&ui, reading);
+                    report_transport_dispatch(&ui, dispatch);
+                }
+            }
+            return;
         }
         let Ok(mut engine) = toggle.try_borrow_mut() else {
             eprintln!("[yeban-app] 忽略 toggle-play：引擎正被同一线程借用（重入）⇒ 本次按键无效");

@@ -199,12 +199,17 @@ impl AutomationEdit {
                 |(min, max)| serde_json::json!({ "min": min, "max": max }),
             ),
         );
+        const MAX_ECHOED_POINTS: usize = 64;
+        let points_truncated = self.points.len() > MAX_ECHOED_POINTS;
+        let writes_truncated = self.writes.len() > MAX_ECHOED_POINTS;
         lane.insert("pointCount".to_owned(), Value::from(self.points.len()));
+        lane.insert("pointsTruncated".to_owned(), Value::from(points_truncated));
         lane.insert(
             "points".to_owned(),
             Value::Array(
                 self.points
                     .iter()
+                    .take(MAX_ECHOED_POINTS)
                     .map(|point| {
                         serde_json::json!({
                             "id": point.id.to_canonical_string(),
@@ -231,6 +236,7 @@ impl AutomationEdit {
         let written_points: Vec<Value> = self
             .writes
             .iter()
+            .take(MAX_ECHOED_POINTS)
             .map(|w| {
                 serde_json::json!({
                     "pointId": w.point_id.to_canonical_string(),
@@ -243,6 +249,7 @@ impl AutomationEdit {
                 })
             })
             .collect();
+        let written_count = self.writes.len();
 
         let mut data = serde_json::json!({
             "trackId": self.track_id.to_canonical_string(),
@@ -263,7 +270,8 @@ impl AutomationEdit {
                 "entry": extension_pure::AUTOMATION_ENTRY,
             },
             "written": written.map_or(Value::Null, Value::from),
-            "writtenCount": written_points.len(),
+            "writtenCount": written_count,
+            "writtenPointsTruncated": writes_truncated,
             "writtenPoints": written_points,
             "valuesAfter": self.values_after.as_ref().map_or(Value::Null, |values| {
                 Value::Array(values.iter().map(|reading| reading.to_value()).collect())
@@ -1235,12 +1243,17 @@ fn parse_point(
     if let Some((min, max)) = domain
         && (value < min || value > max)
     {
-        return Err(
-            fault_json!(out_of_range, format!("`point.value` {value} 越出本泳道的有效取值域 [{min}, {max}]"), "field": "point.value",
-                "value": value,
-                "domainMin": min,
-                "domainMax": max,),
-        );
+        return Err(fault_json!(
+            out_of_range,
+            format!("`point.value` {value} 越出本泳道的有效取值域 [{min}, {max}]"),
+            "field": "point.value",
+            "value": value,
+            "min": min,
+            "max": max,
+            "domainMin": min,
+            "domainMax": max,
+            "validRange": { "min": min, "max": max },
+        ));
     }
     let point_id = match arguments.get("pointId") {
         Some(raw) => {

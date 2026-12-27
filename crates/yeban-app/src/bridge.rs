@@ -5887,7 +5887,7 @@ pub fn acoustic_kit_sample_status(
     preset: &yeban_theory::DrumStylePreset,
 ) -> AcousticKitSampleStatus {
     match acoustic_kit_sample_inventory(preset) {
-        Err(_) if preset.kit_family != yeban_theory::KitFamily::Acoustic => {
+        Err(_) if preset.kit_family == yeban_theory::KitFamily::Electronic => {
             AcousticKitSampleStatus::NotAcoustic
         }
         Err(reason) => AcousticKitSampleStatus::Unreadable {
@@ -8005,8 +8005,7 @@ impl ViewState {
         let topology_unchanged = self.project_id.parse::<EntityId>().ok() == Some(project.id)
             && self.ticks_per_pixel == ticks_per_pixel
             && self.bar_length_ticks == bar_ticks
-            && !self.has_meter_changes
-            && project.time_signature_map.is_empty()
+            && project.time_signature_map.is_empty() == !self.has_meter_changes
             && self.tracks.len() == display_ids.len()
             && self.clips.len() == total_clips
             && self.sections.len() == project.sections.len()
@@ -10422,6 +10421,33 @@ pub fn device_rack_projection_in(
                             max_db,
                         });
                     }
+                }
+                None if matches!(
+                    device.kind,
+                    DeviceKind::ExternalEffect | DeviceKind::ExternalInstrument
+                ) =>
+                {
+                    let writable = DeviceWritableParamView {
+                        name: param.name.clone(),
+                        label: param.name.clone(),
+                        value: param.value.clamp(0.0, 1.0),
+                        min: 0.0,
+                        max: 1.0,
+                        unit: param.unit.clone().unwrap_or_default(),
+                        param_index,
+                    };
+                    if first_writable.is_none() {
+                        first_writable = Some(writable.clone());
+                    } else if second_writable.is_none() {
+                        second_writable = Some(writable.clone());
+                    } else {
+                        extra_writable.push(writable.clone());
+                    }
+                    recognised_parts.push(format!(
+                        "{} {}",
+                        writable.label,
+                        device_param_value_text(&writable),
+                    ));
                 }
                 None => {
                     unrecognised_parts.push(param.name.clone());

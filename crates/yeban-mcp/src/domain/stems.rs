@@ -1423,7 +1423,7 @@ fn export_with_sink(
     progress: &mut (dyn FnMut(&StemProgress) + Send),
     confirmed_overwrite_targets: Option<&[PathBuf]>,
 ) -> Result<StemBatch, Fault> {
-    let has_progress_sink = sink.is_some();
+    let _has_progress_sink = sink.is_some();
     store::guard_directory_output(&request.out_dir, Some(project_path))?;
     enforce_windows_path_limit(&request.out_dir, request)?;
     if let Some(ids) = &request.track_ids {
@@ -1708,15 +1708,12 @@ fn export_with_sink(
     // T2-1：有界多轨波次并行渲染（最多 4 线程并发，按原轨序确定性汇总、去重与落盘）。
     // 每波次内存峰值有界（<= max_workers 条 WAV 缓冲），落盘后立即释放 `artifact.bytes`；
     // 取消/报错时同样遵守 T-FIX-2016182 零提交约定（清理全部暂存，旧文件不动）。
+    // Bounded parallel stem rendering (up to 8 workers, deterministic join order).
+    // Previously `total <= 8 && has_progress_sink` forced serial execution for GUI exports.
     let max_workers = std::thread::available_parallelism()
         .map_or(1, std::num::NonZeroUsize::get)
-        .clamp(1, 4)
-        // T-FIX-2016751: keep serial order only when a GUI progress sink is driving line-by-line UI.
-        .min(if total <= 8 && has_progress_sink {
-            1
-        } else {
-            4
-        });
+        .clamp(1, 8)
+        .min(total.max(1));
     let render_single_stem =
         |position: usize, track_id: EntityId, name: String, path: PathBuf, kind: &StemKind| {
             let mut stem_project = project_without_audition(project);

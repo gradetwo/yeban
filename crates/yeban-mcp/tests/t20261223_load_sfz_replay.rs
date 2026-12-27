@@ -103,10 +103,27 @@ fn load_sfz_same_idempotency_key_replays_envelope() {
         "第二次必须返回重放信封而不是裸 ToolResponse: {second}"
     );
     assert_eq!(
-        second.pointer("/response/result/data"),
-        Some(&first_data),
-        "重放的载荷必须与首次 data 一致"
+        second.get("replayed"),
+        Some(&serde_json::Value::Bool(true)),
+        "第二次必须标记 replayed: true: {second}"
     );
+    assert_eq!(
+        second.get("status"),
+        first.get("status"),
+        "重放信封必须与首次 status 同形"
+    );
+    assert_eq!(
+        second.get("content"),
+        first.get("content"),
+        "重放信封必须与首次 content 同形"
+    );
+    let second_data = second
+        .get("data")
+        .and_then(|v| v.as_object())
+        .expect("重放的顶层 data 必须保留对象形状");
+    for (k, v) in first_data.as_object().expect("first data obj") {
+        assert_eq!(second_data.get(k), Some(v), "重放 data.{k} 必须与首次一致");
+    }
 
     let _ = std::fs::remove_dir_all(&dir);
 }

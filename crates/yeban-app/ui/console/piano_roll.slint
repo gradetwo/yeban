@@ -257,14 +257,14 @@ export component PianoRoll inherits Rectangle {
         y: Tokens.space-2;
         width: max(0px, parent.width - 432px - 362px);
         height: 20px;
-        text: root.edit-status-shown ? root.edit-status : @tr("吸附 {} · PPQ 960 · {}", root.snap-enabled ? root.grid-label : "OFF", root.pitch-range-label);
+        text: root.edit-status-shown ? root.edit-status : @tr("吸附 {} · PPQ 960 · {}", root.snap-enabled ? root.grid-label : @tr("关"), root.pitch-range-label);
         color: Tokens.ink-2;
         font-size: Tokens.font-size-xs;
         overflow: elide;
         accessible-role: text;
         accessible-id: "piano-roll-status";
         accessible-label: @tr("卷帘吸附与音域状态");
-        accessible-value: root.edit-status-shown ? root.edit-status : @tr("吸附 {} · PPQ 960 · {}", root.snap-enabled ? root.grid-label : "OFF", root.pitch-range-label);
+        accessible-value: root.edit-status-shown ? root.edit-status : @tr("吸附 {} · PPQ 960 · {}", root.snap-enabled ? root.grid-label : @tr("关"), root.pitch-range-label);
     }
 
     HorizontalLayout {
@@ -494,11 +494,13 @@ export component PianoRoll inherits Rectangle {
         }
 
         for bar_i in root.bar-count : Rectangle {
-            x: Tokens.space-5 + bar_i * root.bar-px - root.bar-phase;
+            x: 48px + bar_i * root.bar-px - root.bar-phase;
             y: 0;
             width: max(0px, root.bar-px);
             height: parent.height;
             background: transparent;
+            visible: (48px + bar_i * root.bar-px - root.bar-phase + root.bar-px) > 48px
+                && (48px + bar_i * root.bar-px - root.bar-phase) < (parent.width - 198px);
 
             Rectangle {
                 x: 0;
@@ -528,13 +530,21 @@ export component PianoRoll inherits Rectangle {
             }
         }
 
+        Rectangle {
+            x: parent.width - 198px;
+            y: 0;
+            width: 198px;
+            height: parent.height;
+            background: Tokens.bg-panel-alt;
+            z: 1;
+        }
         HorizontalLayout {
             x: parent.width - 196px;
             y: 2px;
             width: 194px;
             height: 14px;
             spacing: 2px;
-            z: 1;
+            z: 2;
 
             UiMonoText {
                 width: 42px;

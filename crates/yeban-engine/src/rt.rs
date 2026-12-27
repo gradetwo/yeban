@@ -1229,7 +1229,8 @@ impl EngineRuntime {
                 let (dim, mono, side) = self.monitor.snapshot();
                 let (solo_mode, cue_gain, cue_mute, talkback_active, talkback_dim, monitor_level) =
                     self.monitor.snapshot_cue();
-                if channels >= 4 {
+                let cue_on_main = self.monitor.cue_audition_on_main();
+                if channels >= 4 || (channels == 2 && cue_on_main) {
                     if solo_mode == SoloMode::Sip || !self.cue_has_solo_tap {
                         self.cue_scratch_l[..n].copy_from_slice(&left[..n]);
                         self.cue_scratch_r[..n].copy_from_slice(&right[..n]);
@@ -1240,6 +1241,10 @@ impl EngineRuntime {
                         cue_gain,
                         cue_mute,
                     );
+                    if channels == 2 && cue_on_main {
+                        left[..n].copy_from_slice(&self.cue_scratch_l[..n]);
+                        right[..n].copy_from_slice(&self.cue_scratch_r[..n]);
+                    }
                 }
                 let effective_dim = dim || (talkback_active && talkback_dim);
                 let effective_bus_gain = bus_gain * monitor_level;

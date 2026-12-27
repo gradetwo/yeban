@@ -738,6 +738,10 @@ struct RealtimeAutomationPlan {
     compiled_lanes: BTreeMap<AutomationTarget, yeban_model::CompiledAutomationLane>,
     /// 仅包含拥有 `TrackVolume` 预编译泳道的轨道 `canonical_id -> EntityId`，避免 60Hz 推子镜像逐轨解析 ULID。
     volume_track_ids: BTreeMap<String, EntityId>,
+    /// Tracks with `TrackPan` compiled lanes (`canonical_id -> EntityId`).
+    pan_track_ids: BTreeMap<String, EntityId>,
+    /// Active `DeviceParam` targets for 60Hz device-card playback follow.
+    has_device_param_lanes: bool,
     unapplied: UnappliedAutomationLanes,
     batch: Vec<EngineEvent>,
 }
@@ -749,6 +753,8 @@ impl RealtimeAutomationPlan {
         let pan_law = PanLaw::from_model(project.audio_config.pan_law);
         let mut compiled_lanes = BTreeMap::new();
         let mut volume_track_ids = BTreeMap::new();
+        let mut pan_track_ids = BTreeMap::new();
+        let mut has_device_param_lanes = false;
         for track in project.tracks.values() {
             for (target, lane) in &track.automation_lanes {
                 if lane.read_enabled
@@ -759,8 +765,17 @@ impl RealtimeAutomationPlan {
                         *target,
                         yeban_model::CompiledAutomationLane::from_lane(lane),
                     );
-                    if let AutomationTarget::TrackVolume { track_id } = *target {
-                        volume_track_ids.insert(track_id.to_canonical_string(), track_id);
+                    match *target {
+                        AutomationTarget::TrackVolume { track_id } => {
+                            volume_track_ids.insert(track_id.to_canonical_string(), track_id);
+                        }
+                        AutomationTarget::TrackPan { track_id } => {
+                            pan_track_ids.insert(track_id.to_canonical_string(), track_id);
+                        }
+                        AutomationTarget::DeviceParam { .. } => {
+                            has_device_param_lanes = true;
+                        }
+                        _ => {}
                     }
                 }
             }
@@ -945,6 +960,8 @@ impl RealtimeAutomationPlan {
             targets,
             compiled_lanes,
             volume_track_ids,
+            pan_track_ids,
+            has_device_param_lanes,
             unapplied,
             batch: vec![EngineEvent::Idle; batch_capacity],
         }
@@ -2638,7 +2655,7 @@ impl EngineHost {
         let stats = runtime.stats();
 
         self.sync_monitor_controls(&runtime);
-        self.sync_input_monitor_controls(&runtime);
+        self.sync_input_monitor_controls(&mut runtime);
         self.carry_input_monitor_handover(&mut runtime);
         self.restore_band_solo(&mut runtime);
 
@@ -2745,7 +2762,7 @@ impl EngineHost {
         }
 
         self.sync_monitor_controls(&runtime);
-        self.sync_input_monitor_controls(&runtime);
+        self.sync_input_monitor_controls(&mut runtime);
         self.carry_input_monitor_handover(&mut runtime);
         self.restore_band_solo(&mut runtime);
 
@@ -4089,6 +4106,93 @@ impl EngineHost {
         )
     }
 
+    /// Evaluates 60 Hz mixer pan mirror values at `tick` (O(Tracks) amortized).
+    #[must_use]
+    pub fn track_pan_mirror_at_with_project(
+        &mut self,
+        view: &crate::bridge::ViewState,
+        project: Option<&YebanProjectV1>,
+        tick: u64,
+        playing: bool,
+    ) -> Option<Vec<f32>> {
+        let plan = self.automation_plan.as_mut()?;
+        if plan.pan_track_ids.is_empty() {
+            return None;
+        }
+        let has_pan = playing && !plan.pan_track_ids.is_empty();
+        Some(
+            view.tracks
+                .iter()
+                .map(|track| {
+                    let base_pan = project
+                        .and_then(|p| {
+                            track
+                                .id
+                                .parse::<EntityId>()
+                                .ok()
+                                .and_then(|id| p.tracks.get(&id))
+                                .map(|t| t.pan)
+                        })
+                        .unwrap_or(track.pan);
+                    if !has_pan {
+                        return base_pan;
+                    }
+                    let Some(&track_id) = plan.pan_track_ids.get(track.id.as_str()) else {
+                        return base_pan;
+                    };
+                    plan.compiled_lanes
+                        .get_mut(&AutomationTarget::TrackPan { track_id })
+                        .and_then(|compiled| compiled.value_at(tick))
+                        .unwrap_or(base_pan)
+                        .clamp(-1.0, 1.0)
+                })
+                .collect(),
+        )
+    }
+
+    /// Evaluates active `DeviceParam` automation values for `selected_track_id` at `tick`.
+    /// Returns `(device_id, param_name_lower, value)` tuples for in-place UI updates.
+    #[must_use]
+    pub fn device_param_mirror_at(
+        &mut self,
+        project: Option<&YebanProjectV1>,
+        selected_track_id: &str,
+        tick: u64,
+        playing: bool,
+    ) -> Option<Vec<(String, String, f32)>> {
+        if !playing {
+            return None;
+        }
+        let project = project?;
+        let plan = self.automation_plan.as_mut()?;
+        if !plan.has_device_param_lanes {
+            return None;
+        }
+        let track_id = selected_track_id.parse::<EntityId>().ok()?;
+        let track = project.tracks.get(&track_id)?;
+        let mut updates = Vec::new();
+        for (target, compiled) in &mut plan.compiled_lanes {
+            if let AutomationTarget::DeviceParam {
+                track_id: t,
+                slot_index,
+                param_index,
+            } = *target
+                && t == track_id
+                && let Some(device) = track.devices.get(slot_index)
+                && let Some(param) = device.params.get(param_index)
+                && let Some(val) = compiled.value_at(tick)
+                && val.is_finite()
+            {
+                updates.push((
+                    device.id.to_canonical_string(),
+                    param.name.to_ascii_lowercase(),
+                    val,
+                ));
+            }
+        }
+        (!updates.is_empty()).then_some(updates)
+    }
+
     /// ⭐ **`#259` 的读数**：最近一跳**实时引擎不执行**的自动化泳道**总数**（gauge）。
     #[must_use]
     pub const fn automation_unapplied(&self) -> u64 {
@@ -4353,10 +4457,23 @@ impl EngineHost {
         }
         let (consumer, retire) = match handover {
             Some(carry) => (Some(carry.consumer), Some(carry.retire)),
-            None => (
+            None => match (
                 self.input_monitor_handover_consumer.take(),
                 self.input_monitor_retire_producer.take(),
-            ),
+            ) {
+                (Some(c), Some(r)) => (Some(c), Some(r)),
+                _ => {
+                    let (new_prod, new_cons) =
+                        input_monitor_handover_channel(INPUT_MONITOR_HANDOVER_CAPACITY);
+                    let (new_retire_prod, new_retire_queue) =
+                        input_monitor_retire_channel(INPUT_MONITOR_RETIRE_CAPACITY);
+                    if let Some(tap) = self.input_monitor_tap.as_ref() {
+                        tap.rebind_handover(new_prod);
+                    }
+                    self.input_monitor_retire_queue = Some(new_retire_queue);
+                    (Some(new_cons), Some(new_retire_prod))
+                }
+            },
         };
         if let (Some(consumer), Some(retire)) = (consumer, retire) {
             runtime.attach_input_monitor_handover(consumer, retire);
@@ -4389,11 +4506,10 @@ impl EngineHost {
         self.input_monitor_controls.status()
     }
 
-    /// 把宿主记住的监听开关拷进新运行时的那一份，并把宿主的句柄换成新运行时的
-    fn sync_input_monitor_controls(&mut self, runtime: &EngineRuntime) {
-        let controls = std::sync::Arc::clone(runtime.input_monitor_controls());
-        controls.copy_from(&self.input_monitor_controls);
-        self.input_monitor_controls = controls;
+    /// Keep ONE persistent `Arc<InputMonitorControls>` shared across all runtime
+    /// generations so existing `InputMonitorProducer`s never become orphaned.
+    fn sync_input_monitor_controls(&mut self, runtime: &mut EngineRuntime) {
+        runtime.attach_input_monitor_controls(std::sync::Arc::clone(&self.input_monitor_controls));
         if let Some(tap) = self.input_monitor_tap.as_ref() {
             tap.set_controls(std::sync::Arc::clone(&self.input_monitor_controls));
         }

@@ -2,14 +2,10 @@
 
 #![allow(unsafe_code)]
 
-#[cfg(unix)]
 use std::io::{BufRead, BufReader, Write as _};
 use std::path::{Path, PathBuf};
-use std::process::ChildStdin;
-#[cfg(unix)]
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
-#[cfg(unix)]
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -117,6 +113,10 @@ struct Mapping {
     ptr: *mut u8,
     #[cfg(unix)]
     bytes: usize,
+    #[cfg(windows)]
+    map_handle: *mut std::ffi::c_void,
+    #[cfg(windows)]
+    file_handle: *mut std::ffi::c_void,
     path: PathBuf,
     remove_on_drop: bool,
 }
@@ -134,6 +134,20 @@ impl Drop for Mapping {
             // SAFETY: ptr/bytes 来自本结构体成功 mmap 的同一段，且只 munmap 一次。
             unsafe {
                 munmap(self.ptr.cast::<std::ffi::c_void>(), self.bytes);
+            }
+        }
+        #[cfg(windows)]
+        {
+            // SAFETY: ptr/map_handle/file_handle come from this struct's successful
+            // MapViewOfFile / CreateFileMappingW / CreateFileW calls and are closed once.
+            unsafe {
+                UnmapViewOfFile(self.ptr.cast::<std::ffi::c_void>());
+                if !self.map_handle.is_null() {
+                    CloseHandle(self.map_handle);
+                }
+                if !self.file_handle.is_null() {
+                    CloseHandle(self.file_handle);
+                }
             }
         }
         if self.remove_on_drop {
@@ -164,10 +178,123 @@ unsafe extern "C" {
     fn munmap(addr: *mut std::ffi::c_void, len: usize) -> std::ffi::c_int;
 }
 
-#[cfg(not(unix))]
+#[cfg(windows)]
+unsafe extern "system" {
+    fn CreateFileW(
+        name: *const u16,
+        desired_access: u32,
+        share_mode: u32,
+        security_attributes: *const std::ffi::c_void,
+        creation_disposition: u32,
+        flags_and_attributes: u32,
+        template_file: *mut std::ffi::c_void,
+    ) -> *mut std::ffi::c_void;
+    fn CreateFileMappingW(
+        file: *mut std::ffi::c_void,
+        attributes: *const std::ffi::c_void,
+        protect: u32,
+        max_size_high: u32,
+        max_size_low: u32,
+        name: *const u16,
+    ) -> *mut std::ffi::c_void;
+    fn MapViewOfFile(
+        map: *mut std::ffi::c_void,
+        access: u32,
+        offset_high: u32,
+        offset_low: u32,
+        bytes: usize,
+    ) -> *mut std::ffi::c_void;
+    fn UnmapViewOfFile(base: *const std::ffi::c_void) -> i32;
+    fn CloseHandle(handle: *mut std::ffi::c_void) -> i32;
+    fn GetLastError() -> u32;
+}
+
+#[cfg(windows)]
+fn map_file_windows(
+    path: &Path,
+    bytes: usize,
+) -> Result<(*mut u8, *mut std::ffi::c_void, *mut std::ffi::c_void), HostError> {
+    use std::os::windows::ffi::OsStrExt as _;
+    const GENERIC_READ: u32 = 0x8000_0000;
+    const GENERIC_WRITE: u32 = 0x4000_0000;
+    const FILE_SHARE_READ: u32 = 0x0000_0001;
+    const FILE_SHARE_WRITE: u32 = 0x0000_0002;
+    const OPEN_EXISTING: u32 = 3;
+    const FILE_ATTRIBUTE_NORMAL: u32 = 0x80;
+    const PAGE_READWRITE: u32 = 0x04;
+    const FILE_MAP_WRITE: u32 = 0x0002;
+    const FILE_MAP_READ: u32 = 0x0004;
+    const INVALID_HANDLE_VALUE: *mut std::ffi::c_void = -1isize as *mut std::ffi::c_void;
+
+    let wide: Vec<u16> = path
+        .as_os_str()
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
+    // SAFETY: wide is NUL-terminated UTF-16; OPEN_EXISTING opens the validated ring file.
+    let file_handle = unsafe {
+        CreateFileW(
+            wide.as_ptr(),
+            GENERIC_READ | GENERIC_WRITE,
+            FILE_SHARE_READ | FILE_SHARE_WRITE,
+            std::ptr::null(),
+            OPEN_EXISTING,
+            FILE_ATTRIBUTE_NORMAL,
+            std::ptr::null_mut(),
+        )
+    };
+    if file_handle.is_null() || file_handle == INVALID_HANDLE_VALUE {
+        // SAFETY: reads thread-local Win32 error code.
+        let code = unsafe { GetLastError() };
+        return Err(HostError::IsolationUnavailable(format!(
+            "打开实时共享内存文件失败（Win32 错误 {code}）"
+        )));
+    }
+    let max_high = ((bytes as u64) >> 32) as u32;
+    let max_low = bytes as u32;
+    // SAFETY: file_handle is a valid open file handle; bytes matches validated file size.
+    let map_handle = unsafe {
+        CreateFileMappingW(
+            file_handle,
+            std::ptr::null(),
+            PAGE_READWRITE,
+            max_high,
+            max_low,
+            std::ptr::null(),
+        )
+    };
+    if map_handle.is_null() {
+        // SAFETY: reads error code and closes the file handle created above.
+        let code = unsafe {
+            let c = GetLastError();
+            CloseHandle(file_handle);
+            c
+        };
+        return Err(HostError::IsolationUnavailable(format!(
+            "创建实时共享内存映射失败（Win32 错误 {code}）"
+        )));
+    }
+    // SAFETY: map_handle is valid and bytes <= mapped section size.
+    let ptr = unsafe { MapViewOfFile(map_handle, FILE_MAP_WRITE | FILE_MAP_READ, 0, 0, bytes) };
+    if ptr.is_null() {
+        // SAFETY: reads error code and cleans up handles created above.
+        let code = unsafe {
+            let c = GetLastError();
+            CloseHandle(map_handle);
+            CloseHandle(file_handle);
+            c
+        };
+        return Err(HostError::IsolationUnavailable(format!(
+            "映射实时共享内存视图失败（Win32 错误 {code}）"
+        )));
+    }
+    Ok((ptr.cast::<u8>(), map_handle, file_handle))
+}
+
+#[cfg(not(any(unix, windows)))]
 fn map_file(_path: &Path, _bytes: usize) -> Result<*mut u8, HostError> {
     Err(HostError::IsolationUnavailable(
-        "实时插件宿主当前只在 Unix 落地".to_owned(),
+        "实时插件宿主当前只在 Unix/Windows 落地".to_owned(),
     ))
 }
 
@@ -229,19 +356,51 @@ impl SharedRealtime {
         file.set_len(bytes as u64)
             .map_err(|e| HostError::IsolationUnavailable(format!("实时 shm set_len 失败: {e}")))?;
         drop(file);
-        let ptr = map_file(&path, bytes)?;
+        #[cfg(unix)]
+        let (ptr, mapping) = {
+            let ptr = map_file(&path, bytes)?;
+            (
+                ptr,
+                Mapping {
+                    ptr,
+                    bytes,
+                    path,
+                    remove_on_drop: true,
+                },
+            )
+        };
+        #[cfg(windows)]
+        let (ptr, mapping) = {
+            let (ptr, map_handle, file_handle) = map_file_windows(&path, bytes)?;
+            (
+                ptr,
+                Mapping {
+                    ptr,
+                    map_handle,
+                    file_handle,
+                    path,
+                    remove_on_drop: true,
+                },
+            )
+        };
+        #[cfg(not(any(unix, windows)))]
+        let (ptr, mapping) = {
+            let ptr = map_file(&path, bytes)?;
+            (
+                ptr,
+                Mapping {
+                    ptr,
+                    path,
+                    remove_on_drop: true,
+                },
+            )
+        };
         // SAFETY: 刚新建并映射的整段可写；清零后再发布 magic。
         unsafe {
             std::ptr::write_bytes(ptr, 0, bytes);
         }
         let shm = Self {
-            map: Arc::new(Mapping {
-                ptr,
-                #[cfg(unix)]
-                bytes,
-                path,
-                remove_on_drop: true,
-            }),
+            map: Arc::new(mapping),
             frames,
             slots,
             slot_bytes,
@@ -263,15 +422,38 @@ impl SharedRealtime {
                 metadata.len()
             )));
         }
-        let ptr = map_file(&path, bytes)?;
-        let shm = Self {
-            map: Arc::new(Mapping {
+        #[cfg(unix)]
+        let mapping = {
+            let ptr = map_file(&path, bytes)?;
+            Mapping {
                 ptr,
-                #[cfg(unix)]
                 bytes,
                 path,
                 remove_on_drop: false,
-            }),
+            }
+        };
+        #[cfg(windows)]
+        let mapping = {
+            let (ptr, map_handle, file_handle) = map_file_windows(&path, bytes)?;
+            Mapping {
+                ptr,
+                map_handle,
+                file_handle,
+                path,
+                remove_on_drop: false,
+            }
+        };
+        #[cfg(not(any(unix, windows)))]
+        let mapping = {
+            let ptr = map_file(&path, bytes)?;
+            Mapping {
+                ptr,
+                path,
+                remove_on_drop: false,
+            }
+        };
+        let shm = Self {
+            map: Arc::new(mapping),
             frames,
             slots,
             slot_bytes: SLOT_HEADER_BYTES + frames * 16,
@@ -513,7 +695,6 @@ const fn fault_from_code(code: u32) -> Option<RealtimeFault> {
     }
 }
 
-#[cfg(unix)]
 fn rt_timeout() -> Duration {
     std::env::var(RT_TIMEOUT_ENV)
         .ok()
@@ -544,7 +725,13 @@ impl RealtimeHost {
         frames: usize,
         slots: usize,
     ) -> Result<Self, HostError> {
-        Self::spawn_command(ProbeMode::Plugin { path, class, kind }, frames, slots, None)
+        Self::spawn_command(
+            ProbeMode::Plugin { path, class, kind },
+            frames,
+            slots,
+            None,
+            48_000.0,
+        )
     }
 
     /// 启动真实 VST3，并在子进程 `LOAD` 后、`ACT` 前恢复工程里保存的插件状态。
@@ -561,6 +748,26 @@ impl RealtimeHost {
             frames,
             slots,
             state,
+            48_000.0,
+        )
+    }
+
+    /// 启动真实插件并按工程实际采样率 `ACT`（支持 44.1 / 48 / 96 kHz 等）。
+    pub fn spawn_with_state_and_rate(
+        path: &str,
+        class: Option<&str>,
+        kind: PluginKind,
+        frames: usize,
+        slots: usize,
+        state: Option<&PluginState>,
+        sample_rate: f64,
+    ) -> Result<Self, HostError> {
+        Self::spawn_command(
+            ProbeMode::Plugin { path, class, kind },
+            frames,
+            slots,
+            state,
+            sample_rate,
         )
     }
 
@@ -571,7 +778,7 @@ impl RealtimeHost {
                 "未知实时桩场景 `{scenario}`（只支持 gain/latency/crash/sleep）"
             )));
         }
-        Self::spawn_command(ProbeMode::Stub { scenario }, frames, slots, None)
+        Self::spawn_command(ProbeMode::Stub { scenario }, frames, slots, None, 48_000.0)
     }
 
     fn spawn_command(
@@ -579,22 +786,23 @@ impl RealtimeHost {
         frames: usize,
         slots: usize,
         state: Option<&PluginState>,
+        sample_rate: f64,
     ) -> Result<Self, HostError> {
-        #[cfg(not(unix))]
+        #[cfg(not(any(unix, windows)))]
         {
             match mode {
                 ProbeMode::Plugin { path, class, kind } => {
-                    let _ = (path, class, kind, frames, slots, state);
+                    let _ = (path, class, kind, frames, slots, state, sample_rate);
                 }
                 ProbeMode::Stub { scenario } => {
-                    let _ = (scenario, frames, slots, state);
+                    let _ = (scenario, frames, slots, state, sample_rate);
                 }
             }
-            Err(HostError::IsolationUnavailable(
-                "实时插件宿主当前只在 Unix 落地；⛔ 不回退进程内".to_owned(),
-            ))
+            return Err(HostError::IsolationUnavailable(
+                "实时插件宿主当前只在 Unix/Windows 落地；⛔ 不回退进程内".to_owned(),
+            ));
         }
-        #[cfg(unix)]
+        #[cfg(any(unix, windows))]
         {
             let shm = SharedRealtime::create(frames, slots)?;
             let probe = crate::probe::isolation_probe_path()?;
@@ -677,7 +885,7 @@ impl RealtimeHost {
                 &mut child,
                 &mut stdin,
                 &rx,
-                &format!("ACT\t{}\t{frames}", 48_000.0_f64),
+                &format!("ACT\t{sample_rate}\t{frames}"),
             )?;
             if activate != "OK" {
                 let _ = child.kill();
@@ -887,7 +1095,6 @@ impl Drop for RealtimeHost {
 }
 
 /// 十六进制编码（只给控制线程的 RESTORE 文本通道用；音频回调不调用）。
-#[cfg(unix)]
 fn hex_ascii(bytes: &[u8]) -> String {
     use std::fmt::Write as _;
     let mut out = String::with_capacity(bytes.len() * 2);
@@ -908,7 +1115,6 @@ enum ProbeMode<'a> {
     },
 }
 
-#[cfg(unix)]
 fn handshake(
     child: &mut Child,
     stdin: &mut ChildStdin,
@@ -944,7 +1150,6 @@ fn handshake(
     }
 }
 
-#[cfg(unix)]
 fn spawn_watchdog(
     mut child: Child,
     shm: SharedRealtime,

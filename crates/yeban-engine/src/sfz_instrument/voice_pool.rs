@@ -987,6 +987,7 @@ impl SfzVoicePool {
                 velocity,
                 region.group(),
                 region.note_polyphony(),
+                active_before,
             );
             self.enforce_polyphony(plan, region.group(), region.polyphony());
             match self.voices.iter().position(|voice| !voice.active) {
@@ -1137,21 +1138,19 @@ impl SfzVoicePool {
         velocity: u8,
         group: u32,
         policy: NotePolyphony,
+        active_before: u16,
     ) {
-        if policy.is_unlimited() && !policy.self_mask {
+        if policy.is_unlimited() {
             return;
         }
-        let unlimited_selfmask = policy.is_unlimited();
         let limit = policy.limit as usize;
-        let mut standing = self.standing_same_key(plan, note, group);
+        let mut standing = self.standing_same_key(plan, note, group, active_before);
         loop {
-            if !unlimited_selfmask && standing < limit {
+            if standing < limit {
                 break;
             }
-            if unlimited_selfmask && standing == 0 {
-                break;
-            }
-            let Some(victim) = self.note_polyphony_victim(plan, note, velocity, group, policy)
+            let Some(victim) =
+                self.note_polyphony_victim(plan, note, velocity, group, policy, active_before)
             else {
                 break;
             };
@@ -1166,11 +1165,18 @@ impl SfzVoicePool {
     }
 
     /// **同键在场声部数**（`note` ＋ `group`；只数未进入防咔哒淡出的 `active` 声部）。零分配、零 I/O。
-    fn standing_same_key(&self, plan: &PreparedSfz, note: u8, group: u32) -> usize {
+    fn standing_same_key(
+        &self,
+        plan: &PreparedSfz,
+        note: u8,
+        group: u32,
+        active_before: u16,
+    ) -> usize {
         (0..SFZ_VOICES_PER_TRACK)
             .filter(|index| {
                 let voice = self.voices[*index];
-                voice.is_active()
+                (active_before & (1u16 << *index)) != 0
+                    && voice.is_active()
                     && !self.fade[*index].is_fading()
                     && voice.note() == note
                     && self.voice_group(plan, *index) == Some(group)
@@ -1192,11 +1198,13 @@ impl SfzVoicePool {
         velocity: u8,
         group: u32,
         policy: NotePolyphony,
+        active_before: u16,
     ) -> Option<usize> {
         let mut best: Option<(u8, u64, usize)> = None;
         for index in 0..SFZ_VOICES_PER_TRACK {
             let voice = self.voices[index];
-            if !voice.is_active()
+            if (active_before & (1u16 << index)) == 0
+                || !voice.is_active()
                 || self.fade[index].is_fading()
                 || voice.note() != note
                 || self.voice_group(plan, index) != Some(group)

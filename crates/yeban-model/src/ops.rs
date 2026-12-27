@@ -2844,6 +2844,9 @@ impl Op {
                 new_point.validate()?;
                 let current = read_automation_point(doc, target, point_id)?;
                 self.reject_if(current != old_point.as_ref())?;
+                if old_point.is_none() && entity_id_exists_in_project(doc, *point_id) {
+                    return Err(ModelError::duplicate_entity_id(*point_id));
+                }
                 Ok(())
             }
             Self::RemoveAutomationPoint {
@@ -5340,6 +5343,45 @@ fn read_automation_point<'a>(
     Ok(doc
         .automation_lane(target)
         .and_then(|lane| lane.points.get(point_id)))
+}
+
+/// Returns `true` if `id` is already assigned to any entity in `doc`
+/// (matching `YebanProjectV1::validate_unique_entity_ids` namespaces).
+fn entity_id_exists_in_project(doc: &YebanProjectV1, id: EntityId) -> bool {
+    if !doc.id.is_nil() && doc.id == id {
+        return true;
+    }
+    for track in doc.tracks.values() {
+        if track.id == id
+            || track.devices.iter().any(|d| d.id == id)
+            || track
+                .lane_chains
+                .iter()
+                .any(|c| c.devices.iter().any(|d| d.id == id))
+            || track.clips.values().any(|p| p.id == id)
+            || track
+                .automation_lanes
+                .values()
+                .any(|l| l.points.contains_key(&id))
+        {
+            return true;
+        }
+    }
+    for entry in doc.clip_pool.values() {
+        if entry.id == id {
+            return true;
+        }
+        if let ClipContent::Midi { notes } = &entry.content
+            && notes.contains_key(&id)
+        {
+            return true;
+        }
+    }
+    doc.sections.contains_key(&id)
+        || doc.scenes.contains_key(&id)
+        || doc.markers.iter().any(|m| m.id == id)
+        || doc.routing_graph.edges.contains_key(&id)
+        || doc.routing_graph.nodes.contains(&id)
 }
 
 #[cfg(test)]

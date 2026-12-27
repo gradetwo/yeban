@@ -4076,6 +4076,7 @@ fn build_master_aligned_multi_pass(
     let mut advice: Option<String> = None;
     let mut prev_lufs: Option<f32> = None;
     let mut last_artifact: Option<RenderArtifact> = None;
+    let mut initial_peak_before: Option<f32> = None;
 
     for pass_idx in 1..=max_passes {
         let artifact = build_single_pass(
@@ -4088,6 +4089,11 @@ fn build_master_aligned_multi_pass(
             progress,
             pre_gain_db,
         )?;
+        if initial_peak_before.is_none() {
+            // Undo pass-1 pre-gain when reporting the raw pre-gain input peak.
+            let raw_scale = 10.0_f32.powf(-(pre_gain_db as f32) / 20.0);
+            initial_peak_before = Some(artifact.peak_before * raw_scale);
+        }
         let lufs = artifact.loudness.measured_lufs;
         let tp = artifact.true_peak_dbtp;
         let peak_db = if artifact.peak_after > 0.0 && artifact.peak_after.is_finite() {
@@ -4171,6 +4177,12 @@ fn build_master_aligned_multi_pass(
     }
 
     let mut final_artifact = last_artifact.expect("max_passes >= 1 guarantees at least one pass");
+    // Restore original caller request (pass_request cleared targetLufs/toleranceLu/maxPasses)
+    // and report the initial pre-gain peak for peak.before (ISS-MY4LB887-8A88EA / ISS-MY4LAZYL-4BEA4A).
+    final_artifact.request = request.clone();
+    if let Some(raw_peak) = initial_peak_before {
+        final_artifact.peak_before = raw_peak;
+    }
     final_artifact.loudness.target_lufs = Some(target_lufs);
     final_artifact.loudness.tolerance_lu = tol_lu;
     final_artifact.loudness.true_peak_ceiling_dbtp = Some(target_tp);

@@ -144,10 +144,34 @@ pub fn parse(arguments: &Map<String, Value>) -> Result<Query, Fault> {
     if let Some(value) = arguments.get("fields") {
         query.fields = parse_fields(value)?;
     }
-    if let Some(clip_id) = arguments.get("clipId").and_then(Value::as_str)
-        && !clip_id.trim().is_empty()
-    {
-        query.clip_id = Some(clip_id.trim().to_owned());
+    if let Some(value) = arguments.get("clipId") {
+        let Some(raw) = value.as_str() else {
+            return Err(fault_json!(
+                invalid_param,
+                "clipId 必须是 26 位 ULID 字符串",
+                "field": "clipId",
+                "reason": "invalidClipIdType",
+            ));
+        };
+        let trimmed = raw.trim();
+        if trimmed.is_empty() {
+            return Err(fault_json!(
+                invalid_param,
+                "clipId 不能为空字符串",
+                "field": "clipId",
+                "reason": "emptyClipId",
+            ));
+        }
+        if trimmed.parse::<yeban_model::EntityId>().is_err() {
+            return Err(fault_json!(
+                invalid_param,
+                format!("clipId `{trimmed}` 不是有效的 26 位 ULID"),
+                "field": "clipId",
+                "value": trimmed,
+                "reason": "invalidClipIdFormat",
+            ));
+        }
+        query.clip_id = Some(trimmed.to_owned());
     }
     if let Some(note_limit) = read_u64(arguments, "noteLimit")? {
         query.note_limit = Some(note_limit.max(1));
@@ -289,13 +313,19 @@ fn clip_pool_full_filtered(
     let mut returned_notes = 0usize;
     let mut has_more_notes = false;
     let offset = usize::try_from(query.note_offset).unwrap_or(usize::MAX);
+    const DEFAULT_CLIP_LIMIT: usize = 50;
+    const DEFAULT_NOTE_LIMIT: usize = 500;
+    let default_cap_applied =
+        query.note_limit.is_none() && query.clip_limit.is_none() && query.clip_id.is_none();
     let limit = query
         .note_limit
-        .map(|l| usize::try_from(l).unwrap_or(usize::MAX));
+        .map(|l| usize::try_from(l).unwrap_or(usize::MAX))
+        .or_else(|| default_cap_applied.then_some(DEFAULT_NOTE_LIMIT));
     let clip_offset = usize::try_from(query.clip_offset).unwrap_or(usize::MAX);
     let clip_limit = query
         .clip_limit
-        .map(|l| usize::try_from(l).unwrap_or(usize::MAX));
+        .map(|l| usize::try_from(l).unwrap_or(usize::MAX))
+        .or_else(|| default_cap_applied.then_some(DEFAULT_CLIP_LIMIT));
     let matching_clips: Vec<_> = project
         .clip_pool
         .iter()
@@ -349,6 +379,19 @@ fn clip_pool_full_filtered(
                             })
                             .collect(),
                     )
+                } else if query.omit_note_ids {
+                    // Strip ULID keys & `id` field when `omitNoteIds: true` without `compact: true`.
+                    Value::Array(
+                        slice
+                            .map(|(_, n)| {
+                                let mut obj = serialize_view(n, "serialize clip_pool note failed")?;
+                                if let Some(map) = obj.as_object_mut() {
+                                    map.remove("id");
+                                }
+                                Ok(obj)
+                            })
+                            .collect::<Result<Vec<_>, Fault>>()?,
+                    )
                 } else {
                     let mut nmap = Map::new();
                     for (nid, n) in slice {
@@ -359,21 +402,32 @@ fn clip_pool_full_filtered(
                     }
                     Value::Object(nmap)
                 };
+                let content_json = if query.compact || query.omit_note_ids {
+                    serde_json::json!({
+                        "type": "Midi",
+                        "format": if query.compact {
+                            if query.omit_note_ids { "compact4" } else { "compact" }
+                        } else {
+                            "full"
+                        },
+                        "totalNotes": clip_total,
+                        "notes": encoded_notes,
+                    })
+                } else {
+                    // Preserve native serde externally-tagged shape `{"Midi": {"notes": {...}}}`
+                    // for callers expecting standard project schema while still capping size.
+                    serde_json::json!({
+                        "Midi": {
+                            "notes": encoded_notes,
+                        }
+                    })
+                };
                 out.insert(
                     id_str.clone(),
                     serde_json::json!({
                         "id": id_str,
                         "name": entry.name,
-                        "content": {
-                            "type": "Midi",
-                            "format": if query.compact {
-                                if query.omit_note_ids { "compact4" } else { "compact" }
-                            } else {
-                                "full"
-                            },
-                            "totalNotes": clip_total,
-                            "notes": encoded_notes,
-                        },
+                        "content": content_json,
                     }),
                 );
             }
@@ -396,6 +450,7 @@ fn clip_pool_full_filtered(
                     "hasMore": has_more_notes,
                     "compact": query.compact,
                     "omitNoteIds": query.omit_note_ids,
+                    "defaultCapApplied": default_cap_applied,
                 })
             },
         );
@@ -406,6 +461,7 @@ fn clip_pool_full_filtered(
             "limit": clip_limit,
             "returned": returned_clips,
             "hasMore": has_more_clips,
+            "defaultCapApplied": default_cap_applied,
         })
     });
     Ok((Value::Object(out), notes_page, clips_page))
@@ -413,6 +469,33 @@ fn clip_pool_full_filtered(
 
 /// 返回 `data`：`{project, entities, page}`。
 pub fn data(project: &YebanProjectV1, query: &Query) -> Result<Value, Fault> {
+    if let Some(ref cid_str) = query.clip_id {
+        let cid = cid_str.parse::<yeban_model::EntityId>().map_err(|_| {
+            fault_json!(
+                invalid_param,
+                format!("clipId `{cid_str}` 不是有效的 26 位 ULID"),
+                "field": "clipId",
+                "value": cid_str,
+                "reason": "invalidClipIdFormat",
+            )
+        })?;
+        if !project.clip_pool.contains_key(&cid) {
+            let candidates: Vec<String> = project
+                .clip_pool
+                .keys()
+                .take(8)
+                .map(yeban_model::EntityId::to_canonical_string)
+                .collect();
+            return Err(fault_json!(
+                clip_not_found,
+                format!("片段 `{cid_str}` 不存在于 clip_pool"),
+                "field": "clipId",
+                "clipId": cid_str,
+                "reason": "clipNotFound",
+                "availableClipIds": candidates,
+            ));
+        }
+    }
     let total = project.tracks.len()
         + project.sections.len()
         + project.scenes.len()
@@ -425,14 +508,24 @@ pub fn data(project: &YebanProjectV1, query: &Query) -> Result<Value, Fault> {
     let page = entity_index_page(project, start, end);
 
     let mut root = Map::new();
-    let filter_clip_pool = query.fields.iter().any(|f| f == "clip_pool.full")
-        && (query.clip_id.is_some()
-            || query.note_limit.is_some()
-            || query.note_offset > 0
-            || query.clip_limit.is_some()
-            || query.clip_offset > 0
-            || query.compact
-            || query.omit_note_ids);
+    let has_clip_full = query.fields.iter().any(|f| f == "clip_pool.full");
+    let has_clip_pagination = query.clip_id.is_some()
+        || query.note_limit.is_some()
+        || query.note_offset > 0
+        || query.clip_limit.is_some()
+        || query.clip_offset > 0
+        || query.compact
+        || query.omit_note_ids;
+    let filter_clip_pool = has_clip_full;
+    if !has_clip_full && has_clip_pagination {
+        root.insert(
+            "warnings".to_owned(),
+            Value::Array(vec![serde_json::json!({
+                "code": "unusedPaginationParams",
+                "hint": "noteLimit/noteOffset/clipLimit/clipOffset/compact/omitNoteIds 仅在 fields 包含 \"clip_pool.full\" 时生效",
+            })]),
+        );
+    }
     let mut project_val = if filter_clip_pool {
         // Avoid serializing the entire unfiltered clip_pool before overwriting it.
         let without_full: Vec<String> = query

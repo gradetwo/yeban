@@ -2887,16 +2887,27 @@ pub fn retarget_autosave_target(ui: &MainWindow, path: &std::path::Path) {
     if crate::autosave::is_recovery_session_path(path) {
         cancel_pending_recovery_scan(ui);
         crate::autosave::set_current_target(None);
-        announce_autosave_notice(
-            ui,
-            format!(
-                "{}{}",
-                autosave_paused_status_prefix(),
-                crate::tr!("当前会话是从草稿恢复的，还没有磁盘落点，请先「保存」或「另存为」")
-            ),
-        );
+        if crate::autosave::current_recovered_draft().is_some() {
+            clear_autosave_pause_status(ui);
+            announce_autosave_notice(
+                ui,
+                crate::tr!(
+                    "当前会话是从草稿恢复的：后续编辑会继续自动保存到草稿，正式落盘请「保存」或「另存为」"
+                ),
+            );
+        } else {
+            announce_autosave_notice(
+                ui,
+                format!(
+                    "{}{}",
+                    autosave_paused_status_prefix(),
+                    crate::tr!("当前会话是从草稿恢复的，还没有磁盘落点，请先「保存」或「另存为」")
+                ),
+            );
+        }
         return;
     }
+    crate::autosave::clear_recovered_draft_tracking();
     crate::autosave::set_current_target(Some(path.to_path_buf()));
     clear_autosave_pause_status(ui);
     spawn_recovery_scan(ui, path, true);
@@ -3741,6 +3752,81 @@ pub(super) fn preview_track_volume(ui: &MainWindow, index: i32, volume_db: f32) 
     }
 }
 
+/// 60 Hz playback-follow writer for `TrackPan` automation lanes (in-place `VecModel` updates).
+pub(super) fn apply_track_pan_mirror(ui: &MainWindow, pans: &[f32]) {
+    let pans_model = ui.get_track_pans();
+    let pan_values_model = ui.get_track_pan_values();
+    if pans_model.row_count() != pans.len() || pan_values_model.row_count() != pans.len() {
+        return;
+    }
+    let tracks_model = ui.get_tracks();
+    let tracks = some_or_return!(
+        tracks_model
+            .as_any()
+            .downcast_ref::<VecModel<crate::ui::TrackData>>()
+    );
+    if tracks.row_count() != pans.len() {
+        return;
+    }
+    let pans_vec = pans_model
+        .as_any()
+        .downcast_ref::<VecModel<slint::SharedString>>();
+    let pan_values_vec = pan_values_model.as_any().downcast_ref::<VecModel<f32>>();
+    for (index, &pan) in pans.iter().enumerate() {
+        if !pan.is_finite() {
+            continue;
+        }
+        let pan = pan.clamp(-1.0, 1.0);
+        let Some(mut row) = tracks.row_data(index) else {
+            continue;
+        };
+        if row.pan.to_bits() == pan.to_bits() {
+            continue;
+        }
+        row.pan = pan;
+        tracks.set_row_data(index, row);
+        if let Some(vec) = pan_values_vec {
+            vec.set_row_data(index, pan);
+        }
+        if let Some(vec) = pans_vec {
+            vec.set_row_data(index, crate::bridge::pan_display(pan_millis_of(pan)).into());
+        }
+    }
+}
+
+/// 60 Hz playback-follow writer for `DeviceParam` automation lanes on the selected track.
+pub(super) fn apply_device_param_mirror(ui: &MainWindow, updates: &[(String, String, f32)]) {
+    let params_model = ui.get_device_params();
+    let Some(params_vec) = params_model
+        .as_any()
+        .downcast_ref::<VecModel<crate::ui::DeviceParamView>>()
+    else {
+        return;
+    };
+    let count = params_vec.row_count();
+    for (dev_id, param_name, value) in updates {
+        for idx in 0..count {
+            let Some(mut row) = params_vec.row_data(idx) else {
+                continue;
+            };
+            if row.device_id.as_str() != dev_id.as_str() {
+                continue;
+            }
+            if row.name.as_str() == param_name.as_str() && row.value.to_bits() != value.to_bits() {
+                row.value = *value;
+                row.value_text = format!("{value:.2}").into();
+                params_vec.set_row_data(idx, row);
+            } else if row.second_name.as_str() == param_name.as_str()
+                && row.second_value.to_bits() != value.to_bits()
+            {
+                row.second_value = *value;
+                row.second_value_text = format!("{value:.2}").into();
+                params_vec.set_row_data(idx, row);
+            }
+        }
+    }
+}
+
 /// 播放期的**推子跟随**写入面：把每一轨的当前 dB 一次写进三个消费面
 pub(super) fn apply_track_volume_mirror(ui: &MainWindow, volumes_db: &[f32]) {
     let volumes_model = ui.get_track_volumes();
@@ -4098,6 +4184,8 @@ pub(super) fn refresh_undo_window_mixer_scalar(
             pan: f32,
             mute: bool,
             solo: bool,
+            has_vol_auto: bool,
+            has_pan_auto: bool,
         },
         Track {
             id_text: String,
@@ -4106,6 +4194,8 @@ pub(super) fn refresh_undo_window_mixer_scalar(
             mute: bool,
             solo: bool,
             invert_polarity: bool,
+            has_vol_auto: bool,
+            has_pan_auto: bool,
         },
         NeedsFullMixerProjection,
     }
@@ -4114,24 +4204,27 @@ pub(super) fn refresh_undo_window_mixer_scalar(
         let Some(track) = project.tracks.get(&track_id) else {
             return ScalarSnapshot::NeedsFullMixerProjection;
         };
-        let has_active_mixer_auto = track.automation_lanes.values().any(|lane| {
+        let has_vol_auto = track.automation_lanes.values().any(|lane| {
             lane.read_enabled
                 && !lane.points.is_empty()
                 && matches!(
                     lane.target,
                     yeban_model::AutomationTarget::TrackVolume { .. }
-                        | yeban_model::AutomationTarget::TrackPan { .. }
                 )
         });
-        if has_active_mixer_auto {
-            return ScalarSnapshot::NeedsFullMixerProjection;
-        }
+        let has_pan_auto = track.automation_lanes.values().any(|lane| {
+            lane.read_enabled
+                && !lane.points.is_empty()
+                && matches!(lane.target, yeban_model::AutomationTarget::TrackPan { .. })
+        });
         if track_id == project.master_bus_track_id {
             ScalarSnapshot::Master {
                 volume_db: track.volume_db,
                 pan: track.pan,
                 mute: track.mute,
                 solo: track.solo,
+                has_vol_auto,
+                has_pan_auto,
             }
         } else {
             ScalarSnapshot::Track {
@@ -4141,6 +4234,8 @@ pub(super) fn refresh_undo_window_mixer_scalar(
                 mute: track.mute,
                 solo: track.solo,
                 invert_polarity: track.invert_polarity.unwrap_or(false),
+                has_vol_auto,
+                has_pan_auto,
             }
         }
     });
@@ -4151,9 +4246,15 @@ pub(super) fn refresh_undo_window_mixer_scalar(
             pan,
             mute,
             solo,
+            has_vol_auto,
+            has_pan_auto,
         }) => {
-            preview_master_volume(ui, volume_db);
-            preview_master_pan(ui, pan);
+            if !has_vol_auto {
+                preview_master_volume(ui, volume_db);
+            }
+            if !has_pan_auto {
+                preview_master_pan(ui, pan);
+            }
             set_val_if_changed(ui.get_master_mute(), mute, |v| ui.set_master_mute(v));
             set_val_if_changed(ui.get_master_solo(), solo, |v| ui.set_master_solo(v));
         }
@@ -4164,6 +4265,8 @@ pub(super) fn refresh_undo_window_mixer_scalar(
             mute,
             solo,
             invert_polarity,
+            has_vol_auto,
+            has_pan_auto,
         }) => {
             let track_ids = ui.get_track_ids();
             let Some(index) = track_ids
@@ -4174,8 +4277,12 @@ pub(super) fn refresh_undo_window_mixer_scalar(
                 return;
             };
             let idx_i32 = index as i32;
-            preview_track_volume(ui, idx_i32, volume_db);
-            preview_track_pan(ui, idx_i32, pan);
+            if !has_vol_auto {
+                preview_track_volume(ui, idx_i32, volume_db);
+            }
+            if !has_pan_auto {
+                preview_track_pan(ui, idx_i32, pan);
+            }
             preview_mixer_switch(ui, idx_i32, MixerSwitch::Mute, mute);
             preview_mixer_switch(ui, idx_i32, MixerSwitch::Solo, solo);
             let tracks_model = ui.get_tracks();
@@ -6709,9 +6816,12 @@ pub(super) fn open_input_monitor_probe(
     if let Some(tap) = monitor_tap {
         factory = factory.with_monitor_tap(tap);
     }
+    let mut opts = crate::record_wav::RecordOptions::default();
+    if let Some(rate) = stored.audio_sample_rate {
+        opts.sample_rate = rate;
+    }
     <crate::record_device::DeviceInputFactory as crate::record_device::InputSourceFactory>::open(
-        &factory,
-        &crate::record_wav::RecordOptions::default(),
+        &factory, &opts,
     )
     .map_err(|error| crate::trf!("输入设备打不开：{}", error))
 }

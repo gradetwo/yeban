@@ -1747,7 +1747,20 @@ pub(super) fn dispatch_aether_command(ui: &MainWindow, cmd: &str, port: Option<&
         "file-new-from-template" => ui.invoke_new_from_template(),
         "file-open" => ui.invoke_open_project(),
         "file-restore-backup" => {
-            let Some(current) = crate::autosave::current_target() else {
+            let current = crate::autosave::current_target()
+                .or_else(super::project_io::last_failed_open_path)
+                .or_else(|| {
+                    if std::env::var_os("YEBAN_HEADLESS").is_some() || cfg!(test) {
+                        return None;
+                    }
+                    rfd::FileDialog::new()
+                        .add_filter("Yeban project / backup", &["yeban", "bak"])
+                        .pick_file()
+                        .map(|picked| {
+                            crate::autosave::project_path_from_backup(&picked).unwrap_or(picked)
+                        })
+                });
+            let Some(current) = current else {
                 update_toast(
                     ui,
                     crate::tr!("当前工程尚未保存到磁盘，没有 .bak 备份可恢复"),
@@ -1766,10 +1779,31 @@ pub(super) fn dispatch_aether_command(ui: &MainWindow, cmd: &str, port: Option<&
                 paths.push(SharedString::from(bp.display().to_string()));
                 let file_name = bp.file_name().and_then(|n| n.to_str()).unwrap_or("backup");
                 labels.push(SharedString::from(file_name));
-                let size_text = std::fs::metadata(bp)
-                    .map(|m| crate::trf!("{} 字节", m.len()))
+                let meta_text = std::fs::metadata(bp)
+                    .map(|m| {
+                        let ts = m
+                            .modified()
+                            .ok()
+                            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                            .map(|d| {
+                                let secs = d.as_secs();
+                                let day_s = secs % 86_400;
+                                format!(
+                                    "{:02}:{:02}:{:02} UTC",
+                                    day_s / 3600,
+                                    (day_s % 3600) / 60,
+                                    day_s % 60
+                                )
+                            })
+                            .unwrap_or_default();
+                        if ts.is_empty() {
+                            crate::trf!("{} 字节", m.len())
+                        } else {
+                            crate::trf!("{} 字节 · {}", m.len(), ts)
+                        }
+                    })
                     .unwrap_or_else(|_| crate::tr!("无法读取大小"));
-                meta.push(SharedString::from(size_text));
+                meta.push(SharedString::from(meta_text));
             }
             ui.set_backup_restore_project_path(current.display().to_string().into());
             ui.set_backup_restore_paths(ModelRc::new(VecModel::from(paths)));

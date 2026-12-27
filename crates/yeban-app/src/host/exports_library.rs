@@ -4551,7 +4551,7 @@ pub fn wire_drum_gen_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                         let declared = status["declaredSampleCount"].as_u64().unwrap_or(0);
                         let present = status["presentSampleCount"].as_u64().unwrap_or(0);
                         let parse_error = !status["parseError"].is_null();
-                        if parse_error || (declared > 0 && present == 0) {
+                        if parse_error || (declared > 0 && present < declared) {
                             Some(crate::trf!(
                                 "鼓组 SFZ「{}」存在缺失或不可读采样（可用 {}/{}），请在音源管理中下载采样包",
                                 sfz_path,
@@ -4567,10 +4567,23 @@ pub fn wire_drum_gen_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                             match crate::bridge::acoustic_kit_sample_status(preset) {
                                 crate::bridge::AcousticKitSampleStatus::Ready { .. }
                                 | crate::bridge::AcousticKitSampleStatus::NotAcoustic => None,
-                                other => Some(crate::trf!(
-                                    "鼓组 SFZ「{}」存在缺失或不可读采样（{}），请在音源管理中下载采样包",
+                                crate::bridge::AcousticKitSampleStatus::Unreadable {
+                                    reason,
+                                    ..
+                                } => Some(crate::trf!(
+                                    "鼓组 SFZ「{}」存在不可读采样（{}），请在音源管理中下载采样包",
                                     sfz_path,
-                                    format!("{other:?}")
+                                    reason
+                                )),
+                                crate::bridge::AcousticKitSampleStatus::Missing {
+                                    referenced,
+                                    missing,
+                                    ..
+                                } => Some(crate::trf!(
+                                    "鼓组 SFZ「{}」存在缺失或不可读采样（可用 {}/{}），请在音源管理中下载采样包",
+                                    sfz_path,
+                                    referenced.saturating_sub(missing),
+                                    referenced
                                 )),
                             }
                         }

@@ -3535,6 +3535,19 @@ fn plan_save(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
                 "hint": "给 yeban_save_project 的 `path` 实参另存为新文件; 新文件成为活跃工程后可继续保存",
                 "saveAsParameter": "path",));
     }
+    if active.ephemeral_sample_copy && !save_as {
+        return Err(fault_json!(
+            conflict,
+            format!(
+                "工程 `{}` 是示例临时副本（关闭后会被删除），拒绝原地保存到临时路径；请传入 `path` 参数另存为正式 .yeban 文件",
+                active.path.display()
+            ),
+            "reason": "ephemeralSampleRequiresPath",
+            "path": active.path.display().to_string(),
+            "hint": "调用 yeban_save_project 并传入新的 `path` 参数（例如 /path/to/my-song.yeban）持久化保存",
+            "saveAsParameter": "path",
+        ));
+    }
     if save_as && target.symlink_metadata().is_ok() {
         return Err(fault_json!(conflict, format!(
                 "另存为的目标已存在, 拒绝覆盖: {} (换一个新路径, 或先打开它再保存)",
@@ -3942,7 +3955,30 @@ fn build_clip_receipt(project: &YebanProjectV1, request: ReceiptRequest) -> Valu
             }),
         );
     }
-    receipt.insert("addedNotes".to_owned(), Value::Array(request.added_notes));
+    const MAX_FULL_ADDED_NOTES: usize = 50;
+    let total_added = request.added_notes.len();
+    receipt.insert("addedNoteCount".to_owned(), Value::from(total_added));
+    if total_added > MAX_FULL_ADDED_NOTES {
+        receipt.insert("addedNotesTruncated".to_owned(), Value::from(true));
+        let ids: Vec<Value> = request
+            .added_notes
+            .iter()
+            .filter_map(|v| v.get("noteId").cloned())
+            .collect();
+        receipt.insert("addedNoteIds".to_owned(), Value::Array(ids));
+        receipt.insert(
+            "addedNotes".to_owned(),
+            Value::Array(
+                request
+                    .added_notes
+                    .into_iter()
+                    .take(MAX_FULL_ADDED_NOTES)
+                    .collect(),
+            ),
+        );
+    } else {
+        receipt.insert("addedNotes".to_owned(), Value::Array(request.added_notes));
+    }
     Value::Object(receipt)
 }
 
@@ -8264,9 +8300,22 @@ fn plan_sfz_registration(
         .and_then(Value::as_bool)
         .unwrap_or(false);
     let load = match existing {
-        Some(instrument) => {
+        Some(instrument)
+            if instrument.initial_cc == *initial_cc && instrument.sample_hz == sample_hz =>
+        {
             let mut record = instrument.clone();
             record.reused = true;
+            record
+        }
+        Some(instrument) => {
+            let mut record = instrument.clone();
+            record.id = domain.sfz_next_id();
+            record.sample_hz = sample_hz;
+            record.initial_cc = initial_cc.clone();
+            record.reused = false;
+            let (cc_seed_defaults, cc_census) = sfz::recompute_cc_metadata(&path, initial_cc)?;
+            record.cc_seed_defaults = cc_seed_defaults;
+            record.cc_census = cc_census;
             record
         }
         None if lazy => sfz::load_lazy(
@@ -9578,7 +9627,10 @@ fn with_durability_warning(mut data: Value, durability: store::Durability) -> Va
 
 /// 把一份已解析的装载登记进会话 registry（`yeban_load_sfz` 与预制应用的
 fn register_sfz_load(domain: &mut Domain, load: sfz::SfzLoad) -> bool {
-    if domain.sfz_instrument_by_digest(&load.digest).is_some() {
+    if let Some(existing) = domain.sfz_instrument_by_digest(&load.digest)
+        && existing.initial_cc == load.initial_cc
+        && existing.sample_hz == load.sample_hz
+    {
         return false;
     }
     let id = load.id;
@@ -9590,7 +9642,10 @@ fn register_sfz_load(domain: &mut Domain, load: sfz::SfzLoad) -> bool {
 /// `yeban_load_sfz` 的施加：把**已经解析好**的装载产物登记进会话 registry。
 fn apply_load_sfz(domain: &mut Domain, load: sfz::SfzLoad) -> Result<ToolResponse, Fault> {
     let digest = load.digest.clone();
-    if let Some(existing) = domain.sfz_instrument_by_digest(&digest) {
+    if let Some(existing) = domain.sfz_instrument_by_digest(&digest)
+        && existing.initial_cc == load.initial_cc
+        && existing.sample_hz == load.sample_hz
+    {
         let mut response = existing.response_data();
         if let Value::Object(map) = &mut response
             && let Some(Value::Bool(reused)) = map.get_mut("reused")
@@ -10460,7 +10515,25 @@ pub(crate) fn apply_propose(
                 Value::from("applied-in-process:autoMerge"),
             );
             object.insert("projectUnchanged".to_owned(), Value::from(false));
-            object.insert("nextStep".to_owned(), next_step_after_landed());
+            let orphan_clip_id = object
+                .get("warnings")
+                .and_then(Value::as_array)
+                .and_then(|ws| {
+                    ws.iter().find_map(|w| {
+                        (w.get("code").and_then(Value::as_str) == Some("orphanClipCreated"))
+                            .then(|| w.get("clipId").and_then(Value::as_str).map(str::to_owned))
+                            .flatten()
+                    })
+                });
+            let next_step = match orphan_clip_id {
+                Some(clip_id) => serde_json::json!({
+                    "tool": "yeban_edit_notes",
+                    "action": "orphan clip created with no placement (will render silence); place it on a track first",
+                    "clipId": clip_id,
+                }),
+                None => next_step_after_landed(),
+            };
+            object.insert("nextStep".to_owned(), next_step);
             object.insert("merge".to_owned(), merged_data);
             let updated_projection =
                 domain
@@ -10899,6 +10972,70 @@ fn sampler_binding_warnings(
     out
 }
 
+fn effect_param_shadow_warnings_for_project(project: &YebanProjectV1, ops: &[Op]) -> Vec<Value> {
+    let mut warnings = effect_param_shadow_warnings(ops);
+    let mut seen_device_ids: std::collections::BTreeSet<String> = warnings
+        .iter()
+        .filter_map(|w| w.get("deviceId").and_then(Value::as_str).map(str::to_owned))
+        .collect();
+    walk_ops(ops, &mut |op| {
+        let Op::SetParam {
+            target:
+                yeban_model::AutomationTarget::DeviceParam {
+                    track_id,
+                    slot_index,
+                    param_index,
+                },
+            ..
+        } = op
+        else {
+            return;
+        };
+        let Some(track) = project.tracks.get(track_id) else {
+            return;
+        };
+        let Some(device) = track.devices.get(*slot_index) else {
+            return;
+        };
+        if matches!(
+            device.kind,
+            DeviceKind::InternalInstrument | DeviceKind::ExternalInstrument
+        ) {
+            return;
+        }
+        let Some(edited_param) = device.params.get(*param_index) else {
+            return;
+        };
+        let edited_name = edited_param.name.to_ascii_lowercase();
+        let dev_id = device.id.to_canonical_string();
+        if edited_name == "reverb_size"
+            && let Some(decay) = device
+                .params
+                .iter()
+                .find(|p| {
+                    matches!(
+                        p.name.to_ascii_lowercase().as_str(),
+                        "reverb_decay_s" | "reverb_decay"
+                    )
+                })
+                .map(|p| p.value)
+            && decay.is_finite()
+            && decay > 0.0
+            && seen_device_ids.insert(dev_id.clone())
+        {
+            warnings.push(serde_json::json!({
+                "code": "effectParamShadowed",
+                "deviceId": dev_id,
+                "deviceName": device.name,
+                "winningParam": "reverb_decay_s",
+                "ignoredParams": ["reverb_size"],
+                "hint": "reverb_decay_s > 0 时混响衰减由 T60 覆盖，reverb_size 的旧公式不再生效；请二选一",
+            }));
+        }
+    });
+    warnings
+}
+
 fn proposal_warnings(
     base_project: &YebanProjectV1,
     project: &YebanProjectV1,
@@ -10906,7 +11043,7 @@ fn proposal_warnings(
     project_path: Option<&Path>,
 ) -> Vec<Value> {
     let mut warnings = effect_param_warnings(ops);
-    warnings.extend(effect_param_shadow_warnings(ops));
+    warnings.extend(effect_param_shadow_warnings_for_project(project, ops));
     warnings.extend(instrument_param_warnings(ops));
     warnings.extend(device_on_silent_track_warnings(project, ops));
     warnings.extend(external_device_binding_warnings(project, ops));
@@ -10922,7 +11059,60 @@ fn proposal_warnings(
     warnings.extend(automation_lane_impact_warnings(base_project, ops));
     warnings.extend(internal_instrument_automation_warnings(project, ops));
     warnings.extend(high_gain_headroom_warnings(project, ops));
+    warnings.extend(overlapping_notes_warnings(project, ops));
     warnings
+}
+
+/// Detect same-pitch temporal overlaps on MIDI clips modified by the proposal.
+fn overlapping_notes_warnings(project: &YebanProjectV1, ops: &[Op]) -> Vec<Value> {
+    let mut touched_clips: std::collections::BTreeSet<EntityId> = std::collections::BTreeSet::new();
+    walk_ops(ops, &mut |op| match op {
+        Op::AddNote { clip_id, .. } | Op::SetNoteTiming { clip_id, .. } => {
+            touched_clips.insert(*clip_id);
+        }
+        Op::AddClip { clip } => {
+            touched_clips.insert(clip.id);
+        }
+        _ => {}
+    });
+    let mut out = Vec::new();
+    for clip_id in touched_clips {
+        let Some(entry) = project.clip_pool.get(&clip_id) else {
+            continue;
+        };
+        let Some(notes) = entry.content.notes() else {
+            continue;
+        };
+        let mut by_pitch: std::collections::BTreeMap<u8, Vec<(u64, u64)>> =
+            std::collections::BTreeMap::new();
+        for note in notes.values() {
+            by_pitch.entry(note.pitch).or_default().push((
+                note.start_tick,
+                note.start_tick.saturating_add(note.duration_ticks),
+            ));
+        }
+        let mut overlap_count = 0usize;
+        for spans in by_pitch.values_mut() {
+            spans.sort_unstable();
+            let mut prev_end = 0u64;
+            for &(start, end) in spans.iter() {
+                if start < prev_end {
+                    overlap_count += 1;
+                }
+                prev_end = prev_end.max(end);
+            }
+        }
+        if overlap_count > 0 {
+            out.push(serde_json::json!({
+                "code": "overlappingNotes",
+                "clipId": clip_id.to_canonical_string(),
+                "clipName": entry.name,
+                "overlapCount": overlap_count,
+                "hint": "同一音高存在时间重叠音符；后续 quantizeClip 可能合并或删除重叠音符",
+            }));
+        }
+    }
+    out
 }
 
 /// Detect excessive cumulative positive static gain boosts (> +6 dB) on audible
@@ -10930,17 +11120,35 @@ fn proposal_warnings(
 fn high_gain_headroom_warnings(project: &YebanProjectV1, ops: &[Op]) -> Vec<Value> {
     let mut touched_tracks: std::collections::BTreeSet<EntityId> =
         std::collections::BTreeSet::new();
+    let mut touched_clips: std::collections::BTreeSet<EntityId> = std::collections::BTreeSet::new();
     walk_ops(ops, &mut |op| match op {
         Op::InsertDevice { track_id, .. }
         | Op::SetTrackPreset { track_id, .. }
-        | Op::SetDeviceBypassed { track_id, .. } => {
+        | Op::SetDeviceBypassed { track_id, .. }
+        | Op::AddClipPlacement { track_id, .. } => {
             touched_tracks.insert(*track_id);
         }
-        Op::SetParam { target, .. } => {
+        Op::SetParam { target, .. }
+        | Op::SetAutomationPoint { target, .. }
+        | Op::SetAutomationLane { target, .. } => {
             touched_tracks.insert(target.track_id());
+        }
+        Op::AddClip { clip } => {
+            touched_clips.insert(clip.id);
         }
         _ => {}
     });
+    if !touched_clips.is_empty() {
+        for (tid, track) in &project.tracks {
+            if track
+                .clips
+                .values()
+                .any(|pl| touched_clips.contains(&pl.clip_id))
+            {
+                touched_tracks.insert(*tid);
+            }
+        }
+    }
     let mut out = Vec::new();
     for tid in touched_tracks {
         let Some(track) = project.tracks.get(&tid) else {
@@ -10974,8 +11182,33 @@ fn high_gain_headroom_warnings(project: &YebanProjectV1, ops: &[Op]) -> Vec<Valu
                 }
             }
         }
-        let fader_boost_db = f64::from(track.volume_db.max(0.0));
-        let total_boost_db = fader_boost_db + device_boost_db;
+        let max_clip_gain_db = track
+            .clips
+            .values()
+            .filter(|pl| !pl.muted)
+            .filter_map(|pl| project.clip_pool.get(&pl.clip_id))
+            .filter_map(|entry| match &entry.content {
+                yeban_model::project::ClipContent::Audio { gain_db, .. } => {
+                    (gain_db.is_finite() && *gain_db > 0.0).then_some(*gain_db)
+                }
+                _ => None,
+            })
+            .fold(0.0_f64, |acc, g| acc.max(f64::from(g)));
+        let auto_vol_max_db = track
+            .automation_lanes
+            .get(&yeban_model::AutomationTarget::TrackVolume { track_id: tid })
+            .filter(|lane| lane.read_enabled && !lane.points.is_empty())
+            .and_then(|lane| {
+                lane.points
+                    .values()
+                    .map(|p| p.value)
+                    .filter(|v| v.is_finite())
+                    .reduce(f32::max)
+            });
+        let effective_fader_db =
+            auto_vol_max_db.map_or(track.volume_db, |auto_max| track.volume_db.max(auto_max));
+        let fader_boost_db = f64::from(effective_fader_db.max(0.0));
+        let total_boost_db = fader_boost_db + max_clip_gain_db + device_boost_db;
         if total_boost_db > 6.0 {
             out.push(serde_json::json!({
                 "code": "highGainHeadroomRisk",
@@ -10985,10 +11218,12 @@ fn high_gain_headroom_warnings(project: &YebanProjectV1, ops: &[Op]) -> Vec<Valu
                 "trackName": track.name,
                 "totalPositiveBoostDb": (total_boost_db * 100.0).round() / 100.0,
                 "faderDb": track.volume_db,
+                "automationVolumeMaxDb": auto_vol_max_db,
+                "clipGainMaxDb": max_clip_gain_db,
                 "devicePositiveBoostDb": (device_boost_db * 100.0).round() / 100.0,
                 "message": format!(
-                    "audible track `{}` has +{:.1} dB cumulative positive gain boost (fader {:+.1} dB, devices +{:.1} dB); internal device ceilings may hard-clip or master may clip",
-                    track.name, total_boost_db, track.volume_db, device_boost_db
+                    "audible track `{}` has +{:.1} dB cumulative positive gain boost (fader {:+.1} dB, autoMax {:?} dB, clip +{:.1} dB, devices +{:.1} dB); internal device ceilings may hard-clip or master may clip",
+                    track.name, total_boost_db, track.volume_db, auto_vol_max_db, max_clip_gain_db, device_boost_db
                 ),
             }));
         }
@@ -12023,8 +12258,41 @@ pub fn preview(domain: &Domain, call: &ToolCall) -> Result<Value, Fault> {
 fn preview_export_stems_fast(domain: &Domain, call: &ToolCall) -> Result<Value, Fault> {
     let project = require_active(domain)?;
     let request = stems::validate(&call.arguments)?;
+    let project_path = domain.active.as_ref().map(|active| active.path.as_path());
+    ensure_render_audio_assets_present(domain, project)?;
+    store::guard_directory_output(&request.out_dir, project_path)?;
+    if let Some(ref track_ids) = request.track_ids {
+        for tid in track_ids {
+            if !project.tracks.contains_key(tid) {
+                return Err(fault_json!(
+                    track_not_found,
+                    format!("trackIds 中轨道 `{tid}` 不存在"),
+                    "field": "trackIds",
+                    "trackId": tid.to_canonical_string(),
+                    "reason": "trackNotFound",
+                ));
+            }
+        }
+    }
     let (queue, skipped) = stems::stem_queue(project, &request);
     let paths = stems::stem_target_paths(project, &request);
+    let overwrite = call
+        .arguments
+        .get("overwrite")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    if !overwrite {
+        for path in &paths {
+            if path.exists() {
+                return Err(fault_json!(
+                    conflict,
+                    format!("目标分轨文件已存在且 overwrite=false：{}", path.display()),
+                    "path": path.display().to_string(),
+                    "reason": "stemTargetExists",
+                ));
+            }
+        }
+    }
     let planned_stems: Vec<Value> = queue
         .iter()
         .zip(paths.iter())

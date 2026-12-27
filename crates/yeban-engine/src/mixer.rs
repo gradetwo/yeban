@@ -221,6 +221,7 @@ pub struct MonitorControls {
     solo_mode: AtomicU8,
     cue_gain: AtomicU32,
     cue_mute: AtomicBool,
+    cue_audition_on_main: AtomicBool,
     talkback_active: AtomicBool,
     talkback_dim: AtomicBool,
 }
@@ -241,6 +242,7 @@ impl Default for MonitorControls {
             solo_mode: AtomicU8::new(SoloMode::Sip as u8),
             cue_gain: AtomicU32::new(1.0f32.to_bits()),
             cue_mute: AtomicBool::new(false),
+            cue_audition_on_main: AtomicBool::new(false),
             talkback_active: AtomicBool::new(false),
             talkback_dim: AtomicBool::new(true),
         }
@@ -286,6 +288,7 @@ impl MonitorControls {
         self.set_solo_mode(other.solo_mode());
         self.set_cue_gain(other.cue_gain());
         self.set_cue_mute(other.cue_mute());
+        self.set_cue_audition_on_main(other.cue_audition_on_main());
         self.set_talkback_active(other.talkback_active());
         self.set_talkback_dim(other.talkback_dim());
     }
@@ -455,6 +458,17 @@ impl MonitorControls {
     #[must_use]
     pub fn talkback_dim(&self) -> bool {
         self.talkback_dim.load(Ordering::Relaxed)
+    }
+
+    /// Route Cue/PFL/AFL bus onto the main stereo output (ch 1-2) for 2-channel interfaces.
+    pub fn set_cue_audition_on_main(&self, enabled: bool) {
+        self.cue_audition_on_main.store(enabled, Ordering::Relaxed);
+    }
+
+    /// Whether Cue/PFL/AFL bus is currently routed to main stereo outputs on 2-channel devices.
+    #[must_use]
+    pub fn cue_audition_on_main(&self) -> bool {
+        self.cue_audition_on_main.load(Ordering::Relaxed)
     }
 
     /// Atomic snapshot of cue & talkback state for the RT thread.

@@ -1468,8 +1468,13 @@ impl<const VOICES: usize> PolySynth<VOICES> {
                 if !filter_bypass {
                     let slide = self.mpe_slide[ch];
                     if slide > 0.0 {
-                        let mod_cutoff = (lfo_cutoff_base * libm::powf(2.0, slide * 2.0))
-                            .clamp(20.0, sample_rate * 0.45);
+                        let base = if voice.base_cutoff_hz > 0.0 {
+                            voice.base_cutoff_hz
+                        } else {
+                            lfo_cutoff_base
+                        };
+                        let mod_cutoff =
+                            (base * libm::powf(2.0, slide * 2.0)).clamp(20.0, sample_rate * 0.45);
                         voice
                             .filter
                             .configure(sample_rate, mod_cutoff, lfo_resonance, lfo_drive);

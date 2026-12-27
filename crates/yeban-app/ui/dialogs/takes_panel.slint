@@ -242,7 +242,7 @@ export component TakesPanelDialog inherits Rectangle {
                                     accessible-action-default => { root.select-take(idx); }
                                     UiText {
                                         text: idx == root.active-take ? @tr("当前") : @tr("切换");
-                                        color: idx == root.active-take ? Tokens.gold-bright : Tokens.ink-1;
+                                        color: idx == root.active-take ? Tokens.bg-void : Tokens.ink-1;
                                         font-size: Tokens.font-size-xs;
                                         horizontal-alignment: center;
                                         vertical-alignment: center;

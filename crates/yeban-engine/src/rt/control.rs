@@ -172,6 +172,13 @@ impl EngineRuntime {
         &self.input_monitor
     }
 
+    /// Replace the runtime's shared input-monitor controls with the host's
+    /// persistent `Arc` so already-open `InputMonitorProducer`s never observe
+    /// a stale copy after project/device reloads.
+    pub fn attach_input_monitor_controls(&mut self, controls: Arc<InputMonitorControls>) {
+        self.input_monitor = controls;
+    }
+
     /// 输入监听的状态（判据读口；控制面读口在宿主侧）。
     #[must_use]
     pub fn input_monitor_status(&self) -> InputMonitorStatus {

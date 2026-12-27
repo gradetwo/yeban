@@ -467,7 +467,7 @@ impl Dispatcher {
         }
         serde_json::json!({
             "protocolVersion": negotiated,
-            "instructions": "Yeban DAW MCP server. 先调 yeban_open_project 打开工程，再用 yeban_query_project 查看轨道/片段/设备；改动经 yeban_edit_notes / yeban_edit_automation 等生成提案，合并前可用 yeban_list_proposals 审阅。所有落盘/导出类工具在 overwrite 缺省时拒绝覆盖已存在目标。",
+            "instructions": "Yeban DAW MCP server. 先调 yeban_open_project 打开工程（首次体验可传 sample=\"demo\" 创建示例工程；示例临时副本关闭即删，持久化请调 yeban_save_project(path=...) 另存为正式 .yeban 文件），再用 yeban_query_project 查看轨道/片段/设备；改动经 yeban_edit_notes / yeban_edit_automation 等生成提案，合并前可用 yeban_list_proposals 审阅。所有落盘/导出类工具在 overwrite 缺省时拒绝覆盖已存在目标。",
             "capabilities": { "tools": { "listChanged": false } },
             "serverInfo": {
                 "name": "yeban-mcp",
@@ -858,22 +858,25 @@ fn output_result_file_matches(result: &Value) -> bool {
     hasher.finalize().as_str() == expected
 }
 
-/// 幂等重放的返回值：把缓存载荷包成"这就是重放"的形状。
+/// 幂等重放返回值：保持与首次响应完全一致的 `CallToolResult` 形状，并注入 `"replayed": true`。
 fn replay_value(cached: &CachedOutcome, id: Id) -> Value {
+    if let Some(mut result) = cached.result.clone()
+        && let Some(map) = result.as_object_mut()
+    {
+        map.insert("replayed".to_owned(), Value::from(true));
+        if let Some(data) = map.get_mut("data").and_then(Value::as_object_mut) {
+            data.insert("replayed".to_owned(), Value::from(true));
+        }
+        if let Some(sc) = map
+            .get_mut("structuredContent")
+            .and_then(Value::as_object_mut)
+        {
+            sc.insert("replayed".to_owned(), Value::from(true));
+        }
+        return result;
+    }
     let replayed = cached.to_response(id);
     let mut map = Map::new();
-    if let Some(result) = cached.result.as_ref()
-        && let Some(is_error) = result.get("isError").and_then(Value::as_bool)
-        && is_error
-    {
-        map.insert("isError".to_owned(), Value::from(true));
-    }
-    if let Some(result) = cached.result.as_ref()
-        && let Some(status) = result.get("status").and_then(Value::as_str)
-        && status == "error"
-    {
-        map.insert("status".to_owned(), Value::from("error"));
-    }
     map.insert("replayed".to_owned(), Value::from(true));
     map.insert("response".to_owned(), replayed.to_value());
     Value::Object(map)
@@ -894,6 +897,19 @@ fn scalar_fact(value: &Value) -> Option<Value> {
 fn response_facts(value: &Value) -> Map<String, Value> {
     let mut facts = Map::new();
     if let Some(data) = value.get("data").and_then(Value::as_object) {
+        if let Some(warnings) = data.get("warnings").and_then(Value::as_array)
+            && !warnings.is_empty()
+        {
+            facts.insert("warningCount".to_owned(), Value::from(warnings.len()));
+            let codes: Vec<String> = warnings
+                .iter()
+                .filter_map(|w| w.get("code").and_then(Value::as_str).map(str::to_owned))
+                .take(6)
+                .collect();
+            if !codes.is_empty() {
+                facts.insert("warningCodes".to_owned(), Value::from(codes.join(",")));
+            }
+        }
         for (key, item) in data {
             if facts.len() >= MAX_SUMMARY_FACTS {
                 break;
@@ -1030,17 +1046,38 @@ fn envelope_summary(value: &Value, facts: &Map<String, Value>) -> String {
         if pairs.is_empty() {
             "success".to_owned()
         } else {
-            let summary = format!("success: {}", pairs.join(", "));
+            let warn_suffix = value
+                .get("data")
+                .and_then(|d| d.get("warnings"))
+                .and_then(Value::as_array)
+                .filter(|ws| !ws.is_empty())
+                .map(|ws| {
+                    let codes: Vec<&str> = ws
+                        .iter()
+                        .filter_map(|w| w.get("code").and_then(Value::as_str))
+                        .take(4)
+                        .collect();
+                    if codes.is_empty() {
+                        format!(" ⚠ warnings({})", ws.len())
+                    } else {
+                        format!(" ⚠ warnings({}): {}", ws.len(), codes.join(","))
+                    }
+                })
+                .unwrap_or_default();
+            let summary = format!("success: {}{warn_suffix}", pairs.join(", "));
             if summary.len() < 256 {
                 return summary;
             }
+            // Preserve the warning suffix even when clipping long fact lists.
+            let budget = 255usize.saturating_sub(warn_suffix.len());
             let mut clipped = String::new();
-            for ch in summary.chars() {
-                if clipped.len() + ch.len_utf8() >= 256 {
+            for ch in format!("success: {}", pairs.join(", ")).chars() {
+                if clipped.len() + ch.len_utf8() > budget {
                     break;
                 }
                 clipped.push(ch);
             }
+            clipped.push_str(&warn_suffix);
             clipped
         }
     }

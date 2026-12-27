@@ -157,10 +157,40 @@ pub fn current_target() -> Option<PathBuf> {
     CURRENT_TARGET.with(|slot| slot.borrow().clone())
 }
 
-/// 当前工程的草稿落点（无落点 ⇒ `None`，调用方必须**跳过写入**而不是猜路径）。
+/// 当前工程的草稿落点（正式工程有落点时用其 `.autosave`；恢复会话保留
+/// [`RECOVERED_DRAFT`] 作为草稿落点，确保恢复后的新编辑持续落盘不因二次强杀丢失）。
 #[must_use]
 pub fn current_draft_path() -> Option<PathBuf> {
-    current_target().map(|path| draft_path(&path))
+    if let Some(path) = current_target() {
+        return Some(draft_path(&path));
+    }
+    current_recovered_draft()
+}
+
+/// If `path` is a rotating backup file (`<project>.yeban.bak` or
+/// `<project>.yeban.bak.<n>`), return the corresponding main `<project>.yeban` path.
+#[must_use]
+pub fn project_path_from_backup(path: &Path) -> Option<PathBuf> {
+    let raw = path.as_os_str().to_str()?;
+    if let Some(base) = raw.strip_suffix(".bak")
+        && !base.is_empty()
+    {
+        return Some(PathBuf::from(base));
+    }
+    if let Some((base, generation)) = raw.rsplit_once(".bak.")
+        && !base.is_empty()
+        && !generation.is_empty()
+        && generation.bytes().all(|b| b.is_ascii_digit())
+    {
+        return Some(PathBuf::from(base));
+    }
+    None
+}
+
+/// Returns `true` if `path` is a rotating backup file (`.bak` or `.bak.<n>`).
+#[must_use]
+pub fn is_backup_path(path: &Path) -> bool {
+    project_path_from_backup(path).is_some()
 }
 
 /// 由正式工程路径推导草稿路径（同目录、不同扩展名）。
@@ -264,7 +294,7 @@ pub fn is_recover(path: &Path) -> bool {
 /// 不得再各写一份 `is_draft || is_stale_temp` 漏掉 `.recover`。
 #[must_use]
 pub fn is_recovery_session_path(path: &Path) -> bool {
-    is_draft(path) || is_stale_temp(path) || is_recover(path)
+    is_draft(path) || is_stale_temp(path) || is_recover(path) || is_backup_path(path)
 }
 
 /// 残留临时文件的最短年龄（秒）：比这**新**的只报告、不删除。
@@ -433,6 +463,19 @@ static RECOVERED_DRAFT: std::sync::Mutex<Option<PathBuf>> = std::sync::Mutex::ne
 pub fn remember_recovered_draft(path: &Path) {
     if let Ok(mut slot) = RECOVERED_DRAFT.lock() {
         *slot = Some(path.to_path_buf());
+    }
+}
+
+/// Read the active recovered draft path if a recovery session is open.
+#[must_use]
+pub fn current_recovered_draft() -> Option<PathBuf> {
+    RECOVERED_DRAFT.lock().ok().and_then(|slot| slot.clone())
+}
+
+/// Clear the tracked recovered draft path without deleting the file (used when switching projects).
+pub fn clear_recovered_draft_tracking() {
+    if let Ok(mut slot) = RECOVERED_DRAFT.lock() {
+        *slot = None;
     }
 }
 

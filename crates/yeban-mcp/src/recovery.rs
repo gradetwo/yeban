@@ -104,11 +104,13 @@ pub fn tool_call_error(
                 "nextStep".to_owned(),
                 candidates
                     .first()
+                    .filter(|candidate| edit_distance(name, candidate) <= 2)
                     .map_or_else(list_tools_next_step, |candidate| {
                         json!({
                             "action": "用最近邻工具重试；参数先按该工具的 inputSchema 补齐",
                             "tool": candidate,
-                            "arguments": {}
+                            "arguments": {},
+                            "needsReplacement": true
                         })
                     }),
             );
@@ -808,26 +810,44 @@ fn first_backticked(detail: &str) -> Option<&str> {
     if name.is_empty() { None } else { Some(name) }
 }
 
-/// 从 detail 的 `min..=max` 片段解析数值区间（不引入正则依赖）。
+/// 从 detail 的 `min..=max` 或 `[min, max]` 片段解析数值区间（支持负号与小数）。
 fn range_from_detail(detail: &str) -> Option<(f64, f64)> {
-    let pos = detail.find("..=")?;
-    let before = &detail[..pos];
-    let after = &detail[pos + 3..];
-    let left: String = before
-        .chars()
-        .rev()
-        .take_while(|ch| ch.is_ascii_digit() || *ch == '.')
-        .collect::<Vec<_>>()
-        .into_iter()
-        .rev()
-        .collect();
-    let right: String = after
-        .chars()
-        .take_while(|ch| ch.is_ascii_digit() || *ch == '.')
-        .collect();
-    let min = left.parse::<f64>().ok()?;
-    let max = right.parse::<f64>().ok()?;
-    (min <= max).then_some((min, max))
+    if let Some(pos) = detail.find("..=") {
+        let before = &detail[..pos];
+        let after = &detail[pos + 3..];
+        let left: String = before
+            .chars()
+            .rev()
+            .take_while(|ch| ch.is_ascii_digit() || *ch == '.' || *ch == '-')
+            .collect::<Vec<_>>()
+            .into_iter()
+            .rev()
+            .collect();
+        let right: String = after
+            .chars()
+            .take_while(|ch| ch.is_ascii_digit() || *ch == '.' || *ch == '-')
+            .collect();
+        if let (Ok(min), Ok(max)) = (left.parse::<f64>(), right.parse::<f64>())
+            && min <= max
+        {
+            return Some((min, max));
+        }
+    }
+    if let Some(open) = detail.find('[')
+        && let Some(rel_close) = detail[open + 1..].find(']')
+    {
+        let inner = &detail[open + 1..open + 1 + rel_close];
+        if let Some((a, b)) = inner.split_once(',') {
+            let left = a.trim().trim_start_matches('+');
+            let right = b.trim().trim_start_matches('+');
+            if let (Ok(min), Ok(max)) = (left.parse::<f64>(), right.parse::<f64>())
+                && min <= max
+            {
+                return Some((min, max));
+            }
+        }
+    }
+    None
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -977,7 +997,12 @@ fn resolve_argument_field_path(template: &Map<String, Value>, field: &str) -> Op
         .trim_end_matches(']');
     let mut found = Vec::new();
     find_argument_key_paths(&root, leaf, "", &mut found);
-    found.into_iter().next()
+    // Avoid silently corrupting ops[0]/notes[0] when the same leaf appears in multiple elements.
+    if found.len() == 1 {
+        found.into_iter().next()
+    } else {
+        None
+    }
 }
 
 fn set_argument_field(template: &mut Map<String, Value>, field: &str, value: Value) -> bool {
@@ -1047,10 +1072,14 @@ fn sanitize_next_step_arguments(
                         "已将 `{field}` 替换为合法候选 {value}；按本模板重试"
                     ));
                 }
-                // 数值越界：优先用错误数据里的 min/max，其次从 detail 解析。
+                // 数值越界：优先用错误数据里的 min/max 或 domainMin/domainMax，其次从 detail 解析。
                 let range = match (
-                    data.get("min").and_then(Value::as_f64),
-                    data.get("max").and_then(Value::as_f64),
+                    data.get("min")
+                        .or_else(|| data.get("domainMin"))
+                        .and_then(Value::as_f64),
+                    data.get("max")
+                        .or_else(|| data.get("domainMax"))
+                        .and_then(Value::as_f64),
                 ) {
                     (Some(min), Some(max)) if min <= max => Some((min, max)),
                     _ => range_from_detail(detail),
@@ -1828,7 +1857,10 @@ fn placeholder(spec: &ToolSpec, param: &crate::tools::ParamSpec, domain: &Domain
                     .values()
                     .find_map(|track| track.clips.values().next())
                 {
-                    return Some(Value::from(placement.id.to_canonical_string()));
+                    return Some(Value::from(placement.clip_id.to_canonical_string()));
+                }
+                if let Some(clip_id) = project.clip_pool.keys().next() {
+                    return Some(Value::from(clip_id.to_canonical_string()));
                 }
             }
             "sceneId" => {

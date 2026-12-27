@@ -999,11 +999,26 @@ fn run_gui(
                     if should_publish || needs_view_refresh {
                     // P0-2：非阻塞短临界区取工程快照并立即放锁，重活（视图全量重建与引擎快照发布）
                     // 全程在 Dispatcher 锁外执行；MCP 持锁跑长任务时不阻塞 UI 心跳，下一跳重试。
+                    // Check if the pending transition is mixer-scalar-only (mute/solo/fader/pan)
+                    // so we skip full 118-track ViewState/SVG rebuilds and song_overview invalidation.
+                    let scalar_mixer_hint = if needs_view_refresh || should_publish {
+                        let graph = port.graph_arc();
+                        production.mixer_hint_for_transition(&graph, mark)
+                    } else {
+                        None
+                    };
                     match port.try_project_nonblocking() {
                         Some(Some(project)) => {
                             let project = std::sync::Arc::new(project);
                             let mut view_refreshed = false;
                             if needs_view_refresh
+                                && scalar_mixer_hint.is_some()
+                                && !yeban_app::ui_timing::heartbeat_heavy_step_over_budget(
+                                    tick_started,
+                                )
+                            {
+                                last_view_mark.set(Some(mark));
+                            } else if needs_view_refresh
                                 // T-FIX-2015992：本跳已超预算时推迟视图重建（不置 last_view_mark，
                                 // 下一跳重试）；视图重建是全量重建，单步可达 120ms。
                                 && !yeban_app::ui_timing::heartbeat_heavy_step_over_budget(
@@ -1055,9 +1070,7 @@ fn run_gui(
                             {
                                 production.tick(&ui_tick, &view_tick.borrow(), mark, None)
                             } else {
-                                let graph = port.graph_arc();
-                                let mixer_hint =
-                                    production.mixer_hint_for_transition(&graph, mark);
+                                let mixer_hint = scalar_mixer_hint;
                                 production.tick_arc_with_hint(
                                     &ui_tick,
                                     &view_tick.borrow(),

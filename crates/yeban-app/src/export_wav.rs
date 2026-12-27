@@ -795,12 +795,13 @@ pub struct WavMeasurement {
     pub loudness_range_lu: Option<f32>,
 }
 
-/// 对交错 `f32` 样本做**只读**母带测量。
+/// 对交错 `f32` 样本做**只读**母带测量（可取消，避免导出后期 80–93% 无法响应取消）。
 #[must_use]
-pub fn measure_master_samples(
+pub fn measure_master_samples_cancellable(
     samples: &[f32],
     channels: usize,
     sample_rate: u32,
+    cancel: Option<&std::sync::atomic::AtomicBool>,
 ) -> Option<WavMeasurement> {
     let channels = channels.max(1);
     let frames = samples.len() / channels;
@@ -808,8 +809,12 @@ pub fn measure_master_samples(
         return None;
     }
     let master = if channels == 2 {
-        // Batch 16 #19：立体声直通交错并行测量，省去两份整曲 Vec<f32> 分配与反交错拷贝。
-        yeban_render::mastering::measure_master_interleaved(sample_rate, &samples[..frames * 2])?
+        yeban_render::mastering::measure_master_interleaved_cancellable_at(
+            sample_rate,
+            &samples[..frames * 2],
+            yeban_render::mastering::MASTERING_TRUE_PEAK_OVERSAMPLING,
+            cancel,
+        )?
     } else {
         let mut left = Vec::with_capacity(frames);
         let mut right = Vec::with_capacity(frames);
@@ -822,7 +827,7 @@ pub fn measure_master_samples(
                 samples[base]
             });
         }
-        yeban_render::mastering::measure_master(sample_rate, &left, &right)?
+        yeban_render::mastering::measure_master_cancellable(sample_rate, &left, &right, cancel)?
     };
     Some(WavMeasurement {
         true_peak_dbtp: master
@@ -837,14 +842,25 @@ pub fn measure_master_samples(
     })
 }
 
-/// 真峰值（dBTP）：与 MCP **同一个**测量实现（`yeban-render::mastering::measure_master`，
+/// 对交错 `f32` 样本做**只读**母带测量。
 #[must_use]
-fn measure_master_metrics(
+pub fn measure_master_samples(
     samples: &[f32],
     channels: usize,
     sample_rate: u32,
+) -> Option<WavMeasurement> {
+    measure_master_samples_cancellable(samples, channels, sample_rate, None)
+}
+
+/// 真峰值（dBTP）：与 MCP **同一个**测量实现（`yeban-render::mastering::measure_master`，
+#[must_use]
+fn measure_master_metrics_cancellable(
+    samples: &[f32],
+    channels: usize,
+    sample_rate: u32,
+    cancel: Option<&std::sync::atomic::AtomicBool>,
 ) -> (Option<f32>, Option<f32>, Option<f32>) {
-    measure_master_samples(samples, channels, sample_rate).map_or(
+    measure_master_samples_cancellable(samples, channels, sample_rate, cancel).map_or(
         (None, None, None),
         |measurement| {
             (
@@ -854,6 +870,16 @@ fn measure_master_metrics(
             )
         },
     )
+}
+
+#[cfg_attr(not(test), allow(dead_code))]
+#[must_use]
+fn measure_master_metrics(
+    samples: &[f32],
+    channels: usize,
+    sample_rate: u32,
+) -> (Option<f32>, Option<f32>, Option<f32>) {
+    measure_master_metrics_cancellable(samples, channels, sample_rate, None)
 }
 
 /// 导出失败的原因。
@@ -1536,8 +1562,18 @@ pub fn export_wav_with_sfz_file_and_assets_to_target(
         return Err(WavExportError::Cancelled);
     }
     let clipped_samples = clipped_sample_count(&samples);
-    let (true_peak_dbtp, integrated_lufs, loudness_range_lu) = precomputed_metrics
-        .unwrap_or_else(|| measure_master_metrics(&samples, options.channels, options.sample_rate));
+    let (true_peak_dbtp, integrated_lufs, loudness_range_lu) =
+        precomputed_metrics.unwrap_or_else(|| {
+            measure_master_metrics_cancellable(
+                &samples,
+                options.channels,
+                options.sample_rate,
+                cancel.as_deref(),
+            )
+        });
+    if wav_export_cancelled(cancel.as_ref()) {
+        return Err(WavExportError::Cancelled);
+    }
     let headroom_db = true_peak_dbtp.map(|peak| -peak);
     let trim_basis = if true_peak_dbtp.is_some() {
         "truePeakDbtp"
@@ -1722,7 +1758,12 @@ fn render_wav_attempt<B: AsRef<[u8]>>(
     let clipped_samples = clipped_sample_count(&rendered.samples);
     let (true_peak_dbtp, integrated_lufs, loudness_range_lu) =
         precomputed_metrics.unwrap_or_else(|| {
-            measure_master_metrics(&rendered.samples, options.channels, options.sample_rate)
+            measure_master_metrics_cancellable(
+                &rendered.samples,
+                options.channels,
+                options.sample_rate,
+                cancel.as_deref(),
+            )
         });
     if wav_export_cancelled(cancel.as_ref()) {
         return Err(WavExportError::Cancelled);
@@ -2128,8 +2169,12 @@ pub fn preflight_export_metrics_with_limiter<B: AsRef<[u8]>>(
     if needs_tail_fade && pre_samples.len() == requested_samples {
         yeban_render::render::apply_tail_fade(&mut pre_samples, channels, options.sample_rate);
     }
-    let (pre_tp, pre_lufs, pre_lra) =
-        measure_master_metrics(&pre_samples, channels, options.sample_rate);
+    let (pre_tp, pre_lufs, pre_lra) = measure_master_metrics_cancellable(
+        &pre_samples,
+        channels,
+        options.sample_rate,
+        cancel.as_deref(),
+    );
     if wav_export_cancelled(cancel.as_ref()) {
         return Err(WavExportError::Cancelled);
     }
@@ -2141,8 +2186,12 @@ pub fn preflight_export_metrics_with_limiter<B: AsRef<[u8]>>(
         if needs_tail_fade {
             yeban_render::render::apply_tail_fade(&mut limited, channels, options.sample_rate);
         }
-        let (post_tp, post_lufs, post_lra) =
-            measure_master_metrics(&limited, channels, options.sample_rate);
+        let (post_tp, post_lufs, post_lra) = measure_master_metrics_cancellable(
+            &limited,
+            channels,
+            options.sample_rate,
+            cancel.as_deref(),
+        );
         if wav_export_cancelled(cancel.as_ref()) {
             return Err(WavExportError::Cancelled);
         }
@@ -2268,8 +2317,12 @@ pub fn export_wav_with_sfz_file_and_assets_to_target_range_cancellable_with_adm<
                     options.sample_rate,
                 );
             }
-            let (tp, lufs, lra) =
-                measure_master_metrics(&rendered.samples, channels, options.sample_rate);
+            let (tp, lufs, lra) = measure_master_metrics_cancellable(
+                &rendered.samples,
+                channels,
+                options.sample_rate,
+                cancel.as_deref(),
+            );
             (tp, false, tp, lufs, lra)
         } else if auto_limiter_if_hot {
             // 仅备份末尾 5 ms（~240 帧 = ~1.9 KB）以便预检热混音时原样恢复再进限制器。
@@ -2292,10 +2345,11 @@ pub fn export_wav_with_sfz_file_and_assets_to_target_range_cancellable_with_adm<
             if let Some(sink) = progress {
                 sink.report(800, 1000);
             }
-            let (preflight_tp, preflight_lufs, preflight_lra) = measure_master_metrics(
+            let (preflight_tp, preflight_lufs, preflight_lra) = measure_master_metrics_cancellable(
                 &rendered.samples[..requested_samples.min(rendered.samples.len())],
                 channels,
                 options.sample_rate,
+                cancel.as_deref(),
             );
             if wav_export_cancelled(cancel.as_ref()) {
                 return Err(WavExportError::Cancelled);
@@ -2319,7 +2373,12 @@ pub fn export_wav_with_sfz_file_and_assets_to_target_range_cancellable_with_adm<
                     );
                 }
                 options.limiter = true;
-                measure_master_metrics(&rendered.samples, channels, options.sample_rate)
+                measure_master_metrics_cancellable(
+                    &rendered.samples,
+                    channels,
+                    options.sample_rate,
+                    cancel.as_deref(),
+                )
             } else {
                 rendered
                     .samples
@@ -2340,8 +2399,12 @@ pub fn export_wav_with_sfz_file_and_assets_to_target_range_cancellable_with_adm<
                     options.sample_rate,
                 );
             }
-            let (tp, lufs, lra) =
-                measure_master_metrics(&rendered.samples, channels, options.sample_rate);
+            let (tp, lufs, lra) = measure_master_metrics_cancellable(
+                &rendered.samples,
+                channels,
+                options.sample_rate,
+                cancel.as_deref(),
+            );
             (tp, false, tp, lufs, lra)
         };
         if wav_export_cancelled(cancel.as_ref()) {

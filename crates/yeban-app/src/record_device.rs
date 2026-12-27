@@ -111,6 +111,18 @@ impl InputMonitorTap {
         *tap_lock(&self.controls) = controls;
     }
 
+    /// Rebind the handover ring producer to a newly created `EngineRuntime`
+    /// while preserving any pending receiver so active monitoring is not lost.
+    pub fn rebind_handover(&self, producer: InputMonitorHandoverProducer) {
+        let mut state = tap_lock(&self.handover);
+        state.producer = producer;
+        if let Some(pending) = state.pending.take()
+            && let Some(returned) = state.producer.offer_or_return(pending)
+        {
+            state.pending = Some(returned);
+        }
+    }
+
     /// 把一份新接收端投递进交接环。
     pub fn offer(&self, receiver: RecordReceiver) {
         let mut state = tap_lock(&self.handover);

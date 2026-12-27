@@ -1918,6 +1918,10 @@ pub(super) fn install_roll_click(
                             midi_pitch_name(pitch).into(),
                             roll_row_for_pitch(&ui, pitch),
                         );
+                    } else if !double_click && hit.is_none() {
+                        ui.set_roll_edit_status(
+                            crate::tr!("选择工具：双击画音符，或按 2 切换铅笔工具").into(),
+                        );
                     } else if double_click
                         && hit.is_none()
                         && let Some(port) = port.as_ref()
@@ -8655,6 +8659,10 @@ pub(super) fn install_roll_scroll(
                 ui.set_roll_edit_status(format!("transpose failed: {err}").into());
             } else {
                 ui.set_roll_edit_status(crate::trf!("已移调 {:+} 半音", semitones).into());
+                let width = ui.get_arrangement_width().max(1.0);
+                let scroll = ui.get_scroll_x().max(0.0);
+                reproject_roll(&ui, port, width, scroll);
+                refresh_undo_window(&ui, port, true);
             }
         }
     });

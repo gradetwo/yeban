@@ -3628,7 +3628,7 @@ msgid "启用设备 {}"
 msgstr "Ativar dispositivo {}"
 
 msgid "吸附"
-msgstr "Snap"
+msgstr "Alinhar"
 
 msgid "在设备链中上移一台"
 msgstr "Subir na cadeia de dispositivos"
@@ -7572,3 +7572,42 @@ msgstr "; fader {} → {} dB"
 
 msgid "；未保存字段：{}"
 msgstr "; campos omitidos: {}"
+
+msgid "{} 字节 · {}"
+msgstr "{} bytes · {}"
+
+msgid "从备份恢复失败：{} → {} ({})"
+msgstr "Falha ao restaurar do backup: {} → {} ({})"
+
+msgid "从备份恢复失败：备份文件已损坏 {} ({})"
+msgstr "Falha ao restaurar do backup: arquivo de backup corrompido {} ({})"
+
+msgid "从备份恢复失败：无法保存损坏原文件 {} ({})"
+msgstr "Falha ao restaurar do backup: não foi possível preservar o arquivo original corrompido {} ({})"
+
+msgid "从备份恢复被拒绝：原工程文件已存在且完好，未覆盖 {}"
+msgstr "Restauração do backup recusada: o arquivo original do projeto já existe e está íntegro; não foi sobrescrito {}"
+
+msgid "备份文件损坏，无法恢复：{} ({})"
+msgstr "Arquivo de backup corrompido; não é possível restaurar: {} ({})"
+
+msgid "已从备份 {} 恢复至 {}"
+msgstr "Restaurado do backup {} para {}"
+
+msgid "当前会话是从草稿恢复的：后续编辑会继续自动保存到草稿，正式落盘请「保存」或「另存为」"
+msgstr "Esta sessão foi recuperada de um rascunho: edições futuras continuarão sendo salvas automaticamente no rascunho. Use Salvar ou Salvar como para gravar no arquivo do projeto."
+
+msgid "无法备份原工程文件：{} ({})"
+msgstr "Não foi possível fazer backup do arquivo original do projeto: {} ({})"
+
+msgid "无法推导主工程路径：{}"
+msgstr "Não foi possível determinar o caminho do projeto principal: {}"
+
+msgid "这首 demo 正在下载，进度与取消在底部下载条；完成会自动打开工程"
+msgstr "Esta demo está sendo baixada. Acompanhe o progresso ou cancele na barra inferior; o projeto será aberto automaticamente ao concluir."
+
+msgid "选择工具：双击画音符，或按 2 切换铅笔工具"
+msgstr "Ferramenta de seleção: clique duas vezes para desenhar uma nota ou pressione 2 para o lápis"
+
+msgid "鼓组 SFZ「{}」存在不可读采样（{}），请在音源管理中下载采样包"
+msgstr "O SFZ de bateria «{}» contém amostras ilegíveis ({}); baixe o pacote de amostras na Biblioteca de sons."

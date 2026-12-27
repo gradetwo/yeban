@@ -887,7 +887,187 @@ pub fn cc_gate_census(instrument: &Instrument<'_>) -> CcGateCensus {
     cc_gate_census_seeded(instrument, &BTreeMap::new())
 }
 
-/// ⭐ **带用户初始 CC 的门控普查**：探针 = 生效种子值（用户初始值 ?? 文件
+/// Re-parse an SFZ file only to recompute `cc_seed_defaults` and `cc_census`
+/// when reusing a cached digest with different `initialCc` values.
+pub fn recompute_cc_metadata(
+    path: &Path,
+    initial_cc: &BTreeMap<u8, u8>,
+) -> Result<(BTreeMap<u16, u8>, CcGateCensus), Fault> {
+    let text = std::fs::read_to_string(path).map_err(|error| {
+        fault_json!(
+            io_error,
+            format!("读 SFZ 文件失败: {} ({error})", path.display()),
+            "reason": "sfzReadFailed",
+            "path": path.display().to_string(),
+        )
+    })?;
+    let instrument = yeban_sfz::parser::parse_text(&text, &ParseLimits::default())
+        .map_err(|error| sfz_fault(&error))?;
+    let cc_census = if initial_cc.is_empty() {
+        cc_gate_census(&instrument)
+    } else {
+        cc_gate_census_seeded(&instrument, initial_cc)
+    };
+    let cc_seed_defaults =
+        yeban_sfz::instrument::merged_cc_defaults(instrument.cc_defaults(), initial_cc);
+    Ok((cc_seed_defaults, cc_census))
+}
+
+/// Dependency-free RBJ biquad filter for `yeban_render_sfz_wav` preview parity
+/// with `yeban-engine`'s `VoiceFilter` (no `yeban-dsp` dependency in `yeban-mcp`).
+fn apply_preview_filter(
+    fil_type: yeban_sfz::instrument::FilterType,
+    cutoff_hz: f32,
+    resonance_db: f32,
+    gain_db: f32,
+    sample_rate: f32,
+    samples: &mut [f32],
+) {
+    use std::f32::consts::PI;
+    use yeban_sfz::instrument::FilterType;
+    if samples.is_empty()
+        || !cutoff_hz.is_finite()
+        || !sample_rate.is_finite()
+        || sample_rate <= 0.0
+    {
+        return;
+    }
+    let fc = cutoff_hz.clamp(20.0, sample_rate * 0.49);
+    let w0 = 2.0 * PI * fc / sample_rate;
+    let (sin_w0, cos_w0) = (w0.sin(), w0.cos());
+    let q = (10.0_f32.powf(resonance_db.clamp(0.0, 24.0) / 20.0) * std::f32::consts::FRAC_1_SQRT_2)
+        .max(0.5);
+    let alpha = sin_w0 / (2.0 * q);
+    let a_lin = 10.0_f32.powf(gain_db.clamp(-24.0, 24.0) / 40.0);
+    let (stages, b0, b1, b2, a0, a1, a2) = match fil_type {
+        FilterType::Lowpass1p | FilterType::Lowpass2p | FilterType::Lpf2pSv => (
+            1,
+            (1.0 - cos_w0) * 0.5,
+            1.0 - cos_w0,
+            (1.0 - cos_w0) * 0.5,
+            1.0 + alpha,
+            -2.0 * cos_w0,
+            1.0 - alpha,
+        ),
+        FilterType::Lowpass4p => (
+            2,
+            (1.0 - cos_w0) * 0.5,
+            1.0 - cos_w0,
+            (1.0 - cos_w0) * 0.5,
+            1.0 + alpha,
+            -2.0 * cos_w0,
+            1.0 - alpha,
+        ),
+        FilterType::Lowpass6p => (
+            3,
+            (1.0 - cos_w0) * 0.5,
+            1.0 - cos_w0,
+            (1.0 - cos_w0) * 0.5,
+            1.0 + alpha,
+            -2.0 * cos_w0,
+            1.0 - alpha,
+        ),
+        FilterType::Highpass1p | FilterType::Highpass2p | FilterType::Hpf2pSv => (
+            1,
+            (1.0 + cos_w0) * 0.5,
+            -(1.0 + cos_w0),
+            (1.0 + cos_w0) * 0.5,
+            1.0 + alpha,
+            -2.0 * cos_w0,
+            1.0 - alpha,
+        ),
+        FilterType::Highpass4p => (
+            2,
+            (1.0 + cos_w0) * 0.5,
+            -(1.0 + cos_w0),
+            (1.0 + cos_w0) * 0.5,
+            1.0 + alpha,
+            -2.0 * cos_w0,
+            1.0 - alpha,
+        ),
+        FilterType::Highpass6p => (
+            3,
+            (1.0 + cos_w0) * 0.5,
+            -(1.0 + cos_w0),
+            (1.0 + cos_w0) * 0.5,
+            1.0 + alpha,
+            -2.0 * cos_w0,
+            1.0 - alpha,
+        ),
+        FilterType::Bandpass2p | FilterType::Bpf1p | FilterType::Bpf2pSv => (
+            1,
+            alpha,
+            0.0,
+            -alpha,
+            1.0 + alpha,
+            -2.0 * cos_w0,
+            1.0 - alpha,
+        ),
+        FilterType::Bandreject2p | FilterType::Brf1p | FilterType::Brf2pSv => (
+            1,
+            1.0,
+            -2.0 * cos_w0,
+            1.0,
+            1.0 + alpha,
+            -2.0 * cos_w0,
+            1.0 - alpha,
+        ),
+        FilterType::Peak2p | FilterType::Peaking => (
+            1,
+            1.0 + alpha * a_lin,
+            -2.0 * cos_w0,
+            1.0 - alpha * a_lin,
+            1.0 + alpha / a_lin,
+            -2.0 * cos_w0,
+            1.0 - alpha / a_lin,
+        ),
+        FilterType::LowShelf => {
+            let sq = 2.0 * a_lin.sqrt() * alpha;
+            (
+                1,
+                a_lin * ((a_lin + 1.0) - (a_lin - 1.0) * cos_w0 + sq),
+                2.0 * a_lin * ((a_lin - 1.0) - (a_lin + 1.0) * cos_w0),
+                a_lin * ((a_lin + 1.0) - (a_lin - 1.0) * cos_w0 - sq),
+                (a_lin + 1.0) + (a_lin - 1.0) * cos_w0 + sq,
+                -2.0 * ((a_lin - 1.0) + (a_lin + 1.0) * cos_w0),
+                (a_lin + 1.0) + (a_lin - 1.0) * cos_w0 - sq,
+            )
+        }
+        FilterType::HighShelf => {
+            let sq = 2.0 * a_lin.sqrt() * alpha;
+            (
+                1,
+                a_lin * ((a_lin + 1.0) + (a_lin - 1.0) * cos_w0 + sq),
+                -2.0 * a_lin * ((a_lin - 1.0) + (a_lin + 1.0) * cos_w0),
+                a_lin * ((a_lin + 1.0) + (a_lin - 1.0) * cos_w0 - sq),
+                (a_lin + 1.0) - (a_lin - 1.0) * cos_w0 + sq,
+                2.0 * ((a_lin - 1.0) - (a_lin + 1.0) * cos_w0),
+                (a_lin + 1.0) - (a_lin - 1.0) * cos_w0 - sq,
+            )
+        }
+        FilterType::Allpass1p | FilterType::Comb | FilterType::Pink => return,
+    };
+    let inv_a0 = 1.0 / a0;
+    let (nb0, nb1, nb2, na1, na2) = (
+        b0 * inv_a0,
+        b1 * inv_a0,
+        b2 * inv_a0,
+        a1 * inv_a0,
+        a2 * inv_a0,
+    );
+    for _ in 0..stages {
+        let (mut z1, mut z2) = (0.0_f32, 0.0_f32);
+        for x in samples.iter_mut() {
+            let inp = *x;
+            let y = nb0 * inp + z1;
+            z1 = nb1 * inp - na1 * y + z2;
+            z2 = nb2 * inp - na2 * y;
+            *x = y;
+        }
+    }
+}
+
+/// ⭐ **带用户初始 CC 的门控普查**：探针 = 生效种子值（用户初始值 ?? 文件缺省）。
 #[must_use]
 pub fn cc_gate_census_seeded(
     instrument: &Instrument<'_>,
@@ -4128,6 +4308,61 @@ pub(super) fn note_wave_at_with_cuts(
                 for (sample_index, value) in right_buf.iter_mut().enumerate().take(layer_written) {
                     *value *= curve.level(sample_index as u32, len);
                 }
+            }
+        }
+        // Apply static SFZ stage-1 and stage-2 voice filters (matching project render).
+        if let Some(hz) = yeban_sfz::playback::filter_cutoff_hz(
+            region.cutoff,
+            region.fil_keytrack,
+            region.fil_keycenter,
+            region.fil_veltrack,
+            note.pitch,
+            note.velocity,
+        ) {
+            apply_preview_filter(
+                region.fil_type,
+                hz,
+                region.resonance,
+                region.fil_gain,
+                engine_hz,
+                &mut layer[..layer_written],
+            );
+            if let Some(right_buf) = layer_r.as_mut() {
+                apply_preview_filter(
+                    region.fil_type,
+                    hz,
+                    region.resonance,
+                    region.fil_gain,
+                    engine_hz,
+                    &mut right_buf[..layer_written],
+                );
+            }
+        }
+        if let Some(hz) = yeban_sfz::playback::filter_cutoff2_hz(
+            region.cutoff2,
+            region.fil2_keytrack,
+            region.fil2_keycenter,
+            region.fil2_veltrack,
+            note.pitch,
+            note.velocity,
+        ) {
+            apply_preview_filter(
+                region.fil2_type,
+                hz,
+                region.resonance2,
+                region.fil2_gain,
+                engine_hz,
+                &mut layer[..layer_written],
+            );
+            if let Some(right_buf) = layer_r.as_mut() {
+                apply_preview_filter(
+                    region.fil2_type,
+                    hz,
+                    region.resonance2,
+                    region.fil2_gain,
+                    engine_hz,
+                    &mut right_buf[..layer_written],
+                );
             }
         }
         if let Some(&(_, end, fade)) = layer_cuts.iter().find(|(region, _, _)| *region == index) {

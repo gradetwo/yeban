@@ -40,6 +40,7 @@
         "normalizeOverridesHeadroom",
         "normalizeTruePeakUnverified",
         "orphanClipCreated",
+        "overlappingNotes",
         "parameterClamped",
         "parameterShadowedByAutomation",
         "pitchExceedsNyquist",
@@ -67,7 +68,8 @@
         "targetTrackInaudible",
         "unrecognisedEffectParam",
         "unrecognisedInstrumentParam",
-        "unroutedTracks"
+        "unroutedTracks",
+        "unusedPaginationParams"
       ]
     },
     "ToolCall": {

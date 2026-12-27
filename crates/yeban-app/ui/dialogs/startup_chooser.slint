@@ -2740,18 +2740,18 @@ export component StartupChooserDialog inherits Rectangle {
             border-radius: Tokens.radius-md;
             border-width: 1px;
             border-color: Tokens.accent;
-            opacity: root.open-loading ? 0.6 : (root.creating ? 0.55 : (root.category == 0 || root.selected-entry >= 0 ? 1.0 : 0.45));
+            opacity: (root.category == 2 && root.demo-download-state == 2) ? 0.45 : (root.open-loading ? 0.6 : (root.creating ? 0.55 : (root.category == 0 || root.selected-entry >= 0 ? 1.0 : 0.45)));
             accessible-role: button;
             accessible-id: "startup-confirm-button";
-            accessible-label: root.open-loading ? @tr("正在打开…") : (root.creating ? @tr("正在创建空工程…") : (root.category == 0 ? @tr("创建新工程") : @tr("打开")));
-            accessible-action-default => { if (!root.open-loading && !root.creating) { root.confirm-primary(); } }
+            accessible-label: (root.category == 2 && root.demo-download-state == 2) ? @tr("下载中…") : (root.open-loading ? @tr("正在打开…") : (root.creating ? @tr("正在创建空工程…") : (root.category == 0 ? @tr("创建新工程") : @tr("打开"))));
+            accessible-action-default => { if (!(root.category == 2 && root.demo-download-state == 2) && !root.open-loading && !root.creating) { root.confirm-primary(); } }
 
             UiText {
                 x: 0;
                 y: 0;
                 width: parent.width;
                 height: parent.height;
-                text: root.open-loading ? @tr("正在打开…") : (root.creating ? @tr("正在创建空工程…") : (root.category == 0 ? @tr("创建新工程") : @tr("打开")));
+                text: (root.category == 2 && root.demo-download-state == 2) ? @tr("下载中…") : (root.open-loading ? @tr("正在打开…") : (root.creating ? @tr("正在创建空工程…") : (root.category == 0 ? @tr("创建新工程") : @tr("打开"))));
                 color: Tokens.ink-0;
                 font-size: Tokens.font-size-md;
                 horizontal-alignment: center;
@@ -2766,7 +2766,7 @@ export component StartupChooserDialog inherits Rectangle {
                 focus-on-click: false;
                 key-pressed(event) => {
                     if (event.text == Key.Return || event.text == Key.Space) {
-                        if (!root.open-loading && !root.creating && (root.category == 0 || root.selected-entry >= 0)) {
+                        if (!(root.category == 2 && root.demo-download-state == 2) && !root.open-loading && !root.creating && (root.category == 0 || root.selected-entry >= 0)) {
                             root.confirm-primary();
                             accept
                         } else {
