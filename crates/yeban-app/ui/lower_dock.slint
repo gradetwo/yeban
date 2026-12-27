@@ -764,8 +764,6 @@ export component UnifiedLowerDock inherits Rectangle {
                             }
                             TooltipBubble { text: @tr("为当前轨插入噪声门 Noise Gate"); is-visible: dock-gate-btn.has-hover; tip-offset-y: 26px; }
                         }
-                            TooltipBubble { text: @tr("为当前轨插入乒乓延迟 Delay"); is-visible: dock-delay-btn.has-hover; tip-offset-y: 26px; }
-                        }
 
                         Rectangle {
                             visible: root.active-tab != "pianoroll";
