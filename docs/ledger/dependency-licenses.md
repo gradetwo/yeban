@@ -3,7 +3,7 @@
 > 由 `python3 scripts/gates/license_inventory.py` 从 `cargo metadata --locked` 生成。
 > CI 用 `--check` 对账：加依赖/升版本后忘记重新生成，这一项会变红。
 
-- `Cargo.lock` SHA-256（前 16 位）: `017b878dd3bd082c`
+- `Cargo.lock` SHA-256（前 16 位）: `29d661474b39f597`
 - 外部依赖包数: **747**（不含 31 个 workspace 成员；vendored 路径依赖按外部包计入）
 - 许可来源: 各包 `Cargo.toml` 的 `license` 字段（SPDX 表达式，未经人工改写）
 
@@ -715,12 +715,12 @@
 | `windows-numerics` | `0.3.1` | `MIT OR Apache-2.0` | 传递 | — |
 | `windows-result` | `0.4.1` | `MIT OR Apache-2.0` | 传递 | — |
 | `windows-strings` | `0.5.1` | `MIT OR Apache-2.0` | 传递 | — |
-| `windows-sys` | `0.45.0` | `MIT OR Apache-2.0` | 直接 | `yeban-app`, `yeban-mcp`, `yeban-otcp` |
-| `windows-sys` | `0.48.0` | `MIT OR Apache-2.0` | 直接 | `yeban-app`, `yeban-mcp`, `yeban-otcp` |
-| `windows-sys` | `0.52.0` | `MIT OR Apache-2.0` | 直接 | `yeban-app`, `yeban-mcp`, `yeban-otcp` |
-| `windows-sys` | `0.59.0` | `MIT OR Apache-2.0` | 直接 | `yeban-app`, `yeban-mcp`, `yeban-otcp` |
-| `windows-sys` | `0.60.2` | `MIT OR Apache-2.0` | 直接 | `yeban-app`, `yeban-mcp`, `yeban-otcp` |
-| `windows-sys` | `0.61.2` | `MIT OR Apache-2.0` | 直接 | `yeban-app`, `yeban-mcp`, `yeban-otcp` |
+| `windows-sys` | `0.45.0` | `MIT OR Apache-2.0` | 直接 | `yeban-app`, `yeban-mcp`, `yeban-otcp`, `yeban-plugin-host` |
+| `windows-sys` | `0.48.0` | `MIT OR Apache-2.0` | 直接 | `yeban-app`, `yeban-mcp`, `yeban-otcp`, `yeban-plugin-host` |
+| `windows-sys` | `0.52.0` | `MIT OR Apache-2.0` | 直接 | `yeban-app`, `yeban-mcp`, `yeban-otcp`, `yeban-plugin-host` |
+| `windows-sys` | `0.59.0` | `MIT OR Apache-2.0` | 直接 | `yeban-app`, `yeban-mcp`, `yeban-otcp`, `yeban-plugin-host` |
+| `windows-sys` | `0.60.2` | `MIT OR Apache-2.0` | 直接 | `yeban-app`, `yeban-mcp`, `yeban-otcp`, `yeban-plugin-host` |
+| `windows-sys` | `0.61.2` | `MIT OR Apache-2.0` | 直接 | `yeban-app`, `yeban-mcp`, `yeban-otcp`, `yeban-plugin-host` |
 | `windows-targets` | `0.42.2` | `MIT OR Apache-2.0` | 传递 | — |
 | `windows-targets` | `0.48.5` | `MIT OR Apache-2.0` | 传递 | — |
 | `windows-targets` | `0.52.6` | `MIT OR Apache-2.0` | 传递 | — |
@@ -763,7 +763,7 @@
 | `wl-clipboard-rs` | `0.9.4` | `MIT OR Apache-2.0` | 传递 | — |
 | `write-fonts` | `0.50.0` | `MIT OR Apache-2.0` | 传递 | — |
 | `writeable` | `0.6.4` | `Unicode-3.0` | 传递 | — |
-| `x11-dl` | `2.21.0` | `MIT` | 直接 | `yeban-app` |
+| `x11-dl` | `2.21.0` | `MIT` | 直接 | `yeban-app`, `yeban-plugin-host` |
 | `x11rb` | `0.13.2` | `MIT OR Apache-2.0` | 传递 | — |
 | `x11rb-protocol` | `0.13.2` | `MIT OR Apache-2.0` | 传递 | — |
 | `xattr` | `1.6.1` | `MIT OR Apache-2.0` | 传递 | — |

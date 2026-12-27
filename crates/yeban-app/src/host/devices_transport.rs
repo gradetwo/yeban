@@ -280,7 +280,7 @@ pub fn wire_device_rack(ui: &MainWindow, port: &Rc<UndoPort>) -> InstrumentProbe
                 };
                 enum OpenPluginInstance {
                     #[allow(dead_code)]
-                    Vst3(Vst3Instance),
+                    Vst3(Box<Vst3Instance>),
                     #[allow(dead_code)]
                     Clap(ClapInstance),
                 }
@@ -353,7 +353,7 @@ pub fn wire_device_rack(ui: &MainWindow, port: &Rc<UndoPort>) -> InstrumentProbe
                         let _ = instance.restore_state(&state);
                     }
                     let editor = instance.open_editor().map_err(|e| e.to_string())?;
-                    Ok((editor, OpenPluginInstance::Vst3(instance)))
+                    Ok((editor, OpenPluginInstance::Vst3(Box::new(instance))))
                 })();
                 match open_res {
                     Ok((editor, instance)) => {
