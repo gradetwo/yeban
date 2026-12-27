@@ -804,7 +804,7 @@ pub fn land_multitrack_recording_plans_at(
         usize,
         EntityId,
         String,
-        RecordedWavFacts,
+        AudioImportFacts,
     )> = None;
 
     for (track_id, plan) in track_plans {

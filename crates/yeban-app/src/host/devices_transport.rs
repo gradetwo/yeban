@@ -6600,7 +6600,7 @@ impl RecordControl {
                     Err(error) => break 'toggle RecordToggle::RateError(error),
                 };
                 self.sample_rate.set(sample_rate);
-                let mut options = self.plan.options;
+                let mut options = self.plan.options.clone();
                 options.sample_rate = sample_rate;
                 options.capacity_frames = options.drain_batch.saturating_mul(50).max(1);
                 let count_in =
@@ -7326,16 +7326,8 @@ impl RecordControl {
                 }
             }
         }
-        if landed_in_project
-            && let Some(port) = self.undo.as_ref()
-            && let Some(project) = port.try_project()
-        {
+        if landed_in_project && let Some(port) = self.undo.as_deref() {
             refresh_undo_window(ui, port, true);
-            if let Some(engine) = &self.engine
-                && let Ok(mut engine) = engine.try_borrow_mut()
-            {
-                let _ = engine.load_project_assets(&project, port.asset_store());
-            }
         }
         let combined_warning = record_landing_warning(landing_report, base_warning);
         if let Some(warning) = combined_warning {

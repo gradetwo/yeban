@@ -394,7 +394,7 @@ impl InputSourceFactory for DeviceInputFactory {
             options.sample_rate,
             negotiated.channels,
         ));
-        let rebuild_options = *options;
+        let rebuild_options = options.clone();
         let rebuild_device = device_name.clone();
         let rebuild_label = device_label.clone();
         let expected = negotiated;

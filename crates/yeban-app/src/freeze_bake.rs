@@ -305,6 +305,7 @@ fn bake_request(
         tolerance_lu_bits: None,
         max_passes: None,
         auto_headroom_peak_db_bits: None,
+        auto_limiter: false,
         disable_corrections: false,
         tail_seconds_bits: None,
         pre_roll_seconds_bits: None,

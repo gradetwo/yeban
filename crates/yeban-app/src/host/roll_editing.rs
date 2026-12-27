@@ -747,7 +747,11 @@ pub(super) fn sync_roll_target_selection(
         || inserted.clip_created
         || (!current_clip_trimmed.is_empty() && !current_clip_belongs_to_target)
     {
-        apply_clip_selection(ui, &[placement_id_str], Some(placement_id_str.as_str()));
+        apply_clip_selection(
+            ui,
+            std::slice::from_ref(&placement_id_str),
+            placement_id_str.as_str(),
+        );
     }
 }
 
@@ -7997,10 +8001,13 @@ pub(super) fn clip_menu_set_gain(
                         .automation_lanes
                         .get(&yeban_model::AutomationTarget::TrackVolume { track_id: *tid })
                         .filter(|l| l.read_enabled)
-                        .flat_map(|l| l.points.values())
-                        .map(|p| p.value)
-                        .filter(|v| v.is_finite())
-                        .reduce(f32::max);
+                        .and_then(|l| {
+                            l.points
+                                .values()
+                                .map(|p| p.value)
+                                .filter(|v| v.is_finite())
+                                .reduce(f32::max)
+                        });
                     let total = track
                         .volume_db
                         .max(auto_max.unwrap_or(track.volume_db))

@@ -1405,7 +1405,7 @@ pub fn wire_track_select(ui: &MainWindow, port: &Rc<UndoPort>) {
                 if had_selection {
                     refresh_timeline_block_selected(&ui);
                 }
-                sync_selected_track_has_automation(&ui, port);
+                sync_selected_track_has_automation(&ui, project);
                 publish_status_bar(&ui, view);
                 LAST_SELECT_VIEW.with(|c| *c.borrow_mut() = cached);
                 return;
@@ -1594,7 +1594,9 @@ fn wire_multi_track_selection(ui: &MainWindow, port: &Rc<UndoPort>) {
                 if *id == project.master_bus_track_id {
                     continue;
                 }
-                if let Ok(track_ops) = crate::bridge::track_remove_ops(project, *id) {
+                if let Ok(track_ops) =
+                    crate::bridge::track_delete_ops_on(project, project.tracks.get(id))
+                {
                     ops.extend(track_ops);
                 }
             }
