@@ -60,7 +60,7 @@ fn mounted_overview(project: &YebanProjectV1, arguments: Value) -> Value {
 #[test]
 fn mounted_real_provider_matches_the_direct_pipeline() {
     let project = demo_project();
-    let response = mounted_overview(&project, json!({}));
+    let response = mounted_overview(&project, json!({"scoreOnly": false}));
     let data = ok_data(&response);
     assert_eq!(data["provider"], "real", "挂载注入的必须是真实 provider");
     assert_eq!(data["resolution"], "bar");
@@ -200,13 +200,13 @@ fn mounted_second_call_returns_the_same_json() {
         &mut dispatcher,
         Channel::Http,
         "get_song_overview",
-        json!({}),
+        json!({"scoreOnly": false}),
     );
     let second = call_tool(
         &mut dispatcher,
         Channel::Http,
         "get_song_overview",
-        json!({}),
+        json!({"scoreOnly": false}),
     );
     let first_data = ok_data(&first);
     let second_data = ok_data(&second);
@@ -228,7 +228,7 @@ fn mounted_second_call_returns_the_same_json() {
 #[test]
 fn mounted_beat_resolution_expands_bars() {
     let project = demo_project();
-    let response = mounted_overview(&project, json!({"resolution": "beat"}));
+    let response = mounted_overview(&project, json!({"resolution": "beat", "scoreOnly": false}));
     let data = ok_data(&response);
     assert_eq!(data["resolution"], "beat");
     let rows = data["bar_series"].as_array().expect("bar_series");
@@ -250,7 +250,7 @@ fn mounted_missing_sfz_is_a_loud_render_failure() {
         note_octave_override: None,
         path: "assets/samples/does-not-exist/missing.sfz".to_owned(),
     });
-    let response = mounted_overview(&project, json!({}));
+    let response = mounted_overview(&project, json!({"scoreOnly": false}));
     let (code, data) = error_data(&response);
     assert_eq!(code, "RENDER_FAILED");
     assert_eq!(data["reason"], "samplerUnreadable");
