@@ -56,7 +56,7 @@ fn skin_text_takes_palette_foreground_on_palette_themes() {
     for (token, ink, physical, flat) in [
         ("skin-text-strong", "ink-0", "#eef1f4", "#f4f7fa"),
         ("skin-text-body", "ink-1", "#c9ced4", "#d5dbe3"),
-        ("skin-text-dim", "ink-2", "#a6adb4", "#b8c0ca"),
+        ("skin-text-dim", "ink-2", "#b6bec6", "#c4ccd6"),
     ] {
         let line = token_line(token);
         assert!(
