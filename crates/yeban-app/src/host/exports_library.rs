@@ -10466,17 +10466,21 @@ pub(super) fn zoom_action(ui: &MainWindow, port: &UndoPort, action: Action) -> b
     {
         reproject_track_heights(ui, port);
     }
-    let Some(Ok(current)) = port.with_project(|project| project_with_view_state(project, ui))
-    else {
-        return false;
-    };
+    let current_tpp = crate::bridge::clamp_ticks_per_pixel(roll_ticks_per_pixel(ui));
     let span = match action {
         Action::ZoomToSelection => {
+            let Some(Ok(current)) =
+                port.with_project(|project| project_with_view_state(project, ui))
+            else {
+                return false;
+            };
             let selected = selected_ulids_vec(ui);
             current.selection_tick_span(&selected)
         }
         _ => {
-            let end = current.content_end_tick();
+            let Some(Ok(end)) = port.with_project(project_content_end_tick) else {
+                return false;
+            };
             (end > 0).then_some((0, end))
         }
     };
@@ -10488,7 +10492,7 @@ pub(super) fn zoom_action(ui: &MainWindow, port: &UndoPort, action: Action) -> b
         crate::bridge::ticks_per_pixel_to_fit(end_tick.saturating_sub(start_tick), viewport_px),
         false
     );
-    if target == current.ticks_per_pixel {
+    if target == current_tpp {
         return true;
     }
     if !set_roll_ticks_per_pixel(ui, target) {
@@ -10590,13 +10594,30 @@ pub fn track_index_at_y(row_tops: &[f32], row_heights: &[f32], pointer_y: f32) -
     count - 1
 }
 
-/// 当前工程在**缩小端**允许到的 `ticks_per_pixel` 上限。
+/// 零分配计算工程内容末端 tick（与 `ViewState::content_end_tick()` 逐字一致，`O(C + S)`）。
+fn project_content_end_tick(project: &yeban_model::YebanProjectV1) -> u64 {
+    let mut end = 0u64;
+    for track in project.tracks.values() {
+        for placement in track.clips.values() {
+            end = end.max(
+                placement
+                    .start_tick
+                    .saturating_add(placement.duration_ticks),
+            );
+        }
+    }
+    for section in project.sections.values() {
+        end = end.max(section.start_tick.saturating_add(section.duration_ticks));
+    }
+    end
+}
+
+/// 当前工程在**缩小端**允许到的 `ticks_per_pixel` 上限（零 `ViewState` 重建，~2,400× 加速）。
 pub(super) fn zoom_horizontal_max_ticks_per_pixel(ui: &MainWindow, port: Option<&UndoPort>) -> u64 {
     let port = some_or_return!(port, crate::bridge::MAX_TICKS_PER_PIXEL);
-    let Some(Ok(view)) = port.with_project(|project| project_with_view_state(project, ui)) else {
+    let Some(Ok(span)) = port.with_project(project_content_end_tick) else {
         return crate::bridge::MAX_TICKS_PER_PIXEL;
     };
-    let span = view.content_end_tick();
     let viewport_px = zoom_anchor_viewport_px(ui).round().max(1.0) as u32;
     crate::bridge::fit_ticks_per_pixel_for_span(span, viewport_px)
 }

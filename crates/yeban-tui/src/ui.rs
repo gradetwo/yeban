@@ -186,9 +186,9 @@ fn draw_tracks(frame: &mut Frame<'_>, area: Rect, app: &App) {
         "  名称            静 独  音量",
         Style::default().fg(theme::INK2),
     ))));
-    let track_ids = app.track_ids.clone();
+    let track_ids = &app.track_ids;
     for (index, id) in track_ids.iter().enumerate() {
-        let Some(track) = app.project.tracks.get(id).cloned() else {
+        let Some(track) = app.project.tracks.get(id) else {
             continue;
         };
         let selected = index == app.selected;
@@ -336,8 +336,34 @@ fn draw_grid(frame: &mut Frame<'_>, area: Rect, app: &mut App) {
         } else {
             theme::BG_LANE2
         };
-        let mut spans: Vec<Span<'_>> = Vec::new();
-        for i in 0..visible {
+        let mut spans: Vec<Span<'_>> = Vec::with_capacity(visible);
+        // Single-pass clip lookup per visible track (`O(C_track + B)` instead of `O(B * C_track)`).
+        let view_start_tick = u64::try_from(offset).unwrap_or(0).saturating_mul(bar_ticks);
+        let view_end_tick = u64::try_from(offset.saturating_add(visible))
+            .unwrap_or(0)
+            .saturating_mul(bar_ticks);
+        let mut bar_clips: Vec<Option<&yeban_model::project::ClipPlacement>> = vec![None; visible];
+        if visible > 0 && bar_ticks > 0 {
+            for clip in track.clips.values() {
+                let cs = clip.start_tick;
+                let ce = cs.saturating_add(clip.duration_ticks);
+                if ce <= cs || ce <= view_start_tick || cs >= view_end_tick {
+                    continue;
+                }
+                let first = (cs.saturating_sub(view_start_tick) / bar_ticks) as usize;
+                let last =
+                    ((ce.saturating_sub(1).saturating_sub(view_start_tick)) / bar_ticks) as usize;
+                let hi = last.min(visible - 1);
+                if first <= hi {
+                    for slot in &mut bar_clips[first..=hi] {
+                        if slot.is_none() {
+                            *slot = Some(clip);
+                        }
+                    }
+                }
+            }
+        }
+        for (i, clip) in bar_clips.into_iter().enumerate() {
             let bar = offset + i;
             if bar >= total {
                 spans.push(Span::styled(
@@ -348,14 +374,6 @@ fn draw_grid(frame: &mut Frame<'_>, area: Rect, app: &mut App) {
             }
             let bar_start = u64::try_from(bar).unwrap_or(0) * bar_ticks;
             let bar_end = bar_start + bar_ticks;
-            let clip = track
-                .clips
-                .values()
-                .find(|clip| {
-                    clip.start_tick < bar_end
-                        && clip.start_tick.saturating_add(clip.duration_ticks) > bar_start
-                })
-                .cloned();
             let mut style = Style::default().bg(row_bg);
             if bar == play_bar {
                 style = style.add_modifier(Modifier::BOLD);
@@ -364,13 +382,13 @@ fn draw_grid(frame: &mut Frame<'_>, area: Rect, app: &mut App) {
                 style = style.add_modifier(Modifier::UNDERLINED);
             }
             let (cell, cell_style) = match clip {
-                Some(ref clip) if app.clip_selection.contains(&clip.id) => (
+                Some(clip) if app.clip_selection.contains(&clip.id) => (
                     app.audio_clip_waveform_cell(clip, bar_start, bar_end, bar_cols)
                         .unwrap_or_else(|| "▒".repeat(bar_cols)),
                     style.fg(theme::GOLD_BRIGHT).add_modifier(Modifier::BOLD),
                 ),
-                Some(ref clip) if clip.muted => ("░".repeat(bar_cols), style.fg(theme::INK2)),
-                Some(ref clip) => (
+                Some(clip) if clip.muted => ("░".repeat(bar_cols), style.fg(theme::INK2)),
+                Some(clip) => (
                     app.audio_clip_waveform_cell(clip, bar_start, bar_end, bar_cols)
                         .unwrap_or_else(|| "▓".repeat(bar_cols)),
                     style.fg(color),

@@ -196,11 +196,13 @@ pub fn bake_frozen_track(
     let basis_project = project_without_audition(project);
     let output_path = bake_output_path(track_id);
     let basis_request = bake_request(&basis_project, None, Some(output_path.clone()));
-    let basis = render::build(&basis_project, project_path, &basis_request, now_ms, assets)
-        .map_err(|fault| FreezeBakeError::RenderFailed {
+    // Dry-plan `frames` and `source_nodes` without synthesizing & discarding all other tracks!
+    let basis = render::plan_basis(&basis_project, &basis_request).map_err(|fault| {
+        FreezeBakeError::RenderFailed {
             track: track_id,
-            detail: format!("基线渲染失败：{fault:?}"),
-        })?;
+            detail: format!("基线规划失败：{fault:?}"),
+        }
+    })?;
     let source_nodes: BTreeSet<EntityId> = basis.source_nodes.iter().copied().collect();
     let kind = if source_nodes.contains(&track_id) {
         BakeKind::Source

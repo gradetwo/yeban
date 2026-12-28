@@ -666,7 +666,7 @@ pub(crate) fn project_backup_path(path: &Path) -> PathBuf {
 }
 
 fn backup_existing_project_file(path: &Path) {
-    if let Err(error) = yeban_model::container::backup::rotate_project_backups(
+    if let Err(error) = yeban_model::container::backup::rotate_project_backups_for_atomic_replace(
         path,
         yeban_model::container::backup::DEFAULT_BACKUP_GENERATIONS,
     ) {

@@ -684,6 +684,7 @@ impl MeterRuntime {
             master_integrated_lufs: None,
             master_true_peak_dbtp,
         };
+        let now = std::time::Instant::now();
         for meter in shot.tracks.iter_mut().chain(shot.master.iter_mut()) {
             if meter.over {
                 if !self.over_latched.contains(meter.node_id.as_str()) {
@@ -694,7 +695,6 @@ impl MeterRuntime {
             {
                 meter.over = true;
             }
-            let now = std::time::Instant::now();
             let hold = match self.track_peak_holds.get(&meter.node_id).copied() {
                 Some((prev_level, _prev_at)) if meter.level >= prev_level => {
                     self.track_peak_holds

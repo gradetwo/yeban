@@ -2681,13 +2681,52 @@ pub fn decode_sfz_plan_with_override(
 }
 
 /// 与 [`decode_sfz_plan_with_override`] 相同，但带代际取消令牌（L-03）。
+///
+/// 命中进程级共享装配缓存时先短暂持锁克隆条目，在锁外复核样本指纹，避免磁盘 `stat()` 阻塞其它线程。
 pub fn decode_sfz_plan_with_override_and_generation(
     sfz_path: &Path,
     engine_hz: f32,
     override_shift: Option<i32>,
     generation: &SfzLoadGeneration,
 ) -> Result<(SfzPlan, SfzDecodeReport), SfzLoadError> {
-    decode_sfz_plan_core(sfz_path, engine_hz, override_shift, true, Some(generation))
+    if generation.is_cancelled() {
+        return Err(SfzLoadError::Cancelled(
+            "SFZ 装载已被新请求取代（代际已前进）".to_owned(),
+        ));
+    }
+    let key = shared_sfz_plan_key(sfz_path, engine_hz, override_shift);
+    if let Some(ref k) = key {
+        let cached = shared_sfz_plan_cache()
+            .lock()
+            .ok()
+            .and_then(|guard| guard.get(k).cloned());
+        if let Some((plan, report, fingerprints)) = cached
+            && sample_fingerprints_valid(sfz_path, &fingerprints)
+        {
+            if generation.is_cancelled() {
+                return Err(SfzLoadError::Cancelled(
+                    "SFZ 装载已被新请求取代（代际已前进）".to_owned(),
+                ));
+            }
+            return Ok((plan, report));
+        }
+    }
+    let (plan, report) =
+        decode_sfz_plan_core(sfz_path, engine_hz, override_shift, true, Some(generation))?;
+    if let Some(k) = key {
+        let fingerprints = report
+            .referenced_sample_paths
+            .iter()
+            .map(|raw| fingerprint_sample(sfz_path, raw))
+            .collect::<Vec<_>>();
+        if let Ok(mut guard) = shared_sfz_plan_cache().lock() {
+            if guard.len() >= MAX_SHARED_SFZ_PLANS && !guard.contains_key(&k) {
+                guard.clear();
+            }
+            guard.insert(k, (plan.clone(), report.clone(), fingerprints));
+        }
+    }
+    Ok((plan, report))
 }
 
 /// ⭐ T-FIX-2002093：解码管线的**唯一核心**，`keep_pcm` 决定解码出的 PCM 是否常驻。
@@ -3067,8 +3106,10 @@ pub struct SfzTrackSource {
     pan: (f32, f32),
     /// 每个音符的渲染状态。
     notes: Vec<SfzNoteState>,
-    /// 单调推进的首个可能仍活跃的音符下标（`notes` 按 `start_frame` 升序，跳过已播完音符）。
-    first_active_note: usize,
+    /// 下一个尚未进入活跃集合的音符下标（`notes` 按 `start_frame` 升序）。
+    next_note: usize,
+    /// 当前活跃音符下标（升序保序，仅遍历在播复音）。
+    active_indices: Vec<usize>,
 }
 
 /// 一个音符的离线渲染状态。
@@ -3118,7 +3159,8 @@ impl SfzTrackSource {
                     rendered: 0,
                 })
                 .collect(),
-            first_active_note: 0,
+            next_note: 0,
+            active_indices: Vec::new(),
             per_note: Vec::new(),
             samples: None,
             describe: String::new(),
@@ -3406,7 +3448,8 @@ impl yeban_render::render::AudioSource for SfzTrackSource {
             note.scratch_r = Vec::new();
             note.rendered = 0;
         }
-        self.first_active_note = 0;
+        self.next_note = 0;
+        self.active_indices.clear();
         Ok(())
     }
 
@@ -3421,32 +3464,21 @@ impl yeban_render::render::AudioSource for SfzTrackSource {
         let block_start = context.first_frame;
         let block_end = block_start + frames as u64;
         let (gain_l, gain_r) = self.pan;
-        // 推进单调活跃游标：已完全播完的音符立即释放其 scratch 缓冲并跳过。
-        while self.first_active_note < self.notes.len() {
-            let note = &self.notes[self.first_active_note];
-            if note.rendered > 0 {
-                let limit = note
-                    .rendered
-                    .min(note.scratch_l.len())
-                    .min(note.scratch_r.len()) as u64;
-                if block_start >= note.start_frame.saturating_add(limit) {
-                    let done = &mut self.notes[self.first_active_note];
-                    done.scratch_l = Vec::new();
-                    done.scratch_r = Vec::new();
-                    self.first_active_note += 1;
-                    continue;
-                }
-            }
-            break;
+        while self.next_note < self.notes.len()
+            && self.notes[self.next_note].start_frame < block_end
+        {
+            self.active_indices.push(self.next_note);
+            self.next_note += 1;
         }
-        for index in self.first_active_note..self.notes.len() {
+        let mut write = 0usize;
+        for read in 0..self.active_indices.len() {
+            let index = self.active_indices[read];
             let note_start = self.notes[index].start_frame;
-            if block_end <= note_start {
-                break;
-            }
             let window_start = block_start.saturating_sub(note_start);
             let window_end = (block_end - note_start).min(u64::from(u32::MAX));
             if window_end <= window_start {
+                self.active_indices[write] = index;
+                write += 1;
                 continue;
             }
             self.ensure_rendered(index);
@@ -3457,45 +3489,45 @@ impl yeban_render::render::AudioSource for SfzTrackSource {
                 .min(state.scratch_r.len());
             let lo = usize::try_from(window_start).unwrap_or(usize::MAX);
             let hi = usize::try_from(window_end).unwrap_or(usize::MAX).min(limit);
-            if lo >= hi {
-                if block_start >= note_start.saturating_add(limit as u64)
-                    && (!self.notes[index].scratch_l.is_empty()
-                        || !self.notes[index].scratch_r.is_empty())
-                {
-                    self.notes[index].scratch_l = Vec::new();
-                    self.notes[index].scratch_r = Vec::new();
+            if lo < hi {
+                for offset in lo..hi {
+                    let frame_in_block = if note_start >= block_start {
+                        usize::try_from(note_start - block_start).unwrap_or(usize::MAX) + offset
+                    } else {
+                        offset - lo
+                    };
+                    if frame_in_block >= frames {
+                        break;
+                    }
+                    let value_l = state.scratch_l[offset];
+                    let value_r = state.scratch_r[offset];
+                    let base = frame_in_block * channels;
+                    if gain_l == 1.0 && gain_r == 1.0 {
+                        out[base] += value_l;
+                        if channels > 1 {
+                            out[base + 1] += value_r;
+                        }
+                        for channel in 2..channels {
+                            out[base + channel] += value_l;
+                        }
+                    } else {
+                        out[base] += value_l * gain_l;
+                        if channels > 1 {
+                            out[base + 1] += value_r * gain_r;
+                        }
+                    }
                 }
-                continue;
             }
-            let state = &self.notes[index];
-            for offset in lo..hi {
-                let frame_in_block = if note_start >= block_start {
-                    usize::try_from(note_start - block_start).unwrap_or(usize::MAX) + offset
-                } else {
-                    offset - lo
-                };
-                if frame_in_block >= frames {
-                    break;
-                }
-                let value_l = state.scratch_l[offset];
-                let value_r = state.scratch_r[offset];
-                let base = frame_in_block * channels;
-                if gain_l == 1.0 && gain_r == 1.0 {
-                    out[base] += value_l;
-                    if channels > 1 {
-                        out[base + 1] += value_r;
-                    }
-                    for channel in 2..channels {
-                        out[base + channel] += value_l;
-                    }
-                } else {
-                    out[base] += value_l * gain_l;
-                    if channels > 1 {
-                        out[base + 1] += value_r * gain_r;
-                    }
-                }
+            if block_end >= note_start.saturating_add(limit as u64) {
+                let done = &mut self.notes[index];
+                done.scratch_l = Vec::new();
+                done.scratch_r = Vec::new();
+            } else {
+                self.active_indices[write] = index;
+                write += 1;
             }
         }
+        self.active_indices.truncate(write);
         Ok(())
     }
 }

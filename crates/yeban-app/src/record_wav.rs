@@ -474,20 +474,25 @@ struct TakeRotatingSink {
     channels: u16,
 }
 
-/// 一遍 take 的**磁盘 spool**：匿名的临时文件，写满就轮换，内存里不攒样本。
+/// 一遍 take 的**磁盘 spool**：匿名的临时文件（64 KiB 缓冲写入，直接写 LE 字节），写满就轮换。
 struct TakeSpool {
-    file: std::fs::File,
+    file: std::io::BufWriter<std::fs::File>,
     frames: u64,
 }
 
 impl TakeSpool {
     fn new() -> std::io::Result<Self> {
         Ok(Self {
-            file: tempfile::tempfile()?,
+            file: std::io::BufWriter::with_capacity(64 * 1024, tempfile::tempfile()?),
             frames: 0,
         })
     }
 
+    fn write_le_bytes(&mut self, bytes: &[u8]) -> std::io::Result<()> {
+        self.file.write_all(bytes)
+    }
+
+    #[cfg(test)]
     fn write_samples(&mut self, samples: &[f32]) -> std::io::Result<()> {
         let mut bytes = Vec::with_capacity(samples.len().min(1024) * 4);
         for chunk in samples.chunks(1024) {
@@ -495,14 +500,15 @@ impl TakeSpool {
             for sample in chunk {
                 bytes.extend_from_slice(&sample.to_le_bytes());
             }
-            self.file.write_all(&bytes)?;
+            self.write_le_bytes(&bytes)?;
         }
         Ok(())
     }
 
     fn rewind(&mut self) -> std::io::Result<()> {
         use std::io::Seek as _;
-        self.file.seek(std::io::SeekFrom::Start(0))?;
+        self.file.flush()?;
+        self.file.get_mut().seek(std::io::SeekFrom::Start(0))?;
         Ok(())
     }
 }
@@ -550,36 +556,34 @@ impl TakeRotatingSink {
 impl std::io::Write for TakeRotatingSink {
     fn write(&mut self, buffer: &[u8]) -> std::io::Result<usize> {
         self.pending.extend_from_slice(buffer);
-        let whole = self.pending.len() - self.pending.len() % 4;
-        let mut samples = Vec::with_capacity(whole / 4);
-        let (chunks, _) = self.pending[..whole].as_chunks::<4>();
-        for chunk in chunks {
-            samples.push(f32::from_le_bytes(*chunk));
-        }
-        self.pending.drain(..whole);
         let width = usize::from(self.channels.max(1));
-        let mut offset = 0usize;
-        while offset < samples.len() {
+        let frame_bytes = width * 4;
+        let whole_frames = self.pending.len() / frame_bytes;
+        let whole_bytes = whole_frames * frame_bytes;
+        let mut byte_offset = 0usize;
+        while byte_offset < whole_bytes {
             let span = self.current_span_frames();
             let remaining_frames = span.saturating_sub(self.current_frames);
             if remaining_frames == 0 {
                 self.seal_current()?;
                 continue;
             }
-            let frames_here = ((samples.len() - offset) / width).min(remaining_frames as usize);
+            let avail_frames = (whole_bytes - byte_offset) / frame_bytes;
+            let frames_here = avail_frames.min(remaining_frames as usize);
             if frames_here == 0 {
                 break;
             }
-            let take = frames_here * width;
+            let take_bytes = frames_here * frame_bytes;
             self.current
-                .write_samples(&samples[offset..offset + take])?;
+                .write_le_bytes(&self.pending[byte_offset..byte_offset + take_bytes])?;
             self.current.frames += frames_here as u64;
             self.current_frames += frames_here as u64;
-            offset += take;
+            byte_offset += take_bytes;
             if self.current_frames >= span {
                 self.seal_current()?;
             }
         }
+        self.pending.drain(..byte_offset);
         Ok(buffer.len())
     }
 
@@ -1417,9 +1421,8 @@ fn write_take_wav_routed(
     sample_rate: u32,
     take: &mut TakeSpool,
 ) -> Result<(), RecordError> {
-    use std::io::{BufWriter, Read as _, Seek as _, SeekFrom};
-    take.file
-        .seek(SeekFrom::Start(0))
+    use std::io::{BufWriter, Read as _};
+    take.rewind()
         .map_err(|error| RecordError::Io(error.to_string()))?;
     let out_channels = route.map_or(src_channels, |r| r.width.max(1));
     let file_name = path
@@ -1459,6 +1462,7 @@ fn write_take_wav_routed(
         loop {
             let read = take
                 .file
+                .get_mut()
                 .read(&mut bytes)
                 .map_err(|error| RecordError::Io(error.to_string()))?;
             if read == 0 {

@@ -762,11 +762,21 @@ fn apply_loudness_preset(
     ))
 }
 
-/// 导出文件**字节**的 SHA256（小写十六进制）。读不到文件 ⇒ `None`（⛔ 不编摘要）。
+/// 导出文件**字节**的 SHA256（小写十六进制，64 KiB 流式读取）。读不到文件 ⇒ `None`（⛔ 不编摘要）。
 fn file_sha256_hex(path: &std::path::Path) -> Option<String> {
     use sha2::Digest;
-    let bytes = std::fs::read(path).ok()?;
-    let digest = sha2::Sha256::digest(&bytes);
+    use std::io::Read as _;
+    let mut file = std::fs::File::open(path).ok()?;
+    let mut hasher = sha2::Sha256::new();
+    let mut buf = [0u8; 64 * 1024];
+    loop {
+        match file.read(&mut buf) {
+            Ok(0) => break,
+            Ok(n) => hasher.update(&buf[..n]),
+            Err(_) => return None,
+        }
+    }
+    let digest = hasher.finalize();
     let mut text = String::with_capacity(64);
     for byte in digest.iter() {
         use core::fmt::Write;

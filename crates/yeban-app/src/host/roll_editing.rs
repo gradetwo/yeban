@@ -2418,17 +2418,32 @@ pub fn note_drag_resize_ops_for(
         }
     }
     let fallback_track = project.tracks.keys().next().copied();
-    let mut ops = Vec::new();
-    for note_id in targets {
-        let Some((clip_id, existing)) = project.clip_pool.iter().find_map(|(cid, entry)| {
-            entry
-                .content
-                .notes()
-                .and_then(|notes| notes.get(&note_id))
-                .map(|note| (*cid, note))
-        }) else {
+    let mut found: Vec<(
+        yeban_model::EntityId,
+        yeban_model::EntityId,
+        &yeban_model::MidiNote,
+    )> = Vec::with_capacity(targets.len());
+    for (&clip_id, entry) in &project.clip_pool {
+        let Some(notes) = entry.content.notes() else {
             continue;
         };
+        if targets.len() * 8 < notes.len() {
+            for &note_id in &targets {
+                if let Some(note) = notes.get(&note_id) {
+                    found.push((note_id, clip_id, note));
+                }
+            }
+        } else {
+            for (&note_id, note) in notes {
+                if targets.contains(&note_id) {
+                    found.push((note_id, clip_id, note));
+                }
+            }
+        }
+    }
+    found.sort_unstable_by_key(|(note_id, _, _)| *note_id);
+    let mut ops = Vec::with_capacity(found.len());
+    for (note_id, clip_id, existing) in found {
         let Some(track_id) = owner.get(&clip_id).copied().or(fallback_track) else {
             continue;
         };
@@ -2508,9 +2523,41 @@ pub fn velocity_drag_ops_for(
     };
     let low = 0_i32;
     let high = i32::from(yeban_model::music::MIDI_VELOCITY_MAX);
-    let mut ops = Vec::new();
-    for note_id in targets {
-        let Some((clip_id, track_id, old_vel)) = note_identity_for(project, note_id) else {
+    if targets.is_empty() {
+        return Vec::new();
+    }
+    let mut owner: std::collections::BTreeMap<yeban_model::EntityId, yeban_model::EntityId> =
+        std::collections::BTreeMap::new();
+    for (&track_id, track) in &project.tracks {
+        for placement in track.clips.values() {
+            owner.entry(placement.clip_id).or_insert(track_id);
+        }
+    }
+    let fallback_track = project.tracks.keys().next().copied();
+    let mut found: Vec<(yeban_model::EntityId, yeban_model::EntityId, u8)> =
+        Vec::with_capacity(targets.len());
+    for (&clip_id, entry) in &project.clip_pool {
+        let Some(notes) = entry.content.notes() else {
+            continue;
+        };
+        if targets.len() * 8 < notes.len() {
+            for &note_id in &targets {
+                if let Some(note) = notes.get(&note_id) {
+                    found.push((note_id, clip_id, note.velocity));
+                }
+            }
+        } else {
+            for (&note_id, note) in notes {
+                if targets.contains(&note_id) {
+                    found.push((note_id, clip_id, note.velocity));
+                }
+            }
+        }
+    }
+    found.sort_unstable_by_key(|(note_id, _, _)| *note_id);
+    let mut ops = Vec::with_capacity(found.len());
+    for (note_id, clip_id, old_vel) in found {
+        let Some(track_id) = owner.get(&clip_id).copied().or(fallback_track) else {
             continue;
         };
         let new_vel = (i32::from(old_vel) + i32::from(delta)).clamp(low, high) as u8;
@@ -2549,16 +2596,54 @@ pub fn velocity_restore_default_ops_for(
             .into_iter()
             .collect()
     };
-    let mut ops = Vec::new();
-    for note_id in targets {
-        let Some(op) = velocity_op_for(
-            project,
-            &note_id.to_canonical_string(),
-            yeban_model::music::DEFAULT_VELOCITY,
-        ) else {
+    if targets.is_empty() {
+        return Vec::new();
+    }
+    let default_vel = yeban_model::music::DEFAULT_VELOCITY;
+    let mut owner: std::collections::BTreeMap<yeban_model::EntityId, yeban_model::EntityId> =
+        std::collections::BTreeMap::new();
+    for (&track_id, track) in &project.tracks {
+        for placement in track.clips.values() {
+            owner.entry(placement.clip_id).or_insert(track_id);
+        }
+    }
+    let fallback_track = project.tracks.keys().next().copied();
+    let mut found: Vec<(yeban_model::EntityId, yeban_model::EntityId, u8)> =
+        Vec::with_capacity(targets.len());
+    for (&clip_id, entry) in &project.clip_pool {
+        let Some(notes) = entry.content.notes() else {
             continue;
         };
-        ops.push(op);
+        if targets.len() * 8 < notes.len() {
+            for &note_id in &targets {
+                if let Some(note) = notes.get(&note_id) {
+                    found.push((note_id, clip_id, note.velocity));
+                }
+            }
+        } else {
+            for (&note_id, note) in notes {
+                if targets.contains(&note_id) {
+                    found.push((note_id, clip_id, note.velocity));
+                }
+            }
+        }
+    }
+    found.sort_unstable_by_key(|(note_id, _, _)| *note_id);
+    let mut ops = Vec::with_capacity(found.len());
+    for (note_id, clip_id, old_vel) in found {
+        let Some(track_id) = owner.get(&clip_id).copied().or(fallback_track) else {
+            continue;
+        };
+        if old_vel == default_vel {
+            continue;
+        }
+        ops.push(yeban_model::ops::Op::ModifyNoteVelocity {
+            track_id,
+            clip_id,
+            note_id,
+            old_vel,
+            new_vel: default_vel,
+        });
     }
     ops
 }

@@ -1399,8 +1399,7 @@ pub fn wire_track_select(ui: &MainWindow, port: &Rc<UndoPort>) {
                     view,
                     width,
                     scroll_x,
-                    ProjectionDirtyDomains::TRACKS_MIXER
-                        .union(ProjectionDirtyDomains::DEVICES_ROUTING),
+                    ProjectionDirtyDomains::DEVICES_ROUTING,
                 );
                 if had_selection {
                     refresh_timeline_block_selected(&ui);

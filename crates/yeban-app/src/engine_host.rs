@@ -1703,8 +1703,8 @@ pub struct EngineHost {
     automation_published: u64,
     /// **R55 自动化下发的读数**：因"装不下"（SPSC 满 / 批次上限）而没有写进去的条数。
     automation_dropped: u64,
-    /// **R55 去重缓存**：最近一次**真的写进 SPSC** 的 `(参数地址, 值)`。
-    automation_last_values: Vec<(ParamAddress, f32)>,
+    /// **R55 去重缓存**：最近一次**真的写进 SPSC** 的 `(参数地址, 值)`（`O(1)` 哈希表，零每跳重建）。
+    automation_last_values: std::collections::HashMap<ParamAddress, f32>,
     /// ⭐ **T-FIX-2005315**：当前循环计划（[`LoopPlan`]）。界面每跳经
     loop_plan: LoopPlan,
     /// 回卷去重：上一次**已经发过**回卷命令时的位置（`position_ticks`）。
@@ -3989,10 +3989,9 @@ impl EngineHost {
         let mut kept = 0usize;
         for i in 0..len {
             let keep = match plan.batch[i] {
-                EngineEvent::SetParam { target, value } => !self
-                    .automation_last_values
-                    .iter()
-                    .any(|(t, v)| *t == target && *v == value),
+                EngineEvent::SetParam { target, value } => {
+                    self.automation_last_values.get(&target) != Some(&value)
+                }
                 _ => true,
             };
             if keep {
@@ -4010,14 +4009,7 @@ impl EngineHost {
         };
         for event in &plan.batch[..written] {
             if let EngineEvent::SetParam { target, value } = event {
-                match self
-                    .automation_last_values
-                    .iter_mut()
-                    .find(|(t, _)| *t == *target)
-                {
-                    Some(slot) => slot.1 = *value,
-                    None => self.automation_last_values.push((*target, *value)),
-                }
+                self.automation_last_values.insert(*target, *value);
             }
         }
         self.automation_published = self.automation_published.saturating_add(written as u64);

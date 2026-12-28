@@ -465,11 +465,11 @@ pub fn scan_installed_cancellable(
             total,
             current: &dir_name,
         });
-        if !dir_contains_audio_file(&path) {
+        let (has_audio, size) = scan_dir_audio_and_size(&path, &mut cancelled)?;
+        if !has_audio {
             done += 1;
             continue;
         }
-        let size = dir_size_report(&path);
         out.push(InstalledLibrary {
             id: format!("{BUILTIN_ID_PREFIX}{dir_name}"),
             name: marker_name(&path).unwrap_or_else(|| dir_name.clone()),
@@ -489,11 +489,11 @@ pub fn scan_installed_cancellable(
             total,
             current: &dir_name,
         });
-        if !dir_contains_audio_file(&path) {
+        let (has_audio, size) = scan_dir_audio_and_size(&path, &mut cancelled)?;
+        if !has_audio {
             done += 1;
             continue;
         }
-        let size = dir_size_report(&path);
         out.push(InstalledLibrary {
             id: format!("{USER_ID_PREFIX}{dir_name}"),
             name: marker_name(&path).unwrap_or_else(|| dir_name.clone()),
@@ -508,43 +508,90 @@ pub fn scan_installed_cancellable(
     Some(out)
 }
 
-/// Return true if the directory tree contains at least one playable audio sample file.
-/// Prevents metadata-only folders (only `.sfz`/`.txt`) from showing up as installed packs.
-fn dir_contains_audio_file(root: &Path) -> bool {
-    let mut stack = vec![root.to_path_buf()];
+fn is_audio_sample_ext(path: &Path) -> bool {
+    path.extension()
+        .and_then(|ext| ext.to_str())
+        .is_some_and(|ext| {
+            ext.eq_ignore_ascii_case("wav")
+                || ext.eq_ignore_ascii_case("flac")
+                || ext.eq_ignore_ascii_case("ogg")
+                || ext.eq_ignore_ascii_case("aif")
+                || ext.eq_ignore_ascii_case("aiff")
+                || ext.eq_ignore_ascii_case("mp3")
+                || ext.eq_ignore_ascii_case("opus")
+                || ext.eq_ignore_ascii_case("caf")
+        })
+}
+
+/// Single-pass directory walk that checks for playable audio samples while accumulating size and scan errors.
+fn scan_dir_audio_and_size(
+    root: &Path,
+    cancelled: &mut impl FnMut() -> bool,
+) -> Option<(bool, DirSizeReport)> {
+    const MAX_AUDIO_PROBE_ENTRIES: usize = 4096;
+    let mut report = DirSizeReport::default();
+    let mut has_audio = false;
     let mut visited = 0usize;
-    const MAX_ENTRIES: usize = 4096;
+    let mut stack = vec![root.to_path_buf()];
     while let Some(dir) = stack.pop() {
-        let Ok(entries) = fs::read_dir(&dir) else {
-            continue;
-        };
-        for entry in entries.flatten() {
-            visited += 1;
-            if visited > MAX_ENTRIES {
-                return true;
-            }
-            let Ok(kind) = entry.file_type() else {
+        if cancelled() {
+            return None;
+        }
+        let entries = match fs::read_dir(&dir) {
+            Ok(entries) => entries,
+            Err(error) => {
+                report.errors.push(ScanIssue {
+                    path: dir,
+                    reason: error.to_string(),
+                });
                 continue;
+            }
+        };
+        for entry in entries {
+            visited += 1;
+            if visited.is_multiple_of(64) && cancelled() {
+                return None;
+            }
+            if visited > MAX_AUDIO_PROBE_ENTRIES {
+                has_audio = true;
+            }
+            let entry = match entry {
+                Ok(entry) => entry,
+                Err(error) => {
+                    report.errors.push(ScanIssue {
+                        path: dir.clone(),
+                        reason: error.to_string(),
+                    });
+                    continue;
+                }
+            };
+            let kind = match entry.file_type() {
+                Ok(kind) => kind,
+                Err(error) => {
+                    report.errors.push(ScanIssue {
+                        path: entry.path(),
+                        reason: error.to_string(),
+                    });
+                    continue;
+                }
             };
             if kind.is_dir() {
                 stack.push(entry.path());
-            } else if kind.is_file()
-                && entry
-                    .path()
-                    .extension()
-                    .and_then(|ext| ext.to_str())
-                    .is_some_and(|ext| {
-                        matches!(
-                            ext.to_ascii_lowercase().as_str(),
-                            "wav" | "flac" | "ogg" | "aif" | "aiff" | "mp3" | "opus" | "caf"
-                        )
-                    })
-            {
-                return true;
+            } else if kind.is_file() {
+                if !has_audio && is_audio_sample_ext(&entry.path()) {
+                    has_audio = true;
+                }
+                match entry.metadata() {
+                    Ok(meta) => report.size_bytes = report.size_bytes.saturating_add(meta.len()),
+                    Err(error) => report.errors.push(ScanIssue {
+                        path: entry.path(),
+                        reason: error.to_string(),
+                    }),
+                }
             }
         }
     }
-    false
+    Some((has_audio, report))
 }
 
 /// 解析目录 JSON（判据与生产共用同一条路径）。

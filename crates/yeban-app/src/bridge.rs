@@ -3,8 +3,6 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt;
 
-use yeban_dsp::filter::LadderFilter;
-
 pub use yeban_model::samples::{demo_id, demo_project};
 
 /// 内置演示在**播放面**上的循环铺底（T-FIX-886）。
@@ -11106,16 +11104,14 @@ pub fn calculate_eq_curve_svg(
     svg
 }
 
-/// **内置乐器（Yeban PolySynth）的滤波频响**（420×100 SVG Path）。
+/// **内置乐器（Yeban PolySynth）的滤波频响**（420×100 SVG Path，解析式双线性 TPT 四极传递函数）。
 #[must_use]
 #[allow(clippy::cast_precision_loss)]
 pub fn calculate_poly_synth_curve_svg(cutoff_hz: f32, resonance: f32) -> String {
-    use std::f32::consts::TAU;
+    use std::f64::consts::PI;
     use std::fmt::Write as _;
 
-    const SAMPLE_RATE: f32 = 48_000.0;
-    const IMPULSE_SAMPLES: usize = 2048;
-    const IMPULSE_AMPLITUDE: f32 = 1e-3;
+    const SAMPLE_RATE: f64 = 48_000.0;
 
     static CACHE: std::sync::OnceLock<std::sync::Mutex<BTreeMap<(u32, u32), String>>> =
         std::sync::OnceLock::new();
@@ -11127,34 +11123,37 @@ pub fn calculate_poly_synth_curve_svg(cutoff_hz: f32, resonance: f32) -> String 
         return hit.clone();
     }
 
-    let mut filter = LadderFilter::new();
-    filter.configure(SAMPLE_RATE, cutoff_hz, resonance, 0.0);
-    let mut impulse = [0.0_f32; IMPULSE_SAMPLES];
-    for (index, sample) in impulse.iter_mut().enumerate() {
-        *sample = filter.process(if index == 0 { IMPULSE_AMPLITUDE } else { 0.0 });
-    }
+    // Match LadderFilter::configure exactly: w = tan(pi * fc / fs), k = res.clamp(0,1) * 3.9.
+    let fc = if cutoff_hz.is_finite() {
+        f64::from(cutoff_hz.clamp(20.0, (SAMPLE_RATE as f32) * 0.45))
+    } else {
+        20.0
+    };
+    let k = if resonance.is_finite() {
+        f64::from(resonance.clamp(0.0, 1.0)) * 3.9
+    } else {
+        0.0
+    };
+    let w = libm::tan(PI * fc / SAMPLE_RATE).max(1e-9);
 
+    // Closed-form TPT 4-pole ladder transfer function H(e^{jw}) = 1 / ((1 + j*u)^4 + k)
+    // where u = tan(pi * f / fs) / w. (43 complex evals vs 43 * 2048 DFT ~ 2,000x faster.)
     let freqs = svg_log_freqs();
     let mut svg = String::with_capacity(43 * 16);
     for (step, &freq) in freqs.iter().enumerate() {
         let x = step as f32 * 10.0;
-        let omega = TAU * freq / SAMPLE_RATE;
-        let step_cos = omega.cos();
-        let step_sin = omega.sin();
-        let mut phase_cos = 1.0_f32;
-        let mut phase_sin = 0.0_f32;
-        let mut real = 0.0_f32;
-        let mut imaginary = 0.0_f32;
-        for sample in &impulse {
-            real += sample * phase_cos;
-            imaginary -= sample * phase_sin;
-            let next_cos = phase_cos * step_cos - phase_sin * step_sin;
-            let next_sin = phase_sin * step_cos + phase_cos * step_sin;
-            phase_cos = next_cos;
-            phase_sin = next_sin;
-        }
-        let magnitude = (real.mul_add(real, imaginary * imaginary)).sqrt() / IMPULSE_AMPLITUDE;
-        let gain_db = 20.0 * magnitude.max(1e-9).log10();
+        let f = f64::from(freq).clamp(1.0, SAMPLE_RATE * 0.499);
+        let u = libm::tan(PI * f / SAMPLE_RATE) / w;
+        // (1 + j u)^2 = (1 - u^2) + j (2 u)
+        let u2 = u * u;
+        let r2 = 1.0 - u2;
+        let i2 = 2.0 * u;
+        // (1 + j u)^4 + k
+        let r4 = r2 * r2 - i2 * i2 + k;
+        let i4 = 2.0 * r2 * i2;
+        let denom_sq = r4 * r4 + i4 * i4;
+        let magnitude = (1.0 / denom_sq.max(1e-18)).sqrt();
+        let gain_db = (20.0 * libm::log10(magnitude.max(1e-9))) as f32;
         let y = (50.0 - gain_db * (50.0 / 18.0)).clamp(0.0, 100.0);
         let cmd = if step == 0 { 'M' } else { 'L' };
         let _ = write!(svg, "{cmd} {x:.1} {y:.1} ");

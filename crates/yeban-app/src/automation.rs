@@ -942,6 +942,10 @@ fn sample_vertices(
     let mut ease_ticks: Vec<u64> = Vec::new();
     for pair in ordered.windows(2) {
         let (low, high) = (&pair[0], &pair[1]);
+        // Skip 7-point ease sub-sampling on linear segments (collinear straight lines).
+        if matches!(low.curve, yeban_model::CurveType::Linear) {
+            continue;
+        }
         let span = some_or_continue!(high.tick.checked_sub(low.tick));
         if span <= 1 {
             continue;
@@ -958,7 +962,9 @@ fn sample_vertices(
             ease_ticks.push(tick);
         }
     }
-    if let Ok(values) = project.automation_values_at(target, &ease_ticks) {
+    if !ease_ticks.is_empty()
+        && let Ok(values) = project.automation_values_at(target, &ease_ticks)
+    {
         for (tick, value) in ease_ticks.iter().zip(values) {
             if let Some(value) = value {
                 by_tick.insert(*tick, value);
@@ -1052,8 +1058,14 @@ fn project_lane(
     let ordered = lane.points_in_tick_order();
     let (domain_min, domain_max, domain_adaptive, domain_state) = lane_domain(lane, &ordered);
     let axis = AutomationAxis::new(domain_min, domain_max, band_height);
-    let points = point_vertices(&ordered, ticks_per_pixel, axis)?;
-    let samples = sample_vertices(project, target, &ordered, ticks_per_pixel, axis)?;
+    let (points, samples) = if folded {
+        (Vec::new(), Vec::new())
+    } else {
+        (
+            point_vertices(&ordered, ticks_per_pixel, axis)?,
+            sample_vertices(project, target, &ordered, ticks_per_pixel, axis)?,
+        )
+    };
     let unit = lane.unit();
     let unit_symbol = unit.symbol().to_owned();
     let key = target_key(target);
