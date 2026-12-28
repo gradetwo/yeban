@@ -243,14 +243,26 @@ impl BusBank {
         self.send_for_scaled(sends, len, 1.0)
     }
 
-    /// 同 [`Self::send_for`]，但整体再乘一个 `scale`（立体声腿用：两声道各送一半，
+    /// 同 [`Self::send_for`]，但整体再乘一个 `scale`（立体声腿用：两声道各送一半）。
     pub(super) fn send_for_scaled<'b>(
         &'b mut self,
         sends: [f32; 4],
         len: usize,
         scale: f32,
     ) -> Option<BusSend<'b>> {
-        let len = len.min(self.frames);
+        self.send_for_slice(sends, 0, len, scale)
+    }
+
+    /// 按块内偏移 `offset..offset+len` 借出发送切片（立体声分块渲染用，避免后续块折回 `[0..len]`）。
+    pub(super) fn send_for_slice<'b>(
+        &'b mut self,
+        sends: [f32; 4],
+        offset: usize,
+        len: usize,
+        scale: f32,
+    ) -> Option<BusSend<'b>> {
+        let start = offset.min(self.frames);
+        let end = offset.saturating_add(len).min(self.frames);
         let scaled: [f32; BUS_COUNT] = std::array::from_fn(|index| sends[index] / 100.0 * scale);
         if scaled.iter().all(|send| *send == 0.0) {
             return None;
@@ -258,10 +270,10 @@ impl BusBank {
         let [d0, d1, d2, d3] = &mut self.dry;
         Some(BusSend {
             targets: [
-                &mut d0[..len],
-                &mut d1[..len],
-                &mut d2[..len],
-                &mut d3[..len],
+                &mut d0[start..end],
+                &mut d1[start..end],
+                &mut d2[start..end],
+                &mut d3[start..end],
             ],
             sends: scaled,
         })
@@ -355,6 +367,68 @@ type=delay
         assert!(
             energy > 0.0,
             "rendered audio with chorus+delay buses should be non-silent"
+        );
+    }
+
+    #[test]
+    fn stereo_bus_send_block_larger_than_chunk_matches_chunked_rendering() {
+        use crate::sfz_instrument::{STEREO_CHUNK_FRAMES, SfzVoicePool};
+
+        let sfz = "
+<global>
+effect1=100
+<region>
+sample=test.wav
+lokey=60
+hikey=60
+pitch_keycenter=60
+<effect>
+bus=fx1
+type=reverb
+";
+        let inst = SfzInstrument::load(sfz.to_owned(), &ParseLimits::default()).expect("parse sfz");
+        let sample = InMemorySample::sine(440.0, 48_000.0, 4096);
+        let prepared = PreparedSfz::prepare(&inst, &sample, 48_000.0).expect("prepare");
+
+        let total = STEREO_CHUNK_FRAMES * 16; // 2048 frames
+
+        let render_with_block = |block: usize| -> (Vec<f32>, Vec<f32>) {
+            let mut pool = SfzVoicePool::new(48_000.0);
+            pool.trigger_note(&prepared, 60, 110, 0, 1.0, None);
+            let mut out_l = vec![0.0_f32; total];
+            let mut out_r = vec![0.0_f32; total];
+            let mut pos = 0usize;
+            while pos < total {
+                let len = (total - pos).min(block);
+                pool.render_into_stereo_with_probes(
+                    &prepared,
+                    pos as u64,
+                    &mut out_l[pos..pos + len],
+                    &mut out_r[pos..pos + len],
+                    None,
+                    None,
+                );
+                pos += len;
+            }
+            (out_l, out_r)
+        };
+
+        let (chunked_l, chunked_r) = render_with_block(STEREO_CHUNK_FRAMES);
+        let (large_l, large_r) = render_with_block(STEREO_CHUNK_FRAMES * 4);
+
+        let max_diff_l = chunked_l
+            .iter()
+            .zip(large_l.iter())
+            .map(|(a, b)| (a - b).abs())
+            .fold(0.0_f32, f32::max);
+        let max_diff_r = chunked_r
+            .iter()
+            .zip(large_r.iter())
+            .map(|(a, b)| (a - b).abs())
+            .fold(0.0_f32, f32::max);
+        assert!(
+            max_diff_l < 1e-4 && max_diff_r < 1e-4,
+            "stereo bus sends for blocks > STEREO_CHUNK_FRAMES must match chunked rendering              (max_diff_l={max_diff_l}, max_diff_r={max_diff_r})"
         );
     }
 }

@@ -1466,7 +1466,7 @@ impl SfzVoicePool {
                     let before = self.snapshot_slot(index);
                     let bus = bank
                         .as_deref_mut()
-                        .and_then(|bank| bank.send_for_scaled(sends, frames, 0.5));
+                        .and_then(|bank| bank.send_for_slice(sends, offset, len, 0.5));
                     self.defer_dfd_release = true;
                     self.render_slot(
                         index,
@@ -1483,7 +1483,7 @@ impl SfzVoicePool {
                     self.defer_dfd_release = false;
                     let bus = bank
                         .as_deref_mut()
-                        .and_then(|bank| bank.send_for_scaled(sends, frames, 0.5));
+                        .and_then(|bank| bank.send_for_slice(sends, offset, len, 0.5));
                     self.render_slot(
                         index,
                         plan,
@@ -1512,7 +1512,7 @@ impl SfzVoicePool {
                 } else {
                     let mut chunk = [0.0f32; STEREO_CHUNK_FRAMES];
                     let bus = bank.as_deref_mut().and_then(|bank| {
-                        bank.send_for_scaled(sends, frames, (gain_l + gain_r) * 0.5)
+                        bank.send_for_slice(sends, offset, len, (gain_l + gain_r) * 0.5)
                     });
                     self.render_slot(
                         index,

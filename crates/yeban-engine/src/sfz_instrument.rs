@@ -4345,6 +4345,78 @@ pub(crate) struct DfdReadCtx<'a> {
     pub(crate) desc: &'a Arc<crate::dfd::DfdSampleDesc>,
 }
 
+/// 向上移调（`rate.abs() > 1.02`）启用抗混叠窗化 sinc 重采样的阈值。
+const UPWARD_AA_RATE_THRESHOLD: f32 = 1.02;
+/// 抗混叠 Blackman 窗化 sinc 单侧过零点数量（两侧共 8 瓣，阻带抑制 > 58 dB）。
+const UPWARD_SINC_LOBES: usize = 4;
+/// 一维对称窗化 sinc 查表分辨率（每瓣 256 点，线性插值精度 > 90 dB）。
+const UPWARD_SINC_TABLE_LEN: usize = 1024;
+/// 极端向上移调时的单侧最大抽头半径，确保实时音频线程 O(1) 有界开销。
+const UPWARD_SINC_MAX_HALF_WIDTH: isize = 24;
+
+/// 零堆分配静态一维 Blackman 窗化 sinc 表（`u in [0, UPWARD_SINC_LOBES]`）。
+fn upward_sinc_table() -> &'static [f32; UPWARD_SINC_TABLE_LEN + 1] {
+    static TABLE: std::sync::OnceLock<[f32; UPWARD_SINC_TABLE_LEN + 1]> =
+        std::sync::OnceLock::new();
+    TABLE.get_or_init(|| {
+        let mut table = [0.0f32; UPWARD_SINC_TABLE_LEN + 1];
+        let lobes = UPWARD_SINC_LOBES as f64;
+        let pi = core::f64::consts::PI;
+        table[0] = 1.0;
+        for (i, slot) in table.iter_mut().enumerate().skip(1) {
+            let frac = i as f64 / UPWARD_SINC_TABLE_LEN as f64;
+            let u = frac * lobes;
+            let pi_u = pi * u;
+            let sinc = libm::sin(pi_u) / pi_u;
+            let c = libm::cos(pi * frac);
+            let c2 = 2.0 * c * c - 1.0;
+            let win = 0.42 + 0.5 * c + 0.08 * c2;
+            *slot = (sinc * win) as f32;
+        }
+        table[UPWARD_SINC_TABLE_LEN] = 0.0;
+        table
+    })
+}
+
+/// 向上移调抗混叠重采样：按 `0.88 / rate_abs` 动态缩放截止频率的 Blackman 窗化 sinc。
+#[inline]
+fn sample_bandlimited_sinc(
+    read_sample: &impl Fn(usize) -> f32,
+    index: usize,
+    frac: f32,
+    last_frame: usize,
+    rate_abs: f32,
+) -> f32 {
+    let lobes_f = UPWARD_SINC_LOBES as f32;
+    let min_cutoff = lobes_f / UPWARD_SINC_MAX_HALF_WIDTH as f32;
+    let cutoff = (0.88 / rate_abs).clamp(min_cutoff, 0.98);
+    let half_w = ((lobes_f / cutoff).ceil() as isize).clamp(2, UPWARD_SINC_MAX_HALF_WIDTH);
+    let table = upward_sinc_table();
+    let scale_to_idx = cutoff * (UPWARD_SINC_TABLE_LEN as f32 / lobes_f);
+    let base = index as isize;
+    let last = last_frame as isize;
+    let mut acc = 0.0f32;
+    let mut weight_sum = 0.0f32;
+    for k in -half_w..=half_w {
+        let d = (k as f32 - frac).abs();
+        let idx_f = d * scale_to_idx;
+        if idx_f >= UPWARD_SINC_TABLE_LEN as f32 {
+            continue;
+        }
+        let ti = idx_f as usize;
+        let tf = idx_f - ti as f32;
+        let w = table[ti] + (table[ti + 1] - table[ti]) * tf;
+        let tap_idx = (base + k).clamp(0, last) as usize;
+        acc += read_sample(tap_idx) * w;
+        weight_sum += w;
+    }
+    if weight_sum.abs() > 1e-6 {
+        acc / weight_sum
+    } else {
+        read_sample(index.min(last_frame))
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn mix_span_into<'a, 'b>(
     pcm: &[f32],
@@ -4436,6 +4508,8 @@ pub(crate) fn mix_span_into<'a, 'b>(
         && !fade.fading
         && fade.gain == 1.0
         && bus.is_none()
+        && rate.abs() <= UPWARD_AA_RATE_THRESHOLD
+        && rate_end.abs() <= UPWARD_AA_RATE_THRESHOLD
     {
         let max_next = (source_end.min(frames as u64)).min(usize::MAX as u64) as usize;
         let mut pos = *position;
@@ -4658,15 +4732,24 @@ pub(crate) fn mix_span_into<'a, 'b>(
             }
             pitch_mult *= last_pitch_mult;
         }
+        let eff_rate_abs = if egs.pitch.is_some() || lfo_has_pitch {
+            (rate_now * pitch_mult).abs()
+        } else {
+            rate_now.abs()
+        };
         let frac = *position - index as f32;
         let last_f = frames.saturating_sub(1);
-        let sample = yeban_dsp::math::hermite4(
-            read_sample(index.saturating_sub(1)),
-            read_sample(index),
-            read_sample(next),
-            read_sample(next.saturating_add(1).min(last_f)),
-            frac,
-        );
+        let sample = if eff_rate_abs > UPWARD_AA_RATE_THRESHOLD {
+            sample_bandlimited_sinc(&read_sample, index, frac, last_f, eff_rate_abs)
+        } else {
+            yeban_dsp::math::hermite4(
+                read_sample(index.saturating_sub(1)),
+                read_sample(index),
+                read_sample(next),
+                read_sample(next.saturating_add(1).min(last_f)),
+                frac,
+            )
+        };
         let sample = if crossfade_frames > 0
             && !reverse
             && let Some((loop_start, loop_len)) = loop_bounds
@@ -4680,13 +4763,17 @@ pub(crate) fn mix_span_into<'a, 'b>(
             let head_index = head_pos as usize;
             let head_frac = head_pos - head_index as f32;
             let head_next = head_index.saturating_add(1).min(frames.saturating_sub(1));
-            let head = yeban_dsp::math::hermite4(
-                read_sample(head_index.saturating_sub(1)),
-                read_sample(head_index),
-                read_sample(head_next),
-                read_sample(head_next.saturating_add(1).min(last_f)),
-                head_frac,
-            );
+            let head = if eff_rate_abs > UPWARD_AA_RATE_THRESHOLD {
+                sample_bandlimited_sinc(&read_sample, head_index, head_frac, last_f, eff_rate_abs)
+            } else {
+                yeban_dsp::math::hermite4(
+                    read_sample(head_index.saturating_sub(1)),
+                    read_sample(head_index),
+                    read_sample(head_next),
+                    read_sample(head_next.saturating_add(1).min(last_f)),
+                    head_frac,
+                )
+            };
             sample * libm::sqrtf(1.0 - t) + head * libm::sqrtf(t)
         } else {
             sample
@@ -4704,13 +4791,17 @@ pub(crate) fn mix_span_into<'a, 'b>(
             let tail_index = tail_pos as usize;
             let tail_frac = tail_pos - tail_index as f32;
             let tail_next = tail_index.saturating_add(1).min(frames.saturating_sub(1));
-            let tail = yeban_dsp::math::hermite4(
-                read_sample(tail_index.saturating_sub(1)),
-                read_sample(tail_index),
-                read_sample(tail_next),
-                read_sample(tail_next.saturating_add(1).min(last_f)),
-                tail_frac,
-            );
+            let tail = if eff_rate_abs > UPWARD_AA_RATE_THRESHOLD {
+                sample_bandlimited_sinc(&read_sample, tail_index, tail_frac, last_f, eff_rate_abs)
+            } else {
+                yeban_dsp::math::hermite4(
+                    read_sample(tail_index.saturating_sub(1)),
+                    read_sample(tail_index),
+                    read_sample(tail_next),
+                    read_sample(tail_next.saturating_add(1).min(last_f)),
+                    tail_frac,
+                )
+            };
             sample * libm::sqrtf(1.0 - t) + tail * libm::sqrtf(t)
         } else {
             sample
@@ -4862,4 +4953,69 @@ fn first_set_bit(mask: &[u64; 2]) -> Option<u8> {
         }
     }
     None
+}
+
+#[cfg(test)]
+mod upward_pitch_aa_tests {
+    use super::*;
+    use std::sync::Arc;
+    use yeban_sfz::parser::ParseLimits;
+
+    #[test]
+    fn upward_pitch_shift_suppresses_nyquist_aliasing() {
+        let sr = 48_000.0_f32;
+        let frames = 8192usize;
+        let mut pcm = Vec::with_capacity(frames);
+        for i in 0..frames {
+            let t = i as f32 / sr;
+            // 1 kHz passband tone + 18 kHz tone (at +12st / 2x speed, 18 kHz -> 36 kHz,
+            // which would fold back to 12 kHz without bandlimited anti-aliasing).
+            let s = 0.5 * (core::f32::consts::TAU * 1_000.0 * t).sin()
+                + 0.5 * (core::f32::consts::TAU * 18_000.0 * t).sin();
+            pcm.push(s);
+        }
+        let sample = InMemorySample {
+            pcm: Arc::new(pcm),
+            channels: 1,
+            sample_hz: sr,
+            loop_points: None,
+            dfd: None,
+        };
+        let sfz = "<region> sample=test.wav pitch_keycenter=60 lokey=48 hikey=84
+";
+        let inst = SfzInstrument::load(sfz.to_owned(), &ParseLimits::default()).expect("parse");
+        let prepared = PreparedSfz::prepare(&inst, &sample, sr).expect("prepare");
+
+        // Trigger +12 semitones (MIDI 72, rate = 2.0)
+        let out_frames = 2048usize;
+        let mut out = vec![0.0_f32; out_frames];
+        let written = prepared.render_block_into(72, 127, &mut out);
+        assert_eq!(written, out_frames);
+
+        // Measure DFT magnitude on steady-state window [512..1536]
+        let slice = &out[512..1536];
+        let n = slice.len() as f64;
+        let dft_mag = |freq_hz: f64| -> f64 {
+            let mut re = 0.0_f64;
+            let mut im = 0.0_f64;
+            for (i, &x) in slice.iter().enumerate() {
+                let phase = core::f64::consts::TAU * freq_hz * (i as f64) / f64::from(sr);
+                re += f64::from(x) * phase.cos();
+                im -= f64::from(x) * phase.sin();
+            }
+            2.0 * (re * re + im * im).sqrt() / n
+        };
+
+        let passband_2k = dft_mag(2_000.0);
+        let alias_12k = dft_mag(12_000.0);
+        let suppression_db = 20.0 * (passband_2k / alias_12k.max(1e-12)).log10();
+        assert!(
+            passband_2k > 0.35,
+            "passband 2 kHz tone should be preserved (got {passband_2k})"
+        );
+        assert!(
+            suppression_db > 40.0,
+            "18 kHz -> 12 kHz alias image should be suppressed by >40 dB (got {suppression_db:.2} dB, pass={passband_2k:.4}, alias={alias_12k:.6})"
+        );
+    }
 }
