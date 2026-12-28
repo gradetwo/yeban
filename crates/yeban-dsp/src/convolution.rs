@@ -746,7 +746,8 @@ impl Convolution {
     }
 
     fn ensure_stages(&mut self, frames: usize) {
-        let mut needed: Vec<(usize, usize)> = Vec::with_capacity(STAGE_SPECS.len());
+        let mut needed = [(0usize, 0usize); STAGE_SPECS.len()];
+        let mut needed_len = 0usize;
         for &(block_frames, ir_start, max_parts) in &STAGE_SPECS {
             if frames <= ir_start {
                 break;
@@ -754,19 +755,21 @@ impl Convolution {
             let rem = frames - ir_start;
             let parts = rem.div_ceil(block_frames).min(max_parts);
             if parts > 0 {
-                needed.push((block_frames, parts));
+                needed[needed_len] = (block_frames, parts);
+                needed_len += 1;
             }
         }
+        let needed = &needed[..needed_len];
         let matches = self.stages.len() == needed.len()
             && self
                 .stages
                 .iter()
-                .zip(&needed)
+                .zip(needed)
                 .all(|(s, &(bf, p))| s.block_frames == bf && s.partitions == p);
         if !matches {
             self.stages = needed
-                .into_iter()
-                .map(|(bf, p)| ConvStage::new(bf, p))
+                .iter()
+                .map(|&(bf, p)| ConvStage::new(bf, p))
                 .collect();
         }
     }
