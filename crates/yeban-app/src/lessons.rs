@@ -72,6 +72,36 @@ pub enum LessonCheck {
         #[serde(default)]
         required_pitches: Vec<u8>,
     },
+    /// 工程内多轨织体达标（不限新旧轨道，用于编曲层次与配器检查）。
+    MinTracks {
+        /// 至少包含的普通轨道总数（不含母线）。
+        #[serde(default)]
+        min_total_tracks: usize,
+        /// 至少包含的 MIDI 轨数。
+        #[serde(default)]
+        min_midi_tracks: usize,
+        /// 至少包含的音频轨数。
+        #[serde(default)]
+        min_audio_tracks: usize,
+    },
+    /// 混音/母带效果链达标：至少指定数量的轨道挂载了设备/效果器。
+    HasInsertEffect {
+        /// 至少多少条轨道装有 ≥ 1 个设备。
+        min_tracks_with_devices: usize,
+        /// 全部轨道累计至少多少个设备。
+        #[serde(default)]
+        min_total_devices: usize,
+    },
+    /// 曲式段落规划达标：至少设置了指定数量的段落或时间轴标记（防 4 小节循环注水）。
+    HasSectionMarkers {
+        /// 至少需要的段落或标记总数。
+        min_sections: usize,
+    },
+    /// 动态推进达标：至少创建了指定数量的自动化泳道或调制路由。
+    HasAutomationOrModulation {
+        /// 自动化泳道数 + 调制路由数的最低要求。
+        min_lanes_or_routes: usize,
+    },
 }
 
 /// [`LessonCheck::NewTrack`] 认的轨道类型（用户能新建的两类）。
@@ -247,6 +277,80 @@ pub fn evaluate(
                     min_distinct_pitches,
                     stats.span_ticks as f64 / TICKS_PER_BAR as f64,
                     *min_span_ticks as f64 / TICKS_PER_BAR as f64,
+                ),
+            }
+        }
+        LessonCheck::MinTracks {
+            min_total_tracks,
+            min_midi_tracks,
+            min_audio_tracks,
+        } => {
+            let mut total = 0usize;
+            let mut midi = 0usize;
+            let mut audio = 0usize;
+            for track in project.tracks.values() {
+                if track.id == project.master_bus_track_id {
+                    continue;
+                }
+                total += 1;
+                match track.kind {
+                    TrackKind::Midi => midi += 1,
+                    TrackKind::Audio => audio += 1,
+                    _ => {}
+                }
+            }
+            let done = total >= *min_total_tracks
+                && midi >= *min_midi_tracks
+                && audio >= *min_audio_tracks;
+            CheckVerdict {
+                done,
+                progress: format!(
+                    "总轨 {total}/{min_total_tracks} · MIDI {midi}/{min_midi_tracks} · 音频 {audio}/{min_audio_tracks}"
+                ),
+            }
+        }
+        LessonCheck::HasInsertEffect {
+            min_tracks_with_devices,
+            min_total_devices,
+        } => {
+            let mut tracks_with = 0usize;
+            let mut total_devices = 0usize;
+            for track in project.tracks.values() {
+                if !track.devices.is_empty() {
+                    tracks_with += 1;
+                    total_devices += track.devices.len();
+                }
+            }
+            let done =
+                tracks_with >= *min_tracks_with_devices && total_devices >= *min_total_devices;
+            CheckVerdict {
+                done,
+                progress: format!(
+                    "已挂效果器轨 {tracks_with}/{min_tracks_with_devices} · 设备总数 {total_devices}/{min_total_devices}"
+                ),
+            }
+        }
+        LessonCheck::HasSectionMarkers { min_sections } => {
+            let count = project.sections.len().max(project.markers.len());
+            CheckVerdict {
+                done: count >= *min_sections,
+                progress: format!("段落/标记 {count}/{min_sections}"),
+            }
+        }
+        LessonCheck::HasAutomationOrModulation {
+            min_lanes_or_routes,
+        } => {
+            let lanes: usize = project
+                .tracks
+                .values()
+                .map(|t| t.automation_lanes.len())
+                .sum();
+            let total = lanes + project.mod_routes.len();
+            CheckVerdict {
+                done: total >= *min_lanes_or_routes,
+                progress: format!(
+                    "自动化/调制 {total}/{min_lanes_or_routes}（泳道 {lanes} · 路由 {}）",
+                    project.mod_routes.len()
                 ),
             }
         }
@@ -436,6 +540,101 @@ const CATALOG_JSON: &str = r#"[
         "title": "加上踩镲，写满两小节",
         "body": "42 是闭合踩镲。把节奏写满 2 小节：至少 16 个音、3 种音高，且必须出现 42。写完按 Space 播放，鼓组应该能自己循环成一段律动。",
         "check": { "kind": "notes_on_new_track", "min_notes": 16, "min_distinct_pitches": 3, "min_span_ticks": 7680, "pitch_low": 35, "pitch_high": 81, "require_drum_kit": true, "required_pitches": [42] }
+      }
+    ]
+  },
+  {
+    "id": "heme-stage-1-sketch",
+    "title": "工业级单曲 · 第 1 关：曲式骨架与防注水",
+    "summary": "先定段落结构（前奏/主歌/副歌）再写核心动机，拒绝 4 小节无限循环注水。",
+    "steps": [
+      {
+        "id": "plan-sections",
+        "title": "规划至少 3 个曲式段落",
+        "body": "在编曲时间轴上添加至少 3 个段落或标记（例如 Intro / Verse / Chorus），提前约定哪一段要收紧、哪一段要爆发。",
+        "check": { "kind": "has_section_markers", "min_sections": 3 }
+      },
+      {
+        "id": "lead-motif",
+        "title": "在主奏轨写出 4 小节核心动机",
+        "body": "新建一条 MIDI 轨，用钢琴卷帘写出至少 12 个音、跨度 ≥ 4 小节的核心旋律或和声骨架（可配合和弦面板做 Add9 / Shell Voicing 去土味）。",
+        "check": { "kind": "notes_on_new_track", "min_notes": 12, "min_distinct_pitches": 4, "min_span_ticks": 15360 }
+      }
+    ]
+  },
+  {
+    "id": "heme-stage-2-groove",
+    "title": "工业级单曲 · 第 2 关：曲风律动与多轨织体",
+    "summary": "组建鼓组、低音/808、和声/主奏三层完整织体，并用律动模板打破机械量化。",
+    "steps": [
+      {
+        "id": "three-layer-tracks",
+        "title": "搭建至少 3 条 MIDI 织体轨",
+        "body": "在工程中建立至少 3 条 MIDI 轨道（例如鼓组、808/Bass、和声或 Lead），让低频、中频和主奏各司其职。",
+        "check": { "kind": "min_tracks", "min_total_tracks": 3, "min_midi_tracks": 3, "min_audio_tracks": 0 }
+      },
+      {
+        "id": "dynamic-motion",
+        "title": "加入至少 1 条自动化或调制路由",
+        "body": "为滤波器截止频率、音量或发送量添加自动化泳道，或创建调制路由，让每 4–8 小节产生听得见的推进变化。",
+        "check": { "kind": "has_automation_or_modulation", "min_lanes_or_routes": 1 }
+      }
+    ]
+  },
+  {
+    "id": "heme-stage-3-vocal-audio",
+    "title": "工业级单曲 · 第 3 关：录音与人声/采样融合",
+    "summary": "引入真实音频轨或人声采样，配合锁调修音与空间效果融入编曲。",
+    "steps": [
+      {
+        "id": "add-audio-track",
+        "title": "新建至少 1 条音频轨",
+        "body": "创建音频轨用于录唱或拖入真实采样（如人声切片、吉他或环境质感），让全曲从纯电子合成走向有机层次。",
+        "check": { "kind": "min_tracks", "min_total_tracks": 1, "min_midi_tracks": 0, "min_audio_tracks": 1 }
+      },
+      {
+        "id": "vocal-chain",
+        "title": "为音频或混音轨挂载处理设备",
+        "body": "在轨道设备链中挂载至少 2 个处理设备（如通道条 EQ/压缩、去齿音、人声变调或混响），清理低频淤积并贴合空间。",
+        "check": { "kind": "has_insert_effect", "min_tracks_with_devices": 1, "min_total_devices": 2 }
+      }
+    ]
+  },
+  {
+    "id": "heme-stage-4-mix",
+    "title": "工业级单曲 · 第 4 关：混音平衡与动态呼吸",
+    "summary": "分轨清理 250–500 Hz 淤积、建立低频侧链与动态起伏，消除全曲香肠化。",
+    "steps": [
+      {
+        "id": "multi-track-mix",
+        "title": "为至少 2 条轨道挂载独立效果链",
+        "body": "给至少 2 条不同轨道分别挂载 EQ/压缩/饱和/空间效果，并用整曲总览图检查是否存在低中频淤积或过度压限。",
+        "check": { "kind": "has_insert_effect", "min_tracks_with_devices": 2, "min_total_devices": 3 }
+      },
+      {
+        "id": "mix-automation",
+        "title": "用自动化拉开主副歌反差",
+        "body": "添加至少 2 条自动化泳道或调制路由，让副歌在宽度、亮度或响度上相对主歌有清晰抬升。",
+        "check": { "kind": "has_automation_or_modulation", "min_lanes_or_routes": 2 }
+      }
+    ]
+  },
+  {
+    "id": "heme-stage-5-master",
+    "title": "工业级单曲 · 第 5 关：母带达标与多终端翻译",
+    "summary": "用控制室 PHN/CAR/PA 与 -14 LUFS 预览完成声学翻译检查，通过发行前五维体检。",
+    "steps": [
+      {
+        "id": "full-arrangement-check",
+        "title": "确认完整多轨与段落结构",
+        "body": "确保工程包含至少 3 条轨道与 3 个段落标记，先在控制室切换 PHN（手机）、CAR（车载）、PA（夜店低频单声道）与 -14 LUFS 检查听感翻译度。",
+        "check": { "kind": "has_section_markers", "min_sections": 3 }
+      },
+      {
+        "id": "master-chain-ready",
+        "title": "确认混音与母线处理链就绪",
+        "body": "确保至少 2 条轨道/母线挂载了完整处理链（总计 ≥ 4 个设备），随后导出前运行五维体检确认 True Peak ≤ -1.0 dBTP 与单声道相位健康。",
+        "check": { "kind": "has_insert_effect", "min_tracks_with_devices": 2, "min_total_devices": 4 }
       }
     ]
   }
