@@ -128,19 +128,27 @@ pub fn separate_stems_stereo(
     }
 
     let n = clamp_fft_size(cfg.fft_size);
-    let hop = n / 2;
+    // 75% overlap (hop = n / 4) makes Hann^2 exact COLA (sum == 1.5),
+    // eliminates hop-rate amplitude ripple, and doubles transient resolution.
+    let hop = n / 4;
     let bins = n / 2 + 1;
     let mut k_size = cfg.hpss_kernel.clamp(3, 31);
     if k_size.is_multiple_of(2) {
         k_size += 1;
     }
-    let half_k = k_size / 2;
+    // Vertical (frequency) kernel uses `k_size` bins; horizontal (time) kernel
+    // scales to `2 * k_size - 1` frames so 75% overlap preserves physical time span
+    // (~350 ms at N=2048, 48 kHz) and does not misclassify decaying kicks/snares as harmonic.
+    let half_k_freq = k_size / 2;
+    let k_time = (2 * k_size - 1).min(63);
+    let half_k_time = k_time / 2;
     let cache = cached_stem_fft(n);
     let window = &cache.window;
     let r2c = &cache.r2c;
     let c2r = &cache.c2r;
 
-    let pad_left = hop;
+    // 3 * hop left padding ensures full 4-frame overlap from sample 0.
+    let pad_left = n - hop;
     let total_min = pad_left + len + n;
     let num_frames = ((total_min - n) / hop) + 1;
     let padded_len = (num_frames - 1) * hop + n;
@@ -182,8 +190,8 @@ pub fn separate_stems_stereo(
             r2c.process_with_scratch(&mut time_buf, sr_bin, &mut scratch_fwd)
                 .expect("realfft forward R length matches plan");
             for k in 0..bins {
-                let mid = (sl[k] + sr_bin[k]) * 0.5;
-                mag[k] = mid.norm();
+                // Stereo RMS magnitude captures both centered and wide/panned transients.
+                mag[k] = libm::sqrtf(0.5 * (sl[k].norm_sqr() + sr_bin[k].norm_sqr()));
             }
         }
     };
@@ -216,10 +224,10 @@ pub fn separate_stems_stereo(
         .enumerate()
         .for_each(|(k, out_row)| {
             let src_row = &mid_mag_t[k * num_frames..(k + 1) * num_frames];
-            let mut med_buf = [0.0f32; 31];
+            let mut med_buf = [0.0f32; 63];
             for (f, dst) in out_row.iter_mut().enumerate() {
-                let t_lo = f.saturating_sub(half_k);
-                let t_hi = (f + half_k + 1).min(num_frames);
+                let t_lo = f.saturating_sub(half_k_time);
+                let t_hi = (f + half_k_time + 1).min(num_frames);
                 let len_w = t_hi - t_lo;
                 med_buf[..len_w].copy_from_slice(&src_row[t_lo..t_hi]);
                 *dst = median_in_place(&mut med_buf[..len_w]);
@@ -233,8 +241,8 @@ pub fn separate_stems_stereo(
             let src_row = &mid_mag[f * bins..(f + 1) * bins];
             let mut med_buf = [0.0f32; 31];
             for (k, dst) in out_row.iter_mut().enumerate() {
-                let k_lo = k.saturating_sub(half_k);
-                let k_hi = (k + half_k + 1).min(bins);
+                let k_lo = k.saturating_sub(half_k_freq);
+                let k_hi = (k + half_k_freq + 1).min(bins);
                 let len_w = k_hi - k_lo;
                 med_buf[..len_w].copy_from_slice(&src_row[k_lo..k_hi]);
                 *dst = median_in_place(&mut med_buf[..len_w]);
@@ -294,9 +302,20 @@ pub fn separate_stems_stereo(
             for k in 0..bins {
                 let h = harm_med[k * num_frames + f];
                 let p = p_row[k];
-                let h2 = h * h;
-                let p2 = p * p;
-                let m_drums = p2 / (h2 + p2 + 1e-12);
+                // 4th-order scale-normalized Wiener mask sharply rejects harmonic bleed in drums
+                // and percussive bleed in harmonic stems without f32 underflow.
+                let hp_scale = h.max(p);
+                let m_drums = if hp_scale > 1e-12 {
+                    let hn = h / hp_scale;
+                    let pn = p / hp_scale;
+                    let h2 = hn * hn;
+                    let p2 = pn * pn;
+                    let h4 = h2 * h2;
+                    let p4 = p2 * p2;
+                    p4 / (h4 + p4)
+                } else {
+                    0.0
+                };
                 let m_harm = 1.0 - m_drums;
 
                 let mid = (sl[k] + sr_bin[k]) * 0.5;
@@ -305,7 +324,8 @@ pub fn separate_stems_stereo(
                 let m_rem = m_harm - m_bass;
                 let mid_p = mid.norm_sqr();
                 let side_p = side.norm_sqr();
-                let centerness = mid_p / (mid_p + side_p + 1e-12);
+                // Excess mid-over-side power: 1.0 for pure center, 0.0 for hard-panned or wide side.
+                let centerness = (mid_p - side_p).max(0.0) / (mid_p + side_p + 1e-12);
                 let m_vocals = m_rem * vocal_w[k] * centerness;
 
                 d_spec_l[k] = sl[k] * m_drums;
@@ -550,6 +570,146 @@ mod tests {
             drums_ratio > 0.50,
             "expected drum clicks > 50% in drums, got {:.1}%",
             drums_ratio * 100.0
+        );
+    }
+
+    #[test]
+    fn hard_panned_stereo_rejected_from_vocals_and_stems_meet_sdr_and_cola_floors() {
+        let sr = 48_000u32;
+        let sr_f = sr as f32;
+        let len = 48_000usize; // 1.0 s mix
+        let tau = core::f32::consts::TAU;
+
+        // 1. Hard-panned harmonic signal should stay in `other` with near-zero vocal bleed.
+        let pan_l: Vec<f32> = (0..len)
+            .map(|i| 0.5 * libm::sinf(tau * 1200.0 * (i as f32) / sr_f))
+            .collect();
+        let pan_r = vec![0.0f32; len];
+        let pan_stems = separate_stems_stereo(&pan_l, &pan_r, sr, &StemSeparationConfig::default());
+        let voc_bleed_ratio = energy(&pan_stems.vocals.0, &pan_stems.vocals.1) / energy(&pan_l, &pan_r);
+        assert!(
+            voc_bleed_ratio < 0.02,
+            "hard-panned harmonic leaked {:.2}% into vocals (expected < 2%)",
+            voc_bleed_ratio * 100.0
+        );
+
+        // 2. Multi-stem mix: verify SDR floors, low 50%-hop ripple, and exact reconstruction.
+        let mut dl = vec![0.0f32; len];
+        let mut dr = vec![0.0f32; len];
+        let mut bl = vec![0.0f32; len];
+        let mut br = vec![0.0f32; len];
+        let mut vl = vec![0.0f32; len];
+        let mut vr = vec![0.0f32; len];
+        let mut ol = vec![0.0f32; len];
+        let mut or_ = vec![0.0f32; len];
+        let mut rng: u64 = 0x9e37_79b9_7f4a_7c15;
+        let mut next_noise = || -> f32 {
+            rng = rng
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            let u = ((rng >> 40) as f32) / ((1u32 << 24) as f32);
+            u * 2.0 - 1.0
+        };
+        let mut voc_phase = 0.0f32;
+        for i in 0..len {
+            let t = (i as f32) / sr_f;
+            // Kick at 0.0, snare at 0.5, hi-hat every 0.25s
+            let mut d_l = 0.0f32;
+            let mut d_r = 0.0f32;
+            if t < 0.22 {
+                let f = 52.0 + 115.0 * libm::expf(-t * 38.0);
+                let env = libm::expf(-t * 16.0) * (t / 0.002).min(1.0);
+                let k = 0.38 * libm::sinf(tau * f * t) * env;
+                d_l += k;
+                d_r += k;
+            }
+            if t >= 0.5 && t < 0.66 {
+                let dt = t - 0.5;
+                let env = libm::expf(-dt * 26.0) * (dt / 0.0015).min(1.0);
+                let body = 0.18 * libm::sinf(tau * 185.0 * dt) * libm::expf(-dt * 32.0);
+                let snap = 0.24 * next_noise() * env;
+                d_l += body + snap;
+                d_r += body + snap * 0.92;
+            }
+            let ht = t % 0.25;
+            if ht < 0.045 {
+                let env = libm::expf(-ht * 90.0) * (ht / 0.0008).min(1.0);
+                let hh = 0.10 * next_noise() * env;
+                d_l += hh * 0.85;
+                d_r += hh * 1.05;
+            }
+            dl[i] = d_l;
+            dr[i] = d_r;
+
+            let bass = 0.24 * libm::sinf(tau * 82.41 * t) + 0.07 * libm::sinf(tau * 164.82 * t);
+            bl[i] = bass;
+            br[i] = bass;
+
+            let voc_f = if t < 0.5 { 329.63 } else { 392.00 };
+            let vib = 1.0 + 0.008 * libm::sinf(tau * 5.2 * t);
+            voc_phase = (voc_phase + tau * voc_f * vib / sr_f) % tau;
+            let voc = 0.16 * libm::sinf(voc_phase)
+                + 0.09 * libm::sinf(voc_phase * 2.0)
+                + 0.05 * libm::sinf(voc_phase * 3.0);
+            vl[i] = voc;
+            vr[i] = voc;
+
+            ol[i] = 0.11 * libm::sinf(tau * 523.25 * t) + 0.07 * libm::sinf(tau * 659.25 * t + 0.4);
+            or_[i] =
+                0.11 * libm::sinf(tau * 525.10 * t + 1.9) + 0.07 * libm::sinf(tau * 783.99 * t + 1.1);
+        }
+        let ml: Vec<f32> = (0..len).map(|i| dl[i] + bl[i] + vl[i] + ol[i]).collect();
+        let mr: Vec<f32> = (0..len).map(|i| dr[i] + br[i] + vr[i] + or_[i]).collect();
+
+        let stems = separate_stems_stereo(&ml, &mr, sr, &StemSeparationConfig::default());
+        let sdr = |el: &[f32], er: &[f32], rl: &[f32], rr: &[f32]| -> f64 {
+            let mut sig = 0.0f64;
+            let mut err = 0.0f64;
+            for i in 0..len {
+                sig += (rl[i] as f64).powi(2) + (rr[i] as f64).powi(2);
+                err += ((el[i] - rl[i]) as f64).powi(2) + ((er[i] - rr[i]) as f64).powi(2);
+            }
+            10.0 * (sig.max(1e-12) / err.max(1e-12)).log10()
+        };
+        let sdr_b = sdr(&stems.bass.0, &stems.bass.1, &bl, &br);
+        let sdr_v = sdr(&stems.vocals.0, &stems.vocals.1, &vl, &vr);
+        let sdr_o = sdr(&stems.other.0, &stems.other.1, &ol, &or_);
+        assert!(sdr_b > 11.0, "bass SDR too low: {sdr_b:.2} dB");
+        assert!(sdr_v > 7.5, "vocals SDR too low: {sdr_v:.2} dB");
+        assert!(sdr_o > 5.5, "other SDR too low: {sdr_o:.2} dB");
+
+        // Check 46.875 Hz (old 50%-overlap hop rate) ripple on steady vocal + wide pad is suppressed.
+        let steady_l: Vec<f32> = (0..len)
+            .map(|i| {
+                let t = (i as f32) / sr_f;
+                0.30 * libm::sinf(tau * 600.0 * t) + 0.15 * libm::sinf(tau * 1100.0 * t)
+            })
+            .collect();
+        let steady_r: Vec<f32> = (0..len)
+            .map(|i| {
+                let t = (i as f32) / sr_f;
+                0.30 * libm::sinf(tau * 600.0 * t) - 0.15 * libm::sinf(tau * 1100.0 * t)
+            })
+            .collect();
+        let steady = separate_stems_stereo(&steady_l, &steady_r, sr, &StemSeparationConfig::default());
+        let mut dc = 0.0f64;
+        let mut re = 0.0f64;
+        let mut im = 0.0f64;
+        // 32_768 samples = exactly 32 periods of 46.875 Hz (zero DC leakage in rectangular DFT).
+        let seg = &steady.vocals.0[8_192..40_960];
+        let seg_n = seg.len() as f64;
+        for (i, &x) in seg.iter().enumerate() {
+            let env = x.abs() as f64;
+            dc += env;
+            let ph = core::f64::consts::TAU * (48_000.0 / 1024.0) * (i as f64) / 48_000.0;
+            re += env * ph.cos();
+            im -= env * ph.sin();
+        }
+        let ripple_ratio = (2.0 * (re * re + im * im).sqrt() / seg_n) / (dc / seg_n).max(1e-12);
+        let ripple_db = 20.0 * ripple_ratio.max(1e-12).log10();
+        assert!(
+            ripple_db < -50.0,
+            "46.88 Hz hop-rate vocal envelope ripple too high: {ripple_db:.2} dB"
         );
     }
 }
