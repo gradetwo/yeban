@@ -797,7 +797,7 @@ pub const GENRE_SOUND_RECIPES: &[GenreSoundRecipe] = &[
         name_zh: "Disco",
         bpm_range: (114, 126),
         groove_id: Some("mpc_58"),
-        synth_preset: "lofi_rhodes",
+        synth_preset: "synthwave_bass",
         bass808_preset: None,
         production_tip: "四四拍底鼓搭配八分八度跳动贝斯与弦乐长音，反拍开镲保持明亮脆感。",
     },
@@ -806,7 +806,7 @@ pub const GENRE_SOUND_RECIPES: &[GenreSoundRecipe] = &[
         name_zh: "Ambient（氛围音乐）",
         bpm_range: (60, 90),
         groove_id: None,
-        synth_preset: "lofi_rhodes",
+        synth_preset: "ambient_pad",
         bass808_preset: None,
         production_tip: "弱化固定节拍，用长尾混响、缓慢滤波漂移和微小颗粒织体塑造空间纵深。",
     },
@@ -842,7 +842,7 @@ pub const GENRE_SOUND_RECIPES: &[GenreSoundRecipe] = &[
         name_zh: "French House",
         bpm_range: (118, 126),
         groove_id: Some("mpc_58"),
-        synth_preset: "lofi_rhodes",
+        synth_preset: "synthwave_bass",
         bass808_preset: None,
         production_tip: "对复古采样循环施加强烈侧链抽吸与带通滤波扫频，高频保留轻微磁带颗粒。",
     },
@@ -851,7 +851,7 @@ pub const GENRE_SOUND_RECIPES: &[GenreSoundRecipe] = &[
         name_zh: "Synthwave（合成器波）",
         bpm_range: (90, 118),
         groove_id: None,
-        synth_preset: "supersaw_lead",
+        synth_preset: "synthwave_bass",
         bass808_preset: None,
         production_tip: "门限混响军鼓搭配 80 年代锯齿波 Bassline 与暖色模拟失谐合唱 Pad。",
     },
@@ -887,7 +887,7 @@ pub const GENRE_SOUND_RECIPES: &[GenreSoundRecipe] = &[
         name_zh: "New Age（新世纪）",
         bpm_range: (68, 96),
         groove_id: None,
-        synth_preset: "lofi_rhodes",
+        synth_preset: "ambient_pad",
         bass808_preset: None,
         production_tip: "以开阔五度/挂留和弦铺底，叠加自然环境采样与柔和泛音木管/拨弦音色。",
     },
@@ -968,7 +968,7 @@ pub const GENRE_SOUND_RECIPES: &[GenreSoundRecipe] = &[
         name_zh: "G-Funk",
         bpm_range: (88, 102),
         groove_id: Some("mpc_58"),
-        synth_preset: "supersaw_lead",
+        synth_preset: "g_funk_lead",
         bass808_preset: Some("trap_sub"),
         production_tip: "高音区带滑音（Portamento）单音正弦/锯齿主奏搭配厚实弹性贝斯与电钢琴和弦。",
     },
@@ -1040,7 +1040,7 @@ pub const GENRE_SOUND_RECIPES: &[GenreSoundRecipe] = &[
         name_zh: "Rage（狂暴电子说唱）",
         bpm_range: (136, 155),
         groove_id: None,
-        synth_preset: "supersaw_lead",
+        synth_preset: "shoegaze_wall",
         bass808_preset: Some("phonk_distorted"),
         production_tip: "明亮厚重失谐 Supersaw 主导和声墙，底鼓/808 强力削波顶起能量，高频留白给人声。",
     },
@@ -1112,7 +1112,7 @@ pub const GENRE_SOUND_RECIPES: &[GenreSoundRecipe] = &[
         name_zh: "Cloud Rap",
         bpm_range: (118, 142),
         groove_id: None,
-        synth_preset: "lofi_rhodes",
+        synth_preset: "ambient_pad",
         bass808_preset: Some("trap_sub"),
         production_tip: "空灵超长混响 Pad 与梦幻合唱人声漂浮在稀疏 Trap 鼓组与深沉 808 之上。",
     },
@@ -1130,7 +1130,7 @@ pub const GENRE_SOUND_RECIPES: &[GenreSoundRecipe] = &[
         name_zh: "Post-Rock（后摇）",
         bpm_range: (72, 128),
         groove_id: None,
-        synth_preset: "lofi_rhodes",
+        synth_preset: "ambient_pad",
         bass808_preset: None,
         production_tip: "通过极慢的动态渐强（安静清音吉他分解到过载音墙爆发）制造情绪巅峰。",
     },
@@ -1139,7 +1139,7 @@ pub const GENRE_SOUND_RECIPES: &[GenreSoundRecipe] = &[
         name_zh: "Shoegaze（自赏摇滚）",
         bpm_range: (88, 132),
         groove_id: None,
-        synth_preset: "supersaw_lead",
+        synth_preset: "shoegaze_wall",
         bass808_preset: None,
         production_tip: "大量延迟、混响与法兹失真将吉他融为朦胧音墙，人声轻柔融入中频混音内部。",
     },
@@ -1157,7 +1157,7 @@ pub const GENRE_SOUND_RECIPES: &[GenreSoundRecipe] = &[
         name_zh: "Post-Punk（后朋克）",
         bpm_range: (116, 146),
         groove_id: None,
-        synth_preset: "acid_303",
+        synth_preset: "synthwave_bass",
         bass808_preset: None,
         production_tip: "冰冷直线型高音区拨片贝斯驱动旋律，吉他叠加浓重合唱与锐利高频延迟。",
     },
@@ -1198,6 +1198,33 @@ mod hem_genre_recipe_tests {
                 assert!(
                     crate::swing::groove_template(gid).is_some(),
                     "unknown groove_id `{gid}` for genre `{}`",
+                    recipe.genre_id
+                );
+            }
+            assert!(
+                matches!(
+                    recipe.synth_preset,
+                    "acid_303"
+                        | "reese_bass"
+                        | "supersaw_lead"
+                        | "lofi_rhodes"
+                        | "phonk_bell"
+                        | "g_funk_lead"
+                        | "ambient_pad"
+                        | "shoegaze_wall"
+                        | "synthwave_bass"
+                ),
+                "unknown synth_preset `{}` for genre `{}`",
+                recipe.synth_preset,
+                recipe.genre_id
+            );
+            if let Some(b808) = recipe.bass808_preset {
+                assert!(
+                    matches!(
+                        b808,
+                        "trap_sub" | "drill_slide" | "phonk_distorted" | "amapiano_log_drum"
+                    ),
+                    "unknown bass808_preset `{b808}` for genre `{}`",
                     recipe.genre_id
                 );
             }

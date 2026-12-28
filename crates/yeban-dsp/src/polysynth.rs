@@ -647,6 +647,130 @@ impl PolySynthParams {
         }
     }
 
+    /// G-Funk 西海岸标志性高音滑音主奏（单音 Portamento + 正弦/三角柔润叠加）。
+    #[must_use]
+    pub const fn g_funk_lead() -> Self {
+        Self {
+            osc1: OscSettings::new(0, 1.0, 0.0),
+            osc2: OscSettings::new(3, 0.35, 4.0),
+            cutoff_hz: 4_200.0,
+            resonance: 0.18,
+            drive: 0.12,
+            filter_bypass: false,
+            attack_s: 0.008,
+            decay_s: 0.25,
+            sustain: 0.85,
+            release_s: 0.14,
+            lfo_wave: LfoWave::Sine,
+            lfo_rate_hz: 5.4,
+            lfo_depth: 0.08,
+            lfo_target: LfoTarget::Pitch,
+            filter_env_attack_s: 0.01,
+            filter_env_decay_s: 0.2,
+            filter_env_sustain: 0.6,
+            filter_env_release_s: 0.15,
+            filter_env_depth: 0.5,
+            glide_s: 0.095,
+            fm_amount: 0.0,
+            fm_ratio: 2.0,
+            vel_to_cutoff: 0.6,
+            key_track: 0.5,
+        }
+    }
+
+    /// Ambient / New Age / Cloud Rap 慢起音氛围铺底（缓慢淡入 + 轻微 LFO 滤波呼吸）。
+    #[must_use]
+    pub const fn ambient_pad() -> Self {
+        Self {
+            osc1: OscSettings::new(3, 0.85, -6.0),
+            osc2: OscSettings::new(1, 0.45, 7.0),
+            cutoff_hz: 1_850.0,
+            resonance: 0.15,
+            drive: 0.08,
+            filter_bypass: false,
+            attack_s: 0.85,
+            decay_s: 1.2,
+            sustain: 0.78,
+            release_s: 1.4,
+            lfo_wave: LfoWave::Sine,
+            lfo_rate_hz: 0.28,
+            lfo_depth: 0.35,
+            lfo_target: LfoTarget::Cutoff,
+            filter_env_attack_s: 0.9,
+            filter_env_decay_s: 1.4,
+            filter_env_sustain: 0.5,
+            filter_env_release_s: 1.2,
+            filter_env_depth: 1.2,
+            glide_s: 0.04,
+            fm_amount: 0.0,
+            fm_ratio: 2.0,
+            vel_to_cutoff: 0.5,
+            key_track: 0.3,
+        }
+    }
+
+    /// Shoegaze / Rage 失真宽广音墙（双失谐锯齿 + 高饱和驱动 + 长延音）。
+    #[must_use]
+    pub const fn shoegaze_wall() -> Self {
+        Self {
+            osc1: OscSettings::new(1, 1.0, -14.0),
+            osc2: OscSettings::new(1, 0.95, 14.0),
+            cutoff_hz: 5_200.0,
+            resonance: 0.22,
+            drive: 0.58,
+            filter_bypass: false,
+            attack_s: 0.035,
+            decay_s: 0.4,
+            sustain: 0.88,
+            release_s: 0.55,
+            lfo_wave: LfoWave::Sine,
+            lfo_rate_hz: 0.75,
+            lfo_depth: 0.12,
+            lfo_target: LfoTarget::Pitch,
+            filter_env_attack_s: 0.02,
+            filter_env_decay_s: 0.45,
+            filter_env_sustain: 0.65,
+            filter_env_release_s: 0.4,
+            filter_env_depth: 1.0,
+            glide_s: 0.0,
+            fm_amount: 0.0,
+            fm_ratio: 2.0,
+            vel_to_cutoff: 0.8,
+            key_track: 0.4,
+        }
+    }
+
+    /// Synthwave / Disco / Post-Punk 80 年代模拟锯齿弹拨贝斯（紧实起振 + 滤波包络咬合）。
+    #[must_use]
+    pub const fn synthwave_bass() -> Self {
+        Self {
+            osc1: OscSettings::new(1, 1.0, -3.0),
+            osc2: OscSettings::new(2, 0.55, 3.0),
+            cutoff_hz: 520.0,
+            resonance: 0.32,
+            drive: 0.28,
+            filter_bypass: false,
+            attack_s: 0.002,
+            decay_s: 0.24,
+            sustain: 0.28,
+            release_s: 0.08,
+            lfo_wave: LfoWave::Sine,
+            lfo_rate_hz: 2.0,
+            lfo_depth: 0.0,
+            lfo_target: LfoTarget::Cutoff,
+            filter_env_attack_s: 0.001,
+            filter_env_decay_s: 0.16,
+            filter_env_sustain: 0.12,
+            filter_env_release_s: 0.08,
+            filter_env_depth: 2.8,
+            glide_s: 0.0,
+            fm_amount: 0.0,
+            fm_ratio: 2.0,
+            vel_to_cutoff: 1.4,
+            key_track: 0.35,
+        }
+    }
+
     /// 按曲风预设名查找招牌合成器音色。
     #[must_use]
     pub fn from_genre_preset(name: &str) -> Option<Self> {
@@ -656,6 +780,10 @@ impl PolySynthParams {
             "supersaw_lead" | "supersaw" => Some(Self::supersaw_lead()),
             "lofi_rhodes" | "rhodes" => Some(Self::lofi_rhodes()),
             "phonk_bell" | "cowbell" => Some(Self::phonk_bell()),
+            "g_funk_lead" | "gfunk" => Some(Self::g_funk_lead()),
+            "ambient_pad" | "pad" => Some(Self::ambient_pad()),
+            "shoegaze_wall" | "shoegaze" => Some(Self::shoegaze_wall()),
+            "synthwave_bass" | "synthwave" => Some(Self::synthwave_bass()),
             _ => None,
         }
     }
@@ -2424,5 +2552,39 @@ mod hermite_polysynth_tests {
             dual <= single * 1.02 + 1e-4,
             "dual peak {dual} exceeded single {single}"
         );
+    }
+}
+
+#[cfg(test)]
+mod genre_preset_render_tests {
+    use super::*;
+
+    #[test]
+    fn all_nine_genre_presets_resolve_and_render_finite_audio() {
+        let names = [
+            "acid_303",
+            "reese_bass",
+            "supersaw_lead",
+            "lofi_rhodes",
+            "phonk_bell",
+            "g_funk_lead",
+            "ambient_pad",
+            "shoegaze_wall",
+            "synthwave_bass",
+        ];
+        let tables = PolySynthTables::from_recipes(&[]);
+        for name in names {
+            let p = PolySynthParams::from_genre_preset(name).expect("preset must resolve");
+            let mut synth: PolySynth<4> = PolySynth::new(48_000);
+            synth.set_params(p, &tables);
+            synth.note_on(NoteEvent::new(0, 48_000, 261.63, 0.8), &tables);
+            let mut out = vec![0.0f32; 4096];
+            synth.render(&tables, 0, &mut out);
+            let peak = out.iter().fold(0.0f32, |m, &x| {
+                assert!(x.is_finite(), "non-finite sample in preset {name}");
+                m.max(x.abs())
+            });
+            assert!(peak > 1e-5, "preset {name} produced silence");
+        }
     }
 }

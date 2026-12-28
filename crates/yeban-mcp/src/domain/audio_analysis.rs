@@ -7,6 +7,9 @@ use serde_json::{Value, json};
 use yeban_decode::{DecodeOptions, decode_bytes};
 use yeban_model::{AssetHash, YebanProjectV1};
 use yeban_render::loudness::GatedLoudness;
+use yeban_render::mastering::{
+    CodecQualityTarget, MasterLoudness, TruePeakOversampling, evaluate_all_codec_headrooms,
+};
 
 use super::embed_samples;
 use super::error::Fault;
@@ -101,6 +104,39 @@ pub struct AudioAnalysis {
 }
 
 impl AudioAnalysis {
+
+    /// 生成 FLAC / AAC 256 / MP3 320 / Opus 160 四格式转码防削波余量报告数组。
+    #[must_use]
+    pub fn codec_headroom_values(&self) -> Vec<Value> {
+        let loudness = MasterLoudness {
+            integrated_lufs: self.lufs.unwrap_or(f32::NEG_INFINITY),
+            loudness_range_lu: None,
+            max_momentary_lufs: f32::NEG_INFINITY,
+            max_short_term_lufs: f32::NEG_INFINITY,
+            true_peak_dbtp: self.true_peak_db as f32,
+            oversampling: TruePeakOversampling::Eight,
+        };
+        evaluate_all_codec_headrooms(&loudness)
+            .into_iter()
+            .map(|r| {
+                let target_id = match r.target {
+                    CodecQualityTarget::LosslessFlac => "lossless_flac",
+                    CodecQualityTarget::Aac256 => "aac_256",
+                    CodecQualityTarget::Mp3320 => "mp3_320",
+                    CodecQualityTarget::Opus160 => "opus_160",
+                };
+                json!({
+                    "target": target_id,
+                    "effectiveBandwidthHz": r.target.effective_bandwidth_hz(),
+                    "recommendedMaxDbtp": round3(f64::from(r.recommended_max_dbtp)),
+                    "headroomMarginDb": round3(f64::from(r.headroom_margin_db)),
+                    "clippingRisk": r.clipping_risk,
+                    "recommendation": r.recommendation,
+                })
+            })
+            .collect()
+    }
+
     /// 转为 MCP 响应 JSON。
     #[must_use]
     pub fn to_value(&self) -> Value {
@@ -140,6 +176,7 @@ impl AudioAnalysis {
             "monoSumPeakDb": round3(self.dc_metrics.mono_sum_peak_db),
             "monoSumRmsDb": round3(self.dc_metrics.mono_sum_rms_db),
             "warnings": super::render::dc_phase_warnings(&self.dc_metrics),
+            "codecHeadroom": self.codec_headroom_values(),
         })
     }
 }
