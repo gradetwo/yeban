@@ -547,6 +547,81 @@ pub fn realize_three_voices(spans: &[ChordSpan]) -> Result<VoiceLeadingResult, T
     realize(spans, &VoicingConstraints::THREE_VOICES)
 }
 
+
+/// 和声“去土味”色彩与转位风格（借鉴 HEMRecords 爵士/流行/电子编曲审美品控）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum HarmonyColorStyle {
+    /// 保留原和弦构成，仅做最紧凑声部连接。
+    CleanTriad,
+    /// 加入大九度色彩音（Add9），消除原位三和弦的僵硬感。
+    AddNinth,
+    /// 现代流行/爵士七和弦（Maj7 / Min7）。
+    ModernSeventh,
+    /// 爵士/R&B 壳式声部（Shell Voicing：根音 + 三音 + 七音，省去五音让低中频更通透）。
+    ShellVoicing,
+    /// Drop-2 开放排列（把次高音下移八度，立刻拓宽织体宽度与高级感）。
+    Drop2Spread,
+}
+
+/// 把一组柱式和弦音高（升序 MIDI 音高）按指定色彩风格升级为更具空间感与现代审美的声部排列。
+#[must_use]
+pub fn colorize_chord_pitches(pitches: &[u8], style: HarmonyColorStyle) -> Vec<u8> {
+    if pitches.is_empty() {
+        return Vec::new();
+    }
+    let mut out = pitches.to_vec();
+    out.sort_unstable();
+    out.dedup();
+    let root = out[0];
+    let is_minor = out.iter().any(|&p| (p.wrapping_sub(root)) % 12 == 3);
+    match style {
+        HarmonyColorStyle::CleanTriad => out,
+        HarmonyColorStyle::AddNinth => {
+            let ninth = root.saturating_add(14).min(108);
+            if !out.contains(&ninth) {
+                out.push(ninth);
+            }
+            out.sort_unstable();
+            out
+        }
+        HarmonyColorStyle::ModernSeventh => {
+            let seventh_interval = if is_minor { 10 } else { 11 };
+            let seventh = root.saturating_add(seventh_interval).min(108);
+            if !out.contains(&seventh) {
+                out.push(seventh);
+            }
+            out.sort_unstable();
+            out
+        }
+        HarmonyColorStyle::ShellVoicing => {
+            let third = root.saturating_add(if is_minor { 3 } else { 4 }).min(108);
+            let seventh = root.saturating_add(if is_minor { 10 } else { 11 }).min(108);
+            let mut shell = vec![root, third, seventh];
+            shell.sort_unstable();
+            shell.dedup();
+            shell
+        }
+        HarmonyColorStyle::Drop2Spread => {
+            if out.len() < 4 {
+                let seventh = root.saturating_add(if is_minor { 10 } else { 11 }).min(108);
+                if !out.contains(&seventh) {
+                    out.push(seventh);
+                    out.sort_unstable();
+                }
+            }
+            if out.len() >= 3 {
+                let second_highest_idx = out.len() - 2;
+                if out[second_highest_idx] >= 24 {
+                    out[second_highest_idx] -= 12;
+                }
+            }
+            out.sort_unstable();
+            out.dedup();
+            out
+        }
+    }
+}
+
 #[cfg(test)]
 mod counterpoint_tests {
     use super::*;
@@ -592,5 +667,13 @@ mod counterpoint_tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn harmony_color_voicings_upgrade_block_triads() {
+        let c_maj = [60u8, 64, 67];
+        assert_eq!(colorize_chord_pitches(&c_maj, HarmonyColorStyle::AddNinth), vec![60, 64, 67, 74]);
+        assert_eq!(colorize_chord_pitches(&c_maj, HarmonyColorStyle::ShellVoicing), vec![60, 64, 71]);
+        assert_eq!(colorize_chord_pitches(&c_maj, HarmonyColorStyle::Drop2Spread), vec![55, 60, 64, 71]);
     }
 }

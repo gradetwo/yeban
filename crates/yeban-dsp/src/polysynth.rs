@@ -491,6 +491,176 @@ impl PolySynthParams {
     }
 }
 
+impl PolySynthParams {
+    /// TB-303 经典酸味低音（锯齿波 + 高共振阶梯滤波 + 强滤波包络 + 滑音 + 力度控制截止频率）。
+    #[must_use]
+    pub const fn acid_303() -> Self {
+        Self {
+            osc1: OscSettings::new(1, 1.0, 0.0),
+            osc2: OscSettings::off(),
+            cutoff_hz: 420.0,
+            resonance: 0.78,
+            drive: 0.45,
+            filter_bypass: false,
+            attack_s: 0.002,
+            decay_s: 0.22,
+            sustain: 0.15,
+            release_s: 0.06,
+            lfo_wave: LfoWave::Sine,
+            lfo_rate_hz: 2.0,
+            lfo_depth: 0.0,
+            lfo_target: LfoTarget::Cutoff,
+            filter_env_attack_s: 0.001,
+            filter_env_decay_s: 0.18,
+            filter_env_sustain: 0.05,
+            filter_env_release_s: 0.05,
+            filter_env_depth: 3.6,
+            glide_s: 0.055,
+            fm_amount: 0.0,
+            fm_ratio: 2.0,
+            vel_to_cutoff: 2.2,
+            key_track: 0.4,
+        }
+    }
+
+    /// Drum & Bass / Dubstep / UKG 标志性双锯齿失谐 Reese Bass。
+    #[must_use]
+    pub const fn reese_bass() -> Self {
+        Self {
+            osc1: OscSettings::new(1, 0.8, -14.0),
+            osc2: OscSettings::new(1, 0.8, 14.0),
+            cutoff_hz: 680.0,
+            resonance: 0.28,
+            drive: 0.35,
+            filter_bypass: false,
+            attack_s: 0.012,
+            decay_s: 0.3,
+            sustain: 0.85,
+            release_s: 0.18,
+            lfo_wave: LfoWave::Sine,
+            lfo_rate_hz: 0.45,
+            lfo_depth: 0.35,
+            lfo_target: LfoTarget::Cutoff,
+            filter_env_attack_s: 0.02,
+            filter_env_decay_s: 0.4,
+            filter_env_sustain: 0.4,
+            filter_env_release_s: 0.2,
+            filter_env_depth: 1.0,
+            glide_s: 0.08,
+            fm_amount: 0.0,
+            fm_ratio: 2.0,
+            vel_to_cutoff: 0.8,
+            key_track: 0.2,
+        }
+    }
+
+    /// Progressive House / Trap 明亮宽广 Supersaw Lead。
+    #[must_use]
+    pub const fn supersaw_lead() -> Self {
+        Self {
+            osc1: OscSettings::new(1, 0.75, -10.0),
+            osc2: OscSettings::new(1, 0.75, 10.0),
+            cutoff_hz: 5200.0,
+            resonance: 0.18,
+            drive: 0.15,
+            filter_bypass: false,
+            attack_s: 0.008,
+            decay_s: 0.25,
+            sustain: 0.78,
+            release_s: 0.32,
+            lfo_wave: LfoWave::Sine,
+            lfo_rate_hz: 5.5,
+            lfo_depth: 0.08,
+            lfo_target: LfoTarget::Pitch,
+            filter_env_attack_s: 0.005,
+            filter_env_decay_s: 0.35,
+            filter_env_sustain: 0.5,
+            filter_env_release_s: 0.25,
+            filter_env_depth: 1.4,
+            glide_s: 0.02,
+            fm_amount: 0.0,
+            fm_ratio: 2.0,
+            vel_to_cutoff: 1.2,
+            key_track: 0.5,
+        }
+    }
+
+    /// Lo-fi Hip-Hop / R&B 温暖电钢（微颤音 + 柔和低通）。
+    #[must_use]
+    pub const fn lofi_rhodes() -> Self {
+        Self {
+            osc1: OscSettings::new(0, 0.85, 0.0),
+            osc2: OscSettings::new(3, 0.25, 4.0),
+            cutoff_hz: 2100.0,
+            resonance: 0.12,
+            drive: 0.12,
+            filter_bypass: false,
+            attack_s: 0.006,
+            decay_s: 0.9,
+            sustain: 0.32,
+            release_s: 0.45,
+            lfo_wave: LfoWave::Sine,
+            lfo_rate_hz: 3.6,
+            lfo_depth: 0.06,
+            lfo_target: LfoTarget::Pitch,
+            filter_env_attack_s: 0.004,
+            filter_env_decay_s: 0.55,
+            filter_env_sustain: 0.15,
+            filter_env_release_s: 0.3,
+            filter_env_depth: 1.5,
+            glide_s: 0.0,
+            fm_amount: 0.65,
+            fm_ratio: 2.0,
+            vel_to_cutoff: 1.4,
+            key_track: 0.3,
+        }
+    }
+
+    /// Phonk 金属 FM 钟声/牛铃旋律音色。
+    #[must_use]
+    pub const fn phonk_bell() -> Self {
+        Self {
+            osc1: OscSettings::new(2, 0.85, 0.0),
+            osc2: OscSettings::new(0, 0.45, 7.0),
+            cutoff_hz: 3600.0,
+            resonance: 0.25,
+            drive: 0.38,
+            filter_bypass: false,
+            attack_s: 0.001,
+            decay_s: 0.28,
+            sustain: 0.0,
+            release_s: 0.18,
+            lfo_wave: LfoWave::Sine,
+            lfo_rate_hz: 1.0,
+            lfo_depth: 0.0,
+            lfo_target: LfoTarget::Cutoff,
+            filter_env_attack_s: 0.001,
+            filter_env_decay_s: 0.14,
+            filter_env_sustain: 0.0,
+            filter_env_release_s: 0.1,
+            filter_env_depth: 1.8,
+            glide_s: 0.0,
+            fm_amount: 2.8,
+            fm_ratio: 1.414,
+            vel_to_cutoff: 1.0,
+            key_track: 0.2,
+        }
+    }
+
+    /// 按曲风预设名查找招牌合成器音色。
+    #[must_use]
+    pub fn from_genre_preset(name: &str) -> Option<Self> {
+        match name.trim().to_ascii_lowercase().as_str() {
+            "acid_303" | "303" => Some(Self::acid_303()),
+            "reese_bass" | "reese" => Some(Self::reese_bass()),
+            "supersaw_lead" | "supersaw" => Some(Self::supersaw_lead()),
+            "lofi_rhodes" | "rhodes" => Some(Self::lofi_rhodes()),
+            "phonk_bell" | "cowbell" => Some(Self::phonk_bell()),
+            _ => None,
+        }
+    }
+}
+
 impl Default for PolySynthParams {
     fn default() -> Self {
         Self::new()

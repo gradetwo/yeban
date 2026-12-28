@@ -661,3 +661,141 @@ impl GenreLibrary {
         histogram
     }
 }
+
+
+/// 曲风制作配方（将乐理规则与律动模板、招牌音色预设及制作要点联动，借鉴 HEMRecords《装屄系列》）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct GenreSoundRecipe {
+    /// 曲风配方 ID。
+    pub genre_id: &'static str,
+    /// 中文名。
+    pub name_zh: &'static str,
+    /// 推荐 BPM 区间。
+    pub bpm_range: (u16, u16),
+    /// 推荐律动模板 ID（对应 [`crate::swing::BUILTIN_GROOVES`]，为空表示直拍）。
+    pub groove_id: Option<&'static str>,
+    /// 推荐合成器预设 ID（对应 `yeban-dsp` PolySynth 招牌预设）。
+    pub synth_preset: &'static str,
+    /// 推荐 808 预设 ID（对应 `yeban-dsp` Bass808 招牌预设，为空表示非 808 导向）。
+    pub bass808_preset: Option<&'static str>,
+    /// 一句话核心制作要点（去土味与风格辨识度关键）。
+    pub production_tip: &'static str,
+}
+
+/// 精选 12 个现代高频曲风制作配方（对应 HEMRecords 高播曲风拆解专题）。
+pub const GENRE_SOUND_RECIPES: &[GenreSoundRecipe] = &[
+    GenreSoundRecipe {
+        genre_id: "dubstep",
+        name_zh: "Dubstep（半拍重低音）",
+        bpm_range: (138, 145),
+        groove_id: None,
+        synth_preset: "reese_bass",
+        bass808_preset: Some("trap_sub"),
+        production_tip: "半拍军鼓落第 3 拍，120 Hz 以下纯单声道正弦 Sub 与中高频 Wobble/FM 分层处理。",
+    },
+    GenreSoundRecipe {
+        genre_id: "phonk",
+        name_zh: "Phonk（孟菲斯暗黑律动）",
+        bpm_range: (125, 138),
+        groove_id: Some("phonk_bounce"),
+        synth_preset: "phonk_bell",
+        bass808_preset: Some("phonk_distorted"),
+        production_tip: "饱和削波 808 搭配标志性 808 Cowbell 旋律线，母线轻度磁带饱和与压限。",
+    },
+    GenreSoundRecipe {
+        genre_id: "lofi_hiphop",
+        name_zh: "Lo-fi Hip-Hop",
+        bpm_range: (70, 90),
+        groove_id: Some("dilla_drunk"),
+        synth_preset: "lofi_rhodes",
+        bass808_preset: None,
+        production_tip: "用 Shell Voicing 七/九和弦配合微拖拍军鼓与 10 kHz 低通柔和滤波。",
+    },
+    GenreSoundRecipe {
+        genre_id: "uk_garage",
+        name_zh: "UK Garage / 2-Step",
+        bpm_range: (128, 136),
+        groove_id: Some("ukg_2step"),
+        synth_preset: "reese_bass",
+        bass808_preset: None,
+        production_tip: "跳过第 3 拍底鼓制造 2-Step 悬空感，16 分踩镲施加 58–62% 切分摇摆。",
+    },
+    GenreSoundRecipe {
+        genre_id: "techno",
+        name_zh: "Acid / Peak-Time Techno",
+        bpm_range: (128, 142),
+        groove_id: None,
+        synth_preset: "acid_303",
+        bass808_preset: None,
+        production_tip: "四四拍底鼓搭配低通混响 Rumble 低频铺底，303 阶梯滤波随 8 小节推进自动化。",
+    },
+    GenreSoundRecipe {
+        genre_id: "house",
+        name_zh: "House / Deep House",
+        bpm_range: (118, 128),
+        groove_id: Some("mpc_58"),
+        synth_preset: "lofi_rhodes",
+        bass808_preset: None,
+        production_tip: "反拍开镲与底鼓侧链呼吸感是灵魂，Pad/和弦用 Drop-2 排列避免中低频打架。",
+    },
+    GenreSoundRecipe {
+        genre_id: "trap",
+        name_zh: "Modern Trap",
+        bpm_range: (130, 155),
+        groove_id: None,
+        synth_preset: "supersaw_lead",
+        bass808_preset: Some("trap_sub"),
+        production_tip: "32 分/三连音踩镲滚奏搭配长尾 808，确保 Kick 与 808 相位对齐并留出清晰人声频段。",
+    },
+    GenreSoundRecipe {
+        genre_id: "drill",
+        name_zh: "UK / NY Drill",
+        bpm_range: (138, 146),
+        groove_id: Some("ukg_2step"),
+        synth_preset: "lofi_rhodes",
+        bass808_preset: Some("drill_slide"),
+        production_tip: "军鼓偏置落拍（第 3 拍与第 4 拍半）叠加高八度 Legato 滑音 808 与暗色调小调钢琴。",
+    },
+    GenreSoundRecipe {
+        genre_id: "drum_and_bass",
+        name_zh: "Drum & Bass / Liquid Funk",
+        bpm_range: (168, 176),
+        groove_id: None,
+        synth_preset: "reese_bass",
+        bass808_preset: None,
+        production_tip: "高切分碎拍鼓组（200 Hz 附近军鼓打点）叠加宽广立体声 Reese Bass 与单声道 Sub。",
+    },
+    GenreSoundRecipe {
+        genre_id: "rnb",
+        name_zh: "Modern R&B / Neo-Soul",
+        bpm_range: (75, 100),
+        groove_id: Some("dilla_drunk"),
+        synth_preset: "lofi_rhodes",
+        bass808_preset: Some("trap_sub"),
+        production_tip: "优先使用大九/小十一延伸和弦与细腻微时值，人声留出 2–4 kHz 呼吸空间。",
+    },
+    GenreSoundRecipe {
+        genre_id: "progressive_house",
+        name_zh: "Progressive House",
+        bpm_range: (124, 130),
+        groove_id: None,
+        synth_preset: "supersaw_lead",
+        bass808_preset: None,
+        production_tip: "每 8/16 小节通过滤波开合与白噪声扫频推高张力，副歌与主歌拉开 ≥ 3 LU 动态反差。",
+    },
+    GenreSoundRecipe {
+        genre_id: "bossa_nova",
+        name_zh: "Bossa Nova / Jazz Pop",
+        bpm_range: (110, 132),
+        groove_id: Some("bossa_clave"),
+        synth_preset: "lofi_rhodes",
+        bass808_preset: None,
+        production_tip: "用 Bossa Clave 切分与 Shell Voicing 保持轻盈通透，切忌过度母线压限。",
+    },
+];
+
+/// 按曲风 ID 查询精选制作配方。
+#[must_use]
+pub fn genre_sound_recipe(genre_id: &str) -> Option<&'static GenreSoundRecipe> {
+    GENRE_SOUND_RECIPES.iter().find(|r| r.genre_id == genre_id)
+}

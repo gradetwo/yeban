@@ -621,6 +621,125 @@ impl VocalShifter {
     }
 }
 
+
+/// 音阶锁定实时修音/电音人声参数（Hard-Tune / Auto-Tune 满上，借鉴 HEMRecords《把 Auto-Tune 给满上》）。
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct HardTuneParams {
+    /// 12 音高类位掩码（bit 0 = C, bit 1 = C#, …, bit 11 = B；`0x0FFF` = 半音阶全开）。
+    pub scale_mask: u16,
+    /// 回正速度（毫秒，`0.0` = 瞬间台阶电音，`40.0..=80.0` = 自然流行修音）。
+    pub retune_speed_ms: f32,
+    /// 修正强度（`0.0..=1.0`，`1.0` = 100% 锁死音阶音）。
+    pub amount: f32,
+    /// 是否锁定共振峰（避免大幅拉音高时产生花栗鼠音色）。
+    pub preserve_formant: bool,
+}
+
+impl HardTuneParams {
+    /// Trap / Hyperpop 经典硬电音预设（0 ms 瞬时锁调）。
+    #[must_use]
+    pub const fn hard_tune_trap(scale_mask: u16) -> Self {
+        Self {
+            scale_mask: if scale_mask == 0 { 0x0FFF } else { scale_mask },
+            retune_speed_ms: 0.0,
+            amount: 1.0,
+            preserve_formant: true,
+        }
+    }
+
+    /// 流行人声自然修音预设（45 ms 平滑回正、80% 强度）。
+    #[must_use]
+    pub const fn natural_pop(scale_mask: u16) -> Self {
+        Self {
+            scale_mask: if scale_mask == 0 { 0x0FFF } else { scale_mask },
+            retune_speed_ms: 45.0,
+            amount: 0.80,
+            preserve_formant: true,
+        }
+    }
+}
+
+/// 零分配实时音高锁调量化器：把输入连续 MIDI 音高按 `scale_mask` 与 `retune_speed_ms`
+/// 实时计算成送给 [`VocalShifter`] 的半音偏移量。
+#[derive(Clone, Copy, Debug)]
+pub struct HardTuneQuantizer {
+    sample_rate: f32,
+    smoothed_shift_st: f32,
+}
+
+impl HardTuneQuantizer {
+    /// 按给定采样率构造零分配锁调量化器。
+    #[must_use]
+    pub const fn new(sample_rate: f32) -> Self {
+        Self {
+            sample_rate: if sample_rate > 1.0 { sample_rate } else { 48_000.0 },
+            smoothed_shift_st: 0.0,
+        }
+    }
+
+    /// 重置平滑状态。
+    pub fn reset(&mut self) {
+        self.smoothed_shift_st = 0.0;
+    }
+
+    /// 求距离 `midi_pitch` 最近的允许音阶音高（半音，浮点数）。
+    #[must_use]
+    pub fn nearest_scale_midi(midi_pitch: f32, scale_mask: u16) -> f32 {
+        let mask = if scale_mask & 0x0FFF == 0 {
+            0x0FFF
+        } else {
+            scale_mask & 0x0FFF
+        };
+        let base = midi_pitch.floor() as i32;
+        let mut best_note = base;
+        let mut best_dist = f32::INFINITY;
+        for cand in (base - 6)..=(base + 7) {
+            let pc = cand.rem_euclid(12) as u16;
+            if (mask & (1u16 << pc)) != 0 {
+                let d = (cand as f32 - midi_pitch).abs();
+                if d < best_dist {
+                    best_dist = d;
+                    best_note = cand;
+                }
+            }
+        }
+        best_note as f32
+    }
+
+    /// 给定当前检测音高（连续 MIDI 值）与本块帧数，返回平滑后的移调量（半音，钳制于 `−12..=+12`）。
+    pub fn process_pitch_block(
+        &mut self,
+        detected_midi: f32,
+        frames: usize,
+        params: HardTuneParams,
+    ) -> f32 {
+        if !detected_midi.is_finite() {
+            return 0.0;
+        }
+        let target_midi = Self::nearest_scale_midi(detected_midi, params.scale_mask);
+        let amount = if params.amount.is_finite() {
+            params.amount.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        let target_shift = ((target_midi - detected_midi) * amount).clamp(-12.0, 12.0);
+        let speed_ms = if params.retune_speed_ms.is_finite() {
+            params.retune_speed_ms.max(0.0)
+        } else {
+            0.0
+        };
+        if speed_ms <= 0.5 {
+            self.smoothed_shift_st = target_shift;
+        } else {
+            let dt = (frames.max(1) as f32) / self.sample_rate;
+            let tau = speed_ms / 1000.0;
+            let coeff = 1.0 - (-dt / tau).exp();
+            self.smoothed_shift_st += (target_shift - self.smoothed_shift_st) * coeff;
+        }
+        self.smoothed_shift_st
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -831,5 +950,16 @@ mod tests {
             peak = peak.max(l.abs());
         }
         assert!(peak <= ceiling + 1e-5);
+    }
+
+    #[test]
+    fn hard_tune_quantizer_snaps_to_scale_with_zero_and_smooth_retune() {
+        let c_major = (1 << 0) | (1 << 2) | (1 << 4) | (1 << 5) | (1 << 7) | (1 << 9) | (1 << 11);
+        let mut q = HardTuneQuantizer::new(48_000.0);
+        let shift_hard = q.process_pitch_block(61.1, 256, HardTuneParams::hard_tune_trap(c_major));
+        assert!((shift_hard - 0.9).abs() < 1e-4, "expected +0.9 st hard snap, got {shift_hard}");
+        q.reset();
+        let shift_smooth = q.process_pitch_block(61.1, 256, HardTuneParams::natural_pop(c_major));
+        assert!(shift_smooth > 0.0 && shift_smooth < 0.72, "smooth pop retune should ramp gradually, got {shift_smooth}");
     }
 }

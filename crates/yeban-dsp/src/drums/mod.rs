@@ -256,6 +256,75 @@ pub struct Bass808Params {
 }
 
 impl Bass808Params {
+    /// Trap 浑厚超低频 808：长延音 + 适度软饱和，确保手机外放也能听清泛音。
+    pub const TRAP_SUB: Self = Self {
+        tune_hz: 46.25,
+        glide_hz: 118.0,
+        glide_s: 0.045,
+        attack_s: 0.002,
+        decay_s: 1.65,
+        level: 0.96,
+        drive: 0.22,
+        pan: 0.0,
+        fm: 0.0,
+        portamento_s: 0.03,
+    };
+
+    /// UK/NY Drill 标志性高八度滑音 808：快速连奏滑音 + 清晰中频泛音。
+    pub const DRILL_SLIDE: Self = Self {
+        tune_hz: 51.91,
+        glide_hz: 130.0,
+        glide_s: 0.035,
+        attack_s: 0.0015,
+        decay_s: 1.25,
+        level: 0.95,
+        drive: 0.42,
+        pan: 0.0,
+        fm: 0.08,
+        portamento_s: 0.085,
+    };
+
+    /// Phonk 暗黑过载 808：重度饱和削波，贴合孟菲斯复古磁带听感。
+    pub const PHONK_DISTORTED: Self = Self {
+        tune_hz: 49.0,
+        glide_hz: 145.0,
+        glide_s: 0.055,
+        attack_s: 0.001,
+        decay_s: 1.1,
+        level: 0.92,
+        drive: 0.78,
+        pan: 0.0,
+        fm: 0.12,
+        portamento_s: 0.02,
+    };
+
+    /// Amapiano Log Drum：中等 FM 木质起振打击感。
+    pub const AMAPIANO_LOG_DRUM: Self = Self {
+        tune_hz: 55.0,
+        glide_hz: 160.0,
+        glide_s: 0.025,
+        attack_s: 0.001,
+        decay_s: 0.65,
+        level: 0.95,
+        drive: 0.18,
+        pan: 0.0,
+        fm: 0.55,
+        portamento_s: 0.0,
+    };
+
+    /// 按预设名查找标志性 808 预设。
+    #[must_use]
+    pub fn from_preset_name(name: &str) -> Option<Self> {
+        match name.trim().to_ascii_lowercase().as_str() {
+            "default" => Some(Self::DEFAULT),
+            "trap_sub" => Some(Self::TRAP_SUB),
+            "drill_slide" => Some(Self::DRILL_SLIDE),
+            "phonk_distorted" => Some(Self::PHONK_DISTORTED),
+            "amapiano_log_drum" => Some(Self::AMAPIANO_LOG_DRUM),
+            _ => None,
+        }
+    }
+
     /// 默认参数（每个字段的理由见字段注释）。
     pub const DEFAULT: Self = Self {
         tune_hz: 49.0,
