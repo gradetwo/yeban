@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use super::crc32::crc32;
+use super::crc32::{crc32, crc32_update};
 
 /// 启用并发 CRC-32 的最小总数据字节数（1 MiB）。
 const PARALLEL_CRC_MIN_BYTES: u64 = 1_048_576;
@@ -993,16 +993,64 @@ fn ratio_exceeded(uncompressed: u64, compressed: u64, max_ratio: u64) -> bool {
     uncompressed > compressed.saturating_mul(max_ratio)
 }
 
-/// 将条目流式写入 ZIP（可压缩条目自动采用 `DEFLATE`，不可压缩/极小条目保留 `STORED`），
+/// 依据文件头魔数判断载荷是否已是高熵压缩格式（FLAC/OGG/PNG/JPEG/MP3/MP4/ZIP/GZIP/ZSTD/WebP），
+/// 对此类条目直接走 `STORED`，避免对数百 MB 音频资产白跑 `DeflateEncoder` 并分配临时大缓冲。
+fn is_already_compressed_payload(raw: &[u8]) -> bool {
+    if raw.len() < 4 {
+        return false;
+    }
+    let head4 = &raw[..4];
+    if head4 == b"fLaC"
+        || head4 == b"OggS"
+        || head4 == b"PK\x03\x04"
+        || head4 == b"\x28\xb5\x2f\xfd"
+    {
+        return true;
+    }
+    if raw.starts_with(b"\x89PNG\r\n\x1a\n")
+        || raw.starts_with(b"\xFF\xD8\xFF")
+        || raw.starts_with(b"ID3")
+        || raw.starts_with(b"\x1F\x8B")
+    {
+        return true;
+    }
+    if raw.len() >= 12 && head4 == b"RIFF" && &raw[8..12] == b"WEBP" {
+        return true;
+    }
+    if raw.len() >= 8 && &raw[4..8] == b"ftyp" {
+        return true;
+    }
+    // Raw MP3 frame sync (MPEG audio frame header without ID3 tag)
+    raw[0] == 0xFF && (raw[1] & 0xE0) == 0xE0 && (raw[1] & 0x06) != 0 && (raw[2] & 0xF0) != 0xF0
+}
+
+fn prepare_deflate_entry(raw: &[u8]) -> (u32, Option<Vec<u8>>) {
+    use flate2::Compression;
+    use flate2::write::DeflateEncoder;
+    use std::io::Write as _;
+
+    let crc = crc32(raw);
+    if raw.len() <= 64 || is_already_compressed_payload(raw) {
+        return (crc, None);
+    }
+    let mut deflated_buf: Vec<u8> = Vec::with_capacity(raw.len() / 2);
+    let ok = {
+        let mut enc = DeflateEncoder::new(&mut deflated_buf, Compression::fast());
+        enc.write_all(raw).is_ok() && enc.finish().is_ok()
+    };
+    if ok && deflated_buf.len() < raw.len() {
+        (crc, Some(deflated_buf))
+    } else {
+        (crc, None)
+    }
+}
+
+/// 将条目流式写入 ZIP（可压缩条目自动并发 `DEFLATE`，已压缩音频/图像直接 `STORED`），
 /// 不在内存中拼接整包字节缓冲，返回写出的总字节数。
 pub(crate) fn write_zip_deflate_to<W: std::io::Write>(
     entries: &[ContainerEntry],
     writer: &mut W,
 ) -> Result<usize, ContainerError> {
-    use flate2::Compression;
-    use flate2::write::DeflateEncoder;
-    use std::io::Write as _;
-
     super::check_container_limits(
         entries.len(),
         entries.iter().map(|e| e.data.len() as u64),
@@ -1011,20 +1059,77 @@ pub(crate) fn write_zip_deflate_to<W: std::io::Write>(
 
     let mut seen: BTreeSet<String> = BTreeSet::new();
     let mut normalized: Vec<(String, &[u8])> = Vec::with_capacity(entries.len());
+    let mut total_raw_bytes: u64 = 0;
     for entry in entries {
         let name = super::normalize_entry_name(&entry.name)?;
         let key = name.to_ascii_lowercase();
         if !seen.insert(key) {
             return Err(ContainerError::DuplicateEntryName { name });
         }
+        total_raw_bytes = total_raw_bytes.saturating_add(entry.data.len() as u64);
         normalized.push((name, entry.data.as_slice()));
     }
     normalized.sort_by(|a, b| a.0.as_bytes().cmp(b.0.as_bytes()));
 
+    let prepared: Vec<(u32, Option<Vec<u8>>)> =
+        if normalized.len() <= 1 || total_raw_bytes < PARALLEL_CRC_MIN_BYTES {
+            normalized
+                .iter()
+                .map(|(_, raw)| prepare_deflate_entry(raw))
+                .collect()
+        } else {
+            let workers = std::thread::available_parallelism()
+                .map(usize::from)
+                .unwrap_or(1)
+                .min(MAX_CONTAINER_WORKERS)
+                .min(normalized.len());
+            if workers <= 1 {
+                normalized
+                    .iter()
+                    .map(|(_, raw)| prepare_deflate_entry(raw))
+                    .collect()
+            } else {
+                let next = AtomicUsize::new(0);
+                let mut results: Vec<(u32, Option<Vec<u8>>)> =
+                    (0..normalized.len()).map(|_| (0u32, None)).collect();
+                std::thread::scope(|scope| {
+                    let mut handles = Vec::with_capacity(workers - 1);
+                    for _ in 1..workers {
+                        handles.push(scope.spawn(|| {
+                            let mut local = Vec::new();
+                            loop {
+                                let index = next.fetch_add(1, Ordering::Relaxed);
+                                if index >= normalized.len() {
+                                    break;
+                                }
+                                local.push((index, prepare_deflate_entry(normalized[index].1)));
+                            }
+                            local
+                        }));
+                    }
+                    loop {
+                        let index = next.fetch_add(1, Ordering::Relaxed);
+                        if index >= normalized.len() {
+                            break;
+                        }
+                        results[index] = prepare_deflate_entry(normalized[index].1);
+                    }
+                    for handle in handles {
+                        if let Ok(local) = handle.join() {
+                            for (index, value) in local {
+                                results[index] = value;
+                            }
+                        }
+                    }
+                });
+                results
+            }
+        };
+
     let mut central: Vec<u8> = Vec::new();
     let mut offset: u64 = 0;
 
-    for (name, raw) in &normalized {
+    for ((name, raw), (crc, deflated_buf)) in normalized.iter().zip(prepared.iter()) {
         let name_bytes = name.as_bytes();
         let name_len =
             u16::try_from(name_bytes.len()).map_err(|_| ContainerError::EntryNameTooLong {
@@ -1036,22 +1141,10 @@ pub(crate) fn write_zip_deflate_to<W: std::io::Write>(
                 declared: raw.len() as u64,
                 max: u64::from(u32::MAX),
             })?;
-        let crc = crc32(raw);
-
-        // 对 > 64 字节的条目尝试 raw deflate，仅当压缩后更小时采用 DEFLATE，否则回退 STORED。
-        let mut deflated_buf: Vec<u8> = Vec::new();
-        let (method, payload): (u16, &[u8]) = if raw.len() > 64 {
-            let ok = {
-                let mut enc = DeflateEncoder::new(&mut deflated_buf, Compression::fast());
-                enc.write_all(raw).is_ok() && enc.finish().is_ok()
-            };
-            if ok && deflated_buf.len() < raw.len() {
-                (METHOD_DEFLATE, deflated_buf.as_slice())
-            } else {
-                (METHOD_STORED, *raw)
-            }
-        } else {
-            (METHOD_STORED, *raw)
+        let crc = *crc;
+        let (method, payload): (u16, &[u8]) = match deflated_buf {
+            Some(buf) => (METHOD_DEFLATE, buf.as_slice()),
+            None => (METHOD_STORED, *raw),
         };
 
         let compressed_size =
@@ -1348,4 +1441,289 @@ pub(crate) fn read_zip_from_reader<R: std::io::Read + std::io::Seek>(
     }
 
     Ok(out)
+}
+
+/// 流式探测工程容器并仅将 `project.json` 读入内存（非 `project.json` 条目通过 64 KiB 复用缓冲
+/// 增量校验 CRC-32，避免模板扫描时把数百 MB 音频资产读入整包 `Vec<u8>`）。
+pub(crate) fn read_project_json_without_assets_from_reader<R: std::io::Read + std::io::Seek>(
+    reader: &mut R,
+    limits: &ContainerLimits,
+) -> Result<Vec<u8>, ContainerError> {
+    use std::io::SeekFrom;
+
+    let archive_len = reader
+        .seek(SeekFrom::End(0))
+        .map_err(|_| ContainerError::TruncatedArchive)?;
+    if archive_len < EOCD_LEN as u64 {
+        return Err(ContainerError::EocdNotFound);
+    }
+
+    let tail_len = archive_len.min(EOCD_LEN as u64 + 65_535);
+    let tail_start = archive_len - tail_len;
+    reader
+        .seek(SeekFrom::Start(tail_start))
+        .map_err(|_| ContainerError::TruncatedArchive)?;
+    let mut tail_buf = vec![0u8; tail_len as usize];
+    reader
+        .read_exact(&mut tail_buf)
+        .map_err(|_| ContainerError::TruncatedArchive)?;
+
+    let eocd_rel = find_eocd(&tail_buf)?;
+    let mut eocd_reader = Reader::new(&tail_buf, eocd_rel);
+    let _sig = eocd_reader.u32()?;
+    let disk_number = eocd_reader.u16()?;
+    let central_disk = eocd_reader.u16()?;
+    let entries_on_disk = eocd_reader.u16()?;
+    let total_entries = eocd_reader.u16()?;
+    let central_size = eocd_reader.u32()?;
+    let central_offset = eocd_reader.u32()?;
+    if disk_number != 0 || central_disk != 0 || entries_on_disk != total_entries {
+        return Err(ContainerError::UnsupportedMultiDisk);
+    }
+    if total_entries == ZIP64_SENTINEL_U16
+        || central_size == ZIP64_SENTINEL_U32
+        || central_offset == ZIP64_SENTINEL_U32
+    {
+        return Err(ContainerError::UnsupportedZip64);
+    }
+    let count = usize::from(total_entries);
+    if count > limits.max_entries {
+        return Err(ContainerError::TooManyEntries {
+            found: count,
+            max: limits.max_entries,
+        });
+    }
+    let cd_start = u64::from(central_offset);
+    let cd_end = cd_start
+        .checked_add(u64::from(central_size))
+        .ok_or(ContainerError::CentralDirectoryOutOfBounds)?;
+    if cd_end > tail_start + eocd_rel as u64 {
+        return Err(ContainerError::CentralDirectoryOutOfBounds);
+    }
+
+    reader
+        .seek(SeekFrom::Start(cd_start))
+        .map_err(|_| ContainerError::TruncatedArchive)?;
+    let mut cd_buf = vec![0u8; central_size as usize];
+    reader
+        .read_exact(&mut cd_buf)
+        .map_err(|_| ContainerError::TruncatedArchive)?;
+    let records = parse_central_directory(&cd_buf, 0, cd_buf.len(), count)?;
+
+    let mut project_json: Option<Vec<u8>> = None;
+    let mut has_history_dag = false;
+    let mut seen: BTreeSet<String> = BTreeSet::new();
+    let mut data_spans: BTreeMap<u64, (u64, usize)> = BTreeMap::new();
+    let mut actual_total: u64 = 0;
+    let mut stream_buf = vec![0u8; 64 * 1024];
+
+    for record in &records {
+        let index = record.index;
+        if record.method != METHOD_STORED {
+            return Err(ContainerError::UnsupportedCompression {
+                index,
+                method: record.method,
+            });
+        }
+        if record.flags & FLAG_ENCRYPTED != 0 {
+            return Err(ContainerError::EncryptedEntryUnsupported {
+                index,
+                name: record.name.clone(),
+            });
+        }
+        if record.flags & FLAG_DATA_DESCRIPTOR != 0 {
+            return Err(ContainerError::UnsupportedDataDescriptor { index });
+        }
+        if record.compressed == ZIP64_SENTINEL_U32
+            || record.uncompressed == ZIP64_SENTINEL_U32
+            || record.local_header_offset == ZIP64_SENTINEL_U32
+        {
+            return Err(ContainerError::UnsupportedZip64);
+        }
+
+        let safe_name = super::normalize_entry_name(&record.name)?;
+        if is_unix_symlink(record) {
+            return Err(ContainerError::SymlinkEntryUnsupported {
+                index,
+                name: record.name.clone(),
+            });
+        }
+        let declared = u64::from(record.uncompressed);
+        if declared > limits.max_entry_bytes {
+            return Err(ContainerError::EntryTooLarge {
+                declared,
+                max: limits.max_entry_bytes,
+            });
+        }
+
+        let local_offset = u64::from(record.local_header_offset);
+        if local_offset
+            .checked_add(LOCAL_HEADER_LEN as u64)
+            .is_none_or(|end| end > archive_len)
+        {
+            return Err(ContainerError::LocalHeaderOutOfBounds { index });
+        }
+        reader
+            .seek(SeekFrom::Start(local_offset))
+            .map_err(|_| ContainerError::TruncatedArchive)?;
+        let mut lhdr = [0u8; LOCAL_HEADER_LEN];
+        reader
+            .read_exact(&mut lhdr)
+            .map_err(|_| ContainerError::TruncatedArchive)?;
+        let mut lr = Reader::new(&lhdr, 0);
+        let signature = lr.u32()?;
+        if signature != LOCAL_FILE_HEADER_SIGNATURE {
+            return Err(ContainerError::BadLocalHeaderSignature {
+                index,
+                found: signature,
+            });
+        }
+        let _ver = lr.u16()?;
+        let lflags = lr.u16()?;
+        let lmethod = lr.u16()?;
+        let _ltime = lr.u16()?;
+        let _ldate = lr.u16()?;
+        let lcrc = lr.u32()?;
+        let lcomp = lr.u32()?;
+        let luncomp = lr.u32()?;
+        let lname_len = usize::from(lr.u16()?);
+        let lextra_len = usize::from(lr.u16()?);
+        let name_end = local_offset
+            .checked_add(LOCAL_HEADER_LEN as u64 + lname_len as u64 + lextra_len as u64)
+            .ok_or(ContainerError::LocalHeaderOutOfBounds { index })?;
+        if name_end > archive_len {
+            return Err(ContainerError::LocalHeaderOutOfBounds { index });
+        }
+        let mut lname_bytes = vec![0u8; lname_len];
+        reader
+            .read_exact(&mut lname_bytes)
+            .map_err(|_| ContainerError::TruncatedArchive)?;
+        if lflags != record.flags
+            || lmethod != record.method
+            || lcrc != record.crc
+            || lcomp != record.compressed
+            || luncomp != record.uncompressed
+            || lname_bytes != record.name.as_bytes()
+            || lname_bytes != safe_name.as_bytes()
+        {
+            return Err(ContainerError::LocalCentralMismatch {
+                index,
+                name: record.name.clone(),
+            });
+        }
+
+        let data_start = name_end;
+        let data_len = u64::from(record.compressed);
+        let data_end = data_start
+            .checked_add(data_len)
+            .ok_or(ContainerError::TruncatedEntryData { index })?;
+        if data_end > cd_start {
+            return Err(ContainerError::EntryDataPastCentralDirectory {
+                index,
+                data_end: usize::try_from(data_end).unwrap_or(usize::MAX),
+                central_start: usize::try_from(cd_start).unwrap_or(usize::MAX),
+            });
+        }
+        if data_len > limits.max_entry_bytes {
+            return Err(ContainerError::EntryActualTooLarge {
+                actual: data_len,
+                max: limits.max_entry_bytes,
+            });
+        }
+        actual_total += data_len;
+        if actual_total > limits.max_total_bytes {
+            return Err(ContainerError::ArchiveTooLarge {
+                actual: actual_total,
+                max: limits.max_total_bytes,
+            });
+        }
+        if ratio_exceeded(actual_total, archive_len, limits.max_ratio) {
+            return Err(ContainerError::ExpansionRatioExceeded {
+                uncompressed: actual_total,
+                compressed: archive_len,
+                max_ratio: limits.max_ratio,
+            });
+        }
+        if let Some((_, first_index)) = data_spans.get(&local_offset) {
+            return Err(ContainerError::EntryDataOverlap {
+                first_index: *first_index,
+                second_index: index,
+                offset: usize::try_from(local_offset).unwrap_or(usize::MAX),
+            });
+        }
+        if let Some((_, &(prev_end, prev_index))) = data_spans.range(..local_offset).next_back()
+            && prev_end > local_offset
+        {
+            return Err(ContainerError::EntryDataOverlap {
+                first_index: prev_index,
+                second_index: index,
+                offset: usize::try_from(local_offset).unwrap_or(usize::MAX),
+            });
+        }
+        if let Some((&next_start, &(_, next_index))) = data_spans.range(local_offset..).next()
+            && data_end > next_start
+        {
+            return Err(ContainerError::EntryDataOverlap {
+                first_index: next_index,
+                second_index: index,
+                offset: usize::try_from(next_start).unwrap_or(usize::MAX),
+            });
+        }
+        data_spans.insert(local_offset, (data_end, index));
+        if record.compressed != record.uncompressed {
+            return Err(ContainerError::StoredSizeMismatch {
+                index,
+                name: record.name.clone(),
+                compressed: record.compressed,
+                uncompressed: record.uncompressed,
+            });
+        }
+
+        if lextra_len > 0 {
+            reader
+                .seek(SeekFrom::Start(data_start))
+                .map_err(|_| ContainerError::TruncatedArchive)?;
+        }
+        let actual_crc = if safe_name == super::PROJECT_JSON_NAME {
+            let mut data = vec![0u8; record.compressed as usize];
+            reader
+                .read_exact(&mut data)
+                .map_err(|_| ContainerError::TruncatedArchive)?;
+            let crc = crc32(&data);
+            project_json = Some(data);
+            crc
+        } else {
+            let mut rem = data_len;
+            let mut crc_state = 0xFFFF_FFFFu32;
+            while rem > 0 {
+                let take = (rem as usize).min(stream_buf.len());
+                reader
+                    .read_exact(&mut stream_buf[..take])
+                    .map_err(|_| ContainerError::TruncatedArchive)?;
+                crc_state = crc32_update(crc_state, &stream_buf[..take]);
+                rem -= take as u64;
+            }
+            crc_state ^ 0xFFFF_FFFFu32
+        };
+        if actual_crc != record.crc {
+            return Err(ContainerError::CrcMismatch {
+                index,
+                name: record.name.clone(),
+                declared: record.crc,
+                actual: actual_crc,
+            });
+        }
+        if !seen.insert(safe_name.to_ascii_lowercase()) {
+            return Err(ContainerError::DuplicateEntryName { name: safe_name });
+        }
+        if safe_name == super::HISTORY_DAG_NAME {
+            has_history_dag = true;
+        }
+    }
+
+    let project_json = project_json.ok_or(ContainerError::MissingProjectJson)?;
+    if !has_history_dag {
+        return Err(ContainerError::MissingHistoryDag);
+    }
+    Ok(project_json)
 }

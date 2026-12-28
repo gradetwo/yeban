@@ -52,9 +52,8 @@ static TABLE5: [u32; 256] = build_table_n(5);
 static TABLE6: [u32; 256] = build_table_n(6);
 static TABLE7: [u32; 256] = build_table_n(7);
 
-/// 计算 `bytes` 的 CRC-32/ISO-HDLC 摘要。
-pub(crate) fn crc32(bytes: &[u8]) -> u32 {
-    let mut crc = 0xFFFF_FFFFu32;
+/// 增量更新 CRC-32 内部状态（`crc` 初始值须为 `0xFFFF_FFFF`，结束时与 `0xFFFF_FFFF` 异或）。
+pub(crate) fn crc32_update(mut crc: u32, bytes: &[u8]) -> u32 {
     #[allow(unknown_lints, clippy::chunks_exact_to_as_chunks)]
     let mut chunks = bytes.chunks_exact(8);
     for chunk in &mut chunks {
@@ -74,5 +73,10 @@ pub(crate) fn crc32(bytes: &[u8]) -> u32 {
         let index = ((crc ^ u32::from(byte)) & 0xFF) as usize;
         crc = (crc >> 8) ^ TABLE[index];
     }
-    crc ^ 0xFFFF_FFFF
+    crc
+}
+
+/// 计算 `bytes` 的 CRC-32/ISO-HDLC 摘要。
+pub(crate) fn crc32(bytes: &[u8]) -> u32 {
+    crc32_update(0xFFFF_FFFFu32, bytes) ^ 0xFFFF_FFFFu32
 }

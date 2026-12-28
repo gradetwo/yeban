@@ -1097,6 +1097,15 @@ pub fn read_project_document_header(
     probe_project_header(&project_json)
 }
 
+/// 流式轻量探测工程容器版本头（仅将 `project.json` 读入内存，其余条目 64 KiB 流式校验 CRC-32）。
+pub fn read_project_document_header_from_reader<R: std::io::Read + std::io::Seek>(
+    reader: &mut R,
+    limits: &ContainerLimits,
+) -> Result<ProjectDocumentHeader, ContainerError> {
+    let project_json = zip::read_project_json_without_assets_from_reader(reader, limits)?;
+    probe_project_header(&project_json)
+}
+
 /// 只探 `project.json` 版本头并过版本门（不反序列化其余字段）：完整打开与
 /// 模板预检共用同一探针，过新/过旧在全量反序列化之前响亮拒绝，过新且
 /// 字段形状不兼容时也先得版本裁决而非通用 JSON 拒绝（T-FIX-2020126 F2）。
@@ -1349,10 +1358,55 @@ struct NestedUnknownReport {
     total: usize,
 }
 
+struct SliceCompareWriter<'a> {
+    expected: &'a [u8],
+    pos: usize,
+    matched: bool,
+}
+
+impl<'a> SliceCompareWriter<'a> {
+    fn new(expected: &'a [u8]) -> Self {
+        Self {
+            expected,
+            pos: 0,
+            matched: true,
+        }
+    }
+
+    fn is_exact_match(&self) -> bool {
+        self.matched && self.pos == self.expected.len()
+    }
+}
+
+impl std::io::Write for SliceCompareWriter<'_> {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        let end = self.pos.saturating_add(buf.len());
+        if !self.matched || end > self.expected.len() || &self.expected[self.pos..end] != buf {
+            self.matched = false;
+            return Err(std::io::Error::other("mismatch"));
+        }
+        self.pos = end;
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
 fn nested_unknown_field_paths(
     project_json: &[u8],
     project: &YebanProjectV1,
 ) -> Result<NestedUnknownReport, String> {
+    // 零分配快路径：由本版 Yeban 写出的紧凑 JSON 与 `serde_json::to_writer(project)` 逐字节一致，
+    // 若流式比对全相等则数学上必无任何未知嵌套字段，省去双份 `serde_json::Value` DOM 构造。
+    let mut cmp = SliceCompareWriter::new(project_json);
+    if serde_json::to_writer(&mut cmp, project).is_ok() && cmp.is_exact_match() {
+        return Ok(NestedUnknownReport {
+            paths: Vec::new(),
+            total: 0,
+        });
+    }
     let original = serde_json::from_slice::<serde_json::Value>(project_json)
         .map_err(|error| format!("failed to parse raw project.json: {error}"))?;
     let reserialized = serde_json::to_value(project)
