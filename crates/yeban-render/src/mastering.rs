@@ -1346,6 +1346,42 @@ impl VarispeedExportOptions {
     }
 }
 
+/// 8 阶 Butterworth 低通预滤波器（4 级二阶 DF-II 转置 biquad，`f64` 内部状态），
+/// 用于 `render_varispeed_derivative` 在加速抽取前抑制奈奎斯特折返混叠。
+fn apply_butterworth8_lowpass(input: &[f32], sample_rate: f64, cutoff_hz: f64) -> Vec<f32> {
+    const BUTTERWORTH8_Q: [f64; 4] = [0.5097955791, 0.6013448869, 0.8999762231, 2.5629154477];
+    let fc = cutoff_hz.clamp(20.0, 0.46 * sample_rate);
+    let w0 = 2.0 * std::f64::consts::PI * fc / sample_rate;
+    let cos_w0 = w0.cos();
+    let sin_w0 = w0.sin();
+    let mut coeffs = [(0.0f64, 0.0f64, 0.0f64, 0.0f64, 0.0f64); 4];
+    for (i, &q) in BUTTERWORTH8_Q.iter().enumerate() {
+        let alpha = sin_w0 / (2.0 * q);
+        let inv_a0 = 1.0 / (1.0 + alpha);
+        let b0 = (1.0 - cos_w0) * 0.5 * inv_a0;
+        let b1 = (1.0 - cos_w0) * inv_a0;
+        let b2 = b0;
+        let a1 = (-2.0 * cos_w0) * inv_a0;
+        let a2 = (1.0 - alpha) * inv_a0;
+        coeffs[i] = (b0, b1, b2, a1, a2);
+    }
+    let mut z1 = [0.0f64; 4];
+    let mut z2 = [0.0f64; 4];
+    let mut out = Vec::with_capacity(input.len());
+    for &x in input {
+        let mut y = f64::from(x);
+        for s in 0..4 {
+            let (b0, b1, b2, a1, a2) = coeffs[s];
+            let next = b0 * y + z1[s];
+            z1[s] = b1 * y - a1 * next + z2[s];
+            z2[s] = b2 * y - a2 * next;
+            y = next;
+        }
+        out.push(y as f32);
+    }
+    out
+}
+
 /// 对立体声母带执行离线 Varispeed（三次 Hermite 重采样）+ 可选 Schroeder 氛围混响 + 可选 Hook 切片与淡入淡出。
 #[must_use]
 pub fn render_varispeed_derivative(
@@ -1370,13 +1406,37 @@ pub fn render_varispeed_derivative(
     if end_frame <= start_frame {
         return (Vec::new(), Vec::new());
     }
-    let src_l = &left[start_frame..end_frame];
-    let src_r = &right[start_frame..end_frame];
+    let raw_l = &left[start_frame..end_frame];
+    let raw_r = &right[start_frame..end_frame];
     let ratio = if options.speed_ratio.is_finite() {
         options.speed_ratio.clamp(0.5, 2.0)
     } else {
         1.0
     };
+
+    // 加速抽取（ratio > 1.0）前执行 8 阶 Butterworth 抗混叠低通预滤波，防止高于 sr/(2*ratio) 的高频折返产生金属混叠声。
+    let (filtered_l, filtered_r);
+    let (src_l, src_r): (&[f32], &[f32]) = if ratio > 1.0001 {
+        let cutoff_hz = 0.435 * f64::from(sr) / f64::from(ratio);
+        let sr_f64 = f64::from(sr);
+        let (fl, fr) = if raw_l.len() >= 32_768 {
+            rayon::join(
+                || apply_butterworth8_lowpass(raw_l, sr_f64, cutoff_hz),
+                || apply_butterworth8_lowpass(raw_r, sr_f64, cutoff_hz),
+            )
+        } else {
+            (
+                apply_butterworth8_lowpass(raw_l, sr_f64, cutoff_hz),
+                apply_butterworth8_lowpass(raw_r, sr_f64, cutoff_hz),
+            )
+        };
+        filtered_l = fl;
+        filtered_r = fr;
+        (&filtered_l, &filtered_r)
+    } else {
+        (raw_l, raw_r)
+    };
+
     let out_len = ((src_l.len() as f64) / f64::from(ratio)).round().max(1.0) as usize;
     let mut out_l = vec![0.0f32; out_len];
     let mut out_r = vec![0.0f32; out_len];
@@ -1677,5 +1737,47 @@ mod codec_headroom_tests {
         let mp3 = evaluate_codec_headroom(&m, CodecQualityTarget::Mp3320);
         assert!(mp3.clipping_risk);
         assert!(mp3.headroom_margin_db < aac.headroom_margin_db);
+    }
+
+    #[test]
+    fn varispeed_speedup_suppresses_ultrasonic_aliasing_and_preserves_passband() {
+        let sr = 48_000u32;
+        let n = sr as usize; // 1 second
+        let hi_freq = 18_000.0f32; // > 24000 / 1.75 = 13714 Hz (would fold back without AA filter)
+        let lo_freq = 1_000.0f32;
+        let hi_buf: Vec<f32> = (0..n)
+            .map(|i| 0.5 * (2.0 * std::f32::consts::PI * hi_freq * i as f32 / sr as f32).sin())
+            .collect();
+        let lo_buf: Vec<f32> = (0..n)
+            .map(|i| 0.5 * (2.0 * std::f32::consts::PI * lo_freq * i as f32 / sr as f32).sin())
+            .collect();
+
+        let opts = VarispeedExportOptions {
+            speed_ratio: 1.75,
+            reverb_wet: 0.0,
+            slice_start_sec: None,
+            slice_duration_sec: None,
+        };
+        let (hi_out, _) = render_varispeed_derivative(sr, &hi_buf, &hi_buf, opts);
+        let (lo_out, _) = render_varispeed_derivative(sr, &lo_buf, &lo_buf, opts);
+
+        // Skip initial 2048 samples of filter transient
+        let rms = |s: &[f32]| -> f64 {
+            let body = &s[2048..s.len().saturating_sub(256)];
+            let sum_sq: f64 = body.iter().map(|&x| f64::from(x) * f64::from(x)).sum();
+            (sum_sq / body.len().max(1) as f64).sqrt()
+        };
+        let in_rms = rms(&hi_buf);
+        let hi_attenuation_db = 20.0 * (rms(&hi_out) / in_rms).log10();
+        let lo_delta_db = 20.0 * (rms(&lo_out) / in_rms).log10();
+
+        assert!(
+            hi_attenuation_db < -24.0,
+            "18 kHz @ 1.75x speedup should be attenuated > 24 dB, got {hi_attenuation_db:.2} dB"
+        );
+        assert!(
+            lo_delta_db.abs() < 0.5,
+            "1 kHz passband @ 1.75x speedup should stay within 0.5 dB, got {lo_delta_db:.2} dB"
+        );
     }
 }
