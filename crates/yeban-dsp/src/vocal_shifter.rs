@@ -262,6 +262,12 @@ pub struct VocalShifter {
     air_prev_out_l: f32,
     air_prev_in_r: f32,
     air_prev_out_r: f32,
+    /// 电子管非对称驱动后一阶 15 Hz DC 阻断滤波器，消除交流信号经偏置 tanh 产生的直流偏移。
+    dc_hpf_alpha: f32,
+    dc_prev_in_l: f32,
+    dc_prev_out_l: f32,
+    dc_prev_in_r: f32,
+    dc_prev_out_r: f32,
     output_gain: f32,
     ceiling_gain: f32,
     drive_active: bool,
@@ -300,6 +306,8 @@ impl VocalShifter {
         let dt = 1.0 / sr;
         let rc_air = 1.0 / (2.0 * core::f32::consts::PI * 6_500.0);
         let air_hpf_alpha = rc_air / (rc_air + dt);
+        let rc_dc = 1.0 / (2.0 * core::f32::consts::PI * 15.0);
+        let dc_hpf_alpha = rc_dc / (rc_dc + dt);
         let env_alpha = 1.0 - libm::expf(-1.0 / (0.008 * sr));
         let gain_alpha = 1.0 - libm::expf(-1.0 / (0.006 * sr));
 
@@ -324,6 +332,11 @@ impl VocalShifter {
             air_prev_out_l: 0.0,
             air_prev_in_r: 0.0,
             air_prev_out_r: 0.0,
+            dc_hpf_alpha,
+            dc_prev_in_l: 0.0,
+            dc_prev_out_l: 0.0,
+            dc_prev_in_r: 0.0,
+            dc_prev_out_r: 0.0,
             output_gain: 1.0,
             ceiling_gain: 1.0,
             drive_active: false,
@@ -357,6 +370,8 @@ impl VocalShifter {
         let dt = 1.0 / sr;
         let rc_air = 1.0 / (2.0 * core::f32::consts::PI * 6_500.0);
         self.air_hpf_alpha = rc_air / (rc_air + dt);
+        let rc_dc = 1.0 / (2.0 * core::f32::consts::PI * 15.0);
+        self.dc_hpf_alpha = rc_dc / (rc_dc + dt);
         self.env_alpha = 1.0 - libm::expf(-1.0 / (0.008 * sr));
         self.gain_alpha = 1.0 - libm::expf(-1.0 / (0.006 * sr));
         self.set_params(self.params);
@@ -373,6 +388,12 @@ impl VocalShifter {
         self.output_gain = db_to_gain(p.output_db);
         self.ceiling_gain = db_to_gain(p.ceiling_db);
         self.drive_active = p.drive > 1e-4;
+        if !self.drive_active {
+            self.dc_prev_in_l = 0.0;
+            self.dc_prev_out_l = 0.0;
+            self.dc_prev_in_r = 0.0;
+            self.dc_prev_out_r = 0.0;
+        }
         self.drive_pre = 1.0 + p.drive * 4.5;
         self.drive_bias = p.drive * 0.08;
         self.drive_bias_tanh = if self.drive_active {
@@ -437,17 +458,33 @@ impl VocalShifter {
         self.air_prev_out_l = 0.0;
         self.air_prev_in_r = 0.0;
         self.air_prev_out_r = 0.0;
+        self.dc_prev_in_l = 0.0;
+        self.dc_prev_out_l = 0.0;
+        self.dc_prev_in_r = 0.0;
+        self.dc_prev_out_r = 0.0;
     }
 
-    /// 电子管非对称微饱和（Little AlterBoy Drive 风格，带自动电平补偿；使用预计算常量）。
+    /// 电子管非对称微饱和（Little AlterBoy Drive 风格，带自动电平补偿与 15 Hz DC 阻断）。
     #[inline]
-    fn apply_tube_drive(&self, x: f32) -> f32 {
+    fn apply_tube_drive_stereo(&mut self, l: f32, r: f32) -> (f32, f32) {
         if !self.drive_active {
-            return x;
+            return (l, r);
         }
-        let shaped = crate::math::fast_tanh_pade76(x * self.drive_pre + self.drive_bias)
-            - self.drive_bias_tanh;
-        shaped * self.drive_inv_comp
+        let sl = (crate::math::fast_tanh_pade76(l * self.drive_pre + self.drive_bias)
+            - self.drive_bias_tanh)
+            * self.drive_inv_comp;
+        let sr = (crate::math::fast_tanh_pade76(r * self.drive_pre + self.drive_bias)
+            - self.drive_bias_tanh)
+            * self.drive_inv_comp;
+        let out_l =
+            flush_denormal(self.dc_hpf_alpha * (self.dc_prev_out_l + sl - self.dc_prev_in_l));
+        self.dc_prev_in_l = sl;
+        self.dc_prev_out_l = out_l;
+        let out_r =
+            flush_denormal(self.dc_hpf_alpha * (self.dc_prev_out_r + sr - self.dc_prev_in_r));
+        self.dc_prev_in_r = sr;
+        self.dc_prev_out_r = out_r;
+        (out_l, out_r)
     }
 
     /// 处理单帧立体声采样（零分配；调用方传入预计算 `cos(2π * phase)`）。
@@ -550,9 +587,10 @@ impl VocalShifter {
         let wet_gain = self.output_gain * mix;
         let dry = 1.0 - mix;
         let ceiling = self.ceiling_gain;
+        let (driven_l, driven_r) = self.apply_tube_drive_stereo(shaped_l, shaped_r);
         (
-            (in_l * dry + self.apply_tube_drive(shaped_l) * wet_gain).clamp(-ceiling, ceiling),
-            (in_r * dry + self.apply_tube_drive(shaped_r) * wet_gain).clamp(-ceiling, ceiling),
+            (in_l * dry + driven_l * wet_gain).clamp(-ceiling, ceiling),
+            (in_r * dry + driven_r * wet_gain).clamp(-ceiling, ceiling),
         )
     }
 
@@ -987,5 +1025,36 @@ mod tests {
         q.reset();
         let shift_smooth = q.process_pitch_block(61.1, 256, HardTuneParams::natural_pop(c_major));
         assert!(shift_smooth > 0.0 && shift_smooth < 0.72, "smooth pop retune should ramp gradually, got {shift_smooth}");
+    }
+
+    #[test]
+    fn vocal_shifter_tube_drive_blocks_asymmetric_dc_offset() {
+        let sr = 48_000.0_f32;
+        let mut sh = VocalShifter::new(sr);
+        sh.set_params(VocalShifterParams {
+            pitch_st: 0.0,
+            formant_st: -4.0,
+            drive: 1.0,
+            mix: 1.0,
+            ..VocalShifterParams::DEFAULT
+        });
+        let n = 48_000usize;
+        let mut sum_l = 0.0_f64;
+        let mut sum_r = 0.0_f64;
+        for i in 0..n {
+            let s = 0.65 * libm::sinf(core::f32::consts::TAU * 220.0 * i as f32 / sr);
+            let (l, r) = sh.process_stereo(s, s);
+            assert!(l.is_finite() && r.is_finite());
+            if i >= n / 2 {
+                sum_l += f64::from(l);
+                sum_r += f64::from(r);
+            }
+        }
+        let dc_l = (sum_l / (n / 2) as f64).abs();
+        let dc_r = (sum_r / (n / 2) as f64).abs();
+        assert!(
+            dc_l < 1.0e-3 && dc_r < 1.0e-3,
+            "tube drive DC blocker must keep steady-state DC < 1e-3, got dc_l={dc_l:.5} dc_r={dc_r:.5}"
+        );
     }
 }
