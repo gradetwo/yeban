@@ -994,27 +994,45 @@ impl CommitGraph {
                 .map(|(_, id)| id)
                 .collect()
         } else {
+            #[derive(Clone, Copy, PartialEq, Eq)]
+            enum PinState {
+                Unvisited,
+                One(usize),
+                Multiple,
+            }
+
+            let commit_ids: Vec<EntityId> = self.commits.keys().copied().collect();
+            let n = commit_ids.len();
             let heads: Vec<EntityId> = self.branches.values().map(|branch| branch.head).collect();
             let head_set: BTreeSet<EntityId> = heads.iter().copied().collect();
-            let mut pinned_by: BTreeMap<EntityId, usize> = BTreeMap::new();
-            for head in &heads {
-                let mut stack = vec![*head];
-                let mut seen: BTreeSet<EntityId> = BTreeSet::new();
-                while let Some(id) = stack.pop() {
-                    if !seen.insert(id) {
-                        continue;
+            let mut pin_state = vec![PinState::Unvisited; n];
+            let mut stack: Vec<usize> = Vec::new();
+            for (head_idx, head) in heads.iter().enumerate() {
+                let Ok(start) = commit_ids.binary_search(head) else {
+                    continue;
+                };
+                stack.push(start);
+                while let Some(idx) = stack.pop() {
+                    match pin_state[idx] {
+                        PinState::Unvisited => pin_state[idx] = PinState::One(head_idx),
+                        PinState::One(prev) if prev == head_idx => continue,
+                        PinState::One(_) => pin_state[idx] = PinState::Multiple,
+                        PinState::Multiple => continue,
                     }
-                    *pinned_by.entry(id).or_insert(0) += 1;
-                    if let Some(commit) = self.commits.get(&id) {
-                        stack.extend(commit.parents.iter().copied());
+                    if let Some(commit) = self.commits.get(&commit_ids[idx]) {
+                        for parent in &commit.parents {
+                            if let Ok(p_idx) = commit_ids.binary_search(parent) {
+                                stack.push(p_idx);
+                            }
+                        }
                     }
                 }
             }
-            let mut candidates: Vec<(u64, EntityId)> = self
-                .commits
-                .keys()
-                .filter(|id| !head_set.contains(id) && pinned_by.get(id).copied().unwrap_or(0) <= 1)
-                .filter_map(|id| self.depths.get(id).map(|depth| (*depth, *id)))
+            let mut candidates: Vec<(u64, EntityId)> = commit_ids
+                .iter()
+                .enumerate()
+                .filter(|(idx, id)| !head_set.contains(id) && pin_state[*idx] != PinState::Multiple)
+                .filter_map(|(_, id)| self.depths.get(id).map(|depth| (*depth, *id)))
                 .collect();
             candidates.sort_unstable();
             candidates

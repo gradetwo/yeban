@@ -155,40 +155,98 @@ struct SynthIrKey {
 
 const MAX_SYNTH_IR_CACHE_ENTRIES: usize = 64;
 
+type CachedSynthIr = (std::sync::Arc<[f32]>, u64);
+type CachedStereoIr = (std::sync::Arc<[f32]>, std::sync::Arc<[f32]>, u64);
+
 fn synth_ir_cache()
--> &'static std::sync::Mutex<std::collections::BTreeMap<SynthIrKey, std::sync::Arc<[f32]>>> {
+-> &'static std::sync::Mutex<std::collections::BTreeMap<SynthIrKey, CachedSynthIr>> {
     static CACHE: std::sync::OnceLock<
-        std::sync::Mutex<std::collections::BTreeMap<SynthIrKey, std::sync::Arc<[f32]>>>,
+        std::sync::Mutex<std::collections::BTreeMap<SynthIrKey, CachedSynthIr>>,
     > = std::sync::OnceLock::new();
     CACHE.get_or_init(|| std::sync::Mutex::new(std::collections::BTreeMap::new()))
 }
 
-fn cached_synth_ir(key: SynthIrKey, compute: impl FnOnce() -> Vec<f32>) -> Vec<f32> {
+fn cached_silence(frames: usize) -> std::sync::Arc<[f32]> {
+    const MAX_SILENCE_CACHE_ENTRIES: usize = 64;
+    static CACHE: std::sync::OnceLock<
+        std::sync::Mutex<std::collections::BTreeMap<usize, std::sync::Arc<[f32]>>>,
+    > = std::sync::OnceLock::new();
+    let cache = CACHE.get_or_init(|| std::sync::Mutex::new(std::collections::BTreeMap::new()));
+    if let Ok(guard) = cache.lock()
+        && let Some(hit) = guard.get(&frames)
+    {
+        return std::sync::Arc::clone(hit);
+    }
+    let arc: std::sync::Arc<[f32]> = std::sync::Arc::from(vec![0.0f32; frames]);
+    if let Ok(mut guard) = cache.lock() {
+        if guard.len() >= MAX_SILENCE_CACHE_ENTRIES && !guard.contains_key(&frames) {
+            guard.clear();
+        }
+        guard.insert(frames, std::sync::Arc::clone(&arc));
+    }
+    arc
+}
+
+fn cached_synth_ir_arc(key: SynthIrKey, compute: impl FnOnce() -> Vec<f32>) -> CachedSynthIr {
     if let Ok(guard) = synth_ir_cache().lock()
         && let Some(hit) = guard.get(&key)
     {
-        return hit.to_vec();
+        return (std::sync::Arc::clone(&hit.0), hit.1);
     }
     let computed = compute();
-    let arc: std::sync::Arc<[f32]> = std::sync::Arc::from(computed.as_slice());
+    let hash = ir_fingerprint(&computed);
+    let arc: std::sync::Arc<[f32]> = std::sync::Arc::from(computed);
     if let Ok(mut guard) = synth_ir_cache().lock() {
         if guard.len() >= MAX_SYNTH_IR_CACHE_ENTRIES && !guard.contains_key(&key) {
             guard.clear();
         }
-        guard.insert(key, arc);
+        guard.insert(key, (std::sync::Arc::clone(&arc), hash));
     }
-    computed
+    (arc, hash)
 }
 
-/// 构造期合成**旧版**单声道 IR：白噪声 × 指数衰减包络，再峰值归一化。
-/// 保持历史行为不变（无 `conv_ir_*` 配方参数的设备仍走这条）。
-#[doc(hidden)]
-pub fn synthesise_impulse_response(
+fn cached_space_ir_preset(preset: u8, sample_rate: u32) -> CachedStereoIr {
+    const MAX_SPACE_PRESET_CACHE_ENTRIES: usize = 64;
+    static CACHE: std::sync::OnceLock<
+        std::sync::Mutex<std::collections::BTreeMap<(u8, u32), CachedStereoIr>>,
+    > = std::sync::OnceLock::new();
+    let key = (preset, sample_rate);
+    let cache = CACHE.get_or_init(|| std::sync::Mutex::new(std::collections::BTreeMap::new()));
+    if let Ok(guard) = cache.lock()
+        && let Some(hit) = guard.get(&key)
+    {
+        return (
+            std::sync::Arc::clone(&hit.0),
+            std::sync::Arc::clone(&hit.1),
+            hit.2,
+        );
+    }
+    let (l, r) = synthesise_space_ir_preset(preset, sample_rate);
+    let hash = ir_fingerprint_two(&l, &r);
+    let arc_l: std::sync::Arc<[f32]> = std::sync::Arc::from(l);
+    let arc_r: std::sync::Arc<[f32]> = std::sync::Arc::from(r);
+    if let Ok(mut guard) = cache.lock() {
+        if guard.len() >= MAX_SPACE_PRESET_CACHE_ENTRIES && !guard.contains_key(&key) {
+            guard.clear();
+        }
+        guard.insert(
+            key,
+            (
+                std::sync::Arc::clone(&arc_l),
+                std::sync::Arc::clone(&arc_r),
+                hash,
+            ),
+        );
+    }
+    (arc_l, arc_r, hash)
+}
+
+fn synthesise_impulse_response_arc(
     frames: usize,
     decay_s: f32,
     sample_rate: u32,
     seed: u32,
-) -> Vec<f32> {
+) -> CachedSynthIr {
     let key = SynthIrKey {
         is_mix3: false,
         frames,
@@ -199,7 +257,7 @@ pub fn synthesise_impulse_response(
         highpass_bits: 0,
         predelay_bits: 0,
     };
-    cached_synth_ir(key, || {
+    cached_synth_ir_arc(key, || {
         let decay_frames = (decay_s * sample_rate as f32).max(1.0);
         let mut rng = Rng::new(seed);
         let mut ir = Vec::with_capacity(frames);
@@ -217,18 +275,7 @@ pub fn synthesise_impulse_response(
     })
 }
 
-/// mix3 人声空间配方：噪声 × 指数包络 → 低通 → 高通 → 前置静音 → **能量归一化**。
-///
-/// 与 `雨窗/scripts/mix3.py::make_ir` 逐环节对齐：
-/// - `decay_s` 是指数衰减时间常数（IR 包络 `exp(-t / decay_s)`）；
-///   mix3 里 `exp(-i / (SR*dur/4.5))` ⇒ `decay_s = dur / 4.5`。
-/// - `lowpass_hz = 800 + 6000 * bright`（mix3 的亮度口径）。
-/// - `highpass_hz = 200`（mix3 的房间低频切除）。
-/// - `predelay_s` 作为前置静音写进 IR（mix3 在 IR 头部拼零）。
-/// - 归一化用 **L2 能量**（`ir / sqrt(Σ ir²)`），而非峰值——这是 mix3 修掉
-///   「湿声比干声还响」bug 的关键。
-#[doc(hidden)]
-pub fn synthesise_impulse_response_mix3(
+fn synthesise_impulse_response_mix3_arc(
     frames: usize,
     decay_s: f32,
     sample_rate: u32,
@@ -236,7 +283,7 @@ pub fn synthesise_impulse_response_mix3(
     lowpass_hz: f32,
     highpass_hz: f32,
     predelay_s: f32,
-) -> Vec<f32> {
+) -> CachedSynthIr {
     let key = SynthIrKey {
         is_mix3: true,
         frames,
@@ -247,7 +294,7 @@ pub fn synthesise_impulse_response_mix3(
         highpass_bits: highpass_hz.to_bits(),
         predelay_bits: predelay_s.to_bits(),
     };
-    cached_synth_ir(key, || {
+    cached_synth_ir_arc(key, || {
         let nyquist = sample_rate as f32 * 0.5;
         // 指数包络 + 双极白噪（与旧版同一 RNG，逐位确定）。
         let decay_frames = (decay_s * sample_rate as f32).max(1.0);
@@ -292,6 +339,53 @@ pub fn synthesise_impulse_response_mix3(
     })
 }
 
+/// 构造期合成**旧版**单声道 IR：白噪声 × 指数衰减包络，再峰值归一化。
+/// 保持历史行为不变（无 `conv_ir_*` 配方参数的设备仍走这条）。
+#[doc(hidden)]
+pub fn synthesise_impulse_response(
+    frames: usize,
+    decay_s: f32,
+    sample_rate: u32,
+    seed: u32,
+) -> Vec<f32> {
+    synthesise_impulse_response_arc(frames, decay_s, sample_rate, seed)
+        .0
+        .to_vec()
+}
+
+/// mix3 人声空间配方：噪声 × 指数包络 → 低通 → 高通 → 前置静音 → **能量归一化**。
+///
+/// 与 `雨窗/scripts/mix3.py::make_ir` 逐环节对齐：
+/// - `decay_s` 是指数衰减时间常数（IR 包络 `exp(-t / decay_s)`）；
+///   mix3 里 `exp(-i / (SR*dur/4.5))` ⇒ `decay_s = dur / 4.5`。
+/// - `lowpass_hz = 800 + 6000 * bright`（mix3 的亮度口径）。
+/// - `highpass_hz = 200`（mix3 的房间低频切除）。
+/// - `predelay_s` 作为前置静音写进 IR（mix3 在 IR 头部拼零）。
+/// - 归一化用 **L2 能量**（`ir / sqrt(Σ ir²)`），而非峰值——这是 mix3 修掉
+///   「湿声比干声还响」bug 的关键。
+#[doc(hidden)]
+pub fn synthesise_impulse_response_mix3(
+    frames: usize,
+    decay_s: f32,
+    sample_rate: u32,
+    seed: u32,
+    lowpass_hz: f32,
+    highpass_hz: f32,
+    predelay_s: f32,
+) -> Vec<f32> {
+    synthesise_impulse_response_mix3_arc(
+        frames,
+        decay_s,
+        sample_rate,
+        seed,
+        lowpass_hz,
+        highpass_hz,
+        predelay_s,
+    )
+    .0
+    .to_vec()
+}
+
 /// FNV-1a 64：对一串 `f32` 的位模式求内容标识。
 fn ir_fingerprint(samples: &[f32]) -> u64 {
     let mut hash = 0xcbf2_9ce4_8422_2325u64;
@@ -320,9 +414,9 @@ fn ir_fingerprint_two(first: &[f32], second: &[f32]) -> u64 {
 #[derive(Clone, Debug, PartialEq)]
 pub struct ConvolutionPlan {
     params: ConvolutionReverbParams,
-    ir: Vec<f32>,
-    ir_r: Option<Vec<f32>>,
-    silence: Vec<f32>,
+    ir: std::sync::Arc<[f32]>,
+    ir_r: Option<std::sync::Arc<[f32]>>,
+    silence: std::sync::Arc<[f32]>,
     ir_hash: u64,
 }
 
@@ -637,6 +731,159 @@ impl FamilyMaskIndex {
         ] {
             Self::insert(&mut buckets, mask, s, FAM_COMB);
         }
+        for prefix in [
+            "chorus_",
+            "flanger_",
+            "vibrato_",
+            "micropitch_",
+            "micro_pitch_",
+        ] {
+            let _ = prefix;
+        }
+        for s in [
+            "amp_drive",
+            "amp_gain",
+            "amp_bass_db",
+            "amp_bass",
+            "amp_mid_db",
+            "amp_mid",
+            "amp_treble_db",
+            "amp_treble",
+            "amp_presence_db",
+            "amp_presence",
+            "amp_sag",
+            "amp_cab_model",
+            "cab_model",
+            "amp_output_db",
+            "amp_output",
+            "amp_mix",
+            "amp_ceiling_db",
+            "cab_ceiling_db",
+            "amp_limit_db",
+        ] {
+            Self::insert(&mut buckets, mask, s, FAM_AMP_CAB);
+        }
+        for s in [
+            "mb_low_hz",
+            "mb_low_xover_hz",
+            "mb_low_crossover_hz",
+            "mb_high_hz",
+            "mb_high_xover_hz",
+            "mb_high_crossover_hz",
+            "mb_low_thresh_db",
+            "mb_low_threshold_db",
+            "mb_low_ratio",
+            "mb_low_gain_db",
+            "mb_low_makeup_db",
+            "mb_mid_thresh_db",
+            "mb_mid_threshold_db",
+            "mb_mid_ratio",
+            "mb_mid_gain_db",
+            "mb_mid_makeup_db",
+            "mb_high_thresh_db",
+            "mb_high_threshold_db",
+            "mb_high_ratio",
+            "mb_high_gain_db",
+            "mb_high_makeup_db",
+            "mb_attack_ms",
+            "mb_release_ms",
+            "mb_mix",
+            "mb_solo_band",
+            "mb_sc_low_only",
+            "mb_sidechain_low_only",
+        ] {
+            Self::insert(&mut buckets, mask, s, FAM_MULTIBAND_COMP);
+        }
+        for s in [
+            "deesser_freq_hz",
+            "deesser_freq",
+            "deesser_threshold_db",
+            "deesser_thresh_db",
+            "deesser_range_db",
+            "deesser_depth_db",
+            "deesser_ratio",
+            "deesser_split_band",
+            "deesser_split",
+            "deesser_listen",
+            "deesser_q",
+            "deesser_attack_ms",
+            "deesser_attack",
+            "deesser_release_ms",
+            "deesser_release",
+        ] {
+            Self::insert(&mut buckets, mask, s, FAM_DEESSER);
+        }
+        for s in [
+            "vocal_rider_enabled",
+            "rider_enabled",
+            "vocal_rider_target_db",
+            "rider_target_db",
+            "vocal_rider_max_boost_db",
+            "rider_max_boost_db",
+            "vocal_rider_max_cut_db",
+            "rider_max_cut_db",
+            "vocal_rider_gate_db",
+            "rider_gate_db",
+            "vocal_rider_speed_ms",
+            "rider_speed_ms",
+            "vocal_rider_lookahead_ms",
+            "rider_lookahead_ms",
+            "vocal_rider_output_db",
+            "rider_output_db",
+            "vocal_rider_mix",
+            "rider_mix",
+            "vocal_rider_ceiling_db",
+            "rider_ceiling_db",
+        ] {
+            Self::insert(&mut buckets, mask, s, FAM_VOCAL_RIDER);
+        }
+        for s in [
+            "vocal_shifter_pitch_st",
+            "shifter_pitch_st",
+            "vocal_shifter_detune_cents",
+            "shifter_detune_cents",
+            "vocal_shifter_formant_st",
+            "shifter_formant_st",
+            "vocal_shifter_formant_link",
+            "shifter_formant_link",
+            "vocal_shifter_drive",
+            "shifter_drive",
+            "vocal_shifter_output_db",
+            "shifter_output_db",
+            "vocal_shifter_mix",
+            "shifter_mix",
+            "vocal_shifter_ceiling_db",
+            "shifter_ceiling_db",
+            "vocal_shifter_limit_db",
+        ] {
+            Self::insert(&mut buckets, mask, s, FAM_VOCAL_SHIFTER);
+        }
+        for s in [
+            "exc_lo_hz",
+            "exciter_lo_hz",
+            "exc_hi_hz",
+            "exciter_hi_hz",
+            "exc_drive_db",
+            "exciter_drive_db",
+            "exc_asym",
+            "exciter_asym",
+            "exc_oversample",
+            "exciter_oversample",
+            "exc_out_lo_hz",
+            "exciter_out_lo_hz",
+            "exc_out_hi_hz",
+            "exciter_out_hi_hz",
+            "exc_mix",
+            "exciter_mix",
+            "exc_trim_db",
+            "exciter_trim_db",
+            "exc_r_delay_ms",
+            "exciter_r_delay_ms",
+            "exc_ceiling_db",
+            "exciter_ceiling_db",
+        ] {
+            Self::insert(&mut buckets, mask, s, FAM_EXCITER);
+        }
         Self {
             buckets: buckets.into_boxed_slice(),
             mask,
@@ -656,7 +903,7 @@ impl FamilyMaskIndex {
     }
 }
 
-/// 单遍扫描 `device.params` 计算该设备实际命中的效果族位图，避免 14 族全量重复扫描。
+/// 单遍扫描 `device.params` 计算该设备实际命中的效果族位图，避免 20 族全量重复扫描。
 #[inline]
 fn device_family_mask(device: &DeviceDefinition) -> u32 {
     static INDEX: std::sync::OnceLock<FamilyMaskIndex> = std::sync::OnceLock::new();
@@ -667,28 +914,12 @@ fn device_family_mask(device: &DeviceDefinition) -> u32 {
         0
     };
     for param in &device.params {
-        bits |= index.lookup(&param.name);
-        if (bits & FAM_MODULATION) == 0 && ModulationField::from_name(&param.name).is_some() {
-            bits |= FAM_MODULATION;
-        }
-        if (bits & FAM_AMP_CAB) == 0 && AmpCabField::from_name(&param.name).is_some() {
-            bits |= FAM_AMP_CAB;
-        }
-        if (bits & FAM_MULTIBAND_COMP) == 0 && MultibandCompField::from_name(&param.name).is_some()
+        let hit = index.lookup(&param.name);
+        if hit != 0 {
+            bits |= hit;
+        } else if (bits & FAM_MODULATION) == 0 && ModulationField::from_name(&param.name).is_some()
         {
-            bits |= FAM_MULTIBAND_COMP;
-        }
-        if (bits & FAM_DEESSER) == 0 && DeEsserField::from_name(&param.name).is_some() {
-            bits |= FAM_DEESSER;
-        }
-        if (bits & FAM_VOCAL_RIDER) == 0 && VocalRiderField::from_name(&param.name).is_some() {
-            bits |= FAM_VOCAL_RIDER;
-        }
-        if (bits & FAM_VOCAL_SHIFTER) == 0 && VocalShifterField::from_name(&param.name).is_some() {
-            bits |= FAM_VOCAL_SHIFTER;
-        }
-        if (bits & FAM_EXCITER) == 0 && ExciterField::from_name(&param.name).is_some() {
-            bits |= FAM_EXCITER;
+            bits |= FAM_MODULATION;
         }
     }
     bits
@@ -804,12 +1035,10 @@ impl InsertProjection {
                 push_stage_unique(&mut stage_order, &mut stage_len, InsertStage::Reverb);
             }
             if (mask & FAM_CONVOLUTION) != 0 && convolution_projection(device).is_some() {
-                let baked = device.ir_asset.as_deref().and_then(|hash| {
-                    let bytes = ir_resolver(hash)
-                        .or_else(|| resolve_builtin_ir_bytes(hash))
-                        .or_else(|| resolve_external_ir_bytes(hash, None))?;
-                    bake_impulse_response_bytes(&bytes, sample_rate).ok()
-                });
+                let baked = device
+                    .ir_asset
+                    .as_deref()
+                    .and_then(|hash| ir_file::bake_cached_ir(hash, sample_rate, ir_resolver));
                 let conv_plan = baked
                     .as_ref()
                     .and_then(|ir| convolution_of_baked(device, ir))
@@ -883,12 +1112,10 @@ impl InsertProjection {
             if (mask & FAM_AMP_CAB) != 0
                 && let Some(params) = amp_cab_of(device)
             {
-                let custom_ir = device.ir_asset.as_deref().and_then(|hash| {
-                    let bytes = ir_resolver(hash)
-                        .or_else(|| resolve_builtin_ir_bytes(hash))
-                        .or_else(|| resolve_external_ir_bytes(hash, None))?;
-                    bake_cab_ir_bytes(&bytes, sample_rate).ok()
-                });
+                let custom_ir = device
+                    .ir_asset
+                    .as_deref()
+                    .and_then(|hash| ir_file::bake_cached_cab_ir(hash, sample_rate, ir_resolver));
                 amp_cab.push(params.sanitised());
                 amp_cab_ir.push(custom_ir);
                 push_stage_unique(&mut stage_order, &mut stage_len, InsertStage::AmpCab);
@@ -1650,9 +1877,8 @@ fn convolution_of(device: &DeviceDefinition, sample_rate: u32) -> Option<Convolu
             None => return None,
         };
     if space_preset > 0 {
-        let (ir, ir_r_vec) = synthesise_space_ir_preset(space_preset, sample_rate);
-        let silence = vec![0.0f32; ir.len()];
-        let ir_hash = ir_fingerprint_two(&ir, &ir_r_vec);
+        let (ir, ir_r_vec, ir_hash) = cached_space_ir_preset(space_preset, sample_rate);
+        let silence = cached_silence(ir.len());
         return Some(ConvolutionPlan {
             params,
             ir,
@@ -1675,8 +1901,8 @@ fn convolution_of(device: &DeviceDefinition, sample_rate: u32) -> Option<Convolu
         convolution_ir_frames(sample_rate)
     };
 
-    let (ir, ir_r) = if is_mix3 {
-        let left = synthesise_impulse_response_mix3(
+    let (ir, ir_r, ir_hash) = if is_mix3 {
+        let (left, left_hash) = synthesise_impulse_response_mix3_arc(
             frames,
             decay_s,
             sample_rate,
@@ -1685,8 +1911,8 @@ fn convolution_of(device: &DeviceDefinition, sample_rate: u32) -> Option<Convolu
             highpass_hz,
             predelay_s,
         );
-        let right = if stereo {
-            Some(synthesise_impulse_response_mix3(
+        if stereo {
+            let (right, _) = synthesise_impulse_response_mix3_arc(
                 frames,
                 decay_s,
                 sample_rate,
@@ -1694,29 +1920,29 @@ fn convolution_of(device: &DeviceDefinition, sample_rate: u32) -> Option<Convolu
                 lowpass_hz,
                 highpass_hz,
                 predelay_s,
-            ))
+            );
+            let hash = ir_fingerprint_two(&left, &right);
+            (left, Some(right), hash)
         } else {
-            None
-        };
-        (left, right)
+            (left, None, left_hash)
+        }
     } else {
-        let left = synthesise_impulse_response(frames, decay_s, sample_rate, seed);
-        let right = stereo.then(|| {
-            synthesise_impulse_response(
+        let (left, left_hash) = synthesise_impulse_response_arc(frames, decay_s, sample_rate, seed);
+        if stereo {
+            let (right, _) = synthesise_impulse_response_arc(
                 frames,
                 decay_s,
                 sample_rate,
                 seed.wrapping_add(CONV_IR_STEREO_SEED_OFFSET),
-            )
-        });
-        (left, right)
+            );
+            let hash = ir_fingerprint_two(&left, &right);
+            (left, Some(right), hash)
+        } else {
+            (left, None, left_hash)
+        }
     };
 
-    let ir_hash = match &ir_r {
-        Some(right) => ir_fingerprint_two(&ir, right),
-        None => ir_fingerprint(&ir),
-    };
-    let silence = vec![0.0f32; frames];
+    let silence = cached_silence(frames);
     Some(ConvolutionPlan {
         params,
         ir,
@@ -1739,9 +1965,9 @@ pub fn convolution_of_baked(
     }
     Some(ConvolutionPlan {
         params,
-        ir: ir.left().to_vec(),
-        ir_r: ir.right().map(<[f32]>::to_vec),
-        silence: vec![0.0f32; frames],
+        ir: ir.left_arc(),
+        ir_r: ir.right_arc(),
+        silence: cached_silence(frames),
         ir_hash: ir.ir_hash(),
     })
 }

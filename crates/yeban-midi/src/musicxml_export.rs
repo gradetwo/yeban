@@ -302,6 +302,8 @@ pub fn project_to_export_score(
         });
     }
 
+    let any_track_solo = project.any_solo_excluding_master();
+    let any_clip_solo = project.any_clip_solo();
     let mut parts: Vec<MusicXmlPart> = Vec::new();
     let mut end_tick: u64 = 0;
     for track_id in project.display_track_ids() {
@@ -323,7 +325,7 @@ pub fn project_to_export_score(
             count(&mut counts, "aux-track-not-exported");
             continue;
         }
-        if !project.track_is_audible(track.id) {
+        if !project.track_is_audible_with(track.id, any_track_solo) {
             count(&mut counts, "inaudible-track-skipped");
             continue;
         }
@@ -341,7 +343,7 @@ pub fn project_to_export_score(
 
         let mut notes: Vec<MusicXmlNote> = Vec::new();
         for placement in track.clips.values() {
-            if !project.placement_is_audible(placement) {
+            if !YebanProjectV1::placement_is_audible_with(placement, any_clip_solo) {
                 count(&mut counts, "muted-placement-skipped");
                 continue;
             }

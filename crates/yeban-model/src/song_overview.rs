@@ -161,15 +161,17 @@ fn project_notes(project: &YebanProjectV1) -> Result<Vec<NoteEvent>, crate::erro
         .enumerate()
         .map(|(index, id)| (id, u32::try_from(index).unwrap_or(u32::MAX)))
         .collect();
+    let any_track_solo = project.any_solo_excluding_master();
+    let any_clip_solo = project.any_clip_solo();
     let mut notes = Vec::new();
     for track in project.tracks.values() {
         let &index = some_or_continue!(track_index.get(&track.id));
-        if !project.track_is_audible(track.id) {
+        if !project.track_is_audible_with(track.id, any_track_solo) {
             continue;
         }
         let percussion_by_path = track_is_percussion(track);
         for placement in track.clips.values() {
-            if !project.placement_is_audible(placement) {
+            if !YebanProjectV1::placement_is_audible_with(placement, any_clip_solo) {
                 continue;
             }
             let entry = some_or_continue!(project.clip_pool.get(&placement.clip_id));

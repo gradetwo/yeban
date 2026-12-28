@@ -75,8 +75,9 @@ impl std::error::Error for IrImportError {}
 /// 已烘焙的真实 IR。左右声道等长；单声道时 `right` 为 `None`。
 #[derive(Clone, Debug, PartialEq)]
 pub struct BakedImpulseResponse {
-    left: Vec<f32>,
-    right: Option<Vec<f32>>,
+    left: std::sync::Arc<[f32]>,
+    right: Option<std::sync::Arc<[f32]>>,
+    ir_hash: u64,
     sample_rate: u32,
     source_channels: u16,
     source_frames: usize,
@@ -89,10 +90,20 @@ impl BakedImpulseResponse {
     pub fn left(&self) -> &[f32] {
         &self.left
     }
+    /// 左声道共享只读句柄（零拷贝构造 `ConvolutionPlan`）。
+    #[must_use]
+    pub fn left_arc(&self) -> std::sync::Arc<[f32]> {
+        std::sync::Arc::clone(&self.left)
+    }
     /// 右声道（仅立体声文件）。
     #[must_use]
     pub fn right(&self) -> Option<&[f32]> {
         self.right.as_deref()
+    }
+    /// 右声道共享只读句柄（零拷贝构造 `ConvolutionPlan`）。
+    #[must_use]
+    pub fn right_arc(&self) -> Option<std::sync::Arc<[f32]>> {
+        self.right.as_ref().map(std::sync::Arc::clone)
     }
     /// 烘焙后的工程采样率。
     #[must_use]
@@ -121,11 +132,8 @@ impl BakedImpulseResponse {
     }
     /// 内容指纹；与 `ConvolutionPlan::ir_hash` 同一 FNV-1a 64 规则。
     #[must_use]
-    pub fn ir_hash(&self) -> u64 {
-        match &self.right {
-            Some(right) => crate::ir_fingerprint_two(&self.left, right),
-            None => crate::ir_fingerprint(&self.left),
-        }
+    pub const fn ir_hash(&self) -> u64 {
+        self.ir_hash
     }
 }
 
@@ -303,9 +311,14 @@ fn bake_raw_ir(mut raw: RawIr, sample_rate: u32) -> Result<BakedImpulseResponse,
 
     apply_tail_fade_planar(&mut left, right.as_deref_mut(), sample_rate);
 
+    let ir_hash = match &right {
+        Some(right) => crate::ir_fingerprint_two(&left, right),
+        None => crate::ir_fingerprint(&left),
+    };
     Ok(BakedImpulseResponse {
-        left,
-        right,
+        left: std::sync::Arc::from(left),
+        right: right.map(std::sync::Arc::from),
+        ir_hash,
         sample_rate,
         source_channels: raw.channels,
         source_frames: raw.frames,
@@ -820,6 +833,150 @@ pub fn resolve_external_ir_bytes(spec: &str, base_dir: Option<&Path>) -> Option<
         return None;
     }
     std::fs::read(&candidate).ok()
+}
+
+fn is_immutable_ir_key(ir_id: &str) -> bool {
+    ir_id.starts_with("ir:") || (ir_id.len() == 64 && ir_id.bytes().all(|b| b.is_ascii_hexdigit()))
+}
+
+fn external_ir_cache_key(spec: &str, sample_rate: u32) -> Option<(String, u64, u128, u32)> {
+    let raw_path = Path::new(spec);
+    if !raw_path.is_absolute()
+        || raw_path
+            .components()
+            .any(|c| matches!(c, std::path::Component::ParentDir))
+    {
+        return None;
+    }
+    let meta = fs::metadata(raw_path).ok()?;
+    if !meta.is_file() {
+        return None;
+    }
+    let mtime_nanos = meta
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map_or(0, |d| d.as_nanos());
+    Some((spec.to_owned(), meta.len(), mtime_nanos, sample_rate))
+}
+
+type CabIrTaps = [f32; yeban_dsp::amp_cab::CAB_IR_TAPS];
+type ExtIrKey = (String, u64, u128, u32);
+type ImmutableIrCache =
+    std::sync::Mutex<std::collections::BTreeMap<(String, u32), BakedImpulseResponse>>;
+type ExtIrCache = std::sync::Mutex<std::collections::BTreeMap<ExtIrKey, BakedImpulseResponse>>;
+type ImmutableCabCache = std::sync::Mutex<std::collections::BTreeMap<(String, u32), CabIrTaps>>;
+type ExtCabCache = std::sync::Mutex<std::collections::BTreeMap<ExtIrKey, CabIrTaps>>;
+
+/// 缓存烘焙的卷积 IR（内置 `ir:` / 64 位十六进制 CAS 资产按不可变键缓存；
+/// 绝对路径外置文件校验 `(len, mtime_nanos)`，修改后自动失效）。
+pub(crate) fn bake_cached_ir(
+    ir_id: &str,
+    sample_rate: u32,
+    ir_resolver: impl Fn(&str) -> Option<Vec<u8>>,
+) -> Option<BakedImpulseResponse> {
+    const MAX_BAKED_IR_CACHE_ENTRIES: usize = 64;
+    static IMMUTABLE_CACHE: std::sync::OnceLock<ImmutableIrCache> = std::sync::OnceLock::new();
+    static EXT_CACHE: std::sync::OnceLock<ExtIrCache> = std::sync::OnceLock::new();
+
+    if is_immutable_ir_key(ir_id) {
+        let key = (ir_id.to_owned(), sample_rate);
+        let cache = IMMUTABLE_CACHE
+            .get_or_init(|| std::sync::Mutex::new(std::collections::BTreeMap::new()));
+        if let Ok(guard) = cache.lock()
+            && let Some(hit) = guard.get(&key)
+        {
+            return Some(hit.clone());
+        }
+        let bytes = ir_resolver(ir_id).or_else(|| resolve_builtin_ir_bytes(ir_id))?;
+        let baked = bake_impulse_response_bytes(&bytes, sample_rate).ok()?;
+        if let Ok(mut guard) = cache.lock() {
+            if guard.len() >= MAX_BAKED_IR_CACHE_ENTRIES && !guard.contains_key(&key) {
+                guard.clear();
+            }
+            guard.insert(key, baked.clone());
+        }
+        return Some(baked);
+    }
+
+    if let Some(ext_key) = external_ir_cache_key(ir_id, sample_rate) {
+        let cache =
+            EXT_CACHE.get_or_init(|| std::sync::Mutex::new(std::collections::BTreeMap::new()));
+        if let Ok(guard) = cache.lock()
+            && let Some(hit) = guard.get(&ext_key)
+        {
+            return Some(hit.clone());
+        }
+        let bytes = ir_resolver(ir_id).or_else(|| resolve_external_ir_bytes(ir_id, None))?;
+        let baked = bake_impulse_response_bytes(&bytes, sample_rate).ok()?;
+        if let Ok(mut guard) = cache.lock() {
+            if guard.len() >= MAX_BAKED_IR_CACHE_ENTRIES && !guard.contains_key(&ext_key) {
+                guard.clear();
+            }
+            guard.insert(ext_key, baked.clone());
+        }
+        return Some(baked);
+    }
+
+    let bytes = ir_resolver(ir_id)
+        .or_else(|| resolve_builtin_ir_bytes(ir_id))
+        .or_else(|| resolve_external_ir_bytes(ir_id, None))?;
+    bake_impulse_response_bytes(&bytes, sample_rate).ok()
+}
+
+/// 缓存烘焙的 128 抽头箱体 FIR IR（失效规则同 [`bake_cached_ir`]）。
+pub(crate) fn bake_cached_cab_ir(
+    ir_id: &str,
+    sample_rate: u32,
+    ir_resolver: impl Fn(&str) -> Option<Vec<u8>>,
+) -> Option<CabIrTaps> {
+    const MAX_CAB_IR_CACHE_ENTRIES: usize = 64;
+    static IMMUTABLE_CACHE: std::sync::OnceLock<ImmutableCabCache> = std::sync::OnceLock::new();
+    static EXT_CACHE: std::sync::OnceLock<ExtCabCache> = std::sync::OnceLock::new();
+
+    if is_immutable_ir_key(ir_id) {
+        let key = (ir_id.to_owned(), sample_rate);
+        let cache = IMMUTABLE_CACHE
+            .get_or_init(|| std::sync::Mutex::new(std::collections::BTreeMap::new()));
+        if let Ok(guard) = cache.lock()
+            && let Some(&hit) = guard.get(&key)
+        {
+            return Some(hit);
+        }
+        let bytes = ir_resolver(ir_id).or_else(|| resolve_builtin_ir_bytes(ir_id))?;
+        let taps = bake_cab_ir_bytes(&bytes, sample_rate).ok()?;
+        if let Ok(mut guard) = cache.lock() {
+            if guard.len() >= MAX_CAB_IR_CACHE_ENTRIES && !guard.contains_key(&key) {
+                guard.clear();
+            }
+            guard.insert(key, taps);
+        }
+        return Some(taps);
+    }
+
+    if let Some(ext_key) = external_ir_cache_key(ir_id, sample_rate) {
+        let cache =
+            EXT_CACHE.get_or_init(|| std::sync::Mutex::new(std::collections::BTreeMap::new()));
+        if let Ok(guard) = cache.lock()
+            && let Some(&hit) = guard.get(&ext_key)
+        {
+            return Some(hit);
+        }
+        let bytes = ir_resolver(ir_id).or_else(|| resolve_external_ir_bytes(ir_id, None))?;
+        let taps = bake_cab_ir_bytes(&bytes, sample_rate).ok()?;
+        if let Ok(mut guard) = cache.lock() {
+            if guard.len() >= MAX_CAB_IR_CACHE_ENTRIES && !guard.contains_key(&ext_key) {
+                guard.clear();
+            }
+            guard.insert(ext_key, taps);
+        }
+        return Some(taps);
+    }
+
+    let bytes = ir_resolver(ir_id)
+        .or_else(|| resolve_builtin_ir_bytes(ir_id))
+        .or_else(|| resolve_external_ir_bytes(ir_id, None))?;
+    bake_cab_ir_bytes(&bytes, sample_rate).ok()
 }
 
 /// 从 WAV/AIFF 字节烘焙 128 抽头吉他/贝斯箱体 FIR IR（自动重采样到 `sample_rate`）。

@@ -93,8 +93,8 @@ struct Bits<'a> {
     /// 已从 `data` 取走的字节数（也用作错误的偏移读数）。
     pos: usize,
     /// 已取走但尚未消费的比特（低位对齐）。
-    hold: u32,
-    /// `hold` 里有效比特数（`0..=23`）。
+    hold: u64,
+    /// `hold` 里有效比特数（`0..=63`）。
     bits: u32,
 }
 
@@ -125,23 +125,45 @@ impl<'a> Bits<'a> {
         }
     }
 
-    /// 保证 `hold` 里至少有 `count` 个比特（`count <= 16`）。
-    fn ensure(&mut self, count: u32) -> Result<(), InflateError> {
-        while self.bits < count {
-            let byte =
-                some_or_return!(self.data.get(self.pos), Err(self.error("输入在块中途结束")));
-            self.hold |= u32::from(*byte) << self.bits;
+    /// 尽量填满 `hold`（最多 56 位，批量 4 字节读取，不报 EOF）。
+    #[inline]
+    fn refill(&mut self) {
+        while self.bits <= 32 && self.pos + 4 <= self.data.len() {
+            let chunk = u32::from_le_bytes([
+                self.data[self.pos],
+                self.data[self.pos + 1],
+                self.data[self.pos + 2],
+                self.data[self.pos + 3],
+            ]);
+            self.hold |= u64::from(chunk) << self.bits;
+            self.pos += 4;
+            self.bits += 32;
+        }
+        while self.bits <= 56 && self.pos < self.data.len() {
+            self.hold |= u64::from(self.data[self.pos]) << self.bits;
             self.pos += 1;
             self.bits += 8;
+        }
+    }
+
+    /// 保证 `hold` 里至少有 `count` 个比特（`count <= 16`）。
+    #[inline]
+    fn ensure(&mut self, count: u32) -> Result<(), InflateError> {
+        if self.bits < count {
+            self.refill();
+            if self.bits < count {
+                return Err(self.error("输入在块中途结束"));
+            }
         }
         Ok(())
     }
 
     /// 取 `count` 个比特（低位先出），返回其无符号值。
+    #[inline]
     fn take(&mut self, count: u32) -> Result<u32, InflateError> {
         debug_assert!(count <= 16, "定长字段最多 16 位");
         self.ensure(count)?;
-        let value = self.hold & ((1u32 << count) - 1);
+        let value = (self.hold & ((1u64 << count) - 1)) as u32;
         self.hold >>= count;
         self.bits -= count;
         Ok(value)
@@ -155,8 +177,14 @@ impl<'a> Bits<'a> {
     }
 }
 
-/// 一个 canonical Huffman 解码表（RFC 1951 §3.2.2 的码构造）。
+/// 9 位快速查表项数（`2^9 = 512`）。
+const FAST_BITS: usize = 9;
+const FAST_MASK: usize = (1 << FAST_BITS) - 1;
+
+/// 一个 canonical Huffman 解码表（RFC 1951 §3.2.2 的码构造 + 9 位一级快表）。
 struct Huffman {
+    /// 9 位一级查表：低 11 位 = symbol，高 5 位 = length（`0` = 未命中，走慢路径）。
+    fast: Box<[u16; 1 << FAST_BITS]>,
     /// `counts[len]` = 码长为 `len` 的符号数（`counts[0]` 未使用）。
     counts: [u16; MAX_CODE_BITS + 1],
     /// 按 canonical 顺序排列的符号（长度升序、同长度按符号升序）。
@@ -164,6 +192,15 @@ struct Huffman {
 }
 
 impl Huffman {
+    /// 空表（全零码长）。
+    fn empty(counts: [u16; MAX_CODE_BITS + 1]) -> Self {
+        Self {
+            fast: Box::new([0u16; 1 << FAST_BITS]),
+            counts,
+            symbols: Vec::new(),
+        }
+    }
+
     /// 由码长表构造解码表。`Err` 的载荷是**不分配**的说明文字。
     fn build(lengths: &[u8]) -> Result<Self, &'static str> {
         let mut counts = [0u16; MAX_CODE_BITS + 1];
@@ -175,10 +212,7 @@ impl Huffman {
             counts[index] += 1;
         }
         if usize::from(counts[0]) == lengths.len() {
-            return Ok(Self {
-                counts,
-                symbols: Vec::new(),
-            });
+            return Ok(Self::empty(counts));
         }
         let mut left: i32 = 1;
         for &count in counts.iter().take(MAX_CODE_BITS + 1).skip(1) {
@@ -201,11 +235,59 @@ impl Huffman {
                 offsets[usize::from(length)] += 1;
             }
         }
-        Ok(Self { counts, symbols })
+        // Populate 9-bit primary LSB-first lookup table.
+        let mut fast = Box::new([0u16; 1 << FAST_BITS]);
+        let mut next_code = 0u32;
+        let mut sym_idx = 0usize;
+        for (length, &raw_count) in counts.iter().enumerate().take(MAX_CODE_BITS + 1).skip(1) {
+            let count = usize::from(raw_count);
+            if length <= FAST_BITS {
+                let step = 1usize << length;
+                let entry_len = (length as u16) << 11;
+                for i in 0..count {
+                    let sym = symbols[sym_idx + i];
+                    // Bit-reverse `next_code` of width `length` for LSB-first stream lookup.
+                    let rev = (next_code.reverse_bits() >> (32 - length)) as usize;
+                    let entry = entry_len | sym;
+                    let mut idx = rev;
+                    while idx < (1 << FAST_BITS) {
+                        fast[idx] = entry;
+                        idx += step;
+                    }
+                    next_code += 1;
+                }
+            } else {
+                next_code += count as u32;
+            }
+            sym_idx += count;
+            next_code <<= 1;
+        }
+        Ok(Self {
+            fast,
+            counts,
+            symbols,
+        })
     }
 
-    /// 解出一个符号：逐位走 canonical 码表（`code` 高位先入）。
+    /// 解出一个符号：优先 9 位一级查表，长码回退逐位 canonical。
+    #[inline]
     fn decode(&self, bits: &mut Bits<'_>) -> Result<u16, InflateError> {
+        if bits.bits < FAST_BITS as u32 {
+            bits.refill();
+        }
+        if bits.bits > 0 {
+            let entry = self.fast[(bits.hold as usize) & FAST_MASK];
+            let len = u32::from(entry >> 11);
+            if len != 0 && len <= bits.bits {
+                bits.hold >>= len;
+                bits.bits -= len;
+                return Ok(entry & 0x07ff);
+            }
+        }
+        self.decode_slow(bits)
+    }
+
+    fn decode_slow(&self, bits: &mut Bits<'_>) -> Result<u16, InflateError> {
         let mut code: i32 = 0;
         let mut first: i32 = 0;
         let mut index: i32 = 0;
@@ -242,14 +324,10 @@ fn fixed_tables() -> (Huffman, Huffman) {
         };
     }
     let distance_lengths = [5u8; 30];
-    let literal = Huffman::build(&literal_lengths).unwrap_or(Huffman {
-        counts: [0; MAX_CODE_BITS + 1],
-        symbols: Vec::new(),
-    });
-    let distance = Huffman::build(&distance_lengths).unwrap_or(Huffman {
-        counts: [0; MAX_CODE_BITS + 1],
-        symbols: Vec::new(),
-    });
+    let literal =
+        Huffman::build(&literal_lengths).unwrap_or_else(|_| Huffman::empty([0; MAX_CODE_BITS + 1]));
+    let distance = Huffman::build(&distance_lengths)
+        .unwrap_or_else(|_| Huffman::empty([0; MAX_CODE_BITS + 1]));
     (literal, distance)
 }
 
@@ -382,9 +460,17 @@ fn codes(
                     return Err(bits.limit("输出超过上界"));
                 }
                 let start = out.len() - back;
-                for offset in 0..length {
-                    let byte = out[start + offset];
-                    out.push(byte);
+                if back >= length {
+                    out.extend_from_within(start..start + length);
+                } else if back == 1 {
+                    let b = out[start];
+                    out.resize(out.len() + length, b);
+                } else {
+                    out.reserve(length);
+                    for offset in 0..length {
+                        let byte = out[start + offset];
+                        out.push(byte);
+                    }
                 }
             }
         }

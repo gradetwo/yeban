@@ -235,6 +235,36 @@ pub fn automation_paste_ops(
             .and_then(|lane| lane.effective_domain())
             .or_else(|| target.nominal_domain());
         let mut pasted_points = 0;
+        let existing_lane = project.automation_lane(&target);
+        if let Some(lane) = existing_lane
+            && !lane.points.is_empty()
+        {
+            let mut dest_ticks: Vec<u64> = Vec::with_capacity(points.len());
+            for point in points {
+                dest_ticks.push(
+                    playhead_tick.saturating_add(point.tick.saturating_sub(payload.anchor_tick)),
+                );
+            }
+            if !dest_ticks.is_sorted() {
+                dest_ticks.sort_unstable();
+            }
+            dest_ticks.dedup();
+            let mut collisions: Vec<&AutomationPoint> = lane
+                .points
+                .values()
+                .filter(|existing| dest_ticks.binary_search(&existing.tick).is_ok())
+                .collect();
+            collisions.sort_unstable_by_key(|p| (p.tick, p.id));
+            for existing in collisions {
+                if removed_point_ids.insert(existing.id) {
+                    removes.push(Op::RemoveAutomationPoint {
+                        target,
+                        point_id: existing.id,
+                        previous_point: *existing,
+                    });
+                }
+            }
+        }
         for point in points {
             let dest_tick =
                 playhead_tick.saturating_add(point.tick.saturating_sub(payload.anchor_tick));
@@ -242,21 +272,6 @@ pub fn automation_paste_ops(
                 Some(domain) => point.value.clamp(domain.min(), domain.max()),
                 None => point.value,
             };
-            if let Some(lane) = project.automation_lane(&target) {
-                for existing in lane
-                    .points
-                    .values()
-                    .filter(|existing| existing.tick == dest_tick)
-                {
-                    if removed_point_ids.insert(existing.id) {
-                        removes.push(Op::RemoveAutomationPoint {
-                            target,
-                            point_id: existing.id,
-                            previous_point: *existing,
-                        });
-                    }
-                }
-            }
             let point_id = EntityId::new();
             sets.push(Op::SetAutomationPoint {
                 target,

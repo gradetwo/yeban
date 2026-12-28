@@ -267,15 +267,29 @@ fn track_has_midi_cc_lanes(track: &TrackV3) -> bool {
 
 /// 把一条轨道的全部摆放展开成**绝对 tick** 的音符列表。
 fn offset_samples_to_ticks(offset_samples: i32, project: &YebanProjectV1, start_tick: u64) -> i64 {
-    project
-        .tempo()
-        .tick_delta_for_samples_at(
-            start_tick,
-            i64::from(offset_samples),
-            PPQ,
-            project.sample_rate().hz(),
-        )
-        .unwrap_or(0)
+    if offset_samples == 0 {
+        return 0;
+    }
+    let sample_rate = project.sample_rate().hz();
+    if PPQ == 0 || sample_rate == 0 {
+        return 0;
+    }
+    let bpm = project.bpm_at_tick(start_tick);
+    if !bpm.is_finite() || bpm <= 0.0 {
+        return 0;
+    }
+    let ticks =
+        (i64::from(offset_samples) as f64) * bpm * (PPQ as f64) / (60.0 * f64::from(sample_rate));
+    if !ticks.is_finite() {
+        return 0;
+    }
+    if ticks >= i64::MAX as f64 {
+        return i64::MAX;
+    }
+    if ticks <= i64::MIN as f64 {
+        return i64::MIN;
+    }
+    ticks.round() as i64
 }
 
 /// 零克隆判定一条轨是否存在至少一颗可闻 MIDI 音符，同时保留与 [`track_notes`] 完全一致的悬空片段校验。
@@ -283,10 +297,11 @@ fn track_has_audible_notes(
     project: &YebanProjectV1,
     track: EntityId,
     placements: &BTreeMap<EntityId, ClipPlacement>,
+    any_clip_solo: bool,
 ) -> Result<bool, MidiExportError> {
     let mut has_notes = false;
     for placement in placements.values() {
-        if !project.placement_is_audible(placement) {
+        if !YebanProjectV1::placement_is_audible_with(placement, any_clip_solo) {
             continue;
         }
         let entry = some_or_return!(
@@ -312,11 +327,12 @@ fn build_export_track_notes(
     is_drum: bool,
     fallback_channel: u8,
     drum_channel_overrides: &mut usize,
+    any_clip_solo: bool,
 ) -> Result<(Vec<MidiNote>, u8), MidiExportError> {
     let mut notes: Vec<MidiNote> = Vec::new();
     let mut bend_range_semitones: u8 = 2;
     for placement in placements.values() {
-        if !project.placement_is_audible(placement) {
+        if !YebanProjectV1::placement_is_audible_with(placement, any_clip_solo) {
             continue;
         }
         let entry = some_or_return!(
@@ -671,6 +687,8 @@ pub fn control_change_skips(
     project: &YebanProjectV1,
 ) -> Result<ControlChangeSkipSummary, MidiExportError> {
     let mut summary = ControlChangeSkipSummary::default();
+    let any_track_solo = project.any_solo_excluding_master();
+    let any_clip_solo = project.any_clip_solo();
     for track in project.tracks.values() {
         if track.id == project.master_bus_track_id {
             summary.add(
@@ -686,14 +704,14 @@ pub fn control_change_skips(
             );
             continue;
         }
-        if !project.track_is_audible(track.id) {
+        if !project.track_is_audible_with(track.id, any_track_solo) {
             summary.add(
                 ControlChangeSkipReason::Inaudible,
                 cc_able_point_count(track),
             );
             continue;
         }
-        if !track_has_audible_notes(project, track.id, &track.clips)? {
+        if !track_has_audible_notes(project, track.id, &track.clips, any_clip_solo)? {
             summary.add(
                 ControlChangeSkipReason::NoAudibleNotes,
                 cc_able_point_count(track),
@@ -816,6 +834,8 @@ pub fn export_from_project(project: &YebanProjectV1) -> Result<MidiExport, MidiE
     let mut tracks: Vec<MidiExportTrack> = Vec::new();
     let mut drum_channel_overrides = 0usize;
     let mut midi_slot = 0usize;
+    let any_track_solo = project.any_solo_excluding_master();
+    let any_clip_solo = project.any_clip_solo();
     for track in project.tracks.values() {
         if track.id == project.master_bus_track_id {
             continue;
@@ -827,7 +847,7 @@ pub fn export_from_project(project: &YebanProjectV1) -> Result<MidiExport, MidiE
         midi_slot += 1;
         let fallback_channel = u8::try_from(slot % usize::from(MIDI_CHANNEL_COUNT))
             .expect("slot < MIDI_CHANNEL_COUNT <= u8::MAX");
-        if !project.track_is_audible(track.id) {
+        if !project.track_is_audible_with(track.id, any_track_solo) {
             continue;
         }
         let is_drum = track_is_drum(track);
@@ -838,6 +858,7 @@ pub fn export_from_project(project: &YebanProjectV1) -> Result<MidiExport, MidiE
             is_drum,
             fallback_channel,
             &mut drum_channel_overrides,
+            any_clip_solo,
         )?;
         if notes.is_empty() && !track_has_midi_cc_lanes(track) {
             continue;

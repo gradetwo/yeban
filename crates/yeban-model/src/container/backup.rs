@@ -54,6 +54,38 @@ pub fn rotate_project_backups(path: &Path, keep: usize) -> std::io::Result<Optio
     Ok(Some(newest))
 }
 
+/// Rotate existing backup files and link (falling back to copy) the current `.yeban` file
+/// into `<path>.bak`. ONLY safe when the caller replaces `path` atomically via temp-file rename
+/// (never truncating `path` in place).
+pub fn rotate_project_backups_for_atomic_replace(
+    path: &Path,
+    keep: usize,
+) -> std::io::Result<Option<PathBuf>> {
+    if keep == 0 {
+        return Ok(None);
+    }
+    let is_project = path
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("yeban"));
+    if !is_project || !path.is_file() {
+        return Ok(None);
+    }
+    for generation in (1..keep).rev() {
+        let older = backup_path_for(path, generation);
+        let newer = backup_path_for(path, generation - 1);
+        if newer.is_file() {
+            let _ = std::fs::rename(&newer, &older);
+        }
+    }
+    let newest = backup_path_for(path, 0);
+    let _ = std::fs::remove_file(&newest);
+    if std::fs::hard_link(path, &newest).is_err() {
+        std::fs::copy(path, &newest)?;
+    }
+    Ok(Some(newest))
+}
+
 #[cfg(test)]
 mod tests {
     use super::{

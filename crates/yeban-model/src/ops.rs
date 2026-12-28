@@ -1,5 +1,7 @@
 //! 强类型可逆领域操作日志 [ARCH-OPS-001, ROAD-M1-003]。
 
+use std::collections::BTreeSet;
+
 use serde::{Deserialize, Serialize};
 
 use crate::error::ModelError;
@@ -3266,6 +3268,9 @@ impl Op {
 
     /// 应用本操作。
     pub fn apply(&self, doc: &mut YebanProjectV1) -> Result<(), ModelError> {
+        if let Self::Batch { ops, .. } = self {
+            return apply_batch_fast(ops, doc);
+        }
         self.check_frozen_target(doc)?;
         self.precondition(doc)?;
         self.commit(doc)
@@ -5347,6 +5352,212 @@ fn read_automation_point<'a>(
 
 /// Returns `true` if `id` is already assigned to any entity in `doc`
 /// (matching `YebanProjectV1::validate_unique_entity_ids` namespaces).
+fn collect_all_entity_ids_sorted(doc: &YebanProjectV1) -> Vec<EntityId> {
+    let mut ids = Vec::with_capacity(
+        1 + doc.tracks.len()
+            + doc.clip_pool.len()
+            + doc.sections.len()
+            + doc.scenes.len()
+            + doc.markers.len()
+            + doc.routing_graph.edges.len()
+            + doc.routing_graph.nodes.len(),
+    );
+    if !doc.id.is_nil() {
+        ids.push(doc.id);
+    }
+    for track in doc.tracks.values() {
+        ids.push(track.id);
+        for d in &track.devices {
+            ids.push(d.id);
+        }
+        for c in &track.lane_chains {
+            for d in &c.devices {
+                ids.push(d.id);
+            }
+        }
+        ids.extend(track.clips.keys().copied());
+        for lane in track.automation_lanes.values() {
+            ids.extend(lane.points.keys().copied());
+        }
+    }
+    for entry in doc.clip_pool.values() {
+        ids.push(entry.id);
+        if let ClipContent::Midi { notes } = &entry.content {
+            ids.extend(notes.keys().copied());
+        }
+    }
+    ids.extend(doc.sections.keys().copied());
+    ids.extend(doc.scenes.keys().copied());
+    for m in &doc.markers {
+        ids.push(m.id);
+    }
+    ids.extend(doc.routing_graph.edges.keys().copied());
+    ids.extend(doc.routing_graph.nodes.iter().copied());
+    ids.sort_unstable();
+    ids.dedup();
+    ids
+}
+
+fn build_frozen_clip_index(doc: &YebanProjectV1) -> (bool, BTreeSet<EntityId>) {
+    let mut any_frozen = false;
+    let mut frozen_clips = BTreeSet::new();
+    for track in doc.tracks.values() {
+        if track.is_frozen() {
+            any_frozen = true;
+            for placement in track.clips.values() {
+                frozen_clips.insert(placement.clip_id);
+            }
+        }
+    }
+    (any_frozen, frozen_clips)
+}
+
+fn op_invalidates_frozen_cache(op: &Op) -> bool {
+    matches!(
+        op,
+        Op::SetTrackFrozen { .. }
+            | Op::AddClipPlacement { .. }
+            | Op::RemoveClipPlacement { .. }
+            | Op::MoveClipPlacementToTrack { .. }
+            | Op::MergeClipPlacements { .. }
+            | Op::AddTrack { .. }
+            | Op::RemoveTrack { .. }
+            | Op::Batch { .. }
+    )
+}
+
+fn op_is_note_with_clip_check(op: &Op) -> Option<(EntityId, EntityId)> {
+    match op {
+        Op::AddNote {
+            track_id, clip_id, ..
+        }
+        | Op::DeleteNote {
+            track_id, clip_id, ..
+        }
+        | Op::MoveNote {
+            track_id, clip_id, ..
+        }
+        | Op::ModifyNoteVelocity {
+            track_id, clip_id, ..
+        }
+        | Op::SetNoteTiming {
+            track_id, clip_id, ..
+        }
+        | Op::SetNoteExpression {
+            track_id, clip_id, ..
+        }
+        | Op::SetNotePitchShape {
+            track_id, clip_id, ..
+        }
+        | Op::SetNotePitchBendPoint {
+            track_id, clip_id, ..
+        } => Some((*track_id, *clip_id)),
+        _ => None,
+    }
+}
+
+/// 批处理快速执行：缓存冻结片段集合与已存在实体 ID 表（G01 合规：纯 `Vec` + `BTreeSet`），
+/// 将 `O(K · (T + P + E))` 降至 `O(E log E + K log E)`，且错误载荷与回滚语义完全一致。
+fn apply_batch_fast(ops: &[Op], doc: &mut YebanProjectV1) -> Result<(), ModelError> {
+    let new_auto_points = ops
+        .iter()
+        .filter(|op| {
+            matches!(
+                op,
+                Op::SetAutomationPoint {
+                    old_point: None,
+                    ..
+                }
+            )
+        })
+        .count();
+    let use_id_cache = new_auto_points >= 2;
+    let mut id_cache: Option<(Vec<EntityId>, BTreeSet<EntityId>)> = None;
+    let mut frozen_cache: Option<(bool, BTreeSet<EntityId>)> = None;
+    let mut applied = 0usize;
+
+    for op in ops {
+        let result: Result<(), ModelError> = (|| {
+            // Frozen target check (cached across note ops).
+            if let Some((track_id, clip_id)) = op_is_note_with_clip_check(op) {
+                if doc.tracks.get(&track_id).is_some_and(TrackV3::is_frozen) {
+                    return Err(ModelError::FrozenTrack {
+                        track_id,
+                        op: op.name(),
+                        detail: "frozen tracks only accept mix changes (mute/solo, volume/pan/send-gain parameters), rename/colour/folder/arm changes, MoveTrack/SetTrackDelay/SetTrackPolarity and SetTrackFrozen; unfreeze first to edit content",
+                    });
+                }
+                let (any_frozen, frozen_clips) =
+                    frozen_cache.get_or_insert_with(|| build_frozen_clip_index(doc));
+                if *any_frozen && frozen_clips.contains(&clip_id) {
+                    // Fall back to exact check_frozen_target to preserve identical first track_id payload.
+                    op.check_frozen_target(doc)?;
+                }
+            } else {
+                op.check_frozen_target(doc)?;
+            }
+
+            // Fast precondition for `SetAutomationPoint { old_point: None }` when batched.
+            if use_id_cache
+                && let Op::SetAutomationPoint {
+                    target,
+                    point_id,
+                    old_point: None,
+                    new_point,
+                } = op
+            {
+                op.reject_if(new_point.id != *point_id)?;
+                target.validate_against(doc)?;
+                new_point.validate()?;
+                op.reject_if(read_automation_point(doc, target, point_id)?.is_some())?;
+                let (base_ids, added_ids) = id_cache
+                    .get_or_insert_with(|| (collect_all_entity_ids_sorted(doc), BTreeSet::new()));
+                if base_ids.binary_search(point_id).is_ok() || added_ids.contains(point_id) {
+                    return Err(ModelError::duplicate_entity_id(*point_id));
+                }
+                op.commit(doc)?;
+                added_ids.insert(*point_id);
+                return Ok(());
+            }
+
+            op.precondition(doc)?;
+            op.commit(doc)?;
+            if op_invalidates_frozen_cache(op) {
+                frozen_cache = None;
+            }
+            if use_id_cache {
+                match op {
+                    Op::SetAutomationPoint {
+                        point_id,
+                        old_point: Some(_),
+                        ..
+                    } => {
+                        if let Some((_, added)) = &mut id_cache {
+                            added.insert(*point_id);
+                        }
+                    }
+                    Op::SetAutomationPoint { .. } => {}
+                    _ => {
+                        id_cache = None;
+                    }
+                }
+            }
+            Ok(())
+        })();
+
+        match result {
+            Ok(()) => applied += 1,
+            Err(error) => {
+                for done in ops[..applied].iter().rev() {
+                    done.apply_inverse(doc)?;
+                }
+                return Err(error);
+            }
+        }
+    }
+    Ok(())
+}
+
 fn entity_id_exists_in_project(doc: &YebanProjectV1, id: EntityId) -> bool {
     if !doc.id.is_nil() && doc.id == id {
         return true;
@@ -5358,7 +5569,7 @@ fn entity_id_exists_in_project(doc: &YebanProjectV1, id: EntityId) -> bool {
                 .lane_chains
                 .iter()
                 .any(|c| c.devices.iter().any(|d| d.id == id))
-            || track.clips.values().any(|p| p.id == id)
+            || track.clips.contains_key(&id)
             || track
                 .automation_lanes
                 .values()

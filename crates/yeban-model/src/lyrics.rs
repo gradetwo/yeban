@@ -67,13 +67,14 @@ pub const LYRIC_LINE_GAP_TICKS: u64 = PPQ;
 
 /// 导出用的汇聚歌词行：时间轴行 + 音符音节汇聚行（设计见
 pub fn converged_lyric_lines(project: &YebanProjectV1) -> Result<Vec<LyricLine>, ModelError> {
+    let any_clip_solo = project.any_clip_solo();
     let mut derived: Vec<LyricLine> = Vec::new();
     for track_id in project.display_track_ids() {
         let track = some_or_continue!(project.tracks.get(&track_id));
         let mut placements: Vec<&crate::project::ClipPlacement> = track.clips.values().collect();
         placements.sort_by_key(|placement| (placement.start_tick, placement.id));
         for placement in placements {
-            if !project.placement_is_audible(placement) {
+            if !YebanProjectV1::placement_is_audible_with(placement, any_clip_solo) {
                 continue;
             }
             let entry = some_or_continue!(project.clip_pool.get(&placement.clip_id));

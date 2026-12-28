@@ -2215,66 +2215,183 @@ impl RoutingGraph {
             .collect()
     }
 
-    /// 沿给定音频边集**反向**可达的节点集（含起点自身）。
+    /// 沿给定音频边集**反向**可达的节点集（含起点自身；CSR 邻接表 `O((V + E) log V)`）。
     #[must_use]
     pub fn reachable_reverse(
         edges: &[(EntityId, EntityId)],
         start: EntityId,
     ) -> BTreeSet<EntityId> {
-        let mut seen = BTreeSet::from([start]);
-        let mut frontier = vec![start];
+        let mut nodes: Vec<EntityId> = Vec::with_capacity(edges.len() * 2 + 1);
+        nodes.push(start);
+        for &(source, destination) in edges {
+            nodes.push(source);
+            nodes.push(destination);
+        }
+        nodes.sort_unstable();
+        nodes.dedup();
+        let n = nodes.len();
+        let mut offsets = vec![0usize; n + 1];
+        for &(_, destination) in edges {
+            let dst = nodes.binary_search(&destination).unwrap();
+            offsets[dst + 1] += 1;
+        }
+        for i in 0..n {
+            offsets[i + 1] += offsets[i];
+        }
+        let mut cursor = offsets[..n].to_vec();
+        let mut sources = vec![0usize; edges.len()];
+        for &(source, destination) in edges {
+            let src = nodes.binary_search(&source).unwrap();
+            let dst = nodes.binary_search(&destination).unwrap();
+            sources[cursor[dst]] = src;
+            cursor[dst] += 1;
+        }
+        let start_idx = nodes.binary_search(&start).unwrap();
+        let mut visited = vec![false; n];
+        visited[start_idx] = true;
+        let mut frontier = vec![start_idx];
         while let Some(node) = frontier.pop() {
-            for &(source, destination) in edges {
-                if destination == node && seen.insert(source) {
-                    frontier.push(source);
+            for &src in &sources[offsets[node]..offsets[node + 1]] {
+                if !visited[src] {
+                    visited[src] = true;
+                    frontier.push(src);
                 }
+            }
+        }
+        let mut seen = BTreeSet::new();
+        for (idx, &is_vis) in visited.iter().enumerate() {
+            if is_vis {
+                seen.insert(nodes[idx]);
             }
         }
         seen
     }
 
-    /// 沿给定音频边集**正向**可达的节点集（含起点自身）。
+    /// 沿给定音频边集**正向**可达的节点集（含起点自身；CSR 邻接表 `O((V + E) log V)`）。
     #[must_use]
     pub fn reachable_forward(
         edges: &[(EntityId, EntityId)],
         start: EntityId,
     ) -> BTreeSet<EntityId> {
-        let mut adj: BTreeMap<EntityId, Vec<EntityId>> = BTreeMap::new();
+        let mut nodes: Vec<EntityId> = Vec::with_capacity(edges.len() * 2 + 1);
+        nodes.push(start);
         for &(source, destination) in edges {
-            adj.entry(source).or_default().push(destination);
+            nodes.push(source);
+            nodes.push(destination);
         }
-        let mut seen = BTreeSet::from([start]);
-        let mut frontier = vec![start];
+        nodes.sort_unstable();
+        nodes.dedup();
+        let n = nodes.len();
+        let mut offsets = vec![0usize; n + 1];
+        for &(source, _) in edges {
+            let src = nodes.binary_search(&source).unwrap();
+            offsets[src + 1] += 1;
+        }
+        for i in 0..n {
+            offsets[i + 1] += offsets[i];
+        }
+        let mut cursor = offsets[..n].to_vec();
+        let mut dests = vec![0usize; edges.len()];
+        for &(source, destination) in edges {
+            let src = nodes.binary_search(&source).unwrap();
+            let dst = nodes.binary_search(&destination).unwrap();
+            dests[cursor[src]] = dst;
+            cursor[src] += 1;
+        }
+        let start_idx = nodes.binary_search(&start).unwrap();
+        let mut visited = vec![false; n];
+        visited[start_idx] = true;
+        let mut frontier = vec![start_idx];
         while let Some(node) = frontier.pop() {
-            if let Some(neighbors) = adj.get(&node) {
-                for &destination in neighbors {
-                    if seen.insert(destination) {
-                        frontier.push(destination);
-                    }
+            for &dst in &dests[offsets[node]..offsets[node + 1]] {
+                if !visited[dst] {
+                    visited[dst] = true;
+                    frontier.push(dst);
                 }
+            }
+        }
+        let mut seen = BTreeSet::new();
+        for (idx, &is_vis) in visited.iter().enumerate() {
+            if is_vis {
+                seen.insert(nodes[idx]);
             }
         }
         seen
     }
 
-    /// 检查非侧链音频边中是否存在从 `start` 到 `target` 的有向路径（零图克隆、命中即短路）。
+    /// 检查非侧链音频边中是否存在从 `start` 到 `target` 的有向路径（命中即短路，CSR `O((V + E) log V)`）。
     #[must_use]
     pub fn has_audio_path(&self, start: EntityId, target: EntityId) -> bool {
         if start == target {
             return true;
         }
-        let mut seen = BTreeSet::from([start]);
-        let mut frontier = vec![start];
-        while let Some(node) = frontier.pop() {
-            for edge in self.edges.values() {
-                if edge.kind == RoutingKind::Sidechain || edge.source_node != node {
-                    continue;
+        if self.edges.len() <= 32 {
+            let mut seen = BTreeSet::from([start]);
+            let mut frontier = vec![start];
+            while let Some(node) = frontier.pop() {
+                for edge in self.edges.values() {
+                    if edge.kind == RoutingKind::Sidechain || edge.source_node != node {
+                        continue;
+                    }
+                    if edge.destination_node == target {
+                        return true;
+                    }
+                    if seen.insert(edge.destination_node) {
+                        frontier.push(edge.destination_node);
+                    }
                 }
-                if edge.destination_node == target {
+            }
+            return false;
+        }
+        let mut nodes: Vec<EntityId> = Vec::with_capacity(self.edges.len() * 2 + 2);
+        nodes.push(start);
+        nodes.push(target);
+        for edge in self.edges.values() {
+            if edge.kind != RoutingKind::Sidechain {
+                nodes.push(edge.source_node);
+                nodes.push(edge.destination_node);
+            }
+        }
+        nodes.sort_unstable();
+        nodes.dedup();
+        let n = nodes.len();
+        let mut offsets = vec![0usize; n + 1];
+        let mut audio_edges = 0usize;
+        for edge in self.edges.values() {
+            if edge.kind == RoutingKind::Sidechain {
+                continue;
+            }
+            let src = nodes.binary_search(&edge.source_node).unwrap();
+            offsets[src + 1] += 1;
+            audio_edges += 1;
+        }
+        for i in 0..n {
+            offsets[i + 1] += offsets[i];
+        }
+        let mut cursor = offsets[..n].to_vec();
+        let mut dests = vec![0usize; audio_edges];
+        for edge in self.edges.values() {
+            if edge.kind == RoutingKind::Sidechain {
+                continue;
+            }
+            let src = nodes.binary_search(&edge.source_node).unwrap();
+            let dst = nodes.binary_search(&edge.destination_node).unwrap();
+            dests[cursor[src]] = dst;
+            cursor[src] += 1;
+        }
+        let start_idx = nodes.binary_search(&start).unwrap();
+        let target_idx = nodes.binary_search(&target).unwrap();
+        let mut visited = vec![false; n];
+        visited[start_idx] = true;
+        let mut frontier = vec![start_idx];
+        while let Some(node) = frontier.pop() {
+            for &dst in &dests[offsets[node]..offsets[node + 1]] {
+                if dst == target_idx {
                     return true;
                 }
-                if seen.insert(edge.destination_node) {
-                    frontier.push(edge.destination_node);
+                if !visited[dst] {
+                    visited[dst] = true;
+                    frontier.push(dst);
                 }
             }
         }
@@ -2840,6 +2957,16 @@ impl YebanProjectV1 {
         false
     }
 
+    /// Whether a track is audible after cascading folder mute/solo and `solo_safe`,
+    /// given a precomputed `any_track_solo = self.any_solo_excluding_master()`.
+    #[must_use]
+    pub fn track_is_audible_with(&self, track_id: EntityId, any_track_solo: bool) -> bool {
+        !self.track_effective_mute(track_id)
+            && (!any_track_solo
+                || self.track_effective_solo(track_id)
+                || self.tracks.get(&track_id).is_some_and(|t| t.solo_safe))
+    }
+
     /// Whether a track is audible after cascading folder mute/solo and `solo_safe`.
     #[must_use]
     pub fn track_is_audible(&self, track_id: EntityId) -> bool {
@@ -2857,10 +2984,27 @@ impl YebanProjectV1 {
             .any(|track| track.clips.values().any(|placement| placement.solo))
     }
 
+    /// 给定预计算的 `any_clip_solo = self.any_clip_solo()`，判定摆放是否发声（`O(1)`）。
+    #[inline]
+    #[must_use]
+    pub const fn placement_is_audible_with(placement: &ClipPlacement, any_clip_solo: bool) -> bool {
+        !placement.muted && (placement.solo || !any_clip_solo)
+    }
+
     /// 一个摆放是否发声：自身未静音，且（无任何独奏摆放 或 自身独奏）。
     #[must_use]
     pub fn placement_is_audible(&self, placement: &ClipPlacement) -> bool {
-        !placement.muted && (!self.any_clip_solo() || placement.solo)
+        !placement.muted && (placement.solo || !self.any_clip_solo())
+    }
+
+    /// 零克隆读取 `tick` 处的有效 BPM（避免仅为单点查速克隆整张 `tempo_map`）。
+    #[inline]
+    #[must_use]
+    pub fn bpm_at_tick(&self, tick: u64) -> f64 {
+        self.tempo_map
+            .range(..=tick)
+            .next_back()
+            .map_or(self.bpm, |(_, &bpm)| bpm)
     }
 
     /// 把 `bpm` ＋ `tempo_map` 投影成播放/渲染用的时间基准（`#339`）。
@@ -3157,65 +3301,78 @@ impl YebanProjectV1 {
     /// 全工程实体身份唯一：轨/片段/音符/摆放/设备/自动化点/段落/场景/标记/路由边/路由节点
     /// 不得互相碰撞（路由节点允许与音轨同 id，因为它就是轨道路由图中的引用）。
     fn validate_unique_entity_ids(&self) -> Result<(), ModelError> {
-        let mut seen: BTreeMap<EntityId, &'static str> = BTreeMap::new();
-        let mut record = |id: EntityId, kind: &'static str| -> Result<(), ModelError> {
-            if let Some(previous) = seen.get(&id) {
-                let compatible = matches!(
-                    (*previous, kind),
-                    ("track", "routingNode") | ("routingNode", "track")
-                );
-                if !compatible {
-                    return Err(ModelError::duplicate_entity_id(id));
-                }
-            } else {
-                seen.insert(id, kind);
-            }
-            Ok(())
-        };
+        const KIND_OTHER: u8 = 0;
+        const KIND_TRACK: u8 = 1;
+        const KIND_ROUTING_NODE: u8 = 2;
+
+        let mut capacity = 1 + self.tracks.len() + self.clip_pool.len() + self.sections.len();
+        capacity += self.scenes.len() + self.markers.len() + self.routing_graph.edges.len();
+        capacity += self.routing_graph.nodes.len();
+        let mut seen: Vec<(EntityId, u8)> = Vec::with_capacity(capacity);
+
         if !self.id.is_nil() {
-            record(self.id, "project")?;
+            seen.push((self.id, KIND_OTHER));
         }
         for track in self.tracks.values() {
-            record(track.id, "track")?;
+            seen.push((track.id, KIND_TRACK));
             for device in &track.devices {
-                record(device.id, "device")?;
+                seen.push((device.id, KIND_OTHER));
             }
             for chain in &track.lane_chains {
                 for device in &chain.devices {
-                    record(device.id, "device")?;
+                    seen.push((device.id, KIND_OTHER));
                 }
             }
             for placement in track.clips.values() {
-                record(placement.id, "clipPlacement")?;
+                seen.push((placement.id, KIND_OTHER));
             }
             for lane in track.automation_lanes.values() {
                 for point in lane.points.values() {
-                    record(point.id, "automationPoint")?;
+                    seen.push((point.id, KIND_OTHER));
                 }
             }
         }
         for entry in self.clip_pool.values() {
-            record(entry.id, "clip")?;
+            seen.push((entry.id, KIND_OTHER));
             if let ClipContent::Midi { notes } = &entry.content {
+                seen.reserve(notes.len());
                 for note in notes.values() {
-                    record(note.id, "note")?;
+                    seen.push((note.id, KIND_OTHER));
                 }
             }
         }
         for section in self.sections.values() {
-            record(section.id, "section")?;
+            seen.push((section.id, KIND_OTHER));
         }
         for scene in self.scenes.values() {
-            record(scene.id, "scene")?;
+            seen.push((scene.id, KIND_OTHER));
         }
         for marker in &self.markers {
-            record(marker.id, "marker")?;
+            seen.push((marker.id, KIND_OTHER));
         }
         for edge in self.routing_graph.edges.values() {
-            record(edge.id, "routingEdge")?;
+            seen.push((edge.id, KIND_OTHER));
         }
-        for node in &self.routing_graph.nodes {
-            record(*node, "routingNode")?;
+        for &node in &self.routing_graph.nodes {
+            seen.push((node, KIND_ROUTING_NODE));
+        }
+
+        seen.sort_unstable_by_key(|&(id, kind)| (id, kind));
+        let mut i = 0usize;
+        while i + 1 < seen.len() {
+            let (id_a, kind_a) = seen[i];
+            let (id_b, kind_b) = seen[i + 1];
+            if id_a == id_b {
+                let compatible = (kind_a == KIND_TRACK && kind_b == KIND_ROUTING_NODE)
+                    || (kind_a == KIND_ROUTING_NODE && kind_b == KIND_TRACK);
+                if !compatible {
+                    return Err(ModelError::duplicate_entity_id(id_a));
+                }
+                if i + 2 < seen.len() && seen[i + 2].0 == id_a {
+                    return Err(ModelError::duplicate_entity_id(id_a));
+                }
+            }
+            i += 1;
         }
         Ok(())
     }

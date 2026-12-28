@@ -559,15 +559,73 @@ fn decode_entities(value: &[u8]) -> String {
         .replace("&amp;", "&")
 }
 
-/// CRC-32（IEEE 802.3，反射多项式 `0xEDB88320`）—— 与 ZIP 条目的完整性字段同一算法。
+const CRC32_POLY: u32 = 0xedb8_8320;
+
+const fn build_crc32_table() -> [u32; 256] {
+    let mut table = [0u32; 256];
+    let mut i = 0usize;
+    while i < 256 {
+        let mut crc = i as u32;
+        let mut bit = 0;
+        while bit < 8 {
+            crc = if (crc & 1) == 1 {
+                (crc >> 1) ^ CRC32_POLY
+            } else {
+                crc >> 1
+            };
+            bit += 1;
+        }
+        table[i] = crc;
+        i += 1;
+    }
+    table
+}
+
+static CRC32_T0: [u32; 256] = build_crc32_table();
+
+const fn build_crc32_table_n(n: usize) -> [u32; 256] {
+    let mut table = [0u32; 256];
+    let mut i = 0usize;
+    while i < 256 {
+        let mut crc = CRC32_T0[i];
+        let mut step = 0;
+        while step < n {
+            crc = (crc >> 8) ^ CRC32_T0[(crc & 0xff) as usize];
+            step += 1;
+        }
+        table[i] = crc;
+        i += 1;
+    }
+    table
+}
+
+static CRC32_T1: [u32; 256] = build_crc32_table_n(1);
+static CRC32_T2: [u32; 256] = build_crc32_table_n(2);
+static CRC32_T3: [u32; 256] = build_crc32_table_n(3);
+static CRC32_T4: [u32; 256] = build_crc32_table_n(4);
+static CRC32_T5: [u32; 256] = build_crc32_table_n(5);
+static CRC32_T6: [u32; 256] = build_crc32_table_n(6);
+static CRC32_T7: [u32; 256] = build_crc32_table_n(7);
+
+/// CRC-32（IEEE 802.3，反射多项式 `0xEDB88320`，slice-by-8 查表）。
 fn crc32(bytes: &[u8]) -> u32 {
     let mut crc = 0xffff_ffffu32;
-    for byte in bytes {
-        crc ^= u32::from(*byte);
-        for _ in 0..8 {
-            let mask = (crc & 1).wrapping_neg();
-            crc = (crc >> 1) ^ (0xedb8_8320 & mask);
-        }
+    let (chunks, rem) = bytes.as_chunks::<8>();
+    for chunk in chunks {
+        let lo = u32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]);
+        let hi = u32::from_le_bytes([chunk[4], chunk[5], chunk[6], chunk[7]]);
+        crc ^= lo;
+        crc = CRC32_T7[(crc & 0xff) as usize]
+            ^ CRC32_T6[((crc >> 8) & 0xff) as usize]
+            ^ CRC32_T5[((crc >> 16) & 0xff) as usize]
+            ^ CRC32_T4[((crc >> 24) & 0xff) as usize]
+            ^ CRC32_T3[(hi & 0xff) as usize]
+            ^ CRC32_T2[((hi >> 8) & 0xff) as usize]
+            ^ CRC32_T1[((hi >> 16) & 0xff) as usize]
+            ^ CRC32_T0[((hi >> 24) & 0xff) as usize];
+    }
+    for &byte in rem {
+        crc = (crc >> 8) ^ CRC32_T0[((crc ^ u32::from(byte)) & 0xff) as usize];
     }
     !crc
 }
