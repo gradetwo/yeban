@@ -9015,10 +9015,55 @@ pub(super) fn persist_cycle_range(
     }
 }
 
+/// 零 `ViewState` 重建计算选中剪辑摆放的 tick 跨度（与 `ViewState::clip_selection_tick_span()` 逐字一致）。
+fn project_clip_selection_tick_span(
+    project: &yeban_model::YebanProjectV1,
+    selected_placement_ids: &[String],
+) -> Option<(u64, u64)> {
+    if selected_placement_ids.is_empty() {
+        return None;
+    }
+    let wanted: std::collections::HashSet<yeban_model::EntityId> = selected_placement_ids
+        .iter()
+        .filter_map(|id| id.parse::<yeban_model::EntityId>().ok())
+        .collect();
+    if wanted.is_empty() {
+        return None;
+    }
+    let mut span: Option<(u64, u64)> = None;
+    for track in project.tracks.values() {
+        if wanted.len() * 4 < track.clips.len() {
+            for &pid in &wanted {
+                if let Some(placement) = track.clips.get(&pid) {
+                    let s = placement.start_tick;
+                    let e = s.saturating_add(placement.duration_ticks);
+                    span = Some(match span {
+                        None => (s, e),
+                        Some((lo, hi)) => (lo.min(s), hi.max(e)),
+                    });
+                }
+            }
+        } else {
+            for (&pid, placement) in &track.clips {
+                if !wanted.contains(&pid) {
+                    continue;
+                }
+                let s = placement.start_tick;
+                let e = s.saturating_add(placement.duration_ticks);
+                span = Some(match span {
+                    None => (s, e),
+                    Some((lo, hi)) => (lo.min(s), hi.max(e)),
+                });
+            }
+        }
+    }
+    span
+}
+
 /// 「按选区设循环」的落点：把选中剪辑的 tick 跨度写进 `cycle-start/end-ticks`。
 pub(super) fn apply_loop_range_from_selection(
     ui: &MainWindow,
-    view: &ViewState,
+    fallback_view: &ViewState,
     port: Option<&UndoPort>,
 ) {
     use slint::Model as _;
@@ -9027,7 +9072,12 @@ pub(super) fn apply_loop_range_from_selection(
         .iter()
         .map(|id| id.to_string())
         .collect();
-    let Some((start, end)) = view.clip_selection_tick_span(&selected) else {
+    let span = port
+        .and_then(|p| {
+            p.with_project(|project| project_clip_selection_tick_span(project, &selected))
+        })
+        .unwrap_or_else(|| fallback_view.clip_selection_tick_span(&selected));
+    let Some((start, end)) = span else {
         report_notice(
             ui,
             &crate::tr!("未选中任何片段：请先在编曲区选中一个片段，再点「按选区设循环」。"),
@@ -9394,6 +9444,50 @@ pub fn wire_clip_scope(ui: &MainWindow, view: Rc<RefCell<ViewState>>, undo: Opti
     let undo_for_marquee = undo.clone();
     let view_for_toggle = view.clone();
     let undo_for_toggle = undo.clone();
+    #[allow(clippy::type_complexity)]
+    type ClipSelectViewCache = Rc<
+        RefCell<
+            Option<(
+                Option<String>,
+                u64,
+                TrackHeightLayout,
+                std::collections::HashSet<String>,
+                Rc<ViewState>,
+            )>,
+        >,
+    >;
+    fn resolve_clip_select_cached_view(
+        cache: &ClipSelectViewCache,
+        ui: &MainWindow,
+        port: Option<&Rc<UndoPort>>,
+        project: Option<&yeban_model::YebanProjectV1>,
+    ) -> Option<Rc<ViewState>> {
+        let key = port.and_then(|p| p.revision_key());
+        let tpp = roll_ticks_per_pixel(ui);
+        let layout = track_height_layout(ui);
+        let folded = super::tracks_mixer::automation_folded_element_ids(ui);
+        if let Some((ck, ct, cl, cf, v)) = cache.borrow().as_ref()
+            && *ck == key
+            && *ct == tpp
+            && *cl == layout
+            && *cf == folded
+        {
+            return Some(Rc::clone(v));
+        }
+        let fresh = match project {
+            Some(p) => project_with_view_state(p, ui).ok(),
+            None => port
+                .and_then(|p| p.with_project(|proj| project_with_view_state(proj, ui).ok()))
+                .flatten(),
+        }?;
+        let fresh = Rc::new(fresh);
+        *cache.borrow_mut() = Some((key, tpp, layout, folded, Rc::clone(&fresh)));
+        Some(fresh)
+    }
+    let clip_select_cache: ClipSelectViewCache = Rc::new(RefCell::new(None));
+    let cache_for_select = Rc::clone(&clip_select_cache);
+    let cache_for_toggle = Rc::clone(&clip_select_cache);
+    let cache_for_marquee = Rc::clone(&clip_select_cache);
     ui.on_clip_select(move |clip_ulid| {
         use slint::Model as _;
         let ui = upgrade_ui!(weak);
@@ -9438,15 +9532,11 @@ pub fn wire_clip_scope(ui: &MainWindow, view: Rc<RefCell<ViewState>>, undo: Opti
         ui.set_selected_clip_ulid(clip_ulid);
         let scroll = ui.get_roll_scroll_x();
         let width = slint::ComponentHandle::window(&ui).size().width as f32;
-        let fresh = undo_for_select
-            .as_ref()
-            .and_then(|port| {
-                port.with_project(|project| project_with_view_state(project, &ui).ok())
-            })
-            .flatten();
+        let fresh =
+            resolve_clip_select_cached_view(&cache_for_select, &ui, undo_for_select.as_ref(), None);
         let fallback_guard = fresh.is_none().then(|| view.borrow());
         let state: &ViewState = fresh
-            .as_ref()
+            .as_deref()
             .or(fallback_guard.as_deref())
             .expect("fresh or borrowed view state");
         apply_view_domains(
@@ -9491,10 +9581,15 @@ pub fn wire_clip_scope(ui: &MainWindow, view: Rc<RefCell<ViewState>>, undo: Opti
                 apply_clip_selection_with_region(&ui, &selected, &primary, project);
                 let scroll = ui.get_roll_scroll_x();
                 let width = slint::ComponentHandle::window(&ui).size().width as f32;
-                let fresh = project.and_then(|p| project_with_view_state(p, &ui).ok());
+                let fresh = resolve_clip_select_cached_view(
+                    &cache_for_toggle,
+                    &ui,
+                    undo_for_toggle.as_ref(),
+                    project,
+                );
                 let fallback_guard = fresh.is_none().then(|| view_for_toggle.borrow());
                 let state: &ViewState = fresh
-                    .as_ref()
+                    .as_deref()
                     .or(fallback_guard.as_deref())
                     .expect("fresh or borrowed view state");
                 apply_view_domains(
@@ -9526,9 +9621,17 @@ pub fn wire_clip_scope(ui: &MainWindow, view: Rc<RefCell<ViewState>>, undo: Opti
             let ui = try_upgrade_ui!(weak);
             ui.set_last_edit_surface("arrangement".into());
             let compute_marquee = |project: Option<&yeban_model::YebanProjectV1>| {
-                let fresh = project.and_then(|p| project_with_view_state(p, &ui).ok());
-                let snapshot = view_for_marquee.borrow().clone();
-                let state: &ViewState = fresh.as_ref().unwrap_or(&snapshot);
+                let fresh = resolve_clip_select_cached_view(
+                    &cache_for_marquee,
+                    &ui,
+                    undo_for_marquee.as_ref(),
+                    project,
+                );
+                let fallback_guard = fresh.is_none().then(|| view_for_marquee.borrow());
+                let state: &ViewState = fresh
+                    .as_deref()
+                    .or(fallback_guard.as_deref())
+                    .expect("fresh or borrowed view state");
                 let hits = clip_marquee_hits(state, x1, y1, x2, y2);
                 let mut selected: Vec<String> = if additive || subtractive {
                     ui.get_selected_clip_ulids()
@@ -9588,13 +9691,8 @@ pub fn wire_clip_scope(ui: &MainWindow, view: Rc<RefCell<ViewState>>, undo: Opti
         let weak = ui.as_weak();
         move || {
             let ui = try_upgrade_ui!(weak);
-            let fresh = undo_for_loop.as_ref().and_then(|port| {
-                port.with_project(|project| project_with_view_state(project, &ui).ok())
-                    .flatten()
-            });
-            let snapshot = view_for_loop.borrow().clone();
-            let state = fresh.as_ref().unwrap_or(&snapshot);
-            apply_loop_range_from_selection(&ui, state, undo_for_loop.as_deref());
+            let fallback = view_for_loop.borrow();
+            apply_loop_range_from_selection(&ui, &fallback, undo_for_loop.as_deref());
         }
     });
     ui.on_cycle_range_grab({

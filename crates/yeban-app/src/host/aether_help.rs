@@ -2142,6 +2142,46 @@ pub(super) fn dispatch_aether_command(ui: &MainWindow, cmd: &str, port: Option<&
     }
 }
 
+/// 零 `ViewState` 重建按 0-based 投影下标查找音符 ID（与 `ViewState::notes` 枚举/去重序逐位一致）。
+fn project_note_id_at_index(
+    project: &yeban_model::YebanProjectV1,
+    target_index: usize,
+) -> Option<yeban_model::EntityId> {
+    let midi_clip_count = project
+        .clip_pool
+        .values()
+        .filter(|entry| entry.content.notes().is_some())
+        .count();
+    if midi_clip_count == 0 {
+        return None;
+    }
+    if midi_clip_count == 1 {
+        let notes = project
+            .clip_pool
+            .values()
+            .find_map(|entry| entry.content.notes())?;
+        return notes.keys().nth(target_index).copied();
+    }
+    let mut seen: std::collections::HashSet<yeban_model::EntityId> =
+        std::collections::HashSet::with_capacity(target_index.saturating_add(1).min(4096));
+    let mut count = 0usize;
+    for entry in project.clip_pool.values() {
+        let Some(entry_notes) = entry.content.notes() else {
+            continue;
+        };
+        for &note_id in entry_notes.keys() {
+            if !seen.insert(note_id) {
+                continue;
+            }
+            if count == target_index {
+                return Some(note_id);
+            }
+            count += 1;
+        }
+    }
+    None
+}
+
 /// 从新 UI 的卷帘音符 id(1-based, 与卷帘投影的音符身份同源)解析工程里的音符身份。
 pub(super) fn aether_note_ref(
     ui: &MainWindow,
@@ -2163,10 +2203,8 @@ pub(super) fn aether_note_ref(
             .and_then(|s| s.as_str().parse::<yeban_model::EntityId>().ok())
         {
             ulid
-        } else if let Ok(live_view) = project_with_view_state(project, ui)
-            && let Some(nv) = live_view.notes.get(index)
-        {
-            nv.id.parse::<yeban_model::EntityId>().ok()?
+        } else if let Some(ulid) = project_note_id_at_index(project, index) {
+            ulid
         } else {
             fallback_view
                 .notes
@@ -2175,10 +2213,8 @@ pub(super) fn aether_note_ref(
                 .parse::<yeban_model::EntityId>()
                 .ok()?
         }
-    } else if let Ok(live_view) = project_with_view_state(project, ui)
-        && let Some(nv) = live_view.notes.get(index)
-    {
-        nv.id.parse::<yeban_model::EntityId>().ok()?
+    } else if let Some(ulid) = project_note_id_at_index(project, index) {
+        ulid
     } else if let Some(ulid) = ui
         .get_note_ulids()
         .row_data(index)

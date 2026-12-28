@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use yeban_model::AssetHash;
-use yeban_model::container::{ContainerLimits, read_project_document_header};
+use yeban_model::container::{ContainerLimits, read_project_document_header_from_reader};
 use yeban_model::project::ClipContent;
 
 /// 模板文件的后缀（与工程文件相同 —— 模板就是工程文件）。
@@ -426,10 +426,13 @@ fn inspect_template_container(path: &Path) -> Result<(), String> {
     {
         return hit.clone();
     }
-    let bytes = std::fs::read(path).map_err(|error| crate::trf!("读取工程容器失败：{}", error))?;
-    let outcome = read_project_document_header(&bytes, &ContainerLimits::default())
-        .map(|_header| ())
-        .map_err(|error| crate::trf!("不是可读的工程容器：{}", error));
+    let file =
+        std::fs::File::open(path).map_err(|error| crate::trf!("读取工程容器失败：{}", error))?;
+    let mut reader = std::io::BufReader::new(file);
+    let outcome =
+        read_project_document_header_from_reader(&mut reader, &ContainerLimits::default())
+            .map(|_header| ())
+            .map_err(|error| crate::trf!("不是可读的工程容器：{}", error));
     if let Some(key) = cache_key
         && let Ok(mut guard) = cache.lock()
     {

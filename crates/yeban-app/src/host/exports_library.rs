@@ -10455,6 +10455,82 @@ pub(super) fn apply_action(
     }
 }
 
+/// 零 `ViewState` 重建计算选中音符的 tick 跨度（与 `ViewState::selection_tick_span()` 逐字一致）。
+fn project_selection_tick_span(
+    project: &yeban_model::YebanProjectV1,
+    selected_ulids: &[String],
+) -> Option<(u64, u64)> {
+    if selected_ulids.is_empty() {
+        return None;
+    }
+    let wanted: std::collections::HashSet<yeban_model::EntityId> = selected_ulids
+        .iter()
+        .filter_map(|id| id.parse::<yeban_model::EntityId>().ok())
+        .collect();
+    if wanted.is_empty() {
+        return None;
+    }
+    let mut clip_starts: Option<std::collections::HashMap<yeban_model::EntityId, u64>> = None;
+    let mut span: Option<(u64, u64)> = None;
+    for entry in project.clip_pool.values() {
+        let Some(notes) = entry.content.notes() else {
+            continue;
+        };
+        let mut matched_in_clip = false;
+        let mut clip_span: Option<(u64, u64)> = None;
+        if wanted.len() * 8 < notes.len() {
+            for &note_id in &wanted {
+                if let Some(note) = notes.get(&note_id) {
+                    let s = note.start_tick;
+                    let e = s.saturating_add(note.duration_ticks);
+                    clip_span = Some(match clip_span {
+                        None => (s, e),
+                        Some((lo, hi)) => (lo.min(s), hi.max(e)),
+                    });
+                    matched_in_clip = true;
+                }
+            }
+        } else {
+            for (&note_id, note) in notes {
+                if !wanted.contains(&note_id) {
+                    continue;
+                }
+                let s = note.start_tick;
+                let e = s.saturating_add(note.duration_ticks);
+                clip_span = Some(match clip_span {
+                    None => (s, e),
+                    Some((lo, hi)) => (lo.min(s), hi.max(e)),
+                });
+                matched_in_clip = true;
+            }
+        }
+        if matched_in_clip && let Some((rel_s, rel_e)) = clip_span {
+            let starts = clip_starts.get_or_insert_with(|| {
+                let mut map: std::collections::HashMap<yeban_model::EntityId, u64> =
+                    std::collections::HashMap::new();
+                for track in project.tracks.values() {
+                    for placement in track.clips.values() {
+                        map.entry(placement.clip_id)
+                            .and_modify(|earliest| {
+                                *earliest = (*earliest).min(placement.start_tick);
+                            })
+                            .or_insert(placement.start_tick);
+                    }
+                }
+                map
+            });
+            let placement_start = starts.get(&entry.id).copied().unwrap_or(0);
+            let abs_s = placement_start.saturating_add(rel_s);
+            let abs_e = placement_start.saturating_add(rel_e);
+            span = Some(match span {
+                None => (abs_s, abs_e),
+                Some((lo, hi)) => (lo.min(abs_s), hi.max(abs_e)),
+            });
+        }
+    }
+    span
+}
+
 /// `Z`（选区撑满视口）/ `Shift+Z`（全曲总览）的**唯一**落点（纯宿主，走投影）。
 pub(super) fn zoom_action(ui: &MainWindow, port: &UndoPort, action: Action) -> bool {
     if !port.has_project() {
@@ -10469,13 +10545,9 @@ pub(super) fn zoom_action(ui: &MainWindow, port: &UndoPort, action: Action) -> b
     let current_tpp = crate::bridge::clamp_ticks_per_pixel(roll_ticks_per_pixel(ui));
     let span = match action {
         Action::ZoomToSelection => {
-            let Some(Ok(current)) =
-                port.with_project(|project| project_with_view_state(project, ui))
-            else {
-                return false;
-            };
             let selected = selected_ulids_vec(ui);
-            current.selection_tick_span(&selected)
+            port.with_project(|project| project_selection_tick_span(project, &selected))
+                .flatten()
         }
         _ => {
             let Some(end) = port.with_project(project_content_end_tick) else {

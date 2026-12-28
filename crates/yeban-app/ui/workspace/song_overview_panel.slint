@@ -132,76 +132,92 @@ export component SongOverviewPanel inherits Rectangle {
             height: parent.height;
             background: transparent;
 
-            for band-row in 8 : Rectangle {
+            if root.show-bands : Rectangle {
                 x: 0;
-                y: band-row * parent.height / 8;
+                y: 0;
                 width: parent.width;
-                height: parent.height / 8 + 1px;
-                visible: root.show-bands;
+                height: parent.height;
+                background: transparent;
+                for band-row in 8 : Rectangle {
+                    x: 0;
+                    y: band-row * parent.height / 8;
+                    width: parent.width;
+                    height: parent.height / 8 + 1px;
+                    for bucket in root.bucket-count : Rectangle {
+                        x: bucket * parent.width / root.bucket-count;
+                        y: 0;
+                        width: parent.width / root.bucket-count + 1px;
+                        height: parent.height;
+                        background: root.band-colors[root.bucket-source(bucket) * 8 + (7 - band-row)];
+                    }
+                }
+            }
+
+            if root.show-energy : Rectangle {
+                x: 0;
+                y: 0;
+                width: parent.width;
+                height: parent.height;
+                background: transparent;
+                for bucket in root.bucket-count : Rectangle {
+                    x: bucket * parent.width / root.bucket-count;
+                    y: parent.height - max(0.0, min(1.0, (root.lufs[root.bucket-source(bucket)] + 36.0) / 30.0)) * parent.height;
+                    width: parent.width / root.bucket-count + 1px;
+                    height: max(0.0, min(1.0, (root.lufs[root.bucket-source(bucket)] + 36.0) / 30.0)) * parent.height;
+                    background: Tokens.selection;
+                    opacity: 0.22;
+                }
+
+                for bucket in root.bucket-count : Rectangle {
+                    x: bucket * parent.width / root.bucket-count + 0.225 * parent.width / root.bucket-count;
+                    y: (1.0 - root.score-dyn[root.bucket-source(bucket)]) * (parent.height - 1.5px);
+                    width: 0.55 * parent.width / root.bucket-count;
+                    height: 1.5px;
+                    background: Tokens.skin-text-strong;
+                }
+            }
+
+            if root.show-tension : Rectangle {
+                x: 0;
+                y: 0;
+                width: parent.width;
+                height: parent.height;
+                background: transparent;
+                for bucket in root.bucket-count : Rectangle {
+                    x: bucket * parent.width / root.bucket-count;
+                    y: (1.0 - root.envelope-hi[root.bucket-source(bucket)]) * parent.height;
+                    width: parent.width / root.bucket-count + 1px;
+                    height: max(0.0, (root.envelope-hi[root.bucket-source(bucket)] - root.envelope-lo[root.bucket-source(bucket)])) * parent.height;
+                    background: Tokens.ink-1;
+                    opacity: 0.20;
+                    visible: root.envelope-lo[root.bucket-source(bucket)] >= 0.0;
+                }
+
                 for bucket in root.bucket-count : Rectangle {
                     x: bucket * parent.width / root.bucket-count;
                     y: 0;
                     width: parent.width / root.bucket-count + 1px;
                     height: parent.height;
-                    background: root.band-colors[root.bucket-source(bucket) * 8 + (7 - band-row)];
+                    background: Tokens.skin-mute;
+                    opacity: 0.18;
+                    visible: root.envelope-alert[root.bucket-source(bucket)];
                 }
-            }
 
-            for bucket in root.bucket-count : Rectangle {
-                x: bucket * parent.width / root.bucket-count;
-                y: parent.height - max(0.0, min(1.0, (root.lufs[root.bucket-source(bucket)] + 36.0) / 30.0)) * parent.height;
-                width: parent.width / root.bucket-count + 1px;
-                height: max(0.0, min(1.0, (root.lufs[root.bucket-source(bucket)] + 36.0) / 30.0)) * parent.height;
-                background: Tokens.selection;
-                opacity: 0.22;
-                visible: root.show-energy;
-            }
-
-            for bucket in root.bucket-count : Rectangle {
-                x: bucket * parent.width / root.bucket-count + 0.225 * parent.width / root.bucket-count;
-                y: (1.0 - root.score-dyn[root.bucket-source(bucket)]) * (parent.height - 1.5px);
-                width: 0.55 * parent.width / root.bucket-count;
-                height: 1.5px;
-                background: Tokens.skin-text-strong;
-                visible: root.show-energy;
-            }
-
-            for bucket in root.bucket-count : Rectangle {
-                x: bucket * parent.width / root.bucket-count;
-                y: (1.0 - root.envelope-hi[root.bucket-source(bucket)]) * parent.height;
-                width: parent.width / root.bucket-count + 1px;
-                height: max(0.0, (root.envelope-hi[root.bucket-source(bucket)] - root.envelope-lo[root.bucket-source(bucket)])) * parent.height;
-                background: Tokens.ink-1;
-                opacity: 0.20;
-                visible: root.show-tension && root.envelope-lo[root.bucket-source(bucket)] >= 0.0;
-            }
-
-            for bucket in root.bucket-count : Rectangle {
-                x: bucket * parent.width / root.bucket-count;
-                y: 0;
-                width: parent.width / root.bucket-count + 1px;
-                height: parent.height;
-                background: Tokens.skin-mute;
-                opacity: 0.18;
-                visible: root.show-tension && root.envelope-alert[root.bucket-source(bucket)];
-            }
-
-            for bucket in root.bucket-count : Rectangle {
-                x: bucket * parent.width / root.bucket-count;
-                y: max(0px, (1.0 - root.tension[root.bucket-source(bucket)]) * (parent.height - 2.5px) - 4px);
-                width: parent.width / root.bucket-count + 1px;
-                height: 10.5px;
-                background: Tokens.skin-inset;
-                opacity: 0.55;
-                visible: root.show-tension;
-            }
-            for bucket in root.bucket-count : Rectangle {
-                x: bucket * parent.width / root.bucket-count;
-                y: (1.0 - root.tension[root.bucket-source(bucket)]) * (parent.height - 2.5px);
-                width: parent.width / root.bucket-count + 1px;
-                height: 2.5px;
-                background: root.tension-colors[root.bucket-source(bucket)];
-                visible: root.show-tension;
+                for bucket in root.bucket-count : Rectangle {
+                    x: bucket * parent.width / root.bucket-count;
+                    y: max(0px, (1.0 - root.tension[root.bucket-source(bucket)]) * (parent.height - 2.5px) - 4px);
+                    width: parent.width / root.bucket-count + 1px;
+                    height: 10.5px;
+                    background: Tokens.skin-inset;
+                    opacity: 0.55;
+                }
+                for bucket in root.bucket-count : Rectangle {
+                    x: bucket * parent.width / root.bucket-count;
+                    y: (1.0 - root.tension[root.bucket-source(bucket)]) * (parent.height - 2.5px);
+                    width: parent.width / root.bucket-count + 1px;
+                    height: 2.5px;
+                    background: root.tension-colors[root.bucket-source(bucket)];
+                }
             }
         }
 
@@ -364,30 +380,34 @@ export component SongOverviewPanel inherits Rectangle {
         accessible-id: "song-overview-density-strip";
         accessible-label: @tr("疏密条码与小节标尺");
 
-        for bucket in root.bucket-count : Rectangle {
-            x: bucket * parent.width / root.bucket-count;
+        if root.show-density : Rectangle {
+            x: 0;
             y: 0;
-            width: parent.width / root.bucket-count;
-            height: 8px;
-            background: Tokens.skin-meter-low;
-            opacity: root.density-duty[root.bucket-source(bucket)] * 0.25;
-            visible: root.show-density;
-        }
-        for bucket in root.bucket-count : Rectangle {
-            x: bucket * parent.width / root.bucket-count;
-            y: 8px - root.density-pitched[root.bucket-source(bucket)] * 8px;
-            width: parent.width / root.bucket-count;
-            height: root.density-pitched[root.bucket-source(bucket)] * 8px;
-            background: Tokens.skin-meter-low;
-            visible: root.show-density;
-        }
-        for bucket in root.bucket-count : Rectangle {
-            x: bucket * parent.width / root.bucket-count;
-            y: 14px - root.density-perc[root.bucket-source(bucket)] * 6px;
-            width: parent.width / root.bucket-count;
-            height: root.density-perc[root.bucket-source(bucket)] * 6px;
-            background: Tokens.skin-mute;
-            visible: root.show-density;
+            width: parent.width;
+            height: parent.height;
+            background: transparent;
+            for bucket in root.bucket-count : Rectangle {
+                x: bucket * parent.width / root.bucket-count;
+                y: 0;
+                width: parent.width / root.bucket-count;
+                height: 8px;
+                background: Tokens.skin-meter-low;
+                opacity: root.density-duty[root.bucket-source(bucket)] * 0.25;
+            }
+            for bucket in root.bucket-count : Rectangle {
+                x: bucket * parent.width / root.bucket-count;
+                y: 8px - root.density-pitched[root.bucket-source(bucket)] * 8px;
+                width: parent.width / root.bucket-count;
+                height: root.density-pitched[root.bucket-source(bucket)] * 8px;
+                background: Tokens.skin-meter-low;
+            }
+            for bucket in root.bucket-count : Rectangle {
+                x: bucket * parent.width / root.bucket-count;
+                y: 14px - root.density-perc[root.bucket-source(bucket)] * 6px;
+                width: parent.width / root.bucket-count;
+                height: root.density-perc[root.bucket-source(bucket)] * 6px;
+                background: Tokens.skin-mute;
+            }
         }
 
         for _[section-index] in root.section-names : Rectangle {
