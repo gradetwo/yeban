@@ -970,6 +970,432 @@ fn amplitude_to_dbtp(amplitude: f32) -> f32 {
     }
 }
 
+
+/// 发行前五维质检单项状态。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PreflightStatus {
+    /// 符合工业级发行标准。
+    Pass,
+    /// 可发行但建议复核微调。
+    Warn,
+    /// 存在硬性发行风险（削波、严重反相、缺失采样或插件崩溃旁路）。
+    Fail,
+}
+
+/// 发行前五维质检的单条检查项。
+#[derive(Clone, Debug, PartialEq)]
+pub struct ReleasePreflightCheck {
+    /// 稳定检查项 ID（`true_peak` / `streaming_loudness` / `dc_and_silence` / `mono_compat` / `project_integrity`）。
+    pub id: &'static str,
+    /// 检查状态。
+    pub status: PreflightStatus,
+    /// 实测摘要与可执行建议。
+    pub detail: String,
+}
+
+/// 工业级发行前五维体检报告（借鉴 HEMe 五环节交付标准）。
+#[derive(Clone, Debug, PartialEq)]
+pub struct ReleasePreflightReport {
+    /// 整体结论（取五项中的最差状态）。
+    pub overall: PreflightStatus,
+    /// 实测母带响度与真峰值（若音频有效）。
+    pub loudness: Option<MasterLoudness>,
+    /// 预计在 −14 LUFS 流媒体平台（Spotify/B站/Apple Music）的响度压低量（dB，`<= 0.0`）。
+    pub streaming_penalty_db: f32,
+    /// 立体声 L/R 相关系数（`[-1.0, 1.0]`）。
+    pub stereo_correlation: f32,
+    /// 最大通道直流偏置（线性绝对值）。
+    pub max_dc_offset: f32,
+    /// 头部静音时长（秒）。
+    pub leading_silence_sec: f32,
+    /// 尾部静音时长（秒）。
+    pub trailing_silence_sec: f32,
+    /// 五项明细检查结果。
+    pub checks: Vec<ReleasePreflightCheck>,
+}
+
+/// 对立体声母带缓冲执行“工业级发行前五维体检”：
+/// 1. 真峰值上限（≤ −1.0 dBTP）
+/// 2. 流媒体 −14 LUFS 响度惩罚与 LRA 动态范围
+/// 3. 直流偏置（DC Offset）与首尾静音裁切提示
+/// 4. 单声道兼容性（L/R 相位相关系数）
+/// 5. 工程完整性（缺失采样数 / 崩溃旁路插件数）
+#[must_use]
+pub fn evaluate_release_preflight(
+    sample_rate: u32,
+    left: &[f32],
+    right: &[f32],
+    missing_assets: usize,
+    bypassed_crashed_plugins: usize,
+) -> ReleasePreflightReport {
+    let n = left.len().min(right.len());
+    let sr = sample_rate.max(1) as f32;
+    let loudness = if n > 0 {
+        measure_master(sample_rate, &left[..n], &right[..n])
+    } else {
+        None
+    };
+
+    // 1. True Peak
+    let tp_check = match loudness {
+        Some(m) if m.true_peak_dbtp.is_finite() => {
+            if m.true_peak_dbtp <= DEFAULT_TRUE_PEAK_CEILING_DBTP {
+                ReleasePreflightCheck {
+                    id: "true_peak",
+                    status: PreflightStatus::Pass,
+                    detail: format!("True Peak {:.2} dBTP (<= -1.0 dBTP)", m.true_peak_dbtp),
+                }
+            } else if m.true_peak_dbtp <= -0.1 {
+                ReleasePreflightCheck {
+                    id: "true_peak",
+                    status: PreflightStatus::Warn,
+                    detail: format!(
+                        "True Peak {:.2} dBTP exceeds -1.0 dBTP streaming ceiling; AAC/Opus transcode may clip",
+                        m.true_peak_dbtp
+                    ),
+                }
+            } else {
+                ReleasePreflightCheck {
+                    id: "true_peak",
+                    status: PreflightStatus::Fail,
+                    detail: format!(
+                        "True Peak {:.2} dBTP is clipping (> -0.1 dBTP); lower limiter ceiling to -1.0 dBTP",
+                        m.true_peak_dbtp
+                    ),
+                }
+            }
+        }
+        _ => ReleasePreflightCheck {
+            id: "true_peak",
+            status: PreflightStatus::Warn,
+            detail: "Audio buffer is silent or empty".to_owned(),
+        },
+    };
+
+    // 2. Streaming loudness & penalty
+    let streaming_penalty_db = match loudness {
+        Some(m) if m.integrated_lufs.is_finite() => (STREAMING_TARGET_LUFS - m.integrated_lufs).min(0.0),
+        _ => 0.0,
+    };
+    let loud_check = match loudness {
+        Some(m) if m.integrated_lufs.is_finite() => {
+            let lra_note = m
+                .loudness_range_lu
+                .map(|r| format!(", LRA {r:.1} LU"))
+                .unwrap_or_default();
+            if m.integrated_lufs > -7.0 {
+                ReleasePreflightCheck {
+                    id: "streaming_loudness",
+                    status: PreflightStatus::Warn,
+                    detail: format!(
+                        "Integrated {:.1} LUFS{lra_note}; -14 LUFS platforms will turn down by {:.1} dB",
+                        m.integrated_lufs, streaming_penalty_db
+                    ),
+                }
+            } else if m.integrated_lufs < -22.0 {
+                ReleasePreflightCheck {
+                    id: "streaming_loudness",
+                    status: PreflightStatus::Warn,
+                    detail: format!(
+                        "Integrated {:.1} LUFS{lra_note} is quiet for streaming (-14 LUFS target)",
+                        m.integrated_lufs
+                    ),
+                }
+            } else {
+                ReleasePreflightCheck {
+                    id: "streaming_loudness",
+                    status: PreflightStatus::Pass,
+                    detail: format!(
+                        "Integrated {:.1} LUFS{lra_note} (-14 LUFS delta {:.1} dB)",
+                        m.integrated_lufs, streaming_penalty_db
+                    ),
+                }
+            }
+        }
+        _ => ReleasePreflightCheck {
+            id: "streaming_loudness",
+            status: PreflightStatus::Warn,
+            detail: "Integrated loudness unmeasurable".to_owned(),
+        },
+    };
+
+    // 3. DC offset + leading/trailing silence
+    let mut sum_l = 0.0f64;
+    let mut sum_r = 0.0f64;
+    let silence_thresh = 1e-4f32; // -80 dBFS
+    let mut first_active = None;
+    let mut last_active = 0usize;
+    for i in 0..n {
+        let l = left[i];
+        let r = right[i];
+        sum_l += f64::from(l);
+        sum_r += f64::from(r);
+        if l.abs() > silence_thresh || r.abs() > silence_thresh {
+            if first_active.is_none() {
+                first_active = Some(i);
+            }
+            last_active = i;
+        }
+    }
+    let dc_l = if n > 0 { (sum_l / n as f64).abs() as f32 } else { 0.0 };
+    let dc_r = if n > 0 { (sum_r / n as f64).abs() as f32 } else { 0.0 };
+    let max_dc_offset = dc_l.max(dc_r);
+    let leading_silence_sec = first_active.unwrap_or(n) as f32 / sr;
+    let trailing_silence_sec = if first_active.is_some() {
+        (n.saturating_sub(last_active + 1)) as f32 / sr
+    } else {
+        n as f32 / sr
+    };
+    let dc_check = if max_dc_offset > 0.01 {
+        ReleasePreflightCheck {
+            id: "dc_and_silence",
+            status: PreflightStatus::Fail,
+            detail: format!(
+                "High DC offset ({max_dc_offset:.4}); insert 20-30 Hz HPF on master. Silence: head {leading_silence_sec:.2}s / tail {trailing_silence_sec:.2}s"
+            ),
+        }
+    } else if max_dc_offset > 0.002 || leading_silence_sec > 2.0 || trailing_silence_sec > 5.0 {
+        ReleasePreflightCheck {
+            id: "dc_and_silence",
+            status: PreflightStatus::Warn,
+            detail: format!(
+                "DC offset {max_dc_offset:.4}; head silence {leading_silence_sec:.2}s / tail silence {trailing_silence_sec:.2}s (consider trimming)"
+            ),
+        }
+    } else {
+        ReleasePreflightCheck {
+            id: "dc_and_silence",
+            status: PreflightStatus::Pass,
+            detail: format!(
+                "DC offset {max_dc_offset:.4}; head {leading_silence_sec:.2}s / tail {trailing_silence_sec:.2}s"
+            ),
+        }
+    };
+
+    // 4. Mono compatibility / stereo correlation
+    let mut dot = 0.0f64;
+    let mut energy_l = 0.0f64;
+    let mut energy_r = 0.0f64;
+    for i in 0..n {
+        let l = f64::from(left[i]);
+        let r = f64::from(right[i]);
+        dot += l * r;
+        energy_l += l * l;
+        energy_r += r * r;
+    }
+    let denom = (energy_l * energy_r).sqrt();
+    let stereo_correlation = if denom > 1e-12 {
+        (dot / denom).clamp(-1.0, 1.0) as f32
+    } else {
+        1.0
+    };
+    let mono_check = if stereo_correlation < 0.0 {
+        ReleasePreflightCheck {
+            id: "mono_compat",
+            status: PreflightStatus::Fail,
+            detail: format!(
+                "Negative stereo correlation ({stereo_correlation:.2}); severe mono phase cancellation"
+            ),
+        }
+    } else if stereo_correlation < 0.25 {
+        ReleasePreflightCheck {
+            id: "mono_compat",
+            status: PreflightStatus::Warn,
+            detail: format!(
+                "Low stereo correlation ({stereo_correlation:.2}); verify mono playback and mono-make <120 Hz"
+            ),
+        }
+    } else {
+        ReleasePreflightCheck {
+            id: "mono_compat",
+            status: PreflightStatus::Pass,
+            detail: format!("Stereo correlation {stereo_correlation:.2} (mono-compatible)"),
+        }
+    };
+
+    // 5. Project integrity
+    let integrity_check = if missing_assets > 0 || bypassed_crashed_plugins > 0 {
+        ReleasePreflightCheck {
+            id: "project_integrity",
+            status: PreflightStatus::Fail,
+            detail: format!(
+                "{missing_assets} missing sample asset(s), {bypassed_crashed_plugins} crashed/auto-bypassed plugin(s)"
+            ),
+        }
+    } else {
+        ReleasePreflightCheck {
+            id: "project_integrity",
+            status: PreflightStatus::Pass,
+            detail: "All sample assets resolved and no crashed plugins".to_owned(),
+        }
+    };
+
+    let checks = vec![tp_check, loud_check, dc_check, mono_check, integrity_check];
+    let overall = checks.iter().fold(PreflightStatus::Pass, |acc, c| match (acc, c.status) {
+        (PreflightStatus::Fail, _) | (_, PreflightStatus::Fail) => PreflightStatus::Fail,
+        (PreflightStatus::Warn, _) | (_, PreflightStatus::Warn) => PreflightStatus::Warn,
+        _ => PreflightStatus::Pass,
+    });
+
+    ReleasePreflightReport {
+        overall,
+        loudness,
+        streaming_penalty_db,
+        stereo_correlation,
+        max_dc_offset,
+        leading_silence_sec,
+        trailing_silence_sec,
+        checks,
+    }
+}
+
+/// 短视频与流媒体衍生版本变速预设（Varispeed：变速同步变调 + 可选氛围混响 + 副歌切片）。
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct VarispeedExportOptions {
+    /// 播放速率倍率（`1.0` 原速，`1.15` Sped-Up / Nightcore，`0.85` Slowed）。
+    pub speed_ratio: f32,
+    /// 可选附加大厅混响干湿比（`0.0..=0.6`，Slowed + Reverb 常用 `0.25`）。
+    pub reverb_wet: f32,
+    /// 可选切片起点（秒，None 表示从头开始）。
+    pub slice_start_sec: Option<f32>,
+    /// 可选切片时长（秒，如 `15.0` 或 `30.0` 短视频 Hook，None 表示全长）。
+    pub slice_duration_sec: Option<f32>,
+}
+
+impl VarispeedExportOptions {
+    /// 经典 Sped-Up（+15% 变速变调，无额外混响）。
+    #[must_use]
+    pub const fn sped_up() -> Self {
+        Self {
+            speed_ratio: 1.15,
+            reverb_wet: 0.0,
+            slice_start_sec: None,
+            slice_duration_sec: None,
+        }
+    }
+
+    /// 经典 Slowed + Reverb（-15% 变速变调 + 25% 空间混响）。
+    #[must_use]
+    pub const fn slowed_reverb() -> Self {
+        Self {
+            speed_ratio: 0.85,
+            reverb_wet: 0.25,
+            slice_start_sec: None,
+            slice_duration_sec: None,
+        }
+    }
+
+    /// 30 秒短视频副歌 Hook 切片。
+    #[must_use]
+    pub const fn short_hook_30s(start_sec: f32) -> Self {
+        Self {
+            speed_ratio: 1.0,
+            reverb_wet: 0.0,
+            slice_start_sec: Some(start_sec),
+            slice_duration_sec: Some(30.0),
+        }
+    }
+}
+
+/// 对立体声母带执行离线 Varispeed（三次 Hermite 重采样）+ 可选 Schroeder 氛围混响 + 可选 Hook 切片与淡入淡出。
+#[must_use]
+pub fn render_varispeed_derivative(
+    sample_rate: u32,
+    left: &[f32],
+    right: &[f32],
+    options: VarispeedExportOptions,
+) -> (Vec<f32>, Vec<f32>) {
+    let n = left.len().min(right.len());
+    if n == 0 {
+        return (Vec::new(), Vec::new());
+    }
+    let sr = sample_rate.max(1) as f32;
+    let start_frame = options
+        .slice_start_sec
+        .map(|s| ((s.max(0.0) * sr) as usize).min(n))
+        .unwrap_or(0);
+    let end_frame = options
+        .slice_duration_sec
+        .map(|d| (start_frame + (d.max(0.0) * sr) as usize).min(n))
+        .unwrap_or(n);
+    if end_frame <= start_frame {
+        return (Vec::new(), Vec::new());
+    }
+    let src_l = &left[start_frame..end_frame];
+    let src_r = &right[start_frame..end_frame];
+    let ratio = if options.speed_ratio.is_finite() {
+        options.speed_ratio.clamp(0.5, 2.0)
+    } else {
+        1.0
+    };
+    let out_len = ((src_l.len() as f64) / f64::from(ratio)).round().max(1.0) as usize;
+    let mut out_l = Vec::with_capacity(out_len);
+    let mut out_r = Vec::with_capacity(out_len);
+
+    let hermite = |buf: &[f32], pos: f64| -> f32 {
+        let i1 = pos.floor() as isize;
+        let t = (pos - i1 as f64) as f32;
+        let sample_at = |idx: isize| -> f32 {
+            if idx < 0 {
+                buf[0]
+            } else if (idx as usize) >= buf.len() {
+                buf[buf.len() - 1]
+            } else {
+                buf[idx as usize]
+            }
+        };
+        let y0 = sample_at(i1 - 1);
+        let y1 = sample_at(i1);
+        let y2 = sample_at(i1 + 1);
+        let y3 = sample_at(i1 + 2);
+        let c0 = y1;
+        let c1 = 0.5 * (y2 - y0);
+        let c2 = y0 - 2.5 * y1 + 2.0 * y2 - 0.5 * y3;
+        let c3 = 0.5 * (y3 - y0) + 1.5 * (y1 - y2);
+        ((c3 * t + c2) * t + c1) * t + c0
+    };
+
+    for i in 0..out_len {
+        let pos = (i as f64) * f64::from(ratio);
+        out_l.push(hermite(src_l, pos));
+        out_r.push(hermite(src_r, pos));
+    }
+
+    // Optional lush ambient reverb for Slowed + Reverb
+    let wet = if options.reverb_wet.is_finite() {
+        options.reverb_wet.clamp(0.0, 0.6)
+    } else {
+        0.0
+    };
+    if wet > 1e-4 {
+        let mut rev = yeban_dsp::reverb::Reverb::new();
+        rev.set_sample_rate(sr);
+        rev.set_params(yeban_dsp::reverb::ReverbParams {
+            size: 0.85,
+            damp: 0.35,
+            mix: wet,
+            width: 0.9,
+            ..yeban_dsp::reverb::ReverbParams::default()
+        });
+        rev.process(&mut out_l, &mut out_r);
+    }
+
+    // 10 ms edge fade on sliced hooks to avoid clicks
+    if options.slice_start_sec.is_some() || options.slice_duration_sec.is_some() {
+        let fade = ((0.01 * sr) as usize).min(out_len / 4);
+        for i in 0..fade {
+            let g = i as f32 / fade.max(1) as f32;
+            out_l[i] *= g;
+            out_r[i] *= g;
+            let tail = out_len - 1 - i;
+            out_l[tail] *= g;
+            out_r[tail] *= g;
+        }
+    }
+
+    (out_l, out_r)
+}
+
 #[cfg(test)]
 mod interleaved_true_peak_tests {
     use super::*;
@@ -998,5 +1424,61 @@ mod interleaved_true_peak_tests {
             "streaming true peak {stream} must match full scan {}",
             full.true_peak_dbtp
         );
+    }
+
+    #[test]
+    fn release_preflight_catches_clipping_phase_dc_and_integrity() {
+        let sr = 48_000u32;
+        let n = 48_000usize;
+        // Healthy stereo sine at -12 dBFS
+        let mut l = Vec::with_capacity(n);
+        let mut r = Vec::with_capacity(n);
+        for i in 0..n {
+            let s = 0.25 * (2.0 * std::f32::consts::PI * 440.0 * (i as f32) / sr as f32).sin();
+            l.push(s);
+            r.push(s);
+        }
+        let ok = evaluate_release_preflight(sr, &l, &r, 0, 0);
+        assert_eq!(ok.overall, PreflightStatus::Pass, "healthy signal should pass: {:?}", ok.checks);
+        assert!(ok.stereo_correlation > 0.99);
+
+        // Broken signal: anti-phase + DC offset + missing asset
+        let l_bad: Vec<f32> = l.iter().map(|v| v + 0.05).collect();
+        let r_bad: Vec<f32> = r.iter().map(|v| -v).collect();
+        let bad = evaluate_release_preflight(sr, &l_bad, &r_bad, 2, 1);
+        assert_eq!(bad.overall, PreflightStatus::Fail);
+        assert!(bad.checks.iter().any(|c| c.id == "dc_and_silence" && c.status == PreflightStatus::Fail));
+        assert!(bad.checks.iter().any(|c| c.id == "mono_compat" && c.status == PreflightStatus::Fail));
+        assert!(bad.checks.iter().any(|c| c.id == "project_integrity" && c.status == PreflightStatus::Fail));
+    }
+
+    #[test]
+    fn varispeed_derivative_produces_expected_length_and_slice() {
+        let sr = 48_000u32;
+        let n = 48_000usize * 2; // 2 seconds
+        let l: Vec<f32> = (0..n)
+            .map(|i| 0.3 * (2.0 * std::f32::consts::PI * 440.0 * (i as f32) / sr as f32).sin())
+            .collect();
+        let r = l.clone();
+
+        let (fast_l, fast_r) = render_varispeed_derivative(sr, &l, &r, VarispeedExportOptions::sped_up());
+        assert_eq!(fast_l.len(), fast_r.len());
+        assert!(fast_l.len() < n && fast_l.len() > (n * 80 / 100));
+
+        let (slow_l, _) = render_varispeed_derivative(sr, &l, &r, VarispeedExportOptions::slowed_reverb());
+        assert!(slow_l.len() > n);
+
+        let (hook_l, _) = render_varispeed_derivative(
+            sr,
+            &l,
+            &r,
+            VarispeedExportOptions {
+                speed_ratio: 1.0,
+                reverb_wet: 0.0,
+                slice_start_sec: Some(0.5),
+                slice_duration_sec: Some(1.0),
+            },
+        );
+        assert_eq!(hook_l.len(), 48_000);
     }
 }

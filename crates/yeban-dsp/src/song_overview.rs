@@ -501,6 +501,12 @@ pub enum AnomalyType {
     PhaseCancellation,
     /// 直流偏置：连续 ≥ [`DIAGNOSTIC_MIN_BARS`] 小节存在明显 DC 偏置（`|mean| > 0.02`），吞噬动态余量并易致剪辑爆音。
     DcOffset,
+    /// 编曲注水 / 缺乏层次变化：连续 ≥ 8 小节张力波动极低且激活配器层数完全静止。
+    FlatArrangement,
+    /// 超低频淤积（Kick/Bass 打架）：Band 0 (20–90 Hz) 与 Band 1 (90–250 Hz) 持续高出中频均值 +6 dB 以上。
+    SubBassMud,
+    /// 副歌缺乏爆发反差：整曲 ≥ 16 小节但高潮段相对中位响度抬升不足 1.5 LU 且张力抬升不足 0.08。
+    LowChorusContrast,
 }
 
 impl AnomalyType {
@@ -514,6 +520,25 @@ impl AnomalyType {
             Self::ArrangementRepetition => "arrangement_repetition",
             Self::PhaseCancellation => "phase_cancellation",
             Self::DcOffset => "dc_offset",
+            Self::FlatArrangement => "flat_arrangement",
+            Self::SubBassMud => "sub_bass_mud",
+            Self::LowChorusContrast => "low_chorus_contrast",
+        }
+    }
+
+    /// 面向制作人的可执行修改建议（HEMe 式定向审听提示）。
+    #[must_use]
+    pub const fn actionable_hint(&self) -> &'static str {
+        match self {
+            Self::LowMidBuildup => "在非低音乐器上做 250–500 Hz 窄带衰减或高通，释放中低频清晰度。",
+            Self::CompressionSquash => "放宽母线压缩阈值/比率或减慢 Attack，保留瞬态与副歌动态反差。",
+            Self::EnvelopeDeviation => "对照目标段落张力曲线，通过增减配器层或滤波自动化收紧/推高能量。",
+            Self::ArrangementRepetition => "在重复段第 4/8 小节末端加入鼓花、停顿留白或高音区新动机打破听觉疲劳。",
+            Self::PhaseCancellation => "检查立体声扩展器/叠加音色反相，并对 120 Hz 以下低频收束为单声道。",
+            Self::DcOffset => "在源轨或母线最前端插入 20–30 Hz 高通滤波器消除直流偏置。",
+            Self::FlatArrangement => "连续多小节张力与配器无变化（疑似注水），建议每 4–8 小节切换织体、加滤波扫频或过门。",
+            Self::SubBassMud => "超低频与低中频堆积，建议检查 Kick 与 808/Bass 相位对齐、开启侧链避让并清理非低音轨 100 Hz 以下成分。",
+            Self::LowChorusContrast => "副歌相对主歌爆发力不足，建议主歌适当收窄频宽/减轨，副歌放开高频空气感与立体声宽度。",
         }
     }
 }
@@ -2746,11 +2771,20 @@ fn analyze_impl(
         &series.target_deviation,
         &series.section,
     ));
+    anomalies.extend(detect_flat_arrangement(
+        &series.tension,
+        &series.density_pitched_duty,
+    ));
     if let Some(audio_in) = audio {
         anomalies.extend(detect_low_mid_buildup(&series.bands_tilted_db));
+        anomalies.extend(detect_sub_bass_mud(&series.bands_tilted_db));
         anomalies.extend(detect_compression_squash(
             &series.score_dyn,
             &series.lufs_short,
+        ));
+        anomalies.extend(detect_low_chorus_contrast(
+            &series.lufs_short,
+            &series.tension,
         ));
         anomalies.extend(detect_stereo_phase_and_dc(audio_in, &tempo, &bar_bounds));
     }
@@ -2880,6 +2914,181 @@ fn detect_low_mid_buildup(bands: &[[f32; 8]]) -> Vec<Anomaly> {
             )
         },
     )
+}
+
+
+/// 编曲注水检测：连续 ≥ 8 小节张力波动极小（极差 < 0.06）且配器活跃度几乎静止。
+fn detect_flat_arrangement(tension: &[f32], orchestration: &[f32]) -> Vec<Anomaly> {
+    const MIN_FLAT_BARS: usize = 8;
+    let n = tension.len().min(orchestration.len());
+    if n < MIN_FLAT_BARS {
+        return Vec::new();
+    }
+    let mut out = Vec::new();
+    let mut start = 0usize;
+    while start + MIN_FLAT_BARS <= n {
+        // 跳过静音/空白段
+        if orchestration[start] <= 0.01 || !tension[start].is_finite() {
+            start += 1;
+            continue;
+        }
+        let mut t_min = tension[start];
+        let mut t_max = tension[start];
+        let mut o_min = orchestration[start];
+        let mut o_max = orchestration[start];
+        let mut end = start;
+        while end + 1 < n {
+            let nt = tension[end + 1];
+            let no = orchestration[end + 1];
+            if no <= 0.01 || !nt.is_finite() {
+                break;
+            }
+            let cand_t_min = t_min.min(nt);
+            let cand_t_max = t_max.max(nt);
+            let cand_o_min = o_min.min(no);
+            let cand_o_max = o_max.max(no);
+            if cand_t_max - cand_t_min < 0.06 && cand_o_max - cand_o_min < 0.02 {
+                t_min = cand_t_min;
+                t_max = cand_t_max;
+                o_min = cand_o_min;
+                o_max = cand_o_max;
+                end += 1;
+            } else {
+                break;
+            }
+        }
+        let run_len = end - start + 1;
+        if run_len >= MIN_FLAT_BARS {
+            out.push(Anomaly {
+                bars: [(start + 1) as u32, (end + 1) as u32],
+                anomaly_type: AnomalyType::FlatArrangement,
+                description: format!(
+                    "Bars {}-{} show flat arrangement ({run_len} bars, tension span {:.3}, static orchestration)",
+                    start + 1,
+                    end + 1,
+                    t_max - t_min
+                ),
+            });
+            start = end + 1;
+        } else {
+            start += 1;
+        }
+    }
+    out
+}
+
+/// 超低频/低中频淤积检测：Band 0 (20–90 Hz) + Band 1 (90–250 Hz) 均值连续 ≥ 4 小节高出中高频均值 > +6.0 dB。
+fn detect_sub_bass_mud(bands_tilted_db: &[[f32; 8]]) -> Vec<Anomaly> {
+    const MIN_BARS: usize = 4;
+    const EXCESS_DB_THRESHOLD: f32 = 6.0;
+    let mut out = Vec::new();
+    let mut run_start: Option<usize> = None;
+    let mut peak_excess = 0.0f32;
+    for (idx, b) in bands_tilted_db.iter().enumerate() {
+        let low_valid = b[0] > BAND_DB_NO_READING + 1.0 && b[1] > BAND_DB_NO_READING + 1.0;
+        let mid_vals: Vec<f32> = b[3..7]
+            .iter()
+            .copied()
+            .filter(|v| *v > BAND_DB_NO_READING + 1.0)
+            .collect();
+        let excess = if low_valid && !mid_vals.is_empty() {
+            let low_mean = 0.5 * (b[0] + b[1]);
+            let mid_mean = mid_vals.iter().sum::<f32>() / mid_vals.len() as f32;
+            low_mean - mid_mean
+        } else {
+            f32::NEG_INFINITY
+        };
+        if excess > EXCESS_DB_THRESHOLD {
+            if run_start.is_none() {
+                run_start = Some(idx);
+                peak_excess = excess;
+            } else {
+                peak_excess = peak_excess.max(excess);
+            }
+        } else if let Some(s) = run_start.take()
+            && idx - s >= MIN_BARS
+        {
+            out.push(Anomaly {
+                bars: [(s + 1) as u32, idx as u32],
+                anomaly_type: AnomalyType::SubBassMud,
+                description: format!(
+                    "Sub/Bass (20-250Hz) exceeds mid/presence average by +{peak_excess:.1} dB over bars {}-{}",
+                    s + 1,
+                    idx
+                ),
+            });
+        }
+    }
+    if let Some(s) = run_start {
+        let end = bands_tilted_db.len();
+        if end - s >= MIN_BARS {
+            out.push(Anomaly {
+                bars: [(s + 1) as u32, end as u32],
+                anomaly_type: AnomalyType::SubBassMud,
+                description: format!(
+                    "Sub/Bass (20-250Hz) exceeds mid/presence average by +{peak_excess:.1} dB over bars {}-{}",
+                    s + 1,
+                    end
+                ),
+            });
+        }
+    }
+    out
+}
+
+/// 副歌爆发反差不足检测：整曲有效音频 ≥ 16 小节，但最响 4 小节窗口相对中位响度抬升 < 1.5 LU 且张力抬升 < 0.08。
+fn detect_low_chorus_contrast(lufs_short: &[f32], tension: &[f32]) -> Vec<Anomaly> {
+    const MIN_SONG_BARS: usize = 16;
+    const WIN: usize = 4;
+    let n = lufs_short.len().min(tension.len());
+    if n < MIN_SONG_BARS {
+        return Vec::new();
+    }
+    let mut valid_lufs: Vec<f32> = lufs_short
+        .iter()
+        .copied()
+        .filter(|v| *v > NO_LOUDNESS_READING_LUFS + 1.0 && v.is_finite())
+        .collect();
+    if valid_lufs.len() < MIN_SONG_BARS {
+        return Vec::new();
+    }
+    valid_lufs.sort_by(|a, b| a.total_cmp(b));
+    let median_lufs = valid_lufs[valid_lufs.len() / 2];
+
+    let mut valid_t: Vec<f32> = tension.iter().copied().filter(|v| v.is_finite()).collect();
+    if valid_t.len() < MIN_SONG_BARS {
+        return Vec::new();
+    }
+    valid_t.sort_by(|a, b| a.total_cmp(b));
+    let median_t = valid_t[valid_t.len() / 2];
+
+    let mut best_lufs = f32::NEG_INFINITY;
+    let mut best_t = f32::NEG_INFINITY;
+    for w in 0..=(n - WIN) {
+        let slice_l = &lufs_short[w..w + WIN];
+        if slice_l.iter().all(|v| *v > NO_LOUDNESS_READING_LUFS + 1.0 && v.is_finite()) {
+            let mean_l = slice_l.iter().sum::<f32>() / WIN as f32;
+            best_lufs = best_lufs.max(mean_l);
+        }
+        let slice_t = &tension[w..w + WIN];
+        if slice_t.iter().all(|v| v.is_finite()) {
+            let mean_t = slice_t.iter().sum::<f32>() / WIN as f32;
+            best_t = best_t.max(mean_t);
+        }
+    }
+    let lufs_lift = best_lufs - median_lufs;
+    let tension_lift = best_t - median_t;
+    if lufs_lift.is_finite() && tension_lift.is_finite() && lufs_lift < 1.5 && tension_lift < 0.08 {
+        vec![Anomaly {
+            bars: [1, n as u32],
+            anomaly_type: AnomalyType::LowChorusContrast,
+            description: format!(
+                "Peak 4-bar lift over median is only +{lufs_lift:.1} LU and +{tension_lift:.2} tension across {n} bars"
+            ),
+        }]
+    } else {
+        Vec::new()
+    }
 }
 
 /// 总线压缩压扁（设计稿 §8.2）：连续 [`DIAGNOSTIC_MIN_BARS`] 小节窗口内谱面力度
@@ -3119,5 +3328,31 @@ mod envelope_section_boundary_tests {
             "{}",
             anomalies[1].description
         );
+    }
+
+    #[test]
+    fn hem_style_flat_arrangement_sub_mud_and_chorus_contrast_detectors() {
+        let flat_t = vec![0.42f32; 10];
+        let flat_o = vec![0.5f32; 10];
+        let flat = detect_flat_arrangement(&flat_t, &flat_o);
+        assert_eq!(flat.len(), 1);
+        assert_eq!(flat[0].anomaly_type, AnomalyType::FlatArrangement);
+        assert_eq!(flat[0].bars, [1, 10]);
+        assert!(!flat[0].anomaly_type.actionable_hint().is_empty());
+
+        let mut bands = vec![[-20.0f32; 8]; 6];
+        for b in &mut bands {
+            b[0] = -8.0;
+            b[1] = -9.0;
+        }
+        let mud = detect_sub_bass_mud(&bands);
+        assert_eq!(mud.len(), 1);
+        assert_eq!(mud[0].anomaly_type, AnomalyType::SubBassMud);
+
+        let lufs = vec![-11.0f32; 18];
+        let tens = vec![0.50f32; 18];
+        let contrast = detect_low_chorus_contrast(&lufs, &tens);
+        assert_eq!(contrast.len(), 1);
+        assert_eq!(contrast[0].anomaly_type, AnomalyType::LowChorusContrast);
     }
 }

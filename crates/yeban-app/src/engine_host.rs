@@ -4312,6 +4312,25 @@ impl EngineHost {
         self.monitor_controls.set_side(side);
     }
 
+    /// 设置控制室多终端声学翻译监听档位（仅监听输出，不写入离线导出）。
+    pub fn set_monitor_translation_profile(
+        &self,
+        profile: yeban_engine::mixer::MonitorTranslationProfile,
+    ) {
+        self.monitor_controls.set_translation_profile(profile);
+    }
+
+    /// 开关控制室流媒体 −14 LUFS 响度惩罚预览。
+    pub fn set_monitor_streaming_norm_preview(&self, enabled: bool) {
+        self.monitor_controls.set_streaming_norm_preview(enabled);
+    }
+
+    /// 按当前实测积分响度更新控制室 −14 LUFS 预览衰减量。
+    pub fn update_monitor_streaming_penalty(&self, integrated_lufs: f32) {
+        self.monitor_controls
+            .update_streaming_penalty_from_lufs(integrated_lufs, -14.0);
+    }
+
     /// 监听总线选择写进引擎（MON A/B 回调的落点；`&self` 即可 —— 原子，⛔ 不需要
     pub fn set_monitor_bus(&self, bus: MonitorBus) {
         self.monitor_controls.set_bus(bus);

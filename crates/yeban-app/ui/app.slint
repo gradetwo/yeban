@@ -328,6 +328,8 @@ export component MainWindow inherits Window {
     in-out property <bool> control-room-talkback: false;
     in-out property <bool> control-room-talkback-dim: true;
     in-out property <bool> control-room-cue-on-main: false;
+    in-out property <string> control-room-translation-profile: "off";
+    in-out property <bool> control-room-streaming-norm: false;
 
     open-asset-pool => { root.show-lower-dock = true; root.apply-dock-tab("mixer"); }
 
@@ -409,6 +411,8 @@ export component MainWindow inherits Window {
     callback control-room-toggle-talkback();
     callback control-room-toggle-talkback-dim();
     callback control-room-toggle-cue-on-main();
+    callback control-room-set-translation-profile(string);
+    callback control-room-toggle-streaming-norm();
     callback track-cycle-input-routing(int);
     callback hot-swap-buffer-size(int);
     callback next-buffer-samples(int) -> int;
@@ -2979,6 +2983,8 @@ export component MainWindow inherits Window {
                     talkback-active <=> root.control-room-talkback;
                     talkback-dim <=> root.control-room-talkback-dim;
                     cue-on-main <=> root.control-room-cue-on-main;
+                    translation-profile <=> root.control-room-translation-profile;
+                    streaming-norm-preview <=> root.control-room-streaming-norm;
 
                     switch-monitor(name) => { root.monitor-switch(name); }
                     toggle-dim() => { root.control-room-toggle-dim(); }
@@ -2990,6 +2996,8 @@ export component MainWindow inherits Window {
                     toggle-talkback() => { root.control-room-toggle-talkback(); }
                     toggle-talkback-dim() => { root.control-room-toggle-talkback-dim(); }
                     toggle-cue-on-main() => { root.control-room-toggle-cue-on-main(); }
+                    set-translation-profile(p) => { root.control-room-set-translation-profile(p); }
+                    toggle-streaming-norm() => { root.control-room-toggle-streaming-norm(); }
                     execute-action(id) => { root.command-execute(id); }
                 }
             }

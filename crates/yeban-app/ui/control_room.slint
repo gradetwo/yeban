@@ -14,6 +14,8 @@ export component ControlRoomMeters inherits Rectangle {
     in-out property <bool> talkback-active: false;
     in-out property <bool> talkback-dim: true;
     in-out property <bool> cue-on-main: false;
+    in-out property <string> translation-profile: "off";
+    in-out property <bool> streaming-norm-preview: false;
     in-out property <float> master-meter-l: 0.68;
     in-out property <float> master-meter-r: 0.64;
     in-out property <bool> master-meter-over: false;
@@ -29,6 +31,8 @@ export component ControlRoomMeters inherits Rectangle {
     callback toggle-talkback();
     callback toggle-talkback-dim();
     callback toggle-cue-on-main();
+    callback set-translation-profile(string);
+    callback toggle-streaming-norm();
     callback execute-action(string);
 
     width: root.panel-width;
@@ -99,6 +103,14 @@ export component ControlRoomMeters inherits Rectangle {
                                 if root.cue-on-main {
                                     root.cue-on-main = false;
                                     root.toggle-cue-on-main();
+                                }
+                                if root.translation-profile != "off" {
+                                    root.translation-profile = "off";
+                                    root.set-translation-profile("off");
+                                }
+                                if root.streaming-norm-preview {
+                                    root.streaming-norm-preview = false;
+                                    root.toggle-streaming-norm();
                                 }
                                 root.execute-action("master-reset-fader");
                             }
@@ -712,6 +724,66 @@ export component ControlRoomMeters inherits Rectangle {
                 color: #ffffff;
                 horizontal-alignment: center;
                 vertical-alignment: center;
+            }
+        }
+
+        VerticalLayout {
+            spacing: 4px;
+            HorizontalLayout {
+                spacing: 3px;
+                for item in [
+                    { id: "off", label: "FLAT" },
+                    { id: "phone", label: "PHN" },
+                    { id: "car", label: "CAR" },
+                    { id: "earbuds", label: "BUD" },
+                    { id: "club_pa", label: "PA" },
+                ] : Rectangle {
+                    horizontal-stretch: 1;
+                    height: 20px;
+                    background: root.translation-profile == item.id ? Tokens.accent.with-alpha(0.28) : (Tokens.texture-physical ? Tokens.raised-brush : Tokens.bg-panel);
+                    border-radius: 3px;
+                    border-width: 1px;
+                    border-color: root.translation-profile == item.id ? Tokens.accent : Theme.border-subtle;
+                    Text {
+                        text: item.label;
+                        font-family: Tokens.font-mono;
+                        font-size: 8.5px;
+                        font-weight: root.translation-profile == item.id ? 700 : 500;
+                        color: root.translation-profile == item.id ? Tokens.accent : Tokens.skin-text-dim;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    TouchArea {
+                        mouse-cursor: MouseCursor.pointer;
+                        clicked => {
+                            root.translation-profile = item.id;
+                            root.set-translation-profile(item.id);
+                        }
+                    }
+                }
+            }
+            Rectangle {
+                height: 20px;
+                background: root.streaming-norm-preview ? Theme.status-warn.with-alpha(0.24) : (Tokens.texture-physical ? Tokens.raised-brush : Tokens.bg-panel);
+                border-radius: 3px;
+                border-width: 1px;
+                border-color: root.streaming-norm-preview ? Theme.status-warn : Theme.border-subtle;
+                Text {
+                    text: "-14 LUFS";
+                    font-family: Tokens.font-mono;
+                    font-size: 9px;
+                    font-weight: root.streaming-norm-preview ? 700 : 500;
+                    color: root.streaming-norm-preview ? Theme.status-warn : Tokens.skin-text-dim;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                TouchArea {
+                    mouse-cursor: MouseCursor.pointer;
+                    clicked => {
+                        root.streaming-norm-preview = !root.streaming-norm-preview;
+                        root.toggle-streaming-norm();
+                    }
+                }
             }
         }
 

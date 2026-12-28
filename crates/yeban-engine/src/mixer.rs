@@ -207,6 +207,65 @@ impl SoloMode {
     }
 }
 
+/// 多终端声学翻译监听档位（仅作用于控制室监听输出，绝不写入离线导出）。
+///
+/// 用于在不切换物理音箱的情况下，快速检查混音在手机外放、车载音响、
+/// 平价蓝牙耳机与夜店 PA（低频单声道）下的声学翻译度。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[repr(u8)]
+pub enum MonitorTranslationProfile {
+    /// 平直原始监听（旁路）。
+    #[default]
+    Off = 0,
+    /// 手机外放模拟：320 Hz 高通 + 2.2 kHz 鼻音中频凸起 + 7.5 kHz 低通 + 单声道折叠。
+    PhoneSpeaker = 1,
+    /// 车载音响模拟：68 Hz 座舱低频驻波凸起 + 420 Hz 中低频凹陷 + 9 kHz 高频衰减。
+    CarStereo = 2,
+    /// 平价蓝牙耳机模拟：95 Hz 高通 + 3.2 kHz 刺耳中高频凸起 + 12 kHz 低通。
+    BudgetEarbuds = 3,
+    /// 夜店 PA 模拟：140 Hz 以下低频收束为单声道 + 55 Hz 超低频轻度抬升。
+    ClubPa = 4,
+}
+
+impl MonitorTranslationProfile {
+    /// 从规范化名称解析（大小写不敏感）。
+    #[must_use]
+    pub fn from_name(name: &str) -> Option<Self> {
+        match name.trim().to_ascii_lowercase().as_str() {
+            "off" | "flat" | "none" => Some(Self::Off),
+            "phone" | "phone_speaker" => Some(Self::PhoneSpeaker),
+            "car" | "car_stereo" => Some(Self::CarStereo),
+            "earbuds" | "budget_earbuds" | "buds" => Some(Self::BudgetEarbuds),
+            "club" | "club_pa" | "pa" => Some(Self::ClubPa),
+            _ => None,
+        }
+    }
+
+    /// 规范化小写名称。
+    #[must_use]
+    pub const fn as_name(self) -> &'static str {
+        match self {
+            Self::Off => "off",
+            Self::PhoneSpeaker => "phone",
+            Self::CarStereo => "car",
+            Self::BudgetEarbuds => "earbuds",
+            Self::ClubPa => "club_pa",
+        }
+    }
+
+    /// 从原子 u8 位型还原（非法值兜底为 `Off`）。
+    #[must_use]
+    pub const fn from_u8(raw: u8) -> Self {
+        match raw {
+            1 => Self::PhoneSpeaker,
+            2 => Self::CarStereo,
+            3 => Self::BudgetEarbuds,
+            4 => Self::ClubPa,
+            _ => Self::Off,
+        }
+    }
+}
+
 /// 控制室监听开关（DIM / MONO / SIDE）与监听总线 A/B 的**跨线程共享态**。
 pub struct MonitorControls {
     dim: AtomicBool,
@@ -224,6 +283,9 @@ pub struct MonitorControls {
     cue_audition_on_main: AtomicBool,
     talkback_active: AtomicBool,
     talkback_dim: AtomicBool,
+    translation_profile: AtomicU8,
+    streaming_norm_preview: AtomicBool,
+    streaming_norm_gain: AtomicU32,
 }
 
 impl Default for MonitorControls {
@@ -245,6 +307,9 @@ impl Default for MonitorControls {
             cue_audition_on_main: AtomicBool::new(false),
             talkback_active: AtomicBool::new(false),
             talkback_dim: AtomicBool::new(true),
+            translation_profile: AtomicU8::new(MonitorTranslationProfile::Off as u8),
+            streaming_norm_preview: AtomicBool::new(false),
+            streaming_norm_gain: AtomicU32::new(1.0f32.to_bits()),
         }
     }
 }
@@ -291,6 +356,9 @@ impl MonitorControls {
         self.set_cue_audition_on_main(other.cue_audition_on_main());
         self.set_talkback_active(other.talkback_active());
         self.set_talkback_dim(other.talkback_dim());
+        self.set_translation_profile(other.translation_profile());
+        self.set_streaming_norm_preview(other.streaming_norm_preview());
+        self.set_streaming_norm_gain(other.streaming_norm_gain());
     }
 
     /// 选中监听总线（MON A / MON B 回调的落点）。
@@ -378,6 +446,57 @@ impl MonitorControls {
     #[must_use]
     pub fn side(&self) -> bool {
         self.side.load(Ordering::Relaxed)
+    }
+
+    /// 设置控制室多终端声学翻译模拟档位。
+    pub fn set_translation_profile(&self, profile: MonitorTranslationProfile) {
+        self.translation_profile
+            .store(profile as u8, Ordering::Relaxed);
+    }
+
+    /// 读取当前多终端声学翻译模拟档位。
+    #[must_use]
+    pub fn translation_profile(&self) -> MonitorTranslationProfile {
+        MonitorTranslationProfile::from_u8(self.translation_profile.load(Ordering::Relaxed))
+    }
+
+    /// 开关流媒体 −14 LUFS 响度惩罚实时监听预览。
+    pub fn set_streaming_norm_preview(&self, enabled: bool) {
+        self.streaming_norm_preview.store(enabled, Ordering::Relaxed);
+    }
+
+    /// 流媒体 −14 LUFS 响度惩罚预览是否开启。
+    #[must_use]
+    pub fn streaming_norm_preview(&self) -> bool {
+        self.streaming_norm_preview.load(Ordering::Relaxed)
+    }
+
+    /// 设置流媒体响度归一化监听增益（线性值，通常 `<= 1.0`，对应 −14 LUFS 压低量）。
+    pub fn set_streaming_norm_gain(&self, gain: f32) {
+        let clamped = if gain.is_finite() {
+            gain.clamp(0.0625, 2.0)
+        } else {
+            1.0
+        };
+        self.streaming_norm_gain
+            .store(clamped.to_bits(), Ordering::Relaxed);
+    }
+
+    /// 根据当前实测积分响度（LUFS）更新 −14 LUFS 流媒体响度惩罚增益（只衰减不抬升）。
+    pub fn update_streaming_penalty_from_lufs(&self, integrated_lufs: f32, target_lufs: f32) {
+        let gain = if integrated_lufs.is_finite() && target_lufs.is_finite() {
+            let delta_db = (target_lufs - integrated_lufs).min(0.0);
+            10.0f32.powf(delta_db / 20.0).clamp(0.0625, 1.0)
+        } else {
+            1.0
+        };
+        self.set_streaming_norm_gain(gain);
+    }
+
+    /// 读取当前流媒体响度预览线性增益。
+    #[must_use]
+    pub fn streaming_norm_gain(&self) -> f32 {
+        f32::from_bits(self.streaming_norm_gain.load(Ordering::Relaxed))
     }
 
     /// Set master control-room monitor level (linear gain, clamped >= 0).
@@ -632,6 +751,222 @@ pub fn crossfade_gains(t: f32) -> (f32, f32) {
     (c, s)
 }
 
+/// 零分配立体声 TDF-II 二阶 IIR 滤波器（供控制室声学翻译模拟专用）。
+#[derive(Clone, Copy, Debug)]
+struct StereoBiquad {
+    b0: f32,
+    b1: f32,
+    b2: f32,
+    a1: f32,
+    a2: f32,
+    z1_l: f32,
+    z2_l: f32,
+    z1_r: f32,
+    z2_r: f32,
+}
+
+impl StereoBiquad {
+    const fn bypass() -> Self {
+        Self {
+            b0: 1.0,
+            b1: 0.0,
+            b2: 0.0,
+            a1: 0.0,
+            a2: 0.0,
+            z1_l: 0.0,
+            z2_l: 0.0,
+            z1_r: 0.0,
+            z2_r: 0.0,
+        }
+    }
+
+    fn reset(&mut self) {
+        self.z1_l = 0.0;
+        self.z2_l = 0.0;
+        self.z1_r = 0.0;
+        self.z2_r = 0.0;
+    }
+
+    fn set_highpass(&mut self, sr: f32, freq: f32, q: f32) {
+        let w0 = core::f32::consts::TAU * (freq.clamp(20.0, sr * 0.45) / sr);
+        let (sin_w, cos_w) = libm::sincosf(w0);
+        let alpha = sin_w / (2.0 * q.max(0.1));
+        let a0 = 1.0 + alpha;
+        self.b0 = ((1.0 + cos_w) * 0.5) / a0;
+        self.b1 = -(1.0 + cos_w) / a0;
+        self.b2 = ((1.0 + cos_w) * 0.5) / a0;
+        self.a1 = (-2.0 * cos_w) / a0;
+        self.a2 = (1.0 - alpha) / a0;
+    }
+
+    fn set_lowpass(&mut self, sr: f32, freq: f32, q: f32) {
+        let w0 = core::f32::consts::TAU * (freq.clamp(20.0, sr * 0.45) / sr);
+        let (sin_w, cos_w) = libm::sincosf(w0);
+        let alpha = sin_w / (2.0 * q.max(0.1));
+        let a0 = 1.0 + alpha;
+        self.b0 = ((1.0 - cos_w) * 0.5) / a0;
+        self.b1 = (1.0 - cos_w) / a0;
+        self.b2 = ((1.0 - cos_w) * 0.5) / a0;
+        self.a1 = (-2.0 * cos_w) / a0;
+        self.a2 = (1.0 - alpha) / a0;
+    }
+
+    fn set_peaking(&mut self, sr: f32, freq: f32, q: f32, gain_db: f32) {
+        let w0 = core::f32::consts::TAU * (freq.clamp(20.0, sr * 0.45) / sr);
+        let (sin_w, cos_w) = libm::sincosf(w0);
+        let a = 10.0f32.powf(gain_db / 40.0);
+        let alpha = sin_w / (2.0 * q.max(0.1));
+        let a0 = 1.0 + alpha / a;
+        self.b0 = (1.0 + alpha * a) / a0;
+        self.b1 = (-2.0 * cos_w) / a0;
+        self.b2 = (1.0 - alpha * a) / a0;
+        self.a1 = (-2.0 * cos_w) / a0;
+        self.a2 = (1.0 - alpha / a) / a0;
+    }
+
+    fn set_high_shelf(&mut self, sr: f32, freq: f32, gain_db: f32) {
+        let w0 = core::f32::consts::TAU * (freq.clamp(20.0, sr * 0.45) / sr);
+        let (sin_w, cos_w) = libm::sincosf(w0);
+        let a = 10.0f32.powf(gain_db / 40.0);
+        let sqrt_a = a.sqrt();
+        let alpha = sin_w * 0.5 * ((a + 1.0 / a) * (1.0 / 0.707 - 1.0) + 2.0).max(0.0).sqrt();
+        let a0 = (a + 1.0) - (a - 1.0) * cos_w + 2.0 * sqrt_a * alpha;
+        self.b0 = (a * ((a + 1.0) + (a - 1.0) * cos_w + 2.0 * sqrt_a * alpha)) / a0;
+        self.b1 = (-2.0 * a * ((a - 1.0) + (a + 1.0) * cos_w)) / a0;
+        self.b2 = (a * ((a + 1.0) + (a - 1.0) * cos_w - 2.0 * sqrt_a * alpha)) / a0;
+        self.a1 = (2.0 * ((a - 1.0) - (a + 1.0) * cos_w)) / a0;
+        self.a2 = ((a + 1.0) - (a - 1.0) * cos_w - 2.0 * sqrt_a * alpha) / a0;
+    }
+
+    #[inline]
+    fn process_sample(&mut self, l: f32, r: f32) -> (f32, f32) {
+        let yl = self.b0 * l + self.z1_l;
+        self.z1_l = self.b1 * l - self.a1 * yl + self.z2_l;
+        self.z2_l = self.b2 * l - self.a2 * yl;
+
+        let yr = self.b0 * r + self.z1_r;
+        self.z1_r = self.b1 * r - self.a1 * yr + self.z2_r;
+        self.z2_r = self.b2 * r - self.a2 * yr;
+        (yl, yr)
+    }
+}
+
+/// 控制室多终端声学翻译滤波器组（纯栈上标量状态，实时回调零分配）。
+#[derive(Clone, Debug)]
+struct MonitorTranslationFilter {
+    sample_rate: f32,
+    active_profile: MonitorTranslationProfile,
+    stage1: StereoBiquad,
+    stage2: StereoBiquad,
+    stage3: StereoBiquad,
+    /// Club PA 140 Hz 低频收单声道一阶 Side 高通状态。
+    side_hp_prev_in: f32,
+    side_hp_prev_out: f32,
+    side_hp_alpha: f32,
+}
+
+impl MonitorTranslationFilter {
+    fn new(sample_rate: f32) -> Self {
+        let sr = sample_rate.max(8000.0);
+        let rc = 1.0 / (core::f32::consts::TAU * 140.0);
+        let dt = 1.0 / sr;
+        let side_hp_alpha = rc / (rc + dt);
+        Self {
+            sample_rate: sr,
+            active_profile: MonitorTranslationProfile::Off,
+            stage1: StereoBiquad::bypass(),
+            stage2: StereoBiquad::bypass(),
+            stage3: StereoBiquad::bypass(),
+            side_hp_prev_in: 0.0,
+            side_hp_prev_out: 0.0,
+            side_hp_alpha,
+        }
+    }
+
+    fn configure(&mut self, profile: MonitorTranslationProfile) {
+        if self.active_profile == profile {
+            return;
+        }
+        self.active_profile = profile;
+        self.stage1 = StereoBiquad::bypass();
+        self.stage2 = StereoBiquad::bypass();
+        self.stage3 = StereoBiquad::bypass();
+        self.side_hp_prev_in = 0.0;
+        self.side_hp_prev_out = 0.0;
+        let sr = self.sample_rate;
+        match profile {
+            MonitorTranslationProfile::Off => {}
+            MonitorTranslationProfile::PhoneSpeaker => {
+                self.stage1.set_highpass(sr, 320.0, 0.707);
+                self.stage2.set_peaking(sr, 2200.0, 1.8, 5.0);
+                self.stage3.set_lowpass(sr, 7500.0, 0.707);
+            }
+            MonitorTranslationProfile::CarStereo => {
+                self.stage1.set_peaking(sr, 68.0, 1.4, 5.5);
+                self.stage2.set_peaking(sr, 420.0, 1.0, -3.5);
+                self.stage3.set_high_shelf(sr, 9000.0, -3.0);
+            }
+            MonitorTranslationProfile::BudgetEarbuds => {
+                self.stage1.set_highpass(sr, 95.0, 0.707);
+                self.stage2.set_peaking(sr, 3200.0, 1.4, 3.5);
+                self.stage3.set_lowpass(sr, 12000.0, 0.707);
+            }
+            MonitorTranslationProfile::ClubPa => {
+                self.stage1.set_peaking(sr, 55.0, 1.1, 3.5);
+                self.stage2.set_lowpass(sr, 16000.0, 0.707);
+            }
+        }
+        self.stage1.reset();
+        self.stage2.reset();
+        self.stage3.reset();
+    }
+
+    fn process(&mut self, left: &mut [f32], right: &mut [f32], profile: MonitorTranslationProfile) {
+        self.configure(profile);
+        if profile == MonitorTranslationProfile::Off {
+            return;
+        }
+        let n = left.len().min(right.len());
+        match profile {
+            MonitorTranslationProfile::Off => {}
+            MonitorTranslationProfile::PhoneSpeaker => {
+                for i in 0..n {
+                    let m = 0.5 * (left[i] + right[i]);
+                    let (y1, _) = self.stage1.process_sample(m, m);
+                    let (y2, _) = self.stage2.process_sample(y1, y1);
+                    let (y3, _) = self.stage3.process_sample(y2, y2);
+                    left[i] = y3;
+                    right[i] = y3;
+                }
+            }
+            MonitorTranslationProfile::CarStereo | MonitorTranslationProfile::BudgetEarbuds => {
+                for i in 0..n {
+                    let (l1, r1) = self.stage1.process_sample(left[i], right[i]);
+                    let (l2, r2) = self.stage2.process_sample(l1, r1);
+                    let (l3, r3) = self.stage3.process_sample(l2, r2);
+                    left[i] = l3;
+                    right[i] = r3;
+                }
+            }
+            MonitorTranslationProfile::ClubPa => {
+                let a = self.side_hp_alpha;
+                for i in 0..n {
+                    // 140 Hz 以下 Side 声道高通滤除 -> 低频自动单声道化
+                    let mid = 0.5 * (left[i] + right[i]);
+                    let side = 0.5 * (left[i] - right[i]);
+                    let side_hp = a * (self.side_hp_prev_out + side - self.side_hp_prev_in);
+                    self.side_hp_prev_in = side;
+                    self.side_hp_prev_out = side_hp;
+                    let (l1, r1) = self.stage1.process_sample(mid + side_hp, mid - side_hp);
+                    let (l2, r2) = self.stage2.process_sample(l1, r1);
+                    left[i] = l2;
+                    right[i] = r2;
+                }
+            }
+        }
+    }
+}
+
 /// 控制室监听与输入监听的零分配逐样本平滑器组：
 /// 消除实时切换 DIM / MONO / SIDE / MUTE / A-B 监听总线或拖动监听音量时的爆音。
 #[derive(Clone, Debug)]
@@ -644,6 +979,8 @@ pub struct MonitorSmoothers {
     mono_mix: yeban_dsp::smoothing::ParamSmoother,
     side_mix: yeban_dsp::smoothing::ParamSmoother,
     cue_gain: yeban_dsp::smoothing::ParamSmoother,
+    streaming_gain: yeban_dsp::smoothing::ParamSmoother,
+    translation_filter: MonitorTranslationFilter,
 }
 
 impl MonitorSmoothers {
@@ -657,6 +994,8 @@ impl MonitorSmoothers {
         dim_gain.snap_to(1.0);
         let mut cue_gain = ParamSmoother::with_default_time(sample_rate);
         cue_gain.snap_to(1.0);
+        let mut streaming_gain = ParamSmoother::with_default_time(sample_rate);
+        streaming_gain.snap_to(1.0);
         Self {
             initialized: false,
             input_gain: ParamSmoother::with_default_time(sample_rate),
@@ -666,6 +1005,44 @@ impl MonitorSmoothers {
             mono_mix: ParamSmoother::with_default_time(sample_rate),
             side_mix: ParamSmoother::with_default_time(sample_rate),
             cue_gain,
+            streaming_gain,
+            translation_filter: MonitorTranslationFilter::new(sample_rate),
+        }
+    }
+
+        /// 施加多终端声学翻译模拟与 −14 LUFS 流媒体响度惩罚预览（仅控制室监听，零分配）。
+    pub fn apply_translation_and_streaming(
+        &mut self,
+        left: &mut [f32],
+        right: &mut [f32],
+        profile: MonitorTranslationProfile,
+        streaming_norm_preview: bool,
+        streaming_norm_gain: f32,
+    ) {
+        self.translation_filter.process(left, right, profile);
+        let target_gain = if streaming_norm_preview && streaming_norm_gain.is_finite() {
+            streaming_norm_gain.clamp(0.0625, 2.0)
+        } else {
+            1.0
+        };
+        self.streaming_gain.set_target(target_gain);
+        let n = left.len().min(right.len());
+        if self.streaming_gain.is_settled() {
+            let g = self.streaming_gain.value();
+            if (g - 1.0).abs() > 1e-6 {
+                for s in &mut left[..n] {
+                    *s *= g;
+                }
+                for s in &mut right[..n] {
+                    *s *= g;
+                }
+            }
+            return;
+        }
+        for (l, r) in left[..n].iter_mut().zip(&mut right[..n]) {
+            let g = self.streaming_gain.process();
+            *l *= g;
+            *r *= g;
         }
     }
 
@@ -983,5 +1360,95 @@ mod pan_and_monitor_tests {
         let mut r2 = [1.0_f32; 64];
         sm.apply_cue(&mut l2, &mut r2, 0.5, true);
         assert!(l2[0] > 0.45 && l2[63] < l2[0]);
+    }
+
+    #[test]
+    fn monitor_translation_profiles_and_streaming_norm_work_zero_alloc() {
+        let sr = 48_000.0;
+        let mut smoothers = MonitorSmoothers::new(sr);
+        // 60 Hz sub-bass sine wave
+        let n = 4096;
+        let mut l = vec![0.0f32; n];
+        let mut r = vec![0.0f32; n];
+        for i in 0..n {
+            let ph = core::f32::consts::TAU * 60.0 * (i as f32) / sr;
+            l[i] = ph.sin();
+            r[i] = -ph.sin(); // out of phase to test mono folding
+        }
+
+        // PhoneSpeaker: attenuates 60 Hz heavily AND folds to mono
+        let mut l_phone = l.clone();
+        let mut r_phone = r.clone();
+        smoothers.apply_translation_and_streaming(
+            &mut l_phone,
+            &mut r_phone,
+            MonitorTranslationProfile::PhoneSpeaker,
+            false,
+            1.0,
+        );
+        let phone_rms = (l_phone[n / 2..].iter().map(|x| x * x).sum::<f32>() / (n / 2) as f32).sqrt();
+        assert!(phone_rms < 0.05, "PhoneSpeaker should fold anti-phase & cut 60 Hz, got {phone_rms}");
+        assert!((l_phone[n - 1] - r_phone[n - 1]).abs() < 1e-6);
+
+        // CarStereo: boosts 68 Hz cabin resonance on in-phase 68 Hz sine
+        let mut l_car = vec![0.0f32; n];
+        let mut r_car = vec![0.0f32; n];
+        for i in 0..n {
+            let s = (core::f32::consts::TAU * 68.0 * (i as f32) / sr).sin() * 0.25;
+            l_car[i] = s;
+            r_car[i] = s;
+        }
+        let in_rms = (l_car[n / 2..].iter().map(|x| x * x).sum::<f32>() / (n / 2) as f32).sqrt();
+        smoothers.apply_translation_and_streaming(
+            &mut l_car,
+            &mut r_car,
+            MonitorTranslationProfile::CarStereo,
+            false,
+            1.0,
+        );
+        let car_rms = (l_car[n / 2..].iter().map(|x| x * x).sum::<f32>() / (n / 2) as f32).sqrt();
+        assert!(car_rms > in_rms * 1.4, "CarStereo should boost 68 Hz resonance: {car_rms} vs {in_rms}");
+
+        // ClubPa: attenuates 50 Hz side channel (mono-makes low end)
+        let mut l_pa = vec![0.0f32; n];
+        let mut r_pa = vec![0.0f32; n];
+        for i in 0..n {
+            let s = (core::f32::consts::TAU * 50.0 * (i as f32) / sr).sin() * 0.5;
+            l_pa[i] = s;
+            r_pa[i] = -s; // pure side
+        }
+        smoothers.apply_translation_and_streaming(
+            &mut l_pa,
+            &mut r_pa,
+            MonitorTranslationProfile::ClubPa,
+            false,
+            1.0,
+        );
+        let pa_side_rms = (l_pa[n / 2..]
+            .iter()
+            .zip(&r_pa[n / 2..])
+            .map(|(a, b)| {
+                let s = 0.5 * (a - b);
+                s * s
+            })
+            .sum::<f32>()
+            / (n / 2) as f32)
+            .sqrt();
+        assert!(pa_side_rms < 0.25, "ClubPa should suppress 50 Hz side energy, got {pa_side_rms}");
+
+        // Streaming norm preview: -6 dB attenuation
+        let ctrl = MonitorControls::new();
+        ctrl.update_streaming_penalty_from_lufs(-8.0, -14.0);
+        assert!((ctrl.streaming_norm_gain() - 0.5011872).abs() < 0.01);
+        let mut l_str = vec![1.0f32; n];
+        let mut r_str = vec![1.0f32; n];
+        smoothers.apply_translation_and_streaming(
+            &mut l_str,
+            &mut r_str,
+            MonitorTranslationProfile::Off,
+            true,
+            ctrl.streaming_norm_gain(),
+        );
+        assert!((l_str[n - 1] - 0.5011872).abs() < 0.02);
     }
 }

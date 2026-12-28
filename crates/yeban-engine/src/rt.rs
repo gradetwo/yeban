@@ -1276,6 +1276,16 @@ impl EngineRuntime {
                     mono,
                     side,
                 );
+                let translation_profile = self.monitor.translation_profile();
+                let streaming_norm_preview = self.monitor.streaming_norm_preview();
+                let streaming_norm_gain = self.monitor.streaming_norm_gain();
+                self.monitor_smoothers.apply_translation_and_streaming(
+                    &mut left[..n],
+                    &mut right[..n],
+                    translation_profile,
+                    streaming_norm_preview,
+                    streaming_norm_gain,
+                );
             }
             if channels == 2 {
                 for (frame, pair) in output[offset * 2..(offset + n) * 2]

@@ -3956,6 +3956,35 @@ pub fn wire_aether_actions(
             }
         }
     });
+    ui.on_control_room_set_translation_profile({
+        let w = weak.clone();
+        let engine = Rc::clone(&engine);
+        move |profile_str| {
+            if let Some(ui) = w.upgrade() {
+                let profile = yeban_engine::mixer::MonitorTranslationProfile::from_name(
+                    profile_str.as_str(),
+                )
+                .unwrap_or_default();
+                engine.borrow().set_monitor_translation_profile(profile);
+                ui.set_control_room_translation_profile(profile.as_name().into());
+                update_control_room_status(&ui, profile.as_name());
+            }
+        }
+    });
+    ui.on_control_room_toggle_streaming_norm({
+        let w = weak.clone();
+        let engine = Rc::clone(&engine);
+        move || {
+            if let Some(ui) = w.upgrade() {
+                let enabled = ui.get_control_room_streaming_norm();
+                if let Ok(lufs) = ui.get_lufs_integrated().as_str().parse::<f32>() {
+                    engine.borrow().update_monitor_streaming_penalty(lufs);
+                }
+                engine.borrow().set_monitor_streaming_norm_preview(enabled);
+                update_control_room_status(&ui, "-14 LUFS");
+            }
+        }
+    });
 
     ui.on_piano_note_create({
         let w = weak.clone();
