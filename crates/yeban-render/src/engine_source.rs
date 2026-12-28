@@ -998,6 +998,8 @@ pub struct LaneSplitSource {
     key_buffers: Vec<Vec<f32>>,
     /// 逐件 `SendToAux` 发送分接缓冲：`(group_index, buffer)`，仅对被发送边引用的组分配。
     send_taps: Vec<(usize, Vec<f32>)>,
+    /// MIDI 键位 → `send_taps` 下标（`O(1)` 查找，免每渲染块线性扫 `groups` 与 `send_taps`）。
+    key_to_tap: [Option<usize>; 128],
     /// 轨声相（`(左, 右)`；默认 `(1.0, 1.0)` ＝ 居中，与单源同一缺省）。
     pan: (f32, f32),
     /// 全部子源窃取数之和的句柄（每块末尾由各子源句柄汇总写回）。
@@ -1089,6 +1091,7 @@ impl LaneSplitSource {
             key_route_for_dest: Vec::new(),
             key_buffers: Vec::new(),
             send_taps: Vec::new(),
+            key_to_tap: [None; 128],
             pan: (1.0, 1.0),
             steals: Arc::new(AtomicU64::new(0)),
         })
@@ -1392,20 +1395,26 @@ impl AudioSource for LaneSplitSource {
 
     fn enable_lane_send_taps(&mut self, keys: &[u8]) {
         for &key in keys {
-            if let Some(group_index) = self.groups.iter().position(|g| g.keys.contains(&key))
-                && !self.send_taps.iter().any(|(g, _)| *g == group_index)
-            {
-                self.send_taps.push((group_index, Vec::new()));
+            if let Some(group_index) = self.groups.iter().position(|g| g.keys.contains(&key)) {
+                let tap_index = match self.send_taps.iter().position(|(g, _)| *g == group_index) {
+                    Some(existing) => existing,
+                    None => {
+                        let idx = self.send_taps.len();
+                        self.send_taps.push((group_index, Vec::new()));
+                        idx
+                    }
+                };
+                if let Some(slot) = self.key_to_tap.get_mut(usize::from(key)) {
+                    *slot = Some(tap_index);
+                }
             }
         }
     }
 
     fn lane_tap_buffer(&self, key: u8) -> Option<&[f32]> {
-        let group_index = self.groups.iter().position(|g| g.keys.contains(&key))?;
-        self.send_taps
-            .iter()
-            .find(|(g, _)| *g == group_index)
-            .map(|(_, buf)| buf.as_slice())
+        let tap_index = *self.key_to_tap.get(usize::from(key))?;
+        let tap_index = tap_index?;
+        self.send_taps.get(tap_index).map(|(_, buf)| buf.as_slice())
     }
 
     fn seek_to(&mut self, frame: u64) -> Result<(), String> {

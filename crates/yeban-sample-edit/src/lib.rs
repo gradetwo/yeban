@@ -681,6 +681,29 @@ fn build_slice_files(
     build_slice_files_from_spans(&spans, channels, sample_rate, transform, stem)
 }
 
+fn build_one_slice(
+    index: usize,
+    start: usize,
+    end: usize,
+    channels: &[Vec<f32>],
+    sample_rate: u32,
+    transform: SliceTransform,
+    stem: &str,
+) -> Result<SliceFile, AudioSlicerError> {
+    let mut transformed: Vec<Vec<f32>> = Vec::with_capacity(channels.len());
+    for channel in channels {
+        let mut piece = transform_slice(&channel[start..end], sample_rate, transform)?;
+        apply_fades(&mut piece, sample_rate);
+        transformed.push(piece);
+    }
+    Ok(SliceFile {
+        name: format!("{stem}_{index:03}.wav"),
+        channels: transformed.len(),
+        sample_rate,
+        interleaved: interleave(&transformed),
+    })
+}
+
 fn build_slice_files_from_spans(
     spans: &[(usize, usize)],
     channels: &[Vec<f32>],
@@ -688,22 +711,98 @@ fn build_slice_files_from_spans(
     transform: SliceTransform,
     stem: &str,
 ) -> Result<Vec<SliceFile>, AudioSlicerError> {
-    let mut files = Vec::new();
-    for (index, &(start, end)) in spans.iter().enumerate() {
-        let mut transformed: Vec<Vec<f32>> = Vec::new();
-        for channel in channels {
-            let piece = transform_slice(&channel[start..end], sample_rate, transform)?;
-            transformed.push(piece);
+    let workers = std::thread::available_parallelism()
+        .map(usize::from)
+        .unwrap_or(1)
+        .min(spans.len());
+    let parallel_worthwhile =
+        workers > 1 && (!matches!(transform, SliceTransform::None) || spans.len() >= 16);
+    if !parallel_worthwhile {
+        let mut files = Vec::with_capacity(spans.len());
+        for (index, &(start, end)) in spans.iter().enumerate() {
+            files.push(build_one_slice(
+                index,
+                start,
+                end,
+                channels,
+                sample_rate,
+                transform,
+                stem,
+            )?);
         }
-        for piece in transformed.iter_mut() {
-            apply_fades(piece, sample_rate);
+        return Ok(files);
+    }
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+    let next = AtomicUsize::new(0);
+    let failed = AtomicBool::new(false);
+    let mut slots: Vec<Option<Result<SliceFile, AudioSlicerError>>> =
+        (0..spans.len()).map(|_| None).collect();
+    std::thread::scope(|scope| {
+        let mut handles = Vec::with_capacity(workers - 1);
+        for _ in 1..workers {
+            handles.push(scope.spawn(|| {
+                let mut local = Vec::new();
+                loop {
+                    if failed.load(Ordering::Acquire) {
+                        break;
+                    }
+                    let index = next.fetch_add(1, Ordering::Relaxed);
+                    if index >= spans.len() {
+                        break;
+                    }
+                    let (start, end) = spans[index];
+                    let res =
+                        build_one_slice(index, start, end, channels, sample_rate, transform, stem);
+                    if res.is_err() {
+                        failed.store(true, Ordering::Release);
+                    }
+                    local.push((index, res));
+                }
+                local
+            }));
         }
-        files.push(SliceFile {
-            name: format!("{stem}_{index:03}.wav"),
-            channels: transformed.len(),
-            sample_rate,
-            interleaved: interleave(&transformed),
-        });
+        loop {
+            if failed.load(Ordering::Acquire) {
+                break;
+            }
+            let index = next.fetch_add(1, Ordering::Relaxed);
+            if index >= spans.len() {
+                break;
+            }
+            let (start, end) = spans[index];
+            let res = build_one_slice(index, start, end, channels, sample_rate, transform, stem);
+            if res.is_err() {
+                failed.store(true, Ordering::Release);
+            }
+            slots[index] = Some(res);
+        }
+        for handle in handles {
+            if let Ok(local) = handle.join() {
+                for (index, res) in local {
+                    slots[index] = Some(res);
+                }
+            }
+        }
+    });
+    let mut files = Vec::with_capacity(spans.len());
+    for (index, slot) in slots.into_iter().enumerate() {
+        match slot {
+            Some(Ok(file)) => files.push(file),
+            Some(Err(err)) => return Err(err),
+            None => {
+                // Early exit due to another worker failing; check remaining slots or fallback
+                let (start, end) = spans[index];
+                files.push(build_one_slice(
+                    index,
+                    start,
+                    end,
+                    channels,
+                    sample_rate,
+                    transform,
+                    stem,
+                )?);
+            }
+        }
     }
     Ok(files)
 }
@@ -1377,9 +1476,8 @@ pub fn audio_to_midi_notes(
     let total_s = mono.len() as f64 / f64::from(sample_rate);
     let ticks_per_sec = (bpm / 60.0) * yeban_model::PPQ as f64;
     let analyzed = yeban_dsp::vocal_refine::AnalyzedTrack::analyze(mono, sample_rate);
-    let mut notes = Vec::with_capacity(coarse_onsets_s.len());
-
-    for (idx, &onset_s) in coarse_onsets_s.iter().enumerate() {
+    let extract_one = |idx: usize| -> Option<ExtractedMidiNote> {
+        let onset_s = coarse_onsets_s[idx];
         let prev_bound = if idx == 0 {
             0.0
         } else {
@@ -1388,11 +1486,11 @@ pub fn audio_to_midi_notes(
         let next_bound = coarse_onsets_s.get(idx + 1).copied().unwrap_or(total_s);
         let refined = analyzed.refine_note(onset_s, prev_bound, next_bound);
         if !refined.anchored || refined.f0_median_hz <= 0.0 || refined.off_s <= refined.pre_s {
-            continue;
+            return None;
         }
         let midi_f = 69.0 + 12.0 * (refined.f0_median_hz / 440.0).log2();
         if !midi_f.is_finite() {
-            continue;
+            return None;
         }
         let (start_s, end_s) =
             refine_note_bounds_rms(mono, sample_rate, refined.pre_s, refined.off_s);
@@ -1421,15 +1519,65 @@ pub fn audio_to_midi_notes(
             refined.f0_median_hz,
         );
         let confidence = (refined.confidence * spectral_scale).clamp(0.0, 1.0);
-        notes.push(ExtractedMidiNote {
+        Some(ExtractedMidiNote {
             start_tick,
             duration_ticks,
             pitch,
             velocity,
             confidence,
-        });
+        })
+    };
+
+    let workers = std::thread::available_parallelism()
+        .map(usize::from)
+        .unwrap_or(1)
+        .min(coarse_onsets_s.len() / 4);
+    if coarse_onsets_s.len() < 16 || workers <= 1 {
+        let mut notes = Vec::with_capacity(coarse_onsets_s.len());
+        for idx in 0..coarse_onsets_s.len() {
+            if let Some(note) = extract_one(idx) {
+                notes.push(note);
+            }
+        }
+        return notes;
     }
-    notes
+
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let next = AtomicUsize::new(0);
+    let mut slots: Vec<Option<ExtractedMidiNote>> = vec![None; coarse_onsets_s.len()];
+    std::thread::scope(|scope| {
+        let mut handles = Vec::with_capacity(workers - 1);
+        for _ in 1..workers {
+            handles.push(scope.spawn(|| {
+                let mut local = Vec::new();
+                loop {
+                    let idx = next.fetch_add(1, Ordering::Relaxed);
+                    if idx >= coarse_onsets_s.len() {
+                        break;
+                    }
+                    if let Some(note) = extract_one(idx) {
+                        local.push((idx, note));
+                    }
+                }
+                local
+            }));
+        }
+        loop {
+            let idx = next.fetch_add(1, Ordering::Relaxed);
+            if idx >= coarse_onsets_s.len() {
+                break;
+            }
+            slots[idx] = extract_one(idx);
+        }
+        for handle in handles {
+            if let Ok(local) = handle.join() {
+                for (idx, note) in local {
+                    slots[idx] = Some(note);
+                }
+            }
+        }
+    });
+    slots.into_iter().flatten().collect()
 }
 
 #[cfg(test)]

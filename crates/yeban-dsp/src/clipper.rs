@@ -440,6 +440,7 @@ impl ClipperCurve {
                 }
             }
         } else if mix == 1.0 && dry == 0.0 {
+            let neg_inv_width = -1.0 / width;
             for slot in samples.iter_mut() {
                 let x = finite_or_zero(*slot);
                 let v = x * drive_gain;
@@ -449,12 +450,14 @@ impl ClipperCurve {
                 } else if a <= knee_start {
                     v
                 } else {
-                    let shaped = knee_start + width * (1.0 - libm::expf(-(a - knee_start) / width));
+                    let shaped =
+                        knee_start + width * (1.0 - libm::expf((a - knee_start) * neg_inv_width));
                     shaped.copysign(v)
                 };
-                *slot = dry * x + wet;
+                *slot = wet;
             }
         } else {
+            let neg_inv_width = -1.0 / width;
             for slot in samples.iter_mut() {
                 let x = finite_or_zero(*slot);
                 let v = x * drive_gain;
@@ -464,7 +467,8 @@ impl ClipperCurve {
                 } else if a <= knee_start {
                     v
                 } else {
-                    let shaped = knee_start + width * (1.0 - libm::expf(-(a - knee_start) / width));
+                    let shaped =
+                        knee_start + width * (1.0 - libm::expf((a - knee_start) * neg_inv_width));
                     shaped.copysign(v)
                 };
                 *slot = dry * x + mix * wet;

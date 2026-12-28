@@ -75,31 +75,6 @@ struct Entry {
     filter: Biquad,
 }
 
-impl Entry {
-    /// 该采样点的包络值：区间外恰好 `0.0`、区间内恰好 `1.0`，
-    fn envelope(&self, pos: u64) -> f32 {
-        if pos < self.start || pos >= self.end {
-            return 0.0;
-        }
-        let p = (pos - self.start) as usize;
-        let len = (self.end - self.start) as usize;
-        if self.fade == 0 || (p >= self.fade && p < len - self.fade) {
-            return 1.0;
-        }
-        let u = if p < self.fade {
-            p as f64 / self.fade as f64
-        } else {
-            (p - (len - self.fade)) as f64 / self.fade as f64
-        };
-        let c = libm::cos(std::f64::consts::PI * u);
-        if p < self.fade {
-            (0.5 - 0.5 * c) as f32
-        } else {
-            (0.5 + 0.5 * c) as f32
-        }
-    }
-}
-
 /// 逐音符 EQ 处理器：构造时建好全部滤波器与区间，`process` 零分配。
 pub struct PerNoteEq {
     /// 采样率（Hz）。
@@ -254,21 +229,30 @@ impl PerNoteEq {
                     let fade_in_end = entry.start.saturating_add(fade_u64);
                     let steady_end = entry.start.saturating_add(len.saturating_sub(fade_u64));
 
-                    // 2) 淡入区 [entry.start, fade_in_end)：升余弦 0 -> 1。
+                    // 2) 淡入区 [entry.start, fade_in_end)：升余弦 0 -> 1（Chebyshev 余弦递推，免逐样本 libm::cos）。
                     let fi_lo = clamp_local(entry.start);
                     let fi_hi = clamp_local(fade_in_end);
-                    for (local_idx, sample) in slice[fi_lo..fi_hi].iter_mut().enumerate() {
-                        let pos = sub_start + (fi_lo + local_idx) as u64;
-                        let y = *sample;
-                        let wet = entry.filter.process_sample(finite_or_zero(y));
-                        let env = entry.envelope(pos);
-                        *sample = if env == 0.0 {
-                            y
-                        } else if env == 1.0 {
-                            wet
-                        } else {
-                            y * (1.0 - env) + wet * env
-                        };
+                    if fi_lo < fi_hi && entry.fade > 0 {
+                        let step = std::f64::consts::PI / entry.fade as f64;
+                        let two_cos_step = 2.0 * libm::cos(step);
+                        let p0 = (sub_start + fi_lo as u64 - entry.start) as f64;
+                        let mut c_curr = libm::cos(step * p0);
+                        let mut c_next = libm::cos(step * (p0 + 1.0));
+                        for sample in &mut slice[fi_lo..fi_hi] {
+                            let y = *sample;
+                            let wet = entry.filter.process_sample(finite_or_zero(y));
+                            let env = (0.5 - 0.5 * c_curr) as f32;
+                            *sample = if env == 0.0 {
+                                y
+                            } else if env == 1.0 {
+                                wet
+                            } else {
+                                y * (1.0 - env) + wet * env
+                            };
+                            let next = two_cos_step * c_next - c_curr;
+                            c_curr = c_next;
+                            c_next = next;
+                        }
                     }
 
                     // 3) 稳态区 [fade_in_end, steady_end)：env 恒为 1.0，免逐样本包络计算与范围分支。
@@ -278,21 +262,30 @@ impl PerNoteEq {
                         *sample = entry.filter.process_sample(finite_or_zero(*sample));
                     }
 
-                    // 4) 淡出区 [steady_end, entry.end)：升余弦 1 -> 0。
+                    // 4) 淡出区 [steady_end, entry.end)：升余弦 1 -> 0（Chebyshev 余弦递推，免逐样本 libm::cos）。
                     let fo_lo = clamp_local(steady_end);
                     let fo_hi = clamp_local(entry.end);
-                    for (local_idx, sample) in slice[fo_lo..fo_hi].iter_mut().enumerate() {
-                        let pos = sub_start + (fo_lo + local_idx) as u64;
-                        let y = *sample;
-                        let wet = entry.filter.process_sample(finite_or_zero(y));
-                        let env = entry.envelope(pos);
-                        *sample = if env == 0.0 {
-                            y
-                        } else if env == 1.0 {
-                            wet
-                        } else {
-                            y * (1.0 - env) + wet * env
-                        };
+                    if fo_lo < fo_hi && entry.fade > 0 {
+                        let step = std::f64::consts::PI / entry.fade as f64;
+                        let two_cos_step = 2.0 * libm::cos(step);
+                        let p0 = (sub_start + fo_lo as u64 - steady_end) as f64;
+                        let mut c_curr = libm::cos(step * p0);
+                        let mut c_next = libm::cos(step * (p0 + 1.0));
+                        for sample in &mut slice[fo_lo..fo_hi] {
+                            let y = *sample;
+                            let wet = entry.filter.process_sample(finite_or_zero(y));
+                            let env = (0.5 + 0.5 * c_curr) as f32;
+                            *sample = if env == 0.0 {
+                                y
+                            } else if env == 1.0 {
+                                wet
+                            } else {
+                                y * (1.0 - env) + wet * env
+                            };
+                            let next = two_cos_step * c_next - c_curr;
+                            c_curr = c_next;
+                            c_next = next;
+                        }
                     }
                 }
             }
