@@ -707,18 +707,22 @@ impl HardTuneQuantizer {
     /// 求距离 `midi_pitch` 最近的允许音阶音高（半音，浮点数）。
     #[must_use]
     pub fn nearest_scale_midi(midi_pitch: f32, scale_mask: u16) -> f32 {
+        if !midi_pitch.is_finite() {
+            return 60.0;
+        }
+        let clamped = midi_pitch.clamp(-128.0, 256.0);
         let mask = if scale_mask & 0x0FFF == 0 {
             0x0FFF
         } else {
             scale_mask & 0x0FFF
         };
-        let base = midi_pitch.floor() as i32;
+        let base = libm::floorf(clamped) as i32;
         let mut best_note = base;
         let mut best_dist = f32::INFINITY;
         for cand in (base - 6)..=(base + 7) {
             let pc = cand.rem_euclid(12) as u16;
             if (mask & (1u16 << pc)) != 0 {
-                let d = (cand as f32 - midi_pitch).abs();
+                let d = (cand as f32 - clamped).abs();
                 if d < best_dist {
                     best_dist = d;
                     best_note = cand;
@@ -755,7 +759,7 @@ impl HardTuneQuantizer {
         } else {
             let dt = (frames.max(1) as f32) / self.sample_rate;
             let tau = speed_ms / 1000.0;
-            let coeff = 1.0 - (-dt / tau).exp();
+            let coeff = 1.0 - libm::expf(-dt / tau);
             self.smoothed_shift_st += (target_shift - self.smoothed_shift_st) * coeff;
         }
         self.smoothed_shift_st

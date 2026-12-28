@@ -1608,6 +1608,21 @@ pub fn evaluate_codec_headroom(
 ) -> CodecHeadroomReport {
     let max_dbtp = target.recommended_max_true_peak_dbtp();
     let measured = loudness.true_peak_dbtp;
+    if !measured.is_finite() {
+        let is_silence = measured.is_sign_negative() && measured.is_infinite();
+        return CodecHeadroomReport {
+            target,
+            measured_true_peak_dbtp: measured,
+            recommended_max_dbtp: max_dbtp,
+            headroom_margin_db: 0.0,
+            clipping_risk: false,
+            recommendation: if is_silence {
+                "Digital silence detected; no transcoding clipping risk.".to_owned()
+            } else {
+                "True peak reading unavailable (non-finite); re-measure before release.".to_owned()
+            },
+        };
+    }
     let margin = max_dbtp - measured;
     let clipping_risk = margin < 0.0;
     let recommendation = if clipping_risk {
@@ -1628,6 +1643,17 @@ pub fn evaluate_codec_headroom(
         clipping_risk,
         recommendation,
     }
+}
+
+/// 一次性评估四种主流发行格式（FLAC / AAC 256 / MP3 320 / Opus 160）的转码防削波余量。
+#[must_use]
+pub fn evaluate_all_codec_headrooms(loudness: &MasterLoudness) -> [CodecHeadroomReport; 4] {
+    [
+        evaluate_codec_headroom(loudness, CodecQualityTarget::LosslessFlac),
+        evaluate_codec_headroom(loudness, CodecQualityTarget::Aac256),
+        evaluate_codec_headroom(loudness, CodecQualityTarget::Mp3320),
+        evaluate_codec_headroom(loudness, CodecQualityTarget::Opus160),
+    ]
 }
 
 #[cfg(test)]

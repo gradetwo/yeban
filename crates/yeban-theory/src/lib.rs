@@ -40,7 +40,7 @@ pub use drum_preset::{
     lane_chain_generation_violations, uncovered_pattern_keys,
 };
 pub use error::TheoryError;
-pub use genre::{GenreLibrary, GenreRule};
+pub use genre::{GENRE_SOUND_RECIPES, GenreLibrary, GenreRule, GenreSoundRecipe, genre_sound_recipe};
 pub use melody::{
     CHORD_TONE_WEIGHT_FLOOR, MELODY_LOWER_BOUND, MELODY_MAX_LEAP, MELODY_UPPER_BOUND, Melody,
     MelodyConstraints, MelodyNote, genre_melody, genre_melody_for, genre_melody_for_with,
@@ -56,13 +56,15 @@ pub use rhythm::{
     grouped_swung_metric_grid, is_compound_meter, metric_grid, metric_weight,
     metric_weight_grouped, metric_weight_in,
 };
-pub use scale::{Scale, ScaleKind};
+pub use scale::{ChinesePentatonicMode, Scale, ScaleKind};
 pub use swing::{
-    SWING_PERMILLE_MAX, SWING_PERMILLE_STRAIGHT, SwingPair, quantize_onset, swung_onset_offset,
+    BUILTIN_GROOVES, GrooveTemplate, ODD_METER_PATTERNS, OddMeterPattern, SWING_PERMILLE_MAX,
+    SWING_PERMILLE_STRAIGHT, SwingPair, groove_template, quantize_onset, swung_onset_offset,
     swung_pair_span,
 };
 pub use voice_leading::{
-    VoiceLeadingResult, VoiceRange, VoicingConstraints, realize, realize_three_voices,
+    HarmonyColorStyle, VoiceLeadingResult, VoiceRange, VoicingConstraints, colorize_chord_pitches,
+    realize, realize_three_voices,
 };
 
 /// SplitMix64 的规范乘子（Steele et al., 2014；公有领域算法）。

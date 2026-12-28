@@ -13,7 +13,7 @@ use std::io::{Read, Seek, SeekFrom, Write};
 
 use serde::{Deserialize, Serialize};
 
-use crate::ids::AssetHash;
+use crate::ids::{AssetHash, AssetHasher};
 
 /// `.ybpak` 归档魔数（8 字节）。
 pub const SAMPLE_PAK_MAGIC: [u8; 8] = *b"YBPAK001";
@@ -219,34 +219,67 @@ impl SamplePakBuilder {
         writer.seek(SeekFrom::Start(0))?;
         writer.write_all(&[0u8; SAMPLE_PAK_HEADER_BYTES])?;
 
-        // 3. 依次写入去重后的内容块（64 字节对齐），并记录每个哈希的 (offset, byte_len)。
+        // 3. 依次写入去重后的内容块（64 字节对齐），流式计算分片 SHA-256（O(1) 内存，免整包缓冲）。
         let mut hash_layout: BTreeMap<AssetHash, (u64, u64)> = BTreeMap::new();
-        let estimated_payload: usize = unique_blobs
-            .values()
-            .map(|b| b.len() + BLOB_ALIGNMENT as usize)
-            .sum();
-        let mut payload_buf: Vec<u8> = Vec::with_capacity(estimated_payload);
         let mut cursor: u64 = SAMPLE_PAK_HEADER_BYTES as u64;
+        let chunk_sz = self.chunk_size as usize;
+        let mut chunks: Vec<SamplePakChunk> = Vec::new();
+        let mut active_hasher = AssetHasher::new();
+        let mut active_chunk_bytes: usize = 0;
+        let zero_pad = [0u8; BLOB_ALIGNMENT as usize];
+
+        let mut feed_chunks = |mut data: &[u8]| {
+            while !data.is_empty() {
+                let remain = chunk_sz - active_chunk_bytes;
+                let take = data.len().min(remain);
+                active_hasher.update(&data[..take]);
+                active_chunk_bytes += take;
+                data = &data[take..];
+                if active_chunk_bytes == chunk_sz {
+                    let idx = chunks.len();
+                    let offset = SAMPLE_PAK_HEADER_BYTES as u64 + (idx * chunk_sz) as u64;
+                    let finished = std::mem::take(&mut active_hasher);
+                    chunks.push(SamplePakChunk {
+                        index: idx as u32,
+                        offset,
+                        byte_len: chunk_sz as u64,
+                        sha256: finished.finalize(),
+                    });
+                    active_chunk_bytes = 0;
+                }
+            }
+        };
 
         for (hash, bytes) in &unique_blobs {
             let pad = align_padding(cursor, BLOB_ALIGNMENT);
             if pad > 0 {
-                let zeros = vec![0u8; pad as usize];
-                writer.write_all(&zeros)?;
-                payload_buf.extend_from_slice(&zeros);
+                let pad_slice = &zero_pad[..pad as usize];
+                writer.write_all(pad_slice)?;
+                feed_chunks(pad_slice);
                 cursor += pad;
             }
             let offset = cursor;
             let len = bytes.len() as u64;
             writer.write_all(bytes)?;
-            payload_buf.extend_from_slice(bytes);
+            feed_chunks(bytes);
             cursor += len;
             hash_layout.insert(hash.clone(), (offset, len));
         }
 
+        if active_chunk_bytes > 0 {
+            let idx = chunks.len();
+            let offset = SAMPLE_PAK_HEADER_BYTES as u64 + (idx * chunk_sz) as u64;
+            chunks.push(SamplePakChunk {
+                index: idx as u32,
+                offset,
+                byte_len: active_chunk_bytes as u64,
+                sha256: active_hasher.finalize(),
+            });
+        }
+
         let total_payload_bytes = cursor - SAMPLE_PAK_HEADER_BYTES as u64;
 
-        // 4. 构建路径索引表与分片 SHA-256 表。
+        // 4. 构建路径索引表。
         let mut entries: BTreeMap<String, SamplePakEntry> = BTreeMap::new();
         for (relative_path, sha256) in path_to_hash {
             let (offset, byte_len) = hash_layout[&sha256];
@@ -259,18 +292,6 @@ impl SamplePakBuilder {
                     byte_len,
                 },
             );
-        }
-
-        let chunk_sz = self.chunk_size as usize;
-        let mut chunks: Vec<SamplePakChunk> = Vec::new();
-        for (idx, slice) in payload_buf.chunks(chunk_sz).enumerate() {
-            let offset = SAMPLE_PAK_HEADER_BYTES as u64 + (idx * chunk_sz) as u64;
-            chunks.push(SamplePakChunk {
-                index: idx as u32,
-                offset,
-                byte_len: slice.len() as u64,
-                sha256: AssetHash::of_bytes(slice),
-            });
         }
 
         let index = SamplePakIndex {
@@ -595,6 +616,31 @@ impl<'a> SamplePakSliceView<'a> {
     pub fn slice_by_hash(&self, hash: &AssetHash) -> Option<&'a [u8]> {
         let &(start, end) = self.hash_spans.get(hash)?;
         self.data.get(start..end)
+    }
+
+    /// 按逻辑相对路径零拷贝获取采样切片并按需校验该条目的 SHA-256。
+    pub fn verify_slice_by_path(&self, relative_path: &str) -> Result<&'a [u8], SamplePakError> {
+        let entry = self
+            .index
+            .entries
+            .get(relative_path)
+            .ok_or_else(|| SamplePakError::NotFound(relative_path.to_owned()))?;
+        let &(start, end) = self
+            .path_spans
+            .get(relative_path)
+            .ok_or_else(|| SamplePakError::NotFound(relative_path.to_owned()))?;
+        let slice = self.data.get(start..end).ok_or_else(|| {
+            SamplePakError::CorruptIndex(format!("entry `{relative_path}` span out of bounds"))
+        })?;
+        let actual = AssetHash::of_bytes(slice);
+        if actual != entry.sha256 {
+            return Err(SamplePakError::HashMismatch {
+                target: relative_path.to_owned(),
+                expected: entry.sha256.clone(),
+                actual,
+            });
+        }
+        Ok(slice)
     }
 
     /// 一次性校验全部数据分片的 SHA-256 完整性（通过后可安全使用零拷贝读取）。

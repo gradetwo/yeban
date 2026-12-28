@@ -98,6 +98,7 @@ pub use commit::{
 pub use container::{
     ContainerArchive, ContainerEntry, ContainerError, ContainerLimits, DOCUMENT_FORMAT,
     ProjectArchive, ProjectStorageMode, TEMP_INFIX, VersionTooNewKind, resolve_lightweight_assets,
+    resolve_lightweight_assets_in_place,
     write_project_container_borrowed_with_mode, write_project_container_with_mode,
 };
 pub use error::ModelError;
@@ -140,6 +141,10 @@ pub use project::{
     RoutingKind, SampleRate, SamplerBinding, SceneV3, SectionV3, TakeGroup, TakeSegment,
     TimeSignature, TrackKind, TrackV3, TransportConfig, YebanProjectV1, now_unix_ms,
     validate_lane_chains,
+};
+pub use sample_pak::{
+    HttpRangeSlice, SamplePakBuilder, SamplePakChunk, SamplePakEntry, SamplePakError,
+    SamplePakIndex, SamplePakReader, SamplePakSliceView,
 };
 pub use samples::{SampleExportError, export_all, export_to_default_dir};
 pub use session::{

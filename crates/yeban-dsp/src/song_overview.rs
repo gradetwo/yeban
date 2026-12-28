@@ -3383,10 +3383,14 @@ fn detect_weak_drop_impact(
         return Vec::new();
     }
     let mut out = Vec::new();
+    let is_drop_label = |label: &str| -> bool {
+        let lower = label.to_ascii_lowercase();
+        lower.contains("drop") || label.contains("落拍") || label.contains("爆发")
+    };
     let mut i = 2usize;
     while i < n {
-        let is_drop = sections[i].to_ascii_lowercase().contains("drop");
-        let prev_is_drop = sections[i - 1].to_ascii_lowercase().contains("drop");
+        let is_drop = is_drop_label(&sections[i]);
+        let prev_is_drop = is_drop_label(&sections[i - 1]);
         if is_drop && !prev_is_drop {
             let pre_start = i.saturating_sub(2);
             let drop_end = (i + 4).min(n);
@@ -3396,7 +3400,10 @@ fn detect_weak_drop_impact(
             let drop_sub = mean_band0(&bands_db[i..drop_end]);
             if let (Some(pl), Some(dl)) = (pre_lufs, drop_lufs) {
                 let lufs_lift = dl - pl;
-                let sub_lift = drop_sub - pre_sub;
+                let sub_lift = match (pre_sub, drop_sub) {
+                    (Some(ps), Some(ds)) => ds - ps,
+                    _ => 0.0,
+                };
                 if lufs_lift < 2.0 && sub_lift < 2.5 {
                     out.push(Anomaly {
                         bars: [(i + 1) as u32, drop_end as u32],
@@ -3428,11 +3435,17 @@ fn mean_valid_lufs(slice: &[f32]) -> Option<f32> {
     if cnt > 0 { Some(sum / cnt as f32) } else { None }
 }
 
-fn mean_band0(slice: &[[f32; 8]]) -> f32 {
-    if slice.is_empty() {
-        return 0.0;
+fn mean_band0(slice: &[[f32; 8]]) -> Option<f32> {
+    let mut sum = 0.0f32;
+    let mut cnt = 0usize;
+    for b in slice {
+        let v = b[0];
+        if v.is_finite() && v > BAND_DB_NO_READING + 1.0 {
+            sum += v;
+            cnt += 1;
+        }
     }
-    slice.iter().map(|b| b[0]).sum::<f32>() / slice.len() as f32
+    if cnt > 0 { Some(sum / cnt as f32) } else { None }
 }
 
 #[cfg(test)]
