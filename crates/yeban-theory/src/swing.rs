@@ -284,3 +284,65 @@ mod groove_pool_tests {
         assert!(vel_scale[0] > vel_scale[1]);
     }
 }
+
+/// 奇数拍/复合拍律动骨架（对应 HEMRecords《搞数学摇滚的人，数学好吗？》）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OddMeterPattern {
+    /// 拍号（分子, 分母）。
+    pub meter: (u8, u8),
+    /// 中文名称与常见分组。
+    pub name_zh: &'static str,
+    /// 子拍分组（如 `[2, 2, 3]` 表示 7/8 的 2+2+3 律动）。
+    pub groupings: &'static [u8],
+}
+
+/// 内置数学摇滚/前卫摇滚常见奇数拍分组。
+pub const ODD_METER_PATTERNS: &[OddMeterPattern] = &[
+    OddMeterPattern {
+        meter: (5, 4),
+        name_zh: "5/4 拍（3+2 经典）",
+        groupings: &[3, 2],
+    },
+    OddMeterPattern {
+        meter: (7, 8),
+        name_zh: "7/8 拍（2+2+3 推进）",
+        groupings: &[2, 2, 3],
+    },
+    OddMeterPattern {
+        meter: (7, 8),
+        name_zh: "7/8 拍（3+2+2 急促）",
+        groupings: &[3, 2, 2],
+    },
+    OddMeterPattern {
+        meter: (11, 8),
+        name_zh: "11/8 拍（3+3+3+2）",
+        groupings: &[3, 3, 3, 2],
+    },
+    OddMeterPattern {
+        meter: (13, 8),
+        name_zh: "13/8 拍（3+3+3+4）",
+        groupings: &[3, 3, 3, 4],
+    },
+];
+
+impl OddMeterPattern {
+    /// 校验子拍分组之和是否等于拍号分子。
+    #[must_use]
+    pub fn is_valid(&self) -> bool {
+        let sum: u8 = self.groupings.iter().copied().sum();
+        sum == self.meter.0 && self.meter.1 > 0
+    }
+}
+
+#[cfg(test)]
+mod odd_meter_tests {
+    use super::*;
+
+    #[test]
+    fn builtin_odd_meters_sum_to_numerator() {
+        assert!(!ODD_METER_PATTERNS.is_empty());
+        for p in ODD_METER_PATTERNS {
+            assert!(p.is_valid(), "invalid odd meter pattern: {}", p.name_zh);
+        }
+    }
+}

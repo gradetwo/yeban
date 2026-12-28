@@ -657,6 +657,28 @@ impl HardTuneParams {
             preserve_formant: true,
         }
     }
+
+    /// 现场/修音平滑过渡预设（85 ms 慢速回正、55% 修正强度、锁定共振峰；对应 HEMRecords《如何实现真唱与假唱的自然过渡》）。
+    #[must_use]
+    pub const fn live_comp_blend(scale_mask: u16) -> Self {
+        Self {
+            scale_mask: if scale_mask == 0 { 0x0FFF } else { scale_mask },
+            retune_speed_ms: 85.0,
+            amount: 0.55,
+            preserve_formant: true,
+        }
+    }
+
+    /// Hyperpop 极速电子共振峰解锁预设（0 ms 瞬时锁调、共振峰随音高联动）。
+    #[must_use]
+    pub const fn hyperpop_chipmunk(scale_mask: u16) -> Self {
+        Self {
+            scale_mask: if scale_mask == 0 { 0x0FFF } else { scale_mask },
+            retune_speed_ms: 0.0,
+            amount: 1.0,
+            preserve_formant: false,
+        }
+    }
 }
 
 /// 零分配实时音高锁调量化器：把输入连续 MIDI 音高按 `scale_mask` 与 `retune_speed_ms`

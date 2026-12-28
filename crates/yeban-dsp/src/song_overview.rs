@@ -507,6 +507,8 @@ pub enum AnomalyType {
     SubBassMud,
     /// 副歌缺乏爆发反差：整曲 ≥ 16 小节但高潮段相对中位响度抬升不足 1.5 LU 且张力抬升不足 0.08。
     LowChorusContrast,
+    /// Drop 冲击力不足（Build-up → Drop 切换缺少能量或超低频释放，对应 HEMRecords《什么是Drop？》）。
+    WeakDropImpact,
 }
 
 impl AnomalyType {
@@ -523,6 +525,7 @@ impl AnomalyType {
             Self::FlatArrangement => "flat_arrangement",
             Self::SubBassMud => "sub_bass_mud",
             Self::LowChorusContrast => "low_chorus_contrast",
+            Self::WeakDropImpact => "weak_drop_impact",
         }
     }
 
@@ -539,6 +542,7 @@ impl AnomalyType {
             Self::FlatArrangement => "连续多小节张力与配器无变化（疑似注水），建议每 4–8 小节切换织体、加滤波扫频或过门。",
             Self::SubBassMud => "超低频与低中频堆积，建议检查 Kick 与 808/Bass 相位对齐、开启侧链避让并清理非低音轨 100 Hz 以下成分。",
             Self::LowChorusContrast => "副歌相对主歌爆发力不足，建议主歌适当收窄频宽/减轨，副歌放开高频空气感与立体声宽度。",
+            Self::WeakDropImpact => "Build-up 进入 Drop 缺少冲击反差，建议在 Drop 前半拍留白静音、高通收紧铺垫并在落拍释放单声道 Sub。",
         }
     }
 }
@@ -2786,6 +2790,11 @@ fn analyze_impl(
             &series.lufs_short,
             &series.tension,
         ));
+        anomalies.extend(detect_weak_drop_impact(
+            &series.section,
+            &series.lufs_short,
+            &series.bands_tilted_db,
+        ));
         anomalies.extend(detect_stereo_phase_and_dc(audio_in, &tempo, &bar_bounds));
     }
     let repetition = analyze_repetition(&series);
@@ -3359,5 +3368,88 @@ mod envelope_section_boundary_tests {
         let contrast = detect_low_chorus_contrast(&lufs, &tens);
         assert_eq!(contrast.len(), 1);
         assert_eq!(contrast[0].anomaly_type, AnomalyType::LowChorusContrast);
+    }
+}
+
+/// Drop 冲击力不足检测：进入标注含 `drop` 的段落时，对比前 2 小节 Build-up 与 Drop 首 4 小节，
+/// 若响度抬升 < 2.0 LU 且超低频（Band 0: 20–90 Hz）抬升 < 2.5 dB，则提示冲击力偏弱。
+fn detect_weak_drop_impact(
+    sections: &[String],
+    lufs_short: &[f32],
+    bands_db: &[[f32; 8]],
+) -> Vec<Anomaly> {
+    let n = sections.len().min(lufs_short.len()).min(bands_db.len());
+    if n < 6 {
+        return Vec::new();
+    }
+    let mut out = Vec::new();
+    let mut i = 2usize;
+    while i < n {
+        let is_drop = sections[i].to_ascii_lowercase().contains("drop");
+        let prev_is_drop = sections[i - 1].to_ascii_lowercase().contains("drop");
+        if is_drop && !prev_is_drop {
+            let pre_start = i.saturating_sub(2);
+            let drop_end = (i + 4).min(n);
+            let pre_lufs = mean_valid_lufs(&lufs_short[pre_start..i]);
+            let drop_lufs = mean_valid_lufs(&lufs_short[i..drop_end]);
+            let pre_sub = mean_band0(&bands_db[pre_start..i]);
+            let drop_sub = mean_band0(&bands_db[i..drop_end]);
+            if let (Some(pl), Some(dl)) = (pre_lufs, drop_lufs) {
+                let lufs_lift = dl - pl;
+                let sub_lift = drop_sub - pre_sub;
+                if lufs_lift < 2.0 && sub_lift < 2.5 {
+                    out.push(Anomaly {
+                        bars: [(i + 1) as u32, drop_end as u32],
+                        anomaly_type: AnomalyType::WeakDropImpact,
+                        description: format!(
+                            "Drop transition at bar {} lifts only {lufs_lift:+.1} LU and {sub_lift:+.1} dB sub-bass",
+                            i + 1
+                        ),
+                    });
+                }
+            }
+            i = drop_end;
+        } else {
+            i += 1;
+        }
+    }
+    out
+}
+
+fn mean_valid_lufs(slice: &[f32]) -> Option<f32> {
+    let mut sum = 0.0f32;
+    let mut cnt = 0usize;
+    for &v in slice {
+        if v.is_finite() && v > NO_LOUDNESS_READING_LUFS + 1.0 {
+            sum += v;
+            cnt += 1;
+        }
+    }
+    if cnt > 0 { Some(sum / cnt as f32) } else { None }
+}
+
+fn mean_band0(slice: &[[f32; 8]]) -> f32 {
+    if slice.is_empty() {
+        return 0.0;
+    }
+    slice.iter().map(|b| b[0]).sum::<f32>() / slice.len() as f32
+}
+
+#[cfg(test)]
+mod drop_impact_tests {
+    use super::*;
+
+    #[test]
+    fn detects_weak_drop_and_ignores_strong_drop() {
+        let mut sections = vec!["Build".to_owned(); 4];
+        sections.extend(vec!["Drop 1".to_owned(); 4]);
+        let lufs_weak = vec![-12.0, -11.5, -11.0, -10.5, -10.0, -9.8, -9.7, -9.9];
+        let bands_weak = vec![[-10.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]; 8];
+        let hits = detect_weak_drop_impact(&sections, &lufs_weak, &bands_weak);
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].anomaly_type, AnomalyType::WeakDropImpact);
+
+        let lufs_strong = vec![-15.0, -14.0, -13.0, -12.5, -8.5, -8.0, -8.2, -8.1];
+        assert!(detect_weak_drop_impact(&sections, &lufs_strong, &bands_weak).is_empty());
     }
 }

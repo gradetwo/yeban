@@ -426,3 +426,87 @@ impl core::fmt::Display for Scale {
         write!(f, "{} {}", self.tonic, self.kind.name())
     }
 }
+
+/// 中国传统五声调式（宫、商、角、徵、羽），对应 HEMRecords《到底什么是「中国风」？》。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum ChinesePentatonicMode {
+    /// 宫调式：1 2 3 5 6（明亮中正，同大调五声）。
+    Gong,
+    /// 商调式：1 2 4 5 ♭7（苍凉豪迈）。
+    Shang,
+    /// 角调式：1 ♭3 4 ♭6 ♭7（幽微委婉）。
+    Jue,
+    /// 徵调式：1 2 4 5 6（明朗跃动）。
+    Zhi,
+    /// 羽调式：1 ♭3 4 5 ♭7（柔美哀婉，同小调五声）。
+    Yu,
+}
+
+impl ChinesePentatonicMode {
+    /// 五声调式相对主音的半音偏移表。
+    #[must_use]
+    pub const fn intervals(self) -> &'static [u8; 5] {
+        match self {
+            Self::Gong => &[0, 2, 4, 7, 9],
+            Self::Shang => &[0, 2, 5, 7, 10],
+            Self::Jue => &[0, 3, 5, 8, 10],
+            Self::Zhi => &[0, 2, 5, 7, 9],
+            Self::Yu => &[0, 3, 5, 7, 10],
+        }
+    }
+
+    /// 中文调式名。
+    #[must_use]
+    pub const fn name_zh(self) -> &'static str {
+        match self {
+            Self::Gong => "宫调式",
+            Self::Shang => "商调式",
+            Self::Jue => "角调式",
+            Self::Zhi => "徵调式",
+            Self::Yu => "羽调式",
+        }
+    }
+
+    /// 返回给定主音下的五个音级。
+    #[must_use]
+    pub fn pitch_classes(self, tonic: PitchClass) -> [PitchClass; 5] {
+        let iv = self.intervals();
+        [
+            tonic.transpose(i16::from(iv[0])),
+            tonic.transpose(i16::from(iv[1])),
+            tonic.transpose(i16::from(iv[2])),
+            tonic.transpose(i16::from(iv[3])),
+            tonic.transpose(i16::from(iv[4])),
+        ]
+    }
+}
+
+#[cfg(test)]
+mod chinese_pentatonic_tests {
+    use super::*;
+
+    #[test]
+    fn five_chinese_modes_are_valid_rotations() {
+        let c = PitchClass::new(0).expect("valid pitch class");
+        assert_eq!(
+            ChinesePentatonicMode::Gong.intervals(),
+            &PENTATONIC_MAJOR_INTERVALS
+        );
+        assert_eq!(
+            ChinesePentatonicMode::Yu.intervals(),
+            &PENTATONIC_MINOR_INTERVALS
+        );
+        for mode in [
+            ChinesePentatonicMode::Gong,
+            ChinesePentatonicMode::Shang,
+            ChinesePentatonicMode::Jue,
+            ChinesePentatonicMode::Zhi,
+            ChinesePentatonicMode::Yu,
+        ] {
+            let pcs = mode.pitch_classes(c);
+            assert_eq!(pcs.len(), 5);
+            assert_eq!(pcs[0], c);
+            assert!(mode.intervals().windows(2).all(|w| w[0] < w[1]));
+        }
+    }
+}

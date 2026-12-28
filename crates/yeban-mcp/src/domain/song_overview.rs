@@ -387,6 +387,7 @@ pub fn overview_html_report_with_title(overview: &SongOverview, title: &str) -> 
                         "flat_arrangement" => DspAnomalyType::FlatArrangement,
                         "sub_bass_mud" => DspAnomalyType::SubBassMud,
                         "low_chorus_contrast" => DspAnomalyType::LowChorusContrast,
+                        "weak_drop_impact" => DspAnomalyType::WeakDropImpact,
                         _ => DspAnomalyType::LowMidBuildup,
                     },
                     description: anomaly.description.clone(),

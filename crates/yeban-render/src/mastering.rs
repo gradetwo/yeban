@@ -1546,3 +1546,110 @@ mod interleaved_true_peak_tests {
         assert_eq!(hook_l.len(), 48_000);
     }
 }
+
+/// 发行音质/有损编码目标（对应 HEMRecords《什么是「音质」？听歌网站的会员到底怎么选？》）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CodecQualityTarget {
+    /// 无损 FLAC / ALAC / WAV（推荐 True Peak ≤ -0.3 dBTP）。
+    LosslessFlac,
+    /// AAC 256 kbps（Apple Music / 常规流媒体，推荐 True Peak ≤ -1.0 dBTP 防编码过冲）。
+    Aac256,
+    /// MP3 320 kbps（传统有损编码，推荐 True Peak ≤ -1.5 dBTP 防高频预回声与削波）。
+    Mp3320,
+    /// Opus 160 kbps（YouTube / 现代低码率流媒体，推荐 True Peak ≤ -1.0 dBTP）。
+    Opus160,
+}
+
+impl CodecQualityTarget {
+    /// 目标编码推荐的安全 True Peak 上限（dBTP）。
+    #[must_use]
+    pub const fn recommended_max_true_peak_dbtp(self) -> f32 {
+        match self {
+            Self::LosslessFlac => -0.3,
+            Self::Aac256 | Self::Opus160 => -1.0,
+            Self::Mp3320 => -1.5,
+        }
+    }
+
+    /// 目标编码的典型上限有效带宽（Hz，超过该频段的超高频能量在有损编码中会被截断）。
+    #[must_use]
+    pub const fn effective_bandwidth_hz(self) -> u32 {
+        match self {
+            Self::LosslessFlac => 22_050,
+            Self::Aac256 => 19_500,
+            Self::Mp3320 => 20_000,
+            Self::Opus160 => 20_000,
+        }
+    }
+}
+
+/// 有损/无损编码转码余量评估报告。
+#[derive(Clone, Debug, PartialEq)]
+pub struct CodecHeadroomReport {
+    /// 评估目标格式。
+    pub target: CodecQualityTarget,
+    /// 实测真实峰值（dBTP）。
+    pub measured_true_peak_dbtp: f32,
+    /// 推荐上限（dBTP）。
+    pub recommended_max_dbtp: f32,
+    /// 相对推荐上限的余量（dB；负值表示有损转码存在采样间过冲削波风险）。
+    pub headroom_margin_db: f32,
+    /// 是否存在编码过冲风险。
+    pub clipping_risk: bool,
+    /// 可执行建议。
+    pub recommendation: String,
+}
+
+/// 根据母带响度指标评估目标发行格式的转码防削波余量（零分配音频扫描，直接复用 [`MasterLoudness`]）。
+#[must_use]
+pub fn evaluate_codec_headroom(
+    loudness: &MasterLoudness,
+    target: CodecQualityTarget,
+) -> CodecHeadroomReport {
+    let max_dbtp = target.recommended_max_true_peak_dbtp();
+    let measured = loudness.true_peak_dbtp;
+    let margin = max_dbtp - measured;
+    let clipping_risk = margin < 0.0;
+    let recommendation = if clipping_risk {
+        format!(
+            "True peak {measured:.2} dBTP exceeds {max_dbtp:.1} dBTP target by {:.2} dB; lower limiter ceiling to avoid lossy transcoding clipping.",
+            -margin
+        )
+    } else {
+        format!(
+            "True peak {measured:.2} dBTP leaves +{margin:.2} dB safe headroom below {max_dbtp:.1} dBTP."
+        )
+    };
+    CodecHeadroomReport {
+        target,
+        measured_true_peak_dbtp: measured,
+        recommended_max_dbtp: max_dbtp,
+        headroom_margin_db: margin,
+        clipping_risk,
+        recommendation,
+    }
+}
+
+#[cfg(test)]
+mod codec_headroom_tests {
+    use super::*;
+
+    #[test]
+    fn codec_headroom_flags_hot_master_for_mp3_and_passes_lossless() {
+        let m = MasterLoudness {
+            integrated_lufs: -9.5,
+            loudness_range_lu: Some(5.5),
+            max_momentary_lufs: -7.0,
+            max_short_term_lufs: -8.0,
+            true_peak_dbtp: -0.6,
+            oversampling: TruePeakOversampling::Eight,
+        };
+        let flac = evaluate_codec_headroom(&m, CodecQualityTarget::LosslessFlac);
+        assert!(!flac.clipping_risk);
+        let aac = evaluate_codec_headroom(&m, CodecQualityTarget::Aac256);
+        assert!(aac.clipping_risk);
+        let mp3 = evaluate_codec_headroom(&m, CodecQualityTarget::Mp3320);
+        assert!(mp3.clipping_risk);
+        assert!(mp3.headroom_margin_db < aac.headroom_margin_db);
+    }
+}
