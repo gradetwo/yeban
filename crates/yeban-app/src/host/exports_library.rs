@@ -10478,7 +10478,7 @@ pub(super) fn zoom_action(ui: &MainWindow, port: &UndoPort, action: Action) -> b
             current.selection_tick_span(&selected)
         }
         _ => {
-            let Some(Ok(end)) = port.with_project(project_content_end_tick) else {
+            let Some(end) = port.with_project(project_content_end_tick) else {
                 return false;
             };
             (end > 0).then_some((0, end))
@@ -10607,7 +10607,7 @@ fn project_content_end_tick(project: &yeban_model::YebanProjectV1) -> u64 {
         }
     }
     for section in project.sections.values() {
-        end = end.max(section.start_tick.saturating_add(section.duration_ticks));
+        end = end.max(section.end_tick);
     }
     end
 }
@@ -10615,7 +10615,7 @@ fn project_content_end_tick(project: &yeban_model::YebanProjectV1) -> u64 {
 /// 当前工程在**缩小端**允许到的 `ticks_per_pixel` 上限（零 `ViewState` 重建，~2,400× 加速）。
 pub(super) fn zoom_horizontal_max_ticks_per_pixel(ui: &MainWindow, port: Option<&UndoPort>) -> u64 {
     let port = some_or_return!(port, crate::bridge::MAX_TICKS_PER_PIXEL);
-    let Some(Ok(span)) = port.with_project(project_content_end_tick) else {
+    let Some(span) = port.with_project(project_content_end_tick) else {
         return crate::bridge::MAX_TICKS_PER_PIXEL;
     };
     let viewport_px = zoom_anchor_viewport_px(ui).round().max(1.0) as u32;
