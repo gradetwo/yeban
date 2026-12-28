@@ -8,7 +8,7 @@
 //! - 索引表置于文件尾部并记录每个分片（chunk）的字节区间与 SHA-256 校验值，支持
 //!   HTTP `Range` 断点续传、分片校验以及按需下载单个乐器类别包。
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::io::{Read, Seek, SeekFrom, Write};
 
 use serde::{Deserialize, Serialize};
@@ -221,7 +221,11 @@ impl SamplePakBuilder {
 
         // 3. 依次写入去重后的内容块（64 字节对齐），并记录每个哈希的 (offset, byte_len)。
         let mut hash_layout: BTreeMap<AssetHash, (u64, u64)> = BTreeMap::new();
-        let mut payload_buf: Vec<u8> = Vec::new();
+        let estimated_payload: usize = unique_blobs
+            .values()
+            .map(|b| b.len() + BLOB_ALIGNMENT as usize)
+            .sum();
+        let mut payload_buf: Vec<u8> = Vec::with_capacity(estimated_payload);
         let mut cursor: u64 = SAMPLE_PAK_HEADER_BYTES as u64;
 
         for (hash, bytes) in &unique_blobs {
@@ -392,22 +396,38 @@ impl<R: Read + Seek> SamplePakReader<R> {
 
     /// 按逻辑相对路径随机读取单个采样并执行 SHA-256 完整性校验。
     pub fn read_by_path(&mut self, relative_path: &str) -> Result<Vec<u8>, SamplePakError> {
-        let entry = self
-            .index
-            .entries
-            .get(relative_path)
-            .ok_or_else(|| SamplePakError::NotFound(relative_path.to_owned()))?
-            .clone();
-        let data = self.read_span(entry.offset, entry.byte_len)?;
+        let (offset, byte_len) = {
+            let entry = self
+                .index
+                .entries
+                .get(relative_path)
+                .ok_or_else(|| SamplePakError::NotFound(relative_path.to_owned()))?;
+            (entry.offset, entry.byte_len)
+        };
+        let data = self.read_span(offset, byte_len)?;
         let actual = AssetHash::of_bytes(&data);
-        if actual != entry.sha256 {
+        let expected = &self.index.entries[relative_path].sha256;
+        if &actual != expected {
             return Err(SamplePakError::HashMismatch {
                 target: relative_path.to_owned(),
-                expected: entry.sha256,
+                expected: expected.clone(),
                 actual,
             });
         }
         Ok(data)
+    }
+
+    /// 按逻辑相对路径随机读取单个采样（跳过每次读取时的 SHA-256 校验，适用于已通过 `verify_all_chunks` 的受信任采样包）。
+    pub fn read_by_path_unchecked(&mut self, relative_path: &str) -> Result<Vec<u8>, SamplePakError> {
+        let (offset, byte_len) = {
+            let entry = self
+                .index
+                .entries
+                .get(relative_path)
+                .ok_or_else(|| SamplePakError::NotFound(relative_path.to_owned()))?;
+            (entry.offset, entry.byte_len)
+        };
+        self.read_span(offset, byte_len)
     }
 
     /// 按内容哈希（CAS）随机读取单个采样并执行 SHA-256 完整性校验。
@@ -484,4 +504,149 @@ impl<R: Read + Seek> SamplePakReader<R> {
 const fn align_padding(offset: u64, alignment: u64) -> u64 {
     let rem = offset % alignment;
     if rem == 0 { 0 } else { alignment - rem }
+}
+
+/// 基于内存切片或 `mmap` 映射的零拷贝 `.ybpak` 视图：
+/// 打开时仅解析一次索引并建立 `O(1)` 哈希表，后续读取直接返回借用切片 `&'a [u8]`（零系统调用、零堆分配）。
+pub struct SamplePakSliceView<'a> {
+    data: &'a [u8],
+    index: SamplePakIndex,
+    path_spans: HashMap<String, (usize, usize)>,
+    hash_spans: HashMap<AssetHash, (usize, usize)>,
+}
+
+impl<'a> SamplePakSliceView<'a> {
+    /// 从完整 `.ybpak` 字节切片（如 `mmap` 区域）构造零拷贝只读视图。
+    pub fn open(data: &'a [u8]) -> Result<Self, SamplePakError> {
+        let file_len = data.len() as u64;
+        if file_len < SAMPLE_PAK_HEADER_BYTES as u64 {
+            return Err(SamplePakError::CorruptIndex(
+                "file smaller than 32-byte header".to_owned(),
+            ));
+        }
+        if data[0..8] != SAMPLE_PAK_MAGIC {
+            return Err(SamplePakError::InvalidMagic);
+        }
+        let version = u32::from_le_bytes(data[8..12].try_into().unwrap_or([0; 4]));
+        if version != SAMPLE_PAK_VERSION {
+            return Err(SamplePakError::UnsupportedVersion(version));
+        }
+        let index_offset = u64::from_le_bytes(data[16..24].try_into().unwrap_or([0; 8]));
+        let index_len = u64::from_le_bytes(data[24..32].try_into().unwrap_or([0; 8]));
+        if index_len == 0 || index_len > MAX_INDEX_BYTES {
+            return Err(SamplePakError::CorruptIndex(format!(
+                "index length out of bounds: {index_len}"
+            )));
+        }
+        let index_end = index_offset
+            .checked_add(index_len)
+            .ok_or_else(|| SamplePakError::CorruptIndex("index_offset overflow".to_owned()))?;
+        if index_offset < SAMPLE_PAK_HEADER_BYTES as u64 || index_end > file_len {
+            return Err(SamplePakError::CorruptIndex(format!(
+                "index span [{index_offset}..{index_end}] exceeds file length {file_len}"
+            )));
+        }
+
+        let index: SamplePakIndex =
+            serde_json::from_slice(&data[index_offset as usize..index_end as usize])
+                .map_err(|e| SamplePakError::CorruptIndex(e.to_string()))?;
+
+        let mut path_spans = HashMap::with_capacity(index.entries.len());
+        let mut hash_spans = HashMap::with_capacity(index.unique_blobs as usize);
+        for (path, entry) in &index.entries {
+            let end = entry
+                .offset
+                .checked_add(entry.byte_len)
+                .ok_or_else(|| SamplePakError::CorruptIndex("entry offset overflow".to_owned()))?;
+            if entry.offset < SAMPLE_PAK_HEADER_BYTES as u64 || end > index_offset {
+                return Err(SamplePakError::CorruptIndex(format!(
+                    "entry `{}` span [{}, {end}) out of payload bounds",
+                    entry.relative_path, entry.offset
+                )));
+            }
+            let span = (entry.offset as usize, end as usize);
+            path_spans.insert(path.clone(), span);
+            hash_spans.entry(entry.sha256.clone()).or_insert(span);
+        }
+
+        Ok(Self {
+            data,
+            index,
+            path_spans,
+            hash_spans,
+        })
+    }
+
+    /// 返回只读索引。
+    #[must_use]
+    pub fn index(&self) -> &SamplePakIndex {
+        &self.index
+    }
+
+    /// 按逻辑相对路径以 `O(1)` 零拷贝获取采样切片（跳过逐次哈希校验）。
+    #[must_use]
+    pub fn slice_by_path(&self, relative_path: &str) -> Option<&'a [u8]> {
+        let &(start, end) = self.path_spans.get(relative_path)?;
+        self.data.get(start..end)
+    }
+
+    /// 按内容哈希（CAS）以 `O(1)` 零拷贝获取采样切片（跳过逐次哈希校验）。
+    #[must_use]
+    pub fn slice_by_hash(&self, hash: &AssetHash) -> Option<&'a [u8]> {
+        let &(start, end) = self.hash_spans.get(hash)?;
+        self.data.get(start..end)
+    }
+
+    /// 一次性校验全部数据分片的 SHA-256 完整性（通过后可安全使用零拷贝读取）。
+    pub fn verify_all_chunks(&self) -> Result<(), SamplePakError> {
+        for (idx, chunk) in self.index.chunks.iter().enumerate() {
+            let start = chunk.offset as usize;
+            let end = start
+                .checked_add(chunk.byte_len as usize)
+                .ok_or_else(|| SamplePakError::CorruptIndex("chunk span overflow".to_owned()))?;
+            let slice = self.data.get(start..end).ok_or_else(|| {
+                SamplePakError::CorruptIndex(format!("chunk#{idx} out of bounds"))
+            })?;
+            let actual = AssetHash::of_bytes(slice);
+            if actual != chunk.sha256 {
+                return Err(SamplePakError::HashMismatch {
+                    target: format!("chunk#{idx}"),
+                    expected: chunk.sha256.clone(),
+                    actual,
+                });
+            }
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod slice_view_tests {
+    use super::*;
+
+    #[test]
+    fn sample_pak_slice_view_zero_copy_lookup_and_verify() {
+        let mut builder = SamplePakBuilder::new("drums-core", "drums").with_chunk_size(1024);
+        let kick = vec![0x11u8; 700];
+        let snare = vec![0x22u8; 900];
+        builder.add_sample("kick/808.wav", kick.clone());
+        builder.add_sample("kick/808_alias.wav", kick.clone());
+        builder.add_sample("snare/tight.wav", snare.clone());
+        let (bytes, idx) = builder.build_bytes().expect("build pak");
+        assert_eq!(idx.unique_blobs, 2);
+
+        let view = SamplePakSliceView::open(&bytes).expect("open slice view");
+        view.verify_all_chunks().expect("verify chunks");
+        assert_eq!(view.slice_by_path("kick/808.wav"), Some(kick.as_slice()));
+        assert_eq!(
+            view.slice_by_path("kick/808_alias.wav"),
+            Some(kick.as_slice())
+        );
+        assert_eq!(view.slice_by_path("snare/tight.wav"), Some(snare.as_slice()));
+        assert_eq!(
+            view.slice_by_hash(&AssetHash::of_bytes(&snare)),
+            Some(snare.as_slice())
+        );
+        assert!(view.slice_by_path("missing.wav").is_none());
+    }
 }

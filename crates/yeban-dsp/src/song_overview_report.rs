@@ -899,10 +899,11 @@ pub fn render_html_report_with_title(overview: &SongOverview, title: &str) -> St
                     format!("{start}–{end}"),
                     format!("<span class=\"chip {type_class}\">{type_name}</span>"),
                     escape_html(&anomaly.description),
+                    escape_html(anomaly.anomaly_type.actionable_hint()),
                 ]
             })
             .collect();
-        html.push_str(&table(&["小节区间", "类型", "描述"], &anomaly_rows));
+        html.push_str(&table(&["小节区间", "类型", "描述", "修改建议"], &anomaly_rows));
     }
     html.push_str("</section>");
 

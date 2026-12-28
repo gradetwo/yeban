@@ -2986,14 +2986,17 @@ fn detect_sub_bass_mud(bands_tilted_db: &[[f32; 8]]) -> Vec<Anomaly> {
     let mut peak_excess = 0.0f32;
     for (idx, b) in bands_tilted_db.iter().enumerate() {
         let low_valid = b[0] > BAND_DB_NO_READING + 1.0 && b[1] > BAND_DB_NO_READING + 1.0;
-        let mid_vals: Vec<f32> = b[3..7]
-            .iter()
-            .copied()
-            .filter(|v| *v > BAND_DB_NO_READING + 1.0)
-            .collect();
-        let excess = if low_valid && !mid_vals.is_empty() {
+        let mut mid_sum = 0.0f32;
+        let mut mid_count = 0u32;
+        for &v in &b[3..7] {
+            if v > BAND_DB_NO_READING + 1.0 {
+                mid_sum += v;
+                mid_count += 1;
+            }
+        }
+        let excess = if low_valid && mid_count > 0 {
             let low_mean = 0.5 * (b[0] + b[1]);
-            let mid_mean = mid_vals.iter().sum::<f32>() / mid_vals.len() as f32;
+            let mid_mean = mid_sum / (mid_count as f32);
             low_mean - mid_mean
         } else {
             f32::NEG_INFINITY
@@ -3052,15 +3055,17 @@ fn detect_low_chorus_contrast(lufs_short: &[f32], tension: &[f32]) -> Vec<Anomal
     if valid_lufs.len() < MIN_SONG_BARS {
         return Vec::new();
     }
-    valid_lufs.sort_by(|a, b| a.total_cmp(b));
-    let median_lufs = valid_lufs[valid_lufs.len() / 2];
+    let mid_l = valid_lufs.len() / 2;
+    let (_, median_lufs_ref, _) = valid_lufs.select_nth_unstable_by(mid_l, |a, b| a.total_cmp(b));
+    let median_lufs = *median_lufs_ref;
 
     let mut valid_t: Vec<f32> = tension.iter().copied().filter(|v| v.is_finite()).collect();
     if valid_t.len() < MIN_SONG_BARS {
         return Vec::new();
     }
-    valid_t.sort_by(|a, b| a.total_cmp(b));
-    let median_t = valid_t[valid_t.len() / 2];
+    let mid_t = valid_t.len() / 2;
+    let (_, median_t_ref, _) = valid_t.select_nth_unstable_by(mid_t, |a, b| a.total_cmp(b));
+    let median_t = *median_t_ref;
 
     let mut best_lufs = f32::NEG_INFINITY;
     let mut best_t = f32::NEG_INFINITY;

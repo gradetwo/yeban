@@ -230,10 +230,40 @@ pub const BUILTIN_GROOVES: &[GrooveTemplate] = &[
     },
 ];
 
-/// 按 ID 查找内置律动模板。
+impl GrooveTemplate {
+    /// 批量就地把律动模板应用到 `(onset_tick, velocity, duration_tick)` 音符切片（零堆分配）。
+    pub fn apply_to_notes_in_place(
+        &self,
+        notes: &mut [(u64, u8, u64)],
+        step_ticks: u64,
+        amount: f32,
+    ) {
+        let st = step_ticks.max(1);
+        for (onset, vel, dur) in notes.iter_mut() {
+            let step_index = ((*onset + st / 2) / st) as usize;
+            let (new_onset, new_vel, new_dur) =
+                self.apply_to_step(step_index, *onset, *vel, *dur, st, amount);
+            *onset = new_onset;
+            *vel = new_vel;
+            *dur = new_dur;
+        }
+    }
+}
+
+/// 按 ID 查找内置律动模板（O(1) `OnceLock` 索引）。
 #[must_use]
 pub fn groove_template(id: &str) -> Option<&'static GrooveTemplate> {
-    BUILTIN_GROOVES.iter().find(|g| g.id == id)
+    use std::collections::HashMap;
+    use std::sync::OnceLock;
+    static INDEX: OnceLock<HashMap<&'static str, usize>> = OnceLock::new();
+    let map = INDEX.get_or_init(|| {
+        BUILTIN_GROOVES
+            .iter()
+            .enumerate()
+            .map(|(i, g)| (g.id, i))
+            .collect()
+    });
+    map.get(id).map(|&i| &BUILTIN_GROOVES[i])
 }
 
 #[cfg(test)]

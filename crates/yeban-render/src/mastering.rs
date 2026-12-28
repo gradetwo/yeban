@@ -1119,24 +1119,85 @@ pub fn evaluate_release_preflight(
         },
     };
 
-    // 3. DC offset + leading/trailing silence
-    let mut sum_l = 0.0f64;
-    let mut sum_r = 0.0f64;
+    // 3 & 4. Fused single-pass (Rayon-parallel on long buffers): DC offset + silence bounds + L/R correlation
     let silence_thresh = 1e-4f32; // -80 dBFS
-    let mut first_active = None;
-    let mut last_active = 0usize;
-    for i in 0..n {
-        let l = left[i];
-        let r = right[i];
-        sum_l += f64::from(l);
-        sum_r += f64::from(r);
-        if l.abs() > silence_thresh || r.abs() > silence_thresh {
-            if first_active.is_none() {
-                first_active = Some(i);
+    const CHUNK_LEN: usize = 65_536;
+    let (sum_l, sum_r, dot, energy_l, energy_r, first_active, last_active) = if n >= CHUNK_LEN * 2 {
+        left[..n]
+            .par_chunks(CHUNK_LEN)
+            .zip(right[..n].par_chunks(CHUNK_LEN))
+            .enumerate()
+            .map(|(chunk_idx, (cl, cr))| {
+                let base = chunk_idx * CHUNK_LEN;
+                let mut sl = 0.0f64;
+                let mut sr_acc = 0.0f64;
+                let mut d = 0.0f64;
+                let mut el = 0.0f64;
+                let mut er = 0.0f64;
+                let mut fa: Option<usize> = None;
+                let mut la = 0usize;
+                for (j, (&l, &r)) in cl.iter().zip(cr.iter()).enumerate() {
+                    let lf = f64::from(l);
+                    let rf = f64::from(r);
+                    sl += lf;
+                    sr_acc += rf;
+                    d += lf * rf;
+                    el += lf * lf;
+                    er += rf * rf;
+                    if l.abs() > silence_thresh || r.abs() > silence_thresh {
+                        let abs_idx = base + j;
+                        if fa.is_none() {
+                            fa = Some(abs_idx);
+                        }
+                        la = abs_idx;
+                    }
+                }
+                (sl, sr_acc, d, el, er, fa, la)
+            })
+            .reduce(
+                || (0.0, 0.0, 0.0, 0.0, 0.0, None, 0),
+                |a, b| {
+                    let fa = match (a.5, b.5) {
+                        (Some(x), Some(y)) => Some(x.min(y)),
+                        (Some(x), None) | (None, Some(x)) => Some(x),
+                        (None, None) => None,
+                    };
+                    let la = match (a.5, b.5) {
+                        (Some(_), Some(_)) => a.6.max(b.6),
+                        (Some(_), None) => a.6,
+                        (None, Some(_)) => b.6,
+                        (None, None) => 0,
+                    };
+                    (a.0 + b.0, a.1 + b.1, a.2 + b.2, a.3 + b.3, a.4 + b.4, fa, la)
+                },
+            )
+    } else {
+        let mut sl = 0.0f64;
+        let mut sr_acc = 0.0f64;
+        let mut d = 0.0f64;
+        let mut el = 0.0f64;
+        let mut er = 0.0f64;
+        let mut fa: Option<usize> = None;
+        let mut la = 0usize;
+        for i in 0..n {
+            let l = left[i];
+            let r = right[i];
+            let lf = f64::from(l);
+            let rf = f64::from(r);
+            sl += lf;
+            sr_acc += rf;
+            d += lf * rf;
+            el += lf * lf;
+            er += rf * rf;
+            if l.abs() > silence_thresh || r.abs() > silence_thresh {
+                if fa.is_none() {
+                    fa = Some(i);
+                }
+                la = i;
             }
-            last_active = i;
         }
-    }
+        (sl, sr_acc, d, el, er, fa, la)
+    };
     let dc_l = if n > 0 { (sum_l / n as f64).abs() as f32 } else { 0.0 };
     let dc_r = if n > 0 { (sum_r / n as f64).abs() as f32 } else { 0.0 };
     let max_dc_offset = dc_l.max(dc_r);
@@ -1171,18 +1232,6 @@ pub fn evaluate_release_preflight(
             ),
         }
     };
-
-    // 4. Mono compatibility / stereo correlation
-    let mut dot = 0.0f64;
-    let mut energy_l = 0.0f64;
-    let mut energy_r = 0.0f64;
-    for i in 0..n {
-        let l = f64::from(left[i]);
-        let r = f64::from(right[i]);
-        dot += l * r;
-        energy_l += l * l;
-        energy_r += r * r;
-    }
     let denom = (energy_l * energy_r).sqrt();
     let stereo_correlation = if denom > 1e-12 {
         (dot / denom).clamp(-1.0, 1.0) as f32
@@ -1329,17 +1378,19 @@ pub fn render_varispeed_derivative(
         1.0
     };
     let out_len = ((src_l.len() as f64) / f64::from(ratio)).round().max(1.0) as usize;
-    let mut out_l = Vec::with_capacity(out_len);
-    let mut out_r = Vec::with_capacity(out_len);
+    let mut out_l = vec![0.0f32; out_len];
+    let mut out_r = vec![0.0f32; out_len];
 
-    let hermite = |buf: &[f32], pos: f64| -> f32 {
+    #[inline]
+    fn hermite(buf: &[f32], pos: f64) -> f32 {
         let i1 = pos.floor() as isize;
         let t = (pos - i1 as f64) as f32;
+        let max_idx = buf.len() - 1;
         let sample_at = |idx: isize| -> f32 {
-            if idx < 0 {
+            if idx <= 0 {
                 buf[0]
-            } else if (idx as usize) >= buf.len() {
-                buf[buf.len() - 1]
+            } else if (idx as usize) >= max_idx {
+                buf[max_idx]
             } else {
                 buf[idx as usize]
             }
@@ -1353,12 +1404,25 @@ pub fn render_varispeed_derivative(
         let c2 = y0 - 2.5 * y1 + 2.0 * y2 - 0.5 * y3;
         let c3 = 0.5 * (y3 - y0) + 1.5 * (y1 - y2);
         ((c3 * t + c2) * t + c1) * t + c0
-    };
+    }
 
-    for i in 0..out_len {
-        let pos = (i as f64) * f64::from(ratio);
-        out_l.push(hermite(src_l, pos));
-        out_r.push(hermite(src_r, pos));
+    let ratio_f64 = f64::from(ratio);
+    if out_len >= 65_536 {
+        out_l
+            .par_iter_mut()
+            .zip(out_r.par_iter_mut())
+            .enumerate()
+            .for_each(|(i, (ol, or))| {
+                let pos = (i as f64) * ratio_f64;
+                *ol = hermite(src_l, pos);
+                *or = hermite(src_r, pos);
+            });
+    } else {
+        for i in 0..out_len {
+            let pos = (i as f64) * ratio_f64;
+            out_l[i] = hermite(src_l, pos);
+            out_r[i] = hermite(src_r, pos);
+        }
     }
 
     // Optional lush ambient reverb for Slowed + Reverb

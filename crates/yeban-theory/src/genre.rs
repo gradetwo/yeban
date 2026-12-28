@@ -794,8 +794,17 @@ pub const GENRE_SOUND_RECIPES: &[GenreSoundRecipe] = &[
     },
 ];
 
-/// 按曲风 ID 查询精选制作配方。
+/// 按曲风 ID 查询精选制作配方（O(1) `OnceLock` 索引）。
 #[must_use]
 pub fn genre_sound_recipe(genre_id: &str) -> Option<&'static GenreSoundRecipe> {
-    GENRE_SOUND_RECIPES.iter().find(|r| r.genre_id == genre_id)
+    use std::collections::HashMap;
+    static RECIPE_INDEX: OnceLock<HashMap<&'static str, usize>> = OnceLock::new();
+    let map = RECIPE_INDEX.get_or_init(|| {
+        GENRE_SOUND_RECIPES
+            .iter()
+            .enumerate()
+            .map(|(i, r)| (r.genre_id, i))
+            .collect()
+    });
+    map.get(genre_id).map(|&i| &GENRE_SOUND_RECIPES[i])
 }

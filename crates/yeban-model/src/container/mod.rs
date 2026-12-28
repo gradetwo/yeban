@@ -681,17 +681,18 @@ pub fn write_project_container_borrowed_with_mode(
 
 /// 还原轻量工程中未内嵌的官方工厂采样：按 `factory://<pack_id>/<relative_path>`
 /// 从外部解析器（例如 [`crate::sample_pak::SamplePakReader`]）按需加载，并强制校验 SHA-256。
-pub fn resolve_lightweight_assets<F>(
+/// 就地解析轻量工程中缺失的官方工厂采样（零拷贝已内嵌 WAV 资产，避免全量克隆 `embedded_assets`）。
+pub fn resolve_lightweight_assets_in_place<F>(
     project: &YebanProjectV1,
-    embedded_assets: &BTreeMap<AssetHash, Vec<u8>>,
+    assets: &mut BTreeMap<AssetHash, Vec<u8>>,
     mut resolve_factory: F,
-) -> Result<BTreeMap<AssetHash, Vec<u8>>, ContainerError>
+) -> Result<usize, ContainerError>
 where
     F: FnMut(&str, &str) -> Result<Vec<u8>, String>,
 {
-    let mut resolved = embedded_assets.clone();
+    let mut loaded = 0usize;
     for (hash, meta) in &project.assets {
-        if resolved.contains_key(hash) {
+        if assets.contains_key(hash) {
             continue;
         }
         let Some((pack_id, rel_path)) = meta.factory_ref() else {
@@ -710,8 +711,23 @@ where
                 actual: actual.to_string(),
             });
         }
-        resolved.insert(hash.clone(), bytes);
+        assets.insert(hash.clone(), bytes);
+        loaded += 1;
     }
+    Ok(loaded)
+}
+
+/// 解析轻量工程的工厂采样引用，返回包含内嵌与工厂采样的完整资产表（克隆后就地解析）。
+pub fn resolve_lightweight_assets<F>(
+    project: &YebanProjectV1,
+    embedded_assets: &BTreeMap<AssetHash, Vec<u8>>,
+    resolve_factory: F,
+) -> Result<BTreeMap<AssetHash, Vec<u8>>, ContainerError>
+where
+    F: FnMut(&str, &str) -> Result<Vec<u8>, String>,
+{
+    let mut resolved = embedded_assets.clone();
+    resolve_lightweight_assets_in_place(project, &mut resolved, resolve_factory)?;
     Ok(resolved)
 }
 
