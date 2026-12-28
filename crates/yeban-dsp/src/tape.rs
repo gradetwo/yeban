@@ -452,13 +452,15 @@ impl TapeSaturation {
 
     /// 对一个声道的上采样缓冲原地做饱和（湿路低通＋`pade_tanh`＋干湿＋补偿）。
     fn saturate_channel(&mut self, channel: usize, samples: &mut [f32]) {
-        let g = 1.0 + 9.0 * self.params.drive;
+        let g = 1.0 + 7.0 * self.params.drive;
         let asym = self.params.asym;
-        let bias = pade_tanh(g * asym) / g;
-        let slope = pade_tanh_slope(g * asym).clamp(MIN_ASYMMETRY_SLOPE, 1.0);
-        let normalise = 1.0 / slope;
-        let sat_scale = normalise / g;
-        let sat_offset = bias * normalise;
+        // Decouple operating-point bias from drive so high drive + asym stays in the
+        // warm even-harmonic knee (b <= 0.6) instead of collapsing into flat saturation
+        // and triggering an +18 dB slope-normalisation blowup on negative peaks.
+        let bias_arg = asym * 1.2;
+        let slope = pade_tanh_slope(bias_arg).clamp(MIN_ASYMMETRY_SLOPE, 1.0);
+        let sat_scale = 1.0 / (libm::powf(g, 0.38) * slope);
+        let sat_offset = pade_tanh(bias_arg) * sat_scale;
         let trim = self.trim_gain;
         let mix = self.params.mix;
         let coeff = self.lp_coeff;
@@ -487,7 +489,7 @@ impl TapeSaturation {
                     state = flush_denormal(next);
                     band[0] = state;
                 }
-                let mut y_sat = pade_tanh(g * (band[0] + asym)) * sat_scale - sat_offset;
+                let mut y_sat = pade_tanh(g * band[0] + bias_arg) * sat_scale - sat_offset;
                 if dc_block {
                     let y_dc = y_sat - dc_x1 + dc_r * dc_y1;
                     dc_x1 = y_sat;
@@ -511,7 +513,7 @@ impl TapeSaturation {
         if bypass {
             for slot in samples.iter_mut() {
                 let x = finite_or_zero(*slot);
-                let mut y_sat = pade_tanh(g * (x + asym)) * sat_scale - sat_offset;
+                let mut y_sat = pade_tanh(g * x + bias_arg) * sat_scale - sat_offset;
                 if dc_block {
                     let y_dc = y_sat - dc_x1 + dc_r * dc_y1;
                     dc_x1 = y_sat;
@@ -526,7 +528,7 @@ impl TapeSaturation {
                 let x = finite_or_zero(*slot);
                 let next = state + (x - state) * coeff;
                 state = flush_denormal(next);
-                let mut y_sat = pade_tanh(g * (state + asym)) * sat_scale - sat_offset;
+                let mut y_sat = pade_tanh(g * state + bias_arg) * sat_scale - sat_offset;
                 if dc_block {
                     let y_dc = y_sat - dc_x1 + dc_r * dc_y1;
                     dc_x1 = y_sat;
@@ -741,5 +743,38 @@ mod tests {
             ed < eb * 0.5,
             "exciter 模式下 hf 低通应仍显著衰减 5k（至少 3 dB）：bright={eb}, dark={ed}"
         );
+    }
+
+    #[test]
+    fn high_drive_with_asymmetry_stays_bounded_without_clipping() {
+        for (drive, asym) in [(0.65_f32, 0.25_f32), (1.0, 0.5)] {
+            let mut tape = TapeSaturation::new();
+            tape.configure(SR);
+            tape.set_params(TapeParams {
+                drive,
+                asym,
+                mix: 1.0,
+                hf_hz: 11_000.0,
+                ..TapeParams::DEFAULT
+            });
+            let n = 16_384;
+            let mut left: Vec<f32> = (0..n)
+                .map(|i| 0.5 * libm::sinf(core::f32::consts::TAU * 220.0 * i as f32 / SR))
+                .collect();
+            let mut right = left.clone();
+            let mut upsampled = vec![0.0_f32; n * 2];
+            let mut scratch = vec![0.0_f32; OS_TAPS - 1 + n * 2];
+            tape.process(&mut left, &mut right, &mut upsampled, &mut scratch);
+            let peak = left[512..].iter().fold(0.0_f32, |m, &x| m.max(x.abs()));
+            let dc = left[8192..].iter().sum::<f32>() / (n - 8192) as f32;
+            assert!(
+                peak <= 1.0,
+                "tape drive={drive} asym={asym} should stay <= 0 dBFS, got peak={peak:.3}"
+            );
+            assert!(
+                dc.abs() < 0.01,
+                "tape drive={drive} asym={asym} DC offset should stay near 0, got dc={dc:.5}"
+            );
+        }
     }
 }

@@ -626,7 +626,7 @@ impl MalletExciter {
         let impulse = if first { 1.0 } else { 0.0 };
         let a = 0.05 + 0.9 * self.hardness;
         self.lowpass += a * (impulse - self.lowpass);
-        self.lowpass
+        self.lowpass * 1.8
     }
 }
 
@@ -637,9 +637,11 @@ pub struct BowExciter {
     state: u32,
     lp: f32,
     env: f32,
+    fb_env: f32,
     gate_open: bool,
     attack_coeff: f32,
     release_coeff: f32,
+    fb_env_coeff: f32,
 }
 
 impl BowExciter {
@@ -651,9 +653,11 @@ impl BowExciter {
             state: if seed == 0 { 0xA511_E9B3 } else { seed },
             lp: 0.0,
             env: 0.0,
+            fb_env: 0.0,
             gate_open: false,
             attack_coeff: 0.001,
             release_coeff: 0.001,
+            fb_env_coeff: 0.001,
         };
         ex.configure(sample_rate);
         ex
@@ -668,6 +672,7 @@ impl BowExciter {
         };
         self.attack_coeff = 1.0 - libm::expf(-1.0 / (0.025 * sr));
         self.release_coeff = 1.0 - libm::expf(-1.0 / (0.035 * sr));
+        self.fb_env_coeff = 1.0 - libm::expf(-1.0 / (0.015 * sr));
     }
 
     /// 触发弓弦拉奏（开闸并重置确定性噪声相位）。
@@ -676,6 +681,7 @@ impl BowExciter {
         self.state = self.seed;
         self.lp = 0.0;
         self.env = 0.0;
+        self.fb_env = 0.0;
         self.gate_open = true;
     }
 
@@ -702,16 +708,21 @@ impl BowExciter {
         let white = xorshift32_bipolar(&mut self.state);
         self.lp += (white - self.lp) * 0.18;
 
-        // Soft Helmholtz stick-slip feedback keeps the resonator modes self-sustaining
-        // without runaway blowup (strictly bounded by tanh-like rational saturator).
+        // Positive asymmetric Helmholtz stick-slip feedback with envelope-regulated bow
+        // pressure: excites both even and odd string harmonics into a stable, audible
+        // limit cycle without runaway blowup across pitch and damping ranges.
         let fb = if feedback.is_finite() {
-            feedback.clamp(-1.0, 1.0)
+            feedback.clamp(-1.5, 1.5)
         } else {
             0.0
         };
-        let slip = 0.35 - fb * 2.2;
-        let stick = slip / (1.0 + slip * slip);
-        let drive = 0.035 * self.env * (0.35 * self.lp + 0.65 * stick);
+        self.fb_env = flush_denormal(self.fb_env + (fb.abs() - self.fb_env) * self.fb_env_coeff);
+        let pressure = 1.0 / (1.0 + self.fb_env * 18.0);
+        let bias = 0.35_f32;
+        let stick = crate::math::fast_tanh_pade76(fb * 6.0 + bias)
+            - crate::math::fast_tanh_pade76(bias);
+        let rosin = self.lp * (0.018 + 0.035 * pressure);
+        let drive = self.env * (rosin + 0.009 * pressure * stick);
         if drive.is_finite() { drive } else { 0.0 }
     }
 }
@@ -1356,11 +1367,13 @@ mod tests {
         // Hold for 0.6s: verify sustained energy in the latter half (0.3s..0.6s).
         let mut early_rms = 0.0f64;
         let mut late_rms = 0.0f64;
+        let mut peak = 0.0_f32;
         let hold_frames = (SR * 0.6) as usize;
         let mid = hold_frames / 2;
         for i in 0..hold_frames {
             let s = voice.process();
             assert!(s.is_finite(), "bowed output must stay finite at frame {i}");
+            peak = peak.max(s.abs());
             if i < mid {
                 early_rms += f64::from(s) * f64::from(s);
             } else {
@@ -1370,8 +1383,12 @@ mod tests {
         early_rms = (early_rms / mid as f64).sqrt();
         late_rms = (late_rms / (hold_frames - mid) as f64).sqrt();
         assert!(
-            late_rms > 1e-4,
-            "bowed voice should keep sustaining while held (early={early_rms}, late={late_rms})"
+            late_rms > 0.05,
+            "bowed voice should sustain audibly (> -26 dBFS) while held (early={early_rms}, late={late_rms})"
+        );
+        assert!(
+            peak <= 1.0,
+            "bowed voice self-oscillation should stay bounded <= 0 dBFS, got peak={peak:.3}"
         );
 
         // Release and verify smooth decay toward silence.

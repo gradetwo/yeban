@@ -271,7 +271,9 @@ fn bake_cab_ir(model: CabModel, sr: f32) -> [f32; CAB_IR_TAPS] {
     lp1.lowpass(sr, lp_hz, 0.9);
     lp2.lowpass(sr, lp_hz * 1.15, 0.707);
 
-    let mut energy = 0.0f32;
+    let mut wins = [1.0f32; CAB_IR_TAPS];
+    let mut sum_ir = 0.0f32;
+    let mut sum_win = 0.0f32;
     for (i, slot) in ir.iter_mut().enumerate() {
         let mut x = if i == 0 { 1.0 } else { 0.0 };
         if i == refl_tap {
@@ -290,18 +292,47 @@ fn bake_cab_ir(model: CabModel, sr: f32) -> [f32; CAB_IR_TAPS] {
         } else {
             1.0
         };
+        wins[i] = win;
         let y = x * win;
         *slot = y;
-        energy += y * y;
+        sum_ir += y;
+        sum_win += win;
     }
-    // 归一化 RMS 能量，保证不同箱体切换时响度均衡不爆表
-    let norm = if energy > 1e-8 {
-        1.0 / libm::sqrtf(energy)
+    // 窗口加权去直流，确保 128 抽头截断后箱体 IR 具有精确 0 DC 增益且尾部平滑归零
+    if sum_win > 1e-6 {
+        let dc_corr = sum_ir / sum_win;
+        for i in 0..CAB_IR_TAPS {
+            ir[i] -= dc_corr * wins[i];
+        }
+    }
+    // 按通带参考频点 RMS 幅频响应归一化至 0 dB，避免宽带 Parseval 归一化把窄带箱体
+    // （如 3.6 kHz 滚降的 8x10 Bass）通带异常抬升 +12..+16 dB 顶格削波。
+    let probe_hz: [f32; 6] = if model == CabModel::Bass8x10 {
+        [80.0, 160.0, 320.0, 640.0, 1200.0, 2000.0]
+    } else {
+        [140.0, 280.0, 560.0, 1100.0, 2200.0, 3400.0]
+    };
+    let mut mag_sq_sum = 0.0f32;
+    for &freq in &probe_hz {
+        let w = core::f32::consts::TAU * (freq / sr).clamp(0.0005, 0.45);
+        let mut re = 0.0f32;
+        let mut im = 0.0f32;
+        for (i, &h) in ir.iter().enumerate() {
+            let phase = w * i as f32;
+            let (s, c) = libm::sincosf(phase);
+            re += h * c;
+            im -= h * s;
+        }
+        mag_sq_sum += re * re + im * im;
+    }
+    let passband_rms = libm::sqrtf(mag_sq_sum / probe_hz.len() as f32);
+    let norm = if passband_rms > 1e-6 {
+        0.9 / passband_rms
     } else {
         1.0
     };
     for slot in &mut ir {
-        *slot *= norm * 0.85;
+        *slot *= norm;
     }
     ir
 }
@@ -377,7 +408,7 @@ impl AmpCab {
             sag_rel: libm::expf(-1.0 / (0.065 * sr).max(1.0)),
             dc_a: libm::expf(-core::f32::consts::TAU * 35.0 / sr),
             bias_offset_1: crate::math::fast_tanh_pade76(0.12 * 1.05),
-            bias_offset_2: crate::math::fast_tanh_pade76(-0.08 * 1.05),
+            bias_offset_2: crate::math::fast_tanh_pade76(-0.08 * 1.35) * 0.92,
         }
     }
 
@@ -751,5 +782,41 @@ mod tests {
         let mut r2 = input.clone();
         amp2.process_stereo(&mut l2, &mut r2);
         assert!(l2.iter().zip(&input).all(|(a, b)| (*a - *b).abs() < 1e-5));
+    }
+
+    #[test]
+    fn builtin_cab_irs_have_zero_dc_and_bounded_passband_gain() {
+        let sr = 48_000.0_f32;
+        for (model, probe_hz) in [
+            (CabModel::British4x12, 800.0_f32),
+            (CabModel::Recto4x12, 800.0),
+            (CabModel::Twin2x12, 800.0),
+            (CabModel::Ac302x12, 800.0),
+            (CabModel::Bass8x10, 320.0),
+        ] {
+            let ir = bake_cab_ir(model, sr);
+            let dc_sum: f32 = ir.iter().sum();
+            assert!(
+                dc_sum.abs() < 1e-4,
+                "{model:?} IR should have ~0 DC gain, got {dc_sum:.6}"
+            );
+            let mut amp = AmpCab::new(sr);
+            amp.set_params(AmpCabParams {
+                drive: 0.0,
+                cab_model: model,
+                ..AmpCabParams::DEFAULT
+            });
+            let n = 2048;
+            let mut l: Vec<f32> = (0..n)
+                .map(|i| 0.5 * libm::sinf(core::f32::consts::TAU * probe_hz * i as f32 / sr))
+                .collect();
+            let mut r = l.clone();
+            amp.process_stereo(&mut l, &mut r);
+            let peak = l[256..].iter().fold(0.0_f32, |m, &x| m.max(x.abs()));
+            assert!(
+                (0.15..=0.85).contains(&peak),
+                "{model:?} passband peak on -6 dBFS sine should stay near unity, got {peak:.3}"
+            );
+        }
     }
 }
