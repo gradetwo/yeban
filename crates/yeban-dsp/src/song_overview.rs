@@ -1816,7 +1816,11 @@ pub fn bar_hashes(score: &ScoreInput, track_fingerprints: &BTreeMap<u32, u64>) -
         if end <= 0.0 {
             continue;
         }
-        for (bar, &(bar_start, bar_end)) in bounds.iter().enumerate() {
+        let first_bar = bounds.partition_point(|&(_, bar_end)| bar_end <= note.start_beat);
+        for (bar, &(bar_start, bar_end)) in bounds.iter().enumerate().skip(first_bar) {
+            if bar_start >= end {
+                break;
+            }
             if note.start_beat < bar_end && end > bar_start {
                 bar_notes[bar].push(note);
                 bar_tracks[bar].insert(note.track);
@@ -2094,19 +2098,26 @@ pub fn detect_frequency_clash(
     clash_from_per_stem(&per_stem, stems, &bar_of_beat)
 }
 
-/// 逐拍归属的小节下标（按拍号图边界；未覆盖的尾拍归最后一小节/0）。
+/// 逐拍归属的小节下标（按拍号图边界；单调指针 `O(beats + bars)`）。
 fn beat_to_bar_map(bar_bounds: &[(f32, f32)], total_beats: usize) -> Vec<usize> {
-    let last = bar_bounds.len().checked_sub(1);
-    (0..total_beats)
-        .map(|beat| {
-            let pos = beat as f32;
-            bar_bounds
-                .iter()
-                .position(|&(start, end)| pos >= start && pos < end)
-                .or(last)
-                .unwrap_or(0)
-        })
-        .collect()
+    let last = bar_bounds.len().saturating_sub(1);
+    let mut bar_idx = 0usize;
+    let mut out = Vec::with_capacity(total_beats);
+    for beat in 0..total_beats {
+        let pos = beat as f32;
+        while bar_idx < bar_bounds.len() && bar_bounds[bar_idx].1 <= pos {
+            bar_idx += 1;
+        }
+        if let Some(&(start, end)) = bar_bounds.get(bar_idx)
+            && pos >= start
+            && pos < end
+        {
+            out.push(bar_idx);
+        } else {
+            out.push(last);
+        }
+    }
+    out
 }
 
 /// 打架聚合（[`detect_frequency_clash`] 的后半）：逐拍频段能量 → 重叠度
@@ -2261,9 +2272,16 @@ pub fn analyze_repetition(series: &BarSeries) -> RepetitionSummary {
             row
         })
         .collect();
+    let cmp_pair = |a: &(usize, usize, f32), b: &(usize, usize, f32)| {
+        b.2.partial_cmp(&a.2)
+            .unwrap_or(Ordering::Equal)
+            .then(a.0.cmp(&b.0))
+            .then(a.1.cmp(&b.1))
+    };
     let mut similarity = vec![0.0f32; n * n];
-    let mut pairs: Vec<(usize, usize, f32)> =
-        Vec::with_capacity(n.saturating_sub(NEIGHBOR_GAP_BARS) * n / 2);
+    let mut top_pairs: [(usize, usize, f32); BEST_MATCHES_LIMIT] =
+        [(0, 0, -1.0); BEST_MATCHES_LIMIT];
+    let mut top_len = 0usize;
     let mut max_sim = vec![0.0f32; n];
     for i in 0..n {
         let left = &unit_features[i];
@@ -2276,7 +2294,23 @@ pub fn analyze_repetition(series: &BarSeries) -> RepetitionSummary {
             let value = clamp01(dot as f32);
             similarity[i * n + j] = value;
             similarity[j * n + i] = value;
-            pairs.push((i, j, value));
+            let cand = (i, j, value);
+            if top_len < BEST_MATCHES_LIMIT {
+                let mut pos = top_len;
+                while pos > 0 && cmp_pair(&cand, &top_pairs[pos - 1]) == Ordering::Less {
+                    top_pairs[pos] = top_pairs[pos - 1];
+                    pos -= 1;
+                }
+                top_pairs[pos] = cand;
+                top_len += 1;
+            } else if cmp_pair(&cand, &top_pairs[BEST_MATCHES_LIMIT - 1]) == Ordering::Less {
+                let mut pos = BEST_MATCHES_LIMIT - 1;
+                while pos > 0 && cmp_pair(&cand, &top_pairs[pos - 1]) == Ordering::Less {
+                    top_pairs[pos] = top_pairs[pos - 1];
+                    pos -= 1;
+                }
+                top_pairs[pos] = cand;
+            }
             if value > max_sim[i] {
                 max_sim[i] = value;
             }
@@ -2285,18 +2319,7 @@ pub fn analyze_repetition(series: &BarSeries) -> RepetitionSummary {
             }
         }
     }
-    let cmp_pair = |a: &(usize, usize, f32), b: &(usize, usize, f32)| {
-        b.2.partial_cmp(&a.2)
-            .unwrap_or(Ordering::Equal)
-            .then(a.0.cmp(&b.0))
-            .then(a.1.cmp(&b.1))
-    };
-    if pairs.len() > BEST_MATCHES_LIMIT {
-        pairs.select_nth_unstable_by(BEST_MATCHES_LIMIT, cmp_pair);
-        pairs.truncate(BEST_MATCHES_LIMIT);
-    }
-    pairs.sort_by(cmp_pair);
-    let best_matches: Vec<BestMatch> = pairs
+    let best_matches: Vec<BestMatch> = top_pairs[..top_len]
         .iter()
         .map(|&(i, j, value)| BestMatch {
             bar_a: (i as u32) + 1,
@@ -2590,13 +2613,17 @@ fn analyze_impl(
     sorted_markers.sort_by_key(|a| a.bar);
     let mut bar_vel_sum = vec![0.0f32; total_bars];
     let mut bar_vel_count = vec![0u32; total_bars];
+    let mut vel_bar_idx = 0usize;
     for note in &prepared {
         if note.start_beat >= 0.0 {
-            let bar = bar_bounds
-                .iter()
-                .position(|&(start, end)| note.start_beat >= start && note.start_beat < end)
-                .unwrap_or(total_bars);
-            if bar < total_bars {
+            while vel_bar_idx < bar_bounds.len() && bar_bounds[vel_bar_idx].1 <= note.start_beat {
+                vel_bar_idx += 1;
+            }
+            if vel_bar_idx < total_bars
+                && note.start_beat >= bar_bounds[vel_bar_idx].0
+                && note.start_beat < bar_bounds[vel_bar_idx].1
+            {
+                let bar = vel_bar_idx;
                 bar_vel_sum[bar] += note.vel_norm;
                 bar_vel_count[bar] += 1;
             }

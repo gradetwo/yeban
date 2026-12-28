@@ -367,10 +367,58 @@ fn find_vop(
     best
 }
 
-/// 精修一个音节。
+/// 精修一个音节（单音入口，保留原逐帧语义）。
 pub fn refine_note(
     source: &[f32],
     sample_rate: u32,
+    coarse_s: f64,
+    prev_bound_s: f64,
+    next_bound_s: f64,
+) -> RefinedNote {
+    let floor_start = coarse_s - 0.300;
+    let search_end_expanded = coarse_s + 0.300;
+    let frames = analyze_frames(
+        source,
+        sample_rate,
+        floor_start,
+        next_bound_s.max(search_end_expanded),
+    );
+    refine_note_from_frames(&frames, coarse_s, prev_bound_s, next_bound_s)
+}
+
+/// 整轨预分析帧表：一次性并行跑完 STFT+自相关，供批量 `audio_to_midi_notes` 按 `O(log F)` 切片复用。
+#[derive(Debug, Clone)]
+pub struct AnalyzedTrack {
+    frames: Vec<Frame>,
+}
+
+impl AnalyzedTrack {
+    /// 对整段单声道音频做一次并行帧分析。
+    #[must_use]
+    pub fn analyze(source: &[f32], sample_rate: u32) -> Self {
+        let total_s = if sample_rate == 0 {
+            0.0
+        } else {
+            source.len() as f64 / f64::from(sample_rate)
+        };
+        Self {
+            frames: analyze_frames(source, sample_rate, 0.0, total_s),
+        }
+    }
+
+    /// 用预分析帧表精修一个音节（`O(log F)` 定位窗范围，免去重叠 STFT 重算）。
+    #[must_use]
+    pub fn refine_note(&self, coarse_s: f64, prev_bound_s: f64, next_bound_s: f64) -> RefinedNote {
+        let floor_start = coarse_s - 0.300;
+        let end_s = next_bound_s.max(coarse_s + 0.300);
+        let lo = self.frames.partition_point(|f| f.time_s < floor_start);
+        let hi = self.frames.partition_point(|f| f.time_s <= end_s);
+        refine_note_from_frames(&self.frames[lo..hi], coarse_s, prev_bound_s, next_bound_s)
+    }
+}
+
+fn refine_note_from_frames(
+    frames: &[Frame],
     coarse_s: f64,
     prev_bound_s: f64,
     next_bound_s: f64,
@@ -380,12 +428,6 @@ pub fn refine_note(
     let search_end_expanded = coarse_s + 0.300;
     let search_start_expanded = coarse_s - 0.300;
     let floor_start = coarse_s - 0.300;
-    let frames = analyze_frames(
-        source,
-        sample_rate,
-        floor_start,
-        next_bound_s.max(search_end_expanded),
-    );
     let mut floor_sorted: Vec<f32> = frames
         .iter()
         .filter(|frame| frame.time_s >= floor_start && frame.time_s < search_start)
@@ -405,7 +447,7 @@ pub fn refine_note(
         med.max(1e-12)
     };
     let vop_idx = find_vop(
-        &frames,
+        frames,
         search_start.max(prev_bound_s),
         search_end,
         floor,
@@ -414,7 +456,7 @@ pub fn refine_note(
     )
     .or_else(|| {
         find_vop(
-            &frames,
+            frames,
             search_start_expanded.max(prev_bound_s),
             search_end_expanded,
             floor,

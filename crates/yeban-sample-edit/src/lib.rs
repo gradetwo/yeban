@@ -1297,45 +1297,55 @@ fn spectral_pitch_confidence_scale(
     let start = mid.saturating_sub(len / 2).min(mono.len() - len);
     let window = &mono[start..start + len];
     let n = len as f64;
+    let step_angle = 2.0 * std::f64::consts::PI / n;
+    let step_cos = step_angle.cos();
+    let step_sin = step_angle.sin();
+    let mut win_cos = 1.0_f64;
+    let mut win_sin = 0.0_f64;
     let mut win_sum = 0.0_f64;
     let mut win_sq_sum = 0.0_f64;
     let mut total_energy = 0.0_f64;
-    let mut windowed = Vec::with_capacity(len);
-    for (i, &x) in window.iter().enumerate() {
-        let w = 0.5 * (1.0 - (2.0 * std::f64::consts::PI * i as f64 / n).cos());
-        let v = f64::from(x) * w;
-        windowed.push(v);
-        win_sum += w;
-        win_sq_sum += w * w;
-        total_energy += f64::from(x) * f64::from(x);
-    }
-    if total_energy <= 1e-12 || win_sq_sum <= 1e-12 {
-        return 0.0;
-    }
-    let avg_power = total_energy / n;
-    let goertzel_power = |freq: f64| -> f64 {
-        let omega = 2.0 * std::f64::consts::PI * freq / sr;
-        let coeff = 2.0 * omega.cos();
-        let mut q1 = 0.0_f64;
-        let mut q2 = 0.0_f64;
-        for &v in &windowed {
-            let q0 = coeff * q1 - q2 + v;
-            q2 = q1;
-            q1 = q0;
-        }
-        let mag_sq = q1 * q1 + q2 * q2 - coeff * q1 * q2;
-        // Convert Hann-windowed tone magnitude to equivalent signal power (same scale as avg_power).
-        (2.0 * mag_sq) / (win_sum * win_sum)
-    };
-    let mut f0_ratio = 0.0_f64;
-    let mut harmonic_ratio = 0.0_f64;
+    let mut freqs_count = 0usize;
+    let mut coeffs = [0.0_f64; 6];
+    let mut q1 = [0.0_f64; 6];
+    let mut q2 = [0.0_f64; 6];
     for k in 1..=6u32 {
         let fk = f0_hz * f64::from(k);
         if fk >= sr * 0.48 {
             break;
         }
-        let ratio = (goertzel_power(fk) / avg_power).clamp(0.0, 1.0);
-        if k == 1 {
+        coeffs[freqs_count] = 2.0 * (2.0 * std::f64::consts::PI * fk / sr).cos();
+        freqs_count += 1;
+    }
+    // Single fused pass computes Hann window (2-mul recurrence), energy, and up to 6 Goertzel bins.
+    for &x in window {
+        let xf = f64::from(x);
+        let w = 0.5 * (1.0 - win_cos);
+        let v = xf * w;
+        win_sum += w;
+        win_sq_sum += w * w;
+        total_energy += xf * xf;
+        for h in 0..freqs_count {
+            let q0 = coeffs[h] * q1[h] - q2[h] + v;
+            q2[h] = q1[h];
+            q1[h] = q0;
+        }
+        let next_cos = win_cos * step_cos - win_sin * step_sin;
+        let next_sin = win_sin * step_cos + win_cos * step_sin;
+        win_cos = next_cos;
+        win_sin = next_sin;
+    }
+    if total_energy <= 1e-12 || win_sq_sum <= 1e-12 {
+        return 0.0;
+    }
+    let avg_power = total_energy / n;
+    let inv_win_sum_sq = 2.0 / (win_sum * win_sum);
+    let mut f0_ratio = 0.0_f64;
+    let mut harmonic_ratio = 0.0_f64;
+    for h in 0..freqs_count {
+        let mag_sq = q1[h] * q1[h] + q2[h] * q2[h] - coeffs[h] * q1[h] * q2[h];
+        let ratio = ((mag_sq * inv_win_sum_sq) / avg_power).clamp(0.0, 1.0);
+        if h == 0 {
             f0_ratio = ratio;
         }
         harmonic_ratio += ratio;
@@ -1348,7 +1358,7 @@ fn spectral_pitch_confidence_scale(
     }
 }
 
-/// 音频转 MIDI：基于 `yeban_dsp::vocal_refine::refine_note` 逐段提取单音基频、起止时间与力度。
+/// 音频转 MIDI：基于 `yeban_dsp::vocal_refine::AnalyzedTrack` 一次并行帧分析后逐段提取单音基频、起止时间与力度。
 #[must_use]
 pub fn audio_to_midi_notes(
     mono: &[f32],
@@ -1366,6 +1376,7 @@ pub fn audio_to_midi_notes(
     }
     let total_s = mono.len() as f64 / f64::from(sample_rate);
     let ticks_per_sec = (bpm / 60.0) * yeban_model::PPQ as f64;
+    let analyzed = yeban_dsp::vocal_refine::AnalyzedTrack::analyze(mono, sample_rate);
     let mut notes = Vec::with_capacity(coarse_onsets_s.len());
 
     for (idx, &onset_s) in coarse_onsets_s.iter().enumerate() {
@@ -1375,13 +1386,7 @@ pub fn audio_to_midi_notes(
             coarse_onsets_s[idx - 1]
         };
         let next_bound = coarse_onsets_s.get(idx + 1).copied().unwrap_or(total_s);
-        let refined = yeban_dsp::vocal_refine::refine_note(
-            mono,
-            sample_rate,
-            onset_s,
-            prev_bound,
-            next_bound,
-        );
+        let refined = analyzed.refine_note(onset_s, prev_bound, next_bound);
         if !refined.anchored || refined.f0_median_hz <= 0.0 || refined.off_s <= refined.pre_s {
             continue;
         }

@@ -2,8 +2,10 @@
 //!
 //! Pure Rust classical DSP using `realfft` and `libm` (`ARCH-DET-001`), zero ML weights.
 
-use realfft::RealFftPlanner;
+use rayon::prelude::*;
 use realfft::num_complex::Complex;
+use realfft::{ComplexToReal, RealFftPlanner, RealToComplex};
+use std::sync::{Arc, OnceLock};
 
 /// Parameters for mono STFT spectral denoising.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -41,6 +43,37 @@ fn hann_window(n: usize) -> Vec<f32> {
         .collect()
 }
 
+struct DenoiseFftCache {
+    r2c: Arc<dyn RealToComplex<f32>>,
+    c2r: Arc<dyn ComplexToReal<f32>>,
+    window: Vec<f32>,
+}
+
+fn cached_denoise_fft(n: usize) -> &'static DenoiseFftCache {
+    static C256: OnceLock<DenoiseFftCache> = OnceLock::new();
+    static C512: OnceLock<DenoiseFftCache> = OnceLock::new();
+    static C1024: OnceLock<DenoiseFftCache> = OnceLock::new();
+    static C2048: OnceLock<DenoiseFftCache> = OnceLock::new();
+    static C4096: OnceLock<DenoiseFftCache> = OnceLock::new();
+    let slot = match n {
+        256 => &C256,
+        512 => &C512,
+        1024 => &C1024,
+        2048 => &C2048,
+        _ => &C4096,
+    };
+    slot.get_or_init(|| {
+        let mut planner = RealFftPlanner::<f32>::new();
+        let r2c = planner.plan_fft_forward(n);
+        let c2r = planner.plan_fft_inverse(n);
+        DenoiseFftCache {
+            r2c,
+            c2r,
+            window: hann_window(n),
+        }
+    })
+}
+
 /// Apply two-pass STFT Wiener / over-subtraction noise reduction to a mono signal.
 #[must_use]
 pub fn spectral_denoise_mono(
@@ -70,7 +103,10 @@ pub fn spectral_denoise_mono(
     let n = clamp_fft_size(cfg.fft_size);
     let hop = n / 2;
     let bins = n / 2 + 1;
-    let window = hann_window(n);
+    let cache = cached_denoise_fft(n);
+    let window = &cache.window;
+    let r2c = &cache.r2c;
+    let c2r = &cache.c2r;
 
     // Pad with `n` zeros on left and enough on right so every input sample has full COLA coverage.
     let pad_left = hop;
@@ -85,36 +121,57 @@ pub fn spectral_denoise_mono(
         *dst = if s.is_finite() { s } else { 0.0 };
     }
 
-    let mut planner = RealFftPlanner::<f32>::new();
-    let r2c = planner.plan_fft_forward(n);
-    let c2r = planner.plan_fft_inverse(n);
-    let mut scratch_fwd = r2c.make_scratch_vec();
-    let mut scratch_inv = c2r.make_scratch_vec();
-    let mut time_buf = vec![0.0f32; n];
-    let mut spec_buf = vec![Complex::new(0.0f32, 0.0f32); bins];
-
-    // Pass 1: STFT analysis and frame power ranking for noise floor estimation.
-    let mut spectra: Vec<Vec<Complex<f32>>> = Vec::with_capacity(num_frames);
-    let mut frame_powers: Vec<(f32, usize)> = Vec::with_capacity(num_frames);
-    for f in 0..num_frames {
-        let off = f * hop;
-        for i in 0..n {
-            time_buf[i] = padded[off + i] * window[i];
-        }
-        r2c.process_with_scratch(&mut time_buf, &mut spec_buf, &mut scratch_fwd)
-            .expect("realfft forward buffer lengths match plan");
-        let power_sum: f32 = spec_buf.iter().map(|c| c.norm_sqr()).sum();
-        frame_powers.push((power_sum, f));
-        spectra.push(spec_buf.clone());
+    // Pass 1: Parallel STFT analysis over flat spectra buffer.
+    let mut spectra = vec![Complex::new(0.0f32, 0.0f32); num_frames * bins];
+    let mut frame_powers: Vec<(f32, usize)> = vec![(0.0, 0); num_frames];
+    let analyze_chunk =
+        |f_start: usize, spec_chunk: &mut [Complex<f32>], pwr_chunk: &mut [(f32, usize)]| {
+            let mut scratch_fwd = r2c.make_scratch_vec();
+            let mut time_buf = vec![0.0f32; n];
+            for (local, (spec, pwr_slot)) in spec_chunk
+                .chunks_exact_mut(bins)
+                .zip(pwr_chunk.iter_mut())
+                .enumerate()
+            {
+                let f = f_start + local;
+                let off = f * hop;
+                for i in 0..n {
+                    time_buf[i] = padded[off + i] * window[i];
+                }
+                r2c.process_with_scratch(&mut time_buf, spec, &mut scratch_fwd)
+                    .expect("realfft forward buffer lengths match plan");
+                let power_sum: f32 = spec.iter().map(|c| c.norm_sqr()).sum();
+                *pwr_slot = (power_sum, f);
+            }
+        };
+    if num_frames < 32 {
+        analyze_chunk(0, &mut spectra, &mut frame_powers);
+    } else {
+        let chunk_frames = 32usize;
+        spectra
+            .par_chunks_mut(chunk_frames * bins)
+            .zip(frame_powers.par_chunks_mut(chunk_frames))
+            .enumerate()
+            .for_each(|(c_idx, (sc, pc))| analyze_chunk(c_idx * chunk_frames, sc, pc));
     }
 
-    frame_powers.sort_by(|a, b| a.0.total_cmp(&b.0));
     let n_noise = ((num_frames as f32) * noise_pct)
         .round()
         .clamp(1.0, num_frames as f32) as usize;
+    if n_noise < frame_powers.len() {
+        frame_powers.select_nth_unstable_by(n_noise, |a, b| {
+            a.0.total_cmp(&b.0).then_with(|| a.1.cmp(&b.1))
+        });
+    }
+    let mut noise_indices: Vec<usize> = frame_powers[..n_noise]
+        .iter()
+        .map(|&(_, idx)| idx)
+        .collect();
+    noise_indices.sort_unstable();
     let mut noise_psd = vec![0.0f32; bins];
-    for &(_, idx) in &frame_powers[..n_noise] {
-        for (dst, c) in noise_psd.iter_mut().zip(&spectra[idx]) {
+    for idx in noise_indices {
+        let spec = &spectra[idx * bins..(idx + 1) * bins];
+        for (dst, c) in noise_psd.iter_mut().zip(spec) {
             *dst += c.norm_sqr();
         }
     }
@@ -123,15 +180,12 @@ pub fn spectral_denoise_mono(
         *p *= inv_n_noise;
     }
 
-    // Pass 2: Wiener / over-subtraction gain with temporal smoothing and COLA overlap-add.
+    // Cheap scalar temporal gain smoothing + spectral weighting.
     let mut prev_gain = vec![1.0f32; bins];
-    let mut out_padded = vec![0.0f32; padded_len];
-    let mut weight_sum = vec![0.0f32; padded_len];
     let inv_n = 1.0 / (n as f32);
     let over_sub = strength * 1.5;
-
-    for (f, mut spec) in spectra.into_iter().enumerate() {
-        let off = f * hop;
+    for f in 0..num_frames {
+        let spec = &mut spectra[f * bins..(f + 1) * bins];
         for k in 0..bins {
             let p_k = spec[k].norm_sqr().max(1e-12);
             let raw_gain = (1.0 - over_sub * noise_psd[k] / p_k).clamp(floor_gain, 1.0);
@@ -143,17 +197,54 @@ pub fn spectral_denoise_mono(
             prev_gain[k] = gain;
             spec[k] *= gain;
         }
-        // realfft requires DC and Nyquist imaginary parts to be zero.
         spec[0].im = 0.0;
         if let Some(nyq) = spec.last_mut() {
             nyq.im = 0.0;
         }
-        c2r.process_with_scratch(&mut spec, &mut time_buf, &mut scratch_inv)
-            .expect("realfft inverse buffer lengths match plan");
-        for i in 0..n {
-            let w = window[i];
-            out_padded[off + i] += time_buf[i] * inv_n * w;
-            weight_sum[off + i] += w * w;
+    }
+
+    // Pass 2: Parallel inverse STFT + COLA overlap-add.
+    let synth_chunk_size = 64usize;
+    let synth_chunk =
+        |f_start: usize, spec_chunk: &mut [Complex<f32>]| -> (usize, Vec<f32>, Vec<f32>) {
+            let count = spec_chunk.len() / bins;
+            let local_len = (count - 1) * hop + n;
+            let mut local_out = vec![0.0f32; local_len];
+            let mut local_w = vec![0.0f32; local_len];
+            let mut scratch_inv = c2r.make_scratch_vec();
+            let mut time_buf = vec![0.0f32; n];
+            for (local, spec) in spec_chunk.chunks_exact_mut(bins).enumerate() {
+                let off = local * hop;
+                c2r.process_with_scratch(spec, &mut time_buf, &mut scratch_inv)
+                    .expect("realfft inverse buffer lengths match plan");
+                for i in 0..n {
+                    let w = window[i];
+                    local_out[off + i] += time_buf[i] * inv_n * w;
+                    local_w[off + i] += w * w;
+                }
+            }
+            (f_start * hop, local_out, local_w)
+        };
+
+    let mut out_padded = vec![0.0f32; padded_len];
+    let mut weight_sum = vec![0.0f32; padded_len];
+    if num_frames < synth_chunk_size {
+        let (off, lo, lw) = synth_chunk(0, &mut spectra);
+        for i in 0..lo.len() {
+            out_padded[off + i] += lo[i];
+            weight_sum[off + i] += lw[i];
+        }
+    } else {
+        let partials: Vec<(usize, Vec<f32>, Vec<f32>)> = spectra
+            .par_chunks_mut(synth_chunk_size * bins)
+            .enumerate()
+            .map(|(c_idx, sc)| synth_chunk(c_idx * synth_chunk_size, sc))
+            .collect();
+        for (off, lo, lw) in partials {
+            for i in 0..lo.len() {
+                out_padded[off + i] += lo[i];
+                weight_sum[off + i] += lw[i];
+            }
         }
     }
 

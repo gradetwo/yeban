@@ -1032,7 +1032,6 @@ fn apply_formant_preservation(
     let window = &tables.window;
     let hi_blend = &tables.hi_blend;
     let scratch_len = r2c.get_scratch_len().max(c2r.get_scratch_len());
-    let mut scratch = vec![Complex::new(0.0_f64, 0.0_f64); scratch_len];
 
     // 倒谱低通截止：约 1.4 ms（48 kHz 下约 67 采样），滤除基频谐波细纹、保留声道共振峰包络。
     let q_cut = ((f64::from(sample_rate) * 0.0014).round() as usize).clamp(16, FFT_LEN / 4);
@@ -1050,25 +1049,19 @@ fn apply_formant_preservation(
         lifter[FFT_LEN - q] = w;
     }
 
-    let mut time_buf = vec![0.0_f64; FFT_LEN];
-    let mut spec_x = r2c.make_output_vec();
-    let mut spec_y = r2c.make_output_vec();
-    let mut log_spec = r2c.make_output_vec();
-    let mut cepstrum = vec![0.0_f64; FFT_LEN];
-    let mut env_x = vec![0.0_f64; BINS];
-    let mut env_y = vec![0.0_f64; BINS];
-
-    let mut out_acc = vec![0.0_f64; n];
-    let mut weight_acc = vec![0.0_f64; n];
     let inv_fft = 1.0 / FFT_LEN as f64;
     let factor = f64::from(formant_factor);
+    let unit_formant = (factor - 1.0).abs() <= 1e-6;
+    let log_eps_sq = LOG_EPS * LOG_EPS;
     let mut src_map = [(0usize, 0usize, 0.0_f64); BINS];
-    for (k, slot) in src_map.iter_mut().enumerate().take(HI_TAPER_END).skip(1) {
-        let src_k = (k as f64 / factor).clamp(0.0, (BINS - 1) as f64);
-        let k0 = src_k.floor() as usize;
-        let k1 = (k0 + 1).min(BINS - 1);
-        let frac = src_k - k0 as f64;
-        *slot = (k0, k1, frac);
+    if !unit_formant {
+        for (k, slot) in src_map.iter_mut().enumerate().take(HI_TAPER_END).skip(1) {
+            let src_k = (k as f64 / factor).clamp(0.0, (BINS - 1) as f64);
+            let k0 = src_k.floor() as usize;
+            let k1 = (k0 + 1).min(BINS - 1);
+            let frac = src_k - k0 as f64;
+            *slot = (k0, k1, frac);
+        }
     }
 
     let extract_env = |spec: &[Complex<f64>],
@@ -1077,8 +1070,8 @@ fn apply_formant_preservation(
                        env_out: &mut [f64],
                        scratch: &mut [Complex<f64>]| {
         for (dst, s) in log_spec.iter_mut().zip(spec.iter()) {
-            let mag = (s.re * s.re + s.im * s.im).sqrt();
-            *dst = Complex::new(libm::log(mag + LOG_EPS), 0.0);
+            let mag_sq = s.re * s.re + s.im * s.im;
+            *dst = Complex::new(0.5 * libm::log(mag_sq + log_eps_sq), 0.0);
         }
         c2r.process_with_scratch(log_spec, cepstrum, scratch)
             .expect("realfft inverse length matches plan");
@@ -1092,101 +1085,169 @@ fn apply_formant_preservation(
         }
     };
 
-    let mut frame_start: isize = -(FFT_LEN as isize) + HOP as isize;
-    while frame_start < n as isize {
-        let center = (frame_start + (FFT_LEN / 2) as isize).clamp(0, (n - 1) as isize) as usize;
-        let chunk_idx = center / chunk_samples.max(1);
-        let is_voiced = voiced.get(chunk_idx).copied().unwrap_or(false);
+    let first_frame: isize = -(FFT_LEN as isize) + HOP as isize;
+    let total_frames =
+        ((n as isize - first_frame + HOP as isize - 1) / HOP as isize).max(0) as usize;
+    let chunk_frames = 64usize;
 
-        let lo = (-frame_start).max(0) as usize;
-        let hi = (n as isize - frame_start).clamp(0, FFT_LEN as isize) as usize;
-        let base_u = (frame_start + lo as isize) as usize;
+    let process_chunk = |f_start: usize, count: usize| -> (usize, Vec<f64>, Vec<f64>) {
+        let lo_bound = (first_frame + (f_start * HOP) as isize).max(0) as usize;
+        let hi_bound = (first_frame + ((f_start + count - 1) * HOP + FFT_LEN) as isize)
+            .clamp(lo_bound as isize, n as isize) as usize;
+        let local_len = hi_bound.saturating_sub(lo_bound);
+        let mut local_out = vec![0.0_f64; local_len];
+        let mut local_wt = vec![0.0_f64; local_len];
+        let mut scratch = vec![Complex::new(0.0_f64, 0.0_f64); scratch_len];
+        let mut time_buf = vec![0.0_f64; FFT_LEN];
+        let mut spec_x = r2c.make_output_vec();
+        let mut spec_y = r2c.make_output_vec();
+        let mut log_spec = r2c.make_output_vec();
+        let mut cepstrum = vec![0.0_f64; FFT_LEN];
+        let mut env_x = vec![0.0_f64; BINS];
+        let mut env_y = vec![0.0_f64; BINS];
 
-        // 读取移调信号帧
-        time_buf[..lo].fill(0.0);
-        time_buf[hi..FFT_LEN].fill(0.0);
-        let mut energy_y = 0.0_f64;
-        for ((dst, &w), &s) in time_buf[lo..hi]
-            .iter_mut()
-            .zip(&window[lo..hi])
-            .zip(&shifted[base_u..base_u + (hi - lo)])
-        {
-            let ws = f64::from(s) * w;
-            energy_y += ws * ws;
-            *dst = ws;
-        }
+        for local in 0..count {
+            let frame_start = first_frame + ((f_start + local) * HOP) as isize;
+            let center = (frame_start + (FFT_LEN / 2) as isize).clamp(0, (n - 1) as isize) as usize;
+            let chunk_idx = center / chunk_samples.max(1);
+            let is_voiced = voiced.get(chunk_idx).copied().unwrap_or(false);
 
-        if !is_voiced || energy_y < 1e-10 {
-            // 清音或极静音帧直接原样累加，零染色。
-            for (((out_slot, wt_slot), &s), &w) in out_acc[base_u..base_u + (hi - lo)]
+            let lo = (-frame_start).max(0) as usize;
+            let hi = (n as isize - frame_start).clamp(0, FFT_LEN as isize) as usize;
+            let base_u = (frame_start + lo as isize) as usize;
+            let loc_u = base_u - lo_bound;
+            let span = hi - lo;
+
+            time_buf[..lo].fill(0.0);
+            time_buf[hi..FFT_LEN].fill(0.0);
+            let mut energy_y = 0.0_f64;
+            for ((dst, &w), &s) in time_buf[lo..hi]
                 .iter_mut()
-                .zip(&mut weight_acc[base_u..base_u + (hi - lo)])
-                .zip(&shifted[base_u..base_u + (hi - lo)])
+                .zip(&window[lo..hi])
+                .zip(&shifted[base_u..base_u + span])
+            {
+                let ws = f64::from(s) * w;
+                energy_y += ws * ws;
+                *dst = ws;
+            }
+
+            if !is_voiced || energy_y < 1e-10 {
+                for (((out_slot, wt_slot), &s), &w) in local_out[loc_u..loc_u + span]
+                    .iter_mut()
+                    .zip(&mut local_wt[loc_u..loc_u + span])
+                    .zip(&shifted[base_u..base_u + span])
+                    .zip(&window[lo..hi])
+                {
+                    *out_slot += f64::from(s) * w * w;
+                    *wt_slot += w * w;
+                }
+                continue;
+            }
+
+            r2c.process_with_scratch(&mut time_buf, &mut spec_y, &mut scratch)
+                .expect("realfft forward length matches plan");
+
+            time_buf[..lo].fill(0.0);
+            time_buf[hi..FFT_LEN].fill(0.0);
+            for ((dst, &w), &s) in time_buf[lo..hi]
+                .iter_mut()
+                .zip(&window[lo..hi])
+                .zip(&input[base_u..base_u + span])
+            {
+                *dst = f64::from(s) * w;
+            }
+            r2c.process_with_scratch(&mut time_buf, &mut spec_x, &mut scratch)
+                .expect("realfft forward length matches plan");
+
+            spec_y[0].im = 0.0;
+            spec_y[BINS - 1].im = 0.0;
+            if unit_formant {
+                // Linearity of cepstral liftering: L(log|X|) - L(log|Y|) == L(log(|X|/|Y|)).
+                for ((dst, sx), sy) in log_spec.iter_mut().zip(spec_x.iter()).zip(spec_y.iter()) {
+                    let num = sx.re * sx.re + sx.im * sx.im + log_eps_sq;
+                    let den = sy.re * sy.re + sy.im * sy.im + log_eps_sq;
+                    *dst = Complex::new(0.5 * libm::log(num / den), 0.0);
+                }
+                c2r.process_with_scratch(&mut log_spec, &mut cepstrum, &mut scratch)
+                    .expect("realfft inverse length matches plan");
+                for (c, &l) in cepstrum.iter_mut().zip(lifter.iter()) {
+                    *c = *c * inv_fft * l;
+                }
+                r2c.process_with_scratch(&mut cepstrum, &mut log_spec, &mut scratch)
+                    .expect("realfft forward length matches plan");
+                for k in 1..HI_TAPER_END {
+                    let diff = (log_spec[k].re * hi_blend[k]).clamp(-MAX_LOG_GAIN, MAX_LOG_GAIN);
+                    let gain = libm::exp(diff);
+                    spec_y[k].re *= gain;
+                    spec_y[k].im *= gain;
+                }
+            } else {
+                extract_env(
+                    &spec_x,
+                    &mut log_spec,
+                    &mut cepstrum,
+                    &mut env_x,
+                    &mut scratch,
+                );
+                extract_env(
+                    &spec_y,
+                    &mut log_spec,
+                    &mut cepstrum,
+                    &mut env_y,
+                    &mut scratch,
+                );
+                for k in 1..HI_TAPER_END {
+                    let (k0, k1, frac) = src_map[k];
+                    let target_env = env_x[k0] * (1.0 - frac) + env_x[k1] * frac;
+                    let diff =
+                        ((target_env - env_y[k]) * hi_blend[k]).clamp(-MAX_LOG_GAIN, MAX_LOG_GAIN);
+                    let gain = libm::exp(diff);
+                    spec_y[k].re *= gain;
+                    spec_y[k].im *= gain;
+                }
+            }
+
+            c2r.process_with_scratch(&mut spec_y, &mut time_buf, &mut scratch)
+                .expect("realfft inverse length matches plan");
+
+            for (((out_slot, wt_slot), &t), &w) in local_out[loc_u..loc_u + span]
+                .iter_mut()
+                .zip(&mut local_wt[loc_u..loc_u + span])
+                .zip(&time_buf[lo..hi])
                 .zip(&window[lo..hi])
             {
-                *out_slot += f64::from(s) * w * w;
+                *out_slot += t * inv_fft * w;
                 *wt_slot += w * w;
             }
-            frame_start += HOP as isize;
-            continue;
         }
+        (lo_bound, local_out, local_wt)
+    };
 
-        r2c.process_with_scratch(&mut time_buf, &mut spec_y, &mut scratch)
-            .expect("realfft forward length matches plan");
-
-        // 读取原始输入帧并提取目标共振峰包络
-        time_buf[..lo].fill(0.0);
-        time_buf[hi..FFT_LEN].fill(0.0);
-        for ((dst, &w), &s) in time_buf[lo..hi]
-            .iter_mut()
-            .zip(&window[lo..hi])
-            .zip(&input[base_u..base_u + (hi - lo)])
-        {
-            *dst = f64::from(s) * w;
+    let mut out_acc = vec![0.0_f64; n];
+    let mut weight_acc = vec![0.0_f64; n];
+    let num_chunks = total_frames.div_ceil(chunk_frames);
+    if num_chunks <= 1 {
+        let (lo, lo_out, lo_wt) = process_chunk(0, total_frames);
+        for i in 0..lo_out.len() {
+            out_acc[lo + i] += lo_out[i];
+            weight_acc[lo + i] += lo_wt[i];
         }
-        r2c.process_with_scratch(&mut time_buf, &mut spec_x, &mut scratch)
-            .expect("realfft forward length matches plan");
-
-        extract_env(
-            &spec_x,
-            &mut log_spec,
-            &mut cepstrum,
-            &mut env_x,
-            &mut scratch,
-        );
-        extract_env(
-            &spec_y,
-            &mut log_spec,
-            &mut cepstrum,
-            &mut env_y,
-            &mut scratch,
-        );
-
-        spec_y[0].im = 0.0;
-        spec_y[BINS - 1].im = 0.0;
-        for k in 1..HI_TAPER_END {
-            let (k0, k1, frac) = src_map[k];
-            let target_env = env_x[k0] * (1.0 - frac) + env_x[k1] * frac;
-            let diff = ((target_env - env_y[k]) * hi_blend[k]).clamp(-MAX_LOG_GAIN, MAX_LOG_GAIN);
-            let gain = libm::exp(diff);
-            spec_y[k].re *= gain;
-            spec_y[k].im *= gain;
+    } else {
+        use rayon::prelude::*;
+        let partials: Vec<(usize, Vec<f64>, Vec<f64>)> = (0..num_chunks)
+            .into_par_iter()
+            .map(|c_idx| {
+                let f_start = c_idx * chunk_frames;
+                let count = (total_frames - f_start).min(chunk_frames);
+                process_chunk(f_start, count)
+            })
+            .collect();
+        for (lo, lo_out, lo_wt) in partials {
+            for i in 0..lo_out.len() {
+                out_acc[lo + i] += lo_out[i];
+                weight_acc[lo + i] += lo_wt[i];
+            }
         }
-
-        c2r.process_with_scratch(&mut spec_y, &mut time_buf, &mut scratch)
-            .expect("realfft inverse length matches plan");
-
-        for (((out_slot, wt_slot), &t), &w) in out_acc[base_u..base_u + (hi - lo)]
-            .iter_mut()
-            .zip(&mut weight_acc[base_u..base_u + (hi - lo)])
-            .zip(&time_buf[lo..hi])
-            .zip(&window[lo..hi])
-        {
-            *out_slot += t * inv_fft * w;
-            *wt_slot += w * w;
-        }
-
-        frame_start += HOP as isize;
     }
 
     // 归一化输出并施加 -0.1 dBFS 峰值保护（极少触发，仅防极端共振峰增益叠加削波）。

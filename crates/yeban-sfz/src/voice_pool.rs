@@ -17,9 +17,10 @@ pub const SILENT_DBFS: f32 = -60.0;
 const MAX_FADE_SAMPLES: u32 = 1 << 20;
 
 /// 3ms 指数淡出包络（`ARCH-RT-004`）。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct StealFade {
     samples: u32,
+    step: f64,
 }
 
 impl StealFade {
@@ -37,13 +38,21 @@ impl StealFade {
         } else {
             1
         };
-        Self { samples }
+        let step = f64::from(STEAL_FADE_FLOOR).powf(1.0 / f64::from(samples));
+        Self { samples, step }
     }
 
     /// 淡出总采样数（恒 ≥ 1）。
     #[must_use]
     pub fn samples(self) -> u32 {
         self.samples
+    }
+
+    /// 单步衰减乘子（`STEAL_FADE_FLOOR^(1/samples)`），供顺序淡出循环直接乘法递推。
+    #[inline]
+    #[must_use]
+    pub fn step_multiplier(self) -> f64 {
+        self.step
     }
 
     /// 第 `sample_index` 个采样的包络增益。
@@ -55,8 +64,7 @@ impl StealFade {
         if sample_index >= self.samples {
             return 0.0;
         }
-        let exponent = f64::from(sample_index) / f64::from(self.samples);
-        f64::from(STEAL_FADE_FLOOR).powf(exponent) as f32
+        f64::from(STEAL_FADE_FLOOR).powf(f64::from(sample_index) / f64::from(self.samples)) as f32
     }
 
     /// 给定已播放采样数，淡出是否已经结束。
@@ -182,12 +190,13 @@ impl Slot {
     }
 }
 
-/// 固定容量的预分配声部池。
+/// 固定容量的预分配声部池（`[u64; 16]` 位图实现 `O(1)` 最小下标分配与归还，零 memmove）。
 #[derive(Debug, Clone)]
 pub struct VoicePool {
     slots: Vec<Slot>,
-    /// 空闲槽位下标，**降序**排列：`pop()` 以 O(1) 拿到最小下标，
-    free_list: Vec<u32>,
+    /// 1024 位空闲槽位位图：置位 `1` 表示空闲，`trailing_zeros` 以 `O(1)` 拿到最小下标。
+    free_bits: [u64; MAX_VOICE_CAPACITY / 64],
+    free_count: usize,
     /// 当前正在淡入或淡出的活跃槽位数（`process()` 稳态 O(1) 跳过用）。
     fading_count: usize,
     order_counter: u64,
@@ -217,17 +226,41 @@ impl VoicePool {
     /// 内部构造：容量已经过校验 / 夹取，**不会失败**（因此 `Default` 不需要 `unwrap`）。
     fn build(capacity: usize, sample_rate: f32) -> Self {
         let capacity = capacity.clamp(1, MAX_VOICE_CAPACITY);
-        let mut free_list = Vec::with_capacity(capacity);
-        free_list.extend((0..capacity as u32).rev());
+        let mut free_bits = [0u64; MAX_VOICE_CAPACITY / 64];
+        let full_words = capacity / 64;
+        for word in &mut free_bits[..full_words] {
+            *word = u64::MAX;
+        }
+        let rem = capacity % 64;
+        if rem != 0 {
+            free_bits[full_words] = (1u64 << rem) - 1;
+        }
         Self {
             slots: (0..capacity).map(|_| Slot::free(1)).collect(),
-            free_list,
+            free_bits,
+            free_count: capacity,
             fading_count: 0,
             order_counter: 0,
             steal_count: 0,
             last_stolen: None,
             fade: StealFade::new(sample_rate),
         }
+    }
+
+    #[inline]
+    fn pop_free_slot(&mut self) -> Option<u32> {
+        if self.free_count == 0 {
+            return None;
+        }
+        for (word_idx, word) in self.free_bits.iter_mut().enumerate() {
+            if *word != 0 {
+                let bit = word.trailing_zeros();
+                *word &= *word - 1;
+                self.free_count -= 1;
+                return Some((word_idx as u32) * 64 + bit);
+            }
+        }
+        None
     }
 
     /// 容量（声部上限）。
@@ -239,13 +272,13 @@ impl VoicePool {
     /// 当前占用的槽位数（含正在淡出的）。
     #[must_use]
     pub fn active_count(&self) -> usize {
-        self.slots.len() - self.free_list.len()
+        self.slots.len() - self.free_count
     }
 
     /// 当前空闲槽位数。
     #[must_use]
     pub fn free_count(&self) -> usize {
-        self.free_list.len()
+        self.free_count
     }
 
     /// 累计发生过的窃取次数。
@@ -284,10 +317,10 @@ impl VoicePool {
         level_db: f32,
         group: u32,
     ) -> NoteOnOutcome {
-        if let Some(index) = self.free_list.pop() {
+        if let Some(index) = self.pop_free_slot() {
             debug_assert!(
                 !self.slots[index as usize].active,
-                "note_on: free_list gave active slot {index}"
+                "note_on: free_bits gave active slot {index}"
             );
             return NoteOnOutcome::Started(self.activate(
                 index as usize,
@@ -503,22 +536,25 @@ impl VoicePool {
         Ok(())
     }
 
-    /// 把刚变回 idle 的槽位下标推回空闲链表。
+    /// 把刚变回 idle 的槽位下标标记回空闲位图（`O(1)`，零 memmove）。
     fn release_slot(&mut self, index: u32) {
+        let idx = index as usize;
         debug_assert!(
-            (index as usize) < self.slots.len(),
+            idx < self.slots.len(),
             "release_slot: index {index} out of bounds"
         );
         debug_assert!(
-            !self.slots[index as usize].active,
+            !self.slots[idx].active,
             "release_slot: slot {index} is still active"
         );
+        let word = idx / 64;
+        let mask = 1u64 << (idx % 64);
         debug_assert!(
-            !self.free_list.contains(&index),
+            (self.free_bits[word] & mask) == 0,
             "release_slot: slot {index} pushed twice"
         );
-        let pos = self.free_list.partition_point(|&x| x > index);
-        self.free_list.insert(pos, index);
+        self.free_bits[word] |= mask;
+        self.free_count += 1;
     }
 
     /// 推进 `frames` 个采样：推进窃取淡入，并回收淡出已完成的槽位。
