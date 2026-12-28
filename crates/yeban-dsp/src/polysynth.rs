@@ -492,29 +492,29 @@ impl PolySynthParams {
 }
 
 impl PolySynthParams {
-    /// TB-303 经典酸味低音（锯齿波 + 高共振阶梯滤波 + 强滤波包络 + 滑音 + 力度控制截止频率）。
+    /// TB-303 经典酸味低音（`FACTORY_RECIPES` 锯齿波 #6 + 高共振阶梯滤波 + 强滤波包络 + 滑音）。
     #[must_use]
     pub const fn acid_303() -> Self {
         Self {
-            osc1: OscSettings::new(1, 1.0, 0.0),
+            osc1: OscSettings::new(6, 1.0, 0.0),
             osc2: OscSettings::off(),
-            cutoff_hz: 420.0,
-            resonance: 0.78,
-            drive: 0.45,
+            cutoff_hz: 520.0,
+            resonance: 0.76,
+            drive: 0.62,
             filter_bypass: false,
             attack_s: 0.002,
-            decay_s: 0.22,
-            sustain: 0.15,
+            decay_s: 0.24,
+            sustain: 0.24,
             release_s: 0.06,
             lfo_wave: LfoWave::Sine,
             lfo_rate_hz: 2.0,
             lfo_depth: 0.0,
             lfo_target: LfoTarget::Cutoff,
             filter_env_attack_s: 0.001,
-            filter_env_decay_s: 0.18,
-            filter_env_sustain: 0.05,
+            filter_env_decay_s: 0.20,
+            filter_env_sustain: 0.08,
             filter_env_release_s: 0.05,
-            filter_env_depth: 3.6,
+            filter_env_depth: 3.8,
             glide_s: 0.055,
             fm_amount: 0.0,
             fm_ratio: 2.0,
@@ -523,15 +523,15 @@ impl PolySynthParams {
         }
     }
 
-    /// Drum & Bass / Dubstep / UKG 标志性双锯齿失谐 Reese Bass。
+    /// Drum & Bass / Dubstep / UKG 标志性双锯齿失谐 Reese Bass（`FACTORY_RECIPES` 锯齿波 #6）。
     #[must_use]
     pub const fn reese_bass() -> Self {
         Self {
-            osc1: OscSettings::new(1, 0.8, -14.0),
-            osc2: OscSettings::new(1, 0.8, 14.0),
-            cutoff_hz: 680.0,
+            osc1: OscSettings::new(6, 0.8, -14.0),
+            osc2: OscSettings::new(6, 0.8, 14.0),
+            cutoff_hz: 820.0,
             resonance: 0.28,
-            drive: 0.35,
+            drive: 0.48,
             filter_bypass: false,
             attack_s: 0.012,
             decay_s: 0.3,
@@ -554,12 +554,12 @@ impl PolySynthParams {
         }
     }
 
-    /// Progressive House / Trap 明亮宽广 Supersaw Lead。
+    /// Progressive House / Trap 明亮宽广 Supersaw Lead（双失谐锯齿波 #6 + 细微音高颤音）。
     #[must_use]
     pub const fn supersaw_lead() -> Self {
         Self {
-            osc1: OscSettings::new(1, 0.75, -10.0),
-            osc2: OscSettings::new(1, 0.75, 10.0),
+            osc1: OscSettings::new(6, 0.75, -10.0),
+            osc2: OscSettings::new(6, 0.75, 10.0),
             cutoff_hz: 5200.0,
             resonance: 0.18,
             drive: 0.15,
@@ -570,7 +570,7 @@ impl PolySynthParams {
             release_s: 0.32,
             lfo_wave: LfoWave::Sine,
             lfo_rate_hz: 5.5,
-            lfo_depth: 0.08,
+            lfo_depth: 6.0,
             lfo_target: LfoTarget::Pitch,
             filter_env_attack_s: 0.005,
             filter_env_decay_s: 0.35,
@@ -585,12 +585,12 @@ impl PolySynthParams {
         }
     }
 
-    /// Lo-fi Hip-Hop / R&B 温暖电钢（微颤音 + 柔和低通）。
+    /// Lo-fi Hip-Hop / R&B 温暖电钢（正弦波 #5 + 玻璃钟琴 #4 + 磁带微颤音 + 柔和低通）。
     #[must_use]
     pub const fn lofi_rhodes() -> Self {
         Self {
-            osc1: OscSettings::new(0, 0.85, 0.0),
-            osc2: OscSettings::new(3, 0.25, 4.0),
+            osc1: OscSettings::new(5, 0.85, 0.0),
+            osc2: OscSettings::new(4, 0.25, 4.0),
             cutoff_hz: 2100.0,
             resonance: 0.12,
             drive: 0.12,
@@ -601,7 +601,7 @@ impl PolySynthParams {
             release_s: 0.45,
             lfo_wave: LfoWave::Sine,
             lfo_rate_hz: 3.6,
-            lfo_depth: 0.06,
+            lfo_depth: 9.0,
             lfo_target: LfoTarget::Pitch,
             filter_env_attack_s: 0.004,
             filter_env_decay_s: 0.55,
@@ -609,50 +609,50 @@ impl PolySynthParams {
             filter_env_release_s: 0.3,
             filter_env_depth: 1.5,
             glide_s: 0.0,
-            fm_amount: 0.65,
+            fm_amount: 0.50,
             fm_ratio: 2.0,
             vel_to_cutoff: 1.4,
             key_track: 0.3,
         }
     }
 
-    /// Phonk 金属 FM 钟声/牛铃旋律音色。
+    /// Phonk 金属 FM 钟声/牛铃旋律音色（方波 #7 + 金属波 #3 + 非谐波 FM）。
     #[must_use]
     pub const fn phonk_bell() -> Self {
         Self {
-            osc1: OscSettings::new(2, 0.85, 0.0),
-            osc2: OscSettings::new(0, 0.45, 7.0),
-            cutoff_hz: 3600.0,
-            resonance: 0.25,
-            drive: 0.38,
+            osc1: OscSettings::new(7, 0.95, 0.0),
+            osc2: OscSettings::new(3, 0.50, 7.0),
+            cutoff_hz: 4800.0,
+            resonance: 0.28,
+            drive: 0.58,
             filter_bypass: false,
             attack_s: 0.001,
-            decay_s: 0.28,
+            decay_s: 0.36,
             sustain: 0.0,
-            release_s: 0.18,
+            release_s: 0.20,
             lfo_wave: LfoWave::Sine,
             lfo_rate_hz: 1.0,
             lfo_depth: 0.0,
             lfo_target: LfoTarget::Cutoff,
             filter_env_attack_s: 0.001,
-            filter_env_decay_s: 0.14,
+            filter_env_decay_s: 0.18,
             filter_env_sustain: 0.0,
-            filter_env_release_s: 0.1,
-            filter_env_depth: 1.8,
+            filter_env_release_s: 0.12,
+            filter_env_depth: 2.0,
             glide_s: 0.0,
-            fm_amount: 2.8,
+            fm_amount: 2.4,
             fm_ratio: 1.414,
             vel_to_cutoff: 1.0,
             key_track: 0.2,
         }
     }
 
-    /// G-Funk 西海岸标志性高音滑音主奏（单音 Portamento + 正弦/三角柔润叠加）。
+    /// G-Funk 西海岸标志性高音滑音主奏（正弦 #5 + 三角 #8 + 单音 Portamento + 颤音）。
     #[must_use]
     pub const fn g_funk_lead() -> Self {
         Self {
-            osc1: OscSettings::new(0, 1.0, 0.0),
-            osc2: OscSettings::new(3, 0.35, 4.0),
+            osc1: OscSettings::new(5, 1.0, 0.0),
+            osc2: OscSettings::new(8, 0.35, 4.0),
             cutoff_hz: 4_200.0,
             resonance: 0.18,
             drive: 0.12,
@@ -663,7 +663,7 @@ impl PolySynthParams {
             release_s: 0.14,
             lfo_wave: LfoWave::Sine,
             lfo_rate_hz: 5.4,
-            lfo_depth: 0.08,
+            lfo_depth: 12.0,
             lfo_target: LfoTarget::Pitch,
             filter_env_attack_s: 0.01,
             filter_env_decay_s: 0.2,
@@ -678,12 +678,12 @@ impl PolySynthParams {
         }
     }
 
-    /// Ambient / New Age / Cloud Rap 慢起音氛围铺底（缓慢淡入 + 轻微 LFO 滤波呼吸）。
+    /// Ambient / New Age / Cloud Rap 慢起音氛围铺底（三角 #8 + 人声共振峰 #2 + LFO 滤波呼吸）。
     #[must_use]
     pub const fn ambient_pad() -> Self {
         Self {
-            osc1: OscSettings::new(3, 0.85, -6.0),
-            osc2: OscSettings::new(1, 0.45, 7.0),
+            osc1: OscSettings::new(8, 0.85, -6.0),
+            osc2: OscSettings::new(2, 0.45, 7.0),
             cutoff_hz: 1_850.0,
             resonance: 0.15,
             drive: 0.08,
@@ -709,12 +709,12 @@ impl PolySynthParams {
         }
     }
 
-    /// Shoegaze / Rage 失真宽广音墙（双失谐锯齿 + 高饱和驱动 + 长延音）。
+    /// Shoegaze / Rage 失真宽广音墙（双失谐锯齿 #6 + 高饱和驱动 + 梦幻慢颤音）。
     #[must_use]
     pub const fn shoegaze_wall() -> Self {
         Self {
-            osc1: OscSettings::new(1, 1.0, -14.0),
-            osc2: OscSettings::new(1, 0.95, 14.0),
+            osc1: OscSettings::new(6, 1.0, -14.0),
+            osc2: OscSettings::new(6, 0.95, 14.0),
             cutoff_hz: 5_200.0,
             resonance: 0.22,
             drive: 0.58,
@@ -725,7 +725,7 @@ impl PolySynthParams {
             release_s: 0.55,
             lfo_wave: LfoWave::Sine,
             lfo_rate_hz: 0.75,
-            lfo_depth: 0.12,
+            lfo_depth: 14.0,
             lfo_target: LfoTarget::Pitch,
             filter_env_attack_s: 0.02,
             filter_env_decay_s: 0.45,
@@ -740,19 +740,19 @@ impl PolySynthParams {
         }
     }
 
-    /// Synthwave / Disco / Post-Punk 80 年代模拟锯齿弹拨贝斯（紧实起振 + 滤波包络咬合）。
+    /// Synthwave / Disco / Post-Punk 80 年代模拟锯齿弹拨贝斯（锯齿 #6 + 方波 #7 + 紧实滤波包络）。
     #[must_use]
     pub const fn synthwave_bass() -> Self {
         Self {
-            osc1: OscSettings::new(1, 1.0, -3.0),
-            osc2: OscSettings::new(2, 0.55, 3.0),
-            cutoff_hz: 520.0,
+            osc1: OscSettings::new(6, 1.0, -3.0),
+            osc2: OscSettings::new(7, 0.55, 3.0),
+            cutoff_hz: 680.0,
             resonance: 0.32,
-            drive: 0.28,
+            drive: 0.42,
             filter_bypass: false,
             attack_s: 0.002,
-            decay_s: 0.24,
-            sustain: 0.28,
+            decay_s: 0.26,
+            sustain: 0.36,
             release_s: 0.08,
             lfo_wave: LfoWave::Sine,
             lfo_rate_hz: 2.0,
@@ -2572,7 +2572,8 @@ mod genre_preset_render_tests {
             "shoegaze_wall",
             "synthwave_bass",
         ];
-        let tables = PolySynthTables::from_recipes(&[]);
+        let recipes = crate::oscillator::FACTORY_RECIPES.map(|(_, r)| r);
+        let tables = PolySynthTables::from_recipes(&recipes);
         for name in names {
             let p = PolySynthParams::from_genre_preset(name).expect("preset must resolve");
             let mut synth: PolySynth<4> = PolySynth::new(48_000);

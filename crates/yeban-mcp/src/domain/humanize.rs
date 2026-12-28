@@ -547,3 +547,39 @@ pub struct StructuredDeviations {
     /// 每音力度偏差（与 tick 排序后的音符一一对应）。
     pub velocity: Vec<i64>,
 }
+
+/// 列出所有可用的内置律动模板 ID（来自 `yeban-theory` Groove Pool）。
+#[must_use]
+pub fn available_groove_ids() -> Vec<&'static str> {
+    yeban_theory::BUILTIN_GROOVES.iter().map(|g| g.id).collect()
+}
+
+/// 按名称把内置律动模板（如 `"mpc_58"`、`"ukg_2step"`、`"dilla_drunk"`）零分配就地应用到音符列表。
+pub fn apply_named_groove(
+    notes: &mut [(u64, u8, u64)],
+    groove_id: &str,
+    step_ticks: u64,
+    amount: f32,
+) -> Result<&'static str, String> {
+    let Some(tpl) = yeban_theory::groove_template(groove_id) else {
+        return Err(format!("unknown groove template `{groove_id}`"));
+    };
+    tpl.apply_to_notes_in_place(notes, step_ticks, amount);
+    Ok(tpl.name_zh)
+}
+
+#[cfg(test)]
+mod groove_pool_mcp_tests {
+    use super::*;
+
+    #[test]
+    fn apply_named_groove_modifies_offbeat_in_place_and_rejects_unknown() {
+        assert!(available_groove_ids().contains(&"ukg_2step"));
+        let mut notes = vec![(0, 100, 240), (240, 100, 240)];
+        let name = apply_named_groove(&mut notes, "mpc_58", 240, 1.0).expect("valid groove");
+        assert!(!name.is_empty());
+        assert_eq!(notes[0].0, 0);
+        assert!(notes[1].0 > 240, "odd 16th step should swing late");
+        assert!(apply_named_groove(&mut notes, "nonexistent", 240, 1.0).is_err());
+    }
+}

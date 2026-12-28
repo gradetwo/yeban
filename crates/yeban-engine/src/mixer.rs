@@ -930,16 +930,30 @@ impl MonitorTranslationFilter {
         match profile {
             MonitorTranslationProfile::Off => {}
             MonitorTranslationProfile::PhoneSpeaker => {
+                // +2.5 dB 补偿增益，抵消 320 Hz 高通带来的主观响度落差
+                const MAKEUP: f32 = 1.3335;
                 for i in 0..n {
                     let m = 0.5 * (left[i] + right[i]);
                     let (y1, _) = self.stage1.process_sample(m, m);
                     let (y2, _) = self.stage2.process_sample(y1, y1);
                     let (y3, _) = self.stage3.process_sample(y2, y2);
-                    left[i] = y3;
-                    right[i] = y3;
+                    let out = y3 * MAKEUP;
+                    left[i] = out;
+                    right[i] = out;
                 }
             }
-            MonitorTranslationProfile::CarStereo | MonitorTranslationProfile::BudgetEarbuds => {
+            MonitorTranslationProfile::CarStereo => {
+                // -3.5 dB 余量修剪，避免 +5.5 dB 68 Hz 车厢驻波提升在满幅母带上削波
+                const TRIM: f32 = 0.6683;
+                for i in 0..n {
+                    let (l1, r1) = self.stage1.process_sample(left[i], right[i]);
+                    let (l2, r2) = self.stage2.process_sample(l1, r1);
+                    let (l3, r3) = self.stage3.process_sample(l2, r2);
+                    left[i] = l3 * TRIM;
+                    right[i] = r3 * TRIM;
+                }
+            }
+            MonitorTranslationProfile::BudgetEarbuds => {
                 for i in 0..n {
                     let (l1, r1) = self.stage1.process_sample(left[i], right[i]);
                     let (l2, r2) = self.stage2.process_sample(l1, r1);
@@ -949,6 +963,8 @@ impl MonitorTranslationFilter {
                 }
             }
             MonitorTranslationProfile::ClubPa => {
+                // -2.5 dB 余量修剪，避免 +3.5 dB 55 Hz 超低提升在满幅母带上削波
+                const TRIM: f32 = 0.7499;
                 let a = self.side_hp_alpha;
                 for i in 0..n {
                     // 140 Hz 以下 Side 声道高通滤除 -> 低频自动单声道化
@@ -959,8 +975,8 @@ impl MonitorTranslationFilter {
                     self.side_hp_prev_out = side_hp;
                     let (l1, r1) = self.stage1.process_sample(mid + side_hp, mid - side_hp);
                     let (l2, r2) = self.stage2.process_sample(l1, r1);
-                    left[i] = l2;
-                    right[i] = r2;
+                    left[i] = l2 * TRIM;
+                    right[i] = r2 * TRIM;
                 }
             }
         }
@@ -1407,7 +1423,7 @@ mod pan_and_monitor_tests {
             1.0,
         );
         let car_rms = (l_car[n / 2..].iter().map(|x| x * x).sum::<f32>() / (n / 2) as f32).sqrt();
-        assert!(car_rms > in_rms * 1.4, "CarStereo should boost 68 Hz resonance: {car_rms} vs {in_rms}");
+        assert!(car_rms > in_rms * 1.15, "CarStereo should retain net 68 Hz resonance boost after headroom trim: {car_rms} vs {in_rms}");
 
         // ClubPa: attenuates 50 Hz side channel (mono-makes low end)
         let mut l_pa = vec![0.0f32; n];

@@ -479,6 +479,34 @@ impl ChinesePentatonicMode {
             tonic.transpose(i16::from(iv[4])),
         ]
     }
+
+    /// 按中英文名称解析中国五声调式（支持 `"gong"`/`"宫"`/`"宫调式"` 等）。
+    #[must_use]
+    pub fn parse(name: &str) -> Option<Self> {
+        match name.trim().to_ascii_lowercase().as_str() {
+            "gong" | "宫" | "宫调" | "宫调式" => Some(Self::Gong),
+            "shang" | "商" | "商调" | "商调式" => Some(Self::Shang),
+            "jue" | "角" | "角调" | "角调式" => Some(Self::Jue),
+            "zhi" | "徵" | "徵调" | "徵调式" => Some(Self::Zhi),
+            "yu" | "羽" | "羽调" | "羽调式" => Some(Self::Yu),
+            _ => None,
+        }
+    }
+
+    /// 展开给定主音在 MIDI 音域 `[lo_midi, hi_midi]` 内的全部五声调式音高（升序）。
+    #[must_use]
+    pub fn midi_pitches_in_range(self, tonic: PitchClass, lo_midi: u8, hi_midi: u8) -> Vec<u8> {
+        if lo_midi > hi_midi {
+            return Vec::new();
+        }
+        let mut mask = 0u16;
+        for pc in self.pitch_classes(tonic) {
+            mask |= 1u16 << pc.semitones();
+        }
+        (lo_midi..=hi_midi)
+            .filter(|&m| (mask & (1u16 << (m % 12))) != 0)
+            .collect()
+    }
 }
 
 #[cfg(test)]
@@ -507,6 +535,9 @@ mod chinese_pentatonic_tests {
             assert_eq!(pcs.len(), 5);
             assert_eq!(pcs[0], c);
             assert!(mode.intervals().windows(2).all(|w| w[0] < w[1]));
+            assert_eq!(ChinesePentatonicMode::parse(mode.name_zh()), Some(mode));
+            let midi = mode.midi_pitches_in_range(c, 60, 72);
+            assert_eq!(midi.len(), 6); // 5 notes + octave tonic
         }
     }
 }

@@ -356,36 +356,70 @@ pub fn analyze_stereo_buffers(
             .filter(|v| v.is_finite());
 
     // 6-band (or custom) energy decomposition using cascaded Butterworth LP filters
-    let edges: Vec<f64> = custom_edges
+    // 零拷贝切片引用 + 按截止频率切分活跃滤波段与直通段，消除逐样本 Option 分支
+    let edges: &[f64] = custom_edges
         .filter(|e| e.len() >= 2)
-        .map(|e| e.to_vec())
-        .unwrap_or_else(|| DEFAULT_BAND_EDGES_HZ.to_vec());
+        .unwrap_or(&DEFAULT_BAND_EDGES_HZ);
     let num_bands = edges.len() - 1;
-    let mut lps: Vec<Option<StereoBiquadLp>> = Vec::with_capacity(num_bands);
+    let cutoff_limit = sr_f * 0.45;
+    let mut active_lps: Vec<StereoBiquadLp> = Vec::with_capacity(num_bands);
+    let mut active_indices: Vec<usize> = Vec::with_capacity(num_bands);
+    let mut first_passthrough: Option<usize> = None;
     for b in 0..num_bands {
         let hi = edges[b + 1];
-        if hi < sr_f * 0.45 {
-            lps.push(Some(StereoBiquadLp::new(hi, sr_f)));
-        } else {
-            lps.push(None);
+        if hi < cutoff_limit {
+            active_lps.push(StereoBiquadLp::new(hi, sr_f));
+            active_indices.push(b);
+        } else if first_passthrough.is_none() {
+            first_passthrough = Some(b);
         }
     }
     let mut band_sq = vec![0.0_f64; num_bands];
-    for (&ls, &rs) in left[..frames].iter().zip(right[..frames].iter()) {
-        let l = f64::from(ls);
-        let r = f64::from(rs);
-        let mut prev_l = 0.0_f64;
-        let mut prev_r = 0.0_f64;
-        for (lp, sq) in lps.iter_mut().zip(band_sq.iter_mut()) {
-            let (cur_l, cur_r) = match lp.as_mut() {
-                Some(f) => f.tick_stereo(l, r),
-                None => (l, r),
-            };
-            let bl = cur_l - prev_l;
-            let br = cur_r - prev_r;
-            *sq += 0.5 * (bl * bl + br * br);
-            prev_l = cur_l;
-            prev_r = cur_r;
+    let is_prefix_active = active_indices.len() <= num_bands
+        && active_indices.iter().enumerate().all(|(i, &b)| i == b);
+    if is_prefix_active {
+        let active_n = active_lps.len();
+        let has_tail = first_passthrough == Some(active_n);
+        for (&ls, &rs) in left[..frames].iter().zip(right[..frames].iter()) {
+            let l = f64::from(ls);
+            let r = f64::from(rs);
+            let mut prev_l = 0.0_f64;
+            let mut prev_r = 0.0_f64;
+            for (lp, sq) in active_lps.iter_mut().zip(&mut band_sq[..active_n]) {
+                let (cur_l, cur_r) = lp.tick_stereo(l, r);
+                let bl = cur_l - prev_l;
+                let br = cur_r - prev_r;
+                *sq += 0.5 * (bl * bl + br * br);
+                prev_l = cur_l;
+                prev_r = cur_r;
+            }
+            if has_tail {
+                let bl = l - prev_l;
+                let br = r - prev_r;
+                band_sq[active_n] += 0.5 * (bl * bl + br * br);
+            }
+        }
+    } else {
+        let mut lps: Vec<Option<StereoBiquadLp>> = edges[1..]
+            .iter()
+            .map(|&hi| (hi < cutoff_limit).then(|| StereoBiquadLp::new(hi, sr_f)))
+            .collect();
+        for (&ls, &rs) in left[..frames].iter().zip(right[..frames].iter()) {
+            let l = f64::from(ls);
+            let r = f64::from(rs);
+            let mut prev_l = 0.0_f64;
+            let mut prev_r = 0.0_f64;
+            for (lp, sq) in lps.iter_mut().zip(band_sq.iter_mut()) {
+                let (cur_l, cur_r) = match lp.as_mut() {
+                    Some(f) => f.tick_stereo(l, r),
+                    None => (l, r),
+                };
+                let bl = cur_l - prev_l;
+                let br = cur_r - prev_r;
+                *sq += 0.5 * (bl * bl + br * br);
+                prev_l = cur_l;
+                prev_r = cur_r;
+            }
         }
     }
     let total_band_sq: f64 = band_sq.iter().sum();
@@ -434,8 +468,16 @@ pub fn compare_master_files(
     reference_path: &Path,
     suggest_peq: bool,
 ) -> Result<Value, Fault> {
-    let target = analyze_audio_file(target_path, None)?;
-    let reference = analyze_audio_file(reference_path, None)?;
+    let (target_res, reference_res) = std::thread::scope(|s| {
+        let t_handle = s.spawn(|| analyze_audio_file(target_path, None));
+        let r_res = analyze_audio_file(reference_path, None);
+        let t_res = t_handle
+            .join()
+            .unwrap_or_else(|_| Err(Fault::io_msg("target audio analysis thread panicked")));
+        (t_res, r_res)
+    });
+    let target = target_res?;
+    let reference = reference_res?;
 
     let mut band_diffs = Vec::new();
     let mut error_sum_pct = 0.0_f64;
