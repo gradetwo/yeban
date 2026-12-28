@@ -388,13 +388,19 @@ fn default_crash_dir() -> Option<PathBuf> {
 }
 
 fn read_tail_capped(path: &Path, cap: usize) -> std::io::Result<Vec<u8>> {
-    let bytes = std::fs::read(path)?;
-    if bytes.len() <= cap {
+    use std::io::{Read, Seek, SeekFrom};
+    let mut file = std::fs::File::open(path)?;
+    let file_len = file.metadata()?.len();
+    if file_len <= cap as u64 {
+        let mut bytes = Vec::with_capacity(file_len as usize);
+        file.read_to_end(&mut bytes)?;
         return Ok(bytes);
     }
-    let tail = &bytes[bytes.len() - cap..];
-    let mut out = b"[truncated: showing last bytes]\n".to_vec();
-    out.extend_from_slice(tail);
+    let header = b"[truncated: showing last bytes]\n";
+    let mut out = Vec::with_capacity(header.len() + cap);
+    out.extend_from_slice(header);
+    file.seek(SeekFrom::End(-(cap as i64)))?;
+    file.read_to_end(&mut out)?;
     Ok(out)
 }
 

@@ -152,20 +152,24 @@ impl RealSongOverviewProvider {
         )
     }
 
-    /// 预检：把工程里全部待摊平的 SFZ 武装成 `ArmedSfzInput`。
-    pub(crate) fn arm_all(
+    /// 预检：只为指定轨子集武装 SFZ（相位对齐只需 2 轨，避免全工程 `O(T)` 装载）。
+    pub(crate) fn arm_tracks(
         &self,
         project: &YebanProjectV1,
         engine_hz: f32,
+        target_tracks: &[EntityId],
     ) -> Result<BTreeMap<EntityId, ArmedSfzInput>, Fault> {
         let (project_dir, assets) = self.context_snapshot();
         let mut store = SampleStore::new();
         let mut armed = BTreeMap::new();
-        for (track, binding) in project
-            .tracks
-            .iter()
-            .filter_map(|(id, track)| track.sampler.as_ref().map(|sampler| (id, sampler)))
-        {
+        for &track_id in target_tracks {
+            let Some(binding) = project
+                .tracks
+                .get(&track_id)
+                .and_then(|track| track.sampler.as_ref())
+            else {
+                continue;
+            };
             let external_shift = binding.effective_octave_override().unwrap_or(0);
             let input = self.arm_track(
                 &binding.path,
@@ -176,9 +180,23 @@ impl RealSongOverviewProvider {
                 &assets,
                 external_shift,
             )?;
-            armed.insert(*track, input);
+            armed.insert(track_id, input);
         }
         Ok(armed)
+    }
+
+    /// 预检：把工程里全部待摊平的 SFZ 武装成 `ArmedSfzInput`。
+    pub(crate) fn arm_all(
+        &self,
+        project: &YebanProjectV1,
+        engine_hz: f32,
+    ) -> Result<BTreeMap<EntityId, ArmedSfzInput>, Fault> {
+        let tracks: Vec<EntityId> = project
+            .tracks
+            .iter()
+            .filter_map(|(&id, track)| track.sampler.is_some().then_some(id))
+            .collect();
+        self.arm_tracks(project, engine_hz, &tracks)
     }
 
     /// 武装一条轨的 SFZ：内嵌腿与磁盘腿按绑定登记分流。

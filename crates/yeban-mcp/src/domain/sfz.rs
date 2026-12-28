@@ -255,14 +255,81 @@ struct SampleDiskKey {
     modified: Option<std::time::SystemTime>,
 }
 
-const SAMPLE_CACHE_MAX_ENTRIES: usize = 512;
+const SAMPLE_CACHE_MAX_ENTRIES: usize = 2048;
 
-fn decoded_sample_cache()
--> &'static std::sync::RwLock<std::collections::HashMap<SampleDiskKey, SampleFileReading>> {
-    static CACHE: std::sync::OnceLock<
-        std::sync::RwLock<std::collections::HashMap<SampleDiskKey, SampleFileReading>>,
-    > = std::sync::OnceLock::new();
-    CACHE.get_or_init(|| std::sync::RwLock::new(std::collections::HashMap::new()))
+struct SampleDiskCache {
+    map: std::collections::HashMap<SampleDiskKey, (u64, SampleFileReading)>,
+    clock: u64,
+}
+
+impl SampleDiskCache {
+    fn new() -> Self {
+        Self {
+            map: std::collections::HashMap::new(),
+            clock: 0,
+        }
+    }
+
+    fn insert(&mut self, key: SampleDiskKey, reading: SampleFileReading) {
+        self.clock = self.clock.wrapping_add(1);
+        if self.map.len() >= SAMPLE_CACHE_MAX_ENTRIES && !self.map.contains_key(&key) {
+            // Evict oldest quarter instead of thrashing the whole cache at once.
+            let drop_count = SAMPLE_CACHE_MAX_ENTRIES / 4;
+            let mut entries: Vec<(u64, SampleDiskKey)> = self
+                .map
+                .iter()
+                .map(|(k, (seq, _))| (*seq, k.clone()))
+                .collect();
+            entries.select_nth_unstable_by_key(drop_count, |(seq, _)| *seq);
+            for (_, k) in entries.into_iter().take(drop_count) {
+                self.map.remove(&k);
+            }
+        }
+        self.map.insert(key, (self.clock, reading));
+    }
+}
+
+fn decoded_sample_cache() -> &'static std::sync::RwLock<SampleDiskCache> {
+    static CACHE: std::sync::OnceLock<std::sync::RwLock<SampleDiskCache>> =
+        std::sync::OnceLock::new();
+    CACHE.get_or_init(|| std::sync::RwLock::new(SampleDiskCache::new()))
+}
+
+struct EmbeddedPcmCache {
+    map: std::collections::HashMap<AssetHash, (u64, SampleFileReading)>,
+    clock: u64,
+}
+
+impl EmbeddedPcmCache {
+    fn new() -> Self {
+        Self {
+            map: std::collections::HashMap::new(),
+            clock: 0,
+        }
+    }
+
+    fn insert(&mut self, key: AssetHash, reading: SampleFileReading) {
+        self.clock = self.clock.wrapping_add(1);
+        if self.map.len() >= SAMPLE_CACHE_MAX_ENTRIES && !self.map.contains_key(&key) {
+            let drop_count = SAMPLE_CACHE_MAX_ENTRIES / 4;
+            let mut entries: Vec<(u64, AssetHash)> = self
+                .map
+                .iter()
+                .map(|(k, (seq, _))| (*seq, k.clone()))
+                .collect();
+            entries.select_nth_unstable_by_key(drop_count, |(seq, _)| *seq);
+            for (_, k) in entries.into_iter().take(drop_count) {
+                self.map.remove(&k);
+            }
+        }
+        self.map.insert(key, (self.clock, reading));
+    }
+}
+
+fn decoded_embedded_cache() -> &'static std::sync::RwLock<EmbeddedPcmCache> {
+    static CACHE: std::sync::OnceLock<std::sync::RwLock<EmbeddedPcmCache>> =
+        std::sync::OnceLock::new();
+    CACHE.get_or_init(|| std::sync::RwLock::new(EmbeddedPcmCache::new()))
 }
 
 /// 读一份样本文件（先过**单文件字节上限**，再命中进程内 mtime+size 缓存或交给共享读取器）。
@@ -286,7 +353,7 @@ pub fn read_sample_file(path: &Path) -> Result<SampleFileReading, String> {
         modified: metadata.modified().ok(),
     };
     if let Ok(guard) = decoded_sample_cache().read()
-        && let Some(hit) = guard.get(&cache_key)
+        && let Some((_, hit)) = guard.map.get(&cache_key)
     {
         return Ok(hit.clone());
     }
@@ -329,9 +396,6 @@ pub fn read_sample_file(path: &Path) -> Result<SampleFileReading, String> {
         describe,
     };
     if let Ok(mut guard) = decoded_sample_cache().write() {
-        if guard.len() >= SAMPLE_CACHE_MAX_ENTRIES {
-            guard.clear();
-        }
         guard.insert(cache_key, reading.clone());
     }
     Ok(reading)
@@ -2831,7 +2895,7 @@ pub(crate) fn decode_sample_bytes(
     })
 }
 
-/// 从会话 CAS 池读一份内嵌样本（`key` → 哈希 → 字节 → 解码）。
+/// 从会话 CAS 池读一份内嵌样本（`key` → 哈希 → 进程级 LRU 缓存 → 字节解码）。
 fn read_embedded_sample(
     map: &BTreeMap<String, String>,
     assets: &dyn super::render::AssetStore,
@@ -2842,10 +2906,19 @@ fn read_embedded_sample(
         .ok_or_else(|| format!("内嵌映射表里没有样本 `{key}`（容器与映射表不一致）"))?;
     let hash = AssetHash::parse(hash_text)
         .map_err(|error| format!("内嵌映射表里样本 `{key}` 的哈希 `{hash_text}` 非法: {error}"))?;
+    if let Ok(guard) = decoded_embedded_cache().read()
+        && let Some((_, hit)) = guard.map.get(&hash)
+    {
+        return Ok(hit.clone());
+    }
     let bytes = assets.asset(&hash).ok_or_else(|| {
         format!("内嵌样本 `{key}` 的资产 `{hash}` 不在会话 CAS 池里（容器缺资产条目）")
     })?;
-    decode_sample_bytes(bytes, key)
+    let reading = decode_sample_bytes(bytes, key)?;
+    if let Ok(mut guard) = decoded_embedded_cache().write() {
+        guard.insert(hash, reading.clone());
+    }
+    Ok(reading)
 }
 
 /// 内嵌样本缓存：[`SampleReads`] 的 CAS 实现。
@@ -2967,8 +3040,15 @@ pub(crate) fn load_with_embedded(
     )
 }
 
-/// 探测一段 SFZ 文本是否含 `#include`：把文本写进一个**空**临时目录再走真实的
+/// 探测一段 SFZ 文本是否含 `#include`：内存快速短路，零 `/tmp` 目录开销。
 fn embedded_text_has_include(text: &str, file_name: &str) -> Result<bool, Fault> {
+    if !text
+        .as_bytes()
+        .windows(8)
+        .any(|w| w.eq_ignore_ascii_case(b"#include"))
+    {
+        return Ok(false);
+    }
     let dir = std::env::temp_dir().join(format!(
         "yeban-embed-include-probe-{}-{}",
         std::process::id(),

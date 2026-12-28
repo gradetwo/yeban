@@ -4209,50 +4209,70 @@ fn compact_output_schema(value: &mut Value, depth: usize) {
     }
 }
 
-/// 返回 `tools/list` 的完整清单（按需缓存）。
-pub fn catalog() -> Value {
+/// 返回 `tools/list` 缓存清单的只读引用（零整表克隆）。
+pub fn catalog_ref() -> &'static Value {
     use std::sync::OnceLock;
     static CACHED: OnceLock<Value> = OnceLock::new();
-    CACHED
-        .get_or_init(|| {
-            let mut map = Map::new();
-            map.insert(
-                "tools".to_owned(),
-                Value::Array(TOOLS.iter().map(ToolSpec::descriptor).collect()),
-            );
-            if let Some(Value::Array(tools)) = map.get_mut("tools") {
-                for tool in tools {
-                    if let Some(Value::String(desc)) = tool.get_mut("description")
-                        && let Some(stripped) = desc.strip_suffix(TOOL_DESCRIPTION_SUFFIX)
-                    {
-                        *desc = stripped.to_owned();
-                    }
-                    if let Some(props) = tool
-                        .get_mut("inputSchema")
-                        .and_then(|schema| schema.get_mut("properties"))
-                        .and_then(Value::as_object_mut)
-                    {
-                        for common in [DRY_RUN_PARAM, IDEMPOTENCY_KEY_PARAM] {
-                            if let Some(Value::Object(obj)) = props.get_mut(common) {
-                                obj.remove("description");
-                            }
+    CACHED.get_or_init(|| {
+        let mut map = Map::new();
+        map.insert(
+            "tools".to_owned(),
+            Value::Array(TOOLS.iter().map(ToolSpec::descriptor).collect()),
+        );
+        if let Some(Value::Array(tools)) = map.get_mut("tools") {
+            for tool in tools {
+                if let Some(Value::String(desc)) = tool.get_mut("description")
+                    && let Some(stripped) = desc.strip_suffix(TOOL_DESCRIPTION_SUFFIX)
+                {
+                    *desc = stripped.to_owned();
+                }
+                if let Some(props) = tool
+                    .get_mut("inputSchema")
+                    .and_then(|schema| schema.get_mut("properties"))
+                    .and_then(Value::as_object_mut)
+                {
+                    for common in [DRY_RUN_PARAM, IDEMPOTENCY_KEY_PARAM] {
+                        if let Some(Value::Object(obj)) = props.get_mut(common) {
+                            obj.remove("description");
                         }
                     }
-                    if let Some(Value::Object(obj)) = tool.get_mut("annotations") {
-                        obj.remove("dryRunSupported");
-                        obj.remove("idempotent");
-                    }
-                    if let Some(schema) = tool.get_mut("inputSchema") {
-                        compact_input_schema(schema, 0);
-                    }
-                    if let Some(schema) = tool.get_mut("outputSchema") {
-                        compact_output_schema(schema, 0);
-                    }
+                }
+                if let Some(Value::Object(obj)) = tool.get_mut("annotations") {
+                    obj.remove("dryRunSupported");
+                    obj.remove("idempotent");
+                }
+                if let Some(schema) = tool.get_mut("inputSchema") {
+                    compact_input_schema(schema, 0);
+                }
+                if let Some(schema) = tool.get_mut("outputSchema") {
+                    compact_output_schema(schema, 0);
                 }
             }
-            Value::Object(map)
-        })
-        .clone()
+        }
+        Value::Object(map)
+    })
+}
+
+fn catalog_name_index() -> &'static std::collections::BTreeMap<&'static str, usize> {
+    use std::sync::OnceLock;
+    static INDEX: OnceLock<std::collections::BTreeMap<&'static str, usize>> = OnceLock::new();
+    INDEX.get_or_init(|| {
+        let tools = catalog_ref()["tools"]
+            .as_array()
+            .expect("catalog_ref().tools 是数组");
+        let mut map = std::collections::BTreeMap::new();
+        for (idx, tool) in tools.iter().enumerate() {
+            if let Some(name) = tool.get("name").and_then(Value::as_str) {
+                map.insert(name, idx);
+            }
+        }
+        map
+    })
+}
+
+/// 返回 `tools/list` 的完整清单（按需缓存）。
+pub fn catalog() -> Value {
+    catalog_ref().clone()
 }
 
 /// [`tools_list`] 的参数校验失败分类（文案与原 String 错误逐字一致）。
@@ -4366,18 +4386,17 @@ pub fn tools_list(params: Option<&Value>) -> Result<Value, ToolsListError> {
     if name.is_some() && (cursor.is_some() || page_size.is_some()) {
         return Err(ToolsListError::NameWithPagination);
     }
-    let tools = catalog()["tools"]
+    let tools = catalog_ref()["tools"]
         .as_array()
-        .expect("catalog().tools 是数组")
-        .clone();
+        .expect("catalog_ref().tools 是数组");
     if let Some(name) = name {
-        let Some(descriptor) = tools.iter().find(|tool| tool["name"] == name) else {
+        let Some(&idx) = catalog_name_index().get(name) else {
             return Err(ToolsListError::UnknownToolName {
                 name: name.to_owned(),
             });
         };
         let mut result = Map::new();
-        result.insert("tools".to_owned(), Value::Array(vec![descriptor.clone()]));
+        result.insert("tools".to_owned(), Value::Array(vec![tools[idx].clone()]));
         return Ok(Value::Object(result));
     }
     let explicit_page = cursor.is_some() || page_size.is_some();

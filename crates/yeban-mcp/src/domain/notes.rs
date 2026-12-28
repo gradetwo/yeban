@@ -7915,24 +7915,16 @@ fn compile_inner_tracked(
     let mut project = project.clone();
     let mut sim_ok = true;
     let mut used_ids: Option<std::collections::HashSet<EntityId>> = None;
-    let mut queue: Vec<NoteOp> = ops.to_vec();
-    let mut queue_indices: Vec<usize> = (0..ops.len()).collect();
+    let mut stack: Vec<(usize, NoteOp)> = ops.iter().cloned().enumerate().rev().collect();
     let mut batch_deleted: BTreeSet<(EntityId, EntityId)> = BTreeSet::new();
     let mut auto_wired_add_track_nodes: Vec<EntityId> = Vec::new();
-    let mut index = 0usize;
-    while index < queue.len() {
-        *current_op_index = queue_indices[index];
-        if let Some(expanded) = expand_clip_level_op(&project, track_id, clip_id, &queue[index])? {
-            let parent_idx = queue_indices[index];
-            let expanded_len = expanded.len();
-            let _ = queue.splice(index..index + 1, expanded);
-            let _ = queue_indices.splice(
-                index..index + 1,
-                std::iter::repeat_n(parent_idx, expanded_len),
-            );
+    while let Some((parent_idx, current_op)) = stack.pop() {
+        *current_op_index = parent_idx;
+        if let Some(expanded) = expand_clip_level_op(&project, track_id, clip_id, &current_op)? {
+            stack.extend(expanded.into_iter().rev().map(|child| (parent_idx, child)));
             continue;
         }
-        let op = &queue[index];
+        let op = &current_op;
         let compiled_op = match op {
             NoteOp::Add { note } => {
                 // O(1) cached project-wide ID set instead of O(N) full scan per note.
@@ -9942,7 +9934,6 @@ fn compile_inner_tracked(
             }
             compiled.push(compiled_op);
         }
-        index += 1;
     }
     Ok((compiled, sim_ok.then_some(project)))
 }

@@ -92,12 +92,18 @@ where
 
     let mut incoming: BTreeMap<K, Vec<K>> =
         node_set.iter().map(|&node| (node, Vec::new())).collect();
+    let mut outgoing: BTreeMap<K, Vec<K>> =
+        node_set.iter().map(|&node| (node, Vec::new())).collect();
     let mut indegree: BTreeMap<K, usize> = node_set.iter().map(|&node| (node, 0)).collect();
     for &(source, destination) in &graph.edges {
         incoming
             .get_mut(&destination)
             .expect("端点已校验：本函数上方 :173-181 的 `node_set.contains` 循环已确认每条边的两个端点都在集合里")
             .push(source);
+        outgoing
+            .get_mut(&source)
+            .expect("端点已校验：出边端点已包含于 node_set")
+            .push(destination);
         *indegree.get_mut(&destination).expect("端点已校验：本函数上方 :173-181 的 `node_set.contains` 循环已确认每条边的两个端点都在集合里") += 1;
     }
 
@@ -125,10 +131,7 @@ where
         let own = graph.latencies.get(&node).copied().unwrap_or(0);
         output_latency.insert(node, arrives.saturating_add(own));
 
-        for &(source, destination) in &graph.edges {
-            if source != node {
-                continue;
-            }
+        for &destination in outgoing.get(&node).expect("出边表覆盖全部节点") {
             let degree = indegree.get_mut(&destination).expect("端点已校验：本函数上方 :173-181 的 `node_set.contains` 循环已确认每条边的两个端点都在集合里");
             *degree -= 1;
             if *degree == 0 {

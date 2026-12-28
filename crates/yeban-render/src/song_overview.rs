@@ -571,6 +571,7 @@ where
         &project_phase_align(&project.tracks),
     )?;
 
+    let macro_index = crate::automation::MacroCascade::index_for_project(project);
     let mut sources: BTreeMap<EntityId, Box<dyn AudioSource>> = BTreeMap::new();
     let mut skipped_tracks = Vec::new();
     for node in plan.nodes() {
@@ -644,7 +645,12 @@ where
                         PLUGIN_MAX_BLOCK,
                     )?);
                 }
-                let auto = crate::automation::TrackGainAutomation::new(project, node, sample_rate);
+                let auto = crate::automation::TrackGainAutomation::new_with_macro_index(
+                    project,
+                    node,
+                    sample_rate,
+                    &macro_index,
+                );
                 if !auto.is_identity() {
                     source = Box::new(AutomatedGainSource {
                         inner: source,
@@ -655,7 +661,12 @@ where
             }
         } else {
             if let Some(mut source) = base {
-                let auto = crate::automation::TrackGainAutomation::new(project, node, sample_rate);
+                let auto = crate::automation::TrackGainAutomation::new_with_macro_index(
+                    project,
+                    node,
+                    sample_rate,
+                    &macro_index,
+                );
                 if !auto.is_identity() {
                     source = Box::new(AutomatedGainSource {
                         inner: source,
@@ -843,6 +854,7 @@ where
             })
             .collect();
 
+        let stem_macro_index = crate::automation::MacroCascade::index_for_project(&base_project);
         let node_audio_clips: BTreeMap<EntityId, bool> = plan_nodes
             .iter()
             .map(|&node| {
@@ -908,7 +920,8 @@ where
                 };
                 stem_graph.sort_nodes();
 
-                let options = RenderOptions::l1(frames, 2, sample_rate, settings.seed);
+                let mut options = RenderOptions::l1(frames, 2, sample_rate, settings.seed);
+                options.threads = Some(1);
                 let mut plan = RenderPlan::compile_with_latencies_and_inserts_and_phase(
                     &stem_graph,
                     base_project.master_bus_track_id,
@@ -976,11 +989,13 @@ where
                         }
                         if let Some(mut source) = base {
                             if !is_muted_other {
-                                let auto = crate::automation::TrackGainAutomation::new(
-                                    &base_project,
-                                    node,
-                                    sample_rate,
-                                );
+                                let auto =
+                                    crate::automation::TrackGainAutomation::new_with_macro_index(
+                                        &base_project,
+                                        node,
+                                        sample_rate,
+                                        &stem_macro_index,
+                                    );
                                 if !auto.is_identity() {
                                     source = Box::new(AutomatedGainSource {
                                         inner: source,

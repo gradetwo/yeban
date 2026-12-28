@@ -836,16 +836,16 @@ pub fn redo_op_kinds(
     steps: usize,
 ) -> Result<Vec<&'static str>, UndoRefusal> {
     let (head, steps) = plan_redo(graph, state, steps)?;
+    let start_index = state.cursor.skip - steps;
+    let found = graph
+        .ops_backwards_from(&head, start_index, steps)
+        .map_err(model_refusal)?;
+    if found.len() < steps {
+        return Err(UndoRefusal::NoRedo);
+    }
     let mut kinds: Vec<&'static str> = Vec::with_capacity(steps);
-    for offset in 0..steps {
-        let index = state.cursor.skip - 1 - offset;
-        let found = graph
-            .ops_backwards_from(&head, index, 1)
-            .map_err(model_refusal)?;
-        match found.first() {
-            Some(stamped) => flatten_op_kinds(&stamped.op, &mut kinds),
-            None => return Err(UndoRefusal::NoRedo),
-        }
+    for stamped in found.iter().rev() {
+        flatten_op_kinds(&stamped.op, &mut kinds);
     }
     Ok(kinds)
 }
@@ -914,7 +914,7 @@ pub fn undo(
     }
 }
 
-/// 重做 `steps` 步（一次 `Cmd+Shift+Z` 传 1）。
+/// 重做 `steps` 步（一次 `Cmd+Shift+Z` 传 1；单次链遍历 `O(skip)`）。
 pub fn redo(
     graph: &CommitGraph,
     project: &mut YebanProjectV1,
@@ -922,40 +922,41 @@ pub fn redo(
     steps: usize,
 ) -> Result<UndoOutcome, UndoRefusal> {
     let (head, steps) = plan_redo(graph, state, steps)?;
-    let op_kinds = redo_op_kinds(graph, state, steps)?;
+    let start_index = state.cursor.skip - steps;
+    let found = graph
+        .ops_backwards_from(&head, start_index, steps)
+        .map_err(model_refusal)?;
+    if found.len() < steps {
+        return Err(UndoRefusal::NoRedo);
+    }
+    let mut op_kinds: Vec<&'static str> = Vec::with_capacity(steps);
+    for stamped in found.iter().rev() {
+        flatten_op_kinds(&stamped.op, &mut op_kinds);
+    }
     let snapshot_project = (steps > 1).then(|| project.clone());
     let snapshot_state = state.clone();
     let attempt: Result<(), UndoRefusal> = (|| {
-        for _ in 0..steps {
-            let index = state.cursor.skip - 1;
-            let found = graph
-                .ops_backwards_from(&head, index, 1)
-                .map_err(model_refusal)?;
-            match found.first() {
-                Some(stamped) => {
-                    if !op_applied_state_is_indeterminate(&stamped.op)
-                        && op_is_applied(&stamped.op, project)
-                    {
-                        return Err(UndoRefusal::StateMismatch {
-                            op: stamped.op.name().to_owned(),
-                            hint: "目标 op 已作用在当前工程上；本会话无法安全重做。\
-                                   请在撤销前保存，或重新打开未撤销的工程后重试。"
-                                .to_owned(),
-                        });
-                    }
-                    stamped
-                        .op
-                        .apply(project)
-                        .map_err(|error| UndoRefusal::StateMismatch {
-                            op: stamped.op.name().to_owned(),
-                            hint: format!(
-                                "模型拒绝 `{error}`；当前工程与重做栈不一致，本会话不能安全重做。\
-                                 请在撤销前保存，或重新打开未撤销的工程后重试。"
-                            ),
-                        })?
-                }
-                None => return Err(UndoRefusal::NoRedo),
+        for stamped in found.iter().rev() {
+            if !op_applied_state_is_indeterminate(&stamped.op)
+                && op_is_applied(&stamped.op, project)
+            {
+                return Err(UndoRefusal::StateMismatch {
+                    op: stamped.op.name().to_owned(),
+                    hint: "目标 op 已作用在当前工程上；本会话无法安全重做。\
+                           请在撤销前保存，或重新打开未撤销的工程后重试。"
+                        .to_owned(),
+                });
             }
+            stamped
+                .op
+                .apply(project)
+                .map_err(|error| UndoRefusal::StateMismatch {
+                    op: stamped.op.name().to_owned(),
+                    hint: format!(
+                        "模型拒绝 `{error}`；当前工程与重做栈不一致，本会话不能安全重做。\
+                         请在撤销前保存，或重新打开未撤销的工程后重试。"
+                    ),
+                })?;
             state.cursor.skip -= 1;
         }
         state.cursor.forget_position();

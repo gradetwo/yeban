@@ -1631,14 +1631,15 @@ impl SfzVoicePool {
                 gain_db: 0.0,
                 active: false,
             };
-            eq.configure(
-                plan.regions()
-                    .get(usize::from(voice.region_index))
-                    .map_or([inactive; 3], |region| {
-                        region.eq_dsp_bands(voice.velocity(), cc)
-                    }),
-                plan.engine_hz(),
-            );
+            let eq_bands = plan
+                .regions()
+                .get(usize::from(voice.region_index))
+                .map_or([inactive; 3], |region| {
+                    region.eq_dsp_bands(voice.velocity(), cc)
+                });
+            if eq_bands.iter().any(|band| band.active) || !eq.is_bypassed() {
+                eq.configure(eq_bands, plan.engine_hz());
+            }
             let dfd_streamer_ref = self.dfd_streamer.as_deref();
             let dfd_ctx = sample.dfd().and_then(|desc| {
                 voice.dfd_handle.is_valid().then(|| DfdReadCtx {

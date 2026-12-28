@@ -2894,6 +2894,11 @@ impl SynthEngine {
             self.wanted_tones[wanted_len] = (*id, *tone);
             wanted_len += 1;
         }
+        let wanted_tones_slice = &mut self.wanted_tones[..wanted_len];
+        if wanted_tones_slice.len() > 8 && !wanted_tones_slice.is_sorted_by_key(|(id, _)| *id) {
+            wanted_tones_slice.sort_unstable_by_key(|(id, _)| *id);
+        }
+        let tones_sorted = wanted_tones_slice.len() > 8;
 
         let mut wanted_drums_len = 0usize;
         for (id, params) in drums {
@@ -2903,6 +2908,13 @@ impl SynthEngine {
             self.wanted_drums[wanted_drums_len] = Some((*id, *params));
             wanted_drums_len += 1;
         }
+        let wanted_drums_slice = &mut self.wanted_drums[..wanted_drums_len];
+        if wanted_drums_slice.len() > 8
+            && !wanted_drums_slice.is_sorted_by_key(|item| item.map(|(id, _)| id))
+        {
+            wanted_drums_slice.sort_unstable_by_key(|item| item.map(|(id, _)| id));
+        }
+        let drums_sorted = wanted_drums_slice.len() > 8;
 
         for slot in &mut self.slots[..self.assigned_len] {
             slot.present = false;
@@ -2951,11 +2963,18 @@ impl SynthEngine {
         let tables: &PolySynthTables = &self.tables;
         let steal_fade_frames = self.steal_fade_frames;
         for slot in &mut self.slots[..self.assigned_len] {
-            let tone = self.wanted_tones[..wanted_len]
-                .iter()
-                .find(|(id, _)| *id == slot.id)
-                .map(|(_, tone)| *tone)
-                .unwrap_or_else(ToneParams::bypass);
+            let tone = if tones_sorted {
+                self.wanted_tones[..wanted_len]
+                    .binary_search_by_key(&slot.id, |(id, _)| *id)
+                    .ok()
+                    .map(|idx| self.wanted_tones[idx].1)
+            } else {
+                self.wanted_tones[..wanted_len]
+                    .iter()
+                    .find(|(id, _)| *id == slot.id)
+                    .map(|(_, tone)| *tone)
+            }
+            .unwrap_or_else(ToneParams::bypass);
             if sample_rate_changed {
                 slot.synth.set_sample_rate(sample_rate_u32);
                 slot.synth.set_steal_fade_frames(steal_fade_frames);
@@ -2987,11 +3006,18 @@ impl SynthEngine {
                 None
             };
             let desired = present_id.and_then(|id| {
-                wanted_drums[..wanted_drums_len]
-                    .iter()
-                    .flatten()
-                    .find(|(want, _)| *want == id)
-                    .map(|(_, params)| (id, *params))
+                if drums_sorted {
+                    wanted_drums
+                        .binary_search_by_key(&Some(id), |item| item.map(|(want, _)| want))
+                        .ok()
+                        .and_then(|idx| wanted_drums[idx])
+                } else {
+                    wanted_drums
+                        .iter()
+                        .flatten()
+                        .find(|(want, _)| *want == id)
+                        .copied()
+                }
             });
             let armed = drum_slots[index];
             match desired {

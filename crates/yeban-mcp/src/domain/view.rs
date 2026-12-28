@@ -352,83 +352,123 @@ fn clip_pool_full_filtered(
         .map(|l| usize::try_from(l).unwrap_or(usize::MAX))
         .or_else(|| default_cap_applied.then_some(DEFAULT_NOTE_LIMIT));
     let clip_offset = usize::try_from(query.clip_offset).unwrap_or(usize::MAX);
+    let clip_filter_id = query
+        .clip_id
+        .as_deref()
+        .and_then(|s| s.parse::<yeban_model::EntityId>().ok());
+    let clip_matches = |id: &yeban_model::EntityId| -> bool {
+        match (query.clip_id.as_deref(), clip_filter_id) {
+            (None, _) => true,
+            (Some(_), Some(target)) => *id == target,
+            (Some(filter), None) => id.to_canonical_string() == filter,
+        }
+    };
     let clip_limit = query
         .clip_limit
         .map(|l| usize::try_from(l).unwrap_or(usize::MAX))
         .or_else(|| default_cap_applied.then_some(DEFAULT_CLIP_LIMIT));
-    let matching_clips: Vec<_> = match query.clip_after_id {
-        Some(after) => project
-            .clip_pool
-            .range((std::ops::Bound::Excluded(after), std::ops::Bound::Unbounded))
-            .filter(|(id, _)| {
-                query
-                    .clip_id
-                    .as_deref()
-                    .is_none_or(|filter| id.to_canonical_string() == filter)
-            })
-            .collect(),
-        None => project
-            .clip_pool
-            .iter()
-            .filter(|(id, _)| {
-                query
-                    .clip_id
-                    .as_deref()
-                    .is_none_or(|filter| id.to_canonical_string() == filter)
-            })
-            .collect(),
-    };
-    let total_clips = if query.clip_after_id.is_some() {
-        project
-            .clip_pool
-            .iter()
-            .filter(|(id, _)| {
-                query
-                    .clip_id
-                    .as_deref()
-                    .is_none_or(|filter| id.to_canonical_string() == filter)
-            })
-            .count()
-    } else {
-        matching_clips.len()
-    };
+    let (matching_clips, total_clips, has_more_clips): (Vec<_>, usize, bool) =
+        if let Some(target_id) = clip_filter_id {
+            let found = project
+                .clip_pool
+                .get_key_value(&target_id)
+                .filter(|(id, _)| query.clip_after_id.is_none_or(|after| **id > after));
+            let total = usize::from(project.clip_pool.contains_key(&target_id));
+            let skipped = if query.clip_after_id.is_none() && clip_offset > 0 {
+                None
+            } else {
+                found
+            };
+            match skipped {
+                Some(pair) if clip_limit != Some(0) => (vec![pair], total, false),
+                _ => (Vec::new(), total, false),
+            }
+        } else if let Some(after) = query.clip_after_id {
+            let mut iter = project
+                .clip_pool
+                .range((std::ops::Bound::Excluded(after), std::ops::Bound::Unbounded))
+                .filter(|(id, _)| clip_matches(id));
+            let page: Vec<_> = match clip_limit {
+                Some(l) => iter.by_ref().take(l).collect(),
+                None => iter.by_ref().collect(),
+            };
+            let more = clip_limit.is_some() && iter.next().is_some();
+            let total = if query.clip_id.is_none() {
+                project.clip_pool.len()
+            } else {
+                project
+                    .clip_pool
+                    .iter()
+                    .filter(|(id, _)| clip_matches(id))
+                    .count()
+            };
+            (page, total, more)
+        } else if query.clip_id.is_none() {
+            let total = project.clip_pool.len();
+            let mut iter = project.clip_pool.iter().skip(clip_offset.min(total));
+            let page: Vec<_> = match clip_limit {
+                Some(l) => iter.by_ref().take(l).collect(),
+                None => iter.by_ref().collect(),
+            };
+            let more = clip_limit.is_some() && iter.next().is_some();
+            (page, total, more)
+        } else {
+            let all: Vec<_> = project
+                .clip_pool
+                .iter()
+                .filter(|(id, _)| clip_matches(id))
+                .collect();
+            let total = all.len();
+            let start = clip_offset.min(total);
+            let end = clip_limit.map_or(total, |l| start.saturating_add(l).min(total));
+            (all[start..end].to_vec(), total, end < total)
+        };
     let clip_start = if query.clip_after_id.is_some() {
         0
     } else {
-        clip_offset.min(matching_clips.len())
+        clip_offset.min(total_clips)
     };
-    let clip_end = clip_limit.map_or(matching_clips.len(), |l| {
-        clip_start.saturating_add(l).min(matching_clips.len())
-    });
-    let returned_clips = clip_end.saturating_sub(clip_start);
-    let has_more_clips = clip_end < matching_clips.len();
+    let returned_clips = matching_clips.len();
     let next_clip_after_id = (has_more_clips && returned_clips > 0)
-        .then(|| matching_clips[clip_end - 1].0.to_canonical_string());
+        .then(|| matching_clips[returned_clips - 1].0.to_canonical_string());
     let mut next_note_after_id: Option<String> = None;
-    for (id, entry) in &matching_clips[clip_start..clip_end] {
+    for (id, entry) in &matching_clips {
         let id_str = id.to_canonical_string();
         match &entry.content {
             yeban_model::project::ClipContent::Midi { notes } => {
                 let clip_total = notes.len();
                 total_notes += clip_total;
-                let items: Vec<_> = match query.note_after_id {
-                    Some(after) => notes
-                        .range((std::ops::Bound::Excluded(after), std::ops::Bound::Unbounded))
-                        .collect(),
+                let (slice_vec, clip_has_more): (Vec<_>, bool) = match query.note_after_id {
+                    Some(after) => {
+                        let mut iter = notes
+                            .range((std::ops::Bound::Excluded(after), std::ops::Bound::Unbounded));
+                        let page: Vec<_> = match limit {
+                            Some(l) => iter.by_ref().take(l).collect(),
+                            None => iter.by_ref().collect(),
+                        };
+                        let more = limit.is_some() && iter.next().is_some();
+                        (page, more)
+                    }
                     None => {
                         let start = offset.min(clip_total);
-                        notes.iter().skip(start).collect()
+                        let mut iter = notes.iter().skip(start);
+                        let page: Vec<_> = match limit {
+                            Some(l) => iter.by_ref().take(l).collect(),
+                            None => iter.by_ref().collect(),
+                        };
+                        let more = limit.is_some() && iter.next().is_some();
+                        (page, more)
                     }
                 };
-                let take_len = limit.map_or(items.len(), |l| l.min(items.len()));
-                if take_len < items.len() {
+                let take_len = slice_vec.len();
+                if clip_has_more {
                     has_more_notes = true;
                     if take_len > 0 && next_note_after_id.is_none() {
-                        next_note_after_id = Some(items[take_len - 1].0.to_canonical_string());
+                        next_note_after_id = Some(slice_vec[take_len - 1].0.to_canonical_string());
                     }
                 }
                 returned_notes += take_len;
-                let slice = items.into_iter().take(take_len);
+                let slice = slice_vec.into_iter();
                 let encoded_notes = if query.compact {
                     Value::Array(
                         slice

@@ -1775,6 +1775,13 @@ fn export_with_sink(
                               path: PathBuf,
                               kind: &StemKind| {
         let mut stem_project = project_without_audition(project);
+        let sidechain_sources: BTreeSet<EntityId> = stem_project
+            .routing_graph
+            .edges
+            .values()
+            .filter(|e| e.kind == RoutingKind::Sidechain)
+            .map(|e| e.source_node)
+            .collect();
         match kind {
             StemKind::Source => {
                 for &node in &source_nodes {
@@ -1783,6 +1790,9 @@ fn export_with_sink(
                     }
                     if let Some(track) = stem_project.tracks.get_mut(&node) {
                         track.mute = true;
+                        if !sidechain_sources.contains(&node) {
+                            track.sampler = None;
+                        }
                     }
                 }
             }
@@ -1796,6 +1806,9 @@ fn export_with_sink(
                     }
                     if let Some(track) = stem_project.tracks.get_mut(&node) {
                         track.mute = true;
+                        if !sidechain_sources.contains(&node) {
+                            track.sampler = None;
+                        }
                     }
                 }
                 for &node in &content_bus_nodes {

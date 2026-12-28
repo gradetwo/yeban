@@ -46,7 +46,7 @@ impl PhaseAlignAutoProvider for RealPhaseAlignAutoProvider {
         let sample_rate_hz = project.audio_config.sample_rate.hz();
         let settings = RenderSettings::new(sample_rate_hz, 0);
         let armer = RealSongOverviewProvider::new(self.context.clone());
-        let armed = armer.arm_all(project, sample_rate_hz as f32)?;
+        let armed = armer.arm_tracks(project, sample_rate_hz as f32, &[reference, target])?;
         let measured = measure_stem_delay(
             project,
             &settings,

@@ -1298,8 +1298,249 @@ impl FileLruCache {
     }
 }
 
+struct FlacStreamEntry {
+    key: (PathBuf, u16),
+    reader: Box<dyn symphonia::core::formats::FormatReader>,
+    decoder: Box<dyn symphonia::core::codecs::audio::AudioDecoder>,
+    track_id: u32,
+    channels: usize,
+    cur_frame: usize,
+    pkt_buf: Vec<f32>,
+    leftover: Vec<f32>,
+    leftover_start_frame: usize,
+    leftover_pos: usize,
+    leftover_frames: usize,
+}
+
+impl FlacStreamEntry {
+    fn open(path: &Path, slot: u16, target_channels: usize) -> io::Result<Self> {
+        let file = File::open(path)?;
+        let mss = symphonia::core::io::MediaSourceStream::new(Box::new(file), Default::default());
+        let mut hint = symphonia::core::formats::probe::Hint::new();
+        hint.with_extension("flac");
+        let reader = symphonia::default::get_probe()
+            .probe(
+                &hint,
+                mss,
+                symphonia::core::formats::FormatOptions::default(),
+                symphonia::core::meta::MetadataOptions::default(),
+            )
+            .map_err(|e| io::Error::other(format!("FLAC DFD probe failed: {e}")))?;
+        let (track_id, audio_params) = {
+            let track = reader
+                .default_track(symphonia::core::formats::TrackType::Audio)
+                .ok_or_else(|| io::Error::other("FLAC DFD missing audio track"))?;
+            let audio = track
+                .codec_params
+                .as_ref()
+                .and_then(|p| p.audio())
+                .cloned()
+                .ok_or_else(|| io::Error::other("FLAC DFD missing audio codec params"))?;
+            (track.id, audio)
+        };
+        let decoder = symphonia::default::get_codecs()
+            .make_audio_decoder(
+                &audio_params,
+                &symphonia::core::codecs::audio::AudioDecoderOptions::default(),
+            )
+            .map_err(|e| io::Error::other(format!("FLAC DFD decoder init failed: {e}")))?;
+        Ok(Self {
+            key: (path.to_path_buf(), slot),
+            reader,
+            decoder,
+            track_id,
+            channels: target_channels.max(1),
+            cur_frame: 0,
+            pkt_buf: Vec::new(),
+            leftover: Vec::new(),
+            leftover_start_frame: 0,
+            leftover_pos: 0,
+            leftover_frames: 0,
+        })
+    }
+
+    fn read_frames(
+        &mut self,
+        start_frame: usize,
+        total_frames: usize,
+        out_interleaved: &mut [f32],
+    ) -> io::Result<usize> {
+        let ch = self.channels;
+        let max_out_frames = out_interleaved.len() / ch;
+        let target_frames = max_out_frames.min(total_frames.saturating_sub(start_frame));
+        if target_frames == 0 {
+            return Ok(0);
+        }
+        let mut written_frames = 0usize;
+
+        // First drain cached leftover packet if it covers `start_frame`.
+        let leftover_end = self
+            .leftover_start_frame
+            .saturating_add(self.leftover_frames);
+        if self.leftover_frames > self.leftover_pos
+            && start_frame >= self.leftover_start_frame.saturating_add(self.leftover_pos)
+            && start_frame < leftover_end
+        {
+            let skip = start_frame - self.leftover_start_frame;
+            let take = (leftover_end - start_frame).min(target_frames);
+            out_interleaved[..take * ch]
+                .copy_from_slice(&self.leftover[skip * ch..(skip + take) * ch]);
+            self.leftover_pos = skip + take;
+            written_frames += take;
+            if written_frames >= target_frames {
+                return Ok(written_frames);
+            }
+        }
+
+        let need_frame = start_frame + written_frames;
+        let has_valid_stream_pos =
+            need_frame >= self.cur_frame && need_frame <= self.cur_frame + 16384;
+        if !has_valid_stream_pos || need_frame < self.cur_frame {
+            self.leftover_pos = 0;
+            self.leftover_frames = 0;
+            if need_frame == 0 {
+                self.decoder.reset();
+                let _ = self.reader.seek(
+                    symphonia::core::formats::SeekMode::Accurate,
+                    symphonia::core::formats::SeekTo::Timestamp {
+                        ts: symphonia::core::units::Timestamp::new(0),
+                        track_id: self.track_id,
+                    },
+                );
+                self.cur_frame = 0;
+            } else if let Ok(seeked) = self.reader.seek(
+                symphonia::core::formats::SeekMode::Accurate,
+                symphonia::core::formats::SeekTo::Timestamp {
+                    ts: symphonia::core::units::Timestamp::new(need_frame as i64),
+                    track_id: self.track_id,
+                },
+            ) {
+                self.decoder.reset();
+                self.cur_frame = seeked.actual_ts.get().max(0) as usize;
+            }
+        }
+
+        while written_frames < target_frames {
+            let packet = match self.reader.next_packet() {
+                Ok(Some(pkt)) => pkt,
+                Ok(None) | Err(_) => break,
+            };
+            if packet.track_id != self.track_id {
+                continue;
+            }
+            let Ok(buffer) = self.decoder.decode(&packet) else {
+                continue;
+            };
+            let buf_frames = buffer.frames();
+            let total_samples = buffer.samples_interleaved();
+            if buf_frames == 0 || total_samples == 0 {
+                continue;
+            }
+            if self.pkt_buf.len() < total_samples {
+                self.pkt_buf.resize(total_samples, 0.0);
+            }
+            buffer.copy_to_slice_interleaved(&mut self.pkt_buf[..total_samples]);
+            let buf_ch = (total_samples / buf_frames).max(1);
+            let pkt_start = self.cur_frame;
+            let pkt_end = pkt_start.saturating_add(buf_frames);
+            self.cur_frame = pkt_end;
+
+            let cur_target = start_frame + written_frames;
+            if pkt_end <= cur_target {
+                continue;
+            }
+            let skip_in_pkt = cur_target.saturating_sub(pkt_start);
+            let avail = buf_frames.saturating_sub(skip_in_pkt);
+            let take = avail.min(target_frames - written_frames);
+            let dst_start = written_frames * ch;
+            if buf_ch == ch {
+                let src_start = skip_in_pkt * ch;
+                let count = take * ch;
+                out_interleaved[dst_start..dst_start + count]
+                    .copy_from_slice(&self.pkt_buf[src_start..src_start + count]);
+            } else {
+                for f in 0..take {
+                    let src_f = (skip_in_pkt + f) * buf_ch;
+                    let dst_f = dst_start + f * ch;
+                    for c in 0..ch {
+                        out_interleaved[dst_f + c] = self.pkt_buf[src_f + c.min(buf_ch - 1)];
+                    }
+                }
+            }
+            written_frames += take;
+
+            // Preserve remainder of this decoded FLAC frame for the very next sequential refill.
+            let rem_start = skip_in_pkt + take;
+            let rem_frames = buf_frames.saturating_sub(rem_start);
+            if rem_frames > 0 {
+                self.leftover.resize(rem_frames * ch, 0.0);
+                if buf_ch == ch {
+                    self.leftover.copy_from_slice(
+                        &self.pkt_buf[rem_start * ch..(rem_start + rem_frames) * ch],
+                    );
+                } else {
+                    for f in 0..rem_frames {
+                        let src_f = (rem_start + f) * buf_ch;
+                        let dst_f = f * ch;
+                        for c in 0..ch {
+                            self.leftover[dst_f + c] = self.pkt_buf[src_f + c.min(buf_ch - 1)];
+                        }
+                    }
+                }
+                self.leftover_start_frame = pkt_start + rem_start;
+                self.leftover_pos = 0;
+                self.leftover_frames = rem_frames;
+            } else {
+                self.leftover_pos = 0;
+                self.leftover_frames = 0;
+            }
+        }
+        Ok(written_frames)
+    }
+}
+
+struct FlacDecoderLruCache {
+    entries: Vec<FlacStreamEntry>,
+}
+
+impl FlacDecoderLruCache {
+    const CAPACITY: usize = 16;
+
+    fn new() -> Self {
+        Self {
+            entries: Vec::with_capacity(Self::CAPACITY),
+        }
+    }
+
+    fn get_or_open(
+        &mut self,
+        path: &Path,
+        slot: u16,
+        channels: usize,
+    ) -> io::Result<&mut FlacStreamEntry> {
+        if let Some(pos) = self
+            .entries
+            .iter()
+            .position(|e| e.key.1 == slot && e.key.0 == path)
+        {
+            if pos != 0 {
+                let entry = self.entries.remove(pos);
+                self.entries.insert(0, entry);
+            }
+            return Ok(&mut self.entries[0]);
+        }
+        let entry = FlacStreamEntry::open(path, slot, channels)?;
+        if self.entries.len() >= Self::CAPACITY {
+            self.entries.pop();
+        }
+        self.entries.insert(0, entry);
+        Ok(&mut self.entries[0])
+    }
+}
+
 fn dfd_io_loop(shared: Arc<DfdShared>) {
     let mut file_cache = FileLruCache::new();
+    let mut flac_cache = FlacDecoderLruCache::new();
     let max_chunk_samples = shared.buffer_frames * 2;
     let mut pcm_scratch = vec![0.0f32; max_chunk_samples];
     let mut raw_scratch = Vec::with_capacity(shared.refill_chunk_frames * 2 * 4);
@@ -1318,6 +1559,7 @@ fn dfd_io_loop(shared: Arc<DfdShared>) {
                     process_dfd_request(
                         &shared,
                         &mut file_cache,
+                        &mut flac_cache,
                         &mut pcm_scratch,
                         &mut raw_scratch,
                         pending,
@@ -1333,6 +1575,7 @@ fn dfd_io_loop(shared: Arc<DfdShared>) {
         process_dfd_request(
             &shared,
             &mut file_cache,
+            &mut flac_cache,
             &mut pcm_scratch,
             &mut raw_scratch,
             req,
@@ -1343,6 +1586,7 @@ fn dfd_io_loop(shared: Arc<DfdShared>) {
 fn process_dfd_request(
     shared: &DfdShared,
     file_cache: &mut FileLruCache,
+    flac_cache: &mut FlacDecoderLruCache,
     pcm_scratch: &mut [f32],
     raw_scratch: &mut Vec<u8>,
     req: DfdRequest,
@@ -1361,15 +1605,26 @@ fn process_dfd_request(
         return;
     }
 
-    let Ok(file) = file_cache.get_or_open(&req.sample.file_path) else {
-        return;
-    };
-    let Ok(frames_read) = req.sample.read_frames_from_file(
-        file,
-        req.start_frame,
-        &mut pcm_scratch[..sample_count],
-        raw_scratch,
-    ) else {
+    let Ok(frames_read) = (if req.sample.format == DfdPcmFormat::Flac {
+        let Ok(entry) = flac_cache.get_or_open(&req.sample.file_path, req.slot, ch) else {
+            return;
+        };
+        entry.read_frames(
+            req.start_frame,
+            req.sample.total_frames,
+            &mut pcm_scratch[..sample_count],
+        )
+    } else {
+        let Ok(file) = file_cache.get_or_open(&req.sample.file_path) else {
+            return;
+        };
+        req.sample.read_frames_from_file(
+            file,
+            req.start_frame,
+            &mut pcm_scratch[..sample_count],
+            raw_scratch,
+        )
+    }) else {
         return;
     };
     if frames_read == 0 {

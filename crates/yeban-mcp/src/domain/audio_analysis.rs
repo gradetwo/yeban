@@ -1119,6 +1119,13 @@ pub fn match_reference_directory_v2(
         // 单轨对标不受母带全局响度 trim（masterInputTrimDb）干扰，保证校准与母带对齐解耦且幂等
         let mut solo_proj = updated_project.clone();
         solo_proj.set_master_input_trim_db(None);
+        let sidechain_sources: std::collections::BTreeSet<yeban_model::EntityId> = solo_proj
+            .routing_graph
+            .edges
+            .values()
+            .filter(|e| e.kind == yeban_model::project::RoutingKind::Sidechain)
+            .map(|e| e.source_node)
+            .collect();
         for (id, t) in &mut solo_proj.tracks {
             if *id == solo_proj.master_bus_track_id {
                 continue;
@@ -1128,6 +1135,9 @@ pub fn match_reference_directory_v2(
                 t.mute = false;
             } else {
                 t.solo = false;
+                if !t.solo_safe && !sidechain_sources.contains(id) {
+                    t.sampler = None;
+                }
             }
         }
         let (_, cur_analysis) = render_project_memory(&solo_proj, project_path, assets, &base_req)?;

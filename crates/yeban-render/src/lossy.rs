@@ -322,11 +322,159 @@ pub fn encode_ogg_vorbis_cancellable(
     }
     let ch = usize::from(channels).max(1);
     let frames = safe_pcm.len() / ch;
+    let quality = ogg_quality01(settings.ogg_quality);
+    let pad_frames = ogg_tail_padding_frames(frames);
+    let total_frames = frames + pad_frames;
+
+    // For stereo (2 channels), extract header packets once and encode independent long frames in parallel via Rayon.
+    if ch == 2 {
+        use rayon::prelude::*;
+        use std::sync::atomic::{AtomicU64, Ordering};
+        const N: usize = 2048;
+        const HOP: usize = 1024;
+        let mut header_enc = VorbisEncoder::new(VorbisEncoderConfig {
+            quality,
+            ..VorbisEncoderConfig::default()
+        });
+        // Feed one silent frame chunk so VorbisEncoder emits its exact stereo header triplet.
+        let _ = header_enc.push_pcm_f32(&[0.0f32; 2], 2, sample_rate);
+        header_enc.finish();
+        let mut headers = Vec::with_capacity(3);
+        while headers.len() < 3 {
+            match header_enc.next_packet() {
+                Ok(packet) => headers.push(packet),
+                Err(rusty_vorbis::Error::Eof) => break,
+                Err(error) => return Err(encoder_error(error)),
+            }
+        }
+        if headers.len() == 3 && rusty_vorbis::setup::parse_setup(&headers[2].data, 2).is_ok() {
+            let mut ch_l = Vec::with_capacity(total_frames);
+            let mut ch_r = Vec::with_capacity(total_frames);
+            for frame in safe_pcm.as_chunks::<2>().0 {
+                ch_l.push(frame[0]);
+                ch_r.push(frame[1]);
+            }
+            ch_l.resize(total_frames, 0.0);
+            ch_r.resize(total_frames, 0.0);
+
+            let num_full = if total_frames >= N {
+                (total_frames - N) / HOP + 1
+            } else {
+                0
+            };
+            let has_tail = num_full * HOP < total_frames;
+            let total_audio_packets = num_full + usize::from(has_tail);
+            let total_u64 = (total_audio_packets as u64).max(1);
+            let done_counter = AtomicU64::new(0);
+            let setup_bytes = headers[2].data.as_slice();
+
+            let encoded: Result<Vec<rusty_vorbis::EncodedPacket>, LossyError> =
+                if total_audio_packets >= 8 {
+                    (0..total_audio_packets)
+                        .into_par_iter()
+                        .map_init(
+                            || {
+                                (
+                                    rusty_vorbis::setup::parse_setup(setup_bytes, 2)
+                                        .map_err(encoder_error),
+                                    [Vec::with_capacity(N), Vec::with_capacity(N)],
+                                )
+                            },
+                            |(setup_res, block_buf), packet_idx| {
+                                if cancel.is_some_and(|c| c.load(Ordering::Acquire)) {
+                                    return Err(LossyError::Cancelled);
+                                }
+                                let setup = setup_res.as_ref().map_err(Clone::clone)?;
+                                let pos = packet_idx * HOP;
+                                block_buf[0].clear();
+                                block_buf[1].clear();
+                                if pos + N <= total_frames {
+                                    block_buf[0].extend_from_slice(&ch_l[pos..pos + N]);
+                                    block_buf[1].extend_from_slice(&ch_r[pos..pos + N]);
+                                } else {
+                                    block_buf[0].extend_from_slice(&ch_l[pos..]);
+                                    block_buf[0].resize(N, 0.0);
+                                    block_buf[1].extend_from_slice(&ch_r[pos..]);
+                                    block_buf[1].resize(N, 0.0);
+                                }
+                                let data = rusty_vorbis::frame::encode_long_packet(
+                                    setup,
+                                    block_buf.as_slice(),
+                                    sample_rate,
+                                    quality,
+                                )
+                                .map_err(encoder_error)?;
+                                let done = done_counter
+                                    .fetch_add(1, Ordering::Relaxed)
+                                    .saturating_add(1);
+                                if let Some(cb) = on_progress {
+                                    cb(done.min(total_u64), total_u64);
+                                }
+                                Ok(rusty_vorbis::EncodedPacket {
+                                    data,
+                                    pts: ((packet_idx + 1) * HOP) as i64,
+                                    duration: HOP as i64,
+                                })
+                            },
+                        )
+                        .collect()
+                } else {
+                    let setup =
+                        rusty_vorbis::setup::parse_setup(setup_bytes, 2).map_err(encoder_error)?;
+                    let mut block_buf = [Vec::with_capacity(N), Vec::with_capacity(N)];
+                    let mut out = Vec::with_capacity(total_audio_packets);
+                    for packet_idx in 0..total_audio_packets {
+                        if cancel.is_some_and(|c| c.load(Ordering::Acquire)) {
+                            return Err(LossyError::Cancelled);
+                        }
+                        let pos = packet_idx * HOP;
+                        block_buf[0].clear();
+                        block_buf[1].clear();
+                        if pos + N <= total_frames {
+                            block_buf[0].extend_from_slice(&ch_l[pos..pos + N]);
+                            block_buf[1].extend_from_slice(&ch_r[pos..pos + N]);
+                        } else {
+                            block_buf[0].extend_from_slice(&ch_l[pos..]);
+                            block_buf[0].resize(N, 0.0);
+                            block_buf[1].extend_from_slice(&ch_r[pos..]);
+                            block_buf[1].resize(N, 0.0);
+                        }
+                        let data = rusty_vorbis::frame::encode_long_packet(
+                            &setup,
+                            block_buf.as_slice(),
+                            sample_rate,
+                            quality,
+                        )
+                        .map_err(encoder_error)?;
+                        out.push(rusty_vorbis::EncodedPacket {
+                            data,
+                            pts: ((packet_idx + 1) * HOP) as i64,
+                            duration: HOP as i64,
+                        });
+                        if let Some(cb) = on_progress {
+                            cb(
+                                (packet_idx as u64).saturating_add(1).min(total_u64),
+                                total_u64,
+                            );
+                        }
+                    }
+                    Ok(out)
+                };
+            return mux_ogg(
+                &headers[0].data,
+                &headers[1].data,
+                &headers[2].data,
+                &encoded?,
+                frames as i64,
+                cancel,
+            );
+        }
+    }
+
     let mut encoder = VorbisEncoder::new(VorbisEncoderConfig {
-        quality: ogg_quality01(settings.ogg_quality),
+        quality,
         ..VorbisEncoderConfig::default()
     });
-    let pad_frames = ogg_tail_padding_frames(frames);
     let mut padded = Vec::with_capacity(safe_pcm.len() + pad_frames * ch);
     padded.extend_from_slice(&safe_pcm);
     padded.extend(std::iter::repeat_n(0.0f32, pad_frames * ch));

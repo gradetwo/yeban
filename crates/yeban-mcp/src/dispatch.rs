@@ -183,6 +183,11 @@ pub struct Dispatcher {
     dispatch_total: Duration,
     /// 进入 [`Self::handle`] 的请求最大单次分发耗时。
     dispatch_max: Duration,
+    /// 磁盘工程指纹缓存：`(canonical_path, file_len, mtime_nanos) -> sha256`，
+    /// 避免每次内存编辑幂等写入都全盘读并哈希几十~几百 MB `.yeban`。
+    file_fp_cache: Option<((PathBuf, u64, u128), String)>,
+    /// 持久化幂等日志内存缓存：`(journal_path, len, mtime_nanos, PersistedJournal)`。
+    journal_cache: Option<(PathBuf, u64, u128, PersistedJournal)>,
     domain: Domain,
 }
 
@@ -204,6 +209,8 @@ impl Dispatcher {
             dispatch_calls: 0,
             dispatch_total: Duration::ZERO,
             dispatch_max: Duration::ZERO,
+            file_fp_cache: None,
+            journal_cache: None,
             domain: Domain::new(),
         }
     }
@@ -345,8 +352,10 @@ impl Dispatcher {
             let (pkey, http_status, args_fingerprint, output_paths) = persist_meta;
             let project_digest_before =
                 digest_before.unwrap_or_else(|| project_digest_after.clone());
-            let file_fingerprint = file_content_fingerprint(&active_path).unwrap_or_default();
-            persist_idempotency_entry(
+            let file_fingerprint = self
+                .cached_file_fingerprint(&active_path)
+                .unwrap_or_default();
+            self.persist_idempotency_entry_cached(
                 &active_path,
                 pkey,
                 PersistedOutcome {
@@ -361,6 +370,151 @@ impl Dispatcher {
                     seq: self.idempotency_seq,
                 },
             );
+        }
+    }
+
+    fn cached_file_fingerprint(&mut self, path: &Path) -> Option<String> {
+        let meta = std::fs::metadata(path).ok()?;
+        let len = meta.len();
+        let mtime = meta
+            .modified()
+            .ok()
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .map_or(0, |d| d.as_nanos());
+        let canonical = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
+        if let Some(((ref cp, clen, cmtime), ref fp)) = self.file_fp_cache
+            && *cp == canonical
+            && clen == len
+            && cmtime == mtime
+        {
+            return Some(fp.clone());
+        }
+        let fp = file_content_fingerprint(path)?;
+        self.file_fp_cache = Some(((canonical, len, mtime), fp.clone()));
+        Some(fp)
+    }
+
+    fn load_idempotency_entry_cached(
+        &mut self,
+        active_path: &Path,
+        key: &str,
+    ) -> Option<PersistedOutcome> {
+        let path = idempotency_journal_path(active_path);
+        let meta = std::fs::metadata(&path).ok()?;
+        let len = meta.len();
+        let mtime = meta
+            .modified()
+            .ok()
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .map_or(0, |d| d.as_nanos());
+        if let Some((ref cp, clen, cmtime, ref journal)) = self.journal_cache
+            && *cp == path
+            && clen == len
+            && cmtime == mtime
+        {
+            return journal.entries.get(key).cloned();
+        }
+        let raw = std::fs::read_to_string(&path).ok()?;
+        let journal: PersistedJournal = serde_json::from_str(&raw).ok()?;
+        let found = journal.entries.get(key).cloned();
+        self.journal_cache = Some((path, len, mtime, journal));
+        found
+    }
+
+    fn persist_idempotency_entry_cached(
+        &mut self,
+        active_path: &Path,
+        key: String,
+        entry: PersistedOutcome,
+    ) {
+        let path = idempotency_journal_path(active_path);
+        let Some(dir) = path.parent() else {
+            return;
+        };
+        if std::fs::create_dir_all(dir).is_err() {
+            return;
+        }
+        let mut journal = if let Ok(meta) = std::fs::metadata(&path) {
+            let len = meta.len();
+            let mtime = meta
+                .modified()
+                .ok()
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                .map_or(0, |d| d.as_nanos());
+            if let Some((cp, clen, cmtime, cached)) = self.journal_cache.take()
+                && cp == path
+                && clen == len
+                && cmtime == mtime
+            {
+                cached
+            } else {
+                std::fs::read_to_string(&path)
+                    .ok()
+                    .and_then(|raw| serde_json::from_str(&raw).ok())
+                    .unwrap_or_default()
+            }
+        } else {
+            PersistedJournal::default()
+        };
+        let next_seq = journal
+            .entries
+            .values()
+            .map(|e| e.seq)
+            .max()
+            .unwrap_or(0)
+            .saturating_add(1)
+            .max(entry.seq);
+        let mut entry = entry;
+        entry.seq = next_seq;
+        journal.entries.insert(key, entry);
+
+        let serialized = loop {
+            while journal.entries.len() > MAX_PERSISTED_IDEMPOTENCY_ENTRIES {
+                let Some(oldest) = journal
+                    .entries
+                    .iter()
+                    .min_by_key(|(_, v)| v.seq)
+                    .map(|(k, _)| k.clone())
+                else {
+                    break;
+                };
+                journal.entries.remove(&oldest);
+            }
+            let Ok(bytes) = serde_json::to_vec(&journal) else {
+                return;
+            };
+            if bytes.len() <= MAX_PERSISTED_IDEMPOTENCY_BYTES || journal.entries.len() <= 1 {
+                break bytes;
+            }
+            let Some(oldest) = journal
+                .entries
+                .iter()
+                .min_by_key(|(_, v)| v.seq)
+                .map(|(k, _)| k.clone())
+            else {
+                break bytes;
+            };
+            journal.entries.remove(&oldest);
+        };
+        if serialized.len() > MAX_PERSISTED_IDEMPOTENCY_BYTES {
+            return;
+        }
+        let tmp = dir.join(format!(
+            ".tmp.{}.{}.{}",
+            std::process::id(),
+            next_seq,
+            path.file_name().and_then(|n| n.to_str()).unwrap_or("j")
+        ));
+        if std::fs::write(&tmp, &serialized).is_ok()
+            && std::fs::rename(&tmp, &path).is_ok()
+            && let Ok(meta) = std::fs::metadata(&path)
+        {
+            let mtime = meta
+                .modified()
+                .ok()
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                .map_or(0, |d| d.as_nanos());
+            self.journal_cache = Some((path, meta.len(), mtime, journal));
         }
     }
 
@@ -757,10 +911,10 @@ impl Dispatcher {
             if !self.idempotency.contains_key(&key)
                 && let Some(active_path) = self.domain.active_path().map(Path::to_path_buf)
                 && active_path.is_file()
-                && let Some(persisted) = load_idempotency_entry(&active_path, &key)
+                && let Some(persisted) = self.load_idempotency_entry_cached(&active_path, &key)
             {
                 let current_digest = self.domain.project_digest();
-                let current_file_fp = file_content_fingerprint(&active_path);
+                let current_file_fp = self.cached_file_fingerprint(&active_path);
                 let digest_matches = current_digest.as_deref().is_some_and(|d| {
                     d == persisted.project_digest_after
                         || d == persisted.project_digest_before
@@ -923,7 +1077,7 @@ fn file_content_fingerprint(path: &Path) -> Option<String> {
     Some(hasher.finalize().as_str().to_owned())
 }
 
-#[derive(Debug, Default, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
 struct PersistedJournal {
     entries: BTreeMap<String, PersistedOutcome>,
 }
@@ -937,80 +1091,6 @@ fn idempotency_journal_path(active_path: &Path) -> PathBuf {
     std::env::temp_dir()
         .join("yeban-mcp-idempotency")
         .join(format!("{}.json", hash.as_str()))
-}
-
-fn load_idempotency_entry(active_path: &Path, key: &str) -> Option<PersistedOutcome> {
-    let path = idempotency_journal_path(active_path);
-    let raw = std::fs::read_to_string(path).ok()?;
-    let journal: PersistedJournal = serde_json::from_str(&raw).ok()?;
-    journal.entries.get(key).cloned()
-}
-
-fn persist_idempotency_entry(active_path: &Path, key: String, entry: PersistedOutcome) {
-    let path = idempotency_journal_path(active_path);
-    let Some(dir) = path.parent() else {
-        return;
-    };
-    if std::fs::create_dir_all(dir).is_err() {
-        return;
-    }
-    let mut journal: PersistedJournal = std::fs::read_to_string(&path)
-        .ok()
-        .and_then(|raw| serde_json::from_str(&raw).ok())
-        .unwrap_or_default();
-    let next_seq = journal
-        .entries
-        .values()
-        .map(|e| e.seq)
-        .max()
-        .unwrap_or(0)
-        .saturating_add(1)
-        .max(entry.seq);
-    let mut entry = entry;
-    entry.seq = next_seq;
-    journal.entries.insert(key, entry);
-
-    let mut serialized = loop {
-        while journal.entries.len() > MAX_PERSISTED_IDEMPOTENCY_ENTRIES {
-            let Some(oldest) = journal
-                .entries
-                .iter()
-                .min_by_key(|(_, v)| v.seq)
-                .map(|(k, _)| k.clone())
-            else {
-                break;
-            };
-            journal.entries.remove(&oldest);
-        }
-        let Ok(bytes) = serde_json::to_vec(&journal) else {
-            return;
-        };
-        if bytes.len() <= MAX_PERSISTED_IDEMPOTENCY_BYTES || journal.entries.len() <= 1 {
-            break bytes;
-        }
-        let Some(oldest) = journal
-            .entries
-            .iter()
-            .min_by_key(|(_, v)| v.seq)
-            .map(|(k, _)| k.clone())
-        else {
-            break bytes;
-        };
-        journal.entries.remove(&oldest);
-    };
-    if serialized.len() > MAX_PERSISTED_IDEMPOTENCY_BYTES {
-        serialized.clear();
-        return;
-    }
-    let tmp = dir.join(format!(
-        ".tmp.{}.{}.{}",
-        std::process::id(),
-        next_seq,
-        path.file_name().and_then(|n| n.to_str()).unwrap_or("j")
-    ));
-    if std::fs::write(&tmp, &serialized).is_ok() {
-        let _ = std::fs::rename(&tmp, &path);
-    }
 }
 
 /// 幂等缓存的**作用域键**：`<工具名>:<idempotencyKey>`。

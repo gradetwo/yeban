@@ -38,6 +38,76 @@ pub struct MissingSample {
     pub detail: String,
 }
 
+fn cached_disk_asset_hash(path: &Path) -> Option<AssetHash> {
+    type Key = (PathBuf, u64, u128);
+    static CACHE: std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<Key, AssetHash>>> =
+        std::sync::OnceLock::new();
+    let meta = std::fs::metadata(path).ok()?;
+    if !meta.is_file() {
+        return None;
+    }
+    let mtime = meta
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map_or(0, |d| d.as_nanos());
+    let key = (path.to_path_buf(), meta.len(), mtime);
+    let cache = CACHE.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()));
+    if let Ok(guard) = cache.lock()
+        && let Some(hit) = guard.get(&key)
+    {
+        return Some(hit.clone());
+    }
+    None
+}
+
+fn store_disk_asset_hash(path: &Path, hash: &AssetHash) {
+    type Key = (PathBuf, u64, u128);
+    const MAX_ENTRIES: usize = 4096;
+    static CACHE: std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<Key, AssetHash>>> =
+        std::sync::OnceLock::new();
+    let Ok(meta) = std::fs::metadata(path) else {
+        return;
+    };
+    if !meta.is_file() {
+        return;
+    }
+    let mtime = meta
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map_or(0, |d| d.as_nanos());
+    let key = (path.to_path_buf(), meta.len(), mtime);
+    let cache = CACHE.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()));
+    if let Ok(mut guard) = cache.lock() {
+        if guard.len() >= MAX_ENTRIES && !guard.contains_key(&key) {
+            guard.clear();
+        }
+        guard.insert(key, hash.clone());
+    }
+}
+
+fn resolve_external_ir_path(spec: &str, base_dir: Option<&Path>) -> Option<PathBuf> {
+    if spec.is_empty() || spec.starts_with("ir:") || spec.contains('\0') {
+        return None;
+    }
+    let raw_path = Path::new(spec);
+    if raw_path
+        .components()
+        .any(|c| matches!(c, std::path::Component::ParentDir))
+    {
+        return None;
+    }
+    let candidate = if raw_path.is_absolute() {
+        raw_path.to_path_buf()
+    } else if let Some(dir) = base_dir {
+        dir.join(raw_path)
+    } else {
+        raw_path.to_path_buf()
+    };
+    candidate.is_file().then_some(candidate)
+}
+
 /// 对一份工程做保存侧内嵌收集（⛔ 不写盘、不改工程 —— 只算出产物，调用方安装）。
 pub fn collect(
     project: &YebanProjectV1,
@@ -145,10 +215,20 @@ pub fn collect(
             if !looks_like_external_ir_path(spec) {
                 continue;
             }
+            if let Some(ir_path) = resolve_external_ir_path(spec, project_dir)
+                && let Some(cached_hash) = cached_disk_asset_hash(&ir_path)
+                && assets.contains_key(&cached_hash)
+            {
+                map.insert(spec.to_owned(), cached_hash.as_str().to_owned());
+                continue;
+            }
             if let Some(bytes) = yeban_render::inserts::resolve_external_ir_bytes(spec, project_dir)
                 && u64::try_from(bytes.len()).unwrap_or(u64::MAX) <= 16 * 1024 * 1024
             {
                 let hash = AssetHash::of_bytes(&bytes);
+                if let Some(ir_path) = resolve_external_ir_path(spec, project_dir) {
+                    store_disk_asset_hash(&ir_path, &hash);
+                }
                 map.insert(spec.to_owned(), hash.as_str().to_owned());
                 if !assets.contains_key(&hash) {
                     added.insert(hash, bytes);

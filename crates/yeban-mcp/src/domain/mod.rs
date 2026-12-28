@@ -6989,7 +6989,7 @@ fn plan_query_engine_state(domain: &Domain, call: &ToolCall) -> Result<Plan, Fau
             session: domain.session(),
             undo: &undo_display,
             undo_cursor: undo_display.undoable,
-            history: &domain.graph().history_stats(),
+            history: &domain.graph.history_stats(),
         },
         engine_state::HostReadings {
             mirror: domain.engine_readings(),

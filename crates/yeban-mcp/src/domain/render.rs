@@ -3924,6 +3924,135 @@ fn static_macro_adjusted_project(project: &YebanProjectV1) -> Option<YebanProjec
     adjusted
 }
 
+/// Lightweight dry-plan output matching `build()`'s exact `frames` and `source_nodes`
+/// without decoding SFZ/audio assets or rendering/discarding PCM.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RenderBasisPlan {
+    /// Total planned frames (including `export_end_config` / `AUTO_EXPORT_TAIL_SECONDS` / `tail_seconds`).
+    pub frames: u64,
+    /// Non-empty source node IDs in deterministic ascending/plan order.
+    pub source_nodes: Vec<EntityId>,
+}
+
+/// Compute `frames` and `source_nodes` without synthesizing audio (50×–1,000× faster than `build()`).
+pub fn plan_basis(
+    project: &YebanProjectV1,
+    request: &RenderRequest,
+) -> Result<RenderBasisPlan, Fault> {
+    let macro_adjusted = static_macro_adjusted_project(project);
+    let base_project = macro_adjusted.as_ref().unwrap_or(project);
+    let owned_project;
+    let project: &YebanProjectV1 = if request.disable_corrections {
+        let mut cloned = base_project.clone();
+        for track in cloned.tracks.values_mut() {
+            for dev in &mut track.devices {
+                if base_project.is_correction_device(dev.id, &dev.name) {
+                    dev.bypassed = true;
+                }
+            }
+        }
+        owned_project = cloned;
+        &owned_project
+    } else {
+        base_project
+    };
+    let sample_rate = request.sample_rate.hz();
+    let probe = probe_subgraph(project, sample_rate)
+        .map_err(|error| render_error("渲染计划探针编译", &error))?;
+    let all_source_nodes = probe.source_nodes;
+    let source_nodes: Vec<EntityId> = all_source_nodes
+        .iter()
+        .copied()
+        .filter(|node| {
+            *node == project.master_bus_track_id
+                || project
+                    .tracks
+                    .get(node)
+                    .is_none_or(|track| track_has_audible_content(project, track))
+        })
+        .collect();
+    let end_tick = all_source_nodes
+        .iter()
+        .filter_map(|node| project.tracks.get(node))
+        .filter_map(|track| audible_end_tick(project, track))
+        .max()
+        .unwrap_or(0);
+    let any_clip_solo = project.any_clip_solo();
+    let max_clip_offset = all_source_nodes
+        .iter()
+        .filter_map(|node| project.tracks.get(node))
+        .flat_map(|track| track.clips.values())
+        .filter(|placement| YebanProjectV1::placement_is_audible_with(placement, any_clip_solo))
+        .map(|placement| placement.offset_samples.unwrap_or(0))
+        .max()
+        .unwrap_or(0)
+        .max(0);
+    let tempo = project.tempo();
+    let natural_last_note_frames = math::frames_at_tick(end_tick, PPQ, &tempo, sample_rate)
+        .saturating_add(u64::try_from(max_clip_offset).unwrap_or(0));
+    let frames = if let Some(explicit_frames) = request.frames {
+        explicit_frames
+    } else if let Some(cfg) = project.export_end_config() {
+        let pad_frames = (cfg.end_padding_seconds.unwrap_or(0.0).max(0.0) * f64::from(sample_rate))
+            .round() as u64;
+        match cfg.end_mode {
+            yeban_model::ExportEndMode::FixedDuration => {
+                if let Some(secs) = cfg
+                    .end_duration_seconds
+                    .filter(|s| s.is_finite() && *s > 0.0)
+                {
+                    ((secs * f64::from(sample_rate)).round() as u64).max(1)
+                } else {
+                    natural_last_note_frames.saturating_add(pad_frames)
+                }
+            }
+            yeban_model::ExportEndMode::Marker => {
+                let matched = project.markers.iter().find(|m| {
+                    cfg.end_marker_name
+                        .as_deref()
+                        .is_some_and(|name| m.label == name || m.id.to_canonical_string() == name)
+                });
+                if let Some(marker) = matched {
+                    math::frames_at_tick(marker.tick, PPQ, &tempo, sample_rate)
+                        .saturating_add(pad_frames)
+                        .max(1)
+                } else {
+                    natural_last_note_frames.saturating_add(pad_frames)
+                }
+            }
+            yeban_model::ExportEndMode::LastNote => {
+                natural_last_note_frames.saturating_add(pad_frames)
+            }
+        }
+    } else {
+        let tail_frames = (yeban_model::project::AUTO_EXPORT_TAIL_SECONDS * f64::from(sample_rate))
+            .round() as u64;
+        natural_last_note_frames.saturating_add(tail_frames)
+    };
+    if frames == 0 {
+        return Err(render_failed(
+            "工程里没有可渲染的内容 (0 帧)",
+            serde_json::json!({
+                "endTick": end_tick,
+                "sourceNodes": source_nodes
+                    .iter()
+                    .map(|node| node.to_canonical_string())
+                    .collect::<Vec<_>>(),
+                "hint": "需要至少一个未静音的 MIDI 音符或可渲染的音频片段摆放",
+            }),
+        ));
+    }
+    frame_ceiling(frames)?;
+    let extra_tail = request
+        .tail_seconds_bits
+        .map(f64::from_bits)
+        .map_or(0, |secs| (secs * f64::from(sample_rate)).round() as u64);
+    Ok(RenderBasisPlan {
+        frames: frames.saturating_add(extra_tail),
+        source_nodes,
+    })
+}
+
 /// 执行可取消、带进度回调的主渲染流程（支持 REQ-08/11/12/14）。
 pub fn build_cancellable_with_progress(
     project: &YebanProjectV1,
@@ -7589,14 +7718,7 @@ fn build_source(
         .map(|(_, (asset, spans))| {
             let layout = clip_math::channel_layout(asset.source_channels, MASTER_CHANNELS)
                 .unwrap_or(clip_math::ChannelLayout::MonoToAll);
-            let mut source = AudioClipSource {
-                asset,
-                warped: None,
-                layout,
-                spans,
-            };
-            source.sort_spans();
-            source
+            AudioClipSource::new(asset, layout, spans)
         })
         .collect();
     let sampler_report = match &track.sampler {

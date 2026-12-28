@@ -150,19 +150,11 @@ impl BlockContext {
     }
 }
 
-/// 按绝对帧查速度点（空表返回 `0.0` 哨兵，调用方据此跳过重算）。
+/// 按绝对帧查速度点（`partition_point` `O(log P)`；空表返回 `0.0` 哨兵）。
+#[inline]
 fn bpm_at_frame(points: &[(u64, f64)], frame: u64) -> f64 {
-    let Some(&(_, mut bpm)) = points.first() else {
-        return 0.0;
-    };
-    for &(start, value) in points {
-        if start <= frame {
-            bpm = value;
-        } else {
-            break;
-        }
-    }
-    bpm
+    let idx = points.partition_point(|&(start, _)| start <= frame);
+    if idx == 0 { 0.0 } else { points[idx - 1].1 }
 }
 
 /// "每轨道样本源"的注入抽象。

@@ -588,6 +588,10 @@ pub struct IsolatedInstance {
     active: bool,
     /// 子进程最近一次 `LAT` 读回的延迟（采样点；未激活时为 0）。
     latency_samples: u32,
+    /// 预分配的渲染输入缓冲与命令串（避免每 128 帧块堆分配）。
+    scratch_l: Vec<f32>,
+    scratch_r: Vec<f32>,
+    cmd_buf: String,
 }
 
 impl IsolatedInstance {
@@ -637,6 +641,9 @@ impl IsolatedInstance {
             name: display_name,
             active: false,
             latency_samples: 0,
+            scratch_l: Vec::with_capacity(MAX_FRAMES),
+            scratch_r: Vec::with_capacity(MAX_FRAMES),
+            cmd_buf: String::with_capacity(256),
         };
         let reply = inst.request(&format!("LOAD\t{}", esc(class.unwrap_or(""))))?;
         if reply != "OK" {
@@ -659,32 +666,42 @@ impl IsolatedInstance {
             .map_err(|e| HostError::IsolationChildFailed(format!("向隔离子进程写命令失败: {e}")))?;
         let deadline = Instant::now() + timeout();
         loop {
-            let reply = self
-                .rx
-                .lock()
-                .map_err(|_| HostError::IsolationChildFailed("响应通道锁被污染".to_owned()))?
-                .try_recv();
-            if let Ok(reply) = reply {
-                return Ok(reply);
-            }
-            if self
-                .child
-                .try_wait()
-                .map_err(|e| HostError::IsolationChildFailed(format!("查询子进程失败: {e}")))?
-                .is_some()
-            {
-                return Err(HostError::IsolationChildFailed(
-                    "隔离子进程在响应前退出（插件崩溃）".to_owned(),
-                ));
-            }
-            if Instant::now() >= deadline {
+            let now = Instant::now();
+            if now >= deadline {
                 let _ = self.child.kill();
                 return Err(HostError::IsolationChildFailed(format!(
                     "隔离子进程超时 {} 未响应（看门狗已 kill，未回退进程内）",
                     timeout().as_millis()
                 )));
             }
-            std::thread::sleep(Duration::from_millis(1));
+            let wait = (deadline - now).min(Duration::from_millis(25));
+            let recv_res = self
+                .rx
+                .lock()
+                .map_err(|_| HostError::IsolationChildFailed("响应通道锁被污染".to_owned()))?
+                .recv_timeout(wait);
+            match recv_res {
+                Ok(reply) => return Ok(reply),
+                Err(mpsc::RecvTimeoutError::Disconnected) => {
+                    return Err(HostError::IsolationChildFailed(
+                        "隔离子进程在响应前退出（插件崩溃）".to_owned(),
+                    ));
+                }
+                Err(mpsc::RecvTimeoutError::Timeout) => {
+                    if self
+                        .child
+                        .try_wait()
+                        .map_err(|e| {
+                            HostError::IsolationChildFailed(format!("查询子进程失败: {e}"))
+                        })?
+                        .is_some()
+                    {
+                        return Err(HostError::IsolationChildFailed(
+                            "隔离子进程在响应前退出（插件崩溃）".to_owned(),
+                        ));
+                    }
+                }
+            }
         }
     }
 
@@ -709,13 +726,21 @@ impl IsolatedInstance {
     where
         F: FnOnce(&mut [f32], &mut [f32]),
     {
-        let (mut l, mut r) = {
-            let n = self.shm.frames().min(frames);
-            (vec![0.0f32; n], vec![0.0f32; n])
-        };
-        fill(&mut l, &mut r);
-        self.shm.write_inputs(&l, &r);
-        self.expect_ok(&format!("{cmd}\t{frames}\t{}", esc(&encode_events(events))))
+        use std::fmt::Write as _;
+        let n = self.shm.frames().min(frames);
+        self.scratch_l.resize(n, 0.0);
+        self.scratch_r.resize(n, 0.0);
+        self.scratch_l.fill(0.0);
+        self.scratch_r.fill(0.0);
+        fill(&mut self.scratch_l[..n], &mut self.scratch_r[..n]);
+        self.shm
+            .write_inputs(&self.scratch_l[..n], &self.scratch_r[..n]);
+        let mut cmd_buf = std::mem::take(&mut self.cmd_buf);
+        cmd_buf.clear();
+        let _ = write!(cmd_buf, "{cmd}\t{frames}\t{}", esc(&encode_events(events)));
+        let res = self.expect_ok(&cmd_buf);
+        self.cmd_buf = cmd_buf;
+        res
     }
 }
 

@@ -518,34 +518,65 @@ fn compute_parallel_waves(
         return Vec::new();
     }
     let mut depth = vec![0usize; n];
-    // 迭代松弛至收敛（DAG 最多 n 轮，通常 1~2 轮），兼容任意拓扑序与侧链键序。
-    for _ in 0..n {
-        let mut changed = false;
-        for (u_idx, node) in slots.iter().enumerate() {
-            let u_depth = depth[u_idx];
-            if let Some(targets) = routes.get(node) {
-                for target in targets {
-                    if let Some(&v_idx) = slot_index.get(&target.destination)
-                        && v_idx != u_idx
-                        && depth[v_idx] <= u_depth
-                    {
-                        depth[v_idx] = u_depth + 1;
+    // Kahn's topological relaxation: O(V + E) instead of O(V * E) Bellman-Ford loop.
+    let mut adj: Vec<Vec<usize>> = vec![Vec::new(); n];
+    let mut indeg = vec![0usize; n];
+    for (u_idx, node) in slots.iter().enumerate() {
+        if let Some(targets) = routes.get(node) {
+            for target in targets {
+                if let Some(&v_idx) = slot_index.get(&target.destination)
+                    && v_idx != u_idx
+                {
+                    adj[u_idx].push(v_idx);
+                    indeg[v_idx] += 1;
+                }
+            }
+        }
+    }
+    for (dest_node, &src_slot) in key_routes {
+        if let Some(&dst_slot) = slot_index.get(dest_node)
+            && src_slot != dst_slot
+        {
+            adj[src_slot].push(dst_slot);
+            indeg[dst_slot] += 1;
+        }
+    }
+    let mut queue: Vec<usize> = indeg
+        .iter()
+        .enumerate()
+        .filter_map(|(i, &d)| (d == 0).then_some(i))
+        .collect();
+    let mut head = 0usize;
+    while head < queue.len() {
+        let u = queue[head];
+        head += 1;
+        let next_d = depth[u] + 1;
+        for &v in &adj[u] {
+            if depth[v] < next_d {
+                depth[v] = next_d;
+            }
+            indeg[v] -= 1;
+            if indeg[v] == 0 {
+                queue.push(v);
+            }
+        }
+    }
+    // Fallback if cycle somehow slipped past validation (preserves prior convergence guarantee).
+    if queue.len() < n {
+        for _ in 0..n {
+            let mut changed = false;
+            for (u, neighbors) in adj.iter().enumerate() {
+                let next_d = depth[u] + 1;
+                for &v in neighbors {
+                    if depth[v] < next_d {
+                        depth[v] = next_d;
                         changed = true;
                     }
                 }
             }
-        }
-        for (dest_node, &src_slot) in key_routes {
-            if let Some(&dst_slot) = slot_index.get(dest_node)
-                && src_slot != dst_slot
-                && depth[dst_slot] <= depth[src_slot]
-            {
-                depth[dst_slot] = depth[src_slot] + 1;
-                changed = true;
+            if !changed {
+                break;
             }
-        }
-        if !changed {
-            break;
         }
     }
 
@@ -607,39 +638,48 @@ where
         return audible;
     }
 
-    // 步骤 1：上游穿透（独奏总线 → 未静音上游源轨）
-    for _ in 0..flags.len() {
-        let mut changed = false;
-        for &(src, dst) in &edges {
-            if upstream_feed.get(&dst).copied().unwrap_or(false)
-                && !flags[&src].0
-                && !upstream_feed.get(&src).copied().unwrap_or(false)
-            {
-                upstream_feed.insert(src, true);
-                audible.insert(src, true);
-                changed = true;
-            }
-        }
-        if !changed {
-            break;
+    // Dense-indexed BFS: O(V + E) upstream + O(V + E) downstream (was O(V * E) Bellman-Ford).
+    let ids: Vec<EntityId> = flags.keys().copied().collect();
+    let n = ids.len();
+    let muted: Vec<bool> = ids.iter().map(|id| flags[id].0).collect();
+    let mut rev_adj: Vec<Vec<usize>> = vec![Vec::new(); n];
+    let mut fwd_adj: Vec<Vec<usize>> = vec![Vec::new(); n];
+    for (src, dst) in edges {
+        if let (Ok(u), Ok(v)) = (ids.binary_search(&src), ids.binary_search(&dst)) {
+            rev_adj[v].push(u);
+            fwd_adj[u].push(v);
         }
     }
-
-    // 步骤 2：下游穿透（可闻上游轨 → 未静音下游总线）
-    for _ in 0..flags.len() {
-        let mut changed = false;
-        for &(src, dst) in &edges {
-            if audible.get(&src).copied().unwrap_or(false)
-                && !flags[&dst].0
-                && !audible.get(&dst).copied().unwrap_or(false)
-            {
-                audible.insert(dst, true);
-                changed = true;
+    let mut up_vis: Vec<bool> = ids.iter().map(|id| upstream_feed[id]).collect();
+    let mut aud_vis: Vec<bool> = ids.iter().map(|id| audible[id]).collect();
+    let mut queue: Vec<usize> = (0..n).filter(|&i| up_vis[i]).collect();
+    let mut head = 0usize;
+    while head < queue.len() {
+        let dst = queue[head];
+        head += 1;
+        for &src in &rev_adj[dst] {
+            if !muted[src] && !up_vis[src] {
+                up_vis[src] = true;
+                aud_vis[src] = true;
+                queue.push(src);
             }
         }
-        if !changed {
-            break;
+    }
+    queue.clear();
+    queue.extend((0..n).filter(|&i| aud_vis[i]));
+    head = 0;
+    while head < queue.len() {
+        let src = queue[head];
+        head += 1;
+        for &dst in &fwd_adj[src] {
+            if !muted[dst] && !aud_vis[dst] {
+                aud_vis[dst] = true;
+                queue.push(dst);
+            }
         }
+    }
+    for (i, id) in ids.iter().enumerate() {
+        audible.insert(*id, aud_vis[i]);
     }
 
     audible

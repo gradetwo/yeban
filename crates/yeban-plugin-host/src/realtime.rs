@@ -1283,16 +1283,28 @@ pub fn run_realtime_worker(
     plugin: &mut dyn PluginInstance,
     max_frames: usize,
 ) -> ! {
+    // Hoist env lookups once before the RT loop (eliminates global env lock + String alloc per block).
+    let test_crash = std::env::var_os("YEBAN_RT_TEST_CRASH").is_some();
+    let test_sleep_ms = std::env::var("YEBAN_RT_TEST_SLEEP_MS")
+        .ok()
+        .and_then(|value| value.parse::<u64>().ok());
     let mut last = shm.done_seq();
+    let mut idle_spins = 0u32;
     loop {
         if shm.shutdown() || shm.fault().is_some() {
             std::process::exit(0);
         }
         let request = shm.request_seq();
         if request == last {
-            std::thread::sleep(Duration::from_micros(100));
+            if idle_spins < 256 {
+                std::hint::spin_loop();
+                idle_spins += 1;
+            } else {
+                std::thread::sleep(Duration::from_micros(50));
+            }
             continue;
         }
+        idle_spins = 0;
         for seq in (last + 1)..=request {
             let slot = (seq as usize) % shm.slots();
             if !shm.slot_is_filled(slot) {
@@ -1300,13 +1312,10 @@ pub fn run_realtime_worker(
                 std::process::exit(3);
             }
             let frames = shm.slot_frames(slot).min(max_frames).min(shm.frames());
-            if std::env::var_os("YEBAN_RT_TEST_CRASH").is_some() {
+            if test_crash {
                 std::process::exit(134);
             }
-            if let Some(ms) = std::env::var("YEBAN_RT_TEST_SLEEP_MS")
-                .ok()
-                .and_then(|value| value.parse::<u64>().ok())
-            {
+            if let Some(ms) = test_sleep_ms {
                 std::thread::sleep(Duration::from_millis(ms));
             }
             let started = Instant::now();

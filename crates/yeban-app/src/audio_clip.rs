@@ -588,13 +588,7 @@ pub(crate) fn resolve_track_clips<B: AsRef<[u8]>>(
             // 顺序被改动，宁可响亮 panic 也不静默按单声道复制。
             let layout = channel_layout(asset.source_channels, out_channels)
                 .expect("per_asset 素材声道映射已在入表前筛过，此处不可达 None");
-            let mut source = AudioClipSource {
-                asset,
-                warped: None,
-                layout,
-                spans,
-            };
-            source.sort_spans();
+            let source = AudioClipSource::new(asset, layout, spans);
             source
         })
         .collect();

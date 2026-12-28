@@ -43,29 +43,58 @@ impl From<ImageError> for PngError {
     }
 }
 
-/// CRC-32（IEEE 802.3 / CRC-32/ISO-HDLC，反射多项式 `0xEDB88320`），用于 PNG 每个块的校验。
-#[must_use]
-pub fn crc32(bytes: &[u8]) -> u32 {
-    let mut crc = 0xFFFF_FFFFu32;
-    for byte in bytes {
-        crc ^= u32::from(*byte);
-        for _ in 0..8 {
-            let mask = (crc & 1).wrapping_neg();
-            crc = (crc >> 1) ^ (0xEDB8_8320 & mask);
+const CRC32_POLY: u32 = 0xEDB8_8320;
+
+const fn build_crc32_table() -> [u32; 256] {
+    let mut table = [0u32; 256];
+    let mut i = 0usize;
+    while i < 256 {
+        let mut crc = i as u32;
+        let mut bit = 0;
+        while bit < 8 {
+            crc = if (crc & 1) == 1 {
+                (crc >> 1) ^ CRC32_POLY
+            } else {
+                crc >> 1
+            };
+            bit += 1;
         }
+        table[i] = crc;
+        i += 1;
     }
-    !crc
+    table
 }
 
-/// Adler-32（RFC 1950），zlib 容器尾部的校验和。
+static CRC32_TABLE: [u32; 256] = build_crc32_table();
+
+#[inline]
+fn crc32_update(mut crc: u32, bytes: &[u8]) -> u32 {
+    for &byte in bytes {
+        crc = (crc >> 8) ^ CRC32_TABLE[((crc ^ u32::from(byte)) & 0xFF) as usize];
+    }
+    crc
+}
+
+/// CRC-32（IEEE 802.3 / CRC-32/ISO-HDLC，反射多项式 `0xEDB88320`，256 项查表）。
+#[must_use]
+pub fn crc32(bytes: &[u8]) -> u32 {
+    !crc32_update(0xFFFF_FFFFu32, bytes)
+}
+
+/// Adler-32（RFC 1950，每 5,552 字节批量取模一次）。
 #[must_use]
 pub fn adler32(bytes: &[u8]) -> u32 {
     const MOD: u32 = 65_521;
+    const NMAX: usize = 5_552;
     let mut a = 1u32;
     let mut b = 0u32;
-    for byte in bytes {
-        a = (a + u32::from(*byte)) % MOD;
-        b = (b + a) % MOD;
+    for chunk in bytes.chunks(NMAX) {
+        for &byte in chunk {
+            a += u32::from(byte);
+            b += a;
+        }
+        a %= MOD;
+        b %= MOD;
     }
     (b << 16) | a
 }
@@ -150,14 +179,14 @@ fn zlib_stored(raw: &[u8]) -> Vec<u8> {
     out
 }
 
-/// 写一个 PNG 块：长度(BE) + 类型 + 数据 + CRC32(类型+数据)。
+/// 写一个 PNG 块：长度(BE) + 类型 + 数据 + CRC32(类型+数据)，零整块拷贝。
 fn write_chunk(out: &mut Vec<u8>, kind: &[u8; 4], data: &[u8]) {
     let len = u32::try_from(data.len()).unwrap_or(u32::MAX);
     out.extend_from_slice(&len.to_be_bytes());
     out.extend_from_slice(kind);
     out.extend_from_slice(data);
-    let mut crc_input = Vec::with_capacity(4 + data.len());
-    crc_input.extend_from_slice(kind);
-    crc_input.extend_from_slice(data);
-    out.extend_from_slice(&crc32(&crc_input).to_be_bytes());
+    let mut crc = 0xFFFF_FFFFu32;
+    crc = crc32_update(crc, kind);
+    crc = crc32_update(crc, data);
+    out.extend_from_slice(&(!crc).to_be_bytes());
 }

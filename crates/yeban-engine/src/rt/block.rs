@@ -31,19 +31,17 @@ use super::{
     track_multiband_gr_db, track_slot_range,
 };
 
+#[inline]
 fn tempo_bpm_at_frame(current: &crate::snapshot::EngineSnapshot, frame: u64) -> f64 {
     let Some(points) = current.tempo_points() else {
         return current.bpm();
     };
-    let mut bpm = current.bpm();
-    for point in points {
-        if point.frame <= frame {
-            bpm = point.bpm_micro as f64 / 1_000_000.0;
-        } else {
-            break;
-        }
+    let idx = points.partition_point(|p| p.frame <= frame);
+    if idx == 0 {
+        current.bpm()
+    } else {
+        points[idx - 1].bpm_micro as f64 / 1_000_000.0
     }
-    bpm
 }
 
 impl EngineRuntime {

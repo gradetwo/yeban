@@ -86,9 +86,28 @@ pub struct AudioClipSource<A> {
     pub layout: ChannelLayout,
     /// 摆放区间，已按 `(start, end, source_offset, gain_l, gain_r)` 全序排列。
     pub spans: Vec<ClipSpan>,
+    /// `spans[0..=i].end` 前缀最大值（`sort_spans()` 时构建，`O(log S)` 跳过过期片段）。
+    max_end_prefix: Vec<i64>,
+    /// 顺序渲染时的单调扫描游标（`seek_to` 时通过 `partition_point` 定位）。
+    cursor: usize,
 }
 
 impl<A> AudioClipSource<A> {
+    /// 构造已排序且带前缀索引的 `AudioClipSource`。
+    #[must_use]
+    pub fn new(asset: Arc<A>, layout: ChannelLayout, spans: Vec<ClipSpan>) -> Self {
+        let mut src = Self {
+            asset,
+            warped: None,
+            layout,
+            spans,
+            max_end_prefix: Vec::new(),
+            cursor: 0,
+        };
+        src.sort_spans();
+        src
+    }
+
     /// 装上对齐拉伸后的替代 PCM（链式调用用）。
     #[must_use]
     pub fn with_warped(mut self, warped: Arc<A>) -> Self {
@@ -104,9 +123,10 @@ impl<A> AudioClipSource<A> {
             span.end = span.end.clamp(0, limit);
         }
         self.spans.retain(|span| span.start < span.end);
+        self.rebuild_index();
     }
 
-    /// 按 `[ARCH-DET-002]` 的固定全序排好区间。
+    /// 按 `[ARCH-DET-002]` 的固定全序排好区间，并同步重建 `max_end_prefix`。
     pub fn sort_spans(&mut self) {
         self.spans.sort_by(|a, b| {
             a.start
@@ -116,6 +136,20 @@ impl<A> AudioClipSource<A> {
                 .then(a.gain_l.to_bits().cmp(&b.gain_l.to_bits()))
                 .then(a.gain_r.to_bits().cmp(&b.gain_r.to_bits()))
         });
+        self.rebuild_index();
+    }
+
+    fn rebuild_index(&mut self) {
+        self.max_end_prefix.clear();
+        self.max_end_prefix.reserve(self.spans.len());
+        let mut max_end = i64::MIN;
+        for span in &self.spans {
+            if span.end > max_end {
+                max_end = span.end;
+            }
+            self.max_end_prefix.push(max_end);
+        }
+        self.cursor = 0;
     }
 }
 
@@ -129,15 +163,27 @@ const fn channel_gain(span: &ClipSpan, channel: usize) -> f32 {
 }
 
 impl<A: ClipPcm> AudioSource for AudioClipSource<A> {
-    fn seek_to(&mut self, _frame: u64) -> Result<(), String> {
+    fn seek_to(&mut self, frame: u64) -> Result<(), String> {
+        let target = i64::try_from(frame).unwrap_or(i64::MAX);
+        if self.max_end_prefix.len() == self.spans.len() {
+            self.cursor = self.max_end_prefix.partition_point(|&m| m <= target);
+        } else {
+            self.cursor = 0;
+        }
         Ok(())
     }
 
     fn render_block(&mut self, context: BlockContext, out: &mut [f32]) -> Result<(), RenderError> {
         let channels = context.channels;
+        if channels == 0 || self.spans.is_empty() {
+            return Ok(());
+        }
+        if self.max_end_prefix.len() != self.spans.len() {
+            self.rebuild_index();
+        }
         let asset = self.warped.as_deref().unwrap_or(self.asset.as_ref());
         let asset_frames = asset.frames();
-        if channels == 0 || self.spans.is_empty() || asset_frames <= 0 {
+        if asset_frames <= 0 {
             return Ok(());
         }
         let samples = asset.samples();
@@ -145,7 +191,14 @@ impl<A: ClipPcm> AudioSource for AudioClipSource<A> {
         let block_start = i64::try_from(context.first_frame).unwrap_or(i64::MAX);
         let block_end =
             block_start.saturating_add(i64::try_from(context.frames).unwrap_or(i64::MAX));
-        for span in &self.spans {
+        // Handle non-sequential jumps safely; advance monotonically on sequential blocks.
+        if self.cursor > 0 && self.max_end_prefix[self.cursor - 1] > block_start {
+            self.cursor = self.max_end_prefix.partition_point(|&m| m <= block_start);
+        }
+        while self.cursor < self.spans.len() && self.max_end_prefix[self.cursor] <= block_start {
+            self.cursor += 1;
+        }
+        for span in &self.spans[self.cursor..] {
             if span.start >= block_end {
                 break;
             }
