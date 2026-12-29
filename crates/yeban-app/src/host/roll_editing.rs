@@ -5997,6 +5997,37 @@ pub fn clipboard_cut_notes(
     count
 }
 
+/// 切分右半片段的稳定名称：剥掉尾部历史 `(Part N)` 链取根名，右半按序号递增。
+///
+/// 反复切分同一片段时不再递归追加 ` (Part 2)`，名称长度保持与切分次数无关（T-FIX-2020268）。
+#[must_use]
+fn split_right_clip_name(current: &str) -> String {
+    let mut root = current;
+    let mut next_part = 2u64;
+    let mut saw_part = false;
+    while let Some(open) = root
+        .strip_suffix(')')
+        .and_then(|trimmed| trimmed.rfind(" (Part "))
+    {
+        let digits = &root[open + " (Part ".len()..root.len() - 1];
+        if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+            break;
+        }
+        let Ok(part) = digits.parse::<u64>() else {
+            break;
+        };
+        if !saw_part {
+            next_part = part.saturating_add(1);
+            saw_part = true;
+        }
+        root = &root[..open];
+    }
+    if saw_part && root.is_empty() {
+        return format!("Part {next_part}");
+    }
+    format!("{root} (Part {next_part})")
+}
+
 /// 选中剪辑的身份 + 切分点 ⇒ 待提交的**切分 op 组合**（纯函数，有判据）。
 #[must_use]
 pub fn clip_split_ops_for(
@@ -6126,7 +6157,7 @@ pub fn clip_split_ops_for(
 
     let right_entry = yeban_model::project::ClipPoolEntry {
         id: right_clip_id,
-        name: format!("{} (Part 2)", clip_entry.name),
+        name: split_right_clip_name(&clip_entry.name),
         content: right_content,
     };
     ops.push(yeban_model::ops::Op::AddClip { clip: right_entry });
@@ -11401,4 +11432,106 @@ pub fn insert_bars_ops(
         });
     }
     ops
+}
+
+#[cfg(test)]
+mod t_fix_2020268_split_name_tests {
+    //! T-FIX-2020268：反复切分不得递归拼接 `(Part 2)` 造成 O(N²) 名称膨胀。
+    use super::{clip_split_ops_for, split_right_clip_name};
+    use crate::undo::{UndoPort, UndoSession};
+    use std::collections::BTreeMap;
+    use yeban_model::project::{ClipContent, ClipPlacement, ClipPoolEntry, TrackV3};
+    use yeban_model::{EntityId, YebanProjectV1};
+
+    fn project_with_clip(name: &str) -> (YebanProjectV1, String) {
+        let mut project = YebanProjectV1::default();
+        let track_id = EntityId::new();
+        let mut track = TrackV3 {
+            id: track_id,
+            name: "轨A".to_owned(),
+            ..TrackV3::default()
+        };
+        let entry = ClipPoolEntry {
+            id: EntityId::new(),
+            name: name.to_owned(),
+            content: ClipContent::Midi {
+                notes: BTreeMap::new(),
+            },
+        };
+        let placement = ClipPlacement {
+            id: EntityId::new(),
+            clip_id: entry.id,
+            start_tick: 0,
+            duration_ticks: 100_000_000,
+            ..ClipPlacement::default()
+        };
+        let id = placement.id.to_string();
+        project.clip_pool.insert(entry.id, entry);
+        track.clips.insert(placement.id, placement);
+        project.tracks.insert(track_id, track);
+        (project, id)
+    }
+
+    #[test]
+    fn split_name_strips_legacy_nested_suffix_and_counts_up() {
+        assert_eq!(split_right_clip_name("Pulse16"), "Pulse16 (Part 2)");
+        assert_eq!(
+            split_right_clip_name("Pulse16 (Part 2)"),
+            "Pulse16 (Part 3)"
+        );
+        assert_eq!(
+            split_right_clip_name("Pulse16 (Part 2) (Part 2) (Part 2)"),
+            "Pulse16 (Part 3)"
+        );
+    }
+
+    #[test]
+    fn repeated_200_splits_keep_clip_names_linear() {
+        let (project, first_id) = project_with_clip("Pulse16");
+        let session = UndoSession::open("split", "test", project, 1).expect("session");
+        let port = UndoPort::new(session);
+        let mut selected = first_id;
+        for i in 0..200u64 {
+            let split_tick = port
+                .with_project(|project| {
+                    project
+                        .tracks
+                        .values()
+                        .flat_map(|t| t.clips.values())
+                        .find_map(|placement| {
+                            (placement.id.to_string() == selected).then(|| placement.start_tick + 1)
+                        })
+                })
+                .expect("port")
+                .expect("selected placement");
+            let (ops, new_right) = port
+                .with_project(|project| clip_split_ops_for(project, &selected, split_tick))
+                .expect("port")
+                .expect("split plan");
+            port.commit_ops(1000 + i, "split clip", ops)
+                .expect("commit");
+            selected = new_right;
+        }
+        let names = port
+            .with_project(|project| {
+                project
+                    .clip_pool
+                    .values()
+                    .map(|e| e.name.clone())
+                    .collect::<Vec<_>>()
+            })
+            .expect("port");
+        assert_eq!(names.len(), 201);
+        assert!(names.iter().any(|n| n == "Pulse16 (Part 201)"));
+        let max_len = names.iter().map(|n| n.chars().count()).max().unwrap_or(0);
+        let total_len: usize = names.iter().map(|n| n.chars().count()).sum();
+        assert!(
+            max_len <= "Pulse16 (Part 201)".chars().count(),
+            "max name length must stay bounded, got {max_len}"
+        );
+        assert!(
+            total_len <= names.len() * ("Pulse16 (Part 201)".chars().count()),
+            "total name length must be linear, got {total_len}"
+        );
+    }
 }
