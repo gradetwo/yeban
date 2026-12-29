@@ -352,6 +352,18 @@ export component ArrangementViewport inherits Rectangle {
     }
     property <length> track-context-menu-x: 0px;
     property <length> track-context-menu-y: 0px;
+    // PopupWindow 内的 Flickable 不能从外层直接访问，滚动位置经根属性双向绑定，打开时清零回顶部。
+    property <length> track-menu-scroll-y: 0px;
+
+    // T-FIX-2020363：右键菜单定位共用钳位，片段菜单与轨道菜单同走这一处。
+    // 入参 menu-size 取菜单按实际内容算出的尺寸（见下方两处 height 绑定），
+    // 原点钳进 [0, 视口-菜单]：点击靠底或靠右时菜单整体上移或左移，
+    // 菜单比视口还大时原点钳到 0、超出部分靠 Flickable 滚动，首项恒完整可见。
+    // 旧写法以写死的固定菜单高参与钳位，
+    // 视口高小于固定高时算出负原点，菜单顶部伸出编曲区被顶栏遮挡。
+    pure function clamp-menu-origin(click: length, menu-size: length, viewport-size: length) -> length {
+        return Math.max(0px, Math.min(click, viewport-size - menu-size));
+    }
 
     function open-track-context-menu(track-id: int, track-index: int, armed: bool, local-x: length, local-y: length) {
         if root.selected-track-id != track-id {
@@ -360,8 +372,9 @@ export component ArrangementViewport inherits Rectangle {
         root.track-context-track-id = track-id;
         root.track-context-track-index = track-index;
         root.track-context-armed = armed;
-        root.track-context-menu-x = Math.min(root.width - 250px, Math.max(0px, local-x));
-        root.track-context-menu-y = Math.min(root.height - 458px, Math.max(0px, local-y));
+        root.track-context-menu-x = local-x;
+        root.track-context-menu-y = local-y;
+        root.track-menu-scroll-y = 0px;
         track-context-popup.show();
     }
 
@@ -435,8 +448,8 @@ export component ArrangementViewport inherits Rectangle {
         root.clip-context-label = clip-label;
         // T-FIX-2017877 A2：增益输入框打开时预填当前片段增益，不再恒为 0.0。
         root.clip-gain-draft = "\{clip-gain-db}";
-        root.clip-context-menu-x = Math.min(root.width - 250px, Math.max(0px, local-x));
-        root.clip-context-menu-y = Math.min(root.height - 566px, Math.max(0px, local-y));
+        root.clip-context-menu-x = local-x;
+        root.clip-context-menu-y = local-y;
         root.clip-context-open = true;
     }
     function close-clip-context-menu() {
@@ -4673,10 +4686,11 @@ export component ArrangementViewport inherits Rectangle {
         }
 
         Rectangle {
-            x: root.clip-context-menu-x;
-            y: root.clip-context-menu-y;
-            width: 250px;
-            height: 566px;
+            x: root.clamp-menu-origin(root.clip-context-menu-x, self.width, root.width);
+            y: root.clamp-menu-origin(root.clip-context-menu-y, self.height, root.height);
+            width: Math.min(250px, root.width);
+            // 高度按实际内容（动态项数）取，封顶视口高；超高部分 Flickable 滚动。
+            height: Math.min(clip_ctx_col.preferred-height, root.height);
             background: Tokens.texture-physical ? Tokens.panel-brush : Tokens.bg-panel;
             border-width: 1px;
             border-color: Tokens.gold-deep;
@@ -4851,10 +4865,11 @@ export component ArrangementViewport inherits Rectangle {
     }
 
     track-context-popup := PopupWindow {
-        x: root.track-context-menu-x;
-        y: root.track-context-menu-y;
-        width: Math.max(250px, popup_menu_col.preferred-width + 12px);
-        height: 458px;
+        x: root.clamp-menu-origin(root.track-context-menu-x, self.width, root.width);
+        y: root.clamp-menu-origin(root.track-context-menu-y, self.height, root.height);
+        width: Math.min(root.width, Math.max(250px, popup_menu_col.preferred-width + 12px));
+        // 高度按实际内容取，封顶视口高；超高部分 Flickable 滚动，首项初始可见。
+        height: Math.min(popup_menu_col.preferred-height, root.height);
         close-policy: close-on-click-outside;
 
         Rectangle {
@@ -4864,89 +4879,97 @@ export component ArrangementViewport inherits Rectangle {
             border-radius: Tokens.radius-sm;
             clip: true;
 
-            popup_menu_col := VerticalLayout {
-                padding: 4px;
-                spacing: 0px;
+            Flickable {
+                width: parent.width;
+                height: parent.height;
+                content-y <=> root.track-menu-scroll-y;
+                content-height: popup_menu_col.preferred-height;
 
-                TrackContextMenuItem {
-                    a11y-id: "arrangement-track-context-arm";
-                    label: root.track-context-armed ? @tr("取消录音准备") : @tr("录音准备 (Arm)");
-                    activate => { root.activate-track-context-item("arm", ""); }
-                }
-                TrackContextMenuItem {
-                    a11y-id: "arrangement-track-context-rename";
-                    label: @tr("重命名当前选中轨道");
-                    activate => { root.activate-track-context-item("rename", ""); }
-                }
-                TrackContextMenuItem {
-                    a11y-id: "";
-                    label: @tr("更换轨道颜色");
-                    activate => { root.activate-track-context-item("action", "track-color-cycle"); }
-                }
-                TrackContextMenuItem {
-                    a11y-id: "arrangement-track-context-folder-create";
-                    label: @tr("+ 新建文件夹轨（收纳当前轨）");
-                    activate => { root.activate-track-context-item("folder-create", ""); }
-                }
-                TrackContextMenuItem {
-                    a11y-id: "arrangement-track-context-folder-move-in";
-                    label: @tr("移入上方文件夹轨");
-                    activate => { root.activate-track-context-item("folder-move-in", ""); }
-                }
-                TrackContextMenuItem {
-                    a11y-id: "arrangement-track-context-folder-move-out";
-                    label: @tr("移出当前文件夹");
-                    activate => { root.activate-track-context-item("folder-move-out", ""); }
-                }
-                TrackContextMenuItem {
-                    a11y-id: "arrangement-track-context-duplicate";
-                    label: @tr("复制当前选中轨道");
-                    activate => { root.activate-track-context-item("action", "track-duplicate"); }
-                }
-                TrackContextMenuItem {
-                    a11y-id: "arrangement-track-context-delete";
-                    label: @tr("删除当前选中轨道");
-                    activate => { root.activate-track-context-item("action", "track-delete"); }
-                }
-                TrackContextMenuItem {
-                    a11y-id: "arrangement-track-context-add-midi";
-                    label: @tr("+ 新建 MIDI 乐器轨");
-                    activate => { root.activate-track-context-item("action", "track-add-midi"); }
-                }
-                TrackContextMenuItem {
-                    a11y-id: "arrangement-track-context-add-audio";
-                    label: @tr("+ 新建音频轨");
-                    activate => { root.activate-track-context-item("action", "track-add-audio"); }
-                }
-                TrackContextMenuItem {
-                    a11y-id: "arrangement-track-context-add-aux";
-                    label: @tr("+ 新建辅助发送轨");
-                    activate => { root.activate-track-context-item("action", "track-add-bus"); }
-                }
-                TrackContextMenuItem {
-                    a11y-id: "arrangement-track-context-instrument-eq";
-                    label: @tr("效果槽 • 插入 参量均衡 EQ");
-                    activate => { root.activate-track-context-item("instrument", "fx:eq"); }
-                }
-                TrackContextMenuItem {
-                    a11y-id: "arrangement-track-context-instrument-reverb";
-                    label: @tr("效果槽 • 插入 空间混响 Reverb");
-                    activate => { root.activate-track-context-item("instrument", "fx:reverb"); }
-                }
-                TrackContextMenuItem {
-                    a11y-id: "arrangement-track-context-instrument-compressor";
-                    label: @tr("效果槽 • 插入 动态压缩 Compressor");
-                    activate => { root.activate-track-context-item("instrument", "fx:compressor"); }
-                }
-                TrackContextMenuItem {
-                    a11y-id: "arrangement-track-context-instrument-delay";
-                    label: @tr("效果槽 • 插入 乒乓延迟 Delay");
-                    activate => { root.activate-track-context-item("instrument", "fx:delay"); }
-                }
-                TrackContextMenuItem {
-                    a11y-id: "arrangement-track-context-instrument-gate";
-                    label: @tr("效果槽 • 插入 噪声门 Noise Gate");
-                    activate => { root.activate-track-context-item("instrument", "fx:gate"); }
+                popup_menu_col := VerticalLayout {
+                    width: parent.width;
+                    padding: 4px;
+                    spacing: 0px;
+
+                    TrackContextMenuItem {
+                        a11y-id: "arrangement-track-context-arm";
+                        label: root.track-context-armed ? @tr("取消录音准备") : @tr("录音准备 (Arm)");
+                        activate => { root.activate-track-context-item("arm", ""); }
+                    }
+                    TrackContextMenuItem {
+                        a11y-id: "arrangement-track-context-rename";
+                        label: @tr("重命名当前选中轨道");
+                        activate => { root.activate-track-context-item("rename", ""); }
+                    }
+                    TrackContextMenuItem {
+                        a11y-id: "";
+                        label: @tr("更换轨道颜色");
+                        activate => { root.activate-track-context-item("action", "track-color-cycle"); }
+                    }
+                    TrackContextMenuItem {
+                        a11y-id: "arrangement-track-context-folder-create";
+                        label: @tr("+ 新建文件夹轨（收纳当前轨）");
+                        activate => { root.activate-track-context-item("folder-create", ""); }
+                    }
+                    TrackContextMenuItem {
+                        a11y-id: "arrangement-track-context-folder-move-in";
+                        label: @tr("移入上方文件夹轨");
+                        activate => { root.activate-track-context-item("folder-move-in", ""); }
+                    }
+                    TrackContextMenuItem {
+                        a11y-id: "arrangement-track-context-folder-move-out";
+                        label: @tr("移出当前文件夹");
+                        activate => { root.activate-track-context-item("folder-move-out", ""); }
+                    }
+                    TrackContextMenuItem {
+                        a11y-id: "arrangement-track-context-duplicate";
+                        label: @tr("复制当前选中轨道");
+                        activate => { root.activate-track-context-item("action", "track-duplicate"); }
+                    }
+                    TrackContextMenuItem {
+                        a11y-id: "arrangement-track-context-delete";
+                        label: @tr("删除当前选中轨道");
+                        activate => { root.activate-track-context-item("action", "track-delete"); }
+                    }
+                    TrackContextMenuItem {
+                        a11y-id: "arrangement-track-context-add-midi";
+                        label: @tr("+ 新建 MIDI 乐器轨");
+                        activate => { root.activate-track-context-item("action", "track-add-midi"); }
+                    }
+                    TrackContextMenuItem {
+                        a11y-id: "arrangement-track-context-add-audio";
+                        label: @tr("+ 新建音频轨");
+                        activate => { root.activate-track-context-item("action", "track-add-audio"); }
+                    }
+                    TrackContextMenuItem {
+                        a11y-id: "arrangement-track-context-add-aux";
+                        label: @tr("+ 新建辅助发送轨");
+                        activate => { root.activate-track-context-item("action", "track-add-bus"); }
+                    }
+                    TrackContextMenuItem {
+                        a11y-id: "arrangement-track-context-instrument-eq";
+                        label: @tr("效果槽 • 插入 参量均衡 EQ");
+                        activate => { root.activate-track-context-item("instrument", "fx:eq"); }
+                    }
+                    TrackContextMenuItem {
+                        a11y-id: "arrangement-track-context-instrument-reverb";
+                        label: @tr("效果槽 • 插入 空间混响 Reverb");
+                        activate => { root.activate-track-context-item("instrument", "fx:reverb"); }
+                    }
+                    TrackContextMenuItem {
+                        a11y-id: "arrangement-track-context-instrument-compressor";
+                        label: @tr("效果槽 • 插入 动态压缩 Compressor");
+                        activate => { root.activate-track-context-item("instrument", "fx:compressor"); }
+                    }
+                    TrackContextMenuItem {
+                        a11y-id: "arrangement-track-context-instrument-delay";
+                        label: @tr("效果槽 • 插入 乒乓延迟 Delay");
+                        activate => { root.activate-track-context-item("instrument", "fx:delay"); }
+                    }
+                    TrackContextMenuItem {
+                        a11y-id: "arrangement-track-context-instrument-gate";
+                        label: @tr("效果槽 • 插入 噪声门 Noise Gate");
+                        activate => { root.activate-track-context-item("instrument", "fx:gate"); }
+                    }
                 }
             }
         }
