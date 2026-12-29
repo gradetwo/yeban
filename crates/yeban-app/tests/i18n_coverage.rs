@@ -16,10 +16,13 @@
 //! 并守**PO 语法边界**：当前解析器不支持的 `#, fuzzy`、`msgid_plural`、`msgstr[n]`
 //! 必须响亮拒绝，不能静默当成普通词条误判。
 //!
+//! 还守**占位符一致**：每条 `msgstr` 的 Rust 格式占位符多重集必须与 `msgid` 一致
+//! （只允许语序重排，不允许增删/改写；`{{`/`}}` 为字面花括号，不算占位符）。
+//!
 //! 方向说明：本门禁查缺登（源串 → 词表）与 CJK 未译；词表里多出来的旧条目不在
 //! 门禁范围（清理旧条目是另一类工作，混进来会让每次删除文案都要改 8 份表）。
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 const LANGS: [&str; 8] = [
@@ -289,6 +292,211 @@ fn untranslated_cjk_entries(
         })
         .map(|entry| entry.msgid.clone())
         .collect()
+}
+
+/// 从 Rust 格式串提取占位符多重集：占位符按原文整段保留（含花括号，
+/// 如 `{}` / `{0}` / `{name}` / `{text:?}` / `{:+}`），`{{` / `}}` 是字面
+/// 花括号、不算占位符；未闭合或未配对的裸花括号响亮报错，不静默忽略。
+fn placeholder_multiset(template: &str) -> Result<BTreeMap<&str, usize>, String> {
+    let mut counts = BTreeMap::new();
+    let mut chars = template.char_indices().peekable();
+    while let Some((start, ch)) = chars.next() {
+        match ch {
+            '{' => {
+                if chars.peek().is_some_and(|(_, next)| *next == '{') {
+                    chars.next();
+                    continue;
+                }
+                let mut end = None;
+                for (byte, inner) in chars.by_ref() {
+                    match inner {
+                        '}' => {
+                            end = Some(byte + inner.len_utf8());
+                            break;
+                        }
+                        '{' => {
+                            return Err(format!("占位符内出现未转义 `{{`（字节偏移 {byte}）"));
+                        }
+                        _ => {}
+                    }
+                }
+                let Some(end) = end else {
+                    return Err(format!("未闭合的 `{{`（字节偏移 {start}）"));
+                };
+                *counts.entry(&template[start..end]).or_insert(0) += 1;
+            }
+            '}' => {
+                if chars.peek().is_some_and(|(_, next)| *next == '}') {
+                    chars.next();
+                    continue;
+                }
+                return Err(format!("未配对的 `}}`（字节偏移 {start}）"));
+            }
+            _ => {}
+        }
+    }
+    Ok(counts)
+}
+
+/// 多重集的人类可读形态（按占位符字典序，始终带次数）。
+fn format_placeholder_multiset(counts: &BTreeMap<&str, usize>) -> String {
+    use std::fmt::Write;
+    let mut out = String::from("[");
+    for (index, (placeholder, count)) in counts.iter().enumerate() {
+        if index > 0 {
+            out.push_str(", ");
+        }
+        write!(&mut out, "{placeholder}×{count}").expect("writing to String cannot fail");
+    }
+    out.push(']');
+    out
+}
+
+/// 占位符检查结果：差异条目（逐条可读消息）与带占位符的条目数（反空虚）。
+struct PlaceholderCheck {
+    failures: Vec<String>,
+    entries_with_placeholders: usize,
+}
+
+/// 找出一份词表里 `msgstr` 与 `msgid` 占位符多重集不一致（含格式非法）的条目。
+fn placeholder_mismatches(entries: &[CatalogEntry], lang: &str) -> PlaceholderCheck {
+    let mut check = PlaceholderCheck {
+        failures: Vec::new(),
+        entries_with_placeholders: 0,
+    };
+    for entry in entries {
+        let msgid = placeholder_multiset(&entry.msgid);
+        let msgstr = placeholder_multiset(&entry.msgstr);
+        if matches!(&msgid, Ok(counts) if !counts.is_empty()) {
+            check.entries_with_placeholders += 1;
+        }
+        match (msgid, msgstr) {
+            (Ok(msgid), Ok(msgstr)) if msgid == msgstr => {}
+            (Ok(msgid), Ok(msgstr)) => check.failures.push(format!(
+                "{lang}: 占位符不一致 msgid={:?}；msgid 占位符={}；msgstr 占位符={}",
+                entry.msgid,
+                format_placeholder_multiset(&msgid),
+                format_placeholder_multiset(&msgstr),
+            )),
+            (msgid, msgstr) => {
+                let describe = |placed: Result<BTreeMap<&str, usize>, String>| match placed {
+                    Ok(counts) => format!("合法 {}", format_placeholder_multiset(&counts)),
+                    Err(error) => format!("非法（{error}）"),
+                };
+                check.failures.push(format!(
+                    "{lang}: 占位符格式非法 msgid={:?}；msgid 占位符 {}；msgstr 占位符 {}",
+                    entry.msgid,
+                    describe(msgid),
+                    describe(msgstr),
+                ));
+            }
+        }
+    }
+    check
+}
+
+/// 占位符一致性门禁（ISS-MY998T6C-7EC1F1）：八语词表每条译文的 Rust 格式
+/// 占位符多重集必须与 msgid 一致（只允许语序重排，不允许增删/改写占位符），
+/// 差异逐条列出语言、msgid 与两侧占位符多重集；`{{ }}` 字面花括号不算占位符。
+#[test]
+fn placeholder_multisets_match_msgid_in_every_catalog() {
+    let root = manifest_dir();
+    let mut failures: Vec<String> = Vec::new();
+    let mut counts: Vec<String> = Vec::new();
+    let mut checked = 0usize;
+    let mut with_placeholders = 0usize;
+    for lang in LANGS {
+        let path = root.join(format!("translations/{lang}/LC_MESSAGES/yeban-app.po"));
+        let entries = catalog_entries(&path);
+        checked += entries.len();
+        let check = placeholder_mismatches(&entries, lang);
+        with_placeholders += check.entries_with_placeholders;
+        counts.push(format!("{lang}={}", check.failures.len()));
+        failures.extend(check.failures);
+    }
+    assert!(
+        checked > 1000 && with_placeholders > 1000,
+        "八语词表只解析出 {checked} 条、其中带占位 {with_placeholders} 条 —— 判据可能失效，不能当绿"
+    );
+    println!(
+        "i18n-placeholders: checked={checked} with_placeholders={with_placeholders} {}",
+        counts.join(" ")
+    );
+    if !failures.is_empty() {
+        panic!(
+            "i18n 占位符门禁红：{} 条（{}）\n{}",
+            failures.len(),
+            counts.join(" "),
+            failures.join("\n")
+        );
+    }
+}
+
+/// 判据自检：漏写/改写/多写占位符必须红，纯重排与 `{{ }}` 字面花括号必须绿。
+#[test]
+fn placeholder_gate_checks_red_and_green_inputs() {
+    let entry = |msgid: &str, msgstr: &str| CatalogEntry {
+        msgid: msgid.to_owned(),
+        msgstr: msgstr.to_owned(),
+    };
+    let check = placeholder_mismatches(
+        &[
+            entry("缺少 {} 和 {0}", "缺少 {0}"),
+            entry("实际收到 {text:?}", "实际收到 {}"),
+            entry("参数 {}", "参数 {} {}"),
+            entry("{0} / {} / {text:?}", "{text:?} / {} / {0}"),
+            entry("字面 {{text}} 和 {{}}：{}", "字面 {{}} 和 {{text}}：{}"),
+        ],
+        "xx-XX",
+    );
+    assert_eq!(check.entries_with_placeholders, 5);
+    let failures = check.failures;
+    assert_eq!(failures.len(), 3, "{failures:#?}");
+    assert!(
+        failures.iter().any(|failure| {
+            failure.contains("xx-XX")
+                && failure.contains("缺少 {} 和 {0}")
+                && failure.contains("msgid 占位符=[{0}×1, {}×1]")
+                && failure.contains("msgstr 占位符=[{0}×1]")
+        }),
+        "漏写占位符必须逐条列出语言、msgid 与两侧多重集：{failures:#?}"
+    );
+    assert!(
+        failures.iter().any(|failure| {
+            failure.contains("实际收到 {text:?}")
+                && failure.contains("{text:?}×1")
+                && failure.contains("msgstr 占位符=[{}×1]")
+        }),
+        "改写占位符必须红：{failures:#?}"
+    );
+    assert!(
+        failures.iter().any(|failure| {
+            failure.contains("参数 {}")
+                && failure.contains("msgid 占位符=[{}×1]")
+                && failure.contains("msgstr 占位符=[{}×2]")
+        }),
+        "多写占位符必须红：{failures:#?}"
+    );
+}
+
+/// 判据自检：Rust 转义花括号与未闭合/未配对花括号的口径。
+#[test]
+fn placeholder_parser_handles_escaped_and_malformed_braces() {
+    assert!(placeholder_multiset("{{}} 与 {{name}}").unwrap().is_empty());
+    assert_eq!(
+        placeholder_multiset("{{}} {} {{{}}} {0} {text:?}")
+            .unwrap()
+            .into_iter()
+            .collect::<Vec<_>>(),
+        vec![("{0}", 1), ("{text:?}", 1), ("{}", 2)]
+    );
+    assert!(placeholder_multiset("裸 {").unwrap_err().contains("未闭合"));
+    assert!(placeholder_multiset("裸 }").unwrap_err().contains("未配对"));
+    assert!(
+        placeholder_multiset("{a{b}")
+            .unwrap_err()
+            .contains("未转义")
+    );
 }
 
 /// 未译门禁（T-FIX-2020373 / ISS-MY965DND-D1A636）：八语词表里源串含 CJK 的条目
