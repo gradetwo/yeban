@@ -15,8 +15,8 @@ use crate::domain::notes::{
     PLACEMENT_ADD_FIELDS, PLACEMENT_KIND_ADD, PLACEMENT_KIND_FIELD, PLACEMENT_KIND_MOVE,
     PLACEMENT_KIND_REMOVE, PLACEMENT_KIND_RESIZE, PLACEMENT_KIND_SOURCE_START, PLACEMENT_KINDS,
     PLACEMENT_MOVE_FIELDS, PLACEMENT_REMOVE_FIELDS, PLACEMENT_RESIZE_FIELDS,
-    PLACEMENT_SOURCE_START_FIELDS, PLACEMENT_TARGET_TRACK_FIELD, SOURCE_START_SAMPLES_FIELD,
-    TRACK_KINDS,
+    PLACEMENT_SOURCE_START_FIELDS, PLACEMENT_TARGET_TRACK_FIELD, SELECTION_END_TICK_FIELD,
+    SELECTION_NOTE_IDS_FIELD, SELECTION_START_TICK_FIELD, SOURCE_START_SAMPLES_FIELD, TRACK_KINDS,
 };
 use crate::tools::ToolSpec;
 
@@ -54,6 +54,38 @@ fn op(kind: &str, description: &str, required: &[&str], properties: Value, close
         "properties": properties,
         "additionalProperties": !closed,
     })
+}
+
+/// Add the shared optional selection-filter fields to a clip-level transform op.
+fn with_selection_filter(mut properties: Value) -> Value {
+    let map = properties
+        .as_object_mut()
+        .expect("op properties must be a JSON object");
+    map.insert(
+        SELECTION_NOTE_IDS_FIELD.to_owned(),
+        json!({
+            "type": "array",
+            "items": {"type": "string"},
+            "description": "可选选区音符 id 列表；只处理这些音符。重复 id ⇒ `duplicateSelectionNoteIds`，不在目标片段的 id ⇒ `selectionNoteIdsNotFound`",
+        }),
+    );
+    map.insert(
+        SELECTION_START_TICK_FIELD.to_owned(),
+        json!({
+            "type": "integer",
+            "minimum": 0,
+            "description": "可选选区起点 tick（960 PPQ，含）；按音符 `start` 过滤",
+        }),
+    );
+    map.insert(
+        SELECTION_END_TICK_FIELD.to_owned(),
+        json!({
+            "type": "integer",
+            "minimum": 0,
+            "description": "可选选区终点 tick（不含，须大于 `startTick`）；按音符 `start` 过滤",
+        }),
+    );
+    properties
 }
 
 /// 一个 `kind` 判别属性。
@@ -748,11 +780,11 @@ pub fn ops_items() -> Value {
             ),
             op(
                 "retrogradeClip",
-                "整片段逆行：把顶层 `clipId` 那条 MIDI 片段的音符排布在其占用区间内**整体镜像**（最早开始的音符变成最后结束，时值不变，一步撤销）",
+                "整片段逆行：把顶层 `clipId` 那条 MIDI 片段的音符排布在其占用区间内**整体镜像**（最早开始的音符变成最后结束，时值不变，一步撤销）；可选 `noteIds` / `startTick` / `endTick` 选区只处理命中音符，未知 `noteIds` 响亮拒绝（`selectionNoteIdsNotFound`），响应始终回执 `affectedNoteCount`",
                 &["kind"],
-                json!({
+                with_selection_filter(json!({
                     "kind": kind("retrogradeClip"),
-                }),
+                })),
                 true,
             ),
             op(

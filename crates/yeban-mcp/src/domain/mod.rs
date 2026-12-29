@@ -5072,6 +5072,7 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             "applied": false,
             "unchanged": true,
             "opCount": 0,
+            "affectedNoteCount": 0,
             "warnings": [{
                 "code": "noOp",
                 "message": "所有操作都与当前工程状态相同，未创建历史提交"
