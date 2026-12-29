@@ -694,7 +694,8 @@ pub fn plan_polish_vocal(call: &ToolCall) -> Result<Plan, Fault> {
     let gaps = breath_gaps(call)?;
     let notes = refined_notes(call)?;
     let bands = note_eq_bands(call)?;
-    let load_info = yeban_sample_edit::load_wav_mono_with_info(&input).map_err(slicer_fault)?;
+    let load_info =
+        yeban_sample_edit::load_wav_mono_with_info_for_polish(&input).map_err(slicer_fault)?;
     let mono = load_info.mono;
     let sample_rate = load_info.sample_rate;
     let input_channels = load_info.channels;

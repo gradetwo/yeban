@@ -4045,7 +4045,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         spec_id: "MCP-TOOL-EXT-POLISH-VOCAL",
         name: "polish_vocal",
         category: ToolCategory::Edit,
-        summary: "人声精修（2019866）：读 WAV 混单声道，依次噪声门清理、气口检测、逐音符 EQ，写 32 位浮点 WAV；与 GUI 人声管线同一实现（yeban-sample-edit::polish_vocal_mono）。工具名不带 yeban_ 前缀。",
+        summary: "人声精修：读 WAV 混单声道，噪声门/气口/逐音符 EQ，写 32 位浮点 WAV。源 WAV 上限 1280 MiB（覆盖 45 分钟 48 kHz 立体声 float32），超限 inputTooLarge 拒绝；长章按章切分。",
         scope: Scope::AppAdmin,
         side_effect: SideEffect::Disk,
         params: &[
@@ -4053,7 +4053,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "path",
                 "string",
                 true,
-                "源 WAV 磁盘路径（256 MiB 门；多声道混单声道处理）",
+                "源 WAV 磁盘路径（polish_vocal 上限 1280 MiB = 1,342,177,280 字节；45 分钟 48 kHz 立体声 float32 约 1,036,800,044 字节在限内；超过上限响亮 inputTooLarge 拒绝、不静默截断；更长章节请先按章切分（每段 ≤45 分钟）逐段 polish 再拼接；多声道混单声道处理）",
                 None,
                 Some(1024),
             ),

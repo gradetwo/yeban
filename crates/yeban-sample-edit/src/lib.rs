@@ -32,6 +32,32 @@ pub use yeban_dsp::vocal_refine::RefinedNote;
 /// `yeban-app` 的导入面经再导出共用同一数值，⛔ 不得各自手抄。
 pub const MAX_AUDIO_FILE_BYTES: u64 = 256 * 1024 * 1024;
 
+/// `polish_vocal` 的**长章节读取上限**（字节）：1280 MiB = 1,342,177,280。
+/// 覆盖 45 分钟 48 kHz 立体声 float32（约 1,036,800,044 字节）并留约 29% 余量；
+/// 超过仍响亮 `TooLarge`/`inputTooLarge` 拒绝、不静默截断（更长章节请先按章切分）。
+pub const MAX_VOCAL_POLISH_FILE_BYTES: u64 = 1280 * 1024 * 1024;
+
+/// 文件元数据预检：必须存在且是常规文件，字节数不得超过 `max_bytes`。
+fn validate_audio_file(path: &Path, max_bytes: u64) -> Result<std::fs::Metadata, AudioSlicerError> {
+    let metadata = std::fs::metadata(path).map_err(|error| AudioSlicerError::Read {
+        path: path.to_path_buf(),
+        reason: error.to_string(),
+    })?;
+    if !metadata.is_file() {
+        return Err(AudioSlicerError::NotAFile {
+            path: path.to_path_buf(),
+        });
+    }
+    if metadata.len() > max_bytes {
+        return Err(AudioSlicerError::TooLarge {
+            path: path.to_path_buf(),
+            bytes: metadata.len(),
+            max_bytes,
+        });
+    }
+    Ok(metadata)
+}
+
 /// 把一段字节**原子**写到 `path`（同目录临时文件 + `sync_all` + rename +
 /// Unix 刷目录）。成功时返回持久化警告（`rename` 已提交但目录项未确认
 /// 持久化）；失败返回人话原因，目标一位不动。
@@ -267,7 +293,8 @@ pub enum AudioSlicerError {
         /// 输入路径。
         path: PathBuf,
     },
-    /// 输入超过 256 MiB 门（与 `import_audio` 同门，拒绝不截断）。
+    /// 输入超过读取上限门（默认与 `import_audio` 同门；`polish_vocal` 用
+    /// [`MAX_VOCAL_POLISH_FILE_BYTES`]），拒绝不截断。
     TooLarge {
         /// 输入路径。
         path: PathBuf,
@@ -333,8 +360,9 @@ impl std::fmt::Display for AudioSlicerError {
                 max_bytes,
             } => write!(
                 formatter,
-                "`{}` 是 {bytes} 字节，超过 256 MiB 门（{max_bytes} 字节），拒绝不截断",
-                path.display()
+                "`{}` 是 {bytes} 字节，超过 {} MiB 门（{max_bytes} 字节），拒绝不截断；更长章节请先在音频软件按章切分后再逐段处理",
+                path.display(),
+                max_bytes / (1024 * 1024)
             ),
             Self::Read { path, reason } => {
                 write!(formatter, "读 `{}` 失败: {reason}", path.display())
@@ -545,23 +573,7 @@ pub struct SliceTargetPreflight {
 }
 
 fn validate_slice_input_metadata(input: &Path) -> Result<std::fs::Metadata, AudioSlicerError> {
-    let metadata = std::fs::metadata(input).map_err(|error| AudioSlicerError::Read {
-        path: input.to_path_buf(),
-        reason: error.to_string(),
-    })?;
-    if !metadata.is_file() {
-        return Err(AudioSlicerError::NotAFile {
-            path: input.to_path_buf(),
-        });
-    }
-    if metadata.len() > MAX_AUDIO_FILE_BYTES {
-        return Err(AudioSlicerError::TooLarge {
-            path: input.to_path_buf(),
-            bytes: metadata.len(),
-            max_bytes: MAX_AUDIO_FILE_BYTES,
-        });
-    }
-    Ok(metadata)
+    validate_audio_file(input, MAX_AUDIO_FILE_BYTES)
 }
 
 /// 解码前快速预检入口：校验输入元数据、WAV 头与显式 cuts，并返回目标路径。
@@ -1204,22 +1216,7 @@ fn build_slice_files_from_spans(
 /// 读一份 WAV 并混成单声道（人声精修 / 音频转 MIDI 的文件入口；
 /// 与切片同一道 256 MiB 门，拒绝不截断）。返回 `(样本, 采样率)`。
 pub fn load_wav_mono(path: &Path) -> Result<(Vec<f32>, u32), AudioSlicerError> {
-    let metadata = std::fs::metadata(path).map_err(|error| AudioSlicerError::Read {
-        path: path.to_path_buf(),
-        reason: error.to_string(),
-    })?;
-    if !metadata.is_file() {
-        return Err(AudioSlicerError::NotAFile {
-            path: path.to_path_buf(),
-        });
-    }
-    if metadata.len() > MAX_AUDIO_FILE_BYTES {
-        return Err(AudioSlicerError::TooLarge {
-            path: path.to_path_buf(),
-            bytes: metadata.len(),
-            max_bytes: MAX_AUDIO_FILE_BYTES,
-        });
-    }
+    let _metadata = validate_audio_file(path, MAX_AUDIO_FILE_BYTES)?;
     let (format, buffer) = read_plain_wav(path).map_err(|error| AudioSlicerError::Decode {
         path: path.to_path_buf(),
         reason: error.to_string(),
@@ -1245,24 +1242,28 @@ pub struct WavMonoLoadInfo {
     pub diagnostic: &'static str,
 }
 
-/// 读取 WAV 并返回混缩单声道 + 声道数 + 诊断标签。
+/// `polish_vocal` 专用输入预检：返回字节数；接受到 [`MAX_VOCAL_POLISH_FILE_BYTES`]，
+/// 超限返回 [`AudioSlicerError::TooLarge`]（不静默截断）。
+pub fn validate_vocal_polish_input(path: &Path) -> Result<u64, AudioSlicerError> {
+    Ok(validate_audio_file(path, MAX_VOCAL_POLISH_FILE_BYTES)?.len())
+}
+
+/// 读取 WAV 并返回混缩单声道 + 声道数 + 诊断标签（256 MiB 通用门）。
 pub fn load_wav_mono_with_info(path: &Path) -> Result<WavMonoLoadInfo, AudioSlicerError> {
-    let metadata = std::fs::metadata(path).map_err(|error| AudioSlicerError::Read {
-        path: path.to_path_buf(),
-        reason: error.to_string(),
-    })?;
-    if !metadata.is_file() {
-        return Err(AudioSlicerError::NotAFile {
-            path: path.to_path_buf(),
-        });
-    }
-    if metadata.len() > MAX_AUDIO_FILE_BYTES {
-        return Err(AudioSlicerError::TooLarge {
-            path: path.to_path_buf(),
-            bytes: metadata.len(),
-            max_bytes: MAX_AUDIO_FILE_BYTES,
-        });
-    }
+    let _metadata = validate_audio_file(path, MAX_AUDIO_FILE_BYTES)?;
+    decode_wav_mono_with_info(path)
+}
+
+/// 读取 WAV 并返回混缩单声道 + 声道数 + 诊断标签（`polish_vocal` 长章节门）。
+pub fn load_wav_mono_with_info_for_polish(
+    path: &Path,
+) -> Result<WavMonoLoadInfo, AudioSlicerError> {
+    let _metadata = validate_audio_file(path, MAX_VOCAL_POLISH_FILE_BYTES)?;
+    decode_wav_mono_with_info(path)
+}
+
+/// 已通过大小门后的 WAV 解码 + 单声道投影 + 诊断。
+fn decode_wav_mono_with_info(path: &Path) -> Result<WavMonoLoadInfo, AudioSlicerError> {
     let (format, buffer) = read_plain_wav(path).map_err(|error| AudioSlicerError::Decode {
         path: path.to_path_buf(),
         reason: error.to_string(),
