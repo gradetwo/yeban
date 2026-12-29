@@ -432,6 +432,7 @@ pub fn filled_project() -> YebanProjectV1 {
         ]),
         track_order: Vec::new(),
         take_groups: BTreeMap::new(),
+        placement_cues: BTreeMap::new(),
         master_bus_track_id: master_id,
         routing_graph: RoutingGraph {
             nodes: vec![master_id, lead_id, bass_id, aux_id],

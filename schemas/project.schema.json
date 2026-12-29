@@ -1886,6 +1886,28 @@
           }
         }
       }
+    },
+    "placement_cues": {
+      "type": "object",
+      "description": "摆放级舞台 cue 身份表（键 = placementId；独立于共享 clip，旧工程缺省空）。",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "number": {
+            "type": "string"
+          },
+          "notes": {
+            "type": "string"
+          },
+          "standby": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      }
     }
   }
 }

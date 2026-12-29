@@ -2179,8 +2179,18 @@
         "yeban_export_musicxml": {
           "title": "yeban_export_musicxml",
           "type": "object",
-          "description": "MCP-TOOL-EXT-EXPORT-MUSICXML — 把活跃工程经 yeban-midi 的共享映射 (project_to_export_score + export_musicxml) 投影成 MusicXML 文本 (响应里同时给出部件数 / 音符数 / 休止符数 / SHA-256)。不给 path 时以 UTF-8 文本内联回传, 回执标 inline=true/landed=false, 不落盘、不改工程状态; 给 path 时复用同一份 XML 文本原子落盘 (护栏同 render/stems: 拒绝覆盖工程/锁文件, 失败不留半文件), 回执带 path/bytes/sha256/durabilityWarning, 标 inline=false/landed=true。副作用按最坏情况声明为 disk, dryRun 只预览将写目标不落盘。",
+          "description": "MCP-TOOL-EXT-EXPORT-MUSICXML — 导出 MusicXML 文本，或通过 format=cueSheetText/cueSheetCsv 导出舞台 cue 表（sections+placements：cue 号/名/备注/standby、clip 名、start、fade、gain）。不给 path 时 UTF-8 文本内联回传；给 path 时原子落盘并带 path/bytes/sha256。",
           "properties": {
+            "format": {
+              "type": "string",
+              "enum": [
+                "musicxml",
+                "cueSheetText",
+                "cueSheetCsv"
+              ],
+              "default": "musicxml",
+              "description": "导出格式；缺省 musicxml；cueSheetText/CueSheetCsv 导出舞台 cue 表（.txt/.csv）。"
+            },
             "path": {
               "maxLength": 1024,
               "type": "string",

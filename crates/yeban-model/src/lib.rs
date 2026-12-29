@@ -136,10 +136,10 @@ pub use project::{
     DeviceDefinition, DeviceKind, KeySignature, LANE_CHAIN_GAIN_DB_MAX, LANE_CHAIN_GAIN_DB_MIN,
     LaneChainDef, LaunchQuantization, LoopConfig, MAX_LANE_CHAINS_PER_TRACK, MIN_READER_VERSION,
     MacroMapping, MacroParameter, MediaKind, ModRoute, ModSource, ModWaveform,
-    PROJECT_SCHEMA_VERSION, PanLaw, PanMode, ParameterValue, PlaybackMarker, PluginBinding,
-    ProjectAudioConfig, ProjectMetadata, READER_SCHEMA_VERSION, RoutingEdge, RoutingGraph,
-    RoutingKind, SampleRate, SamplerBinding, SceneV3, SectionV3, TakeGroup, TakeSegment,
-    TimeSignature, TrackKind, TrackV3, TransportConfig, YebanProjectV1, now_unix_ms,
+    PROJECT_SCHEMA_VERSION, PanLaw, PanMode, ParameterValue, PlacementCue, PlaybackMarker,
+    PluginBinding, ProjectAudioConfig, ProjectMetadata, READER_SCHEMA_VERSION, RoutingEdge,
+    RoutingGraph, RoutingKind, SampleRate, SamplerBinding, SceneV3, SectionV3, TakeGroup,
+    TakeSegment, TimeSignature, TrackKind, TrackV3, TransportConfig, YebanProjectV1, now_unix_ms,
     validate_lane_chains,
 };
 pub use sample_pak::{

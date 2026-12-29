@@ -507,6 +507,7 @@ pub const OP_KINDS: &[&str] = &[
     SET_CLIP_PLACEMENT_DURATION_KIND,
     SET_CLIP_PLACEMENT_OFFSET_KIND,
     SET_CLIP_PLACEMENT_FADE_KIND,
+    SET_CLIP_PLACEMENT_CUE_KIND,
     SET_AUTOMATION_LANE_KIND,
     REMOVE_AUTOMATION_POINT_KIND,
     SET_ROUTING_GAIN_KIND,
@@ -1405,6 +1406,31 @@ pub const SET_CLIP_PLACEMENT_FADE_FIELDS: [&str; 5] = [
     SET_CLIP_PLACEMENT_FADE_PLACEMENT_FIELD,
     FADE_IN_TICKS_FIELD,
     FADE_OUT_TICKS_FIELD,
+];
+
+/// `ops[].kind` 的**设置摆放舞台 cue 身份**形态名（写 [`Op::SetClipPlacementCue`]）。
+pub const SET_CLIP_PLACEMENT_CUE_KIND: &str = "setPlacementCue";
+/// 目标音轨（可选；省略时按全工程唯一 placementId 定位）。
+pub const SET_CLIP_PLACEMENT_CUE_TRACK_FIELD: &str = "trackId";
+/// 目标摆放身份（必填）。
+pub const SET_CLIP_PLACEMENT_CUE_PLACEMENT_FIELD: &str = "placementId";
+/// cue 名称字段。
+pub const SET_CLIP_PLACEMENT_CUE_NAME_FIELD: &str = "name";
+/// cue 号字段。
+pub const SET_CLIP_PLACEMENT_CUE_NUMBER_FIELD: &str = "number";
+/// cue 备注字段。
+pub const SET_CLIP_PLACEMENT_CUE_NOTES_FIELD: &str = "notes";
+/// cue standby 字段。
+pub const SET_CLIP_PLACEMENT_CUE_STANDBY_FIELD: &str = "standby";
+/// 允许的全部键。
+pub const SET_CLIP_PLACEMENT_CUE_FIELDS: [&str; 7] = [
+    "kind",
+    SET_CLIP_PLACEMENT_CUE_TRACK_FIELD,
+    SET_CLIP_PLACEMENT_CUE_PLACEMENT_FIELD,
+    SET_CLIP_PLACEMENT_CUE_NAME_FIELD,
+    SET_CLIP_PLACEMENT_CUE_NUMBER_FIELD,
+    SET_CLIP_PLACEMENT_CUE_NOTES_FIELD,
+    SET_CLIP_PLACEMENT_CUE_STANDBY_FIELD,
 ];
 
 /// `ops[].kind` 的**设置摆放偏移**形态名（写 [`Op::SetClipPlacementOffset`]）。
@@ -3490,6 +3516,21 @@ pub enum NoteOp {
         /// 淡出三态，同 `new_fade_in_ticks`。
         new_fade_out_ticks: Option<Option<u64>>,
     },
+    /// 设置 / 清除摆放级舞台 cue 身份（[`Op::SetClipPlacementCue`]）。
+    SetClipPlacementCue {
+        /// 目标音轨（`None` = 按全工程唯一 placementId 解析）。
+        track_id: Option<EntityId>,
+        /// 目标摆放身份。
+        placement_id: EntityId,
+        /// cue 名三态：`None` 保留、`Some(None)` 清除、`Some(Some(v))` 设置。
+        name: Option<Option<String>>,
+        /// cue 号三态。
+        number: Option<Option<String>>,
+        /// cue 备注三态。
+        notes: Option<Option<String>>,
+        /// standby 值（`None` 保留）。
+        standby: Option<bool>,
+    },
     /// 设置**音轨色标**（[`Op::SetTrackColor`]，寻址到一条音轨）。
     SetTrackColor {
         /// 目标音轨。
@@ -3767,6 +3808,7 @@ impl NoteOp {
             Self::SetClipPlacementDuration { .. } => SET_CLIP_PLACEMENT_DURATION_KIND,
             Self::SetClipPlacementOffset { .. } => SET_CLIP_PLACEMENT_OFFSET_KIND,
             Self::SetClipPlacementFade { .. } => SET_CLIP_PLACEMENT_FADE_KIND,
+            Self::SetClipPlacementCue { .. } => SET_CLIP_PLACEMENT_CUE_KIND,
             Self::SetLane { .. } => SET_AUTOMATION_LANE_KIND,
             Self::RemovePoint { .. } => REMOVE_AUTOMATION_POINT_KIND,
             Self::RemoveClip => REMOVE_CLIP_KIND,
@@ -3866,6 +3908,7 @@ impl NoteOp {
                     | Self::SetClipName { .. }
                     | Self::SetClipGain { .. }
                     | Self::SetClipAudioExtras { .. }
+                    | Self::SetClipPlacementCue { .. }
             )
     }
 
@@ -5177,6 +5220,48 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                 old_fade_out_ticks: None,
                 new_fade_in_ticks,
                 new_fade_out_ticks,
+            })
+        }
+        SET_CLIP_PLACEMENT_CUE_KIND => {
+            reject_unknown_keys(
+                object,
+                &SET_CLIP_PLACEMENT_CUE_FIELDS,
+                SET_CLIP_PLACEMENT_CUE_KIND,
+                "unknownSetClipPlacementCueField",
+            )?;
+            let parse_text = |field: &str| -> Result<Option<Option<String>>, Fault> {
+                match object.get(field) {
+                    None => Ok(None),
+                    Some(Value::Null) => Ok(Some(None)),
+                    Some(Value::String(text)) => Ok(Some(Some(text.clone()))),
+                    Some(_) => Err(fault_json!(
+                        invalid_param,
+                        format!("setPlacementCue 的 `{field}` 必须是字符串或 null（null 清除该字段）"),
+                        "reason": "clipPlacementCueFieldType",
+                        "field": format!("ops[].{field}"),
+                    )),
+                }
+            };
+            let name = parse_text(SET_CLIP_PLACEMENT_CUE_NAME_FIELD)?;
+            let number = parse_text(SET_CLIP_PLACEMENT_CUE_NUMBER_FIELD)?;
+            let notes = parse_text(SET_CLIP_PLACEMENT_CUE_NOTES_FIELD)?;
+            let standby = read_optional_bool(object, SET_CLIP_PLACEMENT_CUE_STANDBY_FIELD)?;
+            if name.is_none() && number.is_none() && notes.is_none() && standby.is_none() {
+                return Err(fault_json!(
+                    invalid_param,
+                    "setPlacementCue 至少要给 name / number / notes / standby 之一",
+                    "reason": "clipPlacementCueNoFields",
+                    "field": SET_CLIP_PLACEMENT_CUE_KIND,
+                    "hint": "只改一个字段就只给该字段；清除文本字段显式给 null",
+                ));
+            }
+            Ok(NoteOp::SetClipPlacementCue {
+                track_id: read_optional_id(object, SET_CLIP_PLACEMENT_CUE_TRACK_FIELD)?,
+                placement_id: read_id(object, SET_CLIP_PLACEMENT_CUE_PLACEMENT_FIELD)?,
+                name,
+                number,
+                notes,
+                standby,
             })
         }
         SET_TRACK_COLOR_KIND => {
@@ -10761,6 +10846,77 @@ fn compile_inner_tracked(
                     new_offset_samples: *new_offset_samples,
                 }
             }
+            NoteOp::SetClipPlacementCue {
+                track_id: op_track_id,
+                placement_id,
+                name,
+                number,
+                notes,
+                standby,
+            } => {
+                let resolved_track_id = match op_track_id {
+                    Some(tid) => {
+                        let track = require_track(
+                            &project,
+                            tid,
+                            "placementTrackNotFound",
+                            "没有摆放可以写 cue",
+                        )?;
+                        if !track.clips.contains_key(placement_id) {
+                            return Err(fault_json!(clip_not_found,
+                                format!("音轨 {tid} 上没有身份 {placement_id} 的摆放"),
+                                "trackId": tid.to_canonical_string(),
+                                "placementId": placement_id.to_canonical_string(),
+                                "reason": "clipPlacementNotFound",
+                                "hint": clip_placement_not_found_hint(track, placement_id),));
+                        }
+                        *tid
+                    }
+                    None => {
+                        let mut matches = project.tracks.iter().filter_map(|(tid, track)| {
+                            track.clips.contains_key(placement_id).then_some(*tid)
+                        });
+                        let Some(tid) = matches.next() else {
+                            return Err(fault_json!(clip_not_found,
+                                format!("全工程找不到身份 {placement_id} 的摆放，不能写 cue"),
+                                "placementId": placement_id.to_canonical_string(),
+                                "reason": "clipPlacementNotFound",));
+                        };
+                        if let Some(second) = matches.next() {
+                            return Err(fault_json!(invalid_param,
+                                format!("placementId {placement_id} 同时出现在音轨 {tid} 和 {second}；请给 ops[].trackId 消歧"),
+                                "placementId": placement_id.to_canonical_string(),
+                                "reason": "ambiguousPlacementId",
+                                "trackIds": [tid.to_canonical_string(), second.to_canonical_string()],));
+                        }
+                        tid
+                    }
+                };
+                let old_cue = project.placement_cues.get(placement_id).cloned();
+                let mut merged = old_cue.clone().unwrap_or_default();
+                if let Some(value) = name {
+                    merged.name = value.clone().unwrap_or_default();
+                }
+                if let Some(value) = number {
+                    merged.number = value.clone().unwrap_or_default();
+                }
+                if let Some(value) = notes {
+                    merged.notes = value.clone().unwrap_or_default();
+                }
+                if let Some(value) = standby {
+                    merged.standby = *value;
+                }
+                merged
+                    .validate()
+                    .map_err(|error| from_model("摆放 cue 校验", &error))?;
+                let new_cue = (!merged.is_empty()).then_some(merged);
+                Op::SetClipPlacementCue {
+                    track_id: resolved_track_id,
+                    placement_id: *placement_id,
+                    old_cue,
+                    new_cue,
+                }
+            }
             NoteOp::SetClipPlacementFade {
                 track_id,
                 placement_id,
@@ -12238,6 +12394,25 @@ pub fn reject_duplicate_placement_fades(ops: &[NoteOp]) -> Result<(), Fault> {
                 ), "reason": "duplicatePlacementFade",
                     "placementId": placement_id.to_canonical_string(),
                     "hint": "同一条摆放请合并为一条 `setClipPlacementFade`（只调一侧只给该侧键，另一侧自动保留；清除一侧显式给 null）",));
+        }
+        seen.push(*placement_id);
+    }
+    Ok(())
+}
+
+/// 同一次调用里同一条摆放的 cue 身份只许写一次（部分更新基于调用前快照）。
+pub fn reject_duplicate_placement_cues(ops: &[NoteOp]) -> Result<(), Fault> {
+    let mut seen: Vec<EntityId> = Vec::new();
+    for op in ops {
+        let NoteOp::SetClipPlacementCue { placement_id, .. } = op else {
+            continue;
+        };
+        if seen.contains(placement_id) {
+            return Err(fault_json!(invalid_param, format!(
+                    "同一次调用里同一条摆放的 cue 被写了两次: {placement_id}；请合并为一条 setPlacementCue"
+                ), "reason": "duplicatePlacementCue",
+                    "placementId": placement_id.to_canonical_string(),
+                    "hint": "同一条摆放请合并为一条 `setPlacementCue`（省略字段自动保留，清除文本显式给 null）",));
         }
         seen.push(*placement_id);
     }

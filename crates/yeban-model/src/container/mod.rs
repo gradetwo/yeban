@@ -785,6 +785,9 @@ struct ProjectWithWriterVersion<'a> {
     track_order: &'a Vec<crate::ids::EntityId>,
     #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     take_groups: &'a std::collections::BTreeMap<crate::ids::EntityId, crate::project::TakeGroup>,
+    #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    placement_cues:
+        &'a std::collections::BTreeMap<crate::ids::EntityId, crate::project::PlacementCue>,
     master_bus_track_id: crate::ids::EntityId,
     routing_graph: &'a crate::project::RoutingGraph,
     scenes: &'a std::collections::BTreeMap<crate::ids::EntityId, crate::project::SceneV3>,
@@ -839,6 +842,7 @@ pub fn serialize_project_with_writer_version(
         tracks,
         track_order,
         take_groups,
+        placement_cues,
         master_bus_track_id,
         routing_graph,
         scenes,
@@ -873,6 +877,7 @@ pub fn serialize_project_with_writer_version(
         tracks,
         track_order,
         take_groups,
+        placement_cues,
         master_bus_track_id: *master_bus_track_id,
         routing_graph,
         scenes,

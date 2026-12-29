@@ -655,6 +655,7 @@ fn clip_pool_summary(project: &YebanProjectV1) -> Value {
 }
 
 fn tracks_value_from_entries(
+    project: &YebanProjectV1,
     entries: &[(&yeban_model::EntityId, &yeban_model::TrackV3)],
 ) -> Result<Value, Fault> {
     let mut map = Map::with_capacity(entries.len());
@@ -666,6 +667,7 @@ fn tracks_value_from_entries(
     }
     let mut val = Value::Object(map);
     add_placement_id_aliases_on_tracks(&mut val);
+    add_placement_cues_on_tracks(&mut val, project);
     sort_automation_points_on_tracks(&mut val);
     Ok(val)
 }
@@ -1164,6 +1166,11 @@ struct ProjectViewShallow<'a> {
     #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     take_groups:
         &'a std::collections::BTreeMap<yeban_model::ids::EntityId, yeban_model::project::TakeGroup>,
+    #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    placement_cues: &'a std::collections::BTreeMap<
+        yeban_model::ids::EntityId,
+        yeban_model::project::PlacementCue,
+    >,
     master_bus_track_id: yeban_model::ids::EntityId,
     routing_graph: &'a yeban_model::RoutingGraph,
     scenes: &'a std::collections::BTreeMap<yeban_model::ids::EntityId, yeban_model::SceneV3>,
@@ -1212,6 +1219,11 @@ struct ProjectDefaultHead<'a> {
     #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     take_groups:
         &'a std::collections::BTreeMap<yeban_model::ids::EntityId, yeban_model::project::TakeGroup>,
+    #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    placement_cues: &'a std::collections::BTreeMap<
+        yeban_model::ids::EntityId,
+        yeban_model::project::PlacementCue,
+    >,
     master_bus_track_id: yeban_model::ids::EntityId,
     scenes: &'a std::collections::BTreeMap<yeban_model::ids::EntityId, yeban_model::SceneV3>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -1296,6 +1308,7 @@ fn project_view_with_query(
         tracks,
         track_order,
         take_groups,
+        placement_cues,
         master_bus_track_id,
         routing_graph,
         scenes,
@@ -1330,6 +1343,7 @@ fn project_view_with_query(
         tracks,
         track_order,
         take_groups,
+        placement_cues,
         master_bus_track_id: *master_bus_track_id,
         routing_graph,
         scenes,
@@ -1497,6 +1511,7 @@ fn project_view_default(project: &YebanProjectV1, query: &Query) -> Result<Value
         tracks: _,
         track_order,
         take_groups,
+        placement_cues,
         master_bus_track_id,
         routing_graph,
         scenes,
@@ -1530,6 +1545,7 @@ fn project_view_default(project: &YebanProjectV1, query: &Query) -> Result<Value
         sections,
         track_order,
         take_groups,
+        placement_cues,
         master_bus_track_id: *master_bus_track_id,
         scenes,
         lyrics,
@@ -1544,7 +1560,7 @@ fn project_view_default(project: &YebanProjectV1, query: &Query) -> Result<Value
     let tracks_entries = track_window_entries(project, query);
     object.insert(
         "tracks".to_owned(),
-        tracks_value_from_entries(&tracks_entries)?,
+        tracks_value_from_entries(project, &tracks_entries)?,
     );
     let clip_entries = clip_window_entries(project, query);
     object.insert(
@@ -1729,7 +1745,7 @@ fn project_view_sparse_direct(
             "tracks" => {
                 out.insert(
                     "tracks".to_owned(),
-                    tracks_value_from_entries(track_entries_slice)?,
+                    tracks_value_from_entries(project, track_entries_slice)?,
                 );
             }
             "track_order" => {
@@ -2057,6 +2073,35 @@ fn add_placement_id_aliases_on_tracks(tracks_val: &mut Value) {
             if let Some(clip) = clip.as_object_mut() {
                 clip.insert("placement_id".to_owned(), id);
             }
+        }
+    }
+}
+
+fn add_placement_cues_on_tracks(tracks_val: &mut Value, project: &YebanProjectV1) {
+    if project.placement_cues.is_empty() {
+        return;
+    }
+    let Some(Value::Object(tracks)) = Some(tracks_val) else {
+        return;
+    };
+    for track in tracks.values_mut() {
+        let Some(Value::Object(clips)) = track.get_mut("clips") else {
+            continue;
+        };
+        for (placement_id, clip) in clips.iter_mut() {
+            let Some(id) = placement_id.parse::<yeban_model::EntityId>().ok() else {
+                continue;
+            };
+            let Some(cue) = project.placement_cues.get(&id) else {
+                continue;
+            };
+            let Some(clip) = clip.as_object_mut() else {
+                continue;
+            };
+            clip.insert("name".to_owned(), Value::from(cue.name.clone()));
+            clip.insert("number".to_owned(), Value::from(cue.number.clone()));
+            clip.insert("notes".to_owned(), Value::from(cue.notes.clone()));
+            clip.insert("standby".to_owned(), Value::from(cue.standby));
         }
     }
 }

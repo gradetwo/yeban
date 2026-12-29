@@ -1284,6 +1284,55 @@ impl ClipContent {
     }
 }
 
+/// 摆放级舞台 cue 身份（独立于共享 `ClipPoolEntry`；按摆放身份持久化）。
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq, Eq)]
+pub struct PlacementCue {
+    /// cue 显示名。
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub name: String,
+    /// 舞台 cue 号（如 `Q12`）。
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub number: String,
+    /// 舞台提示 / 备注。
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub notes: String,
+    /// 是否待机（standby）提示。
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub standby: bool,
+}
+
+impl PlacementCue {
+    /// 是否没有任何有效内容（全空 ⇒ 规范化为 `None`，不落空条目）。
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.name.is_empty() && self.number.is_empty() && self.notes.is_empty() && !self.standby
+    }
+
+    /// 校验文本字段（不含控制/零宽字符，长度有界）与 standby 无非法值。
+    pub fn validate(&self) -> Result<(), ModelError> {
+        const MAX_CUE_NAME: usize = 200;
+        const MAX_CUE_NUMBER: usize = 64;
+        const MAX_CUE_NOTES: usize = 2000;
+        for (field, text, max) in [
+            ("placementCue.name", self.name.as_str(), MAX_CUE_NAME),
+            ("placementCue.number", self.number.as_str(), MAX_CUE_NUMBER),
+            ("placementCue.notes", self.notes.as_str(), MAX_CUE_NOTES),
+        ] {
+            if text.chars().count() > max {
+                return Err(ModelError::InvalidDisplayName { field });
+            }
+            if text.chars().any(|c| {
+                c.is_control()
+                    && !matches!(c, '\n' | '\r' | '\t')
+                    || matches!(c, '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2060}'..='\u{2064}' | '\u{2066}'..='\u{2069}' | '\u{FEFF}')
+            }) {
+                return Err(ModelError::InvalidDisplayName { field });
+            }
+        }
+        Ok(())
+    }
+}
+
 /// 片段摆放（placement）：把片段池条目放到时间轴上。
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ClipPlacement {
@@ -2798,6 +2847,9 @@ pub struct YebanProjectV1 {
     /// 多 take / comp 组表：**键 = 摆放身份**，一条摆放至多一组。
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub take_groups: BTreeMap<EntityId, TakeGroup>,
+    /// 摆放级舞台 cue 身份表：**键 = 摆放身份**（独立于共享片段池）。
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub placement_cues: BTreeMap<EntityId, PlacementCue>,
     /// 主总线音轨身份。
     pub master_bus_track_id: EntityId,
     /// 唯一声学路由真理源 [MODEL-AST-004]。
@@ -2885,6 +2937,7 @@ impl Default for YebanProjectV1 {
             rng_seed: DEFAULT_RNG_SEED,
             metadata: ProjectMetadata::default(),
             take_groups: BTreeMap::new(),
+            placement_cues: BTreeMap::new(),
             transport: TransportConfig::default(),
             markers: Vec::new(),
             sections: BTreeMap::new(),
@@ -3172,6 +3225,10 @@ impl YebanProjectV1 {
                     return Err(ModelError::AudioClipTransformOnLoopingPlacement { placement });
                 }
             }
+        }
+
+        for cue in self.placement_cues.values() {
+            cue.validate()?;
         }
 
         if !self.take_groups.is_empty() {

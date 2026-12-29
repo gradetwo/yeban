@@ -12,9 +12,9 @@ use crate::project::TrackKind;
 use crate::project::{
     AssetMetadata, AutomationLane, AutomationPoint, AutomationTarget, ChordMarker, ClipContent,
     ClipPlacement, ClipPoolEntry, DeviceDefinition, KeySignature, LaneChainDef, LoopConfig,
-    MAX_BPM, MIN_BPM, ModRoute, ModSource, PlaybackMarker, PluginBinding, ProjectAudioConfig,
-    RoutingEdge, SamplerBinding, SceneV3, SectionV3, TakeGroup, TimeSignature, TrackV3,
-    TransportConfig, YebanProjectV1, validate_lane_chains,
+    MAX_BPM, MIN_BPM, ModRoute, ModSource, PlacementCue, PlaybackMarker, PluginBinding,
+    ProjectAudioConfig, RoutingEdge, SamplerBinding, SceneV3, SectionV3, TakeGroup, TimeSignature,
+    TrackV3, TransportConfig, YebanProjectV1, validate_lane_chains,
 };
 
 /// 是否为控制字符或零宽/双向不可见格式字符。
@@ -489,6 +489,17 @@ pub enum Op {
         new_fade_in_ticks: Option<u64>,
         /// 修改后的淡出（`None` = 不淡出）。
         new_fade_out_ticks: Option<u64>,
+    },
+    /// 设置 / 清除摆放级舞台 cue 身份（独立于共享片段池条目）。
+    SetClipPlacementCue {
+        /// 目标音轨（摆放的容器）。
+        track_id: EntityId,
+        /// 目标摆放身份。
+        placement_id: EntityId,
+        /// 修改前的 cue（`None` = 原先没有 cue 身份）。
+        old_cue: Option<PlacementCue>,
+        /// 修改后的 cue（`None` = 清除；全空字段规范化为 `None`）。
+        new_cue: Option<PlacementCue>,
     },
     /// 设置 / 替换 / 清除一条摆放的多 take 组与 comp 激活区间（T-FIX-637）。
     SetClipTakes {
@@ -1318,6 +1329,7 @@ impl Op {
             Self::SetClipPlacementLoop { .. } => "SetClipPlacementLoop",
             Self::SetClipPlacementDuration { .. } => "SetClipPlacementDuration",
             Self::SetClipPlacementFade { .. } => "SetClipPlacementFade",
+            Self::SetClipPlacementCue { .. } => "SetClipPlacementCue",
             Self::SetClipTakes { .. } => "SetClipTakes",
             Self::AddTrack { .. } => "AddTrack",
             Self::RemoveTrack { .. } => "RemoveTrack",
@@ -1826,6 +1838,23 @@ impl Op {
                         duration_ticks: current.duration_ticks,
                     });
                 }
+                Ok(())
+            }
+            Self::SetClipPlacementCue {
+                track_id,
+                placement_id,
+                old_cue,
+                new_cue,
+            } => {
+                let track = doc.track(track_id)?;
+                let _placement = track
+                    .clips
+                    .get(placement_id)
+                    .ok_or(ModelError::clip_placement_not_found(*placement_id))?;
+                if let Some(cue) = new_cue {
+                    cue.validate()?;
+                }
+                self.reject_if(doc.placement_cues.get(placement_id) != old_cue.as_ref())?;
                 Ok(())
             }
             Self::SetClipTakes {
@@ -3254,6 +3283,7 @@ impl Op {
             | Self::SetClipPlacementSourceStart { track_id, .. }
             | Self::SetClipPlacementLoop { track_id, .. }
             | Self::SetClipPlacementFade { track_id, .. }
+            | Self::SetClipPlacementCue { track_id, .. }
             | Self::SetClipTakes { track_id, .. }
             | Self::SetDeviceBypassed { track_id, .. }
             | Self::SetPluginBinding { track_id, .. }
@@ -3618,6 +3648,17 @@ impl Op {
                 old_fade_out_ticks: *new_fade_out_ticks,
                 new_fade_in_ticks: *old_fade_in_ticks,
                 new_fade_out_ticks: *old_fade_out_ticks,
+            },
+            Self::SetClipPlacementCue {
+                track_id,
+                placement_id,
+                old_cue,
+                new_cue,
+            } => Self::SetClipPlacementCue {
+                track_id: *track_id,
+                placement_id: *placement_id,
+                old_cue: new_cue.clone(),
+                new_cue: old_cue.clone(),
             },
             Self::SetClipTakes {
                 track_id,
@@ -4668,6 +4709,21 @@ impl Op {
                 if let Some(placement) = doc.track_mut(track_id)?.clips.get_mut(placement_id) {
                     placement.fade_in_ticks = *new_fade_in_ticks;
                     placement.fade_out_ticks = *new_fade_out_ticks;
+                }
+                Ok(())
+            }
+            Self::SetClipPlacementCue {
+                placement_id,
+                new_cue,
+                ..
+            } => {
+                match new_cue {
+                    Some(cue) if !cue.is_empty() => {
+                        doc.placement_cues.insert(*placement_id, cue.clone());
+                    }
+                    _ => {
+                        doc.placement_cues.remove(placement_id);
+                    }
                 }
                 Ok(())
             }

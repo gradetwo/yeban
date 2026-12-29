@@ -6,6 +6,7 @@ pub mod automation;
 pub mod automation_audit;
 pub mod cleanup_assets;
 pub mod compare_snapshots;
+pub mod cue_sheet;
 mod diagnostics;
 pub mod embed_samples;
 pub mod engine_state;
@@ -1374,6 +1375,15 @@ pub enum Plan {
         /// 是否允许覆盖已有目标文件（缺省 `false`）。
         overwrite: bool,
     },
+    /// `yeban_export_musicxml` 的 cue-sheet 形态（`format=cueSheetText|CueSheetCsv`）。
+    ExportCueSheet {
+        /// 规划好的 cue-sheet 文本产物。
+        export: Box<cue_sheet::CueSheetArtifact>,
+        /// 可选落盘目标。
+        path: Option<PathBuf>,
+        /// 是否允许覆盖已有目标。
+        overwrite: bool,
+    },
     /// `yeban_import_midi` [MCP-TOOL-EXT-IMPORT-MIDI]
     ImportMidi(Box<import_midi::MidiImport>),
     /// `yeban_import_musicxml` [MCP-TOOL-EXT-IMPORT-MUSICXML]
@@ -1565,6 +1575,7 @@ impl Plan {
             Self::ImportAudio { .. } => "import_audio",
             Self::ExportMidi { .. } => "export_midi",
             Self::ExportMusicxml { .. } => "export_musicxml",
+            Self::ExportCueSheet { .. } => "export_musicxml",
             Self::ImportMidi(_) => "import_midi",
             Self::ImportMusicxml(_) => "import_musicxml",
             Self::LoadSfz { .. } => "load_sfz",
@@ -1640,6 +1651,7 @@ impl Plan {
             | Self::SavePreset { .. }
             | Self::ExportMidi { .. }
             | Self::ExportMusicxml { .. }
+            | Self::ExportCueSheet { .. }
             | Self::LoadSfz { .. }
             | Self::RenderSfzWav { .. }
             | Self::SampleEdit(_)
@@ -1717,6 +1729,7 @@ impl Plan {
             | Self::SavePreset { .. }
             | Self::ExportMidi { .. }
             | Self::ExportMusicxml { .. }
+            | Self::ExportCueSheet { .. }
             | Self::LoadSfz { .. }
             | Self::RenderSfzWav { .. }
             | Self::SampleEdit(_)
@@ -1974,6 +1987,7 @@ impl Plan {
             | Self::SavePreset { .. }
             | Self::ExportMidi { .. }
             | Self::ExportMusicxml { .. }
+            | Self::ExportCueSheet { .. }
             | Self::LoadSfz { .. }
             | Self::RenderSfzWav { .. }
             | Self::SampleEdit(_)
@@ -2460,6 +2474,13 @@ impl Plan {
                 preview.insert("result".to_owned(), data);
             }
             Self::ExportMusicxml { export, .. } => {
+                let data = export.data();
+                if let Value::Object(fields) = data.clone() {
+                    preview.extend(fields);
+                }
+                preview.insert("result".to_owned(), data);
+            }
+            Self::ExportCueSheet { export, .. } => {
                 let data = export.data();
                 if let Value::Object(fields) = data.clone() {
                     preview.extend(fields);
@@ -5051,6 +5072,7 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         notes::reject_duplicate_lane_targets(&track_id, &note_ops)?;
         notes::reject_duplicate_scene_targets(&note_ops)?;
         notes::reject_duplicate_placement_fades(&note_ops)?;
+        notes::reject_duplicate_placement_cues(&note_ops)?;
         notes::reject_duplicate_routing_gains(&note_ops)?;
         notes::reject_conflicting_pitch_shape_writes(&note_ops)?;
         transform_warnings = notes::pitch_transform_summaries(project, &clip_id, &note_ops)?;
@@ -9478,7 +9500,34 @@ fn plan_export_midi(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
 /// `yeban_export_musicxml`：把活跃工程交给 `yeban-midi` 的**共享**映射层写 MusicXML 文本。
 fn plan_export_musicxml(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let project = require_active(domain)?;
-    let mut export = export_musicxml::plan(project)?;
+    let format_raw = arg_str(call, "format").unwrap_or("musicxml");
+    enum Choice {
+        Musicxml(Box<export_musicxml::MusicXmlExportArtifact>),
+        CueSheet(Box<cue_sheet::CueSheetArtifact>),
+    }
+    let (mut choice, extension) = if format_raw == "musicxml" {
+        (
+            Choice::Musicxml(Box::new(export_musicxml::plan(project)?)),
+            yeban_midi::musicxml_export::MUSICXML_EXPORT_EXTENSION,
+        )
+    } else {
+        let Some(format) = cue_sheet::CueSheetFormat::parse(format_raw) else {
+            return Err(fault_json!(
+                invalid_param,
+                format!(
+                    "不支持的导出格式 `{format_raw}`；可用：musicxml（缺省）、cueSheetText、cueSheetCsv"
+                ),
+                "reason": "unsupportedExportFormat",
+                "field": "format",
+                "received": format_raw,
+                "supported": ["musicxml", "cueSheetText", "cueSheetCsv"],
+            ));
+        };
+        (
+            Choice::CueSheet(Box::new(cue_sheet::plan(project, format))),
+            format.extension(),
+        )
+    };
     let overwrite = arg_bool(call, "overwrite", false);
     let path = match arg_str(call, "path") {
         Some(raw) if raw.trim().is_empty() => {
@@ -9491,18 +9540,37 @@ fn plan_export_musicxml(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault>
         }
         Some(raw) => {
             let path = PathBuf::from(raw);
-            // T-FIX-2018801：导出为纯 XML 文本，只接受 `.musicxml` 后缀
-            // （共享门禁点名实际后缀）；目标已存在拒绝覆盖（与 CLI 同口径）。
-            if let Some(rejection) =
-                yeban_midi::musicxml_export::musicxml_export_extension_rejection(&path)
-            {
-                return Err(Fault::invalid_param_msg(rejection));
+            if matches!(choice, Choice::Musicxml(_)) {
+                // T-FIX-2018801：MusicXML 只接受 `.musicxml` 后缀（共享门禁点名实际后缀）。
+                if let Some(rejection) =
+                    yeban_midi::musicxml_export::musicxml_export_extension_rejection(&path)
+                {
+                    return Err(Fault::invalid_param_msg(rejection));
+                }
+            } else {
+                let actual = path
+                    .extension()
+                    .and_then(|value| value.to_str())
+                    .unwrap_or("");
+                if !actual.eq_ignore_ascii_case(extension) {
+                    return Err(fault_json!(
+                        invalid_param,
+                        format!(
+                            "cue-sheet 导出后缀不匹配：格式要求 `.{extension}`，实际路径 `{}`",
+                            path.display()
+                        ),
+                        "reason": "exportExtensionMismatch",
+                        "field": "path",
+                        "expectedExtension": format!(".{extension}"),
+                        "actualExtension": actual,
+                    ));
+                }
             }
             store::guard_file_output_with_sandbox(
                 &path,
                 Some(domain.active_path().expect("require_active 已保证")),
                 domain.export_sandbox_project_path(),
-                yeban_midi::musicxml_export::MUSICXML_EXPORT_EXTENSION,
+                extension,
             )?;
             if let Some(parent) = path.parent()
                 && !parent.as_os_str().is_empty()
@@ -9518,15 +9586,25 @@ fn plan_export_musicxml(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault>
             if !overwrite {
                 store::ensure_export_target_absent(&path)?;
             }
-            export.land_path = Some(path.clone());
+            match &mut choice {
+                Choice::Musicxml(export) => export.land_path = Some(path.clone()),
+                Choice::CueSheet(export) => export.land_path = Some(path.clone()),
+            }
             Some(path)
         }
         None => None,
     };
-    Ok(Plan::ExportMusicxml {
-        export: Box::new(export),
-        path,
-        overwrite,
+    Ok(match choice {
+        Choice::Musicxml(export) => Plan::ExportMusicxml {
+            export,
+            path,
+            overwrite,
+        },
+        Choice::CueSheet(export) => Plan::ExportCueSheet {
+            export,
+            path,
+            overwrite,
+        },
     })
 }
 
@@ -10156,6 +10234,7 @@ pub fn commit_model_of(plan: &Plan) -> &'static str {
         | Plan::SavePreset { .. }
         | Plan::ExportMidi { .. }
         | Plan::ExportMusicxml { .. }
+        | Plan::ExportCueSheet { .. }
         | Plan::RenderSfzWav { .. }
         | Plan::AraRender { .. }
         | Plan::ExportStems { .. }
@@ -10416,6 +10495,25 @@ fn apply_plan_model(domain: &mut Domain, plan: Plan) -> Result<ToolResponse, Fau
                 let mut data = export.data();
                 attach_export_pending_disclosure(domain, &mut data);
                 apply_export_artifact(&path, export.xml.as_bytes(), data)
+            }
+            None => {
+                let mut data = export.data();
+                attach_export_pending_disclosure(domain, &mut data);
+                Ok(ToolResponse::success(data))
+            }
+        },
+        Plan::ExportCueSheet {
+            export,
+            path,
+            overwrite,
+        } => match path {
+            Some(path) => {
+                if !overwrite {
+                    store::ensure_export_target_absent(&path)?;
+                }
+                let mut data = export.data();
+                attach_export_pending_disclosure(domain, &mut data);
+                apply_export_artifact(&path, export.content.as_bytes(), data)
             }
             None => {
                 let mut data = export.data();

@@ -1,0 +1,282 @@
+//! 舞台 cue 表导出：按显示轨序汇总 `sections` 与每一条 placement 的 cue 身份、
+//! 片段名、起播点、淡入淡出与音轨电平，输出 text / CSV 文本。
+
+use std::path::PathBuf;
+
+use serde_json::{Value, json};
+
+use yeban_model::{AssetHash, EntityId, YebanProjectV1};
+
+/// 支持的 cue-sheet 导出格式。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CueSheetFormat {
+    /// 人读文本。
+    Text,
+    /// RFC 4180 CSV（section 行 + cue 行）。
+    Csv,
+}
+
+impl CueSheetFormat {
+    /// 从 `yeban_export_musicxml.format` 解析；未知值返回 `None`（调用方响亮拒绝）。
+    #[must_use]
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw {
+            "cueSheetText" => Some(Self::Text),
+            "cueSheetCsv" => Some(Self::Csv),
+            _ => None,
+        }
+    }
+
+    /// 落盘后缀（不含点）。
+    #[must_use]
+    pub const fn extension(self) -> &'static str {
+        match self {
+            Self::Text => "txt",
+            Self::Csv => "csv",
+        }
+    }
+
+    /// 响应里的规范格式名。
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Text => "text",
+            Self::Csv => "csv",
+        }
+    }
+}
+
+/// 一次 cue-sheet 导出的已规划文本产物。
+#[derive(Debug)]
+pub struct CueSheetArtifact {
+    /// 已编码 UTF-8 文本。
+    pub content: String,
+    /// 规范格式。
+    pub format: CueSheetFormat,
+    /// 场景段落数（即使某段没有摆放也计入并在导出中列出）。
+    pub sections: u64,
+    /// 摆放（cue）条数。
+    pub cues: u64,
+    /// 文本 SHA-256。
+    pub sha256: String,
+    /// 可选落盘目标。
+    pub land_path: Option<PathBuf>,
+}
+
+impl CueSheetArtifact {
+    /// 工具结果的 `data` 载荷。
+    #[must_use]
+    pub fn data(&self) -> Value {
+        let mut data = json!({
+            "format": self.format.as_str(),
+            "sections": self.sections,
+            "cues": self.cues,
+            "bytes": self.content.len(),
+            "encoding": "utf-8",
+            "content": self.content,
+            "sha256": self.sha256,
+            "readOnly": self.land_path.is_none(),
+        });
+        if let Some(path) = &self.land_path {
+            data["path"] = Value::from(path.display().to_string());
+            data["inline"] = Value::from(false);
+            data["landed"] = Value::from(true);
+        } else {
+            data["inline"] = Value::from(true);
+            data["landed"] = Value::from(false);
+        }
+        data
+    }
+}
+
+struct CueRow {
+    section_index: Option<usize>,
+    track_index: usize,
+    track_name: String,
+    track_gain_db: f32,
+    placement_id: EntityId,
+    clip_name: String,
+    start_tick: u64,
+    start_seconds: f64,
+    fade_in_ticks: u64,
+    fade_out_ticks: u64,
+    cue_number: String,
+    cue_name: String,
+    cue_notes: String,
+    standby: bool,
+}
+
+fn csv_escape(raw: &str) -> String {
+    if raw.contains([',', '"', '\n', '\r']) {
+        format!("\"{}\"", raw.replace('"', "\"\""))
+    } else {
+        raw.to_owned()
+    }
+}
+
+fn text_escape(raw: &str) -> String {
+    raw.replace('\\', "\\\\")
+        .replace('\n', "\\n")
+        .replace('\r', "\\r")
+}
+
+/// 规划 cue-sheet 文本（不碰磁盘、不改工程）。
+#[must_use]
+pub fn plan(project: &YebanProjectV1, format: CueSheetFormat) -> CueSheetArtifact {
+    let mut sections: Vec<_> = project.sections.values().collect();
+    sections.sort_by_key(|section| (section.start_tick, section.id));
+    let section_names: Vec<&str> = sections.iter().map(|s| s.name.as_str()).collect();
+
+    let mut rows = Vec::new();
+    for (track_index, track_id) in project.display_track_ids().into_iter().enumerate() {
+        let Some(track) = project.tracks.get(&track_id) else {
+            continue;
+        };
+        for placement in track.clips.values() {
+            let clip_name = project
+                .clip_pool
+                .get(&placement.clip_id)
+                .map(|entry| entry.name.clone())
+                .unwrap_or_default();
+            let cue = project
+                .placement_cues
+                .get(&placement.id)
+                .cloned()
+                .unwrap_or_default();
+            let section_index = sections.iter().position(|s| {
+                placement.start_tick >= s.start_tick && placement.start_tick < s.end_tick
+            });
+            rows.push(CueRow {
+                section_index,
+                track_index,
+                track_name: track.name.clone(),
+                track_gain_db: track.volume_db,
+                placement_id: placement.id,
+                clip_name,
+                start_tick: placement.start_tick,
+                start_seconds: placement.start_tick as f64 / yeban_model::PPQ as f64 * 60.0
+                    / project.bpm.max(f64::EPSILON),
+                fade_in_ticks: placement.fade_in_ticks.unwrap_or(0),
+                fade_out_ticks: placement.fade_out_ticks.unwrap_or(0),
+                cue_number: cue.number,
+                cue_name: cue.name,
+                cue_notes: cue.notes,
+                standby: cue.standby,
+            });
+        }
+    }
+    rows.sort_by_key(|row| (row.start_tick, row.track_index, row.placement_id));
+
+    let mut out = String::new();
+    if format == CueSheetFormat::Csv {
+        out.push_str("kind,section,sectionStartTick,sectionEndTick,cueNumber,cueName,notes,standby,track,clipName,startTick,startSeconds,fadeInTicks,fadeOutTicks,gainDb\n");
+        for section in &sections {
+            let fields = [
+                "section".to_owned(),
+                csv_escape(&section.name),
+                section.start_tick.to_string(),
+                section.end_tick.to_string(),
+                String::new(),
+                String::new(),
+                String::new(),
+                String::new(),
+                String::new(),
+                String::new(),
+                String::new(),
+                String::new(),
+                String::new(),
+                String::new(),
+                String::new(),
+            ];
+            out.push_str(&fields.join(","));
+            out.push('\n');
+        }
+        for row in &rows {
+            let section_name = row
+                .section_index
+                .map(|index| section_names[index])
+                .unwrap_or("");
+            let fields = [
+                "cue".to_owned(),
+                csv_escape(section_name),
+                row.section_index
+                    .map(|index| sections[index].start_tick.to_string())
+                    .unwrap_or_default(),
+                row.section_index
+                    .map(|index| sections[index].end_tick.to_string())
+                    .unwrap_or_default(),
+                csv_escape(&row.cue_number),
+                csv_escape(&row.cue_name),
+                csv_escape(&row.cue_notes),
+                row.standby.to_string(),
+                csv_escape(&row.track_name),
+                csv_escape(&row.clip_name),
+                row.start_tick.to_string(),
+                format!("{:.3}", row.start_seconds),
+                row.fade_in_ticks.to_string(),
+                row.fade_out_ticks.to_string(),
+                format!("{:.1}", row.track_gain_db),
+            ];
+            out.push_str(&fields.join(","));
+            out.push('\n');
+        }
+    } else {
+        out.push_str("Yeban Cue Sheet\n");
+        out.push_str(&format!("Title: {}\n", project.title));
+        out.push_str(&format!("BPM: {:.3}\n", project.bpm));
+        out.push_str(&format!("Sections: {}\n", sections.len()));
+        for section in &sections {
+            out.push_str(&format!(
+                "  - {} startTick={} endTick={}\n",
+                section.name, section.start_tick, section.end_tick
+            ));
+        }
+        out.push_str(&format!("Cues: {}\n", rows.len()));
+        for (index, row) in rows.iter().enumerate() {
+            let section_name = row
+                .section_index
+                .map(|idx| section_names[idx])
+                .unwrap_or("");
+            let number = if row.cue_number.is_empty() {
+                "-"
+            } else {
+                row.cue_number.as_str()
+            };
+            let name = if row.cue_name.is_empty() {
+                row.clip_name.as_str()
+            } else {
+                row.cue_name.as_str()
+            };
+            out.push_str(&format!(
+                "  {}. #{} | {} | clip={} | track={} | placement={} | section={} | startTick={} start={:.3}s | fadeIn={} fadeOut={} | gain={:.1}dB | standby={}",
+                index + 1,
+                number,
+                text_escape(name),
+                text_escape(&row.clip_name),
+                text_escape(&row.track_name),
+                row.placement_id,
+                text_escape(section_name),
+                row.start_tick,
+                row.start_seconds,
+                row.fade_in_ticks,
+                row.fade_out_ticks,
+                row.track_gain_db,
+                row.standby,
+            ));
+            if !row.cue_notes.is_empty() {
+                out.push_str(&format!(" | notes={}", text_escape(&row.cue_notes)));
+            }
+            out.push('\n');
+        }
+    }
+
+    let sha256 = AssetHash::of_bytes(out.as_bytes()).as_str().to_owned();
+    CueSheetArtifact {
+        sections: sections.len() as u64,
+        cues: rows.len() as u64,
+        content: out,
+        format,
+        sha256,
+        land_path: None,
+    }
+}
