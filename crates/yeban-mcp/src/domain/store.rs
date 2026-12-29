@@ -119,6 +119,8 @@ pub struct LoadedProject {
     pub embedded_presets: Vec<(String, Vec<u8>)>,
     /// 容器里 `proposals.json` 恢复出的**未合并**提案集（T-FIX-43）；
     pub proposals: BTreeMap<EntityId, super::proposal::Proposal>,
+    /// 装载期说明（未知字段、排序归一化等）；打开回执必须原样响亮带出。
+    pub load_notes: Vec<String>,
 }
 
 /// 这份字节有没有 ZIP 结构（三种签名：local header / EOCD / data descriptor）。
@@ -699,6 +701,7 @@ fn load_container_with_migration(
             assets: archive.assets.into_iter().collect(),
             embedded_presets: archive.embedded_presets,
             proposals,
+            load_notes: archive.load_notes,
         }),
         migration,
     })

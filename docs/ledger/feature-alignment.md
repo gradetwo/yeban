@@ -1,4 +1,4 @@
-# 四方对齐矩阵（系统 / GUI / MCP / TUI，129 行）
+# 四方对齐矩阵（系统 / GUI / MCP / TUI，130 行）
 
 > **一句话定位**：这份文件回答**唯一**一个问题 ——
 > **"某个功能在系统侧实现了没有、在 GUI 侧暴露了没有、在 MCP 侧暴露了没有、在 TUI 侧暴露了没有，四者错位在哪、为什么、谁来补、什么时候补"**。
@@ -35,12 +35,12 @@
 - 系统+GUI+TUI（MCP无）：9 行
 - 系统+MCP+TUI（GUI无）：3 行
 - 系统+GUI（MCP、TUI无）：9 行
-- 系统+MCP（GUI、TUI无）：10 行
+- 系统+MCP（GUI、TUI无）：11 行
 - 系统+TUI（GUI、MCP无）：0 行
 - 仅系统：12 行
 - 仅计划（系统也未实现）：4 行
 - 前端独有（系统没有）：1 行
-- **合计：129 行**
+- **合计：130 行**
 
 > ⚠ 只改表格不改这一节 ⇒ `check_feature_alignment.py` 立刻变红（第 4 条判据）。数字要么能被命令复核，要么别写。
 
@@ -263,6 +263,7 @@
 
 | 夜半原生预制：列出预制（`yeban_list_presets`） | 已实现｜`crates/yeban-mcp/src/domain/preset.rs`（`list_presets_json`：工厂预制 `include_str!` 内嵌 + 用户库读盘，坏文件逐条跳过并计数）；MCP 侧装配在 `crates/yeban-mcp/src/tools.rs`（`yeban_list_presets`） | 有｜「文件 → 原生预设库...」→ `crates/yeban-app/ui/dialogs/preset_library.slint`（行模型 `PresetRowData`）+ `host::wire_preset_library` 的列出腿（`rows()` 从 `list_presets_json("all", None)` 投影） | 有｜`yeban_list_presets`（`kind` / `instrument`，均可选） | 有｜`:preset list`（`crates/yeban-tui/src/app.rs:3374` `preset_list`，走同一份 `list_presets_json("all", None)`；命令分发 `app.rs:8285`、帮助行 `app.rs:7862`） | 原因：—；计划：—；状态：四方齐全（TUI 面登记订正，审计 R1883-4 F1，T-FIX-2020123） |
 | 夜半原生预制：应用预制（`yeban_apply_preset`） | 已实现｜`crates/yeban-mcp/src/domain/preset.rs`（`build_apply_ops`：`Preset: …` 设备 + 只改已有发送边 + 宏整组重绑定后 `Op::SetTrackMacros` 整体替换（空宏预制清掉轨上已有宏、映射槽越界整次应用响亮失败，无跳过宏计数） + `Op::SetTrackPreset` 写 `previous` 快照）；模型侧 `crates/yeban-model/src/preset.rs`（`Preset::parse`，64 KiB 上限与 major 拒绝）+ `crates/yeban-model/src/ops.rs`（`Op::SetTrackPreset`） | 有｜同一面板行尾「应用」→ `preset::build_apply_ops`（与 MCP 同一构造，缺省五类）+ `UndoPort::commit_ops` | 有｜`yeban_apply_preset`（`trackId` / `presetId` 必填；`categories` / `autoMerge` / `mergeCommitMessage` 可选；走提案路径） | 有｜`:preset apply <id>`（`crates/yeban-tui/src/app.rs:3399` `preset_apply`，走同一份 `build_apply_ops`，六类全开） | 原因：—；计划：—；状态：四方齐全（TUI 面登记订正，审计 R1883-4 F1，T-FIX-2020123） |
+| 曲风制作配方查询/应用（`yeban_genre_recipe`） | 已实现｜`crates/yeban-theory/src/genre.rs`（53 条 `GENRE_SOUND_RECIPES`）+ `crates/yeban-mcp/src/domain/mod.rs`（list 过滤 / apply 写 BPM 中值与命名起步轨） | 无｜启动选择器只有模板 genre 字段，无配方清单/应用入口 | 有｜`yeban_genre_recipe`（`action` / `recipeId` / `query`，均可选） | 无｜无对应命令 | 原因：此前配方库零入口，T-FIX-2020270 先补 MCP 出口；计划：GUI/TUI 入口另行排期；状态：PENDING |
 | 夜半原生预制：另存预制（`yeban_save_preset`） | 已实现｜`crates/yeban-mcp/src/domain/preset.rs`（`build_save_preset` 纯构造 + `write_user_preset_file` 写用户库；同名响亮拒绝）；领域侧 `Plan::SavePreset`（`crates/yeban-mcp/src/domain/mod.rs`：写盘在 `apply`，`dryRun` 不写盘） | 有｜同一面板名字输入 + 「另存当前轨为预制」→ `preset::build_save_preset` + `write_user_preset_file`（同名未覆盖时 `Conflict` 原文回面板；GUI 不提供 `overwrite`） | 有｜`yeban_save_preset`（`trackId` / `name` 必填；`scope` / `overwrite` 可选） | 有｜`:preset save <名>`（`crates/yeban-tui/src/app.rs:3450` `preset_save`，走同一份 `build_save_preset` + `write_user_preset_file`；**作用域恒为 `track`**（`app.rs:3456`），与面板按轨内容定作用域、MCP 缺省 `instrument` 分叉） | 原因：—；计划：—；状态：四方齐全（TUI 面登记订正，审计 R1883-4 F1，T-FIX-2020123） |
 | 夜半原生预制：旁通预制（`yeban_preset_bypass`） | 已实现｜`crates/yeban-mcp/src/domain/preset.rs`（`build_bypass_ops`：旁通恢复 `previous` 快照，只旁通处理、不换乐器；取消旁通按当前预制重新应用） | 有｜同一面板顶部「旁通当前轨预制」→ `preset::build_bypass_ops`（旁通恢复 `previous`；取消旁通按当前预制重新应用） | 有｜`yeban_preset_bypass`（`trackId` / `bypassed` 必填；`autoMerge` / `mergeCommitMessage` 可选；走提案路径） | 有｜`:preset bypass on/off`（`crates/yeban-tui/src/app.rs:3477` `preset_bypass`，走同一份 `build_bypass_ops`） | 原因：—；计划：—；状态：四方齐全（TUI 面登记订正，审计 R1883-4 F1，T-FIX-2020123） |
 | 夜半原生预制：重命名预制（无 MCP 工具） | 已实现｜`crates/yeban-mcp/src/domain/preset.rs:3013`（`rename_user_preset`：仅 `user:`、空名与撞名拒绝；旧记 :3002） | 有｜同一面板行内改名（`crates/yeban-app/ui/dialogs/preset_library.slint:494` `preset-rename-{index}`）+ `crates/yeban-app/src/host/exports_library.rs:3704`（`on_preset_rename`，内嵌副本名字同步；旧记 :3612） | 无｜MCP 只有列出、应用、另存、旁通四个预制工具（`crates/yeban-mcp/src/tools.rs:65`），无重命名工具 | 无｜`:preset` 无重命名子命令 | 原因：GUI 独占负边界登记（审计 R1883-4 F5）；计划：—；状态：有意不做（GUI 独占负边界登记，T-FIX-2020123） |

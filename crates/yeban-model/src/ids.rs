@@ -80,11 +80,17 @@ impl FromStr for EntityId {
     type Err = ModelError;
 
     fn from_str(s: &str) -> Result<Self, Self::Err> {
-        ulid::Ulid::from_string(s)
-            .map(Self)
-            .map_err(|_| ModelError::InvalidEntityId {
-                value: s.to_owned(),
-            })
+        // `ulid` 3.0 的 `base32::decode` 把 26*5=130 bit 直接左移塞进 u128；
+        // 首字符 > '7' 时最高 2 bit 被静默丢弃，`VJ79...` 会被当作 `3J79...`。
+        // 这会让 addTrack 建出另一个规范 id、调用方按原字符串回查得到 0 条。
+        // ULID 128 bit 的规范首字符只能是 '0'..='7'（小写路径同样限数字前缀）。
+        let canonical_prefix = matches!(s.as_bytes().first(), Some(b'0'..=b'7'));
+        if canonical_prefix && let Ok(parsed) = ulid::Ulid::from_string(s) {
+            return Ok(Self(parsed));
+        }
+        Err(ModelError::InvalidEntityId {
+            value: s.to_owned(),
+        })
     }
 }
 
@@ -318,4 +324,40 @@ fn is_lower_hex_256(value: &str) -> bool {
         && value
             .bytes()
             .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+
+#[cfg(test)]
+mod entity_id_overflow_tests {
+    use super::EntityId;
+
+    #[test]
+    fn rejects_ulid_text_that_would_overflow_u128_and_alias_another_id() {
+        // 首字符 V (=31) 的 130-bit 解码会丢最高 2 bit，旧实现会静默变成 3J79...
+        let overflow = "VJ79RZHMZRTX47KR6P61TYKKVR";
+        assert!(
+            overflow.parse::<EntityId>().is_err(),
+            "首字符 > '7' 的 26 字符文本不是规范 ULID，必须拒绝而不是包装成另一个 id"
+        );
+        let canonical = "3J79RZHMZRTX47KR6P61TYKKVR";
+        assert_eq!(
+            canonical
+                .parse::<EntityId>()
+                .expect("canonical ULID")
+                .to_canonical_string(),
+            canonical,
+            "合法的同值规范文本仍须解析"
+        );
+    }
+
+    #[test]
+    fn accepts_lowercase_ulid_with_canonical_prefix() {
+        let lower = "01j8zq00000000000000000001";
+        assert_eq!(
+            lower
+                .parse::<EntityId>()
+                .expect("lowercase ULID")
+                .to_canonical_string(),
+            "01J8ZQ00000000000000000001"
+        );
+    }
 }

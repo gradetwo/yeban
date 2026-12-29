@@ -447,3 +447,131 @@ fn high_gain_proposal_emits_headroom_warning() {
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+fn write_pcm16_mono_wav(path: &std::path::Path, sample_rate: u32, frames: u32) {
+    let data_len = frames * 2;
+    let mut bytes = Vec::with_capacity(44 + data_len as usize);
+    bytes.extend_from_slice(b"RIFF");
+    bytes.extend_from_slice(&(36 + data_len).to_le_bytes());
+    bytes.extend_from_slice(b"WAVEfmt ");
+    bytes.extend_from_slice(&16u32.to_le_bytes());
+    bytes.extend_from_slice(&1u16.to_le_bytes());
+    bytes.extend_from_slice(&1u16.to_le_bytes());
+    bytes.extend_from_slice(&sample_rate.to_le_bytes());
+    bytes.extend_from_slice(&(sample_rate * 2).to_le_bytes());
+    bytes.extend_from_slice(&2u16.to_le_bytes());
+    bytes.extend_from_slice(&16u16.to_le_bytes());
+    bytes.extend_from_slice(b"data");
+    bytes.extend_from_slice(&data_len.to_le_bytes());
+    bytes.resize(44 + data_len as usize, 0);
+    std::fs::write(path, bytes).expect("write wav");
+}
+
+#[test]
+fn import_audio_ten_runs_place_all_clips_and_report_counts_shall_not_silently_alias_ulid() {
+    let dir = scratch_dir("import-placement-consistency");
+    let wav = dir.join("voice.wav");
+    write_pcm16_mono_wav(&wav, 48_000, 4_800);
+
+    // 1) 非规范首字符 ULID 不得被静默取模成另一个实体 id。
+    let mut bad_domain = Domain::new();
+    let bad_path = dir.join("bad.yeban");
+    let _ = run_tool(
+        &mut bad_domain,
+        "yeban_open_project",
+        json!({ "path": bad_path.to_string_lossy(), "create": true, "seed": { "trackCount": 0 } }),
+    );
+    let overflow_tid = "VJ79RZHMZRTX47KR6P61TYKKVR";
+    let _ = plan_error(
+        &bad_domain,
+        "yeban_edit_notes",
+        json!({
+            "autoMerge": true,
+            "ops": [{ "kind": "addTrack", "name": "Voice", "trackKind": "Audio", "trackId": overflow_tid }]
+        }),
+    );
+    let bad_query = run_tool(
+        &mut bad_domain,
+        "yeban_query_project",
+        json!({ "fields": ["tracks"] }),
+    );
+    assert!(
+        bad_query["project"]["tracks"]["3J79RZHMZRTX47KR6P61TYKKVR"].is_null(),
+        "超范围 ULID 必须被拒绝，不能静默变成 3J79...: {bad_query}"
+    );
+    let _ = run_tool(
+        &mut bad_domain,
+        "yeban_close_project",
+        json!({ "saveFirst": false }),
+    );
+
+    // 2) 同脚本连跑 10 次：每次 10 条 import 全部落轨，返回值与 query 回读一致。
+    let tid = "3J79RZHMZRTX47KR6P61TYKKVR";
+    for rep in 0..10 {
+        let path = dir.join(format!("run{rep}.yeban"));
+        let mut domain = Domain::new();
+        let _ = run_tool(
+            &mut domain,
+            "yeban_open_project",
+            json!({ "path": path.to_string_lossy(), "create": true, "seed": { "trackCount": 0 } }),
+        );
+        let _ = run_tool(
+            &mut domain,
+            "yeban_edit_notes",
+            json!({
+                "autoMerge": true,
+                "ops": [{ "kind": "addTrack", "name": "Voice", "trackKind": "Audio", "trackId": tid }]
+            }),
+        );
+        let mut placement_ids = Vec::new();
+        for i in 0..10u64 {
+            let data = run_tool(
+                &mut domain,
+                "yeban_import_audio",
+                json!({
+                    "path": wav.to_string_lossy(),
+                    "name": format!("v{i}"),
+                    "license": "CC0-1.0",
+                    "trackId": tid,
+                    "startTick": i * 96_000,
+                    "durationTicks": 96_000,
+                }),
+            );
+            let pid = data["placementId"]
+                .as_str()
+                .expect("最终响应必须含 placementId");
+            assert_eq!(data["placement"]["placementId"], json!(pid), "{data}");
+            assert_eq!(data["placement"]["placed"], json!(true), "{data}");
+            assert_eq!(
+                data["placementCount"],
+                json!(i as usize + 1),
+                "第 {} 条 import 的 placementCount 必须等于目标轨当前摆放数: {data}",
+                i + 1
+            );
+            assert_eq!(data["applied"], json!(true), "{data}");
+            placement_ids.push(pid.to_owned());
+        }
+        let query = run_tool(
+            &mut domain,
+            "yeban_query_project",
+            json!({ "fields": ["tracks"] }),
+        );
+        let track = &query["project"]["tracks"][tid];
+        let clips = track["clips"]
+            .as_object()
+            .expect("目标音轨 clips 必须是对象");
+        assert_eq!(clips.len(), 10, "rep {rep} 必须 10 条全部落轨: {track}");
+        for pid in &placement_ids {
+            assert!(
+                clips.contains_key(pid),
+                "rep {rep} 缺少摆放 {pid}: {clips:?}"
+            );
+        }
+        let _ = run_tool(
+            &mut domain,
+            "yeban_close_project",
+            json!({ "saveFirst": false }),
+        );
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}

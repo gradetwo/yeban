@@ -1446,13 +1446,23 @@ fn nested_unknown_field_paths(
     ) {
         match (original, reserialized) {
             (serde_json::Value::Object(orig), serde_json::Value::Object(reser)) => {
+                // 直接位于 `tracks.<id>` 下时，`inputChannels` 是 `input_channels`
+                // 的 serde 别名：装载后规范化为下划线名，不应被差分误判成未知字段。
+                let in_track_object = path.starts_with("tracks.")
+                    && path.bytes().filter(|byte| *byte == b'.').count() == 1
+                    && !path.contains('[');
                 for (key, value) in orig {
+                    let reser_key = if in_track_object && key == "inputChannels" {
+                        "input_channels"
+                    } else {
+                        key.as_str()
+                    };
                     let mark = path.len();
                     if !path.is_empty() {
                         path.push('.');
                     }
                     path.push_str(key);
-                    match reser.get(key) {
+                    match reser.get(reser_key) {
                         Some(reser_value) => walk(value, reser_value, path, out, total),
                         None if !trivial(value) => {
                             *total += 1;

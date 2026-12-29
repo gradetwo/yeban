@@ -3085,8 +3085,8 @@ fn spawn_recovery_scan_mode(
 pub fn retarget_autosave_target(ui: &MainWindow, path: &std::path::Path) {
     if crate::autosave::is_recovery_session_path(path) {
         cancel_pending_recovery_scan(ui);
-        crate::autosave::set_current_target(None);
-        if crate::autosave::current_recovered_draft().is_some() {
+        if let Some(original) = crate::autosave::recovery_original_project_path(path) {
+            crate::autosave::set_current_target(Some(original));
             clear_autosave_pause_status(ui);
             announce_autosave_notice(
                 ui,
@@ -3095,6 +3095,7 @@ pub fn retarget_autosave_target(ui: &MainWindow, path: &std::path::Path) {
                 ),
             );
         } else {
+            crate::autosave::set_current_target(None);
             announce_autosave_notice(
                 ui,
                 format!(
@@ -3539,7 +3540,14 @@ pub fn wire_autosave_and_recovery_with_runtime(
                     // keep dirty guard unsaved so closing prompts to save.
                     ui.set_save_succeeded(false);
                     ui.set_save_status(
-                        crate::tr!("已恢复未保存草稿（请立即保存）").into(),
+                        if crate::autosave::recovery_original_project_path(&path).is_some() {
+                            crate::tr!("已恢复未保存草稿（请立即保存）")
+                        } else {
+                            crate::tr!(
+                                "当前会话是从草稿恢复的，还没有磁盘落点，请先「保存」或「另存为」"
+                            )
+                        }
+                        .into(),
                     );
                 }
                 let weak_cleanup = ui.as_weak();

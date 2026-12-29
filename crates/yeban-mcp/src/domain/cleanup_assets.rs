@@ -277,6 +277,7 @@ mod tests {
                 assets,
                 proposals: BTreeMap::new(),
                 ephemeral_sample_copy: false,
+                load_notes: Vec::new(),
             })
             .expect("seed session");
 

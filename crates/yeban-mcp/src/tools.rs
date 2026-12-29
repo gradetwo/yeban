@@ -22,13 +22,13 @@ pub const INCLUDE_OPS_PARAM: &str = "includeOps";
 pub const COMMIT_MODEL_KEY: &str = "commitModel";
 
 /// 工具集规模（规范表格的 10 个 + `ADR-0001` D45/D46 的扩展 + 插件扫描／装载 2 条 + ARA 4 条 + 伶人 SVS 2 条 + 原生预制 4 条 + 整曲总览 1 条 + OTCP 音高校正 3 条 + 移轨 1 条 + 快照对比 1 条 + 自动相位对齐 1 条 + 鼓机生成 1 条 + 异步母带渲染 2 条）。
-pub const TOOL_COUNT: usize = 60;
+pub const TOOL_COUNT: usize = 61;
 
 /// **规范表格**里的工具数（`MCP-TOOL-001..010`）。
 pub const DOCUMENTED_TOOL_COUNT: usize = 10;
 
 /// 扩展工具数（`MCP-TOOL-EXT-*`）：D45 的撤销入口 2 条 + D46 的三类能力 3 条
-pub const EXTENSION_TOOL_COUNT: usize = 50;
+pub const EXTENSION_TOOL_COUNT: usize = 51;
 
 /// 扩展工具的规范 ID 前缀。
 pub const EXTENSION_SPEC_ID_PREFIX: &str = "MCP-TOOL-EXT-";
@@ -85,6 +85,7 @@ pub const EXTENSION_NAMES: [&str; EXTENSION_TOOL_COUNT] = [
     "slice_audio",
     "polish_vocal",
     "audio_to_midi",
+    "yeban_genre_recipe",
 ];
 
 /// 规范 ID 前缀。
@@ -3979,9 +3980,37 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
             ErrorCode::InvalidParameterRange,
         ],
     },
+    ToolSpec {
+        spec_id: "MCP-TOOL-EXT-GENRE-RECIPE",
+        name: "yeban_genre_recipe",
+        category: ToolCategory::Edit,
+        summary: "曲风制作配方查询/应用（53 条 GENRE_SOUND_RECIPES 的 MCP 出口，ISS-MY85BQPD-676A8B）：`action:list` 只读返回全部/过滤配方（genreId/nameZh/bpmRange/grooveId/synthPreset/bass808Preset/productionTip）；`action:apply` 把指定 recipeId 的推荐 BPM 中值与命名起步音轨写入当前活跃工程（需有活跃工程，返回 applied/bpm/trackId/recipe）。未知 recipeId 返回 INVALID_PARAMETER_RANGE + availableRecipeIds 引导。",
+        scope: Scope::AppAdmin,
+        side_effect: SideEffect::ProjectState,
+        params: &[
+            param("action", "string", false, "`list`（缺省）或 `apply`"),
+            bounded_param(
+                "recipeId",
+                "string",
+                false,
+                "曲风配方 ID（apply 必填；先 action:list 查看）",
+                None,
+                Some(120),
+            ),
+            bounded_param(
+                "query",
+                "string",
+                false,
+                "list 时按 genreId/nameZh 子串过滤",
+                None,
+                Some(200),
+            ),
+        ],
+        errors: &[ErrorCode::InvalidParameterRange, ErrorCode::NoActiveProject],
+    },
 ];
 
-/// 按名查找工具（`const` 数组上的线性查找；60 个元素，无需哈希表）。
+/// 按名查找工具（`const` 数组上的线性查找；61 个元素，无需哈希表）。
 #[must_use]
 pub fn tool(name: &str) -> Option<&'static ToolSpec> {
     TOOLS.iter().find(|spec| spec.name == name)
@@ -4800,7 +4829,7 @@ impl ToolCall {
             None => Map::new(),
         };
         // Transparently resolve `yeban_`-prefixed aliases for the 7 canonical non-prefixed tools
-        // while keeping TOOL_COUNT == 60 unchanged.
+        // while keeping TOOL_COUNT == 61 unchanged.
         let resolved_tool = tool(name).or_else(|| {
             name.strip_prefix("yeban_").and_then(|bare| {
                 matches!(

@@ -155,7 +155,7 @@ MCP 有两形态，共用同一份 \texttt{TOOLS} 注册表与同一个领域实
 
 \subsection{工具数量别信文档里的手抄值}
 
-当前版本注册的领域 MCP 工具数为 \textbf{60 个}（10 个核心文档化工具 + 50 个扩展工具）；精确清单与后续增减仍以 \path{crates/yeban-mcp/src/tools.rs} 的常量与
+当前版本注册的领域 MCP 工具数为 \textbf{61 个}（10 个核心文档化工具 + 51 个扩展工具）；精确清单与后续增减仍以 \path{crates/yeban-mcp/src/tools.rs} 的常量与
 \path{schemas/mcp-tools.schema.json} 的 enum 现读为准。MCP 的 \texttt{yeban\_scan\_plugins} 与 \texttt{yeban\_load\_plugin} 已硬禁用，调用即返回固定错误码 \texttt{vst3GuiOnly}（见第~\ref{ch:tracks-clips}~章插件节）。
 
 MCP 母带渲染的响度面在第~\ref{ch:export-sharing}~章登记：\texttt{normalize} 峰值归一化（满量程、真峰值天花板 $0.0$ dBTP，可与 \texttt{targetLufs} 叠加且先归一化后伺服）、\texttt{suggestedTrimDb} 削波建议、LRA（\texttt{loudnessRangeLu}）与判定词表 \texttt{loudness.verdict}（\texttt{pass}/\texttt{fail}/\texttt{unmeasurable}/\texttt{noTarget}）、\texttt{loudness.gainBound}（\texttt{loudnessTarget}/\texttt{truePeakCeiling}/\texttt{nothingToDo}）。
@@ -206,7 +206,7 @@ MCP 调用失败时，\texttt{result.error.code} 取下表 21 个码之一（权
 \end{longtable}
 \paragraph{\texttt{tools/list} 分页} 不带参数调用 \texttt{tools/list} 一次返回全部工具，响应带 \texttt{total}（工具总数）。传 \texttt{cursor} 或 \texttt{pageSize} 即进入分页：每页 5 条，\texttt{pageSize} 可改页大小（须为 1 到 \texttt{total} 之间的整数）；还有下一页时响应带 \texttt{nextCursor}（形如 \texttt{tools-list:<offset>}，只应原样回传为下一页的 \texttt{cursor}，不要自行拼造）。按 \texttt{nextCursor} 循环取完，直到响应不再带 \texttt{nextCursor}；只取第一页会误以为工具只有一页那么多，总数以 \texttt{total} 为准。
 
-\subsection{60 个工具名索引}
+\subsection{61 个工具名索引}
 下表由脚本自 \path{crates/yeban-mcp/src/tools.rs} 的 \texttt{TOOLS} 注册表（\texttt{tool\_names()}）生成，顺序与注册表一致，工具名原文照录；带 $^\dagger$ 的 7 个工具无 \texttt{yeban\_} 前缀（\texttt{compare\_song\_snapshots}、\texttt{get\_song\_overview}、\texttt{svs\_job}、\texttt{synthesize\_singing}、\texttt{slice\_audio}、\texttt{polish\_vocal}、\texttt{audio\_to\_midi}），调用时不得自行加前缀。 生成命令见本表上方源码注释；精确清单与后续增减仍以上一小节的委托句为准。
 
 \paragraph{SVS 客户端的三个环境变量} \texttt{YEBAN\_SVS\_URL} 是服务地址（缺省 \url{http://127.0.0.1:8000}，末尾斜杠被去掉）；\texttt{YEBAN\_SVS\_API\_KEY} 是 API key 的唯一来源——它不是工具参数，不要往 \texttt{svs\_job} 的入参里塞，空串按未提供处理；\texttt{YEBAN\_SVS\_ALLOW\_INSECURE\_HTTP} 只有设为 \texttt{1} 或 \texttt{true} 才放行非环回的明文 \texttt{http://}，默认拒绝，放行时回执带一条配置级告警，调用方须原样上报。
@@ -214,18 +214,18 @@ MCP 调用失败时，\texttt{result.error.code} 取下表 21 个码之一（权
 \paragraph{MCP 服务端的三条运维变量} \texttt{YEBAN\_MCP\_ROTATE\_TOKEN} 设为 \texttt{1}、\texttt{true} 或 \texttt{yes} 时，在启动或打印令牌前强制轮换（与 \texttt{--rotate-token} 同效）；\texttt{YEBAN\_MCP\_TOKEN\_TTL\_SECS} 是令牌最大复用秒数，超过即自动轮换（命令行 \texttt{--token-ttl-secs} 优先）；\texttt{YEBAN\_MCP\_EXPORT\_ROOT} 非空时作为导出沙箱根，所有导出文件与目录必须落在其内，越界即拒绝，不静默改写到别处。
 % Tool-name index generated from crates/yeban-mcp/src/tools.rs TOOLS registry.
 % Regenerate/check: python3 -c \"import re;src=open('crates/yeban-mcp/src/tools.rs').read();print('\n'.join(n for s,n in re.findall(r'spec_id:\s*\\\"([^\\\"]+)\\\",\s*\n\s*name:\s*\\\"([^\\\"]+)\\\"',src)))\"
-% (60 names, registry order; first 10 core, remaining 50 extension.)
+% (61 names, registry order; first 10 core, remaining 51 extension.)
 \begin{longtable}{@{}p{7.3cm}p{7.3cm}@{}}
-\caption{60 个领域 MCP 工具名索引（注册表顺序）}\label{tab:ch10-tool-index}\\
+\caption{61 个领域 MCP 工具名索引（注册表顺序）}\label{tab:ch10-tool-index}\\
 \multicolumn{2}{@{}l}{\textbf{核心文档化工具（10）}} \\
-\multicolumn{2}{@{}l}{\textbf{60 个领域 MCP 工具名索引（注册表顺序）}} \\
+\multicolumn{2}{@{}l}{\textbf{61 个领域 MCP 工具名索引（注册表顺序）}} \\
 \endfoot
 \texttt{yeban\_open\_project} & \texttt{yeban\_save\_project} \\
 \texttt{yeban\_close\_project} & \texttt{yeban\_query\_project} \\
 \texttt{yeban\_propose\_section} & \texttt{yeban\_edit\_notes} \\
 \texttt{yeban\_set\_macro} & \texttt{yeban\_render\_master} \\
 \texttt{yeban\_merge\_proposal} & \texttt{yeban\_reject\_proposal} \\
-\multicolumn{2}{@{}l}{\textbf{扩展工具（50）}} \\
+\multicolumn{2}{@{}l}{\textbf{扩展工具（51）}} \\
 \texttt{yeban\_undo} & \texttt{yeban\_redo} \\
 \texttt{yeban\_edit\_automation} & \texttt{yeban\_query\_engine\_state} \\
 \texttt{yeban\_import\_audio} & \texttt{yeban\_export\_diagnostics} \\
@@ -251,6 +251,7 @@ MCP 调用失败时，\texttt{result.error.code} 取下表 21 个码之一（权
 \texttt{yeban\_unfreeze\_track} & \texttt{yeban\_cleanup\_unused\_assets} \\
 \texttt{yeban\_import\_beats} & \texttt{slice\_audio}$^\dagger$ \\
 \texttt{polish\_vocal}$^\dagger$ & \texttt{audio\_to\_midi}$^\dagger$ \\
+\texttt{yeban\_genre\_recipe} &  \\
 \end{longtable}
 
 \paragraph{\texttt{yeban\_import\_audio} 上限例外：} MCP 的 \texttt{yeban\_import\_audio} 是更窄的例外入口：读盘上限 512 MiB，且只接受 1--2 声道，3--64 声道在其入口报 \texttt{unsupportedChannelLayout} 并保持工程不变；界面与命令行仍按上表扩展名/内容双查，并受 256 MiB 读盘与解码 64 声道预算约束。异常错配不会静默回退，必在对应阶段响亮报错。

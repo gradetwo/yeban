@@ -1733,7 +1733,7 @@ fn open_project() -> Value {
     with_commit_model(finish(
         envelope(
             "yeban_open_project 成功响应的 data",
-            "`alreadyOpen:true` 是同一工程的幂等重开，此时不重建历史，也不返回 `created` / `historyCommits` / `embeddedPresets` / `seed` / `lockFile`。`missingAudioAssets[]` 非阻断：引用了不在工程索引里的音频资产，逐条给 `asset` 与 `message`。`sample` / `ephemeralSampleCopy` / `tempCopyCleanup` 只出现在 sample-only 临时副本分支。`project` 是稀疏工程摘要。",
+            "`alreadyOpen:true` 是同一工程的幂等重开，此时不重建历史，也不返回 `created` / `historyCommits` / `embeddedPresets` / `seed` / `lockFile`。`missingAudioAssets[]` 非阻断：引用了不在工程索引里的音频资产，逐条给 `asset` 与 `message`。`sample` / `ephemeralSampleCopy` / `tempCopyCleanup` 只出现在 sample-only 临时副本分支。`warnings[]` 原样带出装载期说明（未知顶层/嵌套字段将被丢弃、标记顺序归一化等），`code=projectLoadNote`。`project` 是稀疏工程摘要。",
         ),
         &[
             "opened",
@@ -1786,6 +1786,17 @@ fn open_project() -> Value {
                 }
             },
             "missingAudioAssetCount": {"type": "integer"},
+            "warnings": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "required": ["code", "message"],
+                    "properties": {
+                        "code": {"type": "string", "const": "projectLoadNote"},
+                        "message": {"type": "string"}
+                    }
+                }
+            },
             "projectDigest": {"type": "string"},
             "project": {"type": ["object", "null"]},
             "seed": {"type": ["object", "null"]},

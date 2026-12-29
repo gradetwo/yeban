@@ -253,6 +253,21 @@ impl MonitorTranslationProfile {
         }
     }
 
+    /// 该档位在监听路径实际应用的 headroom trim / makeup 增益（dB）。
+    ///
+    /// 与 `MonitorTranslationFilter::process` 中逐样本乘的增益同源：
+    /// UI 显示与测试断言都以此为准，避免"切换了但看不到 trim"的假成功感。
+    #[must_use]
+    pub const fn headroom_trim_db(self) -> f32 {
+        match self {
+            Self::Off => 0.0,
+            Self::PhoneSpeaker => 2.5,
+            Self::CarStereo => -3.5,
+            Self::BudgetEarbuds => 0.0,
+            Self::ClubPa => -2.5,
+        }
+    }
+
     /// 从原子 u8 位型还原（非法值兜底为 `Off`）。
     #[must_use]
     pub const fn from_u8(raw: u8) -> Self {
@@ -1567,6 +1582,36 @@ mod pan_and_monitor_tests {
                 "profile switch {:?} -> {:?} must be click-free, got boundary max_d2={max_d2:.4}",
                 profiles[b - 1],
                 profiles[b]
+            );
+        }
+    }
+
+    #[test]
+    fn translation_headroom_trim_db_matches_applied_gain() {
+        // UI 显示的 trim 必须与 process 实际乘的增益一致（T-FIX-2020272）。
+        assert_eq!(MonitorTranslationProfile::Off.headroom_trim_db(), 0.0);
+        assert_eq!(
+            MonitorTranslationProfile::PhoneSpeaker.headroom_trim_db(),
+            2.5
+        );
+        assert_eq!(
+            MonitorTranslationProfile::CarStereo.headroom_trim_db(),
+            -3.5
+        );
+        assert_eq!(
+            MonitorTranslationProfile::BudgetEarbuds.headroom_trim_db(),
+            0.0
+        );
+        assert_eq!(MonitorTranslationProfile::ClubPa.headroom_trim_db(), -2.5);
+        for (profile, applied) in [
+            (MonitorTranslationProfile::PhoneSpeaker, 1.3335f32),
+            (MonitorTranslationProfile::CarStereo, 0.6683),
+            (MonitorTranslationProfile::ClubPa, 0.7499),
+        ] {
+            let from_db = 10f32.powf(profile.headroom_trim_db() / 20.0);
+            assert!(
+                (from_db - applied).abs() < 0.001,
+                "{profile:?}: {from_db} vs {applied}"
             );
         }
     }

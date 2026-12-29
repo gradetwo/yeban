@@ -142,7 +142,8 @@
             "yeban_import_beats",
             "slice_audio",
             "polish_vocal",
-            "audio_to_midi"
+            "audio_to_midi",
+            "yeban_genre_recipe"
           ]
         },
         "arguments": {
@@ -1298,6 +1299,25 @@
             "properties": {
               "arguments": {
                 "$ref": "#/definitions/ExtensionToolArguments/$defs/audio_to_midi"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "name"
+            ],
+            "properties": {
+              "name": {
+                "const": "yeban_genre_recipe"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "arguments": {
+                "$ref": "#/definitions/ExtensionToolArguments/$defs/yeban_genre_recipe"
               }
             }
           }
@@ -3970,6 +3990,40 @@
             "path",
             "onsets"
           ]
+        },
+        "yeban_genre_recipe": {
+          "title": "yeban_genre_recipe",
+          "description": "曲风制作配方查询/应用（T-FIX-2020270）：action=list（缺省）只读返回全部/过滤的 53 条 GENRE_SOUND_RECIPES；action=apply 把 recipeId 的推荐 BPM 中值与命名起步音轨写入当前活跃工程。未知 recipeId ⇒ INVALID_PARAMETER_RANGE 并给出 availableRecipeIds；apply 无活跃工程 ⇒ NO_ACTIVE_PROJECT。",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "action": {
+              "type": "string",
+              "enum": [
+                "list",
+                "apply"
+              ],
+              "description": "`list`（缺省）或 `apply`"
+            },
+            "recipeId": {
+              "type": "string",
+              "maxLength": 120,
+              "description": "曲风配方 ID（apply 必填；先 action=list 查看）"
+            },
+            "query": {
+              "type": "string",
+              "maxLength": 200,
+              "description": "list 时按 genreId/nameZh 子串过滤"
+            },
+            "dryRun": {
+              "type": "boolean",
+              "default": false
+            },
+            "idempotencyKey": {
+              "type": "string",
+              "maxLength": 256
+            }
+          }
         }
       }
     },

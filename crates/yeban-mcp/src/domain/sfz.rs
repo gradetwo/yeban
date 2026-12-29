@@ -2295,6 +2295,15 @@ pub struct DemandLoadFilter {
 }
 
 impl DemandLoadFilter {
+    /// Stable fingerprint of the demand filter inputs, used to key inter-render SFZ caches.
+    #[must_use]
+    pub fn cache_fingerprint(&self) -> String {
+        format!(
+            "notes={:?};channels={:?};total={};cc={:?}",
+            self.notes, self.channels, self.total_notes, self.cc_reachable
+        )
+    }
+
     /// Empty filter that matches no regions (used by `lazy: true` SFZ loads).
     #[must_use]
     pub fn none() -> Self {

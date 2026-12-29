@@ -15,6 +15,7 @@ export component ControlRoomMeters inherits Rectangle {
     in-out property <bool> talkback-dim: true;
     in-out property <bool> cue-on-main: false;
     in-out property <string> translation-profile: "off";
+    in-out property <string> translation-trim: "TRIM 0.0 dB";
     in-out property <bool> streaming-norm-preview: false;
     in-out property <float> master-meter-l: 0.68;
     in-out property <float> master-meter-r: 0.64;
@@ -761,6 +762,13 @@ export component ControlRoomMeters inherits Rectangle {
                         }
                     }
                 }
+            }
+            Text {
+                text: root.translation-trim;
+                font-family: Tokens.font-mono;
+                font-size: 9px;
+                color: root.translation-profile == "off" ? Tokens.skin-text-dim : Tokens.accent;
+                horizontal-alignment: center;
             }
             Rectangle {
                 height: 20px;

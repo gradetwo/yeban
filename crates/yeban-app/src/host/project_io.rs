@@ -821,7 +821,7 @@ pub(super) fn window_title_for_path(path: &std::path::Path) -> String {
 /// T-FIX-2019868：窗口标题的唯一规则，打开 / 重命名 / 另存为 / 投影四条
 /// 路径共用。用户显式重命名过 ⇒ 工程标题（另存为不作废显式标记，与
 /// T-FIX-2019863 落地口径一致）；否则已有正式磁盘落点 ⇒ 该文件 stem；
-/// 无落点（未保存 / 草稿 / 残留临时文件 / 旧版 `.recover`）⇒ 工程标题。
+/// 无落点（未保存）或无法还原原路径的恢复文件 ⇒ 工程标题。
 #[must_use]
 pub(super) fn window_title_for(
     title_explicit: bool,
@@ -989,8 +989,23 @@ mod save_failure_status_tests {
         );
         assert_eq!(
             save_target_after_open(false, Path::new("/tmp/song.yeban.autosave")),
+            Some(PathBuf::from("/tmp/song.yeban")),
+            "草稿恢复会话写回原工程，不得把 .autosave 当保存目标"
+        );
+        assert_eq!(
+            save_target_after_open(false, Path::new("/tmp/song.yeban.recover")),
+            Some(PathBuf::from("/tmp/song.yeban")),
+            ".recover 恢复写回原工程"
+        );
+        assert_eq!(
+            save_target_after_open(false, Path::new("/tmp/song.yeban.bak")),
+            Some(PathBuf::from("/tmp/song.yeban")),
+            "备份恢复写回原工程"
+        );
+        assert_eq!(
+            save_target_after_open(false, Path::new("/tmp/song.yeban.tmp-bad")),
             None,
-            "草稿恢复会话不得把 .autosave 当保存目标"
+            "无法还原原工程的恢复路径不得绑定落点"
         );
     }
 
@@ -1097,15 +1112,31 @@ pub fn apply_save_outcome(ui: &MainWindow, outcome: &crate::save_action::SaveOut
 pub fn apply_opened_project_save_status(ui: &MainWindow, path: Option<&std::path::Path>) {
     // T-FIX-2016749：换了工程 ⇒ 上一工程的显式标题标记作废，标题/落点与保存格
     // 一起指向新工程；落点先行更新，紧随其后的全量投影才不会拿旧文件 stem
-    // 覆盖新标题（多工程切换不误认）。恢复会话路径没有正式落点，与
-    // `retarget_autosave_target` 同口径置空，标题回落工程标题由投影写入。
+    // 覆盖新标题（多工程切换不误认）。恢复会话解析出的原工程路径与
+    // `retarget_autosave_target` 同口径绑定（无法还原才置空并响亮提示）。
     ui.set_project_title_explicit(false);
     match path {
         Some(path) => {
+            let recovery_original = crate::autosave::is_recovery_session_path(path)
+                .then(|| crate::autosave::recovery_original_project_path(path))
+                .flatten();
             if crate::autosave::is_recovery_session_path(path) {
-                ui.set_save_status(crate::tr!("已恢复未保存草稿（请立即保存）").into());
                 ui.set_save_succeeded(false);
-                crate::autosave::set_current_target(None);
+                if let Some(original) = recovery_original.as_ref() {
+                    // T-FIX-2020264：恢复会话绑定回原工程落点，恢复后 Ctrl+S
+                    // 直写原文件；草稿在成功保存前继续保留。
+                    crate::autosave::set_current_target(Some(original.clone()));
+                    ui.set_save_status(crate::tr!("已恢复未保存草稿（请立即保存）").into());
+                } else {
+                    // 无原路径可还原时才退回另存，并给出响亮提示。
+                    crate::autosave::set_current_target(None);
+                    ui.set_save_status(
+                        crate::tr!(
+                            "当前会话是从草稿恢复的，还没有磁盘落点，请先「保存」或「另存为」"
+                        )
+                        .into(),
+                    );
+                }
             } else {
                 ui.set_save_status(format!("已打开：{}", path.display()).into());
                 ui.set_save_succeeded(true);
@@ -1113,7 +1144,8 @@ pub fn apply_opened_project_save_status(ui: &MainWindow, path: Option<&std::path
             }
             // T-FIX-2019868：打开路径同样走唯一规则（显式标记刚作废 ⇒
             // 正式落点取 stem；草稿回落当前标题、等投影写工程标题）。
-            let title = window_title_for(false, Some(path), &ui.get_window_title());
+            let title_path = recovery_original.as_deref().unwrap_or(path);
+            let title = window_title_for(false, Some(title_path), &ui.get_window_title());
             ui.set_window_title(title.into());
         }
         None => {
@@ -1125,17 +1157,19 @@ pub fn apply_opened_project_save_status(ui: &MainWindow, path: Option<&std::path
     }
 }
 
-/// 打开 / 恢复之后的默认保存落点：未命名工程与从草稿、残留临时文件、
-/// 旧版 `.recover` 恢复出来的会话**没有正式磁盘落点**，不得把这些恢复
-/// 文件本身当保存目标（否则保存写回草稿，成功后清理恢复草稿又把刚写的
-/// 文件删掉，恢复内容静默丢失）。首次保存应走另存为对话框。
+/// 打开 / 恢复之后的默认保存落点：未命名工程没有磁盘落点；草稿、
+/// 旧版 `.recover`、残留临时文件与备份等恢复会话还原到它们对应的原工程
+/// 路径（T-FIX-2020264），绝不把恢复文件自身当保存目标；无法还原原路径时
+/// 才返回 `None`，由保存入口退回另存为并响亮提示。
 #[must_use]
 pub fn save_target_after_open(
     untitled: bool,
     path: &std::path::Path,
 ) -> Option<std::path::PathBuf> {
-    if untitled || crate::autosave::is_recovery_session_path(path) {
+    if untitled {
         None
+    } else if crate::autosave::is_recovery_session_path(path) {
+        crate::autosave::recovery_original_project_path(path)
     } else {
         Some(path.to_path_buf())
     }
