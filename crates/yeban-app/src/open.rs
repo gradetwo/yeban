@@ -208,7 +208,23 @@ fn open_project_archive_with_audit(
     bytes: &[u8],
     limits: &ContainerLimits,
 ) -> Result<(ProjectArchive, AssetAudit), OpenError> {
-    let mut archive = read_project_container(bytes, limits)?;
+    let archive = read_project_container(bytes, limits)?;
+    finish_archive_open(archive)
+}
+
+/// 流式版内部入口（T-FIX-2020297）：条目直接读入 owned 缓冲，不整包读入，
+/// 大工程打开峰值从「整包 + 资产拷贝」双份降为单份。
+fn open_project_archive_from_reader_with_audit<R: std::io::Read + std::io::Seek>(
+    reader: &mut R,
+    limits: &ContainerLimits,
+) -> Result<(ProjectArchive, AssetAudit), OpenError> {
+    let archive = yeban_model::container::read_project_container_from_reader(reader, limits)?;
+    finish_archive_open(archive)
+}
+
+fn finish_archive_open(
+    mut archive: ProjectArchive,
+) -> Result<(ProjectArchive, AssetAudit), OpenError> {
     let backfilled = backfill_audio_index_from_pool(&mut archive);
     if backfilled > 0 {
         archive.load_notes.push(format!(
@@ -288,8 +304,8 @@ pub fn open_project_archive_file(
     options: &ProjectOpenOptions,
 ) -> Result<ProjectArchive, OpenError> {
     let path = path.as_ref();
-    let bytes = read_capped(path, options.max_file_bytes)?;
-    let (archive, audit) = open_project_archive_with_audit(&bytes, &options.limits)?;
+    let mut file = open_capped_file(path, options.max_file_bytes)?;
+    let (archive, audit) = open_project_archive_from_reader_with_audit(&mut file, &options.limits)?;
     if options.strict_preset_references {
         validate_preset_references(&archive)?;
     }
@@ -305,8 +321,8 @@ pub fn open_project_archive_file(
     Ok(archive)
 }
 
-/// 带尺寸闸门的读文件（`metadata` 判一次、读回后再判一次）。
-fn read_capped(path: &Path, max_file_bytes: u64) -> Result<Vec<u8>, OpenError> {
+/// 打开文件并做尺寸闸门（流式打开用；内容由 reader 入口按条读取）。
+fn open_capped_file(path: &Path, max_file_bytes: u64) -> Result<std::fs::File, OpenError> {
     let metadata = std::fs::metadata(path).map_err(|source| OpenError::Io {
         path: path.to_path_buf(),
         source,
@@ -318,19 +334,18 @@ fn read_capped(path: &Path, max_file_bytes: u64) -> Result<Vec<u8>, OpenError> {
             max: max_file_bytes,
         });
     }
-    let bytes = std::fs::read(path).map_err(|source| OpenError::Io {
+    std::fs::File::open(path).map_err(|source| OpenError::Io {
         path: path.to_path_buf(),
         source,
-    })?;
-    let len = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
-    if len > max_file_bytes {
-        return Err(OpenError::FileTooLarge {
-            path: path.to_path_buf(),
-            len,
-            max: max_file_bytes,
-        });
-    }
-    Ok(bytes)
+    })
+}
+
+/// 探文件头 ZIP 签名（错误分类用；reader 入口自行 seek，不受影响）。
+fn file_has_zip_signature(file: &mut std::fs::File) -> bool {
+    use std::io::{Read as _, Seek as _, SeekFrom};
+    let mut head = [0u8; 4];
+    let ok = file.seek(SeekFrom::Start(0)).is_ok() && file.read_exact(&mut head).is_ok();
+    ok && has_zip_signature(&head)
 }
 
 /// `--open` 报告里 `format=` 的**唯一**取值。
@@ -410,23 +425,26 @@ pub(crate) fn open_project_document_file_stepwise(
     on_phase: &mut dyn FnMut(OpenLoadPhase, f32, Option<u64>),
 ) -> Result<Option<OpenedProject>, OpenError> {
     on_phase(OpenLoadPhase::Reading, 0.0, None);
-    let bytes = read_capped(path, options.max_file_bytes)?;
-    let file_bytes = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
+    // T-FIX-2020297：流式打开，不再整包读入后与资产拷贝双份驻留。
+    let mut file = open_capped_file(path, options.max_file_bytes)?;
+    let file_bytes = file.metadata().map(|meta| meta.len()).unwrap_or_default();
+    let zip_signature = file_has_zip_signature(&mut file);
     on_phase(OpenLoadPhase::Reading, 0.3, Some(file_bytes));
     if cancelled.load(std::sync::atomic::Ordering::SeqCst) {
         return Ok(None);
     }
     on_phase(OpenLoadPhase::Decoding, 0.55, Some(file_bytes));
-    let (archive, asset_audit) = match open_project_archive_with_audit(&bytes, &options.limits) {
-        Ok(pair) => pair,
-        Err(OpenError::Container(container)) if !has_zip_signature(&bytes) => {
-            return Err(OpenError::NotAYebanContainer {
-                path: path.to_path_buf(),
-                container,
-            });
-        }
-        Err(other) => return Err(other),
-    };
+    let (archive, asset_audit) =
+        match open_project_archive_from_reader_with_audit(&mut file, &options.limits) {
+            Ok(pair) => pair,
+            Err(OpenError::Container(container)) if !zip_signature => {
+                return Err(OpenError::NotAYebanContainer {
+                    path: path.to_path_buf(),
+                    container,
+                });
+            }
+            Err(other) => return Err(other),
+        };
     if cancelled.load(std::sync::atomic::Ordering::SeqCst) {
         return Ok(None);
     }

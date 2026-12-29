@@ -10618,15 +10618,17 @@ fn apply_open(domain: &mut Domain, request: OpenRequest) -> Result<ToolResponse,
         data["ephemeralSampleCopy"] = Value::from(true);
         data["tempCopyCleanup"] = Value::from("yeban_close_project");
     }
-    if let Some(active) = domain.active_project() {
-        let assets_map = domain.asset_snapshot();
-        data["preflight"] = embed_samples::preflight_assets(active, &path, &assets_map);
+    if let Some(active) = domain.active.as_ref() {
+        // T-FIX-2020297：preflight 只读借用资产池，不再克隆整个 CAS 池
+        // （92MB 工程打开时这份克隆与池本体双份驻留，峰值翻倍）。
+        data["preflight"] = embed_samples::preflight_assets(&active.project, &path, &active.assets);
         let correction_devices: Vec<Value> = active
+            .project
             .tracks
             .values()
             .flat_map(|track| {
                 track.devices.iter().filter_map(move |device| {
-                    if active.is_correction_device(device.id, &device.name) {
+                    if active.project.is_correction_device(device.id, &device.name) {
                         Some(serde_json::json!({
                             "trackId": track.id.to_canonical_string(),
                             "trackName": track.name,
