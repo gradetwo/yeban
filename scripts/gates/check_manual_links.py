@@ -7,6 +7,7 @@ Usage:
 
 Exit policy: an HTTP status >= 400 is a *content* defect and fails the gate. A
 transport-level failure (DNS, ``Network is unreachable``, TLS handshake timeout,
+``SSL: WRONG_VERSION_NUMBER`` from a TLS-intercepting egress proxy,
 ``Connection reset``, ``Remote end closed connection without response``) only
 means *this box* has no egress to that host, so it is reported as
 ``unknown (no egress)`` and does not fail the gate unless ``--strict-network``
@@ -73,6 +74,9 @@ NETWORK_MARKERS = (
     "Connection reset",
     "Connection refused",
     "UNEXPECTED_EOF_WHILE_READING",
+    # TLS-intercepting egress proxy answering plain HTTP to a TLS ClientHello
+    # (ISS-MY97S6GA-6027E5): unverifiable from this box, not a dead link.
+    "WRONG_VERSION_NUMBER",
     "EOF occurred in violation of protocol",
     "Remote end closed connection without response",
 )
@@ -138,6 +142,21 @@ def self_test() -> int:
         ("HTTP 404 is not transport-level", is_transport_error("HTTP Error 404: Not Found"), False),
         ("HTTP 503 is not transport-level", is_transport_error("HTTP Error 503: Service Unavailable"), False),
         ("RemoteDisconnected code 0 classifies no_egress", classify_result(0, remote_closed), "no_egress"),
+        (
+            "SSL WRONG_VERSION_NUMBER is transport-level",
+            is_transport_error(
+                "<urlopen error [SSL: WRONG_VERSION_NUMBER] wrong version number (_ssl.c:1000)>"
+            ),
+            True,
+        ),
+        (
+            "SSL WRONG_VERSION_NUMBER code 0 classifies no_egress",
+            classify_result(
+                0,
+                "<urlopen error [SSL: WRONG_VERSION_NUMBER] wrong version number (_ssl.c:1000)>",
+            ),
+            "no_egress",
+        ),
         ("HTTP 404 classifies hard_bad", classify_result(404, "HTTP Error 404: Not Found"), "hard_bad"),
         ("HTTP 503 classifies hard_bad", classify_result(503, "HTTP Error 503: Service Unavailable"), "hard_bad"),
         ("HTTP 429 classifies bot_blocked", classify_result(429, "HTTP Error 429: Too Many Requests"), "bot_blocked"),
