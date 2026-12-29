@@ -7,10 +7,11 @@ use std::sync::LazyLock;
 use serde_json::{Map, Value};
 
 use yeban_model::preset::{
-    PRESET_MAX_BYTES, Preset, PresetConvolution, PresetMix, PresetReverb, PresetScope, PresetSend,
-    TrackPresetSnapshot, default_preset_id_for_instrument, effect_param_pairs, embedded_entry_name,
-    instrument_sfz_path, legacy_user_preset_library_dir, preset_id_from_embedded_entry,
-    slug_for_sfz_path, strip_param_pairs, user_preset_library_dir, validate_preset_id,
+    CUSTOM_SFZ_INSTRUMENT_SLUG, PRESET_MAX_BYTES, Preset, PresetConvolution, PresetMix,
+    PresetReverb, PresetScope, PresetSend, TrackPresetSnapshot, default_preset_id_for_instrument,
+    effect_param_pairs, embedded_entry_name, instrument_sfz_path, legacy_user_preset_library_dir,
+    preset_id_from_embedded_entry, slug_for_sfz_path, strip_param_pairs, user_preset_library_dir,
+    validate_preset_id,
 };
 use yeban_model::{
     AutomationTarget, DeviceDefinition, DeviceKind, EntityId, LaneChainDef, MacroMapping,
@@ -19,6 +20,7 @@ use yeban_model::{
 
 use super::error::{Fault, from_model};
 use super::ids::deterministic_id;
+use super::view::ListSort;
 
 /// 预制管理的设备名前缀：预制写进设备链的设备一律以此前缀开头，
 pub const PRESET_DEVICE_PREFIX: &str = "Preset: ";
@@ -1178,14 +1180,22 @@ pub fn user_library_presets() -> (Vec<(Preset, PathBuf)>, Vec<String>) {
     let mut presets = Vec::new();
     let mut skipped = Vec::new();
     for path in paths {
-        match super::store::read_bounded(&path, 16 * 1024 * 1024, "用户预制")
-            .map_err(|_| ())
-            .and_then(|bytes| Preset::parse(&bytes).map_err(|_| ()))
-        {
+        // skipped 带失败原因（T-FIX-2020336）：只给文件名时用户无从知道
+        // 文件为何被跳过（如旧版 ping_pong 布尔形态曾整批静默消失）。
+        let parsed = super::store::read_bounded(&path, 16 * 1024 * 1024, "用户预制")
+            .map_err(|fault| match fault {
+                Fault::Domain { message, .. } => message,
+                Fault::Impl { error } => error.message,
+            })
+            .and_then(|bytes| Preset::parse(&bytes).map_err(|error| error.to_string()));
+        match parsed {
             Ok(preset) => presets.push((preset, path)),
-            Err(_) => skipped.push(path.file_name().map_or_else(
-                || path.display().to_string(),
-                |name| name.to_string_lossy().into_owned(),
+            Err(reason) => skipped.push(format!(
+                "{}: {reason}",
+                path.file_name().map_or_else(
+                    || path.display().to_string(),
+                    |name| name.to_string_lossy().into_owned(),
+                )
             )),
         }
     }
@@ -1650,10 +1660,44 @@ pub fn list_presets_json_with_embedded(
     instrument: Option<&str>,
     embedded: &BTreeMap<String, Preset>,
 ) -> Value {
-    list_presets_json_filtered(kind, instrument, embedded, false, None, None, 0)
+    list_presets_json_filtered(
+        kind,
+        instrument,
+        embedded,
+        false,
+        None,
+        None,
+        0,
+        ListSort::Default,
+    )
+}
+
+/// 按统一列表排序面重排预制行（T-FIX-2020322）；`created` 按 id 升序。
+fn sort_preset_rows(rows: &mut [Value], sort: ListSort) {
+    let name = |row: &Value| row["name"].as_str().unwrap_or_default().to_lowercase();
+    let id = |row: &Value| row["id"].as_str().unwrap_or_default().to_owned();
+    match sort {
+        ListSort::Default => {}
+        ListSort::Name => {
+            rows.sort_by(|a, b| name(a).cmp(&name(b)).then_with(|| id(a).cmp(&id(b))))
+        }
+        ListSort::NameDesc => {
+            rows.sort_by(|a, b| name(b).cmp(&name(a)).then_with(|| id(a).cmp(&id(b))));
+        }
+        ListSort::Kind => rows.sort_by(|a, b| {
+            a["kind"]
+                .as_str()
+                .unwrap_or_default()
+                .cmp(b["kind"].as_str().unwrap_or_default())
+                .then_with(|| name(a).cmp(&name(b)))
+                .then_with(|| id(a).cmp(&id(b)))
+        }),
+        ListSort::Created => rows.sort_by_key(|row| id(row)),
+    }
 }
 
 /// Filtered/paginated/compact variant of [`list_presets_json_with_embedded`] (P3-2).
+#[allow(clippy::too_many_arguments)]
 pub fn list_presets_json_filtered(
     kind: &str,
     instrument: Option<&str>,
@@ -1662,6 +1706,7 @@ pub fn list_presets_json_filtered(
     query: Option<&str>,
     limit: Option<usize>,
     offset: usize,
+    sort: ListSort,
 ) -> Value {
     let mut rows: Vec<Value> = Vec::new();
     let mut factory_rows: Vec<Value> = Vec::new();
@@ -1679,6 +1724,7 @@ pub fn list_presets_json_filtered(
                 "kind": "system",
                 "instrument": preset.instrument,
                 "instrumentSfz": preset.instrument_sfz,
+                "instrumentNoteOctaveOverride": preset.instrument_note_octave_override,
                 "sampleStatus": sample_status,
                 "requiresSamplePack": requires_sample_pack(&sample_status),
                 "scope": if preset.scope == PresetScope::Track { "track" } else { "instrument" },
@@ -1722,6 +1768,7 @@ pub fn list_presets_json_filtered(
                 "kind": "user",
                 "instrument": preset.instrument,
                 "instrumentSfz": preset.instrument_sfz,
+                "instrumentNoteOctaveOverride": preset.instrument_note_octave_override,
                 "sampleStatus": sample_status,
                 "requiresSamplePack": requires_sample_pack(&sample_status),
                 "scope": if preset.scope == PresetScope::Track { "track" } else { "instrument" },
@@ -1748,6 +1795,7 @@ pub fn list_presets_json_filtered(
                 "source": "embedded",
                 "instrument": preset.instrument,
                 "instrumentSfz": preset.instrument_sfz,
+                "instrumentNoteOctaveOverride": preset.instrument_note_octave_override,
                 "sampleStatus": sample_status,
                 "requiresSamplePack": requires_sample_pack(&sample_status),
                 "scope": if preset.scope == PresetScope::Track { "track" } else { "instrument" },
@@ -1768,6 +1816,7 @@ pub fn list_presets_json_filtered(
             })
         });
     }
+    sort_preset_rows(&mut rows, sort);
     let total = rows.len();
     let start = offset.min(total);
     let end = limit.map_or(total, |lim| start.saturating_add(lim).min(total));
@@ -1785,7 +1834,7 @@ pub fn list_presets_json_filtered(
     let user_library_dir = match user_preset_library_dir() {
         Ok(dir) => dir,
         Err(message) => {
-            return serde_json::json!({
+            let mut response = serde_json::json!({
                 "presets": page,
                 "count": page.len(),
                 "total": total,
@@ -1796,11 +1845,17 @@ pub fn list_presets_json_filtered(
                 "exists": false,
                 "sampleLibraryMissing": sample_library_missing,
             });
+            if sort != ListSort::Default
+                && let Some(object) = response.as_object_mut()
+            {
+                object.insert("sort".to_owned(), Value::from(sort.as_str()));
+            }
+            return response;
         }
     };
     let user_library_dir_exists = user_library_dir.exists();
     let user_library_dir = user_library_dir.display().to_string();
-    serde_json::json!({
+    let mut response = serde_json::json!({
         "presets": page,
         "count": page.len(),
         "total": total,
@@ -1810,7 +1865,13 @@ pub fn list_presets_json_filtered(
         "userLibraryDir": user_library_dir,
         "exists": user_library_dir_exists,
         "sampleLibraryMissing": sample_library_missing,
-    })
+    });
+    if sort != ListSort::Default
+        && let Some(object) = response.as_object_mut()
+    {
+        object.insert("sort".to_owned(), Value::from(sort.as_str()));
+    }
+    response
 }
 
 /// 打开工程时校验全部轨引用：系统预制必须在发行表里，用户预制必须在
@@ -2254,15 +2315,17 @@ pub fn build_apply_ops(
                         param_index,
                         ..
                     } => {
-                        let shifted_slot = if replaces_internal_instrument {
-                            if slot_index == 0 {
-                                0
+                        let internal_count = preset
+                            .devices
+                            .iter()
+                            .filter(|d| d.kind == DeviceKind::InternalInstrument)
+                            .count();
+                        let shifted_slot =
+                            if replaces_internal_instrument && slot_index < internal_count {
+                                slot_index
                             } else {
                                 slot_index + kept_user_devices
-                            }
-                        } else {
-                            slot_index + kept_user_devices
-                        };
+                            };
                         if shifted_slot >= final_device_count {
                             if is_subset_without_chain {
                                 sends_skipped.push(format!(
@@ -2459,7 +2522,7 @@ pub fn build_apply_ops(
         .find(|device| device.kind == DeviceKind::InternalInstrument);
     if categories.contains(&"instrument") && !preset.instrument_sfz.is_empty() {
         let new_sampler = Some(yeban_model::SamplerBinding {
-            note_octave_override: None,
+            note_octave_override: preset.instrument_note_octave_override,
             path: preset.instrument_sfz.clone(),
         });
         if track.sampler != new_sampler {
@@ -2800,14 +2863,123 @@ pub fn nest_effect(kind: &str, pairs: &[(String, f32)]) -> Value {
                 "pre_delay_s" | "predelay" | "predelay_s" => "pre_delay_s",
                 other => other,
             };
-            if kind == "delay" && field == "ping_pong" {
-                map.insert(field.to_owned(), Value::from(*value != 0.0));
-            } else {
-                map.insert(field.to_owned(), Value::from(f64::from(*value)));
-            }
+            // 一律写数值（T-FIX-2020336）：delay.ping_pong 等开关类键的
+            // 规范形态是数值（工厂预制 1.0），写布尔会让自家 reader
+            // 判损坏；旧布尔文件由 reader 兼容（见 yeban-model preset）。
+            map.insert(field.to_owned(), Value::from(f64::from(*value)));
         }
     }
     Value::Object(map)
+}
+
+/// 另存时把宏的 DeviceParam 槽位从**原轨绝对下标**重基为**预制链相对下标**
+/// （与 `build_apply_ops` 的插入序一致：内置乐器链首 → 捕获的非乐器设备 →
+/// Channel Strip → Saturation/Reverb/Convolution/Delay）。原样保存绝对下标
+/// 会在 apply 时被 kept 偏移二次错位甚至越界（如 synth 轨绑自定义 SFZ 后
+/// 另存乐器预制，宏指向的 Reverb/Delay 槽位）。宏指向未被本预制捕获的
+/// 设备（instrument scope 下的手工效果器等）无法移植：响亮拒绝并给出
+/// 替代路径，不静默丢宏或存一份 apply 必坏的预制。
+fn rebase_saved_macros(track: &TrackV3, preset: &Preset) -> Result<Vec<MacroParameter>, Fault> {
+    let replaces_internal = preset.instrument_sfz.is_empty()
+        && preset
+            .devices
+            .iter()
+            .any(|d| d.kind == DeviceKind::InternalInstrument);
+    let internal_count = if replaces_internal {
+        preset
+            .devices
+            .iter()
+            .filter(|d| d.kind == DeviceKind::InternalInstrument)
+            .count()
+    } else {
+        0
+    };
+    let captured_non_internal: Vec<&DeviceDefinition> = preset
+        .devices
+        .iter()
+        .filter(|d| d.kind != DeviceKind::InternalInstrument)
+        .collect();
+    // 预制链中各段的相对位置（段不存在则 None）。
+    let mut next = internal_count + captured_non_internal.len();
+    let mut section_slot = |present: bool| {
+        let slot = present.then_some(next);
+        if present {
+            next += 1;
+        }
+        slot
+    };
+    let strip_slot = section_slot(!strip_param_pairs(&preset.strip).is_empty());
+    let saturation_slot = section_slot(
+        preset
+            .saturation
+            .as_ref()
+            .is_some_and(|v| !effect_param_pairs("saturation", v).is_empty()),
+    );
+    let reverb_slot = section_slot(preset.reverb.is_some_and(|r| !r.param_pairs().is_empty()));
+    let convolution_slot = section_slot(
+        preset
+            .convolution
+            .is_some_and(|c| !c.param_pairs().is_empty()),
+    );
+    let delay_slot = section_slot(
+        preset
+            .delay
+            .as_ref()
+            .is_some_and(|v| !effect_param_pairs("delay", v).is_empty()),
+    );
+
+    let mut macros = track.macros.clone();
+    for macro_parameter in &mut macros {
+        for mapping in &mut macro_parameter.mappings {
+            let AutomationTarget::DeviceParam {
+                slot_index,
+                param_index,
+                ..
+            } = mapping.target
+            else {
+                continue;
+            };
+            let device = track.devices.get(slot_index).ok_or_else(|| {
+                preset_fault(format!(
+                    "宏 `{}` 指向不存在的设备槽 {slot_index}，无法另存为可移植预制；先修复或删除该宏映射，或整轨快照用 `scope: \"track\"`",
+                    macro_parameter.name
+                ))
+            })?;
+            let rebased = if device.kind == DeviceKind::InternalInstrument && replaces_internal {
+                preset
+                    .devices
+                    .iter()
+                    .filter(|d| d.kind == DeviceKind::InternalInstrument)
+                    .position(|d| d.id == device.id)
+            } else if let Some(label) = device.name.strip_prefix(PRESET_DEVICE_PREFIX) {
+                match label {
+                    "Channel Strip" => strip_slot,
+                    "Saturation" => saturation_slot,
+                    "Reverb" => reverb_slot,
+                    "Convolution" => convolution_slot,
+                    "Delay" => delay_slot,
+                    _ => None,
+                }
+            } else {
+                captured_non_internal
+                    .iter()
+                    .position(|d| d.id == device.id)
+                    .map(|index| internal_count + index)
+            };
+            let Some(rebased) = rebased else {
+                return Err(preset_fault(format!(
+                    "宏 `{}` 指向设备 `{}`（槽 {slot_index}），该设备未被这份预制捕获，预制无法移植该宏；删除该宏映射后重试（instrument scope 下也可改用 `scope: \"track\"` 连设备链一起保存）",
+                    macro_parameter.name, device.name
+                )));
+            };
+            mapping.target = AutomationTarget::DeviceParam {
+                track_id: track.id,
+                slot_index: rebased,
+                param_index,
+            };
+        }
+    }
+    Ok(macros)
 }
 
 /// 从当前轨状态另存一份用户预制（**纯构造，不写盘**：写盘是 `apply` 的事，
@@ -2824,60 +2996,81 @@ pub fn build_save_preset(
     if name.trim().is_empty() {
         return Err(preset_fault("`name` 不得为空".to_owned()));
     }
-    let (instrument_slug, instrument_sfz) = match (&track.sampler, scope) {
-        (Some(sampler), _) => match slug_for_sfz_path(&sampler.path) {
-            Some(slug) => (
-                slug.to_owned(),
-                instrument_sfz_path(slug).unwrap_or("").to_owned(),
-            ),
-            None => {
-                if scope == PresetScope::Track {
-                    ("internal".to_owned(), String::new())
-                } else {
-                    return Err(preset_fault(format!(
-                        "音轨 {track_id} 绑定的采样器 `{}` 不在工厂乐器登记里，无法另存为乐器预制",
-                        sampler.path
-                    )));
-                }
-            }
-        },
-        (None, PresetScope::Track) => ("internal".to_owned(), String::new()),
-        (None, PresetScope::Instrument) => {
-            let internal_slug = track
-                .devices
-                .iter()
-                .find(|d| d.kind == DeviceKind::InternalInstrument)
-                .and_then(|d| {
-                    let lower = d.name.to_ascii_lowercase();
-                    if lower.contains("modal")
-                        || d.params.iter().any(|p| p.name.starts_with("modal_"))
-                    {
-                        Some("yeban-modal")
-                    } else if lower.contains("drum")
-                        || d.params.iter().any(|p| p.name == "kick_note")
-                    {
-                        Some("yeban-drums")
-                    } else if lower.contains("synth")
-                        || d.params.iter().any(|p| p.name.starts_with("synth_"))
-                    {
-                        Some("yeban-synth")
-                    } else {
-                        None
-                    }
-                });
-            if let Some(slug) = internal_slug {
-                (slug.to_owned(), String::new())
-            } else {
-                let reason = match track.kind {
-                    yeban_model::TrackKind::Audio => {
-                        "音频轨没有乐器（音频素材不是乐器），无法另存为乐器预制"
-                    }
-                    _ => "音轨未绑定采样器（内置合成器轨不登记为可移植的乐器），无法另存为乐器预制",
-                };
+    // T-FIX-2020337：instrument scope 认用户实际能弹的两种乐器——采样器
+    // 绑定（工厂 slug 或自定义 SFZ 原样路径 + 八度覆盖）与 InternalInstrument
+    // 设备链（设备克隆进 `devices`，apply 原样插回）。slug 只是分组标识，
+    // 声音由路径/设备参数决定，故分类嗅探不到也以 `internal` 保存整链，
+    // 不再把 synth 轨（如 Hollow Lead：名无 synth、参数无 synth_ 前缀）拒之门外。
+    let (instrument_slug, instrument_sfz, instrument_note_octave_override) = match (
+        &track.sampler,
+        scope,
+    ) {
+        (Some(sampler), _) => {
+            if sampler.path.trim().is_empty() {
                 return Err(preset_fault(format!(
-                    "音轨 {track_id} {reason}；整轨快照请用 `scope: \"track\"`"
+                    "音轨 {track_id} 的采样器绑定路径为空，没有可保存的乐器；先用 setTrackSampler 绑定一个 SFZ，或整轨快照用 `scope: \"track\"`"
                 )));
             }
+            match slug_for_sfz_path(&sampler.path) {
+                Some(slug) => (
+                    slug.to_owned(),
+                    instrument_sfz_path(slug).unwrap_or("").to_owned(),
+                    sampler.note_octave_override,
+                ),
+                // 自定义 SFZ：存原样路径（不内嵌样本，理由见模型字段注释）。
+                None => (
+                    CUSTOM_SFZ_INSTRUMENT_SLUG.to_owned(),
+                    sampler.path.clone(),
+                    sampler.note_octave_override,
+                ),
+            }
+        }
+        (None, PresetScope::Track) => ("internal".to_owned(), String::new(), None),
+        (None, PresetScope::Instrument) => {
+            let internal: Vec<&DeviceDefinition> = track
+                .devices
+                .iter()
+                .filter(|d| d.kind == DeviceKind::InternalInstrument)
+                .collect();
+            if internal.is_empty() {
+                let reason = match track.kind {
+                    yeban_model::TrackKind::Audio => "是音频轨，音频素材不是乐器，没有可另存的乐器",
+                    yeban_model::TrackKind::AuxReturn | yeban_model::TrackKind::Master => {
+                        "是总线轨，没有自己的乐器"
+                    }
+                    _ => "没有乐器（未绑定采样器、设备链里也没有 InternalInstrument 设备）",
+                };
+                return Err(preset_fault(format!(
+                    "音轨 {track_id} {reason}，无法另存为乐器预制；先 apply 一个乐器预制或用 setTrackSampler 绑定 SFZ 再存，或整轨快照用 `scope: \"track\"`"
+                )));
+            }
+            let has_param = |pred: &dyn Fn(&str) -> bool| {
+                internal
+                    .iter()
+                    .any(|d| d.params.iter().any(|param| pred(&param.name)))
+            };
+            let name_has = |needle: &str| {
+                internal.iter().any(|d| {
+                    d.name.to_ascii_lowercase().contains(needle) || d.name.contains(needle)
+                })
+            };
+            let slug =
+                if has_param(&|n| n.starts_with("modal_")) || name_has("modal") || name_has("模态")
+                {
+                    "yeban-modal"
+                } else if has_param(&|n| n == "kick_note") || name_has("drum") {
+                    "yeban-drums"
+                } else if has_param(&yeban_model::builtin_instrument::is_synth_source_param)
+                    || has_param(&|n| n.starts_with("synth_"))
+                    || name_has("synth")
+                    || name_has("合成器")
+                {
+                    "yeban-synth"
+                } else {
+                    // 未知内置乐器链：整链克隆保存，slug 只作分组，不拒存。
+                    "internal"
+                };
+            (slug.to_owned(), String::new(), None)
         }
     };
     let (existing, _) = user_library_presets();
@@ -2912,6 +3105,7 @@ pub fn build_save_preset(
         name: name.to_owned(),
         instrument: instrument_slug,
         instrument_sfz,
+        instrument_note_octave_override,
         scope,
         author: String::new(),
         version: "1.0.0".to_owned(),
@@ -2981,6 +3175,11 @@ pub fn build_save_preset(
                 .map_err(|detail| preset_fault(format!("预制卷积段不合法：{detail}")))?,
         );
     }
+    preset.macros = rebase_saved_macros(track, &preset)?;
+    // 写前自校验：保存的文件必须能被自家 reader/list/apply 读回。
+    preset
+        .validate()
+        .map_err(|error| preset_fault(format!("另存的预制未通过校验，拒绝保存：{error}")))?;
     let bytes = serde_json::to_string_pretty(&preset)
         .map_err(|error| preset_fault(format!("预制序列化失败：{error}")))?;
     if bytes.len() > PRESET_MAX_BYTES {
@@ -2992,8 +3191,87 @@ pub fn build_save_preset(
     Ok((preset, path, overwritten))
 }
 
+/// 用户预制库的跨进程写锁（ISS-MY84K6LR-86F225）：多个 MCP/GUI 进程
+/// 共享同一用户库目录时，`save_preset` 的同名检查在 `plan` 阶段做、
+/// 写盘在 `apply` 阶段做，两步之间没有互斥——并发同名保存全部通过
+/// 检查、落成多份同名预制且回执全称未覆盖。所有用户库写入口
+/// （保存/重命名/删除）先取这把 OS 建议锁再复查+落盘，串行化
+/// check-then-write；锁随 fd 关闭由 OS 释放，持锁进程崩溃不留死锁。
+struct UserPresetLibraryLock {
+    _file: std::fs::File,
+}
+
+fn acquire_user_preset_library_lock() -> Result<UserPresetLibraryLock, Fault> {
+    let dir = user_preset_library_dir().map_err(Fault::io_msg)?;
+    std::fs::create_dir_all(&dir)
+        .map_err(|error| Fault::io_msg(format!("建用户预制库 {} 失败：{error}", dir.display())))?;
+    let lock_path = dir.join(".library.lock");
+    let file = std::fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(&lock_path)
+        .map_err(|error| {
+            Fault::io_msg(format!(
+                "打开用户预制库锁 {} 失败：{error}",
+                lock_path.display()
+            ))
+        })?;
+    #[cfg(any(unix, windows))]
+    {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        loop {
+            match file.try_lock() {
+                Ok(()) => break,
+                Err(std::fs::TryLockError::WouldBlock) => {
+                    if std::time::Instant::now() >= deadline {
+                        return Err(Fault::conflict_msg(format!(
+                            "用户预制库正被另一个进程写入（锁 {} 等待超时），稍后重试",
+                            lock_path.display()
+                        )));
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(5));
+                }
+                Err(std::fs::TryLockError::Error(error)) => {
+                    return Err(Fault::io_msg(format!(
+                        "锁定用户预制库 {} 失败：{error}",
+                        lock_path.display()
+                    )));
+                }
+            }
+        }
+    }
+    #[cfg(not(any(unix, windows)))]
+    return Err(Fault::io_msg(format!(
+        "当前平台不支持用户预制库跨进程锁（{}），拒绝无互斥写入",
+        std::env::consts::OS
+    )));
+    #[cfg(any(unix, windows))]
+    Ok(UserPresetLibraryLock { _file: file })
+}
+
 /// 把一份已校验的用户预制写进用户库（`yeban_save_preset` 的 `apply`）。
+/// 写盘前在跨进程锁内按名复查：`plan` 阶段的同名检查与写盘之间
+/// 另一个进程可能已落了同名预制，此时响亮 conflict，绝不落第二份
+/// 同名条目。同 id 重写（`overwrite: true` 复用既有 id、重命名）
+/// 不受影响。
 pub fn write_user_preset_file(path: &std::path::Path, preset: &Preset) -> Result<(), Fault> {
+    let _lock = acquire_user_preset_library_lock()?;
+    let (existing, _) = user_library_presets();
+    if let Some((other, _)) = existing
+        .iter()
+        .find(|(candidate, _)| candidate.name == preset.name && candidate.id != preset.id)
+    {
+        return Err(Fault::conflict_msg(format!(
+            "用户库里已有同名预制 `{}`（{}），不静默覆盖（显式给 `overwrite: true` 才覆盖）",
+            preset.name, other.id
+        )));
+    }
+    write_user_preset_file_locked(path, preset)
+}
+
+/// 已持用户库写锁时的落盘本体（重命名在同一把锁内复查+写，避免重入）。
+fn write_user_preset_file_locked(path: &std::path::Path, preset: &Preset) -> Result<(), Fault> {
     super::store::guard_file_output(path, None, "json")?;
     let bytes = serde_json::to_string_pretty(preset)
         .map_err(|error| preset_fault(format!("预制序列化失败：{error}")))?;
@@ -3042,6 +3320,7 @@ pub fn delete_user_preset(id: &str) -> Result<PathBuf, Fault> {
     }
     validate_preset_id(id)
         .map_err(|_| Fault::invalid_param_msg(format!("预制标识 `{id}` 不合法")))?;
+    let _lock = acquire_user_preset_library_lock()?;
     let path = user_preset_path(id)?;
     match std::fs::remove_file(&path) {
         Ok(()) => Ok(path),
@@ -3068,6 +3347,7 @@ pub fn rename_user_preset(id: &str, new_name: &str) -> Result<(Preset, PathBuf),
     if name.is_empty() {
         return Err(preset_fault("`name` 不得为空".to_owned()));
     }
+    let _lock = acquire_user_preset_library_lock()?;
     let path = user_preset_path(id)?;
     if !path.is_file() {
         return Err(Fault::entity_not_found_msg(format!(
@@ -3089,7 +3369,7 @@ pub fn rename_user_preset(id: &str, new_name: &str) -> Result<(Preset, PathBuf),
         )));
     }
     preset.name = name.to_owned();
-    write_user_preset_file(&path, &preset)?;
+    write_user_preset_file_locked(&path, &preset)?;
     Ok((preset, path))
 }
 
@@ -3207,6 +3487,38 @@ mod tests {
     use super::*;
     use yeban_model::preset::PRESET_FORMAT_VERSION;
 
+    /// T-FIX-2020322：预制行统一排序面。
+    #[test]
+    fn preset_rows_sort_2020322() {
+        let rows = || {
+            vec![
+                serde_json::json!({"id": "sys:b", "name": "Bravo", "kind": "system"}),
+                serde_json::json!({"id": "user:a", "name": "alpha", "kind": "user"}),
+                serde_json::json!({"id": "sys:a", "name": "Alpha", "kind": "system"}),
+            ]
+        };
+        let ids = |rows: &[Value]| {
+            rows.iter()
+                .map(|row| row["id"].as_str().unwrap().to_owned())
+                .collect::<Vec<_>>()
+        };
+        let mut r = rows();
+        sort_preset_rows(&mut r, ListSort::Default);
+        assert_eq!(ids(&r), ["sys:b", "user:a", "sys:a"]);
+        let mut r = rows();
+        sort_preset_rows(&mut r, ListSort::Name);
+        assert_eq!(ids(&r), ["sys:a", "user:a", "sys:b"]);
+        let mut r = rows();
+        sort_preset_rows(&mut r, ListSort::NameDesc);
+        assert_eq!(ids(&r), ["sys:b", "sys:a", "user:a"]);
+        let mut r = rows();
+        sort_preset_rows(&mut r, ListSort::Kind);
+        assert_eq!(ids(&r), ["sys:a", "sys:b", "user:a"]);
+        let mut r = rows();
+        sort_preset_rows(&mut r, ListSort::Created);
+        assert_eq!(ids(&r), ["sys:a", "sys:b", "user:a"]);
+    }
+
     /// 搭一台手工插入的链设备（身份为新建随机 `EntityId`，与 GUI 菜单插入一致）。
     fn hand_device(name: &str, params: &[(&str, f32)]) -> DeviceDefinition {
         DeviceDefinition {
@@ -3243,6 +3555,7 @@ mod tests {
             name: name.to_owned(),
             instrument: instrument.to_owned(),
             instrument_sfz: String::new(),
+            instrument_note_octave_override: None,
             scope,
             author: String::new(),
             version: "1.0.0".to_owned(),

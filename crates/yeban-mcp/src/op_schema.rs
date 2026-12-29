@@ -11,12 +11,13 @@ use yeban_model::project::{MAX_BPM, MIN_BPM};
 use crate::domain::extension_pure::{CURVE_NAMES, LANE_NAMES};
 use crate::domain::notes::{
     ADD_CHORD_KIND, ADD_NOTES_KIND, DEVICE_KINDS, FADE_IN_TICKS_FIELD, FADE_OUT_TICKS_FIELD,
-    LANE_WRITE_MODES, LOOP_ENABLED_FIELD, LOOP_END_TICK_FIELD, LOOP_START_TICK_FIELD, OP_KINDS,
-    PLACEMENT_ADD_FIELDS, PLACEMENT_KIND_ADD, PLACEMENT_KIND_FIELD, PLACEMENT_KIND_MOVE,
+    LANE_WRITE_MODES, LOOP_ENABLED_FIELD, LOOP_END_TICK_FIELD, LOOP_START_TICK_FIELD,
+    MAX_DISPLAY_NAME_CHARS, OP_KINDS, PLACEMENT_ADD_FIELDS, PLACEMENT_DELTA_TICK_FIELD,
+    PLACEMENT_IDS_FIELD, PLACEMENT_KIND_ADD, PLACEMENT_KIND_FIELD, PLACEMENT_KIND_MOVE,
     PLACEMENT_KIND_REMOVE, PLACEMENT_KIND_RESIZE, PLACEMENT_KIND_SOURCE_START, PLACEMENT_KINDS,
     PLACEMENT_MOVE_FIELDS, PLACEMENT_REMOVE_FIELDS, PLACEMENT_RESIZE_FIELDS,
-    PLACEMENT_SOURCE_START_FIELDS, PLACEMENT_TARGET_TRACK_FIELD, SOURCE_START_SAMPLES_FIELD,
-    TRACK_KINDS,
+    PLACEMENT_SOURCE_START_FIELDS, PLACEMENT_TARGET_TRACK_FIELD, SELECTION_END_TICK_FIELD,
+    SELECTION_NOTE_IDS_FIELD, SELECTION_START_TICK_FIELD, SOURCE_START_SAMPLES_FIELD, TRACK_KINDS,
 };
 use crate::tools::ToolSpec;
 
@@ -54,6 +55,38 @@ fn op(kind: &str, description: &str, required: &[&str], properties: Value, close
         "properties": properties,
         "additionalProperties": !closed,
     })
+}
+
+/// Add the shared optional selection-filter fields to a clip-level transform op.
+fn with_selection_filter(mut properties: Value) -> Value {
+    let map = properties
+        .as_object_mut()
+        .expect("op properties must be a JSON object");
+    map.insert(
+        SELECTION_NOTE_IDS_FIELD.to_owned(),
+        json!({
+            "type": "array",
+            "items": {"type": "string"},
+            "description": "可选选区音符 id 列表；只处理这些音符。重复 id ⇒ `duplicateSelectionNoteIds`，不在目标片段的 id ⇒ `selectionNoteIdsNotFound`",
+        }),
+    );
+    map.insert(
+        SELECTION_START_TICK_FIELD.to_owned(),
+        json!({
+            "type": "integer",
+            "minimum": 0,
+            "description": "可选选区起点 tick（960 PPQ，含）；按音符 `start` 过滤",
+        }),
+    );
+    map.insert(
+        SELECTION_END_TICK_FIELD.to_owned(),
+        json!({
+            "type": "integer",
+            "minimum": 0,
+            "description": "可选选区终点 tick（不含，须大于 `startTick`）；按音符 `start` 过滤",
+        }),
+    );
+    properties
 }
 
 /// 一个 `kind` 判别属性。
@@ -164,6 +197,16 @@ fn uint(description: &str) -> Value {
 /// 一个非空字符串属性。
 fn non_empty(description: &str) -> Value {
     json!({ "type": "string", "minLength": 1, "description": description })
+}
+
+/// 一个受统一显示名长度上限约束的非空字符串属性。
+fn bounded_non_empty(description: &str) -> Value {
+    json!({
+        "type": "string",
+        "minLength": 1,
+        "maxLength": MAX_DISPLAY_NAME_CHARS,
+        "description": description,
+    })
 }
 
 /// 一条弯音曲线的 JSON schema（`add.note.pitchBendCurve` 与 `setNotePitchShape`
@@ -439,7 +482,7 @@ fn section_object() -> Value {
                 "type": "boolean",
                 "description": "true = 新建（`name` 与非空 `endTick` 必填；`startTick` 省略按 0），false/缺省 = 更新",
             },
-            "name": non_empty("段落名（`create:true` 时必填）"),
+            "name": bounded_non_empty("段落名（`create:true` 时必填，上限 200 Unicode 码点）"),
             "startTick": uint("区间起点（tick；`create:true` 时省略按 0）"),
             "endTick": uint("区间终点（tick；模型要求 > startTick；`create:true` 时必填，缺 ⇒ `sectionEndTickRequiredWhenCreating`）"),
             "color": {
@@ -529,7 +572,7 @@ pub fn ops_items() -> Value {
             ),
             op(
                 "move",
-                "平移一个音符（`deltaTick` / `deltaPitch` 是增量，至少给一个，缺的按 0）；多余键被静默忽略",
+                "平移一个音符（`deltaTick` / `deltaPitch` 是增量，至少给一个，缺的按 0）；只接受 `kind`/`noteId`/`deltaTick`/`deltaPitch`，未知键与 per-op `clipId`/`trackId` 被响亮拒绝（目标片段与音轨用工具顶层 `clipId`/`trackId` 寻址）",
                 &["kind", "noteId"],
                 json!({
                     "kind": kind("move"),
@@ -542,7 +585,7 @@ pub fn ops_items() -> Value {
                         "description": "半音增量（i8；省略按 0，与 deltaTick 至少给一个）",
                     },
                 }),
-                false,
+                true,
             ),
             op(
                 "velocity",
@@ -650,7 +693,7 @@ pub fn ops_items() -> Value {
             ),
             op(
                 "transposeClip",
-                "整片段移调：把顶层 `clipId` 那条 MIDI 片段里的**每个**音符平移 `deltaPitch` 个半音（服务端展开成 N 条 `move`，一步撤销；半音级，⛔ 读谱调）",
+                "整片段移调：把顶层 `clipId` 那条 MIDI 片段里的**每个**音符平移 `deltaPitch` 个半音（无选区编译成一条紧凑 ShiftClipNotes、一步撤销；半音级，⛔ 读谱调）",
                 &["kind", "deltaPitch"],
                 json!({
                     "kind": kind("transposeClip"),
@@ -660,6 +703,20 @@ pub fn ops_items() -> Value {
                         "maximum": 127,
                         "description": "半音增量（i8）；0 合法（一条不动的移调）；目标片段由工具顶层的 clipId 给出",
                     },
+                }),
+                true,
+            ),
+            op(
+                "shiftClip",
+                "整片段平移：把顶层 `clipId` 那条 MIDI 片段里的**每个**音符同量平移 `deltaTick` + `deltaPitch`（拖拽双轴形态，至少给一个增量；无选区编译成一条紧凑 ShiftClipNotes、一步撤销；可选 noteIds/startTick/endTick 选区，有选区时逐音展开）。拖拽多步请配合顶层 `gestureId`/`gesturePhase` 合并成一次提交",
+                &["kind"],
+                json!({
+                    "kind": kind("shiftClip"),
+                    "deltaTick": {"type": "integer", "description": "tick 增量（可为负，缺省 0）"},
+                    "deltaPitch": {"type": "integer", "minimum": -128, "maximum": 127, "description": "半音增量（可为负，缺省 0）"},
+                    "noteIds": {"type": "array", "items": {"type": "string"}, "description": "可选选区音符 id"},
+                    "startTick": {"type": "integer", "minimum": 0},
+                    "endTick": {"type": "integer", "minimum": 0},
                 }),
                 true,
             ),
@@ -748,11 +805,11 @@ pub fn ops_items() -> Value {
             ),
             op(
                 "retrogradeClip",
-                "整片段逆行：把顶层 `clipId` 那条 MIDI 片段的音符排布在其占用区间内**整体镜像**（最早开始的音符变成最后结束，时值不变，一步撤销）",
+                "整片段逆行：把顶层 `clipId` 那条 MIDI 片段的音符排布在其占用区间内**整体镜像**（最早开始的音符变成最后结束，时值不变，一步撤销）；可选 `noteIds` / `startTick` / `endTick` 选区只处理命中音符，未知 `noteIds` 响亮拒绝（`selectionNoteIdsNotFound`），响应始终回执 `affectedNoteCount`",
                 &["kind"],
-                json!({
+                with_selection_filter(json!({
                     "kind": kind("retrogradeClip"),
-                }),
+                })),
                 true,
             ),
             op(
@@ -1093,8 +1150,8 @@ pub fn ops_items() -> Value {
             ),
             op(
                 "setClipPlacementFade",
-                "整体替换一条已有音频摆放的淡入/淡出（两个值都必须给，`null` = 该端不淡；保留 placementId，只适用于音频片段）",
-                &["kind", "trackId", "fadeInTicks", "fadeOutTicks"],
+                "部分更新一条已有音频摆放的淡入/淡出（省略一侧 = 保留该摆放该侧现值，批量只调一侧无需全量读回；`null` = 清除该侧淡化，响应 warnings 以 `clipPlacementFadeCleared` 披露被清除侧与计数；两侧都省略拒绝；保留 placementId，只适用于音频片段）",
+                &["kind", "trackId"],
                 json!({
                     "kind": kind("setClipPlacementFade"),
                     "trackId": id("摆放所在的音轨身份"),
@@ -1107,12 +1164,12 @@ pub fn ops_items() -> Value {
                     "fadeInTicks": {
                         "type": ["integer", "null"],
                         "minimum": 0,
-                        "description": "新淡入（tick；`null` = 不淡入；`0` 由模型 `ClipFadeOutOfRange` 拒绝；必填）",
+                        "description": "新淡入（tick；省略 = 保留现值；`null` = 清除淡入并在 warnings 披露；`0` 由模型 `ClipFadeOutOfRange` 拒绝）",
                     },
                     "fadeOutTicks": {
                         "type": ["integer", "null"],
                         "minimum": 0,
-                        "description": "新淡出（tick；`null` = 不淡出；`0` 由模型 `ClipFadeOutOfRange` 拒绝；必填）",
+                        "description": "新淡出（tick；省略 = 保留现值；`null` = 清除淡出并在 warnings 披露；`0` 由模型 `ClipFadeOutOfRange` 拒绝）",
                     },
                 }),
                 true,
@@ -1226,12 +1283,12 @@ pub fn ops_items() -> Value {
             ),
             op(
                 "setClipName",
-                "改片段池条目的显示名（身份 `clipId` 不变；新名字必须非空、非纯空白且不含控制/零宽字符）",
+                "改片段池条目的显示名（身份 `clipId` 不变；新名字必须非空、非纯空白、不含控制/零宽字符且不超过 200 Unicode 码点，超长响亮拒绝 `nameTooLong`）",
                 &["kind", "clipId", "name"],
                 json!({
                     "kind": kind("setClipName"),
                     "clipId": id("目标片段身份"),
-                    "name": { "type": "string", "minLength": 1, "pattern": "\\S", "description": "新显示名（非空、非纯空白、不含控制/零宽字符；空/空白/控制字符 ⇒ `INVALID_PARAMETER_RANGE` / `parameterMustBeNonEmpty`）" },
+                    "name": { "type": "string", "minLength": 1, "maxLength": MAX_DISPLAY_NAME_CHARS, "pattern": "\\S", "description": "新显示名（非空、非纯空白、不含控制/零宽字符、最多 200 Unicode 码点；空/空白/控制字符 ⇒ `INVALID_PARAMETER_RANGE` / `parameterMustBeNonEmpty`，超长 ⇒ `nameTooLong`）" },
                 }),
                 true,
             ),
@@ -1268,12 +1325,12 @@ pub fn ops_items() -> Value {
             ),
             op(
                 "setTrackName",
-                "改音轨显示名（身份 `trackId` 不变；新名字必须非空、非纯空白且不含控制/零宽字符）",
+                "改音轨显示名（身份 `trackId` 不变；新名字必须非空、非纯空白、不含控制/零宽字符且不超过 200 Unicode 码点，超长响亮拒绝 `nameTooLong`）",
                 &["kind", "trackId", "name"],
                 json!({
                     "kind": kind("setTrackName"),
                     "trackId": id("目标音轨身份"),
-                    "name": { "type": "string", "minLength": 1, "pattern": "\\S", "description": "新名字（非空、非纯空白、不含控制/零宽字符；空/空白/控制字符 ⇒ `INVALID_PARAMETER_RANGE` / `parameterMustBeNonEmpty`）" },
+                    "name": { "type": "string", "minLength": 1, "maxLength": MAX_DISPLAY_NAME_CHARS, "pattern": "\\S", "description": "新名字（非空、非纯空白、不含控制/零宽字符、最多 200 Unicode 码点；空/空白/控制字符 ⇒ `INVALID_PARAMETER_RANGE` / `parameterMustBeNonEmpty`，超长 ⇒ `nameTooLong`）" },
                 }),
                 true,
             ),
@@ -1655,7 +1712,7 @@ fn publish_envelope_clip(items: &mut Value) {
         "clipIdRequiredKinds": ENVELOPE_CLIP_KINDS,
         "clipIdIgnoredKinds": ignored,
         "alsoRequiredWhen": {
-            "placement": "任何 `placement` 在场（摆放编辑要核对它引用的片段）",
+            "placement": "任何 `placement` 在场（add/remove/resize/sourceStart 与绝对单发 move 要核对引用片段；批量或 delta move 按全工程唯一 placementId 定位，可省略顶层 `clipId`）",
             "create": "`create:true`（顶层 `clipId` 是**将要新建的**片段身份）",
         },
         "runtimeCheck": "需要而缺 ⇒ `INVALID_PARAMETER_RANGE`（reason `clipIdRequired`）；不读它的 kind 给了 = 接受但忽略",
@@ -1671,7 +1728,19 @@ fn positive_uint(description: &str) -> Value {
 fn placement_field_schema(field: &str) -> Value {
     match field {
         PLACEMENT_TARGET_TRACK_FIELD => id("摆放的目标音轨（省略 = 用顶层 `trackId`）"),
-        "placementId" => id("摆放身份（省略 = 按片段 + 音轨 + 起点确定性派生）"),
+        "placementId" => {
+            id("摆放身份（省略 = 按片段 + 音轨 + 起点确定性派生；批量 move 用 `placementIds`）")
+        }
+        PLACEMENT_IDS_FIELD => json!({
+            "type": "array",
+            "minItems": 1,
+            "items": id("摆放身份（全工程唯一 ULID；与 `placementId` 互斥）"),
+            "description": "批量 move 的摆放身份列表（整批原子校验，任一无效整批拒绝并点名）",
+        }),
+        PLACEMENT_DELTA_TICK_FIELD => json!({
+            "type": "integer",
+            "description": "批量/相对 move 的位移（tick，可为负；所有 `placementIds` 共用，0 拒绝）",
+        }),
         "startTick" => uint("摆放起点（tick，缺省 0）"),
         LOOP_START_TICK_FIELD => {
             uint("循环区间起点（tick，缺省 0；只在 `loopEnabled:true` 时有意义）")
@@ -1698,7 +1767,8 @@ fn placement_kind_description(kind_name: &str) -> &'static str {
             "把已在池子里的片段摆到 `trackId` 上（`Op::AddClipPlacement`）；`kind` 缺省即本形态，全部键可选"
         }
         PLACEMENT_KIND_MOVE => {
-            "平移一条已有摆放（`Op::MoveClipPlacement`）；必须给出新的 `startTick`"
+            "平移已有摆放（`Op::MoveClipPlacement`）：单条 `{placementId,startTick}` 给绝对目标；\
+             批量 `{placementIds,deltaTick}` 一次调用整组原子校验并合并为一个提交；也接受单条 `placementId+deltaTick`"
         }
         PLACEMENT_KIND_REMOVE => {
             "取走一条已有摆放（`Op::RemoveClipPlacement`，撤销载荷从工程读取）"
@@ -1722,10 +1792,7 @@ pub fn placement_schema() -> Value {
     for kind_name in PLACEMENT_KINDS {
         let (fields, required): (&[&str], &[&str]) = match kind_name {
             PLACEMENT_KIND_ADD => (PLACEMENT_ADD_FIELDS, &[]),
-            PLACEMENT_KIND_MOVE => (
-                PLACEMENT_MOVE_FIELDS,
-                &[PLACEMENT_KIND_FIELD, "placementId", "startTick"],
-            ),
+            PLACEMENT_KIND_MOVE => (PLACEMENT_MOVE_FIELDS, &[PLACEMENT_KIND_FIELD]),
             PLACEMENT_KIND_REMOVE => (
                 PLACEMENT_REMOVE_FIELDS,
                 &[PLACEMENT_KIND_FIELD, "placementId"],
@@ -1762,6 +1829,18 @@ pub fn placement_schema() -> Value {
             Value::Object(properties),
             true,
         ));
+        if kind_name == PLACEMENT_KIND_MOVE
+            && let Some(branch) = branches.last_mut().and_then(Value::as_object_mut)
+        {
+            branch.insert(
+                "anyOf".to_owned(),
+                json!([
+                    { "required": ["placementId", "startTick"] },
+                    { "required": [PLACEMENT_IDS_FIELD, PLACEMENT_DELTA_TICK_FIELD] },
+                    { "required": ["placementId", PLACEMENT_DELTA_TICK_FIELD] },
+                ]),
+            );
+        }
     }
     json!({ "oneOf": branches })
 }

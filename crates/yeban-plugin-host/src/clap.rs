@@ -1172,12 +1172,14 @@ impl PluginInstance for ClapInstance {
                 continue;
             }
             // SAFETY: `raw.name` is fixed-size NUL-terminated buffer; read bounded slice safely.
+            // `c_char` signedness is platform-dependent, so reinterpret the byte bits
+            // instead of casting (an `as u8` cast is unnecessary where `c_char` is `u8`).
             let title = {
                 let bytes = raw
                     .name
                     .iter()
                     .take_while(|&&c| c != 0)
-                    .map(|&c| c as u8)
+                    .map(|&c| c.to_ne_bytes()[0])
                     .collect::<Vec<_>>();
                 String::from_utf8_lossy(&bytes).into_owned()
             };

@@ -3,6 +3,7 @@
 use serde_json::{Map, Value, json};
 
 use crate::domain::Domain;
+use crate::domain::notes::is_transport_like_kind;
 use crate::jsonrpc::{ErrorObject, INVALID_PARAMS, TOOL_NOT_FOUND};
 use crate::tools::{ToolCall, ToolCallError, ToolSpec, tool, tool_names};
 
@@ -10,6 +11,11 @@ use crate::tools::{ToolCall, ToolCallError, ToolSpec, tool, tool_names};
 pub const MAX_CANDIDATES: usize = 5;
 /// 候选式 `accepted` 值清单上限。schema 的权威全集
 pub const MAX_ACCEPTED: usize = 8;
+/// `nextStep.arguments.ops` 回显上限（序列化字符数）：整批回显曾让
+/// 512-op 批量错误响应膨胀到 136682 字符（T-FIX-2020349）；超限时换
+/// 占位 ops 并披露省略条数，坏 op 位置由 `error.data` 的
+/// `opIndex`/`errors[]` 点名。
+const MAX_NEXT_STEP_OPS_CHARS: usize = 4096;
 
 /// `tools/call` 的请求层失败 → 带恢复字段的 JSON-RPC 错误。
 #[must_use]
@@ -371,12 +377,11 @@ pub fn enrich_tool_value(mut value: Value, call: &ToolCall, domain: &Domain) -> 
     }
 
     let (accepted_all, accepted_key) = accepted_source_values(data, call, path.as_deref());
-    let accepted: Vec<Value> =
-        if matches!(accepted_key, Some("supportedFormats" | "supportedKinds")) {
-            accepted_all.clone()
-        } else {
-            accepted_all.iter().take(MAX_ACCEPTED).cloned().collect()
-        };
+    let accepted: Vec<Value> = if accepted_key == Some("supportedFormats") {
+        accepted_all.clone()
+    } else {
+        accepted_all.iter().take(MAX_ACCEPTED).cloned().collect()
+    };
     if !accepted.is_empty() && !data.contains_key("accepted") {
         data.insert("accepted".to_owned(), Value::Array(accepted.clone()));
         if accepted_all.len() > accepted.len() {
@@ -474,6 +479,33 @@ fn location(data: &mut Map<String, Value>, path: impl Into<String>) {
 
 /// T-FIX-2003011：`error.data` 的统一形状出口归一化。
 pub fn normalize_error_data(data: &mut Map<String, Value>) {
+    // T-FIX-2020349: `received` must not echo a whole batch back (an
+    // aggregated ops error set field="ops", so received became all 512
+    // ops). Replace oversized values with a disclosed summary.
+    if let Some(received) = data.get("received") {
+        let serialized_len = received.to_string().len();
+        if serialized_len > MAX_NEXT_STEP_OPS_CHARS {
+            let summary = match received {
+                Value::Array(items) => json!({
+                    "truncated": true,
+                    "itemCount": items.len(),
+                    "receivedChars": serialized_len,
+                }),
+                Value::Object(map) => json!({
+                    "truncated": true,
+                    "keyCount": map.len(),
+                    "receivedChars": serialized_len,
+                }),
+                Value::String(text) => json!({
+                    "truncated": true,
+                    "receivedChars": text.chars().count(),
+                }),
+                _ => json!({ "truncated": true, "receivedChars": serialized_len }),
+            };
+            data.insert("received".to_owned(), summary);
+            data.insert("receivedTruncated".to_owned(), Value::Bool(true));
+        }
+    }
     if let Some(Value::Array(items)) = data.get_mut("candidates") {
         for item in items.iter_mut() {
             if let Some(name) = item.as_str() {
@@ -491,6 +523,26 @@ pub fn normalize_error_data(data: &mut Map<String, Value>) {
         }
         if let Some(args) = next.get_mut("arguments").and_then(Value::as_object_mut) {
             args.remove(crate::tools::IDEMPOTENCY_KEY_PARAM);
+            // T-FIX-2020349/2020350: never echo a whole large batch back
+            // in nextStep; replace oversized `ops` with the placeholder
+            // and disclose how many ops were omitted. A single op can
+            // still be oversized (512 `placementIds` in one op), so the
+            // bound is on serialized size alone, not op count.
+            let omitted = args.get("ops").and_then(Value::as_array).and_then(|ops| {
+                (ops.iter().map(|op| op.to_string().len()).sum::<usize>() > MAX_NEXT_STEP_OPS_CHARS)
+                    .then_some(ops.len())
+            });
+            if let Some(omitted) = omitted {
+                args.insert("ops".to_owned(), placeholder_ops_argument());
+                next.insert("needsReplacement".to_owned(), Value::Bool(true));
+                next.insert("opsOmitted".to_owned(), Value::from(omitted));
+                if let Some(action) = next.get("action").and_then(Value::as_str) {
+                    let action = format!(
+                        "{action}（nextStep 未回显整批 {omitted} 条 ops；按 error.data 的 opIndex/errors[] 修正原批后重试，禁止原样重放占位 ops）"
+                    );
+                    next.insert("action".to_owned(), Value::from(action));
+                }
+            }
         }
     }
     match (data.get("field").cloned(), data.get("path").cloned()) {
@@ -670,7 +722,7 @@ fn expected_for(
 
 fn accepted_values(data: &Map<String, Value>, call: &ToolCall, path: Option<&str>) -> Vec<Value> {
     let (values, key) = accepted_source_values(data, call, path);
-    if matches!(key, Some("supportedFormats" | "supportedKinds")) {
+    if key == Some("supportedFormats") {
         return values;
     }
     values.into_iter().take(MAX_ACCEPTED).collect()
@@ -717,8 +769,17 @@ fn accepted_source_values(
     )
 }
 
-/// 在 `ops` 中定位第一个不在 `supportedKinds` 里的 `kind`。
+/// 在 `ops` 中定位未知 `kind`：优先用错误载荷自带的 `received`/`opIndex`
+/// （此时 `supportedKinds` 可能只是截断示例，不能拿来做全集判定）。
 fn unknown_ops_kind(call: &ToolCall, data: &Map<String, Value>) -> Option<(usize, String)> {
+    if let Some(kind) = data.get("received").and_then(Value::as_str) {
+        let index = data
+            .get("opIndex")
+            .and_then(Value::as_u64)
+            .and_then(|raw| usize::try_from(raw).ok())
+            .unwrap_or(0);
+        return Some((index, kind.to_owned()));
+    }
     let supported = data.get("supportedKinds")?.as_array()?;
     let ops = call.arguments.get("ops")?.as_array()?;
     ops.iter().enumerate().find_map(|(index, op)| {
@@ -1631,13 +1692,25 @@ fn next_step_for_domain_inner(
         });
     }
     if data.contains_key("supportedKinds") {
+        let transport_kind = data
+            .get("received")
+            .and_then(Value::as_str)
+            .map(str::to_owned)
+            .or_else(|| unknown_ops_kind(call, data).map(|(_, kind)| kind))
+            .is_some_and(|kind| is_transport_like_kind(&kind));
+        if transport_kind {
+            return json!({
+                "needsReplacement": true,
+                "action": "stdio 形态不提供 play/seek/playhead 等 transport 播放/定位 op；不要重试该 kind。yeban_edit_notes 只能编辑工程内容（setTransportConfig 仅配置节拍器/预备拍/量化）；完整 kind 清单见 tools/list 的 yeban_edit_notes.ops.items"
+            });
+        }
         let mut template = minimal_arguments(call.tool, Some(&call.arguments), domain);
         template.insert("ops".to_owned(), placeholder_ops_argument());
         return json!({
             "tool": call.tool.name,
             "arguments": template,
             "needsReplacement": true,
-            "action": "把 `ops` 里的未知 `kind` 换成 supportedKinds 中的一个后重试；禁止把占位符原样重放"
+            "action": "把 `ops` 里的未知 `kind` 换成受支持的 kind（完整清单见 tools/list 的 yeban_edit_notes.ops.items；error.data.supportedKinds 仅列前 8 个示例）后重试；禁止把占位符原样重放"
         });
     }
     if code == "ENTITY_NOT_FOUND" {

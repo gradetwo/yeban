@@ -61,6 +61,7 @@
         "sidechainEdgeSkipped",
         "sidechainMissingKeyConsumer",
         "silentSources",
+        "silentTailPadding",
         "soloStateActive",
         "stereoBalanceHardPan",
         "stereoPhaseCancellation",
@@ -1965,8 +1966,12 @@
             "since": {
               "type": "integer",
               "minimum": 0,
-              "default": 0,
-              "description": "读数游标: 只回传修订号大于它的引擎读数 (缺省 = 不带增量段; 取上一次响应的 engine.readingsRevision)"
+              "description": "读数游标 (取上一次响应的 engine.readingsRevision): 给了就回瘦身 delta (走带子集 + 新读数, 无变化 unchanged:true); 未来/过期游标回全量并标 agedOut/cursorReset; 缺省 = 全量快照"
+            },
+            "transportOnly": {
+              "type": "boolean",
+              "default": false,
+              "description": "只查走带/播放头 (百字符级瘦身回复), 高频轮询用; 不能与 trackId/trackName/trackIndex 同给"
             },
             "dryRun": {
               "type": "boolean",
@@ -2941,7 +2946,7 @@
         "yeban_save_preset": {
           "title": "yeban_save_preset",
           "type": "object",
-          "description": "把当前轨状态另存为一份用户预制：从轨上的 Preset: 设备收通道条与四件、从 SendToAux 边收发送、取轨宏数组，写进用户预制库（~/Music/Audio Music Apps/Patches/<ulid>.json，抄 Logic），标识 user:<ulid>。不改工程、不动提交图谱；要进工程包须保存工程（导出缺省带出用户预制）。名重复报 CONFLICT（overwrite: true 才覆盖同一标识的文件）。单份超 64 KiB 拒绝保存。scope: track 是处理/混音快照（设备链、发送、推子、声像、静音/独奏、宏），不捕获轨道颜色、自动化泳道、片段摆放与文件夹归属，回执 notCaptured 会逐项披露。轨未绑定已知乐器报 INVALID_PARAMETER_RANGE。",
+          "description": "把当前轨状态另存为一份用户预制：从轨上的 Preset: 设备收通道条与四件、从 SendToAux 边收发送、取轨宏数组，写进用户预制库（~/Music/Audio Music Apps/Patches/<ulid>.json，抄 Logic），标识 user:<ulid>。不改工程、不动提交图谱；要进工程包须保存工程（导出缺省带出用户预制）。名重复报 CONFLICT（overwrite: true 才覆盖同一标识的文件）。单份超 64 KiB 拒绝保存。scope: track 是处理/混音快照（设备链、发送、推子、声像、静音/独奏、宏），不捕获轨道颜色、自动化泳道、片段摆放与文件夹归属，回执 notCaptured 会逐项披露。instrument scope 认内置 synth/modal/drums 设备链、工厂 SFZ 与自定义 SFZ（存原样路径+八度覆盖）；无乐器轨报 INVALID_PARAMETER_RANGE 并说明替代路径。",
           "properties": {
             "trackId": {
               "type": "string",
@@ -5938,7 +5943,7 @@
                     "description": "整体替换一条已有音频摆放的淡入/淡出（两个值都必须给，`null` = 该端不淡；保留 placementId，只适用于音频片段）。顶层 clipId 可省略。",
                     "properties": {
                       "fadeInTicks": {
-                        "description": "新淡入（tick，必须为正整数或 null；null 清除此端）",
+                        "description": "新淡入（tick，必须为正整数或 null；省略 = 保留现值；null 清除此端并在 warnings 披露）",
                         "minimum": 1,
                         "type": [
                           "integer",
@@ -5946,7 +5951,7 @@
                         ]
                       },
                       "fadeOutTicks": {
-                        "description": "新淡出（tick，必须为正整数或 null；null 清除此端）",
+                        "description": "新淡出（tick，必须为正整数或 null；省略 = 保留现值；null 清除此端并在 warnings 披露）",
                         "minimum": 1,
                         "type": [
                           "integer",
@@ -5972,9 +5977,7 @@
                     "required": [
                       "kind",
                       "trackId",
-                      "placementId",
-                      "fadeInTicks",
-                      "fadeOutTicks"
+                      "placementId"
                     ],
                     "title": "setClipPlacementFade",
                     "type": "object",

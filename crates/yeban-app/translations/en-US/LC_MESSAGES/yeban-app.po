@@ -3060,7 +3060,6 @@ msgstr "Clear {}"
 msgid "{}（不可用：{}）"
 msgstr "{} (Unavailable: {})"
 
-
 msgid "VST3 精选（免费/开源，下载走官方地址）"
 msgstr "VST3 Picks (Free/Open Source, Official Downloads)"
 
@@ -4410,7 +4409,6 @@ msgstr "Applied “{}” to {}"
 msgid "；跳过发送：{}"
 msgstr "Skipped sends: {}"
 
-
 # --- host.rs: audio panel runtime text (T-FIX-2012711) ---
 
 msgid "系统默认"
@@ -4451,7 +4449,6 @@ msgstr "Sample rate switched to {} (applied and saved)."
 
 msgid "采样率已保存为 {}（下次打开工程时生效）。"
 msgstr "Sample rate saved as {} (takes effect next time the project opens)."
-
 
 msgid "跟随工程"
 msgstr "Follow project"
@@ -5465,7 +5462,6 @@ msgstr "Buffer size switched to {} frames (in effect and saved)."
 msgid "设备未接受 {} 帧固定缓冲，已按后端默认打开（档位已保存，实际缓冲见状态行）。"
 msgstr "The device did not accept the {}-frame fixed buffer; opened with the backend default (slot saved, see the status line for the actual buffer)."
 
-
 msgid "缓冲大小已保存为 {} 帧（下次打开工程时生效）。"
 msgstr "Buffer size saved as {} frames (takes effect when a project is next opened)."
 
@@ -5856,7 +5852,6 @@ msgstr "Clip move refused: preconditions expired or the clip no longer exists (r
 
 msgid "片段裁剪被拒：前置条件已过期或片段已不存在（已恢复原状）"
 msgstr "Clip trim refused: preconditions expired or the clip no longer exists (restored to the original state)"
-
 
 msgid "VST3 扫描 0 个候选：扫描根 {} 个，存在 {} 个，实际遍历 {} 个目录，解析出 {} 个候选。扫描范围: {}。已递归标准根下的厂商子目录（不进入 .vst3 包内部）；若插件不在上述目录，请在「插件与 ARA」面板的「额外扫描目录」里填上其所在目录后重新扫描（扫描只读标准根与「额外扫描目录」）。"
 msgstr "VST3 scan: 0 candidates — scan roots: {}, present: {}, directories actually visited: {}, candidates parsed: {}. Scan scope: {}. Vendor subdirectories under the standard roots are recursed (the inside of .vst3 bundles is not); if a plug-in is outside these directories, add its directory to “Extra scan directories” in the “Plug-in & ARA” panel and scan again (the scan reads only the standard roots and the extra scan directories)."
@@ -7810,3 +7805,75 @@ msgstr "Mode"
 
 msgid "设备全部参数：{}"
 msgstr "All device parameters: {}"
+
+msgid "试听：当前构建未接入音频预览通道"
+msgstr "Preview: this build has no audio preview channel"
+
+msgid "不可下载"
+msgstr "Not downloadable"
+
+msgid "packs[{}] 的字段 fileCount 不是非负整数"
+msgstr "packs[{}] field fileCount is not a non-negative integer"
+
+msgid "单击试听并选中；双击或点右侧「摆放」放到当前轨播放头"
+msgstr "Click to preview and select; double-click or use Place on the right to put it at the playhead on the current track"
+
+msgid "Analytic Scope · 主输出分析"
+msgstr "Analytic Scope · Master Output Analysis"
+
+msgid "RMS"
+msgstr "RMS"
+
+msgid "主输出实时分析面板"
+msgstr "Master output live analysis panel"
+
+msgid "主输出实时电平/响度分析（引擎电平通道）"
+msgstr "Master output live level/loudness analysis (engine level channel)"
+
+msgid "主输出峰值"
+msgstr "Master peak"
+
+msgid "关闭主输出实时分析面板"
+msgstr "Close master output live analysis panel"
+
+msgid "分析状态"
+msgstr "Analysis status"
+
+msgid "实时分析中 · 主输出电平与响度"
+msgstr "Analyzing live · master level and loudness"
+
+msgid "打开主输出实时分析面板"
+msgstr "Open master output live analysis panel"
+
+msgid "数据源：主输出实时电平/响度通道（无实时 FFT）"
+msgstr "Source: master live level/loudness channel (no live FFT)"
+
+msgid "无信号 · 电平数据暂不可用"
+msgstr "No signal · level data unavailable"
+
+msgid "无信号 · 等待主输出音频"
+msgstr "No signal · waiting for master audio"
+
+msgid "真峰值"
+msgstr "True peak"
+
+msgid "瞬时响度"
+msgstr "Momentary loudness"
+
+msgid "短期响度"
+msgstr "Short-term loudness"
+
+msgid "积分响度"
+msgstr "Integrated loudness"
+
+msgid "立体声 L / R"
+msgstr "Stereo L / R"
+
+msgid "摆放"
+msgstr "Place"
+
+msgid "摆放 {}"
+msgstr "Place {}"
+
+msgid "显示 {} 条"
+msgstr "Show {} items"

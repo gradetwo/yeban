@@ -19,6 +19,7 @@ fn git_form_pack() -> CatalogPack {
         description: String::new(),
         version: String::new(),
         size_bytes: 6_277_261,
+        file_count: Some(1),
         sha256: String::new(),
         url: "https://github.com/freepats/electric-bass-YR/archive/8dcb7ea9116f417273ef8c030d15e7b3aa654301.zip"
             .to_owned(),
@@ -33,6 +34,7 @@ fn catalog_pack() -> CatalogPack {
         description: String::new(),
         version: "1.0".to_owned(),
         size_bytes: 67_108_864,
+        file_count: Some(1),
         sha256: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef".to_owned(),
         url: "https://example.invalid/some-pack.zip".to_owned(),
     }

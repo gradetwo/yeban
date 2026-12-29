@@ -359,7 +359,7 @@ const PROPOSAL_WARNING_CODES: [&str; 9] = [
 
 /// `data.warnings[].code` 的逐工具子集（母带）。七条来源 `clipping_warning` +
 /// ⭐ ADR 4148：`sidechainEdgeSkipped` —— 被渲染跳过的侧链边逐条点名（含原因线名）。
-const RENDER_WARNING_CODES: [&str; 23] = [
+const RENDER_WARNING_CODES: [&str; 25] = [
     "dcOffsetDetected",
     "drumNotesUnmapped",
     "exportClipping",
@@ -371,6 +371,7 @@ const RENDER_WARNING_CODES: [&str; 23] = [
     "masterBusMuted",
     "masterBusSoloIgnored",
     "masterFaderAboveUnity",
+    "monoStereoMetricsPreDownmix",
     "missingAudioAssets",
     "normalizeTruePeakUnverified",
     "parameterClamped",
@@ -380,6 +381,7 @@ const RENDER_WARNING_CODES: [&str; 23] = [
     "sidechainEdgeSkipped",
     "sidechainMissingKeyConsumer",
     "silentSources",
+    "silentTailPadding",
     "soloStateActive",
     "stereoPhaseCancellation",
     "unroutedTracks",
@@ -777,7 +779,7 @@ fn source_items() -> Value {
     ])
 }
 
-/// s31：`data.request` —— 本次请求的回显（18 键，全部**恒发**）。
+/// s31：`data.request` —— 本次请求的回显（19 键，全部**恒发**）。
 #[must_use]
 fn render_request_roster() -> Value {
     roster(&[
@@ -790,6 +792,7 @@ fn render_request_roster() -> Value {
         ("startTick", json!({"type": ["integer", "null"]})),
         ("endTick", json!({"type": ["integer", "null"]})),
         ("targetLufs", json!({"type": ["number", "null"]})),
+        ("targetRmsDb", json!({"type": ["number", "null"]})),
         ("masteringClipper", mastering_clipper_roster()),
         ("targetToleranceLu", json!({"type": ["number", "null"]})),
         ("truePeakCeilingDbtp", json!({"type": ["number", "null"]})),
@@ -798,11 +801,16 @@ fn render_request_roster() -> Value {
         ("bitDepth", json!({"type": "integer"})),
         ("channels", json!({"type": "integer"})),
         ("contributions", json!({"type": "boolean"})),
+        (
+            "automationDetail",
+            json!({"type": "string", "enum": ["summary", "full"]}),
+        ),
         ("threads", json!({"type": ["integer", "null"]})),
     ])
 }
 
-/// `data.renderRange` —— 部分渲染的已解析区间（10 键，**条件出现**：
+/// `data.renderRange` —— 部分渲染的已解析区间（10 键，钳位时另加
+/// `requestedEndFrame` / `clampedFrames` 两键，**条件出现**：
 #[must_use]
 fn render_range_roster() -> Value {
     roster(&[
@@ -812,6 +820,8 @@ fn render_range_roster() -> Value {
         ("endFrame", json!({"type": "integer"})),
         ("frames", json!({"type": "integer"})),
         ("fullFrames", json!({"type": "integer"})),
+        ("requestedEndFrame", json!({"type": "integer"})),
+        ("clampedFrames", json!({"type": "integer"})),
         ("method", json!({"type": "string"})),
         ("statsScope", json!({"type": "string"})),
         ("coldStart", json!({"type": "string"})),
@@ -1093,10 +1103,13 @@ fn contributions_basis_roster() -> Value {
     ])
 }
 
-/// s32：`data.automation`（14 键）—— 音量自动化的**逐泳道读数**。
+/// s32：`data.automation`（19 恒发键 + `appliedDeviceParamNames`）——
+/// 音量自动化的**逐泳道读数**。静态名册只在 `automationDetail:"full"`
+/// 时随回执返回，summary 折叠（const 全量仍在此声明，供 tools/list 发现），
+/// 故它在 properties 中声明但不进 required。
 #[must_use]
 fn automation_roster() -> Value {
-    roster(&[
+    let mut schema = roster(&[
         ("wired", json!({"type": "boolean", "const": true})),
         ("evaluator", json!({"type": "string"})),
         (
@@ -1124,6 +1137,15 @@ fn automation_roster() -> Value {
         ("domainTransfer", automation_domain_transfer_roster()),
         ("smoother", json!({"type": "string"})),
         ("timeConstantSeconds", json!({"type": "number"})),
+        (
+            "detail",
+            json!({"type": "string", "enum": ["summary", "full"]}),
+        ),
+        ("tracksTotal", json!({"type": "integer"})),
+        ("tracksReturned", json!({"type": "integer"})),
+        ("tracksOmitted", json!({"type": "integer"})),
+        ("tracksOmittedLanes", json!({"type": "integer"})),
+        ("detailHint", json!({"type": "string"})),
         ("lanes", json!({"type": "integer"})),
         ("evaluableLanes", json!({"type": "integer"})),
         ("appliedLanes", json!({"type": "integer"})),
@@ -1132,7 +1154,11 @@ fn automation_roster() -> Value {
             "tracks",
             json!({"type": "array", "items": automation_track_items()}),
         ),
-    ])
+    ]);
+    if let Some(Value::Array(required)) = schema.get_mut("required") {
+        required.retain(|name| name.as_str() != Some("appliedDeviceParamNames"));
+    }
+    schema
 }
 
 /// s32：`data.automation.granularity`（3 键）。`blockSize` 是定长整数 ⇒ 指到
@@ -1528,6 +1554,10 @@ fn merge_shape_properties() -> Value {
                 "depth": {"type": "integer"}
             }
         },
+        "remainingPendingProposals": {
+            "type": "object",
+            "description": "合并后仍未合并的兄弟提案披露（count/limit/proposals[] 含 status/baseCommitMoved/conflict；条目有界，proposalsTruncated 明示截断）"
+        },
         "proposal": proposal_detail_schema()
     })
 }
@@ -1585,6 +1615,7 @@ fn reject_proposal() -> Value {
             "alreadyRejected": {"type": "boolean"},
             "archived": {"type": "boolean", "const": true},
             "reason": {"type": "string"},
+            "remainingPendingProposals": {"type": "object"},
             "proposal": proposal_detail_schema()
         }),
     ))
@@ -2024,16 +2055,9 @@ fn query_engine_state() -> Value {
     with_commit_model(finish(
         envelope(
             "yeban_query_engine_state 成功响应的 data",
-            "三份状态各有唯一来源 (`stateSources` 逐条给出)。`track` 只在给了 `trackId` 时是对象, 缺省是 `null`; `sends` 同样只在点名音轨时出现。`readingsStream` 只在给了 `since` 时出现。`session.undoCursor` = 可撤销步数 = 已应用的 op 数 (与 `yeban_undo` 响应的 `before.undoable` 同一个数；`session.timecode` = 走带位置按工程拍号网格格式化的顶栏时间码，`session.branch` = 活跃分支真名（无分支时 `null` + `branchPresent: false`）)",
+            "三份状态各有唯一来源 (`stateSources` 逐条给出, 只在全量快照里出现)。全量 (无 `since` 非 `transportOnly`): `track` 只在给了 `trackId` 时是对象, 缺省是 `null`; `sends` 同样只在点名音轨时出现。瘦身 delta (有效 `since`): 只有走带子集 `session` + `engine.readingsRevision` + `readingsStream` (+ 点名音轨时的 `track`/`sends`) + `delta`/`unchanged`/`stateRevision`, 无变化时 `unchanged:true`。`transportOnly`: 只有走带子集 + 修订号。未来/过期 `since`: 全量快照 + `agedOut`/`futureCursor`/`cursorReset`/`hint`。`session.undoCursor` = 可撤销步数 = 已应用的 op 数 (与 `yeban_undo` 响应的 `before.undoable` 同一个数；`session.timecode` = 走带位置按工程拍号网格格式化的顶栏时间码，`session.branch` = 活跃分支真名（无分支时 `null` + `branchPresent: false`）)",
         ),
-        &[
-            "session",
-            "engine",
-            "track",
-            "stateSources",
-            "dirty",
-            "activePath",
-        ],
+        &["session", "engine", "dirty", "activePath"],
         json!({
             "dirty": {"type": "boolean"},
             "activePath": {"type": ["string", "null"]},
@@ -2041,9 +2065,7 @@ fn query_engine_state() -> Value {
                 "type": "object",
                 "required": [
                     "playheadTicks", "isPlaying", "transportState", "ticksPerBeat",
-                    "playheadBar", "playheadBarOffsetTicks", "taskCount",
-                    "pluginPids", "openWindowCount", "undoCursor",
-                    "timecode", "branch", "branchPresent"
+                    "playheadBar", "playheadBarOffsetTicks", "undoCursor", "timecode"
                 ],
                 "properties": {
                     "playheadTicks": {"type": "integer"},
@@ -2070,11 +2092,7 @@ fn query_engine_state() -> Value {
             },
             "engine": {
                 "type": "object",
-                "required": [
-                    "sampleRate", "sampleRateSource", "bufferFrames", "bufferSource",
-                    "mirrorPresent", "readingsRevision", "sceneLaunchesApplied",
-                    "sceneLaunchesAppliedSource"
-                ],
+                "required": ["mirrorPresent", "readingsRevision"],
                 "properties": {
                     "sampleRate": {"type": "integer"},
                     "sampleRateSource": {"type": "string"},
@@ -2131,6 +2149,23 @@ fn query_engine_state() -> Value {
     ))
 }
 
+/// `data.rms` —— RMS 实测与 `targetRmsDb` 判定（恒发）。
+#[must_use]
+fn rms_roster() -> Value {
+    roster(&[
+        ("targetRmsDb", json!({"type": ["number", "null"]})),
+        ("measuredRmsDbfs", json!({"type": ["number", "null"]})),
+        ("achievedRmsDbfs", json!({"type": ["number", "null"]})),
+        ("appliedGainDb", json!({"type": "number"})),
+        ("gainBound", json!({"type": "string"})),
+        ("peakCeilingDbfs", json!({"type": "number"})),
+        ("toleranceDb", json!({"type": "number"})),
+        ("channels", json!({"type": "integer"})),
+        ("lossyAttenuationDb", json!({"type": ["number", "null"]})),
+        ("basis", json!({"type": "string"})),
+    ])
+}
+
 /// `yeban_render_master` 的成功响应 `data`（全部是**实测**数字）。
 fn render_master() -> Value {
     let mut schema = finish(
@@ -2174,6 +2209,7 @@ fn render_master() -> Value {
             "summary",
             "normalize",
             "loudness",
+            "rms",
             "atomic",
             "strategy",
             "dither",
@@ -2236,6 +2272,7 @@ fn render_master() -> Value {
         && let Some(Value::Object(properties)) = map.get_mut("properties")
     {
         properties.insert("latency".to_owned(), json!({ "type": "object" }));
+        properties.insert("rms".to_owned(), rms_roster());
         properties.insert(
             "summary".to_owned(),
             json!({

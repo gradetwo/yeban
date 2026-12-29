@@ -1146,7 +1146,19 @@ impl CommitGraph {
         order.sort_by_key(|(_, depth)| *depth);
         for (id, _) in order {
             let commit = some_or_continue!(self.commits.get_mut(&id));
-            commit.parents.retain(|parent| !pruned.contains(parent));
+            // 主线第一父被裁剪时，绝不把合并提交的侧父（提案/手势分支头）
+            // 提升成 first_parent：侧父带同一笔 op 但未施加到主线，提升后
+            // 撤销会先撞到已撤销的重复 op 报 Model conflict。第一父没了
+            // 就把该提交视作保留历史的根（额外父一并断开）。
+            if commit
+                .parents
+                .first()
+                .is_some_and(|parent| pruned.contains(parent))
+            {
+                commit.parents.clear();
+            } else {
+                commit.parents.retain(|parent| !pruned.contains(parent));
+            }
             let depth = commit
                 .parents
                 .iter()

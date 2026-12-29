@@ -1,8 +1,5 @@
-//! T-FIX-2020288: bottom status notice line must not reflow the console.
-//! Note: mixer-tab geometry is not asserted here because main currently
-//! renders a duplicate `dock-master-mono` accessible id in the mixer tab
-//! (pre-existing, unrelated to this overlay change); dock tab and status
-//! bar geometry cover the same reflow.
+//! T-FIX-2020288 / T-FIX-2020315: bottom status notice line must not reflow
+//! the console, including the mixer tab and its master strip.
 
 use std::rc::Rc;
 
@@ -43,8 +40,16 @@ fn y_of(port: &mut LivePort<MainWindow>, id: &str) -> i32 {
 #[test]
 fn status_notice_does_not_shift_mixer_console() {
     let mut port = setup();
+    port.ui().invoke_apply_dock_tab("mixer".into());
+    port.window().request_redraw();
     let notice = "输入监听已开启：武装一条音频轨后即可听到输入（监听中）";
-    for id in ["dock-tab-mixer", "status-bar"] {
+    for id in [
+        "dock-tab-mixer",
+        "track-0-channel-strip",
+        "dock-master-mono",
+        "mixer-master-meter",
+        "status-bar",
+    ] {
         let before = y_of(&mut port, id);
         port.ui().set_module_status_text(notice.into());
         port.window().request_redraw();

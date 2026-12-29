@@ -112,6 +112,16 @@
         },
         {
           "required": [
+            "ShiftClipNotes"
+          ],
+          "properties": {
+            "ShiftClipNotes": {
+              "type": "object"
+            }
+          }
+        },
+        {
+          "required": [
             "ModifyNoteVelocity"
           ],
           "properties": {

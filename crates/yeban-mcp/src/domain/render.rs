@@ -162,6 +162,16 @@ pub const TARGET_TOLERANCE_LU: f32 = 0.5;
 /// `targetLufs` 的**可接受区间**（LUFS，闭区间）。
 pub const TARGET_LUFS_RANGE: [f32; 2] = [-70.0, 0.0];
 
+/// `targetRmsDb` 的**可接受区间**（dBFS，闭区间）。
+pub const TARGET_RMS_DB_RANGE: [f32; 2] = [-60.0, 0.0];
+
+/// RMS 伺服的样本峰值上限（dBFS）：增益被它截断时 RMS 可能达不到目标，
+/// 此时按未达标响亮失败（与 `targetLufs` 的真峰值上限同一口径数值）。
+pub const RMS_SERVO_PEAK_CEILING_DBFS: f32 = -1.0;
+
+/// 判定"母带达到 RMS 目标"的容差（dB）。
+pub const TARGET_RMS_TOLERANCE_DB: f32 = 0.5;
+
 /// 判定词表：达标。
 pub const VERDICT_PASS: &str = "pass";
 /// 判定词表：**未**达标（差值的绝对值超出容差）。
@@ -283,6 +293,27 @@ impl AssetStore for BTreeMap<AssetHash, Vec<u8>> {
     }
 }
 
+/// `yeban_render_master.automationDetail`：`data.automation.tracks` 的返回粒度。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum AutomationDetail {
+    /// 缺省：只保留未成功应用的 lanes，已成功应用的逐轨详情折叠并在 `detailHint` 指明取回方式。
+    #[default]
+    Summary,
+    /// 全量逐轨逐 lane 详情（旧行为）。
+    Full,
+}
+
+impl AutomationDetail {
+    /// 响应回显 / schema 用的稳定名字。
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Summary => "summary",
+            Self::Full => "full",
+        }
+    }
+}
+
 /// 一次已校验的渲染请求（**还没有渲染**）。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RenderRequest {
@@ -298,6 +329,10 @@ pub struct RenderRequest {
     pub duration_seconds_bits: Option<u64>,
     /// 响度目标（LUFS）；`None` = **只报读数、不做判定**（也是默认路径）。
     pub target_lufs_bits: Option<u32>,
+    /// RMS 目标（dBFS）；`None` = 只报实测 RMS、不施加增益。与 `targetLufs` 互斥。
+    pub target_rms_db_bits: Option<u32>,
+    /// 交付声道数：2 = 立体声（缺省），1 = `(L+R)/2` 下混单声道。
+    pub channels: u8,
     /// ⭐ C-1 遗留（2026-11-15，Wang 批准开入口）：`masteringClipper` 实参 —— 响度
     pub mastering_clipper_bits: Option<[u32; 6]>,
     /// 显式输出路径（`None` = 按缺省规则从工程路径派生）。
@@ -332,6 +367,8 @@ pub struct RenderRequest {
     pub tail_seconds_bits: Option<u64>,
     /// P0-3: Silent pre-roll duration in seconds (`0.0..=10.0`, f64 bits; defaults to `2.0` when `startTick > 0`).
     pub pre_roll_seconds_bits: Option<u64>,
+    /// 自动化读数粒度：缺省 `summary`（省略已应用逐轨详情）；`full` 取回全量。
+    pub automation_detail: AutomationDetail,
 }
 
 impl RenderRequest {
@@ -345,6 +382,18 @@ impl RenderRequest {
     #[must_use]
     pub fn target_lufs(&self) -> Option<f32> {
         self.target_lufs_bits.map(f32::from_bits)
+    }
+
+    /// RMS 目标（dBFS）；`None` = 未请求 RMS 伺服。
+    #[must_use]
+    pub fn target_rms_db(&self) -> Option<f32> {
+        self.target_rms_db_bits.map(f32::from_bits)
+    }
+
+    /// 交付声道数（1 或 2）。
+    #[must_use]
+    pub const fn output_channels(&self) -> usize {
+        self.channels as usize
     }
 
     /// REQ-08：目标真峰值上限（dBTP）。
@@ -426,6 +475,7 @@ impl RenderRequest {
             "tailSeconds": self.tail_seconds_bits.map(f64::from_bits),
             "preRollSeconds": self.pre_roll_seconds_bits.map(f64::from_bits),
             "targetLufs": self.target_lufs(),
+            "targetRmsDb": self.target_rms_db(),
             "masteringClipper": self.mastering_clipper().map(mastering_clipper_value),
             "targetToleranceLu": if self.target_lufs_bits.is_some() {
                 Some(self.tolerance_lu().unwrap_or(TARGET_TOLERANCE_LU))
@@ -447,8 +497,9 @@ impl RenderRequest {
                 "<工程文件 stem>.master.<format>, 与工程同目录"
             },
             "bitDepth": self.sample_format.bit_depth(),
-            "channels": MASTER_CHANNELS,
+            "channels": self.channels,
             "contributions": self.contributions,
+            "automationDetail": self.automation_detail.as_str(),
             "threads": self.threads,
             "sampleLimits": self.sample_limits.to_value(),
             "autoLimiter": self.auto_limiter,
@@ -490,6 +541,62 @@ fn mastering_clipper_value(params: mastering::ClipperParams) -> Value {
     })
 }
 
+/// 母带的**实测** RMS + 对 `targetRmsDb` 目标的判定（进响应 `data.rms`）。
+///
+/// 口径：交付声道布局（立体声交织全样本 / 单声道下混后全样本）的
+/// `20·log10(sqrt(mean(x^2)))` dBFS，抖动/量化前的浮点母带。
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RmsReport {
+    /// 调用方给的 RMS 目标（dBFS）；`None` = 只报读数。
+    pub target_rms_db: Option<f32>,
+    /// RMS 伺服施加增益**前**的实测 RMS（dBFS）；静音为 `None`。
+    pub measured_rms_dbfs: Option<f32>,
+    /// 交付信号的实测 RMS（dBFS）；静音为 `None`。
+    pub achieved_rms_dbfs: Option<f32>,
+    /// RMS 伺服实际施加的增益（dB）；没给目标时为 0。
+    pub applied_gain_db: f32,
+    /// 增益被哪个约束定下：`"rmsTarget"` / `"peakCeiling"` / `"none"`。
+    pub gain_bound: &'static str,
+    /// 交付声道数（1 或 2）。
+    pub channels: usize,
+    /// lossy 头部衰减量（dB，负值）；未触发衰减为 `None`。
+    /// `achieved_rms_dbfs` 是衰减**后**的交付口径，`target_rms_db` 判定在衰减前，
+    /// 故 lossy 文件 RMS 可低于目标，差额即此值。
+    pub lossy_attenuation_db: Option<f32>,
+}
+
+impl RmsReport {
+    /// 响应 `data.rms` 的 JSON 形状。
+    #[must_use]
+    pub fn to_value(&self) -> Value {
+        serde_json::json!({
+            "targetRmsDb": self.target_rms_db,
+            "measuredRmsDbfs": json_f32(self.measured_rms_dbfs),
+            "achievedRmsDbfs": json_f32(self.achieved_rms_dbfs),
+            "appliedGainDb": (f64::from(self.applied_gain_db) * 1000.0).round() / 1000.0,
+            "gainBound": self.gain_bound,
+            "peakCeilingDbfs": RMS_SERVO_PEAK_CEILING_DBFS,
+            "toleranceDb": TARGET_RMS_TOLERANCE_DB,
+            "channels": self.channels,
+            "lossyAttenuationDb": json_f32(self.lossy_attenuation_db),
+            "basis": "交付声道布局全样本 RMS (20*log10(sqrt(mean(x^2)))) dBFS, 抖动/量化前浮点母带; channels=1 时为 (L+R)/2 下混后口径; achievedRmsDbfs 为 lossy 头部衰减后交付口径 (衰减量见 lossyAttenuationDb 与 warning lossyHeadroomAttenuated.attenuationDb), targetRmsDb 判定在衰减前, 故 lossy 文件 RMS 可低于目标",
+        })
+    }
+}
+
+/// 全样本 RMS（dBFS）；空/全零返回 `None`。
+fn rms_dbfs_of(samples: &[f32]) -> Option<f32> {
+    if samples.is_empty() {
+        return None;
+    }
+    let sum_sq: f64 = samples.iter().map(|s| f64::from(*s) * f64::from(*s)).sum();
+    let mean = sum_sq / samples.len() as f64;
+    if mean <= 0.0 || !mean.is_finite() {
+        return None;
+    }
+    Some((10.0 * mean.log10()) as f32)
+}
+
 /// 母带的**实测**响度 + 对目标的判定（进响应 `data.loudness`）。
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct LoudnessTarget {
@@ -499,6 +606,9 @@ pub struct LoudnessTarget {
     pub tolerance_lu: f32,
     /// 实测的**门限积分**响度（LUFS）；测不出时 `None`。
     pub measured_lufs: Option<f32>,
+    /// 尺度不变参考读数（LUFS；仅相对门限 −10 LU、无绝对门限，供短音效增益对齐）；
+    /// 与 `measured_lufs` 同遍 K 加权扫描得到，`measured_lufs` 仍为标准 BS.1770-4 值。
+    pub scale_invariant_integrated_lufs: Option<f32>,
     /// `measured − target`（LU）；两者有一缺就 `None`。
     pub delta_lu: Option<f32>,
     /// 判定（[`VERDICT_PASS`] / [`VERDICT_FAIL`] / [`VERDICT_UNMEASURABLE`] /
@@ -543,22 +653,25 @@ impl LoudnessTarget {
         samples: &[f32],
         target: Option<f32>,
     ) -> Self {
-        let (measured_lufs, measurement_note) = if channels != MASTER_CHANNELS {
-            (None, Some(NOTE_UNVERIFIED_SAMPLE_RATE))
-        } else {
-            let frames = samples.len() / channels;
-            let mut left = Vec::with_capacity(frames);
-            let mut right = Vec::with_capacity(frames);
-            for index in 0..frames {
-                left.push(samples[index * channels]);
-                right.push(samples[index * channels + 1]);
-            }
-            match GatedLoudness::integrated_stereo_at(sample_rate as f32, &left, &right) {
-                Some(value) if value.is_finite() => (Some(value), None),
-                Some(_) => (None, Some(NOTE_SILENT_MASTER)),
-                None => (None, Some(NOTE_UNVERIFIED_SAMPLE_RATE)),
-            }
-        };
+        let (measured_lufs, scale_invariant_integrated_lufs, measurement_note) =
+            if channels != MASTER_CHANNELS {
+                (None, None, Some(NOTE_UNVERIFIED_SAMPLE_RATE))
+            } else {
+                match GatedLoudness::integrated_interleaved_stereo_readings_at(
+                    sample_rate as f32,
+                    samples,
+                ) {
+                    Some(readings) if readings.integrated_lufs.is_finite() => {
+                        let scale = readings
+                            .scale_invariant_integrated_lufs
+                            .is_finite()
+                            .then_some(readings.scale_invariant_integrated_lufs);
+                        (Some(readings.integrated_lufs), scale, None)
+                    }
+                    Some(_) => (None, None, Some(NOTE_SILENT_MASTER)),
+                    None => (None, None, Some(NOTE_UNVERIFIED_SAMPLE_RATE)),
+                }
+            };
         let (delta_lu, verdict) = match (target, measured_lufs) {
             (None, _) => (None, VERDICT_NO_TARGET),
             (Some(_), None) => (None, VERDICT_UNMEASURABLE),
@@ -576,6 +689,7 @@ impl LoudnessTarget {
             target_lufs: target,
             tolerance_lu: TARGET_TOLERANCE_LU,
             measured_lufs,
+            scale_invariant_integrated_lufs,
             delta_lu,
             verdict,
             measurement_note,
@@ -598,6 +712,7 @@ impl LoudnessTarget {
                 target_lufs: Some(target),
                 tolerance_lu: TARGET_TOLERANCE_LU,
                 measured_lufs: None,
+                scale_invariant_integrated_lufs: None,
                 delta_lu: None,
                 verdict: VERDICT_UNMEASURABLE,
                 measurement_note: Some(NOTE_UNVERIFIED_SAMPLE_RATE),
@@ -622,6 +737,7 @@ impl LoudnessTarget {
             target_lufs: Some(target),
             tolerance_lu: TARGET_TOLERANCE_LU,
             measured_lufs: after,
+            scale_invariant_integrated_lufs: None,
             delta_lu: None,
             verdict: VERDICT_UNMEASURABLE,
             measurement_note: None,
@@ -1035,6 +1151,31 @@ fn clipping_warning(
 }
 
 /// `normalize` 与 `targetLufs` 同给时的明确冲突告警（单一来源，单轮与多轮路径共用）。
+/// `normalize` 与 `targetRmsDb` 同给时的明确冲突告警。
+fn normalize_ignored_by_target_rms_warning(request: &RenderRequest) -> Option<Value> {
+    (request.normalize && request.target_rms_db().is_some()).then(|| {
+        serde_json::json!({
+            "code": "normalizeIgnoredByTargetRmsDb",
+            "message": "normalize=true 的峰值归一化被 targetRmsDb 目标 RMS 级整体覆盖；最终增益以 targetRmsDb 为准",
+            "field": "normalize"
+        })
+    })
+}
+
+/// 单声道交付时立体声读数（dcOffsetLeft/Right、stereoCorrelation、monoSum*）
+/// 描述的是下混**前**的立体声母带，响亮披露以免误读为单声道文件读数。
+fn mono_stereo_metrics_warning(out_channels: usize) -> Option<Value> {
+    (out_channels == 1).then(|| {
+        serde_json::json!({
+            "code": "monoStereoMetricsPreDownmix",
+            "severity": "warning",
+            "blocking": false,
+            "channels": out_channels,
+            "hint": "channels=1 单声道交付: dcOffsetLeft/dcOffsetRight/stereoCorrelation/monoSumPeakDb/monoSumRmsDb 为 (L+R)/2 下混前立体声母带读数, 不是单声道文件读数; 交付 RMS 见 data.rms.achievedRmsDbfs (下混后口径)",
+        })
+    })
+}
+
 fn normalize_ignored_by_target_lufs_warning(request: &RenderRequest) -> Option<Value> {
     (request.normalize && request.target_lufs().is_some()).then(|| {
         serde_json::json!({
@@ -1538,6 +1679,64 @@ fn solo_state_lists(project: &YebanProjectV1) -> (Vec<String>, Vec<String>) {
     (solo_tracks, solo_clips)
 }
 
+/// ⭐ T-FIX-2020340：显式请求时长（`durationSeconds` / `frames`，同一代码路径）
+/// 远超工程内容终点时的静音尾预警阈值——**唯一定义**，两条请求腿共用。
+///
+/// 判据（两者同时成立才报）：静音尾 > 5 秒 **且** > 内容时长的 25%。
+/// - 5 秒是系统自身正常尾长 `AUTO_EXPORT_TAIL_SECONDS`（2 秒）的 2.5 倍，
+///   覆盖长混响/延迟尾的正常留白，不误报；
+/// - 25% 比例腿防止长工程（如 60 秒内容 + 6 秒尾）被绝对值误报；
+/// - 反之短工程请求数倍时长（如 15 秒内容请求 60 秒，静音尾 45 秒）必报。
+///
+/// 导出时长语义不变：仍按请求长度渲染，只在 `warnings` 里点名。
+const SILENT_TAIL_WARNING_MIN_SECONDS: f64 = 5.0;
+const SILENT_TAIL_WARNING_MIN_CONTENT_RATIO: f64 = 0.25;
+
+/// 显式时长远超内容终点、末尾补出长静音尾时的非阻断预警。
+/// 工程级 `exportEnd` / 自动尾长是工程作者的显式配置，不在此列；
+/// 部分渲染区间（`startTick`/`endTick`）由调用方在拼装处排除。
+fn silent_tail_padding_warning(
+    requested_frames: u64,
+    content_end_frames: u64,
+    sample_rate: u32,
+    duration_source: &str,
+) -> Option<Value> {
+    if !matches!(
+        duration_source,
+        "request.durationSeconds" | "request.frames"
+    ) || sample_rate == 0
+    {
+        return None;
+    }
+    let silent_tail_frames = requested_frames.checked_sub(content_end_frames)?;
+    let rate = f64::from(sample_rate);
+    let silent_tail_seconds = silent_tail_frames as f64 / rate;
+    let content_seconds = content_end_frames as f64 / rate;
+    if silent_tail_seconds <= SILENT_TAIL_WARNING_MIN_SECONDS
+        || silent_tail_seconds <= content_seconds * SILENT_TAIL_WARNING_MIN_CONTENT_RATIO
+    {
+        return None;
+    }
+    let round6 = |seconds: f64| (seconds * 1_000_000.0).round() / 1_000_000.0;
+    Some(serde_json::json!({
+        "code": "silentTailPadding",
+        "severity": "warning",
+        "blocking": false,
+        "durationSource": duration_source,
+        "requestedDurationSeconds": round6(requested_frames as f64 / rate),
+        "contentEndsAtSeconds": round6(content_seconds),
+        "silentTailSeconds": round6(silent_tail_seconds),
+        "hint": format!(
+            "请求的导出时长 {:.3} 秒远超工程内容终点 {:.3} 秒，末尾补了 {:.3} 秒静音。\
+             导出长度未改（仍按请求渲染）；若这不是有意留白，请把 durationSeconds/frames \
+             改到接近 contentEndsAtSeconds（混响尾通常只需再多留几秒）。",
+            requested_frames as f64 / rate,
+            content_seconds,
+            silent_tail_seconds,
+        ),
+    }))
+}
+
 /// solo 状态生效时的非阻断提示（避免试听残留 solo 静默污染导出）。
 fn solo_state_warning(project: &YebanProjectV1) -> Option<Value> {
     let (solo_tracks, solo_clips) = solo_state_lists(project);
@@ -1795,7 +1994,7 @@ fn automation_unsupported_warning(report: &AutomationReport) -> Option<Value> {
         "severity": "warning",
         "blocking": false,
         "count": report.unsupported,
-        "hint": "有自动化泳道未被本次渲染消费（见 data.automation.tracks[].lanes[].supported=false / residualReason）；改目标参数或删掉该泳道后再渲染",
+        "hint": "有自动化泳道未被本次渲染消费（见 data.automation.tracks[].lanes[].supported=false；缺省 summary 会保留这些未成功应用的 lanes，完整逐轨可传 automationDetail:\"full\"）；改目标参数或删掉该泳道后再渲染",
     }))
 }
 
@@ -2000,6 +2199,54 @@ pub fn validate_with_sample_rate(
             )));
         }
     };
+    let target_rms_db_bits = match arguments.get("targetRmsDb") {
+        None | Some(Value::Null) => None,
+        Some(Value::Number(number)) => {
+            if target_lufs_bits.is_some() {
+                return Err(
+                    fault_json!(invalid_param, "`targetRmsDb` 与 `targetLufs` 互斥: 两者都是母带增益伺服目标, 只能给一个", "field": "targetRmsDb",
+                        "reason": "targetRmsDbConflictsTargetLufs",
+                        "hint": "要 RMS 口径就去掉 targetLufs; 要响度口径就去掉 targetRmsDb",),
+                );
+            }
+            let value = number.as_f64().map_or(f32::NAN, |raw| raw as f32);
+            let [low, high] = TARGET_RMS_DB_RANGE;
+            if !value.is_finite() || value < low || value > high {
+                return Err(
+                    fault_json!(invalid_param, format!("`targetRmsDb` 必须在 {low}..={high} dBFS 之间且有限, 实际收到 {value}"), "field": "targetRmsDb",
+                        "minRmsDb": low,
+                        "maxRmsDb": high,
+                        "reason": "targetRmsDbOutOfRange",
+                        "expected": format!("{low}..={high} dBFS (finite)"),),
+                );
+            }
+            Some(value.to_bits())
+        }
+        Some(other) => {
+            return Err(Fault::invalid_param_msg(format!(
+                "`targetRmsDb` 必须是数字, 实际收到 {other}"
+            )));
+        }
+    };
+    let channels = match arguments.get("channels") {
+        None | Some(Value::Null) => 2_u8,
+        Some(Value::Number(number)) => match number.as_u64() {
+            Some(1) => 1_u8,
+            Some(2) => 2_u8,
+            _ => {
+                return Err(
+                    fault_json!(invalid_param, format!("`channels` 必须是 1 (单声道下混) 或 2 (立体声), 实际收到 {number}"), "field": "channels",
+                        "reason": "channelsUnsupported",
+                        "accepted": [1, 2],),
+                );
+            }
+        },
+        Some(other) => {
+            return Err(Fault::invalid_param_msg(format!(
+                "`channels` 必须是整数 1 或 2, 实际收到 {other}"
+            )));
+        }
+    };
     let mastering_clipper_bits = match arguments.get("masteringClipper") {
         None | Some(Value::Null) => None,
         Some(Value::Object(fields)) => {
@@ -2171,6 +2418,25 @@ pub fn validate_with_sample_rate(
             )));
         }
     };
+    let automation_detail = match arguments.get("automationDetail") {
+        None | Some(Value::Null) => AutomationDetail::Summary,
+        Some(Value::String(text)) => match text.as_str() {
+            "summary" => AutomationDetail::Summary,
+            "full" => AutomationDetail::Full,
+            other => {
+                return Err(fault_json!(invalid_param, format!(
+                        "`automationDetail` 必须是 \"summary\" 或 \"full\", 实际收到 \"{other}\""
+                    ), "field": "automationDetail",
+                        "received": other,
+                        "accepted": ["summary", "full"],));
+            }
+        },
+        Some(other) => {
+            return Err(Fault::invalid_param_msg(format!(
+                "`automationDetail` 必须是字符串 \"summary\" 或 \"full\", 实际收到 {other}"
+            )));
+        }
+    };
     if contributions && yeban_render::lossy::is_lossy(FORMATS[format_index]) {
         return Err(fault_json!(invalid_param, format!(
                 "`contributions` 只支持无损 PCM 容器 (wav / rf64 / bw64); 当前 format = `{}` 是有损编码, 无法解回样本做逐轨差值",
@@ -2280,7 +2546,11 @@ pub fn validate_with_sample_rate(
         None | Some(Value::Null) => None,
         Some(Value::Number(number)) => {
             let value = number.as_f64().map_or(f32::NAN, |raw| raw as f32);
-            if !value.is_finite() || !(-24.0..=12.0).contains(&value) {
+            let (min_db, max_db) = (
+                yeban_model::migration::MASTER_AUTO_HEADROOM_MIN_DB,
+                yeban_model::migration::MASTER_AUTO_HEADROOM_MAX_DB,
+            );
+            if !value.is_finite() || !(min_db..=max_db).contains(&f64::from(value)) {
                 return Err(Fault::invalid_param_msg(format!(
                     "`autoHeadroomPeakDb` 必须在 -24.0..=12.0 dBFS 之间且有限, 实际收到 {value}"
                 )));
@@ -2328,6 +2598,19 @@ pub fn validate_with_sample_rate(
             )));
         }
     };
+    if let Some(bits) = tail_seconds_bits
+        && f64::from_bits(bits) > 0.0
+        && (start_tick.is_some() || end_tick.is_some())
+    {
+        let tail = f64::from_bits(bits);
+        return Err(fault_json!(invalid_param,
+            format!("`tailSeconds` = {tail} 与 `startTick` / `endTick` 不能同时给: 部分渲染区间的终点已由 `endTick` 精确限定, 不能静默越过 endTick 追加尾巴"),
+            "field": "tailSeconds",
+            "tailSeconds": tail,
+            "startTick": start_tick,
+            "endTick": end_tick,
+            "hint": "要保留尾巴请把 endTick 后移到目标终点后再单独导出；非零 tailSeconds 只能用于无 startTick/endTick 的全程渲染",));
+    }
     let pre_roll_seconds_bits = match arguments.get("preRollSeconds") {
         None | Some(Value::Null) => None,
         Some(Value::Number(n)) => {
@@ -2354,6 +2637,8 @@ pub fn validate_with_sample_rate(
         frames,
         duration_seconds_bits,
         target_lufs_bits,
+        target_rms_db_bits,
+        channels,
         mastering_clipper_bits,
         path,
         contributions,
@@ -2371,6 +2656,7 @@ pub fn validate_with_sample_rate(
         auto_limiter,
         tail_seconds_bits,
         pre_roll_seconds_bits,
+        automation_detail,
     })
 }
 
@@ -2847,15 +3133,65 @@ impl AutomationReport {
         }
     }
 
-    /// 进响应的 JSON 形状。
+    /// 进响应的 JSON 形状（兼容入口：全量逐轨详情）。
     #[must_use]
     pub fn to_value(&self) -> Value {
-        serde_json::json!({
+        self.to_value_with_detail(AutomationDetail::Full)
+    }
+
+    /// 按调用方请求的粒度组装 `data.automation`。
+    ///
+    /// `summary` 只序列化未成功应用的 lanes（`evaluable && !applied`），
+    /// 已成功应用的逐轨详情不逐轨构造大对象，静态能力名册
+    /// `appliedDeviceParamNames` 一并折叠（const 全量在 outputSchema 声明）；
+    /// 折叠数量和取回参数在 `detailHint` / `tracksOmitted*` 中响亮标明。
+    #[must_use]
+    pub fn to_value_with_detail(&self, detail: AutomationDetail) -> Value {
+        let full = detail == AutomationDetail::Full;
+        let mut tracks = Vec::new();
+        let mut included_lanes = 0usize;
+        for track in &self.tracks {
+            if full {
+                included_lanes += track.lanes.len();
+                tracks.push(track.to_value());
+                continue;
+            }
+            let lanes: Vec<Value> = track
+                .lanes
+                .iter()
+                .filter(|lane| lane.evaluable && !lane.applied)
+                .map(AutomationLaneReport::to_value)
+                .collect();
+            if lanes.is_empty() {
+                continue;
+            }
+            included_lanes += lanes.len();
+            tracks.push(serde_json::json!({
+                "node": track.node.to_canonical_string(),
+                "track": &track.track,
+                "lanes": lanes,
+            }));
+        }
+        let returned_tracks = tracks.len();
+        let omitted_tracks = self.tracks.len().saturating_sub(returned_tracks);
+        let omitted_lanes = self.lanes.saturating_sub(included_lanes);
+        // summary 同时折叠静态能力名册 appliedDeviceParamNames（编译期 const，
+        // 全量已在 tools/list 的 outputSchema 中以 const 声明；每份回执重复携带
+        // 约 2.5 KB，曾把试听 outputPath 回执顶过其 <10 KB 契约）。full 照常返回。
+        let detail_hint = match detail {
+            AutomationDetail::Full => "全量逐轨逐 lane 详情已返回（automationDetail:\"full\"）；传 automationDetail:\"summary\" 可折叠已成功应用的逐轨详情以缩小响应".to_owned(),
+            AutomationDetail::Summary if omitted_lanes > 0 || omitted_tracks > 0 => format!(
+                "data.automation.tracks 已按 summary 折叠：仅保留未成功应用的 lanes（返回 {returned_tracks}/{} 轨、{included_lanes}/{} 条泳道，省略 {omitted_tracks} 轨/{omitted_lanes} 条已成功应用泳道的逐轨详情），静态名册 appliedDeviceParamNames 一并折叠（const 全量见 tools/list 的 outputSchema）；需要全量请以 automationDetail:\"full\" 重新调用 yeban_render_master",
+                self.tracks.len(),
+                self.lanes,
+            ),
+            AutomationDetail::Summary => "data.automation 按 summary 返回：无可省略的已成功应用逐轨详情，静态名册 appliedDeviceParamNames 已折叠（const 全量见 tools/list 的 outputSchema）；传 automationDetail:\"full\" 取全量".to_owned(),
+        };
+        let mut value = serde_json::json!({
             "wired": true,
             "evaluator": "YebanProjectV1::automation_value_at",
             "targetsSupported": TARGETS_SUPPORTED,
             "targetsUnsupported": TARGETS_UNSUPPORTED,
-            "appliedDeviceParamNames": APPLIED_DEVICE_PARAM_NAMES,
             "granularity": {
                 "blockSize": L1_BLOCK_SIZE,
                 "curve": "每块起点取一次曲线值 (tick = floor(frame * PPQ * bpm / (rate * 60)))",
@@ -2868,12 +3204,22 @@ impl AutomationReport {
             },
             "smoother": "yeban_dsp::ParamSmoother",
             "timeConstantSeconds": 0.005,
+            "detail": detail.as_str(),
+            "tracksTotal": self.tracks.len(),
+            "tracksReturned": returned_tracks,
+            "tracksOmitted": omitted_tracks,
+            "tracksOmittedLanes": omitted_lanes,
+            "detailHint": detail_hint,
             "lanes": self.lanes,
             "evaluableLanes": self.evaluable,
             "appliedLanes": self.applied,
             "unsupportedLanes": self.unsupported,
-            "tracks": self.tracks.iter().map(AutomationTrackReport::to_value).collect::<Vec<_>>(),
-        })
+            "tracks": tracks,
+        });
+        if full {
+            value["appliedDeviceParamNames"] = serde_json::json!(APPLIED_DEVICE_PARAM_NAMES);
+        }
+        value
     }
 }
 
@@ -2961,8 +3307,10 @@ pub struct RenderRange {
     pub end_tick: Option<u64>,
     /// 实际渲染的起始帧（含）。
     pub start_frame: u64,
-    /// 实际渲染的结束帧（不含）。
+    /// 实际渲染的结束帧（不含；请求终点越过内容末端时已钳位到全程末端）。
     pub end_frame: u64,
+    /// 请求的结束帧（不含，钳位前；等于 `end_frame` 表示未钳位）。
+    pub requested_end_frame: u64,
     /// 本次全程渲染的总帧数（区间的参照系）。
     pub full_frames: u64,
 }
@@ -2974,10 +3322,16 @@ impl RenderRange {
         self.end_frame - self.start_frame
     }
 
+    /// 钳位掉的帧数（0 = 请求区间本就在内容之内）。
+    #[must_use]
+    pub fn clamped_frames(&self) -> u64 {
+        self.requested_end_frame.saturating_sub(self.end_frame)
+    }
+
     /// 响应里的形状（拼装点唯一：[`RenderArtifact::details`]）。
     #[must_use]
     pub fn to_value(&self) -> Value {
-        serde_json::json!({
+        let mut value = serde_json::json!({
             "startTick": self.start_tick,
             "endTick": self.end_tick,
             "startFrame": self.start_frame,
@@ -2988,7 +3342,19 @@ impl RenderRange {
             "statsScope": "peak / clippedSamples / truePeakDbtp / loudness 与 targetLufs 施加全部只算区间内的样本",
             "coldStart": "起点语义: 跨过区间起点的音符由内置引擎音源预滚追补 (从该音符起点内部渲染到区间起点再正式起渲), 声部状态与全程渲染在起点处一致, 区间产物与全程同段一致; 起点前已结束音符的释放尾与效果尾音不带入、图内延迟线与平滑器在起点冷启动; 宿主插件音源不追补 (其内部状态无预滚通路); 音频片段按绝对帧寻址, 跨起点的片段出它在区间内的部分; 自动化按绝对帧读曲线",
             "ditherPhase": "TPDF 抖动与全程渲染同相位 (跳过区间之前的抽样); 区间样本与全程产物同区间切片在「内容全部源于区间内」时逐字节相同; 跨起点的音符经引擎音源预滚追补后在源层与全程一致, 但起点前已结束内容的尾音与图内效果的冷启动状态不带入, 含这类内容时与全程切片不同",
-        })
+        });
+        if self.clamped_frames() > 0 {
+            let map = value.as_object_mut().expect("renderRange 是对象");
+            map.insert(
+                "requestedEndFrame".to_owned(),
+                Value::from(self.requested_end_frame),
+            );
+            map.insert(
+                "clampedFrames".to_owned(),
+                Value::from(self.clamped_frames()),
+            );
+        }
+        value
     }
 }
 
@@ -3086,6 +3452,8 @@ pub struct RenderArtifact {
     pub normalize_note: Option<&'static str>,
     /// **实测**的门限积分响度 + 对 `targetLufs` 的判定（给了目标时含施加结果）。
     pub loudness: LoudnessTarget,
+    /// RMS 实测与 `targetRmsDb` 判定（进响应 `data.rms`）。
+    pub rms: RmsReport,
     /// `bext` 的 `OriginatorReference`（工程 ULID，`ARCH-FMT-001` 要求的映射）。
     pub originator_reference: String,
     /// `bext` 的 `OriginationDate` —— 取自**工程创建时刻**
@@ -3443,6 +3811,7 @@ impl RenderArtifact {
         }
         map.insert("normalize".to_owned(), normalize);
         map.insert("loudness".to_owned(), self.loudness.to_value());
+        map.insert("rms".to_owned(), self.rms.to_value());
         if let Some(range) = &self.render_range {
             map.insert("renderRange".to_owned(), range.to_value());
         }
@@ -3463,7 +3832,11 @@ impl RenderArtifact {
                 "loudness": "unknown (bext v2)",
             }),
         );
-        map.insert("automation".to_owned(), self.automation.to_value());
+        map.insert(
+            "automation".to_owned(),
+            self.automation
+                .to_value_with_detail(self.request.automation_detail),
+        );
         map.insert(
             "effectiveDurationSeconds".to_owned(),
             Value::from(self.effective_duration_seconds),
@@ -3683,10 +4056,32 @@ fn resolve_render_range(
     let start_frame = request.start_tick.map_or(0, |tick| {
         math::frames_at_tick(tick, PPQ, tempo, sample_rate)
     });
-    let end_frame = request.end_tick.map_or(full_frames, |tick| {
+    let requested_end_frame = request.end_tick.map_or(full_frames, |tick| {
         math::frames_at_tick(tick, PPQ, tempo, sample_rate)
     });
-    if start_frame >= end_frame || end_frame > full_frames {
+    // T-FIX-2020279: frames/durationSeconds 显式定长与 tick 区间终点越过
+    // 该长度互相冲突，仍响亮拒绝（同步/异步一致）；下面的钳位只适用于
+    // 自然时长（内容末端）情形。
+    if request.frames.is_some() && requested_end_frame > full_frames {
+        return Err(render_failed(
+            format!(
+                "frames 显式定长 {full_frames} 帧与渲染区间终点帧 {requested_end_frame} 冲突: 区间终点越过显式长度, 请只给其一或把 endTick 改到显式长度以内"
+            ),
+            serde_json::json!({
+                "startTick": request.start_tick,
+                "endTick": request.end_tick,
+                "startFrame": start_frame,
+                "requestedEndFrame": requested_end_frame,
+                "fullFrames": full_frames,
+            }),
+        ));
+    }
+    // T-FIX-2020335: section 按整取 authored、内容提前结束是常态，请求终点
+    // 越过内容末端时钳位到全程末端（warning 明示，见
+    // render_range_clamp_warning），不再整段拒绝；起点已越界或钳位后为空
+    // 仍响亮拒绝。
+    let end_frame = requested_end_frame.min(full_frames);
+    if start_frame >= end_frame {
         let start_label = request
             .start_tick
             .map_or_else(|| "缺省(0)".to_owned(), |tick| tick.to_string());
@@ -3696,13 +4091,14 @@ fn resolve_render_range(
         return Err(render_failed(
             format!(
                 "渲染区间 [startTick = {start_label}, endTick = {end_label}) 换算为帧区间 \
-                 [{start_frame}, {end_frame}), 落不在本次全程渲染的 {full_frames} 帧之内 (或换算后为空)"
+                 [{start_frame}, {requested_end_frame}), 起点已越过本次全程渲染的 {full_frames} 帧末端 (或换算后为空; 终点越界本可钳位, 起点越界无内容可渲)"
             ),
             serde_json::json!({
                 "startTick": request.start_tick,
                 "endTick": request.end_tick,
                 "startFrame": start_frame,
                 "endFrame": end_frame,
+                "requestedEndFrame": requested_end_frame,
                 "fullFrames": full_frames,
             }),
         ));
@@ -3712,7 +4108,38 @@ fn resolve_render_range(
         end_tick: request.end_tick,
         start_frame,
         end_frame,
+        requested_end_frame,
         full_frames,
+    }))
+}
+
+/// 请求区间终点越过内容末端、已钳位时的非阻断预警（`data.warnings[]`）：
+/// 明示原区间与钳位后区间及钳位量，钳位不得静默。
+fn render_range_clamp_warning(range: RenderRange) -> Option<Value> {
+    let clamped = range.clamped_frames();
+    if clamped == 0 {
+        return None;
+    }
+    Some(serde_json::json!({
+        "code": "renderRangeClampedToContentEnd",
+        "severity": "warning",
+        "blocking": false,
+        "startTick": range.start_tick,
+        "endTick": range.end_tick,
+        "startFrame": range.start_frame,
+        "requestedEndFrame": range.requested_end_frame,
+        "endFrame": range.end_frame,
+        "fullFrames": range.full_frames,
+        "clampedFrames": clamped,
+        "hint": format!(
+            "请求的渲染区间帧 [{}, {}) 越过内容末端 {} 帧，已钳位为 [{}, {})，钳位 {} 帧；产物只含内容内的部分，如需整段请先把 endTick 改到内容末端以内。",
+            range.start_frame,
+            range.requested_end_frame,
+            range.full_frames,
+            range.start_frame,
+            range.end_frame,
+            clamped,
+        ),
     }))
 }
 
@@ -3952,6 +4379,108 @@ fn static_macro_adjusted_project(project: &YebanProjectV1) -> Option<YebanProjec
     adjusted
 }
 
+/// `build()` 与 `plan_basis()` 共用的导出时长解析结果。
+#[derive(Debug)]
+struct ResolvedExportDuration {
+    frames: u64,
+    duration_source: &'static str,
+    apply_tail_fade: bool,
+    warning: Option<Value>,
+}
+
+/// `exportEnd` / `tailSeconds` / 自动尾长的**唯一**时长解析入口（REQ-03）。
+/// `marker` 模式按 [`YebanProjectV1::export_end_marker_tick`] 同时匹配播放标记与曲式段落，
+/// 找不到才回退到最后音符并响亮给出 `exportEndMarkerNotFound`。
+fn resolve_export_duration(
+    project: &YebanProjectV1,
+    request: &RenderRequest,
+    natural_last_note_frames: u64,
+    sample_rate: u32,
+    tempo: &yeban_model::time_math::TempoMap,
+) -> ResolvedExportDuration {
+    if let Some(explicit_frames) = request.frames {
+        let source = if request.duration_seconds_bits.is_some() {
+            "request.durationSeconds"
+        } else {
+            "request.frames"
+        };
+        let truncated = natural_last_note_frames > 0 && explicit_frames < natural_last_note_frames;
+        return ResolvedExportDuration {
+            frames: explicit_frames,
+            duration_source: source,
+            apply_tail_fade: truncated,
+            warning: None,
+        };
+    }
+    if let Some(cfg) = project.export_end_config() {
+        let pad_frames = (cfg.end_padding_seconds.unwrap_or(0.0).max(0.0) * f64::from(sample_rate))
+            .round() as u64;
+        return match cfg.end_mode {
+            yeban_model::ExportEndMode::FixedDuration => {
+                if let Some(secs) = cfg
+                    .end_duration_seconds
+                    .filter(|s| s.is_finite() && *s > 0.0)
+                {
+                    ResolvedExportDuration {
+                        frames: ((secs * f64::from(sample_rate)).round() as u64).max(1),
+                        duration_source: "project.exportEnd.fixedDuration",
+                        apply_tail_fade: true,
+                        warning: None,
+                    }
+                } else {
+                    ResolvedExportDuration {
+                        frames: natural_last_note_frames.saturating_add(pad_frames),
+                        duration_source: "project.exportEnd.lastNote",
+                        apply_tail_fade: true,
+                        warning: None,
+                    }
+                }
+            }
+            yeban_model::ExportEndMode::Marker => {
+                let marker_tick = cfg
+                    .end_marker_name
+                    .as_deref()
+                    .and_then(|name| project.export_end_marker_tick(name));
+                if let Some(tick) = marker_tick {
+                    ResolvedExportDuration {
+                        frames: math::frames_at_tick(tick, PPQ, tempo, sample_rate)
+                            .saturating_add(pad_frames)
+                            .max(1),
+                        duration_source: "project.exportEnd.marker",
+                        apply_tail_fade: true,
+                        warning: None,
+                    }
+                } else {
+                    ResolvedExportDuration {
+                        frames: natural_last_note_frames.saturating_add(pad_frames),
+                        duration_source: "project.exportEnd.lastNote",
+                        apply_tail_fade: true,
+                        warning: Some(serde_json::json!({
+                            "code": "exportEndMarkerNotFound",
+                            "message": "工程配置的 exportEnd 标记未找到，已回退为最后音符终点",
+                            "endMarkerName": cfg.end_marker_name,
+                        })),
+                    }
+                }
+            }
+            yeban_model::ExportEndMode::LastNote => ResolvedExportDuration {
+                frames: natural_last_note_frames.saturating_add(pad_frames),
+                duration_source: "project.exportEnd.lastNote",
+                apply_tail_fade: true,
+                warning: None,
+            },
+        };
+    }
+    let tail_frames =
+        (yeban_model::project::AUTO_EXPORT_TAIL_SECONDS * f64::from(sample_rate)).round() as u64;
+    ResolvedExportDuration {
+        frames: natural_last_note_frames.saturating_add(tail_frames),
+        duration_source: "auto.lastNote",
+        apply_tail_fade: true,
+        warning: None,
+    }
+}
+
 /// Lightweight dry-plan output matching `build()`'s exact `frames` and `source_nodes`
 /// without decoding SFZ/audio assets or rendering/discarding PCM.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -4018,45 +4547,14 @@ pub fn plan_basis(
     let tempo = project.tempo();
     let natural_last_note_frames = math::frames_at_tick(end_tick, PPQ, &tempo, sample_rate)
         .saturating_add(u64::try_from(max_clip_offset).unwrap_or(0));
-    let frames = if let Some(explicit_frames) = request.frames {
-        explicit_frames
-    } else if let Some(cfg) = project.export_end_config() {
-        let pad_frames = (cfg.end_padding_seconds.unwrap_or(0.0).max(0.0) * f64::from(sample_rate))
-            .round() as u64;
-        match cfg.end_mode {
-            yeban_model::ExportEndMode::FixedDuration => {
-                if let Some(secs) = cfg
-                    .end_duration_seconds
-                    .filter(|s| s.is_finite() && *s > 0.0)
-                {
-                    ((secs * f64::from(sample_rate)).round() as u64).max(1)
-                } else {
-                    natural_last_note_frames.saturating_add(pad_frames)
-                }
-            }
-            yeban_model::ExportEndMode::Marker => {
-                let matched = project.markers.iter().find(|m| {
-                    cfg.end_marker_name
-                        .as_deref()
-                        .is_some_and(|name| m.label == name || m.id.to_canonical_string() == name)
-                });
-                if let Some(marker) = matched {
-                    math::frames_at_tick(marker.tick, PPQ, &tempo, sample_rate)
-                        .saturating_add(pad_frames)
-                        .max(1)
-                } else {
-                    natural_last_note_frames.saturating_add(pad_frames)
-                }
-            }
-            yeban_model::ExportEndMode::LastNote => {
-                natural_last_note_frames.saturating_add(pad_frames)
-            }
-        }
-    } else {
-        let tail_frames = (yeban_model::project::AUTO_EXPORT_TAIL_SECONDS * f64::from(sample_rate))
-            .round() as u64;
-        natural_last_note_frames.saturating_add(tail_frames)
-    };
+    let frames = resolve_export_duration(
+        project,
+        request,
+        natural_last_note_frames,
+        sample_rate,
+        &tempo,
+    )
+    .frames;
     if frames == 0 {
         return Err(render_failed(
             "工程里没有可渲染的内容 (0 帧)",
@@ -4071,6 +4569,8 @@ pub fn plan_basis(
         ));
     }
     frame_ceiling(frames)?;
+    // 与 build() 的区间预检共用同一份 resolve_render_range：async start 调 plan_basis 时即可在提交点拒绝越界区间。
+    let _ = resolve_render_range(request, &tempo, sample_rate, frames)?;
     let extra_tail = request
         .tail_seconds_bits
         .map(f64::from_bits)
@@ -4217,7 +4717,7 @@ fn build_master_aligned_multi_pass(
     let target_tp = request
         .target_true_peak_db()
         .unwrap_or(mastering::DEFAULT_TRUE_PEAK_CEILING_DBTP);
-    let tol_lu = request.tolerance_lu().unwrap_or(0.05);
+    let tol_lu = request.tolerance_lu().unwrap_or(TARGET_TOLERANCE_LU);
     let max_passes = request.max_passes.unwrap_or(3).clamp(1, 8);
     let mut pass_request = request.clone();
     pass_request.target_lufs_bits = None;
@@ -4463,6 +4963,7 @@ struct PreLossyMasterRender {
     plugins_not_executed: Vec<String>,
     duration_source: &'static str,
     export_end_warning: Option<Value>,
+    silent_tail_warning: Option<Value>,
     ir_fallback_warnings: Vec<Value>,
     render_range: Option<RenderRange>,
     sidechain_skips: Vec<SidechainSkip>,
@@ -4889,21 +5390,9 @@ fn build_pre_lossy_master_render(
             continue;
         };
         if node == project.master_bus_track_id {
-            for device in &track.devices {
-                if !device.bypassed
-                    && matches!(
-                        device.kind,
-                        DeviceKind::ExternalInstrument | DeviceKind::ExternalEffect
-                    )
-                {
-                    plugins_not_executed.push(yeban_render::plugin_hosting::not_executed_label(
-                        &track.name,
-                        &device.name,
-                        device.kind,
-                        "master-bus-external-plugin-unhosted",
-                    ));
-                }
-            }
+            plugins_not_executed.extend(
+                yeban_render::plugin_hosting::unexecuted_master_bus_labels(track),
+            );
             continue;
         }
         for unhosted in yeban_render::plugin_hosting::unhosted_external_devices_for_chain(track) {
@@ -4974,78 +5463,17 @@ fn build_pre_lossy_master_render(
     let natural_last_note_frames =
         math::frames_at_tick(end_tick, PPQ, &project.tempo(), sample_rate)
             .saturating_add(u64::try_from(max_clip_offset).unwrap_or(0));
-    let mut export_end_warning: Option<Value> = None;
-    let (frames, duration_source, apply_tail_fade_flag) = if let Some(explicit_frames) =
-        request.frames
-    {
-        let src = if request.duration_seconds_bits.is_some() {
-            "request.durationSeconds"
-        } else {
-            "request.frames"
-        };
-        let truncated = natural_last_note_frames > 0 && explicit_frames < natural_last_note_frames;
-        (explicit_frames, src, truncated)
-    } else if let Some(cfg) = project.export_end_config() {
-        let pad_frames = (cfg.end_padding_seconds.unwrap_or(0.0).max(0.0) * f64::from(sample_rate))
-            .round() as u64;
-        match cfg.end_mode {
-            yeban_model::ExportEndMode::FixedDuration => {
-                if let Some(secs) = cfg
-                    .end_duration_seconds
-                    .filter(|s| s.is_finite() && *s > 0.0)
-                {
-                    let f = ((secs * f64::from(sample_rate)).round() as u64).max(1);
-                    (f, "project.exportEnd.fixedDuration", true)
-                } else {
-                    (
-                        natural_last_note_frames.saturating_add(pad_frames),
-                        "project.exportEnd.lastNote",
-                        true,
-                    )
-                }
-            }
-            yeban_model::ExportEndMode::Marker => {
-                let matched = project.markers.iter().find(|m| {
-                    cfg.end_marker_name
-                        .as_deref()
-                        .is_some_and(|name| m.label == name || m.id.to_canonical_string() == name)
-                });
-                if let Some(marker) = matched {
-                    let marker_frames =
-                        math::frames_at_tick(marker.tick, PPQ, &project.tempo(), sample_rate);
-                    (
-                        marker_frames.saturating_add(pad_frames).max(1),
-                        "project.exportEnd.marker",
-                        true,
-                    )
-                } else {
-                    export_end_warning = Some(serde_json::json!({
-                        "code": "exportEndMarkerNotFound",
-                        "message": "工程配置的 exportEnd 标记未找到，已回退为最后音符终点",
-                        "endMarkerName": cfg.end_marker_name,
-                    }));
-                    (
-                        natural_last_note_frames.saturating_add(pad_frames),
-                        "project.exportEnd.lastNote",
-                        true,
-                    )
-                }
-            }
-            yeban_model::ExportEndMode::LastNote => (
-                natural_last_note_frames.saturating_add(pad_frames),
-                "project.exportEnd.lastNote",
-                true,
-            ),
-        }
-    } else {
-        let tail_frames = (yeban_model::project::AUTO_EXPORT_TAIL_SECONDS * f64::from(sample_rate))
-            .round() as u64;
-        (
-            natural_last_note_frames.saturating_add(tail_frames),
-            "auto.lastNote",
-            true,
-        )
-    };
+    let resolved_duration = resolve_export_duration(
+        project,
+        request,
+        natural_last_note_frames,
+        sample_rate,
+        &project.tempo(),
+    );
+    let export_end_warning = resolved_duration.warning;
+    let frames = resolved_duration.frames;
+    let duration_source = resolved_duration.duration_source;
+    let apply_tail_fade_flag = resolved_duration.apply_tail_fade;
     if frames == 0 {
         return Err(render_failed(
             "工程里没有可渲染的内容 (0 帧)",
@@ -5103,6 +5531,19 @@ fn build_pre_lossy_master_render(
         registry.insert(node, boxed);
     }
     let render_range = resolve_render_range(request, &project.tempo(), sample_rate, frames)?;
+    // T-FIX-2020340: explicit duration far beyond content end pads a silent
+    // tail; name it in warnings instead of padding silently. Partial-range
+    // renders are delimited by startTick/endTick, so they are excluded.
+    let silent_tail_warning = if render_range.is_none() {
+        silent_tail_padding_warning(
+            frames,
+            natural_last_note_frames,
+            sample_rate,
+            duration_source,
+        )
+    } else {
+        None
+    };
     let tail_frames = request
         .tail_seconds_bits
         .map(f64::from_bits)
@@ -5510,7 +5951,8 @@ fn build_pre_lossy_master_render(
     // targetLufs 的母带预设在该函数输出后统一施加并整体改写增益；normalize
     // 的峰值归一化结果会被覆盖（回执同样给出 normalizeIgnoredByTargetLufs），
     // 因此这里不实际缩放，避免把多轮对齐的 preGain 进度抹平。
-    let normalize_active = request.normalize && request.target_lufs().is_none();
+    let normalize_active =
+        request.normalize && request.target_lufs().is_none() && request.target_rms_db().is_none();
     if normalize_active {
         if peak_before > 0.0 {
             let gain = math::normalize_gain(peak_before, NORMALIZE_TARGET);
@@ -5603,6 +6045,7 @@ fn build_pre_lossy_master_render(
         plugins_not_executed,
         duration_source,
         export_end_warning,
+        silent_tail_warning,
         ir_fallback_warnings,
         render_range,
         sidechain_skips,
@@ -5651,6 +6094,7 @@ fn finish_single_pass_after_lossy(
         plugins_not_executed,
         duration_source,
         export_end_warning,
+        silent_tail_warning,
         ir_fallback_warnings,
         render_range,
         sidechain_skips,
@@ -5667,8 +6111,70 @@ fn finish_single_pass_after_lossy(
         loudness_outcome,
         sfz_default_veltrack_applied_regions,
     } = pre;
+    // stereo_dc 描述立体声母带本身，必须在单声道下混前测。
+    let stereo_dc = stereo_dc_metrics_interleaved(&output.samples);
+    let out_channels = request.output_channels();
+    if out_channels == 1 {
+        let frames = output.samples.len() / MASTER_CHANNELS;
+        let mut mono = Vec::with_capacity(frames);
+        for index in 0..frames {
+            mono.push(
+                (output.samples[index * MASTER_CHANNELS]
+                    + output.samples[index * MASTER_CHANNELS + 1])
+                    * 0.5,
+            );
+        }
+        output.samples = mono;
+        output.digest = RenderOutput::digest_of(&output.samples);
+    }
+    // targetRmsDb 伺服：按交付声道布局口径施加增益，样本峰值上限截断；
+    // 截断/静音导致未达标 ⇒ RENDER_FAILED 响亮失败，不写部分母带。
+    let measured_rms_dbfs = rms_dbfs_of(&output.samples);
+    let mut rms_applied_gain_db = 0.0_f32;
+    let mut rms_gain_bound = "none";
+    if let Some(target) = request.target_rms_db() {
+        let Some(measured) = measured_rms_dbfs else {
+            return Err(
+                fault_json!(render_failed, format!("`targetRmsDb` = {target} dBFS 不可达: 母带为静音 (RMS 不可测), 增益伺服无从施加"), "reason": "rmsTargetMissed",
+                    "targetRmsDb": target,
+                    "measuredRmsDbfs": Value::Null,),
+            );
+        };
+        let wanted_gain_db = target - measured;
+        let peak = math::peak_of(&output.samples);
+        let peak_dbfs = if peak > 0.0 {
+            20.0 * libm::log10f(peak)
+        } else {
+            f32::NEG_INFINITY
+        };
+        let max_gain_db = RMS_SERVO_PEAK_CEILING_DBFS - peak_dbfs;
+        let gain_db = wanted_gain_db.min(max_gain_db);
+        rms_gain_bound = if gain_db < wanted_gain_db {
+            "peakCeiling"
+        } else {
+            "rmsTarget"
+        };
+        if gain_db != 0.0 {
+            math::scale_in_place(&mut output.samples, libm::powf(10.0, gain_db / 20.0));
+            output.digest = RenderOutput::digest_of(&output.samples);
+        }
+        rms_applied_gain_db = gain_db;
+        let achieved = rms_dbfs_of(&output.samples).unwrap_or(f32::NEG_INFINITY);
+        if (achieved - target).abs() > TARGET_RMS_TOLERANCE_DB {
+            return Err(
+                fault_json!(render_failed, format!("`targetRmsDb` = {target} dBFS 未达标: 施加增益 {gain_db:.2} dB 后实测 RMS {achieved:.2} dBFS (峰值上限 {RMS_SERVO_PEAK_CEILING_DBFS} dBFS 截断)"), "reason": "rmsTargetMissed",
+                    "targetRmsDb": target,
+                    "measuredRmsDbfs": measured,
+                    "achievedRmsDbfs": achieved,
+                    "appliedGainDb": gain_db,
+                    "gainBound": rms_gain_bound,
+                    "peakCeilingDbfs": RMS_SERVO_PEAK_CEILING_DBFS,),
+            );
+        }
+    }
     // Optional GUI-parity hot-mix limiter (-0.1 dBTP) when caller sets `autoLimiter: true`.
-    if request.auto_limiter && request.target_lufs().is_none() {
+    if request.auto_limiter && request.target_lufs().is_none() && request.target_rms_db().is_none()
+    {
         let ceiling_db = -0.1_f32;
         let peak = output
             .samples
@@ -5689,13 +6195,15 @@ fn finish_single_pass_after_lossy(
     // Apply lossy headroom attenuation BEFORE receipt measurement so clippedSamples,
     // truePeakDbtp, and integratedLufs reflect the encoded MP3/OGG PCM rather than pre-attenuated samples.
     let mut lossy_headroom_warning: Option<Value> = None;
+    let mut lossy_attenuation_db: Option<f32> = None;
     if yeban_render::lossy::is_lossy(request.format()) {
         let gain = yeban_render::lossy::headroom_gain_for_lossy(
             &output.samples,
-            u16::try_from(MASTER_CHANNELS).unwrap_or(2),
+            u16::try_from(out_channels).unwrap_or(2),
         );
         if gain < 1.0 && gain > 0.0 && gain.is_finite() {
             let attenuation_db = 20.0 * libm::log10f(gain);
+            lossy_attenuation_db = Some(attenuation_db);
             math::scale_in_place(&mut output.samples, gain);
             output.digest = RenderOutput::digest_of(&output.samples);
             lossy_headroom_warning = Some(serde_json::json!({
@@ -5719,8 +6227,8 @@ fn finish_single_pass_after_lossy(
     };
     let normalize_ignored_by_target_lufs_warning =
         normalize_ignored_by_target_lufs_warning(request);
+    let normalize_ignored_by_target_rms_warning = normalize_ignored_by_target_rms_warning(request);
     let peak_after = math::peak_of(&output.samples);
-    let stereo_dc = stereo_dc_metrics_interleaved(&output.samples);
     let clipped_samples = math::clipped_sample_count(&output.samples);
     let true_peak_dbtp = true_peak_dbtp_of_cancellable(sample_rate, &output.samples, cancel);
     // T-FIX-2016184：真峰值测量本身可达数秒，置位时按取消终局返回
@@ -5759,13 +6267,17 @@ fn finish_single_pass_after_lossy(
     .chain(sidechain_missing_consumer_warnings(project))
     .chain(sidechain_skips_warning(&sidechain_skips))
     .chain(export_end_warning)
+    .chain(silent_tail_warning)
+    .chain(render_range.and_then(render_range_clamp_warning))
     .chain(ir_fallback_warnings)
     .chain(lossy_headroom_warning)
     .chain(normalize_overrides_headroom_warning)
     .chain(normalize_ignored_by_target_lufs_warning)
+    .chain(normalize_ignored_by_target_rms_warning)
     .chain(automation_unsupported_warning(&automation))
     .chain(pitch_exceeds_nyquist_warning(project, sample_rate))
     .chain(dc_phase_warnings(&stereo_dc))
+    .chain(mono_stereo_metrics_warning(out_channels))
     .chain(stereo_balance_hard_pan_warning(project, &source_nodes))
     .collect();
     let loudness = match request.target_lufs() {
@@ -5774,13 +6286,13 @@ fn finish_single_pass_after_lossy(
             receipt.mastering_clipper = request.mastering_clipper();
             receipt
         }
-        None => LoudnessTarget::measure(sample_rate, MASTER_CHANNELS, &output.samples, None),
+        None => LoudnessTarget::measure(sample_rate, out_channels, &output.samples, None),
     };
     if matches!(loudness.verdict, VERDICT_FAIL | VERDICT_UNMEASURABLE) {
         return Err(loudness.failure());
     }
     let dither_skip_samples =
-        render_range.map_or(0, |range| range.start_frame * MASTER_CHANNELS as u64);
+        render_range.map_or(0, |range| range.start_frame * out_channels as u64);
     let (
         bytes,
         container,
@@ -5797,7 +6309,7 @@ fn finish_single_pass_after_lossy(
             request.format(),
             &output.samples,
             sample_rate,
-            u16::try_from(MASTER_CHANNELS).unwrap_or(2),
+            u16::try_from(out_channels).unwrap_or(2),
             settings,
         )
         .map_err(|error| {
@@ -5830,7 +6342,7 @@ fn finish_single_pass_after_lossy(
         let bytes = yeban_render::flac::encode_flac_pcm24(
             &output.samples,
             sample_rate,
-            u16::try_from(MASTER_CHANNELS).unwrap_or(2),
+            u16::try_from(out_channels).unwrap_or(2),
         )
         .map_err(|error| {
             fault_json!(invalid_param, format!("`flac` 编码失败: {error}"), "field": "format",
@@ -5863,6 +6375,7 @@ fn finish_single_pass_after_lossy(
                     true,
                     dither_skip_samples,
                     &request.adm,
+                    out_channels,
                 )?,
                 SampleFormat::Float32 => write_stem_container(
                     &output.samples,
@@ -5870,6 +6383,7 @@ fn finish_single_pass_after_lossy(
                     project,
                     request.format(),
                     dither_skip_samples,
+                    out_channels,
                 )?,
             };
         (
@@ -5899,7 +6413,7 @@ fn finish_single_pass_after_lossy(
         path,
         container,
         sample_rate,
-        channels: MASTER_CHANNELS,
+        channels: out_channels,
         bit_depth,
         frames: output.frames,
         blocks: output.blocks,
@@ -5941,6 +6455,15 @@ fn finish_single_pass_after_lossy(
         normalize_true_peak_trim_db,
         normalize_note,
         loudness,
+        rms: RmsReport {
+            target_rms_db: request.target_rms_db(),
+            measured_rms_dbfs,
+            achieved_rms_dbfs: rms_dbfs_of(&output.samples),
+            applied_gain_db: rms_applied_gain_db,
+            gain_bound: rms_gain_bound,
+            channels: out_channels,
+            lossy_attenuation_db,
+        },
         originator_reference,
         origination_date,
         origination_time,
@@ -6008,6 +6531,8 @@ pub fn track_contributions_with_progress(
         frames: Some(master.frames),
         duration_seconds_bits: None,
         target_lufs_bits: None,
+        target_rms_db_bits: None,
+        channels: 2,
         mastering_clipper_bits: None,
         path: None,
         contributions: false,
@@ -6025,8 +6550,27 @@ pub fn track_contributions_with_progress(
         auto_limiter: false,
         tail_seconds_bits: None,
         pre_roll_seconds_bits: None,
+        automation_detail: AutomationDetail::Summary,
     };
-    let baseline = build(project, project_path, &basis, now_ms, assets)?;
+    // ISS-MY7YT7CD-EA0DE4：autoHeadroom 下每次静音重渲染若重新自动校准，会悄悄
+    // 把被静音轨的缺口再拉回目标峰值，delta 失真。这里固定母带回执里的实际校准
+    // 增益（appliedTrimDb）作为统一前级 trim 再测 delta，保持同一把尺子。
+    let applied_calibration_trim_db = master
+        .headroom_calibration
+        .as_ref()
+        .and_then(|value| value.get("appliedTrimDb"))
+        .and_then(Value::as_f64);
+    let fixed_project_storage;
+    let contribution_project: &YebanProjectV1 = if let Some(trim_db) = applied_calibration_trim_db {
+        let mut clone = project.clone();
+        clone.set_master_auto_headroom_peak_db(None);
+        clone.set_master_input_trim_db(Some(trim_db as f32));
+        fixed_project_storage = clone;
+        &fixed_project_storage
+    } else {
+        project
+    };
+    let baseline = build(contribution_project, project_path, &basis, now_ms, assets)?;
     let reference = decode_master_payload(&baseline)?;
     let mut rows = Vec::with_capacity(project.tracks.len());
     let total_tracks = project.tracks.len().saturating_sub(1);
@@ -6055,7 +6599,7 @@ pub fn track_contributions_with_progress(
             tracks_processed = tracks_processed.saturating_add(1);
             continue;
         }
-        let mut muted_project = project.clone();
+        let mut muted_project = contribution_project.clone();
         muted_project
             .tracks
             .get_mut(&track_id)
@@ -6169,6 +6713,7 @@ fn dbfs(amplitude: f64) -> Option<f64> {
 
 /// `yeban_render_master` / `yeban_render_sfz_wav` 的容器入口：**24-bit 整数 PCM**。
 #[allow(clippy::type_complexity)]
+#[allow(clippy::too_many_arguments)]
 pub(super) fn write_master_container(
     samples: &[f32],
     sample_rate: u32,
@@ -6177,6 +6722,7 @@ pub(super) fn write_master_container(
     with_bext: bool,
     dither_skip_samples: u64,
     adm: &AdmMetadata,
+    channels: usize,
 ) -> Result<
     (
         Vec<u8>,
@@ -6199,6 +6745,7 @@ pub(super) fn write_master_container(
         SampleFormat::Pcm24,
         dither_skip_samples,
         adm,
+        channels,
     )
 }
 
@@ -6210,6 +6757,7 @@ pub(super) fn write_stem_container(
     project: &YebanProjectV1,
     format: &str,
     dither_skip_samples: u64,
+    channels: usize,
 ) -> Result<
     (
         Vec<u8>,
@@ -6232,6 +6780,7 @@ pub(super) fn write_stem_container(
         SampleFormat::Float32,
         dither_skip_samples,
         &AdmMetadata::empty(),
+        channels,
     )
 }
 
@@ -6246,6 +6795,7 @@ fn encode_container_with_format(
     sample_format: SampleFormat,
     dither_skip_samples: u64,
     adm: &AdmMetadata,
+    channels: usize,
 ) -> Result<
     (
         Vec<u8>,
@@ -6277,8 +6827,9 @@ fn encode_container_with_format(
     };
     let coding_history = if with_bext {
         format!(
-            "A=PCM,F={sample_rate},W={},M=stereo,T=Yeban-MCP",
-            sample_format.bit_depth()
+            "A=PCM,F={sample_rate},W={},M={},T=Yeban-MCP",
+            sample_format.bit_depth(),
+            if channels == 1 { "mono" } else { "stereo" }
         )
     } else {
         String::new()
@@ -6297,6 +6848,7 @@ fn encode_container_with_format(
         bext,
         sample_format,
         adm,
+        channels,
     )?;
     Ok((
         bytes,
@@ -6311,6 +6863,7 @@ fn encode_container_with_format(
 }
 
 /// **容器写入器本体**（唯一）：交织 `f32` ⇒ 容器字节（位深/浮点由 [`SampleFormat`] 决定）。
+#[allow(clippy::too_many_arguments)]
 fn encode_interleaved_container(
     samples: &[f32],
     sample_rate: u32,
@@ -6319,14 +6872,15 @@ fn encode_interleaved_container(
     bext: Option<Bext>,
     sample_format: SampleFormat,
     adm: &AdmMetadata,
+    channels: usize,
 ) -> Result<(Vec<u8>, ContainerKind, usize, usize), Fault> {
     let preferred = match format {
         "rf64" => ContainerKind::Rf64,
         "bw64" => ContainerKind::Bw64,
         _ => ContainerKind::Riff,
     };
-    let frames = u64::try_from(samples.len() / MASTER_CHANNELS).unwrap_or(0);
-    let channels = u16::try_from(MASTER_CHANNELS).unwrap_or(u16::MAX);
+    let frames = u64::try_from(samples.len() / channels.max(1)).unwrap_or(0);
+    let channels = u16::try_from(channels).unwrap_or(u16::MAX);
     let container_format = match sample_format {
         SampleFormat::Pcm24 => PcmFormat::integer(channels, sample_rate, sample_format.bit_depth()),
         SampleFormat::Float32 => PcmFormat::float(channels, sample_rate, sample_format.bit_depth()),
@@ -6368,6 +6922,7 @@ pub(super) fn encode_container_without_bext(
         None,
         SampleFormat::Pcm24,
         &AdmMetadata::empty(),
+        MASTER_CHANNELS,
     )?;
     Ok((bytes, header_bytes, payload_bytes))
 }
@@ -7545,18 +8100,32 @@ fn build_source(
                         remaining,
                     );
                     if batch.omitted > 0 {
+                        let projection =
+                            yeban_model::song_overview::note_projection_report(project);
+                        let causes = projection.causes();
+                        let reason = if projection.loops_enabled
+                            && projection.projected_notes > projection.projected_without_loops
+                        {
+                            "loopExpansionTooLarge"
+                        } else {
+                            "noteProjectionTooLarge"
+                        };
                         return Err(render_failed(
-                            format!(
-                                "{}",
-                                yeban_model::ModelError::LoopExpansionTooLarge {
-                                    copies: batch.copies.len() as u64 + batch.omitted,
-                                    limit: yeban_model::loop_plan::MAX_MATERIALIZED_NOTE_COPIES,
-                                },
-                            ),
+                            projection.error_message(),
                             serde_json::json!({
-                                "reason": "loopExpansionTooLarge",
-                                "requested": batch.copies.len() as u64 + batch.omitted,
-                                "limit": yeban_model::loop_plan::MAX_MATERIALIZED_NOTE_COPIES,
+                                "reason": reason,
+                                "requested": projection.projected_notes,
+                                "projectedNotes": projection.projected_notes,
+                                "materializedNotes": copies_emitted.saturating_add(batch.copies.len()) as u64,
+                                "limit": projection.cap,
+                                "cap": projection.cap,
+                                "loopEnabled": projection.loops_enabled,
+                                "placementTiling": projection.placement_tiling,
+                                "audibleMidiPlacements": projection.audible_midi_placements,
+                                "loopEnabledPlacements": projection.loop_enabled_placements,
+                                "maxClipPlacementReuse": projection.max_clip_placement_reuse,
+                                "causes": causes,
+                                "advice": projection.advice(),
                                 "placementId": placement.id.to_canonical_string(),
                                 "clipId": placement.clip_id.to_canonical_string(),
                                 "noteId": note.id.to_canonical_string(),
@@ -8643,5 +9212,107 @@ mod inter_render_sfz_cache_tests {
         .unwrap();
         assert!(!after_sfz.0.load.reused, "SFZ change must invalidate cache");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(test)]
+mod render_range_clamp_tests {
+    use super::{
+        AdmMetadata, AutomationDetail, RenderRequest, SampleFormat, SampleLimits,
+        render_range_clamp_warning, resolve_render_range,
+    };
+    use yeban_model::{SampleRate, YebanProjectV1};
+
+    fn request(start_tick: u64, end_tick: u64) -> RenderRequest {
+        RenderRequest {
+            format_index: 0,
+            sample_rate: SampleRate::Hz48000,
+            normalize: false,
+            frames: None,
+            duration_seconds_bits: None,
+            target_lufs_bits: None,
+            target_rms_db_bits: None,
+            channels: 2,
+            mastering_clipper_bits: None,
+            path: None,
+            contributions: false,
+            threads: None,
+            sample_format: SampleFormat::Pcm24,
+            sample_limits: SampleLimits::default(),
+            start_tick: Some(start_tick),
+            end_tick: Some(end_tick),
+            adm: AdmMetadata::empty(),
+            target_true_peak_db_bits: None,
+            tolerance_lu_bits: None,
+            max_passes: None,
+            auto_headroom_peak_db_bits: None,
+            disable_corrections: false,
+            auto_limiter: false,
+            tail_seconds_bits: None,
+            pre_roll_seconds_bits: None,
+            automation_detail: AutomationDetail::Summary,
+        }
+    }
+
+    // 默认工程 120 BPM、48 kHz：1 tick = 25 帧。内容末端 182400 tick
+    // （4560000 帧），三幕 section 边界 0 / 61440 / 122880 / 184320。
+    const FULL_FRAMES: u64 = 4_560_000;
+
+    fn resolve(start: u64, end: u64) -> Result<Option<super::RenderRange>, super::Fault> {
+        resolve_render_range(
+            &request(start, end),
+            &YebanProjectV1::default().tempo(),
+            48_000,
+            FULL_FRAMES,
+        )
+    }
+
+    #[test]
+    fn last_section_end_beyond_content_clamps_with_warning() {
+        let range = resolve(122_880, 184_320)
+            .expect("末幕精确 section 边界应钳位成功而非拒绝")
+            .expect("区间");
+        assert_eq!(range.start_frame, 3_072_000);
+        assert_eq!(range.requested_end_frame, 4_608_000);
+        assert_eq!(range.end_frame, FULL_FRAMES);
+        assert_eq!(range.clamped_frames(), 48_000);
+        let warning = render_range_clamp_warning(range).expect("钳位必须明示 warning");
+        assert_eq!(warning["code"], "renderRangeClampedToContentEnd");
+        assert_eq!(warning["clampedFrames"], 48_000);
+        assert_eq!(warning["requestedEndFrame"], 4_608_000);
+        assert_eq!(warning["endFrame"], FULL_FRAMES);
+        assert!(
+            warning["hint"]
+                .as_str()
+                .is_some_and(|hint| hint.contains("48000")),
+            "warning 须含钳位量: {warning}"
+        );
+        let value = range.to_value();
+        assert_eq!(value["requestedEndFrame"], 4_608_000);
+        assert_eq!(value["clampedFrames"], 48_000);
+    }
+
+    #[test]
+    fn earlier_sections_unchanged_without_warning() {
+        for (start, end) in [(0, 61_440), (61_440, 122_880)] {
+            let range = resolve(start, end).expect("内容内区间").expect("区间");
+            assert_eq!(range.end_frame, range.requested_end_frame);
+            assert_eq!(range.clamped_frames(), 0);
+            assert!(render_range_clamp_warning(range).is_none());
+            assert!(range.to_value().get("clampedFrames").is_none());
+        }
+    }
+
+    #[test]
+    fn fully_beyond_or_empty_range_still_rejected() {
+        assert!(
+            resolve(184_320, 245_760).is_err(),
+            "完全越界区间仍须响亮拒绝"
+        );
+        assert!(resolve(122_880, 122_880).is_err(), "空区间仍须拒绝");
+        assert!(
+            resolve(182_400, 184_320).is_err(),
+            "起点恰在内容末端钳位后为空，仍须拒绝"
+        );
     }
 }

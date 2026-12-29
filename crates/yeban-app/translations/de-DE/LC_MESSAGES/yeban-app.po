@@ -3054,7 +3054,6 @@ msgstr "{} löschen"
 msgid "{}（不可用：{}）"
 msgstr "{} (Nicht verfügbar: {})"
 
-
 msgid "当前工程 {} 个场景：S4 不可用"
 msgstr "Aktuelles Projekt hat {} Szenen: S4 nicht verfügbar"
 
@@ -4410,7 +4409,6 @@ msgstr "„{}“ auf {} angewendet"
 msgid "；跳过发送：{}"
 msgstr "Sends übersprungen: {}"
 
-
 # --- host.rs: audio panel runtime text (T-FIX-2012711) ---
 
 msgid "系统默认"
@@ -4451,7 +4449,6 @@ msgstr "Abtastrate auf {} geändert (angewendet und gespeichert)."
 
 msgid "采样率已保存为 {}（下次打开工程时生效）。"
 msgstr "Abtastrate als {} gespeichert (wirkt beim nächsten Öffnen des Projekts)."
-
 
 msgid "跟随工程"
 msgstr "Projekt folgen"
@@ -5465,7 +5462,6 @@ msgstr "Puffergröße auf {} Frames gewechselt (wirksam und gespeichert)."
 msgid "设备未接受 {} 帧固定缓冲，已按后端默认打开（档位已保存，实际缓冲见状态行）。"
 msgstr "Das Gerät hat den festen {}-Frame-Puffer nicht akzeptiert; mit Backend-Standard geöffnet (Stufe gespeichert, tatsächlicher Puffer in der Statuszeile)."
 
-
 msgid "缓冲大小已保存为 {} 帧（下次打开工程时生效）。"
 msgstr "Puffergröße als {} Frames gespeichert (wirksam beim nächsten Öffnen eines Projekts)."
 
@@ -5855,7 +5851,6 @@ msgstr "Clip-Verschieben abgelehnt: Voraussetzungen abgelaufen oder Clip existie
 
 msgid "片段裁剪被拒：前置条件已过期或片段已不存在（已恢复原状）"
 msgstr "Clip-Kürzen abgelehnt: Voraussetzungen abgelaufen oder Clip existiert nicht mehr (ursprünglicher Zustand wiederhergestellt)"
-
 
 msgid "VST3 扫描 0 个候选：扫描根 {} 个，存在 {} 个，实际遍历 {} 个目录，解析出 {} 个候选。扫描范围: {}。已递归标准根下的厂商子目录（不进入 .vst3 包内部）；若插件不在上述目录，请在「插件与 ARA」面板的「额外扫描目录」里填上其所在目录后重新扫描（扫描只读标准根与「额外扫描目录」）。"
 msgstr "VST3-Scan: 0 Kandidaten – Scan-Wurzeln: {}, vorhanden: {}, tatsächlich durchlaufene Verzeichnisse: {}, ermittelte Kandidaten: {}. Scanbereich: {}. Unter den Standardwurzeln wird rekursiv in Herstellerverzeichnisse gegangen (das Innere von .vst3-Paketen nicht); liegt ein Plug-in außerhalb dieser Verzeichnisse, tragen Sie sein Verzeichnis im Panel „Plug-in & ARA“ unter „Zusätzliche Scan-Verzeichnisse“ ein und scannen Sie erneut (der Scan liest nur die Standardwurzeln und die zusätzlichen Scan-Verzeichnisse)."
@@ -7809,3 +7804,75 @@ msgstr "Betriebsmodus"
 
 msgid "设备全部参数：{}"
 msgstr "Alle Geräteparameter: {}"
+
+msgid "试听：当前构建未接入音频预览通道"
+msgstr "Anhören: Diese Version hat keinen Audio-Vorschau-Kanal"
+
+msgid "不可下载"
+msgstr "Download nicht verfügbar"
+
+msgid "packs[{}] 的字段 fileCount 不是非负整数"
+msgstr "Feld fileCount von packs[{}] ist keine nichtnegative ganze Zahl"
+
+msgid "单击试听并选中；双击或点右侧「摆放」放到当前轨播放头"
+msgstr "Klicken zum Anhören und Auswählen; Doppelklick oder „Platzieren“ rechts, um an der Wiedergabeposition der aktuellen Spur zu platzieren"
+
+msgid "Analytic Scope · 主输出分析"
+msgstr "Analytic Scope · Master-Ausgangsanalyse"
+
+msgid "RMS"
+msgstr "RMS"
+
+msgid "主输出实时分析面板"
+msgstr "Live-Analysepanel des Master-Ausgangs"
+
+msgid "主输出实时电平/响度分析（引擎电平通道）"
+msgstr "Live-Pegel-/Lautheitsanalyse des Master-Ausgangs (Engine-Pegelkanal)"
+
+msgid "主输出峰值"
+msgstr "Master-Pegelspitze"
+
+msgid "关闭主输出实时分析面板"
+msgstr "Live-Analysepanel des Master-Ausgangs schließen"
+
+msgid "分析状态"
+msgstr "Analysestatus"
+
+msgid "实时分析中 · 主输出电平与响度"
+msgstr "Live-Analyse · Master-Pegel und Lautheit"
+
+msgid "打开主输出实时分析面板"
+msgstr "Live-Analysepanel des Master-Ausgangs öffnen"
+
+msgid "数据源：主输出实时电平/响度通道（无实时 FFT）"
+msgstr "Quelle: Live-Pegel-/Lautheitskanal des Masters (kein Live-FFT)"
+
+msgid "无信号 · 电平数据暂不可用"
+msgstr "Kein Signal · Pegeldaten nicht verfügbar"
+
+msgid "无信号 · 等待主输出音频"
+msgstr "Kein Signal · Warten auf Master-Audio"
+
+msgid "真峰值"
+msgstr "True Peak"
+
+msgid "瞬时响度"
+msgstr "Momentane Lautheit"
+
+msgid "短期响度"
+msgstr "Kurzzeit-Lautheit"
+
+msgid "积分响度"
+msgstr "Integrierte Lautheit"
+
+msgid "立体声 L / R"
+msgstr "Stereo L / R"
+
+msgid "摆放"
+msgstr "Platzieren"
+
+msgid "摆放 {}"
+msgstr "{} platzieren"
+
+msgid "显示 {} 条"
+msgstr "{} Einträge anzeigen"

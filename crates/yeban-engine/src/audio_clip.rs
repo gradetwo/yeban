@@ -43,7 +43,11 @@ pub enum AudioClipError {
 #[derive(Clone, Debug, PartialEq)]
 pub struct AudioPcm {
     /// 交织样本（`[-1, 1]` 归一化；声道布局见 [`Self::channels`]）。
-    samples: Arc<[f32]>,
+    ///
+    /// 用 `Arc<Vec<f32>>` 而不是 `Arc<[f32]>`：解码路径交出的已经是 `Vec<f32>`，
+    /// `Vec → Arc<[f32]>` 会另分配 Arc 头并整段复制（冷启峰值多一整份 f32 缓冲）；
+    /// `Arc<Vec<f32>>` 直接接管原分配，零拷贝且 `clone` 仍只增引用计数。
+    samples: Arc<Vec<f32>>,
     /// 素材原始声道数（本模块只接受 1 / 2，见 [`AudioClipError::UnsupportedChannels`]）。
     channels: u16,
     /// 素材采样率 (Hz)——必须等于快照采样率（[`AudioClipError::SampleRateMismatch`]）。
@@ -59,6 +63,15 @@ impl AudioPcm {
         channels: u16,
         sample_rate: u32,
     ) -> Result<Self, AudioClipError> {
+        Self::from_vec(samples.to_vec(), channels, sample_rate)
+    }
+
+    /// 零拷贝包装一份已拥有的交织 PCM（解码/重采样路径直接交出的 `Vec<f32>`）。
+    pub fn from_vec(
+        samples: Vec<f32>,
+        channels: u16,
+        sample_rate: u32,
+    ) -> Result<Self, AudioClipError> {
         if channels != 1 && channels != 2 {
             return Err(AudioClipError::UnsupportedChannels(channels));
         }
@@ -71,7 +84,7 @@ impl AudioPcm {
         }
         let frames = u64::try_from(samples.len() / channels_usize).unwrap_or(u64::MAX);
         Ok(Self {
-            samples,
+            samples: Arc::new(samples),
             channels,
             sample_rate,
             frames,
@@ -81,7 +94,7 @@ impl AudioPcm {
     /// 交织样本（音频线程只读它）。
     #[must_use]
     pub fn samples(&self) -> &[f32] {
-        &self.samples
+        self.samples.as_slice()
     }
 
     /// 素材声道数（1 或 2）。
@@ -366,8 +379,8 @@ impl AudioClipSchedule {
                     transform.reverse,
                 )
                 .map_err(|error| AudioClipError::AudioTransform(error.to_string()))?;
-                let transformed = Arc::new(AudioPcm::new(
-                    Arc::from(samples),
+                let transformed = Arc::new(AudioPcm::from_vec(
+                    samples,
                     pcm.channels(),
                     pcm.sample_rate(),
                 )?);
@@ -932,7 +945,7 @@ mod p0_interval_transform_tests {
 
     fn pcm(n: usize) -> Arc<AudioPcm> {
         let samples: Vec<f32> = (0..n).map(|i| (i as f32) / 100.0).collect();
-        Arc::new(AudioPcm::new(Arc::from(samples), 1, 48000).unwrap())
+        Arc::new(AudioPcm::from_vec(samples, 1, 48000).unwrap())
     }
 
     fn span(

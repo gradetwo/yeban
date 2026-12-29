@@ -96,7 +96,9 @@ pub enum HttpError {
         limit: usize,
     },
     /// 体太大。
-    #[error("请求体 {declared} 字节超过 {limit} 字节上限")]
+    #[error(
+        "请求体 {declared} 字节超过 {limit} 字节上限 (1 MiB); split the batch into chunks and retry: keep each serialized request under {limit} bytes, e.g. at most 4096 ops per yeban_edit_notes call and each request under ~524288 bytes (fewer ops for large payloads); nothing was applied (no partial apply)"
+    )]
     BodyTooLarge {
         /// 声明的长度。
         declared: usize,

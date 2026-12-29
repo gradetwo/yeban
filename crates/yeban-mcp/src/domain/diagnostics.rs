@@ -83,6 +83,7 @@ pub fn apply(
                     undo: &undo_display,
                     undo_cursor: undo_display.undoable,
                     history: &domain.graph().history_stats(),
+                    state_revision: domain.state_revision(),
                 },
                 engine_state::HostReadings {
                     mirror: domain.engine_readings(),
@@ -95,6 +96,7 @@ pub fn apply(
                     tail: domain.readings_tail(),
                     since: None,
                 },
+                false,
             );
             snapshot
                 .ok()

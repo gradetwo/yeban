@@ -3054,7 +3054,6 @@ msgstr "Effacer {}"
 msgid "{}（不可用：{}）"
 msgstr "{} (Indisponible : {})"
 
-
 msgid "当前工程 {} 个场景：S4 不可用"
 msgstr "Le projet actuel a {} scènes : S4 indisponible"
 
@@ -4410,7 +4409,6 @@ msgstr "« {} » appliqué à {}"
 msgid "；跳过发送：{}"
 msgstr "Envois ignorés : {}"
 
-
 # --- host.rs: audio panel runtime text (T-FIX-2012711) ---
 
 msgid "系统默认"
@@ -4451,7 +4449,6 @@ msgstr "Fréquence d’échantillonnage changée en {} (appliquée et enregistr�
 
 msgid "采样率已保存为 {}（下次打开工程时生效）。"
 msgstr "Fréquence d’échantillonnage enregistrée comme {} (prend effet à la prochaine ouverture du projet)."
-
 
 msgid "跟随工程"
 msgstr "Suivre le projet"
@@ -5465,7 +5462,6 @@ msgstr "Taille de tampon passée à {} images (appliquée et enregistrée)."
 msgid "设备未接受 {} 帧固定缓冲，已按后端默认打开（档位已保存，实际缓冲见状态行）。"
 msgstr "L'appareil n'a pas accepté le tampon fixe de {} images ; ouvert avec la valeur par défaut du backend (palier enregistré, tampon réel dans la ligne d'état)."
 
-
 msgid "缓冲大小已保存为 {} 帧（下次打开工程时生效）。"
 msgstr "Taille de tampon enregistrée à {} images (effective à la prochaine ouverture d'un projet)."
 
@@ -5855,7 +5851,6 @@ msgstr "Déplacement du clip refusé : préconditions expirées ou clip inexista
 
 msgid "片段裁剪被拒：前置条件已过期或片段已不存在（已恢复原状）"
 msgstr "Rognage du clip refusé : préconditions expirées ou clip inexistant (état d'origine restauré)"
-
 
 msgid "VST3 扫描 0 个候选：扫描根 {} 个，存在 {} 个，实际遍历 {} 个目录，解析出 {} 个候选。扫描范围: {}。已递归标准根下的厂商子目录（不进入 .vst3 包内部）；若插件不在上述目录，请在「插件与 ARA」面板的「额外扫描目录」里填上其所在目录后重新扫描（扫描只读标准根与「额外扫描目录」）。"
 msgstr "Analyse VST3 : 0 candidat — racines d'analyse : {}, présentes : {}, répertoires réellement parcourus : {}, candidats extraits : {}. Portée de l'analyse : {}. Les sous-répertoires de fabricants sous les racines standard sont parcourus récursivement (pas l'intérieur des paquets .vst3) ; si un plug-in se trouve hors de ces répertoires, saisissez son répertoire dans « Répertoires d'analyse supplémentaires » du panneau « Plug-in et ARA », puis relancez l'analyse (l'analyse ne lit que les racines standard et les répertoires supplémentaires)."
@@ -7809,3 +7804,75 @@ msgstr "Mode de fonctionnement"
 
 msgid "设备全部参数：{}"
 msgstr "Tous les paramètres de l'appareil : {}"
+
+msgid "试听：当前构建未接入音频预览通道"
+msgstr "Écouter : cette version n'a pas de canal d'aperçu audio"
+
+msgid "不可下载"
+msgstr "Non téléchargeable"
+
+msgid "packs[{}] 的字段 fileCount 不是非负整数"
+msgstr "Le champ fileCount de packs[{}] n'est pas un entier non négatif"
+
+msgid "单击试听并选中；双击或点右侧「摆放」放到当前轨播放头"
+msgstr "Cliquez pour écouter et sélectionner ; double-cliquez ou utilisez « Placer » à droite pour le mettre à la tête de lecture de la piste actuelle"
+
+msgid "Analytic Scope · 主输出分析"
+msgstr "Analytic Scope · Analyse de la sortie master"
+
+msgid "RMS"
+msgstr "RMS"
+
+msgid "主输出实时分析面板"
+msgstr "Panneau d'analyse en direct de la sortie master"
+
+msgid "主输出实时电平/响度分析（引擎电平通道）"
+msgstr "Analyse en direct du niveau/de la sonie de la sortie master (canal de niveau du moteur)"
+
+msgid "主输出峰值"
+msgstr "Crête master"
+
+msgid "关闭主输出实时分析面板"
+msgstr "Fermer le panneau d'analyse en direct de la sortie master"
+
+msgid "分析状态"
+msgstr "État de l'analyse"
+
+msgid "实时分析中 · 主输出电平与响度"
+msgstr "Analyse en direct · niveau et sonie master"
+
+msgid "打开主输出实时分析面板"
+msgstr "Ouvrir le panneau d'analyse en direct de la sortie master"
+
+msgid "数据源：主输出实时电平/响度通道（无实时 FFT）"
+msgstr "Source : canal en direct niveau/sonie master (pas de FFT en direct)"
+
+msgid "无信号 · 电平数据暂不可用"
+msgstr "Aucun signal · données de niveau indisponibles"
+
+msgid "无信号 · 等待主输出音频"
+msgstr "Aucun signal · en attente de l'audio master"
+
+msgid "真峰值"
+msgstr "Crête vraie"
+
+msgid "瞬时响度"
+msgstr "Sonie momentanée"
+
+msgid "短期响度"
+msgstr "Sonie à court terme"
+
+msgid "积分响度"
+msgstr "Sonie intégrée"
+
+msgid "立体声 L / R"
+msgstr "Stéréo L / R"
+
+msgid "摆放"
+msgstr "Placer"
+
+msgid "摆放 {}"
+msgstr "Placer {}"
+
+msgid "显示 {} 条"
+msgstr "Afficher {} éléments"

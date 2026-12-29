@@ -5,7 +5,7 @@ use std::io::{Read, Write};
 use yeban_mcp::jsonrpc::{ErrorObject, Id, Response};
 use yeban_mcp::security::Channel;
 pub use yeban_mcp::transport::stdio::MAX_LINE_BYTES;
-use yeban_mcp::transport::stdio::{Frame, LineFramer};
+use yeban_mcp::transport::stdio::{Frame, LineFramer, oversized_line_response};
 
 use crate::service::UiService;
 
@@ -18,7 +18,8 @@ pub struct ServeReport {
     pub responses_written: usize,
     /// 跳过的空行数。
     pub blank_lines_skipped: usize,
-    /// 因超过 1 MiB 上限被丢弃的行数。每行仍产生一条 `-32700` 协议错误响应。
+    /// 因超过 1 MiB 上限被丢弃的行数。每行仍产生一条带分块指引的
+    /// `-32600` 错误响应（尽量回显原请求 `id`，T-FIX-2020312）。
     pub oversized_lines_skipped: usize,
     /// 非 UTF-8 的行数。每行仍产生一条 `-32700` 协议错误响应，并计入
     pub non_utf8_lines: usize,
@@ -38,10 +39,9 @@ where
     let mut framer = LineFramer::new(reader);
     while let Some(frame) = framer.next_frame()? {
         match frame {
-            Frame::Oversized => {
+            Frame::Oversized(prefix) => {
                 report.oversized_lines_skipped += 1;
-                let error = ErrorObject::parse_error("stdio 输入行超过 1 MiB 上限");
-                let response = Response::failure(Id::Null, error);
+                let response = oversized_line_response(&prefix);
                 writeln!(writer, "{}", response.to_json())?;
                 writer.flush()?;
                 report.responses_written += 1;

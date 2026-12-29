@@ -3054,7 +3054,6 @@ msgstr "Borrar {}"
 msgid "{}（不可用：{}）"
 msgstr "{} (No disponible: {})"
 
-
 msgid "当前工程 {} 个场景：S4 不可用"
 msgstr "El proyecto actual tiene {} escenas: S4 no disponible"
 
@@ -4410,7 +4409,6 @@ msgstr "Se aplicó «{}» a {}"
 msgid "；跳过发送：{}"
 msgstr "Envíos omitidos: {}"
 
-
 # --- host.rs: audio panel runtime text (T-FIX-2012711) ---
 
 msgid "系统默认"
@@ -4451,7 +4449,6 @@ msgstr "Frecuencia de muestreo cambiada a {} (aplicada y guardada)."
 
 msgid "采样率已保存为 {}（下次打开工程时生效）。"
 msgstr "Frecuencia de muestreo guardada como {} (se aplicará la próxima vez que se abra el proyecto)."
-
 
 msgid "跟随工程"
 msgstr "Seguir el proyecto"
@@ -5465,7 +5462,6 @@ msgstr "Tamaño de búfer cambiado a {} fotogramas (aplicado y guardado)."
 msgid "设备未接受 {} 帧固定缓冲，已按后端默认打开（档位已保存，实际缓冲见状态行）。"
 msgstr "El dispositivo no aceptó el búfer fijo de {} fotogramas; se abrió con el predeterminado del backend (nivel guardado, búfer real en la línea de estado)."
 
-
 msgid "缓冲大小已保存为 {} 帧（下次打开工程时生效）。"
 msgstr "Tamaño de búfer guardado como {} fotogramas (se aplica al abrir un proyecto la próxima vez)."
 
@@ -5855,7 +5851,6 @@ msgstr "Movimiento del fragmento rechazado: condiciones previas caducadas o el f
 
 msgid "片段裁剪被拒：前置条件已过期或片段已不存在（已恢复原状）"
 msgstr "Recorte del fragmento rechazado: condiciones previas caducadas o el fragmento ya no existe (estado original restaurado)"
-
 
 msgid "VST3 扫描 0 个候选：扫描根 {} 个，存在 {} 个，实际遍历 {} 个目录，解析出 {} 个候选。扫描范围: {}。已递归标准根下的厂商子目录（不进入 .vst3 包内部）；若插件不在上述目录，请在「插件与 ARA」面板的「额外扫描目录」里填上其所在目录后重新扫描（扫描只读标准根与「额外扫描目录」）。"
 msgstr "Escaneo VST3: 0 candidatos — raíces de escaneo: {}, existentes: {}, directorios recorridos: {}, candidatos analizados: {}. Ámbito del escaneo: {}. Se recorren recursivamente los subdirectorios de fabricantes bajo las raíces estándar (no el interior de los paquetes .vst3); si un plug-in está fuera de esos directorios, añada su directorio en «Directorios extra de escaneo» del panel «Plug-in y ARA» y vuelva a escanear (el escaneo solo lee las raíces estándar y los directorios extra)."
@@ -7809,3 +7804,75 @@ msgstr "Modo de funcionamiento"
 
 msgid "设备全部参数：{}"
 msgstr "Todos los parámetros del dispositivo: {}"
+
+msgid "试听：当前构建未接入音频预览通道"
+msgstr "Escuchar: esta versión no tiene canal de vista previa de audio"
+
+msgid "不可下载"
+msgstr "No descargable"
+
+msgid "packs[{}] 的字段 fileCount 不是非负整数"
+msgstr "El campo fileCount de packs[{}] no es un entero no negativo"
+
+msgid "单击试听并选中；双击或点右侧「摆放」放到当前轨播放头"
+msgstr "Haz clic para escuchar y seleccionar; doble clic o «Colocar» a la derecha para ponerlo en el cursor de la pista actual"
+
+msgid "Analytic Scope · 主输出分析"
+msgstr "Analytic Scope · Análisis de salida master"
+
+msgid "RMS"
+msgstr "RMS"
+
+msgid "主输出实时分析面板"
+msgstr "Panel de análisis en vivo de la salida master"
+
+msgid "主输出实时电平/响度分析（引擎电平通道）"
+msgstr "Análisis en vivo de nivel/sonoridad de la salida master (canal de nivel del motor)"
+
+msgid "主输出峰值"
+msgstr "Pico master"
+
+msgid "关闭主输出实时分析面板"
+msgstr "Cerrar panel de análisis en vivo de la salida master"
+
+msgid "分析状态"
+msgstr "Estado del análisis"
+
+msgid "实时分析中 · 主输出电平与响度"
+msgstr "Analizando en vivo · nivel y sonoridad master"
+
+msgid "打开主输出实时分析面板"
+msgstr "Abrir panel de análisis en vivo de la salida master"
+
+msgid "数据源：主输出实时电平/响度通道（无实时 FFT）"
+msgstr "Fuente: canal en vivo de nivel/sonoridad master (sin FFT en vivo)"
+
+msgid "无信号 · 电平数据暂不可用"
+msgstr "Sin señal · datos de nivel no disponibles"
+
+msgid "无信号 · 等待主输出音频"
+msgstr "Sin señal · esperando audio master"
+
+msgid "真峰值"
+msgstr "Pico verdadero"
+
+msgid "瞬时响度"
+msgstr "Sonoridad momentánea"
+
+msgid "短期响度"
+msgstr "Sonoridad a corto plazo"
+
+msgid "积分响度"
+msgstr "Sonoridad integrada"
+
+msgid "立体声 L / R"
+msgstr "Estéreo L / R"
+
+msgid "摆放"
+msgstr "Colocar"
+
+msgid "摆放 {}"
+msgstr "Colocar {}"
+
+msgid "显示 {} 条"
+msgstr "Mostrar {} elementos"

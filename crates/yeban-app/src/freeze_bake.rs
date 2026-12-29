@@ -294,6 +294,8 @@ fn bake_request(
         frames,
         duration_seconds_bits: None,
         target_lufs_bits: None,
+        target_rms_db_bits: None,
+        channels: 2,
         mastering_clipper_bits: None,
         path,
         contributions: false,
@@ -311,6 +313,7 @@ fn bake_request(
         disable_corrections: false,
         tail_seconds_bits: None,
         pre_roll_seconds_bits: None,
+        automation_detail: render::AutomationDetail::Summary,
     }
 }
 

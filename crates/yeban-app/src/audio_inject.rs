@@ -1,7 +1,6 @@
 //! ⭐ **控制侧音频片段注入**（任务单 `#136`）：把 `ClipContent::Audio` 的**真实字节**
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::Arc;
 
 use yeban_engine::audio_clip::AudioPcm;
 use yeban_model::AssetHash;
@@ -216,7 +215,7 @@ pub(crate) fn decode_and_shape(hash: &AssetHash, bytes: &[u8], target_rate: u32)
         Ok(decoded) => decoded,
         Err(reason) => return DecodeOutcome::Failed(format!("解码失败: {reason}")),
     };
-    let (samples, channels, sample_rate) = decoded.into_parts();
+    let (mut samples, channels, sample_rate) = decoded.into_parts();
     if channels != 1 && channels != 2 {
         let reason =
             yeban_engine::audio_clip::AudioClipError::UnsupportedChannels(channels).to_string();
@@ -227,15 +226,13 @@ pub(crate) fn decode_and_shape(hash: &AssetHash, bytes: &[u8], target_rate: u32)
     }
     let source_frames = u64::try_from(samples.len() / usize::from(channels)).unwrap_or(u64::MAX);
     let resampled = sample_rate != target_rate;
-    let samples = if resampled {
+    if resampled {
         match resample_to_target(&samples, channels, sample_rate, target_rate) {
-            Ok(converted) => converted,
+            Ok(converted) => samples = converted,
             Err(reason) => return DecodeOutcome::Failed(reason),
         }
-    } else {
-        samples
-    };
-    match AudioPcm::new(Arc::from(samples), channels, target_rate) {
+    }
+    match AudioPcm::from_vec(samples, channels, target_rate) {
         Ok(pcm) => DecodeOutcome::Ready(ShapedAudio {
             pcm,
             source_rate: sample_rate,
@@ -400,11 +397,10 @@ impl AudioPcmCache {
                     Err(reason) => return Some(Err(reason)),
                 };
                 self.readings.resamples = self.readings.resamples.saturating_add(1);
-                let pcm =
-                    match AudioPcm::new(Arc::from(converted), warped.pcm.channels(), target_rate) {
-                        Ok(pcm) => pcm,
-                        Err(error) => return Some(Err(error.to_string())),
-                    };
+                let pcm = match AudioPcm::from_vec(converted, warped.pcm.channels(), target_rate) {
+                    Ok(pcm) => pcm,
+                    Err(error) => return Some(Err(error.to_string())),
+                };
                 AudioLookup {
                     pcm,
                     from_cache: true,
@@ -587,7 +583,7 @@ mod tests {
         let samples: Vec<f32> = (0..frames * usize::from(channels))
             .map(|i| (i % 7) as f32 / 8.0)
             .collect();
-        AudioPcm::new(Arc::from(samples), channels, rate).expect("夹具 PCM 形状合法")
+        AudioPcm::from_vec(samples, channels, rate).expect("夹具 PCM 形状合法")
     }
 
     fn hash(tag: u8) -> AssetHash {
@@ -674,6 +670,65 @@ mod tests {
         );
         assert!(!back.resampled);
     }
+
+    fn plain_wav16(sample_rate: u32, channels: u16, frames: usize) -> Vec<u8> {
+        let data_len = u32::try_from(frames * usize::from(channels) * 2).expect("fits u32");
+        let mut wav = Vec::with_capacity(44 + data_len as usize);
+        wav.extend_from_slice(b"RIFF");
+        wav.extend_from_slice(&(36 + data_len).to_le_bytes());
+        wav.extend_from_slice(b"WAVEfmt ");
+        wav.extend_from_slice(&16_u32.to_le_bytes());
+        wav.extend_from_slice(&1_u16.to_le_bytes());
+        wav.extend_from_slice(&channels.to_le_bytes());
+        wav.extend_from_slice(&sample_rate.to_le_bytes());
+        wav.extend_from_slice(&(sample_rate * u32::from(channels) * 2).to_le_bytes());
+        wav.extend_from_slice(&(channels * 2).to_le_bytes());
+        wav.extend_from_slice(&16_u16.to_le_bytes());
+        wav.extend_from_slice(b"data");
+        wav.extend_from_slice(&data_len.to_le_bytes());
+        wav.resize(44 + data_len as usize, 0);
+        wav
+    }
+
+    /// 解码失败/不支持格式必须响亮（`Failed` / `Rejected` 带逐字原因），不得静默当成空音频。
+    #[test]
+    fn decode_and_shape_reports_failures_and_rejections_loudly() {
+        let wav = plain_wav16(48_000, 1, 64);
+        let hash = AssetHash::of_bytes(&wav);
+        let shaped = match decode_and_shape(&hash, &wav, 48_000) {
+            DecodeOutcome::Ready(shaped) => shaped,
+            other => panic!(
+                "合法 WAV 必须 Ready，实际: {}",
+                match other {
+                    DecodeOutcome::Failed(reason) | DecodeOutcome::Rejected { reason, .. } =>
+                        reason,
+                    DecodeOutcome::Ready(_) => unreachable!(),
+                }
+            ),
+        };
+        assert_eq!(shaped.pcm.frames(), 64);
+        assert!(!shaped.resampled);
+        assert_eq!(shaped.source_frames, 64);
+
+        let wrong_hash = AssetHash::of_bytes(b"not-the-wav-bytes");
+        match decode_and_shape(&wrong_hash, &wav, 48_000) {
+            DecodeOutcome::Failed(reason) => {
+                assert!(
+                    reason.contains("解码失败") && reason.contains("SHA-256"),
+                    "原因: {reason}"
+                );
+            }
+            _ => panic!("哈希不符必须 Failed"),
+        }
+
+        let garbage = b"not a wav at all";
+        let garbage_hash = AssetHash::of_bytes(garbage);
+        match decode_and_shape(&garbage_hash, garbage, 48_000) {
+            DecodeOutcome::Failed(reason) => assert!(reason.contains("解码失败"), "原因: {reason}"),
+            _ => panic!("损坏字节必须 Failed"),
+        }
+    }
+
     #[test]
     fn resample_matches_mcp_raw_frame_count_without_silent_pin() {
         let samples = vec![0.125f32; 1000 * 2];

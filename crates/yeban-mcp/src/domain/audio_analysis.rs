@@ -893,11 +893,44 @@ pub fn apply_project_config_patch(
                     "请设置 `endDurationSeconds > 0`",
                 ));
             }
-            if matches!(end_mode, yeban_model::ExportEndMode::Marker) && end_marker_name.is_none() {
-                return Err(structured_param_fault(
-                    "`exportEnd.endMode=marker` 必须提供非空 `endMarkerName`",
-                    "请设置非空的 `endMarkerName`",
-                ));
+            if matches!(end_mode, yeban_model::ExportEndMode::Marker) {
+                let Some(name) = end_marker_name.as_deref() else {
+                    return Err(structured_param_fault(
+                        "`exportEnd.endMode=marker` 必须提供非空 `endMarkerName`",
+                        "请设置非空的 `endMarkerName`（匹配播放标记 label/id 或曲式段落名/id）",
+                    ));
+                };
+                if updated.export_end_marker_tick(name).is_none() {
+                    let mut available: Vec<String> = updated
+                        .markers
+                        .iter()
+                        .filter(|marker| !marker.label.is_empty())
+                        .map(|marker| marker.label.clone())
+                        .collect();
+                    available.extend(
+                        updated
+                            .sections
+                            .values()
+                            .map(|section| section.name.clone()),
+                    );
+                    available.sort();
+                    available.dedup();
+                    return Err(Fault::invalid_param(
+                        format!(
+                            "`exportEnd.endMarkerName` = `{name}` 在工程里找不到对应的播放标记或曲式段落"
+                        ),
+                        json!({
+                            "code": "InvalidParameterRange",
+                            "message": format!(
+                                "`exportEnd.endMarkerName` = `{name}` 在工程里找不到对应的播放标记或曲式段落"
+                            ),
+                            "fix": "先用 yeban_edit_notes 的 setSection 建同名段落（或用 query fields:[\"markers\"] 查看已有播放标记），再设置 exportEnd；exportEnd 不会接受不存在的名字",
+                            "field": "exportEnd.endMarkerName",
+                            "received": name,
+                            "availableNames": available,
+                        }),
+                    ));
+                }
             }
             updated.set_export_end_config(Some(yeban_model::ExportEndConfig {
                 end_mode,
@@ -954,14 +987,18 @@ pub fn apply_project_config_patch(
         } else {
             let num = peak_val.as_f64().ok_or_else(|| {
                 structured_param_fault(
-                    "`masterAutoHeadroomPeakDb` 必须是 -24..24 的数字或 null",
-                    "请传入 -24..=24 范围内的有限 dBFS 数值或 null",
+                    "`masterAutoHeadroomPeakDb` 必须是 -24..12 的数字或 null",
+                    "请传入 -24..=12 范围内的有限 dBFS 数值或 null（与 render 参数 autoHeadroomPeakDb 同一合法域）",
                 )
             })?;
-            if !num.is_finite() || !(-24.0..=24.0).contains(&num) {
+            let (min_db, max_db) = (
+                yeban_model::migration::MASTER_AUTO_HEADROOM_MIN_DB,
+                yeban_model::migration::MASTER_AUTO_HEADROOM_MAX_DB,
+            );
+            if !num.is_finite() || !(min_db..=max_db).contains(&num) {
                 return Err(structured_param_fault(
-                    format!("`masterAutoHeadroomPeakDb` 超出范围 -24..=24: {num}"),
-                    "请传入 -24..=24 范围内的有限 dBFS 数值",
+                    format!("`masterAutoHeadroomPeakDb` 超出范围 -24..=12: {num}"),
+                    "请传入 -24..=12 范围内的有限 dBFS 数值（与 render 参数 autoHeadroomPeakDb 同一合法域）",
                 ));
             }
             updated.set_master_auto_headroom_peak_db(Some(num as f32));

@@ -16,6 +16,10 @@ pub const ABSOLUTE_GATE_LUFS: f64 = -70.0;
 /// 门限积分的**相对门限** `Γr`（LU）：`Γr = (过绝对门限块的平均响度) − 10`。
 pub const RELATIVE_GATE_LU: f64 = -10.0;
 
+/// 尺度不变参考读数的**相对底噪门**（LU）：只保留距最响 400 ms 块不超过 60 LU 的块，
+/// 取代固定绝对门限 `-70 LUFS`，使门限选择不随增益跨阈变化。
+pub const SCALE_INVARIANT_FLOOR_BELOW_MAX_LU: f64 = 60.0;
+
 /// 门限块时长（秒）：400 ms。
 pub const GATING_BLOCK_SECONDS: f32 = 0.4;
 
@@ -661,6 +665,15 @@ fn visit_gating_blocks(
     }
 }
 
+/// 单遍响度读数：标准 BS.1770-4 门限积分 + 尺度不变参考（供短音效增益对齐）。
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct IntegratedLoudnessReadings {
+    /// 标准 BS.1770-4 门限积分响度（不变）。
+    pub integrated_lufs: f32,
+    /// 仅相对门限（−10 LU）、无绝对门限、块入围线距最响块 −60 LU 的线性参考读数。
+    pub scale_invariant_integrated_lufs: f32,
+}
+
 /// BS.1770-4 的**门限积分**响度 + 瞬时（400 ms）/短时（3 s）窗口。
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct GatedLoudness {
@@ -948,6 +961,67 @@ impl GatedLoudness {
         Self::integrated_at(sample_rate, left, Some(right))
     }
 
+    /// 单遍测交错立体声的 BS.1770-4 门限积分响度，外加一个**尺度不变参考读数**：
+    /// 400 ms 块（100 ms 跳）、块入围线为距最响块 −60 LU（代替绝对门限）、仅保留
+    /// 相对门限 −10 LU。该读数不随绝对门限跨阈跳变，随线性增益精确平移，
+    /// 用于短音效响度对齐；`integrated_lufs` 仍是未改动标准值。
+    #[must_use]
+    pub fn integrated_interleaved_stereo_readings_at(
+        sample_rate: f32,
+        interleaved: &[f32],
+    ) -> Option<IntegratedLoudnessReadings> {
+        coefficients_for(sample_rate)?;
+        let mut meter = Self::for_sample_rate(sample_rate)?;
+        let hop = hop_samples(sample_rate);
+        if hop == 0 {
+            return None;
+        }
+        let block = hop * GATING_HOPS_PER_BLOCK;
+        let frames = interleaved.len() / 2;
+        let estimated_blocks = frames
+            .saturating_div(hop)
+            .saturating_sub(GATING_HOPS_PER_BLOCK - 1);
+        let abs_gate_energy = libm::pow(10.0, (ABSOLUTE_GATE_LUFS - LUFS_OFFSET_DB) / 10.0);
+        let mut gated_blocks = Vec::with_capacity(estimated_blocks);
+        let mut all_blocks = Vec::with_capacity(estimated_blocks);
+        let mut gated_sum = 0.0f64;
+        let mut gated_count = 0usize;
+        let mut max_energy = 0.0f64;
+        let mut ring = [0.0f64; GATING_HOPS_PER_BLOCK];
+        let mut ring_pos = 0usize;
+        let mut filled = 0usize;
+        meter.add_interleaved_stereo_with_hop_observer(interleaved, |hop_sum| {
+            ring[ring_pos] = hop_sum;
+            ring_pos += 1;
+            if ring_pos == GATING_HOPS_PER_BLOCK {
+                ring_pos = 0;
+            }
+            if filled < GATING_HOPS_PER_BLOCK {
+                filled += 1;
+            }
+            if filled == GATING_HOPS_PER_BLOCK {
+                let sum: f64 = ring.iter().sum();
+                let z = sum / block as f64;
+                if z > max_energy {
+                    max_energy = z;
+                }
+                all_blocks.push(z);
+                if z > abs_gate_energy {
+                    gated_sum += z;
+                    gated_count += 1;
+                    gated_blocks.push(z);
+                }
+            }
+        });
+        let integrated_lufs = finalize_integrated_blocks(&gated_blocks, gated_sum, gated_count);
+        let scale_invariant_integrated_lufs =
+            finalize_scale_invariant_blocks(&all_blocks, max_energy);
+        Some(IntegratedLoudnessReadings {
+            integrated_lufs,
+            scale_invariant_integrated_lufs,
+        })
+    }
+
     /// 门限积分的公共实现：`right == None` ⇒ 单声道（单通道能量）。
     #[must_use]
     fn integrated_at(sample_rate: f32, left: &[f32], right: Option<&[f32]>) -> Option<f32> {
@@ -1168,6 +1242,38 @@ pub struct StereoLoudnessScan {
     pub max_short_term_lufs: f32,
 }
 
+fn finalize_scale_invariant_blocks(block_energies: &[f64], max_energy: f64) -> f32 {
+    if block_energies.is_empty() || max_energy <= 0.0 {
+        return f32::NEG_INFINITY;
+    }
+    let floor_energy = max_energy * libm::pow(10.0, -SCALE_INVARIANT_FLOOR_BELOW_MAX_LU / 10.0);
+    let mut eligible_sum = 0.0f64;
+    let mut eligible_count = 0usize;
+    for &z in block_energies {
+        if z > floor_energy {
+            eligible_sum += z;
+            eligible_count += 1;
+        }
+    }
+    if eligible_count == 0 {
+        return f32::NEG_INFINITY;
+    }
+    let relative_gate = lufs_f64(eligible_sum / eligible_count as f64) + RELATIVE_GATE_LU;
+    let rel_gate_energy = libm::pow(10.0, (relative_gate - LUFS_OFFSET_DB) / 10.0);
+    let mut sum = 0.0f64;
+    let mut count = 0usize;
+    for &z in block_energies {
+        if z > floor_energy && z > rel_gate_energy {
+            sum += z;
+            count += 1;
+        }
+    }
+    if count == 0 {
+        return f32::NEG_INFINITY;
+    }
+    lufs_of(sum / count as f64)
+}
+
 fn finalize_integrated_blocks(block_energies: &[f64], gated_sum: f64, gated_count: usize) -> f32 {
     if gated_count == 0 {
         return f32::NEG_INFINITY;
@@ -1198,6 +1304,52 @@ fn clean(sample: f32) -> f32 {
 #[cfg(test)]
 mod scan_tests {
     use super::*;
+
+    #[test]
+    fn integrated_readings_keep_standard_value_and_scale_invariant_is_linear() {
+        let sr = 48_000.0_f32;
+        let frames = 6 * sr as usize;
+        let active = sr as usize / 2;
+        let mut scale_at_zero = None;
+        for gain_db in [0.0_f32, -6.0, -12.0, -20.0, 6.0] {
+            let gain = 10.0_f32.powf(gain_db / 20.0);
+            let mut left = vec![0.0_f32; frames];
+            let right = vec![0.0_f32; frames];
+            for (i, slot) in left.iter_mut().enumerate().take(active) {
+                let t = i as f32 / sr;
+                *slot = gain
+                    * 0.894
+                    * 10.0_f32.powf(-30.0 * t / 20.0)
+                    * libm::sinf(2.0 * core::f32::consts::PI * 1000.0 * t);
+            }
+            let expected = GatedLoudness::integrated_stereo_at(sr, &left, &right).unwrap();
+            let mut interleaved = Vec::with_capacity(frames * 2);
+            for i in 0..frames {
+                interleaved.push(left[i]);
+                interleaved.push(right[i]);
+            }
+            let readings =
+                GatedLoudness::integrated_interleaved_stereo_readings_at(sr, &interleaved).unwrap();
+            assert_eq!(
+                readings.integrated_lufs.to_bits(),
+                expected.to_bits(),
+                "standard gated reading must stay bit-exact"
+            );
+            assert!(
+                readings.scale_invariant_integrated_lufs.is_finite(),
+                "scale-invariant reading must be measurable"
+            );
+            if gain_db == 0.0 {
+                scale_at_zero = Some(readings.scale_invariant_integrated_lufs);
+            }
+            let expected_scale = scale_at_zero.unwrap() + gain_db;
+            assert!(
+                (readings.scale_invariant_integrated_lufs - expected_scale).abs() <= 0.01,
+                "gain {gain_db} dB: scale={} expected={expected_scale}",
+                readings.scale_invariant_integrated_lufs
+            );
+        }
+    }
 
     #[test]
     fn scan_stereo_with_integrated_matches_separate_passes_bit_exact() {

@@ -242,6 +242,27 @@ pub struct Domain {
     apply_revision: u64,
     /// **会话状态修订号**：工程/提案/历史/会话资源每次变更或重开都 +1（幂等缓存失效用）。
     state_revision: u64,
+    /// 进行中的拖拽手势（T-FIX-2020313）：预览已施加、尚未记账的 op 缓冲。
+    gesture: Option<GestureBuffer>,
+}
+
+/// 一次拖拽手势的会话态（T-FIX-2020313）。
+///
+/// `move` 阶段的 op 直接施加到活跃工程（预览可见），只累积进 `ops`，
+/// **不写历史**；`end` 时合成（同片段平移/同音符移动求和）后以一条
+/// 提案提交 + 一条合并提交记账；`cancel` 逆序施加逆操作恢复原状。
+#[derive(Debug)]
+struct GestureBuffer {
+    /// 调用方给的手势身份（`gestureId`）。
+    id: String,
+    /// 已施加到工程、待记账的 op（施加顺序）。
+    ops: Vec<Op>,
+    /// 已收到的 `move` 步数（含 `end` 自带的最后一步）。
+    steps: usize,
+    /// 手势开始时的活跃分支头（提案基线）。
+    base_commit: EntityId,
+    /// 手势开始时的撤销游标（提案基线）。
+    base_undone: usize,
 }
 
 impl Default for Domain {
@@ -284,6 +305,7 @@ impl Domain {
             ara_next_id: 1,
             apply_revision: 0,
             state_revision: 0,
+            gesture: None,
         }
     }
 
@@ -706,6 +728,15 @@ impl Domain {
         self.proposals.get(id)
     }
 
+    /// 该提案当前是否仍为 open（不存在/已 merged/已 rejected ⇒ `false`）。
+    #[must_use]
+    pub fn proposal_is_open(&self, proposal_id: &str) -> bool {
+        parse_id(proposal_id, "proposalId").is_ok_and(|id| {
+            self.proposal(&id)
+                .is_some_and(|record| record.status == ProposalStatus::Open)
+        })
+    }
+
     /// 提案条数。
     #[must_use]
     pub fn proposal_count(&self) -> usize {
@@ -955,6 +986,10 @@ impl Domain {
     /// 释放当前工程（`yeban_close_project` 的落点）：返回 `(工程路径, 是否持有并释放了排他锁)`。
     fn release(&mut self) -> Option<(PathBuf, bool)> {
         let active = self.active.take()?;
+        // 提案随工程容器落盘、打开时由 seed 恢复；关闭后内存清单必须清掉，
+        // 否则 list_proposals 会返回已关闭工程的陈旧提案并误导 merge/reject
+        //（T-FIX-2020332）。未保存就关闭 = 丢弃，与 dirty 丢弃同口径。
+        self.proposals.clear();
         self.graph = undo_session::UndoGraph::default();
         self.undo = undo_session::UndoState::new(AGENT_NAME);
         self.pending_scene_launches.clear();
@@ -1205,6 +1240,9 @@ pub enum Plan {
         sound_sources: Option<Value>,
         /// ⭐ T-FIX-563：本次调用经名字/序号解析出的身份回显（`resolvedIds`）。
         resolved_ids: Value,
+        /// T-FIX-2020329：纯摆放 move 且 `autoMerge:true` 的固定成本快路径
+        /// （跳过全工程克隆/全量校验/全量摘要，回执保持紧凑）。
+        fast_placement_move: Option<Box<PlacementMoveFast>>,
     },
     /// `yeban_merge_proposal`
     Merge {
@@ -2645,6 +2683,26 @@ fn undo_refusal_to_fault(refusal: UndoRefusal) -> Fault {
         UndoRefusal::NoHistory { undoable } => {
             fault_json!(index_out_of_bounds, "没有可撤销的历史", "undoable": undoable, "reason": "no-history")
         }
+        UndoRefusal::HistoryDepthExhausted {
+            undoable,
+            requested,
+            pruned_total,
+        } => {
+            fault_json!(
+                index_out_of_bounds,
+                format!(
+                    "撤销历史深度耗尽：历史已按提交上限裁剪（累计裁剪 {pruned_total} 条提交），当前可撤销 {undoable} 步，本次请求 {requested} 步；工程未改动（不是冲突，不是工程损坏）"
+                ),
+                "reason": "undoDepthExhausted",
+                "historyDepthExhausted": true,
+                "historyPruned": true,
+                "undoable": undoable,
+                "requested": requested,
+                "prunedTotal": pruned_total,
+                "stateChanged": false,
+                "hint": "历史仅保留最近提交；更早的步骤已被裁剪且不可恢复。请核对当前工程状态后继续编辑，不要原样重试撤销"
+            )
+        }
         UndoRefusal::NoRedo => {
             fault_json!(index_out_of_bounds, "没有可重做的步骤", "redoable": 0, "reason": "no-redo")
         }
@@ -3931,14 +3989,18 @@ fn plan_query(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             }),
         );
         // ISS-MXVQ9Z8G-F7A447：主状态视图必须能看见未合并提案；否则提案改名在主视图不可见。
-        if let Some(pending) = pending_proposals_value(domain) {
+        if let Some(pending) = pending_proposals_value(domain, PendingDisclosure::NoSave) {
             map.insert("pendingProposals".to_owned(), pending);
         } else if query.fields.iter().any(|field| field == "pendingProposals") {
             map.insert(
                 "pendingProposals".to_owned(),
                 serde_json::json!({
                     "count": 0,
+                    "limit": MAX_OPEN_PROPOSALS,
                     "proposalIds": [],
+                    "proposalIdsTruncated": false,
+                    "omittedProposalIdCount": 0,
+                    "persisted": true,
                     "mainBranchContentChangedBySave": false,
                     "note": "当前没有未合并提案。",
                 }),
@@ -3991,6 +4053,21 @@ impl NoteMutationSummary {
     }
 }
 
+/// T-FIX-2020329：纯 placement move 自动合并的固定成本快路径载荷。
+#[derive(Clone, Debug)]
+pub struct PlacementMoveFast {
+    /// 已逐条预检的移动（每条带实际所在轨与前/后起点）。
+    moves: Vec<notes::PlacementMove>,
+    /// 本次调用的相对位移（绝对单条 move 记 0，仅供紧凑回执区分）。
+    delta_tick: i64,
+    /// 是否来自 `placementIds`/`deltaTick` 形态。
+    relative: bool,
+    /// 名字解析回显（批量 move 可省略顶层 trackId/clipId，通常为空）。
+    resolved_ids: Value,
+    /// 单条绝对 move 的片段回执身份（批量/delta 形态无顶层 clipId，保持 None）。
+    receipt_clip_id: Option<EntityId>,
+}
+
 /// 三个提案类工具共用的收尾：先模拟，再打包成 [`Plan::Propose`]。
 #[derive(Clone, Debug, Default)]
 struct ReceiptRequest {
@@ -3998,6 +4075,8 @@ struct ReceiptRequest {
     clip_id: Option<EntityId>,
     /// 要回显的摆放 `(trackId, placementId)`。
     placement: Option<(EntityId, EntityId)>,
+    /// 批量摆放 move 的紧凑回执 `(移动条数, deltaTick)`（不逐条回显，固定大小）。
+    placement_batch: Option<(usize, i64)>,
     /// 本次调用新加的音符（T-FIX-831：批量加音的折算 tick 在回执回显 ——
     added_notes: Vec<Value>,
     /// 音符变更的去重统计（ISS-MY7V9EYB-3AC121 / ISS-MY7V9N8B-705A83）。
@@ -4151,56 +4230,68 @@ fn added_note_receipts(compiled: &[Op]) -> Vec<Value> {
     receipts
 }
 
+/// 单个片段的派生读数（`build_clip_receipt` 与 compact move 回执共用）。
+fn clip_brief(project: &YebanProjectV1, clip_id: EntityId) -> Option<Value> {
+    let entry = project.clip_pool.get(&clip_id)?;
+    let (kind, note_count, end_tick) = match &entry.content {
+        ClipContent::Midi { notes } => (
+            "midi",
+            u64::try_from(notes.len()).unwrap_or(u64::MAX),
+            notes
+                .values()
+                .map(|note| note.start_tick.saturating_add(note.duration_ticks))
+                .max()
+                .unwrap_or(0),
+        ),
+        ClipContent::Audio { .. } => ("audio", 0, 0),
+    };
+    Some(serde_json::json!({
+        "clipId": clip_id.to_canonical_string(),
+        "name": entry.name,
+        "kind": kind,
+        "noteCount": note_count,
+        "endTick": end_tick,
+    }))
+}
+
+/// 单个摆放的派生读数（`build_clip_receipt` 与 compact move 回执共用）。
+fn placement_brief(
+    project: &YebanProjectV1,
+    track_id: EntityId,
+    placement_id: EntityId,
+) -> Option<Value> {
+    let placement = project.tracks.get(&track_id)?.clips.get(&placement_id)?;
+    Some(serde_json::json!({
+        "trackId": track_id.to_canonical_string(),
+        "placementId": placement_id.to_canonical_string(),
+        "clipId": placement.clip_id.to_canonical_string(),
+        "startTick": placement.start_tick,
+        "durationTicks": placement.duration_ticks,
+        "loop": {
+            "enabled": placement.loop_config.enabled,
+            "startTick": placement.loop_config.start_tick,
+            "endTick": placement.loop_config.end_tick,
+        },
+    }))
+}
+
 /// 从**模拟后**的工程读回 `clip` / `placement` 派生读数（T-FIX-741）。
 fn build_clip_receipt(project: &YebanProjectV1, request: ReceiptRequest) -> Value {
     let mut receipt = serde_json::Map::new();
     if let Some(clip_id) = request.clip_id
-        && let Some(entry) = project.clip_pool.get(&clip_id)
+        && let Some(clip) = clip_brief(project, clip_id)
     {
-        let (kind, note_count, end_tick) = match &entry.content {
-            ClipContent::Midi { notes } => (
-                "midi",
-                u64::try_from(notes.len()).unwrap_or(u64::MAX),
-                notes
-                    .values()
-                    .map(|note| note.start_tick.saturating_add(note.duration_ticks))
-                    .max()
-                    .unwrap_or(0),
-            ),
-            ClipContent::Audio { .. } => ("audio", 0, 0),
-        };
-        receipt.insert(
-            "clip".to_owned(),
-            serde_json::json!({
-                "clipId": clip_id.to_canonical_string(),
-                "name": entry.name,
-                "kind": kind,
-                "noteCount": note_count,
-                "endTick": end_tick,
-            }),
-        );
+        receipt.insert("clip".to_owned(), clip);
+    }
+    if let Some((moved_count, delta_tick)) = request.placement_batch {
+        receipt.insert("movedCount".to_owned(), Value::from(moved_count));
+        receipt.insert("movedPlacementCount".to_owned(), Value::from(moved_count));
+        receipt.insert("deltaTick".to_owned(), Value::from(delta_tick));
     }
     if let Some((track_id, placement_id)) = request.placement
-        && let Some(placement) = project
-            .tracks
-            .get(&track_id)
-            .and_then(|track| track.clips.get(&placement_id))
+        && let Some(placement) = placement_brief(project, track_id, placement_id)
     {
-        receipt.insert(
-            "placement".to_owned(),
-            serde_json::json!({
-                "trackId": track_id.to_canonical_string(),
-                "placementId": placement_id.to_canonical_string(),
-                "clipId": placement.clip_id.to_canonical_string(),
-                "startTick": placement.start_tick,
-                "durationTicks": placement.duration_ticks,
-                "loop": {
-                    "enabled": placement.loop_config.enabled,
-                    "startTick": placement.loop_config.start_tick,
-                    "endTick": placement.loop_config.end_tick,
-                },
-            }),
-        );
+        receipt.insert("placement".to_owned(), placement);
     }
     const MAX_FULL_ADDED_NOTES: usize = 50;
     let total_added = request.added_notes.len();
@@ -4360,6 +4451,7 @@ fn propose_draft_impl(
         clip_receipt,
         sound_sources,
         resolved_ids: Value::Object(Default::default()),
+        fast_placement_move: None,
     })
 }
 
@@ -4641,6 +4733,7 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         notes::parse_ops(raw_ops)?
     };
     let placement_raw = call.arguments.get(notes::PLACEMENT_FIELD);
+    let delta_move = notes::placement_edit_is_delta_move(&call.arguments);
     let self_addressed_only = if notes::NoteOp::all_self_addressed(&note_ops) {
         true
     } else {
@@ -4648,8 +4741,9 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             && !creating
             && notes::NoteOp::all_ops_address_their_own_track(&note_ops)
     };
-    let needs_clip =
-        notes::NoteOp::envelope_clip_required(&note_ops) || placement_raw.is_some() || creating;
+    let needs_clip = notes::NoteOp::envelope_clip_required(&note_ops)
+        || (placement_raw.is_some() && !delta_move)
+        || creating;
     let pool_only_remove = matches!(note_ops.as_slice(), [notes::NoteOp::RemoveClip])
         && placement_raw.is_none()
         && !creating;
@@ -4751,9 +4845,17 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         } else {
             EntityId::default()
         };
+        let placement_edit_track = if explicit_track.is_none() && !creating {
+            notes::placement_edit_target_track(project, &call.arguments)?
+        } else {
+            None
+        };
         let track_id = if pool_only_remove && explicit_track.is_none() {
             EntityId::default()
-        } else if let Some(track_id) = explicit_track {
+        } else if delta_move && explicit_track.is_none() {
+            // 批量/相对 move 按全工程唯一 placementId 定位；顶层 trackId 省略 = 不限定。
+            EntityId::default()
+        } else if let Some(track_id) = explicit_track.or(placement_edit_track) {
             track_id
         } else if let Some(owner) = project.tracks.iter().find_map(|(id, track)| {
             track
@@ -4820,6 +4922,7 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             ReceiptRequest {
                 clip_id: Some(clip_id),
                 placement: placed_placement_id.map(|id| (track_id, id)),
+                placement_batch: None,
                 added_notes,
                 note_mutation,
             },
@@ -4871,6 +4974,9 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         notes::reject_duplicate_routing_gains(&note_ops)?;
         notes::reject_conflicting_pitch_shape_writes(&note_ops)?;
         transform_warnings = notes::pitch_transform_summaries(project, &clip_id, &note_ops)?;
+        transform_warnings.extend(notes::clip_placement_fade_clear_warnings(
+            project, &note_ops,
+        ));
         let mut deleted_history_cache: Option<BTreeSet<(EntityId, EntityId)>> = None;
         let (compiled, echoes, sim) = notes::compile_with_param_echoes_and_sim(
             project,
@@ -4887,11 +4993,11 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         (compiled, sim)
     };
     let pre_placement_len = compiled.len();
-    let placement_description = match placement {
+    let placement_description = match placement.as_ref() {
         Some(notes::PlacementEdit::Add(placement)) => {
             compiled.push(Op::AddClipPlacement {
                 track_id,
-                placement,
+                placement: *placement,
             });
             format!("摆放片段: {clip_id} → 音轨 {track_id}")
         }
@@ -4902,23 +5008,34 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         }) => {
             compiled.push(Op::MoveClipPlacement {
                 track_id,
-                placement_id,
-                old_start_tick: previous_start_tick,
-                new_start_tick,
+                placement_id: *placement_id,
+                old_start_tick: *previous_start_tick,
+                new_start_tick: *new_start_tick,
             });
             format!("平移摆放: {placement_id} → tick {new_start_tick}")
+        }
+        Some(notes::PlacementEdit::MoveBatch { moves, delta_tick }) => {
+            for item in moves {
+                compiled.push(Op::MoveClipPlacement {
+                    track_id: item.track_id,
+                    placement_id: item.placement_id,
+                    old_start_tick: item.previous_start_tick,
+                    new_start_tick: item.new_start_tick,
+                });
+            }
+            format!("批量平移摆放: {} 条 → Δtick {delta_tick}", moves.len())
         }
         Some(notes::PlacementEdit::SourceStart {
             placement_id,
             previous_placement,
             source_start_samples,
         }) => {
-            let mut updated = previous_placement;
-            updated.source_start_samples = Some(source_start_samples);
+            let mut updated = *previous_placement;
+            updated.source_start_samples = Some(*source_start_samples);
             compiled.push(Op::RemoveClipPlacement {
                 track_id,
-                placement_id,
-                previous_placement,
+                placement_id: *placement_id,
+                previous_placement: *previous_placement,
             });
             compiled.push(Op::AddClipPlacement {
                 track_id,
@@ -4932,8 +5049,8 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         }) => {
             compiled.push(Op::RemoveClipPlacement {
                 track_id,
-                placement_id,
-                previous_placement,
+                placement_id: *placement_id,
+                previous_placement: *previous_placement,
             });
             format!("取走摆放: {placement_id}")
         }
@@ -4944,9 +5061,9 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         }) => {
             compiled.push(Op::SetClipPlacementDuration {
                 track_id,
-                placement_id,
-                old_duration_ticks,
-                new_duration_ticks,
+                placement_id: *placement_id,
+                old_duration_ticks: *old_duration_ticks,
+                new_duration_ticks: *new_duration_ticks,
             });
             format!("改摆放时长: {placement_id} {old_duration_ticks} → {new_duration_ticks} tick")
         }
@@ -4960,7 +5077,7 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             }
         }
     }
-    if !removing_clip && !removing_track {
+    if !removing_clip && !removing_track && !note_ops.is_empty() {
         if let Some(sim) = simulated.as_ref() {
             notes::check_polyphony_on_project(sim, &clip_id)?;
         } else {
@@ -5042,6 +5159,8 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     };
     let title_target = if removing_track {
         removed_track.expect("removing_track 蕴含批里只有一条 removeTrack")
+    } else if let Some(notes::PlacementEdit::MoveBatch { moves, .. }) = &placement {
+        moves.first().map_or(track_id, |item| item.placement_id)
     } else if needs_clip {
         clip_id
     } else {
@@ -5072,6 +5191,7 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             "applied": false,
             "unchanged": true,
             "opCount": 0,
+            "affectedNoteCount": 0,
             "warnings": [{
                 "code": "noOp",
                 "message": "所有操作都与当前工程状态相同，未创建历史提交"
@@ -5091,11 +5211,99 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             Some(notes::PlacementEdit::Move { placement_id, .. }) => {
                 Some((track_id, *placement_id))
             }
+            Some(notes::PlacementEdit::MoveBatch { moves, .. }) if moves.len() == 1 => {
+                Some((moves[0].track_id, moves[0].placement_id))
+            }
+            _ => None,
+        },
+        placement_batch: match &placement {
+            Some(notes::PlacementEdit::MoveBatch { moves, delta_tick }) => {
+                Some((moves.len(), *delta_tick))
+            }
             _ => None,
         },
         added_notes,
         note_mutation,
     };
+    // T-FIX-2020329：纯 placement move + autoMerge:true 走固定成本快路径，
+    // 不克隆工程、不全量 validate/digest，回执保持紧凑（与 placement 总数解耦）。
+    let fast_move = match &placement {
+        Some(notes::PlacementEdit::Move {
+            placement_id,
+            previous_start_tick,
+            new_start_tick,
+        }) if note_ops.is_empty() => Some((
+            vec![notes::PlacementMove {
+                track_id,
+                placement_id: *placement_id,
+                previous_start_tick: *previous_start_tick,
+                new_start_tick: *new_start_tick,
+            }],
+            0_i64,
+            false,
+        )),
+        Some(notes::PlacementEdit::MoveBatch { moves, delta_tick }) if note_ops.is_empty() => {
+            Some((moves.clone(), *delta_tick, delta_move))
+        }
+        _ => None,
+    };
+    if let Some((moves, delta_tick, relative)) = fast_move
+        && auto_loaded.is_empty()
+        && !arg_bool(call, "dryRun", false)
+        && arg_bool(call, "autoMerge", false)
+        && !include_ops(call)
+    {
+        let merge_commit_message = arg_str(call, "mergeCommitMessage").map(str::to_owned);
+        if merge_commit_message
+            .as_deref()
+            .is_some_and(|value| value.trim().is_empty())
+        {
+            return Err(fault_json!(
+                invalid_param,
+                "`mergeCommitMessage` 必须是非空字符串",
+                "field": "mergeCommitMessage",
+                "reason": "parameterMustBeNonEmpty",
+            ));
+        }
+        for op in &compiled {
+            if let Op::MoveClipPlacement { .. } = op {
+                op.precondition(project)
+                    .map_err(|failure| error::from_model("摆放平移预检", &failure))?;
+            }
+        }
+        let base_commit = domain
+            .active_head()
+            .ok_or_else(|| Fault::conflict_msg("主分支没有头提交（提交图谱未初始化）"))?;
+        let resolved_ids_value = Value::Object(resolved_ids);
+        return Ok(Plan::Propose {
+            draft: Box::new(ProposalDraft {
+                kind: "notes",
+                title: format!("edit_notes {title_target}"),
+                description: description.clone(),
+                ops: compiled.clone(),
+                base_commit,
+                base_undone: domain.undo_state().undone(),
+                base_digest: String::new(),
+            }),
+            include_ops: false,
+            warnings: transform_warnings,
+            auto_merge: true,
+            merge_commit_message,
+            sfz_load: None,
+            sampler_warnings: Vec::new(),
+            param_echoes,
+            clip_receipt: None,
+            sound_sources: None,
+            resolved_ids: resolved_ids_value.clone(),
+            fast_placement_move: Some(Box::new(PlacementMoveFast {
+                moves,
+                delta_tick,
+                relative,
+                resolved_ids: resolved_ids_value,
+                receipt_clip_id: needs_clip.then_some(clip_id),
+            })),
+        });
+    }
     let mut plan = propose_draft_with_receipt_and_sim(
         domain,
         project,
@@ -5873,6 +6081,7 @@ fn plan_generate_drum_pattern(domain: &Domain, call: &ToolCall) -> Result<Plan, 
             let track = project
                 .track(&id)
                 .map_err(|error| error::from_model("音轨查找", &error))?;
+            notes::reject_non_content_placement_target(project, id, track)?;
             if preset.bus.is_some() {
                 bus_note = "目标为既有轨，未新建鼓总线（沿用现有路由）".to_owned();
             }
@@ -6752,6 +6961,11 @@ fn plan_list_presets(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         }
     }
     let compact = arg_bool(call, "compact", false);
+    let sort = match arg_optional_string(call, "sort")? {
+        None => view::ListSort::Default,
+        Some(raw) => view::ListSort::parse(raw)
+            .ok_or_else(|| view::invalid_enum_param("sort", raw, &view::ListSort::ACCEPTED))?,
+    };
     let query = arg_str(call, "query");
     let offset = arg_u64(call, "offset")?
         .map(|v| usize::try_from(v).unwrap_or(usize::MAX))
@@ -6779,6 +6993,7 @@ fn plan_list_presets(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             query,
             limit,
             offset,
+            sort,
         ),
     })
 }
@@ -7360,6 +7575,9 @@ fn plan_render_master_start(domain: &Domain, call: &ToolCall) -> Result<Plan, Fa
     ensure_render_audio_assets_present(domain, project)?;
     let project_path = domain.active_path().ok_or_else(no_active_project)?;
     let request = render::validate_with_sample_rate(&call.arguments, Some(project.sample_rate()))?;
+    // ISS-MY7YY2H2-E3D0E0：异步 start 与同步 build 共用 plan_basis 的时长/区间预检
+    // （工程终点、frames/durationSeconds 冲突），提交即拒绝，不再先返回 rendering 等 poll 失败。
+    let _ = render::plan_basis(project, &request)?;
     let overwrite = arg_bool(call, "overwrite", false);
     let out_path = request.output_path(project_path)?;
     // Always guard target path (placeholder / sandbox / FIFO / dangling symlink)
@@ -7546,6 +7764,12 @@ fn plan_query_engine_state(domain: &Domain, call: &ToolCall) -> Result<Plan, Fau
     let project = require_active(domain)?;
     let track_id = name_refs::resolve_track(project, &call.arguments)?.map(|r| r.id);
     let since = arg_u64(call, "since")?;
+    let transport_only = arg_bool(call, "transportOnly", false);
+    if transport_only && track_id.is_some() {
+        return Err(fault_json!(invalid_param,
+            "`transportOnly` 只查走带, 不能与 trackId/trackName/trackIndex 同给; 查某轨设备链请去掉 transportOnly (可带 since 走 delta)",
+            "reason": "transportOnlyWithTrack",));
+    }
     let undo_display = domain.undo_display();
     let mut data = engine_state::snapshot(
         project,
@@ -7554,6 +7778,7 @@ fn plan_query_engine_state(domain: &Domain, call: &ToolCall) -> Result<Plan, Fau
             undo: &undo_display,
             undo_cursor: undo_display.undoable,
             history: &domain.graph.history_stats(),
+            state_revision: domain.state_revision(),
         },
         engine_state::HostReadings {
             mirror: domain.engine_readings(),
@@ -7566,6 +7791,7 @@ fn plan_query_engine_state(domain: &Domain, call: &ToolCall) -> Result<Plan, Fau
             tail: domain.readings_tail(),
             since,
         },
+        transport_only,
     )?;
     if let Some(map) = data.as_object_mut() {
         map.insert("dirty".to_owned(), Value::from(domain.is_dirty()));
@@ -7702,9 +7928,35 @@ fn plan_audition_proposal(domain: &Domain, call: &ToolCall) -> Result<Plan, Faul
     arguments.insert("format".to_owned(), Value::from("wav"));
     arguments.insert("durationSeconds".to_owned(), Value::from(seconds));
     let request = render::validate_with_sample_rate(&arguments, Some(after.sample_rate()))?;
+    let now_ms = domain.now_ms();
     let artifact = store::with_sandbox_project_path(sandbox_path, || {
-        render::build(&after, project_path, &request, domain.now_ms(), domain)
+        render::build(&after, project_path, &request, now_ms, domain)
     })?;
+    // T-FIX-2020331: `identicalToMain` compares rendered bytes against the
+    // mainline in the same window/request, not project structure — freeze,
+    // track-color and muted-track edits change the project but render
+    // byte-identical audio. A mainline render failure must not fail the
+    // audition: it is disclosed as a warning and reported as not identical.
+    let mainline = domain.active_project().map(|current| {
+        store::with_sandbox_project_path(sandbox_path, || {
+            render::build(current, project_path, &request, now_ms, domain)
+        })
+    });
+    let (identical_to_main, mainline_sha256, mainline_warning) = match mainline {
+        Some(Ok(main)) => (main.bytes == artifact.bytes, Value::from(main.sha256), None),
+        Some(Err(error)) => (
+            false,
+            Value::Null,
+            Some(serde_json::json!({
+                "code": "mainlineRenderFailedForComparison",
+                "severity": "warning",
+                "message": format!(
+                    "主线同窗渲染失败，identicalToMain 无法按渲染字节核实，按 false 报告：{error:?}"
+                ),
+            })),
+        ),
+        None => (false, Value::Null, None),
+    };
     let mut data = artifact.details();
     if let Some(ref out_path) = guarded_output {
         data.insert(
@@ -7716,7 +7968,6 @@ fn plan_audition_proposal(domain: &Domain, call: &ToolCall) -> Result<Plan, Faul
         // Audition without outputPath never writes to disk; drop any phantom output path.
         data.remove("path");
     }
-    let identical_to_main = domain.active_project().is_some_and(|cur| *cur == after);
     let ignored_open: Vec<String> = domain
         .proposal_ids()
         .into_iter()
@@ -7745,11 +7996,21 @@ fn plan_audition_proposal(domain: &Domain, call: &ToolCall) -> Result<Plan, Faul
     data.insert("projectChanged".to_owned(), Value::from(false));
     data.insert("wroteFile".to_owned(), Value::from(false));
     data.insert("identicalToMain".to_owned(), Value::from(identical_to_main));
+    data.insert("mainlineSha256".to_owned(), mainline_sha256);
+    if identical_to_main {
+        data.insert(
+            "noDifferenceReason".to_owned(),
+            Value::from("renderedBytesIdenticalToMainline"),
+        );
+    }
     data.insert("proposal".to_owned(), summary);
     if let Some(current_project) = domain.active_project().cloned() {
         let base_moved = proposal_base_moved(domain, record);
         let (ops, mut proposal_ws) =
             proposal_rebase::rebase_merge_ops(&current_project, record, base_moved);
+        if let Some(warning) = mainline_warning {
+            proposal_ws.push(warning);
+        }
         proposal_ws.extend(proposal_warnings(
             &current_project,
             &after,
@@ -7780,7 +8041,7 @@ fn plan_audition_proposal(domain: &Domain, call: &ToolCall) -> Result<Plan, Faul
         data.insert("wavBase64Omitted".to_owned(), Value::from("writtenToDisk"));
     }
     let mut note = if identical_to_main {
-        "proposal produces no diff against main project; audition matches current main output."
+        "proposal renders byte-identical audio to the mainline in this window (identicalToMain=true, mainlineSha256 == sha256); merging it changes no sound here."
             .to_owned()
     } else {
         "试听分支 = proposal_project_after 与真 merge 同一套模拟；回执只含前 seconds 秒，未写盘、未改提交图谱。".to_owned()
@@ -7871,6 +8132,20 @@ fn plan_list_proposals(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> 
         },
         None => None,
     };
+    // 无活跃工程统一口径（T-FIX-2020332）：空清单 + note 明示，不返回
+    // 已关闭工程的陈旧提案，也不引导必报 noActiveProject 的 merge/reject。
+    if domain.active_project().is_none() {
+        return Ok(Plan::ListProposals {
+            data: serde_json::json!({
+                "proposals": [],
+                "openCount": 0,
+                "totalCount": 0,
+                "activeProject": false,
+                "mergeTool": "yeban_merge_proposal",
+                "note": "当前没有活跃工程，未合并提案随工程保存；先打开工程再列提案。",
+            }),
+        });
+    }
     let open: Vec<&Proposal> = domain
         .open_proposals()
         .into_iter()
@@ -7920,6 +8195,7 @@ fn plan_list_proposals(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> 
             "proposals": proposals,
             "openCount": proposals.len(),
             "totalCount": domain.proposal_count(),
+            "activeProject": true,
             "mergeTool": "yeban_merge_proposal",
             "note": note,
         }),
@@ -8099,7 +8375,43 @@ fn plan_list_instruments(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault
                     "hint": "去掉 `directory` 再查效果参数; 或去掉发现面实参只扫目录",),
             );
         }
-        return plan_list_instruments_directory(directory);
+        let query = arg_optional_string(call, "query")?;
+        if let Some(query) = query
+            && query.trim().is_empty()
+        {
+            return Err(
+                fault_json!(invalid_param, "`query` 不得为空串".to_owned(), "reason": "listQueryEmpty"),
+            );
+        }
+        let limit = match arg_u64(call, "limit")? {
+            None => None,
+            Some(value) if (1..=1000).contains(&value) => Some(value as usize),
+            Some(value) => {
+                return Err(
+                    fault_json!(invalid_param, format!("`limit` 必须是 1..=1000 的整数, 实际收到 {value}"), "parameter": "limit", "expected": "1..=1000", "received": value),
+                );
+            }
+        };
+        let offset = match arg_u64(call, "offset")? {
+            None => 0,
+            Some(value) if value <= 100_000 => value as usize,
+            Some(value) => {
+                return Err(
+                    fault_json!(invalid_param, format!("`offset` 必须是 0..=100000 的整数, 实际收到 {value}"), "parameter": "offset", "expected": "0..=100000", "received": value),
+                );
+            }
+        };
+        let refresh = arg_bool(call, "refresh", false);
+        return plan_list_instruments_directory(directory, query, limit, offset, refresh);
+    }
+    for name in ["query", "limit", "offset", "refresh"] {
+        if call.arguments.contains_key(name) {
+            return Err(
+                fault_json!(invalid_param, format!("`{name}` 只属于目录模式; 会话模式不接受窗口/过滤参数"), "reason": "directoryWindowParamsRequireDirectory",
+                    "parameter": name,
+                    "hint": "给 `directory` 再用窗口/过滤; 或去掉该参数查会话 registry",),
+            );
+        }
     }
     let instruments: Vec<Value> = domain
         .sfz_instrument_ids()
@@ -8211,7 +8523,9 @@ fn collect_directory_files(root: &Path) -> Result<Vec<PathBuf>, Fault> {
     let mut files = Vec::new();
     let mut stack = vec![root.to_path_buf()];
     while let Some(dir) = stack.pop() {
-        let mut entries: Vec<PathBuf> = Vec::new();
+        // DirEntry::file_type 来自目录项本身、不另发 stat（T-FIX-2020320：
+        // 逐件 symlink_metadata 是大目录重扫的主要成本）；取不到时按文件计。
+        let mut entries: Vec<(PathBuf, Option<std::fs::FileType>)> = Vec::new();
         let read = std::fs::read_dir(&dir).map_err(|error| {
             fault_json!(io_error, format!("读目录失败: {} ({error})", dir.display()), "reason": "listDirectoryReadFailed",
                     "directory": dir.display().to_string(),
@@ -8223,13 +8537,10 @@ fn collect_directory_files(root: &Path) -> Result<Vec<PathBuf>, Fault> {
                         "directory": dir.display().to_string(),
                         "ioError": error.kind().to_string(),)
             })?;
-            entries.push(entry.path());
+            entries.push((entry.path(), entry.file_type().ok()));
         }
-        entries.sort();
-        for path in entries {
-            let file_type = std::fs::symlink_metadata(&path)
-                .map(|metadata| metadata.file_type())
-                .ok();
+        entries.sort_by(|a, b| a.0.cmp(&b.0));
+        for (path, file_type) in entries {
             match file_type {
                 Some(kind) if kind.is_dir() => stack.push(path),
                 Some(kind) if kind.is_symlink() => {
@@ -8430,8 +8741,63 @@ fn directory_manifest_report(root: &Path, manifest_path: &Path) -> Value {
     })
 }
 
+/// 目录模式扫描缓存（T-FIX-2020320）：按根目录存已解析条目与 manifest
+/// 对账，以目录树指纹校验。指纹覆盖全部文件路径（增删/改名样本都会变）
+/// 加 SFZ/manifest 的长度与 mtime（原地改内容也会变）；指纹未变时条目
+/// 与 manifest 直接复用，不再逐件读文件、算哈希、解析、stat 声明样本。
+/// 指纹变了只重解析本次命中的乐器（`query` 窄化时未命中者不解析），
+/// 已解析条目按路径增量合并，扩宽查询只补解析缺口。
+struct DirectoryScanCache {
+    fingerprint: String,
+    entries: BTreeMap<PathBuf, Value>,
+    manifest: Value,
+}
+
+fn directory_scan_cache() -> &'static Mutex<BTreeMap<PathBuf, DirectoryScanCache>> {
+    static CACHE: std::sync::OnceLock<Mutex<BTreeMap<PathBuf, DirectoryScanCache>>> =
+        std::sync::OnceLock::new();
+    CACHE.get_or_init(|| Mutex::new(BTreeMap::new()))
+}
+
+/// 目录树指纹：全部文件路径 + SFZ/manifest 的 (len, mtime)。
+fn directory_tree_fingerprint(files: &[PathBuf]) -> String {
+    let mut buffer = String::new();
+    for path in files {
+        buffer.push_str(&path.display().to_string());
+        buffer.push('\n');
+        let extension = path
+            .extension()
+            .map(|ext| ext.to_string_lossy().to_lowercase())
+            .unwrap_or_default();
+        let is_manifest = path.file_name().is_some_and(|name| name == "manifest.json");
+        if (extension == "sfz" || is_manifest)
+            && let Ok(metadata) = std::fs::metadata(path)
+        {
+            buffer.push_str(&format!(
+                "{}:{:?}\n",
+                metadata.len(),
+                metadata.modified().ok()
+            ));
+        }
+    }
+    AssetHash::of_bytes(buffer.as_bytes()).as_str().to_owned()
+}
+
 /// `yeban_list_instruments` 的**目录模式**（B7，只读）。
-fn plan_list_instruments_directory(directory: &str) -> Result<Plan, Fault> {
+///
+/// 窗口/过滤/缓存（T-FIX-2020320）：`query` 对 SFZ 路径做大小写不敏感
+/// 子串过滤且只解析命中者；`limit`/`offset` 切响应窗口（不给 `limit`
+/// = 全部命中，兼容旧行为）；扫描条目按目录树指纹缓存，树未变不重解析，
+/// `refresh` 强制重扫。`count` = 本次返回条数，`matchedCount` = 命中
+/// 总数，`totalCount` = 目录内 SFZ 总数；声明/present/missing 合计按
+/// 命中集统计（无 `query` 时即全目录，与旧口径一致）。
+fn plan_list_instruments_directory(
+    directory: &str,
+    query: Option<&str>,
+    limit: Option<usize>,
+    offset: usize,
+    refresh: bool,
+) -> Result<Plan, Fault> {
     if directory.trim().is_empty() {
         return Err(
             fault_json!(invalid_param, "`directory` 不得为空串", "reason": "listDirectoryEmpty"),
@@ -8451,13 +8817,9 @@ fn plan_list_instruments_directory(directory: &str) -> Result<Plan, Fault> {
     }
     let files = collect_directory_files(&root)?;
     let manifest_path = root.join("manifest.json");
-    let mut instruments: Vec<Value> = Vec::new();
+    let mut sfz_paths: Vec<PathBuf> = Vec::new();
     let mut sample_file_count = 0usize;
     let mut unsupported: Vec<String> = Vec::new();
-    let mut parse_failure_count = 0usize;
-    let mut total_declared = 0usize;
-    let mut total_present = 0usize;
-    let mut total_missing = 0usize;
     for path in &files {
         if *path == manifest_path {
             continue;
@@ -8467,49 +8829,140 @@ fn plan_list_instruments_directory(directory: &str) -> Result<Plan, Fault> {
             .map(|ext| ext.to_string_lossy().to_lowercase())
             .unwrap_or_default();
         if extension == "sfz" {
-            let entry = directory_instrument_entry(path);
-            if entry["parseError"].is_string() {
-                parse_failure_count += 1;
-            } else {
-                total_declared += entry["declaredSampleCount"].as_u64().unwrap_or(0) as usize;
-                total_present += entry["presentSampleCount"].as_u64().unwrap_or(0) as usize;
-                total_missing += entry["missingSampleCount"].as_u64().unwrap_or(0) as usize;
-            }
-            instruments.push(entry);
+            sfz_paths.push(path.clone());
         } else if yeban_decode::SUPPORTED_AUDIO_IMPORT_EXTENSIONS.contains(&extension.as_str()) {
             sample_file_count += 1;
         } else {
             unsupported.push(path.display().to_string());
         }
     }
-    let manifest = if manifest_path.is_file() {
+    let needle = query.map(|value| value.to_lowercase());
+    let matched: Vec<PathBuf> = sfz_paths
+        .iter()
+        .filter(|path| {
+            needle
+                .as_ref()
+                .is_none_or(|needle| path.display().to_string().to_lowercase().contains(needle))
+        })
+        .cloned()
+        .collect();
+    let fingerprint = directory_tree_fingerprint(&files);
+    let cache_key = std::fs::canonicalize(&root).unwrap_or_else(|_| root.clone());
+    let (mut entries, manifest, manifest_reused) = {
+        let cache = directory_scan_cache()
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        match cache.get(&cache_key) {
+            Some(cached) if !refresh && cached.fingerprint == fingerprint => {
+                (cached.entries.clone(), cached.manifest.clone(), true)
+            }
+            _ => (BTreeMap::new(), Value::Null, false),
+        }
+    };
+    let manifest = if manifest_reused {
+        manifest
+    } else if manifest_path.is_file() {
         directory_manifest_report(&root, &manifest_path)
     } else {
         Value::Null
     };
-    let note = if instruments.is_empty() {
+    let mut reparsed = 0usize;
+    for path in &matched {
+        if !entries.contains_key(path) {
+            entries.insert(path.clone(), directory_instrument_entry(path));
+            reparsed += 1;
+        }
+    }
+    let reused = matched.len() - reparsed;
+    {
+        let mut cache = directory_scan_cache()
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if !cache.contains_key(&cache_key) && cache.len() >= 8 {
+            cache.clear();
+        }
+        cache.insert(
+            cache_key,
+            DirectoryScanCache {
+                fingerprint,
+                entries: entries.clone(),
+                manifest: manifest.clone(),
+            },
+        );
+    }
+    let mut parse_failure_count = 0usize;
+    let mut total_declared = 0usize;
+    let mut total_present = 0usize;
+    let mut total_missing = 0usize;
+    for path in &matched {
+        let entry = &entries[path];
+        if entry["parseError"].is_string() {
+            parse_failure_count += 1;
+        } else {
+            total_declared += entry["declaredSampleCount"].as_u64().unwrap_or(0) as usize;
+            total_present += entry["presentSampleCount"].as_u64().unwrap_or(0) as usize;
+            total_missing += entry["missingSampleCount"].as_u64().unwrap_or(0) as usize;
+        }
+    }
+    let window_end = limit.map_or(matched.len(), |limit| {
+        offset.saturating_add(limit).min(matched.len())
+    });
+    let window: Vec<Value> = matched
+        .iter()
+        .skip(offset)
+        .take(window_end.saturating_sub(offset))
+        .map(|path| entries[path].clone())
+        .collect();
+    let has_more = window_end < matched.len();
+    let cache_hit = reparsed == 0 && manifest_reused;
+    let note = if sfz_paths.is_empty() {
         format!(
             "目录 {} 里没有 SFZ 乐器定义（扫到 {} 个文件）; 装载走 `yeban_load_sfz`，\
              会话内枚举不给 `directory`。",
             root.display(),
             files.len()
         )
+    } else if matched.is_empty() {
+        format!(
+            "目录 {} 里共 {} 件 SFZ 乐器定义，但 `query` 无命中; 换过滤词或去掉 `query` 全量枚举。",
+            root.display(),
+            sfz_paths.len()
+        )
     } else {
         format!(
-            "目录 {} 里共 {} 件 SFZ 乐器定义; 声明样本 {} 个，本地 present {} 个、\
-             missing {} 个（missing 的乐器绑轨渲染会静音，先按清单/样本来源补齐）。\
-             本模式只读磁盘、⛔ 不装载，`instrumentId` 仍以 `yeban_load_sfz` 装载为准。",
+            "目录 {} 里共 {} 件 SFZ 乐器定义，命中 {} 件，本次返回 {} 件（offset {}）; \
+             命中集声明样本 {} 个，本地 present {} 个、missing {} 个（missing 的乐器绑轨渲染会静音，\
+             先按清单/样本来源补齐）。本模式只读磁盘、⛔ 不装载，`instrumentId` 仍以 \
+             `yeban_load_sfz` 装载为准。{}",
             root.display(),
-            instruments.len(),
+            sfz_paths.len(),
+            matched.len(),
+            window.len(),
+            offset,
             total_declared,
             total_present,
-            total_missing
+            total_missing,
+            if has_more {
+                format!("还有更多命中，用 offset={window_end} 续取。")
+            } else {
+                String::new()
+            }
         )
     };
     Ok(Plan::ListInstruments {
         data: serde_json::json!({
-            "instruments": instruments,
-            "count": instruments.len(),
+            "instruments": window,
+            "count": window.len(),
+            "totalCount": sfz_paths.len(),
+            "matchedCount": matched.len(),
+            "query": query,
+            "offset": offset,
+            "limit": limit,
+            "hasMore": has_more,
+            "nextOffset": if has_more { Value::from(window_end) } else { Value::Null },
+            "cacheHit": cache_hit,
+            "reparsedInstrumentCount": reparsed,
+            "reusedInstrumentCount": reused,
             "mode": "directory",
             "directory": root.display().to_string(),
             "loadTool": "yeban_load_sfz",
@@ -9119,6 +9572,7 @@ fn plan_render_sfz_wav(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> 
             false,
             0,
             &render::AdmMetadata::empty(),
+            render::MASTER_CHANNELS,
         )?;
     let path = request.path.clone();
     Ok(Plan::RenderSfzWav {
@@ -9641,20 +10095,27 @@ fn apply_plan_model(domain: &mut Domain, plan: Plan) -> Result<ToolResponse, Fau
             clip_receipt,
             sound_sources,
             resolved_ids,
-        } => apply_propose(
-            domain,
-            *draft,
-            include_ops,
-            &warnings,
-            auto_merge,
-            merge_commit_message,
-            sfz_load.map(|load| *load),
-            &param_echoes,
-            &sampler_warnings,
-            &clip_receipt,
-            &sound_sources,
-            &resolved_ids,
-        ),
+            fast_placement_move,
+        } => {
+            if let Some(fast) = fast_placement_move {
+                apply_placement_move_fast(domain, *draft, *fast, merge_commit_message)
+            } else {
+                apply_propose(
+                    domain,
+                    *draft,
+                    include_ops,
+                    &warnings,
+                    auto_merge,
+                    merge_commit_message,
+                    sfz_load.map(|load| *load),
+                    &param_echoes,
+                    &sampler_warnings,
+                    &clip_receipt,
+                    &sound_sources,
+                    &resolved_ids,
+                )
+            }
+        }
         Plan::Merge {
             proposal_id,
             commit_message,
@@ -10283,22 +10744,132 @@ pub(crate) fn attach_frozen_tracks(data: &mut Value, project: Option<&YebanProje
     map.insert("frozenTracks".to_owned(), Value::Array(tracks));
 }
 
-/// 保存回执的未合并提案读数：数量、可寻址 id，并说明主分支内容没有因保存而改变。
-fn pending_proposals_value(domain: &Domain) -> Option<Value> {
+/// 未合并提案的硬上限（T-FIX-2020276）：每条提案都持有 op 日志与隔离分支
+/// 提交，且 `yeban_list_proposals` 要逐条做冲突探针——无界累积会让内存、
+/// 存档提案段与清单耗时一起无界增长。达到上限后新建提案响亮拒绝，
+/// 先合并或拒绝既有提案再建。
+pub const MAX_OPEN_PROPOSALS: usize = 64;
+
+/// 回执里披露的提案 id / 兄弟条目上限（总数恒以 `count` 给出，
+/// 截断时 `proposalIdsTruncated` / `proposalsTruncated` 明示）。
+pub const MAX_DISCLOSED_PROPOSALS: usize = 32;
+
+/// 提案段是否已与磁盘一致（当前段摘要 == 上次保存记录的段摘要）。
+fn proposals_persisted(domain: &Domain) -> bool {
+    domain
+        .active
+        .as_ref()
+        .is_some_and(|active| domain.proposals_segment_digest() == active.saved_proposals_digest)
+}
+
+/// 未合并提案披露的语境：`note` 必须与实际发生的动作一致，
+/// 只读查询 / 导出 / 跳过写盘的保存不得宣称"本次保存已持久化"。
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum PendingDisclosure {
+    /// 只读查询 / 创建回执等没有发生保存的语境。
+    NoSave,
+    /// 本次保存真的写了盘。
+    Saved,
+    /// 保存因内存与磁盘一致而跳过写盘。
+    SaveSkipped,
+}
+
+/// 未合并提案读数：数量、有界可寻址 id、落盘真话，并说明主分支内容
+/// 没有被提案改变。无未合并提案 ⇒ `None`（调用方决定是否给空形状）。
+fn pending_proposals_value(domain: &Domain, context: PendingDisclosure) -> Option<Value> {
     let proposals = domain.open_proposals();
     if proposals.is_empty() {
         return None;
     }
+    Some(pending_disclosure_value(domain, context))
+}
+
+/// 同 [`pending_proposals_value`]，但无未合并提案时也给 `count: 0` 形状
+/// （创建 / 合并 / 拒绝回执恒披露 pending 集合，不留零披露）。
+fn pending_disclosure_value(domain: &Domain, context: PendingDisclosure) -> Value {
+    let proposals = domain.open_proposals();
+    let persisted = proposals_persisted(domain);
     let proposal_ids: Vec<Value> = proposals
         .iter()
+        .take(MAX_DISCLOSED_PROPOSALS)
         .map(|proposal| Value::from(proposal.id.to_canonical_string()))
         .collect();
-    Some(serde_json::json!({
+    let truncated = proposals.len() > MAX_DISCLOSED_PROPOSALS;
+    let note = match context {
+        PendingDisclosure::Saved => {
+            "本次保存已持久化未合并提案段；主分支文档内容未被提案改变，合并后才进主分支。"
+        }
+        PendingDisclosure::SaveSkipped => {
+            "本次保存未写盘（内存与磁盘一致）；磁盘上已含同一未合并提案段。主分支文档内容未被提案改变，合并后才进主分支。"
+        }
+        PendingDisclosure::NoSave if persisted => {
+            "未合并提案已随上次保存落盘；主分支文档内容未被提案改变，合并后才进主分支。"
+        }
+        PendingDisclosure::NoSave => {
+            "未合并提案尚未落盘；保存工程时随提案段持久化。主分支文档内容未被提案改变，合并后才进主分支。"
+        }
+    };
+    serde_json::json!({
         "count": proposals.len(),
+        "limit": MAX_OPEN_PROPOSALS,
         "proposalIds": proposal_ids,
+        "proposalIdsTruncated": truncated,
+        "omittedProposalIdCount": proposals.len().saturating_sub(MAX_DISCLOSED_PROPOSALS),
+        "persisted": persisted,
         "mainBranchContentChangedBySave": false,
-        "note": "本次保存已持久化未合并提案段；主分支文档内容未被提案改变，合并后才进主分支。",
-    }))
+        "note": note,
+    })
+}
+
+/// 合并 / 拒绝后仍未合并的兄弟提案披露：逐条给显式状态与冲突探针
+/// （与 `yeban_list_proposals` 同口径），避免兄弟提案被静默作废——
+/// 合并一条会移动基线，兄弟可能已冲突，调用方必须当场看见。
+/// 返回 `(披露值, 已披露条目中冲突的提案 id 清单)`。
+fn remaining_pending_value(domain: &Domain) -> (Value, Vec<String>) {
+    let open = domain.open_proposals();
+    let current_project = domain.active_project().cloned();
+    let mut conflicted: Vec<String> = Vec::new();
+    let entries: Vec<Value> = open
+        .iter()
+        .take(MAX_DISCLOSED_PROPOSALS)
+        .map(|record| {
+            let base_moved = proposal_base_moved(domain, record);
+            let conflict = current_project.as_ref().is_some_and(|project| {
+                let (ops, _) = proposal_rebase::rebase_merge_ops(project, record, base_moved);
+                let mut probe = project.clone();
+                Op::Batch {
+                    ops,
+                    description: "conflict check".to_owned(),
+                }
+                .apply(&mut probe)
+                .is_err()
+            });
+            if conflict {
+                conflicted.push(record.id.to_canonical_string());
+            }
+            serde_json::json!({
+                "proposalId": record.id.to_canonical_string(),
+                "kind": record.kind,
+                "title": record.title,
+                "status": record.status.as_str(),
+                "baseCommitMoved": base_moved,
+                "conflict": conflict,
+            })
+        })
+        .collect();
+    let value = serde_json::json!({
+        "count": open.len(),
+        "limit": MAX_OPEN_PROPOSALS,
+        "proposals": entries,
+        "proposalsTruncated": open.len() > MAX_DISCLOSED_PROPOSALS,
+        "persisted": proposals_persisted(domain),
+        "note": if open.is_empty() {
+            "当前没有未合并提案。"
+        } else {
+            "以上提案仍未合并；conflict=true 的已与当前主分支冲突，需拒绝后按当前状态重新提案。"
+        },
+    });
+    (value, conflicted)
 }
 
 /// 主分支**已排程**的可闻内容读数：MIDI 音符数与音频片段数（只看未静音摆放）。
@@ -10328,7 +10899,7 @@ fn main_branch_content_counts(domain: &Domain) -> Option<Value> {
 
 /// 导出（MIDI / MusicXML）回执的未合并提案附件：主分支导出不含未合并提案。
 fn attach_export_pending_disclosure(domain: &Domain, data: &mut Value) {
-    let Some(pending) = pending_proposals_value(domain) else {
+    let Some(pending) = pending_proposals_value(domain, PendingDisclosure::NoSave) else {
         return;
     };
     let count = pending["count"].clone();
@@ -10367,6 +10938,7 @@ fn render_pending_attachment(domain: &Domain) -> Option<Value> {
     }
     let proposal_ids: Vec<Value> = proposals
         .iter()
+        .take(MAX_DISCLOSED_PROPOSALS)
         .map(|proposal| Value::from(proposal.id.to_canonical_string()))
         .collect();
     let first_id = proposal_ids.first().cloned().unwrap_or(Value::Null);
@@ -10381,7 +10953,9 @@ fn render_pending_attachment(domain: &Domain) -> Option<Value> {
     Some(serde_json::json!({
         "pendingProposals": {
             "count": proposals.len(),
+            "limit": MAX_OPEN_PROPOSALS,
             "proposalIds": proposal_ids,
+            "proposalIdsTruncated": proposals.len() > MAX_DISCLOSED_PROPOSALS,
             "mainBranchContent": content,
         },
         "warning": {
@@ -10839,7 +11413,7 @@ fn apply_save(
             "frozenTrackCount": frozen_tracks.len(),
             "frozenTracks": frozen_tracks,
         });
-        if let Some(pending) = pending_proposals_value(domain) {
+        if let Some(pending) = pending_proposals_value(domain, PendingDisclosure::SaveSkipped) {
             data["pendingProposals"] = pending;
         }
         return Ok(ToolResponse::success(data));
@@ -10904,7 +11478,7 @@ fn apply_save(
         "frozenTrackCount": frozen_tracks.len(),
         "frozenTracks": frozen_tracks,
     });
-    if let Some(pending) = pending_proposals_value(domain) {
+    if let Some(pending) = pending_proposals_value(domain, PendingDisclosure::Saved) {
         data["pendingProposals"] = pending;
     }
     if save_as {
@@ -11211,6 +11785,19 @@ pub(crate) fn apply_propose(
     if domain.active_project().is_none() {
         return Err(no_active_project());
     }
+    let open_count = domain.open_proposals().len();
+    if open_count >= MAX_OPEN_PROPOSALS {
+        return Err(fault_json!(
+            conflict,
+            format!(
+                "未合并提案已达上限 {MAX_OPEN_PROPOSALS}（当前 {open_count} 个），拒绝新建提案；先合并或拒绝既有提案"
+            ),
+            "reason": "tooManyOpenProposals",
+            "openCount": open_count,
+            "limit": MAX_OPEN_PROPOSALS,
+            "hint": "用 yeban_list_proposals 查看未合并提案，yeban_merge_proposal 合并或 yeban_reject_proposal 拒绝后再建"
+        ));
+    }
     let now_ms = domain.now_ms();
     let proposal_id = EntityId::new();
     let branch = format!(
@@ -11315,6 +11902,7 @@ pub(crate) fn apply_propose(
         "willCreate": will_create,
         "warnings": Value::Array(warnings.to_vec()),
         "proposal": wire_projection,
+        "pendingProposals": pending_disclosure_value(domain, PendingDisclosure::NoSave),
         "resolvedIds": resolved_ids.clone(),
         "nextStep": next_step_to_merge(proposal_id),
     });
@@ -11387,6 +11975,10 @@ pub(crate) fn apply_propose(
         };
         if let Some(object) = data.as_object_mut() {
             object.insert("pendingMerge".to_owned(), Value::from(false));
+            object.insert(
+                "pendingProposals".to_owned(),
+                pending_disclosure_value(domain, PendingDisclosure::NoSave),
+            );
             object.insert("autoMerged".to_owned(), Value::from(true));
             object.insert(
                 "mergeTool".to_owned(),
@@ -13097,6 +13689,196 @@ fn merge_persistence_receipt(domain: &Domain) -> (bool, Value) {
 }
 
 /// `yeban_merge_proposal` 的施加。
+/// T-FIX-2020329：纯 placement move + autoMerge 的固定成本落盘路径。
+///
+/// 与 [`apply_propose`] + [`apply_merge`] 使用同一套提交/撤销/裁剪原语，但跳过
+/// 全工程克隆、全量 `validate()`、全量摘要与完整提案/合并回执（回执只含固定大小
+/// 摘要字段，大小不随工程 placement 总数或选中条数膨胀）。
+fn apply_placement_move_fast(
+    domain: &mut Domain,
+    draft: ProposalDraft,
+    fast: PlacementMoveFast,
+    merge_commit_message: Option<String>,
+) -> Result<ToolResponse, Fault> {
+    if domain.active_project().is_none() {
+        return Err(no_active_project());
+    }
+    let open_count = domain.open_proposals().len();
+    if open_count >= MAX_OPEN_PROPOSALS {
+        return Err(fault_json!(
+            conflict,
+            format!(
+                "未合并提案已达上限 {MAX_OPEN_PROPOSALS}（当前 {open_count} 个），拒绝新建提案；先合并或拒绝既有提案"
+            ),
+            "reason": "tooManyOpenProposals",
+            "openCount": open_count,
+            "limit": MAX_OPEN_PROPOSALS,
+            "hint": "用 yeban_list_proposals 查看未合并提案，yeban_merge_proposal 合并或 yeban_reject_proposal 拒绝后再建"
+        ));
+    }
+    let now_ms = domain.now_ms();
+    let proposal_id = EntityId::new();
+    let branch = format!(
+        "{PROPOSAL_BRANCH_PREFIX}{}",
+        proposal_id.to_canonical_string()
+    );
+    let stamped: Vec<StampedOp> = draft
+        .ops
+        .iter()
+        .map(|op| {
+            StampedOp::new(
+                OpOrigin::McpProposal {
+                    proposal_id,
+                    agent_name: AGENT_NAME.to_owned(),
+                },
+                now_ms,
+                op.clone(),
+            )
+        })
+        .collect();
+    let head_commit = {
+        let graph = domain.graph.make_mut();
+        graph
+            .create_branch(branch.clone(), &draft.base_commit)
+            .map_err(|failure| error::from_model("提案分支", &failure))?;
+        graph
+            .append(
+                CommitDraft::new(
+                    EntityId::new(),
+                    branch.clone(),
+                    AGENT_NAME,
+                    draft.title.clone(),
+                )
+                .with_created_at(now_ms)
+                .with_ops(stamped.clone()),
+            )
+            .map_err(|failure| error::from_model("提案分支", &failure))?
+    };
+    domain.restore_active_branch();
+    let record = Proposal {
+        id: proposal_id,
+        branch: branch.clone(),
+        kind: draft.kind,
+        title: draft.title.clone(),
+        description: draft.description.clone(),
+        status: ProposalStatus::Open,
+        base_commit: draft.base_commit,
+        base_undone: draft.base_undone,
+        head_commit,
+        merge_commit: None,
+        ops: stamped,
+        created_at: now_ms,
+        resolved_at: None,
+        resolution: None,
+    };
+    domain.proposals.insert(proposal_id, record);
+    let message = merge_commit_message.unwrap_or_else(|| format!("merge proposal {proposal_id}"));
+    let ops = draft.ops.clone();
+    undo_session::check_batch_size(ops.len()).map_err(undo_refusal_to_fault)?;
+    let merge_commit = {
+        let Domain {
+            active,
+            graph,
+            undo,
+            ..
+        } = domain;
+        let active = active.as_mut().ok_or_else(no_active_project)?;
+        *active.cached_digest.borrow_mut() = None;
+        let merge_commit = undo_session::commit_merge(
+            graph.make_mut(),
+            &mut active.project,
+            undo,
+            CommitRequest {
+                now_ms,
+                origin: OpOrigin::McpProposal {
+                    proposal_id,
+                    agent_name: AGENT_NAME.to_owned(),
+                },
+                message: message.clone(),
+                ops,
+            },
+            &[head_commit],
+        )
+        .map_err(undo_refusal_to_fault)?;
+        if now_ms > 0 {
+            active.project.metadata.modified_at_unix_ms = now_ms;
+        }
+        merge_commit
+    };
+    if let Some(record) = domain.proposals.get_mut(&proposal_id) {
+        record.status = ProposalStatus::Merged;
+        record.merge_commit = Some(merge_commit);
+        record.resolved_at = Some(now_ms);
+        record.resolution = Some(message);
+    }
+    domain.restore_active_branch();
+    domain.graph.make_mut().remove_branch(&branch);
+    let moved_count = fast.moves.len();
+    let placement_receipt = if moved_count == 1 {
+        fast.moves.first().and_then(|item| {
+            placement_brief(domain.active_project()?, item.track_id, item.placement_id)
+        })
+    } else {
+        None
+    };
+    let clip_receipt = fast
+        .receipt_clip_id
+        .and_then(|clip_id| clip_brief(domain.active_project()?, clip_id));
+    let mut data = serde_json::json!({
+        "autoMerged": true,
+        "proposalMerged": true,
+        "pendingMerge": false,
+        "projectUnchanged": false,
+        "persisted": false,
+        "stateChanged": true,
+        "movedCount": moved_count,
+        "movedPlacementCount": moved_count,
+        "appliedOps": moved_count,
+        "proposalId": proposal_id.to_canonical_string(),
+        "mergeCommit": merge_commit.to_canonical_string(),
+        "commitCount": domain.commit_count(),
+        "historyCommits": domain.commit_count(),
+        "warnings": [],
+        "resolvedIds": fast.resolved_ids,
+        "nextStep": next_step_after_landed(),
+    });
+    if let Some(object) = data.as_object_mut() {
+        if fast.relative {
+            object.insert("deltaTick".to_owned(), Value::from(fast.delta_tick));
+        } else if let Some(item) = fast.moves.first() {
+            object.insert("startTick".to_owned(), Value::from(item.new_start_tick));
+        }
+        if let Some(receipt) = clip_receipt {
+            object.insert("clip".to_owned(), receipt);
+        }
+        if moved_count == 1
+            && let Some(item) = fast.moves.first()
+        {
+            if let Some(placement) = placement_receipt {
+                object.insert("placement".to_owned(), placement);
+            } else {
+                object.insert(
+                    "placement".to_owned(),
+                    serde_json::json!({
+                        "trackId": item.track_id.to_canonical_string(),
+                        "placementId": item.placement_id.to_canonical_string(),
+                        "startTick": item.new_start_tick,
+                    }),
+                );
+            }
+            object.insert(
+                "placementId".to_owned(),
+                Value::from(item.placement_id.to_canonical_string()),
+            );
+            object.insert(
+                "trackId".to_owned(),
+                Value::from(item.track_id.to_canonical_string()),
+            );
+        }
+    }
+    Ok(ToolResponse::success(data))
+}
+
 fn apply_merge(
     domain: &mut Domain,
     proposal_id: EntityId,
@@ -13105,6 +13887,7 @@ fn apply_merge(
 ) -> Result<ToolResponse, Fault> {
     if snapshot.status == ProposalStatus::Merged {
         let (persisted, next_step) = merge_persistence_receipt(domain);
+        let (remaining, _) = remaining_pending_value(domain);
         return Ok(ToolResponse::success(serde_json::json!({
             "merged": true,
             "alreadyMerged": true,
@@ -13112,6 +13895,7 @@ fn apply_merge(
             "persisted": persisted,
             "nextStep": next_step,
             "warnings": [],
+            "remainingPendingProposals": remaining,
             "proposal": snapshot.summary(),
         })));
     }
@@ -13223,6 +14007,14 @@ fn apply_merge(
         .map(Proposal::summary)
         .unwrap_or(Value::Null);
     let (persisted, next_step) = merge_persistence_receipt(domain);
+    let (remaining, conflicted_siblings) = remaining_pending_value(domain);
+    if !conflicted_siblings.is_empty() {
+        merge_warnings.push(serde_json::json!({
+            "code": "siblingProposalConflict",
+            "proposalIds": conflicted_siblings,
+            "hint": "合并本条后，以上兄弟提案已与当前主分支冲突、不能原样合并；用 yeban_reject_proposal 拒绝后按当前状态重新提案",
+        }));
+    }
     Ok(ToolResponse::success(serde_json::json!({
         "merged": true,
         "alreadyMerged": false,
@@ -13231,6 +14023,7 @@ fn apply_merge(
         "persisted": persisted,
         "nextStep": next_step,
         "warnings": Value::Array(merge_warnings),
+        "remainingPendingProposals": remaining,
         "projectDigest": new_digest,
         "commit": {
             "id": merge_commit.to_canonical_string(),
@@ -13254,9 +14047,11 @@ fn apply_reject(
     snapshot: &Proposal,
 ) -> Result<ToolResponse, Fault> {
     if snapshot.status == ProposalStatus::Rejected {
+        let (remaining, _) = remaining_pending_value(domain);
         return Ok(ToolResponse::success(serde_json::json!({
             "rejected": true,
             "alreadyRejected": true,
+            "remainingPendingProposals": remaining,
             "proposal": snapshot.summary(),
         })));
     }
@@ -13282,29 +14077,608 @@ fn apply_reject(
         .proposal(&proposal_id)
         .map(Proposal::summary)
         .unwrap_or(Value::Null);
+    let (remaining, _) = remaining_pending_value(domain);
     Ok(ToolResponse::success(serde_json::json!({
         "rejected": true,
         "alreadyRejected": false,
         "archived": true,
         "reason": reason,
+        "remainingPendingProposals": remaining,
         "proposal": detail,
     })))
 }
 
-/// 真调用：`plan` + `apply`。
-pub fn execute(domain: &mut Domain, call: &ToolCall) -> Result<Value, ErrorObject> {
-    let planned = match plan(domain, call) {
-        Ok(planned) => planned,
-        Err(fault) => return fault.into_result(),
+// ---------- 拖拽手势合并（T-FIX-2020313） ----------
+
+/// 手势阶段（`gesturePhase`）。
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum GesturePhase {
+    Move,
+    End,
+    Cancel,
+}
+
+/// 解析 `gestureId` / `gesturePhase`；两者都不给 = 非手势调用。
+fn parse_gesture_args(call: &ToolCall) -> Result<Option<(String, GesturePhase)>, Fault> {
+    let id = arg_optional_string(call, "gestureId")?;
+    let phase = arg_optional_string(call, "gesturePhase")?;
+    match (id, phase) {
+        (None, None) => Ok(None),
+        (Some(id), Some(phase)) => {
+            if id.trim().is_empty() {
+                return Err(fault_json!(invalid_param, "`gestureId` 必须是非空字符串",
+                    "reason": "parameterMustBeNonEmpty", "field": "gestureId"));
+            }
+            let phase = match phase {
+                "move" => GesturePhase::Move,
+                "end" => GesturePhase::End,
+                "cancel" => GesturePhase::Cancel,
+                other => {
+                    return Err(fault_json!(invalid_param,
+                        format!("`gesturePhase` 只能是 move/end/cancel，收到 `{other}`"),
+                        "reason": "gesturePhaseInvalid", "field": "gesturePhase",
+                        "received": other, "allowed": ["move", "end", "cancel"]));
+                }
+            };
+            Ok(Some((id.to_owned(), phase)))
+        }
+        _ => Err(fault_json!(invalid_param,
+            "`gestureId` 与 `gesturePhase` 必须同给（move 多步 + end/cancel 收尾）",
+            "reason": "gestureArgsIncomplete",
+            "hint": "拖拽每步给同一 gestureId + gesturePhase:\"move\"，松手给 gesturePhase:\"end\"")),
+    }
+}
+
+/// 手势进行中拒绝其它写调用（预览状态未记账，交错写会让合成/取消失真）。
+fn gesture_guard_fault(domain: &Domain, tool: &str) -> Fault {
+    let id = domain
+        .gesture
+        .as_ref()
+        .map_or("", |gesture| gesture.id.as_str());
+    fault_json!(conflict,
+        format!("拖拽手势 `{id}` 进行中，拒绝 `{tool}`：先以 gesturePhase:\"end\" 提交或 \"cancel\" 取消该手势"),
+        "reason": "gestureInProgress", "gestureId": id, "tool": tool,
+        "hint": "手势期间只允许同 gestureId 的 move/end/cancel 与只读查询/渲染")
+}
+
+/// 合成手势累积 op：同片段 `ShiftClipNotes` 与同音符 `MoveNote` 求和
+/// （保留首条锚点），零增量丢弃，其余 op 原样按序保留。
+fn compose_gesture_ops(ops: Vec<Op>) -> Vec<Op> {
+    let mut composed: Vec<Op> = Vec::with_capacity(ops.len());
+    let mut placement_slots: BTreeMap<(EntityId, EntityId), usize> = BTreeMap::new();
+    for op in ops {
+        match op {
+            Op::ShiftClipNotes {
+                track_id,
+                clip_id,
+                delta_tick,
+                delta_pitch,
+                ..
+            } => {
+                let existing = composed.iter_mut().find_map(|candidate| match candidate {
+                    Op::ShiftClipNotes {
+                        track_id: t,
+                        clip_id: c,
+                        delta_tick: dt,
+                        delta_pitch: dp,
+                        ..
+                    } if *t == track_id && *c == clip_id => Some((dt, dp)),
+                    _ => None,
+                });
+                match existing {
+                    Some((dt, dp)) => {
+                        *dt = dt.saturating_add(delta_tick);
+                        *dp = dp.saturating_add(delta_pitch);
+                    }
+                    None => composed.push(op),
+                }
+            }
+            Op::MoveNote {
+                track_id,
+                clip_id,
+                note_id,
+                delta_tick,
+                delta_pitch,
+                ..
+            } => {
+                let existing = composed.iter_mut().find_map(|candidate| match candidate {
+                    Op::MoveNote {
+                        track_id: t,
+                        clip_id: c,
+                        note_id: n,
+                        delta_tick: dt,
+                        delta_pitch: dp,
+                        ..
+                    } if *t == track_id && *c == clip_id && *n == note_id => Some((dt, dp)),
+                    _ => None,
+                });
+                match existing {
+                    Some((dt, dp)) => {
+                        *dt = dt.saturating_add(delta_tick);
+                        *dp = dp.saturating_add(delta_pitch);
+                    }
+                    None => composed.push(op),
+                }
+            }
+            Op::MoveClipPlacement {
+                track_id,
+                placement_id,
+                old_start_tick,
+                new_start_tick,
+            } => {
+                let key = (track_id, placement_id);
+                if let Some(&slot) = placement_slots.get(&key) {
+                    if let Op::MoveClipPlacement {
+                        new_start_tick: merged,
+                        ..
+                    } = &mut composed[slot]
+                    {
+                        *merged = new_start_tick;
+                    }
+                } else {
+                    let slot = composed.len();
+                    placement_slots.insert(key, slot);
+                    composed.push(Op::MoveClipPlacement {
+                        track_id,
+                        placement_id,
+                        old_start_tick,
+                        new_start_tick,
+                    });
+                }
+            }
+            other => composed.push(other),
+        }
+    }
+    composed.retain(|op| match op {
+        Op::ShiftClipNotes {
+            delta_tick,
+            delta_pitch,
+            ..
+        } => *delta_tick != 0 || *delta_pitch != 0,
+        Op::MoveNote {
+            delta_tick,
+            delta_pitch,
+            ..
+        } => *delta_tick != 0 || *delta_pitch != 0,
+        Op::MoveClipPlacement {
+            old_start_tick,
+            new_start_tick,
+            ..
+        } => old_start_tick != new_start_tick,
+        _ => true,
+    });
+    composed
+}
+
+/// 把一批 op 施加到活跃工程（手势预览）；失败时逆序回滚已施加部分。
+fn apply_gesture_ops(domain: &mut Domain, ops: &[Op]) -> Result<(), Fault> {
+    let active = domain.active.as_mut().ok_or_else(no_active_project)?;
+    *active.cached_digest.borrow_mut() = None;
+    let batch = Op::Batch {
+        ops: ops.to_vec(),
+        description: "gesture preview".to_owned(),
     };
-    match apply(domain, planned) {
-        Ok(response) => Ok(response.to_value()),
+    batch
+        .apply(&mut active.project)
+        .map_err(|failure| error::from_model("手势预览施加", &failure))
+}
+
+/// 编译手势一步的 ops（走与普通 edit_notes 相同的 NoteOp / placement 编译，
+/// 但不建提案、不算 warnings/digest —— 拖拽帧预算路径）。
+fn compile_gesture_step(domain: &Domain, call: &ToolCall) -> Result<Vec<Op>, Fault> {
+    let project = require_active(domain)?;
+    if arg_bool(call, notes::CREATE_PARAM, false) {
+        return Err(fault_json!(invalid_param,
+            "手势步不支持 `create`（拖拽只移动既有音符/摆放）",
+            "reason": "gestureStepUnsupported",
+            "hint": "先普通调用建片段/摆放，再用手势拖拽"));
+    }
+    let placement_raw = call.arguments.get(notes::PLACEMENT_FIELD);
+    let raw_ops = call.arguments.get("ops");
+    let note_ops = match (raw_ops, placement_raw.is_some()) {
+        (Some(raw), true) if raw.as_array().is_some_and(Vec::is_empty) => Vec::new(),
+        (Some(raw), _) => notes::parse_ops(raw)?,
+        (None, true) => Vec::new(),
+        (None, false) => return Err(Fault::invalid_param_msg("缺少 `ops`")),
+    };
+    if placement_raw.is_some() && !note_ops.is_empty() {
+        return Err(fault_json!(invalid_param,
+            "手势步不能同时带 `ops` 音符操作与 `placement`（一次拖拽只合并同一类目标）",
+            "reason": "gestureStepMixedPayload",
+            "hint": "音符拖拽用 `ops`；摆放拖拽用 `placement:{kind:\"move\",...}`"));
+    }
+    if let Some(raw) = placement_raw {
+        let kind = raw
+            .as_object()
+            .and_then(|object| object.get(notes::PLACEMENT_KIND_FIELD))
+            .and_then(Value::as_str)
+            .unwrap_or(notes::PLACEMENT_KIND_ADD);
+        if kind != notes::PLACEMENT_KIND_MOVE {
+            return Err(fault_json!(invalid_param, format!(
+                    "手势步只支持 `placement` 的 move 形态（收到 `{kind}`）；本次未改动工程"
+                ), "reason": "gestureStepUnsupported",
+                    "placementKind": kind,
+                    "supportedPlacementKinds": [notes::PLACEMENT_KIND_MOVE],
+                    "hint": "新增/删除/裁剪/改素材内起点请先普通调用，再用手势拖拽 move"));
+        }
+        let delta_move = notes::placement_edit_is_delta_move(&call.arguments);
+        let (track_id, clip_id) = if delta_move {
+            (EntityId::default(), EntityId::default())
+        } else {
+            let track_id = name_refs::resolve_track(project, &call.arguments)?
+                .map(|resolved| resolved.id)
+                .or(notes::placement_edit_target_track(
+                    project,
+                    &call.arguments,
+                )?)
+                .unwrap_or_default();
+            let clip_id = name_refs::resolve_clip(project, &call.arguments)?
+                .map(|resolved| resolved.id)
+                .unwrap_or_default();
+            (track_id, clip_id)
+        };
+        let Some(edit) =
+            notes::parse_placement_edit(project, &track_id, &clip_id, &call.arguments)?
+        else {
+            return Err(fault_json!(invalid_param,
+                "手势步的 `placement` 未解析出摆放移动",
+                "reason": "gestureStepUnsupported"));
+        };
+        return match edit {
+            notes::PlacementEdit::Move {
+                placement_id,
+                previous_start_tick,
+                new_start_tick,
+            } => Ok(vec![Op::MoveClipPlacement {
+                track_id,
+                placement_id,
+                old_start_tick: previous_start_tick,
+                new_start_tick,
+            }]),
+            notes::PlacementEdit::MoveBatch { moves, .. } => Ok(moves
+                .into_iter()
+                .map(|item| Op::MoveClipPlacement {
+                    track_id: item.track_id,
+                    placement_id: item.placement_id,
+                    old_start_tick: item.previous_start_tick,
+                    new_start_tick: item.new_start_tick,
+                })
+                .collect()),
+            other => Err(fault_json!(invalid_param, format!(
+                    "手势步只支持 placement move（解析为 `{}`）",
+                    other.kind_name()
+                ), "reason": "gestureStepUnsupported")),
+        };
+    }
+    let track_id = name_refs::resolve_track(project, &call.arguments)?.map(|r| r.id);
+    let clip_id = name_refs::resolve_clip(project, &call.arguments)?.map(|r| r.id);
+    // 自带寻址形态不需要顶层 trackId；其余缺失时给占位，
+    // compile_inner 会按形态报缺参/查轨错误。
+    let track_id = track_id.unwrap_or_default();
+    let clip_id = clip_id.unwrap_or_default();
+    notes::compile(project, &track_id, &clip_id, &note_ops)
+}
+
+/// 手势调用执行：move 预览累积、end 一次记账、cancel 回滚。
+fn execute_gesture(
+    domain: &mut Domain,
+    call: &ToolCall,
+    gesture_id: &str,
+    phase: GesturePhase,
+) -> Result<Value, Fault> {
+    if call.tool.name != "yeban_edit_notes" {
+        return Err(fault_json!(invalid_param,
+            "`gestureId`/`gesturePhase` 只适用于 `yeban_edit_notes`",
+            "reason": "gestureToolUnsupported", "tool": call.tool.name));
+    }
+    if domain.is_read_only() {
+        return Err(read_only_project_fault(domain, "gesture"));
+    }
+    if !arg_bool(call, "autoMerge", false) {
+        return Err(fault_json!(invalid_param,
+            "手势调用必须给 `autoMerge: true`（end 时一次合并记账，不留待合并提案）",
+            "reason": "gestureRequiresAutoMerge", "field": "autoMerge"));
+    }
+    let ops_present = call
+        .arguments
+        .get("ops")
+        .and_then(Value::as_array)
+        .is_some_and(|items| !items.is_empty());
+    let placement_present = call.arguments.get(notes::PLACEMENT_FIELD).is_some();
+    let payload_present = ops_present || placement_present;
+    match phase {
+        GesturePhase::Move => {
+            if !payload_present {
+                return Err(fault_json!(invalid_param,
+                    "gesturePhase:\"move\" 必须带非空 `ops` 或 `placement` move",
+                    "reason": "gestureMoveNeedsOps", "field": "ops"));
+            }
+            if domain.gesture.is_none() {
+                let base_commit = domain
+                    .active_head()
+                    .ok_or_else(|| Fault::conflict_msg("主分支没有头提交（提交图谱未初始化）"))?;
+                domain.gesture = Some(GestureBuffer {
+                    id: gesture_id.to_owned(),
+                    ops: Vec::new(),
+                    steps: 0,
+                    base_commit,
+                    base_undone: domain.undo_display().undone,
+                });
+            }
+            let active_id = domain
+                .gesture
+                .as_ref()
+                .expect("gesture just ensured")
+                .id
+                .clone();
+            if active_id != gesture_id {
+                return Err(gesture_guard_fault(domain, call.tool.name));
+            }
+            let compiled = compile_gesture_step(domain, call)?;
+            apply_gesture_ops(domain, &compiled)?;
+            let gesture = domain.gesture.as_mut().expect("gesture active");
+            gesture.steps += 1;
+            gesture.ops.extend(compiled);
+            let (steps, accumulated) = (gesture.steps, gesture.ops.len());
+            domain.apply_revision = domain.apply_revision.saturating_add(1);
+            domain.state_revision = domain.state_revision.saturating_add(1);
+            domain.sync_session();
+            Ok(ToolResponse::success(serde_json::json!({
+                "gesture": {
+                    "id": gesture_id,
+                    "phase": "move",
+                    "steps": steps,
+                    "accumulatedOps": accumulated,
+                    "committed": false,
+                },
+                "historyCommits": domain.commit_count(),
+                "commitModel": "none",
+            }))
+            .to_value())
+        }
+        GesturePhase::Cancel => {
+            if payload_present {
+                return Err(fault_json!(invalid_param,
+                    "gesturePhase:\"cancel\" 不带 `ops` / `placement`（取消即回滚全部预览）",
+                    "reason": "gestureCancelWithOps", "field": "ops"));
+            }
+            let Some(gesture) = domain.gesture.take() else {
+                return Err(fault_json!(conflict,
+                    format!("没有进行中的手势 `{gesture_id}` 可取消"),
+                    "reason": "gestureNotActive", "gestureId": gesture_id));
+            };
+            if gesture.id != gesture_id {
+                let fault = gesture_guard_fault(domain, call.tool.name);
+                domain.gesture = Some(gesture);
+                return Err(fault);
+            }
+            // 逆序施加逆操作恢复手势前状态（预览 op 均由本会话施加）。
+            let active = domain.active.as_mut().ok_or_else(no_active_project)?;
+            *active.cached_digest.borrow_mut() = None;
+            for op in gesture.ops.iter().rev() {
+                op.apply_inverse(&mut active.project)
+                    .map_err(|failure| error::from_model("手势取消回滚", &failure))?;
+            }
+            domain.apply_revision = domain.apply_revision.saturating_add(1);
+            domain.state_revision = domain.state_revision.saturating_add(1);
+            domain.sync_session();
+            Ok(ToolResponse::success(serde_json::json!({
+                "gesture": {
+                    "id": gesture_id,
+                    "phase": "cancel",
+                    "steps": gesture.steps,
+                    "committed": false,
+                    "rolledBackOps": gesture.ops.len(),
+                },
+                "historyCommits": domain.commit_count(),
+                "commitModel": "none",
+            }))
+            .to_value())
+        }
+        GesturePhase::End => {
+            if domain.gesture.is_none() && !payload_present {
+                return Err(fault_json!(conflict,
+                    format!("没有进行中的手势 `{gesture_id}` 可结束（先 move 或在 end 带 ops/placement）"),
+                    "reason": "gestureNotActive", "gestureId": gesture_id));
+            }
+            if let Some(gesture) = &domain.gesture
+                && gesture.id != gesture_id
+            {
+                return Err(gesture_guard_fault(domain, call.tool.name));
+            }
+            // end 自带最后一步 ops：先预览施加再合成记账。
+            let mut buffer = domain.gesture.take().unwrap_or_else(|| GestureBuffer {
+                id: gesture_id.to_owned(),
+                ops: Vec::new(),
+                steps: 0,
+                base_commit: domain.active_head().unwrap_or_default(),
+                base_undone: domain.undo_display().undone,
+            });
+            if payload_present {
+                let compiled = match compile_gesture_step(domain, call) {
+                    Ok(compiled) => compiled,
+                    Err(fault) => {
+                        domain.gesture = Some(buffer);
+                        return Err(fault);
+                    }
+                };
+                if let Err(fault) = apply_gesture_ops(domain, &compiled) {
+                    domain.gesture = Some(buffer);
+                    return Err(fault);
+                }
+                buffer.steps += 1;
+                buffer.ops.extend(compiled);
+            }
+            let steps = buffer.steps;
+            let composed = compose_gesture_ops(buffer.ops);
+            if composed.is_empty() {
+                // 净位移为零：预览已回到原状，不写任何历史。
+                domain.apply_revision = domain.apply_revision.saturating_add(1);
+                domain.state_revision = domain.state_revision.saturating_add(1);
+                domain.sync_session();
+                return Ok(ToolResponse::success(serde_json::json!({
+                    "gesture": {
+                        "id": gesture_id,
+                        "phase": "end",
+                        "steps": steps,
+                        "committed": false,
+                        "composedOps": 0,
+                    },
+                    "historyCommits": domain.commit_count(),
+                    "commitModel": "none",
+                }))
+                .to_value());
+            }
+            // 一次记账：提案分支提交（合成 op）+ 合并提交（同 op，
+            // 已施加只记账），与普通 autoMerge 的历史形态一致。
+            let now_ms = domain.now_ms();
+            let proposal_id = EntityId::new();
+            let branch = format!(
+                "{PROPOSAL_BRANCH_PREFIX}{}",
+                proposal_id.to_canonical_string()
+            );
+            let title = format!("gesture {gesture_id} ({steps} steps)");
+            let stamped: Vec<StampedOp> = composed
+                .iter()
+                .map(|op| {
+                    StampedOp::new(
+                        OpOrigin::McpProposal {
+                            proposal_id,
+                            agent_name: AGENT_NAME.to_owned(),
+                        },
+                        now_ms,
+                        op.clone(),
+                    )
+                })
+                .collect();
+            let head_commit = {
+                let graph = domain.graph.make_mut();
+                graph
+                    .create_branch(branch.clone(), &buffer.base_commit)
+                    .map_err(|failure| error::from_model("手势提案分支", &failure))?;
+                graph
+                    .append(
+                        CommitDraft::new(
+                            EntityId::new(),
+                            branch.clone(),
+                            AGENT_NAME,
+                            title.clone(),
+                        )
+                        .with_created_at(now_ms)
+                        .with_ops(stamped.clone()),
+                    )
+                    .map_err(|failure| error::from_model("手势提案分支", &failure))?
+            };
+            domain.restore_active_branch();
+            let message = arg_str(call, "mergeCommitMessage")
+                .map(str::to_owned)
+                .unwrap_or_else(|| format!("merge proposal {proposal_id}"));
+            let merge_commit = {
+                let Domain {
+                    active,
+                    graph,
+                    undo,
+                    ..
+                } = domain;
+                let active = active.as_mut().ok_or_else(no_active_project)?;
+                *active.cached_digest.borrow_mut() = None;
+                let merge_commit = undo_session::commit_merge_recorded(
+                    graph.make_mut(),
+                    &mut active.project,
+                    undo,
+                    CommitRequest {
+                        now_ms,
+                        origin: OpOrigin::McpProposal {
+                            proposal_id,
+                            agent_name: AGENT_NAME.to_owned(),
+                        },
+                        message: message.clone(),
+                        ops: composed.clone(),
+                    },
+                    &[head_commit],
+                )
+                .map_err(undo_refusal_to_fault)?;
+                if now_ms > 0 {
+                    active.project.metadata.modified_at_unix_ms = now_ms;
+                }
+                merge_commit
+            };
+            domain.proposals.insert(
+                proposal_id,
+                Proposal {
+                    id: proposal_id,
+                    branch: branch.clone(),
+                    kind: "notes",
+                    title,
+                    description: format!("手势拖拽合并: {steps} 步"),
+                    status: ProposalStatus::Merged,
+                    base_commit: buffer.base_commit,
+                    base_undone: buffer.base_undone,
+                    head_commit,
+                    merge_commit: Some(merge_commit),
+                    ops: stamped,
+                    created_at: now_ms,
+                    resolved_at: Some(now_ms),
+                    resolution: Some(message),
+                },
+            );
+            domain.restore_active_branch();
+            domain.graph.make_mut().remove_branch(&branch);
+            domain.apply_revision = domain.apply_revision.saturating_add(1);
+            domain.state_revision = domain.state_revision.saturating_add(1);
+            domain.sync_session();
+            Ok(ToolResponse::success(serde_json::json!({
+                "gesture": {
+                    "id": gesture_id,
+                    "phase": "end",
+                    "steps": steps,
+                    "committed": true,
+                    "composedOps": composed.len(),
+                },
+                "proposalId": proposal_id.to_canonical_string(),
+                "mergeCommit": merge_commit.to_canonical_string(),
+                "historyCommits": domain.commit_count(),
+                "commitModel": "proposalAutoMerged",
+            }))
+            .to_value())
+        }
+    }
+}
+
+/// 真调用：`plan` + `apply`（手势调用在此拦截，见 T-FIX-2020313）。
+pub fn execute(domain: &mut Domain, call: &ToolCall) -> Result<Value, ErrorObject> {
+    match execute_inner(domain, call) {
+        Ok(value) => Ok(value),
         Err(fault) => fault.into_result(),
     }
 }
 
+fn execute_inner(domain: &mut Domain, call: &ToolCall) -> Result<Value, Fault> {
+    if let Some((gesture_id, phase)) = parse_gesture_args(call)? {
+        return execute_gesture(domain, call, &gesture_id, phase);
+    }
+    let planned = plan(domain, call)?;
+    if domain.gesture.is_some()
+        && (planned.mutates_project()
+            || planned.mutates_project_state()
+            || matches!(
+                planned,
+                Plan::Save { .. } | Plan::Open(..) | Plan::Close { .. }
+            ))
+    {
+        return Err(gesture_guard_fault(domain, call.tool.name));
+    }
+    let response = apply(domain, planned)?;
+    Ok(response.to_value())
+}
+
 /// `dryRun` 的领域侧：**只读**差异预览载荷。
 pub fn preview(domain: &Domain, call: &ToolCall) -> Result<Value, Fault> {
+    if parse_gesture_args(call)?.is_some() {
+        return Err(fault_json!(invalid_param,
+            "dryRun 不支持手势调用（手势 move 本身就是预览，end 才记账）",
+            "reason": "gestureDryRunUnsupported"));
+    }
     if call.tool.name == "yeban_export_stems" {
         return preview_export_stems_fast(domain, call);
     }
@@ -13661,8 +15035,8 @@ mod tests {
         ] {
             std::fs::write(dir.join(name), b"x").expect("写判据样本文件");
         }
-        let plan =
-            plan_list_instruments_directory(&dir.to_string_lossy()).expect("目录盘点必须成功");
+        let plan = plan_list_instruments_directory(&dir.to_string_lossy(), None, None, 0, false)
+            .expect("目录盘点必须成功");
         let data = match plan {
             Plan::ListInstruments { data } => data,
             _ => panic!("目录模式必须产出 ListInstruments"),
@@ -13700,6 +15074,128 @@ mod tests {
             Some(if mp3_is_sample { 1 } else { 2 }),
             "unsupported 只剩 notes.txt（mp3 按导入常量口径）: {data}"
         );
+    }
+    /// T-FIX-2020320：目录模式窗口/过滤/缓存——`query` 只解析命中、
+    /// `limit`/`offset` 切窗口且带续取信号、树指纹未变不重解析、
+    /// 树变了只重解析命中集、`refresh` 强制重扫。
+    #[test]
+    fn t2020320_directory_window_filter_and_cache() {
+        let dir = std::env::temp_dir().join(format!(
+            "yeban-t2020320-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or_default()
+        ));
+        std::fs::create_dir_all(&dir).expect("建判据临时目录");
+        std::fs::write(dir.join("a.wav"), b"RIFF").expect("写样本");
+        for name in [
+            "piano-a.sfz",
+            "piano-b.sfz",
+            "strings-c.sfz",
+            "strings-d.sfz",
+            "strings-e.sfz",
+        ] {
+            std::fs::write(dir.join(name), "<region> sample=a.wav key=60\n").expect("写 SFZ");
+        }
+        let root = dir.to_string_lossy().into_owned();
+        let data_of = |plan: Plan| match plan {
+            Plan::ListInstruments { data } => data,
+            _ => panic!("目录模式必须产出 ListInstruments"),
+        };
+
+        // 冷扫：全量解析，count=totalCount=matchedCount。
+        let cold =
+            data_of(plan_list_instruments_directory(&root, None, None, 0, false).expect("冷扫"));
+        assert_eq!(cold["count"].as_u64(), Some(5), "{cold}");
+        assert_eq!(cold["totalCount"].as_u64(), Some(5), "{cold}");
+        assert_eq!(cold["matchedCount"].as_u64(), Some(5), "{cold}");
+        assert_eq!(cold["reparsedInstrumentCount"].as_u64(), Some(5), "{cold}");
+        assert_eq!(cold["cacheHit"].as_bool(), Some(false), "{cold}");
+        assert_eq!(cold["hasMore"].as_bool(), Some(false), "{cold}");
+
+        // 树未变：整表复用，零重解析。
+        let warm =
+            data_of(plan_list_instruments_directory(&root, None, None, 0, false).expect("热扫"));
+        assert_eq!(warm["cacheHit"].as_bool(), Some(true), "{warm}");
+        assert_eq!(warm["reparsedInstrumentCount"].as_u64(), Some(0), "{warm}");
+        assert_eq!(warm["instruments"], cold["instruments"], "{warm}");
+
+        // 过滤：只命中 piano 两件，合计按命中集。
+        let filtered = data_of(
+            plan_list_instruments_directory(&root, Some("PIANO"), None, 0, false).expect("过滤扫"),
+        );
+        assert_eq!(filtered["matchedCount"].as_u64(), Some(2), "{filtered}");
+        assert_eq!(filtered["count"].as_u64(), Some(2), "{filtered}");
+        assert_eq!(filtered["totalCount"].as_u64(), Some(5), "{filtered}");
+        assert_eq!(
+            filtered["declaredSampleCount"].as_u64(),
+            Some(2),
+            "{filtered}"
+        );
+
+        // 窗口：limit/offset 切片 + 续取信号。
+        let page = data_of(
+            plan_list_instruments_directory(&root, None, Some(2), 0, false).expect("第一页"),
+        );
+        assert_eq!(page["count"].as_u64(), Some(2), "{page}");
+        assert_eq!(page["hasMore"].as_bool(), Some(true), "{page}");
+        assert_eq!(page["nextOffset"].as_u64(), Some(2), "{page}");
+        let tail =
+            data_of(plan_list_instruments_directory(&root, None, Some(2), 4, false).expect("尾页"));
+        assert_eq!(tail["count"].as_u64(), Some(1), "{tail}");
+        assert_eq!(tail["hasMore"].as_bool(), Some(false), "{tail}");
+        assert!(tail["nextOffset"].is_null(), "{tail}");
+
+        // refresh 强制重解析命中集。
+        let refreshed = data_of(
+            plan_list_instruments_directory(&root, Some("piano"), None, 0, true).expect("强制重扫"),
+        );
+        assert_eq!(
+            refreshed["reparsedInstrumentCount"].as_u64(),
+            Some(2),
+            "{refreshed}"
+        );
+        assert_eq!(refreshed["cacheHit"].as_bool(), Some(false), "{refreshed}");
+
+        // 树变化（原地改一件 SFZ）：指纹失效，只重解析命中集，
+        // 扩宽查询时只补解析缺口。
+        std::fs::write(
+            dir.join("strings-c.sfz"),
+            "<region> sample=a.wav key=60\n<region> sample=a.wav key=62\n",
+        )
+        .expect("改 SFZ");
+        let narrowed = data_of(
+            plan_list_instruments_directory(&root, Some("piano"), None, 0, false)
+                .expect("树变后窄查"),
+        );
+        assert_eq!(
+            narrowed["reparsedInstrumentCount"].as_u64(),
+            Some(2),
+            "{narrowed}"
+        );
+        let widened = data_of(
+            plan_list_instruments_directory(&root, None, None, 0, false).expect("扩宽查询"),
+        );
+        assert_eq!(
+            widened["reparsedInstrumentCount"].as_u64(),
+            Some(3),
+            "{widened}"
+        );
+        // 同一件内重复声明同一路径按集合去重（strings-c 两 region 同指 a.wav）。
+        assert_eq!(
+            widened["declaredSampleCount"].as_u64(),
+            Some(5),
+            "{widened}"
+        );
+
+        // 工具规格必须广播新参数（否则调用方无从发现、且会被未知参数拒绝）。
+        let spec = crate::tools::tool("yeban_list_instruments").expect("工具已注册");
+        for name in ["query", "limit", "offset", "refresh"] {
+            assert!(spec.param(name).is_some(), "规格缺参数 {name}");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
 

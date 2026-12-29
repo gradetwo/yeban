@@ -8787,18 +8787,26 @@ pub(super) fn install_roll_scroll(
         }
     });
 
-    ui.on_roll_grid_height_changed({
+    let refresh_grid_metrics: Rc<dyn Fn()> = {
         let weak = weak.clone();
         let port = port.clone();
         let fallback_view = Rc::clone(&fallback_view);
         let projection_cache = Rc::clone(&projection_cache);
-        move |_height| {
+        Rc::new(move || {
             let ui = upgrade_ui!(weak);
             let width = slint::ComponentHandle::window(&ui).size().width as f32;
             let scroll = ui.get_roll_scroll_x();
             let view = scroll_projection(&ui, port.as_ref(), &fallback_view, &projection_cache);
             apply_scroll_view(&ui, &view, width, scroll);
-        }
+        })
+    };
+    ui.on_roll_grid_height_changed({
+        let refresh = Rc::clone(&refresh_grid_metrics);
+        move |_height| refresh()
+    });
+    ui.on_roll_grid_width_changed({
+        let refresh = Rc::clone(&refresh_grid_metrics);
+        move |_width| refresh()
     });
 
     ui.on_piano_roll_transpose({
@@ -9330,9 +9338,50 @@ pub fn note_tail_hit(x: f32, note_left: f32, note_width: f32, grab_px: f32) -> b
     if !x.is_finite() || !note_left.is_finite() || !note_width.is_finite() || !grab_px.is_finite() {
         return false;
     }
+    if note_width <= 0.0 {
+        return false;
+    }
     let right = note_left + note_width;
-    let grab = grab_px.max(0.0);
+    // T-FIX-2020303: cap the tail zone at a third of the note width. A fixed
+    // 6px zone swallows most of an 8px-wide sixteenth note, so a center press
+    // is misread as resize: vertical drags preview zero and never move the
+    // note (seen on Windows at 150%, where the note is 12 physical px and a
+    // center press lands inside the zone). The middle of the note must stay
+    // a move region; the right third plus hit tolerance remains grabbable.
+    let grab = grab_px.max(0.0).min(note_width / 3.0);
     x >= right - grab && x <= right + crate::bridge::NOTE_HIT_TOLERANCE_X_PX
+}
+
+#[cfg(test)]
+mod t_fix_2020303_tail_zone_tests {
+    use super::note_tail_hit;
+
+    /// 8px 窄音符（默认缩放十六分音符）：中心按下必须是移动区，
+    /// 右沿三分之一内才是改时值区。物理按下点按缩放比折回逻辑 px：
+    /// 100%/150%/200% 下中心按下都不得落入尾端热区。
+    #[test]
+    fn narrow_note_center_press_is_move_region_at_all_scales() {
+        let (left, width) = (624.0_f32, 8.0_f32);
+        for scale in [1.0_f32, 1.5, 2.0] {
+            let center_logical = (left + width / 2.0) * scale / scale;
+            assert!(
+                !note_tail_hit(center_logical, left, width, 6.0),
+                "scale={scale} center press must not be tail resize"
+            );
+            let tail_logical = (left + width - 1.0) * scale / scale;
+            assert!(
+                note_tail_hit(tail_logical, left, width, 6.0),
+                "scale={scale} right-edge press must stay resize"
+            );
+        }
+    }
+
+    #[test]
+    fn wide_note_keeps_fixed_grab_zone() {
+        assert!(note_tail_hit(100.0 + 96.0 - 5.0, 100.0, 96.0, 6.0));
+        assert!(!note_tail_hit(100.0 + 48.0, 100.0, 96.0, 6.0));
+        assert!(!note_tail_hit(100.0, 100.0, 0.0, 6.0));
+    }
 }
 
 /// `[UI-NOTE-001]` tick 值转为界面的 `i32` 属性：**饱和**而非回绕。

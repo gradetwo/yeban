@@ -100,6 +100,8 @@ pub struct CatalogPack {
     /// ⚠ 内置 git 形音源例外：见 [`CatalogPack::is_unpacked_total`]——那时这里是
     /// 解压后总量，只供目录行显示「解压后约 X」用，不可当下载总量 / 对账口径用。
     pub size_bytes: u64,
+    /// 目录声明的文件数；`Some(0)` 表示登记信息不完整（0 文件），不可下载。
+    pub file_count: Option<u64>,
     /// 归档的 SHA-256（64 位十六进制；下载后逐字节对账）。
     pub sha256: String,
     /// 归档直链。
@@ -123,6 +125,18 @@ impl CatalogPack {
     #[must_use]
     pub fn is_manual_download(&self) -> bool {
         self.url.trim().is_empty()
+    }
+
+    /// 登记信息不完整（0 文件条目或大小未知）时返回可见原因，目录行禁用 Download。
+    #[must_use]
+    pub fn download_blocked_reason(&self) -> Option<&'static str> {
+        if self.file_count == Some(0) {
+            Some("登记信息不完整：0 个文件/大小未知，暂不可下载")
+        } else if self.size_bytes == 0 && !self.is_manual_download() {
+            Some("登记信息不完整：归档大小未知，暂不可下载")
+        } else {
+            None
+        }
     }
 
     /// 可当下载总量用的归档字节数：是归档字节数时返回 `Some`，是解压后总量
@@ -650,6 +664,15 @@ fn parse_pack(index: usize, item: &serde_json::Value) -> Result<CatalogPack, Cat
             "packs[{index}] 的 sha256 不是 64 位十六进制"
         )));
     }
+    let file_count = match obj.get("fileCount") {
+        None => None,
+        Some(v) => Some(v.as_u64().ok_or_else(|| {
+            CatalogError::Malformed(crate::trf!(
+                "packs[{}] 的字段 fileCount 不是非负整数",
+                index
+            ))
+        })?),
+    };
     let size_bytes = match obj.get("sizeBytes") {
         None => {
             return Err(CatalogError::Malformed(format!(
@@ -669,6 +692,7 @@ fn parse_pack(index: usize, item: &serde_json::Value) -> Result<CatalogPack, Cat
         description: string_field("description")?,
         version: string_field("version")?,
         size_bytes,
+        file_count,
         sha256,
         url: string_field("url")?,
     })
@@ -1593,7 +1617,9 @@ where
             {
                 return false;
             }
-            !pack.is_manual_download() && !is_installed(pack)
+            !pack.is_manual_download()
+                && pack.download_blocked_reason().is_none()
+                && !is_installed(pack)
         })
         .collect()
 }
@@ -2028,6 +2054,7 @@ mod install_progress_tests {
             description: String::new(),
             version: String::new(),
             size_bytes: 1,
+            file_count: Some(1),
             sha256: String::new(),
             url: url.to_owned(),
         };
@@ -2068,6 +2095,7 @@ mod install_progress_tests {
             description: String::new(),
             version: String::new(),
             size_bytes: 0,
+            file_count: Some(3),
             sha256: String::new(),
             url: "https://example.invalid/fixture.zip".to_owned(),
         };

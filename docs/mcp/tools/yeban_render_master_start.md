@@ -29,8 +29,8 @@
 | `maxSampleFrames` | `integer` | 否 | `134217728,`（摘自说明） | 每条采样器轨最多读入多少帧 (合计, 按解码后规模算); 缺省 134217728, `0` = 不限。缺省取 2^27: 过单文件字节门的文件必过本门, 本门只约束同轨多文件合计。采样器轨没有正弦回退: 被本门截断的音区就是数字静音, 截断如实记账在 `data.sources[].sampler`。逐轨记账; 已解码 PCM 由一次渲染内的共享池复用 |
 | `adm` | `object` | 否 | `⇒`（摘自说明） | **仅 BW64**：ADM 元数据块对象，子键全可选 `axml` / `bxml` / `sxml` / `chna`，值为原样负载的非空字符串。给出任一块时 `format` 必须是 `bw64`（否则 `INVALID_PARAMETER_RANGE`）。四个块都缺省 ⇒ 不写任何 ADM chunk，`data.admChunks` 为空且 `data.admNote` 明说未写；给了就按 BS.2088 顺序 axml → bxml → sxml → chna 写在 bext/data 之前，`data.admChunks` 逐一列出 |
 | `targetTruePeakDb` | `number` | 否 | `−1.0`（摘自说明） | 多轮母带目标真峰值上限（dBTP，−12.0..=0.0，缺省 −1.0）。与 `targetLufs` 同给时启用母带前级多轮自动对齐，并在 `data.masterAlignment` 返回每轮 `{pass, lufs, peak, truePeakDbtp, deltaDb, preGainDb}` 与 `converged`/`reason`/`advice` |
-| `toleranceLu` | `number` | 否 | `0.05`（摘自说明） | 多轮母带目标响度容差（LU，0.01..=2.0，多轮模式缺省 0.05）。与 `targetLufs` 同给时启用母带前级多轮自动对齐 |
-| `maxPasses` | `integer` | 否 | `3`（摘自说明） | 多轮母带响度自动对齐最大迭代轮数（1..=8，多轮模式缺省 3）。与 `targetLufs` 同给时启用母带前级多轮自动对齐；达到上限或限幅/真峰值饱和仍未收敛时返回 `data.masterAlignment.converged = false` 与明确 `reason`/`advice` |
+| `toleranceLu` | `number` | 否 | `0.5`（摘自说明） | 多轮母带目标响度容差（LU，0.01..=2.0，缺省 0.5，与单轮判定同口径）。与 `targetLufs` 同给时启用母带前级多轮自动对齐 |
+| `maxPasses` | `integer` | 否 | `3`（摘自说明） | 多轮母带响度自动对齐最大迭代轮数（1..=8，多轮模式缺省 3）。与 `targetLufs` 同给时启用母带前级多轮自动对齐；达到上限或限幅/真峰值饱和仍未收敛时响亮返回 `RENDER_FAILED`（`outputWritten = false`，不落盘），`error.data.masterAlignment.converged = false` 并带明确 `reason`/`advice` |
 | `autoHeadroomPeakDb` | `number` | 否 | —（说明未给） | REQ-11：母带前级自动余量目标峰值（dBFS，−24.0..=12.0）。给定时先探测 pre-master 峰值并自动写入前级增益再走母带链；回执 `data.headroomCalibration` 报告实际采用的增益 |
 | `disableCorrections` | `boolean` | 否 | `false`（摘自说明） | REQ-14：是否旁通全部标注为补偿/校声角色的设备（默认 false）。为 true 时渲染与手工删除这些补偿设备逐采样一致，用于 A/B 对照 |
 | `autoLimiter` | `boolean` | 否 | —（说明未给） | Optional hot-mix limiter matching GUI default policy (default false: explicit-only). When true and targetLufs is unset, peaks above -0.1 dBTP are transparently limited to -0.1 dBTP before encoding; receipts report limiterPolicy. |

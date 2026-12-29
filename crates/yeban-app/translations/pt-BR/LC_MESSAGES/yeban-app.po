@@ -3054,7 +3054,6 @@ msgstr "Limpar {}"
 msgid "{}（不可用：{}）"
 msgstr "{} (Indisponível: {})"
 
-
 msgid "当前工程 {} 个场景：S4 不可用"
 msgstr "O projeto atual tem {} cenas: S4 indisponível"
 
@@ -4410,7 +4409,6 @@ msgstr "«{}» aplicado em {}"
 msgid "；跳过发送：{}"
 msgstr "Envios ignorados: {}"
 
-
 # --- host.rs: audio panel runtime text (T-FIX-2012711) ---
 
 msgid "系统默认"
@@ -4451,7 +4449,6 @@ msgstr "Taxa de amostragem alterada para {} (aplicada e salva)."
 
 msgid "采样率已保存为 {}（下次打开工程时生效）。"
 msgstr "Taxa de amostragem salva como {} (entra em vigor na próxima abertura do projeto)."
-
 
 msgid "跟随工程"
 msgstr "Seguir o projeto"
@@ -5465,7 +5462,6 @@ msgstr "Tamanho do buffer alterado para {} quadros (aplicado e salvo)."
 msgid "设备未接受 {} 帧固定缓冲，已按后端默认打开（档位已保存，实际缓冲见状态行）。"
 msgstr "O dispositivo não aceitou o buffer fixo de {} quadros; aberto com o padrão do backend (nível salvo, buffer real na linha de status)."
 
-
 msgid "缓冲大小已保存为 {} 帧（下次打开工程时生效）。"
 msgstr "Tamanho do buffer salvo como {} quadros (vale na próxima abertura de projeto)."
 
@@ -5855,7 +5851,6 @@ msgstr "Movimento do clipe recusado: pré-condições expiradas ou o clipe não 
 
 msgid "片段裁剪被拒：前置条件已过期或片段已不存在（已恢复原状）"
 msgstr "Aparo do clipe recusado: pré-condições expiradas ou o clipe não existe mais (estado original restaurado)"
-
 
 msgid "VST3 扫描 0 个候选：扫描根 {} 个，存在 {} 个，实际遍历 {} 个目录，解析出 {} 个候选。扫描范围: {}。已递归标准根下的厂商子目录（不进入 .vst3 包内部）；若插件不在上述目录，请在「插件与 ARA」面板的「额外扫描目录」里填上其所在目录后重新扫描（扫描只读标准根与「额外扫描目录」）。"
 msgstr "Verificação VST3: 0 candidatos — raízes de verificação: {}, existentes: {}, diretórios percorridos: {}, candidatos analisados: {}. Escopo da verificação: {}. Os subdiretórios de fabricantes sob as raízes padrão são percorridos recursivamente (o interior dos pacotes .vst3 não); se um plug-in estiver fora desses diretórios, informe o diretório em «Diretórios extras de verificação» no painel «Plug-in e ARA» e verifique novamente (a verificação lê apenas as raízes padrão e os diretórios extras)."
@@ -7809,3 +7804,75 @@ msgstr "Modo de operação"
 
 msgid "设备全部参数：{}"
 msgstr "Todos os parâmetros do dispositivo: {}"
+
+msgid "试听：当前构建未接入音频预览通道"
+msgstr "Ouvir: esta versão não tem canal de prévia de áudio"
+
+msgid "不可下载"
+msgstr "Download indisponível"
+
+msgid "packs[{}] 的字段 fileCount 不是非负整数"
+msgstr "O campo fileCount de packs[{}] não é um inteiro não negativo"
+
+msgid "Analytic Scope · 主输出分析"
+msgstr "Analytic Scope · Análise da saída master"
+
+msgid "RMS"
+msgstr "RMS"
+
+msgid "主输出实时分析面板"
+msgstr "Painel de análise ao vivo da saída master"
+
+msgid "主输出实时电平/响度分析（引擎电平通道）"
+msgstr "Análise ao vivo de nível/loudness da saída master (canal de nível do motor)"
+
+msgid "主输出峰值"
+msgstr "Pico master"
+
+msgid "关闭主输出实时分析面板"
+msgstr "Fechar painel de análise ao vivo da saída master"
+
+msgid "分析状态"
+msgstr "Status da análise"
+
+msgid "实时分析中 · 主输出电平与响度"
+msgstr "Analisando ao vivo · nível e loudness master"
+
+msgid "打开主输出实时分析面板"
+msgstr "Abrir painel de análise ao vivo da saída master"
+
+msgid "数据源：主输出实时电平/响度通道（无实时 FFT）"
+msgstr "Fonte: canal ao vivo de nível/loudness master (sem FFT ao vivo)"
+
+msgid "无信号 · 电平数据暂不可用"
+msgstr "Sem sinal · dados de nível indisponíveis"
+
+msgid "无信号 · 等待主输出音频"
+msgstr "Sem sinal · aguardando áudio master"
+
+msgid "真峰值"
+msgstr "Pico verdadeiro"
+
+msgid "瞬时响度"
+msgstr "Loudness momentâneo"
+
+msgid "短期响度"
+msgstr "Loudness de curto prazo"
+
+msgid "积分响度"
+msgstr "Loudness integrado"
+
+msgid "立体声 L / R"
+msgstr "Estéreo L / R"
+
+msgid "单击试听并选中；双击或点右侧「摆放」放到当前轨播放头"
+msgstr "Clique para ouvir e selecionar; clique duas vezes ou use Colocar à direita para pôr no cursor da faixa atual"
+
+msgid "摆放"
+msgstr "Colocar"
+
+msgid "摆放 {}"
+msgstr "Colocar {}"
+
+msgid "显示 {} 条"
+msgstr "Mostrar {} itens"

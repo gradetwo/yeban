@@ -26,10 +26,213 @@ pub fn meter_gap_notice(project: &YebanProjectV1) -> Option<MeterGap> {
     }
 }
 
+/// 一次谱面投影的规模统计（不物化 `NoteEvent`）；用于在超限时报告真实投影数、
+/// 上限与成因，并让总览在超限时仍能返回明确的 partial overview。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NoteProjectionReport {
+    /// 本应物化的全部音符事件数（含循环展开、连击拆分的有效脉冲）。
+    pub projected_notes: u64,
+    /// 假设所有摆放都只播放单遍时的音符事件数（用于区分循环展开/摆放铺排）。
+    pub projected_without_loops: u64,
+    /// 允许物化的上限（`MAX_MATERIALIZED_NOTE_COPIES`）。
+    pub cap: u64,
+    /// 可闻 MIDI 摆放数量。
+    pub audible_midi_placements: u64,
+    /// 实际触发循环展开（`loop_repeat().is_some()`）的可闻 MIDI 摆放数量。
+    pub loop_enabled_placements: u64,
+    /// 同一个 clip 被多个可闻 MIDI 摆放复用的最大摆放数（>1 即 placement tiling）。
+    pub max_clip_placement_reuse: u64,
+    /// 是否有任何实际生效的循环展开。
+    pub loops_enabled: bool,
+    /// 是否由共享片段的多摆放铺排（placement tiling）贡献投影。
+    pub placement_tiling: bool,
+}
+
+impl NoteProjectionReport {
+    /// 投影是否超过可物化上限（总览需要 partial/sampled）。
+    #[must_use]
+    pub const fn truncated(&self) -> bool {
+        self.projected_notes > self.cap
+    }
+
+    /// 超限成因（只列出真实存在的成因；无 loop 启用时绝不出现 `loopExpansion`）。
+    #[must_use]
+    pub fn causes(&self) -> Vec<&'static str> {
+        let mut causes = Vec::new();
+        if self.loops_enabled && self.projected_notes > self.projected_without_loops {
+            causes.push("loopExpansion");
+        }
+        if self.placement_tiling {
+            causes.push("placementTiling");
+        }
+        if causes.is_empty() && self.projected_notes > self.cap {
+            causes.push("noteDensity");
+        }
+        causes
+    }
+
+    /// 给用户/调用方的可执行建议；无 loop 启用时不得把责任归给循环。
+    #[must_use]
+    pub fn advice(&self) -> String {
+        let mut parts: Vec<String> = Vec::new();
+        if self.loops_enabled && self.projected_notes > self.projected_without_loops {
+            parts.push("缩短循环区间或关闭部分片段的循环".to_owned());
+        }
+        if self.placement_tiling {
+            parts.push(format!(
+                "共享片段被 {} 个可闻摆放复用（placement tiling）：请减少摆放数量，或拆分成更短的片段/多个工程",
+                self.max_clip_placement_reuse
+            ));
+        }
+        if parts.is_empty() {
+            parts.push("单个片段内的音符事件过多：请精简音符或拆分片段".to_owned());
+        }
+        parts.join("；")
+    }
+
+    /// 超限错误的中文文案（数字与原因均为真实投影口径）。
+    #[must_use]
+    pub fn error_message(&self) -> String {
+        format!(
+            "谱面投影要生成 {} 个音符事件，超过上限 {}：{}（工程本身没有被改动）",
+            self.projected_notes,
+            self.cap,
+            self.advice()
+        )
+    }
+}
+
+fn count_note_events(
+    note: &MidiNote,
+    placement: &crate::project::ClipPlacement,
+    placement_start: i128,
+    placement_end: i128,
+) -> u64 {
+    let ratchet = u64::from(note.ratchet.unwrap_or(1).clamp(1, 16));
+    let micro = i128::from(note.micro_timing_ticks.unwrap_or(0));
+    // 常见情形（单脉冲、无微移）：每份有效副本恰好产生一个事件，O(1) 计数，
+    // 避免超长 loop 区间拖垮报告计算。
+    if ratchet == 1 && micro == 0 {
+        if placement.duration_ticks == 0 || placement_end <= placement_start {
+            return 0;
+        }
+        return placement.note_copy_count(note.start_tick, note.duration_ticks);
+    }
+    let copies = placement.note_copy_count(note.start_tick, note.duration_ticks);
+    if copies > 1_000_000 {
+        return copies.saturating_mul(ratchet);
+    }
+    let mut count = 0u64;
+    placement.for_each_note_copy_limited(
+        note.start_tick,
+        note.duration_ticks,
+        usize::MAX,
+        |copy_start, copy_duration| {
+            let step = (copy_duration / ratchet).max(1);
+            let offset = i128::from(copy_start) + micro;
+            for pulse in 0..ratchet {
+                let raw_start = placement_start + offset + (pulse * step) as i128;
+                let start_tick = raw_start.clamp(0, placement_end).min(i128::from(u64::MAX));
+                let end_tick = (start_tick + i128::from(step))
+                    .min(placement_end)
+                    .min(i128::from(u64::MAX));
+                if end_tick > start_tick {
+                    count = count.saturating_add(1);
+                }
+            }
+        },
+    );
+    count
+}
+
+/// 扫描工程并统计真实投影规模（不物化音符事件）。
+#[must_use]
+pub fn note_projection_report(project: &YebanProjectV1) -> NoteProjectionReport {
+    let track_index: std::collections::BTreeMap<crate::ids::EntityId, u32> = project
+        .display_track_ids()
+        .into_iter()
+        .enumerate()
+        .map(|(index, id)| (id, u32::try_from(index).unwrap_or(u32::MAX)))
+        .collect();
+    let any_track_solo = project.any_solo_excluding_master();
+    let any_clip_solo = project.any_clip_solo();
+    let mut projected_notes = 0u64;
+    let mut projected_without_loops = 0u64;
+    let mut audible_midi_placements = 0u64;
+    let mut loop_enabled_placements = 0u64;
+    let mut clip_placements: std::collections::BTreeMap<crate::ids::EntityId, u64> =
+        std::collections::BTreeMap::new();
+    for track in project.tracks.values() {
+        let Some(&_index) = track_index.get(&track.id) else {
+            continue;
+        };
+        if !project.track_is_audible_with(track.id, any_track_solo) {
+            continue;
+        }
+        for placement in track.clips.values() {
+            if !YebanProjectV1::placement_is_audible_with(placement, any_clip_solo) {
+                continue;
+            }
+            let Some(entry) = project.clip_pool.get(&placement.clip_id) else {
+                continue;
+            };
+            let ClipContent::Midi { notes: pool } = &entry.content else {
+                continue;
+            };
+            audible_midi_placements = audible_midi_placements.saturating_add(1);
+            *clip_placements.entry(placement.clip_id).or_insert(0) += 1;
+            if placement.loop_repeat().is_some() {
+                loop_enabled_placements = loop_enabled_placements.saturating_add(1);
+            }
+            let placement_start = i128::from(placement.start_tick);
+            let placement_end = placement_start + i128::from(placement.duration_ticks);
+            let mut single_placement = *placement;
+            single_placement.loop_config.enabled = false;
+            for note in pool.values() {
+                if note.velocity == 0 || !note.triggers(project.rng_seed) {
+                    continue;
+                }
+                let count = count_note_events(note, placement, placement_start, placement_end);
+                projected_notes = projected_notes.saturating_add(count);
+                if placement.loop_repeat().is_some() {
+                    projected_without_loops = projected_without_loops.saturating_add(
+                        count_note_events(note, &single_placement, placement_start, placement_end),
+                    );
+                } else {
+                    projected_without_loops = projected_without_loops.saturating_add(count);
+                }
+            }
+        }
+    }
+    let max_clip_placement_reuse = clip_placements.values().copied().max().unwrap_or(0);
+    let placement_tiling = max_clip_placement_reuse > 1;
+    let loops_enabled = loop_enabled_placements > 0;
+    NoteProjectionReport {
+        projected_notes,
+        projected_without_loops,
+        cap: crate::loop_plan::MAX_MATERIALIZED_NOTE_COPIES as u64,
+        audible_midi_placements,
+        loop_enabled_placements,
+        max_clip_placement_reuse,
+        loops_enabled,
+        placement_tiling,
+    }
+}
+
 /// 把一份工程投影成 dsp 分析的谱面输入。
 pub fn score_input_from_project(
     project: &YebanProjectV1,
 ) -> Result<ScoreInput, crate::error::ModelError> {
+    let projection = note_projection_report(project);
+    if projection.truncated() {
+        return Err(crate::error::ModelError::NoteProjectionTooLarge {
+            copies: projection.projected_notes,
+            limit: crate::loop_plan::MAX_MATERIALIZED_NOTE_COPIES,
+            loop_enabled: projection.loops_enabled,
+            placement_tiling: projection.placement_tiling,
+            advice: projection.advice(),
+        });
+    }
     let beats_per_bar = beats_per_bar(project);
     let exact_beats_per_bar = exact_beats_per_bar(project);
     let bar_grid = (!project.time_signature_map.is_empty())
@@ -46,7 +249,11 @@ pub fn score_input_from_project(
         }
     }
     Ok(ScoreInput {
-        notes: project_notes(project)?,
+        notes: project_notes(
+            project,
+            crate::loop_plan::MAX_MATERIALIZED_NOTE_COPIES,
+            false,
+        )?,
         tempo_map: project_tempo_map(project),
         beats_per_bar,
         exact_beats_per_bar: Some(exact_beats_per_bar),
@@ -59,6 +266,49 @@ pub fn score_input_from_project(
             project_markers(project, exact_beats_per_bar, bar_grid.as_ref())
         },
     })
+}
+
+/// 把工程投影成谱面输入，但超过上限时截取前 `cap` 个音符事件并返回真实投影报告。
+/// 这是总览在超大投影下的显式 partial 出口（不静默裁掉：调用方必须把报告写进响应）。
+#[must_use]
+pub fn score_input_from_project_partial(
+    project: &YebanProjectV1,
+) -> (ScoreInput, NoteProjectionReport) {
+    let projection = note_projection_report(project);
+    let cap = crate::loop_plan::MAX_MATERIALIZED_NOTE_COPIES;
+    let beats_per_bar = beats_per_bar(project);
+    let exact_beats_per_bar = exact_beats_per_bar(project);
+    let bar_grid = (!project.time_signature_map.is_empty())
+        .then(|| crate::BarGrid::new(project.time_signature, &project.time_signature_map))
+        .flatten();
+    let (key_tonic_pc, is_minor) = key_tonic_pc(project.key_signature);
+    let mut meter_changes = vec![(0.0_f32, exact_beats_per_bar)];
+    for (tick, signature) in &project.time_signature_map {
+        if *tick > 0 {
+            meter_changes.push((
+                *tick as f32 / PPQ as f32,
+                exact_beats_for_signature(*signature),
+            ));
+        }
+    }
+    let notes = project_notes(project, cap, true).unwrap_or_default();
+    (
+        ScoreInput {
+            notes,
+            tempo_map: project_tempo_map(project),
+            beats_per_bar,
+            exact_beats_per_bar: Some(exact_beats_per_bar),
+            meter_changes,
+            key_tonic_pc,
+            is_minor,
+            markers: if !project.time_signature_map.is_empty() && bar_grid.is_none() {
+                Vec::new()
+            } else {
+                project_markers(project, exact_beats_per_bar, bar_grid.as_ref())
+            },
+        },
+        projection,
+    )
 }
 
 /// 调号 → （主音音高类别，是否小调）。
@@ -154,7 +404,11 @@ fn ticks_to_beats(tick: u64) -> f32 {
 }
 
 /// 工程的全部音符事件（可闻轨、已触发、循环展开、连击拆分、裁到摆放末端）。
-fn project_notes(project: &YebanProjectV1) -> Result<Vec<NoteEvent>, crate::error::ModelError> {
+fn project_notes(
+    project: &YebanProjectV1,
+    limit: usize,
+    truncate: bool,
+) -> Result<Vec<NoteEvent>, crate::error::ModelError> {
     let track_index: std::collections::BTreeMap<crate::ids::EntityId, u32> = project
         .display_track_ids()
         .into_iter()
@@ -171,6 +425,9 @@ fn project_notes(project: &YebanProjectV1) -> Result<Vec<NoteEvent>, crate::erro
         }
         let percussion_by_path = track_is_percussion(track);
         for placement in track.clips.values() {
+            if truncate && notes.len() >= limit {
+                break;
+            }
             if !YebanProjectV1::placement_is_audible_with(placement, any_clip_solo) {
                 continue;
             }
@@ -181,6 +438,9 @@ fn project_notes(project: &YebanProjectV1) -> Result<Vec<NoteEvent>, crate::erro
             let placement_start = i128::from(placement.start_tick);
             let placement_end = placement_start + i128::from(placement.duration_ticks);
             for note in pool.values() {
+                if truncate && notes.len() >= limit {
+                    break;
+                }
                 // 力度 0 的 MIDI 音符在引擎里是静音的，不得计入概览时长/密度。
                 if note.velocity == 0 || !note.triggers(project.rng_seed) {
                     continue;
@@ -194,6 +454,8 @@ fn project_notes(project: &YebanProjectV1) -> Result<Vec<NoteEvent>, crate::erro
                     placement_end,
                     index,
                     is_percussion,
+                    limit,
+                    truncate,
                 )?;
             }
         }
@@ -218,10 +480,12 @@ fn push_note_copies(
     placement_end: i128,
     track: u32,
     is_percussion: bool,
+    limit: usize,
+    truncate: bool,
 ) -> Result<(), crate::error::ModelError> {
     let ratchet = u64::from(note.ratchet.unwrap_or(1).clamp(1, 16));
     let micro = i128::from(note.micro_timing_ticks.unwrap_or(0));
-    let remaining = crate::loop_plan::MAX_MATERIALIZED_NOTE_COPIES.saturating_sub(out.len());
+    let remaining = limit.saturating_sub(out.len());
     let (emitted, omitted) = placement.for_each_note_copy_limited(
         note.start_tick,
         note.duration_ticks,
@@ -230,6 +494,9 @@ fn push_note_copies(
             let step = (copy_duration / ratchet).max(1);
             let offset = i128::from(copy_start) + micro;
             for pulse in 0..ratchet {
+                if truncate && out.len() >= limit {
+                    break;
+                }
                 let raw_start = placement_start + offset + (pulse * step) as i128;
                 let start_tick = raw_start.clamp(0, placement_end).min(i128::from(u64::MAX));
                 let end_tick = (start_tick + i128::from(step))
@@ -251,10 +518,10 @@ fn push_note_copies(
             }
         },
     );
-    if omitted > 0 {
+    if omitted > 0 && !truncate {
         return Err(crate::error::ModelError::LoopExpansionTooLarge {
             copies: emitted + omitted,
-            limit: crate::loop_plan::MAX_MATERIALIZED_NOTE_COPIES,
+            limit,
         });
     }
     Ok(())

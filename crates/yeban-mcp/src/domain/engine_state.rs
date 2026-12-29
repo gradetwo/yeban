@@ -132,15 +132,15 @@ impl Default for EngineReadings {
     }
 }
 
-/// 会话读数的 JSON 形态。
+/// 走带子集的 JSON 形态：播放头轮询真正需要的那几格（T-FIX-2020354）。
+///
+/// 全量 `session` 段与瘦身轮询共用这一份拼装，⛔ 不许两处各写一份漂移。
 #[must_use]
-pub fn session_value(inputs: SessionInputs<'_>, project: &YebanProjectV1) -> Value {
-    let SessionInputs {
-        session,
-        undo,
-        undo_cursor,
-        history,
-    } = inputs;
+pub fn transport_value(
+    session: &SessionRuntimeState,
+    undo_cursor: usize,
+    project: &YebanProjectV1,
+) -> Value {
     let bar = session.playhead_bar_and_offset(
         project.time_signature.numerator,
         project.time_signature.denominator,
@@ -153,22 +153,56 @@ pub fn session_value(inputs: SessionInputs<'_>, project: &YebanProjectV1) -> Val
     serde_json::json!({
         "playheadTicks": session.playhead_ticks(),
         "timecode": timecode,
-        "branch": undo.branch_present.then(|| undo.branch.clone()),
-        "branchPresent": undo.branch_present,
         "isPlaying": session.is_playing(),
         "transportState": if session.is_playing() { "playing" } else { "stopped" },
         "ticksPerBeat": SessionRuntimeState::ticks_per_beat(),
         "playheadBar": bar.map(|(bar, _)| bar),
         "playheadBarOffsetTicks": bar.map(|(_, offset)| offset),
-        "taskCount": session.tasks.len(),
-        "pluginPids": session.plugin_pids().into_iter().collect::<Vec<_>>(),
-        "openWindowCount": session.open_windows.len(),
         "undoCursor": undo_cursor,
-        "historyOps": history.ops,
-        "historyEstimatedBytes": history.estimated_bytes,
-        "historyMaxCommits": history.max_commits,
-        "historyPrunedTotal": history.pruned_total,
     })
+}
+
+/// 会话读数的 JSON 形态（全量：走带子集 + 分支/任务/历史格）。
+#[must_use]
+pub fn session_value(inputs: SessionInputs<'_>, project: &YebanProjectV1) -> Value {
+    let SessionInputs {
+        session,
+        undo,
+        undo_cursor,
+        history,
+        state_revision: _,
+    } = inputs;
+    let mut value = transport_value(session, undo_cursor, project);
+    if let Value::Object(fields) = &mut value {
+        fields.insert(
+            "branch".to_owned(),
+            undo.branch_present.then(|| undo.branch.clone()).into(),
+        );
+        fields.insert("branchPresent".to_owned(), Value::from(undo.branch_present));
+        fields.insert("taskCount".to_owned(), Value::from(session.tasks.len()));
+        fields.insert(
+            "pluginPids".to_owned(),
+            Value::from(session.plugin_pids().into_iter().collect::<Vec<_>>()),
+        );
+        fields.insert(
+            "openWindowCount".to_owned(),
+            Value::from(session.open_windows.len()),
+        );
+        fields.insert("historyOps".to_owned(), Value::from(history.ops));
+        fields.insert(
+            "historyEstimatedBytes".to_owned(),
+            Value::from(history.estimated_bytes),
+        );
+        fields.insert(
+            "historyMaxCommits".to_owned(),
+            Value::from(history.max_commits),
+        );
+        fields.insert(
+            "historyPrunedTotal".to_owned(),
+            Value::from(history.pruned_total),
+        );
+    }
+    value
 }
 
 /// 引擎读数的 JSON 形态（`mirror == None` 时如实报告"不知道"）。
@@ -275,6 +309,32 @@ pub fn readings_record(revision: u64, readings: EngineReadings) -> Value {
     })
 }
 
+/// 客户端游标相对当前修订号的位置（T-FIX-2020354）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum CursorState {
+    /// 游标就是当前修订号：读数无变化，回 unchanged 瘦身回复。
+    Current,
+    /// 游标在保留窗口内：只回它之后的新读数（delta）。
+    Behind,
+    /// 游标比当前修订号还大（多半来自别的会话）：响亮标 agedOut 并回全量重置。
+    Future,
+    /// 游标已滑出保留窗口：中间读数找不回来，响亮标 agedOut 并回全量重置。
+    AgedOut,
+}
+
+fn cursor_state(since: u64, revision: u64, tail: &[(u64, EngineReadings)]) -> CursorState {
+    if since > revision {
+        return CursorState::Future;
+    }
+    if since == revision {
+        return CursorState::Current;
+    }
+    match tail.first() {
+        Some((oldest, _)) if since.saturating_add(1) >= *oldest => CursorState::Behind,
+        _ => CursorState::AgedOut,
+    }
+}
+
 /// 游标段的 JSON 形态：`since` 之后**还没有被这个客户端见过**的读数（修订号严格递增）。
 #[must_use]
 pub fn readings_stream_value(
@@ -285,9 +345,9 @@ pub fn readings_stream_value(
     let Some(since) = since else {
         return Value::Null;
     };
-    let oldest = tail.first().map(|(revision, _)| *revision);
-    let aged_out = oldest.is_some_and(|oldest| since.saturating_add(1) < oldest);
-    let updates: Vec<Value> = if aged_out {
+    let state = cursor_state(since, revision, tail);
+    let reset = matches!(state, CursorState::Future | CursorState::AgedOut);
+    let updates: Vec<Value> = if reset {
         Vec::new()
     } else {
         tail.iter()
@@ -299,7 +359,8 @@ pub fn readings_stream_value(
         "since": since,
         "revision": revision,
         "buffered": tail.len(),
-        "agedOut": aged_out,
+        "agedOut": reset,
+        "futureCursor": state == CursorState::Future,
         "updates": updates,
     })
 }
@@ -483,15 +544,45 @@ pub struct SessionInputs<'a> {
     pub undo_cursor: usize,
     /// 历史规模读数。
     pub history: &'a HistoryStats,
+    /// 会话状态修订号（工程侧段的指纹：瘦身回复带它，客户端与上次全量比对，
+    /// 变了就该无 `since` 重查工程侧段，⛔ 不把旧段当现行）。
+    pub state_revision: u64,
+}
+
+/// 一条音轨的设备链段（含派生总延迟与该轨 sends），全量与 delta 共用。
+fn track_value(project: &YebanProjectV1, track: &TrackV3) -> Value {
+    let sr = project.audio_config.sample_rate.hz();
+    let mut value = device_chain_value_at_rate(track, sr);
+    if let Value::Object(fields) = &mut value {
+        let latencies = yeban_render::render::track_latencies(&project.tracks, sr);
+        let derived = u64::from(latencies.get(&track.id).copied().unwrap_or(0));
+        fields.insert("totalLatencySamples".to_owned(), Value::from(derived));
+        fields.insert(
+            "sends".to_owned(),
+            send_edges_value(project, Some(track.id)),
+        );
+    }
+    value
 }
 
 /// 组装一次查询的 `data`。
+///
+/// 三条构建路径（T-FIX-2020354，瘦身路径⛔不先建全量再裁剪）：
+/// - 无 `since` 且非 `transportOnly`：既有全量快照，形态不变（只多一个
+///   `stateRevision` 指纹格）；
+/// - `transportOnly`（无 `since`）：只建走带子集 + 修订号，播放头轮询用；
+/// - 带有效 `since`：只建走带子集 + 游标之后的新读数（无变化 = `unchanged`），
+///   点名音轨时附带该轨段与 sends；`gainStaging` 等工程侧段不构建，
+///   客户端拿 `stateRevision` 与上次全量比对，变了就无 `since` 重查；
+/// - `since` 是未来游标或已 aged out：回全量快照并响亮标
+///   `agedOut`/`futureCursor`/`cursorReset` + 指引，⛔不静默冒充增量。
 pub fn snapshot(
     project: &YebanProjectV1,
     session: SessionInputs<'_>,
     host: HostReadings,
     track_id: Option<EntityId>,
     readings: ReadingsCursor<'_>,
+    transport_only: bool,
 ) -> Result<Value, Fault> {
     let track = track_id
         .map(|id| {
@@ -500,6 +591,68 @@ pub fn snapshot(
                 .map_err(|error| super::error::from_model("音轨查找", &error))
         })
         .transpose()?;
+    let cursor = readings
+        .since
+        .map(|since| cursor_state(since, readings.revision, readings.tail));
+    let reset = matches!(cursor, Some(CursorState::Future | CursorState::AgedOut));
+
+    if transport_only && readings.since.is_none() {
+        let mut data = Map::new();
+        data.insert(
+            "session".to_owned(),
+            transport_value(session.session, session.undo_cursor, project),
+        );
+        data.insert(
+            "engine".to_owned(),
+            serde_json::json!({
+                "readingsRevision": readings.revision,
+                "mirrorPresent": host.mirror.is_some(),
+            }),
+        );
+        data.insert(
+            "stateRevision".to_owned(),
+            Value::from(session.state_revision),
+        );
+        data.insert("transportOnly".to_owned(), Value::from(true));
+        return Ok(Value::Object(data));
+    }
+
+    if let Some(state) = cursor.filter(|_| !reset) {
+        let mut data = Map::new();
+        data.insert(
+            "session".to_owned(),
+            transport_value(session.session, session.undo_cursor, project),
+        );
+        data.insert(
+            "engine".to_owned(),
+            serde_json::json!({
+                "readingsRevision": readings.revision,
+                "mirrorPresent": host.mirror.is_some(),
+            }),
+        );
+        data.insert(
+            "readingsStream".to_owned(),
+            readings_stream_value(readings.since, readings.revision, readings.tail),
+        );
+        if let Some(track) = track {
+            data.insert("track".to_owned(), track_value(project, track));
+            data.insert("sends".to_owned(), send_edges_value(project, None));
+        }
+        data.insert(
+            "stateRevision".to_owned(),
+            Value::from(session.state_revision),
+        );
+        data.insert("delta".to_owned(), Value::from(true));
+        data.insert(
+            "unchanged".to_owned(),
+            Value::from(state == CursorState::Current),
+        );
+        if transport_only {
+            data.insert("transportOnly".to_owned(), Value::from(true));
+        }
+        return Ok(Value::Object(data));
+    }
+
     let mut data = Map::new();
     data.insert("session".to_owned(), session_value(session, project));
     let mut engine = engine_value(project, host.mirror, host.scene_launches_applied, host.pdc);
@@ -516,20 +669,7 @@ pub fn snapshot(
     }
     data.insert(
         "track".to_owned(),
-        track.map_or(Value::Null, |track| {
-            let sr = project.audio_config.sample_rate.hz();
-            let mut value = device_chain_value_at_rate(track, sr);
-            if let Value::Object(fields) = &mut value {
-                let latencies = yeban_render::render::track_latencies(&project.tracks, sr);
-                let derived = u64::from(latencies.get(&track.id).copied().unwrap_or(0));
-                fields.insert("totalLatencySamples".to_owned(), Value::from(derived));
-                fields.insert(
-                    "sends".to_owned(),
-                    send_edges_value(project, Some(track.id)),
-                );
-            }
-            value
-        }),
+        track.map_or(Value::Null, |track| track_value(project, track)),
     );
     if track_id.is_some() {
         data.insert("sends".to_owned(), send_edges_value(project, None));
@@ -574,6 +714,25 @@ pub fn snapshot(
             "sceneLaunchesApplied": "host injected EngineStats::scene_launches_applied (None = this engine generation cannot read it)",
         }),
     );
+    data.insert(
+        "stateRevision".to_owned(),
+        Value::from(session.state_revision),
+    );
+    if reset {
+        data.insert("agedOut".to_owned(), Value::from(true));
+        data.insert(
+            "futureCursor".to_owned(),
+            Value::from(cursor == Some(CursorState::Future)),
+        );
+        data.insert("cursorReset".to_owned(), Value::from(true));
+        data.insert("unchanged".to_owned(), Value::from(false));
+        data.insert(
+            "hint".to_owned(),
+            Value::from(
+                "since 游标已失效 (未来游标或超出保留窗口): 本次回的是全量快照而非增量;                  之后请用本次 engine.readingsRevision 作 since 继续轮询, 或 transportOnly 只查走带",
+            ),
+        );
+    }
     Ok(Value::Object(data))
 }
 

@@ -1380,9 +1380,6 @@ pub fn wire_track_select(ui: &MainWindow, port: &Rc<UndoPort>) {
         if index_changed {
             ui.set_selected_track_index(index + 1);
         }
-        if same_track && !index_changed && !had_selection {
-            return;
-        }
         let snapshot_arc = port.project_snapshot_arc();
         if let Some(ref project) = snapshot_arc {
             let mut cached = LAST_SELECT_VIEW.with(|c| c.borrow_mut().take());
@@ -1399,7 +1396,8 @@ pub fn wire_track_select(ui: &MainWindow, port: &Rc<UndoPort>) {
                     view,
                     width,
                     scroll_x,
-                    ProjectionDirtyDomains::DEVICES_ROUTING,
+                    ProjectionDirtyDomains::DEVICES_ROUTING
+                        .union(ProjectionDirtyDomains::TIMELINE_AUTOMATION),
                 );
                 if had_selection {
                     refresh_timeline_block_selected(&ui);

@@ -311,6 +311,8 @@ pub struct VocalShifter {
     sub_tilt: f32,
     /// `(lo_idx, hi_idx, frac, edge_atten)`
     formant_map: [(usize, usize, f32, f32); FORMANT_BANDS],
+    /// 进入软限幅区（>80% ceiling）的样本数，供宿主/诊断提示输出限幅。
+    limited_samples: u64,
 }
 
 impl VocalShifter {
@@ -405,6 +407,7 @@ impl VocalShifter {
             air_tilt: 1.0,
             sub_tilt: 1.0,
             formant_map: [(0, 0, 0.0, 1.0); FORMANT_BANDS],
+            limited_samples: 0,
         };
         s.mix_smooth.set_sample_rate(sr);
         s.out_gain_smooth.set_sample_rate(sr);
@@ -459,7 +462,7 @@ impl VocalShifter {
         }
         self.ceiling_gain = db_to_gain(p.ceiling_db);
         self.drive_active = p.drive > 1e-4;
-        if !self.drive_active {
+        if !p.is_active() {
             self.dc_prev_in_l = 0.0;
             self.dc_prev_out_l = 0.0;
             self.dc_prev_in_r = 0.0;
@@ -578,6 +581,7 @@ impl VocalShifter {
         self.params_primed = false;
         self.mix_smooth.snap_to(self.params.mix);
         self.out_gain_smooth.snap_to(self.output_gain);
+        self.limited_samples = 0;
     }
 
     /// SOLA 互相关相位对齐：在抽头回绕（Hann 窗权重为 0）瞬间，搜索 `0..=max_lag` 偏移，
@@ -663,17 +667,21 @@ impl VocalShifter {
     }
 
     /// 电子管非对称微饱和（Little AlterBoy Drive 风格，带自动电平补偿与 15 Hz DC 阻断）。
+    /// DC 阻断对 dry 驱动旁通态同样生效（只要效果激活），避免 DC 偏置静默直通。
     #[inline]
     fn apply_tube_drive_stereo(&mut self, l: f32, r: f32) -> (f32, f32) {
-        if !self.drive_active {
-            return (l, r);
-        }
-        let sl = (crate::math::fast_tanh_pade76(l * self.drive_pre + self.drive_bias)
-            - self.drive_bias_tanh)
-            * self.drive_inv_comp;
-        let sr = (crate::math::fast_tanh_pade76(r * self.drive_pre + self.drive_bias)
-            - self.drive_bias_tanh)
-            * self.drive_inv_comp;
+        let (sl, sr) = if self.drive_active {
+            (
+                (crate::math::fast_tanh_pade76(l * self.drive_pre + self.drive_bias)
+                    - self.drive_bias_tanh)
+                    * self.drive_inv_comp,
+                (crate::math::fast_tanh_pade76(r * self.drive_pre + self.drive_bias)
+                    - self.drive_bias_tanh)
+                    * self.drive_inv_comp,
+            )
+        } else {
+            (l, r)
+        };
         let out_l =
             flush_denormal(self.dc_hpf_alpha * (self.dc_prev_out_l + sl - self.dc_prev_in_l));
         self.dc_prev_in_l = sl;
@@ -877,10 +885,39 @@ impl VocalShifter {
         let dry = 1.0 - mix;
         let ceiling = self.ceiling_gain;
         let (driven_l, driven_r) = self.apply_tube_drive_stereo(shaped_l, shaped_r);
-        (
-            (in_l * dry + driven_l * wet_gain).clamp(-ceiling, ceiling),
-            (in_r * dry + driven_r * wet_gain).clamp(-ceiling, ceiling),
-        )
+        let (out_l, out_r) = (
+            in_l * dry + driven_l * wet_gain,
+            in_r * dry + driven_r * wet_gain,
+        );
+        let limited_l = self.soft_limit(out_l, ceiling);
+        let limited_r = self.soft_limit(out_r, ceiling);
+        (limited_l, limited_r)
+    }
+
+    /// 输出软限幅：80% ceiling 以下线性直通；以上用 C1 连续的 tanh 膝部渐近 ceiling，
+    /// 避免 ±ceiling 处产生平顶硬削波（旧 clamp 会制造高次谐波与直流/低频伪峰）。
+    #[inline]
+    fn soft_limit(&mut self, x: f32, ceiling: f32) -> f32 {
+        if !x.is_finite() {
+            return 0.0;
+        }
+        let knee = ceiling * 0.8;
+        let a = x.abs();
+        if a <= knee {
+            return x;
+        }
+        self.limited_samples = self.limited_samples.saturating_add(1);
+        let span = (ceiling - knee).max(1e-6);
+        let u = (a - knee) / span;
+        // 有理软膝渐近 99.9% ceiling，保证有限输入永不平顶到 ±ceiling。
+        let y = knee + span * 0.999 * (u / (1.0 + u));
+        y.min(ceiling * 0.999).copysign(x)
+    }
+
+    /// 累计进入软限幅区的样本数（可用于界面/诊断提示输出限幅；`mix=0` 时清零）。
+    #[must_use]
+    pub const fn limited_samples(&self) -> u64 {
+        self.limited_samples
     }
 
     /// 处理单帧立体声采样（零分配）。
@@ -1322,6 +1359,49 @@ mod tests {
         assert!(
             shift_smooth > 0.0 && shift_smooth < 0.72,
             "smooth pop retune should ramp gradually, got {shift_smooth}"
+        );
+    }
+
+    #[test]
+    fn vocal_shifter_zero_pitch_zero_drive_blocks_dc_offset() {
+        let sr = 48_000.0_f32;
+        let mut sh = VocalShifter::new(sr);
+        sh.set_params(VocalShifterParams::DEFAULT);
+        let n = 24_000usize;
+        let mut tail = Vec::new();
+        for i in 0..n {
+            let (l, r) = sh.process_stereo(0.12, 0.12);
+            if i >= n - 4_800 {
+                tail.push(l + r);
+            }
+        }
+        let mean = (tail.iter().sum::<f32>() / tail.len() as f32).abs();
+        assert!(
+            mean < 1.0e-3,
+            "DC blocker must run with pitch=0 drive=0 (not silently bypassed), tail mean={mean:.6}"
+        );
+    }
+
+    #[test]
+    fn vocal_shifter_soft_limits_without_flat_top_hard_clip() {
+        let sr = 48_000.0_f32;
+        let mut sh = VocalShifter::new(sr);
+        sh.set_params(VocalShifterParams {
+            pitch_st: -12.0,
+            mix: 1.0,
+            ..VocalShifterParams::DEFAULT
+        });
+        let mut peak = 0.0_f32;
+        for i in 0..8_000 {
+            let s = 0.95 * libm::sinf(core::f32::consts::TAU * 220.0 * i as f32 / sr);
+            let (l, _) = sh.process_stereo(s, s);
+            assert!(l.abs() <= 1.0 + 1e-5);
+            peak = peak.max(l.abs());
+        }
+        assert!(
+            sh.limited_samples() > 0 && peak < 1.0,
+            "over-ceiling output must be soft-limited with observable count, got peak={peak} limited={}",
+            sh.limited_samples()
         );
     }
 

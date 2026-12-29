@@ -911,6 +911,21 @@ pub enum ModelError {
         limit: usize,
     },
 
+    /// 谱面投影总事件数超过物化上限（可能是 placement tiling，也可能是循环展开）。
+    #[error("谱面投影要生成 {copies} 个音符事件，超过上限 {limit}：{advice}（工程本身没有被改动）")]
+    NoteProjectionTooLarge {
+        /// 本应物化的全部音符事件数。
+        copies: u64,
+        /// 允许物化的上限。
+        limit: usize,
+        /// 是否有实际生效的循环展开（决定文案是否提到循环）。
+        loop_enabled: bool,
+        /// 是否由共享片段的多摆放铺排（placement tiling）导致。
+        placement_tiling: bool,
+        /// 可执行建议（真实成因口径）。
+        advice: String,
+    },
+
     /// 设备延迟采样数越界（防止 PDC 分配数十 GB 导致 OOM，Batch 17 #2）。
     #[error("device latency {value} samples exceeds maximum {max}")]
     DeviceLatencyOutOfRange {
