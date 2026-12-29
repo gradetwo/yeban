@@ -13,6 +13,8 @@
 //! 同时守**未译**：源串含 CJK 时，`msgstr` 与 `msgid` 逐字相同即红（登记齐全不等于
 //! 译出；新增未译条目不得静默入表）。确有合法逐字相同者必须逐条登记并写理由。
 //! 并守**非空译文**：除文件头外，八语每条词目的 `msgstr` 不得为空或纯空白。
+//! 并守**PO 语法边界**：当前解析器不支持的 `#, fuzzy`、`msgid_plural`、`msgstr[n]`
+//! 必须响亮拒绝，不能静默当成普通词条误判。
 //!
 //! 方向说明：本门禁查缺登（源串 → 词表）与 CJK 未译；词表里多出来的旧条目不在
 //! 门禁范围（清理旧条目是另一类工作，混进来会让每次删除文案都要改 8 份表）。
@@ -405,6 +407,50 @@ fn non_header_msgstr_is_non_empty_in_all_eight_catalogs() {
     }
 }
 
+/// 找出一份 PO 文本中当前解析器不支持或会静默误判的构造，逐条带行号返回。
+fn unsupported_po_constructs(text: &str) -> Vec<String> {
+    let mut issues: Vec<String> = Vec::new();
+    for (index, line) in text.lines().enumerate() {
+        let line_no = index + 1;
+        let trimmed = line.trim_start();
+        if let Some(flags) = trimmed.strip_prefix("#,")
+            && flags.split(',').any(|flag| flag.trim() == "fuzzy")
+        {
+            issues.push(format!(
+                "line {line_no}: fuzzy 标记（gettext 会忽略该译文）"
+            ));
+        }
+        if trimmed.starts_with("msgid_plural ") {
+            issues.push(format!("line {line_no}: 复数形式 msgid_plural 未受支持"));
+        }
+        if trimmed.starts_with("msgstr[") {
+            issues.push(format!("line {line_no}: 复数译文 msgstr[n] 未受支持"));
+        }
+    }
+    issues
+}
+
+/// PO 语法边界门禁：八语词表不得出现解析器尚未支持的 fuzzy / 复数构造。
+#[test]
+fn catalogs_use_no_unsupported_po_constructs() {
+    let root = manifest_dir();
+    let mut failures: Vec<String> = Vec::new();
+    for lang in LANGS {
+        let path = root.join(format!("translations/{lang}/LC_MESSAGES/yeban-app.po"));
+        let text = std::fs::read_to_string(&path).expect("读词表");
+        for issue in unsupported_po_constructs(&text) {
+            failures.push(format!("{lang}: {issue}"));
+        }
+    }
+    if !failures.is_empty() {
+        panic!(
+            "i18n PO 语法门禁红：{} 条不支持构造\n{}",
+            failures.len(),
+            failures.join("\n")
+        );
+    }
+}
+
 /// 空译文门禁自检：正常译文放行，空串与纯空白逐条报错。
 #[test]
 fn empty_msgstr_gate_checks_empty_and_whitespace() {
@@ -428,6 +474,19 @@ fn empty_msgstr_gate_checks_empty_and_whitespace() {
     assert!(failures[0].contains("Empty label"));
     assert!(failures[1].contains("Blank label"));
     assert!(empty_msgstr_entries(&entries[..1], "de-DE").is_empty());
+}
+
+/// 判据自检：fuzzy 标记与 plural 行必须逐条带行号报出，普通词条零误报。
+#[test]
+fn po_construct_gate_reports_fuzzy_and_plural() {
+    let text = "msgid \"one\"\nmsgid_plural \"many\"\nmsgstr[0] \"eins\"\nmsgstr[1] \"viele\"\n\n#, fuzzy\nmsgid \"Close\"\nmsgstr \"Schließen\"\n";
+    let issues = unsupported_po_constructs(text);
+    assert_eq!(issues.len(), 4, "{issues:?}");
+    assert!(issues[0].contains("line 2") && issues[0].contains("msgid_plural"));
+    assert!(issues[1].contains("line 3") && issues[1].contains("msgstr[n]"));
+    assert!(issues[2].contains("line 4") && issues[2].contains("msgstr[n]"));
+    assert!(issues[3].contains("line 6") && issues[3].contains("fuzzy"));
+    assert!(unsupported_po_constructs("msgid \"One\"\nmsgstr \"Eins\"\n").is_empty());
 }
 
 #[test]
