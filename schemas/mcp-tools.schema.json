@@ -5939,7 +5939,7 @@
                     "description": "整体替换一条已有音频摆放的淡入/淡出（两个值都必须给，`null` = 该端不淡；保留 placementId，只适用于音频片段）。顶层 clipId 可省略。",
                     "properties": {
                       "fadeInTicks": {
-                        "description": "新淡入（tick，必须为正整数或 null；null 清除此端）",
+                        "description": "新淡入（tick，必须为正整数或 null；省略 = 保留现值；null 清除此端并在 warnings 披露）",
                         "minimum": 1,
                         "type": [
                           "integer",
@@ -5947,7 +5947,7 @@
                         ]
                       },
                       "fadeOutTicks": {
-                        "description": "新淡出（tick，必须为正整数或 null；null 清除此端）",
+                        "description": "新淡出（tick，必须为正整数或 null；省略 = 保留现值；null 清除此端并在 warnings 披露）",
                         "minimum": 1,
                         "type": [
                           "integer",
@@ -5973,9 +5973,7 @@
                     "required": [
                       "kind",
                       "trackId",
-                      "placementId",
-                      "fadeInTicks",
-                      "fadeOutTicks"
+                      "placementId"
                     ],
                     "title": "setClipPlacementFade",
                     "type": "object",

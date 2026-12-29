@@ -3353,7 +3353,7 @@ pub enum NoteOp {
         /// 修改后的偏移（采样，必须在
         new_offset_samples: i32,
     },
-    /// **整体替换**一条摆放的淡入/淡出（[`Op::SetClipPlacementFade`]）。
+    /// 部分更新一条摆放的淡入/淡出（[`Op::SetClipPlacementFade`]；T-FIX-2020352）。
     SetClipPlacementFade {
         /// 目标音轨（摆放的容器）。
         track_id: EntityId,
@@ -3363,10 +3363,11 @@ pub enum NoteOp {
         old_fade_in_ticks: Option<u64>,
         /// 修改前的淡出（来自当前文档；`None` = 不淡出）。
         old_fade_out_ticks: Option<u64>,
-        /// 修改后的淡入（`None` = 不淡入）。
-        new_fade_in_ticks: Option<u64>,
-        /// 修改后的淡出（`None` = 不淡出）。
-        new_fade_out_ticks: Option<u64>,
+        /// 淡入三态：外层 `None` = 省略该键（保留现值）；`Some(None)` = 显式
+        /// `null` 清除；`Some(Some(v))` = 设为 `v`。编译期对当前摆放解析。
+        new_fade_in_ticks: Option<Option<u64>>,
+        /// 淡出三态，同 `new_fade_in_ticks`。
+        new_fade_out_ticks: Option<Option<u64>>,
     },
     /// 设置**音轨色标**（[`Op::SetTrackColor`]，寻址到一条音轨）。
     SetTrackColor {
@@ -4831,13 +4832,22 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                 SET_CLIP_PLACEMENT_FADE_KIND,
                 "unknownSetClipPlacementFadeField",
             )?;
+            let new_fade_in_ticks = read_optional_nullable_u64(object, FADE_IN_TICKS_FIELD)?;
+            let new_fade_out_ticks = read_optional_nullable_u64(object, FADE_OUT_TICKS_FIELD)?;
+            if new_fade_in_ticks.is_none() && new_fade_out_ticks.is_none() {
+                return Err(fault_json!(invalid_param,
+                    "setClipPlacementFade 至少要给 fadeInTicks / fadeOutTicks 之一（省略 = 保留该侧现值，null = 清除该侧淡化，两侧都省略是空操作）",
+                    "reason": "clipPlacementFadeNoFields",
+                    "field": SET_CLIP_PLACEMENT_FADE_KIND,
+                    "hint": "只调一侧时只给该侧键即可，另一侧自动保留；要清除一侧显式给 null（响应 warnings 会披露被清除侧与计数）"));
+            }
             Ok(NoteOp::SetClipPlacementFade {
                 track_id: read_id(object, SET_CLIP_PLACEMENT_FADE_TRACK_FIELD)?,
                 placement_id: read_id(object, SET_CLIP_PLACEMENT_FADE_PLACEMENT_FIELD)?,
                 old_fade_in_ticks: None,
                 old_fade_out_ticks: None,
-                new_fade_in_ticks: read_required_optional_u64(object, FADE_IN_TICKS_FIELD)?,
-                new_fade_out_ticks: read_required_optional_u64(object, FADE_OUT_TICKS_FIELD)?,
+                new_fade_in_ticks,
+                new_fade_out_ticks,
             })
         }
         SET_TRACK_COLOR_KIND => {
@@ -7428,19 +7438,21 @@ fn read_required_bool(object: &Map<String, Value>, field: &str) -> Result<bool, 
     })
 }
 
-/// 读一个**必填**、值可为 `null` 的非负整数（`null` = 不启用该端）。
-fn read_required_optional_u64(
+/// 读一个**可省略、值可为 `null`** 的非负整数三态（T-FIX-2020352）：
+/// 缺键 = 外层 `None`（保留现值）；`null` = `Some(None)`（显式清除）；
+/// 整数 = `Some(Some(v))`。非整数非 null 响亮拒绝。
+fn read_optional_nullable_u64(
     object: &Map<String, Value>,
     field: &str,
-) -> Result<Option<u64>, Fault> {
-    let raw = object
-        .get(field)
-        .ok_or_else(|| missing(field, "非负整数或 null"))?;
-    if raw.is_null() {
+) -> Result<Option<Option<u64>>, Fault> {
+    let Some(raw) = object.get(field) else {
         return Ok(None);
+    };
+    if raw.is_null() {
+        return Ok(Some(None));
     }
-    raw.as_u64().map(Some).ok_or_else(|| {
-        fault_json!(invalid_param, format!("`{field}` 必须是非负整数或 null, 实际收到 {raw}"), "field": field,
+    raw.as_u64().map(|v| Some(Some(v))).ok_or_else(|| {
+        fault_json!(invalid_param, format!("`{field}` 必须是非负整数或 null（省略 = 保留现值）, 实际收到 {raw}"), "field": field,
                 "reason": "valueMustBeUnsignedIntegerOrNull",
                 "received": raw,)
     })
@@ -9802,10 +9814,13 @@ fn compile_inner_tracked(
                         &placement.clip_id,
                     ));
                 }
-                let fade_in = new_fade_in_ticks.unwrap_or(0);
-                let fade_out = new_fade_out_ticks.unwrap_or(0);
-                if *new_fade_in_ticks == Some(0)
-                    || *new_fade_out_ticks == Some(0)
+                // 三态解析（T-FIX-2020352）：省略保留该摆放现值，显式 null 清除。
+                let resolved_fade_in = new_fade_in_ticks.unwrap_or(placement.fade_in_ticks);
+                let resolved_fade_out = new_fade_out_ticks.unwrap_or(placement.fade_out_ticks);
+                let fade_in = resolved_fade_in.unwrap_or(0);
+                let fade_out = resolved_fade_out.unwrap_or(0);
+                if resolved_fade_in == Some(0)
+                    || resolved_fade_out == Some(0)
                     || fade_in
                         .checked_add(fade_out)
                         .is_none_or(|total| total > placement.duration_ticks)
@@ -9823,8 +9838,8 @@ fn compile_inner_tracked(
                     placement_id: *placement_id,
                     old_fade_in_ticks: placement.fade_in_ticks,
                     old_fade_out_ticks: placement.fade_out_ticks,
-                    new_fade_in_ticks: *new_fade_in_ticks,
-                    new_fade_out_ticks: *new_fade_out_ticks,
+                    new_fade_in_ticks: resolved_fade_in,
+                    new_fade_out_ticks: resolved_fade_out,
                 }
             }
             NoteOp::SetTrackSampler {
@@ -11227,8 +11242,8 @@ pub fn reject_duplicate_lane_targets(track_id: &EntityId, ops: &[NoteOp]) -> Res
 
 /// 拒绝**同一次调用里同一条摆放的淡入淡出被写两次**（`setClipPlacementFade`）。
 ///
-/// 该形态是整条摆放的**整体替换**（未给的一侧按 `null` 清零），同批两条各自读的是调用前文档，
-/// 第二条必然把第一条写好的另一侧覆盖掉。要求调用方合并成一条完整设置。
+/// 省略的一侧按调用前文档保留，同批两条各自读的是调用前文档，第二条的
+/// 「保留」会把第一条刚写好的另一侧打回旧值。要求调用方合并成一条。
 pub fn reject_duplicate_placement_fades(ops: &[NoteOp]) -> Result<(), Fault> {
     let mut seen: Vec<EntityId> = Vec::new();
     for op in ops {
@@ -11238,14 +11253,61 @@ pub fn reject_duplicate_placement_fades(ops: &[NoteOp]) -> Result<(), Fault> {
         if seen.contains(placement_id) {
             return Err(fault_json!(invalid_param, format!(
                     "同一次调用里同一条摆放的淡入淡出被写了两次: {placement_id} \
-                     (该形态整体替换两侧淡值，后一条会静默清空前一条；请合并为一条 setClipPlacementFade 同时给 fadeInTicks 与 fadeOutTicks)"
+                     (省略的一侧按调用前现值保留，后一条会把前一条写好的另一侧打回旧值；请合并为一条 setClipPlacementFade)"
                 ), "reason": "duplicatePlacementFade",
                     "placementId": placement_id.to_canonical_string(),
-                    "hint": "同一条摆放请合并为一条 `setClipPlacementFade`，两侧淡值一起给（不要时显式给 null）",));
+                    "hint": "同一条摆放请合并为一条 `setClipPlacementFade`（只调一侧只给该侧键，另一侧自动保留；清除一侧显式给 null）",));
         }
         seen.push(*placement_id);
     }
     Ok(())
+}
+
+/// `setClipPlacementFade` 显式 `null` 实际清除了现值时的披露（T-FIX-2020352）：
+/// 一条聚合 warning 点名被清除侧与计数，清除不再静默。本来就无淡化的一侧
+/// 给 `null` 不算清除、不报。
+pub fn clip_placement_fade_clear_warnings(project: &YebanProjectV1, ops: &[NoteOp]) -> Vec<Value> {
+    let (mut fade_in_cleared, mut fade_out_cleared, mut placements) = (0usize, 0usize, 0usize);
+    for op in ops {
+        let NoteOp::SetClipPlacementFade {
+            track_id,
+            placement_id,
+            new_fade_in_ticks,
+            new_fade_out_ticks,
+            ..
+        } = op
+        else {
+            continue;
+        };
+        let Some(placement) = project
+            .track(track_id)
+            .ok()
+            .and_then(|track| track.clips.get(placement_id))
+        else {
+            continue;
+        };
+        let cleared_in = *new_fade_in_ticks == Some(None) && placement.fade_in_ticks.is_some();
+        let cleared_out = *new_fade_out_ticks == Some(None) && placement.fade_out_ticks.is_some();
+        fade_in_cleared += usize::from(cleared_in);
+        fade_out_cleared += usize::from(cleared_out);
+        placements += usize::from(cleared_in || cleared_out);
+    }
+    if fade_in_cleared + fade_out_cleared == 0 {
+        return Vec::new();
+    }
+    vec![serde_json::json!({
+        "code": "clipPlacementFadeCleared",
+        "severity": "info",
+        "blocking": false,
+        "clearedCount": fade_in_cleared + fade_out_cleared,
+        "fadeInClearedCount": fade_in_cleared,
+        "fadeOutClearedCount": fade_out_cleared,
+        "placementCount": placements,
+        "message": format!(
+            "setClipPlacementFade 显式 null 清除了 {} 处摆放的淡化（fadeIn {} 侧、fadeOut {} 侧）；省略键才是保留现值",
+            placements, fade_in_cleared, fade_out_cleared
+        ),
+    })]
 }
 
 /// 拒绝**同一次调用里同一个场景被写两次**（`setScene`）。
@@ -13268,7 +13330,7 @@ mod move_envelope_track_tests {
                 placement_id: id,
                 old_fade_in_ticks: None,
                 old_fade_out_ticks: None,
-                new_fade_in_ticks: Some(240),
+                new_fade_in_ticks: Some(Some(240)),
                 new_fade_out_ticks: None,
             },
             NoteOp::SetClipPlacementFade {
@@ -13277,12 +13339,169 @@ mod move_envelope_track_tests {
                 old_fade_in_ticks: None,
                 old_fade_out_ticks: None,
                 new_fade_in_ticks: None,
-                new_fade_out_ticks: Some(240),
+                new_fade_out_ticks: Some(Some(240)),
             },
         ];
         let fault =
             reject_duplicate_placement_fades(&ops).expect_err("同批两条同摆放淡值设置必须拒绝");
         assert!(format!("{fault:?}").contains("duplicatePlacementFade"));
+    }
+}
+
+#[cfg(test)]
+mod clip_placement_fade_partial_tests {
+    use super::{clip_placement_fade_clear_warnings, compile, parse_ops};
+    use serde_json::json;
+    use yeban_model::{
+        AssetHash, ClipContent, ClipPlacement, ClipPoolEntry, EntityId, Op, TrackV3, YebanProjectV1,
+    };
+
+    fn project_with_fades() -> (YebanProjectV1, EntityId, EntityId, EntityId) {
+        let mut project = YebanProjectV1::default();
+        let track_id = EntityId::new();
+        let clip_id = EntityId::new();
+        project.clip_pool.insert(
+            clip_id,
+            ClipPoolEntry {
+                id: clip_id,
+                name: "audio".to_owned(),
+                content: ClipContent::Audio {
+                    asset: AssetHash::parse("a".repeat(64)).expect("asset hash"),
+                    gain_db: 0.0,
+                    stretch_ratio: 1.0,
+                    pitch_shift_cents: 0.0,
+                    reverse: false,
+                    pan: 0.0,
+                    send_db: -60.0,
+                },
+            },
+        );
+        let mut track = TrackV3 {
+            id: track_id,
+            ..TrackV3::default()
+        };
+        let mut placement_ids = Vec::new();
+        for (fade_in, fade_out) in [(100, 200), (300, 400)] {
+            let placement_id = EntityId::new();
+            track.clips.insert(
+                placement_id,
+                ClipPlacement {
+                    id: placement_id,
+                    clip_id,
+                    duration_ticks: 3840,
+                    fade_in_ticks: Some(fade_in),
+                    fade_out_ticks: Some(fade_out),
+                    ..ClipPlacement::default()
+                },
+            );
+            placement_ids.push(placement_id);
+        }
+        project.tracks.insert(track_id, track);
+        (project, track_id, placement_ids[0], placement_ids[1])
+    }
+
+    fn compiled_fades(
+        project: &YebanProjectV1,
+        track_id: EntityId,
+        ops: &serde_json::Value,
+    ) -> Vec<(Option<u64>, Option<u64>)> {
+        let parsed = parse_ops(ops).expect("fade op 必须可解析");
+        compile(project, &track_id, &EntityId::default(), &parsed)
+            .expect("fade op 必须可编译")
+            .iter()
+            .map(|op| match op {
+                Op::SetClipPlacementFade {
+                    new_fade_in_ticks,
+                    new_fade_out_ticks,
+                    ..
+                } => (*new_fade_in_ticks, *new_fade_out_ticks),
+                other => panic!("unexpected op: {other:?}"),
+            })
+            .collect()
+    }
+
+    #[test]
+    fn batch_fade_in_only_keeps_each_placements_fade_out() {
+        let (project, track_id, first, second) = project_with_fades();
+        let fades = compiled_fades(
+            &project,
+            track_id,
+            &json!([{
+                "kind": "setClipPlacementFade",
+                "trackId": track_id.to_canonical_string(),
+                "placementIds": [first.to_canonical_string(), second.to_canonical_string()],
+                "fadeInTicks": 120
+            }]),
+        );
+        assert_eq!(fades, vec![(Some(120), Some(200)), (Some(120), Some(400))]);
+    }
+
+    #[test]
+    fn explicit_null_clears_one_side_and_double_null_clears_both() {
+        let (project, track_id, first, _) = project_with_fades();
+        let one = compiled_fades(
+            &project,
+            track_id,
+            &json!([{
+                "kind": "setClipPlacementFade",
+                "trackId": track_id.to_canonical_string(),
+                "placementId": first.to_canonical_string(),
+                "fadeOutTicks": null
+            }]),
+        );
+        assert_eq!(one, vec![(Some(100), None)]);
+        let both = compiled_fades(
+            &project,
+            track_id,
+            &json!([{
+                "kind": "setClipPlacementFade",
+                "trackId": track_id.to_canonical_string(),
+                "placementId": first.to_canonical_string(),
+                "fadeInTicks": null,
+                "fadeOutTicks": null
+            }]),
+        );
+        assert_eq!(both, vec![(None, None)]);
+        // null 清除必须披露：单侧与双侧计数、被清除侧分开报。
+        let parsed = parse_ops(&json!([{
+            "kind": "setClipPlacementFade",
+            "trackId": track_id.to_canonical_string(),
+            "placementId": first.to_canonical_string(),
+            "fadeInTicks": null,
+            "fadeOutTicks": null
+        }]))
+        .expect("双 null 可解析");
+        let warnings = clip_placement_fade_clear_warnings(&project, &parsed);
+        assert_eq!(warnings.len(), 1);
+        assert_eq!(warnings[0]["code"], json!("clipPlacementFadeCleared"));
+        assert_eq!(warnings[0]["clearedCount"], json!(2));
+        assert_eq!(warnings[0]["fadeInClearedCount"], json!(1));
+        assert_eq!(warnings[0]["fadeOutClearedCount"], json!(1));
+        assert_eq!(warnings[0]["placementCount"], json!(1));
+        // 只设值/省略不报清除。
+        let parsed = parse_ops(&json!([{
+            "kind": "setClipPlacementFade",
+            "trackId": track_id.to_canonical_string(),
+            "placementId": first.to_canonical_string(),
+            "fadeInTicks": 120
+        }]))
+        .expect("单侧设值可解析");
+        assert!(clip_placement_fade_clear_warnings(&project, &parsed).is_empty());
+    }
+
+    #[test]
+    fn omitting_both_fade_fields_is_rejected_loudly() {
+        let (_, track_id, first, _) = project_with_fades();
+        let fault = parse_ops(&json!([{
+            "kind": "setClipPlacementFade",
+            "trackId": track_id.to_canonical_string(),
+            "placementId": first.to_canonical_string()
+        }]))
+        .expect_err("两侧都省略是空操作，必须拒绝");
+        assert!(
+            format!("{fault:?}").contains("clipPlacementFadeNoFields"),
+            "错误原因必须点名 clipPlacementFadeNoFields: {fault:?}"
+        );
     }
 }
 

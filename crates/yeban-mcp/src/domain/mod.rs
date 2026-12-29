@@ -4880,6 +4880,9 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         notes::reject_duplicate_routing_gains(&note_ops)?;
         notes::reject_conflicting_pitch_shape_writes(&note_ops)?;
         transform_warnings = notes::pitch_transform_summaries(project, &clip_id, &note_ops)?;
+        transform_warnings.extend(notes::clip_placement_fade_clear_warnings(
+            project, &note_ops,
+        ));
         let mut deleted_history_cache: Option<BTreeSet<(EntityId, EntityId)>> = None;
         let (compiled, echoes, sim) = notes::compile_with_param_echoes_and_sim(
             project,

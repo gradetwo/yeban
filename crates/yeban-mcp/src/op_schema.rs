@@ -1136,8 +1136,8 @@ pub fn ops_items() -> Value {
             ),
             op(
                 "setClipPlacementFade",
-                "整体替换一条已有音频摆放的淡入/淡出（两个值都必须给，`null` = 该端不淡；保留 placementId，只适用于音频片段）",
-                &["kind", "trackId", "fadeInTicks", "fadeOutTicks"],
+                "部分更新一条已有音频摆放的淡入/淡出（省略一侧 = 保留该摆放该侧现值，批量只调一侧无需全量读回；`null` = 清除该侧淡化，响应 warnings 以 `clipPlacementFadeCleared` 披露被清除侧与计数；两侧都省略拒绝；保留 placementId，只适用于音频片段）",
+                &["kind", "trackId"],
                 json!({
                     "kind": kind("setClipPlacementFade"),
                     "trackId": id("摆放所在的音轨身份"),
@@ -1150,12 +1150,12 @@ pub fn ops_items() -> Value {
                     "fadeInTicks": {
                         "type": ["integer", "null"],
                         "minimum": 0,
-                        "description": "新淡入（tick；`null` = 不淡入；`0` 由模型 `ClipFadeOutOfRange` 拒绝；必填）",
+                        "description": "新淡入（tick；省略 = 保留现值；`null` = 清除淡入并在 warnings 披露；`0` 由模型 `ClipFadeOutOfRange` 拒绝）",
                     },
                     "fadeOutTicks": {
                         "type": ["integer", "null"],
                         "minimum": 0,
-                        "description": "新淡出（tick；`null` = 不淡出；`0` 由模型 `ClipFadeOutOfRange` 拒绝；必填）",
+                        "description": "新淡出（tick；省略 = 保留现值；`null` = 清除淡出并在 warnings 披露；`0` 由模型 `ClipFadeOutOfRange` 拒绝）",
                     },
                 }),
                 true,
