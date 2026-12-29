@@ -3,7 +3,7 @@
 
 > 规范 ID：`MCP-TOOL-EXT-RENDER-MASTER-START` · 作用域：`app:admin` · 副作用：`disk` · 分发类别：长任务类 · 幂等：是 · dryRun：支持
 
-启动**异步**母带渲染并立即返回 `renderId`；参数与 `yeban_render_master` 完全一致。渲染在后台执行同一份 `render::build` ＋ 原子落盘，因此 `done` 的 `result` 与同步渲染同路径、同 `sha256` / `masterDigest`。⭐ `contributions:true` 的成本 = 1 次基线 ＋ 每条未静音非 master 轨各 1 次额外整曲渲染（`1 + N`），启动响应与状态查询都带 `contributions.extraRenders` / `mode` / `costNote`，阶段为 `master` → `contributions` → `writing`。客户端超时后用 `yeban_render_master_status` 续查，⛔ 不靠 timeout 猜。
+启动**异步**母带渲染并立即返回 `renderId`；同时渲染数有界（可用并行度留一核、夹 1..=4），超出者 FIFO 排队，响应带 `queue{limit,running,queued,position}`（position 0=下一个放行），排队时 `phase=queued`；参数与 `yeban_render_master` 完全一致。渲染在后台执行同一份 `render::build` ＋ 原子落盘，因此 `done` 的 `result` 与同步渲染同路径、同 `sha256` / `masterDigest`。⭐ `contributions:true` 的成本 = 1 次基线 ＋ 每条未静音非 master 轨各 1 次额外整曲渲染（`1 + N`），启动响应与状态查询都带 `contributions.extraRenders` / `mode` / `costNote`，阶段为 `master` → `contributions` → `writing`。客户端超时后用 `yeban_render_master_status` 续查，⛔ 不靠 timeout 猜。
 
 ## 参数
 
