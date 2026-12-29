@@ -860,6 +860,9 @@ pub fn project_view(project: &YebanProjectV1, fields: &[String]) -> Result<Value
         time_signature_map_points_value(&project.time_signature_map),
     );
     add_placement_id_aliases(&mut object);
+    if let Some(tracks_val) = object.get_mut("tracks") {
+        sort_automation_points_on_tracks(tracks_val);
+    }
     if fields.is_empty() {
         return Ok(Value::Object(object));
     }
@@ -1067,6 +1070,7 @@ fn project_view_sparse_direct(project: &YebanProjectV1, fields: &[String]) -> Re
             "tracks" => {
                 let mut tracks_val = to_val(&project.tracks)?;
                 add_placement_id_aliases_on_tracks(&mut tracks_val);
+                sort_automation_points_on_tracks(&mut tracks_val);
                 out.insert("tracks".to_owned(), tracks_val);
             }
             "track_order" => {
@@ -1264,6 +1268,47 @@ fn ensure_object_slot<'a>(
         .expect("just ensured Value::Object")
 }
 
+/// 把查询视图里每条 automation lane 的 `points` 从内部 `EntityId` map 序
+/// （JSON 对象、键序即 id 序）改写为 `(tick, id)` 升序数组，与
+/// `yeban_edit_automation` 的 `lane.points` 回读逐点一致
+/// （T-FIX-2020323 / ISS-MY8FW468-7046F2）。只动读面投影，
+/// 不改存档格式与点身份语义；点对象本身原样搬移、不克隆。
+fn sort_automation_points_on_tracks(tracks_val: &mut Value) {
+    let Some(tracks) = tracks_val.as_object_mut() else {
+        return;
+    };
+    for track in tracks.values_mut() {
+        let Some(lanes) = track
+            .get_mut("automation_lanes")
+            .and_then(Value::as_array_mut)
+        else {
+            continue;
+        };
+        for lane in lanes {
+            let Some(points) = lane.get_mut("points").filter(|p| p.is_object()) else {
+                continue;
+            };
+            let Value::Object(map) = std::mem::take(points) else {
+                unreachable!("points checked as object above");
+            };
+            let mut sorted: Vec<Value> = map.into_values().collect();
+            sorted.sort_by(|a, b| {
+                a["tick"]
+                    .as_u64()
+                    .unwrap_or_default()
+                    .cmp(&b["tick"].as_u64().unwrap_or_default())
+                    .then_with(|| {
+                        a["id"]
+                            .as_str()
+                            .unwrap_or_default()
+                            .cmp(b["id"].as_str().unwrap_or_default())
+                    })
+            });
+            *points = Value::Array(sorted);
+        }
+    }
+}
+
 /// 给查询视图里每条摆放对象补 `placement_id`（= `id` 的别名）。
 fn add_placement_id_aliases(object: &mut Map<String, Value>) {
     if let Some(tracks_val) = object.get_mut("tracks") {
@@ -1420,5 +1465,93 @@ mod selector_tests {
         let data = project_view(&project, &query.fields).expect("sparse view");
         assert_eq!(data["tempo_map_points"].as_array().unwrap().len(), 3);
         assert_eq!(data["tempo_map_points"][0]["tick"], 1_440);
+    }
+
+    /// T-FIX-2020323 / ISS-MY8FW468-7046F2：query tracks 的 automation points
+    /// 必须按 `(tick, id)` 升序数组输出，与 edit_automation 的 lane.points
+    /// （`points_in_tick_order`）逐点一致，不能按内部 EntityId map 序。
+    #[test]
+    fn tracks_automation_points_are_tick_sorted_like_edit_automation() {
+        use yeban_model::{
+            AutomationLane, AutomationPoint, AutomationTarget, CurveType, EntityId, TrackV3,
+        };
+        let id = |n: u64| format!("{n:026}").parse::<EntityId>().expect("entity id");
+        let track_id = id(9_999);
+        // 1000 点：id 升序恰与 tick 升序相反。
+        let mut volume = AutomationLane::implicit(AutomationTarget::TrackVolume { track_id });
+        for i in 0..1000_u64 {
+            let point_id = id(1000 - i);
+            volume.points.insert(
+                point_id,
+                AutomationPoint {
+                    id: point_id,
+                    tick: i * 10,
+                    value: i as f32,
+                    curve: CurveType::Linear,
+                },
+            );
+        }
+        // 同 tick 多点：id 次序定序。
+        let mut pan = AutomationLane::implicit(AutomationTarget::TrackPan { track_id });
+        for n in [2003_u64, 2001, 2002] {
+            pan.points.insert(
+                id(n),
+                AutomationPoint {
+                    id: id(n),
+                    tick: 480,
+                    value: n as f32,
+                    curve: CurveType::Hold,
+                },
+            );
+        }
+        let expected: Vec<Value> = [&volume, &pan]
+            .iter()
+            .map(|lane| serde_json::to_value(lane.points_in_tick_order()).expect("points json"))
+            .collect();
+        let mut track = TrackV3 {
+            id: track_id,
+            ..TrackV3::default()
+        };
+        track.automation_lanes.insert(volume.target, volume);
+        track.automation_lanes.insert(pan.target, pan);
+        let mut project = YebanProjectV1::default();
+        project.tracks.insert(track_id, track);
+
+        for fields in [vec!["tracks".to_owned()], Vec::new()] {
+            let data = project_view(&project, &fields).expect("tracks view");
+            let lanes = data["tracks"][track_id.to_canonical_string()]["automation_lanes"]
+                .as_array()
+                .expect("automation_lanes array")
+                .clone();
+            assert_eq!(lanes.len(), 2);
+            for (lane, want) in lanes.iter().zip(&expected) {
+                assert_eq!(
+                    &lane["points"], want,
+                    "points must match edit_automation order"
+                );
+            }
+            let ticks: Vec<u64> = lanes[0]["points"]
+                .as_array()
+                .expect("points array")
+                .iter()
+                .map(|p| p["tick"].as_u64().expect("tick"))
+                .collect();
+            assert!(
+                ticks.windows(2).all(|w| w[0] < w[1]),
+                "ticks strictly ascending"
+            );
+            // 重复调用稳定。
+            let again = project_view(&project, &fields).expect("tracks view again");
+            assert_eq!(again["tracks"], data["tracks"]);
+        }
+        // 只改读面投影：存档往返（模型 serde）不丢点。
+        let saved = serde_json::to_string(&project).expect("serialize project");
+        let loaded: YebanProjectV1 = serde_json::from_str(&saved).expect("deserialize project");
+        let counts: Vec<usize> = loaded.tracks[&track_id]
+            .automation_lanes
+            .values()
+            .map(|lane| lane.points.len())
+            .collect();
+        assert_eq!(counts, vec![1000, 3]);
     }
 }

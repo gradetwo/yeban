@@ -34,6 +34,9 @@ use super::project_create::{TIME_SIGNATURE_PARAM, parse_time_signature};
 /// `create: true` 且没给 `clipName` 时的片段名（**不是**身份，只是给人看的标签）。
 pub const DEFAULT_NEW_CLIP_NAME: &str = "Clip";
 
+/// `yeban_edit_notes` 乐观并发护栏参数名（`yeban_query_project` 的 `snapshotRevision` 可作别名传入）。
+pub const EXPECTED_REVISION_PARAM: &str = "expectedRevision";
+
 /// 材料创建形态的开关实参名（`arguments.create`，缺省 `false` = 旧行为）。
 pub const CREATE_PARAM: &str = "create";
 

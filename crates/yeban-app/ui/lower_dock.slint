@@ -6,6 +6,100 @@ import { AssetPoolPanel } from "console/asset_pool_panel.slint";
 import { HFader } from "controls/fader.slint";
 import { Knob } from "controls/knob.slint";
 
+component DeviceParamEditorRow inherits HorizontalLayout {
+    in property <string> element-id;
+    in property <string> label;
+    in property <string> value-text;
+    in property <float> value;
+    in property <float> minimum;
+    in property <float> maximum;
+    callback committed(float);
+    height: 20px;
+    spacing: 6px;
+    Knob {
+        width: 18px;
+        height: 18px;
+        value: root.value;
+        minimum: root.minimum;
+        maximum: root.maximum;
+        a11y-id: root.element-id;
+        a11y-label: root.label;
+        a11y-value: root.value-text;
+        committed(v) => { root.committed(v); }
+    }
+    Text {
+        text: root.label;
+        width: 140px;
+        font-family: Tokens.font-mono;
+        font-size: 10px;
+        color: Tokens.skin-text-strong;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+    Text {
+        text: root.value-text;
+        horizontal-stretch: 1;
+        font-family: Tokens.font-mono;
+        font-size: 10px;
+        color: Tokens.skin-text-body;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+}
+
+component DeviceGateModeRow inherits HorizontalLayout {
+    in property <string> id-prefix;
+    in property <float> value;
+    callback committed(float);
+    height: 20px;
+    spacing: 6px;
+    Text {
+        text: @tr("工作模式");
+        width: 140px;
+        font-family: Tokens.font-mono;
+        font-size: 10px;
+        color: Tokens.skin-text-strong;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+    for mode-label[mi] in ["Gate", "Expander", "Ducker"] : Rectangle {
+        width: 70px;
+        height: 20px;
+        border-radius: 3px;
+        border-width: 1px;
+        border-color: Tokens.line;
+        background: Math.round(root.value) == mi ? Tokens.accent : Tokens.bg-shell;
+        accessible-role: button;
+        accessible-id: root.id-prefix + mi;
+        accessible-label: @tr("切换到 {} 模式", mode-label);
+        accessible-checkable: true;
+        accessible-checked: Math.round(root.value) == mi;
+        accessible-action-default => { root.committed(mi * 1.0); }
+        Text {
+            text: mode-label;
+            font-family: Tokens.font-ui;
+            font-size: 9.5px;
+            font-weight: 600;
+            color: Tokens.skin-text-strong;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+        mode_touch := TouchArea {
+            mouse-cursor: MouseCursor.pointer;
+            clicked => { root.committed(mi * 1.0); }
+        }
+    }
+    Text {
+        text: Math.round(root.value) == 0 ? "Gate" : (Math.round(root.value) == 1 ? "Expander" : "Ducker");
+        horizontal-stretch: 1;
+        font-family: Tokens.font-mono;
+        font-size: 10px;
+        color: Tokens.skin-text-body;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+}
+
 export component UnifiedLowerDock inherits Rectangle {
     in-out property <string> active-tab: "devices"; // "devices" | "mixer" | "pianoroll" | "stacked" | "routing"
     out property <length> velocity-lane-top: root.active-tab == "pianoroll" ? roll.velocity-lane-top : 0px;
@@ -35,6 +129,8 @@ export component UnifiedLowerDock inherits Rectangle {
     callback master-meter-over-click();
     in-out property <int> selected-track-id: 1;
     in-out property <[string]> device-names: [];
+    in-out property <[bool]> device-instrument-flags: [];
+    in-out property <int> device-param-editor-slot: -1;
     in-out property <[string]> device-curve-svgs: [];
     in-out property <[string]> device-ids: [];
     in-out property <[bool]> device-bypassed: [];
@@ -920,7 +1016,6 @@ export component UnifiedLowerDock inherits Rectangle {
 
             if root.active-tab == "stacked" || root.active-tab == "devices" : HorizontalLayout {
                 spacing: 8px;
-                alignment: start;
 
                 dock_send_panel := Flickable {
                     property <length> routing-button-width: 88px;
@@ -1669,7 +1764,8 @@ export component UnifiedLowerDock inherits Rectangle {
                                 width: 240px;
                                 height: parent.height;
                                 visible: self.shown;
-                                if self.shown : Rectangle {
+                                if self.shown : dev_card := Rectangle {
+                                    property <bool> is-instrument-device: idx >= root.device-instrument-flags.length || root.device-instrument-flags[idx];
                                     accessible-role: list-item;
                                     accessible-id: "device-" + idx + "-card";
                                     accessible-label: dev_name;
@@ -2110,7 +2206,7 @@ export component UnifiedLowerDock inherits Rectangle {
                                     HorizontalLayout {
                                         spacing: 4px;
                                         alignment: start;
-                                        for ep in root.device-extra-params[idx] : Rectangle {
+                                        for ep[ep_idx] in root.device-extra-params[idx] : Rectangle {
                                             width: 70px;
                                             height: 58px;
                                             background: Tokens.bg-lane2;
@@ -2129,6 +2225,7 @@ export component UnifiedLowerDock inherits Rectangle {
                                                         value: ep.value;
                                                         minimum: ep.minimum;
                                                         maximum: ep.maximum;
+                                                        a11y-id: "device-" + idx + "-extra-param-" + ep_idx + "-knob";
                                                         a11y-label: ep.label;
                                                         a11y-value: ep.value_text;
                                                         committed(v) => {
@@ -2228,12 +2325,24 @@ export component UnifiedLowerDock inherits Rectangle {
                                         border-radius: 3px;
                                         border-width: 1px;
                                         border-color: Tokens.line;
-                                        width: 64px;
+                                        width: 76px;
                                         height: 26px;
+                                        accessible-role: button;
+                                        accessible-id: dev_card.is-instrument-device ? "device-" + idx + "-switch-button" : "device-" + idx + "-params-button";
+                                        accessible-label: dev_card.is-instrument-device ? @tr("切换轨道音色或插入设备") : @tr("展开设备全部参数");
+                                        accessible-action-default => {
+                                            if dev_card.is-instrument-device {
+                                                root.dock-instrument-target-id = root.selected-track-id;
+                                                root.dock-instrument-menu-open = true;
+                                            } else {
+                                                root.dock-instrument-menu-open = false;
+                                                root.device-param-editor-slot = idx;
+                                            }
+                                        }
                                         HorizontalLayout {
                                             alignment: center;
                                             Text {
-                                                text: @tr("切换");
+                                                text: dev_card.is-instrument-device ? @tr("切换") : @tr("全部参数");
                                                 font-family: Tokens.font-ui;
                                                 font-size: 10px;
                                                 font-weight: 600;
@@ -2244,8 +2353,13 @@ export component UnifiedLowerDock inherits Rectangle {
                                         dev_swap_touch := TouchArea {
                                             mouse-cursor: MouseCursor.pointer;
                                             clicked => {
-                                                root.dock-instrument-target-id = root.selected-track-id;
-                                                root.dock-instrument-menu-open = true;
+                                                if dev_card.is-instrument-device {
+                                                    root.dock-instrument-menu-open = true;
+                                                    root.dock-instrument-target-id = root.selected-track-id;
+                                                } else {
+                                                    root.dock-instrument-menu-open = false;
+                                                    root.device-param-editor-slot = idx;
+                                                }
                                             }
                                         }
                                     }
@@ -4722,4 +4836,148 @@ export component UnifiedLowerDock inherits Rectangle {
             }
         }
     }
+    // 设备卡全部参数编辑面：效果器页脚的「全部参数」打开这里而不是轨道音色菜单。
+    // 单列 10 行（每行 22px）在默认 320px Dock 内完整可见；更矮时纵向滚动，150% 不裁切。
+    if root.device-param-editor-slot >= 0
+        && root.device-param-editor-slot < root.device-names.length
+        && root.device-param-editor-slot < root.device-params.length
+        && root.device-param-editor-slot < root.device-extra-params.length : Rectangle {
+        z: 9500;
+        x: 8px;
+        y: 8px;
+        width: parent.width - 16px;
+        height: Math.max(120px, parent.height - 16px);
+        background: Tokens.bg-panel;
+        border-radius: 6px;
+        border-width: 1px;
+        border-color: Tokens.accent;
+        drop-shadow-blur: 16px;
+        drop-shadow-color: Tokens.skin-scrim;
+        accessible-role: region;
+        accessible-id: "device-param-editor";
+        accessible-label: @tr("设备全部参数：{}", root.device-names[root.device-param-editor-slot]);
+
+        Rectangle {
+            x: 8px;
+            y: 6px;
+            width: parent.width - 16px;
+            height: 24px;
+            background: transparent;
+            HorizontalLayout {
+                spacing: 8px;
+                Text {
+                    text: @tr("全部参数 · {}", root.device-names[root.device-param-editor-slot]);
+                    font-family: Tokens.font-ui;
+                    font-size: 11px;
+                    font-weight: 600;
+                    color: Tokens.accent;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                    overflow: elide;
+                }
+                Text {
+                    text: @tr("修改即写入工程与 DSP");
+                    font-family: Tokens.font-mono;
+                    font-size: 9px;
+                    color: Tokens.skin-text-dim;
+                    vertical-alignment: center;
+                }
+                Rectangle {
+                    width: 56px;
+                    height: 24px;
+                    border-radius: 3px;
+                    background: editor_close_touch.has-hover ? Tokens.accent.with-alpha(0.22) : Tokens.bg-shell;
+                    border-width: 1px;
+                    border-color: Tokens.line;
+                    accessible-role: button;
+                    accessible-id: "device-param-editor-close";
+                    accessible-label: @tr("关闭设备参数面板");
+                    accessible-action-default => { root.device-param-editor-slot = -1; }
+                    Text {
+                        text: @tr("关闭");
+                        font-family: Tokens.font-ui;
+                        font-size: 10px;
+                        font-weight: 600;
+                        color: Tokens.skin-text-body;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    editor_close_touch := TouchArea {
+                        mouse-cursor: MouseCursor.pointer;
+                        clicked => { root.device-param-editor-slot = -1; }
+                    }
+                }
+            }
+        }
+
+        editor_flick := Flickable {
+            x: 8px;
+            y: 36px;
+            width: parent.width - 16px;
+            height: parent.height - 44px;
+            content-width: self.width;
+            content-height: editor_rows.preferred-height;
+            interactive: self.content-height > self.height;
+            editor_rows := VerticalLayout {
+                x: 0px;
+                y: 0px;
+                width: parent.width;
+                height: self.preferred-height;
+                spacing: 1px;
+
+                if root.device-params[root.device-param-editor-slot].name != "" : DeviceParamEditorRow {
+                    element-id: "device-" + root.device-param-editor-slot + "-editor-param-0-knob";
+                    label: root.device-params[root.device-param-editor-slot].label;
+                    value-text: root.device-params[root.device-param-editor-slot].value_text;
+                    value: root.device-params[root.device-param-editor-slot].value;
+                    minimum: root.device-params[root.device-param-editor-slot].minimum;
+                    maximum: root.device-params[root.device-param-editor-slot].maximum;
+                    committed(v) => {
+                        root.device-param-commit(
+                            root.device-params[root.device-param-editor-slot].device_id,
+                            root.device-params[root.device-param-editor-slot].name,
+                            v,
+                        );
+                    }
+                }
+                if root.device-params[root.device-param-editor-slot].second_name != "" : DeviceParamEditorRow {
+                    element-id: "device-" + root.device-param-editor-slot + "-editor-param-1-knob";
+                    label: root.device-params[root.device-param-editor-slot].second_label;
+                    value-text: root.device-params[root.device-param-editor-slot].second_value_text;
+                    value: root.device-params[root.device-param-editor-slot].second_value;
+                    minimum: root.device-params[root.device-param-editor-slot].second_minimum;
+                    maximum: root.device-params[root.device-param-editor-slot].second_maximum;
+                    committed(v) => {
+                        root.device-param-commit(
+                            root.device-params[root.device-param-editor-slot].device_id,
+                            root.device-params[root.device-param-editor-slot].second_name,
+                            v,
+                        );
+                    }
+                }
+                for ep[ep_idx] in root.device-extra-params[root.device-param-editor-slot] : VerticalLayout {
+                    spacing: 0px;
+                    if ep.name == "gate_mode" : DeviceGateModeRow {
+                        id-prefix: "device-" + root.device-param-editor-slot + "-gate-mode-";
+                        value: ep.value;
+                        committed(v) => {
+                            root.device-param-commit(ep.device_id, ep.name, v);
+                        }
+                    }
+                    if ep.name != "gate_mode" : DeviceParamEditorRow {
+                        element-id: "device-" + root.device-param-editor-slot + "-editor-param-" + (ep_idx + 2) + "-knob";
+                        label: ep.label;
+                        value-text: ep.value_text;
+                        value: ep.value;
+                        minimum: ep.minimum;
+                        maximum: ep.maximum;
+                        committed(v) => {
+                            root.device-param-commit(ep.device_id, ep.name, v);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
 }

@@ -216,6 +216,7 @@ fn register_static_elements(registry: &mut ElementRegistry) {
                 ("diagnostics-export-action", Button, "导出工程诊断报告包"),
                 ("ai-rail-musical-pr-button", Button, "打开 AI 编曲提案审核抽屉"),
                 ("module-receipt-line", Banner, "上一步操作的结果"),
+                ("module-receipt-text", Text, "上一步操作的结果文字"),
                 ("module-receipt-dismiss", Button, "收起这条提示"),
                 ("module-receipt-place-current", Button, "放到当前音频轨"),
                 ("module-receipt-place-new-track", Button, "新建音频轨并放到播放头"),

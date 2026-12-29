@@ -622,7 +622,11 @@ fn op_is_applied(op: &Op, doc: &YebanProjectV1) -> bool {
 /// 推导时一律按"未应用"计（登记口径见九语手册 ch02 撤销节）。
 fn op_applied_state_is_indeterminate(op: &Op) -> bool {
     match op {
-        Op::Batch { ops, .. } => ops.iter().any(op_applied_state_is_indeterminate),
+        // 空 Batch（提案目标已被主线达成、合并无 op 施加）应用态不可判定：
+        // 判为已应用会让 undo 后的 redo 恒 cursorProjectMismatch。
+        Op::Batch { ops, .. } => {
+            ops.is_empty() || ops.iter().any(op_applied_state_is_indeterminate)
+        }
         Op::MoveNote {
             from_start_tick,
             from_pitch,
@@ -747,6 +751,23 @@ fn commit_with(
             graph.depth_of(&head).map_err(model_refusal)? + 1
         }
     };
+    // 合并父去重：与第一父（分支头 / fork 点）相同、重复、或不在图谱中
+    // （旧存档恢复的提案头被裁剪）的父提交会让 append_merge 恒
+    // OpStateMismatch（ISS-MY86IEG4-D75BAD）；剔除后无有效合并父时
+    // 退化为普通 append，提案内容仍按 op 施加。
+    let first_parent = match &fork_from {
+        Some(from) => Some(*from),
+        None => state.head(graph).ok(),
+    };
+    let mut effective_parents: Vec<EntityId> = Vec::new();
+    for parent in merge_parents {
+        if Some(*parent) != first_parent
+            && !effective_parents.contains(parent)
+            && graph.commit(parent).is_ok()
+        {
+            effective_parents.push(*parent);
+        }
+    }
     batch.apply(project).map_err(model_refusal)?;
     let stamped = vec![StampedOp::new(request.origin, request.now_ms, batch)];
     let mut draft = CommitDraft::new(
@@ -764,11 +785,11 @@ fn commit_with(
         // T-FIX-2019976：撤销后合并提案时 fork 与 merge 同时发生，
         // 合并父必须一并落图谱，不得在 fork 路径上静默丢弃。
         Some(from) => graph
-            .fork_anonymous(&from, draft, merge_parents)
+            .fork_anonymous(&from, draft, &effective_parents)
             .map(|(branch, id)| (Some(branch), id)),
         None if graph.commit_count() == 0 => graph.genesis(draft).map(|id| (None, id)),
-        None if !merge_parents.is_empty() => graph
-            .append_merge(draft, merge_parents)
+        None if !effective_parents.is_empty() => graph
+            .append_merge(draft, &effective_parents)
             .map(|id| (None, id)),
         None => graph.append(draft).map(|id| (None, id)),
     };

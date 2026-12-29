@@ -31,6 +31,7 @@ pub mod phase_align_auto;
 pub mod preset;
 pub mod project_create;
 pub mod proposal;
+mod proposal_rebase;
 pub mod record_wav;
 pub mod render;
 pub mod render_clip_math;
@@ -2873,114 +2874,51 @@ fn require_active(domain: &Domain) -> Result<&YebanProjectV1, Fault> {
     domain.active_project().ok_or_else(no_active_project)
 }
 
-/// 提案的 `Op::Batch`（合并与预览共用同一份构造）。
-fn merge_batch(proposal: &Proposal, description: &str) -> Op {
-    Op::Batch {
-        ops: proposal
-            .ops
-            .iter()
-            .map(|stamped| stamped.op.clone())
-            .collect(),
-        description: description.to_owned(),
-    }
+/// 提案基线是否已移动（合并 / 预览 / 列表 / 试听共用同一定义）：
+/// 分支头变化，或撤销游标步数偏离创建时记录。undo/redo 只移动游标
+/// 不移动分支头，只看头会漏报；只看 `undone > 0` 又会在提案本就
+/// 建在撤销态、或保存重开后误报（ISS-MY7O052D-DB6B57）。
+fn proposal_base_moved(domain: &Domain, record: &Proposal) -> bool {
+    domain.active_head() != Some(record.base_commit)
+        || domain.undo_display().undone != record.base_undone
 }
 
-/// 把提案 op 重放到**当前**主线基线（`base_moved` 时）：
-/// - `InsertDevice` 的旧 slot 会按提案当时链长回放并挤到主线新设备前面
-///   （ISS-MY7QNZO0-6ECF04）；基线已移动时改为按当前链长追加到链尾并披露。
-/// - `SetTrackPreset` 的 `previous` 快照是提案时的状态；基线移动后主线可能新绑了
-///   sampler，快照若仍记 `None`，之后 `preset_bypass` 会把该绑定静默清掉
-///   （ISS-MY7TDE22-3FE98A）。合并时把当前 sampler 补进快照，保证旁通可恢复。
-fn rebase_merge_ops(
-    current: &YebanProjectV1,
-    snapshot: &Proposal,
+/// 提案真冲突的故障：自带终态引导。原样重放 merge/audition 只会再次
+/// 冲突，nextStep 必须指向查状态 + 拒绝重提，绝不回指同一提案重试
+/// （T-FIX-2020273 的 nextStep 重放成环）。
+fn proposal_conflict_fault(
+    proposal_id: EntityId,
     base_moved: bool,
-) -> (Vec<Op>, Vec<Value>) {
-    let raw: Vec<Op> = snapshot
-        .ops
-        .iter()
-        .map(|stamped| stamped.op.clone())
-        .collect();
-    if !base_moved {
-        return (raw, Vec::new());
-    }
-    let mut lengths: BTreeMap<EntityId, usize> = current
-        .tracks
-        .iter()
-        .map(|(id, track)| (*id, track.devices.len()))
-        .collect();
-    let mut warnings = Vec::new();
-    let mut out = Vec::with_capacity(raw.len());
-    for mut op in raw {
-        match &mut op {
-            Op::InsertDevice {
-                track_id,
-                slot_index,
-                device,
-            } => {
-                let len = lengths.entry(*track_id).or_insert(0);
-                let proposed_slot = *slot_index;
-                *slot_index = *len;
-                *len = len.saturating_add(1);
-                if proposed_slot != *slot_index {
-                    warnings.push(serde_json::json!({
-                        "code": "proposalInsertDeviceAppended",
-                        "trackId": track_id.to_canonical_string(),
-                        "deviceId": device.id.to_canonical_string(),
-                        "deviceName": device.name,
-                        "proposalSlot": proposed_slot,
-                        "appliedSlot": *slot_index,
-                        "hint": "提案创建后主线设备链已变化：合并时该设备追加到当前链尾，不再按旧 slot 插入并挤开主线新增设备；若必须放在特定位置请撤销后按当前链重提提案",
-                    }));
-                }
-            }
-            Op::RemoveDevice { track_id, .. } => {
-                if let Some(len) = lengths.get_mut(track_id) {
-                    *len = len.saturating_sub(1);
-                }
-            }
-            Op::SetTrackPreset {
-                track_id,
-                new_preset: Some(state),
-                ..
-            } => {
-                if let Some(track) = current.tracks.get(track_id)
-                    && let Some(previous) = state.previous.as_mut()
-                    && previous.sampler != track.sampler
-                {
-                    let old_sampler = previous.sampler.clone();
-                    previous.sampler = track.sampler.clone();
-                    warnings.push(serde_json::json!({
-                        "code": "presetSnapshotSamplerUpdated",
-                        "trackId": track_id.to_canonical_string(),
-                        "oldSnapshotSampler": old_sampler,
-                        "mergeTimeSampler": track.sampler,
-                        "hint": "提案创建后主线变更了该轨 sampler 绑定：合并已把当前绑定补进 previous 快照，preset_bypass 会保留/恢复它而不会静默清掉",
-                    }));
-                }
-            }
-            _ => {}
-        }
-        out.push(op);
-    }
-    (out, warnings)
+    failure: &yeban_model::ModelError,
+) -> Fault {
+    fault_json!(
+        conflict,
+        format!("提案无法合并到当前工程: {failure}"),
+        "proposalId": proposal_id.to_canonical_string(),
+        "baseCommitMoved": base_moved,
+        "model": format!("{failure:?}"),
+        "reason": "proposalConflict",
+        "hint": "主线已把提案目标改到与提案不同的值（真冲突）：原样重放 merge/audition 只会再次冲突。先用 yeban_list_proposals 核对 conflict/baseCommitMoved，再 yeban_reject_proposal 拒绝该提案并按当前工程状态重新提案；或先撤销造成冲突的主线编辑后重试合并",
+        "nextStep": {
+            "tool": "yeban_list_proposals",
+            "arguments": {},
+            "action": "核对该提案的 conflict/baseCommitMoved；确认真冲突后 reject 该提案并按当前状态重新提案，不要原样重试 merge",
+        },
+    )
 }
 
 /// 合并的**差异预览**本体（克隆体上跑 `Op::apply`，⛔ 不碰真实状态）。
 fn simulate_merge(domain: &Domain, snapshot: &Proposal) -> Result<Option<YebanProjectV1>, Fault> {
     let current = domain.active_project().ok_or_else(no_active_project)?;
-    let base_moved =
-        domain.undo_display().undone > 0 || domain.active_head() != Some(snapshot.base_commit);
-    let (ops, _) = rebase_merge_ops(current, snapshot, base_moved);
+    let base_moved = proposal_base_moved(domain, snapshot);
+    let (ops, _) = proposal_rebase::rebase_merge_ops(current, snapshot, base_moved);
     let mut simulated = current.clone();
     Op::Batch {
         ops,
         description: "dryRun".to_owned(),
     }
     .apply(&mut simulated)
-    .map_err(|failure| {
-        fault_json!(conflict, format!("提案无法合并到当前工程: {failure}"), "model": format!("{failure:?}"))
-    })?;
+    .map_err(|failure| proposal_conflict_fault(snapshot.id, base_moved, &failure))?;
     Ok(Some(simulated))
 }
 
@@ -4010,6 +3948,49 @@ fn plan_query(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     Ok(Plan::Query { data })
 }
 
+/// 音符批量变更的实测回执统计：去重到音符身份，区分实际变化与未变。
+#[derive(Clone, Debug, Default)]
+struct NoteMutationSummary {
+    /// 实际被新增/修改/删除的音符数（去重后）。
+    changed_note_count: usize,
+    /// 被本批音符 op 指向、但模拟前后完全相同的音符数（去重后）。
+    unchanged_note_count: usize,
+    /// 本批以 velocity 写入/新增的音符中，最终力度落在 MIDI 边界 0 或 127 的数量（去重后）。
+    clamped_note_count: usize,
+    /// 本批以 velocity 写入/新增的音符中，最终力度为 0（note-off / 无声）的数量（去重后）。
+    zero_velocity_count: usize,
+    /// 原有 velocity=0 的静音音符被本批改成 >0（复活）的数量（去重后）。
+    zero_velocity_revived_count: usize,
+    /// 被删除的音符身份（按 op 出现顺序，供回执截断展示）。
+    deleted_note_ids: Vec<String>,
+}
+
+impl NoteMutationSummary {
+    /// 把 velocity=0 的写入/新增与静音音符复活作为非阻断 warnings 响亮披露。
+    fn warnings(&self) -> Vec<Value> {
+        let mut warnings = Vec::new();
+        if self.zero_velocity_count > 0 {
+            warnings.push(serde_json::json!({
+                "code": "zeroVelocityNote",
+                "count": self.zero_velocity_count,
+                "severity": "warning",
+                "blocking": false,
+                "hint": "本批有音符最终 velocity=0；MIDI velocity=0 等于 note-off/不可闻，不是最弱可闻音。若要保留可闻请改为 >=1；若有意静音可忽略本提醒。"
+            }));
+        }
+        if self.zero_velocity_revived_count > 0 {
+            warnings.push(serde_json::json!({
+                "code": "zeroVelocityRevived",
+                "count": self.zero_velocity_revived_count,
+                "severity": "warning",
+                "blocking": false,
+                "hint": "本批把原本 velocity=0 的静音音符改成 >0，会让它们重新发声；这通常是客户端缩放 clamp(1,127,...) 的副作用，请确认是否有意。"
+            }));
+        }
+        warnings
+    }
+}
+
 /// 三个提案类工具共用的收尾：先模拟，再打包成 [`Plan::Propose`]。
 #[derive(Clone, Debug, Default)]
 struct ReceiptRequest {
@@ -4019,48 +4000,127 @@ struct ReceiptRequest {
     placement: Option<(EntityId, EntityId)>,
     /// 本次调用新加的音符（T-FIX-831：批量加音的折算 tick 在回执回显 ——
     added_notes: Vec<Value>,
-    /// Number of compiled note-level ops affecting notes in this call.
-    affected_note_count: usize,
-    /// Deleted note IDs from `Op::DeleteNote` (capped at 50 entries in receipt).
-    deleted_note_ids: Vec<String>,
+    /// 音符变更的去重统计（ISS-MY7V9EYB-3AC121 / ISS-MY7V9N8B-705A83）。
+    note_mutation: NoteMutationSummary,
 }
 
-/// Counts compiled note-level ops (recursing into `Op::Batch`) and collects deleted note IDs.
-fn note_mutation_receipts(compiled: &[Op]) -> (usize, Vec<String>) {
-    fn visit(op: &Op, affected: &mut usize, deleted: &mut Vec<String>) {
+/// 去重统计一批编译后 op 实际改动的音符，并收集删除身份与 velocity 边界/零值信号。
+fn note_mutation_summary(
+    project: &YebanProjectV1,
+    simulated: Option<&YebanProjectV1>,
+    compiled: &[Op],
+) -> NoteMutationSummary {
+    fn note_at(
+        project: &YebanProjectV1,
+        clip_id: EntityId,
+        clip_note_id: EntityId,
+    ) -> Option<&yeban_model::MidiNote> {
+        project
+            .clip_pool
+            .get(&clip_id)?
+            .content
+            .notes()?
+            .get(&clip_note_id)
+    }
+
+    fn visit(
+        op: &Op,
+        touched: &mut BTreeSet<(EntityId, EntityId)>,
+        velocity_targets: &mut BTreeSet<(EntityId, EntityId)>,
+        deleted: &mut Vec<String>,
+    ) {
         match op {
-            Op::AddNote { .. }
-            | Op::MoveNote { .. }
-            | Op::ModifyNoteVelocity { .. }
-            | Op::SetNoteTiming { .. }
-            | Op::SetNoteExpression { .. }
-            | Op::SetNotePitchShape { .. }
-            | Op::SetNotePitchBendPoint { .. } => {
-                *affected += 1;
+            Op::AddNote { clip_id, note, .. } => {
+                let key = (*clip_id, note.id);
+                touched.insert(key);
+                velocity_targets.insert(key);
             }
             Op::AddClip { clip } => {
                 if let Some(notes) = clip.content.notes() {
-                    *affected += notes.len();
+                    for note in notes.values() {
+                        let key = (clip.id, note.id);
+                        touched.insert(key);
+                        velocity_targets.insert(key);
+                    }
                 }
             }
-            Op::DeleteNote { note_id, .. } => {
-                *affected += 1;
+            Op::DeleteNote {
+                clip_id, note_id, ..
+            } => {
+                touched.insert((*clip_id, *note_id));
                 deleted.push(note_id.to_canonical_string());
+            }
+            Op::MoveNote {
+                clip_id, note_id, ..
+            }
+            | Op::SetNoteTiming {
+                clip_id, note_id, ..
+            }
+            | Op::SetNoteExpression {
+                clip_id, note_id, ..
+            }
+            | Op::SetNotePitchShape {
+                clip_id, note_id, ..
+            }
+            | Op::SetNotePitchBendPoint {
+                clip_id, note_id, ..
+            } => {
+                touched.insert((*clip_id, *note_id));
+            }
+            Op::ModifyNoteVelocity {
+                clip_id, note_id, ..
+            } => {
+                let key = (*clip_id, *note_id);
+                touched.insert(key);
+                velocity_targets.insert(key);
             }
             Op::Batch { ops, .. } => {
                 for inner in ops {
-                    visit(inner, affected, deleted);
+                    visit(inner, touched, velocity_targets, deleted);
                 }
             }
             _ => {}
         }
     }
-    let mut affected = 0usize;
-    let mut deleted = Vec::new();
+
+    let mut touched = BTreeSet::new();
+    let mut velocity_targets = BTreeSet::new();
+    let mut deleted_note_ids = Vec::new();
     for op in compiled {
-        visit(op, &mut affected, &mut deleted);
+        visit(
+            op,
+            &mut touched,
+            &mut velocity_targets,
+            &mut deleted_note_ids,
+        );
     }
-    (affected, deleted)
+    let mut summary = NoteMutationSummary {
+        deleted_note_ids,
+        ..NoteMutationSummary::default()
+    };
+    for key in touched {
+        let before = note_at(project, key.0, key.1);
+        let after = simulated.and_then(|sim| note_at(sim, key.0, key.1));
+        if before == after {
+            summary.unchanged_note_count += 1;
+        } else {
+            summary.changed_note_count += 1;
+        }
+        if velocity_targets.contains(&key)
+            && let Some(after_note) = after
+        {
+            if matches!(after_note.velocity, 0 | 127) {
+                summary.clamped_note_count += 1;
+            }
+            if after_note.velocity == 0 {
+                summary.zero_velocity_count += 1;
+            }
+            if before.is_some_and(|note| note.velocity == 0) && after_note.velocity > 0 {
+                summary.zero_velocity_revived_count += 1;
+            }
+        }
+    }
+    summary
 }
 
 /// 从**已编译**的 `Op` 里取本次新加音符的回执（T-FIX-831）。
@@ -4169,16 +4229,37 @@ fn build_clip_receipt(project: &YebanProjectV1, request: ReceiptRequest) -> Valu
         receipt.insert("addedNotes".to_owned(), Value::Array(request.added_notes));
     }
     const MAX_DELETED_NOTE_IDS: usize = 50;
+    let mutation = request.note_mutation;
     receipt.insert(
         "affectedNoteCount".to_owned(),
-        Value::from(request.affected_note_count),
+        Value::from(mutation.changed_note_count),
+    );
+    receipt.insert(
+        "changedNoteCount".to_owned(),
+        Value::from(mutation.changed_note_count),
+    );
+    receipt.insert(
+        "unchangedNoteCount".to_owned(),
+        Value::from(mutation.unchanged_note_count),
+    );
+    receipt.insert(
+        "clampedNoteCount".to_owned(),
+        Value::from(mutation.clamped_note_count),
+    );
+    receipt.insert(
+        "zeroVelocityCount".to_owned(),
+        Value::from(mutation.zero_velocity_count),
+    );
+    receipt.insert(
+        "zeroVelocityRevivedCount".to_owned(),
+        Value::from(mutation.zero_velocity_revived_count),
     );
     receipt.insert(
         "deletedNoteCount".to_owned(),
-        Value::from(request.deleted_note_ids.len()),
+        Value::from(mutation.deleted_note_ids.len()),
     );
-    if !request.deleted_note_ids.is_empty() {
-        let ids: Vec<Value> = request
+    if !mutation.deleted_note_ids.is_empty() {
+        let ids: Vec<Value> = mutation
             .deleted_note_ids
             .into_iter()
             .take(MAX_DELETED_NOTE_IDS)
@@ -4266,6 +4347,7 @@ fn propose_draft_impl(
             description,
             ops,
             base_commit,
+            base_undone: domain.undo_display().undone,
             base_digest,
         }),
         include_ops: include_ops(call),
@@ -4527,6 +4609,21 @@ fn active_history_deleted_note_keys(domain: &Domain) -> BTreeSet<(EntityId, Enti
 /// `yeban_edit_notes`。
 fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let project = require_active(domain)?;
+    let actual_revision = domain.state_revision();
+    if let Some(expected_revision) = arg_u64(call, notes::EXPECTED_REVISION_PARAM)?
+        && expected_revision != actual_revision
+    {
+        return Err(fault_json!(conflict,
+            format!(
+                "工程已变更，拒绝基于陈旧读的写入：expectedRevision={expected_revision}，当前 snapshotRevision={actual_revision}；本次调用未修改工程"
+            ),
+            "reason": "revisionMismatch",
+            "expectedRevision": expected_revision,
+            "actualRevision": actual_revision,
+            "snapshotRevision": actual_revision,
+            "proposedWriteDiscarded": true,
+            "hint": "重新调用 yeban_query_project 读取最新工程状态与 snapshotRevision，基于新状态重算 ops 后再用最新 expectedRevision 重试"));
+    }
     let raw_ops = call
         .arguments
         .get("ops")
@@ -4710,7 +4807,8 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             format!("新建 MIDI 片段: {clip_name} ({note_count} 个音符)")
         };
         let added_notes = added_note_receipts(&compiled);
-        let (affected_note_count, deleted_note_ids) = note_mutation_receipts(&compiled);
+        let note_mutation = note_mutation_summary(project, Some(&simulated), &compiled);
+        let mutation_warnings = note_mutation.warnings();
         let mut plan = propose_draft_with_receipt_and_sim(
             domain,
             project,
@@ -4723,16 +4821,18 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
                 clip_id: Some(clip_id),
                 placement: placed_placement_id.map(|id| (track_id, id)),
                 added_notes,
-                affected_note_count,
-                deleted_note_ids,
+                note_mutation,
             },
             Some(simulated),
         )?;
         if let Plan::Propose {
-            resolved_ids: slot, ..
+            resolved_ids: slot,
+            warnings: warnings_slot,
+            ..
         } = &mut plan
         {
             *slot = Value::Object(resolved_ids);
+            warnings_slot.extend(mutation_warnings);
         }
         return Ok(plan);
     }
@@ -4982,7 +5082,8 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         return Ok(Plan::Query { data });
     }
     let added_notes = added_note_receipts(&compiled);
-    let (affected_note_count, deleted_note_ids) = note_mutation_receipts(&compiled);
+    let note_mutation = note_mutation_summary(project, simulated.as_ref(), &compiled);
+    let mutation_warnings = note_mutation.warnings();
     let receipt = ReceiptRequest {
         clip_id: needs_clip.then_some(clip_id),
         placement: match &placement {
@@ -4993,8 +5094,7 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             _ => None,
         },
         added_notes,
-        affected_note_count,
-        deleted_note_ids,
+        note_mutation,
     };
     let mut plan = propose_draft_with_receipt_and_sim(
         domain,
@@ -5017,6 +5117,7 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         *echoes_slot = param_echoes;
         *ids_slot = Value::Object(resolved_ids);
         warnings_slot.extend(transform_warnings);
+        warnings_slot.extend(mutation_warnings);
     }
     Ok(plan)
 }
@@ -7646,9 +7747,9 @@ fn plan_audition_proposal(domain: &Domain, call: &ToolCall) -> Result<Plan, Faul
     data.insert("identicalToMain".to_owned(), Value::from(identical_to_main));
     data.insert("proposal".to_owned(), summary);
     if let Some(current_project) = domain.active_project().cloned() {
-        let base_moved =
-            domain.undo_display().undone > 0 || domain.active_head() != Some(record.base_commit);
-        let (ops, mut proposal_ws) = rebase_merge_ops(&current_project, record, base_moved);
+        let base_moved = proposal_base_moved(domain, record);
+        let (ops, mut proposal_ws) =
+            proposal_rebase::rebase_merge_ops(&current_project, record, base_moved);
         proposal_ws.extend(proposal_warnings(
             &current_project,
             &after,
@@ -7776,18 +7877,23 @@ fn plan_list_proposals(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> 
         .filter(|record| wanted.is_none_or(|kind| record.kind == kind))
         .collect();
     let current_project = domain.active_project().cloned();
-    let current_head = domain.active_head();
     let proposals: Vec<Value> = open
         .iter()
         .enumerate()
         .map(|(index, record)| {
             let mut entry = record.summary();
-            let base_commit_moved = current_head != Some(record.base_commit);
+            let base_commit_moved = proposal_base_moved(domain, record);
+            // 与 merge 同口径：先三方 rebase 再探针，正交/已达成不算冲突。
             let conflict = current_project.as_ref().is_some_and(|project| {
+                let (ops, _) =
+                    proposal_rebase::rebase_merge_ops(project, record, base_commit_moved);
                 let mut probe = project.clone();
-                merge_batch(record, "conflict check")
-                    .apply(&mut probe)
-                    .is_err()
+                Op::Batch {
+                    ops,
+                    description: "conflict check".to_owned(),
+                }
+                .apply(&mut probe)
+                .is_err()
             });
             if let Value::Object(fields) = &mut entry {
                 fields.insert("index".to_owned(), Value::from(index as u64 + 1));
@@ -11174,6 +11280,7 @@ pub(crate) fn apply_propose(
         description: draft.description.clone(),
         status: ProposalStatus::Open,
         base_commit: draft.base_commit,
+        base_undone: draft.base_undone,
         head_commit,
         merge_commit: None,
         ops: stamped,
@@ -13021,24 +13128,27 @@ fn apply_merge(
     let now_ms = domain.now_ms();
     // 撤销/重做把游标移离分支头时，活跃分支 head 仍是旧值；基线同样已经
     // 不在提案创建时的提交上（否则会在 undo 后的状态上静默 fork）。
-    let base_moved =
-        domain.undo_display().undone > 0 || domain.active_head() != Some(snapshot.base_commit);
+    let base_moved = proposal_base_moved(domain, snapshot);
     let current_project = domain
         .active_project()
         .cloned()
         .ok_or_else(no_active_project)?;
-    let (ops, mut merge_warnings) = rebase_merge_ops(&current_project, snapshot, base_moved);
+    let (ops, mut merge_warnings) =
+        proposal_rebase::rebase_merge_ops(&current_project, snapshot, base_moved);
+    if domain.graph().commit(&snapshot.head_commit).is_err() {
+        merge_warnings.push(serde_json::json!({
+            "code": "proposalHeadCommitMissing",
+            "proposalId": proposal_id.to_canonical_string(),
+            "hint": "提案分支头提交不在当前提交图谱中（旧存档/裁剪）：合并提交不带该第二父，提案内容仍按 op 施加",
+        }));
+    }
     let mut probe = current_project.clone();
     Op::Batch {
         ops: ops.clone(),
         description: commit_message.to_owned(),
     }
     .apply(&mut probe)
-    .map_err(|failure| {
-        fault_json!(conflict, format!("提案无法合并到当前工程: {failure}"), "proposalId": proposal_id.to_canonical_string(),
-                "baseCommitMoved": base_moved,
-                "model": format!("{failure:?}"),)
-    })?;
+    .map_err(|failure| proposal_conflict_fault(proposal_id, base_moved, &failure))?;
     probe
         .validate()
         .map_err(|failure| error::from_model("合并结果校验", &failure))?;
@@ -13070,7 +13180,7 @@ fn apply_merge(
                     agent_name: AGENT_NAME.to_owned(),
                 },
                 message: commit_message.to_owned(),
-                ops,
+                ops: ops.clone(),
             },
             &[snapshot.head_commit],
         )
@@ -13116,7 +13226,7 @@ fn apply_merge(
     Ok(ToolResponse::success(serde_json::json!({
         "merged": true,
         "alreadyMerged": false,
-        "appliedOps": snapshot.ops.len(),
+        "appliedOps": ops.len(),
         "baseCommitMoved": base_moved,
         "persisted": persisted,
         "nextStep": next_step,
@@ -13417,6 +13527,7 @@ mod tests {
             description: "test".to_owned(),
             status: ProposalStatus::Open,
             base_commit: master_id,
+            base_undone: 0,
             head_commit: master_id,
             merge_commit: None,
             ops: vec![
@@ -13429,7 +13540,11 @@ mod tests {
                     Op::InsertDevice {
                         track_id: lead_id,
                         slot_index: 0,
-                        device: base.tracks[&lead_id].devices[0].clone(),
+                        // 新设备身份：克隆既有设备会被 rebase 判为已达成丢弃。
+                        device: yeban_model::DeviceDefinition {
+                            id: EntityId::new(),
+                            ..base.tracks[&lead_id].devices[0].clone()
+                        },
                     },
                 ),
                 StampedOp::new(
@@ -13453,7 +13568,7 @@ mod tests {
             resolved_at: None,
             resolution: None,
         };
-        let (ops, rebase_warnings) = rebase_merge_ops(&base, &snapshot, true);
+        let (ops, rebase_warnings) = proposal_rebase::rebase_merge_ops(&base, &snapshot, true);
         match &ops[0] {
             Op::InsertDevice { slot_index, .. } => {
                 assert_eq!(*slot_index, base.tracks[&lead_id].devices.len());

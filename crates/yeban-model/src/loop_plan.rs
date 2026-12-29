@@ -60,6 +60,16 @@ impl ClipPlacement {
         note_duration: u64,
         max_copies: usize,
     ) -> NoteCopyBatch {
+        // 摆放窗口裁剪（T-FIX-2020261）：音符起点落在摆放窗口之外即不可闻，
+        // 不产生副本——否则共享 clip 的每个短窗口摆放都会把整 clip 音符
+        // 复制一遍（导出往返按摆放数膨胀）。`duration_ticks == 0` 是既有
+        // 「无界摆放」约定，不裁剪。
+        if self.duration_ticks > 0 && note_start >= self.duration_ticks {
+            return NoteCopyBatch {
+                copies: Vec::new(),
+                omitted: 0,
+            };
+        }
         let single = |omitted: u64| NoteCopyBatch {
             copies: if max_copies == 0 {
                 Vec::new()
@@ -110,6 +120,10 @@ impl ClipPlacement {
         max_copies: usize,
         mut visit: impl FnMut(u64, u64),
     ) -> (u64, u64) {
+        // 与 `note_copies_limited` 同一窗口裁剪（T-FIX-2020261）。
+        if self.duration_ticks > 0 && note_start >= self.duration_ticks {
+            return (0, 0);
+        }
         let Some(repeat) = self.loop_repeat() else {
             if max_copies == 0 {
                 return (0, 1);

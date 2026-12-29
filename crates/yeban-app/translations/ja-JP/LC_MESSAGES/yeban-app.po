@@ -7782,3 +7782,30 @@ msgstr "パンチアウト (OUT)"
 
 msgid "MIDI 编辑器"
 msgstr "MIDI エディタ"
+
+msgid "修改即写入工程与 DSP"
+msgstr "変更はプロジェクトとDSPに即時反映"
+
+msgid "全部参数 · {}"
+msgstr "全パラメーター · {}"
+
+msgid "全部参数"
+msgstr "全パラメーター"
+
+msgid "关闭设备参数面板"
+msgstr "デバイスパラメーターパネルを閉じる"
+
+msgid "切换到 {} 模式"
+msgstr "{}モードに切替"
+
+msgid "切换轨道音色或插入设备"
+msgstr "トラック音色の切替またはデバイス挿入"
+
+msgid "展开设备全部参数"
+msgstr "デバイスの全パラメーターを展開"
+
+msgid "工作模式"
+msgstr "動作モード"
+
+msgid "设备全部参数：{}"
+msgstr "デバイス全パラメーター：{}"

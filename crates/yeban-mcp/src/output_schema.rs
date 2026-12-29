@@ -345,7 +345,7 @@ fn undo_display_schema() -> Value {
 }
 
 /// `data.warnings[].code` 的**逐工具子集**（提案族三个广播工具）。全名册的唯一权威是
-const PROPOSAL_WARNING_CODES: [&str; 7] = [
+const PROPOSAL_WARNING_CODES: [&str; 9] = [
     "containmentOverlapNoCrossfade",
     "deviceOnSilentTrack",
     "effectParamShadowed",
@@ -353,6 +353,8 @@ const PROPOSAL_WARNING_CODES: [&str; 7] = [
     "sameNameClipExists",
     "unrecognisedEffectParam",
     "unrecognisedInstrumentParam",
+    "zeroVelocityNote",
+    "zeroVelocityRevived",
 ];
 
 /// `data.warnings[].code` 的逐工具子集（母带）。七条来源 `clipping_warning` +
@@ -1244,6 +1246,7 @@ fn will_create_roster() -> Value {
 }
 
 /// `willCreate.sections[]`（4 键）。拼装点 = `summarize_ops` 的 `Op::SetSection` 臂；
+/// 只列本次新建的段落（`old_section == None`）；rename/color/move 等更新不进本名册。
 #[must_use]
 fn will_create_section_items() -> Value {
     roster(&[
@@ -1326,7 +1329,7 @@ fn propose_section() -> Value {
     with_commit_model(finish(
         envelope(
             "yeban_propose_section 成功响应的 data",
-            "缺省形状: `pendingMerge:true` / `projectUnchanged:true` / `mergeTool:\"yeban_merge_proposal\"`。**两种成功形状** (按 `autoMerge` 分支): `autoMerge:true` 时多出 `autoMerged` (恒 `true`) 与 `merge` (= `yeban_merge_proposal` 的全字段回执, 不含嵌套 `commitModel`), 并翻值 `pendingMerge` / `projectUnchanged` → `false`、`mergeTool` → `\"applied-in-process:autoMerge\"`; `autoMerged`/`merge` 不进 `required`。`proposal` 缺省是**摘要**, 仅 `includeOps:true` 时多一个 `ops` 键。`warnings[]` 与 `yeban_edit_notes` 同一份 plan 阶段读数, 可能为空数组。`soundSources[]` 逐条说明每条生成轨的音源（`kind` 三值：`default-instrument` / `drum-machine` / `existing`），恒带。`resolvedParams[]` 回显 theory 路径解析后的结果（`{name,value}`：`scale` / `progression` / `chords`，逐条含 `bar`/`startTick`/`durationTicks`/`root`/`symbol`/`degree`），`materialSource:\"project\"` 时为空数组（恒带）。`resolvedIds` 恒带（本工具不解析名字/序号，恒为空对象）；`nextStep` 恒带（待合并时给合并工具与 `proposalId`，已落 main 时给渲染建议）。",
+            "缺省形状: `pendingMerge:true` / `projectUnchanged:true` / `mergeTool:\"yeban_merge_proposal\"`。**两种成功形状** (按 `autoMerge` 分支): `autoMerge:true` 时多出 `autoMerged` (恒 `true`) 与 `merge` (= `yeban_merge_proposal` 的全字段回执, 不含嵌套 `commitModel`), 并翻值 `pendingMerge` / `projectUnchanged` → `false`、`mergeTool` → `\"applied-in-process:autoMerge\"`; `autoMerged`/`merge` 不进 `required`。`proposal` 缺省是**摘要**, 仅 `includeOps:true` 时多一个 `ops` 键。`warnings[]` 与 `yeban_edit_notes` 同一份 plan 阶段读数, 可能为空数组。`soundSources[]` 逐条说明每条生成轨的音源（`kind` 三值：`default-instrument` / `drum-machine` / `existing`），恒带。`resolvedParams[]` 回显 theory 路径解析后的结果（`{name,value}`：`scale` / `progression` / `chords`，逐条含 `bar`/`startTick`/`durationTicks`/`root`/`symbol`/`degree`），`materialSource:\"project\"` 时为空数组（恒带）。`resolvedIds` 恒带（本工具不解析名字/序号，恒为空对象）；`nextStep` 恒带（待合并时给合并工具与 `proposalId`，已落 main 时给渲染建议）。`willCreate.sections[]` 只列本次新建的段落，`setSection` 的更新不进该名册。",
         ),
         &[
             "created",
@@ -1378,7 +1381,7 @@ fn edit_notes() -> Value {
     with_commit_model(finish(
         envelope(
             "yeban_edit_notes 成功响应的 data",
-            "缺省形状 `pendingMerge:true` / `projectUnchanged:true` / `mergeTool:\"yeban_merge_proposal\"`。`proposal` 为摘要；`includeOps:true` 时多 `ops`。两种成功形状：`autoMerge:true` 时多 `autoMerged`（true）与 `merge`（`yeban_merge_proposal` 全字段回执，不含嵌套 `commitModel`），并把 `pendingMerge`/`projectUnchanged` 翻为 false、`mergeTool` 改为 `\"applied-in-process:autoMerge\"`；`autoMerged`/`merge` 不进 required。`warnings[]` 报非阻断：`unrecognisedEffectParam`（带 `knownParams`）/`deviceOnSilentTrack`，可为空。`resolvedParams` 回显 `setParam` 命中。`clip:{clipId,name,kind,noteCount,endTick}` 与 `placement:{trackId,placementId,clipId,startTick,durationTicks,loop}` 是条件读数，不声明进 `properties`；`placement.add` + `autoMerge:true` 落地后顶层 `createdPlacementId` 等于 `willCreate.placements[0].id`，可立即 move/fade；未合并或 `dryRun` 不带。`insertedDeviceIds` 回显本批分配的 deviceId（恒带，无插入时为空数组）。`createdTrackIds` 回显本批新建音轨的身份（包括省略 trackId 时的服务端派生值；恒带，无新增时为空数组）。`willCreate.noteCount` 是音符总数；`willCreate.opCount` 是**编译后模型 op 数**。",
+            "缺省形状 `pendingMerge:true` / `projectUnchanged:true` / `mergeTool:\"yeban_merge_proposal\"`。`proposal` 为摘要；`includeOps:true` 时多 `ops`。两种成功形状：`autoMerge:true` 时多 `autoMerged`（true）与 `merge`（`yeban_merge_proposal` 全字段回执，不含嵌套 `commitModel`），并把 `pendingMerge`/`projectUnchanged` 翻为 false、`mergeTool` 改为 `\"applied-in-process:autoMerge\"`；`autoMerged`/`merge` 不进 required。`warnings[]` 报非阻断：`unrecognisedEffectParam`（带 `knownParams`）/`deviceOnSilentTrack`/`zeroVelocityNote`/`zeroVelocityRevived`，可为空。`resolvedParams` 回显 `setParam` 命中。`clip:{clipId,name,kind,noteCount,endTick}` 与 `placement:{trackId,placementId,clipId,startTick,durationTicks,loop}` 是条件读数，不声明进 `properties`；`placement.add` + `autoMerge:true` 落地后顶层 `createdPlacementId` 等于 `willCreate.placements[0].id`，可立即 move/fade；未合并或 `dryRun` 不带。`insertedDeviceIds` 回显本批分配的 deviceId（恒带，无插入时为空数组）。`createdTrackIds` 回显本批新建音轨的身份（包括省略 trackId 时的服务端派生值；恒带，无新增时为空数组）。`willCreate.noteCount` 是音符总数；`willCreate.opCount` 是**编译后模型 op 数**。； 只列本次新建的段落， 的 rename/color/move 更新不进该名册。",
         ),
         &[
             "created",
@@ -1405,6 +1408,12 @@ fn edit_notes() -> Value {
                 "type": "array",
                 "items": proposal_warning_items()
             },
+            "affectedNoteCount": {"type": "integer", "minimum": 0},
+            "changedNoteCount": {"type": "integer", "minimum": 0},
+            "unchangedNoteCount": {"type": "integer", "minimum": 0},
+            "clampedNoteCount": {"type": "integer", "minimum": 0},
+            "zeroVelocityCount": {"type": "integer", "minimum": 0},
+            "zeroVelocityRevivedCount": {"type": "integer", "minimum": 0},
             "insertedDeviceIds": {"type": "array", "items": {"type": "string"}},
             "createdTrackIds": {"type": "array", "items": {"type": "string"}},
             "proposal": proposal_detail_schema(),

@@ -7782,3 +7782,30 @@ msgstr "펀치 아웃 (OUT)"
 
 msgid "MIDI 编辑器"
 msgstr "MIDI 편집기"
+
+msgid "修改即写入工程与 DSP"
+msgstr "변경 사항이 프로젝트와 DSP에 즉시 적용됩니다"
+
+msgid "全部参数 · {}"
+msgstr "전체 파라미터 · {}"
+
+msgid "全部参数"
+msgstr "전체 파라미터"
+
+msgid "关闭设备参数面板"
+msgstr "장치 파라미터 패널 닫기"
+
+msgid "切换到 {} 模式"
+msgstr "{} 모드로 전환"
+
+msgid "切换轨道音色或插入设备"
+msgstr "트랙 음색 전환 또는 장치 삽입"
+
+msgid "展开设备全部参数"
+msgstr "장치 전체 파라미터 펼치기"
+
+msgid "工作模式"
+msgstr "작동 모드"
+
+msgid "设备全部参数：{}"
+msgstr "장치 전체 파라미터: {}"
