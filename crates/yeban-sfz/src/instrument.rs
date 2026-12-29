@@ -2799,26 +2799,28 @@ pub const SCOPED_VOLUME_MIN_DB: f32 = -144.0;
 /// 见 [`SCOPED_VOLUME_MIN_DB`]。
 pub const SCOPED_VOLUME_MAX_DB: f32 = 6.0;
 
-/// 读取一个**作用域专属**的静态音量 opcode，返回 dB（缺省 `0.0`）。
+/// 读取一个**作用域专属**的静态音量 opcode，返回 dB（缺省 `0.0`；越界钳位并告警）。
 fn read_scoped_volume(
     scopes: &Scopes<'_, '_>,
     map: &OpcodeMap<'_>,
     mask: &ScopeMask,
     opcode: &'static str,
     line: usize,
+    warnings: &mut Vec<Warning>,
 ) -> Result<f32, SfzError> {
     let value = some_or_return!(scopes.get_in_scope(map, mask, opcode), Ok(0.0));
     let db = value.as_f32()?;
-    if !(SCOPED_VOLUME_MIN_DB..=SCOPED_VOLUME_MAX_DB).contains(&db) {
-        return Err(SfzError::FloatOutOfRange {
-            line,
-            opcode: opcode.to_string(),
-            value: db,
-            min: SCOPED_VOLUME_MIN_DB,
-            max: SCOPED_VOLUME_MAX_DB,
-        });
+    if (SCOPED_VOLUME_MIN_DB..=SCOPED_VOLUME_MAX_DB).contains(&db) {
+        return Ok(db);
     }
-    Ok(db)
+    let clamped = db.clamp(SCOPED_VOLUME_MIN_DB, SCOPED_VOLUME_MAX_DB);
+    warnings.push(Warning::ClampedStaticValue {
+        line,
+        opcode: opcode.to_string(),
+        value: format!("{db}"),
+        clamped: format!("{clamped}"),
+    });
+    Ok(clamped)
 }
 
 /// dB → 线性振幅，口径与 [`Region::linear_gain`] 完全一致（`2 ^ (dB × log2(10) / 20)`）。
@@ -3487,6 +3489,7 @@ pub(crate) fn build_region<'a>(
         &scopes.global_mask,
         "global_volume",
         line,
+        &mut warnings,
     )?;
     let master_volume_db = read_scoped_volume(
         &scopes,
@@ -3494,6 +3497,7 @@ pub(crate) fn build_region<'a>(
         &scopes.master_mask,
         "master_volume",
         line,
+        &mut warnings,
     )?;
     let group_volume_db = read_scoped_volume(
         &scopes,
@@ -3501,6 +3505,7 @@ pub(crate) fn build_region<'a>(
         &scopes.group_mask,
         "group_volume",
         line,
+        &mut warnings,
     )?;
     let scope_gain = db_to_linear(global_volume_db)
         * db_to_linear(master_volume_db)
@@ -6035,5 +6040,65 @@ mod default_amp_veltrack_tests {
         assert_eq!(applied, 1);
         assert!((inst.regions[0].amp_veltrack - 50.0).abs() < 1e-6);
         assert!((inst.regions[1].amp_veltrack - 75.0).abs() < 1e-6);
+    }
+}
+
+#[cfg(test)]
+mod sfz_opcode_case_and_scoped_volume_tests {
+    use crate::parser::{ParseLimits, Warning, parse_text};
+
+    #[test]
+    fn uppercase_sample_and_mixed_case_opcodes_are_recognized() {
+        let text = "<region> Sample=112-Shanai.wav Key=60 LoKey=60 HiKey=60\n";
+        let inst = parse_text(text, &ParseLimits::default()).expect("uppercase Sample must parse");
+        assert_eq!(inst.regions.len(), 1);
+        assert_eq!(inst.regions[0].sample, "112-Shanai.wav");
+        assert_eq!(inst.regions[0].lokey, 60);
+        assert_eq!(inst.regions[0].hikey, 60);
+        assert!(
+            !inst.warnings().iter().any(|warning| matches!(
+                warning,
+                Warning::UnknownOpcode { .. } | Warning::RegionWithoutSample { .. }
+            )),
+            "unexpected warnings: {:?}",
+            inst.warnings()
+        );
+    }
+
+    #[test]
+    fn scoped_volume_out_of_range_is_clamped_with_warning() {
+        let text = "<global> Global_Volume=-200\n<master> MASTER_VOLUME=7.5\n<group> group_volume=9\n<region> sample=a.wav\n";
+        let inst = parse_text(text, &ParseLimits::default())
+            .expect("out-of-range scoped volumes must clamp, not reject");
+        assert_eq!(inst.regions.len(), 1);
+        let expected =
+            super::db_to_linear(-144.0) * super::db_to_linear(6.0) * super::db_to_linear(6.0);
+        assert!(
+            (inst.regions[0].scope_gain - expected).abs() <= 1e-6,
+            "scope_gain {} != {expected}",
+            inst.regions[0].scope_gain
+        );
+        let clamped: Vec<(&str, &str, &str)> = inst
+            .warnings()
+            .iter()
+            .filter_map(|warning| match warning {
+                Warning::ClampedStaticValue {
+                    opcode,
+                    value,
+                    clamped,
+                    ..
+                } => Some((opcode.as_str(), value.as_str(), clamped.as_str())),
+                _ => None,
+            })
+            .collect();
+        assert!(
+            clamped.contains(&("global_volume", "-200", "-144")),
+            "{clamped:?}"
+        );
+        assert!(
+            clamped.contains(&("master_volume", "7.5", "6")),
+            "{clamped:?}"
+        );
+        assert!(clamped.contains(&("group_volume", "9", "6")), "{clamped:?}");
     }
 }
