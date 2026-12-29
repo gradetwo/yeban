@@ -3290,8 +3290,10 @@ pub struct RenderRange {
     pub end_tick: Option<u64>,
     /// 实际渲染的起始帧（含）。
     pub start_frame: u64,
-    /// 实际渲染的结束帧（不含）。
+    /// 实际渲染的结束帧（不含；请求终点越过内容末端时已钳位到全程末端）。
     pub end_frame: u64,
+    /// 请求的结束帧（不含，钳位前；等于 `end_frame` 表示未钳位）。
+    pub requested_end_frame: u64,
     /// 本次全程渲染的总帧数（区间的参照系）。
     pub full_frames: u64,
 }
@@ -3303,10 +3305,16 @@ impl RenderRange {
         self.end_frame - self.start_frame
     }
 
+    /// 钳位掉的帧数（0 = 请求区间本就在内容之内）。
+    #[must_use]
+    pub fn clamped_frames(&self) -> u64 {
+        self.requested_end_frame.saturating_sub(self.end_frame)
+    }
+
     /// 响应里的形状（拼装点唯一：[`RenderArtifact::details`]）。
     #[must_use]
     pub fn to_value(&self) -> Value {
-        serde_json::json!({
+        let mut value = serde_json::json!({
             "startTick": self.start_tick,
             "endTick": self.end_tick,
             "startFrame": self.start_frame,
@@ -3317,7 +3325,19 @@ impl RenderRange {
             "statsScope": "peak / clippedSamples / truePeakDbtp / loudness 与 targetLufs 施加全部只算区间内的样本",
             "coldStart": "起点语义: 跨过区间起点的音符由内置引擎音源预滚追补 (从该音符起点内部渲染到区间起点再正式起渲), 声部状态与全程渲染在起点处一致, 区间产物与全程同段一致; 起点前已结束音符的释放尾与效果尾音不带入、图内延迟线与平滑器在起点冷启动; 宿主插件音源不追补 (其内部状态无预滚通路); 音频片段按绝对帧寻址, 跨起点的片段出它在区间内的部分; 自动化按绝对帧读曲线",
             "ditherPhase": "TPDF 抖动与全程渲染同相位 (跳过区间之前的抽样); 区间样本与全程产物同区间切片在「内容全部源于区间内」时逐字节相同; 跨起点的音符经引擎音源预滚追补后在源层与全程一致, 但起点前已结束内容的尾音与图内效果的冷启动状态不带入, 含这类内容时与全程切片不同",
-        })
+        });
+        if self.clamped_frames() > 0 {
+            let map = value.as_object_mut().expect("renderRange 是对象");
+            map.insert(
+                "requestedEndFrame".to_owned(),
+                Value::from(self.requested_end_frame),
+            );
+            map.insert(
+                "clampedFrames".to_owned(),
+                Value::from(self.clamped_frames()),
+            );
+        }
+        value
     }
 }
 
@@ -4019,10 +4039,15 @@ fn resolve_render_range(
     let start_frame = request.start_tick.map_or(0, |tick| {
         math::frames_at_tick(tick, PPQ, tempo, sample_rate)
     });
-    let end_frame = request.end_tick.map_or(full_frames, |tick| {
+    let requested_end_frame = request.end_tick.map_or(full_frames, |tick| {
         math::frames_at_tick(tick, PPQ, tempo, sample_rate)
     });
-    if start_frame >= end_frame || end_frame > full_frames {
+    // T-FIX-2020335: section 按整取 authored、内容提前结束是常态，请求终点
+    // 越过内容末端时钳位到全程末端（warning 明示，见
+    // render_range_clamp_warning），不再整段拒绝；起点已越界或钳位后为空
+    // 仍响亮拒绝。
+    let end_frame = requested_end_frame.min(full_frames);
+    if start_frame >= end_frame {
         let start_label = request
             .start_tick
             .map_or_else(|| "缺省(0)".to_owned(), |tick| tick.to_string());
@@ -4032,13 +4057,14 @@ fn resolve_render_range(
         return Err(render_failed(
             format!(
                 "渲染区间 [startTick = {start_label}, endTick = {end_label}) 换算为帧区间 \
-                 [{start_frame}, {end_frame}), 落不在本次全程渲染的 {full_frames} 帧之内 (或换算后为空)"
+                 [{start_frame}, {requested_end_frame}), 起点已越过本次全程渲染的 {full_frames} 帧末端 (或换算后为空; 终点越界本可钳位, 起点越界无内容可渲)"
             ),
             serde_json::json!({
                 "startTick": request.start_tick,
                 "endTick": request.end_tick,
                 "startFrame": start_frame,
                 "endFrame": end_frame,
+                "requestedEndFrame": requested_end_frame,
                 "fullFrames": full_frames,
             }),
         ));
@@ -4048,7 +4074,38 @@ fn resolve_render_range(
         end_tick: request.end_tick,
         start_frame,
         end_frame,
+        requested_end_frame,
         full_frames,
+    }))
+}
+
+/// 请求区间终点越过内容末端、已钳位时的非阻断预警（`data.warnings[]`）：
+/// 明示原区间与钳位后区间及钳位量，钳位不得静默。
+fn render_range_clamp_warning(range: RenderRange) -> Option<Value> {
+    let clamped = range.clamped_frames();
+    if clamped == 0 {
+        return None;
+    }
+    Some(serde_json::json!({
+        "code": "renderRangeClampedToContentEnd",
+        "severity": "warning",
+        "blocking": false,
+        "startTick": range.start_tick,
+        "endTick": range.end_tick,
+        "startFrame": range.start_frame,
+        "requestedEndFrame": range.requested_end_frame,
+        "endFrame": range.end_frame,
+        "fullFrames": range.full_frames,
+        "clampedFrames": clamped,
+        "hint": format!(
+            "请求的渲染区间帧 [{}, {}) 越过内容末端 {} 帧，已钳位为 [{}, {})，钳位 {} 帧；产物只含内容内的部分，如需整段请先把 endTick 改到内容末端以内。",
+            range.start_frame,
+            range.requested_end_frame,
+            range.full_frames,
+            range.start_frame,
+            range.end_frame,
+            clamped,
+        ),
     }))
 }
 
@@ -6158,6 +6215,7 @@ fn finish_single_pass_after_lossy(
     .chain(sidechain_skips_warning(&sidechain_skips))
     .chain(export_end_warning)
     .chain(silent_tail_warning)
+    .chain(render_range.and_then(render_range_clamp_warning))
     .chain(ir_fallback_warnings)
     .chain(lossy_headroom_warning)
     .chain(normalize_overrides_headroom_warning)
@@ -9083,5 +9141,107 @@ mod inter_render_sfz_cache_tests {
         .unwrap();
         assert!(!after_sfz.0.load.reused, "SFZ change must invalidate cache");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(test)]
+mod render_range_clamp_tests {
+    use super::{
+        AdmMetadata, AutomationDetail, RenderRequest, SampleFormat, SampleLimits,
+        render_range_clamp_warning, resolve_render_range,
+    };
+    use yeban_model::{SampleRate, YebanProjectV1};
+
+    fn request(start_tick: u64, end_tick: u64) -> RenderRequest {
+        RenderRequest {
+            format_index: 0,
+            sample_rate: SampleRate::Hz48000,
+            normalize: false,
+            frames: None,
+            duration_seconds_bits: None,
+            target_lufs_bits: None,
+            target_rms_db_bits: None,
+            channels: 2,
+            mastering_clipper_bits: None,
+            path: None,
+            contributions: false,
+            threads: None,
+            sample_format: SampleFormat::Pcm24,
+            sample_limits: SampleLimits::default(),
+            start_tick: Some(start_tick),
+            end_tick: Some(end_tick),
+            adm: AdmMetadata::empty(),
+            target_true_peak_db_bits: None,
+            tolerance_lu_bits: None,
+            max_passes: None,
+            auto_headroom_peak_db_bits: None,
+            disable_corrections: false,
+            auto_limiter: false,
+            tail_seconds_bits: None,
+            pre_roll_seconds_bits: None,
+            automation_detail: AutomationDetail::Summary,
+        }
+    }
+
+    // 默认工程 120 BPM、48 kHz：1 tick = 25 帧。内容末端 182400 tick
+    // （4560000 帧），三幕 section 边界 0 / 61440 / 122880 / 184320。
+    const FULL_FRAMES: u64 = 4_560_000;
+
+    fn resolve(start: u64, end: u64) -> Result<Option<super::RenderRange>, super::Fault> {
+        resolve_render_range(
+            &request(start, end),
+            &YebanProjectV1::default().tempo(),
+            48_000,
+            FULL_FRAMES,
+        )
+    }
+
+    #[test]
+    fn last_section_end_beyond_content_clamps_with_warning() {
+        let range = resolve(122_880, 184_320)
+            .expect("末幕精确 section 边界应钳位成功而非拒绝")
+            .expect("区间");
+        assert_eq!(range.start_frame, 3_072_000);
+        assert_eq!(range.requested_end_frame, 4_608_000);
+        assert_eq!(range.end_frame, FULL_FRAMES);
+        assert_eq!(range.clamped_frames(), 48_000);
+        let warning = render_range_clamp_warning(range).expect("钳位必须明示 warning");
+        assert_eq!(warning["code"], "renderRangeClampedToContentEnd");
+        assert_eq!(warning["clampedFrames"], 48_000);
+        assert_eq!(warning["requestedEndFrame"], 4_608_000);
+        assert_eq!(warning["endFrame"], FULL_FRAMES);
+        assert!(
+            warning["hint"]
+                .as_str()
+                .is_some_and(|hint| hint.contains("48000")),
+            "warning 须含钳位量: {warning}"
+        );
+        let value = range.to_value();
+        assert_eq!(value["requestedEndFrame"], 4_608_000);
+        assert_eq!(value["clampedFrames"], 48_000);
+    }
+
+    #[test]
+    fn earlier_sections_unchanged_without_warning() {
+        for (start, end) in [(0, 61_440), (61_440, 122_880)] {
+            let range = resolve(start, end).expect("内容内区间").expect("区间");
+            assert_eq!(range.end_frame, range.requested_end_frame);
+            assert_eq!(range.clamped_frames(), 0);
+            assert!(render_range_clamp_warning(range).is_none());
+            assert!(range.to_value().get("clampedFrames").is_none());
+        }
+    }
+
+    #[test]
+    fn fully_beyond_or_empty_range_still_rejected() {
+        assert!(
+            resolve(184_320, 245_760).is_err(),
+            "完全越界区间仍须响亮拒绝"
+        );
+        assert!(resolve(122_880, 122_880).is_err(), "空区间仍须拒绝");
+        assert!(
+            resolve(182_400, 184_320).is_err(),
+            "起点恰在内容末端钳位后为空，仍须拒绝"
+        );
     }
 }

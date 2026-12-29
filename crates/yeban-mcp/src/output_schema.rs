@@ -809,7 +809,8 @@ fn render_request_roster() -> Value {
     ])
 }
 
-/// `data.renderRange` —— 部分渲染的已解析区间（10 键，**条件出现**：
+/// `data.renderRange` —— 部分渲染的已解析区间（10 键，钳位时另加
+/// `requestedEndFrame` / `clampedFrames` 两键，**条件出现**：
 #[must_use]
 fn render_range_roster() -> Value {
     roster(&[
@@ -819,6 +820,8 @@ fn render_range_roster() -> Value {
         ("endFrame", json!({"type": "integer"})),
         ("frames", json!({"type": "integer"})),
         ("fullFrames", json!({"type": "integer"})),
+        ("requestedEndFrame", json!({"type": "integer"})),
+        ("clampedFrames", json!({"type": "integer"})),
         ("method", json!({"type": "string"})),
         ("statsScope", json!({"type": "string"})),
         ("coldStart", json!({"type": "string"})),

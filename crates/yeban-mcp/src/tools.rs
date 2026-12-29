@@ -929,7 +929,7 @@ const RENDER_MASTER_PARAMS: &[ParamSpec] = &[
         "startTick",
         "integer",
         false,
-        "部分渲染区间起点 (tick, ≥ 0, 左闭)。与 `endTick` 一起圈定区间: 真区间渲染 (只按区间编译、音源 seek 到起点起渲, ⛔ 不是先渲全程再切)。跨起点的音符由引擎音源预滚追补; 起点前已结束内容的尾音不带入。缺省 = 工程起点; 只给一端时另一端取工程首/尾。统计与 `targetLufs` 只算区间。负数/小数/`startTick >= endTick`/与 `contributions` 同给 ⇒ `INVALID_PARAMETER_RANGE`; 换算成帧后为空或超出工程总长 ⇒ `RENDER_FAILED`",
+        "部分渲染区间起点 (tick, ≥ 0, 左闭)。与 `endTick` 一起圈定区间: 真区间渲染 (只按区间编译、音源 seek 到起点起渲, ⛔ 不是先渲全程再切)。跨起点的音符由引擎音源预滚追补; 起点前已结束内容的尾音不带入。缺省 = 工程起点; 只给一端时另一端取工程首/尾。统计与 `targetLufs` 只算区间。负数/小数/`startTick >= endTick`/与 `contributions` 同给 ⇒ `INVALID_PARAMETER_RANGE`; 换算成帧后为空或起点已越过内容末端 ⇒ `RENDER_FAILED`; 终点越过内容末端则钳位到内容边界渲染, `data.warnings[]` 报 `code:\"renderRangeClampedToContentEnd\"` (含原区间/钳位后区间/`clampedFrames`), `data.renderRange` 另带 `requestedEndFrame`/`clampedFrames`",
     ),
     param(
         "endTick",
