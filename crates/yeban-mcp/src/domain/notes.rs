@@ -484,6 +484,69 @@ pub const OP_KINDS: &[&str] = &[
     SET_SCENE_KIND,
 ];
 
+/// 错误载荷里 `supportedKinds` 的示例条数上限（完整清单走 tools/list 的
+/// `yeban_edit_notes.ops.items`，不再在每次 unknown-kind 错误里倾倒 66 个 kind）。
+pub const UNKNOWN_KIND_SUPPORTED_SAMPLE: usize = 8;
+
+/// 传输/播放控制类 kind（stdio 形态没有对应的 op，错误里必须明说不可用）。
+pub const TRANSPORT_LIKE_KINDS: &[&str] = &[
+    "play",
+    "pause",
+    "stop",
+    "seek",
+    "playhead",
+    "setPlayhead",
+    "setPlayheadTicks",
+    "setTransportPlayhead",
+    "jumpToPlayhead",
+    "setPosition",
+    "setTransportPosition",
+    "playPause",
+    "startPlayback",
+    "stopPlayback",
+    "transportPlay",
+    "transportStop",
+];
+
+/// 大小写不敏感的 transport-like kind 判定（唯一发布面）。
+#[must_use]
+pub fn is_transport_like_kind(kind: &str) -> bool {
+    TRANSPORT_LIKE_KINDS
+        .iter()
+        .any(|candidate| candidate.eq_ignore_ascii_case(kind))
+}
+
+fn unknown_kind_fault(kind: &str) -> Fault {
+    let transport = is_transport_like_kind(kind);
+    let preview = &OP_KINDS[..OP_KINDS.len().min(UNKNOWN_KIND_SUPPORTED_SAMPLE)];
+    let (message, hint) = if transport {
+        (
+            format!(
+                "unknown `kind`: `{kind}`；stdio 形态不提供 play/seek/playhead 等 transport 播放/定位 op（不能播放或移动播放头）"
+            ),
+            "stdio 形态没有 play/seek/playhead 等 transport 控制 op；不要重试该 op。yeban_edit_notes 只编辑工程内容（setTransportConfig 仅配置节拍器/预备拍/量化）；完整 kind 清单见 tools/list 的 yeban_edit_notes.ops.items",
+        )
+    } else {
+        (
+            format!(
+                "unknown `kind`: `{kind}`（supportedKinds 仅列前 {UNKNOWN_KIND_SUPPORTED_SAMPLE} 个示例，完整清单见 tools/list）"
+            ),
+            "error.data.supportedKinds 仅列出示例；完整 kind 清单见 tools/list 的 yeban_edit_notes.ops.items",
+        )
+    };
+    Fault::invalid_param(
+        message,
+        serde_json::json!({
+            "received": kind,
+            "transportControlUnavailable": transport,
+            "supportedKinds": preview,
+            "supportedKindsTotal": OP_KINDS.len(),
+            "supportedKindsTruncated": OP_KINDS.len() > preview.len(),
+            "hint": hint,
+        }),
+    )
+}
+
 /// **读**工具顶层 `clipId` 的 kind 清单（`#177` 坑④：`clipId` 从无条件必填改成条件必需）。
 pub const ENVELOPE_CLIP_KINDS: &[&str] = &[
     "add",
@@ -5559,12 +5622,7 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                 track_id: read_optional_id(object, SET_PARAM_TRACK_FIELD)?,
             })
         }
-        other => Err(fault_json!(
-            invalid_param,
-            format!("unknown `kind`: `{other}` (check supportedKinds)"),
-            "supportedKinds": OP_KINDS,
-            "hint": "check supportedKinds",
-        )),
+        other => Err(unknown_kind_fault(other)),
     }
 }
 

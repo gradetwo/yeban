@@ -3,6 +3,7 @@
 use serde_json::{Map, Value, json};
 
 use crate::domain::Domain;
+use crate::domain::notes::is_transport_like_kind;
 use crate::jsonrpc::{ErrorObject, INVALID_PARAMS, TOOL_NOT_FOUND};
 use crate::tools::{ToolCall, ToolCallError, ToolSpec, tool, tool_names};
 
@@ -376,12 +377,11 @@ pub fn enrich_tool_value(mut value: Value, call: &ToolCall, domain: &Domain) -> 
     }
 
     let (accepted_all, accepted_key) = accepted_source_values(data, call, path.as_deref());
-    let accepted: Vec<Value> =
-        if matches!(accepted_key, Some("supportedFormats" | "supportedKinds")) {
-            accepted_all.clone()
-        } else {
-            accepted_all.iter().take(MAX_ACCEPTED).cloned().collect()
-        };
+    let accepted: Vec<Value> = if accepted_key == Some("supportedFormats") {
+        accepted_all.clone()
+    } else {
+        accepted_all.iter().take(MAX_ACCEPTED).cloned().collect()
+    };
     if !accepted.is_empty() && !data.contains_key("accepted") {
         data.insert("accepted".to_owned(), Value::Array(accepted.clone()));
         if accepted_all.len() > accepted.len() {
@@ -722,7 +722,7 @@ fn expected_for(
 
 fn accepted_values(data: &Map<String, Value>, call: &ToolCall, path: Option<&str>) -> Vec<Value> {
     let (values, key) = accepted_source_values(data, call, path);
-    if matches!(key, Some("supportedFormats" | "supportedKinds")) {
+    if key == Some("supportedFormats") {
         return values;
     }
     values.into_iter().take(MAX_ACCEPTED).collect()
@@ -769,8 +769,17 @@ fn accepted_source_values(
     )
 }
 
-/// 在 `ops` 中定位第一个不在 `supportedKinds` 里的 `kind`。
+/// 在 `ops` 中定位未知 `kind`：优先用错误载荷自带的 `received`/`opIndex`
+/// （此时 `supportedKinds` 可能只是截断示例，不能拿来做全集判定）。
 fn unknown_ops_kind(call: &ToolCall, data: &Map<String, Value>) -> Option<(usize, String)> {
+    if let Some(kind) = data.get("received").and_then(Value::as_str) {
+        let index = data
+            .get("opIndex")
+            .and_then(Value::as_u64)
+            .and_then(|raw| usize::try_from(raw).ok())
+            .unwrap_or(0);
+        return Some((index, kind.to_owned()));
+    }
     let supported = data.get("supportedKinds")?.as_array()?;
     let ops = call.arguments.get("ops")?.as_array()?;
     ops.iter().enumerate().find_map(|(index, op)| {
@@ -1683,13 +1692,25 @@ fn next_step_for_domain_inner(
         });
     }
     if data.contains_key("supportedKinds") {
+        let transport_kind = data
+            .get("received")
+            .and_then(Value::as_str)
+            .map(str::to_owned)
+            .or_else(|| unknown_ops_kind(call, data).map(|(_, kind)| kind))
+            .is_some_and(|kind| is_transport_like_kind(&kind));
+        if transport_kind {
+            return json!({
+                "needsReplacement": true,
+                "action": "stdio 形态不提供 play/seek/playhead 等 transport 播放/定位 op；不要重试该 kind。yeban_edit_notes 只能编辑工程内容（setTransportConfig 仅配置节拍器/预备拍/量化）；完整 kind 清单见 tools/list 的 yeban_edit_notes.ops.items"
+            });
+        }
         let mut template = minimal_arguments(call.tool, Some(&call.arguments), domain);
         template.insert("ops".to_owned(), placeholder_ops_argument());
         return json!({
             "tool": call.tool.name,
             "arguments": template,
             "needsReplacement": true,
-            "action": "把 `ops` 里的未知 `kind` 换成 supportedKinds 中的一个后重试；禁止把占位符原样重放"
+            "action": "把 `ops` 里的未知 `kind` 换成受支持的 kind（完整清单见 tools/list 的 yeban_edit_notes.ops.items；error.data.supportedKinds 仅列前 8 个示例）后重试；禁止把占位符原样重放"
         });
     }
     if code == "ENTITY_NOT_FOUND" {
