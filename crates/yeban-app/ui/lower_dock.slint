@@ -3473,6 +3473,7 @@ export component UnifiedLowerDock inherits Rectangle {
                             }
                         }
                     }
+                    }
 
                     if root.active-tab == "mixer" : Rectangle {
                         width: 82px;
@@ -4367,8 +4368,7 @@ export component UnifiedLowerDock inherits Rectangle {
                         cleanup-unused-assets => { root.cleanup-unused-assets(); }
                         asset-pool-place(index) => { root.asset-pool-place(index); }
                     }
-                    }
-}
+                }
 
                 // T-FIX-2020295：面板常驻、只切 visible 复用已建控件（40 个 ImeAwareTextInput
                 // 若随 `if` 每次开/合重建/销毁，开合首帧会超过 33ms 预算）。
