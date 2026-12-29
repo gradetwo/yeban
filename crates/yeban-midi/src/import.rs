@@ -15,6 +15,12 @@ use yeban_model::{
 /// 模型的每四分音符 tick 数（960 PPQ）。导入时把文件的 PPQ 换算到它。
 pub const MODEL_PPQ: u64 = yeban_model::PPQ;
 
+/// 单次导入允许物化的音符数上限（T-FIX-2020261）。与 MCP 单批提交上限
+/// `MAX_COMMIT_OPS`（250_000）同量级：拆轨导入把音符折进 `Op::AddClip`
+/// 批量携带、绕过 op 计数，没有这道守卫时超大文件会静默膨胀落盘
+/// （362_804 音符 ⇒ 104MB 工程）。超限响亮拒绝，绝不截断。
+pub const MAX_IMPORT_NOTES: usize = 250_000;
+
 /// ⭐ `#342` / `#350`：今天**有落点**的十类 aux 事件（弯音自 ADR-0014 D2 起有落点；
 pub const STORABLE_KINDS: [MidiAuxEventKind; 11] = [
     MidiAuxEventKind::Tempo,
@@ -1996,6 +2002,12 @@ pub fn plan_midi_import(
     parsed: &ParsedMidi,
     options: &MidiImportOptions,
 ) -> Result<MidiImportPlan, MidiImportError> {
+    if parsed.notes.len() > MAX_IMPORT_NOTES {
+        return Err(MidiImportError::Refused(format!(
+            "导入音符数 {} 超过单次上限 {MAX_IMPORT_NOTES}，拒绝物化落盘（请拆分文件后分批导入）",
+            parsed.notes.len()
+        )));
+    }
     let has_metadata_only_content = parsed.aux_events.total() > 0
         || !parsed.lyrics.is_empty()
         || !parsed.key_signatures.is_empty()
@@ -5096,6 +5108,115 @@ pub mod metadata_adoption_tests {
             )),
             "署名必须经 FF 02 往返: {:?}",
             plan.ops
+        );
+    }
+
+    /// 判据（T-FIX-2020261）：多轨同名 + 多 clip 同轨 + 共享 clip 的短窗口摆放，
+    /// 导出只写摆放窗口内可闻的音符，往返后总数与每轨数与原工程可闻数相等，
+    /// 不得把窗口外音符按摆放数复制膨胀。
+    #[test]
+    fn roundtrip_multi_track_multi_clip_windowed_placements_do_not_duplicate_notes() {
+        let mut source = content_free_project();
+        let master = source.master_bus_track_id;
+        source.tracks.retain(|id, _| *id == master);
+        source.clip_pool.clear();
+        source.routing_graph.nodes.retain(|id| *id == master);
+        source.routing_graph.edges.clear();
+
+        // 共享 clip：4 颗音符铺在 0..3840，短窗口摆放只听得到窗口内那颗。
+        let shared_clip = EntityId::new();
+        let mut shared_notes = BTreeMap::new();
+        for (start, pitch) in [(0u64, 60u8), (960, 62), (1920, 64), (2880, 65)] {
+            let id = EntityId::new();
+            shared_notes.insert(id, MidiNote::new(id, start, pitch, 480));
+        }
+        source.clip_pool.insert(
+            shared_clip,
+            ClipPoolEntry {
+                id: shared_clip,
+                name: "shared".to_owned(),
+                content: ClipContent::Midi {
+                    notes: shared_notes,
+                },
+            },
+        );
+
+        let placement = |start_tick: u64, duration_ticks: u64| ClipPlacement {
+            id: EntityId::new(),
+            clip_id: shared_clip,
+            start_tick,
+            duration_ticks,
+            ..ClipPlacement::default()
+        };
+        // A 轨（同名）：两个 960 窗口摆放，各只听得到 clip 首音 ⇒ 2 颗。
+        // B 轨（同名）：一个 1920 窗口摆放，听得到前两颗 ⇒ 2 颗。
+        for placements in [
+            vec![placement(0, 960), placement(1920, 960)],
+            vec![placement(0, 1920)],
+        ] {
+            let track_id = EntityId::new();
+            let mut track = TrackV3 {
+                id: track_id,
+                name: "Same".to_owned(),
+                kind: TrackKind::Midi,
+                solo_safe: true,
+                ..TrackV3::default()
+            };
+            for placement in placements {
+                track.clips.insert(placement.id, placement);
+            }
+            source.tracks.insert(track_id, track);
+            source.routing_graph.nodes.push(track_id);
+        }
+
+        let export = crate::export::export_from_project(&source).expect("投影");
+        let exported_notes: usize = export.tracks.iter().map(|t| t.notes.len()).sum();
+        assert_eq!(
+            exported_notes, 4,
+            "导出只写摆放窗口内可闻音符（A 轨 2 + B 轨 2），窗口外不得复制"
+        );
+        let bytes = export.to_smf_bytes().expect("编码");
+        let parsed = crate::midi::parse_smf(&bytes).expect("回读");
+        assert_eq!(parsed.notes.len(), 4, "SMF 里也只有 4 颗");
+
+        let mut target = content_free_project();
+        let plan = plan_midi_import(&target, &parsed, &MidiImportOptions::default())
+            .expect("空工程必须可导入");
+        assert_eq!(plan.notes, 4, "导入计划音符数与原工程可闻数相等");
+        for op in &plan.ops {
+            op.apply(&mut target).expect("计划内的 op 必须可应用");
+        }
+        let mut per_track: Vec<usize> = target
+            .tracks
+            .values()
+            .filter(|track| track.id != target.master_bus_track_id)
+            .map(|track| {
+                track
+                    .clips
+                    .values()
+                    .filter_map(|placement| target.clip_pool.get(&placement.clip_id))
+                    .filter_map(|entry| entry.content.notes())
+                    .map(|notes| notes.len())
+                    .sum()
+            })
+            .filter(|count| *count > 0)
+            .collect();
+        per_track.sort_unstable();
+        assert_eq!(per_track, vec![2, 2], "往返后每轨音符数与原工程相等");
+    }
+
+    /// 判据（T-FIX-2020261）：导入音符数超过上限 ⇒ 响亮拒绝，不物化落盘。
+    #[test]
+    fn import_over_note_cap_is_refused_loudly() {
+        let project = content_free_project();
+        let mut parsed = two_notes(960);
+        let template = parsed.notes[0];
+        parsed.notes.resize(MAX_IMPORT_NOTES + 1, template);
+        let err = plan_midi_import(&project, &parsed, &MidiImportOptions::default())
+            .expect_err("超限导入必须被拒绝");
+        assert!(
+            matches!(&err, MidiImportError::Refused(reason) if reason.contains("250000")),
+            "拒绝原因必须点名上限: {err:?}"
         );
     }
 
