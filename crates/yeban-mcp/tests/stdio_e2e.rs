@@ -653,7 +653,7 @@ fn every_catalog_kind_reaches_the_domain_implementation_over_stdio() {
             if target != "TrackVolume" && target != "TrackPan" {
                 return None;
             }
-            let tick = lane["points"].as_object()?.values().next()?["tick"].as_u64()?;
+            let tick = lane["points"].as_array()?.first()?["tick"].as_u64()?;
             Some((target, tick))
         })
         .next()
@@ -899,7 +899,7 @@ fn every_catalog_kind_also_has_a_loud_failure_path_over_stdio() {
             if target != "TrackVolume" && target != "TrackPan" {
                 return None;
             }
-            let tick = lane["points"].as_object()?.values().next()?["tick"].as_u64()?;
+            let tick = lane["points"].as_array()?.first()?["tick"].as_u64()?;
             Some((target, tick))
         })
         .expect("TrackVolume/TrackPan 泳道");
