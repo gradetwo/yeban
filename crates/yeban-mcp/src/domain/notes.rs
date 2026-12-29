@@ -12061,6 +12061,68 @@ fn require_placement_id(object: &Map<String, Value>, kind: &str) -> Result<Entit
     })
 }
 
+/// 按全工程唯一的 `placementId` 定位已有摆放（共享 clip 的多轨摆放各有独立 id）。
+/// 返回 `Ok(Some((trackId, placement)))`；全工程不存在返回 `Ok(None)`；跨轨重复则响亮拒绝。
+pub fn find_placement_any_track(
+    project: &YebanProjectV1,
+    placement_id: &EntityId,
+) -> Result<Option<(EntityId, ClipPlacement)>, Fault> {
+    let mut hits: Vec<(EntityId, ClipPlacement)> = project
+        .tracks
+        .iter()
+        .filter_map(|(track_id, track)| {
+            track
+                .clips
+                .get(placement_id)
+                .map(|placement| (*track_id, *placement))
+        })
+        .collect();
+    if hits.is_empty() {
+        return Ok(None);
+    }
+    if hits.len() > 1 {
+        let track_ids: Vec<String> = hits
+            .iter()
+            .map(|(track_id, _)| track_id.to_canonical_string())
+            .collect();
+        return Err(fault_json!(conflict, format!(
+                "placementId {placement_id} 在多条音轨重复出现: {}",
+                track_ids.join("、")
+            ), "reason": "placementIdAmbiguous",
+                "placementId": placement_id.to_canonical_string(),
+                "trackIds": track_ids,
+                "hint": "placementId 必须全工程唯一；请用 tracks[].clips 的实际 id 重试",));
+    }
+    Ok(hits.pop())
+}
+
+/// `placement` 为 move/remove/resize/sourceStart 且带可解析的 `placementId` 时，
+/// 按全工程唯一定位返回摆放所在轨；`add`/缺 id/非法 ULID 返回 `None`，
+/// 由 [`parse_placement_edit`] 给出精确的参数错误。
+pub fn placement_edit_target_track(
+    project: &YebanProjectV1,
+    arguments: &Map<String, Value>,
+) -> Result<Option<EntityId>, Fault> {
+    let Some(object) = arguments.get(PLACEMENT_FIELD).and_then(Value::as_object) else {
+        return Ok(None);
+    };
+    let kind = object
+        .get(PLACEMENT_KIND_FIELD)
+        .and_then(Value::as_str)
+        .unwrap_or(PLACEMENT_KIND_ADD);
+    if kind == PLACEMENT_KIND_ADD {
+        return Ok(None);
+    }
+    let Some(placement_id) = object
+        .get("placementId")
+        .and_then(Value::as_str)
+        .and_then(|text| EntityId::from_str(text).ok())
+    else {
+        return Ok(None);
+    };
+    Ok(find_placement_any_track(project, &placement_id)?.map(|(track_id, _)| track_id))
+}
+
 /// 在目标音轨上找出 `placement_id` 这条**已经存在**的摆放，并核对调用方报的 `clip_id`。
 fn existing_placement(
     project: &YebanProjectV1,
@@ -12073,13 +12135,24 @@ fn existing_placement(
         .track(track_id)
         .map_err(|error| from_model("摆放编辑的目标音轨", &error))?;
     let Some(found) = track.clips.get(placement_id) else {
+        if let Some((actual_track_id, _)) = find_placement_any_track(project, placement_id)? {
+            return Err(fault_json!(entity_not_found, format!(
+                    "音轨 {track_id} 上没有摆放 {placement_id}（实际位于音轨 {actual_track_id}）"
+                ), "reason": "placementNotFound",
+                    "placementKind": kind,
+                    "trackId": track_id.to_canonical_string(),
+                    "placementId": placement_id.to_canonical_string(),
+                    "placementCount": track.clips.len(),
+                    "actualTrackId": actual_track_id.to_canonical_string(),
+                    "hint": format!("摆放按 `placementId` 全工程唯一定位：省略顶层 `trackId` 可自动定位；或把顶层 `trackId` 改为实际所在轨 `{actual_track_id}`；`add` 形态才是新建"),));
+        }
         return Err(
             fault_json!(entity_not_found, format!("音轨 {track_id} 上没有摆放 {placement_id}"), "reason": "placementNotFound",
                 "placementKind": kind,
                 "trackId": track_id.to_canonical_string(),
                 "placementId": placement_id.to_canonical_string(),
                 "placementCount": track.clips.len(),
-                "hint": "`add` 形态才是新建; `move`/`remove` 只能作用在**已有**的摆放上",),
+                "hint": "全工程未找到该 placementId；`add` 形态才是新建，`move`/`remove` 只能作用在**已有**摆放上；请用 `yeban_query_project` 核对 tracks[].clips 的实际 id",),
         );
     };
     if found.clip_id != *clip_id {

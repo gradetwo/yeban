@@ -4755,9 +4755,14 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         } else {
             EntityId::default()
         };
+        let placement_edit_track = if explicit_track.is_none() && !creating {
+            notes::placement_edit_target_track(project, &call.arguments)?
+        } else {
+            None
+        };
         let track_id = if pool_only_remove && explicit_track.is_none() {
             EntityId::default()
-        } else if let Some(track_id) = explicit_track {
+        } else if let Some(track_id) = explicit_track.or(placement_edit_track) {
             track_id
         } else if let Some(owner) = project.tracks.iter().find_map(|(id, track)| {
             track
