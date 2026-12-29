@@ -1178,14 +1178,22 @@ pub fn user_library_presets() -> (Vec<(Preset, PathBuf)>, Vec<String>) {
     let mut presets = Vec::new();
     let mut skipped = Vec::new();
     for path in paths {
-        match super::store::read_bounded(&path, 16 * 1024 * 1024, "用户预制")
-            .map_err(|_| ())
-            .and_then(|bytes| Preset::parse(&bytes).map_err(|_| ()))
-        {
+        // skipped 带失败原因（T-FIX-2020336）：只给文件名时用户无从知道
+        // 文件为何被跳过（如旧版 ping_pong 布尔形态曾整批静默消失）。
+        let parsed = super::store::read_bounded(&path, 16 * 1024 * 1024, "用户预制")
+            .map_err(|fault| match fault {
+                Fault::Domain { message, .. } => message,
+                Fault::Impl { error } => error.message,
+            })
+            .and_then(|bytes| Preset::parse(&bytes).map_err(|error| error.to_string()));
+        match parsed {
             Ok(preset) => presets.push((preset, path)),
-            Err(_) => skipped.push(path.file_name().map_or_else(
-                || path.display().to_string(),
-                |name| name.to_string_lossy().into_owned(),
+            Err(reason) => skipped.push(format!(
+                "{}: {reason}",
+                path.file_name().map_or_else(
+                    || path.display().to_string(),
+                    |name| name.to_string_lossy().into_owned(),
+                )
             )),
         }
     }
@@ -2800,11 +2808,10 @@ pub fn nest_effect(kind: &str, pairs: &[(String, f32)]) -> Value {
                 "pre_delay_s" | "predelay" | "predelay_s" => "pre_delay_s",
                 other => other,
             };
-            if kind == "delay" && field == "ping_pong" {
-                map.insert(field.to_owned(), Value::from(*value != 0.0));
-            } else {
-                map.insert(field.to_owned(), Value::from(f64::from(*value)));
-            }
+            // 一律写数值（T-FIX-2020336）：delay.ping_pong 等开关类键的
+            // 规范形态是数值（工厂预制 1.0），写布尔会让自家 reader
+            // 判损坏；旧布尔文件由 reader 兼容（见 yeban-model preset）。
+            map.insert(field.to_owned(), Value::from(f64::from(*value)));
         }
     }
     Value::Object(map)

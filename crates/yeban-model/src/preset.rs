@@ -643,6 +643,31 @@ const ALLOWED_DELAY_KEYS: [&str; 15] = [
     "sync_dotted",
 ];
 
+/// Delay 开关类键（T-FIX-2020336）：规范形态是数值（工厂预制 `ping_pong: 1.0`），
+/// 但旧版 `save_preset` 把 `ping_pong` 写成 JSON 布尔，导致自家文件被
+/// `list_presets` 跳过、`apply_preset` 判损坏。读侧对这组键兼容布尔
+/// （`true`→1.0、`false`→0.0），校验与 apply 扁平化共用此单一定义；
+/// 写侧一律写数值。
+const DELAY_BOOL_KEYS: [&str; 5] = [
+    "ping_pong",
+    "pingpong",
+    "sync_enabled",
+    "sync",
+    "sync_dotted",
+];
+
+/// 取 delay 段一个键的数值：数值原样，开关类键的旧布尔形态折 1.0/0.0，
+/// 其余类型返回 `None`（由调用方响亮拒绝/不产出参数对）。
+fn delay_value_as_f64(key: &str, value: &Value) -> Option<f64> {
+    value.as_f64().or_else(|| {
+        DELAY_BOOL_KEYS
+            .contains(&key)
+            .then(|| value.as_bool())
+            .flatten()
+            .map(|flag| if flag { 1.0 } else { 0.0 })
+    })
+}
+
 fn validate_numeric_subobject(
     section: &'static str,
     group: &str,
@@ -751,7 +776,12 @@ fn validate_effect_object(
                 detail: format!("`{field}` 含未知键 `{k}`（允许：{}）", allowed.join(" / ")),
             });
         }
-        let Some(num) = v.as_f64() else {
+        let num = if field == "delay" {
+            delay_value_as_f64(k, v)
+        } else {
+            v.as_f64()
+        };
+        let Some(num) = num else {
             return Err(PresetError::InvalidField {
                 field,
                 detail: format!("`{field}.{k}` 必须是数值"),
@@ -1700,7 +1730,14 @@ pub fn effect_param_pairs(kind: &str, params: &Value) -> Vec<(String, f32)> {
         _ => return pairs,
     };
     for (field, value) in object {
-        if let Some(number) = value.as_f64() {
+        // delay 开关类键兼容旧布尔形态（T-FIX-2020336），否则 apply 会
+        // 静默丢掉 ping_pong/sync 开关、落回 DSP 默认。
+        let number = if kind == "delay" {
+            delay_value_as_f64(field, value)
+        } else {
+            value.as_f64()
+        };
+        if let Some(number) = number {
             #[allow(clippy::cast_possible_truncation)]
             pairs.push((format!("{prefix}_{field}"), number as f32));
         }
