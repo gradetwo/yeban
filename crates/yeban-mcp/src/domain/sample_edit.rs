@@ -159,6 +159,26 @@ fn slice_value(
             "transform": format!("stretch:{rate}"),
             "message": "stretch 会对每片做时域拉伸，可能破坏音高细节与瞬态；回执逐片写出的是变换后的内容，不是原片无损切分",
         }),
+        // ISS-MY8J5P6U-08230C：加速（rate>1）带限重采样会滤除截止
+        // 以上内容防折叠混叠，回执必须披露截止频率，不得只报泛型重采样。
+        SliceTransform::Tape { rate } if rate > 1.0 => {
+            let sample_rate = plan.files.first().map_or(0, |file| file.sample_rate);
+            let cutoff_hz =
+                yeban_sample_edit::TAPE_BANDLIMIT_CUTOFF / f64::from(rate) * f64::from(sample_rate);
+            serde_json::json!({
+                "code": "sliceTransformResample",
+                "severity": "warning",
+                "blocking": false,
+                "transform": format!("tape:{rate}"),
+                "bandlimited": true,
+                "sampleRate": sample_rate,
+                "cutoffHz": (cutoff_hz * 100.0).round() / 100.0,
+                "nyquistHz": f64::from(sample_rate) * 0.5,
+                "message": format!(
+                    "tape 以变速变调方式重采样（音高与时值一起改变）；加速带限截止 {cutoff_hz:.0} Hz，源信号截止以上内容会被滤除以防折叠混叠"
+                ),
+            })
+        }
         SliceTransform::Tape { rate } => serde_json::json!({
             "code": "sliceTransformResample",
             "severity": "warning",
@@ -918,6 +938,13 @@ mod tests {
         assert_eq!(sliced["status"], "success", "{sliced}");
         assert_eq!(sliced["data"]["slices"], 3, "{sliced}");
         assert_eq!(sliced["data"]["transform"], "tape:2", "{sliced}");
+        // ISS-MY8J5P6U-08230C：tape 加速回执须披露带限截止
+        // （0.48/2 × 48000 = 11520 Hz），不得只报泛型重采样。
+        let warning = &sliced["data"]["warnings"][0];
+        assert_eq!(warning["code"], "sliceTransformResample", "{sliced}");
+        assert_eq!(warning["bandlimited"], true, "{sliced}");
+        assert_eq!(warning["sampleRate"], 48000, "{sliced}");
+        assert_eq!(warning["cutoffHz"], 11520.0, "{sliced}");
         assert!(out_dir.join("tone.sfz").is_file(), "SFZ 应落盘");
         assert!(out_dir.join("tone_000.wav").is_file(), "切片应落盘");
 

@@ -23,6 +23,9 @@ pub use yeban_dsp::denoise::SpectralDenoiseConfig;
 /// 人声精修的参数类型（自 `yeban-dsp` 再导出：调用方——尤其 MCP——
 /// 只依赖本 crate 即可构造，不直达 `yeban-dsp`）。
 pub use yeban_dsp::gate::NoiseGateParams;
+/// tape 加速带限截止分子（同上）：截止 Hz =
+/// `TAPE_BANDLIMIT_CUTOFF / rate × 采样率`，回执披露用。
+pub use yeban_dsp::slicer::TAPE_BANDLIMIT_CUTOFF;
 /// 逐音符 EQ 频段（同上）。
 pub use yeban_dsp::vocal_per_note_eq::NoteEqBand;
 /// 精修音符段（同上）。

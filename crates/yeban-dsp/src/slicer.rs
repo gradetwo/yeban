@@ -297,7 +297,19 @@ pub fn detect_onsets(samples: &[f32], sample_rate: u32, options: &OnsetOptions) 
     accepted
 }
 
+/// tape 加速（`rate > 1`）带限截止占输入采样率的比例分子：
+/// 截止频率 = `TAPE_BANDLIMIT_CUTOFF / rate × 采样率`
+/// （即输出 Nyquist 的 96%），截止以上内容被抗混叠滤除，
+/// 调用方须在回执里披露（ISS-MY8J5P6U-08230C）。
+pub const TAPE_BANDLIMIT_CUTOFF: f64 = 0.48;
+
 /// tape 变速变调（`rate` = 输出速率 / 输入速率：`> 1` 变快变高，`< 1` 变慢变低）。
+///
+/// 加速走 Blackman 窗 sinc 带限重采样（截止
+/// [`TAPE_BANDLIMIT_CUTOFF`] / `rate`）：通带内真频保真，
+/// 折叠混叠与插值镜像深抑制。旧零相位 Butterworth 预滤波
+/// （截止 0.42/`rate`）+ Catmull-Rom 把 Nyquist 内真频压掉
+/// 24 dB、镜像相对主频仅 −16.8 dB（ISS-MY8J5P6U-08230C）。
 pub fn tape_varispeed(samples: &[f32], rate: f32) -> Result<Vec<f32>, SlicerError> {
     if !rate.is_finite() || rate < TAPE_RATE_MIN || rate > TAPE_RATE_MAX {
         return Err(SlicerError::RateOutOfRange {
@@ -312,13 +324,10 @@ pub fn tape_varispeed(samples: &[f32], rate: f32) -> Result<Vec<f32>, SlicerErro
     }
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let out_len = ((samples.len() as f64) / f64::from(rate)).floor() as usize;
-    let filtered_buf: Vec<f32>;
-    let src: &[f32] = if rate > 1.0 && samples.len() >= 4 {
-        filtered_buf = lowpass_antialias_for_varispeed(samples, rate);
-        &filtered_buf
-    } else {
-        samples
-    };
+    if rate > 1.0 && samples.len() >= 4 {
+        return Ok(bandlimited_varispeed(samples, rate, out_len));
+    }
+    let src = samples;
     let mut out = Vec::with_capacity(out_len);
     let len = src.len();
     if len >= 4 && src.iter().all(|s| s.is_finite()) {
@@ -366,66 +375,40 @@ pub fn tape_varispeed(samples: &[f32], rate: f32) -> Result<Vec<f32>, SlicerErro
     Ok(out)
 }
 
-/// 加速重采样（`rate > 1.0`）前的零相位正反向 6 阶 Butterworth 低通抗混叠预滤波
-/// （等效 12 阶幅频滚降、零相位群延迟，截止 `0.42 / rate` 归一化频率，可将镜像混叠压低至 −60 dB 以下）。
-fn lowpass_antialias_for_varispeed(samples: &[f32], rate: f32) -> Vec<f32> {
-    const QS: [f64; 3] = [
-        0.517_638_090_205_041_5,
-        core::f64::consts::FRAC_1_SQRT_2,
-        1.931_851_652_578_136_6,
-    ];
-    let n = samples.len();
-    if n == 0 {
-        return Vec::new();
-    }
-    let fc_norm = (0.42 / f64::from(rate)).clamp(0.01, 0.46);
-    let w0 = 2.0 * core::f64::consts::PI * fc_norm;
-    let cos_w0 = libm::cos(w0);
-    let sin_w0 = libm::sin(w0);
-    let stages: [(f64, f64, f64, f64, f64); 3] = QS.map(|q| {
-        let alpha = sin_w0 / (2.0 * q);
-        let inv_a0 = 1.0 / (1.0 + alpha);
-        let b0 = (1.0 - cos_w0) * 0.5 * inv_a0;
-        let b1 = (1.0 - cos_w0) * inv_a0;
-        let b2 = b0;
-        let a1 = -2.0 * cos_w0 * inv_a0;
-        let a2 = (1.0 - alpha) * inv_a0;
-        (b0, b1, b2, a1, a2)
-    });
-
-    let mut work: Vec<f64> = samples.iter().map(|&s| f64::from(sanitise(s))).collect();
-
-    // 正向 3 级串联二阶节（端值直流预充，消除边界振铃）
-    for &(b0, b1, b2, a1, a2) in &stages {
-        let init = work[0];
-        let (mut x1, mut x2, mut y1, mut y2) = (init, init, init, init);
-        for x in &mut work {
-            let x0 = *x;
-            let y0 = b0 * x0 + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
-            x2 = x1;
-            x1 = x0;
-            y2 = y1;
-            y1 = y0;
-            *x = y0;
+/// 加速带限重采样：Blackman 窗 sinc 核，半长 `64 × rate` 个输入采样，
+/// 截止 [`TAPE_BANDLIMIT_CUTOFF`] / `rate`（归一化频率）。端点外
+/// 以端值延拓（与旧预滤波的直流预充同义，避免边界振铃）。
+fn bandlimited_varispeed(samples: &[f32], rate: f32, out_len: usize) -> Vec<f32> {
+    let fc = TAPE_BANDLIMIT_CUTOFF / f64::from(rate);
+    #[allow(clippy::cast_possible_truncation)]
+    let half = (64.0 * f64::from(rate)).ceil() as isize;
+    let last = (samples.len() - 1) as isize;
+    let mut out = Vec::with_capacity(out_len);
+    for index in 0..out_len {
+        let pos = index as f64 * f64::from(rate);
+        #[allow(clippy::cast_possible_truncation)]
+        let center = pos.floor() as isize;
+        let mut acc = 0.0_f64;
+        for offset in -half..=half {
+            let idx = center + offset;
+            let d = pos - idx as f64;
+            let u = d / half as f64;
+            if !(-1.0..=1.0).contains(&u) {
+                continue;
+            }
+            let cos_pi_u = libm::cos(core::f64::consts::PI * u);
+            let window = 0.42 + 0.5 * cos_pi_u + 0.08 * (2.0 * cos_pi_u * cos_pi_u - 1.0);
+            let kernel = if d == 0.0 {
+                2.0 * fc
+            } else {
+                libm::sin(2.0 * core::f64::consts::PI * fc * d) / (core::f64::consts::PI * d)
+            };
+            acc += f64::from(sanitise(samples[idx.clamp(0, last) as usize])) * kernel * window;
         }
+        #[allow(clippy::cast_possible_truncation)]
+        out.push(acc as f32);
     }
-
-    // 反向 3 级串联二阶节（零相位抵消 + 滚降加倍）
-    for &(b0, b1, b2, a1, a2) in &stages {
-        let init = work[n - 1];
-        let (mut x1, mut x2, mut y1, mut y2) = (init, init, init, init);
-        for x in work.iter_mut().rev() {
-            let x0 = *x;
-            let y0 = b0 * x0 + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
-            x2 = x1;
-            x1 = x0;
-            y2 = y1;
-            y1 = y0;
-            *x = y0;
-        }
-    }
-
-    work.into_iter().map(|v| v as f32).collect()
+    out
 }
 
 /// Catmull-Rom 三次插值（`pos` 是输入坐标，`t` 是小数部分）。
@@ -632,7 +615,7 @@ mod tests {
     }
 
     #[test]
-    fn tape_varispeed_zero_phase_lpf_deeply_suppresses_aliasing() {
+    fn tape_varispeed_bandlimited_deeply_suppresses_aliasing() {
         let sr = 48_000.0_f64;
         let n = 16_384usize;
         let input: Vec<f32> = (0..n)
@@ -662,6 +645,52 @@ mod tests {
         assert!(
             rej_db < -60.0,
             "tape_varispeed(1.5x) 18kHz 镜像混叠应低于 -60 dB，实际 {rej_db:.1} dB"
+        );
+    }
+
+    /// ISS-MY8J5P6U-08230C：15 kHz tape:1.5 的真频 22.5 kHz 仍在
+    /// Nyquist 内，须保真（≥ −3 dB），且 1.5 kHz 镜像相对主频须
+    /// 深抑制（< −60 dB）；15 kHz tape:2 折叠 18 kHz 残留 < −60 dB。
+    /// 旧 Butterworth 预滤波 + Catmull-Rom：主频 −24.1 dB、镜像
+    /// 相对主频仅 −16.8 dB（本判据红）。
+    #[test]
+    fn tape_varispeed_upward_preserves_passband_and_suppresses_mirror() {
+        let sr = 48_000.0_f64;
+        let amp_at = |out: &[f32], freq_hz: f64| -> f64 {
+            let seg = &out[1024..out.len() - 1024];
+            let m = seg.len();
+            let (mut re, mut im) = (0.0_f64, 0.0_f64);
+            for (i, &s) in seg.iter().enumerate() {
+                let w = 0.5 * (1.0 - libm::cos(2.0 * core::f64::consts::PI * i as f64 / m as f64));
+                let ph = 2.0 * core::f64::consts::PI * freq_hz * i as f64 / sr;
+                re += f64::from(s) * w * libm::cos(ph);
+                im -= f64::from(s) * w * libm::sin(ph);
+            }
+            4.0 * libm::hypot(re, im) / m as f64
+        };
+        let input: Vec<f32> = (0..48_000usize)
+            .map(|i| {
+                (0.7 * libm::sin(2.0 * core::f64::consts::PI * 15_000.0 * i as f64 / sr)) as f32
+            })
+            .collect();
+        let out15 = tape_varispeed(&input, 1.5).expect("rate 1.5 valid");
+        let main = amp_at(&out15, 22_500.0);
+        let mirror = amp_at(&out15, 1_500.0);
+        let main_db = 20.0 * libm::log10(main / 0.7);
+        let mirror_db = 20.0 * libm::log10((mirror / main.max(1e-12)).max(1e-12));
+        assert!(
+            main_db > -3.0,
+            "tape:1.5 真频 22.5kHz 应保真 > -3 dB，实际 {main_db:.1} dB"
+        );
+        assert!(
+            mirror_db < -60.0,
+            "tape:1.5 1.5kHz 镜像相对主频应 < -60 dB，实际 {mirror_db:.1} dB"
+        );
+        let out2 = tape_varispeed(&input, 2.0).expect("rate 2 valid");
+        let alias_db = 20.0 * libm::log10((amp_at(&out2, 18_000.0) / 0.7).max(1e-12));
+        assert!(
+            alias_db < -60.0,
+            "tape:2 折叠 18kHz 残留应 < -60 dB，实际 {alias_db:.1} dB"
         );
     }
 }
