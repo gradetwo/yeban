@@ -1542,6 +1542,10 @@ fn merge_shape_properties() -> Value {
                 "depth": {"type": "integer"}
             }
         },
+        "remainingPendingProposals": {
+            "type": "object",
+            "description": "合并后仍未合并的兄弟提案披露（count/limit/proposals[] 含 status/baseCommitMoved/conflict；条目有界，proposalsTruncated 明示截断）"
+        },
         "proposal": proposal_detail_schema()
     })
 }
@@ -1599,6 +1603,7 @@ fn reject_proposal() -> Value {
             "alreadyRejected": {"type": "boolean"},
             "archived": {"type": "boolean", "const": true},
             "reason": {"type": "string"},
+            "remainingPendingProposals": {"type": "object"},
             "proposal": proposal_detail_schema()
         }),
     ))

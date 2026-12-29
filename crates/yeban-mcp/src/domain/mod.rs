@@ -3957,14 +3957,18 @@ fn plan_query(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             }),
         );
         // ISS-MXVQ9Z8G-F7A447：主状态视图必须能看见未合并提案；否则提案改名在主视图不可见。
-        if let Some(pending) = pending_proposals_value(domain) {
+        if let Some(pending) = pending_proposals_value(domain, PendingDisclosure::NoSave) {
             map.insert("pendingProposals".to_owned(), pending);
         } else if query.fields.iter().any(|field| field == "pendingProposals") {
             map.insert(
                 "pendingProposals".to_owned(),
                 serde_json::json!({
                     "count": 0,
+                    "limit": MAX_OPEN_PROPOSALS,
                     "proposalIds": [],
+                    "proposalIdsTruncated": false,
+                    "omittedProposalIdCount": 0,
+                    "persisted": true,
                     "mainBranchContentChangedBySave": false,
                     "note": "当前没有未合并提案。",
                 }),
@@ -10516,22 +10520,132 @@ pub(crate) fn attach_frozen_tracks(data: &mut Value, project: Option<&YebanProje
     map.insert("frozenTracks".to_owned(), Value::Array(tracks));
 }
 
-/// 保存回执的未合并提案读数：数量、可寻址 id，并说明主分支内容没有因保存而改变。
-fn pending_proposals_value(domain: &Domain) -> Option<Value> {
+/// 未合并提案的硬上限（T-FIX-2020276）：每条提案都持有 op 日志与隔离分支
+/// 提交，且 `yeban_list_proposals` 要逐条做冲突探针——无界累积会让内存、
+/// 存档提案段与清单耗时一起无界增长。达到上限后新建提案响亮拒绝，
+/// 先合并或拒绝既有提案再建。
+pub const MAX_OPEN_PROPOSALS: usize = 64;
+
+/// 回执里披露的提案 id / 兄弟条目上限（总数恒以 `count` 给出，
+/// 截断时 `proposalIdsTruncated` / `proposalsTruncated` 明示）。
+pub const MAX_DISCLOSED_PROPOSALS: usize = 32;
+
+/// 提案段是否已与磁盘一致（当前段摘要 == 上次保存记录的段摘要）。
+fn proposals_persisted(domain: &Domain) -> bool {
+    domain
+        .active
+        .as_ref()
+        .is_some_and(|active| domain.proposals_segment_digest() == active.saved_proposals_digest)
+}
+
+/// 未合并提案披露的语境：`note` 必须与实际发生的动作一致，
+/// 只读查询 / 导出 / 跳过写盘的保存不得宣称"本次保存已持久化"。
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum PendingDisclosure {
+    /// 只读查询 / 创建回执等没有发生保存的语境。
+    NoSave,
+    /// 本次保存真的写了盘。
+    Saved,
+    /// 保存因内存与磁盘一致而跳过写盘。
+    SaveSkipped,
+}
+
+/// 未合并提案读数：数量、有界可寻址 id、落盘真话，并说明主分支内容
+/// 没有被提案改变。无未合并提案 ⇒ `None`（调用方决定是否给空形状）。
+fn pending_proposals_value(domain: &Domain, context: PendingDisclosure) -> Option<Value> {
     let proposals = domain.open_proposals();
     if proposals.is_empty() {
         return None;
     }
+    Some(pending_disclosure_value(domain, context))
+}
+
+/// 同 [`pending_proposals_value`]，但无未合并提案时也给 `count: 0` 形状
+/// （创建 / 合并 / 拒绝回执恒披露 pending 集合，不留零披露）。
+fn pending_disclosure_value(domain: &Domain, context: PendingDisclosure) -> Value {
+    let proposals = domain.open_proposals();
+    let persisted = proposals_persisted(domain);
     let proposal_ids: Vec<Value> = proposals
         .iter()
+        .take(MAX_DISCLOSED_PROPOSALS)
         .map(|proposal| Value::from(proposal.id.to_canonical_string()))
         .collect();
-    Some(serde_json::json!({
+    let truncated = proposals.len() > MAX_DISCLOSED_PROPOSALS;
+    let note = match context {
+        PendingDisclosure::Saved => {
+            "本次保存已持久化未合并提案段；主分支文档内容未被提案改变，合并后才进主分支。"
+        }
+        PendingDisclosure::SaveSkipped => {
+            "本次保存未写盘（内存与磁盘一致）；磁盘上已含同一未合并提案段。主分支文档内容未被提案改变，合并后才进主分支。"
+        }
+        PendingDisclosure::NoSave if persisted => {
+            "未合并提案已随上次保存落盘；主分支文档内容未被提案改变，合并后才进主分支。"
+        }
+        PendingDisclosure::NoSave => {
+            "未合并提案尚未落盘；保存工程时随提案段持久化。主分支文档内容未被提案改变，合并后才进主分支。"
+        }
+    };
+    serde_json::json!({
         "count": proposals.len(),
+        "limit": MAX_OPEN_PROPOSALS,
         "proposalIds": proposal_ids,
+        "proposalIdsTruncated": truncated,
+        "omittedProposalIdCount": proposals.len().saturating_sub(MAX_DISCLOSED_PROPOSALS),
+        "persisted": persisted,
         "mainBranchContentChangedBySave": false,
-        "note": "本次保存已持久化未合并提案段；主分支文档内容未被提案改变，合并后才进主分支。",
-    }))
+        "note": note,
+    })
+}
+
+/// 合并 / 拒绝后仍未合并的兄弟提案披露：逐条给显式状态与冲突探针
+/// （与 `yeban_list_proposals` 同口径），避免兄弟提案被静默作废——
+/// 合并一条会移动基线，兄弟可能已冲突，调用方必须当场看见。
+/// 返回 `(披露值, 已披露条目中冲突的提案 id 清单)`。
+fn remaining_pending_value(domain: &Domain) -> (Value, Vec<String>) {
+    let open = domain.open_proposals();
+    let current_project = domain.active_project().cloned();
+    let mut conflicted: Vec<String> = Vec::new();
+    let entries: Vec<Value> = open
+        .iter()
+        .take(MAX_DISCLOSED_PROPOSALS)
+        .map(|record| {
+            let base_moved = proposal_base_moved(domain, record);
+            let conflict = current_project.as_ref().is_some_and(|project| {
+                let (ops, _) = proposal_rebase::rebase_merge_ops(project, record, base_moved);
+                let mut probe = project.clone();
+                Op::Batch {
+                    ops,
+                    description: "conflict check".to_owned(),
+                }
+                .apply(&mut probe)
+                .is_err()
+            });
+            if conflict {
+                conflicted.push(record.id.to_canonical_string());
+            }
+            serde_json::json!({
+                "proposalId": record.id.to_canonical_string(),
+                "kind": record.kind,
+                "title": record.title,
+                "status": record.status.as_str(),
+                "baseCommitMoved": base_moved,
+                "conflict": conflict,
+            })
+        })
+        .collect();
+    let value = serde_json::json!({
+        "count": open.len(),
+        "limit": MAX_OPEN_PROPOSALS,
+        "proposals": entries,
+        "proposalsTruncated": open.len() > MAX_DISCLOSED_PROPOSALS,
+        "persisted": proposals_persisted(domain),
+        "note": if open.is_empty() {
+            "当前没有未合并提案。"
+        } else {
+            "以上提案仍未合并；conflict=true 的已与当前主分支冲突，需拒绝后按当前状态重新提案。"
+        },
+    });
+    (value, conflicted)
 }
 
 /// 主分支**已排程**的可闻内容读数：MIDI 音符数与音频片段数（只看未静音摆放）。
@@ -10561,7 +10675,7 @@ fn main_branch_content_counts(domain: &Domain) -> Option<Value> {
 
 /// 导出（MIDI / MusicXML）回执的未合并提案附件：主分支导出不含未合并提案。
 fn attach_export_pending_disclosure(domain: &Domain, data: &mut Value) {
-    let Some(pending) = pending_proposals_value(domain) else {
+    let Some(pending) = pending_proposals_value(domain, PendingDisclosure::NoSave) else {
         return;
     };
     let count = pending["count"].clone();
@@ -10600,6 +10714,7 @@ fn render_pending_attachment(domain: &Domain) -> Option<Value> {
     }
     let proposal_ids: Vec<Value> = proposals
         .iter()
+        .take(MAX_DISCLOSED_PROPOSALS)
         .map(|proposal| Value::from(proposal.id.to_canonical_string()))
         .collect();
     let first_id = proposal_ids.first().cloned().unwrap_or(Value::Null);
@@ -10614,7 +10729,9 @@ fn render_pending_attachment(domain: &Domain) -> Option<Value> {
     Some(serde_json::json!({
         "pendingProposals": {
             "count": proposals.len(),
+            "limit": MAX_OPEN_PROPOSALS,
             "proposalIds": proposal_ids,
+            "proposalIdsTruncated": proposals.len() > MAX_DISCLOSED_PROPOSALS,
             "mainBranchContent": content,
         },
         "warning": {
@@ -11072,7 +11189,7 @@ fn apply_save(
             "frozenTrackCount": frozen_tracks.len(),
             "frozenTracks": frozen_tracks,
         });
-        if let Some(pending) = pending_proposals_value(domain) {
+        if let Some(pending) = pending_proposals_value(domain, PendingDisclosure::SaveSkipped) {
             data["pendingProposals"] = pending;
         }
         return Ok(ToolResponse::success(data));
@@ -11137,7 +11254,7 @@ fn apply_save(
         "frozenTrackCount": frozen_tracks.len(),
         "frozenTracks": frozen_tracks,
     });
-    if let Some(pending) = pending_proposals_value(domain) {
+    if let Some(pending) = pending_proposals_value(domain, PendingDisclosure::Saved) {
         data["pendingProposals"] = pending;
     }
     if save_as {
@@ -11444,6 +11561,19 @@ pub(crate) fn apply_propose(
     if domain.active_project().is_none() {
         return Err(no_active_project());
     }
+    let open_count = domain.open_proposals().len();
+    if open_count >= MAX_OPEN_PROPOSALS {
+        return Err(fault_json!(
+            conflict,
+            format!(
+                "未合并提案已达上限 {MAX_OPEN_PROPOSALS}（当前 {open_count} 个），拒绝新建提案；先合并或拒绝既有提案"
+            ),
+            "reason": "tooManyOpenProposals",
+            "openCount": open_count,
+            "limit": MAX_OPEN_PROPOSALS,
+            "hint": "用 yeban_list_proposals 查看未合并提案，yeban_merge_proposal 合并或 yeban_reject_proposal 拒绝后再建"
+        ));
+    }
     let now_ms = domain.now_ms();
     let proposal_id = EntityId::new();
     let branch = format!(
@@ -11548,6 +11678,7 @@ pub(crate) fn apply_propose(
         "willCreate": will_create,
         "warnings": Value::Array(warnings.to_vec()),
         "proposal": wire_projection,
+        "pendingProposals": pending_disclosure_value(domain, PendingDisclosure::NoSave),
         "resolvedIds": resolved_ids.clone(),
         "nextStep": next_step_to_merge(proposal_id),
     });
@@ -11620,6 +11751,10 @@ pub(crate) fn apply_propose(
         };
         if let Some(object) = data.as_object_mut() {
             object.insert("pendingMerge".to_owned(), Value::from(false));
+            object.insert(
+                "pendingProposals".to_owned(),
+                pending_disclosure_value(domain, PendingDisclosure::NoSave),
+            );
             object.insert("autoMerged".to_owned(), Value::from(true));
             object.insert(
                 "mergeTool".to_owned(),
@@ -13338,6 +13473,7 @@ fn apply_merge(
 ) -> Result<ToolResponse, Fault> {
     if snapshot.status == ProposalStatus::Merged {
         let (persisted, next_step) = merge_persistence_receipt(domain);
+        let (remaining, _) = remaining_pending_value(domain);
         return Ok(ToolResponse::success(serde_json::json!({
             "merged": true,
             "alreadyMerged": true,
@@ -13345,6 +13481,7 @@ fn apply_merge(
             "persisted": persisted,
             "nextStep": next_step,
             "warnings": [],
+            "remainingPendingProposals": remaining,
             "proposal": snapshot.summary(),
         })));
     }
@@ -13456,6 +13593,14 @@ fn apply_merge(
         .map(Proposal::summary)
         .unwrap_or(Value::Null);
     let (persisted, next_step) = merge_persistence_receipt(domain);
+    let (remaining, conflicted_siblings) = remaining_pending_value(domain);
+    if !conflicted_siblings.is_empty() {
+        merge_warnings.push(serde_json::json!({
+            "code": "siblingProposalConflict",
+            "proposalIds": conflicted_siblings,
+            "hint": "合并本条后，以上兄弟提案已与当前主分支冲突、不能原样合并；用 yeban_reject_proposal 拒绝后按当前状态重新提案",
+        }));
+    }
     Ok(ToolResponse::success(serde_json::json!({
         "merged": true,
         "alreadyMerged": false,
@@ -13464,6 +13609,7 @@ fn apply_merge(
         "persisted": persisted,
         "nextStep": next_step,
         "warnings": Value::Array(merge_warnings),
+        "remainingPendingProposals": remaining,
         "projectDigest": new_digest,
         "commit": {
             "id": merge_commit.to_canonical_string(),
@@ -13487,9 +13633,11 @@ fn apply_reject(
     snapshot: &Proposal,
 ) -> Result<ToolResponse, Fault> {
     if snapshot.status == ProposalStatus::Rejected {
+        let (remaining, _) = remaining_pending_value(domain);
         return Ok(ToolResponse::success(serde_json::json!({
             "rejected": true,
             "alreadyRejected": true,
+            "remainingPendingProposals": remaining,
             "proposal": snapshot.summary(),
         })));
     }
@@ -13515,11 +13663,13 @@ fn apply_reject(
         .proposal(&proposal_id)
         .map(Proposal::summary)
         .unwrap_or(Value::Null);
+    let (remaining, _) = remaining_pending_value(domain);
     Ok(ToolResponse::success(serde_json::json!({
         "rejected": true,
         "alreadyRejected": false,
         "archived": true,
         "reason": reason,
+        "remainingPendingProposals": remaining,
         "proposal": detail,
     })))
 }
