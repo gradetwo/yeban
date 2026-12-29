@@ -728,6 +728,15 @@ impl Domain {
         self.proposals.get(id)
     }
 
+    /// 该提案当前是否仍为 open（不存在/已 merged/已 rejected ⇒ `false`）。
+    #[must_use]
+    pub fn proposal_is_open(&self, proposal_id: &str) -> bool {
+        parse_id(proposal_id, "proposalId").is_ok_and(|id| {
+            self.proposal(&id)
+                .is_some_and(|record| record.status == ProposalStatus::Open)
+        })
+    }
+
     /// 提案条数。
     #[must_use]
     pub fn proposal_count(&self) -> usize {
@@ -7747,9 +7756,35 @@ fn plan_audition_proposal(domain: &Domain, call: &ToolCall) -> Result<Plan, Faul
     arguments.insert("format".to_owned(), Value::from("wav"));
     arguments.insert("durationSeconds".to_owned(), Value::from(seconds));
     let request = render::validate_with_sample_rate(&arguments, Some(after.sample_rate()))?;
+    let now_ms = domain.now_ms();
     let artifact = store::with_sandbox_project_path(sandbox_path, || {
-        render::build(&after, project_path, &request, domain.now_ms(), domain)
+        render::build(&after, project_path, &request, now_ms, domain)
     })?;
+    // T-FIX-2020331: `identicalToMain` compares rendered bytes against the
+    // mainline in the same window/request, not project structure — freeze,
+    // track-color and muted-track edits change the project but render
+    // byte-identical audio. A mainline render failure must not fail the
+    // audition: it is disclosed as a warning and reported as not identical.
+    let mainline = domain.active_project().map(|current| {
+        store::with_sandbox_project_path(sandbox_path, || {
+            render::build(current, project_path, &request, now_ms, domain)
+        })
+    });
+    let (identical_to_main, mainline_sha256, mainline_warning) = match mainline {
+        Some(Ok(main)) => (main.bytes == artifact.bytes, Value::from(main.sha256), None),
+        Some(Err(error)) => (
+            false,
+            Value::Null,
+            Some(serde_json::json!({
+                "code": "mainlineRenderFailedForComparison",
+                "severity": "warning",
+                "message": format!(
+                    "主线同窗渲染失败，identicalToMain 无法按渲染字节核实，按 false 报告：{error:?}"
+                ),
+            })),
+        ),
+        None => (false, Value::Null, None),
+    };
     let mut data = artifact.details();
     if let Some(ref out_path) = guarded_output {
         data.insert(
@@ -7761,7 +7796,6 @@ fn plan_audition_proposal(domain: &Domain, call: &ToolCall) -> Result<Plan, Faul
         // Audition without outputPath never writes to disk; drop any phantom output path.
         data.remove("path");
     }
-    let identical_to_main = domain.active_project().is_some_and(|cur| *cur == after);
     let ignored_open: Vec<String> = domain
         .proposal_ids()
         .into_iter()
@@ -7790,11 +7824,21 @@ fn plan_audition_proposal(domain: &Domain, call: &ToolCall) -> Result<Plan, Faul
     data.insert("projectChanged".to_owned(), Value::from(false));
     data.insert("wroteFile".to_owned(), Value::from(false));
     data.insert("identicalToMain".to_owned(), Value::from(identical_to_main));
+    data.insert("mainlineSha256".to_owned(), mainline_sha256);
+    if identical_to_main {
+        data.insert(
+            "noDifferenceReason".to_owned(),
+            Value::from("renderedBytesIdenticalToMainline"),
+        );
+    }
     data.insert("proposal".to_owned(), summary);
     if let Some(current_project) = domain.active_project().cloned() {
         let base_moved = proposal_base_moved(domain, record);
         let (ops, mut proposal_ws) =
             proposal_rebase::rebase_merge_ops(&current_project, record, base_moved);
+        if let Some(warning) = mainline_warning {
+            proposal_ws.push(warning);
+        }
         proposal_ws.extend(proposal_warnings(
             &current_project,
             &after,
@@ -7825,7 +7869,7 @@ fn plan_audition_proposal(domain: &Domain, call: &ToolCall) -> Result<Plan, Faul
         data.insert("wavBase64Omitted".to_owned(), Value::from("writtenToDisk"));
     }
     let mut note = if identical_to_main {
-        "proposal produces no diff against main project; audition matches current main output."
+        "proposal renders byte-identical audio to the mainline in this window (identicalToMain=true, mainlineSha256 == sha256); merging it changes no sound here."
             .to_owned()
     } else {
         "试听分支 = proposal_project_after 与真 merge 同一套模拟；回执只含前 seconds 秒，未写盘、未改提交图谱。".to_owned()

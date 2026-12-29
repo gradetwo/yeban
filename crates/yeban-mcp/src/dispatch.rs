@@ -331,7 +331,13 @@ impl Dispatcher {
         outcome: CachedOutcome,
         digest_before: Option<String>,
     ) {
-        let persist_snapshot = outcome.result.clone();
+        // Results larger than the whole persisted journal (e.g. an audition
+        // `wavBase64` payload) can never be persisted; skip the snapshot so
+        // we do not serialize the journal just to discard it. In-memory
+        // replay is unaffected.
+        let persist_snapshot = (outcome.bytes <= MAX_PERSISTED_IDEMPOTENCY_BYTES as u64)
+            .then(|| outcome.result.clone())
+            .flatten();
         let persist_meta = (
             key.clone(),
             outcome.http_status,
@@ -925,7 +931,10 @@ impl Dispatcher {
                         || d == persisted.project_digest
                 }) || (!persisted.file_fingerprint.is_empty()
                     && current_file_fp.as_deref() == Some(persisted.file_fingerprint.as_str()));
-                if persisted.args_fingerprint != args_fingerprint || digest_matches {
+                if persisted.args_fingerprint != args_fingerprint
+                    || digest_matches
+                    || audition_proposal_terminal(call, &self.domain)
+                {
                     let fake_response = Response::success(request.response_id(), persisted.result);
                     let hydrated = CachedOutcome::from_response(
                         persisted.http_status,
@@ -976,9 +985,16 @@ impl Dispatcher {
                 let enriched = crate::recovery::enrich_tool_value(value, call, &self.domain);
                 return (200, Ok(wrap_mcp_call_result(enriched, call.tool.name)));
             }
+            // T-FIX-2020331: merge/reject bump `state_revision`, but a
+            // same-key audition replay after the proposal reached a terminal
+            // state must still return the cached first result (the proposal
+            // can no longer be auditioned, so re-executing would only report
+            // `proposalNotOpen`). While the proposal is still open the usual
+            // revision check applies, so a changed project re-renders.
+            let revision_ok = audition_proposal_terminal(call, &self.domain);
             let valid_hit = self.idempotency.get(&key).is_some_and(|cached| {
                 cached.args_fingerprint == args_fingerprint
-                    && cached.state_revision == self.domain.state_revision()
+                    && (revision_ok || cached.state_revision == self.domain.state_revision())
                     && cached.active_path == self.domain.active_path().map(Path::to_path_buf)
                     && if call.tool.name == "yeban_render_master_start" {
                         render_start_replay_output_valid(cached, &self.domain)
@@ -1120,9 +1136,25 @@ fn scoped_idempotency_key(call: &ToolCall, project_scope: &str) -> Option<String
         .map(|key| format!("{}:{project_scope}:{key}", call.tool.name))
 }
 
+/// audition 的提案是否已进终态（merged/rejected/不存在）：终态后同键重放
+/// 回缓存，不再按 `state_revision` 判 stale（T-FIX-2020331）。
+fn audition_proposal_terminal(call: &ToolCall, domain: &Domain) -> bool {
+    call.tool.name == "yeban_audition_proposal"
+        && call
+            .arguments
+            .get("proposalId")
+            .and_then(Value::as_str)
+            .is_some_and(|proposal_id| !domain.proposal_is_open(proposal_id))
+}
+
 /// 是否为只读调用（只读工具永不进幂等缓存，避免状态变更后返回陈旧快照）。
 fn is_effectively_read_only(call: &ToolCall, result: Option<&Value>) -> bool {
-    if call.tool.name == "yeban_audition_proposal" && call.arguments.contains_key("outputPath") {
+    // T-FIX-2020331: audition is cacheable whether or not `outputPath` is
+    // given, so an explicit `idempotencyKey` is honoured (replay / conflict)
+    // instead of being silently ignored on the no-outputPath path. Without a
+    // key nothing is cached (`scoped_idempotency_key` returns `None`), so
+    // plain auditions still render fresh every time.
+    if call.tool.name == "yeban_audition_proposal" {
         return false;
     }
     if call.tool.side_effect == crate::tools::SideEffect::ReadOnly {
