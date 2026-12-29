@@ -2996,6 +2996,7 @@ pub fn build_save_preset(
     if name.trim().is_empty() {
         return Err(preset_fault("`name` 不得为空".to_owned()));
     }
+    super::notes::reject_name_too_long(name, "name", "preset name")?;
     // T-FIX-2020337：instrument scope 认用户实际能弹的两种乐器——采样器
     // 绑定（工厂 slug 或自定义 SFZ 原样路径 + 八度覆盖）与 InternalInstrument
     // 设备链（设备克隆进 `devices`，apply 原样插回）。slug 只是分组标识，

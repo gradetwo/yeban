@@ -358,7 +358,7 @@ fn device_object() -> Value {
         ],
         "properties": {
             "deviceId": id("Optional ULID; deterministically derived when omitted."),
-            "name": non_empty("Device display name (non-empty, not whitespace-only, no control/zero-width characters; same guard as setDeviceName, violations reject with parameterMustBeNonEmpty)"),
+            "name": bounded_non_empty("Device display name (non-empty, not whitespace-only, no control/zero-width characters, max 200 Unicode codepoints; same guard as setDeviceName, violations reject with parameterMustBeNonEmpty, longer rejects with nameTooLong)"),
             "kind": {
                 "type": "string",
                 "enum": DEVICE_KINDS,
@@ -507,7 +507,7 @@ fn scene_object() -> Value {
                 "type": "boolean",
                 "description": "true = 新建（`name` 必填），false/缺省 = 更新",
             },
-            "name": non_empty("场景名（`create:true` 时必填）"),
+            "name": bounded_non_empty("场景名（`create:true` 时必填，上限 200 Unicode 码点，超长 ⇒ nameTooLong）"),
             "tempo": {
                 "type": ["number", "null"],
                 "description": format!("速度覆盖（BPM {MIN_BPM}..={MAX_BPM}）；null = 清空 = 跟随工程速度"),
@@ -945,7 +945,7 @@ pub fn ops_items() -> Value {
                 json!({
                     "kind": kind("duplicateClip"),
                     "newClipId": id("新片段身份（可选；缺省 = 从源身份+新名决定论派生）"),
-                    "name": non_empty("新片段名（可选；缺省 = \"{源名} copy\"）"),
+                    "name": bounded_non_empty("新片段名（可选；缺省 = \"{源名} copy\"；上限 200 Unicode 码点，超长 ⇒ nameTooLong）"),
                     "trackId": id("要摆放到的音轨身份（可选；与 `startTick` 必须成对给出）"),
                     "startTick": uint("新摆放的起始 tick（可选；与 `trackId` 必须成对给出）"),
                     "durationTicks": uint("新摆放的时值（可选；缺省 = 源片段内容跨度；音频片段请显式给出）"),
@@ -1304,13 +1304,13 @@ pub fn ops_items() -> Value {
             ),
             op(
                 "setDeviceName",
-                "改一台设备的显示名（身份 `deviceId` 不变；新名字必须非空、非纯空白且不含控制/零宽字符）",
+                "改一台设备的显示名（身份 `deviceId` 不变；新名字必须非空、非纯空白、不含控制/零宽字符且不超过 200 Unicode 码点，超长响亮拒绝 `nameTooLong`）",
                 &["kind", "trackId", "deviceId", "name"],
                 json!({
                     "kind": kind("setDeviceName"),
                     "trackId": id("设备所在的音轨身份"),
                     "deviceId": id("目标设备身份"),
-                    "name": { "type": "string", "minLength": 1, "pattern": "\\S", "description": "新显示名（非空、非纯空白、不含控制/零宽字符；空/空白/控制字符 ⇒ `INVALID_PARAMETER_RANGE` / `parameterMustBeNonEmpty`）" },
+                    "name": { "type": "string", "minLength": 1, "maxLength": MAX_DISPLAY_NAME_CHARS, "pattern": "\\S", "description": "新显示名（非空、非纯空白、不含控制/零宽字符、最多 200 Unicode 码点；空/空白/控制字符 ⇒ `INVALID_PARAMETER_RANGE` / `parameterMustBeNonEmpty`，超长 ⇒ `nameTooLong`）" },
                 }),
                 true,
             ),
@@ -1620,7 +1620,7 @@ pub fn ops_items() -> Value {
                 json!({
                     "kind": kind("addTrack"),
                     "trackId": id("新音轨身份（可选；省略 = 服务端确定性派生，显式重复 ⇒ CONFLICT/trackAlreadyExists）"),
-                    "name": non_empty("音轨显示名"),
+                    "name": bounded_non_empty("音轨显示名（上限 200 Unicode 码点，超长 ⇒ nameTooLong）"),
                     "trackKind": {
                         "type": "string",
                         "enum": TRACK_KINDS.to_vec(),

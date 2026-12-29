@@ -3239,9 +3239,9 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "name",
                 "string",
                 true,
-                "预制显示名（非空、非纯空白、不含控制/零宽字符，空/空白/控制字符 ⇒ `parameterMustBeNonEmpty`；用户库内不得重名，除非 `overwrite: true`）",
+                "预制显示名（非空、非纯空白、不含控制/零宽字符、最多 200 Unicode 码点，空/空白/控制字符 ⇒ `parameterMustBeNonEmpty`、超长 ⇒ `nameTooLong`；用户库内不得重名，除非 `overwrite: true`）",
                 Some(1),
-                None,
+                Some(crate::domain::notes::MAX_DISPLAY_NAME_CHARS),
             ),
             param(
                 "scope",

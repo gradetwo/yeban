@@ -34,7 +34,7 @@ use super::project_create::{TIME_SIGNATURE_PARAM, parse_time_signature};
 /// `create: true` 且没给 `clipName` 时的片段名（**不是**身份，只是给人看的标签）。
 pub const DEFAULT_NEW_CLIP_NAME: &str = "Clip";
 
-/// 可编辑显示名（轨名 / 片段名 / 段落名）的统一上限：Unicode 码点计数，
+/// 可编辑显示名（轨名 / 片段名 / 段落名 / 场景名 / 设备名 / 预制名）的统一上限：Unicode 码点计数，
 /// 与顶层 `clipName` / `trackName` 实参的 `maxLength` 对齐。
 pub const MAX_DISPLAY_NAME_CHARS: usize = 200;
 
@@ -5004,6 +5004,9 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                     "duplicateClipNameMustBeNonEmptyString",
                 )?),
             };
+            if let Some(name) = &name {
+                reject_name_too_long(name, DUPLICATE_CLIP_NAME_FIELD, "clip name")?;
+            }
             let track_id = read_optional_id(object, DUPLICATE_CLIP_TRACK_FIELD)?;
             let start_tick = read_optional_u64(object, DUPLICATE_CLIP_START_FIELD)?;
             let duration_ticks = read_optional_u64(object, DUPLICATE_CLIP_DURATION_FIELD)?;
@@ -5400,15 +5403,17 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                 SET_DEVICE_NAME_KIND,
                 "unknownSetDeviceNameField",
             )?;
+            let new_name = validate_display_name(
+                read_required_string(object, SET_DEVICE_NAME_NAME_FIELD)?,
+                SET_DEVICE_NAME_NAME_FIELD,
+                "device name",
+            )?;
+            reject_name_too_long(&new_name, SET_DEVICE_NAME_NAME_FIELD, "device name")?;
             Ok(NoteOp::SetDeviceName {
                 track_id: read_id(object, DEVICE_TRACK_FIELD)?,
                 device_id: read_id(object, DEVICE_ID_FIELD)?,
                 old_name: String::new(),
-                new_name: validate_display_name(
-                    read_required_string(object, SET_DEVICE_NAME_NAME_FIELD)?,
-                    SET_DEVICE_NAME_NAME_FIELD,
-                    "device name",
-                )?,
+                new_name,
             })
         }
         SET_CLIP_NAME_KIND => {
@@ -6807,6 +6812,7 @@ fn parse_new_track(
     reject_add_track_fields(object)?;
     let track_id = read_optional_add_track_id(object, batch_index)?;
     let name = read_required_non_empty_string(object, ADD_TRACK_NAME_FIELD)?;
+    reject_name_too_long(&name, ADD_TRACK_NAME_FIELD, "track name")?;
     let kind = read_required_track_kind(object, ADD_TRACK_KIND_FIELD)?;
     let derived_id_from_batch = track_id.is_none().then_some(batch_index);
     Ok((
@@ -6931,6 +6937,11 @@ fn parse_device(
         }
         None => return Err(missing("device.name", "非空字符串")),
     };
+    reject_name_too_long(
+        &name,
+        &format!("{DEVICE_PAYLOAD_FIELD}.name"),
+        "device name",
+    )?;
     let kind = {
         let raw = payload.get("kind").ok_or_else(|| {
             fault_json!(
@@ -7596,12 +7607,20 @@ fn reject_set_scene_fields(payload: &Map<String, Value>) -> Result<(), Fault> {
 fn parse_scene_patch(payload: &Map<String, Value>) -> Result<ScenePatch, Fault> {
     let name = match payload.get(SCENE_NAME_FIELD) {
         None => None,
-        Some(value) => Some(read_non_empty_string(
-            SCENE_PAYLOAD_FIELD,
-            value,
-            SCENE_NAME_FIELD,
-            "sceneNameMustBeNonEmptyString",
-        )?),
+        Some(value) => {
+            let name = read_non_empty_string(
+                SCENE_PAYLOAD_FIELD,
+                value,
+                SCENE_NAME_FIELD,
+                "sceneNameMustBeNonEmptyString",
+            )?;
+            reject_name_too_long(
+                &name,
+                &format!("{SCENE_PAYLOAD_FIELD}.{SCENE_NAME_FIELD}"),
+                "scene name",
+            )?;
+            Some(name)
+        }
     };
     let tempo = match payload.get(SCENE_TEMPO_FIELD) {
         None => None,
