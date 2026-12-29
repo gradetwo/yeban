@@ -283,6 +283,27 @@ impl AssetStore for BTreeMap<AssetHash, Vec<u8>> {
     }
 }
 
+/// `yeban_render_master.automationDetail`：`data.automation.tracks` 的返回粒度。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum AutomationDetail {
+    /// 缺省：只保留未成功应用的 lanes，已成功应用的逐轨详情折叠并在 `detailHint` 指明取回方式。
+    #[default]
+    Summary,
+    /// 全量逐轨逐 lane 详情（旧行为）。
+    Full,
+}
+
+impl AutomationDetail {
+    /// 响应回显 / schema 用的稳定名字。
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Summary => "summary",
+            Self::Full => "full",
+        }
+    }
+}
+
 /// 一次已校验的渲染请求（**还没有渲染**）。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RenderRequest {
@@ -332,6 +353,8 @@ pub struct RenderRequest {
     pub tail_seconds_bits: Option<u64>,
     /// P0-3: Silent pre-roll duration in seconds (`0.0..=10.0`, f64 bits; defaults to `2.0` when `startTick > 0`).
     pub pre_roll_seconds_bits: Option<u64>,
+    /// 自动化读数粒度：缺省 `summary`（省略已应用逐轨详情）；`full` 取回全量。
+    pub automation_detail: AutomationDetail,
 }
 
 impl RenderRequest {
@@ -449,6 +472,7 @@ impl RenderRequest {
             "bitDepth": self.sample_format.bit_depth(),
             "channels": MASTER_CHANNELS,
             "contributions": self.contributions,
+            "automationDetail": self.automation_detail.as_str(),
             "threads": self.threads,
             "sampleLimits": self.sample_limits.to_value(),
             "autoLimiter": self.auto_limiter,
@@ -1795,7 +1819,7 @@ fn automation_unsupported_warning(report: &AutomationReport) -> Option<Value> {
         "severity": "warning",
         "blocking": false,
         "count": report.unsupported,
-        "hint": "有自动化泳道未被本次渲染消费（见 data.automation.tracks[].lanes[].supported=false / residualReason）；改目标参数或删掉该泳道后再渲染",
+        "hint": "有自动化泳道未被本次渲染消费（见 data.automation.tracks[].lanes[].supported=false；缺省 summary 会保留这些未成功应用的 lanes，完整逐轨可传 automationDetail:\"full\"）；改目标参数或删掉该泳道后再渲染",
     }))
 }
 
@@ -2171,6 +2195,25 @@ pub fn validate_with_sample_rate(
             )));
         }
     };
+    let automation_detail = match arguments.get("automationDetail") {
+        None | Some(Value::Null) => AutomationDetail::Summary,
+        Some(Value::String(text)) => match text.as_str() {
+            "summary" => AutomationDetail::Summary,
+            "full" => AutomationDetail::Full,
+            other => {
+                return Err(fault_json!(invalid_param, format!(
+                        "`automationDetail` 必须是 \"summary\" 或 \"full\", 实际收到 \"{other}\""
+                    ), "field": "automationDetail",
+                        "received": other,
+                        "accepted": ["summary", "full"],));
+            }
+        },
+        Some(other) => {
+            return Err(Fault::invalid_param_msg(format!(
+                "`automationDetail` 必须是字符串 \"summary\" 或 \"full\", 实际收到 {other}"
+            )));
+        }
+    };
     if contributions && yeban_render::lossy::is_lossy(FORMATS[format_index]) {
         return Err(fault_json!(invalid_param, format!(
                 "`contributions` 只支持无损 PCM 容器 (wav / rf64 / bw64); 当前 format = `{}` 是有损编码, 无法解回样本做逐轨差值",
@@ -2371,6 +2414,7 @@ pub fn validate_with_sample_rate(
         auto_limiter,
         tail_seconds_bits,
         pre_roll_seconds_bits,
+        automation_detail,
     })
 }
 
@@ -2847,9 +2891,56 @@ impl AutomationReport {
         }
     }
 
-    /// 进响应的 JSON 形状。
+    /// 进响应的 JSON 形状（兼容入口：全量逐轨详情）。
     #[must_use]
     pub fn to_value(&self) -> Value {
+        self.to_value_with_detail(AutomationDetail::Full)
+    }
+
+    /// 按调用方请求的粒度组装 `data.automation`。
+    ///
+    /// `summary` 只序列化未成功应用的 lanes（`evaluable && !applied`），
+    /// 已成功应用的逐轨详情不逐轨构造大对象；折叠数量和取回参数在
+    /// `detailHint` / `tracksOmitted*` 中响亮标明。
+    #[must_use]
+    pub fn to_value_with_detail(&self, detail: AutomationDetail) -> Value {
+        let full = detail == AutomationDetail::Full;
+        let mut tracks = Vec::new();
+        let mut included_lanes = 0usize;
+        for track in &self.tracks {
+            if full {
+                included_lanes += track.lanes.len();
+                tracks.push(track.to_value());
+                continue;
+            }
+            let lanes: Vec<Value> = track
+                .lanes
+                .iter()
+                .filter(|lane| lane.evaluable && !lane.applied)
+                .map(AutomationLaneReport::to_value)
+                .collect();
+            if lanes.is_empty() {
+                continue;
+            }
+            included_lanes += lanes.len();
+            tracks.push(serde_json::json!({
+                "node": track.node.to_canonical_string(),
+                "track": &track.track,
+                "lanes": lanes,
+            }));
+        }
+        let returned_tracks = tracks.len();
+        let omitted_tracks = self.tracks.len().saturating_sub(returned_tracks);
+        let omitted_lanes = self.lanes.saturating_sub(included_lanes);
+        let detail_hint = match detail {
+            AutomationDetail::Full => "全量逐轨逐 lane 详情已返回（automationDetail:\"full\"）；传 automationDetail:\"summary\" 可折叠已成功应用的逐轨详情以缩小响应".to_owned(),
+            AutomationDetail::Summary if omitted_lanes > 0 || omitted_tracks > 0 => format!(
+                "data.automation.tracks 已按 summary 折叠：仅保留未成功应用的 lanes（返回 {returned_tracks}/{} 轨、{included_lanes}/{} 条泳道，省略 {omitted_tracks} 轨/{omitted_lanes} 条已成功应用泳道的逐轨详情）；需要全量逐轨详情请以 automationDetail:\"full\" 重新调用 yeban_render_master",
+                self.tracks.len(),
+                self.lanes,
+            ),
+            AutomationDetail::Summary => "data.automation.tracks 按 summary 返回：当前无可省略的已成功应用逐轨详情；仍可传 automationDetail:\"full\" 取全量".to_owned(),
+        };
         serde_json::json!({
             "wired": true,
             "evaluator": "YebanProjectV1::automation_value_at",
@@ -2868,11 +2959,17 @@ impl AutomationReport {
             },
             "smoother": "yeban_dsp::ParamSmoother",
             "timeConstantSeconds": 0.005,
+            "detail": detail.as_str(),
+            "tracksTotal": self.tracks.len(),
+            "tracksReturned": returned_tracks,
+            "tracksOmitted": omitted_tracks,
+            "tracksOmittedLanes": omitted_lanes,
+            "detailHint": detail_hint,
             "lanes": self.lanes,
             "evaluableLanes": self.evaluable,
             "appliedLanes": self.applied,
             "unsupportedLanes": self.unsupported,
-            "tracks": self.tracks.iter().map(AutomationTrackReport::to_value).collect::<Vec<_>>(),
+            "tracks": tracks,
         })
     }
 }
@@ -3463,7 +3560,11 @@ impl RenderArtifact {
                 "loudness": "unknown (bext v2)",
             }),
         );
-        map.insert("automation".to_owned(), self.automation.to_value());
+        map.insert(
+            "automation".to_owned(),
+            self.automation
+                .to_value_with_detail(self.request.automation_detail),
+        );
         map.insert(
             "effectiveDurationSeconds".to_owned(),
             Value::from(self.effective_duration_seconds),
@@ -6006,6 +6107,7 @@ pub fn track_contributions_with_progress(
         auto_limiter: false,
         tail_seconds_bits: None,
         pre_roll_seconds_bits: None,
+        automation_detail: AutomationDetail::Summary,
     };
     let baseline = build(project, project_path, &basis, now_ms, assets)?;
     let reference = decode_master_payload(&baseline)?;

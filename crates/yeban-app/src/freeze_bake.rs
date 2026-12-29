@@ -311,6 +311,7 @@ fn bake_request(
         disable_corrections: false,
         tail_seconds_bits: None,
         pre_roll_seconds_bits: None,
+        automation_detail: render::AutomationDetail::Summary,
     }
 }
 

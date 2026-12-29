@@ -777,7 +777,7 @@ fn source_items() -> Value {
     ])
 }
 
-/// s31：`data.request` —— 本次请求的回显（18 键，全部**恒发**）。
+/// s31：`data.request` —— 本次请求的回显（19 键，全部**恒发**）。
 #[must_use]
 fn render_request_roster() -> Value {
     roster(&[
@@ -798,6 +798,10 @@ fn render_request_roster() -> Value {
         ("bitDepth", json!({"type": "integer"})),
         ("channels", json!({"type": "integer"})),
         ("contributions", json!({"type": "boolean"})),
+        (
+            "automationDetail",
+            json!({"type": "string", "enum": ["summary", "full"]}),
+        ),
         ("threads", json!({"type": ["integer", "null"]})),
     ])
 }
@@ -1093,7 +1097,7 @@ fn contributions_basis_roster() -> Value {
     ])
 }
 
-/// s32：`data.automation`（14 键）—— 音量自动化的**逐泳道读数**。
+/// s32：`data.automation`（20 键）—— 音量自动化的**逐泳道读数**。
 #[must_use]
 fn automation_roster() -> Value {
     roster(&[
@@ -1124,6 +1128,15 @@ fn automation_roster() -> Value {
         ("domainTransfer", automation_domain_transfer_roster()),
         ("smoother", json!({"type": "string"})),
         ("timeConstantSeconds", json!({"type": "number"})),
+        (
+            "detail",
+            json!({"type": "string", "enum": ["summary", "full"]}),
+        ),
+        ("tracksTotal", json!({"type": "integer"})),
+        ("tracksReturned", json!({"type": "integer"})),
+        ("tracksOmitted", json!({"type": "integer"})),
+        ("tracksOmittedLanes", json!({"type": "integer"})),
+        ("detailHint", json!({"type": "string"})),
         ("lanes", json!({"type": "integer"})),
         ("evaluableLanes", json!({"type": "integer"})),
         ("appliedLanes", json!({"type": "integer"})),

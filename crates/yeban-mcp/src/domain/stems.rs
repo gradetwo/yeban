@@ -2585,6 +2585,7 @@ fn stem_render_request(
         auto_limiter: false,
         tail_seconds_bits: None,
         pre_roll_seconds_bits: None,
+        automation_detail: render::AutomationDetail::Summary,
     }
 }
 

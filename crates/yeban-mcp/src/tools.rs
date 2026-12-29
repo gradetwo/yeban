@@ -698,6 +698,12 @@ pub fn render_master_formats() -> Vec<String> {
         .collect()
 }
 
+/// `yeban_render_master.automationDetail` 的合法值（与解析层同一份词表）。
+#[must_use]
+pub fn render_master_automation_detail_modes() -> Vec<String> {
+    vec!["summary".to_owned(), "full".to_owned()]
+}
+
 /// `yeban_list_proposals.kind` 的完整合法值集合 —— **直接**取自
 #[must_use]
 pub fn proposal_kind_enum() -> Vec<String> {
@@ -936,6 +942,12 @@ const RENDER_MASTER_PARAMS: &[ParamSpec] = &[
         "boolean",
         false,
         "逐轨贡献读数: 缺省 false = 不额外渲染 (`data.contributions` 不出现, 写盘字节不变)。true = 对每条非 master 轨各渲染一次\"只静音该轨\", 在 `data.contributions[]` 报 `{trackId, name, alreadyMuted, deltaRmsDbfs, deltaPeakDbfs}` (两次未归一化母带逐样本差的 RMS/峰值; 无差异或渲染前已静音 ⇒ null)。成本 = 1 + 未静音轨数次额外渲染。与 `startTick`/`endTick` 同给 ⇒ `INVALID_PARAMETER_RANGE`",
+    ),
+    enum_param(
+        "automationDetail",
+        false,
+        "`data.automation.tracks` 的返回粒度：缺省 `summary` = 折叠已成功应用的逐轨逐 lane 详情，只保留未成功应用的 lanes（`evaluable && !applied`）与顶层计数；响应内 `data.automation.tracksOmitted` / `tracksOmittedLanes` / `detailHint` 会响亮标明被省略的数量及如何取回。`full` = 返回全量逐轨逐 lane 详情（旧行为）。两者均不改变音频、peak、loudness 等实测结果",
+        render_master_automation_detail_modes,
     ),
     param(
         "threads",
@@ -1585,7 +1597,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         spec_id: "MCP-TOOL-008",
         name: "yeban_render_master",
         category: ToolCategory::Edit,
-        summary: "离线导出 WAV 并返回哈希与路径 (多线程，逐字节相同)。响应带 `data.clippedSamples`/`data.truePeakDbtp`/`data.headroomDb` 实测读数。削波时 `data.warnings[]` 恰好一条 `code:\"exportClipping\"` (带 `suggestedTrimDb` 与最响的源); 可闻轨上音频片段引用的资产在工程索引里有、会话 CAS 池里没有字节时，另由一条 `code:\"missingAudioAssets\"` 逐片段点名 (`hash` / `track` / `clip` / `placement` / `originalPath`, ⛔ 不自动修且渲染前以 IO_ERROR/missingAudioAssetsBlocked 拒绝写出部分母带); 可闻却 `peak == 0.0` 的源由一条 `code:\"silentSources\"` 点名; 被渲染跳过的侧链边由一条 `code:\"sidechainEdgeSkipped\"` 逐条点名 (`edges[]` 含 `edge`/`source`/`dest`/`reason`, ⛔ 只报告不改渲染); 鼓机键位没写全的设备由一条 `code:\"incompleteDrumNoteMap\"` 点名; 都不出现时 `warnings` 为空数组。⛔ 读数与预警不自动改增益; 默认 `normalize:false` / `targetLufs:null` / `masteringClipper:null`, 唯一会改增益的是显式 `targetLufs`。逐源峰值见 `data.sources[]`；`data.peak` 为归一化前/后浮点峰值（非文件峰值）。可选 `frames`/`durationSeconds` 指定总长度, `startTick`/`endTick` 圈定部分渲染区间, `contributions:true` 附逐轨贡献读数。`sampleRate` 缺省 = 工程采样率",
+        summary: "离线导出 WAV 并返回哈希与路径 (多线程，逐字节相同)。响应带 `data.clippedSamples`/`data.truePeakDbtp`/`data.headroomDb` 实测读数。削波时 `data.warnings[]` 恰好一条 `code:\"exportClipping\"` (带 `suggestedTrimDb` 与最响的源); 可闻轨上音频片段引用的资产在工程索引里有、会话 CAS 池里没有字节时，另由一条 `code:\"missingAudioAssets\"` 逐片段点名 (`hash` / `track` / `clip` / `placement` / `originalPath`, ⛔ 不自动修且渲染前以 IO_ERROR/missingAudioAssetsBlocked 拒绝写出部分母带); 可闻却 `peak == 0.0` 的源由一条 `code:\"silentSources\"` 点名; 被渲染跳过的侧链边由一条 `code:\"sidechainEdgeSkipped\"` 逐条点名 (`edges[]` 含 `edge`/`source`/`dest`/`reason`, ⛔ 只报告不改渲染); 鼓机键位没写全的设备由一条 `code:\"incompleteDrumNoteMap\"` 点名; 都不出现时 `warnings` 为空数组。⛔ 读数与预警不自动改增益; 默认 `normalize:false` / `targetLufs:null` / `masteringClipper:null`, 唯一会改增益的是显式 `targetLufs`。逐源峰值见 `data.sources[]`；`data.peak` 为归一化前/后浮点峰值（非文件峰值）。可选 `frames`/`durationSeconds` 指定总长度, `startTick`/`endTick` 圈定部分渲染区间, `contributions:true` 附逐轨贡献读数。`data.automation.tracks` 缺省按 `automationDetail:\"summary\"` 仅保留未成功应用的 lanes 并折叠已应用逐轨详情（`detailHint` 写明如何以 `automationDetail:\"full\"` 取全量）。`sampleRate` 缺省 = 工程采样率",
 
         scope: Scope::AppAdmin,
         side_effect: SideEffect::Disk,
