@@ -374,7 +374,7 @@ mod tests {
         let mut state: u64 = 0x1234_5678_9abc_def0;
         for i in 0..len {
             let t = i as f32 / sr_f;
-            if i >= 24_000 && i < 64_000 {
+            if (24_000..64_000).contains(&i) {
                 clean[i] = 0.25 * libm::sinf(tau * 440.0 * t)
                     + 0.12 * libm::sinf(tau * 880.0 * t)
                     + 0.06 * libm::sinf(tau * 1320.0 * t);

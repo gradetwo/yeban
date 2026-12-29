@@ -624,7 +624,7 @@ mod tests {
                 d_l += k;
                 d_r += k;
             }
-            if t >= 0.5 && t < 0.66 {
+            if (0.5..0.66).contains(&t) {
                 let dt = t - 0.5;
                 let env = libm::expf(-dt * 26.0) * (dt / 0.0015).min(1.0);
                 let body = 0.18 * libm::sinf(tau * 185.0 * dt) * libm::expf(-dt * 32.0);
