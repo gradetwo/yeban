@@ -6,6 +6,37 @@ import { AssetPoolPanel } from "console/asset_pool_panel.slint";
 import { HFader } from "controls/fader.slint";
 import { Knob } from "controls/knob.slint";
 
+component AnalyticScopeRow inherits HorizontalLayout {
+    in property <string> row-label: "";
+    in property <string> row-value: "";
+    in property <string> row-id: "";
+    height: 20px;
+    spacing: 6px;
+    Text {
+        width: 92px;
+        text: root.row-label;
+        font-family: Tokens.font-ui;
+        font-size: 9px;
+        color: Tokens.skin-text-dim;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+    Text {
+        horizontal-stretch: 1;
+        text: root.row-value;
+        font-family: Tokens.font-mono;
+        font-size: 9.5px;
+        color: Tokens.skin-text-strong;
+        vertical-alignment: center;
+        horizontal-alignment: right;
+        overflow: elide;
+        accessible-role: text;
+        accessible-id: root.row-id;
+        accessible-label: root.row-label;
+        accessible-value: root.row-value;
+    }
+}
+
 component DeviceParamEditorRow inherits HorizontalLayout {
     in property <string> element-id;
     in property <string> label;
@@ -106,6 +137,7 @@ export component UnifiedLowerDock inherits Rectangle {
     callback lane-top-changed(length);
     changed velocity-lane-top => { root.lane-top-changed(root.velocity-lane-top); }
     changed active-tab => {
+        root.analytic-scope-open = false;
         root.lane-top-changed(root.active-tab == "pianoroll" ? root.velocity-lane-top : 0px);
     }
     init => { root.lane-top-changed(root.velocity-lane-top); }
@@ -121,7 +153,17 @@ export component UnifiedLowerDock inherits Rectangle {
     in property <float> master-meter-l: 0.0;
     in property <float> master-meter-r: 0.0;
     in property <string> master-meter-peak: "--";
+    in property <string> master-meter-rms: "-120.0";
+    in property <string> master-meter-lufs: "-120.0";
+    in property <string> lufs-integrated: "--";
+    in property <string> lufs-short: "--";
+    in property <string> lufs-peak: "--";
+    in property <float> master-meter-level: 0.0;
+    in property <bool> meter-stale: false;
     in property <bool> master-meter-over: false;
+    in-out property <bool> analytic-scope-open: false;
+    property <bool> analytic-scope-has-signal: !root.meter-stale && root.master-meter-peak != "--" && root.master-meter-level > 0.001;
+    property <string> analytic-scope-status-text: root.meter-stale ? @tr("无信号 · 电平数据暂不可用") : (!root.analytic-scope-has-signal ? @tr("无信号 · 等待主输出音频") : @tr("实时分析中 · 主输出电平与响度"));
     // T-FIX-2019712：设备机架横向拖动的起始锚点。pointer down 时把当时的
     // content-x 存进来，moved 只做「锚点 + 本次总位移」；⛔ 不得把总位移叠到
     // 已经变过的 content-x 上（那会让拖动越久越加速冲过头）。
@@ -367,6 +409,9 @@ export component UnifiedLowerDock inherits Rectangle {
     in-out property <float> note-drag-preview-velocity: 0.0;
 
     in-out property <bool> console-maximized: false;
+    changed console-maximized => {
+        if (!root.console-maximized) { root.analytic-scope-open = false; }
+    }
     property <bool> is-maximized: root.console-maximized;
     in-out property <bool> dock-instrument-menu-open: false;
     in-out property <int> dock-instrument-target-id: -1;
@@ -1063,6 +1108,7 @@ export component UnifiedLowerDock inherits Rectangle {
         }
 
         HorizontalLayout {
+            horizontal-stretch: 1;
             padding: 8px;
             spacing: 8px;
             vertical-stretch: 1;
@@ -1791,6 +1837,9 @@ export component UnifiedLowerDock inherits Rectangle {
 
                     rack_device_scroll := Flickable {
                     horizontal-stretch: 1;
+                    // T-FIX：设备机架虚拟化后 Flickable 首选宽塌成滚动条 64px；
+                    // 保底一卡（240）+ 间距 8 + 全部旁通（108）的可视条带宽度。
+                    min-width: Math.min(self.content-width, 356px);
                     // T-FIX-2016084：旋钮拖动须直达 Knob。Flickable 默认
                     // mouse-drag-pan-enabled 会在拖动超 8px 后截走手势、
                     // 取消 Knob 的 TouchArea 抓取，致旋钮拖动零提交；
@@ -2419,6 +2468,8 @@ export component UnifiedLowerDock inherits Rectangle {
                                 }
                             }
                         }
+                        }
+
                         if root.device-names.length >= 0 : Rectangle {
                             x: root.device-names.length * 248px;
                             y: 0px;
@@ -2466,8 +2517,7 @@ export component UnifiedLowerDock inherits Rectangle {
                                 }
                             }
                         }
-                        }
-}
+                    }
                 }
 
                     // ⭐ T-FIX-2016504：设备链可见横向滚动条（裁决3577 F-1）。
@@ -3892,10 +3942,19 @@ export component UnifiedLowerDock inherits Rectangle {
 
                             if root.console-maximized : Rectangle {
                                 height: 15px;
-                                background: Tokens.bg-panel;
+                                background: root.analytic-scope-open ? Tokens.accent.with-alpha(0.24) : (scope_btn.has-hover ? Tokens.bg-lane2 : Tokens.bg-panel);
                                 border-radius: 2px;
                                 border-width: 1px;
-                                border-color: Tokens.line;
+                                border-color: root.analytic-scope-open ? Tokens.accent : Tokens.line;
+                                accessible-role: button;
+                                accessible-id: "mixer-analytic-scope-button";
+                                accessible-label: @tr("打开主输出实时分析面板");
+                                accessible-checkable: true;
+                                accessible-checked: root.analytic-scope-open;
+                                accessible-action-default => {
+                                    root.analytic-scope-open = !root.analytic-scope-open;
+                                    if (root.analytic-scope-open) { root.dock-instrument-menu-open = false; }
+                                }
                                 HorizontalLayout {
                                     padding-left: 4px;
                                     padding-right: 4px;
@@ -3903,10 +3962,18 @@ export component UnifiedLowerDock inherits Rectangle {
                                         text: "Analytic Scope";
                                         font-family: Tokens.font-ui;
                                         font-size: 8.5px;
-                                        color: Tokens.skin-text-dim;
+                                        color: root.analytic-scope-open ? Tokens.accent : Tokens.skin-text-body;
                                         horizontal-alignment: center;
                                         vertical-alignment: center;
                                         overflow: elide;
+                                    }
+                                }
+                                TooltipBubble { text: @tr("主输出实时电平/响度分析（引擎电平通道）"); is-visible: scope_btn.has-hover; tip-offset-y: 22px; }
+                                scope_btn := TouchArea {
+                                    mouse-cursor: MouseCursor.pointer;
+                                    clicked => {
+                                        root.analytic-scope-open = !root.analytic-scope-open;
+                                        if (root.analytic-scope-open) { root.dock-instrument-menu-open = false; }
                                     }
                                 }
                             }
@@ -5036,4 +5103,114 @@ export component UnifiedLowerDock inherits Rectangle {
         }
     }
 
+    // T-FIX-2020296: MASTER 2-BUS 的 Analytic Scope 不再是无响应静态标签；
+    // 打开真实主输出分析面板，读数全部绑定引擎现有电平/响度计量通道，
+    // 无信号与电平过期分别给出明确状态，不伪造 FFT 频谱。
+    if root.analytic-scope-open : TouchArea {
+        x: -10000px;
+        y: -10000px;
+        width: 20000px;
+        height: 20000px;
+        clicked => { root.analytic-scope-open = false; }
+    }
+
+    if root.analytic-scope-open : Rectangle {
+        z: 9500;
+        accessible-role: region;
+        accessible-id: "mixer-analytic-scope-panel";
+        accessible-label: @tr("主输出实时分析面板");
+        accessible-value: root.analytic-scope-status-text;
+        x: Math.max(12px, parent.width - 340px);
+        y: Math.max(12px, parent.height - 274px);
+        width: Math.min(328px, parent.width - 24px);
+        height: 262px;
+        background: Tokens.bg-panel;
+        border-radius: 6px;
+        border-width: 1px;
+        border-color: Tokens.accent;
+        drop-shadow-blur: 16px;
+        drop-shadow-color: Tokens.skin-scrim;
+        VerticalLayout {
+            padding: 10px;
+            spacing: 4px;
+            HorizontalLayout {
+                height: 22px;
+                Text {
+                    horizontal-stretch: 1;
+                    text: @tr("Analytic Scope · 主输出分析");
+                    font-family: Tokens.font-ui;
+                    font-size: 10px;
+                    font-weight: 600;
+                    color: Tokens.accent;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+                Rectangle {
+                    width: 22px;
+                    height: 22px;
+                    border-radius: 3px;
+                    background: scope_close.has-hover ? Tokens.bg-raised : Tokens.bg-lane;
+                    border-width: 1px;
+                    border-color: Tokens.line;
+                    accessible-role: button;
+                    accessible-id: "mixer-analytic-scope-close";
+                    accessible-label: @tr("关闭主输出实时分析面板");
+                    accessible-action-default => { root.analytic-scope-open = false; }
+                    Text {
+                        width: parent.width;
+                        height: parent.height;
+                        text: "×";
+                        font-family: Tokens.font-ui;
+                        font-size: 12px;
+                        color: Tokens.skin-text-strong;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    scope_close := TouchArea {
+                        mouse-cursor: MouseCursor.pointer;
+                        clicked => { root.analytic-scope-open = false; }
+                    }
+                }
+            }
+            Rectangle {
+                height: 22px;
+                border-radius: 3px;
+                background: Tokens.bg-lane;
+                border-width: 1px;
+                border-color: root.analytic-scope-has-signal ? Tokens.accent.with-alpha(0.55) : Tokens.line;
+                HorizontalLayout {
+                    padding-left: 6px;
+                    padding-right: 6px;
+                    Text {
+                        horizontal-stretch: 1;
+                        text: root.analytic-scope-status-text;
+                        font-family: Tokens.font-ui;
+                        font-size: 9px;
+                        color: root.analytic-scope-has-signal ? Tokens.accent : Tokens.skin-text-dim;
+                        vertical-alignment: center;
+                        overflow: elide;
+                        accessible-role: text;
+                        accessible-id: "mixer-analytic-scope-status";
+                        accessible-label: @tr("分析状态");
+                        accessible-value: root.analytic-scope-status-text;
+                    }
+                }
+            }
+            AnalyticScopeRow { row-label: @tr("主输出峰值"); row-value: root.master-meter-peak + " dBFS"; row-id: "mixer-analytic-scope-peak"; }
+            AnalyticScopeRow { row-label: @tr("RMS"); row-value: root.master-meter-rms + " dBFS"; row-id: "mixer-analytic-scope-rms"; }
+            AnalyticScopeRow { row-label: @tr("瞬时响度"); row-value: root.master-meter-lufs + " LUFS"; row-id: "mixer-analytic-scope-lufs"; }
+            AnalyticScopeRow { row-label: @tr("积分响度"); row-value: root.lufs-integrated; row-id: "mixer-analytic-scope-integrated"; }
+            AnalyticScopeRow { row-label: @tr("短期响度"); row-value: root.lufs-short; row-id: "mixer-analytic-scope-short"; }
+            AnalyticScopeRow { row-label: @tr("真峰值"); row-value: root.lufs-peak; row-id: "mixer-analytic-scope-truepeak"; }
+            AnalyticScopeRow { row-label: @tr("立体声 L / R"); row-value: Math.round(root.master-meter-l * 100) + "% / " + Math.round(root.master-meter-r * 100) + "%"; row-id: "mixer-analytic-scope-lr"; }
+            Text {
+                text: @tr("数据源：主输出实时电平/响度通道（无实时 FFT）");
+                font-family: Tokens.font-ui;
+                font-size: 7.5px;
+                color: Tokens.skin-text-dim;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+        }
+    }
 }
