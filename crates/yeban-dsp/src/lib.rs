@@ -42,6 +42,7 @@ pub mod noise_source;
 pub mod oscillator;
 pub mod oversample;
 pub mod phase_align_auto;
+pub mod pitch_bandlimit;
 pub mod polysynth;
 pub mod reverb;
 pub mod sample_delay;

@@ -1692,6 +1692,8 @@ impl SfzVoicePool {
                     cc,
                 ),
                 None,
+                position.saturating_sub(self.note_start[index]),
+                plan.engine_hz(),
                 &mut out[..limit],
             );
             self.voices[index].position = local;
@@ -1931,6 +1933,8 @@ impl SfzVoicePool {
                 cc,
             ),
             bus.as_mut(),
+            (position + offset as u64).saturating_sub(self.note_start[index]),
+            plan.engine_hz(),
             &mut out[offset..remaining],
         );
         self.voices[index].position = local;

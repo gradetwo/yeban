@@ -6,6 +6,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use yeban_dsp::math::db_to_gain;
+pub use yeban_engine::sfz_instrument::SfzBandlimitFinding;
 use yeban_engine::sfz_instrument::{InMemorySample, PreparedSfz, SfzInstrument, SfzPlan};
 use yeban_engine::snapshot::{EngineSnapshot, SnapshotError};
 use yeban_engine::synth::{NoteSchedule, SynthEngine};
@@ -140,7 +141,7 @@ impl ArmedSfzInput {
 }
 
 /// ⭐ `#274`：武装之后的**逐轨读数**（来自引擎摊平表本身，⛔ 不是另算一遍）。
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct ArmedSfzSummary {
     /// 模型里登记的路径（**逐字**，⛔ 未解析）。
     pub sfz_path: String,
@@ -156,6 +157,8 @@ pub struct ArmedSfzSummary {
     pub missing_samples: Vec<String>,
     /// 本轨未显式声明 `amp_veltrack`、应用了默认力度灵敏度的 region 数量。
     pub veltrack_default_applied_regions: usize,
+    /// 本轨已调度音符在向上移调带限下被钳位/近静音的诊断读数。
+    pub bandlimit_findings: Vec<SfzBandlimitFinding>,
 }
 
 /// 一次工程快照 ＋ 逐轨引擎源的工厂。
@@ -316,6 +319,18 @@ impl EngineTimbre {
                 },
             )?;
             let prepared = plan.prepared();
+            let scheduled: Vec<(u8, u8)> =
+                snapshot
+                    .schedules()
+                    .get(&track)
+                    .map_or_else(Vec::new, |schedule| {
+                        schedule
+                            .notes()
+                            .iter()
+                            .map(|note| (note.pitch(), note.velocity()))
+                            .collect()
+                    });
+            let bandlimit_findings = prepared.bandlimit_findings(&scheduled);
             armed.insert(
                 track,
                 ArmedSfzSummary {
@@ -326,6 +341,7 @@ impl EngineTimbre {
                     silent_regions: prepared.silent_region_count(),
                     missing_samples: prepared.missing_sample_paths().to_vec(),
                     veltrack_default_applied_regions,
+                    bandlimit_findings,
                 },
             );
             snapshot = snapshot.with_sfz(track, plan);

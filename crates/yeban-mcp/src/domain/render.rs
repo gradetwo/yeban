@@ -1,5 +1,6 @@
 //! `yeban_render_master` 的实现：参数校验 **+ 真渲染** [MCP-TOOL-008] [ROAD-M4-005]。
 
+use super::pitch_bandlimit;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -973,14 +974,19 @@ fn json_f32(value: Option<f32>) -> Value {
     }
 }
 
-/// 音高（含弯音曲线/滑音终点）超过 Nyquist 时的折叠混叠预警。
-fn pitch_exceeds_nyquist_warning(project: &YebanProjectV1, sample_rate: u32) -> Option<Value> {
+/// 音高（含弯音曲线/滑音终点）超过 Nyquist，以及向上移调带限将内容钳位/近静音时的预警。
+/// `extra_findings` 来自 clip 移调与 SFZ 高音触发的可测带限读数，统一合并为
+/// `pitchExceedsNyquist`（每条 finding 自带 `surface` / 触发音高或移调量 / 倍率）。
+fn pitch_exceeds_nyquist_warning(
+    project: &YebanProjectV1,
+    sample_rate: u32,
+    extra_findings: &[Value],
+) -> Option<Value> {
     let nyquist = f64::from(sample_rate) * 0.5;
     if nyquist <= 0.0 || !nyquist.is_finite() {
         return None;
     }
-    let mut count = 0usize;
-    let mut examples: Vec<Value> = Vec::new();
+    let mut findings: Vec<Value> = Vec::new();
     for (track_id, track) in &project.tracks {
         if !project.track_is_audible(*track_id) {
             continue;
@@ -1011,34 +1017,85 @@ fn pitch_exceeds_nyquist_warning(project: &YebanProjectV1, sample_rate: u32) -> 
                 max_semitone += max_bend_cents / 100.0;
                 let frequency = 440.0 * libm::pow(2.0, (max_semitone - 69.0) / 12.0);
                 if frequency > nyquist {
-                    count += 1;
-                    if examples.len() < 3 {
-                        examples.push(serde_json::json!({
-                            "trackId": track_id.to_canonical_string(),
-                            "clipId": placement.clip_id.to_canonical_string(),
-                            "noteId": note.id.to_canonical_string(),
-                            "pitch": note.pitch,
-                            "maxBendCents": max_bend_cents,
-                            "frequencyHz": (frequency * 100.0).round() / 100.0,
-                        }));
-                    }
+                    findings.push(serde_json::json!({
+                        "trackId": track_id.to_canonical_string(),
+                        "clipId": placement.clip_id.to_canonical_string(),
+                        "noteId": note.id.to_canonical_string(),
+                        "pitch": note.pitch,
+                        "maxBendCents": max_bend_cents,
+                        "frequencyHz": (frequency * 100.0).round() / 100.0,
+                    }));
                 }
             }
         }
     }
-    if count == 0 {
-        return None;
+    findings.extend(extra_findings.iter().cloned());
+    pitch_bandlimit::nyquist_warning_from_findings(findings, sample_rate)
+}
+
+/// 汇总本次渲染真正会命中的向上移调带限读数：
+/// - 可闻轨上 `pitch_shift_cents > 0` 的音频片段（源 PCM 已在 `asset_cache` 中裁剪/重采样）；
+/// - 已武装 SFZ 轨在既定排程音符上被带限 sinc 钳位/近静音的命中项。
+fn render_pitch_bandlimit_findings(
+    project: &YebanProjectV1,
+    sample_rate: u32,
+    asset_cache: &BTreeMap<AssetHash, Option<Arc<PreparedAsset>>>,
+    timbre: &EngineTimbre,
+) -> Vec<Value> {
+    let mut findings = Vec::new();
+    for (track_id, track) in &project.tracks {
+        if !project.track_is_audible(*track_id) {
+            continue;
+        }
+        for placement in track.clips.values() {
+            if !project.placement_is_audible(placement) {
+                continue;
+            }
+            let Some(entry) = project.clip_pool.get(&placement.clip_id) else {
+                continue;
+            };
+            let ClipContent::Audio {
+                asset,
+                pitch_shift_cents,
+                ..
+            } = &entry.content
+            else {
+                continue;
+            };
+            let ratio = pitch_bandlimit::pitch_ratio_from_cents(*pitch_shift_cents);
+            if *pitch_shift_cents <= 0.0 || ratio <= 1.02 {
+                continue;
+            }
+            let Some(Some(prepared)) = asset_cache.get(asset) else {
+                continue;
+            };
+            let channels = usize::from(prepared.source_channels.max(1));
+            let fraction = pitch_bandlimit::attenuated_energy_fraction(
+                &prepared.samples,
+                channels,
+                1.0 / ratio,
+            );
+            if fraction < pitch_bandlimit::BANDLIMIT_ATTENUATED_ENERGY_THRESHOLD {
+                continue;
+            }
+            findings.push(pitch_bandlimit::clip_finding(
+                Some(*track_id),
+                placement.clip_id,
+                Some(placement.id),
+                *pitch_shift_cents,
+                ratio,
+                fraction,
+                f64::from(sample_rate) * 0.5 * f64::from(1.0 / ratio),
+                sample_rate,
+            ));
+        }
+        if let Some(summary) = timbre.armed_sfz(*track_id) {
+            for finding in &summary.bandlimit_findings {
+                findings.push(pitch_bandlimit::sfz_finding(*track_id, finding));
+            }
+        }
     }
-    Some(serde_json::json!({
-        "code": "pitchExceedsNyquist",
-        "severity": "warning",
-        "blocking": false,
-        "count": count,
-        "sampleRate": sample_rate,
-        "nyquistHz": nyquist,
-        "examples": examples,
-        "hint": "音符基频（含弯音/滑音）超过采样率奈奎斯特频率，会在渲染中折叠成混叠；降低音高/弯音或提高采样率",
-    }))
+    findings
 }
 
 /// ⭐ `#225`：削波 / 真峰值过载时**唯一**的那条预警（`data.warnings[]` 的一个元素，可寻址）。
@@ -4979,6 +5036,7 @@ struct PreLossyMasterRender {
     normalize_true_peak_trim_db: Option<f32>,
     loudness_outcome: Option<mastering::NormalizeOutcome>,
     sfz_default_veltrack_applied_regions: usize,
+    pitch_bandlimit_findings: Vec<Value>,
 }
 
 static MASTER_PCM_CACHE: std::sync::Mutex<
@@ -6025,6 +6083,8 @@ fn build_pre_lossy_master_render(
         .filter_map(|track_id| timbre.armed_sfz(*track_id))
         .map(|summary| summary.veltrack_default_applied_regions)
         .sum();
+    let pitch_bandlimit_findings =
+        render_pitch_bandlimit_findings(project, sample_rate, &asset_cache, &timbre);
     Ok(PreLossyMasterRender {
         output,
         nodes_len: nodes.len(),
@@ -6061,6 +6121,7 @@ fn build_pre_lossy_master_render(
         normalize_true_peak_trim_db,
         loudness_outcome,
         sfz_default_veltrack_applied_regions,
+        pitch_bandlimit_findings,
     })
 }
 
@@ -6110,6 +6171,7 @@ fn finish_single_pass_after_lossy(
         normalize_true_peak_trim_db,
         loudness_outcome,
         sfz_default_veltrack_applied_regions,
+        pitch_bandlimit_findings,
     } = pre;
     // stereo_dc 描述立体声母带本身，必须在单声道下混前测。
     let stereo_dc = stereo_dc_metrics_interleaved(&output.samples);
@@ -6275,7 +6337,11 @@ fn finish_single_pass_after_lossy(
     .chain(normalize_ignored_by_target_lufs_warning)
     .chain(normalize_ignored_by_target_rms_warning)
     .chain(automation_unsupported_warning(&automation))
-    .chain(pitch_exceeds_nyquist_warning(project, sample_rate))
+    .chain(pitch_exceeds_nyquist_warning(
+        project,
+        sample_rate,
+        &pitch_bandlimit_findings,
+    ))
     .chain(dc_phase_warnings(&stereo_dc))
     .chain(mono_stereo_metrics_warning(out_channels))
     .chain(stereo_balance_hard_pan_warning(project, &source_nodes))
@@ -8856,7 +8922,7 @@ mod nyquist_warning_tests {
 
     #[test]
     fn inaudible_or_silent_notes_do_not_trigger_aliasing_warning() {
-        let audible = pitch_exceeds_nyquist_warning(&fixture(false, 96, 2400), 44_100);
+        let audible = pitch_exceeds_nyquist_warning(&fixture(false, 96, 2400), 44_100, &[]);
         assert!(
             audible
                 .as_ref()
@@ -8864,9 +8930,9 @@ mod nyquist_warning_tests {
                 .is_some_and(|code| code == "pitchExceedsNyquist"),
             "可闻高音+大弯音必须告警: {audible:?}"
         );
-        let muted = pitch_exceeds_nyquist_warning(&fixture(true, 96, 2400), 44_100);
+        let muted = pitch_exceeds_nyquist_warning(&fixture(true, 96, 2400), 44_100, &[]);
         assert!(muted.is_none(), "静音轨不得触发混叠告警: {muted:?}");
-        let silent = pitch_exceeds_nyquist_warning(&fixture(false, 0, 2400), 44_100);
+        let silent = pitch_exceeds_nyquist_warning(&fixture(false, 0, 2400), 44_100, &[]);
         assert!(silent.is_none(), "零力度音符不得触发混叠告警: {silent:?}");
         let _ = Value::Null;
     }
@@ -8921,7 +8987,7 @@ mod drum_untriggered_notes_tests {
     use yeban_model::{EntityId, MidiNote, YebanProjectV1};
 
     fn fixture(notes: &[(u8, u64)]) -> (YebanProjectV1, EntityId) {
-        let mut project = YebanProjectV1::default();
+        let mut project = yeban_model::samples::default_project();
         let track_id = EntityId::new();
         let clip_id = EntityId::new();
         let placement_id = EntityId::new();
@@ -9313,6 +9379,262 @@ mod render_range_clamp_tests {
         assert!(
             resolve(182_400, 184_320).is_err(),
             "起点恰在内容末端钳位后为空，仍须拒绝"
+        );
+    }
+}
+
+#[cfg(test)]
+mod pitch_bandlimit_render_tests {
+    use super::{AdmMetadata, AutomationDetail, RenderRequest, SampleFormat, SampleLimits, build};
+    use serde_json::Value;
+    use std::collections::BTreeMap;
+    use std::path::Path;
+    use yeban_model::project::{
+        ClipContent, ClipPlacement, ClipPoolEntry, RoutingEdge, RoutingKind,
+    };
+    use yeban_model::{
+        AssetHash, EntityId, MidiNote, SampleRate, SamplerBinding, TrackKind, TrackV3,
+        YebanProjectV1,
+    };
+
+    fn request(frames: u64) -> RenderRequest {
+        RenderRequest {
+            format_index: 0,
+            sample_rate: SampleRate::Hz48000,
+            normalize: false,
+            frames: Some(frames),
+            duration_seconds_bits: None,
+            target_lufs_bits: None,
+            target_rms_db_bits: None,
+            channels: 2,
+            mastering_clipper_bits: None,
+            path: None,
+            contributions: false,
+            threads: None,
+            sample_format: SampleFormat::Pcm24,
+            sample_limits: SampleLimits::default(),
+            start_tick: None,
+            end_tick: None,
+            adm: AdmMetadata::empty(),
+            target_true_peak_db_bits: None,
+            tolerance_lu_bits: None,
+            max_passes: None,
+            auto_headroom_peak_db_bits: None,
+            disable_corrections: false,
+            auto_limiter: false,
+            tail_seconds_bits: None,
+            pre_roll_seconds_bits: None,
+            automation_detail: AutomationDetail::Summary,
+        }
+    }
+
+    fn sine_wav(freq_hz: f32, sample_rate: u32, frames: usize, amp: f32) -> Vec<u8> {
+        let mut bytes = Vec::new();
+        let data_len = (frames * 2) as u32;
+        bytes.extend_from_slice(b"RIFF");
+        bytes.extend_from_slice(&(36 + data_len).to_le_bytes());
+        bytes.extend_from_slice(b"WAVEfmt ");
+        bytes.extend_from_slice(&16u32.to_le_bytes());
+        bytes.extend_from_slice(&1u16.to_le_bytes());
+        bytes.extend_from_slice(&1u16.to_le_bytes());
+        bytes.extend_from_slice(&sample_rate.to_le_bytes());
+        bytes.extend_from_slice(&(sample_rate * 2).to_le_bytes());
+        bytes.extend_from_slice(&2u16.to_le_bytes());
+        bytes.extend_from_slice(&16u16.to_le_bytes());
+        bytes.extend_from_slice(b"data");
+        bytes.extend_from_slice(&data_len.to_le_bytes());
+        for i in 0..frames {
+            let sample =
+                amp * (2.0 * std::f32::consts::PI * freq_hz * i as f32 / sample_rate as f32).sin();
+            bytes.extend_from_slice(&((sample * f32::from(i16::MAX)) as i16).to_le_bytes());
+        }
+        bytes
+    }
+
+    fn add_track_route(project: &mut YebanProjectV1, track_id: EntityId) {
+        for node in [track_id, project.master_bus_track_id] {
+            if !project.routing_graph.nodes.contains(&node) {
+                project.routing_graph.nodes.push(node);
+            }
+        }
+        project.routing_graph.sort_nodes();
+        let edge_id = EntityId::new();
+        project.routing_graph.edges.insert(
+            edge_id,
+            RoutingEdge {
+                id: edge_id,
+                source_node: track_id,
+                destination_node: project.master_bus_track_id,
+                kind: RoutingKind::TrackToBus,
+                gain_db: None,
+                source_lane: None,
+                dest_lane: None,
+            },
+        );
+    }
+
+    fn clip_warning(freq_hz: f32, pitch_shift_cents: f32) -> Option<Value> {
+        let bytes = sine_wav(freq_hz, 48_000, 48_000, 0.7);
+        let asset = AssetHash::of_bytes(&bytes);
+        let mut assets: BTreeMap<AssetHash, Vec<u8>> = BTreeMap::new();
+        assets.insert(asset.clone(), bytes);
+        let mut project = yeban_model::samples::default_project();
+        let track_id = EntityId::new();
+        let clip_id = EntityId::new();
+        let placement_id = EntityId::new();
+        project.clip_pool.insert(
+            clip_id,
+            ClipPoolEntry {
+                id: clip_id,
+                name: "clip".to_owned(),
+                content: ClipContent::Audio {
+                    asset,
+                    gain_db: 0.0,
+                    stretch_ratio: 1.0,
+                    pitch_shift_cents,
+                    reverse: false,
+                    pan: 0.0,
+                    send_db: -60.0,
+                },
+            },
+        );
+        let mut track = TrackV3 {
+            id: track_id,
+            name: "Clip".to_owned(),
+            kind: TrackKind::Audio,
+            ..TrackV3::default()
+        };
+        track.clips.insert(
+            placement_id,
+            ClipPlacement {
+                id: placement_id,
+                clip_id,
+                start_tick: 0,
+                duration_ticks: 480,
+                ..ClipPlacement::default()
+            },
+        );
+        project.tracks.insert(track_id, track);
+        add_track_route(&mut project, track_id);
+        let artifact = build(
+            &project,
+            Path::new("/tmp/pitch-bandlimit-clip.yeban"),
+            &request(12_000),
+            0,
+            &assets,
+        )
+        .expect("clip render succeeds");
+        artifact
+            .warnings
+            .into_iter()
+            .find(|warning| warning["code"] == "pitchExceedsNyquist")
+    }
+
+    #[test]
+    fn clip_upward_pitch_bandlimit_emits_warning_and_normal_audio_does_not() {
+        let warning = clip_warning(15_000.0, 1200.0).expect("15 kHz +1200 must warn");
+        let examples = warning["examples"].as_array().expect("examples");
+        assert!(examples.iter().any(|example| example["surface"] == "clip"));
+        assert!(examples.iter().any(|example| example["pitchRatio"] == 2.0));
+        assert!(
+            warning["hint"]
+                .as_str()
+                .is_some_and(|hint| hint.contains("带限"))
+        );
+        assert!(
+            clip_warning(1_000.0, 1200.0).is_none(),
+            "normal 1 kHz +1200 must not warn"
+        );
+    }
+
+    fn sfz_warning(freq_hz: f32, notes: &[u8]) -> Option<Value> {
+        let dir = std::env::temp_dir().join(format!("yeban-bandlimit-sfz-{}", EntityId::new()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let wav = dir.join("tone.wav");
+        let sfz = dir.join("inst.sfz");
+        std::fs::write(&wav, sine_wav(freq_hz, 48_000, 48_000, 0.5)).unwrap();
+        std::fs::write(
+            &sfz,
+            "<region> sample=tone.wav pitch_keycenter=60 lokey=0 hikey=127\n",
+        )
+        .unwrap();
+        let mut project = yeban_model::samples::default_project();
+        let track_id = EntityId::new();
+        let clip_id = EntityId::new();
+        let placement_id = EntityId::new();
+        let mut note_map = BTreeMap::new();
+        for &pitch in notes {
+            let note_id = EntityId::new();
+            note_map.insert(note_id, MidiNote::new(note_id, 0, pitch, 480));
+        }
+        project.clip_pool.insert(
+            clip_id,
+            ClipPoolEntry {
+                id: clip_id,
+                name: "notes".to_owned(),
+                content: ClipContent::Midi { notes: note_map },
+            },
+        );
+        let mut track = TrackV3 {
+            id: track_id,
+            name: "Sampler".to_owned(),
+            kind: TrackKind::Midi,
+            sampler: Some(SamplerBinding {
+                path: sfz.display().to_string(),
+                note_octave_override: None,
+            }),
+            ..TrackV3::default()
+        };
+        track.clips.insert(
+            placement_id,
+            ClipPlacement {
+                id: placement_id,
+                clip_id,
+                start_tick: 0,
+                duration_ticks: 480,
+                ..ClipPlacement::default()
+            },
+        );
+        project.tracks.insert(track_id, track);
+        add_track_route(&mut project, track_id);
+        let assets: BTreeMap<AssetHash, Vec<u8>> = BTreeMap::new();
+        let artifact = build(&project, &dir.join("p.yeban"), &request(8_192), 0, &assets)
+            .expect("sfz render succeeds");
+        let _ = std::fs::remove_dir_all(&dir);
+        artifact
+            .warnings
+            .into_iter()
+            .find(|warning| warning["code"] == "pitchExceedsNyquist")
+    }
+
+    #[test]
+    fn sfz_high_trigger_bandlimit_emits_warning_and_normal_sample_does_not() {
+        let warning =
+            sfz_warning(15_000.0, &[72, 84, 96]).expect("15 kHz high SFZ triggers must warn");
+        let examples = warning["examples"].as_array().expect("examples");
+        assert!(
+            examples.len() >= 3,
+            "x2/x4/x8 triggers should be listed: {examples:?}"
+        );
+        assert!(examples.iter().all(|example| example["surface"] == "sfz"));
+        assert!(
+            examples
+                .iter()
+                .any(|example| example["triggeredPitch"] == 96 && example["pitchRatio"] == 8.0)
+        );
+        assert!(
+            examples
+                .iter()
+                .any(|example| example["triggeredPitch"] == 84 && example["pitchRatio"] == 4.0)
+        );
+        assert!(
+            examples
+                .iter()
+                .any(|example| example["triggeredPitch"] == 72 && example["pitchRatio"] == 2.0)
+        );
+        assert!(
+            sfz_warning(1_000.0, &[72]).is_none(),
+            "normal low-frequency SFZ sample must not warn"
         );
     }
 }

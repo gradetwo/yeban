@@ -28,6 +28,7 @@ mod name_refs;
 pub mod notes;
 pub mod otcp;
 pub mod phase_align_auto;
+pub mod pitch_bandlimit;
 pub mod preset;
 pub mod project_create;
 pub mod proposal;
@@ -5311,6 +5312,12 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             .collect();
         description.push_str(&format!("；自动加载默认预制：{}", names.join("、")));
     }
+    transform_warnings.extend(pitch_bandlimit::clip_pitch_bandlimit_warnings(
+        domain,
+        project,
+        &compiled,
+        project.audio_config.sample_rate.hz(),
+    ));
     if compiled.is_empty() && !note_ops.is_empty() && placement.is_none() {
         let data = serde_json::json!({
             "applied": false,

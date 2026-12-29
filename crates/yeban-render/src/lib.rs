@@ -75,6 +75,7 @@ pub mod sum;
 pub use yeban_midi::vlq;
 pub mod wav;
 pub use yeban_dsp::loudness;
+pub use yeban_dsp::pitch_bandlimit;
 #[cfg(feature = "experimental-als-export")]
 pub mod als;
 #[cfg(any(

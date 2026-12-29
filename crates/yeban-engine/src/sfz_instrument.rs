@@ -8,6 +8,10 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::Arc;
 
+use yeban_dsp::pitch_bandlimit::{
+    BANDLIMIT_ATTENUATED_ENERGY_THRESHOLD, SFZ_ONSET_FADE_SECONDS, SFZ_UPWARD_CUTOFF,
+    attenuated_energy_fraction, onset_fade_gain,
+};
 use yeban_dsp::voice_filter::{
     ThreeBandEq, ThreeBandEqBand, ThreeBandEqKind, VoiceFilter, VoiceFilterKind,
 };
@@ -1126,6 +1130,8 @@ impl SfzInstrument {
                         cc,
                     ),
                     None,
+                    0,
+                    engine_hz,
                     &mut out[delay_frames_usize..],
                 );
                 written = written.max(delay_frames_usize.saturating_add(region_written));
@@ -2839,6 +2845,23 @@ pub struct PreparedSfz {
     off_fades: Vec<(u16, FadeRamp)>,
 }
 
+/// SFZ 向上移调时被带限 sinc 钳位/近静音的可测诊断读数（供 render warnings 使用）。
+#[derive(Clone, Debug, PartialEq)]
+pub struct SfzBandlimitFinding {
+    /// 被触发的 MIDI 音高（0..=127）。
+    pub note: u8,
+    /// 实际播放倍率（采样点/输出帧）。
+    pub pitch_ratio: f32,
+    /// 源频谱带限截止频率（Hz，按源采样率计）。
+    pub cutoff_hz: f32,
+    /// 样本原始采样率（Hz）。
+    pub sample_hz: f32,
+    /// 源 PCM 落在带限截止之上的能量占比（0..=1）。
+    pub attenuated_energy_fraction: f64,
+    /// 样本路径（去重键）。
+    pub sample_path: String,
+}
+
 /// ✂️ **摊平后的一份样本**：路径（去重键）＋ PCM ＋ 声道数 ＋ 原始采样率。
 #[derive(Debug, Clone, PartialEq)]
 pub struct PreparedSample {
@@ -3632,6 +3655,68 @@ impl PreparedSfz {
         self.has_release
     }
 
+    /// 对一组已调度 `(note, velocity)` 计算 SFZ 向上移调带限诊断（去重后按音高升序）。
+    /// 只检查真正命中的区域与向上抗混叠路径（`rate.abs() > 1.02`）；同一
+    /// `(样本, 截止)` 只分析一次，正常低频素材不会进入结果。
+    #[must_use]
+    pub fn bandlimit_findings(&self, scheduled: &[(u8, u8)]) -> Vec<SfzBandlimitFinding> {
+        let mut notes = [false; 128];
+        for &(note, velocity) in scheduled {
+            if velocity > 0 && note < 128 {
+                notes[usize::from(note)] = true;
+            }
+        }
+        let mut cache: BTreeMap<(u16, u32), f64> = BTreeMap::new();
+        let mut findings: Vec<SfzBandlimitFinding> = Vec::new();
+        for (note, wanted) in notes.into_iter().enumerate() {
+            if !wanted {
+                continue;
+            }
+            let note_u8 = note as u8;
+            for &region_idx in self.key_index.note_on_for(note_u8) {
+                let region = &self.regions[usize::from(region_idx)];
+                if !scheduled
+                    .iter()
+                    .any(|&(n, velocity)| n == note_u8 && region.accepts(n, velocity))
+                {
+                    continue;
+                }
+                let sample = some_or_continue!(self.sample(region.sample_index));
+                let rate = region.rate_per_note[note];
+                if !rate.is_finite() || rate.abs() <= UPWARD_AA_RATE_THRESHOLD {
+                    continue;
+                }
+                if findings
+                    .iter()
+                    .any(|finding| finding.note == note_u8 && finding.sample_path == sample.path())
+                {
+                    continue;
+                }
+                let cutoff_fraction = upward_bandlimit_cutoff(rate.abs());
+                let key = (region.sample_index, cutoff_fraction.to_bits());
+                let fraction = *cache.entry(key).or_insert_with(|| {
+                    attenuated_energy_fraction(
+                        sample.pcm(),
+                        usize::from(sample.channels().max(1)),
+                        cutoff_fraction,
+                    )
+                });
+                if fraction < BANDLIMIT_ATTENUATED_ENERGY_THRESHOLD {
+                    continue;
+                }
+                findings.push(SfzBandlimitFinding {
+                    note: note_u8,
+                    pitch_ratio: rate.abs(),
+                    cutoff_hz: cutoff_fraction * sample.sample_hz() * 0.5,
+                    sample_hz: sample.sample_hz(),
+                    attenuated_energy_fraction: fraction,
+                    sample_path: sample.path().to_owned(),
+                });
+            }
+        }
+        findings
+    }
+
     /// ⭐ 摊平后的**样本表**（去重后；**只读借用**：实时侧⛔ 不 clone）。
     #[must_use]
     pub fn samples(&self) -> &[PreparedSample] {
@@ -3812,6 +3897,8 @@ impl PreparedSfz {
                 region.resonance_cc_delta_db(cc),
                 Filter2Modulation::from_region(region, note, velocity, cc),
                 bus_send.as_mut(),
+                0,
+                self.engine_hz,
                 out,
             );
             written = written.max(region_written);
@@ -4378,6 +4465,13 @@ fn upward_sinc_table() -> &'static [f32; UPWARD_SINC_TABLE_LEN + 1] {
     })
 }
 
+/// 向上移调带限 sinc 的截止占源 Nyquist 比例（与诊断口径共用的唯一定义）。
+fn upward_bandlimit_cutoff(rate_abs: f32) -> f32 {
+    let lobes_f = UPWARD_SINC_LOBES as f32;
+    let min_cutoff = lobes_f / UPWARD_SINC_MAX_HALF_WIDTH as f32;
+    (SFZ_UPWARD_CUTOFF / rate_abs).clamp(min_cutoff, 0.98)
+}
+
 /// 向上移调抗混叠重采样：按 `0.88 / rate_abs` 动态缩放截止频率的 Blackman 窗化 sinc。
 #[inline]
 fn sample_bandlimited_sinc(
@@ -4388,8 +4482,7 @@ fn sample_bandlimited_sinc(
     rate_abs: f32,
 ) -> f32 {
     let lobes_f = UPWARD_SINC_LOBES as f32;
-    let min_cutoff = lobes_f / UPWARD_SINC_MAX_HALF_WIDTH as f32;
-    let cutoff = (0.88 / rate_abs).clamp(min_cutoff, 0.98);
+    let cutoff = upward_bandlimit_cutoff(rate_abs);
     let half_w = ((lobes_f / cutoff).ceil() as isize).clamp(2, UPWARD_SINC_MAX_HALF_WIDTH);
     let table = upward_sinc_table();
     let scale_to_idx = cutoff * (UPWARD_SINC_TABLE_LEN as f32 / lobes_f);
@@ -4447,6 +4540,8 @@ pub(crate) fn mix_span_into<'a, 'b>(
     resonance_delta_db: f32,
     filter2_mod: Filter2Modulation,
     mut bus: Option<&mut BusSend<'_>>,
+    onset_age_frames: u64,
+    engine_hz: f32,
     out: &mut [f32],
 ) -> usize {
     filter2_mod.apply(filter2);
@@ -4493,6 +4588,12 @@ pub(crate) fn mix_span_into<'a, 'b>(
     let mut last_fil_mult: f32 = 1.0;
     let mut last_pitch_cents_bits: u32 = 0.0_f32.to_bits();
     let mut last_pitch_mult: f32 = 1.0;
+    let onset_fade_frames =
+        if rate.abs() > UPWARD_AA_RATE_THRESHOLD || rate_end.abs() > UPWARD_AA_RATE_THRESHOLD {
+            seconds_to_frames(SFZ_ONSET_FADE_SECONDS, engine_hz).max(1)
+        } else {
+            0
+        };
     if dfd.is_none()
         && !reverse
         && loop_bounds.is_none()
@@ -4806,11 +4907,20 @@ pub(crate) fn mix_span_into<'a, 'b>(
         } else {
             sample
         };
+        let onset_gain = if onset_fade_frames == 0 {
+            1.0
+        } else {
+            onset_fade_gain(
+                onset_age_frames.saturating_add(written as u64),
+                onset_fade_frames,
+            )
+        };
         let voice_out = eq.process(filter2.process(filter.process(sample)))
             * gain
             * fade.gain
             * env_gain
-            * lfo_gain;
+            * lfo_gain
+            * onset_gain;
         *slot += voice_out;
         if let Some(bus) = bus.as_deref_mut() {
             for (target, send) in bus.targets.iter_mut().zip(bus.sends.iter()) {
@@ -4960,6 +5070,91 @@ mod upward_pitch_aa_tests {
     use super::*;
     use std::sync::Arc;
     use yeban_sfz::parser::ParseLimits;
+
+    fn prepared_sine_sfz(freq: f32, frames: usize) -> PreparedSfz {
+        let sr = 48_000.0_f32;
+        let pcm: Vec<f32> = (0..frames)
+            .map(|i| 0.5 * (core::f32::consts::TAU * freq * i as f32 / sr).sin())
+            .collect();
+        let sample = InMemorySample {
+            pcm: Arc::new(pcm),
+            channels: 1,
+            sample_hz: sr,
+            loop_points: None,
+            dfd: None,
+        };
+        let sfz = "<region> sample=test.wav pitch_keycenter=60 lokey=0 hikey=127\n";
+        let inst = SfzInstrument::load(sfz.to_owned(), &ParseLimits::default()).expect("parse");
+        PreparedSfz::prepare(&inst, &sample, sr).expect("prepare")
+    }
+
+    #[test]
+    fn upward_pitch_bandlimit_findings_flag_high_frequency_samples_only() {
+        let scheduled = [(72u8, 127u8), (84, 127), (96, 127)];
+        let prepared_15k = prepared_sine_sfz(15_000.0, 240_000);
+        let findings = prepared_15k.bandlimit_findings(&scheduled);
+        assert_eq!(
+            findings.len(),
+            3,
+            "15 kHz x2/x4/x8 should all be reported: {findings:?}"
+        );
+        for (note, ratio) in [(72u8, 2.0f32), (84, 4.0), (96, 8.0)] {
+            let finding = findings
+                .iter()
+                .find(|finding| finding.note == note)
+                .expect("each triggered note must be present");
+            assert!((finding.pitch_ratio - ratio).abs() < 1e-3);
+            assert!(finding.attenuated_energy_fraction > 0.5);
+            assert!(finding.cutoff_hz > 0.0 && finding.cutoff_hz < 24_000.0);
+            assert_eq!(finding.sample_hz, 48_000.0);
+        }
+
+        let prepared_10k = prepared_sine_sfz(10_000.0, 240_000);
+        let findings_10k = prepared_10k.bandlimit_findings(&scheduled);
+        assert!(
+            !findings_10k.iter().any(|finding| finding.note == 72),
+            "10 kHz x2 cutoff fraction is below threshold: {findings_10k:?}"
+        );
+        assert!(findings_10k.iter().any(|finding| finding.note == 84));
+        assert!(findings_10k.iter().any(|finding| finding.note == 96));
+
+        let prepared_1k = prepared_sine_sfz(1_000.0, 240_000);
+        assert!(
+            prepared_1k.bandlimit_findings(&scheduled).is_empty(),
+            "normal 1 kHz sample must not report band-limit findings"
+        );
+    }
+
+    #[test]
+    fn upward_pitch_bandlimited_onset_click_suppressed() {
+        // Long sample keeps sample-end truncation far beyond the render window.
+        for freq in [10_000.0_f32, 15_000.0_f32] {
+            let prepared = prepared_sine_sfz(freq, 240_000);
+            for note in [84u8, 96u8] {
+                let mut out = vec![0.0_f32; 8192];
+                let written = prepared.render_block_into(note, 127, &mut out);
+                assert_eq!(written, out.len());
+                let peak = out.iter().fold(0.0_f32, |max, &x| max.max(x.abs()));
+                assert!(
+                    peak <= 0.01,
+                    "freq={freq} note={note} onset peak should be suppressed (got {peak:.5})"
+                );
+            }
+        }
+        let normal = prepared_sine_sfz(1_000.0, 240_000);
+        let mut out = vec![0.0_f32; 8192];
+        normal.render_block_into(72, 127, &mut out);
+        let rms = (out
+            .iter()
+            .map(|&x| f64::from(x) * f64::from(x))
+            .sum::<f64>()
+            / out.len() as f64)
+            .sqrt();
+        assert!(
+            rms > 0.15,
+            "normal 1 kHz x2 audio must remain audible (rms={rms:.4})"
+        );
+    }
 
     #[test]
     fn upward_pitch_shift_suppresses_nyquist_aliasing() {

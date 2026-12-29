@@ -2,6 +2,11 @@
 
 use signalsmith_stretch::Stretch;
 
+use crate::pitch_bandlimit::{
+    BANDLIMIT_ATTENUATED_ENERGY_THRESHOLD, CLIP_ONSET_FADE_SECONDS, apply_onset_fade_interleaved,
+    attenuated_energy_fraction, pitch_ratio_from_cents,
+};
+
 /// 拉伸比的合法下界（含）：与 [`yeban_model::music::AUDIO_CLIP_STRETCH_MIN`] 同值。
 pub const STRETCH_MIN: f32 = 0.25;
 /// 拉伸比的合法上界（含）：与 [`yeban_model::music::AUDIO_CLIP_STRETCH_MAX`] 同值。
@@ -157,6 +162,11 @@ pub fn render_transformed_pcm_ex(
         // 纯反转：无需经过拉伸器，直接返回倒放缓冲。
         return Ok(source.to_vec());
     }
+    let pitch_ratio = pitch_ratio_from_cents(pitch_shift_cents);
+    let bandlimited_upward = pitch_shift_cents > 0.0
+        && pitch_ratio > 1.02
+        && attenuated_energy_fraction(source, channel_count, 1.0 / pitch_ratio)
+            >= BANDLIMIT_ATTENUATED_ENERGY_THRESHOLD;
     let target_frames = (input_frames as f64 * f64::from(stretch_ratio)).round();
     if !target_frames.is_finite() || target_frames <= 0.0 || target_frames > usize::MAX as f64 {
         return Err(AudioClipTransformError::OutputTooLong);
@@ -178,6 +188,14 @@ pub fn render_transformed_pcm_ex(
             .checked_mul(channel_count)
             .ok_or(AudioClipTransformError::OutputTooLong)?,
     );
+    if bandlimited_upward {
+        apply_onset_fade_interleaved(
+            &mut output,
+            channel_count,
+            sample_rate,
+            CLIP_ONSET_FADE_SECONDS,
+        );
+    }
     let input_peak =
         source.iter().fold(
             0.0_f32,
