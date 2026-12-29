@@ -989,8 +989,8 @@ pub fn ops_items() -> Value {
             ),
             op(
                 "setParam",
-                "写**静态**参数: `lane:\"TrackVolume\"` (dB) / `lane:\"TrackPan\"` (-1.0..=1.0) / `lane:\"DeviceParam\"` (另需设备寻址 `deviceId`（稳定身份，推荐）或 `slotIndex`（当前槽位；二选一或同给须一致，不一致 ⇒ `deviceIdSlotMismatch`，身份不存在 ⇒ `deviceNotFound` 不回退槽位），加 `paramIndex` 或 `paramName` 按名寻址)。目标音轨缺省是工具顶层的 `trackId`, 也可逐条点名另一条音轨; 设备参数的 `value` 必须是离线渲染器真的消费的参数 (名字不在白名单 ⇒ `paramNotSupported`, ⛔ 不静默写入)。操作对象上的多余键**响亮拒绝** (`INVALID_PARAMETER_RANGE` / `unknownSetParamField`, 带多余键名与可用键); ⛔ 不静默忽略、不回退缺省",
-                &["kind", "lane", "value"],
+    "写**静态**参数: `lane:\"TrackVolume\"` (dB) / `lane:\"TrackPan\"` (-1.0..=1.0) / `lane:\"DeviceParam\"` (另需设备寻址 `deviceId`（稳定身份，推荐）或 `slotIndex`（当前槽位；二选一或同给须一致，不一致 ⇒ `deviceIdSlotMismatch`，身份不存在 ⇒ `deviceNotFound` 不回退槽位），加 `paramIndex` 或 `paramName` 按名寻址)。量二选一: `value` 绝对值, 或 `delta` 相对增量 (服务端逐实例基于当前值相加、保持各实例偏移, 同批多实例一次调用完成, 不需全表读回; 结果越界整批原子拒绝, ⛔ 不静默钳位; 两者同给 ⇒ `setParamValueDeltaAmbiguous`, 都不给 ⇒ `setParamValueOrDeltaRequired`)。目标音轨缺省是工具顶层的 `trackId`, 也可逐条点名另一条音轨; 设备参数的 `value`/`delta` 结果必须是离线渲染器真的消费的参数 (名字不在白名单 ⇒ `paramNotSupported`, ⛔ 不静默写入)。操作对象上的多余键**响亮拒绝** (`INVALID_PARAMETER_RANGE` / `unknownSetParamField`, 带多余键名与可用键); ⛔ 不静默忽略、不回退缺省。成功响应 `resolvedParams` 回显有界 (上限 32 条, 总数与截断见 `resolvedParamsCount` / `resolvedParamsTruncated`，含命中的 `deviceId`)",
+                &["kind", "lane"],
                 json!({
                     "kind": kind("setParam"),
                     "trackId": id("目标音轨身份（可选；缺省 = 工具顶层的 `trackId`）"),
@@ -1016,7 +1016,11 @@ pub fn ops_items() -> Value {
                     },
                     "value": {
                         "type": "number",
-                        "description": "TrackVolume 单位 dB（有限值）；TrackPan 单位 1.0 = 右、-1.0 = 左；DeviceParam 是目标参数的绝对值",
+                        "description": "绝对值（与 `delta` 二选一）：TrackVolume 单位 dB（有限值）；TrackPan 单位 1.0 = 右、-1.0 = 左；DeviceParam 是目标参数的绝对值",
+                    },
+                    "delta": {
+                        "type": "number",
+                        "description": "相对增量（与 `value` 二选一）：服务端逐实例读当前值相加，保持各实例偏移；结果越界整批原子拒绝，不静默钳位",
                     },
                 }),
                 true,

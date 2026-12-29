@@ -2192,10 +2192,7 @@ impl Plan {
                     Value::from(draft.base_commit.to_canonical_string()),
                 );
                 preview.insert("opCount".to_owned(), Value::from(draft.ops.len()));
-                preview.insert(
-                    "resolvedParams".to_owned(),
-                    Value::Array(param_echoes.clone()),
-                );
+                insert_bounded_resolved_params(&mut preview, param_echoes);
                 if let Some(receipt) = clip_receipt
                     && let Some(receipt) = receipt.as_object()
                 {
@@ -10994,6 +10991,30 @@ pub const MAX_OPEN_PROPOSALS: usize = 64;
 /// 截断时 `proposalIdsTruncated` / `proposalsTruncated` 明示）。
 pub const MAX_DISCLOSED_PROPOSALS: usize = 32;
 
+/// `resolvedParams` 回显上限（T-FIX-2020347）：512 实例批量调节时逐条回显
+/// 会让响应无界增长；只披露前若干条，总数与截断以
+/// `resolvedParamsCount` / `resolvedParamsTruncated` 明示，不静默丢弃。
+pub const MAX_DISCLOSED_RESOLVED_PARAMS: usize = 32;
+
+/// 把 `resolvedParams` 回显有界化后写进响应对象（预览与正式回执共用）。
+fn insert_bounded_resolved_params(object: &mut serde_json::Map<String, Value>, echoes: &[Value]) {
+    object.insert(
+        "resolvedParams".to_owned(),
+        Value::Array(
+            echoes
+                .iter()
+                .take(MAX_DISCLOSED_RESOLVED_PARAMS)
+                .cloned()
+                .collect(),
+        ),
+    );
+    object.insert("resolvedParamsCount".to_owned(), Value::from(echoes.len()));
+    object.insert(
+        "resolvedParamsTruncated".to_owned(),
+        Value::from(echoes.len() > MAX_DISCLOSED_RESOLVED_PARAMS),
+    );
+}
+
 /// 提案段是否已与磁盘一致（当前段摘要 == 上次保存记录的段摘要）。
 fn proposals_persisted(domain: &Domain) -> bool {
     domain
@@ -12166,10 +12187,7 @@ pub(crate) fn apply_propose(
         );
     }
     if let Some(object) = data.as_object_mut() {
-        object.insert(
-            "resolvedParams".to_owned(),
-            Value::Array(param_echoes.to_vec()),
-        );
+        insert_bounded_resolved_params(object, param_echoes);
         if let Some(receipt) = clip_receipt
             && let Some(receipt) = receipt.as_object()
         {

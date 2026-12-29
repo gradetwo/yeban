@@ -344,8 +344,12 @@ pub const SET_PARAM_KIND: &str = "setParam";
 /// `setParam` 的**目标**字段名（`ops[].lane`，必填）。
 pub const SET_PARAM_LANE_FIELD: &str = "lane";
 
-/// `setParam` 的**新值**字段名（`ops[].value`，必填，数字）。
+/// `setParam` 的**新值**字段名（`ops[].value`，数字；与 `delta` 二选一）。
 pub const SET_PARAM_VALUE_FIELD: &str = "value";
+
+/// `setParam` 的**相对增量**字段名（`ops[].delta`，数字；与 `value` 二选一，
+/// 服务端基于每个实例的当前值加增量，保持各实例偏移，T-FIX-2020347）。
+pub const SET_PARAM_DELTA_FIELD: &str = "delta";
 
 /// `setParam` 写**设备参数**时的**槽位下标**字段名（`ops[].slotIndex`；
 /// 与 `deviceId` 二选一或同给须一致，T-FIX-2020348）。
@@ -361,10 +365,11 @@ pub const SET_PARAM_PARAM_NAME_FIELD: &str = "paramName";
 pub const SET_PARAM_TRACK_FIELD: &str = "trackId";
 
 /// `setParam` 操作对象允许出现的**全部**键（判别键 + 目标 + 新值 + 设备寻址）。
-pub const SET_PARAM_FIELDS: [&str; 8] = [
+pub const SET_PARAM_FIELDS: [&str; 9] = [
     "kind",
     SET_PARAM_LANE_FIELD,
     SET_PARAM_VALUE_FIELD,
+    SET_PARAM_DELTA_FIELD,
     SET_PARAM_TRACK_FIELD,
     SET_PARAM_SLOT_FIELD,
     DEVICE_ID_FIELD,
@@ -3335,8 +3340,12 @@ pub enum NoteOp {
         track_id: Option<EntityId>,
         /// 目标（"有静态值"的三个变体）。
         lane: StaticLane,
-        /// 目标值；`TrackVolume` 单位 dB（有限值），`TrackPan` ∈ -1.0..=1.0，
+        /// 目标值；`TrackVolume` 单位 dB（有限值），`TrackPan` ∈ -1.0..=1.0。
+        /// `delta` 为真时这是**相对增量**：编译期逐实例读当前值相加，
+        /// 保持各实例偏移（T-FIX-2020347）。
         value: f32,
+        /// `value` 是相对增量（`ops[].delta`）而非绝对值（`ops[].value`）。
+        delta: bool,
     },
     /// 写一个**音轨开关**（[`Op::SetTrackMute`] / [`Op::SetTrackSolo`] /
     SetTrackFlag {
@@ -5061,9 +5070,11 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                 SET_PARAM_KIND,
                 "unknownSetParamField",
             )?;
+            let (value, delta) = parse_set_param_amount(object)?;
             Ok(NoteOp::SetParam {
                 lane: parse_static_lane(object)?,
-                value: read_number(object, SET_PARAM_VALUE_FIELD)?,
+                value,
+                delta,
                 track_id: read_optional_id(object, SET_PARAM_TRACK_FIELD)?,
             })
         }
@@ -6055,6 +6066,7 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
             Ok(NoteOp::SetParam {
                 lane: StaticLane::TrackVolume,
                 value,
+                delta: false,
                 track_id: read_optional_id(object, SET_PARAM_TRACK_FIELD)?,
             })
         }
@@ -6075,6 +6087,7 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
             Ok(NoteOp::SetParam {
                 lane: StaticLane::TrackPan,
                 value,
+                delta: false,
                 track_id: read_optional_id(object, SET_PARAM_TRACK_FIELD)?,
             })
         }
@@ -7616,6 +7629,31 @@ fn read_routing_gain(object: &Map<String, Value>) -> Result<Option<f32>, Fault> 
         "gainOutOfRange",
     )
     .map(Some)
+}
+
+/// 读 `setParam` 的量：绝对 `value` 与相对 `delta` **恰好二选一**
+/// （T-FIX-2020347）。同给或都不给都响亮拒绝并点名两键，绝不静默取一侧；
+/// 返回 `(量, 是否相对增量)`。
+fn parse_set_param_amount(object: &Map<String, Value>) -> Result<(f32, bool), Fault> {
+    match (
+        object.contains_key(SET_PARAM_VALUE_FIELD),
+        object.contains_key(SET_PARAM_DELTA_FIELD),
+    ) {
+        (true, false) => Ok((read_number(object, SET_PARAM_VALUE_FIELD)?, false)),
+        (false, true) => Ok((read_number(object, SET_PARAM_DELTA_FIELD)?, true)),
+        (true, true) => Err(fault_json!(invalid_param, format!(
+            "`{SET_PARAM_KIND}` 的 `{SET_PARAM_VALUE_FIELD}`（绝对值）与 `{SET_PARAM_DELTA_FIELD}`（相对增量）互斥，只能给一个"
+        ), "field": SET_PARAM_DELTA_FIELD,
+            "reason": "setParamValueDeltaAmbiguous",
+            "fields": [SET_PARAM_VALUE_FIELD, SET_PARAM_DELTA_FIELD],
+            "hint": "写绝对值只给 `value`；按当前值逐实例增减只给 `delta`")),
+        (false, false) => Err(fault_json!(invalid_param, format!(
+            "`{SET_PARAM_KIND}` 必须给 `{SET_PARAM_VALUE_FIELD}`（绝对值）或 `{SET_PARAM_DELTA_FIELD}`（相对增量）之一"
+        ), "field": SET_PARAM_VALUE_FIELD,
+            "reason": "setParamValueOrDeltaRequired",
+            "fields": [SET_PARAM_VALUE_FIELD, SET_PARAM_DELTA_FIELD],
+            "hint": "写绝对值给 `value`；按当前值逐实例增减给 `delta`")),
+    }
 }
 
 /// 读 `setParam` 的可选 `paramName`（缺键 = `None`；给了必须是字符串）。
@@ -9588,6 +9626,7 @@ fn compile_set_param(
     envelope_track_id: &EntityId,
     lane: &StaticLane,
     value: f32,
+    delta: bool,
     op_track_id: Option<EntityId>,
 ) -> Result<(Op, Option<ParamEcho>), Fault> {
     let target_track = op_track_id.unwrap_or(*envelope_track_id);
@@ -9596,15 +9635,21 @@ fn compile_set_param(
             .track(&target_track)
             .map_err(|error| from_model("音轨查找", &error))?;
     }
-    let mut echo = None;
-    let lane = match lane {
+    // Resolve the device address first so the effective value (absolute, or
+    // current + delta read from the simulated project, which already
+    // reflects earlier ops in this batch) is what every range check below
+    // validates. Out-of-range results reject the whole batch atomically
+    // through the collected setParam failures; nothing is silently
+    // clamped, so per-instance offsets are never flattened by stealth
+    // (T-FIX-2020347).
+    let (lane, resolved_param_name) = match lane {
         StaticLane::DeviceParam {
             slot_index,
             device_id,
             param_index,
             param_name,
         } => {
-            let (resolved_lane, resolved_param_name) = resolve_set_param_device(
+            let (resolved_lane, name) = resolve_set_param_device(
                 project,
                 target_track,
                 *slot_index,
@@ -9612,83 +9657,105 @@ fn compile_set_param(
                 *param_index,
                 param_name.as_deref(),
             )?;
-            let resolved_slot = match &resolved_lane {
-                StaticLane::DeviceParam {
-                    slot_index: Some(slot),
-                    ..
-                } => *slot,
-                _ => unreachable!("resolve_set_param_device 恒返回已解析槽位"),
-            };
-            if let Ok(track) = project.track(&target_track)
-                && let Some(device) = track.devices.get(resolved_slot)
-                && device.kind == DeviceKind::InternalInstrument
-            {
-                reject_instrument_effect_only_params(&[ParameterValue {
-                    name: resolved_param_name.clone(),
-                    value,
-                    unit: None,
-                    param_id: None,
-                }])?;
-            }
-            if let Some((_, spec)) = crate::effect_params::recognise(&resolved_param_name) {
-                let val_f64 = f64::from(value);
-                if !(spec.min..=spec.max).contains(&val_f64) {
-                    return Err(fault_json!(
-                        invalid_param,
-                        format!(
-                            "设备参数 `{resolved_param_name}` 超出合法范围 {}..={}{}, 实际收到 {val_f64}",
-                            spec.min, spec.max, spec.unit
-                        ),
-                        "field": "value",
-                        "paramName": resolved_param_name,
-                        "min": spec.min,
-                        "max": spec.max,
-                        "received": val_f64,
-                        "reason": "deviceParamOutOfRange",
-                    ));
-                }
-            }
-            validate_builtin_instrument_param(&resolved_param_name, value)?;
-            validate_discrete_effect_param(&resolved_param_name, value)?;
-            if let StaticLane::DeviceParam {
-                slot_index: Some(slot_index),
-                param_index: Some(edit_index),
-                ..
-            } = &resolved_lane
-                && let Ok(track) = project.track(&target_track)
-                && let Some(device) = track.devices.get(*slot_index)
-                && drum_note_param_canonical_name(&resolved_param_name).is_some()
-            {
-                let mut candidate = device.params.clone();
-                if let Some(slot) = candidate.get_mut(*edit_index) {
-                    slot.value = value;
-                }
-                reject_drum_note_map_collision(&candidate, None)?;
-            }
-            let StaticLane::DeviceParam {
-                slot_index: echo_slot,
-                device_id: echo_device,
-                param_index: echo_index,
-                ..
-            } = resolved_lane
-            else {
-                unreachable!("resolve_set_param_device 恒返回 DeviceParam 泳道");
-            };
-            echo = Some(ParamEcho {
-                track_id: target_track,
-                device_id: echo_device.expect("解析后的 DeviceParam 身份必然已定"),
-                slot_index: echo_slot.expect("解析后的 DeviceParam 槽位必然已定"),
-                param_index: echo_index.expect("解析后的 DeviceParam 下标必然已定"),
-                resolved_param_name,
-            });
-            resolved_lane
+            (resolved_lane, Some(name))
         }
-        other => other.clone(),
+        other => (other.clone(), None),
+    };
+    let device_address = match &lane {
+        StaticLane::DeviceParam {
+            slot_index,
+            device_id,
+            param_index,
+            ..
+        } => Some((
+            slot_index.expect("解析后的 DeviceParam 槽位必然已定"),
+            device_id.expect("解析后的 DeviceParam 身份必然已定"),
+            *param_index,
+        )),
+        _ => None,
     };
     let target = lane.target(target_track);
     let old_val = target
         .static_value(project)
         .map_err(|error| from_model("静态值读取", &error))?;
+    let context = if delta {
+        format!("（当前值 {old_val} + delta {value}）")
+    } else {
+        String::new()
+    };
+    let value = if delta { old_val + value } else { value };
+    if !value.is_finite() {
+        return Err(fault_json!(invalid_param, format!(
+            "`{SET_PARAM_KIND}` 的目标值不是有限数{context}"
+        ), "field": SET_PARAM_DELTA_FIELD,
+            "reason": "paramValueOutOfRange",
+            "currentValue": old_val,));
+    }
+    let mut echo = None;
+    if let Some((slot_index, device_id, param_index)) = device_address {
+        let resolved_param_name = resolved_param_name
+            .as_deref()
+            .expect("DeviceParam 泳道必然带解析后的参数名");
+        if let Ok(track) = project.track(&target_track)
+            && let Some(device) = track.devices.get(slot_index)
+            && device.kind == DeviceKind::InternalInstrument
+        {
+            reject_instrument_effect_only_params(&[ParameterValue {
+                name: resolved_param_name.to_owned(),
+                value,
+                unit: None,
+                param_id: None,
+            }])?;
+        }
+        if let Some((_, spec)) = crate::effect_params::recognise(resolved_param_name) {
+            let val_f64 = f64::from(value);
+            if !(spec.min..=spec.max).contains(&val_f64) {
+                return Err(fault_json!(
+                    invalid_param,
+                    format!(
+                        "设备参数 `{resolved_param_name}` 超出合法范围 {}..={}{}, 实际收到 {val_f64}{context}",
+                        spec.min, spec.max, spec.unit
+                    ),
+                    "field": "value",
+                    "paramName": resolved_param_name,
+                    "min": spec.min,
+                    "max": spec.max,
+                    "received": val_f64,
+                    "reason": "deviceParamOutOfRange",
+                ));
+            }
+        }
+        validate_builtin_instrument_param(resolved_param_name, value)?;
+        validate_discrete_effect_param(resolved_param_name, value)?;
+        if let Some(edit_index) = param_index
+            && let Ok(track) = project.track(&target_track)
+            && let Some(device) = track.devices.get(slot_index)
+            && drum_note_param_canonical_name(resolved_param_name).is_some()
+        {
+            let mut candidate = device.params.clone();
+            if let Some(slot) = candidate.get_mut(edit_index) {
+                slot.value = value;
+            }
+            reject_drum_note_map_collision(&candidate, None)?;
+        }
+        echo = Some(ParamEcho {
+            track_id: target_track,
+            device_id,
+            slot_index,
+            param_index: param_index.expect("解析后的 DeviceParam 下标必然已定"),
+            resolved_param_name: resolved_param_name.to_owned(),
+        });
+    } else {
+        // TrackVolume / TrackPan: validate the effective value at compile
+        // time so a delta that leaves the range is collected with its
+        // opIndex and rejects the batch atomically, like device params.
+        validate_track_level_param(target, value).map_err(|_| {
+            fault_json!(invalid_param, format!(
+                "音轨级参数值 {value} 超出值域{context}"
+            ), "reason": "paramValueOutOfRange", "value": value,
+                "currentValue": old_val)
+        })?;
+    }
     Ok((
         Op::SetParam {
             target,
@@ -10631,8 +10698,9 @@ fn compile_inner_tracked(
             NoteOp::SetParam {
                 lane,
                 value,
+                delta,
                 track_id: op_track_id,
-            } => match compile_set_param(&project, track_id, lane, *value, *op_track_id) {
+            } => match compile_set_param(&project, track_id, lane, *value, *delta, *op_track_id) {
                 Ok((compiled, echo)) => {
                     if let (Some(echoes), Some(echo)) = (param_echoes.as_deref_mut(), echo) {
                         echoes.push(echo);
@@ -13071,6 +13139,7 @@ pub fn compile_create(
             NoteOp::SetParam {
                 lane,
                 value,
+                delta,
                 track_id: op_track_id,
             } => {
                 let target_track = op_track_id.unwrap_or(*track_id);
@@ -13088,14 +13157,15 @@ pub fn compile_create(
                 project
                     .track(&target_track)
                     .map_err(|error| from_model("音轨查找", &error))?;
-                validate_track_level_param(target, *value)?;
                 let old_val = target
                     .static_value(project)
                     .map_err(|error| from_model("静态值读取", &error))?;
+                let new_val = if *delta { old_val + *value } else { *value };
+                validate_track_level_param(target, new_val)?;
                 metadata_ops.push(Op::SetParam {
                     target,
                     old_val,
-                    new_val: *value,
+                    new_val,
                 });
             }
             other => return Err(create_requires_add_ops_fault(other.kind_name())),
