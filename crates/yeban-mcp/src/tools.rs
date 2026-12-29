@@ -905,13 +905,13 @@ const RENDER_MASTER_PARAMS: &[ParamSpec] = &[
         "frames",
         "integer",
         false,
-        "显式总帧数 (整数, 1..=172800000)。缺省 = 按工程末端推导。用途: 与 CLI `--export-wav --wav-frames` 的帧数逐帧对齐。与 `durationSeconds` 二选一: 同给必须指向同一个帧数, 否则 `INVALID_PARAMETER_RANGE`。大于工程末端 ⇒ 末尾补静音; 小于 ⇒ 裁掉末端",
+        "显式总帧数 (整数, 1..=172800000)。缺省 = 按工程末端推导。用途: 与 CLI `--export-wav --wav-frames` 的帧数逐帧对齐。与 `durationSeconds` 二选一: 同给必须指向同一个帧数, 否则 `INVALID_PARAMETER_RANGE`。大于工程末端 ⇒ 末尾补静音; 小于 ⇒ 裁掉末端。补出的静音尾 > 5 秒且 > 内容时长 25% 时 `data.warnings[]` 报一条 `code:\"silentTailPadding\"` (含 `contentEndsAtSeconds`/`silentTailSeconds`, 导出长度不改)",
     ),
     param(
         "durationSeconds",
         "number",
         false,
-        "显式总时长 (秒, 有限且 > 0)。帧数 = round(秒 × sampleRate) (请求的采样率, ⛔ 不是工程采样率)。与 `frames` 二选一 (同给必须一致); 换算后 0 帧或超过 172800000 帧 ⇒ 显式拒绝",
+        "显式总时长 (秒, 有限且 > 0)。帧数 = round(秒 × sampleRate) (请求的采样率, ⛔ 不是工程采样率)。与 `frames` 二选一 (同给必须一致); 换算后 0 帧或超过 172800000 帧 ⇒ 显式拒绝。远超工程内容终点 (静音尾 > 5 秒且 > 内容时长 25%) 时末尾补静音且 `data.warnings[]` 报 `code:\"silentTailPadding\"` (含 `contentEndsAtSeconds`/`silentTailSeconds`, 导出长度不改)",
     ),
     param(
         "startTick",

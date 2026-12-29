@@ -61,6 +61,7 @@
         "sidechainEdgeSkipped",
         "sidechainMissingKeyConsumer",
         "silentSources",
+        "silentTailPadding",
         "soloStateActive",
         "stereoBalanceHardPan",
         "stereoPhaseCancellation",

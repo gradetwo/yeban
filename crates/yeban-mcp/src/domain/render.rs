@@ -1562,6 +1562,64 @@ fn solo_state_lists(project: &YebanProjectV1) -> (Vec<String>, Vec<String>) {
     (solo_tracks, solo_clips)
 }
 
+/// ⭐ T-FIX-2020340：显式请求时长（`durationSeconds` / `frames`，同一代码路径）
+/// 远超工程内容终点时的静音尾预警阈值——**唯一定义**，两条请求腿共用。
+///
+/// 判据（两者同时成立才报）：静音尾 > 5 秒 **且** > 内容时长的 25%。
+/// - 5 秒是系统自身正常尾长 `AUTO_EXPORT_TAIL_SECONDS`（2 秒）的 2.5 倍，
+///   覆盖长混响/延迟尾的正常留白，不误报；
+/// - 25% 比例腿防止长工程（如 60 秒内容 + 6 秒尾）被绝对值误报；
+/// - 反之短工程请求数倍时长（如 15 秒内容请求 60 秒，静音尾 45 秒）必报。
+///
+/// 导出时长语义不变：仍按请求长度渲染，只在 `warnings` 里点名。
+const SILENT_TAIL_WARNING_MIN_SECONDS: f64 = 5.0;
+const SILENT_TAIL_WARNING_MIN_CONTENT_RATIO: f64 = 0.25;
+
+/// 显式时长远超内容终点、末尾补出长静音尾时的非阻断预警。
+/// 工程级 `exportEnd` / 自动尾长是工程作者的显式配置，不在此列；
+/// 部分渲染区间（`startTick`/`endTick`）由调用方在拼装处排除。
+fn silent_tail_padding_warning(
+    requested_frames: u64,
+    content_end_frames: u64,
+    sample_rate: u32,
+    duration_source: &str,
+) -> Option<Value> {
+    if !matches!(
+        duration_source,
+        "request.durationSeconds" | "request.frames"
+    ) || sample_rate == 0
+    {
+        return None;
+    }
+    let silent_tail_frames = requested_frames.checked_sub(content_end_frames)?;
+    let rate = f64::from(sample_rate);
+    let silent_tail_seconds = silent_tail_frames as f64 / rate;
+    let content_seconds = content_end_frames as f64 / rate;
+    if silent_tail_seconds <= SILENT_TAIL_WARNING_MIN_SECONDS
+        || silent_tail_seconds <= content_seconds * SILENT_TAIL_WARNING_MIN_CONTENT_RATIO
+    {
+        return None;
+    }
+    let round6 = |seconds: f64| (seconds * 1_000_000.0).round() / 1_000_000.0;
+    Some(serde_json::json!({
+        "code": "silentTailPadding",
+        "severity": "warning",
+        "blocking": false,
+        "durationSource": duration_source,
+        "requestedDurationSeconds": round6(requested_frames as f64 / rate),
+        "contentEndsAtSeconds": round6(content_seconds),
+        "silentTailSeconds": round6(silent_tail_seconds),
+        "hint": format!(
+            "请求的导出时长 {:.3} 秒远超工程内容终点 {:.3} 秒，末尾补了 {:.3} 秒静音。\
+             导出长度未改（仍按请求渲染）；若这不是有意留白，请把 durationSeconds/frames \
+             改到接近 contentEndsAtSeconds（混响尾通常只需再多留几秒）。",
+            requested_frames as f64 / rate,
+            content_seconds,
+            silent_tail_seconds,
+        ),
+    }))
+}
+
 /// solo 状态生效时的非阻断提示（避免试听残留 solo 静默污染导出）。
 fn solo_state_warning(project: &YebanProjectV1) -> Option<Value> {
     let (solo_tracks, solo_clips) = solo_state_lists(project);
@@ -4564,6 +4622,7 @@ struct PreLossyMasterRender {
     plugins_not_executed: Vec<String>,
     duration_source: &'static str,
     export_end_warning: Option<Value>,
+    silent_tail_warning: Option<Value>,
     ir_fallback_warnings: Vec<Value>,
     render_range: Option<RenderRange>,
     sidechain_skips: Vec<SidechainSkip>,
@@ -5185,6 +5244,19 @@ fn build_pre_lossy_master_render(
         registry.insert(node, boxed);
     }
     let render_range = resolve_render_range(request, &project.tempo(), sample_rate, frames)?;
+    // T-FIX-2020340: explicit duration far beyond content end pads a silent
+    // tail; name it in warnings instead of padding silently. Partial-range
+    // renders are delimited by startTick/endTick, so they are excluded.
+    let silent_tail_warning = if render_range.is_none() {
+        silent_tail_padding_warning(
+            frames,
+            natural_last_note_frames,
+            sample_rate,
+            duration_source,
+        )
+    } else {
+        None
+    };
     let tail_frames = request
         .tail_seconds_bits
         .map(f64::from_bits)
@@ -5685,6 +5757,7 @@ fn build_pre_lossy_master_render(
         plugins_not_executed,
         duration_source,
         export_end_warning,
+        silent_tail_warning,
         ir_fallback_warnings,
         render_range,
         sidechain_skips,
@@ -5733,6 +5806,7 @@ fn finish_single_pass_after_lossy(
         plugins_not_executed,
         duration_source,
         export_end_warning,
+        silent_tail_warning,
         ir_fallback_warnings,
         render_range,
         sidechain_skips,
@@ -5841,6 +5915,7 @@ fn finish_single_pass_after_lossy(
     .chain(sidechain_missing_consumer_warnings(project))
     .chain(sidechain_skips_warning(&sidechain_skips))
     .chain(export_end_warning)
+    .chain(silent_tail_warning)
     .chain(ir_fallback_warnings)
     .chain(lossy_headroom_warning)
     .chain(normalize_overrides_headroom_warning)
