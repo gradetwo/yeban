@@ -2926,6 +2926,8 @@ pub struct TrackContribution {
     pub name: String,
     /// 渲染**之前**这条轨已经是 `mute = true`（贡献无法判定 ⇒ 两个差值为 `null`）。
     pub already_muted: bool,
+    /// 渲染时该轨是否处于冻结状态（冻结轨使用缓存渲染，参与贡献口径一致披露）。
+    pub frozen: bool,
     /// 母带样本差值的 RMS（dBFS）；`null` = 一个 24-bit 样本都没变。
     pub delta_rms_dbfs: Option<f64>,
     /// 母带样本差值的峰值（dBFS）；`null` = 一个 24-bit 样本都没变。
@@ -2942,6 +2944,7 @@ impl TrackContribution {
             "trackId": self.track_id.to_canonical_string(),
             "name": self.name,
             "alreadyMuted": self.already_muted,
+            "frozen": self.frozen,
             "deltaRmsDbfs": self.delta_rms_dbfs,
             "deltaPeakDbfs": self.delta_peak_dbfs,
             "reason": self.reason,
@@ -3023,6 +3026,8 @@ pub struct RenderArtifact {
     pub solo_track_ids: Vec<String>,
     /// 渲染时生效的摆放 solo 身份（文本）。
     pub solo_clip_ids: Vec<String>,
+    /// 冻结轨披露：工程里处于冻结状态的轨身份/名称。
+    pub frozen_tracks: Vec<Value>,
     /// 母带**样本**的位级 SHA-256（对每个 `f32` 的 IEEE-754 位型）。
     pub master_digest: String,
     /// 最长延迟关键路径（帧）[ARCH-PDC-001]。
@@ -3527,6 +3532,14 @@ impl RenderArtifact {
                     "embeddedSampleCount": self.embedded_sample_count,
                 },
             }),
+        );
+        map.insert(
+            "frozenTracks".to_owned(),
+            Value::Array(self.frozen_tracks.clone()),
+        );
+        map.insert(
+            "frozenTrackCount".to_owned(),
+            Value::from(self.frozen_tracks.len() as u64),
         );
         map.insert("warnings".to_owned(), Value::Array(self.warnings.clone()));
         map.insert(
@@ -5878,6 +5891,7 @@ fn finish_single_pass_after_lossy(
         stereo_dc,
         solo_track_ids: solo_state_lists(project).0,
         solo_clip_ids: solo_state_lists(project).1,
+        frozen_tracks: super::frozen_tracks_value(project),
         master_digest: hex(&output.digest),
         longest_path_frames: output.longest_path_frames,
         bytes,
@@ -6014,6 +6028,7 @@ pub fn track_contributions_with_progress(
                 track_id,
                 name: track.name.clone(),
                 already_muted: true,
+                frozen: track.is_frozen(),
                 delta_rms_dbfs: None,
                 delta_peak_dbfs: None,
                 reason: Some("muted"),
@@ -6045,6 +6060,7 @@ pub fn track_contributions_with_progress(
             track_id,
             name: track.name.clone(),
             already_muted: false,
+            frozen: track.is_frozen(),
             delta_rms_dbfs,
             delta_peak_dbfs,
             reason,

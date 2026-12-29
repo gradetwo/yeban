@@ -6691,6 +6691,19 @@ fn plan_apply_preset(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let project = require_active(domain)?;
     let track_ref = name_refs::resolve_track_required(project, &call.arguments)?;
     let track_id = track_ref.id;
+    if preset.scope == yeban_model::preset::PresetScope::Track
+        && project
+            .tracks
+            .get(&track_id)
+            .is_some_and(|track| track.kind == yeban_model::TrackKind::Master)
+    {
+        return Err(fault_json!(invalid_param, format!(
+            "拒绝在 Master 主总线轨 `{track_id}` 上应用 track-scope 预设 `{preset_id}`：整轨快照会覆盖推子/声像/静音等主总线混音状态，但 Master 轨不支持此类改写",
+        ), "reason": "presetTrackScopeUnsupportedOnMaster",
+            "trackId": track_id.to_canonical_string(),
+            "presetId": preset_id,
+            "hint": "track-scope 预设仅用于普通轨/辅助返回轨；不要用它改写 Master 主总线，若只需处理设备请改用 instrument-scope 或显式针对具体设备/参数操作"));
+    }
     let effective_chains = project
         .tracks
         .get(&track_id)
@@ -9978,6 +9991,7 @@ fn apply_render_start(
     let render_id = EntityId::new().to_canonical_string();
     let request_value = request.to_value();
     let contributions_value = contributions.to_value(0, 0, None);
+    let frozen_tracks = frozen_tracks_value(&project);
     let est_audio_secs = request.duration_seconds().unwrap_or(16.0).clamp(0.5, 600.0);
     let extra_mult = 1.0 + contributions.extra_renders() as f64;
     let track_mult = 1.0 + (project.tracks.len() as f64 / 32.0);
@@ -10044,6 +10058,8 @@ fn apply_render_start(
         "queue": queue_info.to_value(),
         "contributions": contributions_value,
         "request": request_value,
+        "frozenTrackCount": frozen_tracks.len(),
+        "frozenTracks": frozen_tracks,
         "statusTool": "yeban_render_master_status",
         "pollAfterMs": initial_poll_ms,
         "note": "The render runs in the background. Query yeban_render_master_status with this \
@@ -10117,6 +10133,9 @@ fn apply_render_status(domain: &Domain, render_id: &str) -> Result<ToolResponse,
             domain.render_tasks.gate().info_for(render_id).to_value(),
         );
     }
+    if snapshot.get("frozenTracks").is_none() {
+        attach_frozen_tracks(&mut snapshot, domain.active_project());
+    }
     Ok(ToolResponse::success(snapshot))
 }
 
@@ -10127,6 +10146,35 @@ fn render_not_found(domain: &Domain, render_id: &str) -> Fault {
             "knownRenderIds": domain.render_tasks.ids(),
             "correctiveHint": "先用 yeban_render_master_start 启动渲染并保存返回的 renderId；\
                                未知 id 不会被静默等待或当成成功。",)
+}
+
+/// 冻结轨披露（README freeze 披露缺口 ISS-MY7OO4JB）：所有导出/保存/关闭/异步回执统一带。
+#[must_use]
+pub(crate) fn frozen_tracks_value(project: &YebanProjectV1) -> Vec<Value> {
+    project
+        .tracks
+        .values()
+        .filter(|track| track.is_frozen())
+        .map(|track| {
+            serde_json::json!({
+                "trackId": track.id.to_canonical_string(),
+                "name": track.name,
+                "kind": format!("{:?}", track.kind),
+            })
+        })
+        .collect()
+}
+
+pub(crate) fn attach_frozen_tracks(data: &mut Value, project: Option<&YebanProjectV1>) {
+    let Some(map) = data.as_object_mut() else {
+        return;
+    };
+    let tracks = project.map_or_else(Vec::new, frozen_tracks_value);
+    map.insert(
+        "frozenTrackCount".to_owned(),
+        Value::from(tracks.len() as u64),
+    );
+    map.insert("frozenTracks".to_owned(), Value::Array(tracks));
 }
 
 /// 保存回执的未合并提案读数：数量、可寻址 id，并说明主分支内容没有因保存而改变。
@@ -10656,6 +10704,10 @@ fn apply_save(
         "bytes": embeds.presets.bytes,
         "includedUserPresets": embeds.presets.included,
     });
+    let frozen_tracks = domain
+        .active_project()
+        .map(frozen_tracks_value)
+        .unwrap_or_default();
     let missing_samples = missing_samples_value(&embeds.samples.missing);
     let save_as = embeds.save_as;
     if !save_as
@@ -10676,6 +10728,8 @@ fn apply_save(
             "embeddedPresets": embedded_presets,
             "missingSamples": missing_samples.clone(),
             "durabilityWarning": null,
+            "frozenTrackCount": frozen_tracks.len(),
+            "frozenTracks": frozen_tracks,
         });
         if let Some(pending) = pending_proposals_value(domain) {
             data["pendingProposals"] = pending;
@@ -10739,6 +10793,8 @@ fn apply_save(
         "embeddedPresets": embedded_presets,
         "missingSamples": missing_samples,
         "durabilityWarning": durability.warning(),
+        "frozenTrackCount": frozen_tracks.len(),
+        "frozenTracks": frozen_tracks,
     });
     if let Some(pending) = pending_proposals_value(domain) {
         data["pendingProposals"] = pending;
@@ -10898,6 +10954,10 @@ fn apply_close(
     let ephemeral_sample_copy = domain.is_ephemeral_sample_copy();
     let was_read_only = domain.is_read_only();
     let lock_file = domain.lock_path().map(|lock| lock.display().to_string());
+    let frozen_tracks = domain
+        .active_project()
+        .map(frozen_tracks_value)
+        .unwrap_or_default();
     let closed = domain.release();
     let released = closed.is_some();
     let released_lock = closed.is_some_and(|(_, lock)| lock);
@@ -10919,6 +10979,8 @@ fn apply_close(
         "releasedLockFile": lock_file,
         "commitCount": domain.commit_count(),
         "historyReleased": released,
+        "frozenTrackCount": frozen_tracks.len(),
+        "frozenTracks": frozen_tracks,
     });
     if ephemeral_sample_copy {
         data["ephemeralSampleCopy"] = Value::from(true);

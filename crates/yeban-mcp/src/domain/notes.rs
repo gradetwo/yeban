@@ -9327,6 +9327,14 @@ fn compile_inner_tracked(
                         .map_err(|error| from_model("音轨查找", &error))?,
                     None => track.expect("批内有回退形态时必查顶层音轨"),
                 };
+                if *flag == TrackFlag::Polarity && current.kind == yeban_model::TrackKind::Master {
+                    return Err(fault_json!(invalid_param, format!(
+                            "Master 主总线轨 `{target_track}` 不支持极性反转：渲染器不消费主总线 polarity，写入只会成为静默无效状态",
+                        ), "reason": "masterPolarityUnsupported",
+                            "trackId": target_track.to_canonical_string(),
+                            "trackKind": "Master",
+                            "hint": "请对具体音轨/辅助返回轨设置极性；Master 轨极性反转目前不可实现，拒绝假成功"));
+                }
                 flag.compile(target_track, flag.read(current), *value)
             }
             NoteOp::SetTrackDelay {
@@ -10061,6 +10069,18 @@ fn compile_inner_tracked(
                             "hint": "路由边的身份由 `yeban_query_project` 的 \
                                      `routing_graph` 字段报出",)
                 })?;
+                if matches!(
+                    edge.kind,
+                    yeban_model::RoutingKind::TrackToBus | yeban_model::RoutingKind::BusToMaster
+                ) {
+                    return Err(fault_json!(invalid_param, format!(
+                            "路由边 `{edge_id}` 是 {:?} 系统边，不支持 setRoutingGain 改写：该静态增益不会按预期进入渲染，且 tracks.mix 不显示",
+                            edge.kind,
+                        ), "reason": "systemRoutingEdgeGainUnsupported",
+                            "edgeId": edge_id.to_canonical_string(),
+                            "edgeKind": format!("{:?}", edge.kind),
+                            "hint": "请改轨道推子/声像或使用 SendToAux 发送边增益；系统路由边增益目前只部分生效，拒绝假成功"));
+                }
                 Op::SetRoutingGain {
                     edge_id: *edge_id,
                     old_gain_db: edge.gain_db,
