@@ -6012,364 +6012,364 @@ msgid "检查器滚动条"
 msgstr "Barra de desplazamiento del inspector"
 
 msgid "音频文件 `{}` 读不了: {}"
-msgstr "音频文件 `{}` 读不了: {}"
+msgstr "No se puede leer el archivo de audio `{}`: {}"
 
 msgid "{}（同一 bundle 外层条目累计 {} 条）"
-msgstr "{}（同一 bundle 外层条目累计 {} 条）"
+msgstr "{} ({} entradas acumuladas en el nivel externo del bundle)"
 
 msgid "{}（同类失败累计 {} 次）"
-msgstr "{}（同类失败累计 {} 次）"
+msgstr "{} ({} fallos similares acumulados)"
 
 msgid "插件路径校验失败，拒绝加载: {}"
-msgstr "插件路径校验失败，拒绝加载: {}"
+msgstr "Falló la validación de la ruta del plug-in; carga rechazada: {}"
 
 msgid "CLAP 插件路径为空：请选择一个 .clap 文件"
-msgstr "CLAP 插件路径为空：请选择一个 .clap 文件"
+msgstr "La ruta del plug-in CLAP está vacía: selecciona un archivo .clap"
 
 msgid "不是 .clap 文件: {}"
-msgstr "不是 .clap 文件: {}"
+msgstr "No es un archivo .clap: {}"
 
 msgid "CLAP 插件路径不存在或不是文件: {}"
-msgstr "CLAP 插件路径不存在或不是文件: {}"
+msgstr "La ruta del plug-in CLAP no existe o no es un archivo: {}"
 
 msgid "CLAP 插件路径规范化失败（{}）: {}"
-msgstr "CLAP 插件路径规范化失败（{}）: {}"
+msgstr "No se pudo normalizar la ruta del plug-in CLAP ({}): {}"
 
 msgid "JSFX 路径为空：请选择一个 .jsfx 文件"
-msgstr "JSFX 路径为空：请选择一个 .jsfx 文件"
+msgstr "La ruta de JSFX está vacía: selecciona un archivo .jsfx"
 
 msgid "JSFX 文件不存在: {}"
-msgstr "JSFX 文件不存在: {}"
+msgstr "El archivo JSFX no existe: {}"
 
 msgid "JSFX 路径不是文件: {}"
-msgstr "JSFX 路径不是文件: {}"
+msgstr "La ruta de JSFX no es un archivo: {}"
 
 msgid "不是 .jsfx 文件: {}"
-msgstr "不是 .jsfx 文件: {}"
+msgstr "No es un archivo .jsfx: {}"
 
 msgid "JSFX 路径规范化失败: {}"
-msgstr "JSFX 路径规范化失败: {}"
+msgstr "No se pudo normalizar la ruta de JSFX: {}"
 
 msgid "插件装载失败（进程外隔离，未回退进程内）: {}"
-msgstr "插件装载失败（进程外隔离，未回退进程内）: {}"
+msgstr "Falló la carga del plug-in (aislamiento fuera de proceso, sin alternativa en proceso): {}"
 
 msgid "插件验证加载失败: {}"
-msgstr "插件验证加载失败: {}"
+msgstr "Falló la carga de validación del plug-in: {}"
 
 msgid "ysfx 注入 JSFX 失败（{}）: {}"
-msgstr "ysfx 注入 JSFX 失败（{}）: {}"
+msgstr "ysfx no pudo inyectar JSFX ({}): {}"
 
 msgid "ysfx 状态回读失败（注入未落盘）: {}"
-msgstr "ysfx 状态回读失败（注入未落盘）: {}"
+msgstr "Falló la relectura del estado de ysfx (inyección no persistida): {}"
 
 msgid "`tempoBpm` 须为有限正数"
-msgstr "`tempoBpm` 须为有限正数"
+msgstr "`tempoBpm` debe ser un número positivo finito"
 
 msgid "`loopIterations` 须 ≥ 1"
-msgstr "`loopIterations` 须 ≥ 1"
+msgstr "`loopIterations` debe ser ≥ 1"
 
 msgid "ARA 操作失败: {}"
-msgstr "ARA 操作失败: {}"
+msgstr "Falló la operación ARA: {}"
 
 msgid "`blockFrames` 必须是非负整数, 实际收到 {text:?}"
-msgstr "`blockFrames` 必须是非负整数, 实际收到 {text:?}"
+msgstr "`blockFrames` debe ser un entero no negativo; recibido: {text:?}"
 
 msgid "`blockFrames` 须在 1..=4096 内"
-msgstr "`blockFrames` 须在 1..=4096 内"
+msgstr "`blockFrames` debe estar en 1..=4096"
 
 msgid "`blockFrames` 超出范围"
-msgstr "`blockFrames` 超出范围"
+msgstr "`blockFrames` está fuera de rango"
 
 msgid "`tempoBpm` 须为数字"
-msgstr "`tempoBpm` 须为数字"
+msgstr "`tempoBpm` debe ser un número"
 
 msgid "`loopIterations` 必须是非负整数, 实际收到 {text:?}"
-msgstr "`loopIterations` 必须是非负整数, 实际收到 {text:?}"
+msgstr "`loopIterations` debe ser un entero no negativo; recibido: {text:?}"
 
 msgid "`loopIterations` 超出范围"
-msgstr "`loopIterations` 超出范围"
+msgstr "`loopIterations` está fuera de rango"
 
 msgid "ARA 渲染编码失败: {}"
-msgstr "ARA 渲染编码失败: {}"
+msgstr "Falló la codificación del render de ARA: {}"
 
 msgid "ARA 渲染临时文件读取失败: {}"
-msgstr "ARA 渲染临时文件读取失败: {}"
+msgstr "No se pudo leer el archivo temporal de render ARA: {}"
 
 msgid "ARA 渲染结果落盘失败: {}"
-msgstr "ARA 渲染结果落盘失败: {}"
+msgstr "No se pudo guardar el resultado del render ARA en disco: {}"
 
 msgid "音频解码失败 {}: {}"
-msgstr "音频解码失败 {}: {}"
+msgstr "Falló la decodificación de audio {}: {}"
 
 msgid "JSON 无法解析（{}）"
-msgstr "JSON 无法解析（{}）"
+msgstr "No se puede analizar el JSON ({})"
 
 msgid "根不是 JSON 对象"
-msgstr "根不是 JSON 对象"
+msgstr "La raíz no es un objeto JSON"
 
 msgid "缺少字段 version"
-msgstr "缺少字段 version"
+msgstr "Falta el campo version"
 
 msgid "字段 version 不是整数"
-msgstr "字段 version 不是整数"
+msgstr "El campo version no es un entero"
 
 msgid "缺少字段 packs"
-msgstr "缺少字段 packs"
+msgstr "Falta el campo packs"
 
 msgid "字段 packs 不是数组"
-msgstr "字段 packs 不是数组"
+msgstr "El campo packs no es una matriz"
 
 msgid "packs[{}] 不是 JSON 对象"
-msgstr "packs[{}] 不是 JSON 对象"
+msgstr "packs[{}] no es un objeto JSON"
 
 msgid "packs[{}] 的字段 {} 不是字符串"
-msgstr "packs[{}] 的字段 {} 不是字符串"
+msgstr "El campo {} de packs[{}] no es una cadena"
 
 msgid "packs[{}] 的字段 sizeBytes 不是非负整数"
-msgstr "packs[{}] 的字段 sizeBytes 不是非负整数"
+msgstr "El campo sizeBytes de packs[{}] no es un entero no negativo"
 
 msgid "读目录响应失败：{}"
-msgstr "读目录响应失败：{}"
+msgstr "No se pudo leer la respuesta del catálogo: {}"
 
 msgid "目录文件过大"
-msgstr "目录文件过大"
+msgstr "El archivo del catálogo es demasiado grande"
 
 msgid "打开 {} 失败：{}"
-msgstr "打开 {} 失败：{}"
+msgstr "No se pudo abrir {}: {}"
 
 msgid "读 {} 大小失败：{}"
-msgstr "读 {} 大小失败：{}"
+msgstr "No se pudo leer el tamaño de {}: {}"
 
 msgid "读 {} 失败：{}"
-msgstr "读 {} 失败：{}"
+msgstr "No se pudo leer {}: {}"
 
 msgid "读归档 {} 失败：{}"
-msgstr "读归档 {} 失败：{}"
+msgstr "No se pudo leer el archivo {}: {}"
 
 msgid "建临时区 {} 失败：{}"
-msgstr "建临时区 {} 失败：{}"
+msgstr "No se pudo crear el área temporal {}: {}"
 
 msgid "打开归档失败：{}"
-msgstr "打开归档失败：{}"
+msgstr "No se pudo abrir el archivo: {}"
 
 msgid "打不开 zip 归档：{}"
-msgstr "打不开 zip 归档：{}"
+msgstr "No se puede abrir el archivo zip: {}"
 
 msgid "读归档条目 {} 失败：{}"
-msgstr "读归档条目 {} 失败：{}"
+msgstr "No se pudo leer la entrada del archivo {}: {}"
 
 msgid "建目录 {} 失败：{}"
-msgstr "建目录 {} 失败：{}"
+msgstr "No se pudo crear el directorio {}: {}"
 
 msgid "写 {} 失败：{}"
-msgstr "写 {} 失败：{}"
+msgstr "No se pudo escribir {}: {}"
 
 msgid "解包 {} 失败：{}"
-msgstr "解包 {} 失败：{}"
+msgstr "No se pudo extraer {}: {}"
 
 msgid "写包标记失败：{}"
-msgstr "写包标记失败：{}"
+msgstr "No se pudo escribir el marcador del paquete: {}"
 
 msgid "清理旧备份 {} 失败：{}"
-msgstr "清理旧备份 {} 失败：{}"
+msgstr "No se pudo limpiar la copia de seguridad antigua {}: {}"
 
 msgid "备份旧目录 {} 失败：{}"
-msgstr "备份旧目录 {} 失败：{}"
+msgstr "No se pudo respaldar el directorio antiguo {}: {}"
 
 msgid "建临时区失败：{}"
-msgstr "建临时区失败：{}"
+msgstr "No se pudo crear el área temporal: {}"
 
 msgid "下载落盘改名失败：{}"
-msgstr "下载落盘改名失败：{}"
+msgstr "No se pudo renombrar el archivo descargado tras guardarlo: {}"
 
 msgid "打开断点文件失败：{}"
-msgstr "打开断点文件失败：{}"
+msgstr "No se pudo abrir el archivo de reanudación: {}"
 
 msgid "建临时文件失败：{}"
-msgstr "建临时文件失败：{}"
+msgstr "No se pudo crear el archivo temporal: {}"
 
 msgid "写临时文件失败：{}"
-msgstr "写临时文件失败：{}"
+msgstr "No se pudo escribir el archivo temporal: {}"
 
 msgid "读下载流失败：{}"
-msgstr "读下载流失败：{}"
+msgstr "No se pudo leer el flujo de descarga: {}"
 
 msgid "删除 {} 失败：{}"
-msgstr "删除 {} 失败：{}"
+msgstr "No se pudo eliminar {}: {}"
 
 msgid "路由边不存在（可能已被删除）"
-msgstr "路由边不存在（可能已被删除）"
+msgstr "La conexión de enrutamiento no existe (puede haberse eliminado)"
 
 msgid "未知的连接类型"
-msgstr "未知的连接类型"
+msgstr "Tipo de conexión desconocido"
 
 msgid "轨道 {} 不存在"
-msgstr "轨道 {} 不存在"
+msgstr "La pista {} no existe"
 
 msgid "未识别的预设: {}"
-msgstr "未识别的预设: {}"
+msgstr "Ajuste predefinido no reconocido: {}"
 
 msgid "力度泳道请使用音符力度编辑操作"
-msgstr "力度泳道请使用音符力度编辑操作"
+msgstr "Para la pista de velocidad, usa la edición de velocidad de notas"
 
 msgid "目标音轨不在当前工程里"
-msgstr "目标音轨不在当前工程里"
+msgstr "La pista de destino no está en el proyecto actual"
 
 msgid "源音轨不在当前工程里"
-msgstr "源音轨不在当前工程里"
+msgstr "La pista de origen no está en el proyecto actual"
 
 msgid "目标并轨音频轨不在当前工程里"
-msgstr "目标并轨音频轨不在当前工程里"
+msgstr "La pista de audio de destino para la mezcla no está en el proyecto actual"
 
 msgid "设备移动方向只能是 -1 或 +1"
-msgstr "设备移动方向只能是 -1 或 +1"
+msgstr "La dirección de movimiento del dispositivo solo puede ser -1 o +1"
 
 msgid "不能往主总线轨上生成鼓型片段"
-msgstr "不能往主总线轨上生成鼓型片段"
+msgstr "No se puede generar un clip de patrón de batería en la pista del bus maestro"
 
 msgid "目标轨不是 MIDI 轨，不能放鼓型片段"
-msgstr "目标轨不是 MIDI 轨，不能放鼓型片段"
+msgstr "La pista de destino no es una pista MIDI; no se pueden colocar clips de patrón de batería"
 
 msgid "鼓型生成失败: {}"
-msgstr "鼓型生成失败: {}"
+msgstr "Falló la generación del patrón de batería: {}"
 
 msgid "素材池中尚无音频片段，请先导入音频文件"
-msgstr "素材池中尚无音频片段，请先导入音频文件"
+msgstr "Aún no hay clips de audio en el pool de assets; importa primero un archivo de audio"
 
 msgid "素材池条目身份无效，请重新打开素材池"
-msgstr "素材池条目身份无效，请重新打开素材池"
+msgstr "Identidad de entrada del pool de assets no válida; vuelve a abrir el pool de assets"
 
 msgid "素材池里没有这条片段，请刷新后重试"
-msgstr "素材池里没有这条片段，请刷新后重试"
+msgstr "Este clip no está en el pool de assets; actualiza e inténtalo de nuevo"
 
 msgid "仅音频片段可以摆放到音频轨"
-msgstr "仅音频片段可以摆放到音频轨"
+msgstr "Solo se pueden colocar clips de audio en pistas de audio"
 
 msgid "没有可用的目标音轨"
-msgstr "没有可用的目标音轨"
+msgstr "No hay pista de destino disponible"
 
 msgid "仅 Audio 轨可摆放音频片段，请先选中一条音频轨"
-msgstr "仅 Audio 轨可摆放音频片段，请先选中一条音频轨"
+msgstr "Los clips de audio solo pueden colocarse en pistas de Audio; selecciona primero una pista de audio"
 
 msgid "新建音频轨失败：建轨批次里没有音频轨"
-msgstr "新建音频轨失败：建轨批次里没有音频轨"
+msgstr "No se pudo crear la pista de audio: no hay ninguna pista de audio en el lote de creación"
 
 msgid "电子合成鼓组不依赖 SFZ 采样"
-msgstr "电子合成鼓组不依赖 SFZ 采样"
+msgstr "Los kits de batería de síntesis electrónica no dependen de muestras SFZ"
 
 msgid "采样库 SFZ 路径解析失败（{}）：{}"
-msgstr "采样库 SFZ 路径解析失败（{}）：{}"
+msgstr "No se pudo resolver la ruta SFZ en la biblioteca de muestras ({}): {}"
 
 msgid "鼓组 SFZ 读不出来（{}）：{}"
-msgstr "鼓组 SFZ 读不出来（{}）：{}"
+msgstr "No se puede leer el SFZ del kit de batería ({}): {}"
 
 msgid "通道 EQ 段下标 {} 越界（只有 4 段）"
-msgstr "通道 EQ 段下标 {} 越界（只有 4 段）"
+msgstr "El índice de banda del EQ de canal {} está fuera de rango (solo 4 bandas)"
 
 msgid "通道 EQ 写入找不到轨道 {}"
-msgstr "通道 EQ 写入找不到轨道 {}"
+msgstr "La escritura del EQ de canal no encontró la pista {}"
 
 msgid "这条轨没有通道 EQ 设备（DSP 不会处理）"
-msgstr "这条轨没有通道 EQ 设备（DSP 不会处理）"
+msgstr "Esta pista no tiene dispositivo de EQ de canal (el DSP no la procesará)"
 
 msgid "通道 EQ 设备在权威链里重解析失败"
-msgstr "通道 EQ 设备在权威链里重解析失败"
+msgstr "No se pudo volver a resolver el dispositivo de EQ de canal en la cadena autoritativa"
 
 msgid "通道 EQ 参数 {} 不是有限数"
-msgstr "通道 EQ 参数 {} 不是有限数"
+msgstr "El parámetro {} del EQ de canal no es un número finito"
 
 msgid "通道 EQ 参数 {} 不在效果器契约里"
-msgstr "通道 EQ 参数 {} 不在效果器契约里"
+msgstr "El parámetro {} del EQ de canal no está en el contrato del efecto"
 
 msgid "通道 EQ 参数 {} 不在设备参数表里（未接入）"
-msgstr "通道 EQ 参数 {} 不在设备参数表里（未接入）"
+msgstr "El parámetro {} del EQ de canal no está en la tabla de parámetros del dispositivo (sin conectar)"
 
 msgid "通道 EQ 参数 {} 缺失"
-msgstr "通道 EQ 参数 {} 缺失"
+msgstr "Falta el parámetro {} del EQ de canal"
 
 msgid "自动化曲线切换：点击不在泳道带内"
-msgstr "自动化曲线切换：点击不在泳道带内"
+msgstr "Cambio de curva de automatización: el clic está fuera de la banda de la vía"
 
 msgid "自动化写入模式：工程投影失败"
-msgstr "自动化写入模式：工程投影失败"
+msgstr "Modo de escritura de automatización: falló la proyección del proyecto"
 
 msgid "自动化写入模式：泳道不在当前投影里"
-msgstr "自动化写入模式：泳道不在当前投影里"
+msgstr "Modo de escritura de automatización: la vía no está en la proyección actual"
 
 msgid "自动化写入模式：目标轨不在工程里"
-msgstr "自动化写入模式：目标轨不在工程里"
+msgstr "Modo de escritura de automatización: la pista de destino no está en el proyecto"
 
 msgid "自动化读开关：工程投影失败"
-msgstr "自动化读开关：工程投影失败"
+msgstr "Interruptor de lectura de automatización: falló la proyección del proyecto"
 
 msgid "自动化读开关：泳道不在当前投影里"
-msgstr "自动化读开关：泳道不在当前投影里"
+msgstr "Interruptor de lectura de automatización: la vía no está en la proyección actual"
 
 msgid "自动化读开关：目标轨不在工程里"
-msgstr "自动化读开关：目标轨不在工程里"
+msgstr "Interruptor de lectura de automatización: la pista de destino no está en el proyecto"
 
 msgid "点击不在泳道带内"
-msgstr "点击不在泳道带内"
+msgstr "El clic está fuera de la banda de la vía"
 
 msgid "轨道在权威工程里不存在"
-msgstr "轨道在权威工程里不存在"
+msgstr "La pista no existe en el proyecto autoritativo"
 
 msgid "这条轨已经有通道 EQ 设备（未重复装入）"
-msgstr "这条轨已经有通道 EQ 设备（未重复装入）"
+msgstr "Esta pista ya tiene un dispositivo de EQ de canal (no se cargó de nuevo)"
 
 msgid "通道 EQ {} 是空的"
-msgstr "通道 EQ {} 是空的"
+msgstr "El EQ de canal {} está vacío"
 
 msgid "通道 EQ {} `{}` 不是数字"
-msgstr "通道 EQ {} `{}` 不是数字"
+msgstr "El EQ de canal {} `{}` no es un número"
 
 msgid "通道 EQ {} 不是有限数"
-msgstr "通道 EQ {} 不是有限数"
+msgstr "El EQ de canal {} no es un número finito"
 
 msgid "输出设备枚举失败：{}"
-msgstr "输出设备枚举失败：{}"
+msgstr "No se pudieron enumerar los dispositivos de salida: {}"
 
 msgid "输入设备打不开：{}"
-msgstr "输入设备打不开：{}"
+msgstr "No se puede abrir el dispositivo de entrada: {}"
 
 msgid "输入监听运行态未接线"
-msgstr "输入监听运行态未接线"
+msgstr "La monitorización de entrada no está conectada en el estado de ejecución"
 
 msgid "无法启动音频切换线程：{}"
-msgstr "无法启动音频切换线程：{}"
+msgstr "No se puede iniciar el hilo de conmutación de audio: {}"
 
 msgid "没有可显示的音轨"
-msgstr "没有可显示的音轨"
+msgstr "No hay pista de audio que se pueda mostrar"
 
 msgid "那条路由边已经不存在"
-msgstr "那条路由边已经不存在"
+msgstr "Esa conexión de enrutamiento ya no existe"
 
 msgid "不是展示轨的发送边"
-msgstr "不是展示轨的发送边"
+msgstr "No es una conexión de envío de una pista de visualización"
 
 msgid "[yeban-app] 宏位置提交被放弃：没有可显示的音轨"
-msgstr "[yeban-app] 宏位置提交被放弃：没有可显示的音轨"
+msgstr "[yeban-app] Confirmación de posición de macro abandonada: no hay pista de audio que se pueda mostrar"
 
 msgid "[yeban-app] 宏位置提交被放弃：拖动期间展示轨已变"
-msgstr "[yeban-app] 宏位置提交被放弃：拖动期间展示轨已变"
+msgstr "[yeban-app] Confirmación de posición de macro abandonada: la pista de visualización cambió durante el arrastre"
 
 msgid "[yeban-app] 宏位置提交被放弃：宏已不存在"
-msgstr "[yeban-app] 宏位置提交被放弃：宏已不存在"
+msgstr "[yeban-app] Confirmación de posición de macro abandonada: el macro ya no existe"
 
 msgid "无法启动音频重连线程：{}"
-msgstr "无法启动音频重连线程：{}"
+msgstr "No se puede iniciar el hilo de reconexión de audio: {}"
 
 msgid "引擎正被同一线程借用，起录读不到走带状态"
-msgstr "引擎正被同一线程借用，起录读不到走带状态"
+msgstr "El motor está prestado por el mismo hilo; el inicio de grabación no puede leer el estado del transporte"
 
 msgid "预备拍强制节拍器计划失败：{}"
-msgstr "预备拍强制节拍器计划失败：{}"
+msgstr "Falló la planificación del metrónomo forzado de cuenta atrás: {}"
 
 msgid "midi-in：已在选中 MIDI 轨自动新建片段，实时音符已落入新片段"
-msgstr "midi-in：已在选中 MIDI 轨自动新建片段，实时音符已落入新片段"
+msgstr "midi-in: se creó automáticamente un clip nuevo en la pista MIDI seleccionada; las notas en directo se colocaron en el nuevo clip"
 
 msgid "路径 `{}` 不可访问：{}"
-msgstr "路径 `{}` 不可访问：{}"
+msgstr "No se puede acceder a la ruta `{}`: {}"
 
 msgid "{}（枚举失败，状态未知）"
 msgstr "{} (enumeración fallida, estado desconocido)"
@@ -6550,16 +6550,16 @@ msgid "已按 {} 规划 beat 速度图，但工具面没有返回提案身份"
 msgstr "Se planificó el mapa de tempo desde {}, pero la superficie de herramientas no devolvió un id de propuesta"
 
 msgid "后台冻结烘焙线程内部失败（panic 已被拦下并转为本错误）"
-msgstr "后台冻结烘焙线程内部失败（panic 已被拦下并转为本错误）"
+msgstr "Fallo interno del hilo de congelación/renderizado en segundo plano (pánico capturado y convertido en este error)"
 
 msgid "后台 CLAP 装载线程内部失败（panic 已被拦下并转为本错误）"
-msgstr "后台 CLAP 装载线程内部失败（panic 已被拦下并转为本错误）"
+msgstr "Fallo interno del hilo de carga CLAP en segundo plano (pánico capturado y convertido en este error)"
 
 msgid "后台 VST3 装载线程内部失败（panic 已被拦下并转为本错误）"
-msgstr "后台 VST3 装载线程内部失败（panic 已被拦下并转为本错误）"
+msgstr "Fallo interno del hilo de carga VST3 en segundo plano (pánico capturado y convertido en este error)"
 
 msgid "后台 CLAP 乐器装载线程内部失败（panic 已被拦下并转为本错误）"
-msgstr "后台 CLAP 乐器装载线程内部失败（panic 已被拦下并转为本错误）"
+msgstr "Fallo interno del hilo de carga de instrumentos CLAP en segundo plano (pánico capturado y convertido en este error)"
 
 # --- dialogs/about_dialog.slint ---
 
@@ -6585,7 +6585,7 @@ msgid "选定端口后，播放即发送 Start/Clock/Stop 时钟主机消息，�
 msgstr "Al seleccionar un puerto, la reproducción envía mensajes Start/Clock/Stop como anfitrión de reloj; no hay interruptor separado. Desactivar la salida MIDI detiene el envío."
 
 msgid "后台 VST3 乐器装载线程内部失败（panic 已被拦下并转为本错误）"
-msgstr "后台 VST3 乐器装载线程内部失败（panic 已被拦下并转为本错误）"
+msgstr "Fallo interno del hilo de carga de instrumentos VST3 en segundo plano (pánico capturado y convertido en este error)"
 
 msgid "横向已放到最大档位，再放大无效"
 msgstr "Ya está en el zoom horizontal máximo; ampliar más no tiene efecto"
@@ -6600,82 +6600,82 @@ msgid "纵向已缩到最小档位，再缩小无效"
 msgstr "Ya está en el zoom vertical mínimo; alejar más no tiene efecto"
 
 msgid "为这条轨装入通道 EQ（六段）"
-msgstr "为这条轨装入通道 EQ（六段）"
+msgstr "Cargar EQ de canal (seis bandas) en esta pista"
 
 msgid "关闭通道条编辑面"
-msgstr "关闭通道条编辑面"
+msgstr "Cerrar el editor del canal"
 
 msgid "写入"
-msgstr "写入"
+msgstr "Escribir"
 
 msgid "写入通道条参数 {}"
-msgstr "写入通道条参数 {}"
+msgstr "Escribir el parámetro {} del canal"
 
 msgid "压缩 / 动态 EQ / 滤波 / 宽度（按规范参数名写入）"
-msgstr "压缩 / 动态 EQ / 滤波 / 宽度（按规范参数名写入）"
+msgstr "Compresor / EQ dinámico / Filtro / Anchura (escrito con nombres de parámetro canónicos)"
 
 msgid "应用通道 EQ 第 {} 段"
-msgstr "应用通道 EQ 第 {} 段"
+msgstr "Aplicar la banda {} del EQ de canal"
 
 msgid "未接入"
-msgstr "未接入"
+msgstr "Sin conectar"
 
 msgid "第三中峰"
-msgstr "第三中峰"
+msgstr "Tercer pico medio"
 
 msgid "第四中峰"
-msgstr "第四中峰"
+msgstr "Cuarto pico medio"
 
 msgid "设备 {} · EQ 级已旁通（eq_enabled = 0）"
-msgstr "设备 {} · EQ 级已旁通（eq_enabled = 0）"
+msgstr "Dispositivo {} · Etapa de EQ puenteada (eq_enabled = 0)"
 
 msgid "设备 {} · 六段读数来自工程设备参数"
-msgstr "设备 {} · 六段读数来自工程设备参数"
+msgstr "Dispositivo {} · Las lecturas de seis bandas provienen de los parámetros del dispositivo en el proyecto"
 
 msgid "这台通道条设备没有参数 {}"
-msgstr "这台通道条设备没有参数 {}"
+msgstr "Este dispositivo de canal no tiene el parámetro {}"
 
 msgid "这条轨没有通道条设备（DSP 不会处理）"
-msgstr "这条轨没有通道条设备（DSP 不会处理）"
+msgstr "Esta pista no tiene dispositivo de canal (el DSP no la procesará)"
 
 msgid "这条轨还没有通道 EQ 设备"
-msgstr "这条轨还没有通道 EQ 设备"
+msgstr "Esta pista aún no tiene dispositivo de EQ de canal"
 
 msgid "通道 EQ 段下标 {} 越界（只有 6 段）"
-msgstr "通道 EQ 段下标 {} 越界（只有 6 段）"
+msgstr "El índice de banda del EQ de canal {} está fuera de rango (solo 6 bandas)"
 
 msgid "通道 EQ 第 {} 段 Q"
-msgstr "通道 EQ 第 {} 段 Q"
+msgstr "EQ de canal banda {} Q"
 
 msgid "通道 EQ 第 {} 段增益（dB）"
-msgstr "通道 EQ 第 {} 段增益（dB）"
+msgstr "Ganancia de la banda {} del EQ de canal (dB)"
 
 msgid "通道 EQ 第 {} 段频率（Hz）"
-msgstr "通道 EQ 第 {} 段频率（Hz）"
+msgstr "Frecuencia de la banda {} del EQ de canal (Hz)"
 
 msgid "通道条 · {}"
-msgstr "通道条 · {}"
+msgstr "Canal · {}"
 
 msgid "通道条写入找不到轨道 {}"
-msgstr "通道条写入找不到轨道 {}"
+msgstr "La escritura del canal no encontró la pista {}"
 
 msgid "通道条参数 {} 不在 effect_params 登记里"
-msgstr "通道条参数 {} 不在 effect_params 登记里"
+msgstr "El parámetro {} del canal no está registrado en effect_params"
 
 msgid "通道条参数 {} 不是有限数"
-msgstr "通道条参数 {} 不是有限数"
+msgstr "El parámetro {} del canal no es un número finito"
 
 msgid "通道条参数 {} 的值"
-msgstr "通道条参数 {} 的值"
+msgstr "Valor del parámetro {} del canal"
 
 msgid "通道条参数 {} 的输入不是数字：{}"
-msgstr "通道条参数 {} 的输入不是数字：{}"
+msgstr "La entrada del parámetro {} del canal no es un número: {}"
 
 msgid "通道条参数编辑面（六段 EQ + 压缩 / 动态 EQ / 宽度）"
-msgstr "通道条参数编辑面（六段 EQ + 压缩 / 动态 EQ / 宽度）"
+msgstr "Editor de parámetros del canal (EQ de seis bandas + Compresor / EQ dinámico / Anchura)"
 
 msgid "通道条设备在权威链里重解析失败"
-msgstr "通道条设备在权威链里重解析失败"
+msgstr "No se pudo volver a resolver el dispositivo de canal en la cadena autoritativa"
 
 msgid "Slint 窗口不是 Win32 原生窗口，无法安装文件拖放"
 msgstr "La ventana de Slint no es una ventana nativa de Win32; no se puede instalar el arrastrar y soltar de archivos"
@@ -7876,3 +7876,15 @@ msgstr "Colocar {}"
 
 msgid "显示 {} 条"
 msgstr "Mostrar {} elementos"
+
+msgid "YEBAN_TRACK_SLOTS=`{}` 不是合法槽位数（{}）⇒ 退回按轨数动态 {}"
+msgstr "YEBAN_TRACK_SLOTS=`{}` no es un recuento de ranuras válido ({}); se usará el valor dinámico según el número de pistas {}"
+
+msgid "YEBAN_TRACK_SLOTS=`{}` 超出范围 {}..={} ⇒ 钳到 {}"
+msgstr "YEBAN_TRACK_SLOTS=`{}` está fuera de rango {}..={} ⇒ limitado a {}"
+
+msgid "引擎插入器件池槽位不足：{} 个重型插入器件未获槽位（混响/卷积/延迟池按工程轨数与 lane 组数动态分配），超限器件将旁路无声"
+msgstr "Ranuras insuficientes en el pool de dispositivos de inserción del motor: {} dispositivos de inserción pesados no obtuvieron ranura (los pools de reverberación/convolución/retardo se asignan dinámicamente según el número de pistas y grupos de lanes del proyecto); los dispositivos que excedan el límite se puentearán en silencio"
+
+msgid "引擎轨道槽不足：{} 条轨未获槽位（track_slots={}，工程轨数={}），超上限的轨道将无声"
+msgstr "Ranuras de pista del motor agotadas: {} pistas no obtuvieron ranura (track_slots={}, pistas del proyecto={}); las pistas por encima del límite quedarán en silencio"

@@ -10,8 +10,11 @@
 //! 与 `translations/<lang>/LC_MESSAGES/yeban-app.po` 的 `msgid` 集合比对：任何一条源串
 //! 缺任何一语言 ⇒ 判据红，并逐条列出「哪条 msgid 缺在哪 8 语言里」。
 //!
-//! 方向说明：本门禁只查**缺登**（源串 → 词表）。词表里多出来的旧条目不在门禁范围
-//! （清理旧条目是另一类工作，混进来会让每次删除文案都要改 8 份表）。
+//! 同时守**未译**：源串含 CJK 时，`msgstr` 与 `msgid` 逐字相同即红（登记齐全不等于
+//! 译出；新增未译条目不得静默入表）。确有合法逐字相同者必须逐条登记并写理由。
+//!
+//! 方向说明：本门禁查缺登（源串 → 词表）与 CJK 未译；词表里多出来的旧条目不在
+//! 门禁范围（清理旧条目是另一类工作，混进来会让每次删除文案都要改 8 份表）。
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -159,63 +162,78 @@ fn unescape_po(raw: &str) -> String {
     out
 }
 
-/// 一条 `msgid` 拼完了：解码后入集合。
-fn flush_po(raw: &mut String, ids: &mut Vec<String>) {
-    if !raw.is_empty() {
-        ids.push(unescape_po(raw));
-        raw.clear();
-    }
+/// 一条 `.po` 词条（解码后的 `msgid` / `msgstr`；略过文件头空 `msgid`）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct CatalogEntry {
+    msgid: String,
+    msgstr: String,
 }
 
-/// 一份 `.po` 里按出现顺序的全部 `msgid`（含续行拼接；跳过文件头那条空 msgid）。
+/// 一份 `.po` 里按出现顺序的全部词条（含续行拼接；跳过文件头那条空 `msgid`）。
 ///
-/// 保留重复：`parse_po` 后写覆盖先写，同一条 msgid 出现两次时译文取哪条全看
-/// 顺序，所以「集合里有没有」之外还要能数出「出现几次」。
-fn catalog_msgid_occurrences(path: &Path) -> Vec<String> {
+/// 保留重复：同一条 `msgid` 出现两次时译文取哪条全看顺序，所以「集合里有没有」
+/// 之外还要能数出「出现几次」。缺登、重复与未译共用这一套解析，不另写第二套。
+fn catalog_entries(path: &Path) -> Vec<CatalogEntry> {
     #[derive(PartialEq)]
     enum Slot {
         None,
         Msgid,
-        Other,
+        Msgstr,
+    }
+    fn finish(raw_id: &mut String, raw_str: &mut String, out: &mut Vec<CatalogEntry>) {
+        if !raw_id.is_empty() {
+            out.push(CatalogEntry {
+                msgid: unescape_po(raw_id),
+                msgstr: unescape_po(raw_str),
+            });
+        }
+        raw_id.clear();
+        raw_str.clear();
     }
     let text = std::fs::read_to_string(path).expect("读词表");
-    let mut ids: Vec<String> = Vec::new();
+    let mut entries: Vec<CatalogEntry> = Vec::new();
     let mut slot = Slot::None;
-    let mut current = String::new();
+    let mut msgid = String::new();
+    let mut msgstr = String::new();
     for line in text.lines() {
         if let Some(rest) = line.strip_prefix("msgid \"") {
-            if slot == Slot::Msgid {
-                flush_po(&mut current, &mut ids);
-            }
+            finish(&mut msgid, &mut msgstr, &mut entries);
             slot = Slot::Msgid;
-            current.push_str(rest.strip_suffix('"').unwrap_or(rest));
+            msgid.push_str(rest.strip_suffix('"').unwrap_or(rest));
+            continue;
+        }
+        if let Some(rest) = line.strip_prefix("msgstr \"") {
+            slot = Slot::Msgstr;
+            msgstr.push_str(rest.strip_suffix('"').unwrap_or(rest));
             continue;
         }
         if line.starts_with("msgstr") {
-            if slot == Slot::Msgid {
-                flush_po(&mut current, &mut ids);
-            }
-            slot = Slot::Other;
+            slot = Slot::Msgstr;
             continue;
         }
         if let Some(rest) = line.strip_prefix('"') {
-            if slot == Slot::Msgid {
-                current.push_str(rest.strip_suffix('"').unwrap_or(rest));
+            let piece = rest.strip_suffix('"').unwrap_or(rest);
+            match slot {
+                Slot::Msgid => msgid.push_str(piece),
+                Slot::Msgstr => msgstr.push_str(piece),
+                Slot::None => {}
             }
             continue;
         }
         if line.trim().is_empty() {
-            if slot == Slot::Msgid {
-                flush_po(&mut current, &mut ids);
-            }
             slot = Slot::None;
         }
     }
-    if slot == Slot::Msgid {
-        flush_po(&mut current, &mut ids);
-    }
-    ids.retain(|id| !id.is_empty());
-    ids
+    finish(&mut msgid, &mut msgstr, &mut entries);
+    entries
+}
+
+/// 一份 `.po` 里按出现顺序的全部 `msgid`。
+fn catalog_msgid_occurrences(path: &Path) -> Vec<String> {
+    catalog_entries(path)
+        .into_iter()
+        .map(|entry| entry.msgid)
+        .collect()
 }
 
 /// 一份 `.po` 里的全部 `msgid` 集合（覆盖门禁只关心有没有）。
@@ -236,6 +254,121 @@ fn repeated_msgids(ids: &[String]) -> Vec<(String, usize)> {
         .collect();
     repeated.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
     repeated
+}
+
+/// 源串是否含汉字（CJK Unified Ideographs 及扩展/兼容区）。
+fn contains_cjk(text: &str) -> bool {
+    text.chars().any(|ch| {
+        matches!(
+            ch as u32,
+            0x3400..=0x4DBF | 0x4E00..=0x9FFF | 0xF900..=0xFAFF | 0x20000..=0x2A6DF
+        )
+    })
+}
+
+/// 合法 `msgstr == msgid` 的逐条豁免：(语言, msgid, 理由)。
+/// 只允许专名等确实不该翻译的条目；不得整表豁免或设基线。当前无此类条目。
+const IDENTICAL_CJK_ALLOWLIST: &[(&str, &str, &str)] = &[];
+
+/// 找出一份词表里「源串含 CJK 且 `msgstr` 与 `msgid` 逐字相同」的未译条目。
+fn untranslated_cjk_entries(
+    entries: &[CatalogEntry],
+    allowlist: &[(&str, &str, &str)],
+    lang: &str,
+) -> Vec<String> {
+    entries
+        .iter()
+        .filter(|entry| entry.msgstr == entry.msgid && contains_cjk(&entry.msgid))
+        .filter(|entry| {
+            !allowlist.iter().any(|(entry_lang, msgid, reason)| {
+                *entry_lang == lang && *msgid == entry.msgid && !reason.trim().is_empty()
+            })
+        })
+        .map(|entry| entry.msgid.clone())
+        .collect()
+}
+
+/// 未译门禁（T-FIX-2020373 / ISS-MY965DND-D1A636）：八语词表里源串含 CJK 的条目
+/// 不得以 `msgstr == msgid` 冒充已译；allowlist 条目必须逐条存在且有理由。
+#[test]
+fn no_untranslated_cjk_msgid_in_any_catalog() {
+    let root = manifest_dir();
+    let mut failures: Vec<String> = Vec::new();
+    let mut counts: Vec<String> = Vec::new();
+    for lang in LANGS {
+        let path = root.join(format!("translations/{lang}/LC_MESSAGES/yeban-app.po"));
+        let entries = catalog_entries(&path);
+        let untranslated = untranslated_cjk_entries(&entries, IDENTICAL_CJK_ALLOWLIST, lang);
+        counts.push(format!("{lang}={}", untranslated.len()));
+        for msgid in &untranslated {
+            failures.push(format!("{lang}: 未译 msgid「{msgid}」"));
+        }
+        for (entry_lang, msgid, reason) in IDENTICAL_CJK_ALLOWLIST {
+            if *entry_lang != lang {
+                continue;
+            }
+            if reason.trim().is_empty() {
+                failures.push(format!("{lang}: allowlist「{msgid}」缺理由"));
+            }
+            let Some(entry) = entries.iter().find(|entry| entry.msgid == *msgid) else {
+                failures.push(format!("{lang}: allowlist 条目「{msgid}」不在词表里"));
+                continue;
+            };
+            if !(entry.msgstr == entry.msgid && contains_cjk(&entry.msgid)) {
+                failures.push(format!(
+                    "{lang}: allowlist 条目「{msgid}」已非未译，删除过期豁免"
+                ));
+            }
+        }
+    }
+    println!("i18n-untranslated: {}", counts.join(" "));
+    if !failures.is_empty() {
+        panic!(
+            "i18n 未译门禁红：{} 条（{}）\n{}",
+            failures.len(),
+            counts.join(" "),
+            failures.join("\n")
+        );
+    }
+}
+
+/// 判据自检：CJK 逐字相等被咬住，非 CJK 旧条目与真实译文不误报，显式 allowlist 生效。
+#[test]
+fn untranslated_cjk_gate_checks_equal_source_and_allowlist() {
+    let entries = vec![
+        CatalogEntry {
+            msgid: "音频文件".to_owned(),
+            msgstr: "音频文件".to_owned(),
+        },
+        CatalogEntry {
+            msgid: "Plugin".to_owned(),
+            msgstr: "Plugin".to_owned(),
+        },
+        CatalogEntry {
+            msgid: "夜半".to_owned(),
+            msgstr: "夜半".to_owned(),
+        },
+        CatalogEntry {
+            msgid: "轨道".to_owned(),
+            msgstr: "Track".to_owned(),
+        },
+    ];
+    assert_eq!(
+        untranslated_cjk_entries(&entries, &[], "en-US"),
+        vec!["音频文件".to_owned(), "夜半".to_owned()]
+    );
+    assert_eq!(
+        untranslated_cjk_entries(&entries, &[("ja-JP", "夜半", "proper noun")], "ja-JP"),
+        vec!["音频文件".to_owned()]
+    );
+    assert_eq!(
+        untranslated_cjk_entries(&entries, &[("en-US", "夜半", "proper noun")], "ja-JP"),
+        vec!["音频文件".to_owned(), "夜半".to_owned()]
+    );
+    assert_eq!(
+        untranslated_cjk_entries(&entries, &[("en-US", "夜半", "  ")], "en-US"),
+        vec!["音频文件".to_owned(), "夜半".to_owned()]
+    );
 }
 
 #[test]

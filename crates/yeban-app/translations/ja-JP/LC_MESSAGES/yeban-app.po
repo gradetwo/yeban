@@ -95,7 +95,7 @@ msgstr "ホバーチップ：オフ（クリックでオン）[T]"
 # --- app.slint ---
 
 msgid "夜半"
-msgstr "夜半"
+msgstr "夜半（Yeban）"
 
 msgid "靛青"
 msgstr "インディゴ"
@@ -143,7 +143,7 @@ msgid "选区 无"
 msgstr "選択なし"
 
 msgid "夜半 Yeban"
-msgstr "夜半 Yeban"
+msgstr "Yeban"
 
 msgid "文件"
 msgstr "ファイル"
@@ -441,7 +441,7 @@ msgid "网格强度 · 轻（默认）"
 msgstr "グリッド強度 · 軽（デフォルト）"
 
 msgid "音色"
-msgstr "音色"
+msgstr "サウンド"
 
 # --- console/device_rack.slint ---
 
@@ -801,7 +801,7 @@ msgid "钢琴卷帘 [P / F7]"
 msgstr "ピアノロール [P / F7]"
 
 msgid "音色 [v]"
-msgstr "音色 [v]"
+msgstr "サウンド [V]"
 
 msgid "为当前聚焦轨道切换内置/SFZ 音色"
 msgstr "現在フォーカス中のトラックの内蔵／SFZ音色を切替"
@@ -1352,16 +1352,16 @@ msgid "8 小节"
 msgstr "8 小節"
 
 msgid "1/2 拍"
-msgstr "1/2 拍"
+msgstr "1/2 拍分"
 
 msgid "1/4 拍"
-msgstr "1/4 拍"
+msgstr "1/4 拍分"
 
 msgid "1/8 拍"
-msgstr "1/8 拍"
+msgstr "1/8 拍分"
 
 msgid "1/16 拍"
-msgstr "1/16 拍"
+msgstr "1/16 拍分"
 
 msgid "未知量化档位"
 msgstr "不明なクオンタイズ"
@@ -1375,13 +1375,13 @@ msgid "保存工程"
 msgstr "プロジェクトを保存"
 
 msgid "保存"
-msgstr "保存"
+msgstr "保存する"
 
 msgid "打开 AI 编曲提案审核抽屉"
 msgstr "AIアレンジ提案レビュードロワーを開く"
 
 msgid "AI提案"
-msgstr "AI提案"
+msgstr "AI 提案"
 
 msgid "节拍器 ({0} + Alt + N)"
 msgstr "メトロノーム ({0} + Alt + N)"
@@ -1773,7 +1773,7 @@ msgstr "オーディオ設定とパフォーマンス目標"
 # --- clip_matrix.slint ---
 
 msgid "停止"
-msgstr "停止"
+msgstr "停止する"
 
 msgid "激发片段： {}"
 msgstr "クリップをローンチ：{}"
@@ -2251,7 +2251,7 @@ msgid "生成鼓型片段"
 msgstr "ドラムパターンクリップを生成"
 
 msgid "生成"
-msgstr "生成"
+msgstr "生成する"
 
 msgid "鼓机生成失败的原因"
 msgstr "ドラム生成が失敗した理由"
@@ -2680,7 +2680,7 @@ msgid "OTCP 状态"
 msgstr "OTCP の状態"
 
 msgid "OTCP 音符表"
-msgstr "OTCP 音符表"
+msgstr "OTCP ノート表"
 
 # --- T-FIX-226: session view vertical truncation ---
 msgid "还有 {} 个场景未显示"
@@ -2986,10 +2986,10 @@ msgid "品牌"
 msgstr "ブランド"
 
 msgid "墨泊"
-msgstr "墨泊"
+msgstr "墨泊（Ink Mooring）"
 
 msgid "孤烟"
-msgstr "孤烟"
+msgstr "孤烟（Lone Smoke）"
 
 msgid "导出仍在后台进行"
 msgstr "エクスポートはバックグラウンドで実行中です"
@@ -3981,7 +3981,7 @@ msgid "未接入 eq_high_*"
 msgstr "未接続 eq_high_*"
 
 msgid "作者"
-msgstr "作者"
+msgstr "作成者"
 
 msgid "作者、描述与标签都是工程注记，只改工程元数据，不改磁盘文件名；可撤销。"
 msgstr "作者・説明・タグはプロジェクトの注記です。プロジェクトのメタデータだけを変更し、ファイル名は変えず、元に戻せます。"
@@ -4336,7 +4336,7 @@ msgid "切换输出设备失败：{}"
 msgstr "出力デバイスの切り替えに失敗しました：{}"
 
 msgid "原因：{}"
-msgstr "原因：{}"
+msgstr "理由：{}"
 
 msgid "已回退到：{}"
 msgstr "切り戻し先：{}"
@@ -4532,7 +4532,7 @@ msgid "录音质量：累计 xrun {} 次，最大回调间隔 {} ms；建议增�
 msgstr "録音品質：累計 xrun {} 回、最大コールバック間隔 {} ms。オーディオバッファを増やして再試行してください。"
 
 msgid "保存中…"
-msgstr "保存中…"
+msgstr "セーブ中…"
 
 msgid "给当前轨插入 乒乓延迟 Delay"
 msgstr "現在のトラックへピンポンディレイを挿入"
@@ -4568,7 +4568,7 @@ msgid "剩余约 {} 小时 {} 分"
 msgstr "残り約 {} 時間 {} 分"
 
 msgid "位置"
-msgstr "位置"
+msgstr "ポジション"
 
 msgid "未能连接 MIDI 输入「{}」，已跳过（不影响编辑与播放）"
 msgstr "MIDI 入力「{}」に接続できませんでした。スキップしました（編集と再生には影響しません）"
@@ -5684,7 +5684,7 @@ msgstr "拍子記号を配置できません：{}（新しいグリッドに次�
 
 # T-FIX-2017660: export range readout templates
 msgid "{} {}–{} 秒（{} 秒）"
-msgstr "{} {}–{} 秒（{} 秒）"
+msgstr "{} {}–{} 秒（計 {} 秒）"
 
 # T-FIX-2017660: export range readout templates
 msgid "全曲（空工程 / 无可播内容）"
@@ -5692,7 +5692,7 @@ msgstr "曲全体（空のプロジェクト / 再生内容なし）"
 
 # T-FIX-2017660: export range readout templates
 msgid "{} 0.000–{} 秒（{} 秒）"
-msgstr "{} 0.000–{} 秒（{} 秒）"
+msgstr "{} 0.000–{} 秒（計 {} 秒）"
 
 # T-FIX-2019214: SavePathError details (UTF-16 length口径)
 msgid "文件名为空。请输入文件名（例如 `我的工程.yeban`），或粘贴完整路径（例如 `C:\\Users\\Administrator\\Work\\我的工程.yeban`）。"
@@ -6012,364 +6012,364 @@ msgid "检查器滚动条"
 msgstr "インスペクターのスクロールバー"
 
 msgid "音频文件 `{}` 读不了: {}"
-msgstr "音频文件 `{}` 读不了: {}"
+msgstr "オーディオファイル `{}` を読み込めません: {}"
 
 msgid "{}（同一 bundle 外层条目累计 {} 条）"
-msgstr "{}（同一 bundle 外层条目累计 {} 条）"
+msgstr "{}（同一バンドルの外側エントリ累計 {} 件）"
 
 msgid "{}（同类失败累计 {} 次）"
-msgstr "{}（同类失败累计 {} 次）"
+msgstr "{}（同種の失敗が累計 {} 回）"
 
 msgid "插件路径校验失败，拒绝加载: {}"
-msgstr "插件路径校验失败，拒绝加载: {}"
+msgstr "プラグインパスの検証に失敗したため、読み込みを拒否しました: {}"
 
 msgid "CLAP 插件路径为空：请选择一个 .clap 文件"
-msgstr "CLAP 插件路径为空：请选择一个 .clap 文件"
+msgstr "CLAP プラグインのパスが空です：.clap ファイルを選択してください"
 
 msgid "不是 .clap 文件: {}"
-msgstr "不是 .clap 文件: {}"
+msgstr ".clap ファイルではありません: {}"
 
 msgid "CLAP 插件路径不存在或不是文件: {}"
-msgstr "CLAP 插件路径不存在或不是文件: {}"
+msgstr "CLAP プラグインのパスが存在しないか、ファイルではありません: {}"
 
 msgid "CLAP 插件路径规范化失败（{}）: {}"
-msgstr "CLAP 插件路径规范化失败（{}）: {}"
+msgstr "CLAP プラグインのパス正規化に失敗しました（{}）: {}"
 
 msgid "JSFX 路径为空：请选择一个 .jsfx 文件"
-msgstr "JSFX 路径为空：请选择一个 .jsfx 文件"
+msgstr "JSFX のパスが空です：.jsfx ファイルを選択してください"
 
 msgid "JSFX 文件不存在: {}"
-msgstr "JSFX 文件不存在: {}"
+msgstr "JSFX ファイルが存在しません: {}"
 
 msgid "JSFX 路径不是文件: {}"
-msgstr "JSFX 路径不是文件: {}"
+msgstr "JSFX のパスがファイルではありません: {}"
 
 msgid "不是 .jsfx 文件: {}"
-msgstr "不是 .jsfx 文件: {}"
+msgstr ".jsfx ファイルではありません: {}"
 
 msgid "JSFX 路径规范化失败: {}"
-msgstr "JSFX 路径规范化失败: {}"
+msgstr "JSFX のパス正規化に失敗しました: {}"
 
 msgid "插件装载失败（进程外隔离，未回退进程内）: {}"
-msgstr "插件装载失败（进程外隔离，未回退进程内）: {}"
+msgstr "プラグインの読み込みに失敗しました（プロセス外隔離、プロセス内フォールバックなし）: {}"
 
 msgid "插件验证加载失败: {}"
-msgstr "插件验证加载失败: {}"
+msgstr "プラグインの検証読み込みに失敗しました: {}"
 
 msgid "ysfx 注入 JSFX 失败（{}）: {}"
-msgstr "ysfx 注入 JSFX 失败（{}）: {}"
+msgstr "ysfx による JSFX 注入に失敗しました（{}）: {}"
 
 msgid "ysfx 状态回读失败（注入未落盘）: {}"
-msgstr "ysfx 状态回读失败（注入未落盘）: {}"
+msgstr "ysfx の状態読み戻しに失敗しました（注入が永続化されていません）: {}"
 
 msgid "`tempoBpm` 须为有限正数"
-msgstr "`tempoBpm` 须为有限正数"
+msgstr "`tempoBpm` は有限の正の数である必要があります"
 
 msgid "`loopIterations` 须 ≥ 1"
-msgstr "`loopIterations` 须 ≥ 1"
+msgstr "`loopIterations` は 1 以上である必要があります"
 
 msgid "ARA 操作失败: {}"
-msgstr "ARA 操作失败: {}"
+msgstr "ARA 操作に失敗しました: {}"
 
 msgid "`blockFrames` 必须是非负整数, 实际收到 {text:?}"
-msgstr "`blockFrames` 必须是非负整数, 实际收到 {text:?}"
+msgstr "`blockFrames` は非負の整数である必要があります（受信値: {text:?}）"
 
 msgid "`blockFrames` 须在 1..=4096 内"
-msgstr "`blockFrames` 须在 1..=4096 内"
+msgstr "`blockFrames` は 1..=4096 の範囲内である必要があります"
 
 msgid "`blockFrames` 超出范围"
-msgstr "`blockFrames` 超出范围"
+msgstr "`blockFrames` が範囲外です"
 
 msgid "`tempoBpm` 须为数字"
-msgstr "`tempoBpm` 须为数字"
+msgstr "`tempoBpm` は数値である必要があります"
 
 msgid "`loopIterations` 必须是非负整数, 实际收到 {text:?}"
-msgstr "`loopIterations` 必须是非负整数, 实际收到 {text:?}"
+msgstr "`loopIterations` は非負の整数である必要があります（受信値: {text:?}）"
 
 msgid "`loopIterations` 超出范围"
-msgstr "`loopIterations` 超出范围"
+msgstr "`loopIterations` が範囲外です"
 
 msgid "ARA 渲染编码失败: {}"
-msgstr "ARA 渲染编码失败: {}"
+msgstr "ARA レンダーのエンコードに失敗しました: {}"
 
 msgid "ARA 渲染临时文件读取失败: {}"
-msgstr "ARA 渲染临时文件读取失败: {}"
+msgstr "ARA レンダーの一時ファイル読み込みに失敗しました: {}"
 
 msgid "ARA 渲染结果落盘失败: {}"
-msgstr "ARA 渲染结果落盘失败: {}"
+msgstr "ARA レンダー結果の書き出しに失敗しました: {}"
 
 msgid "音频解码失败 {}: {}"
-msgstr "音频解码失败 {}: {}"
+msgstr "オーディオのデコードに失敗しました {}: {}"
 
 msgid "JSON 无法解析（{}）"
-msgstr "JSON 无法解析（{}）"
+msgstr "JSON を解析できません（{}）"
 
 msgid "根不是 JSON 对象"
-msgstr "根不是 JSON 对象"
+msgstr "ルートが JSON オブジェクトではありません"
 
 msgid "缺少字段 version"
-msgstr "缺少字段 version"
+msgstr "フィールド version がありません"
 
 msgid "字段 version 不是整数"
-msgstr "字段 version 不是整数"
+msgstr "フィールド version が整数ではありません"
 
 msgid "缺少字段 packs"
-msgstr "缺少字段 packs"
+msgstr "フィールド packs がありません"
 
 msgid "字段 packs 不是数组"
-msgstr "字段 packs 不是数组"
+msgstr "フィールド packs が配列ではありません"
 
 msgid "packs[{}] 不是 JSON 对象"
-msgstr "packs[{}] 不是 JSON 对象"
+msgstr "packs[{}] が JSON オブジェクトではありません"
 
 msgid "packs[{}] 的字段 {} 不是字符串"
-msgstr "packs[{}] 的字段 {} 不是字符串"
+msgstr "packs[{}] のフィールド {} が文字列ではありません"
 
 msgid "packs[{}] 的字段 sizeBytes 不是非负整数"
-msgstr "packs[{}] 的字段 sizeBytes 不是非负整数"
+msgstr "packs[{}] のフィールド sizeBytes が非負の整数ではありません"
 
 msgid "读目录响应失败：{}"
-msgstr "读目录响应失败：{}"
+msgstr "カタログ応答の読み込みに失敗しました：{}"
 
 msgid "目录文件过大"
-msgstr "目录文件过大"
+msgstr "カタログファイルが大きすぎます"
 
 msgid "打开 {} 失败：{}"
-msgstr "打开 {} 失败：{}"
+msgstr "{} を開けませんでした：{}"
 
 msgid "读 {} 大小失败：{}"
-msgstr "读 {} 大小失败：{}"
+msgstr "{} のサイズを読み込めませんでした：{}"
 
 msgid "读 {} 失败：{}"
-msgstr "读 {} 失败：{}"
+msgstr "{} の読み込みに失敗しました：{}"
 
 msgid "读归档 {} 失败：{}"
-msgstr "读归档 {} 失败：{}"
+msgstr "アーカイブ {} の読み込みに失敗しました：{}"
 
 msgid "建临时区 {} 失败：{}"
-msgstr "建临时区 {} 失败：{}"
+msgstr "一時領域 {} を作成できませんでした：{}"
 
 msgid "打开归档失败：{}"
-msgstr "打开归档失败：{}"
+msgstr "アーカイブを開けませんでした：{}"
 
 msgid "打不开 zip 归档：{}"
-msgstr "打不开 zip 归档：{}"
+msgstr "zip アーカイブを開けません：{}"
 
 msgid "读归档条目 {} 失败：{}"
-msgstr "读归档条目 {} 失败：{}"
+msgstr "アーカイブ項目 {} の読み込みに失敗しました：{}"
 
 msgid "建目录 {} 失败：{}"
-msgstr "建目录 {} 失败：{}"
+msgstr "ディレクトリ {} を作成できませんでした：{}"
 
 msgid "写 {} 失败：{}"
-msgstr "写 {} 失败：{}"
+msgstr "{} の書き込みに失敗しました：{}"
 
 msgid "解包 {} 失败：{}"
-msgstr "解包 {} 失败：{}"
+msgstr "{} の展開に失敗しました：{}"
 
 msgid "写包标记失败：{}"
-msgstr "写包标记失败：{}"
+msgstr "パッケージマーカーの書き込みに失敗しました：{}"
 
 msgid "清理旧备份 {} 失败：{}"
-msgstr "清理旧备份 {} 失败：{}"
+msgstr "古いバックアップ {} の削除に失敗しました：{}"
 
 msgid "备份旧目录 {} 失败：{}"
-msgstr "备份旧目录 {} 失败：{}"
+msgstr "古いディレクトリ {} のバックアップに失敗しました：{}"
 
 msgid "建临时区失败：{}"
-msgstr "建临时区失败：{}"
+msgstr "一時領域の作成に失敗しました：{}"
 
 msgid "下载落盘改名失败：{}"
-msgstr "下载落盘改名失败：{}"
+msgstr "ダウンロードファイルの保存後リネームに失敗しました：{}"
 
 msgid "打开断点文件失败：{}"
-msgstr "打开断点文件失败：{}"
+msgstr "レジュームファイルを開けませんでした：{}"
 
 msgid "建临时文件失败：{}"
-msgstr "建临时文件失败：{}"
+msgstr "一時ファイルの作成に失敗しました：{}"
 
 msgid "写临时文件失败：{}"
-msgstr "写临时文件失败：{}"
+msgstr "一時ファイルの書き込みに失敗しました：{}"
 
 msgid "读下载流失败：{}"
-msgstr "读下载流失败：{}"
+msgstr "ダウンロードストリームの読み込みに失敗しました：{}"
 
 msgid "删除 {} 失败：{}"
-msgstr "删除 {} 失败：{}"
+msgstr "{} の削除に失敗しました：{}"
 
 msgid "路由边不存在（可能已被删除）"
-msgstr "路由边不存在（可能已被删除）"
+msgstr "ルーティングエッジが存在しません（削除された可能性があります）"
 
 msgid "未知的连接类型"
-msgstr "未知的连接类型"
+msgstr "不明な接続タイプです"
 
 msgid "轨道 {} 不存在"
-msgstr "轨道 {} 不存在"
+msgstr "トラック {} が存在しません"
 
 msgid "未识别的预设: {}"
-msgstr "未识别的预设: {}"
+msgstr "認識できないプリセット: {}"
 
 msgid "力度泳道请使用音符力度编辑操作"
-msgstr "力度泳道请使用音符力度编辑操作"
+msgstr "ベロシティレーンではノートのベロシティ編集操作を使用してください"
 
 msgid "目标音轨不在当前工程里"
-msgstr "目标音轨不在当前工程里"
+msgstr "ターゲットトラックが現在のプロジェクトにありません"
 
 msgid "源音轨不在当前工程里"
-msgstr "源音轨不在当前工程里"
+msgstr "ソーストラックが現在のプロジェクトにありません"
 
 msgid "目标并轨音频轨不在当前工程里"
-msgstr "目标并轨音频轨不在当前工程里"
+msgstr "統合先のオーディオトラックが現在のプロジェクトにありません"
 
 msgid "设备移动方向只能是 -1 或 +1"
-msgstr "设备移动方向只能是 -1 或 +1"
+msgstr "デバイスの移動方向は -1 または +1 のみです"
 
 msgid "不能往主总线轨上生成鼓型片段"
-msgstr "不能往主总线轨上生成鼓型片段"
+msgstr "マスターバストラックにはドラムパターンクリップを生成できません"
 
 msgid "目标轨不是 MIDI 轨，不能放鼓型片段"
-msgstr "目标轨不是 MIDI 轨，不能放鼓型片段"
+msgstr "ターゲットトラックが MIDI トラックではないため、ドラムパターンクリップを配置できません"
 
 msgid "鼓型生成失败: {}"
-msgstr "鼓型生成失败: {}"
+msgstr "ドラムパターンの生成に失敗しました: {}"
 
 msgid "素材池中尚无音频片段，请先导入音频文件"
-msgstr "素材池中尚无音频片段，请先导入音频文件"
+msgstr "アセットプールにオーディオクリップがまだありません。先にオーディオファイルをインポートしてください"
 
 msgid "素材池条目身份无效，请重新打开素材池"
-msgstr "素材池条目身份无效，请重新打开素材池"
+msgstr "アセットプール項目の ID が無効です。アセットプールを開き直してください"
 
 msgid "素材池里没有这条片段，请刷新后重试"
-msgstr "素材池里没有这条片段，请刷新后重试"
+msgstr "アセットプールにこのクリップがありません。更新して再試行してください"
 
 msgid "仅音频片段可以摆放到音频轨"
-msgstr "仅音频片段可以摆放到音频轨"
+msgstr "オーディオトラックにはオーディオクリップのみ配置できます"
 
 msgid "没有可用的目标音轨"
-msgstr "没有可用的目标音轨"
+msgstr "利用可能なターゲットトラックがありません"
 
 msgid "仅 Audio 轨可摆放音频片段，请先选中一条音频轨"
-msgstr "仅 Audio 轨可摆放音频片段，请先选中一条音频轨"
+msgstr "オーディオクリップは Audio トラックにのみ配置できます。先にオーディオトラックを選択してください"
 
 msgid "新建音频轨失败：建轨批次里没有音频轨"
-msgstr "新建音频轨失败：建轨批次里没有音频轨"
+msgstr "オーディオトラックの作成に失敗しました：トラック作成バッチにオーディオトラックがありません"
 
 msgid "电子合成鼓组不依赖 SFZ 采样"
-msgstr "电子合成鼓组不依赖 SFZ 采样"
+msgstr "電子シンセドラムキットは SFZ サンプルに依存しません"
 
 msgid "采样库 SFZ 路径解析失败（{}）：{}"
-msgstr "采样库 SFZ 路径解析失败（{}）：{}"
+msgstr "サンプルライブラリの SFZ パス解決に失敗しました（{}）: {}"
 
 msgid "鼓组 SFZ 读不出来（{}）：{}"
-msgstr "鼓组 SFZ 读不出来（{}）：{}"
+msgstr "ドラムキットの SFZ を読み込めません（{}）: {}"
 
 msgid "通道 EQ 段下标 {} 越界（只有 4 段）"
-msgstr "通道 EQ 段下标 {} 越界（只有 4 段）"
+msgstr "チャンネル EQ のバンド番号 {} が範囲外です（4 バンドのみ）"
 
 msgid "通道 EQ 写入找不到轨道 {}"
-msgstr "通道 EQ 写入找不到轨道 {}"
+msgstr "チャンネル EQ の書き込みでトラック {} が見つかりません"
 
 msgid "这条轨没有通道 EQ 设备（DSP 不会处理）"
-msgstr "这条轨没有通道 EQ 设备（DSP 不会处理）"
+msgstr "このトラックにはチャンネル EQ デバイスがありません（DSP は処理しません）"
 
 msgid "通道 EQ 设备在权威链里重解析失败"
-msgstr "通道 EQ 设备在权威链里重解析失败"
+msgstr "チャンネル EQ デバイスの正式チェーンでの再解決に失敗しました"
 
 msgid "通道 EQ 参数 {} 不是有限数"
-msgstr "通道 EQ 参数 {} 不是有限数"
+msgstr "チャンネル EQ パラメータ {} が有限の数値ではありません"
 
 msgid "通道 EQ 参数 {} 不在效果器契约里"
-msgstr "通道 EQ 参数 {} 不在效果器契约里"
+msgstr "チャンネル EQ パラメータ {} がエフェクト契約にありません"
 
 msgid "通道 EQ 参数 {} 不在设备参数表里（未接入）"
-msgstr "通道 EQ 参数 {} 不在设备参数表里（未接入）"
+msgstr "チャンネル EQ パラメータ {} がデバイスパラメータ表にありません（未接続）"
 
 msgid "通道 EQ 参数 {} 缺失"
-msgstr "通道 EQ 参数 {} 缺失"
+msgstr "チャンネル EQ パラメータ {} が欠落しています"
 
 msgid "自动化曲线切换：点击不在泳道带内"
-msgstr "自动化曲线切换：点击不在泳道带内"
+msgstr "オートメーションカーブ切替：クリックがレーンバンドの外にあります"
 
 msgid "自动化写入模式：工程投影失败"
-msgstr "自动化写入模式：工程投影失败"
+msgstr "オートメーション書き込みモード：プロジェクト投影に失敗しました"
 
 msgid "自动化写入模式：泳道不在当前投影里"
-msgstr "自动化写入模式：泳道不在当前投影里"
+msgstr "オートメーション書き込みモード：レーンが現在の投影にありません"
 
 msgid "自动化写入模式：目标轨不在工程里"
-msgstr "自动化写入模式：目标轨不在工程里"
+msgstr "オートメーション書き込みモード：ターゲットトラックがプロジェクトにありません"
 
 msgid "自动化读开关：工程投影失败"
-msgstr "自动化读开关：工程投影失败"
+msgstr "オートメーション読み取りスイッチ：プロジェクト投影に失敗しました"
 
 msgid "自动化读开关：泳道不在当前投影里"
-msgstr "自动化读开关：泳道不在当前投影里"
+msgstr "オートメーション読み取りスイッチ：レーンが現在の投影にありません"
 
 msgid "自动化读开关：目标轨不在工程里"
-msgstr "自动化读开关：目标轨不在工程里"
+msgstr "オートメーション読み取りスイッチ：ターゲットトラックがプロジェクトにありません"
 
 msgid "点击不在泳道带内"
-msgstr "点击不在泳道带内"
+msgstr "クリックがレーンバンドの外にあります"
 
 msgid "轨道在权威工程里不存在"
-msgstr "轨道在权威工程里不存在"
+msgstr "正式プロジェクトにトラックが存在しません"
 
 msgid "这条轨已经有通道 EQ 设备（未重复装入）"
-msgstr "这条轨已经有通道 EQ 设备（未重复装入）"
+msgstr "このトラックにはすでにチャンネル EQ デバイスがあります（重複読み込みなし）"
 
 msgid "通道 EQ {} 是空的"
-msgstr "通道 EQ {} 是空的"
+msgstr "チャンネル EQ {} は空です"
 
 msgid "通道 EQ {} `{}` 不是数字"
-msgstr "通道 EQ {} `{}` 不是数字"
+msgstr "チャンネル EQ {} `{}` が数値ではありません"
 
 msgid "通道 EQ {} 不是有限数"
-msgstr "通道 EQ {} 不是有限数"
+msgstr "チャンネル EQ {} が有限の数値ではありません"
 
 msgid "输出设备枚举失败：{}"
-msgstr "输出设备枚举失败：{}"
+msgstr "出力デバイスの列挙に失敗しました：{}"
 
 msgid "输入设备打不开：{}"
-msgstr "输入设备打不开：{}"
+msgstr "入力デバイスを開けません：{}"
 
 msgid "输入监听运行态未接线"
-msgstr "输入监听运行态未接线"
+msgstr "入力モニタリングが実行状態に接続されていません"
 
 msgid "无法启动音频切换线程：{}"
-msgstr "无法启动音频切换线程：{}"
+msgstr "オーディオ切替スレッドを起動できません：{}"
 
 msgid "没有可显示的音轨"
-msgstr "没有可显示的音轨"
+msgstr "表示できるオーディオトラックがありません"
 
 msgid "那条路由边已经不存在"
-msgstr "那条路由边已经不存在"
+msgstr "そのルーティングエッジはすでに存在しません"
 
 msgid "不是展示轨的发送边"
-msgstr "不是展示轨的发送边"
+msgstr "表示トラックの送信エッジではありません"
 
 msgid "[yeban-app] 宏位置提交被放弃：没有可显示的音轨"
-msgstr "[yeban-app] 宏位置提交被放弃：没有可显示的音轨"
+msgstr "[yeban-app] マクロ位置のコミットを中止しました：表示できるオーディオトラックがありません"
 
 msgid "[yeban-app] 宏位置提交被放弃：拖动期间展示轨已变"
-msgstr "[yeban-app] 宏位置提交被放弃：拖动期间展示轨已变"
+msgstr "[yeban-app] マクロ位置のコミットを中止しました：ドラッグ中に表示トラックが変わりました"
 
 msgid "[yeban-app] 宏位置提交被放弃：宏已不存在"
-msgstr "[yeban-app] 宏位置提交被放弃：宏已不存在"
+msgstr "[yeban-app] マクロ位置のコミットを中止しました：マクロがすでに存在しません"
 
 msgid "无法启动音频重连线程：{}"
-msgstr "无法启动音频重连线程：{}"
+msgstr "オーディオ再接続スレッドを起動できません：{}"
 
 msgid "引擎正被同一线程借用，起录读不到走带状态"
-msgstr "引擎正被同一线程借用，起录读不到走带状态"
+msgstr "エンジンが同じスレッドに借用されているため、録音開始時にトランスポート状態を読み取れません"
 
 msgid "预备拍强制节拍器计划失败：{}"
-msgstr "预备拍强制节拍器计划失败：{}"
+msgstr "カウントイン強制メトロノームの計画に失敗しました：{}"
 
 msgid "midi-in：已在选中 MIDI 轨自动新建片段，实时音符已落入新片段"
-msgstr "midi-in：已在选中 MIDI 轨自动新建片段，实时音符已落入新片段"
+msgstr "midi-in：選択中の MIDI トラックに新しいクリップを自動作成し、リアルタイムノートをそのクリップに取り込みました"
 
 msgid "路径 `{}` 不可访问：{}"
-msgstr "路径 `{}` 不可访问：{}"
+msgstr "パス `{}` にアクセスできません：{}"
 
 msgid "{}（枚举失败，状态未知）"
 msgstr "{}（列挙に失敗、状態不明）"
@@ -6550,16 +6550,16 @@ msgid "已按 {} 规划 beat 速度图，但工具面没有返回提案身份"
 msgstr "{} から beat テンポマップを計画しましたが、ツール面が提案 ID を返しませんでした"
 
 msgid "后台冻结烘焙线程内部失败（panic 已被拦下并转为本错误）"
-msgstr "后台冻结烘焙线程内部失败（panic 已被拦下并转为本错误）"
+msgstr "バックグラウンドのフリーズ／ベイクスレッドの内部障害（panic を捕捉して本エラーに変換しました）"
 
 msgid "后台 CLAP 装载线程内部失败（panic 已被拦下并转为本错误）"
-msgstr "后台 CLAP 装载线程内部失败（panic 已被拦下并转为本错误）"
+msgstr "バックグラウンドの CLAP 読み込みスレッドの内部障害（panic を捕捉して本エラーに変換しました）"
 
 msgid "后台 VST3 装载线程内部失败（panic 已被拦下并转为本错误）"
-msgstr "后台 VST3 装载线程内部失败（panic 已被拦下并转为本错误）"
+msgstr "バックグラウンドの VST3 読み込みスレッドの内部障害（panic を捕捉して本エラーに変換しました）"
 
 msgid "后台 CLAP 乐器装载线程内部失败（panic 已被拦下并转为本错误）"
-msgstr "后台 CLAP 乐器装载线程内部失败（panic 已被拦下并转为本错误）"
+msgstr "バックグラウンドの CLAP 楽器読み込みスレッドの内部障害（panic を捕捉して本エラーに変換しました）"
 
 # --- dialogs/about_dialog.slint ---
 
@@ -6585,7 +6585,7 @@ msgid "选定端口后，播放即发送 Start/Clock/Stop 时钟主机消息，�
 msgstr "ポートを選ぶと、再生時に Start/Clock/Stop のクロックホストメッセージを送信します。専用スイッチはありません。MIDI 出力を無効にすると送信が止まります。"
 
 msgid "后台 VST3 乐器装载线程内部失败（panic 已被拦下并转为本错误）"
-msgstr "后台 VST3 乐器装载线程内部失败（panic 已被拦下并转为本错误）"
+msgstr "バックグラウンドの VST3 楽器読み込みスレッドの内部障害（panic を捕捉して本エラーに変換しました）"
 
 msgid "横向已放到最大档位，再放大无效"
 msgstr "横方向はすでに最大まで拡大されています。これ以上拡大しても効果はありません"
@@ -6600,82 +6600,82 @@ msgid "纵向已缩到最小档位，再缩小无效"
 msgstr "縦方向はすでに最小まで縮小されています。これ以上縮小しても効果はありません"
 
 msgid "为这条轨装入通道 EQ（六段）"
-msgstr "为这条轨装入通道 EQ（六段）"
+msgstr "このトラックにチャンネル EQ（6 バンド）を読み込む"
 
 msgid "关闭通道条编辑面"
-msgstr "关闭通道条编辑面"
+msgstr "チャンネルストリップ編集画面を閉じる"
 
 msgid "写入"
-msgstr "写入"
+msgstr "書き込み"
 
 msgid "写入通道条参数 {}"
-msgstr "写入通道条参数 {}"
+msgstr "チャンネルストリップのパラメータ {} を書き込む"
 
 msgid "压缩 / 动态 EQ / 滤波 / 宽度（按规范参数名写入）"
-msgstr "压缩 / 动态 EQ / 滤波 / 宽度（按规范参数名写入）"
+msgstr "コンプレッサー / ダイナミック EQ / フィルター / 幅（正規パラメータ名で書き込み）"
 
 msgid "应用通道 EQ 第 {} 段"
-msgstr "应用通道 EQ 第 {} 段"
+msgstr "チャンネル EQ のバンド {} を適用"
 
 msgid "未接入"
-msgstr "未接入"
+msgstr "未接続"
 
 msgid "第三中峰"
-msgstr "第三中峰"
+msgstr "第 3 ミッドピーク"
 
 msgid "第四中峰"
-msgstr "第四中峰"
+msgstr "第 4 ミッドピーク"
 
 msgid "设备 {} · EQ 级已旁通（eq_enabled = 0）"
-msgstr "设备 {} · EQ 级已旁通（eq_enabled = 0）"
+msgstr "デバイス {} · EQ 段はバイパス中（eq_enabled = 0）"
 
 msgid "设备 {} · 六段读数来自工程设备参数"
-msgstr "设备 {} · 六段读数来自工程设备参数"
+msgstr "デバイス {} · 6 バンドの読み取り値はプロジェクトのデバイスパラメータに基づきます"
 
 msgid "这台通道条设备没有参数 {}"
-msgstr "这台通道条设备没有参数 {}"
+msgstr "このチャンネルストリップデバイスにはパラメータ {} がありません"
 
 msgid "这条轨没有通道条设备（DSP 不会处理）"
-msgstr "这条轨没有通道条设备（DSP 不会处理）"
+msgstr "このトラックにはチャンネルストリップデバイスがありません（DSP は処理しません）"
 
 msgid "这条轨还没有通道 EQ 设备"
-msgstr "这条轨还没有通道 EQ 设备"
+msgstr "このトラックにはまだチャンネル EQ デバイスがありません"
 
 msgid "通道 EQ 段下标 {} 越界（只有 6 段）"
-msgstr "通道 EQ 段下标 {} 越界（只有 6 段）"
+msgstr "チャンネル EQ のバンド番号 {} が範囲外です（6 バンドのみ）"
 
 msgid "通道 EQ 第 {} 段 Q"
-msgstr "通道 EQ 第 {} 段 Q"
+msgstr "チャンネル EQ バンド {} Q"
 
 msgid "通道 EQ 第 {} 段增益（dB）"
-msgstr "通道 EQ 第 {} 段增益（dB）"
+msgstr "チャンネル EQ バンド {} のゲイン（dB）"
 
 msgid "通道 EQ 第 {} 段频率（Hz）"
-msgstr "通道 EQ 第 {} 段频率（Hz）"
+msgstr "チャンネル EQ バンド {} の周波数（Hz）"
 
 msgid "通道条 · {}"
-msgstr "通道条 · {}"
+msgstr "チャンネルストリップ · {}"
 
 msgid "通道条写入找不到轨道 {}"
-msgstr "通道条写入找不到轨道 {}"
+msgstr "チャンネルストリップの書き込みでトラック {} が見つかりません"
 
 msgid "通道条参数 {} 不在 effect_params 登记里"
-msgstr "通道条参数 {} 不在 effect_params 登记里"
+msgstr "チャンネルストリップのパラメータ {} が effect_params に登録されていません"
 
 msgid "通道条参数 {} 不是有限数"
-msgstr "通道条参数 {} 不是有限数"
+msgstr "チャンネルストリップのパラメータ {} が有限の数値ではありません"
 
 msgid "通道条参数 {} 的值"
-msgstr "通道条参数 {} 的值"
+msgstr "チャンネルストリップのパラメータ {} の値"
 
 msgid "通道条参数 {} 的输入不是数字：{}"
-msgstr "通道条参数 {} 的输入不是数字：{}"
+msgstr "チャンネルストリップのパラメータ {} への入力が数値ではありません：{}"
 
 msgid "通道条参数编辑面（六段 EQ + 压缩 / 动态 EQ / 宽度）"
-msgstr "通道条参数编辑面（六段 EQ + 压缩 / 动态 EQ / 宽度）"
+msgstr "チャンネルストリップのパラメータ編集画面（6 バンド EQ + コンプレッサー / ダイナミック EQ / 幅）"
 
 msgid "通道条设备在权威链里重解析失败"
-msgstr "通道条设备在权威链里重解析失败"
+msgstr "チャンネルストリップデバイスの正式チェーンでの再解決に失敗しました"
 
 msgid "Slint 窗口不是 Win32 原生窗口，无法安装文件拖放"
 msgstr "Slint ウィンドウは Win32 ネイティブウィンドウではないため、ファイルのドラッグ＆ドロップをインストールできません"
@@ -6879,7 +6879,7 @@ msgid "更换轨道颜色"
 msgstr "トラックカラーを変更"
 
 msgid "横"
-msgstr "横"
+msgstr "横（H）"
 
 msgid "横向缩放：{0}%（拖动或方向键调整时间轴宽度）"
 msgstr "横ズーム：{0}%（ドラッグまたは矢印キーでタイムライン幅を調整）"
@@ -7080,10 +7080,10 @@ msgid "{} · 声像"
 msgstr "{} · パン"
 
 msgid "{} · 音量"
-msgstr "{} · 音量"
+msgstr "{} · ボリューム"
 
 msgid "{} 拍"
-msgstr "{} 拍"
+msgstr "{} 拍分"
 
 msgid "{}（降噪）"
 msgstr "{}（ノイズ除去）"
@@ -7758,7 +7758,7 @@ msgid "更换音色 ▾"
 msgstr "音色を変更 ▾"
 
 msgid "音色 ▾"
-msgstr "音色 ▾"
+msgstr "サウンド ▾"
 
 msgid "1: 选音色 ▾"
 msgstr "1: 音色 ▾"
@@ -7876,3 +7876,15 @@ msgstr "{} を配置"
 
 msgid "显示 {} 条"
 msgstr "{} 件を表示"
+
+msgid "YEBAN_TRACK_SLOTS=`{}` 不是合法槽位数（{}）⇒ 退回按轨数动态 {}"
+msgstr "YEBAN_TRACK_SLOTS=`{}` は有効なスロット数ではありません（{}）⇒ トラック数に応じた動的値 {} にフォールバック"
+
+msgid "YEBAN_TRACK_SLOTS=`{}` 超出范围 {}..={} ⇒ 钳到 {}"
+msgstr "YEBAN_TRACK_SLOTS=`{}` は範囲 {}..={} を超えています ⇒ {} にクランプ"
+
+msgid "引擎插入器件池槽位不足：{} 个重型插入器件未获槽位（混响/卷积/延迟池按工程轨数与 lane 组数动态分配），超限器件将旁路无声"
+msgstr "エンジンのインサートデバイスプールのスロットが不足しています：{} 個の重いインサートデバイスがスロットを取得できませんでした（リバーブ／コンボリューション／ディレイのプールはプロジェクトのトラック数とレーングループ数に応じて動的に割り当てられます）。上限を超えたデバイスはサイレントにバイパスされます"
+
+msgid "引擎轨道槽不足：{} 条轨未获槽位（track_slots={}，工程轨数={}），超上限的轨道将无声"
+msgstr "エンジンのトラックスロットが不足しています：{} 本のトラックがスロットを取得できませんでした（track_slots={}、プロジェクトのトラック数={}）。上限を超えたトラックは無音になります"

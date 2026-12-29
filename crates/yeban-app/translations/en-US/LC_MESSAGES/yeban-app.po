@@ -6013,364 +6013,364 @@ msgid "检查器滚动条"
 msgstr "Inspector scrollbar"
 
 msgid "音频文件 `{}` 读不了: {}"
-msgstr "音频文件 `{}` 读不了: {}"
+msgstr "Cannot read audio file `{}`: {}"
 
 msgid "{}（同一 bundle 外层条目累计 {} 条）"
-msgstr "{}（同一 bundle 外层条目累计 {} 条）"
+msgstr "{} ({} entries accumulated at outer bundle level)"
 
 msgid "{}（同类失败累计 {} 次）"
-msgstr "{}（同类失败累计 {} 次）"
+msgstr "{} ({} similar failures accumulated)"
 
 msgid "插件路径校验失败，拒绝加载: {}"
-msgstr "插件路径校验失败，拒绝加载: {}"
+msgstr "Plug-in path validation failed; loading refused: {}"
 
 msgid "CLAP 插件路径为空：请选择一个 .clap 文件"
-msgstr "CLAP 插件路径为空：请选择一个 .clap 文件"
+msgstr "CLAP plug-in path is empty: select a .clap file"
 
 msgid "不是 .clap 文件: {}"
-msgstr "不是 .clap 文件: {}"
+msgstr "Not a .clap file: {}"
 
 msgid "CLAP 插件路径不存在或不是文件: {}"
-msgstr "CLAP 插件路径不存在或不是文件: {}"
+msgstr "CLAP plug-in path does not exist or is not a file: {}"
 
 msgid "CLAP 插件路径规范化失败（{}）: {}"
-msgstr "CLAP 插件路径规范化失败（{}）: {}"
+msgstr "Failed to canonicalize CLAP plug-in path ({}): {}"
 
 msgid "JSFX 路径为空：请选择一个 .jsfx 文件"
-msgstr "JSFX 路径为空：请选择一个 .jsfx 文件"
+msgstr "JSFX path is empty: select a .jsfx file"
 
 msgid "JSFX 文件不存在: {}"
-msgstr "JSFX 文件不存在: {}"
+msgstr "JSFX file does not exist: {}"
 
 msgid "JSFX 路径不是文件: {}"
-msgstr "JSFX 路径不是文件: {}"
+msgstr "JSFX path is not a file: {}"
 
 msgid "不是 .jsfx 文件: {}"
-msgstr "不是 .jsfx 文件: {}"
+msgstr "Not a .jsfx file: {}"
 
 msgid "JSFX 路径规范化失败: {}"
-msgstr "JSFX 路径规范化失败: {}"
+msgstr "Failed to canonicalize JSFX path: {}"
 
 msgid "插件装载失败（进程外隔离，未回退进程内）: {}"
-msgstr "插件装载失败（进程外隔离，未回退进程内）: {}"
+msgstr "Plug-in loading failed (out-of-process isolation, no in-process fallback): {}"
 
 msgid "插件验证加载失败: {}"
-msgstr "插件验证加载失败: {}"
+msgstr "Plug-in validation load failed: {}"
 
 msgid "ysfx 注入 JSFX 失败（{}）: {}"
-msgstr "ysfx 注入 JSFX 失败（{}）: {}"
+msgstr "ysfx failed to inject JSFX ({}): {}"
 
 msgid "ysfx 状态回读失败（注入未落盘）: {}"
-msgstr "ysfx 状态回读失败（注入未落盘）: {}"
+msgstr "ysfx state readback failed (injection not persisted): {}"
 
 msgid "`tempoBpm` 须为有限正数"
-msgstr "`tempoBpm` 须为有限正数"
+msgstr "`tempoBpm` must be a finite positive number"
 
 msgid "`loopIterations` 须 ≥ 1"
-msgstr "`loopIterations` 须 ≥ 1"
+msgstr "`loopIterations` must be ≥ 1"
 
 msgid "ARA 操作失败: {}"
-msgstr "ARA 操作失败: {}"
+msgstr "ARA operation failed: {}"
 
 msgid "`blockFrames` 必须是非负整数, 实际收到 {text:?}"
-msgstr "`blockFrames` 必须是非负整数, 实际收到 {text:?}"
+msgstr "`blockFrames` must be a non-negative integer, got {text:?}"
 
 msgid "`blockFrames` 须在 1..=4096 内"
-msgstr "`blockFrames` 须在 1..=4096 内"
+msgstr "`blockFrames` must be within 1..=4096"
 
 msgid "`blockFrames` 超出范围"
-msgstr "`blockFrames` 超出范围"
+msgstr "`blockFrames` is out of range"
 
 msgid "`tempoBpm` 须为数字"
-msgstr "`tempoBpm` 须为数字"
+msgstr "`tempoBpm` must be a number"
 
 msgid "`loopIterations` 必须是非负整数, 实际收到 {text:?}"
-msgstr "`loopIterations` 必须是非负整数, 实际收到 {text:?}"
+msgstr "`loopIterations` must be a non-negative integer, got {text:?}"
 
 msgid "`loopIterations` 超出范围"
-msgstr "`loopIterations` 超出范围"
+msgstr "`loopIterations` is out of range"
 
 msgid "ARA 渲染编码失败: {}"
-msgstr "ARA 渲染编码失败: {}"
+msgstr "ARA render encoding failed: {}"
 
 msgid "ARA 渲染临时文件读取失败: {}"
-msgstr "ARA 渲染临时文件读取失败: {}"
+msgstr "Failed to read temporary ARA render file: {}"
 
 msgid "ARA 渲染结果落盘失败: {}"
-msgstr "ARA 渲染结果落盘失败: {}"
+msgstr "Failed to write ARA render result to disk: {}"
 
 msgid "音频解码失败 {}: {}"
-msgstr "音频解码失败 {}: {}"
+msgstr "Audio decoding failed {}: {}"
 
 msgid "JSON 无法解析（{}）"
-msgstr "JSON 无法解析（{}）"
+msgstr "Cannot parse JSON ({})"
 
 msgid "根不是 JSON 对象"
-msgstr "根不是 JSON 对象"
+msgstr "Root is not a JSON object"
 
 msgid "缺少字段 version"
-msgstr "缺少字段 version"
+msgstr "Missing field version"
 
 msgid "字段 version 不是整数"
-msgstr "字段 version 不是整数"
+msgstr "Field version is not an integer"
 
 msgid "缺少字段 packs"
-msgstr "缺少字段 packs"
+msgstr "Missing field packs"
 
 msgid "字段 packs 不是数组"
-msgstr "字段 packs 不是数组"
+msgstr "Field packs is not an array"
 
 msgid "packs[{}] 不是 JSON 对象"
-msgstr "packs[{}] 不是 JSON 对象"
+msgstr "packs[{}] is not a JSON object"
 
 msgid "packs[{}] 的字段 {} 不是字符串"
-msgstr "packs[{}] 的字段 {} 不是字符串"
+msgstr "Field {} of packs[{}] is not a string"
 
 msgid "packs[{}] 的字段 sizeBytes 不是非负整数"
-msgstr "packs[{}] 的字段 sizeBytes 不是非负整数"
+msgstr "Field sizeBytes of packs[{}] is not a non-negative integer"
 
 msgid "读目录响应失败：{}"
-msgstr "读目录响应失败：{}"
+msgstr "Failed to read catalog response: {}"
 
 msgid "目录文件过大"
-msgstr "目录文件过大"
+msgstr "Catalog file is too large"
 
 msgid "打开 {} 失败：{}"
-msgstr "打开 {} 失败：{}"
+msgstr "Failed to open {}: {}"
 
 msgid "读 {} 大小失败：{}"
-msgstr "读 {} 大小失败：{}"
+msgstr "Failed to read size of {}: {}"
 
 msgid "读 {} 失败：{}"
-msgstr "读 {} 失败：{}"
+msgstr "Failed to read {}: {}"
 
 msgid "读归档 {} 失败：{}"
-msgstr "读归档 {} 失败：{}"
+msgstr "Failed to read archive {}: {}"
 
 msgid "建临时区 {} 失败：{}"
-msgstr "建临时区 {} 失败：{}"
+msgstr "Failed to create temporary area {}: {}"
 
 msgid "打开归档失败：{}"
-msgstr "打开归档失败：{}"
+msgstr "Failed to open archive: {}"
 
 msgid "打不开 zip 归档：{}"
-msgstr "打不开 zip 归档：{}"
+msgstr "Cannot open zip archive: {}"
 
 msgid "读归档条目 {} 失败：{}"
-msgstr "读归档条目 {} 失败：{}"
+msgstr "Failed to read archive entry {}: {}"
 
 msgid "建目录 {} 失败：{}"
-msgstr "建目录 {} 失败：{}"
+msgstr "Failed to create directory {}: {}"
 
 msgid "写 {} 失败：{}"
-msgstr "写 {} 失败：{}"
+msgstr "Failed to write {}: {}"
 
 msgid "解包 {} 失败：{}"
-msgstr "解包 {} 失败：{}"
+msgstr "Failed to extract {}: {}"
 
 msgid "写包标记失败：{}"
-msgstr "写包标记失败：{}"
+msgstr "Failed to write package marker: {}"
 
 msgid "清理旧备份 {} 失败：{}"
-msgstr "清理旧备份 {} 失败：{}"
+msgstr "Failed to clean old backup {}: {}"
 
 msgid "备份旧目录 {} 失败：{}"
-msgstr "备份旧目录 {} 失败：{}"
+msgstr "Failed to back up old directory {}: {}"
 
 msgid "建临时区失败：{}"
-msgstr "建临时区失败：{}"
+msgstr "Failed to create temporary area: {}"
 
 msgid "下载落盘改名失败：{}"
-msgstr "下载落盘改名失败：{}"
+msgstr "Failed to rename downloaded file after saving: {}"
 
 msgid "打开断点文件失败：{}"
-msgstr "打开断点文件失败：{}"
+msgstr "Failed to open resume file: {}"
 
 msgid "建临时文件失败：{}"
-msgstr "建临时文件失败：{}"
+msgstr "Failed to create temporary file: {}"
 
 msgid "写临时文件失败：{}"
-msgstr "写临时文件失败：{}"
+msgstr "Failed to write temporary file: {}"
 
 msgid "读下载流失败：{}"
-msgstr "读下载流失败：{}"
+msgstr "Failed to read download stream: {}"
 
 msgid "删除 {} 失败：{}"
-msgstr "删除 {} 失败：{}"
+msgstr "Failed to delete {}: {}"
 
 msgid "路由边不存在（可能已被删除）"
-msgstr "路由边不存在（可能已被删除）"
+msgstr "Routing edge does not exist (it may have been deleted)"
 
 msgid "未知的连接类型"
-msgstr "未知的连接类型"
+msgstr "Unknown connection type"
 
 msgid "轨道 {} 不存在"
-msgstr "轨道 {} 不存在"
+msgstr "Track {} does not exist"
 
 msgid "未识别的预设: {}"
-msgstr "未识别的预设: {}"
+msgstr "Unrecognized preset: {}"
 
 msgid "力度泳道请使用音符力度编辑操作"
-msgstr "力度泳道请使用音符力度编辑操作"
+msgstr "Use note velocity editing for the velocity lane"
 
 msgid "目标音轨不在当前工程里"
-msgstr "目标音轨不在当前工程里"
+msgstr "Target track is not in the current project"
 
 msgid "源音轨不在当前工程里"
-msgstr "源音轨不在当前工程里"
+msgstr "Source track is not in the current project"
 
 msgid "目标并轨音频轨不在当前工程里"
-msgstr "目标并轨音频轨不在当前工程里"
+msgstr "Target audio track for merging is not in the current project"
 
 msgid "设备移动方向只能是 -1 或 +1"
-msgstr "设备移动方向只能是 -1 或 +1"
+msgstr "Device move direction can only be -1 or +1"
 
 msgid "不能往主总线轨上生成鼓型片段"
-msgstr "不能往主总线轨上生成鼓型片段"
+msgstr "Cannot generate a drum pattern clip on the master bus track"
 
 msgid "目标轨不是 MIDI 轨，不能放鼓型片段"
-msgstr "目标轨不是 MIDI 轨，不能放鼓型片段"
+msgstr "Target track is not a MIDI track; drum pattern clips cannot be placed"
 
 msgid "鼓型生成失败: {}"
-msgstr "鼓型生成失败: {}"
+msgstr "Drum pattern generation failed: {}"
 
 msgid "素材池中尚无音频片段，请先导入音频文件"
-msgstr "素材池中尚无音频片段，请先导入音频文件"
+msgstr "No audio clips in the asset pool yet; import an audio file first"
 
 msgid "素材池条目身份无效，请重新打开素材池"
-msgstr "素材池条目身份无效，请重新打开素材池"
+msgstr "Invalid asset pool entry identity; reopen the asset pool"
 
 msgid "素材池里没有这条片段，请刷新后重试"
-msgstr "素材池里没有这条片段，请刷新后重试"
+msgstr "This clip is not in the asset pool; refresh and try again"
 
 msgid "仅音频片段可以摆放到音频轨"
-msgstr "仅音频片段可以摆放到音频轨"
+msgstr "Only audio clips can be placed on audio tracks"
 
 msgid "没有可用的目标音轨"
-msgstr "没有可用的目标音轨"
+msgstr "No available target track"
 
 msgid "仅 Audio 轨可摆放音频片段，请先选中一条音频轨"
-msgstr "仅 Audio 轨可摆放音频片段，请先选中一条音频轨"
+msgstr "Audio clips can only be placed on Audio tracks; select an audio track first"
 
 msgid "新建音频轨失败：建轨批次里没有音频轨"
-msgstr "新建音频轨失败：建轨批次里没有音频轨"
+msgstr "Failed to create audio track: no audio track in the track creation batch"
 
 msgid "电子合成鼓组不依赖 SFZ 采样"
-msgstr "电子合成鼓组不依赖 SFZ 采样"
+msgstr "Electronic synth drum kits do not depend on SFZ samples"
 
 msgid "采样库 SFZ 路径解析失败（{}）：{}"
-msgstr "采样库 SFZ 路径解析失败（{}）：{}"
+msgstr "Failed to resolve SFZ path in the sample library ({}): {}"
 
 msgid "鼓组 SFZ 读不出来（{}）：{}"
-msgstr "鼓组 SFZ 读不出来（{}）：{}"
+msgstr "Cannot read drum kit SFZ ({}): {}"
 
 msgid "通道 EQ 段下标 {} 越界（只有 4 段）"
-msgstr "通道 EQ 段下标 {} 越界（只有 4 段）"
+msgstr "Channel EQ band index {} is out of range (only 4 bands)"
 
 msgid "通道 EQ 写入找不到轨道 {}"
-msgstr "通道 EQ 写入找不到轨道 {}"
+msgstr "Channel EQ write could not find track {}"
 
 msgid "这条轨没有通道 EQ 设备（DSP 不会处理）"
-msgstr "这条轨没有通道 EQ 设备（DSP 不会处理）"
+msgstr "This track has no Channel EQ device (DSP will not process it)"
 
 msgid "通道 EQ 设备在权威链里重解析失败"
-msgstr "通道 EQ 设备在权威链里重解析失败"
+msgstr "Failed to re-resolve Channel EQ device in the authoritative chain"
 
 msgid "通道 EQ 参数 {} 不是有限数"
-msgstr "通道 EQ 参数 {} 不是有限数"
+msgstr "Channel EQ parameter {} is not a finite number"
 
 msgid "通道 EQ 参数 {} 不在效果器契约里"
-msgstr "通道 EQ 参数 {} 不在效果器契约里"
+msgstr "Channel EQ parameter {} is not in the effect contract"
 
 msgid "通道 EQ 参数 {} 不在设备参数表里（未接入）"
-msgstr "通道 EQ 参数 {} 不在设备参数表里（未接入）"
+msgstr "Channel EQ parameter {} is not in the device parameter table (not wired)"
 
 msgid "通道 EQ 参数 {} 缺失"
-msgstr "通道 EQ 参数 {} 缺失"
+msgstr "Channel EQ parameter {} is missing"
 
 msgid "自动化曲线切换：点击不在泳道带内"
-msgstr "自动化曲线切换：点击不在泳道带内"
+msgstr "Automation curve toggle: click is outside the lane band"
 
 msgid "自动化写入模式：工程投影失败"
-msgstr "自动化写入模式：工程投影失败"
+msgstr "Automation write mode: project projection failed"
 
 msgid "自动化写入模式：泳道不在当前投影里"
-msgstr "自动化写入模式：泳道不在当前投影里"
+msgstr "Automation write mode: lane is not in the current projection"
 
 msgid "自动化写入模式：目标轨不在工程里"
-msgstr "自动化写入模式：目标轨不在工程里"
+msgstr "Automation write mode: target track is not in the project"
 
 msgid "自动化读开关：工程投影失败"
-msgstr "自动化读开关：工程投影失败"
+msgstr "Automation read toggle: project projection failed"
 
 msgid "自动化读开关：泳道不在当前投影里"
-msgstr "自动化读开关：泳道不在当前投影里"
+msgstr "Automation read toggle: lane is not in the current projection"
 
 msgid "自动化读开关：目标轨不在工程里"
-msgstr "自动化读开关：目标轨不在工程里"
+msgstr "Automation read toggle: target track is not in the project"
 
 msgid "点击不在泳道带内"
-msgstr "点击不在泳道带内"
+msgstr "Click is outside the lane band"
 
 msgid "轨道在权威工程里不存在"
-msgstr "轨道在权威工程里不存在"
+msgstr "Track does not exist in the authoritative project"
 
 msgid "这条轨已经有通道 EQ 设备（未重复装入）"
-msgstr "这条轨已经有通道 EQ 设备（未重复装入）"
+msgstr "This track already has a Channel EQ device (not loaded again)"
 
 msgid "通道 EQ {} 是空的"
-msgstr "通道 EQ {} 是空的"
+msgstr "Channel EQ {} is empty"
 
 msgid "通道 EQ {} `{}` 不是数字"
-msgstr "通道 EQ {} `{}` 不是数字"
+msgstr "Channel EQ {} `{}` is not a number"
 
 msgid "通道 EQ {} 不是有限数"
-msgstr "通道 EQ {} 不是有限数"
+msgstr "Channel EQ {} is not a finite number"
 
 msgid "输出设备枚举失败：{}"
-msgstr "输出设备枚举失败：{}"
+msgstr "Failed to enumerate output devices: {}"
 
 msgid "输入设备打不开：{}"
-msgstr "输入设备打不开：{}"
+msgstr "Cannot open input device: {}"
 
 msgid "输入监听运行态未接线"
-msgstr "输入监听运行态未接线"
+msgstr "Input monitoring is not wired in the runtime state"
 
 msgid "无法启动音频切换线程：{}"
-msgstr "无法启动音频切换线程：{}"
+msgstr "Cannot start audio switch thread: {}"
 
 msgid "没有可显示的音轨"
-msgstr "没有可显示的音轨"
+msgstr "No displayable audio track"
 
 msgid "那条路由边已经不存在"
-msgstr "那条路由边已经不存在"
+msgstr "That routing edge no longer exists"
 
 msgid "不是展示轨的发送边"
-msgstr "不是展示轨的发送边"
+msgstr "Not a send edge of a display track"
 
 msgid "[yeban-app] 宏位置提交被放弃：没有可显示的音轨"
-msgstr "[yeban-app] 宏位置提交被放弃：没有可显示的音轨"
+msgstr "[yeban-app] Macro position commit abandoned: no displayable audio track"
 
 msgid "[yeban-app] 宏位置提交被放弃：拖动期间展示轨已变"
-msgstr "[yeban-app] 宏位置提交被放弃：拖动期间展示轨已变"
+msgstr "[yeban-app] Macro position commit abandoned: display track changed during drag"
 
 msgid "[yeban-app] 宏位置提交被放弃：宏已不存在"
-msgstr "[yeban-app] 宏位置提交被放弃：宏已不存在"
+msgstr "[yeban-app] Macro position commit abandoned: macro no longer exists"
 
 msgid "无法启动音频重连线程：{}"
-msgstr "无法启动音频重连线程：{}"
+msgstr "Cannot start audio reconnect thread: {}"
 
 msgid "引擎正被同一线程借用，起录读不到走带状态"
-msgstr "引擎正被同一线程借用，起录读不到走带状态"
+msgstr "The engine is currently borrowed by the same thread; recording start cannot read transport state"
 
 msgid "预备拍强制节拍器计划失败：{}"
-msgstr "预备拍强制节拍器计划失败：{}"
+msgstr "Failed to plan the forced count-in metronome: {}"
 
 msgid "midi-in：已在选中 MIDI 轨自动新建片段，实时音符已落入新片段"
-msgstr "midi-in：已在选中 MIDI 轨自动新建片段，实时音符已落入新片段"
+msgstr "midi-in: Automatically created a new clip on the selected MIDI track; live notes went into the new clip"
 
 msgid "路径 `{}` 不可访问：{}"
-msgstr "路径 `{}` 不可访问：{}"
+msgstr "Path `{}` is not accessible: {}"
 
 msgid "{}（枚举失败，状态未知）"
 msgstr "{} (enumeration failed, state unknown)"
@@ -6551,16 +6551,16 @@ msgid "已按 {} 规划 beat 速度图，但工具面没有返回提案身份"
 msgstr "Planned the beat tempo map from {}, but the tool surface returned no proposal id"
 
 msgid "后台冻结烘焙线程内部失败（panic 已被拦下并转为本错误）"
-msgstr "后台冻结烘焙线程内部失败（panic 已被拦下并转为本错误）"
+msgstr "Background freeze/bake thread internal failure (panic caught and converted to this error)"
 
 msgid "后台 CLAP 装载线程内部失败（panic 已被拦下并转为本错误）"
-msgstr "后台 CLAP 装载线程内部失败（panic 已被拦下并转为本错误）"
+msgstr "Background CLAP loading thread internal failure (panic caught and converted to this error)"
 
 msgid "后台 VST3 装载线程内部失败（panic 已被拦下并转为本错误）"
-msgstr "后台 VST3 装载线程内部失败（panic 已被拦下并转为本错误）"
+msgstr "Background VST3 loading thread internal failure (panic caught and converted to this error)"
 
 msgid "后台 CLAP 乐器装载线程内部失败（panic 已被拦下并转为本错误）"
-msgstr "后台 CLAP 乐器装载线程内部失败（panic 已被拦下并转为本错误）"
+msgstr "Background CLAP instrument loading thread internal failure (panic caught and converted to this error)"
 
 # --- dialogs/about_dialog.slint ---
 
@@ -6586,7 +6586,7 @@ msgid "选定端口后，播放即发送 Start/Clock/Stop 时钟主机消息，�
 msgstr "Once a port is selected, playback sends Start/Clock/Stop clock-host messages; there is no separate switch. Disabling MIDI output stops the sending."
 
 msgid "后台 VST3 乐器装载线程内部失败（panic 已被拦下并转为本错误）"
-msgstr "后台 VST3 乐器装载线程内部失败（panic 已被拦下并转为本错误）"
+msgstr "Background VST3 instrument loading thread internal failure (panic caught and converted to this error)"
 
 msgid "横向已放到最大档位，再放大无效"
 msgstr "Already zoomed in as far as it goes horizontally; zooming in further has no effect"
@@ -6601,82 +6601,82 @@ msgid "纵向已缩到最小档位，再缩小无效"
 msgstr "Already zoomed out as far as it goes vertically; zooming out further has no effect"
 
 msgid "为这条轨装入通道 EQ（六段）"
-msgstr "为这条轨装入通道 EQ（六段）"
+msgstr "Load Channel EQ (six-band) onto this track"
 
 msgid "关闭通道条编辑面"
-msgstr "关闭通道条编辑面"
+msgstr "Close channel strip editor"
 
 msgid "写入"
-msgstr "写入"
+msgstr "Write"
 
 msgid "写入通道条参数 {}"
-msgstr "写入通道条参数 {}"
+msgstr "Write channel strip parameter {}"
 
 msgid "压缩 / 动态 EQ / 滤波 / 宽度（按规范参数名写入）"
-msgstr "压缩 / 动态 EQ / 滤波 / 宽度（按规范参数名写入）"
+msgstr "Compressor / Dynamic EQ / Filter / Width (written by canonical parameter names)"
 
 msgid "应用通道 EQ 第 {} 段"
-msgstr "应用通道 EQ 第 {} 段"
+msgstr "Apply Channel EQ band {}"
 
 msgid "未接入"
-msgstr "未接入"
+msgstr "Not wired"
 
 msgid "第三中峰"
-msgstr "第三中峰"
+msgstr "Third mid peak"
 
 msgid "第四中峰"
-msgstr "第四中峰"
+msgstr "Fourth mid peak"
 
 msgid "设备 {} · EQ 级已旁通（eq_enabled = 0）"
-msgstr "设备 {} · EQ 级已旁通（eq_enabled = 0）"
+msgstr "Device {} · EQ stage bypassed (eq_enabled = 0)"
 
 msgid "设备 {} · 六段读数来自工程设备参数"
-msgstr "设备 {} · 六段读数来自工程设备参数"
+msgstr "Device {} · Six-band readings come from project device parameters"
 
 msgid "这台通道条设备没有参数 {}"
-msgstr "这台通道条设备没有参数 {}"
+msgstr "This channel strip device has no parameter {}"
 
 msgid "这条轨没有通道条设备（DSP 不会处理）"
-msgstr "这条轨没有通道条设备（DSP 不会处理）"
+msgstr "This track has no channel strip device (DSP will not process it)"
 
 msgid "这条轨还没有通道 EQ 设备"
-msgstr "这条轨还没有通道 EQ 设备"
+msgstr "This track does not have a Channel EQ device yet"
 
 msgid "通道 EQ 段下标 {} 越界（只有 6 段）"
-msgstr "通道 EQ 段下标 {} 越界（只有 6 段）"
+msgstr "Channel EQ band index {} is out of range (only 6 bands)"
 
 msgid "通道 EQ 第 {} 段 Q"
-msgstr "通道 EQ 第 {} 段 Q"
+msgstr "Channel EQ band {} Q"
 
 msgid "通道 EQ 第 {} 段增益（dB）"
-msgstr "通道 EQ 第 {} 段增益（dB）"
+msgstr "Channel EQ band {} gain (dB)"
 
 msgid "通道 EQ 第 {} 段频率（Hz）"
-msgstr "通道 EQ 第 {} 段频率（Hz）"
+msgstr "Channel EQ band {} frequency (Hz)"
 
 msgid "通道条 · {}"
-msgstr "通道条 · {}"
+msgstr "Channel Strip · {}"
 
 msgid "通道条写入找不到轨道 {}"
-msgstr "通道条写入找不到轨道 {}"
+msgstr "Channel strip write could not find track {}"
 
 msgid "通道条参数 {} 不在 effect_params 登记里"
-msgstr "通道条参数 {} 不在 effect_params 登记里"
+msgstr "Channel strip parameter {} is not registered in effect_params"
 
 msgid "通道条参数 {} 不是有限数"
-msgstr "通道条参数 {} 不是有限数"
+msgstr "Channel strip parameter {} is not a finite number"
 
 msgid "通道条参数 {} 的值"
-msgstr "通道条参数 {} 的值"
+msgstr "Value of channel strip parameter {}"
 
 msgid "通道条参数 {} 的输入不是数字：{}"
-msgstr "通道条参数 {} 的输入不是数字：{}"
+msgstr "Input for channel strip parameter {} is not a number: {}"
 
 msgid "通道条参数编辑面（六段 EQ + 压缩 / 动态 EQ / 宽度）"
-msgstr "通道条参数编辑面（六段 EQ + 压缩 / 动态 EQ / 宽度）"
+msgstr "Channel strip parameter editor (six-band EQ + Compressor / Dynamic EQ / Width)"
 
 msgid "通道条设备在权威链里重解析失败"
-msgstr "通道条设备在权威链里重解析失败"
+msgstr "Failed to re-resolve channel strip device in the authoritative chain"
 
 msgid "Slint 窗口不是 Win32 原生窗口，无法安装文件拖放"
 msgstr "The Slint window is not a native Win32 window; file drag-and-drop cannot be installed"
@@ -7877,3 +7877,15 @@ msgstr "Place {}"
 
 msgid "显示 {} 条"
 msgstr "Show {} items"
+
+msgid "YEBAN_TRACK_SLOTS=`{}` 不是合法槽位数（{}）⇒ 退回按轨数动态 {}"
+msgstr "YEBAN_TRACK_SLOTS=`{}` is not a valid slot count ({}); falling back to dynamic by track count {}"
+
+msgid "YEBAN_TRACK_SLOTS=`{}` 超出范围 {}..={} ⇒ 钳到 {}"
+msgstr "YEBAN_TRACK_SLOTS=`{}` is out of range {}..={} ⇒ clamped to {}"
+
+msgid "引擎插入器件池槽位不足：{} 个重型插入器件未获槽位（混响/卷积/延迟池按工程轨数与 lane 组数动态分配），超限器件将旁路无声"
+msgstr "Engine insert device pool has insufficient slots: {} heavy insert devices did not get a slot (reverb/convolution/delay pools are allocated dynamically by project track count and lane groups); over-limit devices will be bypassed silently"
+
+msgid "引擎轨道槽不足：{} 条轨未获槽位（track_slots={}，工程轨数={}），超上限的轨道将无声"
+msgstr "Engine track slots exhausted: {} tracks did not get a slot (track_slots={}, project tracks={}); tracks over the limit will be silent"
