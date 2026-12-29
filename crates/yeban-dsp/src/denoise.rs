@@ -101,15 +101,17 @@ pub fn spectral_denoise_mono(
     };
 
     let n = clamp_fft_size(cfg.fft_size);
-    let hop = n / 2;
+    // 75% overlap (hop = n / 4) makes Hann^2 exact COLA (sum == 1.5),
+    // eliminating 50%-overlap frame-rate modulation ripple.
+    let hop = n / 4;
     let bins = n / 2 + 1;
     let cache = cached_denoise_fft(n);
     let window = &cache.window;
     let r2c = &cache.r2c;
     let c2r = &cache.c2r;
 
-    // Pad with `n` zeros on left and enough on right so every input sample has full COLA coverage.
-    let pad_left = hop;
+    // 3 * hop left padding ensures full 4-frame COLA coverage from sample 0.
+    let pad_left = n - hop;
     let total_min = pad_left + input.len() + n;
     let num_frames = ((total_min - n) / hop) + 1;
     let padded_len = (num_frames - 1) * hop + n;
@@ -155,15 +157,31 @@ pub fn spectral_denoise_mono(
             .for_each(|(c_idx, (sc, pc))| analyze_chunk(c_idx * chunk_frames, sc, pc));
     }
 
-    let n_noise = ((num_frames as f32) * noise_pct)
+    // Exclude zero-padded boundary frames from noise-floor estimation so short clips
+    // do not underestimate the stationary noise PSD.
+    let input_end = pad_left + input.len();
+    let mut interior_powers: Vec<(f32, usize)> = frame_powers
+        .iter()
+        .copied()
+        .filter(|&(_, f)| {
+            let off = f * hop;
+            off >= pad_left && off + n <= input_end
+        })
+        .collect();
+    let candidates = if interior_powers.is_empty() {
+        &mut frame_powers
+    } else {
+        &mut interior_powers
+    };
+    let n_noise = ((candidates.len() as f32) * noise_pct)
         .round()
-        .clamp(1.0, num_frames as f32) as usize;
-    if n_noise < frame_powers.len() {
-        frame_powers.select_nth_unstable_by(n_noise, |a, b| {
+        .clamp(1.0, candidates.len() as f32) as usize;
+    if n_noise < candidates.len() {
+        candidates.select_nth_unstable_by(n_noise, |a, b| {
             a.0.total_cmp(&b.0).then_with(|| a.1.cmp(&b.1))
         });
     }
-    let mut noise_indices: Vec<usize> = frame_powers[..n_noise]
+    let mut noise_indices: Vec<usize> = candidates[..n_noise]
         .iter()
         .map(|&(_, idx)| idx)
         .collect();
@@ -180,21 +198,39 @@ pub fn spectral_denoise_mono(
         *p *= inv_n_noise;
     }
 
-    // Cheap scalar temporal gain smoothing + spectral weighting.
-    let mut prev_gain = vec![1.0f32; bins];
+    // Ephraim-Malah Decision-Directed a priori SNR + Wiener gain + 3-bin frequency smoothing
+    // to suppress musical-noise "birdies" while preserving vocal clarity and transients.
+    let mut prev_clean_pwr = vec![0.0f32; bins];
+    let mut raw_gains = vec![1.0f32; bins];
     let inv_n = 1.0 / (n as f32);
-    let over_sub = strength * 1.5;
+    let dd_alpha = 0.92f32;
+    let beta = 0.5 + strength * 2.5;
+    let eff_floor = 1.0 - (1.0 - floor_gain) * (strength * 2.0).min(1.0);
     for f in 0..num_frames {
         let spec = &mut spectra[f * bins..(f + 1) * bins];
         for k in 0..bins {
-            let p_k = spec[k].norm_sqr().max(1e-12);
-            let raw_gain = (1.0 - over_sub * noise_psd[k] / p_k).clamp(floor_gain, 1.0);
-            let gain = if f == 0 {
-                raw_gain
+            let p_k = spec[k].norm_sqr();
+            let n_k = noise_psd[k];
+            if n_k <= 1e-18 {
+                raw_gains[k] = 1.0;
+                continue;
+            }
+            let gamma = p_k / n_k;
+            let inst_xi = (gamma - 1.0).max(0.0);
+            let xi = if f == 0 {
+                inst_xi
             } else {
-                prev_gain[k] * 0.35 + raw_gain * 0.65
+                dd_alpha * (prev_clean_pwr[k] / n_k) + (1.0 - dd_alpha) * inst_xi
             };
-            prev_gain[k] = gain;
+            raw_gains[k] = (xi / (xi + beta)).clamp(eff_floor, 1.0);
+        }
+        // 3-bin frequency smoothing curbs isolated random noise peaks (musical noise).
+        for k in 0..bins {
+            let g_lo = if k > 0 { raw_gains[k - 1] } else { raw_gains[k] };
+            let g_hi = if k + 1 < bins { raw_gains[k + 1] } else { raw_gains[k] };
+            let gain = (0.2 * g_lo + 0.6 * raw_gains[k] + 0.2 * g_hi).clamp(eff_floor, 1.0);
+            let p_k = spec[k].norm_sqr();
+            prev_clean_pwr[k] = gain * gain * p_k;
             spec[k] *= gain;
         }
         spec[0].im = 0.0;
@@ -319,6 +355,72 @@ mod tests {
         assert!(
             out_sig > in_sig * 0.7,
             "signal attenuated too much: in={in_sig}, out={out_sig}"
+        );
+    }
+
+    #[test]
+    fn decision_directed_denoise_suppresses_noise_deeply_without_hop_ripple() {
+        let sr = 48_000u32;
+        let sr_f = sr as f32;
+        let len = 72_000usize; // 1.5 s
+        let tau = core::f32::consts::TAU;
+        let mut clean = vec![0.0f32; len];
+        let mut noisy = vec![0.0f32; len];
+        let mut state: u64 = 0x1234_5678_9abc_def0;
+        for i in 0..len {
+            let t = i as f32 / sr_f;
+            if i >= 24_000 && i < 64_000 {
+                clean[i] = 0.25 * libm::sinf(tau * 440.0 * t)
+                    + 0.12 * libm::sinf(tau * 880.0 * t)
+                    + 0.06 * libm::sinf(tau * 1320.0 * t);
+            }
+            state = state
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            let u = ((state >> 40) as f32) / ((1u32 << 24) as f32);
+            let hiss = (u * 2.0 - 1.0) * 0.035;
+            let hum = 0.015 * libm::sinf(tau * 60.0 * t);
+            noisy[i] = clean[i] + hiss + hum;
+        }
+        let out = spectral_denoise_mono(&noisy, sr, &SpectralDenoiseConfig::default());
+        let in_noise = rms(&noisy[2_400..19_200]);
+        let out_noise = rms(&out[2_400..19_200]);
+        let red_db = 20.0 * libm::log10f((in_noise / out_noise.max(1e-9)).max(1e-9));
+        assert!(
+            red_db >= 16.0,
+            "expected >= 16 dB stationary noise floor reduction, got {red_db:.2} dB"
+        );
+
+        let mut sig = 0.0f64;
+        let mut err = 0.0f64;
+        for i in 26_000..60_000 {
+            sig += (clean[i] as f64).powi(2);
+            err += ((out[i] - clean[i]) as f64).powi(2);
+        }
+        let active_sdr = 10.0 * (sig.max(1e-12) / err.max(1e-12)).log10();
+        assert!(
+            active_sdr >= 16.0,
+            "expected active-voice SDR >= 16 dB, got {active_sdr:.2} dB"
+        );
+
+        // 32_768 samples = exactly 64 periods of 93.75 Hz (zero DC leakage in DFT).
+        let seg = &out[26_000..26_000 + 32_768];
+        let seg_n = seg.len() as f64;
+        let (mut dc, mut re, mut im) = (0.0f64, 0.0f64, 0.0f64);
+        for (i, &x) in seg.iter().enumerate() {
+            let e = x.abs() as f64;
+            dc += e;
+            let ph = core::f64::consts::TAU * (48_000.0 / 512.0) * (i as f64) / 48_000.0;
+            re += e * ph.cos();
+            im -= e * ph.sin();
+        }
+        let rip_db = 20.0
+            * ((2.0 * (re * re + im * im).sqrt() / seg_n) / (dc / seg_n).max(1e-12))
+                .max(1e-12)
+                .log10();
+        assert!(
+            rip_db < -45.0,
+            "93.75 Hz hop-rate ripple too high: {rip_db:.2} dB"
         );
     }
 }

@@ -704,6 +704,16 @@ impl PitchShifter {
                     transition_fade: false,
                 });
             }
+            if (self.config.formant_factor - 1.0).abs() > f32::EPSILON {
+                apply_formant_preservation(
+                    input,
+                    &mut output,
+                    voiced,
+                    chunk,
+                    self.sample_rate,
+                    self.config.formant_factor,
+                );
+            }
             return (output, receipt);
         }
         for c in 0..n_chunks {
@@ -1161,6 +1171,13 @@ fn apply_formant_preservation(
 
             spec_y[0].im = 0.0;
             spec_y[BINS - 1].im = 0.0;
+            // Measure pre-formant Parseval frame energy so cepstral valley bias under
+            // pitch shifting cannot inject +/-5 dB loudness jumps.
+            let mut pre_pwr = spec_y[0].re * spec_y[0].re
+                + spec_y[BINS - 1].re * spec_y[BINS - 1].re;
+            for s in &spec_y[1..BINS - 1] {
+                pre_pwr += 2.0 * (s.re * s.re + s.im * s.im);
+            }
             if unit_formant {
                 // Linearity of cepstral liftering: L(log|X|) - L(log|Y|) == L(log(|X|/|Y|)).
                 for ((dst, sx), sy) in log_spec.iter_mut().zip(spec_x.iter()).zip(spec_y.iter()) {
@@ -1204,6 +1221,19 @@ fn apply_formant_preservation(
                     let gain = libm::exp(diff);
                     spec_y[k].re *= gain;
                     spec_y[k].im *= gain;
+                }
+            }
+
+            let mut post_pwr = spec_y[0].re * spec_y[0].re
+                + spec_y[BINS - 1].re * spec_y[BINS - 1].re;
+            for s in &spec_y[1..BINS - 1] {
+                post_pwr += 2.0 * (s.re * s.re + s.im * s.im);
+            }
+            if pre_pwr > 1e-18 && post_pwr > 1e-18 {
+                let rms_norm = libm::sqrt(pre_pwr / post_pwr).clamp(0.25, 4.0);
+                for s in &mut spec_y {
+                    s.re *= rms_norm;
+                    s.im *= rms_norm;
                 }
             }
 
@@ -1419,6 +1449,61 @@ mod tests {
         assert!(
             dark < neutral && neutral < bright,
             "expected monotonic formant shift: dark={dark:.1}Hz neutral={neutral:.1}Hz bright={bright:.1}Hz"
+        );
+    }
+
+    #[test]
+    fn formant_preservation_holds_rms_parity_and_works_at_zero_shift() {
+        let sr = 48_000.0_f32;
+        let n = 48_000usize;
+        let input = synth_vowel(sr, 1.0, 220.0);
+        let voiced = vec![true; n.div_ceil(DEFAULT_CHUNK_SAMPLES)];
+        let slice_rms = |xs: &[f32]| -> f64 {
+            let seg = &xs[8_000..40_000];
+            let s: f64 = seg.iter().map(|&x| f64::from(x) * f64::from(x)).sum();
+            (s / seg.len() as f64).sqrt()
+        };
+        let orig_rms = slice_rms(&input);
+        let orig_centroid = spectral_centroid_hz(&input[8_000..40_000], sr);
+
+        for cents in [500.0_f32, -400.0_f32] {
+            let mut shifter = PitchShifter::new(
+                sr,
+                PitchShiftConfig {
+                    shift_cents: cents,
+                    preserve_formants: true,
+                    formant_factor: 1.0,
+                    ..PitchShiftConfig::default()
+                },
+            );
+            let (out, _) = shifter.process(&input, &voiced);
+            let diff_db = 20.0 * (slice_rms(&out) / orig_rms.max(1e-12)).log10();
+            assert!(
+                diff_db.abs() < 0.5,
+                "formant preservation at {cents}c drifted loudness by {diff_db:+.2} dB (expected within +/-0.5 dB)"
+            );
+        }
+
+        // Zero pitch shift with formant_factor != 1.0 must still shift formants.
+        let mut f_only = PitchShifter::new(
+            sr,
+            PitchShiftConfig {
+                shift_cents: 0.0,
+                preserve_formants: true,
+                formant_factor: 1.25,
+                ..PitchShiftConfig::default()
+            },
+        );
+        let (out_zero, _) = f_only.process(&input, &voiced);
+        let zero_centroid = spectral_centroid_hz(&out_zero[8_000..40_000], sr);
+        let zero_diff_db = 20.0 * (slice_rms(&out_zero) / orig_rms.max(1e-12)).log10();
+        assert!(
+            zero_centroid > orig_centroid * 1.12,
+            "0c formant_factor=1.25 was bypassed or too weak: orig={orig_centroid:.1}Hz out={zero_centroid:.1}Hz"
+        );
+        assert!(
+            zero_diff_db.abs() < 0.5,
+            "0c formant_factor=1.25 drifted loudness by {zero_diff_db:+.2} dB"
         );
     }
 }
