@@ -34,6 +34,10 @@ use super::project_create::{TIME_SIGNATURE_PARAM, parse_time_signature};
 /// `create: true` 且没给 `clipName` 时的片段名（**不是**身份，只是给人看的标签）。
 pub const DEFAULT_NEW_CLIP_NAME: &str = "Clip";
 
+/// 可编辑显示名（轨名 / 片段名 / 段落名）的统一上限：Unicode 码点计数，
+/// 与顶层 `clipName` / `trackName` 实参的 `maxLength` 对齐。
+pub const MAX_DISPLAY_NAME_CHARS: usize = 200;
+
 /// `yeban_edit_notes` 乐观并发护栏参数名（`yeban_query_project` 的 `snapshotRevision` 可作别名传入）。
 pub const EXPECTED_REVISION_PARAM: &str = "expectedRevision";
 
@@ -4827,6 +4831,7 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                 SET_CLIP_NAME_NAME_FIELD,
                 "clip name",
             )?;
+            reject_name_too_long(&new_name, SET_CLIP_NAME_NAME_FIELD, "clip name")?;
             Ok(NoteOp::SetClipName {
                 clip_id: read_id(object, SET_CLIP_NAME_CLIP_FIELD)?,
                 old_name: String::new(),
@@ -5013,6 +5018,7 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                 SET_TRACK_NAME_NAME_FIELD,
                 "track name",
             )?;
+            reject_name_too_long(&new_name, SET_TRACK_NAME_NAME_FIELD, "track name")?;
             Ok(NoteOp::SetTrackName {
                 track_id: read_id(object, SET_TRACK_NAME_TRACK_FIELD)?,
                 old_name: String::new(),
@@ -6034,6 +6040,24 @@ fn validate_display_name(text: String, field: &str, label: &str) -> Result<Strin
     Ok(text)
 }
 
+/// 统一显示名长度上限校验（Unicode 码点，错误点名上限与实际长度，不截断）。
+fn reject_name_too_long(text: &str, field: &str, label: &str) -> Result<(), Fault> {
+    let actual_length = text.chars().count();
+    if actual_length > MAX_DISPLAY_NAME_CHARS {
+        return Err(fault_json!(
+            invalid_param,
+            format!(
+                "{label} 过长：{actual_length} 个 Unicode 码点，超过上限 {MAX_DISPLAY_NAME_CHARS}（`{field}` maxLength={MAX_DISPLAY_NAME_CHARS}）"
+            ),
+            "field": field,
+            "reason": "nameTooLong",
+            "maxLength": MAX_DISPLAY_NAME_CHARS,
+            "actualLength": actual_length,
+        ));
+    }
+    Ok(())
+}
+
 /// 读一个**必填**的非空字符串（⛔ 空串不做真值强转，直接拒绝）。
 fn read_required_non_empty_string(
     object: &Map<String, Value>,
@@ -6819,12 +6843,20 @@ fn read_optional_index(value: &Value, field: &str) -> Result<u64, Fault> {
 fn parse_section_patch(payload: &Map<String, Value>) -> Result<SectionPatch, Fault> {
     let name = match payload.get(SECTION_NAME_FIELD) {
         None => None,
-        Some(value) => Some(read_non_empty_string(
-            SECTION_PAYLOAD_FIELD,
-            value,
-            SECTION_NAME_FIELD,
-            "sectionNameMustBeNonEmptyString",
-        )?),
+        Some(value) => {
+            let name = read_non_empty_string(
+                SECTION_PAYLOAD_FIELD,
+                value,
+                SECTION_NAME_FIELD,
+                "sectionNameMustBeNonEmptyString",
+            )?;
+            reject_name_too_long(
+                &name,
+                &format!("{SECTION_PAYLOAD_FIELD}.{SECTION_NAME_FIELD}"),
+                "section name",
+            )?;
+            Some(name)
+        }
     };
     let start_tick = match payload.get(SECTION_START_FIELD) {
         None => None,

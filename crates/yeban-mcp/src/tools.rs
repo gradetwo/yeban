@@ -1448,7 +1448,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 false,
                 "`create:true` 时的片段名 (缺省 `Clip`; 只是给人看的标签, 不参与身份)。`create:false` 时是**按名寻址**（与 `clipId` 二选一；并存必须指向同一片段，不一致响亮拒绝；名字不存在时响亮报错；同名多条片段时响亮报错并给候选，不猜；空字符串响亮拒绝）。成功响应以 `resolvedIds.clipId` 回显解析出的身份",
                 None,
-                Some(200),
+                Some(crate::domain::notes::MAX_DISPLAY_NAME_CHARS),
             ),
             bounded_param(
                 "trackName",
@@ -1456,7 +1456,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 false,
                 "按音轨名寻址（与 `trackId` / `trackIndex` 三选一或并存；并存必须指向同一条轨，不一致响亮拒绝；名字不存在时响亮报错；同名多条轨时响亮报错并给候选，不猜；空字符串响亮拒绝）。成功响应以 `resolvedIds.trackId` 回显解析出的身份",
                 None,
-                Some(200),
+                Some(crate::domain::notes::MAX_DISPLAY_NAME_CHARS),
             ),
             param(
                 "trackIndex",

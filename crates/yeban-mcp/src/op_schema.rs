@@ -11,12 +11,13 @@ use yeban_model::project::{MAX_BPM, MIN_BPM};
 use crate::domain::extension_pure::{CURVE_NAMES, LANE_NAMES};
 use crate::domain::notes::{
     ADD_CHORD_KIND, ADD_NOTES_KIND, DEVICE_KINDS, FADE_IN_TICKS_FIELD, FADE_OUT_TICKS_FIELD,
-    LANE_WRITE_MODES, LOOP_ENABLED_FIELD, LOOP_END_TICK_FIELD, LOOP_START_TICK_FIELD, OP_KINDS,
-    PLACEMENT_ADD_FIELDS, PLACEMENT_KIND_ADD, PLACEMENT_KIND_FIELD, PLACEMENT_KIND_MOVE,
-    PLACEMENT_KIND_REMOVE, PLACEMENT_KIND_RESIZE, PLACEMENT_KIND_SOURCE_START, PLACEMENT_KINDS,
-    PLACEMENT_MOVE_FIELDS, PLACEMENT_REMOVE_FIELDS, PLACEMENT_RESIZE_FIELDS,
-    PLACEMENT_SOURCE_START_FIELDS, PLACEMENT_TARGET_TRACK_FIELD, SELECTION_END_TICK_FIELD,
-    SELECTION_NOTE_IDS_FIELD, SELECTION_START_TICK_FIELD, SOURCE_START_SAMPLES_FIELD, TRACK_KINDS,
+    LANE_WRITE_MODES, LOOP_ENABLED_FIELD, LOOP_END_TICK_FIELD, LOOP_START_TICK_FIELD,
+    MAX_DISPLAY_NAME_CHARS, OP_KINDS, PLACEMENT_ADD_FIELDS, PLACEMENT_KIND_ADD,
+    PLACEMENT_KIND_FIELD, PLACEMENT_KIND_MOVE, PLACEMENT_KIND_REMOVE, PLACEMENT_KIND_RESIZE,
+    PLACEMENT_KIND_SOURCE_START, PLACEMENT_KINDS, PLACEMENT_MOVE_FIELDS, PLACEMENT_REMOVE_FIELDS,
+    PLACEMENT_RESIZE_FIELDS, PLACEMENT_SOURCE_START_FIELDS, PLACEMENT_TARGET_TRACK_FIELD,
+    SELECTION_END_TICK_FIELD, SELECTION_NOTE_IDS_FIELD, SELECTION_START_TICK_FIELD,
+    SOURCE_START_SAMPLES_FIELD, TRACK_KINDS,
 };
 use crate::tools::ToolSpec;
 
@@ -196,6 +197,16 @@ fn uint(description: &str) -> Value {
 /// 一个非空字符串属性。
 fn non_empty(description: &str) -> Value {
     json!({ "type": "string", "minLength": 1, "description": description })
+}
+
+/// 一个受统一显示名长度上限约束的非空字符串属性。
+fn bounded_non_empty(description: &str) -> Value {
+    json!({
+        "type": "string",
+        "minLength": 1,
+        "maxLength": MAX_DISPLAY_NAME_CHARS,
+        "description": description,
+    })
 }
 
 /// 一条弯音曲线的 JSON schema（`add.note.pitchBendCurve` 与 `setNotePitchShape`
@@ -471,7 +482,7 @@ fn section_object() -> Value {
                 "type": "boolean",
                 "description": "true = 新建（`name` 与非空 `endTick` 必填；`startTick` 省略按 0），false/缺省 = 更新",
             },
-            "name": non_empty("段落名（`create:true` 时必填）"),
+            "name": bounded_non_empty("段落名（`create:true` 时必填，上限 200 Unicode 码点）"),
             "startTick": uint("区间起点（tick；`create:true` 时省略按 0）"),
             "endTick": uint("区间终点（tick；模型要求 > startTick；`create:true` 时必填，缺 ⇒ `sectionEndTickRequiredWhenCreating`）"),
             "color": {
@@ -1258,12 +1269,12 @@ pub fn ops_items() -> Value {
             ),
             op(
                 "setClipName",
-                "改片段池条目的显示名（身份 `clipId` 不变；新名字必须非空、非纯空白且不含控制/零宽字符）",
+                "改片段池条目的显示名（身份 `clipId` 不变；新名字必须非空、非纯空白、不含控制/零宽字符且不超过 200 Unicode 码点，超长响亮拒绝 `nameTooLong`）",
                 &["kind", "clipId", "name"],
                 json!({
                     "kind": kind("setClipName"),
                     "clipId": id("目标片段身份"),
-                    "name": { "type": "string", "minLength": 1, "pattern": "\\S", "description": "新显示名（非空、非纯空白、不含控制/零宽字符；空/空白/控制字符 ⇒ `INVALID_PARAMETER_RANGE` / `parameterMustBeNonEmpty`）" },
+                    "name": { "type": "string", "minLength": 1, "maxLength": MAX_DISPLAY_NAME_CHARS, "pattern": "\\S", "description": "新显示名（非空、非纯空白、不含控制/零宽字符、最多 200 Unicode 码点；空/空白/控制字符 ⇒ `INVALID_PARAMETER_RANGE` / `parameterMustBeNonEmpty`，超长 ⇒ `nameTooLong`）" },
                 }),
                 true,
             ),
@@ -1300,12 +1311,12 @@ pub fn ops_items() -> Value {
             ),
             op(
                 "setTrackName",
-                "改音轨显示名（身份 `trackId` 不变；新名字必须非空、非纯空白且不含控制/零宽字符）",
+                "改音轨显示名（身份 `trackId` 不变；新名字必须非空、非纯空白、不含控制/零宽字符且不超过 200 Unicode 码点，超长响亮拒绝 `nameTooLong`）",
                 &["kind", "trackId", "name"],
                 json!({
                     "kind": kind("setTrackName"),
                     "trackId": id("目标音轨身份"),
-                    "name": { "type": "string", "minLength": 1, "pattern": "\\S", "description": "新名字（非空、非纯空白、不含控制/零宽字符；空/空白/控制字符 ⇒ `INVALID_PARAMETER_RANGE` / `parameterMustBeNonEmpty`）" },
+                    "name": { "type": "string", "minLength": 1, "maxLength": MAX_DISPLAY_NAME_CHARS, "pattern": "\\S", "description": "新名字（非空、非纯空白、不含控制/零宽字符、最多 200 Unicode 码点；空/空白/控制字符 ⇒ `INVALID_PARAMETER_RANGE` / `parameterMustBeNonEmpty`，超长 ⇒ `nameTooLong`）" },
                 }),
                 true,
             ),
