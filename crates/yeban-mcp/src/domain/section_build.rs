@@ -2805,7 +2805,11 @@ fn summarize_into(
                 routing_edges,
                 note_count,
             ),
-            Op::SetSection { new_section, .. } => {
+            Op::SetSection {
+                old_section: None,
+                new_section,
+                ..
+            } => {
                 sections.push(json!({
                     "id": new_section.id.to_canonical_string(),
                     "name": new_section.name,
