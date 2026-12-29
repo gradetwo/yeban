@@ -44,11 +44,17 @@ pub const PDC_SLOTS: usize = 64;
 /// 插入链器件池的**槽位数**：[`PDC_SLOTS`] 条轨 ＋ **1 条主总线**
 pub const INSERT_SLOTS: usize = PDC_SLOTS + 1;
 
+/// 重型插入器件池（混响/卷积/延迟）按工程轨数动态分配时的余量槽位。
+pub const INSERT_POOL_HEADROOM: usize = 4;
+
 /// 单条轨或泳道的已武装插入阶段顺序槽位：前 `len` 项有效。
 type StageOrderSlot = ([InsertStage; 20], u8);
 
 /// ⭐ **lane 组链槽位**（逐件处理，期 5）：带非空组链的组按 (轨序, 组序)
 pub const LANE_INSERT_SLOTS: usize = 64;
+
+/// 重型 lane 器件池按工程实际非空 lane 组数动态分配时的余量槽位。
+pub const LANE_INSERT_POOL_HEADROOM: usize = 4;
 
 /// ⭐ **lane 键抽头池槽位**（期 5）：一个槽位 = 一个 `(轨, 源组)` 的立体声
 pub const LANE_KEY_TAP_SLOTS: usize = 128;

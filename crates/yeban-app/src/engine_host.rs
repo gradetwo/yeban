@@ -319,6 +319,10 @@ pub struct EngineRebuild {
     pub revision: u64,
     /// 快照里的节点数（含主总线）。
     pub tracks: usize,
+    /// 本代引擎预分配的轨道槽数（按工程轨数动态，可由 `YEBAN_TRACK_SLOTS` 覆盖）。
+    pub track_slots: usize,
+    /// 因轨道槽耗尽而未获槽位的轨道次数（正常应为 0；非 0 已响亮记录）。
+    pub track_drops: u64,
     /// 本次真的推了多少个量子。
     pub quanta: u64,
     /// 引擎累计的批量发布次数（**结构性契约**：应等于 `quanta`）。
@@ -408,15 +412,30 @@ struct FreshRuntime {
     collector: MeterCollector,
 }
 
-/// 声部池的轨道槽数：`YEBAN_TRACK_SLOTS` 覆盖默认值。
-fn track_slots_from_env() -> usize {
-    let fallback = yeban_engine::synth::DEFAULT_TRACK_SLOTS;
+/// 声部池的轨道槽数：按工程实际轨道数 + 固定余量动态决定；`YEBAN_TRACK_SLOTS` 显式覆盖。
+fn track_slots_for_project(track_count: usize) -> usize {
+    let fallback = yeban_engine::synth::track_slots_for_track_count(track_count);
     let raw = ok_or_return!(std::env::var("YEBAN_TRACK_SLOTS"), fallback);
     match raw.trim().parse::<usize>() {
-        Ok(slots) => slots,
+        Ok(slots) => {
+            let clamped = slots.clamp(
+                yeban_engine::synth::MIN_TRACK_SLOTS,
+                yeban_engine::synth::MAX_TRACK_SLOTS,
+            );
+            if clamped != slots {
+                crate::etr!(
+                    "YEBAN_TRACK_SLOTS=`{}` 超出范围 {}..={} ⇒ 钳到 {}",
+                    slots,
+                    yeban_engine::synth::MIN_TRACK_SLOTS,
+                    yeban_engine::synth::MAX_TRACK_SLOTS,
+                    clamped
+                );
+            }
+            clamped
+        }
         Err(error) => {
             crate::etr!(
-                "YEBAN_TRACK_SLOTS=`{}` 不是合法槽位数（{}）⇒ 退回默认 {}",
+                "YEBAN_TRACK_SLOTS=`{}` 不是合法槽位数（{}）⇒ 退回按轨数动态 {}",
                 raw,
                 error,
                 fallback
@@ -427,7 +446,7 @@ fn track_slots_from_env() -> usize {
 }
 
 /// 用**当前快照槽**造一套全新端点（[`EngineRuntime::new_boxed`] 要求全部通道在开设备之前建立）。
-fn fresh_runtime(slot: &std::sync::Arc<SnapshotSlot>) -> FreshRuntime {
+fn fresh_runtime(slot: &std::sync::Arc<SnapshotSlot>, track_count: usize) -> FreshRuntime {
     let (retire_producer, retire) = retire_channel(RETIRE_CAPACITY);
     let (events, event_receiver) = event_channel(EVENT_CAPACITY);
     let (publisher, collector) = meter_channel(DEFAULT_METER_CAPACITY);
@@ -436,7 +455,7 @@ fn fresh_runtime(slot: &std::sync::Arc<SnapshotSlot>) -> FreshRuntime {
         retire_producer,
         event_receiver,
         publisher,
-        track_slots_from_env(),
+        track_slots_for_project(track_count),
     );
     let mirror = std::sync::Arc::clone(runtime.transport_mirror());
     let stats_mirror = runtime.stats_mirror();
@@ -2723,7 +2742,7 @@ impl EngineHost {
             mirror,
             stats_mirror,
             collector,
-        } = fresh_runtime(&slot);
+        } = fresh_runtime(&slot, tracks);
         if let Some(workers) = self.parallel_workers {
             runtime.set_parallel_workers(workers);
         }
@@ -2740,6 +2759,7 @@ impl EngineHost {
             runtime.process_quantum(&mut output, channels);
         }
         let stats = runtime.stats();
+        let track_slots = runtime.track_slots();
 
         self.sync_monitor_controls(&runtime);
         self.sync_input_monitor_controls(&mut runtime);
@@ -2776,10 +2796,30 @@ impl EngineHost {
 
         let transport = self.transport();
 
+        let track_drops = stats.track_drops;
+        if track_drops > 0 {
+            crate::etr!(
+                "引擎轨道槽不足：{} 条轨未获槽位（track_slots={}，工程轨数={}），超上限的轨道将无声",
+                track_drops,
+                track_slots,
+                tracks
+            );
+        }
+        let insert_pool_drops = stats.insert_reverb_capacity_drops
+            + stats.insert_convolution_capacity_drops
+            + stats.insert_delay_capacity_drops;
+        if insert_pool_drops > 0 {
+            crate::etr!(
+                "引擎插入器件池槽位不足：{} 个重型插入器件未获槽位（混响/卷积/延迟池按工程轨数与 lane 组数动态分配），超限器件将旁路无声",
+                insert_pool_drops
+            );
+        }
         let rebuild = EngineRebuild {
             generation: self.generation,
             revision,
             tracks,
+            track_slots,
+            track_drops,
             quanta: stats.quanta,
             meter_bulk_publishes: stats.meter_bulk_publishes,
             meter_frames: stats.meter_frames,
@@ -2815,6 +2855,7 @@ impl EngineHost {
         );
         let channels = current_snapshot.channels().max(1);
         let clip_main_snapshot = std::sync::Arc::clone(&current_snapshot);
+        let track_count = current_snapshot.tracks().len();
         let new_slot = SnapshotSlot::from_arc(current_snapshot);
         let before = self.transport();
         let FreshRuntime {
@@ -2824,7 +2865,7 @@ impl EngineHost {
             mirror,
             stats_mirror,
             collector,
-        } = fresh_runtime(&new_slot);
+        } = fresh_runtime(&new_slot, track_count);
         runtime.restore_control_change_state(self.control_change);
 
         let mut scratch = vec![0.0_f32; DEFAULT_BLOCK_FRAMES * usize::from(channels)];

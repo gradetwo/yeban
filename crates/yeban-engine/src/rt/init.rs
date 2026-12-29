@@ -31,8 +31,8 @@ use crate::transport::{Transport, TransportMirror};
 use super::pdc::LanePdcBank;
 use super::stats::CallbackTimeHistogram;
 use super::{
-    EngineRuntime, INSERT_SLOTS, LANE_INSERT_SLOTS, LANE_KEY_TAP_SLOTS, MAX_PDC_DELAY_FRAMES,
-    MAX_PHASE_DELAY_FRAMES, PDC_SLOTS,
+    EngineRuntime, INSERT_POOL_HEADROOM, INSERT_SLOTS, LANE_INSERT_POOL_HEADROOM,
+    LANE_INSERT_SLOTS, LANE_KEY_TAP_SLOTS, MAX_PDC_DELAY_FRAMES, MAX_PHASE_DELAY_FRAMES, PDC_SLOTS,
 };
 
 impl EngineRuntime {
@@ -107,8 +107,22 @@ impl EngineRuntime {
         let track_slots =
             track_slots.clamp(crate::synth::MIN_TRACK_SLOTS, crate::synth::MAX_TRACK_SLOTS);
         let armed_reverb_sample_rate = slot.current().sample_rate();
-        let mut reverb_pool: Vec<Reverb> = Vec::with_capacity(INSERT_SLOTS);
-        for _ in 0..INSERT_SLOTS {
+        let pool_track_count = slot.current().tracks().len().max(1);
+        let insert_pool_slots = pool_track_count
+            .saturating_add(INSERT_POOL_HEADROOM)
+            .clamp(1, INSERT_SLOTS);
+        let pool_lane_groups = slot
+            .current()
+            .lane_chains()
+            .values()
+            .flatten()
+            .filter(|group| !group.insert().is_empty())
+            .count();
+        let lane_pool_slots = pool_lane_groups
+            .saturating_add(LANE_INSERT_POOL_HEADROOM)
+            .clamp(1, LANE_INSERT_SLOTS);
+        let mut reverb_pool: Vec<Reverb> = Vec::with_capacity(insert_pool_slots);
+        for _ in 0..insert_pool_slots {
             let mut reverb = Reverb::new();
             reverb.set_sample_rate(armed_reverb_sample_rate as f32);
             reverb_pool.push(reverb);
@@ -222,8 +236,8 @@ impl EngineRuntime {
         }
         let sample_delay_pool = sample_delay_pool.into_boxed_slice();
         let armed_delay_sample_rate = armed_reverb_sample_rate;
-        let mut delay_pool: Vec<Delay> = Vec::with_capacity(INSERT_SLOTS);
-        for _ in 0..INSERT_SLOTS {
+        let mut delay_pool: Vec<Delay> = Vec::with_capacity(insert_pool_slots);
+        for _ in 0..insert_pool_slots {
             let mut delay = Delay::new();
             delay.configure(armed_delay_sample_rate as f32);
             delay_pool.push(delay);
@@ -232,16 +246,16 @@ impl EngineRuntime {
         let armed_conv_sample_rate = armed_reverb_sample_rate;
         let conv_placeholder_frames = crate::insert::convolution_ir_frames(armed_conv_sample_rate);
         let placeholder = vec![0.0f32; conv_placeholder_frames];
-        let mut conv_pool: Vec<ConvolutionReverb> = Vec::with_capacity(INSERT_SLOTS);
-        for _ in 0..INSERT_SLOTS {
+        let mut conv_pool: Vec<ConvolutionReverb> = Vec::with_capacity(insert_pool_slots);
+        for _ in 0..insert_pool_slots {
             let mut conv = ConvolutionReverb::new();
             conv.set_sample_rate(armed_conv_sample_rate as f32);
             conv.set_impulse_response(&placeholder, &placeholder, &placeholder, &placeholder);
             conv_pool.push(conv);
         }
         let conv_pool = conv_pool.into_boxed_slice();
-        let mut lane_reverb_pool: Vec<Reverb> = Vec::with_capacity(LANE_INSERT_SLOTS);
-        for _ in 0..LANE_INSERT_SLOTS {
+        let mut lane_reverb_pool: Vec<Reverb> = Vec::with_capacity(lane_pool_slots);
+        for _ in 0..lane_pool_slots {
             let mut reverb = Reverb::new();
             reverb.set_sample_rate(armed_reverb_sample_rate as f32);
             lane_reverb_pool.push(reverb);
@@ -254,8 +268,8 @@ impl EngineRuntime {
             lane_sample_delay_pool.push(device);
         }
         let lane_sample_delay_pool = lane_sample_delay_pool.into_boxed_slice();
-        let mut lane_conv_pool: Vec<ConvolutionReverb> = Vec::with_capacity(LANE_INSERT_SLOTS);
-        for _ in 0..LANE_INSERT_SLOTS {
+        let mut lane_conv_pool: Vec<ConvolutionReverb> = Vec::with_capacity(lane_pool_slots);
+        for _ in 0..lane_pool_slots {
             let mut conv = ConvolutionReverb::new();
             conv.set_sample_rate(armed_conv_sample_rate as f32);
             conv.set_impulse_response(&placeholder, &placeholder, &placeholder, &placeholder);
@@ -269,8 +283,8 @@ impl EngineRuntime {
             lane_tape_pool.push(tape);
         }
         let lane_tape_pool = lane_tape_pool.into_boxed_slice();
-        let mut lane_delay_pool: Vec<Delay> = Vec::with_capacity(LANE_INSERT_SLOTS);
-        for _ in 0..LANE_INSERT_SLOTS {
+        let mut lane_delay_pool: Vec<Delay> = Vec::with_capacity(lane_pool_slots);
+        for _ in 0..lane_pool_slots {
             let mut delay = Delay::new();
             delay.configure(armed_reverb_sample_rate as f32);
             lane_delay_pool.push(delay);

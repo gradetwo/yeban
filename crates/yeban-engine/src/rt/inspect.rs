@@ -15,6 +15,12 @@ use super::EngineRuntime;
 use super::stats::EngineStats;
 
 impl EngineRuntime {
+    /// 本运行时预分配的轨道槽数（构造期由控制线程决定，运行期不变）。
+    #[must_use]
+    pub fn track_slots(&self) -> usize {
+        self.synth.track_slots()
+    }
+
     /// 当前累计统计（**只读快照**：无锁、零分配；读它不会影响渲染路径）。
     #[must_use]
     pub fn stats(&self) -> EngineStats {

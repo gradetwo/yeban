@@ -1135,6 +1135,11 @@ impl EngineRuntime {
                                 continue;
                             }
                             let slot = *armed_reverb_slots;
+                            if slot >= reverb_pool.len() {
+                                *insert_reverb_capacity_drops =
+                                    insert_reverb_capacity_drops.wrapping_add(1);
+                                continue;
+                            }
                             let sample_rate = current.sample_rate() as f32;
                             let (existing, was_armed) = armed_reverbs[slot];
                             if existing == *id && was_armed {
@@ -1161,6 +1166,11 @@ impl EngineRuntime {
                                 continue;
                             }
                             let slot = *armed_conv_slots;
+                            if slot >= conv_pool.len() {
+                                *insert_convolution_capacity_drops =
+                                    insert_convolution_capacity_drops.wrapping_add(1);
+                                continue;
+                            }
                             if plan.ir_frames() == 0
                                 || plan.ir_frames()
                                     > crate::insert::convolution_ir_capacity_frames(
@@ -1541,6 +1551,11 @@ impl EngineRuntime {
                                 continue;
                             }
                             let slot = *armed_delay_slots;
+                            if slot >= delay_pool.len() {
+                                *insert_delay_capacity_drops =
+                                    insert_delay_capacity_drops.wrapping_add(1);
+                                continue;
+                            }
                             let (existing, was_armed) = armed_delays[slot];
                             if existing == *id && was_armed {
                                 armed_delay_params[slot] = params;
@@ -1747,6 +1762,18 @@ impl EngineRuntime {
                                 continue;
                             }
                             let slot = *armed_lane_slots;
+                            if slot >= lane_reverb_pool.len()
+                                || slot >= lane_conv_pool.len()
+                                || slot >= lane_delay_pool.len()
+                            {
+                                *insert_reverb_capacity_drops =
+                                    insert_reverb_capacity_drops.wrapping_add(1);
+                                *insert_convolution_capacity_drops =
+                                    insert_convolution_capacity_drops.wrapping_add(1);
+                                *insert_delay_capacity_drops =
+                                    insert_delay_capacity_drops.wrapping_add(1);
+                                continue;
+                            }
                             let first_key = group.first_key();
                             let same_identity = armed_lane_strips[slot].0 == *track
                                 && armed_lane_strips[slot].1 == first_key;

@@ -35,6 +35,19 @@ pub const MAX_TRACK_SLOTS: usize = 2048;
 /// 声部池的**最少**轨道槽数（至少要能装一条轨）。
 pub const MIN_TRACK_SLOTS: usize = 1;
 
+/// 按工程轨数动态预分配时的**余量槽位**（覆盖短暂新增轨与快照投影边缘，避免每次编辑重配）。
+pub const TRACK_SLOT_HEADROOM: usize = 32;
+
+/// 按工程实际轨道数计算预分配的轨道槽数（含固定余量，钳到硬上限 [`MAX_TRACK_SLOTS`]）。
+///
+/// 控制线程在建引擎/快照边界调用并完成一次分配；实时音频回调内不扩容、不分配。
+#[must_use]
+pub fn track_slots_for_track_count(track_count: usize) -> usize {
+    track_count
+        .saturating_add(TRACK_SLOT_HEADROOM)
+        .clamp(MIN_TRACK_SLOTS, MAX_TRACK_SLOTS)
+}
+
 /// ⭐ **lane 组槽**容量（逐件处理，期 5）：组槽与轨槽平行、独立计数。
 pub const MAX_LANE_GROUP_SLOTS: usize = 256;
 
@@ -4183,5 +4196,25 @@ mod arming_tests {
         let params = ToneParams::from_projection(tone);
         assert!(!params.bypass);
         assert!((params.cutoff_hz - TONE_BYPASS_CUTOFF_HZ).abs() < f32::EPSILON);
+    }
+}
+
+#[cfg(test)]
+mod dynamic_track_slot_tests {
+    use super::{
+        MAX_TRACK_SLOTS, MIN_TRACK_SLOTS, TRACK_SLOT_HEADROOM, track_slots_for_track_count,
+    };
+
+    #[test]
+    fn dynamic_track_slots_track_project_size_with_headroom_and_hard_cap() {
+        assert_eq!(
+            track_slots_for_track_count(0),
+            TRACK_SLOT_HEADROOM.max(MIN_TRACK_SLOTS)
+        );
+        assert_eq!(track_slots_for_track_count(2), 2 + TRACK_SLOT_HEADROOM);
+        assert_eq!(track_slots_for_track_count(512), 512 + TRACK_SLOT_HEADROOM);
+        assert_eq!(track_slots_for_track_count(2016), MAX_TRACK_SLOTS);
+        assert_eq!(track_slots_for_track_count(2048), MAX_TRACK_SLOTS);
+        assert_eq!(track_slots_for_track_count(usize::MAX), MAX_TRACK_SLOTS);
     }
 }
