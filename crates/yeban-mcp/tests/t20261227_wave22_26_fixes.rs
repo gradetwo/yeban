@@ -177,7 +177,7 @@ fn p1_1_recovery_synonyms_automation_bounds_and_unfreeze() {
 
 #[test]
 fn p1_2_tool_count_aliases_and_catalog_size() {
-    assert_eq!(TOOL_COUNT, 60);
+    assert_eq!(TOOL_COUNT, 61);
     let aliases = [
         ("yeban_get_song_overview", "get_song_overview", json!({})),
         (

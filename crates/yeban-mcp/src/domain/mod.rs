@@ -2918,6 +2918,7 @@ pub fn plan(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         "yeban_audition_proposal" => plan_audition_proposal(domain, call),
         "yeban_list_instruments" => plan_list_instruments(domain, call),
         "yeban_list_presets" => plan_list_presets(domain, call),
+        "yeban_genre_recipe" => plan_genre_recipe(domain, call),
         "yeban_apply_preset" => plan_apply_preset(domain, call),
         "yeban_save_preset" => plan_save_preset(domain, call),
         "yeban_preset_bypass" => plan_preset_bypass(domain, call),
@@ -6396,6 +6397,100 @@ fn plan_generate_drum_pattern(domain: &Domain, call: &ToolCall) -> Result<Plan, 
         *clip_receipt = Some(receipt);
     }
     Ok(drafted)
+}
+
+/// `yeban_genre_recipe`：53 条曲风配方查询/应用（ISS-MY85BQPD-676A8B）。
+fn plan_genre_recipe(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
+    use yeban_theory::genre::{GENRE_SOUND_RECIPES, genre_sound_recipe};
+    fn recipe_json(r: &yeban_theory::genre::GenreSoundRecipe) -> Value {
+        serde_json::json!({
+            "genreId": r.genre_id,
+            "nameZh": r.name_zh,
+            "bpmRange": [r.bpm_range.0, r.bpm_range.1],
+            "grooveId": r.groove_id,
+            "synthPreset": r.synth_preset,
+            "bass808Preset": r.bass808_preset,
+            "productionTip": r.production_tip,
+        })
+    }
+    let action = arg_str(call, "action").unwrap_or("list");
+    match action {
+        "list" => {
+            let query = arg_str(call, "query").map(|q| q.to_ascii_lowercase());
+            let rows: Vec<Value> = GENRE_SOUND_RECIPES
+                .iter()
+                .filter(|r| {
+                    query.as_ref().is_none_or(|q| {
+                        r.genre_id.to_ascii_lowercase().contains(q)
+                            || r.name_zh.to_ascii_lowercase().contains(q)
+                    })
+                })
+                .map(recipe_json)
+                .collect();
+            Ok(Plan::Query {
+                data: serde_json::json!({
+                    "total": GENRE_SOUND_RECIPES.len(),
+                    "count": rows.len(),
+                    "recipes": rows,
+                    "idAlignment": {
+                        "genreRecipes": GENRE_SOUND_RECIPES.len(),
+                        "stylePresets": yeban_theory::genre::GenreLibrary::len(),
+                        "note": "recipe.genreId 与 yeban_propose_section.stylePreset 同名者可直接联用；其余仅作为配方引导",
+                    },
+                }),
+            })
+        }
+        "apply" => {
+            let recipe_id = arg_str(call, "recipeId").ok_or_else(|| {
+                Fault::invalid_param(
+                    "`recipeId` 是 apply 的必填参数".to_owned(),
+                    serde_json::json!({"reason": "missingRecipeId", "nextStep": {"action": "先调用 yeban_genre_recipe {action:\"list\"} 获取 genreId"}}),
+                )
+            })?;
+            let recipe = genre_sound_recipe(recipe_id).ok_or_else(|| {
+                Fault::invalid_param(
+                    format!("未知曲风配方 `{recipe_id}`（共 {} 条）", GENRE_SOUND_RECIPES.len()),
+                    serde_json::json!({
+                        "reason": "genreRecipeNotFound",
+                        "received": recipe_id,
+                        "availableRecipeIds": GENRE_SOUND_RECIPES.iter().map(|r| r.genre_id).take(20).collect::<Vec<_>>(),
+                        "nextStep": {"action": "用 yeban_genre_recipe {action:\"list\"} 选择合法 genreId"},
+                    }),
+                )
+            })?;
+            let project = require_active(domain)?;
+            let mut next = project.clone();
+            let bpm = f64::from(recipe.bpm_range.0 + recipe.bpm_range.1) / 2.0;
+            next.bpm = bpm;
+            let track_id = EntityId::new();
+            next.tracks.insert(
+                track_id,
+                TrackV3 {
+                    id: track_id,
+                    name: format!("{} · {}", recipe.genre_id, recipe.name_zh),
+                    kind: yeban_model::TrackKind::Midi,
+                    ..TrackV3::default()
+                },
+            );
+            if !next.track_order.is_empty() {
+                next.track_order.push(track_id);
+            }
+            Ok(Plan::ApplyProjectMutation {
+                project: Box::new(next),
+                data: serde_json::json!({
+                    "applied": true,
+                    "recipe": recipe_json(recipe),
+                    "bpm": bpm,
+                    "trackId": track_id.to_canonical_string(),
+                    "starterTrackName": format!("{} · {}", recipe.genre_id, recipe.name_zh),
+                }),
+            })
+        }
+        other => Err(Fault::invalid_param(
+            format!("`action` 只接受 list/apply，收到 `{other}`"),
+            serde_json::json!({"reason": "invalidAction", "accepted": ["list", "apply"]}),
+        )),
+    }
 }
 
 /// `yeban_list_presets`（只读；不要求活跃工程）。
