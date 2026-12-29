@@ -502,7 +502,7 @@ impl MonitorControls {
     pub fn update_streaming_penalty_from_lufs(&self, integrated_lufs: f32, target_lufs: f32) {
         let gain = if integrated_lufs.is_finite() && target_lufs.is_finite() {
             let delta_db = (target_lufs - integrated_lufs).min(0.0);
-            10.0f32.powf(delta_db / 20.0).clamp(0.0625, 1.0)
+            libm::powf(10.0, delta_db / 20.0).clamp(0.0625, 1.0)
         } else {
             1.0
         };
@@ -830,7 +830,7 @@ impl StereoBiquad {
     fn set_peaking(&mut self, sr: f32, freq: f32, q: f32, gain_db: f32) {
         let w0 = core::f32::consts::TAU * (freq.clamp(20.0, sr * 0.45) / sr);
         let (sin_w, cos_w) = libm::sincosf(w0);
-        let a = 10.0f32.powf(gain_db / 40.0);
+        let a = libm::powf(10.0, gain_db / 40.0);
         let alpha = sin_w / (2.0 * q.max(0.1));
         let a0 = 1.0 + alpha / a;
         self.b0 = (1.0 + alpha * a) / a0;
@@ -843,7 +843,7 @@ impl StereoBiquad {
     fn set_high_shelf(&mut self, sr: f32, freq: f32, gain_db: f32) {
         let w0 = core::f32::consts::TAU * (freq.clamp(20.0, sr * 0.45) / sr);
         let (sin_w, cos_w) = libm::sincosf(w0);
-        let a = 10.0f32.powf(gain_db / 40.0);
+        let a = libm::powf(10.0, gain_db / 40.0);
         let sqrt_a = a.sqrt();
         let alpha = sin_w * 0.5 * ((a + 1.0 / a) * (1.0 / 0.707 - 1.0) + 2.0).max(0.0).sqrt();
         let a0 = (a + 1.0) - (a - 1.0) * cos_w + 2.0 * sqrt_a * alpha;
