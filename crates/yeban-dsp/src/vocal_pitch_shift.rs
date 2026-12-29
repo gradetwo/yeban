@@ -1173,8 +1173,8 @@ fn apply_formant_preservation(
             spec_y[BINS - 1].im = 0.0;
             // Measure pre-formant Parseval frame energy so cepstral valley bias under
             // pitch shifting cannot inject +/-5 dB loudness jumps.
-            let mut pre_pwr = spec_y[0].re * spec_y[0].re
-                + spec_y[BINS - 1].re * spec_y[BINS - 1].re;
+            let mut pre_pwr =
+                spec_y[0].re * spec_y[0].re + spec_y[BINS - 1].re * spec_y[BINS - 1].re;
             for s in &spec_y[1..BINS - 1] {
                 pre_pwr += 2.0 * (s.re * s.re + s.im * s.im);
             }
@@ -1224,8 +1224,8 @@ fn apply_formant_preservation(
                 }
             }
 
-            let mut post_pwr = spec_y[0].re * spec_y[0].re
-                + spec_y[BINS - 1].re * spec_y[BINS - 1].re;
+            let mut post_pwr =
+                spec_y[0].re * spec_y[0].re + spec_y[BINS - 1].re * spec_y[BINS - 1].re;
             for s in &spec_y[1..BINS - 1] {
                 post_pwr += 2.0 * (s.re * s.re + s.im * s.im);
             }

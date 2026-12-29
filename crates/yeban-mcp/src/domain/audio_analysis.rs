@@ -104,7 +104,6 @@ pub struct AudioAnalysis {
 }
 
 impl AudioAnalysis {
-
     /// 生成 FLAC / AAC 256 / MP3 320 / Opus 160 四格式转码防削波余量报告数组。
     #[must_use]
     pub fn codec_headroom_values(&self) -> Vec<Value> {

@@ -181,10 +181,7 @@ pub fn spectral_denoise_mono(
             a.0.total_cmp(&b.0).then_with(|| a.1.cmp(&b.1))
         });
     }
-    let mut noise_indices: Vec<usize> = candidates[..n_noise]
-        .iter()
-        .map(|&(_, idx)| idx)
-        .collect();
+    let mut noise_indices: Vec<usize> = candidates[..n_noise].iter().map(|&(_, idx)| idx).collect();
     noise_indices.sort_unstable();
     let mut noise_psd = vec![0.0f32; bins];
     for idx in noise_indices {
@@ -226,8 +223,16 @@ pub fn spectral_denoise_mono(
         }
         // 3-bin frequency smoothing curbs isolated random noise peaks (musical noise).
         for k in 0..bins {
-            let g_lo = if k > 0 { raw_gains[k - 1] } else { raw_gains[k] };
-            let g_hi = if k + 1 < bins { raw_gains[k + 1] } else { raw_gains[k] };
+            let g_lo = if k > 0 {
+                raw_gains[k - 1]
+            } else {
+                raw_gains[k]
+            };
+            let g_hi = if k + 1 < bins {
+                raw_gains[k + 1]
+            } else {
+                raw_gains[k]
+            };
             let gain = (0.2 * g_lo + 0.6 * raw_gains[k] + 0.2 * g_hi).clamp(eff_floor, 1.0);
             let p_k = spec[k].norm_sqr();
             prev_clean_pwr[k] = gain * gain * p_k;

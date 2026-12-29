@@ -439,7 +439,10 @@ impl<R: Read + Seek> SamplePakReader<R> {
     }
 
     /// 按逻辑相对路径随机读取单个采样（跳过每次读取时的 SHA-256 校验，适用于已通过 `verify_all_chunks` 的受信任采样包）。
-    pub fn read_by_path_unchecked(&mut self, relative_path: &str) -> Result<Vec<u8>, SamplePakError> {
+    pub fn read_by_path_unchecked(
+        &mut self,
+        relative_path: &str,
+    ) -> Result<Vec<u8>, SamplePakError> {
         let (offset, byte_len) = {
             let entry = self
                 .index
@@ -688,7 +691,10 @@ mod slice_view_tests {
             view.slice_by_path("kick/808_alias.wav"),
             Some(kick.as_slice())
         );
-        assert_eq!(view.slice_by_path("snare/tight.wav"), Some(snare.as_slice()));
+        assert_eq!(
+            view.slice_by_path("snare/tight.wav"),
+            Some(snare.as_slice())
+        );
         assert_eq!(
             view.slice_by_hash(&AssetHash::of_bytes(&snare)),
             Some(snare.as_slice())

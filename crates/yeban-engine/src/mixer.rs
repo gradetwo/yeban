@@ -477,7 +477,8 @@ impl MonitorControls {
 
     /// 开关流媒体 −14 LUFS 响度惩罚实时监听预览。
     pub fn set_streaming_norm_preview(&self, enabled: bool) {
-        self.streaming_norm_preview.store(enabled, Ordering::Relaxed);
+        self.streaming_norm_preview
+            .store(enabled, Ordering::Relaxed);
     }
 
     /// 流媒体 −14 LUFS 响度惩罚预览是否开启。
@@ -955,7 +956,8 @@ impl TranslationBank {
                 const TRIM: f32 = 0.7499;
                 let mid = 0.5 * (l + r);
                 let side = 0.5 * (l - r);
-                let side_hp = self.side_hp_alpha * (self.side_hp_prev_out + side - self.side_hp_prev_in);
+                let side_hp =
+                    self.side_hp_alpha * (self.side_hp_prev_out + side - self.side_hp_prev_in);
                 self.side_hp_prev_in = side;
                 self.side_hp_prev_out = side_hp;
                 let (l1, r1) = self.stage1.process_sample(mid + side_hp, mid - side_hp);
@@ -1093,7 +1095,7 @@ impl MonitorSmoothers {
         }
     }
 
-        /// 施加多终端声学翻译模拟与 −14 LUFS 流媒体响度惩罚预览（仅控制室监听，零分配）。
+    /// 施加多终端声学翻译模拟与 −14 LUFS 流媒体响度惩罚预览（仅控制室监听，零分配）。
     pub fn apply_translation_and_streaming(
         &mut self,
         left: &mut [f32],
@@ -1469,8 +1471,12 @@ mod pan_and_monitor_tests {
             false,
             1.0,
         );
-        let phone_rms = (l_phone[n / 2..].iter().map(|x| x * x).sum::<f32>() / (n / 2) as f32).sqrt();
-        assert!(phone_rms < 0.05, "PhoneSpeaker should fold anti-phase & cut 60 Hz, got {phone_rms}");
+        let phone_rms =
+            (l_phone[n / 2..].iter().map(|x| x * x).sum::<f32>() / (n / 2) as f32).sqrt();
+        assert!(
+            phone_rms < 0.05,
+            "PhoneSpeaker should fold anti-phase & cut 60 Hz, got {phone_rms}"
+        );
         assert!((l_phone[n - 1] - r_phone[n - 1]).abs() < 1e-6);
 
         // CarStereo: boosts 68 Hz cabin resonance on in-phase 68 Hz sine
@@ -1490,7 +1496,10 @@ mod pan_and_monitor_tests {
             1.0,
         );
         let car_rms = (l_car[n / 2..].iter().map(|x| x * x).sum::<f32>() / (n / 2) as f32).sqrt();
-        assert!(car_rms > in_rms * 1.15, "CarStereo should retain net 68 Hz resonance boost after headroom trim: {car_rms} vs {in_rms}");
+        assert!(
+            car_rms > in_rms * 1.15,
+            "CarStereo should retain net 68 Hz resonance boost after headroom trim: {car_rms} vs {in_rms}"
+        );
 
         // ClubPa: attenuates 50 Hz side channel (mono-makes low end)
         let mut l_pa = vec![0.0f32; n];
@@ -1517,7 +1526,10 @@ mod pan_and_monitor_tests {
             .sum::<f32>()
             / (n / 2) as f32)
             .sqrt();
-        assert!(pa_side_rms < 0.25, "ClubPa should suppress 50 Hz side energy, got {pa_side_rms}");
+        assert!(
+            pa_side_rms < 0.25,
+            "ClubPa should suppress 50 Hz side energy, got {pa_side_rms}"
+        );
 
         // Streaming norm preview: -6 dB attenuation
         let ctrl = MonitorControls::new();

@@ -87,11 +87,7 @@ impl RateConverter {
         // 降采样时把 -6 dB 截止设在输出 Nyquist 的 0.905 倍处，为 64 抽头 Kaiser 过渡带留出空间，
         // 既保持 18 kHz 通带平坦，又把输出 Nyquist 以上的超带混叠压低到 -60 dB 以下。
         let ratio = f64::from(out_rate) / f64::from(in_rate);
-        let cutoff = if ratio < 1.0 {
-            ratio * 0.905
-        } else {
-            0.96
-        };
+        let cutoff = if ratio < 1.0 { ratio * 0.905 } else { 0.96 };
         let half = (RESAMPLER_TAPS / 2) as f64;
         let pi_cutoff = PI * cutoff;
         let inv_i0_beta = 1.0 / bessel_i0(KAISER_BETA);
@@ -388,8 +384,8 @@ mod tests {
         let input: Vec<f32> = (0..n_in)
             .map(|i| {
                 let t = i as f64 / 96_000.0;
-                (0.4 * libm::sin(2.0 * PI * 1000.0 * t)
-                    + 0.4 * libm::sin(2.0 * PI * 28_000.0 * t)) as f32
+                (0.4 * libm::sin(2.0 * PI * 1000.0 * t) + 0.4 * libm::sin(2.0 * PI * 28_000.0 * t))
+                    as f32
             })
             .collect();
         let mut out = vec![0.0f32; n_in];

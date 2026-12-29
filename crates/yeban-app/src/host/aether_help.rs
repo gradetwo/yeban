@@ -3961,10 +3961,9 @@ pub fn wire_aether_actions(
         let engine = Rc::clone(&engine);
         move |profile_str| {
             if let Some(ui) = w.upgrade() {
-                let profile = yeban_engine::mixer::MonitorTranslationProfile::from_name(
-                    profile_str.as_str(),
-                )
-                .unwrap_or_default();
+                let profile =
+                    yeban_engine::mixer::MonitorTranslationProfile::from_name(profile_str.as_str())
+                        .unwrap_or_default();
                 engine.borrow().set_monitor_translation_profile(profile);
                 ui.set_control_room_translation_profile(profile.as_name().into());
                 ui.set_control_room_translation_trim(

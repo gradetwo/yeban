@@ -123,7 +123,11 @@ impl HalfbandIir2x {
         for (st, &c) in state.iter_mut().zip(Self::C0.iter()) {
             let y = c * x + *st;
             let next = x - c * y;
-            *st = if next.abs() < DENORMAL_FLOOR { 0.0 } else { next };
+            *st = if next.abs() < DENORMAL_FLOOR {
+                0.0
+            } else {
+                next
+            };
             x = y;
         }
         x
@@ -134,7 +138,11 @@ impl HalfbandIir2x {
         for (st, &c) in state.iter_mut().zip(Self::C1.iter()) {
             let y = c * x + *st;
             let next = x - c * y;
-            *st = if next.abs() < DENORMAL_FLOOR { 0.0 } else { next };
+            *st = if next.abs() < DENORMAL_FLOOR {
+                0.0
+            } else {
+                next
+            };
             x = y;
         }
         x
@@ -861,7 +869,7 @@ mod adaa_tests {
         };
         let fund = dft_db(7000.0);
         let folded_5th = dft_db(13_000.0); // 35 kHz folded to 13 kHz
-        let folded_7th = dft_db(1_000.0);  // 49 kHz folded to 1 kHz
+        let folded_7th = dft_db(1_000.0); // 49 kHz folded to 1 kHz
         assert!(
             folded_5th - fund < -55.0,
             "2x 过采样驱动应强烈抑制 13kHz 折返混叠：fund={fund:.1} dB, 13k={folded_5th:.1} dB"

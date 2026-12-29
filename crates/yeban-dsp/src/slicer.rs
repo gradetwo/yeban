@@ -599,7 +599,8 @@ mod tests {
             .map(|i| {
                 let t = i as f64 / sr;
                 (0.35 * libm::sin(2.0 * core::f64::consts::PI * 1000.0 * t)
-                    + 0.35 * libm::sin(2.0 * core::f64::consts::PI * 18_000.0 * t)) as f32
+                    + 0.35 * libm::sin(2.0 * core::f64::consts::PI * 18_000.0 * t))
+                    as f32
             })
             .collect();
         let out = tape_varispeed(&input, 1.5).expect("rate 1.5 valid");

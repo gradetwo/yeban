@@ -124,7 +124,8 @@ impl Delay {
         self.hpf_coeff = (1.0
             - libm::expf(-core::f32::consts::TAU * FEEDBACK_HPF_HZ / sample_rate))
         .clamp(1e-5, 0.5);
-        self.time_slew = (1.0 - libm::expf(-1.0 / (TIME_SLEW_TAU_S * sample_rate))).clamp(1e-5, 0.5);
+        self.time_slew =
+            (1.0 - libm::expf(-1.0 / (TIME_SLEW_TAU_S * sample_rate))).clamp(1e-5, 0.5);
         self.ready = true;
         self.idle_silent = true;
     }
@@ -603,10 +604,7 @@ mod tests {
             let frames_one_tau = (super::TIME_SLEW_TAU_S * sr).round() as usize;
             let mut l2 = vec![0.1_f32; frames_one_tau];
             let mut r2 = vec![0.1_f32; frames_one_tau];
-            let p2 = DelayParams {
-                time_s: 0.30,
-                ..p1
-            };
+            let p2 = DelayParams { time_s: 0.30, ..p1 };
             delay.process(p2, &mut l2, &mut r2);
             (delay.samples - start) / (delay.target - start)
         };

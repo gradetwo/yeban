@@ -970,7 +970,6 @@ fn amplitude_to_dbtp(amplitude: f32) -> f32 {
     }
 }
 
-
 /// 发行前五维质检单项状态。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PreflightStatus {
@@ -1074,7 +1073,9 @@ pub fn evaluate_release_preflight(
 
     // 2. Streaming loudness & penalty
     let streaming_penalty_db = match loudness {
-        Some(m) if m.integrated_lufs.is_finite() => (STREAMING_TARGET_LUFS - m.integrated_lufs).min(0.0),
+        Some(m) if m.integrated_lufs.is_finite() => {
+            (STREAMING_TARGET_LUFS - m.integrated_lufs).min(0.0)
+        }
         _ => 0.0,
     };
     let loud_check = match loudness {
@@ -1168,7 +1169,15 @@ pub fn evaluate_release_preflight(
                         (None, Some(_)) => b.6,
                         (None, None) => 0,
                     };
-                    (a.0 + b.0, a.1 + b.1, a.2 + b.2, a.3 + b.3, a.4 + b.4, fa, la)
+                    (
+                        a.0 + b.0,
+                        a.1 + b.1,
+                        a.2 + b.2,
+                        a.3 + b.3,
+                        a.4 + b.4,
+                        fa,
+                        la,
+                    )
                 },
             )
     } else {
@@ -1198,8 +1207,16 @@ pub fn evaluate_release_preflight(
         }
         (sl, sr_acc, d, el, er, fa, la)
     };
-    let dc_l = if n > 0 { (sum_l / n as f64).abs() as f32 } else { 0.0 };
-    let dc_r = if n > 0 { (sum_r / n as f64).abs() as f32 } else { 0.0 };
+    let dc_l = if n > 0 {
+        (sum_l / n as f64).abs() as f32
+    } else {
+        0.0
+    };
+    let dc_r = if n > 0 {
+        (sum_r / n as f64).abs() as f32
+    } else {
+        0.0
+    };
     let max_dc_offset = dc_l.max(dc_r);
     let leading_silence_sec = first_active.unwrap_or(n) as f32 / sr;
     let trailing_silence_sec = if first_active.is_some() {
@@ -1280,11 +1297,13 @@ pub fn evaluate_release_preflight(
     };
 
     let checks = vec![tp_check, loud_check, dc_check, mono_check, integrity_check];
-    let overall = checks.iter().fold(PreflightStatus::Pass, |acc, c| match (acc, c.status) {
-        (PreflightStatus::Fail, _) | (_, PreflightStatus::Fail) => PreflightStatus::Fail,
-        (PreflightStatus::Warn, _) | (_, PreflightStatus::Warn) => PreflightStatus::Warn,
-        _ => PreflightStatus::Pass,
-    });
+    let overall = checks
+        .iter()
+        .fold(PreflightStatus::Pass, |acc, c| match (acc, c.status) {
+            (PreflightStatus::Fail, _) | (_, PreflightStatus::Fail) => PreflightStatus::Fail,
+            (PreflightStatus::Warn, _) | (_, PreflightStatus::Warn) => PreflightStatus::Warn,
+            _ => PreflightStatus::Pass,
+        });
 
     ReleasePreflightReport {
         overall,
@@ -1563,7 +1582,12 @@ mod interleaved_true_peak_tests {
             r.push(s);
         }
         let ok = evaluate_release_preflight(sr, &l, &r, 0, 0);
-        assert_eq!(ok.overall, PreflightStatus::Pass, "healthy signal should pass: {:?}", ok.checks);
+        assert_eq!(
+            ok.overall,
+            PreflightStatus::Pass,
+            "healthy signal should pass: {:?}",
+            ok.checks
+        );
         assert!(ok.stereo_correlation > 0.99);
 
         // Broken signal: anti-phase + DC offset + missing asset
@@ -1571,9 +1595,21 @@ mod interleaved_true_peak_tests {
         let r_bad: Vec<f32> = r.iter().map(|v| -v).collect();
         let bad = evaluate_release_preflight(sr, &l_bad, &r_bad, 2, 1);
         assert_eq!(bad.overall, PreflightStatus::Fail);
-        assert!(bad.checks.iter().any(|c| c.id == "dc_and_silence" && c.status == PreflightStatus::Fail));
-        assert!(bad.checks.iter().any(|c| c.id == "mono_compat" && c.status == PreflightStatus::Fail));
-        assert!(bad.checks.iter().any(|c| c.id == "project_integrity" && c.status == PreflightStatus::Fail));
+        assert!(
+            bad.checks
+                .iter()
+                .any(|c| c.id == "dc_and_silence" && c.status == PreflightStatus::Fail)
+        );
+        assert!(
+            bad.checks
+                .iter()
+                .any(|c| c.id == "mono_compat" && c.status == PreflightStatus::Fail)
+        );
+        assert!(
+            bad.checks
+                .iter()
+                .any(|c| c.id == "project_integrity" && c.status == PreflightStatus::Fail)
+        );
     }
 
     #[test]
@@ -1585,11 +1621,13 @@ mod interleaved_true_peak_tests {
             .collect();
         let r = l.clone();
 
-        let (fast_l, fast_r) = render_varispeed_derivative(sr, &l, &r, VarispeedExportOptions::sped_up());
+        let (fast_l, fast_r) =
+            render_varispeed_derivative(sr, &l, &r, VarispeedExportOptions::sped_up());
         assert_eq!(fast_l.len(), fast_r.len());
         assert!(fast_l.len() < n && fast_l.len() > (n * 80 / 100));
 
-        let (slow_l, _) = render_varispeed_derivative(sr, &l, &r, VarispeedExportOptions::slowed_reverb());
+        let (slow_l, _) =
+            render_varispeed_derivative(sr, &l, &r, VarispeedExportOptions::slowed_reverb());
         assert!(slow_l.len() > n);
 
         let (hook_l, _) = render_varispeed_derivative(
