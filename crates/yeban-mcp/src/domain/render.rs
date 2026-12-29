@@ -4717,7 +4717,7 @@ fn build_master_aligned_multi_pass(
     let target_tp = request
         .target_true_peak_db()
         .unwrap_or(mastering::DEFAULT_TRUE_PEAK_CEILING_DBTP);
-    let tol_lu = request.tolerance_lu().unwrap_or(0.05);
+    let tol_lu = request.tolerance_lu().unwrap_or(TARGET_TOLERANCE_LU);
     let max_passes = request.max_passes.unwrap_or(3).clamp(1, 8);
     let mut pass_request = request.clone();
     pass_request.target_lufs_bits = None;

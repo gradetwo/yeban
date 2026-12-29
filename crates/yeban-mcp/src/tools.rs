@@ -995,13 +995,13 @@ const RENDER_MASTER_PARAMS: &[ParamSpec] = &[
         "toleranceLu",
         "number",
         false,
-        "多轮母带目标响度容差（LU，0.01..=2.0，多轮模式缺省 0.05）。与 `targetLufs` 同给时启用母带前级多轮自动对齐",
+        "多轮母带目标响度容差（LU，0.01..=2.0，缺省 0.5，与单轮判定同口径）。与 `targetLufs` 同给时启用母带前级多轮自动对齐",
     ),
     param(
         "maxPasses",
         "integer",
         false,
-        "多轮母带响度自动对齐最大迭代轮数（1..=8，多轮模式缺省 3）。与 `targetLufs` 同给时启用母带前级多轮自动对齐；达到上限或限幅/真峰值饱和仍未收敛时返回 `data.masterAlignment.converged = false` 与明确 `reason`/`advice`",
+        "多轮母带响度自动对齐最大迭代轮数（1..=8，多轮模式缺省 3）。与 `targetLufs` 同给时启用母带前级多轮自动对齐；达到上限或限幅/真峰值饱和仍未收敛时响亮返回 `RENDER_FAILED`（`outputWritten = false`，不落盘），`error.data.masterAlignment.converged = false` 并带明确 `reason`/`advice`",
     ),
     param(
         "autoHeadroomPeakDb",
