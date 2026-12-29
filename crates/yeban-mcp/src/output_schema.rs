@@ -2289,6 +2289,41 @@ fn redo() -> Value {
     )
 }
 
+/// 撤销/重做回执里 `warnings[]` 的逐条形状：当撤销/重做涉及仍 `open` 或
+/// `rejected` 提案的基准提交时，响亮说明提案不在撤销栈中并给出身份。
+fn undo_proposal_warning_items() -> Value {
+    json!({
+        "type": "object",
+        "required": [
+            "code",
+            "kind",
+            "proposalId",
+            "branch",
+            "status",
+            "title",
+            "baseCommit",
+            "headCommit",
+            "opKinds",
+            "message",
+            "hint"
+        ],
+        "properties": {
+            "code": {"type": "string", "const": "proposalNotInUndoStack"},
+            "kind": {"type": "string"},
+            "proposalId": {"type": "string"},
+            "branch": {"type": "string"},
+            "status": {"type": "string", "enum": ["open", "rejected"]},
+            "title": {"type": "string"},
+            "baseCommit": {"type": "string"},
+            "headCommit": {"type": "string"},
+            "opKinds": {"type": "array", "items": {"type": "string"}},
+            "message": {"type": "string"},
+            "hint": {"type": "string"}
+        },
+        "additionalProperties": true
+    })
+}
+
 /// 撤销 / 重做的**同一份**回执形状：只有"这次到底做没做"那个键名随动词变。
 fn steps_receipt(verb_key: &str, tool_name: &str, description: &str) -> Value {
     let mut properties = json!({
@@ -2301,7 +2336,8 @@ fn steps_receipt(verb_key: &str, tool_name: &str, description: &str) -> Value {
         "projectDigest": {"type": "string"},
         "cursorPersisted": {"type": "boolean", "const": false},
         "before": undo_display_schema(),
-        "after": undo_display_schema()
+        "after": undo_display_schema(),
+        "warnings": {"type": "array", "items": undo_proposal_warning_items()}
     });
     properties
         .as_object_mut()

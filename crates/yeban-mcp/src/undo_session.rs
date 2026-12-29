@@ -86,6 +86,20 @@ impl SharedProject {
 /// 主分支名（与 `yeban-model` / `domain::MAIN_BRANCH` 同一个字面量，只此一处）。
 pub const MAIN_BRANCH: &str = "main";
 
+/// 修复旧存档：早期版本创建提案时把 `CommitGraph::active_branch` 切到了
+/// `ai/proposal-*`。提案分支不在撤销栈里，重开时若不纠正，`undo` 会沿提案
+/// 分支重放 `MoveNote` 并永久 `CONFLICT`。仅在 `main` 存在时归位，不触碰分支表。
+pub(crate) fn repair_active_branch(graph: &mut CommitGraph) {
+    if graph
+        .active_branch
+        .as_deref()
+        .is_some_and(|branch| branch.starts_with(crate::domain::PROPOSAL_BRANCH_PREFIX))
+        && graph.branches.contains_key(MAIN_BRANCH)
+    {
+        graph.active_branch = Some(MAIN_BRANCH.to_owned());
+    }
+}
+
 /// **无分支**哨兵（T-FIX-2016692 F-02）：空串表示无分支，展示层按当前
 /// 语言渲染「无分支」，不再用中文硬编码覆盖 Slint @tr 默认值。
 pub const NO_BRANCH_LABEL: &str = "";
@@ -1079,6 +1093,8 @@ impl UndoSession {
         if graph.commit_count() == 0 {
             return Self::open_from_shared(label, author, project, now_ms);
         }
+        let mut graph = graph;
+        repair_active_branch(&mut graph);
         let mut session = Self {
             project,
             graph: graph.into(),
@@ -1779,6 +1795,39 @@ mod tests {
         assert_eq!(reopened.state().undone(), 1);
         reopened.redo_steps(1).expect("redo after reopen");
         assert_eq!(reopened.state().undone(), 0);
+    }
+}
+
+#[cfg(test)]
+mod active_branch_repair_tests {
+    use super::*;
+
+    #[test]
+    fn repair_active_branch_restores_main_from_legacy_proposal_branch() {
+        let mut graph = CommitGraph::default();
+        let mut state = UndoState::new("test");
+        genesis(&mut graph, &mut state, 1, "open").expect("genesis");
+        let main_head = graph.branch_head(MAIN_BRANCH).expect("main branch").head;
+        let proposal_branch = "ai/proposal-legacy".to_owned();
+        graph
+            .create_branch(proposal_branch.clone(), &main_head)
+            .expect("create proposal branch");
+        graph
+            .append(CommitDraft::new(
+                EntityId::new(),
+                proposal_branch.clone(),
+                "test",
+                "legacy proposal",
+            ))
+            .expect("append proposal commit");
+        assert_eq!(
+            graph.active_branch.as_deref(),
+            Some(proposal_branch.as_str()),
+            "fixture must reproduce legacy active proposal branch"
+        );
+        repair_active_branch(&mut graph);
+        assert_eq!(graph.active_branch.as_deref(), Some(MAIN_BRANCH));
+        assert!(graph.branches.contains_key(&proposal_branch));
     }
 }
 

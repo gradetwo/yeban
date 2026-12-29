@@ -672,6 +672,20 @@ impl Domain {
         self.undo.branch()
     }
 
+    /// 让图谱持久化的活跃分支与撤销会话分支保持一致。
+    ///
+    /// 提案分支（`ai/proposal-*`）只承载待合并/已归档记录，绝不能成为活跃分支，
+    /// 否则保存后重开会沿提案分支回放 undo。`main` 始终存在时也负责把旧版本
+    /// 留下的提案活跃分支归位。
+    fn restore_active_branch(&mut self) {
+        let branch = self.undo.branch().to_owned();
+        if self.graph.active_branch.as_deref() != Some(branch.as_str())
+            && self.graph.branches.contains_key(&branch)
+        {
+            self.graph.make_mut().active_branch = Some(branch);
+        }
+    }
+
     /// 撤销会话态（只读）：可撤销 / 可重做 / 提交数等**模型读数**都在这里。
     #[must_use]
     pub const fn undo_state(&self) -> &undo_session::UndoState {
@@ -895,6 +909,8 @@ impl Domain {
         }
         self.undo = undo_session::UndoState::new(AGENT_NAME);
         if let Some(history) = seed.history {
+            let mut history = history;
+            undo_session::repair_active_branch(&mut history);
             self.graph = history.into();
             self.undo
                 .align_with(&self.graph, &seed.project)
@@ -9640,6 +9656,77 @@ fn undo_display_value(display: &undo_session::UndoDisplay) -> Value {
     })
 }
 
+/// 撤销/重做只作用于主线提交；若 `heads` 指向某条提案的基准提交，而该提案
+/// 仍 `open` 或 `rejected`（均不在撤销栈中），用结构化 warning 响亮说明
+/// 本次操作没有触碰提案，避免调用方误以为撤销/拒绝了提案。
+fn proposal_not_in_undo_stack_warnings(
+    domain: &Domain,
+    heads: &[Option<EntityId>],
+    verb: &str,
+) -> Vec<Value> {
+    let mut related: Vec<&Proposal> = domain
+        .proposals
+        .values()
+        .filter(|proposal| {
+            proposal.status != ProposalStatus::Merged
+                && heads
+                    .iter()
+                    .flatten()
+                    .any(|head| *head == proposal.base_commit)
+        })
+        .collect();
+    related.sort_by_key(|proposal| (proposal.created_at, proposal.id.to_canonical_string()));
+    related
+        .into_iter()
+        .map(|proposal| {
+            let status = proposal.status.as_str();
+            let (message, hint) = match proposal.status {
+                ProposalStatus::Open => (
+                    format!(
+                        "本次{verb}涉及提案 {} 的基准提交，但该提案仍为 open、不在撤销栈中；\
+                         本次{verb}只作用于主线已提交操作，提案内容保持不变。",
+                        proposal.id.to_canonical_string()
+                    ),
+                    format!(
+                        "要撤回该提案请调用 yeban_reject_proposal，应用请调用 yeban_merge_proposal\
+                         （合并提交才进入撤销栈）；本次{verb}只作用于主线已提交操作。"
+                    ),
+                ),
+                ProposalStatus::Rejected => (
+                    format!(
+                        "本次{verb}涉及提案 {} 的基准提交，但该提案已 rejected、不在撤销栈中；\
+                         本次{verb}只作用于主线已提交操作，已拒绝记录保持不变。",
+                        proposal.id.to_canonical_string()
+                    ),
+                    format!(
+                        "已拒绝提案仅保留归档，不能再用 yeban_reject_proposal 更改状态；\
+                         可用 yeban_list_proposals 查看记录。本次{verb}只作用于主线已提交操作。"
+                    ),
+                ),
+                ProposalStatus::Merged => unreachable!("filtered out merged proposals"),
+            };
+            let op_kinds: Vec<&str> = proposal
+                .ops
+                .iter()
+                .map(|stamped| stamped.op.name())
+                .collect();
+            serde_json::json!({
+                "code": "proposalNotInUndoStack",
+                "kind": proposal.kind,
+                "proposalId": proposal.id.to_canonical_string(),
+                "branch": proposal.branch,
+                "status": status,
+                "title": proposal.title,
+                "baseCommit": proposal.base_commit.to_canonical_string(),
+                "headCommit": proposal.head_commit.to_canonical_string(),
+                "opKinds": op_kinds,
+                "message": message,
+                "hint": hint,
+            })
+        })
+        .collect()
+}
+
 /// `yeban_undo` 的施加 [ADR-0001 **D45**]。
 fn apply_undo(domain: &mut Domain, steps: usize) -> Result<ToolResponse, Fault> {
     let display_before = domain.undo_display();
@@ -9672,6 +9759,14 @@ fn apply_undo(domain: &mut Domain, steps: usize) -> Result<ToolResponse, Fault> 
     });
     if steps != outcome.steps {
         data["clamped"] = serde_json::Value::from(true);
+    }
+    let warnings = proposal_not_in_undo_stack_warnings(
+        domain,
+        &[display_before.head, display_after.head],
+        "撤销",
+    );
+    if !warnings.is_empty() {
+        data["warnings"] = Value::Array(warnings);
     }
     Ok(ToolResponse::success(data))
 }
@@ -9708,6 +9803,14 @@ fn apply_redo(domain: &mut Domain, steps: usize) -> Result<ToolResponse, Fault> 
     });
     if steps != outcome.steps {
         data["clamped"] = serde_json::Value::from(true);
+    }
+    let warnings = proposal_not_in_undo_stack_warnings(
+        domain,
+        &[display_before.head, display_after.head],
+        "重做",
+    );
+    if !warnings.is_empty() {
+        data["warnings"] = Value::Array(warnings);
     }
     Ok(ToolResponse::success(data))
 }
@@ -10861,6 +10964,9 @@ pub(crate) fn apply_propose(
             )
             .map_err(|failure| error::from_model("提案分支", &failure))?
     };
+    // `CommitGraph::append` 会把 active_branch 切到提案分支；提案不在撤销栈里，
+    // 这里立刻归位到撤销会话的活跃分支，避免保存后重开沿提案分支执行 undo。
+    domain.restore_active_branch();
     let record = Proposal {
         id: proposal_id,
         branch: branch.clone(),
@@ -12642,6 +12748,7 @@ fn apply_merge(
     }
     // Release the resolved proposal branch head so it never pins the entire DAG
     // and defeats CommitGraph::prune_to_limit() past 1024 commits.
+    domain.restore_active_branch();
     domain.graph.make_mut().remove_branch(&snapshot.branch);
     let branch = domain.active_branch().to_owned();
     let detail = domain
@@ -12701,6 +12808,7 @@ fn apply_reject(
         record.resolved_at = Some(now_ms);
         record.resolution = Some(reason.to_owned());
     }
+    domain.restore_active_branch();
     domain.graph.make_mut().remove_branch(&snapshot.branch);
     let detail = domain
         .proposal(&proposal_id)
