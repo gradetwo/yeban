@@ -266,8 +266,13 @@ fn polish_value(
         "inputChannels": input_channels,
         "outputChannels": 1,
         "gatedSamples": report.gated_samples,
+        "gatedSamplesSemantics": "samples actually attenuated by noise gate (gain < 0.999)",
         "breathSpans": report.breath_spans,
         "eqAppliedBands": report.eq_applied_bands,
+        "inputRmsDbfs": report.input_rms_dbfs,
+        "denoisedRmsDbfs": report.denoised_rms_dbfs,
+        "outputRmsDbfs": report.output_rms_dbfs,
+        "noiseProfileConfidence": report.noise_profile_confidence,
         "warnings": warnings,
     })
 }
@@ -797,6 +802,32 @@ pub fn plan_polish_vocal(call: &ToolCall) -> Result<Plan, Fault> {
         &notes,
         &bands,
     );
+    if let Some(cfg) = denoise.filter(|cfg| cfg.strength > 0.0) {
+        let attenuation_db = report.input_rms_dbfs - report.output_rms_dbfs;
+        if report.input_rms_dbfs > -50.0 && attenuation_db > 12.0 {
+            warnings.push(serde_json::json!({
+                "code": "denoiseOverSuppression",
+                "severity": "warning",
+                "blocking": false,
+                "strength": cfg.strength,
+                "inputRmsDbfs": report.input_rms_dbfs,
+                "denoisedRmsDbfs": report.denoised_rms_dbfs,
+                "outputRmsDbfs": report.output_rms_dbfs,
+                "attenuationDb": attenuation_db,
+                "noiseProfileConfidence": report.noise_profile_confidence,
+                "hint": "谱减降噪使有效信号衰减超过 12dB：连续语音/无停顿素材缺少静音噪声剖面，请先在停顿处采样噪声或降低 denoiseStrength，或改用其他降噪工具。",
+            }));
+        }
+        if report.noise_profile_confidence < 0.35 {
+            warnings.push(serde_json::json!({
+                "code": "noiseProfileLowConfidence",
+                "severity": "warning",
+                "blocking": false,
+                "noiseProfileConfidence": report.noise_profile_confidence,
+                "hint": "输入缺少足够静音/停顿段，估计的噪声剖面可能是语音本身；结果可能过度衰减，请检查试听或提供停顿时长。",
+            }));
+        }
+    }
     Ok(Plan::SampleEdit(Box::new(SampleEditPlan::Polish {
         input,
         out_path,
@@ -963,6 +994,13 @@ mod tests {
         .expect("polish execute");
         assert_eq!(polished["status"], "success", "{polished}");
         assert_eq!(polished["data"]["samples"], 96000, "{polished}");
+        assert!(polished["data"]["inputRmsDbfs"].is_number(), "{polished}");
+        assert!(polished["data"]["outputRmsDbfs"].is_number(), "{polished}");
+        assert!(
+            polished["data"]["noiseProfileConfidence"].is_number(),
+            "{polished}"
+        );
+        assert!(polished["data"]["gatedSamples"].is_number(), "{polished}");
         assert!(polished_path.is_file(), "精修 WAV 应落盘");
 
         let midi = execute(
@@ -1275,5 +1313,60 @@ mod tests {
         assert_eq!(std::fs::read(&pre).expect("read"), b"slice-keep");
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+    #[test]
+    fn continuous_speech_denoise_warns_and_reports_rms() {
+        let dir = std::env::temp_dir().join(format!(
+            "yeban-sample-edit-continuous-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("fixture dir");
+        let sr = 48_000usize;
+        let mut samples = vec![0.0f32; sr * 2];
+        let mut st: u64 = 0x9e37_79b9_7f4a_7c15;
+        for (i, s) in samples.iter_mut().enumerate() {
+            st ^= st << 13;
+            st ^= st >> 7;
+            st ^= st << 17;
+            let noise = ((st >> 40) as f32 / 16_777_216.0 - 0.5) * 0.004;
+            let t = i as f32 / sr as f32;
+            *s = 0.15 * (2.0 * std::f32::consts::PI * 220.0 * t).sin()
+                + 0.08 * (2.0 * std::f32::consts::PI * 660.0 * t).sin()
+                + noise;
+        }
+        let wav = dir.join("continuous.wav");
+        yeban_sample_edit::write_wav_mono(&wav, &samples, 48000).expect("write wav");
+        let mut domain = Domain::new();
+        let out = execute(
+            &mut domain,
+            &call(
+                "polish_vocal",
+                serde_json::json!({
+                    "path": wav.to_string_lossy(),
+                    "outPath": dir.join("out.wav").to_string_lossy(),
+                    "gateThresholdDb": -80,
+                    "denoiseStrength": 0.8,
+                }),
+            ),
+        )
+        .expect("polish execute");
+        assert_eq!(out["status"], "success", "{out}");
+        let warnings = out["data"]["warnings"].as_array().expect("warnings array");
+        assert!(
+            warnings
+                .iter()
+                .any(|w| w["code"] == "noiseProfileLowConfidence"),
+            "continuous speech must warn about low confidence: {out}"
+        );
+        assert!(
+            out["data"]["inputRmsDbfs"].as_f64().unwrap() > -50.0,
+            "{out}"
+        );
+        assert!(out["data"]["outputRmsDbfs"].is_number(), "{out}");
+        assert!(
+            out["data"]["noiseProfileConfidence"].as_f64().unwrap() < 0.35,
+            "{out}"
+        );
     }
 }

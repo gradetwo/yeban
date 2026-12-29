@@ -1632,12 +1632,32 @@ fn transform_slice(
 /// 与 `yeban_dsp::gate::NoiseGate` 统一接到应用层管线）。
 #[derive(Clone, Debug, PartialEq)]
 pub struct VocalPolishReport {
-    /// 噪声门处理后的总样本数。
+    /// 被噪声门实际压低（gain < 0.999）的样本数；不再等于总样本数。
     pub gated_samples: usize,
     /// 检测到的气口/呼吸段数量。
     pub breath_spans: usize,
     /// 逐音符 EQ 实际生效的频段条目数。
     pub eq_applied_bands: usize,
+    /// 输入 RMS（dBFS，静音底 -120）。
+    pub input_rms_dbfs: f32,
+    /// 谱减降噪后、噪声门前 RMS（dBFS）。
+    pub denoised_rms_dbfs: f32,
+    /// 最终输出 RMS（dBFS）。
+    pub output_rms_dbfs: f32,
+    /// 噪声剖面置信度（0..=1；连续语音无停顿应接近 0）。
+    pub noise_profile_confidence: f32,
+}
+
+fn rms_dbfs(samples: &[f32]) -> f32 {
+    if samples.is_empty() {
+        return -120.0;
+    }
+    let mean_sq = samples
+        .iter()
+        .map(|s| f64::from(*s) * f64::from(*s))
+        .sum::<f64>()
+        / (samples.len() as f64);
+    10.0 * ((mean_sq + 1e-12).log10()) as f32
 }
 
 /// 对单声道人声缓冲依次执行可选谱减降噪、噪声门清理、气口检测与逐音符 EQ 渲染。
@@ -1670,15 +1690,23 @@ pub fn polish_vocal_mono_with_denoise(
     notes: &[yeban_dsp::vocal_refine::RefinedNote],
     note_eq_bands: &[yeban_dsp::vocal_per_note_eq::NoteEqBand],
 ) -> (Vec<f32>, VocalPolishReport) {
-    let mut gated = match denoise {
+    let input_rms = rms_dbfs(input);
+    let (mut gated, noise_confidence) = match denoise {
         Some(cfg) if cfg.strength > 0.0 => {
-            yeban_dsp::denoise::spectral_denoise_mono(input, sample_rate, &cfg)
+            let (out, stats) =
+                yeban_dsp::denoise::spectral_denoise_mono_with_stats(input, sample_rate, &cfg);
+            (out, stats.noise_confidence)
         }
-        _ => input.to_vec(),
+        _ => (input.to_vec(), 1.0),
     };
+    let denoised_rms = rms_dbfs(&gated);
     let mut gate = yeban_dsp::gate::NoiseGate::new(gate_params, sample_rate as f32);
+    let mut gated_count = 0usize;
     for sample in &mut gated {
         let gain = gate.process_gain(*sample, *sample);
+        if gain < 0.999 {
+            gated_count += 1;
+        }
         *sample *= gain;
     }
     let breaths = yeban_dsp::vocal_refine::breath_spans(&gated, sample_rate, breath_gaps_s);
@@ -1690,9 +1718,13 @@ pub fn polish_vocal_mono_with_denoise(
         yeban_dsp::vocal_per_note_eq::PerNoteEqConfig::default(),
     );
     let report = VocalPolishReport {
-        gated_samples: gated.len(),
+        gated_samples: gated_count,
         breath_spans: breaths.len(),
         eq_applied_bands: receipt.applied,
+        input_rms_dbfs: input_rms,
+        denoised_rms_dbfs: denoised_rms,
+        output_rms_dbfs: rms_dbfs(&out),
+        noise_profile_confidence: noise_confidence,
     };
     (out, report)
 }

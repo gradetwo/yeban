@@ -74,20 +74,45 @@ fn cached_denoise_fft(n: usize) -> &'static DenoiseFftCache {
     })
 }
 
+/// Noise profile diagnostics returned alongside denoised audio.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct DenoiseStats {
+    /// Confidence (0..=1) that the estimated floor is stationary noise rather than speech.
+    pub noise_confidence: f32,
+    /// Estimated noise-floor RMS in dBFS.
+    pub noise_floor_dbfs: f32,
+}
+
 /// Apply two-pass STFT Wiener / over-subtraction noise reduction to a mono signal.
 #[must_use]
 pub fn spectral_denoise_mono(
     input: &[f32],
-    _sample_rate: u32,
+    sample_rate: u32,
     cfg: &SpectralDenoiseConfig,
 ) -> Vec<f32> {
+    spectral_denoise_mono_with_stats(input, sample_rate, cfg).0
+}
+
+/// Same as [`spectral_denoise_mono`] but also reports noise-profile confidence.
+#[must_use]
+pub fn spectral_denoise_mono_with_stats(
+    input: &[f32],
+    _sample_rate: u32,
+    cfg: &SpectralDenoiseConfig,
+) -> (Vec<f32>, DenoiseStats) {
     let strength = if cfg.strength.is_finite() {
         cfg.strength.clamp(0.0, 1.0)
     } else {
         SpectralDenoiseConfig::default().strength
     };
     if input.is_empty() || strength <= 0.0 {
-        return input.to_vec();
+        return (
+            input.to_vec(),
+            DenoiseStats {
+                noise_confidence: 0.0,
+                noise_floor_dbfs: -120.0,
+            },
+        );
     }
     let floor_gain = if cfg.floor_gain.is_finite() {
         cfg.floor_gain.clamp(0.01, 1.0)
@@ -194,6 +219,20 @@ pub fn spectral_denoise_mono(
     for p in &mut noise_psd {
         *p *= inv_n_noise;
     }
+    let noise_power: f32 = noise_psd.iter().sum();
+    let mean_interior_power: f32 = if candidates.is_empty() {
+        0.0
+    } else {
+        candidates.iter().map(|&(p, _)| p).sum::<f32>() / (candidates.len() as f32)
+    };
+    // Stationary noise floor should sit well below average speech energy. When the
+    // quietest frames are almost as loud as the average (continuous speech), the
+    // "noise profile" is actually speech: confidence approaches zero.
+    let floor_db = 10.0 * (noise_power.max(1e-20) / (n as f32)).log10();
+    let mean_db = 10.0 * (mean_interior_power.max(1e-20) / (n as f32)).log10();
+    let separation_db = (mean_db - floor_db).max(0.0);
+    let noise_confidence = ((separation_db - 3.0) / 17.0).clamp(0.0, 1.0);
+    let noise_floor_dbfs = 10.0 * (noise_power.max(1e-20) / ((n as f32) * (bins as f32))).log10();
 
     // Ephraim-Malah Decision-Directed a priori SNR + Wiener gain + 3-bin frequency smoothing
     // to suppress musical-noise "birdies" while preserving vocal clarity and transients.
@@ -296,7 +335,13 @@ pub fn spectral_denoise_mono(
         let sample = if w > 1e-6 { out_padded[idx] / w } else { 0.0 };
         out.push(if sample.is_finite() { sample } else { 0.0 });
     }
-    out
+    (
+        out,
+        DenoiseStats {
+            noise_confidence,
+            noise_floor_dbfs,
+        },
+    )
 }
 
 #[cfg(test)]
@@ -309,6 +354,52 @@ mod tests {
         }
         let sum: f64 = xs.iter().map(|&x| (x as f64) * (x as f64)).sum();
         libm::sqrtf((sum / xs.len() as f64) as f32)
+    }
+
+    fn speech_like(sr: u32, len: usize, active: impl Fn(usize) -> bool) -> Vec<f32> {
+        let mut v = vec![0.0f32; len];
+        let mut st: u64 = 0x9e37_79b9_7f4a_7c15;
+        for (i, s) in v.iter_mut().enumerate() {
+            st ^= st << 13;
+            st ^= st >> 7;
+            st ^= st << 17;
+            let noise = ((st >> 40) as f32 / 16_777_216.0 - 0.5) * 0.004;
+            let t = i as f32 / sr as f32;
+            let voice = if active(i) {
+                0.15 * libm::sinf(2.0 * core::f32::consts::PI * 220.0 * t)
+                    + 0.08 * libm::sinf(2.0 * core::f32::consts::PI * 660.0 * t)
+            } else {
+                0.0
+            };
+            *s = voice + noise;
+        }
+        v
+    }
+
+    #[test]
+    fn continuous_speech_has_low_noise_profile_confidence() {
+        let sr = 48_000u32;
+        let len = sr as usize * 2;
+        let continuous = speech_like(sr, len, |_| true);
+        let cfg = SpectralDenoiseConfig {
+            strength: 0.8,
+            ..Default::default()
+        };
+        let (out, stats) = spectral_denoise_mono_with_stats(&continuous, sr, &cfg);
+        assert!(!out.is_empty());
+        assert!(
+            stats.noise_confidence < 0.35,
+            "continuous speech must not claim a confident noise profile, got {}",
+            stats.noise_confidence
+        );
+        let gated = speech_like(sr, len, |i| !(len / 3..2 * len / 3).contains(&i));
+        let (_, paused_stats) = spectral_denoise_mono_with_stats(&gated, sr, &cfg);
+        assert!(
+            paused_stats.noise_confidence > stats.noise_confidence + 0.15,
+            "pauses must raise confidence: continuous={} paused={}",
+            stats.noise_confidence,
+            paused_stats.noise_confidence
+        );
     }
 
     #[test]
