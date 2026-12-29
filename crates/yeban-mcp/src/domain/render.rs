@@ -162,6 +162,16 @@ pub const TARGET_TOLERANCE_LU: f32 = 0.5;
 /// `targetLufs` 的**可接受区间**（LUFS，闭区间）。
 pub const TARGET_LUFS_RANGE: [f32; 2] = [-70.0, 0.0];
 
+/// `targetRmsDb` 的**可接受区间**（dBFS，闭区间）。
+pub const TARGET_RMS_DB_RANGE: [f32; 2] = [-60.0, 0.0];
+
+/// RMS 伺服的样本峰值上限（dBFS）：增益被它截断时 RMS 可能达不到目标，
+/// 此时按未达标响亮失败（与 `targetLufs` 的真峰值上限同一口径数值）。
+pub const RMS_SERVO_PEAK_CEILING_DBFS: f32 = -1.0;
+
+/// 判定"母带达到 RMS 目标"的容差（dB）。
+pub const TARGET_RMS_TOLERANCE_DB: f32 = 0.5;
+
 /// 判定词表：达标。
 pub const VERDICT_PASS: &str = "pass";
 /// 判定词表：**未**达标（差值的绝对值超出容差）。
@@ -319,6 +329,10 @@ pub struct RenderRequest {
     pub duration_seconds_bits: Option<u64>,
     /// 响度目标（LUFS）；`None` = **只报读数、不做判定**（也是默认路径）。
     pub target_lufs_bits: Option<u32>,
+    /// RMS 目标（dBFS）；`None` = 只报实测 RMS、不施加增益。与 `targetLufs` 互斥。
+    pub target_rms_db_bits: Option<u32>,
+    /// 交付声道数：2 = 立体声（缺省），1 = `(L+R)/2` 下混单声道。
+    pub channels: u8,
     /// ⭐ C-1 遗留（2026-11-15，Wang 批准开入口）：`masteringClipper` 实参 —— 响度
     pub mastering_clipper_bits: Option<[u32; 6]>,
     /// 显式输出路径（`None` = 按缺省规则从工程路径派生）。
@@ -368,6 +382,18 @@ impl RenderRequest {
     #[must_use]
     pub fn target_lufs(&self) -> Option<f32> {
         self.target_lufs_bits.map(f32::from_bits)
+    }
+
+    /// RMS 目标（dBFS）；`None` = 未请求 RMS 伺服。
+    #[must_use]
+    pub fn target_rms_db(&self) -> Option<f32> {
+        self.target_rms_db_bits.map(f32::from_bits)
+    }
+
+    /// 交付声道数（1 或 2）。
+    #[must_use]
+    pub const fn output_channels(&self) -> usize {
+        self.channels as usize
     }
 
     /// REQ-08：目标真峰值上限（dBTP）。
@@ -449,6 +475,7 @@ impl RenderRequest {
             "tailSeconds": self.tail_seconds_bits.map(f64::from_bits),
             "preRollSeconds": self.pre_roll_seconds_bits.map(f64::from_bits),
             "targetLufs": self.target_lufs(),
+            "targetRmsDb": self.target_rms_db(),
             "masteringClipper": self.mastering_clipper().map(mastering_clipper_value),
             "targetToleranceLu": if self.target_lufs_bits.is_some() {
                 Some(self.tolerance_lu().unwrap_or(TARGET_TOLERANCE_LU))
@@ -470,7 +497,7 @@ impl RenderRequest {
                 "<工程文件 stem>.master.<format>, 与工程同目录"
             },
             "bitDepth": self.sample_format.bit_depth(),
-            "channels": MASTER_CHANNELS,
+            "channels": self.channels,
             "contributions": self.contributions,
             "automationDetail": self.automation_detail.as_str(),
             "threads": self.threads,
@@ -512,6 +539,62 @@ fn mastering_clipper_value(params: mastering::ClipperParams) -> Value {
         "oversample": params.oversample,
         "curve": params.curve,
     })
+}
+
+/// 母带的**实测** RMS + 对 `targetRmsDb` 目标的判定（进响应 `data.rms`）。
+///
+/// 口径：交付声道布局（立体声交织全样本 / 单声道下混后全样本）的
+/// `20·log10(sqrt(mean(x^2)))` dBFS，抖动/量化前的浮点母带。
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RmsReport {
+    /// 调用方给的 RMS 目标（dBFS）；`None` = 只报读数。
+    pub target_rms_db: Option<f32>,
+    /// RMS 伺服施加增益**前**的实测 RMS（dBFS）；静音为 `None`。
+    pub measured_rms_dbfs: Option<f32>,
+    /// 交付信号的实测 RMS（dBFS）；静音为 `None`。
+    pub achieved_rms_dbfs: Option<f32>,
+    /// RMS 伺服实际施加的增益（dB）；没给目标时为 0。
+    pub applied_gain_db: f32,
+    /// 增益被哪个约束定下：`"rmsTarget"` / `"peakCeiling"` / `"none"`。
+    pub gain_bound: &'static str,
+    /// 交付声道数（1 或 2）。
+    pub channels: usize,
+    /// lossy 头部衰减量（dB，负值）；未触发衰减为 `None`。
+    /// `achieved_rms_dbfs` 是衰减**后**的交付口径，`target_rms_db` 判定在衰减前，
+    /// 故 lossy 文件 RMS 可低于目标，差额即此值。
+    pub lossy_attenuation_db: Option<f32>,
+}
+
+impl RmsReport {
+    /// 响应 `data.rms` 的 JSON 形状。
+    #[must_use]
+    pub fn to_value(&self) -> Value {
+        serde_json::json!({
+            "targetRmsDb": self.target_rms_db,
+            "measuredRmsDbfs": json_f32(self.measured_rms_dbfs),
+            "achievedRmsDbfs": json_f32(self.achieved_rms_dbfs),
+            "appliedGainDb": (f64::from(self.applied_gain_db) * 1000.0).round() / 1000.0,
+            "gainBound": self.gain_bound,
+            "peakCeilingDbfs": RMS_SERVO_PEAK_CEILING_DBFS,
+            "toleranceDb": TARGET_RMS_TOLERANCE_DB,
+            "channels": self.channels,
+            "lossyAttenuationDb": json_f32(self.lossy_attenuation_db),
+            "basis": "交付声道布局全样本 RMS (20*log10(sqrt(mean(x^2)))) dBFS, 抖动/量化前浮点母带; channels=1 时为 (L+R)/2 下混后口径; achievedRmsDbfs 为 lossy 头部衰减后交付口径 (衰减量见 lossyAttenuationDb 与 warning lossyHeadroomAttenuated.attenuationDb), targetRmsDb 判定在衰减前, 故 lossy 文件 RMS 可低于目标",
+        })
+    }
+}
+
+/// 全样本 RMS（dBFS）；空/全零返回 `None`。
+fn rms_dbfs_of(samples: &[f32]) -> Option<f32> {
+    if samples.is_empty() {
+        return None;
+    }
+    let sum_sq: f64 = samples.iter().map(|s| f64::from(*s) * f64::from(*s)).sum();
+    let mean = sum_sq / samples.len() as f64;
+    if mean <= 0.0 || !mean.is_finite() {
+        return None;
+    }
+    Some((10.0 * mean.log10()) as f32)
 }
 
 /// 母带的**实测**响度 + 对目标的判定（进响应 `data.loudness`）。
@@ -1059,6 +1142,31 @@ fn clipping_warning(
 }
 
 /// `normalize` 与 `targetLufs` 同给时的明确冲突告警（单一来源，单轮与多轮路径共用）。
+/// `normalize` 与 `targetRmsDb` 同给时的明确冲突告警。
+fn normalize_ignored_by_target_rms_warning(request: &RenderRequest) -> Option<Value> {
+    (request.normalize && request.target_rms_db().is_some()).then(|| {
+        serde_json::json!({
+            "code": "normalizeIgnoredByTargetRmsDb",
+            "message": "normalize=true 的峰值归一化被 targetRmsDb 目标 RMS 级整体覆盖；最终增益以 targetRmsDb 为准",
+            "field": "normalize"
+        })
+    })
+}
+
+/// 单声道交付时立体声读数（dcOffsetLeft/Right、stereoCorrelation、monoSum*）
+/// 描述的是下混**前**的立体声母带，响亮披露以免误读为单声道文件读数。
+fn mono_stereo_metrics_warning(out_channels: usize) -> Option<Value> {
+    (out_channels == 1).then(|| {
+        serde_json::json!({
+            "code": "monoStereoMetricsPreDownmix",
+            "severity": "warning",
+            "blocking": false,
+            "channels": out_channels,
+            "hint": "channels=1 单声道交付: dcOffsetLeft/dcOffsetRight/stereoCorrelation/monoSumPeakDb/monoSumRmsDb 为 (L+R)/2 下混前立体声母带读数, 不是单声道文件读数; 交付 RMS 见 data.rms.achievedRmsDbfs (下混后口径)",
+        })
+    })
+}
+
 fn normalize_ignored_by_target_lufs_warning(request: &RenderRequest) -> Option<Value> {
     (request.normalize && request.target_lufs().is_some()).then(|| {
         serde_json::json!({
@@ -2082,6 +2190,54 @@ pub fn validate_with_sample_rate(
             )));
         }
     };
+    let target_rms_db_bits = match arguments.get("targetRmsDb") {
+        None | Some(Value::Null) => None,
+        Some(Value::Number(number)) => {
+            if target_lufs_bits.is_some() {
+                return Err(
+                    fault_json!(invalid_param, "`targetRmsDb` 与 `targetLufs` 互斥: 两者都是母带增益伺服目标, 只能给一个", "field": "targetRmsDb",
+                        "reason": "targetRmsDbConflictsTargetLufs",
+                        "hint": "要 RMS 口径就去掉 targetLufs; 要响度口径就去掉 targetRmsDb",),
+                );
+            }
+            let value = number.as_f64().map_or(f32::NAN, |raw| raw as f32);
+            let [low, high] = TARGET_RMS_DB_RANGE;
+            if !value.is_finite() || value < low || value > high {
+                return Err(
+                    fault_json!(invalid_param, format!("`targetRmsDb` 必须在 {low}..={high} dBFS 之间且有限, 实际收到 {value}"), "field": "targetRmsDb",
+                        "minRmsDb": low,
+                        "maxRmsDb": high,
+                        "reason": "targetRmsDbOutOfRange",
+                        "expected": format!("{low}..={high} dBFS (finite)"),),
+                );
+            }
+            Some(value.to_bits())
+        }
+        Some(other) => {
+            return Err(Fault::invalid_param_msg(format!(
+                "`targetRmsDb` 必须是数字, 实际收到 {other}"
+            )));
+        }
+    };
+    let channels = match arguments.get("channels") {
+        None | Some(Value::Null) => 2_u8,
+        Some(Value::Number(number)) => match number.as_u64() {
+            Some(1) => 1_u8,
+            Some(2) => 2_u8,
+            _ => {
+                return Err(
+                    fault_json!(invalid_param, format!("`channels` 必须是 1 (单声道下混) 或 2 (立体声), 实际收到 {number}"), "field": "channels",
+                        "reason": "channelsUnsupported",
+                        "accepted": [1, 2],),
+                );
+            }
+        },
+        Some(other) => {
+            return Err(Fault::invalid_param_msg(format!(
+                "`channels` 必须是整数 1 或 2, 实际收到 {other}"
+            )));
+        }
+    };
     let mastering_clipper_bits = match arguments.get("masteringClipper") {
         None | Some(Value::Null) => None,
         Some(Value::Object(fields)) => {
@@ -2455,6 +2611,8 @@ pub fn validate_with_sample_rate(
         frames,
         duration_seconds_bits,
         target_lufs_bits,
+        target_rms_db_bits,
+        channels,
         mastering_clipper_bits,
         path,
         contributions,
@@ -3241,6 +3399,8 @@ pub struct RenderArtifact {
     pub normalize_note: Option<&'static str>,
     /// **实测**的门限积分响度 + 对 `targetLufs` 的判定（给了目标时含施加结果）。
     pub loudness: LoudnessTarget,
+    /// RMS 实测与 `targetRmsDb` 判定（进响应 `data.rms`）。
+    pub rms: RmsReport,
     /// `bext` 的 `OriginatorReference`（工程 ULID，`ARCH-FMT-001` 要求的映射）。
     pub originator_reference: String,
     /// `bext` 的 `OriginationDate` —— 取自**工程创建时刻**
@@ -3598,6 +3758,7 @@ impl RenderArtifact {
         }
         map.insert("normalize".to_owned(), normalize);
         map.insert("loudness".to_owned(), self.loudness.to_value());
+        map.insert("rms".to_owned(), self.rms.to_value());
         if let Some(range) = &self.render_range {
             map.insert("renderRange".to_owned(), range.to_value());
         }
@@ -5664,7 +5825,8 @@ fn build_pre_lossy_master_render(
     // targetLufs 的母带预设在该函数输出后统一施加并整体改写增益；normalize
     // 的峰值归一化结果会被覆盖（回执同样给出 normalizeIgnoredByTargetLufs），
     // 因此这里不实际缩放，避免把多轮对齐的 preGain 进度抹平。
-    let normalize_active = request.normalize && request.target_lufs().is_none();
+    let normalize_active =
+        request.normalize && request.target_lufs().is_none() && request.target_rms_db().is_none();
     if normalize_active {
         if peak_before > 0.0 {
             let gain = math::normalize_gain(peak_before, NORMALIZE_TARGET);
@@ -5823,8 +5985,70 @@ fn finish_single_pass_after_lossy(
         loudness_outcome,
         sfz_default_veltrack_applied_regions,
     } = pre;
+    // stereo_dc 描述立体声母带本身，必须在单声道下混前测。
+    let stereo_dc = stereo_dc_metrics_interleaved(&output.samples);
+    let out_channels = request.output_channels();
+    if out_channels == 1 {
+        let frames = output.samples.len() / MASTER_CHANNELS;
+        let mut mono = Vec::with_capacity(frames);
+        for index in 0..frames {
+            mono.push(
+                (output.samples[index * MASTER_CHANNELS]
+                    + output.samples[index * MASTER_CHANNELS + 1])
+                    * 0.5,
+            );
+        }
+        output.samples = mono;
+        output.digest = RenderOutput::digest_of(&output.samples);
+    }
+    // targetRmsDb 伺服：按交付声道布局口径施加增益，样本峰值上限截断；
+    // 截断/静音导致未达标 ⇒ RENDER_FAILED 响亮失败，不写部分母带。
+    let measured_rms_dbfs = rms_dbfs_of(&output.samples);
+    let mut rms_applied_gain_db = 0.0_f32;
+    let mut rms_gain_bound = "none";
+    if let Some(target) = request.target_rms_db() {
+        let Some(measured) = measured_rms_dbfs else {
+            return Err(
+                fault_json!(render_failed, format!("`targetRmsDb` = {target} dBFS 不可达: 母带为静音 (RMS 不可测), 增益伺服无从施加"), "reason": "rmsTargetMissed",
+                    "targetRmsDb": target,
+                    "measuredRmsDbfs": Value::Null,),
+            );
+        };
+        let wanted_gain_db = target - measured;
+        let peak = math::peak_of(&output.samples);
+        let peak_dbfs = if peak > 0.0 {
+            20.0 * libm::log10f(peak)
+        } else {
+            f32::NEG_INFINITY
+        };
+        let max_gain_db = RMS_SERVO_PEAK_CEILING_DBFS - peak_dbfs;
+        let gain_db = wanted_gain_db.min(max_gain_db);
+        rms_gain_bound = if gain_db < wanted_gain_db {
+            "peakCeiling"
+        } else {
+            "rmsTarget"
+        };
+        if gain_db != 0.0 {
+            math::scale_in_place(&mut output.samples, libm::powf(10.0, gain_db / 20.0));
+            output.digest = RenderOutput::digest_of(&output.samples);
+        }
+        rms_applied_gain_db = gain_db;
+        let achieved = rms_dbfs_of(&output.samples).unwrap_or(f32::NEG_INFINITY);
+        if (achieved - target).abs() > TARGET_RMS_TOLERANCE_DB {
+            return Err(
+                fault_json!(render_failed, format!("`targetRmsDb` = {target} dBFS 未达标: 施加增益 {gain_db:.2} dB 后实测 RMS {achieved:.2} dBFS (峰值上限 {RMS_SERVO_PEAK_CEILING_DBFS} dBFS 截断)"), "reason": "rmsTargetMissed",
+                    "targetRmsDb": target,
+                    "measuredRmsDbfs": measured,
+                    "achievedRmsDbfs": achieved,
+                    "appliedGainDb": gain_db,
+                    "gainBound": rms_gain_bound,
+                    "peakCeilingDbfs": RMS_SERVO_PEAK_CEILING_DBFS,),
+            );
+        }
+    }
     // Optional GUI-parity hot-mix limiter (-0.1 dBTP) when caller sets `autoLimiter: true`.
-    if request.auto_limiter && request.target_lufs().is_none() {
+    if request.auto_limiter && request.target_lufs().is_none() && request.target_rms_db().is_none()
+    {
         let ceiling_db = -0.1_f32;
         let peak = output
             .samples
@@ -5845,13 +6069,15 @@ fn finish_single_pass_after_lossy(
     // Apply lossy headroom attenuation BEFORE receipt measurement so clippedSamples,
     // truePeakDbtp, and integratedLufs reflect the encoded MP3/OGG PCM rather than pre-attenuated samples.
     let mut lossy_headroom_warning: Option<Value> = None;
+    let mut lossy_attenuation_db: Option<f32> = None;
     if yeban_render::lossy::is_lossy(request.format()) {
         let gain = yeban_render::lossy::headroom_gain_for_lossy(
             &output.samples,
-            u16::try_from(MASTER_CHANNELS).unwrap_or(2),
+            u16::try_from(out_channels).unwrap_or(2),
         );
         if gain < 1.0 && gain > 0.0 && gain.is_finite() {
             let attenuation_db = 20.0 * libm::log10f(gain);
+            lossy_attenuation_db = Some(attenuation_db);
             math::scale_in_place(&mut output.samples, gain);
             output.digest = RenderOutput::digest_of(&output.samples);
             lossy_headroom_warning = Some(serde_json::json!({
@@ -5875,8 +6101,8 @@ fn finish_single_pass_after_lossy(
     };
     let normalize_ignored_by_target_lufs_warning =
         normalize_ignored_by_target_lufs_warning(request);
+    let normalize_ignored_by_target_rms_warning = normalize_ignored_by_target_rms_warning(request);
     let peak_after = math::peak_of(&output.samples);
-    let stereo_dc = stereo_dc_metrics_interleaved(&output.samples);
     let clipped_samples = math::clipped_sample_count(&output.samples);
     let true_peak_dbtp = true_peak_dbtp_of_cancellable(sample_rate, &output.samples, cancel);
     // T-FIX-2016184：真峰值测量本身可达数秒，置位时按取消终局返回
@@ -5920,9 +6146,11 @@ fn finish_single_pass_after_lossy(
     .chain(lossy_headroom_warning)
     .chain(normalize_overrides_headroom_warning)
     .chain(normalize_ignored_by_target_lufs_warning)
+    .chain(normalize_ignored_by_target_rms_warning)
     .chain(automation_unsupported_warning(&automation))
     .chain(pitch_exceeds_nyquist_warning(project, sample_rate))
     .chain(dc_phase_warnings(&stereo_dc))
+    .chain(mono_stereo_metrics_warning(out_channels))
     .chain(stereo_balance_hard_pan_warning(project, &source_nodes))
     .collect();
     let loudness = match request.target_lufs() {
@@ -5931,13 +6159,13 @@ fn finish_single_pass_after_lossy(
             receipt.mastering_clipper = request.mastering_clipper();
             receipt
         }
-        None => LoudnessTarget::measure(sample_rate, MASTER_CHANNELS, &output.samples, None),
+        None => LoudnessTarget::measure(sample_rate, out_channels, &output.samples, None),
     };
     if matches!(loudness.verdict, VERDICT_FAIL | VERDICT_UNMEASURABLE) {
         return Err(loudness.failure());
     }
     let dither_skip_samples =
-        render_range.map_or(0, |range| range.start_frame * MASTER_CHANNELS as u64);
+        render_range.map_or(0, |range| range.start_frame * out_channels as u64);
     let (
         bytes,
         container,
@@ -5954,7 +6182,7 @@ fn finish_single_pass_after_lossy(
             request.format(),
             &output.samples,
             sample_rate,
-            u16::try_from(MASTER_CHANNELS).unwrap_or(2),
+            u16::try_from(out_channels).unwrap_or(2),
             settings,
         )
         .map_err(|error| {
@@ -5987,7 +6215,7 @@ fn finish_single_pass_after_lossy(
         let bytes = yeban_render::flac::encode_flac_pcm24(
             &output.samples,
             sample_rate,
-            u16::try_from(MASTER_CHANNELS).unwrap_or(2),
+            u16::try_from(out_channels).unwrap_or(2),
         )
         .map_err(|error| {
             fault_json!(invalid_param, format!("`flac` 编码失败: {error}"), "field": "format",
@@ -6020,6 +6248,7 @@ fn finish_single_pass_after_lossy(
                     true,
                     dither_skip_samples,
                     &request.adm,
+                    out_channels,
                 )?,
                 SampleFormat::Float32 => write_stem_container(
                     &output.samples,
@@ -6027,6 +6256,7 @@ fn finish_single_pass_after_lossy(
                     project,
                     request.format(),
                     dither_skip_samples,
+                    out_channels,
                 )?,
             };
         (
@@ -6056,7 +6286,7 @@ fn finish_single_pass_after_lossy(
         path,
         container,
         sample_rate,
-        channels: MASTER_CHANNELS,
+        channels: out_channels,
         bit_depth,
         frames: output.frames,
         blocks: output.blocks,
@@ -6098,6 +6328,15 @@ fn finish_single_pass_after_lossy(
         normalize_true_peak_trim_db,
         normalize_note,
         loudness,
+        rms: RmsReport {
+            target_rms_db: request.target_rms_db(),
+            measured_rms_dbfs,
+            achieved_rms_dbfs: rms_dbfs_of(&output.samples),
+            applied_gain_db: rms_applied_gain_db,
+            gain_bound: rms_gain_bound,
+            channels: out_channels,
+            lossy_attenuation_db,
+        },
         originator_reference,
         origination_date,
         origination_time,
@@ -6165,6 +6404,8 @@ pub fn track_contributions_with_progress(
         frames: Some(master.frames),
         duration_seconds_bits: None,
         target_lufs_bits: None,
+        target_rms_db_bits: None,
+        channels: 2,
         mastering_clipper_bits: None,
         path: None,
         contributions: false,
@@ -6327,6 +6568,7 @@ fn dbfs(amplitude: f64) -> Option<f64> {
 
 /// `yeban_render_master` / `yeban_render_sfz_wav` 的容器入口：**24-bit 整数 PCM**。
 #[allow(clippy::type_complexity)]
+#[allow(clippy::too_many_arguments)]
 pub(super) fn write_master_container(
     samples: &[f32],
     sample_rate: u32,
@@ -6335,6 +6577,7 @@ pub(super) fn write_master_container(
     with_bext: bool,
     dither_skip_samples: u64,
     adm: &AdmMetadata,
+    channels: usize,
 ) -> Result<
     (
         Vec<u8>,
@@ -6357,6 +6600,7 @@ pub(super) fn write_master_container(
         SampleFormat::Pcm24,
         dither_skip_samples,
         adm,
+        channels,
     )
 }
 
@@ -6368,6 +6612,7 @@ pub(super) fn write_stem_container(
     project: &YebanProjectV1,
     format: &str,
     dither_skip_samples: u64,
+    channels: usize,
 ) -> Result<
     (
         Vec<u8>,
@@ -6390,6 +6635,7 @@ pub(super) fn write_stem_container(
         SampleFormat::Float32,
         dither_skip_samples,
         &AdmMetadata::empty(),
+        channels,
     )
 }
 
@@ -6404,6 +6650,7 @@ fn encode_container_with_format(
     sample_format: SampleFormat,
     dither_skip_samples: u64,
     adm: &AdmMetadata,
+    channels: usize,
 ) -> Result<
     (
         Vec<u8>,
@@ -6435,8 +6682,9 @@ fn encode_container_with_format(
     };
     let coding_history = if with_bext {
         format!(
-            "A=PCM,F={sample_rate},W={},M=stereo,T=Yeban-MCP",
-            sample_format.bit_depth()
+            "A=PCM,F={sample_rate},W={},M={},T=Yeban-MCP",
+            sample_format.bit_depth(),
+            if channels == 1 { "mono" } else { "stereo" }
         )
     } else {
         String::new()
@@ -6455,6 +6703,7 @@ fn encode_container_with_format(
         bext,
         sample_format,
         adm,
+        channels,
     )?;
     Ok((
         bytes,
@@ -6469,6 +6718,7 @@ fn encode_container_with_format(
 }
 
 /// **容器写入器本体**（唯一）：交织 `f32` ⇒ 容器字节（位深/浮点由 [`SampleFormat`] 决定）。
+#[allow(clippy::too_many_arguments)]
 fn encode_interleaved_container(
     samples: &[f32],
     sample_rate: u32,
@@ -6477,14 +6727,15 @@ fn encode_interleaved_container(
     bext: Option<Bext>,
     sample_format: SampleFormat,
     adm: &AdmMetadata,
+    channels: usize,
 ) -> Result<(Vec<u8>, ContainerKind, usize, usize), Fault> {
     let preferred = match format {
         "rf64" => ContainerKind::Rf64,
         "bw64" => ContainerKind::Bw64,
         _ => ContainerKind::Riff,
     };
-    let frames = u64::try_from(samples.len() / MASTER_CHANNELS).unwrap_or(0);
-    let channels = u16::try_from(MASTER_CHANNELS).unwrap_or(u16::MAX);
+    let frames = u64::try_from(samples.len() / channels.max(1)).unwrap_or(0);
+    let channels = u16::try_from(channels).unwrap_or(u16::MAX);
     let container_format = match sample_format {
         SampleFormat::Pcm24 => PcmFormat::integer(channels, sample_rate, sample_format.bit_depth()),
         SampleFormat::Float32 => PcmFormat::float(channels, sample_rate, sample_format.bit_depth()),
@@ -6526,6 +6777,7 @@ pub(super) fn encode_container_without_bext(
         None,
         SampleFormat::Pcm24,
         &AdmMetadata::empty(),
+        MASTER_CHANNELS,
     )?;
     Ok((bytes, header_bytes, payload_bytes))
 }

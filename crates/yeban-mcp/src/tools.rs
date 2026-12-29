@@ -888,6 +888,18 @@ const RENDER_MASTER_PARAMS: &[ParamSpec] = &[
         "响度目标 (LUFS, ITU-R BS.1770-4 门限积分; 闭区间 [−70, 0])。给了就**施加增益**去够它: 与 CLI `--loudness-target` 同一份伺服 (增益 = 目标 − 实测, 真峰值上限 −1.0 dBTP), 施加后按 ±0.5 LU 容差复测判定; 结果在 `data.loudness`。已达标时增益恒为 0、产物逐字节不变。施加后仍未达标 ⇒ `RENDER_FAILED`。不给则只报实测读数。先降 crest 再补增益见 `masteringClipper`",
     ),
     param(
+        "targetRmsDb",
+        "number",
+        false,
+        "RMS 目标 (dBFS, 闭区间 [−60, 0])。给了就**施加增益**使交付信号 RMS 够它: 口径 = 交付声道布局全样本 RMS (channels=1 时为下混后单声道), 样本峰值上限 −1.0 dBFS 截断, 施加后按 ±0.5 dB 容差复测判定, 结果在 `data.rms`; 截断/静音未达标 ⇒ `RENDER_FAILED`。与 `targetLufs` **互斥** (同给 ⇒ `INVALID_PARAMETER_RANGE`); 与 `normalize` 同给时 normalize 被覆盖并报 warning。不给则只在 `data.rms` 报实测 RMS",
+    ),
+    param(
+        "channels",
+        "integer",
+        false,
+        "交付声道数: `2` = 立体声 (缺省, 与旧行为逐字节一致); `1` = `(L+R)/2` 下混单声道导出 (帧数不变, 容器 fmt 声道数=1)。其它值 ⇒ `INVALID_PARAMETER_RANGE` 并给出 accepted [1, 2]",
+    ),
+    param(
         "masteringClipper",
         "object",
         false,

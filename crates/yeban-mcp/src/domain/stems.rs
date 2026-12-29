@@ -2568,6 +2568,8 @@ fn stem_render_request(
         frames,
         duration_seconds_bits: None,
         target_lufs_bits: None,
+        target_rms_db_bits: None,
+        channels: 2,
         mastering_clipper_bits: None,
         path,
         contributions: false,

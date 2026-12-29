@@ -9409,6 +9409,7 @@ fn plan_render_sfz_wav(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> 
             false,
             0,
             &render::AdmMetadata::empty(),
+            render::MASTER_CHANNELS,
         )?;
     let path = request.path.clone();
     Ok(Plan::RenderSfzWav {

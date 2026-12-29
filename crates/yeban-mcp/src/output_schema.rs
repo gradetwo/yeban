@@ -359,7 +359,7 @@ const PROPOSAL_WARNING_CODES: [&str; 9] = [
 
 /// `data.warnings[].code` 的逐工具子集（母带）。七条来源 `clipping_warning` +
 /// ⭐ ADR 4148：`sidechainEdgeSkipped` —— 被渲染跳过的侧链边逐条点名（含原因线名）。
-const RENDER_WARNING_CODES: [&str; 24] = [
+const RENDER_WARNING_CODES: [&str; 25] = [
     "dcOffsetDetected",
     "drumNotesUnmapped",
     "exportClipping",
@@ -371,6 +371,7 @@ const RENDER_WARNING_CODES: [&str; 24] = [
     "masterBusMuted",
     "masterBusSoloIgnored",
     "masterFaderAboveUnity",
+    "monoStereoMetricsPreDownmix",
     "missingAudioAssets",
     "normalizeTruePeakUnverified",
     "parameterClamped",
@@ -791,6 +792,7 @@ fn render_request_roster() -> Value {
         ("startTick", json!({"type": ["integer", "null"]})),
         ("endTick", json!({"type": ["integer", "null"]})),
         ("targetLufs", json!({"type": ["number", "null"]})),
+        ("targetRmsDb", json!({"type": ["number", "null"]})),
         ("masteringClipper", mastering_clipper_roster()),
         ("targetToleranceLu", json!({"type": ["number", "null"]})),
         ("truePeakCeilingDbtp", json!({"type": ["number", "null"]})),
@@ -2137,6 +2139,23 @@ fn query_engine_state() -> Value {
     ))
 }
 
+/// `data.rms` —— RMS 实测与 `targetRmsDb` 判定（恒发）。
+#[must_use]
+fn rms_roster() -> Value {
+    roster(&[
+        ("targetRmsDb", json!({"type": ["number", "null"]})),
+        ("measuredRmsDbfs", json!({"type": ["number", "null"]})),
+        ("achievedRmsDbfs", json!({"type": ["number", "null"]})),
+        ("appliedGainDb", json!({"type": "number"})),
+        ("gainBound", json!({"type": "string"})),
+        ("peakCeilingDbfs", json!({"type": "number"})),
+        ("toleranceDb", json!({"type": "number"})),
+        ("channels", json!({"type": "integer"})),
+        ("lossyAttenuationDb", json!({"type": ["number", "null"]})),
+        ("basis", json!({"type": "string"})),
+    ])
+}
+
 /// `yeban_render_master` 的成功响应 `data`（全部是**实测**数字）。
 fn render_master() -> Value {
     let mut schema = finish(
@@ -2180,6 +2199,7 @@ fn render_master() -> Value {
             "summary",
             "normalize",
             "loudness",
+            "rms",
             "atomic",
             "strategy",
             "dither",
@@ -2242,6 +2262,7 @@ fn render_master() -> Value {
         && let Some(Value::Object(properties)) = map.get_mut("properties")
     {
         properties.insert("latency".to_owned(), json!({ "type": "object" }));
+        properties.insert("rms".to_owned(), rms_roster());
         properties.insert(
             "summary".to_owned(),
             json!({
