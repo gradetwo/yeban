@@ -2,6 +2,7 @@
 
 use crate::math::finite_or_zero;
 use crate::math::flush_denormal;
+use crate::smoothing::ParamSmoother;
 
 /// 允许的最低梳状频率，它决定缓冲区大小：96 kHz 下 30 Hz 的梳需要 3200 个样本。
 pub const MIN_FREQ_HZ: f32 = 30.0;
@@ -106,6 +107,9 @@ pub struct CombFilter {
     cached_out_gain: f32,
     cached_ceiling_db_bits: u32,
     cached_ceiling: f32,
+    mix_smooth: ParamSmoother,
+    out_gain_smooth: ParamSmoother,
+    mix_primed: bool,
 }
 
 impl CombFilter {
@@ -129,6 +133,9 @@ impl CombFilter {
             cached_out_gain: 1.0,
             cached_ceiling_db_bits: 0.0_f32.to_bits(),
             cached_ceiling: 1.0,
+            mix_smooth: ParamSmoother::const_with_value(0.0),
+            out_gain_smooth: ParamSmoother::const_with_value(1.0),
+            mix_primed: false,
         }
     }
 
@@ -149,6 +156,9 @@ impl CombFilter {
         self.damp_state = 0.0;
         self.dc = 0.0;
         self.delay_smooth = self.delay_exact;
+        self.mix_smooth.set_sample_rate(sample_rate);
+        self.out_gain_smooth.set_sample_rate(sample_rate);
+        self.mix_primed = false;
         self.idle_silent = true;
     }
 
@@ -159,6 +169,7 @@ impl CombFilter {
         self.index = 0;
         self.damp_state = 0.0;
         self.dc = 0.0;
+        self.mix_primed = false;
         self.idle_silent = true;
     }
 
@@ -194,6 +205,8 @@ impl CombFilter {
         let max_exact = (self.buf.len().saturating_sub(3)).max(2) as f32;
         self.delay_exact = (period - damp_delay).clamp(2.0, max_exact);
         self.delay_smooth_coeff = 1.0 - libm::expf(-1.0 / (0.005 * sample_rate));
+        self.mix_smooth.set_sample_rate(sample_rate);
+        self.out_gain_smooth.set_sample_rate(sample_rate);
         if !self.delay_initialized || self.idle_silent {
             self.delay_smooth = self.delay_exact;
             self.delay_initialized = true;
@@ -340,11 +353,14 @@ impl CombFilter {
         output_db: f32,
         ceiling_db: f32,
     ) {
-        if !self.is_prepared() || samples.is_empty() || mix <= 1e-6 {
+        if !self.is_prepared() || samples.is_empty() {
             return;
         }
-        let mix = mix.clamp(0.0, 1.0);
-        let dry = 1.0 - mix;
+        let mix = if mix.is_finite() {
+            mix.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
         let output_db = if output_db.is_finite() {
             output_db.clamp(-24.0, 24.0)
         } else {
@@ -373,7 +389,20 @@ impl CombFilter {
                 libm::powf(10.0, ceiling_db * 0.05)
             };
         }
+        if !self.mix_primed || self.idle_silent {
+            self.mix_smooth.snap_to(mix);
+            self.out_gain_smooth.snap_to(self.cached_out_gain);
+        } else {
+            self.mix_smooth.set_target(mix);
+            self.out_gain_smooth.set_target(self.cached_out_gain);
+        }
+        self.mix_primed = true;
+        if mix <= 1e-6 && self.mix_smooth.is_settled() {
+            return;
+        }
+        let dry = 1.0 - mix;
         let out_gain = self.cached_out_gain;
+        let gain_settled = self.mix_smooth.is_settled() && self.out_gain_smooth.is_settled();
         let ceiling = self.cached_ceiling;
         if self.idle_silent {
             if samples.iter().all(|&s| s.to_bits() == 0) {
@@ -430,7 +459,13 @@ impl CombFilter {
                 if read >= capacity {
                     read = 0;
                 }
-                *slot = ((sample * dry + delayed * mix) * out_gain).clamp(-ceiling, ceiling);
+                let (cur_dry, cur_mix, cur_out) = if gain_settled {
+                    (dry, mix, out_gain)
+                } else {
+                    let m = self.mix_smooth.process();
+                    (1.0 - m, m, self.out_gain_smooth.process())
+                };
+                *slot = ((sample * cur_dry + delayed * cur_mix) * cur_out).clamp(-ceiling, ceiling);
             }
         } else {
             for slot in samples.iter_mut() {
@@ -460,7 +495,13 @@ impl CombFilter {
                 if index >= capacity {
                     index = 0;
                 }
-                *slot = ((sample * dry + delayed * mix) * out_gain).clamp(-ceiling, ceiling);
+                let (cur_dry, cur_mix, cur_out) = if gain_settled {
+                    (dry, mix, out_gain)
+                } else {
+                    let m = self.mix_smooth.process();
+                    (1.0 - m, m, self.out_gain_smooth.process())
+                };
+                *slot = ((sample * cur_dry + delayed * cur_mix) * cur_out).clamp(-ceiling, ceiling);
             }
         }
         self.delay_smooth = delay_cur;
@@ -602,6 +643,29 @@ mod fractional_tests {
         assert!(
             rms_bnd < rms_int * 2.5 + 1e-4,
             "扫频块边界不应出现阶跃咔哒：rms_bnd={rms_bnd:.5}, rms_int={rms_int:.5}"
+        );
+    }
+
+    #[test]
+    fn live_mix_and_output_step_is_smoothed() {
+        let sr = 48_000.0;
+        let mut c = CombFilter::new();
+        c.prepare(sr);
+        c.tune(sr, 440.0, 0.5);
+        let mut b1: Vec<f32> = (0..512)
+            .map(|i| 0.35 * libm::sinf(core::f32::consts::TAU * 220.0 * i as f32 / sr))
+            .collect();
+        c.process_in_place_mix(&mut b1, 0.2, -6.0, 0.0);
+        let last_before = b1[511];
+
+        let mut b2: Vec<f32> = (512..1024)
+            .map(|i| 0.35 * libm::sinf(core::f32::consts::TAU * 220.0 * i as f32 / sr))
+            .collect();
+        c.process_in_place_mix(&mut b2, 1.0, 6.0, 0.0);
+        let boundary_jump = (b2[0] - last_before).abs();
+        assert!(
+            boundary_jump < 0.05,
+            "live comb mix/output_db step should be smoothed without click: jump={boundary_jump:.5}"
         );
     }
 }

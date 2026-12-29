@@ -9,6 +9,7 @@
 #![forbid(unsafe_code)]
 
 use crate::math::{db_to_gain, flush_denormal};
+use crate::smoothing::ParamSmoother;
 
 /// `10 * log10(2)`，与 `crate::math::gain_to_db`（`6.020_6 * log2f`）同口径，省去逐样本 `sqrtf`。
 const DB_PER_POWER_OCTAVE: f32 = 3.010_3;
@@ -181,6 +182,9 @@ pub struct VocalRider {
     attack_coeff: f32,
     release_coeff: f32,
     output_gain: f32,
+    mix_smooth: ParamSmoother,
+    out_gain_smooth: ParamSmoother,
+    params_primed: bool,
     ceiling_gain: f32,
     /// 零延迟立体声联动峰值天花板包络（替代硬截幅，防止人声嘶喊触顶时产生数字削波失真）。
     ceil_env: f32,
@@ -223,6 +227,9 @@ impl VocalRider {
             attack_coeff: 0.0,
             release_coeff: 0.0,
             output_gain: 1.0,
+            mix_smooth: ParamSmoother::const_with_value(VocalRiderParams::DEFAULT.mix),
+            out_gain_smooth: ParamSmoother::const_with_value(1.0),
+            params_primed: false,
             ceiling_gain: 1.0,
             ceil_env: 0.0,
             ceil_hold_left: 0,
@@ -246,6 +253,8 @@ impl VocalRider {
         // 峰值天花板保护：1.5 ms 保持 + 30 ms 平滑释放
         self.ceil_hold_samples = libm::roundf(0.001_5 * self.sample_rate).max(1.0) as u32;
         self.ceil_release_coeff = libm::expf(-1.0 / (0.030 * self.sample_rate));
+        self.mix_smooth.set_sample_rate(self.sample_rate);
+        self.out_gain_smooth.set_sample_rate(self.sample_rate);
     }
 
     /// 更新采样率（零堆分配，适用于实时池复用）。
@@ -286,6 +295,13 @@ impl VocalRider {
         self.attack_coeff = 1.0 - libm::expf(-1.0 / (attack_s * self.sample_rate));
         self.release_coeff = 1.0 - libm::expf(-1.0 / (release_s * self.sample_rate));
         self.output_gain = db_to_gain(p.output_db);
+        if self.params_primed {
+            self.mix_smooth.set_target(p.mix);
+            self.out_gain_smooth.set_target(self.output_gain);
+        } else {
+            self.mix_smooth.snap_to(p.mix);
+            self.out_gain_smooth.snap_to(self.output_gain);
+        }
         self.ceiling_gain = db_to_gain(p.ceiling_db);
         let gate_lo_lin = db_to_gain(p.gate_db - 3.0) * (1.0 - 1.0e-5);
         self.gate_lo_sq_guard = gate_lo_lin * gate_lo_lin;
@@ -323,6 +339,9 @@ impl VocalRider {
         self.last_ride_gain_lin = 1.0;
         self.ceil_env = 0.0;
         self.ceil_hold_left = 0;
+        self.params_primed = false;
+        self.mix_smooth.snap_to(self.params.mix);
+        self.out_gain_smooth.snap_to(self.output_gain);
     }
 
     /// 仅推进侧链检波与推子包络（供 `process_stereo` 与离线 `bake_volume_automation` 共用）。
@@ -380,20 +399,30 @@ impl VocalRider {
         let dry_r = self.delay_r[read_idx];
         self.delay_write = (write + 1) & mask;
 
-        // 6. 应用骑乘增益 + 输出微调 + 干湿混合（全干或推子归零时免 exp2f）
-        let mix = self.params.mix;
-        if mix == 0.0 {
+        // 6. 应用骑乘增益 + 输出微调 + 干湿混合（全干或推子归零时免 exp2f；live 阶跃经 5 ms 平滑）
+        self.params_primed = true;
+        let mix = if self.mix_smooth.is_settled() {
+            self.params.mix
+        } else {
+            self.mix_smooth.process()
+        };
+        let out_gain = if self.out_gain_smooth.is_settled() {
+            self.output_gain
+        } else {
+            self.out_gain_smooth.process()
+        };
+        if mix <= 1e-6 && self.mix_smooth.is_settled() {
             return (dry_l, dry_r);
         }
         let gain = if self.ride_gain_db == 0.0 {
-            self.output_gain
+            out_gain
         } else {
             let bits = self.ride_gain_db.to_bits();
             if bits != self.last_ride_gain_db_bits {
                 self.last_ride_gain_db_bits = bits;
                 self.last_ride_gain_lin = db_to_gain(self.ride_gain_db);
             }
-            self.last_ride_gain_lin * self.output_gain
+            self.last_ride_gain_lin * out_gain
         };
         let effective_gain = (1.0 - mix) + gain * mix;
         let ceil = self.ceiling_gain;
@@ -754,6 +783,36 @@ mod tests {
         assert!(
             ratio_db < -40.0,
             "包络天花板限幅应消除硬削波三次谐波：3rd/1st={ratio_db:.1} dB"
+        );
+    }
+
+    #[test]
+    fn live_mix_and_output_step_is_smoothed() {
+        let sr = 48_000.0;
+        let mut rider = VocalRider::new(sr);
+        let mut p = VocalRiderParams {
+            enabled: true,
+            lookahead_ms: 0.0,
+            mix: 0.0,
+            output_db: -6.0,
+            ..VocalRiderParams::DEFAULT
+        };
+        rider.set_params(p);
+        let mut l1 = vec![0.35_f32; 512];
+        let mut r1 = l1.clone();
+        rider.process_block(&mut l1, &mut r1);
+        let last_before = l1[511];
+
+        p.mix = 1.0;
+        p.output_db = 6.0;
+        rider.set_params(p);
+        let mut l2 = vec![0.35_f32; 512];
+        let mut r2 = l2.clone();
+        rider.process_block(&mut l2, &mut r2);
+        let boundary_jump = (l2[0] - last_before).abs();
+        assert!(
+            boundary_jump < 0.05,
+            "live mix/output_db step should be smoothed without click: jump={boundary_jump:.5}"
         );
     }
 }

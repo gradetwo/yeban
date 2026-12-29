@@ -6,6 +6,7 @@
 //! - 纯 `libm` 数学、零堆分配、实时安全。
 
 use crate::math::flush_denormal;
+use crate::smoothing::ParamSmoother;
 
 /// 多段压缩参数的定义域与缺省（**唯一事实源**，T-FIX-2019995）。
 ///
@@ -454,6 +455,8 @@ pub struct MultibandComp {
     rel: f32,
     slope: [f32; 3],
     makeup: [f32; 3],
+    makeup_smooth: [ParamSmoother; 3],
+    mix_smooth: ParamSmoother,
     thresh_lin_guard: [f32; 3],
     solo_gain: [f32; 3],
     solo_step: f32,
@@ -484,11 +487,21 @@ impl MultibandComp {
             rel: 0.0,
             slope: [0.0; 3],
             makeup: [1.0; 3],
+            makeup_smooth: [
+                ParamSmoother::const_with_value(1.0),
+                ParamSmoother::const_with_value(1.0),
+                ParamSmoother::const_with_value(1.0),
+            ],
+            mix_smooth: ParamSmoother::const_with_value(MultibandCompParams::DEFAULT.mix),
             thresh_lin_guard: [0.0; 3],
             solo_gain: [1.0; 3],
             solo_step: 1.0 / (0.005 * sr).max(1.0),
             has_processed: false,
         };
+        s.mix_smooth.set_sample_rate(sr);
+        for sm in &mut s.makeup_smooth {
+            sm.set_sample_rate(sr);
+        }
         s.update_cached_coeffs();
         s.update_crossovers();
         s
@@ -504,6 +517,10 @@ impl MultibandComp {
             self.last_sc_lo_bits = 0;
             self.last_sc_hi_bits = 0;
             self.solo_step = 1.0 / (0.005 * sr).max(1.0);
+            self.mix_smooth.set_sample_rate(sr);
+            for sm in &mut self.makeup_smooth {
+                sm.set_sample_rate(sr);
+            }
             self.update_cached_coeffs();
             self.update_crossovers();
         }
@@ -538,6 +555,17 @@ impl MultibandComp {
             db_to_lin(self.params.mid_gain_db),
             db_to_lin(self.params.high_gain_db),
         ];
+        if self.has_processed {
+            self.mix_smooth.set_target(self.params.mix);
+            for b in 0..3 {
+                self.makeup_smooth[b].set_target(self.makeup[b]);
+            }
+        } else {
+            self.mix_smooth.snap_to(self.params.mix);
+            for b in 0..3 {
+                self.makeup_smooth[b].snap_to(self.makeup[b]);
+            }
+        }
         self.thresh_lin_guard = [
             db_to_lin(self.params.low_threshold_db) * (1.0 - 1.0e-6),
             db_to_lin(self.params.mid_threshold_db) * (1.0 - 1.0e-6),
@@ -594,6 +622,18 @@ impl MultibandComp {
             if solo == 0 || solo == 3 { 1.0 } else { 0.0 },
         ];
         self.has_processed = false;
+        self.mix_smooth.snap_to(self.params.mix);
+        for b in 0..3 {
+            self.makeup_smooth[b].snap_to(self.makeup[b]);
+        }
+    }
+
+    #[inline]
+    fn has_active_smoothers(&self) -> bool {
+        !self.mix_smooth.is_settled()
+            || !self.makeup_smooth[0].is_settled()
+            || !self.makeup_smooth[1].is_settled()
+            || !self.makeup_smooth[2].is_settled()
     }
 
     fn update_crossovers(&mut self) {
@@ -670,12 +710,13 @@ impl MultibandComp {
         key: Option<(&[f32], &[f32])>,
         band_mask: u8,
     ) {
-        if !self.params.is_active() {
-            self.band_gr_db = [0.0; 3];
-            return;
-        }
         let frames = left.len().min(right.len());
         if frames == 0 {
+            return;
+        }
+        self.has_processed = true;
+        if !self.params.is_active() && !self.has_active_smoothers() {
+            self.band_gr_db = [0.0; 3];
             return;
         }
         if let Some((kl, kr)) = key {
@@ -719,6 +760,10 @@ impl MultibandComp {
         let thresh_lin_guard = self.thresh_lin_guard;
         let slope = self.slope;
         let makeup = self.makeup;
+        let makeup_settled = self.makeup_smooth[0].is_settled()
+            && self.makeup_smooth[1].is_settled()
+            && self.makeup_smooth[2].is_settled();
+        let mix_settled = self.mix_smooth.is_settled();
         let mix = self.params.mix;
         let dry = 1.0 - mix;
         let solo = self.params.solo_band;
@@ -823,6 +868,11 @@ impl MultibandComp {
                     rel * prev_env + one_minus_rel * det
                 });
                 env[b] = e;
+                let band_makeup = if makeup_settled {
+                    makeup[b]
+                } else {
+                    self.makeup_smooth[b].process()
+                };
                 let (gr_db, g) = if band_active[b] && e > 1.0e-7 && e >= thresh_lin_guard[b] {
                     let db = crate::math::gain_to_db(e);
                     let over = db - thresh[b];
@@ -838,12 +888,12 @@ impl MultibandComp {
                             0.0
                         };
                         let reduction = ratio_red.min(duck_red);
-                        (reduction, crate::math::db_to_gain(reduction) * makeup[b])
+                        (reduction, crate::math::db_to_gain(reduction) * band_makeup)
                     } else {
-                        (0.0, makeup[b])
+                        (0.0, band_makeup)
                     }
                 } else {
-                    (0.0, makeup[b])
+                    (0.0, band_makeup)
                 };
                 band_gr_db[b] = gr_db;
                 let gr_pos = (-gr_db).max(0.0);
@@ -868,8 +918,14 @@ impl MultibandComp {
                     sum_r += br * wg;
                 }
             }
-            left[idx] = in_l * dry + sum_l * mix;
-            right[idx] = in_r * dry + sum_r * mix;
+            let (cur_mix, cur_dry) = if mix_settled {
+                (mix, dry)
+            } else {
+                let m = self.mix_smooth.process();
+                (m, 1.0 - m)
+            };
+            left[idx] = in_l * cur_dry + sum_l * cur_mix;
+            right[idx] = in_r * cur_dry + sum_r * cur_mix;
         }
 
         self.env = env;
@@ -880,7 +936,11 @@ impl MultibandComp {
 
     /// 原地处理单声道块。
     pub fn process_mono(&mut self, mono: &mut [f32]) {
-        if !self.params.is_active() {
+        if mono.is_empty() {
+            return;
+        }
+        self.has_processed = true;
+        if !self.params.is_active() && !self.has_active_smoothers() {
             return;
         }
         let mut scratch = [0.0f32; 256];
@@ -900,7 +960,11 @@ impl MultibandComp {
         key: &[f32],
         sidechain_low_only: bool,
     ) {
-        if !self.params.is_active() {
+        if mono.is_empty() {
+            return;
+        }
+        self.has_processed = true;
+        if !self.params.is_active() && !self.has_active_smoothers() {
             self.band_gr_db = [0.0; 3];
             return;
         }
@@ -1181,5 +1245,37 @@ mod tests {
                 "solo_band -> {band} switch produced click discontinuity d2={d2:.5} (steady={steady_max_d2:.5})"
             );
         }
+    }
+
+    #[test]
+    fn live_mix_and_makeup_step_is_smoothed() {
+        let sr = 48_000.0;
+        let mut mb = MultibandComp::new(sr);
+        let mut p = MultibandCompParams {
+            mix: 0.0,
+            low_gain_db: 0.0,
+            mid_gain_db: 0.0,
+            high_gain_db: 0.0,
+            ..MultibandCompParams::DEFAULT
+        };
+        mb.set_params(p);
+        let mut l1 = vec![0.35_f32; 512];
+        let mut r1 = l1.clone();
+        mb.process_stereo(&mut l1, &mut r1);
+        let last_before = l1[511];
+
+        p.mix = 1.0;
+        p.low_gain_db = 6.0;
+        p.mid_gain_db = 6.0;
+        p.high_gain_db = 6.0;
+        mb.set_params(p);
+        let mut l2 = vec![0.35_f32; 512];
+        let mut r2 = l2.clone();
+        mb.process_stereo(&mut l2, &mut r2);
+        let boundary_jump = (l2[0] - last_before).abs();
+        assert!(
+            boundary_jump < 0.05,
+            "live mix/makeup step should be smoothed without click: jump={boundary_jump:.5}"
+        );
     }
 }

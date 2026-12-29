@@ -12,6 +12,7 @@
 //! - 纯 `libm` 数学、零堆分配、0 帧额外延迟、实时安全。
 
 use crate::math::flush_denormal;
+use crate::smoothing::ParamSmoother;
 
 /// 内置箱体 FIR 抽头数（128 抽头 ≈ 2.67 ms @ 48 kHz，足以精确刻画箱体谐振与纸盆滚降且零额外延迟）。
 pub const CAB_IR_TAPS: usize = 128;
@@ -372,6 +373,9 @@ pub struct AmpCab {
     prev_r: f32,
     sag_env: f32,
     out_gain: f32,
+    mix_smooth: ParamSmoother,
+    out_gain_smooth: ParamSmoother,
+    params_primed: bool,
     ceiling_gain: f32,
     sag_rel: f32,
     dc_a: f32,
@@ -384,6 +388,11 @@ impl AmpCab {
     #[must_use]
     pub fn new(sample_rate: f32) -> Self {
         let sr = sanitise_sr(sample_rate);
+        let default_out_gain = libm::powf(10.0, AmpCabParams::DEFAULT.output_db / 20.0);
+        let mut mix_smooth = ParamSmoother::const_with_value(AmpCabParams::DEFAULT.mix);
+        mix_smooth.set_sample_rate(sr);
+        let mut out_gain_smooth = ParamSmoother::const_with_value(default_out_gain);
+        out_gain_smooth.set_sample_rate(sr);
         Self {
             sample_rate: sr,
             params: AmpCabParams::DEFAULT,
@@ -403,7 +412,10 @@ impl AmpCab {
             prev_l: 0.0,
             prev_r: 0.0,
             sag_env: 0.0,
-            out_gain: libm::powf(10.0, AmpCabParams::DEFAULT.output_db / 20.0),
+            out_gain: default_out_gain,
+            mix_smooth,
+            out_gain_smooth,
+            params_primed: false,
             ceiling_gain: libm::powf(10.0, AmpCabParams::DEFAULT.ceiling_db / 20.0),
             sag_rel: libm::expf(-1.0 / (0.065 * sr).max(1.0)),
             dc_a: libm::expf(-core::f32::consts::TAU * 35.0 / sr),
@@ -417,6 +429,8 @@ impl AmpCab {
         let sr = sanitise_sr(sample_rate);
         if sr.to_bits() != self.sample_rate.to_bits() {
             self.sample_rate = sr;
+            self.mix_smooth.set_sample_rate(sr);
+            self.out_gain_smooth.set_sample_rate(sr);
             self.sag_rel = libm::expf(-1.0 / (0.065 * sr).max(1.0));
             self.dc_a = libm::expf(-core::f32::consts::TAU * 35.0 / sr);
             self.last_tone_key = [u32::MAX; 4];
@@ -432,6 +446,13 @@ impl AmpCab {
     pub fn set_params(&mut self, params: AmpCabParams) {
         self.params = params.sanitised();
         self.out_gain = libm::powf(10.0, self.params.output_db / 20.0);
+        if self.params_primed {
+            self.mix_smooth.set_target(self.params.mix);
+            self.out_gain_smooth.set_target(self.out_gain);
+        } else {
+            self.mix_smooth.snap_to(self.params.mix);
+            self.out_gain_smooth.snap_to(self.out_gain);
+        }
         self.ceiling_gain = libm::powf(10.0, self.params.ceiling_db / 20.0);
         if !self.custom_ir && self.params.cab_model != self.last_cab {
             self.cab_ir = bake_cab_ir(self.params.cab_model, self.sample_rate);
@@ -505,6 +526,9 @@ impl AmpCab {
         self.prev_l = 0.0;
         self.prev_r = 0.0;
         self.sag_env = 0.0;
+        self.params_primed = false;
+        self.mix_smooth.snap_to(self.params.mix);
+        self.out_gain_smooth.snap_to(self.out_gain);
     }
 
     fn update_tone(&mut self) {
@@ -528,11 +552,16 @@ impl AmpCab {
 
     /// 原地处理立体声块。
     pub fn process_stereo(&mut self, left: &mut [f32], right: &mut [f32]) {
-        if !self.params.is_active() && !(self.custom_ir && self.params.mix > 0.0) {
-            return;
-        }
         let frames = left.len().min(right.len());
         if frames == 0 {
+            return;
+        }
+        self.params_primed = true;
+        let smoothers_active = !self.mix_smooth.is_settled() || !self.out_gain_smooth.is_settled();
+        if !self.params.is_active()
+            && !(self.custom_ir && self.params.mix > 0.0)
+            && !smoothers_active
+        {
             return;
         }
         let drive = self.params.drive;
@@ -632,8 +661,15 @@ impl AmpCab {
                 tr = acc_r;
             }
 
-            *l_slot = (in_l * dry + tl * wet_gain).clamp(-ceiling, ceiling);
-            *r_slot = (in_r * dry + tr * wet_gain).clamp(-ceiling, ceiling);
+            let (cur_dry, cur_wet) = if smoothers_active {
+                let m = self.mix_smooth.process();
+                let og = self.out_gain_smooth.process();
+                (1.0 - m, og * m)
+            } else {
+                (dry, wet_gain)
+            };
+            *l_slot = (in_l * cur_dry + tl * cur_wet).clamp(-ceiling, ceiling);
+            *r_slot = (in_r * cur_dry + tr * cur_wet).clamp(-ceiling, ceiling);
         }
 
         self.sag_env = sag_env;
@@ -646,7 +682,15 @@ impl AmpCab {
 
     /// 原地处理单声道块。
     pub fn process_mono(&mut self, mono: &mut [f32]) {
-        if !self.params.is_active() && !(self.custom_ir && self.params.mix > 0.0) {
+        if mono.is_empty() {
+            return;
+        }
+        self.params_primed = true;
+        let smoothers_active = !self.mix_smooth.is_settled() || !self.out_gain_smooth.is_settled();
+        if !self.params.is_active()
+            && !(self.custom_ir && self.params.mix > 0.0)
+            && !smoothers_active
+        {
             return;
         }
         let mut scratch = [0.0f32; 256];
@@ -818,5 +862,35 @@ mod tests {
                 "{model:?} passband peak on -6 dBFS sine should stay near unity, got {peak:.3}"
             );
         }
+    }
+
+    #[test]
+    fn live_mix_and_output_step_is_smoothed() {
+        let sr = 48_000.0;
+        let mut amp = AmpCab::new(sr);
+        let mut p = AmpCabParams {
+            drive: 0.4,
+            cab_model: CabModel::Bypass,
+            mix: 0.2,
+            output_db: -6.0,
+            ..AmpCabParams::DEFAULT
+        };
+        amp.set_params(p);
+        let mut l1 = vec![0.4_f32; 512];
+        let mut r1 = l1.clone();
+        amp.process_stereo(&mut l1, &mut r1);
+        let last_before = l1[511];
+
+        p.mix = 1.0;
+        p.output_db = 6.0;
+        amp.set_params(p);
+        let mut l2 = vec![0.4_f32; 512];
+        let mut r2 = l2.clone();
+        amp.process_stereo(&mut l2, &mut r2);
+        let boundary_jump = (l2[0] - last_before).abs();
+        assert!(
+            boundary_jump < 0.05,
+            "live mix/output_db step should be smoothed without click: jump={boundary_jump:.5}"
+        );
     }
 }

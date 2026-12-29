@@ -10,6 +10,7 @@
 #![forbid(unsafe_code)]
 
 use crate::math::{db_to_gain, flush_denormal, hermite4, semitone_ratio};
+use crate::smoothing::ParamSmoother;
 
 /// 最小/最大半音移调范围。
 pub const MIN_PITCH_ST: f32 = -12.0;
@@ -295,6 +296,9 @@ pub struct VocalShifter {
     dc_prev_in_r: f32,
     dc_prev_out_r: f32,
     output_gain: f32,
+    mix_smooth: ParamSmoother,
+    out_gain_smooth: ParamSmoother,
+    params_primed: bool,
     ceiling_gain: f32,
     drive_active: bool,
     drive_pre: f32,
@@ -387,6 +391,9 @@ impl VocalShifter {
             dc_prev_in_r: 0.0,
             dc_prev_out_r: 0.0,
             output_gain: 1.0,
+            mix_smooth: ParamSmoother::const_with_value(VocalShifterParams::DEFAULT.mix),
+            out_gain_smooth: ParamSmoother::const_with_value(1.0),
+            params_primed: false,
             ceiling_gain: 1.0,
             drive_active: false,
             drive_pre: 1.0,
@@ -399,6 +406,8 @@ impl VocalShifter {
             sub_tilt: 1.0,
             formant_map: [(0, 0, 0.0, 1.0); FORMANT_BANDS],
         };
+        s.mix_smooth.set_sample_rate(sr);
+        s.out_gain_smooth.set_sample_rate(sr);
         s.set_params(VocalShifterParams::DEFAULT);
         s
     }
@@ -427,6 +436,8 @@ impl VocalShifter {
         self.env_alpha = 1.0 - libm::expf(-1.0 / (0.008 * sr));
         self.gain_alpha = 1.0 - libm::expf(-1.0 / (0.006 * sr));
         self.rms_alpha = 1.0 - libm::expf(-1.0 / (0.018 * sr));
+        self.mix_smooth.set_sample_rate(sr);
+        self.out_gain_smooth.set_sample_rate(sr);
         self.set_params(self.params);
     }
 
@@ -439,6 +450,13 @@ impl VocalShifter {
         // 延迟指针相对写指针的推进速度：(1 - pitch_ratio) / grain_frames
         self.phase_inc = (1.0 - pitch_ratio) / self.grain_frames;
         self.output_gain = db_to_gain(p.output_db);
+        if self.params_primed {
+            self.mix_smooth.set_target(p.mix);
+            self.out_gain_smooth.set_target(self.output_gain);
+        } else {
+            self.mix_smooth.snap_to(p.mix);
+            self.out_gain_smooth.snap_to(self.output_gain);
+        }
         self.ceiling_gain = db_to_gain(p.ceiling_db);
         self.drive_active = p.drive > 1e-4;
         if !self.drive_active {
@@ -557,6 +575,9 @@ impl VocalShifter {
         self.dc_prev_out_l = 0.0;
         self.dc_prev_in_r = 0.0;
         self.dc_prev_out_r = 0.0;
+        self.params_primed = false;
+        self.mix_smooth.snap_to(self.params.mix);
+        self.out_gain_smooth.snap_to(self.output_gain);
     }
 
     /// SOLA 互相关相位对齐：在抽头回绕（Hann 窗权重为 0）瞬间，搜索 `0..=max_lag` 偏移，
@@ -837,12 +858,22 @@ impl VocalShifter {
             (pit_l, pit_r)
         };
 
-        // 3. 电子管驱动 + 输出增益 + 干湿混合（全干时免 tanhf）
-        let mix = self.params.mix;
-        if mix == 0.0 {
+        // 3. 电子管驱动 + 输出增益 + 干湿混合（全干时免 tanhf；live 阶跃经 5 ms 平滑）
+        self.params_primed = true;
+        let mix = if self.mix_smooth.is_settled() {
+            self.params.mix
+        } else {
+            self.mix_smooth.process()
+        };
+        let out_gain = if self.out_gain_smooth.is_settled() {
+            self.output_gain
+        } else {
+            self.out_gain_smooth.process()
+        };
+        if mix <= 1e-6 && self.mix_smooth.is_settled() {
             return (in_l, in_r);
         }
-        let wet_gain = self.output_gain * mix;
+        let wet_gain = out_gain * mix;
         let dry = 1.0 - mix;
         let ceiling = self.ceiling_gain;
         let (driven_l, driven_r) = self.apply_tube_drive_stereo(shaped_l, shaped_r);
@@ -1387,6 +1418,37 @@ mod tests {
         assert!(
             (drv_rms - dry_rms).abs() < 1.5,
             "Drive 0.7 响度补偿偏差过大：dry={dry_rms:.2} dB, drv={drv_rms:.2} dB"
+        );
+    }
+
+    #[test]
+    fn live_mix_and_output_step_is_smoothed() {
+        let sr = 48_000.0;
+        let mut sh = VocalShifter::new(sr);
+        let mut p = VocalShifterParams {
+            pitch_st: 0.0,
+            formant_st: 0.0,
+            drive: 0.0,
+            mix: 0.0,
+            output_db: -6.0,
+            ..VocalShifterParams::DEFAULT
+        };
+        sh.set_params(p);
+        let mut l1 = vec![0.35_f32; 512];
+        let mut r1 = l1.clone();
+        sh.process_block(&mut l1, &mut r1);
+        let last_before = l1[511];
+
+        p.mix = 1.0;
+        p.output_db = 6.0;
+        sh.set_params(p);
+        let mut l2 = vec![0.35_f32; 512];
+        let mut r2 = l2.clone();
+        sh.process_block(&mut l2, &mut r2);
+        let boundary_jump = (l2[0] - last_before).abs();
+        assert!(
+            boundary_jump < 0.05,
+            "live mix/output_db step should be smoothed without click: jump={boundary_jump:.5}"
         );
     }
 }
