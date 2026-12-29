@@ -8168,6 +8168,14 @@ pub fn wire_sidebar_contents(ui: &MainWindow, view: Rc<RefCell<ViewState>>) {
             inject_sidebar(&ui, &view.borrow(), &query);
         }
     });
+    ui.on_browser_tag_changed({
+        let weak = weak.clone();
+        let view = Rc::clone(&view);
+        move |_tag| {
+            let ui = upgrade_ui!(weak);
+            inject_browser_projection(&ui, &view.borrow(), &ui.get_sidebar_search());
+        }
+    });
 }
 
 /// 第 `category` 类的侧栏投影（**过滤前**的全量；越界由取数口兜底，这里只再钳一次负数）。
@@ -8214,9 +8222,13 @@ pub(super) fn inject_sidebar(ui: &MainWindow, view: &ViewState, query: &str) {
 /// 左栏**统一浏览器**的条目注入：唯一事实源 = [`crate::bridge::browser_projection`]，
 pub(super) fn inject_browser_projection(ui: &MainWindow, view: &ViewState, query: &str) {
     let projection = crate::bridge::browser_projection(view, query);
+    let active_tag = ui.get_browser_active_tag();
     let rows: Vec<BrowserItemData> = projection
         .rows
         .iter()
+        .filter(|row| {
+            active_tag.is_empty() || active_tag.as_str() == "all" || row.tag == active_tag.as_str()
+        })
         .map(|row| BrowserItemData {
             name: row.name.as_str().into(),
             desc: row.desc.as_str().into(),

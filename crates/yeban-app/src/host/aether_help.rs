@@ -147,6 +147,72 @@ pub(super) fn flip_track_polarity(ui: &MainWindow, index: i32) {
     update_toast(ui, msg);
 }
 
+/// 浏览器条目是否属于 Samples（素材池音频）分类。
+fn browser_item_is_sample(ui: &MainWindow, name: &str) -> bool {
+    use slint::Model as _;
+    ui.get_browser_items()
+        .iter()
+        .find(|row| row.name.as_str() == name)
+        .is_some_and(|row| row.tag.as_str() == "sample")
+}
+
+/// 样卡单击/试听的可见状态：不写工程、不改 dirty；无输出设备时明确说不可用。
+fn set_browser_audition_status(ui: &MainWindow, name: &str, audio_output: bool) {
+    let status = if audio_output {
+        format!("试听：{name}（素材实时试听通道未接入，未播放；已选中，工程未修改）")
+    } else {
+        format!("试听不可用：{name}（无可用音频输出设备，未播放；已选中，工程未修改）")
+    };
+    ui.set_browser_selected_item(name.into());
+    ui.set_browser_preview_status(status.clone().into());
+    crate::toast::notify(ui, &status, false);
+    ui.set_show_floating_toast(true);
+}
+
+/// 非采样条目（乐器/效果）的显式载入实现：单击非 Samples 行或显式摆放共用。
+fn apply_browser_non_sample_load(ui: &MainWindow, name: &str) {
+    let lower = name.to_ascii_lowercase();
+    let track_id = ui.get_selected_track_index().max(1);
+    if let Some(effect) = crate::bridge::BuiltinEffect::ALL
+        .iter()
+        .copied()
+        .find(|fx| {
+            fx.display_name().eq_ignore_ascii_case(name)
+                || fx.fx_action_id().eq_ignore_ascii_case(name)
+                || fx.group_id().eq_ignore_ascii_case(name)
+        })
+    {
+        ui.invoke_track_instrument_change(track_id, effect.fx_action_id().into());
+        return;
+    }
+    if lower.contains("multiband") || name.contains("多段压缩") {
+        ui.invoke_track_instrument_change(track_id, "fx:multiband".into());
+    } else if lower.contains("compressor") || lower.contains("comp") || name.contains("压缩") {
+        ui.invoke_track_instrument_change(track_id, "fx:compressor".into());
+    } else if lower.contains("limiter") || name.contains("限制") {
+        ui.invoke_track_instrument_change(track_id, "fx:limiter".into());
+    } else if lower.contains("gate") || name.contains("噪声门") {
+        ui.invoke_track_instrument_change(track_id, "fx:gate".into());
+    } else if lower.contains("pro-q") || lower.contains("eq") || name.contains("均衡") {
+        ui.invoke_track_instrument_change(track_id, "fx:eq".into());
+    } else if lower.contains("convolution") || name.contains("卷积") {
+        ui.invoke_track_instrument_change(track_id, "fx:convolution".into());
+    } else if lower.contains("reverb") || lower.contains("verb") || name.contains("混响") {
+        ui.invoke_track_instrument_change(track_id, "fx:reverb".into());
+    } else if lower.contains("sample delay") || name.contains("采样延迟") {
+        ui.invoke_track_instrument_change(track_id, "fx:sample-delay".into());
+    } else if lower.contains("delay") || name.contains("延迟") {
+        ui.invoke_track_instrument_change(track_id, "fx:delay".into());
+    } else if lower.contains("sub bass") || lower.contains("808") || lower.contains("bass") {
+        ui.invoke_track_instrument_change(track_id, "synth:bass".into());
+    } else if lower.contains("granulator") || lower.contains("wavetable") || lower.contains("synth")
+    {
+        ui.invoke_track_instrument_change(track_id, "synth:hollow".into());
+    } else if lower.ends_with(".sfz") {
+        ui.invoke_track_instrument_change(track_id, format!("sfz:{}", name).into());
+    }
+}
+
 /// Aether 的**共享 UI-only 转发层**：15 个不依赖 `UndoPort` / 引擎 / 活投影的回调，
 pub fn wire_aether_callbacks(ui: &MainWindow) {
     let weak = ui.as_weak();
@@ -312,77 +378,44 @@ pub fn wire_aether_callbacks(ui: &MainWindow) {
     ui.on_browser_item_load({
         let w = weak.clone();
         move |name| {
-            use slint::Model as _;
             let ui = try_upgrade_ui!(w);
-            let lower = name.as_str().to_ascii_lowercase();
-            let track_id = ui.get_selected_track_index().max(1);
-            // 素材池条目（tag = sample）：单击即把对应片段摆到当前轨，
-            // 不得把条目名回写搜索框（那会让用户误以为单击只是筛选）。
-            let is_sample = ui
-                .get_browser_items()
-                .iter()
-                .find(|row| row.name.as_str() == name.as_str())
-                .is_some_and(|row| row.tag.as_str() == "sample");
-            if is_sample {
+            if browser_item_is_sample(&ui, name.as_str()) {
+                ui.set_browser_selected_item(name.clone());
+                set_browser_audition_status(&ui, name.as_str(), false);
+                return;
+            }
+            apply_browser_non_sample_load(&ui, name.as_str());
+        }
+    });
+
+    ui.on_browser_item_audition({
+        let w = weak.clone();
+        move |name| {
+            let ui = try_upgrade_ui!(w);
+            ui.set_browser_selected_item(name.clone());
+            set_browser_audition_status(&ui, name.as_str(), false);
+        }
+    });
+
+    ui.on_browser_item_place({
+        let w = weak.clone();
+        move |name| {
+            let ui = try_upgrade_ui!(w);
+            if browser_item_is_sample(&ui, name.as_str()) {
                 let names = ui.get_asset_pool_names();
                 if let Some(index) = names.iter().position(|n| n.as_str() == name.as_str()) {
                     ui.invoke_asset_pool_place(i32::try_from(index).unwrap_or(i32::MAX));
                     return;
                 }
-            }
-            if let Some(effect) = crate::bridge::BuiltinEffect::ALL
-                .iter()
-                .copied()
-                .find(|fx| {
-                    fx.display_name().eq_ignore_ascii_case(name.as_str())
-                        || fx.fx_action_id().eq_ignore_ascii_case(name.as_str())
-                        || fx.group_id().eq_ignore_ascii_case(name.as_str())
-                })
-            {
-                ui.invoke_track_instrument_change(track_id, effect.fx_action_id().into());
+                crate::toast::notify(
+                    &ui,
+                    format!("无法摆放：素材池里找不到「{}」", name.as_str()),
+                    true,
+                );
+                ui.set_show_floating_toast(true);
                 return;
             }
-            if lower.contains("multiband") || name.as_str().contains("多段压缩") {
-                ui.invoke_track_instrument_change(track_id, "fx:multiband".into());
-            } else if lower.contains("compressor")
-                || lower.contains("comp")
-                || name.as_str().contains("压缩")
-            {
-                ui.invoke_track_instrument_change(track_id, "fx:compressor".into());
-            } else if lower.contains("limiter") || name.as_str().contains("限制") {
-                ui.invoke_track_instrument_change(track_id, "fx:limiter".into());
-            } else if lower.contains("gate") || name.as_str().contains("噪声门") {
-                ui.invoke_track_instrument_change(track_id, "fx:gate".into());
-            } else if lower.contains("pro-q")
-                || lower.contains("eq")
-                || name.as_str().contains("均衡")
-            {
-                ui.invoke_track_instrument_change(track_id, "fx:eq".into());
-            } else if lower.contains("convolution") || name.as_str().contains("卷积") {
-                ui.invoke_track_instrument_change(track_id, "fx:convolution".into());
-            } else if lower.contains("reverb")
-                || lower.contains("verb")
-                || name.as_str().contains("混响")
-            {
-                ui.invoke_track_instrument_change(track_id, "fx:reverb".into());
-            } else if lower.contains("sample delay") || name.as_str().contains("采样延迟") {
-                ui.invoke_track_instrument_change(track_id, "fx:sample-delay".into());
-            } else if lower.contains("delay") || name.as_str().contains("延迟") {
-                ui.invoke_track_instrument_change(track_id, "fx:delay".into());
-            } else if lower.contains("sub bass") || lower.contains("808") || lower.contains("bass")
-            {
-                ui.invoke_track_instrument_change(track_id, "synth:bass".into());
-            } else if lower.contains("granulator")
-                || lower.contains("wavetable")
-                || lower.contains("synth")
-            {
-                ui.invoke_track_instrument_change(track_id, "synth:hollow".into());
-            } else if lower.ends_with(".sfz") {
-                ui.invoke_track_instrument_change(
-                    track_id,
-                    format!("sfz:{}", name.as_str()).into(),
-                );
-            }
+            apply_browser_non_sample_load(&ui, name.as_str());
         }
     });
 
@@ -2799,6 +2832,20 @@ pub fn wire_aether_actions(
     let weak = ui.as_weak();
     #[cfg(not(feature = "in-process-mcp"))]
     let _ = &picker;
+
+    ui.on_browser_item_audition({
+        let weak = weak.clone();
+        let engine = Rc::clone(&engine);
+        move |name| {
+            let ui = try_upgrade_ui!(weak);
+            let audio_output = {
+                let host = engine.borrow();
+                host.has_engine() && host.device_active()
+            };
+            ui.set_browser_selected_item(name.clone());
+            set_browser_audition_status(&ui, name.as_str(), audio_output);
+        }
+    });
 
     let last_stems_output_dir: Rc<RefCell<Option<std::path::PathBuf>>> =
         Rc::new(RefCell::new(None));

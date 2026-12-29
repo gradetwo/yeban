@@ -5642,6 +5642,14 @@ fn audio_clip_placement_op(
     duration_ticks: Option<u64>,
 ) -> Result<(Op, String, String), &'static str> {
     let (clip_id, clip_entry) = audio_pool_clip_for_placement(project, clip_id)?;
+    if let Some(track) = project.tracks.get(&track_id)
+        && track
+            .clips
+            .values()
+            .any(|p| p.clip_id == clip_id && p.start_tick == start_tick)
+    {
+        return Err("该素材已在该轨的这个起点摆放，未重复叠加；请移动播放头或换起点");
+    }
     let duration_ticks = duration_ticks.filter(|&d| d > 0).unwrap_or_else(|| {
         bar_length_ticks(project.time_signature)
             .unwrap_or(yeban_model::ids::PPQ * 4)
@@ -6813,6 +6821,39 @@ fn browser_category_projection(
     category: usize,
     query: &str,
 ) -> (Vec<BrowserItemRow>, String, usize) {
+    // Samples 是唯一可能到上千行的分类：跳过“全量名字克隆 + 下标数组”，
+    // 直接按 asset_pool 命中项构造行，清空/输入时只付命中行的分配。
+    if category == 1 {
+        let total = view.asset_pool.len();
+        let reason = if total == 0 {
+            SIDEBAR_EMPTY_ASSETS_REASON.to_owned()
+        } else {
+            String::new()
+        };
+        let needles: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
+        let rows: Vec<BrowserItemRow> = view
+            .asset_pool
+            .iter()
+            .filter(|row| {
+                needles.is_empty()
+                    || needles
+                        .iter()
+                        .all(|needle| contains_case_insensitive(&row.name, needle))
+            })
+            .map(|row| BrowserItemRow {
+                name: row.name.clone(),
+                desc: row.detail.clone(),
+                tag: "sample".to_owned(),
+                format: row.kind.clone(),
+            })
+            .collect();
+        let reason = if rows.is_empty() && total > 0 {
+            sidebar_no_match_reason(query.trim(), total)
+        } else {
+            reason
+        };
+        return (rows, reason, total);
+    }
     let content = sidebar_category_content(view, category);
     let total = content.items.len();
     let indices = filter_sidebar_indices(&content, query);

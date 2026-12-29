@@ -1,4 +1,5 @@
 import { Theme, BrowserItemData, Tokens, TooltipBubble, ImeAwareTextInput, ShortcutText } from "tokens.slint";
+import { ListView } from "std-widgets.slint";
 
 component SectionHeader inherits Rectangle {
     in property <string> title;
@@ -285,6 +286,8 @@ export component ZoneBrowserAndInspector inherits Rectangle {
     out property <bool> search-has-focus: browser_search_input.has-focus;
     in-out property <string> active-tag: "all";
     in property <[BrowserItemData]> browser-items: [];
+    in-out property <string> browser-selected-item: "";
+    in property <string> browser-preview-status: "";
     in property <int> browser-count-all: 0;
     in property <int> browser-count-instrument: 0;
     in property <int> browser-count-effect: 0;
@@ -333,6 +336,9 @@ export component ZoneBrowserAndInspector inherits Rectangle {
     callback fader-changed(float);
     callback bus-fader-changed(float);
     callback load-item(string);
+    callback audition-item(string);
+    callback place-item(string);
+    callback tag-changed(string);
     callback focus-devices();
     callback insert-remove(int);
     callback track-pan-change(int, float);
@@ -2072,20 +2078,11 @@ export component ZoneBrowserAndInspector inherits Rectangle {
             }
         }
 
-        browser_flick := Flickable {
+        browser_body := VerticalLayout {
             visible: root.active-tab == "browser";
             vertical-stretch: 1;
             min-height: root.active-tab == "browser" ? 120px : 0px;
-            max-height: root.active-tab == "browser" ? 100000px : 0px;
-            content-width: self.width;
-            content-height: Math.max(self.height, browser_body.preferred-height);
-
-            browser_body := VerticalLayout {
-                x: 0px;
-                y: 0px;
-                width: browser_flick.width;
-                height: Math.max(browser_flick.height, self.preferred-height);
-                padding: 8px;
+            padding: 8px;
             spacing: 8px;
 
             Rectangle {
@@ -2202,6 +2199,13 @@ export component ZoneBrowserAndInspector inherits Rectangle {
 
                 Rectangle {
                     min-width: 0;
+                    accessible-role: button;
+                    accessible-id: "browser-tag-all";
+                    accessible-label: @tr("全部");
+                    accessible-action-default => {
+                        root.active-tag = "all";
+                        root.tag-changed("all");
+                    }
                     background: root.active-tag == "all" ? Tokens.accent : (Tokens.texture-physical ? Tokens.raised-brush : Tokens.bg-panel);
                     border-radius: 11px;
                     border-width: 1px;
@@ -2223,12 +2227,20 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                     TouchArea {
                         clicked => {
                             root.active-tag = "all";
+                            root.tag-changed("all");
                         }
                     }
                 }
 
                 Rectangle {
                     min-width: 0;
+                    accessible-role: button;
+                    accessible-id: "browser-tag-instrument";
+                    accessible-label: @tr("音色");
+                    accessible-action-default => {
+                        root.active-tag = "instrument";
+                        root.tag-changed("instrument");
+                    }
                     background: root.active-tag == "instrument" ? Theme.track-synth : (Tokens.texture-physical ? Tokens.raised-brush : Tokens.bg-panel);
                     border-radius: 11px;
                     border-width: 1px;
@@ -2250,12 +2262,20 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                     TouchArea {
                         clicked => {
                             root.active-tag = "instrument";
+                            root.tag-changed("instrument");
                         }
                     }
                 }
 
                 Rectangle {
                     min-width: 0;
+                    accessible-role: button;
+                    accessible-id: "browser-tag-effect";
+                    accessible-label: @tr("效果");
+                    accessible-action-default => {
+                        root.active-tag = "effect";
+                        root.tag-changed("effect");
+                    }
                     background: root.active-tag == "effect" ? Theme.status-ok : (Tokens.texture-physical ? Tokens.raised-brush : Tokens.bg-panel);
                     border-radius: 11px;
                     border-width: 1px;
@@ -2277,12 +2297,20 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                     TouchArea {
                         clicked => {
                             root.active-tag = "effect";
+                            root.tag-changed("effect");
                         }
                     }
                 }
 
                 Rectangle {
                     min-width: 0;
+                    accessible-role: button;
+                    accessible-id: "browser-tag-sample";
+                    accessible-label: @tr("采样");
+                    accessible-action-default => {
+                        root.active-tag = "sample";
+                        root.tag-changed("sample");
+                    }
                     background: root.active-tag == "sample" ? Theme.track-drum : (Tokens.texture-physical ? Tokens.raised-brush : Tokens.bg-panel);
                     border-radius: 11px;
                     border-width: 1px;
@@ -2304,87 +2332,168 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                     TouchArea {
                         clicked => {
                             root.active-tag = "sample";
+                            root.tag-changed("sample");
                         }
                     }
                 }
             }
 
-            VerticalLayout {
-                spacing: 6px;
+            Text {
+                height: 16px;
+                text: @tr("显示 {} 条", root.browser-items.length);
+                font-family: Tokens.font-mono;
+                font-size: 9.5px;
+                color: Tokens.skin-text-dim;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+
+            if root.browser-preview-status != "" : Text {
+                height: 16px;
+                text: root.browser-preview-status;
+                font-family: Tokens.font-ui;
+                font-size: 9.5px;
+                color: Tokens.skin-text-body;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+
+            if root.browser-empty-visible && root.browser-empty-text != "" : Text {
                 vertical-stretch: 1;
+                text: root.browser-empty-text;
+                font-family: Tokens.font-ui;
+                font-size: 10px;
+                color: Tokens.skin-text-dim;
+                wrap: word-wrap;
+                horizontal-alignment: center;
+            }
 
-                for item in root.browser-items : Rectangle {
-                    if root.active-tag == "all" || item.tag == root.active-tag : Rectangle {
-                        height: 50px;
-                        background: Tokens.texture-physical ? Tokens.panel-brush : Theme.bg-surface;
-                        drop-shadow-color: Tokens.shadow-color.with-alpha(Tokens.shadow-panel-alpha);
-                        drop-shadow-offset-x: Tokens.shadow-panel-offset-x;
-                        drop-shadow-offset-y: Tokens.shadow-panel-offset-y;
-                        drop-shadow-blur: Tokens.shadow-panel-blur;
-                        border-radius: Theme.radius;
-                        border-width: 1px;
-                        border-color: Theme.border-subtle;
+            if !(root.browser-empty-visible && root.browser-empty-text != "") : ListView {
+                vertical-stretch: 1;
+                min-height: 80px;
 
-                        VerticalLayout {
-                            padding: 6px;
-                            padding-left: 10px;
-                            padding-right: 10px;
-                            spacing: 2px;
-                            alignment: center;
+                for item[idx] in root.browser-items : Rectangle {
+                    height: 60px;
+                    background: Tokens.texture-physical ? Tokens.panel-brush : Theme.bg-surface;
+                    border-radius: Theme.radius;
+                    border-width: 1px;
+                    border-color: root.browser-selected-item == item.name ? Tokens.accent : Theme.border-subtle;
+                    clip: true;
+                    accessible-role: list-item;
+                    accessible-id: "browser-item-" + idx;
+                    accessible-label: item.name + " · " + item.desc;
+                    accessible-action-default => {
+                        if item.tag == "sample" {
+                            root.browser-selected-item = item.name;
+                            root.audition-item(item.name);
+                        } else {
+                            root.load-item(item.name);
+                        }
+                    }
 
-                            HorizontalLayout {
-                                alignment: space-between;
-                                Text {
-                                    text: item.name;
-                                    font-family: Tokens.font-ui;
-                                    font-size: 11px;
-                                    font-weight: 700;
-                                    color: Tokens.skin-text-strong;
-                                    overflow: elide;
-                                }
-                                Rectangle {
-                                    background: Tokens.accent.with-alpha(0.15);
-                                    border-radius: 3px;
-                                    HorizontalLayout {
-                                        padding-left: 4px;
-                                        padding-right: 4px;
-                                        Text {
-                                            text: "#" + item.tag;
-                                            font-family: Tokens.font-mono;
-                                            font-size: 9px;
-                                            color: Tokens.accent;
-                                            font-weight: 400;
-                                            vertical-alignment: center;
-                                        }
+                    VerticalLayout {
+                        x: 8px;
+                        y: 4px;
+                        width: parent.width - 16px;
+                        height: 52px;
+                        padding: 2px;
+                        spacing: 2px;
+                        alignment: center;
+
+                        HorizontalLayout {
+                            alignment: space-between;
+                            spacing: 4px;
+                            Text {
+                                text: item.name;
+                                font-family: Tokens.font-ui;
+                                font-size: 11px;
+                                font-weight: 700;
+                                color: Tokens.skin-text-strong;
+                                overflow: elide;
+                                vertical-alignment: center;
+                            }
+                            Rectangle {
+                                background: Tokens.accent.with-alpha(0.15);
+                                border-radius: 3px;
+                                HorizontalLayout {
+                                    padding-left: 4px;
+                                    padding-right: 4px;
+                                    Text {
+                                        text: "#" + item.tag;
+                                        font-family: Tokens.font-mono;
+                                        font-size: 9px;
+                                        color: Tokens.accent;
+                                        font-weight: 400;
+                                        vertical-alignment: center;
                                     }
                                 }
                             }
+                        }
 
-                            Text {
-                                text: item.desc;
-                                font-family: Tokens.font-ui;
-                                font-size: 10px;
-                                color: Tokens.skin-text-body;
-                                overflow: elide;
+                        Text {
+                            text: item.desc;
+                            font-family: Tokens.font-ui;
+                            font-size: 10px;
+                            color: Tokens.skin-text-body;
+                            overflow: elide;
+                        }
+                    }
+
+                    item_touch := TouchArea {
+                        x: 0px;
+                        y: 0px;
+                        width: parent.width;
+                        height: parent.height;
+                        mouse-cursor: MouseCursor.pointer;
+                        clicked => {
+                            if item.tag == "sample" {
+                                root.browser-selected-item = item.name;
+                                root.audition-item(item.name);
+                            } else {
+                                root.load-item(item.name);
                             }
                         }
-                        item_touch := TouchArea {
-                            mouse-cursor: MouseCursor.pointer;
-                            clicked => { root.load-item(item.name); }
+                        double-clicked => {
+                            if item.tag == "sample" {
+                                root.place-item(item.name);
+                            }
                         }
-                        TooltipBubble { text: @tr("点击载入 {} 至当前轨道", item.name); is-visible: item_touch.has-hover; tip-offset-y: 52px; }
+                    }
+                    TooltipBubble { text: item.tag == "sample" ? @tr("单击试听并选中；双击或点右侧「摆放」放到当前轨播放头") : @tr("点击载入 {} 至当前轨道", item.name); is-visible: item_touch.has-hover; tip-offset-y: 62px; }
+
+                    if item.tag == "sample" && item.format == "音频" : Rectangle {
+                        x: parent.width - 44px;
+                        y: 32px;
+                        width: 36px;
+                        height: 20px;
+                        background: place_touch.has-hover ? Tokens.accent : Tokens.bg-panel;
+                        border-radius: 4px;
+                        border-width: 1px;
+                        border-color: Tokens.accent;
+                        accessible-role: button;
+                        accessible-id: "browser-sample-place-" + idx;
+                        accessible-label: @tr("摆放 {}", item.name);
+                        accessible-action-default => { root.place-item(item.name); }
+
+                        Text {
+                            width: parent.width;
+                            height: parent.height;
+                            text: @tr("摆放");
+                            font-family: Tokens.font-ui;
+                            font-size: 9.5px;
+                            font-weight: 600;
+                            color: place_touch.has-hover ? Tokens.skin-inset : Tokens.skin-text-strong;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        place_touch := TouchArea {
+                            width: parent.width;
+                            height: parent.height;
+                            mouse-cursor: MouseCursor.pointer;
+                            clicked => { root.place-item(item.name); }
+                        }
                     }
                 }
-
-                if root.browser-empty-visible && root.browser-empty-text != "" : Text {
-                    text: root.browser-empty-text;
-                    font-family: Tokens.font-ui;
-                    font-size: 10px;
-                    color: Tokens.skin-text-dim;
-                    wrap: word-wrap;
-                    horizontal-alignment: center;
-                }
-            }
             }
         }
     }

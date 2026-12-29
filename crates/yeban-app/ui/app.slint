@@ -458,6 +458,9 @@ export component MainWindow inherits Window {
     callback scene-trigger(int);
     callback chord-audition(string);
     callback browser-item-load(string);
+    callback browser-item-audition(string);
+    callback browser-item-place(string);
+    callback browser-tag-changed(string);
     callback dock-tab-selected(string);
     callback zone-toggle(string);
     callback command-execute(string);
@@ -1195,6 +1198,9 @@ export component MainWindow inherits Window {
     in-out property <int> sidebar-category: 0;
     in-out property <string> sidebar-empty-reason: "";
     in-out property <[BrowserItemData]> browser-items: [];
+    in-out property <string> browser-active-tag: "all";
+    in-out property <string> browser-selected-item: "";
+    in-out property <string> browser-preview-status: "";
     in-out property <int> browser-count-all: 0;
     in-out property <int> browser-count-instrument: 0;
     in-out property <int> browser-count-effect: 0;
@@ -2538,6 +2544,9 @@ export component MainWindow inherits Window {
                     panel-width: root.show-left-inspector ? root.left-panel-width : 0px;
                     active-tab: root.left-panel-tab;
                     browser-items: root.browser-items;
+                    active-tag <=> root.browser-active-tag;
+                    browser-selected-item <=> root.browser-selected-item;
+                    browser-preview-status: root.browser-preview-status;
                     browser-count-all: root.browser-count-all;
                     browser-count-instrument: root.browser-count-instrument;
                     browser-count-effect: root.browser-count-effect;
@@ -2609,6 +2618,9 @@ export component MainWindow inherits Window {
                     fader-changed(vol) => { root.track-volume-changed(root.selected-track-index, vol); }
                     bus-fader-changed(vol) => { root.track-volume-changed(0, vol); }
                     load-item(name) => { root.browser-item-load(name); }
+                    audition-item(name) => { root.browser-item-audition(name); }
+                    place-item(name) => { root.browser-item-place(name); }
+                    tag-changed(tag) => { root.browser-tag-changed(tag); }
                     search-query <=> root.sidebar-search;
                     search-changed(q) => { root.sidebar-search-changed(q); }
                     exit-search-focus() => { root.focus-shortcut-layer(); }
