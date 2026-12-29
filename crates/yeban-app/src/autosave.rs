@@ -288,13 +288,41 @@ pub fn is_recover(path: &Path) -> bool {
         })
 }
 
-/// 恢复会话路径的**唯一判定**（T-FIX-2020073 F2）：草稿、残留临时文件与
-/// 旧版 `.recover` 候选都不是正式落点——接受恢复后落点置空、自动保存
-/// 暂停（手册 ch02 恢复会话口径）。落点、标题与自动保存三面共用本函数，
+/// 恢复会话路径的**唯一判定**（T-FIX-2020073 F2）：草稿、残留临时文件、
+/// 旧版 `.recover` 与轮转备份都不是正式落点——接受恢复后由
+/// [`recovery_original_project_path`] 还原回原工程落点（T-FIX-2020264）；
+/// 无法还原时才置空并走另存。落点、标题与自动保存三面共用本函数，
 /// 不得再各写一份 `is_draft || is_stale_temp` 漏掉 `.recover`。
 #[must_use]
 pub fn is_recovery_session_path(path: &Path) -> bool {
     is_draft(path) || is_stale_temp(path) || is_recover(path) || is_backup_path(path)
+}
+
+/// 恢复会话路径可无歧义还原出的原工程路径（T-FIX-2020264）。
+///
+/// 草稿 `<stem>.yeban.autosave` → `<stem>.yeban`；旧版 `.recover` 旁挂去掉
+/// 后缀；残留下载临时文件去掉 `.tmp-<id>`；轮转备份去掉 `.bak[.n]`。
+/// 只有文件名形态无法还原（非 UTF-8、临时 id 不合法等）才返回 `None`，
+/// 由调用方退回另存为并响亮提示，绝不把恢复文件自身登记为保存目标。
+#[must_use]
+pub fn recovery_original_project_path(path: &Path) -> Option<PathBuf> {
+    if is_draft(path) || is_recover(path) {
+        let original = path.with_extension("");
+        return (!original.as_os_str().is_empty()).then_some(original);
+    }
+    if let Some(original) = project_path_from_backup(path) {
+        return Some(original);
+    }
+    if is_stale_temp(path) {
+        let name = path.file_name()?.to_str()?;
+        let (stem, id) = name.rsplit_once(crate::save::TEMP_INFIX)?;
+        let stem = stem.strip_prefix('.').unwrap_or(stem);
+        if !stem.is_empty() && temp_id_looks_plausible(id) {
+            let parent = path.parent().unwrap_or_else(|| Path::new(""));
+            return Some(parent.join(stem));
+        }
+    }
+    None
 }
 
 /// 残留临时文件的最短年龄（秒）：比这**新**的只报告、不删除。
