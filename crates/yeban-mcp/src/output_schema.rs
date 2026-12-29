@@ -1100,10 +1100,13 @@ fn contributions_basis_roster() -> Value {
     ])
 }
 
-/// s32：`data.automation`（20 键）—— 音量自动化的**逐泳道读数**。
+/// s32：`data.automation`（19 恒发键 + `appliedDeviceParamNames`）——
+/// 音量自动化的**逐泳道读数**。静态名册只在 `automationDetail:"full"`
+/// 时随回执返回，summary 折叠（const 全量仍在此声明，供 tools/list 发现），
+/// 故它在 properties 中声明但不进 required。
 #[must_use]
 fn automation_roster() -> Value {
-    roster(&[
+    let mut schema = roster(&[
         ("wired", json!({"type": "boolean", "const": true})),
         ("evaluator", json!({"type": "string"})),
         (
@@ -1148,7 +1151,11 @@ fn automation_roster() -> Value {
             "tracks",
             json!({"type": "array", "items": automation_track_items()}),
         ),
-    ])
+    ]);
+    if let Some(Value::Array(required)) = schema.get_mut("required") {
+        required.retain(|name| name.as_str() != Some("appliedDeviceParamNames"));
+    }
+    schema
 }
 
 /// s32：`data.automation.granularity`（3 键）。`blockSize` 是定长整数 ⇒ 指到

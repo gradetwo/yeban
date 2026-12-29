@@ -3116,8 +3116,9 @@ impl AutomationReport {
     /// 按调用方请求的粒度组装 `data.automation`。
     ///
     /// `summary` 只序列化未成功应用的 lanes（`evaluable && !applied`），
-    /// 已成功应用的逐轨详情不逐轨构造大对象；折叠数量和取回参数在
-    /// `detailHint` / `tracksOmitted*` 中响亮标明。
+    /// 已成功应用的逐轨详情不逐轨构造大对象，静态能力名册
+    /// `appliedDeviceParamNames` 一并折叠（const 全量在 outputSchema 声明）；
+    /// 折叠数量和取回参数在 `detailHint` / `tracksOmitted*` 中响亮标明。
     #[must_use]
     pub fn to_value_with_detail(&self, detail: AutomationDetail) -> Value {
         let full = detail == AutomationDetail::Full;
@@ -3148,21 +3149,23 @@ impl AutomationReport {
         let returned_tracks = tracks.len();
         let omitted_tracks = self.tracks.len().saturating_sub(returned_tracks);
         let omitted_lanes = self.lanes.saturating_sub(included_lanes);
+        // summary 同时折叠静态能力名册 appliedDeviceParamNames（编译期 const，
+        // 全量已在 tools/list 的 outputSchema 中以 const 声明；每份回执重复携带
+        // 约 2.5 KB，曾把试听 outputPath 回执顶过其 <10 KB 契约）。full 照常返回。
         let detail_hint = match detail {
             AutomationDetail::Full => "全量逐轨逐 lane 详情已返回（automationDetail:\"full\"）；传 automationDetail:\"summary\" 可折叠已成功应用的逐轨详情以缩小响应".to_owned(),
             AutomationDetail::Summary if omitted_lanes > 0 || omitted_tracks > 0 => format!(
-                "data.automation.tracks 已按 summary 折叠：仅保留未成功应用的 lanes（返回 {returned_tracks}/{} 轨、{included_lanes}/{} 条泳道，省略 {omitted_tracks} 轨/{omitted_lanes} 条已成功应用泳道的逐轨详情）；需要全量逐轨详情请以 automationDetail:\"full\" 重新调用 yeban_render_master",
+                "data.automation.tracks 已按 summary 折叠：仅保留未成功应用的 lanes（返回 {returned_tracks}/{} 轨、{included_lanes}/{} 条泳道，省略 {omitted_tracks} 轨/{omitted_lanes} 条已成功应用泳道的逐轨详情），静态名册 appliedDeviceParamNames 一并折叠（const 全量见 tools/list 的 outputSchema）；需要全量请以 automationDetail:\"full\" 重新调用 yeban_render_master",
                 self.tracks.len(),
                 self.lanes,
             ),
-            AutomationDetail::Summary => "data.automation.tracks 按 summary 返回：当前无可省略的已成功应用逐轨详情；仍可传 automationDetail:\"full\" 取全量".to_owned(),
+            AutomationDetail::Summary => "data.automation 按 summary 返回：无可省略的已成功应用逐轨详情，静态名册 appliedDeviceParamNames 已折叠（const 全量见 tools/list 的 outputSchema）；传 automationDetail:\"full\" 取全量".to_owned(),
         };
-        serde_json::json!({
+        let mut value = serde_json::json!({
             "wired": true,
             "evaluator": "YebanProjectV1::automation_value_at",
             "targetsSupported": TARGETS_SUPPORTED,
             "targetsUnsupported": TARGETS_UNSUPPORTED,
-            "appliedDeviceParamNames": APPLIED_DEVICE_PARAM_NAMES,
             "granularity": {
                 "blockSize": L1_BLOCK_SIZE,
                 "curve": "每块起点取一次曲线值 (tick = floor(frame * PPQ * bpm / (rate * 60)))",
@@ -3186,7 +3189,11 @@ impl AutomationReport {
             "appliedLanes": self.applied,
             "unsupportedLanes": self.unsupported,
             "tracks": tracks,
-        })
+        });
+        if full {
+            value["appliedDeviceParamNames"] = serde_json::json!(APPLIED_DEVICE_PARAM_NAMES);
+        }
+        value
     }
 }
 

@@ -32,21 +32,27 @@ fn silent_audition_reports_audition_silent_warning_and_note() {
     let _ = run_tool(
         &mut domain,
         "yeban_open_project",
-        json!({ "path": proj_path.to_string_lossy(), "create": true, "seed": { "trackCount": 0 } }),
+        json!({ "path": proj_path.to_string_lossy(), "create": true,
+                "seed": { "trackCount": 1, "notes": [] } }),
     );
-    let master_id = domain
-        .active_project()
-        .expect("active project")
-        .master_bus_track_id
+    let project = domain.active_project().expect("active project");
+    let master_id = project.master_bus_track_id.to_string();
+    let track_id = project
+        .tracks
+        .keys()
+        .find(|id| id.to_string() != master_id)
+        .expect("普通轨")
         .to_string();
 
-    // trackCount=0 只建 Master 轨（没有种子 MIDI 轨/音符）；再只套主总线
-    // EQ/压缩链 ⇒ 提案不改任何轨内容也不引入发声源，渲染必然全静音。
+    // 一条无音符的普通轨只套 EQ/压缩链预设 ⇒ 提案不引入发声源，渲染必然
+    // 全静音。原 setup 把 track-scope 预设套在 Master 上，cf52bcd75 起产品
+    // 响亮拒绝（presetTrackScopeUnsupportedOnMaster：整轨快照会覆盖主总线
+    // 混音状态），故改套普通轨，断言不变。
     let _ = run_tool(
         &mut domain,
         "yeban_apply_preset",
         json!({
-            "trackId": master_id,
+            "trackId": track_id,
             "presetId": "sys:internal:bus-drum-glue",
             "categories": ["strip"]
         }),
