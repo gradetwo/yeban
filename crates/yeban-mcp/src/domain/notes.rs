@@ -38,6 +38,24 @@ pub const DEFAULT_NEW_CLIP_NAME: &str = "Clip";
 /// 与顶层 `clipName` / `trackName` 实参的 `maxLength` 对齐。
 pub const MAX_DISPLAY_NAME_CHARS: usize = 200;
 
+/// 音频片段被要求量化时的替代对齐手段（T-FIX-2020339）：音频摆放没有音符
+/// 集合可量化，对齐网格靠平移摆放起点到吸附 tick。
+const AUDIO_CLIP_ALIGN_HINT: &str = "音频片段没有音符集合可量化；要对齐网格，用 yeban_edit_notes 的 \
+    placement:{kind:\"move\",placementId,startTick:snapped} 平移该音频摆放，\
+    snapped = round(startTick/gridTicks)*gridTicks（startTick 为摆放当前起点）";
+
+/// 音符级操作落在非 MIDI 片段上的替代手段（T-FIX-2020339）。
+const NOTE_OP_NEEDS_MIDI_HINT: &str = "音符操作只能作用于 MIDI 片段；音频片段请改用音频操作 \
+    （setClipGain / setClipAudioExtras）或 placement 平移/裁剪摆放";
+
+/// 音高变换（scaleSnap/modeTransform）落在非 MIDI 片段上的替代手段。
+const PITCH_TRANSFORM_NEEDS_MIDI_HINT: &str = "音高变换只能作用于 MIDI 片段的音符；\
+    音频片段改音高请用 setClipAudioExtras 的 pitchShiftCents";
+
+/// 音频专属操作落在非音频片段上的说明（T-FIX-2020339）。
+const AUDIO_ONLY_OP_HINT: &str =
+    "setClipGain / setClipAudioExtras 只作用于音频片段；MIDI 片段没有 gain_db 或混音附加参数可改";
+
 /// `yeban_edit_notes` 乐观并发护栏参数名（`yeban_query_project` 的 `snapshotRevision` 可作别名传入）。
 pub const EXPECTED_REVISION_PARAM: &str = "expectedRevision";
 
@@ -1944,19 +1962,22 @@ fn plan_pitch_transform(
         Vec::with_capacity(targets.len());
     let mut available: BTreeSet<EntityId> = BTreeSet::new();
     for clip_id in &targets {
-        let notes = project
-            .clip_pool
-            .get(clip_id)
-            .and_then(|entry| entry.content.notes())
-            .ok_or_else(|| {
-                fault_json!(
-                    entity_not_found,
-                    format!("片段 {clip_id} 不存在或不是 MIDI 片段，无法执行 {}", op.kind_name()),
-                    "reason": "transformClipNotFound",
-                    "clipId": clip_id.to_canonical_string(),
-                    "hint": "`clipIds` 必须列出现存 MIDI 片段 id（省略则用顶层 clipId）",
-                )
-            })?;
+        let entry = project.clip_pool.get(clip_id).ok_or_else(|| {
+            fault_json!(
+                entity_not_found,
+                format!("片段 {clip_id} 不存在，无法执行 {}", op.kind_name()),
+                "reason": "transformClipNotFound",
+                "clipId": clip_id.to_canonical_string(),
+                "hint": "`clipIds` 必须列出现存 MIDI 片段 id（省略则用顶层 clipId）",
+            )
+        })?;
+        let notes = entry.content.notes().ok_or_else(|| {
+            Fault::clip_not_midi(
+                clip_id.to_canonical_string(),
+                format!("片段 {clip_id} 不是 MIDI 片段，无法执行 {}", op.kind_name()),
+                PITCH_TRANSFORM_NEEDS_MIDI_HINT,
+            )
+        })?;
         available.extend(notes.keys().copied());
         clip_notes.push((*clip_id, notes));
     }
@@ -8290,13 +8311,21 @@ fn expand_clip_level_op(
     if !needs_notes {
         return Ok(None);
     }
-    let notes = project
+    let clip = project
         .clip_pool
         .get(clip_id)
-        .and_then(|clip| clip.content.notes())
-        .ok_or_else(|| {
-            Fault::clip_not_found_msg(format!("片段 {clip_id} 不是 MIDI 片段, 没有音符集合"))
-        })?;
+        .ok_or_else(|| Fault::clip_not_found_msg(format!("片段不存在: {clip_id}")))?;
+    let notes = clip.content.notes().ok_or_else(|| {
+        Fault::clip_not_midi(
+            clip_id.to_canonical_string(),
+            format!("片段 {clip_id} 不是 MIDI 片段, 没有音符集合"),
+            if matches!(op, NoteOp::QuantizeClip { .. }) {
+                AUDIO_CLIP_ALIGN_HINT
+            } else {
+                NOTE_OP_NEEDS_MIDI_HINT
+            },
+        )
+    })?;
     if !matches!(
         op,
         NoteOp::ScaleSnapClip { .. } | NoteOp::ModeTransformClip { .. }
@@ -8874,9 +8903,18 @@ fn compile_inner_tracked(
     if ops.iter().any(NoteOp::is_note_level)
         && entry.is_some_and(|entry| entry.content.notes().is_none())
     {
-        return Err(Fault::clip_not_found_msg(format!(
-            "片段 {clip_id} 不是 MIDI 片段, 没有音符集合"
-        )));
+        return Err(Fault::clip_not_midi(
+            clip_id.to_canonical_string(),
+            format!("片段 {clip_id} 不是 MIDI 片段, 没有音符集合"),
+            if ops
+                .iter()
+                .any(|op| matches!(op, NoteOp::QuantizeClip { .. }))
+            {
+                AUDIO_CLIP_ALIGN_HINT
+            } else {
+                NOTE_OP_NEEDS_MIDI_HINT
+            },
+        ));
     }
 
     let mut compiled = Vec::with_capacity(ops.len());
@@ -9816,9 +9854,11 @@ fn compile_inner_tracked(
                     .get(clip_id)
                     .ok_or_else(|| Fault::clip_not_found_msg(format!("片段不存在: {clip_id}")))?;
                 let ClipContent::Audio { gain_db, .. } = &clip.content else {
-                    return Err(Fault::clip_not_found_msg(format!(
-                        "片段 {clip_id} 不是音频片段, 没有 gain_db 可改"
-                    )));
+                    return Err(Fault::clip_not_audio(
+                        clip_id.to_canonical_string(),
+                        format!("片段 {clip_id} 不是音频片段, 没有 gain_db 可改"),
+                        AUDIO_ONLY_OP_HINT,
+                    ));
                 };
                 Op::SetClipGain {
                     clip_id: *clip_id,
@@ -9847,9 +9887,11 @@ fn compile_inner_tracked(
                     ..
                 } = &clip.content
                 else {
-                    return Err(Fault::clip_not_found_msg(format!(
-                        "片段 {clip_id} 不是音频片段, 没有混音附加参数或弹性参数可改"
-                    )));
+                    return Err(Fault::clip_not_audio(
+                        clip_id.to_canonical_string(),
+                        format!("片段 {clip_id} 不是音频片段, 没有混音附加参数或弹性参数可改"),
+                        AUDIO_ONLY_OP_HINT,
+                    ));
                 };
                 let extras = Op::SetClipAudioExtras {
                     clip_id: *clip_id,

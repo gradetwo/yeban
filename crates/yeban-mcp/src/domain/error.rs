@@ -123,6 +123,47 @@ impl Fault {
         Self::domain(ErrorCode::ClipNotFound, message)
     }
 
+    /// 片段**存在**但内容种类不对（T-FIX-2020339 / ISS-MY8IT3NJ-F83FD0）：
+    /// 与「片段不存在」严格区分——报 `INVALID_PARAMETER_RANGE` + 结构化
+    /// `reason`（`clipNotMidi` / `clipNotAudio`），`hint` 必须写明可用的
+    /// 替代手段，`nextStep.action` 同文，恢复层不得再生成「确认目标 id」
+    /// 式误导步骤（id 本身没错）。
+    fn clip_kind_mismatch(
+        reason: &'static str,
+        clip_id: String,
+        message: impl Into<String>,
+        hint: &'static str,
+    ) -> Self {
+        Self::invalid_param(
+            message,
+            serde_json::json!({
+                "reason": reason,
+                "clipId": clip_id,
+                "hint": hint,
+                "nextStep": { "action": hint },
+                "stateChanged": false,
+            }),
+        )
+    }
+
+    /// 目标片段存在但不是 MIDI 片段（没有音符集合可操作）。
+    pub(crate) fn clip_not_midi(
+        clip_id: String,
+        message: impl Into<String>,
+        hint: &'static str,
+    ) -> Self {
+        Self::clip_kind_mismatch("clipNotMidi", clip_id, message, hint)
+    }
+
+    /// 目标片段存在但不是音频片段（没有 gain / 混音附加参数可改）。
+    pub(crate) fn clip_not_audio(
+        clip_id: String,
+        message: impl Into<String>,
+        hint: &'static str,
+    ) -> Self {
+        Self::clip_kind_mismatch("clipNotAudio", clip_id, message, hint)
+    }
+
     pub(crate) fn conflict_msg(message: impl Into<String>) -> Self {
         Self::domain(ErrorCode::Conflict, message)
     }
