@@ -27,6 +27,8 @@ pub struct AudioImport {
     pub placement_track: Option<EntityId>,
     /// 摆放时值是否由**素材全长**换算而来（`false` = 调用方显式给出）。
     pub placement_duration_derived: bool,
+    /// 本次调用后目标音轨上的摆放总数（无 `trackId` 时为 0；与 query 回读一致）。
+    pub placement_count: usize,
     /// 来源类别。
     pub source: ImportSource,
     /// 来源的稳定引用（`asset:<sha256>` 或 `disk:<path>`）。
@@ -201,6 +203,8 @@ impl AudioImport {
                 "contentKind": "Audio",
             },
             "placement": self.placement_value(),
+            "placementId": self.placement.as_ref().map_or(Value::Null, |placement| Value::from(placement.id.to_canonical_string())),
+            "placementCount": self.placement_count,
             "source": {
                 "kind": match self.source {
                     ImportSource::AssetPool => "assetPool",
@@ -500,8 +504,19 @@ pub fn plan(
         }
     }
 
+    let placement_count_for = |project: &YebanProjectV1| -> Result<usize, Fault> {
+        let Some(request) = &placement else {
+            return Ok(0);
+        };
+        let track = project
+            .track(&request.track)
+            .map_err(|error| error::from_model("摆放的目标音轨", &error))?;
+        Ok(track.clips.len())
+    };
     let mut digest_after = None;
-    if !ops.is_empty() {
+    let placement_count = if ops.is_empty() {
+        placement_count_for(project)?
+    } else {
         let mut simulated = project.clone();
         for op in &ops {
             op.apply(&mut simulated)
@@ -510,8 +525,10 @@ pub fn plan(
         simulated
             .validate()
             .map_err(|error| error::from_model("音频片段登记校验", &error))?;
+        let count = placement_count_for(&simulated)?;
         digest_after = Some(digest_of(&simulated)?);
-    }
+        count
+    };
 
     Ok(AudioImport {
         clip,
@@ -521,6 +538,7 @@ pub fn plan(
         placement_duration_derived: placement
             .as_ref()
             .is_some_and(|request| request.duration_derived),
+        placement_count,
         source,
         source_ref,
         asset,
@@ -868,6 +886,42 @@ pub fn apply(domain: &mut super::Domain, import: &AudioImport) -> Result<ToolRes
                 fault_json!(conflict, "音频登记后的工程摘要与只读规划的预测不一致 (预览会撒谎)", "predicted": import.digest_after.clone(),
                     "actual": actual,),
             );
+        }
+    }
+    if let Some(placement) = &import.placement {
+        let project = domain
+            .active_project()
+            .ok_or_else(super::no_active_project)?;
+        let track_id = import.placement_track.ok_or_else(|| {
+            fault_json!(conflict, "音频导入规划有摆放却缺失目标音轨身份 (内部不变量被破坏)",
+                "reason": "placementTrackMissing")
+        })?;
+        let track = project
+            .track(&track_id)
+            .map_err(|error| error::from_model("摆放的目标音轨", &error))?;
+        let stored = track.clips.get(&placement.id).ok_or_else(|| {
+            fault_json!(conflict, "import_audio 报告摆放成功但目标音轨上不存在该摆放 (拒绝假成功)",
+                "reason": "placementMissingAfterCommit",
+                "trackId": track_id.to_canonical_string(),
+                "placementId": placement.id.to_canonical_string(),
+                "placementCount": track.clips.len())
+        })?;
+        if stored != placement {
+            return Err(fault_json!(conflict,
+                "import_audio 提交后的摆放内容与规划不一致 (拒绝假成功)",
+                "reason": "placementMismatchAfterCommit",
+                "trackId": track_id.to_canonical_string(),
+                "placementId": placement.id.to_canonical_string(),
+                "expected": serde_json::to_value(placement).unwrap_or(Value::Null),
+                "actual": serde_json::to_value(stored).unwrap_or(Value::Null)));
+        }
+        if track.clips.len() != import.placement_count {
+            return Err(fault_json!(conflict,
+                "import_audio 回读的摆放总数与规划不一致 (拒绝假成功)",
+                "reason": "placementCountMismatchAfterCommit",
+                "trackId": track_id.to_canonical_string(),
+                "expected": import.placement_count,
+                "actual": track.clips.len()));
         }
     }
     let mut data = import.data()?;
