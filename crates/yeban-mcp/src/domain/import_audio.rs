@@ -652,7 +652,7 @@ fn plan_placement(
             start_tick,
         )),
     };
-    let placement = ClipPlacement {
+    let mut placement = ClipPlacement {
         id: placement_id,
         clip_id,
         start_tick,
@@ -665,6 +665,9 @@ fn plan_placement(
         fade_out_ticks: None,
         source_start_samples: None,
     };
+    if placement_id_raw.is_none() {
+        super::notes::ensure_default_placement_id_free(project, &track, &mut placement);
+    }
     placement
         .validate()
         .map_err(|error| error::from_model("摆放载荷", &error))?;

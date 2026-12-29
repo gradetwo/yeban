@@ -250,6 +250,9 @@ pub const PLACEMENT_KIND_ADD: &str = "add";
 /// `placement.kind` 的**平移**形态：改动一条**已经存在**的摆放的起点。
 pub const PLACEMENT_KIND_MOVE: &str = "move";
 
+/// `placement.kind` 的**交换**形态：一次交换两条已有摆放的位置（起点 + 所在轨）。
+pub const PLACEMENT_KIND_SWAP: &str = "swap";
+
 /// `placement.kind` 的**取走**形态：把一条**已经存在**的摆放从时间轴上移除。
 pub const PLACEMENT_KIND_REMOVE: &str = "remove";
 
@@ -260,9 +263,10 @@ pub const PLACEMENT_KIND_SOURCE_START: &str = "sourceStart";
 pub const PLACEMENT_KIND_RESIZE: &str = "resize";
 
 /// `placement.kind` 的合法取值集合（错误信息与判据共用同一份真相）。
-pub const PLACEMENT_KINDS: [&str; 5] = [
+pub const PLACEMENT_KINDS: [&str; 6] = [
     PLACEMENT_KIND_ADD,
     PLACEMENT_KIND_MOVE,
+    PLACEMENT_KIND_SWAP,
     PLACEMENT_KIND_REMOVE,
     PLACEMENT_KIND_SOURCE_START,
     PLACEMENT_KIND_RESIZE,
@@ -322,6 +326,10 @@ pub const PLACEMENT_SINGLE_DELTA_MOVE_FIELDS: &[&str] = &[
     "placementId",
     PLACEMENT_DELTA_TICK_FIELD,
 ];
+
+/// `swap` 形态允许的键：判别键 + 两条要互换位置的摆放身份。
+pub const PLACEMENT_SWAP_FIELDS: &[&str] =
+    &[PLACEMENT_KIND_FIELD, "placementId", "otherPlacementId"];
 
 /// `remove` 形态允许的键：判别键 + 被取走的摆放身份。
 pub const PLACEMENT_REMOVE_FIELDS: &[&str] = &[PLACEMENT_KIND_FIELD, "placementId"];
@@ -776,6 +784,19 @@ pub enum PlacementEdit {
         /// 本次批量共用的相对位移（tick，可为负）。
         delta_tick: i64,
     },
+    /// 交换两条已有摆放的位置（起点 + 所在轨）；单次调用内完成，无需临时槽。
+    Swap {
+        /// 第一条摆放身份（调用方 `clipId` 对应的那条）。
+        placement_id: EntityId,
+        /// 第二条摆放身份（全工程唯一，允许与第一条同轨或跨轨）。
+        other_placement_id: EntityId,
+        /// 第二条摆放当前所在轨。
+        other_track_id: EntityId,
+        /// 第一条摆放文档里的当前起点（模型层据此判 `OpStateMismatch`）。
+        previous_start_tick: u64,
+        /// 第二条摆放文档里的当前起点（模型层据此判 `OpStateMismatch`）。
+        other_previous_start_tick: u64,
+    },
     /// 把 `placement_id` 这条已有摆放从时间轴上取走。
     Remove {
         /// 被取走的摆放身份。
@@ -810,6 +831,7 @@ impl PlacementEdit {
         match self {
             Self::Add(_) => PLACEMENT_KIND_ADD,
             Self::Move { .. } | Self::MoveBatch { .. } => PLACEMENT_KIND_MOVE,
+            Self::Swap { .. } => PLACEMENT_KIND_SWAP,
             Self::Remove { .. } => PLACEMENT_KIND_REMOVE,
             Self::SourceStart { .. } => PLACEMENT_KIND_SOURCE_START,
             Self::Resize { .. } => PLACEMENT_KIND_RESIZE,
@@ -12357,6 +12379,123 @@ pub fn placement_label(clip_id: &str, track_id: &str, start_tick: u64) -> String
     format!("midi-placement:{clip_id}:{track_id}:{start_tick}")
 }
 
+/// 默认派生出的摆放身份若已不在该 start 的旧摆占用（例如旧的被 move 到别处），
+/// 自动铸一个全工程未占用的新 ULID；显式 `placementId` 冲突仍由调用方响亮拒绝。
+/// 同轨同 id 且逐字段相同的幂等重放保留原 id，维持既有 `placementAlreadyExists` 口径。
+pub(crate) fn ensure_default_placement_id_free(
+    project: &YebanProjectV1,
+    track_id: &EntityId,
+    placement: &mut ClipPlacement,
+) {
+    let exact_exists = project
+        .tracks
+        .get(track_id)
+        .and_then(|track| track.clips.get(&placement.id))
+        .is_some_and(|existing| *existing == *placement);
+    if exact_exists {
+        return;
+    }
+    let used = entity_id_used_in_any_namespace(project, placement.id)
+        || project
+            .tracks
+            .values()
+            .any(|track| track.clips.contains_key(&placement.id));
+    if !used {
+        return;
+    }
+    loop {
+        let fresh = EntityId::new();
+        if !entity_id_used_in_any_namespace(project, fresh)
+            && !project
+                .tracks
+                .values()
+                .any(|track| track.clips.contains_key(&fresh))
+        {
+            placement.id = fresh;
+            return;
+        }
+    }
+}
+
+/// 同轨摆放区间重叠的**统一警告口径**（`add` / `move` / `swap` / `resize` 共用）。
+/// 允许重叠摆放（音频交叉淡化等依赖它），但不静默：逐条给出 `placementOverlap` warning。
+pub fn placement_overlap_warnings(
+    project: &YebanProjectV1,
+    updates: &[(EntityId, ClipPlacement)],
+) -> Vec<Value> {
+    let mut warnings = Vec::new();
+    for (track_id, updated) in updates {
+        let Some(track) = project.tracks.get(track_id) else {
+            continue;
+        };
+        let updated_end = updated.start_tick.saturating_add(updated.duration_ticks);
+        let mut candidates: Vec<ClipPlacement> = track
+            .clips
+            .values()
+            .copied()
+            .filter(|placement| placement.id != updated.id)
+            .collect();
+        for (other_track, other_update) in updates {
+            if other_track != track_id || other_update.id == updated.id {
+                continue;
+            }
+            if let Some(slot) = candidates
+                .iter_mut()
+                .find(|placement| placement.id == other_update.id)
+            {
+                *slot = *other_update;
+            } else {
+                candidates.push(*other_update);
+            }
+        }
+        for other in candidates {
+            let other_end = other.start_tick.saturating_add(other.duration_ticks);
+            if updated.start_tick >= other_end || other.start_tick >= updated_end {
+                continue;
+            }
+            let other_also_updated = updates.iter().any(|(other_track, other_update)| {
+                other_track == track_id && other_update.id == other.id
+            });
+            if other_also_updated
+                && other.id.to_canonical_string() < updated.id.to_canonical_string()
+            {
+                continue;
+            }
+            let overlap_start = updated.start_tick.max(other.start_tick);
+            let overlap_end = updated_end.min(other_end);
+            warnings.push(serde_json::json!({
+                "code": "placementOverlap",
+                "severity": "warning",
+                "blocking": false,
+                "trackId": track_id.to_canonical_string(),
+                "placementId": updated.id.to_canonical_string(),
+                "otherPlacementId": other.id.to_canonical_string(),
+                "otherClipId": other.clip_id.to_canonical_string(),
+                "startTick": updated.start_tick,
+                "endTick": updated_end,
+                "otherStartTick": other.start_tick,
+                "otherEndTick": other_end,
+                "sameStart": updated.start_tick == other.start_tick,
+                "overlapStartTick": overlap_start,
+                "overlapEndTick": overlap_end,
+                "message": format!(
+                    "同一音轨 {track_id} 上摆放 {} [{}, {}) 与摆放 {} [{}, {}) 区间重叠 [{}, {}){}；摆放重叠被允许（渲染会叠加/交叉淡化），如非预期请调整 startTick",
+                    updated.id,
+                    updated.start_tick,
+                    updated_end,
+                    other.id,
+                    other.start_tick,
+                    other_end,
+                    overlap_start,
+                    overlap_end,
+                    if updated.start_tick == other.start_tick { "（同 start）" } else { "" }
+                ),
+            }));
+        }
+    }
+    warnings
+}
+
 /// 解析 `arguments.placement`，按 `placement.kind` 分发到三种**摆放编辑**。
 pub fn parse_placement_edit(
     project: &YebanProjectV1,
@@ -12382,6 +12521,69 @@ pub fn parse_placement_edit(
             Ok(parse_placement(project, track_id, clip_id, arguments)?.map(PlacementEdit::Add))
         }
         PLACEMENT_KIND_MOVE => parse_placement_move(project, track_id, clip_id, object),
+        PLACEMENT_KIND_SWAP => {
+            reject_placement_fields(object, PLACEMENT_SWAP_FIELDS, PLACEMENT_KIND_SWAP)?;
+            let placement_id = require_placement_id(object, PLACEMENT_KIND_SWAP)?;
+            let other_raw = object.get("otherPlacementId").ok_or_else(|| {
+                fault_json!(invalid_param, format!(
+                        "`{PLACEMENT_FIELD}` 的 `{PLACEMENT_KIND_SWAP}` 形态必须给出 `otherPlacementId`"
+                    ), "reason": "swapRequiresOtherPlacementId",
+                    "field": format!("{PLACEMENT_FIELD}.otherPlacementId"),
+                    "placementKind": PLACEMENT_KIND_SWAP,)
+            })?;
+            let other_text = other_raw.as_str().ok_or_else(|| {
+                Fault::invalid_param_msg("`placement.otherPlacementId` 必须是 26 字符 ULID 字符串")
+            })?;
+            let other_placement_id = EntityId::from_str(other_text).map_err(|error| {
+                Fault::invalid_param_msg(format!(
+                    "`placement.otherPlacementId` 不是合法 ULID: {error}"
+                ))
+            })?;
+            if other_placement_id == placement_id {
+                return Err(fault_json!(invalid_param, format!(
+                        "交换摆放需要两条不同的摆放身份, 两次都是 {placement_id}"
+                    ), "reason": "swapPlacementSameId",
+                    "placementKind": PLACEMENT_KIND_SWAP,
+                    "placementId": placement_id.to_canonical_string(),
+                    "hint": "`otherPlacementId` 必须指向另一条摆放",));
+            }
+            let found = existing_placement(
+                project,
+                track_id,
+                &placement_id,
+                clip_id,
+                PLACEMENT_KIND_SWAP,
+            )?;
+            let Some((other_track_id, other)) =
+                find_placement_any_track(project, &other_placement_id)?
+            else {
+                return Err(fault_json!(entity_not_found, format!(
+                        "全工程未找到要交换的摆放 {other_placement_id}"
+                    ), "reason": "swapOtherPlacementNotFound",
+                    "placementKind": PLACEMENT_KIND_SWAP,
+                    "placementId": placement_id.to_canonical_string(),
+                    "otherPlacementId": other_placement_id.to_canonical_string(),
+                    "hint": "用 `yeban_query_project` 核对两条已有摆放的 `tracks[].clips` id",));
+            };
+            if *track_id == other_track_id && found.start_tick == other.start_tick {
+                return Err(fault_json!(conflict, format!(
+                        "两条摆放 {placement_id} 与 {other_placement_id} 都在音轨 {track_id} 的 tick {}, 交换没有改动",
+                        found.start_tick
+                    ), "reason": "swapPlacementNoChange",
+                    "placementKind": PLACEMENT_KIND_SWAP,
+                    "trackId": track_id.to_canonical_string(),
+                    "placementId": placement_id.to_canonical_string(),
+                    "otherPlacementId": other_placement_id.to_canonical_string(),
+                    "startTick": found.start_tick,));
+            }
+            Ok(Some(PlacementEdit::Swap {
+                placement_id,
+                other_placement_id,
+                other_track_id,
+                previous_start_tick: found.start_tick,
+                other_previous_start_tick: other.start_tick,
+            }))
+        }
         PLACEMENT_KIND_REMOVE => {
             reject_placement_fields(object, PLACEMENT_REMOVE_FIELDS, PLACEMENT_KIND_REMOVE)?;
             let placement_id = require_placement_id(object, PLACEMENT_KIND_REMOVE)?;
@@ -12922,9 +13124,9 @@ pub fn parse_placement(
             .max()
     });
     let placement = build_placement(
+        project,
         object,
         track_id,
-        track,
         clip_id,
         content_extent,
         entry.content.notes().is_some(),
@@ -12988,9 +13190,9 @@ pub fn parse_placement_for_create(
         })
         .max();
     let placement = build_placement(
+        project,
         object,
         track_id,
-        track,
         clip_id,
         content_extent,
         true,
@@ -13018,9 +13220,9 @@ pub fn parse_placement_for_create(
 
 /// `add` 形态的**共同构造器**：`parse_placement`（材料已在池里）与
 fn build_placement(
+    project: &YebanProjectV1,
     object: &Map<String, Value>,
     track_id: &EntityId,
-    track: &TrackV3,
     clip_id: &EntityId,
     content_extent: Option<u64>,
     is_midi: bool,
@@ -13089,6 +13291,7 @@ fn build_placement(
             "max": duration_ticks
         ));
     }
+    let explicit_placement_id = object.contains_key("placementId");
     let placement_id = match object.get("placementId") {
         Some(value) => {
             let text = value.as_str().ok_or_else(|| {
@@ -13104,7 +13307,7 @@ fn build_placement(
             start_tick,
         )),
     };
-    let placement = ClipPlacement {
+    let mut placement = ClipPlacement {
         id: placement_id,
         clip_id: *clip_id,
         start_tick,
@@ -13137,6 +13340,12 @@ fn build_placement(
     placement
         .validate()
         .map_err(|error| from_model("摆放校验", &error))?;
+    if !explicit_placement_id {
+        ensure_default_placement_id_free(project, track_id, &mut placement);
+    }
+    let track = project
+        .track(track_id)
+        .map_err(|error| from_model("摆放的目标音轨", &error))?;
     match track.clips.get(&placement.id) {
         None => {}
         Some(existing) if *existing == placement => {
@@ -13228,20 +13437,17 @@ fn reject_placement_fields(
 /// 读 `placement.placementId`（**必填** ULID；缺失 / 非字符串 / 不是 ULID 都拒绝）。
 fn require_placement_id(object: &Map<String, Value>, kind: &str) -> Result<EntityId, Fault> {
     let Some(value) = object.get("placementId") else {
-        return Err(match kind {
-            "move" => {
-                fault_json!(invalid_param, format!("`{PLACEMENT_FIELD}` 的 `{kind}` 形态必须给出 `placementId`"), "reason": "moveRequiresPlacementId",
-                    "field": format!("{PLACEMENT_FIELD}.placementId"),
-                    "placementKind": kind,
-                    "hint": "`placementId` 缺省派生只属于 `add` 形态; `move`/`remove` 必须指名已有摆放",)
-            }
-            _ => {
-                fault_json!(invalid_param, format!("`{PLACEMENT_FIELD}` 的 `{kind}` 形态必须给出 `placementId`"), "reason": "removeRequiresPlacementId",
-                    "field": format!("{PLACEMENT_FIELD}.placementId"),
-                    "placementKind": kind,
-                    "hint": "`placementId` 缺省派生只属于 `add` 形态; `move`/`remove` 必须指名已有摆放",)
-            }
-        });
+        let reason = match kind {
+            "move" => "moveRequiresPlacementId",
+            "swap" => "swapRequiresPlacementId",
+            _ => "removeRequiresPlacementId",
+        };
+        return Err(
+            fault_json!(invalid_param, format!("`{PLACEMENT_FIELD}` 的 `{kind}` 形态必须给出 `placementId`"), "reason": reason,
+            "field": format!("{PLACEMENT_FIELD}.placementId"),
+            "placementKind": kind,
+            "hint": "`placementId` 缺省派生只属于 `add` 形态; 其余形态必须指名已有摆放",),
+        );
     };
     let text = value.as_str().ok_or_else(|| {
         Fault::invalid_param_msg("`placement.placementId` 必须是 26 字符 ULID 字符串")
