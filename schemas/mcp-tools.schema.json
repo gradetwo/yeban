@@ -168,6 +168,7 @@
             "yeban_export_als",
             "yeban_render_master_start",
             "yeban_render_master_status",
+            "yeban_render_master_cancel",
             "yeban_freeze_track",
             "yeban_unfreeze_track",
             "yeban_cleanup_unused_assets",
@@ -1198,6 +1199,25 @@
             "properties": {
               "arguments": {
                 "$ref": "#/definitions/ExtensionToolArguments/$defs/yeban_render_master_status"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "name"
+            ],
+            "properties": {
+              "name": {
+                "const": "yeban_render_master_cancel"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "arguments": {
+                "$ref": "#/definitions/ExtensionToolArguments/$defs/yeban_render_master_cancel"
               }
             }
           }
@@ -3664,6 +3684,29 @@
           "type": "object",
           "additionalProperties": false,
           "description": "按 renderId 查询异步渲染任务。state=rendering/done/failed；done 的 result 与同步 yeban_render_master 的 data 同形；failed 的 reason 带 code/message/data/correctiveHint。未知 renderId ⇒ ENTITY_NOT_FOUND。",
+          "properties": {
+            "renderId": {
+              "type": "string",
+              "description": "yeban_render_master_start 返回的任务身份；未知 id 响亮失败（ENTITY_NOT_FOUND / renderNotFound）"
+            },
+            "dryRun": {
+              "type": "boolean",
+              "default": false
+            },
+            "idempotencyKey": {
+              "type": "string",
+              "maxLength": 256
+            }
+          },
+          "required": [
+            "renderId"
+          ]
+        },
+        "yeban_render_master_cancel": {
+          "title": "yeban_render_master_cancel",
+          "type": "object",
+          "additionalProperties": false,
+          "description": "取消仍在排队（state=rendering 且 phase=queued）的异步母带渲染任务：进入 cancelled 终态且不落盘（fileWritten:false）。运行中或终态任务响亮拒绝（CONFLICT）；未知 renderId ⇒ ENTITY_NOT_FOUND。",
           "properties": {
             "renderId": {
               "type": "string",

@@ -4,6 +4,8 @@
 //! 索引条目以 `Op::RemoveAsset` 提交（可撤销），池字节移入会话 retired
 //! 暂存；撤销恢复索引时对账把字节移回池，保存只写池内字节。
 
+use std::sync::Arc;
+
 use serde_json::Value;
 use yeban_model::asset_audit::{UnreferencedAsset, unreferenced_assets};
 use yeban_model::{Op, OpOrigin};
@@ -113,7 +115,7 @@ pub fn apply(
         let mut removed = Vec::new();
         let mut failures = Vec::new();
         for item in items {
-            match active.assets.remove(&item.hash) {
+            match Arc::make_mut(&mut active.assets).remove(&item.hash) {
                 Some(bytes) => {
                     active.verified_asset_hashes.remove(&item.hash);
                     active.retired_hashes.insert(item.hash.clone());
@@ -161,7 +163,7 @@ pub fn reconcile_retired(domain: &mut Domain) {
     for hash in restore {
         if let Some(bytes) = active.retired_assets.remove(&hash) {
             active.verified_asset_hashes.insert(hash.clone());
-            active.assets.insert(hash, bytes);
+            Arc::make_mut(&mut active.assets).insert(hash, bytes);
         }
     }
     active
@@ -177,7 +179,7 @@ pub fn reconcile_retired(domain: &mut Domain) {
         .cloned()
         .collect();
     for hash in re_retire {
-        if let Some(bytes) = active.assets.remove(&hash) {
+        if let Some(bytes) = Arc::make_mut(&mut active.assets).remove(&hash) {
             active.verified_asset_hashes.remove(&hash);
             active.retired_assets.insert(hash, bytes);
         }
@@ -191,7 +193,7 @@ pub fn retire_removed_assets(domain: &mut Domain, ops: &[Op]) {
     };
     for op in ops {
         if let Op::RemoveAsset { asset_hash, .. } = op
-            && let Some(bytes) = active.assets.remove(asset_hash)
+            && let Some(bytes) = Arc::make_mut(&mut active.assets).remove(asset_hash)
         {
             active.verified_asset_hashes.remove(asset_hash);
             active.retired_hashes.insert(asset_hash.clone());

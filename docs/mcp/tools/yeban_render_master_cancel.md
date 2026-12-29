@@ -1,0 +1,27 @@
+<!-- 生成物：由 scripts/docs/mcp_tool_docs.py 从 tools.rs 注册表生成，不要手改 -->
+# `yeban_render_master_cancel`
+
+> 规范 ID：`MCP-TOOL-EXT-RENDER-MASTER-CANCEL` · 作用域：`app:admin` · 副作用：`session-state` · 分发类别：编辑类 · 幂等：是 · dryRun：支持
+
+取消仍在排队（`state=rendering` 且 `phase=queued`、尚未取得渲染运行位）的异步母带渲染任务：从 FIFO 队列撤销票据并进入 `state=cancelled` / `phase=cancelled` 终态，保证不开始渲染、不创建/覆盖输出文件（`fileWritten:false`），`yeban_render_master_status` 可继续查询该终态。运行中的任务（已放行进入 `master`/`contributions`/`writing`）响亮拒绝：`CONFLICT` + `reason:"renderCancelOnlyQueued"`（避免半成品文件/状态歧义）；已完成/失败/已取消的终态同样 `CONFLICT` + `reason:"renderAlreadyTerminal"`；未知 `renderId` ⇒ `ENTITY_NOT_FOUND` + `reason:"renderNotFound"`。
+
+## 参数
+
+| 参数 | 类型 | 必填 | 默认 | 说明 |
+| :--- | :--- | ---: | :--- | :--- |
+| `dryRun` | `boolean` | 否 | `false`（摘自说明） | 只读模拟：只校验参数/领域合法性，不改状态 |
+| `idempotencyKey` | `string` | 否 | 空串=未提供 | 幂等键：同键重放回首次缓存（`replayed:true`）；空串=未提供；作用域=工具名+当前工程身份（工程 ID + 规范路径）+键（跨工程同键按新键执行，互不冲突）；约束：≤256 |
+| `renderId` | `string` | 是 | —（说明未给） | 要取消的渲染任务身份（`yeban_render_master_start` 返回的 ULID 字符串）；未知 id 响亮失败 |
+
+## 错误码
+
+调用失败时 `result.error.code` 取下列之一：
+
+- `ENTITY_NOT_FOUND`
+- `CONFLICT`
+
+## 许可清单
+
+- 调用作用域（许可）：`app:admin`；超出授权的调用在 `ARCH-SEC-002` 的门上被拒。
+- 副作用等级：`session-state`（`sideEffecting: true`）；`dryRun: true` 时只校验、不改状态。
+- 参数契约：`schemas/mcp-tools.schema.json`；注册表：`crates/yeban-mcp/src/tools.rs`。

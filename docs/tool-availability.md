@@ -4,7 +4,7 @@
 哪些工具还依赖**宿主注入的 provider**。每条都给出代码出处，与代码不一致时以代码为准。
 
 工具注册表的唯一事实源是 `crates/yeban-mcp/src/tools.rs` 的 `TOOLS`
-（现读：`TOOL_COUNT = 61` ＝ `DOCUMENTED_TOOL_COUNT 10` ＋ `EXTENSION_TOOL_COUNT 51`；
+（现读：`TOOL_COUNT = 62` ＝ `DOCUMENTED_TOOL_COUNT 10` ＋ `EXTENSION_TOOL_COUNT 52`；
 ⛔ 不要引用任何文档里手抄的旧数字，工具数以这三个常量与注册表为准）。
 
 ---
@@ -46,11 +46,11 @@
 正确做法是先在本会话跑第 1 步（或整条流程照搬）。
 ```
 
-### 1.2 扩展工具清单（51 个）
+### 1.2 扩展工具清单（52 个）
 
-除 §7.2 规范表格的 10 个工具外，注册表另有 51 个扩展工具
+除 §7.2 规范表格的 10 个工具外，注册表另有 52 个扩展工具
 （规范 ID 前缀 `MCP-TOOL-EXT-*`）。唯一事实源是 `crates/yeban-mcp/src/tools.rs`
-的 `TOOLS`（`EXTENSION_TOOL_COUNT = 51`）；下表是该注册表的快照，只列名称，
+的 `TOOLS`（`EXTENSION_TOOL_COUNT = 52`）；下表是该注册表的快照，只列名称，
 各工具的参数与行为契约以 `tools.rs` 与 `schemas/mcp-tools.schema.json` 为准，
 与代码不一致时以代码为准。
 
@@ -77,11 +77,11 @@
 | `MCP-TOOL-EXT-COMPARE-SNAPSHOT` | `compare_song_snapshots` | `MCP-TOOL-EXT-PHASE-ALIGN-AUTO` | `yeban_auto_align_tracks` |
 | `MCP-TOOL-EXT-DRUM-GENERATE` | `yeban_generate_drum_pattern` | `MCP-TOOL-EXT-EXPORT-LOGIC` | `yeban_export_logic` |
 | `MCP-TOOL-EXT-EXPORT-ALS` | `yeban_export_als` | `MCP-TOOL-EXT-RENDER-MASTER-START` | `yeban_render_master_start` |
-| `MCP-TOOL-EXT-RENDER-MASTER-STATUS` | `yeban_render_master_status` | `MCP-TOOL-EXT-FREEZE-TRACK` | `yeban_freeze_track` |
-| `MCP-TOOL-EXT-UNFREEZE-TRACK` | `yeban_unfreeze_track` | `MCP-TOOL-EXT-CLEANUP-UNUSED-ASSETS` | `yeban_cleanup_unused_assets` |
-| `MCP-TOOL-EXT-IMPORT-BEATS` | `yeban_import_beats` | `MCP-TOOL-EXT-SLICE-AUDIO` | `slice_audio` |
-| `MCP-TOOL-EXT-POLISH-VOCAL` | `polish_vocal` | `MCP-TOOL-EXT-AUDIO-TO-MIDI` | `audio_to_midi` |
-| `MCP-TOOL-EXT-GENRE-RECIPE` | `yeban_genre_recipe` |  |  |
+| `MCP-TOOL-EXT-RENDER-MASTER-STATUS` | `yeban_render_master_status` | `MCP-TOOL-EXT-RENDER-MASTER-CANCEL` | `yeban_render_master_cancel` |
+| `MCP-TOOL-EXT-FREEZE-TRACK` | `yeban_freeze_track` | `MCP-TOOL-EXT-UNFREEZE-TRACK` | `yeban_unfreeze_track` |
+| `MCP-TOOL-EXT-CLEANUP-UNUSED-ASSETS` | `yeban_cleanup_unused_assets` | `MCP-TOOL-EXT-IMPORT-BEATS` | `yeban_import_beats` |
+| `MCP-TOOL-EXT-SLICE-AUDIO` | `slice_audio` | `MCP-TOOL-EXT-POLISH-VOCAL` | `polish_vocal` |
+| `MCP-TOOL-EXT-AUDIO-TO-MIDI` | `audio_to_midi` | `MCP-TOOL-EXT-GENRE-RECIPE` | `yeban_genre_recipe` |
 
 ### 1.3 §7.2 规范十工具的逐工具说明落点（补齐此前无参数说明的 5 个）
 

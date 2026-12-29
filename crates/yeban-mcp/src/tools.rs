@@ -21,14 +21,14 @@ pub const INCLUDE_OPS_PARAM: &str = "includeOps";
 /// **成功回执**里的自述键：这次调用属于哪一种提交模型（`ADR-0032` **D1**）。
 pub const COMMIT_MODEL_KEY: &str = "commitModel";
 
-/// 工具集规模（规范表格的 10 个 + `ADR-0001` D45/D46 的扩展 + 插件扫描／装载 2 条 + ARA 4 条 + 伶人 SVS 2 条 + 原生预制 4 条 + 整曲总览 1 条 + OTCP 音高校正 3 条 + 移轨 1 条 + 快照对比 1 条 + 自动相位对齐 1 条 + 鼓机生成 1 条 + 异步母带渲染 2 条）。
-pub const TOOL_COUNT: usize = 61;
+/// 工具集规模（规范表格的 10 个 + `ADR-0001` D45/D46 的扩展 + 插件扫描／装载 2 条 + ARA 4 条 + 伶人 SVS 2 条 + 原生预制 4 条 + 整曲总览 1 条 + OTCP 音高校正 3 条 + 移轨 1 条 + 快照对比 1 条 + 自动相位对齐 1 条 + 鼓机生成 1 条 + 异步母带渲染 3 条）。
+pub const TOOL_COUNT: usize = 62;
 
 /// **规范表格**里的工具数（`MCP-TOOL-001..010`）。
 pub const DOCUMENTED_TOOL_COUNT: usize = 10;
 
 /// 扩展工具数（`MCP-TOOL-EXT-*`）：D45 的撤销入口 2 条 + D46 的三类能力 3 条
-pub const EXTENSION_TOOL_COUNT: usize = 51;
+pub const EXTENSION_TOOL_COUNT: usize = 52;
 
 /// 扩展工具的规范 ID 前缀。
 pub const EXTENSION_SPEC_ID_PREFIX: &str = "MCP-TOOL-EXT-";
@@ -78,6 +78,7 @@ pub const EXTENSION_NAMES: [&str; EXTENSION_TOOL_COUNT] = [
     "yeban_export_als",
     "yeban_render_master_start",
     "yeban_render_master_status",
+    "yeban_render_master_cancel",
     "yeban_freeze_track",
     "yeban_unfreeze_track",
     "yeban_cleanup_unused_assets",
@@ -3776,7 +3777,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         spec_id: "MCP-TOOL-EXT-RENDER-MASTER-START",
         name: "yeban_render_master_start",
         category: ToolCategory::LongTask,
-        summary: "启动**异步**母带渲染并立即返回 `renderId`；同时渲染数有界（可用并行度留一核、夹 1..=4），超出者 FIFO 排队，响应带 `queue{limit,running,queued,position}`（position 0=下一个放行），排队时 `phase=queued`；参数与 `yeban_render_master` 完全一致。渲染在后台执行同一份 `render::build` ＋ 原子落盘，因此 `done` 的 `result` 与同步渲染同路径、同 `sha256` / `masterDigest`。⭐ `contributions:true` 的成本 = 1 次基线 ＋ 每条未静音非 master 轨各 1 次额外整曲渲染（`1 + N`），启动响应与状态查询都带 `contributions.extraRenders` / `mode` / `costNote`，阶段为 `master` → `contributions` → `writing`。客户端超时后用 `yeban_render_master_status` 续查，⛔ 不靠 timeout 猜。",
+        summary: "启动**异步**母带渲染并立即返回 `renderId`；入队即返（主线程只做 O(1) 登记＋资产快照 Arc 引用计数，不复制资产字节、不等待渲染/队列）。默认渲染并发=1（FIFO，串行等价）：单条渲染内部已用满可用并行度，多条并发互相争核只会让批量总墙钟劣于串行；响应带 `queue{limit,running,queued,position}`（默认 limit=1，position 0=下一个放行），排队时 `phase=queued`，排队中可用 `yeban_render_master_cancel` 取消且不落盘。参数与 `yeban_render_master` 完全一致；后台执行同一份 `render::build` ＋ 原子落盘，`done` 的 `result` 与同步渲染同路径、同 `sha256` / `masterDigest`。⭐ `contributions:true` 成本 = 1 次基线 ＋ 每条未静音非 master 轨各 1 次额外整曲渲染（`1 + N`），启动响应与状态查询都带 `contributions.extraRenders` / `mode` / `costNote`，阶段 `master` → `contributions` → `writing`。客户端超时后用 `yeban_render_master_status` 续查，⛔ 不靠 timeout 猜。",
         scope: Scope::AppAdmin,
         side_effect: SideEffect::Disk,
         params: RENDER_MASTER_PARAMS,
@@ -3790,16 +3791,39 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         spec_id: "MCP-TOOL-EXT-RENDER-MASTER-STATUS",
         name: "yeban_render_master_status",
         category: ToolCategory::Query,
-        summary: "按 `renderId` 查询异步母带渲染：`state` = `rendering` / `done` / `failed`，`phase` = `queued` / `master` / `contributions` / `writing` / `done` / `failed`，并带 `queue{limit,running,queued,position}` 队列深度信号（position 为 null 表示不在队），并带 `phaseHistory` 与真实 `progress`（`doneFrames` / `totalFrames` / `ratio` / `percent`）。`done` 时 `result` 与同步 `yeban_render_master` 的 `data` 同形（含 `path` / `sha256` / `masterDigest`）；`failed` 时 `reason` 带 `code` / `message` / `data` / `correctiveHint`。`contributions.enabled:true` 时带 `mode:\"perTrackRerender\"`、`extraRenders`、`tracksCompleted/tracksTotal`、`currentTrack` 与成本说明。未知 `renderId` ⇒ `ENTITY_NOT_FOUND` + `reason:\"renderNotFound\"` + `knownRenderIds`，⛔ 不静默等待。",
+        summary: "按 `renderId` 查询异步母带渲染：`state` = `rendering` / `done` / `failed` / `cancelled`，`phase` = `queued` / `master` / `contributions` / `writing` / `done` / `failed` / `cancelled`，带 `queue{limit,running,queued,position}` 队列深度（position=null 表示不在队）、`phaseHistory` 与真实 `progress`（`doneFrames`/`totalFrames`/`ratio`/`percent`）。`done` 时 `result` 缺省为**瘦身摘要**（保留 `path`/`format`/`sampleRate`/`channels`/`frames`/`durationSeconds`/`bytes`/`sha256`/`masterDigest`/`rendered`/`renderedAtUnixMs`，并显式带 `resultSlim:true`、`resultCharsFull` 与 `resultHint`，不静默丢信息）；传 `includeResult:true` 返回与同步 `yeban_render_master` 同形的完整 `result`（含 `sources`/`audio`/`automation` 等）。`failed` 时 `reason` 带 `code`/`message`/`data`/`correctiveHint`；`cancelled` 表示排队中被 `yeban_render_master_cancel` 取消且未落盘。`contributions.enabled:true` 时带 `mode:\"perTrackRerender\"`、`extraRenders`、`tracksCompleted/tracksTotal`、`currentTrack` 与成本说明。未知 `renderId` ⇒ `ENTITY_NOT_FOUND` + `reason:\"renderNotFound\"` + `knownRenderIds`，⛔ 不静默等待。",
         scope: Scope::AppAdmin,
         side_effect: SideEffect::ReadOnly,
+        params: &[
+            param(
+                "renderId",
+                "string",
+                true,
+                "`yeban_render_master_start` 返回的任务身份（ULID 字符串）；未知 id 响亮失败",
+            ),
+            param(
+                "includeResult",
+                "boolean",
+                false,
+                "仅 `done` 态生效：false（缺省）返回瘦身 result 摘要以降低轮询成本；true 返回完整 result（与同步 yeban_render_master 的 data 同形）",
+            ),
+        ],
+        errors: &[ErrorCode::EntityNotFound],
+    },
+    ToolSpec {
+        spec_id: "MCP-TOOL-EXT-RENDER-MASTER-CANCEL",
+        name: "yeban_render_master_cancel",
+        category: ToolCategory::Edit,
+        summary: "取消仍在排队（`state=rendering` 且 `phase=queued`、尚未取得渲染运行位）的异步母带渲染任务：从 FIFO 队列撤销票据并进入 `state=cancelled` / `phase=cancelled` 终态，保证不开始渲染、不创建/覆盖输出文件（`fileWritten:false`），`yeban_render_master_status` 可继续查询该终态。运行中的任务（已放行进入 `master`/`contributions`/`writing`）响亮拒绝：`CONFLICT` + `reason:\"renderCancelOnlyQueued\"`（避免半成品文件/状态歧义）；已完成/失败/已取消的终态同样 `CONFLICT` + `reason:\"renderAlreadyTerminal\"`；未知 `renderId` ⇒ `ENTITY_NOT_FOUND` + `reason:\"renderNotFound\"`。",
+        scope: Scope::AppAdmin,
+        side_effect: SideEffect::SessionState,
         params: &[param(
             "renderId",
             "string",
             true,
-            "`yeban_render_master_start` 返回的任务身份（ULID 字符串）；未知 id 响亮失败",
+            "要取消的渲染任务身份（`yeban_render_master_start` 返回的 ULID 字符串）；未知 id 响亮失败",
         )],
-        errors: &[ErrorCode::EntityNotFound],
+        errors: &[ErrorCode::EntityNotFound, ErrorCode::Conflict],
     },
     ToolSpec {
         spec_id: "MCP-TOOL-EXT-FREEZE-TRACK",
@@ -4186,7 +4210,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
     },
 ];
 
-/// 按名查找工具（`const` 数组上的线性查找；61 个元素，无需哈希表）。
+/// 按名查找工具（`const` 数组上的线性查找；62 个元素，无需哈希表）。
 #[must_use]
 pub fn tool(name: &str) -> Option<&'static ToolSpec> {
     TOOLS.iter().find(|spec| spec.name == name)
@@ -5009,7 +5033,7 @@ impl ToolCall {
             None => Map::new(),
         };
         // Transparently resolve `yeban_`-prefixed aliases for the 7 canonical non-prefixed tools
-        // while keeping TOOL_COUNT == 61 unchanged.
+        // while keeping TOOL_COUNT == 62 unchanged.
         let resolved_tool = tool(name).or_else(|| {
             name.strip_prefix("yeban_").and_then(|bare| {
                 matches!(

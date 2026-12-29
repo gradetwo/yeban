@@ -175,7 +175,7 @@ rote Linie. Das eigene \texttt{mcp-http} von \texttt{yeban-mcp} ist nie in seine
 
 \subsection{Handschriftlich kopierten Werkzeugzahlen nicht vertrauen}
 
-Der aktuelle Build registriert \textbf{61} Domänen-MCP-Werkzeuge (10 dokumentierte Kernwerkzeuge + 51 Erweiterungswerkzeuge); für die exakte Live-Liste und künftige Ergänzungen lesen Sie stets die Konstanten in \texttt{crates/yeban-mcp/src/tools.rs} und das Enum in \texttt{schemas/mcp-tools.schema.json}. Die MCP-Werkzeuge \texttt{yeban\_scan\_plugins} und \texttt{yeban\_load\_plugin} sind hart deaktiviert und geben sofort den festen Fehlercode \texttt{vst3GuiOnly} zurück (siehe Plug-in-Abschnitt in Kapitel~\ref{ch:tracks-clips}).
+Der aktuelle Build registriert \textbf{62} Domänen-MCP-Werkzeuge (10 dokumentierte Kernwerkzeuge + 52 Erweiterungswerkzeuge); für die exakte Live-Liste und künftige Ergänzungen lesen Sie stets die Konstanten in \texttt{crates/yeban-mcp/src/tools.rs} und das Enum in \texttt{schemas/mcp-tools.schema.json}. Die MCP-Werkzeuge \texttt{yeban\_scan\_plugins} und \texttt{yeban\_load\_plugin} sind hart deaktiviert und geben sofort den festen Fehlercode \texttt{vst3GuiOnly} zurück (siehe Plug-in-Abschnitt in Kapitel~\ref{ch:tracks-clips}).
 
 Die Lautheitsfläche des MCP-Master-Renderings ist in Kapitel~\ref{ch:export-sharing} registriert: Spitzennormalisierung \texttt{normalize} (Vollaussteuerung, Spitzenobergrenze $0{,}0$ dBTP, mit \texttt{targetLufs} kombinierbar und davor angewendet), der Clipping-Rat \texttt{suggestedTrimDb}, die LRA (\texttt{loudnessRangeLu}) und das Urteilvokabular \texttt{loudness.verdict} (\texttt{pass}/\texttt{fail}/\texttt{unmeasurable}/\texttt{noTarget}) mit \texttt{loudness.gainBound} (\texttt{loudnessTarget}/\texttt{truePeakCeiling}/\texttt{nothingToDo}).
 
@@ -226,7 +226,7 @@ Code & Bedeutung und Vorgehen \\
 \end{longtable}
 \paragraph{Seitennavigation bei \texttt{tools/list}} Ein Aufruf von \texttt{tools/list} ohne Parameter liefert alle Werkzeuge auf einmal, und die Antwort enthält \texttt{total} (die Werkzeuganzahl). Mit \texttt{cursor} oder \texttt{pageSize} wird seitenweise geliefert: 5 Werkzeuge pro Seite, wobei \texttt{pageSize} die Seitengröße ändern kann (eine ganze Zahl von 1 bis \texttt{total}); solange eine weitere Seite folgt, enthält die Antwort \texttt{nextCursor} (in der Form \texttt{tools-list:<offset>}, unverändert als \texttt{cursor} der nächsten Seite zurückzugeben, niemals selbst zu bauen). Folgen Sie \texttt{nextCursor}, bis die Antwort keinen mehr enthält; nur die erste Seite zu lesen erweckt den Eindruck, es gebe nur eine Seite Werkzeuge, maßgeblich ist \texttt{total}.
 
-\subsection{Index der 61 Werkzeugnamen}
+\subsection{Index der 62 Werkzeugnamen}
 Die folgende Tabelle wird per Skript aus der \texttt{TOOLS}-Registry in \path{crates/yeban-mcp/src/tools.rs} (\texttt{tool\_names()}) erzeugt, in Registry-Reihenfolge und mit den Namen im Originalwortlaut; die sieben mit $^\dagger$ markierten Werkzeuge haben kein \texttt{yeban\_}-Präfix (\texttt{compare\_song\_snapshots}, \texttt{get\_song\_overview}, \texttt{svs\_job}, \texttt{synthesize\_singing}, \texttt{slice\_audio}, \texttt{polish\_vocal}, \texttt{audio\_to\_midi}) und dürfen beim Aufruf kein Präfix erhalten. Der Erzeugungsbefehl steht im Quellkommentar über der Tabelle; für die exakte Liste und künftige Änderungen gilt weiterhin der Verweis im vorigen Abschnitt.
 
 \paragraph{Die drei Umgebungsvariablen des SVS-Clients} \texttt{YEBAN\_SVS\_URL} ist die Dienstadresse (Standard \url{http://127.0.0.1:8000}, abschließender Schrägstrich wird entfernt); \texttt{YEBAN\_SVS\_API\_KEY} ist die einzige Quelle des API-Schlüssels --- er ist kein Werkzeugparameter, gehört also nicht in die Argumente von \texttt{svs\_job}, und eine leere Zeichenkette gilt als nicht gesetzt; \texttt{YEBAN\_SVS\_ALLOW\_INSECURE\_HTTP} lässt nicht-lokales Klartext-\texttt{http://} nur zu, wenn es \texttt{1} oder \texttt{true} ist, verweigert sonst, und im Freigabefall trägt die Antwort eine Konfigurationswarnung, die Aufrufer unverändert weitergeben müssen.
@@ -234,18 +234,18 @@ Die folgende Tabelle wird per Skript aus der \texttt{TOOLS}-Registry in \path{cr
 \paragraph{Die drei Betriebsvariablen des MCP-Servers} \texttt{YEBAN\_MCP\_ROTATE\_TOKEN} erzwingt bei \texttt{1}, \texttt{true} oder \texttt{yes} eine Token-Rotation vor dem Start oder der Ausgabe (gleiche Wirkung wie \texttt{--rotate-token}); \texttt{YEBAN\_MCP\_TOKEN\_TTL\_SECS} ist die maximale Wiederverwendungsdauer des Tokens in Sekunden, danach wird automatisch rotiert (der Schalter \texttt{--token-ttl-secs} hat Vorrang); \texttt{YEBAN\_MCP\_EXPORT\_ROOT} dient, sofern nicht leer, als Sandbox-Wurzel für den Export --- jede exportierte Datei und jedes Verzeichnis muss darin liegen, ein Überschreiten wird abgelehnt statt still umgeschrieben.
 % Tool-name index generated from crates/yeban-mcp/src/tools.rs TOOLS registry.
 % Regenerate/check: python3 -c \"import re;src=open('crates/yeban-mcp/src/tools.rs').read();print('\n'.join(n for s,n in re.findall(r'spec_id:\s*\\\"([^\\\"]+)\\\",\s*\n\s*name:\s*\\\"([^\\\"]+)\\\"',src)))\"
-% (61 names, registry order; first 10 core, remaining 51 extension.)
+% (62 names, registry order; first 10 core, remaining 52 extension.)
 \begin{longtable}{@{}p{7.3cm}p{7.3cm}@{}}
-\caption{Index der 61 Domänen-MCP-Werkzeugnamen (Registry-Reihenfolge)}\label{tab:ch10-tool-index}\\
+\caption{Index der 62 Domänen-MCP-Werkzeugnamen (Registry-Reihenfolge)}\label{tab:ch10-tool-index}\\
 \multicolumn{2}{@{}l}{\textbf{Dokumentierte Kernwerkzeuge (10)}} \\
-\multicolumn{2}{@{}l}{\textbf{Index der 61 Domänen-MCP-Werkzeugnamen (Registry-Reihenfolge)}} \\
+\multicolumn{2}{@{}l}{\textbf{Index der 62 Domänen-MCP-Werkzeugnamen (Registry-Reihenfolge)}} \\
 \endfoot
 \texttt{yeban\_open\_project} & \texttt{yeban\_save\_project} \\
 \texttt{yeban\_close\_project} & \texttt{yeban\_query\_project} \\
 \texttt{yeban\_propose\_section} & \texttt{yeban\_edit\_notes} \\
 \texttt{yeban\_set\_macro} & \texttt{yeban\_render\_master} \\
 \texttt{yeban\_merge\_proposal} & \texttt{yeban\_reject\_proposal} \\
-\multicolumn{2}{@{}l}{\textbf{Erweiterungswerkzeuge (51)}} \\
+\multicolumn{2}{@{}l}{\textbf{Erweiterungswerkzeuge (52)}} \\
 \texttt{yeban\_undo} & \texttt{yeban\_redo} \\
 \texttt{yeban\_edit\_automation} & \texttt{yeban\_query\_engine\_state} \\
 \texttt{yeban\_import\_audio} & \texttt{yeban\_export\_diagnostics} \\
@@ -267,14 +267,14 @@ Die folgende Tabelle wird per Skript aus der \texttt{TOOLS}-Registry in \path{cr
 \texttt{compare\_song\_snapshots}$^\dagger$ & \texttt{yeban\_auto\_align\_tracks} \\
 \texttt{yeban\_generate\_drum\_pattern} & \texttt{yeban\_export\_logic} \\
 \texttt{yeban\_export\_als} & \texttt{yeban\_render\_master\_start} \\
-\texttt{yeban\_render\_master\_status} & \texttt{yeban\_freeze\_track} \\
-\texttt{yeban\_unfreeze\_track} & \texttt{yeban\_cleanup\_unused\_assets} \\
-\texttt{yeban\_import\_beats} & \texttt{slice\_audio}$^\dagger$ \\
-\texttt{polish\_vocal}$^\dagger$ & \texttt{audio\_to\_midi}$^\dagger$ \\
-\texttt{yeban\_genre\_recipe} &  \\
+\texttt{yeban\_render\_master\_status} & \texttt{yeban\_render\_master\_cancel} \\
+\texttt{yeban\_freeze\_track} & \texttt{yeban\_unfreeze\_track} \\
+\texttt{yeban\_cleanup\_unused\_assets} & \texttt{yeban\_import\_beats} \\
+\texttt{slice\_audio}$^\dagger$ & \texttt{polish\_vocal}$^\dagger$ \\
+\texttt{audio\_to\_midi}$^\dagger$ & \texttt{yeban\_genre\_recipe} \\
 \end{longtable}
 
-\paragraph{\texttt{yeban\_import\_audio} 上限例外：} MCP \texttt{yeban\_import\_audio} ist die engere Ausnahme: Lesen aus Dateien bis 512 MiB und nur 1--2 Kanäle; 3--64 Kanäle melden an diesem Eingang \texttt{unsupportedChannelLayout}, ohne das Projekt zu ändern. GUI und CLI behalten die obige Doppelprüfung aus Endung und Inhalt unter 256 MiB Lesegrenze und 64-Kanal-Dekodierbudget. Fehlpaarungen fallen nie still zurück und melden sich in der jeweiligen Stufe laut.
+\paragraph{\texttt{yeban\_import\_audio} 上限例外：} MCP \texttt{yeban\_import\_audio} ist die engere Ausnahme: Lesen aus Dateien bis 522 MiB und nur 1--2 Kanäle; 3--64 Kanäle melden an diesem Eingang \texttt{unsupportedChannelLayout}, ohne das Projekt zu ändern. GUI und CLI behalten die obige Doppelprüfung aus Endung und Inhalt unter 256 MiB Lesegrenze und 64-Kanal-Dekodierbudget. Fehlpaarungen fallen nie still zurück und melden sich in der jeweiligen Stufe laut.
 \subsection{Die zwei Einstiege für den Beat-Datei-Import}
 
 \texttt{yeban\_import\_beats} ist nicht der einzige Weg: Datei > Beat-Tempokarte importieren... in der GUI folgt demselben Planungspfad (\texttt{BeatImportProposal::plan\_file} in \texttt{crates/yeban-model/src/beat\_import.rs}). Eine gewählte Datei erzeugt nur einen offenen \texttt{beat\_import}-Vorschlag; die Tempokarte wird erst beim Annehmen im Vorschlagsfach geschrieben und lässt sich rückgängig machen. Eine fehlerhafte Datei (fehlt, defekte Zeile, Zeitstempel außerhalb des Bereichs) wird laut mit Reparaturhinweis abgelehnt und lässt Projekt wie BPM unangetastet. Keiner der beiden Einstiege leitet Downbeats oder eine Taktart ab.

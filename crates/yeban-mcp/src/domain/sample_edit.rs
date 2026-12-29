@@ -894,8 +894,8 @@ mod tests {
     /// 也能真执行（文件面）；dryRun 预览不写盘。
     #[test]
     fn sample_edit_tools_registered_and_execute_without_project() {
-        assert_eq!(crate::tools::TOOL_COUNT, 61);
-        assert_eq!(crate::tools::EXTENSION_TOOL_COUNT, 51);
+        assert_eq!(crate::tools::TOOL_COUNT, 62);
+        assert_eq!(crate::tools::EXTENSION_TOOL_COUNT, 52);
         for name in ["slice_audio", "polish_vocal", "audio_to_midi"] {
             assert!(crate::tools::tool(name).is_some(), "{name} 未登记");
             assert!(crate::tools::EXTENSION_NAMES.contains(&name), "{name}");

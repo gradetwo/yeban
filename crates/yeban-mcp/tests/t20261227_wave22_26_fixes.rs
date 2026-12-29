@@ -3,7 +3,7 @@
 //!   and batch `points[i].value`, `alreadyFrozen`/`notFrozen` without `trackId: null`,
 //!   and `orphanClipCreated` `nextStep` with `placeClip`.
 //! - P1-2: Transparent `yeban_`-prefixed aliases for the 7 non-prefixed canonical tools,
-//!   `TOOL_COUNT == 61`, and compressed `tools/list` catalog size.
+//!   `TOOL_COUNT == 62`, and compressed `tools/list` catalog size.
 //! - P1-3: Keyset pagination (`noteAfterId`/`clipAfterId`), `paginationSnapshotChanged`
 //!   warning on stale `snapshotRevision`, and `addedNoteIds` cap at 50 + `addedNoteIdsTruncated`.
 //! - P1-4 & P3-3: SFZ preview filter parity + `sfzPreviewUnappliedOpcodes` warning +
@@ -177,7 +177,7 @@ fn p1_1_recovery_synonyms_automation_bounds_and_unfreeze() {
 
 #[test]
 fn p1_2_tool_count_aliases_and_catalog_size() {
-    assert_eq!(TOOL_COUNT, 61);
+    assert_eq!(TOOL_COUNT, 62);
     let aliases = [
         ("yeban_get_song_overview", "get_song_overview", json!({})),
         (

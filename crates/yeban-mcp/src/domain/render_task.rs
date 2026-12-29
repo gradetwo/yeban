@@ -24,6 +24,8 @@ pub enum Phase {
     Done,
     /// 已失败。
     Failed,
+    /// 排队中被取消（未开始渲染、未落盘）。
+    Cancelled,
 }
 
 impl Phase {
@@ -37,6 +39,7 @@ impl Phase {
             Self::Writing => "writing",
             Self::Done => "done",
             Self::Failed => "failed",
+            Self::Cancelled => "cancelled",
         }
     }
 }
@@ -192,6 +195,24 @@ impl TaskState {
         }
     }
 
+    /// 当前是否仍处于 `rendering`（可取消/可继续轮询）。
+    #[must_use]
+    pub fn is_rendering(&self) -> bool {
+        self.state == "rendering"
+    }
+
+    /// 对外状态字符串（`rendering` / `done` / `failed` / `cancelled`）。
+    #[must_use]
+    pub const fn state_label(&self) -> &'static str {
+        self.state
+    }
+
+    /// 对外阶段字符串。
+    #[must_use]
+    pub const fn phase_label(&self) -> &'static str {
+        self.phase.as_str()
+    }
+
     /// Cooperative cancellation flag passed into the background render worker.
     #[must_use]
     pub fn cancel_token(&self) -> std::sync::Arc<std::sync::atomic::AtomicBool> {
@@ -274,6 +295,9 @@ impl TaskState {
 
     /// 标记完成，保存与同步渲染同形的 `data`。
     pub fn mark_done(&mut self, result: Value) {
+        if self.state == "cancelled" {
+            return;
+        }
         self.result = Some(result);
         self.state = "done";
         self.extra_renders_completed = self.contributions.extra_renders;
@@ -287,10 +311,32 @@ impl TaskState {
 
     /// 标记失败，保存可修正的 reason。
     pub fn mark_failed(&mut self, reason: Value) {
+        if self.state == "cancelled" {
+            return;
+        }
         self.reason = Some(reason);
         self.state = "failed";
         self.current_track = None;
         self.set_phase(Phase::Failed);
+    }
+
+    /// 标记排队中取消（仅由 `yeban_render_master_cancel` 在票据仍排队时调用）。
+    ///
+    /// 进入 `cancelled` 终态：没有开始渲染、没有落盘；后续 worker 即使被唤醒也
+    /// 不会覆盖这个终态（`mark_done`/`mark_failed` 对 cancelled 是 no-op）。
+    pub fn mark_cancelled(&mut self) {
+        if self.state != "rendering" {
+            return;
+        }
+        self.state = "cancelled";
+        self.current_track = None;
+        self.reason = Some(json!({
+            "code": "RENDER_FAILED",
+            "message": "渲染任务在排队阶段被取消；未开始渲染、未创建或覆盖输出文件",
+            "data": {"reason": "renderCancelled", "phaseBefore": self.phase.as_str(), "fileWritten": false},
+            "correctiveHint": "已取消的 renderId 不会落盘；需要结果请重新调用 yeban_render_master_start。",
+        }));
+        self.set_phase(Phase::Cancelled);
     }
 
     /// 对外快照。
@@ -413,11 +459,16 @@ impl RenderGate {
         }
     }
 
-    /// 默认上限：可用并行度留一核给 MCP 主线程，夹在 1..=4。
+    /// 默认上限：1（FIFO 串行等价）。
+    ///
+    /// 单条母带渲染内部已经用满可用并行度（Rayon 默认线程数 = 可用并行度）；
+    /// 若允许多条同时运行，它们会各自起满线程互相争核，总墙钟反而劣于串行
+    /// （ISS-MY8FBE52-2E897C 实测异步批量 1.5–3.4x 慢于串行）。这里让默认并发
+    /// = 1：start 只登记排队并立即返回，排到的任务独占全部并行度，批量总墙钟
+    /// 与串行等价；需要实验性并发时单测/内部可显式 `RenderGate::new(n)`。
     #[must_use]
     pub fn default_limit() -> usize {
-        let parallelism = std::thread::available_parallelism().map_or(2, |n| n.get());
-        parallelism.saturating_sub(1).clamp(1, 4)
+        1
     }
 
     fn lock_inner(&self) -> MutexGuard<'_, GateInner> {
@@ -445,18 +496,21 @@ impl RenderGate {
     }
 
     /// 工作线程阻塞等待放行：队首且有空位才进入运行。
-    pub fn wait_turn(&self, render_id: &str) {
+    ///
+    /// 返回 `true` = 已拿到运行位（结束必须调用 [`Self::release`]）；
+    /// 返回 `false` = 票被撤销（启动失败回滚或排队中取消），**不占用运行位**，
+    /// 调用方必须直接退出，不能渲染、不能落盘、也不能调用 `release`。
+    pub fn wait_turn(&self, render_id: &str) -> bool {
         let mut inner = self.lock_inner();
         loop {
             let at_front = inner.waiting.front().is_some_and(|id| id == render_id);
             if at_front && inner.running < inner.limit {
                 inner.waiting.pop_front();
                 inner.running += 1;
-                return;
+                return true;
             }
             if !inner.waiting.iter().any(|id| id == render_id) {
-                // 票被撤销（启动失败回滚）：不占用运行位，直接返回。
-                return;
+                return false;
             }
             inner = self
                 .released
@@ -472,11 +526,19 @@ impl RenderGate {
         self.released.notify_all();
     }
 
-    /// 撤销排队票（启动线程失败回滚）。
-    pub fn cancel_ticket(&self, render_id: &str) {
+    /// 撤销排队票（启动线程失败回滚 / 排队中取消）。
+    ///
+    /// 返回 `true` 表示该票原先确实在等待队列中（尚未取得运行位）；`false` 表示
+    /// 已在运行或已不在队。
+    pub fn cancel_ticket(&self, render_id: &str) -> bool {
         let mut inner = self.lock_inner();
+        let before = inner.waiting.len();
         inner.waiting.retain(|id| id != render_id);
-        self.released.notify_all();
+        let removed = inner.waiting.len() != before;
+        if removed {
+            self.released.notify_all();
+        }
+        removed
     }
 
     /// 某任务当下的队列读数。
@@ -608,6 +670,49 @@ mod tests {
     use super::*;
 
     #[test]
+    fn default_gate_is_fifo_limit_one() {
+        let gate = RenderGate::default();
+        let info = gate.enqueue("first");
+        assert_eq!(info.limit, 1);
+        assert_eq!(info.position, Some(0));
+        assert!(gate.wait_turn("first"));
+        let queued = gate.enqueue("second");
+        assert_eq!(queued.limit, 1);
+        assert_eq!(queued.running, 1);
+        assert_eq!(queued.queued, 1);
+        assert_eq!(queued.position, Some(0));
+        assert!(gate.cancel_ticket("second"), "queued ticket must cancel");
+        assert!(
+            !gate.cancel_ticket("second"),
+            "already revoked ticket reports false"
+        );
+        assert_eq!(gate.info_for("second").running, 1);
+    }
+
+    #[test]
+    fn queued_cancel_is_terminal_and_blocks_late_worker_results() {
+        let plan = ContributionsPlan {
+            enabled: false,
+            extra_renders: 0,
+            tracks_total: 0,
+        };
+        let mut state = TaskState::new("r-cancel".to_owned(), 10, plan);
+        state.mark_cancelled();
+        assert_eq!(state.state_label(), "cancelled");
+        assert_eq!(state.phase_label(), "cancelled");
+        let snap = state.snapshot();
+        assert_eq!(snap["state"], "cancelled");
+        assert_eq!(snap["phase"], "cancelled");
+        assert_eq!(snap["reason"]["data"]["reason"], "renderCancelled");
+        assert_eq!(snap["reason"]["data"]["fileWritten"], false);
+        // late worker callbacks must not overwrite the cancelled terminal state
+        state.mark_done(json!({"path": "/must/not/appear"}));
+        state.mark_failed(json!({"code": "RENDER_FAILED"}));
+        assert_eq!(state.snapshot()["state"], "cancelled");
+        assert!(state.snapshot().get("result").is_none());
+    }
+
+    #[test]
     fn snapshot_exposes_real_render_progress() {
         let plan = ContributionsPlan {
             enabled: false,
@@ -676,8 +781,11 @@ mod tests {
         gate.enqueue("b");
         let worker_gate = Arc::clone(&gate);
         let worker = std::thread::spawn(move || worker_gate.wait_turn("b"));
-        gate.cancel_ticket("b");
-        worker.join().unwrap();
+        assert!(gate.cancel_ticket("b"));
+        assert!(
+            !worker.join().unwrap(),
+            "revoked waiter must not take a slot"
+        );
         // b 被撤销不占位；a 仍是唯一运行者。
         assert_eq!(gate.info_for("b").running, 1);
         assert_eq!(gate.info_for("b").queued, 0);

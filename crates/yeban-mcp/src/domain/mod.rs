@@ -113,7 +113,8 @@ struct Active {
     /// 最近一次落盘（或打开）时的**未合并提案段**摘要（T-FIX-43）。
     saved_proposals_digest: String,
     /// 会话 CAS 资产池（`assets/{sha256}` 的**字节**，`BTreeMap` 保证键序确定）。
-    assets: BTreeMap<AssetHash, Vec<u8>>,
+    /// Arc COW：异步渲染启动只增引用计数做快照，不复制整池字节；后续资产改动才克隆。
+    assets: Arc<BTreeMap<AssetHash, Vec<u8>>>,
     /// 清理未引用资产移出的字节暂存（2016847）：撤销恢复索引时对账移回池，
     /// 保存不写出；会话结束即丢弃（不可逆清理的会话内撤销保障）。
     retired_assets: BTreeMap<AssetHash, Vec<u8>>,
@@ -569,7 +570,7 @@ impl Domain {
     /// 把共享 provider 上下文按**当前活跃工程**同步一次（没有活跃工程
     fn sync_provider_context(&self) {
         let (path, assets) = match &self.active {
-            Some(active) => (Some(active.path.as_path()), Some(&active.assets)),
+            Some(active) => (Some(active.path.as_path()), Some(active.assets.as_ref())),
             None => (None, None),
         };
         let mut context = self
@@ -818,11 +819,11 @@ impl Domain {
 
     /// 会话 CAS 池的**所有权快照**（异步渲染线程用；线程不能借 `Domain`）。
     #[must_use]
-    fn asset_snapshot(&self) -> BTreeMap<AssetHash, Vec<u8>> {
+    fn asset_snapshot(&self) -> Arc<BTreeMap<AssetHash, Vec<u8>>> {
         self.active
             .as_ref()
-            .map(|active| active.assets.clone())
-            .unwrap_or_default()
+            .map(|active| Arc::clone(&active.assets))
+            .unwrap_or_else(|| Arc::new(BTreeMap::new()))
     }
 
     /// 异步渲染任务表（只读；状态查询与判据用）。
@@ -835,7 +836,7 @@ impl Domain {
     pub fn put_asset(&mut self, bytes: Vec<u8>) -> Result<AssetHash, Fault> {
         let hash = AssetHash::of_bytes(&bytes);
         let active = self.active.as_mut().ok_or_else(no_active_project)?;
-        active.assets.insert(hash.clone(), bytes);
+        Arc::make_mut(&mut active.assets).insert(hash.clone(), bytes);
         Ok(hash)
     }
 
@@ -974,7 +975,7 @@ impl Domain {
             verified_asset_hashes: seed.assets.keys().cloned().collect(),
             last_saved_bytes,
             disk_fingerprint: saved_fingerprint,
-            assets: seed.assets,
+            assets: Arc::new(seed.assets),
             retired_assets: BTreeMap::new(),
             retired_hashes: std::collections::BTreeSet::new(),
             lock: seed.lock,
@@ -1284,6 +1285,13 @@ pub enum Plan {
     RenderMasterStatus {
         /// 已解析且确认存在的任务身份。
         render_id: String,
+        /// 是否回传完整 `result`（缺省 false：`done` 回执将 `result` 瘦身为摘要）
+        include_result: bool,
+    },
+    /// `yeban_render_master_cancel`：取消排队中的异步渲染任务
+    RenderMasterCancel {
+        /// 已解析且确认存在的任务身份。
+        render_id: String,
     },
     /// `yeban_undo` [ADR-0001 **D45**]
     Undo {
@@ -1563,6 +1571,7 @@ impl Plan {
             Self::RenderMaster { .. } => "render",
             Self::RenderMasterStart { .. } => "render_start",
             Self::RenderMasterStatus { .. } => "render_status",
+            Self::RenderMasterCancel { .. } => "render_cancel",
             Self::Undo { .. } => "undo",
             Self::Redo { .. } => "redo",
             Self::EditAutomation { .. } => "edit_automation",
@@ -1644,6 +1653,7 @@ impl Plan {
             | Self::RenderMaster { .. }
             | Self::RenderMasterStart { .. }
             | Self::RenderMasterStatus { .. }
+            | Self::RenderMasterCancel { .. }
             | Self::EngineState { .. }
             | Self::ListProposals { .. }
             | Self::AuditionProposal { .. }
@@ -1722,6 +1732,7 @@ impl Plan {
             | Self::RenderMaster { .. }
             | Self::RenderMasterStart { .. }
             | Self::RenderMasterStatus { .. }
+            | Self::RenderMasterCancel { .. }
             | Self::EngineState { .. }
             | Self::ListProposals { .. }
             | Self::AuditionProposal { .. }
@@ -1980,6 +1991,7 @@ impl Plan {
             | Self::RenderMaster { .. }
             | Self::RenderMasterStart { .. }
             | Self::RenderMasterStatus { .. }
+            | Self::RenderMasterCancel { .. }
             | Self::EngineState { .. }
             | Self::ListProposals { .. }
             | Self::AuditionProposal { .. }
@@ -2344,7 +2356,10 @@ impl Plan {
                     ),
                 );
             }
-            Self::RenderMasterStatus { render_id } => {
+            Self::RenderMasterStatus {
+                render_id,
+                include_result,
+            } => {
                 if let Some(record) = domain.render_tasks.get(render_id) {
                     let mut snapshot = render_task::lock(&record).snapshot();
                     if let Value::Object(map) = &mut snapshot {
@@ -2352,6 +2367,11 @@ impl Plan {
                             "queue".to_owned(),
                             domain.render_tasks.gate().info_for(render_id).to_value(),
                         );
+                    }
+                    if !include_result
+                        && snapshot.get("state").and_then(Value::as_str) == Some("done")
+                    {
+                        slim_done_result(&mut snapshot);
                     }
                     preview.insert("renderTask".to_owned(), snapshot);
                 } else {
@@ -2363,6 +2383,17 @@ impl Plan {
                         }),
                     );
                 }
+            }
+            Self::RenderMasterCancel { render_id } => {
+                preview.insert("renderId".to_owned(), Value::from(render_id.clone()));
+                preview.insert("wouldCancelQueuedRender".to_owned(), Value::from(true));
+                preview.insert(
+                    "note".to_owned(),
+                    Value::from(
+                        "dryRun validates only; cancellation is accepted only while the task is \
+                         still phase=queued, then state/phase become cancelled and no file is written.",
+                    ),
+                );
             }
             Self::Undo {
                 steps,
@@ -3030,6 +3061,7 @@ pub fn plan(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         "yeban_render_master" => plan_render_master(domain, call),
         "yeban_render_master_start" => plan_render_master_start(domain, call),
         "yeban_render_master_status" => plan_render_master_status(domain, call),
+        "yeban_render_master_cancel" => plan_render_master_cancel(domain, call),
         "yeban_merge_proposal" => plan_merge(domain, call),
         "yeban_reject_proposal" => plan_reject(domain, call),
         "yeban_undo" => plan_undo(domain, call),
@@ -3790,7 +3822,7 @@ fn save_material(
     // 零克隆组装借用资产视图：过滤被裁剪项并叠加新增项，避免大工程保存时深拷贝全部音频字节。
     let pruned_set: std::collections::BTreeSet<&AssetHash> = collected.pruned.iter().collect();
     let mut borrowed_map: BTreeMap<&AssetHash, &[u8]> = BTreeMap::new();
-    for (hash, data) in &active.assets {
+    for (hash, data) in active.assets.iter() {
         if !pruned_set.contains(hash) {
             borrowed_map.insert(hash, data.as_slice());
         }
@@ -7765,6 +7797,20 @@ fn plan_render_master_status(domain: &Domain, call: &ToolCall) -> Result<Plan, F
     }
     Ok(Plan::RenderMasterStatus {
         render_id: render_id.to_owned(),
+        include_result: arg_bool(call, "includeResult", false),
+    })
+}
+
+/// `yeban_render_master_cancel`：验证参数与任务存在性；排队/运行状态在 apply 判定。
+fn plan_render_master_cancel(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
+    let render_id = arg_str(call, "renderId").ok_or_else(|| {
+        Fault::invalid_param_msg("yeban_render_master_cancel 需要非空字符串 renderId")
+    })?;
+    if domain.render_tasks.get(render_id).is_none() {
+        return Err(render_not_found(domain, render_id));
+    }
+    Ok(Plan::RenderMasterCancel {
+        render_id: render_id.to_owned(),
     })
 }
 
@@ -10039,11 +10085,11 @@ pub fn host_save_project(
         active.disk_fingerprint = disk_fingerprint(target);
         for (hash, data) in embedded.added {
             active.verified_asset_hashes.insert(hash.clone());
-            active.assets.insert(hash, data);
+            Arc::make_mut(&mut active.assets).insert(hash, data);
         }
         for hash in embedded.pruned {
             active.verified_asset_hashes.remove(&hash);
-            active.assets.remove(&hash);
+            Arc::make_mut(&mut active.assets).remove(&hash);
         }
     }
     domain.state_revision = domain.state_revision.saturating_add(1);
@@ -10223,6 +10269,7 @@ pub fn commit_model_of(plan: &Plan) -> &'static str {
         | Plan::RenderMaster { .. }
         | Plan::RenderMasterStart { .. }
         | Plan::RenderMasterStatus { .. }
+        | Plan::RenderMasterCancel { .. }
         | Plan::EngineState { .. }
         | Plan::LaunchScene { .. }
         | Plan::ListProposals { .. }
@@ -10353,7 +10400,11 @@ fn apply_plan_model(domain: &mut Domain, plan: Plan) -> Result<ToolResponse, Fau
             contributions,
             overwrite,
         } => apply_render_start(domain, *request, contributions, overwrite),
-        Plan::RenderMasterStatus { render_id } => apply_render_status(domain, &render_id),
+        Plan::RenderMasterStatus {
+            render_id,
+            include_result,
+        } => apply_render_status(domain, &render_id, include_result),
+        Plan::RenderMasterCancel { render_id } => apply_render_master_cancel(domain, &render_id),
         Plan::Undo { steps, .. } => apply_undo(domain, steps),
         Plan::Redo { steps, .. } => apply_redo(domain, steps),
         Plan::CleanupUnusedAssets { confirm, items } => {
@@ -10818,7 +10869,10 @@ fn apply_render_start(
     let spawned = std::thread::Builder::new()
         .name(format!("yeban-render-{render_id}"))
         .spawn(move || {
-            worker_gate.wait_turn(&worker_render_id);
+            if !worker_gate.wait_turn(&worker_render_id) {
+                // 排队中取消（或启动回滚）：票已撤销，不占用运行位、不渲染、不落盘。
+                return;
+            }
             let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                 store::with_sandbox_project_path(sandbox_project_path.as_deref(), || {
                     perform_render_task(
@@ -10865,9 +10919,13 @@ fn apply_render_start(
         "frozenTrackCount": frozen_tracks.len(),
         "frozenTracks": frozen_tracks,
         "statusTool": "yeban_render_master_status",
+        "cancelTool": "yeban_render_master_cancel",
         "pollAfterMs": initial_poll_ms,
         "note": "The render runs in the background. Query yeban_render_master_status with this \
-                 renderId; never infer completion from a client timeout.",
+                 renderId; never infer completion from a client timeout. Default render concurrency \
+                 is 1 (FIFO): one render already uses all available cores, so queued starts return \
+                 immediately and batch wall time matches serial sync renders. A task still in \
+                 phase=queued can be cancelled with yeban_render_master_cancel (no file is written).",
     })))
 }
 
@@ -10877,7 +10935,7 @@ fn perform_render_task(
     project_path: &std::path::Path,
     request: &render::RenderRequest,
     now_ms: u64,
-    assets: &std::collections::BTreeMap<AssetHash, Vec<u8>>,
+    assets: &Arc<std::collections::BTreeMap<AssetHash, Vec<u8>>>,
     task: &Arc<std::sync::Mutex<render_task::TaskState>>,
     overwrite: bool,
 ) -> Result<Value, Fault> {
@@ -10895,7 +10953,7 @@ fn perform_render_task(
         project_path,
         request,
         now_ms,
-        assets,
+        assets.as_ref(),
         Some(&cancel_token),
         Some(&on_progress),
     )?;
@@ -10907,7 +10965,7 @@ fn perform_render_task(
             &artifact,
             request,
             now_ms,
-            assets,
+            assets.as_ref(),
             &mut |tracks_completed, _tracks_total, extra_renders_completed, current_track| {
                 render_task::lock(task).set_contribution_progress(
                     extra_renders_completed,
@@ -10925,7 +10983,16 @@ fn perform_render_task(
 }
 
 /// `yeban_render_master_status` 的施加：读任务快照（未知 id 已在 `plan` 响亮失败）。
-fn apply_render_status(domain: &Domain, render_id: &str) -> Result<ToolResponse, Fault> {
+///
+/// `done` 的完整 `result` 含 `sources` / `audio` / `automation` 等逐轨明细（约 14–16k 字符），
+/// 轮询时每 50–1000ms 重复拉取成本高。缺省回传瘦身摘要（保留 `path`/`sha256`/`masterDigest`/
+/// `bytes`/`format`/`sampleRate`/`channels`/`frames`/`durationSeconds` 等关键字段），并显式标
+/// `resultSlim:true` 与 `resultCharsFull`，绝不静默丢信息；需要完整 `result` 时传 `includeResult:true`。
+fn apply_render_status(
+    domain: &Domain,
+    render_id: &str,
+    include_result: bool,
+) -> Result<ToolResponse, Fault> {
     let task = domain
         .render_tasks
         .get(render_id)
@@ -10940,7 +11007,104 @@ fn apply_render_status(domain: &Domain, render_id: &str) -> Result<ToolResponse,
     if snapshot.get("frozenTracks").is_none() {
         attach_frozen_tracks(&mut snapshot, domain.active_project());
     }
+    if !include_result && snapshot.get("state").and_then(Value::as_str) == Some("done") {
+        slim_done_result(&mut snapshot);
+    }
     Ok(ToolResponse::success(snapshot))
+}
+
+/// 把 `done` 快照里的完整 `result` 瘦身为关键摘要（保留核心校验/定位字段）。
+fn slim_done_result(snapshot: &mut Value) {
+    let Some(map) = snapshot.as_object_mut() else {
+        return;
+    };
+    let Some(result) = map.get("result").cloned() else {
+        return;
+    };
+    const SLIM_KEYS: &[&str] = &[
+        "path",
+        "format",
+        "container",
+        "sampleRate",
+        "channels",
+        "bitDepth",
+        "frames",
+        "durationSeconds",
+        "bytes",
+        "sha256",
+        "masterDigest",
+        "rendered",
+        "renderedAtUnixMs",
+    ];
+    let full_chars = serde_json::to_string(&result)
+        .map(|text| text.chars().count())
+        .unwrap_or(0);
+    let mut slim = serde_json::Map::new();
+    if let Value::Object(full) = result {
+        for key in SLIM_KEYS {
+            if let Some(value) = full.get(*key) {
+                slim.insert((*key).to_owned(), value.clone());
+            }
+        }
+    }
+    map.insert("result".to_owned(), Value::Object(slim));
+    map.insert("resultSlim".to_owned(), Value::from(true));
+    map.insert("resultCharsFull".to_owned(), Value::from(full_chars));
+    map.insert(
+        "resultHint".to_owned(),
+        Value::from(
+            "done 回执默认将 result 瘦身为关键摘要（path/sha256/masterDigest/bytes/format 等）；\
+             需要完整 result（含 sources/audio/automation/contributions 等）时给 yeban_render_master_status \
+             传 includeResult:true。",
+        ),
+    );
+}
+
+/// `yeban_render_master_cancel` 的施加：仅允许取消仍在排队的任务（不落盘保证）。
+fn apply_render_master_cancel(domain: &Domain, render_id: &str) -> Result<ToolResponse, Fault> {
+    let task = domain
+        .render_tasks
+        .get(render_id)
+        .ok_or_else(|| render_not_found(domain, render_id))?;
+    let gate = domain.render_tasks.gate();
+    let mut state = render_task::lock(&task);
+    if !state.is_rendering() {
+        let terminal_state = state.state_label();
+        let terminal_phase = state.phase_label();
+        return Err(fault_json!(conflict, format!(
+            "renderId `{render_id}` 已处于终态 `{terminal_state}`，不能取消"
+        ), "reason": "renderAlreadyTerminal",
+            "renderId": render_id,
+            "state": terminal_state,
+            "phase": terminal_phase,
+            "correctiveHint": "终态任务无需取消；需要新结果请用 yeban_render_master_start 启动新任务。"));
+    }
+    let was_queued = gate.cancel_ticket(render_id);
+    if !was_queued {
+        let current_phase = state.phase_label();
+        return Err(fault_json!(conflict, format!(
+            "renderId `{render_id}` 正在渲染（phase={current_phase}），取消只支持仍在 phase=queued 的排队任务"
+        ), "reason": "renderCancelOnlyQueued",
+            "renderId": render_id,
+            "state": "rendering",
+            "phase": current_phase,
+            "hint": "运行中的渲染不受理取消（避免半成品文件/状态歧义）；等待它完成，或只取消尚未放行的排队任务。" ));
+    }
+    state.mark_cancelled();
+    let snapshot = state.snapshot();
+    drop(state);
+    Ok(ToolResponse::success(serde_json::json!({
+        "renderId": render_id,
+        "state": "cancelled",
+        "phase": "cancelled",
+        "cancelled": true,
+        "wasQueued": true,
+        "fileWritten": false,
+        "queue": gate.info_for(render_id).to_value(),
+        "statusTool": "yeban_render_master_status",
+        "cancelledSnapshot": snapshot,
+        "note": "任务在排队阶段（尚未取得运行位）被取消：不会开始渲染、不会创建或覆盖输出路径；可用 yeban_render_master_status 查询 cancelled 终态。",
+    })))
 }
 
 /// `RENDER_NOT_FOUND` 的载荷（带上已知 `renderId` 与修正方向）。
@@ -11715,11 +11879,11 @@ fn apply_save(
         active.disk_fingerprint = disk_fingerprint(path);
         for (hash, data) in embeds.samples.added {
             active.verified_asset_hashes.insert(hash.clone());
-            active.assets.insert(hash, data);
+            Arc::make_mut(&mut active.assets).insert(hash, data);
         }
         for hash in embeds.samples.pruned {
             active.verified_asset_hashes.remove(&hash);
-            active.assets.remove(&hash);
+            Arc::make_mut(&mut active.assets).remove(&hash);
         }
     }
     let mut data = serde_json::json!({
@@ -15623,6 +15787,7 @@ mod unfreeze_hint_tests {
 #[cfg(test)]
 mod import_beats_tests {
     use std::collections::BTreeMap;
+    use std::sync::Arc;
 
     use super::{Domain, SessionSeed, execute};
     use crate::tools::ToolCall;
@@ -15633,6 +15798,40 @@ mod import_beats_tests {
             tool: crate::tools::tool(name).expect("registered tool"),
             arguments: args.as_object().cloned().unwrap_or_default(),
         }
+    }
+
+    #[test]
+    fn asset_snapshot_is_shared_arc_cow_o1() {
+        let mut domain = seeded_domain("asset-cow");
+        let payload = vec![7_u8; 8 * 1024 * 1024];
+        let hash = domain.put_asset(payload).expect("put asset");
+        let first = domain.asset_snapshot();
+        let second = domain.asset_snapshot();
+        assert!(
+            Arc::ptr_eq(&first, &second),
+            "asset snapshot must share the Arc pool instead of cloning bytes"
+        );
+        assert_eq!(first[&hash].len(), 8 * 1024 * 1024);
+        let started = std::time::Instant::now();
+        for _ in 0..1000 {
+            let snapshot = domain.asset_snapshot();
+            std::hint::black_box(&snapshot);
+        }
+        assert!(
+            started.elapsed().as_millis() < 50,
+            "1000 Arc snapshots of 8MB pool should be O(1) refcount clones, took {:?}",
+            started.elapsed()
+        );
+        let extra = domain.put_asset(vec![1, 2, 3]).expect("put second asset");
+        let third = domain.asset_snapshot();
+        assert!(
+            !Arc::ptr_eq(&first, &third),
+            "COW mutation must detach the pool"
+        );
+        assert!(
+            !first.contains_key(&extra),
+            "old snapshot must stay immutable"
+        );
     }
 
     fn seeded_domain(tag: &str) -> Domain {
