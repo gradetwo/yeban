@@ -3915,11 +3915,7 @@ pub fn parse_ops(value: &Value) -> Result<Vec<NoteOp>, Fault> {
     if failures.is_empty() {
         return Ok(parsed);
     }
-    if failures.len() == 1 {
-        let (idx, fault) = failures.pop().expect("刚检查过长度");
-        return Err(attach_op_index(fault, idx));
-    }
-    Err(ops_validation_failed(failures))
+    Err(batch_failures_fault(failures))
 }
 
 /// Expand batch `trackIds` (on `setTrackMute`/`setTrackSolo`) or `placementIds`
@@ -3977,10 +3973,21 @@ fn expand_batch_note_op(item: &Value, index: usize) -> Result<Vec<Value>, Fault>
     Ok(out)
 }
 
+/// Upper bound on per-op entries in an aggregated batch error; the total
+/// is always disclosed (`errorCount` + `errorsTruncated` +
+/// `omittedErrorCount`) so truncation is never silent (T-FIX-2020349).
+const MAX_AGGREGATED_OP_ERRORS: usize = 32;
+
 /// 把多条 `ops[i]` 失败合成一个**可一次修正**的载荷。
 fn ops_validation_failed(failures: Vec<(usize, Fault)>) -> Fault {
-    let mut errors: Vec<Value> = Vec::with_capacity(failures.len());
-    for (index, fault) in failures {
+    let count = failures.len();
+    let first_index = failures.first().map_or(0, |(index, _)| *index);
+    let mut errors: Vec<Value> = Vec::with_capacity(count.min(MAX_AGGREGATED_OP_ERRORS));
+    // Large aggregates use lean entries (opIndex/reason/field + addressing
+    // scalars) so 32 bad ops stay within a few thousand chars; small
+    // aggregates keep the full entry shape (T-FIX-2020349).
+    let lean = count > 8;
+    for (index, fault) in failures.into_iter().take(MAX_AGGREGATED_OP_ERRORS) {
         let mut detail = Map::new();
         detail.insert("opIndex".to_owned(), Value::from(index));
         match fault {
@@ -3989,22 +3996,48 @@ fn ops_validation_failed(failures: Vec<(usize, Fault)>) -> Fault {
                 message,
                 data,
             } => {
-                detail.insert("code".to_owned(), Value::from(code.as_str()));
-                detail.insert("message".to_owned(), Value::from(message));
+                if !lean {
+                    detail.insert("code".to_owned(), Value::from(code.as_str()));
+                    detail.insert("message".to_owned(), Value::from(message));
+                }
                 if let Some(Value::Object(data)) = data {
-                    for key in ["reason", "field", "received", "expected", "accepted"] {
-                        if let Some(value) = data.get(key) {
-                            detail.insert(key.to_owned(), value.clone());
+                    let keys: &[&str] = if lean {
+                        &["reason", "field", "slotIndex", "paramIndex"]
+                    } else {
+                        &[
+                            "reason",
+                            "field",
+                            "received",
+                            "expected",
+                            "accepted",
+                            "trackId",
+                            "slotIndex",
+                            "paramIndex",
+                        ]
+                    };
+                    for key in keys {
+                        if let Some(value) = data.get(*key) {
+                            detail.insert((*key).to_owned(), value.clone());
                         }
+                    }
+                    // A small scalar `received` stays useful even in lean
+                    // entries; a large one would re-inflate the response.
+                    if lean
+                        && let Some(value) = data.get("received")
+                        && value.to_string().len() <= 64
+                    {
+                        detail.insert("received".to_owned(), value.clone());
                     }
                 }
             }
             Fault::Impl { error } => {
-                detail.insert("code".to_owned(), Value::from(error.code));
-                detail.insert("message".to_owned(), Value::from(error.message));
+                if !lean {
+                    detail.insert("code".to_owned(), Value::from(error.code));
+                    detail.insert("message".to_owned(), Value::from(error.message));
+                }
             }
         }
-        if !detail.contains_key("path") {
+        if !lean && !detail.contains_key("path") {
             let path = detail.get("field").and_then(Value::as_str).map_or_else(
                 || format!("ops[{index}]"),
                 |field| format!("ops[{index}].{field}"),
@@ -4013,12 +4046,15 @@ fn ops_validation_failed(failures: Vec<(usize, Fault)>) -> Fault {
         }
         errors.push(Value::Object(detail));
     }
-    let count = errors.len();
+    let omitted = count - errors.len();
     fault_json!(invalid_param, format!("ops 有 {count} 处可定位错误；按 errors[] 逐条修正后重试"), "reason": "opsValidationFailed",
             "field": "ops",
             "path": "ops",
+            "opIndex": first_index,
             "errorCount": count,
             "errors": errors,
+            "errorsTruncated": omitted > 0,
+            "omittedErrorCount": omitted,
             "stateChanged": false,
             "retryable": false,)
 }
@@ -8879,6 +8915,122 @@ fn require_track<'a>(
     })
 }
 
+/// Compile one `setParam` op against the simulated project state.
+/// Extracted so batch compilation can collect every bad `setParam` op
+/// instead of aborting at the first (T-FIX-2020349).
+fn compile_set_param(
+    project: &YebanProjectV1,
+    envelope_track_id: &EntityId,
+    lane: &StaticLane,
+    value: f32,
+    op_track_id: Option<EntityId>,
+) -> Result<(Op, Option<ParamEcho>), Fault> {
+    let target_track = op_track_id.unwrap_or(*envelope_track_id);
+    if op_track_id.is_some() {
+        project
+            .track(&target_track)
+            .map_err(|error| from_model("音轨查找", &error))?;
+    }
+    let mut echo = None;
+    let lane = match lane {
+        StaticLane::DeviceParam {
+            slot_index,
+            param_index,
+            param_name,
+        } => {
+            let (resolved_lane, resolved_param_name) = resolve_set_param_device(
+                project,
+                target_track,
+                *slot_index,
+                *param_index,
+                param_name.as_deref(),
+            )?;
+            if let Ok(track) = project.track(&target_track)
+                && let Some(device) = track.devices.get(*slot_index)
+                && device.kind == DeviceKind::InternalInstrument
+            {
+                reject_instrument_effect_only_params(&[ParameterValue {
+                    name: resolved_param_name.clone(),
+                    value,
+                    unit: None,
+                    param_id: None,
+                }])?;
+            }
+            if let Some((_, spec)) = crate::effect_params::recognise(&resolved_param_name) {
+                let val_f64 = f64::from(value);
+                if !(spec.min..=spec.max).contains(&val_f64) {
+                    return Err(fault_json!(
+                        invalid_param,
+                        format!(
+                            "设备参数 `{resolved_param_name}` 超出合法范围 {}..={}{}, 实际收到 {val_f64}",
+                            spec.min, spec.max, spec.unit
+                        ),
+                        "field": "value",
+                        "paramName": resolved_param_name,
+                        "min": spec.min,
+                        "max": spec.max,
+                        "received": val_f64,
+                        "reason": "deviceParamOutOfRange",
+                    ));
+                }
+            }
+            validate_builtin_instrument_param(&resolved_param_name, value)?;
+            validate_discrete_effect_param(&resolved_param_name, value)?;
+            if let StaticLane::DeviceParam {
+                slot_index,
+                param_index: Some(edit_index),
+                ..
+            } = &resolved_lane
+                && let Ok(track) = project.track(&target_track)
+                && let Some(device) = track.devices.get(*slot_index)
+                && drum_note_param_canonical_name(&resolved_param_name).is_some()
+            {
+                let mut candidate = device.params.clone();
+                if let Some(slot) = candidate.get_mut(*edit_index) {
+                    slot.value = value;
+                }
+                reject_drum_note_map_collision(&candidate, None)?;
+            }
+            let StaticLane::DeviceParam {
+                slot_index: echo_slot,
+                param_index: echo_index,
+                ..
+            } = resolved_lane
+            else {
+                unreachable!("resolve_set_param_device 恒返回 DeviceParam 泳道");
+            };
+            echo = Some(ParamEcho {
+                track_id: target_track,
+                slot_index: echo_slot,
+                param_index: echo_index.expect("解析后的 DeviceParam 下标必然已定"),
+                resolved_param_name,
+            });
+            resolved_lane
+        }
+        other => other.clone(),
+    };
+    let target = lane.target(target_track);
+    let old_val = target
+        .static_value(project)
+        .map_err(|error| from_model("静态值读取", &error))?;
+    Ok((
+        Op::SetParam {
+            target,
+            old_val,
+            new_val: value,
+        },
+        echo,
+    ))
+}
+
+/// Per-batch compile bookkeeping: the op currently being compiled (for
+/// `opIndex` attribution) and collected `setParam` failures.
+#[derive(Default)]
+struct CompileTracking {
+    current_op_index: usize,
+    set_param_failures: Vec<(usize, Fault)>,
+}
+
 /// `compile` 的实现本体（错误表见此）。
 fn compile_inner(
     project: &YebanProjectV1,
@@ -8888,17 +9040,38 @@ fn compile_inner(
     param_echoes: Option<&mut Vec<ParamEcho>>,
     is_deleted_in_history: impl FnMut(&EntityId, &EntityId) -> bool,
 ) -> Result<(Vec<Op>, Option<YebanProjectV1>), Fault> {
-    let mut current_op_index: usize = 0;
-    compile_inner_tracked(
+    // T-FIX-2020349: `setParam` failures are collected across the whole
+    // batch instead of aborting at the first bad op, so one round trip
+    // reports every bad op (atomically rejected either way).
+    let mut tracking = CompileTracking::default();
+    let result = compile_inner_tracked(
         project,
         track_id,
         clip_id,
         ops,
         param_echoes,
         is_deleted_in_history,
-        &mut current_op_index,
-    )
-    .map_err(|fault| attach_op_index(fault, current_op_index))
+        &mut tracking,
+    );
+    if tracking.set_param_failures.is_empty() {
+        result.map_err(|fault| attach_op_index(fault, tracking.current_op_index))
+    } else {
+        // A collected setParam failure precedes any later hard error in
+        // batch order, so the aggregate is the reported failure.
+        Err(batch_failures_fault(tracking.set_param_failures))
+    }
+}
+
+/// Collapse collected batch failures: a single failure keeps its original
+/// fault shape (`reason`/`opIndex`/`detail` unchanged); several failures
+/// aggregate via [`ops_validation_failed`].
+fn batch_failures_fault(mut failures: Vec<(usize, Fault)>) -> Fault {
+    if failures.len() == 1 {
+        let (index, fault) = failures.pop().expect("刚检查过长度");
+        attach_op_index(fault, index)
+    } else {
+        ops_validation_failed(failures)
+    }
 }
 
 fn compile_inner_tracked(
@@ -8908,7 +9081,7 @@ fn compile_inner_tracked(
     ops: &[NoteOp],
     mut param_echoes: Option<&mut Vec<ParamEcho>>,
     mut is_deleted_in_history: impl FnMut(&EntityId, &EntityId) -> bool,
-    current_op_index: &mut usize,
+    tracking: &mut CompileTracking,
 ) -> Result<(Vec<Op>, Option<YebanProjectV1>), Fault> {
     let self_addressed_only = NoteOp::all_ops_address_their_own_track(ops);
     let reads_clip = NoteOp::envelope_clip_required(ops);
@@ -8957,7 +9130,7 @@ fn compile_inner_tracked(
     let mut batch_deleted: BTreeSet<(EntityId, EntityId)> = BTreeSet::new();
     let mut auto_wired_add_track_nodes: Vec<EntityId> = Vec::new();
     while let Some((parent_idx, current_op)) = stack.pop() {
-        *current_op_index = parent_idx;
+        tracking.current_op_index = parent_idx;
         if let Some(expanded) = expand_clip_level_op(&project, track_id, clip_id, &current_op)? {
             stack.extend(expanded.into_iter().rev().map(|child| (parent_idx, child)));
             continue;
@@ -9322,104 +9495,18 @@ fn compile_inner_tracked(
                 lane,
                 value,
                 track_id: op_track_id,
-            } => {
-                let target_track = op_track_id.unwrap_or(*track_id);
-                if op_track_id.is_some() {
-                    project
-                        .track(&target_track)
-                        .map_err(|error| from_model("音轨查找", &error))?;
-                }
-                let lane = match lane {
-                    StaticLane::DeviceParam {
-                        slot_index,
-                        param_index,
-                        param_name,
-                    } => {
-                        let (resolved_lane, resolved_param_name) = resolve_set_param_device(
-                            &project,
-                            target_track,
-                            *slot_index,
-                            *param_index,
-                            param_name.as_deref(),
-                        )?;
-                        if let Ok(track) = project.track(&target_track)
-                            && let Some(device) = track.devices.get(*slot_index)
-                            && device.kind == DeviceKind::InternalInstrument
-                        {
-                            reject_instrument_effect_only_params(&[ParameterValue {
-                                name: resolved_param_name.clone(),
-                                value: *value,
-                                unit: None,
-                                param_id: None,
-                            }])?;
-                        }
-                        if let Some((_, spec)) =
-                            crate::effect_params::recognise(&resolved_param_name)
-                        {
-                            let val_f64 = f64::from(*value);
-                            if !(spec.min..=spec.max).contains(&val_f64) {
-                                return Err(fault_json!(
-                                    invalid_param,
-                                    format!(
-                                        "设备参数 `{resolved_param_name}` 超出合法范围 {}..={}{}, 实际收到 {val_f64}",
-                                        spec.min, spec.max, spec.unit
-                                    ),
-                                    "field": "value",
-                                    "paramName": resolved_param_name,
-                                    "min": spec.min,
-                                    "max": spec.max,
-                                    "received": val_f64,
-                                    "reason": "deviceParamOutOfRange",
-                                ));
-                            }
-                        }
-                        validate_builtin_instrument_param(&resolved_param_name, *value)?;
-                        validate_discrete_effect_param(&resolved_param_name, *value)?;
-                        if let StaticLane::DeviceParam {
-                            slot_index,
-                            param_index: Some(edit_index),
-                            ..
-                        } = &resolved_lane
-                            && let Ok(track) = project.track(&target_track)
-                            && let Some(device) = track.devices.get(*slot_index)
-                            && drum_note_param_canonical_name(&resolved_param_name).is_some()
-                        {
-                            let mut candidate = device.params.clone();
-                            if let Some(slot) = candidate.get_mut(*edit_index) {
-                                slot.value = *value;
-                            }
-                            reject_drum_note_map_collision(&candidate, None)?;
-                        }
-                        if let Some(echoes) = param_echoes.as_deref_mut() {
-                            let StaticLane::DeviceParam {
-                                slot_index: echo_slot,
-                                param_index: echo_index,
-                                ..
-                            } = resolved_lane
-                            else {
-                                unreachable!("resolve_set_param_device 恒返回 DeviceParam 泳道");
-                            };
-                            echoes.push(ParamEcho {
-                                track_id: target_track,
-                                slot_index: echo_slot,
-                                param_index: echo_index.expect("解析后的 DeviceParam 下标必然已定"),
-                                resolved_param_name,
-                            });
-                        }
-                        resolved_lane
+            } => match compile_set_param(&project, track_id, lane, *value, *op_track_id) {
+                Ok((compiled, echo)) => {
+                    if let (Some(echoes), Some(echo)) = (param_echoes.as_deref_mut(), echo) {
+                        echoes.push(echo);
                     }
-                    other => other.clone(),
-                };
-                let target = lane.target(target_track);
-                let old_val = target
-                    .static_value(&project)
-                    .map_err(|error| from_model("静态值读取", &error))?;
-                Op::SetParam {
-                    target,
-                    old_val,
-                    new_val: *value,
+                    compiled
                 }
-            }
+                Err(fault) => {
+                    tracking.set_param_failures.push((parent_idx, fault));
+                    continue;
+                }
+            },
             NoteOp::SetTrackFlag {
                 flag,
                 value,

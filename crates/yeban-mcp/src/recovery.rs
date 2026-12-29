@@ -10,6 +10,11 @@ use crate::tools::{ToolCall, ToolCallError, ToolSpec, tool, tool_names};
 pub const MAX_CANDIDATES: usize = 5;
 /// 候选式 `accepted` 值清单上限。schema 的权威全集
 pub const MAX_ACCEPTED: usize = 8;
+/// `nextStep.arguments.ops` 回显上限（序列化字符数）：整批回显曾让
+/// 512-op 批量错误响应膨胀到 136682 字符（T-FIX-2020349）；超限时换
+/// 占位 ops 并披露省略条数，坏 op 位置由 `error.data` 的
+/// `opIndex`/`errors[]` 点名。
+const MAX_NEXT_STEP_OPS_CHARS: usize = 4096;
 
 /// `tools/call` 的请求层失败 → 带恢复字段的 JSON-RPC 错误。
 #[must_use]
@@ -474,6 +479,33 @@ fn location(data: &mut Map<String, Value>, path: impl Into<String>) {
 
 /// T-FIX-2003011：`error.data` 的统一形状出口归一化。
 pub fn normalize_error_data(data: &mut Map<String, Value>) {
+    // T-FIX-2020349: `received` must not echo a whole batch back (an
+    // aggregated ops error set field="ops", so received became all 512
+    // ops). Replace oversized values with a disclosed summary.
+    if let Some(received) = data.get("received") {
+        let serialized_len = received.to_string().len();
+        if serialized_len > MAX_NEXT_STEP_OPS_CHARS {
+            let summary = match received {
+                Value::Array(items) => json!({
+                    "truncated": true,
+                    "itemCount": items.len(),
+                    "receivedChars": serialized_len,
+                }),
+                Value::Object(map) => json!({
+                    "truncated": true,
+                    "keyCount": map.len(),
+                    "receivedChars": serialized_len,
+                }),
+                Value::String(text) => json!({
+                    "truncated": true,
+                    "receivedChars": text.chars().count(),
+                }),
+                _ => json!({ "truncated": true, "receivedChars": serialized_len }),
+            };
+            data.insert("received".to_owned(), summary);
+            data.insert("receivedTruncated".to_owned(), Value::Bool(true));
+        }
+    }
     if let Some(Value::Array(items)) = data.get_mut("candidates") {
         for item in items.iter_mut() {
             if let Some(name) = item.as_str() {
@@ -491,6 +523,26 @@ pub fn normalize_error_data(data: &mut Map<String, Value>) {
         }
         if let Some(args) = next.get_mut("arguments").and_then(Value::as_object_mut) {
             args.remove(crate::tools::IDEMPOTENCY_KEY_PARAM);
+            // T-FIX-2020349: never echo a whole large batch back in
+            // nextStep; replace oversized `ops` with the placeholder and
+            // disclose how many ops were omitted.
+            let omitted = args.get("ops").and_then(Value::as_array).and_then(|ops| {
+                (ops.len() > 1
+                    && ops.iter().map(|op| op.to_string().len()).sum::<usize>()
+                        > MAX_NEXT_STEP_OPS_CHARS)
+                    .then_some(ops.len())
+            });
+            if let Some(omitted) = omitted {
+                args.insert("ops".to_owned(), placeholder_ops_argument());
+                next.insert("needsReplacement".to_owned(), Value::Bool(true));
+                next.insert("opsOmitted".to_owned(), Value::from(omitted));
+                if let Some(action) = next.get("action").and_then(Value::as_str) {
+                    let action = format!(
+                        "{action}（nextStep 未回显整批 {omitted} 条 ops；按 error.data 的 opIndex/errors[] 修正原批后重试，禁止原样重放占位 ops）"
+                    );
+                    next.insert("action".to_owned(), Value::from(action));
+                }
+            }
         }
     }
     match (data.get("field").cloned(), data.get("path").cloned()) {
