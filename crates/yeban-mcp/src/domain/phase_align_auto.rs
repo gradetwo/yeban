@@ -9,7 +9,8 @@ use crate::tools::{ToolCall, ToolResponse};
 
 use super::error::Fault;
 use super::{
-    Domain, ProposalDraft, arg_bool, arg_str, include_ops, parse_optional_entity_id, require_active,
+    Domain, ProposalDraft, arg_bool, arg_str, include_ops, parse_optional_entity_id,
+    require_active, validate_commit_message,
 };
 
 /// 宿主没有注入 provider 时的 `data.reason`（与 `song_overview` 同一个串）。
@@ -332,6 +333,10 @@ pub fn measure_phase_alignment(
 
 /// `yeban_auto_align_tracks`。
 pub fn plan_auto_align_tracks(domain: &Domain, call: &ToolCall) -> Result<super::Plan, Fault> {
+    // T-68：`mergeCommitMessage` 在 apply=false / 无 ops 时会被静默丢弃、
+    // apply 时经 propose_draft 才校验——入口先统一校验，任何形态都不放行
+    // 控制字符，也不静默吞掉非法值。
+    validate_commit_message("mergeCommitMessage", arg_str(call, "mergeCommitMessage"))?;
     let project = require_active(domain)?;
     let reference = parse_required_entity_id(call, "referenceTrackId")?;
     let target = parse_required_entity_id(call, "targetTrackId")?;

@@ -2875,6 +2875,58 @@ fn arg_str<'a>(call: &'a ToolCall, name: &str) -> Option<&'a str> {
     call.arguments.get(name).and_then(Value::as_str)
 }
 
+/// 是否为控制字符或零宽/双向不可见格式字符（与 `yeban-model` ops 及
+/// notes 显示名守卫同一字符类，⛔ 不另发明一套）。
+fn is_invisible_or_control(c: char) -> bool {
+    c.is_control()
+        || matches!(
+            c,
+            '\u{200B}'..='\u{200F}'
+                | '\u{202A}'..='\u{202E}'
+                | '\u{2060}'..='\u{2064}'
+                | '\u{2066}'..='\u{2069}'
+                | '\u{FEFF}'
+        )
+}
+
+/// 提交信息类字段（`commitMessage` / `mergeCommitMessage` / 拒绝 `reason`）
+/// 的**唯一**校验口径（T-68）：给了就必须是非空单行文本——空串/纯空白、
+/// 或含控制字符（含 `\n`/`\t`/`\r`/DEL）与零宽/双向不可见格式字符，一律
+/// 响亮拒绝，绝不原样落进提交历史（终端/日志注入）。`reason` 与显示名守卫
+/// 同口径 `parameterMustBeNonEmpty`，`field` 点名实际参数。缺省（`None`）
+/// 由调用方走各自缺省文案，不在此拦。
+pub(crate) fn validate_commit_message(
+    field: &'static str,
+    value: Option<&str>,
+) -> Result<(), Fault> {
+    let Some(value) = value else {
+        return Ok(());
+    };
+    if value.trim().is_empty() {
+        return Err(fault_json!(
+            invalid_param,
+            format!("`{field}` 必须是非空字符串（空串或纯空白都不允许）"),
+            "reason": "parameterMustBeNonEmpty",
+            "parameter": field,
+            "field": field,
+            "expected": "non-empty string",
+        ));
+    }
+    if value.chars().any(is_invisible_or_control) {
+        return Err(fault_json!(
+            invalid_param,
+            format!(
+                "`{field}` 不得含控制字符或零宽/双向不可见格式字符（单行文本，含 \\n/\\t/\\r/ESC/NUL 一律拒绝）"
+            ),
+            "reason": "parameterMustBeNonEmpty",
+            "parameter": field,
+            "field": field,
+            "expected": "single-line string without control/zero-width characters",
+        ));
+    }
+    Ok(())
+}
+
 /// 读**可选**字符串实参：键在场但类型不是字符串时**响亮拒绝**，不静默当作缺省。
 fn arg_optional_string<'a>(call: &'a ToolCall, name: &str) -> Result<Option<&'a str>, Fault> {
     match call.arguments.get(name) {
@@ -4516,17 +4568,7 @@ fn propose_draft_impl(
             "hint": "要么同次调用给 `autoMerge: true`，要么去掉 `mergeCommitMessage` 改为稍后调 yeban_merge_proposal 时再给",
         ));
     }
-    if merge_commit_message
-        .as_deref()
-        .is_some_and(|value| value.trim().is_empty())
-    {
-        return Err(fault_json!(
-            invalid_param,
-            "`mergeCommitMessage` 必须是非空字符串",
-            "field": "mergeCommitMessage",
-            "reason": "parameterMustBeNonEmpty",
-        ));
-    }
+    validate_commit_message("mergeCommitMessage", merge_commit_message.as_deref())?;
     Ok(Plan::Propose {
         draft: Box::new(ProposalDraft {
             kind,
@@ -5487,17 +5529,7 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         && !include_ops(call)
     {
         let merge_commit_message = arg_str(call, "mergeCommitMessage").map(str::to_owned);
-        if merge_commit_message
-            .as_deref()
-            .is_some_and(|value| value.trim().is_empty())
-        {
-            return Err(fault_json!(
-                invalid_param,
-                "`mergeCommitMessage` 必须是非空字符串",
-                "field": "mergeCommitMessage",
-                "reason": "parameterMustBeNonEmpty",
-            ));
-        }
+        validate_commit_message("mergeCommitMessage", merge_commit_message.as_deref())?;
         for op in &compiled {
             if let Op::MoveClipPlacement { .. } = op {
                 op.precondition(project)
@@ -7883,19 +7915,7 @@ fn merge_plan(
     commit_message: Option<String>,
 ) -> Result<Plan, Fault> {
     require_active(domain)?;
-    if commit_message
-        .as_deref()
-        .is_some_and(|value| value.trim().is_empty())
-    {
-        return Err(fault_json!(
-            invalid_param,
-            "`commitMessage` 必须是非空字符串（空串或纯空白都不允许）".to_owned(),
-            "reason": "parameterMustBeNonEmpty",
-            "parameter": "commitMessage",
-            "field": "commitMessage",
-            "expected": "non-empty string",
-        ));
-    }
+    validate_commit_message("commitMessage", commit_message.as_deref())?;
     let snapshot = domain
         .proposal(&proposal_id)
         .ok_or_else(|| proposal_not_found(domain, &proposal_id))?;
@@ -7940,16 +7960,7 @@ fn reject_plan(
     reason: Option<String>,
 ) -> Result<Plan, Fault> {
     require_active(domain)?;
-    if reason
-        .as_deref()
-        .is_some_and(|value| value.trim().is_empty())
-    {
-        return Err(
-            fault_json!(invalid_param, "`reason` 必须是非空原因（空串或纯空白都不允许）".to_owned(), "reason": "parameterMustBeNonEmpty",
-                "parameter": "reason",
-                "expected": "non-empty string",),
-        );
-    }
+    validate_commit_message("reason", reason.as_deref())?;
     let snapshot = domain
         .proposal(&proposal_id)
         .ok_or_else(|| proposal_not_found(domain, &proposal_id))?;
@@ -15344,6 +15355,9 @@ fn execute_gesture(
             "手势调用必须给 `autoMerge: true`（end 时一次合并记账，不留待合并提案）",
             "reason": "gestureRequiresAutoMerge", "field": "autoMerge"));
     }
+    // T-68：`mergeCommitMessage` 在 end 才被消费、且消费点在分支提交落账
+    // 之后——必须在入口、任何变更之前校验，拒绝时手势缓冲原样保留。
+    validate_commit_message("mergeCommitMessage", arg_str(call, "mergeCommitMessage"))?;
     let ops_present = call
         .arguments
         .get("ops")
