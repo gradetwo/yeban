@@ -4010,6 +4010,49 @@ fn plan_query(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     Ok(Plan::Query { data })
 }
 
+/// 音符批量变更的实测回执统计：去重到音符身份，区分实际变化与未变。
+#[derive(Clone, Debug, Default)]
+struct NoteMutationSummary {
+    /// 实际被新增/修改/删除的音符数（去重后）。
+    changed_note_count: usize,
+    /// 被本批音符 op 指向、但模拟前后完全相同的音符数（去重后）。
+    unchanged_note_count: usize,
+    /// 本批以 velocity 写入/新增的音符中，最终力度落在 MIDI 边界 0 或 127 的数量（去重后）。
+    clamped_note_count: usize,
+    /// 本批以 velocity 写入/新增的音符中，最终力度为 0（note-off / 无声）的数量（去重后）。
+    zero_velocity_count: usize,
+    /// 原有 velocity=0 的静音音符被本批改成 >0（复活）的数量（去重后）。
+    zero_velocity_revived_count: usize,
+    /// 被删除的音符身份（按 op 出现顺序，供回执截断展示）。
+    deleted_note_ids: Vec<String>,
+}
+
+impl NoteMutationSummary {
+    /// 把 velocity=0 的写入/新增与静音音符复活作为非阻断 warnings 响亮披露。
+    fn warnings(&self) -> Vec<Value> {
+        let mut warnings = Vec::new();
+        if self.zero_velocity_count > 0 {
+            warnings.push(serde_json::json!({
+                "code": "zeroVelocityNote",
+                "count": self.zero_velocity_count,
+                "severity": "warning",
+                "blocking": false,
+                "hint": "本批有音符最终 velocity=0；MIDI velocity=0 等于 note-off/不可闻，不是最弱可闻音。若要保留可闻请改为 >=1；若有意静音可忽略本提醒。"
+            }));
+        }
+        if self.zero_velocity_revived_count > 0 {
+            warnings.push(serde_json::json!({
+                "code": "zeroVelocityRevived",
+                "count": self.zero_velocity_revived_count,
+                "severity": "warning",
+                "blocking": false,
+                "hint": "本批把原本 velocity=0 的静音音符改成 >0，会让它们重新发声；这通常是客户端缩放 clamp(1,127,...) 的副作用，请确认是否有意。"
+            }));
+        }
+        warnings
+    }
+}
+
 /// 三个提案类工具共用的收尾：先模拟，再打包成 [`Plan::Propose`]。
 #[derive(Clone, Debug, Default)]
 struct ReceiptRequest {
@@ -4019,48 +4062,127 @@ struct ReceiptRequest {
     placement: Option<(EntityId, EntityId)>,
     /// 本次调用新加的音符（T-FIX-831：批量加音的折算 tick 在回执回显 ——
     added_notes: Vec<Value>,
-    /// Number of compiled note-level ops affecting notes in this call.
-    affected_note_count: usize,
-    /// Deleted note IDs from `Op::DeleteNote` (capped at 50 entries in receipt).
-    deleted_note_ids: Vec<String>,
+    /// 音符变更的去重统计（ISS-MY7V9EYB-3AC121 / ISS-MY7V9N8B-705A83）。
+    note_mutation: NoteMutationSummary,
 }
 
-/// Counts compiled note-level ops (recursing into `Op::Batch`) and collects deleted note IDs.
-fn note_mutation_receipts(compiled: &[Op]) -> (usize, Vec<String>) {
-    fn visit(op: &Op, affected: &mut usize, deleted: &mut Vec<String>) {
+/// 去重统计一批编译后 op 实际改动的音符，并收集删除身份与 velocity 边界/零值信号。
+fn note_mutation_summary(
+    project: &YebanProjectV1,
+    simulated: Option<&YebanProjectV1>,
+    compiled: &[Op],
+) -> NoteMutationSummary {
+    fn note_at(
+        project: &YebanProjectV1,
+        clip_id: EntityId,
+        clip_note_id: EntityId,
+    ) -> Option<&yeban_model::MidiNote> {
+        project
+            .clip_pool
+            .get(&clip_id)?
+            .content
+            .notes()?
+            .get(&clip_note_id)
+    }
+
+    fn visit(
+        op: &Op,
+        touched: &mut BTreeSet<(EntityId, EntityId)>,
+        velocity_targets: &mut BTreeSet<(EntityId, EntityId)>,
+        deleted: &mut Vec<String>,
+    ) {
         match op {
-            Op::AddNote { .. }
-            | Op::MoveNote { .. }
-            | Op::ModifyNoteVelocity { .. }
-            | Op::SetNoteTiming { .. }
-            | Op::SetNoteExpression { .. }
-            | Op::SetNotePitchShape { .. }
-            | Op::SetNotePitchBendPoint { .. } => {
-                *affected += 1;
+            Op::AddNote { clip_id, note, .. } => {
+                let key = (*clip_id, note.id);
+                touched.insert(key);
+                velocity_targets.insert(key);
             }
             Op::AddClip { clip } => {
                 if let Some(notes) = clip.content.notes() {
-                    *affected += notes.len();
+                    for note in notes.values() {
+                        let key = (clip.id, note.id);
+                        touched.insert(key);
+                        velocity_targets.insert(key);
+                    }
                 }
             }
-            Op::DeleteNote { note_id, .. } => {
-                *affected += 1;
+            Op::DeleteNote {
+                clip_id, note_id, ..
+            } => {
+                touched.insert((*clip_id, *note_id));
                 deleted.push(note_id.to_canonical_string());
+            }
+            Op::MoveNote {
+                clip_id, note_id, ..
+            }
+            | Op::SetNoteTiming {
+                clip_id, note_id, ..
+            }
+            | Op::SetNoteExpression {
+                clip_id, note_id, ..
+            }
+            | Op::SetNotePitchShape {
+                clip_id, note_id, ..
+            }
+            | Op::SetNotePitchBendPoint {
+                clip_id, note_id, ..
+            } => {
+                touched.insert((*clip_id, *note_id));
+            }
+            Op::ModifyNoteVelocity {
+                clip_id, note_id, ..
+            } => {
+                let key = (*clip_id, *note_id);
+                touched.insert(key);
+                velocity_targets.insert(key);
             }
             Op::Batch { ops, .. } => {
                 for inner in ops {
-                    visit(inner, affected, deleted);
+                    visit(inner, touched, velocity_targets, deleted);
                 }
             }
             _ => {}
         }
     }
-    let mut affected = 0usize;
-    let mut deleted = Vec::new();
+
+    let mut touched = BTreeSet::new();
+    let mut velocity_targets = BTreeSet::new();
+    let mut deleted_note_ids = Vec::new();
     for op in compiled {
-        visit(op, &mut affected, &mut deleted);
+        visit(
+            op,
+            &mut touched,
+            &mut velocity_targets,
+            &mut deleted_note_ids,
+        );
     }
-    (affected, deleted)
+    let mut summary = NoteMutationSummary {
+        deleted_note_ids,
+        ..NoteMutationSummary::default()
+    };
+    for key in touched {
+        let before = note_at(project, key.0, key.1);
+        let after = simulated.and_then(|sim| note_at(sim, key.0, key.1));
+        if before == after {
+            summary.unchanged_note_count += 1;
+        } else {
+            summary.changed_note_count += 1;
+        }
+        if velocity_targets.contains(&key)
+            && let Some(after_note) = after
+        {
+            if matches!(after_note.velocity, 0 | 127) {
+                summary.clamped_note_count += 1;
+            }
+            if after_note.velocity == 0 {
+                summary.zero_velocity_count += 1;
+            }
+            if before.is_some_and(|note| note.velocity == 0) && after_note.velocity > 0 {
+                summary.zero_velocity_revived_count += 1;
+            }
+        }
+    }
+    summary
 }
 
 /// 从**已编译**的 `Op` 里取本次新加音符的回执（T-FIX-831）。
@@ -4169,16 +4291,37 @@ fn build_clip_receipt(project: &YebanProjectV1, request: ReceiptRequest) -> Valu
         receipt.insert("addedNotes".to_owned(), Value::Array(request.added_notes));
     }
     const MAX_DELETED_NOTE_IDS: usize = 50;
+    let mutation = request.note_mutation;
     receipt.insert(
         "affectedNoteCount".to_owned(),
-        Value::from(request.affected_note_count),
+        Value::from(mutation.changed_note_count),
+    );
+    receipt.insert(
+        "changedNoteCount".to_owned(),
+        Value::from(mutation.changed_note_count),
+    );
+    receipt.insert(
+        "unchangedNoteCount".to_owned(),
+        Value::from(mutation.unchanged_note_count),
+    );
+    receipt.insert(
+        "clampedNoteCount".to_owned(),
+        Value::from(mutation.clamped_note_count),
+    );
+    receipt.insert(
+        "zeroVelocityCount".to_owned(),
+        Value::from(mutation.zero_velocity_count),
+    );
+    receipt.insert(
+        "zeroVelocityRevivedCount".to_owned(),
+        Value::from(mutation.zero_velocity_revived_count),
     );
     receipt.insert(
         "deletedNoteCount".to_owned(),
-        Value::from(request.deleted_note_ids.len()),
+        Value::from(mutation.deleted_note_ids.len()),
     );
-    if !request.deleted_note_ids.is_empty() {
-        let ids: Vec<Value> = request
+    if !mutation.deleted_note_ids.is_empty() {
+        let ids: Vec<Value> = mutation
             .deleted_note_ids
             .into_iter()
             .take(MAX_DELETED_NOTE_IDS)
@@ -4527,6 +4670,21 @@ fn active_history_deleted_note_keys(domain: &Domain) -> BTreeSet<(EntityId, Enti
 /// `yeban_edit_notes`。
 fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let project = require_active(domain)?;
+    let actual_revision = domain.state_revision();
+    if let Some(expected_revision) = arg_u64(call, notes::EXPECTED_REVISION_PARAM)?
+        && expected_revision != actual_revision
+    {
+        return Err(fault_json!(conflict,
+            format!(
+                "工程已变更，拒绝基于陈旧读的写入：expectedRevision={expected_revision}，当前 snapshotRevision={actual_revision}；本次调用未修改工程"
+            ),
+            "reason": "revisionMismatch",
+            "expectedRevision": expected_revision,
+            "actualRevision": actual_revision,
+            "snapshotRevision": actual_revision,
+            "proposedWriteDiscarded": true,
+            "hint": "重新调用 yeban_query_project 读取最新工程状态与 snapshotRevision，基于新状态重算 ops 后再用最新 expectedRevision 重试"));
+    }
     let raw_ops = call
         .arguments
         .get("ops")
@@ -4710,7 +4868,8 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             format!("新建 MIDI 片段: {clip_name} ({note_count} 个音符)")
         };
         let added_notes = added_note_receipts(&compiled);
-        let (affected_note_count, deleted_note_ids) = note_mutation_receipts(&compiled);
+        let note_mutation = note_mutation_summary(project, Some(&simulated), &compiled);
+        let mutation_warnings = note_mutation.warnings();
         let mut plan = propose_draft_with_receipt_and_sim(
             domain,
             project,
@@ -4723,16 +4882,18 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
                 clip_id: Some(clip_id),
                 placement: placed_placement_id.map(|id| (track_id, id)),
                 added_notes,
-                affected_note_count,
-                deleted_note_ids,
+                note_mutation,
             },
             Some(simulated),
         )?;
         if let Plan::Propose {
-            resolved_ids: slot, ..
+            resolved_ids: slot,
+            warnings: warnings_slot,
+            ..
         } = &mut plan
         {
             *slot = Value::Object(resolved_ids);
+            warnings_slot.extend(mutation_warnings);
         }
         return Ok(plan);
     }
@@ -4982,7 +5143,8 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         return Ok(Plan::Query { data });
     }
     let added_notes = added_note_receipts(&compiled);
-    let (affected_note_count, deleted_note_ids) = note_mutation_receipts(&compiled);
+    let note_mutation = note_mutation_summary(project, simulated.as_ref(), &compiled);
+    let mutation_warnings = note_mutation.warnings();
     let receipt = ReceiptRequest {
         clip_id: needs_clip.then_some(clip_id),
         placement: match &placement {
@@ -4993,8 +5155,7 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             _ => None,
         },
         added_notes,
-        affected_note_count,
-        deleted_note_ids,
+        note_mutation,
     };
     let mut plan = propose_draft_with_receipt_and_sim(
         domain,
@@ -5017,6 +5178,7 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         *echoes_slot = param_echoes;
         *ids_slot = Value::Object(resolved_ids);
         warnings_slot.extend(transform_warnings);
+        warnings_slot.extend(mutation_warnings);
     }
     Ok(plan)
 }

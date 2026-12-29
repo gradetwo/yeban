@@ -638,16 +638,17 @@ const fn schema_param(
     }
 }
 
-/// 带**兼容别名**的字符串参数（别名在解析后规范成 `name`）。
-const fn aliased_param(
+/// 带**兼容别名**的参数（别名在解析后规范成 `name`）。
+const fn aliased_typed_param(
     name: &'static str,
+    json_type: &'static str,
     required: bool,
     doc: &'static str,
     aliases: &'static [&'static str],
 ) -> ParamSpec {
     ParamSpec {
         name,
-        json_type: "string",
+        json_type,
         required,
         min_len: None,
         max_len: None,
@@ -657,6 +658,26 @@ const fn aliased_param(
         aliases,
         doc,
     }
+}
+
+/// 带**兼容别名**的字符串参数（别名在解析后规范成 `name`）。
+const fn aliased_param(
+    name: &'static str,
+    required: bool,
+    doc: &'static str,
+    aliases: &'static [&'static str],
+) -> ParamSpec {
+    aliased_typed_param(name, "string", required, doc, aliases)
+}
+
+/// 带**兼容别名**的整数参数（例如 `expectedRevision` / `snapshotRevision`）。
+const fn aliased_integer_param(
+    name: &'static str,
+    required: bool,
+    doc: &'static str,
+    aliases: &'static [&'static str],
+) -> ParamSpec {
+    aliased_typed_param(name, "integer", required, doc, aliases)
 }
 
 /// `stylePreset` 的完整合法值集合 —— **直接**由 theory 的 `GenreLibrary::ids`
@@ -1442,6 +1463,12 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "integer",
                 false,
                 "按显示位置寻址（`display_track_ids` 里的位置，不含主总线；与 `trackId` / `trackName` 三选一或并存；并存必须指向同一条轨，不一致响亮拒绝；越界响亮拒绝）。成功响应以 `resolvedIds.trackId` 回显解析出的身份",
+            ),
+            aliased_integer_param(
+                crate::domain::notes::EXPECTED_REVISION_PARAM,
+                false,
+                "可选乐观并发护栏（兼容别名 `snapshotRevision`）：先经 `yeban_query_project` 读取 `data.snapshotRevision`，修改前传入同一值。若期间工程已变化（陈旧读），本次调用在规划前以 `CONFLICT` / `reason:\"revisionMismatch\"` 响亮拒绝，`data` 回显 `expectedRevision`、`actualRevision`、`snapshotRevision` 且 `proposedWriteDiscarded:true`，工程不变；重新读取最新状态并重算 ops 后重试。省略 = 不校验版本号。",
+                &["snapshotRevision"],
             ),
             schema_param(
                 "placement",
