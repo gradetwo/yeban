@@ -912,9 +912,8 @@ mod hermite_tests {
                     + 0.15 * libm::sinf(core::f32::consts::TAU * 1320.0 * t)
             })
             .collect();
-        let rms = |s: &[f32]| -> f32 {
-            (s.iter().map(|&x| x * x).sum::<f32>() / s.len() as f32).sqrt()
-        };
+        let rms =
+            |s: &[f32]| -> f32 { (s.iter().map(|&x| x * x).sum::<f32>() / s.len() as f32).sqrt() };
         let dry_rms = rms(&dry[4096..]);
         for kind in [ModulationKind::Chorus, ModulationKind::MicroPitch] {
             let mut m = Modulation::new(sr);

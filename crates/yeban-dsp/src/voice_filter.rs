@@ -745,7 +745,6 @@ fn bandwidth_q(bw_octaves: f32) -> f32 {
     (libm::sqrtf(two_pow) / (two_pow - 1.0)).clamp(MIN_Q, 1000.0)
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -825,7 +824,13 @@ mod tests {
         eq13.reset();
         eq13.configure([band1_low, off, band3_shelf], sr);
         let g_high = measure_sine_gain_db(&mut eq13, 8000.0, sr);
-        assert!(g_low < -4.0, "Band 1 low shelf cut should attenuate 80 Hz, got {g_low:.2} dB");
-        assert!(g_high > 7.5, "Band 3 high shelf boost should still apply when Band 2 is off, got {g_high:.2} dB");
+        assert!(
+            g_low < -4.0,
+            "Band 1 low shelf cut should attenuate 80 Hz, got {g_low:.2} dB"
+        );
+        assert!(
+            g_high > 7.5,
+            "Band 3 high shelf boost should still apply when Band 2 is off, got {g_high:.2} dB"
+        );
     }
 }

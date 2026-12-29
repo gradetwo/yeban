@@ -534,15 +534,31 @@ impl AnomalyType {
     pub const fn actionable_hint(&self) -> &'static str {
         match self {
             Self::LowMidBuildup => "在非低音乐器上做 250–500 Hz 窄带衰减或高通，释放中低频清晰度。",
-            Self::CompressionSquash => "放宽母线压缩阈值/比率或减慢 Attack，保留瞬态与副歌动态反差。",
-            Self::EnvelopeDeviation => "对照目标段落张力曲线，通过增减配器层或滤波自动化收紧/推高能量。",
-            Self::ArrangementRepetition => "在重复段第 4/8 小节末端加入鼓花、停顿留白或高音区新动机打破听觉疲劳。",
-            Self::PhaseCancellation => "检查立体声扩展器/叠加音色反相，并对 120 Hz 以下低频收束为单声道。",
+            Self::CompressionSquash => {
+                "放宽母线压缩阈值/比率或减慢 Attack，保留瞬态与副歌动态反差。"
+            }
+            Self::EnvelopeDeviation => {
+                "对照目标段落张力曲线，通过增减配器层或滤波自动化收紧/推高能量。"
+            }
+            Self::ArrangementRepetition => {
+                "在重复段第 4/8 小节末端加入鼓花、停顿留白或高音区新动机打破听觉疲劳。"
+            }
+            Self::PhaseCancellation => {
+                "检查立体声扩展器/叠加音色反相，并对 120 Hz 以下低频收束为单声道。"
+            }
             Self::DcOffset => "在源轨或母线最前端插入 20–30 Hz 高通滤波器消除直流偏置。",
-            Self::FlatArrangement => "连续多小节张力与配器无变化（疑似注水），建议每 4–8 小节切换织体、加滤波扫频或过门。",
-            Self::SubBassMud => "超低频与低中频堆积，建议检查 Kick 与 808/Bass 相位对齐、开启侧链避让并清理非低音轨 100 Hz 以下成分。",
-            Self::LowChorusContrast => "副歌相对主歌爆发力不足，建议主歌适当收窄频宽/减轨，副歌放开高频空气感与立体声宽度。",
-            Self::WeakDropImpact => "Build-up 进入 Drop 缺少冲击反差，建议在 Drop 前半拍留白静音、高通收紧铺垫并在落拍释放单声道 Sub。",
+            Self::FlatArrangement => {
+                "连续多小节张力与配器无变化（疑似注水），建议每 4–8 小节切换织体、加滤波扫频或过门。"
+            }
+            Self::SubBassMud => {
+                "超低频与低中频堆积，建议检查 Kick 与 808/Bass 相位对齐、开启侧链避让并清理非低音轨 100 Hz 以下成分。"
+            }
+            Self::LowChorusContrast => {
+                "副歌相对主歌爆发力不足，建议主歌适当收窄频宽/减轨，副歌放开高频空气感与立体声宽度。"
+            }
+            Self::WeakDropImpact => {
+                "Build-up 进入 Drop 缺少冲击反差，建议在 Drop 前半拍留白静音、高通收紧铺垫并在落拍释放单声道 Sub。"
+            }
         }
     }
 }
@@ -2925,7 +2941,6 @@ fn detect_low_mid_buildup(bands: &[[f32; 8]]) -> Vec<Anomaly> {
     )
 }
 
-
 /// 编曲注水检测：连续 ≥ 8 小节张力波动极小（极差 < 0.06）且配器活跃度几乎静止。
 fn detect_flat_arrangement(tension: &[f32], orchestration: &[f32]) -> Vec<Anomaly> {
     const MIN_FLAT_BARS: usize = 8;
@@ -3080,7 +3095,10 @@ fn detect_low_chorus_contrast(lufs_short: &[f32], tension: &[f32]) -> Vec<Anomal
     let mut best_t = f32::NEG_INFINITY;
     for w in 0..=(n - WIN) {
         let slice_l = &lufs_short[w..w + WIN];
-        if slice_l.iter().all(|v| *v > NO_LOUDNESS_READING_LUFS + 1.0 && v.is_finite()) {
+        if slice_l
+            .iter()
+            .all(|v| *v > NO_LOUDNESS_READING_LUFS + 1.0 && v.is_finite())
+        {
             let mean_l = slice_l.iter().sum::<f32>() / WIN as f32;
             best_lufs = best_lufs.max(mean_l);
         }
@@ -3432,7 +3450,11 @@ fn mean_valid_lufs(slice: &[f32]) -> Option<f32> {
             cnt += 1;
         }
     }
-    if cnt > 0 { Some(sum / cnt as f32) } else { None }
+    if cnt > 0 {
+        Some(sum / cnt as f32)
+    } else {
+        None
+    }
 }
 
 fn mean_band0(slice: &[[f32; 8]]) -> Option<f32> {
@@ -3445,7 +3467,11 @@ fn mean_band0(slice: &[[f32; 8]]) -> Option<f32> {
             cnt += 1;
         }
     }
-    if cnt > 0 { Some(sum / cnt as f32) } else { None }
+    if cnt > 0 {
+        Some(sum / cnt as f32)
+    } else {
+        None
+    }
 }
 
 #[cfg(test)]

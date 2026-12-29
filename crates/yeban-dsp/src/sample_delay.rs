@@ -342,9 +342,21 @@ impl SampleDelay {
             let w_old = 1.0 - w_new;
 
             let old_l = read_tap(&self.lines[0], idx, prev_delay, prev_frac, prev_invert);
-            let new_l = read_tap(&self.lines[0], idx, active_delay, active_frac, active_invert);
+            let new_l = read_tap(
+                &self.lines[0],
+                idx,
+                active_delay,
+                active_frac,
+                active_invert,
+            );
             let old_r = read_tap(&self.lines[1], idx, prev_delay, prev_frac, prev_invert);
-            let new_r = read_tap(&self.lines[1], idx, active_delay, active_frac, active_invert);
+            let new_r = read_tap(
+                &self.lines[1],
+                idx,
+                active_delay,
+                active_frac,
+                active_invert,
+            );
 
             left[i] = old_l * w_old + new_l * w_new;
             right[i] = old_r * w_old + new_r * w_new;
@@ -506,7 +518,13 @@ impl SampleDelay {
             let w_old = 1.0 - w_new;
 
             let old_val = read_tap(&self.lines[0], idx, prev_delay, prev_frac, prev_invert);
-            let new_val = read_tap(&self.lines[0], idx, active_delay, active_frac, active_invert);
+            let new_val = read_tap(
+                &self.lines[0],
+                idx,
+                active_delay,
+                active_frac,
+                active_invert,
+            );
             mono[i] = old_val * w_old + new_val * w_new;
 
             idx += 1;
@@ -671,7 +689,11 @@ mod req13_tests {
             } else {
                 48
             };
-            sd.process(p, &mut l[b * blk..(b + 1) * blk], &mut r[b * blk..(b + 1) * blk]);
+            sd.process(
+                p,
+                &mut l[b * blk..(b + 1) * blk],
+                &mut r[b * blk..(b + 1) * blk],
+            );
         }
 
         let mut max_d2 = 0.0f32;

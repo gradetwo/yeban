@@ -741,7 +741,8 @@ mod tests {
             let mut im = 0.0f64;
             let w = core::f64::consts::TAU * f64::from(f) / f64::from(sr);
             for (i, &v) in slice.iter().enumerate() {
-                let win = 0.5 - 0.5 * (core::f64::consts::TAU * i as f64 / slice.len() as f64).cos();
+                let win =
+                    0.5 - 0.5 * (core::f64::consts::TAU * i as f64 / slice.len() as f64).cos();
                 re += f64::from(v) * win * (w * i as f64).cos();
                 im -= f64::from(v) * win * (w * i as f64).sin();
             }

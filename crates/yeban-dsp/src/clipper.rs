@@ -354,8 +354,26 @@ impl Clipper {
                 stage_count,
                 ..
             } = &mut *self;
-            process_channel(*curve, *stage_count, stages_l, guard_l, buf_a, buf_b, scratch, l);
-            process_channel(*curve, *stage_count, stages_r, guard_r, buf_a, buf_b, scratch, r);
+            process_channel(
+                *curve,
+                *stage_count,
+                stages_l,
+                guard_l,
+                buf_a,
+                buf_b,
+                scratch,
+                l,
+            );
+            process_channel(
+                *curve,
+                *stage_count,
+                stages_r,
+                guard_r,
+                buf_a,
+                buf_b,
+                scratch,
+                r,
+            );
             offset += n;
         }
     }
@@ -379,7 +397,16 @@ impl Clipper {
                 stage_count,
                 ..
             } = &mut *self;
-            process_channel(*curve, *stage_count, stages_l, guard_l, buf_a, buf_b, scratch, slice);
+            process_channel(
+                *curve,
+                *stage_count,
+                stages_l,
+                guard_l,
+                buf_a,
+                buf_b,
+                scratch,
+                slice,
+            );
             offset += n;
         }
     }

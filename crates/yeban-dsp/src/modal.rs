@@ -719,8 +719,8 @@ impl BowExciter {
         self.fb_env = flush_denormal(self.fb_env + (fb.abs() - self.fb_env) * self.fb_env_coeff);
         let pressure = 1.0 / (1.0 + self.fb_env * 18.0);
         let bias = 0.35_f32;
-        let stick = crate::math::fast_tanh_pade76(fb * 6.0 + bias)
-            - crate::math::fast_tanh_pade76(bias);
+        let stick =
+            crate::math::fast_tanh_pade76(fb * 6.0 + bias) - crate::math::fast_tanh_pade76(bias);
         let rosin = self.lp * (0.018 + 0.035 * pressure);
         let drive = self.env * (rosin + 0.009 * pressure * stick);
         if drive.is_finite() { drive } else { 0.0 }

@@ -662,7 +662,6 @@ impl GenreLibrary {
     }
 }
 
-
 /// 曲风制作配方（将乐理规则与律动模板、招牌音色预设及制作要点联动，借鉴 HEMRecords《装屄系列》）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct GenreSoundRecipe {

@@ -98,8 +98,8 @@ pub use commit::{
 pub use container::{
     ContainerArchive, ContainerEntry, ContainerError, ContainerLimits, DOCUMENT_FORMAT,
     ProjectArchive, ProjectStorageMode, TEMP_INFIX, VersionTooNewKind, resolve_lightweight_assets,
-    resolve_lightweight_assets_in_place,
-    write_project_container_borrowed_with_mode, write_project_container_with_mode,
+    resolve_lightweight_assets_in_place, write_project_container_borrowed_with_mode,
+    write_project_container_with_mode,
 };
 pub use error::ModelError;
 pub use history_label::{HistoryLabel, history_label_for_message, history_label_keys};

@@ -547,7 +547,6 @@ pub fn realize_three_voices(spans: &[ChordSpan]) -> Result<VoiceLeadingResult, T
     realize(spans, &VoicingConstraints::THREE_VOICES)
 }
 
-
 /// 和声“去土味”色彩与转位风格（借鉴 HEMRecords 爵士/流行/电子编曲审美品控）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum HarmonyColorStyle {
@@ -672,8 +671,17 @@ mod counterpoint_tests {
     #[test]
     fn harmony_color_voicings_upgrade_block_triads() {
         let c_maj = [60u8, 64, 67];
-        assert_eq!(colorize_chord_pitches(&c_maj, HarmonyColorStyle::AddNinth), vec![60, 64, 67, 74]);
-        assert_eq!(colorize_chord_pitches(&c_maj, HarmonyColorStyle::ShellVoicing), vec![60, 64, 71]);
-        assert_eq!(colorize_chord_pitches(&c_maj, HarmonyColorStyle::Drop2Spread), vec![55, 60, 64, 71]);
+        assert_eq!(
+            colorize_chord_pitches(&c_maj, HarmonyColorStyle::AddNinth),
+            vec![60, 64, 67, 74]
+        );
+        assert_eq!(
+            colorize_chord_pitches(&c_maj, HarmonyColorStyle::ShellVoicing),
+            vec![60, 64, 71]
+        );
+        assert_eq!(
+            colorize_chord_pitches(&c_maj, HarmonyColorStyle::Drop2Spread),
+            vec![55, 60, 64, 71]
+        );
     }
 }

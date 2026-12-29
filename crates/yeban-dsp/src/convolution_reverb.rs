@@ -607,7 +607,8 @@ mod tests {
             });
             let mut blk = vec![0.0f32; n * 2];
             for i in 0..n {
-                let s = libm::sinf(core::f32::consts::TAU * 220.0 * ((frame + i) as f32) / sr) * 0.3;
+                let s =
+                    libm::sinf(core::f32::consts::TAU * 220.0 * ((frame + i) as f32) / sr) * 0.3;
                 blk[2 * i] = s;
                 blk[2 * i + 1] = s;
             }
@@ -618,7 +619,12 @@ mod tests {
 
         // After initial 15 ms pre-delay + IR buildup, wet RMS must be strongly non-zero.
         let tail = &out[4096 * 2..];
-        let rms = (tail.iter().map(|&s| f64::from(s) * f64::from(s)).sum::<f64>() / tail.len() as f64).sqrt();
+        let rms = (tail
+            .iter()
+            .map(|&s| f64::from(s) * f64::from(s))
+            .sum::<f64>()
+            / tail.len() as f64)
+            .sqrt();
         assert!(
             rms > 0.05,
             "live pre_delay_s sweep must preserve wet reverb signal, got RMS={rms:.6}"

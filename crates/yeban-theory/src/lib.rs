@@ -40,7 +40,9 @@ pub use drum_preset::{
     lane_chain_generation_violations, uncovered_pattern_keys,
 };
 pub use error::TheoryError;
-pub use genre::{GENRE_SOUND_RECIPES, GenreLibrary, GenreRule, GenreSoundRecipe, genre_sound_recipe};
+pub use genre::{
+    GENRE_SOUND_RECIPES, GenreLibrary, GenreRule, GenreSoundRecipe, genre_sound_recipe,
+};
 pub use melody::{
     CHORD_TONE_WEIGHT_FLOOR, MELODY_LOWER_BOUND, MELODY_MAX_LEAP, MELODY_UPPER_BOUND, Melody,
     MelodyConstraints, MelodyNote, genre_melody, genre_melody_for, genre_melody_for_with,
