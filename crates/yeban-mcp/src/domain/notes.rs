@@ -1288,6 +1288,195 @@ impl NoteSelectionFilter {
     }
 }
 
+/// `ops[].kind` 的**音阶吸附**形态名（服务端一次展开为少量 [`Op::MoveNote`]）。
+pub const SCALE_SNAP_CLIP_KIND: &str = "scaleSnapClip";
+/// `ops[].kind` 的**调式变换**形态名（把音符从 `fromMode` 音阶同度数映射到 `toMode`）。
+pub const MODE_TRANSFORM_CLIP_KIND: &str = "modeTransformClip";
+
+/// `scaleSnapClip` 允许出现的全部键。
+pub const SCALE_SNAP_CLIP_FIELDS: [&str; 10] = [
+    "kind",
+    "root",
+    "scale",
+    "mode",
+    "tiePolicy",
+    "duplicatePolicy",
+    "noteIds",
+    "startTick",
+    "endTick",
+    "clipIds",
+];
+/// `modeTransformClip` 允许出现的全部键。
+pub const MODE_TRANSFORM_CLIP_FIELDS: [&str; 12] = [
+    "kind",
+    "root",
+    "fromMode",
+    "toMode",
+    "fromScale",
+    "toScale",
+    "tiePolicy",
+    "duplicatePolicy",
+    "noteIds",
+    "startTick",
+    "endTick",
+    "clipIds",
+];
+/// 跨片段批量字段（`scaleSnapClip` / `modeTransformClip` 可选）。
+pub const TRANSFORM_CLIP_IDS_FIELD: &str = "clipIds";
+
+/// 受支持的调式/音阶（服务端统一词汇表，不接受任意字符串）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ScaleKind {
+    /// 大调（Ionian）。
+    Major,
+    /// 自然小调（Aeolian）。
+    Minor,
+    /// Dorian 调式。
+    Dorian,
+    /// Phrygian 调式。
+    Phrygian,
+    /// Lydian 调式。
+    Lydian,
+    /// Mixolydian 调式。
+    Mixolydian,
+    /// Locrian 调式。
+    Locrian,
+    /// 和声小调。
+    HarmonicMinor,
+    /// 旋律小调（上行）。
+    MelodicMinor,
+    /// 大调五声音阶。
+    PentatonicMajor,
+    /// 小调五声音阶。
+    PentatonicMinor,
+    /// 十二平均律半音阶。
+    Chromatic,
+}
+
+impl ScaleKind {
+    /// 解析调式名（大小写不敏感，兼容常见别名）。
+    #[must_use]
+    pub fn parse(text: &str) -> Option<Self> {
+        match text.to_ascii_lowercase().as_str() {
+            "major" | "ionian" => Some(Self::Major),
+            "minor" | "naturalminor" | "natural_minor" | "aeolian" => Some(Self::Minor),
+            "dorian" => Some(Self::Dorian),
+            "phrygian" => Some(Self::Phrygian),
+            "lydian" => Some(Self::Lydian),
+            "mixolydian" => Some(Self::Mixolydian),
+            "locrian" => Some(Self::Locrian),
+            "harmonicminor" | "harmonic_minor" => Some(Self::HarmonicMinor),
+            "melodicminor" | "melodic_minor" => Some(Self::MelodicMinor),
+            "pentatonicmajor" | "majorpentatonic" | "major_pentatonic" => {
+                Some(Self::PentatonicMajor)
+            }
+            "pentatonicminor" | "minorpentatonic" | "minor_pentatonic" => {
+                Some(Self::PentatonicMinor)
+            }
+            "chromatic" => Some(Self::Chromatic),
+            _ => None,
+        }
+    }
+
+    /// 规范名（回执与错误报文共用）。
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Major => "major",
+            Self::Minor => "minor",
+            Self::Dorian => "dorian",
+            Self::Phrygian => "phrygian",
+            Self::Lydian => "lydian",
+            Self::Mixolydian => "mixolydian",
+            Self::Locrian => "locrian",
+            Self::HarmonicMinor => "harmonicMinor",
+            Self::MelodicMinor => "melodicMinor",
+            Self::PentatonicMajor => "pentatonicMajor",
+            Self::PentatonicMinor => "pentatonicMinor",
+            Self::Chromatic => "chromatic",
+        }
+    }
+
+    /// 相对主音的半音偏移（升序）。
+    #[must_use]
+    pub const fn intervals(self) -> &'static [u8] {
+        match self {
+            Self::Major => &[0, 2, 4, 5, 7, 9, 11],
+            Self::Minor => &[0, 2, 3, 5, 7, 8, 10],
+            Self::Dorian => &[0, 2, 3, 5, 7, 9, 10],
+            Self::Phrygian => &[0, 1, 3, 5, 7, 8, 10],
+            Self::Lydian => &[0, 2, 4, 6, 7, 9, 11],
+            Self::Mixolydian => &[0, 2, 4, 5, 7, 9, 10],
+            Self::Locrian => &[0, 1, 3, 5, 6, 8, 10],
+            Self::HarmonicMinor => &[0, 2, 3, 5, 7, 8, 11],
+            Self::MelodicMinor => &[0, 2, 3, 5, 7, 9, 11],
+            Self::PentatonicMajor => &[0, 2, 4, 7, 9],
+            Self::PentatonicMinor => &[0, 3, 5, 7, 10],
+            Self::Chromatic => &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+        }
+    }
+}
+
+/// 等距吸附/非调内音归位时的平局方向（服务端显式定义，不猜）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SnapTiePolicy {
+    /// 等距时向下（低音）吸附。
+    Down,
+    /// 等距时向上（高音）吸附。
+    Up,
+}
+
+impl SnapTiePolicy {
+    /// 解析 tie 方向（down/lower/up/upper，大小写不敏感）。
+    #[must_use]
+    pub fn parse(text: &str) -> Option<Self> {
+        match text.to_ascii_lowercase().as_str() {
+            "down" | "lower" => Some(Self::Down),
+            "up" | "upper" => Some(Self::Up),
+            _ => None,
+        }
+    }
+
+    /// 规范名（回执与错误报文共用）。
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Down => "down",
+            Self::Up => "up",
+        }
+    }
+}
+
+/// 吸附/变换后同一 `(tick, pitch)` 出现重复音时的服务端策略。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TransformDuplicatePolicy {
+    /// 保留所有声部（默认；响应摘要报 duplicatePitchTickCount）。
+    Keep,
+    /// 同 `(tick, pitch)` 只保留力度最高者，其余删除（同力度按 noteId 小者保留）。
+    DropQuietest,
+}
+
+impl TransformDuplicatePolicy {
+    /// 解析重复音策略（keep/dropQuietest，大小写不敏感）。
+    #[must_use]
+    pub fn parse(text: &str) -> Option<Self> {
+        match text.to_ascii_lowercase().as_str() {
+            "keep" => Some(Self::Keep),
+            "dropquietest" | "drop_quietest" => Some(Self::DropQuietest),
+            _ => None,
+        }
+    }
+
+    /// 规范名（回执与错误报文共用）。
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Keep => "keep",
+            Self::DropQuietest => "dropQuietest",
+        }
+    }
+}
+
 /// Optional note selection filter fields shared by clip-level transforms.
 pub const SELECTION_NOTE_IDS_FIELD: &str = "noteIds";
 /// Optional inclusive start tick filter for clip-level transforms.
@@ -1301,6 +1490,7 @@ fn parse_selection_filter(object: &Map<String, Value>) -> Result<NoteSelectionFi
         None | Some(Value::Null) => None,
         Some(Value::Array(items)) => {
             let mut set = BTreeSet::new();
+            let mut duplicates: Vec<String> = Vec::new();
             for item in items {
                 let text = item.as_str().ok_or_else(|| {
                     Fault::invalid_param_msg("`noteIds` entries must be ULID strings")
@@ -1308,7 +1498,26 @@ fn parse_selection_filter(object: &Map<String, Value>) -> Result<NoteSelectionFi
                 let id = text
                     .parse::<EntityId>()
                     .map_err(|_| Fault::invalid_param_msg(format!("invalid noteId: {text}")))?;
-                set.insert(id);
+                if !set.insert(id)
+                    && !duplicates
+                        .iter()
+                        .any(|dup| dup == &id.to_canonical_string())
+                {
+                    duplicates.push(id.to_canonical_string());
+                }
+            }
+            if !duplicates.is_empty() {
+                return Err(fault_json!(
+                    invalid_param,
+                    format!(
+                        "`noteIds` 选区含 {} 个重复音符 id（重复项不会静默去重）",
+                        duplicates.len()
+                    ),
+                    "field": SELECTION_NOTE_IDS_FIELD,
+                    "reason": "duplicateSelectionNoteIds",
+                    "duplicateNoteIds": duplicates,
+                    "hint": "每个音符 id 在 `noteIds` 里只出现一次；重复项请合并后重试",
+                ));
             }
             Some(set)
         }
@@ -1334,6 +1543,586 @@ fn parse_selection_filter(object: &Map<String, Value>) -> Result<NoteSelectionFi
     })
 }
 
+/// Validate that every explicitly selected `noteIds` entry exists in the target clip(s).
+/// Unknown ids are rejected loudly instead of silently partial-applying a selection.
+fn validate_selection_note_ids(
+    available: &BTreeSet<EntityId>,
+    selection: &NoteSelectionFilter,
+    clip_ids: &[EntityId],
+) -> Result<(), Fault> {
+    let Some(ids) = &selection.note_ids else {
+        return Ok(());
+    };
+    let missing: Vec<String> = ids
+        .iter()
+        .filter(|id| !available.contains(id))
+        .map(EntityId::to_canonical_string)
+        .collect();
+    if missing.is_empty() {
+        return Ok(());
+    }
+    Err(fault_json!(
+        invalid_param,
+        format!(
+            "选区 `noteIds` 含 {} 个不在目标片段里的音符 id: {}",
+            missing.len(),
+            missing.join(", ")
+        ),
+        "field": SELECTION_NOTE_IDS_FIELD,
+        "reason": "selectionNoteIdsNotFound",
+        "missingNoteIds": missing,
+        "missingCount": missing.len(),
+        "targetClipIds": clip_ids
+            .iter()
+            .map(EntityId::to_canonical_string)
+            .collect::<Vec<_>>(),
+        "hint": "选区里有已删除或跨片段的坏 id；请用 yeban_query_project 核对后只传现存音符 id",
+    ))
+}
+
+fn parse_root_pitch_class(object: &Map<String, Value>) -> Result<u8, Fault> {
+    let raw = object.get("root").ok_or_else(|| {
+        fault_json!(
+            invalid_param,
+            "缺少必填字段 `root`（主音音级或音名，如 \"C\" / \"F#\" / \"Bb\" / 0..11）",
+            "field": "root",
+            "reason": "missingRootPitchClass",
+            "allowed": ["C", "C#", "Db", "D", "D#", "Eb", "E", "F", "F#", "Gb", "G", "G#", "Ab", "A", "A#", "Bb", "B"],
+        )
+    })?;
+    if let Some(number) = raw.as_u64() {
+        if number <= 11 {
+            return Ok(number as u8);
+        }
+        return Err(fault_json!(
+            invalid_param,
+            format!("`root` 音级 {number} 越界，必须是 0..=11 或音名"),
+            "field": "root",
+            "reason": "rootPitchClassOutOfRange",
+            "min": 0,
+            "max": 11,
+            "received": number,
+        ));
+    }
+    let Some(text) = raw.as_str() else {
+        return Err(fault_json!(
+            invalid_param,
+            "`root` 必须是音名（如 C / F# / Bb）或 0..=11 的整数",
+            "field": "root",
+            "reason": "invalidRootPitchClass",
+            "received": raw.clone(),
+        ));
+    };
+    let key = text.trim().to_ascii_lowercase();
+    let pitch = match key.as_str() {
+        "c" | "b#" => 0,
+        "c#" | "db" => 1,
+        "d" => 2,
+        "d#" | "eb" => 3,
+        "e" | "fb" => 4,
+        "f" | "e#" => 5,
+        "f#" | "gb" => 6,
+        "g" => 7,
+        "g#" | "ab" => 8,
+        "a" => 9,
+        "a#" | "bb" => 10,
+        "b" | "cb" => 11,
+        _ => {
+            return Err(fault_json!(
+                invalid_param,
+                format!("未知主音 `{text}`；支持 C..B 与 #/b 变音（0..=11）"),
+                "field": "root",
+                "reason": "invalidRootPitchClass",
+                "received": text,
+                "allowed": ["C", "C#", "Db", "D", "D#", "Eb", "E", "F", "F#", "Gb", "G", "G#", "Ab", "A", "A#", "Bb", "B"],
+            ));
+        }
+    };
+    Ok(pitch)
+}
+
+fn parse_scale_kind_text(text: &str, field: &str) -> Result<ScaleKind, Fault> {
+    ScaleKind::parse(text).ok_or_else(|| {
+        fault_json!(
+            invalid_param,
+            format!(
+                "`{field}` 不是支持的调式/音阶 `{text}`；支持 major/minor/dorian/phrygian/lydian/mixolydian/locrian/harmonicMinor/melodicMinor/pentatonicMajor/pentatonicMinor/chromatic"
+            ),
+            "field": field,
+            "reason": "unknownScaleKind",
+            "received": text,
+            "allowedScales": [
+                "major", "minor", "dorian", "phrygian", "lydian", "mixolydian",
+                "locrian", "harmonicMinor", "melodicMinor", "pentatonicMajor",
+                "pentatonicMinor", "chromatic"
+            ],
+        )
+    })
+}
+
+fn parse_scale_or_mode(
+    object: &Map<String, Value>,
+    primary: &str,
+    alias: &str,
+) -> Result<ScaleKind, Fault> {
+    let a = object.get(primary).and_then(Value::as_str);
+    let b = object.get(alias).and_then(Value::as_str);
+    if object
+        .get(primary)
+        .is_some_and(|v| !v.is_null() && v.as_str().is_none())
+    {
+        return Err(fault_json!(
+            invalid_param,
+            format!("`{primary}` 必须是字符串"),
+            "field": primary,
+            "reason": "scaleMustBeString",
+        ));
+    }
+    if object
+        .get(alias)
+        .is_some_and(|v| !v.is_null() && v.as_str().is_none())
+    {
+        return Err(fault_json!(
+            invalid_param,
+            format!("`{alias}` 必须是字符串"),
+            "field": alias,
+            "reason": "scaleMustBeString",
+        ));
+    }
+    match (a, b) {
+        (None, None) => Err(fault_json!(
+            invalid_param,
+            format!("缺少必填字段 `{primary}`（可用别名 `{alias}`）"),
+            "field": primary,
+            "reason": "missingScaleKind",
+            "allowedScales": [
+                "major", "minor", "dorian", "phrygian", "lydian", "mixolydian",
+                "locrian", "harmonicMinor", "melodicMinor", "pentatonicMajor",
+                "pentatonicMinor", "chromatic"
+            ],
+        )),
+        (Some(text), None) => parse_scale_kind_text(text, primary),
+        (None, Some(text)) => parse_scale_kind_text(text, alias),
+        (Some(left), Some(right)) => {
+            let left_kind = parse_scale_kind_text(left, primary)?;
+            let right_kind = parse_scale_kind_text(right, alias)?;
+            if left_kind != right_kind {
+                return Err(fault_json!(
+                    invalid_param,
+                    format!("`{primary}` ({left}) 与 `{alias}` ({right}) 自相矛盾"),
+                    "field": primary,
+                    "reason": "conflictingScaleAliases",
+                    "primary": left,
+                    "alias": right,
+                ));
+            }
+            Ok(left_kind)
+        }
+    }
+}
+
+fn parse_tie_policy(object: &Map<String, Value>) -> Result<SnapTiePolicy, Fault> {
+    match read_optional_string(object, "tiePolicy")? {
+        None => Ok(SnapTiePolicy::Down),
+        Some(text) => SnapTiePolicy::parse(&text).ok_or_else(|| {
+            fault_json!(
+                invalid_param,
+                format!("`tiePolicy` 必须是 \"down\" 或 \"up\"，实际收到 \"{text}\""),
+                "field": "tiePolicy",
+                "reason": "invalidTiePolicy",
+                "received": text,
+                "allowed": ["down", "up"],
+            )
+        }),
+    }
+}
+
+fn parse_duplicate_policy(object: &Map<String, Value>) -> Result<TransformDuplicatePolicy, Fault> {
+    match read_optional_string(object, "duplicatePolicy")? {
+        None => Ok(TransformDuplicatePolicy::Keep),
+        Some(text) => TransformDuplicatePolicy::parse(&text).ok_or_else(|| {
+            fault_json!(
+                invalid_param,
+                format!("`duplicatePolicy` 必须是 \"keep\" 或 \"dropQuietest\"，实际收到 \"{text}\""),
+                "field": "duplicatePolicy",
+                "reason": "invalidDuplicatePolicy",
+                "received": text,
+                "allowed": ["keep", "dropQuietest"],
+            )
+        }),
+    }
+}
+
+fn parse_clip_ids(object: &Map<String, Value>) -> Result<Option<Vec<EntityId>>, Fault> {
+    let raw = some_or_return!(object.get(TRANSFORM_CLIP_IDS_FIELD), Ok(None));
+    if raw.is_null() {
+        return Ok(None);
+    }
+    let items = raw.as_array().ok_or_else(|| {
+        fault_json!(
+            invalid_param,
+            "`clipIds` must be an array of ULID strings",
+            "field": TRANSFORM_CLIP_IDS_FIELD,
+            "reason": "clipIdsMustBeArray",
+        )
+    })?;
+    if items.is_empty() {
+        return Err(fault_json!(
+            invalid_param,
+            "`clipIds` 不得为空数组；省略则处理顶层 `clipId`",
+            "field": TRANSFORM_CLIP_IDS_FIELD,
+            "reason": "emptyClipIds",
+        ));
+    }
+    let mut ids = Vec::with_capacity(items.len());
+    for item in items {
+        let text = item.as_str().ok_or_else(|| {
+            fault_json!(
+                invalid_param,
+                "`clipIds` entries must be ULID strings",
+                "field": TRANSFORM_CLIP_IDS_FIELD,
+                "reason": "clipIdsEntryNotString",
+            )
+        })?;
+        let id = text.parse::<EntityId>().map_err(|_| {
+            fault_json!(
+                invalid_param,
+                format!("invalid clipId in `clipIds`: {text}"),
+                "field": TRANSFORM_CLIP_IDS_FIELD,
+                "reason": "invalidClipId",
+                "received": text,
+            )
+        })?;
+        if ids.contains(&id) {
+            return Err(fault_json!(
+                invalid_param,
+                format!("`clipIds` 含重复片段 id: {id}"),
+                "field": TRANSFORM_CLIP_IDS_FIELD,
+                "reason": "duplicateClipIds",
+                "clipId": id.to_canonical_string(),
+                "hint": "每个 clipId 在 `clipIds` 里只出现一次",
+            ));
+        }
+        ids.push(id);
+    }
+    Ok(Some(ids))
+}
+
+fn pitch_class_name(pitch_class: u8) -> &'static str {
+    match pitch_class % 12 {
+        0 => "C",
+        1 => "C#",
+        2 => "D",
+        3 => "D#",
+        4 => "E",
+        5 => "F",
+        6 => "F#",
+        7 => "G",
+        8 => "G#",
+        9 => "A",
+        10 => "A#",
+        _ => "B",
+    }
+}
+
+fn pitch_class_in_scale(pitch: u8, root: u8, scale: ScaleKind) -> bool {
+    let offset = (pitch % 12 + 12 - root % 12) % 12;
+    scale.intervals().contains(&offset)
+}
+
+fn snap_pitch_to_scale(pitch: u8, root: u8, scale: ScaleKind, tie: SnapTiePolicy) -> u8 {
+    if pitch_class_in_scale(pitch, root, scale) {
+        return pitch;
+    }
+    for distance in 1..=12u8 {
+        let lower = i16::from(pitch) - i16::from(distance);
+        let upper = i16::from(pitch) + i16::from(distance);
+        let lower_ok = (0..=i16::from(MIDI_PITCH_MAX)).contains(&lower)
+            && pitch_class_in_scale(lower as u8, root, scale);
+        let upper_ok = (0..=i16::from(MIDI_PITCH_MAX)).contains(&upper)
+            && pitch_class_in_scale(upper as u8, root, scale);
+        match (lower_ok, upper_ok) {
+            (true, true) => {
+                return match tie {
+                    SnapTiePolicy::Down => lower as u8,
+                    SnapTiePolicy::Up => upper as u8,
+                };
+            }
+            (true, false) => return lower as u8,
+            (false, true) => return upper as u8,
+            (false, false) => {}
+        }
+    }
+    pitch
+}
+
+fn map_mode_pitch(
+    pitch: u8,
+    root: u8,
+    from_mode: ScaleKind,
+    to_mode: ScaleKind,
+    tie: SnapTiePolicy,
+) -> u8 {
+    let snapped = snap_pitch_to_scale(pitch, root, from_mode, tie);
+    let offset = (snapped % 12 + 12 - root % 12) % 12;
+    let Some(degree) = from_mode
+        .intervals()
+        .iter()
+        .position(|&interval| interval == offset)
+    else {
+        return snapped;
+    };
+    let Some(&to_interval) = to_mode.intervals().get(degree) else {
+        return snapped;
+    };
+    let base = i16::from(snapped) - i16::from(offset);
+    (base + i16::from(to_interval)).clamp(0, i16::from(MIDI_PITCH_MAX)) as u8
+}
+
+struct PitchTransformPlan {
+    ops: Vec<NoteOp>,
+    summary: Value,
+}
+
+fn plan_pitch_transform(
+    project: &YebanProjectV1,
+    current_clip_id: &EntityId,
+    op: &NoteOp,
+) -> Result<Option<PitchTransformPlan>, Fault> {
+    let (root, tie, duplicate_policy, selection, clip_ids, kind_specific) = match op {
+        NoteOp::ScaleSnapClip {
+            root_pitch_class,
+            scale,
+            tie_policy,
+            duplicate_policy,
+            selection,
+            clip_ids,
+        } => (
+            *root_pitch_class,
+            *tie_policy,
+            *duplicate_policy,
+            selection,
+            clip_ids,
+            serde_json::json!({
+                "scale": scale.as_str(),
+                "root": pitch_class_name(*root_pitch_class),
+                "rootPitchClass": *root_pitch_class,
+            }),
+        ),
+        NoteOp::ModeTransformClip {
+            root_pitch_class,
+            from_mode,
+            to_mode,
+            tie_policy,
+            duplicate_policy,
+            selection,
+            clip_ids,
+        } => (
+            *root_pitch_class,
+            *tie_policy,
+            *duplicate_policy,
+            selection,
+            clip_ids,
+            serde_json::json!({
+                "fromMode": from_mode.as_str(),
+                "toMode": to_mode.as_str(),
+                "root": pitch_class_name(*root_pitch_class),
+                "rootPitchClass": *root_pitch_class,
+            }),
+        ),
+        _ => return Ok(None),
+    };
+    let targets: Vec<EntityId> = clip_ids.clone().unwrap_or_else(|| vec![*current_clip_id]);
+    let mut clip_notes: Vec<(EntityId, &BTreeMap<EntityId, MidiNote>)> =
+        Vec::with_capacity(targets.len());
+    let mut available: BTreeSet<EntityId> = BTreeSet::new();
+    for clip_id in &targets {
+        let notes = project
+            .clip_pool
+            .get(clip_id)
+            .and_then(|entry| entry.content.notes())
+            .ok_or_else(|| {
+                fault_json!(
+                    entity_not_found,
+                    format!("片段 {clip_id} 不存在或不是 MIDI 片段，无法执行 {}", op.kind_name()),
+                    "reason": "transformClipNotFound",
+                    "clipId": clip_id.to_canonical_string(),
+                    "hint": "`clipIds` 必须列出现存 MIDI 片段 id（省略则用顶层 clipId）",
+                )
+            })?;
+        available.extend(notes.keys().copied());
+        clip_notes.push((*clip_id, notes));
+    }
+    validate_selection_note_ids(&available, selection, &targets)?;
+
+    struct MappedNote {
+        clip_id: EntityId,
+        note_id: EntityId,
+        original_pitch: u8,
+        start_tick: u64,
+        velocity: u8,
+        new_pitch: u8,
+    }
+    let mut mapped: Vec<MappedNote> = Vec::new();
+    for (clip_id, notes) in &clip_notes {
+        for (note_id, note) in notes.iter() {
+            if !selection.is_empty() && !selection.matches(note) {
+                continue;
+            }
+            let new_pitch = match op {
+                NoteOp::ScaleSnapClip { scale, .. } => {
+                    snap_pitch_to_scale(note.pitch, root, *scale, tie)
+                }
+                NoteOp::ModeTransformClip {
+                    from_mode, to_mode, ..
+                } => map_mode_pitch(note.pitch, root, *from_mode, *to_mode, tie),
+                _ => unreachable!(),
+            };
+            mapped.push(MappedNote {
+                clip_id: *clip_id,
+                note_id: *note_id,
+                original_pitch: note.pitch,
+                start_tick: note.start_tick,
+                velocity: note.velocity,
+                new_pitch,
+            });
+        }
+    }
+    let mut groups: BTreeMap<(EntityId, u8, u64), Vec<usize>> = BTreeMap::new();
+    for (idx, item) in mapped.iter().enumerate() {
+        groups
+            .entry((item.clip_id, item.new_pitch, item.start_tick))
+            .or_default()
+            .push(idx);
+    }
+    let duplicate_groups = groups.values().filter(|group| group.len() > 1).count();
+    let mut drop_indices: BTreeSet<usize> = BTreeSet::new();
+    if duplicate_policy == TransformDuplicatePolicy::DropQuietest {
+        for group in groups.values().filter(|group| group.len() > 1) {
+            let winner = *group
+                .iter()
+                .max_by(|&&left, &&right| {
+                    let l = &mapped[left];
+                    let r = &mapped[right];
+                    l.velocity
+                        .cmp(&r.velocity)
+                        .then_with(|| r.note_id.cmp(&l.note_id))
+                })
+                .expect("non-empty group");
+            for &idx in group {
+                if idx != winner {
+                    drop_indices.insert(idx);
+                }
+            }
+        }
+    }
+    let mut ops: Vec<NoteOp> = Vec::new();
+    let mut changed_count = 0usize;
+    let mut unchanged_count = 0usize;
+    let mut deleted_count = 0usize;
+    for (idx, item) in mapped.iter().enumerate() {
+        if drop_indices.contains(&idx) {
+            ops.push(NoteOp::Delete {
+                note_id: item.note_id,
+                clip_id: Some(item.clip_id),
+            });
+            deleted_count += 1;
+            continue;
+        }
+        if item.new_pitch == item.original_pitch {
+            unchanged_count += 1;
+            continue;
+        }
+        let delta = i16::from(item.new_pitch) - i16::from(item.original_pitch);
+        let delta_pitch = i8::try_from(delta).map_err(|_| {
+            fault_json!(
+                out_of_range,
+                format!("音阶变换音高差 {delta} 超出 i8"),
+                "noteId": item.note_id.to_canonical_string(),
+            )
+        })?;
+        ops.push(NoteOp::Move {
+            note_id: item.note_id,
+            delta_tick: 0,
+            delta_pitch,
+            clip_id: Some(item.clip_id),
+        });
+        changed_count += 1;
+    }
+    let mut summary = serde_json::Map::new();
+    summary.insert("code".to_owned(), Value::from("pitchTransformSummary"));
+    summary.insert("severity".to_owned(), Value::from("info"));
+    summary.insert("blocking".to_owned(), Value::from(false));
+    summary.insert("transform".to_owned(), Value::from(op.kind_name()));
+    if let Value::Object(extra) = kind_specific {
+        for (key, value) in extra {
+            summary.insert(key, value);
+        }
+    }
+    summary.insert("tiePolicy".to_owned(), Value::from(tie.as_str()));
+    summary.insert(
+        "duplicatePolicy".to_owned(),
+        Value::from(duplicate_policy.as_str()),
+    );
+    summary.insert(
+        "clipIds".to_owned(),
+        Value::Array(
+            targets
+                .iter()
+                .map(|id| Value::from(id.to_canonical_string()))
+                .collect(),
+        ),
+    );
+    summary.insert("clipCount".to_owned(), Value::from(targets.len()));
+    summary.insert("selectedNoteCount".to_owned(), Value::from(mapped.len()));
+    summary.insert("pitchChangedCount".to_owned(), Value::from(changed_count));
+    summary.insert("unchangedCount".to_owned(), Value::from(unchanged_count));
+    summary.insert(
+        "duplicatePitchTickCount".to_owned(),
+        Value::from(duplicate_groups),
+    );
+    summary.insert(
+        "deletedDuplicateCount".to_owned(),
+        Value::from(deleted_count),
+    );
+    summary.insert(
+        "affectedNoteCount".to_owned(),
+        Value::from(changed_count + deleted_count),
+    );
+    summary.insert(
+        "message".to_owned(),
+        Value::from(format!(
+            "{} 服务端完成：{} 个选区音符，{} 改音高，{} 不变，{} 组重复 (tie={}, duplicate={})",
+            op.kind_name(),
+            mapped.len(),
+            changed_count,
+            unchanged_count,
+            duplicate_groups,
+            tie.as_str(),
+            duplicate_policy.as_str()
+        )),
+    );
+    Ok(Some(PitchTransformPlan {
+        ops,
+        summary: Value::Object(summary),
+    }))
+}
+
+/// Summaries for scaleSnapClip/modeTransformClip ops (used in edit_notes warnings[]).
+pub fn pitch_transform_summaries(
+    project: &YebanProjectV1,
+    clip_id: &EntityId,
+    ops: &[NoteOp],
+) -> Result<Vec<Value>, Fault> {
+    let mut summaries = Vec::new();
+    for op in ops {
+        if let Some(plan) = plan_pitch_transform(project, clip_id, op)? {
+            summaries.push(plan.summary);
+        }
+    }
+    Ok(summaries)
+}
+
 /// Filter a clip's note map according to `selection` (borrowing all notes when empty).
 fn filtered_clip_notes(
     notes: &BTreeMap<EntityId, MidiNote>,
@@ -1347,6 +2136,24 @@ fn filtered_clip_notes(
         .filter(|(_, note)| selection.matches(note))
         .map(|(id, note)| (*id, note.clone()))
         .collect()
+}
+
+impl NoteOp {
+    /// Selection filter carried by clip-level transform ops (if any).
+    #[must_use]
+    pub const fn selection_filter(&self) -> Option<&NoteSelectionFilter> {
+        match self {
+            Self::TransposeClip { selection, .. }
+            | Self::QuantizeClip { selection, .. }
+            | Self::InvertClip { selection, .. }
+            | Self::RetrogradeClip { selection, .. }
+            | Self::HumanizeClip { selection, .. }
+            | Self::VelocityShapeClip { selection, .. }
+            | Self::ScaleSnapClip { selection, .. }
+            | Self::ModeTransformClip { selection, .. } => Some(selection),
+            _ => None,
+        }
+    }
 }
 
 /// Attach `opIndex` to a `Fault::Domain` error payload without clobbering existing fields.
@@ -2074,6 +2881,9 @@ pub enum NoteOp {
         delta_tick: i64,
         /// 半音增量。
         delta_pitch: i8,
+        /// Internal target clip override (used by cross-clip scale/mode transforms);
+        /// external `move` ops leave this `None` and use the envelope `clipId`.
+        clip_id: Option<EntityId>,
     },
     /// **整片段移调**（[`ADR-0034`]）：把**顶层 `clipId` 那条 MIDI 片段里的每一个音符**
     TransposeClip {
@@ -2081,6 +2891,38 @@ pub enum NoteOp {
         delta_pitch: i8,
         /// Optional selection filter (empty = whole clip).
         selection: NoteSelectionFilter,
+    },
+    /// **音阶吸附**：把选区音符吸到 `root` + `scale` 的最近调内音（等距按 `tie_policy`）。
+    ScaleSnapClip {
+        /// 主音音级 0..=11（C=0）。
+        root_pitch_class: u8,
+        /// 目标音阶/调式。
+        scale: ScaleKind,
+        /// 等距 tie 方向。
+        tie_policy: SnapTiePolicy,
+        /// 重复 `(tick, pitch)` 处理策略。
+        duplicate_policy: TransformDuplicatePolicy,
+        /// 可选选区（noteIds / startTick / endTick）。
+        selection: NoteSelectionFilter,
+        /// 可选跨片段批量；`None` = 顶层 `clipId`。
+        clip_ids: Option<Vec<EntityId>>,
+    },
+    /// **调式变换**：将 `from_mode` 音阶的同度数音映射到 `to_mode`（同主音 `root`）。
+    ModeTransformClip {
+        /// 主音音级 0..=11（C=0）。
+        root_pitch_class: u8,
+        /// 源调式。
+        from_mode: ScaleKind,
+        /// 目标调式（音数与 `from_mode` 相同）。
+        to_mode: ScaleKind,
+        /// 非调内音先归位时的 tie 方向。
+        tie_policy: SnapTiePolicy,
+        /// 重复 `(tick, pitch)` 处理策略。
+        duplicate_policy: TransformDuplicatePolicy,
+        /// 可选选区（noteIds / startTick / endTick）。
+        selection: NoteSelectionFilter,
+        /// 可选跨片段批量；`None` = 顶层 `clipId`。
+        clip_ids: Option<Vec<EntityId>>,
     },
     /// **整片段量化**：把顶层 `clipId` 片段里每个音符的起点吸到最近的
     QuantizeClip {
@@ -2642,6 +3484,8 @@ impl NoteOp {
             Self::Delete { .. } => "delete",
             Self::Move { .. } => "move",
             Self::TransposeClip { .. } => TRANSPOSE_CLIP_KIND,
+            Self::ScaleSnapClip { .. } => SCALE_SNAP_CLIP_KIND,
+            Self::ModeTransformClip { .. } => MODE_TRANSFORM_CLIP_KIND,
             Self::QuantizeClip { .. } => QUANTIZE_CLIP_KIND,
             Self::InvertClip { .. } => INVERT_CLIP_KIND,
             Self::RetrogradeClip { .. } => RETROGRADE_CLIP_KIND,
@@ -2722,6 +3566,8 @@ impl NoteOp {
                 | Self::SetNotePitchShape { .. }
                 | Self::SetNotePitchBendPoint { .. }
                 | Self::TransposeClip { .. }
+                | Self::ScaleSnapClip { .. }
+                | Self::ModeTransformClip { .. }
                 | Self::QuantizeClip { .. }
                 | Self::InvertClip { .. }
                 | Self::RetrogradeClip { .. }
@@ -2882,6 +3728,8 @@ impl NoteOp {
                 | Self::SetNotePitchShape { .. }
                 | Self::SetNotePitchBendPoint { .. }
                 | Self::TransposeClip { .. }
+                | Self::ScaleSnapClip { .. }
+                | Self::ModeTransformClip { .. }
                 | Self::QuantizeClip { .. }
                 | Self::InvertClip { .. }
                 | Self::RetrogradeClip { .. }
@@ -2928,6 +3776,8 @@ impl NoteOp {
                 Self::AddTrack { .. }
                     | Self::RemoveClip
                     | Self::TransposeClip { .. }
+                    | Self::ScaleSnapClip { .. }
+                    | Self::ModeTransformClip { .. }
                     | Self::QuantizeClip { .. }
                     | Self::InvertClip { .. }
                     | Self::RetrogradeClip { .. }
@@ -3206,6 +4056,7 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                 note_id: read_id(object, "noteId")?,
                 delta_tick,
                 delta_pitch,
+                clip_id: None,
             })
         }
         TRANSPOSE_CLIP_KIND => {
@@ -3218,6 +4069,58 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
             Ok(NoteOp::TransposeClip {
                 delta_pitch: read_i8(object, TRANSPOSE_CLIP_DELTA_FIELD)?,
                 selection: parse_selection_filter(object)?,
+            })
+        }
+        SCALE_SNAP_CLIP_KIND => {
+            reject_unknown_keys(
+                object,
+                &SCALE_SNAP_CLIP_FIELDS,
+                SCALE_SNAP_CLIP_KIND,
+                "unknownScaleSnapClipField",
+            )?;
+            Ok(NoteOp::ScaleSnapClip {
+                root_pitch_class: parse_root_pitch_class(object)?,
+                scale: parse_scale_or_mode(object, "scale", "mode")?,
+                tie_policy: parse_tie_policy(object)?,
+                duplicate_policy: parse_duplicate_policy(object)?,
+                selection: parse_selection_filter(object)?,
+                clip_ids: parse_clip_ids(object)?,
+            })
+        }
+        MODE_TRANSFORM_CLIP_KIND => {
+            reject_unknown_keys(
+                object,
+                &MODE_TRANSFORM_CLIP_FIELDS,
+                MODE_TRANSFORM_CLIP_KIND,
+                "unknownModeTransformClipField",
+            )?;
+            let root_pitch_class = parse_root_pitch_class(object)?;
+            let from_mode = parse_scale_or_mode(object, "fromMode", "fromScale")?;
+            let to_mode = parse_scale_or_mode(object, "toMode", "toScale")?;
+            if from_mode.intervals().len() != to_mode.intervals().len() {
+                return Err(fault_json!(
+                    invalid_param,
+                    format!(
+                        "`fromMode` ({}) 与 `toMode` ({}) 音数不同（{} vs {}），同度数映射无定义",
+                        from_mode.as_str(),
+                        to_mode.as_str(),
+                        from_mode.intervals().len(),
+                        to_mode.intervals().len()
+                    ),
+                    "field": "toMode",
+                    "reason": "incompatibleScaleSizes",
+                    "fromMode": from_mode.as_str(),
+                    "toMode": to_mode.as_str(),
+                ));
+            }
+            Ok(NoteOp::ModeTransformClip {
+                root_pitch_class,
+                from_mode,
+                to_mode,
+                tie_policy: parse_tie_policy(object)?,
+                duplicate_policy: parse_duplicate_policy(object)?,
+                selection: parse_selection_filter(object)?,
+                clip_ids: parse_clip_ids(object)?,
             })
         }
         QUANTIZE_CLIP_KIND => {
@@ -7322,6 +8225,8 @@ fn expand_clip_level_op(
     let needs_notes = matches!(
         op,
         NoteOp::TransposeClip { .. }
+            | NoteOp::ScaleSnapClip { .. }
+            | NoteOp::ModeTransformClip { .. }
             | NoteOp::QuantizeClip { .. }
             | NoteOp::InvertClip { .. }
             | NoteOp::RetrogradeClip { .. }
@@ -7341,6 +8246,17 @@ fn expand_clip_level_op(
         .ok_or_else(|| {
             Fault::clip_not_found_msg(format!("片段 {clip_id} 不是 MIDI 片段, 没有音符集合"))
         })?;
+    if !matches!(
+        op,
+        NoteOp::ScaleSnapClip { .. } | NoteOp::ModeTransformClip { .. }
+    ) && let Some(selection) = op.selection_filter()
+    {
+        let available: BTreeSet<EntityId> = notes.keys().copied().collect();
+        validate_selection_note_ids(&available, selection, &[*clip_id])?;
+    }
+    if let Some(plan) = plan_pitch_transform(project, clip_id, op)? {
+        return Ok(Some(plan.ops));
+    }
     let expanded: Vec<NoteOp> = match op {
         NoteOp::TransposeClip {
             delta_pitch,
@@ -7353,6 +8269,7 @@ fn expand_clip_level_op(
                     note_id: *note_id,
                     delta_tick: 0,
                     delta_pitch: *delta_pitch,
+                    clip_id: None,
                 })
                 .collect()
         }
@@ -7976,9 +8893,11 @@ fn compile_inner_tracked(
                 note_id,
                 delta_tick,
                 delta_pitch,
+                clip_id: move_clip_id,
             } => {
+                let target_clip = move_clip_id.unwrap_or(*clip_id);
                 let current = project
-                    .note(clip_id, note_id)
+                    .note(&target_clip, note_id)
                     .map_err(|error| from_model("音符查找", &error))?;
                 let shifted_pitch = i16::from(current.pitch) + i16::from(*delta_pitch);
                 if !(0..=i16::from(MIDI_PITCH_MAX)).contains(&shifted_pitch) {
@@ -7996,7 +8915,7 @@ fn compile_inner_tracked(
                 }
                 Op::MoveNote {
                     track_id: *track_id,
-                    clip_id: *clip_id,
+                    clip_id: target_clip,
                     note_id: *note_id,
                     delta_tick: *delta_tick,
                     delta_pitch: *delta_pitch,
@@ -8005,6 +8924,8 @@ fn compile_inner_tracked(
                 }
             }
             NoteOp::TransposeClip { .. }
+            | NoteOp::ScaleSnapClip { .. }
+            | NoteOp::ModeTransformClip { .. }
             | NoteOp::QuantizeClip { .. }
             | NoteOp::InvertClip { .. }
             | NoteOp::RetrogradeClip { .. }
@@ -10028,6 +10949,113 @@ pub fn reject_duplicate_scene_targets(ops: &[NoteOp]) -> Result<(), Fault> {
                              (三个属性键可以一起给), 而不是两条",));
         }
         seen.push(*scene_id);
+    }
+    Ok(())
+}
+
+/// 拒绝**同一次调用里同一条路由边重复设置增益**（`setRoutingGain`）。
+/// 与 `connectRouting` 重复 edgeId 的响亮拒绝保持一致，避免静默 last-wins。
+pub fn reject_duplicate_routing_gains(ops: &[NoteOp]) -> Result<(), Fault> {
+    let mut seen: Vec<(EntityId, usize)> = Vec::new();
+    for (index, op) in ops.iter().enumerate() {
+        let NoteOp::SetRoutingGain { edge_id, .. } = op else {
+            continue;
+        };
+        if let Some((_, first_index)) = seen.iter().find(|(id, _)| id == edge_id) {
+            return Err(fault_json!(
+                invalid_param,
+                format!(
+                    "同一次调用里同一条路由边被重复设置增益 (edgeId={edge_id}, opIndex {first_index} 与 {index})；\
+                     后一条会静默覆盖前一条，请合并为一条 `setRoutingGain`"
+                ),
+                "reason": "duplicateRoutingGainTarget",
+                "edgeId": edge_id.to_canonical_string(),
+                "firstOpIndex": *first_index,
+                "opIndex": index,
+                "hint": "同一条路由边只保留一条 `setRoutingGain`（增益请直接给最终值），不要在同批重复出现",
+            ));
+        }
+        seen.push((*edge_id, index));
+    }
+    Ok(())
+}
+
+/// 拒绝**同批同音符的音高形状冲突写**：
+/// - 同一 noteId 重复 `setNotePitchShape`（重复/相反 op 静默 last-wins）；
+/// - `setNotePitchShape` 与 `setPitchBendPoint` 混用于同一 noteId；
+/// - 同一 `(noteId, tick)` 重复 `setPitchBendPoint`。
+pub fn reject_conflicting_pitch_shape_writes(ops: &[NoteOp]) -> Result<(), Fault> {
+    #[derive(Clone, Copy)]
+    enum PitchShapeWrite {
+        Shape,
+        Bend(u64),
+    }
+    let mut seen: BTreeMap<EntityId, Vec<(usize, PitchShapeWrite)>> = BTreeMap::new();
+    for (index, op) in ops.iter().enumerate() {
+        let (note_id, write) = match op {
+            NoteOp::SetNotePitchShape { note_id, .. } => (*note_id, PitchShapeWrite::Shape),
+            NoteOp::SetNotePitchBendPoint { note_id, tick, .. } => {
+                (*note_id, PitchShapeWrite::Bend(*tick))
+            }
+            _ => continue,
+        };
+        let entries = seen.entry(note_id).or_default();
+        for &(first_index, previous) in entries.iter() {
+            let conflict = match (&write, &previous) {
+                (PitchShapeWrite::Shape, PitchShapeWrite::Shape) => Some((
+                    "duplicateNotePitchShapeTarget",
+                    SET_NOTE_PITCH_SHAPE_KIND,
+                    None,
+                )),
+                (PitchShapeWrite::Shape, PitchShapeWrite::Bend(tick)) => Some((
+                    "pitchShapeBendPointConflict",
+                    SET_PITCH_BEND_POINT_KIND,
+                    Some(*tick),
+                )),
+                (PitchShapeWrite::Bend(tick), PitchShapeWrite::Shape) => Some((
+                    "pitchShapeBendPointConflict",
+                    SET_NOTE_PITCH_SHAPE_KIND,
+                    Some(*tick),
+                )),
+                (PitchShapeWrite::Bend(tick), PitchShapeWrite::Bend(previous_tick))
+                    if tick == previous_tick =>
+                {
+                    Some((
+                        "duplicatePitchBendPointTarget",
+                        SET_PITCH_BEND_POINT_KIND,
+                        Some(*tick),
+                    ))
+                }
+                (PitchShapeWrite::Bend(_), PitchShapeWrite::Bend(_)) => None,
+            };
+            let Some((reason, conflict_kind, tick)) = conflict else {
+                continue;
+            };
+            let mut error = fault_json!(
+                invalid_param,
+                format!(
+                    "同一次调用里音符 {note_id} 的音高形状写入冲突 ({reason}): opIndex {first_index} ({conflict_kind}) 与 opIndex {index} ({})；同批重复/相反写会静默 last-wins",
+                    op.kind_name()
+                ),
+                "reason": reason,
+                "noteId": note_id.to_canonical_string(),
+                "firstOpIndex": first_index,
+                "opIndex": index,
+                "opKind": op.kind_name(),
+                "conflictKind": conflict_kind,
+                "hint": "同一个音符在同批只保留一条音高形状写入；`setNotePitchShape` 与 `setPitchBendPoint` 不要混用于同一音符，拆成多次调用或先合并曲线",
+            );
+            if let Some(tick) = tick
+                && let Fault::Domain {
+                    data: Some(Value::Object(obj)),
+                    ..
+                } = &mut error
+            {
+                obj.insert("tick".to_owned(), Value::from(tick));
+            }
+            return Err(error);
+        }
+        entries.push((index, write));
     }
     Ok(())
 }

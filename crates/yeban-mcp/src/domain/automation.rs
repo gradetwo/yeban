@@ -1,5 +1,7 @@
 //! `yeban_edit_automation` 的实现 —— 自动化泳道的**读**与**写一个点**
 
+use std::collections::BTreeMap;
+
 use serde_json::{Map, Value};
 
 use yeban_model::{
@@ -15,6 +17,14 @@ use super::ids::deterministic_id;
 
 /// 一次调用最多读取多少个 tick 的自动化值。
 pub const MAX_READ_TICKS: usize = 256;
+/// 响应中 lane.points / writtenPoints 默认回显窗口大小。
+pub const DEFAULT_POINTS_LIMIT: usize = 64;
+/// pointsLimit 允许的最大窗口（足以一次读完 5000+ 点；更大曲线分页读）。
+pub const MAX_POINTS_LIMIT: usize = 10_000;
+/// 点回显分页偏移入参名。
+pub const POINTS_OFFSET_PARAM: &str = "pointsOffset";
+/// 点回显分页窗口入参名。
+pub const POINTS_LIMIT_PARAM: &str = "pointsLimit";
 
 /// 一个 tick 上的**三态读数**（自动化值 / 静态值 / 实际生效值）。
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -167,6 +177,16 @@ pub struct AutomationEdit {
     pub offline_render_error: Option<String>,
     /// ⭐ T-FIX-563：本次调用经名字/序号解析出的身份回显（`resolvedIds`）。
     pub resolved_ids: Value,
+    /// 规划期产生的说明性 warnings（乱序重排/重复 tick/f32 舍入/身份冲突/无实际写入）。
+    pub plan_warnings: Vec<Value>,
+    /// lane.points 回显窗口起点。
+    pub points_offset: usize,
+    /// lane.points 回显窗口大小。
+    pub points_limit: usize,
+    /// writtenPoints 回显窗口起点。
+    pub written_points_offset: usize,
+    /// writtenPoints 回显窗口大小。
+    pub written_points_limit: usize,
 }
 
 impl AutomationEdit {
@@ -199,17 +219,27 @@ impl AutomationEdit {
                 |(min, max)| serde_json::json!({ "min": min, "max": max }),
             ),
         );
-        const MAX_ECHOED_POINTS: usize = 64;
-        let points_truncated = self.points.len() > MAX_ECHOED_POINTS;
-        let writes_truncated = self.writes.len() > MAX_ECHOED_POINTS;
-        lane.insert("pointCount".to_owned(), Value::from(self.points.len()));
+        let points_total = self.points.len();
+        let points_start = self.points_offset.min(points_total);
+        let points_end = points_start
+            .saturating_add(self.points_limit)
+            .min(points_total);
+        let points_window = &self.points[points_start..points_end];
+        let points_truncated = points_end < points_total;
+        lane.insert("pointCount".to_owned(), Value::from(points_total));
+        lane.insert("pointsTotal".to_owned(), Value::from(points_total));
+        lane.insert("pointsOffset".to_owned(), Value::from(points_start));
+        lane.insert("pointsLimit".to_owned(), Value::from(self.points_limit));
+        lane.insert(
+            "pointsReturned".to_owned(),
+            Value::from(points_window.len()),
+        );
         lane.insert("pointsTruncated".to_owned(), Value::from(points_truncated));
         lane.insert(
             "points".to_owned(),
             Value::Array(
-                self.points
+                points_window
                     .iter()
-                    .take(MAX_ECHOED_POINTS)
                     .map(|point| {
                         serde_json::json!({
                             "id": point.id.to_canonical_string(),
@@ -233,10 +263,15 @@ impl AutomationEdit {
                 "op": write.op.name(),
             })
         });
-        let written_points: Vec<Value> = self
-            .writes
+        let written_count = self.writes.len();
+        let written_start = self.written_points_offset.min(written_count);
+        let written_end = written_start
+            .saturating_add(self.written_points_limit)
+            .min(written_count);
+        let written_window = &self.writes[written_start..written_end];
+        let writes_truncated = written_end < written_count;
+        let written_points: Vec<Value> = written_window
             .iter()
-            .take(MAX_ECHOED_POINTS)
             .map(|w| {
                 serde_json::json!({
                     "pointId": w.point_id.to_canonical_string(),
@@ -249,7 +284,6 @@ impl AutomationEdit {
                 })
             })
             .collect();
-        let written_count = self.writes.len();
 
         let mut data = serde_json::json!({
             "trackId": self.track_id.to_canonical_string(),
@@ -270,7 +304,12 @@ impl AutomationEdit {
                 "entry": extension_pure::AUTOMATION_ENTRY,
             },
             "written": written.map_or(Value::Null, Value::from),
+            "pointsTruncated": points_truncated,
             "writtenCount": written_count,
+            "writtenPointsTotal": written_count,
+            "writtenPointsOffset": written_start,
+            "writtenPointsLimit": self.written_points_limit,
+            "writtenPointsReturned": written_window.len(),
             "writtenPointsTruncated": writes_truncated,
             "writtenPoints": written_points,
             "valuesAfter": self.values_after.as_ref().map_or(Value::Null, |values| {
@@ -288,7 +327,49 @@ impl AutomationEdit {
             },
         });
         if let Value::Object(map) = &mut data {
-            let mut warnings: Vec<Value> = Vec::new();
+            let mut warnings: Vec<Value> = self.plan_warnings.clone();
+            if points_truncated {
+                warnings.push(serde_json::json!({
+                    "code": "automationPointsTruncated",
+                    "severity": "warning",
+                    "blocking": false,
+                    "pointsTotal": points_total,
+                    "pointsOffset": points_start,
+                    "pointsLimit": self.points_limit,
+                    "pointsReturned": points_window.len(),
+                    "nextPointsOffset": points_end,
+                    "message": format!(
+                        "lane.points 仅回显窗口 [{points_start}..{points_end}) / {points_total} 点；用 pointsOffset={} & pointsLimit 继续分页（最大 {}）",
+                        points_end, MAX_POINTS_LIMIT
+                    ),
+                    "recovery": {
+                        "argument": POINTS_OFFSET_PARAM,
+                        "nextOffset": points_end,
+                        "maxLimit": MAX_POINTS_LIMIT,
+                    },
+                }));
+            }
+            if writes_truncated {
+                warnings.push(serde_json::json!({
+                    "code": "automationWrittenPointsTruncated",
+                    "severity": "warning",
+                    "blocking": false,
+                    "writtenPointsTotal": written_count,
+                    "writtenPointsOffset": written_start,
+                    "writtenPointsLimit": self.written_points_limit,
+                    "writtenPointsReturned": written_window.len(),
+                    "nextPointsOffset": written_end,
+                    "message": format!(
+                        "writtenPoints 仅回显窗口 [{written_start}..{written_end}) / {written_count} 点；用 pointsOffset={} & pointsLimit 继续分页（最大 {}）",
+                        written_end, MAX_POINTS_LIMIT
+                    ),
+                    "recovery": {
+                        "argument": POINTS_OFFSET_PARAM,
+                        "nextOffset": written_end,
+                        "maxLimit": MAX_POINTS_LIMIT,
+                    },
+                }));
+            }
             if !self.applied_in_offline_render {
                 let reason = self
                     .residual_reason
@@ -324,9 +405,7 @@ impl AutomationEdit {
                     ),
                 }));
             }
-            if !warnings.is_empty() {
-                map.insert("warnings".to_owned(), Value::Array(warnings));
-            }
+            map.insert("warnings".to_owned(), Value::Array(warnings));
             map.insert(
                 "nextStep".to_owned(),
                 if self.writes.is_empty() {
@@ -795,11 +874,13 @@ pub(crate) fn plan_with_cached_digest(
         None => digest_of(project)?,
     };
 
+    let (points_offset, points_limit) = parse_points_window(arguments)?;
     let mut write = None;
     let mut writes: Vec<AutomationWrite> = Vec::new();
     let mut values_after = None;
     let mut digest_after = None;
     let mut simulated_lane: Option<AutomationLane> = None;
+    let mut plan_warnings: Vec<Value> = Vec::new();
     let has_point = arguments.get("point").is_some();
     let has_points = arguments.get("points").is_some();
     if has_point && has_points {
@@ -830,11 +911,73 @@ pub(crate) fn plan_with_cached_digest(
                 "received": items.len(),
             ));
         }
+        // Same-batch explicit pointId reuse silently moves/overwrites the earlier
+        // point and drops it (ISS-MY85N53J-479DAC); reject loudly with both indices.
+        let mut seen_explicit_ids: BTreeMap<EntityId, usize> = BTreeMap::new();
+        for (idx, item) in items.iter().enumerate() {
+            let Some(pid_raw) = item.get("pointId").filter(|value| !value.is_null()) else {
+                continue;
+            };
+            let text = pid_raw.as_str().ok_or_else(|| {
+                fault_json!(
+                    invalid_param,
+                    format!("`points[{idx}].pointId` 必须是 26 字符 ULID 字符串"),
+                    "field": format!("points[{idx}].pointId"),
+                    "reason": "pointIdMustBeString",
+                    "pointIndex": idx,
+                    "received": pid_raw.clone(),
+                )
+            })?;
+            let pid = parse_entity("pointId", text).map_err(|err| match err {
+                Fault::Domain {
+                    code,
+                    message,
+                    mut data,
+                } => {
+                    if let Some(Value::Object(obj)) = data.as_mut() {
+                        obj.entry("pointIndex".to_owned())
+                            .or_insert_with(|| Value::from(idx));
+                        obj.entry("field".to_owned())
+                            .or_insert_with(|| Value::from(format!("points[{idx}].pointId")));
+                    }
+                    Fault::Domain {
+                        code,
+                        message: format!("points[{idx}]: {message}"),
+                        data,
+                    }
+                }
+                other => other,
+            })?;
+            if let Some(first) = seen_explicit_ids.get(&pid) {
+                return Err(fault_json!(
+                    invalid_param,
+                    format!(
+                        "同批 `points` 在 pointIndex {first} 与 {idx} 复用同一显式 pointId {}；\
+                         后一项会移动/覆盖前一项导致丢点",
+                        pid.to_canonical_string()
+                    ),
+                    "reason": "duplicatePointIdInBatch",
+                    "field": format!("points[{idx}].pointId"),
+                    "pointId": pid.to_canonical_string(),
+                    "firstPointIndex": *first,
+                    "pointIndex": idx,
+                    "hint": "同批每个显式 pointId 只能出现一次；不同 tick 请换用不同 ULID，或省略 pointId 由服务端按 (目标, tick) 派生",
+                ));
+            }
+            seen_explicit_ids.insert(pid, idx);
+        }
         // Clone only the single target lane instead of the entire project (10k+ untouched notes).
         let mut sim_lane = lane
             .cloned()
             .unwrap_or_else(|| AutomationLane::implicit(target));
         let mut lane_exists_in_sim = lane.is_some();
+        let mut input_ticks: Vec<u64> = Vec::with_capacity(items.len());
+        let mut first_out_of_order: Option<(usize, u64, u64)> = None;
+        let mut tick_occurrences: BTreeMap<u64, (usize, usize)> = BTreeMap::new();
+        let mut tick_collisions: Vec<Value> = Vec::new();
+        let mut rounded_count = 0usize;
+        let mut max_abs_rounding_error = 0.0f64;
+        let mut rounding_samples: Vec<Value> = Vec::new();
         for (idx, raw_item) in items.iter().enumerate() {
             let item_args = match raw_item.as_object().and_then(|o| o.get("pointId")) {
                 Some(pid) => {
@@ -929,7 +1072,59 @@ pub(crate) fn plan_with_cached_digest(
                 }
                 other => other,
             })?;
+            if let Some(&last_tick) = input_ticks.last()
+                && point.tick < last_tick
+                && first_out_of_order.is_none()
+            {
+                first_out_of_order = Some((idx, last_tick, point.tick));
+            }
+            input_ticks.push(point.tick);
+            let entry = tick_occurrences.entry(point.tick).or_insert((idx, 0));
+            entry.1 += 1;
+            if let Some(existing) = sim_lane
+                .points
+                .values()
+                .find(|existing| existing.tick == point.tick && existing.id != point_id)
+            {
+                tick_collisions.push(serde_json::json!({
+                    "tick": point.tick,
+                    "pointIndex": idx,
+                    "existingPointId": existing.id.to_canonical_string(),
+                    "newPointId": point_id.to_canonical_string(),
+                }));
+            }
+            if let Some(raw_value) = raw_item.get("value").and_then(Value::as_f64) {
+                let stored = f64::from(point.value);
+                if raw_value != stored {
+                    rounded_count += 1;
+                    let error = (raw_value - stored).abs();
+                    max_abs_rounding_error = max_abs_rounding_error.max(error);
+                    if rounding_samples.len() < 5 {
+                        rounding_samples.push(serde_json::json!({
+                            "pointIndex": idx,
+                            "tick": point.tick,
+                            "requestedValue": raw_value,
+                            "storedValue": stored,
+                            "absError": error,
+                        }));
+                    }
+                }
+            }
             let old_point = current_lane.and_then(|l| l.points.get(&point_id)).copied();
+            if let Some(old) = old_point
+                && old.tick != point.tick
+            {
+                plan_warnings.push(serde_json::json!({
+                    "code": "pointMovedExistingPointId",
+                    "severity": "warning",
+                    "blocking": false,
+                    "pointIndex": idx,
+                    "pointId": point_id.to_canonical_string(),
+                    "oldTick": old.tick,
+                    "newTick": point.tick,
+                    "message": "显式 pointId 命中已有点但 tick 不同，服务端按该 pointId 移动已有点",
+                }));
+            }
             if old_point == Some(point) {
                 continue;
             }
@@ -954,7 +1149,67 @@ pub(crate) fn plan_with_cached_digest(
                 op,
             });
         }
+        if let Some((index, previous_tick, tick)) = first_out_of_order {
+            plan_warnings.push(serde_json::json!({
+                "code": "pointsReordered",
+                "severity": "warning",
+                "blocking": false,
+                "firstOutOfOrderIndex": index,
+                "previousTick": previous_tick,
+                "tick": tick,
+                "message": "输入 points 非 tick 升序；writtenPoints 保持输入顺序，lane.points 按 tick 排序",
+            }));
+        }
+        let duplicated_ticks: Vec<Value> = tick_occurrences
+            .iter()
+            .filter(|(_, (_, count))| *count > 1)
+            .map(|(tick, (first_index, count))| {
+                serde_json::json!({
+                    "tick": tick,
+                    "occurrences": count,
+                    "firstPointIndex": first_index,
+                })
+            })
+            .collect();
+        if !duplicated_ticks.is_empty() {
+            plan_warnings.push(serde_json::json!({
+                "code": "duplicatePointTicks",
+                "severity": "warning",
+                "blocking": false,
+                "duplicatedTicks": duplicated_ticks,
+                "message": "同批含重复 tick，服务端按 last-wins 覆盖前一项（writtenPoints 保留每项 oldValue 链）",
+            }));
+        }
+        if !tick_collisions.is_empty() {
+            plan_warnings.push(serde_json::json!({
+                "code": "pointTickCollisionExistingPoint",
+                "severity": "warning",
+                "blocking": false,
+                "collisions": tick_collisions,
+                "message": "同 tick 已有不同 pointId 的点；本次插入形成同 tick 多点",
+            }));
+        }
+        if rounded_count > 0 {
+            plan_warnings.push(serde_json::json!({
+                "code": "pointValueRoundedToF32",
+                "severity": "warning",
+                "blocking": false,
+                "roundedCount": rounded_count,
+                "maxAbsError": max_abs_rounding_error,
+                "samples": rounding_samples,
+                "message": "automation 点值以 f32 存储，输入 f64 精度被舍入",
+            }));
+        }
         if writes.is_empty() {
+            plan_warnings.push(serde_json::json!({
+                "code": "noEffectiveWrites",
+                "severity": "info",
+                "blocking": false,
+                "reason": "allPointsUnchanged",
+                "requestedCount": items.len(),
+                "writtenCount": 0,
+                "message": "所有点与现有 lane 状态相同，未生成写入/撤销步，writtenPoints 为空",
+            }));
             values_after = Some(values_before.clone());
             digest_after = Some(digest_before.clone());
             offline_render_support_with_lane(project, lane, &target)
@@ -1008,9 +1263,55 @@ pub(crate) fn plan_with_cached_digest(
             lane_kind,
             lane,
         )?;
+        if let Some(raw_value) = raw_point.get("value").and_then(Value::as_f64) {
+            let stored = f64::from(point.value);
+            if raw_value != stored {
+                let error = (raw_value - stored).abs();
+                plan_warnings.push(serde_json::json!({
+                    "code": "pointValueRoundedToF32",
+                    "severity": "warning",
+                    "blocking": false,
+                    "roundedCount": 1,
+                    "maxAbsError": error,
+                    "samples": [{
+                        "tick": point.tick,
+                        "requestedValue": raw_value,
+                        "storedValue": stored,
+                        "absError": error,
+                    }],
+                    "message": "automation 点值以 f32 存储，输入 f64 精度被舍入",
+                }));
+            }
+        }
+        if let Some(existing) = lane.and_then(|lane| {
+            lane.points
+                .values()
+                .find(|existing| existing.tick == point.tick && existing.id != point_id)
+        }) {
+            plan_warnings.push(serde_json::json!({
+                "code": "pointTickCollisionExistingPoint",
+                "severity": "warning",
+                "blocking": false,
+                "collisions": [{
+                    "tick": point.tick,
+                    "existingPointId": existing.id.to_canonical_string(),
+                    "newPointId": point_id.to_canonical_string(),
+                }],
+                "message": "同 tick 已有不同 pointId 的点；本次插入形成同 tick 多点",
+            }));
+        }
         let old_point = lane.and_then(|lane| lane.points.get(&point_id)).copied();
         if old_point == Some(point) {
             // ISS-MXW38WUG-D88E6A：同值重写不产生变更、不消耗撤销步。
+            plan_warnings.push(serde_json::json!({
+                "code": "noEffectiveWrites",
+                "severity": "info",
+                "blocking": false,
+                "reason": "pointUnchanged",
+                "requestedCount": 1,
+                "writtenCount": 0,
+                "message": "该点与现有 lane 状态相同，未生成写入/撤销步，writtenPoints 为空",
+            }));
             values_after = Some(values_before.clone());
             digest_after = Some(digest_before.clone());
             offline_render_support_with_lane(project, lane, &target)
@@ -1110,6 +1411,11 @@ pub(crate) fn plan_with_cached_digest(
         residual_reason,
         offline_render_error,
         resolved_ids: Value::Object(Default::default()),
+        plan_warnings,
+        points_offset,
+        points_limit,
+        written_points_offset: points_offset,
+        written_points_limit: points_limit,
     })
 }
 
@@ -1144,6 +1450,55 @@ fn parse_read_ticks(arguments: &Map<String, Value>) -> Result<Vec<u64>, Fault> {
         })?);
     }
     Ok(extension_pure::read_ticks(&ticks))
+}
+
+/// 解析响应点回显分页窗口（`pointsOffset` / `pointsLimit`，缺省 0 / 64）。
+fn parse_points_window(arguments: &Map<String, Value>) -> Result<(usize, usize), Fault> {
+    let offset = match arguments.get(POINTS_OFFSET_PARAM) {
+        None | Some(Value::Null) => 0usize,
+        Some(raw) => {
+            let value = raw.as_u64().ok_or_else(|| {
+                fault_json!(
+                    invalid_param,
+                    format!("`{POINTS_OFFSET_PARAM}` 必须是非负整数，实际收到 {raw}"),
+                    "field": POINTS_OFFSET_PARAM,
+                    "reason": "invalidPointsOffset",
+                    "received": raw.clone(),
+                )
+            })?;
+            usize::try_from(value).unwrap_or(usize::MAX)
+        }
+    };
+    let limit = match arguments.get(POINTS_LIMIT_PARAM) {
+        None | Some(Value::Null) => DEFAULT_POINTS_LIMIT,
+        Some(raw) => {
+            let value = raw.as_u64().ok_or_else(|| {
+                fault_json!(
+                    invalid_param,
+                    format!("`{POINTS_LIMIT_PARAM}` 必须是非负整数，实际收到 {raw}"),
+                    "field": POINTS_LIMIT_PARAM,
+                    "reason": "invalidPointsLimit",
+                    "received": raw.clone(),
+                )
+            })?;
+            let value = usize::try_from(value).unwrap_or(usize::MAX);
+            if value == 0 || value > MAX_POINTS_LIMIT {
+                return Err(fault_json!(
+                    invalid_param,
+                    format!(
+                        "`{POINTS_LIMIT_PARAM}` 必须在 1..={MAX_POINTS_LIMIT}，实际收到 {value}"
+                    ),
+                    "field": POINTS_LIMIT_PARAM,
+                    "reason": "pointsLimitOutOfRange",
+                    "min": 1,
+                    "max": MAX_POINTS_LIMIT,
+                    "received": value,
+                ));
+            }
+            value
+        }
+    };
+    Ok((offset, limit))
 }
 
 /// 构造 `point.tick` 解析失败的故障：六种 `reason`（`missingTick` /
@@ -1362,14 +1717,43 @@ fn parse_point(
             "validRange": { "min": min, "max": max },
         ));
     }
-    let point_id = match arguments.get("pointId") {
-        Some(raw) => {
-            let text = raw
-                .as_str()
-                .ok_or_else(|| Fault::invalid_param_msg("`pointId` 必须是 26 字符 ULID 字符串"))?;
-            parse_entity("pointId", text)?
+    let nested_point_id = object.get("pointId").filter(|value| !value.is_null());
+    let top_level_point_id = arguments.get("pointId").filter(|value| !value.is_null());
+    let parse_pid = |raw: &Value, field: &str| -> Result<EntityId, Fault> {
+        let text = raw.as_str().ok_or_else(|| {
+            fault_json!(
+                invalid_param,
+                format!("`{field}` 必须是 26 字符 ULID 字符串"),
+                "field": field,
+                "reason": "pointIdMustBeString",
+                "received": raw.clone(),
+            )
+        })?;
+        parse_entity(field, text)
+    };
+    let point_id = match (nested_point_id, top_level_point_id) {
+        (Some(nested), Some(top)) => {
+            let nested_id = parse_pid(nested, "point.pointId")?;
+            let top_id = parse_pid(top, "pointId")?;
+            if nested_id != top_id {
+                return Err(fault_json!(
+                    invalid_param,
+                    format!(
+                        "`point.pointId` ({}) 与顶层 `pointId` ({}) 指向不同身份，自相矛盾",
+                        nested_id.to_canonical_string(),
+                        top_id.to_canonical_string()
+                    ),
+                    "reason": "conflictingPointIds",
+                    "pointPointId": nested_id.to_canonical_string(),
+                    "pointId": top_id.to_canonical_string(),
+                    "hint": "只保留一个显式 pointId（`point.pointId` 或顶层 `pointId`）",
+                ));
+            }
+            nested_id
         }
-        None => deterministic_id(&extension_pure::point_label(target_label, tick)),
+        (Some(nested), None) => parse_pid(nested, "point.pointId")?,
+        (None, Some(top)) => parse_pid(top, "pointId")?,
+        (None, None) => deterministic_id(&extension_pure::point_label(target_label, tick)),
     };
     let curve = if object.get("curve").is_some_and(|v| !v.is_null()) {
         parse_curve(object.get("curve"), "point")?

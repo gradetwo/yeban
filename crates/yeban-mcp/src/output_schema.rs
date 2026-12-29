@@ -1655,6 +1655,15 @@ fn edit_automation() -> Value {
             "lane",
             "read",
             "written",
+            "pointsTruncated",
+            "writtenCount",
+            "writtenPoints",
+            "writtenPointsTotal",
+            "writtenPointsOffset",
+            "writtenPointsLimit",
+            "writtenPointsReturned",
+            "writtenPointsTruncated",
+            "warnings",
             "valuesAfter",
             "appliedInOfflineRender",
             "residualReason",
@@ -1681,7 +1690,7 @@ fn edit_automation() -> Value {
             "readOnly": {"type": "boolean"},
             "lane": {
                 "type": "object",
-                "required": ["exists", "readEnabled", "writeMode", "unit", "domain", "pointCount", "points"],
+                "required": ["exists", "readEnabled", "writeMode", "unit", "domain", "pointCount", "pointsTotal", "pointsOffset", "pointsLimit", "pointsReturned", "pointsTruncated", "points"],
                 "properties": {
                     "exists": {"type": "boolean"},
                     "readEnabled": {"type": "boolean"},
@@ -1689,6 +1698,11 @@ fn edit_automation() -> Value {
                     "unit": {"type": "string"},
                     "domain": automation_lane_domain(),
                     "pointCount": {"type": "integer"},
+                    "pointsTotal": {"type": "integer"},
+                    "pointsOffset": {"type": "integer"},
+                    "pointsLimit": {"type": "integer"},
+                    "pointsReturned": {"type": "integer"},
+                    "pointsTruncated": {"type": "boolean"},
                     "points": {"type": "array", "items": automation_point_items()}
                 }
             },
@@ -1702,8 +1716,27 @@ fn edit_automation() -> Value {
                 }
             },
             "written": automation_written(),
+            "pointsTruncated": {"type": "boolean"},
             "writtenCount": {"type": "integer"},
+            "writtenPointsTotal": {"type": "integer"},
+            "writtenPointsOffset": {"type": "integer"},
+            "writtenPointsLimit": {"type": "integer"},
+            "writtenPointsReturned": {"type": "integer"},
+            "writtenPointsTruncated": {"type": "boolean"},
             "writtenPoints": {"type": "array", "items": {"type": "object"}},
+            "warnings": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "required": ["code", "message"],
+                    "properties": {
+                        "code": {"type": "string"},
+                        "severity": {"type": ["string", "null"]},
+                        "blocking": {"type": "boolean"},
+                        "message": {"type": "string"}
+                    }
+                }
+            },
             "valuesAfter": {
                 "type": ["array", "null"],
                 "items": automation_reading_items()

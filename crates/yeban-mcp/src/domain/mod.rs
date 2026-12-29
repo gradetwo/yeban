@@ -4653,12 +4653,16 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         }
     }
     let mut param_echoes: Vec<Value> = Vec::new();
+    let mut transform_warnings: Vec<Value> = Vec::new();
     let (mut compiled, mut simulated) = if note_ops.is_empty() {
         (Vec::new(), None)
     } else {
         notes::reject_duplicate_lane_targets(&track_id, &note_ops)?;
         notes::reject_duplicate_scene_targets(&note_ops)?;
         notes::reject_duplicate_placement_fades(&note_ops)?;
+        notes::reject_duplicate_routing_gains(&note_ops)?;
+        notes::reject_conflicting_pitch_shape_writes(&note_ops)?;
+        transform_warnings = notes::pitch_transform_summaries(project, &clip_id, &note_ops)?;
         let mut deleted_history_cache: Option<BTreeSet<(EntityId, EntityId)>> = None;
         let (compiled, echoes, sim) = notes::compile_with_param_echoes_and_sim(
             project,
@@ -4898,11 +4902,13 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     if let Plan::Propose {
         param_echoes: echoes_slot,
         resolved_ids: ids_slot,
+        warnings: warnings_slot,
         ..
     } = &mut plan
     {
         *echoes_slot = param_echoes;
         *ids_slot = Value::Object(resolved_ids);
+        warnings_slot.extend(transform_warnings);
     }
     Ok(plan)
 }

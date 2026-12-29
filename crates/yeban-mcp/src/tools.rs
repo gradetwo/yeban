@@ -1763,10 +1763,22 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 },
             ),
             param(
+                "pointsOffset",
+                "integer",
+                false,
+                "响应 lane.points / writtenPoints 分页起点（缺省 0；与 pointsLimit 配合可全量枚举 >64 点）",
+            ),
+            param(
+                "pointsLimit",
+                "integer",
+                false,
+                "响应 lane.points / writtenPoints 分页窗口大小（缺省 64，范围 1..=10000；截断时 warnings 给 nextPointsOffset）",
+            ),
+            param(
                 "pointId",
                 "string",
                 false,
-                "点的显式 EntityId; 缺省由 (目标, tick) 确定性派生 (同一 tick 重复写 = 更新同一点)",
+                "点的显式 EntityId; 也可放在 `point.pointId`（二者同时给必须一致）；缺省由 (目标, tick) 确定性派生 (同一 tick 重复写 = 更新同一点)",
             ),
         ],
         errors: &[
@@ -4578,6 +4590,10 @@ impl ToolSpec {
                 "curve": {
                     "type": "string",
                     "enum": crate::domain::extension_pure::CURVE_NAMES,
+                },
+                "pointId": {
+                    "type": "string",
+                    "description": "可选显式点身份（26 字符 ULID）；与顶层 pointId 同时给必须一致",
                 },
             },
             "required": ["tick", "value"],
