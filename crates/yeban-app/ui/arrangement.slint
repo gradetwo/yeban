@@ -441,6 +441,7 @@ export component ArrangementViewport inherits Rectangle {
     }
     function close-clip-context-menu() {
         root.clip-context-open = false;
+        root.request-focus-shortcut-layer();
     }
     changed clip-drag-ulid => {
         // #6：Rust 侧取消拖拽把 clip-drag-ulid 清空时，同步清空 Slint 私有拖拽态。
@@ -3092,6 +3093,7 @@ export component ArrangementViewport inherits Rectangle {
                                                         arr_lanes_container.y + root.track-ys[idx] + arr_tracks_flickable.content-y + 4px + self.mouse-y,
                                                     );
                                                 } else if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
+                                                    root.request-focus-shortcut-layer();
                                                     let covered_x = blk-vis-x + self.mouse-x;
                                                     let covered_y = root.track-ys[idx] + 4px + self.mouse-y - 42px;
                                                     if event.modifiers.alt
@@ -3225,6 +3227,7 @@ export component ArrangementViewport inherits Rectangle {
                                             property <length> origin-x: 0px;
                                             pointer-event(event) => {
                                                 if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
+                                                    root.request-focus-shortcut-layer();
                                                     self.drag-active = true;
                                                     self.drag-moved = false;
                                                     self.origin-x = self.mouse-x;
@@ -3268,6 +3271,7 @@ export component ArrangementViewport inherits Rectangle {
                                             property <length> origin-x: 0px;
                                             pointer-event(event) => {
                                                 if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
+                                                    root.request-focus-shortcut-layer();
                                                     self.drag-active = true;
                                                     self.drag-moved = false;
                                                     self.origin-x = self.mouse-x;
@@ -3309,6 +3313,7 @@ export component ArrangementViewport inherits Rectangle {
                                             mouse-cursor: MouseCursor.pointer;
                                             pointer-event(event) => {
                                                 if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
+                                                    root.request-focus-shortcut-layer();
                                                     root.trim-dragging = root.clip-trim-grab(blk.clip_ulid, "left", self.mouse-x);
                                                 } else if event.kind == PointerEventKind.up && event.button == PointerEventButton.left {
                                                     if root.trim-dragging {
@@ -3350,6 +3355,7 @@ export component ArrangementViewport inherits Rectangle {
                                             mouse-cursor: MouseCursor.pointer;
                                             pointer-event(event) => {
                                                 if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
+                                                    root.request-focus-shortcut-layer();
                                                     root.trim-dragging = root.clip-trim-grab(blk.clip_ulid, "right", self.mouse-x);
                                                 } else if event.kind == PointerEventKind.up && event.button == PointerEventButton.left {
                                                     if root.trim-dragging {
@@ -4795,7 +4801,6 @@ export component ArrangementViewport inherits Rectangle {
                         accepted => {
                             root.close-clip-context-menu();
                             root.clip-gain-apply(root.clip-context-clip-ulid, root.clip-gain-draft);
-                            root.request-focus-shortcut-layer();
                         }
                     }
                 }
