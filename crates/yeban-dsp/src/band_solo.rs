@@ -161,8 +161,16 @@ impl BandSoloFilter {
             while done < xfade_rem {
                 let chunk = (xfade_rem - done).min(64);
                 for i in 0..chunk {
-                    let sl = if left[done + i].is_finite() { left[done + i] } else { 0.0 };
-                    let sr = if right[done + i].is_finite() { right[done + i] } else { 0.0 };
+                    let sl = if left[done + i].is_finite() {
+                        left[done + i]
+                    } else {
+                        0.0
+                    };
+                    let sr = if right[done + i].is_finite() {
+                        right[done + i]
+                    } else {
+                        0.0
+                    };
                     old_l_buf[i] = sl;
                     old_r_buf[i] = sr;
                     new_l_buf[i] = sl;
@@ -170,11 +178,23 @@ impl BandSoloFilter {
                 }
                 if self.prev_active {
                     let [p0, p1] = &mut self.prev_filters;
-                    Biquad::process_cascade2_sanitized(p0, p1, &mut old_l_buf[..chunk], &mut old_r_buf[..chunk], chunk);
+                    Biquad::process_cascade2_sanitized(
+                        p0,
+                        p1,
+                        &mut old_l_buf[..chunk],
+                        &mut old_r_buf[..chunk],
+                        chunk,
+                    );
                 }
                 if new_active {
                     let [s0, s1] = &mut self.filters;
-                    Biquad::process_cascade2_sanitized(s0, s1, &mut new_l_buf[..chunk], &mut new_r_buf[..chunk], chunk);
+                    Biquad::process_cascade2_sanitized(
+                        s0,
+                        s1,
+                        &mut new_l_buf[..chunk],
+                        &mut new_r_buf[..chunk],
+                        chunk,
+                    );
                 }
                 for i in 0..chunk {
                     self.xfade_pos += 1;

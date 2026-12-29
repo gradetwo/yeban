@@ -32,8 +32,8 @@ pub const MAX_OUTPUT_DB: f32 = 12.0;
 const FORMANT_BANDS: usize = 16;
 /// 16 段共振峰中心频率（Hz，公比约 1.345 ≈ 5.12 半音，覆盖人声胸声与主要共振峰域）。
 const BAND_FREQS_HZ: [f32; FORMANT_BANDS] = [
-    90.0, 121.0, 162.0, 218.0, 293.0, 394.0, 530.0, 712.0,
-    958.0, 1288.0, 1732.0, 2329.0, 3131.0, 4210.0, 5661.0, 7600.0,
+    90.0, 121.0, 162.0, 218.0, 293.0, 394.0, 530.0, 712.0, 958.0, 1288.0, 1732.0, 2329.0, 3131.0,
+    4210.0, 5661.0, 7600.0,
 ];
 /// 相邻频段的半音间距（`12 * log2(7600/90) / 15 ≈ 5.12` 半音）。
 const BAND_STEP_SEMITONES: f32 = 5.12;
@@ -457,8 +457,9 @@ impl VocalShifter {
         // 按标准人声电平（~-15 dBFS, 0.18）校准电子管驱动补偿，避免开启 drive 时产生 +4 dB 响度突跳
         if self.drive_active {
             const REF_LEVEL: f32 = 0.18;
-            let ref_out = crate::math::fast_tanh_pade76(REF_LEVEL * self.drive_pre + self.drive_bias)
-                - self.drive_bias_tanh;
+            let ref_out =
+                crate::math::fast_tanh_pade76(REF_LEVEL * self.drive_pre + self.drive_bias)
+                    - self.drive_bias_tanh;
             self.drive_inv_comp = if ref_out.abs() > 1e-5 {
                 REF_LEVEL / ref_out
             } else {
@@ -563,7 +564,9 @@ impl VocalShifter {
     fn find_sola_offset(&self, d_other: f32, d_nom: f32) -> f32 {
         let len = self.ring_l.len();
         let max_safe = (len as f32 - self.grain_frames - 140.0).max(0.0);
-        let max_lag = (self.sample_rate / 85.0).min(max_safe).min(self.grain_frames * 0.6) as usize;
+        let max_lag = (self.sample_rate / 85.0)
+            .min(max_safe)
+            .min(self.grain_frames * 0.6) as usize;
         if max_lag < 4 {
             return 0.0;
         }
@@ -572,7 +575,9 @@ impl VocalShifter {
 
         let d_ref = libm::floorf(d_other) as usize;
         let d_base = libm::floorf(d_nom) as usize;
-        if d_ref + WIN_SAMPLES * STRIDE + 4 >= len || d_base + max_lag + WIN_SAMPLES * STRIDE + 4 >= len {
+        if d_ref + WIN_SAMPLES * STRIDE + 4 >= len
+            || d_base + max_lag + WIN_SAMPLES * STRIDE + 4 >= len
+        {
             return 0.0;
         }
 
@@ -776,9 +781,8 @@ impl VocalShifter {
             let desired_sub_g = ((self.dry_sub_env * self.sub_tilt + 1e-4)
                 / (self.wet_sub_env + 1e-4))
                 .clamp(0.15, 2.5);
-            self.sub_gain = flush_denormal(
-                self.sub_gain + self.gain_alpha * (desired_sub_g - self.sub_gain),
-            );
+            self.sub_gain =
+                flush_denormal(self.sub_gain + self.gain_alpha * (desired_sub_g - self.sub_gain));
 
             // > 6.5 kHz 空气频段（用干声空气包络约束，避免上移调时高频过冲抬高质心）
             let dry_air =
@@ -806,17 +810,20 @@ impl VocalShifter {
                 self.air_band_gain + self.gain_alpha * (desired_air_g - self.air_band_gain),
             );
 
-            let raw_l = recon_l * 0.50 + self.wet_sub_l * self.sub_gain * 0.55 + air_l * self.air_band_gain * 0.55;
-            let raw_r = recon_r * 0.50 + self.wet_sub_r * self.sub_gain * 0.55 + air_r * self.air_band_gain * 0.55;
+            let raw_l = recon_l * 0.50
+                + self.wet_sub_l * self.sub_gain * 0.55
+                + air_l * self.air_band_gain * 0.55;
+            let raw_r = recon_r * 0.50
+                + self.wet_sub_r * self.sub_gain * 0.55
+                + air_r * self.air_band_gain * 0.55;
 
             // 整体响度匹配（让重构湿声与干声保持一致 RMS，避免频段叠加造成 +1.5~3 dB 响度漂移）
             let raw_abs = 0.5 * (raw_l.abs() + raw_r.abs());
             self.dry_rms_env = flush_denormal(
                 self.dry_rms_env + self.rms_alpha * (dry_mono.abs() - self.dry_rms_env),
             );
-            self.wet_rms_env = flush_denormal(
-                self.wet_rms_env + self.rms_alpha * (raw_abs - self.wet_rms_env),
-            );
+            self.wet_rms_env =
+                flush_denormal(self.wet_rms_env + self.rms_alpha * (raw_abs - self.wet_rms_env));
             let target_makeup = if self.dry_rms_env > 1e-4 && self.wet_rms_env > 1e-4 {
                 (self.dry_rms_env / self.wet_rms_env).clamp(0.4, 2.0)
             } else {
@@ -910,7 +917,6 @@ impl VocalShifter {
     }
 }
 
-
 /// 音阶锁定实时修音/电音人声参数（Hard-Tune / Auto-Tune 满上，借鉴 HEMRecords《把 Auto-Tune 给满上》）。
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct HardTuneParams {
@@ -983,7 +989,11 @@ impl HardTuneQuantizer {
     #[must_use]
     pub const fn new(sample_rate: f32) -> Self {
         Self {
-            sample_rate: if sample_rate > 1.0 { sample_rate } else { 48_000.0 },
+            sample_rate: if sample_rate > 1.0 {
+                sample_rate
+            } else {
+                48_000.0
+            },
             smoothed_shift_st: 0.0,
         }
     }
@@ -1272,10 +1282,16 @@ mod tests {
         let c_major = (1 << 0) | (1 << 2) | (1 << 4) | (1 << 5) | (1 << 7) | (1 << 9) | (1 << 11);
         let mut q = HardTuneQuantizer::new(48_000.0);
         let shift_hard = q.process_pitch_block(61.1, 256, HardTuneParams::hard_tune_trap(c_major));
-        assert!((shift_hard - 0.9).abs() < 1e-4, "expected +0.9 st hard snap, got {shift_hard}");
+        assert!(
+            (shift_hard - 0.9).abs() < 1e-4,
+            "expected +0.9 st hard snap, got {shift_hard}"
+        );
         q.reset();
         let shift_smooth = q.process_pitch_block(61.1, 256, HardTuneParams::natural_pop(c_major));
-        assert!(shift_smooth > 0.0 && shift_smooth < 0.72, "smooth pop retune should ramp gradually, got {shift_smooth}");
+        assert!(
+            shift_smooth > 0.0 && shift_smooth < 0.72,
+            "smooth pop retune should ramp gradually, got {shift_smooth}"
+        );
     }
 
     #[test]
@@ -1326,7 +1342,10 @@ mod tests {
             })
             .collect();
         let rms_db = |buf: &[f32]| -> f32 {
-            let ms = buf.iter().map(|&x| f64::from(x) * f64::from(x)).sum::<f64>()
+            let ms = buf
+                .iter()
+                .map(|&x| f64::from(x) * f64::from(x))
+                .sum::<f64>()
                 / buf.len().max(1) as f64;
             (10.0 * libm::log10(ms.max(1e-12))) as f32
         };

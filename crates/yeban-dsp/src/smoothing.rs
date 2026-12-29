@@ -20,6 +20,18 @@ pub struct ParamSmoother {
 }
 
 impl ParamSmoother {
+    /// 编译期以默认采样率与 5 ms 时间常数构造并吸附到初值（供 `const fn new()` 使用；运行期应再调 [`Self::set_sample_rate`]）。
+    #[must_use]
+    pub const fn const_with_value(value: f32) -> Self {
+        Self {
+            alpha: 0.995_842_04_f32,
+            value,
+            target: value,
+            time_constant_s: DEFAULT_TIME_CONSTANT_S,
+            sample_rate: crate::DEFAULT_SAMPLE_RATE_F32,
+        }
+    }
+
     /// 以规范默认时间常数（5 ms）构造。
     #[must_use]
     pub fn with_default_time(sample_rate: f32) -> Self {

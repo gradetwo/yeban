@@ -2,6 +2,7 @@
 
 use crate::math::finite_or_zero;
 use crate::math::flush_denormal;
+use crate::smoothing::ParamSmoother;
 
 /// 延迟线能装下的最长时间（秒）。20 BPM 的四分音符要 3 s，
 pub const MAX_DELAY_SECONDS: f32 = 2.0;
@@ -82,6 +83,13 @@ pub struct Delay {
     cached_wet_gain: f32,
     cached_ceiling_db_bits: u32,
     cached_ceiling: f32,
+    /// `mix` / `feedback` / `damp` / `wet_gain` 的 τ ≈ 5 ms 实时平滑器。
+    mix_smooth: ParamSmoother,
+    feedback_smooth: ParamSmoother,
+    damp_smooth: ParamSmoother,
+    wet_gain_smooth: ParamSmoother,
+    /// 首个活跃块是否已吸附平滑器初值（避免初始静态测试产生冷启动斜坡）。
+    params_primed: bool,
 }
 
 impl Delay {
@@ -104,6 +112,11 @@ impl Delay {
             cached_wet_gain: 1.0,
             cached_ceiling_db_bits: 0.0_f32.to_bits(),
             cached_ceiling: 1.0,
+            mix_smooth: ParamSmoother::const_with_value(0.0),
+            feedback_smooth: ParamSmoother::const_with_value(0.3),
+            damp_smooth: ParamSmoother::const_with_value(0.0),
+            wet_gain_smooth: ParamSmoother::const_with_value(1.0),
+            params_primed: false,
         }
     }
 
@@ -124,7 +137,13 @@ impl Delay {
         self.hpf_coeff = (1.0
             - libm::expf(-core::f32::consts::TAU * FEEDBACK_HPF_HZ / sample_rate))
         .clamp(1e-5, 0.5);
-        self.time_slew = (1.0 - libm::expf(-1.0 / (TIME_SLEW_TAU_S * sample_rate))).clamp(1e-5, 0.5);
+        self.time_slew =
+            (1.0 - libm::expf(-1.0 / (TIME_SLEW_TAU_S * sample_rate))).clamp(1e-5, 0.5);
+        self.mix_smooth.set_sample_rate(sample_rate);
+        self.feedback_smooth.set_sample_rate(sample_rate);
+        self.damp_smooth.set_sample_rate(sample_rate);
+        self.wet_gain_smooth.set_sample_rate(sample_rate);
+        self.params_primed = false;
         self.ready = true;
         self.idle_silent = true;
     }
@@ -145,6 +164,7 @@ impl Delay {
         self.index = 0;
         self.samples = 0.0;
         self.target = 0.0;
+        self.params_primed = false;
         self.idle_silent = true;
     }
 
@@ -255,7 +275,22 @@ impl Delay {
         }
         let wet_gain = self.cached_wet_gain;
         let ceiling = self.cached_ceiling;
-        let damp_coeff = 1.0 - damp * (1.0 - DAMP_MIN);
+        if !self.params_primed {
+            self.mix_smooth.snap_to(mix);
+            self.feedback_smooth.snap_to(feedback);
+            self.damp_smooth.snap_to(damp);
+            self.wet_gain_smooth.snap_to(wet_gain);
+            self.params_primed = true;
+        } else {
+            self.mix_smooth.set_target(mix);
+            self.feedback_smooth.set_target(feedback);
+            self.damp_smooth.set_target(damp);
+            self.wet_gain_smooth.set_target(wet_gain);
+        }
+        let settled = self.mix_smooth.is_settled()
+            && self.feedback_smooth.is_settled()
+            && self.damp_smooth.is_settled()
+            && self.wet_gain_smooth.is_settled();
 
         let [line_l, line_r] = &mut self.lines;
         let mut index = self.index;
@@ -266,7 +301,10 @@ impl Delay {
         let hpf_coeff = self.hpf_coeff;
         let ping_pong = params.ping_pong;
 
-        if self.samples == self.target && self.samples == (self.samples as usize) as f32 {
+        if settled && self.samples == self.target && self.samples == (self.samples as usize) as f32
+        {
+            let damp_coeff = 1.0 - damp * (1.0 - DAMP_MIN);
+            let wet_scale = mix * wet_gain;
             let offset = (self.samples as usize) % len;
             let mut read_idx = if index >= offset {
                 index - offset
@@ -308,8 +346,8 @@ impl Delay {
                     line_r[index] = flush_denormal(wr);
                 }
 
-                *dry_l = (input_l + delayed_l * mix * wet_gain).clamp(-ceiling, ceiling);
-                *dry_r = (input_r + delayed_r * mix * wet_gain).clamp(-ceiling, ceiling);
+                *dry_l = (input_l + delayed_l * wet_scale).clamp(-ceiling, ceiling);
+                *dry_r = (input_r + delayed_r * wet_scale).clamp(-ceiling, ceiling);
 
                 index += 1;
                 if index == len {
@@ -329,24 +367,52 @@ impl Delay {
         let mut samples = self.samples;
         let target = self.target;
         let time_slew = self.time_slew;
+        let mut mix_sm = self.mix_smooth;
+        let mut fb_sm = self.feedback_smooth;
+        let mut damp_sm = self.damp_smooth;
+        let mut wg_sm = self.wet_gain_smooth;
+        let is_int_steady = samples == target && samples == (samples as usize) as f32;
+        let mut read_idx = if is_int_steady {
+            let offset = (samples as usize) % len;
+            if index >= offset {
+                index - offset
+            } else {
+                index + len - offset
+            }
+        } else {
+            0
+        };
         for (dry_l, dry_r) in left.iter_mut().zip(right.iter_mut()) {
             let input_l = finite_or_zero(*dry_l);
             let input_r = finite_or_zero(*dry_r);
-            let (idx_m1, idx0, idx1, idx2, fraction) = Self::read_tap_hermite4(len, index, samples);
-            let delayed_l = crate::math::hermite4(
-                line_l[idx_m1],
-                line_l[idx0],
-                line_l[idx1],
-                line_l[idx2],
-                fraction,
-            );
-            let delayed_r = crate::math::hermite4(
-                line_r[idx_m1],
-                line_r[idx0],
-                line_r[idx1],
-                line_r[idx2],
-                fraction,
-            );
+            let (delayed_l, delayed_r) = if is_int_steady {
+                (line_l[read_idx], line_r[read_idx])
+            } else {
+                let (idx_m1, idx0, idx1, idx2, fraction) =
+                    Self::read_tap_hermite4(len, index, samples);
+                (
+                    crate::math::hermite4(
+                        line_l[idx_m1],
+                        line_l[idx0],
+                        line_l[idx1],
+                        line_l[idx2],
+                        fraction,
+                    ),
+                    crate::math::hermite4(
+                        line_r[idx_m1],
+                        line_r[idx0],
+                        line_r[idx1],
+                        line_r[idx2],
+                        fraction,
+                    ),
+                )
+            };
+
+            let cur_mix = mix_sm.process();
+            let cur_fb = fb_sm.process();
+            let cur_damp = damp_sm.process();
+            let cur_wg = wg_sm.process();
+            let damp_coeff = 1.0 - cur_damp * (1.0 - DAMP_MIN);
 
             let dl = damp_l + (delayed_l - damp_l) * damp_coeff;
             let dr = damp_r + (delayed_r - damp_r) * damp_coeff;
@@ -366,25 +432,33 @@ impl Delay {
 
             if ping_pong {
                 let mono = (input_l + input_r) * 0.5;
-                let wl = mono + fb_r * feedback;
-                let wr = fb_l * feedback;
+                let wl = mono + fb_r * cur_fb;
+                let wr = fb_l * cur_fb;
                 line_l[index] = flush_denormal(wl);
                 line_r[index] = flush_denormal(wr);
             } else {
-                let wl = input_l + fb_l * feedback;
-                let wr = input_r + fb_r * feedback;
+                let wl = input_l + fb_l * cur_fb;
+                let wr = input_r + fb_r * cur_fb;
                 line_l[index] = flush_denormal(wl);
                 line_r[index] = flush_denormal(wr);
             }
 
-            *dry_l = (input_l + delayed_l * mix * wet_gain).clamp(-ceiling, ceiling);
-            *dry_r = (input_r + delayed_r * mix * wet_gain).clamp(-ceiling, ceiling);
+            let wet_scale = cur_mix * cur_wg;
+            *dry_l = (input_l + delayed_l * wet_scale).clamp(-ceiling, ceiling);
+            *dry_r = (input_r + delayed_r * wet_scale).clamp(-ceiling, ceiling);
 
             index += 1;
             if index == len {
                 index = 0;
             }
-            samples += (target - samples) * time_slew;
+            if is_int_steady {
+                read_idx += 1;
+                if read_idx == len {
+                    read_idx = 0;
+                }
+            } else {
+                samples += (target - samples) * time_slew;
+            }
         }
         if (target - samples).abs() < 1e-4 {
             samples = target;
@@ -393,6 +467,205 @@ impl Delay {
         self.samples = samples;
         self.damp_state = [damp_l, damp_r];
         self.hpf_state = [hpf_l, hpf_r];
+        self.mix_smooth = mix_sm;
+        self.feedback_smooth = fb_sm;
+        self.damp_smooth = damp_sm;
+        self.wet_gain_smooth = wg_sm;
+    }
+
+    /// 原地单声道快速路径（非 ping-pong 场景跳过立体声 scratch 拷贝与双线处理，零分配）。
+    pub fn process_mono(&mut self, params: DelayParams, mono: &mut [f32]) {
+        if !self.ready || self.lines[0].is_empty() {
+            return;
+        }
+        let len = self.lines[0].len();
+        let max = (len.saturating_sub(3)) as f32;
+        let time = if params.time_s.is_finite() {
+            params.time_s.clamp(0.001, self.max_seconds())
+        } else {
+            0.001
+        };
+        let target = (time * self.sample_rate).min(max);
+        if self.samples <= 0.0 {
+            self.samples = target;
+        }
+        self.target = target;
+        if self.idle_silent {
+            if mono.iter().all(|&s| finite_or_zero(s) == 0.0) {
+                mono.fill(0.0);
+                self.samples = target;
+                return;
+            }
+            self.idle_silent = false;
+        }
+        let feedback = if params.feedback.is_finite() {
+            params.feedback.clamp(0.0, 0.95)
+        } else {
+            0.0
+        };
+        let mix = if params.mix.is_finite() {
+            params.mix.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        let damp = if params.damp.is_finite() {
+            params.damp.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        let output_db = if params.output_db.is_finite() {
+            params.output_db.clamp(-24.0, 24.0)
+        } else {
+            0.0
+        };
+        let out_bits = output_db.to_bits();
+        if out_bits != self.cached_output_db_bits {
+            self.cached_output_db_bits = out_bits;
+            self.cached_wet_gain = if output_db == 0.0 {
+                1.0
+            } else {
+                libm::powf(10.0, output_db * 0.05)
+            };
+        }
+        let ceiling_db = if params.ceiling_db.is_finite() {
+            params.ceiling_db.clamp(-24.0, 0.0)
+        } else {
+            0.0
+        };
+        let ceil_bits = ceiling_db.to_bits();
+        if ceil_bits != self.cached_ceiling_db_bits {
+            self.cached_ceiling_db_bits = ceil_bits;
+            self.cached_ceiling = if ceiling_db == 0.0 {
+                1.0
+            } else {
+                libm::powf(10.0, ceiling_db * 0.05)
+            };
+        }
+        let wet_gain = self.cached_wet_gain;
+        let ceiling = self.cached_ceiling;
+        if !self.params_primed {
+            self.mix_smooth.snap_to(mix);
+            self.feedback_smooth.snap_to(feedback);
+            self.damp_smooth.snap_to(damp);
+            self.wet_gain_smooth.snap_to(wet_gain);
+            self.params_primed = true;
+        } else {
+            self.mix_smooth.set_target(mix);
+            self.feedback_smooth.set_target(feedback);
+            self.damp_smooth.set_target(damp);
+            self.wet_gain_smooth.set_target(wet_gain);
+        }
+        let settled = self.mix_smooth.is_settled()
+            && self.feedback_smooth.is_settled()
+            && self.damp_smooth.is_settled()
+            && self.wet_gain_smooth.is_settled();
+
+        let line = &mut self.lines[0];
+        let mut index = self.index;
+        let mut damp_s = self.damp_state[0];
+        let mut hpf_s = self.hpf_state[0];
+        let hpf_coeff = self.hpf_coeff;
+
+        if settled && self.samples == self.target && self.samples == (self.samples as usize) as f32
+        {
+            let damp_coeff = 1.0 - damp * (1.0 - DAMP_MIN);
+            let wet_scale = mix * wet_gain;
+            let offset = (self.samples as usize) % len;
+            let mut read_idx = if index >= offset {
+                index - offset
+            } else {
+                index + len - offset
+            };
+            for dry in mono.iter_mut() {
+                let input = finite_or_zero(*dry);
+                let delayed = line[read_idx];
+                damp_s = flush_denormal(damp_s + (delayed - damp_s) * damp_coeff);
+                hpf_s += (damp_s - hpf_s) * hpf_coeff;
+                if hpf_s.abs() < f32::MIN_POSITIVE {
+                    hpf_s = 0.0;
+                }
+                let fb = damp_s - hpf_s;
+                line[index] = flush_denormal(input + fb * feedback);
+                *dry = (input + delayed * wet_scale).clamp(-ceiling, ceiling);
+                index += 1;
+                if index == len {
+                    index = 0;
+                }
+                read_idx += 1;
+                if read_idx == len {
+                    read_idx = 0;
+                }
+            }
+            self.index = index;
+            self.damp_state[0] = damp_s;
+            self.hpf_state[0] = hpf_s;
+            return;
+        }
+
+        let mut samples = self.samples;
+        let target = self.target;
+        let time_slew = self.time_slew;
+        let mut mix_sm = self.mix_smooth;
+        let mut fb_sm = self.feedback_smooth;
+        let mut damp_sm = self.damp_smooth;
+        let mut wg_sm = self.wet_gain_smooth;
+        let is_int_steady = samples == target && samples == (samples as usize) as f32;
+        let mut read_idx = if is_int_steady {
+            let offset = (samples as usize) % len;
+            if index >= offset {
+                index - offset
+            } else {
+                index + len - offset
+            }
+        } else {
+            0
+        };
+        for dry in mono.iter_mut() {
+            let input = finite_or_zero(*dry);
+            let delayed = if is_int_steady {
+                line[read_idx]
+            } else {
+                let (idx_m1, idx0, idx1, idx2, fraction) =
+                    Self::read_tap_hermite4(len, index, samples);
+                crate::math::hermite4(line[idx_m1], line[idx0], line[idx1], line[idx2], fraction)
+            };
+            let cur_mix = mix_sm.process();
+            let cur_fb = fb_sm.process();
+            let cur_damp = damp_sm.process();
+            let cur_wg = wg_sm.process();
+            let damp_coeff = 1.0 - cur_damp * (1.0 - DAMP_MIN);
+            damp_s = flush_denormal(damp_s + (delayed - damp_s) * damp_coeff);
+            hpf_s += (damp_s - hpf_s) * hpf_coeff;
+            if hpf_s.abs() < f32::MIN_POSITIVE {
+                hpf_s = 0.0;
+            }
+            let fb = damp_s - hpf_s;
+            line[index] = flush_denormal(input + fb * cur_fb);
+            *dry = (input + delayed * cur_mix * cur_wg).clamp(-ceiling, ceiling);
+            index += 1;
+            if index == len {
+                index = 0;
+            }
+            if is_int_steady {
+                read_idx += 1;
+                if read_idx == len {
+                    read_idx = 0;
+                }
+            } else {
+                samples += (target - samples) * time_slew;
+            }
+        }
+        if (target - samples).abs() < 1e-4 {
+            samples = target;
+        }
+        self.index = index;
+        self.samples = samples;
+        self.damp_state[0] = damp_s;
+        self.hpf_state[0] = hpf_s;
+        self.mix_smooth = mix_sm;
+        self.feedback_smooth = fb_sm;
+        self.damp_smooth = damp_sm;
+        self.wet_gain_smooth = wg_sm;
     }
 }
 
@@ -603,10 +876,7 @@ mod tests {
             let frames_one_tau = (super::TIME_SLEW_TAU_S * sr).round() as usize;
             let mut l2 = vec![0.1_f32; frames_one_tau];
             let mut r2 = vec![0.1_f32; frames_one_tau];
-            let p2 = DelayParams {
-                time_s: 0.30,
-                ..p1
-            };
+            let p2 = DelayParams { time_s: 0.30, ..p1 };
             delay.process(p2, &mut l2, &mut r2);
             (delay.samples - start) / (delay.target - start)
         };
@@ -625,5 +895,58 @@ mod tests {
             (prog_48k - prog_192k).abs() < 0.01,
             "slew mismatch across sample rates: 48k={prog_48k:.4} vs 192k={prog_192k:.4}"
         );
+    }
+
+    #[test]
+    fn process_mono_matches_non_ping_pong_stereo_and_mix_smooths() {
+        let sr = 48_000.0;
+        let mut stereo = Delay::new();
+        stereo.configure(sr);
+        let mut mono_d = Delay::new();
+        mono_d.configure(sr);
+
+        let params = DelayParams {
+            time_s: 0.01,
+            feedback: 0.45,
+            mix: 0.5,
+            damp: 0.25,
+            ping_pong: false,
+            output_db: 0.0,
+            ceiling_db: 0.0,
+        };
+        let mut sl = vec![0.0f32; 2048];
+        let mut sr_buf = vec![0.0f32; 2048];
+        let mut m = vec![0.0f32; 2048];
+        for i in 0..2048 {
+            let v = if i < 64 {
+                (i as f32 * 0.1).sin() * 0.5
+            } else {
+                0.0
+            };
+            sl[i] = v;
+            sr_buf[i] = v;
+            m[i] = v;
+        }
+        stereo.process(params, &mut sl, &mut sr_buf);
+        mono_d.process_mono(params, &mut m);
+        for i in 0..2048 {
+            assert!(
+                (sl[i] - m[i]).abs() < 1e-6,
+                "mono vs stereo mismatch at {i}: {} vs {}",
+                m[i],
+                sl[i]
+            );
+        }
+
+        // 实时跳变 mix 0.5 -> 0.0 应平滑过渡而非首样本阶跃
+        let mut next_params = params;
+        next_params.mix = 0.0;
+        let mut tail = vec![0.0f32; 1024];
+        mono_d.process_mono(next_params, &mut tail);
+        let max_d1 = tail
+            .windows(2)
+            .map(|w| (w[1] - w[0]).abs())
+            .fold(0.0f32, f32::max);
+        assert!(max_d1 < 0.05, "live mix step caused click: max_d1={max_d1}");
     }
 }

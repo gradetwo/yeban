@@ -849,7 +849,8 @@ mod tests {
             let mut r = sine7k.clone();
             ex.process_stereo(&mut l, &mut r);
             let mid = &l[n / 4..3 * n / 4];
-            let dc = (mid.iter().map(|&x| f64::from(x)).sum::<f64>() / mid.len() as f64).abs() as f32;
+            let dc =
+                (mid.iter().map(|&x| f64::from(x)).sum::<f64>() / mid.len() as f64).abs() as f32;
             let fund = dft_mag(mid, 7_000.0);
             let fold = dft_mag(mid, 20_000.0)
                 .max(dft_mag(mid, 13_000.0))

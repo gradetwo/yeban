@@ -4640,6 +4640,9 @@ impl Op {
                 new_start_tick,
                 ..
             } => {
+                if !doc.tracks.contains_key(to_track) {
+                    return Err(ModelError::track_not_found(*to_track));
+                }
                 let mut placement = doc
                     .track_mut(from_track)?
                     .clips
@@ -4663,11 +4666,11 @@ impl Op {
             }
             Self::ConnectRouting { edge } => {
                 let graph = &mut doc.routing_graph;
-                if graph.edges.insert(edge.id, *edge).is_none() {
-                    Ok(())
-                } else {
-                    Err(ModelError::duplicate_entity_id(edge.id))
+                if graph.edges.contains_key(&edge.id) {
+                    return Err(ModelError::duplicate_entity_id(edge.id));
                 }
+                graph.edges.insert(edge.id, *edge);
+                Ok(())
             }
             Self::DisconnectRouting { edge_id, .. } => {
                 doc.routing_graph.edges.remove(edge_id);
@@ -6187,5 +6190,61 @@ mod clip_solo_tests {
         assert!(!project.any_clip_solo());
         let second = project.tracks[&track_id].clips[&placements[1].id];
         assert!(project.placement_is_audible(&second));
+    }
+
+    #[test]
+    fn move_clip_to_missing_track_preserves_source_track() {
+        let mut project = YebanProjectV1::default();
+        let track_id = EntityId::new();
+        Op::AddTrack {
+            track: crate::project::TrackV3 {
+                id: track_id,
+                name: "Src".to_owned(),
+                ..crate::project::TrackV3::default()
+            },
+            index: None,
+        }
+        .apply(&mut project)
+        .expect("add track");
+        let clip_id = EntityId::new();
+        Op::AddClip {
+            clip: crate::project::ClipPoolEntry {
+                id: clip_id,
+                name: "Clip".to_owned(),
+                content: crate::project::ClipContent::Midi {
+                    notes: std::collections::BTreeMap::new(),
+                },
+            },
+        }
+        .apply(&mut project)
+        .expect("add clip");
+        let placement = ClipPlacement {
+            id: EntityId::new(),
+            clip_id,
+            start_tick: 0,
+            ..ClipPlacement::default()
+        };
+        let placement_id = placement.id;
+        Op::AddClipPlacement {
+            track_id,
+            placement,
+        }
+        .apply(&mut project)
+        .expect("add placement");
+
+        let missing_track = EntityId::new();
+        let op = Op::MoveClipPlacementToTrack {
+            from_track: track_id,
+            to_track: missing_track,
+            placement_id,
+            old_start_tick: 0,
+            new_start_tick: 960,
+        };
+        let err = op.apply(&mut project);
+        assert!(err.is_err(), "moving to missing track must fail");
+        assert!(
+            project.tracks[&track_id].clips.contains_key(&placement_id),
+            "source placement must remain intact on failure"
+        );
     }
 }

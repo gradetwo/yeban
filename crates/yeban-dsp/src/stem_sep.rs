@@ -586,7 +586,8 @@ mod tests {
             .collect();
         let pan_r = vec![0.0f32; len];
         let pan_stems = separate_stems_stereo(&pan_l, &pan_r, sr, &StemSeparationConfig::default());
-        let voc_bleed_ratio = energy(&pan_stems.vocals.0, &pan_stems.vocals.1) / energy(&pan_l, &pan_r);
+        let voc_bleed_ratio =
+            energy(&pan_stems.vocals.0, &pan_stems.vocals.1) / energy(&pan_l, &pan_r);
         assert!(
             voc_bleed_ratio < 0.02,
             "hard-panned harmonic leaked {:.2}% into vocals (expected < 2%)",
@@ -623,7 +624,7 @@ mod tests {
                 d_l += k;
                 d_r += k;
             }
-            if t >= 0.5 && t < 0.66 {
+            if (0.5..0.66).contains(&t) {
                 let dt = t - 0.5;
                 let env = libm::expf(-dt * 26.0) * (dt / 0.0015).min(1.0);
                 let body = 0.18 * libm::sinf(tau * 185.0 * dt) * libm::expf(-dt * 32.0);
@@ -655,8 +656,8 @@ mod tests {
             vr[i] = voc;
 
             ol[i] = 0.11 * libm::sinf(tau * 523.25 * t) + 0.07 * libm::sinf(tau * 659.25 * t + 0.4);
-            or_[i] =
-                0.11 * libm::sinf(tau * 525.10 * t + 1.9) + 0.07 * libm::sinf(tau * 783.99 * t + 1.1);
+            or_[i] = 0.11 * libm::sinf(tau * 525.10 * t + 1.9)
+                + 0.07 * libm::sinf(tau * 783.99 * t + 1.1);
         }
         let ml: Vec<f32> = (0..len).map(|i| dl[i] + bl[i] + vl[i] + ol[i]).collect();
         let mr: Vec<f32> = (0..len).map(|i| dr[i] + br[i] + vr[i] + or_[i]).collect();
@@ -691,7 +692,8 @@ mod tests {
                 0.30 * libm::sinf(tau * 600.0 * t) - 0.15 * libm::sinf(tau * 1100.0 * t)
             })
             .collect();
-        let steady = separate_stems_stereo(&steady_l, &steady_r, sr, &StemSeparationConfig::default());
+        let steady =
+            separate_stems_stereo(&steady_l, &steady_r, sr, &StemSeparationConfig::default());
         let mut dc = 0.0f64;
         let mut re = 0.0f64;
         let mut im = 0.0f64;

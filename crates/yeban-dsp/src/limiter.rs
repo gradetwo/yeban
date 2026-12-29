@@ -543,6 +543,72 @@ impl<const W: usize> Limiter<W> {
         let smooth2_buf = &mut self.smooth2_buf;
         let target_peak = threshold.min(ceiling);
 
+        // 快速通道：限幅器当前处于完全未压限稳态（applied_gain == 1.0, env_gain == 1.0），
+        // 且窗口内已有峰值与整块新输入峰值均严格低于安全门限（含 4x 真峰值过冲裕量与 soft-knee 起点）时，
+        // 输出与完整路径逐位等价，跳过每样本单调队列、4x 插值与双级 f64 滑动均值更新。
+        let safe_unity = if TRUE_PEAK {
+            target_peak.min(knee_start) * 0.65
+        } else {
+            target_peak.min(knee_start)
+        };
+        let window_safe = applied_gain == 1.0
+            && env_gain == 1.0
+            && !engaged
+            && (deque_len == 0 || peak_deque[deque_head].1 <= safe_unity);
+        if window_safe {
+            let mut block_max = 0.0_f32;
+            let mut has_nan = false;
+            for (&lv, &rv) in left.iter().zip(right.iter()) {
+                if !lv.is_finite() || !rv.is_finite() {
+                    has_nan = true;
+                    break;
+                }
+                block_max = block_max.max(lv.abs()).max(rv.abs());
+            }
+            if !has_nan && block_max <= safe_unity {
+                for (l_slot, r_slot) in left.iter_mut().zip(right.iter_mut()) {
+                    let in_l = *l_slot;
+                    let in_r = *r_slot;
+                    *l_slot = ring_l[read];
+                    *r_slot = ring_r[read];
+                    ring_l[write] = in_l;
+                    ring_r[write] = in_r;
+                    write += 1;
+                    if write == W {
+                        write = 0;
+                    }
+                    read += 1;
+                    if read == W {
+                        read = 0;
+                    }
+                }
+                if TRUE_PEAK {
+                    // 精确同步 4 样本历史供下一块衔接真峰值插值
+                    let start_hist = frames.saturating_sub(4);
+                    let mut src_idx = if write >= (frames - start_hist) {
+                        write - (frames - start_hist)
+                    } else {
+                        write + W - (frames - start_hist)
+                    };
+                    for _ in start_hist..frames {
+                        shift_push(&mut hist_l, ring_l[src_idx]);
+                        shift_push(&mut hist_r, ring_r[src_idx]);
+                        src_idx += 1;
+                        if src_idx == W {
+                            src_idx = 0;
+                        }
+                    }
+                    self.history[0] = hist_l;
+                    self.history[1] = hist_r;
+                }
+                // 窗内所有样本均 <= safe_unity <= target_peak，不会触发任何压限
+                self.write = write;
+                self.deque_head = 0;
+                self.deque_len = 0;
+                return;
+            }
+        }
+
         let mut min_gain = 1.0_f32;
         for (l_slot, r_slot) in left.iter_mut().zip(right.iter_mut()) {
             let input_l = nan_to_zero(*l_slot);

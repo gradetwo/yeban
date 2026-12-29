@@ -886,7 +886,7 @@ pub fn undo(
     let (head, preview) = plan_undo_ops(graph, state, steps)?;
     let op_kinds: Vec<&'static str> = flatten_stamped_op_kinds(&preview);
     let planned = preview.len();
-    let snapshot_project = (planned > 1).then(|| project.clone());
+    let snapshot_project = (planned >= 1).then(|| project.clone());
     let snapshot_state = state.clone();
     match graph.undo_with(project, &head, &mut state.cursor, planned) {
         Ok(applied) => Ok(UndoOutcome {
@@ -933,7 +933,7 @@ pub fn redo(
     for stamped in found.iter().rev() {
         flatten_op_kinds(&stamped.op, &mut op_kinds);
     }
-    let snapshot_project = (steps > 1).then(|| project.clone());
+    let snapshot_project = (steps >= 1).then(|| project.clone());
     let snapshot_state = state.clone();
     let attempt: Result<(), UndoRefusal> = (|| {
         for stamped in found.iter().rev() {

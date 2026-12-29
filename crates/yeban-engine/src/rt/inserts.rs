@@ -594,6 +594,11 @@ pub(super) fn process_insert_chain(
                         delay.process(params, left, right);
                         *share.insert_delay_frames =
                             share.insert_delay_frames.wrapping_add(frames as u64);
+                    } else if DelayField::Mix.sanitise(params.mix) != 0.0 && !params.ping_pong {
+                        let delay = &mut share.delay_pool[index];
+                        delay.process_mono(params, &mut share.track_scratch[..frames]);
+                        *share.insert_delay_frames =
+                            share.insert_delay_frames.wrapping_add(frames as u64);
                     } else if DelayField::Mix.sanitise(params.mix) != 0.0 {
                         share.delay_scratch[0][..frames]
                             .copy_from_slice(&share.track_scratch[..frames]);

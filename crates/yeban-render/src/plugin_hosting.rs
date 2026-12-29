@@ -165,8 +165,13 @@ fn apply_device_params(
                 .find(|info| info.title == param.name || info.short_title == param.name)
                 .map(|info| info.id)
         });
-        if let Some(id) = resolved_id {
-            let _ = instance.set_parameter(id, f64::from(param.value.clamp(0.0, 1.0)));
+        if let Some(id) = resolved_id
+            && let Err(err) = instance.set_parameter(id, f64::from(param.value.clamp(0.0, 1.0)))
+        {
+            eprintln!(
+                "[yeban-render] 插件参数写入失败 name={} id={id}: {err}",
+                param.name
+            );
         }
     }
 }

@@ -477,7 +477,8 @@ impl MonitorControls {
 
     /// 开关流媒体 −14 LUFS 响度惩罚实时监听预览。
     pub fn set_streaming_norm_preview(&self, enabled: bool) {
-        self.streaming_norm_preview.store(enabled, Ordering::Relaxed);
+        self.streaming_norm_preview
+            .store(enabled, Ordering::Relaxed);
     }
 
     /// 流媒体 −14 LUFS 响度惩罚预览是否开启。
@@ -501,7 +502,7 @@ impl MonitorControls {
     pub fn update_streaming_penalty_from_lufs(&self, integrated_lufs: f32, target_lufs: f32) {
         let gain = if integrated_lufs.is_finite() && target_lufs.is_finite() {
             let delta_db = (target_lufs - integrated_lufs).min(0.0);
-            10.0f32.powf(delta_db / 20.0).clamp(0.0625, 1.0)
+            libm::powf(10.0, delta_db / 20.0).clamp(0.0625, 1.0)
         } else {
             1.0
         };
@@ -829,7 +830,7 @@ impl StereoBiquad {
     fn set_peaking(&mut self, sr: f32, freq: f32, q: f32, gain_db: f32) {
         let w0 = core::f32::consts::TAU * (freq.clamp(20.0, sr * 0.45) / sr);
         let (sin_w, cos_w) = libm::sincosf(w0);
-        let a = 10.0f32.powf(gain_db / 40.0);
+        let a = libm::powf(10.0, gain_db / 40.0);
         let alpha = sin_w / (2.0 * q.max(0.1));
         let a0 = 1.0 + alpha / a;
         self.b0 = (1.0 + alpha * a) / a0;
@@ -842,7 +843,7 @@ impl StereoBiquad {
     fn set_high_shelf(&mut self, sr: f32, freq: f32, gain_db: f32) {
         let w0 = core::f32::consts::TAU * (freq.clamp(20.0, sr * 0.45) / sr);
         let (sin_w, cos_w) = libm::sincosf(w0);
-        let a = 10.0f32.powf(gain_db / 40.0);
+        let a = libm::powf(10.0, gain_db / 40.0);
         let sqrt_a = a.sqrt();
         let alpha = sin_w * 0.5 * ((a + 1.0 / a) * (1.0 / 0.707 - 1.0) + 2.0).max(0.0).sqrt();
         let a0 = (a + 1.0) - (a - 1.0) * cos_w + 2.0 * sqrt_a * alpha;
@@ -892,38 +893,35 @@ impl TranslationBank {
         }
     }
 
-    fn configure(&mut self, sr: f32, profile: MonitorTranslationProfile) {
-        self.profile = profile;
-        self.stage1 = StereoBiquad::bypass();
-        self.stage2 = StereoBiquad::bypass();
-        self.stage3 = StereoBiquad::bypass();
-        self.side_hp_prev_in = 0.0;
-        self.side_hp_prev_out = 0.0;
+    fn build_template(sr: f32, side_hp_alpha: f32, profile: MonitorTranslationProfile) -> Self {
+        let mut bank = Self::new(side_hp_alpha);
+        bank.profile = profile;
         match profile {
             MonitorTranslationProfile::Off => {}
             MonitorTranslationProfile::PhoneSpeaker => {
-                self.stage1.set_highpass(sr, 320.0, 0.707);
-                self.stage2.set_peaking(sr, 2200.0, 1.8, 5.0);
-                self.stage3.set_lowpass(sr, 7500.0, 0.707);
+                bank.stage1.set_highpass(sr, 320.0, 0.707);
+                bank.stage2.set_peaking(sr, 2200.0, 1.8, 5.0);
+                bank.stage3.set_lowpass(sr, 7500.0, 0.707);
             }
             MonitorTranslationProfile::CarStereo => {
-                self.stage1.set_peaking(sr, 68.0, 1.4, 5.5);
-                self.stage2.set_peaking(sr, 420.0, 1.0, -3.5);
-                self.stage3.set_high_shelf(sr, 9000.0, -3.0);
+                bank.stage1.set_peaking(sr, 68.0, 1.4, 5.5);
+                bank.stage2.set_peaking(sr, 420.0, 1.0, -3.5);
+                bank.stage3.set_high_shelf(sr, 9000.0, -3.0);
             }
             MonitorTranslationProfile::BudgetEarbuds => {
-                self.stage1.set_highpass(sr, 95.0, 0.707);
-                self.stage2.set_peaking(sr, 3200.0, 1.4, 3.5);
-                self.stage3.set_lowpass(sr, 12000.0, 0.707);
+                bank.stage1.set_highpass(sr, 95.0, 0.707);
+                bank.stage2.set_peaking(sr, 3200.0, 1.4, 3.5);
+                bank.stage3.set_lowpass(sr, 12000.0, 0.707);
             }
             MonitorTranslationProfile::ClubPa => {
-                self.stage1.set_peaking(sr, 55.0, 1.1, 3.5);
-                self.stage2.set_lowpass(sr, 16000.0, 0.707);
+                bank.stage1.set_peaking(sr, 55.0, 1.1, 3.5);
+                bank.stage2.set_lowpass(sr, 16000.0, 0.707);
             }
         }
-        self.stage1.reset();
-        self.stage2.reset();
-        self.stage3.reset();
+        bank.stage1.reset();
+        bank.stage2.reset();
+        bank.stage3.reset();
+        bank
     }
 
     #[inline]
@@ -955,7 +953,8 @@ impl TranslationBank {
                 const TRIM: f32 = 0.7499;
                 let mid = 0.5 * (l + r);
                 let side = 0.5 * (l - r);
-                let side_hp = self.side_hp_alpha * (self.side_hp_prev_out + side - self.side_hp_prev_in);
+                let side_hp =
+                    self.side_hp_alpha * (self.side_hp_prev_out + side - self.side_hp_prev_in);
                 self.side_hp_prev_in = side;
                 self.side_hp_prev_out = side_hp;
                 let (l1, r1) = self.stage1.process_sample(mid + side_hp, mid - side_hp);
@@ -978,10 +977,10 @@ impl TranslationBank {
     }
 }
 
-/// 控制室多终端声学翻译滤波器组（纯栈上标量状态，实时回调零分配，档位切换 5 ms 升余弦交叉淡化防爆音）。
+/// 控制室多终端声学翻译滤波器组（构造期预计算全部 5 档 biquad 系数，实时切换零超越函数、零分配，5 ms 升余弦交叉淡化防爆音）。
 #[derive(Clone, Debug)]
 struct MonitorTranslationFilter {
-    sample_rate: f32,
+    templates: [TranslationBank; 5],
     active: TranslationBank,
     outgoing: TranslationBank,
     xfade_len: usize,
@@ -996,27 +995,52 @@ impl MonitorTranslationFilter {
         let dt = 1.0 / sr;
         let side_hp_alpha = rc / (rc + dt);
         let xfade_len = (sr * 0.005).round().clamp(16.0, 1024.0) as usize;
+        let templates = [
+            TranslationBank::build_template(sr, side_hp_alpha, MonitorTranslationProfile::Off),
+            TranslationBank::build_template(
+                sr,
+                side_hp_alpha,
+                MonitorTranslationProfile::PhoneSpeaker,
+            ),
+            TranslationBank::build_template(
+                sr,
+                side_hp_alpha,
+                MonitorTranslationProfile::CarStereo,
+            ),
+            TranslationBank::build_template(
+                sr,
+                side_hp_alpha,
+                MonitorTranslationProfile::BudgetEarbuds,
+            ),
+            TranslationBank::build_template(sr, side_hp_alpha, MonitorTranslationProfile::ClubPa),
+        ];
         Self {
-            sample_rate: sr,
-            active: TranslationBank::new(side_hp_alpha),
-            outgoing: TranslationBank::new(side_hp_alpha),
+            active: templates[0],
+            outgoing: templates[0],
+            templates,
             xfade_len,
             xfade_pos: xfade_len,
             has_processed: false,
         }
     }
 
+    #[inline]
+    fn template_for(&self, profile: MonitorTranslationProfile) -> TranslationBank {
+        self.templates[profile as usize]
+    }
+
     fn configure(&mut self, profile: MonitorTranslationProfile) {
         if self.active.profile == profile {
             return;
         }
+        let next_bank = self.template_for(profile);
         if self.has_processed {
             self.outgoing = self.active;
-            self.active.configure(self.sample_rate, profile);
+            self.active = next_bank;
             self.xfade_pos = 0;
         } else {
-            self.active.configure(self.sample_rate, profile);
-            self.outgoing = self.active;
+            self.active = next_bank;
+            self.outgoing = next_bank;
             self.xfade_pos = self.xfade_len;
         }
     }
@@ -1093,7 +1117,7 @@ impl MonitorSmoothers {
         }
     }
 
-        /// 施加多终端声学翻译模拟与 −14 LUFS 流媒体响度惩罚预览（仅控制室监听，零分配）。
+    /// 施加多终端声学翻译模拟与 −14 LUFS 流媒体响度惩罚预览（仅控制室监听，零分配）。
     pub fn apply_translation_and_streaming(
         &mut self,
         left: &mut [f32],
@@ -1469,8 +1493,12 @@ mod pan_and_monitor_tests {
             false,
             1.0,
         );
-        let phone_rms = (l_phone[n / 2..].iter().map(|x| x * x).sum::<f32>() / (n / 2) as f32).sqrt();
-        assert!(phone_rms < 0.05, "PhoneSpeaker should fold anti-phase & cut 60 Hz, got {phone_rms}");
+        let phone_rms =
+            (l_phone[n / 2..].iter().map(|x| x * x).sum::<f32>() / (n / 2) as f32).sqrt();
+        assert!(
+            phone_rms < 0.05,
+            "PhoneSpeaker should fold anti-phase & cut 60 Hz, got {phone_rms}"
+        );
         assert!((l_phone[n - 1] - r_phone[n - 1]).abs() < 1e-6);
 
         // CarStereo: boosts 68 Hz cabin resonance on in-phase 68 Hz sine
@@ -1490,7 +1518,10 @@ mod pan_and_monitor_tests {
             1.0,
         );
         let car_rms = (l_car[n / 2..].iter().map(|x| x * x).sum::<f32>() / (n / 2) as f32).sqrt();
-        assert!(car_rms > in_rms * 1.15, "CarStereo should retain net 68 Hz resonance boost after headroom trim: {car_rms} vs {in_rms}");
+        assert!(
+            car_rms > in_rms * 1.15,
+            "CarStereo should retain net 68 Hz resonance boost after headroom trim: {car_rms} vs {in_rms}"
+        );
 
         // ClubPa: attenuates 50 Hz side channel (mono-makes low end)
         let mut l_pa = vec![0.0f32; n];
@@ -1517,7 +1548,10 @@ mod pan_and_monitor_tests {
             .sum::<f32>()
             / (n / 2) as f32)
             .sqrt();
-        assert!(pa_side_rms < 0.25, "ClubPa should suppress 50 Hz side energy, got {pa_side_rms}");
+        assert!(
+            pa_side_rms < 0.25,
+            "ClubPa should suppress 50 Hz side energy, got {pa_side_rms}"
+        );
 
         // Streaming norm preview: -6 dB attenuation
         let ctrl = MonitorControls::new();

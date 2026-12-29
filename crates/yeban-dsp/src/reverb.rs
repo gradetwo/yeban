@@ -1,6 +1,7 @@
 //! 立体声混响：Freeverb 拓扑 + 合成器音色需要的控制量。[ARCH-RT-001]
 
 use crate::math::finite_or_zero;
+use crate::smoothing::ParamSmoother;
 
 /// 梳状调音，单位样本 @44.1 kHz（Freeverb 的原始数字）。
 const COMB_TUNING: [usize; 8] = [1116, 1188, 1277, 1356, 1422, 1491, 1557, 1617];
@@ -538,6 +539,10 @@ pub struct Reverb {
     shimmer_lp_state: f32,
     /// 全缓冲处于精确零态（尚未收到非零音频或刚 reset）：全零块可直接跳过 24 路滤波器。
     idle_silent: bool,
+    /// `dry` / `mix` / `width` 的 τ ≈ 5 ms 实时平滑器。
+    dry_smooth: ParamSmoother,
+    mix_smooth: ParamSmoother,
+    width_smooth: ParamSmoother,
 }
 
 impl Reverb {
@@ -621,6 +626,9 @@ impl Reverb {
             shimmer_lp_alpha: 0.5,
             shimmer_lp_state: 0.0,
             idle_silent: true,
+            dry_smooth: ParamSmoother::const_with_value(0.75),
+            mix_smooth: ParamSmoother::const_with_value(0.25),
+            width_smooth: ParamSmoother::const_with_value(0.8),
         }
     }
 
@@ -713,6 +721,13 @@ impl Reverb {
         self.shimmer_lp_alpha =
             (1.0 - libm::expf(-core::f32::consts::TAU * 6_500.0 / sample_rate)).clamp(0.01, 1.0);
         self.shimmer_lp_state = 0.0;
+        self.dry_smooth.set_sample_rate(sample_rate);
+        self.mix_smooth.set_sample_rate(sample_rate);
+        self.width_smooth.set_sample_rate(sample_rate);
+        let init_mix = self.params.mix.clamp(0.0, 1.0);
+        self.dry_smooth.snap_to(1.0 - init_mix);
+        self.mix_smooth.snap_to(init_mix);
+        self.width_smooth.snap_to(self.params.width.clamp(0.0, 1.0));
         self.configured = true;
         self.idle_silent = true;
         if self.params.decay_s > 0.0 {
@@ -763,6 +778,15 @@ impl Reverb {
             return;
         }
         self.params = params;
+        if !self.configured || self.idle_silent {
+            self.dry_smooth.snap_to(1.0 - params.mix);
+            self.mix_smooth.snap_to(params.mix);
+            self.width_smooth.snap_to(params.width);
+        } else {
+            self.dry_smooth.set_target(1.0 - params.mix);
+            self.mix_smooth.set_target(params.mix);
+            self.width_smooth.set_target(params.width);
+        }
         let relayout = self.configured && params.kind != self.layout_kind;
         if relayout {
             self.relayout_kind(params.kind);
@@ -885,6 +909,10 @@ impl Reverb {
         self.shimmer_phase = 0.0;
         self.shimmer_lp_state = 0.0;
         self.idle_silent = true;
+        let init_mix = self.params.mix.clamp(0.0, 1.0);
+        self.dry_smooth.snap_to(1.0 - init_mix);
+        self.mix_smooth.snap_to(init_mix);
+        self.width_smooth.snap_to(self.params.width.clamp(0.0, 1.0));
     }
 
     /// 立体声块的原地湿/干混合。
@@ -894,9 +922,18 @@ impl Reverb {
         } else {
             0.0
         };
-        if !self.configured || self.pre[0].is_empty() || mix <= 1e-4 {
+        if !self.configured
+            || self.pre[0].is_empty()
+            || (mix <= 1e-4 && self.mix_smooth.value() <= 1e-4)
+        {
             return;
         }
+        let dry = 1.0 - mix;
+        let width = if self.params.width.is_finite() {
+            self.params.width.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
         if self.idle_silent {
             let mut all_zero = true;
             for (&l, &r) in left.iter().zip(right.iter()) {
@@ -909,16 +946,16 @@ impl Reverb {
                 let n = left.len().min(right.len());
                 left[..n].fill(0.0);
                 right[..n].fill(0.0);
+                self.dry_smooth.snap_to(dry);
+                self.mix_smooth.snap_to(mix);
+                self.width_smooth.snap_to(width);
                 return;
             }
             self.idle_silent = false;
         }
-        let dry = 1.0 - mix;
-        let width = if self.params.width.is_finite() {
-            self.params.width.clamp(0.0, 1.0)
-        } else {
-            0.0
-        };
+        self.dry_smooth.set_target(dry);
+        self.mix_smooth.set_target(mix);
+        self.width_smooth.set_target(width);
         const CHUNK: usize = 128;
         let total = left.len().min(right.len());
         let duck = if self.params.duck.is_finite() {
@@ -1144,7 +1181,28 @@ impl Reverb {
                 allpass.process_block(&mut wet_r[..n]);
             }
 
-            if duck > 0.0 || gate_s > 0.0 {
+            let mix_settled = self.dry_smooth.is_settled()
+                && self.mix_smooth.is_settled()
+                && self.width_smooth.is_settled();
+            if !mix_settled {
+                let use_duck = duck > 0.0 || gate_s > 0.0;
+                for i in 0..n {
+                    let cur_dry = self.dry_smooth.process();
+                    let cur_mix = self.mix_smooth.process();
+                    let cur_width = self.width_smooth.process();
+                    let wl = wet_l[i];
+                    let wr = wet_r[i];
+                    let mid = (wl + wr) * 0.5 * WET_GAIN;
+                    let side = (wl - wr) * 0.5 * cur_width * WET_GAIN;
+                    let w_mix = if use_duck {
+                        cur_mix * duck_gains[i]
+                    } else {
+                        cur_mix
+                    };
+                    l_chunk[i] = l_chunk[i] * cur_dry + (mid + side) * w_mix;
+                    r_chunk[i] = r_chunk[i] * cur_dry + (mid - side) * w_mix;
+                }
+            } else if duck > 0.0 || gate_s > 0.0 {
                 for i in 0..n {
                     let wl = wet_l[i];
                     let wr = wet_r[i];
@@ -1691,5 +1749,47 @@ mod tests {
                 "Shimmer FDN 尾音未衰减反升（自激）：early_rms={early_rms:.4}, late_rms={late_rms:.4} (decay_s={decay_s}, shimmer={shimmer})"
             );
         }
+    }
+
+    #[test]
+    fn live_mix_and_width_step_smooths_click_free() {
+        let sr = 48_000.0;
+        let mut rev = Reverb::new();
+        rev.set_sample_rate(sr);
+        let mut p = ReverbParams {
+            size: 0.6,
+            damp: 0.3,
+            mix: 0.5,
+            width: 1.0,
+            predelay: 0.01,
+            kind: ReverbKind::Hall,
+            decay_s: 1.5,
+            duck: 0.0,
+            gate_s: 0.0,
+            shimmer: 0.0,
+        };
+        rev.set_params(p);
+        let mut l = vec![0.3f32; 512];
+        let mut r = vec![0.3f32; 512];
+        rev.process(&mut l, &mut r);
+
+        // 实时跳变 mix=0.5 -> 0.0、width=1.0 -> 0.0
+        let last_l = l[511];
+        p.mix = 0.0;
+        p.width = 0.0;
+        rev.set_params(p);
+        let mut l2 = vec![0.3f32; 1024];
+        let mut r2 = vec![0.3f32; 1024];
+        rev.process(&mut l2, &mut r2);
+        let boundary_jump = (l2[0] - last_l).abs();
+        assert!(
+            boundary_jump < 0.02,
+            "boundary click on mix=0 step: {boundary_jump}"
+        );
+        assert!(
+            (l2[1023] - 0.3).abs() < 1e-2,
+            "did not settle to dry=1.0: {}",
+            l2[1023]
+        );
     }
 }

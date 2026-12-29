@@ -199,11 +199,15 @@ pub fn sync_live_vst3_params_from_project(project: &YebanProjectV1) {
             for param in &device.params {
                 if let Some(pid) = param.param_id
                     && param.value.is_finite()
-                {
-                    let _ = set_live_vst3_effect_param(
+                    && !set_live_vst3_effect_param(
                         device.id,
                         pid,
                         f64::from(param.value.clamp(0.0, 1.0)),
+                    )
+                {
+                    eprintln!(
+                        "[yeban-app::vst3_live] 插件参数同步未生效 device={} param_id={pid}",
+                        device.id
                     );
                 }
             }

@@ -2110,34 +2110,19 @@ pub(super) fn dispatch_aether_command(ui: &MainWindow, cmd: &str, port: Option<&
                 },
             );
         }
+        "保存" | "save" => ui.invoke_save_project(),
+        "打开" | "open" => ui.invoke_open_project(),
+        "新建" | "new" => ui.invoke_new_project(),
+        "撤销" | "undo" => ui.invoke_undo_step(),
+        "重做" | "redo" => ui.invoke_redo_step(),
+        "导出WAV" | "导出 WAV" => ui.invoke_open_export_wav(),
+        "导出MIDI" | "导出 MIDI" => ui.invoke_export_midi(),
+        "导入音频" | "导入 音频" => ui.invoke_import_audio(),
+        "导入MIDI" | "导入 MIDI" => ui.invoke_import_midi(),
+        "录音" | "record" => ui.invoke_record_wav(),
+        "播放" | "play" => ui.invoke_toggle_play(),
         _ => {
-            if cmd.contains("保存") || cmd.contains("save") {
-                ui.invoke_save_project();
-            } else if cmd.contains("打开") || cmd.contains("open") {
-                ui.invoke_open_project();
-            } else if cmd.contains("新建") || cmd.contains("new") {
-                ui.invoke_new_project();
-            } else if cmd.contains("撤销") || cmd.contains("undo") {
-                ui.invoke_undo_step();
-            } else if cmd.contains("重做") || cmd.contains("redo") {
-                ui.invoke_redo_step();
-            } else if cmd.contains("导出") && cmd.contains("WAV") {
-                ui.invoke_open_export_wav();
-            } else if cmd.contains("导出") && cmd.contains("MIDI") {
-                ui.invoke_export_midi();
-            } else if cmd.contains("导入") && cmd.contains("音频") {
-                ui.invoke_import_audio();
-            } else if cmd.contains("导入") && cmd.contains("MIDI") {
-                ui.invoke_import_midi();
-            } else if cmd.contains("SFZ") || cmd.contains("音色") {
-                ui.invoke_load_sfz();
-            } else if cmd.contains("录音") || cmd.contains("record") {
-                ui.invoke_record_wav();
-            } else if cmd.contains("播放") || cmd.contains("play") {
-                ui.invoke_toggle_play();
-            } else {
-                update_toast(ui, format!("[命令] {cmd}"));
-            }
+            update_toast(ui, format!("[未知命令] {cmd}"));
         }
     }
 }
@@ -2726,10 +2711,16 @@ pub fn commit_device_param(
     });
     if let Some(Some((device_id, param_id, is_clap))) = ext_target {
         let norm = f64::from(value.clamp(0.0, 1.0));
-        if is_clap {
-            let _ = crate::clap_live::set_live_clap_effect_param(device_id, param_id, norm);
+        let ok = if is_clap {
+            crate::clap_live::set_live_clap_effect_param(device_id, param_id, norm)
         } else {
-            let _ = crate::vst3_live::set_live_vst3_effect_param(device_id, param_id, norm);
+            crate::vst3_live::set_live_vst3_effect_param(device_id, param_id, norm)
+        };
+        if !ok {
+            update_toast(
+                ui,
+                format!("[插件] 实时参数写入未生效 (param_id={param_id})"),
+            );
         }
     }
     refresh_undo_window(ui, port, false);
@@ -3961,10 +3952,9 @@ pub fn wire_aether_actions(
         let engine = Rc::clone(&engine);
         move |profile_str| {
             if let Some(ui) = w.upgrade() {
-                let profile = yeban_engine::mixer::MonitorTranslationProfile::from_name(
-                    profile_str.as_str(),
-                )
-                .unwrap_or_default();
+                let profile =
+                    yeban_engine::mixer::MonitorTranslationProfile::from_name(profile_str.as_str())
+                        .unwrap_or_default();
                 engine.borrow().set_monitor_translation_profile(profile);
                 ui.set_control_room_translation_profile(profile.as_name().into());
                 ui.set_control_room_translation_trim(

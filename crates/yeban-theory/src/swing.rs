@@ -91,7 +91,6 @@ fn swung_first(pair_ticks: u64, permille: u16) -> u64 {
     u64::try_from(scaled).unwrap_or(pair_ticks)
 }
 
-
 /// 16 步微时值与力度律动模板（Groove Pool，借鉴 HEMRecords《什么是律动？》与 MPC/UKG/Dilla 律动实践）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct GrooveTemplate {
@@ -128,7 +127,7 @@ impl GrooveTemplate {
         let offset_ticks = ((f64::from(self.timing_offset_permille[s]) / 1000.0)
             * (step_ticks as f64)
             * f64::from(amt))
-            .round() as i64;
+        .round() as i64;
         let new_onset = if offset_ticks >= 0 {
             onset_tick.saturating_add(offset_ticks as u64)
         } else {
@@ -147,10 +146,7 @@ impl GrooveTemplate {
 
     /// 从一组真实演奏/采样的 `(onset_tick, velocity)` 中提取 16 步律动偏移（Groove Extract）。
     #[must_use]
-    pub fn extract_from_onsets(
-        onsets: &[(u64, u8)],
-        step_ticks: u64,
-    ) -> ([i16; 16], [u16; 16]) {
+    pub fn extract_from_onsets(onsets: &[(u64, u8)], step_ticks: u64) -> ([i16; 16], [u16; 16]) {
         let mut sum_off = [0i64; 16];
         let mut sum_vel = [0u64; 16];
         let mut counts = [0u32; 16];
@@ -189,44 +185,78 @@ pub const BUILTIN_GROOVES: &[GrooveTemplate] = &[
     GrooveTemplate {
         id: "mpc_58",
         name_zh: "MPC 58% 经典摇摆",
-        timing_offset_permille: [0, 160, 0, 160, 0, 160, 0, 160, 0, 160, 0, 160, 0, 160, 0, 160],
-        velocity_scale_permille: [1080, 780, 950, 760, 1100, 780, 950, 800, 1060, 780, 940, 760, 1100, 780, 960, 820],
-        gate_scale_permille: [1000, 850, 950, 850, 1000, 850, 950, 850, 1000, 850, 950, 850, 1000, 850, 950, 800],
+        timing_offset_permille: [
+            0, 160, 0, 160, 0, 160, 0, 160, 0, 160, 0, 160, 0, 160, 0, 160,
+        ],
+        velocity_scale_permille: [
+            1080, 780, 950, 760, 1100, 780, 950, 800, 1060, 780, 940, 760, 1100, 780, 960, 820,
+        ],
+        gate_scale_permille: [
+            1000, 850, 950, 850, 1000, 850, 950, 850, 1000, 850, 950, 850, 1000, 850, 950, 800,
+        ],
     },
     GrooveTemplate {
         id: "ukg_2step",
         name_zh: "UK Garage 2-Step 切分摇摆",
-        timing_offset_permille: [0, 220, 20, 240, -10, 210, 30, 250, 0, 220, 20, 240, -10, 210, 40, 260],
-        velocity_scale_permille: [1120, 720, 860, 980, 1150, 680, 920, 840, 1040, 740, 1020, 700, 1150, 720, 900, 880],
-        gate_scale_permille: [950, 700, 850, 750, 950, 650, 850, 700, 950, 700, 850, 700, 950, 650, 850, 700],
+        timing_offset_permille: [
+            0, 220, 20, 240, -10, 210, 30, 250, 0, 220, 20, 240, -10, 210, 40, 260,
+        ],
+        velocity_scale_permille: [
+            1120, 720, 860, 980, 1150, 680, 920, 840, 1040, 740, 1020, 700, 1150, 720, 900, 880,
+        ],
+        gate_scale_permille: [
+            950, 700, 850, 750, 950, 650, 850, 700, 950, 700, 850, 700, 950, 650, 850, 700,
+        ],
     },
     GrooveTemplate {
         id: "dilla_drunk",
         name_zh: "Lo-fi / Dilla 醉酒微拖拍",
-        timing_offset_permille: [0, 140, 65, 210, 85, 160, 40, 240, 15, 180, 75, 220, 90, 150, 50, 260],
-        velocity_scale_permille: [1050, 680, 880, 640, 1080, 660, 860, 720, 1020, 700, 880, 620, 1080, 660, 840, 740],
-        gate_scale_permille: [1050, 800, 950, 750, 1000, 800, 950, 750, 1050, 800, 950, 750, 1000, 800, 950, 750],
+        timing_offset_permille: [
+            0, 140, 65, 210, 85, 160, 40, 240, 15, 180, 75, 220, 90, 150, 50, 260,
+        ],
+        velocity_scale_permille: [
+            1050, 680, 880, 640, 1080, 660, 860, 720, 1020, 700, 880, 620, 1080, 660, 840, 740,
+        ],
+        gate_scale_permille: [
+            1050, 800, 950, 750, 1000, 800, 950, 750, 1050, 800, 950, 750, 1000, 800, 950, 750,
+        ],
     },
     GrooveTemplate {
         id: "new_jack_swing",
         name_zh: "New Jack Swing 16 分重摇摆",
-        timing_offset_permille: [0, 260, 0, 260, 0, 260, 0, 260, 0, 260, 0, 260, 0, 260, 0, 260],
-        velocity_scale_permille: [1150, 820, 960, 900, 1180, 800, 980, 920, 1120, 820, 980, 900, 1180, 800, 1000, 940],
-        gate_scale_permille: [900, 750, 900, 750, 900, 750, 900, 750, 900, 750, 900, 750, 900, 750, 900, 750],
+        timing_offset_permille: [
+            0, 260, 0, 260, 0, 260, 0, 260, 0, 260, 0, 260, 0, 260, 0, 260,
+        ],
+        velocity_scale_permille: [
+            1150, 820, 960, 900, 1180, 800, 980, 920, 1120, 820, 980, 900, 1180, 800, 1000, 940,
+        ],
+        gate_scale_permille: [
+            900, 750, 900, 750, 900, 750, 900, 750, 900, 750, 900, 750, 900, 750, 900, 750,
+        ],
     },
     GrooveTemplate {
         id: "bossa_clave",
         name_zh: "Bossa Nova 切分律动",
         timing_offset_permille: [0, 35, 10, 50, 0, 30, 15, 45, 0, 35, 10, 55, 0, 30, 15, 40],
-        velocity_scale_permille: [1050, 650, 800, 1020, 720, 680, 980, 700, 740, 660, 1000, 720, 760, 980, 720, 680],
-        gate_scale_permille: [950, 850, 900, 1050, 850, 850, 1050, 850, 900, 850, 1050, 850, 900, 1050, 850, 850],
+        velocity_scale_permille: [
+            1050, 650, 800, 1020, 720, 680, 980, 700, 740, 660, 1000, 720, 760, 980, 720, 680,
+        ],
+        gate_scale_permille: [
+            950, 850, 900, 1050, 850, 850, 1050, 850, 900, 850, 1050, 850, 900, 1050, 850, 850,
+        ],
     },
     GrooveTemplate {
         id: "phonk_bounce",
         name_zh: "Phonk 暗黑弹性律动",
-        timing_offset_permille: [0, 110, -15, 120, 0, 105, -10, 130, 0, 110, -15, 125, 0, 105, -10, 140],
-        velocity_scale_permille: [1180, 700, 920, 840, 1150, 680, 960, 880, 1160, 700, 940, 860, 1150, 680, 980, 900],
-        gate_scale_permille: [950, 750, 900, 800, 950, 750, 900, 800, 950, 750, 900, 800, 950, 750, 900, 800],
+        timing_offset_permille: [
+            0, 110, -15, 120, 0, 105, -10, 130, 0, 110, -15, 125, 0, 105, -10, 140,
+        ],
+        velocity_scale_permille: [
+            1180, 700, 920, 840, 1150, 680, 960, 880, 1160, 700, 940, 860, 1150, 680, 980, 900,
+        ],
+        gate_scale_permille: [
+            950, 750, 900, 800, 950, 750, 900, 800, 950, 750, 900, 800, 950, 750, 900, 800,
+        ],
     },
 ];
 
@@ -274,13 +304,23 @@ mod groove_pool_tests {
     fn groove_pool_apply_and_extract_roundtrip() {
         let ukg = groove_template("ukg_2step").expect("ukg_2step exists");
         let (onset, vel, dur) = ukg.apply_to_step(1, 240, 100, 240, 240, 1.0);
-        assert!(onset > 240, "offbeat step 1 should be pushed late, got {onset}");
-        assert!(vel < 100, "offbeat step 1 velocity should soften, got {vel}");
+        assert!(
+            onset > 240,
+            "offbeat step 1 should be pushed late, got {onset}"
+        );
+        assert!(
+            vel < 100,
+            "offbeat step 1 velocity should soften, got {vel}"
+        );
         assert!(dur < 240, "offbeat step 1 gate should shorten, got {dur}");
 
         let sample_onsets = [(0u64, 110u8), (276, 80), (480, 100), (756, 80)];
         let (timing, vel_scale) = GrooveTemplate::extract_from_onsets(&sample_onsets, 240);
-        assert!(timing[1] >= 140 && timing[1] <= 160, "expected ~150 permille swing, got {}", timing[1]);
+        assert!(
+            timing[1] >= 140 && timing[1] <= 160,
+            "expected ~150 permille swing, got {}",
+            timing[1]
+        );
         assert!(vel_scale[0] > vel_scale[1]);
     }
 }

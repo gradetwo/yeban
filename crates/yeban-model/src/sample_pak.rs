@@ -8,7 +8,7 @@
 //! - 索引表置于文件尾部并记录每个分片（chunk）的字节区间与 SHA-256 校验值，支持
 //!   HTTP `Range` 断点续传、分片校验以及按需下载单个乐器类别包。
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 use std::io::{Read, Seek, SeekFrom, Write};
 
 use serde::{Deserialize, Serialize};
@@ -439,7 +439,10 @@ impl<R: Read + Seek> SamplePakReader<R> {
     }
 
     /// 按逻辑相对路径随机读取单个采样（跳过每次读取时的 SHA-256 校验，适用于已通过 `verify_all_chunks` 的受信任采样包）。
-    pub fn read_by_path_unchecked(&mut self, relative_path: &str) -> Result<Vec<u8>, SamplePakError> {
+    pub fn read_by_path_unchecked(
+        &mut self,
+        relative_path: &str,
+    ) -> Result<Vec<u8>, SamplePakError> {
         let (offset, byte_len) = {
             let entry = self
                 .index
@@ -528,12 +531,12 @@ const fn align_padding(offset: u64, alignment: u64) -> u64 {
 }
 
 /// 基于内存切片或 `mmap` 映射的零拷贝 `.ybpak` 视图：
-/// 打开时仅解析一次索引并建立 `O(1)` 哈希表，后续读取直接返回借用切片 `&'a [u8]`（零系统调用、零堆分配）。
+/// 打开时仅解析一次索引并建立紧凑有序表（零逐节点堆分配，二分查找），后续读取直接返回借用切片 `&'a [u8]`（零系统调用、零堆分配）。
 pub struct SamplePakSliceView<'a> {
     data: &'a [u8],
     index: SamplePakIndex,
-    path_spans: HashMap<String, (usize, usize)>,
-    hash_spans: HashMap<AssetHash, (usize, usize)>,
+    path_spans: Box<[(String, (usize, usize))]>,
+    hash_spans: Box<[(AssetHash, (usize, usize))]>,
 }
 
 impl<'a> SamplePakSliceView<'a> {
@@ -572,8 +575,9 @@ impl<'a> SamplePakSliceView<'a> {
             serde_json::from_slice(&data[index_offset as usize..index_end as usize])
                 .map_err(|e| SamplePakError::CorruptIndex(e.to_string()))?;
 
-        let mut path_spans = HashMap::with_capacity(index.entries.len());
-        let mut hash_spans = HashMap::with_capacity(index.unique_blobs as usize);
+        // index.entries is a BTreeMap, so path_spans is already sorted by key.
+        let mut path_spans = Vec::with_capacity(index.entries.len());
+        let mut hash_spans = Vec::with_capacity(index.entries.len());
         for (path, entry) in &index.entries {
             let end = entry
                 .offset
@@ -586,15 +590,17 @@ impl<'a> SamplePakSliceView<'a> {
                 )));
             }
             let span = (entry.offset as usize, end as usize);
-            path_spans.insert(path.clone(), span);
-            hash_spans.entry(entry.sha256.clone()).or_insert(span);
+            path_spans.push((path.clone(), span));
+            hash_spans.push((entry.sha256.clone(), span));
         }
+        hash_spans.sort_unstable_by(|a, b| a.0.cmp(&b.0));
+        hash_spans.dedup_by(|a, b| a.0 == b.0);
 
         Ok(Self {
             data,
             index,
-            path_spans,
-            hash_spans,
+            path_spans: path_spans.into_boxed_slice(),
+            hash_spans: hash_spans.into_boxed_slice(),
         })
     }
 
@@ -604,17 +610,25 @@ impl<'a> SamplePakSliceView<'a> {
         &self.index
     }
 
-    /// 按逻辑相对路径以 `O(1)` 零拷贝获取采样切片（跳过逐次哈希校验）。
+    /// 按逻辑相对路径以 `O(log n)` 零拷贝获取采样切片（跳过逐次哈希校验）。
     #[must_use]
     pub fn slice_by_path(&self, relative_path: &str) -> Option<&'a [u8]> {
-        let &(start, end) = self.path_spans.get(relative_path)?;
+        let idx = self
+            .path_spans
+            .binary_search_by(|(k, _)| k.as_str().cmp(relative_path))
+            .ok()?;
+        let (start, end) = self.path_spans[idx].1;
         self.data.get(start..end)
     }
 
-    /// 按内容哈希（CAS）以 `O(1)` 零拷贝获取采样切片（跳过逐次哈希校验）。
+    /// 按内容哈希（CAS）以 `O(log n)` 零拷贝获取采样切片（跳过逐次哈希校验）。
     #[must_use]
     pub fn slice_by_hash(&self, hash: &AssetHash) -> Option<&'a [u8]> {
-        let &(start, end) = self.hash_spans.get(hash)?;
+        let idx = self
+            .hash_spans
+            .binary_search_by(|(k, _)| k.cmp(hash))
+            .ok()?;
+        let (start, end) = self.hash_spans[idx].1;
         self.data.get(start..end)
     }
 
@@ -625,9 +639,11 @@ impl<'a> SamplePakSliceView<'a> {
             .entries
             .get(relative_path)
             .ok_or_else(|| SamplePakError::NotFound(relative_path.to_owned()))?;
-        let &(start, end) = self
+        let (start, end) = self
             .path_spans
-            .get(relative_path)
+            .binary_search_by(|(k, _)| k.as_str().cmp(relative_path))
+            .ok()
+            .map(|idx| self.path_spans[idx].1)
             .ok_or_else(|| SamplePakError::NotFound(relative_path.to_owned()))?;
         let slice = self.data.get(start..end).ok_or_else(|| {
             SamplePakError::CorruptIndex(format!("entry `{relative_path}` span out of bounds"))
@@ -688,7 +704,10 @@ mod slice_view_tests {
             view.slice_by_path("kick/808_alias.wav"),
             Some(kick.as_slice())
         );
-        assert_eq!(view.slice_by_path("snare/tight.wav"), Some(snare.as_slice()));
+        assert_eq!(
+            view.slice_by_path("snare/tight.wav"),
+            Some(snare.as_slice())
+        );
         assert_eq!(
             view.slice_by_hash(&AssetHash::of_bytes(&snare)),
             Some(snare.as_slice())

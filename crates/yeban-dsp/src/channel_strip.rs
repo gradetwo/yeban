@@ -5,6 +5,7 @@ use crate::filter::LadderFilter;
 use crate::math::{clamp_or, db_to_gain, finite_or_zero, sanitise_sample_rate};
 use crate::meter::{dbfs, sanitize_sample};
 use crate::shaping::{Biquad, EqParams, ShapingEq};
+use crate::smoothing::ParamSmoother;
 
 /// 增益级（输入 / 输出）的**下界**（dB）。`-60 dB` ≈ 增益 `0.001`。
 pub const MIN_GAIN_DB: f32 = -60.0;
@@ -412,6 +413,10 @@ pub struct ChannelStrip {
     /// 输出硬上限的线性值（由 `ceiling_db` 换算）。
     ceiling_gain: f32,
     side_gain: f32,
+    /// 输入增益、输出增益与侧频增益的 τ ≈ 5 ms 实时平滑器。
+    input_gain_smooth: ParamSmoother,
+    output_gain_smooth: ParamSmoother,
+    side_gain_smooth: ParamSmoother,
     /// ② 低切级状态（左右各一份，理由同 `filter_l`：biquad 的状态是逐声道递推）。
     hpf_l: Biquad,
     /// ② 低切级状态，右声道。
@@ -827,12 +832,24 @@ impl ChannelStrip {
         }
         let mut ms_mid = Biquad::identity();
         configure_ms_mid(&mut ms_mid, sample_rate, params);
+        let input_gain = db_to_gain(params.input_gain_db);
+        let output_gain = db_to_gain(params.output_gain_db);
+        let side_gain = db_to_gain(params.ms_side_gain_db);
+        let mut input_gain_smooth = ParamSmoother::with_default_time(sample_rate);
+        input_gain_smooth.snap_to(input_gain);
+        let mut output_gain_smooth = ParamSmoother::with_default_time(sample_rate);
+        output_gain_smooth.snap_to(output_gain);
+        let mut side_gain_smooth = ParamSmoother::with_default_time(sample_rate);
+        side_gain_smooth.snap_to(side_gain);
         Self {
-            input_gain: db_to_gain(params.input_gain_db),
+            input_gain,
             idle_silent: true,
-            output_gain: db_to_gain(params.output_gain_db),
+            output_gain,
             ceiling_gain: db_to_gain(params.ceiling_db),
-            side_gain: db_to_gain(params.ms_side_gain_db),
+            side_gain,
+            input_gain_smooth,
+            output_gain_smooth,
+            side_gain_smooth,
             hpf_l,
             hpf_r,
             eq: ShapingEq::new(),
@@ -887,17 +904,33 @@ impl ChannelStrip {
         if params == self.params {
             return;
         }
+        let live = self.frames > 0 && !self.idle_silent;
         if params.input_gain_db != self.params.input_gain_db {
             self.input_gain = db_to_gain(params.input_gain_db);
+            if live {
+                self.input_gain_smooth.set_target(self.input_gain);
+            } else {
+                self.input_gain_smooth.snap_to(self.input_gain);
+            }
         }
         if params.output_gain_db != self.params.output_gain_db {
             self.output_gain = db_to_gain(params.output_gain_db);
+            if live {
+                self.output_gain_smooth.set_target(self.output_gain);
+            } else {
+                self.output_gain_smooth.snap_to(self.output_gain);
+            }
         }
         if params.ceiling_db != self.params.ceiling_db {
             self.ceiling_gain = db_to_gain(params.ceiling_db);
         }
         if params.ms_side_gain_db != self.params.ms_side_gain_db {
             self.side_gain = db_to_gain(params.ms_side_gain_db);
+            if live {
+                self.side_gain_smooth.set_target(self.side_gain);
+            } else {
+                self.side_gain_smooth.snap_to(self.side_gain);
+            }
         }
         if params.filter != self.params.filter {
             let (cutoff, resonance, drive) = (
@@ -980,7 +1013,6 @@ impl ChannelStrip {
         {
             configure_ms_mid(&mut self.ms_mid, self.sample_rate, params);
         }
-        let live = self.frames > 0 && !self.idle_silent;
         let fade_len = live_fade_frames(self.sample_rate);
         let inv_fade = 1.0 / fade_len as f32;
 
@@ -1043,9 +1075,15 @@ impl ChannelStrip {
         }
     }
 
-    /// 只换**输出增益的线性值**：一次标量赋值，⛔ 不重算任何系数。
+    /// 只换**输出增益的线性值**：实时音频流中经 τ ≈ 5 ms 平滑器过渡，⛔ 不重算任何滤波系数。
     pub fn set_output_gain(&mut self, gain: f32) {
+        let gain = if gain.is_finite() { gain } else { 1.0 };
         self.output_gain = gain;
+        if self.frames > 0 && !self.idle_silent {
+            self.output_gain_smooth.set_target(gain);
+        } else {
+            self.output_gain_smooth.snap_to(gain);
+        }
     }
 
     /// 此刻**实际生效**的输出增益线性值（自动化落点之后的那一份）。
@@ -1112,6 +1150,9 @@ impl ChannelStrip {
             self.side_width_hp2 = Biquad::identity();
         }
         configure_ms_mid(&mut self.ms_mid, sample_rate, self.params);
+        self.input_gain_smooth.set_sample_rate(sample_rate);
+        self.output_gain_smooth.set_sample_rate(sample_rate);
+        self.side_gain_smooth.set_sample_rate(sample_rate);
     }
 
     /// 清空**全部**状态与**全部**计量读数（EQ、滤波、压缩器、低切、动态 EQ、
@@ -1152,6 +1193,9 @@ impl ChannelStrip {
         self.out_mat_step = [0.0; 4];
         self.out_mat_target = mat;
         self.out_mat_fade_rem = 0;
+        self.input_gain_smooth.snap_to(self.input_gain);
+        self.output_gain_smooth.snap_to(self.output_gain);
+        self.side_gain_smooth.snap_to(self.side_gain);
     }
 
     /// 所有启用的有状态级是否均已衰减归零（满足时后续全零块可重入 `idle_silent` 快速路径）。
@@ -1183,6 +1227,9 @@ impl ChannelStrip {
             && self.width_fade_rem == 0
             && self.bass_mono_fade_rem == 0
             && self.out_mat_fade_rem == 0
+            && self.input_gain_smooth.is_settled()
+            && self.output_gain_smooth.is_settled()
+            && self.side_gain_smooth.is_settled()
     }
 
     /// 当前参数（已钳制后的副本）。
@@ -1295,17 +1342,29 @@ impl ChannelStrip {
     /// ① 单声道块级输入清洗 + 输入计量 + 输入增益（与逐帧 `observe_input(*s, *s)` 逐位一致）。
     #[inline]
     fn observe_input_mono_block(&mut self, samples: &mut [f32]) {
-        let input_gain = self.input_gain;
         let mut peak = self.input_peak;
         let mut ms = self.input_mean_square;
-        for slot in samples.iter_mut() {
-            let l = sanitize_sample(*slot);
-            let p = l.abs();
-            if p > peak {
-                peak = p;
+        if self.input_gain_smooth.is_settled() {
+            let input_gain = self.input_gain_smooth.value();
+            for slot in samples.iter_mut() {
+                let l = sanitize_sample(*slot);
+                let p = l.abs();
+                if p > peak {
+                    peak = p;
+                }
+                ms += f64::from(l * l);
+                *slot = l * input_gain;
             }
-            ms += f64::from(l * l);
-            *slot = l * input_gain;
+        } else {
+            for slot in samples.iter_mut() {
+                let l = sanitize_sample(*slot);
+                let p = l.abs();
+                if p > peak {
+                    peak = p;
+                }
+                ms += f64::from(l * l);
+                *slot = l * self.input_gain_smooth.process();
+            }
         }
         self.input_peak = peak;
         self.input_mean_square = ms;
@@ -1381,11 +1440,12 @@ impl ChannelStrip {
         };
         let mut out_peak = self.output_peak;
         let mut out_ms = self.output_mean_square;
-        if self.out_mat_fade_rem == 0 {
-            let output_gain = self.output_gain * if polarity_source { -1.0 } else { 1.0 };
+        if self.out_mat_fade_rem == 0 && self.output_gain_smooth.is_settled() {
+            let output_gain =
+                self.output_gain_smooth.value() * if polarity_source { -1.0 } else { 1.0 };
             for slot in samples.iter_mut() {
-                let l =
-                    finite_or_zero(*slot * output_gain).clamp(-self.ceiling_gain, self.ceiling_gain);
+                let l = finite_or_zero(*slot * output_gain)
+                    .clamp(-self.ceiling_gain, self.ceiling_gain);
                 let p = l.abs();
                 if p > out_peak {
                     out_peak = p;
@@ -1405,7 +1465,8 @@ impl ChannelStrip {
                     }
                 }
                 let mono_pol = self.out_mat_cur[0] + self.out_mat_cur[1];
-                let l = finite_or_zero(*slot * self.output_gain * mono_pol)
+                let og = self.output_gain_smooth.process();
+                let l = finite_or_zero(*slot * og * mono_pol)
                     .clamp(-self.ceiling_gain, self.ceiling_gain);
                 let p = l.abs();
                 if p > out_peak {
@@ -1422,19 +1483,34 @@ impl ChannelStrip {
     /// ① 块级输入清洗 + 输入计量 + 输入增益（与逐帧 `observe_input` + `* input_gain` 逐位一致）。
     #[inline]
     fn observe_input_block(&mut self, left: &mut [f32], right: &mut [f32]) {
-        let input_gain = self.input_gain;
         let mut peak = self.input_peak;
         let mut ms = self.input_mean_square;
-        for (l_slot, r_slot) in left.iter_mut().zip(right.iter_mut()) {
-            let l = sanitize_sample(*l_slot);
-            let r = sanitize_sample(*r_slot);
-            let p = l.abs().max(r.abs());
-            if p > peak {
-                peak = p;
+        if self.input_gain_smooth.is_settled() {
+            let input_gain = self.input_gain_smooth.value();
+            for (l_slot, r_slot) in left.iter_mut().zip(right.iter_mut()) {
+                let l = sanitize_sample(*l_slot);
+                let r = sanitize_sample(*r_slot);
+                let p = l.abs().max(r.abs());
+                if p > peak {
+                    peak = p;
+                }
+                ms += f64::from((l * l).max(r * r));
+                *l_slot = l * input_gain;
+                *r_slot = r * input_gain;
             }
-            ms += f64::from((l * l).max(r * r));
-            *l_slot = l * input_gain;
-            *r_slot = r * input_gain;
+        } else {
+            for (l_slot, r_slot) in left.iter_mut().zip(right.iter_mut()) {
+                let l = sanitize_sample(*l_slot);
+                let r = sanitize_sample(*r_slot);
+                let p = l.abs().max(r.abs());
+                if p > peak {
+                    peak = p;
+                }
+                ms += f64::from((l * l).max(r * r));
+                let g = self.input_gain_smooth.process();
+                *l_slot = l * g;
+                *r_slot = r * g;
+            }
         }
         self.input_peak = peak;
         self.input_mean_square = ms;
@@ -1528,7 +1604,9 @@ impl ChannelStrip {
                 if self.params.width_slope >= 18.0 {
                     self.side_width_lp2.process_mono_in_place(&mut side_lo, n);
                 }
-                let need_hp = self.params.width_bass_mono > 0.0 || self.bass_mono_cur > 0.0 || self.bass_mono_fade_rem > 0;
+                let need_hp = self.params.width_bass_mono > 0.0
+                    || self.bass_mono_cur > 0.0
+                    || self.bass_mono_fade_rem > 0;
                 if need_hp {
                     side_hi[..n].copy_from_slice(&side_raw[..n]);
                     self.side_width_hp.process_mono_in_place(&mut side_hi, n);
@@ -1585,15 +1663,26 @@ impl ChannelStrip {
                 }
             }
         }
-        if self.side_gain != 1.0 {
-            let side_gain = self.side_gain;
-            for (l_slot, r_slot) in left[..n].iter_mut().zip(&mut right[..n]) {
-                let l = *l_slot;
-                let r = *r_slot;
-                let mid = 0.5 * (l + r);
-                let side = 0.5 * (l - r) * side_gain;
-                *l_slot = mid + side;
-                *r_slot = mid - side;
+        if self.side_gain != 1.0 || !self.side_gain_smooth.is_settled() {
+            if self.side_gain_smooth.is_settled() {
+                let side_gain = self.side_gain_smooth.value();
+                for (l_slot, r_slot) in left[..n].iter_mut().zip(&mut right[..n]) {
+                    let l = *l_slot;
+                    let r = *r_slot;
+                    let mid = 0.5 * (l + r);
+                    let side = 0.5 * (l - r) * side_gain;
+                    *l_slot = mid + side;
+                    *r_slot = mid - side;
+                }
+            } else {
+                for (l_slot, r_slot) in left[..n].iter_mut().zip(&mut right[..n]) {
+                    let l = *l_slot;
+                    let r = *r_slot;
+                    let mid = 0.5 * (l + r);
+                    let side = 0.5 * (l - r) * self.side_gain_smooth.process();
+                    *l_slot = mid + side;
+                    *r_slot = mid - side;
+                }
             }
         }
         if self.params.ms_mid_gain_db != 0.0 {
@@ -1639,10 +1728,10 @@ impl ChannelStrip {
                 *r = m - side;
             }
         }
-        let output_gain = self.output_gain;
         let mut out_peak = self.output_peak;
         let mut out_ms = self.output_mean_square;
-        if self.out_mat_fade_rem == 0 {
+        if self.out_mat_fade_rem == 0 && self.output_gain_smooth.is_settled() {
+            let output_gain = self.output_gain_smooth.value();
             let (channel_l, channel_r) = self.params.output_channel_gains();
             let swap_lr = self.params.swap_lr;
             for (l_slot, r_slot) in left.iter_mut().zip(right.iter_mut()) {
@@ -1677,9 +1766,10 @@ impl ChannelStrip {
                 let src_l = *l_slot;
                 let src_r = *r_slot;
                 let m = self.out_mat_cur;
-                let l = finite_or_zero((src_l * m[0] + src_r * m[1]) * output_gain)
+                let og = self.output_gain_smooth.process();
+                let l = finite_or_zero((src_l * m[0] + src_r * m[1]) * og)
                     .clamp(-self.ceiling_gain, self.ceiling_gain);
-                let r = finite_or_zero((src_l * m[2] + src_r * m[3]) * output_gain)
+                let r = finite_or_zero((src_l * m[2] + src_r * m[3]) * og)
                     .clamp(-self.ceiling_gain, self.ceiling_gain);
                 let p = l.abs().max(r.abs());
                 if p > out_peak {
@@ -1741,7 +1831,7 @@ impl ChannelStrip {
             let end = start + n;
             for s in samples[start..end].iter_mut() {
                 let (mono, _) = self.observe_input(*s, *s);
-                *s = mono * self.input_gain;
+                *s = mono * self.input_gain_smooth.process();
             }
             if !self.params.hpf.is_bypassed() {
                 self.hpf_l
@@ -1842,11 +1932,12 @@ impl ChannelStrip {
             (mid + side, mid - side)
         };
 
-        let (l, r) = if self.side_gain == 1.0 {
+        let sg = self.side_gain_smooth.process();
+        let (l, r) = if sg == 1.0 {
             (l, r)
         } else {
             let mid = 0.5 * (l + r);
-            let side = 0.5 * (l - r) * self.side_gain;
+            let side = 0.5 * (l - r) * sg;
             (mid + side, mid - side)
         };
 
@@ -1856,10 +1947,9 @@ impl ChannelStrip {
 
         let (channel_l, channel_r) = self.params.output_channel_gains();
         let (l, r) = if self.params.swap_lr { (r, l) } else { (l, r) };
-        let l = finite_or_zero(l * self.output_gain * channel_l)
-            .clamp(-self.ceiling_gain, self.ceiling_gain);
-        let r = finite_or_zero(r * self.output_gain * channel_r)
-            .clamp(-self.ceiling_gain, self.ceiling_gain);
+        let og = self.output_gain_smooth.process();
+        let l = finite_or_zero(l * og * channel_l).clamp(-self.ceiling_gain, self.ceiling_gain);
+        let r = finite_or_zero(r * og * channel_r).clamp(-self.ceiling_gain, self.ceiling_gain);
 
         let peak = l.abs().max(r.abs());
         if peak > self.output_peak {
@@ -2671,6 +2761,41 @@ mod dyn_eq_stereo_and_q_tests {
         assert!(
             max_d2_after_warmup < 0.01,
             "expected click-free live transitions, got max_d2={max_d2_after_warmup}"
+        );
+    }
+
+    #[test]
+    fn live_gain_changes_smooth_without_step_click() {
+        let sr = 48_000.0;
+        let mut params = ChannelStripParams::DEFAULT;
+        params.eq_enabled = false;
+        params.filter_enabled = false;
+        params.compressor_enabled = false;
+        let mut strip = ChannelStrip::new(params, sr);
+        let mut l = vec![0.25f32; 512];
+        let mut r = vec![0.25f32; 512];
+        strip.process_stereo(&mut l, &mut r);
+
+        // 实时跳变输出增益 (+12 dB -> ~4.0x)
+        strip.set_output_gain(4.0);
+        let mut l2 = vec![0.25f32; 2048];
+        let mut r2 = vec![0.25f32; 2048];
+        strip.process_stereo(&mut l2, &mut r2);
+
+        // 首样本不得直接跳到 1.0，须由 τ≈5 ms 平滑过渡
+        assert!(l2[0] < 0.35, "first sample jumped too sharply: {}", l2[0]);
+        assert!(
+            (l2[2047] - 1.0).abs() < 1e-3,
+            "did not converge to target: {}",
+            l2[2047]
+        );
+        let max_step = l2
+            .windows(2)
+            .map(|w| (w[1] - w[0]).abs())
+            .fold(0.0f32, f32::max);
+        assert!(
+            max_step < 0.01,
+            "excessive per-sample gain jump: {max_step}"
         );
     }
 }

@@ -723,9 +723,21 @@ impl MultibandComp {
         let dry = 1.0 - mix;
         let solo = self.params.solo_band;
         let solo_target = [
-            if solo == 0 || solo == 1 { 1.0_f32 } else { 0.0_f32 },
-            if solo == 0 || solo == 2 { 1.0_f32 } else { 0.0_f32 },
-            if solo == 0 || solo == 3 { 1.0_f32 } else { 0.0_f32 },
+            if solo == 0 || solo == 1 {
+                1.0_f32
+            } else {
+                0.0_f32
+            },
+            if solo == 0 || solo == 2 {
+                1.0_f32
+            } else {
+                0.0_f32
+            },
+            if solo == 0 || solo == 3 {
+                1.0_f32
+            } else {
+                0.0_f32
+            },
         ];
         let mut solo_gain = self.solo_gain;
         let solo_step = self.solo_step;
