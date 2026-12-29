@@ -394,50 +394,11 @@ pub fn apply_scroll_view(ui: &MainWindow, view: &ViewState, viewport_width: f32,
     let single_selected_ulid: Option<slint::SharedString> = {
         use slint::Model as _;
         let selected_model = ui.get_selected_ulids();
-        let selected_count = selected_model.row_count();
-        let single = if selected_count == 1 {
+        if selected_model.row_count() == 1 {
             selected_model.row_data(0)
         } else {
             None
-        };
-        if selected_count == 0 {
-            let cur_note_sel = ui.get_note_selected();
-            if !update_model_in_place(&cur_note_sel, &indices, |c, _| !*c, |_| false) {
-                let flags = vec![false; indices.len()];
-                ui.set_note_selected(slint::ModelRc::new(slint::VecModel::from(flags)));
-            }
-        } else if selected_count > 16 {
-            let selected_set: std::collections::HashSet<slint::SharedString> =
-                selected_model.iter().collect();
-            if !update_model_in_place(
-                &ui.get_note_selected(),
-                &indices,
-                |c, &idx| *c == selected_set.contains(view.notes[idx].id.as_str()),
-                |&idx| selected_set.contains(view.notes[idx].id.as_str()),
-            ) {
-                let flags: Vec<bool> = indices
-                    .iter()
-                    .map(|&idx| selected_set.contains(view.notes[idx].id.as_str()))
-                    .collect();
-                ui.set_note_selected(slint::ModelRc::new(slint::VecModel::from(flags)));
-            }
-        } else {
-            let selected_ulids: Vec<slint::SharedString> = selected_model.iter().collect();
-            let is_selected = |id: &str| selected_ulids.iter().any(|s| s.as_str() == id);
-            if !update_model_in_place(
-                &ui.get_note_selected(),
-                &indices,
-                |c, &idx| *c == is_selected(view.notes[idx].id.as_str()),
-                |&idx| is_selected(view.notes[idx].id.as_str()),
-            ) {
-                let flags: Vec<bool> = indices
-                    .iter()
-                    .map(|&idx| is_selected(view.notes[idx].id.as_str()))
-                    .collect();
-                ui.set_note_selected(slint::ModelRc::new(slint::VecModel::from(flags)));
-            }
         }
-        single
     };
     let prev_scroll_x = ui.get_roll_scroll_x();
     let scroll_dx = left - prev_scroll_x.max(0.0);
@@ -458,6 +419,14 @@ pub fn apply_scroll_view(ui: &MainWindow, view: &ViewState, viewport_width: f32,
         tick_to_i32_saturating(max_tick),
         |v| ui.set_roll_max_tick(v),
     );
+    let labels_key = roll_note_labels_cache_key(view, current_language());
+    if apply_roll_note_rows_incremental(ui, view, &indices, left, roll_base, &labels_key) {
+        let text = selected_velocity_number_text(view, &indices, single_selected_ulid.as_deref());
+        if ui.get_velocity_number_text().as_str() != text {
+            ui.set_velocity_number_text(text.into());
+        }
+        return;
+    }
     let ulids_model = ui.get_note_ulids();
     let labels_model = ui.get_note_labels();
     let same_note_set = ulids_model.row_count() == indices.len()
@@ -584,6 +553,247 @@ pub fn apply_scroll_view(ui: &MainWindow, view: &ViewState, viewport_width: f32,
             ui.set_note_labels(strings(&labels));
         }
         ui.set_roll_note_labels_cache_key(labels_key.into());
+    }
+    publish_roll_selection_flags(ui, view, &indices);
+}
+
+fn roll_model_of<T: Clone + 'static>(model: &ModelRc<T>) -> Option<&VecModel<T>> {
+    slint::Model::as_any(model).downcast_ref::<VecModel<T>>()
+}
+
+fn roll_set_if_changed<T: PartialEq + Clone + 'static>(
+    model: &VecModel<T>,
+    row: usize,
+    next: T,
+) -> bool {
+    if model.row_data(row).as_ref() == Some(&next) {
+        return false;
+    }
+    model.set_row_data(row, next);
+    true
+}
+
+/// 按 noteId 增量更新卷帘音符模型：保留既有行索引，新增追加到末尾，
+/// 删除用末尾行交换填补后 pop，移动只改写该行字段；避免整片段重建导致
+/// 1000 音符 repeater 全部失效与整卷帘重绘（T-FIX-2020304）。
+fn apply_roll_note_rows_incremental(
+    ui: &MainWindow,
+    view: &ViewState,
+    indices: &[usize],
+    left: f32,
+    roll_base: u8,
+    labels_key: &str,
+) -> bool {
+    let ulids_model = ui.get_note_ulids();
+    let pos_model = ui.get_note_positions();
+    let width_model = ui.get_note_widths();
+    let y_model = ui.get_note_ys();
+    let vel_model = ui.get_note_velocities();
+    let selected_model = ui.get_note_selected();
+    let micro_model = ui.get_note_has_micro_timing();
+    let labels_model = ui.get_note_labels();
+    let Some(ulids) = roll_model_of(&ulids_model) else {
+        return false;
+    };
+    let Some(pos) = roll_model_of(&pos_model) else {
+        return false;
+    };
+    let Some(widths) = roll_model_of(&width_model) else {
+        return false;
+    };
+    let Some(ys) = roll_model_of(&y_model) else {
+        return false;
+    };
+    let Some(vels) = roll_model_of(&vel_model) else {
+        return false;
+    };
+    let Some(selected_flags) = roll_model_of(&selected_model) else {
+        return false;
+    };
+    let Some(micros) = roll_model_of(&micro_model) else {
+        return false;
+    };
+    let Some(labels) = roll_model_of(&labels_model) else {
+        return false;
+    };
+    let old_len = ulids.row_count();
+    if old_len == 0
+        || pos.row_count() != old_len
+        || widths.row_count() != old_len
+        || ys.row_count() != old_len
+        || vels.row_count() != old_len
+        || selected_flags.row_count() != old_len
+        || micros.row_count() != old_len
+        || labels.row_count() != old_len
+    {
+        return false;
+    }
+    let mut new_by_id: std::collections::BTreeMap<&str, usize> = std::collections::BTreeMap::new();
+    for &idx in indices {
+        new_by_id.insert(view.notes[idx].id.as_str(), idx);
+    }
+    let mut current_ids: Vec<String> = (0..old_len)
+        .filter_map(|i| ulids.row_data(i).map(|s| s.to_string()))
+        .collect();
+    if current_ids.len() != old_len {
+        return false;
+    }
+    // 删除：末尾行搬到空洞再 pop，后续行索引不变。
+    let mut row = 0;
+    while row < current_ids.len() {
+        if new_by_id.contains_key(current_ids[row].as_str()) {
+            row += 1;
+            continue;
+        }
+        let len = current_ids.len();
+        let last = len - 1;
+        if row != last {
+            let Some(last_ulid) = ulids.row_data(last) else {
+                return false;
+            };
+            let Some(p) = pos.row_data(last) else {
+                return false;
+            };
+            let Some(w) = widths.row_data(last) else {
+                return false;
+            };
+            let Some(y) = ys.row_data(last) else {
+                return false;
+            };
+            let Some(v) = vels.row_data(last) else {
+                return false;
+            };
+            let Some(s) = selected_flags.row_data(last) else {
+                return false;
+            };
+            let Some(m) = micros.row_data(last) else {
+                return false;
+            };
+            let Some(l) = labels.row_data(last) else {
+                return false;
+            };
+            ulids.set_row_data(row, last_ulid);
+            pos.set_row_data(row, p);
+            widths.set_row_data(row, w);
+            ys.set_row_data(row, y);
+            vels.set_row_data(row, v);
+            selected_flags.set_row_data(row, s);
+            micros.set_row_data(row, m);
+            labels.set_row_data(row, l);
+            current_ids[row] = current_ids[last].clone();
+        }
+        ulids.remove(last);
+        pos.remove(last);
+        widths.remove(last);
+        ys.remove(last);
+        vels.remove(last);
+        selected_flags.remove(last);
+        micros.remove(last);
+        labels.remove(last);
+        current_ids.pop();
+    }
+    let selected_ulids: std::collections::BTreeSet<String> = ui
+        .get_selected_ulids()
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
+    let grid = view.timecode_grid();
+    let lang = current_language();
+    let make_row = |idx: usize| {
+        let note = &view.notes[idx];
+        (
+            SharedString::from(note.id.as_str()),
+            note.x - left,
+            note.width,
+            view.note_y_with_base(idx, roll_base),
+            note.velocity_normalized,
+            selected_ulids.contains(note.id.as_str()),
+            note.has_micro_timing,
+            SharedString::from(crate::bridge::note_accessible_label_in(
+                note.pitch,
+                note.start_tick,
+                note.duration_ticks,
+                grid,
+                lang,
+            )),
+        )
+    };
+    // 新增：追加到末尾，不扰动既有行。
+    let existing: std::collections::BTreeSet<String> = current_ids.iter().cloned().collect();
+    for &idx in indices {
+        if existing.contains(view.notes[idx].id.as_str()) {
+            continue;
+        }
+        let (id, x, w, y, v, s, m, l) = make_row(idx);
+        let len = ulids.row_count();
+        ulids.insert(len, id);
+        pos.insert(len, x);
+        widths.insert(len, w);
+        ys.insert(len, y);
+        vels.insert(len, v);
+        selected_flags.insert(len, s);
+        micros.insert(len, m);
+        labels.insert(len, l);
+        current_ids.push(view.notes[idx].id.as_str().to_owned());
+    }
+    // 移动/改力度/改选择：只改写发生变化的行（字段比较后 set_row_data）。
+    for (row, id) in current_ids.iter().enumerate() {
+        let Some(&idx) = new_by_id.get(id.as_str()) else {
+            return false;
+        };
+        let (_, x, w, y, v, s, m, l) = make_row(idx);
+        roll_set_if_changed(pos, row, x);
+        roll_set_if_changed(widths, row, w);
+        roll_set_if_changed(ys, row, y);
+        roll_set_if_changed(vels, row, v);
+        roll_set_if_changed(selected_flags, row, s);
+        roll_set_if_changed(micros, row, m);
+        roll_set_if_changed(labels, row, l);
+    }
+    if ui.get_roll_note_labels_cache_key().as_str() != labels_key {
+        ui.set_roll_note_labels_cache_key(labels_key.into());
+    }
+    true
+}
+
+fn publish_roll_selection_flags(ui: &MainWindow, view: &ViewState, indices: &[usize]) {
+    use slint::Model as _;
+    let selected_model = ui.get_selected_ulids();
+    let selected_count = selected_model.row_count();
+    let cur = ui.get_note_selected();
+    if selected_count == 0 {
+        if !update_model_in_place(&cur, indices, |c, _| !*c, |_| false) {
+            ui.set_note_selected(ModelRc::new(VecModel::from(vec![false; indices.len()])));
+        }
+    } else if selected_count > 16 {
+        let selected_set: std::collections::HashSet<SharedString> = selected_model.iter().collect();
+        if !update_model_in_place(
+            &cur,
+            indices,
+            |c, &idx| *c == selected_set.contains(view.notes[idx].id.as_str()),
+            |&idx| selected_set.contains(view.notes[idx].id.as_str()),
+        ) {
+            let flags: Vec<bool> = indices
+                .iter()
+                .map(|&idx| selected_set.contains(view.notes[idx].id.as_str()))
+                .collect();
+            ui.set_note_selected(ModelRc::new(VecModel::from(flags)));
+        }
+    } else {
+        let selected_ulids: Vec<SharedString> = selected_model.iter().collect();
+        let is_selected = |id: &str| selected_ulids.iter().any(|s| s.as_str() == id);
+        if !update_model_in_place(
+            &cur,
+            indices,
+            |c, &idx| *c == is_selected(view.notes[idx].id.as_str()),
+            |&idx| is_selected(view.notes[idx].id.as_str()),
+        ) {
+            let flags: Vec<bool> = indices
+                .iter()
+                .map(|&idx| is_selected(view.notes[idx].id.as_str()))
+                .collect();
+            ui.set_note_selected(ModelRc::new(VecModel::from(flags)));
+        }
     }
 }
 
