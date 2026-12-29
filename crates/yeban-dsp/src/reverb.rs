@@ -502,6 +502,16 @@ pub struct Reverb {
     pre: [Vec<f32>; 2],
     pre_len: usize,
     pre_index: usize,
+    /// 预延迟当前生效抽头长度（帧），平滑过渡期间与目标 `pre_len` 区分。
+    active_pre_len: usize,
+    /// 预延迟上一次生效抽头长度（帧），用于实时调制时无爆音交叉淡化。
+    prev_pre_len: usize,
+    /// 预延迟交叉淡化当前步进（帧）。
+    pre_xfade_pos: usize,
+    /// 预延迟交叉淡化总长（0 表示未处于过渡态）。
+    pre_xfade_len: usize,
+    /// 按采样率标定的预延迟交叉淡化时长（~2.5 ms）。
+    pre_xfade_total: usize,
     sample_rate: f32,
     sr_scale: f32,
     params: ReverbParams,
@@ -574,6 +584,11 @@ impl Reverb {
             pre: [Vec::new(), Vec::new()],
             pre_len: 1,
             pre_index: 0,
+            active_pre_len: 1,
+            prev_pre_len: 1,
+            pre_xfade_pos: 0,
+            pre_xfade_len: 0,
+            pre_xfade_total: 120,
             sample_rate: crate::DEFAULT_SAMPLE_RATE_F32,
             sr_scale: 1.0,
             params: ReverbParams {
@@ -624,6 +639,14 @@ impl Reverb {
         let predelay_capacity = predelay_capacity_frames(sample_rate);
         self.pre_len =
             predelay_frames(self.params.predelay, sample_rate).clamp(1, predelay_capacity);
+        self.active_pre_len = self.pre_len;
+        self.prev_pre_len = self.pre_len;
+        self.pre_xfade_pos = 0;
+        self.pre_xfade_len = 0;
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        {
+            self.pre_xfade_total = ((0.0025 * sample_rate).round() as usize).clamp(16, 1024);
+        }
         if self.pre[0].len() != predelay_capacity {
             self.pre = [vec![0.0; predelay_capacity], vec![0.0; predelay_capacity]];
         } else {
@@ -754,15 +777,17 @@ impl Reverb {
             self.apply_gain_model();
         }
         if self.configured {
-            // 缓冲已在 set_sample_rate 按当前采样率定容，此处只改逻辑长度，零分配。
+            // 缓冲已在 set_sample_rate 按当前采样率定容为连续环形写缓冲，此处仅更新目标抽头长度，不清空历史且零分配。
             let wanted = predelay_frames(params.predelay, self.sample_rate)
                 .clamp(1, predelay_capacity_frames(self.sample_rate));
             if wanted != self.pre_len {
-                for line in &mut self.pre {
-                    line.fill(0.0);
-                }
-                self.pre_index = 0;
                 self.pre_len = wanted;
+                if self.idle_silent {
+                    self.active_pre_len = wanted;
+                    self.prev_pre_len = wanted;
+                    self.pre_xfade_pos = 0;
+                    self.pre_xfade_len = 0;
+                }
             }
         }
     }
@@ -846,6 +871,10 @@ impl Reverb {
             line.fill(0.0);
         }
         self.pre_index = 0;
+        self.active_pre_len = self.pre_len;
+        self.prev_pre_len = self.pre_len;
+        self.pre_xfade_pos = 0;
+        self.pre_xfade_len = 0;
         self.duck_env = 0.0;
         self.gate_env = 0.0;
         self.gate_hold_samples = 0;
@@ -961,42 +990,105 @@ impl Reverb {
                 self.gate_hold_samples = g_hold;
             }
 
-            let pre_len = self.pre_len;
-            let mut pre_idx = self.pre_index;
+            let cap = self.pre[0].len();
+            let target_pre = self.pre_len.clamp(1, cap);
+            let mut pre_idx = self.pre_index % cap;
+            let mut active_pre = self.active_pre_len.clamp(1, cap);
+            let mut prev_pre = self.prev_pre_len.clamp(1, cap);
+            let mut xfade_pos = self.pre_xfade_pos;
+            let mut xfade_len = self.pre_xfade_len;
+            let xfade_total = self.pre_xfade_total.max(1);
             let hpf_c = self.wet_hpf_coeff;
             let mut hpf_x1 = self.wet_hpf_x1;
             let mut hpf_y1 = self.wet_hpf_y1;
-            let mut off = 0;
-            while off < n {
-                let seg = (pre_len - pre_idx).min(n - off);
-                let (pre_l_all, pre_r_all) = self.pre.split_at_mut(1);
-                let pl = &mut pre_l_all[0][pre_idx..pre_idx + seg];
-                let pr = &mut pre_r_all[0][pre_idx..pre_idx + seg];
-                let ls = &mut l_chunk[off..off + seg];
-                let rs = &mut r_chunk[off..off + seg];
-                let mi = &mut mono_in[off..off + seg];
-                for i in 0..seg {
-                    let l = finite_or_zero(ls[i]);
-                    let r = finite_or_zero(rs[i]);
-                    ls[i] = l;
-                    rs[i] = r;
-                    let dl = pl[i];
-                    let dr = pr[i];
-                    pl[i] = l;
-                    pr[i] = r;
+            let (pre_l_all, pre_r_all) = self.pre.split_at_mut(1);
+            let pre_l = &mut pre_l_all[0];
+            let pre_r = &mut pre_r_all[0];
+            if xfade_len == 0 && active_pre == target_pre {
+                let mut read_idx = if pre_idx >= active_pre {
+                    pre_idx - active_pre
+                } else {
+                    pre_idx + cap - active_pre
+                };
+                for i in 0..n {
+                    let l = finite_or_zero(l_chunk[i]);
+                    let r = finite_or_zero(r_chunk[i]);
+                    l_chunk[i] = l;
+                    r_chunk[i] = r;
+                    let dl = pre_l[read_idx];
+                    let dr = pre_r[read_idx];
+                    pre_l[pre_idx] = l;
+                    pre_r[pre_idx] = r;
+                    pre_idx += 1;
+                    if pre_idx == cap {
+                        pre_idx = 0;
+                    }
+                    read_idx += 1;
+                    if read_idx == cap {
+                        read_idx = 0;
+                    }
                     let raw = (dl + dr) * 0.5 * 0.015;
                     let hp = hpf_c * (hpf_y1 + raw - hpf_x1);
                     hpf_x1 = raw;
                     hpf_y1 = if hp.abs() < 1.0e-20 { 0.0 } else { hp };
-                    mi[i] = hpf_y1;
+                    mono_in[i] = hpf_y1;
                 }
-                pre_idx += seg;
-                if pre_idx >= pre_len {
-                    pre_idx = 0;
+            } else {
+                for i in 0..n {
+                    if xfade_len == 0 && active_pre != target_pre {
+                        prev_pre = active_pre;
+                        active_pre = target_pre;
+                        xfade_pos = 0;
+                        xfade_len = xfade_total;
+                    }
+                    let l = finite_or_zero(l_chunk[i]);
+                    let r = finite_or_zero(r_chunk[i]);
+                    l_chunk[i] = l;
+                    r_chunk[i] = r;
+                    let r_new = if pre_idx >= active_pre {
+                        pre_idx - active_pre
+                    } else {
+                        pre_idx + cap - active_pre
+                    };
+                    let (dl, dr) = if xfade_len > 0 {
+                        let r_old = if pre_idx >= prev_pre {
+                            pre_idx - prev_pre
+                        } else {
+                            pre_idx + cap - prev_pre
+                        };
+                        xfade_pos += 1;
+                        let u = xfade_pos as f32 / xfade_len as f32;
+                        let w = u * u * (3.0 - 2.0 * u);
+                        let inv_w = 1.0 - w;
+                        let out_l = pre_l[r_old] * inv_w + pre_l[r_new] * w;
+                        let out_r = pre_r[r_old] * inv_w + pre_r[r_new] * w;
+                        if xfade_pos >= xfade_len {
+                            xfade_len = 0;
+                            xfade_pos = 0;
+                            prev_pre = active_pre;
+                        }
+                        (out_l, out_r)
+                    } else {
+                        (pre_l[r_new], pre_r[r_new])
+                    };
+                    pre_l[pre_idx] = l;
+                    pre_r[pre_idx] = r;
+                    pre_idx += 1;
+                    if pre_idx == cap {
+                        pre_idx = 0;
+                    }
+                    let raw = (dl + dr) * 0.5 * 0.015;
+                    let hp = hpf_c * (hpf_y1 + raw - hpf_x1);
+                    hpf_x1 = raw;
+                    hpf_y1 = if hp.abs() < 1.0e-20 { 0.0 } else { hp };
+                    mono_in[i] = hpf_y1;
                 }
-                off += seg;
             }
             self.pre_index = pre_idx;
+            self.active_pre_len = active_pre;
+            self.prev_pre_len = prev_pre;
+            self.pre_xfade_pos = xfade_pos;
+            self.pre_xfade_len = xfade_len;
             self.wet_hpf_x1 = hpf_x1;
             self.wet_hpf_y1 = hpf_y1;
 
@@ -1296,6 +1388,86 @@ mod tests {
         assert_eq!(reverb.pre_len, 19_200);
         reverb.set_sample_rate(96_000.0);
         assert_eq!(reverb.pre_len, 9_600);
+    }
+
+    /// 实时连续调制 predelay 时，不得清空预延迟缓冲造成湿声能量塌陷或爆音。
+    #[test]
+    fn live_predelay_sweep_preserves_wet_energy_without_dropout() {
+        let sr = 48_000.0_f32;
+        let mut rev = Reverb::new();
+        rev.set_sample_rate(sr);
+        let mut params = ReverbParams {
+            kind: ReverbKind::Hall,
+            decay_s: 1.5,
+            damp: 0.35,
+            mix: 1.0,
+            width: 0.9,
+            predelay: 0.010,
+            ..ReverbParams::default()
+        };
+        rev.set_params(params);
+
+        let block = 128usize;
+        let mut l = vec![0.0_f32; block];
+        let mut r = vec![0.0_f32; block];
+        let freqs = [220.0_f32, 277.18, 329.63, 440.0, 587.33];
+        let mut phases = [0.0_f32; 5];
+        let incs = freqs.map(|f| core::f32::consts::TAU * f / sr);
+        let mut next_sample = || -> f32 {
+            let mut sum = 0.0_f32;
+            for k in 0..5 {
+                sum += libm::sinf(phases[k]);
+                phases[k] += incs[k];
+            }
+            sum * 0.08
+        };
+
+        // 预热 0.5 s 稳态混响尾
+        let mut steady_sq = 0.0_f64;
+        let mut steady_n = 0usize;
+        for b in 0..188 {
+            for i in 0..block {
+                let s = next_sample();
+                l[i] = s;
+                r[i] = s;
+            }
+            rev.process(&mut l, &mut r);
+            if b >= 94 {
+                for &v in &l {
+                    steady_sq += f64::from(v) * f64::from(v);
+                }
+                steady_n += block;
+            }
+        }
+        let steady_rms = (steady_sq / steady_n as f64).sqrt();
+
+        // 连续 0.5 s 每块扫频 predelay (0.005s -> 0.060s)
+        let mut sweep_sq = 0.0_f64;
+        let mut sweep_n = 0usize;
+        for b in 0..188 {
+            let t = b as f32 / 187.0;
+            params.predelay = 0.005 + 0.055 * t;
+            rev.set_params(params);
+            for i in 0..block {
+                let s = next_sample();
+                l[i] = s;
+                r[i] = s;
+            }
+            rev.process(&mut l, &mut r);
+            for &v in l.iter().chain(r.iter()) {
+                assert!(v.is_finite(), "live predelay sweep emitted non-finite");
+            }
+            for &v in &l {
+                sweep_sq += f64::from(v) * f64::from(v);
+            }
+            sweep_n += block;
+        }
+        let sweep_rms = (sweep_sq / sweep_n as f64).sqrt();
+        let drop_db = 20.0 * (sweep_rms / steady_rms.max(1e-12)).log10();
+        assert!(
+            drop_db > -2.5,
+            "live predelay sweep wet RMS dropped too much: steady={steady_rms:.5} sweep={sweep_rms:.5} drop={drop_db:.2} dB"
+        );
     }
 
     #[test]

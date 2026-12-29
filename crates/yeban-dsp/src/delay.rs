@@ -9,8 +9,8 @@ pub const MAX_DELAY_SECONDS: f32 = 2.0;
 /// 延迟线长度的硬上限，免得 192 kHz 宿主每声道占 1.5 MB。
 const MAX_DELAY_SAMPLES: usize = 192_000;
 
-/// 延迟时间变化的一极点系数（≈20 ms @48 kHz）。
-const TIME_SLEW: f32 = 0.0008;
+/// 延迟时间滑行的一阶时间常数（秒，约 26 ms，按采样率自适应换算）。
+const TIME_SLEW_TAU_S: f32 = 0.026;
 
 /// 反馈低通的范围下限：1.0 = 全开，[`DAMP_MIN`] = 重阻尼。
 const DAMP_MIN: f32 = 0.05;
@@ -68,6 +68,8 @@ pub struct Delay {
     hpf_state: [f32; 2],
     /// 反馈高通的一极点系数（由 `sample_rate` 与 `FEEDBACK_HPF_HZ` 导出）。
     hpf_coeff: f32,
+    /// 延迟时间滑行的一极点系数（由 `sample_rate` 与 `TIME_SLEW_TAU_S` 导出）。
+    time_slew: f32,
     index: usize,
     /// 当前（已滑行的）与目标的延迟量，单位样本。
     samples: f32,
@@ -91,6 +93,7 @@ impl Delay {
             damp_state: [0.0; 2],
             hpf_state: [0.0; 2],
             hpf_coeff: 0.0156, // ~120 Hz @ 48 kHz
+            time_slew: 0.0008, // ~26 ms @ 48 kHz
             index: 0,
             samples: 0.0,
             target: 0.0,
@@ -121,6 +124,7 @@ impl Delay {
         self.hpf_coeff = (1.0
             - libm::expf(-core::f32::consts::TAU * FEEDBACK_HPF_HZ / sample_rate))
         .clamp(1e-5, 0.5);
+        self.time_slew = (1.0 - libm::expf(-1.0 / (TIME_SLEW_TAU_S * sample_rate))).clamp(1e-5, 0.5);
         self.ready = true;
         self.idle_silent = true;
     }
@@ -324,6 +328,7 @@ impl Delay {
 
         let mut samples = self.samples;
         let target = self.target;
+        let time_slew = self.time_slew;
         for (dry_l, dry_r) in left.iter_mut().zip(right.iter_mut()) {
             let input_l = finite_or_zero(*dry_l);
             let input_r = finite_or_zero(*dry_r);
@@ -379,7 +384,10 @@ impl Delay {
             if index == len {
                 index = 0;
             }
-            samples += (target - samples) * TIME_SLEW;
+            samples += (target - samples) * time_slew;
+        }
+        if (target - samples).abs() < 1e-4 {
+            samples = target;
         }
         self.index = index;
         self.samples = samples;
@@ -572,5 +580,50 @@ mod tests {
             ..base
         });
         assert!(l.iter().chain(r.iter()).all(|v| v.abs() <= ceil + 1e-5));
+    }
+
+    #[test]
+    fn time_slew_is_consistent_across_sample_rates() {
+        let measure_progress = |sr: f32| -> f32 {
+            let mut delay = Delay::new();
+            delay.configure(sr);
+            let mut l = vec![0.1_f32; 64];
+            let mut r = vec![0.1_f32; 64];
+            let p1 = DelayParams {
+                time_s: 0.10,
+                feedback: 0.0,
+                mix: 0.5,
+                damp: 0.0,
+                ping_pong: false,
+                output_db: 0.0,
+                ceiling_db: 0.0,
+            };
+            delay.process(p1, &mut l, &mut r);
+            let start = delay.samples;
+            let frames_one_tau = (super::TIME_SLEW_TAU_S * sr).round() as usize;
+            let mut l2 = vec![0.1_f32; frames_one_tau];
+            let mut r2 = vec![0.1_f32; frames_one_tau];
+            let p2 = DelayParams {
+                time_s: 0.30,
+                ..p1
+            };
+            delay.process(p2, &mut l2, &mut r2);
+            (delay.samples - start) / (delay.target - start)
+        };
+        let prog_48k = measure_progress(48_000.0);
+        let prog_192k = measure_progress(192_000.0);
+        let expected = 1.0 - (-1.0_f32).exp();
+        assert!(
+            (prog_48k - expected).abs() < 0.02,
+            "48 kHz progress {prog_48k:.4} != {expected:.4}"
+        );
+        assert!(
+            (prog_192k - expected).abs() < 0.02,
+            "192 kHz progress {prog_192k:.4} != {expected:.4}"
+        );
+        assert!(
+            (prog_48k - prog_192k).abs() < 0.01,
+            "slew mismatch across sample rates: 48k={prog_48k:.4} vs 192k={prog_192k:.4}"
+        );
     }
 }
