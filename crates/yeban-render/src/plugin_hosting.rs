@@ -123,6 +123,30 @@ pub fn not_executed_label(
     )
 }
 
+/// 主总线轨上未执行的外置插件收据行（与 `render_master` 同一口径/原因）。
+#[must_use]
+pub fn unexecuted_master_bus_labels(track: &TrackV3) -> Vec<String> {
+    track
+        .devices
+        .iter()
+        .filter(|device| {
+            !device.bypassed
+                && matches!(
+                    device.kind,
+                    DeviceKind::ExternalInstrument | DeviceKind::ExternalEffect
+                )
+        })
+        .map(|device| {
+            not_executed_label(
+                &track.name,
+                &device.name,
+                device.kind,
+                "master-bus-external-plugin-unhosted",
+            )
+        })
+        .collect()
+}
+
 /// 设备种类的收据词：外置乐器 ⇒ `乐器`，外置效果器 ⇒ `效果器`。
 const fn kind_label(kind: DeviceKind) -> &'static str {
     match kind {

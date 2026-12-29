@@ -941,7 +941,7 @@ const RENDER_MASTER_PARAMS: &[ParamSpec] = &[
         "tailSeconds",
         "number",
         false,
-        "额外尾音延展时长 (秒, 0..=30)。加在主渲染时长之后，避免截断混响/延迟/释放尾音 [P0-3]",
+        "额外尾音延展时长 (秒, 0..=30)。加在主渲染时长之后，避免截断混响/延迟/释放尾音 [P0-3]。非零值与 startTick/endTick 部分渲染区间同给 ⇒ InvalidParameterRange（不能静默越过 endTick；要留尾请把 endTick 后移）",
     ),
     param(
         "preRollSeconds",
@@ -2037,7 +2037,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         spec_id: "MCP-TOOL-EXT-DIAGNOSTICS",
         name: "yeban_export_diagnostics",
         category: ToolCategory::Edit,
-        summary: "把调试信息与相关文件采集并导出成 zip 诊断包 (人工触发, 供复现排查)",
+        summary: "导出诊断包；setProjectConfig 工程配置：exportEnd 三档 lastNote/marker/fixedDuration（marker 用 endMarkerName 匹配播放标记/段落名，fixedDuration 用 endDurationSeconds）",
         scope: Scope::AppAdmin,
         side_effect: SideEffect::Disk,
         params: &[
@@ -2143,7 +2143,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "setProjectConfig",
                 "object",
                 false,
-                "REQ-03 / REQ-04 / REQ-11：写入工程级配置 `{ exportEnd?, sfzDefaultAmpVeltrack?, masterInputTrimDb?, masterAutoHeadroomPeakDb? }`（传 null 清除对应项；非法值返回结构化 InvalidParameterRange 错误且不改工程）",
+                "exportEnd marker endMarkerName 工程级配置（REQ-03 / REQ-04 / REQ-11）：写入 `{ exportEnd?, sfzDefaultAmpVeltrack?, masterInputTrimDb?, masterAutoHeadroomPeakDb? }`（传 null 清除对应项）。`exportEnd` 支持三档 `endMode`: `lastNote` / `marker` / `fixedDuration`，配套字段 `endMarkerName`（marker 档：匹配播放标记 label/id 或曲式段落名/id，段落取末端 endTick；设置时校验名称存在，查 marker 可用 yeban_query_project 的 `fields:[\"markers\"]`）、`endDurationSeconds`（fixedDuration 必填正数）、`endPaddingSeconds`（尾部填充秒数）。`masterAutoHeadroomPeakDb` 合法域与 render 参数 `autoHeadroomPeakDb` 一致为 -24..=12 dBFS。非法值返回结构化 InvalidParameterRange 错误且不改工程",
             ),
         ],
         errors: &[ErrorCode::IoError, ErrorCode::InvalidParameterRange],

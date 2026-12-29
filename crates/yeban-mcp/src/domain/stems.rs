@@ -682,8 +682,11 @@ pub struct StemBatch {
     pub missing_track_ids: Vec<EntityId>,
     /// 本批分轨中实际执行过的外部插件（`ISS-MXWFMNKB-EA7B6A`）。
     pub plugins_executed: Vec<String>,
-    /// 本批分轨中未能执行的外部插件（`ISS-MXWFMNKB-EA7B6A`）。
+    /// 本批分轨中未能执行的外部插件（`ISS-MXWFMNKB-EA7B6A`）：逐轨归属 +
+    /// Master 轨未执行外部插件（`ISS-MY7Y9FRU-9B18F9`）。
     pub plugins_not_executed: Vec<String>,
+    /// 本批实际施加的 headroom / trim 披露（`ISS-MY7YT7CD-EA0DE4`）。
+    pub headroom_disclosure: Value,
 }
 
 impl StemBatch {
@@ -765,6 +768,7 @@ impl StemBatch {
             value["pluginsExecuted"] = json!(self.plugins_executed);
         }
         value["pluginsNotExecuted"] = json!(self.plugins_not_executed);
+        value["headroomCalibration"] = self.headroom_disclosure.clone();
         insert_durability_warnings(&mut value, durability_warnings);
         insert_strip_warnings(&mut value, &self.strip_warnings);
         if self.cancelled {
@@ -826,6 +830,10 @@ impl StemBatch {
             "pluginsNotExecuted".to_owned(),
             json!(self.plugins_not_executed),
         );
+        map.insert(
+            "headroomCalibration".to_owned(),
+            self.headroom_disclosure.clone(),
+        );
         let mut value = Value::Object(map);
         insert_strip_warnings(&mut value, &self.strip_warnings);
         value
@@ -878,6 +886,10 @@ impl StemBatch {
         map.insert(
             "pluginsNotExecuted".to_owned(),
             json!(self.plugins_not_executed),
+        );
+        map.insert(
+            "headroomCalibration".to_owned(),
+            self.headroom_disclosure.clone(),
         );
         map.insert(
             "frozenTracks".to_owned(),
@@ -1314,6 +1326,7 @@ pub fn export_streaming_with_progress_cancellable(
     if cancel.is_some_and(|token| token.load(Ordering::SeqCst)) {
         let missing = missing_ids_for_cancel(project, request);
         return Ok(cancelled_batch(
+            project,
             request,
             Vec::new(),
             Vec::new(),
@@ -1363,6 +1376,7 @@ fn missing_ids_for_cancel(project: &YebanProjectV1, request: &StemRequest) -> Ve
 /// 取消时本批无任何分轨落盘，调用方应传空 `stems` 与全部计划轨作 `missing`）。
 #[allow(clippy::too_many_arguments)]
 fn cancelled_batch(
+    project: &YebanProjectV1,
     request: &StemRequest,
     stems: Vec<StemRow>,
     skipped: Vec<SkippedTrack>,
@@ -1388,6 +1402,7 @@ fn cancelled_batch(
         missing_track_ids,
         plugins_executed: Vec::new(),
         plugins_not_executed: Vec::new(),
+        headroom_disclosure: headroom_disclosure(project, None),
     }
 }
 
@@ -1567,6 +1582,7 @@ fn export_with_sink(
         Ok(basis) => basis,
         Err(fault) if fault.is_render_cancelled() => {
             return Ok(cancelled_batch(
+                project,
                 request,
                 Vec::new(),
                 Vec::new(),
@@ -1714,6 +1730,7 @@ fn export_with_sink(
     let strip_warnings = strip_warnings_for_project(project, &planned_ids);
     if is_cancelled(cancel) {
         return Ok(cancelled_batch(
+            project,
             request,
             Vec::new(),
             skipped,
@@ -1861,6 +1878,7 @@ fn export_with_sink(
             .filter(|e| e.kind == RoutingKind::Sidechain)
             .map(|e| e.source_node)
             .collect();
+        let relevant_tracks = stem_relevant_track_ids(project, track_id, kind, &sidechain_sources);
         match kind {
             StemKind::Source => {
                 for &node in &source_nodes {
@@ -1915,6 +1933,11 @@ fn export_with_sink(
                 });
             }
         }
+        for (&node, track) in stem_project.tracks.iter_mut() {
+            if !relevant_tracks.contains(&node) {
+                track.devices.clear();
+            }
+        }
         let stem_request = stem_render_request(
             &stem_project,
             Some(basis.frames),
@@ -1950,6 +1973,7 @@ fn export_with_sink(
         if is_cancelled(cancel) {
             discard_staged_temps(&staged);
             return Ok(cancelled_batch(
+                project,
                 request,
                 Vec::new(),
                 skipped,
@@ -1969,6 +1993,7 @@ fn export_with_sink(
                 if is_cancelled(cancel) {
                     discard_staged_temps(&staged);
                     return Ok(cancelled_batch(
+                        project,
                         request,
                         Vec::new(),
                         skipped,
@@ -2067,6 +2092,7 @@ fn export_with_sink(
                 Err(fault) if fault.is_render_cancelled() => {
                     discard_staged_temps(&staged);
                     return Ok(cancelled_batch(
+                        project,
                         request,
                         Vec::new(),
                         skipped,
@@ -2086,6 +2112,7 @@ fn export_with_sink(
             if is_cancelled(cancel) {
                 discard_staged_temps(&staged);
                 return Ok(cancelled_batch(
+                    project,
                     request,
                     Vec::new(),
                     skipped,
@@ -2188,6 +2215,11 @@ fn export_with_sink(
         plugins_executed.extend(row.artifact.plugins_executed.iter().cloned());
         plugins_not_executed.extend(row.artifact.plugins_not_executed.iter().cloned());
     }
+    if let Some(master) = project.tracks.get(&project.master_bus_track_id) {
+        plugins_not_executed.extend(yeban_render::plugin_hosting::unexecuted_master_bus_labels(
+            master,
+        ));
+    }
     Ok(StemBatch {
         request: request.clone(),
         stems,
@@ -2202,6 +2234,7 @@ fn export_with_sink(
         missing_track_ids,
         plugins_executed: plugins_executed.into_iter().collect(),
         plugins_not_executed: plugins_not_executed.into_iter().collect(),
+        headroom_disclosure: headroom_disclosure(project, basis.headroom_calibration.as_ref()),
     })
 }
 
@@ -2593,7 +2626,57 @@ fn project_without_audition(project: &YebanProjectV1) -> YebanProjectV1 {
         master.tune_offset_cents = None;
         master.automation_lanes.clear();
     }
+    // ISS-MY7YT7CD-EA0DE4：分轨必须保持轨间电平平衡，绝不逐轨套用工程级
+    // masterAutoHeadroomPeakDb 自动校准（否则每条 stem 都被独立拉到同一峰值）；
+    // masterInputTrimDb 是统一前级增益，保留并由 manifest/回执披露。
+    clone.set_master_auto_headroom_peak_db(None);
     clone
+}
+
+/// 分轨批次实际施加的 trim / headroom 披露（manifest、预览、响应共用一份）。
+fn headroom_disclosure(project: &YebanProjectV1, applied: Option<&Value>) -> Value {
+    json!({
+        "masterAutoHeadroomPeakDb": project.master_auto_headroom_peak_db(),
+        "masterAutoHeadroomApplied": false,
+        "masterInputTrimDb": project.master_input_trim_db(),
+        "applied": applied.cloned().unwrap_or_else(|| json!({"mode": "none", "appliedTrimDb": 0.0})),
+        "note": "分轨导出不施加工程级 masterAutoHeadroomPeakDb 自动 headroom 校准（逐轨校准会抹平轨间电平平衡）；仅将 masterInputTrimDb 作为全轨统一前级增益施加。",
+    })
+}
+
+/// 一条分轨实际会受影响的轨集合（目标轨 + 下游总线链 + sidechain 源），
+/// 其它轨的设备在隔离克隆里清空，避免 `pluginsNotExecuted` 被全局复制到无插件轨。
+fn stem_relevant_track_ids(
+    project: &YebanProjectV1,
+    track_id: EntityId,
+    kind: &StemKind,
+    sidechain_sources: &BTreeSet<EntityId>,
+) -> BTreeSet<EntityId> {
+    let mut relevant = BTreeSet::from([track_id]);
+    match kind {
+        StemKind::Source => {
+            let edges = project.routing_graph.audio_edges();
+            relevant.extend(
+                yeban_model::RoutingGraph::reachable_forward(&edges, track_id)
+                    .into_iter()
+                    .filter(|node| *node != project.master_bus_track_id),
+            );
+            relevant.extend(sidechain_sources.iter().copied());
+        }
+        StemKind::Bus {
+            ancestors,
+            descendants,
+        } => {
+            relevant.extend(ancestors.iter().copied());
+            relevant.extend(
+                descendants
+                    .iter()
+                    .copied()
+                    .filter(|node| *node != project.master_bus_track_id),
+            );
+        }
+    }
+    relevant
 }
 
 /// 构造一次分轨渲染请求：32-bit Float、**不归一化**、帧数钉死、逐轨不同落点。

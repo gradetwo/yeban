@@ -2546,7 +2546,11 @@ pub fn validate_with_sample_rate(
         None | Some(Value::Null) => None,
         Some(Value::Number(number)) => {
             let value = number.as_f64().map_or(f32::NAN, |raw| raw as f32);
-            if !value.is_finite() || !(-24.0..=12.0).contains(&value) {
+            let (min_db, max_db) = (
+                yeban_model::migration::MASTER_AUTO_HEADROOM_MIN_DB,
+                yeban_model::migration::MASTER_AUTO_HEADROOM_MAX_DB,
+            );
+            if !value.is_finite() || !(min_db..=max_db).contains(&f64::from(value)) {
                 return Err(Fault::invalid_param_msg(format!(
                     "`autoHeadroomPeakDb` 必须在 -24.0..=12.0 dBFS 之间且有限, 实际收到 {value}"
                 )));
@@ -2594,6 +2598,19 @@ pub fn validate_with_sample_rate(
             )));
         }
     };
+    if let Some(bits) = tail_seconds_bits
+        && f64::from_bits(bits) > 0.0
+        && (start_tick.is_some() || end_tick.is_some())
+    {
+        let tail = f64::from_bits(bits);
+        return Err(fault_json!(invalid_param,
+            format!("`tailSeconds` = {tail} 与 `startTick` / `endTick` 不能同时给: 部分渲染区间的终点已由 `endTick` 精确限定, 不能静默越过 endTick 追加尾巴"),
+            "field": "tailSeconds",
+            "tailSeconds": tail,
+            "startTick": start_tick,
+            "endTick": end_tick,
+            "hint": "要保留尾巴请把 endTick 后移到目标终点后再单独导出；非零 tailSeconds 只能用于无 startTick/endTick 的全程渲染",));
+    }
     let pre_roll_seconds_bits = match arguments.get("preRollSeconds") {
         None | Some(Value::Null) => None,
         Some(Value::Number(n)) => {
@@ -4042,6 +4059,23 @@ fn resolve_render_range(
     let requested_end_frame = request.end_tick.map_or(full_frames, |tick| {
         math::frames_at_tick(tick, PPQ, tempo, sample_rate)
     });
+    // T-FIX-2020279: frames/durationSeconds 显式定长与 tick 区间终点越过
+    // 该长度互相冲突，仍响亮拒绝（同步/异步一致）；下面的钳位只适用于
+    // 自然时长（内容末端）情形。
+    if request.frames.is_some() && requested_end_frame > full_frames {
+        return Err(render_failed(
+            format!(
+                "frames 显式定长 {full_frames} 帧与渲染区间终点帧 {requested_end_frame} 冲突: 区间终点越过显式长度, 请只给其一或把 endTick 改到显式长度以内"
+            ),
+            serde_json::json!({
+                "startTick": request.start_tick,
+                "endTick": request.end_tick,
+                "startFrame": start_frame,
+                "requestedEndFrame": requested_end_frame,
+                "fullFrames": full_frames,
+            }),
+        ));
+    }
     // T-FIX-2020335: section 按整取 authored、内容提前结束是常态，请求终点
     // 越过内容末端时钳位到全程末端（warning 明示，见
     // render_range_clamp_warning），不再整段拒绝；起点已越界或钳位后为空
@@ -4345,6 +4379,108 @@ fn static_macro_adjusted_project(project: &YebanProjectV1) -> Option<YebanProjec
     adjusted
 }
 
+/// `build()` 与 `plan_basis()` 共用的导出时长解析结果。
+#[derive(Debug)]
+struct ResolvedExportDuration {
+    frames: u64,
+    duration_source: &'static str,
+    apply_tail_fade: bool,
+    warning: Option<Value>,
+}
+
+/// `exportEnd` / `tailSeconds` / 自动尾长的**唯一**时长解析入口（REQ-03）。
+/// `marker` 模式按 [`YebanProjectV1::export_end_marker_tick`] 同时匹配播放标记与曲式段落，
+/// 找不到才回退到最后音符并响亮给出 `exportEndMarkerNotFound`。
+fn resolve_export_duration(
+    project: &YebanProjectV1,
+    request: &RenderRequest,
+    natural_last_note_frames: u64,
+    sample_rate: u32,
+    tempo: &yeban_model::time_math::TempoMap,
+) -> ResolvedExportDuration {
+    if let Some(explicit_frames) = request.frames {
+        let source = if request.duration_seconds_bits.is_some() {
+            "request.durationSeconds"
+        } else {
+            "request.frames"
+        };
+        let truncated = natural_last_note_frames > 0 && explicit_frames < natural_last_note_frames;
+        return ResolvedExportDuration {
+            frames: explicit_frames,
+            duration_source: source,
+            apply_tail_fade: truncated,
+            warning: None,
+        };
+    }
+    if let Some(cfg) = project.export_end_config() {
+        let pad_frames = (cfg.end_padding_seconds.unwrap_or(0.0).max(0.0) * f64::from(sample_rate))
+            .round() as u64;
+        return match cfg.end_mode {
+            yeban_model::ExportEndMode::FixedDuration => {
+                if let Some(secs) = cfg
+                    .end_duration_seconds
+                    .filter(|s| s.is_finite() && *s > 0.0)
+                {
+                    ResolvedExportDuration {
+                        frames: ((secs * f64::from(sample_rate)).round() as u64).max(1),
+                        duration_source: "project.exportEnd.fixedDuration",
+                        apply_tail_fade: true,
+                        warning: None,
+                    }
+                } else {
+                    ResolvedExportDuration {
+                        frames: natural_last_note_frames.saturating_add(pad_frames),
+                        duration_source: "project.exportEnd.lastNote",
+                        apply_tail_fade: true,
+                        warning: None,
+                    }
+                }
+            }
+            yeban_model::ExportEndMode::Marker => {
+                let marker_tick = cfg
+                    .end_marker_name
+                    .as_deref()
+                    .and_then(|name| project.export_end_marker_tick(name));
+                if let Some(tick) = marker_tick {
+                    ResolvedExportDuration {
+                        frames: math::frames_at_tick(tick, PPQ, tempo, sample_rate)
+                            .saturating_add(pad_frames)
+                            .max(1),
+                        duration_source: "project.exportEnd.marker",
+                        apply_tail_fade: true,
+                        warning: None,
+                    }
+                } else {
+                    ResolvedExportDuration {
+                        frames: natural_last_note_frames.saturating_add(pad_frames),
+                        duration_source: "project.exportEnd.lastNote",
+                        apply_tail_fade: true,
+                        warning: Some(serde_json::json!({
+                            "code": "exportEndMarkerNotFound",
+                            "message": "工程配置的 exportEnd 标记未找到，已回退为最后音符终点",
+                            "endMarkerName": cfg.end_marker_name,
+                        })),
+                    }
+                }
+            }
+            yeban_model::ExportEndMode::LastNote => ResolvedExportDuration {
+                frames: natural_last_note_frames.saturating_add(pad_frames),
+                duration_source: "project.exportEnd.lastNote",
+                apply_tail_fade: true,
+                warning: None,
+            },
+        };
+    }
+    let tail_frames =
+        (yeban_model::project::AUTO_EXPORT_TAIL_SECONDS * f64::from(sample_rate)).round() as u64;
+    ResolvedExportDuration {
+        frames: natural_last_note_frames.saturating_add(tail_frames),
+        duration_source: "auto.lastNote",
+        apply_tail_fade: true,
+        warning: None,
+    }
+}
+
 /// Lightweight dry-plan output matching `build()`'s exact `frames` and `source_nodes`
 /// without decoding SFZ/audio assets or rendering/discarding PCM.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -4411,45 +4547,14 @@ pub fn plan_basis(
     let tempo = project.tempo();
     let natural_last_note_frames = math::frames_at_tick(end_tick, PPQ, &tempo, sample_rate)
         .saturating_add(u64::try_from(max_clip_offset).unwrap_or(0));
-    let frames = if let Some(explicit_frames) = request.frames {
-        explicit_frames
-    } else if let Some(cfg) = project.export_end_config() {
-        let pad_frames = (cfg.end_padding_seconds.unwrap_or(0.0).max(0.0) * f64::from(sample_rate))
-            .round() as u64;
-        match cfg.end_mode {
-            yeban_model::ExportEndMode::FixedDuration => {
-                if let Some(secs) = cfg
-                    .end_duration_seconds
-                    .filter(|s| s.is_finite() && *s > 0.0)
-                {
-                    ((secs * f64::from(sample_rate)).round() as u64).max(1)
-                } else {
-                    natural_last_note_frames.saturating_add(pad_frames)
-                }
-            }
-            yeban_model::ExportEndMode::Marker => {
-                let matched = project.markers.iter().find(|m| {
-                    cfg.end_marker_name
-                        .as_deref()
-                        .is_some_and(|name| m.label == name || m.id.to_canonical_string() == name)
-                });
-                if let Some(marker) = matched {
-                    math::frames_at_tick(marker.tick, PPQ, &tempo, sample_rate)
-                        .saturating_add(pad_frames)
-                        .max(1)
-                } else {
-                    natural_last_note_frames.saturating_add(pad_frames)
-                }
-            }
-            yeban_model::ExportEndMode::LastNote => {
-                natural_last_note_frames.saturating_add(pad_frames)
-            }
-        }
-    } else {
-        let tail_frames = (yeban_model::project::AUTO_EXPORT_TAIL_SECONDS * f64::from(sample_rate))
-            .round() as u64;
-        natural_last_note_frames.saturating_add(tail_frames)
-    };
+    let frames = resolve_export_duration(
+        project,
+        request,
+        natural_last_note_frames,
+        sample_rate,
+        &tempo,
+    )
+    .frames;
     if frames == 0 {
         return Err(render_failed(
             "工程里没有可渲染的内容 (0 帧)",
@@ -4464,6 +4569,8 @@ pub fn plan_basis(
         ));
     }
     frame_ceiling(frames)?;
+    // 与 build() 的区间预检共用同一份 resolve_render_range：async start 调 plan_basis 时即可在提交点拒绝越界区间。
+    let _ = resolve_render_range(request, &tempo, sample_rate, frames)?;
     let extra_tail = request
         .tail_seconds_bits
         .map(f64::from_bits)
@@ -5283,21 +5390,9 @@ fn build_pre_lossy_master_render(
             continue;
         };
         if node == project.master_bus_track_id {
-            for device in &track.devices {
-                if !device.bypassed
-                    && matches!(
-                        device.kind,
-                        DeviceKind::ExternalInstrument | DeviceKind::ExternalEffect
-                    )
-                {
-                    plugins_not_executed.push(yeban_render::plugin_hosting::not_executed_label(
-                        &track.name,
-                        &device.name,
-                        device.kind,
-                        "master-bus-external-plugin-unhosted",
-                    ));
-                }
-            }
+            plugins_not_executed.extend(
+                yeban_render::plugin_hosting::unexecuted_master_bus_labels(track),
+            );
             continue;
         }
         for unhosted in yeban_render::plugin_hosting::unhosted_external_devices_for_chain(track) {
@@ -5368,78 +5463,17 @@ fn build_pre_lossy_master_render(
     let natural_last_note_frames =
         math::frames_at_tick(end_tick, PPQ, &project.tempo(), sample_rate)
             .saturating_add(u64::try_from(max_clip_offset).unwrap_or(0));
-    let mut export_end_warning: Option<Value> = None;
-    let (frames, duration_source, apply_tail_fade_flag) = if let Some(explicit_frames) =
-        request.frames
-    {
-        let src = if request.duration_seconds_bits.is_some() {
-            "request.durationSeconds"
-        } else {
-            "request.frames"
-        };
-        let truncated = natural_last_note_frames > 0 && explicit_frames < natural_last_note_frames;
-        (explicit_frames, src, truncated)
-    } else if let Some(cfg) = project.export_end_config() {
-        let pad_frames = (cfg.end_padding_seconds.unwrap_or(0.0).max(0.0) * f64::from(sample_rate))
-            .round() as u64;
-        match cfg.end_mode {
-            yeban_model::ExportEndMode::FixedDuration => {
-                if let Some(secs) = cfg
-                    .end_duration_seconds
-                    .filter(|s| s.is_finite() && *s > 0.0)
-                {
-                    let f = ((secs * f64::from(sample_rate)).round() as u64).max(1);
-                    (f, "project.exportEnd.fixedDuration", true)
-                } else {
-                    (
-                        natural_last_note_frames.saturating_add(pad_frames),
-                        "project.exportEnd.lastNote",
-                        true,
-                    )
-                }
-            }
-            yeban_model::ExportEndMode::Marker => {
-                let matched = project.markers.iter().find(|m| {
-                    cfg.end_marker_name
-                        .as_deref()
-                        .is_some_and(|name| m.label == name || m.id.to_canonical_string() == name)
-                });
-                if let Some(marker) = matched {
-                    let marker_frames =
-                        math::frames_at_tick(marker.tick, PPQ, &project.tempo(), sample_rate);
-                    (
-                        marker_frames.saturating_add(pad_frames).max(1),
-                        "project.exportEnd.marker",
-                        true,
-                    )
-                } else {
-                    export_end_warning = Some(serde_json::json!({
-                        "code": "exportEndMarkerNotFound",
-                        "message": "工程配置的 exportEnd 标记未找到，已回退为最后音符终点",
-                        "endMarkerName": cfg.end_marker_name,
-                    }));
-                    (
-                        natural_last_note_frames.saturating_add(pad_frames),
-                        "project.exportEnd.lastNote",
-                        true,
-                    )
-                }
-            }
-            yeban_model::ExportEndMode::LastNote => (
-                natural_last_note_frames.saturating_add(pad_frames),
-                "project.exportEnd.lastNote",
-                true,
-            ),
-        }
-    } else {
-        let tail_frames = (yeban_model::project::AUTO_EXPORT_TAIL_SECONDS * f64::from(sample_rate))
-            .round() as u64;
-        (
-            natural_last_note_frames.saturating_add(tail_frames),
-            "auto.lastNote",
-            true,
-        )
-    };
+    let resolved_duration = resolve_export_duration(
+        project,
+        request,
+        natural_last_note_frames,
+        sample_rate,
+        &project.tempo(),
+    );
+    let export_end_warning = resolved_duration.warning;
+    let frames = resolved_duration.frames;
+    let duration_source = resolved_duration.duration_source;
+    let apply_tail_fade_flag = resolved_duration.apply_tail_fade;
     if frames == 0 {
         return Err(render_failed(
             "工程里没有可渲染的内容 (0 帧)",
@@ -6499,7 +6533,25 @@ pub fn track_contributions_with_progress(
         pre_roll_seconds_bits: None,
         automation_detail: AutomationDetail::Summary,
     };
-    let baseline = build(project, project_path, &basis, now_ms, assets)?;
+    // ISS-MY7YT7CD-EA0DE4：autoHeadroom 下每次静音重渲染若重新自动校准，会悄悄
+    // 把被静音轨的缺口再拉回目标峰值，delta 失真。这里固定母带回执里的实际校准
+    // 增益（appliedTrimDb）作为统一前级 trim 再测 delta，保持同一把尺子。
+    let applied_calibration_trim_db = master
+        .headroom_calibration
+        .as_ref()
+        .and_then(|value| value.get("appliedTrimDb"))
+        .and_then(Value::as_f64);
+    let fixed_project_storage;
+    let contribution_project: &YebanProjectV1 = if let Some(trim_db) = applied_calibration_trim_db {
+        let mut clone = project.clone();
+        clone.set_master_auto_headroom_peak_db(None);
+        clone.set_master_input_trim_db(Some(trim_db as f32));
+        fixed_project_storage = clone;
+        &fixed_project_storage
+    } else {
+        project
+    };
+    let baseline = build(contribution_project, project_path, &basis, now_ms, assets)?;
     let reference = decode_master_payload(&baseline)?;
     let mut rows = Vec::with_capacity(project.tracks.len());
     let total_tracks = project.tracks.len().saturating_sub(1);
@@ -6528,7 +6580,7 @@ pub fn track_contributions_with_progress(
             tracks_processed = tracks_processed.saturating_add(1);
             continue;
         }
-        let mut muted_project = project.clone();
+        let mut muted_project = contribution_project.clone();
         muted_project
             .tracks
             .get_mut(&track_id)

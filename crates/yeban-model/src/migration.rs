@@ -143,6 +143,11 @@ pub struct AuxChainMigrationReport {
     pub removed_track_ids: Vec<EntityId>,
 }
 
+/// `autoHeadroomPeakDb` / `masterAutoHeadroomPeakDb` 的统一合法下限（dBFS）。
+pub const MASTER_AUTO_HEADROOM_MIN_DB: f64 = -24.0;
+/// `autoHeadroomPeakDb` / `masterAutoHeadroomPeakDb` 的统一合法上限（dBFS）。
+pub const MASTER_AUTO_HEADROOM_MAX_DB: f64 = 12.0;
+
 /// 工程级导出终点模式（REQ-03）。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -362,6 +367,23 @@ impl YebanProjectV1 {
         report
     }
 
+    /// 解析 `exportEnd.endMode=marker` 的目标 tick：先查播放标记（label 或 id），
+    /// 再查曲式段落（name 或 id，取段落末端 `end_tick`）。
+    #[must_use]
+    pub fn export_end_marker_tick(&self, name: &str) -> Option<u64> {
+        if let Some(marker) = self
+            .markers
+            .iter()
+            .find(|m| m.label == name || m.id.to_canonical_string() == name)
+        {
+            return Some(marker.tick);
+        }
+        self.sections
+            .values()
+            .find(|section| section.name == name || section.id.to_canonical_string() == name)
+            .map(|section| section.end_tick)
+    }
+
     /// 读取工程级导出终点配置（REQ-03）。
     #[must_use]
     pub fn export_end_config(&self) -> Option<ExportEndConfig> {
@@ -440,14 +462,22 @@ impl YebanProjectV1 {
         self.unknown_fields
             .get(KEY_MASTER_AUTO_HEADROOM_PEAK_DB)
             .and_then(serde_json::Value::as_f64)
-            .map(|v| (v as f32).clamp(-24.0, 24.0))
+            .map(|v| {
+                (v as f32).clamp(
+                    MASTER_AUTO_HEADROOM_MIN_DB as f32,
+                    MASTER_AUTO_HEADROOM_MAX_DB as f32,
+                )
+            })
     }
 
     /// 写入或清除项目级母带前级自动 headroom 目标峰值（REQ-11，dBFS）。
     pub fn set_master_auto_headroom_peak_db(&mut self, value: Option<f32>) {
         match value {
             Some(v) if v.is_finite() => {
-                let clamped = v.clamp(-24.0, 24.0);
+                let clamped = v.clamp(
+                    MASTER_AUTO_HEADROOM_MIN_DB as f32,
+                    MASTER_AUTO_HEADROOM_MAX_DB as f32,
+                );
                 self.unknown_fields.insert(
                     KEY_MASTER_AUTO_HEADROOM_PEAK_DB.to_owned(),
                     serde_json::Value::from(f64::from(clamped)),

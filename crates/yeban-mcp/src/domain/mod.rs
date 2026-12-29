@@ -7415,6 +7415,9 @@ fn plan_render_master_start(domain: &Domain, call: &ToolCall) -> Result<Plan, Fa
     ensure_render_audio_assets_present(domain, project)?;
     let project_path = domain.active_path().ok_or_else(no_active_project)?;
     let request = render::validate_with_sample_rate(&call.arguments, Some(project.sample_rate()))?;
+    // ISS-MY7YY2H2-E3D0E0：异步 start 与同步 build 共用 plan_basis 的时长/区间预检
+    // （工程终点、frames/durationSeconds 冲突），提交即拒绝，不再先返回 rendering 等 poll 失败。
+    let _ = render::plan_basis(project, &request)?;
     let overwrite = arg_bool(call, "overwrite", false);
     let out_path = request.output_path(project_path)?;
     // Always guard target path (placeholder / sandbox / FIFO / dangling symlink)

@@ -8,7 +8,7 @@ use super::error::Fault;
 use crate::tools::ErrorCode;
 
 /// 允许的字段选择器（白名单；`snake_case` 与 `schemas/project.schema.json` 一致）。
-pub const SELECTORS: [&str; 45] = [
+pub const SELECTORS: [&str; 46] = [
     "dirty",
     "activePath",
     "pendingProposals",
@@ -36,6 +36,7 @@ pub const SELECTORS: [&str; 45] = [
     "track_order",
     "take_groups",
     "lyrics",
+    "markers",
     "sections",
     "scenes",
     "clip_pool",
@@ -1754,6 +1755,9 @@ fn project_view_sparse_direct(
                     to_val(&project.lyrics)?
                 };
                 out.insert("lyrics".to_owned(), val);
+            }
+            "markers" => {
+                out.insert("markers".to_owned(), to_val(&project.markers)?);
             }
             "sections" => {
                 out.insert("sections".to_owned(), to_val(&project.sections)?);
