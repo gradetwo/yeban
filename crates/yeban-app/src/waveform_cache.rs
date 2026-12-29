@@ -38,6 +38,8 @@ static DISK_DIR_WARNED: AtomicBool = AtomicBool::new(false);
 /// 测试/诊断用目录覆盖（⛔ 不是产品开关）。
 static CACHE_DIR_OVERRIDE: OnceLock<Mutex<Option<PathBuf>>> = OnceLock::new();
 static TEMP_FILE_COUNTER: AtomicU64 = AtomicU64::new(0);
+/// 缓存内容修订号：包络入库 / 清空 / 失效时递增，UI 峰值模型缓存以此作键。
+static REVISION: AtomicU64 = AtomicU64::new(0);
 
 /// 峰值金字塔的一层：每桶一个 **min** 与一个 **max**（`|sample|` 之前的带符号极值）。
 #[derive(Clone, Debug, PartialEq)]
@@ -308,6 +310,8 @@ fn insert_envelope(asset: String, envelope: Envelope) {
         store.envelopes.clear();
     }
     store.envelopes.insert(asset, Arc::new(envelope));
+    drop(store);
+    REVISION.fetch_add(1, Ordering::Release);
 }
 
 /// 打开工程时在磁盘上查这个资产；命中就装进**会话缓存**并返回 `true`。
@@ -634,8 +638,15 @@ fn fnv1a64(bytes: &[u8]) -> u64 {
     hash
 }
 
+/// 当前缓存修订号（单调查询；模型缓存键带上它即可感知包络变更）。
+#[must_use]
+pub fn revision() -> u64 {
+    REVISION.load(Ordering::Acquire)
+}
+
 /// 清空缓存与失败表（判据用；打开新工程时也可用 —— 包络是可重算的派生量）。
 pub fn clear() {
+    REVISION.fetch_add(1, Ordering::Release);
     let mut store = store();
     store.envelopes.clear();
     store.failed.clear();
@@ -941,9 +952,28 @@ fn build_envelope_from_interleaved(samples: &[f32], channels: usize) -> Option<E
 }
 
 #[cfg(test)]
+pub(crate) fn test_install_envelope(asset: &str, amplitude: f32) {
+    test_install_envelope_frames(asset, amplitude, 48_000);
+}
+
+#[cfg(test)]
+pub(crate) fn test_install_envelope_frames(asset: &str, amplitude: f32, frames: u64) {
+    let envelope = Envelope {
+        levels: vec![Level {
+            bucket: BASE_BUCKET_FRAMES.max(1),
+            mins: vec![-amplitude],
+            maxs: vec![amplitude],
+        }],
+        frames,
+    };
+    insert_envelope(asset.to_owned(), envelope);
+}
+
+#[cfg(test)]
 mod span_peak_tests {
-    use super::{Envelope, Level, peaks, span_peak, store};
+    use super::{Envelope, Level, REVISION, peaks, span_peak, store};
     use std::sync::Arc;
+    use std::sync::atomic::Ordering;
 
     /// T-FIX-2017877 B1：裁切片段归一化只看摆放窗口内峰值。
     /// 窗口外有满幅瞬态（桶 0 = 1.0）、窗口内峰值 0.25 时，
@@ -998,5 +1028,6 @@ mod span_peak_tests {
         assert_eq!(span_peak(asset, 2560, 256), None, "区间越界为空");
         assert_eq!(span_peak("t2017877-missing", 0, 256), None, "未分析为空");
         store().envelopes.remove(asset);
+        REVISION.fetch_add(1, Ordering::Release);
     }
 }

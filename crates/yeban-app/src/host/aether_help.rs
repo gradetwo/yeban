@@ -5789,7 +5789,7 @@ pub(super) fn waveform_peaks_for(clip: &crate::bridge::ClipView) -> Vec<f32> {
     )
 }
 
-type WaveformModelKey = (String, usize, u64, u64);
+type WaveformModelKey = (u64, String, usize, u64, u64);
 
 thread_local! {
     static WAVEFORM_MODEL_CACHE: std::cell::RefCell<std::collections::HashMap<WaveformModelKey, ModelRc<f32>>> =
@@ -5803,6 +5803,7 @@ fn waveform_peak_model_for(clip: &crate::bridge::ClipView) -> ModelRc<f32> {
     let hash = some_or_return!(clip.asset_hash.as_deref(), ModelRc::default());
     let bins = waveform_bins_for_width(clip.width);
     let key = (
+        crate::waveform_cache::revision(),
         hash.to_owned(),
         bins,
         clip.source_start_samples,
@@ -5817,11 +5818,12 @@ fn waveform_peak_model_for(clip: &crate::bridge::ClipView) -> ModelRc<f32> {
         clip.source_start_samples,
         clip.source_frames,
     );
-    let model = if peaks.is_empty() {
-        ModelRc::default()
-    } else {
-        ModelRc::new(VecModel::from(peaks))
-    };
+    if peaks.is_empty() {
+        // 分析未完成/失败时绝不缓存空模型：后台批次完成后重投影必须重新取峰值，
+        // 否则「波形待分析」占位会永久卡住（ISS-MY85BFEL-A0684B 等）。
+        return ModelRc::default();
+    }
+    let model = ModelRc::new(VecModel::from(peaks));
     WAVEFORM_MODEL_CACHE.with(|cache| {
         let mut map = cache.borrow_mut();
         if map.len() >= 256 {
@@ -8867,5 +8869,64 @@ mod file_association_tests {
             entries[3].1,
             "\"C:\\Program Files\\Yeban\\yeban-app.exe\" \"%1\""
         );
+    }
+}
+
+#[cfg(test)]
+mod waveform_peak_model_tests {
+    use super::*;
+
+    fn audio_clip(hash: &str) -> crate::bridge::ClipView {
+        let mut view = ViewState::demo();
+        let mut clip = view.clips.remove(0);
+        clip.content = "audio";
+        clip.asset_hash = Some(hash.to_owned());
+        clip.width = 128.0;
+        clip.source_start_samples = 0;
+        clip.source_frames = 8_000;
+        clip
+    }
+
+    #[test]
+    fn pending_placeholder_is_not_cached_and_repaints_after_analysis() {
+        let hash = "a".repeat(64);
+        crate::waveform_cache::clear();
+        let clip = audio_clip(&hash);
+        let pending = waveform_peak_model_for(&clip);
+        assert_eq!(pending.row_count(), 0, "分析前应显示占位");
+        crate::waveform_cache::test_install_envelope(&hash, 0.5);
+        let ready = waveform_peak_model_for(&clip);
+        assert!(ready.row_count() > 0, "分析完成后必须重取峰值并重绘");
+        crate::waveform_cache::clear();
+    }
+
+    #[test]
+    fn deep_region_wrap_clip_repaints_after_analysis() {
+        let hash = "c".repeat(64);
+        crate::waveform_cache::clear();
+        let mut clip = audio_clip(&hash);
+        clip.source_start_samples = 30 * 60 * 48_000;
+        clip.source_frames = 5 * 48_000;
+        assert_eq!(waveform_peak_model_for(&clip).row_count(), 0);
+        crate::waveform_cache::test_install_envelope_frames(
+            &hash,
+            0.75,
+            clip.source_start_samples + clip.source_frames,
+        );
+        assert!(waveform_peak_model_for(&clip).row_count() > 0);
+        crate::waveform_cache::clear();
+    }
+
+    #[test]
+    fn clearing_waveform_cache_invalidates_peak_model_cache() {
+        let hash = "b".repeat(64);
+        crate::waveform_cache::clear();
+        let clip = audio_clip(&hash);
+        crate::waveform_cache::test_install_envelope(&hash, 0.25);
+        assert!(waveform_peak_model_for(&clip).row_count() > 0);
+        let before = crate::waveform_cache::revision();
+        crate::waveform_cache::clear();
+        assert!(crate::waveform_cache::revision() > before);
+        assert_eq!(waveform_peak_model_for(&clip).row_count(), 0);
     }
 }
