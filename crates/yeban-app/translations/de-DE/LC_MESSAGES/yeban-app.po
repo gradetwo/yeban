@@ -7663,6 +7663,12 @@ msgstr "Comp-Bereich {} entfernen"
 msgid "噪声门"
 msgstr "Gate"
 
+msgid "扩展器"
+msgstr "Expander"
+
+msgid "闪避器"
+msgstr "Ducker"
+
 msgid "多录音条组目前仅支持音频片段"
 msgstr "Take-Gruppen unterstützen derzeit nur Audio-Clips"
 

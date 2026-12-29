@@ -7663,6 +7663,12 @@ msgstr "컴프 구간 {} 삭제"
 msgid "噪声门"
 msgstr "게이트"
 
+msgid "扩展器"
+msgstr "익스팬더"
+
+msgid "闪避器"
+msgstr "덕커"
+
 msgid "多录音条组目前仅支持音频片段"
 msgstr "테이크 그룹은 현재 오디오 클립만 지원합니다"
 

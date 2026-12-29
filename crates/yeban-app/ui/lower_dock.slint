@@ -82,6 +82,12 @@ component DeviceGateModeRow inherits HorizontalLayout {
     in property <string> id-prefix;
     in property <float> value;
     callback committed(float);
+    // 按钮与当前模式读数共用同一份译名表，避免两处各自维护漂移。
+    private property <[string]> gate-mode-labels: [@tr("噪声门"), @tr("扩展器"), @tr("闪避器")];
+    private property <int> gate-mode-index: Math.round(root.value);
+    private property <string> gate-mode-label:
+        root.gate-mode-index >= 0 && root.gate-mode-index < root.gate-mode-labels.length
+        ? root.gate-mode-labels[root.gate-mode-index] : @tr("未知");
     height: 20px;
     spacing: 6px;
     Text {
@@ -93,18 +99,18 @@ component DeviceGateModeRow inherits HorizontalLayout {
         vertical-alignment: center;
         overflow: elide;
     }
-    for mode-label[mi] in ["Gate", "Expander", "Ducker"] : Rectangle {
+    for mode-label[mi] in root.gate-mode-labels : Rectangle {
         width: 70px;
         height: 20px;
         border-radius: 3px;
         border-width: 1px;
         border-color: Tokens.line;
-        background: Math.round(root.value) == mi ? Tokens.accent : Tokens.bg-shell;
+        background: root.gate-mode-index == mi ? Tokens.accent : Tokens.bg-shell;
         accessible-role: button;
         accessible-id: root.id-prefix + mi;
         accessible-label: @tr("切换到 {} 模式", mode-label);
         accessible-checkable: true;
-        accessible-checked: Math.round(root.value) == mi;
+        accessible-checked: root.gate-mode-index == mi;
         accessible-action-default => { root.committed(mi * 1.0); }
         Text {
             text: mode-label;
@@ -121,7 +127,7 @@ component DeviceGateModeRow inherits HorizontalLayout {
         }
     }
     Text {
-        text: Math.round(root.value) == 0 ? "Gate" : (Math.round(root.value) == 1 ? "Expander" : "Ducker");
+        text: root.gate-mode-label;
         horizontal-stretch: 1;
         font-family: Tokens.font-mono;
         font-size: 10px;

@@ -7663,6 +7663,12 @@ msgstr "Eliminar región de comp {}"
 msgid "噪声门"
 msgstr "Puerta"
 
+msgid "扩展器"
+msgstr "Expansor"
+
+msgid "闪避器"
+msgstr "Ducker"
+
 msgid "多录音条组目前仅支持音频片段"
 msgstr "Los grupos de tomas solo admiten clips de audio por ahora"
 
