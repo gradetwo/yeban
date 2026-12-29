@@ -1,4 +1,4 @@
-import { Tokens, TextureMode, ThemeState, YebanTheme, Theme, PersonaMode, ImeState, DeviceParamView, DeviceExtraParamView, TrackData, EqTrackData, StripParamsData, TimelineBlockData, RulerTick, BrowserItemData, ChordBlockData, CommandPaletteItem, TemplateChooserRow, DrumStyleRow, DrumStepRow, PluginRowData, AraRowData, StartupChooserRow, PianoStepRow, ManualLine, HelpShortcutRow, SfzLoadDetailRow, SilenceCheckRow, LessonRow, PresetRowData, ShortcutText } from "tokens.slint";
+import { Tokens, TextureMode, ThemeState, YebanTheme, Theme, PersonaMode, ImeState, DeviceParamView, DeviceExtraParamView, TrackData, EqTrackData, StripParamsData, TimelineBlockData, RulerTick, BrowserItemData, ChordBlockData, CommandPaletteItem, TemplateChooserRow, DrumStyleRow, DrumStepRow, PluginRowData, AraRowData, StartupChooserRow, PianoStepRow, ManualLine, HelpShortcutRow, SfzLoadDetailRow, SilenceCheckRow, LessonRow, PresetRowData, ShortcutText, TooltipBubble } from "tokens.slint";
 import { Palette } from "std-widgets.slint";
 export { ShortcutText, Tokens, TextureMode, ThemeState, YebanTheme, Theme, PersonaMode, ImeState, DeviceParamView, DeviceExtraParamView, TrackData, EqTrackData, StripParamsData, TimelineBlockData, RulerTick, BrowserItemData, ChordBlockData, CommandPaletteItem, TemplateChooserRow, DrumStyleRow, DrumStepRow, PluginRowData, AraRowData, StartupChooserRow, PianoStepRow, ManualLine, HelpShortcutRow, SfzLoadDetailRow, SilenceCheckRow, LessonRow, PresetRowData } from "tokens.slint";
 
@@ -1050,6 +1050,7 @@ export component MainWindow inherits Window {
     in-out property <bool> open-project-loading: false;
     in-out property <float> open-project-progress: 0.0;
     in-out property <string> open-project-status: "";
+    property <length> receipt-text-width: max(0px, root.width - 46px - (root.module-audio-placement-available ? 154px : 0px) - (root.sfz-load-details-available ? 44px : 0px) - (root.module-receipt-open-folder-visible ? 76px : 0px) - (root.export-stems-exporting ? 68px : 0px) - (root.sfz-load-in-flight ? 68px : 0px) - (root.save-in-flight ? 68px : 0px));
     property <string> receipt-line: root.module-status-text != "" ? root.module-status-text
         : (root.module-clipping-warning != "" ? root.module-clipping-warning
         : (root.module-import-losses != "" ? root.module-import-losses : root.module-midi-in-status));
@@ -3329,9 +3330,83 @@ export component MainWindow inherits Window {
                 piano-roll-wheel(dx, dy, shift, alt) => { root.piano-roll-wheel(dx, dy, shift, alt); }
             }
 
+            if !root.console-maximized : SongOverviewPanel {
+                vertical-stretch: root.song-overview-fullscreen ? 1 : 0;
+                time-origin-x: root.song-overview-fullscreen ? 0px : Tokens.left-rail-width + 168px;
+                right-reserve: root.song-overview-fullscreen ? 0px : (root.compact ? 0px : Tokens.right-rail-width);
+                total-bars: root.song-overview-total-bars;
+                bucket-count: root.song-overview-bucket-count;
+                tension: root.song-overview-tension;
+                tension-colors: root.song-overview-tension-colors;
+                lufs: root.song-overview-lufs;
+                band-colors: root.song-overview-band-colors;
+                density-pitched: root.song-overview-density-pitched;
+                density-perc: root.song-overview-density-perc;
+                density-duty: root.song-overview-density-duty;
+                section-names: root.song-overview-section-names;
+                section-start-bars: root.song-overview-section-start-bars;
+                ruler-labels: root.song-overview-ruler-labels;
+                span-ticks: root.song-overview-span-ticks;
+                key-signature: root.song-overview-key-signature;
+                score-dyn: root.song-overview-score-dyn;
+                envelope-lo: root.song-overview-envelope-lo;
+                envelope-hi: root.song-overview-envelope-hi;
+                envelope-alert: root.song-overview-envelope-alert;
+                profile: root.song-overview-profile;
+                collapsed: root.song-overview-collapsed;
+                fullscreen: root.song-overview-fullscreen;
+                show-tension: root.song-overview-show-tension;
+                show-energy: root.song-overview-show-energy;
+                show-bands: root.song-overview-show-bands;
+                show-density: root.song-overview-show-density;
+                hover-visible: root.song-overview-hover-visible;
+                hover-fraction: root.song-overview-hover-fraction;
+                hover-text: root.song-overview-hover-text;
+                band-solo: root.song-overview-band-solo;
+                viewport-scroll-x: root.roll-scroll-x;
+                viewport-ticks-per-pixel: root.roll-ticks-per-pixel;
+                playhead-ticks: root.playhead-ticks;
+                playhead-timecode: root.timecode;
+                seek-requested(fraction) => { root.song-overview-seek(fraction); }
+                hover-requested(fraction) => { root.song-overview-hover(fraction); }
+                layer-toggle(index) => { root.song-overview-layer-toggle(index); }
+                layer-solo(index) => { root.song-overview-layer-solo(index); }
+                band-solo-requested(band) => { root.song-overview-band-solo-requested(band); }
+                viewport-scroll-requested(target) => { root.song-overview-viewport-scroll(target); }
+                viewport-zoom-requested(target) => { root.song-overview-viewport-zoom(target); }
+                toggle-collapsed() => { root.song-overview-toggle-collapsed(); }
+                toggle-fullscreen() => { root.song-overview-toggle-fullscreen(); }
+                profile-cycle() => { root.song-overview-profile-cycle(); }
+                target-cycle(index) => { root.song-overview-target-cycle(index); }
+                ab-status: root.song-overview-ab-status;
+                score-only: root.song-overview-score-only;
+                analysis-status: root.song-overview-analysis-status;
+                capture-a() => { root.song-overview-capture-a(); }
+                capture-b() => { root.song-overview-capture-b(); }
+                compare-ab() => { root.song-overview-compare-ab(); }
+                refresh-requested() => { root.song-overview-refresh(); }
+            }
+
+            StatusBar {
+                selection: root.status-selection;
+                chord: root.status-chord != "" ? root.status-chord : @tr("无");
+                device: root.status-device;
+                save-status: root.save-status;
+                autosave-status: root.autosave-status;
+                save-succeeded: root.save-succeeded;
+                marquee-hint-visible: root.arrangement-view;
+            }
+        }
+
             if root.receipt-line != "" : Rectangle {
+                z: 9000;
+                x: 0px;
+                y: root.height - Tokens.status-bar-height - 24px;
+                width: root.width;
                 height: 24px;
                 background: Tokens.bg-panel;
+                border-width: 1px;
+                border-color: Tokens.line;
                 accessible-role: banner;
                 accessible-id: "module-receipt-line";
                 accessible-label: root.receipt-line;
@@ -3344,10 +3419,16 @@ export component MainWindow inherits Window {
                     background: root.receipt-is-error ? Tokens.record-red : Tokens.accent;
                 }
 
-                Text {
+                receipt_text_touch := TouchArea {
                     x: 10px;
                     y: 0px;
-                    width: parent.width - 46px - (root.module-audio-placement-available ? 154px : 0px) - (root.sfz-load-details-available ? 44px : 0px) - (root.module-receipt-open-folder-visible ? 76px : 0px) - (root.export-stems-exporting ? 68px : 0px) - (root.sfz-load-in-flight ? 68px : 0px) - (root.save-in-flight ? 68px : 0px);
+                    width: root.receipt-text-width;
+                    height: parent.height;
+                }
+                receipt_text := Text {
+                    x: 10px;
+                    y: 0px;
+                    width: root.receipt-text-width;
                     height: parent.height;
                     text: root.receipt-line;
                     color: root.receipt-is-error ? Tokens.record-red : Tokens.ink-2;
@@ -3355,6 +3436,14 @@ export component MainWindow inherits Window {
                     font-size: 10px;
                     vertical-alignment: center;
                     overflow: TextOverflow.elide;
+                    accessible-role: text;
+                    accessible-id: "module-receipt-text";
+                    accessible-label: root.receipt-line;
+                    accessible-value: root.receipt-line;
+                }
+                TooltipBubble {
+                    text: root.receipt-line;
+                    is-visible: receipt_text_touch.has-hover;
                 }
 
                 if root.module-status-progress >= 0 : Rectangle {
@@ -3720,74 +3809,6 @@ export component MainWindow inherits Window {
                     }
                 }
             }
-
-            if !root.console-maximized : SongOverviewPanel {
-                vertical-stretch: root.song-overview-fullscreen ? 1 : 0;
-                time-origin-x: root.song-overview-fullscreen ? 0px : Tokens.left-rail-width + 168px;
-                right-reserve: root.song-overview-fullscreen ? 0px : (root.compact ? 0px : Tokens.right-rail-width);
-                total-bars: root.song-overview-total-bars;
-                bucket-count: root.song-overview-bucket-count;
-                tension: root.song-overview-tension;
-                tension-colors: root.song-overview-tension-colors;
-                lufs: root.song-overview-lufs;
-                band-colors: root.song-overview-band-colors;
-                density-pitched: root.song-overview-density-pitched;
-                density-perc: root.song-overview-density-perc;
-                density-duty: root.song-overview-density-duty;
-                section-names: root.song-overview-section-names;
-                section-start-bars: root.song-overview-section-start-bars;
-                ruler-labels: root.song-overview-ruler-labels;
-                span-ticks: root.song-overview-span-ticks;
-                key-signature: root.song-overview-key-signature;
-                score-dyn: root.song-overview-score-dyn;
-                envelope-lo: root.song-overview-envelope-lo;
-                envelope-hi: root.song-overview-envelope-hi;
-                envelope-alert: root.song-overview-envelope-alert;
-                profile: root.song-overview-profile;
-                collapsed: root.song-overview-collapsed;
-                fullscreen: root.song-overview-fullscreen;
-                show-tension: root.song-overview-show-tension;
-                show-energy: root.song-overview-show-energy;
-                show-bands: root.song-overview-show-bands;
-                show-density: root.song-overview-show-density;
-                hover-visible: root.song-overview-hover-visible;
-                hover-fraction: root.song-overview-hover-fraction;
-                hover-text: root.song-overview-hover-text;
-                band-solo: root.song-overview-band-solo;
-                viewport-scroll-x: root.roll-scroll-x;
-                viewport-ticks-per-pixel: root.roll-ticks-per-pixel;
-                playhead-ticks: root.playhead-ticks;
-                playhead-timecode: root.timecode;
-                seek-requested(fraction) => { root.song-overview-seek(fraction); }
-                hover-requested(fraction) => { root.song-overview-hover(fraction); }
-                layer-toggle(index) => { root.song-overview-layer-toggle(index); }
-                layer-solo(index) => { root.song-overview-layer-solo(index); }
-                band-solo-requested(band) => { root.song-overview-band-solo-requested(band); }
-                viewport-scroll-requested(target) => { root.song-overview-viewport-scroll(target); }
-                viewport-zoom-requested(target) => { root.song-overview-viewport-zoom(target); }
-                toggle-collapsed() => { root.song-overview-toggle-collapsed(); }
-                toggle-fullscreen() => { root.song-overview-toggle-fullscreen(); }
-                profile-cycle() => { root.song-overview-profile-cycle(); }
-                target-cycle(index) => { root.song-overview-target-cycle(index); }
-                ab-status: root.song-overview-ab-status;
-                score-only: root.song-overview-score-only;
-                analysis-status: root.song-overview-analysis-status;
-                capture-a() => { root.song-overview-capture-a(); }
-                capture-b() => { root.song-overview-capture-b(); }
-                compare-ab() => { root.song-overview-compare-ab(); }
-                refresh-requested() => { root.song-overview-refresh(); }
-            }
-
-            StatusBar {
-                selection: root.status-selection;
-                chord: root.status-chord != "" ? root.status-chord : @tr("无");
-                device: root.status-device;
-                save-status: root.save-status;
-                autosave-status: root.autosave-status;
-                save-succeeded: root.save-succeeded;
-                marquee-hint-visible: root.arrangement-view;
-            }
-        }
 
         CommandPaletteModal {
             is-open: root.show-cmd-palette;
