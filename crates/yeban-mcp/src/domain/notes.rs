@@ -9042,10 +9042,15 @@ pub fn compile(
     Ok(compiled)
 }
 
-/// Master 主总线判定（mute/solo/polarity 开关守卫与 `removeTrack` 共用
-/// 同一份）：身份是工程的 `master_bus_track_id`，或轨类型本身是 Master
-/// （后者兜住身份对不上/多余 Master 轨的存量工程，同样不能静默生效）。
-fn is_master_bus_track(project: &YebanProjectV1, track_id: EntityId, track: &TrackV3) -> bool {
+/// Master 主总线判定（mute/solo/polarity 开关守卫、`removeTrack` 与
+/// `import_audio` 摆放守卫共用同一份）：身份是工程的
+/// `master_bus_track_id`，或轨类型本身是 Master（后者兜住身份对不上/
+/// 多余 Master 轨的存量工程，同样不能静默生效）。
+pub(crate) fn is_master_bus_track(
+    project: &YebanProjectV1,
+    track_id: EntityId,
+    track: &TrackV3,
+) -> bool {
     track.kind == yeban_model::TrackKind::Master
         || (!track_id.is_nil() && track_id == project.master_bus_track_id)
 }

@@ -588,9 +588,23 @@ fn plan_placement(
         .as_str()
         .ok_or_else(|| Fault::invalid_param_msg("`trackId` 必须是 26 字符 ULID 字符串"))?;
     let track = parse_entity("trackId", track_text)?;
-    project
+    let target = project
         .track(&track)
         .map_err(|error| error::from_model("摆放的目标音轨", &error))?;
+    // Master 是 bus 不是 clip lane：摆上去的音频绕过轨道混音/静音/独奏/
+    // 路由直接发声（ISS-MY8N4WII-9D999C）。规划期响亮拒绝 ⇒ 不登记
+    // clip_pool、不写 assets 索引、不进 CAS 池、不产生摆放（原子无副作用）。
+    if super::notes::is_master_bus_track(project, track, target) {
+        return Err(fault_json!(invalid_param, format!(
+                "Master 主总线轨 `{track}` 不能摆放音频片段：Master 是 bus 不是 clip lane，\
+                 摆上去会绕过轨道混音/静音/独奏/路由直接发声；整次导入已原子拒绝，未改任何状态"
+            ), "reason": "masterBusTrackCannotReceiveClips",
+                "trackId": track.to_canonical_string(),
+                "masterBusTrackId": project.master_bus_track_id.to_canonical_string(),
+                "trackKind": "Master",
+                "stateChanged": false,
+                "hint": "把 `trackId` 换成普通音频轨的 id 后重试（音轨身份由 `yeban_query_project` 的 `tracks` 报出）；只想登记素材就去掉 `trackId` 只入 clip_pool"));
+    }
 
     let start_tick = parse_optional_u64("startTick", start_raw)?.unwrap_or(0);
     let (duration_ticks, duration_derived) = match parse_optional_u64(
