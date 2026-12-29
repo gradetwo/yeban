@@ -8,7 +8,7 @@
 //! - 索引表置于文件尾部并记录每个分片（chunk）的字节区间与 SHA-256 校验值，支持
 //!   HTTP `Range` 断点续传、分片校验以及按需下载单个乐器类别包。
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 use std::io::{Read, Seek, SeekFrom, Write};
 
 use serde::{Deserialize, Serialize};
@@ -528,12 +528,12 @@ const fn align_padding(offset: u64, alignment: u64) -> u64 {
 }
 
 /// 基于内存切片或 `mmap` 映射的零拷贝 `.ybpak` 视图：
-/// 打开时仅解析一次索引并建立 `O(1)` 哈希表，后续读取直接返回借用切片 `&'a [u8]`（零系统调用、零堆分配）。
+/// 打开时仅解析一次索引并建立确定性的 `BTreeMap` 查找表，后续读取直接返回借用切片 `&'a [u8]`（零系统调用、零堆分配）。
 pub struct SamplePakSliceView<'a> {
     data: &'a [u8],
     index: SamplePakIndex,
-    path_spans: HashMap<String, (usize, usize)>,
-    hash_spans: HashMap<AssetHash, (usize, usize)>,
+    path_spans: BTreeMap<String, (usize, usize)>,
+    hash_spans: BTreeMap<AssetHash, (usize, usize)>,
 }
 
 impl<'a> SamplePakSliceView<'a> {
@@ -572,8 +572,8 @@ impl<'a> SamplePakSliceView<'a> {
             serde_json::from_slice(&data[index_offset as usize..index_end as usize])
                 .map_err(|e| SamplePakError::CorruptIndex(e.to_string()))?;
 
-        let mut path_spans = HashMap::with_capacity(index.entries.len());
-        let mut hash_spans = HashMap::with_capacity(index.unique_blobs as usize);
+        let mut path_spans = BTreeMap::new();
+        let mut hash_spans = BTreeMap::new();
         for (path, entry) in &index.entries {
             let end = entry
                 .offset
@@ -604,14 +604,14 @@ impl<'a> SamplePakSliceView<'a> {
         &self.index
     }
 
-    /// 按逻辑相对路径以 `O(1)` 零拷贝获取采样切片（跳过逐次哈希校验）。
+    /// 按逻辑相对路径以 `O(log n)` 零拷贝获取采样切片（跳过逐次哈希校验）。
     #[must_use]
     pub fn slice_by_path(&self, relative_path: &str) -> Option<&'a [u8]> {
         let &(start, end) = self.path_spans.get(relative_path)?;
         self.data.get(start..end)
     }
 
-    /// 按内容哈希（CAS）以 `O(1)` 零拷贝获取采样切片（跳过逐次哈希校验）。
+    /// 按内容哈希（CAS）以 `O(log n)` 零拷贝获取采样切片（跳过逐次哈希校验）。
     #[must_use]
     pub fn slice_by_hash(&self, hash: &AssetHash) -> Option<&'a [u8]> {
         let &(start, end) = self.hash_spans.get(hash)?;
