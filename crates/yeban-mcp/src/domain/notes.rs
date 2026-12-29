@@ -9122,6 +9122,9 @@ fn compile_inner_tracked(
         ));
     }
 
+    // T-FIX-2020346：track/section 名按批后终态查重（互换合法、同新名整批拒），
+    // 必须在逐 op 编译/模拟之前判，错误自带冲突 opIndex。
+    validate_batch_final_names(project, ops)?;
     let mut compiled = Vec::with_capacity(ops.len());
     let mut project = project.clone();
     let mut sim_ok = true;
@@ -10394,7 +10397,6 @@ fn compile_inner_tracked(
             } => {
                 let mut track = track.clone();
                 reject_master_name_alias(&project, &track.name, None)?;
-                reject_duplicate_track_name(&project, &track.name, None)?;
                 if let Some(_batch_index) = derived_id_from_batch {
                     // Use a fresh random EntityId when trackId is omitted so deleting and
                     // recreating a track with the same name never resurrects an old trackId
@@ -10671,7 +10673,6 @@ fn compile_inner_tracked(
                         "field": format!("{SECTION_PAYLOAD_FIELD}.name"),
                     ));
                 }
-                reject_duplicate_section_name(&project, &new_section.name, new_section.id)?;
                 if let Some(other) = project
                     .sections
                     .values()
@@ -11443,49 +11444,206 @@ fn reject_master_name_alias(
     Ok(())
 }
 
-/// T-FIX-2020284：track/section 重名此前静默成功，随后按名寻址才响亮歧义。
-/// 新建/改名时若与既有同类实体同名（trim 后相等）直接 CONFLICT 点名既有身份；
-/// 存量重名（导入/GUI 产生）不追溯，只拦 MCP 面新造重名。
-fn reject_duplicate_track_name(
-    project: &YebanProjectV1,
-    new_name: &str,
-    self_id: Option<EntityId>,
+/// T-FIX-2020284 / T-FIX-2020346：track/section 重名此前静默成功，随后按名
+/// 寻址才响亮歧义。守卫按**批后终态**查重（不是逐 op 对批前/中间快照）：
+/// 同批两条改成同一新名、addTrack 与改名撞名、section 同批同名都整批拒绝；
+/// 同批互换/链式改名终态无重名则合法。存量重名（导入/GUI 产生）不追溯：
+/// 只拦本批引入的名字与终态另一实体撞名。单次建表 O((轨/段数+op 数) log)，
+/// 不随批量改名平方放大。
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum BatchNameKey {
+    Id(EntityId),
+    /// `addTrack` 省略 trackId：身份编译期才派生，终态表里以 op 序号占位。
+    Added(usize),
+}
+
+impl BatchNameKey {
+    fn id(self) -> Option<EntityId> {
+        match self {
+            Self::Id(id) => Some(id),
+            Self::Added(_) => None,
+        }
+    }
+
+    fn describe(self, kind: &str) -> String {
+        match self {
+            Self::Id(id) => format!("{kind} {id}"),
+            Self::Added(index) => format!("ops[{index}] 新建{kind}"),
+        }
+    }
+}
+
+/// 终态名表里查本批引入名（`introduced`：键 -> (op 序号, 引入名)）的撞名；
+/// 撞名序号取参与撞名的引入 op 中最大者（同批同新名即第二条）。
+/// `make_fault(name, existing, introduced_key, op_index)`。
+fn reject_final_duplicate_names<'a>(
+    final_names: &BTreeMap<BatchNameKey, &'a str>,
+    introduced: &BTreeMap<BatchNameKey, (usize, &'a str)>,
+    make_fault: impl Fn(&str, BatchNameKey, BatchNameKey, usize) -> Fault,
 ) -> Result<(), Fault> {
-    if let Some(existing) = project
-        .tracks
-        .values()
-        .find(|track| Some(track.id) != self_id && track.name.trim() == new_name.trim())
-    {
-        return Err(fault_json!(
-            conflict,
-            format!("音轨名 `{new_name}` 已被音轨 {} 使用，重名会造成按名查找歧义", existing.id),
-            "reason": "duplicateTrackName",
-            "name": new_name,
-            "existingTrackId": existing.id.to_canonical_string(),
-            "hint": "换一个未被占用的音轨名，或先改掉既有音轨的名字",
-        ));
+    let mut seen: BTreeMap<&str, BatchNameKey> = BTreeMap::new();
+    for (&key, &name) in final_names {
+        let Some(&existing) = seen.get(name.trim()) else {
+            seen.insert(name.trim(), key);
+            continue;
+        };
+        match (introduced.get(&existing), introduced.get(&key)) {
+            (Some(&(existing_op, existing_name)), Some(&(key_op, key_name))) => {
+                let (op_index, display_name, introduced_key, other) = if key_op >= existing_op {
+                    (key_op, key_name, key, existing)
+                } else {
+                    (existing_op, existing_name, existing, key)
+                };
+                return Err(make_fault(display_name, other, introduced_key, op_index));
+            }
+            (Some(&(op_index, display_name)), None) => {
+                return Err(make_fault(display_name, key, existing, op_index));
+            }
+            (None, Some(&(op_index, display_name))) => {
+                return Err(make_fault(display_name, existing, key, op_index));
+            }
+            // 双存量重名不追溯，只拦本批新造重名。
+            (None, None) => {}
+        }
     }
     Ok(())
 }
 
-fn reject_duplicate_section_name(
-    project: &YebanProjectV1,
-    new_name: &str,
-    self_id: EntityId,
-) -> Result<(), Fault> {
-    if let Some(existing) = project
-        .sections
-        .values()
-        .find(|section| section.id != self_id && section.name.trim() == new_name.trim())
+fn duplicate_track_name_fault(
+    name: &str,
+    existing: BatchNameKey,
+    introduced: BatchNameKey,
+    op_index: usize,
+) -> Fault {
+    fault_json!(
+        conflict,
+        format!(
+            "音轨名 `{name}` 在本批终态被{}与{}同时使用，重名会造成按名查找歧义",
+            existing.describe("音轨"),
+            introduced.describe("音轨")
+        ),
+        "reason": "duplicateTrackName",
+        "name": name,
+        "existingTrackId": existing.id().map(|id| id.to_canonical_string()),
+        "trackId": introduced.id().map(|id| id.to_canonical_string()),
+        "opIndex": op_index,
+        "hint": "换一个未被占用的音轨名，或先改掉既有音轨的名字（同批互换名字可直接同批提交）",
+    )
+}
+
+fn duplicate_section_name_fault(
+    name: &str,
+    existing: BatchNameKey,
+    introduced: BatchNameKey,
+    op_index: usize,
+) -> Fault {
+    fault_json!(
+        conflict,
+        format!(
+            "段落名 `{name}` 在本批终态被{}与{}同时使用，重名会造成按名查找歧义",
+            existing.describe("段落"),
+            introduced.describe("段落")
+        ),
+        "reason": "duplicateSectionName",
+        "name": name,
+        "existingSectionId": existing.id().map(|id| id.to_canonical_string()),
+        "sectionId": introduced.id().map(|id| id.to_canonical_string()),
+        "opIndex": op_index,
+        "hint": "换一个未被占用的段落名，或先改掉既有段落的名字（同批互换名字可直接同批提交）",
+    )
+}
+
+/// 编译前按批后终态校验 track/section 名唯一性（见上）。目标不存在、重复
+/// 新建等形态不在此判（编译循环响亮拒绝），终态表只收顺序上可达的写入。
+fn validate_batch_final_names(project: &YebanProjectV1, ops: &[NoteOp]) -> Result<(), Fault> {
+    if ops
+        .iter()
+        .any(|op| matches!(op, NoteOp::SetTrackName { .. } | NoteOp::AddTrack { .. }))
     {
-        return Err(fault_json!(
-            conflict,
-            format!("段落名 `{new_name}` 已被段落 {} 使用，重名会造成按名查找歧义", existing.id),
-            "reason": "duplicateSectionName",
-            "name": new_name,
-            "existingSectionId": existing.id.to_canonical_string(),
-            "hint": "换一个未被占用的段落名，或先改掉既有段落的名字",
-        ));
+        let mut final_names: BTreeMap<BatchNameKey, &str> = project
+            .tracks
+            .values()
+            .map(|track| (BatchNameKey::Id(track.id), track.name.as_str()))
+            .collect();
+        let mut introduced: BTreeMap<BatchNameKey, (usize, &str)> = BTreeMap::new();
+        for (index, op) in ops.iter().enumerate() {
+            match op {
+                NoteOp::AddTrack {
+                    track,
+                    derived_id_from_batch,
+                } => {
+                    let key = match derived_id_from_batch {
+                        Some(_) => BatchNameKey::Added(index),
+                        None => BatchNameKey::Id(track.id),
+                    };
+                    if let std::collections::btree_map::Entry::Vacant(entry) =
+                        final_names.entry(key)
+                    {
+                        entry.insert(track.name.as_str());
+                        introduced.insert(key, (index, track.name.as_str()));
+                    }
+                }
+                NoteOp::SetTrackName {
+                    track_id, new_name, ..
+                } => {
+                    let key = BatchNameKey::Id(*track_id);
+                    if let std::collections::btree_map::Entry::Occupied(mut entry) =
+                        final_names.entry(key)
+                    {
+                        entry.insert(new_name.as_str());
+                        introduced.insert(key, (index, new_name.as_str()));
+                    }
+                }
+                NoteOp::RemoveTrack { track_id } => {
+                    let key = BatchNameKey::Id(*track_id);
+                    final_names.remove(&key);
+                    introduced.remove(&key);
+                }
+                _ => {}
+            }
+        }
+        reject_final_duplicate_names(&final_names, &introduced, duplicate_track_name_fault)?;
+    }
+    if ops.iter().any(|op| matches!(op, NoteOp::SetSection { .. })) {
+        let mut final_names: BTreeMap<BatchNameKey, &str> = project
+            .sections
+            .values()
+            .map(|section| (BatchNameKey::Id(section.id), section.name.as_str()))
+            .collect();
+        let mut introduced: BTreeMap<BatchNameKey, (usize, &str)> = BTreeMap::new();
+        for (index, op) in ops.iter().enumerate() {
+            match op {
+                NoteOp::SetSection {
+                    section_id,
+                    create,
+                    patch,
+                } => {
+                    let key = BatchNameKey::Id(*section_id);
+                    if *create {
+                        if let std::collections::btree_map::Entry::Vacant(entry) =
+                            final_names.entry(key)
+                        {
+                            let name = patch.name.as_deref().unwrap_or("");
+                            entry.insert(name);
+                            introduced.insert(key, (index, name));
+                        }
+                    } else if let Some(name) = patch.name.as_deref()
+                        && let std::collections::btree_map::Entry::Occupied(mut entry) =
+                            final_names.entry(key)
+                    {
+                        entry.insert(name);
+                        introduced.insert(key, (index, name));
+                    }
+                }
+                NoteOp::RemoveSection { section_id, .. } => {
+                    let key = BatchNameKey::Id(*section_id);
+                    final_names.remove(&key);
+                    introduced.remove(&key);
+                }
+                _ => {}
+            }
+        }
+        reject_final_duplicate_names(&final_names, &introduced, duplicate_section_name_fault)?;
     }
     Ok(())
 }
@@ -11497,7 +11655,6 @@ fn compile_track_metadata_op(project: &YebanProjectV1, op: &NoteOp) -> Result<Op
         } => {
             let track = require_track(project, track_id, "trackNotFound", "没有名字可以改")?;
             reject_master_name_alias(project, new_name, Some(*track_id))?;
-            reject_duplicate_track_name(project, new_name, Some(*track_id))?;
             Ok(Some(Op::SetTrackName {
                 track_id: *track_id,
                 old_name: track.name.clone(),
@@ -11611,6 +11768,9 @@ pub fn compile_create(
         );
     }
     reject_cross_namespace_collision(project, *clip_id, "clipId", "clip")?;
+    // T-FIX-2020346：create 批不做逐 op 模拟，setTrackName 同批同新名此前
+    // 静默制造重名；与 compile 同口径按批后终态查重（互换合法）。
+    validate_batch_final_names(project, ops)?;
     let mut notes: BTreeMap<EntityId, MidiNote> = BTreeMap::new();
     let mut metadata_ops = Vec::new();
     for op in ops {
@@ -13070,7 +13230,7 @@ mod move_envelope_track_tests {
 
 #[cfg(test)]
 mod name_guard_tests {
-    use super::{parse_ops, reject_duplicate_section_name, reject_duplicate_track_name};
+    use super::parse_ops;
     use serde_json::json;
     use yeban_model::EntityId;
     use yeban_model::project::{SectionV3, TrackV3, YebanProjectV1};
@@ -13093,31 +13253,86 @@ mod name_guard_tests {
 
     #[test]
     fn duplicate_track_and_section_names_are_rejected() {
+        use super::{NoteOp, SectionPatch, validate_batch_final_names};
         let mut project = YebanProjectV1::default();
-        let track_id = EntityId::new();
-        project.tracks.insert(
+        let track_a = EntityId::new();
+        let track_b = EntityId::new();
+        for (id, name) in [(track_a, "Alpha"), (track_b, "Beta")] {
+            project.tracks.insert(
+                id,
+                TrackV3 {
+                    id,
+                    name: name.to_owned(),
+                    ..TrackV3::default()
+                },
+            );
+        }
+        let rename = |track_id, new_name: &str| NoteOp::SetTrackName {
             track_id,
-            TrackV3 {
-                id: track_id,
-                name: "Dup".to_owned(),
-                ..TrackV3::default()
-            },
+            old_name: String::new(),
+            new_name: new_name.to_owned(),
+        };
+        // 同批同新名、单条撞既有都拒；互换与改成未占用名合法。
+        assert!(
+            validate_batch_final_names(
+                &project,
+                &[rename(track_a, "Shared"), rename(track_b, "Shared")]
+            )
+            .is_err()
         );
-        assert!(reject_duplicate_track_name(&project, "Dup", None).is_err());
-        assert!(reject_duplicate_track_name(&project, "Dup", Some(track_id)).is_ok());
-        assert!(reject_duplicate_track_name(&project, "Other", None).is_ok());
-        let section_id = EntityId::new();
-        project.sections.insert(
+        assert!(validate_batch_final_names(&project, &[rename(track_a, "Beta")]).is_err());
+        assert!(
+            validate_batch_final_names(
+                &project,
+                &[rename(track_a, "Beta"), rename(track_b, "Alpha")]
+            )
+            .is_ok()
+        );
+        assert!(validate_batch_final_names(&project, &[rename(track_a, "Other")]).is_ok());
+
+        let section_a = EntityId::new();
+        let section_b = EntityId::new();
+        for (id, name, start_tick) in [(section_a, "Intro", 0), (section_b, "Verse", 960)] {
+            project.sections.insert(
+                id,
+                SectionV3 {
+                    id,
+                    name: name.to_owned(),
+                    start_tick,
+                    end_tick: start_tick + 960,
+                    color: None,
+                },
+            );
+        }
+        let rename_section = |section_id, name: &str| NoteOp::SetSection {
             section_id,
-            SectionV3 {
-                id: section_id,
-                name: "Intro".to_owned(),
-                start_tick: 0,
-                end_tick: 960,
+            create: false,
+            patch: SectionPatch {
+                name: Some(name.to_owned()),
+                start_tick: None,
+                end_tick: None,
                 color: None,
             },
+        };
+        assert!(
+            validate_batch_final_names(
+                &project,
+                &[
+                    rename_section(section_a, "Shared"),
+                    rename_section(section_b, "Shared")
+                ]
+            )
+            .is_err()
         );
-        assert!(reject_duplicate_section_name(&project, "Intro", EntityId::new()).is_err());
-        assert!(reject_duplicate_section_name(&project, "Intro", section_id).is_ok());
+        assert!(
+            validate_batch_final_names(
+                &project,
+                &[
+                    rename_section(section_a, "Verse"),
+                    rename_section(section_b, "Intro")
+                ]
+            )
+            .is_ok()
+        );
     }
 }
