@@ -428,12 +428,15 @@ impl RenderRequest {
             "targetLufs": self.target_lufs(),
             "masteringClipper": self.mastering_clipper().map(mastering_clipper_value),
             "targetToleranceLu": if self.target_lufs_bits.is_some() {
-                Some(TARGET_TOLERANCE_LU)
+                Some(self.tolerance_lu().unwrap_or(TARGET_TOLERANCE_LU))
             } else {
                 None
             },
             "truePeakCeilingDbtp": if self.target_lufs_bits.is_some() {
-                Some(mastering::DEFAULT_TRUE_PEAK_CEILING_DBTP)
+                Some(
+                    self.target_true_peak_db()
+                        .unwrap_or(mastering::DEFAULT_TRUE_PEAK_CEILING_DBTP),
+                )
             } else {
                 None
             },
@@ -1029,6 +1032,17 @@ fn clipping_warning(
         "loudestSource": loudest_value,
         "hint": hint,
     }))
+}
+
+/// `normalize` 与 `targetLufs` 同给时的明确冲突告警（单一来源，单轮与多轮路径共用）。
+fn normalize_ignored_by_target_lufs_warning(request: &RenderRequest) -> Option<Value> {
+    (request.normalize && request.target_lufs().is_some()).then(|| {
+        serde_json::json!({
+            "code": "normalizeIgnoredByTargetLufs",
+            "message": "normalize=true 的峰值归一化先执行，但其结果随后被 targetLufs 目标响度级整体覆盖；最终增益以 targetLufs 为准",
+            "field": "normalize"
+        })
+    })
 }
 
 /// **normalize 真峰值不可测预警**（T-FIX-1156）。
@@ -4225,6 +4239,7 @@ fn build_master_aligned_multi_pass(
     let mut prev_lufs: Option<f32> = None;
     let mut last_artifact: Option<RenderArtifact> = None;
     let mut initial_peak_before: Option<f32> = None;
+    let mut initial_lufs: Option<f32> = None;
 
     for pass_idx in 1..=max_passes {
         let artifact = build_single_pass(
@@ -4243,6 +4258,9 @@ fn build_master_aligned_multi_pass(
             initial_peak_before = Some(artifact.peak_before * raw_scale);
         }
         let lufs = artifact.loudness.measured_lufs;
+        if initial_lufs.is_none() {
+            initial_lufs = lufs;
+        }
         let tp = artifact.true_peak_dbtp;
         let peak_db = if artifact.peak_after > 0.0 && artifact.peak_after.is_finite() {
             Some(20.0 * libm::log10f(artifact.peak_after))
@@ -4334,7 +4352,12 @@ fn build_master_aligned_multi_pass(
     final_artifact.loudness.target_lufs = Some(target_lufs);
     final_artifact.loudness.tolerance_lu = tol_lu;
     final_artifact.loudness.true_peak_ceiling_dbtp = Some(target_tp);
-    final_artifact.loudness.applied_gain_db = Some(pre_gain_db as f32);
+    final_artifact.loudness.before_gain_lufs = initial_lufs;
+    final_artifact.loudness.applied_gain_db =
+        match (initial_lufs, final_artifact.loudness.measured_lufs) {
+            (Some(before), Some(after)) => Some(after - before),
+            _ => Some(0.0),
+        };
     final_artifact.loudness.mastering_clipper = request.mastering_clipper();
     if let Some(got) = final_artifact.loudness.measured_lufs {
         final_artifact.loudness.delta_lu = Some(got - target_lufs);
@@ -4355,6 +4378,9 @@ fn build_master_aligned_multi_pass(
         "appliedPreGainDb": (pre_gain_db * 1000.0).round() / 1000.0,
         "passes": passes_json,
     }));
+    if let Some(warning) = normalize_ignored_by_target_lufs_warning(request) {
+        final_artifact.warnings.push(warning);
+    }
     if !converged {
         final_artifact.warnings.push(serde_json::json!({
             "code": "masterAlignmentNotConverged",
@@ -4363,6 +4389,37 @@ fn build_master_aligned_multi_pass(
             "targetLufs": target_lufs,
             "toleranceLu": tol_lu,
         }));
+        let reason_text = reason.unwrap_or("masterAlignmentNotConverged");
+        let message = format!(
+            "母带响度对齐未收敛 ({reason_text}): 实测 {:.2} LUFS / {:.2} dBTP, 目标 {target_lufs:.2} LUFS (容差 {tol_lu:.2} LU) / 上限 {target_tp:.2} dBTP; 已拒绝落盘以免交付未达标母带{}",
+            final_artifact.loudness.measured_lufs.unwrap_or(f32::NAN),
+            final_artifact.true_peak_dbtp.unwrap_or(f32::NAN),
+            advice
+                .as_ref()
+                .map(|text| format!(": {text}"))
+                .unwrap_or_default()
+        );
+        let alignment = final_artifact
+            .master_alignment
+            .clone()
+            .unwrap_or(Value::Null);
+        let loudness = final_artifact.loudness.to_value();
+        let warnings = final_artifact.warnings.clone();
+        return Err(render_failed(
+            message,
+            serde_json::json!({
+                "reason": reason_text,
+                "stage": "masterAlignment",
+                "outputWritten": false,
+                "path": final_artifact.path.display().to_string(),
+                "request": request.to_value(),
+                "truePeakDbtp": json_f32(final_artifact.true_peak_dbtp),
+                "loudness": loudness,
+                "masterAlignment": alignment,
+                "warnings": warnings,
+                "advice": advice,
+            }),
+        ));
     }
     Ok(final_artifact)
 }
@@ -5628,17 +5685,8 @@ fn finish_single_pass_after_lossy(
     } else {
         None
     };
-    let normalize_ignored_by_target_lufs_warning = if request.normalize
-        && request.target_lufs().is_some()
-    {
-        Some(serde_json::json!({
-            "code": "normalizeIgnoredByTargetLufs",
-            "message": "normalize=true 的峰值归一化先执行，但其结果随后被 targetLufs 目标响度级整体覆盖；最终增益以 targetLufs 为准",
-            "field": "normalize"
-        }))
-    } else {
-        None
-    };
+    let normalize_ignored_by_target_lufs_warning =
+        normalize_ignored_by_target_lufs_warning(request);
     let peak_after = math::peak_of(&output.samples);
     let stereo_dc = stereo_dc_metrics_interleaved(&output.samples);
     let clipped_samples = math::clipped_sample_count(&output.samples);

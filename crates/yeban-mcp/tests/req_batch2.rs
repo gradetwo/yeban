@@ -5,9 +5,10 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use serde_json::{Value, json};
+use yeban_mcp::domain::error::Fault;
 use yeban_mcp::domain::{self, Domain};
 use yeban_mcp::effect_params;
-use yeban_mcp::tools::ToolCall;
+use yeban_mcp::tools::{ErrorCode, ToolCall};
 use yeban_model::container::write_project_container;
 use yeban_model::{DeviceDefinition, DeviceKind, EntityId, ParameterValue};
 
@@ -207,7 +208,8 @@ fn req08_legacy_master_preset_and_multi_pass_alignment() {
             "targetLufs": -16.0,
             "targetTruePeakDb": -1.0,
             "toleranceLu": 0.1,
-            "maxPasses": 4
+            "maxPasses": 4,
+            "normalize": true
         }),
     );
     let ma = &aligned["masterAlignment"];
@@ -216,30 +218,92 @@ fn req08_legacy_master_preset_and_multi_pass_alignment() {
     assert!(!passes.is_empty() && passes.len() <= 4);
     let last_delta = passes.last().unwrap()["deltaDb"].as_f64().unwrap().abs();
     assert!(last_delta <= 0.11, "delta {last_delta} > 0.11");
+    assert_eq!(
+        aligned["request"]["truePeakCeilingDbtp"],
+        json!(-1.0),
+        "回执请求必须回显显式真峰值上限而不是默认 0.0: {}",
+        aligned["request"]
+    );
+    assert!(
+        (aligned["request"]["targetToleranceLu"]
+            .as_f64()
+            .expect("targetToleranceLu")
+            - 0.1)
+            .abs()
+            < 1e-6
+    );
+    let warning_codes: Vec<&str> = aligned["warnings"]
+        .as_array()
+        .expect("warnings")
+        .iter()
+        .filter_map(|warning| warning["code"].as_str())
+        .collect();
+    assert!(
+        warning_codes.contains(&"normalizeIgnoredByTargetLufs"),
+        "targetLufs 与 normalize 双给必须明确 warning: {warning_codes:?}"
+    );
+    let loudness = &aligned["loudness"];
+    let before = loudness["beforeGainLufs"].as_f64().expect("beforeGainLufs");
+    let measured = loudness["measuredIntegratedLufs"]
+        .as_f64()
+        .expect("measuredIntegratedLufs");
+    let applied = loudness["appliedGainDb"].as_f64().expect("appliedGainDb");
+    assert!(
+        ((measured - before) - applied).abs() <= 0.02,
+        "appliedGainDb 必须等于成品实测增益: before={before}, measured={measured}, applied={applied}"
+    );
 
-    // Unreachable target (-1.0 LUFS with -1.0 dBTP limiter ceiling) -> converged: false + reason
+    // Unreachable target (-1.0 LUFS with -1.0 dBTP limiter ceiling) -> hard fail,
+    // verdict=fail must NOT return success or write the output file.
     let impossible_wav = dir.join("impossible.wav");
-    let impossible = run_tool(
-        &mut domain,
-        "yeban_render_master",
-        json!({
+    let impossible_call = ToolCall::from_params(Some(&json!({
+        "name": "yeban_render_master",
+        "arguments": {
             "path": impossible_wav.to_string_lossy(),
             "format": "wav",
             "durationSeconds": 2.0,
             "targetLufs": -1.0,
             "targetTruePeakDb": -1.0,
             "toleranceLu": 0.05,
-            "maxPasses": 3
-        }),
+            "maxPasses": 3,
+            "normalize": true
+        }
+    })))
+    .expect("parse ToolCall");
+    let err = domain::plan(&domain, &impossible_call)
+        .expect_err("verdict=fail 的不可达目标必须任务失败而不是 ok 落盘");
+    let Fault::Domain { code, data, .. } = err else {
+        panic!("应为领域失败 RenderFailed: {err:?}");
+    };
+    assert_eq!(code, ErrorCode::RenderFailed);
+    let data = data.expect("failure data");
+    assert!(
+        matches!(
+            data["reason"].as_str(),
+            Some("truePeakCeilingConflict" | "truePeakCeilingBound" | "maxPassesReached")
+        ),
+        "unexpected failure reason: {data}"
     );
-    let ima = &impossible["masterAlignment"];
-    assert_eq!(
-        ima["converged"],
-        json!(false),
-        "impossible target should not converge: {ima:?}"
+    assert_eq!(data["outputWritten"], json!(false), "{data}");
+    assert_eq!(data["loudness"]["verdict"], json!("fail"), "{data}");
+    assert_eq!(data["masterAlignment"]["converged"], json!(false), "{data}");
+    assert!(data["masterAlignment"]["reason"].is_string(), "{data}");
+    assert!(data["masterAlignment"]["advice"].is_string(), "{data}");
+    let fail_warnings: Vec<&str> = data["warnings"]
+        .as_array()
+        .expect("warnings")
+        .iter()
+        .filter_map(|warning| warning["code"].as_str())
+        .collect();
+    assert!(
+        fail_warnings.contains(&"normalizeIgnoredByTargetLufs"),
+        "{fail_warnings:?}"
     );
-    assert!(ima["reason"].is_string(), "should explain reason: {ima:?}");
-    assert!(ima["advice"].is_string(), "should provide advice: {ima:?}");
+    assert!(
+        fail_warnings.contains(&"masterAlignmentNotConverged"),
+        "{fail_warnings:?}"
+    );
+    assert!(!impossible_wav.exists(), "失败时不得写出成品文件");
 
     let _ = run_tool(&mut domain, "yeban_close_project", json!({}));
     let _ = std::fs::remove_dir_all(&dir);
