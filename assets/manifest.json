@@ -19,7 +19,7 @@
         "MIT",
         "Apache-2.0"
       ],
-      "note": "`instruments_count: 323` 是 MUST-GATE-014 的**规范目标**, 不是已登记数; 已登记 30 款(27 CC0 + 3 CC-BY), 差 293 款。清单是**登记式**(registry-only): 21 504 个文件共 10 061 836 870 字节(9.371 GiB)不随仓库分发, 每条 item 带 optional=true, 由使用者按 instruments[].repo+pin 自行拉取并用 sha256 校验。CC-BY-3.0 是 Salamander Grand Piano 的上游许可(规范白名单写的是 `CC0/CC-BY/MIT`, CC-BY 含 3.0), 原先漏列。许可白名单已由门禁机械执行: scripts/gates/validate_schemas.py --repo-assets 逐条校验 items[].license ∈ licence_whitelist 并与本清单 allowed_licenses 对账(T-FIX-327 复核: 注入 CC-BY-NC-SA 条目实测判红; 子清单未自带 licence_whitelist 时以本清单 allowed_licenses 为准)。"
+      "note": "`instruments_count: 323` 是 MUST-GATE-014 的**规范目标**, 不是已登记数; 已登记 30 款(27 CC0 + 3 CC-BY), 差 293 款。清单是**登记式**(registry-only): 24 703 个文件共 11 088 422 888 字节(10.327 GiB)不随仓库分发, 每条 item 带 optional=true, 由使用者按 instruments[].repo+pin 自行拉取并用 sha256 校验。CC-BY-3.0 是 Salamander Grand Piano 的上游许可(规范白名单写的是 `CC0/CC-BY/MIT`, CC-BY 含 3.0), 原先漏列。许可白名单已由门禁机械执行: scripts/gates/validate_schemas.py --repo-assets 逐条校验 items[].license ∈ licence_whitelist 并与本清单 allowed_licenses 对账(T-FIX-327 复核: 注入 CC-BY-NC-SA 条目实测判红; 子清单未自带 licence_whitelist 时以本清单 allowed_licenses 为准)。"
     },
     {
       "category": "models",

@@ -1233,11 +1233,11 @@ fn present_declared_samples(declared: &BTreeSet<PathBuf>) -> BTreeSet<PathBuf> {
     present
 }
 
-/// 采样库体积口径（与 app 的 `SAMPLE_LIBRARY_NOT_INSTALLED_HINT` 逐字一致：9.4 GiB）。
-pub const SAMPLE_LIBRARY_DOWNLOAD_SIZE: &str = "9.4 GiB";
+/// 采样库体积口径（与 app 的 `SAMPLE_LIBRARY_NOT_INSTALLED_HINT` 逐字一致：10.3 GiB）。
+pub const SAMPLE_LIBRARY_DOWNLOAD_SIZE: &str = "10.3 GiB";
 
 /// 采样库体积的精确字节数（`assets/samples/manifest.json` 的
-pub const SAMPLE_LIBRARY_DOWNLOAD_SIZE_BYTES: u64 = 10_061_836_870;
+pub const SAMPLE_LIBRARY_DOWNLOAD_SIZE_BYTES: u64 = 11_088_422_888;
 
 /// 采样库下载在桌面 App 里的入口标识（MCP/UI 共用的机器可读名）。
 pub const SAMPLE_LIBRARY_DOWNLOAD_ENTRY: &str = "sound-library";
@@ -1254,7 +1254,7 @@ pub fn sample_library_download_info() -> Value {
         "size": SAMPLE_LIBRARY_DOWNLOAD_SIZE,
         "sizeBytes": SAMPLE_LIBRARY_DOWNLOAD_SIZE_BYTES,
         "script": "scripts/dev/fetch-samples.py --all --dest <libraryRoot>",
-        "hint": "在桌面 App 的原生预设库入口点「下载采样库」，或运行上面的脚本；MCP 客户端无法替用户下载 9.4 GiB 样本。",
+        "hint": "在桌面 App 的原生预设库入口点「下载采样库」，或运行上面的脚本；MCP 客户端无法替用户下载 10.3 GiB 样本。",
     })
 }
 
@@ -3457,6 +3457,85 @@ mod tests {
         assert_eq!(
             status.get("missingSampleCount").and_then(Value::as_u64),
             Some(2)
+        );
+    }
+
+    /// The registered Virtuosity pack must include the extra mic sample trees
+    /// that rock-arena / jazz-warm / lofi-break bind. `fetch-samples.py --all`
+    /// only extracts registered files, so a green checksum pass with those
+    /// trees missing is exactly the old failure mode.
+    #[test]
+    fn virtuosity_manifest_registers_extra_mic_sample_trees() {
+        let manifest_path =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/samples/manifest.json");
+        let raw = std::fs::read_to_string(&manifest_path).expect("read sample manifest");
+        for needle in [
+            "virtuosity-drums/Samples/lofi/",
+            "virtuosity-drums/Samples/room/",
+            "virtuosity-drums/Samples/mid/",
+            "virtuosity-drums/Samples/kickmic/hh/kickmic_hh_34_vl1_rr1.flac",
+        ] {
+            assert!(
+                raw.contains(needle),
+                "sample manifest must register {needle} so fetch-samples installs it"
+            );
+        }
+    }
+
+    /// Virtuosity factory presets besides studio/funk-dry bind mic programs whose
+    /// audio lives under Samples/{lofi,room,mid,…}. When the registered pack is
+    /// installed, every one of those presets must report present == declared.
+    #[test]
+    fn virtuosity_drum_presets_are_complete_when_sample_library_is_installed() {
+        let studio = sample_status("assets/samples/virtuosity-drums/Programs/01-basic-kit.sfz");
+        let studio_declared = studio["declaredSampleCount"].as_u64().unwrap_or(0);
+        let studio_present = studio["presentSampleCount"].as_u64().unwrap_or(0);
+        if studio["sfzPresent"].as_bool() != Some(true)
+            || studio_declared == 0
+            || studio_present != studio_declared
+        {
+            return;
+        }
+        for (preset_id, sfz) in [
+            (
+                "sys:virtuosity-drums-basic:virtuosity-drums-studio",
+                "assets/samples/virtuosity-drums/Programs/01-basic-kit.sfz",
+            ),
+            (
+                "sys:virtuosity-drums-basic:virtuosity-drums-funk-dry",
+                "assets/samples/virtuosity-drums/Programs/01-basic-kit.sfz",
+            ),
+            (
+                "sys:virtuosity-drums-basic:virtuosity-drums-rock-arena",
+                "assets/samples/virtuosity-drums/Programs/02-full-kit.sfz",
+            ),
+            (
+                "sys:virtuosity-drums-basic:virtuosity-drums-jazz-warm",
+                "assets/samples/virtuosity-drums/Programs/07-room-mic.sfz",
+            ),
+            (
+                "sys:virtuosity-drums-basic:virtuosity-drums-lofi-break",
+                "assets/samples/virtuosity-drums/Programs/08-vintage-mic.sfz",
+            ),
+        ] {
+            let status = sample_status(sfz);
+            let declared = status["declaredSampleCount"].as_u64().unwrap_or(0);
+            let present = status["presentSampleCount"].as_u64().unwrap_or(0);
+            assert!(declared > 0, "{preset_id} must declare samples: {status}");
+            assert_eq!(
+                present, declared,
+                "{preset_id} samples incomplete after library install: {status}"
+            );
+            assert!(
+                status["parseError"].is_null(),
+                "{preset_id} SFZ must parse: {status}"
+            );
+        }
+        let lofi = sample_status("assets/samples/virtuosity-drums/Programs/08-vintage-mic.sfz");
+        assert_eq!(
+            lofi["declaredSampleCount"].as_u64(),
+            Some(575),
+            "lofi-break / 08-vintage-mic unique declared samples: {lofi}"
         );
     }
 

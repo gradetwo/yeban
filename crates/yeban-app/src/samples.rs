@@ -12,7 +12,7 @@ pub use yeban_sfz::sample_roots::{
 };
 
 /// ⭐ 未安装时**逐字**显示在设备架"装乐器"区的提示（任务单 `#196` 的原文）。
-pub const SAMPLE_LIBRARY_NOT_INSTALLED_HINT: &str = "采样库未安装，点此下载（9.4 GiB）";
+pub const SAMPLE_LIBRARY_NOT_INSTALLED_HINT: &str = "采样库未安装，点此下载（10.3 GiB）";
 
 /// 下载**全部成功**后写在库根下的安装戳文件名（JSON；内容见 [`run_download`]）。
 pub const SAMPLE_LIBRARY_STAMP: &str = ".yeban-samples-installed.json";
@@ -215,7 +215,7 @@ impl DownloadOptions {
         }
     }
 
-    /// 本次下载成功后是否写**全库**安装戳（单库下载不写，避免谎称 9.4 GiB 全装）。
+    /// 本次下载成功后是否写**全库**安装戳（单库下载不写，避免谎称 10.3 GiB 全装）。
     #[must_use]
     pub const fn writes_full_library_stamp(&self) -> bool {
         self.only_library.is_none()

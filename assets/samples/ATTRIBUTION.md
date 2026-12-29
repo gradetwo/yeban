@@ -7,7 +7,7 @@
 ## 0. 先说清楚规模: 登记了 30 款, 不是 323 款
 
 - **规范目标**(`MUST-GATE-014`): **323 款**原声乐器指纹与本文件逐条 100% 吻合。
-- **本次实际登记**: **30 款**(27 款 CC0 + 3 款 CC-BY), 共 20593 个文件 / 9844166882 字节。
+- **本次实际登记**: **30 款**(27 款 CC0 + 3 款 CC-BY), 共 23792 个文件 / 10870752900 字节。
 - **差额**: 323 − 30 = **293 款未登记**。
 - **另有 3 款被过滤掉**(非白名单许可, 共 911 个文件 / 217669988 字节), 见 §3。
 
@@ -32,10 +32,10 @@ CC-BY-ND、以及任何从商业采样库(如 Native Instruments Kontakt、Spitf
 
 ## 2. 入库形态: 登记式 (registry-only), **零字节入库**
 
-上游共 21504 个文件, 合计 **10061836870 字节(9.371 GiB)**。
+上游共 24703 个文件, 合计 **11088422888 字节(10.327 GiB)**。
 这个体积**不复制进仓库**:
 
-- GitHub 单次 push 上限 2 GB, 9.371 GiB 推不上去; 每次 clone 多背 9.4 GiB 也不可接受;
+- GitHub 单次 push 上限 2 GB, 10.327 GiB 推不上去; 每次 clone 多背 10.3 GiB 也不可接受;
 - 上游全部可公开拉取(见 §4 的 repo + pin), 仓库里存**指针与摘要**才是正确形态。
 
 因此清单每条 `items[]` 都带 `optional: true`: 门禁**不因文件缺失报错**, 但会明确打印未随仓库分发的条数。
@@ -90,7 +90,7 @@ sha256( concat( path + '\n' + sha256 + '\n' for each file, sorted by path ) )
 | 26 | `mtg-solo-sax` (`mtg-solo-sax`) | MTG Solo Saxophones | `CC-BY-4.0` | `sfzinstruments/MTG.SoloSax@b494d256549b3d088fdec176ce82867f8a1f58b2` | 784 | 110931713 | `9bbc1f9778a5404f…` | `21dcfa07a1dc` |
 | 27 | `salamander-grand` (`salamander-grand`) | Salamander Grand Piano | `CC-BY-3.0` | `sfzinstruments/SalamanderGrandPiano@3382bf9496bba2486f5ab0de55a264d1dfc38404` | 667 | 748451231 | `1bad8bd293d3ece6…` | `c8b282f03fdb` |
 | 28 | `vcsl` (`vcsl`) | VCSL — Versilian Community Sample Library | `CC0-1.0` | `sgossner/VCSL@dfcf4a4918771eee884b96ad4493de82ef84daf6` | 2651 | 2525491354 | `f099b618761214d2…` | `1074159ec33c` |
-| 29 | `virtuosity-drums-basic` (`virtuosity-drums`) | Virtuosity Drums — Basic Kit | `CC0-1.0` | `sfzinstruments/virtuosity_drums@9f04cf9a7345` | 2078 | 443075501 | `1dcad38fa13e7d70…` | `a04683d87ad8` |
+| 29 | `virtuosity-drums-basic` (`virtuosity-drums`) | Virtuosity Drums — Basic Kit | `CC0-1.0` | `sfzinstruments/virtuosity_drums@9f04cf9a7345` | 5277 | 1469661519 | `12116116428eaebd…` | `a04683d87ad8` |
 | 30 | `vsco2ce` (`vsco2ce`) | VSCO 2 CE — Versilian Studios Chamber Orchestra: Community Edition | `CC0-1.0` | `schollz/VSCO-2-CE@6dd651d55dde97fd4028699be9d4481f26917891` | 1897 | 2085134156 | `d3f7d060b1dac60a…` | `2a6111bc70bd` |
 
 许可分布: `CC-BY-3.0` × 1, `CC-BY-4.0` × 2, `CC0-1.0` × 27。

@@ -1705,6 +1705,15 @@ fn export_with_sink(
             insert_if_present(&hash);
         }
     }
+    // `setTrackSampler` stores the SFZ path. Save embeds those bytes under
+    // `embedded_samples` (path → CAS hash). Those hashes live in the session
+    // pool and `yeban_render_master` reads them from there; stem export must
+    // copy the same hashes into the scoped pool used by per-track renders.
+    for hash_text in project.embedded_samples.values() {
+        if let Ok(hash) = yeban_model::AssetHash::parse(hash_text) {
+            insert_if_present(&hash);
+        }
+    }
     let scoped_assets = ScopedAssetStore(scoped_assets_map);
 
     // T2-1：有界多轨波次并行渲染（最多 4 线程并发，按原轨序确定性汇总、去重与落盘）。
