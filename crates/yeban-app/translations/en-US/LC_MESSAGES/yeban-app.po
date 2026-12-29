@@ -7810,3 +7810,24 @@ msgstr "Mode"
 
 msgid "设备全部参数：{}"
 msgstr "All device parameters: {}"
+
+msgid "试听：当前构建未接入音频预览通道"
+msgstr "Preview: this build has no audio preview channel"
+
+msgid "不可下载"
+msgstr "Not downloadable"
+
+msgid "packs[{}] 的字段 fileCount 不是非负整数"
+msgstr "packs[{}] field fileCount is not a non-negative integer"
+
+msgid "单击试听并选中；双击或点右侧「摆放」放到当前轨播放头"
+msgstr "Click to preview and select; double-click or use Place on the right to put it at the playhead on the current track"
+
+msgid "摆放"
+msgstr "Place"
+
+msgid "摆放 {}"
+msgstr "Place {}"
+
+msgid "显示 {} 条"
+msgstr "Show {} items"

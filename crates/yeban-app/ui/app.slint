@@ -906,6 +906,8 @@ export component MainWindow inherits Window {
     in-out property <[string]> sound-pack-descriptions: [];
     in-out property <[bool]> sound-pack-installed: [];
     in-out property <[bool]> sound-pack-manual: [];
+    in-out property <[bool]> sound-pack-blocked: [];
+    in-out property <[string]> sound-pack-block-reasons: [];
     in-out property <string> sound-downloading-id: "";
     in-out property <int> sound-download-progress: -1;
     in-out property <bool> sound-download-paused: false;
@@ -2385,6 +2387,9 @@ export component MainWindow inherits Window {
         }
 
         VerticalLayout {
+            // 音源管理是软件渲染下每键 43–62ms 的整窗重绘热点：打开时隐藏重型工作区，
+            // 只重绘模态面板与纯色底，避免 1000 片段工程在背后被逐帧重绘。
+            visible: !root.sound-library-open;
             padding: 0px;
             spacing: 0px;
 
@@ -4990,6 +4995,8 @@ export component MainWindow inherits Window {
             pack-descriptions: root.sound-pack-descriptions;
             pack-installed: root.sound-pack-installed;
             pack-manual: root.sound-pack-manual;
+            pack-blocked: root.sound-pack-blocked;
+            pack-block-reasons: root.sound-pack-block-reasons;
             downloading-id: root.sound-downloading-id;
             download-progress: root.sound-download-progress;
             download-paused: root.sound-download-paused;

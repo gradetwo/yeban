@@ -7809,3 +7809,24 @@ msgstr "Modo de operação"
 
 msgid "设备全部参数：{}"
 msgstr "Todos os parâmetros do dispositivo: {}"
+
+msgid "试听：当前构建未接入音频预览通道"
+msgstr "Ouvir: esta versão não tem canal de prévia de áudio"
+
+msgid "不可下载"
+msgstr "Download indisponível"
+
+msgid "packs[{}] 的字段 fileCount 不是非负整数"
+msgstr "O campo fileCount de packs[{}] não é um inteiro não negativo"
+
+msgid "单击试听并选中；双击或点右侧「摆放」放到当前轨播放头"
+msgstr "Clique para ouvir e selecionar; clique duas vezes ou use Colocar à direita para pôr no cursor da faixa atual"
+
+msgid "摆放"
+msgstr "Colocar"
+
+msgid "摆放 {}"
+msgstr "Colocar {}"
+
+msgid "显示 {} 条"
+msgstr "Mostrar {} itens"

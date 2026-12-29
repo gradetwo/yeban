@@ -167,6 +167,7 @@ pub fn catalog_pack(sound: &BuiltinSound) -> crate::sound_library::CatalogPack {
         description: sound.detail(),
         version: sound.category.clone(),
         size_bytes: sound.total_bytes,
+        file_count: Some(sound.file_count),
         sha256: String::new(),
         url: sound.archive_url().unwrap_or_default(),
     }
@@ -451,6 +452,7 @@ fn catalog_pack_for(sound: &BuiltinSound, url: String) -> crate::sound_library::
             sound.pin.chars().take(8).collect()
         },
         size_bytes,
+        file_count: Some(sound.file_count),
         sha256: sound.release_sha256.clone(),
         url,
     }

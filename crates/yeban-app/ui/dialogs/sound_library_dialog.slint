@@ -18,6 +18,8 @@ export component SoundLibraryDialog inherits Rectangle {
     in property <[string]> pack-descriptions;
     in property <[bool]> pack-installed;
     in property <[bool]> pack-manual;
+    in property <[bool]> pack-blocked;
+    in property <[string]> pack-block-reasons;
     in property <string> downloading-id: "";
     in property <int> download-progress: -1;
     in property <bool> download-paused: false;
@@ -54,7 +56,8 @@ export component SoundLibraryDialog inherits Rectangle {
     property <length> list-w: Math.min(960px, root.width - 32px) - 48px;
     property <bool> retry-shown: root.status-is-error && root.retry-pack-id != "";
 
-    background: Tokens.mask-black.with-alpha(0.65);
+    // 不透明纯色底：避免全屏 alpha 混合把背后的重型工程每帧重新合成。
+    background: Tokens.bg-void;
     clip: true;
 
     accessible-role: region;
@@ -202,6 +205,21 @@ export component SoundLibraryDialog inherits Rectangle {
                     font-size: Tokens.font-size-xs;
                     vertical-alignment: center;
                 }
+            }
+
+            UiText {
+                x: Tokens.space-6;
+                y: panel.height - 62px;
+                width: root.list-w;
+                height: 18px;
+                text: @tr("试听：当前构建未接入音频预览通道");
+                color: Tokens.ink-2;
+                font-size: Tokens.font-size-xs;
+                vertical-alignment: center;
+                overflow: elide;
+                accessible-role: text;
+                accessible-id: "sound-library-audition-note";
+                accessible-label: @tr("试听：当前构建未接入音频预览通道");
             }
 
             installed-flick := Flickable {
@@ -933,7 +951,7 @@ export component SoundLibraryDialog inherits Rectangle {
                 x: Tokens.space-6;
                 y: 336px;
                 width: root.list-w;
-                height: Math.max(120px, panel.height - 336px - 56px);
+                height: Math.max(120px, panel.height - 336px - 78px);
                 content-height: root.pack-names.length * 54px;
 
                 for pack-name[i] in root.pack-names : Rectangle {
@@ -972,8 +990,8 @@ export component SoundLibraryDialog inherits Rectangle {
                         y: 0;
                         width: Math.max(0px, root.list-w - 288px - 310px);
                         height: parent.height;
-                        text: root.pack-descriptions[i];
-                        color: Tokens.ink-2;
+                        text: root.pack-blocked[i] ? root.pack-block-reasons[i] : root.pack-descriptions[i];
+                        color: root.pack-blocked[i] ? Tokens.warn-amber : Tokens.ink-2;
                         font-size: Tokens.font-size-xs;
                         overflow: elide;
                     }
@@ -1184,7 +1202,33 @@ export component SoundLibraryDialog inherits Rectangle {
                         }
                     }
 
-                    if !root.pack-installed[i] && root.row-kinds[i] == 0 : Rectangle {
+                    if !root.pack-installed[i] && root.row-kinds[i] == 0 && root.pack-blocked[i] : Rectangle {
+                        x: root.list-w - 104px;
+                        y: 12px;
+                        width: 92px;
+                        height: 28px;
+                        background: Tokens.bg-void;
+                        border-radius: Tokens.radius-sm;
+                        border-width: 1px;
+                        border-color: Tokens.line;
+                        accessible-role: text;
+                        property <string> row-suffix: "-" + i;
+                        accessible-id: "sound-library-blocked" + self.row-suffix;
+                        accessible-label: @tr("不可下载") + "：" + root.pack-block-reasons[i];
+                        UiText {
+                            x: 0;
+                            y: 0;
+                            width: parent.width;
+                            height: parent.height;
+                            text: @tr("不可下载");
+                            color: Tokens.ink-2;
+                            font-size: Tokens.font-size-xs;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                    }
+
+                    if !root.pack-installed[i] && root.row-kinds[i] == 0 && !root.pack-blocked[i] : Rectangle {
                         x: root.list-w - 104px;
                         y: 12px;
                         width: 92px;

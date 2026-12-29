@@ -2785,6 +2785,19 @@ pub(super) fn publish_sound_row_states(
     if ids.is_empty() {
         return;
     }
+    // 无下载活动且现有模型已是全空闲态：跳过逐键的暂存区扫描与三组模型重建。
+    if active_pack_id.is_empty() && !paused && percent < 0 && downloaded == 0 && total.is_none() {
+        let kinds = ui.get_sound_pack_row_kinds();
+        let labels = ui.get_sound_pack_row_labels();
+        let percents = ui.get_sound_pack_row_percents();
+        if kinds.row_count() == ids.len()
+            && kinds.iter().all(|kind| kind == 0)
+            && labels.iter().all(|label| label.is_empty())
+            && percents.iter().all(|percent| percent == -1)
+        {
+            return;
+        }
+    }
     let roots = crate::sound_library::SoundRoots::production();
     let staged_map = crate::sound_library::staged_part_lens(&roots);
     let mut labels = Vec::with_capacity(ids.len());
@@ -2835,13 +2848,6 @@ pub(super) fn publish_sound_catalog(
     filter: &str,
 ) {
     let needle = filter.trim().to_lowercase();
-    let mut ids = Vec::with_capacity(catalog.packs.len());
-    let mut names = Vec::with_capacity(catalog.packs.len());
-    let mut versions = Vec::with_capacity(catalog.packs.len());
-    let mut sizes = Vec::with_capacity(catalog.packs.len());
-    let mut descriptions = Vec::with_capacity(catalog.packs.len());
-    let mut installed_flags = Vec::with_capacity(catalog.packs.len());
-    let mut manual_flags = Vec::with_capacity(catalog.packs.len());
     let installed_ids = ui_sound_installed_library_ids(ui);
     let installed_user_ids: std::collections::HashSet<&str> = installed_ids
         .iter()
@@ -2864,8 +2870,48 @@ pub(super) fn publish_sound_catalog(
         display.push((pack, installed));
     }
     display.sort_by_key(|(_, installed)| *installed);
-    for (pack, installed) in display {
-        ids.push(pack.id.clone());
+    let ids: Vec<String> = display.iter().map(|(pack, _)| pack.id.clone()).collect();
+    let installed_flags: Vec<bool> = display.iter().map(|(_, installed)| *installed).collect();
+    let manual_flags: Vec<bool> = display
+        .iter()
+        .map(|(pack, _)| pack.is_manual_download())
+        .collect();
+    let blocked_flags: Vec<bool> = display
+        .iter()
+        .map(|(pack, _)| pack.download_blocked_reason().is_some())
+        .collect();
+    // 结果集与标记都未变（例如 pian → piano）：只更新输入文本，不再重建 7 组模型。
+    let unchanged = ui.get_sound_catalog_state() == 1
+        && ui.get_sound_pack_ids().row_count() == ids.len()
+        && ui
+            .get_sound_pack_ids()
+            .iter()
+            .zip(ids.iter())
+            .all(|(current, next)| current.as_str() == next.as_str())
+        && ui
+            .get_sound_pack_installed()
+            .iter()
+            .zip(installed_flags.iter())
+            .all(|(current, next)| current == *next)
+        && ui
+            .get_sound_pack_manual()
+            .iter()
+            .zip(manual_flags.iter())
+            .all(|(current, next)| current == *next)
+        && ui
+            .get_sound_pack_blocked()
+            .iter()
+            .zip(blocked_flags.iter())
+            .all(|(current, next)| current == *next);
+    if unchanged {
+        return;
+    }
+    let mut names = Vec::with_capacity(display.len());
+    let mut versions = Vec::with_capacity(display.len());
+    let mut sizes = Vec::with_capacity(display.len());
+    let mut descriptions = Vec::with_capacity(display.len());
+    let mut blocked_reasons = Vec::with_capacity(display.len());
+    for (pack, _) in &display {
         names.push(pack.name.clone());
         versions.push(pack.version.clone());
         let unpacked_total = pack.is_unpacked_total();
@@ -2874,8 +2920,7 @@ pub(super) fn publish_sound_catalog(
             unpacked_total,
         ));
         descriptions.push(pack.description.clone());
-        installed_flags.push(installed);
-        manual_flags.push(pack.is_manual_download());
+        blocked_reasons.push(pack.download_blocked_reason().unwrap_or("").to_owned());
     }
     write_strings_if_changed(ui.get_sound_pack_ids(), &ids, |model| {
         ui.set_sound_pack_ids(model);
@@ -2898,6 +2943,16 @@ pub(super) fn publish_sound_catalog(
     write_slice_if_changed(ui.get_sound_pack_manual(), &manual_flags, |model| {
         ui.set_sound_pack_manual(model);
     });
+    write_slice_if_changed(ui.get_sound_pack_blocked(), &blocked_flags, |model| {
+        ui.set_sound_pack_blocked(model);
+    });
+    write_strings_if_changed(
+        ui.get_sound_pack_block_reasons(),
+        &blocked_reasons,
+        |model| {
+            ui.set_sound_pack_block_reasons(model);
+        },
+    );
     set_val_if_changed(ui.get_sound_catalog_state(), 1, |v| {
         ui.set_sound_catalog_state(v);
     });
@@ -5302,6 +5357,13 @@ pub(super) fn wire_sound_library_dialog_inner(
                 ui.set_sound_library_status_is_error(true);
                 return;
             };
+            if let Some(reason) = pack.download_blocked_reason() {
+                ui.set_sound_library_status(
+                    format!("「{}」{}（未下载）", pack.name, reason).into(),
+                );
+                ui.set_sound_library_status_is_error(true);
+                return;
+            }
             if pack.is_manual_download() {
                 ui.set_sound_library_status(
                     format!("「{}」{}", pack.name, pack.description).into(),

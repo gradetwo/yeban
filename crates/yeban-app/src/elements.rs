@@ -1053,6 +1053,8 @@ fn register_static_elements(registry: &mut ElementRegistry) {
                 ("sound-library-use-installed-button", Button, "已装音源用到当前轨"),
                 ("sound-library-search-input", TextInput, "搜索音源输入框"),
                 ("sound-library-download-all-button", Button, "下载全部内置音源"),
+                ("sound-library-audition-note", Text, "试听说明（当前构建未接入音频预览通道）"),
+                ("sound-library-blocked", Text, "不可下载占位（登记信息不完整，含原因）"),
             ],
         ),
         (
