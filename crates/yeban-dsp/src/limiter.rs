@@ -32,6 +32,30 @@ const fn deque_capacity<const W: usize>() -> usize {
     W
 }
 
+/// 4× 多相真峰值 FIR 的中心群延迟（`history[5]` 滞后最新输入 `history[11]` 6 帧）。
+const TRUE_PEAK_GROUP_DELAY: usize = 6;
+
+/// 计算两级级联均值（C1 S 曲线）起振平滑器的窗口长度 `(m1, m2)`，满足 `m1 + m2 - 1 == span`。
+///
+/// 在峰值进入前瞻窗到对应样本离开延迟线的 `span` 帧内完成无过冲的平滑压降，
+/// 彻底消除单样本阶跃增益跳变造成的瞬态咔哒声与互调失真。
+const fn smoother_lengths(lookahead: usize, true_peak: bool) -> (usize, usize) {
+    let span = if true_peak {
+        if lookahead > TRUE_PEAK_GROUP_DELAY {
+            lookahead - TRUE_PEAK_GROUP_DELAY
+        } else {
+            1
+        }
+    } else if lookahead > 0 {
+        lookahead
+    } else {
+        1
+    };
+    let m1 = if span / 2 > 0 { span / 2 } else { 1 };
+    let m2 = span - m1 + 1;
+    (m1, m2)
+}
+
 /// 一条**可配置**限制器的参数（插入器件用；母线用 [`Limiter::new`] 的默认值）。
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct LimiterConfig {
@@ -212,8 +236,26 @@ pub struct Limiter<const W: usize = LOOKAHEAD_SAMPLES> {
     deque_head: usize,
     /// 队中候选数（`≤ DEQUE_CAP`；每帧更新后恒 `≥ 1`）。
     deque_len: usize,
-    /// 当前增益（1.0 = 完全透明）。
+    /// 内部释放包络增益（未平滑前的目标跟踪值，1.0 = 完全透明）。
+    env_gain: f32,
+    /// 当前施加到输出样本的平滑增益（1.0 = 完全透明）。
     gain: f32,
+    /// 两级级联均值起振平滑器第 1 级环形缓冲。
+    smooth1_buf: [f32; W],
+    /// 第 1 级写指针。
+    smooth1_pos: usize,
+    /// 第 1 级窗口长度。
+    smooth1_len: usize,
+    /// 第 1 级 `f64` 滑动和（零漂移）。
+    smooth1_sum: f64,
+    /// 两级级联均值起振平滑器第 2 级环形缓冲。
+    smooth2_buf: [f32; W],
+    /// 第 2 级写指针。
+    smooth2_pos: usize,
+    /// 第 2 级窗口长度。
+    smooth2_len: usize,
+    /// 第 2 级 `f64` 滑动和（零漂移）。
+    smooth2_sum: f64,
     /// 目标阈值。默认 [`LIMITER_THRESHOLD`]；可注入用于判据与插入器件。
     threshold: f32,
     /// 输出天花板（软膝渐近值）。默认 [`LIMITER_CEILING`]。
@@ -244,14 +286,31 @@ impl<const W: usize> Limiter<W> {
     /// 一块清零的实例（泛型尺寸的构造基元）。
     #[must_use]
     const fn blank() -> Self {
+        let init_la = if LOOKAHEAD_SAMPLES <= W {
+            LOOKAHEAD_SAMPLES
+        } else if W > 0 {
+            W
+        } else {
+            1
+        };
+        let (m1, m2) = smoother_lengths(init_la, false);
         Self {
             ring: [[0.0; W]; 2],
             write: 0,
-            lookahead: LOOKAHEAD_SAMPLES,
+            lookahead: init_la,
             peak_deque: [(0, 0.0); W],
             deque_head: 0,
             deque_len: 0,
+            env_gain: 1.0,
             gain: 1.0,
+            smooth1_buf: [1.0; W],
+            smooth1_pos: 0,
+            smooth1_len: m1,
+            smooth1_sum: m1 as f64,
+            smooth2_buf: [1.0; W],
+            smooth2_pos: 0,
+            smooth2_len: m2,
+            smooth2_sum: m2 as f64,
             threshold: LIMITER_THRESHOLD,
             ceiling: LIMITER_CEILING,
             release_per_sample: LIMITER_RELEASE_PER_SAMPLE,
@@ -280,6 +339,17 @@ impl<const W: usize> Limiter<W> {
         self.release_per_sample = config.release_per_sample;
         self.lookahead = config.lookahead;
         self.true_peak = config.true_peak;
+        let (m1, m2) = smoother_lengths(self.lookahead, self.true_peak);
+        if m1 != self.smooth1_len || m2 != self.smooth2_len {
+            self.smooth1_buf.fill(self.gain);
+            self.smooth2_buf.fill(self.gain);
+            self.smooth1_pos = 0;
+            self.smooth2_pos = 0;
+            self.smooth1_len = m1;
+            self.smooth2_len = m2;
+            self.smooth1_sum = f64::from(self.gain) * m1 as f64;
+            self.smooth2_sum = f64::from(self.gain) * m2 as f64;
+        }
     }
 
     /// 当前配置（读回用）。
@@ -300,7 +370,14 @@ impl<const W: usize> Limiter<W> {
         self.write = 0;
         self.deque_head = 0;
         self.deque_len = 0;
+        self.env_gain = 1.0;
         self.gain = 1.0;
+        self.smooth1_buf = [1.0; W];
+        self.smooth2_buf = [1.0; W];
+        self.smooth1_pos = 0;
+        self.smooth2_pos = 0;
+        self.smooth1_sum = self.smooth1_len as f64;
+        self.smooth2_sum = self.smooth2_len as f64;
         self.history = [[0.0; TRUE_PEAK_4X_TAPS]; 2];
         self.engaged = false;
         self.reductions = 0;
@@ -384,7 +461,8 @@ impl<const W: usize> Limiter<W> {
             return 0;
         }
         let idle_zero = self.deque_len == 0
-            || (self.gain == 1.0
+            || (self.env_gain == 1.0
+                && self.gain == 1.0
                 && self.deque_len == 1
                 && self.peak_deque[self.deque_head].1 == 0.0
                 && self.history == [[0.0; TRUE_PEAK_4X_TAPS]; 2]);
@@ -445,13 +523,25 @@ impl<const W: usize> Limiter<W> {
         };
         let mut deque_head = self.deque_head;
         let mut deque_len = self.deque_len;
-        let mut gain = self.gain;
+        let mut env_gain = self.env_gain;
+        let mut applied_gain = self.gain;
+        let m1 = self.smooth1_len;
+        let m2 = self.smooth2_len;
+        let inv_m1 = 1.0_f64 / m1 as f64;
+        let inv_m2 = 1.0_f64 / m2 as f64;
+        let mut smooth1_pos = self.smooth1_pos;
+        let mut smooth2_pos = self.smooth2_pos;
+        let mut smooth1_sum = self.smooth1_sum;
+        let mut smooth2_sum = self.smooth2_sum;
         let mut engaged = self.engaged;
         let mut reductions = self.reductions;
         let mut hist_l = self.history[0];
         let mut hist_r = self.history[1];
         let [ring_l, ring_r] = &mut self.ring;
         let peak_deque = &mut self.peak_deque;
+        let smooth1_buf = &mut self.smooth1_buf;
+        let smooth2_buf = &mut self.smooth2_buf;
+        let target_peak = threshold.min(ceiling);
 
         let mut min_gain = 1.0_f32;
         for (l_slot, r_slot) in left.iter_mut().zip(right.iter_mut()) {
@@ -462,6 +552,16 @@ impl<const W: usize> Limiter<W> {
             let sample_r = ring_r[read];
             ring_l[write] = input_l;
             ring_r[write] = input_r;
+
+            // 先用已在前瞻窗内完成 C1 S 曲线平滑的增益处理当前出窗样本（严格零过冲）
+            if applied_gain < 1.0 {
+                reductions = reductions.saturating_add(1);
+                if applied_gain < min_gain {
+                    min_gain = applied_gain;
+                }
+            }
+            *l_slot = soft_knee(sample_l * applied_gain, knee_start, knee_top);
+            *r_slot = soft_knee(sample_r * applied_gain, knee_start, knee_top);
 
             if deque_len > 0 && peak_deque[deque_head].0 == read {
                 deque_head += 1;
@@ -502,29 +602,48 @@ impl<const W: usize> Limiter<W> {
             // P1-7: Engage lookahead reduction whenever peak exceeds min(threshold, ceiling)
             // so ceiling < threshold triggers gain reduction cleanly rather than falling into
             // clipping with reductions == 0.
-            let target_peak = threshold.min(ceiling);
-            let engage_threshold = target_peak;
-            let target = if peak > engage_threshold {
+            let target = if peak > target_peak {
                 engaged = true;
                 (target_peak / peak).min(1.0)
             } else {
                 1.0
             };
 
-            gain = if target <= gain {
+            env_gain = if target <= env_gain {
                 target
             } else {
-                (gain + release).min(target)
+                (env_gain + release).min(target)
             };
 
-            if gain < 1.0 {
-                reductions = reductions.saturating_add(1);
-                if gain < min_gain {
-                    min_gain = gain;
-                }
+            // 两级级联滑动均值（m1 + m2 - 1 == span）：将阶跃压降平滑为 C1 S 曲线斜坡
+            let old1 = smooth1_buf[smooth1_pos];
+            smooth1_buf[smooth1_pos] = env_gain;
+            smooth1_pos += 1;
+            if smooth1_pos == m1 {
+                smooth1_pos = 0;
             }
-            *l_slot = soft_knee(sample_l * gain, knee_start, knee_top);
-            *r_slot = soft_knee(sample_r * gain, knee_start, knee_top);
+            smooth1_sum += f64::from(env_gain) - f64::from(old1);
+            let s1 = (smooth1_sum * inv_m1).clamp(0.0, 1.0) as f32;
+
+            let old2 = smooth2_buf[smooth2_pos];
+            smooth2_buf[smooth2_pos] = s1;
+            smooth2_pos += 1;
+            if smooth2_pos == m2 {
+                smooth2_pos = 0;
+            }
+            smooth2_sum += f64::from(s1) - f64::from(old2);
+            let s2 = (smooth2_sum * inv_m2).clamp(0.0, 1.0) as f32;
+
+            applied_gain = if env_gain == 1.0
+                && smooth1_sum >= m1 as f64 - 1.0e-7
+                && smooth2_sum >= m2 as f64 - 1.0e-7
+            {
+                smooth1_sum = m1 as f64;
+                smooth2_sum = m2 as f64;
+                1.0
+            } else {
+                s2
+            };
 
             write += 1;
             if write == W {
@@ -535,6 +654,9 @@ impl<const W: usize> Limiter<W> {
                 read = 0;
             }
         }
+        // 块尾精确重算滑动和，彻底消除长时运行的浮点累加漂移
+        smooth1_sum = smooth1_buf[..m1].iter().map(|&v| f64::from(v)).sum();
+        smooth2_sum = smooth2_buf[..m2].iter().map(|&v| f64::from(v)).sum();
         if !TRUE_PEAK {
             // 仅在块尾从环形缓冲回填最近至多 TRUE_PEAK_4X_TAPS 帧输入，保持运行中切换 true_peak 时的连续性。
             let tail = frames.min(TRUE_PEAK_4X_TAPS).min(W);
@@ -551,7 +673,12 @@ impl<const W: usize> Limiter<W> {
         self.write = write;
         self.deque_head = deque_head;
         self.deque_len = deque_len;
-        self.gain = gain;
+        self.env_gain = env_gain;
+        self.gain = applied_gain;
+        self.smooth1_pos = smooth1_pos;
+        self.smooth2_pos = smooth2_pos;
+        self.smooth1_sum = smooth1_sum;
+        self.smooth2_sum = smooth2_sum;
         self.engaged = engaged;
         self.reductions = reductions;
         self.history = [hist_l, hist_r];
@@ -770,6 +897,85 @@ mod tests {
             measured_tp_lin <= ceiling_lin * 1.012, // <= +0.1 dB 容差（8× vs 4× 滤波器滚降差异）
             "4× 真峰值限制后 8× 真峰值表读数 {measured_tp_db:.2} dBTP 必须 ≤ -1.0 dBTP（+0.1 dB 容差）"
         );
+    }
+
+    /// 前瞻起振必须通过两级级联平滑器形成连续 C1 S 曲线斜坡（杜绝 1 样本阶跃 click），
+    /// 同时保证在 `true_peak` 开/关两种模式下都严格零过冲且与整块处理一致。
+    #[test]
+    fn lookahead_attack_is_smooth_and_zero_overshoot() {
+        use super::{InsertLimiter, LimiterParams};
+
+        let sr = 48_000.0_f32;
+        let frames = 1024;
+        for true_peak in [0.0_f32, 1.0_f32] {
+            let params = LimiterParams {
+                threshold_db: -1.5,
+                ceiling_db: -1.0,
+                release_ms: 80.0,
+                lookahead: 48.0,
+                true_peak,
+            };
+            let ceiling_lin = libm::powf(10.0, -1.0 / 20.0);
+
+            // 持续 220 Hz 铺底正弦（0.30），在第 256 帧处突加 +16 dB 瞬态冲击（持续 128 帧）
+            let mut input_l = Vec::with_capacity(frames);
+            for i in 0..frames {
+                let t = i as f32 / sr;
+                let base = 0.30 * (2.0 * core::f32::consts::PI * 220.0 * t).sin();
+                let burst = if (256..384).contains(&i) {
+                    let bt = (i - 256) as f32 / sr;
+                    1.80 * (2.0 * core::f32::consts::PI * 100.0 * bt).sin()
+                } else {
+                    0.0
+                };
+                input_l.push(base + burst);
+            }
+            let input_r = input_l.clone();
+
+            // 逐样本步进以观测增益斜坡的最大单样本压降
+            let mut stepped = InsertLimiter::with_config(params.config(sr));
+            let mut out_l = input_l.clone();
+            let mut out_r = input_r.clone();
+            let mut prev_gain = 1.0_f32;
+            let mut max_drop = 0.0_f32;
+            let mut min_gain = 1.0_f32;
+            for i in 0..frames {
+                stepped.process_stereo(&mut out_l[i..=i], &mut out_r[i..=i]);
+                let g = stepped.gain();
+                max_drop = max_drop.max(prev_gain - g);
+                min_gain = min_gain.min(g);
+                prev_gain = g;
+            }
+
+            let out_peak = out_l.iter().fold(0.0_f32, |acc, &v| acc.max(v.abs()));
+            assert!(
+                out_peak <= ceiling_lin + 1.0e-5,
+                "true_peak={true_peak}: 输出峰值 {out_peak:.5} 不得超过天花板 {ceiling_lin:.5}"
+            );
+            assert!(
+                min_gain < 0.60,
+                "true_peak={true_peak}: 夹具必须触发显著压限，实际 min_gain={min_gain:.4}"
+            );
+            // 旧实现为 1 样本阶跃（max_drop ≈ 1 - min_gain ≈ 0.55+）；两级 C1 平滑后必 <= 0.08
+            assert!(
+                max_drop < 0.08,
+                "true_peak={true_peak}: 前瞻起振单样本最大增益压降 {max_drop:.4} 过大（存在阶跃 click）"
+            );
+
+            // 验证整块处理与逐样本处理数值一致
+            let mut block_lim = InsertLimiter::with_config(params.config(sr));
+            let mut block_l = input_l.clone();
+            let mut block_r = input_r.clone();
+            block_lim.process_stereo(&mut block_l, &mut block_r);
+            let max_diff = out_l
+                .iter()
+                .zip(block_l.iter())
+                .fold(0.0_f32, |acc, (&a, &b)| acc.max((a - b).abs()));
+            assert!(
+                max_diff < 1.0e-5,
+                "true_peak={true_peak}: 整块处理与逐样本处理偏差 {max_diff:.2e} 过大"
+            );
+        }
     }
 }
 
