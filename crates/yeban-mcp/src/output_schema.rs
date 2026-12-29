@@ -2043,16 +2043,9 @@ fn query_engine_state() -> Value {
     with_commit_model(finish(
         envelope(
             "yeban_query_engine_state 成功响应的 data",
-            "三份状态各有唯一来源 (`stateSources` 逐条给出)。`track` 只在给了 `trackId` 时是对象, 缺省是 `null`; `sends` 同样只在点名音轨时出现。`readingsStream` 只在给了 `since` 时出现。`session.undoCursor` = 可撤销步数 = 已应用的 op 数 (与 `yeban_undo` 响应的 `before.undoable` 同一个数；`session.timecode` = 走带位置按工程拍号网格格式化的顶栏时间码，`session.branch` = 活跃分支真名（无分支时 `null` + `branchPresent: false`）)",
+            "三份状态各有唯一来源 (`stateSources` 逐条给出, 只在全量快照里出现)。全量 (无 `since` 非 `transportOnly`): `track` 只在给了 `trackId` 时是对象, 缺省是 `null`; `sends` 同样只在点名音轨时出现。瘦身 delta (有效 `since`): 只有走带子集 `session` + `engine.readingsRevision` + `readingsStream` (+ 点名音轨时的 `track`/`sends`) + `delta`/`unchanged`/`stateRevision`, 无变化时 `unchanged:true`。`transportOnly`: 只有走带子集 + 修订号。未来/过期 `since`: 全量快照 + `agedOut`/`futureCursor`/`cursorReset`/`hint`。`session.undoCursor` = 可撤销步数 = 已应用的 op 数 (与 `yeban_undo` 响应的 `before.undoable` 同一个数；`session.timecode` = 走带位置按工程拍号网格格式化的顶栏时间码，`session.branch` = 活跃分支真名（无分支时 `null` + `branchPresent: false`）)",
         ),
-        &[
-            "session",
-            "engine",
-            "track",
-            "stateSources",
-            "dirty",
-            "activePath",
-        ],
+        &["session", "engine", "dirty", "activePath"],
         json!({
             "dirty": {"type": "boolean"},
             "activePath": {"type": ["string", "null"]},
@@ -2060,9 +2053,7 @@ fn query_engine_state() -> Value {
                 "type": "object",
                 "required": [
                     "playheadTicks", "isPlaying", "transportState", "ticksPerBeat",
-                    "playheadBar", "playheadBarOffsetTicks", "taskCount",
-                    "pluginPids", "openWindowCount", "undoCursor",
-                    "timecode", "branch", "branchPresent"
+                    "playheadBar", "playheadBarOffsetTicks", "undoCursor", "timecode"
                 ],
                 "properties": {
                     "playheadTicks": {"type": "integer"},
@@ -2089,11 +2080,7 @@ fn query_engine_state() -> Value {
             },
             "engine": {
                 "type": "object",
-                "required": [
-                    "sampleRate", "sampleRateSource", "bufferFrames", "bufferSource",
-                    "mirrorPresent", "readingsRevision", "sceneLaunchesApplied",
-                    "sceneLaunchesAppliedSource"
-                ],
+                "required": ["mirrorPresent", "readingsRevision"],
                 "properties": {
                     "sampleRate": {"type": "integer"},
                     "sampleRateSource": {"type": "string"},

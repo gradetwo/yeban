@@ -7600,6 +7600,12 @@ fn plan_query_engine_state(domain: &Domain, call: &ToolCall) -> Result<Plan, Fau
     let project = require_active(domain)?;
     let track_id = name_refs::resolve_track(project, &call.arguments)?.map(|r| r.id);
     let since = arg_u64(call, "since")?;
+    let transport_only = arg_bool(call, "transportOnly", false);
+    if transport_only && track_id.is_some() {
+        return Err(fault_json!(invalid_param,
+            "`transportOnly` 只查走带, 不能与 trackId/trackName/trackIndex 同给; 查某轨设备链请去掉 transportOnly (可带 since 走 delta)",
+            "reason": "transportOnlyWithTrack",));
+    }
     let undo_display = domain.undo_display();
     let mut data = engine_state::snapshot(
         project,
@@ -7608,6 +7614,7 @@ fn plan_query_engine_state(domain: &Domain, call: &ToolCall) -> Result<Plan, Fau
             undo: &undo_display,
             undo_cursor: undo_display.undoable,
             history: &domain.graph.history_stats(),
+            state_revision: domain.state_revision(),
         },
         engine_state::HostReadings {
             mirror: domain.engine_readings(),
@@ -7620,6 +7627,7 @@ fn plan_query_engine_state(domain: &Domain, call: &ToolCall) -> Result<Plan, Fau
             tail: domain.readings_tail(),
             since,
         },
+        transport_only,
     )?;
     if let Some(map) = data.as_object_mut() {
         map.insert("dirty".to_owned(), Value::from(domain.is_dirty()));

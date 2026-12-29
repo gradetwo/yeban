@@ -1966,8 +1966,12 @@
             "since": {
               "type": "integer",
               "minimum": 0,
-              "default": 0,
-              "description": "读数游标: 只回传修订号大于它的引擎读数 (缺省 = 不带增量段; 取上一次响应的 engine.readingsRevision)"
+              "description": "读数游标 (取上一次响应的 engine.readingsRevision): 给了就回瘦身 delta (走带子集 + 新读数, 无变化 unchanged:true); 未来/过期游标回全量并标 agedOut/cursorReset; 缺省 = 全量快照"
+            },
+            "transportOnly": {
+              "type": "boolean",
+              "default": false,
+              "description": "只查走带/播放头 (百字符级瘦身回复), 高频轮询用; 不能与 trackId/trackName/trackIndex 同给"
             },
             "dryRun": {
               "type": "boolean",
