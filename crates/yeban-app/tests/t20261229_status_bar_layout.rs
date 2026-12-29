@@ -44,10 +44,7 @@ fn y_of(port: &mut LivePort<MainWindow>, id: &str) -> i32 {
 fn status_notice_does_not_shift_mixer_console() {
     let mut port = setup();
     let notice = "输入监听已开启：武装一条音频轨后即可听到输入（监听中）";
-    for id in [
-        "dock-tab-mixer",
-        "status-bar",
-    ] {
+    for id in ["dock-tab-mixer", "status-bar"] {
         let before = y_of(&mut port, id);
         port.ui().set_module_status_text(notice.into());
         port.window().request_redraw();
@@ -86,5 +83,4 @@ fn status_notice_does_not_shift_mixer_console() {
         let restored = y_of(&mut port, id);
         assert_eq!(before, restored, "{id} did not restore");
     }
-
 }
