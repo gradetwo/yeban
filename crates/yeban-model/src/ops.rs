@@ -87,6 +87,440 @@ pub struct StampedOp {
     pub op: Op,
 }
 
+/// 批量同形 op 的紧凑持久化编码：同一提交内 512 条 `SetClipGain` /
+/// `SetClipPlacementFade` 共享列名、实体 ID 前缀与重复数值字典，避免每个
+/// placement 重复写整段 JSON 键名。读端兼容旧数组格式；内存仍展开为原始 op。
+pub mod compact_ops {
+    use std::collections::HashMap;
+    use std::fmt;
+
+    use serde::de::{MapAccess, SeqAccess, Visitor};
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+    use serde_json::{Value, json};
+
+    use super::{Op, OpOrigin, StampedOp};
+
+    #[derive(Serialize, Deserialize)]
+    struct CompactOps {
+        #[serde(rename = "$compactOps")]
+        version: u8,
+        origin: OpOrigin,
+        timestamp: u64,
+        /// `Some` = 单个 `Op::Batch` 包装；`None` = 同源同戳的平铺 op 序列。
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        description: Option<String>,
+        kind: String,
+        columns: Value,
+    }
+
+    fn encode_id_table(values: Vec<String>) -> Value {
+        let mut prefix = values.first().cloned().unwrap_or_default();
+        for v in &values {
+            let n = prefix
+                .bytes()
+                .zip(v.bytes())
+                .take_while(|(a, b)| a == b)
+                .count();
+            prefix.truncate(n);
+        }
+        if prefix.len() >= 8 {
+            let suffixes: Vec<&str> = values.iter().map(|v| &v[prefix.len()..]).collect();
+            json!({"prefix": prefix, "suffixes": suffixes})
+        } else {
+            json!(values)
+        }
+    }
+
+    fn encode_ids(values: Vec<String>) -> Value {
+        let mut positions: HashMap<&str, usize> = HashMap::new();
+        let mut dict: Vec<String> = Vec::new();
+        let mut idx = Vec::with_capacity(values.len());
+        for v in &values {
+            let next = dict.len();
+            let position = *positions.entry(v.as_str()).or_insert_with(|| {
+                dict.push(v.clone());
+                next
+            });
+            idx.push(position);
+        }
+        if dict.len() * 2 < values.len() {
+            json!({"dict": encode_id_table(dict), "idx": idx})
+        } else {
+            encode_id_table(values)
+        }
+    }
+
+    fn decode_ids(value: &Value) -> Result<Vec<String>, serde_json::Error> {
+        if let Some(idx) = value.get("idx") {
+            let dict = decode_ids(&value["dict"])?;
+            let indices: Vec<usize> = serde_json::from_value(idx.clone())?;
+            return indices
+                .into_iter()
+                .map(|i| {
+                    dict.get(i).cloned().ok_or_else(|| {
+                        serde_json::Error::io(std::io::Error::new(
+                            std::io::ErrorKind::InvalidData,
+                            "compact op id index out of range",
+                        ))
+                    })
+                })
+                .collect();
+        }
+        if let Some(arr) = value.as_array() {
+            return arr
+                .iter()
+                .map(|v| {
+                    v.as_str().map(str::to_owned).ok_or_else(|| {
+                        serde_json::Error::io(std::io::Error::new(
+                            std::io::ErrorKind::InvalidData,
+                            "compact op id is not a string",
+                        ))
+                    })
+                })
+                .collect();
+        }
+        let prefix = value["prefix"].as_str().unwrap_or_default();
+        value["suffixes"]
+            .as_array()
+            .ok_or_else(|| {
+                serde_json::Error::io(std::io::Error::new(
+                    std::io::ErrorKind::InvalidData,
+                    "compact op id column missing suffixes",
+                ))
+            })?
+            .iter()
+            .map(|v| {
+                v.as_str().map(|s| format!("{prefix}{s}")).ok_or_else(|| {
+                    serde_json::Error::io(std::io::Error::new(
+                        std::io::ErrorKind::InvalidData,
+                        "compact op id suffix is not a string",
+                    ))
+                })
+            })
+            .collect()
+    }
+
+    fn encode_opt_u64(values: &[Option<u64>]) -> Value {
+        let mut positions: HashMap<Option<u64>, usize> = HashMap::new();
+        let mut dict: Vec<Option<u64>> = Vec::new();
+        let mut idx = Vec::with_capacity(values.len());
+        for &v in values {
+            let next = dict.len();
+            let position = *positions.entry(v).or_insert_with(|| {
+                dict.push(v);
+                next
+            });
+            idx.push(position);
+        }
+        if dict.len() * 2 < values.len() {
+            json!({"dict": dict, "idx": idx})
+        } else {
+            json!(values)
+        }
+    }
+
+    fn decode_opt_u64(value: &Value) -> Result<Vec<Option<u64>>, serde_json::Error> {
+        if value.get("idx").is_some() {
+            let dict: Vec<Option<u64>> = serde_json::from_value(value["dict"].clone())?;
+            let idx: Vec<usize> = serde_json::from_value(value["idx"].clone())?;
+            return idx
+                .into_iter()
+                .map(|i| {
+                    dict.get(i).copied().ok_or_else(|| {
+                        serde_json::Error::io(std::io::Error::new(
+                            std::io::ErrorKind::InvalidData,
+                            "compact op option index out of range",
+                        ))
+                    })
+                })
+                .collect();
+        }
+        serde_json::from_value(value.clone())
+    }
+
+    fn encode_f32(values: Vec<f32>) -> Value {
+        let mut positions: HashMap<u32, usize> = HashMap::new();
+        let mut dict: Vec<f32> = Vec::new();
+        let mut idx = Vec::with_capacity(values.len());
+        for v in values {
+            let next = dict.len();
+            let position = *positions.entry(v.to_bits()).or_insert_with(|| {
+                dict.push(v);
+                next
+            });
+            idx.push(position);
+        }
+        if dict.len() * 2 < idx.len() {
+            json!({"dict": dict, "idx": idx})
+        } else {
+            json!(dict)
+        }
+    }
+
+    fn decode_f32(value: &Value, expected: usize) -> Result<Vec<f32>, serde_json::Error> {
+        if value.get("idx").is_some() {
+            let dict: Vec<f32> = serde_json::from_value(value["dict"].clone())?;
+            let idx: Vec<usize> = serde_json::from_value(value["idx"].clone())?;
+            return idx
+                .into_iter()
+                .map(|i| {
+                    dict.get(i).copied().ok_or_else(|| {
+                        serde_json::Error::io(std::io::Error::new(
+                            std::io::ErrorKind::InvalidData,
+                            "compact op float index out of range",
+                        ))
+                    })
+                })
+                .collect();
+        }
+        let vals: Vec<f32> = serde_json::from_value(value.clone())?;
+        if vals.len() != expected {
+            return Err(serde_json::Error::io(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                "compact op float column length mismatch",
+            )));
+        }
+        Ok(vals)
+    }
+
+    fn encode_columns(ops: &[&Op]) -> Option<(&'static str, Value)> {
+        if ops.len() < 8 {
+            return None;
+        }
+        if ops.iter().all(|op| matches!(op, Op::SetClipGain { .. })) {
+            let mut clip_ids = Vec::with_capacity(ops.len());
+            let mut old_gain = Vec::with_capacity(ops.len());
+            let mut new_gain = Vec::with_capacity(ops.len());
+            for op in ops {
+                let Op::SetClipGain {
+                    clip_id,
+                    old_gain_db,
+                    new_gain_db,
+                } = op
+                else {
+                    unreachable!()
+                };
+                clip_ids.push(clip_id.to_canonical_string());
+                old_gain.push(*old_gain_db);
+                new_gain.push(*new_gain_db);
+            }
+            return Some((
+                "SetClipGain",
+                json!({
+                    "clipIds": encode_ids(clip_ids),
+                    "oldGainDb": encode_f32(old_gain),
+                    "newGainDb": encode_f32(new_gain),
+                }),
+            ));
+        }
+        if ops
+            .iter()
+            .all(|op| matches!(op, Op::SetClipPlacementFade { .. }))
+        {
+            let mut track_ids = Vec::with_capacity(ops.len());
+            let mut placement_ids = Vec::with_capacity(ops.len());
+            let mut old_in = Vec::with_capacity(ops.len());
+            let mut old_out = Vec::with_capacity(ops.len());
+            let mut new_in = Vec::with_capacity(ops.len());
+            let mut new_out = Vec::with_capacity(ops.len());
+            for op in ops {
+                let Op::SetClipPlacementFade {
+                    track_id,
+                    placement_id,
+                    old_fade_in_ticks,
+                    old_fade_out_ticks,
+                    new_fade_in_ticks,
+                    new_fade_out_ticks,
+                } = op
+                else {
+                    unreachable!()
+                };
+                track_ids.push(track_id.to_canonical_string());
+                placement_ids.push(placement_id.to_canonical_string());
+                old_in.push(*old_fade_in_ticks);
+                old_out.push(*old_fade_out_ticks);
+                new_in.push(*new_fade_in_ticks);
+                new_out.push(*new_fade_out_ticks);
+            }
+            return Some((
+                "SetClipPlacementFade",
+                json!({
+                    "trackIds": encode_ids(track_ids),
+                    "placementIds": encode_ids(placement_ids),
+                    "oldFadeInTicks": encode_opt_u64(&old_in),
+                    "oldFadeOutTicks": encode_opt_u64(&old_out),
+                    "newFadeInTicks": encode_opt_u64(&new_in),
+                    "newFadeOutTicks": encode_opt_u64(&new_out),
+                }),
+            ));
+        }
+        None
+    }
+
+    fn compact(ops: &[StampedOp]) -> Option<CompactOps> {
+        let (origin, timestamp, description, inner_refs) = if let [stamped] = ops {
+            if let Op::Batch {
+                ops: inner,
+                description,
+            } = &stamped.op
+            {
+                (
+                    stamped.origin.clone(),
+                    stamped.timestamp,
+                    Some(description.clone()),
+                    inner.iter().collect::<Vec<_>>(),
+                )
+            } else {
+                return None;
+            }
+        } else {
+            let first = ops.first()?;
+            if ops.iter().any(|stamped| {
+                stamped.origin != first.origin || stamped.timestamp != first.timestamp
+            }) {
+                return None;
+            }
+            (
+                first.origin.clone(),
+                first.timestamp,
+                None,
+                ops.iter().map(|stamped| &stamped.op).collect::<Vec<_>>(),
+            )
+        };
+        let (kind, columns) = encode_columns(&inner_refs)?;
+        Some(CompactOps {
+            version: 1,
+            origin,
+            timestamp,
+            description,
+            kind: kind.to_owned(),
+            columns,
+        })
+    }
+
+    fn expand(compact: CompactOps) -> Result<Vec<StampedOp>, serde_json::Error> {
+        if compact.version != 1 {
+            return Err(serde_json::Error::io(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                "unsupported $compactOps version",
+            )));
+        }
+        let cols = &compact.columns;
+        let mut inner = Vec::new();
+        if compact.kind == "SetClipGain" {
+            let ids = decode_ids(&cols["clipIds"])?;
+            let old = decode_f32(&cols["oldGainDb"], ids.len())?;
+            let new = decode_f32(&cols["newGainDb"], ids.len())?;
+            for ((id, old_gain_db), new_gain_db) in ids.into_iter().zip(old).zip(new) {
+                inner.push(Op::SetClipGain {
+                    clip_id: parse_id(&id)?,
+                    old_gain_db,
+                    new_gain_db,
+                });
+            }
+        } else if compact.kind == "SetClipPlacementFade" {
+            let tracks = decode_ids(&cols["trackIds"])?;
+            let placements = decode_ids(&cols["placementIds"])?;
+            let n = tracks.len();
+            let old_in = decode_opt_u64(&cols["oldFadeInTicks"])?;
+            let old_out = decode_opt_u64(&cols["oldFadeOutTicks"])?;
+            let new_in = decode_opt_u64(&cols["newFadeInTicks"])?;
+            let new_out = decode_opt_u64(&cols["newFadeOutTicks"])?;
+            if placements.len() != n
+                || old_in.len() != n
+                || old_out.len() != n
+                || new_in.len() != n
+                || new_out.len() != n
+            {
+                return Err(serde_json::Error::io(std::io::Error::new(
+                    std::io::ErrorKind::InvalidData,
+                    "compact fade column length mismatch",
+                )));
+            }
+            for i in 0..n {
+                inner.push(Op::SetClipPlacementFade {
+                    track_id: parse_id(&tracks[i])?,
+                    placement_id: parse_id(&placements[i])?,
+                    old_fade_in_ticks: old_in[i],
+                    old_fade_out_ticks: old_out[i],
+                    new_fade_in_ticks: new_in[i],
+                    new_fade_out_ticks: new_out[i],
+                });
+            }
+        } else {
+            return Err(serde_json::Error::io(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                "unknown compact op kind",
+            )));
+        }
+        if let Some(description) = compact.description {
+            Ok(vec![StampedOp {
+                origin: compact.origin,
+                timestamp: compact.timestamp,
+                op: Op::Batch {
+                    ops: inner,
+                    description,
+                },
+            }])
+        } else {
+            Ok(inner
+                .into_iter()
+                .map(|op| StampedOp {
+                    origin: compact.origin.clone(),
+                    timestamp: compact.timestamp,
+                    op,
+                })
+                .collect())
+        }
+    }
+
+    fn parse_id(text: &str) -> Result<crate::ids::EntityId, serde_json::Error> {
+        text.parse().map_err(|e| {
+            serde_json::Error::io(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                format!("compact op id parse failed: {e}"),
+            ))
+        })
+    }
+
+    /// 序列化 `Vec<StampedOp>`；可压缩的批量同形 op 写入紧凑列式对象，否则写普通数组。
+    pub fn serialize<S: Serializer>(ops: &[StampedOp], serializer: S) -> Result<S::Ok, S::Error> {
+        if let Some(compact) = compact(ops) {
+            compact.serialize(serializer)
+        } else {
+            ops.serialize(serializer)
+        }
+    }
+
+    /// 反序列化：旧 `Vec<StampedOp>` 数组直接流式解码（不额外落 `Value`），
+    /// 紧凑对象走列式展开。
+    pub fn deserialize<'de, D: Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<Vec<StampedOp>, D::Error> {
+        struct OpsVisitor;
+
+        impl<'de> Visitor<'de> for OpsVisitor {
+            type Value = Vec<StampedOp>;
+
+            fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+                formatter.write_str("legacy ops array or $compactOps object")
+            }
+
+            fn visit_seq<A: SeqAccess<'de>>(self, seq: A) -> Result<Self::Value, A::Error> {
+                Vec::<StampedOp>::deserialize(serde::de::value::SeqAccessDeserializer::new(seq))
+            }
+
+            fn visit_map<A: MapAccess<'de>>(self, map: A) -> Result<Self::Value, A::Error> {
+                let compact =
+                    CompactOps::deserialize(serde::de::value::MapAccessDeserializer::new(map))?;
+                expand(compact).map_err(serde::de::Error::custom)
+            }
+        }
+
+        deserializer.deserialize_any(OpsVisitor)
+    }
+}
+
 impl StampedOp {
     /// 构造一条带戳操作。
     #[must_use]
@@ -6464,5 +6898,96 @@ mod clip_solo_tests {
             project.tracks[&track_id].clips.contains_key(&placement_id),
             "source placement must remain intact on failure"
         );
+    }
+}
+
+#[cfg(test)]
+mod compact_ops_tests {
+    use super::{Op, OpOrigin, StampedOp, compact_ops};
+    use crate::ids::EntityId;
+
+    #[derive(serde::Serialize, serde::Deserialize)]
+    struct Wrapper {
+        #[serde(with = "compact_ops")]
+        ops: Vec<StampedOp>,
+    }
+
+    fn id(n: usize) -> EntityId {
+        format!("{n:026}").parse().expect("entity id")
+    }
+
+    fn batch_stamped(ops: Vec<Op>) -> Vec<StampedOp> {
+        vec![StampedOp {
+            origin: OpOrigin::McpEdit {
+                agent_name: "compact-test".to_owned(),
+            },
+            timestamp: 12345,
+            op: Op::Batch {
+                ops,
+                description: "batch".to_owned(),
+            },
+        }]
+    }
+
+    #[test]
+    fn compact_gain_and_fade_roundtrip_and_legacy_read() {
+        let mut gain = Vec::new();
+        let mut fade = Vec::new();
+        for i in 0..512 {
+            gain.push(Op::SetClipGain {
+                clip_id: id(1_000 + i),
+                old_gain_db: -3.0,
+                new_gain_db: -3.5 - (i % 3) as f32,
+            });
+            fade.push(Op::SetClipPlacementFade {
+                track_id: id(1),
+                placement_id: id(10_000 + i),
+                old_fade_in_ticks: if i % 2 == 0 { None } else { Some(480) },
+                old_fade_out_ticks: None,
+                new_fade_in_ticks: Some(960),
+                new_fade_out_ticks: Some(240),
+            });
+        }
+        let gain_batch = batch_stamped(gain.clone());
+        let fade_batch = batch_stamped(fade.clone());
+        let origin = OpOrigin::McpProposal {
+            proposal_id: id(7),
+            agent_name: "yeban-mcp".to_owned(),
+        };
+        let gain_flat: Vec<StampedOp> = gain
+            .into_iter()
+            .map(|op| StampedOp {
+                origin: origin.clone(),
+                timestamp: 0,
+                op,
+            })
+            .collect();
+        let fade_flat: Vec<StampedOp> = fade
+            .into_iter()
+            .map(|op| StampedOp {
+                origin: origin.clone(),
+                timestamp: 0,
+                op,
+            })
+            .collect();
+        for ops in [gain_batch, fade_batch, gain_flat, fade_flat] {
+            let legacy = serde_json::to_vec(&ops).expect("legacy");
+            let wrapper = Wrapper { ops: ops.clone() };
+            let compact = serde_json::to_vec(&wrapper).expect("compact");
+            let value: serde_json::Value = serde_json::from_slice(&compact).expect("json");
+            assert_eq!(value["ops"]["$compactOps"], 1, "{value}");
+            assert!(
+                compact.len() * 4 < legacy.len(),
+                "compact should be much smaller: compact={} legacy={}",
+                compact.len(),
+                legacy.len()
+            );
+            let decoded: Wrapper = serde_json::from_slice(&compact).expect("decode compact");
+            assert_eq!(decoded.ops, wrapper.ops);
+            let legacy_wrapper = serde_json::json!({"ops": ops});
+            let from_legacy: Wrapper =
+                serde_json::from_value(legacy_wrapper).expect("decode legacy");
+            assert_eq!(from_legacy.ops, ops);
+        }
     }
 }

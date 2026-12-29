@@ -411,7 +411,8 @@ struct PersistedProposal {
     base_undone: usize,
     /// 提案分支上的提交。
     head_commit: EntityId,
-    /// 捕获的操作日志（与内存记录同一份 `StampedOp` 序列化口径）。
+    /// 捕获的操作日志（与内存记录同一份 `StampedOp` 序列化口径；磁盘紧凑共享编码）。
+    #[serde(with = "yeban_model::ops::compact_ops")]
     ops: Vec<StampedOp>,
     /// 创建时间（Unix 毫秒）。
     created_at: u64,

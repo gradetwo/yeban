@@ -10964,6 +10964,33 @@ fn proposal_not_in_undo_stack_warnings(
         .collect()
 }
 
+/// undo/redo 响应里 `opKinds` 的内联上限；超过后保留样本并响亮披露总数与计数。
+const OP_KINDS_INLINE_LIMIT: usize = 64;
+/// 超限时响应内保留的样本条数。
+const OP_KINDS_SAMPLE_LIMIT: usize = 8;
+
+/// 把 op 类型列表写入 undo/redo 响应；超限时聚合计数并截断样本，绝不静默丢弃。
+fn attach_op_kinds(data: &mut serde_json::Value, op_kinds: &[&'static str]) {
+    if op_kinds.len() <= OP_KINDS_INLINE_LIMIT {
+        data["opKinds"] = serde_json::json!(op_kinds);
+        return;
+    }
+    let mut counts = std::collections::BTreeMap::<&'static str, usize>::new();
+    for kind in op_kinds {
+        *counts.entry(*kind).or_insert(0) += 1;
+    }
+    data["opKinds"] = serde_json::json!(
+        op_kinds
+            .iter()
+            .take(OP_KINDS_SAMPLE_LIMIT)
+            .copied()
+            .collect::<Vec<_>>()
+    );
+    data["opKindCounts"] = serde_json::json!(counts);
+    data["opKindsTotal"] = serde_json::Value::from(op_kinds.len());
+    data["opKindsTruncated"] = serde_json::Value::from(true);
+}
+
 /// `yeban_undo` 的施加 [ADR-0001 **D45**]。
 fn apply_undo(domain: &mut Domain, steps: usize) -> Result<ToolResponse, Fault> {
     let display_before = domain.undo_display();
@@ -10987,13 +11014,13 @@ fn apply_undo(domain: &mut Domain, steps: usize) -> Result<ToolResponse, Fault> 
         "requestedSteps": steps,
         "steps": outcome.steps,
         "undoneTotal": outcome.undone_total,
-        "opKinds": outcome.op_kinds,
         "branch": display_after.branch,
         "projectDigest": digest,
         "cursorPersisted": false,
         "before": undo_display_value(&display_before),
         "after": undo_display_value(&display_after),
     });
+    attach_op_kinds(&mut data, &outcome.op_kinds);
     if steps != outcome.steps {
         data["clamped"] = serde_json::Value::from(true);
     }
@@ -11031,13 +11058,13 @@ fn apply_redo(domain: &mut Domain, steps: usize) -> Result<ToolResponse, Fault> 
         "requestedSteps": steps,
         "steps": outcome.steps,
         "undoneTotal": outcome.undone_total,
-        "opKinds": outcome.op_kinds,
         "branch": display_after.branch,
         "projectDigest": digest,
         "cursorPersisted": false,
         "before": undo_display_value(&display_before),
         "after": undo_display_value(&display_after),
     });
+    attach_op_kinds(&mut data, &outcome.op_kinds);
     if steps != outcome.steps {
         data["clamped"] = serde_json::Value::from(true);
     }

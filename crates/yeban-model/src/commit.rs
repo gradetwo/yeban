@@ -75,7 +75,8 @@ pub struct Commit {
     pub created_at: u64,
     /// 本次提交使用的确定性随机种子 [MODEL-AST-005]。
     pub rng_seed: u64,
-    /// 本次提交捕获的操作日志。
+    /// 本次提交捕获的操作日志（磁盘上用紧凑列式共享编码，内存仍为完整 op）。
+    #[serde(with = "crate::ops::compact_ops")]
     pub ops: Vec<StampedOp>,
     /// 快照点**占位引用**；`None` 表示非快照点。
     pub snapshot_ref: Option<ContentHash>,
