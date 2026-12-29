@@ -83,6 +83,65 @@ pub fn selector_items() -> Value {
     })
 }
 
+/// MCP 列表统一排序面（T-FIX-2020322 / ISS-MY8FV4X3-79D4C4）：
+/// `yeban_list_presets` 与 `yeban_query_project` 的 entities[] 共用同一组取值。
+/// `created` 按 ULID 身份升序（ULID 时间有序，即创建序）；`default` 是各列表的既有顺序。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ListSort {
+    /// 既有顺序（entities 组序 / presets 发行表序），缺省。
+    #[default]
+    Default,
+    /// 名称升序（大小写不敏感，同名按 id）。
+    Name,
+    /// 名称降序（大小写不敏感，同名按 id 升序）。
+    NameDesc,
+    /// kind 分组序（组内名称升序、同名按 id）。
+    Kind,
+    /// 创建序（ULID id 升序）。
+    Created,
+}
+
+impl ListSort {
+    /// 合法取值（与工具参数文档同源）。
+    pub const ACCEPTED: [&str; 5] = ["default", "name", "nameDesc", "kind", "created"];
+
+    /// 解析排序取值；未知值返回 `None`（调用方响亮拒绝，不静默当缺省）。
+    #[must_use]
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw {
+            "default" => Some(Self::Default),
+            "name" => Some(Self::Name),
+            "nameDesc" => Some(Self::NameDesc),
+            "kind" => Some(Self::Kind),
+            "created" => Some(Self::Created),
+            _ => None,
+        }
+    }
+
+    /// 回读用的规范拼写。
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Default => "default",
+            Self::Name => "name",
+            Self::NameDesc => "nameDesc",
+            Self::Kind => "kind",
+            Self::Created => "created",
+        }
+    }
+}
+
+/// 枚举参数非法值的统一响亮拒绝（带合法集合）。
+pub fn invalid_enum_param(name: &str, raw: &str, accepted: &[&str]) -> Fault {
+    fault_json!(
+        invalid_param,
+        format!("`{name}` 只认 {}，实际收到 `{raw}`", accepted.join("/")),
+        "field": name,
+        "received": raw,
+        "accepted": accepted,
+    )
+}
+
 /// 一次解析并校验过的查询请求。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Query {
@@ -114,6 +173,27 @@ pub struct Query {
     pub clip_after_id: Option<yeban_model::EntityId>,
     /// Optional expected `stateRevision` for detecting mid-pagination mutations.
     pub snapshot_revision: Option<u64>,
+    /// entities[] 排序（缺省旧组序）。
+    pub sort: ListSort,
+    /// 名称子串过滤（大小写不敏感；作用于 entities[] 与 tracks/clip_pool 映射）。
+    pub name_query: Option<String>,
+    /// entities kind 过滤：`track`/`section`/`scene`/`clip`。
+    pub entity_kind: Option<String>,
+    /// 轨道 kind 过滤：`Midi`/`Audio`/`AuxReturn`/`Master`（entities 只剩该类轨道）。
+    pub track_kind: Option<String>,
+    /// 片段 kind 过滤：`midi`/`audio`（entities 只剩该类片段）。
+    pub clip_kind: Option<String>,
+}
+
+impl Query {
+    /// 是否带任何列表过滤（决定 entities 是否走过滤路径与 page.total 口径）。
+    #[must_use]
+    pub fn has_list_filter(&self) -> bool {
+        self.name_query.is_some()
+            || self.entity_kind.is_some()
+            || self.track_kind.is_some()
+            || self.clip_kind.is_some()
+    }
 }
 
 impl Default for Query {
@@ -133,6 +213,11 @@ impl Default for Query {
             note_after_id: None,
             clip_after_id: None,
             snapshot_revision: None,
+            sort: ListSort::Default,
+            name_query: None,
+            entity_kind: None,
+            track_kind: None,
+            clip_kind: None,
         }
     }
 }
@@ -222,7 +307,56 @@ pub fn parse(arguments: &Map<String, Value>) -> Result<Query, Fault> {
     if let Some(rev) = read_u64(arguments, "snapshotRevision")? {
         query.snapshot_revision = Some(rev);
     }
+    if let Some(raw) = read_optional_string(arguments, "sort")? {
+        query.sort = ListSort::parse(raw)
+            .ok_or_else(|| invalid_enum_param("sort", raw, &ListSort::ACCEPTED))?;
+    }
+    if let Some(raw) = read_optional_string(arguments, "nameQuery")? {
+        let trimmed = raw.trim();
+        if !trimmed.is_empty() {
+            query.name_query = Some(trimmed.to_owned());
+        }
+    }
+    if let Some(raw) = read_optional_string(arguments, "entityKind")? {
+        const ACCEPTED: [&str; 4] = ["track", "section", "scene", "clip"];
+        if !ACCEPTED.contains(&raw) {
+            return Err(invalid_enum_param("entityKind", raw, &ACCEPTED));
+        }
+        query.entity_kind = Some(raw.to_owned());
+    }
+    if let Some(raw) = read_optional_string(arguments, "trackKind")? {
+        const ACCEPTED: [&str; 4] = ["Midi", "Audio", "AuxReturn", "Master"];
+        if !ACCEPTED.contains(&raw) {
+            return Err(invalid_enum_param("trackKind", raw, &ACCEPTED));
+        }
+        query.track_kind = Some(raw.to_owned());
+    }
+    if let Some(raw) = read_optional_string(arguments, "clipKind")? {
+        const ACCEPTED: [&str; 2] = ["midi", "audio"];
+        if !ACCEPTED.contains(&raw) {
+            return Err(invalid_enum_param("clipKind", raw, &ACCEPTED));
+        }
+        query.clip_kind = Some(raw.to_owned());
+    }
     Ok(query)
+}
+
+/// 读可选字符串参数：键在场但类型不是字符串时响亮拒绝，不静默当缺省。
+fn read_optional_string<'a>(
+    arguments: &'a Map<String, Value>,
+    name: &str,
+) -> Result<Option<&'a str>, Fault> {
+    match arguments.get(name) {
+        None => Ok(None),
+        Some(Value::String(value)) => Ok(Some(value.as_str())),
+        Some(other) => Err(fault_json!(
+            invalid_param,
+            format!("`{name}` 必须是字符串"),
+            "field": name,
+            "reason": "parameterMustBeString",
+            "received": other.clone(),
+        )),
+    }
 }
 
 /// 读 `limit`：下界是 **1**，不是 0。
@@ -617,16 +751,30 @@ pub fn data(project: &YebanProjectV1, query: &Query) -> Result<Value, Fault> {
             ));
         }
     }
-    let total = project.tracks.len()
-        + project.sections.len()
-        + project.scenes.len()
-        + project.clip_pool.len();
     let limit = usize::try_from(query.limit).unwrap_or(usize::MAX);
-    let start = usize::try_from(query.offset)
-        .unwrap_or(usize::MAX)
-        .min(total);
-    let end = start.saturating_add(limit).min(total);
-    let page = entity_index_page(project, start, end);
+    // 无过滤且缺省序时走窗口直构（不分配全索引）；带过滤/排序时先过滤排序再分页，
+    // page.total 即过滤后计数。
+    let (total, start, end, page) = if !query.has_list_filter() && query.sort == ListSort::Default {
+        let total = project.tracks.len()
+            + project.sections.len()
+            + project.scenes.len()
+            + project.clip_pool.len();
+        let start = usize::try_from(query.offset)
+            .unwrap_or(usize::MAX)
+            .min(total);
+        let end = start.saturating_add(limit).min(total);
+        let page = entity_index_page(project, start, end);
+        (total, start, end, page)
+    } else {
+        let filtered = entity_index_filtered(project, query);
+        let total = filtered.len();
+        let start = usize::try_from(query.offset)
+            .unwrap_or(usize::MAX)
+            .min(total);
+        let end = start.saturating_add(limit).min(total);
+        let page = filtered[start..end].to_vec();
+        (total, start, end, page)
+    };
 
     let mut root = Map::new();
     let has_clip_full = query.fields.iter().any(|f| f == "clip_pool.full");
@@ -669,19 +817,40 @@ pub fn data(project: &YebanProjectV1, query: &Query) -> Result<Value, Fault> {
             root.insert("clipsPage".to_owned(), page);
         }
     }
+    // name/kind 过滤同时修剪 tracks/clip_pool 映射（id 键查找面与 entities 同口径）；
+    // entityKind 只作用于 entities[]，不删显式请求的字段。
+    prune_list_maps(project, query, &mut project_val);
     root.insert("project".to_owned(), project_val);
     root.insert("entities".to_owned(), Value::Array(page));
-    root.insert(
-        "page".to_owned(),
-        serde_json::json!({
-            "limit": query.limit,
-            "offset": query.offset,
-            "total": total,
-            "returned": end.saturating_sub(start),
-            "hasMore": end < total,
-            "limitClamped": query.limit_clamped,
-        }),
-    );
+    let mut page_value = serde_json::json!({
+        "limit": query.limit,
+        "offset": query.offset,
+        "total": total,
+        "returned": end.saturating_sub(start),
+        "hasMore": end < total,
+        "limitClamped": query.limit_clamped,
+    });
+    // 非缺省排序/过滤在 page 里回读实际口径；缺省调用的 page 形态不变。
+    if query.sort != ListSort::Default || query.has_list_filter() {
+        let mut filters = Map::new();
+        if let Some(value) = &query.name_query {
+            filters.insert("nameQuery".to_owned(), Value::from(value.clone()));
+        }
+        if let Some(value) = &query.entity_kind {
+            filters.insert("entityKind".to_owned(), Value::from(value.clone()));
+        }
+        if let Some(value) = &query.track_kind {
+            filters.insert("trackKind".to_owned(), Value::from(value.clone()));
+        }
+        if let Some(value) = &query.clip_kind {
+            filters.insert("clipKind".to_owned(), Value::from(value.clone()));
+        }
+        if let Some(object) = page_value.as_object_mut() {
+            object.insert("sort".to_owned(), Value::from(query.sort.as_str()));
+            object.insert("filters".to_owned(), Value::Object(filters));
+        }
+    }
+    root.insert("page".to_owned(), page_value);
     Ok(Value::Object(root))
 }
 
@@ -1498,6 +1667,174 @@ pub fn entity_index(project: &YebanProjectV1) -> Vec<Value> {
     entity_index_page(project, 0, total)
 }
 
+/// 名称子串匹配（大小写不敏感；`needle_lower` 须已小写）。
+fn name_matches(name: &str, needle_lower: &str) -> bool {
+    name.to_lowercase().contains(needle_lower)
+}
+
+/// 片段 kind 读数（与 clip_pool 摘要的 `kind` 同拼写）。
+fn clip_kind_str(entry: &yeban_model::project::ClipPoolEntry) -> &'static str {
+    match &entry.content {
+        yeban_model::project::ClipContent::Midi { .. } => "midi",
+        yeban_model::project::ClipContent::Audio { .. } => "audio",
+    }
+}
+
+/// 带 name/kind 过滤与排序的实体索引（T-FIX-2020322）。
+/// 过滤是逻辑与：`trackKind` 只留该类轨道、`clipKind` 只留该类片段，
+/// 与 `entityKind` 矛盾时结果为空（不静默放宽任一条件）。
+fn entity_index_filtered(project: &YebanProjectV1, query: &Query) -> Vec<Value> {
+    let needle = query.name_query.as_deref().map(str::to_lowercase);
+    let name_ok = |name: &str| needle.as_deref().is_none_or(|n| name_matches(name, n));
+    let kind_ok = |kind: &str| query.entity_kind.as_deref().is_none_or(|want| want == kind);
+
+    // (kind 组序, kind, id, name, record)
+    let mut rows: Vec<(u8, &'static str, String, String, Value)> = Vec::new();
+    if kind_ok("track") && query.clip_kind.is_none() {
+        for (id, track) in &project.tracks {
+            let track_kind = format!("{:?}", track.kind);
+            if query
+                .track_kind
+                .as_deref()
+                .is_some_and(|want| want != track_kind)
+                || !name_ok(&track.name)
+            {
+                continue;
+            }
+            let id_str = id.to_canonical_string();
+            rows.push((
+                0,
+                "track",
+                id_str.clone(),
+                track.name.clone(),
+                build_entity_record(
+                    "track",
+                    id_str,
+                    &track.name,
+                    Some(("trackKind", Value::from(track_kind))),
+                ),
+            ));
+        }
+    }
+    if kind_ok("section") && query.track_kind.is_none() && query.clip_kind.is_none() {
+        for (id, section) in &project.sections {
+            if !name_ok(&section.name) {
+                continue;
+            }
+            let id_str = id.to_canonical_string();
+            rows.push((
+                1,
+                "section",
+                id_str.clone(),
+                section.name.clone(),
+                build_entity_record("section", id_str, &section.name, None),
+            ));
+        }
+    }
+    if kind_ok("scene") && query.track_kind.is_none() && query.clip_kind.is_none() {
+        for (id, scene) in &project.scenes {
+            if !name_ok(&scene.name) {
+                continue;
+            }
+            let id_str = id.to_canonical_string();
+            rows.push((
+                2,
+                "scene",
+                id_str.clone(),
+                scene.name.clone(),
+                build_entity_record("scene", id_str, &scene.name, None),
+            ));
+        }
+    }
+    if kind_ok("clip") && query.track_kind.is_none() {
+        for (id, clip) in &project.clip_pool {
+            if query
+                .clip_kind
+                .as_deref()
+                .is_some_and(|want| want != clip_kind_str(clip))
+                || !name_ok(&clip.name)
+            {
+                continue;
+            }
+            let id_str = id.to_canonical_string();
+            rows.push((
+                3,
+                "clip",
+                id_str.clone(),
+                clip.name.clone(),
+                build_entity_record("clip", id_str, &clip.name, None),
+            ));
+        }
+    }
+
+    match query.sort {
+        ListSort::Default => {}
+        ListSort::Name => rows.sort_by(|a, b| {
+            a.3.to_lowercase()
+                .cmp(&b.3.to_lowercase())
+                .then_with(|| a.2.cmp(&b.2))
+        }),
+        ListSort::NameDesc => rows.sort_by(|a, b| {
+            b.3.to_lowercase()
+                .cmp(&a.3.to_lowercase())
+                .then_with(|| a.2.cmp(&b.2))
+        }),
+        ListSort::Kind => rows.sort_by(|a, b| {
+            a.0.cmp(&b.0)
+                .then_with(|| a.3.to_lowercase().cmp(&b.3.to_lowercase()))
+                .then_with(|| a.2.cmp(&b.2))
+        }),
+        ListSort::Created => rows.sort_by(|a, b| a.2.cmp(&b.2)),
+    }
+    rows.into_iter().map(|row| row.4).collect()
+}
+
+/// 按 name/kind 过滤修剪 `project.tracks` / `project.clip_pool` 映射（与 entities 同口径）。
+fn prune_list_maps(project: &YebanProjectV1, query: &Query, project_val: &mut Value) {
+    let Some(object) = project_val.as_object_mut() else {
+        return;
+    };
+    let needle = query.name_query.as_deref().map(str::to_lowercase);
+    if (needle.is_some() || query.track_kind.is_some())
+        && let Some(Value::Object(tracks)) = object.get_mut("tracks")
+    {
+        tracks.retain(|id_str, _| {
+            id_str
+                .parse::<yeban_model::EntityId>()
+                .ok()
+                .and_then(|id| project.tracks.get(&id))
+                .is_some_and(|track| {
+                    needle
+                        .as_deref()
+                        .is_none_or(|n| name_matches(&track.name, n))
+                        && query
+                            .track_kind
+                            .as_deref()
+                            .is_none_or(|want| want == format!("{:?}", track.kind))
+                })
+        });
+    }
+    if (needle.is_some() || query.clip_kind.is_some())
+        && let Some(Value::Object(clips)) = object.get_mut("clip_pool")
+    {
+        clips.retain(|id_str, _| {
+            id_str
+                .parse::<yeban_model::EntityId>()
+                .ok()
+                .and_then(|id| project.clip_pool.get(&id))
+                .is_some_and(|clip| {
+                    needle
+                        .as_deref()
+                        .is_none_or(|n| name_matches(&clip.name, n))
+                        && query
+                            .clip_kind
+                            .as_deref()
+                            .is_none_or(|want| want == clip_kind_str(clip))
+                })
+        });
+    }
+}
+
 #[cfg(test)]
 mod selector_tests {
     use super::*;
@@ -1626,5 +1963,204 @@ mod selector_tests {
             .map(|lane| lane.points.len())
             .collect();
         assert_eq!(counts, vec![1000, 3]);
+    }
+
+    /// T-FIX-2020322：entities/tracks/clips 的 sort 与 name/kind 过滤。
+    fn list_fixture() -> YebanProjectV1 {
+        use yeban_model::project::{ClipContent, ClipPoolEntry, SceneV3, SectionV3};
+        use yeban_model::{AssetHash, EntityId, TrackKind, TrackV3};
+        let id = |n: u64| format!("{n:026}").parse::<EntityId>().expect("entity id");
+        let mut project = YebanProjectV1::default();
+        for (n, name, kind) in [
+            (1_u64, "Bravo", TrackKind::Midi),
+            (2, "alpha", TrackKind::Audio),
+            (3, "Alpha Lead", TrackKind::Midi),
+        ] {
+            let track = TrackV3 {
+                id: id(n),
+                name: name.to_owned(),
+                kind,
+                ..TrackV3::default()
+            };
+            project.tracks.insert(id(n), track);
+        }
+        project.sections.insert(
+            id(4),
+            SectionV3 {
+                id: id(4),
+                name: "Intro".to_owned(),
+                start_tick: 0,
+                end_tick: 960,
+                color: None,
+            },
+        );
+        project.scenes.insert(
+            id(5),
+            SceneV3 {
+                id: id(5),
+                name: "Verse Scene".to_owned(),
+                tempo: None,
+                color: None,
+                slots: std::collections::BTreeMap::new(),
+            },
+        );
+        project.clip_pool.insert(
+            id(6),
+            ClipPoolEntry {
+                id: id(6),
+                name: "Motif".to_owned(),
+                content: ClipContent::Midi {
+                    notes: std::collections::BTreeMap::new(),
+                },
+            },
+        );
+        project.clip_pool.insert(
+            id(7),
+            ClipPoolEntry {
+                id: id(7),
+                name: "motif vox".to_owned(),
+                content: ClipContent::Audio {
+                    asset: AssetHash("0".repeat(64)),
+                    gain_db: 0.0,
+                    stretch_ratio: 1.0,
+                    pitch_shift_cents: 0.0,
+                    reverse: false,
+                    pan: 0.0,
+                    send_db: -60.0,
+                },
+            },
+        );
+        project
+    }
+
+    fn entity_names(data: &Value) -> Vec<String> {
+        data["entities"]
+            .as_array()
+            .expect("entities array")
+            .iter()
+            .map(|e| e["name"].as_str().expect("name").to_owned())
+            .collect()
+    }
+
+    #[test]
+    fn list_sort_and_filters_2020322() {
+        let project = list_fixture();
+        let run = |args: Value| {
+            let query = parse(args.as_object().unwrap()).expect("parse query");
+            data(&project, &query).expect("query data")
+        };
+
+        // 缺省：旧组序、page 无 sort/filters、映射全量。
+        let base = run(json!({}));
+        assert_eq!(
+            entity_names(&base),
+            [
+                "Bravo",
+                "alpha",
+                "Alpha Lead",
+                "Intro",
+                "Verse Scene",
+                "Motif",
+                "motif vox"
+            ]
+        );
+        assert_eq!(base["page"]["total"], 7);
+        assert!(base["page"].get("sort").is_none());
+        assert_eq!(base["project"]["tracks"].as_object().unwrap().len(), 3);
+        assert_eq!(base["project"]["clip_pool"].as_object().unwrap().len(), 2);
+
+        // sort=name / nameDesc / kind / created。
+        assert_eq!(
+            entity_names(&run(json!({"sort": "name"}))),
+            [
+                "alpha",
+                "Alpha Lead",
+                "Bravo",
+                "Intro",
+                "Motif",
+                "motif vox",
+                "Verse Scene"
+            ]
+        );
+        assert_eq!(
+            entity_names(&run(json!({"sort": "nameDesc"}))),
+            [
+                "Verse Scene",
+                "motif vox",
+                "Motif",
+                "Intro",
+                "Bravo",
+                "Alpha Lead",
+                "alpha"
+            ]
+        );
+        assert_eq!(
+            entity_names(&run(json!({"sort": "kind"}))),
+            [
+                "alpha",
+                "Alpha Lead",
+                "Bravo",
+                "Intro",
+                "Verse Scene",
+                "Motif",
+                "motif vox"
+            ]
+        );
+        assert_eq!(
+            entity_names(&run(json!({"sort": "created"}))),
+            entity_names(&base)
+        );
+
+        // nameQuery：大小写不敏感子串，entities 与映射同口径，page 回读口径。
+        let filtered = run(json!({"nameQuery": "ALPHA"}));
+        assert_eq!(entity_names(&filtered), ["alpha", "Alpha Lead"]);
+        assert_eq!(filtered["page"]["total"], 2);
+        assert_eq!(filtered["page"]["filters"]["nameQuery"], "ALPHA");
+        assert_eq!(filtered["project"]["tracks"].as_object().unwrap().len(), 2);
+        assert_eq!(
+            filtered["project"]["clip_pool"].as_object().unwrap().len(),
+            0
+        );
+
+        // kind 过滤：entityKind / trackKind / clipKind，及矛盾组合为空。
+        assert_eq!(
+            entity_names(&run(json!({"entityKind": "clip"}))),
+            ["Motif", "motif vox"]
+        );
+        assert_eq!(
+            entity_names(&run(json!({"trackKind": "Midi"}))),
+            ["Bravo", "Alpha Lead"]
+        );
+        assert_eq!(
+            entity_names(&run(json!({"clipKind": "audio"}))),
+            ["motif vox"]
+        );
+        assert_eq!(
+            entity_names(&run(json!({"entityKind": "section", "trackKind": "Midi"}))),
+            Vec::<String>::new()
+        );
+
+        // 过滤后分页：total 是过滤后计数，窗口在排序后列表上切。
+        let paged = run(json!({"sort": "name", "limit": 2, "offset": 1}));
+        assert_eq!(entity_names(&paged), ["Alpha Lead", "Bravo"]);
+        assert_eq!(paged["page"]["total"], 7);
+        assert_eq!(paged["page"]["sort"], "name");
+    }
+
+    #[test]
+    fn list_sort_and_filter_invalid_values_rejected_2020322() {
+        for args in [
+            json!({"sort": "size"}),
+            json!({"sort": 1}),
+            json!({"entityKind": "note"}),
+            json!({"trackKind": "midi"}),
+            json!({"clipKind": "Midi"}),
+            json!({"nameQuery": 3}),
+        ] {
+            assert!(
+                parse(args.as_object().unwrap()).is_err(),
+                "must reject {args}"
+            );
+        }
     }
 }

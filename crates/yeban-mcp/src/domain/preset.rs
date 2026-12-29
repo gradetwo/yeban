@@ -19,6 +19,7 @@ use yeban_model::{
 
 use super::error::{Fault, from_model};
 use super::ids::deterministic_id;
+use super::view::ListSort;
 
 /// 预制管理的设备名前缀：预制写进设备链的设备一律以此前缀开头，
 pub const PRESET_DEVICE_PREFIX: &str = "Preset: ";
@@ -1658,10 +1659,44 @@ pub fn list_presets_json_with_embedded(
     instrument: Option<&str>,
     embedded: &BTreeMap<String, Preset>,
 ) -> Value {
-    list_presets_json_filtered(kind, instrument, embedded, false, None, None, 0)
+    list_presets_json_filtered(
+        kind,
+        instrument,
+        embedded,
+        false,
+        None,
+        None,
+        0,
+        ListSort::Default,
+    )
+}
+
+/// 按统一列表排序面重排预制行（T-FIX-2020322）；`created` 按 id 升序。
+fn sort_preset_rows(rows: &mut [Value], sort: ListSort) {
+    let name = |row: &Value| row["name"].as_str().unwrap_or_default().to_lowercase();
+    let id = |row: &Value| row["id"].as_str().unwrap_or_default().to_owned();
+    match sort {
+        ListSort::Default => {}
+        ListSort::Name => {
+            rows.sort_by(|a, b| name(a).cmp(&name(b)).then_with(|| id(a).cmp(&id(b))))
+        }
+        ListSort::NameDesc => {
+            rows.sort_by(|a, b| name(b).cmp(&name(a)).then_with(|| id(a).cmp(&id(b))));
+        }
+        ListSort::Kind => rows.sort_by(|a, b| {
+            a["kind"]
+                .as_str()
+                .unwrap_or_default()
+                .cmp(b["kind"].as_str().unwrap_or_default())
+                .then_with(|| name(a).cmp(&name(b)))
+                .then_with(|| id(a).cmp(&id(b)))
+        }),
+        ListSort::Created => rows.sort_by_key(|row| id(row)),
+    }
 }
 
 /// Filtered/paginated/compact variant of [`list_presets_json_with_embedded`] (P3-2).
+#[allow(clippy::too_many_arguments)]
 pub fn list_presets_json_filtered(
     kind: &str,
     instrument: Option<&str>,
@@ -1670,6 +1705,7 @@ pub fn list_presets_json_filtered(
     query: Option<&str>,
     limit: Option<usize>,
     offset: usize,
+    sort: ListSort,
 ) -> Value {
     let mut rows: Vec<Value> = Vec::new();
     let mut factory_rows: Vec<Value> = Vec::new();
@@ -1776,6 +1812,7 @@ pub fn list_presets_json_filtered(
             })
         });
     }
+    sort_preset_rows(&mut rows, sort);
     let total = rows.len();
     let start = offset.min(total);
     let end = limit.map_or(total, |lim| start.saturating_add(lim).min(total));
@@ -1793,7 +1830,7 @@ pub fn list_presets_json_filtered(
     let user_library_dir = match user_preset_library_dir() {
         Ok(dir) => dir,
         Err(message) => {
-            return serde_json::json!({
+            let mut response = serde_json::json!({
                 "presets": page,
                 "count": page.len(),
                 "total": total,
@@ -1804,11 +1841,17 @@ pub fn list_presets_json_filtered(
                 "exists": false,
                 "sampleLibraryMissing": sample_library_missing,
             });
+            if sort != ListSort::Default
+                && let Some(object) = response.as_object_mut()
+            {
+                object.insert("sort".to_owned(), Value::from(sort.as_str()));
+            }
+            return response;
         }
     };
     let user_library_dir_exists = user_library_dir.exists();
     let user_library_dir = user_library_dir.display().to_string();
-    serde_json::json!({
+    let mut response = serde_json::json!({
         "presets": page,
         "count": page.len(),
         "total": total,
@@ -1818,7 +1861,13 @@ pub fn list_presets_json_filtered(
         "userLibraryDir": user_library_dir,
         "exists": user_library_dir_exists,
         "sampleLibraryMissing": sample_library_missing,
-    })
+    });
+    if sort != ListSort::Default
+        && let Some(object) = response.as_object_mut()
+    {
+        object.insert("sort".to_owned(), Value::from(sort.as_str()));
+    }
+    response
 }
 
 /// 打开工程时校验全部轨引用：系统预制必须在发行表里，用户预制必须在
@@ -3213,6 +3262,38 @@ fn collect_preset_send_ops(
 mod tests {
     use super::*;
     use yeban_model::preset::PRESET_FORMAT_VERSION;
+
+    /// T-FIX-2020322：预制行统一排序面。
+    #[test]
+    fn preset_rows_sort_2020322() {
+        let rows = || {
+            vec![
+                serde_json::json!({"id": "sys:b", "name": "Bravo", "kind": "system"}),
+                serde_json::json!({"id": "user:a", "name": "alpha", "kind": "user"}),
+                serde_json::json!({"id": "sys:a", "name": "Alpha", "kind": "system"}),
+            ]
+        };
+        let ids = |rows: &[Value]| {
+            rows.iter()
+                .map(|row| row["id"].as_str().unwrap().to_owned())
+                .collect::<Vec<_>>()
+        };
+        let mut r = rows();
+        sort_preset_rows(&mut r, ListSort::Default);
+        assert_eq!(ids(&r), ["sys:b", "user:a", "sys:a"]);
+        let mut r = rows();
+        sort_preset_rows(&mut r, ListSort::Name);
+        assert_eq!(ids(&r), ["sys:a", "user:a", "sys:b"]);
+        let mut r = rows();
+        sort_preset_rows(&mut r, ListSort::NameDesc);
+        assert_eq!(ids(&r), ["sys:b", "sys:a", "user:a"]);
+        let mut r = rows();
+        sort_preset_rows(&mut r, ListSort::Kind);
+        assert_eq!(ids(&r), ["sys:a", "sys:b", "user:a"]);
+        let mut r = rows();
+        sort_preset_rows(&mut r, ListSort::Created);
+        assert_eq!(ids(&r), ["sys:a", "sys:b", "user:a"]);
+    }
 
     /// 搭一台手工插入的链设备（身份为新建随机 `EntityId`，与 GUI 菜单插入一致）。
     fn hand_device(name: &str, params: &[(&str, f32)]) -> DeviceDefinition {

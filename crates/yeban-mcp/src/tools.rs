@@ -1154,6 +1154,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         summary: concat!(
             "分页拉取工程稀疏视图（clip_pool 默认只给摘要；全量音符需显式字段 clip_pool.full），防止海量音符撑爆 Agent 上下文",
             "；顶层 `historyCommits` 是工程级提交数，与 `commitModel`（只描述本次调用）分工不同",
+            "；entities[] 可用 `sort`（default/name/nameDesc/kind/created）与 `nameQuery`/`entityKind`/`trackKind`/`clipKind` 过滤",
             " stdio 活跃工程每进程独立; 新会话先 yeban_open_project"
         ),
         scope: Scope::AppAdmin,
@@ -1220,6 +1221,38 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "integer",
                 false,
                 "Expected stateRevision from an earlier page; emits paginationSnapshotChanged if state changed.",
+            ),
+            param(
+                "sort",
+                "string",
+                false,
+                "entities[] 排序: `default`（缺省组序 tracks→sections→scenes→clips）| `name` | `nameDesc` | `kind` | `created`（ULID 升序）; 其它值 ⇒ `INVALID_PARAMETER_RANGE`。tracks/clip_pool 是 id 键映射, 顺序面即 entities[]（配 entityKind 可得单类有序列表）",
+            ),
+            bounded_param(
+                "nameQuery",
+                "string",
+                false,
+                "名称子串过滤（大小写不敏感）: 作用于 entities[] 并修剪 project.tracks/clip_pool 映射; page.total 为过滤后计数",
+                None,
+                Some(200),
+            ),
+            param(
+                "entityKind",
+                "string",
+                false,
+                "entities kind 过滤: `track` | `section` | `scene` | `clip`; 其它值 ⇒ `INVALID_PARAMETER_RANGE`",
+            ),
+            param(
+                "trackKind",
+                "string",
+                false,
+                "轨道 kind 过滤: `Midi` | `Audio` | `AuxReturn` | `Master`; entities 只剩该类轨道, project.tracks 同步修剪; 其它值 ⇒ `INVALID_PARAMETER_RANGE`",
+            ),
+            param(
+                "clipKind",
+                "string",
+                false,
+                "片段 kind 过滤: `midi` | `audio`; entities 只剩该类片段, project.clip_pool 同步修剪; 其它值 ⇒ `INVALID_PARAMETER_RANGE`",
             ),
             array_param(
                 "fields",
@@ -2933,7 +2966,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         spec_id: "MCP-TOOL-EXT-LIST-PRESETS",
         name: "yeban_list_presets",
         category: ToolCategory::Query,
-        summary: "列出可用的预制: 系统预制 (发行表) + 用户预制库。只读, 不要求活跃工程; `kind` 缺省 `all`; `instrument` 按乐器 slug 过滤。响应 `presets[]` 每条给 `id` / `name` / `kind` / `instrument` / `scope` / `default` (该乐器的默认预制) 等; 坏文件逐条进 `skipped`, 不拦整个列表",
+        summary: "列出可用的预制: 系统预制 (发行表) + 用户预制库。只读, 不要求活跃工程; `kind` 缺省 `all`; `instrument` 按乐器 slug 过滤; `query` 按 id/name/instrument 子串过滤; `sort` 排序 (default/name/nameDesc/kind/created)。响应 `presets[]` 每条给 `id` / `name` / `kind` / `instrument` / `scope` / `default` (该乐器的默认预制) 等; 坏文件逐条进 `skipped`, 不拦整个列表",
         scope: Scope::AppAdmin,
         side_effect: SideEffect::ReadOnly,
         params: &[
@@ -2980,6 +3013,12 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "Number of matched presets to skip (default 0)",
                 Some(0),
                 Some(100_000),
+            ),
+            param(
+                "sort",
+                "string",
+                false,
+                "排序: `default`（缺省发行表序）| `name` | `nameDesc` | `kind` | `created`（id 升序）; 其它值 ⇒ `INVALID_PARAMETER_RANGE`; 非缺省时响应回读 `sort`",
             ),
         ],
         errors: &[ErrorCode::InvalidParameterRange],

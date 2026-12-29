@@ -6762,6 +6762,11 @@ fn plan_list_presets(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         }
     }
     let compact = arg_bool(call, "compact", false);
+    let sort = match arg_optional_string(call, "sort")? {
+        None => view::ListSort::Default,
+        Some(raw) => view::ListSort::parse(raw)
+            .ok_or_else(|| view::invalid_enum_param("sort", raw, &view::ListSort::ACCEPTED))?,
+    };
     let query = arg_str(call, "query");
     let offset = arg_u64(call, "offset")?
         .map(|v| usize::try_from(v).unwrap_or(usize::MAX))
@@ -6789,6 +6794,7 @@ fn plan_list_presets(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             query,
             limit,
             offset,
+            sort,
         ),
     })
 }
