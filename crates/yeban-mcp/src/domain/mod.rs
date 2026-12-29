@@ -5921,6 +5921,7 @@ fn plan_generate_drum_pattern(domain: &Domain, call: &ToolCall) -> Result<Plan, 
             let track = project
                 .track(&id)
                 .map_err(|error| error::from_model("音轨查找", &error))?;
+            notes::reject_non_content_placement_target(project, id, track)?;
             if preset.bus.is_some() {
                 bus_note = "目标为既有轨，未新建鼓总线（沿用现有路由）".to_owned();
             }

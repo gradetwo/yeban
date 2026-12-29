@@ -1,9 +1,12 @@
-//! T-FIX-2020355: `yeban_import_audio` must loudly reject the Master bus
-//! track as a placement target (ISS-MY8N4WII-9D999C). Master is a bus, not
-//! a clip lane: audio placed there sounded at full level while bypassing
-//! track mixing/mute/solo/routing. The rejection must be atomic (no clip,
-//! no placement, no asset registration, no history growth), while normal
-//! tracks and pool-only import keep working.
+//! T-FIX-2020355 / T-FIX-2020358: `yeban_import_audio` must loudly reject
+//! non-content tracks (Master bus and AuxReturn) as placement targets
+//! (ISS-MY8N4WII-9D999C / ISS-MY8NW9UV-FC7FBB). They are buses, not clip
+//! lanes: audio placed there sounded while bypassing track
+//! mixing/mute/solo/routing. The target check runs before any file read or
+//! decode, and the rejection must be atomic (no clip, no placement, no
+//! asset registration, no history growth), while normal tracks and
+//! pool-only import keep working. `yeban_edit_notes` placement `add`
+//! shares the same guard.
 
 use std::path::PathBuf;
 
@@ -70,6 +73,7 @@ struct Fixture {
     wav: PathBuf,
     master_id: String,
     track_id: String,
+    aux_id: String,
 }
 
 fn fixture(tag: &str) -> Fixture {
@@ -100,12 +104,22 @@ fn fixture(tag: &str) -> Fixture {
         .find(|id| id.as_str() != master_id)
         .expect("one normal track")
         .clone();
+    let aux_id = "01J8ZQ000000000000000000AX".to_owned();
+    let added = run_result(
+        &mut domain,
+        "yeban_edit_notes",
+        json!({ "trackId": track_id, "autoMerge": true,
+                "ops": [{ "kind": "addTrack", "name": "Aux",
+                          "trackKind": "AuxReturn", "trackId": aux_id }] }),
+    );
+    assert_eq!(added["status"], json!("success"), "addTrack Aux: {added}");
     Fixture {
         domain,
         dir,
         wav,
         master_id,
         track_id,
+        aux_id,
     }
 }
 
@@ -218,6 +232,7 @@ fn import_audio_onto_extra_master_kind_track_is_rejected() {
         wav,
         master_id: bus_id.to_canonical_string(),
         track_id: String::new(),
+        aux_id: String::new(),
     };
     let commits = fx.domain.commit_count();
     let extra = extra_id.to_canonical_string();
@@ -247,5 +262,131 @@ fn import_audio_onto_normal_track_still_places() {
     );
     assert_eq!(fx.clip_count(&fx.track_id.clone()), before + 1);
     assert_eq!(fx.clip_count(&fx.master_id.clone()), 0);
+    let _ = std::fs::remove_dir_all(&fx.dir);
+}
+
+fn assert_aux_rejection(result: &Value, aux_id: &str) {
+    assert_eq!(
+        result["status"],
+        json!("error"),
+        "import onto AuxReturn must be rejected, not silently placed: {result}"
+    );
+    let data = &result["error"]["data"];
+    assert_eq!(
+        data["reason"],
+        json!("auxReturnTrackCannotHoldPlacement"),
+        "{result}"
+    );
+    assert_eq!(data["trackId"], json!(aux_id), "{result}");
+    assert_eq!(data["trackKind"], json!("AuxReturn"), "{result}");
+    assert_eq!(data["stateChanged"], json!(false), "{result}");
+    let hint = data["hint"].as_str().unwrap_or_default();
+    assert!(
+        hint.contains("trackId") && hint.contains("普通音频轨"),
+        "hint must point at a content track or pool-only: {result}"
+    );
+}
+
+#[test]
+fn import_audio_onto_aux_return_is_loudly_rejected_atomically() {
+    let mut fx = fixture("aux-reject");
+    let commits = fx.domain.commit_count();
+    let assets = fx.domain.asset_count();
+
+    let result = fx.import(json!({ "trackId": fx.aux_id, "startTick": 0 }));
+    assert_aux_rejection(&result, &fx.aux_id.clone());
+
+    // dryRun takes the same rejection (shared plan()).
+    let dry = fx.import(json!({ "trackId": fx.aux_id, "startTick": 0, "dryRun": true }));
+    assert_aux_rejection(&dry, &fx.aux_id.clone());
+    let dry_master = fx.import(json!({ "trackId": fx.master_id, "startTick": 0, "dryRun": true }));
+    assert_master_rejection(&dry_master, &fx.master_id.clone(), &fx.master_id.clone());
+
+    assert_eq!(fx.clip_count(&fx.aux_id.clone()), 0);
+    assert_eq!(fx.domain.commit_count(), commits);
+    assert_eq!(fx.domain.asset_count(), assets);
+
+    // Pool-only afterwards really creates the clip (no half-registration).
+    let pooled = fx.import(json!({}));
+    assert_eq!(pooled["status"], json!("success"), "{pooled}");
+    assert_eq!(pooled["data"]["created"], json!(true), "{pooled}");
+    let _ = std::fs::remove_dir_all(&fx.dir);
+}
+
+#[test]
+fn bad_file_onto_non_content_track_reports_target_not_decode_error() {
+    // Target validation precedes reading/decoding: a garbage file aimed at
+    // Master/AuxReturn must report the target reason, not a decode failure.
+    let mut fx = fixture("bad-file");
+    let bad = fx.dir.join("garbage.wav");
+    std::fs::write(&bad, b"not audio at all").expect("write garbage");
+    let commits = fx.domain.commit_count();
+
+    let onto_master = fx.import(json!({
+        "path": bad.to_string_lossy(), "trackId": fx.master_id, "startTick": 0
+    }));
+    assert_master_rejection(&onto_master, &fx.master_id.clone(), &fx.master_id.clone());
+
+    let onto_aux = fx.import(json!({
+        "path": bad.to_string_lossy(), "trackId": fx.aux_id, "startTick": 0
+    }));
+    assert_aux_rejection(&onto_aux, &fx.aux_id.clone());
+
+    // Even a nonexistent file reports the target first (no disk read yet).
+    let missing = fx.import(json!({
+        "path": fx.dir.join("nope.wav").to_string_lossy(),
+        "trackId": fx.aux_id, "startTick": 0
+    }));
+    assert_aux_rejection(&missing, &fx.aux_id.clone());
+    assert_eq!(fx.domain.commit_count(), commits);
+    let _ = std::fs::remove_dir_all(&fx.dir);
+}
+
+#[test]
+fn edit_notes_placement_add_onto_non_content_track_is_rejected() {
+    // Audit follow-through: placement `add` via edit_notes had the same
+    // hole (pool clip could be placed on Master/AuxReturn and sound).
+    let mut fx = fixture("edit-notes-add");
+    let pooled = fx.import(json!({}));
+    assert_eq!(pooled["status"], json!("success"), "{pooled}");
+    let clip_id = pooled["data"]["clip"]["clipId"]
+        .as_str()
+        .expect("clipId")
+        .to_owned();
+    let commits = fx.domain.commit_count();
+
+    for (target, reason) in [
+        (fx.aux_id.clone(), "auxReturnTrackCannotHoldPlacement"),
+        (fx.master_id.clone(), "masterBusTrackCannotReceiveClips"),
+    ] {
+        let result = run_result(
+            &mut fx.domain,
+            "yeban_edit_notes",
+            json!({ "trackId": target, "clipId": clip_id, "autoMerge": true,
+                    "ops": [],
+                    "placement": { "kind": "add", "startTick": 0, "durationTicks": 1920 } }),
+        );
+        assert_eq!(result["status"], json!("error"), "{result}");
+        assert_eq!(result["error"]["data"]["reason"], json!(reason), "{result}");
+        assert_eq!(
+            result["error"]["data"]["stateChanged"],
+            json!(false),
+            "{result}"
+        );
+        assert_eq!(fx.clip_count(&target), 0);
+    }
+    assert_eq!(fx.domain.commit_count(), commits);
+
+    // The same placement onto the normal track still works.
+    let before = fx.clip_count(&fx.track_id.clone());
+    let ok = run_result(
+        &mut fx.domain,
+        "yeban_edit_notes",
+        json!({ "trackId": fx.track_id, "clipId": clip_id, "autoMerge": true,
+                "ops": [],
+                "placement": { "kind": "add", "startTick": 0, "durationTicks": 1920 } }),
+    );
+    assert_eq!(ok["status"], json!("success"), "{ok}");
+    assert_eq!(fx.clip_count(&fx.track_id.clone()), before + 1);
     let _ = std::fs::remove_dir_all(&fx.dir);
 }

@@ -9220,6 +9220,41 @@ pub(crate) fn is_master_bus_track(
         || (!track_id.is_nil() && track_id == project.master_bus_track_id)
 }
 
+/// 非内容轨摆放守卫（`import_audio` 目标、`edit_notes` placement `add`/
+/// create 摆放、`duplicateClip` 摆放、鼓型生成目标共用同一份）：
+/// Master 与 AuxReturn 是 bus 不是 clip lane，摆上去的片段绕过轨道
+/// 混音/静音/独奏/路由直接发声（ISS-MY8N4WII-9D999C /
+/// ISS-MY8NW9UV-FC7FBB）。规划期响亮拒绝 ⇒ 整批原子、无副作用；
+/// 内容轨只有 Midi/Audio 两种，其余 kind 一律在此拒绝。
+pub(crate) fn reject_non_content_placement_target(
+    project: &YebanProjectV1,
+    track_id: EntityId,
+    track: &TrackV3,
+) -> Result<(), Fault> {
+    if is_master_bus_track(project, track_id, track) {
+        return Err(fault_json!(invalid_param, format!(
+                "Master 主总线轨 `{track_id}` 不能摆放片段：Master 是 bus 不是 clip lane，\
+                 摆上去会绕过轨道混音/静音/独奏/路由直接发声；整批已原子拒绝，未改任何状态"
+            ), "reason": "masterBusTrackCannotReceiveClips",
+                "trackId": track_id.to_canonical_string(),
+                "masterBusTrackId": project.master_bus_track_id.to_canonical_string(),
+                "trackKind": "Master",
+                "stateChanged": false,
+                "hint": "把 `trackId` 换成普通音频轨（内容轨 Midi/Audio）的 id 后重试（音轨身份由 `yeban_query_project` 的 `tracks` 报出）；只想登记素材就去掉 `trackId` 只入 clip_pool"));
+    }
+    if track.kind == TrackKind::AuxReturn {
+        return Err(fault_json!(invalid_param, format!(
+                "AuxReturn 辅助返回轨 `{track_id}` 不能摆放片段：AuxReturn 是 bus 不是 clip lane，\
+                 摆上去会绕过轨道混音/静音/独奏/路由直接发声；整批已原子拒绝，未改任何状态"
+            ), "reason": "auxReturnTrackCannotHoldPlacement",
+                "trackId": track_id.to_canonical_string(),
+                "trackKind": "AuxReturn",
+                "stateChanged": false,
+                "hint": "把 `trackId` 换成普通音频轨（内容轨 Midi/Audio）的 id 后重试（音轨身份由 `yeban_query_project` 的 `tracks` 报出）；只想登记素材就去掉 `trackId` 只入 clip_pool"));
+    }
+    Ok(())
+}
+
 fn require_track<'a>(
     project: &'a YebanProjectV1,
     track_id: impl std::borrow::Borrow<EntityId>,
@@ -9678,9 +9713,10 @@ fn compile_inner_tracked(
                     },
                 }];
                 if let (Some(target_track), Some(start)) = (target_track_id, start_tick) {
-                    project
+                    let target = project
                         .track(target_track)
                         .map_err(|error| from_model("音轨查找", &error))?;
+                    reject_non_content_placement_target(&project, *target_track, target)?;
                     let source_placement = project
                         .tracks
                         .get(target_track)
@@ -12497,6 +12533,7 @@ pub fn parse_placement(
     let track = project
         .track(track_id)
         .map_err(|error| from_model("摆放的目标音轨", &error))?;
+    reject_non_content_placement_target(project, *track_id, track)?;
     let entry = project
         .clip_pool
         .get(clip_id)
@@ -12566,6 +12603,7 @@ pub fn parse_placement_for_create(
     let track = project
         .track(track_id)
         .map_err(|error| from_model("摆放的目标音轨", &error))?;
+    reject_non_content_placement_target(project, *track_id, track)?;
     let content_extent = ops
         .iter()
         .filter_map(|op| match op {

@@ -304,6 +304,10 @@ pub fn plan(
     assets: &dyn AssetStore,
     arguments: &Map<String, Value>,
 ) -> Result<AudioImport, Fault> {
+    // 目标轨校验前置到入口、读盘/解码之前：坏文件指向非内容轨时报
+    // 目标原因而非解码错误（ISS-MY8NW9UV-FC7FBB）；dryRun 共用 plan()
+    // 故同口径。拒绝时尚未读盘、未登记任何资产/片段（原子无副作用）。
+    let placement_track = validate_placement_target(project, arguments)?;
     let name = arguments
         .get("name")
         .and_then(Value::as_str)
@@ -433,7 +437,7 @@ pub fn plan(
                 "supported": [1, 2],));
     }
 
-    let placement = plan_placement(project, arguments, clip_id, &facts)?;
+    let placement = plan_placement(project, arguments, clip_id, &facts, placement_track)?;
 
     let mut ops: Vec<Op> = Vec::new();
     match project.clip_pool.get(&clip_id) {
@@ -561,17 +565,13 @@ struct PlacementRequest {
     duration_derived: bool,
 }
 
-/// 读摆放实参并构造摆放载荷（`trackId` 不给 ⇒ `None`；给了 ⇒ 四个兄弟实参才有意义）。
-fn plan_placement(
+/// 校验摆放目标轨（`plan()` 入口、读盘/解码之前调用）：无 `trackId`
+/// ⇒ pool-only（但给了摆放兄弟实参仍响亮拒绝）；给了 ⇒ 轨必须存在且
+/// 是内容轨（Master/AuxReturn 由共享守卫拒绝）。
+fn validate_placement_target(
     project: &YebanProjectV1,
     arguments: &Map<String, Value>,
-    clip_id: EntityId,
-    facts: &DecodeFactsValue,
-) -> Result<Option<PlacementRequest>, Fault> {
-    let start_raw = arguments.get("startTick");
-    let duration_raw = arguments.get("durationTicks");
-    let placement_id_raw = arguments.get("placementId");
-    let muted_raw = arguments.get("muted");
+) -> Result<Option<EntityId>, Fault> {
     let Some(track_raw) = arguments.get("trackId") else {
         if let Some(name) = ["startTick", "durationTicks", "placementId", "muted"]
             .into_iter()
@@ -591,21 +591,26 @@ fn plan_placement(
     let target = project
         .track(&track)
         .map_err(|error| error::from_model("摆放的目标音轨", &error))?;
-    // Master 是 bus 不是 clip lane：摆上去的音频绕过轨道混音/静音/独奏/
-    // 路由直接发声（ISS-MY8N4WII-9D999C）。规划期响亮拒绝 ⇒ 不登记
-    // clip_pool、不写 assets 索引、不进 CAS 池、不产生摆放（原子无副作用）。
-    if super::notes::is_master_bus_track(project, track, target) {
-        return Err(fault_json!(invalid_param, format!(
-                "Master 主总线轨 `{track}` 不能摆放音频片段：Master 是 bus 不是 clip lane，\
-                 摆上去会绕过轨道混音/静音/独奏/路由直接发声；整次导入已原子拒绝，未改任何状态"
-            ), "reason": "masterBusTrackCannotReceiveClips",
-                "trackId": track.to_canonical_string(),
-                "masterBusTrackId": project.master_bus_track_id.to_canonical_string(),
-                "trackKind": "Master",
-                "stateChanged": false,
-                "hint": "把 `trackId` 换成普通音频轨的 id 后重试（音轨身份由 `yeban_query_project` 的 `tracks` 报出）；只想登记素材就去掉 `trackId` 只入 clip_pool"));
-    }
+    super::notes::reject_non_content_placement_target(project, track, target)?;
+    Ok(Some(track))
+}
 
+/// 读摆放实参并构造摆放载荷（目标轨已由 [`validate_placement_target`]
+/// 在解码前校验；`None` = pool-only）。
+fn plan_placement(
+    project: &YebanProjectV1,
+    arguments: &Map<String, Value>,
+    clip_id: EntityId,
+    facts: &DecodeFactsValue,
+    track: Option<EntityId>,
+) -> Result<Option<PlacementRequest>, Fault> {
+    let start_raw = arguments.get("startTick");
+    let duration_raw = arguments.get("durationTicks");
+    let placement_id_raw = arguments.get("placementId");
+    let muted_raw = arguments.get("muted");
+    let Some(track) = track else {
+        return Ok(None);
+    };
     let start_tick = parse_optional_u64("startTick", start_raw)?.unwrap_or(0);
     let (duration_ticks, duration_derived) = match parse_optional_u64(
         "durationTicks",
