@@ -8,7 +8,7 @@ use super::error::Fault;
 use crate::tools::ErrorCode;
 
 /// 允许的字段选择器（白名单；`snake_case` 与 `schemas/project.schema.json` 一致）。
-pub const SELECTORS: [&str; 44] = [
+pub const SELECTORS: [&str; 45] = [
     "dirty",
     "activePath",
     "pendingProposals",
@@ -48,6 +48,7 @@ pub const SELECTORS: [&str; 44] = [
     "tracks.devices",
     "tracks.sampler",
     "tracks.mix",
+    "placements.loop",
     "sections.name",
     "sections.timeline",
     "clip_pool.name",
@@ -654,9 +655,9 @@ pub fn data(project: &YebanProjectV1, query: &Query) -> Result<Value, Fault> {
             .filter(|f| f.as_str() != "clip_pool.full")
             .cloned()
             .collect();
-        project_view(project, &without_full)?
+        project_view_with_query(project, &without_full, Some(query))?
     } else {
-        project_view(project, &query.fields)?
+        project_view_with_query(project, &query.fields, Some(query))?
     };
     if filter_clip_pool && let Some(obj) = project_val.as_object_mut() {
         let (filtered_pool, notes_page, clips_page) = clip_pool_full_filtered(project, query)?;
@@ -765,8 +766,16 @@ pub fn time_signature_map_points_value(
 /// 稀疏视图：`fields` 为空时是工程的**稀疏顶层视图**（`clip_pool` 只给摘要）；
 /// `fields` 非空且全部属于白名单 [`SELECTORS`] 时，直接按需序列化被选字段，跳过无关大对象与全池音符扫描。
 pub fn project_view(project: &YebanProjectV1, fields: &[String]) -> Result<Value, Fault> {
+    project_view_with_query(project, fields, None)
+}
+
+fn project_view_with_query(
+    project: &YebanProjectV1,
+    fields: &[String],
+    query: Option<&Query>,
+) -> Result<Value, Fault> {
     if !fields.is_empty() && fields.iter().all(|s| SELECTORS.contains(&s.as_str())) {
-        return project_view_sparse_direct(project, fields);
+        return project_view_sparse_direct(project, fields, query);
     }
     // 穷举解构 `YebanProjectV1`，确保未来新增字段时编译期强制同步 `ProjectViewShallow`。
     let YebanProjectV1 {
@@ -967,7 +976,11 @@ pub fn project_view(project: &YebanProjectV1, fields: &[String]) -> Result<Value
 }
 
 /// 白名单选择器的直接按需投影（零整树 `ProjectViewShallow` 序列化、零无关 `clip_pool_summary` 扫描）。
-fn project_view_sparse_direct(project: &YebanProjectV1, fields: &[String]) -> Result<Value, Fault> {
+fn project_view_sparse_direct(
+    project: &YebanProjectV1,
+    fields: &[String],
+    query: Option<&Query>,
+) -> Result<Value, Fault> {
     const ERR_VIEW: &str = "序列化工程视图失败";
     const ERR_POOL: &str = "序列化片段池视图失败";
     const ERR_TIMELINE: &str = "序列化段落时间轴视图失败";
@@ -1220,6 +1233,66 @@ fn project_view_sparse_direct(project: &YebanProjectV1, fields: &[String]) -> Re
                         to_val(&track.tune_offset_cents)?,
                     );
                 }
+            }
+            "placements.loop" => {
+                // Slim loop-state 读回：每条摆放只给 placementId + loop 三元组，
+                // 不再为查 loop 把整个 tracks（含 1024 摆放的完整 clip/placement 树）倾倒出来。
+                // limit/offset 在这里窗口化 placements 列表（嵌套 page 列出真实窗口）。
+                let mut placements: Vec<&yeban_model::project::ClipPlacement> = Vec::new();
+                for track_id in project.display_track_ids() {
+                    let Some(track) = project.tracks.get(&track_id) else {
+                        continue;
+                    };
+                    let mut track_placements: Vec<&yeban_model::project::ClipPlacement> =
+                        track.clips.values().collect();
+                    track_placements.sort_by_key(|placement| (placement.start_tick, placement.id));
+                    placements.extend(track_placements);
+                }
+                let total = placements.len();
+                let default_query = Query::default();
+                let page_query = query.unwrap_or(&default_query);
+                let limit = usize::try_from(page_query.limit).unwrap_or(usize::MAX);
+                let start = usize::try_from(page_query.offset)
+                    .unwrap_or(usize::MAX)
+                    .min(total);
+                let end = start.saturating_add(limit).min(total);
+                let items: Vec<Value> = placements[start..end]
+                    .iter()
+                    .map(|placement| {
+                        serde_json::json!({
+                            "placementId": placement.id.to_canonical_string(),
+                            "loop": {
+                                "enabled": placement.loop_config.enabled,
+                                "startTick": placement.loop_config.start_tick,
+                                "endTick": placement.loop_config.end_tick,
+                            },
+                        })
+                    })
+                    .collect();
+                let returned = items.len();
+                let has_more = end < total;
+                let next_offset = if has_more {
+                    Some(u64::try_from(end).unwrap_or(u64::MAX))
+                } else {
+                    None
+                };
+                out.insert(
+                    "placements".to_owned(),
+                    serde_json::json!({
+                        "selector": "placements.loop",
+                        "items": items,
+                        "page": {
+                            "limit": page_query.limit,
+                            "offset": page_query.offset,
+                            "total": total,
+                            "returned": returned,
+                            "hasMore": has_more,
+                            "nextOffset": next_offset,
+                            "limitClamped": page_query.limit_clamped,
+                        },
+                        "hint": "slim loop 状态：仅 placementId + loop 三元组（enabled/startTick/endTick）；用 limit/offset 分页",
+                    }),
+                );
             }
             "clip_pool.usage" => {
                 // 区分"有摆放的片段"与"池里孤儿/未摆放片段"：逐 clip 给 placementCount/mutedPlacementCount。

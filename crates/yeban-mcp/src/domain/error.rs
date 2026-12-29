@@ -246,7 +246,8 @@ pub fn code_for_model(error: &ModelError) -> ErrorCode {
         | ModelError::MacroValueOutOfRange { .. }
         | ModelError::MacroDepthOutOfRange { .. }
         | ModelError::PitchBendCentsOutOfRange { .. }
-        | ModelError::LoopExpansionTooLarge { .. } => ErrorCode::OutOfRange,
+        | ModelError::LoopExpansionTooLarge { .. }
+        | ModelError::NoteProjectionTooLarge { .. } => ErrorCode::OutOfRange,
         ModelError::NoteNotFound { .. }
         | ModelError::ClipPlacementNotFound { .. }
         | ModelError::TakeGroupOrphan { .. }

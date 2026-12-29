@@ -1224,7 +1224,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
             array_param(
                 "fields",
                 false,
-                "字段选择器 (稀疏视图): 元素必须**恰好**是 `items.enum` 里的一个名字 (白名单 = 解析器的 `SELECTORS`; 不在里面 ⇒ `INVALID_FIELD_SELECTOR`, 带 `availableSelectors`)。去重、保序; 缺省 = 稀疏顶层视图 (`clip_pool` 只给摘要（音频片段摘要含 `gainDb`/`stretchRatio`/`pitchShiftCents`/`reverse`/`pan`/`sendDb` 回读）; 全量音符需显式 `clip_pool.full`)",
+                "字段选择器 (稀疏视图): 元素必须**恰好**是 `items.enum` 里的一个名字 (白名单 = 解析器的 `SELECTORS`; 不在里面 ⇒ `INVALID_FIELD_SELECTOR`, 带 `availableSelectors`)。去重、保序; 缺省 = 稀疏顶层视图 (`clip_pool` 只给摘要（音频片段摘要含 `gainDb`/`stretchRatio`/`pitchShiftCents`/`reverse`/`pan`/`sendDb` 回读）; 全量音符需显式 `clip_pool.full`)。`placements.loop` 是 loop 状态 slim selector：只回每条摆放的 `placementId` + `loop{enabled,startTick,endTick}`，按 `limit`/`offset` 分页（嵌套 `project.placements.page` 报 total/returned/hasMore/nextOffset），避免为查 loop 倾倒整棵 `tracks` 树",
                 crate::domain::view::selector_items,
             ),
         ],
@@ -3148,7 +3148,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         spec_id: "MCP-TOOL-EXT-SONG-OVERVIEW",
         name: "get_song_overview",
         category: ToolCategory::Query,
-        summary: "只读返回整曲总览列式 JSON（或 `format:\"html\"` 单文件报告）与异常诊断摘要，字段见 outputSchema。`resolution` 缺省 `\"bar\"`（可选 `\"beat\"`），同会话同参数走缓存；`scoreOnly` 缺省 `true`（仅分析谱面、不要求 provider），传 `scoreOnly:false` 跑完整真实音频渲染与分析（未注入 provider ⇒ `CONFLICT` + `providerUnavailable`）。工具名不带 `yeban_` 前缀。",
+        summary: "只读返回整曲总览列式 JSON（或 `format:\"html\"` 单文件报告）与异常诊断摘要，字段见 outputSchema。`resolution` 缺省 `\"bar\"`（可选 `\"beat\"`），同会话同参数走缓存；`scoreOnly` 缺省 `true`（仅分析谱面、不要求 provider），传 `scoreOnly:false` 跑完整真实音频渲染与分析（未注入 provider ⇒ `CONFLICT` + `providerUnavailable`）。谱面投影超过 65,536 个音符事件时仍返回显式 partial overview（`data.partial=true`、`data.projection` 报真实 `projectedNotes`/`cap`/`causes`/`hint`；未启用循环时原因点名 `placementTiling`，不误报循环展开；音频分析跳过并标 `audioUnavailable:true`）。工具名不带 `yeban_` 前缀。",
         scope: Scope::AppAdmin,
         side_effect: SideEffect::ReadOnly,
         params: &[
@@ -3186,7 +3186,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "scoreOnly",
                 "boolean",
                 false,
-                "只算谱面总览 (缺省 true, 与 app CLI 的 `--overview-score-only` 同一模式): true 时跳过整曲渲染与音频面分析, 只由谱面算出同构总览 —— 不要求宿主注入 provider；传 `scoreOnly:false` 执行完整真实音频渲染与分析。响应带 `scoreOnly:true` 与 `audioUnavailable:true`，并**省略**音频派生字段 `bar_series[].lufs_short` / `lufs_momentary_max` / `bands_tilted_db` 与 `structural_summary.dynamic_range_lu` (⛔ 哨兵值不冒充测量值；谱面派生字段照常完整)。HTML 模式顶部带「本次没有做音频分析」声明。`cacheHit` 恒 `false` (对外契约；内部复用缓存)。`profile`/`expected_levels` 本模式下不参与计算 (仍被校验, 非法值照样响亮拒绝)",
+                "只算谱面总览 (缺省 true, 与 app CLI 的 `--overview-score-only` 同一模式): true 时跳过整曲渲染与音频面分析, 只由谱面算出同构总览 —— 不要求宿主注入 provider；传 `scoreOnly:false` 执行完整真实音频渲染与分析。响应带 `scoreOnly:true` 与 `audioUnavailable:true`，并**省略**音频派生字段 `bar_series[].lufs_short` / `lufs_momentary_max` / `bands_tilted_db` 与 `structural_summary.dynamic_range_lu` (⛔ 哨兵值不冒充测量值；谱面派生字段照常完整)。谱面投影 >65,536 音符事件时（含 `scoreOnly:false`）返回 `partial:true` + `partialReason:\"noteProjectionCap\"` + `projection{projectedNotes,materializedNotes,cap,truncated,causes,hint,...}`，音频分析跳过；无循环启用时 `causes` 只含 `placementTiling`（不归咎循环）。HTML 模式顶部带「本次没有做音频分析」声明。`cacheHit` 恒 `false` (对外契约；内部复用缓存)。`profile`/`expected_levels` 本模式下不参与计算 (仍被校验, 非法值照样响亮拒绝)",
             ),
         ],
         errors: &[

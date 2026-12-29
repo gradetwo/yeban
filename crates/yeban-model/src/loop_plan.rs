@@ -111,6 +111,28 @@ impl ClipPlacement {
         NoteCopyBatch { copies, omitted }
     }
 
+    /// 与 [`Self::note_copies_limited`] 同窗口/循环规则的有效副本总数（O(1)，不物化）。
+    #[must_use]
+    pub fn note_copy_count(&self, note_start: u64, note_duration: u64) -> u64 {
+        if self.duration_ticks > 0 && note_start >= self.duration_ticks {
+            return 0;
+        }
+        let Some(repeat) = self.loop_repeat() else {
+            return 1;
+        };
+        if note_start < repeat.start_tick {
+            return 1;
+        }
+        if note_start >= repeat.end_tick {
+            return 0;
+        }
+        let clipped = note_duration.min(repeat.end_tick - note_start);
+        if clipped == 0 || note_start >= self.duration_ticks {
+            return 0;
+        }
+        (self.duration_ticks - note_start).div_ceil(repeat.period_ticks)
+    }
+
     /// 与 [`Self::note_copies_limited`] 逐位同语义，但零堆分配回调每一份 `(起点 tick, 时值 tick)`，
     /// 返回 `(已回调有效副本数, 被省略的有效副本数)`。
     pub fn for_each_note_copy_limited(

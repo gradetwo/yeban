@@ -608,7 +608,10 @@ pub fn plan_song_overview(domain: &Domain, call: &ToolCall) -> Result<super::Pla
             fault_json!(invalid_param, "`include_png_path` 只对 `format: \"json\"` 生效：HTML 报告没有 `pngPath` 槽位", "reason": "includePngPathRequiresJson",),
         );
     }
-    let (overview, provider_label, cache_hit) = if score_only {
+    let projection = yeban_model::song_overview::note_projection_report(project);
+    let projection_truncated = projection.truncated();
+    let effective_score_only = score_only || projection_truncated;
+    let (overview, provider_label, cache_hit) = if effective_score_only {
         let request = SongOverviewRequest {
             resolution,
             profile,
@@ -682,11 +685,29 @@ pub fn plan_song_overview(domain: &Domain, call: &ToolCall) -> Result<super::Pla
     };
     let overview = rounded(overview);
     if format == OverviewFormat::Html {
-        let html = if score_only {
+        let mut html = if effective_score_only {
             overview_html_report_score_only_with_title(&overview, &project.title)
         } else {
             overview_html_report_with_title(&overview, &project.title)
         };
+        if projection_truncated {
+            let causes = projection.causes();
+            let notice = format!(
+                "<div class=\"score-only-note\" style=\"padding:10px 12px;margin-bottom:12px;\
+                 border:1px solid #c8a24a;background:#2a2418;color:#f0e2c0\">\
+                谱面投影 partial overview：共 {} 个音符事件，超过上限 {}（原因：{}）；\
+                 本报告基于前 {} 个音符事件，音频分析已跳过。{}</div>",
+                projection.projected_notes,
+                projection.cap,
+                causes.join(", "),
+                projection.cap,
+                projection.advice()
+            );
+            let anchor = "<div class=\"wrap\">";
+            if let Some(pos) = html.find(anchor) {
+                html.insert_str(pos + anchor.len(), &notice);
+            }
+        }
         return Ok(super::Plan::SongOverview {
             data: Value::String(html),
         });
@@ -697,9 +718,61 @@ pub fn plan_song_overview(domain: &Domain, call: &ToolCall) -> Result<super::Pla
     let object = data.as_object_mut().expect("SongOverview 序列化后是对象");
     object.insert("provider".to_owned(), Value::from(provider_label));
     object.insert("resolution".to_owned(), Value::from(resolution.as_str()));
-    if score_only {
+    if effective_score_only {
         object.insert("scoreOnly".to_owned(), Value::from(true));
         strip_audio_fields_for_score_only(object);
+    }
+    if projection_truncated {
+        object.insert("partial".to_owned(), Value::from(true));
+        object.insert("partialReason".to_owned(), Value::from("noteProjectionCap"));
+        if !score_only {
+            object.insert("requestedScoreOnly".to_owned(), Value::from(false));
+        }
+    }
+    if projection.projected_notes >= projection.cap || projection_truncated {
+        let causes = projection.causes();
+        let causes_value = Value::Array(
+            causes
+                .iter()
+                .map(|cause| Value::from(*cause))
+                .collect::<Vec<_>>(),
+        );
+        let advice = projection.advice();
+        let hint = if projection_truncated {
+            format!(
+                "谱面投影共 {} 个音符事件，超过上限 {}（原因：{}）：本次返回基于前 {} 个音符事件的 partial overview，音频分析已跳过；{}",
+                projection.projected_notes,
+                projection.cap,
+                causes.join(", "),
+                projection.cap,
+                advice
+            )
+        } else {
+            format!(
+                "谱面投影共 {} 个音符事件，已达到上限 {}（原因：{}）；本次总览完整（cap 恰好用满，未截断）",
+                projection.projected_notes,
+                projection.cap,
+                causes.join(", ")
+            )
+        };
+        object.insert(
+            "projection".to_owned(),
+            serde_json::json!({
+                "projectedNotes": projection.projected_notes,
+                "materializedNotes": if projection_truncated { projection.cap } else { projection.projected_notes },
+                "cap": projection.cap,
+                "truncated": projection_truncated,
+                "partial": projection_truncated,
+                "loopEnabled": projection.loops_enabled,
+                "placementTiling": projection.placement_tiling,
+                "audibleMidiPlacements": projection.audible_midi_placements,
+                "loopEnabledPlacements": projection.loop_enabled_placements,
+                "maxClipPlacementReuse": projection.max_clip_placement_reuse,
+                "causes": causes_value,
+                "advice": advice,
+                "hint": hint,
+            }),
+        );
     }
     object.insert("cacheHit".to_owned(), Value::from(cache_hit));
     if include_png_path {

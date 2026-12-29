@@ -7628,18 +7628,32 @@ fn build_source(
                         remaining,
                     );
                     if batch.omitted > 0 {
+                        let projection =
+                            yeban_model::song_overview::note_projection_report(project);
+                        let causes = projection.causes();
+                        let reason = if projection.loops_enabled
+                            && projection.projected_notes > projection.projected_without_loops
+                        {
+                            "loopExpansionTooLarge"
+                        } else {
+                            "noteProjectionTooLarge"
+                        };
                         return Err(render_failed(
-                            format!(
-                                "{}",
-                                yeban_model::ModelError::LoopExpansionTooLarge {
-                                    copies: batch.copies.len() as u64 + batch.omitted,
-                                    limit: yeban_model::loop_plan::MAX_MATERIALIZED_NOTE_COPIES,
-                                },
-                            ),
+                            projection.error_message(),
                             serde_json::json!({
-                                "reason": "loopExpansionTooLarge",
-                                "requested": batch.copies.len() as u64 + batch.omitted,
-                                "limit": yeban_model::loop_plan::MAX_MATERIALIZED_NOTE_COPIES,
+                                "reason": reason,
+                                "requested": projection.projected_notes,
+                                "projectedNotes": projection.projected_notes,
+                                "materializedNotes": copies_emitted.saturating_add(batch.copies.len()) as u64,
+                                "limit": projection.cap,
+                                "cap": projection.cap,
+                                "loopEnabled": projection.loops_enabled,
+                                "placementTiling": projection.placement_tiling,
+                                "audibleMidiPlacements": projection.audible_midi_placements,
+                                "loopEnabledPlacements": projection.loop_enabled_placements,
+                                "maxClipPlacementReuse": projection.max_clip_placement_reuse,
+                                "causes": causes,
+                                "advice": projection.advice(),
                                 "placementId": placement.id.to_canonical_string(),
                                 "clipId": placement.clip_id.to_canonical_string(),
                                 "noteId": note.id.to_canonical_string(),

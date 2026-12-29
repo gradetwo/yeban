@@ -410,12 +410,8 @@ pub fn score_only_overview_with_resolution(
     project: &YebanProjectV1,
     resolution: Resolution,
 ) -> Result<McpSongOverview, Fault> {
-    let score = score_input_from_project(project).map_err(|error| {
-        Fault::render_failed(
-            format!("谱面投影失败: {error}"),
-            json!({"reason": "loopExpansionTooLarge", "cause": error.to_string()}),
-        )
-    })?;
+    let (score, _projection) =
+        yeban_model::song_overview::score_input_from_project_partial(project);
     let beats = score.beats_per_bar();
     let options = AnalysisOptions::default();
     let dsp = analyze_song_overview_with_options(&score, None, &options);
