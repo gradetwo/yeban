@@ -38,7 +38,11 @@ pub enum SampleEditPlan {
         report: VocalPolishReport,
         /// 输入原始声道数。
         input_channels: usize,
-        /// 输入混缩/相位告警（非阻断）。
+        /// 处理前停顿段（房间底噪）RMS（dBFS）。
+        pause_rms_before_dbfs: Option<f64>,
+        /// 处理后停顿段 RMS（dBFS）。
+        pause_rms_after_dbfs: Option<f64>,
+        /// 输入混缩/相位/底噪告警（非阻断）。
         warnings: Vec<Value>,
     },
     /// `audio_to_midi`：已提取的音符（只读，不落盘）。
@@ -77,6 +81,8 @@ impl SampleEditPlan {
                 sample_rate,
                 report,
                 input_channels,
+                pause_rms_before_dbfs,
+                pause_rms_after_dbfs,
                 warnings,
             } => polish_value(
                 input,
@@ -85,6 +91,8 @@ impl SampleEditPlan {
                 *sample_rate,
                 report,
                 *input_channels,
+                *pause_rms_before_dbfs,
+                *pause_rms_after_dbfs,
                 warnings,
             ),
             Self::Midi {
@@ -114,6 +122,8 @@ impl SampleEditPlan {
                 sample_rate,
                 report,
                 input_channels,
+                pause_rms_before_dbfs,
+                pause_rms_after_dbfs,
                 warnings,
             } => {
                 yeban_sample_edit::write_wav_mono(out_path, samples, *sample_rate)
@@ -125,6 +135,8 @@ impl SampleEditPlan {
                     *sample_rate,
                     report,
                     *input_channels,
+                    *pause_rms_before_dbfs,
+                    *pause_rms_after_dbfs,
                     warnings,
                 )))
             }
@@ -249,6 +261,7 @@ fn slice_value(
     })
 }
 
+#[allow(clippy::too_many_arguments)]
 fn polish_value(
     input: &std::path::Path,
     out_path: &std::path::Path,
@@ -256,6 +269,8 @@ fn polish_value(
     sample_rate: u32,
     report: &VocalPolishReport,
     input_channels: usize,
+    pause_rms_before_dbfs: Option<f64>,
+    pause_rms_after_dbfs: Option<f64>,
     warnings: &[Value],
 ) -> Value {
     serde_json::json!({
@@ -273,8 +288,75 @@ fn polish_value(
         "denoisedRmsDbfs": report.denoised_rms_dbfs,
         "outputRmsDbfs": report.output_rms_dbfs,
         "noiseProfileConfidence": report.noise_profile_confidence,
+        "pauseRmsBeforeDbfs": pause_rms_before_dbfs,
+        "pauseRmsAfterDbfs": pause_rms_after_dbfs,
         "warnings": warnings,
     })
+}
+
+fn frame_rms_db(samples: &[f32], start: usize, end: usize) -> f64 {
+    if end <= start {
+        return -150.0;
+    }
+    let sum: f64 = samples[start..end]
+        .iter()
+        .map(|&v| f64::from(v) * f64::from(v))
+        .sum();
+    let rms = (sum / (end - start) as f64).sqrt();
+    if rms <= 1e-7 {
+        -150.0
+    } else {
+        (20.0 * rms.log10()).max(-150.0)
+    }
+}
+
+/// 以 20ms 帧的最低四分位 RMS 中位数估计停顿/房间底噪（dBFS）。
+fn pause_rms_dbfs(samples: &[f32], sample_rate: u32) -> Option<f64> {
+    let frame = ((sample_rate as usize / 50).max(16)).min(samples.len().max(16));
+    if samples.len() < frame {
+        return Some(frame_rms_db(samples, 0, samples.len()));
+    }
+    let mut rms: Vec<f64> = (0..=samples.len() - frame)
+        .step_by(frame)
+        .map(|start| frame_rms_db(samples, start, start + frame))
+        .collect();
+    rms.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+    let take = (rms.len() / 4).max(1);
+    Some(rms[..take].iter().sum::<f64>() / take as f64)
+}
+
+fn restore_room_tone(
+    target_db: f64,
+    raw: &[f32],
+    processed: &[f32],
+    sample_rate: u32,
+    before_db: f64,
+) -> Vec<f32> {
+    let frame = (sample_rate as usize / 50).max(16);
+    let n_frames = processed.len().div_ceil(frame);
+    let mut weights = vec![0.0_f64; n_frames];
+    for (idx, w) in weights.iter_mut().enumerate() {
+        let start = idx * frame;
+        let end = (start + frame).min(processed.len());
+        let out_db = frame_rms_db(processed, start, end);
+        // 仅在输出已跌到目标底噪附近/以下的停顿段回填原始底噪，人声段不动。
+        *w = ((target_db + 12.0 - out_db) / 12.0).clamp(0.0, 1.0);
+    }
+    let before_amp = 10.0_f64.powf(before_db / 20.0).max(1e-7);
+    let target_amp = 10.0_f64.powf(target_db / 20.0);
+    let scale = target_amp / before_amp;
+    let mut out = processed.to_vec();
+    for (idx, sample) in out.iter_mut().enumerate() {
+        let fi = idx / frame;
+        let prev = weights[fi.saturating_sub(1)];
+        let next = weights[(fi + 1).min(n_frames - 1)];
+        let t = (idx % frame) as f64 / frame as f64;
+        let w = prev + (next - prev) * t;
+        if let Some(&r) = raw.get(idx) {
+            *sample += (f64::from(r) * scale * w) as f32;
+        }
+    }
+    out
 }
 
 fn midi_value(
@@ -793,7 +875,16 @@ pub fn plan_polish_vocal(call: &ToolCall) -> Result<Plan, Fault> {
     } else {
         None
     };
-    let (samples, report) = yeban_sample_edit::polish_vocal_mono_with_denoise(
+    let noise_floor_target_db = optional_number(call, "noiseFloorTargetDb")?;
+    if let Some(target) = noise_floor_target_db
+        && !(-90.0..=-20.0).contains(&target)
+    {
+        return Err(fault_json!(invalid_param,
+            format!("`noiseFloorTargetDb` must be in -90..=-20 dBFS, got {target}"),
+            "reason": "parameterOutOfRange", "parameter": "noiseFloorTargetDb",
+            "expected": "-90..=-20", "received": target));
+    }
+    let (mut samples, report) = yeban_sample_edit::polish_vocal_mono_with_denoise(
         &mono,
         sample_rate,
         gate_params,
@@ -828,6 +919,23 @@ pub fn plan_polish_vocal(call: &ToolCall) -> Result<Plan, Fault> {
             }));
         }
     }
+    let pause_rms_before_dbfs = pause_rms_dbfs(&mono, sample_rate);
+    if let (Some(target), Some(before)) = (noise_floor_target_db, pause_rms_before_dbfs) {
+        samples = restore_room_tone(target, &mono, &samples, sample_rate, before);
+    }
+    let pause_rms_after_dbfs = pause_rms_dbfs(&samples, sample_rate);
+    if let (Some(before), Some(after)) = (pause_rms_before_dbfs, pause_rms_after_dbfs)
+        && after < -100.0
+    {
+        warnings.push(serde_json::json!({
+            "code": "roomToneRemovedToDigitalSilence",
+            "severity": "warning",
+            "blocking": false,
+            "pauseRmsBeforeDbfs": before,
+            "pauseRmsAfterDbfs": after,
+            "hint": "处理把停顿/房间底噪清到了近数字静音（<-100 dBFS）：剪辑点会与未处理段产生底噪断崖；可设置 noiseFloorTargetDb（如 -60）在停顿段保留房间底噪。",
+        }));
+    }
     Ok(Plan::SampleEdit(Box::new(SampleEditPlan::Polish {
         input,
         out_path,
@@ -835,6 +943,8 @@ pub fn plan_polish_vocal(call: &ToolCall) -> Result<Plan, Fault> {
         sample_rate,
         report,
         input_channels,
+        pause_rms_before_dbfs,
+        pause_rms_after_dbfs,
         warnings,
     })))
 }
@@ -876,6 +986,7 @@ pub fn plan_audio_to_midi(call: &ToolCall) -> Result<Plan, Fault> {
 #[cfg(test)]
 mod tests {
     use super::super::{Domain, execute, preview};
+    use super::{pause_rms_dbfs, restore_room_tone};
     use crate::tools::ToolCall;
 
     fn call(name: &str, args: serde_json::Value) -> ToolCall {
@@ -1368,5 +1479,35 @@ mod tests {
             out["data"]["noiseProfileConfidence"].as_f64().unwrap() < 0.35,
             "{out}"
         );
+    }
+    #[test]
+    fn polish_room_tone_target_restores_pause_level_without_touching_speech() {
+        let sr = 48_000u32;
+        let room_amp = 10.0f32.powf(-50.0 / 20.0);
+        let mut raw = Vec::new();
+        for i in 0..sr as usize {
+            let t = i as f32 / sr as f32;
+            if (0.2..0.6).contains(&t) {
+                raw.push((2.0 * std::f32::consts::PI * 220.0 * t).sin() * 0.5);
+            } else {
+                let dither = if i % 2 == 0 { room_amp } else { -room_amp };
+                raw.push(dither);
+            }
+        }
+        let mut gated = raw.clone();
+        for (i, x) in gated.iter_mut().enumerate() {
+            let t = i as f32 / sr as f32;
+            if !(0.2..0.6).contains(&t) {
+                *x *= 0.00001;
+            }
+        }
+        let before = pause_rms_dbfs(&raw, sr).expect("before");
+        let after_raw = pause_rms_dbfs(&gated, sr).expect("after raw");
+        assert!(before > -55.0 && before < -45.0, "before {before}");
+        assert!(after_raw < -100.0, "after raw {after_raw}");
+        let restored = restore_room_tone(-60.0, &raw, &gated, sr, before);
+        let after = pause_rms_dbfs(&restored, sr).expect("after restored");
+        assert!((-66.0..=-54.0).contains(&after), "restored {after}");
+        assert!(restored.len() == gated.len());
     }
 }
