@@ -12656,6 +12656,143 @@ fn effect_param_shadow_warnings_for_project(project: &YebanProjectV1, ops: &[Op]
     warnings
 }
 
+/// `insertDevice`/`moveDevice` 的槽位漂移披露（T-FIX-2020348）：插入或
+/// 重排会让既有设备换槽，排队中的 `setParam slotIndex` 写入随后会静默
+/// 改指到另一台设备。按提案前设备链逐 op 模拟，每次漂移一条 warning，
+/// 点名受影响 `deviceId` 的旧/新槽位映射（有界展开，超出部分计数
+/// 披露、不静默截断），并指路 `deviceId` 稳定寻址。链尾追加与原地
+/// 移动不漂移、不报。`removeDevice` 只更新模拟链（其漂移不在本判据
+/// 范围），保证同批后续映射仍对得上。
+fn device_slot_drift_warnings(base_project: &YebanProjectV1, ops: &[Op]) -> Vec<Value> {
+    const MAX_DRIFT_WARNINGS: usize = 32;
+    const MAX_SHIFTED_DEVICES: usize = 64;
+    let mut chains: BTreeMap<EntityId, Vec<EntityId>> = base_project
+        .tracks
+        .iter()
+        .map(|(track_id, track)| {
+            (
+                *track_id,
+                track.devices.iter().map(|device| device.id).collect(),
+            )
+        })
+        .collect();
+    let mut warnings = Vec::new();
+    let mut omitted = 0_usize;
+    let push_drift = |warnings: &mut Vec<Value>,
+                      omitted: &mut usize,
+                      kind: &str,
+                      track_id: EntityId,
+                      shifted: Vec<(EntityId, usize, usize)>| {
+        if shifted.is_empty() {
+            return;
+        }
+        if warnings.len() >= MAX_DRIFT_WARNINGS {
+            *omitted += 1;
+            return;
+        }
+        let shifted_count = shifted.len();
+        let truncated = shifted_count > MAX_SHIFTED_DEVICES;
+        warnings.push(serde_json::json!({
+            "code": "deviceSlotDrift",
+            "severity": "warning",
+            "blocking": false,
+            "kind": kind,
+            "trackId": track_id.to_canonical_string(),
+            "shiftedCount": shifted_count,
+            "shiftedDevicesTruncated": truncated,
+            "shiftedDevices": shifted
+                .iter()
+                .take(MAX_SHIFTED_DEVICES)
+                .map(|(device_id, from, to)| serde_json::json!({
+                    "deviceId": device_id.to_canonical_string(),
+                    "fromSlotIndex": from,
+                    "toSlotIndex": to,
+                }))
+                .collect::<Vec<_>>(),
+            "message": format!(
+                "{kind} 使音轨 {track_id} 上 {shifted_count} 台既有设备换槽{}；\
+                 此前排队的 setParam slotIndex 写入会改指到别的设备，\
+                 请改用 deviceId 稳定寻址或按 shiftedDevices 的新槽位重发",
+                if truncated { "（映射已截断，shiftedCount 为总数）" } else { "" }
+            ),
+        }));
+    };
+    walk_ops(ops, &mut |op| match op {
+        Op::InsertDevice {
+            track_id,
+            slot_index,
+            device,
+        } => {
+            let chain = chains.entry(*track_id).or_default();
+            let slot = (*slot_index).min(chain.len());
+            let shifted: Vec<(EntityId, usize, usize)> = chain[slot..]
+                .iter()
+                .enumerate()
+                .map(|(offset, id)| (*id, slot + offset, slot + offset + 1))
+                .collect();
+            push_drift(
+                &mut warnings,
+                &mut omitted,
+                "insertDevice",
+                *track_id,
+                shifted,
+            );
+            chain.insert(slot, device.id);
+        }
+        Op::MoveDevice {
+            track_id,
+            from_slot,
+            to_slot,
+        } => {
+            let chain = chains.entry(*track_id).or_default();
+            if *from_slot < chain.len() && *to_slot < chain.len() && from_slot != to_slot {
+                let before = chain.clone();
+                let moved = chain.remove(*from_slot);
+                chain.insert(*to_slot, moved);
+                let shifted: Vec<(EntityId, usize, usize)> = before
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(from, id)| {
+                        let to = chain.iter().position(|candidate| candidate == id)?;
+                        (to != from).then_some((*id, from, to))
+                    })
+                    .collect();
+                push_drift(
+                    &mut warnings,
+                    &mut omitted,
+                    "moveDevice",
+                    *track_id,
+                    shifted,
+                );
+            }
+        }
+        Op::RemoveDevice {
+            track_id,
+            slot_index,
+            ..
+        } => {
+            let chain = chains.entry(*track_id).or_default();
+            if *slot_index < chain.len() {
+                chain.remove(*slot_index);
+            }
+        }
+        _ => {}
+    });
+    if omitted > 0 {
+        warnings.push(serde_json::json!({
+            "code": "deviceSlotDrift",
+            "severity": "warning",
+            "blocking": false,
+            "omittedDriftWarningCount": omitted,
+            "message": format!(
+                "另有 {omitted} 次 insertDevice/moveDevice 槽位漂移未逐条展开；\
+                 排队的 setParam slotIndex 写入请改用 deviceId 稳定寻址"
+            ),
+        }));
+    }
+    warnings
+}
+
 fn proposal_warnings(
     base_project: &YebanProjectV1,
     project: &YebanProjectV1,
@@ -12682,6 +12819,7 @@ fn proposal_warnings(
     warnings.extend(overlapping_notes_warnings(project, ops));
     warnings.extend(macro_automation_shadow_warnings(base_project, project, ops));
     warnings.extend(sampler_internal_instrument_warnings(project, ops));
+    warnings.extend(device_slot_drift_warnings(base_project, ops));
     warnings
 }
 

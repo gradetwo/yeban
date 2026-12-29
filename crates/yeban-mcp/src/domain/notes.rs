@@ -347,7 +347,8 @@ pub const SET_PARAM_LANE_FIELD: &str = "lane";
 /// `setParam` 的**新值**字段名（`ops[].value`，必填，数字）。
 pub const SET_PARAM_VALUE_FIELD: &str = "value";
 
-/// `setParam` 写**设备参数**时的**槽位下标**字段名（`ops[].slotIndex`，`lane == "DeviceParam"` 时必填）。
+/// `setParam` 写**设备参数**时的**槽位下标**字段名（`ops[].slotIndex`；
+/// 与 `deviceId` 二选一或同给须一致，T-FIX-2020348）。
 pub const SET_PARAM_SLOT_FIELD: &str = "slotIndex";
 
 /// `setParam` 写**设备参数**时的**参数下标**字段名（`ops[].paramIndex`，`lane == "DeviceParam"` 时必填）。
@@ -360,12 +361,13 @@ pub const SET_PARAM_PARAM_NAME_FIELD: &str = "paramName";
 pub const SET_PARAM_TRACK_FIELD: &str = "trackId";
 
 /// `setParam` 操作对象允许出现的**全部**键（判别键 + 目标 + 新值 + 设备寻址）。
-pub const SET_PARAM_FIELDS: [&str; 7] = [
+pub const SET_PARAM_FIELDS: [&str; 8] = [
     "kind",
     SET_PARAM_LANE_FIELD,
     SET_PARAM_VALUE_FIELD,
     SET_PARAM_TRACK_FIELD,
     SET_PARAM_SLOT_FIELD,
+    DEVICE_ID_FIELD,
     SET_PARAM_PARAM_FIELD,
     SET_PARAM_PARAM_NAME_FIELD,
 ];
@@ -638,8 +640,12 @@ pub enum StaticLane {
     TrackPan,
     /// 设备静态参数（`track.devices[slotIndex].params[paramIndex].value`）。
     DeviceParam {
-        /// `track.devices` 里的槽位下标。
-        slot_index: usize,
+        /// `track.devices` 里的槽位下标；`None` = 只给了 `deviceId`
+        /// 稳定身份寻址（T-FIX-2020348），编译期解析成下标。
+        slot_index: Option<usize>,
+        /// 设备稳定身份（`ops[].deviceId`）；与 `slot_index` 二选一或
+        /// 同给须指向同一台设备，编译后回填命中的身份供回显。
+        device_id: Option<EntityId>,
         /// 该设备 `params` 里的参数下标；`None` = 调用方只给了 `paramName`，
         param_index: Option<usize>,
         /// 调用方给的参数名（`paramName`）；编译期被消费（解析/一致性核对）
@@ -667,7 +673,8 @@ impl StaticLane {
                 ..
             } => AutomationTarget::DeviceParam {
                 track_id,
-                slot_index,
+                slot_index: slot_index
+                    .expect("DeviceParam 的 deviceId 必须先经 compile 解析成槽位下标"),
                 param_index: param_index
                     .expect("DeviceParam 的 paramName 必须先经 compile 解析成下标"),
             },
@@ -7549,7 +7556,7 @@ fn parse_static_lane(object: &Map<String, Value>) -> Result<StaticLane, Fault> {
                 "reason": "missingField",
                 "expected": "one of StaticLane names",
                 "allowed": StaticLane::NAMES,
-                "hint": "`lane` 是必填项：TrackVolume（轨音量）/ TrackPan（轨声相）/ DeviceParam（设备参数；另需 slotIndex 与 paramIndex 或 paramName）",)
+                "hint": "`lane` 是必填项：TrackVolume（轨音量）/ TrackPan（轨声相）/ DeviceParam（设备参数；另需 slotIndex 或 deviceId 寻址设备，及 paramIndex 或 paramName）",)
     })?;
     let text = raw.as_str().ok_or_else(|| {
         fault_json!(invalid_param, format!("`{SET_PARAM_LANE_FIELD}` 必须是字符串, 实际收到 {raw}"), "field": SET_PARAM_LANE_FIELD,
@@ -7567,10 +7574,41 @@ fn parse_static_lane(object: &Map<String, Value>) -> Result<StaticLane, Fault> {
         )
     );
     match kind {
-        LaneKind::TrackVolume => Ok(StaticLane::TrackVolume),
-        LaneKind::TrackPan => Ok(StaticLane::TrackPan),
+        LaneKind::TrackVolume | LaneKind::TrackPan => {
+            // 设备寻址键打在轨级目标上此前被静默忽略（T-FIX-2020348）：
+            // 响亮拒绝并点名多余键，不静默丢弃。
+            let stray: Vec<&str> = [
+                SET_PARAM_SLOT_FIELD,
+                DEVICE_ID_FIELD,
+                SET_PARAM_PARAM_FIELD,
+                SET_PARAM_PARAM_NAME_FIELD,
+            ]
+            .into_iter()
+            .filter(|field| object.contains_key(*field))
+            .collect();
+            if !stray.is_empty() {
+                return Err(fault_json!(invalid_param, format!(
+                        "`setParam` 目标 `{text}` 是音轨级静态值，不接受设备寻址键 {}；\
+                         设备参数请用 `lane: \"DeviceParam\"`",
+                        stray.join(", ")
+                    ), "field": stray[0],
+                        "reason": "deviceAddressNotApplicable",
+                        "unsupportedFields": stray,
+                        "lane": text,));
+            }
+            Ok(if kind == LaneKind::TrackVolume {
+                StaticLane::TrackVolume
+            } else {
+                StaticLane::TrackPan
+            })
+        }
         LaneKind::DeviceParam => Ok(StaticLane::DeviceParam {
-            slot_index: read_usize(object, SET_PARAM_SLOT_FIELD)?,
+            slot_index: if object.contains_key(SET_PARAM_SLOT_FIELD) {
+                Some(read_usize(object, SET_PARAM_SLOT_FIELD)?)
+            } else {
+                None
+            },
+            device_id: read_optional_id(object, DEVICE_ID_FIELD)?,
             param_index: if object.contains_key(SET_PARAM_PARAM_FIELD) {
                 Some(read_usize(object, SET_PARAM_PARAM_FIELD)?)
             } else if object.contains_key(SET_PARAM_PARAM_NAME_FIELD) {
@@ -7610,10 +7648,65 @@ fn parse_static_lane(object: &Map<String, Value>) -> Result<StaticLane, Fault> {
 fn resolve_set_param_device(
     project: &YebanProjectV1,
     track_id: EntityId,
-    slot_index: usize,
+    slot_index: Option<usize>,
+    device_id: Option<EntityId>,
     param_index: Option<usize>,
     param_name: Option<&str>,
 ) -> Result<(StaticLane, String), Fault> {
+    // T-FIX-2020348：先把 deviceId 稳定身份（或 slotIndex）解析成当前
+    // 槽位。insertDevice/moveDevice 后槽位会漂移，排队中的 slotIndex
+    // 写入会静默改指；deviceId 形态按身份命中，同给不一致或身份不存在
+    // 一律响亮拒绝，绝不静默回退槽位。
+    let track_text = track_id.to_canonical_string();
+    let slot_index = match (slot_index, device_id) {
+        (None, None) => {
+            return Err(fault_json!(invalid_param, format!(
+                    "`{SET_PARAM_KIND}` 的 `DeviceParam` 缺少设备寻址：给 `{DEVICE_ID_FIELD}` \
+                     （稳定身份，推荐）或 `{SET_PARAM_SLOT_FIELD}`（当前槽位）二选一，\
+                     同给须指向同一台设备"
+                ), "field": DEVICE_ID_FIELD,
+                    "reason": "deviceAddressRequired",
+                    "addressFields": [DEVICE_ID_FIELD, SET_PARAM_SLOT_FIELD],
+                    "trackId": track_text,));
+        }
+        (Some(slot), None) => slot,
+        (slot, Some(id)) => {
+            let track = project.track(&track_id).map_err(|_| {
+                fault_json!(entity_not_found, format!("`{SET_PARAM_KIND}` 的设备参数寻址失败: 音轨 {track_text} 不存在"), "hint": "音轨的身份由 `yeban_query_project` 的 `tracks` 字段报出",
+                    "reason": "trackNotFound",
+                    "trackId": track_text,)
+            })?;
+            let found = track.devices.iter().position(|device| device.id == id);
+            let Some(found_slot) = found else {
+                return Err(fault_json!(entity_not_found, format!(
+                        "`{SET_PARAM_KIND}` 的设备身份 {id} 不在音轨 {track_text} 的设备链里；\
+                         不回退到槽位寻址（槽位漂移会静默改指）"
+                    ), "field": DEVICE_ID_FIELD,
+                        "reason": "deviceNotFound",
+                        "deviceId": id.to_canonical_string(),
+                        "trackId": track_text,
+                        "hint": "`yeban_query_engine_state` 的 `tracks[].devices[]` 逐槽报出 `deviceId` 与 `slotIndex`",));
+            };
+            if let Some(given_slot) = slot
+                && given_slot != found_slot
+            {
+                let actual = track.devices.get(given_slot).map(|device| device.id);
+                return Err(fault_json!(invalid_param, format!(
+                        "`{SET_PARAM_KIND}` 的 `{DEVICE_ID_FIELD}` {id} 在音轨 {track_text} \
+                         的第 {found_slot} 槽，与同给的 `{SET_PARAM_SLOT_FIELD}` {given_slot} \
+                         不一致（该槽现为 {}）；二选一或改成一致后再写",
+                        actual.map_or_else(|| "空槽".to_owned(), |actual| actual.to_string())
+                    ), "field": DEVICE_ID_FIELD,
+                        "reason": "deviceIdSlotMismatch",
+                        "deviceId": id.to_canonical_string(),
+                        "deviceSlotIndex": found_slot,
+                        "slotIndex": given_slot,
+                        "actualDeviceId": actual.map(|actual| actual.to_canonical_string()),
+                        "trackId": track_text,));
+            }
+            found_slot
+        }
+    };
     let param_index = match (param_index, param_name) {
         (Some(index), None) => index,
         _ => {
@@ -7627,7 +7720,6 @@ fn resolve_set_param_device(
             .0
         }
     };
-    let track_text = track_id.to_canonical_string();
     let resolved = match resolve_device_param(project, track_id, slot_index, param_index) {
         Ok(resolved) => resolved,
         Err(reason) => {
@@ -7675,7 +7767,8 @@ fn resolve_set_param_device(
     let resolved_param_name = resolved.param_name.clone();
     Ok((
         StaticLane::DeviceParam {
-            slot_index,
+            slot_index: Some(slot_index),
+            device_id: Some(resolved.device_id),
             param_index: Some(param_index),
             param_name: None,
         },
@@ -9226,6 +9319,9 @@ fn expand_clip_level_op(
 pub struct ParamEcho {
     /// 目标音轨（逐条 `ops[].trackId` 优先于顶层 `trackId`，与编译口径一致）。
     pub track_id: EntityId,
+    /// 命中的设备稳定身份（T-FIX-2020348：slotIndex 形态也回显身份，
+    /// 调用方据此核对漂移后是否仍写在预期的设备上）。
+    pub device_id: EntityId,
     /// 设备槽位下标。
     pub slot_index: usize,
     /// 命中的参数下标（解析后）。
@@ -9240,6 +9336,7 @@ impl ParamEcho {
     pub fn to_value(&self) -> Value {
         serde_json::json!({
             "trackId": self.track_id.to_canonical_string(),
+            "deviceId": self.device_id.to_canonical_string(),
             "slotIndex": self.slot_index,
             "paramIndex": self.param_index,
             "resolvedParamName": self.resolved_param_name,
@@ -9418,6 +9515,7 @@ fn compile_set_param(
     let lane = match lane {
         StaticLane::DeviceParam {
             slot_index,
+            device_id,
             param_index,
             param_name,
         } => {
@@ -9425,11 +9523,19 @@ fn compile_set_param(
                 project,
                 target_track,
                 *slot_index,
+                *device_id,
                 *param_index,
                 param_name.as_deref(),
             )?;
+            let resolved_slot = match &resolved_lane {
+                StaticLane::DeviceParam {
+                    slot_index: Some(slot),
+                    ..
+                } => *slot,
+                _ => unreachable!("resolve_set_param_device 恒返回已解析槽位"),
+            };
             if let Ok(track) = project.track(&target_track)
-                && let Some(device) = track.devices.get(*slot_index)
+                && let Some(device) = track.devices.get(resolved_slot)
                 && device.kind == DeviceKind::InternalInstrument
             {
                 reject_instrument_effect_only_params(&[ParameterValue {
@@ -9460,7 +9566,7 @@ fn compile_set_param(
             validate_builtin_instrument_param(&resolved_param_name, value)?;
             validate_discrete_effect_param(&resolved_param_name, value)?;
             if let StaticLane::DeviceParam {
-                slot_index,
+                slot_index: Some(slot_index),
                 param_index: Some(edit_index),
                 ..
             } = &resolved_lane
@@ -9476,6 +9582,7 @@ fn compile_set_param(
             }
             let StaticLane::DeviceParam {
                 slot_index: echo_slot,
+                device_id: echo_device,
                 param_index: echo_index,
                 ..
             } = resolved_lane
@@ -9484,7 +9591,8 @@ fn compile_set_param(
             };
             echo = Some(ParamEcho {
                 track_id: target_track,
-                slot_index: echo_slot,
+                device_id: echo_device.expect("解析后的 DeviceParam 身份必然已定"),
+                slot_index: echo_slot.expect("解析后的 DeviceParam 槽位必然已定"),
                 param_index: echo_index.expect("解析后的 DeviceParam 下标必然已定"),
                 resolved_param_name,
             });

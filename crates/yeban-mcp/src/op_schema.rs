@@ -989,7 +989,7 @@ pub fn ops_items() -> Value {
             ),
             op(
                 "setParam",
-                "写**静态**参数: `lane:\"TrackVolume\"` (dB) / `lane:\"TrackPan\"` (-1.0..=1.0) / `lane:\"DeviceParam\"` (另需 `slotIndex` + `paramIndex`, 或 `slotIndex` + `paramName` 按名寻址)。目标音轨缺省是工具顶层的 `trackId`, 也可逐条点名另一条音轨; 设备参数的 `value` 必须是离线渲染器真的消费的参数 (名字不在白名单 ⇒ `paramNotSupported`, ⛔ 不静默写入)。操作对象上的多余键**响亮拒绝** (`INVALID_PARAMETER_RANGE` / `unknownSetParamField`, 带多余键名与可用键); ⛔ 不静默忽略、不回退缺省",
+                "写**静态**参数: `lane:\"TrackVolume\"` (dB) / `lane:\"TrackPan\"` (-1.0..=1.0) / `lane:\"DeviceParam\"` (另需设备寻址 `deviceId`（稳定身份，推荐）或 `slotIndex`（当前槽位；二选一或同给须一致，不一致 ⇒ `deviceIdSlotMismatch`，身份不存在 ⇒ `deviceNotFound` 不回退槽位），加 `paramIndex` 或 `paramName` 按名寻址)。目标音轨缺省是工具顶层的 `trackId`, 也可逐条点名另一条音轨; 设备参数的 `value` 必须是离线渲染器真的消费的参数 (名字不在白名单 ⇒ `paramNotSupported`, ⛔ 不静默写入)。操作对象上的多余键**响亮拒绝** (`INVALID_PARAMETER_RANGE` / `unknownSetParamField`, 带多余键名与可用键); ⛔ 不静默忽略、不回退缺省",
                 &["kind", "lane", "value"],
                 json!({
                     "kind": kind("setParam"),
@@ -1002,8 +1002,9 @@ pub fn ops_items() -> Value {
                     "slotIndex": {
                         "type": "integer",
                         "minimum": 0,
-                        "description": "仅 `lane:\"DeviceParam\"`：`track.devices` 的槽位下标（必填，越界 ⇒ `slotOutOfRange`）",
+                        "description": "仅 `lane:\"DeviceParam\"`：`track.devices` 的槽位下标（与 `deviceId` 二选一或同给须一致；insertDevice/moveDevice 后槽位会漂移，响应 warnings 以 `deviceSlotDrift` 披露映射；越界 ⇒ `slotOutOfRange`）",
                     },
+                    "deviceId": id("仅 `lane:\"DeviceParam\"`: 设备稳定身份（与 `slotIndex` 二选一或同给须一致；漂移后仍命中同一台设备；不存在 ⇒ `deviceNotFound`，不回退槽位）"),
                     "paramIndex": {
                         "type": "integer",
                         "minimum": 0,

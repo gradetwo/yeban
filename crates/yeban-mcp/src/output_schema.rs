@@ -1457,9 +1457,10 @@ fn edit_notes() -> Value {
                 "type": "array",
                 "items": {
                     "type": "object",
-                    "required": ["trackId", "slotIndex", "paramIndex", "resolvedParamName"],
+                    "required": ["trackId", "deviceId", "slotIndex", "paramIndex", "resolvedParamName"],
                     "properties": {
                         "trackId": {"type": "string"},
+                        "deviceId": {"type": "string"},
                         "slotIndex": {"type": "integer", "minimum": 0},
                         "paramIndex": {"type": "integer", "minimum": 0},
                         "resolvedParamName": {"type": "string"}
