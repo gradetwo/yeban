@@ -120,6 +120,9 @@ pub struct NoiseSource {
     crackle_l: f32,
     /// 右声道爆裂包络。
     crackle_r: f32,
+    /// 左/右声道 20 Hz 一阶去直流状态（消除粉红噪声 +23 dB 低频直流漂移与单极爆裂脉冲直流偏置）。
+    dc_x: [f32; 2],
+    dc_y: [f32; 2],
     /// 当前 RNG 的种子（块边界发现参数种子变了就重播种）。
     seed: u32,
 }
@@ -141,6 +144,8 @@ impl NoiseSource {
             pink_r,
             crackle_l: 0.0,
             crackle_r: 0.0,
+            dc_x: [0.0; 2],
+            dc_y: [0.0; 2],
             seed,
         }
     }
@@ -155,6 +160,8 @@ impl NoiseSource {
         self.pink_r.reset();
         self.crackle_l = 0.0;
         self.crackle_r = 0.0;
+        self.dc_x = [0.0; 2];
+        self.dc_y = [0.0; 2];
     }
 
     /// 复位到"按当前种子全新构造"的状态（渲染重跑/定位回零的口径：
@@ -190,6 +197,7 @@ impl NoiseSource {
         let decay = libm::expf(-1.0 / (CRACKLE_TAU_S * sr));
         let white_gain = (1.0 - params.color) * params.level;
         let pink_gain = params.color * PINK_NORM * params.level;
+        let dc_r = libm::expf(-core::f32::consts::TAU * 20.0 / sr).clamp(0.9, 0.999_9);
         for (l, r) in left.iter_mut().zip(right.iter_mut()) {
             let wl = self.rng.next_bipolar();
             let wr = self.rng_r.next_bipolar();
@@ -231,8 +239,23 @@ impl NoiseSource {
             self.crackle_r = self
                 .crackle_r
                 .clamp(-params.crackle_level, params.crackle_level);
-            *l += cont_l + self.crackle_l;
-            *r += cont_r + self.crackle_r;
+            // 20 Hz 一阶直流阻断：消除 Paul Kellet 粉红噪声的 +23.3 dB 直流增益与随机爆裂偏置；
+            // 纯爆裂模式下（level == 0）额外钳位至 ±crackle_level，避免高通瞬态越过标称爆裂峰值。
+            let raw_l = cont_l + self.crackle_l;
+            let raw_r = cont_r + self.crackle_r;
+            let out_l = crate::math::flush_denormal(raw_l - self.dc_x[0] + dc_r * self.dc_y[0]);
+            let out_r = crate::math::flush_denormal(raw_r - self.dc_x[1] + dc_r * self.dc_y[1]);
+            self.dc_x[0] = raw_l;
+            self.dc_y[0] = out_l;
+            self.dc_x[1] = raw_r;
+            self.dc_y[1] = out_r;
+            if params.level <= 0.0 {
+                *l += out_l.clamp(-params.crackle_level, params.crackle_level);
+                *r += out_r.clamp(-params.crackle_level, params.crackle_level);
+            } else {
+                *l += out_l;
+                *r += out_r;
+            }
         }
     }
 }
@@ -332,6 +355,28 @@ mod crackle_ceiling_tests {
         assert!(
             peak_r <= 0.500_001,
             "crackle 右声道峰值超出标称 level: {peak_r}"
+        );
+    }
+
+    #[test]
+    fn pink_plus_crackle_has_negligible_dc_offset() {
+        let params = NoiseParams {
+            level: 0.25,
+            color: 1.0,
+            crackle_density: 40.0,
+            crackle_level: 0.5,
+            seed: 42.0,
+        };
+        let n = 96_000usize;
+        let mut l = vec![0.0_f32; n];
+        let mut r = vec![0.0_f32; n];
+        let mut src = NoiseSource::new(params);
+        src.process_in_place(&mut l, &mut r, params, 48_000.0);
+        let dc_l = (l.iter().map(|&x| f64::from(x)).sum::<f64>() / n as f64).abs();
+        let dc_r = (r.iter().map(|&x| f64::from(x)).sum::<f64>() / n as f64).abs();
+        assert!(
+            dc_l < 1.0e-3 && dc_r < 1.0e-3,
+            "粉红噪声+爆裂声不应残留显著直流偏置：dc_l={dc_l:.3e}, dc_r={dc_r:.3e}"
         );
     }
 }

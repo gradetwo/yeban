@@ -88,6 +88,12 @@ pub struct CombFilter {
     len: usize,
     /// 精确分数延迟长度（帧），用于四点 Hermite 插值消除高频音高量化失准。
     delay_exact: f32,
+    /// 逐样本平滑后的当前分数延迟长度（帧），消除扫频时的块边界跳变与拉链噪声。
+    delay_smooth: f32,
+    /// 延迟平滑一阶系数（约 5 ms 时间常数）。
+    delay_smooth_coeff: f32,
+    /// 是否已完成首次调音初始化（首次或静音态直接对齐目标延迟，不拖慢静态起振）。
+    delay_initialized: bool,
     /// 写头在 `buf` 里的位置。它按**缓冲容量**回绕（不是按 `len`）—— 见模块文档
     index: usize,
     /// 反馈路径里的一极点阻尼（防止高反馈时鸣响变成嗡嗡声）。
@@ -110,6 +116,9 @@ impl CombFilter {
             buf: Vec::new(),
             len: 1,
             delay_exact: 1.0,
+            delay_smooth: 1.0,
+            delay_smooth_coeff: 0.004,
+            delay_initialized: false,
             index: 0,
             damp_state: 0.0,
             damp: 0.3,
@@ -132,10 +141,14 @@ impl CombFilter {
         }
         self.len = 1;
         self.delay_exact = 1.0;
+        self.delay_smooth = 1.0;
+        self.delay_smooth_coeff = 1.0 - libm::expf(-1.0 / (0.005 * sample_rate));
+        self.delay_initialized = false;
         self.index = 0;
         self.buf.fill(0.0);
         self.damp_state = 0.0;
         self.dc = 0.0;
+        self.delay_smooth = self.delay_exact;
         self.idle_silent = true;
     }
 
@@ -180,6 +193,11 @@ impl CombFilter {
         self.len = len.clamp(2, self.buf.len().max(2));
         let max_exact = (self.buf.len().saturating_sub(3)).max(2) as f32;
         self.delay_exact = (period - damp_delay).clamp(2.0, max_exact);
+        self.delay_smooth_coeff = 1.0 - libm::expf(-1.0 / (0.005 * sample_rate));
+        if !self.delay_initialized || self.idle_silent {
+            self.delay_smooth = self.delay_exact;
+            self.delay_initialized = true;
+        }
         self.feedback = (resonance * 0.96).min(0.96);
         self.damp = damp;
     }
@@ -236,43 +254,78 @@ impl CombFilter {
         let mut damp_state = self.damp_state;
         let mut dc = self.dc;
         let mut index = self.index;
-        let exact = self
-            .delay_exact
-            .clamp(2.0, (capacity.saturating_sub(3)).max(2) as f32);
-        let base_len = exact as usize;
-        let frac = exact - base_len as f32;
-        let use_frac = frac > 1.0e-5 && capacity >= 6;
-        let tap_len = if use_frac { base_len } else { len };
-        let mut read = if index >= tap_len {
-            index - tap_len
-        } else {
-            index + capacity - tap_len
-        };
+        let max_exact = (capacity.saturating_sub(3)).max(2) as f32;
+        let target_delay = self.delay_exact.clamp(2.0, max_exact);
+        let mut delay_cur = self.delay_smooth.clamp(2.0, max_exact);
+        let smooth_coeff = self.delay_smooth_coeff;
+        let can_frac = capacity >= 6;
         let buf = self.buf.as_mut_slice();
-        for (&raw, slot) in input[..n].iter().zip(&mut out[..n]) {
-            let sample = finite_or_zero(raw);
-            let delayed = if use_frac {
-                read_comb_hermite4(buf, capacity, read, frac)
+        if (delay_cur - target_delay).abs() <= 1.0e-4 {
+            delay_cur = target_delay;
+            let base_len = delay_cur as usize;
+            let frac = delay_cur - base_len as f32;
+            let use_frac = frac > 1.0e-5 && can_frac;
+            let mut read = if index >= base_len {
+                index - base_len
             } else {
-                buf[read]
+                index + capacity - base_len
             };
-            let ds = delayed * one_minus_damp + damp_state * damp;
-            damp_state = flush_denormal(ds);
-            let next_dc = dc + (sample - dc) * 0.0005;
-            dc = flush_denormal(next_dc);
-            let x = sample - dc;
-            let w = x + damp_state * feedback;
-            buf[index] = flush_denormal(w);
-            index += 1;
-            if index >= capacity {
-                index = 0;
+            for (&raw, slot) in input[..n].iter().zip(&mut out[..n]) {
+                let sample = finite_or_zero(raw);
+                let delayed = if use_frac {
+                    read_comb_hermite4(buf, capacity, read, frac)
+                } else {
+                    buf[read]
+                };
+                let ds = delayed * one_minus_damp + damp_state * damp;
+                damp_state = flush_denormal(ds);
+                let next_dc = dc + (sample - dc) * 0.0005;
+                dc = flush_denormal(next_dc);
+                let x = sample - dc;
+                let w = x + damp_state * feedback;
+                buf[index] = flush_denormal(w);
+                index += 1;
+                if index >= capacity {
+                    index = 0;
+                }
+                read += 1;
+                if read >= capacity {
+                    read = 0;
+                }
+                *slot = delayed;
             }
-            read += 1;
-            if read >= capacity {
-                read = 0;
+        } else {
+            for (&raw, slot) in input[..n].iter().zip(&mut out[..n]) {
+                delay_cur += smooth_coeff * (target_delay - delay_cur);
+                let d = delay_cur.clamp(2.0, max_exact);
+                let base_len = d as usize;
+                let frac = d - base_len as f32;
+                let read = if index >= base_len {
+                    index - base_len
+                } else {
+                    index + capacity - base_len
+                };
+                let sample = finite_or_zero(raw);
+                let delayed = if can_frac {
+                    read_comb_hermite4(buf, capacity, read, frac)
+                } else {
+                    buf[read]
+                };
+                let ds = delayed * one_minus_damp + damp_state * damp;
+                damp_state = flush_denormal(ds);
+                let next_dc = dc + (sample - dc) * 0.0005;
+                dc = flush_denormal(next_dc);
+                let x = sample - dc;
+                let w = x + damp_state * feedback;
+                buf[index] = flush_denormal(w);
+                index += 1;
+                if index >= capacity {
+                    index = 0;
+                }
+                *slot = delayed;
             }
-            *slot = delayed;
         }
+        self.delay_smooth = delay_cur;
         self.damp_state = damp_state;
         self.dc = dc;
         self.index = index;
@@ -339,43 +392,78 @@ impl CombFilter {
         let mut damp_state = self.damp_state;
         let mut dc = self.dc;
         let mut index = self.index;
-        let exact = self
-            .delay_exact
-            .clamp(2.0, (capacity.saturating_sub(3)).max(2) as f32);
-        let base_len = exact as usize;
-        let frac = exact - base_len as f32;
-        let use_frac = frac > 1.0e-5 && capacity >= 6;
-        let tap_len = if use_frac { base_len } else { len };
-        let mut read = if index >= tap_len {
-            index - tap_len
-        } else {
-            index + capacity - tap_len
-        };
+        let max_exact = (capacity.saturating_sub(3)).max(2) as f32;
+        let target_delay = self.delay_exact.clamp(2.0, max_exact);
+        let mut delay_cur = self.delay_smooth.clamp(2.0, max_exact);
+        let smooth_coeff = self.delay_smooth_coeff;
+        let can_frac = capacity >= 6;
         let buf = self.buf.as_mut_slice();
-        for slot in samples.iter_mut() {
-            let sample = finite_or_zero(*slot);
-            let delayed = if use_frac {
-                read_comb_hermite4(buf, capacity, read, frac)
+        if (delay_cur - target_delay).abs() <= 1.0e-4 {
+            delay_cur = target_delay;
+            let base_len = delay_cur as usize;
+            let frac = delay_cur - base_len as f32;
+            let use_frac = frac > 1.0e-5 && can_frac;
+            let mut read = if index >= base_len {
+                index - base_len
             } else {
-                buf[read]
+                index + capacity - base_len
             };
-            let ds = delayed * one_minus_damp + damp_state * damp;
-            damp_state = flush_denormal(ds);
-            let next_dc = dc + (sample - dc) * 0.0005;
-            dc = flush_denormal(next_dc);
-            let x = sample - dc;
-            let w = x + damp_state * feedback;
-            buf[index] = flush_denormal(w);
-            index += 1;
-            if index >= capacity {
-                index = 0;
+            for slot in samples.iter_mut() {
+                let sample = finite_or_zero(*slot);
+                let delayed = if use_frac {
+                    read_comb_hermite4(buf, capacity, read, frac)
+                } else {
+                    buf[read]
+                };
+                let ds = delayed * one_minus_damp + damp_state * damp;
+                damp_state = flush_denormal(ds);
+                let next_dc = dc + (sample - dc) * 0.0005;
+                dc = flush_denormal(next_dc);
+                let x = sample - dc;
+                let w = x + damp_state * feedback;
+                buf[index] = flush_denormal(w);
+                index += 1;
+                if index >= capacity {
+                    index = 0;
+                }
+                read += 1;
+                if read >= capacity {
+                    read = 0;
+                }
+                *slot = ((sample * dry + delayed * mix) * out_gain).clamp(-ceiling, ceiling);
             }
-            read += 1;
-            if read >= capacity {
-                read = 0;
+        } else {
+            for slot in samples.iter_mut() {
+                delay_cur += smooth_coeff * (target_delay - delay_cur);
+                let d = delay_cur.clamp(2.0, max_exact);
+                let base_len = d as usize;
+                let frac = d - base_len as f32;
+                let read = if index >= base_len {
+                    index - base_len
+                } else {
+                    index + capacity - base_len
+                };
+                let sample = finite_or_zero(*slot);
+                let delayed = if can_frac {
+                    read_comb_hermite4(buf, capacity, read, frac)
+                } else {
+                    buf[read]
+                };
+                let ds = delayed * one_minus_damp + damp_state * damp;
+                damp_state = flush_denormal(ds);
+                let next_dc = dc + (sample - dc) * 0.0005;
+                dc = flush_denormal(next_dc);
+                let x = sample - dc;
+                let w = x + damp_state * feedback;
+                buf[index] = flush_denormal(w);
+                index += 1;
+                if index >= capacity {
+                    index = 0;
+                }
+                *slot = ((sample * dry + delayed * mix) * out_gain).clamp(-ceiling, ceiling);
             }
-            *slot = ((sample * dry + delayed * mix) * out_gain).clamp(-ceiling, ceiling);
         }
+        self.delay_smooth = delay_cur;
         self.damp_state = damp_state;
         self.dc = dc;
         self.index = index;
@@ -474,5 +562,46 @@ mod fractional_tests {
         let (buf, _) = run(0.0, -12.0, 0.96);
         let ceil = 10f32.powf(-12.0 / 20.0);
         assert!(buf.iter().all(|v| v.abs() <= ceil + 1e-5));
+    }
+
+    #[test]
+    fn comb_frequency_sweep_is_smooth_across_block_boundaries() {
+        let sr = 48_000.0_f32;
+        let mut c = CombFilter::new();
+        c.prepare(sr);
+        let n = 48_000usize;
+        let mut buf: Vec<f32> = (0..n)
+            .map(|i| 0.35 * (i as f32 * core::f32::consts::TAU * 220.0 / sr).sin())
+            .collect();
+        let block = 128;
+        for ci in 0..(n / block) {
+            let a = ci * block;
+            let b = a + block;
+            let frac = ci as f32 / (n / block) as f32;
+            let f = 110.0 * (880.0 / 110.0_f32).powf(frac);
+            c.tune(sr, f, 0.85);
+            c.process_in_place_mix(&mut buf[a..b], 0.7, -3.0, -1.0);
+        }
+        // Check block-boundary second-difference vs interior second-difference
+        let mut bnd_sum = 0.0f64;
+        let mut bnd_cnt = 0usize;
+        let mut int_sum = 0.0f64;
+        let mut int_cnt = 0usize;
+        for i in 256..(n - 2) {
+            let d2 = (buf[i] - 2.0 * buf[i - 1] + buf[i - 2]).abs() as f64;
+            if i % block == 0 || i % block == 1 {
+                bnd_sum += d2 * d2;
+                bnd_cnt += 1;
+            } else {
+                int_sum += d2 * d2;
+                int_cnt += 1;
+            }
+        }
+        let rms_bnd = (bnd_sum / bnd_cnt as f64).sqrt();
+        let rms_int = (int_sum / int_cnt as f64).sqrt();
+        assert!(
+            rms_bnd < rms_int * 2.5 + 1e-4,
+            "扫频块边界不应出现阶跃咔哒：rms_bnd={rms_bnd:.5}, rms_int={rms_int:.5}"
+        );
     }
 }

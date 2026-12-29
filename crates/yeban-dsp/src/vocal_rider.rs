@@ -182,6 +182,11 @@ pub struct VocalRider {
     release_coeff: f32,
     output_gain: f32,
     ceiling_gain: f32,
+    /// 零延迟立体声联动峰值天花板包络（替代硬截幅，防止人声嘶喊触顶时产生数字削波失真）。
+    ceil_env: f32,
+    ceil_hold_left: u32,
+    ceil_hold_samples: u32,
+    ceil_release_coeff: f32,
     /// `gate_db - 3 dB` 对应的功率下界守卫：`rms_sq <= gate_lo_sq_guard` 时 `activity == 0`，跳过 `log2f`。
     gate_lo_sq_guard: f32,
 }
@@ -219,6 +224,10 @@ impl VocalRider {
             release_coeff: 0.0,
             output_gain: 1.0,
             ceiling_gain: 1.0,
+            ceil_env: 0.0,
+            ceil_hold_left: 0,
+            ceil_hold_samples: 72,
+            ceil_release_coeff: 0.999,
             gate_lo_sq_guard: 0.0,
         };
         s.recompute_fixed_coeffs();
@@ -234,6 +243,9 @@ impl VocalRider {
         self.sc_lpf_alpha = dt / (rc_lp + dt);
         // 25 ms RMS 积分窗口
         self.rms_alpha = 1.0 - libm::expf(-1.0 / (0.025 * self.sample_rate));
+        // 峰值天花板保护：1.5 ms 保持 + 30 ms 平滑释放
+        self.ceil_hold_samples = libm::roundf(0.001_5 * self.sample_rate).max(1.0) as u32;
+        self.ceil_release_coeff = libm::expf(-1.0 / (0.030 * self.sample_rate));
     }
 
     /// 更新采样率（零堆分配，适用于实时池复用）。
@@ -309,6 +321,8 @@ impl VocalRider {
         self.ride_gain_db = 0.0;
         self.last_ride_gain_db_bits = 0.0f32.to_bits();
         self.last_ride_gain_lin = 1.0;
+        self.ceil_env = 0.0;
+        self.ceil_hold_left = 0;
     }
 
     /// 仅推进侧链检波与推子包络（供 `process_stereo` 与离线 `bake_volume_automation` 共用）。
@@ -383,10 +397,30 @@ impl VocalRider {
         };
         let effective_gain = (1.0 - mix) + gain * mix;
         let ceil = self.ceiling_gain;
-        (
-            (dry_l * effective_gain).clamp(-ceil, ceil),
-            (dry_r * effective_gain).clamp(-ceil, ceil),
-        )
+        let raw_l = dry_l * effective_gain;
+        let raw_r = dry_r * effective_gain;
+        let ax = raw_l.abs().max(raw_r.abs());
+        let decayed = if self.ceil_hold_left > 0 {
+            self.ceil_hold_left -= 1;
+            self.ceil_env
+        } else {
+            flush_denormal(self.ceil_env * self.ceil_release_coeff)
+        };
+        if ax >= decayed {
+            self.ceil_env = ax;
+            self.ceil_hold_left = self.ceil_hold_samples;
+        } else {
+            self.ceil_env = decayed;
+        }
+        if self.ceil_env > ceil {
+            let scale = ceil / self.ceil_env;
+            (
+                (raw_l * scale).clamp(-ceil, ceil),
+                (raw_r * scale).clamp(-ceil, ceil),
+            )
+        } else {
+            (raw_l, raw_r)
+        }
     }
 
     /// 就地处理立体声块（零分配）。
@@ -668,6 +702,57 @@ mod tests {
         assert!(
             limited <= ceil + 1e-5,
             "ceiling -12 应钳到 -12 dBFS: {limited}"
+        );
+    }
+
+    #[test]
+    fn vocal_rider_ceiling_guard_limits_smoothly_without_hard_clip_aliasing() {
+        let sr = 48_000.0_f32;
+        let mut rider = VocalRider::new(sr);
+        rider.set_params(VocalRiderParams {
+            enabled: true,
+            target_db: -6.0,
+            max_boost_db: 12.0,
+            max_cut_db: 0.0,
+            gate_db: -50.0,
+            speed_ms: 40.0,
+            lookahead_ms: 10.0,
+            output_db: 6.0,
+            mix: 1.0,
+            ceiling_db: -6.0,
+        });
+        let ceil = db_to_gain(-6.0);
+        let n = 24_000usize;
+        let mut l: Vec<f32> = (0..n)
+            .map(|i| 0.5 * (core::f32::consts::TAU * 1000.0 * i as f32 / sr).sin())
+            .collect();
+        let mut r = l.clone();
+        rider.process_block(&mut l, &mut r);
+        let peak = l.iter().fold(0.0f32, |m, &x| m.max(x.abs()));
+        assert!(
+            peak <= ceil + 1e-5,
+            "输出峰值不得超过天花板：peak={peak}, ceil={ceil}"
+        );
+        // Steady-state 1 kHz sine after envelope settles should have very low 3rd harmonic THD (< -35 dB)
+        // whereas hard clipping at ~2x ceiling creates ~-10 dB 3rd harmonic!
+        let slice = &l[12_000..20_000];
+        let dft_mag = |f: f32| -> f64 {
+            let mut re = 0.0f64;
+            let mut im = 0.0f64;
+            let w = core::f64::consts::TAU * f64::from(f) / f64::from(sr);
+            for (i, &v) in slice.iter().enumerate() {
+                let win = 0.5 - 0.5 * (core::f64::consts::TAU * i as f64 / slice.len() as f64).cos();
+                re += f64::from(v) * win * (w * i as f64).cos();
+                im -= f64::from(v) * win * (w * i as f64).sin();
+            }
+            (re * re + im * im).sqrt()
+        };
+        let f1 = dft_mag(1000.0);
+        let f3 = dft_mag(3000.0);
+        let ratio_db = 20.0 * (f3 / f1.max(1e-12)).log10();
+        assert!(
+            ratio_db < -40.0,
+            "包络天花板限幅应消除硬削波三次谐波：3rd/1st={ratio_db:.1} dB"
         );
     }
 }
