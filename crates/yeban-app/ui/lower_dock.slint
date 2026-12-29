@@ -378,6 +378,17 @@ export component UnifiedLowerDock inherits Rectangle {
     in property <[StripParamsData]> track-strip-params: [];
     in property <[string]> eq-band-labels: [@tr("低架"), @tr("中峰"), @tr("第二中峰"), @tr("第三中峰"), @tr("第四中峰"), @tr("高架")];
     property <int> eq-open-track: -1;
+    // T-FIX-2020295：面板常驻复用（见下方 mixer-eq-panel）；eq-panel-track 在关闭时
+    // 仍指向最后打开的轨（启动默认轨 0），避免开/合时 40 个输入框整批重绑文本。
+    property <int> eq-last-track: -1;
+    property <int> eq-panel-track: root.eq-open-track >= 0 && root.eq-open-track < root.tracks.length
+        ? root.eq-open-track
+        : (root.tracks.length > 0 ? Math.min(Math.max(root.eq-last-track, 0), root.tracks.length - 1) : -1);
+    changed eq-open-track => {
+        if (root.eq-open-track >= 0 && root.eq-open-track < root.tracks.length) {
+            root.eq-last-track = root.eq-open-track;
+        }
+    }
 
     pure function eq-gain(track: int, band: int) -> string {
         if (track >= 0 && track < root.track-eq-rows.length && band < root.track-eq-rows[track].gains.length) {
@@ -400,6 +411,48 @@ export component UnifiedLowerDock inherits Rectangle {
 
     pure function eq-connected(track: int, band: int) -> bool {
         return track >= 0 && track < root.track-eq-rows.length && band < root.track-eq-rows[track].connected.length && root.track-eq-rows[track].connected[band];
+    }
+    pure function eq-track-name(track: int) -> string {
+        if (track >= 0 && track < root.tracks.length) {
+            return root.tracks[track].name;
+        }
+        return "";
+    }
+    pure function eq-present(track: int) -> bool {
+        return track >= 0 && track < root.track-eq-rows.length && root.track-eq-rows[track].present;
+    }
+    pure function eq-enabled(track: int) -> bool {
+        return track >= 0 && track < root.track-eq-rows.length && root.track-eq-rows[track].enabled;
+    }
+    pure function eq-device-id(track: int) -> string {
+        if (track >= 0 && track < root.track-eq-rows.length) {
+            return root.track-eq-rows[track].device_id;
+        }
+        return "";
+    }
+    pure function strip-param-count() -> int {
+        if (root.track-strip-params.length > 0) {
+            return root.track-strip-params[0].names.length;
+        }
+        return 0;
+    }
+    pure function strip-param-name(track: int, param_index: int) -> string {
+        if (track >= 0 && track < root.track-strip-params.length && param_index < root.track-strip-params[track].names.length) {
+            return root.track-strip-params[track].names[param_index];
+        }
+        return "";
+    }
+    pure function strip-param-value(track: int, param_index: int) -> string {
+        if (track >= 0 && track < root.track-strip-params.length && param_index < root.track-strip-params[track].values.length) {
+            return root.track-strip-params[track].values[param_index];
+        }
+        return "";
+    }
+    pure function strip-param-range(track: int, param_index: int) -> string {
+        if (track >= 0 && track < root.track-strip-params.length && param_index < root.track-strip-params[track].ranges.length) {
+            return root.track-strip-params[track].ranges[param_index];
+        }
+        return "";
     }
 
     in property <[string]> send-gain-labels: [];
@@ -4317,7 +4370,10 @@ export component UnifiedLowerDock inherits Rectangle {
                     }
 }
 
-                if root.eq-open-track >= 0 && root.eq-open-track < root.tracks.length : Rectangle {
+                // T-FIX-2020295：面板常驻、只切 visible 复用已建控件（40 个 ImeAwareTextInput
+                // 若随 `if` 每次开/合重建/销毁，开合首帧会超过 33ms 预算）。
+                Rectangle {
+                    visible: root.eq-open-track >= 0 && root.eq-open-track < root.tracks.length;
                     x: 8px;
                     y: 8px;
                     width: parent.width - 16px;
@@ -4326,7 +4382,7 @@ export component UnifiedLowerDock inherits Rectangle {
                     border-radius: Tokens.radius-md;
                     border-width: 1px;
                     border-color: Tokens.accent;
-                    clip: true;
+                    // 外框无子项溢出（滚动区自带裁剪），省略外层裁剪减少软件光栅化开销。
                     accessible-role: region;
                     accessible-id: "mixer-eq-panel";
                     accessible-label: @tr("通道条参数编辑面（六段 EQ + 压缩 / 动态 EQ / 宽度）");
@@ -4342,7 +4398,7 @@ export component UnifiedLowerDock inherits Rectangle {
                         y: 4px;
                         width: parent.width - 44px;
                         height: 20px;
-                        text: @tr("通道条 · {}", root.tracks[root.eq-open-track].name);
+                        text: @tr("通道条 · {}", root.eq-track-name(root.eq-panel-track));
                         color: Tokens.skin-text-strong;
                         font-size: 11px;
                         font-weight: 600;
@@ -4372,17 +4428,17 @@ export component UnifiedLowerDock inherits Rectangle {
                         y: 26px;
                         width: parent.width - 20px;
                         height: 18px;
-                        text: (root.track-eq-rows.length > root.eq-open-track && root.track-eq-rows[root.eq-open-track].present)
-                            ? (root.track-eq-rows[root.eq-open-track].enabled
-                                ? @tr("设备 {} · 六段读数来自工程设备参数", root.track-eq-rows[root.eq-open-track].device_id)
-                                : @tr("设备 {} · EQ 级已旁通（eq_enabled = 0）", root.track-eq-rows[root.eq-open-track].device_id))
+                        text: root.eq-present(root.eq-panel-track)
+                            ? (root.eq-enabled(root.eq-panel-track)
+                                ? @tr("设备 {} · 六段读数来自工程设备参数", root.eq-device-id(root.eq-panel-track))
+                                : @tr("设备 {} · EQ 级已旁通（eq_enabled = 0）", root.eq-device-id(root.eq-panel-track)))
                             : @tr("这条轨还没有通道 EQ 设备");
-                        color: (root.track-eq-rows.length > root.eq-open-track && root.track-eq-rows[root.eq-open-track].present) ? Tokens.skin-text-dim : Theme.status-warn;
+                        color: root.eq-present(root.eq-panel-track) ? Tokens.skin-text-dim : Theme.status-warn;
                         font-size: 9px;
                         vertical-alignment: center;
                         overflow: elide;
                     }
-                    if !(root.track-eq-rows.length > root.eq-open-track && root.track-eq-rows[root.eq-open-track].present) : Rectangle {
+                    if !root.eq-present(root.eq-panel-track) : Rectangle {
                         x: 10px;
                         y: 46px;
                         width: 118px;
@@ -4436,13 +4492,13 @@ export component UnifiedLowerDock inherits Rectangle {
                                             background: Tokens.bg-panel;
                                             border-radius: 2px;
                                             border-width: 1px;
-                                            border-color: root.eq-connected(root.eq-open-track, band) ? Tokens.line : Theme.status-warn;
+                                            border-color: root.eq-connected(root.eq-panel-track, band) ? Tokens.line : Theme.status-warn;
                                             band_gain := ImeAwareTextInput {
                                                 select-all-on-focus: true;
                                                 x: 4px; y: 2px; width: parent.width - 8px; height: parent.height - 4px;
-                                                text: root.eq-gain(root.eq-open-track, band);
+                                                text: root.eq-gain(root.eq-panel-track, band);
                                                 single-line: true;
-                                                enabled: root.eq-connected(root.eq-open-track, band);
+                                                enabled: root.eq-connected(root.eq-panel-track, band);
                                                 font-family: Tokens.font-mono; color: Tokens.skin-text-strong; font-size: 9px;
                                                 accessible-role: text-input;
                                                 accessible-id: "mixer-eq-band-" + band + "-gain";
@@ -4474,13 +4530,13 @@ export component UnifiedLowerDock inherits Rectangle {
                                             background: Tokens.bg-panel;
                                             border-radius: 2px;
                                             border-width: 1px;
-                                            border-color: root.eq-connected(root.eq-open-track, band) ? Tokens.line : Theme.status-warn;
+                                            border-color: root.eq-connected(root.eq-panel-track, band) ? Tokens.line : Theme.status-warn;
                                             band_freq := ImeAwareTextInput {
                                                 select-all-on-focus: true;
                                                 x: 4px; y: 2px; width: parent.width - 8px; height: parent.height - 4px;
-                                                text: root.eq-freq(root.eq-open-track, band);
+                                                text: root.eq-freq(root.eq-panel-track, band);
                                                 single-line: true;
-                                                enabled: root.eq-connected(root.eq-open-track, band);
+                                                enabled: root.eq-connected(root.eq-panel-track, band);
                                                 font-family: Tokens.font-mono; color: Tokens.skin-text-strong; font-size: 9px;
                                                 accessible-role: text-input;
                                                 accessible-id: "mixer-eq-band-" + band + "-freq";
@@ -4516,9 +4572,9 @@ export component UnifiedLowerDock inherits Rectangle {
                                             band_q := ImeAwareTextInput {
                                                 select-all-on-focus: true;
                                                 x: 4px; y: 2px; width: parent.width - 8px; height: parent.height - 4px;
-                                                text: root.eq-q(root.eq-open-track, band);
+                                                text: root.eq-q(root.eq-panel-track, band);
                                                 single-line: true;
-                                                enabled: band > 0 && band < 5 && root.eq-connected(root.eq-open-track, band);
+                                                enabled: band > 0 && band < 5 && root.eq-connected(root.eq-panel-track, band);
                                                 visible: band > 0 && band < 5;
                                                 font-family: Tokens.font-mono; color: Tokens.skin-text-strong; font-size: 9px;
                                                 accessible-role: text-input;
@@ -4545,8 +4601,8 @@ export component UnifiedLowerDock inherits Rectangle {
                                     }
                                     Text {
                                         horizontal-stretch: 1;
-                                        text: root.eq-connected(root.eq-open-track, band) ? @tr("已接入") : @tr("未接入");
-                                        color: root.eq-connected(root.eq-open-track, band) ? Theme.status-ok : Theme.status-warn;
+                                        text: root.eq-connected(root.eq-panel-track, band) ? @tr("已接入") : @tr("未接入");
+                                        color: root.eq-connected(root.eq-panel-track, band) ? Theme.status-ok : Theme.status-warn;
                                         font-size: 9px;
                                         vertical-alignment: center;
                                         overflow: elide;
@@ -4571,7 +4627,7 @@ export component UnifiedLowerDock inherits Rectangle {
                                 }
                             }
                             Text { height: 18px; text: @tr("压缩 / 动态 EQ / 滤波 / 宽度（按规范参数名写入）"); color: Tokens.skin-text-dim; font-size: 9px; vertical-alignment: center; }
-                            for param_name[param_index] in root.track-strip-params[root.eq-open-track].names : Rectangle {
+                            for param_index in root.strip-param-count() : Rectangle {
                                 height: 26px;
                                 border-radius: 2px;
                                 border-width: 1px;
@@ -4581,7 +4637,7 @@ export component UnifiedLowerDock inherits Rectangle {
                                     padding-left: 6px;
                                     padding-right: 6px;
                                     spacing: 4px;
-                                    Text { width: 128px; text: param_name; font-family: Tokens.font-mono; color: Tokens.skin-text-body; font-size: 8px; vertical-alignment: center; overflow: elide; }
+                                    Text { width: 128px; text: root.strip-param-name(root.eq-panel-track, param_index); font-family: Tokens.font-mono; color: Tokens.skin-text-body; font-size: 8px; vertical-alignment: center; overflow: elide; }
                                     Rectangle {
                                         width: 70px;
                                         height: 20px;
@@ -4592,12 +4648,12 @@ export component UnifiedLowerDock inherits Rectangle {
                                         param_value := ImeAwareTextInput {
                                             select-all-on-focus: true;
                                             x: 4px; y: 2px; width: parent.width - 8px; height: parent.height - 4px;
-                                            text: root.track-strip-params[root.eq-open-track].values[param_index];
+                                            text: root.strip-param-value(root.eq-panel-track, param_index);
                                             single-line: true;
                                             font-family: Tokens.font-mono; color: Tokens.skin-text-strong; font-size: 8px;
                                             accessible-role: text-input;
                                             accessible-id: "mixer-strip-param-" + param_index + "-value";
-                                            accessible-label: @tr("通道条参数 {} 的值", param_name);
+                                            accessible-label: @tr("通道条参数 {} 的值", root.strip-param-name(root.eq-panel-track, param_index));
                                             accepted => {
                                                 root.strip-param-apply(root.eq-open-track, param_index, param_value.text);
                                                 root.request-focus-shortcut-layer();
@@ -4613,7 +4669,7 @@ export component UnifiedLowerDock inherits Rectangle {
                                             }
                                         }
                                     }
-                                    Text { width: 92px; text: root.track-strip-params[root.eq-open-track].ranges[param_index]; color: Tokens.skin-text-dim; font-size: 8px; vertical-alignment: center; overflow: elide; }
+                                    Text { width: 92px; text: root.strip-param-range(root.eq-panel-track, param_index); color: Tokens.skin-text-dim; font-size: 8px; vertical-alignment: center; overflow: elide; }
                                     Rectangle {
                                         width: 40px;
                                         height: 20px;
@@ -4626,7 +4682,7 @@ export component UnifiedLowerDock inherits Rectangle {
                                             mouse-cursor: MouseCursor.pointer;
                                             accessible-role: button;
                                             accessible-id: "mixer-strip-param-" + param_index + "-apply";
-                                            accessible-label: @tr("写入通道条参数 {}", param_name);
+                                            accessible-label: @tr("写入通道条参数 {}", root.strip-param-name(root.eq-panel-track, param_index));
                                             accessible-action-default => { root.strip-param-apply(root.eq-open-track, param_index, param_value.text); root.request-focus-shortcut-layer(); }
                                             clicked => { root.strip-param-apply(root.eq-open-track, param_index, param_value.text); root.request-focus-shortcut-layer(); }
                                         }
