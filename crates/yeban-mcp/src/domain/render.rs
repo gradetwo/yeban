@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
+use std::sync::{Mutex, OnceLock};
 
 use serde_json::{Map, Value};
 
@@ -6624,7 +6625,75 @@ impl AudioSource for TrackSource {
     }
 }
 
+/// One inter-render cached SFZ preparation: parsed region table + decoded PCM + file fingerprint.
+type FileMeta = (u64, Option<(u64, u32)>);
+type DependencyMeta = Vec<(PathBuf, Option<FileMeta>)>;
+
+#[derive(Clone)]
+struct CachedSamplerPrepare {
+    armed: ArmedSamplerTrack,
+    samples: Vec<ArmedSfzSample>,
+    sfz_text: Option<String>,
+    dependency_meta: DependencyMeta,
+}
+
+type SfzPrepareCache = BTreeMap<String, CachedSamplerPrepare>;
+static RENDER_SFZ_CACHE: OnceLock<Mutex<SfzPrepareCache>> = OnceLock::new();
+#[cfg(test)]
+static RENDER_SFZ_CACHE_HITS: AtomicU64 = AtomicU64::new(0);
+#[cfg(test)]
+static RENDER_SFZ_CACHE_MISSES: AtomicU64 = AtomicU64::new(0);
+
+fn sfz_cache() -> &'static Mutex<SfzPrepareCache> {
+    RENDER_SFZ_CACHE.get_or_init(|| Mutex::new(BTreeMap::new()))
+}
+
+fn file_meta(path: &Path) -> Option<FileMeta> {
+    let meta = std::fs::metadata(path).ok()?;
+    let modified = meta
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| (d.as_secs(), d.subsec_nanos()));
+    Some((meta.len(), modified))
+}
+
+fn dependency_signature(
+    resolved_sfz: &Path,
+    samples: &[ArmedSfzSample],
+    base_dir: &Path,
+) -> DependencyMeta {
+    let mut paths = vec![resolved_sfz.to_path_buf()];
+    for (raw, _) in samples {
+        let path = Path::new(raw);
+        if path.is_absolute() {
+            paths.push(path.to_path_buf());
+        } else if let Some(rest) = raw.strip_prefix("sample=") {
+            paths.push(base_dir.join(rest));
+        } else {
+            paths.push(base_dir.join(path));
+        }
+    }
+    paths.sort();
+    paths.dedup();
+    paths
+        .into_iter()
+        .map(|p| {
+            let meta = file_meta(&p);
+            (p, meta)
+        })
+        .collect()
+}
+
+fn cache_entry_still_valid(entry: &CachedSamplerPrepare) -> bool {
+    entry
+        .dependency_meta
+        .iter()
+        .all(|(path, expected)| file_meta(path) == *expected)
+}
+
 /// ⭐ `#274`：一条采样器轨的**武装材料**（provider 交回；报告与读数用）。
+#[derive(Clone)]
 struct ArmedSamplerTrack {
     /// 本次装载的读数（与 `yeban_load_sfz` 工具同一份 `SfzLoad`）。
     load: sfz::SfzLoad,
@@ -6651,6 +6720,83 @@ fn prepare_sampler_track(
         .and_then(|track| track.sampler.as_ref())
         .and_then(yeban_model::SamplerBinding::effective_octave_override)
         .unwrap_or(0);
+    let embedded_key = project
+        .embedded_samples
+        .get(raw)
+        .cloned()
+        .unwrap_or_default();
+    let cache_key = format!(
+        "{}|{}|{}|{}|{}|{}|{}|{}",
+        raw,
+        project_path.display(),
+        render_sample_rate_hz.to_bits(),
+        limits.max_files,
+        limits.max_frames,
+        external_shift,
+        embedded_key,
+        filter.cache_fingerprint(),
+    );
+    if let Ok(cache) = sfz_cache().lock()
+        && let Some(entry) = cache.get(&cache_key)
+        && cache_entry_still_valid(entry)
+    {
+        #[cfg(test)]
+        RENDER_SFZ_CACHE_HITS.fetch_add(1, Ordering::Relaxed);
+        let mut armed = entry.armed.clone();
+        armed.load.reused = true;
+        return Ok((armed, entry.samples.clone(), entry.sfz_text.clone()));
+    }
+    #[cfg(test)]
+    RENDER_SFZ_CACHE_MISSES.fetch_add(1, Ordering::Relaxed);
+    let prepared = prepare_sampler_track_uncached(
+        raw,
+        project,
+        project_path,
+        render_sample_rate_hz,
+        store,
+        limits,
+        assets,
+        &filter,
+        external_shift,
+    )?;
+    let resolved_sfz = prepared.0.load.path.clone();
+    let base_dir = resolved_sfz
+        .parent()
+        .map(Path::to_path_buf)
+        .unwrap_or_else(|| {
+            project_path
+                .parent()
+                .map(Path::to_path_buf)
+                .unwrap_or_default()
+        });
+    let dependency_meta = dependency_signature(&resolved_sfz, &prepared.1, &base_dir);
+    if let Ok(mut cache) = sfz_cache().lock() {
+        cache.insert(
+            cache_key,
+            CachedSamplerPrepare {
+                armed: prepared.0.clone(),
+                samples: prepared.1.clone(),
+                sfz_text: prepared.2.clone(),
+                dependency_meta,
+            },
+        );
+    }
+    Ok(prepared)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn prepare_sampler_track_uncached(
+    raw: &str,
+    project: &YebanProjectV1,
+    project_path: &Path,
+    render_sample_rate_hz: f32,
+    store: &mut sfz::SampleStore,
+    limits: sfz::SampleLimits,
+    assets: &dyn AssetStore,
+    filter: &sfz::DemandLoadFilter,
+    external_shift: i32,
+) -> Result<(ArmedSamplerTrack, Vec<ArmedSfzSample>, Option<String>), Fault> {
+    let _ = filter;
     let sample_hz = render_sample_rate_hz;
     let (load, table, sfz_text) = if let Some(hash_text) = project.embedded_samples.get(raw) {
         let hash = AssetHash::parse(hash_text).map_err(|error| {
@@ -6692,7 +6838,7 @@ fn prepare_sampler_track(
             0,
             false,
             limits,
-            Some(&filter),
+            Some(filter),
             external_shift,
         )
         .map_err(|fault| {
@@ -6722,7 +6868,7 @@ fn prepare_sampler_track(
             0,
             false,
             &mut cache,
-            Some(&filter),
+            Some(filter),
             &BTreeMap::new(),
             external_shift,
         )
@@ -8273,5 +8419,146 @@ mod plugin_warning_tests {
             warning["soloClipIds"][0],
             placement_id.to_canonical_string()
         );
+    }
+}
+
+#[cfg(test)]
+mod inter_render_sfz_cache_tests {
+    use super::*;
+    use yeban_model::project::{ClipContent, ClipPlacement, ClipPoolEntry};
+    use yeban_model::{MidiNote, SamplerBinding, TrackKind, TrackV3};
+
+    fn write_tone_wav(path: &Path, frames: usize, amp: f32) {
+        let mut bytes = Vec::new();
+        let data_len = (frames * 2) as u32;
+        bytes.extend_from_slice(b"RIFF");
+        bytes.extend_from_slice(&(36 + data_len).to_le_bytes());
+        bytes.extend_from_slice(b"WAVEfmt ");
+        bytes.extend_from_slice(&16u32.to_le_bytes());
+        bytes.extend_from_slice(&1u16.to_le_bytes());
+        bytes.extend_from_slice(&1u16.to_le_bytes());
+        bytes.extend_from_slice(&48_000u32.to_le_bytes());
+        bytes.extend_from_slice(&96_000u32.to_le_bytes());
+        bytes.extend_from_slice(&2u16.to_le_bytes());
+        bytes.extend_from_slice(&16u16.to_le_bytes());
+        bytes.extend_from_slice(b"data");
+        bytes.extend_from_slice(&data_len.to_le_bytes());
+        for i in 0..frames {
+            let sample = amp * (2.0 * std::f32::consts::PI * 440.0 * i as f32 / 48_000.0).sin();
+            bytes.extend_from_slice(&((sample * f32::from(i16::MAX)) as i16).to_le_bytes());
+        }
+        std::fs::write(path, bytes).unwrap();
+    }
+
+    #[test]
+    fn reuses_prepared_sfz_and_invalidates_on_sample_or_sfz_change() {
+        let dir = std::env::temp_dir().join(format!("yeban-sfz-cache-{}", EntityId::new()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let wav = dir.join("tone.wav");
+        let sfz = dir.join("inst.sfz");
+        write_tone_wav(&wav, 200, 0.4);
+        std::fs::write(&sfz, "<region> sample=tone.wav lokey=0 hikey=127\n").unwrap();
+        let mut project = YebanProjectV1::default();
+        let track_id = EntityId::new();
+        let clip_id = EntityId::new();
+        let placement_id = EntityId::new();
+        let note_id = EntityId::new();
+        let mut notes = BTreeMap::new();
+        notes.insert(note_id, MidiNote::new(note_id, 0, 60, 480));
+        project.clip_pool.insert(
+            clip_id,
+            ClipPoolEntry {
+                id: clip_id,
+                name: "tone".to_owned(),
+                content: ClipContent::Midi { notes },
+            },
+        );
+        let mut track = TrackV3 {
+            id: track_id,
+            name: "Sampler".to_owned(),
+            kind: TrackKind::Midi,
+            sampler: Some(SamplerBinding {
+                path: sfz.display().to_string(),
+                note_octave_override: None,
+            }),
+            ..TrackV3::default()
+        };
+        track.clips.insert(
+            placement_id,
+            ClipPlacement {
+                id: placement_id,
+                clip_id,
+                start_tick: 0,
+                duration_ticks: 480,
+                ..ClipPlacement::default()
+            },
+        );
+        project.tracks.insert(track_id, track);
+        let assets: BTreeMap<AssetHash, Vec<u8>> = BTreeMap::new();
+        let project_path = dir.join("p.yeban");
+        let mut store = sfz::SampleStore::new();
+        let limits = sfz::SampleLimits::default();
+        let raw = sfz.display().to_string();
+        let first = prepare_sampler_track(
+            track_id,
+            &raw,
+            &project,
+            &project_path,
+            48_000.0,
+            &mut store,
+            limits,
+            &assets,
+        )
+        .unwrap();
+        assert!(!first.0.load.reused, "first prepare is a miss");
+        let second = prepare_sampler_track(
+            track_id,
+            &raw,
+            &project,
+            &project_path,
+            48_000.0,
+            &mut store,
+            limits,
+            &assets,
+        )
+        .unwrap();
+        assert!(
+            second.0.load.reused,
+            "second render must reuse cached SFZ PCM"
+        );
+        write_tone_wav(&wav, 240, 0.2);
+        let after_sample = prepare_sampler_track(
+            track_id,
+            &raw,
+            &project,
+            &project_path,
+            48_000.0,
+            &mut store,
+            limits,
+            &assets,
+        )
+        .unwrap();
+        assert!(
+            !after_sample.0.load.reused,
+            "sample file change must invalidate cache"
+        );
+        std::fs::write(
+            &sfz,
+            "<region> sample=tone.wav lokey=0 hikey=127\n// edited\n",
+        )
+        .unwrap();
+        let after_sfz = prepare_sampler_track(
+            track_id,
+            &raw,
+            &project,
+            &project_path,
+            48_000.0,
+            &mut store,
+            limits,
+            &assets,
+        )
+        .unwrap();
+        assert!(!after_sfz.0.load.reused, "SFZ change must invalidate cache");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
