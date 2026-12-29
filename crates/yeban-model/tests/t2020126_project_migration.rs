@@ -137,14 +137,13 @@ fn camel_case_input_channels_spelling_is_known_and_parsed() {
         &serde_json::json!({"mode": "mono", "channel": 3}),
         "camelCase inputChannels 必须解析进规范字段 input_channels"
     );
-    assert!(
-        archive
-            .load_notes
-            .iter()
-            .all(|note| !note.contains("inputChannels")),
-        "已接纳的 camelCase 字段不得进未知字段登记，实际: {:?}",
-        archive.load_notes
-    );
+    for note in &archive.load_notes {
+        assert!(
+            !note.contains("inputChannels"),
+            "已接纳的 camelCase 字段不得进未知字段登记，实际: {:?}",
+            archive.load_notes
+        );
+    }
 }
 
 /// F4：旧 Aux->Aux 边严格读得类型化 AuxMigrationRequired，
