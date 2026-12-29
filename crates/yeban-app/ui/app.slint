@@ -1112,6 +1112,8 @@ export component MainWindow inherits Window {
     callback roll-grid-height-changed(length);
     changed piano-roll-grid-height => { root.roll-grid-height-changed(self.piano-roll-grid-height); }
     in-out property <length> piano-roll-grid-width: 0px;
+    callback roll-grid-width-changed(length);
+    changed piano-roll-grid-width => { root.roll-grid-width-changed(self.piano-roll-grid-width); }
     in-out property <string> routing-count-label: "";
     in-out property <bool> routing-create-available: false;
     in-out property <bool> routing-delete-available: false;

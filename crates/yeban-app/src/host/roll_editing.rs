@@ -8787,18 +8787,26 @@ pub(super) fn install_roll_scroll(
         }
     });
 
-    ui.on_roll_grid_height_changed({
+    let refresh_grid_metrics: Rc<dyn Fn()> = {
         let weak = weak.clone();
         let port = port.clone();
         let fallback_view = Rc::clone(&fallback_view);
         let projection_cache = Rc::clone(&projection_cache);
-        move |_height| {
+        Rc::new(move || {
             let ui = upgrade_ui!(weak);
             let width = slint::ComponentHandle::window(&ui).size().width as f32;
             let scroll = ui.get_roll_scroll_x();
             let view = scroll_projection(&ui, port.as_ref(), &fallback_view, &projection_cache);
             apply_scroll_view(&ui, &view, width, scroll);
-        }
+        })
+    };
+    ui.on_roll_grid_height_changed({
+        let refresh = Rc::clone(&refresh_grid_metrics);
+        move |_height| refresh()
+    });
+    ui.on_roll_grid_width_changed({
+        let refresh = Rc::clone(&refresh_grid_metrics);
+        move |_width| refresh()
     });
 
     ui.on_piano_roll_transpose({

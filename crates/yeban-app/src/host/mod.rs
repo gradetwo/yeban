@@ -337,8 +337,9 @@ pub fn apply_scroll_view(ui: &MainWindow, view: &ViewState, viewport_width: f32,
     });
     let roll_viewport_width = {
         let grid_width = ui.get_piano_roll_grid_width();
-        if grid_width.is_finite() && grid_width > 0.0 {
-            (grid_width - crate::bridge::NOTE_ORIGIN_X_PX).max(0.0)
+        let usable = grid_width - crate::bridge::NOTE_ORIGIN_X_PX;
+        if grid_width.is_finite() && usable > 0.0 {
+            usable
         } else {
             viewport_width
         }
