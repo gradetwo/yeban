@@ -638,7 +638,7 @@ impl Dispatcher {
     }
 
     /// MCP `resources/list` response exposing onboarding guide & demo catalog
-    /// without altering `TOOL_COUNT = 60`.
+    /// without altering `TOOL_COUNT = 61`.
     fn resources_list_result() -> Value {
         serde_json::json!({
             "resources": [

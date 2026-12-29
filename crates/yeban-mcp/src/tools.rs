@@ -4829,7 +4829,7 @@ impl ToolCall {
             None => Map::new(),
         };
         // Transparently resolve `yeban_`-prefixed aliases for the 7 canonical non-prefixed tools
-        // while keeping TOOL_COUNT == 60 unchanged.
+        // while keeping TOOL_COUNT == 61 unchanged.
         let resolved_tool = tool(name).or_else(|| {
             name.strip_prefix("yeban_").and_then(|bare| {
                 matches!(
