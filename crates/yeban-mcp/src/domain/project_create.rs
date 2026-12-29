@@ -166,6 +166,19 @@ fn time_signature_part(text: &str, label: &str) -> Result<u8, Fault> {
     })
 }
 
+/// 是否为控制字符或零宽/双向不可见格式字符（title 与 seed.clipName 共用）。
+fn is_invisible_or_control(c: char) -> bool {
+    c.is_control()
+        || matches!(
+            c,
+            '\u{200B}'..='\u{200F}'
+                | '\u{202A}'..='\u{202E}'
+                | '\u{2060}'..='\u{2064}'
+                | '\u{2066}'..='\u{2069}'
+                | '\u{FEFF}'
+        )
+}
+
 /// 解析 `create: true` 的可选实参。
 pub fn parse_config(
     title: Option<&Value>,
@@ -178,30 +191,30 @@ pub fn parse_config(
 ) -> Result<CreateConfig, Fault> {
     let mut config = CreateConfig::default();
     if let Some(value) = title {
-        config.title = value
+        let text = value
             .as_str()
-            .ok_or_else(|| invalid("`title` 必须是字符串"))?
-            .to_owned();
+            .ok_or_else(|| invalid("`title` 必须是字符串"))?;
+        // T-FIX-2020284：空串 = 模型默认 `Untitled`（保留），但纯空白或含
+        // 控制/零宽字符的标题不得静默落盘（与 seed.clipName 同口径）。
+        if (!text.is_empty() && text.trim().is_empty()) || text.chars().any(is_invisible_or_control)
+        {
+            return Err(fault_json!(
+                invalid_param,
+                "title must not be whitespace-only or contain control/zero-width characters".to_owned(),
+                "reason": "parameterMustBeNonEmpty",
+                "field": "title",
+            ));
+        }
+        config.title = text.to_owned();
     }
     if let Some(value) = clip_name {
         let name = value
             .as_str()
             .ok_or_else(|| invalid("`seed.clipName` 必须是字符串"))?;
         let trimmed = name.trim();
-        let has_invisible_or_ctrl = |c: char| {
-            c.is_control()
-                || matches!(
-                    c,
-                    '\u{200B}'..='\u{200F}'
-                        | '\u{202A}'..='\u{202E}'
-                        | '\u{2060}'..='\u{2064}'
-                        | '\u{2066}'..='\u{2069}'
-                        | '\u{FEFF}'
-                )
-        };
         if trimmed.is_empty()
-            || trimmed.chars().all(has_invisible_or_ctrl)
-            || name.chars().any(has_invisible_or_ctrl)
+            || trimmed.chars().all(is_invisible_or_control)
+            || name.chars().any(is_invisible_or_control)
         {
             return Err(fault_json!(
                 invalid_param,

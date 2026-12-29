@@ -5380,6 +5380,14 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                         "hint": "新建段落必须有名 (`name` 是非空字符串); \
                                  只想改名字/区间/色标就不要给 `create: true`",));
             }
+            if !create && patch.is_empty() {
+                return Err(fault_json!(invalid_param, format!(
+                        "`{SET_SECTION_KIND}` 更新至少要给一个可改字段 \
+                         (`{SECTION_NAME_FIELD}`/`{SECTION_START_FIELD}`/`{SECTION_END_FIELD}`/`{SECTION_COLOR_FIELD}`), \
+                         空字段更新不静默成功"
+                    ), "reason": "sectionPatchIsEmpty",
+                        "hint": "只给 sectionId 的更新不改任何字段; 要改名/区间/色标请带上对应字段",));
+            }
             Ok(NoteOp::SetSection {
                 section_id,
                 create,
@@ -5405,6 +5413,14 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                         "reason": "sceneNameRequiredWhenCreating",
                         "hint": "新建场景必须有名 (`name` 是非空字符串); \
                                  只想改名字/速度/色标就不要给 `create: true`",));
+            }
+            if !create && patch.is_empty() {
+                return Err(fault_json!(invalid_param, format!(
+                        "`{SET_SCENE_KIND}` 更新至少要给一个可改字段 \
+                         (`{SCENE_NAME_FIELD}`/`{SCENE_TEMPO_FIELD}`/`{SCENE_COLOR_FIELD}`), \
+                         空字段更新不静默成功"
+                    ), "reason": "scenePatchIsEmpty",
+                        "hint": "只给 sceneId 的更新不改任何字段; 要改名/速度/色标请带上对应字段",));
             }
             Ok(NoteOp::SetScene {
                 scene_id,
@@ -10138,6 +10154,7 @@ fn compile_inner_tracked(
             } => {
                 let mut track = track.clone();
                 reject_master_name_alias(&project, &track.name, None)?;
+                reject_duplicate_track_name(&project, &track.name, None)?;
                 if let Some(_batch_index) = derived_id_from_batch {
                     // Use a fresh random EntityId when trackId is omitted so deleting and
                     // recreating a track with the same name never resurrects an old trackId
@@ -10414,6 +10431,7 @@ fn compile_inner_tracked(
                         "field": format!("{SECTION_PAYLOAD_FIELD}.name"),
                     ));
                 }
+                reject_duplicate_section_name(&project, &new_section.name, new_section.id)?;
                 if let Some(other) = project
                     .sections
                     .values()
@@ -11186,6 +11204,53 @@ fn reject_master_name_alias(
     Ok(())
 }
 
+/// T-FIX-2020284：track/section 重名此前静默成功，随后按名寻址才响亮歧义。
+/// 新建/改名时若与既有同类实体同名（trim 后相等）直接 CONFLICT 点名既有身份；
+/// 存量重名（导入/GUI 产生）不追溯，只拦 MCP 面新造重名。
+fn reject_duplicate_track_name(
+    project: &YebanProjectV1,
+    new_name: &str,
+    self_id: Option<EntityId>,
+) -> Result<(), Fault> {
+    if let Some(existing) = project
+        .tracks
+        .values()
+        .find(|track| Some(track.id) != self_id && track.name.trim() == new_name.trim())
+    {
+        return Err(fault_json!(
+            conflict,
+            format!("音轨名 `{new_name}` 已被音轨 {} 使用，重名会造成按名查找歧义", existing.id),
+            "reason": "duplicateTrackName",
+            "name": new_name,
+            "existingTrackId": existing.id.to_canonical_string(),
+            "hint": "换一个未被占用的音轨名，或先改掉既有音轨的名字",
+        ));
+    }
+    Ok(())
+}
+
+fn reject_duplicate_section_name(
+    project: &YebanProjectV1,
+    new_name: &str,
+    self_id: EntityId,
+) -> Result<(), Fault> {
+    if let Some(existing) = project
+        .sections
+        .values()
+        .find(|section| section.id != self_id && section.name.trim() == new_name.trim())
+    {
+        return Err(fault_json!(
+            conflict,
+            format!("段落名 `{new_name}` 已被段落 {} 使用，重名会造成按名查找歧义", existing.id),
+            "reason": "duplicateSectionName",
+            "name": new_name,
+            "existingSectionId": existing.id.to_canonical_string(),
+            "hint": "换一个未被占用的段落名，或先改掉既有段落的名字",
+        ));
+    }
+    Ok(())
+}
+
 fn compile_track_metadata_op(project: &YebanProjectV1, op: &NoteOp) -> Result<Option<Op>, Fault> {
     match op {
         NoteOp::SetTrackName {
@@ -11193,6 +11258,7 @@ fn compile_track_metadata_op(project: &YebanProjectV1, op: &NoteOp) -> Result<Op
         } => {
             let track = require_track(project, track_id, "trackNotFound", "没有名字可以改")?;
             reject_master_name_alias(project, new_name, Some(*track_id))?;
+            reject_duplicate_track_name(project, new_name, Some(*track_id))?;
             Ok(Some(Op::SetTrackName {
                 track_id: *track_id,
                 old_name: track.name.clone(),
@@ -12687,5 +12753,59 @@ mod move_envelope_track_tests {
         let fault =
             reject_duplicate_placement_fades(&ops).expect_err("同批两条同摆放淡值设置必须拒绝");
         assert!(format!("{fault:?}").contains("duplicatePlacementFade"));
+    }
+}
+
+#[cfg(test)]
+mod name_guard_tests {
+    use super::{parse_ops, reject_duplicate_section_name, reject_duplicate_track_name};
+    use serde_json::json;
+    use yeban_model::EntityId;
+    use yeban_model::project::{SectionV3, TrackV3, YebanProjectV1};
+
+    #[test]
+    fn empty_section_and_scene_updates_are_rejected() {
+        let section_fault = parse_ops(&json!([{
+            "kind": "setSection",
+            "section": {"sectionId": "01ARZ3NDEKTSV4RRFFQ69G5FAV"}
+        }]))
+        .expect_err("empty section update must be rejected");
+        assert!(format!("{section_fault:?}").contains("sectionPatchIsEmpty"));
+        let scene_fault = parse_ops(&json!([{
+            "kind": "setScene",
+            "scene": {"sceneId": "01ARZ3NDEKTSV4RRFFQ69G5FAV"}
+        }]))
+        .expect_err("empty scene update must be rejected");
+        assert!(format!("{scene_fault:?}").contains("scenePatchIsEmpty"));
+    }
+
+    #[test]
+    fn duplicate_track_and_section_names_are_rejected() {
+        let mut project = YebanProjectV1::default();
+        let track_id = EntityId::new();
+        project.tracks.insert(
+            track_id,
+            TrackV3 {
+                id: track_id,
+                name: "Dup".to_owned(),
+                ..TrackV3::default()
+            },
+        );
+        assert!(reject_duplicate_track_name(&project, "Dup", None).is_err());
+        assert!(reject_duplicate_track_name(&project, "Dup", Some(track_id)).is_ok());
+        assert!(reject_duplicate_track_name(&project, "Other", None).is_ok());
+        let section_id = EntityId::new();
+        project.sections.insert(
+            section_id,
+            SectionV3 {
+                id: section_id,
+                name: "Intro".to_owned(),
+                start_tick: 0,
+                end_tick: 960,
+                color: None,
+            },
+        );
+        assert!(reject_duplicate_section_name(&project, "Intro", EntityId::new()).is_err());
+        assert!(reject_duplicate_section_name(&project, "Intro", section_id).is_ok());
     }
 }

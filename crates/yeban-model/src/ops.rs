@@ -38,6 +38,15 @@ fn validate_display_name(field: &'static str, text: &str) -> Result<(), ModelErr
     Ok(())
 }
 
+/// 标题/作者可为空（作者缺省为空、标题缺省 `Untitled`），但不得含控制/零宽字符
+/// （T-FIX-2020284：创建工程与 setTitle/setAuthor 此前接受控制字符并落盘）。
+fn validate_no_control_chars(field: &'static str, text: &str) -> Result<(), ModelError> {
+    if text.chars().any(is_invisible_or_control) {
+        return Err(ModelError::InvalidDisplayName { field });
+    }
+    Ok(())
+}
+
 /// 操作来源 [ARCH-OPS-001]。
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub enum OpOrigin {
@@ -2721,15 +2730,17 @@ impl Op {
             }
             Self::SetAuthor {
                 old_author,
-                new_author: _,
+                new_author,
             } => {
+                validate_no_control_chars("author", new_author)?;
                 self.reject_if(doc.author != *old_author)?;
                 Ok(())
             }
             Self::SetTitle {
                 old_title,
-                new_title: _,
+                new_title,
             } => {
+                validate_no_control_chars("title", new_title)?;
                 self.reject_if(doc.title != *old_title)?;
                 Ok(())
             }
@@ -6122,6 +6133,37 @@ mod display_name_tests {
         assert!(project.clip_pool.is_empty());
         assert!(project.sections.is_empty());
         assert!(project.scenes.is_empty());
+    }
+
+    #[test]
+    fn title_and_author_reject_control_chars_but_allow_empty() {
+        let mut project = YebanProjectV1::default();
+        let title_error = Op::SetTitle {
+            old_title: project.title.clone(),
+            new_title: "Bad\u{1}Title".to_owned(),
+        }
+        .apply(&mut project)
+        .expect_err("control char in title must be rejected");
+        assert!(matches!(
+            title_error,
+            ModelError::InvalidDisplayName { field: "title" }
+        ));
+        let author_error = Op::SetAuthor {
+            old_author: String::new(),
+            new_author: "A\u{200B}B".to_owned(),
+        }
+        .apply(&mut project)
+        .expect_err("zero-width char in author must be rejected");
+        assert!(matches!(
+            author_error,
+            ModelError::InvalidDisplayName { field: "author" }
+        ));
+        Op::SetAuthor {
+            old_author: String::new(),
+            new_author: String::new(),
+        }
+        .apply(&mut project)
+        .expect("empty author stays allowed");
     }
 }
 
