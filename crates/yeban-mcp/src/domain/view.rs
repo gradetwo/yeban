@@ -62,6 +62,17 @@ pub const DEFAULT_LIMIT: u64 = 100;
 /// `limit` 上限（超过则**夹紧**并在 `page.limitClamped` 里如实报告）。
 pub const MAX_LIMIT: u64 = 1000;
 
+/// `clipLimit` 缺省上限（`clip_pool` 摘要映射缺省也按此窗口化，避免默认视图全量倾倒）。
+const DEFAULT_CLIP_LIMIT: usize = 50;
+/// `clip_pool.full` 缺省 noteLimit 上限。
+const DEFAULT_NOTE_LIMIT: usize = 500;
+/// 默认视图内嵌 `routing_graph` 的规模阈值；超过则省略并列入 `omittedFields`。
+const DEFAULT_ROUTING_GRAPH_MAX_ELEMENTS: usize = 64;
+/// 默认视图内嵌 `assets` 的规模阈值；超过则省略并列入 `omittedFields`。
+const DEFAULT_ASSETS_MAX_ENTRIES: usize = 64;
+/// 默认视图内嵌 `embedded_samples` 的规模阈值；超过则省略并列入 `omittedFields`。
+const DEFAULT_EMBEDDED_SAMPLES_MAX_ENTRIES: usize = 4;
+
 /// 把 [`SELECTORS`] 转成 JSON 数组（`json!` 的数组字面只覆盖到 32 项）。
 #[must_use]
 fn selectors_value() -> Value {
@@ -416,56 +427,246 @@ fn parse_fields(value: &Value) -> Result<Vec<String>, Fault> {
     Ok(fields)
 }
 
-/// `clip_pool` 的默认摘要：每个片段只给身份、名字、类型、音符数与末端 tick。
+/// `fields` 里所有 tracks 映射选择器（`tracks` 或 `tracks.*`）。
+fn is_tracks_map_selector(selector: &str) -> bool {
+    selector == "tracks" || selector.starts_with("tracks.")
+}
+
+/// 轻量 `clip_pool` 映射选择器（不含 `clip_pool.full`）。
+fn is_lightweight_clip_selector(selector: &str) -> bool {
+    matches!(selector, "clip_pool" | "clip_pool.name" | "clip_pool.usage")
+}
+
+fn track_matches_query(track: &yeban_model::TrackV3, needle: Option<&str>, query: &Query) -> bool {
+    needle.is_none_or(|needle| name_matches(&track.name, needle))
+        && query
+            .track_kind
+            .as_deref()
+            .is_none_or(|want| want == format!("{:?}", track.kind))
+}
+
+/// 轻量片段映射的默认窗口上限；显式 `clipLimit` 优先，缺省固定最多 50 条。
+fn lightweight_clip_limit(query: &Query) -> (u64, bool) {
+    match query.clip_limit {
+        Some(limit) => (limit, false),
+        None => (DEFAULT_CLIP_LIMIT as u64, true),
+    }
+}
+
+fn clip_matches_query(
+    entry: &yeban_model::project::ClipPoolEntry,
+    needle: Option<&str>,
+    query: &Query,
+) -> bool {
+    needle.is_none_or(|needle| name_matches(&entry.name, needle))
+        && query
+            .clip_kind
+            .as_deref()
+            .is_none_or(|want| want == clip_kind_str(entry))
+}
+
+fn track_filtered_total(project: &YebanProjectV1, query: &Query) -> usize {
+    if query.name_query.is_none() && query.track_kind.is_none() {
+        return project.tracks.len();
+    }
+    let needle = query.name_query.as_deref().map(str::to_lowercase);
+    project
+        .tracks
+        .values()
+        .filter(|track| track_matches_query(track, needle.as_deref(), query))
+        .count()
+}
+
+fn clip_filtered_total(project: &YebanProjectV1, query: &Query) -> usize {
+    if query.name_query.is_none() && query.clip_kind.is_none() {
+        return project.clip_pool.len();
+    }
+    let needle = query.name_query.as_deref().map(str::to_lowercase);
+    project
+        .clip_pool
+        .values()
+        .filter(|entry| clip_matches_query(entry, needle.as_deref(), query))
+        .count()
+}
+
+fn track_window_entries<'a>(
+    project: &'a YebanProjectV1,
+    query: &Query,
+) -> Vec<(&'a yeban_model::EntityId, &'a yeban_model::TrackV3)> {
+    let needle = query.name_query.as_deref().map(str::to_lowercase);
+    let skip = usize::try_from(query.offset).unwrap_or(usize::MAX);
+    let take = usize::try_from(query.limit).unwrap_or(usize::MAX);
+    project
+        .tracks
+        .iter()
+        .filter(|(_, track)| track_matches_query(track, needle.as_deref(), query))
+        .skip(skip)
+        .take(take)
+        .collect()
+}
+
+fn clip_window_entries<'a>(
+    project: &'a YebanProjectV1,
+    query: &Query,
+) -> Vec<(
+    &'a yeban_model::EntityId,
+    &'a yeban_model::project::ClipPoolEntry,
+)> {
+    let needle = query.name_query.as_deref().map(str::to_lowercase);
+    let (limit, _) = lightweight_clip_limit(query);
+    let skip = usize::try_from(query.clip_offset).unwrap_or(usize::MAX);
+    let take = usize::try_from(limit).unwrap_or(usize::MAX);
+    project
+        .clip_pool
+        .iter()
+        .filter(|(_, entry)| clip_matches_query(entry, needle.as_deref(), query))
+        .skip(skip)
+        .take(take)
+        .collect()
+}
+
+fn track_window_bounds(project: &YebanProjectV1, query: &Query) -> (usize, usize, usize) {
+    let total = track_filtered_total(project, query);
+    let start = usize::try_from(query.offset)
+        .unwrap_or(usize::MAX)
+        .min(total);
+    let end = start
+        .saturating_add(usize::try_from(query.limit).unwrap_or(usize::MAX))
+        .min(total);
+    (total, start, end)
+}
+
+fn clip_window_bounds(project: &YebanProjectV1, query: &Query) -> (usize, usize, usize, u64) {
+    let total = clip_filtered_total(project, query);
+    let (limit, _) = lightweight_clip_limit(query);
+    let start = usize::try_from(query.clip_offset)
+        .unwrap_or(usize::MAX)
+        .min(total);
+    let end = start
+        .saturating_add(usize::try_from(limit).unwrap_or(usize::MAX))
+        .min(total);
+    (total, start, end, limit)
+}
+
+fn tracks_page_value(project: &YebanProjectV1, query: &Query) -> Value {
+    let (total, start, end) = track_window_bounds(project, query);
+    let returned = end.saturating_sub(start);
+    let has_more = end < total;
+    serde_json::json!({
+        "total": total,
+        "offset": query.offset,
+        "limit": query.limit,
+        "returned": returned,
+        "hasMore": has_more,
+        "truncated": has_more,
+        "nextOffset": has_more.then_some(u64::try_from(end).unwrap_or(u64::MAX)),
+        "limitClamped": query.limit_clamped,
+        "hint": "tracks 映射按 limit/offset 窗口化；用 offset=nextOffset 继续分页（或改用 tracks.mix / placements.loop 等轻量选择器）",
+    })
+}
+
+fn clips_page_light_value(project: &YebanProjectV1, query: &Query) -> Value {
+    let (total, start, end, limit) = clip_window_bounds(project, query);
+    let (_, default_cap_applied) = lightweight_clip_limit(query);
+    let returned = end.saturating_sub(start);
+    let has_more = end < total;
+    serde_json::json!({
+        "total": total,
+        "offset": start,
+        "limit": limit,
+        "returned": returned,
+        "hasMore": has_more,
+        "truncated": has_more,
+        "nextOffset": has_more.then_some(u64::try_from(end).unwrap_or(u64::MAX)),
+        "defaultCapApplied": default_cap_applied,
+        "hint": "clip_pool 摘要映射按 clipLimit/clipOffset 窗口化；缺省最多 50 条，用 offset=nextOffset 或 clipOffset 继续分页",
+    })
+}
+
+/// `clip_pool` 摘要单条记录：身份、名字、类型、音符数与末端 tick。
+fn clip_summary_record(
+    id: &yeban_model::EntityId,
+    entry: &yeban_model::project::ClipPoolEntry,
+) -> Value {
+    let (kind, note_count, end_tick) = match &entry.content {
+        yeban_model::project::ClipContent::Midi { notes } => (
+            "midi",
+            notes.len(),
+            notes
+                .values()
+                .map(|note| note.start_tick.saturating_add(note.duration_ticks))
+                .max()
+                .unwrap_or(0),
+        ),
+        yeban_model::project::ClipContent::Audio { .. } => ("audio", 0, 0),
+    };
+    let mut record = serde_json::json!({
+        "id": id.to_canonical_string(),
+        "name": entry.name,
+        "kind": kind,
+        "noteCount": note_count,
+        "endTick": end_tick,
+    });
+    if let yeban_model::project::ClipContent::Audio {
+        gain_db,
+        stretch_ratio,
+        pitch_shift_cents,
+        reverse,
+        pan,
+        send_db,
+        ..
+    } = &entry.content
+        && let Some(object) = record.as_object_mut()
+    {
+        object.insert("gainDb".to_owned(), Value::from(f64::from(*gain_db)));
+        object.insert(
+            "stretchRatio".to_owned(),
+            Value::from(f64::from(*stretch_ratio)),
+        );
+        object.insert(
+            "pitchShiftCents".to_owned(),
+            Value::from(f64::from(*pitch_shift_cents)),
+        );
+        object.insert("reverse".to_owned(), Value::from(*reverse));
+        object.insert("pan".to_owned(), Value::from(f64::from(*pan)));
+        object.insert("sendDb".to_owned(), Value::from(f64::from(*send_db)));
+    }
+    record
+}
+
+fn clip_pool_summary_entries(
+    entries: &[(&yeban_model::EntityId, &yeban_model::project::ClipPoolEntry)],
+) -> Value {
+    let mut out = Map::with_capacity(entries.len());
+    for &(id, entry) in entries {
+        out.insert(id.to_canonical_string(), clip_summary_record(id, entry));
+    }
+    Value::Object(out)
+}
+
+/// `clip_pool` 的默认摘要（非稀疏回退路径：全量池）。
 fn clip_pool_summary(project: &YebanProjectV1) -> Value {
     let mut out = Map::new();
     for (id, entry) in &project.clip_pool {
-        let (kind, note_count, end_tick) = match &entry.content {
-            yeban_model::project::ClipContent::Midi { notes } => (
-                "midi",
-                notes.len(),
-                notes
-                    .values()
-                    .map(|note| note.start_tick.saturating_add(note.duration_ticks))
-                    .max()
-                    .unwrap_or(0),
-            ),
-            yeban_model::project::ClipContent::Audio { .. } => ("audio", 0, 0),
-        };
-        let mut record = serde_json::json!({
-            "id": id.to_canonical_string(),
-            "name": entry.name,
-            "kind": kind,
-            "noteCount": note_count,
-            "endTick": end_tick,
-        });
-        if let yeban_model::project::ClipContent::Audio {
-            gain_db,
-            stretch_ratio,
-            pitch_shift_cents,
-            reverse,
-            pan,
-            send_db,
-            ..
-        } = &entry.content
-            && let Some(object) = record.as_object_mut()
-        {
-            object.insert("gainDb".to_owned(), Value::from(f64::from(*gain_db)));
-            object.insert(
-                "stretchRatio".to_owned(),
-                Value::from(f64::from(*stretch_ratio)),
-            );
-            object.insert(
-                "pitchShiftCents".to_owned(),
-                Value::from(f64::from(*pitch_shift_cents)),
-            );
-            object.insert("reverse".to_owned(), Value::from(*reverse));
-            object.insert("pan".to_owned(), Value::from(f64::from(*pan)));
-            object.insert("sendDb".to_owned(), Value::from(f64::from(*send_db)));
-        }
-        out.insert(id.to_canonical_string(), record);
+        out.insert(id.to_canonical_string(), clip_summary_record(id, entry));
     }
     Value::Object(out)
+}
+
+fn tracks_value_from_entries(
+    entries: &[(&yeban_model::EntityId, &yeban_model::TrackV3)],
+) -> Result<Value, Fault> {
+    let mut map = Map::with_capacity(entries.len());
+    for &(id, track) in entries {
+        map.insert(
+            id.to_canonical_string(),
+            serialize_view(track, "序列化工程视图失败")?,
+        );
+    }
+    let mut val = Value::Object(map);
+    add_placement_id_aliases_on_tracks(&mut val);
+    sort_automation_points_on_tracks(&mut val);
+    Ok(val)
 }
 
 /// Filtered, paginated, and optionally compact view of `project.clip_pool`.
@@ -478,8 +679,6 @@ fn clip_pool_full_filtered(
     let mut returned_notes = 0usize;
     let mut has_more_notes = false;
     let offset = usize::try_from(query.note_offset).unwrap_or(usize::MAX);
-    const DEFAULT_CLIP_LIMIT: usize = 50;
-    const DEFAULT_NOTE_LIMIT: usize = 500;
     let default_cap_applied =
         query.note_limit.is_none() && query.clip_limit.is_none() && query.clip_id.is_none();
     let limit = query
@@ -778,22 +977,52 @@ pub fn data(project: &YebanProjectV1, query: &Query) -> Result<Value, Fault> {
 
     let mut root = Map::new();
     let has_clip_full = query.fields.iter().any(|f| f == "clip_pool.full");
-    let has_clip_pagination = query.clip_id.is_some()
-        || query.note_limit.is_some()
-        || query.note_offset > 0
-        || query.clip_limit.is_some()
-        || query.clip_offset > 0
-        || query.compact
-        || query.omit_note_ids;
+    let default_view = query.fields.is_empty();
+    let has_lightweight_clip = query.fields.iter().any(|f| is_lightweight_clip_selector(f));
+    // 默认视图也带窗口化的 clip_pool 摘要，因此 clipLimit/clipOffset 在默认视图同样生效。
+    let clip_map_effective = has_clip_full || has_lightweight_clip || default_view;
     let filter_clip_pool = has_clip_full;
-    if !has_clip_full && has_clip_pagination {
-        root.insert(
-            "warnings".to_owned(),
-            Value::Array(vec![serde_json::json!({
-                "code": "unusedPaginationParams",
-                "hint": "noteLimit/noteOffset/clipLimit/clipOffset/compact/omitNoteIds 仅在 fields 包含 \"clip_pool.full\" 时生效",
-            })]),
-        );
+    if !has_clip_full {
+        let mut ignored_params: Vec<&str> = Vec::new();
+        if query.clip_id.is_some() {
+            ignored_params.push("clipId");
+        }
+        if query.clip_after_id.is_some() {
+            ignored_params.push("clipAfterId");
+        }
+        if query.note_limit.is_some() {
+            ignored_params.push("noteLimit");
+        }
+        if query.note_offset > 0 {
+            ignored_params.push("noteOffset");
+        }
+        if query.note_after_id.is_some() {
+            ignored_params.push("noteAfterId");
+        }
+        if query.compact {
+            ignored_params.push("compact");
+        }
+        if query.omit_note_ids {
+            ignored_params.push("omitNoteIds");
+        }
+        if !clip_map_effective {
+            if query.clip_limit.is_some() {
+                ignored_params.push("clipLimit");
+            }
+            if query.clip_offset > 0 {
+                ignored_params.push("clipOffset");
+            }
+        }
+        if !ignored_params.is_empty() {
+            root.insert(
+                "warnings".to_owned(),
+                Value::Array(vec![serde_json::json!({
+                    "code": "unusedPaginationParams",
+                    "ignoredParams": ignored_params,
+                    "hint": "noteLimit/noteOffset/compact/omitNoteIds/noteAfterId/clipId/clipAfterId 仅对 fields 包含 \"clip_pool.full\" 生效；clipLimit/clipOffset 对 clip_pool/clip_pool.name/clip_pool.usage 摘要映射与 clip_pool.full 生效，而不是 fields 只含 tracks 时",
+                })]),
+            );
+        }
     }
     let mut project_val = if filter_clip_pool {
         // Avoid serializing the entire unfiltered clip_pool before overwriting it.
@@ -803,7 +1032,12 @@ pub fn data(project: &YebanProjectV1, query: &Query) -> Result<Value, Fault> {
             .filter(|f| f.as_str() != "clip_pool.full")
             .cloned()
             .collect();
-        project_view_with_query(project, &without_full, Some(query))?
+        if without_full.is_empty() {
+            // fields 只有 clip_pool.full 时不得回落到无界默认顶层视图。
+            Value::Object(Map::new())
+        } else {
+            project_view_with_query(project, &without_full, Some(query))?
+        }
     } else {
         project_view_with_query(project, &query.fields, Some(query))?
     };
@@ -815,6 +1049,48 @@ pub fn data(project: &YebanProjectV1, query: &Query) -> Result<Value, Fault> {
         }
         if let Some(page) = clips_page {
             root.insert("clipsPage".to_owned(), page);
+        }
+    }
+    let mut tracks_truncated = false;
+    if project_val
+        .get("tracks")
+        .and_then(Value::as_object)
+        .is_some()
+    {
+        let page_value = tracks_page_value(project, query);
+        tracks_truncated = page_value["hasMore"].as_bool().unwrap_or(false);
+        root.insert("tracksPage".to_owned(), page_value);
+    }
+    let mut clips_truncated = false;
+    if !filter_clip_pool
+        && project_val
+            .get("clip_pool")
+            .and_then(Value::as_object)
+            .is_some()
+    {
+        let page_value = clips_page_light_value(project, query);
+        clips_truncated = page_value["hasMore"].as_bool().unwrap_or(false);
+        root.insert("clipsPage".to_owned(), page_value);
+    }
+    if default_view {
+        let omitted_fields = project_val
+            .get("omittedFields")
+            .and_then(|value| value.get("fields"))
+            .cloned();
+        if tracks_truncated || clips_truncated || omitted_fields.is_some() {
+            let warning = serde_json::json!({
+                "code": "defaultProjectionWindowed",
+                "tracksTruncated": tracks_truncated,
+                "clipsTruncated": clips_truncated,
+                "omittedFields": omitted_fields.unwrap_or_else(|| serde_json::json!([])),
+                "hint": "无 fields 默认投影已做有界投影：tracks 按 limit/offset 窗口化（见 tracksPage），clip_pool 摘要默认最多 50 条（见 clipsPage），超大 routing_graph/assets/embedded_samples 会省略并在 project.omittedFields 列出；需要完整数据请显式传 fields（如 tracks.mix / clip_pool.usage / routing_graph）并分页",
+            });
+            let warnings = root
+                .entry("warnings".to_owned())
+                .or_insert_with(|| Value::Array(Vec::new()));
+            if let Some(array) = warnings.as_array_mut() {
+                array.push(warning);
+            }
         }
     }
     // name/kind 过滤同时修剪 tracks/clip_pool 映射（id 键查找面与 entities 同口径）；
@@ -903,6 +1179,50 @@ struct ProjectViewShallow<'a> {
     unknown_fields: &'a std::collections::BTreeMap<String, Value>,
 }
 
+/// 默认有界视图的标量/小集合头：跳过 `tracks`/`routing_graph`/`assets`/`embedded_samples`，
+/// 这些大集合由 [`project_view_default`] 决定窗口化或省略，避免先整树序列化再丢弃。
+#[derive(serde::Serialize)]
+struct ProjectDefaultHead<'a> {
+    schema_version: u32,
+    min_reader_version: u32,
+    writer_version: &'a str,
+    id: yeban_model::ids::EntityId,
+    title: &'a str,
+    author: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    license: &'a Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    attribution: &'a Option<String>,
+    bpm: f64,
+    tempo_map: &'a std::collections::BTreeMap<u64, f64>,
+    time_signature: yeban_model::TimeSignature,
+    time_signature_map: &'a std::collections::BTreeMap<u64, yeban_model::TimeSignature>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    key_signature: &'a Option<yeban_model::KeySignature>,
+    audio_config: &'a yeban_model::project::ProjectAudioConfig,
+    rng_seed: u64,
+    metadata: &'a yeban_model::project::ProjectMetadata,
+    transport: &'a yeban_model::project::TransportConfig,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    markers: &'a Vec<yeban_model::project::PlaybackMarker>,
+    sections: &'a std::collections::BTreeMap<yeban_model::ids::EntityId, yeban_model::SectionV3>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    track_order: &'a Vec<yeban_model::ids::EntityId>,
+    #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    take_groups:
+        &'a std::collections::BTreeMap<yeban_model::ids::EntityId, yeban_model::project::TakeGroup>,
+    master_bus_track_id: yeban_model::ids::EntityId,
+    scenes: &'a std::collections::BTreeMap<yeban_model::ids::EntityId, yeban_model::SceneV3>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    lyrics: &'a Vec<yeban_model::lyrics::LyricLine>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    chords: &'a Vec<yeban_model::project::ChordMarker>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    mod_routes: &'a Vec<yeban_model::project::ModRoute>,
+    #[serde(flatten, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    unknown_fields: &'a std::collections::BTreeMap<String, Value>,
+}
+
 fn serialize_view<T: serde::Serialize + ?Sized>(value: &T, label: &str) -> Result<Value, Fault> {
     serde_json::to_value(value).map_err(|error| Fault::io_msg(format!("{label}: {error}")))
 }
@@ -943,8 +1263,13 @@ fn project_view_with_query(
     fields: &[String],
     query: Option<&Query>,
 ) -> Result<Value, Fault> {
-    if !fields.is_empty() && fields.iter().all(|s| SELECTORS.contains(&s.as_str())) {
-        return project_view_sparse_direct(project, fields, query);
+    let default_query = Query::default();
+    let query = query.unwrap_or(&default_query);
+    if fields.is_empty() {
+        return project_view_default(project, query);
+    }
+    if fields.iter().all(|s| SELECTORS.contains(&s.as_str())) {
+        return project_view_sparse_direct(project, fields, Some(query));
     }
     // 穷举解构 `YebanProjectV1`，确保未来新增字段时编译期强制同步 `ProjectViewShallow`。
     let YebanProjectV1 {
@@ -1144,6 +1469,145 @@ fn project_view_with_query(
     Ok(Value::Object(out))
 }
 
+/// 无 `fields` 的默认有界投影：`tracks` 按 `limit/offset` 窗口化，`clip_pool` 摘要按
+/// `clipLimit/clipOffset` 窗口化（缺省最多 50 条），超大 `routing_graph`/`assets`/`embedded_samples`
+/// 省略并在 `omittedFields` 中响亮列出，避免默认查询随工程规模无界膨胀。
+fn project_view_default(project: &YebanProjectV1, query: &Query) -> Result<Value, Fault> {
+    let YebanProjectV1 {
+        schema_version,
+        min_reader_version,
+        writer_version,
+        id,
+        title,
+        author,
+        license,
+        attribution,
+        bpm,
+        tempo_map,
+        time_signature,
+        time_signature_map,
+        key_signature,
+        audio_config,
+        rng_seed,
+        metadata,
+        transport,
+        markers,
+        sections,
+        tracks: _,
+        track_order,
+        take_groups,
+        master_bus_track_id,
+        routing_graph,
+        scenes,
+        clip_pool: _,
+        assets,
+        embedded_samples,
+        lyrics,
+        chords,
+        mod_routes,
+        unknown_fields,
+    } = project;
+    let head = ProjectDefaultHead {
+        schema_version: *schema_version,
+        min_reader_version: *min_reader_version,
+        writer_version,
+        id: *id,
+        title,
+        author,
+        license,
+        attribution,
+        bpm: *bpm,
+        tempo_map,
+        time_signature: *time_signature,
+        time_signature_map,
+        key_signature,
+        audio_config,
+        rng_seed: *rng_seed,
+        metadata,
+        transport,
+        markers,
+        sections,
+        track_order,
+        take_groups,
+        master_bus_track_id: *master_bus_track_id,
+        scenes,
+        lyrics,
+        chords,
+        mod_routes,
+        unknown_fields,
+    };
+    let mut object = match serialize_view(&head, "序列化工程视图失败")? {
+        Value::Object(map) => map,
+        _ => Map::new(),
+    };
+    let tracks_entries = track_window_entries(project, query);
+    object.insert(
+        "tracks".to_owned(),
+        tracks_value_from_entries(&tracks_entries)?,
+    );
+    let clip_entries = clip_window_entries(project, query);
+    object.insert(
+        "clip_pool".to_owned(),
+        clip_pool_summary_entries(&clip_entries),
+    );
+    object.insert(
+        "nonMasterTrackCount".to_owned(),
+        serde_json::json!(
+            project
+                .tracks
+                .values()
+                .filter(|track| track.kind != yeban_model::TrackKind::Master)
+                .count()
+        ),
+    );
+    object.insert(
+        "tempo_map_points".to_owned(),
+        tempo_map_points_value(tempo_map),
+    );
+    object.insert(
+        "time_signature_map_points".to_owned(),
+        time_signature_map_points_value(time_signature_map),
+    );
+    let mut omitted_fields: Vec<&str> = Vec::new();
+    if routing_graph.nodes.len() + routing_graph.edges.len() > DEFAULT_ROUTING_GRAPH_MAX_ELEMENTS {
+        omitted_fields.push("routing_graph");
+    } else {
+        object.insert(
+            "routing_graph".to_owned(),
+            serialize_view(routing_graph, "序列化工程视图失败")?,
+        );
+    }
+    if assets.len() > DEFAULT_ASSETS_MAX_ENTRIES {
+        omitted_fields.push("assets");
+    } else {
+        object.insert(
+            "assets".to_owned(),
+            serialize_view(assets, "序列化工程视图失败")?,
+        );
+    }
+    if !embedded_samples.is_empty() {
+        if embedded_samples.len() > DEFAULT_EMBEDDED_SAMPLES_MAX_ENTRIES {
+            omitted_fields.push("embedded_samples");
+        } else {
+            object.insert(
+                "embedded_samples".to_owned(),
+                serialize_view(embedded_samples, "序列化工程视图失败")?,
+            );
+        }
+    }
+    if !omitted_fields.is_empty() {
+        object.insert(
+            "omittedFields".to_owned(),
+            serde_json::json!({
+                "fields": omitted_fields,
+                "reason": "defaultViewSizeCap",
+                "hint": "无 fields 默认视图省略超大集合以保持响应有界；需要时请用 fields 显式挑选（如 [\"routing_graph\"]）",
+            }),
+        );
+    }
+    Ok(Value::Object(object))
+}
+
 /// 白名单选择器的直接按需投影（零整树 `ProjectViewShallow` 序列化、零无关 `clip_pool_summary` 扫描）。
 fn project_view_sparse_direct(
     project: &YebanProjectV1,
@@ -1156,6 +1620,18 @@ fn project_view_sparse_direct(
     fn to_val<T: serde::Serialize + ?Sized>(v: &T) -> Result<Value, Fault> {
         serialize_view(v, ERR_VIEW)
     }
+    let default_query = Query::default();
+    let page_query = query.unwrap_or(&default_query);
+    let track_entries = fields
+        .iter()
+        .any(|selector| is_tracks_map_selector(selector))
+        .then(|| track_window_entries(project, page_query));
+    let track_entries_slice = track_entries.as_deref().unwrap_or(&[]);
+    let clip_entries = fields
+        .iter()
+        .any(|selector| is_lightweight_clip_selector(selector))
+        .then(|| clip_window_entries(project, page_query));
+    let clip_entries_slice = clip_entries.as_deref().unwrap_or(&[]);
     let mut out = Map::with_capacity(fields.len());
     for selector in fields {
         match selector.as_str() {
@@ -1250,10 +1726,10 @@ fn project_view_sparse_direct(
                 out.insert("attribution".to_owned(), to_val(&project.attribution)?);
             }
             "tracks" => {
-                let mut tracks_val = to_val(&project.tracks)?;
-                add_placement_id_aliases_on_tracks(&mut tracks_val);
-                sort_automation_points_on_tracks(&mut tracks_val);
-                out.insert("tracks".to_owned(), tracks_val);
+                out.insert(
+                    "tracks".to_owned(),
+                    tracks_value_from_entries(track_entries_slice)?,
+                );
             }
             "track_order" => {
                 // ISS-MXVXE74Q：显式 track_order 为空时显示顺序是 track 身份升序
@@ -1286,7 +1762,10 @@ fn project_view_sparse_direct(
                 out.insert("scenes".to_owned(), to_val(&project.scenes)?);
             }
             "clip_pool" => {
-                out.insert("clip_pool".to_owned(), clip_pool_summary(project));
+                out.insert(
+                    "clip_pool".to_owned(),
+                    clip_pool_summary_entries(clip_entries_slice),
+                );
             }
             "assets" => {
                 out.insert("assets".to_owned(), to_val(&project.assets)?);
@@ -1308,7 +1787,7 @@ fn project_view_sparse_direct(
             }
             "clip_pool.name" => {
                 let merged = ensure_object_slot(&mut out, "clip_pool");
-                for (id, entry) in &project.clip_pool {
+                for &(id, entry) in clip_entries_slice {
                     let record = ensure_object_slot(merged, &id.to_canonical_string());
                     record.insert("name".to_owned(), Value::String(entry.name.clone()));
                 }
@@ -1338,7 +1817,7 @@ fn project_view_sparse_direct(
             }
             "tracks.id" => {
                 let merged = ensure_object_slot(&mut out, "tracks");
-                for (id, track) in &project.tracks {
+                for &(id, track) in track_entries_slice {
                     let key = id.to_canonical_string();
                     let record = ensure_object_slot(merged, &key);
                     record.insert(
@@ -1349,7 +1828,7 @@ fn project_view_sparse_direct(
             }
             "tracks.name" => {
                 let merged = ensure_object_slot(&mut out, "tracks");
-                for (id, track) in &project.tracks {
+                for &(id, track) in track_entries_slice {
                     let key = id.to_canonical_string();
                     let record = ensure_object_slot(merged, &key);
                     record.insert("name".to_owned(), Value::String(track.name.clone()));
@@ -1357,7 +1836,7 @@ fn project_view_sparse_direct(
             }
             "tracks.kind" => {
                 let merged = ensure_object_slot(&mut out, "tracks");
-                for (id, track) in &project.tracks {
+                for &(id, track) in track_entries_slice {
                     let key = id.to_canonical_string();
                     let record = ensure_object_slot(merged, &key);
                     record.insert("kind".to_owned(), to_val(&track.kind)?);
@@ -1365,7 +1844,7 @@ fn project_view_sparse_direct(
             }
             "tracks.devices" => {
                 let merged = ensure_object_slot(&mut out, "tracks");
-                for (id, track) in &project.tracks {
+                for &(id, track) in track_entries_slice {
                     let key = id.to_canonical_string();
                     let record = ensure_object_slot(merged, &key);
                     record.insert("devices".to_owned(), to_val(&track.devices)?);
@@ -1373,7 +1852,7 @@ fn project_view_sparse_direct(
             }
             "tracks.sampler" => {
                 let merged = ensure_object_slot(&mut out, "tracks");
-                for (id, track) in &project.tracks {
+                for &(id, track) in track_entries_slice {
                     let key = id.to_canonical_string();
                     let record = ensure_object_slot(merged, &key);
                     record.insert("sampler".to_owned(), to_val(&track.sampler)?);
@@ -1382,7 +1861,7 @@ fn project_view_sparse_direct(
             "tracks.mix" => {
                 // 轻量状态选择器：查 mute/solo/音量/声相/冻结/待录/延迟/调律无需拉全量 tracks。
                 let merged = ensure_object_slot(&mut out, "tracks");
-                for (id, track) in &project.tracks {
+                for &(id, track) in track_entries_slice {
                     let key = id.to_canonical_string();
                     let record = ensure_object_slot(merged, &key);
                     record.insert("mute".to_owned(), Value::from(track.mute));
@@ -1418,8 +1897,6 @@ fn project_view_sparse_direct(
                     placements.extend(track_placements);
                 }
                 let total = placements.len();
-                let default_query = Query::default();
-                let page_query = query.unwrap_or(&default_query);
                 let limit = usize::try_from(page_query.limit).unwrap_or(usize::MAX);
                 let start = usize::try_from(page_query.offset)
                     .unwrap_or(usize::MAX)
@@ -1464,12 +1941,12 @@ fn project_view_sparse_direct(
                 );
             }
             "clip_pool.usage" => {
-                // 区分"有摆放的片段"与"池里孤儿/未摆放片段"：逐 clip 给 placementCount/mutedPlacementCount。
+                // 区分"有摆放的片段"与"池里孤儿/未摆放片段"：仅统计当前窗口内的片段，
+                // 避免为了分页摘要扫描/输出整个 clip_pool。
                 let mut counts: std::collections::BTreeMap<yeban_model::EntityId, (u64, u64)> =
-                    project
-                        .clip_pool
-                        .keys()
-                        .map(|id| (*id, (0_u64, 0_u64)))
+                    clip_entries_slice
+                        .iter()
+                        .map(|(id, _)| (**id, (0_u64, 0_u64)))
                         .collect();
                 for track in project.tracks.values() {
                     for placement in track.clips.values() {
@@ -1482,7 +1959,10 @@ fn project_view_sparse_direct(
                     }
                 }
                 let merged = ensure_object_slot(&mut out, "clip_pool");
-                for (id, (placement_count, muted_placement_count)) in counts {
+                for &(id, _) in clip_entries_slice {
+                    let Some(&(placement_count, muted_placement_count)) = counts.get(id) else {
+                        continue;
+                    };
                     let record = ensure_object_slot(merged, &id.to_canonical_string());
                     record.insert("placementCount".to_owned(), Value::from(placement_count));
                     record.insert(

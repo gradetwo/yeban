@@ -1155,13 +1155,24 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
             "分页拉取工程稀疏视图（clip_pool 默认只给摘要；全量音符需显式字段 clip_pool.full），防止海量音符撑爆 Agent 上下文",
             "；顶层 `historyCommits` 是工程级提交数，与 `commitModel`（只描述本次调用）分工不同",
             "；entities[] 可用 `sort`（default/name/nameDesc/kind/created）与 `nameQuery`/`entityKind`/`trackKind`/`clipKind` 过滤",
+            "；fields 选中的 tracks 映射受 `limit`/`offset` 窗口约束（顶层 tracksPage 回报 total/returned/hasMore/nextOffset），clip_pool/clip_pool.name/clip_pool.usage 摘要映射与 clip_pool.full 受 `clipLimit`/`clipOffset` 约束（clipsPage 回报分页）；无 fields 默认投影有界：tracks 窗口化、clip_pool 摘要缺省最多 50 条，超大 routing_graph/assets/embedded_samples 省略并在 project.omittedFields 列出",
             " stdio 活跃工程每进程独立; 新会话先 yeban_open_project"
         ),
         scope: Scope::AppAdmin,
         side_effect: SideEffect::ReadOnly,
         params: &[
-            param("limit", "integer", false, "分页大小"),
-            param("offset", "integer", false, "分页偏移"),
+            param(
+                "limit",
+                "integer",
+                false,
+                "分页大小（entities 与 fields 选中的 tracks 映射共用；缺省 100，上限 1000）",
+            ),
+            param(
+                "offset",
+                "integer",
+                false,
+                "分页偏移（entities 与 fields 选中的 tracks 映射共用；缺省 0）",
+            ),
             param(
                 "clipId",
                 "string",
@@ -1190,13 +1201,13 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "clipOffset",
                 "integer",
                 false,
-                "Clip offset for clip_pool.full pagination (default 0).",
+                "Clip offset for clip_pool/clip_pool.name/clip_pool.usage summaries and clip_pool.full pagination (default 0).",
             ),
             param(
                 "clipLimit",
                 "integer",
                 false,
-                "Max clips returned in clip_pool.full (pagination).",
+                "Max clips returned for clip_pool/clip_pool.name/clip_pool.usage summaries and clip_pool.full pagination (summary default cap 50 when omitted).",
             ),
             param(
                 "omitNoteIds",
@@ -1257,7 +1268,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
             array_param(
                 "fields",
                 false,
-                "字段选择器 (稀疏视图): 元素必须**恰好**是 `items.enum` 里的一个名字 (白名单 = 解析器的 `SELECTORS`; 不在里面 ⇒ `INVALID_FIELD_SELECTOR`, 带 `availableSelectors`)。去重、保序; 缺省 = 稀疏顶层视图 (`clip_pool` 只给摘要（音频片段摘要含 `gainDb`/`stretchRatio`/`pitchShiftCents`/`reverse`/`pan`/`sendDb` 回读）; 全量音符需显式 `clip_pool.full`)。`placements.loop` 是 loop 状态 slim selector：只回每条摆放的 `placementId` + `loop{enabled,startTick,endTick}`，按 `limit`/`offset` 分页（嵌套 `project.placements.page` 报 total/returned/hasMore/nextOffset），避免为查 loop 倾倒整棵 `tracks` 树",
+                "字段选择器 (稀疏视图): 元素必须**恰好**是 `items.enum` 里的一个名字 (白名单 = 解析器的 `SELECTORS`; 不在里面 ⇒ `INVALID_FIELD_SELECTOR`, 带 `availableSelectors`)。去重、保序; 缺省 = 有界稀疏顶层视图（tracks 按 `limit`/`offset` 窗口化并在顶层 `tracksPage` 报告分页；`clip_pool` 摘要按 `clipLimit`/`clipOffset` 窗口化且缺省最多 50 条并在顶层 `clipsPage` 报告分页；音频片段摘要含 `gainDb`/`stretchRatio`/`pitchShiftCents`/`reverse`/`pan`/`sendDb` 回读；超大 routing_graph/assets/embedded_samples 省略并列入 `project.omittedFields`；全量音符需显式 `clip_pool.full`）。显式 `tracks`/`tracks.*` 映射同样受 `limit`/`offset` 约束；轻量 `clip_pool`/`clip_pool.name`/`clip_pool.usage` 同样受 `clipLimit`/`clipOffset` 约束。`placements.loop` 是 loop 状态 slim selector：只回每条摆放的 `placementId` + `loop{enabled,startTick,endTick}`，按 `limit`/`offset` 分页（嵌套 `project.placements.page` 报 total/returned/hasMore/nextOffset），避免为查 loop 倾倒整棵 `tracks` 树",
                 crate::domain::view::selector_items,
             ),
         ],

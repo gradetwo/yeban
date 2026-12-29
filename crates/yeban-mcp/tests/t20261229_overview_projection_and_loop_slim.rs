@@ -356,10 +356,11 @@ fn t20261229_query_placements_loop_slim_selector_is_pageable_and_small() {
     let (mut domain, _path, placement_ids) = open_project(&dir, "loop-slim", &spec);
     assert_eq!(placement_ids.len(), 1024);
 
+    // 全部轨道都要取到（limit 现在也窗口化 fields=tracks 映射）：保留完整 tracks 倾倒下界作对比基线。
     let old_full = run_tool(
         &mut domain,
         "yeban_query_project",
-        json!({ "fields": ["tracks"], "limit": 1 }),
+        json!({ "fields": ["tracks"], "limit": 10 }),
     );
     let old_tracks_chars = chars(&old_full["project"]["tracks"]);
     println!("T-FIX-2020307 1024-placements full tracks chars={old_tracks_chars}");
